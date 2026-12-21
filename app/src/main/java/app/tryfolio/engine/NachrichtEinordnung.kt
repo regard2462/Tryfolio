@@ -32,18 +32,18 @@ object NachrichtEinordnung {
 
     // Companies from the catalog as (ticker, name); prepared once per catalog.
     private class Firma(val symbol: String, val name: String, val muster: Regex?, val kuerzel: String?) {
-        fun passt(text: String): Boolean = muster?.containsMatchIn(text) == true || (kuerzel != null && kuerzelGenannt(text, kuerzel))
+        fun fitsTo(text: String): Boolean = muster?.containsMatchIn(text) == true || (kuerzel != null && isTickerMentioned(text, kuerzel))
     }
 
     // Companies the text names, in the order of the catalog. If a name only appears within the longer name
     // of another named company („Siemens“ in „Siemens Energy“), the shorter one does not count; its ticker still counts.
-    private fun genannt(text: String, katalog: List<Pair<String, String>>): List<Firma> {
-        val treffer = firmen(katalog).filter { it.passt(text) }
+    private fun mentionedCompanies(text: String, katalog: List<Pair<String, String>>): List<Firma> {
+        val treffer = companiesOf(katalog).filter { it.fitsTo(text) }
         if (treffer.size < 2) return treffer
         val stellen = treffer.associateWith { f -> f.muster?.findAll(text)?.map { it.range }?.toList().orEmpty() }
         return treffer.filter { f ->
             val eigene = stellen[f].orEmpty()
-            if (eigene.isEmpty() || (f.kuerzel != null && kuerzelGenannt(text, f.kuerzel))) return@filter true
+            if (eigene.isEmpty() || (f.kuerzel != null && isTickerMentioned(text, f.kuerzel))) return@filter true
             eigene.any { e ->
                 stellen.none { (g, andere) -> g !== f && andere.any { a -> a.first <= e.first && a.last >= e.last && (a.last - a.first) > (e.last - e.first) } }
             }
@@ -64,12 +64,12 @@ object NachrichtEinordnung {
         "CORE", "DOOR", "EVER", "FIVE", "FORM", "FUND", "GAIN", "GOOD", "GROW", "HEAR", "HERE",
     )
 
-    private fun grosswort(w: String): Boolean = w.count { it.isLetter() } >= 2 && w.none { it.isLowerCase() } && w.any { it.isLetter() }
+    private fun isUppercaseWord(w: String): Boolean = w.count { it.isLetter() } >= 2 && w.none { it.isLowerCase() } && w.any { it.isLetter() }
 
     // Whether the ticker appears in the text as a stock ticker. With marking ($, exchange with a colon before it, parentheses)
     // always; as a bare word only if it is not ambiguous and no neighboring word is entirely in capitals
     // (sentences written in capitals throughout do not name tickers).
-    fun kuerzelGenannt(text: String, kuerzel: String): Boolean {
+    fun isTickerMentioned(text: String, kuerzel: String): Boolean {
         var von = 0
         while (true) {
             val i = text.indexOf(kuerzel, von)
@@ -82,12 +82,12 @@ object NachrichtEinordnung {
             if (danach != null && (danach.isLetterOrDigit() || danach == '-')) continue
             if (davor == '$') return true
             val kopf = text.substring(0, i).trimEnd()
-            if (kopf.endsWith(":") && kopf.dropLast(1).takeLastWhile { it.isLetter() }.let { it.length in 3..8 && grosswort(it) }) return true
+            if (kopf.endsWith(":") && kopf.dropLast(1).takeLastWhile { it.isLetter() }.let { it.length in 3..8 && isUppercaseWord(it) }) return true
             if (davor == '(' && danach == ')') return true
             if (kuerzel in MEHRDEUTIG) continue
             val vor = kopf.takeLastWhile { !it.isWhitespace() }.trim { !it.isLetterOrDigit() }
             val nach = text.substring(ende).trimStart().takeWhile { !it.isWhitespace() }.trim { !it.isLetterOrDigit() }
-            if (grosswort(vor) || grosswort(nach)) continue
+            if (isUppercaseWord(vor) || isUppercaseWord(nach)) continue
             return true
         }
     }
@@ -95,10 +95,10 @@ object NachrichtEinordnung {
     // The last three catalogs (by list identity): headline info and industry assignment work with different lists
     @Volatile private var firmenCache: List<Pair<List<Pair<String, String>>, List<Firma>>> = emptyList()
 
-    private fun firmen(katalog: List<Pair<String, String>>): List<Firma> {
+    private fun companiesOf(katalog: List<Pair<String, String>>): List<Firma> {
         firmenCache.firstOrNull { it.first === katalog }?.let { return it.second }
         val f = katalog.mapNotNull { (s, n) ->
-            val stamm = GleicheFirma.stamm(n)
+            val stamm = GleicheFirma.stemOf(n)
             // Short or general stems (such as „Sea“, „Arm“) only as tickers in capitals
             val kuerzel = s.substringBefore('.').substringBefore('-')
             // Escape each word individually: \Q...\E around the whole stem turned \s+ into plain text
@@ -112,26 +112,26 @@ object NachrichtEinordnung {
     }
 
     // Named companies in the order of the catalog, at most max (default two).
-    fun firmenIn(titel: String, katalog: List<Pair<String, String>>, max: Int = 2): List<Pair<String, String>> =
-        genannt(titel, katalog).take(max).map { it.symbol to it.name }
+    fun companiesIn(titel: String, katalog: List<Pair<String, String>>, max: Int = 2): List<Pair<String, String>> =
+        mentionedCompanies(titel, katalog).take(max).map { it.symbol to it.name }
 
     // All stocks an article mentions (end of article): first the already known tickers, then companies whose name
     // or ticker appears in the texts. Same companies (several share classes) count once.
-    fun erwaehnt(texte: List<String>, katalog: List<Pair<String, String>>, bekannt: List<String> = emptyList(), hoechstens: Int = 8): List<Pair<String, String>> {
+    fun mentionedSymbols(texte: List<String>, katalog: List<Pair<String, String>>, bekannt: List<String> = emptyList(), hoechstens: Int = 8): List<Pair<String, String>> {
         val aus = LinkedHashMap<String, String>()
         val gesehen = HashSet<String>()
-        fun nimm(s: String, n: String) {
-            if (aus.size < hoechstens && s !in aus && gesehen.add(GleicheFirma.stamm(n).ifBlank { n.lowercase() })) aus[s] = n
+        fun takeNext(s: String, n: String) {
+            if (aus.size < hoechstens && s !in aus && gesehen.add(GleicheFirma.stemOf(n).ifBlank { n.lowercase() })) aus[s] = n
         }
-        bekannt.forEach { s -> katalog.firstOrNull { it.first == s }?.let { nimm(it.first, it.second) } }
+        bekannt.forEach { s -> katalog.firstOrNull { it.first == s }?.let { takeNext(it.first, it.second) } }
         val text = texte.filter { it.isNotBlank() }.joinToString("\n")
-        if (text.isNotEmpty()) genannt(text, katalog).forEach { f -> if (aus.size < hoechstens) nimm(f.symbol, f.name) }
+        if (text.isNotEmpty()) mentionedCompanies(text, katalog).forEach { f -> if (aus.size < hoechstens) takeNext(f.symbol, f.name) }
         return aus.map { it.key to it.value }
     }
 
-    fun einordnen(titel: String, katalog: List<Pair<String, String>>): List<Einordnung> {
+    fun classify(titel: String, katalog: List<Pair<String, String>>): List<Einordnung> {
         val aus = ArrayList<Einordnung>()
-        val themen = BullBear.themen(titel)
+        val themen = BullBear.topicsOf(titel)
         val bull = themen.filter { it.seite == BullBear.Seite.BULL }.sumOf { it.gewicht }
         val bear = themen.filter { it.seite == BullBear.Seite.BEAR }.sumOf { it.gewicht }
         val richtung = when {
@@ -139,7 +139,7 @@ object NachrichtEinordnung {
             bear > bull -> Richtung.BEARISH
             else -> null
         }
-        if (richtung != null) firmenIn(titel, katalog).forEach { (s, n) -> aus += Einordnung(Lage(richtung, n), s) }
+        if (richtung != null) companiesIn(titel, katalog).forEach { (s, n) -> aus += Einordnung(Lage(richtung, n), s) }
         MARKT.filter { it.first.containsMatchIn(titel) }.map { it.second }.distinct().forEach { aus += Einordnung(it, null) }
         return aus.distinctBy { it.lage }.take(3)
     }

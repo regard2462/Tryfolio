@@ -29,13 +29,13 @@ object FuturesLeiste {
     val OEFFNUNG: LocalTime = LocalTime.of(9, 30)
 
     // pre-market of US stocks: trading day (Monday to Friday, no exchange holiday), from 4:00 until before 9:30 New York time
-    fun vorboerse(jetzt: Instant): Boolean {
+    fun isPreMarket(jetzt: Instant): Boolean {
         val z = jetzt.atZone(NEW_YORK)
         val tag = z.toLocalDate()
-        if (tag.dayOfWeek == DayOfWeek.SATURDAY || tag.dayOfWeek == DayOfWeek.SUNDAY || Boersenzeiten.feiertagUs(tag)) return false
+        if (tag.dayOfWeek == DayOfWeek.SATURDAY || tag.dayOfWeek == DayOfWeek.SUNDAY || Boersenzeiten.isUsHoliday(tag)) return false
         val zeit = z.toLocalTime()
         return !zeit.isBefore(VORBOERSE_AB) && zeit.isBefore(OEFFNUNG)
     }
 
-    fun vorboerse(jetztMs: Long): Boolean = vorboerse(Instant.ofEpochMilli(jetztMs))
+    fun isPreMarket(jetztMs: Long): Boolean = isPreMarket(Instant.ofEpochMilli(jetztMs))
 }

@@ -16,12 +16,12 @@ import java.time.LocalDate
 // Government bonds as a position: price, accrued interest, coupons, redemption, rounding, adding to a position, backup.
 class Fassung080AnleihenTest {
 
-    @Before fun vorher() { Steuerland.setzen(null); Steuerland.einstellen("DE", -1.0) }
-    @After fun nachher() { Steuerland.setzen(null); Steuerland.einstellen("DE", -1.0) }
+    @Before fun beforeState() { Steuerland.setTo(null); Steuerland.einstellen("DE", -1.0) }
+    @After fun afterState() { Steuerland.setTo(null); Steuerland.einstellen("DE", -1.0) }
 
     private val tag0 = LocalDate.of(2026, 1, 1)
     private fun ms(d: LocalDate, stunde: Int = 12) = d.toEpochDay() * 86_400_000L + stunde * 3_600_000L
-    private fun anleihe(milli: Int = 3000, laufzeit: Int = 10, a: Anleihen.Aussteller = Anleihen.Aussteller.DE) = Anleihen.Anleihe(a, laufzeit, tag0, milli)
+    private fun bondPosition(milli: Int = 3000, laufzeit: Int = 10, a: Anleihen.Aussteller = Anleihen.Aussteller.DE) = Anleihen.Anleihe(a, laufzeit, tag0, milli)
 
     // Account with a bond: buys on the issue day at par
     private fun kaufen(qty: Double, a: Anleihen.Anleihe): Account {
@@ -30,49 +30,49 @@ class Fassung080AnleihenTest {
         return r.account
     }
 
-    @Test fun preisBeiKuponGleichRenditeIstHundert() {
-        assertEquals(100.0, Anleihen.preis(anleihe(3000), tag0, 3.0).kurs, 1e-9)
-        assertEquals(100.0, Anleihen.preis(anleihe(4125, 10, Anleihen.Aussteller.US), tag0, 4.125).kurs, 1e-9)
-        assertEquals(100.0, Anleihen.preis(anleihe(2800, 30, Anleihen.Aussteller.EU), tag0, 2.8).kurs, 1e-9)
+    @Test fun priceAtCouponEqualYieldIsHundred() {
+        assertEquals(100.0, Anleihen.priceFor(bondPosition(3000), tag0, 3.0).kurs, 1e-9)
+        assertEquals(100.0, Anleihen.priceFor(bondPosition(4125, 10, Anleihen.Aussteller.US), tag0, 4.125).kurs, 1e-9)
+        assertEquals(100.0, Anleihen.priceFor(bondPosition(2800, 30, Anleihen.Aussteller.EU), tag0, 2.8).kurs, 1e-9)
     }
 
-    @Test fun preisFaelltBeiSteigenderRendite() {
-        val a = anleihe(3000)
-        val p3 = Anleihen.preis(a, tag0, 3.0).kurs
-        val p4 = Anleihen.preis(a, tag0, 4.0).kurs
-        val p2 = Anleihen.preis(a, tag0, 2.0).kurs
+    @Test fun priceFallsWithRisingYield() {
+        val a = bondPosition(3000)
+        val p3 = Anleihen.priceFor(a, tag0, 3.0).kurs
+        val p4 = Anleihen.priceFor(a, tag0, 4.0).kurs
+        val p2 = Anleihen.priceFor(a, tag0, 2.0).kurs
         assertTrue(p4 < p3 && p3 < p2)
-        val stand = Anleihen.stand(a, tag0, Marktkurven.Kurve(0, listOf(Marktkurven.Punkt(365, 3.0), Marktkurven.Punkt(7300, 3.0))))
+        val stand = Anleihen.stateOf(a, tag0, Marktkurven.Kurve(0, listOf(Marktkurven.Punkt(365, 3.0), Marktkurven.Punkt(7300, 3.0))))
         assertTrue(stand.anstieg < 0 && stand.duration > 5.0)
     }
 
-    @Test fun stueckzinsenLaufenMitDenZinstagen() {
-        val a = anleihe(3000)
+    @Test fun accruedInterestGrowsWithInterestDays() {
+        val a = bondPosition(3000)
         val tag = LocalDate.of(2026, 7, 2)
-        val p = Anleihen.preis(a, tag, 3.0)
+        val p = Anleihen.priceFor(a, tag, 3.0)
         assertEquals(3.0 * 182.0 / 365.0, p.stueckzinsen, 1e-9)
         assertEquals(p.kurs + p.stueckzinsen, p.voll, 1e-12)
     }
 
-    @Test fun kuponWirdAmTerminGutgeschrieben() {
-        val a = anleihe(3000)
+    @Test fun couponIsCreditedOnDueDate() {
+        val a = bondPosition(3000)
         val konto = kaufen(2.0, a)
         val vorher = konto.cash
         // Before the date nothing happens
-        assertEquals(vorher, Anleihen.fortschreiben(konto, ms(a.kupons[0], 0) - 3_600_000L, 1.0, 1000.0).cash, 1e-9)
-        val nachher = Anleihen.fortschreiben(konto, ms(a.kupons[0], 13), 1.0, 1000.0)
+        assertEquals(vorher, Anleihen.rollForward(konto, ms(a.kupons[0], 0) - 3_600_000L, 1.0, 1000.0).cash, 1e-9)
+        val nachher = Anleihen.rollForward(konto, ms(a.kupons[0], 13), 1.0, 1000.0)
         val kupon = nachher.transactions.single { it.tag == "COUPON" }
         assertEquals(TxType.DIVIDEND, kupon.type)
         assertEquals(60.0, kupon.amount + kupon.tax, 1e-9)
         assertEquals(vorher + kupon.amount, nachher.cash, 1e-9)
         // A second run does not book again
-        assertEquals(nachher.cash, Anleihen.fortschreiben(nachher, ms(a.kupons[0], 14), 1.0, 1000.0).cash, 1e-9)
+        assertEquals(nachher.cash, Anleihen.rollForward(nachher, ms(a.kupons[0], 14), 1.0, 1000.0).cash, 1e-9)
     }
 
-    @Test fun faelligkeitZahltZurueckUndBeendetDiePosition() {
-        val a = anleihe(3000, 2)
+    @Test fun maturityRepaysAndClosesPosition() {
+        val a = bondPosition(3000, 2)
         val konto = kaufen(3.0, a)
-        val ende = Anleihen.fortschreiben(konto, ms(a.faelligkeit, 14), 1.0, 1000.0)
+        val ende = Anleihen.rollForward(konto, ms(a.faelligkeit, 14), 1.0, 1000.0)
         assertTrue(ende.positions.isEmpty())
         assertEquals(2, ende.transactions.count { it.tag == "COUPON" })
         val rueck = ende.transactions.single { it.tag == "BOND_MATURITY" }
@@ -81,17 +81,17 @@ class Fassung080AnleihenTest {
         assertEquals(3.0, rueck.qty, 1e-9)
     }
 
-    @Test fun kuponWirdAufDenSchrittGerundet() {
+    @Test fun couponIsRoundedToStep() {
         val d = LocalDate.of(2026, 3, 1)
-        assertEquals(2600, Anleihen.neu(Anleihen.Aussteller.DE, 10, d, 2.5949).kuponMilli)
-        assertEquals(4000, Anleihen.neu(Anleihen.Aussteller.US, 10, d, 4.06).kuponMilli)
-        assertEquals(4125, Anleihen.neu(Anleihen.Aussteller.US, 10, d, 4.07).kuponMilli)
-        assertEquals(0, Anleihen.neu(Anleihen.Aussteller.EU, 5, d, -0.3).kuponMilli)
+        assertEquals(2600, Anleihen.createNew(Anleihen.Aussteller.DE, 10, d, 2.5949).kuponMilli)
+        assertEquals(4000, Anleihen.createNew(Anleihen.Aussteller.US, 10, d, 4.06).kuponMilli)
+        assertEquals(4125, Anleihen.createNew(Anleihen.Aussteller.US, 10, d, 4.07).kuponMilli)
+        assertEquals(0, Anleihen.createNew(Anleihen.Aussteller.EU, 5, d, -0.3).kuponMilli)
     }
 
-    @Test fun nachkaufAmSelbenTagStocktDieselbeAnleiheAuf() {
-        val a = Anleihen.neu(Anleihen.Aussteller.DE, 10, tag0, 2.61)
-        val b = Anleihen.neu(Anleihen.Aussteller.DE, 10, tag0, 2.61)
+    @Test fun sameDayRepurchaseIncreasesSameBond() {
+        val a = Anleihen.createNew(Anleihen.Aussteller.DE, 10, tag0, 2.61)
+        val b = Anleihen.createNew(Anleihen.Aussteller.DE, 10, tag0, 2.61)
         assertEquals(a.id, b.id)
         assertEquals(a, Anleihen.parse(a.id))
         var konto = kaufen(2.0, a)
@@ -102,11 +102,11 @@ class Fassung080AnleihenTest {
         assertNull(Anleihen.parse("AAPL"))
     }
 
-    @Test fun alteSicherungLaedtUndAnleihenKommenUnveraendertZurueck() {
+    @Test fun oldBackupLoadsAndBondsRoundTripUnchanged() {
         val alt = """{"app":"tryfolio","format":2,"account":{"cash":100.0}}"""
         assertTrue(Backup.parse(alt) is Backup.Outcome.Ok)
-        val a = anleihe(3000)
-        val konto = Anleihen.fortschreiben(kaufen(2.0, a), ms(a.kupons[0], 13), 1.0, 1000.0)
+        val a = bondPosition(3000)
+        val konto = Anleihen.rollForward(kaufen(2.0, a), ms(a.kupons[0], 13), 1.0, 1000.0)
         val text = Backup.export(konto, Settings())
         val ok = Backup.parse(text) as Backup.Outcome.Ok
         assertEquals(konto.positions, ok.payload.account.positions)
@@ -114,16 +114,16 @@ class Fassung080AnleihenTest {
         assertNotNull(ok.payload.account.positions.single().key.let { Anleihen.parse(it) })
     }
 
-    @Test fun steuerfreierKuponNachLandesregel() {
+    @Test fun taxFreeCouponByCountryRule() {
         val e = Steuerland.Eintrag(kurs = 25.0, ertrag = 25.0, anleiheKupon = "FREI", anleiheKursFrei = listOf("DE"))
-        Steuerland.setzen(Steuerland.Datei(1, "", mapOf("2026" to mapOf("XX" to e))))
+        Steuerland.setTo(Steuerland.Datei(1, "", mapOf("2026" to mapOf("XX" to e))))
         Steuerland.einstellen("XX", -1.0)
-        val a = anleihe(3000)
-        val nachher = Anleihen.fortschreiben(kaufen(2.0, a), ms(a.kupons[0], 13), 1.0, 0.0)
+        val a = bondPosition(3000)
+        val nachher = Anleihen.rollForward(kaufen(2.0, a), ms(a.kupons[0], 13), 1.0, 0.0)
         val kupon = nachher.transactions.single { it.tag == "COUPON" }
         assertEquals(0.0, kupon.tax, 1e-9)
         assertEquals(60.0, kupon.amount, 1e-9)
-        assertTrue(Steuerland.anleiheKursFrei(Steuerland.aktiv(), "DE"))
-        assertTrue(!Steuerland.anleiheKursFrei(Steuerland.aktiv(), "US"))
+        assertTrue(Steuerland.isBondPriceGainExempt(Steuerland.activeOnes(), "DE"))
+        assertTrue(!Steuerland.isBondPriceGainExempt(Steuerland.activeOnes(), "US"))
     }
 }

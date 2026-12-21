@@ -32,7 +32,7 @@ import app.tryfolio.engine.Aktienfinder
 import app.tryfolio.engine.KursScan
 import app.tryfolio.engine.KursScan.Muster
 import app.tryfolio.i18n.S
-import app.tryfolio.plattform.horizontalScrollMaus
+import app.tryfolio.plattform.horizontalMouseScroll
 
 // View „Kursmuster“ (Price patterns) in the stock finder (0.78): scan of the largest liquid securities of the chosen market, plus portfolio and
 // watchlist, for five patterns on daily closing prices. Per pattern the hits with metric, price and daily change and
@@ -45,25 +45,25 @@ private object KursmusterWahl {
     var minVolumen by mutableDoubleStateOf(KursScan.MIN_VOLUMEN)
 }
 
-private fun knapp(t: String) = t.replace(Regex("[.,]0(?=\\D|$)"), "")
+private fun compactSpacing(t: String) = t.replace(Regex("[.,]0(?=\\D|$)"), "")
 
-private fun kursLabel(v: Double) = if (v <= 0) S.km("kursJeder") else S.km("kursAb", listOf(Fmt.euro(v, 0)))
+private fun priceFilterLabel(v: Double) = if (v <= 0) S.km("kursJeder") else S.km("kursAb", listOf(Fmt.parseEuroAmount(v, 0)))
 
-private fun volumenLabel(v: Double) = if (v <= 0) S.km("volumenJedes") else S.km("volumenAb", listOf(knapp(Fmt.compact(v))))
+private fun volumeFilterLabel(v: Double) = if (v <= 0) S.km("volumenJedes") else S.km("volumenAb", listOf(compactSpacing(Fmt.compact(v))))
 
 // Metric of a hit in words.
-internal fun kursmusterZahl(m: Muster, t: KursScan.Treffer): String = when (m) {
+internal fun pricePatternValue(m: Muster, t: KursScan.Treffer): String = when (m) {
     Muster.HOCH20, Muster.UEBER_SCHNITT20 -> S.km("zahl." + m.name, listOf(Fmt.pct(t.kennzahl, 1)))
     Muster.FLAGGE -> S.km("zahl." + m.name, listOf(Fmt.pct(t.kennzahl, 0), Fmt.pct(t.zusatz ?: 0.0, 1)))
     Muster.RSI_UEBERVERKAUFT, Muster.RSI_UMKEHR -> S.km("zahl." + m.name, listOf(Fmt.num(t.kennzahl, 0)))
 }
 
 @Composable
-internal fun FinderKursmusterAnsicht(state: AppState, universum: String, daten: List<Aktienfinder.Daten>, onOpen: (String) -> Unit) {
+internal fun FinderPricePatternView(state: AppState, universum: String, daten: List<Aktienfinder.Daten>, onOpen: (String) -> Unit) {
     val w = KursmusterWahl
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     val lauf by KursScanLauf.zustand.collectAsState()
-    LaunchedEffect(universum) { KursScanLauf.lesen(state, universum) }
+    LaunchedEffect(universum) { KursScanLauf.readFrom(state, universum) }
     val meins = lauf.universum == universum
     val stand = if (meins) lauf.stand else null
     // The filter of the shown result is in the pills
@@ -71,13 +71,13 @@ internal fun FinderKursmusterAnsicht(state: AppState, universum: String, daten: 
     var zeigen by remember(universum, w.muster) { mutableIntStateOf(20) }
 
     Row(
-        Modifier.horizontalScrollMaus(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 16.dp),
+        Modifier.horizontalMouseScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        MenuePille(kursLabel(w.minKurs), w.minKurs > 0, KursScan.KURS_STUFEN.map { kursLabel(it) }, KursScan.KURS_STUFEN.indexOf(w.minKurs)) {
+        MenuPill(priceFilterLabel(w.minKurs), w.minKurs > 0, KursScan.KURS_STUFEN.map { priceFilterLabel(it) }, KursScan.KURS_STUFEN.indexOf(w.minKurs)) {
             w.minKurs = KursScan.KURS_STUFEN[it]
         }
-        MenuePille(volumenLabel(w.minVolumen), w.minVolumen > 0, KursScan.VOLUMEN_STUFEN.map { volumenLabel(it) }, KursScan.VOLUMEN_STUFEN.indexOf(w.minVolumen)) {
+        MenuPill(volumeFilterLabel(w.minVolumen), w.minVolumen > 0, KursScan.VOLUMEN_STUFEN.map { volumeFilterLabel(it) }, KursScan.VOLUMEN_STUFEN.indexOf(w.minVolumen)) {
             w.minVolumen = KursScan.VOLUMEN_STUFEN[it]
         }
     }
@@ -93,22 +93,22 @@ internal fun FinderKursmusterAnsicht(state: AppState, universum: String, daten: 
     } else {
         if (meins && lauf.ohneAntwort) EmptyHint(S.km("ohneAntwort"))
         Spacer(Modifier.height(8.dp))
-        ActionLineWide(S.km(if (stand == null) "suchen" else "neu")) { KursScanLauf.starten(state, universum, daten, w.minKurs, w.minVolumen) }
+        ActionLineWide(S.km(if (stand == null) "suchen" else "neu")) { KursScanLauf.startUp(state, universum, daten, w.minKurs, w.minVolumen) }
     }
 
     if (stand != null) {
-        val jeMuster = remember(stand) { Muster.entries.associateWith { m -> KursScan.sortiert(m, stand.fuer(m)) } }
+        val jeMuster = remember(stand) { Muster.entries.associateWith { m -> KursScan.sortiert(m, stand.forItem(m)) } }
         val werte = remember(stand) { stand.treffer.map { it.symbol }.distinct().size }
         Text(
             S.km("kern", listOf(Fmt.num(werte.toDouble(), 0), Fmt.num(stand.geprueft.toDouble(), 0))),
             style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 20.dp).padding(top = 12.dp),
         )
-        PunktText(
-            listOfNotNull(S.afStand(Fmt.relative(stand.zeit)), stand.ohneKurse.takeIf { it > 0 }?.let { S.km("ohneKurse", listOf(it.toString())) }).joinToString("  "),
+        DotSeparatedText(
+            listOfNotNull(S.afAsOf(Fmt.relative(stand.zeit)), stand.ohneKurse.takeIf { it > 0 }?.let { S.km("ohneKurse", listOf(it.toString())) }).joinToString("  "),
             style = MaterialTheme.typography.labelSmall, color = grau, modifier = Modifier.padding(horizontal = 20.dp).padding(top = 2.dp),
         )
         Row(
-            Modifier.horizontalScrollMaus(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 12.dp),
+            Modifier.horizontalMouseScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Muster.entries.forEach { m ->
@@ -117,35 +117,35 @@ internal fun FinderKursmusterAnsicht(state: AppState, universum: String, daten: 
         }
         val m = w.muster
         Text(S.km("regel." + m.name), style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(horizontal = 20.dp).padding(top = 10.dp))
-        stand.bilanzFuer(m)?.let { b ->
+        stand.patternRecordFor(m)?.let { b ->
             // Return after the pattern versus all securities as two bars, scale the larger amount
             val signal = LocalSignal.current
             val hoechste = maxOf(abs(b.mittel), abs(b.markt)).takeIf { it > 0 } ?: 1.0
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 8.dp)) {
                 Text(S.km("rueck.titel", listOf(Fmt.num(b.faelle.toDouble(), 0))), style = MaterialTheme.typography.bodySmall, color = grau)
-                LageBalkenZeile(S.km("rueck.muster"), Fmt.signedPct(b.mittel, 1), abs(b.mittel) / hoechste, signal.forChange(b.mittel), null)
-                LageBalkenZeile(S.km("rueck.alle"), Fmt.signedPct(b.markt, 1), abs(b.markt) / hoechste, Kategorie.blau, null)
+                SituationBarRow(S.km("rueck.muster"), Fmt.signedPct(b.mittel, 1), abs(b.mittel) / hoechste, signal.forChange(b.mittel), null)
+                SituationBarRow(S.km("rueck.alle"), Fmt.signedPct(b.markt, 1), abs(b.markt) / hoechste, Kategorie.blau, null)
             }
         }
         val liste = jeMuster.getValue(m)
         if (liste.isEmpty()) EmptyHint(S.km("keine"))
-        liste.take(zeigen).forEachIndexed { i, t -> if (i > 0) Trennlinie(); MusterZeile(t, m, onOpen) }
+        liste.take(zeigen).forEachIndexed { i, t -> if (i > 0) SeparatorLine(); PatternRow(t, m, onOpen) }
         if (liste.size > zeigen) ActionLineWide(S.km("mehr", listOf(minOf(20, liste.size - zeigen).toString()))) { zeigen += 20 }
         else if (zeigen > 20) ActionLineWide(S.km("weniger")) { zeigen = 20 }
     }
-    HinweisInfo(S.km("erklaerung", listOf(KursScan.HOECHSTENS.toString())), kurz = hinweisText("hist"), modifier = Modifier.padding(top = 8.dp))
+    NoteInfo(S.km("erklaerung", listOf(KursScan.HOECHSTENS.toString())), kurz = infoNoteText("hist"), modifier = Modifier.padding(top = 8.dp))
 }
 
 // A hit: name and metric of the pattern, on the right price and daily change. A tap opens the security page.
 @Composable
-private fun MusterZeile(t: KursScan.Treffer, m: Muster, onOpen: (String) -> Unit) {
+private fun PatternRow(t: KursScan.Treffer, m: Muster, onOpen: (String) -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable { onOpen(t.symbol) }.padding(horizontal = 20.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             Text(t.name, style = MaterialTheme.typography.titleSmall)
-            Text(kursmusterZahl(m, t), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(pricePatternValue(m, t), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.width(12.dp))
         Column(horizontalAlignment = Alignment.End) {

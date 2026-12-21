@@ -17,7 +17,7 @@ object Initialen {
 
     // Letters of a list of names without duplicates: where two names get the same letters, both take three
     // (Citadel and Carl Icahn: CIT, CAI). The key is the name.
-    fun eindeutig(namen: List<String>): Map<String, String> {
+    fun makeUnique(namen: List<String>): Map<String, String> {
         val basis = namen.associateWith { von(it, it) }
         val doppelt = basis.values.groupingBy { it }.eachCount().filterValues { it > 1 }.keys
         val dritte = basis.mapValues { (n, k) ->

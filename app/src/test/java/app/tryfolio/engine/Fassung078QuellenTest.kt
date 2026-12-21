@@ -21,12 +21,12 @@ class Fassung078QuellenTest {
     private val ny = ZoneId.of("America/New_York")
     private var zeitenVorher: MarketHours.Zeiten? = null
 
-    @Before fun vorher() {
+    @Before fun beforeState() {
         zeitenVorher = MarketHours.zeiten
-        MarketHours.zeiten = MarketHours.zeitenFuer("US", MarketHours.LAND, 0, 0)
+        MarketHours.zeiten = MarketHours.tradingTimesFor("US", MarketHours.LAND, 0, 0)
     }
 
-    @After fun nachher() {
+    @After fun afterState() {
         zeitenVorher?.let { MarketHours.zeiten = it }
     }
 
@@ -43,28 +43,28 @@ class Fassung078QuellenTest {
     // Days with a close at 13:00 per the exchange calendar
     private val verkuerzt = setOf("2026-11-27", "2026-12-24", "2027-11-26", "2028-07-03", "2028-11-24").map { d(it) }.toSet()
 
-    private fun werktage(): List<LocalDate> =
+    private fun workdays(): List<LocalDate> =
         generateSequence(d("2026-01-01")) { it.plusDays(1) }.takeWhile { it.year <= 2028 }.filter { it.dayOfWeek.value <= 5 }.toList()
 
-    @Test fun feiertageWieImKalenderDerBoerse() {
-        for (tag in werktage()) {
-            assertEquals(tag.toString(), tag in feiertage, Boersenzeiten.feiertagUs(tag))
-            assertEquals(tag.toString(), tag in feiertage, WeitereQuellen.usFeiertag(tag))
+    @Test fun holidaysAsInTheExchangeCalendar() {
+        for (tag in workdays()) {
+            assertEquals(tag.toString(), tag in feiertage, Boersenzeiten.isUsHoliday(tag))
+            assertEquals(tag.toString(), tag in feiertage, WeitereQuellen.usHoliday(tag))
         }
     }
 
-    @Test fun verkuerzteTageWieImKalenderDerBoerse() {
+    @Test fun shortenedDaysAsInTheExchangeCalendar() {
         var tag = d("2026-01-01")
         while (tag.year <= 2028) {
-            assertEquals(tag.toString(), tag in verkuerzt, Boersenzeiten.verkuerztUs(tag))
+            assertEquals(tag.toString(), tag in verkuerzt, Boersenzeiten.isUsHalfDay(tag))
             tag = tag.plusDays(1)
         }
         // Only the USA has a rule
-        assertTrue(Boersenzeiten.verkuerzt("US", d("2026-11-27")))
-        assertFalse(Boersenzeiten.verkuerzt("DE", d("2026-12-30")))
+        assertTrue(Boersenzeiten.isShortenedDay("US", d("2026-11-27")))
+        assertFalse(Boersenzeiten.isShortenedDay("DE", d("2026-12-30")))
     }
 
-    @Test fun globusZeigtSchlussUmDreizehnUhr() {
+    @Test fun globeShowsCloseAtOnePm() {
         val kurz = Boersenzeiten.status("US", d("2026-11-27").atTime(12, 0).atZone(ny).toInstant())!!
         assertTrue(kurz.offen)
         assertEquals(LocalTime.of(13, 0), kurz.wechsel.toLocalTime())
@@ -73,11 +73,11 @@ class Fassung078QuellenTest {
         assertEquals(d("2026-11-30"), danach.wechsel.toLocalDate())
         val normal = Boersenzeiten.status("US", d("2026-11-25").atTime(12, 0).atZone(ny).toInstant())!!
         assertEquals(LocalTime.of(16, 0), normal.wechsel.toLocalTime())
-        assertEquals("9:30 bis 13:00", Boersenzeiten.zeiten(Boersenzeiten.NACH_LAND["US"]!!, "und", "bis", d("2026-12-24")))
-        assertEquals("9:30 bis 16:00", Boersenzeiten.zeiten(Boersenzeiten.NACH_LAND["US"]!!, "und", "bis", d("2026-12-23")))
+        assertEquals("9:30 bis 13:00", Boersenzeiten.sessionTimesText(Boersenzeiten.NACH_LAND["US"]!!, "und", "bis", d("2026-12-24")))
+        assertEquals("9:30 bis 16:00", Boersenzeiten.sessionTimesText(Boersenzeiten.NACH_LAND["US"]!!, "und", "bis", d("2026-12-23")))
     }
 
-    @Test fun handelsfensterEndetFrueher() {
+    @Test fun tradingWindowEndsEarlier() {
         val w = MarketHours.STOCKS
         assertTrue(MarketHours.isOpen(w, um("2026-11-27", 12, 59)))
         assertFalse(MarketHours.isOpen(w, um("2026-11-27", 13, 0)))
@@ -90,11 +90,11 @@ class Fassung078QuellenTest {
         assertFalse(MarketHours.isOpen(w, um("2027-12-24", 10, 0)))
         assertFalse(MarketHours.isOpen(w, um("2026-07-03", 10, 0)))
         // Portfolio window of the day
-        assertEquals(um("2026-11-27", 9, 30) to um("2026-11-27", 13, 0), MarketHours.depotFenster(um("2026-11-27", 11, 0)))
-        assertEquals(LocalTime.of(16, 0), MarketHours.schlussAm(w, d("2026-11-25")))
+        assertEquals(um("2026-11-27", 9, 30) to um("2026-11-27", 13, 0), MarketHours.portfolioWindow(um("2026-11-27", 11, 0)))
+        assertEquals(LocalTime.of(16, 0), MarketHours.closingTimeOn(w, d("2026-11-25")))
     }
 
-    @Test fun statusNenntDenFruehenSchluss() {
+    @Test fun statusStatesTheEarlyClose() {
         val offen = MarketHours.status(AssetType.STOCK, false, um("2026-12-24", 10, 0))
         assertTrue(offen.open)
         assertEquals(LocalTime.of(13, 0), offen.kurzSchluss)
@@ -106,30 +106,30 @@ class Fassung078QuellenTest {
         assertEquals(um("2026-12-28", 9, 30), zu.nextOpen)
     }
 
-    @Test fun tagesorderEndetMitDemVerkuerztenTag() {
+    @Test fun dayOrderEndsWithTheShortenedDay() {
         val w = MarketHours.STOCKS
-        assertEquals(um("2026-11-27", 13, 0), MarketHours.schlussDesHandelstags(w, um("2026-11-27", 10, 0)))
+        assertEquals(um("2026-11-27", 13, 0), MarketHours.tradingDayClose(w, um("2026-11-27", 10, 0)))
         // Placed on the holiday: valid until the early close on Friday
-        assertEquals(um("2026-11-27", 13, 0), MarketHours.schlussDesHandelstags(w, um("2026-11-26", 10, 0)))
+        assertEquals(um("2026-11-27", 13, 0), MarketHours.tradingDayClose(w, um("2026-11-26", 10, 0)))
         // Placed after the early close: next trading day with the usual close
-        assertEquals(um("2026-11-30", 16, 0), MarketHours.schlussDesHandelstags(w, um("2026-11-27", 14, 0)))
+        assertEquals(um("2026-11-30", 16, 0), MarketHours.tradingDayClose(w, um("2026-11-27", 14, 0)))
     }
 
-    @Test fun andereEinstellungenBleibenOhneFruehenSchluss() {
+    @Test fun otherSettingsStayWithoutEarlyClose() {
         MarketHours.zeiten = MarketHours.DEUTSCHLAND
         val berlin = ZoneId.of("Europe/Berlin")
         assertTrue(MarketHours.isOpen(MarketHours.STOCKS, d("2026-11-27").atTime(21, 0).atZone(berlin).toInstant().toEpochMilli()))
-        MarketHours.zeiten = MarketHours.zeitenFuer("US", MarketHours.EIGENE, 9 * 60, 20 * 60)
+        MarketHours.zeiten = MarketHours.tradingTimesFor("US", MarketHours.EIGENE, 9 * 60, 20 * 60)
         assertTrue(MarketHours.isOpen(MarketHours.STOCKS, um("2026-11-27", 15, 0)))
     }
 
-    @Test fun selbstabrufOhneEntfernteQuelle() {
+    @Test fun selfFetchWithoutRemovedSource() {
         // Merval runs via Stooq, the country ETF ARGT remains the fallback
-        assertNotNull(IndexSelbst.fuer("AR"))
+        assertNotNull(IndexSelbst.forItem("AR"))
         assertTrue(IndexSelbst.QUELLEN.all { it.adresse.startsWith("https://") })
         // A remembered value of a source that no longer exists is dropped on reading; known ones stay
         val heute = d("2026-11-12")
-        val text = IndexStand.schreiben(
+        val text = IndexStand.writeOut(
             mapOf(
                 "AR" to mapOf(
                     "selbst:entfernt" to IndexStand.Wert("AR", "selbst:entfernt", 1.0, 100.0, heute, 1L),
@@ -138,9 +138,9 @@ class Fassung078QuellenTest {
                 "TN" to mapOf("selbst:ilboursa" to IndexStand.Wert("TN", "selbst:ilboursa", 0.2, 18000.0, heute, 3L)),
             ),
         )
-        val gelesen = IndexStand.lesen(text)
+        val gelesen = IndexStand.readFrom(text)
         assertEquals(setOf("yahoo-etf"), gelesen["AR"]!!.keys)
         assertEquals(setOf("selbst:ilboursa"), gelesen["TN"]!!.keys)
-        assertEquals("yahoo-etf", IndexStand.zusammenfuehren(gelesen, heute)["AR"]!!.quelle)
+        assertEquals("yahoo-etf", IndexStand.mergeEntries(gelesen, heute)["AR"]!!.quelle)
     }
 }

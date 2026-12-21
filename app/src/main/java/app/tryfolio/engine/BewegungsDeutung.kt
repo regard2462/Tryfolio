@@ -13,7 +13,7 @@ object BewegungsDeutung {
     const val ANZEIGE_AB = 1.5
 
     // Daily changes as a share (0.01 = 1 %) from closing prices in chronological order; gaps and zeros are dropped.
-    fun veraenderungen(schluesse: List<Double>): List<Double> =
+    fun percentChanges(schluesse: List<Double>): List<Double> =
         (1 until schluesse.size).mapNotNull { i ->
             val a = schluesse[i - 1]
             val b = schluesse[i]
@@ -44,10 +44,10 @@ object BewegungsDeutung {
 
     // Kind from the title: first analyst ratings and outlook (they often contain wording of results), then the topics of the
     // news page (results, acquisition, regulation, financing), last product and contract. Without a clear kind null.
-    fun art(titel: String): Art? {
+    fun kindFor(titel: String): Art? {
         if (ANALYST.containsMatchIn(titel)) return Art.ANALYST
         if (AUSBLICK.containsMatchIn(titel)) return Art.AUSBLICK
-        for (t in NewsThemen.themen(titel)) {
+        for (t in NewsThemen.topicsOf(titel)) {
             when (t) {
                 NewsThemen.Thema.QUARTALSZAHLEN -> return Art.ZAHLEN
                 NewsThemen.Thema.UEBERNAHMEN -> return Art.UEBERNAHME
@@ -62,5 +62,5 @@ object BewegungsDeutung {
         return null
     }
 
-    fun artAus(name: String?): Art? = name?.let { n -> Art.values().firstOrNull { it.name == n } }
+    fun kindFrom(name: String?): Art? = name?.let { n -> Art.values().firstOrNull { it.name == n } }
 }

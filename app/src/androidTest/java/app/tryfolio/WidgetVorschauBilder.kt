@@ -37,7 +37,7 @@ import java.util.Locale
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-// Preview images of the widget picker: every widget is created with the code of the real widgets (Widgets.vorschauAnsicht) and real
+// Preview images of the widget picker: every widget is created with the code of the real widgets (Widgets.previewView) and real
 // data, inflated in the test process, measured in the default size of the widget and saved with rounded background as
 // webp. Storage: files/vorschau/<sprache>/widget_bild_<name>.webp, log vorschau.txt next to it.
 // Call: am instrument -w -e class app.tryfolio.WidgetVorschauBilder -e sprache de|en
@@ -56,13 +56,13 @@ class WidgetVorschauBilder {
     // Radius of the widget background (widget_hintergrund)
     private val radiusDp = 20f
 
-    private fun notiz(text: String) {
+    private fun noteOf(text: String) {
         println(text)
         runCatching { File(ordner, "vorschau.txt").appendText(text + "\n") }
     }
 
     @Test
-    fun vorschauBilder() {
+    fun renderPreviewImages() {
         ordner.listFiles()?.forEach { it.delete() }
         val lang = if (sprache == "en") Lang.EN else Lang.DE
         I18n.lang = lang
@@ -76,7 +76,7 @@ class WidgetVorschauBilder {
                     onboarded = true, guidePending = false, ownerName = "Alex", language = lang, languageAuto = false,
                     copyGefolgt = folgt?.let { f -> "i:" + f.id }.orEmpty(),
                     // Normal setup of the app: one random address under example.org per installation (not a real address)
-                    secKontakt = it.secKontakt.ifBlank { SecInsider.zufallsKontakt() }, secKontaktErzeugt = true,
+                    secKontakt = it.secKontakt.ifBlank { SecInsider.randomContact() }, secKontaktErzeugt = true,
                 )
             }
         }
@@ -95,19 +95,19 @@ class WidgetVorschauBilder {
         state.addPlan("AAPL", "Apple", 50.0, 1, PlanInterval.MONTHLY)
 
         // Treat all widgets as existing, so that the app loads all contents
-        Widgets.vorschauModus(true)
+        Widgets.setPreviewMode(true)
         try {
             val sprachKontext = app.createConfigurationContext(Configuration(app.resources.configuration).apply { setLocale(Locale(sprache)) })
-            var daten = state.widgetDaten()
+            var daten = state.buildWidgetData()
             for (runde in 1..4) {
-                val ok = runBlocking { withTimeoutOrNull(240_000L) { state.widgetsAuffrischen() } }
-                if (ok == null) notiz("Laden Runde $runde: Zeitgrenze erreicht")
-                daten = state.widgetDaten()
-                val fehlt = fehlendeKarten(daten)
-                notiz("Laden Runde $runde: Daten ${if (daten != null) "da" else "fehlen"}, Karten ohne Inhalt: $fehlt")
+                val ok = runBlocking { withTimeoutOrNull(240_000L) { state.refreshWidgets() } }
+                if (ok == null) noteOf("Laden Runde $runde: Zeitgrenze erreicht")
+                daten = state.buildWidgetData()
+                val fehlt = missingCards(daten)
+                noteOf("Laden Runde $runde: Daten ${if (daten != null) "da" else "fehlen"}, Karten ohne Inhalt: $fehlt")
                 if (daten != null && fehlt.isEmpty()) break
                 // A failed card counts in the app until the next deadline; fetch again for the test
-                if (runde < 4) runCatching { state.widgetKartenVergessen() }
+                if (runde < 4) runCatching { state.forgetWidgetCards() }
                 Thread.sleep(10_000)
             }
             // Selling options is only computed by the tool; the preview gets three invented example values so that the card does not stay
@@ -118,36 +118,36 @@ class WidgetVorschauBilder {
                 WidgetKartenBau.Stillhalt("Apple", "AAPL", true, 240.0, 4.1, jetzt + 30L * 86_400_000L, 0.21),
                 WidgetKartenBau.Stillhalt("Microsoft", "MSFT", false, 420.0, 6.2, jetzt + 30L * 86_400_000L, 0.17),
             )
-            runBlocking { state.widgetKarteAblegen(WidgetKarten.STILLHALTER, WidgetKartenBau.stillhalter(beispiel, "", jetzt)) }
-            daten = state.widgetDaten()
+            runBlocking { state.storeWidgetCard(WidgetKarten.STILLHALTER, WidgetKartenBau.optionWritersCard(beispiel, "", jetzt)) }
+            daten = state.buildWidgetData()
             val fehler = ArrayList<String>()
             val m = AppWidgetManager.getInstance(app)
             val infos = m.getInstalledProvidersForPackage(app.packageName, null).associateBy { it.provider.className }
             val dichte = sprachKontext.resources.displayMetrics.density
             var anzahl = 0
-            for (klasse in Widgets.vorschauKlassen()) {
+            for (klasse in Widgets.previewClasses()) {
                 val name = klasse.simpleName
                 try {
                     val info = infos[klasse.name]
                     if (info == null) { fehler += "$name: kein Provider"; continue }
                     if (info.previewImage == 0) { fehler += "$name: kein previewImage"; continue }
                     val datei = sprachKontext.resources.getResourceEntryName(info.previewImage) + ".webp"
-                    val (b, h) = groesse(info, dichte)
-                    val bild = zeichne(sprachKontext, klasse, daten, b, h, dichte)
+                    val (b, h) = sizeFor(info, dichte)
+                    val bild = drawIt(sprachKontext, klasse, daten, b, h, dichte)
                     File(ordner, datei).outputStream().use { o ->
                         bild.compress(webp(), 90, o)
                     }
                     anzahl++
-                    notiz("$datei ${b}x$h dp (${bild.width}x${bild.height} px)")
+                    noteOf("$datei ${b}x$h dp (${bild.width}x${bild.height} px)")
                 } catch (e: Throwable) {
                     fehler += "$name: $e"
                 }
             }
-            notiz("Bilder: $anzahl von ${Widgets.vorschauKlassen().size}")
-            fehler.forEach { notiz("FEHLER $it") }
+            noteOf("Bilder: $anzahl von ${Widgets.previewClasses().size}")
+            fehler.forEach { noteOf("FEHLER $it") }
             assertTrue("Vorschaubilder fehlgeschlagen: $fehler", fehler.isEmpty())
         } finally {
-            Widgets.vorschauModus(false)
+            Widgets.setPreviewMode(false)
         }
     }
 
@@ -156,17 +156,17 @@ class WidgetVorschauBilder {
 
     // Cards of the category widgets without content (after loading); the selection knows the same keys as the widget.
     // Wissen is not in the cards of the data: the widget builds it when drawing from the saved learning state.
-    private fun fehlendeKarten(d: app.tryfolio.data.WidgetDaten?): List<String> {
+    private fun missingCards(d: app.tryfolio.data.WidgetDaten?): List<String> {
         if (d == null) return listOf("alle")
         val mitWert = setOf(WidgetKarten.SIGNALE, WidgetKarten.VOLATILITAET, WidgetKarten.WARNZEICHEN)
         return WidgetKarten.ARTEN.filter { it != WidgetKarten.WISSEN }.filter { art ->
-            val k = d.karten[WidgetVorgabe.kartenSchluessel(art, "AAPL".takeIf { art in mitWert })]
+            val k = d.karten[WidgetVorgabe.cardKeys(art, "AAPL".takeIf { art in mitWert })]
             k == null || (k.zeilen.isEmpty() && k.haupt.isBlank())
         }
     }
 
     // Default size in dp: cells of the home screen, at least the minimum size of the info file.
-    private fun groesse(info: AppWidgetProviderInfo, dichte: Float): Pair<Int, Int> {
+    private fun sizeFor(info: AppWidgetProviderInfo, dichte: Float): Pair<Int, Int> {
         val minB = (info.minWidth / dichte).roundToInt()
         val minH = (info.minHeight / dichte).roundToInt()
         val zb = if (Build.VERSION.SDK_INT >= 31 && info.targetCellWidth > 0) info.targetCellWidth * zelleB - rand else 0
@@ -175,7 +175,7 @@ class WidgetVorschauBilder {
     }
 
     // Inflate the real view, bring it to size and draw it with rounded corners into a bitmap.
-    private fun zeichne(
+    private fun drawIt(
         ctx: android.content.Context, klasse: Class<*>, daten: app.tryfolio.data.WidgetDaten?, bDp: Int, hDp: Int, dichte: Float,
     ): Bitmap {
         var ergebnis: Bitmap? = null
@@ -184,12 +184,12 @@ class WidgetVorschauBilder {
             try {
                 val bPx = (bDp * dichte).roundToInt()
                 val hPx = (hDp * dichte).roundToInt()
-                val rv = Widgets.vorschauAnsicht(ctx, klasse, daten, bDp, hDp) ?: error("keine Ansicht")
+                val rv = Widgets.previewView(ctx, klasse, daten, bDp, hDp) ?: error("keine Ansicht")
                 val wurzel = FrameLayout(ctx)
                 val v = rv.apply(ctx, wurzel)
                 val liste = v.findViewById<ListView>(R.id.widget_liste)
                 if (liste != null) {
-                    val zeilen = Widgets.vorschauZeilen(ctx, klasse, daten)
+                    val zeilen = Widgets.previewRows(ctx, klasse, daten)
                     liste.adapter = object : BaseAdapter() {
                         override fun getCount() = zeilen.size
                         override fun getItem(position: Int) = zeilen[position]

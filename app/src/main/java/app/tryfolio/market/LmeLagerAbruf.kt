@@ -22,25 +22,25 @@ class LmeLagerAbruf(private val api: MarketApi, private val ordner: File, privat
 
     private val sperre = Mutex()
 
-    private fun datei(m: LmeLager.Monat) = File(ordner, "stocks-${m.schluessel}.txt")
+    private fun fileOf(m: LmeLager.Monat) = File(ordner, "stocks-${m.schluessel}.txt")
 
-    private fun gespeichert(m: LmeLager.Monat): List<LmeLager.Tag>? {
-        val f = datei(m)
+    private fun storedValue(m: LmeLager.Monat): List<LmeLager.Tag>? {
+        val f = fileOf(m)
         if (!f.exists()) return null
-        return runCatching { LmeLager.laden(SichereDatei(f).lesen().toString(Charsets.UTF_8)) }.getOrNull()?.takeIf { it.isNotEmpty() }
+        return runCatching { LmeLager.loadFrom(SichereDatei(f).readFrom().toString(Charsets.UTF_8)) }.getOrNull()?.takeIf { it.isNotEmpty() }
     }
 
     // Reads a monthly file chosen by the user, distributes the days to their months and adds them to what is stored
     // for the month (same days are replaced, other days of the month stay, even if the file only contains a
     // neighboring day of the month). Returns: number of trading days read, 0 if the file is not recognized.
-    fun einlesen(bytes: ByteArray): Int {
-        val tage = LmeLager.lesen(bytes)
+    fun readIn(bytes: ByteArray): Int {
+        val tage = LmeLager.readFrom(bytes)
         if (tage.isEmpty()) return 0
         val monate = tage.groupBy { LocalDate.ofEpochDay(it.tag).let { d -> LmeLager.Monat(d.year, d.monthValue) } }
         runCatching { ordner.mkdirs() }
         for ((m, t) in monate) runCatching {
-            val gesamt = LmeLager.zusammenfuehren(gespeichert(m).orEmpty(), t)
-            SichereDatei(datei(m)).schreiben(LmeLager.speichern(gesamt).toByteArray(Charsets.UTF_8))
+            val gesamt = LmeLager.mergeEntries(storedValue(m).orEmpty(), t)
+            SichereDatei(fileOf(m)).writeOut(LmeLager.persist(gesamt).toByteArray(Charsets.UTF_8))
         }
         return tage.size
     }
@@ -49,9 +49,9 @@ class LmeLagerAbruf(private val api: MarketApi, private val ordner: File, privat
     class Ergebnis(val tage: List<LmeLager.Tag>, val gesperrt: Boolean)
 
     // Days from the stored files: the current month and up to twelve months before it, each day only once.
-    suspend fun laden(heute: LocalDate = LocalDate.now()): Ergebnis = sperre.withLock {
-        val monate = listOf(LmeLager.Monat(heute.year, heute.monthValue)) + LmeLager.monate(heute, SUCHE)
-        val alle = monate.mapNotNull { gespeichert(it) }.take(GELADEN)
-        Ergebnis(LmeLager.zusammenfuehren(emptyList(), alle.flatten()), false)
+    suspend fun loadFrom(heute: LocalDate = LocalDate.now()): Ergebnis = sperre.withLock {
+        val monate = listOf(LmeLager.Monat(heute.year, heute.monthValue)) + LmeLager.monthsOf(heute, SUCHE)
+        val alle = monate.mapNotNull { storedValue(it) }.take(GELADEN)
+        Ergebnis(LmeLager.mergeEntries(emptyList(), alle.flatten()), false)
     }
 }

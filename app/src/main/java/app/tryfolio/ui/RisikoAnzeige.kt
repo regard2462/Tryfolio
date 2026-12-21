@@ -50,11 +50,11 @@ import kotlin.math.roundToInt
 private const val TAG_MS = 86_400_000L
 
 // Section with heading, info icon (explanation in the sheet) and arrow; closed on opening. The content is created only on expanding.
-// Key of the section that a link wants to see opened (see AufklappAbschnitt).
+// Key of the section that a link wants to see opened (see ExpandableSection).
 internal var aufklappWunsch by mutableStateOf<String?>(null)
 
 @Composable
-internal fun AufklappAbschnitt(schluessel: String, titel: String, info: String?, kern: Pair<String, Color>? = null, inhalt: @Composable () -> Unit) {
+internal fun ExpandableSection(schluessel: String, titel: String, info: String?, kern: Pair<String, Color>? = null, inhalt: @Composable () -> Unit) {
     var offen by rememberSaveable(schluessel) { mutableStateOf(false) }
     var infoOffen by remember { mutableStateOf(false) }
     // A link from another page opens the section and brings it into view
@@ -74,72 +74,72 @@ internal fun AufklappAbschnitt(schluessel: String, titel: String, info: String?,
         Text(titel, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
         // Key number collapsed: you see the number behind it without expanding
         if (kern != null && !offen) Text(kern.first, style = MaterialTheme.typography.bodyMedium, color = kern.second, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 8.dp))
-        AufklappPfeil(offen, Modifier.padding(end = 12.dp))
+        ExpandArrow(offen, Modifier.padding(end = 12.dp))
     }
-    if (infoOffen && info != null) MarktInfoBlatt(titel, info) { infoOffen = false }
+    if (infoOffen && info != null) MarketInfoSheet(titel, info) { infoOffen = false }
     if (offen) Column(Modifier.fillMaxWidth()) {
         inhalt()
         if (info != null) Text(
             S.infoErklaerung,
             style = MaterialTheme.typography.labelMedium,
             color = LocalSignal.current.link,
-            modifier = Modifier.textKlick(20.dp) { infoOffen = true }.padding(horizontal = 20.dp, vertical = 6.dp),
+            modifier = Modifier.textClick(20.dp) { infoOffen = true }.padding(horizontal = 20.dp, vertical = 6.dp),
         )
     }
 }
 
 @Composable
-internal fun LeerZustand(text: String) {
+internal fun EmptyState(text: String) {
     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp))
 }
 
 // The three sections for a series (time, value). unterwasser replaces the first section if the caller shows it itself.
 @Composable
-internal fun RisikoAbschnitte(schluessel: String, reihe: List<Pair<Long, Double>>, handelstage: Double = 252.0, monatsraster: Boolean = true, unterwasser: (@Composable () -> Unit)? = null) {
+internal fun RiskSections(schluessel: String, reihe: List<Pair<Long, Double>>, handelstage: Double = 252.0, monatsraster: Boolean = true, unterwasser: (@Composable () -> Unit)? = null) {
     val signal = LocalSignal.current
     // Key numbers of the collapsed rows: maximum drawdown, VaR 95 %, return of the last 12 months
     val kernen = remember(reihe, signal) {
-        val rueck = RisikoDiagramme.unterwasser(reihe).takeIf { it.size >= 20 }?.minOfOrNull { it.second }
+        val rueck = RisikoDiagramme.underwaterSeries(reihe).takeIf { it.size >= 20 }?.minOfOrNull { it.second }
             ?.let { Fmt.signedPct(it, 1) to signal.down }
-        val va = Risiko.kennzahlen(reihe)?.var95?.let { "VaR 95 % −" + Fmt.pct(it * 100, 1) to signal.down }
-        val roll = RisikoDiagramme.rollierendeRendite(reihe).lastOrNull()?.second?.let { Fmt.signedPct(it * 100, 1) to signal.forChange(it) }
+        val va = Risiko.metricsFor(reihe)?.var95?.let { "VaR 95 % −" + Fmt.pct(it * 100, 1) to signal.down }
+        val roll = RisikoDiagramme.rollingReturn(reihe).lastOrNull()?.second?.let { Fmt.signedPct(it * 100, 1) to signal.forChange(it) }
         Triple(rueck, va, roll)
     }
-    AufklappAbschnitt("$schluessel-unterwasser", S.rdUnterwasser, S.rdUnterwasserInfo, kernen.first) {
-        if (unterwasser != null) unterwasser() else UnterwasserInhalt(reihe)
+    ExpandableSection("$schluessel-unterwasser", S.rdUnterwasser, S.rdUnterwasserInfo, kernen.first) {
+        if (unterwasser != null) unterwasser() else UnderwaterContent(reihe)
     }
-    AufklappAbschnitt("$schluessel-verteilung", S.rdVerteilung, S.rdVerteilungInfo, kernen.second) { VerteilungInhalt(reihe) }
-    AufklappAbschnitt("$schluessel-rollierend", S.rdRollierend, S.rdRollierendInfo, kernen.third) { RollierendInhalt(reihe, handelstage) }
+    ExpandableSection("$schluessel-verteilung", S.rdVerteilung, S.rdVerteilungInfo, kernen.second) { DistributionContent(reihe) }
+    ExpandableSection("$schluessel-rollierend", S.rdRollierend, S.rdRollierendInfo, kernen.third) { RollingContent(reihe, handelstage) }
     // Grid year by month; without monthly values nothing appears. The portfolio shows its grid itself (performance tool).
     val raster = remember(reihe) { if (monatsraster) Monatsraster.aus(reihe, java.time.ZoneId.systemDefault()) else null }
     if (raster != null) {
-        val kern = rasterKern(raster)?.let { (jahr, r) -> rasterText("kern", jahr.toString(), Fmt.signedPct(r * 100.0, 1)) to signal.forChange(r) }
-        AufklappAbschnitt("$schluessel-raster", rasterText("titel"), rasterText("info"), kern) { RasterTabelle(raster) }
+        val kern = monthGridSummary(raster)?.let { (jahr, r) -> monthGridText("kern", jahr.toString(), Fmt.signedPct(r * 100.0, 1)) to signal.forChange(r) }
+        ExpandableSection("$schluessel-raster", monthGridText("titel"), monthGridText("info"), kern) { GridTable(raster) }
     }
 }
 
 @Composable
-private fun UnterwasserInhalt(reihe: List<Pair<Long, Double>>) {
-    val dd = remember(reihe) { RisikoDiagramme.unterwasser(reihe) }
-    if (dd.size < 20) { LeerZustand(S.rdLeerUnterwasser); return }
-    VerlaufDiagramm(dd, LocalSignal.current.down, { Fmt.signedPct(it, 1) }, Modifier.padding(horizontal = 20.dp, vertical = 8.dp), fuellen = true)
+private fun UnderwaterContent(reihe: List<Pair<Long, Double>>) {
+    val dd = remember(reihe) { RisikoDiagramme.underwaterSeries(reihe) }
+    if (dd.size < 20) { EmptyState(S.rdLeerUnterwasser); return }
+    HistoryDiagram(dd, LocalSignal.current.down, { Fmt.signedPct(it, 1) }, Modifier.padding(horizontal = 20.dp, vertical = 8.dp), fuellen = true)
     // Maximum drawdown with start at the high, low and recovery (0.81)
-    RueckgangPhaseZeilen(reihe)
+    DrawdownPhaseRows(reihe)
 }
 
 private class Verteilung(val h: RisikoDiagramme.Histogramm?, val var95: Double?, val es95: Double?)
 
 @Composable
-private fun VerteilungInhalt(reihe: List<Pair<Long, Double>>) {
+private fun DistributionContent(reihe: List<Pair<Long, Double>>) {
     val v = remember(reihe) {
-        val k = Risiko.kennzahlen(reihe)
-        val h = RisikoDiagramme.histogramm(Risiko.tagesrenditen(reihe), einschliessen = listOfNotNull(k?.var95?.let { -it }, k?.es95?.let { -it }))
+        val k = Risiko.metricsFor(reihe)
+        val h = RisikoDiagramme.histogram(Risiko.dailyReturns(reihe), einschliessen = listOfNotNull(k?.var95?.let { -it }, k?.es95?.let { -it }))
         Verteilung(h, k?.var95, k?.es95)
     }
     val h = v.h
-    if (h == null) { LeerZustand(S.rdLeerVerteilung); return }
-    HistogrammDiagramm(h, v.var95, v.es95, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+    if (h == null) { EmptyState(S.rdLeerVerteilung); return }
+    HistogramDiagram(h, v.var95, v.es95, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
     val signal = LocalSignal.current
     v.var95?.let { KeyValueRow(S.pvMetric("var"), "−" + Fmt.pct(it * 100, 1), signal.down) }
     v.es95?.let { KeyValueRow(S.pvMetric("es"), "−" + Fmt.pct(it * 100, 1), signal.down) }
@@ -148,31 +148,31 @@ private fun VerteilungInhalt(reihe: List<Pair<Long, Double>>) {
 private class Rollierend(val rendite: List<Pair<Long, Double>>, val schwankung: List<Pair<Long, Double>>)
 
 @Composable
-private fun RollierendInhalt(reihe: List<Pair<Long, Double>>, handelstage: Double) {
+private fun RollingContent(reihe: List<Pair<Long, Double>>, handelstage: Double) {
     val r = remember(reihe, handelstage) {
         Rollierend(
-            RisikoDiagramme.rollierendeRendite(reihe).map { it.first to it.second * 100 },
-            RisikoDiagramme.rollierendeSchwankung(reihe, proJahr = handelstage).map { it.first to it.second * 100 },
+            RisikoDiagramme.rollingReturn(reihe).map { it.first to it.second * 100 },
+            RisikoDiagramme.rollingVolatility(reihe, proJahr = handelstage).map { it.first to it.second * 100 },
         )
     }
     val farbe = MaterialTheme.colorScheme.primary
-    Zwischenkopf(S.rdRoll12)
-    if (r.rendite.size < 2) LeerZustand(S.rdLeerRoll12)
-    else VerlaufDiagramm(r.rendite, farbe, { Fmt.signedPct(it, 1) }, Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
-    Zwischenkopf(S.rdRoll60)
-    if (r.schwankung.size < 2) LeerZustand(S.rdLeerRoll60)
-    else VerlaufDiagramm(r.schwankung, farbe, { Fmt.pct(it, 1) }, Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+    IntermediateHeading(S.rdRoll12)
+    if (r.rendite.size < 2) EmptyState(S.rdLeerRoll12)
+    else HistoryDiagram(r.rendite, farbe, { Fmt.signedPct(it, 1) }, Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+    IntermediateHeading(S.rdRoll60)
+    if (r.schwankung.size < 2) EmptyState(S.rdLeerRoll60)
+    else HistoryDiagram(r.schwankung, farbe, { Fmt.pct(it, 1) }, Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
 }
 
 // Line over time (time axis linear, gaps over lueckeMs break the line) with values on the left axis and
 // dates at the bottom. Dragging with a finger shows day and value in the line above (without a finger the last point).
 // linien: horizontal lines (value, color), e.g. thresholds; they are always within the shown range.
 // Axis labels: from a span of 20 years only the four-digit year (otherwise 1881 would be an "81")
-private fun achsenDatum(t: Long, spanne: Long): String =
+private fun axisDateText(t: Long, spanne: Long): String =
     if (spanne > 20 * 365 * TAG_MS) Fmt.date(t).takeLast(4) else Fmt.shortDate(t)
 
 @Composable
-internal fun VerlaufDiagramm(
+internal fun HistoryDiagram(
     punkte: List<Pair<Long, Double>>, farbe: Color, format: (Double) -> String, modifier: Modifier = Modifier,
     fuellen: Boolean = false, hoehe: Dp = 150.dp, lueckeMs: Long = 14 * TAG_MS, linien: List<Pair<Double, Color>> = emptyList(),
 ) {
@@ -243,7 +243,7 @@ internal fun VerlaufDiagramm(
             for ((wert, f) in linien) drawLine(f, Offset(gutter, y(wert)), Offset(size.width, y(wert)), strokeWidth = 1.dp.toPx())
             val pfad = Path()
             var anfang = 0
-            fun fuelle(von: Int, bis: Int) {
+            fun fillSeriesGaps(von: Int, bis: Int) {
                 if (!fuellen || bis <= von) return
                 val f = Path()
                 f.moveTo(x(punkte[von].first), y(0.0))
@@ -254,14 +254,14 @@ internal fun VerlaufDiagramm(
             }
             for (i in 0 until n) {
                 val neu = i == 0 || punkte[i].first - punkte[i - 1].first > lueckeMs
-                if (neu) { if (i > 0) fuelle(anfang, i - 1); anfang = i; pfad.moveTo(x(punkte[i].first), y(punkte[i].second)) }
+                if (neu) { if (i > 0) fillSeriesGaps(anfang, i - 1); anfang = i; pfad.moveTo(x(punkte[i].first), y(punkte[i].second)) }
                 else pfad.lineTo(x(punkte[i].first), y(punkte[i].second))
             }
-            fuelle(anfang, n - 1)
+            fillSeriesGaps(anfang, n - 1)
             drawPath(pfad, farbe, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-            val a = messer.measure(achsenDatum(tMin, tMax - tMin), stil)
+            val a = messer.measure(axisDateText(tMin, tMax - tMin), stil)
             drawText(a, topLeft = Offset(gutter, size.height - unten + 3.dp.toPx()))
-            val e = messer.measure(achsenDatum(tMax, tMax - tMin), stil)
+            val e = messer.measure(axisDateText(tMax, tMax - tMin), stil)
             drawText(e, topLeft = Offset(size.width - e.size.width, size.height - unten + 3.dp.toPx()))
             gewaehlt?.let { gi ->
                 val xs = x(punkte[gi.coerceIn(0, n - 1)].first)
@@ -275,7 +275,7 @@ internal fun VerlaufDiagramm(
 }
 
 // Digits for percent values at the class edges: 0.25 percentage points width need two, 0.5 one.
-private fun stellen(breiteProzent: Double): Int = when {
+private fun placesOf(breiteProzent: Double): Int = when {
     abs(breiteProzent - kotlin.math.round(breiteProzent)) < 1e-9 -> 0
     abs(breiteProzent * 10 - kotlin.math.round(breiteProzent * 10)) < 1e-9 -> 1
     else -> 2
@@ -283,7 +283,7 @@ private fun stellen(breiteProzent: Double): Int = when {
 
 // Bars per class (share of days), VaR and ES as vertical lines with a label at the top. Dragging selects a class.
 @Composable
-internal fun HistogrammDiagramm(h: RisikoDiagramme.Histogramm, var95: Double?, es95: Double?, modifier: Modifier = Modifier, hoehe: Dp = 170.dp) {
+internal fun HistogramDiagram(h: RisikoDiagramme.Histogramm, var95: Double?, es95: Double?, modifier: Modifier = Modifier, hoehe: Dp = 170.dp) {
     val signal = LocalSignal.current
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     val stil = MaterialTheme.typography.labelSmall.copy(color = grau)
@@ -293,29 +293,29 @@ internal fun HistogrammDiagramm(h: RisikoDiagramme.Histogramm, var95: Double?, e
     val m = h.anzahl.size
     val groesste = h.anzahl.max().coerceAtLeast(1)
     var gewaehlt by remember(h) { mutableStateOf<Int?>(null) }
-    val st = stellen(h.breite * 100)
+    val st = placesOf(h.breite * 100)
     val kLo = (h.untergrenze / h.breite).roundToInt()
     val obenText = remember(h, stil) { messer.measure(Fmt.pct(groesste.toDouble() / h.n * 100, if (groesste * 20 < h.n) 1 else 0), stil) }
     val nullText = remember(stil) { messer.measure(Fmt.pct(0.0, 0), stil) }
     val gutter = maxOf(obenText.size.width, nullText.size.width) + with(dichte) { 8.dp.toPx() }
-    fun klasseText(i: Int): String {
+    fun histogramBinText(i: Int): String {
         val anteil = Fmt.pct(h.anzahl[i].toDouble() / h.n * 100, 1)
         return when {
-            i == 0 && h.unterlauf > 0 -> S.rdKlasseBis(Fmt.signedPct(h.rand(1) * 100, st), h.anzahl[i], anteil)
-            i == m - 1 && h.ueberlauf > 0 -> S.rdKlasseAb(Fmt.signedPct(h.rand(i) * 100, st), h.anzahl[i], anteil)
-            else -> S.rdKlasse(Fmt.signedPct(h.rand(i) * 100, st), Fmt.signedPct(h.rand(i + 1) * 100, st), h.anzahl[i], anteil)
+            i == 0 && h.unterlauf > 0 -> S.rdClassUpTo(Fmt.signedPct(h.binEdge(1) * 100, st), h.anzahl[i], anteil)
+            i == m - 1 && h.ueberlauf > 0 -> S.rdClassFrom(Fmt.signedPct(h.binEdge(i) * 100, st), h.anzahl[i], anteil)
+            else -> S.rdClass(Fmt.signedPct(h.binEdge(i) * 100, st), Fmt.signedPct(h.binEdge(i + 1) * 100, st), h.anzahl[i], anteil)
         }
     }
     Column(modifier) {
-        Text(gewaehlt?.let { klasseText(it.coerceIn(0, m - 1)) } ?: S.rdTage(h.n), style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(bottom = 4.dp))
+        Text(gewaehlt?.let { histogramBinText(it.coerceIn(0, m - 1)) } ?: S.rdDays(h.n), style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(bottom = 4.dp))
         Canvas(
             Modifier.fillMaxWidth().height(hoehe).pointerInput(h, gutter) {
-                fun klasse(x: Float) = (((x - gutter) / (size.width - gutter).coerceAtLeast(1f)) * m).toInt().coerceIn(0, m - 1)
+                fun classFor(x: Float) = (((x - gutter) / (size.width - gutter).coerceAtLeast(1f)) * m).toInt().coerceIn(0, m - 1)
                 detectHorizontalDragGestures(
-                    onDragStart = { gewaehlt = klasse(it.x) },
+                    onDragStart = { gewaehlt = classFor(it.x) },
                     onDragEnd = { gewaehlt = null },
                     onDragCancel = { gewaehlt = null },
-                    onHorizontalDrag = { change, _ -> gewaehlt = klasse(change.position.x) },
+                    onHorizontalDrag = { change, _ -> gewaehlt = classFor(change.position.x) },
                 )
             },
         ) {
@@ -327,8 +327,8 @@ internal fun HistogrammDiagramm(h: RisikoDiagramme.Histogramm, var95: Double?, e
             val breiteKlasse = b / m
             fun x(v: Double) = gutter + ((v - h.untergrenze) / (h.obergrenze - h.untergrenze)).toFloat() * b
             for (i in 0 until m) {
-                val mitte = (h.rand(i) + h.rand(i + 1)) / 2
-                val tail = var95 != null && h.rand(i + 1) <= -var95 + 1e-12
+                val mitte = (h.binEdge(i) + h.binEdge(i + 1)) / 2
+                val tail = var95 != null && h.binEdge(i + 1) <= -var95 + 1e-12
                 val grundFarbe = if (mitte < 0) signal.down else signal.up
                 val alpha = if (gewaehlt == i) 1f else if (tail) 0.85f else 0.45f
                 val bh = h.anzahl[i].toFloat() / groesste * hoeheBalken
@@ -341,7 +341,7 @@ internal fun HistogrammDiagramm(h: RisikoDiagramme.Histogramm, var95: Double?, e
             val schritt = ceil(56.dp.toPx() / breiteKlasse).toInt().coerceAtLeast(1)
             for (j in 0..m) {
                 if (Math.floorMod(kLo + j, schritt) != 0) continue
-                val t = messer.measure(Fmt.signedPct(h.rand(j) * 100, st), stil)
+                val t = messer.measure(Fmt.signedPct(h.binEdge(j) * 100, st), stil)
                 drawText(t, topLeft = Offset((gutter + j * breiteKlasse - t.size.width / 2f).coerceIn(gutter - t.size.width / 2f, size.width - t.size.width), boden + 3.dp.toPx()))
             }
             // ES dashed, labeled left of the line, VaR solid, to its right

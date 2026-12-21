@@ -14,10 +14,10 @@ internal object Krisen0912Texte {
 
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, *w).orEmpty()
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     // Explanation behind the tap on the heading: how many securities are substituted or estimated
-    fun ersatzInfo(nBranche: Int, nBeta: Int, gesamt: Int): String {
+    fun fallbackInfo(nBranche: Int, nBeta: Int, gesamt: Int): String {
         val teile = ArrayList<String>()
         teile += t("est.kopf", (nBranche + nBeta).toString(), gesamt.toString())
         if (nBranche > 0) teile += t("est.branche", nBranche.toString())

@@ -27,14 +27,14 @@ import kotlin.math.sin
 class ChartBildTest : BildTestBasis() {
 
     private val tag = LocalDate.of(2026, 3, 4)
-    private fun zeit(h: Int, m: Int): Long = tag.atTime(h, m).toInstant(ZoneOffset.UTC).toEpochMilli()
+    private fun timeOf(h: Int, m: Int): Long = tag.atTime(h, m).toInstant(ZoneOffset.UTC).toEpochMilli()
 
-    private val fensterStart = zeit(14, 30)
-    private val fensterEnde = zeit(21, 0)
+    private val fensterStart = timeOf(14, 30)
+    private val fensterEnde = timeOf(21, 0)
 
-    private fun reihe(): List<Candle> {
+    private fun seriesOf(): List<Candle> {
         val l = ArrayList<Candle>()
-        fun abschnitt(von: Long, bis: Long, i0: Int) {
+        fun sectionOf(von: Long, bis: Long, i0: Int) {
             var t = von
             var i = i0
             while (t <= bis) {
@@ -45,17 +45,17 @@ class ChartBildTest : BildTestBasis() {
                 i++
             }
         }
-        abschnitt(zeit(14, 30), zeit(17, 55), 0)
-        abschnitt(zeit(18, 50), zeit(20, 30), 40)
+        sectionOf(timeOf(14, 30), timeOf(17, 55), 0)
+        sectionOf(timeOf(18, 50), timeOf(20, 30), 40)
         // Stragglers after the close: prices close to the last regular price
         val letzter = l.last().close
-        l.add(Candle(zeit(20, 58), letzter + 0.15, letzter + 0.15, letzter + 0.15, letzter + 0.15))
-        l.add(Candle(zeit(21, 3), letzter + 0.3, letzter + 0.3, letzter + 0.3, letzter + 0.3))
+        l.add(Candle(timeOf(20, 58), letzter + 0.15, letzter + 0.15, letzter + 0.15, letzter + 0.15))
+        l.add(Candle(timeOf(21, 3), letzter + 0.3, letzter + 0.3, letzter + 0.3, letzter + 0.3))
         return l
     }
 
     @Composable
-    private fun Chart(kerzen: List<Candle>, jetzt: Long, vortag: Double = kerzen.first().close) {
+    private fun ChartScene(kerzen: List<Candle>, jetzt: Long, vortag: Double = kerzen.first().close) {
         val achse = dayAxis(Range.D1, fensterStart, fensterEnde, kerzen, jetzt)
         PriceChart(
             candles = kerzen,
@@ -69,27 +69,27 @@ class ChartBildTest : BildTestBasis() {
     }
 
     @Test
-    fun tagesChartLaeuft() {
+    fun intradayChartRunning() {
         // Now 19:40: the day is running, only prices up to 19:40 are there
-        val jetzt = zeit(19, 40)
-        val kerzen = reihe().filter { it.t <= jetzt }
-        aufnehmen("chart_1t_laeuft", Varianten.ohneSchrift) { Chart(kerzen, jetzt) }
+        val jetzt = timeOf(19, 40)
+        val kerzen = seriesOf().filter { it.t <= jetzt }
+        capture("chart_1t_laeuft", Varianten.ohneSchrift) { ChartScene(kerzen, jetzt) }
     }
 
     @Test
-    fun tagesChartAbgeschlossen() {
-        val kerzen = reihe()
-        aufnehmen("chart_1t_abgeschlossen", Varianten.ohneSchrift) { Chart(kerzen, zeit(23, 0)) }
+    fun intradayChartFinished() {
+        val kerzen = seriesOf()
+        capture("chart_1t_abgeschlossen", Varianten.ohneSchrift) { ChartScene(kerzen, timeOf(23, 0)) }
     }
 
     @Test
-    fun tagesChartRuhigerTag() {
+    fun intradayChartQuietDay() {
         // Quiet day: fluctuation below 0.2 % around the previous close 150.00, the y axis shows at least plus minus 1 %
-        val jetzt = zeit(20, 0)
-        val kerzen = reihe().filter { it.t <= jetzt }.mapIndexed { i, c ->
+        val jetzt = timeOf(20, 0)
+        val kerzen = seriesOf().filter { it.t <= jetzt }.mapIndexed { i, c ->
             val p = 150.0 + 0.12 * sin(i / 9.0) + 0.05 * sin(i / 3.1)
             Candle(c.t, p, p + 0.02, p - 0.02, p)
         }
-        aufnehmen("chart_1t_ruhig", Varianten.ohneSchrift) { Chart(kerzen, jetzt, vortag = 150.0) }
+        capture("chart_1t_ruhig", Varianten.ohneSchrift) { ChartScene(kerzen, jetzt, vortag = 150.0) }
     }
 }

@@ -15,17 +15,17 @@ class Fassung593HebelCacheTest {
 
     private val repo = MarketRepository(MarketApi(), CoroutineScope(Job()))
 
-    @Test fun usWertOhneEintragLiefertNichts() {
+    @Test fun usStockWithoutEntryYieldsNothing() {
         assertNull(repo.optionVolumesCached("AAPL"))
         assertNull(repo.optionVolumesCached("NVDA"))
     }
 
     // Since 5.94 stocks without a US ticker look for their US listing; before this search it says still loading.
-    @Test fun auslandsaktieWartetAufUsNotierung() {
+    @Test fun foreignStockWaitsForUsListing() {
         assertNull(repo.optionVolumesCached("SAP.DE"))
     }
 
-    @Test fun wertOhneUsOptionenGiltAlsBekanntOhneDaten() {
+    @Test fun stockWithoutUsOptionsIsKnownWithoutData() {
         assertEquals(Pair(true, null), repo.optionVolumesCached("^GDAXI"))
         assertEquals(Pair(true, null), repo.optionVolumesCached("BTC-EUR"))
     }

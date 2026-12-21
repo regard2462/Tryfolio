@@ -71,14 +71,14 @@ interface Strings {
     val widgetWerte: String
     val widgetGesperrt: String
     val widgetLeer: String
-    fun widgetStand(zeit: String): String
+    fun widgetAsOf(zeit: String): String
     val widgetsTitel: String
     val widgetsText: String
     val widgetsAuswahl: String
     val widgetsNurAndroid: String
     val screenshotsTitel: String
     fun screenshotsOption(modus: String): String
-    fun screenshotsHinweis(modus: String): String
+    fun screenshotsNote(modus: String): String
     val widgetBestand: String
     val widgetMover: String
     val widgetDividenden: String
@@ -88,7 +88,7 @@ interface Strings {
     val widgetMoverRuhig: String
     val widgetDivKeinBestand: String
     val widgetDivKeine: String
-    fun widgetDivErhalten(jahr: Int): String
+    fun widgetDivReceived(jahr: Int): String
     val widgetDivErwartet: String
     // Category widgets (0.73)
     val widgetGrundDafuer: String
@@ -98,13 +98,13 @@ interface Strings {
     val widgetOrdersLeer: String
     // Since 0.77: widgets for subpages and tools
     val widgetBlasenTitel: String
-    fun widgetBlasenStufe(stufe: Int): String
-    fun widgetBlasenRot(rot: Int, gesamt: Int): String
+    fun widgetBubbleStage(stufe: Int): String
+    fun widgetBubbleRed(rot: Int, gesamt: Int): String
     val widgetTermineTitel: String
     val widgetTermineLeer: String
-    fun widgetFwHaupt(rot: Int, gelb: Int, n: Int): String
+    fun widgetEarlyWarningMain(rot: Int, gelb: Int, n: Int): String
     fun widgetPhase(art: String, korrektur: Boolean): String
-    fun widgetLageAuffaellig(n: Int): String
+    fun widgetSituationFlagged(n: Int): String
     val widgetEinJahr: String
     val widgetZinsfuss: String
     val widgetStufeKritisch: String
@@ -113,7 +113,7 @@ interface Strings {
     // Since 0.78: widgets for thematic baskets, sectors, Congress flow, cash-secured puts, signals and volatility
     val widgetKoerbePlus: String
     val widgetSektorenPlus: String
-    fun widgetFlussZaehlung(kaeufe: Int, verkaeufe: Int): String
+    fun widgetFlowCount(kaeufe: Int, verkaeufe: Int): String
     val widgetFlussNetto: String
     val widgetFlussLeer: String
     val widgetStillhalterLeer: String
@@ -131,10 +131,10 @@ interface Strings {
     val widgetRendite: String
     val widgetRueckgang: String
     val widgetWissenFertig: String
-    fun widgetWissenMinuten(n: Int): String
-    fun widgetWissenModul(nr: Int, titel: String): String
-    fun widgetWissenStand(fertig: Int, gesamt: Int): String
-    fun widgetManuell(name: String): String
+    fun widgetKnowledgeMinutes(n: Int): String
+    fun widgetKnowledgeModule(nr: Int, titel: String): String
+    fun widgetKnowledgeProgress(fertig: Int, gesamt: Int): String
+    fun widgetManual(name: String): String
     val widgetsHinzufuegen: String
     val widgetEinzelName: String
     val widgetEinstellung: String
@@ -175,7 +175,7 @@ interface Strings {
     val widgetNewsTitel: String
     val widgetNewsKeine: String
     val sperreTitel: String
-    fun sperreStatus(art: String?): String
+    fun lockStatus(art: String?): String
     val sperreText: String
     val sperreHinweisPin: String
     val sperreVergessenHinweis: String
@@ -184,17 +184,17 @@ interface Strings {
     val sperreAendern: String
     val sperreAusschalten: String
     val sperreAlt: String
-    fun sperreNeu(pin: Boolean): String
+    fun lockNew(pin: Boolean): String
     val sperreWiederholen: String
     val sperreUngleich: String
-    fun sperreZuKurz(pin: Boolean): String
+    fun lockTooShort(pin: Boolean): String
     val sperreEingerichtet: String
     val sperreGeaendert: String
     val sperreAusgeschaltet: String
     val sperreGesperrt: String
     val sperreEntsperren: String
-    fun sperreFalsch(versuch: Int): String
-    fun sperreWarten(sekunden: Long): String
+    fun lockWrong(versuch: Int): String
+    fun lockWait(sekunden: Long): String
     val sperreVergessen: String
     val sperreSchreibFehler: String
     val sperreZuruecksetzenTitel: String
@@ -207,7 +207,7 @@ interface Strings {
     fun ppExportSub(n: Int): String
     val ppHinweis: String
     val ppSeite: String
-    fun ppFertig(n: Int): String
+    fun ppDone(n: Int): String
     val chartProfi: String
     fun chartArt(art: String): String
     val chartHandelsplatzSuche: String
@@ -218,28 +218,28 @@ interface Strings {
     val chartVergleichVoll: String
     val chartIndikatorenKurs: String
     val chartIndikatorenUnten: String
-    fun chartIndikatorName(key: String): String
-    fun chartIndikatorInfo(key: String): String
-    fun chartWerkzeug(key: String): String
-    fun chartAllesLoeschen(name: String): String
+    fun chartIndicatorName(key: String): String
+    fun chartIndicatorInfo(key: String): String
+    fun chartToolName(key: String): String
+    fun chartDeleteAll(name: String): String
     val chartKeineDaten: String
     val heatmap: String
     val heatmapDepot: String
     val heatmapMarkt: String
     val heatmapBranchen: String
     val heatmapRegionen: String
-    fun heatmapSteigen(n: Int): String
-    fun heatmapFallen(n: Int): String
+    fun heatmapRising(n: Int): String
+    fun heatmapFalling(n: Int): String
     val heatmapLeer: String
     val globusTitel: String
     val globusGesamt: String // [Globus Gesamtbild 0.70]
     val ggTitel: String
-    fun ggPunkteVon(punkte: Int): String
-    fun ggPlatz(platz: Int, von: Int): String
-    fun ggBereich(b: app.tryfolio.engine.GlobusGesamt.Bereich): String
-    fun ggZutat(z: app.tryfolio.engine.GlobusGesamt.Zutat): String
-    fun ggDesBip(wert: String): String
-    fun ggHoechstens(wert: String): String
+    fun ggPointsOf(punkte: Int): String
+    fun ggRank(platz: Int, von: Int): String
+    fun ggArea(b: app.tryfolio.engine.GlobusGesamt.Bereich): String
+    fun ggIngredient(z: app.tryfolio.engine.GlobusGesamt.Zutat): String
+    fun ggOfGdp(wert: String): String
+    fun ggAtMost(wert: String): String
     val ggInfo: String
     val globusBoerse: String
     val globusWachstum: String
@@ -250,45 +250,45 @@ interface Strings {
     val globusFehltTeil: String
     val globusNeuLaden: String
     val boerseMoskau: String
-    fun globusWachstumJahr(jahr: Int): String
-    fun globusInflationJahr(jahr: Int): String
+    fun globusGrowthYear(jahr: Int): String
+    fun globusInflationYear(jahr: Int): String
     val globusArbeitslos: String
     val globusSchulden: String
     val globusLeistung: String
-    fun globusHinweis(art: app.tryfolio.engine.Imf.Art, a: String, b: String): String
+    fun globusNote(art: app.tryfolio.engine.Imf.Art, a: String, b: String): String
     val globusWelt: String
     // [Globus Gesten 0.70] World economy: bars, drivers, shares, climbers
     val wwBalkenTitel: String
     val wwPrognose: String
-    fun wwSchnittLabel(bis: Int): String
-    fun wwGesamtLabel(bis: Int): String
-    fun wwSchnittInfo(von: Int, bis: Int): String
-    fun wwGesamtInfo(von: Int, bis: Int): String
+    fun wwAverageLabel(bis: Int): String
+    fun wwTotalLabel(bis: Int): String
+    fun wwAverageInfo(von: Int, bis: Int): String
+    fun wwTotalInfo(von: Int, bis: Int): String
     val wwTreiberTitel: String
     val wwTreiber: List<String>
     val wwQuelle: String
     // [0.73] As-of date of the fixed IMF text, shown below its heading
     val wwStand: String
     val wwTragenTitel: String
-    fun wwTragenInfo(von: Int, bis: Int, welt: String): String
+    fun wwCarryInfo(von: Int, bis: Int, welt: String): String
     val wwUebrige: String
-    fun wwBeschleunigt(raum: String, nun: String, frueher: String): String
-    fun wwSchwaecht(raum: String, nun: String, frueher: String): String
+    fun wwAccelerating(raum: String, nun: String, frueher: String): String
+    fun wwWeakening(raum: String, nun: String, frueher: String): String
     val wwAufsteigerTitel: String
     val wwRezTitel: String
     val wwAnteileTitel: String
     val wwAnteileInfo: String
     val wwEuroraum: String
     // [0.71] Short name of an economic area of the share chart; otherwise the full name from the map
-    fun wwRaum(code: String, sonst: String): String
-    fun wwVerschiebung(gewinner: String, gewinn: String, verlierer: String?, verlust: String?, bis: Int): String
-    fun wwSchnellsteTitel(bis: Int): String
-    fun wwPlaetzeTitel(bis: Int): String
-    fun wwPlatz(von: Int, bis: Int): String
+    fun wwAreaName(code: String, sonst: String): String
+    fun wwShift(gewinner: String, gewinn: String, verlierer: String?, verlust: String?, bis: Int): String
+    fun wwFastestTitle(bis: Int): String
+    fun wwRanksTitle(bis: Int): String
+    fun wwRankChange(von: Int, bis: Int): String
     val globusAbschwaecher: String
     val globusRisiken: String
-    fun globusHoheInflation(n: Int, namen: String): String
-    fun globusSchuldenSchwach(n: Int, namen: String): String
+    fun globusHighInflation(n: Int, namen: String): String
+    fun globusDebtWeak(n: Int, namen: String): String
     val globusFruehwarn: String
     // [Globus Wirtschaft]
     val globusWirtschaft: String
@@ -298,21 +298,21 @@ interface Strings {
     val globusEtfHinweis: String
     val globusHeute: String
     val globusEinJahr: String
-    fun globusMio(zahl: String): String
-    fun globusVorjahr(jahr: Int, wert: String): String
-    fun globusKurs(code: String, kurs: String): String
-    fun globusWaehrungJahrLabel(code: String): String
-    fun globusWirtLabel(k: app.tryfolio.engine.LaenderMarkt.Kennzahl): String
-    fun globusWirtInfo(k: app.tryfolio.engine.LaenderMarkt.Kennzahl): String
+    fun globusMillions(zahl: String): String
+    fun globusPriorYear(jahr: Int, wert: String): String
+    fun globusExchangeRate(code: String, kurs: String): String
+    fun globusCurrencyYearLabel(code: String): String
+    fun globusEconomyLabel(k: app.tryfolio.engine.LaenderMarkt.Kennzahl): String
+    fun globusEconomyInfo(k: app.tryfolio.engine.LaenderMarkt.Kennzahl): String
     // [Globe trend and layers]
     val globusPhase: String
     fun globusIndexEtf(name: String): String
     val globusLegBoerseHeute: String
     val globusBoerseZeit: String
     val globusDepot: String
-    fun globusJahr(jahr: Int, prognose: Boolean): String
+    fun globusYearText(jahr: Int, prognose: Boolean): String
     val globusJahrRegler: String
-    fun globusJahrZurueck(jahr: Int): String
+    fun globusYearBack(jahr: Int): String
     fun trendPhase(p: app.tryfolio.engine.Fruehindikator.Phase): String
     val globusOffen: String
     val globusGeschlossen: String
@@ -322,9 +322,9 @@ interface Strings {
     val globusLegPhase: String
     val globusLegBoerse: String
     val globusLegDepot: String
-    fun globusDepotNichtZuordenbar(anteil: String): String
+    fun globusPortfolioUnassigned(anteil: String): String
     val globusDepotLeer: String
-    fun globusKlumpen(land: String, anteil: String): String
+    fun globusCluster(land: String, anteil: String): String
     // [Globus Depot 0.70]
     val globusDepotEtfs: String
     val globusDepotEtfsInfo: String
@@ -336,32 +336,32 @@ interface Strings {
     val globusBilanzSchwellen: String
     val globusBilanzKonz: String
     val globusBilanzWelt: String
-    fun globusBilanzZugeordnet(anteil: String): String
-    fun globusBilanzRegion(r: app.tryfolio.engine.DepotStreuung.Region): String
-    fun globusBilanzStufe(k: app.tryfolio.engine.DepotStreuung.Konzentration): String
-    fun globusBilanzEffektiv(n: String): String
+    fun globusBalanceAssigned(anteil: String): String
+    fun globusBalanceRegion(r: app.tryfolio.engine.DepotStreuung.Region): String
+    fun globusBalanceLevel(k: app.tryfolio.engine.DepotStreuung.Konzentration): String
+    fun globusBalanceEffective(n: String): String
     val globusHerkunftTitel: String
     val globusHerkunftInfo: String
-    fun globusHerkunft(sitz: String, taetig: String, boerse: String?): String
+    fun globusOrigin(sitz: String, taetig: String, boerse: String?): String
     val globusAlleAktien: String
     val kursquelleAntwortetNicht: String
-    fun globusWeltweit(zentrale: String): String
+    fun globusWorldwide(zentrale: String): String
     val globusWenigerAktien: String
-    fun globusLandFuer(name: String): String
+    fun globusCountryFor(name: String): String
     val globusLandAutomatisch: String
     val globusLandGewaehlt: String
     val globusLandUnbekannt: String
-    fun globusRangliste(ebene: String): String
+    fun globusRanking(ebene: String): String
     val globusHoechste: String
     val globusNiedrigste: String
     val globusRangGesamt: String
     val globusRangGesamtInfo: String
     val globusRangGebiete: String
-    fun globusRangAlle(n: Int): String
+    fun globusRankAll(n: Int): String
     val rezTitel: String
     val rezTitelWachstum: String
     val rezAbschwung: String
-    fun rezAbschwungWert(n: Int, von: Int, anteil: String): String
+    fun rezDownturnValue(n: Int, von: Int, anteil: String): String
     val rezZins: String
     val rezSahm: String
     val rezWahrsch: String
@@ -376,10 +376,10 @@ interface Strings {
     val trendEsi: String
     val trendEsiInfo: String
     val trendBoerse: String
-    fun trendOffenBis(zeit: String): String
-    fun trendOeffnet(zeit: String): String
+    fun trendOpenUntil(zeit: String): String
+    fun trendOpens(zeit: String): String
     val trendVerkuerzt: String
-    fun trendBoerseInfo(name: String, zeiten: String, zone: String): String
+    fun trendExchangeInfo(name: String, zeiten: String, zone: String): String
     val trendVergleichen: String
     val trendLandWaehlen: String
     val trendSuche: String
@@ -387,7 +387,7 @@ interface Strings {
     fun trendPhaseCli(monat: String): String
     fun trendPhaseImf(jahr: Int): String
     val rezPhaseWelt: String
-    fun rezPhaseWeltWert(n: Int, von: Int, anteil: String, bip: String?): String
+    fun rezWorldPhaseValue(n: Int, von: Int, anteil: String, bip: String?): String
     val rezInfoPhaseWelt: String
     // [Globus Risiken]
     val rkRegierung: String
@@ -395,7 +395,7 @@ interface Strings {
     fun rkWgiInfo(k: String): String
     val rkReise: String
     val rkUsLabel: String
-    fun rkUsStufe(n: Int): String
+    fun rkUsLevel(n: Int): String
     val rkUsInfo: String
     val rkAaLabel: String
     val rkAaLink: String
@@ -403,36 +403,36 @@ interface Strings {
     val rkAaTeil: String
     val rkSanktionen: String
     val rkEuLabel: String
-    fun rkRegimeAnzahl(n: Int): String
+    fun rkRegimeCount(n: Int): String
     fun rkEuInfo(regime: List<String>, stand: String): String
     val rkUsProgrammLabel: String
-    fun rkProgrammeAnzahl(n: Int): String
-    fun rkUsProgrammInfo(programme: List<String>, stand: String): String
+    fun rkProgramCount(n: Int): String
+    fun rkUsProgramInfo(programme: List<String>, stand: String): String
     val rkOsLabel: String
     val rkOsInfo: String
     val rkRatings: String
-    fun rkAusblick(a: String): String
+    fun rkOutlook(a: String): String
     val rkRatingInfo: String
     val rkKonflikte: String
-    fun rkKonfliktArt(stufe: Int): String
-    fun rkKonfliktInfo(stufe: Int, jahr: Int): String
+    fun rkConflictKind(stufe: Int): String
+    fun rkConflictInfo(stufe: Int, jahr: Int): String
     val rkKatastrophen: String
-    fun rkKatArt(typ: String): String
-    fun rkKatStufe(rot: Boolean, von: String): String
+    fun rkDisasterKind(typ: String): String
+    fun rkDisasterLevel(rot: Boolean, von: String): String
     val rkKatInfo: String
     val rkWahlen: String
     val rkWahlParlament: String
     val rkWahlPraesident: String
     val rkWahlBeide: String
     val rkWahlInfo: String
-    fun rkStrukturLabel(art: app.tryfolio.engine.Laenderrisiken.Art): String
-    fun rkStrukturWert(art: app.tryfolio.engine.Laenderrisiken.Art, zahl: String): String
-    fun rkStrukturInfo(art: app.tryfolio.engine.Laenderrisiken.Art, extra: String?): String
-    fun rkRohstoffAufteilung(brennstoff: String, erze: String): String
+    fun rkStructureLabel(art: app.tryfolio.engine.Laenderrisiken.Art): String
+    fun rkStructureValue(art: app.tryfolio.engine.Laenderrisiken.Art, zahl: String): String
+    fun rkStructureInfo(art: app.tryfolio.engine.Laenderrisiken.Art, extra: String?): String
+    fun rkCommoditySplit(brennstoff: String, erze: String): String
     val lsTitel: String
     val lsProgramme: String
     val lsKeinProgramm: String
-    fun lsProgramm(name: String, jahr: Int): String
+    fun lsProgramName(name: String, jahr: Int): String
     // [Globus Unternehmen]
     // [Laenderblatt 0.70]
     val lbKopfArbeitslos: String
@@ -441,33 +441,33 @@ interface Strings {
     val lbKopfEinwohner: String
     val lbKopfLeben: String
     val lbKopfWaehrung: String
-    fun lbKopfZumEuro(code: String): String
+    fun lbHeaderToEuro(code: String): String
     val lbKopfLeitzins: String
-    fun lbMrd(zahl: String): String
-    fun lbJahreKurz(zahl: String): String
+    fun lbBillions(zahl: String): String
+    fun lbYearsShort(zahl: String): String
     val lbVerlaufWachstum: String
     val lbVerlaufInflation: String
     val lbPrognose: String
     val lbUebrige: String
     val lbRezLaender: String
-    fun lbAnteilVon(n: Int, von: Int, anteil: String): String
+    fun lbShareOf(n: Int, von: Int, anteil: String): String
     val lbRezBip: String
-    fun lbKonfliktZeile(stufe: Int, a: String, b: String): String
+    fun lbConflictLine(stufe: Int, a: String, b: String): String
     val lbRisikoWeitere: String
     val lbWirtWeitere: String
     fun lbIndexLabel(name: String): String
     fun lbEtfLabel(symbol: String): String
     fun lbIndexInfo(name: String): String
-    fun lbLaenderIndexLabel(name: String): String
-    fun lbLaenderIndexInfo(name: String): String
+    fun lbCountryIndexLabel(name: String): String
+    fun lbCountryIndexInfo(name: String): String
     val lbStandVom: String
     val lbIndexQuelleStumm: String
     val lbBoerseLabel: String
     val lbKeineBoerse: String
     val lbKeinIndexLabel: String
     val lbKeinIndex: String
-    fun lbIndexSelbstLabel(name: String): String
-    fun lbIndexSelbstInfo(name: String): String
+    fun lbOwnIndexLabel(name: String): String
+    fun lbOwnIndexInfo(name: String): String
     val lbIndexSelbstOeffnen: String
     val globusIndexSelbstFertig: String
     val globusIndexSelbstLeer: String
@@ -482,7 +482,7 @@ interface Strings {
     val globusRegierungsform: String
     val globusMitgliedschaften: String
     fun globusFormName(code: String, bundesstaat: Boolean): String
-    fun globusOrgName(code: String): String
+    fun globusOrganizationName(code: String): String
     val globusInfoOberhaupt: String
     val globusInfoRegierungschef: String
     val globusInfoOberhauptChef: String
@@ -490,7 +490,7 @@ interface Strings {
     val globusInfoMitgliedschaften: String
     val globusWikiTitel: String
     val globusWeiterlesen: String
-    fun globusLaenderartikel(name: String): String
+    fun globusCountryArticle(name: String): String
     val globusUnternehmenTitel: String
     val globusBoersennotiert: String
     val globusNichtBoersennotiert: String
@@ -510,15 +510,15 @@ interface Strings {
     val globusFirmaWebsite: String
     val globusFirmaKeinVerlauf: String
     val globusBranchenTitel: String
-    fun globusInfoBranchen(n: Int): String
+    fun globusInfoSectors(n: Int): String
     val globusWeitereFirmen: String
     val globusInfoWeitere: String
-    fun globusBoersenKurse(name: String): String
+    fun globusExchangePrices(name: String): String
     val globusSelbstHinweis: String
-    fun globusSelbstFertig(n: Int): String
+    fun globusSelfLoadDone(n: Int): String
     val globusSelbstLeer: String
-    fun globusBoersenwertGesamt(wert: String, quelle: String): String
-    fun globusBoersenwertJahr(jahr: Int): String
+    fun globusMarketCapTotal(wert: String, quelle: String): String
+    fun globusMarketCapYear(jahr: Int): String
     val kkpDollar: String
     // [Globus Mehr]
     // [Engpaesse]
@@ -526,10 +526,10 @@ interface Strings {
     val globusLegEngpaesse: String
     val engOhneVergleich: String
     val engListe: String
-    fun engStand(datum: String): String
+    fun engAsOf(datum: String): String
     fun engName(id: String): String
-    fun engSuche(id: String): String
-    fun engGegenVorjahr(prozent: String): String
+    fun engSearch(id: String): String
+    fun engVsPriorYear(prozent: String): String
     val engKeineDaten: String
     val engProTag: String
     val engVorjahr: String
@@ -542,114 +542,114 @@ interface Strings {
     val engBedeutung: String
     val engWarenTitel: String
     fun engInfo(id: String): String
-    fun engWaren(id: String): String
+    fun engGoods(id: String): String
     val engSanktionen: String
     val engUsa: String
-    fun engSanktionInfo(eu: String, us: String): String
+    fun engSanctionInfo(eu: String, us: String): String
     val engWerte: String
     val engSchlagzeilen: String
     // [Grosses Ganzes 0.73]
     val abhTitel: String
-    fun abhZusammen(land: Boolean, rohstoffe: Int, einfluesse: Int, politik: Boolean, empfindlichkeit: Boolean, mitZahlen: Boolean = true): String
-    fun abhAbschnitt(key: String): String
-    fun abhArt(key: String): String
-    fun abhStand(monat: String): String
+    fun abhSummary(land: Boolean, rohstoffe: Int, einfluesse: Int, politik: Boolean, empfindlichkeit: Boolean, mitZahlen: Boolean = true): String
+    fun abhSection(key: String): String
+    fun abhKind(key: String): String
+    fun abhAsOf(monat: String): String
     val abhSitz: String
     val abhTaetigkeit: String
     val abhMutter: String
     val abhGesamtbild: String
     val abhLandrisiko: String
-    fun abhVon100(punkte: String): String
+    fun abhOf100(punkte: String): String
     val abhKatastrophen: String
-    fun abhKatastrophenWert(n: Int, rot: Int): String
+    fun abhDisasterValue(n: Int, rot: Int): String
     fun abhTop3(p: String): String
     val abhAnteileOffen: String
     val abhKritisch: String
     val abhBetroffen: String
-    fun abhRichtung(richtung: Int): String
-    fun abhAnstieg(richtung: Int): String
+    fun abhDirection(richtung: Int): String
+    fun abhIncrease(richtung: Int): String
     val abhWegPraefix: String
     val abhStaerkeRoute: String
     val abhStaerkeGebiet: String
-    fun abhGiltFuer(branche: String, gebiet: String?): String
-    fun abhFaktor(key: String): String
-    fun abhAussage(key: String): String
-    fun abhEmpfHinweis(r2: String, jahre: Int): String
+    fun abhAppliesTo(branche: String, gebiet: String?): String
+    fun abhFactor(key: String): String
+    fun abhStatement(key: String): String
+    fun abhSensitivityNote(r2: String, jahre: Int): String
     val abhEmpfOhne: String
     val abhKeinBeleg: String
     val abhEmpfZuKurz: String
     val abhEtfErfasst: String
-    fun abhEtfBetrifft(n: Int): String
+    fun abhEtfAffects(n: Int): String
     val abhWirkungUnter: String
     val abhInfo: String
     // [0.84] Explanation on tapping a price sensitivity row
-    fun abhErkWirkung(faktor: String, eingabe: String, ausgabe: String, gleich: Boolean): String
+    fun abhExplainEffect(faktor: String, eingabe: String, ausgabe: String, gleich: Boolean): String
     val abhErkNebenMarkt: String
     val abhErkMarktWeitere: String
-    fun abhErkAnleger(faktor: String, gleich: Boolean): String
-    fun abhErkWechselt(faktor: String, erste: String, zweite: String): String
-    fun abhErkOhne(liste: String): String
-    fun abhErkR2(r2: String, anteil: String, rest: String): String
-    fun abhErkZeitraum(jahre: Int, stand: String): String
+    fun abhExplainInvestor(faktor: String, gleich: Boolean): String
+    fun abhExplainChanges(faktor: String, erste: String, zweite: String): String
+    fun abhExplainWithout(liste: String): String
+    fun abhExplainR2(r2: String, anteil: String, rest: String): String
+    fun abhExplainPeriod(jahre: Int, stand: String): String
     val abhErkGrenze: String
     val abhErkProzentpunkt: String
     // [0.76] Key statements and a calmer presentation of the card
     val abhKernTitel: String
-    fun abhKernSegment(name: String, anteil: String): String
-    fun abhKernRegion(name: String, anteil: String): String
-    fun abhKernKunde(anteil: String): String
-    fun abhKernKurs(liste: String): String
-    fun abhKernMit(name: String, wert: String): String
-    fun abhKernGegen(name: String, wert: String): String
-    fun abhKernRohstoffe(land: String, liste: String): String
-    fun abhKernKritisch(n: Int): String
+    fun abhCoreSegment(name: String, anteil: String): String
+    fun abhCoreRegion(name: String, anteil: String): String
+    fun abhCoreCustomer(anteil: String): String
+    fun abhCorePrice(liste: String): String
+    fun abhCoreWith(name: String, wert: String): String
+    fun abhCoreAgainst(name: String, wert: String): String
+    fun abhCoreCommodities(land: String, liste: String): String
+    fun abhCoreCritical(n: Int): String
     // [0.76] Raw materials per company
-    fun abhVerwendung(key: String): String
-    fun abhWeg(key: String): String
-    fun abhRohQuelle(key: String): String
+    fun abhUsage(key: String): String
+    fun abhPath(key: String): String
+    fun abhCommoditySource(key: String): String
     // Use that is customary in the industry (no knowledge about the individual company)
-    fun abhBrancheUeblich(verwendung: String): String
+    fun abhSectorTypical(verwendung: String): String
     val abhRohSd: String
     val abhRohBericht: String
-    fun abhRohWelt(jahr: Int): String
-    fun abhRohWert(jahr: Int): String
-    fun abhRohFirma(jahr: Int): String
-    fun abhRohKapazitaet(jahr: Int): String
+    fun abhCommodityWorld(jahr: Int): String
+    fun abhCommodityValue(jahr: Int): String
+    fun abhCommodityCompany(jahr: Int): String
+    fun abhCommodityCapacity(jahr: Int): String
     val abhRohKapKopf: String
     val abhRohAnlagen: String
-    fun abhRohAnlagenWert(verwertbar: Int, gesamt: Int): String
+    fun abhCommodityPlantsValue(verwertbar: Int, gesamt: Int): String
     val abhRohLand: String
     val abhRohFoerderland: String
     val abhRohMenge: String
     val abhRohAnteil: String
     val abhRohWertKopf: String
     val abhRohUebrige: String
-    fun abhRohEinheit(key: String): String
-    fun abhKernRohstoffeFirma(land: String, liste: String): String
-    fun abhKernFoerdert(liste: String): String
-    fun abhKernErzeugt(liste: String): String
-    fun abhKernLizenz(liste: String): String
+    fun abhCommodityUnit(key: String): String
+    fun abhCoreCompanyCommodities(land: String, liste: String): String
+    fun abhCoreExtracts(liste: String): String
+    fun abhCoreProduces(liste: String): String
+    fun abhCoreLicense(liste: String): String
     val abhRohGenannt: String
     val abhRohZuordnung: String
-    fun abhKernKritischFirma(n: Int): String
+    fun abhCoreCriticalCompany(n: Int): String
     val wnUeberProfil: String
-    fun abhKernLand(sitz: String, land: String, stufe: String): String
-    fun abhStufe(key: String): String
-    fun abhKernAuffaellig(liste: String): String
-    fun abhKernEinfluesse(liste: String): String
-    fun abhMessung(text: String): String
-    fun abhBaustein(key: String): String
-    fun wsLuecke(grund: String): String
+    fun abhCoreCountry(sitz: String, land: String, stufe: String): String
+    fun abhLevel(key: String): String
+    fun abhCoreNotable(liste: String): String
+    fun abhCoreInfluences(liste: String): String
+    fun abhMeasurement(text: String): String
+    fun abhBuildingBlock(key: String): String
+    fun wsGap(grund: String): String
     // [Grosses Ganzes 0.74] What it lives on: revenue by segment, region and major customer from the annual report
     val wsTitel: String
-    fun wsGruppe(key: String): String
-    fun wsStand(jahr: Int): String
+    fun wsGroup(key: String): String
+    fun wsAsOf(jahr: Int): String
     val wsUebrige: String
-    fun wsKunde(nr: String): String
-    fun wsKundenGruppe(n: String): String
+    fun wsCustomer(nr: String): String
+    fun wsCustomerGroup(n: String): String
     val wsSitzland: String
     val wsNichtUsa: String
-    fun wsGebiet(name: String): String
+    fun wsArea(name: String): String
     val wsLaedt: String
     val wsFehler: String
     val wsZuGross: String
@@ -660,7 +660,7 @@ interface Strings {
     fun wsInfo(key: String): String
     val wnTitel: String
     val wnLeer: String
-    fun wnBetrifft(depot: Int, watch: Int, anteil: String): String
+    fun wnAffects(depot: Int, watch: Int, anteil: String): String
     val wnWirkung: String
     val wnLaender: String
     val wnBranchen: String
@@ -671,45 +671,45 @@ interface Strings {
     val wnUeberBranche: String
     val wnGenannt: String
     val wnLaedt: String
-    fun wnTyp(key: String): String
-    fun wnZur(key: String): String
+    fun wnType(key: String): String
+    fun wnTo(key: String): String
     val wnInfo: String
     val lbTitel: String
-    fun lbThema(key: String): String
+    fun lbTopic(key: String): String
     fun lbName(key: String, zusatz: String): String
-    fun lbSchritte(n: String): String
-    fun lbVonGesamt(n: String, gesamt: String): String
-    fun lbRot(n: String, rot: String): String
-    fun lbVorjahr(wert: String): String
-    fun lbErhoehtAb(wert: String): String
-    fun lbVorher(wert: String): String
-    fun lbStand(datum: String): String
+    fun lbSteps(n: String): String
+    fun lbOfTotal(n: String, gesamt: String): String
+    fun lbRed(n: String, rot: String): String
+    fun lbPriorYear(wert: String): String
+    fun lbElevatedFrom(wert: String): String
+    fun lbPrevious(wert: String): String
+    fun lbAsOf(datum: String): String
     val lbOffen: String
     val lbSeit: String
-    fun lbThemaKurz(key: String): String
-    fun lbAuffaellig(n: String, gesamt: String): String
-    fun lbAenderungen(n: Int): String
+    fun lbTopicShort(key: String): String
+    fun lbFlagged(n: String, gesamt: String): String
+    fun lbChanges(n: Int): String
     fun lbTab(key: String): String
-    fun lbErk(key: String, zusatz: String): String
-    fun lbWeg(key: String): String
-    fun lbGegen(a: String, b: String): String
+    fun lbExplain(key: String, zusatz: String): String
+    fun lbPath(key: String): String
+    fun lbVersus(a: String, b: String): String
     val lbUnd: String
-    fun lbImMinus(n: Int): String
-    fun lbAbSchwelle(n: Int, schwelle: String): String
-    fun lbGestoert(n: Int): String
+    fun lbNegative(n: Int): String
+    fun lbFromThreshold(n: Int, schwelle: String): String
+    fun lbDisrupted(n: Int): String
     val mtWelt: String
     val mtWeltHinweis: String
-    fun mtWeltText(was: String, werte: String): String
-    fun mtWeltEngpass(name: String, prozent: String): String
-    fun mtWeltSpannung(name: String, faktor: String): String
-    fun mtWeltWerte(namen: List<String>, rest: Int): String
+    fun mtWorldText(was: String, werte: String): String
+    fun mtWorldBottleneck(name: String, prozent: String): String
+    fun mtWorldTension(name: String, faktor: String): String
+    fun mtWorldValues(namen: List<String>, rest: Int): String
     val weltlageTitel: String
     val ensoTitel: String
     val ensoStatus: String
     val ensoIndex: String
     val ensoStaerke: String
-    fun ensoZustand(z: String): String
-    fun ensoStaerkeText(n: Int): String
+    fun ensoStateText(z: String): String
+    fun ensoStrengthText(n: Int): String
     val ensoStatusInfo: String
     val ensoIndexInfo: String
     val ensoStaerkeInfo: String
@@ -720,51 +720,51 @@ interface Strings {
     val spTitel: String
     val spErklaerung: String
     fun spName(id: String): String
-    fun spSuche(id: String): String
-    fun spGegenDavor(faktor: String): String
+    fun spSearch(id: String): String
+    fun spVsBefore(faktor: String): String
     val spFaktor: String
     val spFaktorInfo: String
     val spArtikel: String
     val spArtikelInfo: String
-    fun spKonflikte(jahr: Int): String
-    fun spKonfliktZeile(a: String, b: String, stufe: Int): String
-    fun spKonfliktAnzahl(n: Int): String
+    fun spConflicts(jahr: Int): String
+    fun spConflictLine(a: String, b: String, stufe: Int): String
+    fun spConflictCount(n: Int): String
     val spKonfliktInfo: String
     // [Wirkungskette]
     val wkTitel: String
-    fun wkLage(thema: String, lage: String): String
-    fun wkZinsKopf(zentralbank: String, fall: String): String
-    fun wkFallKopf(fall: String): String
-    fun wkArt(art: String): String
-    fun wkWertStatt(art: String, ist: String, referenz: String): String
-    fun wkWertGleich(art: String, ist: String): String
+    fun wkSituation(thema: String, lage: String): String
+    fun wkRateHeader(zentralbank: String, fall: String): String
+    fun wkCaseHeader(fall: String): String
+    fun wkKind(art: String): String
+    fun wkValueInstead(art: String, ist: String, referenz: String): String
+    fun wkValueEqual(art: String, ist: String): String
     val wkVorwertZusatz: String
-    fun wkZentralbank(region: String): String
-    fun wkWaehrungName(region: String): String
-    fun wkZins(folge: String, zentralbank: String): String
-    fun wkRendite(r: String): String
-    fun wkWaehrung(r: String, name: String): String
-    fun wkBelastet(liste: String): String
-    fun wkGestuetzt(liste: String): String
-    fun wkSektor(sektor: String): String
+    fun wkCentralBank(region: String): String
+    fun wkCurrencyName(region: String): String
+    fun wkRate(folge: String, zentralbank: String): String
+    fun wkYield(r: String): String
+    fun wkCurrency(r: String, name: String): String
+    fun wkPressured(liste: String): String
+    fun wkSupported(liste: String): String
+    fun wkSectorText(sektor: String): String
     val wkUnd: String
-    fun wkOhneFolge(fall: String): String
+    fun wkNoConsequence(fall: String): String
     val wkReaktion: String
-    fun wkMarkt(schluessel: String): String
-    fun wkUrteil(urteil: String): String
-    fun wkZinsFutures(vorher: String, nachher: String): String
-    fun wkBedeutung(folge: String): String
-    fun wkRueckblick(kopf: String, folge: String?): String
+    fun wkMarketText(schluessel: String): String
+    fun wkVerdict(urteil: String): String
+    fun wkRateFutures(vorher: String, nachher: String): String
+    fun wkMeaning(folge: String): String
+    fun wkReview(kopf: String, folge: String?): String
     val wkBlattMeldungen: String
     val wkBlattHerleitung: String
     val wkBlattReaktion: String
     val wkBlattSektoren: String
     val wkBlattGrenzen: String
     val wkBlattBelege: String
-    fun wkWarumZins(folge: String): String
-    fun wkWarumRendite(r: String): String
-    fun wkWarumWaehrung(r: String): String
-    fun wkWarumSektor(sektor: String): String
+    fun wkWhyRate(folge: String): String
+    fun wkWhyYield(r: String): String
+    fun wkWhyCurrency(r: String): String
+    fun wkWhySector(sektor: String): String
     val wkGrenzen: String
     val wkReaktionErklaerung: String
     val wkBelege: String
@@ -775,23 +775,23 @@ interface Strings {
     val globusMehrHandel: String
     val globusMehrFeiertage: String
     val globusMehrSchlagzeilen: String
-    fun globusMehrLabel(k: app.tryfolio.engine.LaenderZusatz.Kennzahl): String
-    fun globusMehrInfo(k: app.tryfolio.engine.LaenderZusatz.Kennzahl): String
+    fun globusMoreLabel(k: app.tryfolio.engine.LaenderZusatz.Kennzahl): String
+    fun globusMoreInfo(k: app.tryfolio.engine.LaenderZusatz.Kennzahl): String
     val globusMehrFlaeche: String
     val globusMehrFlaecheInfo: String
-    fun globusMehrSprachen(n: Int): String
+    fun globusMoreLanguages(n: Int): String
     val globusMehrSprachenInfo: String
-    fun globusMehrZeitzone(n: Int): String
+    fun globusMoreTimeZone(n: Int): String
     val globusMehrZeitzoneInfo: String
     val globusMehrBis: String
-    fun globusMehrWeitere(n: Int): String
-    fun globusMehrExporte(jahr: Int): String
+    fun globusMoreOthers(n: Int): String
+    fun globusMoreExports(jahr: Int): String
     val globusMehrExporteInfo: String
     val globusMehrGueter: String
     val globusMehrPartner: String
-    fun globusMehrGruppe(g: app.tryfolio.engine.LaenderZusatz.Warengruppe): String
-    fun globusMehrGruppeInfo(g: app.tryfolio.engine.LaenderZusatz.Warengruppe, jahr: Int): String
-    fun globusMehrPartnerInfo(land: String, jahr: Int): String
+    fun globusMoreGroup(g: app.tryfolio.engine.LaenderZusatz.Warengruppe): String
+    fun globusMoreGroupInfo(g: app.tryfolio.engine.LaenderZusatz.Warengruppe, jahr: Int): String
+    fun globusMorePartnerInfo(land: String, jahr: Int): String
     val globusMehrFeiertagInfo: String
     // [Durchbrueche]
     val dbTitel: String
@@ -803,15 +803,15 @@ interface Strings {
     val dbBeschleunigt: String
     val dbKeineNeuen: String
     val dbLog: String
-    fun dbNeuAnzahl(n: Int): String
+    fun dbNewCount(n: Int): String
     val dbZuletzt: String
-    fun dbZuletztDatum(jahr: Int, monat: Int, tag: Int, mitTag: Boolean): String
+    fun dbLastDate(jahr: Int, monat: Int, tag: Int, mitTag: Boolean): String
     val dbNichtGeladen: String
-    fun dbArt(art: String): String
-    fun dbBis(jahr: Int): String
-    fun dbStand(jahr: Int, monat: Int): String
+    fun dbKind(art: String): String
+    fun dbUntil(jahr: Int): String
+    fun dbAsOf(jahr: Int, monat: Int): String
     fun dbRate(faellt: Boolean, monate: Int): String
-    fun dbAlter(n: Long, einheit: app.tryfolio.engine.Durchbrueche.Einheit): String
+    fun dbAge(n: Long, einheit: app.tryfolio.engine.Durchbrueche.Einheit): String
     val heatmapOhneBranche: String
     val zeitraumEigener: String
     val zeitraumTitel: String
@@ -834,7 +834,7 @@ interface Strings {
     // Trading hours
     fun closedOpensToday(time: String): String
     fun closedOpensOn(weekday: String, time: String): String
-    fun kurzerHandelstag(time: String): String
+    fun shortTradingDay(time: String): String
 
     // Portfolio overview
     val portfolio: String
@@ -889,7 +889,7 @@ interface Strings {
     val wllName: String
     val wllUmbenennen: String
     val wllLoeschenTitel: String
-    fun wllLoeschenText(name: String): String
+    fun wllDeleteText(name: String): String
     val wllWaehlen: String
 
     // Search
@@ -924,11 +924,11 @@ interface Strings {
     val etfTitel: String
     val etfTop: String
     val etfBranchen: String
-    fun etfKlassen(aktien: String, anleihen: String, bar: String): String
+    fun etfAssetClasses(aktien: String, anleihen: String, bar: String): String
     val etfHinweis: String
     val etfDepotTitel: String
     val etfDepotHinweis: String
-    fun rohstoffAbschnitte(schluessel: String, termin: Boolean): List<Pair<String, String>>
+    fun commoditySections(schluessel: String, termin: Boolean): List<Pair<String, String>>
     val keyStats: String
     val bid: String
     val ask: String
@@ -953,7 +953,7 @@ interface Strings {
     val isin: String
     val isinCopied: String
     // Explanation of a metric in simple words (tap on the line), null for lines without explanation (since 5.9)
-    fun kennzahlErklaerung(label: String): String?
+    fun metricExplanation(label: String): String?
     val isinKopieren: String
     val kind: String
     val sector: String
@@ -973,7 +973,7 @@ interface Strings {
     val analysts: String
     fun fromEstimates(n: Int): String
     fun targetPrice(price: String): String
-    fun toTargetLage(prozent: String, richtung: Int): String
+    fun toTargetPosition(prozent: String, richtung: Int): String
     val revenue: String
     val ebitda: String
     val netIncome: String
@@ -987,7 +987,7 @@ interface Strings {
     val upcomingEvents: String
     val noEvents: String
     fun epsActualVsEstimate(actual: String, estimate: String): String
-    fun epsStatt(actual: String, estimate: String): String
+    fun epsInsteadOf(actual: String, estimate: String): String
     val description: String
     fun recommendation(key: String): String
     val knockedOutBanner: String
@@ -1138,7 +1138,7 @@ interface Strings {
     val planUhrzeitAuto: String
     val planUhrzeitAutoText: String
     val planUhrzeitHinweis: String
-    fun planUhrzeitWert(uhr: String): String
+    fun planTimeValue(uhr: String): String
     val resume: String
     val pause: String
     val deletePlanTitle: String
@@ -1160,7 +1160,7 @@ interface Strings {
     // Bull or bear market (since 5.9)
     val mpTitel: String
     fun mpGesamt(bullen: Int, alle: Int): String
-    fun mpUeberTief(wert: String): String
+    fun mpAboveLow(wert: String): String
     fun mpIndex(schluessel: String): String
     fun mpPhase(art: String, korrektur: Boolean, seit: String): String
     fun mp200(wert: String): String
@@ -1171,65 +1171,65 @@ interface Strings {
     val mpBranchenGlobal: String
     val mpBranchenJapan: String
     val mpBranchenKanada: String
-    fun mpBranchenUnter(baer: Int, korrektur: Int, alle: Int): String
+    fun mpSectorsBelow(baer: Int, korrektur: Int, alle: Int): String
     // Positioning on the futures markets (CFTC, since 5.8)
     val cotTitel: String
-    fun cotMarkt(schluessel: String): String
+    fun cotMarket(schluessel: String): String
     // AMF short positions (since 5.8)
     val lpTitel: String
-    fun lpSumme(anteil: String, anzahl: Int): String
-    fun lpVeraenderung(aenderung: String): String
+    fun lpSum(anteil: String, anzahl: Int): String
+    fun lpChange(aenderung: String): String
     val lpKeine: String
-    fun lpSeit(tag: String): String
-    fun lpNotiz(land: String, stand: String): String
-    fun lpHinweis(land: String): String
-    fun lpGesamt(anteil: String): String
+    fun lpSince(tag: String): String
+    fun lpNote(land: String, stand: String): String
+    fun lpHint(land: String): String
+    fun lpTotal(anteil: String): String
     // FDA (since 5.9)
     val fdaTitel: String
     val fdaZulassungen: String
     val fdaRueckrufe: String
     fun fdaArt(art: String, vorrang: Boolean): String
-    fun fdaZahlZulassungen(n: Int): String
-    fun fdaZahlRueckrufe(n: Int): String
-    fun fdaMehrfach(n: Int): String
-    fun fdaPackungen(n: Int): String
+    fun fdaApprovalCount(n: Int): String
+    fun fdaRecallCount(n: Int): String
+    fun fdaMultiple(n: Int): String
+    fun fdaPackages(n: Int): String
     val fdaVorrang: String
-    fun fdaKlasseKurz(klasse: Int): String?
-    fun fdaTyp(geraet: Boolean): String
+    fun fdaClassShort(klasse: Int): String?
+    fun fdaType(geraet: Boolean): String
     val fdaLaeuft: String
     val fdaBeschreibung: String
     val fdaGrund: String
     val fdaHinweis: String
     // Insiders Sweden (since 5.8)
-    fun insiderNotiz(land: String, stand: String): String
+    fun insiderNote(land: String, stand: String): String
     val euSedi: String
     val euSediLink: String
     fun euArt(art: String): String
-    fun euRolle(r: String): String
+    fun euRole(r: String): String
     // Bull and bear case (since 5.7)
     val bbDafuer: String
     val bbDagegen: String
     val bbHinweis: String
     val bbWaage: String
-    fun bbStufe(stufe: Int): String
-    fun bbWaageSatz(stufe: Int): String
+    fun bbLevel(stufe: Int): String
+    fun bbBalanceSentence(stufe: Int): String
     val bbGewichtKopf: Pair<String, String>
     val bbGewichte: List<Pair<String, String>>
     val bbMehrfach: String
-    fun bbWarum(schluessel: String): String
-    fun bbAlle(n: Int): String
+    fun bbWhy(schluessel: String): String
+    fun bbAll(n: Int): String
     val bbAlleAnzeigen: String
-    fun bbThema(thema: String): String
-    fun bbKennzahl(kennzahl: String, w: List<String>): String
+    fun bbTopic(thema: String): String
+    fun bbMetric(kennzahl: String, w: List<String>): String
     // US insiders (SEC Form 4, since 5.6)
     val vdKaeufe1: String
     val usHinweis: String
     val usOhneKontakt: String
-    fun usRolle(r: String): String
-    fun usBestandDanach(stueck: String, aenderung: String?): String
+    fun usRole(r: String): String
+    fun usHoldingAfter(stueck: String, aenderung: String?): String
     val usBestaendeTitel: String
-    fun usStueck(stueck: String): String
-    fun usBestaendeSumme(wert: String, personen: Int): String
+    fun usShares(stueck: String): String
+    fun usHoldingsTotal(wert: String, personen: Int): String
     val usBestaendeHinweis: String
     val zgSecTitel: String
     val zgSecFeld: String
@@ -1252,15 +1252,15 @@ interface Strings {
     val erkUeberlastet: String
     val erkNetz: String
     val erkLeer: String
-    fun erkAnbieterSagt(m: String): String
+    fun explainProviderSays(m: String): String
     // Insider trend (since 5.6)
     val itTitel: String
-    fun itStufe(stufe: Int): String
+    fun itLevel(stufe: Int): String
     // One sentence on the level for beginners (since 5.9)
-    fun itSatz(stufe: Int): String
-    fun itAnzahl(kaeufer: Int, verkaeufer: Int): String
-    fun itRolle(rolle: Int): String
-    fun itRolleZeile(rolle: String, kaeufer: Int, verkaeufer: Int): String
+    fun itSentence(stufe: Int): String
+    fun itCount(kaeufer: Int, verkaeufer: Int): String
+    fun itRole(rolle: Int): String
+    fun itRoleLine(rolle: String, kaeufer: Int, verkaeufer: Int): String
     val itCluster: String
     val itClusterKurz: String
     val itHinweis: String
@@ -1274,32 +1274,32 @@ interface Strings {
     val vdLeer: String
     val vdKarteTitel: String
     val kernMeldungen: String
-    fun kernKaeufe(n: Int): String
-    fun kernVerkaeufe(n: Int): String
-    fun kernNetto(betrag: String): String
-    fun kernGross(n: Int, groesster: String): String
-    fun kernHalter(anteil: String): String
-    fun kernHalterUnten(insider: String, anzahl: Int): String
-    fun kernKaufen(n: Int): String
-    fun kernVerkaufen(n: Int): String
-    fun kernHalten(n: Int): String
-    fun kernTrend(prozent: String, einheit: Int): String
-    fun kernTrendQuellen(n: Int): String
-    fun kernPositionen(n: Int): String
-    fun kernPersonen(n: Int): String
+    fun coreBuys(n: Int): String
+    fun coreSales(n: Int): String
+    fun coreNet(betrag: String): String
+    fun coreLargeTrades(n: Int, groesster: String): String
+    fun coreHolders(anteil: String): String
+    fun coreHoldersBelow(insider: String, anzahl: Int): String
+    fun coreBuyRatings(n: Int): String
+    fun coreSellRatings(n: Int): String
+    fun coreHoldRatings(n: Int): String
+    fun coreTrend(prozent: String, einheit: Int): String
+    fun coreTrendSources(n: Int): String
+    fun corePositions(n: Int): String
+    fun corePersons(n: Int): String
     val lpLeerverkaeufer: String
-    fun trKennErw(n: Int): String
-    fun trKennBeitraege(n: Int): String
+    fun trMetricExpected(n: Int): String
+    fun trMetricPosts(n: Int): String
     val trYahooKurz: String
-    fun insStand(bis: String): String
-    fun insLuecke(von: String, bis: String): String
+    fun insAsOf(bis: String): String
+    fun insGap(von: String, bis: String): String
     val grTitel: String
     val grHinweis: String
-    fun vdAnzahl(kaeufe: Int, verkaeufe: Int): String
-    fun vdOhneKurs(n: Int): String
-    fun vdZusammenfassung(kaeufe: Int, kaufBetrag: String, verkaeufe: Int, verkaufBetrag: String): String
-    fun vdArt(art: String): String
-    fun vdRolle(rolle: String): String
+    fun vdCount(kaeufe: Int, verkaeufe: Int): String
+    fun vdWithoutPrice(n: Int): String
+    fun vdSummary(kaeufe: Int, kaufBetrag: String, verkaeufe: Int, verkaufBetrag: String): String
+    fun vdKind(art: String): String
+    fun vdRole(rolle: String): String
     // Price alerts on the daily movement and notes per security (since 5.4)
     val alertMoveUngueltig: String
     fun notifAlertMoveText(pct: String, price: String): String
@@ -1374,7 +1374,7 @@ interface Strings {
     val trennlinien: String
     val trennAn: String
     val trennAus: String
-    fun beispielName(k: Int): String
+    fun sampleName(k: Int): String
     val language: String
     val languageGerman: String
     val languageEnglish: String
@@ -1382,7 +1382,7 @@ interface Strings {
     val esDesign: String
     val esNeutral: String
     val esWichtigKategorie: String
-    fun esUntertitel(design: String, logosFarbig: Boolean, rund: Boolean): String
+    fun esSubtitle(design: String, logosFarbig: Boolean, rund: Boolean): String
     val notifications: String
     val refreshEvery: String
     fun everySeconds(n: Int): String
@@ -1432,7 +1432,7 @@ interface Strings {
     fun taxOverviewYear(year: Int): String
     val taxRate: String
     fun taxRateValue(pct: String): String
-    fun taxWerteGeschaetzt(jahr: Int, mit: Int): String
+    fun taxValuesEstimated(jahr: Int, mit: Int): String
     val taxWithheld: String
     val realizedStockGains: String
     val otherIncome: String
@@ -1510,9 +1510,9 @@ interface Strings {
     fun toolSubtitle(key: String): String
     fun toolYears(n: Int): String
     // After prepositions with the dative (nach 10 Jahren); in English the same as toolYears
-    fun toolYearsDativ(n: Int): String
+    fun toolYearsDative(n: Int): String
     // Short form for period bars („10J“), so that every choice fits in one line
-    fun toolYearsKurz(n: Int): String
+    fun toolYearsShort(n: Int): String
     val toolMax: String
     val toolMonthly: String
     val toolLoading: String
@@ -1649,7 +1649,7 @@ interface Strings {
     fun ptCrashName(key: String): String
     val ptReference: String
     fun ptDuration(days: Long): String
-    fun ptDurationKurz(days: Long): String
+    fun ptDurationShort(days: Long): String
     val ptCrashVerlust: String
     val ptCrashAmStaerksten: String
     val ptCrashErholung: String
@@ -1671,47 +1671,47 @@ interface Strings {
     // [0.75] Tools: connection, beta guide value, other people's portfolios, position size, finder, dependencies
     val ohneVerbindung: String
     val erneutVersuchen: String
-    fun ptBetaRichtwert(n: Int, total: Int): String
-    fun ptVarNoteBestand(anzahl: Int, schwankung: String): String
+    fun ptBetaEstimate(n: Int, total: Int): String
+    fun ptVarNoteHoldings(anzahl: Int, schwankung: String): String
     val ptDivBrutto: String
     val ptDivPerMonthBrutto: String
     val ptDivNoteBrutto: String
-    fun toolEinStueckZuViel(jeStueck: String, erlaubt: String): String
+    fun toolOneShareTooMany(jeStueck: String, erlaubt: String): String
     val afOhneAntwort: String
     val abhAbgelaufen: String
-    fun abhAbgelaufenHinweis(datum: String): String
+    fun abhExpiredNote(datum: String): String
     val ptCrashInfoTitel: String
     val ptCrashInfo: String
     val ptFxTitel: String
     val ptFxInfo: String
-    fun ptFxSteigt(waehrung: String): String
-    fun ptFxFaellt(waehrung: String): String
+    fun ptFxRises(waehrung: String): String
+    fun ptFxFalls(waehrung: String): String
     val ptFxUm: String
     val ptFxFremd: String
-    fun ptFxZeile(anteil: String): String
-    fun ptFxKeine(waehrung: String): String
+    fun ptFxLine(anteil: String): String
+    fun ptFxNone(waehrung: String): String
     val szTitel: String
     val szInfo: String
     fun szName(key: String, schock: String): String
-    fun szPunkte(n: Int): String
+    fun szPoints(n: Int): String
     val szEreignisse: String
     val szEigenerWert: String
-    fun szEreignis(key: String): String
-    fun szSpanne(a: String, b: String): String
-    fun szBelegt(anteil: String): String
+    fun szEvent(key: String): String
+    fun szRange(a: String, b: String): String
+    fun szEvidenced(anteil: String): String
     val szKeinBeleg: String
     val szNichtBerechenbar: String
-    fun szBetrifft(anteil: String): String
+    fun szAffects(anteil: String): String
     val szKeinTreffer: String
     val szKeineBelegten: String
     val szGroessteBeitraege: String
     val szBetroffenePositionen: String
-    fun szAnteil(anteil: String): String
-    fun szBraucht(rohstoffe: String): String
-    fun szFortschritt(erledigt: Int, gesamt: Int): String
-    fun szDerivate(anteil: String): String
-    fun szRichtung(richtung: Int): String
-    fun szDollarAnteil(anteil: String): String
+    fun szShare(anteil: String): String
+    fun szNeeds(rohstoffe: String): String
+    fun szProgress(erledigt: Int, gesamt: Int): String
+    fun szDerivatives(anteil: String): String
+    fun szDirection(richtung: Int): String
+    fun szDollarShare(anteil: String): String
     val ptDivExpected: String
     val ptDivPerMonth: String
     val ptDivYield: String
@@ -1746,8 +1746,8 @@ interface Strings {
     val ptSparIrr: String
     val ptSparLump: String
     val ptSparLumpHint: String
-    fun ptSparLumpSparplan(euro: String): String
-    fun ptSparLumpEinmal(euro: String): String
+    fun ptSavingsVsLumpPlan(euro: String): String
+    fun ptSavingsVsLumpOnce(euro: String): String
     val ptSparKeineDaten: String
     val ptSparNote: String
     val ptCurrencies: String
@@ -1781,7 +1781,7 @@ interface Strings {
     val divRisiko: String
     val divLaenderBip: String
     val divBranchen: String
-    fun divHoechstens(prozent: Int): String
+    fun divAtMost(prozent: Int): String
     val divLaedt: String
     val divKeineDaten: String
     val ptTargetWeights: String
@@ -1964,8 +1964,8 @@ interface Strings {
     val terTeurerTitel: String
     val etfTdHinweis: String
     val etfTdLink: String
-    fun terTeurerText(name: String, alt: String, neu: String): String
-    fun dcEinzelwerte(anzahl: Int): String
+    fun terPricierText(name: String, alt: String, neu: String): String
+    fun dcSingleStocks(anzahl: Int): String
     val dcTeuersten: String
     val dcNote: String
     fun copyPaperRead(meldungen: Int, unlesbar: Int): String
@@ -1985,16 +1985,16 @@ interface Strings {
     val updNotifTitle: String
     fun updNotifText(fassung: String): String
     fun updRowTitle(fassung: String): String
-    fun altTitel(monate: Int): String
+    fun staleTitle(monate: Int): String
     val altText: String
-    fun altZeile(monate: Int): String
+    fun staleLine(monate: Int): String
 
     // Quick guide
     val guideTitle: String
     // Portfolio Performance as a tool
-    fun ppfZeitraum(key: String): String
+    fun ppfPeriod(key: String): String
     val ppfTtwror: String
-    fun ppfVonBis(von: String, bis: String): String
+    fun ppfFromTo(von: String, bis: String): String
     val ppfTtwrorJahr: String
     val ppfUnterJahr: String
     val ppfIzf: String
@@ -2009,7 +2009,7 @@ interface Strings {
     val ppfRisiko: String
     val ppfRueckgangDauer: String
     val ppfRueckgangDauerHinweis: String
-    fun ppfTage(n: Long): String
+    fun ppfDays(n: Long): String
     val ppfSemivolatilitaet: String
     val ppfSemivolatilitaetHinweis: String
     val ppfHoch: String
@@ -2019,21 +2019,21 @@ interface Strings {
     val rdVerteilung: String
     val rdVerteilungInfo: String
     val rdLeerVerteilung: String
-    fun rdTage(n: Int): String
-    fun rdKlasse(von: String, bis: String, n: Int, anteil: String): String
-    fun rdKlasseBis(bis: String, n: Int, anteil: String): String
-    fun rdKlasseAb(von: String, n: Int, anteil: String): String
+    fun rdDays(n: Int): String
+    fun rdClass(von: String, bis: String, n: Int, anteil: String): String
+    fun rdClassUpTo(bis: String, n: Int, anteil: String): String
+    fun rdClassFrom(von: String, n: Int, anteil: String): String
     val rdRollierend: String
     val rdRollierendInfo: String
     val rdRoll12: String
     val rdRoll60: String
     val rdLeerRoll12: String
     val rdLeerRoll60: String
-    fun ppfWertAm(datum: String): String
+    fun ppfValueOn(datum: String): String
     val ppfEinlagen: String
     val ppfEntnahmen: String
     val ppfKursgewinne: String
-    fun ppfRealisiert(betrag: String): String
+    fun ppfRealized(betrag: String): String
     val ppfDividenden: String
     val ppfZinsen: String
     val ppfMonate: String
@@ -2047,13 +2047,13 @@ interface Strings {
     val guideAllesTitel: String
     val guideAllesText: String
     // What the app can do, by area (title to text); widgets, bildschutz: they exist on this platform.
-    fun guideFunktionen(widgets: Boolean, bildschutz: Boolean): List<Pair<String, String>>
+    fun guideFeatures(widgets: Boolean, bildschutz: Boolean): List<Pair<String, String>>
     val guideSkip: String
     val guideMeldungenTitel: String
     val guideMeldungenText: String
     val guideMeldungenLaden: String
-    fun guideMeldungenLaedt(gelesen: Int, gesamt: Int): String
-    fun guideMeldungenFertig(gesamt: Int): String
+    fun guideFilingsLoading(gelesen: Int, gesamt: Int): String
+    fun guideFilingsDone(gesamt: Int): String
     // Transcripts via file import (instructions and sheet of a quarter): sizes come preformatted
     val transkriptKopf: String
     val transkriptText: String
@@ -2061,13 +2061,13 @@ interface Strings {
     val transkriptImportieren: String
     val transkriptAbbrechen: String
     val transkriptDateiLoeschbar: String
-    fun transkriptLaedt(gelesen: String, gesamt: String): String
-    fun transkriptDa(stand: String, groesse: String): String
+    fun transcriptLoading(gelesen: String, gesamt: String): String
+    fun transcriptAvailable(stand: String, groesse: String): String
     val transkriptLoeschen: String
     val transkriptFehlerKompression: String
     val transkriptLaeuft: String
     val transkriptFalscheDatei: String
-    fun transkriptFertig(werte: Int, transkripte: Int): String
+    fun transcriptDone(werte: Int, transkripte: Int): String
     val transkriptFehlerPaket: String
     val transkriptFehlerSpeicher: String
     // Per page title and text, in the order of the images.
@@ -2109,7 +2109,7 @@ interface Strings {
 
     // News
     fun newsCategory(k: app.tryfolio.market.Rss.Kategorie): String
-    fun newsAnbieter(a: app.tryfolio.market.Rss.Anbieter): String
+    fun newsProvider(a: app.tryfolio.market.Rss.Anbieter): String
     val newsLoading: String
     val newsEmpty: String
     val newsDepotLeer: String
@@ -2162,10 +2162,10 @@ interface Strings {
     fun copyWhoShare(pct: String): String
     fun copyWhoTrades(kaeufe: Int, verkaeufe: Int): String
     val copyWhoMixed: String
-    fun copyWhoStueck(stichtag: String, veraenderung: String, bestand: String, wert: String): String
-    fun copyWhoStueckNeu(stichtag: String, bestand: String, wert: String): String
-    fun copyWhoStueckWeg(stichtag: String, vorher: String): String
-    fun copyWhoAlle(n: Int): String
+    fun copyWhoShares(stichtag: String, veraenderung: String, bestand: String, wert: String): String
+    fun copyWhoSharesNew(stichtag: String, bestand: String, wert: String): String
+    fun copyWhoSharesGone(stichtag: String, vorher: String): String
+    fun copyWhoAll(n: Int): String
     val copyWhoWeniger: String
     val copyWhoHolds: String
     val copyWhoNewPos: String
@@ -2190,19 +2190,19 @@ interface Strings {
     val imTitel: String
     val imUntertitel: String
     fun imInsider(n: Int, land: String): String
-    fun imLeer(n: Int, land: String): String
+    fun imShort(n: Int, land: String): String
     val imPdf: String
     val imUnbekannt: String
     // Lobbying in Europe (since 5.9)
     val lwTitel: String
     val lwHinweis: String
     fun lwRegister(l: String): String
-    fun lwSpanne(von: String, bis: String): String
-    fun lwAb(von: String): String
-    fun lwJahr(von: String, bis: String): String
+    fun lwRange(von: String, bis: String): String
+    fun lwFrom(von: String): String
+    fun lwYearRange(von: String, bis: String): String
     fun lwFte(n: String): String
-    fun lwTaetigkeiten(n: Int): String
-    fun lwThemen(t: String): String
+    fun lwActivities(n: Int): String
+    fun lwTopics(t: String): String
     val lwEintrag: String
     // New filings at the OGE (since 5.9): notification, note on the person's page and link
     fun copyNotifOge(n: Int): String
@@ -2309,29 +2309,29 @@ interface Strings {
     val regAndere: String
     val regWaehrungTitel: String
     val regWaehrungText: String
-    fun waehrungName(code: String): String
+    fun currencyDisplayName(code: String): String
     val regZeitenTitel: String
     val regZeitenText: String
-    fun regZeitenLand(land: String): String
-    fun regZeitenLandHint(boerse: String, zeiten: String, deutschland: Boolean): String
+    fun regHoursCountry(land: String): String
+    fun regHoursCountryHint(boerse: String, zeiten: String, deutschland: Boolean): String
     val regZeitenEigene: String
     val regZeitenImmer: String
-    fun regVonBis(von: String, bis: String): String
+    fun regFromTo(von: String, bis: String): String
     val regionTitel: String
     val regAnzeige: String
     val regAnzeigeHint: String
-    fun regWissenUs(n: Int): String
+    fun regKnowledgeUs(n: Int): String
     fun fxRate(von: String, nach: String, kurs: String): String
     fun tradingHoursFor(aktien: String?, derivate: String?, wochenende: Boolean, ortszeit: Boolean): String
     val rrTitel: String
     val rrLaedt: String
     val rrKeine: String
     val rrLaengster: String
-    fun rrDauer(tage: Long): String
+    fun rrDuration(tage: Long): String
     val rrLaeuft: String
     fun rrBeta(index: String): String
-    fun rrKorrelation(index: String): String
-    fun rrHinweis(ab: String, index: String?, beta: String?): String
+    fun rrCorrelation(index: String): String
+    fun rrNote(ab: String, index: String?, beta: String?): String
     val trendsTitel: String
     val trBranchenHinweis: String
     val trReddit: String
@@ -2341,27 +2341,27 @@ interface Strings {
     val sbKrypto: String
     val sbCnn: String
     val sbAaii: String
-    fun sbAaiiMehr(bullen: String, neutral: String, baeren: String, datum: String): String
+    fun sbAaiiMore(bullen: String, neutral: String, baeren: String, datum: String): String
     val sbPutCall: String
-    fun sbPutCallMehr(wert: String): String
-    fun wqPcZeile(gesamt: String?, index: String?, tag: String): String
+    fun sbPutCallMore(wert: String): String
+    fun wqPcLine(gesamt: String?, index: String?, tag: String): String
     val sbWsb: String
-    fun sbStufe(stufe: Int): String
-    fun sbTeil(schluessel: String): String
+    fun sbLevel(stufe: Int): String
+    fun sbPart(schluessel: String): String
     val sbVortag: String
     val sbWoche: String
     val sbMonat: String
     val sbWsbSteigend: String
     val sbWsbFallend: String
     val sbHinweis: String
-    fun sbKachel(schluessel: String): String
-    fun sbAnbieter(schluessel: String): String
+    fun sbTile(schluessel: String): String
+    fun sbProvider(schluessel: String): String
     val fwTitel: String
-    fun fwZusammen(rot: Int, gelb: Int, n: Int): String
+    fun fwSummary(rot: Int, gelb: Int, n: Int): String
     fun fwName(schluessel: String): String
-    fun fwLage(schluessel: String, ampel: Int): String
-    fun fwErklaerung(schluessel: String): String
-    fun blsHinweis(datum: String): String
+    fun fwSituation(schluessel: String, ampel: Int): String
+    fun fwExplanation(schluessel: String): String
+    fun blsNote(datum: String): String
     val b13107Titel: String
     val b13107Text: String
     val b13107Ok: String
@@ -2373,16 +2373,16 @@ interface Strings {
     val wrInfo: String
     val wrFest: String
     fun wrIndex(id: String): String
-    fun wrZeichen(id: String): String
+    fun wrSign(id: String): String
     val wrZeitleiste: String
     val wrRueckgaenge: String
     val wrLegende: String
-    fun wrEreignis(hoch: String, tief: String, tiefe: String, monate: Int): String
+    fun wrEvent(hoch: String, tief: String, tiefe: String, monate: Int): String
     val wrKetteTitel: String
     val wrKeineKette: String
     val wrTabelle: String
-    fun wrZeile(treffer: Int, von: Int, fehl: Int, vorlauf: Int?): String
-    fun wrHeute(stand: Int): String
+    fun wrLine(treffer: Int, von: Int, fehl: Int, vorlauf: Int?): String
+    fun wrToday(stand: Int): String
     val wrKurve: String
     val wrFolgen: String
     val wrHalten: String
@@ -2390,35 +2390,35 @@ interface Strings {
     val wrWechsel: String
     val wrKosten: String
     val wrKurveOffen: String
-    fun wrSatz(treffer: Int, von: Int, fehl: Int, phasen: Int, spanneVon: Int, spanneBis: Int, zeit: Int): String
+    fun wrSentence(treffer: Int, von: Int, fehl: Int, phasen: Int, spanneVon: Int, spanneBis: Int, zeit: Int): String
     val wrFehlendTitel: String
-    fun wrFehlend(ids: String): String
-    fun wrKurzzeile(treffer: Int, von: Int, fehl: Int): String
-    fun wrHinweisZeichen(id: String, ersatz: Boolean, revidiert: Boolean, eigeneRegel: Boolean): String
-    fun wrStand(stand: String, bis: String): String
+    fun wrMissing(ids: String): String
+    fun wrShortLine(treffer: Int, von: Int, fehl: Int): String
+    fun wrSignNote(id: String, ersatz: Boolean, revidiert: Boolean, eigeneRegel: Boolean): String
+    fun wrAsOf(stand: String, bis: String): String
     val wrBeleg: String
-    fun redditMeldungTitel(name: String): String
-    fun redditMeldungText(jetzt: Int, vorher: Int): String
+    fun redditAlertTitle(name: String): String
+    fun redditAlertText(jetzt: Int, vorher: Int): String
     val trRedditDeHinweis: String
-    fun trRedditDeAbdeckung(stunden: Int): String
-    fun trRedditDeFehlt(subs: String): String
+    fun trRedditDeCoverage(stunden: Int): String
+    fun trRedditDeMissing(subs: String): String
     val trRedditBeitraege: String
-    fun trRedditAnzahl(n: Int): String
-    fun trRedditAnzahlMind(n: Int): String
-    fun trRedditStimmung(steigend: Int, fallend: Int, offen: Int): String
-    fun trRedditPunkte(punkte: Int, kommentare: Int): String
+    fun trRedditCount(n: Int): String
+    fun trRedditCountAtLeast(n: Int): String
+    fun trRedditSentiment(steigend: Int, fallend: Int, offen: Int): String
+    fun trRedditScore(punkte: Int, kommentare: Int): String
     val trRedditKeine: String
     val trLaedt: String
     val trMehr: String
-    fun trRang(rang: Int, ticker: String): String
-    fun trErwaehnungen(n: Int): String
+    fun trRank(rang: Int, ticker: String): String
+    fun trMentions(n: Int): String
     val trYahoo: String
     val trWiki: String
-    fun trWikiProTag(n: String): String
-    fun trRedditZeit(tage: Int): String
-    fun trSpitze(datum: String): String
-    fun trSpitzeWoche(datum: String): String
-    fun trVerlaufSeit(datum: String?): String
+    fun trWikiPerDay(n: String): String
+    fun trRedditPeriod(tage: Int): String
+    fun trPeak(datum: String): String
+    fun trPeakWeek(datum: String): String
+    fun trHistorySince(datum: String?): String
     val trErwaehnungenKurz: String
     val trWertHeuteNicht: String
     val trWertYahooText: String
@@ -2426,29 +2426,29 @@ interface Strings {
     val orderGeaendert: String
     val orderAendern: String
     val orderAendernSpeichern: String
-    fun trImportTitel(quelle: String): String
+    fun trImportTitle(quelle: String): String
     val trImportLaedt: String
-    fun trImportZeitraum(von: String, bis: String, zeilen: Int): String
-    fun trImportOhneKurs(liste: String): String
-    fun trImportOhneKauf(liste: String): String
-    fun trImportUngelesen(n: Int, beispiele: String): String
-    fun trImportPdfOffen(n: Int): String
-    fun trImportWechselkurs(n: Int): String
-    fun trImportBekannt(bekannt: Int, gesamt: Int): String
-    fun trImportUeberGrenze(n: Int, max: Int): String
-    fun trImportUngeprueft(quelle: String): String
-    fun trImportGuthabenNegativ(betrag: String, degiro: Boolean): String
-    fun trImportErsetzenGesperrt(betrag: String): String
+    fun trImportPeriod(von: String, bis: String, zeilen: Int): String
+    fun trImportWithoutPrice(liste: String): String
+    fun trImportWithoutBuy(liste: String): String
+    fun trImportUnparsed(n: Int, beispiele: String): String
+    fun trImportPdfPending(n: Int): String
+    fun trImportExchangeRate(n: Int): String
+    fun trImportKnown(bekannt: Int, gesamt: Int): String
+    fun trImportOverLimit(n: Int, max: Int): String
+    fun trImportUnchecked(quelle: String): String
+    fun trImportNegativeBalance(betrag: String, degiro: Boolean): String
+    fun trImportReplaceBlocked(betrag: String): String
     val taxImportOhneSteuer: String
     val trImportHinweis: String
     val brokerImportHinweis: String
-    fun trImportiert(quelle: String, n: Int): String
+    fun trImported(quelle: String, n: Int): String
     val importWahlSicherung: String
     val importWahlSicherungText: String
     val importWahlBroker: String
-    fun importWahlBrokerText(namen: String): String
+    fun importChoiceBrokerText(namen: String): String
     val importWahlAnleitung: String
-    fun importUnbekannt(namen: String): String
+    fun importUnknown(namen: String): String
 
     // Prediction Markets
     val pmTitle: String
@@ -2475,7 +2475,7 @@ interface Strings {
     val pmPracticeNote: String
     fun pmBought(betrag: String, seite: String): String
     fun pmSold(betrag: String): String
-    fun pmFehler(code: String): String
+    fun pmError(code: String): String
     val pmSellTitle: String
     val pmSellErloes: String
     val pmSellGeldkurs: String
@@ -2538,7 +2538,7 @@ interface Strings {
     fun pvMarkPartial(datum: String, werte: String): String
     val ppfKetteWarnung: String
     val ppfKetteHinweis: String
-    fun ppfRenditeAb(datum: String): String
+    fun ppfReturnFrom(datum: String): String
     fun pvMarkQBuys(quartal: String, werte: String): String
     fun pvMarkQSells(quartal: String, werte: String): String
     val pvMoveOut: String
@@ -2555,7 +2555,7 @@ interface Strings {
     val dvSubtitle: String
     val dvNone: String
     val dvMoves: String
-    fun dvRaster(name: String): String
+    fun dvGrid(name: String): String
     val dvRises: String
     val dvDrops: String
     val dvNoMoves: String
@@ -2569,9 +2569,9 @@ interface Strings {
     fun dvAll(n: Int): String
     val dvFewer: String
     // When dragging through the portfolio history, the day's trades with names only
-    fun dvTagKauf(werte: String): String
-    fun dvTagVerkauf(werte: String): String
-    fun dvUndWeitere(n: Int): String
+    fun dvDayBuy(werte: String): String
+    fun dvDaySell(werte: String): String
+    fun dvAndMore(n: Int): String
     val dvNote: String
     val languageSystem: String
     // Access credentials and services with your own key
@@ -2613,26 +2613,26 @@ interface Strings {
     fun indName(art: String): String
     // 0.76 Overall direction and candlestick patterns in the extended chart
     val gsrTitel: String
-    fun gsrWort(wort: String): String
-    fun gsrZaehlung(steigend: Int, fallend: Int, neutral: Int): String
+    fun gsrWord(wort: String): String
+    fun gsrCount(steigend: Int, fallend: Int, neutral: Int): String
     val gsrHinweis: String
-    fun gsrFamilie(key: String): String
+    fun gsrFamily(key: String): String
     val gsrEinSignal: String
-    fun kzImChart(name: String, datum: String): String
+    fun kzInChart(name: String, datum: String): String
     fun kzName(muster: String): String
-    fun indLage(art: String, lage: String): String
-    fun indTendenz(tendenz: String): String
-    fun indGrund(art: String, lage: String, prozent: String, zahl: String, kreuz: String?, kreuzAuf: Boolean, eng: Boolean): String
-    fun indErklaerung(art: String): String
+    fun indSituation(art: String, lage: String): String
+    fun indTendency(tendenz: String): String
+    fun indReason(art: String, lage: String, prozent: String, zahl: String, kreuz: String?, kreuzAuf: Boolean, eng: Boolean): String
+    fun indExplanation(art: String): String
     val indFuss: String
     val copyPolitics: String
     fun truthRelevant(themen: List<String>): String
-    fun truthThema(k: String): String
+    fun truthTopic(k: String): String
     val newsOhneLesemodus: String
-    fun newsSeiteAbgelehnt(code: Int): String
-    fun newsSeiteWeg(code: Int): String
-    fun newsSeiteZuOft(code: Int): String
-    fun newsSeiteNichtErreichbar(code: Int): String
+    fun newsSiteRejected(code: Int): String
+    fun newsSiteGone(code: Int): String
+    fun newsSiteTooOften(code: Int): String
+    fun newsSiteUnreachable(code: Int): String
     val newsSeiteVpn: String
     val newsBrowserOnly: String
     val copyPositionsTitle: String
@@ -2650,20 +2650,20 @@ interface Strings {
     fun pvMetricExplain(k: String): String
     fun copyLogoCredit(domain: String): String
     val copyNameUnreadable: String
-    fun webBausteinAngebot(mb: Int): String
+    fun webModuleOffer(mb: Int): String
     val webBausteinLaden: String
-    fun webBausteinLaedt(prozent: String): String
+    fun webModuleLoading(prozent: String): String
     val webBausteinFehler: String
     val webBausteinImFenster: String
     val webBausteinLeer: String
     val webBausteinFenster: String
     val webBausteinNurAnfang: String
-    fun dfUniversumName(k: String): String
+    fun dfUniverseName(k: String): String
     val opTitel: String
     val opPcr: String
     val opPcrOffen: String
     val opHvLabel: String
-    fun opBewegung(tag: String): String
+    fun opMovement(tag: String): String
     fun opMaxPain(tag: String): String
     val opAuffaellig: String
     val opStand: String
@@ -2672,15 +2672,15 @@ interface Strings {
     val orSymbol: String
     val orLaden: String
     val orVerfall: String
-    fun orVorlage(key: String): String
+    fun orTemplate(key: String): String
     val orKauf: String
     val orVerkauf: String
-    fun orArt(key: String): String
+    fun orKind(key: String): String
     val orBasispreis: String
     val orMenge: String
     val orBeinNeu: String
-    fun orBeinOption(preis: String, iv: String, berechnet: Boolean): String
-    fun orBeinAktie(menge: Int, preis: String): String
+    fun orLegOption(preis: String, iv: String, berechnet: Boolean): String
+    fun orLegStock(menge: Int, preis: String): String
     val orBreakEven: String
     val orMaxGewinn: String
     val orMaxVerlust: String
@@ -2689,22 +2689,22 @@ interface Strings {
     val orKosten: String
     val orErloes: String
     val orHeute: String
-    fun orAmDatum(datum: String): String
-    fun orGriechName(key: String): String
+    fun orOnDate(datum: String): String
+    fun orGreekName(key: String): String
     val orBewegungTitel: String
     val orKeine: String
     val orNichtMoeglich: String
-    fun orLesen(kurs: String, verfall: String, tag: String, datum: String): String
-    fun opErklaerung(k: String): String
+    fun orReading(kurs: String, verfall: String, tag: String, datum: String): String
+    fun opExplanation(k: String): String
     val opStillhalter: String
-    fun opTage(tage: Int): String
+    fun opDays(tage: Int): String
     val opStillCalls: String
     val opStillPuts: String
     val opBasis: String
     val opPraemie: String
     val opRenditeJahr: String
     // call: strike, premium, return, return on exercise, threshold; put: strike, premium, return, cost basis
-    fun opStillBeispiel(call: List<String>?, put: List<String>?): String
+    fun opStillExample(call: List<String>?, put: List<String>?): String
     val opEbenen: String
     val opLegendeCalls: String
     val opLegendePuts: String
@@ -2722,7 +2722,7 @@ interface Strings {
     val opLaufzeit: String
     val opIvRang: String
     val opIvPerzentil: String
-    fun opIvSeit(tag: String): String
+    fun opIvSince(tag: String): String
     val slLaufzeit: String
     val slCall: String
     val slPut: String
@@ -2730,73 +2730,73 @@ interface Strings {
     val slRenditeJahr: String
     val slAusserhalb: String
     val slSpread: String
-    fun slZahlen(tag: String): String
+    fun slNumbers(tag: String): String
     val slLeer: String
     val slLaedt: String
-    fun slFortschritt(n: Int, m: Int): String
+    fun slProgress(n: Int, m: Int): String
     val kaTitel: String
     val kaNav: String
     val kaLaedt: String
     val kaVergleich: String
     val kaFenster: String
-    fun kaFensterKurz(tage: Int): String
-    fun kaMonate(n: Int): String
+    fun kaWindowShort(tage: Int): String
+    fun kaMonths(n: Int): String
     val kaFensterEigen: String
     val kaFensterMonate: String
     val kaHinweisVerlauf: String
     val kaJetzt: String
     val cuTitel: String
     val cuNavUnter: String
-    fun cuSeite(k: String): String
-    fun cuErklaerung(k: String): String
-    fun cuKurz(k: String): String
-    fun cuPersonen(n: Int): String
-    fun cuKaeufeAnzahl(n: Int): String
-    fun cuVerkaeufeAnzahl(n: Int): String
+    fun cuSide(k: String): String
+    fun cuExplanation(k: String): String
+    fun cuShort(k: String): String
+    fun cuPersons(n: Int): String
+    fun cuBuyCount(n: Int): String
+    fun cuSaleCount(n: Int): String
     val cuNachAnzahl: String
     val cuNachVolumen: String
-    fun cuKaeufer(n: Int): String
-    fun cuKaufAm(datum: String, betrag: String): String
-    fun cuQuartalBis(datum: String, betrag: String): String
+    fun cuBuyers(n: Int): String
+    fun cuBuyOn(datum: String, betrag: String): String
+    fun cuQuarterUpTo(datum: String, betrag: String): String
     val cuLeer: String
     val cuLeerZeitraum: String
     val cuKeineUnter: String
-    fun ieKern(unter: Int, alle: Int): String
-    fun ieKeiner(alle: Int): String
-    fun ieEinstieg(preis: String): String
-    fun ieReduziert(anteil: String): String
+    fun ieCore(unter: Int, alle: Int): String
+    fun ieNobody(alle: Int): String
+    fun ieEntry(preis: String): String
+    fun ieReduced(anteil: String): String
     val ieVerkauft: String
-    fun ieVerkauftAm(datum: String): String
-    fun ieVerkaufskurs(preis: String): String
-    fun ieVerkaeufe(betrag: String): String
-    fun ieWerte(n: Int): String
-    fun cuStand(wann: String): String
+    fun ieSoldOn(datum: String): String
+    fun ieSalePrice(preis: String): String
+    fun ieSales(betrag: String): String
+    fun ieSecurities(n: Int): String
+    fun cuAsOf(wann: String): String
     val cuKeineKurse: String
     val rgTitel: String
     val rgNav: String
-    fun rgOrdnung(k: String): String
-    fun rgVermoegen(s: String): String
-    fun vmSpanne(von: String, bis: String): String
-    fun vmTitel(jahr: Int): String
+    fun rgOrder(k: String): String
+    fun rgWealth(s: String): String
+    fun vmRangeText(von: String, bis: String): String
+    fun vmTitle(jahr: Int): String
     val vmHinweis: String
     val bhTitel: String
     val bhLobbying: String
-    fun bhJeQuartal(betrag: String): String
-    fun bhQuartal(q: Int, j: Int, betrag: String, firmen: Int): String
-    fun bhThemen(liste: String): String
-    fun bhLobbyingHinweis(stand: String): String
-    fun bhGesetzeWert(gesetze: Int, personen: Int): String
-    fun bhGesetz(g: String, n: Int): String
-    fun bhZitat(text: String): String
+    fun bhPerQuarter(betrag: String): String
+    fun bhQuarter(q: Int, j: Int, betrag: String, firmen: Int): String
+    fun bhTopics(liste: String): String
+    fun bhLobbyingNote(stand: String): String
+    fun bhBillsValue(gesetze: Int, personen: Int): String
+    fun bhBill(g: String, n: Int): String
+    fun bhQuote(text: String): String
     val bhSpenden: String
-    fun bhSpendenWert(betrag: String, zyklus: Int): String
+    fun bhDonationsValue(betrag: String, zyklus: Int): String
     val bhKeinPac: String
-    fun bhPacSummen(zyklus: Int, einnahmen: String, kandidaten: String): String
-    fun bhSpendenHinweis(demo: Boolean): String
+    fun bhPacTotals(zyklus: Int, einnahmen: String, kandidaten: String): String
+    fun bhDonationsNote(demo: Boolean): String
     val bhLeer: String
-    fun bhLeerAnteil(tage: Int): String
+    fun bhShortShare(tage: Int): String
     val bhLeerAnteilHinweis: String
-    fun bhLeerOffen(stichtag: String): String
+    fun bhShortOpen(stichtag: String): String
     val bhLeerAenderung: String
     val bhLeerEindecken: String
     val dpPlattformen: String
@@ -2805,30 +2805,30 @@ interface Strings {
     val bhFinraLeerLink: String
     val bhFinraAtsLink: String
     val dpTitel: String
-    fun dpWoche(woche: String, aktien: String, anteil: String?, schnitt: String?, wochen: Int): String
-    fun dpVerzug(stufe: String?): String
+    fun dpWeek(woche: String, aktien: String, anteil: String?, schnitt: String?, wochen: Int): String
+    fun dpDelay(stufe: String?): String
     val dpErklaerung: String
     val zgFinraSecret: String
     val zgFinraHolen: String
-    fun bhLeerVerlauf(seit: String, tief: String, hoch: String): String
+    fun bhShortHistory(seit: String, tief: String, hoch: String): String
     // Valuation against one's own history, short sale history, fail-to-deliver, histories, CSV
     val hqTitel: String
-    fun hqArt(art: Int): String
-    fun hqSatz(art: String, heute: String, median: String, abstand: String, ueber: Boolean): String
+    fun hqKind(art: Int): String
+    fun hqSentence(art: String, heute: String, median: String, abstand: String, ueber: Boolean): String
     fun hqBand(unten: String, oben: String): String
-    fun hqBereich(seit: String, n: Int): String
+    fun hqArea(seit: String, n: Int): String
     val hqLeerTitel: String
-    fun hqLeerStand(datum: String, aktien: String, anteil: String?): String
-    fun hqLeerTage(tage: String, vorher: String?): String
+    fun hqShortAsOf(datum: String, aktien: String, anteil: String?): String
+    fun hqShortDays(tage: String, vorher: String?): String
     val hqLeerAnteil: String
     val hqLeerAktien: String
     val hqLeerTageReihe: String
     val hqKurs: String
     val hqFtdTitel: String
-    fun hqFtdStand(datum: String, menge: String): String
-    fun hqFtdHoch(menge: String, datum: String): String
+    fun hqFtdAsOf(datum: String, menge: String): String
+    fun hqFtdHigh(menge: String, datum: String): String
     val hqFtdKeine: String
-    fun hqMitarbeiter(seit: Int): String
+    fun hqEmployees(seit: Int): String
     val hqFtdReihe: String
     fun hqRegSho(ja: Boolean): String
     val hqVerlaeufe: String
@@ -2836,37 +2836,37 @@ interface Strings {
     val hqMarktwert: String
     val hqExportFinanzen: String
     val hqExportKurse: String
-    fun hqExportFertig(n: Int): String
-    fun bhThema(code: String): String
+    fun hqExportDone(n: Int): String
+    fun bhTopic(code: String): String
     val pmGross: String
     val pmEchtTitel: String
     val pmEchtKeine: String
     val pmEchtHinweis: String
     val pmUebungTitel: String
-    fun pmEchtZeile(ausgang: String, anteile: String, einstand: String, kurs: String): String
+    fun pmRealLine(ausgang: String, anteile: String, einstand: String, kurs: String): String
     val pmEchtEinloesbar: String
     val zgPolyAdresse: String
     val zgPolyGeheim: String
     val zgPolyUngueltig: String
     val pmGrossKeine: String
-    fun pmGrossZeile(ausgang: String, preis: String, wann: String): String
+    fun pmLargeLine(ausgang: String, preis: String, wann: String): String
     val bhSpendenLimit: String
 
     // 5.91 Price chart and market curves
-    fun kcLinie(art: String): String
-    fun kcMarke(art: String, stueck: String, betrag: String, kurs: String): String
-    fun kcSpanneQuelle(implizit: Boolean, sigma: String): String
+    fun kcLine(art: String): String
+    fun kcMarker(art: String, stueck: String, betrag: String, kurs: String): String
+    fun kcRangeSource(implizit: Boolean, sigma: String): String
     val mkTitel: String
     val mkUntertitel: String
     val mkZins: String
     val mkUsa: String
     val mkEuro: String
     val mkDeutschland: String
-    fun mkStichtag(k: Int, datum: String): String
-    fun mkLaufzeit(tage: Int): String
+    fun mkReferenceDate(k: Int, datum: String): String
+    fun mkTerm(tage: Int): String
     fun mkForm(form: String): String
-    fun mkInvertiert(kurz: String, zins: String, zehn: String): String
-    fun mkAbstand(kurz: String, wert: String): String
+    fun mkInverted(kurz: String, zins: String, zehn: String): String
+    fun mkGap(kurz: String, wert: String): String
     val mkZinsMehr: String
     val mkVix: String
     fun mkVixForm(form: String): String
@@ -2878,9 +2878,9 @@ interface Strings {
     val slUntertitel: String
     val slErklaerung: String
     val slZuWenig: String
-    fun slKosten(spread: String, dividenden: Boolean, start: String, gebuehr: String): String
+    fun slCosts(spread: String, dividenden: Boolean, start: String, gebuehr: String): String
     val slRegeln: String
-    fun slRegel(art: String, a: Int, b: Int, n: Int): String
+    fun slRule(art: String, a: Int, b: Int, n: Int): String
     val slDieRegel: String
     val slHalten: String
     val slEndwert: String
@@ -2889,7 +2889,7 @@ interface Strings {
     val slLernText: String
     val slLotterie: String
     val slLotterieText: String
-    fun slFamilie(key: String): String
+    fun slFamily(key: String): String
     val slLotterieLaeuft: String
     val slVarianten: String
     val slBeste: String
@@ -2897,14 +2897,14 @@ interface Strings {
     val slDsrText: String
     val slAussage: String
     val slAussagePruef: String
-    fun slAussageStufe(key: String): String
-    fun slAussageText(trades: Int, jahre: String): String
+    fun slStatementLevel(key: String): String
+    fun slStatementText(trades: Int, jahre: String): String
     val slParam: String
     val slParamText: String
     val slParamKurz: String
     val slParamLang: String
     val slParamLaenge: String
-    fun slParamTage(n: Int): String
+    fun slParamDays(n: Int): String
     val slParamKauf: String
     val slParamVerkauf: String
     val slParamLern: String
@@ -2914,20 +2914,20 @@ interface Strings {
     val slZufall: String
     val slZufallText: String
     val slZufallAnteil: String
-    fun slZufallErgebnis(besserAls: Int): String
+    fun slRandomResult(besserAls: Int): String
     val slZufallRegelWaehlen: String
     val slHaltenKurz: String
     val slWf: String
     val slWfText: String
     val slWfStart: String
-    fun slWfLaeuft(prozent: String): String
+    fun slWfRunning(prozent: String): String
     val slWfZuWenig: String
     val slWfFenster: String
     val slWfZusammen: String
     val slWfBesser: String
-    fun slWfBesserWert(besser: Int, gesamt: Int): String
+    fun slWfBetterValue(besser: Int, gesamt: Int): String
     val slWfAbfall: String
-    fun slWfRegel(art: String, a: Int, b: Int, n: Int): String
+    fun slWfRule(art: String, a: Int, b: Int, n: Int): String
     val slWfKopfBeginn: String
     val slWfKopfRegel: String
     val slWfKopfLern: String
@@ -2940,17 +2940,17 @@ interface Strings {
     val thObergrenze: String
     val thPruefen: String
     val thKeinTermin: String
-    fun thMonate(m: Int): String
-    fun thPruefAm(datum: String): String
+    fun thMonths(m: Int): String
+    fun thCheckOn(datum: String): String
     val thRegelWarnung: String
-    fun thVerstoss(art: String, ist: String, grenze: String, name: String): String
-    fun thSeit(datum: String): String
+    fun thViolation(art: String, ist: String, grenze: String, name: String): String
+    fun thSince(datum: String): String
     val thAusstiegLabel: String
-    fun thObergrenzeWert(grenze: String, ist: String): String
+    fun thCeilingValue(grenze: String, ist: String): String
     val thFrage: String
     val thVerkaufenErwaegen: String
     val thEntfernen: String
-    fun thMitteilung(name: String): String
+    fun thNotification(name: String): String
     val thBestaetigtToast: String
     val thRegelnTitel: String
     val thRegelnText: String
@@ -2961,36 +2961,36 @@ interface Strings {
     val thRegelnOk: String
     val thAuswertung: String
     val thMitThese: String
-    fun thZaehlTeile(bestaetigt: Int, erwogen: Int, regelbrueche: Int, offen: Int): List<String>
+    fun thCountParts(bestaetigt: Int, erwogen: Int, regelbrueche: Int, offen: Int): List<String>
     val thAuswertungText: String
     val ezTitel: String
-    fun ezAktiv(betrag: String, tag: String): String
-    fun ezTagWert(tag: Int): String
+    fun ezActive(betrag: String, tag: String): String
+    fun ezDayValue(tag: Int): String
     val ezText: String
     val ezTag: String
-    fun ezNaechste(datum: String): String
+    fun ezNext(datum: String): String
     val ezBisher: String
     val ezAnzahl: String
     val ezLoeschen: String
     val ezGespeichert: String
     val ezMitteilung: String
-    fun ezMitteilungText(betrag: String): String
+    fun ezNotificationText(betrag: String): String
 
     // 5.91 Risk contribution, balance sheet quality, purchasing power, metric comparison, reverse DCF
     val rskTitel: String
-    fun rskDepotSchwankung(pct: String): String
+    fun rskPortfolioVolatility(pct: String): String
     val rskGewicht: String
     val rskRisiko: String
-    fun rskSatz(name: String, gewicht: String, risiko: String): String
+    fun rskSentence(name: String, gewicht: String, risiko: String): String
     val rskAusgeglichen: String
     val rskOhneDaten: String
-    fun rskNichtEingerechnet(n: Int): String
+    fun rskNotIncluded(n: Int): String
     val rskHinweis: String
     val rsTitel: String
     fun rsInfo(index: String): String
     val rsLeer: String
     val rsRendite: String
-    fun rsOhneVerlauf(n: Int): String
+    fun rsWithoutHistory(n: Int): String
     val rskParitaetTitel: String
     val rskParitaetText: String
     val rskUebernehmen: String
@@ -2999,19 +2999,19 @@ interface Strings {
     val qsTitel: String
     val qsPiotroski: String
     fun qsScore(score: Int, von: Int): String
-    fun qsStufe(stufe: String): String
-    fun qsJahre(jahr: String, vorjahr: String): String
-    fun qsPunkt(punkt: String): String
-    fun qsBegruendung(punkt: String, jetzt: String, vorher: String?): String
+    fun qsLevel(stufe: String): String
+    fun qsYears(jahr: String, vorjahr: String): String
+    fun qsPoint(punkt: String): String
+    fun qsReason(punkt: String, jetzt: String, vorher: String?): String
     val qsAktienSpielraum: String
     val qsNichtPruefbar: String
     val qsAltman: String
     fun qsZone(zone: String): String
     val qsZonen: String
     val qsZonenAndere: String
-    fun qsAltmanJahrAndere(jahr: String): String
-    fun qsBaustein(k: String): String
-    fun qsAltmanJahr(jahr: String): String
+    fun qsAltmanYearOther(jahr: String): String
+    fun qsBuildingBlock(k: String): String
+    fun qsAltmanYear(jahr: String): String
     val qsHinweis: String
     val qsLaden: String
     val qsKeineDaten: String
@@ -3021,18 +3021,18 @@ interface Strings {
     val kvBranche: String
     val kvSuche: String
     val kvSucheHinweis: String
-    fun kvZeile(k: String): String
+    fun kvLine(k: String): String
     val kvHinweis: String
     val kvLaden: String
     val rdTitel: String
-    fun rdSatz(x: String): String
-    fun rdSatzRand(x: String, mehr: Boolean): String
+    fun rdSentence(x: String): String
+    fun rdSentenceEdge(x: String, mehr: Boolean): String
     val rdRendite: String
     val rdZielKgv: String
-    fun rdBranche(kgv: String): String
-    fun rdKgvJetzt(kgv: String): String
-    fun rdBisher(x: String, jahre: Int): String
-    fun rdAnalysten(x: String): String
+    fun rdSector(kgv: String): String
+    fun rdPeNow(kgv: String): String
+    fun rdSoFar(x: String, jahre: Int): String
+    fun rdAnalysts(x: String): String
     val rdHinweis: String
 
     // 5.91 Cleanup
@@ -3043,31 +3043,31 @@ interface Strings {
     // 5.91 Insiders worldwide and US government
     val ogeTitel: String
     val ogeLeer: String
-    fun ogeMeldungen(n: Int): String
+    fun ogeFilings(n: Int): String
     val ogeHinweis: String
-    fun ogeUngelesen(n: Int): String
+    fun ogeUnparsed(n: Int): String
     fun ogePdf(datum: String): String
-    fun ogeGehandelt(n: Int): String
+    fun ogeTraded(n: Int): String
     val f144Titel: String
     val f144Hinweis: String
-    fun f144Stueck(n: String): String
-    fun f144Geplant(tag: String): String
+    fun f144Shares(n: String): String
+    fun f144Planned(tag: String): String
     val f13Titel: String
     val f13Hinweis: String
     val f13Aktiv: String
     val f13Passiv: String
     val omTitel: String
     val omHinweis: String
-    fun omAnteil(p: String): String
+    fun omShare(p: String): String
     val saTitel: String
     val saUntertitel: String
     val saEinleitung: String
     fun saName(id: String): String
-    fun saInhalt(id: String): String
-    fun saSchritte(id: String): List<String>
+    fun saContent(id: String): String
+    fun saSteps(id: String): List<String>
     val saOeffnen: String
     fun saRegion(code: String): String
-    fun saTyp(typ: String): String
+    fun saType(typ: String): String
 
     // 5.91 Profile
     val erwUntertitel: String
@@ -3081,12 +3081,12 @@ interface Strings {
     val bwAlleKennzahlen: String
     val bwTer: String
     val bwPreisalarm: String
-    fun bwPreisalarmZahl(n: Int): String
+    fun bwPriceAlertCount(n: Int): String
     val bwOffeneOrders: String
     val bwFuerUndWider: String
     val bwHintergrund: String
-    fun bwHintergrundUnter(themen: List<String>): String
-    fun bwThema(key: String): String
+    fun bwBackgroundSubtitle(themen: List<String>): String
+    fun bwTopic(key: String): String
     val bwGesetze: String
 
     // 5.91 Start page
@@ -3096,8 +3096,8 @@ interface Strings {
 
     // 5.92 Data sources
     val dqTitel: String
-    fun bkFairerWertKurz(preis: String, abstand: String, darueber: Boolean): String
-    fun awHaeufTeile(monat: String?, anzahl: String, ueberMillion: String): List<String>
+    fun bkFairValueShort(preis: String, abstand: String, darueber: Boolean): String
+    fun awFrequencyParts(monat: String?, anzahl: String, ueberMillion: String): List<String>
     val chartBeschreibung: String
     val dqEinleitung: String
     fun dqName(id: String): String
@@ -3106,8 +3106,8 @@ interface Strings {
     val dqLizenzLabel: String
     val dqBedingungenLabel: String
     val dqAusfallLabel: String
-    fun dqLizenz(l: app.tryfolio.engine.Quellenbuendel.Lizenz): String
-    fun dqAusfall(ersatz: List<String>, schluessel: Boolean): String
+    fun dqLicense(l: app.tryfolio.engine.Quellenbuendel.Lizenz): String
+    fun dqOutage(ersatz: List<String>, schluessel: Boolean): String
     // Collapsible source area at the end of the page (0.70)
     val quellenAnhang: String
     val quelleCboe: String
@@ -3116,23 +3116,23 @@ interface Strings {
     val quelleWeltbank: String
     val dqAus: String
     val dqNie: String
-    fun dqAntwortet(seit: String): String
-    fun dqUmweg(seit: String): String
-    fun dqFehler(art: String, letzterErfolg: String?): String
-    fun dqArt(art: app.tryfolio.engine.Quellenbuendel.Fehler?, code: Int): String
+    fun dqResponding(seit: String): String
+    fun dqDetour(seit: String): String
+    fun dqError(art: String, letzterErfolg: String?): String
+    fun dqKind(art: app.tryfolio.engine.Quellenbuendel.Fehler?, code: Int): String
     val dqInhalteKopf: String
-    fun dqInhalt(name: String): String
+    fun dqContent(name: String): String
     val dqZuruecksetzen: String
     val dqHinweisLink: String
     val dqAusblenden: String
     val dqVerstanden: String
-    fun dqHinweisTitel(h: app.tryfolio.engine.Quellenbuendel.Hinweis): String
-    fun dqHinweisText(h: app.tryfolio.engine.Quellenbuendel.Hinweis): String
+    fun dqNoteTitle(h: app.tryfolio.engine.Quellenbuendel.Hinweis): String
+    fun dqNoteText(h: app.tryfolio.engine.Quellenbuendel.Hinweis): String
 
     // 5.92 P3 start page, profile, settings
     val wfTitel: String
     val wfReihenfolge: String
-    fun wfVoll(n: Int): String
+    fun wfFull(n: Int): String
     val wfOriginal: String
     val wfOriginalKurz: String
     val wfOriginalHinweis: String
@@ -3149,44 +3149,44 @@ interface Strings {
     val zgZustandNein: String
     val zgZustandJa: String
     val zgZustandFehler: String
-    fun zgZweck(dienst: String): String
-    fun zgPunkte(dienst: String): List<String>
+    fun zgPurpose(dienst: String): String
+    fun zgPoints(dienst: String): List<String>
     val saAnsehenText: String
-    fun saAnsehenName(id: String): String
-    fun saAnsehenInhalt(id: String): String
+    fun saViewName(id: String): String
+    fun saViewContent(id: String): String
 
     // 5.92 P1 security page top
     val p1BilanzLaedt: String
     val p1BilanzWenig: String
-    fun p1BilanzZeile(stufe: String, treffer: String, vergleich: String, unruhe: Boolean): String
-    fun p1BilanzSeit(jahr: Int, signale: Int): String
-    fun indForschung(art: String): String
+    fun p1RecordLine(stufe: String, treffer: String, vergleich: String, unruhe: Boolean): String
+    fun p1RecordSince(jahr: Int, signale: Int): String
+    fun indResearch(art: String): String
     val indForschungAllgemein: String
-    fun p1BilanzAllgemein(treffer: String, vergleich: String, werte: Int, ab: Int): String
-    fun p1BilanzDetail(art: String, jahr: Int, signale: Int, richtig: Int, treffer: String?, vergleich: String?, tage: Int): String
-    fun p1Spanne(unten: String, oben: String, tage: Int): String
+    fun p1RecordGeneral(treffer: String, vergleich: String, werte: Int, ab: Int): String
+    fun p1RecordDetail(art: String, jahr: Int, signale: Int, richtig: Int, treffer: String?, vergleich: String?, tage: Int): String
+    fun p1Range(unten: String, oben: String, tage: Int): String
     val p1SpanneMehr: String
     val p1SeitKauf: String
-    fun p1Haltedauer(datum: String, tage: Long): String
+    fun p1HoldingPeriod(datum: String, tage: Long): String
     val pcDarstellung: String
     val pcEinblenden: String
     val pcZeichnen: String
     val pcOhlc: List<String>
     val pcEinstieg: String
-    fun pcWerkzeug(key: String): String
+    fun pcTool(key: String): String
 
     // 5.92 P2 security page analysis
     val bkTitel: String
     val bkBewertung: String
     val bkWachstum: String
-    fun bkBewertungSatz(noetig: String, art: Int, bisher: String?): String
+    fun bkValuationSentence(noetig: String, art: Int, bisher: String?): String
     val bkBewertungVerlust: String
-    fun bkBilanzSatz(ampel: Int, gruende: List<String>): String
-    fun bkGrund(key: String): String
+    fun bkBalanceSentence(ampel: Int, gruende: List<String>): String
+    fun bkReason(key: String): String
     val bkGewinn: String
     val bkFairSelbst: String
-    fun bkGruppe(key: String): String
-    fun bkVonBis(von: String, bis: String): String
+    fun bkGroup(key: String): String
+    fun bkFromTo(von: String, bis: String): String
     val bkKuv: String
     val bkEvEbitda: String
     val bkPeg: String
@@ -3214,33 +3214,33 @@ interface Strings {
     val anLaedt: String
     val anKeineDaten: String
     val anVerteilung: String
-    fun anVergleich(diff: Double): String
+    fun anComparison(diff: Double): String
     val anNurUs: String
     val anBereinigt: String
-    fun anAlleHaeuser(n: Int): String
+    fun anAllFirms(n: Int): String
     val anSpalteGewichtet: String
     val anStufeZeile: String
     val anMittelwert: String
     val anTrefferZeile: String
     val anZiel: String
-    fun anTrefferSatz(quote: String, n: Int, monate: Int, index: String?, wenig: Boolean): String
-    fun anHinweis(herde: String): String
+    fun anHitSentence(quote: String, n: Int, monate: Int, index: String?, wenig: Boolean): String
+    fun anNote(herde: String): String
     val anHaeuser: String
-    fun anStufe(s: Int): String
-    fun anKursziel(preis: String): String
+    fun anLevel(s: Int): String
+    fun anPriceTarget(preis: String): String
     val anVeraltet: String
-    fun anZuWenige(n: Int): String
-    fun anTreffer(je: List<String>, bereinigt: String): String
+    fun anTooFew(n: Int): String
+    fun anHits(je: List<String>, bereinigt: String): String
     val anWiderspruch: String
-    fun crLeer(anteil: String, trend: Int?, us: Boolean): String
+    fun crShort(anteil: String, trend: Int?, us: Boolean): String
     val crOptionen: String
-    fun crOptionenWert(long: String): String
-    fun evErwartet(eps: String?, umsatz: String?): String
+    fun crOptionsValue(long: String): String
+    fun evExpected(eps: String?, umsatz: String?): String
     val evLetzteZahlen: String
-    fun evQuartal(ende: String): String
+    fun evQuarter(ende: String): String
     val rrErholung: String
     val rrNochNicht: String
-    fun rrVonBis(von: String, bis: String): String
+    fun rrFromTo(von: String, bis: String): String
     val wzRueckblick: String
     val rvKnopf: String
     val wzRueckblickUnter: String
@@ -3251,103 +3251,103 @@ interface Strings {
     val infoErklaerung: String
     val mpVomHochKurz: String
     val cotInfo: String
-    fun cotKern(markt: String?, index: Int?): String
-    fun cotSatz(index: Int): String
+    fun cotCore(markt: String?, index: Int?): String
+    fun cotSentence(index: Int): String
     fun cotDetail(anteil: String, aenderung: String, index: Int): String
     val sbSorgen: String
     val sbSorgenMehr: String
     val trZumEtf: String
     val trZumWert: String
-    fun trKursLese(zeit: String, kurs: String, erwaehnungen: Int): String
+    fun trPriceReading(zeit: String, kurs: String, erwaehnungen: Int): String
     val rotTitel: String
     val rotInfo: String
     val rotKeine: String
-    fun rotGrund(grund: String): String
+    fun redReason(grund: String): String
     val rotAus: String
     val rotNach: String
     val meTitel: String
     val meInfo: String
-    fun meThema(schluessel: String): String
+    fun meTopic(schluessel: String): String
     val zeTitel: String
-    fun zeSatz(schritte: Double?): String
+    fun zeSentence(schritte: Double?): String
     val zeHeute: String
     fun zeIn(monate: Int): String
     val blTitel: String
     val blInfo: String
-    fun blStufe(stufe: Int): String
-    fun blSatz(rot: Int, alle: Int, heiss: String?): String
+    fun blLevel(stufe: Int): String
+    fun blSentence(rot: Int, alle: Int, heiss: String?): String
     val blDafuer: String
     val blDagegen: String
     val blBranchen: String
-    fun blFarben(rot: Int, gelb: Int, gruen: Int): String
-    fun blGezaehlt(n: Int): String
-    fun blGruppe(titel: String, rot: Int, n: Int): String
+    fun blColors(rot: Int, gelb: Int, gruen: Int): String
+    fun blCounted(n: Int): String
+    fun blGroup(titel: String, rot: Int, n: Int): String
     val engUebersichtTitel: String
-    fun engUebersichtUnter(datum: String): String
+    fun engOverviewSubtitle(datum: String): String
     val engAlleGlobus: String
-    fun blSektor(jahr: String, zu200: String): String
+    fun blSector(jahr: String, zu200: String): String
     fun blName(schluessel: String): String
-    fun blLage(schluessel: String, ampel: Int): String
+    fun blSituation(schluessel: String, ampel: Int): String
     // Card per bubble sign (ui/BlasenKarte.kt): what it measures, why it warns, its weakness; empty for an unknown key
-    fun blkKern(schluessel: String): String
-    fun blkWarum(schluessel: String): String
-    fun blkSchwaeche(schluessel: String): String
+    fun blkCore(schluessel: String): String
+    fun blkWhy(schluessel: String): String
+    fun blkWeakness(schluessel: String): String
     // Thresholds with unit; faellt: low values warn, rotUeber: red only above the threshold
-    fun blkSchwellen(gelb: String, rot: String, faellt: Boolean, rotUeber: Boolean): String
+    fun blkThresholds(gelb: String, rot: String, faellt: Boolean, rotUeber: Boolean): String
     val blkSchnitt: String
     val blkVerlauf: String
-    fun blkStand(datum: String): String
+    fun blkAsOf(datum: String): String
     val blkStaerke: String
-    fun blkStaerkeWert(stufe: Int, gemessen: Boolean): String
-    fun blkRang(anteil: String): String
+    fun blkStrengthValue(stufe: Int, gemessen: Boolean): String
+    fun blkRank(anteil: String): String
     val blkKredite: String
     val blkBip: String
     // Term in the glossary of the finance knowledge section, null without a matching entry
-    fun blkBegriff(schluessel: String): String?
+    fun blkTerm(schluessel: String): String?
 
     // 5.92 Copytrading and politics
-    fun copyOgeNeu2(n: Int, datum: String): String
+    fun copyOgeNewFilings(n: Int, datum: String): String
     val pdfLaden: String
     val pdfKurz: String
     val pdfGestartet: String
     val pdfFehler: String
-    fun parteiKurz(p: String): String
-    fun parteiLang(p: String): String
-    fun usStaat(code: String, name: String): String
-    fun wahlkreisVon(staat: String, nr: Int): String
-    fun kammerSeit(senat: Boolean, jahr: Int): String
+    fun partyShort(p: String): String
+    fun partyLong(p: String): String
+    fun usStateName(code: String, name: String): String
+    fun districtOfState(staat: String, nr: Int): String
+    fun chamberSince(senat: Boolean, jahr: Int): String
     val ausschuesse: String
-    fun ausschussFunktion(f: String): String?
+    fun committeeRole(f: String): String?
     val vmHinweisOge: String
-    fun rgErklaerung(k: String): String
+    fun rgExplanation(k: String): String
     val rgText2: String
-    fun rgPunkte(p: String): String
-    fun rgAusKaeufen(n: Int): String
-    fun rgTreffer(besser: Int, von: Int): String
-    fun rgKaufsumme(betrag: String): String
+    fun rgPoints(p: String): String
+    fun rgFromBuys(n: Int): String
+    fun rgHits(besser: Int, von: Int): String
+    fun rgBuyTotal(betrag: String): String
     val kaText2: String
-    fun awKaeufeDanach(n: Int): String
-    fun awVerkaeufeDanach(n: Int): String
+    fun awBuysAfter(n: Int): String
+    fun awSalesAfter(n: Int): String
     val awImPlus: String
     val awBesserAlsMarkt: String
     val awGefallen: String
     val awSchwaecherAlsMarkt: String
     val awMitte: String
-    fun awUnusualKurz(anzahl: String, schnitt: String): String
-    fun awVorAnstieg(n: Int): String
-    fun awVorRueckgang(n: Int): String
-    fun awMitZufall(anteil: String, zufall: String): String
-    fun awHinweise(bewertet: Int, werte: Int): String
-    fun ifFilterZahl(n: Int): String
-    fun ifTreffer(n: Int): String
+    fun awUnusualShort(anzahl: String, schnitt: String): String
+    fun awBeforeRise(n: Int): String
+    fun awBeforeDecline(n: Int): String
+    fun awVsChance(anteil: String, zufall: String): String
+    fun awNotes(bewertet: Int, werte: Int): String
+    fun ifFilterCount(n: Int): String
+    fun ifResults(n: Int): String
     val ifKeine: String
     val ifRolle: String
     val ifGroesse: String
     val ifMehr: String
     val ifOhnePlan: String
     val ifHinweis: String
-    fun ifAb(betrag: String): String
-    fun ifTage(t: Int): String
+    fun ifFrom(betrag: String): String
+    fun ifDays(t: Int): String
     val pmGrossGroesste: String
     val pmProfis: String
     val pmProfisLaedt: String
@@ -3355,24 +3355,24 @@ interface Strings {
     val pmProfisText: String
     val pmOhneSport: String
     val pmGrossText2: String
-    fun pmGrossZeit2(key: String): String
-    fun pmProfiPlatz(rang: Int, kategorie: String, monat: Boolean): String
-    fun pmProfiGrund(g: String): String
+    fun pmLargePeriod(key: String): String
+    fun pmProRank(rang: Int, kategorie: String, monat: Boolean): String
+    fun pmProReason(g: String): String
 
     // 5.92 Stock finder and radar
     val afTitel: String
     val afStart: String
     val afLaedt: String
     val afDetailsLaedt: String
-    fun afDetailsMehr(n: Int): String
+    fun afDetailsMore(n: Int): String
     val afKeine: String
-    fun afBereich(b: String): String
-    fun afEinordnung(e: String): String
-    fun afGrund(k: String, gut: Boolean, wert: String, vergleich: String?): String
+    fun afArea(b: String): String
+    fun afClassification(e: String): String
+    fun afReason(k: String, gut: Boolean, wert: String, vergleich: String?): String
     val afGewichte: String
     val afGewichteHinweis: String
     val afStandard: String
-    fun afSortierung(name: String): String
+    fun afSorting(name: String): String
     val afPunktzahl: String
     val afDividende: String
     val afBoersenwert: String
@@ -3381,38 +3381,38 @@ interface Strings {
     val afAlleLaender: String
     val afAlleGroessen: String
     val afJedeDividende: String
-    fun afDividendeAb(p: String): String
+    fun afDividendFrom(p: String): String
     val afJedeBewertung: String
-    fun afGroesse(g: String): String
-    fun afMindest(p: Int): String
-    fun afTreffer(n: Int, gesamt: Int): String
-    fun afDatenlage(p: String): String
+    fun afSize(g: String): String
+    fun afMinimum(p: Int): String
+    fun afResults(n: Int, gesamt: Int): String
+    fun afDataCoverage(p: String): String
     val afZurAktie: String
     val afSoRechnet: String
     val afErklaerung: String
     val afHinweis: String
-    fun afNachbilden(n: Int): String
-    fun afStand(zeit: String): String
+    fun afReplicate(n: Int): String
+    fun afAsOf(zeit: String): String
     val wdTitel: String
     val wdNav: String
     val wdKeineDaten: String
     val wdClusterTitel: String
-    fun wdClusterRendite(halten: Int): String
+    fun wdClusterReturn(halten: Int): String
     val wdClusterIndex: String
     val wdClusterTreffer: String
     val wdClusterMedian: String
     val wdClusterSchlechtester: String
     val wdClusterZahl: String
-    fun wdClusterRegel(mindest: Int, fenster: Int, halten: Int, ab: String): String
+    fun wdClusterRule(mindest: Int, fenster: Int, halten: Int, ab: String): String
     val wdClusterName: String
     val wdClusterIndexName: String
-    fun wdClusterAchse(halten: Int): String
+    fun wdClusterAxis(halten: Int): String
     val wdKopfJahr: String
     val wdKopfCluster: String
     val wdKopfClusterRendite: String
     val wdKopfIndexRendite: String
     val wdKopfBesser: String
-    fun wdClusterAusgenommen(ohne: Int, offen: Int): String
+    fun wdClusterExcluded(ohne: Int, offen: Int): String
     val wdPutTitel: String
     val wdPutLaedt: String
     val wdPutLeer: String
@@ -3424,7 +3424,7 @@ interface Strings {
     val wdPutSchlechtester: String
     val wdPutNominalKurz: String
     val wdPutRealisiertKurz: String
-    fun wdPutSeit(datum: String, offen: Int): String
+    fun wdPutSince(datum: String, offen: Int): String
     val wdKopfAktie: String
     val wdKopfVerfall: String
     val wdKopfStrike: String
@@ -3438,7 +3438,7 @@ interface Strings {
     val wdIpoMinus: String
     val wdIpoDrei: String
     val wdIpoUnterMarkt: String
-    fun wdIpoRegel(n: Int, von: Int, bis: Int): String
+    fun wdIpoRule(n: Int, von: Int, bis: Int): String
     val wdKopfIpos: String
     val wdKopfTag1: String
     val wdKopfMinus: String
@@ -3448,37 +3448,37 @@ interface Strings {
     val afWeniger: String
     val afCsv: String
     val afCsvSpalten: List<String>
-    fun afCsvFertig(n: Int): String
-    fun afCsvDatei(name: String): String
-    fun afMehrZeigen(n: Int): String
+    fun afCsvDone(n: Int): String
+    fun afCsvFile(name: String): String
+    fun afShowMore(n: Int): String
     val radStart: String
     val radNeu: String
     val radLaedt: String
     val radKeine: String
-    fun radArt(art: String): String
+    fun radKind(art: String): String
     fun radSignal(art: String, n: Int, a: String, b: String, text: String): String
     val radBekannt: String
-    fun radArten(n: Int): String
+    fun radKinds(n: Int): String
     val radSoRechnet: String
     val radErklaerung: String
-    fun radStand(zeit: String): String
+    fun radAsOf(zeit: String): String
     val radHeute: String
 
     // 5.92 Leading indicators
     val fiTitel: String
     val fiInfo: String
     fun fiName(schluessel: String): String
-    fun fiLagerSatz(lage: Int, abweichung: String, unter: Boolean, jahre: Int): String
-    fun fiDuerreSatz(punkte: String, mehr: Boolean, rekord: Boolean, jahre: Int): String
-    fun fiAntraegeSatz(anstieg: String, ampel: Int): String
-    fun fiFlugSatz(veraenderung: String, mehr: Boolean): String
-    fun fiErklaerung(schluessel: String): String
-    fun fiStand(datum: String): String
-    fun fiWoche(aenderung: String): String
-    fun fiBereich(von: String, bis: String, jahre: Int): String
-    fun fiMioBarrel(wert: String): String
-    fun fiMrdKubikfuss(wert: String): String
-    fun fiMioTag(wert: String): String
+    fun fiInventorySentence(lage: Int, abweichung: String, unter: Boolean, jahre: Int): String
+    fun fiDroughtSentence(punkte: String, mehr: Boolean, rekord: Boolean, jahre: Int): String
+    fun fiClaimsSentence(anstieg: String, ampel: Int): String
+    fun fiFlightSentence(veraenderung: String, mehr: Boolean): String
+    fun fiExplanation(schluessel: String): String
+    fun fiAsOf(datum: String): String
+    fun fiWeek(aenderung: String): String
+    fun fiRangeText(von: String, bis: String, jahre: Int): String
+    fun fiMillionBarrels(wert: String): String
+    fun fiBillionCubicFeet(wert: String): String
+    fun fiMillionsPerDay(wert: String): String
     val fiPunkte: String
     fun fiSpr(wert: String, woche: String?): String
     val fiOhneZugang: String
@@ -3490,110 +3490,110 @@ interface Strings {
     val fiBrancheTitel: String
 
     // 5.92 Government wealth
-    fun ogeVmTitel(art: String, jahr: Int): String
+    fun ogeVmTitle(art: String, jahr: Int): String
     val ogeVmHinweis: String
     fun ogeVmPdf(datum: String): String
     // 5.92 Stock finder balance sheet
     val afNurSolide: String
-    fun afBilanzStand(n: Int, gesamt: Int): String
+    fun afBalanceProgress(n: Int, gesamt: Int): String
     val afNeuOrdnen: String
     val afBilanzWeiter: String
     val afBilanzFolgt: String
-    fun afBilanzZahlen(f: String?, zone: String?): String
+    fun afBalanceFigures(f: String?, zone: String?): String
     // 5.92 Fallback sources
     fun ersSenatIntro(stand: String): String
     val ersSenatGlocke: String
     fun ersBlName(schluessel: String): String?
-    fun ersBlLage(schluessel: String, ampel: Int): String?
+    fun ersBlSituation(schluessel: String, ampel: Int): String?
     val ersTitel: String
     val ersInfo: String
     fun ersName(schluessel: String): String
-    fun ersSatz(schluessel: String, ampel: Int): String
-    fun ersErklaerung(schluessel: String): String
-    fun ersStand(monat: String): String
-    fun ersVorjahr(wert: String): String
+    fun ersSentence(schluessel: String, ampel: Int): String
+    fun ersExplanation(schluessel: String): String
+    fun ersAsOf(monat: String): String
+    fun ersPriorYear(wert: String): String
     val ersHnTitel: String
-    fun ersHnZeile(woche: Int, schnitt: String): String
-    fun ersMastodonTitel(tag: String): String
+    fun ersHnLine(woche: Int, schnitt: String): String
+    fun ersMastodonTitle(tag: String): String
     val ersNetzHinweis: String
-    fun ersMrdDollar(wert: String): String
-    fun ersQuartal(q: Int, jahr: Int): String
+    fun ersBillionDollars(wert: String): String
+    fun ersQuarter(q: Int, jahr: Int): String
     // 5.92 Priced in
     val epTitel: String
     // richtung +1 rather long, -1 rather short, 0 no clear direction; was: on what, if not clear from the page
-    fun epTendenz(richtung: Int, was: String?): String
+    fun epTendency(richtung: Int, was: String?): String
     val epWasAnleihen: String
     val epWasZyklisch: String
     val epWasAirlines: String
-    fun epWasKorn(symbol: String): String
+    fun epGrainName(symbol: String): String
     val epInfo: String
-    fun epRisiken(mass: String): String
+    fun epRisks(mass: String): String
     // urteil: 0 fits, 1 market higher, 2 market lower; lage: -1 scarce, 0 usual, 1 plentiful
-    fun epLagerSatz(urteil: Int, lage: Int, gas: Boolean, kurve: Boolean): String
-    fun epDuerreSatz(urteil: Int, viel: Boolean): String
-    fun epFlugSatz(urteil: Int): String
-    fun epAntraegeSatz(urteil: Int): String
-    fun epZyklischSatz(urteil: Int): String
+    fun epInventorySentence(urteil: Int, lage: Int, gas: Boolean, kurve: Boolean): String
+    fun epDroughtSentence(urteil: Int, viel: Boolean): String
+    fun epFlightSentence(urteil: Int): String
+    fun epClaimsSentence(urteil: Int): String
+    fun epCyclicalSentence(urteil: Int): String
     val epKeine: String
     val epUnsicher: String
-    fun epKurve(spanne: String, teurer: Boolean): String
-    fun epPreis(abstand: String, ueber: Boolean, name: String): String
+    fun epCurve(spanne: String, teurer: Boolean): String
+    fun epPrice(abstand: String, ueber: Boolean, name: String): String
     fun epAirlines(abstand: String, besser: Boolean): String
-    fun epZins(abstand: String): String
-    fun epZyklisch(abstand: String, besser: Boolean): String
-    fun epHeute(wert: String): String
-    fun epUeblich(wert: String): String
-    fun epSelten(anteil: String, hoeher: Boolean): String
-    fun epStaerke(staerke: Int, anteil: String): String
-    fun epZeitraum(wochen: Int, von: String, bis: String): String
+    fun epRate(abstand: String): String
+    fun epCyclical(abstand: String, besser: Boolean): String
+    fun epToday(wert: String): String
+    fun epUsual(wert: String): String
+    fun epRare(anteil: String, hoeher: Boolean): String
+    fun epStrength(staerke: Int, anteil: String): String
+    fun epPeriod(wochen: Int, von: String, bis: String): String
     val epKurveTitel: String
     val epZusatzTitel: String
-    fun epKorn(symbol: String): String
+    fun epGrain(symbol: String): String
     // Dated signals
-    fun epSeit(art: String, mehr: String, index: String?): String
-    fun epLauf(lauf: Int): String
-    fun epFrueher(schnitt: String, n: Int): String
-    fun epRichtwert(wert: String): String
-    fun epHandelstage(n: Int): String
+    fun epSince(art: String, mehr: String, index: String?): String
+    fun epRun(lauf: Int): String
+    fun epEarlier(schnitt: String, n: Int): String
+    fun epBenchmarkValue(wert: String): String
+    fun epTradingDays(n: Int): String
     val epSeitInfo: String
     val epKaeufeTitel: String
     val epKaeufeHinweis: String
-    fun epKaufZeile(datum: String, mehr: String, index: String): String
+    fun epBuyLine(datum: String, mehr: String, index: String): String
     val epAnalystenTitel: String
     val epInsiderTitel: String
     // 5.92 Finder test
     val afRueckblickTitel: String
     val afRueckblickAlt: String
-    fun afRueckblickText(von: String, bis: String, werte: Int, top20: String, msci: String, spx: String, treffer: String): String
-    fun afRueckblickGrenzen(bilanzAb: String?, ganz: Boolean, ic: Double, icSe: Double, bewertung: Pair<Double, Double>?, abdeckung: String?): String
+    fun afReviewText(von: String, bis: String, werte: Int, top20: String, msci: String, spx: String, treffer: String): String
+    fun afReviewLimits(bilanzAb: String?, ganz: Boolean, ic: Double, icSe: Double, bewertung: Pair<Double, Double>?, abdeckung: String?): String
     // 5.92 More sources
     fun wqName(k: String): String
-    fun wqSatz(k: String, ampel: Int, steigt: Boolean): String
-    fun wqErklaerung(k: String): String
-    fun wqWoche(wert: String): String
-    fun wqBahnTeile(wagen: String?, container: String?): String
-    fun wqWocheBis(tag: String): String
-    fun wqStandTag(tag: String): String
-    fun wqEinheiten(n: String): String
+    fun wqSentence(k: String, ampel: Int, steigt: Boolean): String
+    fun wqExplanation(k: String): String
+    fun wqWeek(wert: String): String
+    fun wqRailParts(wagen: String?, container: String?): String
+    fun wqWeekUpTo(tag: String): String
+    fun wqAsOfDay(tag: String): String
+    fun wqUnits(n: String): String
     val wqFbxLink: String
     val wqBalticLink: String
     val wqComexLink: String
     val lmeTitel: String
-    fun lmeStand(tag: String): String
-    fun lmeTonnen(zahl: String): String
+    fun lmeAsOf(tag: String): String
+    fun lmeTonnes(zahl: String): String
     val lmeVormonat: String
     fun lmeName(kuerzel: String): String
-    fun lmeVerlauf(monate: Int): String
+    fun lmeHistory(monate: Int): String
     val lmeBrowser: String
     val lmeEinlesen: String
     val lmeUnbekannt: String
     val comexTitel: String
     fun comexName(schluessel: String): String
-    fun comexMenge(zahl: String, einheit: String): String
+    fun comexQuantity(zahl: String, einheit: String): String
     val comexVorigerTag: String
     val comexLieferbar: String
     val comexEingelagert: String
-    fun comexVerlauf(tage: Int): String
+    fun comexHistory(tage: Int): String
     val wqFinraLink: String
     fun wqBrowserText(land: String): String
     fun wqBrowserLink(land: String): String
@@ -3603,15 +3603,15 @@ interface Strings {
     val wqRichterLeer: String
     val wqRichterLaedt: String
     val wqRichterName: String
-    fun wqRichterZeile(jahr: Int, tag: String): String
-    fun wqSpanne(von: String, bis: String?): String
+    fun wqRichterLine(jahr: Int, tag: String): String
+    fun wqRange(von: String, bis: String?): String
     val wqJefsLink: String
     val wqRegisterBrowser: String
     val wqEuLink: String
     val wqAusHausLink: String
     val wqAusSenatLink: String
     val wqBskyTitel: String
-    fun wqBskyZeile(woche: Int, vorwoche: Int, gekappt: Boolean): String
+    fun wqBskyLine(woche: Int, vorwoche: Int, gekappt: Boolean): String
     val wqXLink: String
     val wqStocktwitsLink: String
     val wqClName: String
@@ -3626,33 +3626,33 @@ interface Strings {
     val wqBskyUngueltig: String
     val wqBskyHandleUngueltig: String
     val wqBskyHolen: String
-    fun wqMeldung(m: String): String
+    fun wqNotice(m: String): String
     // 5.92 Trend review
-    fun trFrueher(rot: Boolean, treffer: String, grund: String, wochen: Int, mittel: String, faelle: Int): String
+    fun trEarlier(rot: Boolean, treffer: String, grund: String, wochen: Int, mittel: String, faelle: Int): String
     val trOhneVorteil: String
-    fun trNichtGeprueft(zuKurz: Boolean): String
-    fun trNach(wochen: Int): String
+    fun trNotChecked(zuKurz: Boolean): String
+    fun trAfter(wochen: Int): String
     val trDetailTitel: String
-    fun trDetailZeile(wochen: Int, treffer: String, grund: String, mittel: String, faelle: Int, belegt: Boolean): String
-    fun trGeprueft(von: String, bis: String): String
-    fun trPunkte(wert: String): String
-    fun trIdeeTitel(call: Boolean, name: String): String
-    fun trIdeeDaten(basis: String, verfall: String, hebel: String): String
-    fun trIdeeRisiko(zeitwert: String): String
+    fun trDetailLine(wochen: Int, treffer: String, grund: String, mittel: String, faelle: Int, belegt: Boolean): String
+    fun trChecked(von: String, bis: String): String
+    fun trPointsText(wert: String): String
+    fun trIdeaTitle(call: Boolean, name: String): String
+    fun trIdeaData(basis: String, verfall: String, hebel: String): String
+    fun trIdeaRisk(zeitwert: String): String
     val trIdeeHinweis: String
-    fun trBasisName(symbol: String): String
+    fun trUnderlyingName(symbol: String): String
     val trInfo: String
 
     // 5.92 Investor letters
     val ibTitel: String
-    fun ibRichtung(r: Int): String
-    fun ibRichtungKurz(r: Int): String
-    fun ibArt(art: String): String
+    fun ibDirection(r: Int): String
+    fun ibDirectionShort(r: Int): String
+    fun ibKind(art: String): String
     val ibSecBericht: String
-    fun ibBeleg(beleg: String, stand: String): String
-    fun ibPasst(passt: String): String
+    fun ibEvidence(beleg: String, stand: String): String
+    fun ibMatches(passt: String): String
     val ibWerbung: String
-    fun ibQuelle(wo: String): String
+    fun ibSource(wo: String): String
     val ibLeer: String
     val ibSuchen: String
     val ibSecHinweis: String
@@ -3675,7 +3675,7 @@ interface Strings {
     // 5.93 strategielabor
     val slEigen: String
     val slEigenHinweis: String
-    fun slLotterieErgebnis(pruefBesser: Boolean, echt: Boolean, anzahl: Int, prozent: String): String
+    fun slLotteryResult(pruefBesser: Boolean, echt: Boolean, anzahl: Int, prozent: String): String
     // 5.93 hintergrund
     val lvKurz: String
     // 5.93 finder-radar
@@ -3685,10 +3685,10 @@ interface Strings {
     val afRadarAlle: String
     val afRadarErwaehnungen: String
     val afRadarWikipedia: String
-    fun afRadarStaerke(n: String): String
+    fun afRadarStrength(n: String): String
     val afRadarHinweis: String
     // 5.93 sentiment
-    fun sbWsbAnlass(ticker: String, aenderung: String): String
+    fun sbWsbTrigger(ticker: String, aenderung: String): String
     val sbWsbOffen: String
     val sbVix: String
     fun tdText(richtung: Int, ziel: String): String
@@ -3704,9 +3704,9 @@ interface Strings {
     // 5.93 finder-punkte
     // 5.93 Stock finder: buy and hold in the review
     val afHaltenTitel: String
-    fun afHaltenSeit(von: String, jahre: String, top20: String, msci: String, spx: String): String
-    fun afHaltenZeile(jahre: String, top20: String, msci: String, spx: String): String
-    fun afHaltenHinweis(fehlt: String): String
+    fun afHoldSince(von: String, jahre: String, top20: String, msci: String, spx: String): String
+    fun afHoldLine(jahre: String, top20: String, msci: String, spx: String): String
+    fun afHoldNote(fehlt: String): String
 
     // 5.93 kennzahlen
     val bkKursCashflow: String
@@ -3719,80 +3719,80 @@ interface Strings {
     // 5.93 halter-gewinne
     val hlTitel: String
     val hlGroesste: String
-    fun hlStand(datum: String): String
-    fun erTitel(n: Int): String
-    fun erEtikett(tiefe: Int, datum: String): String
+    fun hlAsOf(datum: String): String
+    fun erTitle(n: Int): String
+    fun erLabel(tiefe: Int, datum: String): String
     val hlHinweis: String
-    fun zuNaechster(datum: String): String
+    fun nextClose(datum: String): String
     // 5.93 maerkte
     // Markets (0.76)
     val korbTitel: String
-    fun korbName(i: Int): String
-    fun korbSteigen(n: Int, m: Int): String
+    fun basketName(i: Int): String
+    fun basketRising(n: Int, m: Int): String
     val indexBeitragTitel: String
-    fun indexPunkte(zahl: String): String
+    fun indexPoints(zahl: String): String
     val moverRvolFilter: String
     fun moverRvol(v: String): String
-    fun moverGrund(i: Int): String
-    fun moverZeit(i: Int): String
-    fun nwArt(i: Int): String
-    fun nwKursAb(x: Int): String
+    fun moverReason(i: Int): String
+    fun moverTime(i: Int): String
+    fun nwKind(i: Int): String
+    fun nwPriceFrom(x: Int): String
     val stTitel: String
     val stKgv: String
     val stRendite: String
     val stMarktwert: String
-    fun ipoErsterTag(p: String): String
+    fun ipoFirstDay(p: String): String
     // [Ausblick 0.70] Overall outlook
     val agTitel: String
     val agInfo: String
-    fun agQuelleZeile(name: String, gewicht: String, woechentlich: Boolean): String
+    fun agSourceLine(name: String, gewicht: String, woechentlich: Boolean): String
     fun agInfoRest(standard: String): String
     val agBlasenTitel: String
-    fun agBlasenZahl(rot: Int, gesamt: Int): String
-    fun agZustand(schluessel: String, positiv: Boolean): String
+    fun agBubbleCount(rot: Int, gesamt: Int): String
+    fun agState(schluessel: String, positiv: Boolean): String
     val agStaerkeInfo: String
-    fun agRichtung(urteil: Int): String
-    fun agZeile(monate: Boolean): String
-    fun agStaerke(staerke: Int): String
-    fun agMarkt(markt: Int): String
-    fun agWort(urteil: Int): String
+    fun agDirection(urteil: Int): String
+    fun agLine(monate: Boolean): String
+    fun agStrength(staerke: Int): String
+    fun agMarket(markt: Int): String
+    fun agWord(urteil: Int): String
     val agWochen: String
     val agMonate: String
     val agWeitere: String
     val agZuWenig: String
     val agWaageTitel: String
-    fun agPositiv(n: Int): String
+    fun agPositive(n: Int): String
     fun agNeutral(n: Int): String
-    fun agNegativ(n: Int): String
+    fun agNegative(n: Int): String
     val agDafuer: String
     val agDagegen: String
     val agHinweis: String
     val agEinzelTitel: String
     val meKernTitel: String
-    fun meKern(zins: Int?, rezession: Int?): String
-    fun meFalls(schluessel: String): String
-    fun meErreicht(schwellen: String): String
-    fun fiDeutung(schluessel: String): String
+    fun meCore(zins: Int?, rezession: Int?): String
+    fun meIf(schluessel: String): String
+    fun meReached(schwellen: String): String
+    fun fiInterpretation(schluessel: String): String
 
     // 5.93 stimmung2
     val sbSicher: String
-    fun sbSicherMehr(unterschied: String): String
+    fun sbSafeMore(unterschied: String): String
 
     // 5.93 selbstabruf
-    fun saWartet(ordner: String): String
+    fun saWaiting(ordner: String): String
     val saSeiteUebernehmen: String
     val saFehler: String
 
     // 5.93 nacharbeit
-    fun trRangAenderung(plaetze: Int, hoeher: Boolean): String
+    fun trRankChange(plaetze: Int, hoeher: Boolean): String
 
     // 5.94
     val anHochgestuft: String
     val anAbgestuft: String
-    fun lvStufe(stufe: Int): String
-    fun trHeuteKurz(rang: Int, veraenderung: String?): String
-    fun trSummenKurz(woche: String, monat: String?, jahr: String, seit: String?, spitze: Pair<String, String>?): String
-    fun ersMastodonKurz(beitraege: Int): String
+    fun lvLevel(stufe: Int): String
+    fun trTodayShort(rang: Int, veraenderung: String?): String
+    fun trTotalsShort(woche: String, monat: String?, jahr: String, seit: String?, spitze: Pair<String, String>?): String
+    fun ersMastodonShort(beitraege: Int): String
     val nwEinordnung: String
     val nwZurAktie: String
     val nwErwaehnt: String
@@ -3801,10 +3801,10 @@ interface Strings {
     val ampelKritisch: String
     val ampelHinweis: String
     val wlSortMarktwert: String
-    fun epWasBranche(markt: String): String
-    fun epBranche(markt: String, abstand: String, besser: Boolean): String
-    fun epErsatzSatz(schluessel: String, markt: String, urteil: Int): String
-    fun ipoReiter(reiter: Int): String
+    fun epSectorName(markt: String): String
+    fun epSector(markt: String, abstand: String, besser: Boolean): String
+    fun epFallbackSentence(schluessel: String, markt: String, urteil: Int): String
+    fun ipoTab(reiter: Int): String
     fun ipoStatusTag(status: Int, datum: String): String
     val ipoReiterLeer: String
     val ipoEckdaten: String
@@ -3812,56 +3812,56 @@ interface Strings {
     val ipoVolumen: String
     val ipoEinschaetzung: String
     val ipoBrancheTitel: String
-    fun ipoBranche(b: Int): String
-    fun ipoBrancheText(b: Int): String
+    fun ipoSector(b: Int): String
+    fun ipoSectorText(b: Int): String
     val ipoUeber: String
     val ipoDiskussion: String
     val ipoKeineSchlagzeilen: String
     val ipoDokumente: String
-    fun ipoFormular(f: String): String
+    fun ipoForm(f: String): String
     val ipoEdgarLink: String
     val ipoKeineEckdaten: String
     val ipoEdgarSuche: String
-    fun ipoKatalogGeplant(stand: String): String
-    fun bkBankSatz(kbv: String, roe: String, angemessen: String?): String
-    fun bkBankUnter(kapitalkosten: String, wachstum: String): String
-    fun bkBankBilanzSatz(roa: String?, ekQuote: String?): String
+    fun ipoCatalogPlanned(stand: String): String
+    fun bkBankSentence(kbv: String, roe: String, angemessen: String?): String
+    fun bkBankSubtitle(kapitalkosten: String, wachstum: String): String
+    fun bkBankBalanceSentence(roa: String?, ekQuote: String?): String
     val bkBankBilanzUnter: String
     val heatmapAlle: String
     val heatmapZoomZurueck: String
-    fun skKnoten(id: String): String
+    fun skNode(id: String): String
     val skGeldfluss: String
     val skVerkaeufe: String
-    fun skGuvTitel(jahr: String): String
-    fun afVorlage(id: String): String
-    fun afVorlageIdee(id: String): String
-    fun afVorlageFehlt(id: String): String?
-    fun afFeld(id: String): String
+    fun skIncomeTitle(jahr: String): String
+    fun afTemplate(id: String): String
+    fun afTemplateIdea(id: String): String
+    fun afTemplateMissing(id: String): String?
+    fun afField(id: String): String
     // [0.72] Scale and indicators in the row of a security
-    fun afWaage(wert: Int): String
+    fun afBalance(wert: Int): String
     fun afRsi(wert: String): String
-    fun afLinieKurz(tage: Int, abstand: String): String
+    fun afLineShort(tage: Int, abstand: String): String
     val afVorlageKeine: String
     val afVorlageNurUs: String
     val afVorlageHinweis: String
-    fun afVorlageStand(offen: Int): String
+    fun afTemplateAsOf(offen: Int): String
     val afVorlageWeiter: String
     val afAlarm: String
     val afAlarmHinweis: String
-    fun afAlarmTitel(vorlage: String): String
-    fun afAlarmText(namen: List<String>, weitere: Int): String
-    fun afFeldAb(feld: String, wert: String): String
-    fun afFeldBis(feld: String, wert: String): String
-    fun afFeldZwischen(feld: String, von: String, bis: String): String
-    fun afFeldPositiv(feld: String): String
-    fun afFeldNegativ(feld: String): String
-    fun afUeberLinie(id: String): String
-    fun afUnterLinie(id: String): String
-    fun afNeuesHoch(tage: Int): String
-    fun afNahHoch52(abstand: String): String
-    fun afZahlenIn(tage: Int): String
+    fun afAlertTitle(vorlage: String): String
+    fun afAlertText(namen: List<String>, weitere: Int): String
+    fun afFieldFrom(feld: String, wert: String): String
+    fun afFieldTo(feld: String, wert: String): String
+    fun afFieldBetween(feld: String, von: String, bis: String): String
+    fun afFieldPositive(feld: String): String
+    fun afFieldNegative(feld: String): String
+    fun afAboveLine(id: String): String
+    fun afBelowLine(id: String): String
+    fun afNewHigh(tage: Int): String
+    fun afNearHigh52(abstand: String): String
+    fun afEarningsIn(tage: Int): String
     val afKreuzung: String
-    fun afSortFeld(feld: String, aufsteigend: Boolean): String
+    fun afSortField(feld: String, aufsteigend: Boolean): String
     val widgetNewsInhalt: String
     val widgetNewsDepot: String
     val widgetNewsWichtig: String
@@ -3876,29 +3876,29 @@ interface Strings {
     val widgetSchnellVerlauf: String
     val widgetEinzelSuche: String
     fun apTitel(id: String): String
-    fun apWert(id: String, a: String, b: String, zahl: Int): String
-    fun apErklaerung(id: String): String
+    fun apValue(id: String, a: String, b: String, zahl: Int): String
+    fun apExplanation(id: String): String
     val apUeberschrift: String
     val apZuWenig: String
     val apHinweis: String
     val scTitel: String
     val scFragen: List<String>
-    fun scStand(ja: Int, alle: Int): String
-    fun anHaelt(anteil: String, wert: String, stichtag: String, seit: String?): String
+    fun scProgress(ja: Int, alle: Int): String
+    fun anHolds(anteil: String, wert: String, stichtag: String, seit: String?): String
     val anHalterHinweis: String
-    fun anHalterKeiner(n: Int): String
+    fun anNoHolders(n: Int): String
     val hrTitel: String
     val hrTrefferTitel: String
     val hrVorsprung: String
     val hrHausLabel: String
     val hrKeine: String
-    fun hrUnter(n: Int, von: String, bis: String): String
-    fun hrUrteile(n: String): String
-    fun hrStand(stand: String, von: String, bis: String, aktien: Int, urteile: Int): String
+    fun hrSubtitle(n: Int, von: String, bis: String): String
+    fun hrRatings(n: String): String
+    fun hrAsOf(stand: String, von: String, bis: String, aktien: Int, urteile: Int): String
     fun hrInfo(min: Int): String
-    fun hrSortierung(name: String): String
-    fun hrAnzahl(n: Int): String
-    fun hrUrteileTreffer(urteile: String, treffer: String): String
+    fun hrSorting(name: String): String
+    fun hrCount(n: Int): String
+    fun hrRatingsHits(urteile: String, treffer: String): String
     val finJahreTitel: String
     val finLangfristSchulden: String
     val finInvestitionen: String
@@ -3906,39 +3906,39 @@ interface Strings {
     val finRueckkauf: String
     val finKurzSchulden: String
     val finZinsaufwand: String
-    fun umsatzSchaetzung(quartal: String): String
+    fun revenueEstimateText(quartal: String): String
     val qzTitel: String
     val qzBekannte: String
     val qzAlle: String
     val qzFehlt: String
     val qzTagFehlt: String
     val qzKeine: String
-    fun qzKeineBekannten(n: Int): String
-    fun qzZeit(zeit: Int): String
+    fun qzNoneKnown(n: Int): String
+    fun qzTime(zeit: Int): String
     val qzHeute: String
-    fun qzVon(gezeigt: Int, gesamt: Int): String
+    fun qzOf(gezeigt: Int, gesamt: Int): String
     val qzEigen: String
-    fun qzErwartet(wert: String): String
-    fun qzVorjahr(wert: String): String
-    fun qzUmsatz(wert: String): String
+    fun qzExpected(wert: String): String
+    fun qzPriorYear(wert: String): String
+    fun qzRevenue(wert: String): String
     // 5.95 Reading mode
     val lesemodusLeer: String
     // 5.95 Overall sentiment
     val sgTitel: String
     val sgKachel: String
     val sgAnbieter: String
-    fun sgAnzahl(n: Int, von: Int): String
+    fun sgCount(n: Int, von: Int): String
     val sgLaedtNoch: String
     val sgGewichte: String
-    fun sgGruppe(schluessel: String): String
-    fun sgGruppeWarum(schluessel: String): String
-    fun sgTeil(schluessel: String): String
-    fun sgMethode(schluessel: String): String
-    fun sgRoh(schluessel: String, zahl: String): String
-    fun sgHochTief(hochs: Int, tiefs: Int): String
-    fun sgGewicht(prozent: String): String
-    fun sgStand(datum: String): String
-    fun sgFehlen(namen: String): String
+    fun sgGroup(schluessel: String): String
+    fun sgGroupWhy(schluessel: String): String
+    fun sgPart(schluessel: String): String
+    fun sgMethod(schluessel: String): String
+    fun sgRaw(schluessel: String, zahl: String): String
+    fun sgHighLow(hochs: Int, tiefs: Int): String
+    fun sgWeight(prozent: String): String
+    fun sgAsOf(datum: String): String
+    fun sgMissing(namen: String): String
 
     // 5.95 Licenses
     val lizenzenTitel: String
@@ -3949,10 +3949,10 @@ interface Strings {
     val nkIpoFehlt: String
     val nkQzHinweis: String
     val nkDivTitel: String
-    fun nkZahltag(datum: String): String
-    fun nkJeJahr(wert: String): String
+    fun nkPayDate(datum: String): String
+    fun nkPerYear(wert: String): String
     val nkDivKeine: String
-    fun nkDivKeineBekannten(n: Int): String
+    fun nkDivNoneKnown(n: Int): String
     val nkDivHinweis: String
     val nkSplits: String
     val nkSplit: String
@@ -3961,7 +3961,7 @@ interface Strings {
     val nkWiTitel: String
     val nkWichtige: String
     val nkGanztags: String
-    fun nkVorher(wert: String): String
+    fun nkPrevious(wert: String): String
     val nkEuroraum: String
     val nkWiKeine: String
     val nkWiHinweis: String
@@ -3969,14 +3969,14 @@ interface Strings {
     // 5.95 Sources
     val q5Nicht: String
     val q5VxTitel: String
-    fun q5VxVerhaeltnis(q: String): String
+    fun q5VxRatio(q: String): String
     val q5VxMehr: String
     val q5IgPrivat: String
     val q5IgJa: String
     val q5IgNein: String
     val q5IgKeine: String
     val q5IgSeite: String
-    fun q5IgQuelleMeldung(quelle: String): String
+    fun q5IgSourceNotice(quelle: String): String
     val q5IgOeffnen: String
     val q5IgAlleTitel: String
     val q5IgAlleUnter: String
@@ -3991,61 +3991,61 @@ interface Strings {
     val q5IgQuelleOhne: String
     val q5StandardArtikel: String
     // 5.95 Long/Short
-    fun opUsNotierung(kuerzel: String): String
+    fun opUsListing(kuerzel: String): String
 
     // 5.95 Voting rights GB
     val srTitel: String
     val srKeine: String
     val srOhne: String
-    fun srNachher(p: String): String
-    fun srVorher(p: String): String
-    fun srUnter(p: String): String
-    fun srAktien(p: String): String
-    fun srInstrumente(p: String): String
-    fun srSchwelleUeber(p: String): String
-    fun srSchwelleUnter(p: String): String
-    fun srStichtag(d: String): String
-    fun srPunkte(z: String): String
+    fun srAfter(p: String): String
+    fun srBefore(p: String): String
+    fun srBelow(p: String): String
+    fun srStocks(p: String): String
+    fun srInstruments(p: String): String
+    fun srThresholdAbove(p: String): String
+    fun srThresholdBelow(p: String): String
+    fun srReferenceDate(d: String): String
+    fun srPoints(z: String): String
     val srHinweis: String
 
     // 5.96 Lab
     val slRegelWaehlen: String
     val slKeineLinie: String
-    fun slLinieSchalter(regel: String): String
+    fun slLineToggle(regel: String): String
 
     // 5.96 Data
-    fun hlUnter(p: String): String
+    fun hlBelow(p: String): String
     val hlUnveraendert: String
-    fun hlMitNamen(n: Int, gesamt: Int): String
+    fun hlWithNames(n: Int, gesamt: Int): String
     val hlGemeldet: String
     val hlKeineNamen: String
     val hlFonds: String
     val hlFondsHinweis: String
     // 0.77 13F overview
-    fun g13Kopf(quartal: String): String
+    fun g13Header(quartal: String): String
     val g13Halter: String
-    fun g13Netto(kaeufer: Boolean): String
+    fun g13Net(kaeufer: Boolean): String
     val g13Stueck: String
     val g13Bestand: String
     val g13Groesste: String
-    fun g13KernHalter(n: String): String
-    fun g13KernNetto(n: String, kaeufer: Boolean): String
-    fun g13Stand(melder: String, bis: String): String
+    fun g13CoreHolders(n: String): String
+    fun g13CoreNet(n: String, kaeufer: Boolean): String
+    fun g13AsOf(melder: String, bis: String): String
     val g13Hinweis: String
     val g13Titel: String
-    fun g13KernMelder(n: String, quartal: String): String
+    fun g13CoreFilers(n: String, quartal: String): String
     val g13Gekauft: String
     val g13Verkauft: String
-    fun g13Weitere(n: Int): String
+    fun g13More(n: Int): String
     val g13Weniger: String
-    fun g13Unten(zufluss: Boolean, betrag: String, halter: String): String
+    fun g13Bottom(zufluss: Boolean, betrag: String, halter: String): String
     val vmWerte: String
     val vmSchulden: String
     val vmNetto: String
     val vmKeineSchulden: String
-    fun vmImMinus(spanne: String): String
-    fun vmPosten(werte: Int): String
-    fun vmNettoOffen(schlecht: String?, gut: String?): String
+    fun vmNegative(spanne: String): String
+    fun vmItems(werte: Int): String
+    fun vmNetOpen(schlecht: String?, gut: String?): String
     val vmRangErklaerung: String
 
     // 5.96 Comparison
@@ -4055,24 +4055,24 @@ interface Strings {
     val vgPolitiker: String
     val vgPolitikerMehr: String
     val vgLabor: String
-    fun vgLaborUnter(name: String): String
+    fun vgLaborSubtitle(name: String): String
     val vgHaus: String
     val vgSenat: String
     val vgRegierung: String
     val vgKeineTreffer: String
-    fun vgZeitraum(von: String, bis: String): String
+    fun vgPeriod(von: String, bis: String): String
     val vgHeute: String
-    fun vgKuerzer(name: String, ab: String): String
+    fun vgShorter(name: String, ab: String): String
     val vgLaedt: String
     val vgKeineDaten: String
     val vgZuKurz: String
-    fun vgGeschaefte(n: Int): String
+    fun vgTrades(n: Int): String
     val vgWaehrungHinweis: String
     val vgPlanNote: String
     val vgGleicheRaten: String
     val vgLaborHinweis: String
-    fun vgOhneDaten(namen: String): String
-    fun vgWenigGeschaefte(namen: String): String
+    fun vgWithoutData(namen: String): String
+    fun vgFewTrades(namen: String): String
 
     // 5.96 Feed
     val feedErstellen: String
@@ -4081,24 +4081,24 @@ interface Strings {
     val feedZugaenge: String
     val feedQuellenApp: String
     val feedPruefen: String
-    fun feedZugangOk(titel: String, n: Int): String
+    fun feedAccessOk(titel: String, n: Int): String
     val feedNichtErreichbar: String
     val feedKeinFeed: String
-    fun feedFehler(f: app.tryfolio.engine.EigenerFeed.Fehler): String
-    fun feedSchonInApp(name: String): String
+    fun feedError(f: app.tryfolio.engine.EigenerFeed.Fehler): String
+    fun feedAlreadyInApp(name: String): String
     val feedSchonDrin: String
     val feedUmbenennen: String
     val feedZugangName: String
     val feedQuelleAus: String
-    fun feedAusgeschaltet(namen: String): String
+    fun feedDisabled(namen: String): String
     val feedLeer: String
     val feedOhneQuelle: String
     val feedLoeschen: String
-    fun feedLoeschenFrage(name: String): String
+    fun feedDeleteQuestion(name: String): String
     val feedLoeschenText: String
-    fun feedZuViele(n: Int): String
-    fun feedMeldeOption(stufe: String): String
-    fun feedMeldeOptionHint(stufe: String): String
+    fun feedTooMany(n: Int): String
+    fun feedNotifyOption(stufe: String): String
+    fun feedNotifyOptionHint(stufe: String): String
     val feedMelden: String
     val feedMeldeQuellen: String
     val feedOhneFeeds: String
@@ -4107,8 +4107,8 @@ interface Strings {
     // 5.96 Congress
     val copyFormer: String
     val copyMitgliederNote: String
-    fun kammerZeitraum(senat: Boolean, von: Int, bis: Int): String
-    fun amtZeitraum(von: Int, bis: Int): String
+    fun chamberPeriod(senat: Boolean, von: Int, bis: Int): String
+    fun officePeriod(von: Int, bis: Int): String
 
     // 5.97 Expanding
     val aufZahlenHerkunft: String
@@ -4120,72 +4120,72 @@ interface Strings {
     val finDivZahltag: String
     val finDivBestand: String
     val finVerlust: String
-    fun finWechsel(art: String): String
+    fun finChange(art: String): String
     val trErkReddit: String
     val trErkRedditDeutsch: String
-    fun trErkVerlauf(seit: String?): String
+    fun trExplainHistory(seit: String?): String
     val trErkBeitraege: String
     val trErkYahoo: String
     val trErkWiki: String
     val trErkHn: String
-    fun trErkMastodon(tag: String): String
+    fun trExplainMastodon(tag: String): String
     val trErkBluesky: String
 
     // 5.97 Quarterly results
-    fun qzUhrKurz(art: Int, von: String?, bis: String?): String?
-    fun qzUhrLang(art: Int, von: String?, bis: String?): String
-    fun qzZeitTag(zeit: String, versatz: Int): String
+    fun qzClockShort(art: Int, von: String?, bis: String?): String?
+    fun qzClockLong(art: Int, von: String?, bis: String?): String
+    fun qzTimeDay(zeit: String, versatz: Int): String
     val qzGeschaetzt: String
-    fun qzZeitzone(zone: String): String
+    fun qzTimeZone(zone: String): String
     val qzbZurAktie: String
-    fun qzbKalenderNotierung(symbol: String): String
+    fun qzbCalendarListing(symbol: String): String
     val qzbKalenderNotierungText: String
-    fun qzbQuartal(quartal: String): String
+    fun qzbQuarter(quartal: String): String
     val qzbTermin: String
     val qzbTag: String
     val qzbUhrzeit: String
     val qzbKonferenz: String
-    fun qzbTerminSpanne(von: String, bis: String): String
+    fun qzbDateRange(von: String, bis: String): String
     val qzbGeschaetztText: String
     val qzbUhrText: String
     val qzbZahlen: String
     val qzbGewinn: String
     val qzbUmsatz: String
-    fun qzbErwartetVon(quelle: Int, analysten: Int?): String
+    fun qzbExpectedBy(quelle: Int, analysten: Int?): String
     val qzbErwartet: String
     val qzbSpanne: String
-    fun qzbVonBis(von: String, bis: String): String
+    fun qzbFromTo(von: String, bis: String): String
     val qzbVorjahr: String
     val qzbGemeldet: String
     val qzbAusblick: String
     val qzbAusblickText: String
     val qzbKeineErwartung: String
     val qzbBewertung: String
-    fun qzbGewinnWachstum(a: String, b: String, p: String): String
-    fun qzbGewinnRueckgang(a: String, b: String, p: String): String
-    fun qzbGewinnAusVerlust(a: String, b: String): String
-    fun qzbVerlustErwartet(a: String, b: String?): String
-    fun qzbUmsatzVeraenderung(a: String, b: String, p: String): String
-    fun qzbSpanneWeit(a: String, b: String, n: Int?): String
-    fun qzbSpanneEng(a: String, b: String, n: Int?): String
-    fun qzbSchaetzungHoch(a: String, b: String, p: String, n: Int?, m: Int?): String
-    fun qzbSchaetzungRunter(a: String, b: String, p: String, n: Int?, m: Int?): String
-    fun qzbSchaetzungGleich(a: String): String
-    fun qzbTreffer(n: Int, m: Int, p: String): String
-    fun qzbGemeldetUeber(a: String, b: String, p: String): String
-    fun qzbGemeldetUnter(a: String, b: String, p: String): String
-    fun qzbGemeldetWie(a: String, b: String): String
+    fun qzbEarningsGrowth(a: String, b: String, p: String): String
+    fun qzbEarningsDecline(a: String, b: String, p: String): String
+    fun qzbProfitFromLoss(a: String, b: String): String
+    fun qzbLossExpected(a: String, b: String?): String
+    fun qzbRevenueChange(a: String, b: String, p: String): String
+    fun qzbRangeWide(a: String, b: String, n: Int?): String
+    fun qzbRangeNarrow(a: String, b: String, n: Int?): String
+    fun qzbEstimateUp(a: String, b: String, p: String, n: Int?, m: Int?): String
+    fun qzbEstimateDown(a: String, b: String, p: String, n: Int?, m: Int?): String
+    fun qzbEstimateSame(a: String): String
+    fun qzbHits(n: Int, m: Int, p: String): String
+    fun qzbReportedAbove(a: String, b: String, p: String): String
+    fun qzbReportedBelow(a: String, b: String, p: String): String
+    fun qzbReportedInLine(a: String, b: String): String
     val qzbKeineBewertung: String
     val qzbVerlauf: String
-    fun qzbQuartalBis(datum: String): String
+    fun qzbQuarterUpTo(datum: String): String
     val qzbVonWem: String
-    fun qzbKalenderZeile(schaetzungen: Int?): String
-    fun qzbAnalystenZeile(gewinn: Int?, umsatz: Int?): String
-    fun qzbHaeuser(namen: String): String
+    fun qzbCalendarLine(schaetzungen: Int?): String
+    fun qzbAnalystLine(gewinn: Int?, umsatz: Int?): String
+    fun qzbFirms(namen: String): String
     val qzbVonWemText: String
     val qzbYahooFehlt: String
     // 0.68 Finances
-    fun finErklaerung(label: String): String?
+    fun finExplanation(label: String): String?
     val finUmsatzSchaetzungErklaerung: String
     val finQuartal: String
     val finJahr: String
@@ -4196,18 +4196,18 @@ interface Strings {
     val sgRechnung: String
     val sgBarometerTitel: String
     val sgTeileTitel: String
-    fun fiRichtung(schluessel: String, mehr: Boolean): String
-    fun fiLegendeSchnitt(wert: String): String
-    fun fiLegendeStand(datum: String, wert: String): String
-    fun smMarkt(symbol: String): String
-    fun smSeit(datum: String, markt: String, bewegung: String): String
-    fun smLauf(lauf: Int): String
+    fun fiDirection(schluessel: String, mehr: Boolean): String
+    fun fiLegendAverage(wert: String): String
+    fun fiLegendAsOf(datum: String, wert: String): String
+    fun smMarket(symbol: String): String
+    fun smSince(datum: String, markt: String, bewegung: String): String
+    fun smRun(lauf: Int): String
     val smNichtMessbar: String
     val smKeineKurse: String
-    fun smNochNicht(datum: String): String
+    fun smNotYet(datum: String): String
 
     // 0.68 Strategy test
-    fun slRegelKurz(art: String, a: Int, b: Int, n: Int): String
+    fun slRuleShort(art: String, a: Int, b: Int, n: Int): String
 
     // 0.68 Search history
     val svLoeschen: String
@@ -4215,15 +4215,15 @@ interface Strings {
     val svAus: String
     val svAusEinstellung: String
     val kgvVerlust: String
-    fun svEntfernen(name: String): String
+    fun svRemove(name: String): String
 
     // 0.68 Daily review and notifications
     val rbUhrzeit: String
-    fun rbEinleitungDepot(ton: String, hoch: Boolean, prozent: String): String
+    fun rbIntroPortfolio(ton: String, hoch: Boolean, prozent: String): String
     val rbVeraenderung: String
     val rbWert: String
     val mtAlle: String
-    fun mtProfil(an: Boolean, aktiv: Int, gesamt: Int): String
+    fun mtProfile(an: Boolean, aktiv: Int, gesamt: Int): String
     val mtAlleAus: String
     val mtDepot: String
     val mtDepotHinweis: String
@@ -4232,38 +4232,38 @@ interface Strings {
     val mtCopy: String
 
     // 0.68 ipo
-    fun ipoSchritt(i: Int): String
+    fun ipoStep(i: Int): String
     val ipoSchrittZurueck: String
     val ipoSpanneMitte: String
-    fun ipoPunktKurz(merkmal: Int): String
-    fun ipoPunktErklaerung(merkmal: Int): String
+    fun ipoPointShort(merkmal: Int): String
+    fun ipoPointExplanation(merkmal: Int): String
     val ipoSchlagzeilen: String
-    fun ipoKopfLabel(i: Int): String
+    fun ipoHeaderLabel(i: Int): String
     val ipoKopfTage: String
     val ipoGrosse: String
     val ipoBericht: String
     val ipoLautProspektKurz: String
     val ipoVolumenProspekt: String
-    fun ipoWeitere(n: Int): String
-    fun ipoDavonSpac(n: Int): String
+    fun ipoMore(n: Int): String
+    fun ipoOfWhichSpac(n: Int): String
     // 0.76: further alert types, movement on the results, dividend streak
-    fun alertArtText(tag: String, extra: String, price: String): String
+    fun alertKindText(tag: String, extra: String, price: String): String
     val zrTitel: String
-    fun zrErwartet(straddle: Boolean): String
+    fun zrExpected(straddle: Boolean): String
     val zrKursNach: String
-    fun zrUeblichZeile(pct: String): String
+    fun zrTypicalLine(pct: String): String
     val zrUeblichBand: String
     val zrEingepreistBand: String
     val zrInfo: String
     val zrEpsReihe: String
     val zrEpsUeberraschung: String
     val zrUmsatzUeberraschung: String
-    fun zrEpsStatt(ist: String, schaetzung: String): String
-    fun zrSaeule(ist: String, schaetzung: String): String
+    fun zrEpsInsteadOf(ist: String, schaetzung: String): String
+    fun zrColumn(ist: String, schaetzung: String): String
     val finDivJahreErhoeht: String
     val finDivKauftag: String
     val finDiv5J: String
-    fun nkErhoeht(pct: String): String
+    fun nkRaised(pct: String): String
 
     // 0.76: signals, reporting delay, Congress flow, insider list, POTUS
     val sigTitel: String
@@ -4273,21 +4273,21 @@ interface Strings {
     val sgStufungen: String
     val sgStufungenKurz: String
     val sgTrends: String
-    fun sgTrendWert(rang: Int, aenderung: String?): String
+    fun sgTrendValue(rang: Int, aenderung: String?): String
     val sgOptionen: String
-    fun sgInsiderWert(kaeufer: Int, verkaeufer: Int): String
-    fun sgKaeufeVerkaeufe(kaeufe: Int, verkaeufe: Int): String
-    fun sgHochAb(hoch: Int, ab: Int): String
-    fun sgHochAbKurz(hoch: Int, ab: Int): String
-    fun sgOptionenWert(anzahl: Int, calls: Int, puts: Int): String
-    fun sgNetto(betrag: String): String
-    fun sgPraemie(betrag: String): String
+    fun sgInsiderValue(kaeufer: Int, verkaeufer: Int): String
+    fun sgBuysSales(kaeufe: Int, verkaeufe: Int): String
+    fun sgHighsLows(hoch: Int, ab: Int): String
+    fun sgHighsLowsShort(hoch: Int, ab: Int): String
+    fun sgOptionsValue(anzahl: Int, calls: Int, puts: Int): String
+    fun sgNet(betrag: String): String
+    fun sgPremium(betrag: String): String
     val mvMedian: String
     val mvSpaet: String
     val mvGeschaefte90: String
     val mvVolumen90: String
-    fun mvTage(n: Int): String
-    fun mvUnter(spaet: String, geschaefte: Int, volumen: String): String
+    fun mvDays(n: Int): String
+    fun mvSubtitle(spaet: String, geschaefte: Int, volumen: String): String
     val flTitel: String
     val flNav: String
     val flSektoren: String
@@ -4297,25 +4297,25 @@ interface Strings {
     val flSenat: String
     val flEigene: String
     val flFamilie: String
-    fun flKaeufe(n: Int): String
-    fun flVerkaeufe(n: Int): String
-    fun flOhneSektor(n: Int): String
-    fun usSeitKauf(p: String): String
-    fun usVomMarktwert(p: String): String
+    fun flBuys(n: Int): String
+    fun flSales(n: Int): String
+    fun flWithoutSector(n: Int): String
+    fun usSinceBuy(p: String): String
+    fun usOfMarketValue(p: String): String
     val usPlanLabel: String
-    fun poStunden(h: Int): String
+    fun poHours(h: Int): String
     val vbKomponenten: String
     val vbKursziele: String
     val vbTief: String
     val vbMedian: String
     val vbHoch: String
     val vbKurs: String
-    fun vbStufen(tage: Int, hoch: Int, ab: Int): String
-    fun vbAbweichung(wert: String): String
+    fun vbGrades(tage: Int, hoch: Int, ab: Int): String
+    fun vbDeviation(wert: String): String
     // richtung: -1 price below the median, 0 at the median, 1 above it
-    fun vbKursMedian(prozent: String, richtung: Int): String
-    fun vbImPlus(n: Int): String
-    fun vbImMinus(n: Int): String
+    fun vbPriceMedian(prozent: String, richtung: Int): String
+    fun vbPositive(n: Int): String
+    fun vbNegative(n: Int): String
     val vbPaare: String
     val ifNurFuehrung: String
     // 0.78
@@ -4326,143 +4326,143 @@ interface Strings {
     val akLeer: String
     val stErst: String
     val opNasdaqGamma: String
-    fun opGexMischung(echt: Int, naeher: Int): String
+    fun opGexMix(echt: Int, naeher: Int): String
     val zmTitel: String
     val zmInhalt: String
     val zmOhneKontakt: String
     val zmKeine: String
     val zmOriginal: String
     val zmAusblick: String
-    fun zmVom(tag: String): String
-    fun zmVorquartal(wert: String): String
-    fun zmArt(key: String): String
+    fun zmFrom(tag: String): String
+    fun zmPriorQuarter(wert: String): String
+    fun zmKind(key: String): String
     val bhLeihgebuehr: String
     val kgvSchnitt: String
-    fun kgvSchnittHinweis(jahr: Int, prozent: String, jahre: Int, ueber: Boolean): String
-    fun kgvSchnittGerechnet(jahr: Int, prozent: String, jahre: Int): String
+    fun kgvAverageNote(jahr: Int, prozent: String, jahre: Int, ueber: Boolean): String
+    fun kgvAverageCalculated(jahr: Int, prozent: String, jahre: Int): String
     // Market power, industries, suggested portfolio (0.77)
     val mmTitel: String
-    fun mmStufe(s: String): String
+    fun mmLevel(s: String): String
     val mmErklaerung: String
-    fun mmGrund(k: String, gut: Boolean, wert: String, vergleich: String, jahre: String): String
-    fun mmJahre(ueber: Int, alle: Int): String
-    fun mmKurz(stufe: String): String
+    fun mmReason(k: String, gut: Boolean, wert: String, vergleich: String, jahre: String): String
+    fun mmYears(ueber: Int, alle: Int): String
+    fun mmShort(stufe: String): String
     val afAnsichtBranchen: String
     val afAnsichtDepot: String
-    fun fbrZahl(n: Int): String
+    fun fbrCount(n: Int): String
     val fbrSammel: String
-    fun fbrWerte(n: Int): String
+    fun fbrSecurities(n: Int): String
     val fbrAlle: String
     val vsdTitel: String
-    fun vsdWerte(n: Int): String
-    fun vsdSektoren(n: Int): String
-    fun vsdLaender(n: Int): String
-    fun vsdAuswahl(punkte: Int, bereich: Int, jeBranche: Int, jeSektor: Int, jeLand: Int, deckel: Int): List<String>
+    fun vsdSecurities(n: Int): String
+    fun vsdSectors(n: Int): String
+    fun vsdCountries(n: Int): String
+    fun vsdSelection(punkte: Int, bereich: Int, jeBranche: Int, jeSektor: Int, jeLand: Int, deckel: Int): List<String>
     val vsdAuswahlKopf: String
     val vsdPositionen: String
     val vsdGewicht: String
     val vsdLeer: String
-    fun vsdSektor(key: String): String
+    fun vsdSectorName(key: String): String
     val vsdSektorKopf: String
     val vsdLandKopf: String
     val vsdNachbilden: String
     val vgTitel: String
     fun vgCeo(jahr: Int): String
     val vgZugeflossen: String
-    fun vgUebrige(jahr: Int): String
+    fun vgOthers(jahr: Int): String
     val vgRendite: String
-    fun vgMio(zahl: String): String
-    fun vgMrd(zahl: String): String
-    fun vgTsd(zahl: String): String
+    fun vgMillions(zahl: String): String
+    fun vgBillions(zahl: String): String
+    fun vgThousands(zahl: String): String
     val vgInfo: String
     val pdTitel: String
-    fun pdArt(art: String): String
-    fun pdThema(id: String): String
-    fun pdImTitel(was: String): String
-    fun pdNeu(anzahl: Int): String
-    fun pdZuletzt(datum: String): String
-    fun pdAnzahl(n: Int): String
+    fun pdKind(art: String): String
+    fun pdTopic(id: String): String
+    fun pdInTitle(was: String): String
+    fun pdNew(anzahl: Int): String
+    fun pdLast(datum: String): String
+    fun pdCount(n: Int): String
     // Open US registers: studies, vehicle and product recalls (0.77)
     val rgStudienTitel: String
-    fun rgStudienLaufend(n: Int): String
+    fun rgTrialsRunning(n: Int): String
     fun rgPhase(n: Int): String
     val rgStudienBald: String
-    fun rgStudienBaldKern(datum: String): String
+    fun rgTrialsSoonCore(datum: String): String
     val rgStudienFertig: String
-    fun rgStudienFertigKern(fertig: Int, abgebrochen: Int): String
-    fun rgStudieEnde(phase: Int, datum: String): String
-    fun rgStudieBeendet(abgebrochen: Boolean, phase: Int, datum: String): String
+    fun rgTrialsDoneCore(fertig: Int, abgebrochen: Int): String
+    fun rgTrialEnd(phase: Int, datum: String): String
+    fun rgTrialEnded(abgebrochen: Boolean, phase: Int, datum: String): String
     val rgStudienInfo: String
     val rgFahrzeugTitel: String
     val rgRueckrufeTitel: String
-    fun rgRueckrufeKern(n: Int): String
-    fun rgFahrzeuge(zahl: String): String
+    fun rgRecallsCore(n: Int): String
+    fun rgVehicles(zahl: String): String
     val rgUntersuchungenTitel: String
-    fun rgUntersuchungenKern(n: Int): String
-    fun rgUntersuchungSeit(art: String, datum: String): String
+    fun rgProbesCore(n: Int): String
+    fun rgProbeSince(art: String, datum: String): String
     val rgFahrzeugInfo: String
     val rgProdukteTitel: String
-    fun rgProdukteKern(n: Int): String
+    fun rgProductsCore(n: Int): String
     val rgProdukteInfo: String
     val rgBeschwerdenTitel: String
     // 0.77: terms, rare purchases, convergence, insider simulator
     val wdClusterMedianInfo: String
     val wdPutErklaerung: String
     val skTitel: String
-    fun skAussage(art: Int, monate: Int, beginn: Boolean, zahl: Int, faktor: String, jahr: Int): String
-    fun skKopf(bis: String, seit: String): String
+    fun skStatement(art: Int, monate: Int, beginn: Boolean, zahl: Int, faktor: String, jahr: Int): String
+    fun skHeader(bis: String, seit: String): String
     val konTitel: String
     val kvNav: String
-    fun kvErklaerung(bis: String, quartal: String): String
+    fun kvExplanation(bis: String, quartal: String): String
     val kvDrei: String
     val kvZwei: String
     val kvInsider: String
     val kvKongress: String
     val kvFonds: String
-    fun skKern(n: Int): String
+    fun skCore(n: Int): String
     val kvLeer: String
-    fun wsMindest(n: Int): String
-    fun wsFenster(tage: Int): String
-    fun wsBetrag(je: Int, dollar: String): String
-    fun wsRolle(nurFuehrung: Boolean): String
-    fun wsHalten(tage: Int): String
-    fun wsKosten(prozent: String): String
+    fun wsMinimum(n: Int): String
+    fun wsWindow(tage: Int): String
+    fun wsAmount(je: Int, dollar: String): String
+    fun wsRole(nurFuehrung: Boolean): String
+    fun wsHolding(tage: Int): String
+    fun wsCosts(prozent: String): String
     val wsStandard: String
     val wsKeine: String
-    fun wsHinweis(seit: String, kosten: Boolean): String
+    fun wsNote(seit: String, kosten: Boolean): String
 
     // 0.77 Warning signs and takeovers from the 8-K filings
     val achtInfoWarn: String
     val achtInfoDeal: String
-    fun achtWarnTitel(n: Int): String
-    fun achtDealTitel(n: Int): String
-    fun achtArt(key: String): String
-    fun achtErkl(key: String): String
-    fun achtRolle(rolle: String): String
+    fun achtWarnTitle(n: Int): String
+    fun achtDealTitle(n: Int): String
+    fun achtKind(key: String): String
+    fun achtExplanation(key: String): String
+    fun achtRole(rolle: String): String
     fun achtInsider(n: Int): String
-    fun achtGegenseite(name: String): String
-    fun achtPreis(preis: String): String
+    fun achtCounterparty(name: String): String
+    fun achtPrice(preis: String): String
     val achtKursTag: String
     val achtKurs5: String
-    fun achtGrund(key: String, zusatz: String): String
-    fun achtBericht(form: String, zeitraum: String): String
-    fun achtFristDatum(datum: String): String
-    fun achtFristTage(tage: Int): String
-    fun achtFuehrungDetail(person: String, ereignis: String, sofort: Boolean, wirksam: String, nachfolge: Boolean?): String
-    fun achtPrueferDetail(pruefer: String, neu: String, ereignis: String, streit: Boolean, maengel: Boolean): String
-    fun achtKorrekturDetail(von: Int, bis: Int): String
-    fun achtInsolvenzDetail(kapitel: Int): String
-    fun achtAbschreibungDetail(betrag: String): String
+    fun achtReason(key: String, zusatz: String): String
+    fun achtReport(form: String, zeitraum: String): String
+    fun achtDeadlineDate(datum: String): String
+    fun achtDeadlineDays(tage: Int): String
+    fun achtManagementDetail(person: String, ereignis: String, sofort: Boolean, wirksam: String, nachfolge: Boolean?): String
+    fun achtAuditorDetail(pruefer: String, neu: String, ereignis: String, streit: Boolean, maengel: Boolean): String
+    fun achtRestatementDetail(von: Int, bis: Int): String
+    fun achtInsolvencyDetail(kapitel: Int): String
+    fun achtImpairmentDetail(betrag: String): String
     // Since 0.77: widgets most bought (13F) and House ranking
-    fun widgetZufluss(betrag: String): String
-    fun widgetGekauftStand(quartal: String): String
+    fun widgetInflow(betrag: String): String
+    fun widgetBoughtAsOf(quartal: String): String
     val widgetGekauftLeer: String
     val widgetTrefferanteil: String
     // Since 0.77: widgets for convergence, rare purchases, insider simulator, suggested portfolio, industries, warning signs, presidential documents
-    fun widgetKonvergenzStand(bis: String): String
-    fun widgetSeltenStand(bis: String): String
+    fun widgetConvergenceAsOf(bis: String): String
+    fun widgetRareAsOf(bis: String): String
     val widgetSeltenLeer: String
-    fun widgetSimStand(n: String, jahr: String): String
+    fun widgetSimAsOf(n: String, jahr: String): String
     val widgetSimLeer: String
     val widgetFinderUngeladen: String
     val widgetVorschlagLeer: String
@@ -4475,79 +4475,79 @@ interface Strings {
     val widgetWarnFehler: String
     val widgetPraesidialLeer: String
     val widgetBrancheBeste: String
-    fun widgetFonds(n: String): String
-    fun widgetPunkte(wert: String): String
+    fun widgetFunds(n: String): String
+    fun widgetPoints(wert: String): String
     val widgetSimVorsprung: String
     val widgetSimFaelle: String
-    fun widgetSimSeit(jahr: String): String
+    fun widgetSimSince(jahr: String): String
     val widgetSimSchlechtester: String
 
     // Option calculator: expectation, key statement, purchase
     val orErwartung: String
-    fun orErw(key: String): String
+    fun orExpectation(key: String): String
     val orAnpassen: String
     val orGekauft: String
     val orWertAm: String
     val orDatumWahl: String
-    fun orKaufHint(stueck: String, preis: String, tag: String): String
-    fun orKlar(key: String, a: String, b: String, c: String): String
-    fun orKernKosten(b: String): String
-    fun orKernEinnahme(b: String): String
-    fun orKernGewinnUeber(name: String, tag: String, a: String, pct: String): String
-    fun orKernGewinnUnter(name: String, tag: String, a: String, pct: String): String
-    fun orKernGewinnZwischen(name: String, tag: String, a: String, b: String): String
-    fun orKernGewinnAusserhalb(name: String, tag: String, a: String, b: String): String
+    fun orBuyHint(stueck: String, preis: String, tag: String): String
+    fun orPlain(key: String, a: String, b: String, c: String): String
+    fun orCoreCost(b: String): String
+    fun orCoreIncome(b: String): String
+    fun orCoreProfitAbove(name: String, tag: String, a: String, pct: String): String
+    fun orCoreProfitBelow(name: String, tag: String, a: String, pct: String): String
+    fun orCoreProfitBetween(name: String, tag: String, a: String, b: String): String
+    fun orCoreProfitOutside(name: String, tag: String, a: String, b: String): String
     val orKernGewinnImmer: String
     val orKernGewinnNie: String
-    fun orKernMaxGewinn(b: String): String
-    fun orKernMaxVerlust(b: String): String
+    fun orCoreMaxProfit(b: String): String
+    fun orCoreMaxLoss(b: String): String
     val orKernVerlustUnbegrenzt: String
-    fun orErkl(key: String): String
+    fun orExplanationText(key: String): String
 
     // Bell per security (0.77)
-    fun glockeGruppe(gruppe: String): String
-    fun glockeArt(art: String): String
-    fun glockeArtKurz(art: String): String
+    fun bellGroup(gruppe: String): String
+    fun bellKind(art: String): String
+    fun bellKindShort(art: String): String
     val glockeAlle: String
     val glockePreismarken: String
     val glockeNeueMarke: String
-    fun glockeBewegung(pct: String?): String
-    fun glockeMarkeKurz(preis: String): String
-    fun glockeMarkenKurz(n: Int): String
-    fun glockeBewegungKurz(pct: String): String
+    fun bellMovement(pct: String?): String
+    fun bellMarkShort(preis: String): String
+    fun bellMarksShort(n: Int): String
+    fun bellMovementShort(pct: String): String
     val glockeListe: String
     val glockeLeer: String
     val glockeAus: String
-    fun alertNeuText(tag: String, extra: String, price: String): String
-    fun glockeWeitere(n: Int): String
+    fun alertNewText(tag: String, extra: String, price: String): String
+    fun bellMore(n: Int): String
     // Fixed, short labels of the widgets (lines never wrap there)
-    fun widgetGrundName(schluessel: String, name: String): String
-    fun widgetLageName(key: String, zusatz: String): String
+    fun widgetReasonName(schluessel: String, name: String): String
+    fun widgetSituationName(key: String, zusatz: String): String
     fun widgetCheckName(regel: String): String
-    fun widgetBlasenName(schluessel: String, name: String): String
+    fun widgetBubbleName(schluessel: String, name: String): String
     val widgetStufeGut: String
     val widgetKeineDaten: String
     val widgetZuWenigPositionen: String
     // Sold options (0.77)
     val shVerkauft: String
-    fun shGeschaeft(eroeffnung: Boolean): String
+    fun shTrade(eroeffnung: Boolean): String
     val shAusgleichJeStueck: String
     val shStillhalterErtraege: String
-    fun shRueckkaufDone(qty: String, price: String): String
+    fun shBuybackDone(qty: String, price: String): String
     val shGruppeGeschlossen: String
-    fun shAktienGebunden(n: String): String
-    fun shVerfallText(name: String, betrag: String, wertlos: Boolean): String
-    fun shGebundenZeile(betrag: String): String
-    fun shFreiZeile(betrag: String): String
+    fun shSharesTiedUp(n: String): String
+    fun shExpiryText(name: String, betrag: String, wertlos: Boolean): String
+    fun shTiedUpLine(betrag: String): String
+    fun shFreeLine(betrag: String): String
     val shPraemie: String
-    fun shJeStueck(preis: String): String
+    fun shPerShare(preis: String): String
     val shRueckkaufpreis: String
     val shBindung: String
     val shGebundeneAktien: String
     val shStrategie: String
     val shGruppeSchliessen: String
     val shZurueckkaufen: String
-    fun shNurGebunden(n: String): String
+    fun shOnlyTiedUp(n: String): String
     val orAusfuehren: String
     // Trigger it yourself (profile, access credentials)
     val anTitel: String
@@ -4564,13 +4564,13 @@ interface Strings {
     val anAlle: String
     val anHeute: String
     val anHeuteNie: String
-    fun anLaeuft(prozent: Int?): String
-    fun anAm(datum: String): String
-    fun anBis(datum: String): String
-    fun anMonate(n: Int): String
-    fun anOffen(n: Int): String
+    fun anRunning(prozent: Int?): String
+    fun anOn(datum: String): String
+    fun anUntil(datum: String): String
+    fun anMonths(n: Int): String
+    fun anOpen(n: Int): String
     // Finder review: coverage of the members at that time (jahre: year to share, first and last year)
-    fun afRueckblickAbdeckung(schnitt: String, jahre: List<Pair<String, String>>, voll: Boolean): String
+    fun afReviewCoverage(schnitt: String, jahre: List<Pair<String, String>>, voll: Boolean): String
     // [Laender Historie 0.78]
     val histTitel: String
     val histLaedt: String
@@ -4579,32 +4579,32 @@ interface Strings {
     val histImmobilien: String
     val histZins: String
     fun histReal(titel: String): String
-    fun histJeJahrAb(jahr: Int): String
+    fun histPerYearFrom(jahr: Int): String
     val histKernInfo: String
     val histOhneRenditen: String
-    fun histLueckeInfo(von: Int, bis: Int): String
+    fun histGapInfo(von: Int, bis: Int): String
     val histVermoegen: String
-    fun histKrisen(n: Int): String
+    fun histCrises(n: Int): String
     val histKrisenInfo: String
     val histSchlecht: String
     val histSchlechtInfo: String
-    fun histZeitraum(von: Int, bis: Int): String
-    fun histJe(wert: String): String
+    fun histPeriod(von: Int, bis: Int): String
+    fun histPer(wert: String): String
     val histInflation: String
-    fun histInflationInfo(ab: Int): String
-    fun histKredit(jahr: Int): String
+    fun histInflationExplain(ab: Int): String
+    fun histCredit(jahr: Int): String
     val histKreditInfo: String
     val histZitatKopf: String
     val histLizenzJst: String
-    fun histAbruf(datum: String): String
-    fun hpTitel(ab: Int): String
+    fun histFetched(datum: String): String
+    fun hpTitle(ab: Int): String
     val hpPreise: String
     val hpVerhaeltnis: String
-    fun hpSeit(ab: Int): String
-    fun hpSchnitt(abweichung: Int, ab: Int): String
+    fun hpSince(ab: Int): String
+    fun hpAverage(abweichung: Int, ab: Int): String
     fun hpInfo(bis: String): String
-    fun hpQuartal(jahr: Int, quartal: Int): String
-    fun hpVerlauf(ab: Int): String
+    fun hpQuarter(jahr: Int, quartal: Int): String
+    fun hpHistory(ab: Int): String
     val hpPreisLinie: String
     val hpEinkommenLinie: String
     val hpZitatKopf: String
@@ -4617,44 +4617,44 @@ interface Strings {
     val globusLegAktien1950: String
     // Recession probability of the New York Fed (early signals in the outlook)
     val nyName: String
-    fun nySatz(stufe: Int, monat: String): String
-    fun nyBilanz(schwelle: String, treffer: Int, von: Int, fehlalarme: Int, abJahr: Int): String
-    fun nyStand(monat: String): String
+    fun nySentence(stufe: Int, monat: String): String
+    fun nyRecord(schwelle: String, treffer: Int, von: Int, fehlalarme: Int, abJahr: Int): String
+    fun nyAsOf(monat: String): String
     val nyErklaerung: String
     val ensoKernNeutral: String
-    fun ensoKern(hoch: String, tief: String): String
+    fun ensoCore(hoch: String, tief: String): String
     val ensoKurz: String
     val ensoBeiNino: String
     val ensoBeiNina: String
     val ensoMuster: String
     val ensoBullish: String
     val ensoBearish: String
-    fun ensoWirkName(k: String): String
-    fun ensoWirkGrund(phase: Int, k: String): String
+    fun ensoEffectName(k: String): String
+    fun ensoEffectReason(phase: Int, k: String): String
     val tlTitel: String
     val tlMedian: String
     val tlBeispiele: String
-    fun tlAktien(n: Int): String
-    fun tlNeu(n: Int): String
+    fun tlStocks(n: Int): String
+    fun tlNew(n: Int): String
     // Futures markets against the whole CFTC archive
-    fun cotSeit(hoch: Boolean, long: Boolean, seit: String, rekord: Boolean): String
-    fun cotRang(rang: Int, abJahr: Int): String
-    fun cotWeitere(n: Int): String
-    fun cotWeitereUnter(auffaellig: Int): String
+    fun cotSince(hoch: Boolean, long: Boolean, seit: String, rekord: Boolean): String
+    fun cotRank(rang: Int, abJahr: Int): String
+    fun cotMore(n: Int): String
+    fun cotMoreSubtitle(auffaellig: Int): String
     // Highest or lowest level since (all long series)
-    fun standSeit(hoch: Boolean, seit: String, rekord: Boolean): String
+    fun levelSince(hoch: Boolean, seit: String, rekord: Boolean): String
     // Patterns of the past in the outlook
     val vmTitel: String
     fun vmIndex(id: String): String
-    fun vmZyklusName(jahr: Int): String
-    fun vmZyklusSatz(positiv: Int, anzahl: Int, jahre: Int, von: Int): String
-    fun vmBalkenKopf(name: String, mittel: String, positiv: Int, anzahl: Int): String
-    fun vmGrundlage(id: String, von: Int, bis: Int): String
-    fun vmMonat(monat: Int): String
-    fun vmSaisonName(index: String, monat: String): String
-    fun vmSaisonSatz(positiv: Int, anzahl: Int, von: Int): String
+    fun vmCycleName(jahr: Int): String
+    fun vmCycleSentence(positiv: Int, anzahl: Int, jahre: Int, von: Int): String
+    fun vmBarHeader(name: String, mittel: String, positiv: Int, anzahl: Int): String
+    fun vmBasis(id: String, von: Int, bis: Int): String
+    fun vmMonth(monat: Int): String
+    fun vmSeasonName(index: String, monat: String): String
+    fun vmSeasonSentence(positiv: Int, anzahl: Int, von: Int): String
     val vmBaerName: String
-    fun vmBaerSatz(n: Int, von: Int, tiefe: String, monate: Int): String
+    fun vmBearSentence(n: Int, von: Int, tiefe: String, monate: Int): String
     val vmBaerBeginn: String
     val vmBaerTiefe: String
     val vmBaerTief: String
@@ -4667,36 +4667,36 @@ interface Strings {
     val hrAnnahmen: String
     val hrEigene: String
     val hrWelt: String
-    fun hrLand(name: String): String
+    fun hrCountry(name: String): String
     val hrWeltName: String
     val hrRendite: String
-    fun hrSpanne(name: String, von: Int, bis: Int): String
-    fun hrSchlecht(jahre: Int): String
+    fun hrRange(name: String, von: Int, bis: Int): String
+    fun hrWorst(jahre: Int): String
     fun hrBest(jahre: Int): String
-    fun hrZeitraumReal(von: Int, bis: Int): String
+    fun hrPeriodReal(von: Int, bis: Int): String
     val hrVerlaeufe: String
     val hrZufall: String
     val hrFolgen: String
     val hrStartjahre: String
-    fun hrSchlechtStart(jahr: Int): String
+    fun hrWorstStart(jahr: Int): String
     fun hrBestStart(jahr: Int): String
-    fun hrVon(n: Int, von: Int): String
-    fun hrLeerNach(jahre: Int): String
-    fun hrNoteZufall(name: String, von: Int, bis: Int): String
-    fun hrNoteFolgen(name: String, von: Int, bis: Int, jahre: Int): String
-    fun hrWeltInfo(laender: Int): String
-    fun hrRateInflation(infl: String): String
+    fun hrOf(n: Int, von: Int): String
+    fun hrEmptyAfter(jahre: Int): String
+    fun hrNoteRandom(name: String, von: Int, bis: Int): String
+    fun hrNoteSequence(name: String, von: Int, bis: Int, jahre: Int): String
+    fun hrWorldInfo(laender: Int): String
+    fun hrRateByInflation(infl: String): String
     val hrNoteEnde: String
-    fun nyEinbrueche(schwelle: String, treffer: Int, von: Int, abJahr: Int, grund: String): String
-    fun hrKreditAnstieg(jahre: Int): String
-    fun hrPunkte(wert: String): String
-    fun hrKreditInfo(schwelle: String, jahre: Int, mitKrise: Int, faelle: Int, quote: String, grund: String, laender: Int, von: Int, bis: Int): String
-    fun lbStandJahr(jahr: Int): String
-    fun lbUmgerechnet(waehrung: String): String
-    fun heatmapKgv(wert: String): String
+    fun nyDrops(schwelle: String, treffer: Int, von: Int, abJahr: Int, grund: String): String
+    fun hrCreditRise(jahre: Int): String
+    fun hrPointsText(wert: String): String
+    fun hrCreditInfo(schwelle: String, jahre: Int, mitKrise: Int, faelle: Int, quote: String, grund: String, laender: Int, von: Int, bis: Int): String
+    fun lbAsOfYear(jahr: Int): String
+    fun lbConverted(waehrung: String): String
+    fun heatmapPe(wert: String): String
     val kursOhneLauf: String
-    fun kursLetzterStand(datum: String): String
-    fun kursKennzahlenStand(datum: String): String
+    fun priceLastAsOf(datum: String): String
+    fun priceMetricsAsOf(datum: String): String
     // [Currency and purchasing power 0.78]
     val kkTitel: String
     val kkKaufkraft: String
@@ -4704,62 +4704,62 @@ interface Strings {
     val kkDeutschland: String
     val kkDollar: String
     val kkEuro: String
-    fun kkVon(land: String): String
-    fun kkZum(code: String): String
+    fun kkFrom(land: String): String
+    fun kkTo(code: String): String
     val kkUnterKkp: String
     val kkUeberKkp: String
     val kkAufKkp: String
-    fun kkBasisJahr(land: String, jahr: Int): String
-    fun kkKorb(betrag: String): String
-    fun kkKorbHinweis(land: String, betrag: String): String
-    fun kkReise(betrag: String): String
-    fun kkReiseHinweis(land: String): String
+    fun kkBaseYear(land: String, jahr: Int): String
+    fun kkBasket(betrag: String): String
+    fun kkBasketNote(land: String, betrag: String): String
+    fun kkTravel(betrag: String): String
+    fun kkTravelNote(land: String): String
     val kkBipKopf: String
-    fun kkBipKopfHinweis(jahr: Int): String
+    fun kkGdpPerHeadNote(jahr: Int): String
     val kkBipKaufkraft: String
-    fun kkBipKaufkraftHinweis(land: String): String
-    fun kkNiveauVerlauf(ab: Int, land: String): String
-    fun kkStaerke(waehrung: String): String
+    fun kkGdpPppNote(land: String): String
+    fun kkLevelHistory(ab: Int, land: String): String
+    fun kkStrength(waehrung: String): String
     val kkZeitraum: String
     val kkNominal: String
     val kkReal: String
-    fun kkJahre(n: Int): String
-    fun kkSchnitt(jahr: Int): String
+    fun kkYears(n: Int): String
+    fun kkAverage(jahr: Int): String
     val kkBindung: String
     val kkFestDollar: String
     val kkFestEuro: String
     val kkBindungHinweis: String
     val kkReer: String
-    fun kkReerHinweis(jahr: Int): String
+    fun kkReerNote(jahr: Int): String
     val kkReerVerlauf: String
-    fun kkInfoNiveau(land: String): String
+    fun kkInfoLevel(land: String): String
     val kkInfoKkp: String
-    fun kkInfoKorb(land: String): String
-    fun kkInfoBip(land: String): String
+    fun kkInfoBasket(land: String): String
+    fun kkInfoGdp(land: String): String
     val kkInfoStaerke: String
     val kkInfoBindung: String
     val kkInfoReer: String
     val kkVglBip: String
     val kkVglKaufkraft: String
-    fun kkVglUmrechnung(betrag: String, a: String, b: String, wert: String): String
+    fun kkCompareConversion(betrag: String, a: String, b: String, wert: String): String
     val bmTitel: String
     val bmPreis: String
-    fun bmStandEuroraum(monat: String): String
+    fun bmAsOfEuroArea(monat: String): String
     val bmUmgerechnet: String
     val bmGegenEuro: String
     val bmGegenDollar: String
     val bmRoh: String
     val bmBereinigt: String
-    fun bmVerlauf(ab: Int): String
+    fun bmHistory(ab: Int): String
     val bmInfo: String
     val rlTitel: String
     fun rlName(x: app.tryfolio.engine.Ranglisten.Index): String
-    fun rlKurz(x: app.tryfolio.engine.Ranglisten.Index): String
+    fun rlShort(x: app.tryfolio.engine.Ranglisten.Index): String
     fun rlInfo(x: app.tryfolio.engine.Ranglisten.Index): String
-    fun rlPlatz(rang: Int): String
-    fun rlVon(n: Int): String
-    fun rlRang(rang: Int, von: Int, jahr: Int): String
-    fun rlHdiVerlauf(ab: Int): String
+    fun rlPlace(rang: Int): String
+    fun rlOf(n: Int): String
+    fun rlRank(rang: Int, von: Int, jahr: Int): String
+    fun rlHdiHistory(ab: Int): String
     val globusKkp: String
     val globusHdi: String
     val globusGini: String
@@ -4769,24 +4769,24 @@ interface Strings {
     val globusLegGini: String
     // Selling options and option rows
     val ozErklaerung: String
-    fun ozFaellig(tag: String): String
+    fun ozDue(tag: String): String
     val ozErtragJahr: String
     val ozAbstandKurs: String
     val ozGehandelt: String
-    fun ozSeite(seite: String): String
+    fun ozSide(seite: String): String
     // Search: groups of commodities, currency pairs and crypto assets (keys from Suchgruppen)
-    fun suGruppe(key: String): String
+    fun suGroup(key: String): String
     val suGruppeTitel: String
     // Discover crypto: lists (keys from Suchgruppen.KryptoListe)
-    fun kyListe(key: String): String
-    fun kyListeTitel(key: String, woche: Boolean): String
+    fun kyList(key: String): String
+    fun kyListTitle(key: String, woche: Boolean): String
     val kyTag: String
     val kyWoche: String
     val kyUnterHoch: String
     val kyBitcoinAnteil: String
-    fun kyBitcoinAnteilHinweis(anzahl: Int): String
+    fun kyBitcoinShareNote(anzahl: Int): String
     // 0.78 Commodities: pros and cons, signals, options trading, futures curve, oil worldwide (i18n/RohstoffLageTexte.kt)
-    fun roh(key: String, w: List<String> = emptyList()): String
+    fun rawForm(key: String, w: List<String> = emptyList()): String
     // 0.78 Rebalancing with a threshold, drawdowns of the performance, stability of the balance sheet
     val umJede: String
     val umAbSchwelle: String
@@ -4802,70 +4802,70 @@ interface Strings {
     val stabTitel: String
     val stabKeine: String
     fun stabName(key: String): String
-    fun stabSatz(key: String, wert: String): String
-    fun stabNegativ(key: String): String
-    fun stabSchwelle(key: String): String
+    fun stabSentence(key: String, wert: String): String
+    fun stabNegative(key: String): String
+    fun stabThreshold(key: String): String
     // 0.78 Stock finder: selection grid (share of the market, the n highest or lowest, at least n of m, rank sum)
     val afRangsumme: String
-    fun afMindestens(n: Int, m: Int): String
-    fun afFeldAnteil(feld: String, anteil: String, oben: Boolean): String
-    fun afFeldSpitze(feld: String, n: Int, oben: Boolean): String
-    fun afUnterHoch52(abstand: String): String
+    fun afAtLeast(n: Int, m: Int): String
+    fun afFieldShare(feld: String, anteil: String, oben: Boolean): String
+    fun afFieldTop(feld: String, n: Int, oben: Boolean): String
+    fun afBelowHigh52(abstand: String): String
     // 0.78 Market signs: four-part indicator, bottom signs, VIX spread, squeeze (i18n/MarktzeichenTexte.kt)
     fun mz(key: String, w: List<String> = emptyList()): String
     // [0.78] Levermann points, type after Lynch, fair P/E and earnings value without growth
     val levTitel: String
-    fun levSatz(punkte: String, dafuer: Int, dagegen: Int): String
-    fun levKaufAb(ab: Int, gross: Boolean): String
-    fun levKaufAbKurz(ab: Int): String
+    fun levSentence(punkte: String, dafuer: Int, dagegen: Int): String
+    fun levBuyFrom(ab: Int, gross: Boolean): String
+    fun levBuyFromShort(ab: Int): String
     val levFinanz: String
     val levKeine: String
     fun levName(key: String): String
-    fun levVon(n: Int): String
-    fun levGruppe(key: String): String
-    fun levKurz(key: String, variante: Boolean): String
-    fun levWert(key: String, punkte: Int, variante: Boolean): String
+    fun levOf(n: Int): String
+    fun levGroup(key: String): String
+    fun levShort(key: String, variante: Boolean): String
+    fun levValue(key: String, punkte: Int, variante: Boolean): String
     val lyTitel: String
-    fun lyTyp(key: String): String
-    fun lyGrund(key: String, wert: String): String
-    fun lyDividende(wert: String): String
-    fun lySchulden(wert: String, ok: Boolean): String
+    fun lyType(key: String): String
+    fun lyReason(key: String, wert: String): String
+    fun lyDividend(wert: String): String
+    fun lyDebt(wert: String, ok: Boolean): String
     val lyWachstumWarnung: String
     val fkTitel: String
-    fun fkSatz(fair: String, aktuell: String?): String
-    fun fkAbstand(prozent: String, ueber: Boolean): String
+    fun fkSentence(fair: String, aktuell: String?): String
+    fun fkGap(prozent: String, ueber: Boolean): String
     val fkSockel: String
     val fkSockelInfo: String
     val fkStabilInfo: String
     val fkMarktInfo: String
     val fkRenditeInfo: String
     val fkStabil: String
-    fun fkStabilHinweis(schwankung: String?, jahre: Int): String
+    fun fkStableNote(schwankung: String?, jahre: Int): String
     val fkMarkt: String
-    fun fkMarktHinweis(marktmacht: Boolean, wert: String): String
+    fun fkMarketNote(marktmacht: Boolean, wert: String): String
     val fkRendite: String
-    fun fkRenditeHinweis(rendite: String): String
+    fun fkYieldNote(rendite: String): String
     val ewTitel: String
-    fun ewSatz(prozent: String, ueber: Boolean): String
-    fun ewUnter(ueber: Boolean): String
+    fun ewSentence(prozent: String, ueber: Boolean): String
+    fun ewSubtitle(ueber: Boolean): String
     val ewNegativ: String
     val ewJeAktie: String
-    fun ewJeAktieHinweis(kosten: String): String
+    fun ewPerShareNote(kosten: String): String
     val ewGewinn: String
-    fun ewGewinnHinweis(marge: String, jahre: Int, steuer: String): String
+    fun ewEarningsNote(marge: String, jahre: Int, steuer: String): String
     val ewKurs: String
     val ewBuchwert: String
-    fun ewBuchwertHinweis(prozent: String, ueber: Boolean): String
-    fun mtZustand(zustand: String): String
-    fun mtMarke(zustand: String, kurs: String): String
+    fun ewBookValueNote(prozent: String, ueber: Boolean): String
+    fun mtStateText(zustand: String): String
+    fun mtMark(zustand: String, kurs: String): String
     val mtStopp: String
-    fun mtStoppHinweis(abstand: String): String
+    fun mtStopNote(abstand: String): String
     val fmTitel: String
     fun fmName(art: String): String
-    fun fmBedeutung(art: String, auf: Boolean): String
-    fun fmDurchbruch(datum: String): String
+    fun fmMeaning(art: String, auf: Boolean): String
+    fun fmBreakout(datum: String): String
     val rhTitel: String
-    fun rhDruck(imGeld: Boolean): String
+    fun rhPressure(imGeld: Boolean): String
     val rhGutschrift: String
     val rhKosten: String
     val rhNeuePraemie: String
@@ -4873,39 +4873,39 @@ interface Strings {
     val rhRollen: String
     val rhGerollt: String
     val rhNachAndienung: String
-    fun rhFrage(alt: String, neu: String, datum: String): String
+    fun rhQuestion(alt: String, neu: String, datum: String): String
     // 0.78 Phase counter, price and volume, 16-week rhythm, debt sustainability (i18n/MarktLaenderTexte.kt)
     fun ml(key: String, w: List<String> = emptyList()): String
     // 0.78 Addition to the notification on a caught-up order or savings plan execution
-    fun nhAm(zeit: String): String
+    fun nhOn(zeit: String): String
     // 0.78 Signals and sheets with the same window: insider trend of the line, older filings, window of the convergence
-    fun itTitelTage(tage: Int): String
-    fun vdZusammenfassungAelter(kaeufe: Int, kaufBetrag: String, verkaeufe: Int, verkaufBetrag: String): String
-    fun kvFensterBis(tage: Int, bis: String): String
+    fun itTitleDays(tage: Int): String
+    fun vdSummaryOlder(kaeufe: Int, kaufBetrag: String, verkaeufe: Int, verkaufBetrag: String): String
+    fun kvWindowUntil(tage: Int, bis: String): String
     val whZwoelfMonate: String
     // 0.78 References: news tab „Trump“, „Was wäre, wenn“ from the security, bell on event lines
     val trumpMarktreaktion: String
     val abhWasWaereDepot: String
     val glockeTermin: String
     // 0.78 Alignments of the security page: options trading from open interest, volatility of a bank-issued certificate
-    fun crOptionenOffen(long: String): String
+    fun crOptionsOpen(long: String): String
     val modellVol: String
     val gsrTrend: String
-    fun stabGrund(key: String): String
+    fun stabReason(key: String): String
     // 0.78: Bollinger and RSI name in the hit record which event is counted
-    fun p1BilanzGemessen(art: String): String
+    fun p1RecordMeasured(art: String): String
     // 0.78 Portfolio, Analytics and portfolio tools (i18n/DepotTexte.kt)
     fun dp(key: String, w: List<String> = emptyList()): String
     // 0.78: switch in the source list of the news, visible only in English
     val newsNurEnglisch: String
     // 0.78 Strategy test: exit, metrics per trade, further rules, other securities
-    fun slRegelInfo(art: String): String
+    fun slRuleInfo(art: String): String
     val slAusstieg: String
-    fun slAusstiegName(art: String, wert: Int, stopp: Int): String
-    fun slAusstiegHinweis(art: String, wert: Int, stopp: Int): String
+    fun slExitName(art: String, wert: Int, stopp: Int): String
+    fun slExitNote(art: String, wert: Int, stopp: Int): String
     val slTrendfilter: String
     val slMonatsende: String
-    fun slMehrRegeln(n: Int): String
+    fun slMoreRules(n: Int): String
     val slGv: String
     val slErwartung: String
     val slGewinnfaktor: String
@@ -4915,7 +4915,7 @@ interface Strings {
     val slKennzahlenText: String
     val slAndere: String
     val slAndereText: String
-    fun slAndereKern(besser: Int, alle: Int): String
+    fun slOthersCore(besser: Int, alle: Int): String
     val slAndereSpalte: String
     val slAndereKeine: String
     // 0.78 Rule bell, ATR distance, stop with target, evaluation of the trades (i18n/StrategieTexte.kt)

@@ -15,20 +15,20 @@ import org.junit.Test
 class Fassung086StartBetragTest {
 
     @After
-    fun zurueck() {
+    fun navigateBack() {
         Fmt.basis = "EUR"; Fmt.basisJeEuro = 0.0; Fmt.usdJeEuro = 0.0; Fmt.stufe = 0; Fmt.kurse = emptyMap()
         I18n.lang = Lang.DE
     }
 
     private fun zeile(): Pair<String, String> {
-        val start = Verlaufsdarstellung.startBetrag(Fmt.anzeigeJeEuro)
+        val start = Verlaufsdarstellung.startAmount(Fmt.anzeigeJeEuro)
         val faktor = start / 1000.0
         // The currency symbol comes after a non-breaking space
-        return Fmt.rund(start, 0).replace(' ', ' ') to Fmt.rund(1091.0 * faktor, 0).replace(' ', ' ')
+        return Fmt.rounded(start, 0).replace(' ', ' ') to Fmt.rounded(1091.0 * faktor, 0).replace(' ', ' ')
     }
 
     @Test
-    fun euro() {
+    fun parseEuroAmount() {
         I18n.lang = Lang.DE
         assertEquals("1.000 €" to "1.091 €", zeile())
     }
@@ -50,10 +50,10 @@ class Fassung086StartBetragTest {
     }
 
     @Test
-    fun ohneKursBleibtEsBeiTausend() {
-        assertEquals(1000.0, Verlaufsdarstellung.startBetrag(0.0), 0.0)
-        assertEquals(1000.0, Verlaufsdarstellung.startBetrag(Double.NaN), 0.0)
-        assertEquals(1000.0, Verlaufsdarstellung.startBetrag(1.0875), 0.0)
-        assertEquals(100_000.0, Verlaufsdarstellung.startBetrag(165.0), 0.0)
+    fun staysAtThousandWithoutRate() {
+        assertEquals(1000.0, Verlaufsdarstellung.startAmount(0.0), 0.0)
+        assertEquals(1000.0, Verlaufsdarstellung.startAmount(Double.NaN), 0.0)
+        assertEquals(1000.0, Verlaufsdarstellung.startAmount(1.0875), 0.0)
+        assertEquals(100_000.0, Verlaufsdarstellung.startAmount(165.0), 0.0)
     }
 }

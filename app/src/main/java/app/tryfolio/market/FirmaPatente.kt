@@ -34,17 +34,17 @@ object FirmaPatente {
     private fun phrase(s: String) = "\"" + s.replace("\\", "").replace("\"", "") + "\""
 
     // Search words for the facet: the first two words of the company name without legal form
-    fun suchwoerter(name: String): List<String> =
-        Firmenname.bereinigt(name).split(Regex("[^A-Za-z0-9]+")).filter { it.isNotEmpty() }.take(2)
+    fun searchWords(name: String): List<String> =
+        Firmenname.cleaned(name).split(Regex("[^A-Za-z0-9]+")).filter { it.isNotEmpty() }.take(2)
 
-    fun namenAdresse(suchwoerter: List<String>, vonJahr: Int, bisJahr: Int): String? {
+    fun assigneeNamesUrl(suchwoerter: List<String>, vonJahr: Int, bisJahr: Int): String? {
         if (suchwoerter.isEmpty()) return null
         val q = "$FELD:(" + suchwoerter.joinToString(" AND ") + ")"
         return Behoerden.USPTO + "?q=" + u(q) + "&rangeFilters=" + u("$DATUM $vonJahr-01-01:$bisJahr-12-31") + "&facets=" + u(FELD) + "&limit=1"
     }
 
     // Names from the facet (value and count), largest first; the answer carries the facets as a list of objects per field
-    fun facettenLesen(text: String): List<Pair<String, Int>> = runCatching {
+    fun parseFacets(text: String): List<Pair<String, Int>> = runCatching {
         val wurzel = json.parseToJsonElement(text) as? JsonObject ?: return emptyList()
         val f = wurzel["facets"]
         val objekte: List<JsonObject> = when (f) {
@@ -62,19 +62,19 @@ object FirmaPatente {
     }.getOrDefault(emptyList())
 
     // Names that belong unambiguously to the company
-    fun eigeneNamen(facette: List<Pair<String, Int>>, firma: List<String>): List<String> =
-        facette.filter { FirmaName.passt(it.first, firma) }.map { it.first }.take(MAX_NAMEN)
+    fun ownNames(facette: List<Pair<String, Int>>, firma: List<String>): List<String> =
+        facette.filter { FirmaName.fitsTo(it.first, firma) }.map { it.first }.take(MAX_NAMEN)
 
     private fun namenQuery(namen: List<String>) = "$FELD:(" + namen.joinToString(" OR ") { phrase(it) } + ")"
 
-    fun jahrAdresse(namen: List<String>, jahr: Int): String =
+    fun patentYearUrl(namen: List<String>, jahr: Int): String =
         Behoerden.USPTO + "?q=" + u(namenQuery(namen)) + "&rangeFilters=" + u("$DATUM $jahr-01-01:$jahr-12-31") + "&limit=1"
 
-    fun zahlLesen(text: String): Int? = runCatching {
+    fun parseNumberInput(text: String): Int? = runCatching {
         ((json.parseToJsonElement(text) as? JsonObject)?.get("count") as? JsonPrimitive)?.doubleOrNull?.toInt()
     }.getOrNull()
 
-    fun felderAdresse(namen: List<String>, vonJahr: Int, bisJahr: Int): String =
+    fun patentFieldsUrl(namen: List<String>, vonJahr: Int, bisJahr: Int): String =
         Behoerden.USPTO + "?q=" + u(namenQuery(namen)) + "&rangeFilters=" + u("$DATUM $vonJahr-01-01:$bisJahr-12-31") +
             "&sort=" + u("$DATUM desc") + "&fields=" + u(CPC) + "&limit=$STICHPROBE"
 
@@ -83,7 +83,7 @@ object FirmaPatente {
 
     private fun JsonElement?.arr(): JsonArray? = this as? JsonArray
 
-    fun felderLesen(text: String): Felder? = runCatching {
+    fun parsePatentFields(text: String): Felder? = runCatching {
         val wurzel = json.parseToJsonElement(text) as? JsonObject ?: return null
         val liste = wurzel["patentFileWrapperDataBag"].arr().orEmpty()
         if (liste.isEmpty()) return null
@@ -103,12 +103,12 @@ object FirmaPatente {
     // Core figures: the last full year and the one before
     class Kern(val jahr: Int, val anzahl: Int, val vorjahr: Int?, val aenderung: Double?)
 
-    fun kern(jahre: List<Pair<Int, Int>>, letztesJahr: Int): Kern? {
+    fun coreOf(jahre: List<Pair<Int, Int>>, letztesJahr: Int): Kern? {
         val a = jahre.firstOrNull { it.first == letztesJahr }?.second?.takeIf { it > 0 } ?: return null
         val v = jahre.firstOrNull { it.first == letztesJahr - 1 }?.second?.takeIf { it > 0 }
         return Kern(letztesJahr, a, v, v?.let { (a.toDouble() / it - 1) * 100 })
     }
 
     // Patents per billion dollars of research spending; null without spending
-    fun jeMilliarde(patente: Int, forschung: Double?): Double? = forschung?.takeIf { it > 0 }?.let { patente / (it / 1e9) }
+    fun patentsPerBillion(patente: Int, forschung: Double?): Double? = forschung?.takeIf { it > 0 }?.let { patente / (it / 1e9) }
 }

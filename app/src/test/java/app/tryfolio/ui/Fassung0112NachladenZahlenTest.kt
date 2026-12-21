@@ -19,9 +19,9 @@ import org.junit.Test
 class Fassung0112NachladenZahlenTest {
 
     @After
-    fun zurueck() { I18n.lang = Lang.DE }
+    fun navigateBack() { I18n.lang = Lang.DE }
 
-    @Test fun terminAbstandRundetAufDenNaechstenMonat() {
+    @Test fun dateDistanceRoundsToNearestMonth() {
         I18n.lang = Lang.DE
         assertEquals("heute", Fmt.untilDays(0))
         assertEquals("morgen", Fmt.untilDays(1))
@@ -34,40 +34,40 @@ class Fassung0112NachladenZahlenTest {
         assertEquals("in 12 Monaten", Fmt.untilDays(365))
     }
 
-    @Test fun terminAbstandEnglisch() {
+    @Test fun dateDistanceEnglish() {
         I18n.lang = Lang.EN
         assertEquals("in 2 months", Fmt.untilDays(58))
         assertEquals("in 45 days", Fmt.untilDays(45))
     }
 
-    @Test fun nieEinMonatBeiMehrAlsFuenfundvierzigTagen() {
+    @Test fun neverOneMonthBeyond45Days() {
         I18n.lang = Lang.DE
         for (d in 46L..400L) assertTrue("$d", Fmt.untilDays(d).let { it.startsWith("in ") && !it.startsWith("in 1 Monat") })
     }
 
-    @Test fun abhaengigkeitenKopfNenntErstOhneZahlenNurDieThemen() {
+    @Test fun dependenciesHeaderNamesOnlyTopicsWithoutNumbers() {
         I18n.lang = Lang.DE
-        assertEquals("Land  Kursempfindlichkeit  Rohstoffe  Einflüsse  Politik", S.abhZusammen(true, 8, 4, true, true, false))
-        assertEquals("Land  Kursempfindlichkeit  8 Rohstoffe  4 Einflüsse  Politik", S.abhZusammen(true, 8, 4, true, true, true))
-        assertEquals("Land  Kursempfindlichkeit", S.abhZusammen(true, 0, 0, false, true, true))
-        assertEquals("Land  Kursempfindlichkeit", S.abhZusammen(true, 0, 0, false, true, false))
-        assertEquals("Land  Kursempfindlichkeit  1 Rohstoff  1 Einfluss", S.abhZusammen(true, 1, 1, false, true))
+        assertEquals("Land  Kursempfindlichkeit  Rohstoffe  Einflüsse  Politik", S.abhSummary(true, 8, 4, true, true, false))
+        assertEquals("Land  Kursempfindlichkeit  8 Rohstoffe  4 Einflüsse  Politik", S.abhSummary(true, 8, 4, true, true, true))
+        assertEquals("Land  Kursempfindlichkeit", S.abhSummary(true, 0, 0, false, true, true))
+        assertEquals("Land  Kursempfindlichkeit", S.abhSummary(true, 0, 0, false, true, false))
+        assertEquals("Land  Kursempfindlichkeit  1 Rohstoff  1 Einfluss", S.abhSummary(true, 1, 1, false, true))
     }
 
-    @Test fun abhaengigkeitenKopfEnglisch() {
+    @Test fun dependenciesHeaderEnglish() {
         I18n.lang = Lang.EN
-        assertEquals("Country  Price sensitivity  2 raw materials  1 influence", S.abhZusammen(true, 2, 1, false, true, true))
-        assertEquals("Country  Price sensitivity  Raw materials  Influences", S.abhZusammen(true, 2, 1, false, true, false))
+        assertEquals("Country  Price sensitivity  2 raw materials  1 influence", S.abhSummary(true, 2, 1, false, true, true))
+        assertEquals("Country  Price sensitivity  Raw materials  Influences", S.abhSummary(true, 2, 1, false, true, false))
     }
 
-    @Test fun verflechtungenHabenVorabNamenInBeidenSprachen() {
+    @Test fun interconnectionsHavePresetNamesInBothLanguages() {
         for (k in listOf("vorab.zulieferer", "vorab.abnehmer", "vorab.bet", "vorab.wett")) {
             assertTrue(k, NetzTexte.t(k).isNotBlank())
-            assertTrue(k, k in NetzTexte.schluessel(true) && k in NetzTexte.schluessel(false))
+            assertTrue(k, k in NetzTexte.keyOf(true) && k in NetzTexte.keyOf(false))
         }
     }
 
-    @Test fun maxLaedtDieGanzeGeschichte() {
+    @Test fun maxLoadsTheWholeHistory() {
         assertEquals("max", Range.MAX.yahooRange)
         assertEquals("1wk", Range.MAX.yahooInterval)
     }
@@ -78,21 +78,21 @@ class Fassung0112NachladenZahlenTest {
     )
 
     // Row, balance and list count from the same trades: newly read filings raise both sides equally
-    @Test fun kongressZeileZaehltDieselbenGeschaefteWieDieListe() {
+    @Test fun congressLineCountsSameTradesAsList() {
         val tag = 86_400_000L
-        val f = Signale.fenster("2026-11-06", java.time.LocalDate.of(2026, 11, 12))
+        val f = Signale.windowOf("2026-11-06", java.time.LocalDate.of(2026, 11, 12))
         val mitte = f.abMs + 10 * tag
         val vorher = Handelnde.Eintrag(Handelnde.Gruppe.HAUS, "h", "n", geschaefte = listOf(g(true, mitte), g(false, mitte), g(false, mitte)))
         val nachher = vorher.copy(geschaefte = vorher.geschaefte + listOf(g(true, mitte), g(true, mitte), g(false, mitte)))
         for (e in listOf(vorher, nachher)) {
-            val liste = Signale.kongressGeschaefte(listOf(e), f)
-            assertEquals(Signale.Kongress(liste.count { it.kauf }, liste.count { it.verkauf }), Signale.kongress(listOf(e), f))
+            val liste = Signale.congressTrades(listOf(e), f)
+            assertEquals(Signale.Kongress(liste.count { it.kauf }, liste.count { it.verkauf }), Signale.congressOf(listOf(e), f))
         }
-        assertEquals(Signale.Kongress(1, 2), Signale.kongress(listOf(vorher), f))
-        assertEquals(Signale.Kongress(3, 3), Signale.kongress(listOf(nachher), f))
+        assertEquals(Signale.Kongress(1, 2), Signale.congressOf(listOf(vorher), f))
+        assertEquals(Signale.Kongress(3, 3), Signale.congressOf(listOf(nachher), f))
     }
 
-    @Test fun neuGeleseneMeldungenSindEinZaehler() {
+    @Test fun newlyReadFilingsAreACounter() {
         val dir = kotlin.io.path.createTempDirectory("kongress").toFile()
         val repo = CopyRepository(MarketApi(), dir)
         assertEquals(0, repo.gelesen.value)

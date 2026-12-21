@@ -36,14 +36,14 @@ object PotusReaktion {
     )
 
     // Sector ETFs matching the text: those with the most hits first, on a tie in the order of the rules.
-    fun etfs(text: String, max: Int = MAX_ETFS): List<String> =
+    fun matchingEtfs(text: String, max: Int = MAX_ETFS): List<String> =
         REGELN.mapIndexedNotNull { i, (rx, etf) ->
             val n = rx.findAll(text).count()
             if (n > 0) Triple(etf, n, i) else null
         }.sortedWith(compareByDescending<Triple<String, Int, Int>> { it.second }.thenBy { it.third }).take(max).map { it.first }
 
     // Interval of the candles in milliseconds: the smallest positive distance between two candles; 0 without two candles.
-    fun abstand(kerzen: List<Candle>): Long {
+    fun gapOf(kerzen: List<Candle>): Long {
         var m = Long.MAX_VALUE
         for (i in 1 until kerzen.size) {
             val d = kerzen[i].t - kerzen[i - 1].t
@@ -53,7 +53,7 @@ object PotusReaktion {
     }
 
     // Start of the candle that contains zeit (candles sorted ascending); null if no candle contains the time.
-    fun preisAm(kerzen: List<Candle>, zeit: Long, abstand: Long = abstand(kerzen)): Double? {
+    fun priceAtTime(kerzen: List<Candle>, zeit: Long, abstand: Long = gapOf(kerzen)): Double? {
         if (kerzen.isEmpty() || abstand <= 0) return null
         var lo = 0
         var hi = kerzen.size - 1
@@ -68,11 +68,11 @@ object PotusReaktion {
     }
 
     // Change (0.01 = 1 %) from the post to stunden hours after it; null if one of the points in time lies outside the candles.
-    fun aenderung(kerzen: List<Candle>, zeit: Long, stunden: Int): Double? {
-        val iv = abstand(kerzen)
+    fun changeOf(kerzen: List<Candle>, zeit: Long, stunden: Int): Double? {
+        val iv = gapOf(kerzen)
         if (iv <= 0 || iv >= STUNDE) return null
-        val a = preisAm(kerzen, zeit, iv) ?: return null
-        val b = preisAm(kerzen, zeit + stunden * STUNDE, iv) ?: return null
+        val a = priceAtTime(kerzen, zeit, iv) ?: return null
+        val b = priceAtTime(kerzen, zeit + stunden * STUNDE, iv) ?: return null
         return b / a - 1
     }
 
@@ -80,10 +80,10 @@ object PotusReaktion {
     data class Zeile(val symbol: String, val werte: List<Double?>)
 
     // Rows for SPY and the ETFs of the text; null if there is no value anywhere.
-    fun zeilen(text: String, zeit: Long, kerzen: (String) -> List<Candle>?): List<Zeile>? {
-        val z = (listOf(MARKT) + etfs(text)).map { s ->
+    fun linesFor(text: String, zeit: Long, kerzen: (String) -> List<Candle>?): List<Zeile>? {
+        val z = (listOf(MARKT) + matchingEtfs(text)).map { s ->
             val k = kerzen(s)
-            Zeile(s, STUNDEN.map { h -> k?.let { aenderung(it, zeit, h) } })
+            Zeile(s, STUNDEN.map { h -> k?.let { changeOf(it, zeit, h) } })
         }
         return if (z.any { r -> r.werte.any { it != null } }) z else null
     }

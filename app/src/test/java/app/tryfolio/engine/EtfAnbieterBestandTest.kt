@@ -19,40 +19,40 @@ class EtfAnbieterBestandTest {
     // ------------------------------------------------------------ Detecting the provider
 
     @Test
-    fun anbieterNachNameOderKatalog() {
-        assertEquals(Anbieter.ISHARES, EtfAnbieterBestand.erkennen("iShares Core MSCI World UCITS ETF USD (Acc)"))
-        assertEquals(Anbieter.SPDR, EtfAnbieterBestand.erkennen("SPDR MSCI World UCITS ETF"))
-        assertEquals(Anbieter.SPDR, EtfAnbieterBestand.erkennen("State Street SPDR S&P 500 UCITS ETF"))
-        assertEquals(Anbieter.INVESCO, EtfAnbieterBestand.erkennen("Invesco EQQQ NASDAQ-100 UCITS ETF"))
-        assertEquals(Anbieter.AMUNDI, EtfAnbieterBestand.erkennen("Lyxor Core STOXX Europe 600"))
-        assertEquals(Anbieter.AMUNDI, EtfAnbieterBestand.erkennen("", "Amundi"))
-        assertNull(EtfAnbieterBestand.erkennen("Vanguard FTSE All-World UCITS ETF"))
-        assertNull(EtfAnbieterBestand.erkennen("Xtrackers MSCI World UCITS ETF 1C", "Xtrackers"))
-        assertNull(EtfAnbieterBestand.erkennen("JPMorgan Global Equity ETF"))
+    fun providerByNameOrCatalog() {
+        assertEquals(Anbieter.ISHARES, EtfAnbieterBestand.recognize("iShares Core MSCI World UCITS ETF USD (Acc)"))
+        assertEquals(Anbieter.SPDR, EtfAnbieterBestand.recognize("SPDR MSCI World UCITS ETF"))
+        assertEquals(Anbieter.SPDR, EtfAnbieterBestand.recognize("State Street SPDR S&P 500 UCITS ETF"))
+        assertEquals(Anbieter.INVESCO, EtfAnbieterBestand.recognize("Invesco EQQQ NASDAQ-100 UCITS ETF"))
+        assertEquals(Anbieter.AMUNDI, EtfAnbieterBestand.recognize("Lyxor Core STOXX Europe 600"))
+        assertEquals(Anbieter.AMUNDI, EtfAnbieterBestand.recognize("", "Amundi"))
+        assertNull(EtfAnbieterBestand.recognize("Vanguard FTSE All-World UCITS ETF"))
+        assertNull(EtfAnbieterBestand.recognize("Xtrackers MSCI World UCITS ETF 1C", "Xtrackers"))
+        assertNull(EtfAnbieterBestand.recognize("JPMorgan Global Equity ETF"))
     }
 
     // ------------------------------------------------------------ iShares
 
     @Test
-    fun isharesKarteLiestIsinZuKennung() {
-        val k = EtfAnbieterBestand.isharesKarte(text("ishares_screener.json"))
+    fun isharesMapReadsIsinToId() {
+        val k = EtfAnbieterBestand.isharesIdMap(text("ishares_screener.json"))
         assertEquals(mapOf("DE0005933931" to "251464", "IE00BFG1TN78" to "296964"), k)
-        assertTrue(EtfAnbieterBestand.isharesKarte("kein json").isEmpty())
+        assertTrue(EtfAnbieterBestand.isharesIdMap("kein json").isEmpty())
     }
 
     @Test
-    fun isharesAdressenJeSeite() {
-        val uk = EtfAnbieterBestand.isharesAdresse("251882", EtfAnbieterBestand.ISHARES_UK)
+    fun isharesUrlsPerPage() {
+        val uk = EtfAnbieterBestand.isharesUrl("251882", EtfAnbieterBestand.ISHARES_UK)
         assertTrue(uk.contains("portfolioId=251882") && uk.contains("targetSite=ishares-uk") && uk.contains("component=holdings.all"))
-        val de = EtfAnbieterBestand.isharesAdresse("251464", EtfAnbieterBestand.ISHARES_DE)
+        val de = EtfAnbieterBestand.isharesUrl("251464", EtfAnbieterBestand.ISHARES_DE)
         assertTrue(de.contains("portfolioId=251464") && de.contains("targetSite=de-ishares-v2") && de.contains("locale=de_DE"))
-        assertTrue(EtfAnbieterBestand.isharesKarteAdresse(EtfAnbieterBestand.ISHARES_UK).contains("siteName=ishares-uk"))
-        assertTrue(EtfAnbieterBestand.isharesKarteAdresse(EtfAnbieterBestand.ISHARES_DE).contains("siteName=de-ishares-v2"))
+        assertTrue(EtfAnbieterBestand.isharesMapUrl(EtfAnbieterBestand.ISHARES_UK).contains("siteName=ishares-uk"))
+        assertTrue(EtfAnbieterBestand.isharesMapUrl(EtfAnbieterBestand.ISHARES_DE).contains("siteName=de-ishares-v2"))
     }
 
     @Test
-    fun isharesListeInProzentOhneGeldzeile() {
-        val b = EtfAnbieterBestand.isharesLesen(text("ishares_holdings_de.json"))!!
+    fun isharesListInPercentWithoutCashRow() {
+        val b = EtfAnbieterBestand.parseIshares(text("ishares_holdings_de.json"))!!
         assertEquals(Anbieter.ISHARES, b.anbieter)
         assertEquals("2026-11-27", b.stand)
         assertEquals(8, b.positionen.size)
@@ -61,9 +61,9 @@ class EtfAnbieterBestandTest {
         assertEquals("DE0007164600", erste.isin)
         assertEquals(11.27232, erste.anteil, 1e-9)
         assertTrue(b.positionen.all { it.art == "EC" })
-        val e = b.ergebnis()
-        assertEquals(8, NportBestand.aktien(e).size)
-        assertEquals(0.1127232, NportBestand.komponenten(e, emptyMap(), emptyMap()).maxOf { it.anteil }, 1e-9)
+        val e = b.resultOf()
+        assertEquals(8, NportBestand.stocksOf(e).size)
+        assertEquals(0.1127232, NportBestand.holdingComponents(e, emptyMap(), emptyMap()).maxOf { it.anteil }, 1e-9)
     }
 
     private fun isharesJson(klasse: String, namen: List<String>, isin: List<String>, anteil: List<Double>): String {
@@ -75,32 +75,32 @@ class EtfAnbieterBestandTest {
     }
 
     @Test
-    fun isharesAnlageklasseInJederSpracheUndSchwelle() {
+    fun isharesAssetClassInEveryLanguageAndThreshold() {
         val n = listOf("AAA INC", "BBB INC", "CCC INC")
         val i = listOf("US0000000001", "US0000000019", "US0000000027")
         // English and German asset class count alike, a sum of 60 percent is enough
-        assertNotNull(EtfAnbieterBestand.isharesLesen(isharesJson("Equity", n, i, listOf(30.0, 20.0, 10.0))))
-        assertNotNull(EtfAnbieterBestand.isharesLesen(isharesJson("Aktien", n, i, listOf(30.0, 20.0, 10.0))))
+        assertNotNull(EtfAnbieterBestand.parseIshares(isharesJson("Equity", n, i, listOf(30.0, 20.0, 10.0))))
+        assertNotNull(EtfAnbieterBestand.parseIshares(isharesJson("Aktien", n, i, listOf(30.0, 20.0, 10.0))))
         // Partial list below 50 percent: no holdings
-        assertNull(EtfAnbieterBestand.isharesLesen(isharesJson("Equity", n, i, listOf(10.0, 5.0, 5.0))))
+        assertNull(EtfAnbieterBestand.parseIshares(isharesJson("Equity", n, i, listOf(10.0, 5.0, 5.0))))
         // Bonds: no holdings
-        assertNull(EtfAnbieterBestand.isharesLesen(isharesJson("Fixed Income", n, i, listOf(30.0, 20.0, 10.0))))
-        assertNull(EtfAnbieterBestand.isharesLesen("{}"))
-        assertNull(EtfAnbieterBestand.isharesLesen("kein json"))
+        assertNull(EtfAnbieterBestand.parseIshares(isharesJson("Fixed Income", n, i, listOf(30.0, 20.0, 10.0))))
+        assertNull(EtfAnbieterBestand.parseIshares("{}"))
+        assertNull(EtfAnbieterBestand.parseIshares("kein json"))
     }
 
     // ------------------------------------------------------------ SPDR
 
     @Test
-    fun spdrKarteLiestIsinZuKuerzel() {
-        val k = EtfAnbieterBestand.spdrKarte(text("spdr_finder.json"))
+    fun spdrMapReadsIsinToTicker() {
+        val k = EtfAnbieterBestand.spdrMap(text("spdr_finder.json"))
         assertEquals(mapOf("IE00BFY0GT14" to "sppw-gy", "IE00B6YX5D40" to "spyd-gy"), k)
-        assertEquals("https://www.ssga.com/library-content/products/fund-data/etfs/emea/holdings-daily-emea-en-sppw-gy.xlsx", EtfAnbieterBestand.spdrAdresse("sppw-gy"))
+        assertEquals("https://www.ssga.com/library-content/products/fund-data/etfs/emea/holdings-daily-emea-en-sppw-gy.xlsx", EtfAnbieterBestand.spdrUrl("sppw-gy"))
     }
 
     @Test
-    fun spdrExcelInProzentOhneGeldzeileUndHinweis() {
-        val b = EtfAnbieterBestand.spdrLesen(bytes("spdr_holdings.xlsx"))!!
+    fun spdrExcelInPercentWithoutCashRowAndNote() {
+        val b = EtfAnbieterBestand.parseSpdr(bytes("spdr_holdings.xlsx"))!!
         assertEquals(Anbieter.SPDR, b.anbieter)
         assertEquals("2026-11-26", b.stand)
         assertTrue(b.fonds.contains("Dividend Aristocrats"))
@@ -108,15 +108,15 @@ class EtfAnbieterBestandTest {
         val erste = b.positionen.maxByOrNull { it.anteil }!!
         assertEquals("Verizon Communications Inc.", erste.name)
         assertEquals(2.897649, erste.anteil, 1e-9)
-        assertTrue(b.positionen.all { EtfAnbieterBestand.istIsin(it.isin) })
-        assertNull(EtfAnbieterBestand.spdrLesen(ByteArray(10)))
+        assertTrue(b.positionen.all { EtfAnbieterBestand.looksLikeIsin(it.isin) })
+        assertNull(EtfAnbieterBestand.parseSpdr(ByteArray(10)))
     }
 
     // ------------------------------------------------------------ Invesco
 
     @Test
-    fun invescoListeInProzentMitBereinigtenNamen() {
-        val b = EtfAnbieterBestand.invescoLesen(text("invesco_holdings.json"))!!
+    fun invescoListInPercentWithCleanedNames() {
+        val b = EtfAnbieterBestand.parseInvesco(text("invesco_holdings.json"))!!
         assertEquals(Anbieter.INVESCO, b.anbieter)
         assertEquals("2026-11-26", b.stand)
         assertEquals(14, b.positionen.size)
@@ -126,53 +126,53 @@ class EtfAnbieterBestandTest {
         assertTrue(b.positionen.none { it.name.contains("USD") || it.name.endsWith("NPV") })
         val alphabet = b.positionen.filter { it.name == "ALPHABET INC" }
         assertEquals(setOf("Class A", "Class C"), alphabet.map { it.titel }.toSet())
-        assertEquals(listOf("ALPHABET A", "ALPHABET C"), NportBestand.anzeigeNamen(alphabet.sortedBy { it.titel }))
+        assertEquals(listOf("ALPHABET A", "ALPHABET C"), NportBestand.displayNames(alphabet.sortedBy { it.titel }))
         assertTrue(b.positionen.any { it.name == "SPACE EXPLORATION TECHN" && it.titel == "Class A" })
     }
 
     @Test
-    fun invescoSwapFondsLiefernKeinenBestand() {
-        assertTrue(EtfAnbieterBestand.invescoSynthetisch("IE00B3YCGJ38", "S&P 500 USD (Acc)"))
-        assertTrue(EtfAnbieterBestand.invescoSynthetisch("IE0000000001", "Invesco Example UCITS ETF (Swap)"))
-        assertTrue(EtfAnbieterBestand.invescoSynthetisch("IE0000000001", "Invesco Synthetic Example"))
-        assertFalse(EtfAnbieterBestand.invescoSynthetisch("IE0032077012", "Invesco EQQQ NASDAQ-100 UCITS ETF"))
+    fun invescoSwapFundsReturnNoHoldings() {
+        assertTrue(EtfAnbieterBestand.isInvescoSynthetic("IE00B3YCGJ38", "S&P 500 USD (Acc)"))
+        assertTrue(EtfAnbieterBestand.isInvescoSynthetic("IE0000000001", "Invesco Example UCITS ETF (Swap)"))
+        assertTrue(EtfAnbieterBestand.isInvescoSynthetic("IE0000000001", "Invesco Synthetic Example"))
+        assertFalse(EtfAnbieterBestand.isInvescoSynthetic("IE0032077012", "Invesco EQQQ NASDAQ-100 UCITS ETF"))
         // List with a sum above 100 percent (index list instead of fund holdings): no holdings
         val zeilen = (1..20).joinToString(",") { """{"name":"FIRMA $it ORD","isin":"US00000000${"%02d".format(it)}","weight":6.0}""" }
-        assertNull(EtfAnbieterBestand.invescoLesen("""{"effectiveDate":"2026-10-14","holdings":[$zeilen]}"""))
+        assertNull(EtfAnbieterBestand.parseInvesco("""{"effectiveDate":"2026-10-14","holdings":[$zeilen]}"""))
         val ok = (1..20).joinToString(",") { """{"name":"FIRMA $it ORD","isin":"US00000000${"%02d".format(it)}","weight":5.0}""" }
-        assertNotNull(EtfAnbieterBestand.invescoLesen("""{"effectiveDate":"2026-10-14","holdings":[$ok,{"name":"X","isin":"","weight":0.5}]}"""))
+        assertNotNull(EtfAnbieterBestand.parseInvesco("""{"effectiveDate":"2026-10-14","holdings":[$ok,{"name":"X","isin":"","weight":0.5}]}"""))
     }
 
     // ------------------------------------------------------------ Amundi
 
     @Test
-    fun amundiNurPhysischeFonds() {
+    fun amundiOnlyPhysicalFunds() {
         val swap = text("amundi_swap.json")
-        assertNull(EtfAnbieterBestand.amundiLesen(swap))
+        assertNull(EtfAnbieterBestand.parseAmundi(swap))
         val physisch = swap.replace("Indirect (Unfunded swap)", "Direct (Physical)")
-        val b = EtfAnbieterBestand.amundiLesen(physisch)!!
+        val b = EtfAnbieterBestand.parseAmundi(physisch)!!
         assertEquals(Anbieter.AMUNDI, b.anbieter)
         assertEquals("2026-11-25", b.stand)
         assertEquals(14, b.positionen.size)
         val erste = b.positionen.maxByOrNull { it.anteil }!!
         assertEquals("ASML HOLDING NV", erste.name)
         assertEquals(8.424706345933425, erste.anteil, 1e-9)
-        assertNull(EtfAnbieterBestand.amundiLesen(swap.replace("Indirect (Unfunded swap)", "")))
-        assertNull(EtfAnbieterBestand.amundiLesen("{\"products\":[]}"))
+        assertNull(EtfAnbieterBestand.parseAmundi(swap.replace("Indirect (Unfunded swap)", "")))
+        assertNull(EtfAnbieterBestand.parseAmundi("{\"products\":[]}"))
     }
 
     @Test
-    fun amundiMerkmalDerReplikation() {
-        assertTrue(EtfAnbieterBestand.amundiPhysisch("Direct (Physical)"))
-        assertFalse(EtfAnbieterBestand.amundiPhysisch("Indirect (Unfunded swap)"))
-        assertFalse(EtfAnbieterBestand.amundiPhysisch("Indirect (Funded swap)"))
-        assertFalse(EtfAnbieterBestand.amundiPhysisch(""))
-        assertFalse(EtfAnbieterBestand.amundiPhysisch(null))
+    fun amundiReplicationAttribute() {
+        assertTrue(EtfAnbieterBestand.isAmundiPhysical("Direct (Physical)"))
+        assertFalse(EtfAnbieterBestand.isAmundiPhysical("Indirect (Unfunded swap)"))
+        assertFalse(EtfAnbieterBestand.isAmundiPhysical("Indirect (Funded swap)"))
+        assertFalse(EtfAnbieterBestand.isAmundiPhysical(""))
+        assertFalse(EtfAnbieterBestand.isAmundiPhysical(null))
     }
 
     @Test
-    fun amundiAnfrageIstGueltigesJsonMitIsin() {
-        val a = EtfAnbieterBestand.amundiAnfrage("IE000BI8OT95")
+    fun amundiRequestIsValidJsonWithIsin() {
+        val a = EtfAnbieterBestand.amundiRequest("IE000BI8OT95")
         val o = kotlinx.serialization.json.Json.parseToJsonElement(a) as kotlinx.serialization.json.JsonObject
         assertEquals("[\"IE000BI8OT95\"]", o["productIds"].toString())
         assertTrue(a.contains("REPLICATION_METHODOLOGY") && a.contains("compositionFields"))
@@ -181,87 +181,87 @@ class EtfAnbieterBestandTest {
     // ------------------------------------------------------------ Names, days, storage
 
     @Test
-    fun namenOhneNennwertUndMitGattung() {
-        assertEquals("BROADCOM INC" to "", EtfAnbieterBestand.namenZerlegen("BROADCOM INC NPV"))
-        assertEquals("ROCKET LAB CORP" to "", EtfAnbieterBestand.namenZerlegen("ROCKET LAB CORP USD NPV"))
-        assertEquals("COREWEAVE INC" to "", EtfAnbieterBestand.namenZerlegen("COREWEAVE INC- USD 0.000100000"))
-        assertEquals("ALPHABET INC" to "Class A", EtfAnbieterBestand.namenZerlegen("ALPHABET INC CL A"))
-        assertEquals("META PLATFORMS INC" to "Class A", EtfAnbieterBestand.namenZerlegen("META PLATFORMS INC-CLASS A"))
-        assertEquals("BERKSHIRE HATHAWAY INC" to "Class B", EtfAnbieterBestand.namenZerlegen("BERKSHIRE HATHAWAY INC CLASS B"))
-        assertEquals("Nebius Group NV" to "", EtfAnbieterBestand.namenZerlegen("Nebius Group NV EUR0.01"))
-        assertEquals("SIEMENS N AG" to "", EtfAnbieterBestand.namenZerlegen("SIEMENS N AG"))
+    fun namesWithoutParValueAndWithShareClass() {
+        assertEquals("BROADCOM INC" to "", EtfAnbieterBestand.splitNames("BROADCOM INC NPV"))
+        assertEquals("ROCKET LAB CORP" to "", EtfAnbieterBestand.splitNames("ROCKET LAB CORP USD NPV"))
+        assertEquals("COREWEAVE INC" to "", EtfAnbieterBestand.splitNames("COREWEAVE INC- USD 0.000100000"))
+        assertEquals("ALPHABET INC" to "Class A", EtfAnbieterBestand.splitNames("ALPHABET INC CL A"))
+        assertEquals("META PLATFORMS INC" to "Class A", EtfAnbieterBestand.splitNames("META PLATFORMS INC-CLASS A"))
+        assertEquals("BERKSHIRE HATHAWAY INC" to "Class B", EtfAnbieterBestand.splitNames("BERKSHIRE HATHAWAY INC CLASS B"))
+        assertEquals("Nebius Group NV" to "", EtfAnbieterBestand.splitNames("Nebius Group NV EUR0.01"))
+        assertEquals("SIEMENS N AG" to "", EtfAnbieterBestand.splitNames("SIEMENS N AG"))
     }
 
     @Test
-    fun standTageInAllenFormen() {
-        assertEquals("2026-11-27", EtfAnbieterBestand.standTag("20261127"))
-        assertEquals("2026-11-27", EtfAnbieterBestand.standTag("2026-11-27"))
-        assertEquals("2026-11-26", EtfAnbieterBestand.standTag("26-Nov-2026"))
-        assertEquals("2026-09-30", EtfAnbieterBestand.standTag("30/Sept/2026"))
-        assertEquals("", EtfAnbieterBestand.standTag("gestern"))
-        assertEquals("", EtfAnbieterBestand.standTag(null))
+    fun asOfDaysInAllFormats() {
+        assertEquals("2026-11-27", EtfAnbieterBestand.asOfDay("20261127"))
+        assertEquals("2026-11-27", EtfAnbieterBestand.asOfDay("2026-11-27"))
+        assertEquals("2026-11-26", EtfAnbieterBestand.asOfDay("26-Nov-2026"))
+        assertEquals("2026-09-30", EtfAnbieterBestand.asOfDay("30/Sept/2026"))
+        assertEquals("", EtfAnbieterBestand.asOfDay("gestern"))
+        assertEquals("", EtfAnbieterBestand.asOfDay(null))
     }
 
     @Test
-    fun zuordnungInDerAblage() {
+    fun mappingInStorage() {
         val k = mapOf("IE00B4L5Y983" to "251882", "DE0005933931" to "251464")
-        assertEquals(k, EtfAnbieterBestand.karteAusText(EtfAnbieterBestand.karteZuText(k)))
-        assertTrue(EtfAnbieterBestand.karteAusText("Unsinn\nIE00B4L5Y983\t\n").isEmpty())
+        assertEquals(k, EtfAnbieterBestand.mapFromText(EtfAnbieterBestand.mapToText(k)))
+        assertTrue(EtfAnbieterBestand.mapFromText("Unsinn\nIE00B4L5Y983\t\n").isEmpty())
     }
 
     // ------------------------------------------------------------ Twins
 
     @Test
-    fun zwillingeNachIsin() {
+    fun twinsByIsin() {
         // Tickers XDEW, EWSP and SPEQ belong to RSP; EQWS is not an entry
         for (isin in listOf("IE00BLNMYC90", "IE000MLMNYS0", "IE00BNGJJT35")) {
-            val z = EtfZwillinge.finde(isin, "X.DE")!!
+            val z = EtfZwillinge.findMatch(isin, "X.DE")!!
             assertEquals("RSP", z.ticker)
             assertTrue(z.gleicherIndex)
         }
-        assertTrue(EtfZwillinge.zeilen().none { it.second == "EQWS" })
-        assertEquals("SCHE", EtfZwillinge.finde("IE00B3VVMM84", "VFEM.L")!!.ticker)
-        assertTrue(EtfZwillinge.finde("IE00B3VVMM84", "VFEM.L")!!.gleicherIndex)
+        assertTrue(EtfZwillinge.linesFor().none { it.second == "EQWS" })
+        assertEquals("SCHE", EtfZwillinge.findMatch("IE00B3VVMM84", "VFEM.L")!!.ticker)
+        assertTrue(EtfZwillinge.findMatch("IE00B3VVMM84", "VFEM.L")!!.gleicherIndex)
         // Only as an approximation: Korea, Vanguard world indices, Europe, sectors
         val aehnlich = mapOf(
             "IE00B0M63391" to "EWY", "IE00B3RBWM25" to "VT", "IE00BK5BQT80" to "VT", "IE00B1YZSC51" to "IEUR",
             "IE00B3WJKG14" to "XLK", "IE00B43HR379" to "XLV", "IE00B4JNQZ49" to "XLF", "IE00B42NKQ00" to "XLE",
         )
         for ((isin, us) in aehnlich) {
-            val z = EtfZwillinge.finde(isin, "X.L")!!
+            val z = EtfZwillinge.findMatch(isin, "X.L")!!
             assertEquals(isin, us, z.ticker)
             assertFalse(isin, z.gleicherIndex)
         }
-        assertEquals("IVV", EtfZwillinge.finde("IE00B5BMR087", "CSPX.L")!!.ticker)
-        assertEquals("URTH", EtfZwillinge.finde("IE00B4L5Y983", "IWDA.AS")!!.ticker)
-        assertNull(EtfZwillinge.finde("IE00B945VV12", "VEUR.L"))
+        assertEquals("IVV", EtfZwillinge.findMatch("IE00B5BMR087", "CSPX.L")!!.ticker)
+        assertEquals("URTH", EtfZwillinge.findMatch("IE00B4L5Y983", "IWDA.AS")!!.ticker)
+        assertNull(EtfZwillinge.findMatch("IE00B945VV12", "VEUR.L"))
     }
 
     @Test
-    fun zwillingeNachKuerzelNurOhneIsinUndMitBoersenendung() {
-        assertEquals("VT", EtfZwillinge.finde("", "VWCE.DE")!!.ticker)
-        assertEquals("RSP", EtfZwillinge.finde("", "XDEW.DE")!!.ticker)
-        assertEquals("EWY", EtfZwillinge.finde("", "ikor.L")!!.ticker)
+    fun twinsByTickerOnlyWithoutIsinAndWithExchangeSuffix() {
+        assertEquals("VT", EtfZwillinge.findMatch("", "VWCE.DE")!!.ticker)
+        assertEquals("RSP", EtfZwillinge.findMatch("", "XDEW.DE")!!.ticker)
+        assertEquals("EWY", EtfZwillinge.findMatch("", "ikor.L")!!.ticker)
         // Without a suffix the ticker of a US fund applies, no twin; with a foreign ISIN the ticker does not count
-        assertNull(EtfZwillinge.finde("", "VT"))
-        assertNull(EtfZwillinge.finde("IE00B945VV12", "VWCE.DE"))
+        assertNull(EtfZwillinge.findMatch("", "VT"))
+        assertNull(EtfZwillinge.findMatch("IE00B945VV12", "VWCE.DE"))
     }
 
     @Test
-    fun tabelleIstEindeutigUndGueltig() {
-        val z = EtfZwillinge.zeilen()
+    fun tableIsUniqueAndValid() {
+        val z = EtfZwillinge.linesFor()
         assertEquals(z.size, z.map { it.first }.toSet().size)
-        assertTrue(z.all { EtfAnbieterBestand.istIsin(it.first) && it.second.matches(Regex("[A-Z]{2,5}")) })
+        assertTrue(z.all { EtfAnbieterBestand.looksLikeIsin(it.first) && it.second.matches(Regex("[A-Z]{2,5}")) })
     }
 
     // ------------------------------------------------------------ Texts
 
     @Test
-    fun texteInBeidenSprachen() {
-        assertEquals(EtfAnbieterTexte.schluessel(true), EtfAnbieterTexte.schluessel(false))
+    fun textsInBothLanguages() {
+        assertEquals(EtfAnbieterTexte.keyOf(true), EtfAnbieterTexte.keyOf(false))
         assertEquals("Näherung über VT (ähnlicher Index)", EtfAnbieterTexte.text(true, "hm.naeherung", "VT", EtfAnbieterTexte.text(true, "hm.indexAehnlich")))
         assertEquals("Approximation via RSP (same index)", EtfAnbieterTexte.text(false, "hm.naeherung", "RSP", EtfAnbieterTexte.text(false, "hm.indexGleich")))
         assertEquals("Bestand laut iShares, Stand 27.11.2026", EtfAnbieterTexte.text(true, "hm.standAnbieter", "iShares", "27.11.2026"))
-        assertFalse(EtfAnbieterTexte.schluessel(true).any { EtfAnbieterTexte.text(true, it, "a", "b", "c").contains('{') })
+        assertFalse(EtfAnbieterTexte.keyOf(true).any { EtfAnbieterTexte.text(true, it, "a", "b", "c").contains('{') })
     }
 }

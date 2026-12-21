@@ -24,7 +24,7 @@ object Vorabpauschale {
 
     // Purchase lots of a position that are still in the portfolio. Without lots the whole position counts as one purchase at the time openedAt.
     // Sum of the lots above the holding (after sales): scaled down to the holding.
-    fun posten(lots: List<Lot>, stueck: Double, openedAt: Long, jahr: Int, zone: ZoneId = ZONE): List<Posten> {
+    fun itemOf(lots: List<Lot>, stueck: Double, openedAt: Long, jahr: Int, zone: ZoneId = ZONE): List<Posten> {
         if (stueck <= 0.0) return emptyList()
         val roh = if (lots.isEmpty()) listOf(Lot(stueck, 0.0, openedAt)) else lots.filter { it.qty > 0.0 }
         val summe = roh.sumOf { it.qty }
@@ -38,7 +38,7 @@ object Vorabpauschale {
 
     // Ratio of the price at the start of the year to the last price of the series (same currency, so foreign currency cancels out).
     // Start of the year: open of the first candle from the beginning of the year, if there is none yet, the last close before. null without data.
-    fun verhaeltnisAnfang(kerzen: List<Candle>, jahrBeginn: Long): Double? {
+    fun yearStartRatio(kerzen: List<Candle>, jahrBeginn: Long): Double? {
         val k = kerzen.filter { it.close > 0.0 }.sortedBy { it.t }
         val letzt = k.lastOrNull()?.close ?: return null
         val start = k.firstOrNull { it.t >= jahrBeginn }?.let { if (it.open > 0.0) it.open else it.close }
@@ -46,10 +46,10 @@ object Vorabpauschale {
         return start / letzt
     }
 
-    fun jahrBeginn(jahr: Int, zone: ZoneId = ZONE): Long = LocalDate.of(jahr, 1, 1).atStartOfDay(zone).toInstant().toEpochMilli()
+    fun yearStartMillis(jahr: Int, zone: ZoneId = ZONE): Long = LocalDate.of(jahr, 1, 1).atStartOfDay(zone).toInstant().toEpochMilli()
 
     // Distributions of the year of a position per unit (gross: amount plus withheld tax)
-    fun ausschuettungJeStueck(buchungen: List<Transaction>, schluessel: String, stueck: Double, jahr: Int, zone: ZoneId = ZONE): Double {
+    fun distributionPerShare(buchungen: List<Transaction>, schluessel: String, stueck: Double, jahr: Int, zone: ZoneId = ZONE): Double {
         if (stueck <= 0.0) return 0.0
         // Divided by the unit count of the distribution itself: units sold or bought afterwards do not change the amount per unit
         val summe = buchungen.filter {
@@ -62,7 +62,7 @@ object Vorabpauschale {
     class Posten(val stueck: Double, val monat: Int = 0)
 
     // Share of the Vorabpauschale that applies to a lot: twelve minus full months before the purchase month, divided by twelve.
-    fun monatsAnteil(monat: Int): Double = if (monat !in 1..12) 1.0 else (13 - monat) / 12.0
+    fun monthFraction(monat: Int): Double = if (monat !in 1..12) 1.0 else (13 - monat) / 12.0
 
     // A fund. All amounts in euros; per unit are the values per share for a full year.
     data class Fonds(
@@ -87,7 +87,7 @@ object Vorabpauschale {
 
     // Calculates one fund. kursAnfang: redemption price at the start of the year, kursJetzt: today's price (approximately end of year),
     // ausschuettung: distributions of the year per unit, basiszins in percent.
-    fun fonds(
+    fun fundsOf(
         schluessel: String, name: String, posten: List<Posten>, kursAnfang: Double, kursJetzt: Double, ausschuettung: Double,
         basiszins: Double, teilfreistellung: Double,
     ): Fonds {
@@ -97,7 +97,7 @@ object Vorabpauschale {
         val deckel = kursJetzt - kursAnfang + a
         val basisertrag = max(0.0, min(basis, deckel))
         val je = max(0.0, basisertrag - a)
-        val summe = posten.sumOf { max(0.0, it.stueck) * je * monatsAnteil(it.monat) }
+        val summe = posten.sumOf { max(0.0, it.stueck) * je * monthFraction(it.monat) }
         return Fonds(
             schluessel, name, stueck, kursAnfang, kursJetzt, stueck * kursAnfang, a, basisertrag, deckel, je, summe, teilfreistellung.coerceIn(0.0, 1.0),
             gedeckelt = deckel < basis, unterjaehrig = posten.any { it.monat in 1..12 },
@@ -119,7 +119,7 @@ object Vorabpauschale {
 
     // Sum over all funds. satz: flat withholding tax including solidarity surcharge as a fraction (0.26375). verlusttopf: loss carry-forward of the
     // other income, freibetrag: saver's allowance of the following year (unused).
-    fun gesamt(fonds: List<Fonds>, satz: Double, verlusttopf: Double, freibetrag: Double, kasse: Double): Ergebnis {
+    fun overallOf(fonds: List<Fonds>, satz: Double, verlusttopf: Double, freibetrag: Double, kasse: Double): Ergebnis {
         val vorab = fonds.sumOf { it.vorab }
         val pflicht = fonds.sumOf { it.steuerpflichtig }
         val nachTopf = max(0.0, pflicht - max(0.0, verlusttopf))

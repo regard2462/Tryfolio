@@ -39,7 +39,7 @@ import app.tryfolio.engine.Tendenz
 import app.tryfolio.engine.WeitereQuellen
 import app.tryfolio.i18n.S
 import app.tryfolio.market.LagerDatei
-import app.tryfolio.plattform.rememberOeffnenRoh
+import app.tryfolio.plattform.rememberRawFileOpener
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -52,111 +52,111 @@ import kotlin.math.abs
 
 private const val TAG_MS = 86_400_000L
 
-private fun oeffne(uri: androidx.compose.ui.platform.UriHandler, url: String) { runCatching { uri.openUri(url) } }
+private fun openIt(uri: androidx.compose.ui.platform.UriHandler, url: String) { runCatching { uri.openUri(url) } }
 
 // ------------------------------------------------------------ Freight, rail, semiconductors
 
 // Rows below the monthly series from FRED: container freight (week), US railroads (week), semiconductor sales (month).
 @Composable
-internal fun WeitereSignalZeilen(w: AppState.WeitereSignale) {
+internal fun MoreSignalRows(w: AppState.WeitereSignale) {
     var offen by remember { mutableStateOf<String?>(null) }
-    fun tippen(k: String) { offen = if (offen == k) null else k }
+    fun tapSourceEntry(k: String) { offen = if (offen == k) null else k }
     w.wci?.let { x ->
-        val ampel = WeitereQuellen.wciAmpel(x.woche)
-        WeitereZeile(
-            k = "wci", ampel = ampel, steigt = x.woche > 0, wert = "$" + Fmt.num(x.dollar, 0), auf = offen == "wci", onClick = { tippen("wci") },
-            details = listOf(S.wqWoche(Fmt.signedPct(x.woche, 0)), S.wqStandTag(Fmt.date(x.tag * TAG_MS))),
-            tendenz = Tendenz.containerfracht(x.woche),
+        val ampel = WeitereQuellen.wciLight(x.woche)
+        RemainingRow(
+            k = "wci", ampel = ampel, steigt = x.woche > 0, wert = "$" + Fmt.num(x.dollar, 0), auf = offen == "wci", onClick = { tapSourceEntry("wci") },
+            details = listOf(S.wqWeek(Fmt.signedPct(x.woche, 0)), S.wqAsOfDay(Fmt.date(x.tag * TAG_MS))),
+            tendenz = Tendenz.containerFreightStance(x.woche),
         )
     }
     w.bahn?.let { x ->
-        WeitereZeile(
-            k = "aar", ampel = WeitereQuellen.vorjahrAmpel(x.gesamt), steigt = x.gesamt > 0, wert = Fmt.signedPct(x.gesamt, 1), auf = offen == "aar", onClick = { tippen("aar") },
+        RemainingRow(
+            k = "aar", ampel = WeitereQuellen.yearOverYearLight(x.gesamt), steigt = x.gesamt > 0, wert = Fmt.signedPct(x.gesamt, 1), auf = offen == "aar", onClick = { tapSourceEntry("aar") },
             details = listOfNotNull(
-                S.wqEinheiten(Fmt.num(x.einheiten.toDouble(), 0)),
-                S.wqBahnTeile(x.wagen?.let { Fmt.signedPct(it, 1) }, x.container?.let { Fmt.signedPct(it, 1) }).ifBlank { null },
-                S.wqWocheBis(Fmt.date(x.ende * TAG_MS)),
+                S.wqUnits(Fmt.num(x.einheiten.toDouble(), 0)),
+                S.wqRailParts(x.wagen?.let { Fmt.signedPct(it, 1) }, x.container?.let { Fmt.signedPct(it, 1) }).ifBlank { null },
+                S.wqWeekUpTo(Fmt.date(x.ende * TAG_MS)),
             ),
-            tendenz = Tendenz.ersatz("aar", WeitereQuellen.vorjahrAmpel(x.gesamt)),
+            tendenz = Tendenz.fallbackFor("aar", WeitereQuellen.yearOverYearLight(x.gesamt)),
         )
     }
     w.halbleiter?.let { x ->
-        WeitereZeile(
-            k = "wsts", ampel = WeitereQuellen.vorjahrAmpel(x.vorjahr), steigt = x.vorjahr > 0, wert = Fmt.signedPct(x.vorjahr, 1), auf = offen == "wsts", onClick = { tippen("wsts") },
-            details = listOf(S.ersMrdDollar(Fmt.num(x.milliarden, 1)), S.ersStand(ersMonat(x.stand))),
-            tendenz = Tendenz.ersatz("wsts", WeitereQuellen.vorjahrAmpel(x.vorjahr)),
+        RemainingRow(
+            k = "wsts", ampel = WeitereQuellen.yearOverYearLight(x.vorjahr), steigt = x.vorjahr > 0, wert = Fmt.signedPct(x.vorjahr, 1), auf = offen == "wsts", onClick = { tapSourceEntry("wsts") },
+            details = listOf(S.ersBillionDollars(Fmt.num(x.milliarden, 1)), S.ersAsOf(fallbackMonthText(x.stand))),
+            tendenz = Tendenz.fallbackFor("wsts", WeitereQuellen.yearOverYearLight(x.vorjahr)),
         )
     }
 }
 
 @Composable
-private fun WeitereZeile(k: String, ampel: Ampel, steigt: Boolean, wert: String, auf: Boolean, onClick: () -> Unit, details: List<String>, tendenz: Tendenz.Lage) {
+private fun RemainingRow(k: String, ampel: Ampel, steigt: Boolean, wert: String, auf: Boolean, onClick: () -> Unit, details: List<String>, tendenz: Tendenz.Lage) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     Column(Modifier.fillMaxWidth().clickable(onClick = onClick).animateContentSize().padding(horizontal = 20.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.Top) {
-            AmpelPunkt(fwAmpelZeichen(ampel), fwAmpelFarbe(ampel))
+            TrafficLightDot(earlyWarningLightSymbol(ampel), earlyWarningLightColor(ampel))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                NameUndWert(S.wqName(k), wert)
-                Text(S.wqSatz(k, ampel.ordinal, steigt), style = MaterialTheme.typography.bodySmall, color = grau)
-                TendenzZeile(tendenz, Modifier.padding(top = 2.dp), ausblickStaerke(k))
+                NameAndValue(S.wqName(k), wert)
+                Text(S.wqSentence(k, ampel.ordinal, steigt), style = MaterialTheme.typography.bodySmall, color = grau)
+                TendencyRow(tendenz, Modifier.padding(top = 2.dp), outlookStrength(k))
             }
         }
         if (auf) {
-            PunktText(details.joinToString("  "), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 28.dp, top = 6.dp), color = androidx.compose.ui.graphics.Color.Unspecified)
-            StichpunktText(S.wqErklaerung(k), style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(start = 28.dp, top = 4.dp))
+            DotSeparatedText(details.joinToString("  "), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 28.dp, top = 6.dp), color = androidx.compose.ui.graphics.Color.Unspecified)
+            BulletText(S.wqExplanation(k), style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(start = 28.dp, top = 4.dp))
         }
     }
 }
 
 // Freight indices whose data can only be viewed in the browser.
 @Composable
-internal fun FrachtBrowserLinks() {
+internal fun FreightBrowserLinks() {
     val uri = appLinks()
-    QuellenZeile(S.wqFbxLink, onClick = { oeffne(uri, Anstossen.FBX) })
-    QuellenZeile(S.wqBalticLink, onClick = { oeffne(uri, Anstossen.BALTIC) })
+    SourceLine(S.wqFbxLink, onClick = { openIt(uri, Anstossen.FBX) })
+    SourceLine(S.wqBalticLink, onClick = { openIt(uri, Anstossen.BALTIC) })
 }
 
 // Warehouses of the metal exchanges: the LME with stocks per metal from the monthly files (market/LmeLagerAbruf.kt) and the COMEX
 // from the files per metal (market/ComexLagerAbruf.kt). The person downloads both kinds of files in the browser themselves and opens
 // them with the app; a selection recognizes the kind by the content.
 @Composable
-internal fun MetallLagerLinks(state: AppState) {
+internal fun MetalInventoryLinks(state: AppState) {
     val uri = appLinks()
     val scope = rememberCoroutineScope()
     var ergebnis by remember { mutableStateOf<app.tryfolio.market.LmeLagerAbruf.Ergebnis?>(null) }
     var comex by remember { mutableStateOf<ComexLager.Stand?>(null) }
     LaunchedEffect(Unit) {
-        ergebnis = state.lmeLagerStand()
-        comex = withContext(Dispatchers.Default) { state.comexLagerStand() }
+        ergebnis = state.lmeStockState()
+        comex = withContext(Dispatchers.Default) { state.comexStockState() }
     }
-    val einlesen = rememberOeffnenRoh { _, daten ->
+    val einlesen = rememberRawFileOpener { _, daten ->
         scope.launch {
-            val art = if (daten == null) LagerDatei.Art.KEINE else withContext(Dispatchers.Default) { LagerDatei.einlesen(daten, state.lmeLager, state.comexLager).art }
+            val art = if (daten == null) LagerDatei.Art.KEINE else withContext(Dispatchers.Default) { LagerDatei.readIn(daten, state.lmeLager, state.comexLager).art }
             when (art) {
-                LagerDatei.Art.LME -> ergebnis = state.lmeLagerStand()
-                LagerDatei.Art.COMEX -> comex = withContext(Dispatchers.Default) { state.comexLagerStand() }
+                LagerDatei.Art.LME -> ergebnis = state.lmeStockState()
+                LagerDatei.Art.COMEX -> comex = withContext(Dispatchers.Default) { state.comexStockState() }
                 LagerDatei.Art.KEINE -> state.showToast(S.lmeUnbekannt)
             }
         }
     }
     val tage = ergebnis?.tage
-    val stand = remember(tage) { tage?.let { LmeLager.auswerten(it) } }
-    if (stand != null) LmeLagerKarte(stand)
-    comex?.let { ComexLagerKarte(it) }
-    QuellenZeile(S.lmeBrowser, onClick = { oeffne(uri, Anstossen.LME_BERICHT) })
-    QuellenZeile(S.wqComexLink, onClick = { oeffne(uri, ComexLager.BERICHT) })
-    QuellenZeile(S.lmeEinlesen, onClick = einlesen)
+    val stand = remember(tage) { tage?.let { LmeLager.evaluate(it) } }
+    if (stand != null) LmeInventoryCard(stand)
+    comex?.let { ComexInventoryCard(it) }
+    SourceLine(S.lmeBrowser, onClick = { openIt(uri, Anstossen.LME_BERICHT) })
+    SourceLine(S.wqComexLink, onClick = { openIt(uri, ComexLager.BERICHT) })
+    SourceLine(S.lmeEinlesen, onClick = einlesen)
     val quellen = listOfNotNull(
         stand?.let { QuelleLink("London Metal Exchange", LmeLager.BERICHT) },
         comex?.let { QuelleLink("CME Group", ComexLager.BERICHT) },
     )
-    if (quellen.isNotEmpty()) QuellenAnhang(quellen)
+    if (quellen.isNotEmpty()) SourcesAppendix(quellen)
 }
 
-private fun lmeTonnen(v: Double) = S.lmeTonnen(Fmt.num(v, 0))
+private fun lmeTonnes(v: Double) = S.lmeTonnes(Fmt.num(v, 0))
 
-private fun comexMenge(v: Double, einheit: String) = S.comexMenge(Fmt.num(v, 0), einheit)
+private fun comexQuantity(v: Double, einheit: String) = S.comexQuantity(Fmt.num(v, 0), einheit)
 
 // One row of the warehouse card: name, change, history, value, plus, on tapping, individual values and the history large.
 private class LagerZeile(
@@ -166,7 +166,7 @@ private class LagerZeile(
 
 // Key statement first (core metal, stock, change, date), the list of all metals collapsed.
 @Composable
-private fun LagerKarte(titel: String, kern: LagerZeile, stand: String, vergleich: String, zeilen: List<LagerZeile>) {
+private fun InventoryCard(titel: String, kern: LagerZeile, stand: String, vergleich: String, zeilen: List<LagerZeile>) {
     var offen by rememberSaveable { mutableStateOf(false) }
     var gewaehlt by rememberSaveable { mutableStateOf<String?>(null) }
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -186,13 +186,13 @@ private fun LagerKarte(titel: String, kern: LagerZeile, stand: String, vergleich
             Text(stand, style = MaterialTheme.typography.bodySmall, color = grau, maxLines = 1, softWrap = false)
         }
         Spacer(Modifier.width(12.dp))
-        AufklappPfeil(offen)
+        ExpandArrow(offen)
     }
     if (offen) {
         // The comparison row only if there is a change to show
         if (zeilen.any { it.aenderung != null }) Text(vergleich, style = MaterialTheme.typography.labelSmall, color = grau, modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 2.dp))
         for (z in zeilen) {
-            LagerZeileAnsicht(z, gewaehlt == z.schluessel) { gewaehlt = if (gewaehlt == z.schluessel) null else z.schluessel }
+            InventoryRowView(z, gewaehlt == z.schluessel) { gewaehlt = if (gewaehlt == z.schluessel) null else z.schluessel }
         }
     }
 }
@@ -200,7 +200,7 @@ private fun LagerKarte(titel: String, kern: LagerZeile, stand: String, vergleich
 // One row per metal: name with change, small history line (from two values), stock on the right. A tap shows
 // below it the individual values and, from two values, the history large.
 @Composable
-private fun LagerZeileAnsicht(z: LagerZeile, gross: Boolean, onClick: () -> Unit) {
+private fun InventoryRowView(z: LagerZeile, gross: Boolean, onClick: () -> Unit) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     Column(Modifier.fillMaxWidth().animateContentSize()) {
         Row(
@@ -212,7 +212,7 @@ private fun LagerZeileAnsicht(z: LagerZeile, gross: Boolean, onClick: () -> Unit
                 z.aenderung?.let { a -> ChangeValue(a, Fmt.pct(abs(a), 1), style = MaterialTheme.typography.bodySmall) }
             }
             Spacer(Modifier.width(8.dp))
-            Verlaufslinie(z.verlauf.map { it.second }, grau, Modifier.width(56.dp).height(22.dp))
+            HistorySparkline(z.verlauf.map { it.second }, grau, Modifier.width(56.dp).height(22.dp))
             Spacer(Modifier.width(12.dp))
             Text(z.wert, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false)
         }
@@ -220,7 +220,7 @@ private fun LagerZeileAnsicht(z: LagerZeile, gross: Boolean, onClick: () -> Unit
             for ((k, v) in z.einzel) KeyValueRow(k, v)
             if (z.verlauf.size >= 2) {
                 val punkte = remember(z.verlauf) { z.verlauf.map { it.first * TAG_MS to it.second } }
-                VerlaufDiagramm(punkte, grau, z.format, Modifier.padding(horizontal = 20.dp).padding(top = 8.dp))
+                HistoryDiagram(punkte, grau, z.format, Modifier.padding(horizontal = 20.dp).padding(top = 8.dp))
                 Text(z.verlaufText, style = MaterialTheme.typography.labelSmall, color = grau, modifier = Modifier.padding(horizontal = 20.dp).padding(top = 2.dp))
             }
         }
@@ -228,37 +228,37 @@ private fun LagerZeileAnsicht(z: LagerZeile, gross: Boolean, onClick: () -> Unit
 }
 
 @Composable
-private fun LmeLagerKarte(stand: LmeLager.Stand) {
+private fun LmeInventoryCard(stand: LmeLager.Stand) {
     val zeilen = remember(stand) {
         stand.metalle.map { m ->
             val monate = m.verlauf.map { java.time.LocalDate.ofEpochDay(it.first).let { d -> d.year * 12 + d.monthValue } }.distinct().size
-            LagerZeile(m.kuerzel, S.lmeName(m.kuerzel), m.aenderung, m.verlauf, lmeTonnen(m.tonnen), { lmeTonnen(it) }, emptyList(), S.lmeVerlauf(monate.coerceAtMost(LmeLager.MONATE)))
+            LagerZeile(m.kuerzel, S.lmeName(m.kuerzel), m.aenderung, m.verlauf, lmeTonnes(m.tonnen), { lmeTonnes(it) }, emptyList(), S.lmeHistory(monate.coerceAtMost(LmeLager.MONATE)))
         }
     }
-    LagerKarte(S.lmeTitel, zeilen.first(), S.lmeStand(Fmt.date(stand.tag * TAG_MS)), S.lmeVormonat, zeilen)
+    InventoryCard(S.lmeTitel, zeilen.first(), S.lmeAsOf(Fmt.date(stand.tag * TAG_MS)), S.lmeVormonat, zeilen)
 }
 
 @Composable
-private fun ComexLagerKarte(stand: ComexLager.Stand) {
+private fun ComexInventoryCard(stand: ComexLager.Stand) {
     val zeilen = remember(stand) {
         stand.metalle.map { m ->
             val e = m.letzter
             LagerZeile(
-                m.schluessel, S.comexName(m.schluessel), m.aenderung, m.verlauf, comexMenge(e.gesamt, e.einheit), { comexMenge(it, e.einheit) },
+                m.schluessel, S.comexName(m.schluessel), m.aenderung, m.verlauf, comexQuantity(e.gesamt, e.einheit), { comexQuantity(it, e.einheit) },
                 listOfNotNull(
-                    e.registered?.let { S.comexLieferbar to comexMenge(it, e.einheit) },
-                    e.eligible?.let { S.comexEingelagert to comexMenge(it, e.einheit) },
+                    e.registered?.let { S.comexLieferbar to comexQuantity(it, e.einheit) },
+                    e.eligible?.let { S.comexEingelagert to comexQuantity(it, e.einheit) },
                 ),
-                S.comexVerlauf(m.verlauf.size),
+                S.comexHistory(m.verlauf.size),
             )
         }
     }
-    LagerKarte(S.comexTitel, zeilen.first(), S.lmeStand(Fmt.date(stand.tag * TAG_MS)), S.comexVorigerTag, zeilen)
+    InventoryCard(S.comexTitel, zeilen.first(), S.lmeAsOf(Fmt.date(stand.tag * TAG_MS)), S.comexVorigerTag, zeilen)
 }
 
 // Thin line over all values, without axes; only the history, without assessment.
 @Composable
-private fun Verlaufslinie(werte: List<Double>, farbe: androidx.compose.ui.graphics.Color, modifier: Modifier) {
+private fun HistorySparkline(werte: List<Double>, farbe: androidx.compose.ui.graphics.Color, modifier: Modifier) {
     if (werte.size < 2) { Spacer(modifier); return }
     val lo = werte.min()
     val hi = werte.max()
@@ -278,13 +278,13 @@ private fun Verlaufslinie(werte: List<Double>, farbe: androidx.compose.ui.graphi
 @Composable
 internal fun FinraLink() {
     val uri = appLinks()
-    QuellenZeile(S.wqFinraLink, Modifier.padding(start = 8.dp), onClick = { oeffne(uri, Anstossen.FINRA_MARGIN) })
+    SourceLine(S.wqFinraLink, Modifier.padding(start = 8.dp), onClick = { openIt(uri, Anstossen.FINRA_MARGIN) })
 }
 
 // ------------------------------------------------------------ Insiders: only in the browser
 
 @Composable
-internal fun InsiderBrowserHinweis(land: String) {
+internal fun InsiderBrowserNote(land: String) {
     val url = InsiderWelt.NUR_BROWSER[land] ?: return
     val uri = appLinks()
     Column {
@@ -292,7 +292,7 @@ internal fun InsiderBrowserHinweis(land: String) {
         Text(S.wqBrowserText(land), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
         Text(
             S.wqBrowserLink(land), style = MaterialTheme.typography.bodyMedium, color = LocalSignal.current.link,
-            modifier = Modifier.textKlick(20.dp) { oeffne(uri, url) }.padding(horizontal = 20.dp, vertical = 8.dp),
+            modifier = Modifier.textClick(20.dp) { openIt(uri, url) }.padding(horizontal = 20.dp, vertical = 8.dp),
         )
     }
 }
@@ -300,17 +300,17 @@ internal fun InsiderBrowserHinweis(land: String) {
 // ------------------------------------------------------------ Politics: federal judges and further parliaments
 
 // Amount of a value range in dollars, short.
-private fun dollar(v: Long) = Fmt.mitSymbol(Fmt.compact(v.toDouble()), "$")
+private fun dollar(v: Long) = Fmt.textWithSymbol(Fmt.compact(v.toDouble()), "$")
 
 @Composable
-internal fun WeiterePolitikListe(state: AppState, liste: LazyListState, oeffnen: (String) -> Unit) {
+internal fun MorePoliticsList(state: AppState, liste: LazyListState, oeffnen: (String) -> Unit) {
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
     val token = settings.keyCourtListener.isNotBlank()
     var richter by remember { mutableStateOf<app.tryfolio.market.WeitereAbrufe.Richter?>(null) }
     var geladen by remember { mutableStateOf(false) }
     LaunchedEffect(settings.keyCourtListener) {
         geladen = false
-        richter = if (token) state.richter() else null
+        richter = if (token) state.fetchJudge() else null
         geladen = true
     }
     val uri = appLinks()
@@ -323,9 +323,9 @@ internal fun WeiterePolitikListe(state: AppState, liste: LazyListState, oeffnen:
     // Reported holdings of British MPs (0.78, ui/UkRegisterUi.kt)
     val uk = rememberUkRegister(state)
     LazyColumn(Modifier.fillMaxSize(), state = liste) {
-        ukRegisterAbschnitt(uk)
+        ukRegisterSection(uk)
         // The description is behind the info icon at the heading
-        item { MarktInfoKopf(S.wqRichterTitel, S.wqRichterIntro) }
+        item { MarketInfoHeader(S.wqRichterTitel, S.wqRichterIntro) }
         when {
             !token -> item {
                 Text(
@@ -334,15 +334,15 @@ internal fun WeiterePolitikListe(state: AppState, liste: LazyListState, oeffnen:
                 )
             }
             !geladen -> item { EmptyHint(S.wqRichterLaedt) }
-            r == null -> item { EmptyHint(state.weitere.clMeldung?.let { S.wqMeldung(it) } ?: S.copyUnavailable) }
+            r == null -> item { EmptyHint(state.weitere.clMeldung?.let { S.wqNotice(it) } ?: S.copyUnavailable) }
             geschaefte.isEmpty() -> item { EmptyHint(S.wqRichterLeer) }
             else -> itemsIndexed(if (alleRichter) geschaefte else geschaefte.take(10), key = { i, g -> "r-$i-${g.erklaerung}" }) { zi, g ->
-                MitTrenner(zi > 0) { Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                WithDivider(zi > 0) { Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        NamenText(r.namen[g.person] ?: S.wqRichterName, style = MaterialTheme.typography.titleSmall)
+                        NameText(r.namen[g.person] ?: S.wqRichterName, style = MaterialTheme.typography.titleSmall)
                         Text(g.anlage, style = MaterialTheme.typography.bodySmall)
                         Text(
-                            S.wqRichterZeile(g.jahr, g.tag.takeIf { it.isNotBlank() }?.let { app.tryfolio.market.Politik.tag(it) }?.takeIf { it > 0 }?.let { Fmt.date(it) } ?: ""),
+                            S.wqRichterLine(g.jahr, g.tag.takeIf { it.isNotBlank() }?.let { app.tryfolio.market.Politik.dayOf(it) }?.takeIf { it > 0 }?.let { Fmt.date(it) } ?: ""),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -352,15 +352,15 @@ internal fun WeiterePolitikListe(state: AppState, liste: LazyListState, oeffnen:
                             S.euArt(g.art), style = MaterialTheme.typography.titleSmall,
                             color = when (g.art) { "K" -> signal.up; "V" -> signal.down; else -> MaterialTheme.colorScheme.onSurface },
                         )
-                        WeitereQuellen.clSpanne(g.code)?.let { (von, bis) ->
-                            Text(S.wqSpanne(dollar(von), bis?.let { dollar(it) }), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        WeitereQuellen.courtListenerRange(g.code)?.let { (von, bis) ->
+                            Text(S.wqRange(dollar(von), bis?.let { dollar(it) }), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 } }
             }
         }
         if (geschaefte.size > 10) item(key = "richter-mehr") {
-            ListenPfeil(alleRichter, label = if (alleRichter) null else S.bbAlle(geschaefte.size)) { alleRichter = !alleRichter }
+            ListArrow(alleRichter, label = if (alleRichter) null else S.bbAll(geschaefte.size)) { alleRichter = !alleRichter }
         }
         item(key = "register-browser") {
             Row(
@@ -368,18 +368,18 @@ internal fun WeiterePolitikListe(state: AppState, liste: LazyListState, oeffnen:
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(S.wqRegisterBrowser, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                AufklappPfeil(registerAuf)
+                ExpandArrow(registerAuf)
             }
         }
         if (registerAuf) {
-            item { ParlamentLink(S.wqJefsLink) { oeffne(uri, WeitereQuellen.JEFS_SEITE) } }
-            item { ParlamentLink(S.wqEuLink) { oeffne(uri, "https://www.europarl.europa.eu/meps/en/full-list/all") } }
-            item { ParlamentLink(S.wqAusHausLink) { oeffne(uri, "https://www.aph.gov.au/Senators_and_Members/Members/Register") } }
-            item { ParlamentLink(S.wqAusSenatLink) { oeffne(uri, "https://www.aph.gov.au/Parliamentary_Business/Committees/Senate/Senators_Interests") } }
+            item { ParliamentLink(S.wqJefsLink) { openIt(uri, WeitereQuellen.JEFS_SEITE) } }
+            item { ParliamentLink(S.wqEuLink) { openIt(uri, "https://www.europarl.europa.eu/meps/en/full-list/all") } }
+            item { ParliamentLink(S.wqAusHausLink) { openIt(uri, "https://www.aph.gov.au/Senators_and_Members/Members/Register") } }
+            item { ParliamentLink(S.wqAusSenatLink) { openIt(uri, "https://www.aph.gov.au/Parliamentary_Business/Committees/Senate/Senators_Interests") } }
         }
         // All sources in one appendix at the end of the page; the UK register under the Open Parliament Licence, as soon as data is visible
         item(key = "quellen") {
-            QuellenAnhang(
+            SourcesAppendix(
                 listOfNotNull(
                     if (token) QuelleLink("CourtListener (Free Law Project)", WeitereQuellen.CL_SEITE) else null,
                     if (!uk.liste.value.isNullOrEmpty()) UK_REGISTER_QUELLE else null,
@@ -391,7 +391,7 @@ internal fun WeiterePolitikListe(state: AppState, liste: LazyListState, oeffnen:
 }
 
 @Composable
-private fun ParlamentLink(text: String, onClick: () -> Unit) {
+private fun ParliamentLink(text: String, onClick: () -> Unit) {
     Text(
         text, style = MaterialTheme.typography.bodyMedium, color = LocalSignal.current.link,
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 10.dp),
@@ -406,12 +406,12 @@ private val CASHTAG = Regex("^[A-Z]{1,5}$")
 internal fun cashtag(symbol: String): String? = symbol.uppercase().takeIf { CASHTAG.matches(it) }
 
 @Composable
-internal fun SozialeLinks(symbol: String) {
+internal fun SocialLinks(symbol: String) {
     val tag = cashtag(symbol) ?: return
     val uri = appLinks()
-    QuellenZeile(S.wqXLink, onClick = { oeffne(uri, "https://x.com/search?q=%24$tag&f=live") })
-    QuellenZeile(S.wqStocktwitsLink, onClick = { oeffne(uri, "https://stocktwits.com/symbol/$tag") })
+    SourceLine(S.wqXLink, onClick = { openIt(uri, "https://x.com/search?q=%24$tag&f=live") })
+    SourceLine(S.wqStocktwitsLink, onClick = { openIt(uri, "https://stocktwits.com/symbol/$tag") })
 }
 
 // Change versus the previous week in % for the display on the right, null if it says nothing.
-internal fun bskyVeraenderung(b: WeitereQuellen.BlueskyWoche): Double? = b.veraenderung?.takeIf { abs(it) < 10_000 }
+internal fun blueskyChange(b: WeitereQuellen.BlueskyWoche): Double? = b.veraenderung?.takeIf { abs(it) < 10_000 }

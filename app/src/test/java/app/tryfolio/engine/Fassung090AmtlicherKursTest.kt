@@ -11,15 +11,15 @@ import org.junit.Test
 
 // [0.90] Note "Amtlicher Kurs" (official rate) for Sudan, Yemen, Libya and Myanmar on the country page.
 class Fassung090AmtlicherKursTest {
-    @After fun zurueck() { I18n.lang = Lang.DE }
+    @After fun navigateBack() { I18n.lang = Lang.DE }
 
-    @Test fun vierLaenderUeberIsoCode() {
+    @Test fun fourCountriesByIsoCode() {
         assertEquals(listOf("SDN", "YEM", "LBY", "MMR"), AmtlicherKurs.laender)
-        listOf("SDN", "YEM", "LBY", "MMR", "sdn").forEach { assertTrue(it, AmtlicherKurs.gilt(it)) }
-        listOf("DEU", "USA", "IRN", "", null).forEach { assertFalse(it.toString(), AmtlicherKurs.gilt(it)) }
+        listOf("SDN", "YEM", "LBY", "MMR", "sdn").forEach { assertTrue(it, AmtlicherKurs.appliesTo(it)) }
+        listOf("DEU", "USA", "IRN", "", null).forEach { assertFalse(it.toString(), AmtlicherKurs.appliesTo(it)) }
     }
 
-    @Test fun textDeutschUndEnglisch() {
+    @Test fun textGermanAndEnglish() {
         I18n.lang = Lang.DE
         assertEquals("Amtlicher Kurs, Marktkurs deutlich höher.", S.ml("vw.amtlich"))
         I18n.lang = Lang.EN

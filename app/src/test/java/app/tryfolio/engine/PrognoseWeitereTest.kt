@@ -20,8 +20,8 @@ class PrognoseWeitereTest {
     private val jetzt = 1_794_500_000_000L
 
     @Test
-    fun manifoldListe() {
-        val l = PrognoseWeitere.manifoldListeLesen(text("manifold_liste.json"), "politics-default")
+    fun manifoldListUrl() {
+        val l = PrognoseWeitere.parseManifoldList(text("manifold_liste.json"), "politics-default")
         assertEquals(3, l.size)
         val e = l.first()
         assertEquals(Prognose.Quelle.MANIFOLD, e.quelle)
@@ -42,67 +42,67 @@ class PrognoseWeitereTest {
     }
 
     @Test
-    fun manifoldMarktUndAufloesung() {
-        val e = PrognoseWeitere.manifoldEreignisText(text("manifold_markt.json"))!!
+    fun manifoldMarketAndResolution() {
+        val e = PrognoseWeitere.parseManifoldEvent(text("manifold_markt.json"))!!
         assertTrue("world" in e.schlagworte && "politics" in e.schlagworte)
         assertEquals("politics-default", e.kategorie)
         assertTrue(e.beschreibung.isNotBlank())
-        assertEquals(e.maerkte.single().chance, PrognoseWeitere.manifoldMarktText(text("manifold_markt.json"))!!.chance, 0.0)
-        val ja = PrognoseWeitere.manifoldMarktText("""{"id":"a","outcomeType":"BINARY","question":"q","probability":0.97,"isResolved":true,"resolution":"YES","volume":5}""")!!
+        assertEquals(e.maerkte.single().chance, PrognoseWeitere.parseManifoldMarket(text("manifold_markt.json"))!!.chance, 0.0)
+        val ja = PrognoseWeitere.parseManifoldMarket("""{"id":"a","outcomeType":"BINARY","question":"q","probability":0.97,"isResolved":true,"resolution":"YES","volume":5}""")!!
         assertFalse(ja.offen)
         assertEquals(0, ja.gewinner)
         assertEquals(1.0, ja.auszahlung!!, 0.0)
-        val teil = PrognoseWeitere.manifoldMarktText("""{"id":"a","outcomeType":"BINARY","question":"q","probability":0.4,"isResolved":true,"resolution":"MKT","resolutionProbability":0.4}""")!!
+        val teil = PrognoseWeitere.parseManifoldMarket("""{"id":"a","outcomeType":"BINARY","question":"q","probability":0.4,"isResolved":true,"resolution":"MKT","resolutionProbability":0.4}""")!!
         assertNull(teil.gewinner)
         assertEquals(0.4, teil.auszahlung!!, 0.0)
         // Other types and unreadable ones
-        assertNull(PrognoseWeitere.manifoldMarktText("""{"id":"a","outcomeType":"MULTIPLE_CHOICE","question":"q"}"""))
-        assertNull(PrognoseWeitere.manifoldMarktText("kein json"))
-        assertTrue(PrognoseWeitere.manifoldListeLesen("""{"message":"An unexpected error occurred."}""").isEmpty())
+        assertNull(PrognoseWeitere.parseManifoldMarket("""{"id":"a","outcomeType":"MULTIPLE_CHOICE","question":"q"}"""))
+        assertNull(PrognoseWeitere.parseManifoldMarket("kein json"))
+        assertTrue(PrognoseWeitere.parseManifoldList("""{"message":"An unexpected error occurred."}""").isEmpty())
         // A foreign link is not taken over
-        val fremd = PrognoseWeitere.manifoldEreignisText("""{"id":"a","outcomeType":"BINARY","question":"q","probability":0.4,"url":"https://example.org/x"}""")!!
+        val fremd = PrognoseWeitere.parseManifoldEvent("""{"id":"a","outcomeType":"BINARY","question":"q","probability":0.4,"url":"https://example.org/x"}""")!!
         assertEquals(PrognoseWeitere.MANIFOLD_SEITE, fremd.link)
     }
 
     @Test
-    fun manifoldVerlauf() {
+    fun fetchManifoldHistory() {
         val t = text("manifold_handel.json")
-        val v = PrognoseWeitere.manifoldVerlaufLesen(t)
+        val v = PrognoseWeitere.parseManifoldHistory(t)
         // Ten trades, one of them a redemption
         assertEquals(9, v.size)
         assertEquals(v.sortedBy { it.first }, v)
         assertEquals(1_794_521_078_120L, v.last().first)
         assertEquals(0.1153, v.last().second, 0.0001)
         assertTrue(v.all { it.second in 0.0..1.0 })
-        assertNull(PrognoseWeitere.manifoldHandelWeiter(t))
-        assertEquals("handel009", PrognoseWeitere.manifoldHandelWeiter(t, voll = 10))
-        assertTrue(PrognoseWeitere.manifoldVerlaufLesen("[]").isEmpty())
+        assertNull(PrognoseWeitere.manifoldTradesNextCursor(t))
+        assertEquals("handel009", PrognoseWeitere.manifoldTradesNextCursor(t, voll = 10))
+        assertTrue(PrognoseWeitere.parseManifoldHistory("[]").isEmpty())
     }
 
     @Test
-    fun ausduennen() {
+    fun thinOut() {
         val p = (0 until 1000).map { it.toLong() to it / 1000.0 }
-        val d = PrognoseWeitere.ausduennen(p, 400)
+        val d = PrognoseWeitere.thinOut(p, 400)
         assertEquals(400, d.size)
         assertEquals(p.first(), d.first())
         assertEquals(p.last(), d.last())
-        assertEquals(p.take(5), PrognoseWeitere.ausduennen(p.take(5), 400))
+        assertEquals(p.take(5), PrognoseWeitere.thinOut(p.take(5), 400))
     }
 
     @Test
-    fun manifoldAdressen() {
+    fun manifoldUrls() {
         assertEquals(
             "https://api.manifold.markets/v0/search-markets?term=&sort=score&filter=open&contractType=BINARY&limit=15&offset=30&topicSlug=economics-default",
-            PrognoseWeitere.manifoldListe("economics-default", 30),
+            PrognoseWeitere.manifoldListUrl("economics-default", 30),
         )
-        assertFalse("topicSlug" in PrognoseWeitere.manifoldListe("", 0))
-        assertTrue(PrognoseWeitere.manifoldSuche("fed & rates").contains("term=fed+%26+rates"))
-        assertEquals("https://api.manifold.markets/v0/bets?contractId=abc&limit=1000&before=x1", PrognoseWeitere.manifoldHandel("abc", "x1"))
+        assertFalse("topicSlug" in PrognoseWeitere.manifoldListUrl("", 0))
+        assertTrue(PrognoseWeitere.manifoldSearchUrl("fed & rates").contains("term=fed+%26+rates"))
+        assertEquals("https://api.manifold.markets/v0/bets?contractId=abc&limit=1000&before=x1", PrognoseWeitere.manifoldTradesUrl("abc", "x1"))
     }
 
     @Test
-    fun metaculusListe() {
-        val s = PrognoseWeitere.metaculusListeLesen(text("metaculus_liste.json"), 0, 20)!!
+    fun metaculusListUrl() {
+        val s = PrognoseWeitere.parseMetaculusList(text("metaculus_liste.json"), 0, 20)!!
         assertEquals("20", s.weiter)
         // A question without an issued forecast, a numeric question without a market
         assertEquals(1, s.verborgen)
@@ -128,60 +128,60 @@ class PrognoseWeitereTest {
         assertEquals(listOf("Company A", "Company B"), gruppe.maerkte.map { it.titel })
         assertEquals(0.8, gruppe.maerkte.first().chance, 1e-9)
         assertFalse(Prognose.Quelle.METACULUS.wettbar)
-        assertNull(PrognoseWeitere.metaculusListeLesen("""{"detail":"Authentication credentials were not provided."}"""))
+        assertNull(PrognoseWeitere.parseMetaculusList("""{"detail":"Authentication credentials were not provided."}"""))
     }
 
     @Test
-    fun metaculusVerlaufUndToken() {
+    fun metaculusHistoryAndToken() {
         val beitrag = text("metaculus_liste.json").let { t ->
             kotlinx.serialization.json.Json.parseToJsonElement(t).let { (it as kotlinx.serialization.json.JsonObject)["results"] as kotlinx.serialization.json.JsonArray }[0].toString()
         }
-        assertNotNull(PrognoseWeitere.metaculusEreignisText(beitrag))
-        val v = PrognoseWeitere.metaculusVerlaufLesen(beitrag, "91001")
+        assertNotNull(PrognoseWeitere.parseMetaculusEvent(beitrag))
+        val v = PrognoseWeitere.parseMetaculusHistory(beitrag, "91001")
         assertEquals(listOf(0.42, 0.58, 0.63), v.map { it.second })
         assertEquals(1_790_000_000_500L, v.first().first)
-        assertTrue(PrognoseWeitere.metaculusVerlaufLesen(beitrag, "1").isEmpty())
+        assertTrue(PrognoseWeitere.parseMetaculusHistory(beitrag, "1").isEmpty())
 
-        assertTrue(PrognoseWeitere.tokenGueltig("0123456789abcdef0123456789abcdef01234567"))
-        assertFalse(PrognoseWeitere.tokenGueltig("kurz"))
-        assertFalse(PrognoseWeitere.tokenGueltig("0123456789abcdef0123\r\nX-Kopf: 1"))
-        assertNull(PrognoseWeitere.metaculusKopf(""))
-        assertEquals("Token 0123456789abcdef0123", PrognoseWeitere.metaculusKopf(" 0123456789abcdef0123 ")!!["Authorization"])
-        assertNull(PrognoseWeitere.metaculusBeitrag("12/../x"))
-        assertEquals("https://www.metaculus.com/api/posts/90001/?with_cp=true&include_cp_history=true", PrognoseWeitere.metaculusBeitrag("90001"))
-        val liste = PrognoseWeitere.metaculusListe("economy-business", 20, 20, "rate cut")
+        assertTrue(PrognoseWeitere.isTokenValid("0123456789abcdef0123456789abcdef01234567"))
+        assertFalse(PrognoseWeitere.isTokenValid("kurz"))
+        assertFalse(PrognoseWeitere.isTokenValid("0123456789abcdef0123\r\nX-Kopf: 1"))
+        assertNull(PrognoseWeitere.metaculusHeaders(""))
+        assertEquals("Token 0123456789abcdef0123", PrognoseWeitere.metaculusHeaders(" 0123456789abcdef0123 ")!!["Authorization"])
+        assertNull(PrognoseWeitere.fetchMetaculusPost("12/../x"))
+        assertEquals("https://www.metaculus.com/api/posts/90001/?with_cp=true&include_cp_history=true", PrognoseWeitere.fetchMetaculusPost("90001"))
+        val liste = PrognoseWeitere.metaculusListUrl("economy-business", 20, 20, "rate cut")
         assertTrue(liste.contains("statuses=open") && liste.contains("with_cp=true") && liste.contains("offset=20"))
         assertTrue(liste.contains("categories=economy-business") && liste.contains("search=rate+cut"))
     }
 
     @Test
-    fun wichtigsteJeQuelle() {
-        val manifold = PrognoseWeitere.manifoldListeLesen(text("manifold_liste.json"), "politics-default")
+    fun topItemsPerSource() {
+        val manifold = PrognoseWeitere.parseManifoldList(text("manifold_liste.json"), "politics-default")
         // Stays: enough volume in mana. Out: too little volume.
-        assertNull(PrognoseAuswahl.grund(PrognoseAuswahl.merkmale(manifold[0], jetzt)))
-        assertEquals(PrognoseAuswahl.Grund.VOLUMEN, PrognoseAuswahl.grund(PrognoseAuswahl.merkmale(manifold[1], jetzt)))
+        assertNull(PrognoseAuswahl.groundFor(PrognoseAuswahl.eventFeatures(manifold[0], jetzt)))
+        assertEquals(PrognoseAuswahl.Grund.VOLUMEN, PrognoseAuswahl.groundFor(PrognoseAuswahl.eventFeatures(manifold[1], jetzt)))
         // Sport via the topic of the query
-        val sport = PrognoseWeitere.manifoldListeLesen(text("manifold_liste.json"), "sports-default")[2]
-        assertEquals(PrognoseAuswahl.Grund.SPORT, PrognoseAuswahl.grund(PrognoseAuswahl.merkmale(sport, jetzt)))
+        val sport = PrognoseWeitere.parseManifoldList(text("manifold_liste.json"), "sports-default")[2]
+        assertEquals(PrognoseAuswahl.Grund.SPORT, PrognoseAuswahl.groundFor(PrognoseAuswahl.eventFeatures(sport, jetzt)))
         // Collective categories without trends and sport
-        val sammel = PrognoseAuswahl.sammelKategorien(PrognoseWeitere.MANIFOLD_KATEGORIEN)
+        val sammel = PrognoseAuswahl.umbrellaCategories(PrognoseWeitere.MANIFOLD_KATEGORIEN)
         assertFalse("sports-default" in sammel || "" in sammel)
         assertTrue("economics-default" in sammel && "geopolitics" in sammel)
         // Metaculus: the number of forecasters instead of volume
-        val meta = PrognoseWeitere.metaculusListeLesen(text("metaculus_liste.json"))!!.ereignisse
-        assertTrue(PrognoseAuswahl.wichtig(meta[0], jetzt))
-        assertEquals(PrognoseAuswahl.Grund.VOLUMEN, PrognoseAuswahl.grund(PrognoseAuswahl.merkmale(meta[0].copy(teilnehmer = 5), jetzt)))
+        val meta = PrognoseWeitere.parseMetaculusList(text("metaculus_liste.json"))!!.ereignisse
+        assertTrue(PrognoseAuswahl.isImportant(meta[0], jetzt))
+        assertEquals(PrognoseAuswahl.Grund.VOLUMEN, PrognoseAuswahl.groundFor(PrognoseAuswahl.eventFeatures(meta[0].copy(teilnehmer = 5), jetzt)))
         // Each source stays separate: same ID, different sources, two entries
-        val gemischt = PrognoseAuswahl.ereignisse(listOf(manifold[0], meta[0].copy(id = manifold[0].id)), jetzt)
+        val gemischt = PrognoseAuswahl.eventList(listOf(manifold[0], meta[0].copy(id = manifold[0].id)), jetzt)
         assertEquals(2, gemischt.size)
         assertEquals(setOf(Prognose.Quelle.MANIFOLD, Prognose.Quelle.METACULUS), gemischt.map { it.quelle }.toSet())
     }
 
     @Test
-    fun kategorienUndTexte() {
-        Prognose.Quelle.entries.forEach { q -> assertTrue(q.name, Prognose.kategorien(q).isNotEmpty()) }
-        assertEquals(PrognoseQuellenTexte.schluessel(true), PrognoseQuellenTexte.schluessel(false))
-        for (k in PrognoseQuellenTexte.schluessel(true)) for (d in listOf(true, false)) {
+    fun categoriesAndTexts() {
+        Prognose.Quelle.entries.forEach { q -> assertTrue(q.name, Prognose.visibleCategories(q).isNotEmpty()) }
+        assertEquals(PrognoseQuellenTexte.keyOf(true), PrognoseQuellenTexte.keyOf(false))
+        for (k in PrognoseQuellenTexte.keyOf(true)) for (d in listOf(true, false)) {
             val t = PrognoseQuellenTexte.text(d, k, listOf("X"))
             // Manifold without suffix (0.79): the label text is deliberately empty there
             if (!k.endsWith(".MANIFOLD")) assertTrue(k, t.isNotBlank())

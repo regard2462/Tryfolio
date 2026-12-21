@@ -11,20 +11,20 @@ object HalterAnzeige {
     // is shown as "below" the smallest place (wert = 10^-stellen, unter = true).
     data class Anteil(val wert: Double, val unter: Boolean)
 
-    fun anteil(p: Double, stellen: Int): Anteil {
+    fun shareOf(p: Double, stellen: Int): Anteil {
         val stufe = 10.0.pow(stellen)
         return if (p > 0 && p * stufe < 0.5) Anteil(1 / stufe, true) else Anteil(p, false)
     }
 
     // Change in the share count from the previous quarter in percent: null if not stated or for NaN/infinity; 0.0 if it
     // is zero when rounded to one decimal place (abs < 0.05), otherwise the value.
-    fun aenderung(a: Double?): Double? =
+    fun changeOf(a: Double?): Double? =
         if (a == null || !a.isFinite()) null else if (abs(a) < 0.05) 0.0 else a
 
     // Type of the list: KEINE without an entry, ZEHN with ten entries (the source names at most ten), otherwise TEIL.
     enum class Liste { KEINE, TEIL, ZEHN }
 
-    fun liste(gezeigt: Int): Liste = when (gezeigt) {
+    fun listOfItems(gezeigt: Int): Liste = when (gezeigt) {
         0 -> Liste.KEINE
         10 -> Liste.ZEHN
         else -> Liste.TEIL

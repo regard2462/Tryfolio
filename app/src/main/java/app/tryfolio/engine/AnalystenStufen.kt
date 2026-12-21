@@ -11,20 +11,20 @@ object AnalystenStufen {
         val aktion: String, val richtung: Int, val ziel: Double, val zielVorher: Double,
     )
 
-    fun neue(symbol: String, urteile: List<Analystenbilanz.Urteil>, jetztMs: Long, tage: Int = TAGE): List<Eintrag> {
+    fun newEntries(symbol: String, urteile: List<Analystenbilanz.Urteil>, jetztMs: Long, tage: Int = TAGE): List<Eintrag> {
         val ab = jetztMs - tage * 86_400_000L
         return urteile.filter { it.zeit in ab..jetztMs }.mapNotNull { u ->
-            val r = Analystenbilanz.richtung(u) ?: return@mapNotNull null
+            val r = Analystenbilanz.directionOf(u) ?: return@mapNotNull null
             Eintrag(symbol, u.haus, u.zeit, u.von, u.nach, u.aktion.lowercase(), r, u.ziel, u.zielVorher)
         }
     }
 
     // Newest first; for equal time by symbol and house
-    fun ordnen(alle: List<Eintrag>): List<Eintrag> =
+    fun putInOrder(alle: List<Eintrag>): List<Eintrag> =
         alle.sortedWith(compareByDescending<Eintrag> { it.zeit }.thenBy { it.symbol }.thenBy { it.haus })
 
-    fun hoch(alle: List<Eintrag>) = alle.count { it.richtung > 0 }
-    fun runter(alle: List<Eintrag>) = alle.count { it.richtung < 0 }
+    fun highOf(alle: List<Eintrag>) = alle.count { it.richtung > 0 }
+    fun downgradeCount(alle: List<Eintrag>) = alle.count { it.richtung < 0 }
 
     // Tool „Neue Analystenstufen“ (0.78): one group per company, time span and filtering selectable.
 
@@ -45,7 +45,7 @@ object AnalystenStufen {
     const val FEHLER_MAX = 5
 
     // Order of the fetches: specifically searched securities, then portfolio and watchlist, then the large securities; each only once.
-    fun auswahl(
+    fun selectionOf(
         gezielt: List<String>, depot: List<String>, watchlist: List<String>, grosse: List<String>, obergrenze: Int = OBERGRENZE,
     ): List<String> =
         (gezielt.distinct().take(GEZIELT_MAX) + (depot + watchlist).distinct().take(EIGENE_MAX) + grosse).distinct().take(obergrenze.coerceAtLeast(0))
@@ -58,40 +58,40 @@ object AnalystenStufen {
     )
 
     // Average of the most recent price targets per house and number of houses with a target.
-    fun zielMittel(eintraege: List<Eintrag>): Pair<Double, Int> {
+    fun meanTarget(eintraege: List<Eintrag>): Pair<Double, Int> {
         val ziele = eintraege.filter { it.ziel > 0 }.groupBy { it.haus.trim() }.values.map { l -> l.maxByOrNull { it.zeit }!!.ziel }
         return if (ziele.isEmpty()) 0.0 to 0 else ziele.average() to ziele.size
     }
 
-    fun gruppe(symbol: String, urteile: List<Analystenbilanz.Urteil>, jetztMs: Long, tage: Int): Gruppe {
-        val e = ordnen(neue(symbol, urteile, jetztMs, tage))
-        val (mittel, zahl) = zielMittel(e)
-        return Gruppe(symbol, e, hoch(e), runter(e), e.firstOrNull()?.zeit ?: 0L, mittel, zahl)
+    fun groupFor(symbol: String, urteile: List<Analystenbilanz.Urteil>, jetztMs: Long, tage: Int): Gruppe {
+        val e = putInOrder(newEntries(symbol, urteile, jetztMs, tage))
+        val (mittel, zahl) = meanTarget(e)
+        return Gruppe(symbol, e, highOf(e), downgradeCount(e), e.firstOrNull()?.zeit ?: 0L, mittel, zahl)
     }
 
     // Groups in the time span, the company with the most recent rating first. erlaubt restricts to portfolio or watchlist
     // (null = all). Companies without a rating in the time span are dropped; those from immer then come first without entries.
-    fun buendeln(
+    fun bundle(
         urteile: Map<String, List<Analystenbilanz.Urteil>>, jetztMs: Long, tage: Int,
         erlaubt: Set<String>? = null, immer: List<String> = emptyList(),
         // The same stock on two trading venues (NVD.DE and NVIDIA) stays one row; known: symbols with names from the catalog take precedence
         gleich: (String, String) -> Boolean = { _, _ -> false }, bekannt: (String) -> Boolean = { true },
     ): List<Gruppe> {
-        val alle = urteile.filterKeys { erlaubt == null || it in erlaubt }.map { (s, u) -> gruppe(s, u, jetztMs, tage) }
+        val alle = urteile.filterKeys { erlaubt == null || it in erlaubt }.map { (s, u) -> groupFor(s, u, jetztMs, tage) }
         val leer = immer.distinct().mapNotNull { s -> alle.firstOrNull { it.symbol == s && it.eintraege.isEmpty() } }
         val voll = alle.filter { it.eintraege.isNotEmpty() }.sortedWith(compareByDescending<Gruppe> { it.juengste }.thenBy { !bekannt(it.symbol) }.thenBy { it.symbol })
         val einzeln = ArrayList<Gruppe>()
         // Even without a known family: the same most recent rating, the same counts and the same average price target are the same data
-        fun selbe(a: Gruppe, b: Gruppe) = a.symbol != b.symbol && a.eintraege.size == b.eintraege.size &&
+        fun isSameGroup(a: Gruppe, b: Gruppe) = a.symbol != b.symbol && a.eintraege.size == b.eintraege.size &&
             (gleich(a.symbol, b.symbol) || (a.zielMittel > 0 && a.juengste == b.juengste && a.zielMittel == b.zielMittel && a.hoch == b.hoch && a.runter == b.runter))
-        for (g in voll) if (einzeln.none { e -> selbe(e, g) }) einzeln += g
+        for (g in voll) if (einzeln.none { e -> isSameGroup(e, g) }) einzeln += g
         return leer + einzeln
     }
 
     // Upgrades and downgrades of all groups (head of the page).
-    fun zaehler(gruppen: List<Gruppe>): Pair<Int, Int> = gruppen.sumOf { it.hoch } to gruppen.sumOf { it.runter }
+    fun upDownCounts(gruppen: List<Gruppe>): Pair<Int, Int> = gruppen.sumOf { it.hoch } to gruppen.sumOf { it.runter }
 
-    fun erlaubt(kreis: Kreis, depot: Collection<String>, watchlist: Collection<String>): Set<String>? = when (kreis) {
+    fun allowed(kreis: Kreis, depot: Collection<String>, watchlist: Collection<String>): Set<String>? = when (kreis) {
         Kreis.ALLE -> null
         Kreis.DEPOT -> depot.toSet()
         Kreis.WATCHLIST -> watchlist.toSet()

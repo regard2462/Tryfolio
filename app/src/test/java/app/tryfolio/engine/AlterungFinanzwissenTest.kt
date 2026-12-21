@@ -14,7 +14,7 @@ class AlterungFinanzwissenTest {
         runCatching { ProcessBuilder(it, "--version").redirectErrorStream(true).start().also { p -> p.inputStream.readBytes(); p.waitFor(20, TimeUnit.SECONDS) }.exitValue() == 0 }.getOrDefault(false)
     }
 
-    private fun lauf(name: String) {
+    private fun runOnce(name: String) {
         val knoten = node()
         assumeTrue("node nicht gefunden", knoten != null)
         val datei = listOf(File("src/test/js/$name"), File("app/src/test/js/$name"), File("../app/src/test/js/$name")).first { it.exists() }
@@ -24,7 +24,7 @@ class AlterungFinanzwissenTest {
         assertTrue(ausgabe, p.exitValue() == 0)
     }
 
-    @Test fun jsZeitreise() = lauf("alterung.test.mjs")
+    @Test fun jsTimeTravel() = runOnce("alterung.test.mjs")
 
-    @Test fun jsRechner() = lauf("rechner.test.mjs")
+    @Test fun jsCalculators() = runOnce("rechner.test.mjs")
 }

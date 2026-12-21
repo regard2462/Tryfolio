@@ -33,9 +33,9 @@ import app.tryfolio.market.LobbyWelt
 // page has the topic „Politik und Behoerden“ (politics and authorities; US stocks), the lobbying is there as one expandable row below
 // lobbying in the USA; otherwise as its own section.
 @Composable
-internal fun LobbyWeltKarte(state: AppState, symbol: String, merker: SeitenMerker? = null) {
-    var eintraege by gemerkt<List<LobbyWelt.Eintrag>>(merker, "lobby/eintraege") { emptyList() }
-    var geladen by gemerkt(merker, "lobby/geladen") { false }
+internal fun LobbyWorldCard(state: AppState, symbol: String, merker: SeitenMerker? = null) {
+    var eintraege by remembered<List<LobbyWelt.Eintrag>>(merker, "lobby/eintraege") { emptyList() }
+    var geladen by remembered(merker, "lobby/geladen") { false }
     LaunchedEffect(symbol) {
         // Already read (page's memo): fetch nothing anew when scrolling back
         if (geladen) return@LaunchedEffect
@@ -46,12 +46,12 @@ internal fun LobbyWeltKarte(state: AppState, symbol: String, merker: SeitenMerke
         geladen = true
     }
     if (eintraege.isEmpty()) {
-        ModellAusgabe(merker, "lobby", null)
+        ModelOutput(merker, "lobby", null)
         return
     }
     val uri = appLinks()
-    val offen = gemerkt(merker, "lobby/offen") { emptySet<String>() }
-    QuellenMelden(*eintraege.map { it.l }.distinct().mapNotNull { l ->
+    val offen = remembered(merker, "lobby/offen") { emptySet<String>() }
+    ReportSources(*eintraege.map { it.l }.distinct().mapNotNull { l ->
         when (l) {
             "EU" -> QuelleLink("EU Transparency Register", "https://transparency-register.europa.eu")
             "DE" -> QuelleLink("Lobbyregister Bundestag", "https://www.lobbyregister.bundestag.de")
@@ -60,49 +60,49 @@ internal fun LobbyWeltKarte(state: AppState, symbol: String, merker: SeitenMerke
         }
     }.toTypedArray())
     val beiBehoerden = merker?.zustand<ListenModell?>("modell/beh") { null }?.value != null
-    val modell = remember(eintraege, merker, beiBehoerden) { if (beiBehoerden) lobbyZeileModell(eintraege, offen, uri) else lobbyModell(eintraege, offen, uri) }
-    ModellAusgabe(merker, "lobby", modell)
+    val modell = remember(eintraege, merker, beiBehoerden) { if (beiBehoerden) lobbyRowModel(eintraege, offen, uri) else lobbyListModel(eintraege, offen, uri) }
+    ModelOutput(merker, "lobby", modell)
 }
 
-internal fun LazyListScope.lobbyAbschnitt(merker: SeitenMerker) {
-    listenAbschnitt(merker, "lobby")
+internal fun LazyListScope.lobbySection(merker: SeitenMerker) {
+    listSection(merker, "lobby")
 }
 
-private fun betrag(v: Long) = Fmt.mitSymbol(Fmt.compact(v.toDouble()), Derivatives.currencySymbol("EUR"))
+private fun amountFor(v: Long) = Fmt.textWithSymbol(Fmt.compact(v.toDouble()), Derivatives.currencySymbol("EUR"))
 
 // Reported annual expenditure of a register: range, lower bound or dash.
-private fun aufwand(e: LobbyWelt.Eintrag): String = when {
-    e.von != null && e.bis != null -> LobbyWelt.spanne(betrag(e.von), betrag(e.bis)) ?: S.lwSpanne(betrag(e.von), betrag(e.bis))
-    e.von != null -> S.lwAb(betrag(e.von))
+private fun lobbySpendText(e: LobbyWelt.Eintrag): String = when {
+    e.von != null && e.bis != null -> LobbyWelt.spreadOf(amountFor(e.von), amountFor(e.bis)) ?: S.lwRange(amountFor(e.von), amountFor(e.bis))
+    e.von != null -> S.lwFrom(amountFor(e.von))
     else -> "–"
 }
 
 // Details of a register entry: name, reporting year, full-time positions, activities, topics and the link.
 @Composable
-private fun RegisterEinzelheiten(e: LobbyWelt.Eintrag, uri: androidx.compose.ui.platform.UriHandler) {
+private fun RegisterDetails(e: LobbyWelt.Eintrag, uri: androidx.compose.ui.platform.UriHandler) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     val zeilen = listOfNotNull(
         e.n.takeIf { it.isNotBlank() },
         e.j.takeIf { it.contains('/') }?.let { j ->
-            fun tag(iso: String) = app.tryfolio.market.Politik.tag(iso).takeIf { it > 0 }?.let { Fmt.date(it) } ?: iso
-            S.lwJahr(tag(j.substringBefore('/')), tag(j.substringAfter('/')))
+            fun dayOf(iso: String) = app.tryfolio.market.Politik.dayOf(iso).takeIf { it > 0 }?.let { Fmt.date(it) } ?: iso
+            S.lwYearRange(dayOf(j.substringBefore('/')), dayOf(j.substringAfter('/')))
         },
         e.fte?.let { S.lwFte(Fmt.num(it, 1)) },
-        e.taetigkeiten?.let { S.lwTaetigkeiten(it) },
-        e.themen.takeIf { it.isNotEmpty() }?.let { S.lwThemen(it.take(6).joinToString(", ")) },
+        e.taetigkeiten?.let { S.lwActivities(it) },
+        e.themen.takeIf { it.isNotEmpty() }?.let { S.lwTopics(it.take(6).joinToString(", ")) },
     )
     zeilen.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(top = 2.dp)) }
     if (e.q.isNotBlank()) {
         Text(
             S.lwEintrag, style = MaterialTheme.typography.bodySmall, color = LocalSignal.current.link,
-            modifier = Modifier.padding(top = 4.dp).textKlick(0.dp) { runCatching { uri.openUri(e.q) } },
+            modifier = Modifier.padding(top = 4.dp).textClick(0.dp) { runCatching { uri.openUri(e.q) } },
         )
     }
 }
 
 // A row in the „Politik und Behoerden“ topic, built like its rows: label, annual expenditure of the first
 // register, expanded per register the expenditure with the details.
-private fun lobbyZeileModell(eintraege: List<LobbyWelt.Eintrag>, offen: androidx.compose.runtime.MutableState<Set<String>>, uri: androidx.compose.ui.platform.UriHandler): ListenModell =
+private fun lobbyRowModel(eintraege: List<LobbyWelt.Eintrag>, offen: androidx.compose.runtime.MutableState<Set<String>>, uri: androidx.compose.ui.platform.UriHandler): ListenModell =
     ListenModell(
         titel = "", gross = true, kern = null, immerOffen = true,
         zeilen = listOf(ZeilenDaten("europa") {
@@ -110,42 +110,42 @@ private fun lobbyZeileModell(eintraege: List<LobbyWelt.Eintrag>, offen: androidx
             Column(Modifier.fillMaxWidth().clickable { offen.value = if (auf) offen.value - "europa" else offen.value + "europa" }.padding(horizontal = 20.dp, vertical = 7.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(S.lwTitel, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                    Text(aufwand(eintraege.first()), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+                    Text(lobbySpendText(eintraege.first()), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
                     Spacer(Modifier.width(6.dp))
-                    AufklappPfeil(auf)
+                    ExpandArrow(auf)
                 }
                 if (auf) Column(Modifier.padding(top = 4.dp)) {
                     eintraege.forEach { e ->
                         Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(S.lwRegister(e.l), style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
                             Spacer(Modifier.width(12.dp))
-                            Text(aufwand(e), style = MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false)
+                            Text(lobbySpendText(e), style = MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false)
                         }
-                        RegisterEinzelheiten(e, uri)
+                        RegisterDetails(e, uri)
                     }
-                    HinweisInfo(S.lwHinweis, modifier = Modifier.padding(top = 6.dp))
+                    NoteInfo(S.lwHinweis, modifier = Modifier.padding(top = 6.dp))
                 }
             }
         }),
     )
 
-private fun lobbyModell(eintraege: List<LobbyWelt.Eintrag>, offen: androidx.compose.runtime.MutableState<Set<String>>, uri: androidx.compose.ui.platform.UriHandler): ListenModell {
+private fun lobbyListModel(eintraege: List<LobbyWelt.Eintrag>, offen: androidx.compose.runtime.MutableState<Set<String>>, uri: androidx.compose.ui.platform.UriHandler): ListenModell {
     return ListenModell(
         titel = S.lwTitel, gross = true, kern = null, immerOffen = true, info = S.lwHinweis,
         zeilen = eintraege.mapIndexed { zi, e ->
             ZeilenDaten(e.l) {
                 val grau = MaterialTheme.colorScheme.onSurfaceVariant
                 val auf = e.l in offen.value
-                MitTrenner(zi > 0) { Column(Modifier.fillMaxWidth().clickable { offen.value = if (e.l in offen.value) offen.value - e.l else offen.value + e.l }.padding(horizontal = 20.dp, vertical = 8.dp)) {
+                WithDivider(zi > 0) { Column(Modifier.fillMaxWidth().clickable { offen.value = if (e.l in offen.value) offen.value - e.l else offen.value + e.l }.padding(horizontal = 20.dp, vertical = 8.dp)) {
                     // Register on the left, amount on the right in the same row; the amount does not wrap
                     Row(Modifier.fillMaxWidth().heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(S.lwRegister(e.l), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                         Spacer(Modifier.width(12.dp))
-                        Text(aufwand(e), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+                        Text(lobbySpendText(e), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
                         Spacer(Modifier.width(8.dp))
-                        AufklappPfeil(auf)
+                        ExpandArrow(auf)
                     }
-                    if (auf) RegisterEinzelheiten(e, uri)
+                    if (auf) RegisterDetails(e, uri)
                 } }
             }
         },

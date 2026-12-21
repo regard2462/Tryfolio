@@ -13,14 +13,14 @@ object Gewinnueberraschung {
 
     // deviation in percent of the expectation, relative to its absolute value (from -0.10 to -0.05 is +50 %); null without both
     // values or with an expectation of 0.
-    fun abweichung(ist: Double?, erwartet: Double?): Double? {
+    fun deviationFromEstimate(ist: Double?, erwartet: Double?): Double? {
         if (ist == null || erwartet == null || erwartet == 0.0 || !erwartet.isFinite() || !ist.isFinite()) return null
         return (ist - erwartet) / abs(erwartet) * 100.0
     }
 
     // actual and expectation are in the same unit (876): a factor above three with a difference of more than one dollar indicates
     // different units (share versus depositary receipt, national currency versus dollar), then no comparison is shown.
-    fun vergleichbar(ist: Double?, erwartet: Double?): Boolean {
+    fun isComparable(ist: Double?, erwartet: Double?): Boolean {
         if (ist == null || erwartet == null || !ist.isFinite() || !erwartet.isFinite()) return true
         if (abs(ist - erwartet) <= 1.0) return true
         if (ist == 0.0 || erwartet == 0.0 || (ist > 0) != (erwartet > 0)) return true
@@ -33,35 +33,35 @@ object Gewinnueberraschung {
 
     // A percentage says something if actual and expectation have the same sign and the expectation is not near zero.
     // Otherwise the difference is shown in the currency (from -0.002 to -0.21 is -9,700 %, from 0.30 to -0.05 is -117 %).
-    fun prozentSinnvoll(ist: Double?, erwartet: Double?): Boolean {
-        val a = abweichung(ist, erwartet) ?: return false
+    fun isPercentMeaningful(ist: Double?, erwartet: Double?): Boolean {
+        val a = deviationFromEstimate(ist, erwartet) ?: return false
         if (ist == null || erwartet == null) return false
         if (ist != 0.0 && (ist > 0) != (erwartet > 0)) return false
         return abs(a) <= MAX_PROZENT
     }
 
-    fun urteil(abweichung: Double): Urteil = when {
+    fun verdictOf(abweichung: Double): Urteil = when {
         abweichung > SCHWELLE -> Urteil.UEBERTROFFEN
         abweichung < -SCHWELLE -> Urteil.VERFEHLT
         else -> Urteil.WIE_ERWARTET
     }
 
-    fun urteil(ist: Double?, erwartet: Double?): Urteil? = abweichung(ist, erwartet)?.let(::urteil)
+    fun verdictOf(ist: Double?, erwartet: Double?): Urteil? = deviationFromEstimate(ist, erwartet)?.let(::verdictOf)
 
     // a reported quarter: ende as "yyyy-MM-dd"; missing values are null, never 0.
     data class Quartal(val ende: String, val ist: Double?, val erwartet: Double?) {
-        val abweichung: Double? get() = abweichung(ist, erwartet)
+        val abweichung: Double? get() = deviationFromEstimate(ist, erwartet)
     }
 
     // quarters with both values, as tables and counts need them.
-    fun vollstaendig(q: List<Quartal>): List<Quartal> = q.filter { it.ist != null && it.erwartet != null }
+    fun isFactorDataComplete(q: List<Quartal>): List<Quartal> = q.filter { it.ist != null && it.erwartet != null }
 
     // uebertroffen (beaten) and verfehlt (missed) count only beyond the threshold; gezaehlt: quarters with a usable expectation.
     data class Bilanz(val uebertroffen: Int, val verfehlt: Int, val gezaehlt: Int)
 
     // paare: reported and expected per quarter, oldest first; the last anzahl are evaluated.
-    fun bilanz(paare: List<Pair<Double, Double>>, anzahl: Int = 4): Bilanz {
-        val urteile = paare.takeLast(anzahl).mapNotNull { urteil(it.first, it.second) }
+    fun balanceOf(paare: List<Pair<Double, Double>>, anzahl: Int = 4): Bilanz {
+        val urteile = paare.takeLast(anzahl).mapNotNull { verdictOf(it.first, it.second) }
         return Bilanz(urteile.count { it == Urteil.UEBERTROFFEN }, urteile.count { it == Urteil.VERFEHLT }, urteile.size)
     }
 }
@@ -72,11 +72,11 @@ object Zahlentermine {
     private const val TAG_MS = 86_400_000L
 
     // a date is listed among the upcoming ones as long as it is no more than one day past (like ex-date and payment date).
-    fun anstehend(termin: Long, jetzt: Long): Boolean = termin > jetzt - TAG_MS
+    fun isUpcoming(termin: Long, jetzt: Long): Boolean = termin > jetzt - TAG_MS
 
     // publication day for a quarter end (both days since 1970): the first known date lying up to
     // 120 days after the quarter end; null if none fits.
-    fun veroeffentlicht(quartalsende: Long, termine: List<Long>): Long? =
+    fun publicationDateFor(quartalsende: Long, termine: List<Long>): Long? =
         termine.filter { it - quartalsende in 1..120 }.minOrNull()
 
     // up to this many days after the quarter end a past date counts as the publication of this quarter;
@@ -86,16 +86,16 @@ object Zahlentermine {
     // a date is upcoming as in anstehend(termin, jetzt), unless it is already past and the figures are available:
     // a reported publication day (meldetage) or a quarter that ended shortly before the date (quartalsenden).
     // All days as days since 1970 (terminTag is the day of the date).
-    fun anstehend(termin: Long, jetzt: Long, terminTag: Long, meldetage: List<Long>, quartalsenden: List<Long>): Boolean {
-        if (!anstehend(termin, jetzt)) return false
+    fun isUpcoming(termin: Long, jetzt: Long, terminTag: Long, meldetage: List<Long>, quartalsenden: List<Long>): Boolean {
+        if (!isUpcoming(termin, jetzt)) return false
         if (termin > jetzt) return true
         return terminTag !in meldetage && quartalsenden.none { terminTag - it in 1..FRIST_TAGE }
     }
 
     // quarter ends that share a publication day with a later quarter: there the day belongs to the
     // quarter that ended closest before it (two figures on the same day are one date, not two).
-    fun verdraengt(quartalsenden: List<Long>, termine: List<Long>): Set<Long> =
-        quartalsenden.distinct().mapNotNull { e -> veroeffentlicht(e, termine)?.let { it to e } }
+    fun displacedQuarters(quartalsenden: List<Long>, termine: List<Long>): Set<Long> =
+        quartalsenden.distinct().mapNotNull { e -> publicationDateFor(e, termine)?.let { it to e } }
             .groupBy({ it.first }, { it.second })
             .values.flatMap { g -> val bester = g.max(); g.filter { it != bester } }.toSet()
 }

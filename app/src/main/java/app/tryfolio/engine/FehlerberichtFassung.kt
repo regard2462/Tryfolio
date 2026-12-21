@@ -7,7 +7,7 @@ import app.tryfolio.data.Settings
 object FehlerberichtFassung {
     const val APP_NAME = "Tryfolio"
 
-    fun geheimeWerte(s: Settings): List<String> = listOf(
+    fun secretValues(s: Settings): List<String> = listOf(
         s.ownerName, s.taxId, s.keyGuardian, s.keyFinnhub, s.keyAlphaVantage, s.keyDeepl, s.keyFec, s.keyUspto, s.keyDol,
         s.keyAgsi, s.keyDart, s.keyEntsoe, s.keyMetaculus, s.polyAdresse, s.secKontakt, s.keyRedditId, s.keyRedditSecret,
         s.keyCourtListener, s.keyFinraId, s.keyFinraSecret, s.keyEodhd, s.keyFmp, s.keyMassive, s.keyTiingo, s.keyTwelveData,

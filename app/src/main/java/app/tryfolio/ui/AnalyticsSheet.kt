@@ -1,6 +1,6 @@
 package app.tryfolio.ui
 
-import app.tryfolio.plattform.mausWischen
+import app.tryfolio.plattform.mouseSwipe
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -84,7 +84,7 @@ fun AnalyticsSheet(
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = blattZustand(sofort),
+        sheetState = sheetStateFor(sofort),
         containerColor = MaterialTheme.colorScheme.background,
         shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet),
     ) {
@@ -96,13 +96,13 @@ fun AnalyticsSheet(
 const val WERKZEUG_VERLAUF = "VERLAUF"
 
 // Image of the Analytics sheet below a page opened from it. When swiping the page away, the sheet it goes back to
-// appears below it, not the portfolio (see BlattBild).
+// appears below it, not the portfolio (see SheetSnapshot).
 @Composable
-fun ColumnScope.AnalyticsBild(state: AppState, seite: Int, werkzeug: String?) {
+fun ColumnScope.AnalyticsPage(state: AppState, seite: Int, werkzeug: String?) {
     val tool = werkzeug?.let { w -> PortfolioTool.entries.firstOrNull { it.name == w } }
     when {
-        werkzeug == WERKZEUG_VERLAUF -> DepotVerlaufScreen(state, onBack = {}, onOpen = {}, imBlatt = true)
-        tool != null -> PortfolioToolInhalt(state, tool, onOpen = {})
+        werkzeug == WERKZEUG_VERLAUF -> PortfolioHistoryScreen(state, onBack = {}, onOpen = {}, imBlatt = true)
+        tool != null -> PortfolioToolContent(state, tool, onOpen = {})
         else -> AnalyticsContent(state, onOpen = {}, modifier = Modifier, seite = seite)
     }
 }
@@ -117,10 +117,10 @@ private fun AnalyticsContent(
     werkzeug: String? = null,
     onWerkzeug: (String?) -> Unit = {},
     sofort: Boolean = false,
-) = ProvideBetraegeVerdeckt(state) { AnalyticsInhalt(state, onOpen, modifier, seite, onSeite, werkzeug, onWerkzeug, sofort) }
+) = ProvideHiddenAmounts(state) { AnalyticsBody(state, onOpen, modifier, seite, onSeite, werkzeug, onWerkzeug, sofort) }
 
 @Composable
-private fun AnalyticsInhalt(
+private fun AnalyticsBody(
     state: AppState,
     onOpen: (String) -> Unit,
     modifier: Modifier,
@@ -131,8 +131,8 @@ private fun AnalyticsInhalt(
     sofort: Boolean,
 ) {
     // Within LocalFremdesDepot (watchlist as portfolio), Analytics computes with this portfolio
-    val valuation = depotBewertung(state)
-    val account = depotKonto(state)
+    val valuation = portfolioValuation(state)
+    val account = portfolioAccount(state)
     val fremdDepot = LocalFremdesDepot.current != null
     val pager = rememberPagerState(initialPage = seite.coerceIn(0, 2)) { 3 }
     LaunchedEffect(pager) { snapshotFlow { pager.currentPage }.collect { onSeite(it) } }
@@ -143,7 +143,7 @@ private fun AnalyticsInhalt(
     val verlauf = werkzeug == WERKZEUG_VERLAUF
     val scope = rememberCoroutineScope()
     // Sorting and scroll position stay when the sheet comes back after an opened page
-    var sort by rememberMerk("analytics", "sort", SortBy.VALUE)
+    var sort by rememberSheetValue("analytics", "sort", SortBy.VALUE)
     val total = valuation.securities
     // Shares refer to the invested volume (sum of the amounts). Sold options have their own piece in the
     // ring, their share carries a minus like their value.
@@ -173,14 +173,14 @@ private fun AnalyticsInhalt(
     // The value from Portfolio Performance in the period Max, as in the widget (AppState.maxRueckgang).
     // Until the calculation from the curve is there, no placeholder from the recorded history (which briefly showed a
     // completely different value, e.g. -10,70 % instead of -0,12 %), but a dash
-    var drawdown by remember { mutableStateOf<Double?>(state.rueckgangStand(account)) }
+    var drawdown by remember { mutableStateOf<Double?>(state.cachedDrawdown(account)) }
     LaunchedEffect(account.transactions.size, account.positions.size, account.history.size.coerceAtMost(1)) {
-        drawdown = state.maxRueckgang()
+        drawdown = state.maxPortfolioDrawdown()
         // If the prices are still missing, compute again after a pause (up to three times) instead of showing a different value
         var versuche = 0
         while (drawdown == null && versuche < 3) {
             kotlinx.coroutines.delay(6_000L)
-            drawdown = state.maxRueckgang()
+            drawdown = state.maxPortfolioDrawdown()
             versuche++
         }
     }
@@ -202,7 +202,7 @@ private fun AnalyticsInhalt(
                 ),
             ) {
                 Text(S.analytics, style = MaterialTheme.typography.headlineLarge)
-                if (state.widgetAnheftbar) KategorieMenue(state, app.tryfolio.data.WidgetKarten.ANALYTICS, widgetMenue) { widgetMenue = false }
+                if (state.widgetAnheftbar) CategoryMenu(state, app.tryfolio.data.WidgetKarten.ANALYTICS, widgetMenue) { widgetMenue = false }
             }
             val pos = (pager.currentPage + pager.currentPageOffsetFraction).coerceIn(0f, 2f)
             // The pill (clip) lies around the word with its own inner padding; without it the round corners cut off the ends of the letters
@@ -210,23 +210,23 @@ private fun AnalyticsInhalt(
                 listOf(S.assets, S.positions, S.toolsTitle).forEachIndexed { i, label ->
                     val active = MaterialTheme.colorScheme.onSurface
                     val inactive = MaterialTheme.colorScheme.onSurfaceVariant
-                    WidgetLangDruck(state, app.tryfolio.data.WidgetVorgabe.Vorgabe(app.tryfolio.data.WidgetKarten.ANALYTICS)) {
+                    WidgetLongPress(state, app.tryfolio.data.WidgetVorgabe.Vorgabe(app.tryfolio.data.WidgetKarten.ANALYTICS)) {
                         Text(
                             label, style = MaterialTheme.typography.titleMedium,
                             color = lerp(inactive, active, (1f - kotlin.math.abs(pos - i)).coerceIn(0f, 1f)),
                             maxLines = 1, softWrap = false,
-                            modifier = Modifier.textKlick(10.dp) { scope.launch { pager.animateScrollToPage(i) } }.padding(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier.textClick(10.dp) { scope.launch { pager.animateScrollToPage(i) } }.padding(horizontal = 10.dp, vertical = 6.dp),
                         )
                     }
                 }
             }
-            HorizontalPager(state = pager, beyondViewportPageCount = 2, modifier = Modifier.fillMaxWidth().weight(1f, fill = false).mausWischen(pager).then(modifier)) { page ->
+            HorizontalPager(state = pager, beyondViewportPageCount = 2, modifier = Modifier.fillMaxWidth().weight(1f, fill = false).mouseSwipe(pager).then(modifier)) { page ->
                 val assetsPage = page == 0
                 if (page == 2) {
-                    LazyColumn(Modifier.fillMaxSize(), state = rememberMerkListe("analytics", "seite2")) {
+                    LazyColumn(Modifier.fillMaxSize(), state = rememberSheetListState("analytics", "seite2")) {
                         // With an imagined portfolio (watchlist) only the tools that compute for other people's portfolios
                         if (fremdDepot) item {
-                            Column { personenZeilen().forEach { (titel, unter, start) -> NavRow(titel, unter) { buendelNeuOeffnen(start.name); onWerkzeug(start.name) } } }
+                            Column { personToolRows().forEach { (titel, unter, start) -> NavRow(titel, unter) { reopenBundle(start.name); onWerkzeug(start.name) } } }
                         } else item {
                             PortfolioToolsList(
                                 state, onDepotVerlauf = { onWerkzeug(WERKZEUG_VERLAUF) },
@@ -238,7 +238,7 @@ private fun AnalyticsInhalt(
                     }
                     return@HorizontalPager
                 }
-                LazyColumn(Modifier.fillMaxSize(), state = rememberMerkListe("analytics", "seite$page")) {
+                LazyColumn(Modifier.fillMaxSize(), state = rememberSheetListState("analytics", "seite$page")) {
                     item {
                         Spacer(Modifier.height(20.dp))
                         val slices = if (assetsPage) classes.map { klassenVolumen[it.first] ?: 0.0 } else positions.map { kotlin.math.abs(it.value) }
@@ -246,14 +246,14 @@ private fun AnalyticsInhalt(
                         Box(Modifier.fillMaxWidth().height(230.dp), contentAlignment = Alignment.Center) {
                             Donut(slices, farben, Modifier.size(210.dp))
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(verdecktMoney(total), style = MaterialTheme.typography.headlineSmall)
+                                Text(maskedMoney(total), style = MaterialTheme.typography.headlineSmall)
                                 Text(S.total, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
                     // Portfolio profile directly below the ring, only on the assets page
                     if (assetsPage) item(key = "depotprofil", contentType = "depotprofil") {
-                        DepotProfilKarte(state, valuation, account, onOpen) { w -> buendelNeuOeffnen(w); onWerkzeug(w) }
+                        PortfolioProfileCard(state, valuation, account, onOpen) { w -> reopenBundle(w); onWerkzeug(w) }
                     }
                     item {
                         // The sorting applies only to the positions, the asset classes are always ordered by size
@@ -268,12 +268,12 @@ private fun AnalyticsInhalt(
                     if (assetsPage) {
                         itemsIndexed(classes, key = { _, k -> "klasse-" + k.first }, contentType = { _, _ -> "klasse" }) { zi, (key, value) ->
                             val i = classes.indexOfFirst { it.first == key }
-                            MitTrenner(zi > 0) { BreakdownRow(color = palette[i % palette.size], title = S.assetClass(key), subtitle = verdecktMoney(value), share = if (brutto > 0) (klassenVolumen[key] ?: 0.0) / brutto * 100 * (if (value < 0) -1 else 1) else 0.0) }
+                            WithDivider(zi > 0) { BreakdownRow(color = palette[i % palette.size], title = S.assetClass(key), subtitle = maskedMoney(value), share = if (brutto > 0) (klassenVolumen[key] ?: 0.0) / brutto * 100 * (if (value < 0) -1 else 1) else 0.0) }
                         }
                     } else {
                         itemsIndexed(positions, key = { _, it -> it.key }, contentType = { _, _ -> "position" }) { zi, vp ->
-                            MitTrenner(zi > 0) { BreakdownRow(
-                                color = farbeVon[vp.key] ?: palette[0], title = positionsName(vp.position), subtitle = verdecktMoney(vp.value),
+                            WithDivider(zi > 0) { BreakdownRow(
+                                color = farbeVon[vp.key] ?: palette[0], title = positionDisplayName(vp.position), subtitle = maskedMoney(vp.value),
                                 share = if (brutto > 0) vp.value / brutto * 100 else 0.0,
                                 change = if (sort == SortBy.PROFIT) vp.profitPct else null,
                                 logo = vp.position.symbol,
@@ -288,19 +288,19 @@ private fun AnalyticsInhalt(
                         val signal = LocalSignal.current
                         val gewinn = valuation.positions.sumOf { it.profit }
                         KeyValueRow(
-                            S.resultSinceBuy, verdecktSignedMoney(gewinn), valueColor = signal.forChange(gewinn),
+                            S.resultSinceBuy, maskedSignedMoney(gewinn), valueColor = signal.forChange(gewinn),
                             hint = Fmt.signedPct(einsatz.takeIf { it > 0 }?.let { gewinn / it * 100 } ?: 0.0) + " " + app.tryfolio.i18n.Runde6Texte.t("ergebnis.einstand"),
                         )
                         val rueck = drawdown
-                        if (!fremdDepot) KeyValueRow(S.maxDrawdown, if (rueck == null) "–" else Fmt.signedPct(-abs(rueck)), valueColor = if (rueck != null && rueck != 0.0) signal.down else null, onClick = { buendelNeuOeffnen(PortfolioTool.PERFORMANCE.name); onWerkzeug(PortfolioTool.PERFORMANCE.name) })
+                        if (!fremdDepot) KeyValueRow(S.maxDrawdown, if (rueck == null) "–" else Fmt.signedPct(-abs(rueck)), valueColor = if (rueck != null && rueck != 0.0) signal.down else null, onClick = { reopenBundle(PortfolioTool.PERFORMANCE.name); onWerkzeug(PortfolioTool.PERFORMANCE.name) })
                         // Computed from: if the oldest bookings are missing or the portfolio is young (under 30 days), the start of the calculation is shown
-                        app.tryfolio.engine.Runde9bLogik.rechenBeginn(
-                            app.tryfolio.engine.Rueckgang.unvollstaendigAb(account), app.tryfolio.engine.Trading.firstPurchase(account), System.currentTimeMillis(),
+                        app.tryfolio.engine.Runde9bLogik.calculationStart(
+                            app.tryfolio.engine.Rueckgang.incompleteSince(account), app.tryfolio.engine.Trading.firstPurchase(account), System.currentTimeMillis(),
                         )?.let {
                             Text(S.maxDrawdownAb(Fmt.date(it)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 20.dp))
                         }
-                        positions.maxByOrNull { it.value }?.let { NamenWertZeile(S.largestPosition, positionsKandidaten(it.position.symbol, it.position.name), Fmt.pct(if (brutto > 0) it.value / brutto * 100 else 0.0)) }
+                        positions.maxByOrNull { it.value }?.let { NamesValueRow(S.largestPosition, positionCandidates(it.position.symbol, it.position.name), Fmt.pct(if (brutto > 0) it.value / brutto * 100 else 0.0)) }
                         KeyValueRow(S.assetClasses, classes.size.toString())
                         Spacer(Modifier.height(40.dp))
                     }
@@ -309,8 +309,8 @@ private fun AnalyticsInhalt(
         }
     }
     // The tool stays remembered and comes back with Analytics after going back
-    tool?.let { t -> PortfolioToolSheet(state, t, onDismiss = { BlattMerker.vergessen("analytics-werkzeug-" + t.name); onWerkzeug(null) }, onOpen = onOpen, sofort = sofort, merk = "analytics-werkzeug-" + t.name) }
-    if (verlauf) DepotVerlaufBlatt(state, onDismiss = { BlattMerker.vergessen("analytics-verlauf"); onWerkzeug(null) }, onOpen = onOpen, sofort = sofort)
+    tool?.let { t -> PortfolioToolSheet(state, t, onDismiss = { BlattMerker.forgetAll("analytics-werkzeug-" + t.name); onWerkzeug(null) }, onOpen = onOpen, sofort = sofort, merk = "analytics-werkzeug-" + t.name) }
+    if (verlauf) PortfolioHistorySheet(state, onDismiss = { BlattMerker.forgetAll("analytics-verlauf"); onWerkzeug(null) }, onOpen = onOpen, sofort = sofort)
 }
 
 internal fun classOf(vp: ValuedPosition): String = when {
@@ -359,9 +359,9 @@ private fun BreakdownRow(color: Color, title: String, subtitle: String, share: D
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (logo != null) { Box(Modifier.size(8.dp).clip(CircleShape).background(color)); Spacer(Modifier.width(6.dp)) }
                 // Always one line, long names shortened
-                NamenText(title, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleSmall)
+                NameText(title, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleSmall)
             }
-            PunktText(subtitle)
+            DotSeparatedText(subtitle)
         }
         if (change != null) MetricValue(change, Fmt.pct(abs(change)))
         // Sold options are an obligation: share with a minus like their value

@@ -6,18 +6,18 @@ import app.tryfolio.data.WidgetDaten
 object Widgets {
     val verfuegbar: Boolean = false
 
-    fun aktualisieren(daten: WidgetDaten) {}
+    fun refreshIt(daten: WidgetDaten) {}
 
-    fun vorhanden(): Boolean = false
+    fun isAvailableNow(): Boolean = false
 
-    fun einzelSymbole(): List<String> = emptyList()
+    fun singleWidgetSymbols(): List<String> = emptyList()
 
-    fun einzelAnheften(symbol: String): Boolean = false
+    fun pinSingleStock(symbol: String): Boolean = false
 
     // Create a widget for a category of the app; never without widgets.
-    fun anheften(art: String, einstellung: Map<String, String> = emptyMap()): Boolean = false
+    fun pinWidget(art: String, einstellung: Map<String, String> = emptyMap()): Boolean = false
 
-    fun kartenSchluessel(): Set<String> = emptySet()
+    fun cardKeys(): Set<String> = emptySet()
 
     const val ART_DEPOT = "depot"
     const val ART_WERTE = "werte"
@@ -29,20 +29,20 @@ object Widgets {
     const val ART_HEATMAP = "heatmap"
     const val ART_GLOBUS = "globus"
 
-    fun arten(): Set<String> = emptySet()
+    fun kindsOf(): Set<String> = emptySet()
 
-    fun listenSymbole(): List<String> = emptyList()
+    fun listWidgetSymbols(): List<String> = emptyList()
 
     // Sparklines of the securities widgets exist only on Android.
-    fun sparlinieAn(): Boolean = false
+    fun isSparklineOn(): Boolean = false
 
-    fun newsArten(): Set<String> = emptySet()
+    fun newsKinds(): Set<String> = emptySet()
 
-    fun barometerGewaehlt(schluessel: String): Boolean = false
+    fun isBarometerChosen(schluessel: String): Boolean = false
 
-    fun depotZeitraeume(): Set<String> = emptySet()
+    fun portfolioPeriods(): Set<String> = emptySet()
 
-    fun heatmapAuswahl(): List<Pair<String, Int>> = emptyList()
+    fun heatmapSelection(): List<Pair<String, Int>> = emptyList()
 
-    fun globusModi(): Set<String> = emptySet()
+    fun globeModes(): Set<String> = emptySet()
 }

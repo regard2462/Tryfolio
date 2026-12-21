@@ -69,7 +69,7 @@ object Rohstoffprofil {
 
     private class E(val id: String, val verwendung: String?, val weg: Weg?)
 
-    private fun eintraege(text: String): List<E> = text.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.map { t ->
+    private fun listEntries(text: String): List<E> = text.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.map { t ->
         val p = t.split(':')
         E(p[0], p.getOrNull(1)?.takeIf { it.isNotEmpty() && it != "-" }, when (p.getOrNull(2)) {
             "E" -> Weg.EIGEN; "Z" -> Weg.ZULIEFERER; "F" -> Weg.FERTIGER; "P" -> Weg.PRODUKT; else -> null
@@ -188,7 +188,7 @@ BAU_GROSS = EISENERZ:STAHL:Z KUPFER:KABEL:Z ALUMINIUM:LEICHTBAU:Z
 HAUSBAU = KUPFER:KABEL:Z ALUMINIUM:LEICHTBAU:Z
 FAHRRAD = ALUMINIUM:LEICHTBAU:E
 """.trim().lines().filter { it.contains('=') }.associate { z ->
-        z.substringBefore('=').trim() to eintraege(z.substringAfter('=').trim())
+        z.substringBefore('=').trim() to listEntries(z.substringAfter('=').trim())
     }
 
     // ------------------------------------------------------------------ Companies
@@ -374,7 +374,7 @@ LITHIUMCHEMIE: lithium
     }
 
     // "gold" is listed above under KEINE only as a warning against misses; gold miners have their own profile
-    private fun industrie(name: String): Industrie? {
+    private fun commodityIndustry(name: String): Industrie? {
         val n = name.lowercase()
         if (n.contains("gold") && n.contains("mining")) return Industrie("FOERDER_GOLD", emptyList(), false)
         return INDUSTRIEN.firstOrNull { i -> i.teile.any { n.contains(it) } }
@@ -385,9 +385,9 @@ LITHIUMCHEMIE: lithium
     // This fallback too names per line the usage common in the sector (without way); the display labels them
     // as sector.
     private val BRANCHE_KERN: Map<String, List<E>> = mapOf(
-        "HALBLEITER" to eintraege("SILIZIUM:WAFER:-"),
-        "TELEKOM" to eintraege("KUPFER:LEITUNG:E"),
-        "VERSORGER" to eintraege("KUPFER:LEITUNG:E ALUMINIUM:LEITUNG:E"),
+        "HALBLEITER" to listEntries("SILIZIUM:WAFER:-"),
+        "TELEKOM" to listEntries("KUPFER:LEITUNG:E"),
+        "VERSORGER" to listEntries("KUPFER:LEITUNG:E ALUMINIUM:LEITUNG:E"),
         "GESUNDHEIT" to emptyList(),
         "UMWELT" to emptyList(),
         "CHEMIE" to emptyList(),
@@ -420,7 +420,7 @@ URAN:BRENNSTOFF
 """.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.associate { t -> t.substringBefore(':') to t.substringAfter(':') }
 
     // Lines of the sector; each names a usage
-    private fun brancheZeilen(i: Einflussverzeichnis.Index, branche: String): List<E> =
+    private fun sectorRows(i: Einflussverzeichnis.Index, branche: String): List<E> =
         BRANCHE_KERN[branche] ?: i.branchenRohstoffe[branche].orEmpty().map { id ->
             E(id, BRANCHE_VERWENDUNG[branche]?.get(id) ?: STANDARD_VERWENDUNG[id], null)
         }
@@ -531,14 +531,14 @@ uran(bergbau|förderung|minen?|vorkommen)|yellowcake => URAN:FOERDERUNG:-
 kernkraftwerke?|kernenergie|atomkraft\w*|kernreaktoren?|kernbrennstoffe? => URAN:BRENNSTOFF:Z
 urananreicherung|brennelemente => URAN:ANREICHERUNG:-
 """.trim().lines().filter { it.contains(" => ") }.map { z ->
-        Regel(Regex(z.substringBefore(" => ").trim()), eintraege(z.substringAfter(" => ")))
+        Regel(Regex(z.substringBefore(" => ").trim()), listEntries(z.substringAfter(" => ")))
     }
 
     // Description of a chip developer without its own manufacturing
     private val FABLESS_MUSTER = Regex("\\bfabless\\b|(does not|doesn't|do not) (own|operate) (any )?(wafer )?fabs?|third[- ]party foundr(y|ies)|outsourc\\w+ (wafer )?(fabrication|manufacturing)")
 
     // Companies for which a Form SD says nothing about conflict minerals in the product: miners report payments to governments there
-    private fun foerderer(w: Wertbild, industrie: String): Boolean {
+    private fun isProducer(w: Wertbild, industrie: String): Boolean {
         val n = industrie.lowercase()
         return w.branche == "BERGBAU" || w.branche == "OEL_GAS" || listOf("mining", "gold", "silver", "copper", "coal", "uranium", "oil & gas", "metals").any { n.contains(it) }
     }
@@ -554,7 +554,7 @@ urananreicherung|brennelemente => URAN:ANREICHERUNG:-
     // The company explores for or produces commodities. If the industry is known, it decides: steel works, aluminium smelters and
     // metal processors are listed in the catalog under mining but buy their commodities. Without an industry the sector
     // mining or a description as explorer counts ("bitcoin mining company" is not one).
-    internal fun bergbau(w: Wertbild, industrie: String, text: String): Boolean {
+    internal fun isMiner(w: Wertbild, industrie: String, text: String): Boolean {
         val n = industrie.lowercase()
         if (n.isNotBlank()) return listOf("mining", "gold", "silver", "copper", "uranium").any { n.contains(it) }
         return w.branche == "BERGBAU" || (ERKUNDER_MUSTER.containsMatchIn(text) && !KRYPTO.containsMatchIn(text))
@@ -571,7 +571,7 @@ urananreicherung|brennelemente => URAN:ANREICHERUNG:-
     private val AUTO_HANDEL = Regex("\\b(retail\\w*|distribut(or|ors|es|ion)|wholesale|stores|aftermarket parts|replacement parts|e-?commerce)\\b")
     private val AUTO_HERSTELLER = Regex("\\b(re)?(manufactur\\w*|fabricat\\w*|assembl(es|ed|ing)|foundr\\w*|casting)\\b")
 
-    private fun autoProfil(text: String): String = when {
+    private fun carProfile(text: String): String = when {
         text.isBlank() -> "AUTOZULIEFERER"
         REIFENBAU.containsMatchIn(text) -> "REIFEN"
         AUTO_SOFTWARE.containsMatchIn(text) && !AUTO_HARDWARE.containsMatchIn(text) && !AUTO_HERSTELLER.containsMatchIn(text) -> "KEINE"
@@ -596,7 +596,7 @@ urananreicherung|brennelemente => URAN:ANREICHERUNG:-
     // antimony metal"): the manufacturer produces the follow-on product, it buys the commodity.
     private val AUSGANGSSTOFF = Regex("\\bfrom\\s+(?:(?:base|raw|crude|primary|refined|scrap)\\s+){0,2}(?:forms?\\s+of\\s+|sources?\\s+of\\s+)?$")
 
-    internal fun ausgangsstoff(text: String, stelle: IntRange): Boolean {
+    internal fun isInputMaterial(text: String, stelle: IntRange): Boolean {
         val satzAnfang = maxOf(text.lastIndexOf(". ", stelle.first) + 1, text.lastIndexOf("; ", stelle.first) + 1, stelle.first - 80, 0)
         val vor = text.substring(satzAnfang, stelle.first)
         val m = AUSGANGSSTOFF.find(vor) ?: return false
@@ -605,15 +605,15 @@ urananreicherung|brennelemente => URAN:ANREICHERUNG:-
     }
 
     // Mine, refinery, project and the like follow the commodity: the description names it as a product
-    private fun erzeugtDirekt(text: String, stelle: IntRange): Boolean {
+    private fun isProducedDirectly(text: String, stelle: IntRange): Boolean {
         val ende = stelle.last + 1
         return ERZEUGT_NACH.containsMatchIn(text.substring(ende, minOf(ende + 80, text.length)))
     }
 
     // All occurrences of the commodity in the description are starting materials
-    private fun nurAusgangsstoff(muster: Regex, text: String): Boolean {
-        val stellen = muster.findAllSparsam(text).map { it.range }.toList()
-        return stellen.isNotEmpty() && stellen.any { ausgangsstoff(text, it) } && stellen.none { erzeugtDirekt(text, it) }
+    private fun isOnlyInputMaterial(muster: Regex, text: String): Boolean {
+        val stellen = muster.findAllSparingly(text).map { it.range }.toList()
+        return stellen.isNotEmpty() && stellen.any { isInputMaterial(text, it) } && stellen.none { isProducedDirectly(text, it) }
     }
 
     // Name of the commodity in a description (lowercase). A producer names what it explores for or mines; what would only be
@@ -666,7 +666,7 @@ URAN = uranium|\buran\b|u3o8|yellowcake
     // A different product follows: "cobalt alloys", "copper wire", "cobalt-free"
     private val ERZEUGT_NICHT = Regex("^[- ](?:free|based|containing|alloys?|batter\\w+|cathodes?|anodes?|wires?|cables?|foils?|tub\\w+|plat\\w+|coat\\w+|clad|chemistr\\w+|magnets?|components?|parts|fittings|electrodes?|products)\\b")
 
-    internal fun erzeugt(text: String, stelle: IntRange): Boolean {
+    internal fun isProduced(text: String, stelle: IntRange): Boolean {
         val satzAnfang = maxOf(text.lastIndexOf(". ", stelle.first) + 1, text.lastIndexOf("; ", stelle.first) + 1, stelle.first - 200, 0)
         val ende = stelle.last + 1
         val satzEnde = listOf(text.indexOf(". ", ende), text.indexOf("; ", ende)).filter { it >= 0 }.minOrNull() ?: text.length
@@ -689,7 +689,7 @@ URAN = uranium|\buran\b|u3o8|yellowcake
     private val EINSATZ_SPERRE = Regex("\\b(that|which|by|into|for|to|in|at|its|their|through|via|no|not|without)\\b")
     private val EINSATZ_NACH = Regex("^[- ](?:based|containing|alloys?|superalloys?|batter\\w+|cathodes?|anodes?|wires?|cables?|foils?|tub\\w+|plat\\w+|coat\\w+|clad|chemistr\\w+|magnets?|components?|parts|fittings|electrodes?|products|content)\\b")
 
-    internal fun eingesetzt(text: String, stelle: IntRange): Boolean {
+    internal fun isUsedAsInput(text: String, stelle: IntRange): Boolean {
         val satzAnfang = maxOf(text.lastIndexOf(". ", stelle.first) + 1, text.lastIndexOf("; ", stelle.first) + 1, stelle.first - 200, 0)
         val ende = stelle.last + 1
         if (EINSATZ_NACH.containsMatchIn(text.substring(ende, minOf(ende + 40, text.length)))) return true
@@ -701,13 +701,13 @@ URAN = uranium|\buran\b|u3o8|yellowcake
     }
 
     // ------------------------------------------------------------------ Calculation
-    fun fuer(i: Einflussverzeichnis.Index, w: Wertbild, sec: SecAngaben? = null): Ergebnis {
+    fun forItem(i: Einflussverzeichnis.Index, w: Wertbild, sec: SecAngaben? = null): Ergebnis {
         val sym = (w.kanon ?: w.symbol).uppercase()
         val ind = w.industrie.orEmpty()
         val text = w.beschreibung.orEmpty().lowercase()
         val aus = LinkedHashMap<String, Treffer>()
 
-        fun ablegen(e: E, q: Quelle, weg: Weg? = e.weg, bit: Int = 0) {
+        fun putAway(e: E, q: Quelle, weg: Weg? = e.weg, bit: Int = 0) {
             if (e.id !in i.rohstoffe) return
             val alt = aus[e.id]
             if (alt == null) {
@@ -726,19 +726,19 @@ URAN = uranium|\buran\b|u3o8|yellowcake
         val fabless = (firma != null && firma in FABLESS_PROFILE) || (firma == null && FABLESS_MUSTER.containsMatchIn(text))
         var suchen = true
         if (firma != null) {
-            PROFILE[firma].orEmpty().forEach { ablegen(it, Quelle.FIRMA) }
+            PROFILE[firma].orEmpty().forEach { putAway(it, Quelle.FIRMA) }
             suchen = false
         } else if (fabless) {
-            PROFILE.getValue("FABLESS").forEach { ablegen(it, Quelle.BESCHREIBUNG) }
+            PROFILE.getValue("FABLESS").forEach { putAway(it, Quelle.BESCHREIBUNG) }
         } else {
-            val fein = if (ind.isNotBlank()) industrie(ind) else null
+            val fein = if (ind.isNotBlank()) commodityIndustry(ind) else null
             if (fein != null) {
-                val profil = if (fein.profil == "AUTOZULIEFERER") autoProfil(text) else fein.profil
-                PROFILE[profil].orEmpty().forEach { ablegen(it, Quelle.INDUSTRIE) }
+                val profil = if (fein.profil == "AUTOZULIEFERER") carProfile(text) else fein.profil
+                PROFILE[profil].orEmpty().forEach { putAway(it, Quelle.INDUSTRIE) }
                 if (fein.ohneBlick) suchen = false
             } else {
-                val kern = w.branche?.let { brancheZeilen(i, it) }.orEmpty()
-                kern.forEach { ablegen(it, Quelle.BRANCHE) }
+                val kern = w.branche?.let { sectorRows(i, it) }.orEmpty()
+                kern.forEach { putAway(it, Quelle.BRANCHE) }
             }
         }
 
@@ -747,7 +747,7 @@ URAN = uranium|\buran\b|u3o8|yellowcake
             // Mining and exploration: a commodity that the description merely names is the company's own target and not a purchase
             // Whoever only holds royalties and streams explores for and mines nothing itself
             val lizenz = !fabless && firma == null && LIZENZ_FIRMA.containsMatchIn(text) && !LIZENZ_BETRIEB.containsMatchIn(text)
-            val selbst = !fabless && !lizenz && bergbau(w, ind, text)
+            val selbst = !fabless && !lizenz && isMiner(w, ind, text)
             // Every other company: if the description names the commodity as its own product, the same applies
             for (r in REGELN) if (r.muster.containsMatchIn(text)) for (it in r.eintraege) {
                 val alt = aus[it.id]
@@ -760,21 +760,21 @@ URAN = uranium|\buran\b|u3o8|yellowcake
                         it.verwendung == FOERDERUNG || it.verwendung == RECYCLING || it.verwendung == "HUETTE" -> it
                         // The industry already names it as mined: it stays that way
                         alt != null && alt.selbst -> continue
-                        NAMEN[it.id]?.let { n -> n.containsMatchIn(text) && nurAusgangsstoff(n, text) } == true -> E(it.id, EINSATZSTOFF, null)
+                        NAMEN[it.id]?.let { n -> n.containsMatchIn(text) && isOnlyInputMaterial(n, text) } == true -> E(it.id, EINSATZSTOFF, null)
                         NAMEN[it.id]?.containsMatchIn(text) == true -> E(it.id, ERKUNDUNG, Weg.EIGEN)
                         else -> continue
                     }
                     !offen -> it
-                    NAMEN[it.id]?.let { n -> nurAusgangsstoff(n, text) } == true -> E(it.id, EINSATZSTOFF, null)
-                    r.muster.findAllSparsam(text).any { m -> erzeugt(text, m.range) } -> E(it.id, ERZEUGUNG, Weg.EIGEN)
-                    r.muster.findAllSparsam(text).any { m -> eingesetzt(text, m.range) } -> E(it.id, EINSATZSTOFF, null)
+                    NAMEN[it.id]?.let { n -> isOnlyInputMaterial(n, text) } == true -> E(it.id, EINSATZSTOFF, null)
+                    r.muster.findAllSparingly(text).any { m -> isProduced(text, m.range) } -> E(it.id, ERZEUGUNG, Weg.EIGEN)
+                    r.muster.findAllSparingly(text).any { m -> isUsedAsInput(text, m.range) } -> E(it.id, EINSATZSTOFF, null)
                     else -> it
                 }
-                ablegen(e, Quelle.BESCHREIBUNG, if (fabless) Weg.FERTIGER else e.weg)
+                putAway(e, Quelle.BESCHREIBUNG, if (fabless) Weg.FERTIGER else e.weg)
             }
             // A producer also names commodities for which no rule is needed ("explores for gold, silver, copper")
             if (selbst) for ((id, muster) in NAMEN) if (id !in aus && muster.containsMatchIn(text)) {
-                ablegen(E(id, if (nurAusgangsstoff(muster, text)) EINSATZSTOFF else ERKUNDUNG, if (nurAusgangsstoff(muster, text)) null else Weg.EIGEN), Quelle.BESCHREIBUNG)
+                putAway(E(id, if (isOnlyInputMaterial(muster, text)) EINSATZSTOFF else ERKUNDUNG, if (isOnlyInputMaterial(muster, text)) null else Weg.EIGEN), Quelle.BESCHREIBUNG)
             }
             // Royalty holder: only the metals the description names; lines from industry or sector are dropped
             if (lizenz) {
@@ -784,16 +784,16 @@ URAN = uranium|\buran\b|u3o8|yellowcake
             }
             // Own mining and phosphate business: the phosphate comes from its own mines
             if (!lizenz && firma == null && PHOSPHAT_GESCHAEFT.containsMatchIn(text) && EIGENER_BERGBAU.containsMatchIn(text)) {
-                ablegen(E("PHOSPHAT", ERZEUGUNG, Weg.EIGEN), Quelle.BESCHREIBUNG)
+                putAway(E("PHOSPHAT", ERZEUGUNG, Weg.EIGEN), Quelle.BESCHREIBUNG)
             }
         }
 
         // SEC: Form SD names tin, tantalum, tungsten and gold; the commodity section of the annual report names others
         if (sec != null) {
-            if (sec.sd.isNotBlank() && !foerderer(w, ind)) {
-                for (id in KONFLIKT) ablegen(E(id, "KONFLIKT", Weg.ZULIEFERER), Quelle.SEC, bit = SEC_SD)
+            if (sec.sd.isNotBlank() && !isProducer(w, ind)) {
+                for (id in KONFLIKT) putAway(E(id, "KONFLIKT", Weg.ZULIEFERER), Quelle.SEC, bit = SEC_SD)
             }
-            for (id in sec.rohstoffe) ablegen(E(id, null, null), Quelle.SEC, bit = SEC_BERICHT)
+            for (id in sec.rohstoffe) putAway(E(id, null, null), Quelle.SEC, bit = SEC_BERICHT)
         }
         return Ergebnis(aus.values.toList(), fabless)
     }
@@ -801,10 +801,10 @@ URAN = uranium|\buran\b|u3o8|yellowcake
     // Conflict minerals of Form SD
     val KONFLIKT = listOf("ZINN", "TANTAL", "WOLFRAM", "GOLD")
 
-    fun betrifft(i: Einflussverzeichnis.Index, w: Wertbild, id: String, sec: SecAngaben? = null): Boolean = fuer(i, w, sec).treffer.any { it.id == id }
+    fun isAffected(i: Einflussverzeichnis.Index, w: Wertbild, id: String, sec: SecAngaben? = null): Boolean = forItem(i, w, sec).treffer.any { it.id == id }
 
     // Commodities that occur in the description or in the commodity section of an annual report (IDs, without duplicates)
-    fun ausText(text: String): List<String> {
+    fun commoditiesFromText(text: String): List<String> {
         val t = text.lowercase()
         val ids = LinkedHashSet<String>()
         for (r in REGELN) if (r.muster.containsMatchIn(t)) r.eintraege.forEach { ids += it.id }
@@ -812,7 +812,7 @@ URAN = uranium|\buran\b|u3o8|yellowcake
     }
 
     // Plain text of an annual report (HTML): without scripts and markup, whitespace collapsed, lowercased
-    fun klartext(html: String): String =
+    fun toPlainText(html: String): String =
         html.replace(Regex("(?s)<(script|style)[^>]*>.*?</\\1>"), " ").replace(Regex("<[^>]+>"), " ")
             .replace("&nbsp;", " ").replace("&#160;", " ").replace("&amp;", "&").replace("&#8217;", "'").replace(Regex("\\s+"), " ").lowercase()
 
@@ -822,8 +822,8 @@ URAN = uranium|\buran\b|u3o8|yellowcake
     // Start of the section "Item 1A. Risk Factors" in the plain text (the commodity section comes before it, in Item 1); -1 if it
     // has not been reached yet. Lines of the table of contents (Item 1B follows right after) and references in running text
     // (preceded by "see", "in", a quotation mark) do not count.
-    fun risikoBeginn(klar: String): Int {
-        for (m in RISIKO_KOPF.findAllSparsam(klar)) {
+    fun riskSectionStart(klar: String): Int {
+        for (m in RISIKO_KOPF.findAllSparingly(klar)) {
             val s = m.range.first
             val davor = klar.substring(maxOf(0, s - 20), s)
             if (davor.trimEnd().let { it.endsWith("\"") || it.endsWith("'") || it.endsWith("“") || it.endsWith("‘") } || VERWEIS_DAVOR.containsMatchIn(davor)) continue
@@ -835,9 +835,9 @@ URAN = uranium|\buran\b|u3o8|yellowcake
 
     // Commodity section of an annual report (HTML or text): search windows after "raw material" for commodities, only
     // before the Risk Factors section. Only the commodities of the windows count, not the whole report.
-    fun ausJahresbericht(html: String): List<String> {
-        val voll = klartext(html)
-        val schnitt = risikoBeginn(voll)
+    fun commoditiesFromAnnualReport(html: String): List<String> {
+        val voll = toPlainText(html)
+        val schnitt = riskSectionStart(voll)
         val roh = if (schnitt > 0) voll.substring(0, schnitt) else voll
         val ids = LinkedHashSet<String>()
         var von = 0
@@ -846,7 +846,7 @@ URAN = uranium|\buran\b|u3o8|yellowcake
             val p = roh.indexOf("raw material", von)
             if (p < 0) break
             val ende = minOf(roh.length, p + FENSTER)
-            ids += ausText(roh.substring(maxOf(0, p - 200), ende))
+            ids += commoditiesFromText(roh.substring(maxOf(0, p - 200), ende))
             von = ende
             n++
         }

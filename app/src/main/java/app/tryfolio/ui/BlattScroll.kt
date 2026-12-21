@@ -31,7 +31,7 @@ import androidx.compose.foundation.verticalScroll as grundVerticalScroll
 // The distance to the bar (LocalBlattUnten) is padding at the end of the content: the last line stays reachable, and the
 // sheet's background runs down to the bottom when dragging, without a strip in which lines are cut off.
 
-private fun Modifier.blattUnten(): Modifier = composed {
+private fun Modifier.sheetBottomPadding(): Modifier = composed {
     val spur = LocalBlattSpur.current
     SideEffect { spur?.rollt = true }
     Modifier.padding(bottom = LocalBlattUnten.current)
@@ -42,7 +42,7 @@ fun Modifier.verticalScroll(
     enabled: Boolean = true,
     flingBehavior: FlingBehavior? = null,
     reverseScrolling: Boolean = false,
-): Modifier = this.grundVerticalScroll(state, enabled, flingBehavior, reverseScrolling).blattUnten()
+): Modifier = this.grundVerticalScroll(state, enabled, flingBehavior, reverseScrolling).sheetBottomPadding()
 
 @Composable
 fun LazyColumn(

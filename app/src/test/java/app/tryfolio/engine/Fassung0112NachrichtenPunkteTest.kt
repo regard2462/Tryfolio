@@ -16,9 +16,9 @@ class Fassung0112NachrichtenPunkteTest {
     private val h = 3_600_000L
     private val jetzt = 1_792_800_000_000L
 
-    private fun themen(titel: String) = BullBear.themen(titel, stamm)
+    private fun topicsOf(titel: String) = BullBear.topicsOf(titel, stamm)
 
-    private fun punkte(vararg l: Schlagzeile) = BullBear.auswerten(BullBear.Fakten(stamm = stamm), l.toList(), jetzt)
+    private fun pointsOf(vararg l: Schlagzeile) = BullBear.evaluate(BullBear.Fakten(stamm = stamm), l.toList(), jetzt)
     private fun s(titel: String, vorH: Long, id: String) = Schlagzeile(titel, jetzt - vorH * h, id)
 
     // Title, topic, belongs to it
@@ -113,15 +113,15 @@ class Fassung0112NachrichtenPunkteTest {
         Triple("Nordlicht-Aktie fällt nach vorsichtiger Wachstumsprognose", Thema.WARNUNG, true),
     )
 
-    @Test fun faelleDeutschUndEnglisch() {
+    @Test fun casesGermanAndEnglish() {
         assertTrue(faelle.size >= 40)
-        val fehler = faelle.filter { (titel, thema, soll) -> (thema in themen(titel)) != soll }.map { it.first + " -> " + it.second }
+        val fehler = faelle.filter { (titel, thema, soll) -> (thema in topicsOf(titel)) != soll }.map { it.first + " -> " + it.second }
         assertEquals(emptyList<String>(), fehler)
     }
 
-    @Test fun dreiFaelleAusDemBild() {
+    @Test fun threeCasesFromScreenshot() {
         // Headwind is no expansion, a guide no recall, voucher and weak warning strike no strike point
-        val p = punkte(
+        val p = pointsOf(
             s("Nordlicht läuft Sturm - Stadt plant neues Paketdienst-Gesetz", 240, "1"),
             s("Nordlicht-Rückrufe: So finden Sie Warnungen zu gefährlichen Produkten", 2, "2"),
             s("30-Euro-Gutscheine bei Nordlicht: Gewerkschaft sieht Anreiz gegen Streiks", 4, "3"),
@@ -135,15 +135,15 @@ class Fassung0112NachrichtenPunkteTest {
         assertEquals(Seite.BEAR, Thema.REGULIERUNG.seite)
     }
 
-    @Test fun doppelteMitPraefixZaehlenEinmal() {
-        val p = punkte(
+    @Test fun duplicatesWithPrefixCountOnce() {
+        val p = pointsOf(
             s("ROUNDUP: Warnstreik bei Nordlicht in Graben: 500 Beschäftigte legen die Arbeit nieder", 5, "1"),
             s("Warnstreik bei Nordlicht in Graben: 500 Beschäftigte legen die Arbeit nieder", 6, "2"),
             s("dpa-AFX: Warnstreik bei Nordlicht in Graben: 500 Beschäftigte legen die Arbeit nieder", 7, "3"),
         ).single { it.thema == Thema.STREIK }
         assertEquals(listOf("1"), p.belege.map { it.id })
         // English prefixes and suffixes
-        val q = punkte(
+        val q = pointsOf(
             s("UPDATE 2-Workers at Nordlicht warehouse go on strike", 5, "1"),
             s("Workers at Nordlicht warehouse go on strike", 9, "2"),
         ).single { it.thema == Thema.STREIK }
@@ -151,16 +151,16 @@ class Fassung0112NachrichtenPunkteTest {
         assertEquals("1", q.belege.single().id)
     }
 
-    @Test fun verschiedeneMeldungenBleibenGetrennt() {
+    @Test fun differentNewsStaySeparate() {
         val l = listOf(
             s("Warnstreik bei Nordlicht in Leipzig", 3, "1"),
             s("Beschäftigte von Nordlicht in Bad Hersfeld treten in den Streik", 5, "2"),
         )
-        assertEquals(2, BullBear.ohneDoppelte(l).size)
+        assertEquals(2, BullBear.deduplicateHeatmap(l).size)
     }
 
-    @Test fun hoechstensZweiBelegeNeuesteZuerst() {
-        val p = punkte(
+    @Test fun atMostTwoSourcesNewestFirst() {
+        val p = pointsOf(
             s("Nordlicht-Lagerarbeiter streiken in Graben", 70, "alt"),
             s("Warnstreik bei Nordlicht in Leipzig", 3, "neu"),
             s("Beschäftigte von Nordlicht in Bad Hersfeld treten in den Streik", 30, "mittel"),
@@ -168,79 +168,79 @@ class Fassung0112NachrichtenPunkteTest {
         assertEquals(listOf("neu", "mittel"), p.belege.map { it.id })
     }
 
-    @Test fun abschwaechendeSignaleSenkenDasGewicht() {
-        assertEquals(1.0, BullBear.staerke("Nordlicht streikt in Graben", Thema.STREIK), 1e-9)
-        assertTrue(BullBear.staerke("Kaum Beteiligung am Nordlicht-Streik", Thema.STREIK) < BullBear.STAERKE_MIN)
-        assertTrue(BullBear.staerke("Gerüchte um Sammelklage gegen Nordlicht", Thema.KLAGE) < BullBear.STAERKE_MIN)
-        assertTrue(BullBear.staerke("Nordlicht could face lawsuit, report says", Thema.KLAGE) in BullBear.STAERKE_MIN..0.99)
+    @Test fun weakeningSignalsLowerWeight() {
+        assertEquals(1.0, BullBear.strengthOf("Nordlicht streikt in Graben", Thema.STREIK), 1e-9)
+        assertTrue(BullBear.strengthOf("Kaum Beteiligung am Nordlicht-Streik", Thema.STREIK) < BullBear.STAERKE_MIN)
+        assertTrue(BullBear.strengthOf("Gerüchte um Sammelklage gegen Nordlicht", Thema.KLAGE) < BullBear.STAERKE_MIN)
+        assertTrue(BullBear.strengthOf("Nordlicht could face lawsuit, report says", Thema.KLAGE) in BullBear.STAERKE_MIN..0.99)
         // Takeover rumors are the topic itself
-        assertEquals(1.0, BullBear.staerke("Gerüchte: Übernahme von Nordlicht im Gespräch", Thema.UEBERNAHME), 1e-9)
+        assertEquals(1.0, BullBear.strengthOf("Gerüchte: Übernahme von Nordlicht im Gespräch", Thema.UEBERNAHME), 1e-9)
         // Only weak items: no point. A strong one alongside: point, the weak one is no evidence
-        assertTrue(punkte(s("Gerüchte um Sammelklage gegen Nordlicht", 5, "1")).none { it.thema == Thema.KLAGE })
-        val p = punkte(
+        assertTrue(pointsOf(s("Gerüchte um Sammelklage gegen Nordlicht", 5, "1")).none { it.thema == Thema.KLAGE })
+        val p = pointsOf(
             s("Gerüchte um Sammelklage gegen Nordlicht", 1, "schwach"),
             s("Anleger reichen Sammelklage gegen Nordlicht ein", 20, "stark"),
         ).single { it.thema == Thema.KLAGE }
         assertEquals(listOf("stark"), p.belege.map { it.id })
-        val konjunktiv = punkte(s("Nordlicht could face lawsuit, report says", 5, "1")).single { it.thema == Thema.KLAGE }
+        val konjunktiv = pointsOf(s("Nordlicht could face lawsuit, report says", 5, "1")).single { it.thema == Thema.KLAGE }
         assertTrue(konjunktiv.gewicht < Thema.KLAGE.gewicht)
     }
 
-    @Test fun aelterAlsDieZeitgrenzeBleibtDraussen() {
-        val p = punkte(s("Warnstreik bei Nordlicht in Leipzig", 61 * 24, "alt"))
+    @Test fun olderThanTimeLimitStaysOut() {
+        val p = pointsOf(s("Warnstreik bei Nordlicht in Leipzig", 61 * 24, "alt"))
         assertTrue(p.none { it.thema == Thema.STREIK })
     }
 
     // Ambiguous short name: invented company "Kiribo Holdings" shares the name with an anime, a drum group and a footballer
-    @Test fun mehrdeutigerKurznameBrauchtFirmenbezug() {
+    @Test fun ambiguousShortNameNeedsCompanyContext() {
         val name = "Kiribo Holdings"
-        assertEquals("Kiribo Holdings", WertNachrichten.vollerName("Kiribo Holdings Co., Ltd."))
-        assertTrue(WertNachrichten.mehrdeutigerKurzname(name))
-        assertFalse(WertNachrichten.mehrdeutigerKurzname("SAP SE"))
-        assertEquals("\"Kiribo Holdings\"", WertNachrichten.googleAnfrage(name, true))
-        assertTrue(WertNachrichten.googleAnfrage("Nordlicht", true).contains("Aktie OR"))
-        assertTrue(WertNachrichten.googleAnfrage("Nordlicht", false).contains("stock OR"))
-        assertEquals("\"SAP\"", WertNachrichten.googleAnfrage("SAP SE", true))
-        fun gut(t: String, suche: Boolean = true) = WertNachrichten.firmenmeldung(t, "", name, "9999.T", suche)
-        assertFalse(gut("Kiribo in der Oper Graben: Japanische Wundertrommler begeistern Publikum"))
-        assertFalse(gut("Anime Kiribo Staffel 2: Bilder und Poster"))
-        assertFalse(gut("Kiribo Sato wechselt zum Fußballverein", true))
-        assertFalse(gut("Kiribo Sato", true))
-        assertFalse(gut("Kiribo Museum öffnet nach Renovierung seine Türen"))
-        assertTrue(gut("Kiribo Holdings steigert Umsatz im Quartal"))
-        assertTrue(gut("Kiribo-Aktie: Gewinn steigt, Konzern hebt Prognose"))
+        assertEquals("Kiribo Holdings", WertNachrichten.fullName("Kiribo Holdings Co., Ltd."))
+        assertTrue(WertNachrichten.isAmbiguousShortName(name))
+        assertFalse(WertNachrichten.isAmbiguousShortName("SAP SE"))
+        assertEquals("\"Kiribo Holdings\"", WertNachrichten.googleQuery(name, true))
+        assertTrue(WertNachrichten.googleQuery("Nordlicht", true).contains("Aktie OR"))
+        assertTrue(WertNachrichten.googleQuery("Nordlicht", false).contains("stock OR"))
+        assertEquals("\"SAP\"", WertNachrichten.googleQuery("SAP SE", true))
+        fun plausibleValue(t: String, suche: Boolean = true) = WertNachrichten.isCompanyNews(t, "", name, "9999.T", suche)
+        assertFalse(plausibleValue("Kiribo in der Oper Graben: Japanische Wundertrommler begeistern Publikum"))
+        assertFalse(plausibleValue("Anime Kiribo Staffel 2: Bilder und Poster"))
+        assertFalse(plausibleValue("Kiribo Sato wechselt zum Fußballverein", true))
+        assertFalse(plausibleValue("Kiribo Sato", true))
+        assertFalse(plausibleValue("Kiribo Museum öffnet nach Renovierung seine Türen"))
+        assertTrue(plausibleValue("Kiribo Holdings steigert Umsatz im Quartal"))
+        assertTrue(plausibleValue("Kiribo-Aktie: Gewinn steigt, Konzern hebt Prognose"))
         // From the price source (not from the name search) only the exclusion of entertainment and sport counts
-        assertTrue(gut("Kiribo Sato", false))
-        assertFalse(gut("Anime Kiribo Staffel 2: Bilder und Poster", false))
+        assertTrue(plausibleValue("Kiribo Sato", false))
+        assertFalse(plausibleValue("Anime Kiribo Staffel 2: Bilder und Poster", false))
         // Tickers and multi-word names stay as before
-        assertTrue(WertNachrichten.firmenmeldung("Anime über Nordlicht Technologies", "", "Nordlicht Technologies", "NRDL", true))
+        assertTrue(WertNachrichten.isCompanyNews("Anime über Nordlicht Technologies", "", "Nordlicht Technologies", "NRDL", true))
     }
 
-    @Test fun anzeigeOhnePraefixUndNeueDoppelte() {
-        val p = punkte(s("ROUNDUP: Warnstreik bei Nordlicht in Graben: 500 Beschäftigte legen die Arbeit nieder", 5, "1")).single { it.thema == Thema.STREIK }
+    @Test fun displayWithoutPrefixAndNewDuplicates() {
+        val p = pointsOf(s("ROUNDUP: Warnstreik bei Nordlicht in Graben: 500 Beschäftigte legen die Arbeit nieder", 5, "1")).single { it.thema == Thema.STREIK }
         assertEquals("Warnstreik bei Nordlicht in Graben: 500 Beschäftigte legen die Arbeit nieder", p.belege.single().titel)
-        assertEquals("Nordlicht cuts jobs", BullBear.anzeigeTitel("UPDATE 2-Nordlicht cuts jobs"))
-        assertEquals("Nordlicht baut Werk", BullBear.anzeigeTitel("WDH 2/ROUNDUP/Bayern: Nordlicht baut Werk"))
-        assertEquals("Nordlicht hebt Ziel", BullBear.anzeigeTitel("ANALYSE-FLASH: Nordlicht hebt Ziel"))
-        assertEquals("Nordlicht startet", BullBear.anzeigeTitel("AKTIE IM FOKUS 2: Nordlicht startet"))
+        assertEquals("Nordlicht cuts jobs", BullBear.displayHeadline("UPDATE 2-Nordlicht cuts jobs"))
+        assertEquals("Nordlicht baut Werk", BullBear.displayHeadline("WDH 2/ROUNDUP/Bayern: Nordlicht baut Werk"))
+        assertEquals("Nordlicht hebt Ziel", BullBear.displayHeadline("ANALYSE-FLASH: Nordlicht hebt Ziel"))
+        assertEquals("Nordlicht startet", BullBear.displayHeadline("AKTIE IM FOKUS 2: Nordlicht startet"))
         // the same story, worded differently (shared long words)
         val l = listOf(
             s("Nordlicht Bank: Datenschützer prüft Umgang mit Kundendaten infolge des Datenlecks", 3, "1"),
             s("Nordlicht Bank: Datenschützer prüft Mega-Datenleck mit 15 Millionen Dateien", 4, "2"),
         )
-        assertEquals(listOf("1"), BullBear.ohneDoppelte(l).map { it.id })
+        assertEquals(listOf("1"), BullBear.deduplicateHeatmap(l).map { it.id })
         val verschieden = listOf(
             s("Nordlicht Bank: Neue Details aus Leaks verstärken Druck auf den Chef", 3, "1"),
             s("Nordlicht Bank: Verbraucherzentralen scheitern mit Klage gegen Überziehungszinsen", 4, "2"),
         )
-        assertEquals(2, BullBear.ohneDoppelte(verschieden).size)
+        assertEquals(2, BullBear.deduplicateHeatmap(verschieden).size)
     }
 
-    @Test fun zyklischNenntWasFiel() {
+    @Test fun cyclicalNamesWhatFell() {
         fun text(gewinn: Double, umsatz: Double): String {
-            val p = BullBear.auswerten(BullBear.Fakten(branche = "Consumer Cyclical", industrie = "Internet Retail", gewinnWachstum = gewinn, umsatzWachstum = umsatz), emptyList(), jetzt)
+            val p = BullBear.evaluate(BullBear.Fakten(branche = "Consumer Cyclical", industrie = "Internet Retail", gewinnWachstum = gewinn, umsatzWachstum = umsatz), emptyList(), jetzt)
                 .single { it.kennzahl == BullBear.Kennzahl.ZYKLISCH }
-            return app.tryfolio.i18n.De.bbKennzahl("ZYKLISCH", listOf(p.werte.first().toInt().toString()))
+            return app.tryfolio.i18n.De.bbMetric("ZYKLISCH", listOf(p.werte.first().toInt().toString()))
         }
         assertTrue(text(-0.2, 0.12).contains("fallendem Gewinn"))
         assertFalse(text(-0.2, 0.12).contains("Umsatz"))
@@ -249,34 +249,34 @@ class Fassung0112NachrichtenPunkteTest {
         assertTrue(text(-0.1, -0.1).contains("Umsatz und Gewinn"))
     }
 
-    @Test fun nameMitTitelWoertern() {
+    @Test fun nameWithTitleWords() {
         // "Dr. Ing. h.c. F. Nordlicht AG": titles and initials do not count as a name word
         val stammTitel = listOf("dr", "ing", "nordlicht")
         val l = listOf(s("Nordlicht baut neues Werk in Polen", 3, "1"), s("Anderefirma baut neues Werk in Polen", 4, "2"))
-        assertEquals(listOf("1"), BullBear.zurFirma(l, "NRDL", stammTitel).map { it.id })
+        assertEquals(listOf("1"), BullBear.aboutCompany(l, "NRDL", stammTitel).map { it.id })
         // Name with hyphen: "Nordlicht Kaffee" finds "Nordlicht-Kaffee"
         val h = listOf(s("Nordlicht-Kaffee baut neues Werk in Polen", 3, "1"), s("Anderefirma baut neues Werk in Polen", 4, "2"))
-        assertEquals(listOf("1"), BullBear.zurFirma(h, "NRDL", listOf("nordlicht", "kaffee")).map { it.id })
+        assertEquals(listOf("1"), BullBear.aboutCompany(h, "NRDL", listOf("nordlicht", "kaffee")).map { it.id })
     }
 
-    @Test fun gleicherAnfangIstDieselbeMeldung() {
+    @Test fun sameBeginningIsSameNews() {
         val l = listOf(
             s("ROUNDUP: Nordlicht schließt Geschäftsjahr mit Rekordumsatz ab - Aktie im Minus", 3, "1"),
             s("Nordlicht schließt Geschäftsjahr mit Rekordumsatz ab - Aktie dennoch unter Druck", 4, "2"),
             s("ROUNDUP/Kreise: Nordlicht erwägt Abbau von zehn Prozent aller Stellen", 5, "3"),
             s("Nordlicht erwägt Abbau von zehn Prozent aller Stellen", 6, "4"),
         )
-        assertEquals(listOf("1", "3"), BullBear.ohneDoppelte(l).map { it.id })
+        assertEquals(listOf("1", "3"), BullBear.deduplicateHeatmap(l).map { it.id })
     }
 
-    @Test fun routinemeldungenZaehlenNichtAlsPunkt() {
-        assertTrue(punkte(s("Nordlicht reports transactions under its current share buyback program", 2, "1")).none { it.thema == Thema.RUECKKAUF })
+    @Test fun routineNewsDoNotCountAsPoint() {
+        assertTrue(pointsOf(s("Nordlicht reports transactions under its current share buyback program", 2, "1")).none { it.thema == Thema.RUECKKAUF })
     }
 
-    @Test fun praefixeUndAehnlichkeit() {
-        assertEquals(BullBear.titelWoerter("Kaum Beteiligung am Warnstreik"), BullBear.titelWoerter("ROUNDUP: Kaum Beteiligung am Warnstreik"))
-        assertEquals(BullBear.titelWoerter("Nordlicht cuts jobs"), BullBear.titelWoerter("UPDATE 1-Nordlicht cuts jobs"))
-        assertEquals(BullBear.titelWoerter("Nordlicht cuts jobs"), BullBear.titelWoerter("KORREKTUR: Nordlicht cuts jobs"))
-        assertFalse(BullBear.aehnlich(BullBear.titelWoerter("Nordlicht baut neues Werk in Polen"), BullBear.titelWoerter("Nordlicht streicht Stellen in Polen")))
+    @Test fun prefixesAndSimilarity() {
+        assertEquals(BullBear.titleWords("Kaum Beteiligung am Warnstreik"), BullBear.titleWords("ROUNDUP: Kaum Beteiligung am Warnstreik"))
+        assertEquals(BullBear.titleWords("Nordlicht cuts jobs"), BullBear.titleWords("UPDATE 1-Nordlicht cuts jobs"))
+        assertEquals(BullBear.titleWords("Nordlicht cuts jobs"), BullBear.titleWords("KORREKTUR: Nordlicht cuts jobs"))
+        assertFalse(BullBear.isSimilar(BullBear.titleWords("Nordlicht baut neues Werk in Polen"), BullBear.titleWords("Nordlicht streicht Stellen in Polen")))
     }
 }

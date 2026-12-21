@@ -33,7 +33,7 @@ object Institutionen {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    private fun JsonElement?.txt(): Text? = when (this) {
+    private fun JsonElement?.localizedText(): Text? = when (this) {
         is JsonPrimitive -> contentOrNull?.takeIf { it.isNotBlank() }?.let { Text(it, it) }
         is JsonObject -> {
             val d = (this["de"] as? JsonPrimitive)?.contentOrNull.orEmpty()
@@ -46,19 +46,19 @@ object Institutionen {
     private fun JsonElement?.str(): String? = (this as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
 
     // Only addresses with https are taken over: the app opens nothing else
-    private fun adresse(s: String?): String? = s?.takeIf { it.startsWith("https://") && it.length > 12 && !it.contains(' ') }
+    private fun addressFrom(s: String?): String? = s?.takeIf { it.startsWith("https://") && it.length > 12 && !it.contains(' ') }
 
     // A file without a card is invalid (an empty response must never replace the built-in file).
-    fun lesen(text: String): Datei? = runCatching {
+    fun readFrom(text: String): Datei? = runCatching {
         val w = json.parseToJsonElement(text).jsonObject
         val karten = (w["o"] as? JsonArray).orEmpty().mapNotNull { e ->
             val o = e as? JsonObject ?: return@mapNotNull null
             val id = o["id"].str() ?: return@mapNotNull null
-            val name = o["n"].txt() ?: return@mapNotNull null
-            val zweck = o["z"].txt() ?: return@mapNotNull null
-            val anleger = o["a"].txt() ?: return@mapNotNull null
+            val name = o["n"].localizedText() ?: return@mapNotNull null
+            val zweck = o["z"].localizedText() ?: return@mapNotNull null
+            val anleger = o["a"].localizedText() ?: return@mapNotNull null
             val leitung = (o["l"] as? JsonObject)?.let { l ->
-                val amt = l["a"].txt()
+                val amt = l["a"].localizedText()
                 val n = l["n"].str()
                 if (amt == null && n == null) null else Leitung(amt, n)
             }
@@ -67,25 +67,25 @@ object Institutionen {
             val weg = AUSTRITTE[id].orEmpty()
             val mit = alle.filter { it !in weg }
             Karte(
-                id, o["k"].str() ?: id, o["g"].str().orEmpty(), name, zweck, anleger, o["s"].txt(),
-                (o["y"] as? JsonPrimitive)?.intOrNull, adresse(o["w"].str()), leitung, o["t"].txt(), mit,
+                id, o["k"].str() ?: id, o["g"].str().orEmpty(), name, zweck, anleger, o["s"].localizedText(),
+                (o["y"] as? JsonPrimitive)?.intOrNull, addressFrom(o["w"].str()), leitung, o["t"].localizedText(), mit,
                 ((o["mn"] as? JsonPrimitive)?.intOrNull?.minus(alle.size - mit.size) ?: mit.size).coerceAtLeast(mit.size),
             )
         }
         val quellen = (w["q"] as? JsonArray).orEmpty().mapNotNull { q ->
             val qo = q as? JsonObject ?: return@mapNotNull null
-            Quelle(qo["n"].str() ?: return@mapNotNull null, adresse(qo["u"].str()))
+            Quelle(qo["n"].str() ?: return@mapNotNull null, addressFrom(qo["u"].str()))
         }
         if (karten.isEmpty()) null else Datei(w["stand"].str().orEmpty(), quellen, karten)
     }.getOrNull()
 
     // Cards in which a country (alpha-3) is a member, in the order of the file
     // The Fed is an authority and not a membership: it is not listed under "Mitglied in" (member of)
-    fun vonLand(d: Datei, a3: String): List<Karte> = d.karten.filter { a3 in it.mitglieder3 && it.id != "fed" }
+    fun cardsOfCountry(d: Datei, a3: String): List<Karte> = d.karten.filter { a3 in it.mitglieder3 && it.id != "fed" }
 
     // Withdrawal of the USA from the World Health Organization, effective since 22.01.2026
     private val AUSTRITTE: Map<String, Set<String>> = mapOf("who" to setOf("USA"))
 
     // "Leitung: Generalsekretaer Name" (leadership: secretary-general name): office and name, as far as available
-    fun leitungText(l: Leitung, deutsch: Boolean): String = listOfNotNull(l.amt?.je(deutsch), l.name).joinToString(" ")
+    fun leadershipText(l: Leitung, deutsch: Boolean): String = listOfNotNull(l.amt?.je(deutsch), l.name).joinToString(" ")
 }

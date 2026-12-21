@@ -14,7 +14,7 @@ object Runde18Texte {
 
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, w.toList())
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
         "ter" to "Die jährlichen Kosten des Fonds in Prozent des Fondsvermögens.\n\n• 0,2 % heißt: Von 10.000 angelegt gehen etwa 20 im Jahr ab.\n• Sie sind schon im Fondskurs verrechnet, du zahlst sie nicht extra.",

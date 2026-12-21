@@ -14,44 +14,44 @@ import org.junit.Test
 class Fassung595LongShortTest {
 
     @Test
-    fun suchbegriffe() {
-        assertEquals(listOf("Novo Nordisk"), Zweitnotiz.usSuchbegriffe("Novo Nordisk (B)"))
-        assertEquals(listOf("Novo Nordisk"), Zweitnotiz.usSuchbegriffe("Novo Nordisk A/S"))
-        assertEquals(listOf("Novo Nordisk"), Zweitnotiz.usSuchbegriffe("Novo Nordisk B A/S"))
-        assertEquals(listOf("Novo-Nordisk"), Zweitnotiz.usSuchbegriffe("Novo-Nordisk AS               N"))
+    fun searchTerms() {
+        assertEquals(listOf("Novo Nordisk"), Zweitnotiz.usSearchTerms("Novo Nordisk (B)"))
+        assertEquals(listOf("Novo Nordisk"), Zweitnotiz.usSearchTerms("Novo Nordisk A/S"))
+        assertEquals(listOf("Novo Nordisk"), Zweitnotiz.usSearchTerms("Novo Nordisk B A/S"))
+        assertEquals(listOf("Novo-Nordisk"), Zweitnotiz.usSearchTerms("Novo-Nordisk AS               N"))
         assertEquals(
             listOf("Telefonaktiebolaget LM Ericsson"),
-            Zweitnotiz.usSuchbegriffe("Telefonaktiebolaget LM Ericsson (publ)"),
+            Zweitnotiz.usSearchTerms("Telefonaktiebolaget LM Ericsson (publ)"),
         )
         assertEquals(
             listOf("Ericsson, Telefonab. L M", "Ericsson"),
-            Zweitnotiz.usSuchbegriffe("Ericsson, Telefonab. L M ser. B"),
+            Zweitnotiz.usSearchTerms("Ericsson, Telefonab. L M ser. B"),
         )
-        assertEquals(listOf("Volvo"), Zweitnotiz.usSuchbegriffe("AB Volvo (publ)"))
-        assertEquals(listOf("SAP"), Zweitnotiz.usSuchbegriffe("SAP SE                        I"))
-        assertEquals(listOf("BAYERISCHE MOTOREN WERKE"), Zweitnotiz.usSuchbegriffe("BAYERISCHE MOTOREN WERKE AG   S"))
-        assertEquals(listOf("SHELL"), Zweitnotiz.usSuchbegriffe("SHELL PLC ORD EUR0.07"))
-        assertEquals(listOf("BP"), Zweitnotiz.usSuchbegriffe("BP p.l.c."))
-        assertEquals(listOf("Siemens"), Zweitnotiz.usSuchbegriffe("Siemens Aktiengesellschaft"))
-        assertEquals(listOf("UBS GROUP"), Zweitnotiz.usSuchbegriffe("UBS GROUP N"))
-        assertEquals(listOf("Equinor"), Zweitnotiz.usSuchbegriffe("Equinor ASA"))
-        assertEquals(listOf("Nokia"), Zweitnotiz.usSuchbegriffe("Nokia Oyj"))
+        assertEquals(listOf("Volvo"), Zweitnotiz.usSearchTerms("AB Volvo (publ)"))
+        assertEquals(listOf("SAP"), Zweitnotiz.usSearchTerms("SAP SE                        I"))
+        assertEquals(listOf("BAYERISCHE MOTOREN WERKE"), Zweitnotiz.usSearchTerms("BAYERISCHE MOTOREN WERKE AG   S"))
+        assertEquals(listOf("SHELL"), Zweitnotiz.usSearchTerms("SHELL PLC ORD EUR0.07"))
+        assertEquals(listOf("BP"), Zweitnotiz.usSearchTerms("BP p.l.c."))
+        assertEquals(listOf("Siemens"), Zweitnotiz.usSearchTerms("Siemens Aktiengesellschaft"))
+        assertEquals(listOf("UBS GROUP"), Zweitnotiz.usSearchTerms("UBS GROUP N"))
+        assertEquals(listOf("Equinor"), Zweitnotiz.usSearchTerms("Equinor ASA"))
+        assertEquals(listOf("Nokia"), Zweitnotiz.usSearchTerms("Nokia Oyj"))
     }
 
     @Test
-    fun bereinigt() {
-        assertEquals("Seven & i", Firmenname.bereinigt("Seven & i Holdings Co., Ltd."))
-        assertEquals("Phillips 66", Firmenname.bereinigt("Phillips 66"))
-        assertEquals("BP", Firmenname.bereinigt("BP PLC \$0.25"))
-        assertEquals("UNILEVER", Firmenname.bereinigt("UNILEVER PLC ORD 3.5P"))
+    fun cleaned() {
+        assertEquals("Seven & i", Firmenname.cleaned("Seven & i Holdings Co., Ltd."))
+        assertEquals("Phillips 66", Firmenname.cleaned("Phillips 66"))
+        assertEquals("BP", Firmenname.cleaned("BP PLC \$0.25"))
+        assertEquals("UNILEVER", Firmenname.cleaned("UNILEVER PLC ORD 3.5P"))
     }
 
     @Test
-    fun gleicheFirmen() {
-        assertTrue(Gleichwerte.namenGleich("Novo-Nordisk AS               N", "Novo Nordisk A/S"))
-        assertTrue(Gleichwerte.namenGleich("SHELL PLC ORD EUR0.07", "Shell plc"))
-        assertFalse(Gleichwerte.namenGleich("Puma Biotechnology, Inc.", "PUMA SE"))
-        assertFalse(Gleichwerte.namenGleich("Mitsubishi UFJ Financial Group", "Mitsubishi Corporation"))
+    fun sameCompanies() {
+        assertTrue(Gleichwerte.namesMatch("Novo-Nordisk AS               N", "Novo Nordisk A/S"))
+        assertTrue(Gleichwerte.namesMatch("SHELL PLC ORD EUR0.07", "Shell plc"))
+        assertFalse(Gleichwerte.namesMatch("Puma Biotechnology, Inc.", "PUMA SE"))
+        assertFalse(Gleichwerte.namesMatch("Mitsubishi UFJ Financial Group", "Mitsubishi Corporation"))
     }
 
     // The US matches of the Yahoo search (symbol, exchange, name)
@@ -97,16 +97,16 @@ class Fassung595LongShortTest {
         Zweitnotiz.Kandidat("UBSI", "NMS", 40.0, "United Bankshares, Inc."),
     )
 
-    // Like optionsKuerzel: search terms in order, the first match counts
+    // Like optionsTicker: search terms in order, the first match counts
     private fun us(name: String): String? {
-        for (begriff in Zweitnotiz.usSuchbegriffe(name)) {
-            Zweitnotiz.usNotierung(begriff, usTreffer)?.let { return it }
+        for (begriff in Zweitnotiz.usSearchTerms(name)) {
+            Zweitnotiz.pickUsListing(begriff, usTreffer)?.let { return it }
         }
         return null
     }
 
     @Test
-    fun usNotierungMitGattungUndRechtsform() {
+    fun usListingWithClassAndLegalForm() {
         // Novo Nordisk: home name, German short names, catalog name
         assertEquals("NVO", us("Novo Nordisk A/S"))
         assertEquals("NVO", us("Novo Nordisk B A/S"))
@@ -204,56 +204,56 @@ class Fassung595LongShortTest {
     }
 
     @Test
-    fun zweitesFormat() {
-        assertEquals("SAP", Zweitnotiz.usNotierung("SAP", listOf(Zweitnotiz.Kandidat("SAP", "NYSE", 200.0, "SAP SE"))))
-        assertEquals("SNY", Zweitnotiz.usNotierung("Sanofi", listOf(Zweitnotiz.Kandidat("SNY", "NAS", 45.0, "Sanofi SA"))))
+    fun secondFormat() {
+        assertEquals("SAP", Zweitnotiz.pickUsListing("SAP", listOf(Zweitnotiz.Kandidat("SAP", "NYSE", 200.0, "SAP SE"))))
+        assertEquals("SNY", Zweitnotiz.pickUsListing("Sanofi", listOf(Zweitnotiz.Kandidat("SNY", "NAS", 45.0, "Sanofi SA"))))
         assertEquals(
             "UBS",
-            Zweitnotiz.usNotierung("UBS Group AG", listOf(Zweitnotiz.Kandidat("UBS", "NYSE", 30.0, "UBS Group AG"))),
+            Zweitnotiz.pickUsListing("UBS Group AG", listOf(Zweitnotiz.Kandidat("UBS", "NYSE", 30.0, "UBS Group AG"))),
         )
         assertNull(
-            Zweitnotiz.usNotierung(
+            Zweitnotiz.pickUsListing(
                 "UBS",
                 listOf(Zweitnotiz.Kandidat("DHY", "AMEX", 5.0, "Credit Suisse High Yield Credit Fund")),
             ),
         )
-        assertNull(Zweitnotiz.usNotierung("UBS", listOf(Zweitnotiz.Kandidat("SPPJY", "OTCM", 20.0, "Sappi Ltd"))))
+        assertNull(Zweitnotiz.pickUsListing("UBS", listOf(Zweitnotiz.Kandidat("SPPJY", "OTCM", 20.0, "Sappi Ltd"))))
     }
 
     @Test
-    fun getrenntBleiben() {
-        assertNull(Zweitnotiz.usNotierung("PUMA", listOf(Zweitnotiz.Kandidat("PBYI", "NMS", 5.0, "Puma Biotechnology, Inc."))))
+    fun stayApart() {
+        assertNull(Zweitnotiz.pickUsListing("PUMA", listOf(Zweitnotiz.Kandidat("PBYI", "NMS", 5.0, "Puma Biotechnology, Inc."))))
         assertNull(
-            Zweitnotiz.usNotierung(
+            Zweitnotiz.pickUsListing(
                 "Mitsubishi Corporation",
                 listOf(Zweitnotiz.Kandidat("MUFG", "NYQ", 12.0, "Mitsubishi UFJ Financial Group,")),
             ),
         )
-        assertNull(Zweitnotiz.usNotierung("Orion", listOf(Zweitnotiz.Kandidat("ORN", "NYQ", 12.0, "Orion Group Holdings, Inc."))))
+        assertNull(Zweitnotiz.pickUsListing("Orion", listOf(Zweitnotiz.Kandidat("ORN", "NYQ", 12.0, "Orion Group Holdings, Inc."))))
         assertNull(
-            Zweitnotiz.usNotierung(
+            Zweitnotiz.pickUsListing(
                 "Orion",
                 listOf(Zweitnotiz.Kandidat("ORN", "NYQ", 12.0, "Orion Group Holdings, Inc. Class A")),
             ),
         )
         assertNull(
-            Zweitnotiz.usNotierung(
+            Zweitnotiz.pickUsListing(
                 "Orion",
                 listOf(Zweitnotiz.Kandidat("ORN", "NYQ", 12.0, "Orion Group Holdings, Inc. Registered")),
             ),
         )
         assertNull(
-            Zweitnotiz.usNotierung("Santander", listOf(Zweitnotiz.Kandidat("BSBR", "NYQ", 12.0, "Banco Santander Brasil SA"))),
+            Zweitnotiz.pickUsListing("Santander", listOf(Zweitnotiz.Kandidat("BSBR", "NYQ", 12.0, "Banco Santander Brasil SA"))),
         )
-        assertNull(Zweitnotiz.usNotierung("Siemens", listOf(Zweitnotiz.Kandidat("SIEB", "NMS", 3.0, "Siebert Financial Corp."))))
+        assertNull(Zweitnotiz.pickUsListing("Siemens", listOf(Zweitnotiz.Kandidat("SIEB", "NMS", 3.0, "Siebert Financial Corp."))))
         assertNull(
-            Zweitnotiz.usNotierung(
+            Zweitnotiz.pickUsListing(
                 "Atlas Copco",
                 listOf(Zweitnotiz.Kandidat("ATLC", "NMS", 30.0, "Atlanticus Holdings Corporation")),
             ),
         )
         assertNull(
-            Zweitnotiz.usNotierung(
+            Zweitnotiz.pickUsListing(
                 "H&M",
                 listOf(
                     Zweitnotiz.Kandidat("HL", "NYQ", 5.0, "Hecla Mining Company"),
@@ -261,47 +261,47 @@ class Fassung595LongShortTest {
                 ),
             ),
         )
-        assertNull(Zweitnotiz.usNotierung("Nokia", listOf(Zweitnotiz.Kandidat("NKRKY", "NYQ", 40.0, "Nokian Tyres Plc."))))
-        assertNull(Zweitnotiz.usNotierung("Sony", listOf(Zweitnotiz.Kandidat("SFGYY", "NYQ", 12.0, "Sony Financial Group Inc."))))
-        assertNull(Zweitnotiz.usNotierung("Toyota", listOf(Zweitnotiz.Kandidat("TYHOY", "NYQ", 150.0, "Toyota Tsusho Corp."))))
+        assertNull(Zweitnotiz.pickUsListing("Nokia", listOf(Zweitnotiz.Kandidat("NKRKY", "NYQ", 40.0, "Nokian Tyres Plc."))))
+        assertNull(Zweitnotiz.pickUsListing("Sony", listOf(Zweitnotiz.Kandidat("SFGYY", "NYQ", 12.0, "Sony Financial Group Inc."))))
+        assertNull(Zweitnotiz.pickUsListing("Toyota", listOf(Zweitnotiz.Kandidat("TYHOY", "NYQ", 150.0, "Toyota Tsusho Corp."))))
         assertNull(
-            Zweitnotiz.usNotierung("Unilever", listOf(Zweitnotiz.Kandidat("UNLRY", "NYQ", 60.0, "PT Unilever Indonesia Tbk"))),
+            Zweitnotiz.pickUsListing("Unilever", listOf(Zweitnotiz.Kandidat("UNLRY", "NYQ", 60.0, "PT Unilever Indonesia Tbk"))),
         )
     }
 
     @Test
-    fun usSuche() {
+    fun usSearch() {
         runBlocking {
             // The second term is queried if the first gives no matches
             val erste = mapOf(
                 "Ericsson, Telefonab. L M" to emptyList<Zweitnotiz.Kandidat>(),
                 "Ericsson" to listOf(Zweitnotiz.Kandidat("ERIC", "NMS", 10.0, "Ericsson")),
             )
-            assertEquals("ERIC", Zweitnotiz.usSuchen("Ericsson, Telefonab. L M ser. B") { erste[it] })
+            assertEquals("ERIC", Zweitnotiz.searchUsListing("Ericsson, Telefonab. L M ser. B") { erste[it] })
             // A search without a response (network error) does not count as searched
             val stoerung = mapOf(
                 "Ericsson, Telefonab. L M" to listOf(Zweitnotiz.Kandidat("ERIXF", "PNK", 10.0, "Ericsson (L.M.) Telephone Co.")),
                 "Ericsson" to null,
             )
-            assertNull(Zweitnotiz.usSuchen("Ericsson, Telefonab. L M ser. B") { stoerung[it] })
+            assertNull(Zweitnotiz.searchUsListing("Ericsson, Telefonab. L M ser. B") { stoerung[it] })
             // All terms answered, none fits (only OTC matches)
             val otc = mapOf("Volvo" to listOf(Zweitnotiz.Kandidat("VLVLY", "PNK", 20.0, "Volvo AB")))
-            assertEquals("", Zweitnotiz.usSuchen("Volvo (B)") { otc[it] })
-            assertNull(Zweitnotiz.usSuchen("Volvo (B)") { null })
+            assertEquals("", Zweitnotiz.searchUsListing("Volvo (B)") { otc[it] })
+            assertNull(Zweitnotiz.searchUsListing("Volvo (B)") { null })
         }
     }
 
     // Blocks equivalents like Orion Group Holdings, Inc. versus Orion Oyj; the same number of words stays equal
     @Test
-    fun incSperreBeiNamen() {
-        assertFalse(Gleichwerte.namenGleich("Orion Group Holdings, Inc.", "Orion Oyj"))
-        assertTrue(Gleichwerte.incSperre("Orion Group Holdings, Inc.", "Orion Oyj"))
-        assertFalse(Gleichwerte.incSperre("Alphabet Inc.", "Alphabet (A)"))
-        assertFalse(Gleichwerte.incSperre("Nomura Holdings, Inc.", "Nomura Holdings"))
-        assertTrue(Gleichwerte.namenGleich("Grizzly Discoveries Inc.", "GRIZZLY DISCOVER.INC."))
+    fun incBlockForNames() {
+        assertFalse(Gleichwerte.namesMatch("Orion Group Holdings, Inc.", "Orion Oyj"))
+        assertTrue(Gleichwerte.incConflict("Orion Group Holdings, Inc.", "Orion Oyj"))
+        assertFalse(Gleichwerte.incConflict("Alphabet Inc.", "Alphabet (A)"))
+        assertFalse(Gleichwerte.incConflict("Nomura Holdings, Inc.", "Nomura Holdings"))
+        assertTrue(Gleichwerte.namesMatch("Grizzly Discoveries Inc.", "GRIZZLY DISCOVER.INC."))
         // Names in Nasdaq style with share class suffix remain the same company
-        assertTrue(Gleichwerte.namenGleich("Apple Inc.", "Apple Inc. Common Stock"))
-        assertFalse(Gleichwerte.incSperre("Marathon Digital Holdings, Inc.", "Marathon Digital Holdings, Inc. Common Stock"))
-        assertEquals("Apple", Firmenname.bereinigt("Apple Inc. Common Stock"))
+        assertTrue(Gleichwerte.namesMatch("Apple Inc.", "Apple Inc. Common Stock"))
+        assertFalse(Gleichwerte.incConflict("Marathon Digital Holdings, Inc.", "Marathon Digital Holdings, Inc. Common Stock"))
+        assertEquals("Apple", Firmenname.cleaned("Apple Inc. Common Stock"))
     }
 }

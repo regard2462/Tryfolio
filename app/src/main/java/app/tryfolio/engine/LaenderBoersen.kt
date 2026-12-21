@@ -55,7 +55,7 @@ object LaenderBoersen {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    private fun JsonElement?.txt(): Text? = when (this) {
+    private fun JsonElement?.localizedText(): Text? = when (this) {
         is JsonPrimitive -> contentOrNull?.takeIf { it.isNotBlank() }?.let { Text(it, it) }
         is JsonObject -> {
             val d = (this["de"] as? JsonPrimitive)?.contentOrNull.orEmpty()
@@ -67,16 +67,16 @@ object LaenderBoersen {
 
     private fun JsonElement?.str(): String? = (this as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
 
-    private fun JsonElement?.zahl(): Double? = (this as? JsonPrimitive)?.doubleOrNull?.takeIf { it.isFinite() }
+    private fun JsonElement?.numberFrom(): Double? = (this as? JsonPrimitive)?.doubleOrNull?.takeIf { it.isFinite() }
 
     // Values outside 0 to 1 are not scale values and are dropped
-    private fun JsonElement?.skala(): Double? = zahl()?.takeIf { it in 0.0..1.0 }
+    private fun JsonElement?.scaleFor(): Double? = numberFrom()?.takeIf { it in 0.0..1.0 }
 
-    private fun adresse(s: String?): String? = s?.takeIf { it.startsWith("https://") && it.length > 12 && !it.contains(' ') }
+    private fun addressFrom(s: String?): String? = s?.takeIf { it.startsWith("https://") && it.length > 12 && !it.contains(' ') }
 
-    private fun stufe(e: JsonElement?, erlaubt: String): Char? = e.str()?.firstOrNull()?.takeIf { it in erlaubt }
+    private fun levelOf(e: JsonElement?, erlaubt: String): Char? = e.str()?.firstOrNull()?.takeIf { it in erlaubt }
 
-    fun lesen(text: String): Datei? = runCatching {
+    fun readFrom(text: String): Datei? = runCatching {
         val w = json.parseToJsonElement(text).jsonObject
         val aus = LinkedHashMap<String, Land>()
         for ((a3, v) in (w["l"] as? JsonObject).orEmpty()) {
@@ -86,43 +86,43 @@ object LaenderBoersen {
                 val n = bo["n"].str() ?: return@let null
                 Boerse(
                     n, bo["o"].str(), bo["z"].str(), (bo["a"] as? JsonPrimitive)?.intOrNull?.takeIf { it in 0..5 }, bo["s"].str(),
-                    stufe(bo["si"], "utg"), bo["ls"].txt(), stufe(bo["az"], "obk"), bo["at"].txt(),
+                    levelOf(bo["si"], "utg"), bo["ls"].localizedText(), levelOf(bo["az"], "obk"), bo["at"].localizedText(),
                     bo["tz"].str()?.takeIf { it.startsWith("UTC") && it.length <= 9 },
                     (bo["rg"] as? JsonPrimitive)?.intOrNull == 1,
                     (bo["q"] as? JsonObject).orEmpty().values.mapNotNull { it.str() }.toSet(),
                 )
             }
             val u = (o["u"] as? JsonObject)?.let { uo ->
-                val x = Vdem(uo["rl"].skala(), uo["ko"].skala(), uo["ld"].skala(), uo["fe"].skala(), (uo["j"] as? JsonPrimitive)?.intOrNull ?: 0)
+                val x = Vdem(uo["rl"].scaleFor(), uo["ko"].scaleFor(), uo["ld"].scaleFor(), uo["fe"].scaleFor(), (uo["j"] as? JsonPrimitive)?.intOrNull ?: 0)
                 if (x.rechtsstaat == null && x.korruption == null && x.demokratie == null && x.meinung == null) null else x
             }
             val c = (o["c"] as? JsonObject)?.let { co ->
-                val i = co["i"].skala() ?: return@let null
-                Zentralbank(i, (co["j"] as? JsonPrimitive)?.intOrNull ?: 0, (co["t"] as? JsonArray).orEmpty().map { it.skala() })
+                val i = co["i"].scaleFor() ?: return@let null
+                Zentralbank(i, (co["j"] as? JsonPrimitive)?.intOrNull ?: 0, (co["t"] as? JsonArray).orEmpty().map { it.scaleFor() })
             }
             val mo = o["m"] as? JsonObject
             val markt = mo?.let {
                 val m = Markt(
-                    it["c"].zahl()?.takeIf { w -> w >= 0.0 }, (it["cj"] as? JsonPrimitive)?.intOrNull ?: 0,
+                    it["c"].numberFrom()?.takeIf { w -> w >= 0.0 }, (it["cj"] as? JsonPrimitive)?.intOrNull ?: 0,
                     (it["f"] as? JsonPrimitive)?.intOrNull?.takeIf { n -> n >= 0 }, (it["fj"] as? JsonPrimitive)?.intOrNull ?: 0,
                 )
                 if (m.boersenwert == null && m.firmen == null) null else m
             }
             val ohne = (o["x"] as? JsonPrimitive)?.intOrNull == 1
-            val land = Land(stufe(o["k"], "defsx"), b, u, c, stufe(o["kf"], "dasf"), markt, ohne)
+            val land = Land(levelOf(o["k"], "defsx"), b, u, c, levelOf(o["kf"], "dasf"), markt, ohne)
             if (land.klasse != null || land.klasseFtse != null || b != null || u != null || c != null || markt != null || ohne) aus[a3] = land
         }
         val quellen = (w["q"] as? JsonArray).orEmpty().mapNotNull { q ->
             val qo = q as? JsonObject ?: return@mapNotNull null
-            Quelle(qo["n"].str() ?: return@mapNotNull null, adresse(qo["u"].str()), qo["k"].str())
+            Quelle(qo["n"].str() ?: return@mapNotNull null, addressFrom(qo["u"].str()), qo["k"].str())
         }
         if (aus.isEmpty()) null else Datei(w["stand"].str().orEmpty(), w["ks"].str().orEmpty(), quellen, aus, w["fs"].str().orEmpty())
     }.getOrNull()
 
-    fun fuer(d: Datei, a3: String): Land? = d.laender[a3]
+    fun forItem(d: Datei, a3: String): Land? = d.laender[a3]
 
     // Sources that document a country: fields of the exchange, World Bank, market classes, V-Dem, central bank index, list without an exchange
-    fun quellenVon(d: Datei, l: Land): List<Quelle> {
+    fun sourcesFor(d: Datei, l: Land): List<Quelle> {
         val k = LinkedHashSet<String>()
         l.boerse?.let { k += it.quellen }
         if (l.markt != null) k += "wb"
@@ -137,13 +137,13 @@ object LaenderBoersen {
     enum class Stufe { HOCH, MITTEL, NIEDRIG }
 
     // Classification of a scale value from 0 to 1 (high from 0.7, medium from 0.4)
-    fun stufe(wert: Double): Stufe = if (wert >= 0.7) Stufe.HOCH else if (wert >= 0.4) Stufe.MITTEL else Stufe.NIEDRIG
+    fun levelOf(wert: Double): Stufe = if (wert >= 0.7) Stufe.HOCH else if (wert >= 0.4) Stufe.MITTEL else Stufe.NIEDRIG
 
     // Central bank index: somewhat stricter, because the index is around 0.5 on average (high from 0.6)
-    fun stufeZentralbank(wert: Double): Stufe = if (wert >= 0.6) Stufe.HOCH else if (wert >= 0.4) Stufe.MITTEL else Stufe.NIEDRIG
+    fun centralBankLevel(wert: Double): Stufe = if (wert >= 0.6) Stufe.HOCH else if (wert >= 0.4) Stufe.MITTEL else Stufe.NIEDRIG
 
     // Freedom from corruption: counterpart of political corruption (V-Dem: high = corrupt)
-    fun korruptionsfrei(v: Vdem): Double? = v.korruption?.let { 1.0 - it }
+    fun corruptionFreeScore(v: Vdem): Double? = v.korruption?.let { 1.0 - it }
 
     // Median of a scale across all countries of the file (mark "Weltmitte"); null without values
     fun median(d: Datei, wahl: (Land) -> Double?): Double? {
@@ -153,15 +153,15 @@ object LaenderBoersen {
     }
 
     // Core line: market class, supervision with level, rule of law, central bank. t delivers texts by key and values.
-    fun kern(l: Land, t: (String, List<String>) -> String): List<String> {
+    fun coreOf(l: Land, t: (String, List<String>) -> String): List<String> {
         val teile = ArrayList<String>()
         if (l.ohneBoerse) teile += t("kern.ohneBoerse", emptyList())
         l.klasse?.let { teile += t("klasse.$it", emptyList()) }
         val b = l.boerse
         val aufsicht = b?.aufsicht
         if (b != null && aufsicht != null) teile += t("kern.aufsicht." + (b.aufsichtStufe ?: 'x'), listOf(aufsicht))
-        l.vdem?.rechtsstaat?.let { teile += t("kern.rechtsstaat." + stufe(it).name.lowercase(), emptyList()) }
-        l.zentralbank?.let { teile += t("kern.zentralbank." + stufeZentralbank(it.index).name.lowercase(), emptyList()) }
+        l.vdem?.rechtsstaat?.let { teile += t("kern.rechtsstaat." + levelOf(it).name.lowercase(), emptyList()) }
+        l.zentralbank?.let { teile += t("kern.zentralbank." + centralBankLevel(it.index).name.lowercase(), emptyList()) }
         return teile
     }
 }
@@ -201,11 +201,11 @@ object LaenderParteien {
     private fun JsonElement?.str(): String? = (this as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
 
     // Scales from 0 to 10 (that of the EU from 1 to 7); everything else is dropped
-    private fun JsonElement?.wert(): Double? = (this as? JsonPrimitive)?.doubleOrNull?.takeIf { it.isFinite() && it in 0.0..10.0 }
+    private fun JsonElement?.valueFor(): Double? = (this as? JsonPrimitive)?.doubleOrNull?.takeIf { it.isFinite() && it in 0.0..10.0 }
 
-    private fun adresse(s: String?): String? = s?.takeIf { it.startsWith("https://") && it.length > 12 && !it.contains(' ') }
+    private fun addressFrom(s: String?): String? = s?.takeIf { it.startsWith("https://") && it.length > 12 && !it.contains(' ') }
 
-    fun lesen(text: String): Datei? = runCatching {
+    fun readFrom(text: String): Datei? = runCatching {
         val w = json.parseToJsonElement(text).jsonObject
         val aus = LinkedHashMap<String, Land>()
         for ((a3, v) in (w["l"] as? JsonObject).orEmpty()) {
@@ -223,8 +223,8 @@ object LaenderParteien {
                 val n = po["n"].str() ?: return@mapNotNull null
                 val q = po["q"].str() ?: return@mapNotNull null
                 val x = Position(
-                    n, (po["y"] as? JsonPrimitive)?.intOrNull ?: 0, q, po["lr"].wert(), po["ec"].wert(), po["sv"].wert(), po["dr"].wert(),
-                    po["rd"].wert(), po["pt"].wert(), po["eu"].wert(),
+                    n, (po["y"] as? JsonPrimitive)?.intOrNull ?: 0, q, po["lr"].valueFor(), po["ec"].valueFor(), po["sv"].valueFor(), po["dr"].valueFor(),
+                    po["rd"].valueFor(), po["pt"].valueFor(), po["eu"].valueFor(),
                 )
                 // A position without a single value says nothing
                 if (listOf(x.links, x.wirtschaft, x.steuern, x.regulierung, x.umverteilung, x.handel, x.eu).all { it == null }) null else x
@@ -234,18 +234,18 @@ object LaenderParteien {
         }
         val quellen = (w["q"] as? JsonArray).orEmpty().mapNotNull { q ->
             val qo = q as? JsonObject ?: return@mapNotNull null
-            Quelle(qo["n"].str() ?: return@mapNotNull null, adresse(qo["u"].str()))
+            Quelle(qo["n"].str() ?: return@mapNotNull null, addressFrom(qo["u"].str()))
         }
         if (aus.isEmpty()) null else Datei(w["stand"].str().orEmpty(), w["rs"].str().orEmpty(), w["ra"].str().orEmpty(), quellen, aus)
     }.getOrNull()
 
-    fun fuer(d: Datei, a3: String): Land? = d.laender[a3]
+    fun forItem(d: Datei, a3: String): Land? = d.laender[a3]
 
     // Position of the governing party: the first party in politik.json that the entry points to and that has a position
     fun position(l: Land, r: Regierung): Position? = r.parteien.firstNotNullOfOrNull { m -> l.positionen.firstOrNull { it.name == m } }
 
     // Economic position of the party from 0 (state) to 10 (market) in five levels: links, mitteLinks, mitte, mitteRechts, rechts
-    fun lage(wirtschaft: Double): String = when {
+    fun situationOf(wirtschaft: Double): String = when {
         wirtschaft < 3.0 -> "links"
         wirtschaft < 4.5 -> "mitteLinks"
         wirtschaft <= 5.5 -> "mitte"
@@ -254,7 +254,7 @@ object LaenderParteien {
     }
 
     // Keys of the agenda rows of a party, only where the source shows a clear direction (below 3.5 or above 6.5)
-    fun aussagen(p: Position): List<String> {
+    fun statementsOf(p: Position): List<String> {
         val aus = ArrayList<String>()
         p.steuern?.let { if (it >= 6.5) aus += "steuernSenken" else if (it <= 3.5) aus += "staatAusbauen" }
         p.regulierung?.let { if (it >= 6.5) aus += "deregulieren" else if (it <= 3.5) aus += "regulieren" }
@@ -265,14 +265,14 @@ object LaenderParteien {
     }
 
     // Parliament with governing parties set: the seat distribution shows the government solid, the opposition paler
-    fun markieren(l: LaenderPolitik.Land, pl: Land?): LaenderPolitik.Land {
+    fun markCountry(l: LaenderPolitik.Land, pl: Land?): LaenderPolitik.Land {
         val p = l.parlament ?: return l
         val namen = pl?.regierung?.flatMap { it.parteien }?.toHashSet().orEmpty()
         val regierungen = pl?.regierung?.map { it.name }.orEmpty()
         if (namen.isEmpty() && regierungen.isEmpty()) return l
         // Even without an own mapping: same name, same abbreviation or the government name is contained in the party name
         val neu = p.parteien.map { x ->
-            val gleich = x.regierung || x.name.de in namen || x.name.en in namen || regierungen.any { NamenDe.regiert(x.name.en, it) }
+            val gleich = x.regierung || x.name.de in namen || x.name.en in namen || regierungen.any { NamenDe.isInGovernment(x.name.en, it) }
             LaenderPolitik.Partei(x.name, x.sitze, gleich)
         }
         if (neu.none { it.regierung }) return l

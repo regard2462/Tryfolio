@@ -92,8 +92,8 @@ class Fassung595NasdaqTest {
     """.trimIndent()
 
     @Test
-    fun ipoMonatLesen() {
-        val liste = NasdaqKalender.ipoLesen(ipoMonat)
+    fun parsesIpoMonth() {
+        val liste = NasdaqKalender.parseIpoStudy(ipoMonat)
         assertNotNull(liste)
         assertEquals(5, liste!!.size)
         val bbtx = liste.first { it.symbol == "BBTX" }
@@ -118,8 +118,8 @@ class Fassung595NasdaqTest {
     }
 
     @Test
-    fun ipoUpcomingLesen() {
-        val liste = NasdaqKalender.ipoLesen(ipoUpcoming)
+    fun parsesUpcomingIpos() {
+        val liste = NasdaqKalender.parseIpoStudy(ipoUpcoming)
         assertNotNull(liste)
         assertEquals(1, liste!!.size)
         val a = liste[0]
@@ -133,27 +133,27 @@ class Fassung595NasdaqTest {
     }
 
     @Test
-    fun wochenendeLeer() {
+    fun emptyOnWeekend() {
         val tag = LocalDate.of(2026, 11, 7)
-        assertEquals(emptyList<Quartalszahlen.Termin>(), NasdaqKalender.zahlenLesen(wochenende, tag))
-        assertEquals(emptyList<NasdaqKalender.Split>(), NasdaqKalender.splitsLesen(wochenende))
-        assertEquals(emptyList<NasdaqKalender.Dividende>(), NasdaqKalender.dividendenLesen(wochenende))
-        assertEquals(emptyList<NasdaqKalender.Wirtschaftstermin>(), NasdaqKalender.wirtschaftLesen(wochenende, tag))
+        assertEquals(emptyList<Quartalszahlen.Termin>(), NasdaqKalender.parseEarningsCalendar(wochenende, tag))
+        assertEquals(emptyList<NasdaqKalender.Split>(), NasdaqKalender.parseSplits(wochenende))
+        assertEquals(emptyList<NasdaqKalender.Dividende>(), NasdaqKalender.parseDividendEvents(wochenende))
+        assertEquals(emptyList<NasdaqKalender.Wirtschaftstermin>(), NasdaqKalender.parseEconomicEvents(wochenende, tag))
     }
 
     @Test
-    fun kaputteAntwortNull() {
-        assertNull(NasdaqKalender.ipoLesen("nicht json"))
-        assertNull(NasdaqKalender.ipoLesen("[]"))
-        org.junit.Assert.assertEquals(emptyList<app.tryfolio.market.Quartalszahlen.Termin>(), NasdaqKalender.zahlenLesen("{\"data\":null}", LocalDate.of(2026, 11, 4)))
-        org.junit.Assert.assertEquals(emptyList<NasdaqKalender.Dividende>(), NasdaqKalender.dividendenLesen("{\"data\":null}"))
-        assertNull(NasdaqKalender.splitsLesen("Forbidden"))
-        assertNull(NasdaqKalender.wirtschaftLesen("{\"message\":\"fehler\"}", LocalDate.of(2026, 11, 3)))
+    fun brokenResponseIsNull() {
+        assertNull(NasdaqKalender.parseIpoStudy("nicht json"))
+        assertNull(NasdaqKalender.parseIpoStudy("[]"))
+        org.junit.Assert.assertEquals(emptyList<app.tryfolio.market.Quartalszahlen.Termin>(), NasdaqKalender.parseEarningsCalendar("{\"data\":null}", LocalDate.of(2026, 11, 4)))
+        org.junit.Assert.assertEquals(emptyList<NasdaqKalender.Dividende>(), NasdaqKalender.parseDividendEvents("{\"data\":null}"))
+        assertNull(NasdaqKalender.parseSplits("Forbidden"))
+        assertNull(NasdaqKalender.parseEconomicEvents("{\"message\":\"fehler\"}", LocalDate.of(2026, 11, 3)))
     }
 
     @Test
-    fun ipoZusammenAusZweiQuellen() {
-        assertNull(NasdaqKalender.ipoZusammen(null, null))
+    fun ipoMergedFromTwoSources() {
+        assertNull(NasdaqKalender.mergeIpos(null, null))
         val finnhub = listOf(
             IpoKalender.Angebot(
                 deal = "aspen neuroscience inc", symbol = "ASPE", name = "Aspen Neuroscience, Inc.", boerse = null,
@@ -161,7 +161,7 @@ class Fassung595NasdaqTest {
                 status = IpoKalender.Status.PREIS,
             ),
         )
-        assertEquals(finnhub, NasdaqKalender.ipoZusammen(null, finnhub))
+        assertEquals(finnhub, NasdaqKalender.mergeIpos(null, finnhub))
         val nasdaq = listOf(
             IpoKalender.Angebot(
                 deal = "aspen neuroscience inc", symbol = "ASPE", name = "Aspen Neuroscience, Inc.",
@@ -169,7 +169,7 @@ class Fassung595NasdaqTest {
                 tag = LocalDate.of(2026, 10, 30).toEpochDay(), status = IpoKalender.Status.PREIS,
             ),
         )
-        val gemischt = NasdaqKalender.ipoZusammen(nasdaq, finnhub)!!
+        val gemischt = NasdaqKalender.mergeIpos(nasdaq, finnhub)!!
         assertEquals(1, gemischt.size)
         assertEquals("ASPE", gemischt[0].symbol)
         assertEquals("NASDAQ Global Select", gemischt[0].boerse)
@@ -179,9 +179,9 @@ class Fassung595NasdaqTest {
     }
 
     @Test
-    fun zahlenLesenKommendUndVergangen() {
+    fun parsesEarningsUpcomingAndPast() {
         val tag = LocalDate.of(2026, 11, 4)
-        val liste = NasdaqKalender.zahlenLesen(zahlenKommend, tag)!!
+        val liste = NasdaqKalender.parseEarningsCalendar(zahlenKommend, tag)!!
         assertEquals(3, liste.size)
         val tm = liste[0]
         assertEquals("TM", tm.symbol)
@@ -205,7 +205,7 @@ class Fassung595NasdaqTest {
         assertEquals(3.36, mcd.epsErwartet!!, 1e-9)
         assertEquals(11, mcd.schaetzungen)
         // past day with actual value and deviation in percent
-        val vergangen = NasdaqKalender.zahlenLesen(zahlenVergangen, LocalDate.of(2026, 10, 29))!!
+        val vergangen = NasdaqKalender.parseEarningsCalendar(zahlenVergangen, LocalDate.of(2026, 10, 29))!!
         val amzn = vergangen.first { it.symbol == "AMZN" }
         assertEquals(1.89, amzn.eps!!, 1e-9)
         assertEquals(-5.97, amzn.abweichung!!, 1e-9)
@@ -218,15 +218,15 @@ class Fassung595NasdaqTest {
     }
 
     @Test
-    fun zahlenMischenZweiQuellen() {
-        assertNull(NasdaqKalender.zahlenMischen(null, null))
+    fun mergesEarningsFromTwoSources() {
+        assertNull(NasdaqKalender.mergeEarningsDates(null, null))
         val andere = listOf(
             Quartalszahlen.Termin("TM", "Toyota Motor", LocalDate.of(2026, 11, 4).toEpochDay(), Quartalszahlen.Zeit.VOR, umsatz = 7.5e10),
             Quartalszahlen.Termin("SIE", "Siemens", LocalDate.of(2026, 11, 4).toEpochDay(), Quartalszahlen.Zeit.OFFEN, wert = 1.2e11, eigen = true),
         )
-        assertEquals(andere, NasdaqKalender.zahlenMischen(null, andere))
-        val nasdaq = NasdaqKalender.zahlenLesen(zahlenKommend, LocalDate.of(2026, 11, 4))!!
-        val gemischt = NasdaqKalender.zahlenMischen(nasdaq, andere)!!
+        assertEquals(andere, NasdaqKalender.mergeEarningsDates(null, andere))
+        val nasdaq = NasdaqKalender.parseEarningsCalendar(zahlenKommend, LocalDate.of(2026, 11, 4))!!
+        val gemischt = NasdaqKalender.mergeEarningsDates(nasdaq, andere)!!
         assertEquals(4, gemischt.size)
         val tm = gemischt.first { it.symbol == "TM" }
         assertEquals(Quartalszahlen.Zeit.VOR, tm.zeit)
@@ -238,9 +238,9 @@ class Fassung595NasdaqTest {
     }
 
     @Test
-    fun wirtschaftLesenUndWichtige() {
+    fun parsesEconomicDataAndImportant() {
         val tag = LocalDate.of(2026, 11, 3)
-        val liste = NasdaqKalender.wirtschaftLesen(wirtschaft, tag)!!
+        val liste = NasdaqKalender.parseEconomicEvents(wirtschaft, tag)!!
         assertEquals(4, liste.size)
         // Sorting: all-day first, then time, country, name
         assertNull(liste[0].minute)
@@ -263,11 +263,11 @@ class Fassung595NasdaqTest {
         assertEquals(tag.toEpochDay(), liste[0].tag)
         assertEquals(
             LocalDateTime.of(2026, 11, 3, 2, 30).atZone(ZoneId.of("America/New_York")).toInstant().toEpochMilli(),
-            NasdaqKalender.zeitpunkt(liste[1]),
+            NasdaqKalender.instantOf(liste[1]),
         )
-        assertNull(NasdaqKalender.zeitpunkt(liste[0]))
+        assertNull(NasdaqKalender.instantOf(liste[0]))
         // important countries without holidays: France and Switzerland stay, the Japanese holiday drops out
-        val wichtige = NasdaqKalender.wirtschaftWichtige(liste)
+        val wichtige = NasdaqKalender.importantEconomicEvents(liste)
         assertEquals(3, wichtige.size)
         assertTrue(wichtige.none { it.land == "Japan" })
         assertTrue(wichtige.any { it.land == "France" })
@@ -275,27 +275,27 @@ class Fassung595NasdaqTest {
     }
 
     @Test
-    fun entitaetenWertTextUndLaender() {
-        assertEquals("R&D", NasdaqKalender.entitaeten("R&amp;D"))
-        assertNull(NasdaqKalender.entitaeten("&nbsp;"))
-        assertEquals("350.536,0", NasdaqKalender.wertText("350,536.0", true))
-        assertEquals("−159,2B", NasdaqKalender.wertText("-159.2B", true))
-        assertEquals("1,5 %", NasdaqKalender.wertText("1.5%", true))
-        assertEquals("1.5%", NasdaqKalender.wertText("1.5%", false))
-        assertEquals("350,536.0", NasdaqKalender.wertText("350,536.0", false))
-        assertEquals("EU", NasdaqKalender.landCode("Euro Zone"))
-        assertNull(NasdaqKalender.landCode("Niemandsland"))
+    fun entityValuesTextAndCountries() {
+        assertEquals("R&D", NasdaqKalender.entitiesOf("R&amp;D"))
+        assertNull(NasdaqKalender.entitiesOf("&nbsp;"))
+        assertEquals("350.536,0", NasdaqKalender.economicValueText("350,536.0", true))
+        assertEquals("−159,2B", NasdaqKalender.economicValueText("-159.2B", true))
+        assertEquals("1,5 %", NasdaqKalender.economicValueText("1.5%", true))
+        assertEquals("1.5%", NasdaqKalender.economicValueText("1.5%", false))
+        assertEquals("350,536.0", NasdaqKalender.economicValueText("350,536.0", false))
+        assertEquals("EU", NasdaqKalender.countryCodeFor("Euro Zone"))
+        assertNull(NasdaqKalender.countryCodeFor("Niemandsland"))
     }
 
     @Test
-    fun adressen() {
-        assertTrue(NasdaqKalender.wirtschaftAdresse(LocalDate.of(2026, 11, 3)).endsWith("date=2026-11-04"))
-        assertTrue(NasdaqKalender.ipoAdresse(LocalDate.of(2026, 10, 5)).endsWith("date=2026-10"))
+    fun addressesOf() {
+        assertTrue(NasdaqKalender.economicCalendarUrl(LocalDate.of(2026, 11, 3)).endsWith("date=2026-11-04"))
+        assertTrue(NasdaqKalender.ipoCalendarUrl(LocalDate.of(2026, 10, 5)).endsWith("date=2026-10"))
     }
 
     @Test
-    fun splitsLesen() {
-        val liste = NasdaqKalender.splitsLesen(splits)!!
+    fun parseSplits() {
+        val liste = NasdaqKalender.parseSplits(splits)!!
         assertEquals(4, liste.size)
         val sndk = liste[0]
         assertEquals("SNDK", sndk.symbol)
@@ -312,15 +312,15 @@ class Fassung595NasdaqTest {
         assertEquals(10, tops.alt)
         assertTrue(tops.zusammenlegung)
         // Decimal ratio as smallest integers
-        val dezimal = NasdaqKalender.splitsLesen(splitsDezimal)!!
+        val dezimal = NasdaqKalender.parseSplits(splitsDezimal)!!
         assertEquals(3, dezimal[0].neu)
         assertEquals(2, dezimal[0].alt)
         assertEquals("3:2", dezimal[0].verhaeltnis)
     }
 
     @Test
-    fun dividendenLesen() {
-        val liste = NasdaqKalender.dividendenLesen(dividenden)!!
+    fun parseDividendEvents() {
+        val liste = NasdaqKalender.parseDividendEvents(dividenden)!!
         assertEquals(2, liste.size)
         val hfwa = liste[0]
         assertEquals("HFWA", hfwa.symbol)
@@ -337,9 +337,9 @@ class Fassung595NasdaqTest {
         assertEquals(0.44, krny.jeJahr!!, 1e-9)
         // own ones first, regardless of the name; Symbols.find delivers nothing certain in the test
         val eigene = hfwa.copy(eigen = true)
-        val geordnet = NasdaqKalender.dividendenOrdnen(listOf(krny, eigene))
+        val geordnet = NasdaqKalender.sortDividends(listOf(krny, eigene))
         assertEquals(2, geordnet.size)
         assertTrue(geordnet[0].eigen)
-        assertTrue(NasdaqKalender.dividendenBekannte(listOf(krny, eigene)).any { it.eigen })
+        assertTrue(NasdaqKalender.knownDividends(listOf(krny, eigene)).any { it.eigen })
     }
 }

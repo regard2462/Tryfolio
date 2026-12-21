@@ -21,35 +21,35 @@ class Fassung0912JEigenesHebelTest {
     private fun e(art: Art, basispreis: Double = 0.0, schwelle: Double = 0.0, bezug: Double = 0.1, faktor: Double = 0.0, verfallTag: Long = 0L, kaufkurs: Double = 0.0, isin: String = this.isin) =
         Eingabe(isin, art, "Testbank", "TST", "Test AG", "USD", basispreis, schwelle, bezug, faktor, verfallTag, kaufkurs)
 
-    @Test fun pruefzifferDerIsin() {
-        assertTrue(EigenesHebelprodukt.isinGueltig("DE000BAY0017"))
-        assertTrue(EigenesHebelprodukt.isinGueltig("us0378331005"))
-        assertFalse(EigenesHebelprodukt.isinGueltig("DE000BAY0018"))
-        assertFalse(EigenesHebelprodukt.isinGueltig("DE000BAY001"))
-        assertFalse(EigenesHebelprodukt.isinGueltig("1E000BAY0017"))
+    @Test fun checkDigitOfTheIsin() {
+        assertTrue(EigenesHebelprodukt.isValidIsin("DE000BAY0017"))
+        assertTrue(EigenesHebelprodukt.isValidIsin("us0378331005"))
+        assertFalse(EigenesHebelprodukt.isValidIsin("DE000BAY0018"))
+        assertFalse(EigenesHebelprodukt.isValidIsin("DE000BAY001"))
+        assertFalse(EigenesHebelprodukt.isValidIsin("1E000BAY0017"))
         // The app's ISINs also count as well-formed
-        assertTrue(EigenesHebelprodukt.isinGueltig(Derivatives.isin("x")))
+        assertTrue(EigenesHebelprodukt.isValidIsin(Derivatives.isin("x")))
     }
 
-    @Test fun zahlenUndDatumLesen() {
-        assertEquals(1234.5, EigenesHebelprodukt.zahlLesen("1.234,5", ',')!!, 1e-9)
-        assertEquals(0.1, EigenesHebelprodukt.zahlLesen("0,1", ',')!!, 1e-9)
-        assertEquals(12.5, EigenesHebelprodukt.zahlLesen("12.5", ',')!!, 1e-9)
-        assertEquals(0.0, EigenesHebelprodukt.zahlLesen("")!!, 0.0)
-        assertNull(EigenesHebelprodukt.zahlLesen("abc"))
+    @Test fun parsesNumbersAndDates() {
+        assertEquals(1234.5, EigenesHebelprodukt.parseNumberInput("1.234,5", ',')!!, 1e-9)
+        assertEquals(0.1, EigenesHebelprodukt.parseNumberInput("0,1", ',')!!, 1e-9)
+        assertEquals(12.5, EigenesHebelprodukt.parseNumberInput("12.5", ',')!!, 1e-9)
+        assertEquals(0.0, EigenesHebelprodukt.parseNumberInput("")!!, 0.0)
+        assertNull(EigenesHebelprodukt.parseNumberInput("abc"))
         // Thousands separator without decimals: a strike of 18.500 is not 18,5
-        assertEquals(18_500.0, EigenesHebelprodukt.zahlLesen("18.500", ',')!!, 1e-9)
-        assertEquals(18_500.0, EigenesHebelprodukt.zahlLesen("18,500", '.')!!, 1e-9)
-        assertEquals(1234.5, EigenesHebelprodukt.zahlLesen("1,234.50", '.')!!, 1e-9)
-        assertEquals(EigenesHebelprodukt.verfallTagLesen("31.12.2027"), EigenesHebelprodukt.verfallTagLesen("2027-12-31"))
-        assertEquals(0L, EigenesHebelprodukt.verfallTagLesen(""))
-        assertNull(EigenesHebelprodukt.verfallTagLesen("31.02.2027"))
-        assertNull(EigenesHebelprodukt.verfallTagLesen("morgen"))
+        assertEquals(18_500.0, EigenesHebelprodukt.parseNumberInput("18.500", ',')!!, 1e-9)
+        assertEquals(18_500.0, EigenesHebelprodukt.parseNumberInput("18,500", '.')!!, 1e-9)
+        assertEquals(1234.5, EigenesHebelprodukt.parseNumberInput("1,234.50", '.')!!, 1e-9)
+        assertEquals(EigenesHebelprodukt.parseExpiryDay("31.12.2027"), EigenesHebelprodukt.parseExpiryDay("2027-12-31"))
+        assertEquals(0L, EigenesHebelprodukt.parseExpiryDay(""))
+        assertNull(EigenesHebelprodukt.parseExpiryDay("31.02.2027"))
+        assertNull(EigenesHebelprodukt.parseExpiryDay("morgen"))
     }
 
-    @Test fun knockoutCallRechnetMitWaehrungUndBezugsverhaeltnis() {
+    @Test fun knockOutCallUsesCurrencyAndRatio() {
         // Underlying 100 USD = 90 EUR (fx 0.9), strike 80 USD, ratio factor 0.1 -> ratio 10
-        val r = EigenesHebelprodukt.bauen(e(Art.KO_CALL, basispreis = 80.0, schwelle = 82.0), spotNative = 100.0, spot = 90.0, vol = 0.3, now = jetzt)
+        val r = EigenesHebelprodukt.buildFrom(e(Art.KO_CALL, basispreis = 80.0, schwelle = 82.0), spotNative = 100.0, spot = 90.0, vol = 0.3, now = jetzt)
         val d = r.produkt!!
         assertEquals(DerivativeKind.KO_LONG, d.kind)
         assertEquals(10.0, d.ratio, 1e-9)
@@ -60,66 +60,66 @@ class Fassung0912JEigenesHebelTest {
         assertEquals(1.8, Pricing.price(d, 90.0, jetzt, 0.9), 1e-9)
     }
 
-    @Test fun turboOhneSchwelleNimmtDenBasispreis() {
-        val d = EigenesHebelprodukt.bauen(e(Art.KO_PUT, basispreis = 120.0), 100.0, 100.0, 0.3, jetzt).produkt!!
+    @Test fun turboWithoutBarrierUsesStrike() {
+        val d = EigenesHebelprodukt.buildFrom(e(Art.KO_PUT, basispreis = 120.0), 100.0, 100.0, 0.3, jetzt).produkt!!
         assertEquals(120.0, d.barrier, 1e-9)
         assertEquals(DerivativeKind.KO_SHORT, d.kind)
         assertEquals(2.0, Pricing.price(d, 100.0, jetzt, 1.0), 1e-9)
     }
 
-    @Test fun erreichteSchwelleGiltAlsAusgeknockt() {
-        val r = EigenesHebelprodukt.bauen(e(Art.KO_CALL, basispreis = 95.0, schwelle = 96.0), 95.5, 95.5, 0.3, jetzt)
+    @Test fun reachedBarrierCountsAsKnockedOut() {
+        val r = EigenesHebelprodukt.buildFrom(e(Art.KO_CALL, basispreis = 95.0, schwelle = 96.0), 95.5, 95.5, 0.3, jetzt)
         assertTrue(r.ausgeknockt)
         assertTrue(r.produkt!!.isKnockedOut)
         assertEquals(jetzt, r.produkt!!.knockedOutAt)
     }
 
-    @Test fun schwelleMussZurRichtungPassen() {
-        assertEquals(Fehler.SCHWELLE, EigenesHebelprodukt.bauen(e(Art.KO_CALL, basispreis = 80.0, schwelle = 70.0), 100.0, 100.0, 0.3, jetzt).fehler)
-        assertEquals(Fehler.SCHWELLE, EigenesHebelprodukt.bauen(e(Art.KO_PUT, basispreis = 120.0, schwelle = 130.0), 100.0, 100.0, 0.3, jetzt).fehler)
+    @Test fun barrierMustMatchDirection() {
+        assertEquals(Fehler.SCHWELLE, EigenesHebelprodukt.buildFrom(e(Art.KO_CALL, basispreis = 80.0, schwelle = 70.0), 100.0, 100.0, 0.3, jetzt).fehler)
+        assertEquals(Fehler.SCHWELLE, EigenesHebelprodukt.buildFrom(e(Art.KO_PUT, basispreis = 120.0, schwelle = 130.0), 100.0, 100.0, 0.3, jetzt).fehler)
     }
 
-    @Test fun optionsscheinBrauchtVerfallUndBezug() {
+    @Test fun warrantNeedsExpiryAndRatio() {
         val zukunft = (jetzt / 86_400_000L + 200) * 86_400_000L
-        val d = EigenesHebelprodukt.bauen(e(Art.SCHEIN_CALL, basispreis = 100.0, verfallTag = zukunft), 100.0, 100.0, 0.3, jetzt).produkt!!
+        val d = EigenesHebelprodukt.buildFrom(e(Art.SCHEIN_CALL, basispreis = 100.0, verfallTag = zukunft), 100.0, 100.0, 0.3, jetzt).produkt!!
         assertEquals(DerivativeKind.CALL, d.kind)
         assertTrue(d.expiry > jetzt)
         assertTrue(Pricing.price(d, 100.0, jetzt, 1.0) > 0.0)
-        assertEquals(Fehler.LAUFZEIT, EigenesHebelprodukt.bauen(e(Art.SCHEIN_CALL, basispreis = 100.0), 100.0, 100.0, 0.3, jetzt).fehler)
-        assertEquals(Fehler.LAUFZEIT, EigenesHebelprodukt.bauen(e(Art.SCHEIN_PUT, basispreis = 100.0, verfallTag = (jetzt / 86_400_000L - 5) * 86_400_000L), 100.0, 100.0, 0.3, jetzt).fehler)
-        assertEquals(Fehler.BEZUG, EigenesHebelprodukt.bauen(e(Art.SCHEIN_PUT, basispreis = 100.0, bezug = 0.0, verfallTag = zukunft), 100.0, 100.0, 0.3, jetzt).fehler)
+        assertEquals(Fehler.LAUFZEIT, EigenesHebelprodukt.buildFrom(e(Art.SCHEIN_CALL, basispreis = 100.0), 100.0, 100.0, 0.3, jetzt).fehler)
+        assertEquals(Fehler.LAUFZEIT, EigenesHebelprodukt.buildFrom(e(Art.SCHEIN_PUT, basispreis = 100.0, verfallTag = (jetzt / 86_400_000L - 5) * 86_400_000L), 100.0, 100.0, 0.3, jetzt).fehler)
+        assertEquals(Fehler.BEZUG, EigenesHebelprodukt.buildFrom(e(Art.SCHEIN_PUT, basispreis = 100.0, bezug = 0.0, verfallTag = zukunft), 100.0, 100.0, 0.3, jetzt).fehler)
     }
 
-    @Test fun faktorZertifikatNimmtDenKaufkursAlsBezug() {
-        val d = EigenesHebelprodukt.bauen(e(Art.FAKTOR_SHORT, faktor = 5.0, kaufkurs = 12.0), 100.0, 90.0, 0.3, jetzt).produkt!!
+    @Test fun factorCertificateUsesBuyPriceAsReference() {
+        val d = EigenesHebelprodukt.buildFrom(e(Art.FAKTOR_SHORT, faktor = 5.0, kaufkurs = 12.0), 100.0, 90.0, 0.3, jetzt).produkt!!
         assertEquals(DerivativeKind.FACTOR_SHORT, d.kind)
         assertEquals(-5.0, d.factor, 1e-9)
         assertEquals(12.0, d.factorPrice, 1e-9)
         assertEquals(12.0, Pricing.price(d, 90.0, jetzt, 1.0), 1e-9)
         // Underlying falls by 2 %: short 5x gains 10 %
         assertEquals(12.0 * 1.10, Pricing.price(d, 90.0 * 0.98, jetzt, 1.0), 1e-9)
-        assertEquals(Fehler.FAKTOR, EigenesHebelprodukt.bauen(e(Art.FAKTOR_LONG, faktor = 0.0), 100.0, 90.0, 0.3, jetzt).fehler)
+        assertEquals(Fehler.FAKTOR, EigenesHebelprodukt.buildFrom(e(Art.FAKTOR_LONG, faktor = 0.0), 100.0, 90.0, 0.3, jetzt).fehler)
     }
 
-    @Test fun ungueltigeEingabenGebenFehler() {
-        assertEquals(Fehler.ISIN, EigenesHebelprodukt.bauen(e(Art.KO_CALL, 80.0, isin = "DE000BAY0018"), 100.0, 100.0, 0.3, jetzt).fehler)
-        assertEquals(Fehler.KURS, EigenesHebelprodukt.bauen(e(Art.KO_CALL, 80.0), 0.0, 0.0, 0.3, jetzt).fehler)
-        assertEquals(Fehler.BASISPREIS, EigenesHebelprodukt.bauen(e(Art.KO_CALL, 0.0), 100.0, 100.0, 0.3, jetzt).fehler)
+    @Test fun invalidInputsGiveErrors() {
+        assertEquals(Fehler.ISIN, EigenesHebelprodukt.buildFrom(e(Art.KO_CALL, 80.0, isin = "DE000BAY0018"), 100.0, 100.0, 0.3, jetzt).fehler)
+        assertEquals(Fehler.KURS, EigenesHebelprodukt.buildFrom(e(Art.KO_CALL, 80.0), 0.0, 0.0, 0.3, jetzt).fehler)
+        assertEquals(Fehler.BASISPREIS, EigenesHebelprodukt.buildFrom(e(Art.KO_CALL, 0.0), 100.0, 100.0, 0.3, jetzt).fehler)
     }
 
-    @Test fun kennungJeIsinVerschieden() {
-        val a = EigenesHebelprodukt.bauen(e(Art.KO_CALL, 80.0), 100.0, 100.0, 0.3, jetzt).produkt!!
-        val b = EigenesHebelprodukt.bauen(e(Art.KO_CALL, 80.0, isin = "US0378331005"), 100.0, 100.0, 0.3, jetzt).produkt!!
+    @Test fun idDiffersPerIsin() {
+        val a = EigenesHebelprodukt.buildFrom(e(Art.KO_CALL, 80.0), 100.0, 100.0, 0.3, jetzt).produkt!!
+        val b = EigenesHebelprodukt.buildFrom(e(Art.KO_CALL, 80.0, isin = "US0378331005"), 100.0, 100.0, 0.3, jetzt).produkt!!
         assertTrue(a.id != b.id)
-        assertTrue(Derivatives.istHebelId(a.id))
+        assertTrue(Derivatives.isDerivativeId(a.id))
     }
 
-    @Test fun abweichungZumKaufkurs() {
-        assertEquals(10.0, EigenesHebelprodukt.abweichungProzent(1.1, 1.0)!!, 1e-9)
-        assertNull(EigenesHebelprodukt.abweichungProzent(1.1, 0.0))
+    @Test fun deviationFromBuyPrice() {
+        assertEquals(10.0, EigenesHebelprodukt.deviationPercent(1.1, 1.0)!!, 1e-9)
+        assertNull(EigenesHebelprodukt.deviationPercent(1.1, 0.0))
     }
 
-    @Test fun alteStaendeLadenOhneEigeneIsin() {
+    @Test fun oldStatesLoadWithoutOwnIsin() {
         val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
         val alt = """{"id":"KO_LONG|X|1|0|1","underlying":"X","underlyingName":"X","kind":"KO_LONG","strike":1.0,"barrier":1.1,"ratio":1.0}"""
         val d = json.decodeFromString(Derivative.serializer(), alt)
@@ -130,9 +130,9 @@ class Fassung0912JEigenesHebelTest {
         assertEquals(isin, json.decodeFromString(Derivative.serializer(), json.encodeToString(Derivative.serializer(), neu)).eigeneIsin)
     }
 
-    @Test fun textePassenInBeideSprachen() {
-        assertEquals(EigenesHebel0912Texte.schluessel(true), EigenesHebel0912Texte.schluessel(false))
-        for (de in listOf(true, false)) for (k in EigenesHebel0912Texte.schluessel(de)) {
+    @Test fun textsFitInBothLanguages() {
+        assertEquals(EigenesHebel0912Texte.keyOf(true), EigenesHebel0912Texte.keyOf(false))
+        for (de in listOf(true, false)) for (k in EigenesHebel0912Texte.keyOf(de)) {
             val t = EigenesHebel0912Texte.text(de, k, "x")!!
             assertTrue(k, t.isNotBlank())
             assertFalse(k, t.contains('—') || t.contains('–') || t.contains("..."))

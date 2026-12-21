@@ -329,42 +329,42 @@ class Fassung0712SecQuellenTest {
 
     // ------------------------------------------------------------ Full-text alert
 
-    private fun alarm(art: String, angelegt: String, merk: String = "", geprueft: Long = 0L) = PriceAlert(
+    private fun alarmFor(art: String, angelegt: String, merk: String = "", geprueft: Long = 0L) = PriceAlert(
         "a1", "CRWV", "CoreWeave", 0.0, true, createdAt = LocalDate.parse(angelegt).toEpochDay() * TAG, art = art, merk = merk, gemeldetAm = geprueft,
     )
 
     @Test
-    fun stichwortWirdBereinigtUndZurArt() {
-        assertEquals("FT:going concern", Volltextwecker.art("  Going   Concern "))
-        assertEquals("FT:material weakness", Volltextwecker.art("\"material weakness\""))
-        assertNull(Volltextwecker.art("ab"))
-        assertNull(Volltextwecker.art("x".repeat(Volltextwecker.MAX_LAENGE + 1)))
-        assertTrue(Volltextwecker.istArt("FT:restatement"))
-        assertFalse(Volltextwecker.istArt("FT:"))
-        assertFalse(Volltextwecker.istArt("SMA50"))
-        assertFalse(Volltextwecker.istArt("REGEL:KREUZ:1:2:3"))
-        assertEquals("restatement", Volltextwecker.wort("FT:restatement"))
-        assertNull(Volltextwecker.wort("ACHTK"))
+    fun keywordIsCleanedAndMappedToType() {
+        assertEquals("FT:going concern", Volltextwecker.kindFor("  Going   Concern "))
+        assertEquals("FT:material weakness", Volltextwecker.kindFor("\"material weakness\""))
+        assertNull(Volltextwecker.kindFor("ab"))
+        assertNull(Volltextwecker.kindFor("x".repeat(Volltextwecker.MAX_LAENGE + 1)))
+        assertTrue(Volltextwecker.isKindAlert("FT:restatement"))
+        assertFalse(Volltextwecker.isKindAlert("FT:"))
+        assertFalse(Volltextwecker.isKindAlert("SMA50"))
+        assertFalse(Volltextwecker.isKindAlert("REGEL:KREUZ:1:2:3"))
+        assertEquals("restatement", Volltextwecker.wordFor("FT:restatement"))
+        assertNull(Volltextwecker.wordFor("ACHTK"))
     }
 
     @Test
-    fun stichwoerterEinesWertsAusDenAlarmen() {
-        val l = listOf(alarm("FT:restatement", "2026-12-01"), alarm("FT:going concern", "2026-12-01"), alarm("ACHTK", "2026-12-01"), alarm("FT:going concern", "2026-12-02"))
-        assertEquals(listOf("going concern", "restatement"), Volltextwecker.worte(l, "CRWV"))
-        assertTrue(Volltextwecker.worte(l, "NVDA").isEmpty())
+    fun keywordsOfStockFromAlerts() {
+        val l = listOf(alarmFor("FT:restatement", "2026-12-01"), alarmFor("FT:going concern", "2026-12-01"), alarmFor("ACHTK", "2026-12-01"), alarmFor("FT:going concern", "2026-12-02"))
+        assertEquals(listOf("going concern", "restatement"), Volltextwecker.wordTokens(l, "CRWV"))
+        assertTrue(Volltextwecker.wordTokens(l, "NVDA").isEmpty())
     }
 
     @Test
-    fun adresseMitWendungKennungUndZeitraum() {
+    fun urlWithPhraseIdAndPeriod() {
         assertEquals(
             "https://efts.sec.gov/LATEST/search-index?q=%22going+concern%22&ciks=0001769628&dateRange=custom&startdt=2026-01-01&enddt=2026-12-07",
-            Volltextwecker.adresse("1769628", "going concern", "2026-01-01", "2026-12-07"),
+            Volltextwecker.addressFrom("1769628", "going concern", "2026-01-01", "2026-12-07"),
         )
     }
 
     @Test
-    fun trefferAusEchterAntwort() {
-        val t = Volltextwecker.treffer(wecker)
+    fun hitsFromRealResponse() {
+        val t = Volltextwecker.matchFor(wecker)
         assertEquals(1, t.size)
         assertEquals("0001769628-26-000236", t[0].adsh)
         assertEquals("2026-05-18", t[0].tag)
@@ -374,77 +374,77 @@ class Fassung0712SecQuellenTest {
     }
 
     @Test
-    fun trefferJeEinreichungEinmalUndOhneInsiderFormen() {
+    fun oneHitPerFilingWithoutInsiderForms() {
         // synthetic: three documents of one submission, one Form 4 and one Schedule 13G
         fun h(id: String, form: String, tag: String) = """{"_id":"$id","_source":{"adsh":"${id.substringBefore(':')}","file_date":"$tag","form":"$form","root_forms":["$form"]}}"""
         val text = """{"hits":{"hits":[${h("0000000001-26-000001:a.htm", "10-K", "2026-11-02")},${h("0000000001-26-000001:ex1.htm", "10-K", "2026-11-02")},${h("0000000001-26-000001:ex2.htm", "10-K", "2026-11-02")},${h("0000000002-26-000005:x.xml", "4", "2026-11-03")},${h("0000000003-26-000009:p.xml", "SCHEDULE 13G/A", "2026-11-04")},${h("0000000004-26-000003:b.htm", "8-K", "2026-11-20")}]}}"""
-        val t = Volltextwecker.treffer(text)
+        val t = Volltextwecker.matchFor(text)
         assertEquals(listOf("0000000004-26-000003", "0000000001-26-000001"), t.map { it.adsh })
     }
 
     @Test
-    fun alterTrefferVorDemAnlegenMeldetNicht() {
-        val t = Volltextwecker.treffer(wecker)
-        val e = Volltextwecker.pruefen(alarm("FT:going concern", "2026-12-01"), t, 20_000L)
+    fun oldHitBeforeCreationDoesNotNotify() {
+        val t = Volltextwecker.matchFor(wecker)
+        val e = Volltextwecker.verify(alarmFor("FT:going concern", "2026-12-01"), t, 20_000L)
         assertFalse(e.gemeldet)
         assertEquals(20_000L, e.neu.gemeldetAm)
         assertEquals("", e.neu.merk)
     }
 
     @Test
-    fun neuerTrefferMeldetEinmalMitText() {
-        val t = Volltextwecker.treffer(wecker)
-        val e = Volltextwecker.pruefen(alarm("FT:going concern", "2026-05-01"), t, 20_000L)
+    fun newHitNotifiesOnceWithText() {
+        val t = Volltextwecker.matchFor(wecker)
+        val e = Volltextwecker.verify(alarmFor("FT:going concern", "2026-05-01"), t, 20_000L)
         assertTrue(e.gemeldet)
         assertEquals(Volltextwecker.TAG, e.tag)
         assertEquals("2026-05-18|0001769628-26-000236", e.neu.merk)
         assertEquals(1.0, e.extra, 0.0)
         assertTrue(e.text, e.text.contains("going concern") && e.text.contains("8-K"))
         // the same hit the next day: nothing more
-        val z = Volltextwecker.pruefen(e.neu, t, 20_001L)
+        val z = Volltextwecker.verify(e.neu, t, 20_001L)
         assertFalse(z.gemeldet)
         assertEquals(20_001L, z.neu.gemeldetAm)
         assertEquals(e.neu.merk, z.neu.merk)
     }
 
     @Test
-    fun ohneAbfrageBleibtDerAlarmUnveraendert() {
-        val a = alarm("FT:going concern", "2026-05-01")
-        val e = Volltextwecker.pruefen(a, null, 20_000L)
+    fun alertUnchangedWithoutQuery() {
+        val a = alarmFor("FT:going concern", "2026-05-01")
+        val e = Volltextwecker.verify(a, null, 20_000L)
         assertFalse(e.gemeldet)
         assertEquals(a, e.neu)
         // queried without hits (also on an error): the day of the check applies
-        assertEquals(20_000L, Volltextwecker.pruefen(a, emptyList(), 20_000L).neu.gemeldetAm)
+        assertEquals(20_000L, Volltextwecker.verify(a, emptyList(), 20_000L).neu.gemeldetAm)
     }
 
     @Test
-    fun abfrageBeginntAmTagDerLetztenMeldung() {
-        assertEquals("2026-05-18", Volltextwecker.abTag(alarm("FT:x y z", "2026-01-01", merk = "2026-05-18|0001769628-26-000236")))
-        assertEquals("2026-01-01", Volltextwecker.abTag(alarm("FT:x y z", "2026-01-01")))
+    fun queryStartsOnDayOfLastNotification() {
+        assertEquals("2026-05-18", Volltextwecker.fromDay(alarmFor("FT:x y z", "2026-01-01", merk = "2026-05-18|0001769628-26-000236")))
+        assertEquals("2026-01-01", Volltextwecker.fromDay(alarmFor("FT:x y z", "2026-01-01")))
     }
 
     @Test
-    fun alarmartenLeitetStichwortAlarmeAnDenWeckerWeiter() {
+    fun alertTypesRouteKeywordAlertsToAlarm() {
         val d = Alarmarten.Daten(
             kurs = 1.0, volumen = 0.0, schnitt50 = null, normalVolumen = null, exTag = null, insider = emptyList(), heute = 20_000L, land = "US", aktuell = true,
-            volltext = Volltextwecker.treffer(wecker),
+            volltext = Volltextwecker.matchFor(wecker),
         )
-        val e = Alarmarten.pruefen(alarm("FT:going concern", "2026-05-01"), d)
+        val e = Alarmarten.verify(alarmFor("FT:going concern", "2026-05-01"), d)
         assertTrue(e.gemeldet)
         assertEquals("ALERT_NEWS", e.tag)
         assertTrue(Alarmarten.TEXT_TAGS.contains(e.tag))
     }
 
     @Test
-    fun stichwortAlarmeStehenInDerGlockeUnterWarnzeichen() {
-        val moeglich = Wertglocke.moeglich(AssetType.STOCK, true, null)
-        val sichtbar = Wertglocke.sichtbar(moeglich, setOf("FT:going concern", "ACHTK"))
+    fun keywordAlertsShownInBellUnderWarnings() {
+        val moeglich = Wertglocke.isRulePossible(AssetType.STOCK, true, null)
+        val sichtbar = Wertglocke.isShown(moeglich, setOf("FT:going concern", "ACHTK"))
         val warn = sichtbar.first { it.gruppe == Wertglocke.Gruppe.WARNZEICHEN }
         assertTrue(warn.arten.toString(), "FT:going concern" in warn.arten && "ACHTK" in warn.arten)
         // "All" does not switch keywords along
-        assertFalse("FT:going concern" in Wertglocke.fuerAlle(sichtbar))
-        assertTrue("ACHTK" in Wertglocke.fuerAlle(sichtbar))
-        assertTrue(Wertglocke.alleAn(sichtbar, setOf("ACHTK")).not())
+        assertFalse("FT:going concern" in Wertglocke.kindsForAll(sichtbar))
+        assertTrue("ACHTK" in Wertglocke.kindsForAll(sichtbar))
+        assertTrue(Wertglocke.areAllOn(sichtbar, setOf("ACHTK")).not())
         assertEquals("Keyword “going concern”", Sec0712Texte.text(false, "ft.art", "going concern"))
         assertEquals("Stichwort „going concern“", Sec0712Texte.text(true, "ft.art", "going concern"))
     }
@@ -454,29 +454,29 @@ class Fassung0712SecQuellenTest {
     private val tsmBoard = "TSMC Board of Directors Meeting Resolutions HSINCHU, Taiwan, R.O.C., Nov. 10, 2026 The TSMC (TWSE: 2330, NYSE: TSM) Board of Directors today held a meeting, which passed the following resolutions: 1. Approved the 2026 third quarter Business Report and Financial Statements. Third quarter consolidated revenue was NT\$1,494.24 billion and net income was NT\$763.06 billion, with diluted earnings per share of NT\$29.43. 2. Approved the distribution of a NT\$9.0 per share cash dividend for the third quarter of 2026. 5. Approved the investments in (1) Anthropic, PBC at its per share initial public offering price in an amount not to exceed US\$500 million to acquire Anthropic's common shares; and (2) OpenAI Group PBC in an amount not to exceed US\$500 million to acquire OpenAI's preferred stock."
 
     @Test
-    fun einordnungNachWendungen() {
+    fun classificationByPhrases() {
         // real text: resolutions of TSMC's board (6-K of 10.11.2026), names a dividend and an issue price, no warning phrase
-        assertTrue(AuslandStrom.arten(tsmBoard).isEmpty())
+        assertTrue(AuslandStrom.kindsOf(tsmBoard).isEmpty())
         // synthetic
-        assertEquals(setOf(AuslandStrom.Art.ZWEIFEL), AuslandStrom.arten("There is substantial doubt about the Company's ability to continue."))
+        assertEquals(setOf(AuslandStrom.Art.ZWEIFEL), AuslandStrom.kindsOf("There is substantial doubt about the Company's ability to continue."))
         assertEquals(
             setOf(AuslandStrom.Art.NOTIERUNG, AuslandStrom.Art.ZUSAMMENLEGUNG),
-            AuslandStrom.arten("Nasdaq notified the Company of a minimum bid price deficiency. The board approved a reverse share split of the ordinary shares."),
+            AuslandStrom.kindsOf("Nasdaq notified the Company of a minimum bid price deficiency. The board approved a reverse share split of the ordinary shares."),
         )
-        assertEquals(setOf(AuslandStrom.Art.KAPITAL), AuslandStrom.arten("The Company announced a registered direct offering."))
-        assertEquals(setOf(AuslandStrom.Art.KORREKTUR), AuslandStrom.arten("The audit committee concluded that a non-reliance on previously issued financial statements applies."))
+        assertEquals(setOf(AuslandStrom.Art.KAPITAL), AuslandStrom.kindsOf("The Company announced a registered direct offering."))
+        assertEquals(setOf(AuslandStrom.Art.KORREKTUR), AuslandStrom.kindsOf("The audit committee concluded that a non-reliance on previously issued financial statements applies."))
     }
 
     @Test
-    fun suchanfrageNenntFormenWendungenUndKennung() {
-        val u = AuslandStrom.adresse("1046179", "2026-06-10", "2026-12-07")
+    fun searchQueryNamesFormsPhrasesAndId() {
+        val u = AuslandStrom.addressFrom("1046179", "2026-06-10", "2026-12-07")
         assertTrue(u, u.startsWith("https://efts.sec.gov/LATEST/search-index?q=%22going+concern%22+OR+%22substantial+doubt%22+OR"))
         assertTrue(u, u.contains("&forms=6-K%2C20-F%2C40-F&ciks=0001046179&dateRange=custom&startdt=2026-06-10&enddt=2026-12-07"))
     }
 
     @Test
-    fun echteTrefferListeDerSechsK() {
-        val t = Volltextwecker.treffer(sechsK)
+    fun realHitListOfSixK() {
+        val t = Volltextwecker.matchFor(sechsK)
         assertEquals(2, t.size)
         assertEquals("0001046179-26-000807", t[0].adsh)
         assertEquals("6-K", t[0].form)
@@ -484,18 +484,18 @@ class Fassung0712SecQuellenTest {
     }
 
     @Test
-    fun zuLesenSindNeueTrefferDerLetztenHalbjahresfrist() {
-        val t = Volltextwecker.treffer(sechsK)
+    fun newHitsOfLastHalfYearAreToRead() {
+        val t = Volltextwecker.matchFor(sechsK)
         val heute = LocalDate.of(2026, 12, 7)
-        assertEquals(2, AuslandStrom.zuLesen(t, emptySet(), heute, 5).size)
-        assertEquals(listOf("0001046179-26-000805"), AuslandStrom.zuLesen(t, setOf("0001046179-26-000807"), heute, 5).map { it.adsh })
-        assertEquals(1, AuslandStrom.zuLesen(t, emptySet(), heute, 1).size)
+        assertEquals(2, AuslandStrom.hitsToRead(t, emptySet(), heute, 5).size)
+        assertEquals(listOf("0001046179-26-000805"), AuslandStrom.hitsToRead(t, setOf("0001046179-26-000807"), heute, 5).map { it.adsh })
+        assertEquals(1, AuslandStrom.hitsToRead(t, emptySet(), heute, 1).size)
         // older than 180 days
-        assertTrue(AuslandStrom.zuLesen(t, emptySet(), LocalDate.of(2027, 6, 1), 5).isEmpty())
+        assertTrue(AuslandStrom.hitsToRead(t, emptySet(), LocalDate.of(2027, 6, 1), 5).isEmpty())
     }
 
     @Test
-    fun zeilenNurMitArtenSchwerZuerstGekennzeichnet() {
+    fun rowsOnlyWithTypesSevereFirstMarked() {
         val heute = LocalDate.of(2026, 12, 7)
         val l = listOf(
             AuslandStrom.Eintrag("a-1", "6-K", "2026-11-25", "x.htm", emptyList()),
@@ -503,18 +503,18 @@ class Fassung0712SecQuellenTest {
             AuslandStrom.Eintrag("a-3", "20-F", "2026-09-10", "z.htm", listOf("ZUSAMMENLEGUNG")),
             AuslandStrom.Eintrag("a-4", "6-K", "2025-12-10", "w.htm", listOf("ZWEIFEL")),
         )
-        val z = AuslandStrom.zeilen(l, heute)
+        val z = AuslandStrom.linesFor(l, heute)
         assertEquals(listOf("a-2", "a-3"), z.map { it.accession })
-        assertTrue(AuslandStrom.schwer(z[0]))
-        assertFalse(AuslandStrom.schwer(z[1]))
-        assertEquals(listOf(AuslandStrom.Art.ZWEIFEL, AuslandStrom.Art.KAPITAL), AuslandStrom.artenVon(z[0]))
+        assertTrue(AuslandStrom.isSevere(z[0]))
+        assertFalse(AuslandStrom.isSevere(z[1]))
+        assertEquals(listOf(AuslandStrom.Art.ZWEIFEL, AuslandStrom.Art.KAPITAL), AuslandStrom.kindsOfEntry(z[0]))
     }
 
     // ------------------------------------------------------------ Form 3 and holdings
 
     @Test
-    fun form3LiestMelderRolleUndDirekteStuecke() {
-        val l = SecErst.form3(form3, "0001046179-26-000300", "2026-06-01")
+    fun form3ReadsFilerRoleAndDirectShares() {
+        val l = SecErst.parseForm3(form3, "0001046179-26-000300", "2026-06-01")
         assertEquals(1, l.size)
         val e = l[0]
         assertEquals("Chin-Sheng Lu", e.p)
@@ -528,32 +528,32 @@ class Fassung0712SecQuellenTest {
     }
 
     @Test
-    fun form3AusDerListeDesEmittenten() {
+    fun form3FromIssuerList() {
         val liste = """{"filings":{"recent":{"accessionNumber":["0001046179-26-000807","0001046179-26-000300","0002152188-26-000007","0001046179-25-000500"],"filingDate":["2026-11-25","2026-06-01","2026-10-13","2025-05-02"],"form":["6-K","3","4/A","3/A"],"primaryDocument":["tsm-dividendadjustmentx202.htm","xslF345X06/wk-form3_1780314019.xml","xslF345X06/wk-form4a_1791925767.xml","xslF345X06/x.xml"]}}}"""
-        val e = SecFormen.eintraege(liste)
+        val e = SecFormen.listEntries(liste)
         assertEquals(listOf("0001046179-26-000300"), e.map { it.accession })
         assertEquals("3", e[0].form)
         assertEquals("wk-form3_1780314019.xml", e[0].datei)
     }
 
     @Test
-    fun personenwerdenTrotzAnderemNamensformatErkannt() {
-        assertEquals(SecErst.personSchluessel("Lu Chin-Sheng"), SecErst.personSchluessel("Chin-Sheng Lu"))
-        assertEquals(SecErst.personSchluessel("Smith John A. Jr."), SecErst.personSchluessel("John A. Smith"))
-        val stand = SecFormen.Stand(erst = SecErst.form3(form3, "0001046179-26-000300", "2026-06-01"))
-        assertNotNull(SecErst.zuPerson(stand, "Chin-Sheng Lu", "2026-01-01"))
-        assertNotNull(SecErst.zuPerson(stand, "Lu Chin-Sheng", "2026-01-01"))
-        assertNull(SecErst.zuPerson(stand, "Jen-Chau Huang", "2026-01-01"))
+    fun personsRecognizedDespiteOtherNameFormat() {
+        assertEquals(SecErst.personKey("Lu Chin-Sheng"), SecErst.personKey("Chin-Sheng Lu"))
+        assertEquals(SecErst.personKey("Smith John A. Jr."), SecErst.personKey("John A. Smith"))
+        val stand = SecFormen.Stand(erst = SecErst.parseForm3(form3, "0001046179-26-000300", "2026-06-01"))
+        assertNotNull(SecErst.firstFilingForPerson(stand, "Chin-Sheng Lu", "2026-01-01"))
+        assertNotNull(SecErst.firstFilingForPerson(stand, "Lu Chin-Sheng", "2026-01-01"))
+        assertNull(SecErst.firstFilingForPerson(stand, "Jen-Chau Huang", "2026-01-01"))
         // before the start of the period
-        assertNull(SecErst.zuPerson(stand, "Chin-Sheng Lu", "2026-06-02"))
-        assertEquals(1, SecErst.neue(stand, "2026-05-01").size)
-        assertTrue(SecErst.neue(stand, "2026-07-01").isEmpty())
-        assertTrue(SecErst.neue(null, "2026-01-01").isEmpty())
+        assertNull(SecErst.firstFilingForPerson(stand, "Chin-Sheng Lu", "2026-06-02"))
+        assertEquals(1, SecErst.newEntries(stand, "2026-05-01").size)
+        assertTrue(SecErst.newEntries(stand, "2026-07-01").isEmpty())
+        assertTrue(SecErst.newEntries(null, "2026-01-01").isEmpty())
     }
 
     @Test
-    fun schedule13gMitEmittentUndBeteiligungDerFirma() {
-        val h = SecFormen.schedule13(nvidia13g, "SCHEDULE 13G/A", "0001045810-26-000008", "2026-01-26")
+    fun schedule13gWithIssuerAndCompanyStake() {
+        val h = SecFormen.readSchedule13(nvidia13g, "SCHEDULE 13G/A", "0001045810-26-000008", "2026-01-26")
         assertEquals(1, h.size)
         assertEquals("NVIDIA Corporation", h[0].name)
         assertEquals(11.5, h[0].anteil, 0.0)
@@ -567,17 +567,17 @@ class Fassung0712SecQuellenTest {
             SecFormen.Halter("x-2", "Vanguard Group Inc", 9.0, 1.0, false, false, "", "2026-01-01", "NVIDIA CORP", "1045810"),
             SecFormen.Halter("x-3", "NVIDIA Corporation", 3.0, 1.0, false, false, "", "2025-01-01", "Arm Holdings plc", "-"),
         ))
-        val b = SecErst.beteiligungen(stand, "NVIDIA Corp", "0001045810")
+        val b = SecErst.shareholdingLinks(stand, "NVIDIA Corp", "0001045810")
         assertEquals(1, b.size)
         assertEquals("CoreWeave, Inc.", b[0].emittent)
         assertEquals(11.5, b[0].anteil, 0.0)
         assertEquals("0001045810-26-000008", b[0].accession)
-        assertTrue(SecErst.beteiligungen(null, "NVIDIA Corp", "1045810").isEmpty())
+        assertTrue(SecErst.shareholdingLinks(null, "NVIDIA Corp", "1045810").isEmpty())
     }
 
     @Test
-    fun schedule13dLiestEmittentUndAktivistenMeldung() {
-        val h = SecFormen.schedule13(xcf13d, "SCHEDULE 13D", "0002106572-26-000009", "2026-12-07")
+    fun schedule13dReadsIssuerAndActivistFiling() {
+        val h = SecFormen.readSchedule13(xcf13d, "SCHEDULE 13D", "0002106572-26-000009", "2026-12-07")
         assertEquals(2, h.size)
         assertTrue(h.all { it.aktiv })
         assertEquals("XCF Global, Inc.", h[0].emittent)
@@ -587,39 +587,39 @@ class Fassung0712SecQuellenTest {
         assertEquals(45.1, h[1].anteil, 0.0)
     }
 
-    private fun geschaeft(a: String, person: String, kauf: Boolean, wert: Double, tag: String) =
+    private fun businessOf(a: String, person: String, kauf: Boolean, wert: Double, tag: String) =
         SecInsider.Geschaeft(a = a, k = "XCFG", e = "XCF Global", p = person, kauf = kauf, d = tag, f = tag, n = 100.0, preis = wert / 100.0, wert = wert)
 
     @Test
-    fun werKauftGerade() {
+    fun whoIsBuyingNow() {
         // synthetic: insider buys and sales, plus the 13D from the real document
         val g = listOf(
-            geschaeft("1", "Anna Beispiel", true, 1_200_000.0, "2026-11-20"),
-            geschaeft("2", "Anna Beispiel", true, 300_000.0, "2026-11-25"),
-            geschaeft("3", "Bernd Muster", true, 50_000.0, "2026-12-01"),
-            geschaeft("4", "Carla Probe", false, 900_000.0, "2026-12-02"),
-            geschaeft("5", "Dirk Alt", true, 80_000.0, "2026-05-02"),
-            geschaeft("6", "Eva Null", true, 0.0, "2026-12-03"),
+            businessOf("1", "Anna Beispiel", true, 1_200_000.0, "2026-11-20"),
+            businessOf("2", "Anna Beispiel", true, 300_000.0, "2026-11-25"),
+            businessOf("3", "Bernd Muster", true, 50_000.0, "2026-12-01"),
+            businessOf("4", "Carla Probe", false, 900_000.0, "2026-12-02"),
+            businessOf("5", "Dirk Alt", true, 80_000.0, "2026-05-02"),
+            businessOf("6", "Eva Null", true, 0.0, "2026-12-03"),
         )
-        val h = SecFormen.schedule13(xcf13d, "SCHEDULE 13D", "0002106572-26-000009", "2026-12-07") +
+        val h = SecFormen.readSchedule13(xcf13d, "SCHEDULE 13D", "0002106572-26-000009", "2026-12-07") +
             SecFormen.Halter("p-1", "Passive Fonds AG", 5.5, 1.0, false, false, "", "2026-12-01") +
             SecFormen.Halter("a-1", "Alter Aktivist", 7.0, 1.0, true, false, "", "2026-01-01")
-        val z = SecErst.kaeufer(g, h, "XCF Global, Inc.", "2026-09-08")
+        val z = SecErst.topBuyers(g, h, "XCF Global, Inc.", "2026-09-08")
         assertEquals(listOf("Anna Beispiel", "Bernd Muster"), z.insider.map { it.name })
         assertEquals(1_500_000.0, z.insider[0].wert, 0.0)
         assertEquals(listOf("Majique Ladnier", "EEME Energy SPV I, LLC").sortedBy { it }, z.aktiv.map { it.name }.sortedBy { it })
         assertEquals(45.1, z.aktiv[0].anteil, 0.0)
         assertFalse(z.leer)
-        assertTrue(SecErst.kaeufer(emptyList(), emptyList(), "", "2026-09-08").leer)
+        assertTrue(SecErst.topBuyers(emptyList(), emptyList(), "", "2026-09-08").leer)
         // the company itself is not an activist of its own stock
-        assertTrue(SecErst.kaeufer(emptyList(), h, "EEME Energy SPV I, LLC", "2026-09-08").aktiv.none { it.name.startsWith("EEME") })
+        assertTrue(SecErst.topBuyers(emptyList(), h, "EEME Energy SPV I, LLC", "2026-09-08").aktiv.none { it.name.startsWith("EEME") })
     }
 
     // ------------------------------------------------------------ Money market funds
 
     @Test
-    fun geldmarktfondsAusDenMonatsreihenDesOfr() {
-        val s = Geldmarktfonds.lesen(ofr)!!
+    fun moneyMarketFundsFromOfrMonthlySeries() {
+        val s = Geldmarktfonds.readFrom(ofr)!!
         assertEquals("2026-10-31", s.datum)
         assertEquals(8473.378, s.gesamtMrd, 0.001)
         assertEquals(2789.414, s.repoMrd, 0.001)
@@ -630,27 +630,27 @@ class Fassung0712SecQuellenTest {
         assertEquals(42.73, s.treasuryAnteil, 0.01)
         assertEquals(
             "https://data.financialresearch.gov/v1/series/multifull?mnemonics=MMF-MMF_TOT-M,MMF-MMF_RP_TOT-M,MMF-MMF_T_TOT-M&start_date=2026-08-01",
-            Geldmarktfonds.adresse("2026-08-01"),
+            Geldmarktfonds.addressFrom("2026-08-01"),
         )
     }
 
     @Test
-    fun geldmarktfondsOhneStimmigeReihenGibtNichts() {
-        assertNull(Geldmarktfonds.lesen("{}"))
-        assertNull(Geldmarktfonds.lesen("kein json"))
+    fun moneyMarketFundsWithoutConsistentSeriesGiveNothing() {
+        assertNull(Geldmarktfonds.readFrom("{}"))
+        assertNull(Geldmarktfonds.readFrom("kein json"))
         // synthetic: repo and Treasuries together larger than total assets
         val falsch = """{"MMF-MMF_TOT-M":{"timeseries":{"aggregation":[["2026-10-31",1000.0e9]]}},"MMF-MMF_RP_TOT-M":{"timeseries":{"aggregation":[["2026-10-31",700.0e9]]}},"MMF-MMF_T_TOT-M":{"timeseries":{"aggregation":[["2026-10-31",500.0e9]]}}}"""
-        assertNull(Geldmarktfonds.lesen(falsch))
+        assertNull(Geldmarktfonds.readFrom(falsch))
         // the latest month that all three series have
         val teil = """{"MMF-MMF_TOT-M":{"timeseries":{"aggregation":[["2026-09-30",1000.0e9],["2026-10-31",1100.0e9]]}},"MMF-MMF_RP_TOT-M":{"timeseries":{"aggregation":[["2026-09-30",300.0e9]]}},"MMF-MMF_T_TOT-M":{"timeseries":{"aggregation":[["2026-09-30",400.0e9]]}}}"""
-        val s = Geldmarktfonds.lesen(teil)!!
+        val s = Geldmarktfonds.readFrom(teil)!!
         assertEquals("2026-09-30", s.datum)
         assertNull(s.vorMrd)
     }
 
     @Test
-    fun liquiditaetStandTraegtGeldmarktfonds() {
-        val m = Geldmarktfonds.lesen(ofr)
+    fun liquidityStateCarriesMoneyMarketFunds() {
+        val m = Geldmarktfonds.readFrom(ofr)
         val s = UsLiquiditaetApi.Stand(mmf = m)
         assertEquals(m, s.mmf)
         assertFalse(UsLiquiditaetApi.Stand().hatDaten)
@@ -668,9 +668,9 @@ class Fassung0712SecQuellenTest {
         "999,1,801-1,\"Zeile mit \"\"Anfuehrungszeichen\"\"\nund Zeilenumbruch\",Anderer Name,ORT,XX,United States,01/01/2026,1,\"1.00\",,,,,,,,,,,,,,\r\n"
 
     @Test
-    fun advZeileNachCikMitKundenAlsSummeDerKundenarten() {
+    fun advRowByCikClientsAsSumOfClientTypes() {
         val ziele = listOf(AdvManager.Ziel("0001350694", listOf("Bridgewater (Ray Dalio)", "Bridgewater Associates")), AdvManager.Ziel("0001423053", listOf("Citadel Advisors LLC")))
-        val m = AdvManager.lesen(StringReader(advCsv), ziele)
+        val m = AdvManager.readFrom(StringReader(advCsv), ziele)
         assertEquals(setOf("1350694", "1423053"), m.keys)
         val b = m.getValue("1350694")
         assertEquals("105129", b.crd)
@@ -688,43 +688,43 @@ class Fassung0712SecQuellenTest {
     }
 
     @Test
-    fun advZeileNachNamenWennDieCikNichtStimmt() {
+    fun advRowByNameWhenCikIsWrong() {
         // 13F filer "Pershing Square" has a different CIK than the adviser
         val ziele = listOf(AdvManager.Ziel("2026053", listOf("Pershing Square", "Bill Ackman")))
-        val e = AdvManager.lesen(StringReader(advCsv), ziele).getValue("2026053")
+        val e = AdvManager.readFrom(StringReader(advCsv), ziele).getValue("2026053")
         assertEquals("name", e.treffer)
         assertEquals("132982", e.crd)
         assertEquals(25_061_606_673.0, e.raum, 0.0)
         assertEquals(6, e.kunden)
         // without a matching name no entry (Berkshire is not an adviser)
-        assertTrue(AdvManager.lesen(StringReader(advCsv), listOf(AdvManager.Ziel("1067983", listOf("Berkshire Hathaway Inc", "Warren Buffett")))).isEmpty())
+        assertTrue(AdvManager.readFrom(StringReader(advCsv), listOf(AdvManager.Ziel("1067983", listOf("Berkshire Hathaway Inc", "Warren Buffett")))).isEmpty())
     }
 
     @Test
-    fun advCsvMitAnfuehrungszeichenUndZeilenumbruch() {
+    fun advCsvWithQuotesAndLineBreak() {
         val r = StringReader(advCsv)
-        assertNotNull(AdvManager.satz(r))
-        val s = AdvManager.satz(r)!!
+        assertNotNull(AdvManager.sentenceOrRate(r))
+        val s = AdvManager.sentenceOrRate(r)!!
         assertEquals("1350694", s[0])
         assertEquals("BRIDGEWATER ASSOCIATES, LP", s[3])
-        AdvManager.satz(r); AdvManager.satz(r)
-        val letzte = AdvManager.satz(r)!!
+        AdvManager.sentenceOrRate(r); AdvManager.sentenceOrRate(r)
+        val letzte = AdvManager.sentenceOrRate(r)!!
         assertEquals("Zeile mit \"Anfuehrungszeichen\"\nund Zeilenumbruch", letzte[3])
         assertEquals("ORT", letzte[5])
-        assertNull(AdvManager.satz(r))
+        assertNull(AdvManager.sentenceOrRate(r))
     }
 
     @Test
-    fun advDateiAdresseUndIapdLink() {
+    fun advFileUrlAndIapdLink() {
         // real links of the page (07.12.2026); the file of the exempt advisers does not count
         val html = """<a href="/files/investment/data/other/information-about-registered-investment-advisers-exempt-reporting-advisers/ia120126-exempt.zip">x</a>
             <a href="/files/investment/data/other/information-about-registered-investment-advisers-exempt-reporting-advisers/ia120126.zip">y</a>
             <a href="/files/investment/data/other/information-about-registered-investment-advisers-exempt-reporting-advisers/ia110226-registered.zip">z</a>"""
         assertEquals(
             "https://www.sec.gov/files/investment/data/other/information-about-registered-investment-advisers-exempt-reporting-advisers/ia120126.zip",
-            AdvManager.dateiAdresse(html),
+            AdvManager.fileUrlFromPage(html),
         )
-        assertNull(AdvManager.dateiAdresse("<a href=\"/x.zip\">"))
-        assertEquals("https://adviserinfo.sec.gov/firm/summary/105129", AdvManager.iapdAdresse("105129"))
+        assertNull(AdvManager.fileUrlFromPage("<a href=\"/x.zip\">"))
+        assertEquals("https://adviserinfo.sec.gov/firm/summary/105129", AdvManager.iapdUrl("105129"))
     }
 }

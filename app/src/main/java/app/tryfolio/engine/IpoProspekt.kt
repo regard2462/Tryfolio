@@ -63,13 +63,13 @@ object IpoProspekt {
 
     // Prospectus that is read from: the first final one (that of the IPO, later ones belong to follow-on offerings),
     // otherwise the newest filed one. HTML documents only.
-    fun wahl(doks: List<IpoKalender.Dokument>): IpoKalender.Dokument? {
+    fun choiceOf(doks: List<IpoKalender.Dokument>): IpoKalender.Dokument? {
         val html = doks.filter { it.link.endsWith(".htm", true) || it.link.endsWith(".html", true) }
         return html.filter { it.formular in ENDGUELTIG }.minByOrNull { it.tag }
             ?: html.filter { it.formular in VORLAEUFIG }.maxByOrNull { it.tag }
     }
 
-    fun lesen(html: String): Auszug = Auszug(eigner(html), banken(html), sperrfrist(html), gesperrt(html), angebot(html), sperrstufen(html))
+    fun readFrom(html: String): Auszug = Auszug(ownersTable(html), underwriterBanks(html), lockupDays(html), isBlocked(html), offerOf(html), lockupSteps(html))
 
     // ------------------------------------------------------------ Tables
 
@@ -85,20 +85,20 @@ object IpoProspekt {
     private val TAG = Regex("(?s)<[^>]*>")
     private val RAUM = Regex("\\s+")
 
-    private fun klartext(html: String): String =
-        Zahlenmitteilung.entitaeten(html.replace(TAG, " ")).replace('\u00a0', ' ').replace(RAUM, " ").trim()
+    private fun toPlainText(html: String): String =
+        Zahlenmitteilung.entitiesOf(html.replace(TAG, " ")).replace('\u00a0', ' ').replace(RAUM, " ").trim()
 
     // Rows of a table with the column of each cell (colspan counts).
-    private fun gitter(tabelle: String): List<List<Zelle>> = ZEILE.findAllSparsam(tabelle).map { z ->
+    private fun weeklyGrid(tabelle: String): List<List<Zelle>> = ZEILE.findAllSparingly(tabelle).map { z ->
         var spalte = 0
         ZELLE.findAll(z.value).map { m ->
             val breite = COLSPAN.find(m.groupValues[1])?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(1, 100) ?: 1
-            Zelle(spalte, breite, klartext(m.groupValues[2])).also { spalte += breite }
+            Zelle(spalte, breite, toPlainText(m.groupValues[2])).also { spalte += breite }
         }.toList()
     }.toList()
 
     // The table in which the position lies; null outside a table.
-    private fun tabelleUm(html: String, stelle: Int): String? {
+    private fun tableAround(html: String, stelle: Int): String? {
         val von = html.lastIndexOf("<table", stelle, ignoreCase = true)
         if (von < 0) return null
         val zuVorher = html.lastIndexOf("</table", stelle, ignoreCase = true)
@@ -123,7 +123,7 @@ object IpoProspekt {
     private val FUSS_WERT = Regex("(?<=[\\d%*])\\s*(?:\\(\\d{1,3}\\)|\\([a-z]\\)|[†‡§])+$")
 
     // Values of a row after the name; a „%“ in its own cell belongs to the number before it.
-    private fun werte(zeile: List<Zelle>): List<Wert> {
+    private fun valuesOf(zeile: List<Zelle>): List<Wert> {
         val aus = ArrayList<Wert>()
         for (z in zeile) {
             val t = FUSS_WERT.replace(z.text.removePrefix("$").trim(), "").trim()
@@ -154,7 +154,7 @@ object IpoProspekt {
     private val NUR_FUSSNOTE = Regex("^(\\(\\d{1,3}\\))+$")
     private val GRUPPE_ZEILE = Regex("(?i)as\\s+a\\s+group")
 
-    private fun halterName(roh: String): Pair<String, Boolean> {
+    private fun holderName(roh: String): Pair<String, Boolean> {
         var s = roh
         while (true) {
             val t = s.replace(FUSSNOTE, "").trim().trimEnd(':', ',', ' ')
@@ -169,21 +169,21 @@ object IpoProspekt {
     // with several classes otherwise the voting rights. null if the header rows yield nothing.
     private class Ziel(val von: Int, val bis: Int, val stimmrechte: Boolean)
 
-    private fun ziel(kopf: List<List<Zelle>>, daten: List<List<Wert>>): Ziel? {
-        fun kopfText(spalte: Int) = kopf.joinToString(" ") { z -> z.firstOrNull { spalte >= it.spalte && spalte < it.spalte + it.breite }?.text.orEmpty() }.lowercase()
+    private fun targetOf(kopf: List<List<Zelle>>, daten: List<List<Wert>>): Ziel? {
+        fun headerText(spalte: Int) = kopf.joinToString(" ") { z -> z.firstOrNull { spalte >= it.spalte && spalte < it.spalte + it.breite }?.text.orEmpty() }.lowercase()
         // lowest labelled header cell above the column
-        fun kopfZelle(spalte: Int): Zelle? = kopf.asReversed().firstNotNullOfOrNull { z -> z.firstOrNull { spalte >= it.spalte && spalte < it.spalte + it.breite && it.text.isNotBlank() } }
+        fun headerCell(spalte: Int): Zelle? = kopf.asReversed().firstNotNullOfOrNull { z -> z.firstOrNull { spalte >= it.spalte && spalte < it.spalte + it.breite && it.text.isNotBlank() } }
         val prozentSpalten = daten.flatMap { z -> z.filter { it.art == Art.PROZENT }.map { it.spalte } }.distinct().sorted()
         if (prozentSpalten.isEmpty()) return null
         val nachher = Regex("\\bafter\\b|\\boffered\\b|being sold|to be sold|following (this|the) offering")
-        val grenze = prozentSpalten.firstOrNull { nachher.containsMatchIn(kopfText(it)) } ?: Int.MAX_VALUE
+        val grenze = prozentSpalten.firstOrNull { nachher.containsMatchIn(headerText(it)) } ?: Int.MAX_VALUE
         // Ranges: one per header cell, columns without a header cell individually
         val bereiche = LinkedHashMap<Pair<Int, Int>, String>()
         for (s in prozentSpalten) {
             if (s >= grenze) break
-            val k = kopfZelle(s)
+            val k = headerCell(s)
             val b = if (k == null) s to s else k.spalte to k.spalte + k.breite - 1
-            bereiche.getOrPut(b) { kopfText(s) }
+            bereiche.getOrPut(b) { headerText(s) }
         }
         if (bereiche.isEmpty()) return null
         val liste = bereiche.entries.toList()
@@ -193,32 +193,32 @@ object IpoProspekt {
         return Ziel(wahl.key.first, wahl.key.second, wahl.value.contains("voting"))
     }
 
-    private fun eignerAus(tabelle: String): Eigner? {
-        val zeilen = gitter(tabelle)
+    private fun ownersFromTable(tabelle: String): Eigner? {
+        val zeilen = weeklyGrid(tabelle)
         class Daten(val name: String, val werte: List<Wert>)
         val kopf = ArrayList<List<Zelle>>()
         val daten = ArrayList<Daten>()
         for (z in zeilen) {
             val erste = z.firstOrNull { it.text.isNotBlank() } ?: continue
             val rest = z.filter { it.spalte > erste.spalte }
-            val w = werte(rest)
+            val w = valuesOf(rest)
             val gefuellt = rest.count { it.text.isNotBlank() && it.text != "%" && it.text != "$" && !NUR_FUSSNOTE.matches(it.text) }
             val istDaten = erste.text.any { it.isLetter() } && w.isNotEmpty() && w.size == gefuellt
             // Intermediate rows („5% Stockholders:“) with only one cell at the start of the row are not header rows
             if (istDaten) daten += Daten(erste.text, w) else if (daten.isEmpty() && !(gefuellt == 0 && erste.spalte == 0)) kopf += z
         }
         if (daten.size < 2) return null
-        val ziel = ziel(kopf, daten.map { it.werte })
+        val ziel = targetOf(kopf, daten.map { it.werte })
         // Percent before the offering per row; without usable header rows the first percentage
-        fun anteil(w: List<Wert>): Double? {
+        fun shareOf(w: List<Wert>): Double? {
             val v = if (ziel != null) w.firstOrNull { it.spalte >= ziel.von && it.spalte <= ziel.bis && it.art != Art.ZAHL }
             else w.firstOrNull { it.art == Art.PROZENT || it.art == Art.STERN }
             return v?.takeIf { it.art == Art.PROZENT || it.art == Art.DEZIMAL }?.zahl?.takeIf { it > 0 && it <= 100.0 }
         }
         class Roh(val halter: Halter, val aktien: String?)
         val roh = daten.filter { !KEIN_HALTER.containsMatchIn(it.name) }.mapNotNull { d ->
-            val a = anteil(d.werte) ?: return@mapNotNull null
-            val (name, firma) = halterName(d.name)
+            val a = shareOf(d.werte) ?: return@mapNotNull null
+            val (name, firma) = holderName(d.name)
             if (name.length < 2) return@mapNotNull null
             Roh(Halter(name, a, firma), d.werte.firstOrNull { it.art == Art.ZAHL }?.text)
         }
@@ -227,7 +227,7 @@ object IpoProspekt {
         val halter = roh.filter { it.halter.gesellschaft || (it.aktien to it.halter.anteil) !in firmenAktien }
             .map { it.halter }.distinctBy { it.name.lowercase() }.sortedWith(compareByDescending<Halter> { it.anteil }.thenBy { it.name })
         if (halter.isEmpty()) return null
-        val gruppe = daten.firstOrNull { GRUPPE_ZEILE.containsMatchIn(it.name) }?.let { anteil(it.werte) }
+        val gruppe = daten.firstOrNull { GRUPPE_ZEILE.containsMatchIn(it.name) }?.let { shareOf(it.werte) }
         return Eigner(halter, ziel?.stimmrechte == true, gruppe)
     }
 
@@ -237,14 +237,14 @@ object IpoProspekt {
 
     // Table of beneficial owners: the one with the row „as a group“, otherwise the first readable one after the
     // heading of the section.
-    fun eigner(html: String): Eigner? {
-        for (m in GRUPPE.findAllSparsam(html)) {
-            val t = tabelleUm(html, m.range.first) ?: continue
+    fun ownersTable(html: String): Eigner? {
+        for (m in GRUPPE.findAllSparingly(html)) {
+            val t = tableAround(html, m.range.first) ?: continue
             val davor = html.substring(maxOf(0, m.range.first - t.length - 20_000), m.range.first)
             if (!WIRTSCHAFTLICH.containsMatchIn(davor)) continue
-            eignerAus(t)?.let { return it }
+            ownersFromTable(t)?.let { return it }
         }
-        for (m in UEBERSCHRIFT.findAllSparsam(html).toList().asReversed()) {
+        for (m in UEBERSCHRIFT.findAllSparingly(html).toList().asReversed()) {
             var ab = m.range.last
             val ende = minOf(html.length, ab + 300_000)
             repeat(6) {
@@ -253,7 +253,7 @@ object IpoProspekt {
                 val bis = html.indexOf("</table", von, ignoreCase = true)
                 if (bis < 0) return@repeat
                 val t = html.substring(von, bis)
-                if (WIRTSCHAFTLICH.containsMatchIn(t)) eignerAus(t)?.takeIf { it.halter.size >= 2 }?.let { return it }
+                if (WIRTSCHAFTLICH.containsMatchIn(t)) ownersFromTable(t)?.takeIf { it.halter.size >= 2 }?.let { return it }
                 ab = bis + 1
             }
         }
@@ -266,41 +266,41 @@ object IpoProspekt {
     // "class a shares", "% of total voting power"). gruppe: the row "as a group".
     class SpaltenZeile(val name: String, val gesellschaft: Boolean, val gruppe: Boolean, val spalten: List<Pair<String, Double>>)
 
-    private fun spaltenAus(tabelle: String): List<SpaltenZeile>? {
-        val zeilen = gitter(tabelle)
+    private fun columnRowsFromTable(tabelle: String): List<SpaltenZeile>? {
+        val zeilen = weeklyGrid(tabelle)
         class Daten(val name: String, val werte: List<Wert>)
         val kopf = ArrayList<List<Zelle>>()
         val daten = ArrayList<Daten>()
         for (z in zeilen) {
             val erste = z.firstOrNull { it.text.isNotBlank() } ?: continue
             val rest = z.filter { it.spalte > erste.spalte }
-            val w = werte(rest)
+            val w = valuesOf(rest)
             val gefuellt = rest.count { it.text.isNotBlank() && it.text != "%" && it.text != "$" && !NUR_FUSSNOTE.matches(it.text) }
             val istDaten = erste.text.any { it.isLetter() } && w.isNotEmpty() && w.size == gefuellt
             if (istDaten) daten += Daten(erste.text, w) else if (daten.isEmpty() && !(gefuellt == 0 && erste.spalte == 0)) kopf += z
         }
         if (daten.size < 2) return null
-        fun kopfText(spalte: Int) = kopf.joinToString(" ") { z -> z.firstOrNull { spalte >= it.spalte && spalte < it.spalte + it.breite }?.text.orEmpty() }.lowercase()
+        fun headerText(spalte: Int) = kopf.joinToString(" ") { z -> z.firstOrNull { spalte >= it.spalte && spalte < it.spalte + it.breite }?.text.orEmpty() }.lowercase()
         val aus = daten.mapNotNull { d ->
             val gruppe = GRUPPE_ZEILE.containsMatchIn(d.name)
             if (!gruppe && KEIN_HALTER.containsMatchIn(d.name)) return@mapNotNull null
-            val (name, firma) = halterName(d.name)
+            val (name, firma) = holderName(d.name)
             if (!gruppe && name.length < 2) return@mapNotNull null
-            val sp = d.werte.filter { (it.art == Art.PROZENT || it.art == Art.DEZIMAL) && it.zahl > 0 && it.zahl <= 100.0 }.map { kopfText(it.spalte) to it.zahl }
+            val sp = d.werte.filter { (it.art == Art.PROZENT || it.art == Art.DEZIMAL) && it.zahl > 0 && it.zahl <= 100.0 }.map { headerText(it.spalte) to it.zahl }
             if (sp.isEmpty()) null else SpaltenZeile(if (gruppe) "" else name, firma, gruppe, sp)
         }
         return aus.takeIf { it.any { z -> !z.gruppe } }
     }
 
     // Like eigner, but with all percentage columns per row (multi-class tables: share per class and of the votes)
-    fun eignerSpalten(html: String): List<SpaltenZeile>? {
-        for (m in GRUPPE.findAllSparsam(html)) {
-            val t = tabelleUm(html, m.range.first) ?: continue
+    fun ownerColumns(html: String): List<SpaltenZeile>? {
+        for (m in GRUPPE.findAllSparingly(html)) {
+            val t = tableAround(html, m.range.first) ?: continue
             val davor = html.substring(maxOf(0, m.range.first - t.length - 20_000), m.range.first)
             if (!WIRTSCHAFTLICH.containsMatchIn(davor)) continue
-            spaltenAus(t)?.let { return it }
+            columnRowsFromTable(t)?.let { return it }
         }
-        for (m in UEBERSCHRIFT.findAllSparsam(html).toList().asReversed()) {
+        for (m in UEBERSCHRIFT.findAllSparingly(html).toList().asReversed()) {
             var ab = m.range.last
             val ende = minOf(html.length, ab + 300_000)
             repeat(6) {
@@ -309,7 +309,7 @@ object IpoProspekt {
                 val bis = html.indexOf("</table", von, ignoreCase = true)
                 if (bis < 0) return@repeat
                 val t = html.substring(von, bis)
-                if (WIRTSCHAFTLICH.containsMatchIn(t)) spaltenAus(t)?.takeIf { it.size >= 2 }?.let { return it }
+                if (WIRTSCHAFTLICH.containsMatchIn(t)) columnRowsFromTable(t)?.takeIf { it.size >= 2 }?.let { return it }
                 ab = bis + 1
             }
         }
@@ -324,7 +324,7 @@ object IpoProspekt {
     private val BANK_MENGE = Regex("(?i)number|shares|amount|units|ADSs")
 
     // The first table that starts at most weite characters after the position.
-    private fun tabelleNach(html: String, stelle: Int, weite: Int): String? {
+    private fun tableAfter(html: String, stelle: Int, weite: Int): String? {
         val von = html.indexOf("<table", stelle, ignoreCase = true)
         if (von < 0 || von - stelle > weite) return null
         val bis = html.indexOf("</table", von, ignoreCase = true)
@@ -332,11 +332,11 @@ object IpoProspekt {
         return html.substring(von, bis)
     }
 
-    private fun bankenAus(tabelle: String): List<Bank>? {
+    private fun banksFromTable(tabelle: String): List<Bank>? {
         val aus = ArrayList<Bank>()
         var kopf = false
         var summe = false
-        for (z in gitter(tabelle)) {
+        for (z in weeklyGrid(tabelle)) {
             val erste = z.firstOrNull { it.text.isNotBlank() } ?: continue
             val name = erste.text
             if (!kopf) {
@@ -347,18 +347,18 @@ object IpoProspekt {
             }
             if (name.startsWith("Total", true)) { summe = true; break }
             if (!name.any { it.isLetter() }) continue
-            val aktien = werte(z.filter { it.spalte > erste.spalte }).firstOrNull { it.art == Art.ZAHL }?.zahl?.toLong()?.takeIf { it > 0 }
-            aus += Bank(halterName(name).first, aktien)
+            val aktien = valuesOf(z.filter { it.spalte > erste.spalte }).firstOrNull { it.art == Art.ZAHL }?.zahl?.toLong()?.takeIf { it > 0 }
+            aus += Bank(holderName(name).first, aktien)
         }
         return aus.distinctBy { it.name.lowercase() }.takeIf { kopf && summe && it.size in 1..40 }
     }
 
     // Table under „Underwriting“: header „Underwriter“ or „Name“, one row per bank, „Total“ at the end. Order
     // as in the prospectus (the lead manager is at the top).
-    fun banken(html: String): List<Bank> {
-        for (m in BANK_KOPF.findAllSparsam(html)) {
-            val t = tabelleUm(html, m.range.first) ?: tabelleNach(html, m.range.last, 30_000) ?: continue
-            bankenAus(t)?.let { return it }
+    fun underwriterBanks(html: String): List<Bank> {
+        for (m in BANK_KOPF.findAllSparingly(html)) {
+            val t = tableAround(html, m.range.first) ?: tableAfter(html, m.range.last, 30_000) ?: continue
+            banksFromTable(t)?.let { return it }
         }
         return emptyList()
     }
@@ -381,12 +381,12 @@ object IpoProspekt {
     // („earlier of“) makes the value uncertain.
     private class Fristen(val einfach: List<Int>, val gestaffelt: List<Pair<Int, Double?>>, val unsicher: Boolean)
 
-    private fun fristenLesen(html: String): Fristen {
+    private fun parseDeadlines(html: String): Fristen {
         val einfach = ArrayList<Int>()
         val staffel = ArrayList<Pair<Int, Double?>>()
-        for (m in FRIST.findAllSparsam(html)) {
-            val davor = klartext(html.substring(maxOf(0, m.range.first - 2_500), m.range.first)).takeLast(350)
-            val danach = klartext(html.substring(m.range.last + 1, minOf(html.length, m.range.last + 800))).take(220)
+        for (m in FRIST.findAllSparingly(html)) {
+            val davor = toPlainText(html.substring(maxOf(0, m.range.first - 2_500), m.range.first)).takeLast(350)
+            val danach = toPlainText(html.substring(m.range.last + 1, minOf(html.length, m.range.last + 800))).take(220)
             // Over-allotment and the periods of rules 144 and 701 are not lock-up periods
             if (ANDERE_FRIST.containsMatchIn(davor.takeLast(150) + " " + danach.take(60))) continue
             if (!SPERRE.containsMatchIn(davor + " " + danach)) continue
@@ -403,8 +403,8 @@ object IpoProspekt {
     // Days of the lock-up period (lock-up or market standoff) from the date of the prospectus. Only if all places related
     // to the lock-up state the same fixed number; a period with a condition („earlier of“) or with partial releases counts
     // as not reliably readable (then there are at most sperrstufen).
-    fun sperrfrist(html: String): Int? {
-        val f = fristenLesen(html)
+    fun lockupDays(html: String): Int? {
+        val f = parseDeadlines(html)
         if (f.unsicher || f.gestaffelt.isNotEmpty()) return null
         val t = f.einfach.distinct().singleOrNull() ?: return null
         return t.takeIf { it in 30..540 }
@@ -412,8 +412,8 @@ object IpoProspekt {
 
     // Staggered release as points in time with a share: only if at least two different dates each state a
     // share and no place has a condition or a date without a share. Otherwise empty.
-    fun sperrstufen(html: String): List<Stufe> {
-        val f = fristenLesen(html)
+    fun lockupSteps(html: String): List<Stufe> {
+        val f = parseDeadlines(html)
         if (f.unsicher || f.gestaffelt.isEmpty() || f.gestaffelt.any { it.second == null || it.second!! <= 0.0 || it.second!! > 100.0 }) return emptyList()
         val stufen = f.gestaffelt.map { Stufe(it.first, it.second!!) }.distinct().sortedBy { it.tage }
         if (stufen.map { it.tage }.distinct().size != stufen.size || stufen.size < 2 || stufen.any { it.tage !in 30..540 }) return emptyList()
@@ -447,11 +447,11 @@ object IpoProspekt {
     private val BEDINGT = Regex("(?i)option|warrant|issuable|reserved|convertible")
     private val ABSCHNITT_VERKAUF = Regex("(?i)shares${L}eligible${L}for${L}future${L}sales?")
 
-    private fun stueck(s: String): Double? = s.replace(",", "").toDoubleOrNull()?.takeIf { it > 0 }
+    private fun piecesOf(s: String): Double? = s.replace(",", "").toDoubleOrNull()?.takeIf { it > 0 }
 
     // From a piece of text of the section „Shares Eligible for Future Sale“; null without a clear statement.
-    private fun gesperrtAus(text: String): Gesperrt? {
-        val anteile = HALTER_ANTEIL.findAllSparsam(text).mapNotNull { m ->
+    private fun lockedSharesFrom(text: String): Gesperrt? {
+        val anteile = HALTER_ANTEIL.findAllSparingly(text).mapNotNull { m ->
             val satz = text.substring(m.range.first, minOf(text.length, m.range.last + 500)).substringBefore(". ")
             val davor = text.substring(maxOf(0, m.range.first - 300), m.range.first).substringAfterLast(". ")
             if (!SPERRWORT.containsMatchIn(davor + " " + satz)) return@mapNotNull null
@@ -460,12 +460,12 @@ object IpoProspekt {
         if (anteile.size > 1) return null
         anteile.singleOrNull()?.let { return Gesperrt(it, nachAngebot = false) }
         // „20,000,000 shares sold in this offering will be freely tradable, except … subject to lock-up“ does not count
-        val gesperrt = STUECK_GESPERRT.findAllSparsam(text).filter { !FREI.containsMatchIn(it.value) }.mapNotNull { stueck(it.groupValues[1]) }.distinct().toList().singleOrNull() ?: return null
+        val gesperrt = STUECK_GESPERRT.findAllSparingly(text).filter { !FREI.containsMatchIn(it.value) }.mapNotNull { piecesOf(it.groupValues[1]) }.distinct().toList().singleOrNull() ?: return null
         val alle = AUSSTEHEND.flatMap { r ->
-            r.findAllSparsam(text).mapNotNull { m ->
+            r.findAllSparingly(text).mapNotNull { m ->
                 // Several classes in the same sentence: the sum is not there
                 val satz = text.substring(m.range.first, minOf(text.length, m.range.last + 200)).substringBefore(". ")
-                if (MEHR_GATTUNGEN.containsMatchIn(satz) || BEDINGT.containsMatchIn(m.value)) null else stueck(m.groupValues[1])
+                if (MEHR_GATTUNGEN.containsMatchIn(satz) || BEDINGT.containsMatchIn(m.value)) null else piecesOf(m.groupValues[1])
             }.toList()
         }.distinct().singleOrNull() ?: return null
         val anteil = gesperrt / alle * 100
@@ -475,9 +475,9 @@ object IpoProspekt {
     // Share of the shares under lock-up agreement, as far as the section „Shares Eligible for Future Sale“ states it:
     // as a percentage of the holders or as a share count against the shares after the offering. If several places state
     // different things, the information counts as not reliably readable.
-    fun gesperrt(html: String): Gesperrt? {
-        val funde = ABSCHNITT_VERKAUF.findAllSparsam(html).mapNotNull { m ->
-            gesperrtAus(klartext(html.substring(m.range.last + 1, minOf(html.length, m.range.last + 40_000))).take(12_000))
+    fun isBlocked(html: String): Gesperrt? {
+        val funde = ABSCHNITT_VERKAUF.findAllSparingly(html).mapNotNull { m ->
+            lockedSharesFrom(toPlainText(html.substring(m.range.last + 1, minOf(html.length, m.range.last + 40_000))).take(12_000))
         }.distinct().toList()
         return funde.singleOrNull()
     }
@@ -511,13 +511,13 @@ object IpoProspekt {
     private val KEINE = Regex("(?i)\\b(?:no|zero)\\s+shares?\\b|\\bnone\\b")
     private val FOLGE_ENDE = Regex("(?i)summary\\s+(?:consolidated|historical|financial|selected)|risk\\s+factors|use\\s+of\\s+proceeds|capitalization|dilution")
 
-    private fun kleineZahl(voll: String): Long? =
+    private fun smallNumber(voll: String): Long? =
         KLEIN.find(voll)?.groupValues?.get(1)?.toLongOrNull() ?: if (KEINE.containsMatchIn(voll)) 0L else null
 
     // Table at the position (or the next one at most weite characters after it) together with the following tables: a page break
     // often splits „The Offering“ into two tables. A following table belongs to it if there is only short text in between
     // (page number, „Table of Contents“) and no new heading; at most four tables and 120,000 characters.
-    private fun tabellenFolge(html: String, stelle: Int, weite: Int): List<String> {
+    private fun tablesAfter(html: String, stelle: Int, weite: Int): List<String> {
         var von = html.lastIndexOf("<table", stelle, ignoreCase = true)
         if (von >= 0 && html.lastIndexOf("</table", stelle, ignoreCase = true) > von) von = -1
         if (von < 0) {
@@ -533,7 +533,7 @@ object IpoProspekt {
             summe += bis - von
             val naechste = html.indexOf("<table", bis, ignoreCase = true)
             if (naechste < 0 || summe > 120_000) break
-            val dazwischen = klartext(html.substring(bis, naechste))
+            val dazwischen = toPlainText(html.substring(bis, naechste))
             if (dazwischen.length > 300 || FOLGE_ENDE.containsMatchIn(dazwischen)) break
             von = naechste
         }
@@ -542,26 +542,26 @@ object IpoProspekt {
 
     private class AngebotZeile(val label: String, val orig: String, val voll: String, val zahlen: List<Long>)
 
-    private fun zahlWert(s: String): Long? {
+    private fun numericValue(s: String): Long? {
         val n = if (s.contains("million")) s.substringBefore("million").trim().toDoubleOrNull()?.let { Math.round(it * 1e6) } else s.replace(",", "").toLongOrNull()
         return n?.takeIf { it in 1..100_000_000_000L }
     }
 
     // A row of label and value; the label ends before the first share count.
-    private fun angebotZeile(flat: String): AngebotZeile? {
+    private fun offeringLine(flat: String): AngebotZeile? {
         val t = flat.replace(FUSSNOTE_ANGEBOT, " ").replace(RAUM, " ").trim()
         if (t.isEmpty()) return null
         val erste = ZAHL_RE.find(t)
         val label = (if (erste != null) t.substring(0, erste.range.first) else t).trim()
-        return AngebotZeile(label.lowercase(), label, t, ZAHL_RE.findAll(t).mapNotNull { zahlWert(it.value) }.toList())
+        return AngebotZeile(label.lowercase(), label, t, ZAHL_RE.findAll(t).mapNotNull { numericValue(it.value) }.toList())
     }
 
-    private fun zeilenAusTabelle(t: String): List<String> =
-        gitter(t).map { z -> z.map { it.text }.filter { it.isNotBlank() }.joinToString(" ") }.filter { it.isNotBlank() }
+    private fun linesFromTable(t: String): List<String> =
+        weeklyGrid(t).map { z -> z.map { it.text }.filter { it.isNotBlank() }.joinToString(" ") }.filter { it.isNotBlank() }
 
-    private fun zeilenAusText(html: String): List<String> = ZEILENENDE.split(html).map { klartext(it) }.filter { it.isNotBlank() && it.length < 3_000 }
+    private fun linesFromHtml(html: String): List<String> = ZEILENENDE.split(html).map { toPlainText(it) }.filter { it.isNotBlank() && it.length < 3_000 }
 
-    private fun angebotAus(zeilen: List<String>): Angebot? {
+    private fun offeringFrom(zeilen: List<String>): Angebot? {
         var gesamt: Long? = null
         var neu: Long? = null
         var verkauf: Long? = null
@@ -574,7 +574,7 @@ object IpoProspekt {
         val angebotKlassen = LinkedHashSet<String>()
         val stimmen = LinkedHashMap<String, Int>()
         zeilen@ for (flat in zeilen) {
-            val z = angebotZeile(flat) ?: continue
+            val z = offeringLine(flat) ?: continue
             // Votes per share are in the row „Voting rights“ or in the sentence about the class
             if (z.voll.length < 2_000 && z.voll.contains("vote", ignoreCase = true)) {
                 for (m in STIMMEN.findAll(z.voll)) {
@@ -588,17 +588,17 @@ object IpoProspekt {
             val klasse = KLASSE.find(z.orig)?.groupValues?.get(1)
             when {
                 MEHRZUTEILUNG.containsMatchIn(l) -> {
-                    if (mehr == null) mehr = UP_TO.find(z.voll)?.let { zahlWert(it.groupValues[1]) } ?: z.zahlen.firstOrNull()
+                    if (mehr == null) mehr = UP_TO.find(z.voll)?.let { numericValue(it.groupValues[1]) } ?: z.zahlen.firstOrNull()
                 }
                 l.contains("outstanding") -> {
                     // Before the offering does not count
                     if (!NACH.containsMatchIn(l)) continue@zeilen
                     val paare = KLASSE_ZAHL.findAll(z.voll).toList()
                     if (paare.isNotEmpty()) {
-                        for (m in paare) zahlWert(m.groupValues[1])?.let { klassen.putIfAbsent(m.groupValues[2], it) }
+                        for (m in paare) numericValue(m.groupValues[1])?.let { klassen.putIfAbsent(m.groupValues[2], it) }
                     } else {
                         // „1 share“ or „no shares“ (classes with only one voting share) would otherwise fall through
-                        val n = z.zahlen.firstOrNull() ?: (if (klasse != null) kleineZahl(z.voll) else null) ?: continue@zeilen
+                        val n = z.zahlen.firstOrNull() ?: (if (klasse != null) smallNumber(z.voll) else null) ?: continue@zeilen
                         val klassenImLabel = KLASSE.findAll(z.orig).map { it.groupValues[1] }.toSet()
                         when {
                             // „Class A, Class N and Class F common stock to be outstanding“ is the total
@@ -662,21 +662,21 @@ object IpoProspekt {
     // Section „The Offering“ (table next to the heading, otherwise table with „offered by us“, otherwise text lines):
     // offered shares, their split, over-allotment option, shares afterwards per class and votes per share.
     // What cannot be read reliably is missing.
-    fun angebot(html: String): Angebot? {
+    fun offerOf(html: String): Angebot? {
         val kandidaten = sequence<List<String>> {
-            for (m in OFFERING_KOPF.findAllSparsam(html).take(8)) {
-                val tabellen = tabellenFolge(html, m.range.first, 30_000)
-                if (tabellen.isNotEmpty()) yield(tabellen.flatMap { zeilenAusTabelle(it) })
-                yield(zeilenAusText(html.substring(m.range.last, minOf(html.length, m.range.last + 40_000))))
+            for (m in OFFERING_KOPF.findAllSparingly(html).take(8)) {
+                val tabellen = tablesAfter(html, m.range.first, 30_000)
+                if (tabellen.isNotEmpty()) yield(tabellen.flatMap { linesFromTable(it) })
+                yield(linesFromHtml(html.substring(m.range.last, minOf(html.length, m.range.last + 40_000))))
             }
             val gesehen = HashSet<Int>()
-            for (m in ANGEBOT_ZEILE.findAllSparsam(html).take(6)) {
-                val tabellen = tabellenFolge(html, m.range.first, 0)
+            for (m in ANGEBOT_ZEILE.findAllSparingly(html).take(6)) {
+                val tabellen = tablesAfter(html, m.range.first, 0)
                 if (tabellen.isEmpty()) continue
-                if (gesehen.add(tabellen.first().length * 31 + tabellen.first().hashCode())) yield(tabellen.flatMap { zeilenAusTabelle(it) })
+                if (gesehen.add(tabellen.first().length * 31 + tabellen.first().hashCode())) yield(tabellen.flatMap { linesFromTable(it) })
             }
         }
-        for (zeilen in kandidaten) angebotAus(zeilen)?.let { return it }
+        for (zeilen in kandidaten) offeringFrom(zeilen)?.let { return it }
         return null
     }
 
@@ -694,7 +694,7 @@ object IpoProspekt {
     private class Stueck(val start: Long, var ende: Long, var wunsch: Long, val text: StringBuilder = StringBuilder())
 
     // Number of bytes at the end that form a started UTF-8 character (0 if the block ends cleanly).
-    private fun angefangen(b: ByteArray, n: Int): Int {
+    private fun startedBytes(b: ByteArray, n: Int): Int {
         for (k in 1..3) {
             if (n - k < 0) return 0
             val x = b[n - k].toInt() and 0xFF
@@ -709,7 +709,7 @@ object IpoProspekt {
     // Reads a prospectus as a stream and keeps only the places the excerpts read from (at the hits
     // some tens to hundreds of thousands of characters). There is never more than one block plus one look-back and
     // at most maxBehalten characters in memory; a prospectus of 15 MB (Anthropic) is thus searched completely. The result goes to lesen().
-    fun verdichten(strom: java.io.InputStream, block: Int = 400_000, rueck: Int = 64_000, maxBytes: Long = 60_000_000L, maxBehalten: Int = 8_000_000): String {
+    fun densify(strom: java.io.InputStream, block: Int = 400_000, rueck: Int = 64_000, maxBytes: Long = 60_000_000L, maxBehalten: Int = 8_000_000): String {
         val anker = listOf(
             Anker(OFFERING_KOPF, 2_000, 150_000), Anker(KOPF_HALTER, 2_000, 400_000), Anker(BANK_KOPF, 60_000, 60_000),
             Anker(ABSCHNITT_VERKAUF, 0, 45_000), Anker(FRIST, 3_000, 1_500), Anker(ANGEBOTEN_ZELLE, 60_000, 60_000),
@@ -722,7 +722,7 @@ object IpoProspekt {
         var uebrig = 0
         var gelesen = 0L
         var ende = false
-        fun vormerken(von0: Long, bis: Long) {
+        fun markForDownload(von0: Long, bis: Long) {
             val von = maxOf(von0, fs)
             val letztes = stuecke.lastOrNull()
             if (letztes != null && von <= letztes.wunsch) {
@@ -738,7 +738,7 @@ object IpoProspekt {
             }
             gelesen += n - uebrig
             if (n == 0) break
-            val offen = if (ende) 0 else angefangen(puffer, n)
+            val offen = if (ende) 0 else startedBytes(puffer, n)
             val gueltig = n - offen
             val neuAb = fs + fenster.length
             fenster.append(String(puffer, 0, gueltig, Charsets.UTF_8))
@@ -747,11 +747,11 @@ object IpoProspekt {
             val fe = fs + fenster.length
             val suchAb = (maxOf(fs, neuAb - 400) - fs).toInt()
             for (a in anker) {
-                for (m in a.regex.findAllSparsam(fenster, suchAb)) {
+                for (m in a.regex.findAllSparingly(fenster, suchAb)) {
                     val p = fs + m.range.first
                     if (p > a.letzte) {
                         a.letzte = p
-                        vormerken(p - a.vor, p + a.nach)
+                        markForDownload(p - a.vor, p + a.nach)
                     }
                 }
             }
@@ -777,7 +777,7 @@ object IpoProspekt {
     // Shares that become free with the end of the lock-up period: locked share times shares (afterwards, or, when relating to the
     // shares before the offering, without the new ones). null without a period share or numbers, or if more came out than
     // there are old shares at all.
-    fun freigabe(angebot: Angebot?, gesperrt: Gesperrt?): Long? {
+    fun releasedShares(angebot: Angebot?, gesperrt: Gesperrt?): Long? {
         val a = angebot ?: return null
         val g = gesperrt ?: return null
         val danach = a.danach ?: return null

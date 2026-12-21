@@ -18,7 +18,7 @@ object UmsatzLaender0912 {
     )
 
     // Name (lower case, German and English) to alpha-2, from the app's country directory plus ALIAS
-    fun namenZuA2(laender: Map<String, Pair<String, String>>): Map<String, String> {
+    fun namesToA2(laender: Map<String, Pair<String, String>>): Map<String, String> {
         val m = HashMap<String, String>()
         for ((a2, n) in laender) { m[n.first.lowercase()] = a2; m[n.second.lowercase()] = a2 }
         m.putAll(ALIAS)
@@ -27,7 +27,7 @@ object UmsatzLaender0912 {
 
     // Share of revenue per country (alpha-2, 0 to 1). Same countries in several rows add up. status: 0 = present.
     // sitz: headquarters country of the company for the figure "Domestic" (null: the figure does not count).
-    fun anteile(regionen: List<SecBericht.Posten>, status: Int, sitz: String?, namen: Map<String, String>): Map<String, Double> {
+    fun sharesOf(regionen: List<SecBericht.Posten>, status: Int, sitz: String?, namen: Map<String, String>): Map<String, Double> {
         if (status != 0) return emptyMap()
         val aus = LinkedHashMap<String, Double>()
         for (p in regionen) {
@@ -44,5 +44,5 @@ object UmsatzLaender0912 {
     }
 
     // Share of revenue in the named countries
-    fun anteilIn(anteile: Map<String, Double>, laender: Set<String>): Double = laender.sumOf { anteile[it] ?: 0.0 }.coerceIn(0.0, 1.0)
+    fun shareInCountries(anteile: Map<String, Double>, laender: Set<String>): Double = laender.sumOf { anteile[it] ?: 0.0 }.coerceIn(0.0, 1.0)
 }

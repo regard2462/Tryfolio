@@ -27,25 +27,25 @@ import kotlin.math.sqrt
 internal class GlobusNamen(karte: GlobusKarte, private val deutsch: Boolean) {
     private class Anker(val land: GlobusLand, val x: Float, val y: Float, val z: Float, val lon: Double, val lat: Double, val halbWinkel: Float)
 
-    private val anker: List<Anker> = karte.laender.mapNotNull { anker(it) }.sortedByDescending { it.halbWinkel }
+    private val anker: List<Anker> = karte.laender.mapNotNull { labelAnchor(it) }.sortedByDescending { it.halbWinkel }
     private val fuellung = HashMap<String, TextLayoutResult>()
     private val umriss = HashMap<String, TextLayoutResult>()
     private val belegt = FloatArray(anker.size * 4 + 4)
     private var cacheDichte = 0f
     private var cacheSchrift = 0
 
-    private fun anker(l: GlobusLand): Anker? {
+    private fun labelAnchor(l: GlobusLand): Anker? {
         // Main area: the ring with the largest extent (not with the most points), so that for countries with
         // island or overseas parts (France, USA, Norway) the name is on the mainland
         var beste: Anker? = null
         for (ring in l.ringe) {
-            val ank = ringAnker(l, ring.vek) ?: continue
+            val ank = ringAnchor(l, ring.vek) ?: continue
             if (beste == null || ank.halbWinkel > beste.halbWinkel) beste = ank
         }
         return beste
     }
 
-    private fun ringAnker(l: GlobusLand, v: FloatArray): Anker? {
+    private fun ringAnchor(l: GlobusLand, v: FloatArray): Anker? {
         if (v.size < 9) return null
         var sx = 0.0; var sy = 0.0; var sz = 0.0
         var i = 0
@@ -72,7 +72,7 @@ internal class GlobusNamen(karte: GlobusKarte, private val deutsch: Boolean) {
     }
 
     // from this zoom level on names appear
-    fun zeichnen(s: DrawScope, messer: TextMeasurer, a: GlobusAnsicht, zoom: Float, r: Float, schrift: Color = Color.White, schriftRand: Color = Color(0xE6101014)) {
+    fun drawAll(s: DrawScope, messer: TextMeasurer, a: GlobusAnsicht, zoom: Float, r: Float, schrift: Color = Color.White, schriftRand: Color = Color(0xE6101014)) {
         if (zoom < ZOOM_AB) return
         val dichte = s.density
         // If the window moves to a screen with a different density, the measured texts no longer apply
@@ -92,7 +92,7 @@ internal class GlobusNamen(karte: GlobusKarte, private val deutsch: Boolean) {
         var nb = 0
         for (an in anker) {
             // Visible side, not too close to the edge of the sphere (everything is compressed there)
-            val tiefe = a.tiefe(an.x, an.y, an.z)
+            val tiefe = a.projectedDepth(an.x, an.y, an.z)
             if (tiefe < 0.35f) continue
             // Width of the country in the image, foreshortened at the edge of the sphere
             val breite = 2f * r * sin(an.halbWinkel.coerceAtMost(1.4f)) * (0.4f + 0.6f * tiefe)

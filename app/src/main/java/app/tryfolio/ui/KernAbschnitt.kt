@@ -37,7 +37,7 @@ import app.tryfolio.i18n.S
 
 // Collapsed section with core statement (0.77): when closed there is one line with a summary (count, sum,
 // direction) and an arrow, the state is remembered per page. Long lists come as individual entries of the LazyColumn
-// (listenAbschnitt), short ones as one column (KernAbschnitt).
+// (listSection), short ones as one column (KeySection).
 
 // One part of the core statement; richtung != 0 draws the triangle before it. umgekehrt: rising is bad (short sales).
 internal class KernTeil(val text: String, val richtung: Double = 0.0, val umgekehrt: Boolean = false)
@@ -46,7 +46,7 @@ internal class KernTeil(val text: String, val richtung: Double = 0.0, val umgeke
 internal class KernZeile(val teile: List<KernTeil>, val unten: KernTeil? = null)
 
 @Composable
-private fun KernTeilAnzeige(t: KernTeil, style: TextStyle) {
+private fun KeyPartView(t: KernTeil, style: TextStyle) {
     val signal = LocalSignal.current
     val farbe = if (t.richtung == 0.0) MaterialTheme.colorScheme.onSurface
     else signal.forChange(if (t.umgekehrt) -t.richtung else t.richtung)
@@ -63,13 +63,13 @@ private fun KernTeilAnzeige(t: KernTeil, style: TextStyle) {
 // Parts side by side with „ · “ between them; if a part no longer fits on the line, it starts entirely on the next one, without a
 // separator dot at the line edge. A single value never wraps.
 @Composable
-private fun PunktFluss(teile: List<KernTeil>, style: TextStyle, modifier: Modifier = Modifier) {
+private fun DotFlow(teile: List<KernTeil>, style: TextStyle, modifier: Modifier = Modifier) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     Layout(
         content = {
             teile.forEachIndexed { i, t ->
                 if (i > 0) Text(PUNKT, style = style, color = grau, maxLines = 1, softWrap = false)
-                KernTeilAnzeige(t, style)
+                KeyPartView(t, style)
             }
         },
         modifier = modifier,
@@ -104,7 +104,7 @@ private fun PunktFluss(teile: List<KernTeil>, style: TextStyle, modifier: Modifi
 
 // Header: title, below it the core statement, on the right the arrow. Values never wrap, whole parts move to the next line.
 @Composable
-internal fun KernKopf(titel: String, kern: KernZeile?, offen: Boolean, gross: Boolean = true, onInfo: (() -> Unit)? = null, onGrafik: (() -> Unit)? = null, titelStil: androidx.compose.ui.text.TextStyle? = null, onClick: () -> Unit) {
+internal fun KeySectionHeader(titel: String, kern: KernZeile?, offen: Boolean, gross: Boolean = true, onInfo: (() -> Unit)? = null, onGrafik: (() -> Unit)? = null, titelStil: androidx.compose.ui.text.TextStyle? = null, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = if (offen) S.less else S.more, onClick = onClick)
             .heightIn(min = 48.dp).padding(horizontal = 20.dp).padding(top = if (gross) 22.dp else 8.dp, bottom = if (gross) 10.dp else 6.dp),
@@ -115,7 +115,7 @@ internal fun KernKopf(titel: String, kern: KernZeile?, offen: Boolean, gross: Bo
                 val titelMod = Modifier.weight(1f, fill = false).let { m ->
                     if (onInfo != null) m.clickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = S.infoErklaerung, onClick = onInfo) else m
                 }
-                Text(titel, style = titelStil ?: if (gross) grosseUeberschrift() else kleineUeberschrift(), modifier = titelMod)
+                Text(titel, style = titelStil ?: if (gross) largeHeadingStyle() else smallHeadingStyle(), modifier = titelMod)
                 // Org chart as a graphic: icon next to the title
                 if (onGrafik != null) Icon(
                     Icons.Outlined.AccountTree, app.tryfolio.i18n.OrgGrafikTexte.t("icon"), tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -123,24 +123,24 @@ internal fun KernKopf(titel: String, kern: KernZeile?, offen: Boolean, gross: Bo
                 )
             }
             if (kern != null) {
-                PunktFluss(kern.teile, MaterialTheme.typography.bodyMedium, Modifier.padding(top = 2.dp))
+                DotFlow(kern.teile, MaterialTheme.typography.bodyMedium, Modifier.padding(top = 2.dp))
                 // Lower detail: several values joined with „ · “ move to the next line as a whole
                 kern.unten?.let { u ->
                     val stuecke = u.text.split(PUNKT).filter { it.isNotBlank() }
                     val teile = if (stuecke.size <= 1) listOf(u) else stuecke.mapIndexed { i, s -> KernTeil(s, if (i == 0) u.richtung else 0.0, u.umgekehrt) }
-                    PunktFluss(teile, MaterialTheme.typography.bodySmall, Modifier.padding(top = 1.dp))
+                    DotFlow(teile, MaterialTheme.typography.bodySmall, Modifier.padding(top = 1.dp))
                 }
             }
         }
         Spacer(Modifier.width(12.dp))
-        AufklappPfeil(offen)
+        ExpandArrow(offen)
     }
 }
 
 // Short list in one column: when closed only the header. If expanding is not worthwhile (lohnt = false), the
 // content is shown right away, with a simple heading and without an arrow.
 @Composable
-internal fun KernAbschnitt(
+internal fun KeySection(
     titel: String,
     kern: KernZeile?,
     merker: SeitenMerker?,
@@ -154,35 +154,35 @@ internal fun KernAbschnitt(
     val zustand = merker?.zustand<Boolean>("kern/$schluessel") { false } ?: lokal
     var offen by zustand
     if (!lohnt) {
-        if (gross) SectionHeader(titel) else Zwischenkopf(titel)
+        if (gross) SectionHeader(titel) else IntermediateHeading(titel)
         Column { inhalt() }
         return
     }
-    KernKopf(titel, kern, offen, gross) { offen = !offen }
+    KeySectionHeader(titel, kern, offen, gross) { offen = !offen }
     if (offen) Column { inhalt() }
 }
 
 // Core statement of a list of filings: number of buys and sells with triangle, below it the net. Sums only if
 // all amounts are available in the display currency (null otherwise).
 // jahr: the sums cover twelve months; the period is shown with the net so it is not missing next to a 90-day row.
-internal fun meldungsKern(kaeufe: Int, verkaeufe: Int, kauf: Double?, verkauf: Double?, ziel: String, jahr: Boolean = false): KernZeile {
+internal fun filingsSummary(kaeufe: Int, verkaeufe: Int, kauf: Double?, verkauf: Double?, ziel: String, jahr: Boolean = false): KernZeile {
     val teile = listOf(
-        KernTeil(S.kernKaeufe(kaeufe), if (kaeufe > 0) 1.0 else 0.0),
-        KernTeil(S.kernVerkaeufe(verkaeufe), if (verkaeufe > 0) -1.0 else 0.0),
+        KernTeil(S.coreBuys(kaeufe), if (kaeufe > 0) 1.0 else 0.0),
+        KernTeil(S.coreSales(verkaeufe), if (verkaeufe > 0) -1.0 else 0.0),
     )
-    val netto = app.tryfolio.engine.ListenKern.netto(kauf, verkauf)
+    val netto = app.tryfolio.engine.ListenKern.netPositions(kauf, verkauf)
     val unten = if (netto != null && kaeufe + verkaeufe > 0) KernTeil(
-        S.kernNetto(Fmt.mitSymbol(Fmt.compact(kotlin.math.abs(netto)), app.tryfolio.engine.Derivatives.currencySymbol(ziel))) +
+        S.coreNet(Fmt.textWithSymbol(Fmt.compact(kotlin.math.abs(netto)), app.tryfolio.engine.Derivatives.currencySymbol(ziel))) +
             (if (jahr) " " + app.tryfolio.i18n.Runde20Texte.t("netto.jahr") else ""),
-        app.tryfolio.engine.ListenKern.richtung(netto).toDouble(),
+        app.tryfolio.engine.ListenKern.directionOf(netto).toDouble(),
     ) else null
     return KernZeile(teile, unten)
 }
 
 // Sum of the converted amounts, only if none remained in a foreign currency without a rate.
-internal fun summeOderNull(betraege: List<Pair<Double, String>>, ziel: String): Double? =
-    if (app.tryfolio.engine.InsiderBetraege.ohneKurs(betraege, ziel) > 0) null
-    else app.tryfolio.engine.InsiderBetraege.summe(betraege, ziel)
+internal fun sumOrNull(betraege: List<Pair<Double, String>>, ziel: String): Double? =
+    if (app.tryfolio.engine.InsiderBetraege.countWithoutRate(betraege, ziel) > 0) null
+    else app.tryfolio.engine.InsiderBetraege.totalOf(betraege, ziel)
 
 // One row of a long list: key for the LazyColumn and the prepared content.
 internal class ZeilenDaten(val key: String, val inhalt: @Composable () -> Unit)
@@ -243,38 +243,38 @@ internal const val LISTEN_SICHTBAR = 30
 
 // „Alle n“ arrow below a truncated list
 @Composable
-private fun AlleZeile(offen: Boolean, gesamt: Int, onClick: () -> Unit) {
-    ListenPfeil(offen, label = if (offen) S.less else S.bbAlle(gesamt), onClick = onClick)
+private fun ShowAllRow(offen: Boolean, gesamt: Int, onClick: () -> Unit) {
+    ListArrow(offen, label = if (offen) S.less else S.bbAll(gesamt), onClick = onClick)
 }
 
 // Heading of the model, with the long press for the widget, if the model has one.
 @Composable
-private fun ModellWidget(m: ListenModell, inhalt: @Composable () -> Unit) {
+private fun ModelWidget(m: ListenModell, inhalt: @Composable () -> Unit) {
     val s = m.widgetState
     val w = m.widget
-    if (s != null && w != null) WidgetLangDruck(s, w, Modifier.fillMaxWidth(), inhalt) else inhalt()
+    if (s != null && w != null) WidgetLongPress(s, w, Modifier.fillMaxWidth(), inhalt) else inhalt()
 }
 
 // Simple title row of a model (without core line); tapping explains if it has an explanation
 @Composable
-private fun ModellTitel(m: ListenModell) {
+private fun ModelTitle(m: ListenModell) {
     val info = m.info
-    val kopf: @Composable () -> Unit = { if (m.gross) SectionHeader(m.titel) else Zwischenkopf(m.titel) }
+    val kopf: @Composable () -> Unit = { if (m.gross) SectionHeader(m.titel) else IntermediateHeading(m.titel) }
     if (info == null) { kopf(); return }
-    var offen by rememberBlattOffen("KernAbschnitt:offen#1")
+    var offen by rememberSheetOpen("KernAbschnitt:offen#1")
     Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { offen = true }, verticalAlignment = Alignment.Bottom) {
         Box(Modifier.weight(1f)) { kopf() }
     }
-    if (offen) MarktInfoBlatt(m.titel, info) { offen = false }
+    if (offen) MarketInfoSheet(m.titel, info) { offen = false }
 }
 
 // Core line of a model; the explanation is behind the info icon on the title
 @Composable
-private fun ModellKern(m: ListenModell, offen: Boolean, onClick: () -> Unit) {
+private fun ModelSummary(m: ListenModell, offen: Boolean, onClick: () -> Unit) {
     val info = m.info
     var infoOffen by remember { mutableStateOf(false) }
-    KernKopf(m.titel, m.kern, offen, m.gross, onInfo = if (info != null) ({ infoOffen = true }) else null, onGrafik = m.grafik, onClick = onClick)
-    if (infoOffen && info != null) MarktInfoBlatt(m.titel, info) { infoOffen = false }
+    KeySectionHeader(m.titel, m.kern, offen, m.gross, onInfo = if (info != null) ({ infoOffen = true }) else null, onGrafik = m.grafik, onClick = onClick)
+    if (infoOffen && info != null) MarketInfoSheet(m.titel, info) { infoOffen = false }
 }
 
 // Passes a card's finished model to the page (memo); the LazyColumn reads it and builds one entry per row from it.
@@ -282,7 +282,7 @@ private fun ModellKern(m: ListenModell, offen: Boolean, onClick: () -> Unit) {
 // The card's entry stays pinned: it is at the top of the section and would otherwise already be discarded when tapping
 // further down (show all, expand), and the model would then only be rebuilt when the header comes back into view.
 @Composable
-internal fun ModellMelden(merker: SeitenMerker?, schluessel: String, modell: ListenModell?) {
+internal fun ReportModel(merker: SeitenMerker?, schluessel: String, modell: ListenModell?) {
     if (merker == null) return
     val behaelter = androidx.compose.ui.layout.LocalPinnableContainer.current
     androidx.compose.runtime.DisposableEffect(behaelter) {
@@ -295,17 +295,17 @@ internal fun ModellMelden(merker: SeitenMerker?, schluessel: String, modell: Lis
 
 // Entries of a model in the LazyColumn: header, core line with arrow, when expanded the preamble, one entry per row
 // (key, contentType) and the trailer. Nothing without a model.
-internal fun LazyListScope.listenAbschnitt(merker: SeitenMerker, id: String, schluessel: String = id) {
+internal fun LazyListScope.listSection(merker: SeitenMerker, id: String, schluessel: String = id) {
     val m = merker.zustand<ListenModell?>("modell/$schluessel") { null }.value ?: return
     m.kopf?.let { k -> item(key = "$id-kopf", contentType = "kern-kopf") { k() } }
-    val lohnt = !m.immerOffen && (m.immerZu || app.tryfolio.engine.ListenKern.lohnt(m.zeilen.size))
+    val lohnt = !m.immerOffen && (m.immerZu || app.tryfolio.engine.ListenKern.isWorthNetting(m.zeilen.size))
     val offen = merker.zustand<Boolean>("kern/$id") { false }
     val sichtbar = !lohnt || offen.value
     if (lohnt) {
         val istOffen = offen.value
-        item(key = "$id-kern", contentType = "kern-kopf") { ModellWidget(m) { ModellKern(m, istOffen) { offen.value = !offen.value; if (offen.value) m.beimOeffnen?.invoke() } } }
+        item(key = "$id-kern", contentType = "kern-kopf") { ModelWidget(m) { ModelSummary(m, istOffen) { offen.value = !offen.value; if (offen.value) m.beimOeffnen?.invoke() } } }
     } else if (m.titel.isNotBlank()) {
-        item(key = "$id-titel", contentType = "kern-titel") { ModellWidget(m) { ModellTitel(m) } }
+        item(key = "$id-titel", contentType = "kern-titel") { ModelWidget(m) { ModelTitle(m) } }
     }
     if (!sichtbar) return
     m.vorspann?.let { v -> item(key = "$id-vor", contentType = "kern-text") { v() } }
@@ -315,9 +315,9 @@ internal fun LazyListScope.listenAbschnitt(merker: SeitenMerker, id: String, sch
         val istAlle = alle.value
         if (m.schlussPfeil && istAlle) {
             items(m.rest, key = { "$id-${it.key}" }, contentType = { "kern-zeile" }) { it.inhalt() }
-            item(key = "$id-alle", contentType = "pfeil") { AlleZeile(istAlle, m.zeilen.size) { alle.value = !alle.value } }
+            item(key = "$id-alle", contentType = "pfeil") { ShowAllRow(istAlle, m.zeilen.size) { alle.value = !alle.value } }
         } else {
-            item(key = "$id-alle", contentType = "pfeil") { AlleZeile(istAlle, m.zeilen.size) { alle.value = !alle.value } }
+            item(key = "$id-alle", contentType = "pfeil") { ShowAllRow(istAlle, m.zeilen.size) { alle.value = !alle.value } }
             if (istAlle) items(m.rest, key = { "$id-${it.key}" }, contentType = { "kern-zeile" }) { it.inhalt() }
         }
     }
@@ -326,13 +326,13 @@ internal fun LazyListScope.listenAbschnitt(merker: SeitenMerker, id: String, sch
 
 // The same model in one column, for places without a LazyColumn (sheets, boxes).
 @Composable
-internal fun ModellSpalte(m: ListenModell?, id: String) {
+internal fun ModelColumn(m: ListenModell?, id: String) {
     if (m == null) return
     var offen by remember(id) { mutableStateOf(false) }
     m.kopf?.invoke()
-    val lohnt = !m.immerOffen && (m.immerZu || app.tryfolio.engine.ListenKern.lohnt(m.zeilen.size))
-    if (lohnt) ModellWidget(m) { ModellKern(m, offen) { offen = !offen } }
-    else if (m.titel.isNotBlank()) ModellWidget(m) { ModellTitel(m) }
+    val lohnt = !m.immerOffen && (m.immerZu || app.tryfolio.engine.ListenKern.isWorthNetting(m.zeilen.size))
+    if (lohnt) ModelWidget(m) { ModelSummary(m, offen) { offen = !offen } }
+    else if (m.titel.isNotBlank()) ModelWidget(m) { ModelTitle(m) }
     if (!lohnt || offen) {
         m.vorspann?.invoke()
         m.erste.forEach { it.inhalt() }
@@ -340,9 +340,9 @@ internal fun ModellSpalte(m: ListenModell?, id: String) {
             var alle by remember(id) { mutableStateOf(false) }
             if (m.schlussPfeil && alle) {
                 m.rest.forEach { it.inhalt() }
-                AlleZeile(alle, m.zeilen.size) { alle = !alle }
+                ShowAllRow(alle, m.zeilen.size) { alle = !alle }
             } else {
-                AlleZeile(alle, m.zeilen.size) { alle = !alle }
+                ShowAllRow(alle, m.zeilen.size) { alle = !alle }
                 if (alle) m.rest.forEach { it.inhalt() }
             }
         }
@@ -352,6 +352,6 @@ internal fun ModellSpalte(m: ListenModell?, id: String) {
 
 // On the security page (with memo) the card gives the model to the LazyColumn, otherwise it draws it itself.
 @Composable
-internal fun ModellAusgabe(merker: SeitenMerker?, id: String, modell: ListenModell?) {
-    if (merker == null) ModellSpalte(modell, id) else ModellMelden(merker, id, modell)
+internal fun ModelOutput(merker: SeitenMerker?, id: String, modell: ListenModell?) {
+    if (merker == null) ModelColumn(modell, id) else ReportModel(merker, id, modell)
 }

@@ -34,10 +34,10 @@ internal val LocalWischRichtung = staticCompositionLocalOf<WischRichtung?> { nul
 // From this ratio (vertical distance to horizontal distance) a gesture counts as vertical (about 37 degrees from the horizontal)
 internal const val SENKRECHT_AB = 0.75f
 
-internal fun istSenkrecht(dx: Float, dy: Float): Boolean = abs(dy) > abs(dx) * SENKRECHT_AB
+internal fun isVertical(dx: Float, dy: Float): Boolean = abs(dy) > abs(dx) * SENKRECHT_AB
 
 // On the outer container of the pagers: observes every gesture in the initial pass without consuming anything.
-internal fun Modifier.richtungErkennen(r: WischRichtung): Modifier = pointerInput(r) {
+internal fun Modifier.detectSwipeDirection(r: WischRichtung): Modifier = pointerInput(r) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
         r.senkrecht = false
@@ -52,7 +52,7 @@ internal fun Modifier.richtungErkennen(r: WischRichtung): Modifier = pointerInpu
                 val d = c.position - start
                 if (max(abs(d.x), abs(d.y)) >= schwelle) {
                     entschieden = true
-                    r.senkrecht = istSenkrecht(d.x, d.y)
+                    r.senkrecht = isVertical(d.x, d.y)
                 }
             }
         }
@@ -62,7 +62,7 @@ internal fun Modifier.richtungErkennen(r: WischRichtung): Modifier = pointerInpu
 
 // On an inner pager: a gesture that has moved it passes no remainder (drag or fling) on to outer pagers.
 @Composable
-internal fun Modifier.innenPagerBegrenzen(): Modifier {
+internal fun Modifier.confineInnerPager(): Modifier {
     val bewegt = remember { booleanArrayOf(false) }
     val verbindung = remember {
         object : NestedScrollConnection {

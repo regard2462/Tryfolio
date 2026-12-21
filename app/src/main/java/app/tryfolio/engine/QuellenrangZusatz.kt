@@ -13,8 +13,8 @@ object QuellenrangZusatz {
     @Volatile internal var testEinhaenge: List<Einhang>? = null
     @Volatile internal var testQuellen: List<Quellenrang.Quelle>? = null
 
-    fun einhaenge(): List<Einhang> = testEinhaenge ?: emptyList()
+    fun sourceHooks(): List<Einhang> = testEinhaenge ?: emptyList()
 
     // Description of the additional sources (name, access, hosts for the kill switch)
-    fun quellen(): List<Quellenrang.Quelle> = testQuellen ?: emptyList()
+    fun sourcesOf(): List<Quellenrang.Quelle> = testQuellen ?: emptyList()
 }

@@ -21,7 +21,7 @@ object TranskripteHf {
     private const val ORDNER = "transkripte/"
 
     class Eintrag(val datum: String, val jahr: Int, val quartal: Int, val absaetze: List<Transkripte.Absatz>) {
-        fun protokoll() = Transkripte.Protokoll(datum, absaetze, QUELLE)
+        fun toTranscript() = Transkripte.Protokoll(datum, absaetze, QUELLE)
     }
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -29,14 +29,14 @@ object TranskripteHf {
     private val OPERATOR_FRAGEN = Regex("(?i)(question-and-answer|question and answer|q\\s?&\\s?a|first question|take (your|our) questions|open (up )?the (line|call)|for questions|questions? from)")
 
     // Name of the file for the ticker: capital letters and digits, everything else is dropped
-    internal fun schluessel(symbol: String): String = symbol.uppercase().filter { it.isLetterOrDigit() }
+    internal fun keyOf(symbol: String): String = symbol.uppercase().filter { it.isLetterOrDigit() }
 
-    internal fun entpacken(bytes: ByteArray): String = GZIPInputStream(ByteArrayInputStream(bytes)).use { it.readBytes() }.decodeToString()
+    internal fun unwrapData(bytes: ByteArray): String = GZIPInputStream(ByteArrayInputStream(bytes)).use { it.readBytes() }.decodeToString()
 
     // Section per paragraph: Q&A from the paragraph after the operator's announcement, once someone else has already spoken
     internal class Zeile(val sprecher: String, val text: String, val rolle: String = "")
 
-    internal fun absaetze(roh: List<Zeile>): List<Transkripte.Absatz> {
+    internal fun paragraphsOf(roh: List<Zeile>): List<Transkripte.Absatz> {
         val aus = ArrayList<Transkripte.Absatz>(roh.size)
         var teil = Transkripte.Teil.VORBEREITET
         var jemand = false
@@ -53,38 +53,38 @@ object TranskripteHf {
     }
 
     // Entries from the content of a security file (decompressed text); invalid entries are dropped
-    fun lesen(text: String): List<Eintrag> = runCatching {
+    fun readFrom(text: String): List<Eintrag> = runCatching {
         json.parseToJsonElement(text).jsonObject["t"]!!.jsonArray.mapNotNull { e ->
             runCatching {
                 val o = e.jsonObject
                 val roh = o["p"]!!.jsonArray.map { p -> Zeile(p.jsonArray[0].jsonPrimitive.content, p.jsonArray[1].jsonPrimitive.content, p.jsonArray.getOrNull(2)?.jsonPrimitive?.content.orEmpty()) }
-                Eintrag(o["d"]!!.jsonPrimitive.content, o["j"]?.jsonPrimitive?.int ?: 0, o["q"]?.jsonPrimitive?.int ?: 0, absaetze(roh))
+                Eintrag(o["d"]!!.jsonPrimitive.content, o["j"]?.jsonPrimitive?.int ?: 0, o["q"]?.jsonPrimitive?.int ?: 0, paragraphsOf(roh))
                     .takeIf { it.absaetze.isNotEmpty() }
             }.getOrNull()
         }.sortedByDescending { it.datum }
     }.getOrDefault(emptyList())
 
     class Quelle(private val leser: (String) -> ByteArray?) : Transkripte.TranskriptQuelle {
-        fun alle(symbol: String): List<Eintrag> {
-            val k = schluessel(symbol)
+        fun allOf(symbol: String): List<Eintrag> {
+            val k = keyOf(symbol)
             if (k.isEmpty()) return emptyList()
             val bytes = runCatching { leser(ORDNER + k + ".json.gz") }.getOrNull() ?: return emptyList()
-            return runCatching { TranskripteHf.lesen(entpacken(bytes)) }.getOrDefault(emptyList())
+            return runCatching { TranskripteHf.readFrom(unwrapData(bytes)) }.getOrDefault(emptyList())
         }
 
-        override suspend fun lesen(symbol: String): Transkripte.Protokoll? = alle(symbol).firstOrNull()?.protokoll()
+        override suspend fun readFrom(symbol: String): Transkripte.Protokoll? = allOf(symbol).firstOrNull()?.toTranscript()
 
         // Day of the latest entry in the dataset (JJJJ-MM-TT), empty without a package
-        fun stand(): String = runCatching { leser(ORDNER + "stand.txt")?.decodeToString()?.trim().orEmpty() }.getOrDefault("")
+        fun stateOf(): String = runCatching { leser(ORDNER + "stand.txt")?.decodeToString()?.trim().orEmpty() }.getOrDefault("")
     }
 
-    val quelle: Quelle by lazy { Quelle { name -> TranskriptPaket.datei(name.removePrefix(ORDNER)) } }
+    val quelle: Quelle by lazy { Quelle { name -> TranskriptPaket.fileOf(name.removePrefix(ORDNER)) } }
 
     // Registers the source with the further sources (calling it several times does no harm)
-    fun anmelden() {
+    fun signIn() {
         if (Transkripte.weitereQuellen.none { it === quelle }) Transkripte.weitereQuellen.add(quelle)
     }
 
     // State for the source credit in the sheet, empty without a package
-    fun stand(): String = quelle.stand()
+    fun stateOf(): String = quelle.stateOf()
 }

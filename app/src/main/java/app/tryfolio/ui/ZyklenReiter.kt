@@ -76,13 +76,13 @@ private fun de() = I18n.lang == Lang.DE
 internal fun zt(key: String, vararg w: String): String = ZyklenTexte.t(key, *w)
 
 // Month as „04/2020“
-internal fun zMonat(m: Int): String = "%02d/%d".format(Zyklen.monatImJahr(m), Zyklen.jahr(m))
+internal fun cycleMonthText(m: Int): String = "%02d/%d".format(Zyklen.monthOfYear(m), Zyklen.yearFor(m))
 
 // Start of a phase: annual cycles only state the year
-internal fun zStart(m: Int, einheit: Einheit): String = if (einheit == Einheit.JAHRE) Zyklen.jahr(m).toString() else zMonat(m)
+internal fun cycleStartText(m: Int, einheit: Einheit): String = if (einheit == Einheit.JAHRE) Zyklen.yearFor(m).toString() else cycleMonthText(m)
 
 // Duration in months as text; annual cycles show whole years
-internal fun zDauer(monate: Double, einheit: Einheit): String {
+internal fun cycleDurationText(monate: Double, einheit: Einheit): String {
     if (einheit == Einheit.JAHRE) {
         val j = monate / 12.0
         return if (Math.round(j) == 1L) zt("d.jahr").replace(" ", NB) else zt("d.jahre", Fmt.num(j, if (j == Math.floor(j)) 0 else 1)).replace(" ", NB)
@@ -90,15 +90,15 @@ internal fun zDauer(monate: Double, einheit: Einheit): String {
     return if (Math.round(monate) == 1L) zt("d.monat").replace(" ", NB) else zt("d.monate", Fmt.num(monate, if (monate == Math.floor(monate)) 0 else 1)).replace(" ", NB)
 }
 
-internal fun zDauerKurz(monate: Int, einheit: Einheit): String {
+internal fun cycleDurationShort(monate: Int, einheit: Einheit): String {
     val j = monate / 12.0
     return if (einheit == Einheit.JAHRE) Fmt.num(j, if (j == Math.floor(j)) 0 else 1) else monate.toString()
 }
 
-internal fun zPhase(art: String): String = zt("ph.$art")
+internal fun cyclePhaseText(art: String): String = zt("ph.$art")
 
 // Phases in which the series rises (green bands) versus falls (red)
-internal fun zSteigend(d: ZyklenKatalog.Def, art: String): Boolean =
+internal fun isCycleRising(d: ZyklenKatalog.Def, art: String): Boolean =
     if (d.quelle == ZyklenKatalog.Quelle.CLI) art == "AUFSCHWUNG" || art == "ERHOLUNG" else art == d.steigend
 
 // Usual effect of a phase on stocks (color), separate from the direction of the series (triangle):
@@ -106,47 +106,47 @@ internal fun zSteigend(d: ZyklenKatalog.Def, art: String): Boolean =
 // Commodity prices and inventories affect sectors differently, hence yellow.
 internal enum class ZWirkung { GUT, SCHLECHT, GEMISCHT }
 
-internal fun zWirkung(d: ZyklenKatalog.Def, art: String): ZWirkung = when {
+internal fun cycleEffect(d: ZyklenKatalog.Def, art: String): ZWirkung = when {
     d.id == "rohstoffe" || d.id == "lager" || d.id == "ruestung" -> ZWirkung.GEMISCHT
-    d.id == "zins" || d.id == "kredit" -> if (zSteigend(d, art)) ZWirkung.SCHLECHT else ZWirkung.GUT
-    else -> if (zSteigend(d, art)) ZWirkung.GUT else ZWirkung.SCHLECHT
+    d.id == "zins" || d.id == "kredit" -> if (isCycleRising(d, art)) ZWirkung.SCHLECHT else ZWirkung.GUT
+    else -> if (isCycleRising(d, art)) ZWirkung.GUT else ZWirkung.SCHLECHT
 }
 
-internal fun zFarbe(w: ZWirkung, s: Signal): Color = when (w) { ZWirkung.GUT -> s.up; ZWirkung.SCHLECHT -> s.down; ZWirkung.GEMISCHT -> s.warn }
+internal fun cycleEffectColor(w: ZWirkung, s: Signal): Color = when (w) { ZWirkung.GUT -> s.up; ZWirkung.SCHLECHT -> s.down; ZWirkung.GEMISCHT -> s.warn }
 
 // Current value of the series with unit for the chart of the collapsed card; null without a series
-internal fun zAktuell(d: ZyklenKatalog.Def, e: ZyklenKatalog.Ergebnis): String? {
+internal fun cycleCurrentText(d: ZyklenKatalog.Def, e: ZyklenKatalog.Ergebnis): String? {
     val v = e.reihe.lastOrNull()?.second ?: return null
     val s = when {
-        d.quelle == ZyklenKatalog.Quelle.CLI -> S.indexPunkte(Fmt.num(v, 1))
+        d.quelle == ZyklenKatalog.Quelle.CLI -> S.indexPoints(Fmt.num(v, 1))
         d.id == "zins" || d.id == "ruestung" -> Fmt.pct(v, 2)
         d.id == "kredit" -> Fmt.pct(v, 0)
         d.id == "halbleiter" -> Fmt.signedPct(v, 1)
         d.id == "bau" -> Fmt.num(v, 0) + NB + (if (de()) "Tsd." else "k")
         d.id == "investition" -> if (de()) Fmt.num(v / 1000.0, 1) + NB + "Mrd." + NB + "$" else "$" + Fmt.num(v / 1000.0, 1) + "B"
         d.id == "lager" -> Fmt.num(v, 2)
-        else -> S.indexPunkte(Fmt.num(v, 0))
+        else -> S.indexPoints(Fmt.num(v, 0))
     }
     return s.replace(' ', ' ')
 }
 
-private fun anzeichenText(einheit: String, w: Double): String = when (einheit) {
+private fun cycleSignText(einheit: String, w: Double): String = when (einheit) {
     "pct" -> Fmt.pct(w, 0)
     "pct1" -> Fmt.signedPct(w, 1)
-    "pkt2" -> Fmt.signedPunkte(w, 2)
+    "pkt2" -> Fmt.signedPoints(w, 2)
     "zahl2" -> (if (w > 0.0049) "+" else "") + Fmt.num(w, 2)
-    else -> Fmt.signedPunkte(w, 2)
+    else -> Fmt.signedPoints(w, 2)
 }
 
 // Limit of a rule without the tolerance the app computes it with („0,5“, „30 %“)
-private fun grenzText(einheit: String, grenze: Double): String {
+private fun percentLimitText(einheit: String, grenze: Double): String {
     val g = Math.round(grenze * 100.0) / 100.0
     val zahl = if (g == Math.floor(g)) Fmt.num(g, 0) else if (Math.round(g * 10.0) / 10.0 == g) Fmt.num(g, 1) else Fmt.num(g, 2)
     return if (einheit.startsWith("pct")) zahl + (if (de()) NB + "%" else "%") else zahl
 }
 
 @Composable
-internal fun ZyklenReiter(state: AppState, liste: LazyListState, aktiv: Boolean, onOpen: (String) -> Unit, startAbschnitt: String? = null) {
+internal fun CyclesTab(state: AppState, liste: LazyListState, aktiv: Boolean, onOpen: (String) -> Unit, startAbschnitt: String? = null) {
     val defs = ZyklenKatalog.ALLE
     val ergebnisse = remember { mutableStateMapOf<String, ZyklenKatalog.Ergebnis>() }
     val fertig = remember { mutableStateMapOf<String, Boolean>() }
@@ -157,12 +157,12 @@ internal fun ZyklenReiter(state: AppState, liste: LazyListState, aktiv: Boolean,
     val katalog = rememberCatalog()
     val werte = remember(katalog) { katalog?.aktien.orEmpty().map { Zyklen.Wert(it.s, it.n, it.c, it.i) } }
 
-    fun schluessel(d: ZyklenKatalog.Def) = if (d.id == ZyklenKatalog.LAENDER_ID) "${d.id}:$land" else d.id
+    fun keyOf(d: ZyklenKatalog.Def) = if (d.id == ZyklenKatalog.LAENDER_ID) "${d.id}:$land" else d.id
 
-    suspend fun lade(d: ZyklenKatalog.Def) {
-        val k = schluessel(d)
+    suspend fun loadCycle(d: ZyklenKatalog.Def) {
+        val k = keyOf(d)
         if (ergebnisse.containsKey(k)) return
-        val e = ZyklenAbruf.rechne(state, d, if (d.id == ZyklenKatalog.LAENDER_ID) land else null)
+        val e = ZyklenAbruf.computeCycle(state, d, if (d.id == ZyklenKatalog.LAENDER_ID) land else null)
         if (e != null) ergebnisse[k] = e
         fertig[k] = true
     }
@@ -172,11 +172,11 @@ internal fun ZyklenReiter(state: AppState, liste: LazyListState, aktiv: Boolean,
         if (!aktiv) return@LaunchedEffect
         val sem = Semaphore(3)
         val reihenfolge = defs.sortedBy { if (it.id == startAbschnitt) 0 else 1 }
-        coroutineScope { reihenfolge.forEach { d -> launch { sem.withPermit { lade(d) } } } }
+        coroutineScope { reihenfolge.forEach { d -> launch { sem.withPermit { loadCycle(d) } } } }
     }
     LaunchedEffect(land, aktiv) {
         if (!aktiv) return@LaunchedEffect
-        defs.firstOrNull { it.id == ZyklenKatalog.LAENDER_ID }?.let { lade(it) }
+        defs.firstOrNull { it.id == ZyklenKatalog.LAENDER_ID }?.let { loadCycle(it) }
     }
     LaunchedEffect(startAbschnitt, liste) {
         val i = defs.indexOfFirst { it.id == startAbschnitt }
@@ -189,9 +189,9 @@ internal fun ZyklenReiter(state: AppState, liste: LazyListState, aktiv: Boolean,
 
     LazyColumn(Modifier.fillMaxSize(), state = liste) {
         itemsIndexed(defs, key = { _, d -> "zyklus-" + d.id }, contentType = { _, _ -> "zyklus" }) { i, d ->
-            MitTrenner(i > 0) {
-                val k = schluessel(d)
-                ZyklusKarte(
+            WithDivider(i > 0) {
+                val k = keyOf(d)
+                CycleCard(
                     state = state, d = d, e = ergebnisse[k], fertig = fertig[k] == true, werte = werte, eigene = eigene,
                     land = land, onLand = { land = it }, startOffen = d.id == startAbschnitt, onOpen = onOpen,
                     nochmal = { versuch++; fertig.remove(k) },
@@ -203,14 +203,14 @@ internal fun ZyklenReiter(state: AppState, liste: LazyListState, aktiv: Boolean,
             Text(S.agHinweis, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp))
         }
         item(key = "zyklen-quellen", contentType = "quellen") {
-            QuellenAnhang(zyklenQuellen(ergebnisse.values.toList()), Modifier.padding(top = 12.dp))
+            SourcesAppendix(cycleSources(ergebnisse.values.toList()), Modifier.padding(top = 12.dp))
         }
         item(key = "zyklen-ende") { Spacer(Modifier.height(40.dp)) }
     }
 }
 
 // Sources of the shown cycles: FRED with the owner per series, NBER, World Bank, NY Fed, plus the pages of the events
-private fun zyklenQuellen(es: List<ZyklenKatalog.Ergebnis>): List<QuelleLink> {
+private fun cycleSources(es: List<ZyklenKatalog.Ergebnis>): List<QuelleLink> {
     val aus = ArrayList<QuelleLink>()
     val ids = LinkedHashSet<String>()
     var weltbank = false
@@ -219,21 +219,21 @@ private fun zyklenQuellen(es: List<ZyklenKatalog.Ergebnis>): List<QuelleLink> {
         val d = e.def
         if (d.quelle == ZyklenKatalog.Quelle.NBER) nber = true
         if (d.quelle == ZyklenKatalog.Quelle.WELTBANK) weltbank = true
-        ids += ZyklenKatalog.fredReihen(d)
-        if (d.quelle == ZyklenKatalog.Quelle.CLI && e.land != null) ids += ZyklenKatalog.cliReihe(e.land)
-        if (d.anzeichen.any { it.quelle == ZyklenKatalog.NYFED }) aus += nyFedQuelle()
+        ids += ZyklenKatalog.fredSeriesIds(d)
+        if (d.quelle == ZyklenKatalog.Quelle.CLI && e.land != null) ids += ZyklenKatalog.cliSeriesId(e.land)
+        if (d.anzeichen.any { it.quelle == ZyklenKatalog.NYFED }) aus += nyFedSourceLink()
         d.anzeichen.forEach { a -> ZyklenAbruf.ERSATZ_FRED[a.quelle]?.let { ids += it } }
     }
     if (nber) aus += QuelleLink("NBER, US Business Cycle Expansions and Contractions", "https://www.nber.org/research/data/us-business-cycle-expansions-and-contractions")
     if (weltbank) aus += QuelleLink(zt("q.weltbank"), "https://data.worldbank.org/indicator/${ZyklenAbruf.WELTBANK_KENNZAHL}")
-    ids.forEach { aus += QuelleLink(FredRegeln.zitat(it, de()), FredRegeln.serienSeite(it)) }
+    ids.forEach { aus += QuelleLink(FredRegeln.seriesCitation(it, de()), FredRegeln.seriesPage(it)) }
     if (es.isNotEmpty()) aus += QuelleLink("Wikipedia (CC BY-SA 4.0)", "https://en.wikipedia.org")
     return aus
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ZyklusKarte(
+private fun CycleCard(
     state: AppState, d: ZyklenKatalog.Def, e: ZyklenKatalog.Ergebnis?, fertig: Boolean, werte: List<Zyklen.Wert>, eigene: Set<String>,
     land: String, onLand: (String) -> Unit, startOffen: Boolean, onOpen: (String) -> Unit, nochmal: () -> Unit,
 ) {
@@ -245,23 +245,23 @@ private fun ZyklusKarte(
     Column(Modifier.fillMaxWidth()) {
         // Header: direction sign and name on the left, current phase on the right, below since when, how long, average
         val signal = LocalSignal.current
-        val hoch = a?.let { zSteigend(d, it.aktuell.art) }
-        val gs = a?.let { ZyklenWirkung.paar(de(), d.id, it.aktuell.art) }
-        val wirkung = a?.let { zWirkung(d, it.aktuell.art) }
-        val farbe = wirkung?.let { zFarbe(it, signal) } ?: grau
+        val hoch = a?.let { isCycleRising(d, it.aktuell.art) }
+        val gs = a?.let { ZyklenWirkung.pairOf(de(), d.id, it.aktuell.art) }
+        val wirkung = a?.let { cycleEffect(d, it.aktuell.art) }
+        val farbe = wirkung?.let { cycleEffectColor(it, signal) } ?: grau
         Row(
             Modifier.fillMaxWidth().clickable(role = Role.Button) { offen = !offen }.heightIn(min = 56.dp).padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = if (gs != null) 8.dp else 18.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            RichtungsZeichen(hoch, farbe)
+            DirectionMark(hoch, farbe)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(zt("z.${d.id}.name"), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold))
                 val unter = when {
                     a != null -> {
-                        val dauer = zDauer(a.dauer.toDouble(), ein)
-                        if (a.n >= Zyklen.MIN_N && a.mittel != null) zt("kopf.hint", zStart(a.aktuell.von, ein), dauer, zDauerKurz(Math.round(a.mittel).toInt(), ein))
-                        else zt("kopf.hint.ohne", zStart(a.aktuell.von, ein), dauer)
+                        val dauer = cycleDurationText(a.dauer.toDouble(), ein)
+                        if (a.n >= Zyklen.MIN_N && a.mittel != null) zt("kopf.hint", cycleStartText(a.aktuell.von, ein), dauer, cycleDurationShort(Math.round(a.mittel).toInt(), ein))
+                        else zt("kopf.hint.ohne", cycleStartText(a.aktuell.von, ein), dauer)
                     }
                     fertig -> zt("fehlt")
                     else -> zt("laedt")
@@ -272,34 +272,34 @@ private fun ZyklusKarte(
             }
             if (a != null) {
                 Spacer(Modifier.width(12.dp))
-                Text(zPhase(a.aktuell.art), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = farbe, softWrap = false)
+                Text(cyclePhaseText(a.aktuell.art), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = farbe, softWrap = false)
             }
             Spacer(Modifier.width(8.dp))
-            AufklappPfeil(offen, color = grau)
+            ExpandArrow(offen, color = grau)
         }
         // What the current phase is good for and what it is bad for
         if (gs != null) {
             Column(Modifier.fillMaxWidth().padding(start = 70.dp, end = 20.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                GutSchlechtZeile(zt("w.gut"), gs.gut, signal.up)
-                GutSchlechtZeile(zt("w.schlecht"), gs.schlecht, signal.down)
+                GoodBadRow(zt("w.gut"), gs.gut, signal.up)
+                GoodBadRow(zt("w.schlecht"), gs.schlecht, signal.down)
             }
         }
         // Collapsed: the last phases as a strip with the course, the current one strong
-        if (!offen && e != null && a != null) MiniZyklus(d, e)
+        if (!offen && e != null && a != null) MiniCycle(d, e)
         if (offen) {
-            if (d.id == ZyklenKatalog.LAENDER_ID) LaenderWahl(land, onLand)
+            if (d.id == ZyklenKatalog.LAENDER_ID) CountriesPicker(land, onLand)
             if (e == null || a == null) {
                 if (fertig) EmptyHint(zt("fehlt"), zt("neu") to nochmal) else EmptyHint(zt("laedt"))
             } else {
-                KarteInhalt(state, d, e, a, werte, eigene, onOpen) { titel, text -> erklaerung = titel to text }
+                CycleCardContent(state, d, e, a, werte, eigene, onOpen) { titel, text -> erklaerung = titel to text }
             }
         }
     }
-    erklaerung?.let { (titel, text) -> MarktInfoBlatt(titel, text) { erklaerung = null } }
+    erklaerung?.let { (titel, text) -> MarketInfoSheet(titel, text) { erklaerung = null } }
 }
 
 @Composable
-private fun GutSchlechtZeile(label: String, text: String, farbe: Color) {
+private fun GoodBadRow(label: String, text: String, farbe: Color) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     Text(
         androidx.compose.ui.text.buildAnnotatedString {
@@ -315,7 +315,7 @@ private fun GutSchlechtZeile(label: String, text: String, farbe: Color) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LaenderWahl(land: String, onLand: (String) -> Unit) {
+private fun CountriesPicker(land: String, onLand: (String) -> Unit) {
     FlowRow(
         Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -327,7 +327,7 @@ private fun LaenderWahl(land: String, onLand: (String) -> Unit) {
 }
 
 @Composable
-private fun KarteInhalt(
+private fun CycleCardContent(
     state: AppState, d: ZyklenKatalog.Def, e: ZyklenKatalog.Ergebnis, a: Zyklen.Auswertung, werte: List<Zyklen.Wert>, eigene: Set<String>,
     onOpen: (String) -> Unit, erklaere: (String, String) -> Unit,
 ) {
@@ -340,14 +340,14 @@ private fun KarteInhalt(
         val s = LocalSignal.current
         Text(zt("z.${d.id}.kurz"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp))
         KeyValueRow(
-            zt("l.phase"), zPhase(a.aktuell.art),
+            zt("l.phase"), cyclePhaseText(a.aktuell.art),
             onClick = { erklaere(zt("l.phase"), zt("erk.phase") + "\n\n" + regel) },
         )
-        KeyValueRow(zt("l.seit"), zStart(a.aktuell.von, ein), onClick = { erklaere(zt("l.seit"), zt("erk.seit")) })
-        KeyValueRow(zt("l.dauer"), zDauer(a.dauer.toDouble(), ein), onClick = { erklaere(zt("l.dauer"), zt("erk.dauer")) })
+        KeyValueRow(zt("l.seit"), cycleStartText(a.aktuell.von, ein), onClick = { erklaere(zt("l.seit"), zt("erk.seit")) })
+        KeyValueRow(zt("l.dauer"), cycleDurationText(a.dauer.toDouble(), ein), onClick = { erklaere(zt("l.dauer"), zt("erk.dauer")) })
         if (genug) {
-            KeyValueRow(zt("l.median"), zDauer(a.median!!, ein), onClick = { erklaere(zt("l.median"), zt("erk.median")) })
-            KeyValueRow(zt("l.mittel"), zDauer(a.mittel!!, ein), onClick = { erklaere(zt("l.mittel"), zt("erk.mittel")) })
+            KeyValueRow(zt("l.median"), cycleDurationText(a.median!!, ein), onClick = { erklaere(zt("l.median"), zt("erk.median")) })
+            KeyValueRow(zt("l.mittel"), cycleDurationText(a.mittel!!, ein), onClick = { erklaere(zt("l.mittel"), zt("erk.mittel")) })
         }
         KeyValueRow(
             zt("l.n"),
@@ -368,14 +368,14 @@ private fun KarteInhalt(
             zt("g.phasen"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(horizontal = 20.dp).clickable { erklaere(zt("g.phasen"), zt("erk.grafik")) },
         )
-        PhasenGrafik(d, e)
+        PhaseGraphic(d, e)
         if (a.dauern.isNotEmpty()) {
             Spacer(Modifier.height(20.dp))
             Text(
                 zt("g.dauern"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(horizontal = 20.dp).clickable { erklaere(zt("g.dauern"), zt("erk.grafik")) },
             )
-            DauerGrafik(d, a)
+            DurationGraphic(d, a)
         }
 
         // Indications
@@ -388,7 +388,7 @@ private fun KarteInhalt(
             val ad = defs.firstOrNull { it.id == an.id }
             val name = zt("a.${an.id}")
             val stand = ad?.messung == ZyklenKatalog.Messung.LETZTER || ad == null
-            val wert = an.wert?.let { if (stand && (ad?.einheit ?: "pkt") == "pkt") Fmt.num(it, 2) + NB + "Pkt." else anzeichenText(ad?.einheit ?: "pkt", it) } ?: "–"
+            val wert = an.wert?.let { if (stand && (ad?.einheit ?: "pkt") == "pkt") Fmt.num(it, 2) + NB + "Pkt." else cycleSignText(ad?.einheit ?: "pkt", it) } ?: "–"
             val ergebnis = when {
                 an.wert == null -> zt("anz.ohne")
                 an.deutet == null -> zt("anz.keine")
@@ -399,7 +399,7 @@ private fun KarteInhalt(
             val regelText = when {
                 d.quelle == ZyklenKatalog.Quelle.CLI -> zt("a.${an.id}.regel")
                 bed == null -> zt("anz.keine")
-                else -> zt(if (bed.ueber) "anz.regel.ueber" else "anz.regel.unter", grenzText(ad?.einheit ?: "pkt", bed.grenze))
+                else -> zt(if (bed.ueber) "anz.regel.ueber" else "anz.regel.unter", percentLimitText(ad?.einheit ?: "pkt", bed.grenze))
             }
             KeyValueRow(
                 name, wert, valueColor = if (an.deutet == true) s.warn else null, hint = ergebnis,
@@ -418,7 +418,7 @@ private fun KarteInhalt(
             )
         }
         val land = if (d.quelle == ZyklenKatalog.Quelle.CLI) ZyklenKatalog.LAENDER.firstOrNull { it.first == e.land }?.second else null
-        val b = remember(werte, eigene, d.id, land) { Zyklen.betroffen(werte, eigene, d.branchen, d.beispiele, land) }
+        val b = remember(werte, eigene, d.id, land) { Zyklen.affectedOnes(werte, eigene, d.branchen, d.beispiele, land) }
         if (b.eigene.isEmpty() && b.beispiele.isEmpty()) {
             Text(
                 zt(if (land != null) "b.keinLand" else "b.keine"), style = MaterialTheme.typography.bodySmall,
@@ -435,14 +435,14 @@ private fun KarteInhalt(
         }
 
         // Events
-        val ereignisse = remember(d.id) { ZyklenEreignisse.fuer(d.ereignisse) }
+        val ereignisse = remember(d.id) { ZyklenEreignisse.forItem(d.ereignisse) }
         if (ereignisse.isNotEmpty()) {
             Spacer(Modifier.height(24.dp))
             Text(zt("h.ereignisse"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 20.dp).clickable { erklaere(zt("h.ereignisse"), zt("erk.ereignisse")) })
             var alle by rememberSaveable("ev-" + d.id) { mutableStateOf(false) }
             val sicht = if (alle || ereignisse.size <= 4) ereignisse else ereignisse.take(3)
-            sicht.forEachIndexed { i, ev -> EreignisKarte(d, e, ev, i > 0) }
-            if (ereignisse.size > 4) ListenPfeil(alle, label = if (alle) zt("e.weniger") else zt("e.mehr", ereignisse.size.toString())) { alle = !alle }
+            sicht.forEachIndexed { i, ev -> CycleEventCard(d, e, ev, i > 0) }
+            if (ereignisse.size > 4) ListArrow(alle, label = if (alle) zt("e.weniger") else zt("e.mehr", ereignisse.size.toString())) { alle = !alle }
         }
         Spacer(Modifier.height(16.dp))
     }
@@ -457,11 +457,11 @@ private fun WertZeile(state: AppState, w: Zyklen.Wert, trenner: Boolean, onOpen:
 }
 
 @Composable
-private fun EreignisKarte(d: ZyklenKatalog.Def, e: ZyklenKatalog.Ergebnis, ev: ZyklenEreignisse.Ereignis, trenner: Boolean) {
+private fun CycleEventCard(d: ZyklenKatalog.Def, e: ZyklenKatalog.Ergebnis, ev: ZyklenEreignisse.Ereignis, trenner: Boolean) {
     val links = appLinks()
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
-    val damals = remember(e, ev) { ZyklenEreignisse.phaseZu(e.laeufe, ev.monatszahl) }
-    MitTrenner(trenner) {
+    val damals = remember(e, ev) { ZyklenEreignisse.phaseAtMonth(e.laeufe, ev.monatszahl) }
+    WithDivider(trenner) {
         Column(Modifier.fillMaxWidth().clickable(role = Role.Button) { links.openUri(ev.adresse) }.padding(horizontal = 20.dp, vertical = 14.dp)) {
             Text(
                 Fmt.date(java.time.LocalDate.of(ev.jahr, ev.monat, ev.tag).toEpochDay() * 86_400_000L + 43_200_000L).replace(" ", NB) + " " + zt("ev.${ev.id}.t"),
@@ -469,7 +469,7 @@ private fun EreignisKarte(d: ZyklenKatalog.Def, e: ZyklenKatalog.Ergebnis, ev: Z
             )
             Text(zt("ev.${ev.id}.w"), style = MaterialTheme.typography.bodySmall, color = grau)
             if (damals != null && !damals.rand) {
-                Text(zt("e.damals", zPhase(damals.art), zStart(damals.von, d.einheit)), style = MaterialTheme.typography.bodySmall, color = grau)
+                Text(zt("e.damals", cyclePhaseText(damals.art), cycleStartText(damals.von, d.einheit)), style = MaterialTheme.typography.bodySmall, color = grau)
             }
             Text(ev.quelle, style = MaterialTheme.typography.labelSmall, color = grau)
         }
@@ -478,7 +478,7 @@ private fun EreignisKarte(d: ZyklenKatalog.Def, e: ZyklenKatalog.Ergebnis, ev: Z
 
 // Series with bands in the color of the phase's effect (green, red, yellow). Without a series (NBER) only the bands stand.
 @Composable
-private fun PhasenGrafik(d: ZyklenKatalog.Def, e: ZyklenKatalog.Ergebnis) {
+private fun PhaseGraphic(d: ZyklenKatalog.Def, e: ZyklenKatalog.Ergebnis) {
     val s = LocalSignal.current
     val achse = MaterialTheme.colorScheme.onSurfaceVariant
     val linie = MaterialTheme.colorScheme.onSurface
@@ -499,7 +499,7 @@ private fun PhasenGrafik(d: ZyklenKatalog.Def, e: ZyklenKatalog.Ergebnis) {
             val a = x(maxOf(l.von, start))
             val b = x(l.bis ?: ende)
             if (b <= a) continue
-            drawRect(zFarbe(zWirkung(d, l.art), s).copy(alpha = 0.22f), Offset(a, 0f), Size(b - a, h))
+            drawRect(cycleEffectColor(cycleEffect(d, l.art), s).copy(alpha = 0.22f), Offset(a, 0f), Size(b - a, h))
         }
         if (reihe.size > 1) {
             var lo = reihe.minOf { it.second }
@@ -514,8 +514,8 @@ private fun PhasenGrafik(d: ZyklenKatalog.Def, e: ZyklenKatalog.Ergebnis) {
             drawPath(pfad, linie, style = Stroke(width = 1.5.dp.toPx()))
         }
         drawLine(achse.copy(alpha = 0.4f), Offset(0f, h), Offset(w, h), strokeWidth = 1.dp.toPx())
-        val links = Zyklen.jahr(start).toString()
-        val rechts = Zyklen.jahr(ende).toString()
+        val links = Zyklen.yearFor(start).toString()
+        val rechts = Zyklen.yearFor(ende).toString()
         drawText(messer, links, Offset(0f, h + 2.dp.toPx()), stil)
         val br = messer.measure(rechts, stil).size.width
         drawText(messer, rechts, Offset(w - br, h + 2.dp.toPx()), stil)
@@ -524,7 +524,7 @@ private fun PhasenGrafik(d: ZyklenKatalog.Def, e: ZyklenKatalog.Ergebnis) {
 
 // One bar per completed phase of the same kind, the current one highlighted, plus the line of the median
 @Composable
-private fun DauerGrafik(d: ZyklenKatalog.Def, a: Zyklen.Auswertung) {
+private fun DurationGraphic(d: ZyklenKatalog.Def, a: Zyklen.Auswertung) {
     val farbe = MaterialTheme.colorScheme.primary
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     val messer = rememberTextMeasurer()
@@ -549,13 +549,13 @@ private fun DauerGrafik(d: ZyklenKatalog.Def, a: Zyklen.Auswertung) {
             drawLine(grau, Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f)))
         }
         // Value of the current phase above its bar, right-aligned
-        val text = zDauerKurz(a.dauer, ein)
+        val text = cycleDurationShort(a.dauer, ein)
         val br = messer.measure(text, stilFett).size.width
         val bx = ((n - 1) * (breite + luecke) + breite / 2 - br / 2f).coerceIn(0f, (size.width - br).coerceAtLeast(0f))
         val by = (oben + h - a.dauer.toFloat() / groesst * h - 14.dp.toPx()).coerceAtLeast(0f)
         drawText(messer, text, Offset(bx, by), stilFett)
         a.median?.takeIf { a.n >= Zyklen.MIN_N }?.let { m ->
-            val mt = zt("g.median") + " " + zDauerKurz(Math.round(m).toInt(), ein)
+            val mt = zt("g.median") + " " + cycleDurationShort(Math.round(m).toInt(), ein)
             drawText(messer, mt, Offset(0f, 0f), stil)
         }
     }
@@ -563,7 +563,7 @@ private fun DauerGrafik(d: ZyklenKatalog.Def, a: Zyklen.Auswertung) {
 
 // Circle with direction triangle: the triangle shows the direction of the series (neutral), the circle carries the color of the effect
 @Composable
-private fun RichtungsZeichen(hoch: Boolean?, farbe: Color) {
+private fun DirectionMark(hoch: Boolean?, farbe: Color) {
     Box(Modifier.size(36.dp).clip(CircleShape).background(farbe.copy(alpha = 0.30f)), contentAlignment = Alignment.Center) {
         if (hoch != null) DirectionTriangle(if (hoch) 1.0 else -1.0, width = 14.dp, color = MaterialTheme.colorScheme.onSurface)
     }
@@ -573,7 +573,7 @@ private fun RichtungsZeichen(hoch: Boolean?, farbe: Color) {
 // with an edge at the top), thin separator lines at the changes, above them the series as a strong line, on the right at the end point the current
 // value with unit, at the bottom start and end year. Without a series (NBER) the bands stand with the years of their start.
 @Composable
-private fun MiniZyklus(d: ZyklenKatalog.Def, e: ZyklenKatalog.Ergebnis) {
+private fun MiniCycle(d: ZyklenKatalog.Def, e: ZyklenKatalog.Ergebnis) {
     val s = LocalSignal.current
     val linie = MaterialTheme.colorScheme.onSurface
     val achse = MaterialTheme.colorScheme.onSurfaceVariant
@@ -584,7 +584,7 @@ private fun MiniZyklus(d: ZyklenKatalog.Def, e: ZyklenKatalog.Ergebnis) {
     val start = sicht.firstOrNull()?.von ?: return
     val ende = maxOf(e.jetzt, start + 1)
     val reihe = e.reihe.filter { it.first >= start }
-    val wert = remember(e) { zAktuell(d, e) }.takeIf { reihe.size > 1 }
+    val wert = remember(e) { cycleCurrentText(d, e) }.takeIf { reihe.size > 1 }
     val jahrHoehe = with(androidx.compose.ui.platform.LocalDensity.current) { messer.measure("2026", stilJahr).size.height.toDp() }
     Canvas(
         Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 18.dp).height(84.dp + jahrHoehe)
@@ -601,15 +601,15 @@ private fun MiniZyklus(d: ZyklenKatalog.Def, e: ZyklenKatalog.Ergebnis) {
             val a = x(l.von)
             val b = x(l.bis ?: ende)
             if (b <= a) return@forEachIndexed
-            val farbe = zFarbe(zWirkung(d, l.art), s)
+            val farbe = cycleEffectColor(cycleEffect(d, l.art), s)
             val laufend = l.bis == null
             drawRect(farbe.copy(alpha = if (laufend) 0.55f else if (i % 2 == 0) 0.34f else 0.20f), Offset(a, oben), Size(b - a, unten - oben))
             if (laufend) drawRect(farbe, Offset(a, oben), Size(b - a, 2.dp.toPx()))
             if (i > 0) drawLine(achse.copy(alpha = 0.45f), Offset(a, oben), Offset(a, unten), strokeWidth = 1.dp.toPx())
         }
         val jahrY = unten + 5.dp.toPx()
-        val l0 = Zyklen.jahr(start).toString()
-        val r0 = Zyklen.jahr(ende).toString()
+        val l0 = Zyklen.yearFor(start).toString()
+        val r0 = Zyklen.yearFor(ende).toString()
         val rBreite = messer.measure(r0, stilJahr).size.width
         drawText(messer, l0, Offset(links, jahrY), stilJahr)
         drawText(messer, r0, Offset(rechts - rBreite, jahrY), stilJahr)
@@ -617,7 +617,7 @@ private fun MiniZyklus(d: ZyklenKatalog.Def, e: ZyklenKatalog.Ergebnis) {
             // Without a series: year of the start of each phase, where there is enough room
             var frei = links + messer.measure(l0, stilJahr).size.width + 6.dp.toPx()
             sicht.drop(1).forEach { l ->
-                val t = Zyklen.jahr(l.von).toString()
+                val t = Zyklen.yearFor(l.von).toString()
                 val tb = messer.measure(t, stilJahr).size.width
                 val tx = x(l.von) + 3.dp.toPx()
                 if (tx >= frei && tx + tb <= rechts - rBreite - 6.dp.toPx()) {

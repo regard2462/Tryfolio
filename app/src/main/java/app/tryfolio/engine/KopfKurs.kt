@@ -11,7 +11,7 @@ object KopfKurs {
 
     // The price if it is usable and not older than the last candle and does not stand out as a bad price (more than 25 %
     // away from the close); else null, then the candle applies.
-    fun waehle(quote: Quote?, letzteKerzeZeit: Long, letzterSchluss: Double): Wahl? {
+    fun chooseValue(quote: Quote?, letzteKerzeZeit: Long, letzterSchluss: Double): Wahl? {
         val q = quote ?: return null
         val preis = q.price
         if (!preis.isFinite() || preis <= 0) return null

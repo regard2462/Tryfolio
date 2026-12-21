@@ -19,29 +19,29 @@ object UmsatzVorjahr {
     private const val UMSATZ_ABWEICHUNG = 0.03
 
     // jahre: annual revenues (Yahoo), needed for the fourth quarter: annual revenue minus revenue of the first nine months from the 10-Q of the third quarter.
-    fun prozent(quartale: List<MarketApi.FinPeriod>, sec: QuartalsXbrl.Auswertung?, jahre: List<MarketApi.FinPeriod> = emptyList()): Double? {
+    fun percentOf(quartale: List<MarketApi.FinPeriod>, sec: QuartalsXbrl.Auswertung?, jahre: List<MarketApi.FinPeriod> = emptyList()): Double? {
         if (quartale.isEmpty()) return null
         val letzte = quartale.last()
         if (quartale.size >= 2) {
-            FinanzAnalyse084.yoyProzent(letzte.revenue, FinanzAnalyse084.vorjahrPeriode(quartale, true)?.revenue)?.let { return it }
+            FinanzAnalyse084.yoyPercent(letzte.revenue, FinanzAnalyse084.previousYearPeriod(quartale, true)?.revenue)?.let { return it }
         }
         val s = sec ?: return null
         val jetzt = s.umsatz?.takeIf { it > 0.0 } ?: return null
         val vorher = s.umsatzVorjahr?.takeIf { it > 0.0 } ?: return null
-        if (passt(letzte, s, jetzt)) return FinanzAnalyse084.yoyProzent(jetzt, vorher)
-        return viertesQuartal(letzte, s, jahre)
+        if (fitsTo(letzte, s, jetzt)) return FinanzAnalyse084.yoyPercent(jetzt, vorher)
+        return fourthQuarter(letzte, s, jahre)
     }
 
     // The last quarter is the fourth of the fiscal year (only in the 10-K, not in a 10-Q): annual revenue minus the first nine months,
     // for this and the previous year. It only applies if the calculation matches the quarter of the list (at most 3 % deviation in revenue).
-    internal fun viertesQuartal(letzte: MarketApi.FinPeriod, s: QuartalsXbrl.Auswertung, jahre: List<MarketApi.FinPeriod>): Double? {
+    internal fun fourthQuarter(letzte: MarketApi.FinPeriod, s: QuartalsXbrl.Auswertung, jahre: List<MarketApi.FinPeriod>): Double? {
         if (s.periode != "Q3") return null
         val ytd = s.umsatzYtd?.takeIf { it > 0.0 } ?: return null
         val ytdAlt = s.umsatzYtdVorjahr?.takeIf { it > 0.0 } ?: return null
         val jahr = s.jahr.takeIf { it > 0 } ?: runCatching { LocalDate.parse(s.stichtag).year }.getOrNull() ?: return null
-        fun jahresumsatz(j: Int) = jahre.firstOrNull { it.label.trim().take(4) == j.toString() }?.revenue?.takeIf { it > 0.0 }
-        val neu = (jahresumsatz(jahr) ?: return null) - ytd
-        val alt = (jahresumsatz(jahr - 1) ?: return null) - ytdAlt
+        fun annualRevenue(j: Int) = jahre.firstOrNull { it.label.trim().take(4) == j.toString() }?.revenue?.takeIf { it > 0.0 }
+        val neu = (annualRevenue(jahr) ?: return null) - ytd
+        val alt = (annualRevenue(jahr - 1) ?: return null) - ytdAlt
         if (!(neu > 0.0 && alt > 0.0)) return null
         if (!(letzte.revenue > 0.0) || Math.abs(letzte.revenue / neu - 1.0) > UMSATZ_ABWEICHUNG) return null
         // The quarter of the list must follow the quarter of the report (by date or by label)
@@ -49,12 +49,12 @@ object UmsatzVorjahr {
         if (letzte.endDate > 0L) {
             val abstand = letzte.endDate / TAG_MS - ende
             if (abstand !in 60..120) return null
-        } else if (letzte.label.trim() != kalenderQuartal(ende + QUARTAL_TAGE)) return null
-        return FinanzAnalyse084.yoyProzent(neu, alt)
+        } else if (letzte.label.trim() != calendarQuarter(ende + QUARTAL_TAGE)) return null
+        return FinanzAnalyse084.yoyPercent(neu, alt)
     }
 
     // Yahoo labels quarters without a date by the calendar quarter of their end („3Q2026“ for a quarter to September 2026)
-    internal fun kalenderQuartal(tag: Long): String {
+    internal fun calendarQuarter(tag: Long): String {
         val d = LocalDate.ofEpochDay(tag)
         return "${(d.monthValue - 1) / 3 + 1}Q${d.year}"
     }
@@ -62,10 +62,10 @@ object UmsatzVorjahr {
     // One quarter later, as the distance of the quarter ends (about 13 weeks)
     private const val QUARTAL_TAGE = 90L
 
-    internal fun passt(letzte: MarketApi.FinPeriod, s: QuartalsXbrl.Auswertung, umsatzBericht: Double): Boolean {
+    internal fun fitsTo(letzte: MarketApi.FinPeriod, s: QuartalsXbrl.Auswertung, umsatzBericht: Double): Boolean {
         val ende = runCatching { LocalDate.parse(s.stichtag).toEpochDay() }.getOrNull() ?: return false
         if (letzte.endDate > 0L) return Math.abs(letzte.endDate / TAG_MS - ende) <= ENDE_TAGE
         // Without a date (Yahoo quarters only have the label): same calendar quarter and same revenue
-        return letzte.label.trim() == kalenderQuartal(ende) && letzte.revenue > 0.0 && Math.abs(letzte.revenue / umsatzBericht - 1.0) <= UMSATZ_ABWEICHUNG
+        return letzte.label.trim() == calendarQuarter(ende) && letzte.revenue > 0.0 && Math.abs(letzte.revenue / umsatzBericht - 1.0) <= UMSATZ_ABWEICHUNG
     }
 }

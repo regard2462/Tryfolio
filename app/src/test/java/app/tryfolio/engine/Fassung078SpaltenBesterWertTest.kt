@@ -9,25 +9,25 @@ import org.junit.Assert.assertTrue
 
 class Fassung078SpaltenBesterWertTest {
 
-    @Test fun spaltenBreiteHatMindestmassUndPolster() {
-        assertEquals(Vergleich.MIN_SPALTE_DP, Vergleich.spaltenBreite(40f))
-        assertEquals(100f + Vergleich.POLSTER_DP, Vergleich.spaltenBreite(100f))
+    @Test fun columnWidthHasMinimumAndPadding() {
+        assertEquals(Vergleich.MIN_SPALTE_DP, Vergleich.columnWidth(40f))
+        assertEquals(100f + Vergleich.POLSTER_DP, Vergleich.columnWidth(100f))
     }
 
-    @Test fun besterNimmtGroesstenVorhandenenWert() {
-        assertEquals(2, Vergleich.bester(listOf(0.1, null, 0.4, 0.3)))
-        assertEquals(0, Vergleich.bester(listOf(-0.5, -0.9)))
-        assertNull(Vergleich.bester(listOf(null, null)))
-        assertNull(Vergleich.bester(emptyList()))
+    @Test fun bestTakesLargestAvailableValue() {
+        assertEquals(2, Vergleich.bestOf(listOf(0.1, null, 0.4, 0.3)))
+        assertEquals(0, Vergleich.bestOf(listOf(-0.5, -0.9)))
+        assertNull(Vergleich.bestOf(listOf(null, null)))
+        assertNull(Vergleich.bestOf(emptyList()))
     }
 
-    @Test fun auffuellenFuelltFehlendeSpaltenMitStrich() {
-        assertEquals(listOf("a", "b"), Vergleich.auffuellen(listOf("a", "b"), 2))
-        assertEquals(listOf("a", "–"), Vergleich.auffuellen(listOf("a"), 2))
-        assertEquals(listOf("a"), Vergleich.auffuellen(listOf("a", "b"), 1))
+    @Test fun paddingFillsMissingColumnsWithDash() {
+        assertEquals(listOf("a", "b"), Vergleich.padValues(listOf("a", "b"), 2))
+        assertEquals(listOf("a", "–"), Vergleich.padValues(listOf("a"), 2))
+        assertEquals(listOf("a"), Vergleich.padValues(listOf("a", "b"), 1))
     }
 
-    @Test fun neueTexteSindDeutschUndEnglischVorhandenOhneGedankenstrich() {
+    @Test fun newTextsExistInGermanAndEnglishWithoutDash() {
         val schluessel = listOf(
             "vt.info.titel", "vt.lern", "vt.lern.hint", "vt.pruef", "vt.pruef.hint", "vt.aussage.gesamt", "vt.fakten", "vt.treffer",
             "vt.kz.kurz", "vt.rang.kurz", "vt.andere.kurz", "vt.beste", "vt.gesamt", "vt.pruefzeit",
@@ -40,7 +40,7 @@ class Fassung078SpaltenBesterWertTest {
         }
     }
 
-    @Test fun bezeichnungenSindKurzUndDatumStehtInDerUnterzeile() {
+    @Test fun labelsAreShortAndDateIsInSubtitle() {
         assertEquals("Rendite p. a. Lernzeit", TaktikTexte.text(true, "vt.lern", emptyList()))
         assertEquals("bis 29.05.2026", TaktikTexte.text(true, "vt.lern.hint", listOf("29.05.2026")))
         assertEquals("ab 29.05.2026", TaktikTexte.text(true, "vt.pruef.hint", listOf("29.05.2026")))
@@ -51,7 +51,7 @@ class Fassung078SpaltenBesterWertTest {
         assertTrue(TaktikTexte.text(true, "vt.pruef", emptyList()).length <= 24)
     }
 
-    @Test fun startZeileGehoertZumHinweisblock() {
+    @Test fun startRowBelongsToTheNoteBlock() {
         assertTrue(TaktikTexte.text(true, "rot.start", listOf("21.10.2024", "Nebius")).startsWith("• "))
         assertTrue(TaktikTexte.text(false, "rot.start", listOf("21.10.2024", "Nebius")).startsWith("• "))
         assertTrue(TaktikTexte.text(true, "rot.methode", listOf("0,10 %")).startsWith("Historisch und hypothetisch, nur simuliert."))

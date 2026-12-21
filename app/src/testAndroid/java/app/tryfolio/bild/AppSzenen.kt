@@ -25,7 +25,7 @@ import java.io.File
  * are no prices, so the pages show their states without a price.
  */
 internal class TestApp(val state: AppState, private val bereich: CoroutineScope, private val ordner: File) {
-    fun schliessen() {
+    fun closeIt() {
         bereich.cancel()
         runCatching { ordner.deleteRecursively() }
     }
@@ -36,12 +36,12 @@ internal object AppSzenen {
     private object LeererTresor : TresorSpeicher {
         private val werte = HashMap<String, String>()
         override val verfuegbar: Boolean get() = true
-        override fun lesen(name: String): TresorLesen = werte[name]?.let { TresorLesen.Wert(it) } ?: TresorLesen.Leer
-        override fun schreiben(name: String, wert: String?) { if (wert == null) werte.remove(name) else werte[name] = wert }
+        override fun readFrom(name: String): TresorLesen = werte[name]?.let { TresorLesen.Wert(it) } ?: TresorLesen.Leer
+        override fun writeOut(name: String, wert: String?) { if (wert == null) werte.remove(name) else werte[name] = wert }
     }
 
     // Account with three positions, cash balance and a history over one year (fixed times, independent of today's date)
-    fun konto(): Account {
+    fun accountOf(): Account {
         val tag = 86_400_000L
         val start = java.time.Instant.parse("2025-12-01T12:00:00Z").toEpochMilli()
         return Account(
@@ -57,7 +57,7 @@ internal object AppSzenen {
         )
     }
 
-    fun erzeugen(konto: Account = konto()): TestApp {
+    fun createExport(konto: Account = accountOf()): TestApp {
         val anwendung = ApplicationProvider.getApplicationContext<Application>()
         app.tryfolio.plattform.Plattform.init(anwendung)
         val ordner = File(anwendung.cacheDir, "bild-app-" + System.nanoTime()).also { it.mkdirs() }

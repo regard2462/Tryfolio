@@ -8,7 +8,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.time.LocalDate
-import app.tryfolio.engine.findAllSparsam
+import app.tryfolio.engine.findAllSparingly
 
 // Warning signs and takeovers from an issuer's filings with the SEC [0.77]: the list data.sec.gov/submissions
 // names the items of each 8-K (4.01 auditor, 4.02 restatement, 5.02 leadership, 3.01 listing, 1.03 bankruptcy, 2.06
@@ -23,7 +23,7 @@ object AchtK {
     // [0.88] Plus (new) further items (1.05 cyber incident, 2.05 restructuring, 5.03 bylaws, 3.02 private placement) and forms of the
     // list without their own fetch (formen): late reports (NT), deregistration and delisting (Form 15 and 25), shelf (S-3),
     // offering (424B5), employee shares (S-8). REVERSE_SPLIT arises from a bylaw filing (5.03) whose text names a
-    // reverse stock split. schwer here is only the base value; schwer(w) also considers a missing report.
+    // reverse stock split. schwer here is only the base value; isSevere(w) also considers a missing report.
     enum class Art(val item: String, val schwer: Boolean, val formen: Set<String> = emptySet(), val neu: Boolean = false) {
         PRUEFER("4.01", false), KORREKTUR("4.02", true), FUEHRUNG("5.02", false), DELISTING("3.01", true),
         INSOLVENZ("1.03", true), ABSCHREIBUNG("2.06", false), VERBINDLICHKEIT("2.04", false),
@@ -36,7 +36,7 @@ object AchtK {
         // [0.88 wave 1] Termination of a material agreement (1.02) and new financial obligation (2.03)
         KUENDIGUNG("1.02", false, neu = true), NEUE_SCHULD("2.03", false, neu = true),
         // [0912] Cover page of a 10-K with the "error correction" box checked (dei:DocumentFinStmtErrorCorrectionFlag); serious with the
-        // second box (restatement with recovery analysis). Arises only from reports that were read (berichtKorrekturen).
+        // second box (restatement with recovery analysis). Arises only from reports that were read (reportRestatements).
         BERICHT_KORREKTUR("", false, neu = true),
     }
 
@@ -106,16 +106,16 @@ object AchtK {
 
     // ------------------------------------------------------------ List of filings
 
-    fun submissionsAdresse(cik: String) = SecFormen.submissionsAdresse(cik)
+    fun submissionsUrl(cik: String) = SecFormen.submissionsUrl(cik)
 
     fun name(text: String): String? = runCatching { json.parseToJsonElement(text).jsonObject["name"]?.jsonPrimitive?.contentOrNull }.getOrNull()
 
     // All filings of the list „recent“ with form, items, filing date and primary document.
-    fun meldungen(text: String): List<Meldung> = runCatching {
+    fun messagesOf(text: String): List<Meldung> = runCatching {
         val r = json.parseToJsonElement(text).jsonObject["filings"]?.jsonObject?.get("recent")?.jsonObject ?: return emptyList()
-        fun spalte(k: String) = r[k]?.jsonArray?.map { it.jsonPrimitive.contentOrNull.orEmpty() }.orEmpty()
-        val formen = spalte("form"); val nummern = spalte("accessionNumber"); val tage = spalte("filingDate")
-        val items = spalte("items"); val dateien = spalte("primaryDocument")
+        fun columnOf(k: String) = r[k]?.jsonArray?.map { it.jsonPrimitive.contentOrNull.orEmpty() }.orEmpty()
+        val formen = columnOf("form"); val nummern = columnOf("accessionNumber"); val tage = columnOf("filingDate")
+        val items = columnOf("items"); val dateien = columnOf("primaryDocument")
         formen.indices.mapNotNull { i ->
             val nr = nummern.getOrNull(i)?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
             Meldung(
@@ -126,32 +126,32 @@ object AchtK {
         }
     }.getOrDefault(emptyList())
 
-    fun grenze(heute: LocalDate): String = heute.minusMonths(MONATE.toLong()).toString()
+    fun limitOf(heute: LocalDate): String = heute.minusMonths(MONATE.toLong()).toString()
 
     // ------------------------------------------------------------ Warning signs
 
     // Types that an 8-K reports. On completion of a takeover (2.01 with change of control or end of listing), a
     // delisting notice and departure of management are consequences of the deal and not a warning sign.
-    fun arten(m: Meldung): List<Art> {
+    fun kindsOf(m: Meldung): List<Art> {
         if (m.form != "8-K") return emptyList()
         val vollzug = "2.01" in m.items && ("5.01" in m.items || "3.01" in m.items)
         return Art.entries.filter { it.item in m.items }.filter { !(vollzug && (it == Art.DELISTING || it == Art.FUEHRUNG || it == Art.KUENDIGUNG)) }
     }
 
     // 8-K with item 5.02 from the last 24 months whose document has not been read yet, newest first.
-    fun fuehrungsKandidaten(liste: List<Meldung>, heute: LocalDate, schon: Set<String>, hoechstens: Int): List<Meldung> {
-        val ab = grenze(heute)
-        return liste.filter { it.eingang >= ab && Art.FUEHRUNG in arten(it) && it.accession !in schon }
+    fun managementCandidates(liste: List<Meldung>, heute: LocalDate, schon: Set<String>, hoechstens: Int): List<Meldung> {
+        val ab = limitOf(heute)
+        return liste.filter { it.eingang >= ab && Art.FUEHRUNG in kindsOf(it) && it.accession !in schon }
             .sortedByDescending { it.eingang }.take(hoechstens)
     }
 
     // Warning signs of the last 24 months, newest first. 5.02 counts only with a role that was read (CEO or CFO) or, if
     // the document was not readable (UNBEKANNT), as a change in management without a role; unread and unaffected
     // filings are absent.
-    fun warnzeichen(liste: List<Meldung>, heute: LocalDate, rollen: Map<String, Rolle>, details: Map<String, Detail> = emptyMap()): List<Warnzeichen> {
-        val ab = grenze(heute)
+    fun warningFlagsCard(liste: List<Meldung>, heute: LocalDate, rollen: Map<String, Rolle>, details: Map<String, Detail> = emptyMap()): List<Warnzeichen> {
+        val ab = limitOf(heute)
         val alle = liste.filter { it.eingang >= ab }.sortedByDescending { it.eingang }.flatMap { m ->
-            arten(m).mapNotNull { art ->
+            kindsOf(m).mapNotNull { art ->
                 if (art != Art.FUEHRUNG) {
                     // [0.88 wave 1] Termination together with a new agreement (1.01) in the same filing is a replacement: routine
                     val d = details[detailKey(m.accession, art)] ?: if (art == Art.KUENDIGUNG && "1.01" in m.items) Detail(form = "1.02", routine = true) else null
@@ -162,13 +162,13 @@ object AchtK {
                 if (r == Rolle.KEINE) null else Warnzeichen(art, m.eingang, r, m.accession, m.datei, details[detailKey(m.accession, art)])
             }
         }
-        return (ohneFolgemeldungen(zusammengefasst(alle, heute, grosseFirma(liste, heute))) + formWarnzeichen(liste, heute) + berichtKorrekturen(liste, heute, details)).sortedByDescending { it.tag }
+        return (withoutFollowUps(consolidatedWarnings(alle, heute, isLargeCompany(liste, heute))) + formWarnings(liste, heute) + reportRestatements(liste, heute, details)).sortedByDescending { it.tag }
     }
 
     // [0.88] Item 3.02 (private placement) often appears dozens of times for small companies: one row with the latest filing of the
     // last twelve months and the number of filings.
     // [0.88 wave 1] Item 2.03 (new financial obligation) is combined the same way; for large companies (shelf S-3ASR) it is routine.
-    private fun zusammengefasst(alle: List<Warnzeichen>, heute: LocalDate, grosse: Boolean = false): List<Warnzeichen> {
+    private fun consolidatedWarnings(alle: List<Warnzeichen>, heute: LocalDate, grosse: Boolean = false): List<Warnzeichen> {
         val ab12 = heute.minusMonths(12).toString()
         val privat = alle.filter { it.art == Art.PRIVATPLATZIERUNG && it.tag >= ab12 }
         val rest = alle.filter { it.art != Art.PRIVATPLATZIERUNG && it.art != Art.NEUE_SCHULD }
@@ -181,8 +181,8 @@ object AchtK {
     // ------------------------------------------------------------ [0.88] Forms of the list
 
     // [0912] Annual reports (10-K and amendments) of the last 24 months whose cover page has not been read yet, newest first.
-    fun berichtKandidaten(liste: List<Meldung>, heute: LocalDate, schon: Set<String>, hoechstens: Int): List<Meldung> {
-        val ab = grenze(heute)
+    fun reportCandidates(liste: List<Meldung>, heute: LocalDate, schon: Set<String>, hoechstens: Int): List<Meldung> {
+        val ab = limitOf(heute)
         return liste.filter { it.eingang >= ab && it.form.uppercase() in app.tryfolio.engine.BerichtKorrektur.FORMEN && detailKey(it.accession, Art.BERICHT_KORREKTUR) !in schon }
             .sortedByDescending { it.eingang }.take(hoechstens)
     }
@@ -190,8 +190,8 @@ object AchtK {
     // [0912] Warning signs from cover pages that were read: only reports with the box checked (a read report without the box is listed as routine).
     // A restatement often leaves the box checked on several reports (10-K and 10-K/A): one row with the latest report and the
     // number of reports, serious if one of them carries the recovery analysis.
-    fun berichtKorrekturen(liste: List<Meldung>, heute: LocalDate, details: Map<String, Detail>): List<Warnzeichen> {
-        val ab = grenze(heute)
+    fun reportRestatements(liste: List<Meldung>, heute: LocalDate, details: Map<String, Detail>): List<Warnzeichen> {
+        val ab = limitOf(heute)
         val treffer = liste.filter { it.eingang >= ab && it.form.uppercase() in app.tryfolio.engine.BerichtKorrektur.FORMEN }.mapNotNull { m ->
             details[detailKey(m.accession, Art.BERICHT_KORREKTUR)]?.takeIf { !it.routine }?.let { m to it }
         }.sortedByDescending { it.first.eingang }
@@ -213,17 +213,17 @@ object AchtK {
     private val PERIODISCH = setOf("10-K", "10-Q", "20-F", "40-F", "10-KT")
     private val SHELF_FORMEN = Art.SHELF.formen
 
-    private fun tagPlus(iso: String, tage: Long): String? = runCatching { LocalDate.parse(iso).plusDays(tage).toString() }.getOrNull()
+    private fun isoDatePlusDays(iso: String, tage: Long): String? = runCatching { LocalDate.parse(iso).plusDays(tage).toString() }.getOrNull()
 
-    private fun tageZwischen(von: String, bis: LocalDate): Long? = runCatching { bis.toEpochDay() - LocalDate.parse(von).toEpochDay() }.getOrNull()
+    private fun daysBetween(von: String, bis: LocalDate): Long? = runCatching { bis.toEpochDay() - LocalDate.parse(von).toEpochDay() }.getOrNull()
 
     // Takeover around day d: merger or offer form within a year before and 30 days after, or a completion (8-K 2.01 with
     // change of control or end of listing) within 60 days. Then the end of the listing is a consequence of the deal.
-    private fun uebernahmeUm(liste: List<Meldung>, d: LocalDate): Boolean = liste.any { m ->
+    private fun isTakeoverAround(liste: List<Meldung>, d: LocalDate): Boolean = liste.any { m ->
         val t = runCatching { LocalDate.parse(m.eingang) }.getOrNull() ?: return@any false
         val diff = d.toEpochDay() - t.toEpochDay()
         val form = m.form.uppercase()
-        ((mergerForm(form) || angebotsForm(form) || form.startsWith("SC14D9C")) && diff in -30L..365L) ||
+        ((isMergerForm(form) || isOfferForm(form) || form.startsWith("SC14D9C")) && diff in -30L..365L) ||
             (form == "8-K" && "2.01" in m.items && ("5.01" in m.items || "3.01" in m.items) && kotlin.math.abs(diff) <= 60L)
     }
 
@@ -233,8 +233,8 @@ object AchtK {
     // Form 15 counts only if the company does not continue to report afterwards. Form 25 and 25-NSE (also for individual bonds) count only with a
     // listing notice (8-K item 3.01) within 45 days or a Form 15 within 120 days afterwards. Several filings within 45 days are one case.
     // 424B5 is also used for bonds: for a company whose latest shelf is an S-3ASR (large company), up to two offerings do not count.
-    fun formWarnzeichen(liste: List<Meldung>, heute: LocalDate): List<Warnzeichen> {
-        val ab = grenze(heute)
+    fun formWarnings(liste: List<Meldung>, heute: LocalDate): List<Warnzeichen> {
+        val ab = limitOf(heute)
         val ab12 = heute.minusMonths(12).toString()
         val bis = heute.toString()
         val im = liste.filter { it.eingang in ab..bis }.sortedByDescending { it.eingang }
@@ -244,9 +244,9 @@ object AchtK {
         for (m in im) {
             val f = m.form.uppercase()
             val ziel = NT_ZIEL[f] ?: continue
-            val frist = tagPlus(m.eingang, 35) ?: continue
+            val frist = isoDatePlusDays(m.eingang, 35) ?: continue
             val nach = liste.any { it.form.uppercase() == ziel && it.eingang > m.eingang && it.eingang <= frist }
-            val alt = (tageZwischen(m.eingang, heute) ?: 0L) > 35L
+            val alt = (daysBetween(m.eingang, heute) ?: 0L) > 35L
             aus += w(Art.VERSPAETET, m, Detail(form = f, nachgereicht = nach, ernst = !nach && alt))
         }
         // Deregistration and delisting
@@ -254,13 +254,13 @@ object AchtK {
         for (m in im.filter { it.form.uppercase() in Art.ABMELDUNG.formen }.sortedBy { it.eingang }) {
             val d = runCatching { LocalDate.parse(m.eingang) }.getOrNull() ?: continue
             if (letzte != null && d.toEpochDay() - letzte.toEpochDay() <= 45L) continue
-            if (uebernahmeUm(liste, d)) continue
+            if (isTakeoverAround(liste, d)) continue
             val f = m.form.uppercase()
             val belegt = if (f.startsWith("15")) {
-                val grenze30 = tagPlus(m.eingang, 30) ?: continue
+                val grenze30 = isoDatePlusDays(m.eingang, 30) ?: continue
                 liste.none { it.form.uppercase() in PERIODISCH && it.eingang > grenze30 }
             } else {
-                val grenze120 = tagPlus(m.eingang, 120) ?: continue
+                val grenze120 = isoDatePlusDays(m.eingang, 120) ?: continue
                 liste.any { x ->
                     val t = runCatching { LocalDate.parse(x.eingang) }.getOrNull() ?: return@any false
                     val diff = t.toEpochDay() - d.toEpochDay()
@@ -289,16 +289,16 @@ object AchtK {
     }
 
     // Number of filings on new securities (shelf, 424B5, item 3.02) of the last twelve months, without routine: for the scale
-    fun kapitalMeldungen(liste: List<Warnzeichen>, heute: LocalDate): Int {
+    fun capitalFilingCount(liste: List<Warnzeichen>, heute: LocalDate): Int {
         val ab12 = heute.minusMonths(12).toString()
-        return liste.filter { it.art in KAPITAL && zaehlt(it) && it.tag >= ab12 }
+        return liste.filter { it.art in KAPITAL && countsMetric(it) && it.tag >= ab12 }
             .sumOf { if (it.art == Art.SHELF) 1 else maxOf(it.detail?.anzahl ?: 1, 1) }
     }
 
     private val KAPITAL = setOf(Art.SHELF, Art.AKTIENANGEBOT, Art.PRIVATPLATZIERUNG)
 
     // [0.88 wave 1] Large company: an automatically effective shelf (S-3ASR, F-3ASR) within the last three years
-    internal fun grosseFirma(liste: List<Meldung>, heute: LocalDate): Boolean {
+    internal fun isLargeCompany(liste: List<Meldung>, heute: LocalDate): Boolean {
         val ab = heute.minusYears(3).toString()
         return liste.any { it.eingang >= ab && it.form.uppercase().let { f -> f == "S-3ASR" || f == "F-3ASR" } }
     }
@@ -311,7 +311,7 @@ object AchtK {
 
     data class FormEreignis(val art: EreignisArt, val tag: String, val form: String, val anzahl: Int, val accession: String, val datei: String)
 
-    private fun ereignisArt(form: String): EreignisArt? {
+    private fun eventKindOf(form: String): EreignisArt? {
         val f = form.uppercase().removeSuffix("/A")
         return when {
             f == "10-12B" || f == "10-12G" -> EreignisArt.ABSPALTUNG
@@ -320,15 +320,15 @@ object AchtK {
         }
     }
 
-    fun formEreignisse(liste: List<Meldung>, heute: LocalDate): List<FormEreignis> {
-        val ab = grenze(heute)
+    fun formEvents(liste: List<Meldung>, heute: LocalDate): List<FormEreignis> {
+        val ab = limitOf(heute)
         val bis = heute.toString()
         val aus = ArrayList<FormEreignis>()
         for (art in EreignisArt.entries) {
-            val m = liste.filter { it.eingang in ab..bis && ereignisArt(it.form) == art }.sortedBy { it.eingang }
+            val m = liste.filter { it.eingang in ab..bis && eventKindOf(it.form) == art }.sortedBy { it.eingang }
             var gruppe = ArrayList<Meldung>()
             var letzter: LocalDate? = null
-            fun abschliessen() {
+            fun finishUp() {
                 if (gruppe.isEmpty()) return
                 val erste = gruppe.first()
                 aus += FormEreignis(art, erste.eingang, erste.form.uppercase().removeSuffix("/A"), gruppe.size, erste.accession, erste.datei)
@@ -336,11 +336,11 @@ object AchtK {
             }
             for (x in m) {
                 val d = runCatching { LocalDate.parse(x.eingang) }.getOrNull() ?: continue
-                if (letzter != null && d.toEpochDay() - letzter.toEpochDay() > 150L) abschliessen()
+                if (letzter != null && d.toEpochDay() - letzter.toEpochDay() > 150L) finishUp()
                 gruppe.add(x)
                 letzter = d
             }
-            abschliessen()
+            finishUp()
         }
         return aus.sortedByDescending { it.tag }
     }
@@ -351,8 +351,8 @@ object AchtK {
         val briefe: Int get() = corresp + upload
     }
 
-    fun zusatz(liste: List<Meldung>, heute: LocalDate): Zusatz {
-        val ab = grenze(heute)
+    fun extrasOf(liste: List<Meldung>, heute: LocalDate): Zusatz {
+        val ab = limitOf(heute)
         val ab12 = heute.minusMonths(12).toString()
         val bis = heute.toString()
         val briefe = liste.filter { it.eingang in ab..bis && it.form.uppercase().let { f -> f == "CORRESP" || f == "UPLOAD" } }
@@ -365,13 +365,13 @@ object AchtK {
 
     // One departure, several filings (announcement, later succession): same role and same effective date
     // count once. The first filing is kept, name and successor are added from the later ones.
-    internal fun ohneFolgemeldungen(liste: List<Warnzeichen>): List<Warnzeichen> {
-        fun schluessel(w: Warnzeichen): String? =
+    internal fun withoutFollowUps(liste: List<Warnzeichen>): List<Warnzeichen> {
+        fun keyOf(w: Warnzeichen): String? =
             w.detail?.wirksam?.takeIf { w.art == Art.FUEHRUNG && it.isNotEmpty() }?.let { w.rolle.name + "|" + it }
-        val gruppen = liste.filter { schluessel(it) != null }.groupBy { schluessel(it)!! }.filterValues { it.size > 1 }
+        val gruppen = liste.filter { keyOf(it) != null }.groupBy { keyOf(it)!! }.filterValues { it.size > 1 }
         if (gruppen.isEmpty()) return liste
         return liste.mapNotNull { w ->
-            val g = gruppen[schluessel(w)] ?: return@mapNotNull w
+            val g = gruppen[keyOf(w)] ?: return@mapNotNull w
             val erste = g.minBy { it.tag }
             if (w !== erste) return@mapNotNull null
             val d = w.detail!!
@@ -387,17 +387,17 @@ object AchtK {
     // Classification of a warning sign for counting in the header, the scale and the widget: change of exchange and all-clear
     // on item 3.01 are not warning signs. Unread filings count as reported.
     // [0.88] Routine does not count: bylaw change without a reverse split, S-8, S-3ASR, a few 424B5 of large companies.
-    fun zaehlt(w: Warnzeichen): Boolean =
+    fun countsMetric(w: Warnzeichen): Boolean =
         !(w.art == Art.DELISTING && (w.detail?.unterart == Unterart.WECHSEL || w.detail?.unterart == Unterart.ENTWARNUNG)) &&
             w.art != Art.SATZUNG && w.art != Art.MITARBEITERAKTIEN && w.detail?.routine != true
 
     // Severe: restatement, delisting notice, bankruptcy, deregistration (Form 15 and 25) and a late report that is missing after 35 days
-    fun schwer(w: Warnzeichen): Boolean = w.art.schwer || w.detail?.ernst == true
+    fun isSevere(w: Warnzeichen): Boolean = w.art.schwer || w.detail?.ernst == true
 
-    fun anzahl(liste: List<Warnzeichen>): Int = liste.count { zaehlt(it) }
+    fun countOf(liste: List<Warnzeichen>): Int = liste.count { countsMetric(it) }
 
     // Severe warning signs (restatement, delisting notice, bankruptcy) without change of exchange and all-clear.
-    fun schwereAnzahl(liste: List<Warnzeichen>): Int = liste.count { schwer(it) && zaehlt(it) }
+    fun severeCount(liste: List<Warnzeichen>): Int = liste.count { isSevere(it) && countsMetric(it) }
 
     // ------------------------------------------------------------ Text of a filing
 
@@ -406,20 +406,20 @@ object AchtK {
 
     // Visible text of an 8-K document in one line: without the hidden XBRL data, entities resolved,
     // typographic quotation marks as straight ones.
-    fun klartext(html: String): String {
+    fun toPlainText(html: String): String {
         val ohne = html.replace(Regex("(?is)<ix:header>.*?</ix:header>"), " ")
-        return InsiderQuellen.htmlZeilen(ohne).joinToString(" ")
+        return InsiderQuellen.htmlToLines(ohne).joinToString(" ")
             .replace(QUOTES, "\"").replace(APOSTROPH, "'").replace(Char(0xA0), ' ').replace(Regex("\\s+"), " ").trim()
     }
 
     // Text of an item up to the next item or the signature. The heading comes before a capital letter
     // ("Item 5.02 Departure of ..."), references in the text continue in lower case ("Item 5.02 of this Current Report"); without
     // a heading the whole text applies.
-    fun abschnitt(text: String, item: String): String {
+    fun sectionOf(text: String, item: String): String {
         val kopf = Regex("(?i)\\bItem\\s+" + Regex.escape(item) + "\\.?(?:\\([a-z]\\))?\\s+(\\S)")
-        val start = kopf.findAllSparsam(text).firstOrNull { it.groupValues[1][0].isUpperCase() }?.range?.first ?: return text
+        val start = kopf.findAllSparingly(text).firstOrNull { it.groupValues[1][0].isUpperCase() }?.range?.first ?: return text
         val rest = text.substring(start + 5)
-        val ende = Regex("(?i)\\bItem\\s+\\d\\.\\d\\d\\.?(?:\\([a-z]\\))?\\s+(\\S)|\\bSIGNATURES?\\b").findAllSparsam(rest)
+        val ende = Regex("(?i)\\bItem\\s+\\d\\.\\d\\d\\.?(?:\\([a-z]\\))?\\s+(\\S)|\\bSIGNATURES?\\b").findAllSparingly(rest)
             .firstOrNull { it.groupValues[1].isEmpty() || it.groupValues[1][0].isUpperCase() }?.range?.first ?: rest.length
         return text.substring(start, start + 5 + ende)
     }
@@ -451,7 +451,7 @@ object AchtK {
     )
 
     // Text of item 5.02 without the heading and without term-of-office formulas.
-    internal fun text502(klartext: String): String = abschnitt(klartext, "5.02").replace(TITEL_502, " ").replace(AMTSDAUER, " ")
+    internal fun text502(klartext: String): String = sectionOf(klartext, "5.02").replace(TITEL_502, " ").replace(AMTSDAUER, " ")
 
     // Resignation only from the board seat ("resigned as a Class II director", "resigned from the Board"): no departure from
     // office, even if the sentence introduces the person as CEO or CFO.
@@ -460,7 +460,7 @@ object AchtK {
             "(?:as\\s+(?:an?\\s+)?(?:Class\\s+[IV]+\\s+)?(?:director|member of the Board)|from\\s+the\\s+Board)\\b",
     )
 
-    internal fun nurBoard(satz: String): Boolean {
+    internal fun isBoardOnly(satz: String): Boolean {
         val m = ABGANG.findAll(satz).firstOrNull { RENTE.find(satz, it.range.first)?.range?.first != it.range.first } ?: return false
         val nach = satz.substring(m.range.last + 1)
         return NUR_BOARD.containsMatchIn(nach) && !CEO.containsMatchIn(nach) && !CFO.containsMatchIn(nach)
@@ -474,7 +474,7 @@ object AchtK {
 
     private val ABKUERZUNGEN = listOf("Mr.", "Mrs.", "Ms.", "Dr.", "Inc.", "Corp.", "Co.", "Ltd.", "U.S.", "No.", "Jr.", "Sr.", "St.", "Messrs.", "M.D.", "Ph.D.", "L.L.C.", "L.P.")
 
-    fun saetze(text: String, beiSemikolon: Boolean = true): List<String> {
+    fun sentencesOf(text: String, beiSemikolon: Boolean = true): List<String> {
         var s = text
         ABKUERZUNGEN.forEach { a -> s = s.replace(a, a.replace('.', '\u0001')) }
         val aus = ArrayList<String>()
@@ -501,13 +501,13 @@ object AchtK {
     private val FIRMA_WORTE = setOf("company", "corporation", "registrant", "issuer")
     private val NAMENSFUELL = setOf("the", "company", "corporation", "inc", "corp", "co", "ltd", "plc")
 
-    private fun kern(name: String): List<String> = Firmenname.worte(name).filter { it !in NAMENSFUELL }
+    private fun coreOf(name: String): List<String> = Firmenname.wordTokens(name).filter { it !in NAMENSFUELL }
 
-    internal fun rolleGiltFuerFirma(satz: String, muster: Regex, emittent: String): Boolean {
-        val eigen = kern(emittent)
+    internal fun roleAppliesToCompany(satz: String, muster: Regex, emittent: String): Boolean {
+        val eigen = coreOf(emittent)
         return muster.findAll(satz).any { m ->
             val x = ROLLE_FOLGE.find(satz.substring(m.range.last + 1))?.groupValues?.get(1)?.trim() ?: return@any true
-            x.lowercase() in FIRMA_WORTE || (eigen.isNotEmpty() && kern(x) == eigen)
+            x.lowercase() in FIRMA_WORTE || (eigen.isNotEmpty() && coreOf(x) == eigen)
         }
     }
 
@@ -520,7 +520,7 @@ object AchtK {
     private val DOPPELSPITZE = Regex("(?i)(?:\\b(?:interim|acting)\\s+)?co-?\\s*(?:chief executive officers?|ceos?)")
 
     // Sentence without the offices that do not end; the departure itself stays.
-    internal fun ohneBleibendeAemter(satz: String): String = satz.replace(BLEIBT_AMT, " ").replace(DOPPELSPITZE, " ")
+    internal fun withoutRetainedRoles(satz: String): String = satz.replace(BLEIBT_AMT, " ").replace(DOPPELSPITZE, " ")
 
     // Appointment: a sentence about an appointment names the role of the new person, not of a departure.
     internal val ANTRITT = Regex("(?i)\\b(appoint\\w*|elect\\w*|named|succe\\w+|replac\\w+|join\\w*|promot\\w*)\\b")
@@ -528,21 +528,21 @@ object AchtK {
     // Role from the text of item 5.02: a sentence with a departure and CEO or CFO of the company names the role with certainty; heads
     // of divisions do not count. If the role appears only in a sentence next to the departure, it is
     // not certain (UNBEKANNT). Without a departure or without a role in the item, neither CEO nor CFO is affected.
-    fun rolleLesen(html: String, emittent: String = ""): Rolle {
-        val t = klartext(html)
+    fun parseRole(html: String, emittent: String = ""): Rolle {
+        val t = toPlainText(html)
         if (t.isBlank()) return Rolle.UNBEKANNT
         val s = text502(t)
-        val liste = saetze(s).map { ohneBleibendeAemter(it) }
+        val liste = sentencesOf(s).map { withoutRetainedRoles(it) }
         var ceo = false
         var cfo = false
         var rolleImSatz = false
         var unsicher = false
         liste.forEachIndexed { i, satz ->
-            val abgang = ABGANG.containsMatchIn(satz.replace(RENTE, " ")) && !BEDINGUNG.containsMatchIn(satz) && !nurBoard(satz)
+            val abgang = ABGANG.containsMatchIn(satz.replace(RENTE, " ")) && !BEDINGUNG.containsMatchIn(satz) && !isBoardOnly(satz)
             if (!abgang) return@forEachIndexed
             if (CEO.containsMatchIn(satz) || CFO.containsMatchIn(satz)) rolleImSatz = true
-            if (rolleGiltFuerFirma(satz, CEO, emittent)) ceo = true
-            if (rolleGiltFuerFirma(satz, CFO, emittent)) cfo = true
+            if (roleAppliesToCompany(satz, CEO, emittent)) ceo = true
+            if (roleAppliesToCompany(satz, CFO, emittent)) cfo = true
             // The role is in the neighbouring sentence (for instance "Mr. Smith has served as CFO since 2019"), not in an appointment
             if (listOf(i - 1, i + 1).mapNotNull { liste.getOrNull(it) }.any { (CEO.containsMatchIn(it) || CFO.containsMatchIn(it)) && !ANTRITT.containsMatchIn(it) }) unsicher = true
         }
@@ -559,32 +559,32 @@ object AchtK {
 
     private val MERGER_FORMEN = setOf("425", "DEFM14A", "DEFM14C")
 
-    private fun angebotsForm(form: String): Boolean {
+    private fun isOfferForm(form: String): Boolean {
         val f = form.uppercase()
         if (f.endsWith("/A")) return false
         return f.startsWith("SC TO-T") || f.startsWith("SCHEDULE TO-T") || f == "SC 14D9" || f == "SCHEDULE 14D-9"
     }
 
-    private fun mergerForm(form: String): Boolean = form.uppercase() in MERGER_FORMEN
+    private fun isMergerForm(form: String): Boolean = form.uppercase() in MERGER_FORMEN
 
     // 8-K whose document is to be read: completion (2.01) first, then agreements (1.01) close to merger forms,
     // then 1.01 without credit items (2.03, 3.02). 1.01 with 2.03 alone is usually a credit agreement and stays unread.
-    fun dealKandidaten(liste: List<Meldung>, heute: LocalDate, schon: Set<String>, hoechstens: Int): List<Meldung> {
-        val ab = grenze(heute)
-        val formTage = liste.filter { it.eingang >= ab && (mergerForm(it.form) || angebotsForm(it.form) || it.form.uppercase().startsWith("SC14D9C")) }
+    fun dealCandidates(liste: List<Meldung>, heute: LocalDate, schon: Set<String>, hoechstens: Int): List<Meldung> {
+        val ab = limitOf(heute)
+        val formTage = liste.filter { it.eingang >= ab && (isMergerForm(it.form) || isOfferForm(it.form) || it.form.uppercase().startsWith("SC14D9C")) }
             .mapNotNull { runCatching { LocalDate.parse(it.eingang) }.getOrNull() }
-        fun nahe(tag: String): Boolean {
+        fun closeTo(tag: String): Boolean {
             val d = runCatching { LocalDate.parse(tag) }.getOrNull() ?: return false
             return formTage.any { kotlin.math.abs(it.toEpochDay() - d.toEpochDay()) <= 10 }
         }
-        fun rang(m: Meldung): Int = when {
+        fun rankOf(m: Meldung): Int = when {
             "2.01" in m.items -> 0
-            "1.01" in m.items && nahe(m.eingang) -> 1
+            "1.01" in m.items && closeTo(m.eingang) -> 1
             "1.01" in m.items && "2.03" !in m.items && "3.02" !in m.items -> 2
             else -> -1
         }
-        return liste.filter { it.form == "8-K" && it.eingang >= ab && it.accession !in schon && rang(it) >= 0 }
-            .sortedWith(compareBy<Meldung> { rang(it) }.thenByDescending { it.eingang }).take(hoechstens)
+        return liste.filter { it.form == "8-K" && it.eingang >= ab && it.accession !in schon && rankOf(it) >= 0 }
+            .sortedWith(compareBy<Meldung> { rankOf(it) }.thenByDescending { it.eingang }).take(hoechstens)
     }
 
     // Agreement: the text names a merger, purchase or tender offer agreement. Credit agreements mention „acquisitions“
@@ -605,9 +605,9 @@ object AchtK {
         "(?i)(?:right to receive|in exchange for|for|price of|consideration of|receive|payable)\\s+\\$\\s?(\\d{1,4}(?:,\\d{3})*(?:\\.\\d{1,4})?)\\s*(?:per\\s+(?:common\\s+|ordinary\\s+)?(?:share|ads)\\b|in cash)",
     )
 
-    fun preisLesen(abschnitt: String): Double? {
+    fun parseDealPrice(abschnitt: String): Double? {
         if (Regex("(?i)contingent value right|\\bCVRs?\\b").containsMatchIn(abschnitt)) return null
-        val betraege = PREIS.findAllSparsam(abschnitt).mapNotNull { it.groupValues[1].replace(",", "").toDoubleOrNull() }.filter { it > 0 }.toSet()
+        val betraege = PREIS.findAllSparingly(abschnitt).mapNotNull { it.groupValues[1].replace(",", "").toDoubleOrNull() }.filter { it > 0 }.toSet()
         return betraege.singleOrNull()
     }
 
@@ -622,14 +622,14 @@ object AchtK {
 
     // Counterparty of the deal: the party with the role Parent, Buyer, Acquirer, Seller or Target that is not the
     // issuer itself. Only if there is exactly one such party; otherwise null.
-    fun gegenseiteLesen(abschnitt: String, emittent: String): String? {
-        val eigen = Firmenname.worte(emittent)
-        val namen = PARTEI.findAllSparsam(abschnitt).mapNotNull { m ->
+    fun parseCounterparty(abschnitt: String, emittent: String): String? {
+        val eigen = Firmenname.wordTokens(emittent)
+        val namen = PARTEI.findAllSparingly(abschnitt).mapNotNull { m ->
             val roh = m.groupValues[1].trim().trimEnd(',', '.', ' ').let { if (it.endsWith(" Inc") || it.endsWith(" Corp") || it.endsWith(" Co")) "$it." else it }
             val rollen = listOf(m.groupValues[3], m.groupValues[4]).map { it.trim().lowercase() }.filter { it.isNotEmpty() }
             if (rollen.none { it in HAUPT_ROLLEN }) return@mapNotNull null
             if (roh.length < 3 || roh.length > 60 || roh.first().isLowerCase() || roh.startsWith("The ")) return@mapNotNull null
-            val w = Firmenname.worte(roh)
+            val w = Firmenname.wordTokens(roh)
             if (w.isEmpty() || (eigen.isNotEmpty() && (w == eigen || (w.size >= 2 && eigen.take(w.size) == w) || (eigen.size >= 2 && w.take(eigen.size) == eigen)))) return@mapNotNull null
             roh
         }.toSet()
@@ -640,21 +640,21 @@ object AchtK {
 
     // Details of an 8-K document. item: 1.01 (agreement) or 2.01 (completion). On completion, any text with
     // terms of a purchase or merger counts; the header line of the item always names „Acquisition“ and is removed.
-    fun dealLesen(html: String, item: String, emittent: String): DealDoc {
-        val t = klartext(html)
-        val s = abschnitt(t, item)
+    fun parseDeal(html: String, item: String, emittent: String): DealDoc {
+        val t = toPlainText(html)
+        val s = sectionOf(t, item)
         val ohneKopf = s.replace(KOPFZEILE_201, " ")
         val vereinbarung = item == "1.01" && VEREINBARUNG.containsMatchIn(s)
         val abschluss = item == "2.01" && (KERN.containsMatchIn(ohneKopf) || VEREINBARUNG.containsMatchIn(ohneKopf))
         if (!vereinbarung && !abschluss) return DealDoc(false, false, null, null)
-        return DealDoc(vereinbarung, abschluss, gegenseiteLesen(s, emittent), preisLesen(s))
+        return DealDoc(vereinbarung, abschluss, parseCounterparty(s, emittent), parseDealPrice(s))
     }
 
     // Transactions of the last 24 months, newest first. docs contains the 8-K that were read (accession to details). Forms
     // and filings of one deal are at most 150 days apart and form one transaction with a common
     // counterparty and common price, each type at most once (the first).
-    fun vorgaenge(liste: List<Meldung>, docs: Map<String, DealDoc>, heute: LocalDate): List<Vorgang> {
-        val ab = grenze(heute)
+    fun dealProceedings(liste: List<Meldung>, docs: Map<String, DealDoc>, heute: LocalDate): List<Vorgang> {
+        val ab = limitOf(heute)
         class Roh(val art: VorgangsArt, val ausDoc: Boolean, val m: Meldung, val doc: DealDoc?)
         val roh = ArrayList<Roh>()
         for (m in liste) {
@@ -665,8 +665,8 @@ object AchtK {
                     if ("2.01" in m.items && d.abschluss) roh += Roh(VorgangsArt.ABGESCHLOSSEN, true, m, d)
                     else if ("1.01" in m.items && d.vereinbarung) roh += Roh(VorgangsArt.ANGEKUENDIGT, true, m, d)
                 }
-                mergerForm(m.form) -> roh += Roh(VorgangsArt.ANGEKUENDIGT, false, m, null)
-                angebotsForm(m.form) -> roh += Roh(VorgangsArt.ANGEBOT, false, m, null)
+                isMergerForm(m.form) -> roh += Roh(VorgangsArt.ANGEKUENDIGT, false, m, null)
+                isOfferForm(m.form) -> roh += Roh(VorgangsArt.ANGEBOT, false, m, null)
             }
         }
         val sortiert = roh.sortedBy { it.m.eingang }
@@ -681,13 +681,13 @@ object AchtK {
         val aus = ArrayList<Vorgang>()
         gruppen.forEachIndexed { nr, g ->
             val info = g.firstOrNull { it.doc != null && (it.doc.gegenseite != null || it.doc.preis != null) }?.doc
-            fun erste(art: VorgangsArt): Roh? =
+            fun firstOne(art: VorgangsArt): Roh? =
                 if (art == VorgangsArt.ANGEKUENDIGT) g.firstOrNull { it.art == art && it.ausDoc } ?: g.firstOrNull { it.art == art }
                 else g.firstOrNull { it.art == art }
             for (art in VorgangsArt.entries) {
-                val r = erste(art) ?: continue
+                val r = firstOne(art) ?: continue
                 // A merger form after the offer is no longer an announcement
-                if (art == VorgangsArt.ANGEKUENDIGT && !r.ausDoc && (erste(VorgangsArt.ANGEBOT)?.m?.eingang ?: "9999") < r.m.eingang) continue
+                if (art == VorgangsArt.ANGEKUENDIGT && !r.ausDoc && (firstOne(VorgangsArt.ANGEBOT)?.m?.eingang ?: "9999") < r.m.eingang) continue
                 val d = r.doc?.takeIf { it.gegenseite != null || it.preis != null } ?: info
                 aus += Vorgang(art, r.m.eingang, d?.gegenseite, d?.preis, r.m.accession, r.m.datei, nr)
             }
@@ -700,7 +700,7 @@ object AchtK {
     data class Davor(val verkaeufer: Int, val summe: Double)
 
     // Insider sales in the 60 days up to the filing date: number of persons and total in dollars; null without a sale.
-    fun insiderDavor(geschaefte: List<SecInsider.Geschaeft>, symbol: String, tag: String): Davor? {
+    fun insiderActivityBefore(geschaefte: List<SecInsider.Geschaeft>, symbol: String, tag: String): Davor? {
         val ende = runCatching { LocalDate.parse(tag) }.getOrNull() ?: return null
         val von = ende.minusDays(VORLAUF_TAGE.toLong()).toString()
         val v = geschaefte.filter { !it.kauf && it.wert > 0 && it.k.equals(symbol, true) && it.d >= von && it.d <= tag }
@@ -712,7 +712,7 @@ object AchtK {
     // trading days after that. Each value null without a price.
     data class Reaktion(val tag0: Double, val tag5: Double?)
 
-    fun reaktion(kerzen: List<Candle>, tag: String): Reaktion? {
+    fun marketReaction(kerzen: List<Candle>, tag: String): Reaktion? {
         val tagD = runCatching { LocalDate.parse(tag) }.getOrNull() ?: return null
         val soll = tagD.toEpochDay()
         val tage = kerzen.map { Math.floorDiv(it.t, 86_400_000L) }

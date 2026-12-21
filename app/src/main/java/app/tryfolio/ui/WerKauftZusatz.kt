@@ -22,10 +22,10 @@ import app.tryfolio.ui.umbruch.Text
 private const val NAMEN = 3
 
 @Composable
-internal fun WerKauftZusatzZeilen(state: AppState, symbol: String) {
+internal fun WhoBuysExtraRows(state: AppState, symbol: String) {
     if (symbol.isBlank()) return
     val z by produceState<WerKauft0912.Zusatz?>(null, symbol) {
-        value = runCatching { WerKauft0912.zusammenfassen(HandelndeLader.laden(state, symbol).eintraege, System.currentTimeMillis()) }.getOrNull()
+        value = runCatching { WerKauft0912.summarize(HandelndeLader.loadFrom(state, symbol).eintraege, System.currentTimeMillis()) }.getOrNull()
     }
     val s = z ?: return
     if (s.leer) return
@@ -33,31 +33,31 @@ internal fun WerKauftZusatzZeilen(state: AppState, symbol: String) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)) {
         if (s.fonds.isNotEmpty()) {
             Text(
-                WerKauft0912Texte.t("fonds.titel", Politik.tag(s.stichtag).takeIf { it > 0 }?.let { Fmt.date(it) } ?: s.stichtag),
+                WerKauft0912Texte.t("fonds.titel", Politik.dayOf(s.stichtag).takeIf { it > 0 }?.let { Fmt.date(it) } ?: s.stichtag),
                 style = MaterialTheme.typography.labelLarge, color = grau,
             )
             s.fonds.take(NAMEN).forEach { f ->
                 Text(f.name, style = MaterialTheme.typography.bodyMedium)
-                PunktZeile(listOf(WerKauft0912Texte.t(if (f.neu) "fonds.neu" else "fonds.mehr")), style = MaterialTheme.typography.bodySmall, color = grau)
+                DotSeparatedRow(listOf(WerKauft0912Texte.t(if (f.neu) "fonds.neu" else "fonds.mehr")), style = MaterialTheme.typography.bodySmall, color = grau)
             }
-            mehrZeile(s.fonds.size, grau)
+            moreRow(s.fonds.size, grau)
         }
         if (s.politiker.isNotEmpty()) {
             Text(WerKauft0912Texte.t("pol.titel"), style = MaterialTheme.typography.labelLarge, color = grau, modifier = Modifier.padding(top = if (s.fonds.isEmpty()) 0.dp else 8.dp))
             s.politiker.take(NAMEN).forEach { p ->
                 Text(p.name, style = MaterialTheme.typography.bodyMedium)
-                PunktZeile(listOf(gruppe(p.gruppe), Fmt.dollarKompakt(p.summe)), style = MaterialTheme.typography.bodySmall, color = grau)
+                DotSeparatedRow(listOf(groupFor(p.gruppe), Fmt.compactDollar(p.summe)), style = MaterialTheme.typography.bodySmall, color = grau)
             }
-            mehrZeile(s.politiker.size, grau)
+            moreRow(s.politiker.size, grau)
         }
     }
 }
 
 @Composable
-private fun mehrZeile(gesamt: Int, farbe: androidx.compose.ui.graphics.Color) {
+private fun moreRow(gesamt: Int, farbe: androidx.compose.ui.graphics.Color) {
     if (gesamt > NAMEN) Text(WerKauft0912Texte.t("mehr", (gesamt - NAMEN).toString()), style = MaterialTheme.typography.bodySmall, color = farbe)
 }
 
-private fun gruppe(g: Handelnde.Gruppe): String = WerKauft0912Texte.t(
+private fun groupFor(g: Handelnde.Gruppe): String = WerKauft0912Texte.t(
     when (g) { Handelnde.Gruppe.HAUS -> "pol.haus"; Handelnde.Gruppe.SENAT -> "pol.senat"; else -> "pol.regierung" },
 )

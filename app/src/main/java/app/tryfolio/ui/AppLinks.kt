@@ -26,12 +26,12 @@ fun appLinks(): UriHandler = LocalAppLinks.current ?: LocalUriHandler.current
 
 // For buttons such as "Im Browser oeffnen" and for login pages.
 @Composable
-fun externeLinks(): UriHandler = LocalExterneLinks.current ?: LocalUriHandler.current
+fun externalLinks(): UriHandler = LocalExterneLinks.current ?: LocalUriHandler.current
 
 private class AppLinkOeffner(private val extern: UriHandler, private val zeigen: (String) -> Unit) : UriHandler {
     override fun openUri(uri: String) {
-        val a = WissenQuellen.adresse(uri)
-        if (Plattform.webAnsicht && a != null && AppLinkRegel.imApp(a)) zeigen(a) else extern.openUri(uri)
+        val a = WissenQuellen.addressFrom(uri)
+        if (Plattform.webAnsicht && a != null && AppLinkRegel.opensInApp(a)) zeigen(a) else extern.openUri(uri)
     }
 }
 
@@ -44,6 +44,6 @@ fun AppLinks(content: @Composable () -> Unit) {
     val oeffner = remember(extern) { AppLinkOeffner(extern) { link = it } }
     CompositionLocalProvider(LocalExterneLinks provides extern, LocalUriHandler provides oeffner, LocalAppLinks provides oeffner) {
         content()
-        link?.let { l -> WissenQuelleBlatt(l, "") { link = null } }
+        link?.let { l -> KnowledgeSourceSheet(l, "") { link = null } }
     }
 }

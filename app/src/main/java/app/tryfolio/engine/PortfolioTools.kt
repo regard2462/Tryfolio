@@ -316,12 +316,12 @@ object PortfolioTools {
 
     // Own history (0.86): monthly returns from a history index (time in ms, value), per calendar month the last point.
     // The first month only provides the starting value, each further one a return as a fraction (0.02 = 2 %).
-    fun monatsrenditen(index: List<Pair<Long, Double>>): DoubleArray {
+    fun monthlyReturns(index: List<Pair<Long, Double>>): DoubleArray {
         val enden = ArrayList<Double>()
         var schluessel = Int.MIN_VALUE
         for ((t, v) in index.sortedBy { it.first }) {
             if (!(v > 0.0) || !v.isFinite()) continue
-            val (j, m, _) = PortfolioBacktest.datum(t.floorDiv(PortfolioBacktest.TAG))
+            val (j, m, _) = PortfolioBacktest.dateOf(t.floorDiv(PortfolioBacktest.TAG))
             val k = j * 12 + m
             if (k == schluessel) enden[enden.size - 1] = v else { enden += v; schluessel = k }
         }
@@ -334,7 +334,7 @@ object PortfolioTools {
     // Like project, but the monthly returns are drawn with replacement from the own history (bootstrap, each month
     // independently). This keeps skew and outliers of the real months. Same savings rate, inflation, target and
     // output as project; null if the history is shorter than MIN_HISTORIE_MONATE. Same results with the same seed.
-    fun projectHistorie(
+    fun projectHistorical(
         start: Double,
         monthly: Double,
         years: Int,
@@ -547,11 +547,11 @@ object PortfolioTools {
     private const val FRUEH_BIS_2016 = 1_483_228_800_000L
     private const val UEBERLAPPUNG_JAHRE = 7L
 
-    fun fruehesEnde(jetzt: Long): Long = max(FRUEH_BIS_2016, jetzt - UEBERLAPPUNG_JAHRE * 365L * DAY - 2 * DAY)
+    fun earlyEnd(jetzt: Long): Long = max(FRUEH_BIS_2016, jetzt - UEBERLAPPUNG_JAHRE * 365L * DAY - 2 * DAY)
 
     // [0.75] Early history up to the start of the daily series, then the daily series: for the recovery after a crisis,
     // which may last beyond the end of the early series. Both in the same currency.
-    fun zusammengesetzt(frueh: List<Candle>, taeglich: List<Candle>): List<Candle> {
+    fun splicedCandles(frueh: List<Candle>, taeglich: List<Candle>): List<Candle> {
         val beginn = taeglich.firstOrNull()?.t ?: return frueh
         return frueh.filter { it.t < beginn } + taeglich
     }
@@ -574,7 +574,7 @@ object PortfolioTools {
     // Last close per calendar week since since (key: week number since 1970).
     private fun weekly(series: List<Candle>, since: Long): Map<Long, Double> {
         val out = HashMap<Long, Double>()
-        for (c in series) if (c.t >= since && c.close > 0) out[Math.floorDiv(Tagesrueckblick.kerzenTag(c.t) + 3, 7L)] = c.close
+        for (c in series) if (c.t >= since && c.close > 0) out[Math.floorDiv(Tagesrueckblick.candleDay(c.t) + 3, 7L)] = c.close
         return out
     }
 
@@ -620,7 +620,7 @@ object PortfolioTools {
     // Payment date of the next expected payment of a security: the announced date if it is in the future and belongs to
     // this payment (announced ex-date in the future and at most 45 days from the expected one; without an
     // announced ex-date: payment date from 5 days before to 60 days after the expected ex-date). Otherwise the estimate.
-    fun zahltag(exErwartet: Long, exAngekuendigt: Long, zahlungAngekuendigt: Long, now: Long): Long {
+    fun payDay(exErwartet: Long, exAngekuendigt: Long, zahlungAngekuendigt: Long, now: Long): Long {
         val schaetzung = exErwartet + ZAHLTAG_ABSTAND
         if (zahlungAngekuendigt <= now) return schaetzung
         val passt = if (exAngekuendigt > 0L) exAngekuendigt > now && abs(exAngekuendigt - exErwartet) <= 45 * DAY && zahlungAngekuendigt >= exAngekuendigt
@@ -637,19 +637,19 @@ object PortfolioTools {
     fun expectedDividends(sources: List<DividendSource>, now: Long): List<ExpectedDividend> =
         sources.flatMap { s ->
             val ev = s.events.filter { (t, a) -> t <= now && a > 0 && a.isFinite() }.sortedBy { it.first }
-            val tol = dividendenToleranz(ev.map { it.first }, now)
+            val tol = dividendTolerance(ev.map { it.first }, now)
             ev.filter { (t, _) -> t > now - 365 * DAY - tol }
                 .filter { (t, _) -> ev.none { (u, _) -> u > t && abs(u - (t + 365 * DAY)) <= tol } }
                 .map { (t, a) -> ExpectedDividend(s.key, s.name, max(t + 365 * DAY, now + DAY), a * s.qty) }
                 .filter { it.date > now && it.date <= now + 366 * DAY && it.amount >= 0.005 }.sortedBy { it.date }
                 // Only the next payment of a security can have an announced payment date
-                .mapIndexed { i, e -> if (i == 0) e.copy(zahltag = zahltag(e.date, s.exAngekuendigt, s.zahlungAngekuendigt, now)) else e }
+                .mapIndexed { i, e -> if (i == 0) e.copy(zahltag = payDay(e.date, s.exAngekuendigt, s.zahlungAngekuendigt, now)) else e }
         }.sortedBy { it.date }
 
     // Tolerance for shifted ex-dates (ms): a quarter of the usual gap of the payments of the last two years
     // (median), at least 5, at most 45 days; with only one payment (annual) 45 days. Monthly payers thus get
     // about a week, quarterly payers a good three weeks, annual payers six weeks.
-    fun dividendenToleranz(termine: List<Long>, now: Long): Long {
+    fun dividendTolerance(termine: List<Long>, now: Long): Long {
         val t = termine.filter { it > now - 2 * 365 * DAY }.sorted()
         if (t.size < 2) return 45 * DAY
         val abstaende = t.zipWithNext { a, b -> b - a }.filter { it > DAY }.sorted()
@@ -660,13 +660,13 @@ object PortfolioTools {
 
     // [0.75] Volatility per year (fraction) of a holding with today's weights from weekly returns since since,
     // for external portfolios without their own history. werte and reihen in the same order; null without enough common weeks.
-    fun bestandsSchwankung(werte: List<Double>, reihen: List<List<Candle>>, since: Long): Double? {
+    fun holdingsVolatility(werte: List<Double>, reihen: List<List<Candle>>, since: Long): Double? {
         if (werte.isEmpty() || werte.size != reihen.size) return null
         val summe = werte.sum()
         if (!(summe > 0)) return null
-        val r = Risikobeitrag.renditen(reihen, since) ?: return null
-        val cov = Risikobeitrag.kovarianz(r)
-        val v = Risikobeitrag.varianz(DoubleArray(werte.size) { werte[it] / summe }, cov)
+        val r = Risikobeitrag.returnsOf(reihen, since) ?: return null
+        val cov = Risikobeitrag.covarianceMatrix(r)
+        val v = Risikobeitrag.portfolioVariance(DoubleArray(werte.size) { werte[it] / summe }, cov)
         return if (v > 0 && v.isFinite()) sqrt(v) else null
     }
 
@@ -698,11 +698,11 @@ object PortfolioTools {
     // because exchanges close at different times: what happens in New York after the Xetra close would otherwise only be in
     // the next Xetra day. null with fewer than 26 common weeks.
     fun correlation(a: List<Candle>, b: List<Candle>, since: Long): Double? {
-        fun woche(t: Long) = Math.floorDiv(Tagesrueckblick.kerzenTag(t) + 3, 7L)
+        fun weekOf(t: Long) = Math.floorDiv(Tagesrueckblick.candleDay(t) + 3, 7L)
         val ma = HashMap<Long, Double>()
-        for (c in a.sortedBy { it.t }) if (c.t >= since && c.close > 0) ma[woche(c.t)] = c.close
+        for (c in a.sortedBy { it.t }) if (c.t >= since && c.close > 0) ma[weekOf(c.t)] = c.close
         val mb = java.util.TreeMap<Long, Double>()
-        for (c in b.sortedBy { it.t }) if (c.t >= since && c.close > 0) mb[woche(c.t)] = c.close
+        for (c in b.sortedBy { it.t }) if (c.t >= since && c.close > 0) mb[weekOf(c.t)] = c.close
         val days = mb.entries.filter { ma.containsKey(it.key) }.map { it.key to it.value }
         if (days.size < 27) return null
         val x = ArrayList<Double>(days.size)
@@ -726,17 +726,17 @@ object PortfolioTools {
     // [0.75] Withdrawal plan: choice of the start value (0 securities, 1 total assets). -1 means without own choice; then
     // the securities as soon as they are worth at least 1,000 EUR. So the prefill follows a valuation that was still empty
     // on first opening.
-    fun entnahmeStart(wahl: Int, wertpapiere: Double): Int = if (wahl >= 0) wahl else if (wertpapiere >= 1_000.0) 0 else 1
+    fun withdrawalStart(wahl: Int, wertpapiere: Double): Int = if (wahl >= 0) wahl else if (wertpapiere >= 1_000.0) 0 else 1
 
     // [0.78] Withdrawal plan, tab Entnahme: without own choice (-1) the target wealth from the tab Ansparen is
     // preselected (2) as long as it is available; otherwise as at the start. A choice once made stays.
-    fun entnahmeVermoegen(wahl: Int, wertpapiere: Double, ziel: Double?): Int =
-        if (wahl >= 0) wahl else if (ziel != null && ziel > 0.0) 2 else entnahmeStart(-1, wertpapiere)
+    fun withdrawalWealth(wahl: Int, wertpapiere: Double, ziel: Double?): Int =
+        if (wahl >= 0) wahl else if (ziel != null && ziel > 0.0) 2 else withdrawalStart(-1, wertpapiere)
 
     // [0.78] Upper limit of the y-axis for the withdrawal history if the money is already used up in the first years
     // (median from year 2 below 1 % of the start value): then the highest values after the start, so that the course
     // up to depletion stays visible. Otherwise null (axis as usual up to the maximum).
-    fun entnahmeAchsenMax(median: DoubleArray, oben: DoubleArray): Double? {
+    fun withdrawalAxisMax(median: DoubleArray, oben: DoubleArray): Double? {
         if (median.size < 4 || median[0] <= 0.0) return null
         val schwelle = median[0] * 0.01
         if ((2 until median.size).any { median[it] >= schwelle }) return null
@@ -746,11 +746,11 @@ object PortfolioTools {
 
     // [0.78] Rough width of a row of selection buttons in dp (characters times 8 plus padding and gaps).
     // If it does not fit into the width of a narrow phone (360 dp minus margin), the buttons wrap into several rows.
-    fun auswahlZuBreit(labels: List<String>, verfuegbar: Int = 320): Boolean =
+    fun isSelectionTooWide(labels: List<String>, verfuegbar: Int = 320): Boolean =
         labels.size in 2..8 && labels.sumOf { it.length * 8 + 32 + 8 } - 8 > verfuegbar
 
     // Monthly rate of the withdrawal plan: the own choice, otherwise 4 % of the start value per year, rounded to step (wahl -1).
-    fun entnahmeRate(wahl: Double, start: Double, step: Double): Double {
+    fun withdrawalRate(wahl: Double, start: Double, step: Double): Double {
         if (wahl >= 0.0) return wahl
         val roh = start * 0.04 / 12.0
         return if (step <= 0.0) roh else Math.round(roh / step) * step
@@ -759,7 +759,7 @@ object PortfolioTools {
     // Rebalancing
 
     // [0.75] Key for the remembered target weights: the set of positions, independent of their order.
-    fun positionsMenge(keys: List<String>): String = keys.distinct().sorted().joinToString("|")
+    fun positionSetKey(keys: List<String>): String = keys.distinct().sorted().joinToString("|")
 
     // One row of the rebalancing: current value, target value and the order (positive = buy, negative = sell).
     data class Trade(val key: String, val value: Double, val target: Double, val amount: Double)
@@ -795,7 +795,7 @@ object PortfolioTools {
     // portfolio after the orders (value plus amount); money that was not distributed does not count.
     data class Rest(val key: String, val punkte: Double)
 
-    fun restAbweichung(values: List<Pair<String, Double>>, weights: List<Double>, trades: List<Trade>): Rest? {
+    fun remainingDeviation(values: List<Pair<String, Double>>, weights: List<Double>, trades: List<Trade>): Rest? {
         if (values.isEmpty() || values.size != weights.size || values.size != trades.size) return null
         val sumW = weights.sumOf { max(0.0, it) }
         val nachher = values.mapIndexed { i, (_, v) -> v + trades[i].amount }

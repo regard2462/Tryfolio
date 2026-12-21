@@ -29,59 +29,59 @@ class StrukturEignerTabelleTest {
             "<table><tr><td>*</td><td>Represents less than 1% of the issued and outstanding shares.</td></tr></table>"
 
     @Test
-    fun fussnotenHinterDenZahlen() {
-        val e = IpoProspekt.eigner(proxy())
+    fun footnotesAfterTheNumbers() {
+        val e = IpoProspekt.ownersTable(proxy())
         assertNotNull(e)
         assertEquals(listOf("The Beispiel Group" to 9.63, "Muster, Inc." to 7.10), e!!.halter.map { it.name to it.anteil })
         assertTrue(e.halter.all { it.gesellschaft })
         assertFalse(e.stimmrechte)
         // The group only has „*“ (below 1 %): no value
         assertNull(e.gruppe)
-        val z = IpoProspekt.eignerSpalten(proxy())
+        val z = IpoProspekt.ownerColumns(proxy())
         assertNotNull(z)
         assertEquals(listOf("The Beispiel Group", "Muster, Inc."), z!!.filter { !it.gruppe }.map { it.name })
         assertEquals(9.63, z.first().spalten.single().second, 1e-9)
     }
 
     @Test
-    fun fussnoteAmProzentwertUndVollerWortlaut() {
+    fun footnoteAtPercentAndFullWording() {
         val html = "<p>Principal Stockholders. Beneficial ownership before the offering.</p>" +
             "<table><tr><td>Name of Beneficial Owner</td><td>Shares</td><td>Percent</td></tr>" +
             "<tr><td>Alpha Capital LP</td><td>4,000,000 (1)</td><td>40.0%(2)</td></tr>" +
             "<tr><td>Beta Holdings Ltd.</td><td>2,500,000</td><td>25.0 % (3)</td></tr>" +
             "<tr><td>Jane Doe</td><td>50,000</td><td>less than 1%</td></tr></table>"
-        val e = IpoProspekt.eigner(html)!!
+        val e = IpoProspekt.ownersTable(html)!!
         assertEquals(listOf("Alpha Capital LP" to 40.0, "Beta Holdings Ltd." to 25.0), e.halter.map { it.name to it.anteil })
     }
 
     @Test
-    fun fussnoteAlleinIstKeinWert() {
+    fun footnoteAloneIsNoValue() {
         // A cell with only „(1)“ still does not count as an entry of the row
         val html = "<p>beneficial ownership</p><table><tr><td>Name</td><td>Shares</td><td>Percent</td></tr>" +
             "<tr><td>Alpha Fund LP</td><td>(1)</td><td>40.0%</td></tr><tr><td>Beta Fund LP</td><td>2,000</td><td>10.0%</td></tr>" +
             "<tr><td>All directors as a group (2 persons)</td><td>3,000</td><td>*</td></tr></table>"
-        val e = IpoProspekt.eigner(html)!!
+        val e = IpoProspekt.ownersTable(html)!!
         assertEquals(listOf("Alpha Fund LP" to 40.0, "Beta Fund LP" to 10.0), e.halter.map { it.name to it.anteil })
     }
 
     @Test
-    fun stimmrechtDeckblattBoilerplateUndPlaene() {
+    fun votingRightsCoverBoilerplateAndPlans() {
         // Market value on the cover page: „voting and non-voting stock“ is not a class without vote
         val deck = "The aggregate market value of the voting and non-voting stock held by non-affiliates of the Registrant was approximately \$3 trillion."
-        assertFalse(Struktur.Flag.OHNE_STIMME in StrukturRegeln.hinweise(deck))
-        assertFalse(Struktur.Flag.OHNE_STIMME in StrukturRegeln.hinweise("The aggregate market value of the voting and&#160;non-voting common equity held by non-affiliates was \$1 billion."))
+        assertFalse(Struktur.Flag.OHNE_STIMME in StrukturRegeln.structureClues(deck))
+        assertFalse(Struktur.Flag.OHNE_STIMME in StrukturRegeln.structureClues("The aggregate market value of the voting and&#160;non-voting common equity held by non-affiliates was \$1 billion."))
         // Plan condition: no voting right from unissued units
         val plan = "A Non-Employee Director shall have no rights as a shareholder and no voting rights with respect to the Restricted Stock Units until such Shares have been issued."
-        assertFalse(Struktur.Flag.OHNE_STIMME in StrukturRegeln.hinweise(plan))
+        assertFalse(Struktur.Flag.OHNE_STIMME in StrukturRegeln.structureClues(plan))
         // Preferred shares, authorized and not issued
         val vorzug = "The Company has 10,000,000 authorized shares of non-voting preferred stock, none of which are issued."
-        assertFalse(Struktur.Flag.OHNE_STIMME in StrukturRegeln.hinweise(vorzug))
+        assertFalse(Struktur.Flag.OHNE_STIMME in StrukturRegeln.structureClues(vorzug))
         // Normal case: one vote per share, without note on a class without vote
         val proxy = "Voting Each share of the common stock has one vote on each matter. $plan"
-        assertEquals(setOf(Struktur.Flag.EINE_STIMME), StrukturRegeln.hinweise(proxy))
+        assertEquals(setOf(Struktur.Flag.EINE_STIMME), StrukturRegeln.structureClues(proxy))
         // Clear statements remain: class without vote, also next to the market value sentence
         val klar = "The Class C common stock is non-voting. $deck"
-        assertEquals(setOf(Struktur.Flag.OHNE_STIMME), StrukturRegeln.hinweise(klar))
-        assertTrue(Struktur.Flag.OHNE_STIMME in StrukturRegeln.hinweise("Holders of our non-voting preferred shares are listed in Frankfurt."))
+        assertEquals(setOf(Struktur.Flag.OHNE_STIMME), StrukturRegeln.structureClues(klar))
+        assertTrue(Struktur.Flag.OHNE_STIMME in StrukturRegeln.structureClues("Holders of our non-voting preferred shares are listed in Frankfurt."))
     }
 }

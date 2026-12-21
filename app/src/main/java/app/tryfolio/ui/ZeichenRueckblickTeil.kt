@@ -46,26 +46,26 @@ internal class ZeichenRueckblickZustand(
 }
 
 @Composable
-internal fun rememberZeichenRueckblick(): ZeichenRueckblickZustand {
+internal fun rememberSignalReview(): ZeichenRueckblickZustand {
     val bodenAuf = rememberSaveable { mutableStateOf(false) }
     val blasenAuf = rememberSaveable { mutableStateOf(false) }
     val fall = rememberSaveable { mutableStateOf<String?>(null) }
     return remember { ZeichenRueckblickZustand(ZeichenRueckblick.datei, bodenAuf, blasenAuf, fall) }
 }
 
-private fun monat(tag: Int): String = ZeichenRueckblick.jahrMonat(tag).let { (j, m) -> Fmt.monthYear(java.time.YearMonth.of(j, m)) }
+private fun monthOf(tag: Int): String = ZeichenRueckblick.yearAndMonth(tag).let { (j, m) -> Fmt.monthYear(java.time.YearMonth.of(j, m)) }
 
-private fun jahr(tag: Int): String = ZeichenRueckblick.jahrMonat(tag).first.toString()
+private fun yearFor(tag: Int): String = ZeichenRueckblick.yearAndMonth(tag).first.toString()
 
 // Entries below the bottom signs; returns: number of entries
-internal fun LazyListScope.bodenRueckblick(z: ZeichenRueckblickZustand): Int {
+internal fun LazyListScope.bottomReview(z: ZeichenRueckblickZustand): Int {
     val letzter = z.boeden.firstOrNull() ?: return 0
     val auf = z.bodenAuf.value
     item(key = "boden-rueck", contentType = "zr-kern") {
-        val (e, n) = remember(letzter) { ZeichenRueckblick.zaehlung(letzter) }
+        val (e, n) = remember(letzter) { ZeichenRueckblick.tallyOf(letzter) }
         KernZeile(
-            S.mz("zr.b.kern", listOf(monat(letzter.tief))),
-            S.mz("zr.b.satz", listOf(e.toString(), n.toString(), z.boeden.size.toString(), jahr(z.boeden.last().tief))), auf,
+            S.mz("zr.b.kern", listOf(monthOf(letzter.tief))),
+            S.mz("zr.b.satz", listOf(e.toString(), n.toString(), z.boeden.size.toString(), yearFor(z.boeden.last().tief))), auf,
         ) { z.bodenAuf.value = !auf }
     }
     if (!auf) return 1
@@ -74,42 +74,42 @@ internal fun LazyListScope.bodenRueckblick(z: ZeichenRueckblickZustand): Int {
         zahl++
         item(key = "boden-rueck-phasen", contentType = "zr-phasen") {
             Column(Modifier.fillMaxWidth()) {
-                Zwischenkopf(S.mz("zr.b.phasen"), oben = 4.dp)
+                IntermediateHeading(S.mz("zr.b.phasen"), oben = 4.dp)
                 for (a in z.alarme) KeyValueRow(
                     if (a.id == ZeichenRueckblick.VIELE) S.mz("b.stufe.2") else S.mz("b.n." + a.id),
                     S.mz("zr.b.fehl", listOf(a.fehlalarme.toString(), a.phasen.toString())),
-                    hint = S.mz("zr.b.treffer", listOf(a.erfuellt.toString(), a.boeden.toString(), Fmt.pct(a.zeit * 100, 0), jahr(a.ab))),
+                    hint = S.mz("zr.b.treffer", listOf(a.erfuellt.toString(), a.boeden.toString(), Fmt.pct(a.zeit * 100, 0), yearFor(a.ab))),
                 )
-                Zwischenkopf(S.mz("zr.b.liste"))
+                IntermediateHeading(S.mz("zr.b.liste"))
             }
         }
     }
     itemsIndexed(z.boeden, key = { _, it -> "boden-rueck-" + it.tief }, contentType = { _, _ -> "zr-boden" }) { zi, b ->
         val k = "b" + b.tief
-        MitTrenner(zi > 0) { BodenFall(b, z.fall.value == k) { z.fall.value = if (z.fall.value == k) null else k } }
+        WithDivider(zi > 0) { BottomCase(b, z.fall.value == k) { z.fall.value = if (z.fall.value == k) null else k } }
     }
     return zahl + z.boeden.size
 }
 
 // Entries below the bubble detector; returns: number of entries
-internal fun LazyListScope.blasenRueckblick(z: ZeichenRueckblickZustand): Int {
+internal fun LazyListScope.bubbleReview(z: ZeichenRueckblickZustand): Int {
     val letztes = z.hochs.firstOrNull() ?: return 0
     val auf = z.blasenAuf.value
     item(key = "blasen-rueck", contentType = "zr-kern") {
-        val (r, n) = remember(letztes) { ZeichenRueckblick.zaehlung(letztes) }
+        val (r, n) = remember(letztes) { ZeichenRueckblick.tallyOf(letztes) }
         KernZeile(
-            S.mz("zr.h.kern", listOf(monat(letztes.hoch))),
-            S.mz("zr.h.satz", listOf(r.toString(), n.toString(), z.hochs.size.toString(), jahr(z.hochs.last().hoch))), auf,
+            S.mz("zr.h.kern", listOf(monthOf(letztes.hoch))),
+            S.mz("zr.h.satz", listOf(r.toString(), n.toString(), z.hochs.size.toString(), yearFor(z.hochs.last().hoch))), auf,
         ) { z.blasenAuf.value = !auf }
     }
     if (!auf) return 1
     itemsIndexed(z.hochs, key = { _, it -> "blasen-rueck-" + it.hoch }, contentType = { _, _ -> "zr-hoch" }) { zi, h ->
         val k = "h" + h.hoch
-        MitTrenner(zi > 0) { HochFall(h, z.fall.value == k) { z.fall.value = if (z.fall.value == k) null else k } }
+        WithDivider(zi > 0) { PeakCase(h, z.fall.value == k) { z.fall.value = if (z.fall.value == k) null else k } }
     }
     item(key = "blasen-rueck-ohne", contentType = "zr-ohne") {
         Text(
-            S.mz("zr.h.ohne", listOf(ZeichenRueckblick.BLASEN_OHNE_REIHE.joinToString(", ") { blNameAlle(it) })),
+            S.mz("zr.h.ohne", listOf(ZeichenRueckblick.BLASEN_OHNE_REIHE.joinToString(", ") { bubbleNameAll(it) })),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
         )
@@ -130,7 +130,7 @@ private fun KernZeile(titel: String, satz: String, auf: Boolean, onClick: () -> 
             Text(satz, style = MaterialTheme.typography.bodySmall, color = grau)
         }
         Spacer(Modifier.width(4.dp))
-        AufklappPfeil(auf)
+        ExpandArrow(auf)
     }
 }
 
@@ -138,7 +138,7 @@ private fun KernZeile(titel: String, satz: String, auf: Boolean, onClick: () -> 
 @Composable
 private fun Fall(name: String, wert: String, satz: String, auf: Boolean, onClick: () -> Unit, inhalt: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth().clickable(onClick = onClick).animateContentSize().padding(horizontal = 20.dp, vertical = 8.dp)) {
-        NameUndWert(name, wert)
+        NameAndValue(name, wert)
         Text(satz, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (auf) {
             Spacer(Modifier.height(4.dp))
@@ -164,7 +164,7 @@ private fun WertZeile(punkt: @Composable () -> Unit, name: String, wert: String,
 }
 
 @Composable
-private fun OhneAngabe(namen: List<String>) {
+private fun NotStated(namen: List<String>) {
     if (namen.isEmpty()) return
     Text(
         S.mz("zr.keine", listOf(namen.joinToString(", "))), style = MaterialTheme.typography.bodySmall,
@@ -173,37 +173,37 @@ private fun OhneAngabe(namen: List<String>) {
 }
 
 @Composable
-private fun BodenFall(b: ZeichenRueckblick.Tief, auf: Boolean, onClick: () -> Unit) {
-    val (e, n) = remember(b) { ZeichenRueckblick.zaehlung(b) }
+private fun BottomCase(b: ZeichenRueckblick.Tief, auf: Boolean, onClick: () -> Unit) {
+    val (e, n) = remember(b) { ZeichenRueckblick.tallyOf(b) }
     val satz = S.mz("zr.b.fall", listOf(Fmt.signedPct(-b.rueckgang, 0))) + (b.danach?.let { ", " + S.mz("zr.b.danach", listOf(Fmt.signedPct(it, 0))) } ?: "")
-    Fall(monat(b.tief), S.mz("zr.von", listOf(e.toString(), n.toString())), satz, auf, onClick) {
+    Fall(monthOf(b.tief), S.mz("zr.von", listOf(e.toString(), n.toString())), satz, auf, onClick) {
         for (w in b.werte) {
-            val lage = ZeichenRueckblick.lage(w) ?: continue
+            val lage = ZeichenRueckblick.situationOf(w) ?: continue
             val zeichen = Boden.Zeichen(w.id, w.wert, lage, w.zusatz)
             WertZeile(
-                { BodenPunkt(lage) }, S.mz("b.n." + w.id), bodenWert(zeichen),
+                { BottomDot(lage) }, S.mz("b.n." + w.id), bottomSignValue(zeichen),
                 w.zusatz?.takeIf { w.id == Boden.RUECKGANG }?.let { S.mz("b.zwei", listOf(Fmt.signedPct(it, 0))) },
             )
         }
-        OhneAngabe(remember(b) { ZeichenRueckblick.ohneDaten(b) }.map { S.mz("b.n.$it") })
+        NotStated(remember(b) { ZeichenRueckblick.seriesWithoutData(b) }.map { S.mz("b.n.$it") })
     }
 }
 
 @Composable
-private fun HochFall(h: ZeichenRueckblick.Hoch, auf: Boolean, onClick: () -> Unit) {
-    val (r, n) = remember(h) { ZeichenRueckblick.zaehlung(h) }
-    val name = S.mz("zr.name." + jahr(h.hoch))
+private fun PeakCase(h: ZeichenRueckblick.Hoch, auf: Boolean, onClick: () -> Unit) {
+    val (r, n) = remember(h) { ZeichenRueckblick.tallyOf(h) }
+    val name = S.mz("zr.name." + yearFor(h.hoch))
     val satz = (if (name.isEmpty()) "" else "$name, ") + S.mz("zr.h.fall", listOf(Fmt.signedPct(-h.rueckgang, 0)))
-    Fall(monat(h.hoch), S.mz("zr.von", listOf(r.toString(), n.toString())), satz, auf, onClick) {
+    Fall(monthOf(h.hoch), S.mz("zr.von", listOf(r.toString(), n.toString())), satz, auf, onClick) {
         for (w in h.werte) {
             if (w.id !in ZeichenRueckblick.BLASEN_MIT_REIHE) continue
-            val ampel = ZeichenRueckblick.ampel(w)
-            val davor = w.zusatz?.takeIf { ZeichenRueckblick.nurDavor(w) }?.let { S.mz("zr.h.davor", listOf(blWert(Blasen.Indikator(w.id, it, ampel)))) }
+            val ampel = ZeichenRueckblick.trafficLightOf(w)
+            val davor = w.zusatz?.takeIf { ZeichenRueckblick.warnsOnlyBefore(w) }?.let { S.mz("zr.h.davor", listOf(bubbleValueText(Blasen.Indikator(w.id, it, ampel)))) }
             WertZeile(
-                { AmpelPunkt(fwAmpelZeichen(ampel), fwAmpelFarbe(ampel)) }, blNameAlle(w.id),
-                blWert(Blasen.Indikator(w.id, w.wert, ampel)), davor,
+                { TrafficLightDot(earlyWarningLightSymbol(ampel), earlyWarningLightColor(ampel)) }, bubbleNameAll(w.id),
+                bubbleValueText(Blasen.Indikator(w.id, w.wert, ampel)), davor,
             )
         }
-        OhneAngabe(remember(h) { ZeichenRueckblick.ohneDaten(h) }.map { blNameAlle(it) })
+        NotStated(remember(h) { ZeichenRueckblick.seriesWithoutData(h) }.map { bubbleNameAll(it) })
     }
 }

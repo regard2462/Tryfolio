@@ -20,15 +20,15 @@ object Hauspreise {
     // ab and bis: first and last quarter like "1975Q1"
     class Datei(val stand: String, val ab: String, val bis: String, val laender: Map<String, Land>, val zitat: List<String>, val hinweis: String)
 
-    fun lesen(text: String): Datei? = runCatching {
+    fun readFrom(text: String): Datei? = runCatching {
         val w = Json.parseToJsonElement(text).jsonObject
-        val stand = (w["stand"] as? JsonPrimitive)?.content?.takeIf { Alter.tag(it) != null } ?: return null
-        val ab = (w["ab"] as? JsonPrimitive)?.content?.takeIf { quartal(it) != null } ?: return null
-        val bis = (w["bis"] as? JsonPrimitive)?.content?.takeIf { quartal(it) != null } ?: return null
+        val stand = (w["stand"] as? JsonPrimitive)?.content?.takeIf { Alter.dayOf(it) != null } ?: return null
+        val ab = (w["ab"] as? JsonPrimitive)?.content?.takeIf { quarterOf(it) != null } ?: return null
+        val bis = (w["bis"] as? JsonPrimitive)?.content?.takeIf { quarterOf(it) != null } ?: return null
         val zitat = (w["zitat"] as? JsonArray)?.map { (it as JsonPrimitive).content }.orEmpty()
         val hinweis = (w["hinweis"] as? JsonPrimitive)?.content.orEmpty()
         val l = w["l"] as? JsonObject ?: return null
-        val n = anzahl(ab, bis)
+        val n = countOf(ab, bis)
         val aus = LinkedHashMap<String, Land>()
         for ((k, v) in l) {
             val o = v.jsonObject
@@ -41,7 +41,7 @@ object Hauspreise {
     }.getOrNull()
 
     // "1975Q1" to (year, quarter); null for any other form
-    fun quartal(s: String): Pair<Int, Int>? {
+    fun quarterOf(s: String): Pair<Int, Int>? {
         if (s.length != 6 || s[4] != 'Q') return null
         val j = s.substring(0, 4).toIntOrNull() ?: return null
         val q = s[5].digitToIntOrNull() ?: return null
@@ -49,15 +49,15 @@ object Hauspreise {
     }
 
     // Number of quarters from ab to bis inclusive
-    fun anzahl(ab: String, bis: String): Int {
-        val a = quartal(ab) ?: return 0
-        val b = quartal(bis) ?: return 0
+    fun countOf(ab: String, bis: String): Int {
+        val a = quarterOf(ab) ?: return 0
+        val b = quarterOf(bis) ?: return 0
         return (b.first - a.first) * 4 + (b.second - a.second) + 1
     }
 
     // Quarter number i of the series (0 = first) as year and quarter
-    fun quartalAn(d: Datei, i: Int): Pair<Int, Int> {
-        val a = quartal(d.ab)!!
+    fun quarterAt(d: Datei, i: Int): Pair<Int, Int> {
+        val a = quarterOf(d.ab)!!
         val k = a.first * 4 + (a.second - 1) + i
         return (k / 4) to (k % 4 + 1)
     }
@@ -66,18 +66,18 @@ object Hauspreise {
     // abweichung = price-to-income ratio in the last quarter against the mean of all quarters (percent, positive: above).
     class Kern(val aenderung: Double, val abweichung: Double, val ab: Pair<Int, Int>, val bis: Pair<Int, Int>)
 
-    fun verhaeltnis(l: Land): List<Double> = l.preis.indices.map { l.preis[it] / l.einkommen[it] }
+    fun ratioOf(l: Land): List<Double> = l.preis.indices.map { l.preis[it] / l.einkommen[it] }
 
-    fun kern(d: Datei, l: Land): Kern {
-        val v = verhaeltnis(l)
+    fun coreOf(d: Datei, l: Land): Kern {
+        val v = ratioOf(l)
         val schnitt = v.sum() / v.size
         return Kern(
             aenderung = (l.preis.last() / l.preis.first() - 1.0) * 100.0,
             abweichung = (v.last() / schnitt - 1.0) * 100.0,
-            ab = quartalAn(d, 0), bis = quartalAn(d, l.preis.size - 1),
+            ab = quarterAt(d, 0), bis = quarterAt(d, l.preis.size - 1),
         )
     }
 
     // Both curves set to 100 in the first quarter (index in percent of the starting level)
-    fun auf100(reihe: List<Double>): List<Double> = reihe.map { it / reihe.first() * 100.0 }
+    fun rebaseTo100(reihe: List<Double>): List<Double> = reihe.map { it / reihe.first() * 100.0 }
 }

@@ -33,7 +33,7 @@ enum class Handelsstil(val testbar: Boolean) {
 
         // Style by the mean holding period per trade in trading days. Below one trading day it would be
         // day trading; with daily prices this only happens if a stop is triggered on the day of purchase.
-        fun nachHaltedauer(tage: Double): Handelsstil? = when {
+        fun styleByHoldingPeriod(tage: Double): Handelsstil? = when {
             !tage.isFinite() || tage < 0 -> null
             tage < 1.0 -> DAYTRADING
             tage <= SWING_BIS -> SWING
@@ -45,17 +45,17 @@ enum class Handelsstil(val testbar: Boolean) {
         // the measured mean holding period counts; without trades the style of the rule applies.
         fun von(art: StrategieLabor.Art, e: StrategieLabor.Ergebnis): Handelsstil {
             if (art == StrategieLabor.Art.HALTEN) return BUY_AND_HOLD
-            val tage = StrategieLabor.kennzahlen(e.geschaefte)?.haltedauer ?: return von(art)
-            return nachHaltedauer(tage) ?: von(art)
+            val tage = StrategieLabor.metricsFor(e.geschaefte)?.haltedauer ?: return von(art)
+            return styleByHoldingPeriod(tage) ?: von(art)
         }
 
         // Style of a monthly rotation: the measured mean holding period per security. Without trades position trading,
         // because a security stays in the portfolio at least until the next month end.
-        fun rotation(e: StrategieLabor.Ergebnis): Handelsstil =
-            StrategieLabor.kennzahlen(e.geschaefte)?.haltedauer?.let { nachHaltedauer(it) } ?: POSITION
+        fun computeRotation(e: StrategieLabor.Ergebnis): Handelsstil =
+            StrategieLabor.metricsFor(e.geschaefte)?.haltedauer?.let { styleByHoldingPeriod(it) } ?: POSITION
 
         // Rules sorted by style, in the order of the styles; the order within each group stays.
-        fun <T> gruppen(liste: List<T>, art: (T) -> StrategieLabor.Art): List<Pair<Handelsstil, List<T>>> =
+        fun <T> groupsOf(liste: List<T>, art: (T) -> StrategieLabor.Art): List<Pair<Handelsstil, List<T>>> =
             entries.mapNotNull { s -> liste.filter { von(art(it)) == s }.takeIf { it.isNotEmpty() }?.let { s to it } }
     }
 }

@@ -19,66 +19,66 @@ class Fassung078IpoProspektVergleichTest {
 
     private val tagMs = 86_400_000L
 
-    private fun kerze(tag: Long, schluss: Double) = Candle(tag * tagMs + 14 * 3_600_000L, schluss, schluss, schluss, schluss)
+    private fun candleAt(tag: Long, schluss: Double) = Candle(tag * tagMs + 14 * 3_600_000L, schluss, schluss, schluss, schluss)
 
-    private fun prospekt(name: String): String = Rss.text(javaClass.classLoader!!.getResourceAsStream("ipo/$name.html")!!.readBytes())
+    private fun prospectus(name: String): String = Rss.text(javaClass.classLoader!!.getResourceAsStream("ipo/$name.html")!!.readBytes())
 
     // ------------------------------------------------------------ Price after the start
 
     @Test
-    fun kursNachDerFrist() {
-        val g = IpoBlatt.Gestartet(1000L, 20.0, listOf(kerze(1000, 24.0), kerze(1029, 30.0), kerze(1031, 18.0), kerze(1182, 10.0)))
+    fun priceAfterTheLockup() {
+        val g = IpoBlatt.Gestartet(1000L, 20.0, listOf(candleAt(1000, 24.0), candleAt(1029, 30.0), candleAt(1031, 18.0), candleAt(1182, 10.0)))
         // first price on or after the day of the deadline
-        assertEquals(-10.0, IpoBlatt.nachStart(g, 30, 2000L)!!, 1e-9)
-        assertEquals(-50.0, IpoBlatt.nachStart(g, 182, 2000L)!!, 1e-9)
+        assertEquals(-10.0, IpoBlatt.returnAfterListing(g, 30, 2000L)!!, 1e-9)
+        assertEquals(-50.0, IpoBlatt.returnAfterListing(g, 182, 2000L)!!, 1e-9)
         // Deadline not yet passed
-        assertNull(IpoBlatt.nachStart(g, 30, 1029L))
-        assertNotNull(IpoBlatt.nachStart(g, 30, 1030L))
+        assertNull(IpoBlatt.returnAfterListing(g, 30, 1029L))
+        assertNotNull(IpoBlatt.returnAfterListing(g, 30, 1030L))
         // no price in the week after the deadline
-        assertNull(IpoBlatt.nachStart(g, 365, 2000L))
+        assertNull(IpoBlatt.returnAfterListing(g, 365, 2000L))
     }
 
     @Test
-    fun kursreihenDieNichtPassenFallenWeg() {
+    fun mismatchedPriceSeriesAreDropped() {
         // The first trading day is missing: a different security under the symbol
-        assertNull(IpoBlatt.nachStart(IpoBlatt.Gestartet(1000L, 20.0, listOf(kerze(1004, 21.0), kerze(1030, 22.0))), 30, 2000L))
+        assertNull(IpoBlatt.returnAfterListing(IpoBlatt.Gestartet(1000L, 20.0, listOf(candleAt(1004, 21.0), candleAt(1030, 22.0))), 30, 2000L))
         // Price series converted after a reverse split: first price at ten times the issue price
-        assertNull(IpoBlatt.nachStart(IpoBlatt.Gestartet(1000L, 5.0, listOf(kerze(1000, 50.0), kerze(1030, 20.0))), 30, 2000L))
-        assertNull(IpoBlatt.nachStart(IpoBlatt.Gestartet(1000L, 0.0, listOf(kerze(1000, 5.0), kerze(1030, 6.0))), 30, 2000L))
-        assertNull(IpoBlatt.nachStart(IpoBlatt.Gestartet(1000L, 20.0, emptyList()), 30, 2000L))
+        assertNull(IpoBlatt.returnAfterListing(IpoBlatt.Gestartet(1000L, 5.0, listOf(candleAt(1000, 50.0), candleAt(1030, 20.0))), 30, 2000L))
+        assertNull(IpoBlatt.returnAfterListing(IpoBlatt.Gestartet(1000L, 0.0, listOf(candleAt(1000, 5.0), candleAt(1030, 6.0))), 30, 2000L))
+        assertNull(IpoBlatt.returnAfterListing(IpoBlatt.Gestartet(1000L, 20.0, emptyList()), 30, 2000L))
     }
 
     @Test
-    fun fristenMitFallzahl() {
+    fun lockupPeriodsWithCaseCount() {
         // Twelve IPOs at 10: after one month eight are below the issue price
         val liste = (0 until 12).map { i ->
             val nach30 = if (i < 8) 9.0 - i * 0.5 else 11.0 + i
-            IpoBlatt.Gestartet(1000L + i, 10.0, listOf(kerze(1000L + i, 10.5), kerze(1030L + i, nach30)))
+            IpoBlatt.Gestartet(1000L + i, 10.0, listOf(candleAt(1000L + i, 10.5), candleAt(1030L + i, nach30)))
         }
-        val f = IpoBlatt.verlauf(liste, 1100L)
+        val f = IpoBlatt.historyOf(liste, 1100L)
         assertEquals(listOf(30), f.map { it.tage })
         assertEquals(12, f[0].anzahl)
         assertEquals(8, f[0].unter)
         assertEquals(8.0 / 12.0, f[0].anteilUnter, 1e-9)
         // Median of the twelve values: between -10 % (9.0) and +190 % the middle is at values 6 and 7 of the series
-        val werte = liste.map { IpoBlatt.nachStart(it, 30, 1100L)!! }
+        val werte = liste.map { IpoBlatt.returnAfterListing(it, 30, 1100L)!! }
         assertEquals(IpoBlatt.median(werte), f[0].median, 1e-9)
         assertTrue(f[0].median < 0)
         // Too few cases: no deadline
-        assertTrue(IpoBlatt.verlauf(liste.take(IpoBlatt.MIN_VERLAUF - 1), 1100L).isEmpty())
+        assertTrue(IpoBlatt.historyOf(liste.take(IpoBlatt.MIN_VERLAUF - 1), 1100L).isEmpty())
         // exactly at the issue price does not count as below
-        val gleich = (0 until 10).map { IpoBlatt.Gestartet(1000L, 10.0, listOf(kerze(1000, 10.0), kerze(1030, 10.0))) }
-        assertEquals(0, IpoBlatt.verlauf(gleich, 1100L)[0].unter)
+        val gleich = (0 until 10).map { IpoBlatt.Gestartet(1000L, 10.0, listOf(candleAt(1000, 10.0), candleAt(1030, 10.0))) }
+        assertEquals(0, IpoBlatt.historyOf(gleich, 1100L)[0].unter)
     }
 
     @Test
-    fun rueckblickUndForschung() {
-        val monate = IpoUebersicht.rueckblickMonate(LocalDate.of(2026, 11, 12))
+    fun reviewAndResearch() {
+        val monate = IpoUebersicht.reviewMonths(LocalDate.of(2026, 11, 12))
         assertEquals(IpoBlatt.RUECKBLICK_MONATE - 2, monate.size)
         assertEquals(LocalDate.of(2026, 8, 12), monate.first())
         assertEquals(LocalDate.of(2024, 11, 12), monate.last())
         // no overlap with the months of the calendar
-        assertTrue(monate.none { m -> IpoUebersicht.abrufMonate(LocalDate.of(2026, 11, 12)).any { it.year == m.year && it.month == m.month } })
+        assertTrue(monate.none { m -> IpoUebersicht.fetchMonths(LocalDate.of(2026, 11, 12)).any { it.year == m.year && it.month == m.month } })
         // Table 16e, part A: 35.0 % and 21.1 % of 9195
         val f = IpoForschung.dreiJahre
         assertEquals(5154, f.unter)
@@ -93,8 +93,8 @@ class Fassung078IpoProspektVergleichTest {
     // ------------------------------------------------------------ Prospectus
 
     @Test
-    fun eineGattung() {
-        val a = IpoProspekt.lesen(prospekt("prospekt-eine-gattung"))
+    fun oneShareClass() {
+        val a = IpoProspekt.readFrom(prospectus("prospekt-eine-gattung"))
         val e = a.eigner!!
         assertFalse(e.stimmrechte)
         assertEquals(
@@ -119,8 +119,8 @@ class Fassung078IpoProspektVergleichTest {
     }
 
     @Test
-    fun vorstandVorDenGrossaktionaeren() {
-        val a = IpoProspekt.lesen(prospekt("prospekt-vorstand-zuerst"))
+    fun boardBeforeMajorShareholders() {
+        val a = IpoProspekt.readFrom(prospectus("prospekt-vorstand-zuerst"))
         val e = a.eigner!!
         assertEquals("Versant Ventures" to 18.9, e.halter.first().let { it.name to it.anteil })
         assertTrue(e.halter.first().gesellschaft)
@@ -136,8 +136,8 @@ class Fassung078IpoProspektVergleichTest {
     }
 
     @Test
-    fun vorlaeufigerProspektOhneZahlenNachDemAngebot() {
-        val a = IpoProspekt.lesen(prospekt("prospekt-f1-vorlaeufig"))
+    fun preliminaryProspectusWithoutPostOfferingFigures() {
+        val a = IpoProspekt.readFrom(prospectus("prospekt-f1-vorlaeufig"))
         val e = a.eigner!!
         assertEquals(
             listOf("Novo Holdings A/S" to 14.5, "OrbiMed Private Investments IX, LP" to 14.3, "Kai Anyone" to 10.0, "SR One" to 9.5, "Omega Funds" to 8.9),
@@ -154,8 +154,8 @@ class Fassung078IpoProspektVergleichTest {
     }
 
     @Test
-    fun zweiGattungenMitAbgebendenAktionaeren() {
-        val a = IpoProspekt.lesen(prospekt("prospekt-zwei-gattungen"))
+    fun twoShareClassesWithSellingShareholders() {
+        val a = IpoProspekt.readFrom(prospectus("prospekt-zwei-gattungen"))
         val e = a.eigner!!
         // Share of all shares before the offering, not the one of a class and not the one after the offering
         assertFalse(e.stimmrechte)
@@ -172,18 +172,18 @@ class Fassung078IpoProspektVergleichTest {
     }
 
     @Test
-    fun ohneTabelleNichts() {
-        val a = IpoProspekt.lesen("<html><body><p>PRINCIPAL STOCKHOLDERS</p><p>The table follows in a later amendment.</p><table><tr><td>Item</td><td>Amount</td></tr><tr><td>Fees</td><td>1,000</td></tr></table></body></html>")
+    fun noTableNothing() {
+        val a = IpoProspekt.readFrom("<html><body><p>PRINCIPAL STOCKHOLDERS</p><p>The table follows in a later amendment.</p><table><tr><td>Item</td><td>Amount</td></tr><tr><td>Fees</td><td>1,000</td></tr></table></body></html>")
         assertTrue(a.leer)
-        assertTrue(IpoProspekt.lesen("").leer)
+        assertTrue(IpoProspekt.readFrom("").leer)
         // A table without percentages is not an ownership table
         val ohneProzent = "<p>beneficial ownership</p><table><tr><td>Name</td><td>Shares</td></tr><tr><td>Alpha Fund LP</td><td>1,000</td></tr>" +
             "<tr><td>Beta Fund LP</td><td>2,000</td></tr><tr><td>All directors as a group (2 persons)</td><td>3,000</td></tr></table>"
-        assertNull(IpoProspekt.eigner(ohneProzent))
+        assertNull(IpoProspekt.ownersTable(ohneProzent))
     }
 
     @Test
-    fun einfacheTabelleOhneGruppenzeile() {
+    fun simpleTableWithoutGroupRow() {
         val html = "<p><b>PRINCIPAL SHAREHOLDERS</b></p><p>beneficial ownership before this offering</p>" +
             "<table><tr><td>Name of Beneficial Owner</td><td>Shares</td><td>Percent Before Offering</td><td>Percent After Offering</td></tr>" +
             "<tr><td>5% Shareholders:</td><td></td><td></td><td></td></tr>" +
@@ -191,62 +191,62 @@ class Fassung078IpoProspektVergleichTest {
             "<tr><td>Beta Holdings Ltd.&nbsp;(2)</td><td>2,500,000</td><td>25.0</td><td>18.8</td></tr>" +
             "<tr><td>Jane Doe</td><td>50,000</td><td>*</td><td>*</td></tr>" +
             "<tr><td>John Roe (3)</td><td>&#8212;</td><td>&#8212;</td><td>&#8212;</td></tr></table>"
-        val e = IpoProspekt.eigner(html)!!
+        val e = IpoProspekt.ownersTable(html)!!
         assertEquals(listOf("Alpha Capital" to 40.0, "Beta Holdings Ltd." to 25.0), e.halter.map { it.name to it.anteil })
         assertTrue(e.halter.all { it.gesellschaft })
         assertNull(e.gruppe)
     }
 
     @Test
-    fun nurStimmrechte() {
+    fun votingRightsOnly() {
         val html = "<p>beneficial ownership</p><table>" +
             "<tr><td></td><td colspan=\"2\">Class A</td><td colspan=\"2\">Class B</td><td>% of Voting Power Before the Offering</td><td>% of Voting Power After the Offering</td></tr>" +
             "<tr><td>Name</td><td>Shares</td><td>%</td><td>Shares</td><td>%</td><td></td><td></td></tr>" +
             "<tr><td>Gamma Ventures LLC</td><td>1,000,000</td><td>10.0%</td><td>5,000,000</td><td>50.0%</td><td>48.1%</td><td>45.0%</td></tr>" +
             "<tr><td>Delta Trust</td><td>3,000,000</td><td>30.0%</td><td>-</td><td>-</td><td>2.9%</td><td>2.7%</td></tr>" +
             "<tr><td>All executive officers and directors as a group (5 persons)</td><td>1,000,000</td><td>10.0%</td><td>5,000,000</td><td>50.0%</td><td>48.1%</td><td>45.0%</td></tr></table>"
-        val e = IpoProspekt.eigner(html)!!
+        val e = IpoProspekt.ownersTable(html)!!
         assertTrue(e.stimmrechte)
         assertEquals(listOf("Gamma Ventures LLC" to 48.1, "Delta Trust" to 2.9), e.halter.map { it.name to it.anteil })
         assertEquals(48.1, e.gruppe!!, 1e-9)
     }
 
     @Test
-    fun sperrfristNurWennEindeutig() {
-        fun satz(t: String) = "<p>Our officers and directors have entered into lock-up agreements and agreed not to sell shares for $t days after the date of this prospectus.</p>"
-        assertEquals(180, IpoProspekt.sperrfrist(satz("180")))
-        assertEquals(90, IpoProspekt.sperrfrist(satz("90") + satz("90")))
+    fun lockupOnlyWhenUnambiguous() {
+        fun sentenceOrRate(t: String) = "<p>Our officers and directors have entered into lock-up agreements and agreed not to sell shares for $t days after the date of this prospectus.</p>"
+        assertEquals(180, IpoProspekt.lockupDays(sentenceOrRate("180")))
+        assertEquals(90, IpoProspekt.lockupDays(sentenceOrRate("90") + sentenceOrRate("90")))
         // two different periods
-        assertNull(IpoProspekt.sperrfrist(satz("180") + satz("365")))
+        assertNull(IpoProspekt.lockupDays(sentenceOrRate("180") + sentenceOrRate("365")))
         // without reference to the lock-up period
-        assertNull(IpoProspekt.sperrfrist("<p>We will file a report within 25 days after the date of this prospectus.</p>"))
-        assertNull(IpoProspekt.sperrfrist("<p>The lock-up ends on the earlier of the second trading day after our earnings release and 180 days after the date of this prospectus.</p>"))
+        assertNull(IpoProspekt.lockupDays("<p>We will file a report within 25 days after the date of this prospectus.</p>"))
+        assertNull(IpoProspekt.lockupDays("<p>The lock-up ends on the earlier of the second trading day after our earnings release and 180 days after the date of this prospectus.</p>"))
         // Whitespace as an entity
-        assertEquals(180, IpoProspekt.sperrfrist("<p>lock-up period of 180&nbsp;days after the date of this&#160;prospectus</p>"))
+        assertEquals(180, IpoProspekt.lockupDays("<p>lock-up period of 180&nbsp;days after the date of this&#160;prospectus</p>"))
     }
 
     @Test
-    fun prospektWahlUndFirmensuche() {
+    fun prospectusChoiceAndCompanySearch() {
         fun d(f: String, tag: String, datei: String = "p.htm") = IpoKalender.Dokument(f, tag, "https://www.sec.gov/Archives/edgar/data/1/$tag/$datei")
         // the final prospectus of the IPO, not that of a later offering
         val liste = listOf(d("424B4", "2026-09-01"), d("S-1", "2026-08-20"), d("424B4", "2025-03-21"), d("S-1/A", "2025-03-15"), d("S-1", "2025-02-22"))
-        assertEquals("2025-03-21", IpoProspekt.wahl(liste)!!.tag)
+        assertEquals("2025-03-21", IpoProspekt.choiceOf(liste)!!.tag)
         // before pricing the most recently filed one
-        assertEquals("2025-03-15", IpoProspekt.wahl(listOf(d("EFFECT", "2025-03-20"), d("S-1/A", "2025-03-15"), d("S-1", "2025-02-22")))!!.tag)
-        assertNull(IpoProspekt.wahl(listOf(d("S-1", "2025-02-22", "p.pdf"), d("RW", "2025-03-01"))))
-        assertNull(IpoProspekt.wahl(emptyList()))
+        assertEquals("2025-03-15", IpoProspekt.choiceOf(listOf(d("EFFECT", "2025-03-20"), d("S-1/A", "2025-03-15"), d("S-1", "2025-02-22")))!!.tag)
+        assertNull(IpoProspekt.choiceOf(listOf(d("S-1", "2025-02-22", "p.pdf"), d("RW", "2025-03-01"))))
+        assertNull(IpoProspekt.choiceOf(emptyList()))
 
         val ein = "<feed><company-info><cik>0002124080</cik><conformed-name>Acme Robotics, Inc.</conformed-name></company-info></feed>"
-        assertEquals("2124080", IpoKalender.cikAusSuche(ein) { it == "Acme Robotics, Inc." })
-        assertNull(IpoKalender.cikAusSuche(ein) { false })
+        assertEquals("2124080", IpoKalender.cikFromSearch(ein) { it == "Acme Robotics, Inc." })
+        assertNull(IpoKalender.cikFromSearch(ein) { false })
         // several matches: the response names no names
         val mehrere = "<feed><entry><company-info name=\"x\"><cik>0000000011</cik></company-info></entry><entry><company-info name=\"y\"><cik>0000000012</cik></company-info></entry></feed>"
-        assertNull(IpoKalender.cikAusSuche(mehrere) { true })
-        assertTrue(IpoKalender.firmenSuche("Acme & Co").contains("company=Acme+%26+Co&"))
+        assertNull(IpoKalender.cikFromSearch(mehrere) { true })
+        assertTrue(IpoKalender.companySearchUrl("Acme & Co").contains("company=Acme+%26+Co&"))
     }
 
     @Test
-    fun texteZuDenFristen() {
+    fun textsForTheLockupPeriods() {
         for (d in listOf(true, false)) {
             for (t in IpoBlatt.FRISTEN + IpoForschung.dreiJahre.tage) assertTrue("verlauf.$t", IpoTexte.text(d, "verlauf.$t").isNotBlank())
         }

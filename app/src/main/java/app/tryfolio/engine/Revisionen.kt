@@ -43,7 +43,7 @@ object Revisionen {
 
     // Direction and percent over 90 days. The denominator is the absolute value of the estimate from 90 days ago, so that a
     // loss estimate that gets smaller counts as a rise (-2,00 to -1,00 is plus 50 percent).
-    fun richtung(heute: Double?, vor90: Double?): Pair<Richtung, Double?>? {
+    fun directionOf(heute: Double?, vor90: Double?): Pair<Richtung, Double?>? {
         if (heute == null || vor90 == null || !heute.isFinite() || !vor90.isFinite()) return null
         val diff = heute - vor90
         if (abs(vor90) < 1e-9) {
@@ -63,8 +63,8 @@ object Revisionen {
     }
 
     // null if there is neither a direction nor a revision (then nothing appears)
-    fun auswerten(e: Eingabe): Zeile? {
-        val r = richtung(e.heute, e.vor90)
+    fun evaluate(e: Eingabe): Zeile? {
+        val r = directionOf(e.heute, e.vor90)
         val punkte = listOf(90 to e.vor90, 60 to e.vor60, 30 to e.vor30, 7 to e.vor7, 0 to e.heute)
             .mapNotNull { (t, v) -> v?.takeIf { it.isFinite() }?.let { t to it } }
         // A count only applies if both sides (up and down) are there
@@ -80,16 +80,16 @@ object Revisionen {
     }
 
     // Current year first, then the next; periods without data are missing
-    fun alle(eingaben: List<Eingabe>): List<Zeile> =
-        listOf("0y", "+1y").mapNotNull { p -> eingaben.firstOrNull { it.periode == p }?.let { auswerten(it) } }
+    fun allOf(eingaben: List<Eingabe>): List<Zeile> =
+        listOf("0y", "+1y").mapNotNull { p -> eingaben.firstOrNull { it.periode == p }?.let { evaluate(it) } }
 
-    private fun zahl(o: JsonObject?, key: String): Double? = ((o?.get(key) as? JsonObject)?.get("raw") as? JsonPrimitive)?.doubleOrNull
+    private fun numberFrom(o: JsonObject?, key: String): Double? = ((o?.get(key) as? JsonObject)?.get("raw") as? JsonPrimitive)?.doubleOrNull
 
     private fun text(o: JsonObject?, key: String): String =
         (o?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
 
     // Reads quoteSummary.result[0].earningsTrend.trend; only the periods 0y and +1y
-    fun lesen(trend: JsonArray?): List<Eingabe> = trend.orEmpty().mapNotNull { el ->
+    fun readFrom(trend: JsonArray?): List<Eingabe> = trend.orEmpty().mapNotNull { el ->
         val o = el as? JsonObject ?: return@mapNotNull null
         val periode = text(o, "period").takeIf { it == "0y" || it == "+1y" } ?: return@mapNotNull null
         val eps = o["epsTrend"] as? JsonObject
@@ -99,11 +99,11 @@ object Revisionen {
             periode = periode,
             jahrEnde = text(o, "endDate"),
             waehrung = text(eps, "epsTrendCurrency").ifBlank { text(rev, "epsRevisionsCurrency") },
-            analysten = zahl(o["earningsEstimate"] as? JsonObject, "numberOfAnalysts")?.toInt(),
-            heute = zahl(eps, "current"), vor7 = zahl(eps, "7daysAgo"), vor30 = zahl(eps, "30daysAgo"),
-            vor60 = zahl(eps, "60daysAgo"), vor90 = zahl(eps, "90daysAgo"),
-            hoch7 = zahl(rev, "upLast7days")?.toInt(), hoch30 = zahl(rev, "upLast30days")?.toInt(),
-            runter7 = zahl(rev, "downLast7Days")?.toInt(), runter30 = zahl(rev, "downLast30days")?.toInt(),
+            analysten = numberFrom(o["earningsEstimate"] as? JsonObject, "numberOfAnalysts")?.toInt(),
+            heute = numberFrom(eps, "current"), vor7 = numberFrom(eps, "7daysAgo"), vor30 = numberFrom(eps, "30daysAgo"),
+            vor60 = numberFrom(eps, "60daysAgo"), vor90 = numberFrom(eps, "90daysAgo"),
+            hoch7 = numberFrom(rev, "upLast7days")?.toInt(), hoch30 = numberFrom(rev, "upLast30days")?.toInt(),
+            runter7 = numberFrom(rev, "downLast7Days")?.toInt(), runter30 = numberFrom(rev, "downLast30days")?.toInt(),
         )
     }
 }

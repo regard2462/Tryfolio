@@ -128,11 +128,11 @@ object Backup {
         nutzerdaten: Nutzerdaten = Nutzerdaten(), geraetId: String = "", geraetName: String = "",
     ): String = json.encodeToString(
         Payload.serializer(),
-        baue(account, settings, now, companies, weitere, hauptName, nutzerdaten, geraetId, geraetName),
+        buildBackup(account, settings, now, companies, weitere, hauptName, nutzerdaten, geraetId, geraetName),
     )
 
     // The content of a backup as an object (export and sync via a folder)
-    fun baue(
+    fun buildBackup(
         account: Account, settings: Settings, now: Long = System.currentTimeMillis(), companies: Map<String, CompanyInfo> = emptyMap(),
         weitere: List<DepotSicherung> = emptyList(), hauptName: String = "",
         nutzerdaten: Nutzerdaten = Nutzerdaten(), geraetId: String = "", geraetName: String = "",
@@ -147,12 +147,12 @@ object Backup {
                 exportedAtText = java.time.Instant.ofEpochMilli(now).toString(),
                 info = LESEHILFE,
                 account = account,
-                settings = portabel(settings),
+                settings = portableSettingsOf(settings),
                 companies = companies,
             )
 
     // The settings that move with the portfolio (without tax ID, PIN and device reference)
-    fun portabel(settings: Settings): PortableSettings = PortableSettings(
+    fun portableSettingsOf(settings: Settings): PortableSettings = PortableSettings(
         ownerName = settings.ownerName,
         interestBps = settings.interestBps,
         interestAuto = settings.interestAuto,
@@ -174,9 +174,9 @@ object Backup {
     // Compact text for sync (without indentation) and a checksum of the content without timestamps
     private val kompakt = Json { ignoreUnknownKeys = true; encodeDefaults = true; coerceInputValues = true }
 
-    fun alsText(p: Payload): String = kompakt.encodeToString(Payload.serializer(), p)
+    fun payloadToText(p: Payload): String = kompakt.encodeToString(Payload.serializer(), p)
 
-    fun hashOhneZeit(p: Payload): Int = alsText(p.copy(exportedAt = 0L, exportedAtText = "")).hashCode()
+    fun hashWithoutTime(p: Payload): Int = payloadToText(p.copy(exportedAt = 0L, exportedAtText = "")).hashCode()
 
     sealed class Outcome {
         data class Ok(val payload: Payload) : Outcome()
@@ -185,12 +185,12 @@ object Backup {
     }
 
     // Also checks whether the file contains a portfolio of this app.
-    fun parse(text: String): Outcome = parseRoh(text).also {
+    fun parse(text: String): Outcome = parseRaw(text).also {
         // Error log: only the error code, never the content of the file
-        if (it is Outcome.Error) app.tryfolio.engine.Fehlerprotokoll.melden("import", "backup " + it.code)
+        if (it is Outcome.Error) app.tryfolio.engine.Fehlerprotokoll.reportIt("import", "backup " + it.code)
     }
 
-    private fun parseRoh(text: String): Outcome {
+    private fun parseRaw(text: String): Outcome {
         // Some editors write a byte order mark at the start
         val payload = runCatching { json.decodeFromString(Payload.serializer(), text.trimStart(Char(0xFEFF))) }.getOrNull()
             ?: return Outcome.Error("NOT_READABLE")
@@ -198,17 +198,17 @@ object Backup {
         if (payload.format > FORMAT_VERSION) return Outcome.Error("NEWER", payload.format)
         val gepruefte = ArrayList<DepotSicherung>()
         for (w in payload.weitereDepots) {
-            val konto = pruefeKonto(w.account) ?: return Outcome.Error("INVALID_POSITION")
+            val konto = validateAccount(w.account) ?: return Outcome.Error("INVALID_POSITION")
             if (w.id.isBlank() || w.id == app.tryfolio.data.DepotVerwaltung085.HAUPT_ID) continue
             gepruefte += w.copy(account = konto)
         }
-        val konto = pruefeKonto(payload.account)
+        val konto = validateAccount(payload.account)
             ?: return Outcome.Error(if (!payload.account.cash.isFinite() || payload.account.cash < -0.005) "INVALID_CASH" else "INVALID_POSITION")
         return Outcome.Ok(upgrade(payload.copy(account = konto, weitereDepots = gepruefte)))
     }
 
     // Checks an account of the backup and rounds rounding residues just below zero; null on invalid values.
-    private fun pruefeKonto(acc: Account): Account? {
+    private fun validateAccount(acc: Account): Account? {
         // Rounding residues just below zero (e.g. -1e-12 after buying with the whole balance) are not an error. A real
         // shortfall only arises if the settlement of a sold option at expiry exceeds the balance (0.77).
         val fehlbetrag = acc.transactions.any { it.verkaufteOption }

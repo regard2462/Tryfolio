@@ -50,7 +50,7 @@ internal object BlattRahmen {
 
     // Padding of a sheet: Material default (top and bottom, with keyboard) at least as large as the given top and bottom
     @Composable
-    fun einsaetze(untenMin: Dp): WindowInsets =
+    fun sheetWindowInsets(untenMin: Dp): WindowInsets =
         WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Bottom)
             .union(WindowInsets(top = OBEN_MIN, bottom = untenMin))
 
@@ -58,7 +58,7 @@ internal object BlattRahmen {
     // bottom screen edge, under the gesture bar, and brings the distance to the navigation bar as padding
     // itself (BlattScroll.kt). A margin below the scroll area would cut off the last line in a black strip.
     @Composable
-    fun einsaetzeRollend(): WindowInsets =
+    fun scrollingSheetInsets(): WindowInsets =
         WindowInsets.safeDrawing.only(WindowInsetsSides.Top)
             .union(WindowInsets(top = OBEN_MIN))
             .union(WindowInsets.ime.only(WindowInsetsSides.Bottom))
@@ -68,7 +68,7 @@ internal object BlattRahmen {
 
     // Height of the navigation bar, read in the page's window
     @Composable
-    fun navigationsleiste(): Dp {
+    fun navigationBarHeight(): Dp {
         // Screenshot tests set a height because the Robolectric page reports no bar
         LocalNavigationsleisteVorgabe.current?.let { return it }
         val dichte = LocalDensity.current
@@ -77,7 +77,7 @@ internal object BlattRahmen {
 }
 
 // A sheet reports whether it has its own scroll area (verticalScroll or LazyColumn from BlattScroll.kt). Then
-// einsaetzeRollend applies, otherwise the margin of the navigation bar remains around the content.
+// scrollingSheetInsets applies, otherwise the margin of the navigation bar remains around the content.
 @Stable
 internal class BlattSpur {
     var rollt by mutableStateOf(false)
@@ -93,10 +93,10 @@ internal val LocalBlattUnten = compositionLocalOf { 0.dp }
 
 // Like BlattRahmen content of a sheet: provide track and distance for the scroll areas inside.
 @Composable
-internal fun BlattInhaltRahmen(spur: BlattSpur, inhalt: @Composable () -> Unit) {
+internal fun SheetContentFrame(spur: BlattSpur, inhalt: @Composable () -> Unit) {
     val dichte = LocalDensity.current
     val tastatur = with(dichte) { WindowInsets.ime.getBottom(dichte) } > 0
-    val unten = if (tastatur) 0.dp else BlattRahmen.navigationsleiste() + BlattRahmen.LUFT_UNTEN
+    val unten = if (tastatur) 0.dp else BlattRahmen.navigationBarHeight() + BlattRahmen.LUFT_UNTEN
     CompositionLocalProvider(LocalBlattSpur provides spur, LocalBlattUnten provides unten) { inhalt() }
 }
 
@@ -143,7 +143,7 @@ fun ModalBottomSheet(
     dragHandle: (@Composable () -> Unit)? = { BottomSheetDefaults.DragHandle() },
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val unten = BlattRahmen.navigationsleiste()
+    val unten = BlattRahmen.navigationBarHeight()
     val spur = remember { BlattSpur() }
     androidx.compose.material3.ModalBottomSheet(
         onDismissRequest = onDismissRequest,
@@ -151,7 +151,7 @@ fun ModalBottomSheet(
         containerColor = containerColor,
         shape = shape,
         dragHandle = dragHandle,
-        contentWindowInsets = { if (spur.rollt) BlattRahmen.einsaetzeRollend() else BlattRahmen.einsaetze(unten) },
-        content = { BlattInhaltRahmen(spur) { content() } },
+        contentWindowInsets = { if (spur.rollt) BlattRahmen.scrollingSheetInsets() else BlattRahmen.sheetWindowInsets(unten) },
+        content = { SheetContentFrame(spur) { content() } },
     )
 }

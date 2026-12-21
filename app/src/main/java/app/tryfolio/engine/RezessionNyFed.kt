@@ -39,60 +39,60 @@ object RezessionNyFed {
         val bisNber: Int,
         val stand: Int,
     ) {
-        fun wert(m: Int): Double? = p.getOrNull(m - von)
+        fun valueFor(m: Int): Double? = p.getOrNull(m - von)
         val bis: Int get() = von + p.size - 1
     }
 
-    fun monat(jahr: Int, monat: Int) = jahr * 12 + monat - 1
-    fun jahr(m: Int) = m.floorDiv(12)
-    fun monatImJahr(m: Int) = m.mod(12) + 1
+    fun monthOf(jahr: Int, monat: Int) = jahr * 12 + monat - 1
+    fun yearFor(m: Int) = m.floorDiv(12)
+    fun monthOfYear(m: Int) = m.mod(12) + 1
 
     // "JJJJ-MM" as a month number
-    fun monat(text: String): Int? {
+    fun monthOf(text: String): Int? {
         val t = text.trim()
         if (t.length < 7 || t[4] != '-') return null
         val j = t.substring(0, 4).toIntOrNull() ?: return null
         val mo = t.substring(5, 7).toIntOrNull()?.takeIf { it in 1..12 } ?: return null
-        return monat(j, mo)
+        return monthOf(j, mo)
     }
 
     // First day of the month in milliseconds (UTC)
-    fun ms(m: Int): Long = java.time.LocalDate.of(jahr(m), monatImJahr(m), 1).toEpochDay() * 86_400_000L
+    fun ms(m: Int): Long = java.time.LocalDate.of(yearFor(m), monthOfYear(m), 1).toEpochDay() * 86_400_000L
 
     private fun JsonObject.text(k: String): String? = (this[k] as? JsonPrimitive)?.takeIf { it.isString }?.content
 
-    fun lesen(text: String): Reihe? = runCatching {
+    fun readFrom(text: String): Reihe? = runCatching {
         val o = Json.parseToJsonElement(text) as? JsonObject ?: return null
-        val von = o.text("von")?.let(::monat) ?: return null
+        val von = o.text("von")?.let(::monthOf) ?: return null
         val p = (o["p"] as? JsonArray ?: return null).map { e -> if (e is JsonNull) null else (e as? JsonPrimitive)?.doubleOrNull }
         val nber = (o["nber"] as? JsonArray).orEmpty().mapNotNull { e ->
             val a = e as? JsonArray ?: return@mapNotNull null
-            val x = (a.getOrNull(0) as? JsonPrimitive)?.content?.let(::monat) ?: return@mapNotNull null
-            val y = (a.getOrNull(1) as? JsonPrimitive)?.content?.let(::monat) ?: return@mapNotNull null
+            val x = (a.getOrNull(0) as? JsonPrimitive)?.content?.let(::monthOf) ?: return@mapNotNull null
+            val y = (a.getOrNull(1) as? JsonPrimitive)?.content?.let(::monthOf) ?: return@mapNotNull null
             if (y < x) null else x to y
         }
-        val bisNber = o.text("bisNber")?.let(::monat) ?: return null
-        val stand = o.text("stand")?.let(::monat) ?: return null
+        val bisNber = o.text("bisNber")?.let(::monthOf) ?: return null
+        val stand = o.text("stand")?.let(::monthOf) ?: return null
         if (p.none { it != null }) return null
         Reihe(von, p, nber, bisNber, stand)
     }.getOrNull()
 
     // From the rows of allmonth.xls (XlsLeser.tabelle with six columns): date (month end as day since 1970), then
     // 10 years, 3 months, 3 months as bond-equivalent yield, spread, Rec_prob (fraction), NBER_Rec (0 or 1). Missing cells NaN.
-    fun ausTabelle(zeilen: List<Pair<Long, DoubleArray>>): Reihe? {
+    fun seriesFromTable(zeilen: List<Pair<Long, DoubleArray>>): Reihe? {
         if (zeilen.size < 24) return null
         val je = zeilen.associate { (tag, w) ->
             val d = java.time.LocalDate.ofEpochDay(tag)
-            monat(d.year, d.monthValue) to w
+            monthOf(d.year, d.monthValue) to w
         }
         val von = je.keys.min()
         val bis = je.keys.max()
         if (bis - von + 1 != je.size) return null
-        fun zahl(w: DoubleArray?, i: Int) = w?.getOrNull(i)?.takeIf { it.isFinite() }
-        val p = (von..bis).map { m -> zahl(je[m], 4)?.let { Math.round(it * 1000) / 10.0 } }
-        val n = (von..bis).map { m -> zahl(je[m], 5) }
+        fun numberFrom(w: DoubleArray?, i: Int) = w?.getOrNull(i)?.takeIf { it.isFinite() }
+        val p = (von..bis).map { m -> numberFrom(je[m], 4)?.let { Math.round(it * 1000) / 10.0 } }
+        val n = (von..bis).map { m -> numberFrom(je[m], 5) }
         val bisNber = (von..bis).lastOrNull { n[it - von] != null } ?: return null
-        val stand = (von..bis).lastOrNull { zahl(je[it], 3) != null } ?: return null
+        val stand = (von..bis).lastOrNull { numberFrom(je[it], 3) != null } ?: return null
         val spannen = ArrayList<Pair<Int, Int>>()
         var an = -1
         for (m in von..bisNber) {
@@ -106,15 +106,15 @@ object RezessionNyFed {
     }
 
     // Same format as the shipped file (for the state on the device)
-    fun schreiben(r: Reihe): String {
-        fun t(m: Int) = "\"%04d-%02d\"".format(jahr(m), monatImJahr(m))
+    fun writeOut(r: Reihe): String {
+        fun t(m: Int) = "\"%04d-%02d\"".format(yearFor(m), monthOfYear(m))
         val p = r.p.joinToString(",") { it?.toString() ?: "null" }
         val n = r.nber.joinToString(",") { (a, b) -> "[" + t(a) + "," + t(b) + "]" }
         return "{\"stand\":${t(r.stand)},\"von\":${t(r.von)},\"bisNber\":${t(r.bisNber)},\"p\":[$p],\"nber\":[$n]}"
     }
 
     // The newer of two series (later state of the yield curve); on a tie the first.
-    fun neuere(a: Reihe?, b: Reihe?): Reihe? = when {
+    fun newerSeries(a: Reihe?, b: Reihe?): Reihe? = when {
         a == null -> b
         b == null -> a
         b.stand > a.stand -> b
@@ -122,15 +122,15 @@ object RezessionNyFed {
     }
 
     // Shipped file, read once
-    val datei: Reihe? by lazy { runCatching { lesen(app.tryfolio.market.Daten.text(DATEI)) }.getOrNull() }
+    val datei: Reihe? by lazy { runCatching { readFrom(app.tryfolio.market.Daten.text(DATEI)) }.getOrNull() }
 
     // ------------------------------------------------------------ Display
 
     // Probability that applies today: the last month of the series (twelve months after the last yield curve)
-    fun aktuell(r: Reihe): Pair<Int, Double>? = (r.bis downTo r.von).firstNotNullOfOrNull { m -> r.wert(m)?.let { m to it } }
+    fun currentOne(r: Reihe): Pair<Int, Double>? = (r.bis downTo r.von).firstNotNullOfOrNull { m -> r.valueFor(m)?.let { m to it } }
 
     // History as it was seen: in month k the value for k + 12, as (time in ms, percent)
-    fun gesehen(r: Reihe): List<Pair<Long, Double>> = (r.von..r.bis - VORLAUF).mapNotNull { k -> r.wert(k + VORLAUF)?.let { ms(k) to it } }
+    fun seenMarkers(r: Reihe): List<Pair<Long, Double>> = (r.von..r.bis - VORLAUF).mapNotNull { k -> r.valueFor(k + VORLAUF)?.let { ms(k) to it } }
 
     // Hit record: in how many recessions was the seen value above the threshold at least once in the FENSTER months before
     // the start (only recessions before which the whole window has values), and how many phases above the
@@ -138,13 +138,13 @@ object RezessionNyFed {
     // NBER column does not yet reach that far).
     data class Bilanz(val schwelle: Double, val treffer: Int, val von: Int, val fehlalarme: Int, val offen: Int, val abJahr: Int)
 
-    fun bilanz(r: Reihe, schwelle: Double = SCHWELLE): Bilanz? {
-        fun gesehen(k: Int) = r.wert(k + VORLAUF)
+    fun balanceOf(r: Reihe, schwelle: Double = SCHWELLE): Bilanz? {
+        fun seenMarkers(k: Int) = r.valueFor(k + VORLAUF)
         var treffer = 0
         var gezaehlt = 0
         var erstes = Int.MAX_VALUE
         for ((beginn, _) in r.nber) {
-            val werte = (beginn - FENSTER until beginn).map { gesehen(it) }
+            val werte = (beginn - FENSTER until beginn).map { seenMarkers(it) }
             if (werte.any { it == null }) continue
             gezaehlt++
             erstes = minOf(erstes, beginn)
@@ -155,7 +155,7 @@ object RezessionNyFed {
         for ((a, b) in r.nber) for (m in a..b) rezession += m
         val phasen = ArrayList<IntArray>()
         for (k in r.von..r.bis - VORLAUF) {
-            val v = gesehen(k) ?: continue
+            val v = seenMarkers(k) ?: continue
             if (v <= schwelle) continue
             val letzte = phasen.lastOrNull()
             if (letzte != null && k - letzte[1] <= RUHE) letzte[1] = k else phasen += intArrayOf(k, k)
@@ -166,13 +166,13 @@ object RezessionNyFed {
             if ((ph[0]..ph[1] + VORLAUF).any { it in rezession }) continue
             if (ph[1] + VORLAUF <= r.bisNber) fehl++ else offen++
         }
-        return Bilanz(schwelle, treffer, gezaehlt, fehl, offen, jahr(erstes))
+        return Bilanz(schwelle, treffer, gezaehlt, fehl, offen, yearFor(erstes))
     }
 
     // Level of the value for sentence and color: 0 unlikely (up to the threshold of the measurement, 30 %), 1 possible (below 40 %),
     // 2 likely. The lower limit is the threshold of the tendency (NyFedMessung.lage), so that color and tendency
     // match.
-    fun stufe(p: Double): Int = when {
+    fun levelOf(p: Double): Int = when {
         p <= SCHWELLE -> 0
         p < 40 -> 1
         else -> 2
@@ -189,19 +189,19 @@ object Rezessionen {
     // Ten years, with some slack for series that count „10 Jahre“ from a trading day
     const val MIN_SPANNE_MS = 3_600L * 86_400_000L
 
-    fun spannen(r: RezessionNyFed.Reihe?): List<Spanne> =
+    fun spreadSeries(r: RezessionNyFed.Reihe?): List<Spanne> =
         r?.nber.orEmpty().map { (a, b) -> Spanne(RezessionNyFed.ms(a), RezessionNyFed.ms(b + 1)) }
 
     // Start of coverage (first month of the file) in ms
     fun ab(r: RezessionNyFed.Reihe?): Long? = r?.let { RezessionNyFed.ms(it.von) }
 
-    val alle: List<Spanne> by lazy { spannen(RezessionNyFed.datei) }
+    val alle: List<Spanne> by lazy { spreadSeries(RezessionNyFed.datei) }
     val abMs: Long? by lazy { ab(RezessionNyFed.datei) }
 
     // Does a chart from von to bis (ms) show a long enough span to carry bands?
     fun lang(von: Long, bis: Long): Boolean = bis - von >= MIN_SPANNE_MS
 
     // Ranges that fall into the interval, clipped to it
-    fun imBereich(von: Long, bis: Long, liste: List<Spanne> = alle): List<Spanne> =
+    fun spansInRange(von: Long, bis: Long, liste: List<Spanne> = alle): List<Spanne> =
         liste.filter { it.bis > von && it.von < bis }.map { Spanne(maxOf(it.von, von), minOf(it.bis, bis)) }
 }

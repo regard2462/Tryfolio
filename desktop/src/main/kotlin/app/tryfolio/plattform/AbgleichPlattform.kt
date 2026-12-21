@@ -14,12 +14,12 @@ import javax.swing.UIManager
 object AbgleichPlattform {
     val verfuegbar: Boolean = true
 
-    fun oeffnen(verweis: String): AbgleichOrdner? = File(verweis).takeIf { it.isDirectory }?.let { DateiOrdner(it) }
+    fun openResource(verweis: String): AbgleichOrdner? = File(verweis).takeIf { it.isDirectory }?.let { DateiOrdner(it) }
 }
 
 // Choose a directory: fertig receives the reference and a display string; a cancel reports nothing.
 @Composable
-fun rememberAbgleichOrdnerWahl(fertig: (verweis: String, anzeige: String) -> Unit): () -> Unit {
+fun rememberSyncFolderPicker(fertig: (verweis: String, anzeige: String) -> Unit): () -> Unit {
     val ende by rememberUpdatedState(fertig)
     return {
         // The system look and feel instead of the Swing default; the app itself uses no Swing

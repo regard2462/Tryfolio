@@ -30,14 +30,14 @@ import app.tryfolio.i18n.S
 import app.tryfolio.engine.Boersenlinks
 import app.tryfolio.market.IndexSelbst
 import app.tryfolio.market.RegisterImportWelt
-import app.tryfolio.plattform.QuellenBrowser
-import app.tryfolio.plattform.quellenImBrowser
+import app.tryfolio.plattform.SourcesBrowser
+import app.tryfolio.plattform.sourcesInBrowser
 import kotlinx.coroutines.launch
 
 // Sources for self-retrieval: registries whose data the person loads themselves. The app opens the page and
 // takes over the downloaded file.
 @Composable
-fun SelbstabrufScreen(state: AppState, onBack: () -> Unit) {
+fun SelfFetchScreen(state: AppState, onBack: () -> Unit) {
     val dismiss = rememberSwipeDownDismiss(onBack)
     val liste = rememberScrollState()
     val links = appLinks()
@@ -55,20 +55,20 @@ fun SelbstabrufScreen(state: AppState, onBack: () -> Unit) {
 
     val ziel = offenId?.let { id ->
         RegisterImportWelt.QUELLEN.firstOrNull { it.id == id }?.let { Ziel(it.url, it.endungen, it.muster, S.saName(it.id)) }
-            ?: NUR_ANSEHEN.firstOrNull { it.id == id }?.let { Ziel(it.url, listOf("pdf", "csv", "xlsx", "html", "htm", "json"), "", S.saAnsehenName(it.id)) }
+            ?: NUR_ANSEHEN.firstOrNull { it.id == id }?.let { Ziel(it.url, listOf("pdf", "csv", "xlsx", "html", "htm", "json"), "", S.saViewName(it.id)) }
     }
 
     // Sources open in the app's browser; view sources only on Android, on desktop the default browser remains.
-    fun oeffnen(id: String, url: String, quelle: Boolean) {
-        if (quellenImBrowser() || quelle) offenId = id else runCatching { links.openUri(url) }
+    fun openResource(id: String, url: String, quelle: Boolean) {
+        if (sourcesInBrowser() || quelle) offenId = id else runCatching { links.openUri(url) }
     }
 
     IndexSelbst.QUELLEN.firstOrNull { it.id == indexId }?.let { q ->
-        SelbstSeite(
+        InAppPage(
             Boersenlinks.Link(q.name, q.adresse), onZu = { indexId = null },
             onSeite = { html ->
                 indexId = null
-                scope.launch { state.showToast(if (state.indexSelbstUebernehmen(q.id, html)) S.globusIndexSelbstFertig else S.globusIndexSelbstLeer) }
+                scope.launch { state.showToast(if (state.adoptScrapedIndex(q.id, html)) S.globusIndexSelbstFertig else S.globusIndexSelbstLeer) }
             },
         )
     }
@@ -76,7 +76,7 @@ fun SelbstabrufScreen(state: AppState, onBack: () -> Unit) {
         // The browser fills the screen; no swiping away, so that it does not collide with scrolling the page.
         Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
             ScreenHeader(ziel.name, null, onBack = { offenId = null })
-            QuellenBrowser(
+            SourcesBrowser(
                 ziel.url, ziel.endungen, ziel.muster, Modifier.weight(1f).fillMaxWidth(),
                 onDatei = { _, daten -> offenId = null; scope.launch { state.showToast(state.registerImport(daten)) } },
                 onFehler = { state.showToast(S.saFehler) },
@@ -87,9 +87,9 @@ fun SelbstabrufScreen(state: AppState, onBack: () -> Unit) {
     }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).sheetDismiss(dismiss) { liste.value == 0 }.verticalScroll(liste)) {
         ScreenHeader(S.saTitel, null, onBack)
-        AufklappText(S.saEinleitung, Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
+        ExpandableText(S.saEinleitung, Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
         // One row per source, by region; description, steps and Open only on expanding (one row open)
-        val eintraege = selbstEintraege()
+        val eintraege = selfFetchEntries()
         REGIONEN.forEach { region ->
             val inRegion = eintraege.filter { it.region == region }
             if (inRegion.isEmpty()) return@forEach
@@ -102,39 +102,39 @@ fun SelbstabrufScreen(state: AppState, onBack: () -> Unit) {
                 ) {
                     Text(e.name, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                     Spacer(Modifier.width(12.dp))
-                    Text(S.saTyp(e.typ), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
+                    Text(S.saType(e.typ), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
                     Spacer(Modifier.width(8.dp))
-                    AufklappPfeil(offen)
+                    ExpandArrow(offen)
                 }
                 if (offen) {
                     when (e.typ) {
                         "import" -> {
-                            Text(S.saInhalt(e.id), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp))
-                            S.saSchritte(e.id).forEachIndexed { i, st ->
+                            Text(S.saContent(e.id), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp))
+                            S.saSteps(e.id).forEachIndexed { i, st ->
                                 Text(
                                     "${i + 1}. $st", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
                                 )
                             }
                             // Without a page: no button, the way is in the steps
-                            if (e.url.isNotBlank()) SeiteOeffnen { oeffnen(e.id, e.url, quelle = true) }
+                            if (e.url.isNotBlank()) OpenPageButton { openResource(e.id, e.url, quelle = true) }
                         }
                         "index" -> {
                             Text(e.zusatz, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp))
                             Text(S.saIndexText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp))
-                            SeiteOeffnen { if (quellenImBrowser()) indexId = e.id else runCatching { links.openUri(e.url) } }
+                            OpenPageButton { if (sourcesInBrowser()) indexId = e.id else runCatching { links.openUri(e.url) } }
                         }
                         else -> {
-                            Text(S.saAnsehenInhalt(e.id), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp))
+                            Text(S.saViewContent(e.id), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp))
                             Text(S.saAnsehenText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp))
-                            SeiteOeffnen { if (e.extern) runCatching { links.openUri(e.url) } else oeffnen(e.id, e.url, quelle = false) }
+                            OpenPageButton { if (e.extern) runCatching { links.openUri(e.url) } else openResource(e.id, e.url, quelle = false) }
                         }
                     }
                     Spacer(Modifier.height(8.dp))
                 }
-                Trennlinie(Modifier, thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                SeparatorLine(Modifier, thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
             }
         }
         Spacer(Modifier.height(40.dp))
@@ -182,17 +182,17 @@ private val REGION_JE_ID = mapOf(
     "jefs" to "AM", "stooq-ar" to "AM", "ep" to "EU", "aph" to "AS", "oge" to "AM",
 )
 
-private fun selbstEintraege(): List<SelbstEintrag> = buildList {
+private fun selfFetchEntries(): List<SelbstEintrag> = buildList {
     RegisterImportWelt.QUELLEN.forEach { add(SelbstEintrag("import", it.id, REGION_JE_ID[it.id] ?: "WL", S.saName(it.id), it.url)) }
     // Uniformly "Land: Quelle" (country: source) in the app's language (912)
     IndexSelbst.QUELLEN.forEach { add(SelbstEintrag("index", it.id, REGION_JE_ID[it.id] ?: "WL", app.tryfolio.i18n.Runde8aTexte.t("sa." + it.id).ifBlank { it.name }, it.adresse, zusatz = it.index)) }
-    NUR_ANSEHEN.forEach { add(SelbstEintrag("ansehen", it.id, REGION_JE_ID[it.id] ?: "WL", S.saAnsehenName(it.id), it.url, it.extern)) }
+    NUR_ANSEHEN.forEach { add(SelbstEintrag("ansehen", it.id, REGION_JE_ID[it.id] ?: "WL", S.saViewName(it.id), it.url, it.extern)) }
 }
 
 @Composable
-private fun SeiteOeffnen(onClick: () -> Unit) {
+private fun OpenPageButton(onClick: () -> Unit) {
     Text(
         S.saOeffnen, style = MaterialTheme.typography.labelMedium, color = LocalSignal.current.link,
-        modifier = Modifier.padding(horizontal = 12.dp).textKlick(8.dp) { onClick() }.padding(8.dp),
+        modifier = Modifier.padding(horizontal = 12.dp).textClick(8.dp) { onClick() }.padding(8.dp),
     )
 }

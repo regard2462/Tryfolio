@@ -199,7 +199,7 @@ class FormBody private constructor(private val namen: List<String>, private val 
     fun value(index: Int): String = werte[index]
 
     override fun contentType(): MediaType? = TYP
-    override fun bytes(): ByteArray = namen.indices.joinToString("&") { kodieren(namen[it]) + "=" + kodieren(werte[it]) }.encodeToByteArray()
+    override fun bytes(): ByteArray = namen.indices.joinToString("&") { encodeText(namen[it]) + "=" + encodeText(werte[it]) }.encodeToByteArray()
 
     class Builder {
         private val namen = ArrayList<String>()
@@ -213,7 +213,7 @@ class FormBody private constructor(private val namen: List<String>, private val 
         val TYP = MediaType.run { "application/x-www-form-urlencoded".toMediaType() }
 
         // Like OkHttp: percent-encode everything except letters, digits and - . _ * (space as %20)
-        fun kodieren(s: String): String {
+        fun encodeText(s: String): String {
             val sb = StringBuilder()
             for (b in s.encodeToByteArray()) {
                 val c = b.toInt() and 0xFF
@@ -273,7 +273,7 @@ class ResponseBody internal constructor(private val inhalt: ByteArray, private v
     fun contentLength(): Long = inhalt.size.toLong()
     fun byteStream(): InputStream = ByteArrayInputStream(inhalt)
     fun bytes(): ByteArray = inhalt
-    fun string(): String = app.tryfolio.ios.jvm.dekodieren(inhalt, typ?.charset() ?: Charset.forName("UTF-8"))
+    fun string(): String = app.tryfolio.ios.jvm.decodeText(inhalt, typ?.charset() ?: Charset.forName("UTF-8"))
     override fun close() {}
 }
 
@@ -378,7 +378,7 @@ internal class EchterAufruf(private val client: OkHttpClient, private val anfrag
                     antwort
                 }
                 stufe - anwendung.size - 1 < netz.size -> netz[stufe - anwendung.size - 1].intercept(Kette(stufe + 1, request, verbinden, lesen))
-                else -> Netzwerk.senden(request, this@EchterAufruf, verbinden, lesen, client.callTimeoutMillis, client.followRedirects)
+                else -> Netzwerk.sendOut(request, this@EchterAufruf, verbinden, lesen, client.callTimeoutMillis, client.followRedirects)
             }
         }
     }

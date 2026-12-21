@@ -12,38 +12,38 @@ import org.junit.Test
 // objects. The result stays the same, the map has 250 areas.
 class Fassung0812GlobusLesenTest {
 
-    private fun datei(): File =
+    private fun fileOf(): File =
         listOf("src/main/assets/globus/laender.json", "../app/src/main/assets/globus/laender.json").map { File(it) }.first { it.exists() }
 
-    @Test fun verdichtenTeiltLangeKantenUndZaehltRichtig() {
+    @Test fun densifyingSplitsLongEdgesAndCountsCorrectly() {
         // open line from 0 to 3 degrees: two segments of 1.5 degrees and the end point
-        assertEquals(3 * 3, GlobusLesen.verdichten(floatArrayOf(0f, 0f, 3f, 0f), false).size)
+        assertEquals(3 * 3, GlobusLesen.densify(floatArrayOf(0f, 0f, 3f, 0f), false).size)
         // closed ring of three close points: one segment per edge
-        val ring = GlobusLesen.verdichten(floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f), true)
+        val ring = GlobusLesen.densify(floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f), true)
         assertEquals(3 * 3, ring.size)
         for (i in ring.indices step 3) {
             val l = sqrt((ring[i] * ring[i] + ring[i + 1] * ring[i + 1] + ring[i + 2] * ring[i + 2]).toDouble())
             assertEquals(1.0, l, 1e-5)
         }
         // across the date line: from 179 to -179 it is two degrees, not 358
-        assertEquals(3 * 3, GlobusLesen.verdichten(floatArrayOf(179f, 0f, -179f, 0f), false).size)
-        assertEquals(0, GlobusLesen.verdichten(FloatArray(0), true).size)
+        assertEquals(3 * 3, GlobusLesen.densify(floatArrayOf(179f, 0f, -179f, 0f), false).size)
+        assertEquals(0, GlobusLesen.densify(FloatArray(0), true).size)
     }
 
-    @Test fun karteWirdGelesen() {
-        val k = GlobusLesen.lesen(datei().readText())
+    @Test fun mapIsRead() {
+        val k = GlobusLesen.readFrom(fileOf().readText())
         assertNotNull(k)
         assertEquals(250, k!!.laender.size)
         assertEquals(1636, k.linien.size)
-        assertEquals("DEU", k.nachA2("DE")?.a3)
+        assertEquals("DEU", k.landByA2("DE")?.a3)
         assertTrue(k.laender.all { it.ringe.isNotEmpty() && it.a3.length == 3 })
         // Germany lies at 10 degrees east, 51 degrees north
-        assertEquals("DEU", k.landBei(10.0, 51.0)?.a3)
+        assertEquals("DEU", k.landAt(10.0, 51.0)?.a3)
     }
 
-    @Test fun fremdesFormatGibtNull() {
-        assertNull(GlobusLesen.lesen("{\"v\":2,\"q\":50,\"arcs\":[],\"c\":[]}"))
-        assertNull(GlobusLesen.lesen("{\"v\":1,\"q\":0,\"arcs\":[],\"c\":[]}"))
-        assertNull(GlobusLesen.lesen("kein json"))
+    @Test fun foreignFormatYieldsNull() {
+        assertNull(GlobusLesen.readFrom("{\"v\":2,\"q\":50,\"arcs\":[],\"c\":[]}"))
+        assertNull(GlobusLesen.readFrom("{\"v\":1,\"q\":0,\"arcs\":[],\"c\":[]}"))
+        assertNull(GlobusLesen.readFrom("kein json"))
     }
 }

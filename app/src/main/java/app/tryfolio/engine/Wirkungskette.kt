@@ -96,12 +96,12 @@ object Wirkungskette {
         m("^(Michigan 1-Year Inflation Expectations|NY Fed 1-Year Consumer Inflation Expectations)$", Art.INFLATIONSERWARTUNG),
     )
 
-    fun art(name: String): Art? = MUSTER.firstOrNull { it.first.containsMatchIn(name.trim()) }?.second
+    fun kindFor(name: String): Art? = MUSTER.firstOrNull { it.first.containsMatchIn(name.trim()) }?.second
 
     // ------------------------------------------------------------ Reading values
 
     // „165K“, „1,701K“, „7.523M“, „4.1%“, „-132.60B“: number with the suffix multiplied out; null if unreadable
-    fun zahl(s: String?): Double? {
+    fun numberFrom(s: String?): Double? {
         var t = s?.trim()?.removeSuffix("%")?.trim() ?: return null
         if (t.isEmpty()) return null
         val faktor = when (t.last()) { 'K' -> 1e3; 'M' -> 1e6; 'B' -> 1e9; 'T' -> 1e12; else -> 1.0 }
@@ -130,14 +130,14 @@ object Wirkungskette {
     )
 
     // Surprise of a published report; null for unknown type, without an actual value or without a comparison value
-    fun ueberraschung(t: Wirtschaftstermin): Posten? {
-        val art = art(t.name) ?: return null
+    fun surpriseOf(t: Wirtschaftstermin): Posten? {
+        val art = kindFor(t.name) ?: return null
         val region = region(t.land) ?: return null
         val istText = t.ist ?: return null
-        val ist = zahl(istText) ?: return null
-        val bezug = if (t.erwartet != null && zahl(t.erwartet) != null) Bezug.ERWARTUNG else Bezug.VORWERT
+        val ist = numberFrom(istText) ?: return null
+        val bezug = if (t.erwartet != null && numberFrom(t.erwartet) != null) Bezug.ERWARTUNG else Bezug.VORWERT
         val refText = (if (bezug == Bezug.ERWARTUNG) t.erwartet else t.vorher) ?: return null
-        val ref = zahl(refText) ?: return null
+        val ref = numberFrom(refText) ?: return null
         val d = ist - ref
         val grenze = maxOf(art.absolut, art.relativ * abs(ref))
         val lage = when {
@@ -173,7 +173,7 @@ object Wirkungskette {
     // GEMISCHT as a state, hence a pair (state, mixed)
     private data class Achse(val lage: Lage?, val gemischt: Boolean)
 
-    private fun achse(posten: List<Posten>): Achse {
+    private fun axisFor(posten: List<Posten>): Achse {
         if (posten.isEmpty()) return Achse(null, false)
         val plus = posten.filter { it.lage == Lage.STAERKER }.sumOf { it.art.gewicht }
         val minus = posten.filter { it.lage == Lage.SCHWAECHER }.sumOf { it.art.gewicht }
@@ -187,11 +187,11 @@ object Wirkungskette {
         }
     }
 
-    private fun wachstumsPosten(p: List<Posten>) = p.filter { it.art.thema != Thema.PREISE && it.art.thema != Thema.LOEHNE && it.art.thema != Thema.ZINS }
-    private fun preisPosten(p: List<Posten>) = p.filter { it.art.thema == Thema.PREISE || it.art.thema == Thema.LOEHNE }
+    private fun growthItems(p: List<Posten>) = p.filter { it.art.thema != Thema.PREISE && it.art.thema != Thema.LOEHNE && it.art.thema != Thema.ZINS }
+    private fun priceItems(p: List<Posten>) = p.filter { it.art.thema == Thema.PREISE || it.art.thema == Thema.LOEHNE }
 
     // Case from the growth and price axes; rate decisions take precedence
-    fun fall(posten: List<Posten>): Fall {
+    fun caseOf(posten: List<Posten>): Fall {
         posten.filter { it.art == Art.ZINSENTSCHEID }.let { z ->
             if (z.isNotEmpty()) return when {
                 z.any { it.lage == Lage.STAERKER } -> Fall.ZINS_STRAFFER
@@ -199,8 +199,8 @@ object Wirkungskette {
                 else -> Fall.ZINS_ERWARTET
             }
         }
-        val w = achse(wachstumsPosten(posten))
-        val p = achse(preisPosten(posten))
+        val w = axisFor(growthItems(posten))
+        val p = axisFor(priceItems(posten))
         val wl = w.lage?.takeIf { it != Lage.ERWARTET }
         val pl = p.lage?.takeIf { it != Lage.ERWARTET }
         return when {
@@ -218,8 +218,8 @@ object Wirkungskette {
     }
 
     // Chain for a case; null without a clear consequence (as expected, mixed, rate decision as expected)
-    fun kette(fall: Fall, region: Region): Kette? {
-        if (region == Region.CN) return ketteChina(fall)
+    fun chainOf(fall: Fall, region: Region): Kette? {
+        if (region == Region.CN) return chinaChain(fall)
         val k = when (fall) {
             Fall.STARK -> Kette(ZinsFolge.SENKUNG_WENIGER, Rich.HOEHER, Rich.HOEHER,
                 listOf(Sektor.BANKEN, Sektor.ZYKLIKER), listOf(Sektor.TECH, Sektor.IMMOBILIEN, Sektor.VERSORGER, Sektor.KLEINWERTE))
@@ -251,7 +251,7 @@ object Wirkungskette {
     }
 
     // China: activity works through commodity demand; the central bank eases on weakness
-    private fun ketteChina(fall: Fall): Kette? = when (fall) {
+    private fun chinaChain(fall: Fall): Kette? = when (fall) {
         Fall.STARK, Fall.HEISS, Fall.GOLDILOCKS -> Kette(ZinsFolge.LOCKERUNG_WENIGER, null, Rich.HOEHER,
             listOf(Sektor.ROHSTOFFE, Sektor.ENERGIE, Sektor.LUXUS, Sektor.ZYKLIKER), emptyList())
         Fall.SCHWACH, Fall.SCHWACH_ENTSPANNT -> Kette(ZinsFolge.LOCKERUNG_MEHR, null, Rich.TIEFER,
@@ -282,7 +282,7 @@ object Wirkungskette {
 
     // Time zone and market close (local time) of the regions whose reports in New York time fall on a different calendar day
     // than the session in which the market reacts.
-    private fun ortszeit(region: Region): Pair<java.time.ZoneId, java.time.LocalTime>? = when (region) {
+    private fun localDecisionTime(region: Region): Pair<java.time.ZoneId, java.time.LocalTime>? = when (region) {
         Region.JP -> java.time.ZoneId.of("Asia/Tokyo") to java.time.LocalTime.of(15, 30)
         Region.CN -> java.time.ZoneId.of("Asia/Shanghai") to java.time.LocalTime.of(15, 0)
         else -> null
@@ -291,12 +291,12 @@ object Wirkungskette {
     // Day of the session in which the region's market reacts to the events: local date of the event, after the close
     // the next day, on weekends the Monday; with several events the day with the most weight (on a tie
     // the earlier one). Without a time of day or for regions without offset the New York day.
-    fun handelstag(tag: Long, region: Region, termine: List<Wirtschaftstermin>): Long {
-        val (zone, schluss) = ortszeit(region) ?: return tag
+    fun tradingDay(tag: Long, region: Region, termine: List<Wirtschaftstermin>): Long {
+        val (zone, schluss) = localDecisionTime(region) ?: return tag
         val gewicht = HashMap<Long, Int>()
         for (t in termine) {
-            val art = ueberraschung(t)?.art ?: continue
-            val ms = app.tryfolio.market.NasdaqKalender.zeitpunkt(t) ?: continue
+            val art = surpriseOf(t)?.art ?: continue
+            val ms = app.tryfolio.market.NasdaqKalender.instantOf(t) ?: continue
             val ort = java.time.Instant.ofEpochMilli(ms).atZone(zone)
             var tagOrt = ort.toLocalDate()
             if (ort.toLocalTime() >= schluss) tagOrt = tagOrt.plusDays(1)
@@ -310,38 +310,38 @@ object Wirkungskette {
 
     // Statement on a region's reports on one day. mindestGewicht: 2 for the daily overview, so that a
     // single marginal figure gets no card; null without a usable report.
-    fun aussage(tag: Long, region: Region, termine: List<Wirtschaftstermin>, mindestGewicht: Int = 0): Aussage? {
+    fun statementOf(tag: Long, region: Region, termine: List<Wirtschaftstermin>, mindestGewicht: Int = 0): Aussage? {
         // same name several times (monthly and annual value): the first row with an expectation
         val posten = termine.filter { region(it.land) == region }
             .sortedBy { it.erwartet == null }
-            .mapNotNull { ueberraschung(it) }
+            .mapNotNull { surpriseOf(it) }
             .distinctBy { it.name }
             .sortedByDescending { it.art.gewicht }
         if (posten.isEmpty() || posten.sumOf { it.art.gewicht } < mindestGewicht) return null
-        val fall = fall(posten)
+        val fall = caseOf(posten)
         val traegt: (Posten) -> Boolean = when (fall) {
             Fall.ZINS_STRAFFER, Fall.ZINS_LOCKERER, Fall.ZINS_ERWARTET -> { p -> p.art == Art.ZINSENTSCHEID }
             else -> { p -> p.lage != Lage.ERWARTET }
         }
-        return Aussage(tag, region, fall, posten, posten.firstOrNull(traegt) ?: posten.first(), kette(fall, region), handelstag(tag, region, termine.filter { region(it.land) == region }))
+        return Aussage(tag, region, fall, posten, posten.firstOrNull(traegt) ?: posten.first(), chainOf(fall, region), tradingDay(tag, region, termine.filter { region(it.land) == region }))
     }
 
     // Statements of all regions per day, newest days first, within a day US, euro area, Great Britain, Japan,
     // Switzerland, China; statements without weight are missing
-    fun aussagen(termineJeTag: Map<Long, List<Wirtschaftstermin>>): List<Aussage> =
+    fun statementsOf(termineJeTag: Map<Long, List<Wirtschaftstermin>>): List<Aussage> =
         termineJeTag.keys.sortedDescending().flatMap { tag ->
-            Region.entries.mapNotNull { r -> aussage(tag, r, termineJeTag[tag].orEmpty(), mindestGewicht = 2) }
+            Region.entries.mapNotNull { r -> statementOf(tag, r, termineJeTag[tag].orEmpty(), mindestGewicht = 2) }
         }
 
     // Statement on a single report (for the short reference in the calendar list); null without a consequence or as expected
-    fun einzel(t: Wirtschaftstermin): Aussage? {
-        val p = ueberraschung(t) ?: return null
+    fun singleSymbol(t: Wirtschaftstermin): Aussage? {
+        val p = surpriseOf(t) ?: return null
         if (p.lage == Lage.ERWARTET && p.art != Art.ZINSENTSCHEID) return null
-        return aussage(t.tag, p.region, listOf(t))?.takeIf { it.kette != null }
+        return statementOf(t.tag, p.region, listOf(t))?.takeIf { it.kette != null }
     }
 
     // Country or region for the card heading: for mixed countries in the euro area "Euro Zone", otherwise the country of the head item
-    fun anzeigeLand(a: Aussage): String? =
+    fun statementCountry(a: Aussage): String? =
         if (a.region == Region.EURO && a.posten.map { it.land }.distinct().size > 1) "Euro Zone" else a.kopf?.land
 
     // ------------------------------------------------------------ Cross-check with prices
@@ -382,7 +382,7 @@ object Wirkungskette {
         Sektor.ROHSTOFFE to listOf("EXV6.DE"), Sektor.DEFENSIV to listOf("EXH3.DE", "EXV4.DE"), Sektor.LUXUS to listOf("EXH7.DE"),
     )
 
-    fun satz(region: Region): Satz = when (region) {
+    fun sentenceOrRate(region: Region): Satz = when (region) {
         Region.US -> Satz("^TNX", "DX-Y.NYB", false, "^GSPC", listOf("^GSPC", "^NDX", "^RUT"), SEKTOREN_US)
         Region.EURO -> Satz(null, "EURUSD=X", false, "EXSA.DE", listOf("EXSA.DE", "^STOXX50E"), SEKTOREN_EU)
         Region.UK -> Satz(null, "GBPUSD=X", false, "^FTSE", listOf("^FTSE"), emptyMap())
@@ -392,28 +392,28 @@ object Wirkungskette {
     }
 
     // all tickers that the regions' cross-check needs (at most 20 per query, therefore split by region)
-    fun symbole(region: Region): List<String> {
-        val s = satz(region)
+    fun allSymbols(region: Region): List<String> {
+        val s = sentenceOrRate(region)
         return (listOfNotNull(s.rendite, s.waehrung) + s.indizes + s.sektoren.values.flatten()).distinct()
     }
 
     // Contract of the Fed funds futures for the rate in twelve months (eleven as a substitute)
-    fun zinsKontrakte(jahr: Int, monat: Int): List<String> =
-        Zinserwartung.kontrakte(jahr, monat, 14).let { k -> listOfNotNull(k.getOrNull(12), k.getOrNull(11)).map { it.symbol } }
+    fun rateContracts(jahr: Int, monat: Int): List<String> =
+        Zinserwartung.futuresContracts(jahr, monat, 14).let { k -> listOfNotNull(k.getOrNull(12), k.getOrNull(11)).map { it.symbol } }
 
     // Days since 1970 of a price point; two hours offset so that currency candles of the previous evening land on the right day
-    private fun tagVon(t: Long): Long = Math.floorDiv(t + 2 * 3_600_000L, 86_400_000L)
+    private fun dayFrom(t: Long): Long = Math.floorDiv(t + 2 * 3_600_000L, 86_400_000L)
 
     // Close on the day and the close before; null if the day or a previous day is missing
-    fun schluesse(kerzen: List<Candle>?, tag: Long): Pair<Double, Double>? {
+    fun closesAround(kerzen: List<Candle>?, tag: Long): Pair<Double, Double>? {
         val liste = kerzen?.filter { it.close.isFinite() && it.close > 0 } ?: return null
-        val i = liste.indexOfLast { tagVon(it.t) == tag }
+        val i = liste.indexOfLast { dayFrom(it.t) == tag }
         if (i < 0) return null
-        val davor = liste.take(i).lastOrNull { tagVon(it.t) < tag } ?: return null
+        val davor = liste.take(i).lastOrNull { dayFrom(it.t) < tag } ?: return null
         return liste[i].close to davor.close
     }
 
-    private fun prozent(kerzen: List<Candle>?, tag: Long): Double? = schluesse(kerzen, tag)?.let { (a, b) -> (a / b - 1) * 100 }
+    private fun percentOf(kerzen: List<Candle>?, tag: Long): Double? = closesAround(kerzen, tag)?.let { (a, b) -> (a / b - 1) * 100 }
 
     // Thresholds below which a move counts as sideways
     const val SCHWELLE_BP = 2.0
@@ -422,44 +422,44 @@ object Wirkungskette {
     // From this absolute countermove (percent) on, the verdict is no longer PASST but GEMISCHT
     const val SCHWELLE_GEGENLAUF = 0.5
 
-    private fun richtung(r: Rich?): Int = when (r) { Rich.HOEHER -> 1; Rich.TIEFER -> -1; else -> 0 }
+    private fun directionOf(r: Rich?): Int = when (r) { Rich.HOEHER -> 1; Rich.TIEFER -> -1; else -> 0 }
 
-    private fun passt(erwartung: Int, v: Double, schwelle: Double): Boolean? =
+    private fun fitsTo(erwartung: Int, v: Double, schwelle: Double): Boolean? =
         if (erwartung == 0 || abs(v) < schwelle) null else (v > 0) == (erwartung > 0)
 
     // Reaction on the trading day of the statement. kurse: Yahoo tickers to daily closes.
-    fun reaktion(a: Aussage, kurse: Map<String, List<Candle>>): Reaktion {
-        val s = satz(a.region)
+    fun marketReaction(a: Aussage, kurse: Map<String, List<Candle>>): Reaktion {
+        val s = sentenceOrRate(a.region)
         val tag = a.handelstag
         val zeilen = ArrayList<Zeile>()
         s.rendite?.let { sym ->
-            schluesse(kurse[sym], tag)?.let { (c, v) ->
+            closesAround(kurse[sym], tag)?.let { (c, v) ->
                 val bp = (c - v) * 100
-                val e = richtung(a.kette?.rendite)
-                zeilen += Zeile(ZeilenArt.RENDITE, sym, bp, true, e, passt(e, bp, SCHWELLE_BP))
+                val e = directionOf(a.kette?.rendite)
+                zeilen += Zeile(ZeilenArt.RENDITE, sym, bp, true, e, fitsTo(e, bp, SCHWELLE_BP))
             }
         }
         s.waehrung?.let { sym ->
-            prozent(kurse[sym], tag)?.let { p ->
+            percentOf(kurse[sym], tag)?.let { p ->
                 // Dollar per foreign currency (yen, franc, yuan): if the rate falls, the foreign currency strengthens
                 val v = if (s.waehrungInvertiert) -p else p
-                val e = richtung(a.kette?.waehrung)
-                zeilen += Zeile(ZeilenArt.WAEHRUNG, sym, v, false, e, passt(e, v, SCHWELLE_WAEHRUNG))
+                val e = directionOf(a.kette?.waehrung)
+                zeilen += Zeile(ZeilenArt.WAEHRUNG, sym, v, false, e, fitsTo(e, v, SCHWELLE_WAEHRUNG))
             }
         }
-        val vergleich = prozent(kurse[s.vergleich], tag)
-        for (sym in s.indizes) prozent(kurse[sym], tag)?.let { zeilen += Zeile(ZeilenArt.INDEX, sym, it, false, 0, null) }
+        val vergleich = percentOf(kurse[s.vergleich], tag)
+        for (sym in s.indizes) percentOf(kurse[sym], tag)?.let { zeilen += Zeile(ZeilenArt.INDEX, sym, it, false, 0, null) }
         // Sectors: daily change (mean of the tickers), verdict against the benchmark index
         val kette = a.kette
         val sektoren = s.sektoren.mapNotNull { (sektor, symbole) ->
-            val p = symbole.mapNotNull { prozent(kurse[it], tag) }.takeIf { it.isNotEmpty() }?.average() ?: return@mapNotNull null
+            val p = symbole.mapNotNull { percentOf(kurse[it], tag) }.takeIf { it.isNotEmpty() }?.average() ?: return@mapNotNull null
             val e = when {
                 kette == null -> 0
                 sektor in kette.gestuetzt -> 1
                 sektor in kette.belastet -> -1
                 else -> 0
             }
-            Zeile(ZeilenArt.SEKTOR, sektor.name, p, false, e, vergleich?.let { passt(e, p - it, SCHWELLE_SEKTOR) })
+            Zeile(ZeilenArt.SEKTOR, sektor.name, p, false, e, vergleich?.let { fitsTo(e, p - it, SCHWELLE_SEKTOR) })
         }.sortedByDescending { it.aenderung }
         val pruefungen = (zeilen.filter { it.art != ZeilenArt.INDEX } + sektoren).mapNotNull { it.passt }
         val ja = pruefungen.count { it }
@@ -484,9 +484,9 @@ object Wirkungskette {
     }
 
     // Rate path from the futures: first contract with prices on the day of the statement and before
-    fun zinsPfad(kurse: Map<String, List<Candle>>, kontrakte: List<String>, tag: Long): ZinsPfad? {
+    fun ratePath(kurse: Map<String, List<Candle>>, kontrakte: List<String>, tag: Long): ZinsPfad? {
         for (sym in kontrakte) {
-            val (c, v) = schluesse(kurse[sym], tag) ?: continue
+            val (c, v) = closesAround(kurse[sym], tag) ?: continue
             if (c !in 80.0..100.0 || v !in 80.0..100.0) continue
             return ZinsPfad(100 - v, 100 - c)
         }

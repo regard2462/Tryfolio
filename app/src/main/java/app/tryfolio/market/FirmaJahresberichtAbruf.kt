@@ -17,7 +17,7 @@ object JahresberichtAbruf {
         val befund: Jahresbericht.Befund?,
     ) {
         // Address of the document at the SEC
-        val adresse: String get() = SecInsider.archivAdresse(cik, acc, datei)
+        val adresse: String get() = SecInsider.filingArchiveUrl(cik, acc, datei)
     }
 
     @Serializable
@@ -42,45 +42,45 @@ object JahresberichtAbruf {
     private val stand = HashMap<String, Stand>()
     private var gelesen = false
 
-    fun gemerkt(cik: String): Ergebnis? = speicher[cik]?.second
+    fun remembered(cik: String): Ergebnis? = speicher[cik]?.second
 
-    private fun lesenVonDatei(datei: SichereDatei?) {
+    private fun readFromStore(datei: SichereDatei?) {
         if (gelesen || datei == null) return
         gelesen = true
-        val d = runCatching { json.decodeFromString(Datei.serializer(), datei.lesen().decodeToString()) }.getOrNull() ?: return
+        val d = runCatching { json.decodeFromString(Datei.serializer(), datei.readFrom().decodeToString()) }.getOrNull() ?: return
         stand.putAll(d.werte.filterValues { it.lesestand == LESE_STAND })
     }
 
-    private fun schreiben(datei: SichereDatei?) {
+    private fun writeOut(datei: SichereDatei?) {
         if (datei == null) return
         while (stand.size > MAX_WERTE) stand.remove(stand.keys.first())
-        runCatching { datei.schreiben(json.encodeToString(Datei.serializer(), Datei(stand.toMap())).encodeToByteArray()) }
+        runCatching { datei.writeOut(json.encodeToString(Datei.serializer(), Datei(stand.toMap())).encodeToByteArray()) }
     }
 
     // null: no annual report or fetch failed (nothing remembered). heute: current year.
-    suspend fun laden(cik: String, kennung: String, heute: Int, jetzt: Long = System.currentTimeMillis(), datei: SichereDatei? = null): Ergebnis? {
+    suspend fun loadFrom(cik: String, kennung: String, heute: Int, jetzt: Long = System.currentTimeMillis(), datei: SichereDatei? = null): Ergebnis? {
         speicher[cik]?.let { if (jetzt - it.first < GUELTIG_MS) return it.second }
         return sperre.withLock {
             speicher[cik]?.let { if (jetzt - it.first < GUELTIG_MS) return@withLock it.second }
-            lesenVonDatei(datei)
+            readFromStore(datei)
             try {
-                val liste = FirmaSec.anfrage(SecBericht.submissionsAdresse(cik), kennung, max = 6_000_000)
+                val liste = FirmaSec.buildRequest(SecBericht.submissionsUrl(cik), kennung, max = 6_000_000)
                 if (!liste.ok) return@withLock null
                 val text = liste.text.orEmpty()
-                val jb = SecBericht.juengsterJahresbericht(text) ?: return@withLock null
-                val dok = SecBericht.hauptdokument(text, jb.acc) ?: return@withLock null
+                val jb = SecBericht.latestAnnualReport(text) ?: return@withLock null
+                val dok = SecBericht.mainDocument(text, jb.acc) ?: return@withLock null
                 val alt = stand[cik]
                 val befund: Jahresbericht.Befund? = if (alt != null && alt.acc == jb.acc) alt.befund
                 else if (dok.groesse > MAX_DOKUMENT) null
                 else {
-                    val url = SecBericht.archivAdresse(cik, jb.acc, dok.datei)
+                    val url = SecBericht.filingArchiveUrl(cik, jb.acc, dok.datei)
                     val t = try {
-                        FirmaSec.strom(url, kennung) { Jahresbericht.klartext(it) } ?: return@withLock null
+                        FirmaSec.streamOf(url, kennung) { Jahresbericht.toPlainText(it) } ?: return@withLock null
                     } catch (_: Jahresbericht.ZuGross) { null }
-                    t?.let { Jahresbericht.auswerten(it, heute) }
+                    t?.let { Jahresbericht.evaluate(it, heute) }
                 }
                 stand[cik] = Stand(jb.acc, jb.form, jb.eingang, jb.stichtag, dok.datei, LESE_STAND, befund)
-                schreiben(datei)
+                writeOut(datei)
                 val e = Ergebnis(cik, jb.acc, jb.form, jb.eingang, jb.stichtag, dok.datei, befund)
                 speicher[cik] = jetzt to e
                 e

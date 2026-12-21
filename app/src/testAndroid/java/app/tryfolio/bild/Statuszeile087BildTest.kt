@@ -13,7 +13,7 @@ import androidx.compose.ui.unit.dp
 import app.tryfolio.i18n.I18n
 import app.tryfolio.i18n.Runde8bTexte
 import app.tryfolio.data.Lang
-import app.tryfolio.ui.oeffnetWann
+import app.tryfolio.ui.opensWhenText
 import java.time.DayOfWeek
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -24,19 +24,19 @@ import org.junit.Test
  */
 class Statuszeile087BildTest : BildTestBasis() {
 
-    private fun zeilen(l: Lang): List<String> {
+    private fun linesFor(l: Lang): List<String> {
         I18n.lang = l
         return listOf(
-            Runde8bTexte.t("h.heimatZu", "Xetra Frankfurt", oeffnetWann(false, true, DayOfWeek.THURSDAY, "9:00")),
-            Runde8bTexte.t("h.heimatZu", "Xetra Frankfurt", oeffnetWann(false, false, DayOfWeek.THURSDAY, "9:00")),
-            Runde8bTexte.t("h.heimatZu", "Xetra Frankfurt", oeffnetWann(true, false, DayOfWeek.THURSDAY, "9:00")),
-            Runde8bTexte.t("h.boerse", oeffnetWann(false, false, DayOfWeek.WEDNESDAY, "9:30")),
+            Runde8bTexte.t("h.heimatZu", "Xetra Frankfurt", opensWhenText(false, true, DayOfWeek.THURSDAY, "9:00")),
+            Runde8bTexte.t("h.heimatZu", "Xetra Frankfurt", opensWhenText(false, false, DayOfWeek.THURSDAY, "9:00")),
+            Runde8bTexte.t("h.heimatZu", "Xetra Frankfurt", opensWhenText(true, false, DayOfWeek.THURSDAY, "9:00")),
+            Runde8bTexte.t("h.boerse", opensWhenText(false, false, DayOfWeek.WEDNESDAY, "9:30")),
         )
     }
 
     @Test
-    fun statuszeileEinzeilig() {
-        aufnehmen(
+    fun statusRowSingleLine() {
+        capture(
             "statuszeile087", varianten = Varianten.alle.filter { it.fontScale == 1.0f }, breite = 412.dp,
             nachher = { v ->
                 for (i in 0 until 4) {
@@ -47,7 +47,7 @@ class Statuszeile087BildTest : BildTestBasis() {
             },
         ) { v ->
             Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
-                zeilen(v.lang).forEachIndexed { i, t ->
+                linesFor(v.lang).forEachIndexed { i, t ->
                     Text(t, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("zeile$i").padding(top = 2.dp))
                 }
             }

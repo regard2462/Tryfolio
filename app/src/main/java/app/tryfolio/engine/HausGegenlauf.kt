@@ -51,26 +51,26 @@ object HausGegenlauf {
     }
 
     // Rating as direction: +1 buy (also Outperform, Overweight), -1 sell, 0 hold or unknown.
-    fun richtung(nach: String): Int {
-        val s = Analystenbilanz.stufe(nach) ?: return 0
+    fun directionOf(nach: String): Int {
+        val s = Analystenbilanz.levelOf(nach) ?: return 0
         return if (s > 0) 1 else if (s < 0) -1 else 0
     }
 
     // Day as epoch day (UTC)
-    private fun tag(ms: Long): LocalDate = LocalDate.ofEpochDay(Math.floorDiv(ms, TAG))
+    private fun dayOf(ms: Long): LocalDate = LocalDate.ofEpochDay(Math.floorDiv(ms, TAG))
 
     // Last day of the calendar quarter in which the day falls (13F reference dates are quarter ends).
-    fun quartalsende(tag: LocalDate): LocalDate {
+    fun quarterEnd(tag: LocalDate): LocalDate {
         val m = ((tag.monthValue - 1) / 3 + 1) * 3
         return LocalDate.of(tag.year, m, 1).plusMonths(1).minusDays(1)
     }
 
-    fun quartalsende(ms: Long): LocalDate = quartalsende(tag(ms))
+    fun quarterEnd(ms: Long): LocalDate = quarterEnd(dayOf(ms))
 
-    fun folgendes(ende: LocalDate): LocalDate = quartalsende(ende.plusDays(1))
+    fun followingQuarterEnd(ende: LocalDate): LocalDate = quarterEnd(ende.plusDays(1))
 
     // „Q3 2026“ for the reference date, null for an unreadable day
-    fun quartalName(stichtag: String): String? {
+    fun quarterName(stichtag: String): String? {
         val d = runCatching { LocalDate.parse(stichtag.trim()) }.getOrNull() ?: return null
         return "Q" + ((d.monthValue - 1) / 3 + 1) + " " + d.year
     }
@@ -80,14 +80,14 @@ object HausGegenlauf {
 
     // Stance per firm from the ratings: the most recent rating determines the direction; plus the ratings in the window that carry it without a break
     // (newest first). Ratings with an unknown level are skipped. Without a rating in the window or with hold there is no stance.
-    fun haltungen(urteile: List<Analystenbilanz.Urteil>, jetzt: Long, tage: Int = FENSTER_TAGE): List<Haltung> {
+    fun analystStances(urteile: List<Analystenbilanz.Urteil>, jetzt: Long, tage: Int = FENSTER_TAGE): List<Haltung> {
         val ab = jetzt - tage * TAG
         val aus = ArrayList<Haltung>()
         urteile.filter { it.haus.isNotBlank() && it.zeit <= jetzt }.groupBy { it.haus.trim().lowercase() }.values.forEach { liste ->
-            val neu = liste.sortedByDescending { it.zeit }.filter { Analystenbilanz.stufe(it.nach) != null }
-            val r = neu.firstOrNull()?.let { richtung(it.nach) } ?: return@forEach
+            val neu = liste.sortedByDescending { it.zeit }.filter { Analystenbilanz.levelOf(it.nach) != null }
+            val r = neu.firstOrNull()?.let { directionOf(it.nach) } ?: return@forEach
             if (r == 0) return@forEach
-            val lauf = neu.takeWhile { richtung(it.nach) == r }.filter { it.zeit >= ab }
+            val lauf = neu.takeWhile { directionOf(it.nach) == r }.filter { it.zeit >= ab }
             if (lauf.isNotEmpty()) aus += Haltung(lauf.first().haus.trim(), r, lauf)
         }
         return aus
@@ -95,10 +95,10 @@ object HausGegenlauf {
 
     // Split in the comparison period (previous quarter, reference date] or a change that looks like it: the share count changes by more than
     // a factor of 1.8 and the price moves the opposite way, so that the value of the position stays almost the same.
-    fun splitVerdacht(a: Aenderung, splits: List<Long>): Boolean {
+    fun isSplitSuspected(a: Aenderung, splits: List<Long>): Boolean {
         val ende = runCatching { LocalDate.parse(a.stichtag) }.getOrNull() ?: return false
-        val start = quartalsende(ende.minusMonths(3))
-        if (splits.any { val d = tag(it); d > start && d <= ende }) return true
+        val start = quarterEnd(ende.minusMonths(3))
+        if (splits.any { val d = dayOf(it); d > start && d <= ende }) return true
         if (a.vorher <= 0.0 || a.nachher <= 0.0 || a.kurs <= 0.0 || a.kursVorher <= 0.0) return false
         val r = a.nachher / a.vorher
         val p = a.kurs / a.kursVorher
@@ -108,7 +108,7 @@ object HausGegenlauf {
     }
 
     // Does the change go against the direction of the recommendation? kauft: reduction, otherwise increase.
-    internal fun gegenlauf(a: Aenderung, kauft: Boolean): Boolean {
+    internal fun isCounterMove(a: Aenderung, kauft: Boolean): Boolean {
         if (a.vorher <= 0.0 && a.nachher <= 0.0) return false
         if (a.kurs <= 0.0) return false
         val betrag = a.betrag
@@ -123,28 +123,28 @@ object HausGegenlauf {
     }
 
     // Changes from different sources for one firm: one per reference date, EDGAR before Gesamtbild before Yahoo.
-    fun zusammen(bestaende: List<Aenderung>): List<Aenderung> =
+    fun joinTogether(bestaende: List<Aenderung>): List<Aenderung> =
         bestaende.groupBy { it.stichtag }.map { (_, l) -> l.minByOrNull { it.quelle.ordinal }!! }.sortedBy { it.stichtag }
 
     // Cases: per firm with a matching holding at most one, the one with the largest amount. gleich decides whether a holding belongs to a firm
     // (HausListe.gleich). Sorted by amount, the largest first.
-    fun faelle(
+    fun counterMoveCases(
         urteile: List<Analystenbilanz.Urteil>, bestaende: List<Bestand>, jetzt: Long, splits: List<Long> = emptyList(),
-        gleich: (String, String) -> Boolean = HausListe::gleich,
+        gleich: (String, String) -> Boolean = HausListe::isSameAs,
     ): List<Fall> {
         val aus = ArrayList<Fall>()
-        for (h in haltungen(urteile, jetzt)) {
-            val aenderungen = zusammen(bestaende.filter { gleich(h.haus, it.name) }.flatMap { it.aenderungen })
+        for (h in analystStances(urteile, jetzt)) {
+            val aenderungen = joinTogether(bestaende.filter { gleich(h.haus, it.name) }.flatMap { it.aenderungen })
             if (aenderungen.isEmpty()) continue
             val kauft = h.richtung > 0
             var beste: Fall? = null
             for (u in h.einstufungen) {
-                val q = quartalsende(u.zeit)
-                val gilt = setOf(q.toString(), folgendes(q).toString())
+                val q = quarterEnd(u.zeit)
+                val gilt = setOf(q.toString(), followingQuarterEnd(q).toString())
                 for (a in aenderungen) {
-                    val stichtag = runCatching { quartalsende(LocalDate.parse(a.stichtag)) }.getOrNull() ?: continue
+                    val stichtag = runCatching { quarterEnd(LocalDate.parse(a.stichtag)) }.getOrNull() ?: continue
                     if (stichtag.toString() !in gilt) continue
-                    if (splitVerdacht(a, splits) || !gegenlauf(a, kauft)) continue
+                    if (isSplitSuspected(a, splits) || !isCounterMove(a, kauft)) continue
                     val f = Fall(h.haus, kauft, u.nach.trim(), u.zeit, stichtag.toString(), a.prozent, a.betrag, a.quelle)
                     if (beste == null || kotlin.math.abs(f.betrag) > kotlin.math.abs(beste.betrag)) beste = f
                 }
@@ -163,11 +163,11 @@ object HausGegenlauf {
 
     // Changes from consecutive quarters: the previous quarter must be the immediately preceding quarter end. kurs returns the
     // price in dollars on the reference date (0 = unknown). If the holding is missing in both quarters, no change is produced.
-    fun aenderungen(quartale: List<QuartalSumme>, kurs: (String) -> Double): List<Aenderung> {
+    fun changesOf(quartale: List<QuartalSumme>, kurs: (String) -> Double): List<Aenderung> {
         val nach = quartale.associateBy { it.stichtag }
         return quartale.sortedBy { it.stichtag }.mapNotNull { q ->
             val ende = runCatching { LocalDate.parse(q.stichtag) }.getOrNull() ?: return@mapNotNull null
-            val v = nach[quartalsende(ende.minusMonths(3)).toString()] ?: return@mapNotNull null
+            val v = nach[quarterEnd(ende.minusMonths(3)).toString()] ?: return@mapNotNull null
             if (v.stueck <= 0.0 && q.stueck <= 0.0) return@mapNotNull null
             if (v.zeilen <= 0 || q.zeilen <= 0) return@mapNotNull null
             if (minOf(v.zeilen, q.zeilen).toDouble() / maxOf(v.zeilen, q.zeilen) < MIN_ZEILEN_VERHAELTNIS) return@mapNotNull null
@@ -177,14 +177,14 @@ object HausGegenlauf {
 
     // Holder of a list (Yahoo or Gesamtbild) with change in the share count in percent compared with the previous quarter: a change in the quarter of the
     // reference date. wert: value of the position in dollars. Null without share count, value or information.
-    fun ausHalter(name: String, stichtag: Long, stueck: Double, wert: Double, prozent: Double?, quelle: Quelle): Bestand? {
+    fun caseFromHolder(name: String, stichtag: Long, stueck: Double, wert: Double, prozent: Double?, quelle: Quelle): Bestand? {
         if (prozent == null || !prozent.isFinite() || prozent <= -100.0 || stueck <= 0.0 || wert <= 0.0 || stichtag <= 0L) return null
         val vorher = stueck / (1.0 + prozent / 100.0)
-        return Bestand(name, listOf(Aenderung(quartalsende(stichtag).toString(), vorher, stueck, wert / stueck, 0.0, quelle)))
+        return Bestand(name, listOf(Aenderung(quarterEnd(stichtag).toString(), vorher, stueck, wert / stueck, 0.0, quelle)))
     }
 
     // Weight on the scales by number of firms on one side: one firm 0.75, two 1.0, three and more 1.25.
-    fun faktor(anzahl: Int): Double = when {
+    fun factorOf(anzahl: Int): Double = when {
         anzahl <= 0 -> 0.0
         anzahl == 1 -> 0.75
         anzahl == 2 -> 1.0

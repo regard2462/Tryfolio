@@ -10,15 +10,15 @@ class KiForenAbruf(private val reddit: RedditApi, private val arctic: ArcticShif
     // fehlend: forums without response.
     class Stand(val abrufe: List<KiForen.SubAbruf>, val fehlend: List<String>)
 
-    suspend fun laden(id: String, secret: String, jetzt: Long): Stand {
+    suspend fun loadFrom(id: String, secret: String, jetzt: Long): Stand {
         val bis = jetzt - KiForen.TAGE * KiForen.TAG
         val abrufe = ArrayList<KiForen.SubAbruf>()
         var redditAus = id.isBlank()
         for (sub in KiForen.SUBS) {
-            val ueberReddit = if (redditAus) null else reddit.neueBis(sub, bis, id, secret, maxSeiten = SEITEN_REDDIT)
+            val ueberReddit = if (redditAus) null else reddit.fetchNewPostsUntil(sub, bis, id, secret, maxSeiten = SEITEN_REDDIT)
                 ?.let { KiForen.SubAbruf(sub, it.beitraege, !it.vollstaendig) }
             if (ueberReddit == null) redditAus = true
-            val a = ueberReddit ?: arctic.neueste(sub, bis, jetzt, SEITEN_ARCHIV)?.let { KiForen.SubAbruf(sub, it.beitraege, it.gekappt) }
+            val a = ueberReddit ?: arctic.latestNews(sub, bis, jetzt, SEITEN_ARCHIV)?.let { KiForen.SubAbruf(sub, it.beitraege, it.gekappt) }
             if (a != null) abrufe.add(a)
         }
         return Stand(abrufe, KiForen.SUBS.filter { s -> abrufe.none { it.sub == s } })

@@ -32,7 +32,7 @@ object Boersenlinks {
         "SK" to Link("Börse Bratislava", "https://www.bsse.sk/bcpb/en/market-data/statistics/monthly/", "EUR", selbst = true),
         "RW" to Link("Rwanda Stock Exchange", "https://rse.rw/equities-market", "RWF", selbst = true),
         "UZ" to Link("Börse Taschkent", "https://uzse.uz/isu_infos/STK?locale=en", "UZS", selbst = true),
-        // Pages with bot check or block (text only on tap, see Rss.automatischLesen)
+        // Pages with bot check or block (text only on tap, see Rss.isAutoReadable)
         "IS" to Link("Nasdaq Island", "https://www.nasdaq.com/european-market-activity/shares"),
         "CL" to Link("Bolsa de Santiago", "https://www.bolsadesantiago.com/"),
         "KW" to Link("Boursa Kuwait", "https://www.boursakuwait.com.kw/"),
@@ -58,8 +58,8 @@ object Boersenlinks {
 
     // Exchanges with self-fetch: blocked, with a check or without a free interface (BYMA and Bahrain only with a key: Bahrain also self-fetch,
     // Argentina link only). On desktop and iOS there is no built-in browser, there the link opens externally.
-    fun selbstFuer(a2: String): Link? = NACH_LAND[a2]?.takeIf { it.selbst }
+    fun scrapeLinkFor(a2: String): Link? = NACH_LAND[a2]?.takeIf { it.selbst }
 
     // Fetched exchanges need no link (exception Kazakhstan: KASE is fetched, AIX is not)
-    fun fuer(a2: String): Link? = NACH_LAND[a2]
+    fun forItem(a2: String): Link? = NACH_LAND[a2]
 }

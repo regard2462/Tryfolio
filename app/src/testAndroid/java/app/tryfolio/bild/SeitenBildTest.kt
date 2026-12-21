@@ -7,19 +7,19 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import app.tryfolio.ui.AktienfinderScreen
-import app.tryfolio.ui.DepotVerlaufScreen
-import app.tryfolio.ui.ErscheinungsbildScreen
+import app.tryfolio.ui.StockFinderScreen
+import app.tryfolio.ui.PortfolioHistoryScreen
+import app.tryfolio.ui.AppearanceScreen
 import app.tryfolio.ui.HomeScreen
 import app.tryfolio.ui.InstrumentScreen
-import app.tryfolio.ui.MaerkteScreen
+import app.tryfolio.ui.MarketsScreen
 import app.tryfolio.ui.PortfolioTool
-import app.tryfolio.ui.PortfolioToolInhalt
+import app.tryfolio.ui.PortfolioToolContent
 import app.tryfolio.ui.PortfolioToolsList
 import app.tryfolio.ui.ProfileScreen
 import app.tryfolio.ui.TaxScreen
 import app.tryfolio.ui.TradeCalendarView
-import app.tryfolio.ui.rememberKalenderDaten
+import app.tryfolio.ui.rememberCalendarData
 import org.junit.Test
 import java.time.YearMonth
 
@@ -35,63 +35,63 @@ import java.time.YearMonth
  */
 class SeitenBildTest : BildTestBasis() {
 
-    private fun seite(szene: String, hoeheDp: Int, referenz: Boolean = true, mitUrteilen: Boolean = false, vergleichen: Boolean = true, inhalt: @Composable (TestApp) -> Unit) {
-        val app = AppSzenen.erzeugen()
+    private fun pageFor(szene: String, hoeheDp: Int, referenz: Boolean = true, mitUrteilen: Boolean = false, vergleichen: Boolean = true, inhalt: @Composable (TestApp) -> Unit) {
+        val app = AppSzenen.createExport()
         try {
             val befunde = ArrayList<String>()
-            aufnehmen(
+            capture(
                 szene, Varianten.seiten, befunde = befunde, bild = referenz, bildFuer = { it in Varianten.seitenMitBild },
                 toleranz = 0.003f, stabil = true, stabilMs = 4_000, mitUrteilen = mitUrteilen,
             ) { Box(Modifier.height(hoeheDp.dp)) { inhalt(app) } }
-            barrierefreiAbschliessen("Seite_$szene", if (vergleichen) listOf(szene) else emptyList(), befunde, vergleichen)
+            finishAccessibilityRun("Seite_$szene", if (vergleichen) listOf(szene) else emptyList(), befunde, vergleichen)
         } finally {
-            app.schliessen()
+            app.closeIt()
         }
     }
 
     @Test
-    fun startseite() = seite("seite_start", 2400) { HomeScreen(it.state, {}, {}, {}, {}) }
+    fun homePageScene() = pageFor("seite_start", 2400) { HomeScreen(it.state, {}, {}, {}, {}) }
 
     @Test
-    fun cashseite() = seite("seite_cash", 1400) { HomeScreen(it.state, {}, {}, {}, {}, startSeite = 1) }
+    fun cashPageScene() = pageFor("seite_cash", 1400) { HomeScreen(it.state, {}, {}, {}, {}, startSeite = 1) }
 
     @Test
-    fun wertpapierseite() = seite("seite_wertpapier", 3200, referenz = false, vergleichen = false) { InstrumentScreen(it.state, "AAPL", {}, {}) }
+    fun securityPageScene() = pageFor("seite_wertpapier", 3200, referenz = false, vergleichen = false) { InstrumentScreen(it.state, "AAPL", {}, {}) }
 
     @Test
-    fun maerkte() = seite("seite_maerkte", 1500) { MaerkteScreen(it.state, {}, {}, {}) }
+    fun marketsDefault() = pageFor("seite_maerkte", 1500) { MarketsScreen(it.state, {}, {}, {}) }
 
     @Test
-    fun maerkteStimmung() = seite("seite_maerkte_stimmung", 1500) { MaerkteScreen(it.state, {}, {}, {}, startReiter = "STIMMUNG") }
+    fun marketSentimentScene() = pageFor("seite_maerkte_stimmung", 1500) { MarketsScreen(it.state, {}, {}, {}, startReiter = "STIMMUNG") }
 
     @Test
-    fun kalender() = seite("seite_kalender", 1300, referenz = false) { app ->
+    fun fiscalToCalendarMonth() = pageFor("seite_kalender", 1300, referenz = false) { app ->
         val konto by app.state.account.collectAsState()
-        val daten = rememberKalenderDaten(app.state, konto)
+        val daten = rememberCalendarData(app.state, konto)
         TradeCalendarView(daten, YearMonth.of(2025, 12), {}, false, app.state, {})
     }
 
     @Test
-    fun aktienfinder() = seite("seite_aktienfinder", 2200, mitUrteilen = true) { AktienfinderScreen(it.state, {}, {}, {}) }
+    fun stockFinderCard() = pageFor("seite_aktienfinder", 2200, mitUrteilen = true) { StockFinderScreen(it.state, {}, {}, {}) }
 
     @Test
-    fun profilMitEinstellungen() = seite("seite_profil", 2200) { ProfileScreen(it.state, {}) }
+    fun profileWithSettings() = pageFor("seite_profil", 2200) { ProfileScreen(it.state, {}) }
 
     @Test
-    fun erscheinungsbild() = seite("seite_erscheinungsbild", 1600) { ErscheinungsbildScreen(it.state, {}) }
+    fun appearanceScene() = pageFor("seite_erscheinungsbild", 1600) { AppearanceScreen(it.state, {}) }
 
     @Test
-    fun steueruebersicht() = seite("seite_steuer", 1800, referenz = false) { TaxScreen(it.state, {}) }
+    fun taxOverviewScene() = pageFor("seite_steuer", 1800, referenz = false) { TaxScreen(it.state, {}) }
 
     @Test
-    fun depotverlauf() = seite("seite_depotverlauf", 2200, referenz = false) { DepotVerlaufScreen(it.state, {}, {}) }
+    fun portfolioHistoryDefault() = pageFor("seite_depotverlauf", 2200, referenz = false) { PortfolioHistoryScreen(it.state, {}, {}) }
 
     @Test
-    fun werkzeugListe() = seite("seite_werkzeugliste", 1700) { PortfolioToolsList(it.state, onDepotVerlauf = {}, onSeite = {}, onOpen = {}) }
+    fun toolListScene() = pageFor("seite_werkzeugliste", 1700) { PortfolioToolsList(it.state, onDepotVerlauf = {}, onSeite = {}, onOpen = {}) }
 
     @Test
-    fun werkzeugDepotCheck() = seite("seite_werkzeug_check", 2200) { PortfolioToolInhalt(it.state, PortfolioTool.CHECK, {}) }
+    fun portfolioCheckToolScene() = pageFor("seite_werkzeug_check", 2200) { PortfolioToolContent(it.state, PortfolioTool.CHECK, {}) }
 
     @Test
-    fun werkzeugVermoegensaufbau() = seite("seite_werkzeug_sparen", 2200) { PortfolioToolInhalt(it.state, PortfolioTool.WEALTH, {}) }
+    fun wealthBuildingToolScene() = pageFor("seite_werkzeug_sparen", 2200) { PortfolioToolContent(it.state, PortfolioTool.WEALTH, {}) }
 }

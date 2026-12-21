@@ -10,20 +10,20 @@ import org.junit.Test
 class DauerregelnHinweiseTest {
 
     @Test
-    fun hinweisKeineAnlageberatungStehtDeutschUndEnglischInDenTexten() {
-        val texte = DauerregelnHilfe.textLiterale().map { it.text }
+    fun noInvestmentAdviceNoteExistsInGermanAndEnglish() {
+        val texte = DauerregelnHilfe.textFileLiterals().map { it.text }
         assertTrue("Dauerregel verletzt [anlageberatung]: Hinweis 'Keine Anlageberatung' fehlt in den deutschen Texten", texte.any { it.contains("Keine Anlageberatung") })
         assertTrue("Dauerregel verletzt [anlageberatung]: Hinweis 'Not investment advice' fehlt in den englischen Texten", texte.any { it.contains("Not investment advice") })
     }
 
     @Test
-    fun einleitungssatzDerWerkzeuglistenBleibtGestrichen() {
-        val funde = DauerregelnHilfe.textLiterale().filter { it.text == "ptIntro" }.map { it.datei to it.zeile }
+    fun toolListIntroSentenceStaysRemoved() {
+        val funde = DauerregelnHilfe.textFileLiterals().filter { it.text == "ptIntro" }.map { it.datei to it.zeile }
         assertTrue("Dauerregel verletzt [pt-intro]: Der Einleitungssatz ptIntro ist gestrichen, nicht wieder anlegen: $funde", funde.isEmpty())
     }
 
     @Test
-    fun suchtestFindetLiteralInTexteObjekt() {
+    fun scannerFindsLiteralInTextObject() {
         val l = DauerregelnHilfe.lex("object XTexte {\n    val a = \"ptIntro\"\n}\n", "probe.kt").literale
         assertEquals(1, l.size)
         assertEquals("ptIntro", l[0].text)

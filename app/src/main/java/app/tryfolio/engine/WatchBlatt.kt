@@ -8,14 +8,14 @@ import kotlin.math.roundToInt
 object WatchBlatt {
 
     // Active list within the bounds of the existing lists.
-    fun aktiv(gemerkt: Int, listen: Int): Int = gemerkt.coerceIn(0, (listen - 1).coerceAtLeast(0))
+    fun activeOnes(gemerkt: Int, listen: Int): Int = gemerkt.coerceIn(0, (listen - 1).coerceAtLeast(0))
 
     // Pager page for a tab; the „+“ (index == listen) and everything above it is not a page.
-    fun seiteFuerReiter(reiter: Int, listen: Int): Int? = reiter.takeIf { it in 0 until listen }
+    fun pageForTab(reiter: Int, listen: Int): Int? = reiter.takeIf { it in 0 until listen }
 
     // Page on which a swipe gesture ends: from half a page or with enough speed (pixels per second, positive =
     // towards the next page) it snaps onto the neighbouring page, never beyond the ends.
-    fun zielSeite(seite: Int, anteil: Float, tempo: Float, listen: Int, schnell: Float = 600f): Int {
+    fun targetPage(seite: Int, anteil: Float, tempo: Float, listen: Int, schnell: Float = 600f): Int {
         val letzte = (listen - 1).coerceAtLeast(0)
         val pos = seite + anteil
         val ziel = when {

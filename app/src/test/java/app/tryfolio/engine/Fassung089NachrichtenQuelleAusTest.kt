@@ -16,74 +16,74 @@ class Fassung089NachrichtenQuelleAusTest {
     private var ausVorher: Set<String> = emptySet()
 
     @Before
-    fun merken() {
+    fun rememberIt() {
         zugestimmtVorher = Quellenwahl.zugestimmtFlow.value
         ausVorher = Quellenwahl.ausFlow.value
-        Quellenwahl.setzen(emptySet())
+        Quellenwahl.setTo(emptySet())
     }
 
     @After
-    fun zurueck() {
-        Quellenwahl.setzen(emptySet())
-        Quellenwahl.zustimmungSetzen(zugestimmtVorher)
+    fun navigateBack() {
+        Quellenwahl.setTo(emptySet())
+        Quellenwahl.setConsents(zugestimmtVorher)
     }
 
     @Test
-    fun googleNewsBrauchtZustimmung() {
-        assertTrue(Quellenwahl.zustimmungNoetig(g))
+    fun googleNewsNeedsConsent() {
+        assertTrue(Quellenwahl.needsConsent(g))
         assertTrue(Quellenrang.quelle(g)?.schaltbar == true)
     }
 
     @Test
-    fun ohneZustimmungIstDieQuelleAusUndDerHinweisErscheint() {
-        Quellenwahl.zustimmungSetzen(emptySet())
-        assertFalse(Quellenwahl.erlaubt(g))
+    fun sourceOffWithNoticeWithoutConsent() {
+        Quellenwahl.setConsents(emptySet())
+        assertFalse(Quellenwahl.allowed(g))
         assertTrue(g in Quellenwahl.ausFlow.value)
     }
 
     @Test
-    fun mitZustimmungKommenDieSchlagzeilen() {
-        Quellenwahl.zustimmungSetzen(setOf(g))
-        assertTrue(Quellenwahl.erlaubt(g))
+    fun headlinesArriveWithConsent() {
+        Quellenwahl.setConsents(setOf(g))
+        assertTrue(Quellenwahl.allowed(g))
         assertFalse(g in Quellenwahl.ausFlow.value)
     }
 
     @Test
-    fun vomNutzerAbgeschaltetZeigtWiederDenHinweis() {
-        Quellenwahl.zustimmungSetzen(setOf(g))
-        Quellenwahl.setzen(setOf(g))
-        assertFalse(Quellenwahl.erlaubt(g))
+    fun userDisabledShowsNoticeAgain() {
+        Quellenwahl.setConsents(setOf(g))
+        Quellenwahl.setTo(setOf(g))
+        assertFalse(Quellenwahl.allowed(g))
         assertTrue(g in Quellenwahl.ausFlow.value)
     }
 
     // The decision that all places share (Durchbrueche "Neu", bottleneck and tension sheet, countries, IPO, archive):
     // without consent or with the source switched off "abgeschaltet" with a switch, only with an allowed source "nicht geladen".
     @Test
-    fun leerOhneZustimmungHeisstAbgeschaltetNichtNichtGeladen() {
-        Quellenwahl.zustimmungSetzen(emptySet())
-        assertEquals(QuelleLeer.Grund.ABGESCHALTET, QuelleLeer.googleNews())
-        assertTrue(QuelleLeer.googleNewsAus())
+    fun emptyWithoutConsentMeansDisabledNotUnloaded() {
+        Quellenwahl.setConsents(emptySet())
+        assertEquals(QuelleLeer.Grund.ABGESCHALTET, QuelleLeer.googleNewsReason())
+        assertTrue(QuelleLeer.isGoogleNewsOff())
     }
 
     @Test
-    fun leerMitZustimmungHeisstNichtGeladen() {
-        Quellenwahl.zustimmungSetzen(setOf(g))
-        assertEquals(QuelleLeer.Grund.NICHT_GELADEN, QuelleLeer.googleNews())
-        assertFalse(QuelleLeer.googleNewsAus())
+    fun emptyWithConsentMeansNotLoaded() {
+        Quellenwahl.setConsents(setOf(g))
+        assertEquals(QuelleLeer.Grund.NICHT_GELADEN, QuelleLeer.googleNewsReason())
+        assertFalse(QuelleLeer.isGoogleNewsOff())
     }
 
     @Test
-    fun vomNutzerAbgeschaltetHeisstAbgeschaltet() {
-        Quellenwahl.zustimmungSetzen(setOf(g))
-        Quellenwahl.setzen(setOf(g))
-        assertEquals(QuelleLeer.Grund.ABGESCHALTET, QuelleLeer.googleNews())
+    fun userDisabledMeansDisabled() {
+        Quellenwahl.setConsents(setOf(g))
+        Quellenwahl.setTo(setOf(g))
+        assertEquals(QuelleLeer.Grund.ABGESCHALTET, QuelleLeer.googleNewsReason())
     }
 
     @Test
-    fun eineFehlendeQuelleGenuegtFuerAbgeschaltet() {
-        Quellenwahl.zustimmungSetzen(setOf(g))
+    fun oneMissingSourceSufficesForDisabled() {
+        Quellenwahl.setConsents(setOf(g))
         val yahoo = Quellenrang.Q.YAHOO
-        assertEquals(QuelleLeer.Grund.NICHT_GELADEN, QuelleLeer.grund(listOf(g)))
-        assertEquals(QuelleLeer.Grund.ABGESCHALTET, QuelleLeer.grund(listOf(g, yahoo)))
+        assertEquals(QuelleLeer.Grund.NICHT_GELADEN, QuelleLeer.groundFor(listOf(g)))
+        assertEquals(QuelleLeer.Grund.ABGESCHALTET, QuelleLeer.groundFor(listOf(g, yahoo)))
     }
 }

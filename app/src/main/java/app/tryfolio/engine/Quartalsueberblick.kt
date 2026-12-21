@@ -67,7 +67,7 @@ object Quartalsueberblick {
         "jul" to 7, "aug" to 8, "sep" to 9, "oct" to 10, "nov" to 11, "dec" to 12,
     )
 
-    private fun quartalPasst(quartal: String?, quartalsende: String?): Boolean {
+    private fun isQuarterMatch(quartal: String?, quartalsende: String?): Boolean {
         if (quartal.isNullOrBlank() || quartalsende.isNullOrBlank()) return true
         val m = Regex("^([A-Za-z]{3})/(\\d{4})$").matchEntire(quartal.trim()) ?: return true
         val monat = MONATE[m.groupValues[1].lowercase()] ?: return true
@@ -79,9 +79,9 @@ object Quartalsueberblick {
     // Do the expectations from Yahoo belong to this date? Yahoo keeps them for the next date; after the figures
     // they already apply to the following quarter. Matching: not yet reported, quarter agrees, Yahoo date at most
     // TOLERANZ_TAGE from the calendar day, without a Yahoo date a quarter end up to 120 days before the calendar day.
-    fun passt(t: Quartalszahlen.Termin, y: Quartalsblick.Daten): Boolean {
+    fun fitsTo(t: Quartalszahlen.Termin, y: Quartalsblick.Daten): Boolean {
         if (t.eps != null) return false
-        if (!quartalPasst(t.quartal, y.quartalsende)) return false
+        if (!isQuarterMatch(t.quartal, y.quartalsende)) return false
         y.termin?.let { return abs(Math.floorDiv(it, 86_400_000L) - t.tag) <= TOLERANZ_TAGE }
         val ende = y.quartalsende?.let { runCatching { java.time.LocalDate.parse(it).toEpochDay() }.getOrNull() } ?: return false
         return t.tag - ende in 0..120
@@ -89,9 +89,9 @@ object Quartalsueberblick {
 
     const val TOLERANZ_TAGE = 7
 
-    fun erstellen(t: Quartalszahlen.Termin, yAlle: Quartalsblick.Daten?): Ueberblick {
+    fun buildOverview(t: Quartalszahlen.Termin, yAlle: Quartalsblick.Daten?): Ueberblick {
         // Expectations from Yahoo only if they belong to this date; the history always applies
-        val y = yAlle?.takeIf { passt(t, it) }
+        val y = yAlle?.takeIf { fitsTo(t, it) }
         // Calendar first, Yahoo behind it; if the Yahoo range is missing, the values from calendarEvents as a substitute
         val gewinn = ArrayList<Erwartung>()
         if (t.epsErwartet != null || t.epsVorjahr != null) {
@@ -113,10 +113,10 @@ object Quartalsueberblick {
         // Reported quarter according to the Yahoo history, if it belongs to this date: the security page shows the same row,
         // so reported earnings, expectation and deviation come from the same row here (not from two sources)
         val zeile = verlauf.lastOrNull { it.ist != null && it.erwartet != null && it.erwartet != 0.0 }
-            ?.takeIf { t.eps != null && quartalPasst(t.quartal, it.ende) }
+            ?.takeIf { t.eps != null && isQuarterMatch(t.quartal, it.ende) }
         val gemeldet = zeile?.ist ?: t.eps
-        val abweichung = if (zeile != null) Gewinnueberraschung.abweichung(zeile.ist, zeile.erwartet) ?: zeile.abweichung
-        else Gewinnueberraschung.abweichung(gemeldet, t.epsErwartet) ?: t.abweichung
+        val abweichung = if (zeile != null) Gewinnueberraschung.deviationFromEstimate(zeile.ist, zeile.erwartet) ?: zeile.abweichung
+        else Gewinnueberraschung.deviationFromEstimate(gemeldet, t.epsErwartet) ?: t.abweichung
         val revision = y?.let { d -> d.gewinnJetzt?.let { Revision(it, d.gewinnVor30, d.gewinnVor90, d.hoch30, d.runter30) } }
         val punkte = ArrayList<Punkt>()
 
@@ -124,9 +124,9 @@ object Quartalsueberblick {
         val erwartet = zeile?.erwartet ?: gewinn.firstOrNull { it.quelle == Quelle.KALENDER && it.mittel != null }?.mittel
             ?: gewinn.firstOrNull { it.quelle == Quelle.YAHOO && it.mittel != null && it.waehrung == "USD" }?.mittel
         if (gemeldet != null && erwartet != null) {
-            val p = Gewinnueberraschung.abweichung(gemeldet, erwartet) ?: t.abweichung ?: 0.0
+            val p = Gewinnueberraschung.deviationFromEstimate(gemeldet, erwartet) ?: t.abweichung ?: 0.0
             punkte += Punkt(
-                when (Gewinnueberraschung.urteil(p)) {
+                when (Gewinnueberraschung.verdictOf(p)) {
                     Gewinnueberraschung.Urteil.UEBERTROFFEN -> PunktArt.GEMELDET_UEBER
                     Gewinnueberraschung.Urteil.VERFEHLT -> PunktArt.GEMELDET_UNTER
                     Gewinnueberraschung.Urteil.WIE_ERWARTET -> PunktArt.GEMELDET_WIE_ERWARTET
@@ -215,29 +215,29 @@ object Quartalsueberblick {
     // Listing opened on tapping "Zur Aktie". symbol: ticker in the calendar (US listing, for
     // foreign securities often a depositary receipt), name: company name according to the calendar, eigene: symbols from portfolio and
     // watchlist, familie: known other listings of the same stock, katalog: stocks from the app's directory.
-    fun notierung(symbol: String, name: String, eigene: Set<String>, familie: Set<String>, katalog: List<Catalog.Stock>): String {
+    fun listing(symbol: String, name: String, eigene: Set<String>, familie: Set<String>, katalog: List<Catalog.Stock>): String {
         if (symbol in eigene) return symbol
         val verwandte = familie.filter { it != symbol }
         verwandte.filter { it in eigene }.minWithOrNull(VERWANDT)?.let { return it }
         if (katalog.any { it.s == symbol }) return symbol
         verwandte.filter { k -> katalog.any { it.s == k } }.minWithOrNull(VERWANDT)?.let { return it }
         // foreign common stock of the same name, if there is exactly one in the directory
-        val treffer = katalog.filter { it.c.isNotEmpty() && it.c != "US" && it.s.contains('.') && gleicherName(name, it.n) }
+        val treffer = katalog.filter { it.c.isNotEmpty() && it.c != "US" && it.s.contains('.') && isSameName(name, it.n) }
         if (treffer.size == 1) return treffer[0].s
         return symbol
     }
 
     // Firms that rated the stock in the last tage days, newest first and each only once
-    fun haeuser(urteile: List<Analystenbilanz.Urteil>, jetzt: Long, tage: Int = 90, hoechstens: Int = 8): List<String> =
+    fun firmsCard(urteile: List<Analystenbilanz.Urteil>, jetzt: Long, tage: Int = 90, hoechstens: Int = 8): List<String> =
         urteile.filter { it.zeit in (jetzt - tage * 86_400_000L)..jetzt }.sortedByDescending { it.zeit }
             .map { it.haus.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }.take(hoechstens)
 
     // Tickers with a period first, then alphabetical
     private val VERWANDT = compareBy<String> { !it.contains('.') }.thenBy { it }
 
-    // Same company name; namenGleich needs enough letters, so for short names like SAP
+    // Same company name; namesMatch needs enough letters, so for short names like SAP
     // identical stem words count too.
-    private fun gleicherName(name: String, katalogName: String): Boolean =
-        Gleichwerte.namenGleich(name, katalogName) ||
-            (Gleichwerte.stamm(name) == Gleichwerte.stamm(katalogName) && Gleichwerte.stamm(name).isNotEmpty() && !Gleichwerte.incSperre(name, katalogName))
+    private fun isSameName(name: String, katalogName: String): Boolean =
+        Gleichwerte.namesMatch(name, katalogName) ||
+            (Gleichwerte.stemOf(name) == Gleichwerte.stemOf(katalogName) && Gleichwerte.stemOf(name).isNotEmpty() && !Gleichwerte.incConflict(name, katalogName))
 }

@@ -25,7 +25,7 @@ object AusblickStaerke {
     data class Staerke(val stufe: Int, val gemessen: Boolean)
 
     // Lead of the hit rate (share, 0.05 = 5 percentage points) onto the four levels.
-    fun stufe(vorsprung: Double): Int = when {
+    fun levelOf(vorsprung: Double): Int = when {
         !(vorsprung > 0) -> 0
         vorsprung < 0.05 -> 1
         vorsprung < 0.15 -> 2
@@ -35,60 +35,60 @@ object AusblickStaerke {
 
     // Trend review: average lead (hit rate minus base rate) over all time spans of the group „alle“
     // with enough independent cases. Without evidence (no time span evidenced) at most level 2. null without a checked signal.
-    fun ausTendenz(signale: List<TendenzRueckblick.Signal?>): Staerke? {
+    fun strengthFromTendency(signale: List<TendenzRueckblick.Signal?>): Staerke? {
         val z = signale.filterNotNull().filter { it.status == TendenzRueckblick.GEPRUEFT }
             .flatMap { it.gruppen["alle"].orEmpty() }.filter { it.unabhaengig >= MIN_UNABHAENGIG }
         if (z.isEmpty()) return null
-        val s = stufe(z.map { it.treffer - it.grund }.average())
+        val s = levelOf(z.map { it.treffer - it.grund }.average())
         return Staerke(if (z.any { it.belegt }) s else minOf(s, DECKEL), true)
     }
 
     // Warning review: share of the crashes from 20 % that the sign warned of in the year before, minus share of the
     // days with a warning. With fewer than ten crashes at most level 2, with fewer than five no measurement.
-    fun ausWarnung(b: WarnRueckblick.Bilanz?): Staerke? {
+    fun strengthFromWarning(b: WarnRueckblick.Bilanz?): Staerke? {
         if (b == null || b.auswertbar < MIN_EINBRUECHE) return null
-        val s = stufe(b.treffer.toDouble() / b.auswertbar - b.zeitAnteil)
+        val s = levelOf(b.treffer.toDouble() / b.auswertbar - b.zeitAnteil)
         return Staerke(if (b.auswertbar < SICHER_EINBRUECHE) minOf(s, DECKEL) else s, true)
     }
 
     // Own measurement against crashes: hit rate minus base rate (share), with the same limits for the number of cases as
     // in the warning review.
-    fun ausMessung(treffer: Int, von: Int, grund: Double): Staerke? {
+    fun strengthFromMeasurement(treffer: Int, von: Int, grund: Double): Staerke? {
         if (von < MIN_EINBRUECHE) return null
-        val s = stufe(treffer.toDouble() / von - grund)
+        val s = levelOf(treffer.toDouble() / von - grund)
         return Staerke(if (von < SICHER_EINBRUECHE) minOf(s, DECKEL) else s, true)
     }
 
     // Level from the set source weight (at least 1).
-    fun gesetzt(gewicht: Double): Staerke = Staerke((gewicht / GEWICHT_MAX * STUFEN).roundToInt().coerceIn(1, STUFEN), false)
+    fun fixedStrength(gewicht: Double): Staerke = Staerke((gewicht / GEWICHT_MAX * STUFEN).roundToInt().coerceIn(1, STUFEN), false)
 
     // Entry of the outlook (keys as in Ausblickgesamt). Inventories, air passengers and drought from the trend review (drought over
     // all grains), initial claims from the warning review of the S&P 500, the recession probability of the New York Fed
     // against the crashes of the S&P 500 (NyFedMessung), the rest set.
-    fun fuerSignal(
+    fun strengthForSignal(
         schluessel: String, tendenz: TendenzRueckblick.Datei?, warn: WarnRueckblick.Datei?, nyFed: RezessionNyFed.Reihe? = null,
     ): Staerke {
         val gemessen = when (schluessel) {
-            Fruehindikatoren.DUERRE -> ausTendenz(tendenz?.signale.orEmpty().filterKeys { it.startsWith(Fruehindikatoren.DUERRE + ":") }.values.toList())
+            Fruehindikatoren.DUERRE -> strengthFromTendency(tendenz?.signale.orEmpty().filterKeys { it.startsWith(Fruehindikatoren.DUERRE + ":") }.values.toList())
             Fruehindikatoren.ROHOEL, Fruehindikatoren.CUSHING, Fruehindikatoren.BENZIN, Fruehindikatoren.DESTILLAT, Fruehindikatoren.GAS_US,
             Fruehindikatoren.GAS_EU, Fruehindikatoren.FLUGGAESTE ->
-                ausTendenz(listOf(tendenz?.signale?.get(schluessel)))
-            Fruehindikatoren.ERSTANTRAEGE -> ausWarnung(WarnRueckblick.bilanz(warn, INDEX, WarnRueckblick.ERSTANTRAEGE))
+                strengthFromTendency(listOf(tendenz?.signale?.get(schluessel)))
+            Fruehindikatoren.ERSTANTRAEGE -> strengthFromWarning(WarnRueckblick.balanceOf(warn, INDEX, WarnRueckblick.ERSTANTRAEGE))
             NyFedMessung.SCHLUESSEL ->
-                nyFed?.let { NyFedMessung.einbrueche(it, NyFedMessung.hochs(warn, INDEX)) }?.let { ausMessung(it.treffer, it.von, it.grund) }
+                nyFed?.let { NyFedMessung.marketDrawdowns(it, NyFedMessung.runningHighs(warn, INDEX)) }?.let { strengthFromMeasurement(it.treffer, it.von, it.grund) }
             else -> null
         }
-        return gemessen ?: gesetzt(Ausblickgesamt.quelle(schluessel).basis)
+        return gemessen ?: fixedStrength(Ausblickgesamt.quelle(schluessel).basis)
     }
 
     // Bubble signs (keys from Blasen): warning review of the S&P 500, the trend row is called „hitze“ there.
-    fun fuerBlase(schluessel: String, warn: WarnRueckblick.Datei?): Staerke {
+    fun strengthForBubble(schluessel: String, warn: WarnRueckblick.Datei?): Staerke {
         val id = when (schluessel) {
             Blasen.CAPE, Blasen.KGV, Blasen.BUFFETT, Blasen.PRAEMIE, Blasen.MARGIN -> schluessel
             Blasen.TREND -> WarnRueckblick.HITZE
             else -> null
         }
-        return id?.let { ausWarnung(WarnRueckblick.bilanz(warn, INDEX, it)) } ?: gesetzt(Ausblickgesamt.quelle(schluessel).basis)
+        return id?.let { strengthFromWarning(WarnRueckblick.balanceOf(warn, INDEX, it)) } ?: fixedStrength(Ausblickgesamt.quelle(schluessel).basis)
     }
 
     private const val INDEX = "sp500"

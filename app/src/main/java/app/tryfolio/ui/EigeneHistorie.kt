@@ -34,27 +34,27 @@ internal sealed interface EigeneHistorie {
 }
 
 // Loading path of the history; the screenshot tests set a substitute without network
-internal var eigeneHistorieLader: suspend (AppState, List<ValuedPosition>) -> EigeneHistorie = { s, p -> eigeneHistorieLaden(s, p) }
+internal var eigeneHistorieLader: suspend (AppState, List<ValuedPosition>) -> EigeneHistorie = { s, p -> loadOwnHistory(s, p) }
 
 // Loads the prices of the holding (the largest securities, as in the strategy test) and forms the monthly returns of the mix.
-internal suspend fun eigeneHistorieLaden(state: AppState, positionen: List<ValuedPosition>): EigeneHistorie {
-    val mischung = btDepotMischung(positionen) ?: return EigeneHistorie.Fehlt
+internal suspend fun loadOwnHistory(state: AppState, positionen: List<ValuedPosition>): EigeneHistorie {
+    val mischung = btPortfolioMix(positionen) ?: return EigeneHistorie.Fehlt
     val reihen = BacktestZustand.reihen
     val fehlend = mischung.posten.map { it.symbol }.filter { it !in reihen }
     if (fehlend.isNotEmpty()) {
-        val geladen = coroutineScope { fehlend.chunked(6).flatMap { g -> g.map { s -> async { s to btLaden(state, s) } }.awaitAll() } }
+        val geladen = coroutineScope { fehlend.chunked(6).flatMap { g -> g.map { s -> async { s to btLoadSeries(state, s) } }.awaitAll() } }
         geladen.forEach { (s, r) -> if (r.kurse.size >= 2) reihen[s] = r }
     }
     val posten = mischung.posten.filter { it.prozent > 0 && reihen[it.symbol] != null }
     if (posten.isEmpty()) return EigeneHistorie.Fehlt
-    return historieAusKursen(posten.map { reihen.getValue(it.symbol).kurse }, posten.map { it.prozent })
+    return historyFromPrices(posten.map { reihen.getValue(it.symbol).kurse }, posten.map { it.prozent })
 }
 
 // Pure calculation: index of the mix over the common period, from it the monthly returns
-internal fun historieAusKursen(kurse: List<List<Pair<Long, Double>>>, gewichte: List<Double>): EigeneHistorie {
-    val e = PortfolioBacktest.rechnen(PortfolioBacktest.Eingabe(kurse, gewichte, PortfolioBacktest.Regel(PortfolioBacktest.Takt.JAEHRLICH)))
+internal fun historyFromPrices(kurse: List<List<Pair<Long, Double>>>, gewichte: List<Double>): EigeneHistorie {
+    val e = PortfolioBacktest.calculateIt(PortfolioBacktest.Eingabe(kurse, gewichte, PortfolioBacktest.Regel(PortfolioBacktest.Takt.JAEHRLICH)))
         ?: return EigeneHistorie.Kurz(0)
-    val r = PortfolioTools.monatsrenditen(e.index)
+    val r = PortfolioTools.monthlyReturns(e.index)
     if (r.size < PortfolioTools.MIN_HISTORIE_MONATE) return EigeneHistorie.Kurz(r.size)
     return EigeneHistorie.Da(r, e.index.first().first, e.index.last().first)
 }

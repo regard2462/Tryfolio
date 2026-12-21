@@ -10,21 +10,21 @@ import org.junit.Test
 class DauerregelnWortwahlTest {
 
     @Test
-    fun keineFloskelnInTexten() {
-        val funde = DauerregelnHilfe.fundeIn(DauerregelnHilfe.textLiterale()) { DauerregelnHilfe.hatFloskel(it.text) }
-        DauerregelnHilfe.pruefe("floskel", "Keine Floskeln wie schlicht, tatsaechlich, eigentlich, im Kern, bemerkenswert, entscheidend ist", funde)
+    fun noStockPhrasesInTexts() {
+        val funde = DauerregelnHilfe.findingsIn(DauerregelnHilfe.textFileLiterals()) { DauerregelnHilfe.hasStockPhrase(it.text) }
+        DauerregelnHilfe.checkIt("floskel", "Keine Floskeln wie schlicht, tatsaechlich, eigentlich, im Kern, bemerkenswert, entscheidend ist", funde)
     }
 
     @Test
-    fun keinNichtXSondernYInTexten() {
-        val funde = DauerregelnHilfe.fundeIn(DauerregelnHilfe.textLiterale()) { DauerregelnHilfe.hatNichtSondern(it.text) }
-        DauerregelnHilfe.pruefe("nicht-sondern", "Nicht die Figur nicht X, sondern Y (hoechstens einmal bei echter Verwechslung)", funde)
+    fun noNotXButYInTexts() {
+        val funde = DauerregelnHilfe.findingsIn(DauerregelnHilfe.textFileLiterals()) { DauerregelnHilfe.hasNotButPattern(it.text) }
+        DauerregelnHilfe.checkIt("nicht-sondern", "Nicht die Figur nicht X, sondern Y (hoechstens einmal bei echter Verwechslung)", funde)
     }
 
     @Test
-    fun keineAbgeloestenOderErfundenenBegriffe() {
-        val funde = DauerregelnHilfe.fundeIn(DauerregelnHilfe.textLiterale()) { DauerregelnHilfe.hatAbgeloestenBegriff(it.text) }
-        DauerregelnHilfe.pruefe(
+    fun noRetiredOrInventedTerms() {
+        val funde = DauerregelnHilfe.findingsIn(DauerregelnHilfe.textFileLiterals()) { DauerregelnHilfe.hasRetiredTerm(it.text) }
+        DauerregelnHilfe.checkIt(
             "begriffe",
             "Keine eingedeutschten oder erfundenen Begriffe (Schneller Wachser, Burggraben, bullisch, Stillhalter), kein Fehlalarm, unwahrscheinlicher statt weniger wahrscheinlich",
             funde,
@@ -32,22 +32,22 @@ class DauerregelnWortwahlTest {
     }
 
     @Test
-    fun keinePersonalFinanceBegriffe() {
-        val funde = DauerregelnHilfe.fundeIn(DauerregelnHilfe.anzeigeLiterale()) { DauerregelnHilfe.hatPersonalFinance(it.text) }
-        DauerregelnHilfe.pruefe("personal-finance", "Kein Haushaltsbuch, keine Ausgabenkategorien, keine Ausgabenverwaltung in der App", funde)
+    fun noPersonalFinanceTerms() {
+        val funde = DauerregelnHilfe.findingsIn(DauerregelnHilfe.displayLiterals()) { DauerregelnHilfe.hasPersonalFinanceTerm(it.text) }
+        DauerregelnHilfe.checkIt("personal-finance", "Kein Haushaltsbuch, keine Ausgabenkategorien, keine Ausgabenverwaltung in der App", funde)
     }
 
     @Test
-    fun suchtestErkenntWendungenUndLaesstNormalesStehen() {
-        assertTrue(DauerregelnHilfe.hatFloskel("Das ist schlicht falsch"))
-        assertTrue(DauerregelnHilfe.hatFloskel("Tatsächlich zugeflossen"))
-        assertFalse(DauerregelnHilfe.hatFloskel("Zahlen und Fachbegriffe"))
-        assertTrue(DauerregelnHilfe.hatNichtSondern("Das ist nicht rot, sondern gruen"))
-        assertFalse(DauerregelnHilfe.hatNichtSondern("Nicht jeder Wert. Sondern nur dieser"))
-        assertTrue(DauerregelnHilfe.hatAbgeloestenBegriff("Schneller Wachser"))
-        assertTrue(DauerregelnHilfe.hatAbgeloestenBegriff("bullisch"))
-        assertFalse(DauerregelnHilfe.hatAbgeloestenBegriff("Fast Grower"))
-        assertTrue(DauerregelnHilfe.hatPersonalFinance("Mein Haushaltsbuch"))
-        assertFalse(DauerregelnHilfe.hatPersonalFinance("Haushaltsrechner"))
+    fun scannerDetectsPhrasesAndKeepsNormalText() {
+        assertTrue(DauerregelnHilfe.hasStockPhrase("Das ist schlicht falsch"))
+        assertTrue(DauerregelnHilfe.hasStockPhrase("Tatsächlich zugeflossen"))
+        assertFalse(DauerregelnHilfe.hasStockPhrase("Zahlen und Fachbegriffe"))
+        assertTrue(DauerregelnHilfe.hasNotButPattern("Das ist nicht rot, sondern gruen"))
+        assertFalse(DauerregelnHilfe.hasNotButPattern("Nicht jeder Wert. Sondern nur dieser"))
+        assertTrue(DauerregelnHilfe.hasRetiredTerm("Schneller Wachser"))
+        assertTrue(DauerregelnHilfe.hasRetiredTerm("bullisch"))
+        assertFalse(DauerregelnHilfe.hasRetiredTerm("Fast Grower"))
+        assertTrue(DauerregelnHilfe.hasPersonalFinanceTerm("Mein Haushaltsbuch"))
+        assertFalse(DauerregelnHilfe.hasPersonalFinanceTerm("Haushaltsrechner"))
     }
 }

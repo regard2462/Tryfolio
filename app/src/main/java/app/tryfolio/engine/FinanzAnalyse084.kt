@@ -25,10 +25,10 @@ object FinanzAnalyse084 {
     // financial leverage = total assets / equity
     // ROE = net margin * asset turnover * financial leverage (in %)
     // Years with missing values, revenue <= 0, total assets <= 0 or equity <= 0 are skipped.
-    fun dupont(jahre: List<Qualitaet.Jahr>, maxJahre: Int = 5): List<DupontJahr> {
+    fun dupontYears(jahre: List<Qualitaet.Jahr>, maxJahre: Int = 5): List<DupontJahr> {
         if (jahre.isEmpty() || maxJahre <= 0) return emptyList()
         // balance sheet items in the unit of revenue (as with Piotroski and Altman), also for remembered years
-        return Qualitaet.einheitBereinigt(jahre)
+        return Qualitaet.unitCorrected(jahre)
             .sortedBy { it.ende }
             .mapNotNull { j ->
                 val umsatz = j.umsatz?.takeIf { it.isFinite() && it > 0.0 } ?: return@mapNotNull null
@@ -49,7 +49,7 @@ object FinanzAnalyse084 {
     }
 
     // fallback from the company profile when no annual financial statements are loaded.
-    fun dupontAusProfil(p: MarketApi.Profile): List<DupontJahr> {
+    fun dupontFromProfile(p: MarketApi.Profile): List<DupontJahr> {
         val letzte = p.yearly.lastOrNull() ?: return emptyList()
         val umsatz = letzte.revenue.takeIf { it.isFinite() && it > 0.0 } ?: return emptyList()
         val gewinn = letzte.earnings.takeIf { it.isFinite() } ?: return emptyList()
@@ -60,7 +60,7 @@ object FinanzAnalyse084 {
         val marge = gewinn / umsatz * 100.0
         val umschlag = umsatz / bilanzsumme
         val hebel = bilanzsumme / eigenkapital
-        val roe = RoeEinheitlich.ausAbschluss(gewinn, eigenkapital) ?: (marge * umschlag * hebel)
+        val roe = RoeEinheitlich.roeFromStatement(gewinn, eigenkapital) ?: (marge * umschlag * hebel)
         if (!marge.isFinite() || !umschlag.isFinite() || !hebel.isFinite() || !roe.isFinite()) return emptyList()
         val jahrText = letzte.label.trim().take(4).ifBlank { letzte.label }
         return listOf(DupontJahr(jahrText, letzte.label, marge, umschlag, hebel, roe))
@@ -72,21 +72,21 @@ object FinanzAnalyse084 {
 
     // share of the reference value in percent (e.g. % of revenue or % of total assets).
     // null if the reference value is missing or not positive.
-    fun commonSizeProzent(wert: Double?, bezug: Double?): Double? {
+    fun commonSizePercent(wert: Double?, bezug: Double?): Double? {
         if (wert == null || bezug == null || !wert.isFinite() || !bezug.isFinite() || bezug <= 0.0) return null
         val erg = wert / bezug * 100.0
         return erg.takeIf { it.isFinite() }
     }
 
     // change from the previous year in percent. null for a non-positive previous-year value, since no meaningful sign arises otherwise.
-    fun yoyProzent(aktuell: Double?, vorher: Double?): Double? {
+    fun yoyPercent(aktuell: Double?, vorher: Double?): Double? {
         if (aktuell == null || vorher == null || !aktuell.isFinite() || !vorher.isFinite() || vorher <= 0.0) return null
         val erg = (aktuell - vorher) / vorher * 100.0
         return erg.takeIf { it.isFinite() }
     }
 
     // comparison period for YoY: for years the previous year, for quarters if possible the same quarter of the previous year.
-    fun vorjahrPeriode(periods: List<MarketApi.FinPeriod>, quarterly: Boolean): MarketApi.FinPeriod? {
+    fun previousYearPeriod(periods: List<MarketApi.FinPeriod>, quarterly: Boolean): MarketApi.FinPeriod? {
         if (periods.size < 2) return null
         if (!quarterly) return periods[periods.lastIndex - 1]
         val latest = periods.last()

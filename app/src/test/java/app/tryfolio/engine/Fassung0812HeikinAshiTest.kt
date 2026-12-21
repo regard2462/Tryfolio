@@ -16,7 +16,7 @@ class Fassung0812HeikinAshiTest {
         Candle(3, 8.0, 14.0, 8.0, 13.0, 400.0),
     )
 
-    @Test fun rechnungStimmtKerzeFuerKerze() {
+    @Test fun calculationMatchesCandleByCandle() {
         val ha = Indikatoren.heikinAshi(k)
         assertEquals(4, ha.size)
         // 0: close 10.5; open (10+11)/2 = 10.5
@@ -33,7 +33,7 @@ class Fassung0812HeikinAshiTest {
         assertEquals(14.0, ha[3].high, 1e-9); assertEquals(8.0, ha[3].low, 1e-9)
     }
 
-    @Test fun hochUndTiefUmschliessenKoerperAuchOhneEchtesHoch() {
+    @Test fun highAndLowEncloseBodyEvenWithoutRealHigh() {
         // open of the HA candle lies above the real high: the HA high follows it
         val reihe = listOf(Candle(0, 100.0, 101.0, 99.0, 100.0), Candle(1, 80.0, 81.0, 79.0, 80.0))
         val ha = Indikatoren.heikinAshi(reihe)
@@ -42,7 +42,7 @@ class Fassung0812HeikinAshiTest {
         assertTrue(ha.all { it.high >= maxOf(it.open, it.close) && it.low <= minOf(it.open, it.close) })
     }
 
-    @Test fun zeitUndMengeBleiben() {
+    @Test fun timeAndVolumeRemain() {
         val ha = Indikatoren.heikinAshi(k)
         assertEquals(k.map { it.t }, ha.map { it.t })
         assertEquals(k.map { it.volume }, ha.map { it.volume })

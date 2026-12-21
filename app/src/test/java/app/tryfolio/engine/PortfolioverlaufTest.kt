@@ -16,14 +16,14 @@ class PortfolioverlaufTest {
 
     private val d0 = 20_000L
     private fun ms(d: Long) = Portfolioverlauf.ms(d)
-    private fun kerzen(vararg p: Pair<Long, Double>) = p.map { (d, c) -> Candle(ms(d), c, c, c, c) }
+    private fun candlesFor(vararg p: Pair<Long, Double>) = p.map { (d, c) -> Candle(ms(d), c, c, c, c) }
 
     @Test
-    fun kongressZeitgewichtet() {
+    fun congressTimeWeighted() {
         val kurse = mapOf(
-            "A" to kerzen(d0 to 10.0, d0 + 1 to 11.0, d0 + 2 to 12.0, d0 + 3 to 12.0),
-            "B" to kerzen(d0 to 20.0, d0 + 1 to 20.0, d0 + 2 to 10.0, d0 + 3 to 10.0),
-            "C" to kerzen(d0 to 5.0, d0 + 3 to 5.0),
+            "A" to candlesFor(d0 to 10.0, d0 + 1 to 11.0, d0 + 2 to 12.0, d0 + 3 to 12.0),
+            "B" to candlesFor(d0 to 20.0, d0 + 1 to 20.0, d0 + 2 to 10.0, d0 + 3 to 10.0),
+            "C" to candlesFor(d0 to 5.0, d0 + 3 to 5.0),
         )
         val handel = listOf(
             Handel(ms(d0), "A", "A Inc", kauf = true, betrag = 100.0, ganz = false, option = false),
@@ -32,7 +32,7 @@ class PortfolioverlaufTest {
             Handel(ms(d0 + 2), "C", "C Inc", kauf = false, betrag = 50.0, ganz = true, option = false),
             Handel(ms(d0 + 1), "D", "ohne Kurs", kauf = true, betrag = 50.0, ganz = false, option = true),
         )
-        val v = Portfolioverlauf.kongress(handel, kurse, ms(d0 + 3))
+        val v = Portfolioverlauf.congressOf(handel, kurse, ms(d0 + 3))
         assertNotNull(v)
         v!!
         assertEquals(4, v.reihe.size)
@@ -49,75 +49,75 @@ class PortfolioverlaufTest {
     }
 
     @Test
-    fun kongressOhneKaeufe() {
-        val kurse = mapOf("A" to kerzen(d0 to 10.0, d0 + 1 to 11.0))
-        val v = Portfolioverlauf.kongress(listOf(Handel(ms(d0), "A", "A", false, 100.0, true, false)), kurse, ms(d0 + 1))
+    fun congressWithoutPurchases() {
+        val kurse = mapOf("A" to candlesFor(d0 to 10.0, d0 + 1 to 11.0))
+        val v = Portfolioverlauf.congressOf(listOf(Handel(ms(d0), "A", "A", false, 100.0, true, false)), kurse, ms(d0 + 1))
         assertTrue(v!!.reihe.isEmpty())
     }
 
     @Test
-    fun waehrungMitTageskurs() {
+    fun currencyWithDailyRate() {
         val usd = listOf(ms(d0) to 100.0, ms(d0 + 1) to 110.0)
-        val fx = kerzen(d0 to 1.0, d0 + 1 to 1.1)
-        val eur = Portfolioverlauf.umrechnen(usd, Waehrung.USD, Waehrung.EUR, fx)
+        val fx = candlesFor(d0 to 1.0, d0 + 1 to 1.1)
+        val eur = Portfolioverlauf.convertAmount(usd, Waehrung.USD, Waehrung.EUR, fx)
         assertEquals(100.0, eur[0].second, 1e-9)
         assertEquals(100.0, eur[1].second, 1e-9)
-        val zurueck = Portfolioverlauf.umrechnen(eur, Waehrung.EUR, Waehrung.USD, fx)
+        val zurueck = Portfolioverlauf.convertAmount(eur, Waehrung.EUR, Waehrung.USD, fx)
         assertEquals(110.0, zurueck[1].second, 1e-9)
         // unchanged without prices
-        assertEquals(usd, Portfolioverlauf.umrechnen(usd, Waehrung.USD, Waehrung.EUR, emptyList()))
+        assertEquals(usd, Portfolioverlauf.convertAmount(usd, Waehrung.USD, Waehrung.EUR, emptyList()))
     }
 
     @Test
-    fun tagespunkteAusTageskursen() {
-        val k = kerzen(*(0L until 30L).map { (d0 + it) to (100.0 + it) }.toTypedArray())
-        val r = Portfolioverlauf.ausKursen(k)
+    fun dayPointsFromDailyPrices() {
+        val k = candlesFor(*(0L until 30L).map { (d0 + it) to (100.0 + it) }.toTypedArray())
+        val r = Portfolioverlauf.seriesFromPrices(k)
         // every trading day one point
         assertEquals((0L until 30L).map { ms(d0 + it) }, r.map { it.first })
         assertEquals(129.0, r.last().second, 1e-9)
     }
 
     @Test
-    fun fensterBeginntBeiHundert() {
+    fun windowStartsAtHundred() {
         val r = listOf(ms(d0) to 50.0, ms(d0 + 10) to 100.0, ms(d0 + 20) to 150.0)
-        val f = Portfolioverlauf.fenster(r, ms(d0 + 5))
+        val f = Portfolioverlauf.windowOf(r, ms(d0 + 5))
         assertEquals(listOf(ms(d0 + 5) to 100.0, ms(d0 + 10) to 200.0, ms(d0 + 20) to 300.0), f)
         // period before the series: from its start
-        assertEquals(100.0, Portfolioverlauf.fenster(r, ms(d0 - 100)).first().second, 1e-9)
+        assertEquals(100.0, Portfolioverlauf.windowOf(r, ms(d0 - 100)).first().second, 1e-9)
     }
 
     @Test
-    fun kennzahlenAusReihe() {
+    fun metricsFromSeries() {
         val r = listOf(ms(d0) to 100.0, ms(d0 + 200) to 120.0, ms(d0 + 400) to 90.0, ms(d0 + 730) to 135.0)
-        val k = Portfolioverlauf.kennzahlen(r)!!
+        val k = Portfolioverlauf.metricsFor(r)!!
         assertEquals(0.35, k.gesamt, 1e-9)
         assertEquals(-0.25, k.maxVerlust, 1e-9)
         assertEquals(1.35.pow(365.25 / 730) - 1, k.proJahr!!, 1e-9)
         assertNull(k.schwankung)
         // no annual return below one year
-        assertNull(Portfolioverlauf.kennzahlen(listOf(ms(d0) to 100.0, ms(d0 + 100) to 110.0))!!.proJahr)
+        assertNull(Portfolioverlauf.metricsFor(listOf(ms(d0) to 100.0, ms(d0 + 100) to 110.0))!!.proJahr)
     }
 
     @Test
-    fun fortschreibenMitGroesstenPositionen() {
+    fun rollForwardWithLargestPositions() {
         val reihe = listOf(ms(d0) to 100.0, ms(d0 + 30) to 110.0)
         val kurse = mapOf(
-            "A" to kerzen(d0 to 10.0, d0 + 30 to 10.0, d0 + 37 to 20.0),
-            "B" to kerzen(d0 to 10.0, d0 + 30 to 10.0, d0 + 37 to 10.0),
+            "A" to candlesFor(d0 to 10.0, d0 + 30 to 10.0, d0 + 37 to 20.0),
+            "B" to candlesFor(d0 to 10.0, d0 + 30 to 10.0, d0 + 37 to 10.0),
         )
-        val f = Portfolioverlauf.fortschreiben(reihe, ms(d0), listOf("A" to 0.5, "B" to 0.5), kurse)
+        val f = Portfolioverlauf.rollForward(reihe, ms(d0), listOf("A" to 0.5, "B" to 0.5), kurse)
         assertEquals(3, f.size)
         assertEquals(165.0, f.last().second, 1e-9)
         // without prices the series stays
-        assertEquals(reihe, Portfolioverlauf.fortschreiben(reihe, ms(d0), listOf("X" to 1.0), emptyMap()))
+        assertEquals(reihe, Portfolioverlauf.rollForward(reihe, ms(d0), listOf("X" to 1.0), emptyMap()))
     }
 
     // Bundled history file: all investors, gapless quarters, series matching the reporting dates.
     @Test
-    fun mitgelieferteVerlaeufe() {
+    fun bundledHistories() {
         fun asset(name: String) = listOf("src/main/assets/$name", "../app/src/main/assets/$name").map { java.io.File(it) }.first { it.exists() }.readText()
-        val d = Portfolioverlauf.lesen(asset("copytrading/verlauf.json"))
-        val investoren = app.tryfolio.market.Investoren.lesen(asset("copytrading/investoren.json"))
+        val d = Portfolioverlauf.readFrom(asset("copytrading/verlauf.json"))
+        val investoren = app.tryfolio.market.Investoren.readFrom(asset("copytrading/investoren.json"))
         // Without history: investors whose filings cover less than half with prices in some quarter (watsa, soros,
         // renaissance, citadel, tudor, gamco), plus those without a gapless sequence of quarters (norges reports only half-yearly,
         // thiel and scion have empty or missing quarters). Built with tools/sec/verlauf_bauen.py.
@@ -149,22 +149,22 @@ class PortfolioverlaufTest {
     }
 
     @Test
-    fun dateiLesenUndMarken() {
+    fun readFileAndMarks() {
         val text = """{"stand":"2026-10-14","quelle":"x","investoren":{"buffett":{"quartale":[
             {"stichtag":"2026-03-31","eingereicht":"2026-05-15","wertUsd":1.0e11,"positionen":40,"abgedeckt":0.99,"bewegungen":[]},
             {"stichtag":"2026-06-30","eingereicht":"2026-08-14","wertUsd":1.1e11,"positionen":41,"abgedeckt":0.98,
              "bewegungen":[["AAPL","Apple Inc.","mehr",3.2,1.5e9],["HPQ","HP Inc.","raus",-100.0,-8.0e8],["OXY","Occidental","neu",100.0,2.0e8]]}],
             "woche":{"t":["2026-03-31","2026-04-03","2026-10-09"],"usd":[100.0,101.5,108.2],"eur":[100.0,100.9,104.0]}}}}"""
-        val d = Portfolioverlauf.lesen(text)
+        val d = Portfolioverlauf.readFrom(text)
         assertEquals(Portfolioverlauf.iso("2026-10-14"), d.stand)
         val inv = d.investoren.getValue("buffett")
         assertEquals(2, inv.quartale.size)
         assertEquals(3, inv.usd.size)
-        assertEquals(104.0, inv.reihe(Waehrung.EUR).last().second, 1e-9)
-        val marken = Portfolioverlauf.quartalsMarken(inv) { _, b, kauf -> (if (kauf) "K:" else "V:") + b.joinToString(",") { it.kuerzel } }
+        assertEquals(104.0, inv.seriesOf(Waehrung.EUR).last().second, 1e-9)
+        val marken = Portfolioverlauf.quarterMarks(inv) { _, b, kauf -> (if (kauf) "K:" else "V:") + b.joinToString(",") { it.kuerzel } }
         assertEquals(listOf("K:AAPL,OXY", "V:HPQ"), marken.map { it.second })
         assertTrue(marken.all { it.first == Portfolioverlauf.iso("2026-06-30") })
         // broken file
-        assertTrue(Portfolioverlauf.lesen("{").investoren.isEmpty())
+        assertTrue(Portfolioverlauf.readFrom("{").investoren.isEmpty())
     }
 }

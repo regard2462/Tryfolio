@@ -61,14 +61,14 @@ object Marktphase {
         // Without a bear market in the series there is no low before the rise: then the lowest end of the series counts
         val tiefBezug = if (art == Art.BULLE && !baerGesehen) kurse.minOf { it.second } else if (art == Art.BULLE) tiefVorher.second else tief.second
         val vomTief = (letzter / tiefBezug - 1) * 100
-        fun schnitt(n: Int, bis: Int) = if (bis + 1 >= n) kurse.subList(bis + 1 - n, bis + 1).sumOf { it.second } / n else null
-        val zur200 = schnitt(200, kurse.lastIndex)?.let { (letzter / it - 1) * 100 }
+        fun averageFor(n: Int, bis: Int) = if (bis + 1 >= n) kurse.subList(bis + 1 - n, bis + 1).sumOf { it.second } / n else null
+        val zur200 = averageFor(200, kurse.lastIndex)?.let { (letzter / it - 1) * 100 }
         // Last crossing of the 50-day and 200-day lines
         var golden: Boolean? = null
         var kreuz: Long? = null
         var vorher: Boolean? = null
         for (i in 199 until kurse.size) {
-            val oben = schnitt(50, i)!! > schnitt(200, i)!!
+            val oben = averageFor(50, i)!! > averageFor(200, i)!!
             if (vorher != null && oben != vorher) { golden = oben; kreuz = kurse[i].first }
             vorher = oben
         }
@@ -76,7 +76,7 @@ object Marktphase {
         return Phase(
             schluessel, art, seit, minOf(0.0, vomHoch), vomTief, art == Art.BULLE && vomPhasenhoch <= -10, zur200, golden, kreuz,
             if (art == Art.BULLE) hoch.second * 0.8 else tief.second * 1.2, kurse.takeLast(520),
-            standSeit = StandSeit.pruefen(kurse),
+            standSeit = StandSeit.verify(kurse),
         )
     }
 }

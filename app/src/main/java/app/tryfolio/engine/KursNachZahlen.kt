@@ -21,13 +21,13 @@ object KursNachZahlen {
     private const val LUECKE_MAX = 4
     private val NEW_YORK: ZoneId = ZoneId.of("America/New_York")
 
-    private fun tagVon(t: Long, zone: ZoneId): Long = Instant.ofEpochMilli(t).atZone(zone).toLocalDate().toEpochDay()
+    private fun dayFrom(t: Long, zone: ZoneId): Long = Instant.ofEpochMilli(t).atZone(zone).toLocalDate().toEpochDay()
 
     // reaktionsTag: trading day of the reaction (days since 1970, like Zahlenreaktion.Reaktion.tag), jetztTag: today.
     // If the target day falls on a weekend or holiday, the last close before it counts.
-    fun folge(kerzen: List<Candle>, reaktionsTag: Long, jetztTag: Long, zone: ZoneId = NEW_YORK): Folge? {
+    fun sequenceOf(kerzen: List<Candle>, reaktionsTag: Long, jetztTag: Long, zone: ZoneId = NEW_YORK): Folge? {
         if (kerzen.size < 2) return null
-        val tage = kerzen.map { tagVon(it.t, zone) }
+        val tage = kerzen.map { dayFrom(it.t, zone) }
         val b = tage.indexOfFirst { it >= reaktionsTag }
         if (b < 1 || tage[b] - reaktionsTag > 3) return null
         val basis = kerzen[b - 1].close

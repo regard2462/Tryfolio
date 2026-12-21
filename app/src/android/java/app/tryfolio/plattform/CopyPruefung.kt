@@ -21,7 +21,7 @@ class CopyPruefung(context: Context, params: WorkerParameters) : CoroutineWorker
         // Cancellation of the work (termination by the system) must not be swallowed; every other error leads to a
         // retry with a waiting time, at most three times per run, after that the next run in six hours applies.
         try {
-            state.copyPruefen()
+            state.checkCopyTrades()
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -33,7 +33,7 @@ class CopyPruefung(context: Context, params: WorkerParameters) : CoroutineWorker
     companion object {
         private const val MAX_VERSUCHE = 3
 
-        fun planen(context: Context) {
+        fun scheduleRun(context: Context) {
             val auftrag = PeriodicWorkRequestBuilder<CopyPruefung>(6, TimeUnit.HOURS)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .setInitialDelay(1, TimeUnit.HOURS)

@@ -5,7 +5,7 @@ import app.tryfolio.engine.WichtigThemen.Kat
 // Texts of the tab „Wichtigste“ (labels of the categories, line with further headlines), German and English.
 internal object WichtigTexte {
 
-    fun kat(deutsch: Boolean, k: Kat): String = if (deutsch) when (k) {
+    fun categoryOf(deutsch: Boolean, k: Kat): String = if (deutsch) when (k) {
         Kat.POLITIK -> "Politik"
         Kat.KRIEG -> "Krieg"
         Kat.ZENTRALBANKEN -> "Notenbanken"
@@ -26,9 +26,9 @@ internal object WichtigTexte {
     }
 
     // Summary of the Durchbrueche subcategory: items and topics
-    fun durchbrueche(deutsch: Boolean, meldungen: Int, themen: Int): String =
+    fun breakthroughsOf(deutsch: Boolean, meldungen: Int, themen: Int): String =
         if (deutsch) "$meldungen neu in " + (if (themen == 1) "1 Thema" else "$themen Themen")
         else "$meldungen new in " + (if (themen == 1) "1 topic" else "$themen topics")
 
-    fun zumThema(deutsch: Boolean): String = if (deutsch) "Zum Thema" else "Open topic"
+    fun onTopicText(deutsch: Boolean): String = if (deutsch) "Zum Thema" else "Open topic"
 }

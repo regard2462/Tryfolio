@@ -48,15 +48,15 @@ object PromoMuster {
         "bbc", "cnbc", "dpa", "agence france", "afp",
     )
 
-    fun leitmedium(herausgeber: String): Boolean {
+    fun isLeadingMedium(herausgeber: String): Boolean {
         val h = herausgeber.lowercase()
         return h.isNotBlank() && LEITMEDIEN.any { it in h }
     }
 
     // Group that matches the headline, otherwise null. herausgeber: name or host of the source.
-    fun treffer(titel: String, herausgeber: String = ""): Gruppe? {
+    fun matchFor(titel: String, herausgeber: String = ""): Gruppe? {
         if (VERBRAUCHER.containsMatchIn(titel)) return Gruppe.VERBRAUCHER
-        if (leitmedium(herausgeber)) return null
+        if (isLeadingMedium(herausgeber)) return null
         if (RENDITEVERSPRECHEN.containsMatchIn(titel)) return Gruppe.RENDITEVERSPRECHEN
         if (LISTE.containsMatchIn(titel)) return Gruppe.LISTE
         if (KAUFDRUCK.containsMatchIn(titel)) return Gruppe.KAUFDRUCK

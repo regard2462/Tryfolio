@@ -1,7 +1,7 @@
 package app.tryfolio.engine
 
 // Current news per topic and per conflict in Maerkte (Markets) (0.88), modelled on the breakthroughs: search at Google News with
-// a time window, stored for one hour (AppState.themaMeldungen), display like the „Neu“ (New) rows of the breakthroughs (ui/AktuelleNachrichten).
+// a time window, stored for one hour (AppState.topicNews), display like the „Neu“ (New) rows of the breakthroughs (ui/AktuelleNachrichten).
 // This object knows no network: search terms per topic of the situation and per conflict, German and English.
 object ThemaNachrichten {
     // Time window of the search in days: topics of the situation one week, conflicts two weeks (small conflicts report less often)
@@ -35,12 +35,12 @@ object ThemaNachrichten {
         ),
     )
 
-    fun lage(t: Lagebild.Thema): Suche? = LAGE[t]
+    fun situationOf(t: Lagebild.Thema): Suche? = LAGE[t]
 
     val LAGE_THEMEN: List<Lagebild.Thema> get() = LAGE.keys.toList()
 
     // Complete search query: search part, time window of the topics
-    fun anfrage(teil: String, tage: Int): String = "$teil when:${tage}d"
+    fun buildRequest(teil: String, tage: Int): String = "$teil when:${tage}d"
 
     // Filler words and group suffixes from the conflict titles that only disturb the search
     private val FUELL = Regex(
@@ -49,15 +49,15 @@ object ThemaNachrichten {
     )
 
     // Core of the search for a conflict: the names of the sides from the title („Russland gegen Ukraine“ yields „Russland Ukraine“)
-    fun konfliktKern(titel: String): String =
+    fun conflictCore(titel: String): String =
         FUELL.replace(titel, " ").replace(Regex("\\s+"), " ").trim().take(80)
 
     // Search for a conflict: core and signal words. Without a title a general search for armed conflicts.
-    fun konflikt(titel: String, deutsch: Boolean): String {
-        val kern = konfliktKern(titel).ifBlank { if (deutsch) "bewaffneter Konflikt" else "armed conflict" }
-        return anfrage("$kern (" + (if (deutsch) KriegStichwoerter.SIGNAL_DE else KriegStichwoerter.SIGNAL_EN) + ")", TAGE_KONFLIKT)
+    fun conflictQuery(titel: String, deutsch: Boolean): String {
+        val kern = conflictCore(titel).ifBlank { if (deutsch) "bewaffneter Konflikt" else "armed conflict" }
+        return buildRequest("$kern (" + (if (deutsch) KriegStichwoerter.SIGNAL_DE else KriegStichwoerter.SIGNAL_EN) + ")", TAGE_KONFLIKT)
     }
 
     // Key of the storage: ID as a hash, because file names tolerate only simple characters
-    fun ablage(kennung: String): String = "n" + (kennung.hashCode().toLong() and 0xffffffffL).toString(16)
+    fun widgetPrefs(kennung: String): String = "n" + (kennung.hashCode().toLong() and 0xffffffffL).toString(16)
 }

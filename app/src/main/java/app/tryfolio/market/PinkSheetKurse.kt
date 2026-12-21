@@ -45,33 +45,33 @@ object PinkSheetKurse {
         "ZW=F" to Spalte("Wheat, US SRW", 27.2155 / 10.0),
     )
 
-    fun spalte(symbol: String): Spalte? = ZUORDNUNG[symbol.trim().uppercase()]
+    fun columnOf(symbol: String): Spalte? = ZUORDNUNG[symbol.trim().uppercase()]
 
     // Address of the monthly file from the World Bank page (the path contains a different ID per edition); null if not found
-    fun dateiAdresse(seite: String): String? =
+    fun fileUrlFromPage(seite: String): String? =
         Regex("https://thedocs\\.worldbank\\.org/[^\"'\\s<>]*CMO-Historical-Data-Monthly\\.xlsx").find(seite)?.value
 
     private val MONAT = Regex("^(\\d{4})M(\\d{2})$")
 
-    private fun titel(t: String) = t.replace("*", "").trim()
+    private fun titleOf(t: String) = t.replace("*", "").trim()
 
     // Monthly averages per heading (only the mapped ones) from the sheet "Monthly Prices": column A "JJJJMmm", header row with the
     // names, missing values as characters instead of a number. Result per heading (day of the first of the month since 1970, value), ascending.
     // null if the file does not have the expected structure.
-    fun lesen(xlsx: ByteArray): Map<String, List<Pair<Long, Double>>>? = runCatching {
-        val kopf = GdpNowAtlanta.eintraege(xlsx, setOf("xl/workbook.xml", "xl/_rels/workbook.xml.rels"))
-        val pfade = GdpNowAtlanta.blattPfade(kopf["xl/workbook.xml"] ?: return null, kopf["xl/_rels/workbook.xml.rels"] ?: return null)
+    fun readFrom(xlsx: ByteArray): Map<String, List<Pair<Long, Double>>>? = runCatching {
+        val kopf = GdpNowAtlanta.listEntries(xlsx, setOf("xl/workbook.xml", "xl/_rels/workbook.xml.rels"))
+        val pfade = GdpNowAtlanta.sheetPaths(kopf["xl/workbook.xml"] ?: return null, kopf["xl/_rels/workbook.xml.rels"] ?: return null)
         val pfad = pfade[BLATT] ?: return null
-        val teile = GdpNowAtlanta.eintraege(xlsx, setOf("xl/sharedStrings.xml", pfad))
-        val zeilen = GdpNowAtlanta.zeilen(teile[pfad] ?: return null, GdpNowAtlanta.texte(teile["xl/sharedStrings.xml"] ?: return null))
-        auswerten(zeilen)
+        val teile = GdpNowAtlanta.listEntries(xlsx, setOf("xl/sharedStrings.xml", pfad))
+        val zeilen = GdpNowAtlanta.linesFor(teile[pfad] ?: return null, GdpNowAtlanta.textsOf(teile["xl/sharedStrings.xml"] ?: return null))
+        evaluate(zeilen)
     }.getOrNull()
 
-    internal fun auswerten(zeilen: List<Map<Int, String>>): Map<String, List<Pair<Long, Double>>>? {
+    internal fun evaluate(zeilen: List<Map<Int, String>>): Map<String, List<Pair<Long, Double>>>? {
         val gesucht = ZUORDNUNG.values.map { it.titel }.toSet()
         // The header row is the first row without a cell in column A that contains at least two of the sought headings
-        val kopf = zeilen.firstOrNull { z -> !z.containsKey(0) && z.values.count { titel(it) in gesucht } >= 2 } ?: return null
-        val spalten = kopf.entries.filter { titel(it.value) in gesucht }.associate { it.key to titel(it.value) }
+        val kopf = zeilen.firstOrNull { z -> !z.containsKey(0) && z.values.count { titleOf(it) in gesucht } >= 2 } ?: return null
+        val spalten = kopf.entries.filter { titleOf(it.value) in gesucht }.associate { it.key to titleOf(it.value) }
         val aus = HashMap<String, MutableList<Pair<Long, Double>>>()
         for (z in zeilen) {
             val m = MONAT.find(z[0].orEmpty().trim()) ?: continue
@@ -86,8 +86,8 @@ object PinkSheetKurse {
     }
 
     // Monthly candles of a symbol in the unit of the symbol
-    fun kerzen(symbol: String, reihen: Map<String, List<Pair<Long, Double>>>): List<Candle> {
-        val s = spalte(symbol) ?: return emptyList()
+    fun candlesFor(symbol: String, reihen: Map<String, List<Pair<Long, Double>>>): List<Candle> {
+        val s = columnOf(symbol) ?: return emptyList()
         return reihen[s.titel].orEmpty().map { (t, p) -> (p * s.faktor).let { Candle(t * TAG, it, it, it, it) } }
     }
 }
@@ -108,42 +108,42 @@ class PinkSheetQuelle(
     @Volatile private var stand: Stand? = null
     private val sperre = Mutex()
 
-    private suspend fun reihen(): Map<String, List<Pair<Long, Double>>> {
-        fun frisch(s: Stand?) = s != null && uhr() - s.am < (if (s.reihen.isEmpty()) FEHLER_MS else FRISCH_MS)
-        stand?.takeIf(::frisch)?.let { return it.reihen }
+    private suspend fun seriesList(): Map<String, List<Pair<Long, Double>>> {
+        fun freshOne(s: Stand?) = s != null && uhr() - s.am < (if (s.reihen.isEmpty()) FEHLER_MS else FRISCH_MS)
+        stand?.takeIf(::freshOne)?.let { return it.reihen }
         return sperre.withLock {
-            stand?.takeIf(::frisch)?.let { return@withLock it.reihen }
+            stand?.takeIf(::freshOne)?.let { return@withLock it.reihen }
             val r = runCatching {
-                val adresse = seite(PinkSheetKurse.SEITE)?.let(PinkSheetKurse::dateiAdresse) ?: return@runCatching emptyMap()
+                val adresse = seite(PinkSheetKurse.SEITE)?.let(PinkSheetKurse::fileUrlFromPage) ?: return@runCatching emptyMap()
                 val bytes = datei(adresse) ?: return@runCatching emptyMap()
-                withContext(Dispatchers.Default) { PinkSheetKurse.lesen(bytes) }.orEmpty()
+                withContext(Dispatchers.Default) { PinkSheetKurse.readFrom(bytes) }.orEmpty()
             }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else emptyMap() }
             stand = Stand(uhr(), r)
             r
         }
     }
 
-    override suspend fun kurse(kennungen: List<String>): Map<String, Quote> = emptyMap()
+    override suspend fun pricesOf(kennungen: List<String>): Map<String, Quote> = emptyMap()
 
-    override suspend fun kerzen(kennung: String, range: String, interval: String): Series {
-        if (interval != "1mo" || PinkSheetKurse.spalte(kennung) == null) return Series(emptyList())
-        val k = PinkSheetKurse.kerzen(kennung, reihen()).takeIf { it.isNotEmpty() } ?: return Series(emptyList())
-        val ab = if (range == "max") 0L else k.last().t - Kursarchiv.tage(range) * 86_400_000L
+    override suspend fun candlesFor(kennung: String, range: String, interval: String): Series {
+        if (interval != "1mo" || PinkSheetKurse.columnOf(kennung) == null) return Series(emptyList())
+        val k = PinkSheetKurse.candlesFor(kennung, seriesList()).takeIf { it.isNotEmpty() } ?: return Series(emptyList())
+        val ab = if (range == "max") 0L else k.last().t - Kursarchiv.daysOf(range) * 86_400_000L
         return Series(k.filter { it.t >= ab })
     }
 
-    override suspend fun kerzenZwischen(kennung: String, vonMs: Long, bisMs: Long, interval: String): Series {
-        if (interval != "1mo" || PinkSheetKurse.spalte(kennung) == null) return Series(emptyList())
-        return Series(PinkSheetKurse.kerzen(kennung, reihen()).filter { it.t in vonMs..bisMs })
+    override suspend fun candlesInRange(kennung: String, vonMs: Long, bisMs: Long, interval: String): Series {
+        if (interval != "1mo" || PinkSheetKurse.columnOf(kennung) == null) return Series(emptyList())
+        return Series(PinkSheetKurse.candlesFor(kennung, seriesList()).filter { it.t in vonMs..bisMs })
     }
 
-    override suspend fun dividenden(kennung: String): List<MarketApi.DividendEvent> = emptyList()
+    override suspend fun dividendsOf(kennung: String): List<MarketApi.DividendEvent> = emptyList()
 
     override suspend fun splits(kennung: String): List<Splits.Split> = emptyList()
 
     override suspend fun suche(text: String): List<MarketApi.SearchHit> = emptyList()
 
-    override suspend fun wechselkurse(): Map<String, Double> = emptyMap()
+    override suspend fun exchangeRates(): Map<String, Double> = emptyMap()
 
     private companion object {
         const val FRISCH_MS = 24 * 3_600_000L

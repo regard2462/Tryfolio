@@ -24,8 +24,8 @@ class LocalDate private constructor(
     val dayOfWeek: DayOfWeek get() = DayOfWeek.entries[floorMod(toEpochDay() + 3, 7L).toInt()]
     val era: Int get() = if (j >= 1) 1 else 0
 
-    fun isLeapYear(): Boolean = istSchaltjahr(j.toLong())
-    fun lengthOfMonth(): Int = monatsLaenge(m, isLeapYear())
+    fun isLeapYear(): Boolean = isGregorianLeapYear(j.toLong())
+    fun lengthOfMonth(): Int = monthLength(m, isLeapYear())
     fun lengthOfYear(): Int = if (isLeapYear()) 366 else 365
 
     fun toEpochDay(): Long {
@@ -55,7 +55,7 @@ class LocalDate private constructor(
         val neu = zaehler + monthsToAdd
         val jahr = ChronoField.YEAR.checkValidIntValue(floorDiv(neu, 12L))
         val monat = floorMod(neu, 12L).toInt() + 1
-        return gueltigOderVorher(jahr, monat, t)
+        return dateOrPreviousValid(jahr, monat, t)
     }
 
     fun minusMonths(monthsToSubtract: Long): LocalDate = plusMonths(-monthsToSubtract)
@@ -63,7 +63,7 @@ class LocalDate private constructor(
     fun plusYears(yearsToAdd: Long): LocalDate {
         if (yearsToAdd == 0L) return this
         val jahr = ChronoField.YEAR.checkValidIntValue(j + yearsToAdd)
-        return gueltigOderVorher(jahr, m, t)
+        return dateOrPreviousValid(jahr, m, t)
     }
 
     fun minusYears(yearsToSubtract: Long): LocalDate = plusYears(-yearsToSubtract)
@@ -71,11 +71,11 @@ class LocalDate private constructor(
     fun withDayOfMonth(dayOfMonth: Int): LocalDate = if (dayOfMonth == t) this else of(j, m, dayOfMonth)
     fun withMonth(month: Int): LocalDate = if (month == m) this else {
         ChronoField.MONTH_OF_YEAR.checkValidValue(month.toLong())
-        gueltigOderVorher(j, month, t)
+        dateOrPreviousValid(j, month, t)
     }
     fun withYear(year: Int): LocalDate = if (year == j) this else {
         ChronoField.YEAR.checkValidValue(year.toLong())
-        gueltigOderVorher(year, m, t)
+        dateOrPreviousValid(year, m, t)
     }
     fun withDayOfYear(dayOfYear: Int): LocalDate = if (this.dayOfYear == dayOfYear) this else ofYearDay(j, dayOfYear)
 
@@ -102,9 +102,9 @@ class LocalDate private constructor(
         val mitternacht = atStartOfDay()
         if (zone !is ZoneOffset) {
             val lokal = mitternacht.toEpochSecond(ZoneOffset.UTC)
-            val lage = zone.rules.lage(lokal)
+            val lage = zone.rules.situationOf(lokal)
             if (lage.gueltig.isEmpty()) {
-                val wechsel = zone.rules.wechselZwischen(lokal - lage.nachher, lokal - lage.vorher, lage.vorher)
+                val wechsel = zone.rules.transitionBetween(lokal - lage.nachher, lokal - lage.vorher, lage.vorher)
                 return ZonedDateTime.ofInstant(Instant.ofEpochSecond(wechsel), zone)
             }
         }
@@ -134,7 +134,7 @@ class LocalDate private constructor(
     override fun equals(other: Any?): Boolean = other is LocalDate && other.j == j && other.m == m && other.t == t
     override fun hashCode(): Int = (j and -0x800) xor ((j shl 11) + (m shl 6) + t)
 
-    override fun toString(): String = isoJahr(j, true) + "-" + stellen(m, 2) + "-" + stellen(t, 2)
+    override fun toString(): String = formatIsoYear(j, true) + "-" + placesOf(m, 2) + "-" + placesOf(t, 2)
 
     fun format(formatter: DateTimeFormatter): String = formatter.format(this)
 
@@ -165,7 +165,7 @@ class LocalDate private constructor(
             ChronoField.MONTH_OF_YEAR.checkValidValue(month.toLong())
             ChronoField.DAY_OF_MONTH.checkValidValue(dayOfMonth.toLong())
             if (dayOfMonth > 28) {
-                val laenge = monatsLaenge(month, istSchaltjahr(year.toLong()))
+                val laenge = monthLength(month, isGregorianLeapYear(year.toLong()))
                 if (dayOfMonth > laenge) {
                     if (dayOfMonth == 29) throw DateTimeException("Invalid date 'February 29' as '$year' is not a leap year")
                     throw DateTimeException("Invalid date '${Month.of(month).name} $dayOfMonth'")
@@ -179,7 +179,7 @@ class LocalDate private constructor(
         fun ofYearDay(year: Int, dayOfYear: Int): LocalDate {
             ChronoField.YEAR.checkValidValue(year.toLong())
             ChronoField.DAY_OF_YEAR.checkValidValue(dayOfYear.toLong())
-            val schalt = istSchaltjahr(year.toLong())
+            val schalt = isGregorianLeapYear(year.toLong())
             if (dayOfYear == 366 && !schalt) throw DateTimeException("Invalid date 'DayOfYear 366' as '$year' is not a leap year")
             var monat = Month.of((dayOfYear - 1) / 31 + 1)
             val ende = monat.firstDayOfYear(schalt) + monat.length(schalt) - 1
@@ -214,8 +214,8 @@ class LocalDate private constructor(
         }
 
         /** Day of the month limited to the last valid day (like plusMonths in Java). */
-        internal fun gueltigOderVorher(year: Int, month: Int, day: Int): LocalDate {
-            val tag = minOf(day, monatsLaenge(month, istSchaltjahr(year.toLong())))
+        internal fun dateOrPreviousValid(year: Int, month: Int, day: Int): LocalDate {
+            val tag = minOf(day, monthLength(month, isGregorianLeapYear(year.toLong())))
             return LocalDate(year, month, tag)
         }
 
@@ -236,6 +236,6 @@ class LocalDate private constructor(
 
         fun parse(text: CharSequence?): LocalDate = parse(text, DateTimeFormatter.ISO_LOCAL_DATE)
 
-        fun parse(text: CharSequence?, formatter: DateTimeFormatter): LocalDate = formatter.parseZu(text, "LocalDate") { from(it) }
+        fun parse(text: CharSequence?, formatter: DateTimeFormatter): LocalDate = formatter.parseAs(text, "LocalDate") { from(it) }
     }
 }

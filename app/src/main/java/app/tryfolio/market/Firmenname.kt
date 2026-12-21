@@ -36,7 +36,7 @@ object Firmenname {
 
     // Name without parentheses, listing suffix, par value, share class and legal form: strip repeatedly at the end
     // as long as a word remains.
-    fun bereinigt(name: String): String {
+    fun cleaned(name: String): String {
         var s = name.replace(app.tryfolio.engine.Muster.re("\\(.*?\\)"), " ")
         while (true) {
             val t = s.replace(US_ZUSATZ, " ").replace(NENNWERT, " ").replace(GATTUNG, " ").replace(US_FORM, " ")
@@ -49,17 +49,17 @@ object Firmenname {
 
     // Search terms for the search for the US listing: the cleaned name and, if it contains a comma,
     // additionally the part before it (Yahoo short names such as "Ericsson, Telefonab. L M ser. B" -> "Ericsson").
-    fun suchbegriffe(name: String): List<String> {
-        val s = bereinigt(name)
-        val vorKomma = if (s.contains(',')) bereinigt(s.substringBefore(',')) else null
+    fun searchTerms(name: String): List<String> {
+        val s = cleaned(name)
+        val vorKomma = if (s.contains(',')) cleaned(s.substringBefore(',')) else null
         return listOfNotNull(s, vorKomma).filter { it.isNotEmpty() }.distinct()
     }
 
     // Name for comparing: as cleaned, then ø as o, æ as ae, sharp s as ss, without accents and without
     // legal form AS/ASA, in lower case as words; hyphens and slashes separate words,
     // "&" counts as a word of its own.
-    fun worte(name: String): List<String> {
-        var s = bereinigt(name).replace("ø", "o").replace("Ø", "o").replace("æ", "ae").replace("Æ", "ae")
+    fun wordTokens(name: String): List<String> {
+        var s = cleaned(name).replace("ø", "o").replace("Ø", "o").replace("æ", "ae").replace("Æ", "ae")
             .replace("ß", "ss")
         s = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replace(app.tryfolio.engine.Muster.re("\\p{M}+"), "")
         s = s.lowercase().replace("&", " & ").replace(app.tryfolio.engine.Muster.re("\\ba[ /]?s\\b|\\basa\\b"), " ")
@@ -68,7 +68,7 @@ object Firmenname {
 
     // If the name after stripping parentheses, listing suffix, par value and share class (without legal form) ends in
     // "Inc"/"Inc.": such companies are almost always US companies, no extra words apply to them.
-    fun endetAufInc(name: String): Boolean {
+    fun endsWithInc(name: String): Boolean {
         var s = name.replace(app.tryfolio.engine.Muster.re("\\(.*?\\)"), " ").replace(app.tryfolio.engine.Muster.re("\\s+"), " ").trim()
         while (true) {
             val t = s.replace(US_ZUSATZ, " ").replace(NENNWERT, " ").replace(GATTUNG, " ")

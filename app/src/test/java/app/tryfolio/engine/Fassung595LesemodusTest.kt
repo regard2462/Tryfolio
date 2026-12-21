@@ -9,96 +9,96 @@ import org.junit.Test
 class Fassung595LesemodusTest {
 
     @Test
-    fun ohneWebAnsichtKeinKnopf() {
+    fun noButtonWithoutWebView() {
         assertEquals(Lesemodus.Knopf.KEINER,
-            Lesemodus.knopf(webAnsicht = false, adresse = true, original = true, geladen = true, text = false, automatisch = true, laedt = true, liest = false, gelesen = false))
+            Lesemodus.readerButtonState(webAnsicht = false, adresse = true, original = true, geladen = true, text = false, automatisch = true, laedt = true, liest = false, gelesen = false))
     }
 
     @Test
-    fun ohneAdresseKeinKnopf() {
+    fun noButtonWithoutUrl() {
         assertEquals(Lesemodus.Knopf.KEINER,
-            Lesemodus.knopf(webAnsicht = true, adresse = false, original = true, geladen = true, text = true, automatisch = true, laedt = false, liest = false, gelesen = false))
+            Lesemodus.readerButtonState(webAnsicht = true, adresse = false, original = true, geladen = true, text = true, automatisch = true, laedt = false, liest = false, gelesen = false))
     }
 
     @Test
-    fun originalseiteLaedtBeiOhneLesemodusKeinKnopf() {
-        // ohneLesemodus: neither read automatically nor loading true
+    fun noButtonWhileOriginalLoadsWithoutReaderMode() {
+        // lacksReaderMode: neither read automatically nor loading true
         assertEquals(Lesemodus.Knopf.KEINER,
-            Lesemodus.knopf(webAnsicht = true, adresse = true, original = true, geladen = false, text = false, automatisch = false, laedt = false, liest = false, gelesen = false))
+            Lesemodus.readerButtonState(webAnsicht = true, adresse = true, original = true, geladen = false, text = false, automatisch = false, laedt = false, liest = false, gelesen = false))
     }
 
     @Test
-    fun nachDemLadenBeiOhneLesemodusNurText() {
+    fun textOnlyAfterLoadingWithoutReaderMode() {
         assertEquals(Lesemodus.Knopf.NUR_TEXT,
-            Lesemodus.knopf(webAnsicht = true, adresse = true, original = true, geladen = true, text = false, automatisch = false, laedt = false, liest = false, gelesen = false))
+            Lesemodus.readerButtonState(webAnsicht = true, adresse = true, original = true, geladen = true, text = false, automatisch = false, laedt = false, liest = false, gelesen = false))
     }
 
     @Test
-    fun automatischLesenVorDemLadeendeLaedt() {
+    fun automaticReadingLoadsBeforeLoadEnds() {
         assertEquals(Lesemodus.Knopf.LAEDT,
-            Lesemodus.knopf(webAnsicht = true, adresse = true, original = true, geladen = false, text = false, automatisch = true, laedt = true, liest = false, gelesen = false))
+            Lesemodus.readerButtonState(webAnsicht = true, adresse = true, original = true, geladen = false, text = false, automatisch = true, laedt = true, liest = false, gelesen = false))
     }
 
     @Test
-    fun textVorDemLadeendeNurText() {
+    fun textOnlyForTextBeforeLoadEnds() {
         assertEquals(Lesemodus.Knopf.NUR_TEXT,
-            Lesemodus.knopf(webAnsicht = true, adresse = true, original = true, geladen = false, text = true, automatisch = true, laedt = true, liest = false, gelesen = false))
+            Lesemodus.readerButtonState(webAnsicht = true, adresse = true, original = true, geladen = false, text = true, automatisch = true, laedt = true, liest = false, gelesen = false))
     }
 
     @Test
-    fun ausleseAufTippLaedt() {
+    fun extractionOnTapLoads() {
         assertEquals(Lesemodus.Knopf.LAEDT,
-            Lesemodus.knopf(webAnsicht = true, adresse = true, original = true, geladen = true, text = false, automatisch = false, laedt = false, liest = true, gelesen = false))
+            Lesemodus.readerButtonState(webAnsicht = true, adresse = true, original = true, geladen = true, text = false, automatisch = false, laedt = false, liest = true, gelesen = false))
     }
 
     @Test
-    fun textansichtNachLeererAusleseOriginal() {
+    fun originalViewAfterEmptyExtraction() {
         assertEquals(Lesemodus.Knopf.ORIGINAL,
-            Lesemodus.knopf(webAnsicht = true, adresse = true, original = false, geladen = true, text = false, automatisch = true, laedt = false, liest = false, gelesen = true))
+            Lesemodus.readerButtonState(webAnsicht = true, adresse = true, original = false, geladen = true, text = false, automatisch = true, laedt = false, liest = false, gelesen = true))
     }
 
     @Test
-    fun textansichtWaehrendAutomatischemLadenKeinKnopf() {
+    fun noButtonInTextViewDuringAutoLoad() {
         assertEquals(Lesemodus.Knopf.KEINER,
-            Lesemodus.knopf(webAnsicht = true, adresse = true, original = false, geladen = false, text = false, automatisch = true, laedt = true, liest = false, gelesen = false))
+            Lesemodus.readerButtonState(webAnsicht = true, adresse = true, original = false, geladen = false, text = false, automatisch = true, laedt = true, liest = false, gelesen = false))
     }
 
     @Test
-    fun ausSeiteLesenNurOhneTextUndGeladen() {
-        assertTrue(Lesemodus.ausSeiteLesen(text = false, geladen = true))
-        assertFalse(Lesemodus.ausSeiteLesen(text = true, geladen = true))
-        assertFalse(Lesemodus.ausSeiteLesen(text = false, geladen = false))
-        assertFalse(Lesemodus.ausSeiteLesen(text = true, geladen = false))
+    fun readFromPageOnlyWithoutTextAndLoaded() {
+        assertTrue(Lesemodus.shouldReadFromPage(text = false, geladen = true))
+        assertFalse(Lesemodus.shouldReadFromPage(text = true, geladen = true))
+        assertFalse(Lesemodus.shouldReadFromPage(text = false, geladen = false))
+        assertFalse(Lesemodus.shouldReadFromPage(text = true, geladen = false))
     }
 
     @Test
-    fun handelsblattOhneLesemodus() {
-        // Rss.ohneLesemodus: never read automatically, only on tap from the loaded page
-        assertTrue(Rss.ohneLesemodus("https://www.handelsblatt.com/x.html", ""))
-        val automatisch = !Rss.ohneLesemodus("https://www.handelsblatt.com/x.html", "")
+    fun handelsblattWithoutReaderMode() {
+        // Rss.lacksReaderMode: never read automatically, only on tap from the loaded page
+        assertTrue(Rss.lacksReaderMode("https://www.handelsblatt.com/x.html", ""))
+        val automatisch = !Rss.lacksReaderMode("https://www.handelsblatt.com/x.html", "")
         assertFalse(automatisch)
         assertEquals(Lesemodus.Knopf.KEINER,
-            Lesemodus.knopf(webAnsicht = true, adresse = true, original = true, geladen = false, text = false, automatisch = automatisch, laedt = false, liest = false, gelesen = false))
+            Lesemodus.readerButtonState(webAnsicht = true, adresse = true, original = true, geladen = false, text = false, automatisch = automatisch, laedt = false, liest = false, gelesen = false))
         assertEquals(Lesemodus.Knopf.NUR_TEXT,
-            Lesemodus.knopf(webAnsicht = true, adresse = true, original = true, geladen = true, text = false, automatisch = automatisch, laedt = false, liest = false, gelesen = false))
+            Lesemodus.readerButtonState(webAnsicht = true, adresse = true, original = true, geladen = true, text = false, automatisch = automatisch, laedt = false, liest = false, gelesen = false))
     }
 
     @Test
-    fun googleZwischenseiteErkannt() {
-        assertTrue(Lesemodus.zwischenseite("https://news.google.com/rss/articles/CBMi0KGKh?oc=5"))
-        assertTrue(Lesemodus.zwischenseite("https://consent.google.com/?continue=https%3A%2F%2Fwww.zeit.de"))
+    fun googleInterstitialDetected() {
+        assertTrue(Lesemodus.isInterstitial("https://news.google.com/rss/articles/CBMi0KGKh?oc=5"))
+        assertTrue(Lesemodus.isInterstitial("https://consent.google.com/?continue=https%3A%2F%2Fwww.zeit.de"))
         // Upper/lower case and port do not change the host
-        assertTrue(Lesemodus.zwischenseite("https://NEWS.GOOGLE.COM:443/x"))
+        assertTrue(Lesemodus.isInterstitial("https://NEWS.GOOGLE.COM:443/x"))
     }
 
     @Test
-    fun keineGoogleZwischenseite() {
-        assertFalse(Lesemodus.zwischenseite("https://www.handelsblatt.com/politik/x.html"))
-        assertFalse(Lesemodus.zwischenseite("https://google.com/search?q=Zeitung"))
-        assertFalse(Lesemodus.zwischenseite("https://news.google.com.example.org/artikel"))
-        assertFalse(Lesemodus.zwischenseite(null))
-        assertFalse(Lesemodus.zwischenseite(""))
+    fun notAGoogleInterstitial() {
+        assertFalse(Lesemodus.isInterstitial("https://www.handelsblatt.com/politik/x.html"))
+        assertFalse(Lesemodus.isInterstitial("https://google.com/search?q=Zeitung"))
+        assertFalse(Lesemodus.isInterstitial("https://news.google.com.example.org/artikel"))
+        assertFalse(Lesemodus.isInterstitial(null))
+        assertFalse(Lesemodus.isInterstitial(""))
         // Without scheme there is no host
-        assertFalse(Lesemodus.zwischenseite("news.google.com/rss/articles/CBMi?oc=5"))
+        assertFalse(Lesemodus.isInterstitial("news.google.com/rss/articles/CBMi?oc=5"))
     }
 }

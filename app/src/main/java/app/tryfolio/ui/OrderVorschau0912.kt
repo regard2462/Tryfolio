@@ -21,8 +21,8 @@ import app.tryfolio.engine.Trading
 import app.tryfolio.i18n.OrderVorschau0912Texte as T
 import app.tryfolio.i18n.S
 import app.tryfolio.market.Symbols
-import app.tryfolio.orderVorschauDurchschau0912
-import app.tryfolio.orderVorschauRendite0912
+import app.tryfolio.orderPreviewLookThrough0912
+import app.tryfolio.orderPreviewReturn0912
 import app.tryfolio.ui.umbruch.Text
 
 // Before-after rows in the overview of the order sheet (09.12.2026), below "Guthaben danach" (balance afterwards) and above the warnings:
@@ -31,7 +31,7 @@ import app.tryfolio.ui.umbruch.Text
 
 // Row with label, value and optional secondary figure; a tap shows the explanation below it.
 @Composable
-private fun VorschauZeile(schluessel: String, label: String, wert: String, farbe: Color?, info: String, hint: String? = null) {
+private fun PreviewRow(schluessel: String, label: String, wert: String, farbe: Color?, info: String, hint: String? = null) {
     var offen by rememberSaveable(schluessel) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth()) {
         KeyValueRow(label, wert, valueColor = farbe, hint = hint, onClick = { offen = !offen })
@@ -42,11 +42,11 @@ private fun VorschauZeile(schluessel: String, label: String, wert: String, farbe
     }
 }
 
-private fun wechsel(v: OrderVorschau0912.VorNach, stellen: Int = 1): String =
+private fun changeOver(v: OrderVorschau0912.VorNach, stellen: Int = 1): String =
     T.t("wechsel", Fmt.pct(v.vorher, stellen), Fmt.pct(v.nachher, stellen))
 
 @Composable
-internal fun OrderVorschauZeilen(
+internal fun OrderPreviewRows(
     state: AppState, key: String, name: String, symbol: String, hebelprodukt: Boolean, kauf: Boolean,
     menge: Double, kurs: Double, betrag: Double, marktorder: Boolean, marktkurs: Double,
 ) {
@@ -58,12 +58,12 @@ internal fun OrderVorschauZeilen(
 
     // 1. Weight of the position: buy and sell
     val gewicht = remember(key, kauf, wertBetrag) {
-        OrderVorschau0912.gewicht(v.securities + v.cash, v.positions.filter { it.key == key }.sumOf { it.value }, wertBetrag, kauf, Trading.FEE)
+        OrderVorschau0912.weightOf(v.securities + v.cash, v.positions.filter { it.key == key }.sumOf { it.value }, wertBetrag, kauf, Trading.FEE)
     }
     gewicht?.let { g ->
         val klumpen = kauf && g.nachher >= OrderVorschau0912.KLUMPEN_PCT
-        VorschauZeile(
-            "gew", if (klumpen) T.t("gew.klumpen", Fmt.pct(OrderVorschau0912.KLUMPEN_PCT, 0)) else T.t("gew"), wechsel(g),
+        PreviewRow(
+            "gew", if (klumpen) T.t("gew.klumpen", Fmt.pct(OrderVorschau0912.KLUMPEN_PCT, 0)) else T.t("gew"), changeOver(g),
             if (klumpen) signal.warn else null, T.t("gew.info"),
         )
     }
@@ -74,30 +74,30 @@ internal fun OrderVorschauZeilen(
     val mitWert = !hebelprodukt && (typ == AssetType.STOCK || typ == AssetType.ETF)
     if (mitWert) {
         val ds by produceState<Pair<Boolean, OrderVorschau0912.Durchschau?>>(false to null, key, kauf, menge, marktkurs) {
-            value = true to state.orderVorschauDurchschau0912(key, name, symbol, menge, if (marktkurs > 0.0) marktkurs else kurs, kauf)
+            value = true to state.orderPreviewLookThrough0912(key, name, symbol, menge, if (marktkurs > 0.0) marktkurs else kurs, kauf)
         }
-        val karte by produceState<app.tryfolio.engine.GlobusKarte?>(state.globusKarteBekannt()) {
-            value = app.tryfolio.market.ohneAbbruch { state.globusKarte() }.getOrNull() ?: value
+        val karte by produceState<app.tryfolio.engine.GlobusKarte?>(state.knownGlobeMap()) {
+            value = app.tryfolio.market.rethrowCancellation { state.globeMap() }.getOrNull() ?: value
         }
         val fertig = ds.first
         val d = ds.second
         if (!fertig) {
-            VorschauZeile("branche", T.t("branche"), T.t("rechnet"), null, T.t("gr.info"))
-            VorschauZeile("land", T.t("land"), T.t("rechnet"), null, T.t("gr.info"))
+            PreviewRow("branche", T.t("branche"), T.t("rechnet"), null, T.t("gr.info"))
+            PreviewRow("land", T.t("land"), T.t("rechnet"), null, T.t("gr.info"))
         } else if (d != null) {
             val hinweis = if (d.ohneEtfBestand) T.t("gr.ohneBestand") else null
             // Countries come as ISO-2 code: name from the country map (German or English), otherwise the table, otherwise the code
             val deutsch = app.tryfolio.i18n.I18n.locale.language == "de"
-            val landName = { a2: String -> karte?.nachA2(a2)?.name(deutsch) ?: S.countryName(a2) }
+            val landName = { a2: String -> karte?.landByA2(a2)?.name(deutsch) ?: S.countryName(a2) }
             @Composable fun zeile(id: String, labelKey: String, g: OrderVorschau0912.Gruppe?, name: (String) -> String, nebenangabe: String?) {
-                if (g != null) VorschauZeile(id, T.t(labelKey, name(g.name)), T.t("wechsel", Fmt.pct(g.vorher, 1), Fmt.pct(g.nachher, 1)), null, T.t("gr.info"), hint = nebenangabe)
+                if (g != null) PreviewRow(id, T.t(labelKey, name(g.name)), T.t("wechsel", Fmt.pct(g.vorher, 1), Fmt.pct(g.nachher, 1)), null, T.t("gr.info"), hint = nebenangabe)
             }
             zeile("branche", "branche.name", d.branche.eigene, { S.industryName(it) }, null)
             zeile("brancheGr", "branche.groesste", d.branche.groesste, { S.industryName(it) }, null)
             zeile("land", "land.name", d.land.eigene, landName, hinweis)
             zeile("landGr", "land.groesste", d.land.groesste, landName, null)
             d.klumpen?.let { k ->
-                VorschauZeile("klumpen", T.t("klumpen", k.name), Fmt.pct(k.pct, 1), signal.warn, T.t("klumpen.info"), hint = hinweis)
+                PreviewRow("klumpen", T.t("klumpen", k.name), Fmt.pct(k.pct, 1), signal.warn, T.t("klumpen.info"), hint = hinweis)
             }
         }
     }
@@ -105,11 +105,11 @@ internal fun OrderVorschauZeilen(
     // 3. Dividend yield of the portfolio if the security pays a dividend (stocks and ETFs) and it changes
     if (!hebelprodukt && (typ == AssetType.STOCK || typ == AssetType.ETF)) {
         val rend by produceState<Pair<Boolean, OrderVorschau0912.VorNach?>>(false to null, key, kauf, wertBetrag) {
-            value = true to state.orderVorschauRendite0912(key, symbol, wertBetrag, kauf)
+            value = true to state.orderPreviewReturn0912(key, symbol, wertBetrag, kauf)
         }
         val r = rend.second
-        if (!rend.first) VorschauZeile("div", T.t("div"), T.t("rechnet"), null, T.t("div.info"))
-        else if (r != null && !OrderVorschau0912.gleich(r.vorher, r.nachher, 2)) VorschauZeile("div", T.t("div"), wechsel(r, 2), null, T.t("div.info"))
+        if (!rend.first) PreviewRow("div", T.t("div"), T.t("rechnet"), null, T.t("div.info"))
+        else if (r != null && !OrderVorschau0912.isSameAs(r.vorher, r.nachher, 2)) PreviewRow("div", T.t("div"), changeOver(r, 2), null, T.t("div.info"))
     }
 
     // 4. Sale: estimated profit and tax, for limit and stop at the order's price
@@ -120,12 +120,12 @@ internal fun OrderVorschauZeilen(
             val gewinn = tx.realized >= 0.0
             // [0.90] In a foreign currency with the rate of the purchase days for the cost value (VerkaufTagKurs)
             val pos = state.account.value.positions.firstOrNull { it.key == key }
-            val anzeige = pos?.let { app.tryfolio.engine.VerkaufTagKurs.vorschau(it, tx, state.settingsFlow.value.kostenbasisMethode) }?.realisiert ?: tx.realized
-            VorschauZeile(
+            val anzeige = pos?.let { app.tryfolio.engine.VerkaufTagKurs.previewOf(it, tx, state.settingsFlow.value.kostenbasisMethode) }?.realisiert ?: tx.realized
+            PreviewRow(
                 "gewinn", if (gewinn) T.t("gewinn") else T.t("verlust"), Fmt.signedEuro(anzeige),
                 if (tx.realized > 0.0) signal.up else if (tx.realized < 0.0) signal.down else null, info,
             )
-            VorschauZeile("steuer", T.t("steuer"), Fmt.euro(tx.tax), null, info)
+            PreviewRow("steuer", T.t("steuer"), Fmt.parseEuroAmount(tx.tax), null, info)
         }
     }
 }

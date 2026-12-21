@@ -35,7 +35,7 @@ import app.tryfolio.AppState
 import app.tryfolio.engine.Haeuserliste
 import app.tryfolio.i18n.S
 import app.tryfolio.market.Daten
-import app.tryfolio.plattform.horizontalScrollMaus
+import app.tryfolio.plattform.horizontalMouseScroll
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -51,34 +51,34 @@ internal object HaeuserBestand {
     private var liste: Haeuserliste.Liste? = null
 
     @Synchronized
-    fun holen(): Haeuserliste.Liste? {
+    fun fetchOrGet(): Haeuserliste.Liste? {
         if (!gelesen) {
-            liste = runCatching { Haeuserliste.lesen(Daten.text("analysten/haeuser.json")) }.getOrNull()
+            liste = runCatching { Haeuserliste.readFrom(Daten.text("analysten/haeuser.json")) }.getOrNull()
             gelesen = true
         }
         return liste
     }
 
     @Synchronized
-    fun bereit(): Pair<Boolean, Haeuserliste.Liste?> = gelesen to liste
+    fun brokerListReadiness(): Pair<Boolean, Haeuserliste.Liste?> = gelesen to liste
 }
 
 // Read the list in the background; first element: reading finished.
 @Composable
-internal fun haeuserliste(): Pair<Boolean, Haeuserliste.Liste?> {
-    val stand by produceState(HaeuserBestand.bereit()) {
-        value = withContext(Dispatchers.Default) { HaeuserBestand.holen() }.let { true to it }
+internal fun rememberBrokerList(): Pair<Boolean, Haeuserliste.Liste?> {
+    val stand by produceState(HaeuserBestand.brokerListReadiness()) {
+        value = withContext(Dispatchers.Default) { HaeuserBestand.fetchOrGet() }.let { true to it }
     }
     return stand
 }
 
 // Line of a firm: rank and name, hit rate, bar (stroke at 50 %), number of ratings and lead.
 @Composable
-internal fun HausRangZeile(rang: Int, h: Haeuserliste.Haus, sortierung: Haeuserliste.Sortierung = Haeuserliste.Sortierung.TREFFER) {
+internal fun BrokerRankRow(rang: Int, h: Haeuserliste.Haus, sortierung: Haeuserliste.Sortierung = Haeuserliste.Sortierung.TREFFER) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     // Sorted by "Gesichert" (Secured): the secured value is the main number, the hit rate is small next to the ratings
     val gesichert = sortierung == Haeuserliste.Sortierung.GESICHERT
-    val haupt = if (gesichert) Haeuserliste.gesichert(h) else h.quote
+    val haupt = if (gesichert) Haeuserliste.confidenceAdjustedRate(h) else h.quote
     Column(Modifier.fillMaxWidth().alpha(if (rang == 0) 0.55f else 1f).padding(horizontal = 20.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(if (rang == 0) "–" else rang.toString(), style = MaterialTheme.typography.bodySmall, color = grau, maxLines = 1, softWrap = false, modifier = Modifier.width(28.dp))
@@ -90,13 +90,13 @@ internal fun HausRangZeile(rang: Int, h: Haeuserliste.Haus, sortierung: Haeuserl
         Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
             // Above the chance mark of 50 % subtly green, below it subtly red
             val signal = LocalSignal.current
-            Box(Modifier.fillMaxWidth(haupt.toFloat().coerceIn(0f, 1f)).fillMaxHeight().balken((if (haupt >= 0.5) signal.up else signal.down).copy(alpha = 0.8f)))
+            Box(Modifier.fillMaxWidth(haupt.toFloat().coerceIn(0f, 1f)).fillMaxHeight().barFor((if (haupt >= 0.5) signal.up else signal.down).copy(alpha = 0.8f)))
             Box(Modifier.align(Alignment.Center).width(1.dp).fillMaxHeight().background(MaterialTheme.colorScheme.background))
         }
         Spacer(Modifier.height(4.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            val urteile = S.hrUrteile(Fmt.num(h.urteile.toDouble(), 0)) + (if (rang == 0) " (" + app.tryfolio.i18n.Runde6Texte.t("haus.duenn", Haeuserliste.MIN_BELASTBAR.toString()) + ")" else "")
-            Text(if (gesichert) S.hrUrteileTreffer(urteile, Fmt.pct(h.quote * 100, 0)) else urteile, style = MaterialTheme.typography.bodySmall, color = grau, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))
+            val urteile = S.hrRatings(Fmt.num(h.urteile.toDouble(), 0)) + (if (rang == 0) " (" + app.tryfolio.i18n.Runde6Texte.t("haus.duenn", Haeuserliste.MIN_BELASTBAR.toString()) + ")" else "")
+            Text(if (gesichert) S.hrRatingsHits(urteile, Fmt.pct(h.quote * 100, 0)) else urteile, style = MaterialTheme.typography.bodySmall, color = grau, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))
             Text(S.hrVorsprung, style = MaterialTheme.typography.bodySmall, color = grau, maxLines = 1, softWrap = false)
             Spacer(Modifier.width(6.dp))
             ChangeValue(h.vorsprung, Fmt.pct(abs(h.vorsprung), 1), style = MaterialTheme.typography.bodySmall)
@@ -106,64 +106,64 @@ internal fun HausRangZeile(rang: Int, h: Haeuserliste.Haus, sortierung: Haeuserl
 
 // Line with as-of date and period of the data.
 @Composable
-private fun StandZeile(l: Haeuserliste.Liste) {
-    val von = Haeuserliste.zeit(l.von)?.let { Fmt.date(it) }
-    val bis = Haeuserliste.zeit(l.bis)?.let { Fmt.date(it) }
-    val stand = Haeuserliste.zeit(l.stand)?.let { Fmt.date(it) }
-    PunktText(
-        S.hrStand(stand.orEmpty(), von.orEmpty(), bis.orEmpty(), l.aktien, l.urteile),
+private fun SyncStateRow(l: Haeuserliste.Liste) {
+    val von = Haeuserliste.timeOf(l.von)?.let { Fmt.date(it) }
+    val bis = Haeuserliste.timeOf(l.bis)?.let { Fmt.date(it) }
+    val stand = Haeuserliste.timeOf(l.stand)?.let { Fmt.date(it) }
+    DotSeparatedText(
+        S.hrAsOf(stand.orEmpty(), von.orEmpty(), bis.orEmpty(), l.aktien, l.urteile),
         modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
     )
 }
 
 // Lines of the ranking, collapsed from the limit.
 @Composable
-private fun HaeuserZeilen(l: Haeuserliste.Liste, zuerst: Int, schluessel: String, sortierung: Haeuserliste.Sortierung = Haeuserliste.Sortierung.TREFFER) {
+private fun BrokerRows(l: Haeuserliste.Liste, zuerst: Int, schluessel: String, sortierung: Haeuserliste.Sortierung = Haeuserliste.Sortierung.TREFFER) {
     var alle by rememberSaveable(schluessel) { mutableStateOf(false) }
     val geordnet = remember(l, sortierung) {
-        Haeuserliste.belastbarZuerst(if (sortierung == Haeuserliste.Sortierung.TREFFER) l.haeuser else Haeuserliste.sortiert(l.haeuser, sortierung))
+        Haeuserliste.reliableFirst(if (sortierung == Haeuserliste.Sortierung.TREFFER) l.haeuser else Haeuserliste.sortiert(l.haeuser, sortierung))
     }
     val sichtbar = if (alle) geordnet else geordnet.take(zuerst)
     sichtbar.forEachIndexed { i, h ->
-        if (i > 0) Trennlinie()
+        if (i > 0) SeparatorLine()
         // Without enough ratings no rank: the line is grey at the end
-        HausRangZeile(if (h.urteile >= Haeuserliste.MIN_BELASTBAR) i + 1 else 0, h, sortierung)
+        BrokerRankRow(if (h.urteile >= Haeuserliste.MIN_BELASTBAR) i + 1 else 0, h, sortierung)
     }
     if (l.haeuser.size > zuerst) {
         Text(
-            if (alle) S.less else S.bbAlle(l.haeuser.size), style = MaterialTheme.typography.bodySmall, color = LocalSignal.current.link,
-            modifier = Modifier.textKlick(20.dp) { alle = !alle }.padding(horizontal = 20.dp, vertical = 12.dp),
+            if (alle) S.less else S.bbAll(l.haeuser.size), style = MaterialTheme.typography.bodySmall, color = LocalSignal.current.link,
+            modifier = Modifier.textClick(20.dp) { alle = !alle }.padding(horizontal = 20.dp, vertical = 12.dp),
         )
     }
 }
 
 // Tool: all firms from the minimum number of ratings.
 @Composable
-internal fun HaeuserRanglisteTool(state: AppState) {
+internal fun BrokerRankingTool(state: AppState) {
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    val (fertig, liste) = haeuserliste()
+    val (fertig, liste) = rememberBrokerList()
     val l = liste
     if (l == null) {
         ToolNote(if (fertig) S.hrKeine else S.anLaedt)
         return
     }
-    MarktInfoKopf(S.hrTrefferTitel, S.hrInfo(l.minUrteile))
+    MarketInfoHeader(S.hrTrefferTitel, S.hrInfo(l.minUrteile))
     val sortierung = Haeuserliste.Sortierung.von(settings.haeuserSortierung)
-    StandZeile(l)
+    SyncStateRow(l)
     // Number of firms on the left, on the right the sort selector as in the watchlist: a tap opens the menu
     var sortMenue by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(S.hrAnzahl(l.haeuser.size), style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false)
+        Text(S.hrCount(l.haeuser.size), style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false)
         Spacer(Modifier.weight(1f))
         Box {
             Row(
                 Modifier
-                    .textKlick(4.dp, role = androidx.compose.ui.semantics.Role.Button) { sortMenue = true }
+                    .textClick(4.dp, role = androidx.compose.ui.semantics.Role.Button) { sortMenue = true }
                     .padding(horizontal = 4.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(S.hrSortierung(sortierung.name), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
+                Text(S.hrSorting(sortierung.name), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
                 Spacer(Modifier.width(6.dp))
                 ChevronDown(width = 10.dp)
             }
@@ -173,7 +173,7 @@ internal fun HaeuserRanglisteTool(state: AppState) {
             ) {
                 Haeuserliste.Sortierung.entries.forEach { s ->
                     DropdownMenuItem(
-                        text = { Text(S.hrSortierung(s.name)) },
+                        text = { Text(S.hrSorting(s.name)) },
                         trailingIcon = if (s == sortierung) { { CheckMark(size = 15.dp) } } else null,
                         onClick = { sortMenue = false; scope.launch { state.settings.update { it.copy(haeuserSortierung = s.name) } } },
                     )
@@ -181,16 +181,16 @@ internal fun HaeuserRanglisteTool(state: AppState) {
             }
         }
     }
-    HaeuserZeilen(l, 10, "hr-tool", sortierung)
+    BrokerRows(l, 10, "hr-tool", sortierung)
 }
 
 // Section in the analyst sheet: collapsed one line with number of firms and range of the hit rate.
 @Composable
-internal fun HaeuserRanglisteAbschnitt(l: Haeuserliste.Liste) {
+internal fun BrokerRankingSection(l: Haeuserliste.Liste) {
     var offen by rememberSaveable { mutableStateOf(false) }
-    val unter = S.hrUnter(l.haeuser.size, Fmt.pct(l.haeuser.minOf { it.quote } * 100, 0), Fmt.pct(l.haeuser.maxOf { it.quote } * 100, 0))
-    AufklappKopf(S.hrTitel, unter, offen) { offen = !offen }
+    val unter = S.hrSubtitle(l.haeuser.size, Fmt.pct(l.haeuser.minOf { it.quote } * 100, 0), Fmt.pct(l.haeuser.maxOf { it.quote } * 100, 0))
+    ExpandHeader(S.hrTitel, unter, offen) { offen = !offen }
     if (!offen) return
-    StandZeile(l)
-    HaeuserZeilen(l, 5, "hr-blatt")
+    SyncStateRow(l)
+    BrokerRows(l, 5, "hr-blatt")
 }

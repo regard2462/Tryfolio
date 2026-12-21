@@ -31,22 +31,22 @@ object DepotVerwaltung085 {
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; prettyPrint = true }
 
-    fun standardVerzeichnis(hauptName: String = "Hauptdepot"): Verzeichnis =
+    fun defaultDirectory(hauptName: String = "Hauptdepot"): Verzeichnis =
         Verzeichnis(HAUPT_ID, listOf(Eintrag(HAUPT_ID, hauptName)))
 
-    fun dateiFuer(ordner: File, id: String): File =
+    fun portfolioFileFor(ordner: File, id: String): File =
         if (id == HAUPT_ID) File(ordner, "account.json")
-        else File(File(ordner, "depots"), "depot_${sichereId(id)}.json")
+        else File(File(ordner, "depots"), "depot_${safeId(id)}.json")
 
-    fun rueckblickDatei(ordner: File, id: String): File =
+    fun reviewFile(ordner: File, id: String): File =
         if (id == HAUPT_ID) File(ordner, "rueckblicke.json")
-        else File(File(ordner, "depots"), "rueckblicke_${sichereId(id)}.json")
+        else File(File(ordner, "depots"), "rueckblicke_${safeId(id)}.json")
 
-    fun verzeichnisDatei(ordner: File): File = File(ordner, "depots.json")
+    fun directoryFile(ordner: File): File = File(ordner, "depots.json")
 
     // All identifiers for which there is a file: the entries of the directory and every depots/depot_<id>.json in the folder
     // (also without an entry), so that no portfolio file is overlooked during encryption.
-    fun alleIds(ordner: File, v: Verzeichnis): Set<String> {
+    fun allPortfolioIds(ordner: File, v: Verzeichnis): Set<String> {
         val ids = LinkedHashSet<String>()
         ids += HAUPT_ID
         v.eintraege.forEach { ids += it.id }
@@ -57,11 +57,11 @@ object DepotVerwaltung085 {
         return ids
     }
 
-    fun laden(ordner: File, hauptName: String = "Hauptdepot"): Verzeichnis {
-        val d = verzeichnisDatei(ordner)
-        val text = if (d.exists()) runCatching { SichereDatei(d).lesen().toString(Charsets.UTF_8) }.getOrNull() else null
+    fun loadFrom(ordner: File, hauptName: String = "Hauptdepot"): Verzeichnis {
+        val d = directoryFile(ordner)
+        val text = if (d.exists()) runCatching { SichereDatei(d).readFrom().toString(Charsets.UTF_8) }.getOrNull() else null
         val gelesen = text?.let { runCatching { json.decodeFromString(Verzeichnis.serializer(), it) }.getOrNull() }
-            ?: return ausDateien(ordner, hauptName).also {
+            ?: return directoryFromFiles(ordner, hauptName).also {
                 // Keep the damaged file as a copy: it contains the names of the portfolios
                 if (text != null) runCatching { File(ordner, "depots.unlesbar-${System.currentTimeMillis()}.json").writeText(text, Charsets.UTF_8) }
             }
@@ -75,22 +75,22 @@ object DepotVerwaltung085 {
 
     // Directory missing or damaged: every existing portfolio file gets an entry again, named after its identifier.
     // Otherwise secondary portfolios would silently disappear from the list, although their files are still there.
-    private fun ausDateien(ordner: File, hauptName: String): Verzeichnis {
-        val standard = standardVerzeichnis(hauptName)
-        val weitere = alleIds(ordner, standard).filter { it != HAUPT_ID && it == sichereId(it) }.sorted().map { id ->
-            Eintrag(id, id.replace('-', ' ').replace('_', ' ').trim().replaceFirstChar { it.titlecase(Locale.ROOT) }.ifBlank { "Depot" }, dateiFuer(ordner, id).lastModified())
+    private fun directoryFromFiles(ordner: File, hauptName: String): Verzeichnis {
+        val standard = defaultDirectory(hauptName)
+        val weitere = allPortfolioIds(ordner, standard).filter { it != HAUPT_ID && it == safeId(it) }.sorted().map { id ->
+            Eintrag(id, id.replace('-', ' ').replace('_', ' ').trim().replaceFirstChar { it.titlecase(Locale.ROOT) }.ifBlank { "Depot" }, portfolioFileFor(ordner, id).lastModified())
         }
         return standard.copy(eintraege = standard.eintraege + weitere)
     }
 
     // true if the directory was written
-    fun speichern(ordner: File, v: Verzeichnis): Boolean =
+    fun persist(ordner: File, v: Verzeichnis): Boolean =
         runCatching {
             ordner.mkdirs()
-            SichereDatei(verzeichnisDatei(ordner)).schreiben(json.encodeToString(Verzeichnis.serializer(), v).toByteArray(Charsets.UTF_8))
+            SichereDatei(directoryFile(ordner)).writeOut(json.encodeToString(Verzeichnis.serializer(), v).toByteArray(Charsets.UTF_8))
         }.isSuccess
 
-    fun neueId(bestehend: Set<String>, name: String, now: Long = System.currentTimeMillis()): String {
+    fun newPortfolioId(bestehend: Set<String>, name: String, now: Long = System.currentTimeMillis()): String {
         val basis = name.lowercase(Locale.ROOT)
             .replace(Regex("[^a-z0-9]+"), "-")
             .trim('-')
@@ -105,30 +105,30 @@ object DepotVerwaltung085 {
         return kandidat
     }
 
-    fun anlegen(v: Verzeichnis, name: String, now: Long = System.currentTimeMillis()): Pair<Verzeichnis, Eintrag>? {
+    fun createEntry(v: Verzeichnis, name: String, now: Long = System.currentTimeMillis()): Pair<Verzeichnis, Eintrag>? {
         val sauber = name.trim().take(36)
         if (sauber.isBlank() || v.eintraege.size >= MAX_DEPOTS) return null
-        val id = neueId(v.eintraege.map { it.id }.toSet(), sauber, now)
+        val id = newPortfolioId(v.eintraege.map { it.id }.toSet(), sauber, now)
         val neu = Eintrag(id, sauber, now)
         return v.copy(eintraege = v.eintraege + neu) to neu
     }
 
     // Entry with a fixed identifier (restore from a backup); an existing entry gets the name from the backup.
     // null if the directory is full.
-    fun mitEintrag(v: Verzeichnis, id: String, name: String, now: Long = System.currentTimeMillis()): Verzeichnis? {
+    fun withRenamedEntry(v: Verzeichnis, id: String, name: String, now: Long = System.currentTimeMillis()): Verzeichnis? {
         val sauber = name.trim().take(36).ifBlank { "Depot" }
         if (v.eintraege.any { it.id == id }) return v.copy(eintraege = v.eintraege.map { if (it.id == id) it.copy(name = sauber) else it })
         if (v.eintraege.size >= MAX_DEPOTS) return null
         return v.copy(eintraege = v.eintraege + Eintrag(id, sauber, now))
     }
 
-    fun umbenennen(v: Verzeichnis, id: String, neuerName: String): Verzeichnis? {
+    fun renameEntry(v: Verzeichnis, id: String, neuerName: String): Verzeichnis? {
         val sauber = neuerName.trim().take(36)
         if (sauber.isBlank() || v.eintraege.none { it.id == id }) return null
         return v.copy(eintraege = v.eintraege.map { if (it.id == id) it.copy(name = sauber) else it })
     }
 
-    fun loeschen(v: Verzeichnis, id: String): Verzeichnis? {
+    fun deleteItem(v: Verzeichnis, id: String): Verzeichnis? {
         // The main portfolio and the last remaining portfolio cannot be deleted
         if (id == HAUPT_ID || v.eintraege.size <= 1 || v.eintraege.none { it.id == id }) return null
         val rest = v.eintraege.filterNot { it.id == id }
@@ -137,6 +137,6 @@ object DepotVerwaltung085 {
     }
 
     // Identifier as it is in the file name (only lowercase letters, digits, _ and -); the main identifier is kept.
-    fun sichereId(id: String): String =
+    fun safeId(id: String): String =
         id.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9_-]"), "").ifBlank { "x" }
 }

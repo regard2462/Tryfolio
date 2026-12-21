@@ -12,7 +12,7 @@ object Taktik {
 
     // The series cut down to the trading days that all have (calendar day in UTC), in chronological order. Per series and
     // day the last candle counts. All results have the same length; index i means the same day in each.
-    fun gemeinsam(reihen: List<List<Candle>>): List<List<Candle>> {
+    fun sharedPart(reihen: List<List<Candle>>): List<List<Candle>> {
         if (reihen.isEmpty()) return emptyList()
         val jeTag = reihen.map { r -> HashMap<Long, Candle>(r.size * 2).also { m -> r.forEach { c -> m[c.t.floorDiv(TAG_MS)] = c } } }
         val kleinste = jeTag.minBy { it.size }
@@ -30,32 +30,32 @@ object Taktik {
         )
     }
 
-    fun reihen(handel: List<Candle>, signal: List<Candle>?, ausweich: List<Candle>?): Reihen {
-        val g = gemeinsam(listOfNotNull(handel, signal, ausweich))
+    fun seriesList(handel: List<Candle>, signal: List<Candle>?, ausweich: List<Candle>?): Reihen {
+        val g = sharedPart(listOfNotNull(handel, signal, ausweich))
         var i = 1
         return Reihen(g[0], signal?.let { g[i++] }, ausweich?.let { g[i] })
     }
 
-    private fun erster(etfs: List<Catalog.Etf>, art: String, region: String? = null, wort: String? = null): String? =
+    private fun firstEtfMatch(etfs: List<Catalog.Etf>, art: String, region: String? = null, wort: String? = null): String? =
         etfs.firstOrNull { it.i == art && (region == null || it.r == region) && (wort == null || it.n.contains(wort, ignoreCase = true)) }?.s
 
     // Suggestions for the fallback security from the catalogue: money market, government bonds Europe and North America,
     // corporate bonds, gold; per group the first entry.
-    fun ausweichVorschlaege(etfs: List<Catalog.Etf>): List<String> = listOfNotNull(
-        erster(etfs, "GELDMARKT"),
-        erster(etfs, "STAATSANLEIHEN", "EUROPA"),
-        erster(etfs, "STAATSANLEIHEN", "NORDAMERIKA"),
-        erster(etfs, "UNTERNEHMENSANLEIHEN"),
-        erster(etfs, "ROHSTOFFE", wort = "Gold"),
+    fun fallbackSuggestions(etfs: List<Catalog.Etf>): List<String> = listOfNotNull(
+        firstEtfMatch(etfs, "GELDMARKT"),
+        firstEtfMatch(etfs, "STAATSANLEIHEN", "EUROPA"),
+        firstEtfMatch(etfs, "STAATSANLEIHEN", "NORDAMERIKA"),
+        firstEtfMatch(etfs, "UNTERNEHMENSANLEIHEN"),
+        firstEtfMatch(etfs, "ROHSTOFFE", wort = "Gold"),
     ).distinct()
 
     // Small ETF selection for the rotation: per region the first broad equity ETF, plus government bonds and gold.
-    fun rotationAuswahl(etfs: List<Catalog.Etf>): List<String> = (
-        listOf("NORDAMERIKA", "EUROPA", "SCHWELLENLAENDER", "ASIEN_PAZIFIK").mapNotNull { erster(etfs, "SEKTORUEBERGREIFEND", it) } +
-            listOfNotNull(erster(etfs, "STAATSANLEIHEN", "EUROPA"), erster(etfs, "ROHSTOFFE", wort = "Gold"))
+    fun rotationSelection(etfs: List<Catalog.Etf>): List<String> = (
+        listOf("NORDAMERIKA", "EUROPA", "SCHWELLENLAENDER", "ASIEN_PAZIFIK").mapNotNull { firstEtfMatch(etfs, "SEKTORUEBERGREIFEND", it) } +
+            listOfNotNull(firstEtfMatch(etfs, "STAATSANLEIHEN", "EUROPA"), firstEtfMatch(etfs, "ROHSTOFFE", wort = "Gold"))
         ).distinct()
 
     // Prefill of the rotation: portfolio, then watchlist, without duplicates; with fewer than two securities the ETF selection.
-    fun vorbelegung(depot: List<String>, watchlist: List<String>, auswahl: List<String>): List<String> =
+    fun defaultSelection(depot: List<String>, watchlist: List<String>, auswahl: List<String>): List<String> =
         (depot + watchlist).distinct().take(Rotation.MAX_WERTE).takeIf { it.size >= Rotation.MIN_WERTE } ?: auswahl.take(Rotation.MAX_WERTE)
 }

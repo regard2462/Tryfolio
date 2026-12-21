@@ -10,12 +10,12 @@ object InsiderAnzeige {
     private val LEERRAUM = Regex("\\s+")
 
     // Name as in mandates and reports: single initials with a period („Timothy D. Cook“); companies stay.
-    fun person(p: String): String {
-        if (Nahestehend.ist(p)) return Nahestehend.anzeige(p)
+    fun personOf(p: String): String {
+        if (Nahestehend.isWarHeadline(p)) return Nahestehend.displayOf(p)
         val t = p.trim().replace(LEERRAUM, " ")
-        if (t.isEmpty() || Runde9a.istGesellschaft(t)) return t
+        if (t.isEmpty() || Runde9a.isCorporateEntity(t)) return t
         val teile = t.split(' ').map { w -> if (w.length == 1 && w[0].isLetter()) "$w." else w }
-        return Runde9a.namenSchreibweise(teile.joinToString(" "))
+        return Runde9a.nameCasing(teile.joinToString(" "))
     }
 
     // Words that SEC functions can end with; a truncated final word is completed with one of them if only one fits.
@@ -27,7 +27,7 @@ object InsiderAnzeige {
     )
 
     // The SEC field holds 30 characters: a function that ends mid-word at this length gets the word back.
-    fun vervollstaendigt(titel: String): String {
+    fun completedTitle(titel: String): String {
         val t = titel.trim().replace(LEERRAUM, " ")
         if (t.length < 27) return t
         val i = t.lastIndexOf(' ')
@@ -46,11 +46,11 @@ object InsiderAnzeige {
     private val KUERZEL_MUSTER = Regex("\\b(" + KUERZEL.keys.joinToString("|") + ")\\b")
 
     // Function in the app's language: completed, abbreviations spelled out (CFO, SVP, EVP, GC), translated into German.
-    fun titel(roh: String, de: Boolean): String {
-        val t = KUERZEL_MUSTER.replace(vervollstaendigt(roh)) { KUERZEL.getValue(it.value) }
+    fun titleOf(roh: String, de: Boolean): String {
+        val t = KUERZEL_MUSTER.replace(completedTitle(roh)) { KUERZEL.getValue(it.value) }
         if (t.isEmpty()) return t
-        val aus = ExportHilfen.titel(t, de)
-        return if (de) deutschNachbessern(aus) else aus
+        val aus = ExportHilfen.titleOf(t, de)
+        return if (de) polishGerman(aus) else aus
     }
 
     // The office titles of the org charts say "Mitglied des Board"; in SEC filings it is the Verwaltungsrat (board of directors).
@@ -60,9 +60,9 @@ object InsiderAnzeige {
         Regex("\\b10 ?% ?Owner\\b", RegexOption.IGNORE_CASE) to "Großaktionär ab 10 %",
     )
 
-    private fun deutschNachbessern(s: String): String = DE_NACH.fold(s) { x, (m, z) -> m.replace(x, z) }
+    private fun polishGerman(s: String): String = DE_NACH.fold(s) { x, (m, z) -> m.replace(x, z) }
 
     // Function from the filing; if it is missing, the role (S, F, A, N) is written out in words. A bare "Director" is translated in the German version.
-    fun titelOderRolle(titel: String, rolleText: String, de: Boolean): String =
-        if (titel.isNotBlank()) titel(titel, de) else if (de && rolleText == "Director") titel(rolleText, de) else rolleText
+    fun titleOrRole(titel: String, rolleText: String, de: Boolean): String =
+        if (titel.isNotBlank()) titleOf(titel, de) else if (de && rolleText == "Director") titleOf(rolleText, de) else rolleText
 }

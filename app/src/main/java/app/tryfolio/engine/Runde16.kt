@@ -18,14 +18,14 @@ object Runde16 {
 
     private val KEINE = Ergebnis(false, null, null, null)
 
-    private fun pos(x: Double?): Boolean = x != null && x.isFinite() && x > 0.0
+    private fun positionOrValue(x: Double?): Boolean = x != null && x.isFinite() && x > 0.0
 
-    private fun passt(a: Double, b: Double): Boolean = a / b in (1.0 / FAKTOR)..FAKTOR
+    private fun fitsTo(a: Double, b: Double): Boolean = a / b in (1.0 / FAKTOR)..FAKTOR
 
     // Price in the main currency: convert pence (GBp, GBX) and cents (ZAc) to pounds or rand, so that price and market cap fit together
-    fun hauptwaehrung(w: String): String = when (w) { "GBp", "GBX" -> "GBP"; "ZAc", "ZAC" -> "ZAR"; "ILA" -> "ILS"; else -> w }
+    fun majorCurrency(w: String): String = when (w) { "GBp", "GBX" -> "GBP"; "ZAc", "ZAC" -> "ZAR"; "ILA" -> "ILS"; else -> w }
 
-    fun kursInHauptwaehrung(kurs: Double, waehrung: String?): Double = when (waehrung) {
+    fun priceInMajorCurrency(kurs: Double, waehrung: String?): Double = when (waehrung) {
         "GBp", "GBX", "ZAc", "ZAC", "ILA" -> kurs / 100.0
         else -> kurs
     }
@@ -33,7 +33,7 @@ object Runde16 {
     // eps, buchwert: per share; nettogewinn: earnings of the last twelve months (otherwise last fiscal year); eigenkapital: last balance sheet.
     // All amounts in the reporting currency. waehrungGleich: trading and reporting currency are the same (otherwise no check, e.g.
     // for depositary receipts). Loss and negative equity are not checked.
-    fun pruefen(
+    fun verify(
         eps: Double, buchwert: Double, kurs: Double, boersenwert: Double, aktien: Double,
         nettogewinn: Double, eigenkapital: Double, waehrungGleich: Boolean,
         // P/E and P/B from the totals only if the market cap comes from the live price fetch that the page
@@ -41,19 +41,19 @@ object Runde16 {
         kgvRechnen: Boolean = true,
     ): Ergebnis {
         if (!waehrungGleich) return KEINE
-        val implizit = if (pos(kurs) && pos(boersenwert)) boersenwert / kurs else null
-        val s = implizit ?: aktien.takeIf { pos(it) } ?: return KEINE
-        val epsFalsch = pos(eps) && pos(nettogewinn) && !passt(eps * s, nettogewinn)
-        val buchFalsch = pos(buchwert) && pos(eigenkapital) && !passt(buchwert * s, eigenkapital)
+        val implizit = if (positionOrValue(kurs) && positionOrValue(boersenwert)) boersenwert / kurs else null
+        val s = implizit ?: aktien.takeIf { positionOrValue(it) } ?: return KEINE
+        val epsFalsch = positionOrValue(eps) && positionOrValue(nettogewinn) && !fitsTo(eps * s, nettogewinn)
+        val buchFalsch = positionOrValue(buchwert) && positionOrValue(eigenkapital) && !fitsTo(buchwert * s, eigenkapital)
         if (!epsFalsch && !buchFalsch) return Ergebnis(false, s, null, null)
         // The market cap is usable if it fits the reported share count (or there is none)
-        val boersenwertOk = kgvRechnen && pos(boersenwert) && (!pos(aktien) || implizit == null || passt(implizit, aktien))
-        val kgv = if (boersenwertOk && pos(nettogewinn)) boersenwert / nettogewinn else null
-        val kbv = if (boersenwertOk && pos(eigenkapital)) boersenwert / eigenkapital else null
+        val boersenwertOk = kgvRechnen && positionOrValue(boersenwert) && (!positionOrValue(aktien) || implizit == null || fitsTo(implizit, aktien))
+        val kgv = if (boersenwertOk && positionOrValue(nettogewinn)) boersenwert / nettogewinn else null
+        val kbv = if (boersenwertOk && positionOrValue(eigenkapital)) boersenwert / eigenkapital else null
         return Ergebnis(true, s, kgv, kbv)
     }
 
     // The distribution (dividend per share times share count) is supported by the totals if it does not exceed net income
-    fun ausschuettungBelegt(dividendeJeAktie: Double, aktien: Double?, nettogewinn: Double): Boolean =
-        pos(aktien) && pos(nettogewinn) && dividendeJeAktie.isFinite() && dividendeJeAktie * aktien!! <= nettogewinn
+    fun isPayoutPlausible(dividendeJeAktie: Double, aktien: Double?, nettogewinn: Double): Boolean =
+        positionOrValue(aktien) && positionOrValue(nettogewinn) && dividendeJeAktie.isFinite() && dividendeJeAktie * aktien!! <= nettogewinn
 }

@@ -39,7 +39,7 @@ object Ticks {
     // down (Novo Nordisk, Copenhagen and Frankfurt). It is dropped if the two following prices deviate from it in the same direction by more than schwelle
     // and themselves lie close together (at most a quarter of the distance to it). An opening jump that runs over several
     // prices (news), and a first price that is already at the new level, stay. At most one price is dropped.
-    fun ohneStartAusreisser(candles: List<Candle>, schwelle: Double = START_SCHWELLE, maxAbstandMs: Long = START_ABSTAND_MS): List<Candle> {
+    fun withoutStartOutliers(candles: List<Candle>, schwelle: Double = START_SCHWELLE, maxAbstandMs: Long = START_ABSTAND_MS): List<Candle> {
         if (candles.size < 4) return candles
         val erster = candles[0].close
         val a = candles[1]
@@ -63,7 +63,7 @@ object Ticks {
 
     // Limit of a trading gap of a series: at least LUECKE_MS, for thin series (prices an hour apart all day) six times
     // the median distance, so that no point cloud instead of a line appears there. Only a hole after dense trading separates.
-    fun grenze(zeiten: List<Long>): Long {
+    fun limitOf(zeiten: List<Long>): Long {
         if (zeiten.size < 3) return LUECKE_MS
         val abstaende = ArrayList<Long>(zeiten.size - 1)
         for (i in 1 until zeiten.size) abstaende += zeiten[i] - zeiten[i - 1]
@@ -72,7 +72,7 @@ object Ticks {
     }
 
     // Contiguous sections of the series: a new section starts where the distance to the predecessor exceeds grenzeMs.
-    fun abschnitte(zeiten: List<Long>, grenzeMs: Long = grenze(zeiten)): List<IntRange> {
+    fun comexSections(zeiten: List<Long>, grenzeMs: Long = limitOf(zeiten)): List<IntRange> {
         if (zeiten.isEmpty()) return emptyList()
         val out = ArrayList<IntRange>()
         var start = 0
@@ -90,9 +90,9 @@ object Ticks {
     // no line, then the series stays as it is.
     const val MIN_ABSCHNITT = 4
 
-    fun ohneSplitter(candles: List<Candle>, minKurse: Int = MIN_ABSCHNITT): List<Candle> {
+    fun withoutFragments(candles: List<Candle>, minKurse: Int = MIN_ABSCHNITT): List<Candle> {
         if (candles.size < 3) return candles
-        val teile = abschnitte(candles.map { it.t })
+        val teile = comexSections(candles.map { it.t })
         if (teile.size < 2) return candles
         val groesster = teile.maxOf { it.last - it.first + 1 }
         val behalten = ArrayList<Candle>(candles.size)
@@ -105,7 +105,7 @@ object Ticks {
     }
 
     // Per grid cell of schrittMs the last point remains, the last point of the series always.
-    fun ausduennen(candles: List<Candle>, schrittMs: Long): List<Candle> {
+    fun thinOut(candles: List<Candle>, schrittMs: Long): List<Candle> {
         if (schrittMs <= 0L || candles.size < 3) return candles
         val out = ArrayList<Candle>(candles.size / 2 + 2)
         for (i in candles.indices) {

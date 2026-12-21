@@ -19,9 +19,9 @@ object LaenderFatf {
     // url: the page of the grey list of this state (FATF source citation: title, month and year, address)
     class Datei(val stand: String, val url: String, val laender: Map<String, Stufe>)
 
-    fun lesen(text: String): Datei? = runCatching {
+    fun readFrom(text: String): Datei? = runCatching {
         val w = Json.parseToJsonElement(text).jsonObject
-        val stand = (w["stand"] as? JsonPrimitive)?.content?.takeIf { Alter.tag(it) != null } ?: return null
+        val stand = (w["stand"] as? JsonPrimitive)?.content?.takeIf { Alter.dayOf(it) != null } ?: return null
         val url = (w["url"] as? JsonPrimitive)?.content?.takeIf { it.startsWith("https://www.fatf-gafi.org/") } ?: SEITE
         val l = w["l"] as? JsonObject ?: return null
         val aus = LinkedHashMap<String, Stufe>()
@@ -32,5 +32,5 @@ object LaenderFatf {
         if (aus.isEmpty()) null else Datei(stand, url, aus)
     }.getOrNull()
 
-    fun fuer(d: Datei, a3: String): Stufe? = d.laender[a3]
+    fun forItem(d: Datei, a3: String): Stufe? = d.laender[a3]
 }

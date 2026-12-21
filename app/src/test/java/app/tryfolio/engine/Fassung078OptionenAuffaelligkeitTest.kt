@@ -18,13 +18,13 @@ class Fassung078OptionenAuffaelligkeitTest {
 
     // ------------------------------------------------------------ Unusual contracts
 
-    @Test fun auffaelligNachVerhaeltnis() {
+    @Test fun unusualByRatio() {
         val kette = listOf(
             k(true, 105.0, 3000, 500), k(true, 110.0, 900, 100), k(false, 95.0, 600, 200),
             k(true, 100.0, 5000, 4000), // Ratio 1.25, too low
             k(false, 90.0, 50, 1),      // below the minimum volume
         )
-        val w = assertNotNull(AuffaelligeKontrakte.auswerten(100.0, kette, 500, AuffaelligeKontrakte.Art.ALLE, jetzt))
+        val w = assertNotNull(AuffaelligeKontrakte.evaluate(100.0, kette, 500, AuffaelligeKontrakte.Art.ALLE, jetzt))
         assertEquals(listOf(110.0, 105.0, 95.0), w.zeilen.map { it.kontrakt.strike })
         assertEquals(9.0, w.zeilen[0].verhaeltnis, 1e-9)
         assertEquals(0.10, w.zeilen[0].abstand, 1e-9)
@@ -35,29 +35,29 @@ class Fassung078OptionenAuffaelligkeitTest {
         assertEquals(600L + 50, w.putUmsatz)
     }
 
-    @Test fun auffaelligFilter() {
+    @Test fun unusualFilter() {
         val kette = listOf(k(true, 105.0, 3000, 500), k(false, 95.0, 600, 200))
-        val calls = assertNotNull(AuffaelligeKontrakte.auswerten(100.0, kette, 100, AuffaelligeKontrakte.Art.CALLS, jetzt))
+        val calls = assertNotNull(AuffaelligeKontrakte.evaluate(100.0, kette, 100, AuffaelligeKontrakte.Art.CALLS, jetzt))
         assertTrue(calls.zeilen.all { it.kontrakt.call })
-        val puts = assertNotNull(AuffaelligeKontrakte.auswerten(100.0, kette, 100, AuffaelligeKontrakte.Art.PUTS, jetzt))
+        val puts = assertNotNull(AuffaelligeKontrakte.evaluate(100.0, kette, 100, AuffaelligeKontrakte.Art.PUTS, jetzt))
         assertTrue(puts.zeilen.none { it.kontrakt.call })
-        assertNull(AuffaelligeKontrakte.auswerten(100.0, kette, 5000, AuffaelligeKontrakte.Art.ALLE, jetzt))
-        assertNull(AuffaelligeKontrakte.auswerten(0.0, kette, 100, AuffaelligeKontrakte.Art.ALLE, jetzt))
+        assertNull(AuffaelligeKontrakte.evaluate(100.0, kette, 5000, AuffaelligeKontrakte.Art.ALLE, jetzt))
+        assertNull(AuffaelligeKontrakte.evaluate(0.0, kette, 100, AuffaelligeKontrakte.Art.ALLE, jetzt))
     }
 
-    @Test fun auffaelligOhneOffenesInteresseUndAbgelaufen() {
+    @Test fun unusualWithoutOpenInterestAndExpired() {
         // Open 0 gives no factor (new) as long as the chain otherwise states open contracts; a contract expired
         // more than one day ago is dropped
         val kette = listOf(k(true, 105.0, 400, 0), k(true, 100.0, 50, 500), k(false, 95.0, 50, 500), k(true, 110.0, 9000, 10, tage = -3))
-        val w = assertNotNull(AuffaelligeKontrakte.auswerten(100.0, kette, 100, AuffaelligeKontrakte.Art.ALLE, jetzt))
+        val w = assertNotNull(AuffaelligeKontrakte.evaluate(100.0, kette, 100, AuffaelligeKontrakte.Art.ALLE, jetzt))
         assertEquals(listOf(105.0), w.zeilen.map { it.kontrakt.strike })
         assertTrue(w.zeilen[0].neu)
         assertEquals(0.0, w.zeilen[0].verhaeltnis, 1e-9)
     }
 
-    @Test fun auffaelligHoechstensDreiJeWert() {
+    @Test fun unusualAtMostThreePerStock() {
         val kette = (1..6).map { k(true, 100.0 + it, 1000L * it, 10) }
-        val w = assertNotNull(AuffaelligeKontrakte.auswerten(100.0, kette, 100, AuffaelligeKontrakte.Art.ALLE, jetzt))
+        val w = assertNotNull(AuffaelligeKontrakte.evaluate(100.0, kette, 100, AuffaelligeKontrakte.Art.ALLE, jetzt))
         assertEquals(listOf(106.0, 105.0, 104.0), w.zeilen.map { it.kontrakt.strike })
     }
 
@@ -70,40 +70,40 @@ class Fassung078OptionenAuffaelligkeitTest {
         {"cDelta":0.5,"cGamma":0.0,"strike":350.50,"url":"/market-activity/stocks/aapl/option-chain/call-put-options/aapl--261218c00350500"}
     ]}},"status":{"rCode":200}}"""
 
-    @Test fun griechenLesenOrdnetCallUndPutZu() {
+    @Test fun greeksParsingAssignsCallAndPut() {
         val verfall = 1_797_552_000L // 18.12.2026 00:00 UTC
-        val m = assertNotNull(NasdaqGriechen.lesen(antwort, verfall))
-        assertEquals(0.00615, m[NasdaqGriechen.schluessel(verfall, 315.0, false)]!!, 0.0)
-        assertEquals(0.00626, m[NasdaqGriechen.schluessel(verfall, 315.0, true)]!!, 0.0)
+        val m = assertNotNull(NasdaqGriechen.readFrom(antwort, verfall))
+        assertEquals(0.00615, m[NasdaqGriechen.keyOf(verfall, 315.0, false)]!!, 0.0)
+        assertEquals(0.00626, m[NasdaqGriechen.keyOf(verfall, 315.0, true)]!!, 0.0)
         // Gamma 0 and missing values do not count
         assertEquals(2, m.size)
-        assertNull(NasdaqGriechen.lesen("kein json", verfall))
-        assertNull(NasdaqGriechen.lesen("""{"data":null,"status":{"rCode":400}}""", verfall))
-        assertEquals(0, NasdaqGriechen.lesen("""{"data":{"table":{"rows":[]}}}""", verfall)!!.size)
+        assertNull(NasdaqGriechen.readFrom("kein json", verfall))
+        assertNull(NasdaqGriechen.readFrom("""{"data":null,"status":{"rCode":400}}""", verfall))
+        assertEquals(0, NasdaqGriechen.readFrom("""{"data":{"table":{"rows":[]}}}""", verfall)!!.size)
     }
 
-    @Test fun griechenAdresseMitTagUndKlasse() {
-        assertEquals("2026-12-18", NasdaqGriechen.tagText(1_797_552_000L))
-        assertEquals("2024-02-29", NasdaqGriechen.tagText(1_709_164_800L))
-        assertEquals("1970-01-01", NasdaqGriechen.tagText(0))
+    @Test fun greeksUrlWithDayAndClass() {
+        assertEquals("2026-12-18", NasdaqGriechen.dayText(1_797_552_000L))
+        assertEquals("2024-02-29", NasdaqGriechen.dayText(1_709_164_800L))
+        assertEquals("1970-01-01", NasdaqGriechen.dayText(0))
         assertEquals(
             "https://api.nasdaq.com/api/quote/AAPL/option-chain/greeks?assetclass=stocks&date=2026-12-18",
-            NasdaqGriechen.adresse("AAPL", false, 1_797_552_000L),
+            NasdaqGriechen.addressFrom("AAPL", false, 1_797_552_000L),
         )
-        assertTrue(NasdaqGriechen.adresse("SPY", true, 1_797_552_000L).contains("assetclass=etf"))
+        assertTrue(NasdaqGriechen.addressFrom("SPY", true, 1_797_552_000L).contains("assetclass=etf"))
     }
 
     // Nasdaq gamma replaces the calculation only for the contracts it carries; the label follows from that
-    @Test fun ebenenNutzenNasdaqGamma() {
+    @Test fun levelsUseNasdaqGamma() {
         val verfall = jetzt + 30 * tag
         val kette = listOf(
             Kontrakt(true, 105.0, verfall, 1.0, 0.9, 1.1, 10, 1000, 0.3),
             Kontrakt(true, 110.0, verfall, 1.0, 0.9, 1.1, 10, 1000, 0.3),
         )
-        val ohne = assertNotNull(OptionsEbenen.berechnen(100.0, kette, jetzt, 100.0))
+        val ohne = assertNotNull(OptionsEbenen.calculate(100.0, kette, jetzt, 100.0))
         assertEquals(0, ohne.strikesEcht)
         assertEquals(2, ohne.strikesNaeherung)
-        val mit = assertNotNull(OptionsEbenen.berechnen(100.0, kette, jetzt, 100.0, mapOf(NasdaqGriechen.schluessel(verfall, 105.0, true) to 0.02)))
+        val mit = assertNotNull(OptionsEbenen.calculate(100.0, kette, jetzt, 100.0, mapOf(NasdaqGriechen.keyOf(verfall, 105.0, true) to 0.02)))
         val s105 = mit.strikes.first { it.strike == 105.0 }
         assertEquals(1000 * 0.02 * 100.0 * 100.0 * 0.01, s105.gexCalls, 1e-9)
         assertEquals(1, s105.echt)
@@ -116,7 +116,7 @@ class Fassung078OptionenAuffaelligkeitTest {
 
     // Nasdaq gamma matches the own calculation: AAPL 348.51 USD, expiry in 37 days, call 350 with gamma 0.01528 at
     // a mid price of 10.35 USD (fetch of 11.11.2026)
-    @Test fun nasdaqGammaPasstZuBlackScholes() {
+    @Test fun nasdaqGammaMatchesBlackScholes() {
         val t = 37.0 / 365
         var lo = 0.01
         var hi = 3.0
@@ -136,44 +136,44 @@ class Fassung078OptionenAuffaelligkeitTest {
     private fun u(haus: String, vor: Int, aktion: String, nach: String, von: String) =
         Analystenbilanz.Urteil(haus, ms - vor * tagMs, nach, von, aktion, 120.0, 100.0)
 
-    @Test fun stufenNurNeueMitRichtung() {
+    @Test fun ratingsOnlyNewWithDirection() {
         val urteile = listOf(
             u("A", 1, "up", "Buy", "Hold"), u("B", 3, "down", "Sell", "Hold"), u("C", 5, "main", "Buy", "Buy"),
             u("D", 9, "up", "Buy", "Hold"), u("E", 2, "init", "Hold", ""), u("F", 6, "init", "Buy", ""),
         )
-        val e = AnalystenStufen.ordnen(AnalystenStufen.neue("XYZ", urteile, ms))
+        val e = AnalystenStufen.putInOrder(AnalystenStufen.newEntries("XYZ", urteile, ms))
         assertEquals(listOf("A", "B", "F"), e.map { it.haus })
-        assertEquals(2, AnalystenStufen.hoch(e))
-        assertEquals(1, AnalystenStufen.runter(e))
+        assertEquals(2, AnalystenStufen.highOf(e))
+        assertEquals(1, AnalystenStufen.downgradeCount(e))
         assertEquals("XYZ", e[0].symbol)
         assertFalse(e.any { it.haus == "D" })
     }
 
     // ------------------------------------------------------------ Press release
 
-    @Test fun einreichungenNurItem202() {
+    @Test fun filingsOnlyItem202() {
         val text = """{"filings":{"recent":{
             "form":["8-K","8-K","10-Q","8-K","8-K"],
             "items":["5.02","2.02,9.01","","2.02,9.01","2.02"],
             "filingDate":["2026-11-01","2026-10-30","2026-10-29","2026-07-31","2026-04-30"],
             "accessionNumber":["0000320193-26-000100","0000320193-26-000090","0000320193-26-000089","0000320193-26-000070","0000320193-26-000040"],
             "primaryDocument":["a.htm","b.htm","c.htm","d.htm","e.htm"]}}}"""
-        val l = Zahlenmitteilung.einreichungen(text)
+        val l = Zahlenmitteilung.filingsOf(text)
         assertEquals(listOf("0000320193-26-000090", "0000320193-26-000070"), l.map { it.acc })
         assertEquals("2026-10-30", l[0].tag)
-        assertEquals(3, Zahlenmitteilung.einreichungen(text, 5).size)
-        assertTrue(Zahlenmitteilung.einreichungen("kaputt").isEmpty())
+        assertEquals(3, Zahlenmitteilung.filingsOf(text, 5).size)
+        assertTrue(Zahlenmitteilung.filingsOf("kaputt").isEmpty())
     }
 
-    @Test fun exhibitDateiGefunden() {
+    @Test fun exhibitFileFound() {
         val index = """{"directory":{"item":[{"name":"0000320193-26-000090-index.htm"},{"name":"aapl-20261030.htm"},{"name":"a8-kex991q4fy26.htm"},{"name":"aapl-20261030.xsd"}]}}"""
-        assertEquals("a8-kex991q4fy26.htm", Zahlenmitteilung.exhibitDatei(index))
-        assertEquals("ex99-1.htm", Zahlenmitteilung.exhibitDatei("""{"x":[{"name":"main.htm"},{"name":"ex99-1.htm"}]}"""))
-        assertEquals("ex-99.htm", Zahlenmitteilung.exhibitDatei("""{"x":[{"name":"main.htm"},{"name":"ex-99.htm"}]}"""))
-        assertNull(Zahlenmitteilung.exhibitDatei("""{"x":[{"name":"main.htm"}]}"""))
+        assertEquals("a8-kex991q4fy26.htm", Zahlenmitteilung.exhibitFileName(index))
+        assertEquals("ex99-1.htm", Zahlenmitteilung.exhibitFileName("""{"x":[{"name":"main.htm"},{"name":"ex99-1.htm"}]}"""))
+        assertEquals("ex-99.htm", Zahlenmitteilung.exhibitFileName("""{"x":[{"name":"main.htm"},{"name":"ex-99.htm"}]}"""))
+        assertNull(Zahlenmitteilung.exhibitFileName("""{"x":[{"name":"main.htm"}]}"""))
     }
 
-    private fun mitteilung(umsatz: String, eps: String, gewinn: String) = """
+    private fun earningsReleaseStub(umsatz: String, eps: String, gewinn: String) = """
         <html><head><style>p{color:red}</style></head><body>
         <p>CUPERTINO, California Apple today announced financial results for its fiscal 2026 fourth quarter &amp; year.</p>
         <p>The Company posted quarterly revenue of &#36;102.5 billion, up 6 percent from the year ago quarter and well above plan.</p>
@@ -195,8 +195,8 @@ class Fassung078OptionenAuffaelligkeitTest {
         <p>Forward-looking statements contain risks and uncertainties that could cause actual results to differ.</p>
         </body></html>"""
 
-    @Test fun mitteilungLesenKennzahlenUndText() {
-        val m = Zahlenmitteilung.lesen(mitteilung("102,466", "1.64", "27,466"))
+    @Test fun parsingReleaseMetricsAndText() {
+        val m = Zahlenmitteilung.readFrom(earningsReleaseStub("102,466", "1.64", "27,466"))
         val nach = m.kennzahlen.associateBy { it.art }
         assertEquals("102,466", nach[Zahlenmitteilung.Art.UMSATZ]!!.wert)
         assertEquals("Total net sales", nach[Zahlenmitteilung.Art.UMSATZ]!!.label)
@@ -214,24 +214,24 @@ class Fassung078OptionenAuffaelligkeitTest {
         assertTrue(m.absaetze[1].contains("$102.5 billion"))
     }
 
-    @Test fun vergleichZumVorquartal() {
-        val jetztM = Zahlenmitteilung.lesen(mitteilung("102,466", "1.64", "27,466"))
-        val vorM = Zahlenmitteilung.lesen(mitteilung("94,930", "1.46", "0"))
-        val v = Zahlenmitteilung.vergleichen(jetztM.kennzahlen, vorM.kennzahlen).associateBy { it.kennzahl.art }
+    @Test fun comparisonToPreviousQuarter() {
+        val jetztM = Zahlenmitteilung.readFrom(earningsReleaseStub("102,466", "1.64", "27,466"))
+        val vorM = Zahlenmitteilung.readFrom(earningsReleaseStub("94,930", "1.46", "0"))
+        val v = Zahlenmitteilung.compareWith(jetztM.kennzahlen, vorM.kennzahlen).associateBy { it.kennzahl.art }
         assertEquals((102466.0 - 94930) / 94930 * 100, v[Zahlenmitteilung.Art.UMSATZ]!!.aenderung!!, 1e-9)
         assertEquals((1.64 - 1.46) / 1.46 * 100, v[Zahlenmitteilung.Art.EPS]!!.aenderung!!, 1e-9)
         // Previous value 0: no change, but the previous value is shown
         assertNull(v[Zahlenmitteilung.Art.GEWINN]!!.aenderung)
         assertEquals("0", v[Zahlenmitteilung.Art.GEWINN]!!.vorher!!.wert)
         // Without a previous quarter everything stays empty
-        assertTrue(Zahlenmitteilung.vergleichen(jetztM.kennzahlen, null).all { it.vorher == null && it.aenderung == null })
+        assertTrue(Zahlenmitteilung.compareWith(jetztM.kennzahlen, null).all { it.vorher == null && it.aenderung == null })
     }
 
-    @Test fun zahlenZellen() {
-        assertEquals(-1234.0, Zahlenmitteilung.zahl("(1,234)")!!.second, 0.0)
-        assertEquals(-5.5, Zahlenmitteilung.zahl("-5.5")!!.second, 0.0)
-        assertEquals(1.64, Zahlenmitteilung.zahl("$ 1.64")!!.second, 0.0)
-        assertNull(Zahlenmitteilung.zahl("n/a"))
-        assertNull(Zahlenmitteilung.zahl("$"))
+    @Test fun numberCells() {
+        assertEquals(-1234.0, Zahlenmitteilung.numberFrom("(1,234)")!!.second, 0.0)
+        assertEquals(-5.5, Zahlenmitteilung.numberFrom("-5.5")!!.second, 0.0)
+        assertEquals(1.64, Zahlenmitteilung.numberFrom("$ 1.64")!!.second, 0.0)
+        assertNull(Zahlenmitteilung.numberFrom("n/a"))
+        assertNull(Zahlenmitteilung.numberFrom("$"))
     }
 }

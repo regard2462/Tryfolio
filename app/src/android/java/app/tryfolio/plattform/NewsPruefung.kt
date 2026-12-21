@@ -17,20 +17,20 @@ class NewsPruefung(context: Context, params: WorkerParameters) : CoroutineWorker
 
     override suspend fun doWork(): Result {
         val app = applicationContext as? TryfolioApp ?: return Result.success()
-        runCatching { app.container.state.newsMelden(laden = true) }
+        runCatching { app.container.state.notifyNews(laden = true) }
         // Important news on securities with a bell
-        runCatching { app.container.state.newsWertMelden(laden = true) }
+        runCatching { app.container.state.notifyStockNews(laden = true) }
         // Trend history of Reddit
-        runCatching { app.container.state.trendsMitschreiben() }
+        runCatching { app.container.state.recordTrends() }
         // Daily review in the evening, also with the app closed
-        runCatching { app.container.state.rueckblickPruefen() }
+        runCatching { app.container.state.checkReview() }
         // Price alerts (only if any are set)
-        runCatching { app.container.state.alarmeImHintergrund() }
+        runCatching { app.container.state.alertsInBackground() }
         return Result.success()
     }
 
     companion object {
-        fun planen(context: Context) {
+        fun scheduleRun(context: Context) {
             val auftrag = PeriodicWorkRequestBuilder<NewsPruefung>(30, TimeUnit.MINUTES)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .setInitialDelay(15, TimeUnit.MINUTES)

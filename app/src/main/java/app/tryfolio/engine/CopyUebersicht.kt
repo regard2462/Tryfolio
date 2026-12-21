@@ -58,7 +58,7 @@ object CopyUebersicht {
 
     // Running total per person and stock: purchases add, sales subtract, never below zero (whoever sells shares
     // that were already in the portfolio before the data does not push later purchases into the negative).
-    private fun bestaende(geschaefte: List<Geschaeft>): Map<Pair<String, String>, Pair<String, Double>> {
+    private fun holdingsByPerson(geschaefte: List<Geschaeft>): Map<Pair<String, String>, Pair<String, Double>> {
         val aus = HashMap<Pair<String, String>, Pair<String, Double>>()
         val sortiert = geschaefte.sortedWith(compareBy<Geschaeft> { it.datum }.thenByDescending { it.kauf })
         for (g in sortiert) {
@@ -72,14 +72,14 @@ object CopyUebersicht {
 
     // Largest positions of the group: per person the reported holding, otherwise the sum of purchases minus sales.
     // Sorted by total value; per stock the largest holders (at most haelter) and calls and puts as a subcategory.
-    fun positionen(
+    fun copyPositions(
         geschaefte: List<Geschaeft>,
         gemeldet: List<Bestand> = emptyList(),
         haelter: Int = 3,
         optionen: Map<String, List<OptionsBestand>> = emptyMap(),
     ): List<Position> {
         val wert = HashMap<Pair<String, String>, Pair<String, Double>>()
-        for ((paar, eintrag) in bestaende(geschaefte)) if (eintrag.second > 0) wert[paar] = eintrag
+        for ((paar, eintrag) in holdingsByPerson(geschaefte)) if (eintrag.second > 0) wert[paar] = eintrag
         // Several reported entries of the same person and stock (e.g. several accounts) are bundled, the value from the
         // transactions is replaced by it, not added to it.
         val gebuendelt = LinkedHashMap<Pair<String, String>, Pair<String, Double>>()
@@ -119,7 +119,7 @@ object CopyUebersicht {
     enum class Ordnung { ANZAHL, VOLUMEN }
 
     // Transactions of the last tage days per stock, purchases and sales separate.
-    fun meistgehandelt(geschaefte: List<Geschaeft>, jetzt: Long, tage: Int, ordnung: Ordnung = Ordnung.ANZAHL): List<Umsatz> {
+    fun mostTraded(geschaefte: List<Geschaeft>, jetzt: Long, tage: Int, ordnung: Ordnung = Ordnung.ANZAHL): List<Umsatz> {
         val ab = jetzt - tage * TAG
         val l = geschaefte.filter { it.stichtag in ab..(jetzt + TAG) }.groupBy { it.symbol }.map { (s, g) ->
             val k = g.filter { it.kauf }
@@ -208,7 +208,7 @@ object CopyUebersicht {
         val reduziert: Double get() = if (gekauft > 0) (1 - (betrag + blind) / gekauft).coerceIn(0.0, 1.0) else 0.0
         val verkaufskurs: Double? get() = if (!vkOhnePreis && vkStueck > 0) vkBetrag / vkStueck else null
 
-        fun mal(f: Double) { betrag *= f; mitKurs *= f; stueck *= f; blind *= f }
+        fun multiplyBy(f: Double) { betrag *= f; mitKurs *= f; stueck *= f; blind *= f }
     }
 
     // Outside this range (price of the filing divided by the adjusted closing price of the day) a price counts as unexplained.
@@ -227,15 +227,15 @@ object CopyUebersicht {
     // kurs returns the closing price on the day (from Yahoo, converted to today's share basis); aktuell today's.
     // Purchases without price stay out of the entry. The price of a filing is in the unit of its day and
     // is converted to today's share basis with the splits afterwards (faktor: symbol, nach, bis).
-    fun einstaende(
+    fun entryPrices(
         geschaefte: List<Geschaeft>, kurs: (String, Long) -> Double?, aktuell: (String) -> Double?,
-        faktor: (String, Long, Long) -> Double = SplitFaktoren::zwischen,
-    ): List<Einstand> = einstiege(geschaefte, kurs, aktuell, faktor).gehalten
+        faktor: (String, Long, Long) -> Double = SplitFaktoren::factorBetween,
+    ): List<Einstand> = entryPoints(geschaefte, kurs, aktuell, faktor).gehalten
 
     // Like einstaende, plus the completely sold positions. Partial sales are on the held position (reduziert).
-    fun einstiege(
+    fun entryPoints(
         geschaefte: List<Geschaeft>, kurs: (String, Long) -> Double?, aktuell: (String) -> Double?,
-        faktor: (String, Long, Long) -> Double = SplitFaktoren::zwischen,
+        faktor: (String, Long, Long) -> Double = SplitFaktoren::factorBetween,
         verkaufAb: Long = 0L,
         splitBekannt: (String) -> Boolean = { true },
     ): Einstiege {
@@ -306,7 +306,7 @@ object CopyUebersicht {
                     // Round ended: the state before the last sale stays as a sold position
                     lauf.remove(k)
                     zu[k] = l
-                } else l.mal(1 - anteil)
+                } else l.multiplyBy(1 - anteil)
             }
         }
         val heute = HashMap<String, Double?>()
@@ -359,7 +359,7 @@ object CopyUebersicht {
     )
 
     // Sales without a prior purchase per stock, largest sum first.
-    fun abgaben(l: List<Verkauf>): List<Abgabe> = l.groupBy { it.symbol }.map { (s, v) ->
+    fun disposals(l: List<Verkauf>): List<Abgabe> = l.groupBy { it.symbol }.map { (s, v) ->
         val betrag = v.sumOf { it.betrag }
         val stueck = if (v.all { (it.verkaufskurs ?: 0.0) > 0 }) v.sumOf { it.betrag / it.verkaufskurs!! } else 0.0
         val vk = if (stueck > 0) betrag / stueck else null
@@ -371,7 +371,7 @@ object CopyUebersicht {
     }.sortedByDescending { it.betrag }
 
     // Completely sold positions per stock, most recent sale first.
-    fun ausstiege(verkauft: List<Einstand>): List<Ausstieg> = verkauft.filter { it.verkauft }.groupBy { it.symbol }.mapNotNull { (s, l) ->
+    fun exits(verkauft: List<Einstand>): List<Ausstieg> = verkauft.filter { it.verkauft }.groupBy { it.symbol }.mapNotNull { (s, l) ->
         val summe = l.sumOf { it.betrag }
         if (summe <= 0) return@mapNotNull null
         val ein = l.sumOf { it.betrag * it.einstieg } / summe
@@ -383,20 +383,20 @@ object CopyUebersicht {
     // An insider transaction from a register with its own currency (BaFin, further countries) for the entry calculation
     // of a stock. Only on-market purchases and sales with person, day and amount; the currency of the filing must be that of the
     // prices (kursWaehrung), otherwise the price could not be compared with the market price.
-    fun insiderGeschaeft(
+    fun insiderTrade(
         person: String, symbol: String, kauf: Boolean, verkauf: Boolean, tagIso: String, betrag: Double?, preis: Double?,
         waehrung: String, kursWaehrung: String, anzeigeName: String = person,
     ): Geschaeft? {
         if (kauf == verkauf || person.isBlank() || betrag == null || betrag <= 0) return null
         if (waehrung.isBlank() || waehrung != kursWaehrung) return null
-        val t = tag(tagIso).takeIf { it > 0 } ?: return null
+        val t = dayOf(tagIso).takeIf { it > 0 } ?: return null
         return Geschaeft(person.trim().lowercase(), anzeigeName.trim(), symbol, kauf, t, betrag, preis?.takeIf { it > 0 })
     }
 
     // Only the stocks below the entry price, largest discount first. Purchases under one thousandth of all purchases of the
     // person are left out: for funds with thousands of positions, tiny items with outlier prices would otherwise be at the front.
     const val MIN_ANTEIL_EINSTIEG = 0.001
-    fun unterEinstieg(e: List<Einstand>): List<Einstand> {
+    fun belowEntry(e: List<Einstand>): List<Einstand> {
         val summe = e.groupBy { it.person }.mapValues { (_, l) -> l.sumOf { it.betrag } }
         return e.filter { !it.verkauft && it.abstand < 0 && it.betrag >= (summe[it.person] ?: 0.0) * MIN_ANTEIL_EINSTIEG }.sortedBy { it.abstand }
     }
@@ -415,7 +415,7 @@ object CopyUebersicht {
     // Completely sold positions are not counted.
     // If a stock has cost bases with a checked price, only those count; otherwise it is listed with the reported prices and the
     // marking unchecked (Runde11.aufteilen puts it under "Kurs nicht vergleichbar").
-    fun abschlaege(e: List<Einstand>): List<Abschlag> = e.filter { !it.verkauft }.groupBy { it.symbol }.mapNotNull { (s, alle) ->
+    fun discounts(e: List<Einstand>): List<Abschlag> = e.filter { !it.verkauft }.groupBy { it.symbol }.mapNotNull { (s, alle) ->
         val l = alle.filter { !it.ungeprueft }.ifEmpty { alle }
         val summe = l.sumOf { it.betrag }
         if (summe <= 0) return@mapNotNull null
@@ -434,23 +434,23 @@ object CopyUebersicht {
     // filing. Only stocks with a ticker.
     // Splits between the two reporting dates (faktor) convert the unit count of the previous quarter to the new share basis,
     // otherwise the jump would be a purchase.
-    fun ausInvestoren(
+    fun fromInvestors(
         liste: List<Investoren.Investor>, symbol: (String) -> String = { it },
-        faktor: (String, Long, Long) -> Double = SplitFaktoren::zwischen,
+        faktor: (String, Long, Long) -> Double = SplitFaktoren::factorBetween,
     ): Pair<List<Geschaeft>, List<Bestand>> {
         val trades = ArrayList<Geschaeft>()
         val bestand = ArrayList<Bestand>()
         for (inv in liste) {
             val q = inv.aktuell ?: continue
             val key = "i:" + inv.id
-            fun aktien(qu: Investoren.Quartal?) = qu?.positionen.orEmpty().filter { it.art == "aktie" && !it.kuerzel.isNullOrBlank() && it.stueck > 0 && it.wert > 0 }
-            val jetzt = aktien(q).groupBy { symbol(it.kuerzel!!) }.mapValues { (_, l) -> l.sumOf { it.stueck } to l.sumOf { it.wert } }
+            fun stocksOf(qu: Investoren.Quartal?) = qu?.positionen.orEmpty().filter { it.art == "aktie" && !it.kuerzel.isNullOrBlank() && it.stueck > 0 && it.wert > 0 }
+            val jetzt = stocksOf(q).groupBy { symbol(it.kuerzel!!) }.mapValues { (_, l) -> l.sumOf { it.stueck } to l.sumOf { it.wert } }
             jetzt.forEach { (s, v) -> bestand += Bestand(key, inv.name, s, v.second) }
             val vorQ = inv.vorher ?: continue
-            val vorher = aktien(vorQ).groupBy { symbol(it.kuerzel!!) }.mapValues { (_, l) -> l.sumOf { it.stueck } to l.sumOf { it.wert } }
-            val stichtag = tag(q.stichtag)
-            val vorStichtag = tag(vorQ.stichtag)
-            val gemeldet = tag(q.eingereicht)
+            val vorher = stocksOf(vorQ).groupBy { symbol(it.kuerzel!!) }.mapValues { (_, l) -> l.sumOf { it.stueck } to l.sumOf { it.wert } }
+            val stichtag = dayOf(q.stichtag)
+            val vorStichtag = dayOf(vorQ.stichtag)
+            val gemeldet = dayOf(q.eingereicht)
             for (s in jetzt.keys + vorher.keys) {
                 val n = jetzt[s]?.first ?: 0.0
                 // Those who still hold the security have their prior holding counted in the share basis of the new reporting date
@@ -467,7 +467,7 @@ object CopyUebersicht {
 
     // Calls and puts of the investors (13F) per underlying, each with total value in dollars and largest holders.
     // Calls come before puts, within the same type by value descending.
-    fun optionenAusInvestoren(
+    fun optionsFromInvestors(
         liste: List<Investoren.Investor>,
         symbol: (String) -> String = { it },
         haelter: Int = 3,
@@ -494,14 +494,14 @@ object CopyUebersicht {
 
     // Insiders on US exchanges (Form 4): purchases and sales with price; as holding the state after the last transaction
     // per person and stock, valued at its price.
-    fun ausInsidern(liste: List<SecInsider.Geschaeft>, symbol: (String) -> String = { it }): Pair<List<Geschaeft>, List<Bestand>> {
+    fun fromInsiders(liste: List<SecInsider.Geschaeft>, symbol: (String) -> String = { it }): Pair<List<Geschaeft>, List<Bestand>> {
         val trades = ArrayList<Geschaeft>()
         val bestand = HashMap<Pair<String, String>, Pair<String, Triple<String, Double, Double>>>()
         for (g in liste) {
-            if (g.k.isBlank() || g.wert <= 0 || app.tryfolio.market.Nahestehend.ist(g.p)) continue
+            if (g.k.isBlank() || g.wert <= 0 || app.tryfolio.market.Nahestehend.isWarHeadline(g.p)) continue
             val s = symbol(g.k)
             val key = "s:" + g.p
-            trades += Geschaeft(key, g.p, s, g.kauf, tag(g.d), g.wert, g.preis.takeIf { it > 0 }, vor = g.vor, nach = g.nach, einstand = g.ap)
+            trades += Geschaeft(key, g.p, s, g.kauf, dayOf(g.d), g.wert, g.preis.takeIf { it > 0 }, vor = g.vor, nach = g.nach, einstand = g.ap)
             val nach = g.nach
             if (nach != null && nach > 0 && g.preis > 0) {
                 val k = key to s
@@ -513,8 +513,8 @@ object CopyUebersicht {
         val alle = bestand.map { (k, v) -> Bestand(k.first, v.first, k.second, v.second.second * v.second.third) }
         // Ownership chains (group, intermediate holding, subsidiary) report the same shares several times: per stock, of the
         // companies only the largest filing counts (round 9a, 2519)
-        return trades to Runde9a.ketteBereinigt(alle, { it.symbol }, { it.name }, { it.wert })
+        return trades to Runde9a.cleanedChain(alle, { it.symbol }, { it.name }, { it.wert })
     }
 
-    fun tag(iso: String): Long = runCatching { LocalDate.parse(iso.trim()).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli() }.getOrDefault(0L)
+    fun dayOf(iso: String): Long = runCatching { LocalDate.parse(iso.trim()).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli() }.getOrDefault(0L)
 }

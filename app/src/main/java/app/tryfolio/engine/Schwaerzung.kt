@@ -16,11 +16,11 @@ object Schwaerzung {
     private val GEHEIME_FELDNAMEN = Regex("""^(key.*|.*Token|.*Passwort|.*Secret|.*Adresse|.*Kontakt|.*Handle|.*Abfrage|.*Name|taxId)$""")
 
     // Names of all settings fields that redaction needs (for test and setup)
-    fun geheimeFelder(namen: Collection<String>): List<String> = namen.filter { GEHEIME_FELDNAMEN.matches(it) }.sorted()
+    fun secretFields(namen: Collection<String>): List<String> = namen.filter { GEHEIME_FELDNAMEN.matches(it) }.sorted()
 
     // Clean up values that count as secret (vault fields, names, contact): defaults that are too short and too general are dropped,
     // otherwise every occurrence in the text would be destroyed. The list of fields is per version in FehlerberichtFassung.
-    fun geheimnisse(werte: Collection<String>): List<String> {
+    fun secretStrings(werte: Collection<String>): List<String> {
         val roh = werte.map { it.trim() }
         // Own addresses (the person's server): its host name should be removed too
         val rechner = roh.filter { "://" in it }.map { it.substringAfter("://").substringBefore('/').substringBefore('?').substringAfter('@').substringBefore(':') }
@@ -48,7 +48,7 @@ object Schwaerzung {
     private val ZITAT = Regex(""""[^"\n]{2,}"|'[^'\n]{2,}'""")
 
     // Apply all patterns. geheimnisse: stored credentials and names (exact hits, longest first).
-    fun anwenden(text: String, geheimnisse: Collection<String> = emptyList()): String {
+    fun applyTo(text: String, geheimnisse: Collection<String> = emptyList()): String {
         var t = text
         // Long values as substring, short ones (first names) only as whole word, so that "Max" does not strike inside "maximal"
         for (g in geheimnisse.filter { it.length >= 3 }.sortedByDescending { it.length }) {
@@ -76,8 +76,8 @@ object Schwaerzung {
 
     // Message of an exception: in addition to the patterns every text in quotation marks is removed (inputs,
     // names and values are there, for instance with a number format error), and the length is limited.
-    fun ausnahmeMeldung(meldung: String?, geheimnisse: Collection<String> = emptyList(), hoechstens: Int = 160): String {
+    fun redactedExceptionMessage(meldung: String?, geheimnisse: Collection<String> = emptyList(), hoechstens: Int = 160): String {
         val m = meldung?.replace('\n', ' ')?.replace('\r', ' ').orEmpty()
-        return anwenden(ZITAT.replace(m) { "\"$TEXT\"" }, geheimnisse).take(hoechstens)
+        return applyTo(ZITAT.replace(m) { "\"$TEXT\"" }, geheimnisse).take(hoechstens)
     }
 }

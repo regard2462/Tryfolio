@@ -13,6 +13,6 @@ internal object BewegungenTexte {
         BewegungenStand.Art.LETZTE_SITZUNG -> (if (deutsch) "Letzte Sitzung " else "Last session ") + datum
     }
 
-    fun beschriftung(stand: BewegungenStand.Stand): String? =
+    fun captionFor(stand: BewegungenStand.Stand): String? =
         text(I18n.lang == Lang.DE, stand, if (stand.zeit > 0L) Fmt.dayMonthNum(stand.zeit) else "").trim().takeIf { it.isNotEmpty() }
 }

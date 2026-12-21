@@ -10,7 +10,7 @@ import java.time.LocalDate
 // Invocation: gradlew :desktop:warnzeichenRueckblick -Pdaten=<folder> -Pziel=<file> [-Pketten=<ketten.json>]
 // Arguments: folder of the raw series, target file, chains file (or empty), report (or empty).
 
-private fun reihe(ordner: File, name: String): Pair<LongArray, DoubleArray>? {
+private fun seriesOf(ordner: File, name: String): Pair<LongArray, DoubleArray>? {
     val f = File(ordner, "$name.csv")
     if (!f.exists()) { System.err.println("fehlt: $name"); return null }
     val z = f.readLines().mapNotNull { l ->
@@ -24,12 +24,12 @@ private fun reihe(ordner: File, name: String): Pair<LongArray, DoubleArray>? {
 }
 
 private fun r(ordner: File, name: String, verzug: Int = 0, maxAlter: Int = 10): Reihe? =
-    reihe(ordner, name)?.let { Reihe(it.first, it.second, verzug, maxAlter) }
+    seriesOf(ordner, name)?.let { Reihe(it.first, it.second, verzug, maxAlter) }
 
 // Value of the series on the day or before, at most `alter` days old; otherwise NaN
-private fun ausgerichtet(r: Reihe?, tage: LongArray, alter: Int): DoubleArray = DoubleArray(tage.size) { i ->
+private fun alignedToDays(r: Reihe?, tage: LongArray, alter: Int): DoubleArray = DoubleArray(tage.size) { i ->
     if (r == null) Double.NaN else {
-        val n = r.anzahl(tage[i])
+        val n = r.countOf(tage[i])
         if (n == 0 || tage[i] - r.tage[n - 1] > alter) Double.NaN else r.werte[n - 1]
     }
 }
@@ -42,10 +42,10 @@ fun main(args: Array<String>) {
     val irx = r(ordner, "y_irx")
     val tnx = r(ordner, "y_tnx")
     val gemeinsam = HashMap<String, Reihe?>()
-    gemeinsam[WarnRueckblick.R_KURVE] = if (tnx != null && irx != null) WarnRueckblick.differenz(tnx, irx) else null
+    gemeinsam[WarnRueckblick.R_KURVE] = if (tnx != null && irx != null) WarnRueckblick.benchmarkDifference(tnx, irx) else null
     val t10 = r(ordner, "t_10j")
     val t2 = r(ordner, "t_2j")
-    gemeinsam[WarnRueckblick.R_KURVE_2J] = if (t10 != null && t2 != null) WarnRueckblick.differenz(t10, t2) else null
+    gemeinsam[WarnRueckblick.R_KURVE_2J] = if (t10 != null && t2 != null) WarnRueckblick.benchmarkDifference(t10, t2) else null
     gemeinsam[WarnRueckblick.R_ARBEIT] = r(ordner, "bls_unrate", verzug = WarnRueckblick.VERZUG_ARBEIT, maxAlter = 100)
     gemeinsam[WarnRueckblick.R_VIX] = r(ordner, "y_vix")
     gemeinsam[WarnRueckblick.R_VIX3M] = r(ordner, "y_vix3m")
@@ -61,39 +61,39 @@ fun main(args: Array<String>) {
     val wilshire = r(ordner, "y_w5000")
     gemeinsam[WarnRueckblick.R_WILSHIRE] = wilshire
     val z1Aktien = r(ordner, "z1_aktien", verzug = WarnRueckblick.VERZUG_Z1, maxAlter = 120)
-    gemeinsam[WarnRueckblick.R_AKTIEN_WERT] = z1Aktien?.let { WarnRueckblick.angeschlossen(it, wilshire) }
-    if (wilshire != null && z1Aktien != null) println("Anschluss Wilshire 5000 an die Finanzierungsrechnung: Faktor ${WarnRueckblick.anschlussFaktor(z1Aktien, wilshire)}")
+    gemeinsam[WarnRueckblick.R_AKTIEN_WERT] = z1Aktien?.let { WarnRueckblick.splicedSeries(it, wilshire) }
+    if (wilshire != null && z1Aktien != null) println("Anschluss Wilshire 5000 an die Finanzierungsrechnung: Faktor ${WarnRueckblick.spliceFactor(z1Aktien, wilshire)}")
     gemeinsam[WarnRueckblick.R_BIP] = r(ordner, "bea_bip", verzug = WarnRueckblick.VERZUG_BIP, maxAlter = 120)
     gemeinsam[WarnRueckblick.R_ANTRAEGE] = r(ordner, "dol_erstantraege_sa", verzug = WarnRueckblick.VERZUG_ANTRAEGE, maxAlter = 14)
     val cliUsa = r(ordner, "oecd_cli_usa", verzug = WarnRueckblick.VERZUG_CLI, maxAlter = 100)
     val cliDeu = r(ordner, "oecd_cli_deu", verzug = WarnRueckblick.VERZUG_CLI, maxAlter = 100)
-    val kursD = reihe(ordner, "shiller_kurs")
-    val divD = reihe(ordner, "shiller_dividende")
+    val kursD = seriesOf(ordner, "shiller_kurs")
+    val divD = seriesOf(ordner, "shiller_dividende")
     val shillerRendite = if (kursD != null && divD != null) {
         val km = kursD.first.indices.associate { kursD.first[it] to kursD.second[it] }
         divD.first.indices.mapNotNull { i -> km[divD.first[i]]?.takeIf { it > 0 }?.let { divD.first[i] to divD.second[i] / it * 100 } }
             .let { z -> Reihe(z.map { it.first }.toLongArray(), z.map { it.second }.toDoubleArray(), 0, 60) }
     } else null
 
-    fun eingabe(id: String, name: String, trend: String, cli: Reihe?, dividende: Boolean): WarnRueckblick.IndexEingabe? {
-        val (tage, kurs) = reihe(ordner, name) ?: return null
+    fun inputFor(id: String, name: String, trend: String, cli: Reihe?, dividende: Boolean): WarnRueckblick.IndexEingabe? {
+        val (tage, kurs) = seriesOf(ordner, name) ?: return null
         val reihen = gemeinsam.filterValues { it != null }.mapValues { it.value!! }.toMutableMap()
         reihen[WarnRueckblick.R_INDEX] = Reihe(tage, kurs, 0, 10)
         cli?.let { reihen[WarnRueckblick.R_CLI] = it }
         return WarnRueckblick.IndexEingabe(
-            id, tage, kurs, ausgerichtet(irx, tage, 10),
-            if (dividende) ausgerichtet(shillerRendite, tage, 60).map { if (it.isNaN()) 0.0 else it }.toDoubleArray() else null,
+            id, tage, kurs, alignedToDays(irx, tage, 10),
+            if (dividende) alignedToDays(shillerRendite, tage, 60).map { if (it.isNaN()) 0.0 else it }.toDoubleArray() else null,
             reihen, trend,
         )
     }
 
     val indizes = listOfNotNull(
-        eingabe("sp500", "y_gspc", "trend_sp500", cliUsa, true),
-        eingabe("dax", "y_gdaxi", "trend_dax", cliDeu, false),
-        eingabe("msciworld", "y_msciworld", "trend_msciworld", cliUsa, false),
-    ).map { WarnRueckblick.indexErgebnis(it) }
+        inputFor("sp500", "y_gspc", "trend_sp500", cliUsa, true),
+        inputFor("dax", "y_gdaxi", "trend_dax", cliDeu, false),
+        inputFor("msciworld", "y_msciworld", "trend_msciworld", cliUsa, false),
+    ).map { WarnRueckblick.indexResult(it) }
 
-    val liste = WarnRueckblick.zeichenListe()
+    val liste = WarnRueckblick.signalList()
     val info = liste.map { WarnRueckblick.ZeichenInfo(it.id, it.gruppe, it.warnAb, it.verzug, it.ersatz, it.revidiert, it.eigeneRegel) } +
         WarnRueckblick.ZUSAMMEN_AB.map { WarnRueckblick.ZeichenInfo("${WarnRueckblick.ZUSAMMEN}_$it", "zusammen", 3, 0) }
     val fehlend = listOf(
@@ -107,7 +107,7 @@ fun main(args: Array<String>) {
         LocalDate.now().toString(), LocalDate.ofEpochDay(tageSp.last()).toString(), WarnRueckblick.KOSTEN_WECHSEL, info, fehlend, indizes, kettenListe,
     )
     ziel.parentFile?.mkdirs()
-    ziel.writeText(WarnRueckblick.schreiben(datei))
+    ziel.writeText(WarnRueckblick.writeOut(datei))
     println("geschrieben: $ziel (${ziel.length() / 1024} KB)")
     // Short report
     for (ix in indizes) {

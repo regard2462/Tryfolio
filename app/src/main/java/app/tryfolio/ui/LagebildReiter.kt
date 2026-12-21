@@ -44,14 +44,14 @@ import app.tryfolio.engine.Lagebild
 import app.tryfolio.i18n.I18n
 import app.tryfolio.i18n.S
 import app.tryfolio.i18n.Verstaendnis081Texte
-import app.tryfolio.konfliktWikiBekannt
-import app.tryfolio.konfliktWikiLive
-import app.tryfolio.lagebildEingabe
-import app.tryfolio.lagebildGemerkt
-import app.tryfolio.lagebildImSpeicher
-import app.tryfolio.lagebildLetzter
-import app.tryfolio.lagebildMerken
-import app.tryfolio.lagebildSpeichern
+import app.tryfolio.knownConflictWiki
+import app.tryfolio.liveConflictWiki
+import app.tryfolio.situationInput
+import app.tryfolio.rememberedSituation
+import app.tryfolio.situationInMemory
+import app.tryfolio.lastSituation
+import app.tryfolio.rememberSituation
+import app.tryfolio.saveSituation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -67,44 +67,44 @@ import kotlin.math.abs
 // fetches then run concurrently with a time limit in the background and are laid over the state. What a fetch does not
 // deliver stays from the last state.
 
-private fun vorzeichen(v: Double, stellen: Int): String =
+private fun signOf(v: Double, stellen: Int): String =
     (if (v > 0) "+" else if (v < 0) "−" else "") + Fmt.num(abs(v), stellen)
 
 // Value of a metric as text
-internal fun lbWertText(k: Lagebild.Kennzahl): String = when (k.schluessel) {
+internal fun lbValueText(k: Lagebild.Kennzahl): String = when (k.schluessel) {
     "ENGPASS_SCHLECHTESTER" -> Fmt.signedPct(k.wert, 0)
-    "SPANNUNG", "ENGPASS_GESTOERT" -> S.lbVonGesamt(k.wert.toInt().toString(), k.zusatz.orEmpty())
-    "KATASTROPHEN" -> if ((k.zusatz?.toIntOrNull() ?: 0) > 0) S.lbRot(k.wert.toInt().toString(), k.zusatz.orEmpty()) else k.wert.toInt().toString()
-    "ENSO_ZUSTAND" -> S.ensoZustand(k.zusatz.orEmpty())
-    "K_NAO", "K_AO", "K_PDO" -> vorzeichen(k.wert, 2)
-    "K_NINO12", "K_NATL" -> vorzeichen(k.wert, 1) + " °C"
+    "SPANNUNG", "ENGPASS_GESTOERT" -> S.lbOfTotal(k.wert.toInt().toString(), k.zusatz.orEmpty())
+    "KATASTROPHEN" -> if ((k.zusatz?.toIntOrNull() ?: 0) > 0) S.lbRed(k.wert.toInt().toString(), k.zusatz.orEmpty()) else k.wert.toInt().toString()
+    "ENSO_ZUSTAND" -> S.ensoStateText(k.zusatz.orEmpty())
+    "K_NAO", "K_AO", "K_PDO" -> signOf(k.wert, 2)
+    "K_NINO12", "K_NATL" -> signOf(k.wert, 1) + " °C"
     "K_KAUB" -> Fmt.num(k.wert, 0) + " cm"
-    else -> rohText(k.einheit, k.wert)
+    else -> rawValueText(k.einheit, k.wert)
 }
 
-private fun rohText(e: Lagebild.Einheit, v: Double): String = when (e) {
+private fun rawValueText(e: Lagebild.Einheit, v: Double): String = when (e) {
     Lagebild.Einheit.PROZENT -> Fmt.pct(v, 1)
     Lagebild.Einheit.ANZAHL -> v.toInt().toString()
-    Lagebild.Einheit.PUNKTE -> vorzeichen(v, 1)
-    Lagebild.Einheit.SCHRITTE -> S.lbSchritte(vorzeichen(v, 1))
-    Lagebild.Einheit.KATEGORIE -> S.ensoZustand(Enso.Zustand.entries.getOrNull(v.toInt())?.name.orEmpty())
+    Lagebild.Einheit.PUNKTE -> signOf(v, 1)
+    Lagebild.Einheit.SCHRITTE -> S.lbSteps(signOf(v, 1))
+    Lagebild.Einheit.KATEGORIE -> S.ensoStateText(Enso.Zustand.entries.getOrNull(v.toInt())?.name.orEmpty())
 }
 
-private fun tagText(tag: Long): String = Fmt.date(tag * 86_400_000L)
+private fun dayText(tag: Long): String = Fmt.date(tag * 86_400_000L)
 
 @Composable
-internal fun LagebildReiter(
+internal fun SituationTab(
     state: AppState, liste: LazyListState, aktiv: Boolean, oeffnen: (String) -> Unit, onEngpass: (String) -> Unit = {}, onOpen: (String) -> Unit = {},
 ) {
     // [0.78] What is already in memory is there on the first frame (no empty build-up that jumps on coming back)
-    var aussagen by remember { mutableStateOf(state.lagebildImSpeicher()?.aussagen) }
+    var aussagen by remember { mutableStateOf(state.situationInMemory()?.aussagen) }
     var aenderungen by remember { mutableStateOf<List<Lagebild.Aenderung>>(emptyList()) }
     var seit by remember { mutableStateOf<Long?>(null) }
-    var karte by remember { mutableStateOf(state.globusKarteBekannt()) }
-    var erklaerungen by remember { mutableStateOf(LageErklaerungen.bekannt()) }
-    var beschleunigung by remember { mutableStateOf(state.durchbruecheInhaltBekannt()?.beschleunigung) }
+    var karte by remember { mutableStateOf(state.knownGlobeMap()) }
+    var erklaerungen by remember { mutableStateOf(LageErklaerungen.knownFor()) }
+    var beschleunigung by remember { mutableStateOf(state.knownBreakthroughContent()?.beschleunigung) }
     val deutsch = I18n.lang == app.tryfolio.data.Lang.DE
-    var wikiStand by remember { mutableStateOf(state.konfliktWikiBekannt(deutsch)) }
+    var wikiStand by remember { mutableStateOf(state.knownConflictWiki(deutsch)) }
     var ucdpStand by remember { mutableStateOf<Konflikte.Stand?>(null) }
     // Sheets over the situation and open subsections; everything is kept when closing a sheet and when rotating
     var spannungId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -116,60 +116,60 @@ internal fun LagebildReiter(
     LaunchedEffect(aktiv) {
         if (!aktiv) return@LaunchedEffect
         // Names of the countries and mapping to the country sheet, explanations of the tables
-        if (karte == null) karte = runCatching { state.globusKarte() }.getOrNull()
-        if (erklaerungen == null) erklaerungen = withContext(Dispatchers.Default) { LageErklaerungen.laden() }
+        if (karte == null) karte = runCatching { state.globeMap() }.getOrNull()
+        if (erklaerungen == null) erklaerungen = withContext(Dispatchers.Default) { LageErklaerungen.loadFrom() }
         // 1. Immediately: the last known state; if there is none, what is already on the device
-        val letzter = state.lagebildLetzter()
+        val letzter = state.lastSituation()
         if (aussagen == null) {
             aussagen = letzter?.aussagen
-                ?: Lagebild.aussagen(state.lagebildEingabe(gespeichert = true)).takeIf { it.isNotEmpty() }
+                ?: Lagebild.statementsOf(state.situationInput(gespeichert = true)).takeIf { it.isNotEmpty() }
         }
         // 2. In the background: all fetches concurrently, each with a time limit; what is missing stays from the last state
-        val alt = state.lagebildGemerkt()
-        val neu = Lagebild.aussagen(state.lagebildEingabe())
+        val alt = state.rememberedSituation()
+        val neu = Lagebild.statementsOf(state.situationInput())
         if (neu.isEmpty()) {
             if (aussagen == null) aussagen = emptyList()
             return@LaunchedEffect
         }
-        val a = Lagebild.zusammenfuehren(aussagen ?: letzter?.aussagen, neu)
-        aenderungen = Lagebild.aenderungen(alt, neu)
+        val a = Lagebild.mergeEntries(aussagen ?: letzter?.aussagen, neu)
+        aenderungen = Lagebild.changesOf(alt, neu)
         seit = alt?.zeit?.takeIf { it > 0 }?.let { it / 86_400_000L }
         aussagen = a
-        state.lagebildSpeichern(Lagebild.Stand(System.currentTimeMillis(), a))
+        state.saveSituation(Lagebild.Stand(System.currentTimeMillis(), a))
         // At the next opening this state counts as the last one; what is missing now stays from the old state
-        state.lagebildMerken(Lagebild.Gemerkt(System.currentTimeMillis(), (alt?.werte.orEmpty()) + Lagebild.merken(neu)))
+        state.rememberSituation(Lagebild.Gemerkt(System.currentTimeMillis(), (alt?.werte.orEmpty()) + Lagebild.rememberIt(neu)))
     }
     // Metric series of the breakthroughs (self-accelerating) for the technology table
     LaunchedEffect(aktiv) {
-        if (aktiv && beschleunigung == null) beschleunigung = runCatching { state.durchbruecheInhalt() }.getOrNull()?.beschleunigung
+        if (aktiv && beschleunigung == null) beschleunigung = runCatching { state.breakthroughContent() }.getOrNull()?.beschleunigung
     }
     // Live fetch of further ongoing conflicts via Wikipedia (fault-tolerant, never blocks UCDP)
     LaunchedEffect(aktiv, deutsch) {
         if (!aktiv) return@LaunchedEffect
-        if (ucdpStand == null) ucdpStand = runCatching { state.risikoKonflikte() }.getOrNull()
-        runCatching { state.konfliktWikiLive(deutsch) }.getOrNull()?.let { wikiStand = it }
+        if (ucdpStand == null) ucdpStand = runCatching { state.conflictState() }.getOrNull()
+        runCatching { state.liveConflictWiki(deutsch) }.getOrNull()?.let { wikiStand = it }
     }
     // Taps: sheets over the situation, subsections open and closed; only the way at the end of the table changes the page
     val tippen: (LageTipp) -> Unit = { t ->
         when (t) {
-            is LageTipp.Land -> if (karte?.nachA3(t.a3) != null) landA3 = t.a3
+            is LageTipp.Land -> if (karte?.landByA3(t.a3) != null) landA3 = t.a3
             is LageTipp.Engpass -> onEngpass(t.id)
             is LageTipp.Spannung -> spannungId = t.id
             is LageTipp.Durchbruch -> durchbruchId = t.id
-            is LageTipp.Abschnitt -> offen.wechseln(t.schluessel)
+            is LageTipp.Abschnitt -> offen.switchTo(t.schluessel)
             is LageTipp.Seite -> oeffnen(t.route)
         }
     }
     val ziele = LageZiele(tippen, karte, state)
-    spannungId?.let { id -> SpannungsBlattOeffnen(state, id, onOpen = onOpen, onDismiss = { spannungId = null }) }
-    landA3?.let { a3 -> LaenderBlattUeberLage(state, a3, onOpen) { landA3 = null } }
-    durchbruchId?.let { id -> DurchbruchBlattOeffnen(state, id, onOpen) { durchbruchId = null } }
-    info?.let { (titel, text) -> MarktInfoBlatt(titel, text) { info = null } }
+    spannungId?.let { id -> OpenTensionSheet(state, id, onOpen = onOpen, onDismiss = { spannungId = null }) }
+    landA3?.let { a3 -> CountrySheetOverSituation(state, a3, onOpen) { landA3 = null } }
+    durchbruchId?.let { id -> OpenBreakthroughSheet(state, id, onOpen) { durchbruchId = null } }
+    info?.let { (titel, text) -> MarketInfoSheet(titel, text) { info = null } }
     val a = aussagen
     val erk = erklaerungen
     val db = beschleunigung
     val weitereWiki = remember(wikiStand, ucdpStand, karte, erk) {
-        wikiStand?.let { KonfliktWiki.abgleichen(it.eintraege, ucdpStand, karte, erk) }.orEmpty()
+        wikiStand?.let { KonfliktWiki.reconcile(it.eintraege, ucdpStand, karte, erk) }.orEmpty()
     }
     val ix = remember { LageIndex() }
     LazyColumn(Modifier.fillMaxSize(), state = liste) {
@@ -178,39 +178,39 @@ internal fun LagebildReiter(
             item { EmptyHint(S.trLaedt) }
             return@LazyColumn
         }
-        lageEintrag(ix, "gesamt", "lage-gesamt") {
-            Gesamtbild(a, aenderungen, seit) { t -> ix.karten[t.name]?.let { i -> scope.launch { liste.animateScrollToItem(i) } } }
+        situationEntry(ix, "gesamt", "lage-gesamt") {
+            BigPicture(a, aenderungen, seit) { t -> ix.karten[t.name]?.let { i -> scope.launch { liste.animateScrollToItem(i) } } }
         }
         for (t in Lagebild.Thema.entries) {
             val x = a.firstOrNull { it.thema == t }
             ix.karten[t.name] = ix.n
             if (x == null) {
-                lageEintrag(ix, "thema-" + t.name, "lage-karte") { LageKarte(S.lbThema(t.name), 0, null) { LageWert(S.lbThema(t.name), S.lbOffen) } }
+                situationEntry(ix, "thema-" + t.name, "lage-karte") { SituationCard(S.lbTopic(t.name), 0, null) { SituationValue(S.lbTopic(t.name), S.lbOffen) } }
                 continue
             }
-            lageEintrag(ix, "thema-" + t.name, "lage-karte") {
-                LageKarte(S.lbThema(t.name), Lagebild.stufe(x), x.stand, unten = false) {
+            situationEntry(ix, "thema-" + t.name, "lage-karte") {
+                SituationCard(S.lbTopic(t.name), Lagebild.levelOf(x), x.stand, unten = false) {
                     when (t) {
-                        Lagebild.Thema.KONJUNKTUR -> KonjunkturInhalt(x, ziele)
-                        Lagebild.Thema.ZINSEN -> ZinsenInhalt(x, ziele)
-                        Lagebild.Thema.GEOPOLITIK -> GeopolitikInhalt(x, ziele)
-                        Lagebild.Thema.ROHSTOFFE -> RohstoffeInhalt(x, ziele)
-                        Lagebild.Thema.KLIMA -> KlimaInhalt(x, ziele)
-                        Lagebild.Thema.TECHNIK -> TechnikInhalt(x, ziele)
+                        Lagebild.Thema.KONJUNKTUR -> EconomyContent(x, ziele)
+                        Lagebild.Thema.ZINSEN -> RatesContent(x, ziele)
+                        Lagebild.Thema.GEOPOLITIK -> GeopoliticsContent(x, ziele)
+                        Lagebild.Thema.ROHSTOFFE -> CommoditiesContent(x, ziele)
+                        Lagebild.Thema.KLIMA -> ClimateContent(x, ziele)
+                        Lagebild.Thema.TECHNIK -> TechnologyContent(x, ziele)
                     }
                 }
             }
-            lageTabelle(ix, t, lageAbschnitte(x, ziele, erk, db) { info = it }, offen, S.lbWeg(t.name)) { tippen(LageWege.weg(t)) }
+            situationTable(ix, t, situationSections(x, ziele, erk, db) { info = it }, offen, S.lbPath(t.name)) { tippen(LageWege.pathOf(t)) }
             if (t == Lagebild.Thema.GEOPOLITIK && weitereWiki.isNotEmpty() && wikiStand != null) {
-                lageEintrag(ix, "wiki-konflikte", "lage-wiki-konflikte") {
-                    WeitereKonflikteKarte(weitereWiki, wikiStand!!.listeUrl, state = state)
+                situationEntry(ix, "wiki-konflikte", "lage-wiki-konflikte") {
+                    MoreConflictsCard(weitereWiki, wikiStand!!.listeUrl, state = state)
                 }
             }
         }
-        lageEintrag(ix, "quellen", "lage-quellen") {
+        situationEntry(ix, "quellen", "lage-quellen") {
             // The abbreviation of the International Monetary Fund follows the language (IWF, IMF in English)
             val iwf = if (app.tryfolio.i18n.I18n.lang == app.tryfolio.data.Lang.DE) "IWF" else "IMF"
-            QuellenAnhang(
+            SourcesAppendix(
                 listOfNotNull(
                     QuelleLink(iwf, "https://www.imf.org/en/Publications/WEO"), QuelleLink("UCDP (CC BY 4.0)", "https://ucdp.uu.se"),
                     wikiStand?.takeIf { weitereWiki.isNotEmpty() }?.let { QuelleLink("Wikipedia (CC BY-SA 4.0)", it.listeUrl) },
@@ -227,16 +227,16 @@ internal fun LagebildReiter(
 // Overall picture: number of metrics that stand out, per topic a strip with one cell per metric (colour by level), below it
 // what has changed since the last opening. A tap on a topic jumps to its card.
 @Composable
-private fun Gesamtbild(a: List<Lagebild.Aussage>, aenderungen: List<Lagebild.Aenderung>, seit: Long?, zuKarte: (Lagebild.Thema) -> Unit) {
+private fun BigPicture(a: List<Lagebild.Aussage>, aenderungen: List<Lagebild.Aenderung>, seit: Long?, zuKarte: (Lagebild.Thema) -> Unit) {
     val signal = LocalSignal.current
     val sv = MaterialTheme.colorScheme.onSurfaceVariant
-    val (auffaellig, gesamt) = Lagebild.auffaellige(a)
+    val (auffaellig, gesamt) = Lagebild.notableChokepoints(a)
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clip(RoundedCornerShape(Radius.card))
             .background(MaterialTheme.colorScheme.surfaceContainer).padding(16.dp),
     ) {
         Text(
-            S.lbAuffaellig(auffaellig.toString(), gesamt.toString()), style = MaterialTheme.typography.titleMedium,
+            S.lbFlagged(auffaellig.toString(), gesamt.toString()), style = MaterialTheme.typography.titleMedium,
             color = if (auffaellig > 0) signal.warn else MaterialTheme.colorScheme.onSurface, maxLines = 1, softWrap = false,
         )
         // What the number measures
@@ -247,14 +247,14 @@ private fun Gesamtbild(a: List<Lagebild.Aussage>, aenderungen: List<Lagebild.Aen
                 for (t in reihe) {
                     val x = a.firstOrNull { it.thema == t }
                     Column(Modifier.weight(1f).clickable { zuKarte(t) }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        ThemaStreifen(x)
-                        Text(S.lbThemaKurz(t.name), style = MaterialTheme.typography.labelSmall, color = sv, maxLines = 1, softWrap = false)
+                        TopicStripe(x)
+                        Text(S.lbTopicShort(t.name), style = MaterialTheme.typography.labelSmall, color = sv, maxLines = 1, softWrap = false)
                     }
                 }
             }
         }
         // Colours of the cells: one cell per metric
-        LegendeLeiste(
+        LegendBar(
             listOf(
                 LegendeEintrag(DiagrammTexte.t("lg.ruhig"), MaterialTheme.colorScheme.primary.copy(alpha = 0.45f), LegendeForm.FLAECHE),
                 LegendeEintrag(DiagrammTexte.t("lg.auff"), signal.warn, LegendeForm.FLAECHE),
@@ -267,22 +267,22 @@ private fun Gesamtbild(a: List<Lagebild.Aussage>, aenderungen: List<Lagebild.Aen
             Row(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(S.lbSeit, style = MaterialTheme.typography.bodySmall, color = sv, modifier = Modifier.weight(1f))
                 Text(
-                    if (aenderungen.isEmpty()) tagText(seit) else S.lbAenderungen(aenderungen.size), style = MaterialTheme.typography.titleSmall,
+                    if (aenderungen.isEmpty()) dayText(seit) else S.lbChanges(aenderungen.size), style = MaterialTheme.typography.titleSmall,
                     color = if (aenderungen.isEmpty()) sv else MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false,
                 )
             }
-            for (x in aenderungen) AenderungZeile(x)
+            for (x in aenderungen) ChangeRow(x)
         }
     }
 }
 
 // Strip of a topic: one cell per metric, colour by level; a grey cell without data
 @Composable
-private fun ThemaStreifen(x: Lagebild.Aussage?) {
+private fun TopicStripe(x: Lagebild.Aussage?) {
     val signal = LocalSignal.current
     val ruhig = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
     val leer = MaterialTheme.colorScheme.surfaceContainerHighest
-    val stufen = x?.kennzahlen?.map { Lagebild.stufe(it) }.orEmpty()
+    val stufen = x?.kennzahlen?.map { Lagebild.levelOf(it) }.orEmpty()
     Canvas(Modifier.fillMaxWidth().height(10.dp)) {
         val n = stufen.size.coerceAtLeast(1)
         val luecke = 2.dp.toPx()
@@ -296,11 +296,11 @@ private fun ThemaStreifen(x: Lagebild.Aussage?) {
 
 // One change: label, previous value, new value with a drawn direction triangle
 @Composable
-private fun AenderungZeile(x: Lagebild.Aenderung) {
+private fun ChangeRow(x: Lagebild.Aenderung) {
     val sv = MaterialTheme.colorScheme.onSurfaceVariant
     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(S.lbName(x.schluessel, "").trim(), style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-        Text(rohText(x.einheit, x.von), style = MaterialTheme.typography.labelLarge, color = sv, textAlign = TextAlign.End, maxLines = 1, softWrap = false)
-        ChangeValue(x.nach - x.von, rohText(x.einheit, x.nach), style = MaterialTheme.typography.labelLarge, colored = false, nullAusText = false)
+        Text(rawValueText(x.einheit, x.von), style = MaterialTheme.typography.labelLarge, color = sv, textAlign = TextAlign.End, maxLines = 1, softWrap = false)
+        ChangeValue(x.nach - x.von, rawValueText(x.einheit, x.nach), style = MaterialTheme.typography.labelLarge, colored = false, nullAusText = false)
     }
 }

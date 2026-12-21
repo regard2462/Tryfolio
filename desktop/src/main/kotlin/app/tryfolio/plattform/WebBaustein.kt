@@ -27,9 +27,9 @@ import javax.swing.WindowConstants
 // Embedded browser for MarketWatch articles and the financial knowledge section on the computer. On the computer there is no web view
 // as on Android, so the app downloads Chromium once on demand (JCEF via jcefmaven, version 152) from Maven
 // Central into its data folder.
-// A MarketWatch article opens as the original page in a visible window (artikelOeffnen); what the page shows
+// A MarketWatch article opens as the original page in a visible window (openArticle); what the page shows
 // there is seen and operated by the person themselves. Once the page is loaded, „Nur Text anzeigen“ (show text only) reads the visible
-// text from this page on tap (artikelText), without a new fetch.
+// text from this page on tap (articleParagraphs), without a new fetch.
 // In the financial knowledge window the page reports tapped sources via the console (wissenQuelle).
 object WebBaustein {
 
@@ -51,28 +51,28 @@ object WebBaustein {
 
     private fun host(link: String): String? = runCatching { java.net.URI(link.trim()).host?.lowercase() }.getOrNull()
 
-    private fun erlaubt(link: String): Boolean {
+    private fun allowed(link: String): Boolean {
         if (!link.startsWith("https://", ignoreCase = true)) return false
         val h = host(link) ?: return false
         return ERLAUBT.any { h == it || h.endsWith(".$it") }
     }
 
     // Financial knowledge from the app's web server, only on 127.0.0.1 (window since 5.93).
-    private fun lokal(link: String): Boolean = runCatching {
+    private fun localTagName(link: String): Boolean = runCatching {
         val u = java.net.URI(link.trim())
         u.scheme == "http" && u.host == "127.0.0.1" && u.port == Finanzwissen.port && u.path.orEmpty().startsWith("/finanzwissen/")
     }.getOrDefault(false)
 
     // MarketWatch articles, which on the computer open in the window of the embedded browser.
-    fun noetig(link: String): Boolean =
-        erlaubt(link) && host(link)?.let { it == "marketwatch.com" || it.endsWith(".marketwatch.com") } == true
+    fun isNeeded(link: String): Boolean =
+        allowed(link) && host(link)?.let { it == "marketwatch.com" || it.endsWith(".marketwatch.com") } == true
 
     val installiert: Boolean get() = File(ordner, "install.lock").isFile
 
-    private fun bauer(fortschritt: ((Float) -> Unit)? = null) = CefAppBuilder().apply {
+    private fun cefBuilder(fortschritt: ((Float) -> Unit)? = null) = CefAppBuilder().apply {
         setInstallDir(ordner)
         setMirrors(listOf(SPIEGEL))
-        // Drawing into the area of the app window (offscreen, see neuesFenster) and without sound; own storage for
+        // Drawing into the area of the app window (offscreen, see openBrowserWindow) and without sound; own storage for
         // cookies as in a browser
         cefSettings.windowless_rendering_enabled = true
         cefSettings.log_severity = CefSettings.LogSeverity.LOGSEVERITY_DISABLE
@@ -88,8 +88,8 @@ object WebBaustein {
     }
 
     // Download and unpack Chromium; fortschritt from 0 to 1. States whether it worked.
-    suspend fun installieren(fortschritt: (Float) -> Unit): Boolean = withContext(Dispatchers.IO) {
-        runCatching { bauer(fortschritt).install(); installiert }.getOrDefault(false)
+    suspend fun installIt(fortschritt: (Float) -> Unit): Boolean = withContext(Dispatchers.IO) {
+        runCatching { cefBuilder(fortschritt).install(); installiert }.getOrDefault(false)
     }
 
     private var app: CefApp? = null
@@ -104,7 +104,7 @@ object WebBaustein {
     @Synchronized
     private fun client(): CefClient {
         client?.let { return it }
-        val a = bauer().build()
+        val a = cefBuilder().build()
         val c = a.createClient()
         c.addDisplayHandler(object : CefDisplayHandlerAdapter() {
             override fun onConsoleMessage(browser: CefBrowser?, level: CefSettings.LogSeverity?, message: String?, source: String?, line: Int): Boolean {
@@ -115,10 +115,10 @@ object WebBaustein {
                         val o = runCatching { Json.parseToJsonElement(m.removePrefix(QUELLE)) as JsonObject }.getOrNull()
                         val u = (o?.get("u") as? JsonPrimitive)?.content
                         val t = (o?.get("t") as? JsonPrimitive)?.content
-                        val link = WissenQuellen.adresse(u)
+                        val link = WissenQuellen.addressFrom(u)
                         if (link != null) {
                             val ziel = wissenQuelle
-                            if (ziel != null) javax.swing.SwingUtilities.invokeLater { ziel(link, WissenQuellen.titel(t)) } else Thread { Browser.oeffnen(link) }.start()
+                            if (ziel != null) javax.swing.SwingUtilities.invokeLater { ziel(link, WissenQuellen.titleOf(t)) } else Thread { Browser.openResource(link) }.start()
                         }
                     }
                     return true
@@ -147,9 +147,9 @@ object WebBaustein {
         c.addRequestHandler(object : org.cef.handler.CefRequestHandlerAdapter() {
             override fun onBeforeBrowse(browser: CefBrowser?, frame: org.cef.browser.CefFrame?, request: org.cef.network.CefRequest?, userGesture: Boolean, isRedirect: Boolean): Boolean {
                 val url = request?.url ?: return true
-                if (frame?.isMain != true) return !(url.startsWith("https://", true) || url.startsWith("about:", true) || lokal(url))
-                if (erlaubt(url) || lokal(url)) return false
-                if (userGesture && url.startsWith("https://", true)) Thread { Browser.oeffnen(url) }.start()
+                if (frame?.isMain != true) return !(url.startsWith("https://", true) || url.startsWith("about:", true) || localTagName(url))
+                if (allowed(url) || localTagName(url)) return false
+                if (userGesture && url.startsWith("https://", true)) Thread { Browser.openResource(url) }.start()
                 return true
             }
         })
@@ -157,7 +157,7 @@ object WebBaustein {
             // Links with a new window (target="_blank", such as YouTube in the financial knowledge section) open in the default browser
             override fun onBeforePopup(browser: CefBrowser?, frame: org.cef.browser.CefFrame?, targetUrl: String?, targetFrameName: String?): Boolean {
                 val u = targetUrl ?: return true
-                if (u.startsWith("https://", true) && !erlaubt(u) && !lokal(u)) Thread { Browser.oeffnen(u) }.start()
+                if (u.startsWith("https://", true) && !allowed(u) && !localTagName(u)) Thread { Browser.openResource(u) }.start()
                 return true
             }
         })
@@ -174,7 +174,7 @@ object WebBaustein {
 
     // Page link in a window of the app (financial knowledge, since 5.93); returns as soon as the window is open.
     // If it is already open, it comes to the front and reloads the address (for example after a theme change).
-    suspend fun fenster(link: String, titel: String): Boolean {
+    suspend fun windowOf(link: String, titel: String): Boolean {
         if (!installiert) return false
         val c = withContext(Dispatchers.IO) { runCatching { client() }.getOrNull() } ?: return false
         withContext(Dispatchers.Swing) {
@@ -183,7 +183,7 @@ object WebBaustein {
                 offen.second.loadURL(link)
                 offen.first.toFront()
             } else {
-                wissen = neuesFenster(c, link, titel) { wissen = null }
+                wissen = openBrowserWindow(c, link, titel) { wissen = null }
             }
         }
         return true
@@ -204,7 +204,7 @@ object WebBaustein {
 
     // MarketWatch article link in a visible window; if it is already open, it loads the address and comes to the front.
     // Returns as soon as the window is open; false without Chromium.
-    suspend fun artikelOeffnen(link: String, titel: String): Boolean {
+    suspend fun openArticle(link: String, titel: String): Boolean {
         if (!installiert) return false
         val c = withContext(Dispatchers.IO) { runCatching { client() }.getOrNull() } ?: return false
         withContext(Dispatchers.Swing) {
@@ -214,7 +214,7 @@ object WebBaustein {
                 offen.second.loadURL(link)
                 offen.first.toFront()
             } else {
-                artikel = neuesFenster(c, link, titel) { artikel = null; artikelLaedt = false }
+                artikel = openBrowserWindow(c, link, titel) { artikel = null; artikelLaedt = false }
             }
         }
         return true
@@ -222,7 +222,7 @@ object WebBaustein {
 
     // Paragraphs of the page in the article window, read on tap from the loaded page; null without a window or while it
     // is loading, empty if it shows no text.
-    suspend fun artikelText(): List<String>? {
+    suspend fun articleParagraphs(): List<String>? {
         val b = artikel?.second ?: return null
         if (artikelLaedt) return null
         val kennung = KENNUNG + System.nanoTime()
@@ -238,7 +238,7 @@ object WebBaustein {
         }
     }
 
-    private fun neuesFenster(c: CefClient, link: String, titel: String, onZu: () -> Unit): Pair<JFrame, CefBrowser> {
+    private fun openBrowserWindow(c: CefClient, link: String, titel: String, onZu: () -> Unit): Pair<JFrame, CefBrowser> {
         // Offscreen: the drawing surface passes mouse and keyboard on to Chromium, because JCEF's
         // windowed browser does not accept clicks in the app.
         val b = c.createBrowser(link, true, false)
@@ -258,7 +258,7 @@ object WebBaustein {
     }
 
     // On app exit: close Chromium cleanly.
-    fun beenden() {
+    fun endIt() {
         runCatching { client?.dispose() }
         runCatching { app?.dispose() }
         client = null

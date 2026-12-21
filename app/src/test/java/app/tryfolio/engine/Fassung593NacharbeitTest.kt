@@ -12,31 +12,31 @@ import org.junit.Test
 class Fassung593NacharbeitTest {
 
     @Test
-    fun rangAenderungDeutsch() {
-        assertEquals("1 Platz höher als vor 24 Stunden", De.trRangAenderung(1, true))
-        assertEquals("1 Platz tiefer als vor 24 Stunden", De.trRangAenderung(1, false))
-        assertEquals("3 Plätze höher als vor 24 Stunden", De.trRangAenderung(3, true))
-        assertEquals("3 Plätze tiefer als vor 24 Stunden", De.trRangAenderung(3, false))
+    fun rankChangeGerman() {
+        assertEquals("1 Platz höher als vor 24 Stunden", De.trRankChange(1, true))
+        assertEquals("1 Platz tiefer als vor 24 Stunden", De.trRankChange(1, false))
+        assertEquals("3 Plätze höher als vor 24 Stunden", De.trRankChange(3, true))
+        assertEquals("3 Plätze tiefer als vor 24 Stunden", De.trRankChange(3, false))
     }
 
     @Test
-    fun rangAenderungEnglisch() {
-        assertEquals("1 place higher than 24 hours ago", En.trRangAenderung(1, true))
-        assertEquals("1 place lower than 24 hours ago", En.trRangAenderung(1, false))
-        assertEquals("3 places higher than 24 hours ago", En.trRangAenderung(3, true))
-        assertEquals("3 places lower than 24 hours ago", En.trRangAenderung(3, false))
+    fun rankChangeEnglish() {
+        assertEquals("1 place higher than 24 hours ago", En.trRankChange(1, true))
+        assertEquals("1 place lower than 24 hours ago", En.trRankChange(1, false))
+        assertEquals("3 places higher than 24 hours ago", En.trRankChange(3, true))
+        assertEquals("3 places lower than 24 hours ago", En.trRankChange(3, false))
     }
 
     @Test
-    fun rangAenderungOhneGedankenstrich() {
+    fun rankChangeWithoutDash() {
         for (t in listOf(
-            De.trRangAenderung(1, true), De.trRangAenderung(1, false), De.trRangAenderung(3, true), De.trRangAenderung(3, false),
-            En.trRangAenderung(1, true), En.trRangAenderung(1, false), En.trRangAenderung(3, true), En.trRangAenderung(3, false),
+            De.trRankChange(1, true), De.trRankChange(1, false), De.trRankChange(3, true), De.trRankChange(3, false),
+            En.trRankChange(1, true), En.trRankChange(1, false), En.trRankChange(3, true), En.trRankChange(3, false),
         )) assertFalse(t, t.contains("–") || t.contains("—"))
     }
 
     @Test
-    fun englischeHinweiseNeuFormuliert() {
+    fun englishNotesReworded() {
         for (t in listOf(En.rbMitteilung)) {
             assertFalse(t, t.contains("Off are"))
             assertFalse(t, t.contains("Nobody has a bell"))

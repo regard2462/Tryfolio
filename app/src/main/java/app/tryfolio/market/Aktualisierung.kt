@@ -21,7 +21,7 @@ object Aktualisierung {
     val ALTER_STUFEN = listOf(12, 24)
 
     // Full months between the build date and now; 0 with an unreadable date or a changed clock.
-    fun alterMonate(jetzt: Long, baudatum: String = BAUDATUM): Int {
+    fun ageMonthsSince(jetzt: Long, baudatum: String = BAUDATUM): Int {
         val b = baudatum.split('-').map { it.toIntOrNull() ?: return 0 }
         if (b.size != 3) return 0
         val h = java.time.LocalDate.ofEpochDay(Math.floorDiv(jetzt, 86_400_000L))
@@ -30,7 +30,7 @@ object Aktualisierung {
     }
 
     // Stage reached (12 or 24), 0 below that.
-    fun alterStufe(monate: Int): Int = ALTER_STUFEN.lastOrNull { monate >= it } ?: 0
+    fun ageLevel(monate: Int): Int = ALTER_STUFEN.lastOrNull { monate >= it } ?: 0
 
     // Latest version of the repo via its fixed number on GitHub (stays the same even if renamed).
     const val QUELLE = "https://api.github.com/repositories/1481010267/releases/latest"
@@ -43,23 +43,23 @@ object Aktualisierung {
     data class Neu(val fassung: String, val link: String)
 
     // GitHub's answer (releases/latest): version without „v“ and page of the version; drafts and pre-releases excluded.
-    fun lesen(text: String): Neu? = runCatching {
+    fun readFrom(text: String): Neu? = runCatching {
         val o = Json.parseToJsonElement(text) as? JsonObject ?: return null
         if (o["draft"]?.jsonPrimitive?.booleanOrNull == true || o["prerelease"]?.jsonPrimitive?.booleanOrNull == true) return null
         val tag = o["tag_name"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty().removePrefix("v").removePrefix("V")
         val link = o["html_url"]?.jsonPrimitive?.contentOrNull.orEmpty()
-        if (zahlen(tag).isEmpty() || !link.startsWith("https://github.com/")) return null
+        if (numbersIn(tag).isEmpty() || !link.startsWith("https://github.com/")) return null
         Neu(tag, link)
     }.getOrNull()
 
     // Numbers of a version: „3.10.1“ to 3, 10, 1; suffixes such as „-beta“ do not count.
-    private fun zahlen(f: String): List<Int> =
+    private fun numbersIn(f: String): List<Int> =
         f.substringBefore('-').split('.').map { it.toIntOrNull() ?: return emptyList() }
 
     // Missing parts count as 0, „3.9“ and „3.9.0“ are equal.
-    fun neuer(a: String, b: String): Boolean {
-        val x = zahlen(a)
-        val y = zahlen(b)
+    fun isNewerVersion(a: String, b: String): Boolean {
+        val x = numbersIn(a)
+        val y = numbersIn(b)
         if (x.isEmpty() || y.isEmpty()) return false
         for (i in 0 until maxOf(x.size, y.size)) {
             val d = x.getOrElse(i) { 0 } - y.getOrElse(i) { 0 }
@@ -69,7 +69,7 @@ object Aktualisierung {
     }
 
     // geprueft is the last attempt, ok whether it got an answer.
-    fun faellig(jetzt: Long, geprueft: Long, ok: Boolean): Boolean {
+    fun dueOnes(jetzt: Long, geprueft: Long, ok: Boolean): Boolean {
         if (geprueft <= 0L || jetzt < geprueft) return true
         return jetzt - geprueft >= if (ok) ABSTAND_MS else WIEDERHOLUNG_MS
     }
@@ -77,8 +77,8 @@ object Aktualisierung {
     // Result of a query: newer version (empty if none) and whether it still has to be reported.
     data class Ergebnis(val fassung: String, val link: String, val melden: Boolean)
 
-    fun auswerten(neu: Neu?, aktuell: String, gemeldet: String, hinweis: Boolean): Ergebnis {
-        if (neu == null || !neuer(neu.fassung, aktuell)) return Ergebnis("", "", false)
+    fun evaluate(neu: Neu?, aktuell: String, gemeldet: String, hinweis: Boolean): Ergebnis {
+        if (neu == null || !isNewerVersion(neu.fassung, aktuell)) return Ergebnis("", "", false)
         return Ergebnis(neu.fassung, neu.link, hinweis && neu.fassung != gemeldet)
     }
 
@@ -86,10 +86,10 @@ object Aktualisierung {
     data class Abfrage(val neu: Neu?)
 
     // Query the latest version; null without an answer (no network).
-    suspend fun abfragen(api: MarketApi): Abfrage? {
+    suspend fun queryLatestVersion(api: MarketApi): Abfrage? {
         // A signed source bundle can replace the address if the repo moves
-        val a = api.anfrage(Quellen.link("releasesApi", QUELLE), mapOf("Accept" to "application/vnd.github+json"), max = 200_000)
+        val a = api.buildRequest(Quellen.link("releasesApi", QUELLE), mapOf("Accept" to "application/vnd.github+json"), max = 200_000)
         if (a.code == 0) return null
-        return Abfrage(if (a.ok) lesen(a.text.orEmpty()) else null)
+        return Abfrage(if (a.ok) readFrom(a.text.orEmpty()) else null)
     }
 }

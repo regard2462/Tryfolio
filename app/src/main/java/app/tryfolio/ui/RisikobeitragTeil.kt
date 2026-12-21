@@ -45,25 +45,25 @@ internal var risikoVorschlag by mutableStateOf<Map<String, Double>?>(null)
 private class RbStand(val werte: List<Pair<String, String>>, val ergebnis: Risikobeitrag.Ergebnis?, val fehlend: Int)
 
 // One row per symbol (symbol, name, value), the largest first.
-private fun risikoGruppen(items: List<ValuedPosition>) =
+private fun riskGroups(items: List<ValuedPosition>) =
     items.filter { !it.position.isDerivative && it.value > 0 }.groupBy { it.position.symbol }
         .map { (s, l) -> Triple(s, l.first().position.name, l.sumOf { it.value }) }.sortedByDescending { it.third }
 
-private suspend fun risikoLaden(state: AppState, gruppen: List<Triple<String, String, Double>>): RbStand {
+private suspend fun loadRiskContributions(state: AppState, gruppen: List<Triple<String, String, Double>>): RbStand {
     val auswahl = gruppen.take(RB_MAX)
-    val reihen = coroutineScope { auswahl.map { g -> async { state.positionsGesamt(g.first) } }.awaitAll() }
+    val reihen = coroutineScope { auswahl.map { g -> async { state.positionTotalReturn(g.first) } }.awaitAll() }
     val since = System.currentTimeMillis() - 365L * 86_400_000L
     // Securities with too short a price series are dropped, otherwise hardly a common day would remain
     val mit = auswahl.indices.filter { i -> reihen[i].count { it.t >= since } >= 120 }
     val e = if (mit.size < 2) null else withContext(Dispatchers.Default) {
-        Risikobeitrag.berechnen(mit.map { auswahl[it].third }, mit.map { reihen[it] }, since)
+        Risikobeitrag.calculate(mit.map { auswahl[it].third }, mit.map { reihen[it] }, since)
     }
     return RbStand(mit.map { auswahl[it].first to auswahl[it].second }, e, gruppen.size - mit.size)
 }
 
 // Weight per position key from the parity proposal p: per symbol the share of the included part, positions
 // not included keep their current weight. Null without a portfolio value.
-private fun risikoVorschlagVon(items: List<ValuedPosition>, gruppen: List<Triple<String, String, Double>>, werte: List<Pair<String, String>>, p: DoubleArray): Map<String, Double>? {
+private fun riskSuggestionFrom(items: List<ValuedPosition>, gruppen: List<Triple<String, String, Double>>, werte: List<Pair<String, String>>, p: DoubleArray): Map<String, Double>? {
     val gesamt = items.filter { !it.position.isDerivative && it.value > 0 }.sumOf { it.value }
     if (gesamt <= 0) return null
     val eingerechnet = werte.map { it.first }.toSet()
@@ -80,46 +80,46 @@ private fun risikoVorschlagVon(items: List<ValuedPosition>, gruppen: List<Triple
 }
 
 // Proposal with equal risk share for the selection in rebalancing; null if the prices are insufficient.
-internal suspend fun risikoGleichgewicht(state: AppState, items: List<ValuedPosition>): Map<String, Double>? {
-    val gruppen = risikoGruppen(items)
+internal suspend fun riskParityWeights(state: AppState, items: List<ValuedPosition>): Map<String, Double>? {
+    val gruppen = riskGroups(items)
     if (gruppen.size < 2) return null
-    val st = risikoLaden(state, gruppen)
+    val st = loadRiskContributions(state, gruppen)
     val p = st.ergebnis?.paritaet ?: return null
-    return risikoVorschlagVon(items, gruppen, st.werte, p)
+    return riskSuggestionFrom(items, gruppen, st.werte, p)
 }
 
 // Risk contribution per position in the diversification: weight against share of volatility as a bar, one sentence on the
 // most conspicuous position and the proposal with equal risk share, which can be taken over into rebalancing.
 @Composable
-internal fun RisikobeitragTeil(state: AppState, items: List<ValuedPosition>, onUmschichten: () -> Unit) {
+internal fun RiskContributionPart(state: AppState, items: List<ValuedPosition>, onUmschichten: () -> Unit) {
     val signal = LocalSignal.current
     // One row per symbol (several positions of the same security together), the largest first
-    val gruppen = risikoGruppen(items)
+    val gruppen = riskGroups(items)
     if (gruppen.size < 2) return
     SectionHeader(S.rskTitel)
-    DerivateAusgelassen(depotBewertung(state).positions)
+    DerivativesOmitted(portfolioValuation(state).positions)
     var stand by remember { mutableStateOf<RbStand?>(null) }
     LaunchedEffect(gruppen.joinToString("|") { it.first }) {
         stand = null
-        stand = risikoLaden(state, gruppen)
+        stand = loadRiskContributions(state, gruppen)
     }
     val st = stand ?: run { ToolNote(S.rskLaden); return }
     val e = st.ergebnis ?: run { ToolNote(S.rskOhneDaten); return }
     Spacer(Modifier.height(4.dp))
-    KeyValueRow(S.rskDepotSchwankung(Fmt.pct(e.schwankung * 100, 1)), "")
-    val satz = Risikobeitrag.auffaellig(e)?.let { i ->
-        S.rskSatz(st.werte[i].second, Fmt.pct(e.gewichte[i] * 100, 0), Fmt.pct(e.risiko[i] * 100, 0))
+    KeyValueRow(S.rskPortfolioVolatility(Fmt.pct(e.schwankung * 100, 1)), "")
+    val satz = Risikobeitrag.isNotable(e)?.let { i ->
+        S.rskSentence(st.werte[i].second, Fmt.pct(e.gewichte[i] * 100, 0), Fmt.pct(e.risiko[i] * 100, 0))
     } ?: S.rskAusgeglichen
     Text(satz, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
-    val farbeGewicht = AnteilsFarben.folge(0)
-    val farbeRisiko = AnteilsFarben.folge(2)
+    val farbeGewicht = AnteilsFarben.sequenceOf(0)
+    val farbeRisiko = AnteilsFarben.sequenceOf(2)
     ChartLegend(listOf(S.rskGewicht to farbeGewicht, S.rskRisiko to farbeRisiko))
     // Sorted by risk share; a negative share (hedging position) shows an empty bar
     e.risiko.indices.sortedByDescending { e.risiko[it] }.forEach { i ->
-        GewichtRisikoZeile(st.werte[i].second, e.gewichte[i], e.risiko[i], farbeGewicht, farbeRisiko)
+        WeightRiskRow(st.werte[i].second, e.gewichte[i], e.risiko[i], farbeGewicht, farbeRisiko)
     }
-    if (st.fehlend > 0) ToolNote(S.rskNichtEingerechnet(st.fehlend))
-    HinweisInfo(S.rskHinweis)
+    if (st.fehlend > 0) ToolNote(S.rskNotIncluded(st.fehlend))
+    NoteInfo(S.rskHinweis)
 
     // Proposal with equal risk share
     val p = e.paritaet ?: return
@@ -129,16 +129,16 @@ internal fun RisikobeitragTeil(state: AppState, items: List<ValuedPosition>, onU
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(S.rskParitaetTitel, style = MaterialTheme.typography.titleSmall, color = signal.link, modifier = Modifier.weight(1f))
-        AufklappPfeil(offen, color = signal.link)
+        ExpandArrow(offen, color = signal.link)
     }
     if (!offen) return
     ToolNote(S.rskParitaetText)
     p.indices.sortedByDescending { p[it] }.forEach { i ->
         KeyValueRow(st.werte[i].second, app.tryfolio.i18n.RegelTexte.text(app.tryfolio.i18n.I18n.lang == app.tryfolio.data.Lang.DE, "auf", Fmt.pct(e.gewichte[i] * 100, 1), Fmt.pct(p[i] * 100, 1)))
     }
-    HinweisInfo(S.rskWarnung, kurz = hinweisText("annahmen"))
+    NoteInfo(S.rskWarnung, kurz = infoNoteText("annahmen"))
     ActionLineWide(S.rskUebernehmen) {
-        val vorschlag = risikoVorschlagVon(items, gruppen, st.werte, p) ?: return@ActionLineWide
+        val vorschlag = riskSuggestionFrom(items, gruppen, st.werte, p) ?: return@ActionLineWide
         risikoVorschlag = vorschlag
         onUmschichten()
     }
@@ -146,10 +146,10 @@ internal fun RisikobeitragTeil(state: AppState, items: List<ValuedPosition>, onU
 
 // Name, below it two thin bars on top of each other: weight and share of volatility, each with the value on the right in a fixed column.
 @Composable
-private fun GewichtRisikoZeile(name: String, gewicht: Double, risiko: Double, farbeGewicht: Color, farbeRisiko: Color) {
+private fun WeightRiskRow(name: String, gewicht: Double, risiko: Double, farbeGewicht: Color, farbeRisiko: Color) {
     val spur = MaterialTheme.colorScheme.surfaceContainerHigh
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 7.dp)) {
-        NamenText(name, Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodyMedium)
+        NameText(name, Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodyMedium)
         listOf(gewicht to farbeGewicht, risiko to farbeRisiko).forEach { (anteil, farbe) ->
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Canvas(Modifier.weight(1f).height(5.dp)) {

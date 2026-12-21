@@ -27,8 +27,8 @@ import app.tryfolio.engine.Tagesrueckblick
 import app.tryfolio.i18n.S
 import app.tryfolio.market.LagerDatei
 import app.tryfolio.market.LmeLagerAbruf
-import app.tryfolio.plattform.rememberOeffnenRoh
-import app.tryfolio.radarLaden
+import app.tryfolio.plattform.rememberRawFileOpener
+import app.tryfolio.loadRadar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -44,59 +44,59 @@ private object AnstossenLauf {
 // Collection point for everything the person has to trigger themselves: load completely, read in files, sources only in the
 // browser. Each row calls the same function as the original spot in the app.
 @Composable
-fun AnstossenScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Unit) {
+fun ConnectSourcesScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     val dismiss = rememberSwipeDownDismiss(onBack)
     val liste = rememberLazyListState()
-    katalogBereit()
+    isCatalogReady()
 
     val lesen by state.meldungenStand.collectAsStateWithLifecycle()
-    val offen by produceState<Int?>(null, lesen?.fertig) { value = withContext(Dispatchers.IO) { runCatching { state.meldungenOffen() }.getOrNull() } }
+    val offen by produceState<Int?>(null, lesen?.fertig) { value = withContext(Dispatchers.IO) { runCatching { state.openFilingCount() }.getOrNull() } }
     val finder by FinderLauf.zustand.collectAsStateWithLifecycle()
     val kongressLauf by AnstossenLauf.kongress.collectAsStateWithLifecycle()
     val radarLauf by AnstossenLauf.radar.collectAsStateWithLifecycle()
     val rueckblickLauf by AnstossenLauf.rueckblick.collectAsStateWithLifecycle()
     val archiv by state.rueckblicke.collectAsStateWithLifecycle()
-    LaunchedEffect(Unit) { runCatching { state.rueckblickeLaden() } }
+    LaunchedEffect(Unit) { runCatching { state.loadDailyReviews() } }
 
     var lme by remember { mutableStateOf<LmeLagerAbruf.Ergebnis?>(null) }
     var comex by remember { mutableStateOf<ComexLager.Stand?>(null) }
     LaunchedEffect(Unit) {
-        lme = state.lmeLagerStand()
-        comex = withContext(Dispatchers.Default) { state.comexLagerStand() }
+        lme = state.lmeStockState()
+        comex = withContext(Dispatchers.Default) { state.comexStockState() }
     }
 
     // Take over self-downloaded register data, as under Profile, Advanced
-    val registerImport = rememberOeffnenRoh { _, daten ->
+    val registerImport = rememberRawFileOpener { _, daten ->
         scope.launch { state.showToast(if (daten == null) S.imUnbekannt else state.registerImport(daten)) }
     }
     // Read in an LME or COMEX stock file; the app recognises the type by the content
-    val lagerEinlesen = rememberOeffnenRoh { _, daten ->
+    val lagerEinlesen = rememberRawFileOpener { _, daten ->
         scope.launch {
-            val art = if (daten == null) LagerDatei.Art.KEINE else withContext(Dispatchers.Default) { LagerDatei.einlesen(daten, state.lmeLager, state.comexLager).art }
+            val art = if (daten == null) LagerDatei.Art.KEINE else withContext(Dispatchers.Default) { LagerDatei.readIn(daten, state.lmeLager, state.comexLager).art }
             when (art) {
-                LagerDatei.Art.LME -> lme = state.lmeLagerStand()
-                LagerDatei.Art.COMEX -> comex = withContext(Dispatchers.Default) { state.comexLagerStand() }
+                LagerDatei.Art.LME -> lme = state.lmeStockState()
+                LagerDatei.Art.COMEX -> comex = withContext(Dispatchers.Default) { state.comexStockState() }
                 LagerDatei.Art.KEINE -> state.showToast(S.lmeUnbekannt)
             }
         }
     }
     val depotImport = rememberPortfolioImport(state)
 
-    val heute = Tagesrueckblick.tag(System.currentTimeMillis())
+    val heute = Tagesrueckblick.dayOf(System.currentTimeMillis())
     val rueckblickHeute = archiv?.tage?.any { it.tag == heute } == true
     val letzterComex = comex?.tag
     val radarAm = RadarSpeicher.stand?.am
-    val kongressAm = state.kongressFertig()?.am
+    val kongressAm = state.readyCongressData()?.am
 
-    fun stand(e: Anstossen.Eintrag): Anstossen.Stand = when (e) {
-        Anstossen.Eintrag.MELDUNGEN -> Anstossen.meldungen(lesen?.fertig == false, lesen?.gelesen ?: 0, lesen?.gesamt ?: 0, offen)
-        Anstossen.Eintrag.KONGRESS -> Anstossen.geladen(kongressLauf, kongressAm)
-        Anstossen.Eintrag.FINDER -> Anstossen.geladen(finder.laedt, finder.stand.takeIf { finder.daten.isNotEmpty() })
-        Anstossen.Eintrag.RADAR -> Anstossen.geladen(radarLauf, radarAm)
-        Anstossen.Eintrag.RUECKBLICK -> Anstossen.rueckblick(rueckblickLauf, rueckblickHeute)
-        Anstossen.Eintrag.LME_DATEI -> Anstossen.lme(lme?.tage?.map { it.tag }.orEmpty())
-        Anstossen.Eintrag.COMEX_DATEI -> Anstossen.comex(letzterComex)
+    fun stateOf(e: Anstossen.Eintrag): Anstossen.Stand = when (e) {
+        Anstossen.Eintrag.MELDUNGEN -> Anstossen.messagesOf(lesen?.fertig == false, lesen?.gelesen ?: 0, lesen?.gesamt ?: 0, offen)
+        Anstossen.Eintrag.KONGRESS -> Anstossen.isStageLoaded(kongressLauf, kongressAm)
+        Anstossen.Eintrag.FINDER -> Anstossen.isStageLoaded(finder.laedt, finder.stand.takeIf { finder.daten.isNotEmpty() })
+        Anstossen.Eintrag.RADAR -> Anstossen.isStageLoaded(radarLauf, radarAm)
+        Anstossen.Eintrag.RUECKBLICK -> Anstossen.lookBack(rueckblickLauf, rueckblickHeute)
+        Anstossen.Eintrag.LME_DATEI -> Anstossen.lmeState(lme?.tage?.map { it.tag }.orEmpty())
+        Anstossen.Eintrag.COMEX_DATEI -> Anstossen.comexState(letzterComex)
         else -> Anstossen.Stand.Keiner
     }
 
@@ -114,28 +114,28 @@ fun AnstossenScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Un
         Anstossen.Eintrag.SELBSTABRUF -> S.saTitel
     }
 
-    fun tippen(e: Anstossen.Eintrag) {
-        if (stand(e) is Anstossen.Stand.Laeuft) return
+    fun tapSourceEntry(e: Anstossen.Eintrag) {
+        if (stateOf(e) is Anstossen.Stand.Laeuft) return
         when (e) {
             // Every tap gets an answer: message when there is nothing to do, on error and on success (910, 911)
-            Anstossen.Eintrag.MELDUNGEN -> if (stand(e) == Anstossen.Stand.Alle) state.showToast(app.tryfolio.i18n.Runde8aTexte.t("an.alle")) else state.alleMeldungenStarten()
+            Anstossen.Eintrag.MELDUNGEN -> if (stateOf(e) == Anstossen.Stand.Alle) state.showToast(app.tryfolio.i18n.Runde8aTexte.t("an.alle")) else state.startReadingAllFilings()
             Anstossen.Eintrag.KONGRESS -> state.hintergrundScope.launch(Dispatchers.Default) {
                 AnstossenLauf.kongress.value = 0f
-                val r = runCatching { state.kongressDaten { AnstossenLauf.kongress.value = it } }
+                val r = runCatching { state.loadCongressData { AnstossenLauf.kongress.value = it } }
                 AnstossenLauf.kongress.value = null
-                state.showToast(app.tryfolio.i18n.Runde8aTexte.t(if (r.isFailure || state.kongressFertig() == null) "an.fehler" else "an.fertig", name(Anstossen.Eintrag.KONGRESS)))
+                state.showToast(app.tryfolio.i18n.Runde8aTexte.t(if (r.isFailure || state.readyCongressData() == null) "an.fehler" else "an.fertig", name(Anstossen.Eintrag.KONGRESS)))
             }
-            Anstossen.Eintrag.FINDER -> finderAnstossen(state)
+            Anstossen.Eintrag.FINDER -> kickOffFinder(state)
             Anstossen.Eintrag.RADAR -> state.hintergrundScope.launch {
                 AnstossenLauf.radar.value = 0f
-                val r = runCatching { state.radarLaden { AnstossenLauf.radar.value = it } }
+                val r = runCatching { state.loadRadar { AnstossenLauf.radar.value = it } }
                 AnstossenLauf.radar.value = null
                 state.showToast(app.tryfolio.i18n.Runde8aTexte.t(if (r.isFailure || RadarSpeicher.stand == null) "an.fehler" else "an.fertig", name(Anstossen.Eintrag.RADAR)))
             }
             Anstossen.Eintrag.RUECKBLICK -> state.hintergrundScope.launch {
                 AnstossenLauf.rueckblick.value = true
-                runCatching { state.rueckblickJetzt() }
-                runCatching { state.rueckblickeLaden() }
+                runCatching { state.createReviewNow() }
+                runCatching { state.loadDailyReviews() }
                 AnstossenLauf.rueckblick.value = false
             }
             Anstossen.Eintrag.REGISTER -> registerImport()
@@ -155,8 +155,8 @@ fun AnstossenScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Un
         item(key = "kopf", contentType = "kopf") { ScreenHeader(S.anTitel, null, onBack) }
         gruppen.forEach { (g, titel) ->
             item(key = "gruppe-$g", contentType = "gruppe") { SectionHeader(titel) }
-            itemsIndexed(Anstossen.eintraege(g), key = { _, it -> it.name }, contentType = { _, _ -> "zeile" }) { zi, e ->
-                MitTrenner(zi > 0) { NavRow(name(e), Anstossen.text(stand(e)) { Fmt.date(it) }) { tippen(e) } }
+            itemsIndexed(Anstossen.listEntries(g), key = { _, it -> it.name }, contentType = { _, _ -> "zeile" }) { zi, e ->
+                WithDivider(zi > 0) { NavRow(name(e), Anstossen.text(stateOf(e)) { Fmt.date(it) }) { tapSourceEntry(e) } }
             }
         }
         item(key = "ende", contentType = "ende") { Spacer(Modifier.height(40.dp)) }

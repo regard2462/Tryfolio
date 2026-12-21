@@ -40,13 +40,13 @@ object FaktorAbruf {
     @Volatile var ausfall: String? = null
         private set
 
-    private fun frisch(k: String): Faktorzerlegung.Faktordaten? = speicher[k]?.takeIf { System.currentTimeMillis() - it.first < HALTBAR }?.second
+    private fun freshOne(k: String): Faktorzerlegung.Faktordaten? = speicher[k]?.takeIf { System.currentTimeMillis() - it.first < HALTBAR }?.second
 
     // File of a theme per region: [region]_[thema]_[monthly]_[vw_cap].zip
-    fun jkpAdresse(region: String, thema: String): String = "$JKP%5B$region%5D_%5B$thema%5D_%5Bmonthly%5D_%5Bvw_cap%5D.zip"
+    fun jkpUrl(region: String, thema: String): String = "$JKP%5B$region%5D_%5B$thema%5D_%5Bmonthly%5D_%5Bvw_cap%5D.zip"
 
     // First CSV file of a ZIP archive as text; null if it is missing or larger than the limit.
-    fun csvAusZip(zip: ByteArray): String? = runCatching {
+    fun csvFromZip(zip: ByteArray): String? = runCatching {
         ZipInputStream(ByteArrayInputStream(zip)).use { z ->
             while (true) {
                 val e = z.nextEntry ?: break
@@ -65,16 +65,16 @@ object FaktorAbruf {
         }
     }.getOrNull()
 
-    private suspend fun csv(url: String): String? = api.datei(url, 4_000_000, kopf)?.let { csvAusZip(it) }
+    private suspend fun csv(url: String): String? = api.fileOf(url, 4_000_000, kopf)?.let { csvFromZip(it) }
 
     // Five factors and momentum for the USA with the monthly interest rate; null without an answer.
     suspend fun french(): Faktorzerlegung.Faktordaten? {
-        frisch("french")?.let { return it }
+        freshOne("french")?.let { return it }
         return sperre.withLock {
-            frisch("french")?.let { return@withLock it }
+            freshOne("french")?.let { return@withLock it }
             val fuenf = csv(FRENCH_FUENF) ?: run { ausfall = "french"; return@withLock null }
             val mom = csv(FRENCH_MOMENTUM) ?: run { ausfall = "french"; return@withLock null }
-            Faktorzerlegung.ausFrench(fuenf, mom)?.also { speicher["french"] = System.currentTimeMillis() to it; ausfall = null } ?: run { ausfall = "french"; null }
+            Faktorzerlegung.factorsFromFrench(fuenf, mom)?.also { speicher["french"] = System.currentTimeMillis() to it; ausfall = null } ?: run { ausfall = "french"; null }
         }
     }
 
@@ -82,12 +82,12 @@ object FaktorAbruf {
 
     // Annual returns of US small-cap value stocks (portfolio SMALL HiBM from six portfolios by size and
     // book-to-market, value-weighted, nominal, as fractions) for the market history; null without an answer.
-    suspend fun kleinWertJahre(): Map<Int, Double>? {
+    suspend fun smallValueYears(): Map<Int, Double>? {
         kleinWert?.takeIf { System.currentTimeMillis() - it.first < HALTBAR }?.let { return it.second }
         return sperre.withLock {
             kleinWert?.takeIf { System.currentTimeMillis() - it.first < HALTBAR }?.let { return@withLock it.second }
             val text = csv(FRENCH_SECHS) ?: return@withLock null
-            app.tryfolio.engine.LangeReihen.kleinWertLesen(text).takeIf { it.size >= 30 }
+            app.tryfolio.engine.LangeReihen.parseSmallValue(text).takeIf { it.size >= 30 }
                 ?.also { kleinWert = System.currentTimeMillis() to it }
         }
     }
@@ -95,13 +95,13 @@ object FaktorAbruf {
     // Market and themes of a region; the interest rate (US Treasury bills, the returns are excess returns in dollars) comes from
     // the Fama/French files. null without an answer.
     suspend fun jkp(region: String): Faktorzerlegung.Faktordaten? {
-        frisch("jkp|$region")?.let { return it }
+        freshOne("jkp|$region")?.let { return it }
         val zins = french()?.zins ?: return null
         return sperre.withLock {
-            frisch("jkp|$region")?.let { return@withLock it }
-            val markt = csv(jkpAdresse(region, "mkt")) ?: run { ausfall = "jkp"; return@withLock null }
-            val themen = csv(jkpAdresse(region, "all_themes")) ?: run { ausfall = "jkp"; return@withLock null }
-            Faktorzerlegung.ausJkp(markt, themen, zins)?.also { speicher["jkp|$region"] = System.currentTimeMillis() to it; ausfall = null } ?: run { ausfall = "jkp"; null }
+            freshOne("jkp|$region")?.let { return@withLock it }
+            val markt = csv(jkpUrl(region, "mkt")) ?: run { ausfall = "jkp"; return@withLock null }
+            val themen = csv(jkpUrl(region, "all_themes")) ?: run { ausfall = "jkp"; return@withLock null }
+            Faktorzerlegung.factorsFromJkp(markt, themen, zins)?.also { speicher["jkp|$region"] = System.currentTimeMillis() to it; ausfall = null } ?: run { ausfall = "jkp"; null }
         }
     }
 }

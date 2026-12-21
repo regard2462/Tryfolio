@@ -34,14 +34,14 @@ open class InputStreamReader(private val strom: InputStream, private val charset
     private var stelle = 0
     private var zu = false
 
-    private fun laden(): String {
+    private fun loadFrom(): String {
         if (zu) throw IOException("Stream closed")
-        return text ?: app.tryfolio.ios.jvm.dekodieren(strom.readAllBytes(), charset).also { text = it }
+        return text ?: app.tryfolio.ios.jvm.decodeText(strom.readAllBytes(), charset).also { text = it }
     }
 
     override fun read(cbuf: CharArray, off: Int, len: Int): Int {
         if (off < 0 || len < 0 || off > cbuf.size - len) throw IndexOutOfBoundsException()
-        val t = laden()
+        val t = loadFrom()
         if (len == 0) return 0
         if (stelle >= t.length) return -1
         val n = minOf(len, t.length - stelle)
@@ -68,7 +68,7 @@ open class BufferedReader(private val quelle: Reader, @Suppress("UNUSED_PARAMETE
     // Position of the mark in the buffer, -1 without a mark. When refilling, the characters from the mark on are kept at the front of the buffer.
     private var markPos = -1
 
-    private fun fuellen(): Boolean {
+    private fun mergeByPriority(): Boolean {
         if (ende) return false
         var behalten = if (markPos in 0 until anzahl) anzahl - markPos else 0
         if (behalten >= puffer.size) behalten = 0
@@ -83,24 +83,24 @@ open class BufferedReader(private val quelle: Reader, @Suppress("UNUSED_PARAMETE
     override fun markSupported(): Boolean = true
 
     override fun mark(readAheadLimit: Int) {
-        offen()
+        openOnes()
         // If the pointer is at the end of the buffer, refill first: otherwise the mark would be lost on the next read
-        if (pos >= anzahl) fuellen()
+        if (pos >= anzahl) mergeByPriority()
         markPos = pos
     }
 
     override fun reset() {
-        offen()
+        openOnes()
         if (markPos < 0) throw IOException("Mark invalid")
         pos = markPos
     }
 
-    private fun offen() { if (zu) throw IOException("Stream closed") }
+    private fun openOnes() { if (zu) throw IOException("Stream closed") }
 
     override fun read(): Int {
-        offen()
+        openOnes()
         while (true) {
-            if (pos >= anzahl && !fuellen()) return -1
+            if (pos >= anzahl && !mergeByPriority()) return -1
             if (ueberspringeLF) {
                 ueberspringeLF = false
                 if (puffer[pos] == '\n') { pos++; continue }
@@ -110,12 +110,12 @@ open class BufferedReader(private val quelle: Reader, @Suppress("UNUSED_PARAMETE
     }
 
     override fun read(cbuf: CharArray, off: Int, len: Int): Int {
-        offen()
+        openOnes()
         if (off < 0 || len < 0 || off > cbuf.size - len) throw IndexOutOfBoundsException()
         if (len == 0) return 0
         var n = 0
         while (n < len) {
-            if (pos >= anzahl) { if (n > 0 || !fuellen()) break }
+            if (pos >= anzahl) { if (n > 0 || !mergeByPriority()) break }
             if (ueberspringeLF) {
                 ueberspringeLF = false
                 if (puffer[pos] == '\n') { pos++; continue }
@@ -127,10 +127,10 @@ open class BufferedReader(private val quelle: Reader, @Suppress("UNUSED_PARAMETE
 
     /** Next line without line ending, null at the end of the stream. */
     fun readLine(): String? {
-        offen()
+        openOnes()
         var sb: StringBuilder? = null
         while (true) {
-            if (pos >= anzahl && !fuellen()) return sb?.takeIf { it.isNotEmpty() }?.toString()
+            if (pos >= anzahl && !mergeByPriority()) return sb?.takeIf { it.isNotEmpty() }?.toString()
             if (ueberspringeLF) {
                 ueberspringeLF = false
                 if (puffer[pos] == '\n') { pos++; continue }

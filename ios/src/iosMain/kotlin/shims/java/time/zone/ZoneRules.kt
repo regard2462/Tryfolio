@@ -22,37 +22,37 @@ class ZoneRules private constructor(private val fest: ZoneOffset?, private val z
     private val tage = java.util.concurrent.ConcurrentHashMap<Long, Tag>()
     private val tagesBeginn = java.util.concurrent.ConcurrentHashMap<Long, Int>()
 
-    private fun jsVersatz(sekunde: Long): Int {
+    private fun jsOffsetSeconds(sekunde: Long): Int {
         val ms = (sekunde.coerceIn(-8_640_000_000_000L, 8_640_000_000_000L) * 1000L).toDouble()
         return jsVersatzSekunden(zone!!, ms)
     }
 
-    private fun versatzAmTagesBeginn(tag: Long): Int = tagesBeginn.getOrPut(tag) { jsVersatz(tag * 86_400L) }
+    private fun offsetAtDayStart(tag: Long): Int = tagesBeginn.getOrPut(tag) { jsOffsetSeconds(tag * 86_400L) }
 
-    private fun tag(tag: Long): Tag = tage.getOrPut(tag) {
-        val a = versatzAmTagesBeginn(tag)
-        val b = versatzAmTagesBeginn(tag + 1)
+    private fun dayOf(tag: Long): Tag = tage.getOrPut(tag) {
+        val a = offsetAtDayStart(tag)
+        val b = offsetAtDayStart(tag + 1)
         if (a == b) Tag(a, Long.MIN_VALUE, a)
-        else Tag(a, wechselZwischen(tag * 86_400L, (tag + 1) * 86_400L, a), b)
+        else Tag(a, transitionBetween(tag * 86_400L, (tag + 1) * 86_400L, a), b)
     }
 
     /** Offset in seconds at the epoch second [sekunde]. */
-    internal fun versatz(sekunde: Long): Int {
+    internal fun moveTextPosition(sekunde: Long): Int {
         fest?.let { return it.totalSeconds }
-        val t = tag(floorDiv(sekunde, 86_400L))
+        val t = dayOf(floorDiv(sekunde, 86_400L))
         return if (t.wechsel == Long.MIN_VALUE || sekunde < t.wechsel) t.vorher else t.nachher
     }
 
     /**
      * First second in (lo, hi] whose offset is no longer [vorher] (bisection); lo still has [vorher].
      */
-    internal fun wechselZwischen(lo: Long, hi: Long, vorher: Int): Long {
+    internal fun transitionBetween(lo: Long, hi: Long, vorher: Int): Long {
         if (fest != null) return hi
         var a = lo
         var b = hi
         while (b - a > 1) {
             val mitte = a + (b - a) / 2
-            if (jsVersatz(mitte) == vorher) a = mitte else b = mitte
+            if (jsOffsetSeconds(mitte) == vorher) a = mitte else b = mitte
         }
         return b
     }
@@ -60,32 +60,32 @@ class ZoneRules private constructor(private val fest: ZoneOffset?, private val z
     /** Valid offsets for a local time (seconds since 1970 as if it were UTC). */
     internal class Lage(val gueltig: List<Int>, val vorher: Int, val nachher: Int)
 
-    internal fun lage(lokal: Long): Lage {
+    internal fun situationOf(lokal: Long): Lage {
         fest?.let { return Lage(listOf(it.totalSeconds), it.totalSeconds, it.totalSeconds) }
-        val vorher = versatz(lokal - 86_400L)
-        val nachher = versatz(lokal + 86_400L)
+        val vorher = moveTextPosition(lokal - 86_400L)
+        val nachher = moveTextPosition(lokal + 86_400L)
         if (vorher == nachher) {
-            val v = versatz(lokal - vorher)
+            val v = moveTextPosition(lokal - vorher)
             return if (v == vorher) Lage(listOf(vorher), vorher, nachher) else Lage(listOf(v), v, v)
         }
-        val gueltig = listOf(vorher, nachher).filter { versatz(lokal - it) == it }
+        val gueltig = listOf(vorher, nachher).filter { moveTextPosition(lokal - it) == it }
         return Lage(gueltig, vorher, nachher)
     }
 
     fun isFixedOffset(): Boolean = fest != null
 
-    fun getOffset(instant: Instant): ZoneOffset = fest ?: ZoneOffset.ofTotalSeconds(versatz(instant.epochSecond))
+    fun getOffset(instant: Instant): ZoneOffset = fest ?: ZoneOffset.ofTotalSeconds(moveTextPosition(instant.epochSecond))
 
     /** Offset for a local time; in a gap the offset before it, in an overlap the earlier one (like Java). */
     fun getOffset(localDateTime: LocalDateTime): ZoneOffset {
         if (fest != null) return fest
-        val l = lage(localDateTime.toEpochSecond(ZoneOffset.UTC))
+        val l = situationOf(localDateTime.toEpochSecond(ZoneOffset.UTC))
         return ZoneOffset.ofTotalSeconds(if (l.gueltig.isEmpty()) l.vorher else l.gueltig[0])
     }
 
     fun getValidOffsets(localDateTime: LocalDateTime): List<ZoneOffset> {
         if (fest != null) return listOf(fest)
-        return lage(localDateTime.toEpochSecond(ZoneOffset.UTC)).gueltig.map { ZoneOffset.ofTotalSeconds(it) }
+        return situationOf(localDateTime.toEpochSecond(ZoneOffset.UTC)).gueltig.map { ZoneOffset.ofTotalSeconds(it) }
     }
 
     fun isValidOffset(localDateTime: LocalDateTime, offset: ZoneOffset): Boolean = offset in getValidOffsets(localDateTime)
@@ -94,16 +94,16 @@ class ZoneRules private constructor(private val fest: ZoneOffset?, private val z
     fun isDaylightSavings(instant: Instant): Boolean {
         if (fest != null) return false
         val jahr = instant.atZone(ZoneOffset.UTC).year
-        val januar = versatz(java.time.LocalDate.of(jahr, 1, 15).toEpochDay() * 86_400L)
-        val juli = versatz(java.time.LocalDate.of(jahr, 7, 15).toEpochDay() * 86_400L)
-        return versatz(instant.epochSecond) > minOf(januar, juli)
+        val januar = moveTextPosition(java.time.LocalDate.of(jahr, 1, 15).toEpochDay() * 86_400L)
+        val juli = moveTextPosition(java.time.LocalDate.of(jahr, 7, 15).toEpochDay() * 86_400L)
+        return moveTextPosition(instant.epochSecond) > minOf(januar, juli)
     }
 
     fun getStandardOffset(instant: Instant): ZoneOffset {
         if (fest != null) return fest
         val jahr = instant.atZone(ZoneOffset.UTC).year
-        val januar = versatz(java.time.LocalDate.of(jahr, 1, 15).toEpochDay() * 86_400L)
-        val juli = versatz(java.time.LocalDate.of(jahr, 7, 15).toEpochDay() * 86_400L)
+        val januar = moveTextPosition(java.time.LocalDate.of(jahr, 1, 15).toEpochDay() * 86_400L)
+        val juli = moveTextPosition(java.time.LocalDate.of(jahr, 7, 15).toEpochDay() * 86_400L)
         return ZoneOffset.ofTotalSeconds(minOf(januar, juli))
     }
 

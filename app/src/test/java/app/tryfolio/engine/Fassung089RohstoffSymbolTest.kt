@@ -15,46 +15,46 @@ class Fassung089RohstoffSymbolTest {
     )
 
     @Test
-    fun jedesRohstoffKuerzelHatEinSymbol() {
-        for (k in ROHSTOFFE) assertNotNull("$k=F ohne Symbol", RohstoffSymbol.art("$k=F"))
-        assertEquals(Art.GOLD, RohstoffSymbol.art("gc=f"))
-        assertEquals(Art.OEL, RohstoffSymbol.art("CL=F"))
-        assertEquals(Art.OEL, RohstoffSymbol.art("BZ=F"))
-        assertEquals(Art.ERDGAS, RohstoffSymbol.art("TTF=F"))
+    fun everyCommodityTickerHasASymbol() {
+        for (k in ROHSTOFFE) assertNotNull("$k=F ohne Symbol", RohstoffSymbol.kindFor("$k=F"))
+        assertEquals(Art.GOLD, RohstoffSymbol.kindFor("gc=f"))
+        assertEquals(Art.OEL, RohstoffSymbol.kindFor("CL=F"))
+        assertEquals(Art.OEL, RohstoffSymbol.kindFor("BZ=F"))
+        assertEquals(Art.ERDGAS, RohstoffSymbol.kindFor("TTF=F"))
     }
 
     @Test
-    fun indexTerminkontrakteBekommenNeutralesZeichen() {
-        for (k in listOf("ES", "NQ", "YM", "RTY")) assertEquals(Art.INDEXTERMIN, RohstoffSymbol.art("$k=F"))
+    fun indexFuturesGetNeutralIcon() {
+        for (k in listOf("ES", "NQ", "YM", "RTY")) assertEquals(Art.INDEXTERMIN, RohstoffSymbol.kindFor("$k=F"))
     }
 
     @Test
-    fun rohstoffEtcsBekommenDasSymbolIhresSchluessels() {
-        assertEquals(Art.GOLD, RohstoffSymbol.art("4GLD.DE"))
-        assertEquals(Art.SILBER, RohstoffSymbol.art("8PSB.DE"))
-        assertEquals(Art.KORB, RohstoffSymbol.art("XDBC.DE"))
-        assertEquals(Art.MINEN, RohstoffSymbol.art("IS0E.DE"))
+    fun commodityEtcsGetSymbolOfTheirKey() {
+        assertEquals(Art.GOLD, RohstoffSymbol.kindFor("4GLD.DE"))
+        assertEquals(Art.SILBER, RohstoffSymbol.kindFor("8PSB.DE"))
+        assertEquals(Art.KORB, RohstoffSymbol.kindFor("XDBC.DE"))
+        assertEquals(Art.MINEN, RohstoffSymbol.kindFor("IS0E.DE"))
     }
 
     @Test
-    fun aktienKryptoUndAndereHabenKeins() {
+    fun stocksCryptoAndOthersHaveNone() {
         for (s in listOf("AAPL", "SAP.DE", "NVDA", "BTC-EUR", "ETH-USD", "^GSPC", "EURUSD=X", "EUNL.DE", "XYZ=F", "BOND:US:10Y:A:4"))
-            assertNull("$s hat ein Rohstoffsymbol", RohstoffSymbol.art(s))
+            assertNull("$s hat ein Rohstoffsymbol", RohstoffSymbol.kindFor(s))
     }
 
     @Test
-    fun barrenTragenElementkuerzel() {
+    fun barsCarryElementSymbol() {
         val erwartet = mapOf(Art.GOLD to "Au", Art.SILBER to "Ag", Art.PLATIN to "Pt", Art.PALLADIUM to "Pd", Art.ALUMINIUM to "Al")
-        for ((a, e) in erwartet) assertEquals(e, RohstoffSymbol.element(a))
-        assertNull(RohstoffSymbol.element(Art.KUPFER))
-        assertNull(RohstoffSymbol.element(Art.OEL))
-        assertNull(RohstoffSymbol.element(Art.URAN))
+        for ((a, e) in erwartet) assertEquals(e, RohstoffSymbol.elementSymbol(a))
+        assertNull(RohstoffSymbol.elementSymbol(Art.KUPFER))
+        assertNull(RohstoffSymbol.elementSymbol(Art.OEL))
+        assertNull(RohstoffSymbol.elementSymbol(Art.URAN))
     }
 
     @Test
-    fun jedeArtHatEineFarbeOhneAmpelTon() {
+    fun everyKindHasNonTrafficLightColor() {
         for (a in Art.values()) {
-            val c = RohstoffSymbol.farbe(a)
+            val c = RohstoffSymbol.colorFor(a)
             val r = (c shr 16 and 0xFF).toInt(); val g = (c shr 8 and 0xFF).toInt(); val b = (c and 0xFF).toInt()
             assertEquals("Deckend", 0xFF, (c shr 24 and 0xFF).toInt())
             // pure traffic-light green or red stands for the price direction

@@ -38,13 +38,13 @@ class Fassung55Test {
         <td>174.549,99 EUR</td></tr>
     """
 
-    @Test fun suchseiteLiefertKennungenUndSeiten() {
-        assertEquals(listOf("35042", "35043"), Bafin.personen(suche))
-        assertEquals(7, Bafin.letzteSeite(suche))
+    @Test fun searchPageYieldsIdsAndPages() {
+        assertEquals(listOf("35042", "35043"), Bafin.personsOf(suche))
+        assertEquals(7, Bafin.lastPageNumber(suche))
     }
 
-    @Test fun meldungUndEinzelheiten() {
-        val (emittent, g) = Bafin.meldungen(person, "35042").single()
+    @Test fun filingAndDetails() {
+        val (emittent, g) = Bafin.messagesOf(person, "35042").single()
         assertEquals("40006808", emittent)
         assertEquals("35034", g.id)
         assertEquals("35042", g.pid)
@@ -54,48 +54,48 @@ class Fassung55Test {
         assertTrue(g.kauf)
         assertEquals("2026-10-20", g.d)
         assertEquals("2026-10-22", g.v)
-        val voll = Bafin.einzelheiten(detail, g)
+        val voll = Bafin.parseTradeDetails(detail, g)
         assertEquals(17.11, voll.preis!!, 1e-9)
         assertEquals(174549.99, voll.vol!!, 1e-6)
         assertEquals("EUR", voll.w)
-        assertNull(Bafin.einzelheiten("<p>keine Angaben</p>", g).vol)
+        assertNull(Bafin.parseTradeDetails("<p>keine Angaben</p>", g).vol)
     }
 
     private fun g(id: String, isin: String, art: String, d: String, vol: Double, k: String? = null) =
         Bafin.Geschaeft(id = id, isin = isin, e = "Firma $isin", p = "P", i = "Aktie", art = art, d = d, vol = vol, w = "EUR", k = k)
 
-    @Test fun vereinenBehaeltBekanntesUndSchneidetAb() {
+    @Test fun mergingKeepsKnownAndTrims() {
         val alt = listOf(g("1", "DE1", "Kauf", "2026-10-01", 100.0, k = "AAA.DE"), g("2", "DE1", "Kauf", "2025-01-01", 5.0))
         val neu = listOf(g("1", "DE1", "Kauf", "2026-10-01", 100.0).copy(k = null), g("3", "DE2", "Verkauf", "2026-10-05", 50.0))
-        val v = Bafin.vereinen(alt, neu, "2025-10-22")
+        val v = Bafin.mergeTrades(alt, neu, "2025-10-22")
         assertEquals(listOf("3", "1"), v.map { it.id })
         assertEquals("AAA.DE", v.last().k)
     }
 
-    @Test fun firmenNachNettokaeufen() {
+    @Test fun companiesByNetBuys() {
         val liste = listOf(
             g("1", "DE1", "Kauf", "2026-10-01", 100.0), g("2", "DE1", "Verkauf", "2026-10-02", 30.0),
             g("3", "DE2", "Verkauf", "2026-10-03", 500.0), g("4", "DE3", "Kauf", "2026-01-01", 900.0),
         )
-        val f = Bafin.firmen(liste, "2026-07-24")
+        val f = Bafin.companiesOf(liste, "2026-07-24")
         assertEquals(listOf("DE1", "DE2"), f.map { it.isin })
         assertEquals(70.0, f[0].netto, 1e-9)
         assertEquals(1, f[0].anzahlKaeufe)
         assertEquals(-500.0, f[1].netto, 1e-9)
     }
 
-    @Test fun grossaktionaereNachName() {
+    @Test fun majorShareholdersByName() {
         val liste = listOf(
             Bafin.Anteil(e = "SAP SE", m = "BlackRock, Inc.", s = 5.2, summe = 6.1),
             Bafin.Anteil(e = "SAP SE", m = "Hasso Plattner", s = 6.9),
             Bafin.Anteil(e = "SAP Fiori AG", m = "X", s = 3.0),
         )
-        assertEquals(listOf("Hasso Plattner", "BlackRock, Inc."), Bafin.anteileAn("SAP", liste).map { it.m })
-        assertTrue(Bafin.anteileAn("Apple", liste).isEmpty())
+        assertEquals(listOf("Hasso Plattner", "BlackRock, Inc."), Bafin.stakesIn("SAP", liste).map { it.m })
+        assertTrue(Bafin.stakesIn("Apple", liste).isEmpty())
     }
 
-    @Test fun zahlenUndDaten() {
-        assertEquals(1234.5 to "USD", Bafin.zahl("1.234,50 USD"))
-        assertEquals("2026-01-31", Bafin.datum("31.01.2026 08:00:00"))
+    @Test fun numbersAndDates() {
+        assertEquals(1234.5 to "USD", Bafin.numberFrom("1.234,50 USD"))
+        assertEquals("2026-01-31", Bafin.dateOf("31.01.2026 08:00:00"))
     }
 }

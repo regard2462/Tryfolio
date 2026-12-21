@@ -42,7 +42,7 @@ import app.tryfolio.i18n.S
 import app.tryfolio.market.Catalog
 import app.tryfolio.market.MarketApi
 import app.tryfolio.market.Symbols
-import app.tryfolio.plattform.horizontalScrollMaus
+import app.tryfolio.plattform.horizontalMouseScroll
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -74,7 +74,7 @@ internal object StufenUrteile {
         ?: namen[symbol]
         ?: app.tryfolio.market.Gleichwerte.familien.value[symbol].orEmpty().firstNotNullOfOrNull { namen[it] } ?: symbol
 
-    fun gleich(a: String, b: String): Boolean = b in app.tryfolio.market.Gleichwerte.familien.value[a].orEmpty()
+    fun isSameAs(a: String, b: String): Boolean = b in app.tryfolio.market.Gleichwerte.familien.value[a].orEmpty()
 }
 
 // Upgrades and downgrades grouped per company (0.78): one row per company, expanded the individual ratings.
@@ -82,7 +82,7 @@ internal object StufenUrteile {
 // AnalystenStufen.OBERGRENZE. The fetches run one after another with a pause; the period only filters what the fetch per
 // security delivers anyway.
 @Composable
-internal fun StufenSeite(state: AppState, onOpen: (String) -> Unit, mitTitel: Boolean = true) {
+internal fun RatingChangesPage(state: AppState, onOpen: (String) -> Unit, mitTitel: Boolean = true) {
     val konto by state.account.collectAsState()
     val depot = remember(konto.positions) {
         konto.positions.filter { !it.isDerivative }.map { it.symbol }.distinct().filter { Symbols.typeOf(it) == AssetType.STOCK }
@@ -97,7 +97,7 @@ internal fun StufenSeite(state: AppState, onOpen: (String) -> Unit, mitTitel: Bo
     }
     val gezielt = StufenUrteile.gezielt.toList()
     val symbole = remember(depot, watchlist, grosse, gezielt) {
-        grosse?.let { AnalystenStufen.auswahl(gezielt, depot, watchlist, it) }
+        grosse?.let { AnalystenStufen.selectionOf(gezielt, depot, watchlist, it) }
     }
     val jetzt = remember { System.currentTimeMillis() }
     val geladen = remember { HashMap<String, List<Analystenbilanz.Urteil>>() }
@@ -118,7 +118,7 @@ internal fun StufenSeite(state: AppState, onOpen: (String) -> Unit, mitTitel: Bo
             var urteile = alt?.takeIf { System.currentTimeMillis() - it.first < frist }?.second
             if (urteile == null) {
                 delay(StufenUrteile.PAUSE_MS)
-                val neu = try { state.market.analysten(s)?.urteile } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+                val neu = try { state.market.analystSituation(s)?.urteile } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
                 if (neu != null) {
                     StufenUrteile.karte[s] = System.currentTimeMillis() to neu
                     fehler = 0
@@ -150,13 +150,13 @@ internal fun StufenSeite(state: AppState, onOpen: (String) -> Unit, mitTitel: Bo
     var fokus by rememberSaveable { mutableStateOf("") }
     val gruppen = remember(gezeigt, tage, kreis, depot, watchlist, gezielt, fokus, if (fokus.isNotEmpty()) stand else 0) {
         if (fokus.isNotEmpty()) {
-            AnalystenStufen.buendeln(
+            AnalystenStufen.bundle(
                 hashMapOf<String, List<Analystenbilanz.Urteil>>().also { m -> geladen[fokus]?.let { m[fokus] = it } }, jetzt, tage,
-                AnalystenStufen.erlaubt(AnalystenStufen.Kreis.ALLE, depot, watchlist), listOf(fokus),
+                AnalystenStufen.allowed(AnalystenStufen.Kreis.ALLE, depot, watchlist), listOf(fokus),
             ).filter { it.symbol == fokus }
-        } else AnalystenStufen.buendeln(HashMap(schnapp), jetzt, tage, AnalystenStufen.erlaubt(kreis, depot, watchlist), emptyList(), StufenUrteile::gleich) { Symbols.find(it) != null }
+        } else AnalystenStufen.bundle(HashMap(schnapp), jetzt, tage, AnalystenStufen.allowed(kreis, depot, watchlist), emptyList(), StufenUrteile::isSameAs) { Symbols.find(it) != null }
     }
-    val zaehler = remember(gruppen) { AnalystenStufen.zaehler(gruppen) }
+    val zaehler = remember(gruppen) { AnalystenStufen.upDownCounts(gruppen) }
 
     // Search: hits from the catalog immediately, those from Yahoo after a short wait in addition
     var suche by rememberSaveable { mutableStateOf("") }
@@ -166,7 +166,7 @@ internal fun StufenSeite(state: AppState, onOpen: (String) -> Unit, mitTitel: Bo
         online = emptyList()
         if (q.length < 2) return@LaunchedEffect
         delay(300)
-        online = try { state.market.yahooSuche(q) } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
+        online = try { state.market.searchYahoo(q) } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
     }
     val treffer = remember(suche, online) {
         val q = suche.trim()
@@ -187,13 +187,13 @@ internal fun StufenSeite(state: AppState, onOpen: (String) -> Unit, mitTitel: Bo
                 if (mitTitel) Text(S.ptTitle(PortfolioTool.STUFEN.name), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(horizontal = 20.dp).padding(top = 4.dp))
                 Text(S.ptSubtitle(PortfolioTool.STUFEN.name), style = MaterialTheme.typography.bodyMedium, color = grau, modifier = Modifier.padding(horizontal = 20.dp))
                 Spacer(Modifier.height(8.dp))
-                ChipReihe {
+                ChipStrip {
                     AnalystenStufen.ZEITRAEUME.forEach { t ->
                         Chip(if (t == 365) S.su("jahr") else S.su("tage", listOf(t.toString())), active = t == tage) { tage = t }
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                ChipReihe {
+                ChipStrip {
                     AnalystenStufen.Kreis.entries.forEach { k ->
                         Chip(S.su(k.name.lowercase()), active = k == kreis) { kreisName = k.name }
                     }
@@ -202,14 +202,14 @@ internal fun StufenSeite(state: AppState, onOpen: (String) -> Unit, mitTitel: Bo
                     value = suche, onValueChange = { suche = it.take(40) }, singleLine = true, placeholder = { Text(S.su("suche")) },
                     shape = RoundedCornerShape(Radius.field), modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
                 )
-                if (fokus.isNotEmpty()) ChipReihe {
+                if (fokus.isNotEmpty()) ChipStrip {
                     Chip(app.tryfolio.i18n.Runde8cTexte.t("stufen.nur", StufenUrteile.name(fokus)), active = true) { fokus = "" }
                 }
             }
         }
         itemsIndexed(treffer, key = { _, it -> "t-" + it.first }, contentType = { _, _ -> "treffer" }) { zi, (symbol, name, unter) ->
-            MitTrenner(zi > 0) { Column(
-                Modifier.fillMaxWidth().padding(horizontal = 20.dp).zeilenKlick(role = Role.Button) {
+            WithDivider(zi > 0) { Column(
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp).rowClick(role = Role.Button) {
                     StufenUrteile.namen[symbol] = name
                     StufenUrteile.gezielt.remove(symbol)
                     StufenUrteile.gezielt.add(0, symbol)
@@ -254,46 +254,46 @@ internal fun StufenSeite(state: AppState, onOpen: (String) -> Unit, mitTitel: Bo
             val auf = g.symbol in offen && g.eintraege.isNotEmpty()
             item(key = "g-" + g.symbol, contentType = "gruppe") {
                 Column {
-                    if (i > 0) Trennlinie()
-                    GruppenZeile(g, StufenUrteile.name(g.symbol), auf) {
+                    if (i > 0) SeparatorLine()
+                    GroupRow(g, StufenUrteile.name(g.symbol), auf) {
                         if (g.eintraege.isEmpty()) onOpen(g.symbol)
                         else offen = if (g.symbol in offen) offen - g.symbol else offen + g.symbol
                     }
                 }
             }
             if (auf) itemsIndexed(g.eintraege, key = { n, _ -> "e-" + g.symbol + "-" + n }, contentType = { _, _ -> "stufe" }) { _, e ->
-                StufenZeile(e) { onOpen(e.symbol) }
+                RatingChangeRow(e) { onOpen(e.symbol) }
             }
         }
         // Origin of the verdicts: data provider
         item(key = "quelle", contentType = "quelle") {
-            PunktText(
+            DotSeparatedText(
                 app.tryfolio.engine.AnalystenNennung.zeile(app.tryfolio.i18n.I18n.lang == app.tryfolio.data.Lang.DE, 0, false, 0L) { Fmt.date(it) },
                 Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
             )
-            OffenlegungZeile(0L)
+            DisclosureRow(0L)
         }
     }
 }
 
 @Composable
-private fun ChipReihe(inhalt: @Composable () -> Unit) {
+private fun ChipStrip(inhalt: @Composable () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().horizontalScrollMaus(rememberScrollState()).padding(horizontal = 20.dp),
+        Modifier.fillMaxWidth().horizontalMouseScroll(rememberScrollState()).padding(horizontal = 20.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) { inhalt() }
 }
 
-private fun kursziel(v: Double) = Fmt.price(v, "$")
+private fun priceTarget(v: Double) = Fmt.price(v, "$")
 
 // Row of a company: name, number of upgrades and downgrades, below it the most recent date and price target.
 @Composable
-private fun GruppenZeile(g: AnalystenStufen.Gruppe, name: String, offen: Boolean, onClick: () -> Unit) {
+private fun GroupRow(g: AnalystenStufen.Gruppe, name: String, offen: Boolean, onClick: () -> Unit) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     val leer = g.eintraege.isEmpty()
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 20.dp)
-            .zeilenKlick(role = Role.Button, onClickLabel = if (leer) null else if (offen) S.less else S.more, onClick = onClick)
+            .rowClick(role = Role.Button, onClickLabel = if (leer) null else if (offen) S.less else S.more, onClick = onClick)
             .heightIn(min = 48.dp).padding(vertical = 8.dp),
         verticalArrangement = Arrangement.Center,
     ) {
@@ -309,7 +309,7 @@ private fun GruppenZeile(g: AnalystenStufen.Gruppe, name: String, offen: Boolean
             }
             if (!leer) {
                 Spacer(Modifier.width(10.dp))
-                AufklappPfeil(offen)
+                ExpandArrow(offen)
             }
         }
         if (leer) {
@@ -319,8 +319,8 @@ private fun GruppenZeile(g: AnalystenStufen.Gruppe, name: String, offen: Boolean
             // Average with the number of firms it is based on
             if (g.zielZahl > 0) {
                 Text(
-                    if (g.zielZahl > 1) S.su("zielMittel", listOf(kursziel(g.zielMittel))) + " " + app.tryfolio.i18n.Runde2Texte.t("an.q.aus", g.zielZahl.toString())
-                    else S.anKursziel(kursziel(g.zielMittel)),
+                    if (g.zielZahl > 1) S.su("zielMittel", listOf(priceTarget(g.zielMittel))) + " " + app.tryfolio.i18n.Runde2Texte.t("an.q.aus", g.zielZahl.toString())
+                    else S.anPriceTarget(priceTarget(g.zielMittel)),
                     style = MaterialTheme.typography.bodySmall, color = grau,
                 )
             }
@@ -331,10 +331,10 @@ private fun GruppenZeile(g: AnalystenStufen.Gruppe, name: String, offen: Boolean
 // A rating change in the expanded area: firm and date, old and new rating with triangle, price target on its own line.
 // A tap opens the security page.
 @Composable
-private fun StufenZeile(e: AnalystenStufen.Eintrag, onClick: () -> Unit) {
+private fun RatingChangeRow(e: AnalystenStufen.Eintrag, onClick: () -> Unit) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
-    fun note(g: String) = Analystenbilanz.stufe(g)?.let { S.anStufe(it) } ?: g.ifBlank { "–" }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).zeilenKlick(onClick = onClick).padding(start = 12.dp, top = 6.dp, bottom = 6.dp)) {
+    fun note(g: String) = Analystenbilanz.levelOf(g)?.let { S.anLevel(it) } ?: g.ifBlank { "–" }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).rowClick(onClick = onClick).padding(start = 12.dp, top = 6.dp, bottom = 6.dp)) {
         Row(verticalAlignment = Alignment.Top) {
             Text(e.haus, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
             Spacer(Modifier.width(12.dp))
@@ -352,7 +352,7 @@ private fun StufenZeile(e: AnalystenStufen.Eintrag, onClick: () -> Unit) {
                 Spacer(Modifier.weight(1f))
                 Spacer(Modifier.width(12.dp))
                 Text(
-                    if (e.zielVorher > 0 && e.zielVorher != e.ziel) kursziel(e.zielVorher) + " → " + kursziel(e.ziel) else kursziel(e.ziel),
+                    if (e.zielVorher > 0 && e.zielVorher != e.ziel) priceTarget(e.zielVorher) + " → " + priceTarget(e.ziel) else priceTarget(e.ziel),
                     style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false,
                 )
             }

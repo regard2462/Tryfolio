@@ -37,7 +37,7 @@ import app.tryfolio.plattform.Notifier
 import app.tryfolio.plattform.Plattform
 import app.tryfolio.plattform.ZurueckVerteiler
 import app.tryfolio.ui.AppNav
-import app.tryfolio.ui.EinrichtungSeite
+import app.tryfolio.ui.SetupPage
 import app.tryfolio.ui.GuideScreen
 import app.tryfolio.ui.TryfolioTheme
 import kotlinx.coroutines.CoroutineScope
@@ -55,7 +55,7 @@ import java.io.File
 // Back: the swipe gesture from the left edge.
 
 private val container: IosContainer by lazy {
-    Plattform.init(Plattform.standardOrdner())
+    Plattform.init(Plattform.defaultDataDir())
     IosContainer().also { it.state.start() }
 }
 
@@ -73,7 +73,7 @@ class IosContainer(ordner: File = Plattform.daten) {
     ) { File(ordner, "settings.preferences_pb").path.toPath() })
 
     // Language and appearance must be settled before the first frame, hence read once blocking.
-    val initialSettings = runCatching { runBlocking { settings.startEinstellungen() } }.getOrDefault(Settings())
+    val initialSettings = runCatching { runBlocking { settings.readInitialSettings() } }.getOrDefault(Settings())
 
     val store = Store(ordner, scope)
     val api = MarketApi()
@@ -97,8 +97,8 @@ fun IosApp(c: IosContainer) {
     val settings by c.state.settingsFlow.collectAsState()
     val account by c.state.account.collectAsState()
     val system = isSystemInDarkTheme()
-    val dark = Erscheinung.dunkel(settings.appearance, system)
-    val sepia = Erscheinung.sepia(settings.appearance)
+    val dark = Erscheinung.isDark(settings.appearance, system)
+    val sepia = Erscheinung.isSepia(settings.appearance)
 
     // As on Android: query prices only while the app is visible. Save when switching to the background,
     // because iOS ends apps in the background without warning.
@@ -109,7 +109,7 @@ fun IosApp(c: IosContainer) {
                 Lifecycle.Event.ON_RESUME -> c.state.resume()
                 Lifecycle.Event.ON_PAUSE -> {
                     c.state.pause()
-                    c.scope.launch { runCatching { c.state.sichern() } }
+                    c.scope.launch { runCatching { c.state.backUp() } }
                 }
                 else -> {}
             }
@@ -128,7 +128,7 @@ fun IosApp(c: IosContainer) {
     }
 
     // Edge gesture: to the most recently registered receiver, like Escape on the desktop
-    BackHandler(enabled = true) { ZurueckVerteiler.zurueck() }
+    BackHandler(enabled = true) { ZurueckVerteiler.navigateBack() }
 
     CompositionLocalProvider(LocalUriHandler provides Browser) {
         TryfolioTheme(dark = dark, coloredChart = settings.coloredChart, sepia = sepia) {
@@ -136,7 +136,7 @@ fun IosApp(c: IosContainer) {
                 Box(Modifier.fillMaxSize()) {
                     key(if (settings.onboarded) I18n.lang else null) {
                         when {
-                            !settings.onboarded && !alreadyUsed -> EinrichtungSeite(c.state, onLanguage = { c.state.setLanguage(it, auto = it == app.tryfolio.data.Lang.system()) })
+                            !settings.onboarded && !alreadyUsed -> SetupPage(c.state, onLanguage = { c.state.setLanguage(it, auto = it == app.tryfolio.data.Lang.system()) })
                             settings.guidePending -> GuideScreen(initial = settings.ownerName, state = c.state) {
                                 c.scope.launch { c.settings.update { it.copy(guidePending = false) } }
                             }

@@ -18,22 +18,22 @@ object Papiermeldungen {
     data class Datei(val format: Int, val stand: String = "", val meldungen: Map<String, Meldung> = emptyMap())
 
     data class Stand(val stand: String, val meldungen: Map<String, Pair<List<Kongress.Geschaeft>, Int>>) {
-        fun geschaefte(docId: String): List<Kongress.Geschaeft>? = meldungen[docId]?.first
-        fun unlesbar(docId: String): Int = meldungen[docId]?.second ?: 0
-        fun enthaelt(docId: String): Boolean = docId in meldungen
+        fun tradesOf(docId: String): List<Kongress.Geschaeft>? = meldungen[docId]?.first
+        fun unreadableCount(docId: String): Int = meldungen[docId]?.second ?: 0
+        fun containsAny(docId: String): Boolean = docId in meldungen
     }
 
     private val json = Json { ignoreUnknownKeys = true }
 
     // null for an unknown format. Transactions without a valid day or type are dropped.
-    fun lesen(text: String): Stand? {
+    fun readFrom(text: String): Stand? {
         val d = runCatching { json.decodeFromString(Datei.serializer(), text) }.getOrNull() ?: return null
         if (d.format != 1) return null
         return Stand(d.stand, d.meldungen.mapValues { (_, m) ->
             m.geschaefte.mapNotNull { g ->
                 val art = runCatching { Kongress.Art.valueOf(g.a) }.getOrNull() ?: return@mapNotNull null
-                val tag = Politik.tag(g.d).takeIf { it > 0 } ?: return@mapNotNull null
-                Kongress.Geschaeft(g.i, g.w, g.k?.takeIf { it.isNotBlank() } ?: Politik.kuerzelAusName(g.w, g.t), g.t, art, tag, g.g?.let { Politik.tag(it) } ?: 0L, g.v, g.b)
+                val tag = Politik.dayOf(g.d).takeIf { it > 0 } ?: return@mapNotNull null
+                Kongress.Geschaeft(g.i, g.w, g.k?.takeIf { it.isNotBlank() } ?: Politik.tickerFromFileName(g.w, g.t), g.t, art, tag, g.g?.let { Politik.dayOf(it) } ?: 0L, g.v, g.b)
             } to m.unlesbar
         })
     }

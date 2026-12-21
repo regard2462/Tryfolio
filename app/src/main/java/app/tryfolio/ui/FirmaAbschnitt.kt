@@ -17,13 +17,13 @@ import app.tryfolio.i18n.FirmaFaktenTexte
 
 // State of a section: expanded or not
 @Composable
-internal fun firmaOffen(merker: SeitenMerker?, schluessel: String): MutableState<Boolean> {
+internal fun companySectionOpenState(merker: SeitenMerker?, schluessel: String): MutableState<Boolean> {
     val lokal = rememberSaveable(schluessel) { mutableStateOf(false) }
     return merker?.zustand<Boolean>("kern/$schluessel") { false } ?: lokal
 }
 
 @Composable
-internal fun FirmaAbschnitt(
+internal fun CompanySection(
     titel: String,
     kern: KernZeile,
     info: String,
@@ -33,11 +33,11 @@ internal fun FirmaAbschnitt(
     inhalt: @Composable ColumnScope.() -> Unit,
 ) {
     var auf by offen
-    var infoOffen by rememberBlattOffen("FirmaAbschnitt:infoOffen#1")
-    KernKopf(titel, kern, auf, gross = true, onInfo = { infoOffen = true }, titelStil = if (titelGross) androidx.compose.material3.MaterialTheme.typography.titleLarge else null) { auf = !auf }
+    var infoOffen by rememberSheetOpen("FirmaAbschnitt:infoOffen#1")
+    KeySectionHeader(titel, kern, auf, gross = true, onInfo = { infoOffen = true }, titelStil = if (titelGross) androidx.compose.material3.MaterialTheme.typography.titleLarge else null) { auf = !auf }
     if (auf) Column { inhalt() }
-    if (infoOffen) MarktInfoBlatt(titel, info) { infoOffen = false }
+    if (infoOffen) MarketInfoSheet(titel, info) { infoOffen = false }
 }
 
 // Text of a company block in the app's language
-internal fun firmaText(key: String, vararg w: String): String = FirmaFaktenTexte.t(key, *w)
+internal fun companyFactText(key: String, vararg w: String): String = FirmaFaktenTexte.t(key, *w)

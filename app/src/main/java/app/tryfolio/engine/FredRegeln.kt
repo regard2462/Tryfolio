@@ -7,16 +7,16 @@ object FredRegeln {
     const val SEITE = "https://fred.stlouisfed.org"
     const val ANBIETER = "Federal Reserve Bank of St. Louis"
 
-    fun serienSeite(id: String) = "$SEITE/series/$id"
+    fun seriesPage(id: String) = "$SEITE/series/$id"
 
     // true for addresses of FRED, ALFRED and the FRED API
-    fun istFred(url: String): Boolean {
+    fun isFred(url: String): Boolean {
         val u = url.lowercase()
         return listOf("fred.stlouisfed.org", "alfred.stlouisfed.org", "api.stlouisfed.org").any { u.startsWith("https://$it/") || u.startsWith("http://$it/") }
     }
 
     // ID of the first series of a FRED address (fredgraph.csv?id=..., series/...); null without a series
-    fun reiheAus(url: String): String? {
+    fun seriesIdFromUrl(url: String): String? {
         Regex("[?&]id=([A-Za-z0-9_]+)").find(url)?.let { return it.groupValues[1] }
         return Regex("/series/([A-Za-z0-9_]+)").find(url)?.groupValues?.get(1)
     }
@@ -53,10 +53,10 @@ object FredRegeln {
         "MCOILWTICO" to "U.S. Energy Information Administration",
     )
 
-    fun eigentuemer(id: String): String? =
+    fun seriesOwner(id: String): String? =
         EIGENTUEMER[id] ?: OECD.takeIf { Regex("IRLTLT01[A-Z]{2}M156N|[A-Z]{3}LOLITOAASTSAM").matches(id) }
 
     // „<Eigentuemer>, <Reihe>, retrieved from FRED, Federal Reserve Bank of St. Louis“ (deutsch: „abgerufen ueber FRED“)
-    fun zitat(id: String, deutsch: Boolean): String =
-        (eigentuemer(id)?.let { "$it, " } ?: "") + id + ", " + (if (deutsch) "abgerufen über FRED" else "retrieved from FRED") + ", " + ANBIETER
+    fun seriesCitation(id: String, deutsch: Boolean): String =
+        (seriesOwner(id)?.let { "$it, " } ?: "") + id + ", " + (if (deutsch) "abgerufen über FRED" else "retrieved from FRED") + ", " + ANBIETER
 }

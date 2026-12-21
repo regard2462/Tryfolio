@@ -15,72 +15,72 @@ import java.io.File
 // calendar of a person's reported transactions. All transactions are made up.
 class Fassung39Test {
 
-    private fun antwort(tag: String, draft: Boolean = false, pre: Boolean = false) = """
+    private fun answerFor(tag: String, draft: Boolean = false, pre: Boolean = false) = """
         {"url":"https://api.github.com/repositories/1/releases/1","tag_name":"$tag","name":"Tryfolio",
          "html_url":"https://github.com/beispiel/Tryfolio/releases/tag/$tag","draft":$draft,"prerelease":$pre,
          "published_at":"2026-10-17T15:22:03Z","assets":[{"name":"tryfolio-debug.apk","size":1}]}
     """.trimIndent()
 
     @Test
-    fun antwortLesen() {
-        val n = Aktualisierung.lesen(antwort("v3.10"))
+    fun parseResponse() {
+        val n = Aktualisierung.readFrom(answerFor("v3.10"))
         assertNotNull(n)
         assertEquals("3.10", n!!.fassung)
         assertEquals("https://github.com/beispiel/Tryfolio/releases/tag/v3.10", n.link)
-        assertNull(Aktualisierung.lesen(antwort("v4.0", draft = true)))
-        assertNull(Aktualisierung.lesen(antwort("v4.0", pre = true)))
-        assertNull(Aktualisierung.lesen(antwort("neu")))
-        assertNull(Aktualisierung.lesen("""{"message":"Not Found","documentation_url":"https://docs.github.com"}"""))
-        assertNull(Aktualisierung.lesen("kein json"))
+        assertNull(Aktualisierung.readFrom(answerFor("v4.0", draft = true)))
+        assertNull(Aktualisierung.readFrom(answerFor("v4.0", pre = true)))
+        assertNull(Aktualisierung.readFrom(answerFor("neu")))
+        assertNull(Aktualisierung.readFrom("""{"message":"Not Found","documentation_url":"https://docs.github.com"}"""))
+        assertNull(Aktualisierung.readFrom("kein json"))
         // Foreign links do not end up in the notification
-        assertNull(Aktualisierung.lesen(antwort("v3.10").replace("https://github.com/", "https://example.org/")))
+        assertNull(Aktualisierung.readFrom(answerFor("v3.10").replace("https://github.com/", "https://example.org/")))
     }
 
     @Test
-    fun fassungenVergleichen() {
-        assertTrue(Aktualisierung.neuer("3.10", "3.9"))
-        assertTrue(Aktualisierung.neuer("3.9.1", "3.9"))
-        assertTrue(Aktualisierung.neuer("4.0", "3.9"))
-        assertFalse(Aktualisierung.neuer("3.9", "3.9"))
-        assertFalse(Aktualisierung.neuer("3.9.0", "3.9"))
-        assertFalse(Aktualisierung.neuer("3.8", "3.9"))
-        assertFalse(Aktualisierung.neuer("", "3.9"))
-        assertFalse(Aktualisierung.neuer("3.x", "3.9"))
-        assertTrue(Aktualisierung.neuer("3.10-beta", "3.9"))
+    fun comparesVersions() {
+        assertTrue(Aktualisierung.isNewerVersion("3.10", "3.9"))
+        assertTrue(Aktualisierung.isNewerVersion("3.9.1", "3.9"))
+        assertTrue(Aktualisierung.isNewerVersion("4.0", "3.9"))
+        assertFalse(Aktualisierung.isNewerVersion("3.9", "3.9"))
+        assertFalse(Aktualisierung.isNewerVersion("3.9.0", "3.9"))
+        assertFalse(Aktualisierung.isNewerVersion("3.8", "3.9"))
+        assertFalse(Aktualisierung.isNewerVersion("", "3.9"))
+        assertFalse(Aktualisierung.isNewerVersion("3.x", "3.9"))
+        assertTrue(Aktualisierung.isNewerVersion("3.10-beta", "3.9"))
     }
 
     @Test
-    fun einmalAmTag() {
+    fun onceADay() {
         val h = 3_600_000L
         val t = 1_800_000_000_000L
-        assertTrue(Aktualisierung.faellig(t, 0L, false))
-        assertFalse(Aktualisierung.faellig(t, t - 23 * h, true))
-        assertTrue(Aktualisierung.faellig(t, t - 24 * h, true))
+        assertTrue(Aktualisierung.dueOnes(t, 0L, false))
+        assertFalse(Aktualisierung.dueOnes(t, t - 23 * h, true))
+        assertTrue(Aktualisierung.dueOnes(t, t - 24 * h, true))
         // without network again after an hour
-        assertFalse(Aktualisierung.faellig(t, t - h / 2, false))
-        assertTrue(Aktualisierung.faellig(t, t - h, false))
+        assertFalse(Aktualisierung.dueOnes(t, t - h / 2, false))
+        assertTrue(Aktualisierung.dueOnes(t, t - h, false))
         // Clock set back
-        assertTrue(Aktualisierung.faellig(t, t + 5 * h, true))
+        assertTrue(Aktualisierung.dueOnes(t, t + 5 * h, true))
     }
 
     @Test
-    fun jedeFassungEinmalMelden() {
+    fun reportsEveryVersionOnce() {
         val neu = Aktualisierung.Neu("3.10", "https://github.com/x/y/releases/tag/v3.10")
-        val erst = Aktualisierung.auswerten(neu, "3.9", "", hinweis = true)
+        val erst = Aktualisierung.evaluate(neu, "3.9", "", hinweis = true)
         assertEquals("3.10", erst.fassung)
         assertTrue(erst.melden)
-        assertFalse(Aktualisierung.auswerten(neu, "3.9", "3.10", hinweis = true).melden)
+        assertFalse(Aktualisierung.evaluate(neu, "3.9", "3.10", hinweis = true).melden)
         // Switched off: visible in the profile, but no notification
-        val aus = Aktualisierung.auswerten(neu, "3.9", "", hinweis = false)
+        val aus = Aktualisierung.evaluate(neu, "3.9", "", hinweis = false)
         assertEquals("3.10", aus.fassung)
         assertFalse(aus.melden)
         // Same or older version and no response give nothing
-        assertEquals("", Aktualisierung.auswerten(Aktualisierung.Neu("3.9", neu.link), "3.9", "", true).fassung)
-        assertEquals("", Aktualisierung.auswerten(null, "3.9", "", true).fassung)
+        assertEquals("", Aktualisierung.evaluate(Aktualisierung.Neu("3.9", neu.link), "3.9", "", true).fassung)
+        assertEquals("", Aktualisierung.evaluate(null, "3.9", "", true).fassung)
     }
 
     @Test
-    fun fassungPasstZumBau() {
+    fun versionMatchesTheBuild() {
         val wurzel = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "app/build.gradle.kts").isFile }
         val app = File(wurzel, "app/build.gradle.kts").readText()
         val desktop = File(wurzel, "desktop/build.gradle.kts").readText()
@@ -92,7 +92,7 @@ class Fassung39Test {
         Kongress.Geschaeft("", "Wert $kuerzel", kuerzel, "ST", art, java.time.LocalDate.parse(tag).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli(), 0L, von, bis)
 
     @Test
-    fun geschaeftsKalender() {
+    fun businessCalendar() {
         val liste = listOf(
             g("2026-07-01", Kongress.Art.VERKAUF, 1_001, 15_000),
             g("2026-07-01", Kongress.Art.KAUF, 15_001, 50_000, "BBB"),
@@ -101,7 +101,7 @@ class Fassung39Test {
             g("2026-07-31", Kongress.Art.TAUSCH, 1_001, 15_000),
             g("2025-03-14", Kongress.Art.KAUF, 5_000_001, null),
         )
-        val tage = Handelstage.tage(liste)
+        val tage = Handelstage.daysOf(liste)
         assertEquals(3, tage.size)
         val erster = tage.getValue(java.time.LocalDate.parse("2026-07-01"))
         // Purchases before sales, the largest first
@@ -115,14 +115,14 @@ class Fassung39Test {
         // Exchange counts as a transaction, but neither as purchase nor as sale
         assertEquals(2, letzter.geschaefte.size)
         assertEquals(1, letzter.verkaeufe)
-        val juli = Handelstage.monat(tage, java.time.YearMonth.of(2026, 7))
+        val juli = Handelstage.monthOf(tage, java.time.YearMonth.of(2026, 7))
         assertEquals(5, juli.geschaefte)
         assertEquals(2, juli.tage)
         assertEquals(2, juli.kaeufe)
         assertEquals(2, juli.verkaeufe)
         // Over 5 million counts with the lower bound
-        assertEquals(5_000_001.0, Handelstage.monat(tage, java.time.YearMonth.of(2025, 3)).kaufSumme, 1e-6)
-        assertEquals(java.time.YearMonth.of(2025, 3)..java.time.YearMonth.of(2026, 7), Handelstage.spanne(tage, java.time.YearMonth.of(2026, 10)))
-        assertEquals(java.time.YearMonth.of(2026, 10)..java.time.YearMonth.of(2026, 10), Handelstage.spanne(emptyMap(), java.time.YearMonth.of(2026, 10)))
+        assertEquals(5_000_001.0, Handelstage.monthOf(tage, java.time.YearMonth.of(2025, 3)).kaufSumme, 1e-6)
+        assertEquals(java.time.YearMonth.of(2025, 3)..java.time.YearMonth.of(2026, 7), Handelstage.spreadOf(tage, java.time.YearMonth.of(2026, 10)))
+        assertEquals(java.time.YearMonth.of(2026, 10)..java.time.YearMonth.of(2026, 10), Handelstage.spreadOf(emptyMap(), java.time.YearMonth.of(2026, 10)))
     }
 }

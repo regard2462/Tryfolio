@@ -30,40 +30,40 @@ object NachrichtenListe {
     private val ABSCHNITTE = listOf(0 to 7, 7 to 14, 14 to 22, 22 to ARCHIV_TAGE)
 
     // URLs of the Google News search per section, newest first; empty for types without additional loading.
-    fun archivAdressen(art: Art, deutsch: Boolean, heute: LocalDate): List<String> {
+    fun archiveUrls(art: Art, deutsch: Boolean, heute: LocalDate): List<String> {
         val worte = (if (deutsch) STICHWORTE_DE else STICHWORTE_EN)[art] ?: return emptyList()
         val grund = "($worte) " + if (deutsch) "Aktie" else "stock"
         return ABSCHNITTE.map { (von, bis) ->
             val zeit = if (von == 0) "when:${bis}d" else "after:${heute.minusDays(bis.toLong())} before:${heute.minusDays(von.toLong())}"
-            Rss.googleSuche("$grund $zeit", deutsch)
+            Rss.googleNewsSearchUrl("$grund $zeit", deutsch)
         }
     }
 
     // Saved hits as headlines: only those of the selected type and the last 30 days, without duplicates.
-    fun archivEintraege(meldungen: List<LaenderZusatz.Meldung>, art: Art, jetzt: Long): List<Rss.Eintrag> {
-        val roh = meldungen.filter { it.zeit > 0 && art in NachrichtArt.arten(it.titel) }.map {
+    fun archiveEntries(meldungen: List<LaenderZusatz.Meldung>, art: Art, jetzt: Long): List<Rss.Eintrag> {
+        val roh = meldungen.filter { it.zeit > 0 && art in NachrichtArt.kindsOf(it.titel) }.map {
             Rss.Eintrag(
                 titel = it.titel, link = it.link, zeit = it.zeit, herausgeber = it.quelle, quelle = "Google News",
                 kategorien = setOf(Rss.Kategorie.UNTERNEHMEN),
             )
         }
-        return Rss.zusammen(listOf(roh), jetzt, ARCHIV_TAGE)
+        return Rss.joinTogether(listOf(roh), jetzt, ARCHIV_TAGE)
     }
 
-    fun alsMeldung(e: Rss.Eintrag) = LaenderZusatz.Meldung(e.titel, e.link, e.zeit, e.herausgeber)
+    fun toCountryNews(e: Rss.Eintrag) = LaenderZusatz.Meldung(e.titel, e.link, e.zeit, e.herausgeber)
 
-    // The title names a security from the portfolio (terms from Wichtig.depotBegriffe).
-    fun imDepot(titel: String, begriffe: List<String>): Boolean = begriffe.any { Wichtig.trifft(titel, it) }
+    // The title names a security from the portfolio (terms from Wichtig.portfolioSearchTerms).
+    fun affectsPortfolio(titel: String, begriffe: List<String>): Boolean = begriffe.any { Wichtig.isWordMatch(titel, it) }
 
     // Headlines on the securities of a watchlist: like the portfolio, only with the names and tickers of the list.
-    fun listeFuerWerte(alle: List<Rss.Eintrag>, jeWert: List<Rss.Eintrag>, symbole: List<String>, namen: List<String>, jetzt: Long, tage: Int = ARCHIV_TAGE): List<Rss.Eintrag> =
-        depotListe(alle, jeWert, Wichtig.depotBegriffe(namen, symbole), jetzt, tage)
+    fun listForSymbols(alle: List<Rss.Eintrag>, jeWert: List<Rss.Eintrag>, symbole: List<String>, namen: List<String>, jetzt: Long, tage: Int = ARCHIV_TAGE): List<Rss.Eintrag> =
+        portfolioNewsList(alle, jeWert, Wichtig.portfolioSearchTerms(namen, symbole), jetzt, tage)
 
     // The securities of the list that the headline names (order of the list), for the colored tickers on the row.
-    fun genannteWerte(titel: String, symbole: List<String>, namen: List<String>): List<String> =
-        symbole.filterIndexed { k, s -> imDepot(titel, Wichtig.depotBegriffe(listOf(namen.getOrElse(k) { "" }), listOf(s))) }
+    fun mentionedHoldings(titel: String, symbole: List<String>, namen: List<String>): List<String> =
+        symbole.filterIndexed { k, s -> affectsPortfolio(titel, Wichtig.portfolioSearchTerms(listOf(namen.getOrElse(k) { "" }), listOf(s))) }
 
     // Headlines on the portfolio: those of the list that name a portfolio security, plus the news per security; newest first.
-    fun depotListe(alle: List<Rss.Eintrag>, jeWert: List<Rss.Eintrag>, begriffe: List<String>, jetzt: Long, tage: Int = ARCHIV_TAGE): List<Rss.Eintrag> =
-        Rss.zusammen(listOf(alle.filter { imDepot(it.titel, begriffe) }, jeWert), jetzt, tage)
+    fun portfolioNewsList(alle: List<Rss.Eintrag>, jeWert: List<Rss.Eintrag>, begriffe: List<String>, jetzt: Long, tage: Int = ARCHIV_TAGE): List<Rss.Eintrag> =
+        Rss.joinTogether(listOf(alle.filter { affectsPortfolio(it.titel, begriffe) }, jeWert), jetzt, tage)
 }

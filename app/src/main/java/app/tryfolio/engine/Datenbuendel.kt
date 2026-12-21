@@ -99,7 +99,7 @@ object Datenbuendel {
 
     class Zertifikat(val version: Long, val schluessel: ByteArray, val ausgestellt: String, val gueltigBis: String) {
         // Today (YYYY-MM-DD) after expiry?
-        fun abgelaufen(heute: String): Boolean = heute > gueltigBis
+        fun isExpired(heute: String): Boolean = heute > gueltigBis
     }
 
     class Datei(val fassung: Int, val sha256: String, val bytes: Long, val stand: String, val schema: Int, val minApp: String)
@@ -119,15 +119,15 @@ object Datenbuendel {
     private val NAME = Regex("^[a-z0-9][a-z0-9_./-]{0,120}\\.json$")
 
     private fun JsonObject.text(k: String): String? = (this[k] as? JsonPrimitive)?.takeIf { it.isString }?.content
-    private fun JsonObject.zahl(k: String): Long? = (this[k] as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull
+    private fun JsonObject.numberFrom(k: String): Long? = (this[k] as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull
 
     // Name safe (no path traversal, no absolute path)?
-    fun nameSicher(n: String): Boolean = NAME.matches(n) && !n.contains("..") && !n.contains("//")
+    fun isSafeName(n: String): Boolean = NAME.matches(n) && !n.contains("..") && !n.contains("//")
 
-    fun zertifikatLesen(text: String): Zertifikat? = runCatching {
+    fun readCertificate(text: String): Zertifikat? = runCatching {
         val o = json.parseToJsonElement(text) as? JsonObject ?: return null
-        if (o.zahl("zertifikat") != 1L) return null
-        val version = o.zahl("version")?.takeIf { it > 0 } ?: return null
+        if (o.numberFrom("zertifikat") != 1L) return null
+        val version = o.numberFrom("version")?.takeIf { it > 0 } ?: return null
         val schluessel = o.text("schluessel")?.takeIf { HEX64.matches(it) } ?: return null
         val bis = o.text("gueltigBis")?.takeIf { TAG.matches(it) } ?: return null
         Zertifikat(version, Quellenbuendel.hex(schluessel), o.text("ausgestellt").orEmpty(), bis)
@@ -135,33 +135,33 @@ object Datenbuendel {
 
     // Certificate of the data key: signature with main or backup key, form, higher version than the active one
     // (aktiveVersion 0: any, e.g. when loading from the cache) and, with ablaufPruefen, not yet expired.
-    fun zertifikatPruefen(
+    fun verifyCertificate(
         bytes: ByteArray, signatur: String, haupt: List<ByteArray>, aktiveVersion: Long, heute: String,
         sha512: (ByteArray) -> ByteArray, ablaufPruefen: Boolean = true,
     ): Ergebnis<Zertifikat> {
         if (bytes.size > MAX_ZERTIFIKAT) return Ergebnis.Nein(Grund.FORM)
-        if (!Quellenbuendel.signaturGueltig(bytes, signatur, haupt, sha512)) return Ergebnis.Nein(Grund.SIGNATUR)
-        val z = zertifikatLesen(bytes.toString(Charsets.UTF_8)) ?: return Ergebnis.Nein(Grund.FORM)
+        if (!Quellenbuendel.isSignatureValid(bytes, signatur, haupt, sha512)) return Ergebnis.Nein(Grund.SIGNATUR)
+        val z = readCertificate(bytes.toString(Charsets.UTF_8)) ?: return Ergebnis.Nein(Grund.FORM)
         if (z.version <= aktiveVersion) return Ergebnis.Nein(Grund.VERSION)
-        if (ablaufPruefen && z.abgelaufen(heute)) return Ergebnis.Nein(Grund.ABGELAUFEN)
+        if (ablaufPruefen && z.isExpired(heute)) return Ergebnis.Nein(Grund.ABGELAUFEN)
         return Ergebnis.Ok(z)
     }
 
     // Manifest from the text, without signature (the built-in state is inside the program). Unknown fields do not count,
     // files with an unsafe name or wrong entries are missing from the result; null for a wrong basic form.
-    fun manifestLesen(text: String): Manifest? = runCatching {
+    fun parseManifest(text: String): Manifest? = runCatching {
         val o = json.parseToJsonElement(text) as? JsonObject ?: return null
-        if (o.zahl("manifest") != 1L) return null
-        val version = o.zahl("version")?.takeIf { it > 0 } ?: return null
+        if (o.numberFrom("manifest") != 1L) return null
+        val version = o.numberFrom("version")?.takeIf { it > 0 } ?: return null
         val erzeugt = o.text("erzeugt")?.takeIf { TAG.matches(it) } ?: return null
         val dateien = (o["dateien"] as? JsonObject ?: return null).mapNotNull { (name, e) ->
             val d = e as? JsonObject ?: return@mapNotNull null
-            if (!nameSicher(name)) return@mapNotNull null
-            val fassung = d.zahl("fassung")?.takeIf { it in 1..1_000_000 }?.toInt() ?: return@mapNotNull null
+            if (!isSafeName(name)) return@mapNotNull null
+            val fassung = d.numberFrom("fassung")?.takeIf { it in 1..1_000_000 }?.toInt() ?: return@mapNotNull null
             val sha = d.text("sha256")?.takeIf { HEX64.matches(it) } ?: return@mapNotNull null
-            val bytes = d.zahl("bytes")?.takeIf { it in 1..MAX_DATEI } ?: return@mapNotNull null
+            val bytes = d.numberFrom("bytes")?.takeIf { it in 1..MAX_DATEI } ?: return@mapNotNull null
             val stand = d.text("stand")?.takeIf { TAG.matches(it) } ?: return@mapNotNull null
-            val schema = d.zahl("schema")?.takeIf { it >= 1 }?.toInt() ?: return@mapNotNull null
+            val schema = d.numberFrom("schema")?.takeIf { it >= 1 }?.toInt() ?: return@mapNotNull null
             name to Datei(fassung, sha, bytes, stand, schema, d.text("minApp").orEmpty().take(20))
         }.toMap()
         Manifest(version, erzeugt, dateien)
@@ -169,39 +169,39 @@ object Datenbuendel {
 
     // Manifest from remote: signature with the key of the certificate, form, higher version than the active one, not created
     // after the certificate expired and, with ablaufPruefen, certificate still valid today.
-    fun manifestPruefen(
+    fun verifyManifest(
         bytes: ByteArray, signatur: String, zert: Zertifikat, aktiveVersion: Long, heute: String,
         sha512: (ByteArray) -> ByteArray, ablaufPruefen: Boolean = true,
     ): Ergebnis<Manifest> {
         if (bytes.size > MAX_MANIFEST) return Ergebnis.Nein(Grund.FORM)
-        if (!Quellenbuendel.signaturGueltig(bytes, signatur, listOf(zert.schluessel), sha512)) return Ergebnis.Nein(Grund.SIGNATUR)
-        val m = manifestLesen(bytes.toString(Charsets.UTF_8)) ?: return Ergebnis.Nein(Grund.FORM)
+        if (!Quellenbuendel.isSignatureValid(bytes, signatur, listOf(zert.schluessel), sha512)) return Ergebnis.Nein(Grund.SIGNATUR)
+        val m = parseManifest(bytes.toString(Charsets.UTF_8)) ?: return Ergebnis.Nein(Grund.FORM)
         if (m.erzeugt > zert.gueltigBis) return Ergebnis.Nein(Grund.ABGELAUFEN)
-        if (ablaufPruefen && zert.abgelaufen(heute)) return Ergebnis.Nein(Grund.ABGELAUFEN)
+        if (ablaufPruefen && zert.isExpired(heute)) return Ergebnis.Nein(Grund.ABGELAUFEN)
         if (m.version <= aktiveVersion) return Ergebnis.Nein(Grund.VERSION)
         return Ergebnis.Ok(m)
     }
 
     // Same check without version and expiry comparison, for loading a previously checked state from the device.
-    fun manifestGeprueft(bytes: ByteArray, signatur: String, zert: Zertifikat, sha512: (ByteArray) -> ByteArray): Manifest? {
-        if (!Quellenbuendel.signaturGueltig(bytes, signatur, listOf(zert.schluessel), sha512)) return null
-        return manifestLesen(bytes.toString(Charsets.UTF_8))
+    fun checkedManifest(bytes: ByteArray, signatur: String, zert: Zertifikat, sha512: (ByteArray) -> ByteArray): Manifest? {
+        if (!Quellenbuendel.isSignatureValid(bytes, signatur, listOf(zert.schluessel), sha512)) return null
+        return parseManifest(bytes.toString(Charsets.UTF_8))
     }
 
     // Should the file be fetched from remote? Only known files, schema and minimum version must fit, and the
     // version must be higher than the built-in one and the one already present.
-    fun holen(name: String, d: Datei, eingebaut: Datei?, vorhanden: Datei?, appFassung: String): Boolean {
+    fun fetchOrGet(name: String, d: Datei, eingebaut: Datei?, vorhanden: Datei?, appFassung: String): Boolean {
         val schema = SCHEMA[name] ?: return false
         if (d.schema > schema) return false
-        if (d.minApp.isNotEmpty() && app.tryfolio.market.Aktualisierung.neuer(d.minApp, appFassung)) return false
+        if (d.minApp.isNotEmpty() && app.tryfolio.market.Aktualisierung.isNewerVersion(d.minApp, appFassung)) return false
         return d.fassung > maxOf(eingebaut?.fassung ?: 0, vorhanden?.fassung ?: 0)
     }
 
     // Are size and checksum right?
-    fun dateiPasst(bytes: ByteArray, d: Datei, sha256: (ByteArray) -> ByteArray): Boolean =
-        bytes.size.toLong() == d.bytes && bytes.size <= MAX_DATEI && hexVon(sha256(bytes)) == d.sha256
+    fun fileMatches(bytes: ByteArray, d: Datei, sha256: (ByteArray) -> ByteArray): Boolean =
+        bytes.size.toLong() == d.bytes && bytes.size <= MAX_DATEI && hexOf(sha256(bytes)) == d.sha256
 
-    fun hexVon(b: ByteArray): String {
+    fun hexOf(b: ByteArray): String {
         val s = StringBuilder(b.size * 2)
         for (x in b) { val v = x.toInt() and 0xff; s.append("0123456789abcdef"[v shr 4]); s.append("0123456789abcdef"[v and 15]) }
         return s.toString()

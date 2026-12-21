@@ -17,18 +17,18 @@ class Fassung0112KopfSprachTest {
         "\\b(Halten|Kaufen|Verkaufen|Ertragswert|Bewertung|Modellwert|Gewinn|Umsatz|Aktie|Aktien|Kurs|Kurse|Quelle|Quellen|Spanne|und|oder|nicht|mit|ohne|für|über|der|die|das|von|zum|zur|auf|aus|bis|Jahr|Jahre)\\b|[äöüßÄÖÜ]",
     )
 
-    private fun ohneEigennamen(t: String) = t.replace(Regex("\\{\\d\\}"), "")
+    private fun withoutProperNames(t: String) = t.replace(Regex("\\{\\d\\}"), "")
 
-    @Test fun englischeTexteEnthaltenKeinDeutsch() {
+    @Test fun englishTextsContainNoGerman() {
         val treffer = ArrayList<String>()
-        fun pruefe(name: String, alle: Map<String, String>) {
-            for ((k, v) in alle) deutsch.find(ohneEigennamen(v))?.let { treffer += "$name.$k: ${it.value} in $v" }
+        fun checkIt(name: String, alle: Map<String, String>) {
+            for ((k, v) in alle) deutsch.find(withoutProperNames(v))?.let { treffer += "$name.$k: ${it.value} in $v" }
         }
-        pruefe("ExportTexte", ExportTexte.alle(false))
-        pruefe("ChartExportTexte", ChartExportTexte.alle(false))
-        pruefe("Runde17x", Runde17xTexte.alle(false))
-        pruefe("Bewertung", BewertungsmodelleTexte.schluessel(false).associateWith { BewertungsmodelleTexte.text(false, it) })
-        pruefe("Offenlegung", OffenlegungTexte.schluessel(false).associateWith { OffenlegungTexte.text(false, it) })
+        checkIt("ExportTexte", ExportTexte.allOf(false))
+        checkIt("ChartExportTexte", ChartExportTexte.allOf(false))
+        checkIt("Runde17x", Runde17xTexte.allOf(false))
+        checkIt("Bewertung", BewertungsmodelleTexte.keyOf(false).associateWith { BewertungsmodelleTexte.text(false, it) })
+        checkIt("Offenlegung", OffenlegungTexte.keyOf(false).associateWith { OffenlegungTexte.text(false, it) })
         assertTrue(treffer.joinToString("\n"), treffer.isEmpty())
     }
 
@@ -38,35 +38,35 @@ class Fassung0112KopfSprachTest {
         kurve = List(250) { 100.0 + it * 0.2 }, kurveVon = "14.11.2025", kurveBis = "13.11.2026",
     )
 
-    private fun ueberlappt(a: SeitenText, b: SeitenText): Boolean {
-        fun kante(t: SeitenText): Pair<Float, Float> {
-            val w = ExportSchrift.breite(t.text, t.groesse, t.fett)
+    private fun rectanglesOverlap(a: SeitenText, b: SeitenText): Boolean {
+        fun edgeOf(t: SeitenText): Pair<Float, Float> {
+            val w = ExportSchrift.breadthOf(t.text, t.groesse, t.fett)
             return when (t.aus) {
                 SeitenAusrichtung.RECHTS -> (t.x - w) to t.x
                 SeitenAusrichtung.MITTE -> (t.x - w / 2) to (t.x + w / 2)
                 else -> t.x to (t.x + w)
             }
         }
-        val (a1, a2) = kante(a); val (b1, b2) = kante(b)
+        val (a1, a2) = edgeOf(a); val (b1, b2) = edgeOf(b)
         val vertikal = abs(a.y - b.y) < minOf(a.groesse, b.groesse) * 1.1f
         return vertikal && a1 < b2 && b1 < a2
     }
 
-    @Test fun kopfMitLangemBoersennamenUeberlapptNicht() {
+    @Test fun headerWithLongExchangeNameDoesNotOverlap() {
         val boersen = listOf("London Stock Exchange (International Order Book)", "Börse Frankfurt (Xetra)", "NYSE", "Nasdaq Stockholm, Handelsplatz mit sehr langem Namen (Zusatz)")
-        for (de in listOf(true, false)) for (b in boersen) for (seite in ExportBericht.kurzuebersicht(daten(b, de), de) + ExportBericht.bericht(daten(b, de), de).take(1)) {
+        for (de in listOf(true, false)) for (b in boersen) for (seite in ExportBericht.shortOverview(daten(b, de), de) + ExportBericht.reportOf(daten(b, de), de).take(1)) {
             val kopf = seite.befehle.filterIsInstance<SeitenText>().filter { it.y < 95f }
             for (i in kopf.indices) for (j in i + 1 until kopf.size) {
-                assertTrue("de=$de $b: '${kopf[i].text}' gegen '${kopf[j].text}'", !ueberlappt(kopf[i], kopf[j]))
+                assertTrue("de=$de $b: '${kopf[i].text}' gegen '${kopf[j].text}'", !rectanglesOverlap(kopf[i], kopf[j]))
             }
         }
     }
 
-    @Test fun kursstandBleibtEineZeile() {
+    @Test fun priceAsOfStaysOneLine() {
         for (de in listOf(true, false)) {
             val d = daten("London Stock Exchange (International Order Book)", de)
-            val seite = ExportBericht.kurzuebersicht(d, de).first()
-            assertEquals(1, seite.befehle.filterIsInstance<SeitenText>().count { it.text == ExportSchrift.bereinigen(d.kursStand) })
+            val seite = ExportBericht.shortOverview(d, de).first()
+            assertEquals(1, seite.befehle.filterIsInstance<SeitenText>().count { it.text == ExportSchrift.tidyUp(d.kursStand) })
         }
     }
 }

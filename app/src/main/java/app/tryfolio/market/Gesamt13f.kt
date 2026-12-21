@@ -60,12 +60,12 @@ object Gesamt13f {
     // Smallest number of holders for the rankings (small values fluctuate too much)
     private const val MIN_HALTER = 50
 
-    private fun JsonObject.zahl(k: String): Double = (this[k] as? JsonPrimitive)?.doubleOrNull ?: 0.0
-    private fun JsonObject.ganz(k: String): Int = (this[k] as? JsonPrimitive)?.intOrNull ?: 0
+    private fun JsonObject.numberFrom(k: String): Double = (this[k] as? JsonPrimitive)?.doubleOrNull ?: 0.0
+    private fun JsonObject.wholeNumber(k: String): Int = (this[k] as? JsonPrimitive)?.intOrNull ?: 0
     private fun JsonObject.text(k: String): String = (this[k] as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
 
     // Reads the file; null for broken JSON or without securities.
-    fun lesen(text: String): Datei? = runCatching {
+    fun readFrom(text: String): Datei? = runCatching {
         val o = Json.parseToJsonElement(text) as? JsonObject ?: return null
         val aktien = o["aktien"] as? JsonObject ?: return null
         val werte = LinkedHashMap<String, Wert>()
@@ -80,33 +80,33 @@ object Gesamt13f {
                 )
             }
             werte[k] = Wert(
-                k, w.text("n").ifBlank { k }, w.ganz("h"), w.ganz("hv"), w.ganz("neu"), w.ganz("weg"), w.ganz("auf"), w.ganz("ab"),
-                w.zahl("w"), w.zahl("s"), w.zahl("sg"), w.zahl("sv"), w.zahl("f"), top, w.ganz("x") == 1,
+                k, w.text("n").ifBlank { k }, w.wholeNumber("h"), w.wholeNumber("hv"), w.wholeNumber("neu"), w.wholeNumber("weg"), w.wholeNumber("auf"), w.wholeNumber("ab"),
+                w.numberFrom("w"), w.numberFrom("s"), w.numberFrom("sg"), w.numberFrom("sv"), w.numberFrom("f"), top, w.wholeNumber("x") == 1,
             )
         }
         if (werte.isEmpty()) return null
         val cusip = (o["cusip"] as? JsonObject)?.mapNotNull { (c, k) -> (k as? JsonPrimitive)?.takeIf { it.isString }?.content?.let { c to it } }?.toMap().orEmpty()
-        Datei(o.text("stichtag"), o.text("vorher"), o.text("bis"), o.ganz("melder"), o.ganz("melderVorher"), o.ganz("gruppe"), werte, cusip)
+        Datei(o.text("stichtag"), o.text("vorher"), o.text("bis"), o.wholeNumber("melder"), o.wholeNumber("melderVorher"), o.wholeNumber("gruppe"), werte, cusip)
     }.getOrNull()
 
     // Built-in or verified later-loaded file, read once per process.
-    val aktuell: Datei? by lazy { runCatching { lesen(Daten.text(DATEI)) }.getOrNull() }
+    val aktuell: Datei? by lazy { runCatching { readFrom(Daten.text(DATEI)) }.getOrNull() }
 
     // Value for a ticker of the app (share classes such as BRK.B are called BRK-B here).
-    fun fuer(d: Datei?, symbol: String): Wert? {
+    fun forItem(d: Datei?, symbol: String): Wert? {
         d ?: return null
         val s = symbol.trim()
         return d.werte[s] ?: d.werte[s.replace(Regex("^([A-Z0-9]+)[./]([A-KM-Z])$"), "$1-$2")]
     }
 
-    private fun ranglistenfaehig(d: Datei) = d.werte.values.filter { !it.sonder && it.halter >= MIN_HALTER }
+    private fun rankableEntries(d: Datei) = d.werte.values.filter { !it.sonder && it.halter >= MIN_HALTER }
 
     // Most bought securities: the most net buyers, on a tie the larger value flow. Only securities into which money also flowed
     // net: many small buyers with a larger outflow from fewer large funds would otherwise be "most bought".
-    fun meistgekauft(d: Datei, anzahl: Int = 15): List<Wert> =
-        ranglistenfaehig(d).filter { it.netto > 0 && it.fluss > 0 }.sortedWith(compareByDescending<Wert> { it.netto }.thenByDescending { it.fluss }).take(anzahl)
+    fun mostBoughtCard(d: Datei, anzahl: Int = 15): List<Wert> =
+        rankableEntries(d).filter { it.netto > 0 && it.fluss > 0 }.sortedWith(compareByDescending<Wert> { it.netto }.thenByDescending { it.fluss }).take(anzahl)
 
     // Most sold securities: the most net sellers, on a tie the larger value outflow; only with an outflow.
-    fun meistverkauft(d: Datei, anzahl: Int = 15): List<Wert> =
-        ranglistenfaehig(d).filter { it.netto < 0 && it.fluss < 0 }.sortedWith(compareBy<Wert> { it.netto }.thenBy { it.fluss }).take(anzahl)
+    fun mostSold(d: Datei, anzahl: Int = 15): List<Wert> =
+        rankableEntries(d).filter { it.netto < 0 && it.fluss < 0 }.sortedWith(compareBy<Wert> { it.netto }.thenBy { it.fluss }).take(anzahl)
 }

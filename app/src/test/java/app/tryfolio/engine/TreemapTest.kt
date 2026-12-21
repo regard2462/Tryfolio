@@ -5,19 +5,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TreemapTest {
-    private fun flaeche(r: Treemap.Rechteck) = r.w.toDouble() * r.h
+    private fun areaOf(r: Treemap.Rechteck) = r.w.toDouble() * r.h
 
-    @Test fun flaechenImVerhaeltnisDerGewichte() {
+    @Test fun areasProportionalToWeights() {
         val g = listOf(6.0, 6.0, 4.0, 3.0, 2.0, 2.0, 1.0)
-        val r = Treemap.anordnen(g, 600f, 400f)
+        val r = Treemap.arrange(g, 600f, 400f)
         val summe = g.sum()
-        g.forEachIndexed { i, w -> assertEquals(w / summe * 600 * 400, flaeche(r[i]), 1.0) }
-        assertEquals(600.0 * 400, r.sumOf { flaeche(it) }, 1.0)
+        g.forEachIndexed { i, w -> assertEquals(w / summe * 600 * 400, areaOf(r[i]), 1.0) }
+        assertEquals(600.0 * 400, r.sumOf { areaOf(it) }, 1.0)
     }
 
-    @Test fun allesLiegtInDerFlaecheUndUeberlapptNicht() {
+    @Test fun everythingInsideAreaWithoutOverlap() {
         val g = (1..40).map { 1000.0 / it }
-        val r = Treemap.anordnen(g, 360f, 500f, x = 10f, y = 20f)
+        val r = Treemap.arrange(g, 360f, 500f, x = 10f, y = 20f)
         r.forEach {
             assertTrue(it.x >= 10f - 0.01f && it.y >= 20f - 0.01f)
             assertTrue(it.x + it.w <= 370f + 0.01f && it.y + it.h <= 520f + 0.01f)
@@ -29,15 +29,15 @@ class TreemapTest {
         }
     }
 
-    @Test fun eingabereihenfolgeBleibtUndLeereGewichteSindLeer() {
-        val r = Treemap.anordnen(listOf(1.0, 0.0, 5.0, Double.NaN), 100f, 100f)
-        assertTrue(flaeche(r[2]) > flaeche(r[0]))
-        assertEquals(0.0, flaeche(r[1]), 0.0)
-        assertEquals(0.0, flaeche(r[3]), 0.0)
+    @Test fun inputOrderKeptAndEmptyWeightsAreEmpty() {
+        val r = Treemap.arrange(listOf(1.0, 0.0, 5.0, Double.NaN), 100f, 100f)
+        assertTrue(areaOf(r[2]) > areaOf(r[0]))
+        assertEquals(0.0, areaOf(r[1]), 0.0)
+        assertEquals(0.0, areaOf(r[3]), 0.0)
     }
 
-    @Test fun kachelnSindNichtZuSchmal() {
-        val r = Treemap.anordnen(List(16) { 1.0 }, 400f, 400f)
+    @Test fun tilesAreNotTooNarrow() {
+        val r = Treemap.arrange(List(16) { 1.0 }, 400f, 400f)
         r.forEach { assertTrue(maxOf(it.w / it.h, it.h / it.w) < 2.01f) }
     }
 }

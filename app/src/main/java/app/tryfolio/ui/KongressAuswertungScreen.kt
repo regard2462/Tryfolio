@@ -41,7 +41,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import app.tryfolio.engine.RanglisteSpeicher
-import app.tryfolio.plattform.mausWischen
+import app.tryfolio.plattform.mouseSwipe
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,15 +55,15 @@ import app.tryfolio.market.Vermoegen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// Loads trades and prices of all representatives and senators once (see AppState.kongressDaten) and shows
+// Loads trades and prices of all representatives and senators once (see AppState.loadCongressData) and shows
 // a progress bar meanwhile.
 @Composable
-private fun mitKongressDaten(state: AppState): Pair<AppState.KongressDaten?, Float?> {
-    var daten by remember { mutableStateOf(state.kongressFertig()) }
+private fun withCongressData(state: AppState): Pair<AppState.KongressDaten?, Float?> {
+    var daten by remember { mutableStateOf(state.readyCongressData()) }
     var fortschritt by remember { mutableStateOf<Float?>(if (daten == null) 0f else null) }
     LaunchedEffect(Unit) {
         if (daten != null) return@LaunchedEffect
-        daten = withContext(Dispatchers.Default) { runCatching { state.kongressDaten { fortschritt = it } }.getOrNull() }
+        daten = withContext(Dispatchers.Default) { runCatching { state.loadCongressData { fortschritt = it } }.getOrNull() }
         fortschritt = null
     }
     return daten to fortschritt
@@ -79,11 +79,11 @@ private fun Laden(f: Float) {
 
 // „Kongress kauft“ (Congress buys) strategy: history since 2024 against the S&P 500, today's composition, replicating.
 @Composable
-fun KongressKauftScreen(state: AppState, onBack: () -> Unit, onOpen: (String) -> Unit) {
-    katalogBereit()
+fun CongressBuyingScreen(state: AppState, onBack: () -> Unit, onOpen: (String) -> Unit) {
+    isCatalogReady()
     val dismiss = rememberSwipeDownDismiss(onBack)
     val liste = rememberLazyListState()
-    val (daten, fortschritt) = mitKongressDaten(state)
+    val (daten, fortschritt) = withCongressData(state)
     var ergebnis by remember { mutableStateOf<KongressAuswertung.Strategie?>(null) }
     var gerechnet by remember { mutableStateOf(false) }
     var nachbilden by remember { mutableStateOf(false) }
@@ -94,27 +94,27 @@ fun KongressKauftScreen(state: AppState, onBack: () -> Unit, onOpen: (String) ->
     val fenster = KongressAuswertung.FENSTER.getOrNull(wahl) ?: (eigeneMonate.toInt() * 30)
     LaunchedEffect(daten, fenster) {
         val d = daten ?: return@LaunchedEffect
-        ergebnis = withContext(Dispatchers.Default) { KongressAuswertung.strategie(d.handel, d.kurse, d.index, System.currentTimeMillis(), fenster) }
+        ergebnis = withContext(Dispatchers.Default) { KongressAuswertung.strategyOf(d.handel, d.kurse, d.index, System.currentTimeMillis(), fenster) }
         gerechnet = true
     }
     LazyColumn(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).sheetDismiss(dismiss) { !liste.canScrollBackward }, state = liste) {
         item { ScreenHeader(S.kaTitel, null, onBack) }
-        item { HinweisInfo(S.kaText2, modifier = Modifier.padding(vertical = 2.dp)) }
+        item { NoteInfo(S.kaText2, modifier = Modifier.padding(vertical = 2.dp)) }
         item(key = "fenster") {
             Text(S.kaFenster, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 20.dp).padding(top = 8.dp))
-            ZeitLeiste(KongressAuswertung.FENSTER.map { S.kaFensterKurz(it) } + S.kaFensterEigen, selected = wahl,
+            TimeBar(KongressAuswertung.FENSTER.map { S.kaWindowShort(it) } + S.kaFensterEigen, selected = wahl,
                 onSelect = { wahl = it }, modifier = Modifier.padding(horizontal = 12.dp))
             // Custom period in months
             if (wahl == KongressAuswertung.FENSTER.size) {
-                SliderRow(S.kaFensterMonate, S.kaMonate(eigeneMonate.toInt()), eigeneMonate, 1f..36f, 1f) { eigeneMonate = it }
+                SliderRow(S.kaFensterMonate, S.kaMonths(eigeneMonate.toInt()), eigeneMonate, 1f..36f, 1f) { eigeneMonate = it }
             }
         }
         val e = ergebnis
         when {
             fortschritt != null -> item { Laden(fortschritt) }
             e == null && gerechnet -> item { EmptyHint(S.copyNoHistory) }
-            e == null -> item { CopyLade() }
+            e == null -> item { CopyLoading() }
             else -> {
                 item {
                     Kennzahlen(
@@ -127,7 +127,7 @@ fun KongressKauftScreen(state: AppState, onBack: () -> Unit, onOpen: (String) ->
                     )
                 }
                 item {
-                    PortfolioKarte(
+                    PortfolioChartCard(
                         state, titel = S.kaTitel,
                         haupt = e.verlauf to Portfolioverlauf.Waehrung.USD,
                         laedt = false, hinweis = S.kaHinweisVerlauf, eigener = "kongress-kauft",
@@ -141,20 +141,20 @@ fun KongressKauftScreen(state: AppState, onBack: () -> Unit, onOpen: (String) ->
                 val gewichtSumme = e.gewichte.sumOf { it.second }.takeIf { it > 0 } ?: 1.0
                 val gewichteSicht = if (alleGewichte) e.gewichte else e.gewichte.take(30)
                 itemsIndexed(gewichteSicht, key = { _, (s, _) -> "g-$s" }, contentType = { _, _ -> "gewicht" }) { i, (sym, w) ->
-                    MitTrenner(i > 0) { Row(Modifier.fillMaxWidth().clickable { onOpen(sym) }.padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.Top) {
+                    WithDivider(i > 0) { Row(Modifier.fillMaxWidth().clickable { onOpen(sym) }.padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.Top) {
                         Column(Modifier.weight(1f)) {
-                            NamenText(CopyRouten.katalogName(sym) ?: sym, style = MaterialTheme.typography.titleSmall)
+                            NameText(CopyRouten.catalogNameOf(sym) ?: sym, style = MaterialTheme.typography.titleSmall)
                             // If the app only knows the ticker, it is not shown twice
-                            if (CopyRouten.katalogName(sym) != null) Text(sym, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (CopyRouten.catalogNameOf(sym) != null) Text(sym, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Spacer(Modifier.height(6.dp))
-                            LageBalken(if (groesstes > 0) w / groesstes else 0.0, AnteilsFarben.folge(i))
+                            SituationBar(if (groesstes > 0) w / groesstes else 0.0, AnteilsFarben.sequenceOf(i))
                         }
                         Spacer(Modifier.width(12.dp))
-                        Text(Fmt.pct(w / gewichtSumme * 100, 1), style = MaterialTheme.typography.titleSmall, color = AnteilsFarben.folge(i), maxLines = 1, softWrap = false)
+                        Text(Fmt.pct(w / gewichtSumme * 100, 1), style = MaterialTheme.typography.titleSmall, color = AnteilsFarben.sequenceOf(i), maxLines = 1, softWrap = false)
                     } }
                 }
                 if (e.gewichte.size > 30) item(key = "g-mehr", contentType = "pfeil") {
-                    ListenPfeil(alleGewichte, label = if (alleGewichte) S.less else S.bbAlle(e.gewichte.size)) { alleGewichte = !alleGewichte }
+                    ListArrow(alleGewichte, label = if (alleGewichte) S.less else S.bbAll(e.gewichte.size)) { alleGewichte = !alleGewichte }
                 }
                 if (e.gewichte.isNotEmpty()) item { ActionLineWide(S.copyReplicate) { nachbilden = true } }
             }
@@ -163,7 +163,7 @@ fun KongressKauftScreen(state: AppState, onBack: () -> Unit, onOpen: (String) ->
     }
     val e = ergebnis
     if (nachbilden && e != null) {
-        NachbildenBlatt(
+        ReplicateSheet(
             state, titel = S.kaTitel, mitAnzahl = true, hochgerechnet = true, notiz = S.copyNote(S.kaTitel), onDismiss = { nachbilden = false },
             gewichte = { n ->
                 val teil = e.gewichte.take(n)
@@ -180,25 +180,25 @@ private enum class RangOrdnung { VORSPRUNG, QUOTE, KAEUFE, MELDEVERZUG, VERMOEGE
 // purchases and net worth; one page per ordering, swiping switches (since 5.92). The page immediately shows the stored
 // state and recomputes in the background if it is older than six hours.
 @Composable
-fun RanglisteScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Unit) {
+fun RankingScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Unit) {
     val dismiss = rememberSwipeDownDismiss(onBack)
     val scope = rememberCoroutineScope()
-    var stand by remember { mutableStateOf(state.ranglisteGespeichert()) }
+    var stand by remember { mutableStateOf(state.storedRanking()) }
     var fortschritt by remember { mutableStateOf<Float?>(null) }
     var fehler by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         val alt = stand
-        if (alt != null && !RanglisteSpeicher.veraltet(alt.first, System.currentTimeMillis())) return@LaunchedEffect
+        if (alt != null && !RanglisteSpeicher.isOutdated(alt.first, System.currentTimeMillis())) return@LaunchedEffect
         fortschritt = 0f
         val neu = withContext(Dispatchers.Default) {
-            val d = runCatching { state.kongressDaten { fortschritt = it } }.getOrNull() ?: return@withContext null
+            val d = runCatching { state.loadCongressData { fortschritt = it } }.getOrNull() ?: return@withContext null
             val i = d.index ?: return@withContext null
-            KongressAuswertung.rangliste(d.handel, d.kurse, i, System.currentTimeMillis())
+            KongressAuswertung.rankingOf(d.handel, d.kurse, i, System.currentTimeMillis())
         }
         if (neu != null) {
             val jetzt = System.currentTimeMillis()
             stand = jetzt to neu
-            withContext(Dispatchers.IO) { state.ranglisteSpeichern(jetzt, neu) }
+            withContext(Dispatchers.IO) { state.saveRanking(jetzt, neu) }
         } else fehler = true
         fortschritt = null
     }
@@ -215,8 +215,8 @@ fun RanglisteScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Un
             .sheetDismiss(dismiss) { listen.getOrNull(pager.currentPage)?.canScrollBackward != true },
     ) {
         ScreenHeader(S.rgTitel, stand?.let { app.tryfolio.i18n.Runde9aTexte.t("rg.berechnet", Fmt.relative(it.first)) }, onBack)
-        MitlaufendeReiter(
-            anzahl = ordnungen.size, pager = pager, titel = { i -> S.rgOrdnung(ordnungen[i].name) },
+        TrackingTabs(
+            anzahl = ordnungen.size, pager = pager, titel = { i -> S.rgOrder(ordnungen[i].name) },
             modifier = Modifier.padding(vertical = 12.dp),
         ) { i -> scope.launch { pager.animateScrollToPage(i) } }
         // The first time without a stored state the progress, otherwise a thin line while refreshing
@@ -224,7 +224,7 @@ fun RanglisteScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Un
             if (stand == null) Laden(f)
             else LinearProgressIndicator(progress = { f }, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(2.dp))
         }
-        HorizontalPager(state = pager, modifier = Modifier.fillMaxSize().mausWischen(pager), beyondViewportPageCount = 1) { seite ->
+        HorizontalPager(state = pager, modifier = Modifier.fillMaxSize().mouseSwipe(pager), beyondViewportPageCount = 1) { seite ->
             val ordnung = ordnungen[seite]
             val raenge = stand?.second
             val gezeigt = remember(raenge, ordnung) {
@@ -234,19 +234,19 @@ fun RanglisteScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Un
                     RangOrdnung.QUOTE -> l.filter { it.kaeufe >= app.tryfolio.engine.Runde9a.MIN_KAEUFE_RANG }.sortedWith(compareByDescending<KongressAuswertung.Rang> { it.quote }.thenByDescending { it.kaeufe })
                     RangOrdnung.KAEUFE -> l.sortedByDescending { it.kaeufe }
                     RangOrdnung.MELDEVERZUG -> l.filter { it.verzug != null }.sortedWith(compareByDescending<KongressAuswertung.Rang> { it.verzug }.thenByDescending { it.spaet })
-                    RangOrdnung.VERMOEGEN -> l.filter { vm(it) != null }.sortedByDescending { VermoegenAnzeige.mitte(vm(it)!!) }
+                    RangOrdnung.VERMOEGEN -> l.filter { vm(it) != null }.sortedByDescending { VermoegenAnzeige.middleOf(vm(it)!!) }
                 }
             }
             LazyColumn(Modifier.fillMaxSize(), state = listen[seite]) {
-                item { Text((if (ordnung == RangOrdnung.VERMOEGEN) S.vmRangErklaerung else S.rgErklaerung(ordnung.name)) + (if (ordnung == RangOrdnung.VORSPRUNG || ordnung == RangOrdnung.QUOTE) " " + app.tryfolio.i18n.Runde9aTexte.t("rg.mindest", app.tryfolio.engine.Runde9a.MIN_KAEUFE_RANG.toString()) else ""), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                item { Text((if (ordnung == RangOrdnung.VERMOEGEN) S.vmRangErklaerung else S.rgExplanation(ordnung.name)) + (if (ordnung == RangOrdnung.VORSPRUNG || ordnung == RangOrdnung.QUOTE) " " + app.tryfolio.i18n.Runde9aTexte.t("rg.mindest", app.tryfolio.engine.Runde9a.MIN_KAEUFE_RANG.toString()) else ""), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 6.dp)) }
                 when {
                     raenge == null && fortschritt == null && fehler -> item { EmptyHint(S.copyNoHistory) }
-                    raenge == null -> item { if (fortschritt == null) CopyLade() }
+                    raenge == null -> item { if (fortschritt == null) CopyLoading() }
                     gezeigt.isEmpty() -> item { EmptyHint(S.copyNoHistory) }
-                    else -> itemsIndexed(gezeigt, key = { _, r -> r.person }) { i, r -> MitTrenner(i > 0) { RangZeile(state, i + 1, r, ordnung, vm(r), oeffnen) } }
+                    else -> itemsIndexed(gezeigt, key = { _, r -> r.person }) { i, r -> WithDivider(i > 0) { RankRow(state, i + 1, r, ordnung, vm(r), oeffnen) } }
                 }
-                item { HinweisInfo(S.rgText2, modifier = Modifier.padding(top = 10.dp)) }
+                item { NoteInfo(S.rgText2, modifier = Modifier.padding(top = 10.dp)) }
                 item { Spacer(Modifier.height(40.dp)) }
             }
         }
@@ -256,137 +256,137 @@ fun RanglisteScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Un
 // One row of the ranking: place, picture, name with party and chamber, on the right only the metric of the chosen ordering,
 // below it a sentence about it.
 @Composable
-private fun RangZeile(state: AppState, platz: Int, r: KongressAuswertung.Rang, ordnung: RangOrdnung, v: Vermoegen.E?, oeffnen: (String) -> Unit) {
+private fun RankRow(state: AppState, platz: Int, r: KongressAuswertung.Rang, ordnung: RangOrdnung, v: Vermoegen.E?, oeffnen: (String) -> Unit) {
     val signal = LocalSignal.current
     val haus = r.person.startsWith("k:")
     val schluessel = r.person.substringAfter(':')
     val punkte = (if (r.vorsprung >= 0) "+" else "−") + Fmt.num(kotlin.math.abs(r.vorsprung) * 100, 1)
     val (wert, farbe, unter) = when (ordnung) {
-        RangOrdnung.VORSPRUNG -> Triple(S.rgPunkte(punkte), signal.forChange(r.vorsprung), S.rgAusKaeufen(r.kaeufe))
-        RangOrdnung.QUOTE -> Triple(Fmt.pct(r.quote * 100, 0), null, S.rgTreffer(Math.round(r.quote * r.kaeufe).toInt(), r.kaeufe))
-        RangOrdnung.KAEUFE -> Triple(Fmt.num(r.kaeufe.toDouble(), 0), null, S.rgKaufsumme(Fmt.dollarKompakt(r.volumen)))
+        RangOrdnung.VORSPRUNG -> Triple(S.rgPoints(punkte), signal.forChange(r.vorsprung), S.rgFromBuys(r.kaeufe))
+        RangOrdnung.QUOTE -> Triple(Fmt.pct(r.quote * 100, 0), null, S.rgHits(Math.round(r.quote * r.kaeufe).toInt(), r.kaeufe))
+        RangOrdnung.KAEUFE -> Triple(Fmt.num(r.kaeufe.toDouble(), 0), null, S.rgBuyTotal(Fmt.compactDollar(r.volumen)))
         RangOrdnung.MELDEVERZUG -> Triple(
-            r.verzug?.let { S.mvTage(it) } ?: "–", null,
-            if (r.verzug == null) "" else S.mvUnter(Fmt.pct((r.spaet ?: 0.0) * 100, 0), r.geschaefte90, Fmt.dollarKompakt(r.volumen90)),
+            r.verzug?.let { S.mvDays(it) } ?: "–", null,
+            if (r.verzug == null) "" else S.mvSubtitle(Fmt.pct((r.spaet ?: 0.0) * 100, 0), r.geschaefte90, Fmt.compactDollar(r.volumen90)),
         )
         RangOrdnung.VERMOEGEN -> Triple("", null, "")
     }
     // Chamber only for the Senate, most are in the House of Representatives
-    val kopf = listOfNotNull(Infos.kurz(Infos.von(state, r.person)), if (haus) null else S.copySenate).joinToString("  ")
+    val kopf = listOfNotNull(Infos.shortForm(Infos.von(state, r.person)), if (haus) null else S.copySenate).joinToString("  ")
     Row(
-        Modifier.fillMaxWidth().clickable { oeffnen(if (haus) CopyRouten.person(schluessel) else CopyRouten.senator(schluessel)) }
+        Modifier.fillMaxWidth().clickable { oeffnen(if (haus) CopyRouten.personOf(schluessel) else CopyRouten.senator(schluessel)) }
             .padding(horizontal = 20.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(platz.toString(), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(28.dp))
-        PersonBild(Fotos.von(state, r.person), r.name, size = 38)
+        PersonPicture(Fotos.von(state, r.person), r.name, size = 38)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            NamenText(r.name, style = MaterialTheme.typography.titleSmall)
-            PunktText(listOf(kopf, unter).filter { it.isNotBlank() }.joinToString("  "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            NameText(r.name, style = MaterialTheme.typography.titleSmall)
+            DotSeparatedText(listOf(kopf, unter).filter { it.isNotBlank() }.joinToString("  "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             // Ranges are too wide for the right side: for net worth, below the name
-            if (ordnung == RangOrdnung.VERMOEGEN && v != null) VermoegenRangZeilen(v)
+            if (ordnung == RangOrdnung.VERMOEGEN && v != null) AssetRankRows(v)
         }
         if (ordnung != RangOrdnung.VERMOEGEN) {
             Spacer(Modifier.width(10.dp))
             Text(wert, style = MaterialTheme.typography.titleSmall, color = farbe ?: MaterialTheme.colorScheme.onSurface, maxLines = 1, softWrap = false)
         }
-        if (r.person in state.gefolgt()) Icon(Icons.Filled.Star, S.copyFollowing, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(start = 6.dp).size(16.dp))
+        if (r.person in state.followedPeople()) Icon(Icons.Filled.Star, S.copyFollowing, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(start = 6.dp).size(16.dp))
     }
 }
 
 // Amount without sign, compact in the display currency: from a billion two decimals (Mrd./bn), from a million
 // one decimal in Mio./m, otherwise rounded to two significant digits.
-internal fun vmBetrag(x: Long): String {
-    val (a, _) = Fmt.ausDollar(kotlin.math.abs(x).toDouble())
+internal fun vmAmountText(x: Long): String {
+    val (a, _) = Fmt.fromDollar(kotlin.math.abs(x).toDouble())
     return when {
-        a >= 1e9 -> Fmt.compact(zweiStellen(a))
+        a >= 1e9 -> Fmt.compact(roundTwoDecimals(a))
         a >= 1_000_000 -> Fmt.num(a / 1_000_000.0, 1) + S.copyMillion
-        else -> Fmt.num(zweiStellen(a), 0)
+        else -> Fmt.num(roundTwoDecimals(a), 0)
     }
 }
 
 // Range in the display currency; bis = null: open upwards.
-internal fun vmSpanneText(s: VermoegenAnzeige.Spanne): String {
-    val zeichen = Fmt.ausDollar(s.von.toDouble()).second
-    return if (s.bis == null) S.copyOver(Fmt.mitSymbol(vmBetrag(s.von), zeichen))
-    else Fmt.mitSymbol(S.vmSpanne(vmBetrag(s.von), vmBetrag(s.bis)), zeichen)
+internal fun vmSpreadText(s: VermoegenAnzeige.Spanne): String {
+    val zeichen = Fmt.fromDollar(s.von.toDouble()).second
+    return if (s.bis == null) S.copyOver(Fmt.textWithSymbol(vmAmountText(s.von), zeichen))
+    else Fmt.textWithSymbol(S.vmRangeText(vmAmountText(s.von), vmAmountText(s.bis)), zeichen)
 }
 
-internal fun vmEinzel(x: Long): String = Fmt.mitSymbol(vmBetrag(x), Fmt.ausDollar(x.toDouble()).second)
+internal fun vmSingleText(x: Long): String = Fmt.textWithSymbol(vmAmountText(x), Fmt.fromDollar(x.toDouble()).second)
 
 // Net range if the sign follows from the reported ranges; otherwise null.
-internal fun vmNettoText(t: VermoegenAnzeige.Teile): String? = when (t.fall) {
-    VermoegenAnzeige.Netto.PLUS -> vmSpanneText(VermoegenAnzeige.Spanne(t.nettoVon!!, t.nettoBis))
-    VermoegenAnzeige.Netto.MINUS -> S.vmImMinus(vmSpanneText(VermoegenAnzeige.Spanne(-t.nettoBis!!, t.nettoVon?.let { -it })))
+internal fun vmNetText(t: VermoegenAnzeige.Teile): String? = when (t.fall) {
+    VermoegenAnzeige.Netto.PLUS -> vmSpreadText(VermoegenAnzeige.Spanne(t.nettoVon!!, t.nettoBis))
+    VermoegenAnzeige.Netto.MINUS -> S.vmNegative(vmSpreadText(VermoegenAnzeige.Spanne(-t.nettoBis!!, t.nettoVon?.let { -it })))
     else -> null
 }
 
 // For an open outcome: what remains in the most favourable case or how far the debts outweigh in the least favourable one.
-internal fun vmOffenText(t: VermoegenAnzeige.Teile): String? =
+internal fun vmUnknownText(t: VermoegenAnzeige.Teile): String? =
     if (t.fall != VermoegenAnzeige.Netto.OFFEN) null
-    else S.vmNettoOffen(schlecht = t.nettoVon?.let { if (it < 0) vmEinzel(-it) else null }, gut = t.nettoBis?.let { if (it > 0) vmEinzel(it) else null })
+    else S.vmNetOpen(schlecht = t.nettoVon?.let { if (it < 0) vmSingleText(-it) else null }, gut = t.nettoBis?.let { if (it > 0) vmSingleText(it) else null })
 
 // Short form for lists (President, government): net or assets, without prefix when the sign is ambiguous.
-internal fun vermoegenKurz(v: Vermoegen.E): String {
-    val t = VermoegenAnzeige.teile(v)
+internal fun shortAssetsText(v: Vermoegen.E): String {
+    val t = VermoegenAnzeige.partsOf(v)
     return when (t.fall) {
-        VermoegenAnzeige.Netto.PLUS -> S.rgVermoegen(vmNettoText(t)!!)
-        VermoegenAnzeige.Netto.OHNE_SCHULDEN -> S.rgVermoegen(vmSpanneText(t.werte))
-        else -> S.vmWerte + " " + vmSpanneText(t.werte)
+        VermoegenAnzeige.Netto.PLUS -> S.rgWealth(vmNetText(t)!!)
+        VermoegenAnzeige.Netto.OHNE_SCHULDEN -> S.rgWealth(vmSpreadText(t.werte))
+        else -> S.vmWerte + " " + vmSpreadText(t.werte)
     }
 }
 
 // Values in running text lines must not wrap.
-internal fun ungeteilt(s: String): String = s.replace(' ', '\u00A0')
+internal fun undivided(s: String): String = s.replace(' ', '\u00A0')
 
 // Rows of the ranking below the name: assets, debts and net, if the sign is unambiguous.
 @Composable
-internal fun VermoegenRangZeilen(v: Vermoegen.E) {
-    val t = VermoegenAnzeige.teile(v)
-    Text(S.vmWerte + " " + ungeteilt(vmSpanneText(t.werte)), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 2.dp))
-    Text(S.vmSchulden + " " + ungeteilt(t.schulden?.let { vmSpanneText(it) } ?: S.vmKeineSchulden), style = MaterialTheme.typography.bodyMedium)
-    vmNettoText(t)?.let { Text(S.vmNetto + " " + ungeteilt(it), style = MaterialTheme.typography.bodyMedium) }
+internal fun AssetRankRows(v: Vermoegen.E) {
+    val t = VermoegenAnzeige.partsOf(v)
+    Text(S.vmWerte + " " + undivided(vmSpreadText(t.werte)), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 2.dp))
+    Text(S.vmSchulden + " " + undivided(t.schulden?.let { vmSpreadText(it) } ?: S.vmKeineSchulden), style = MaterialTheme.typography.bodyMedium)
+    vmNetText(t)?.let { Text(S.vmNetto + " " + undivided(it), style = MaterialTheme.typography.bodyMedium) }
 }
 
 // Label and value per row, shared by representatives and government members.
 @Composable
-internal fun VermoegenTeileZeilen(t: VermoegenAnzeige.Teile) {
-    KeyValueRow(S.vmWerte, vmSpanneText(t.werte))
-    KeyValueRow(S.vmSchulden, t.schulden?.let { vmSpanneText(it) } ?: S.vmKeineSchulden)
-    vmNettoText(t)?.let { KeyValueRow(S.vmNetto, it) }
+internal fun AssetPartRows(t: VermoegenAnzeige.Teile) {
+    KeyValueRow(S.vmWerte, vmSpreadText(t.werte))
+    KeyValueRow(S.vmSchulden, t.schulden?.let { vmSpreadText(it) } ?: S.vmKeineSchulden)
+    vmNetText(t)?.let { KeyValueRow(S.vmNetto, it) }
 }
 
 // Row on a representative's page: net worth per the latest annual filing, expandable with the parts.
 @Composable
-internal fun VermoegenZeile(state: AppState, person: String) {
+internal fun AssetsRow(state: AppState, person: String) {
     val v = state.vermoegen[person] ?: return
-    VermoegenZeile(v, S.vmHinweis)
+    AssetsRow(v, S.vmHinweis)
 }
 
 // The same for an arbitrary range with its own note (since 5.92 also for the President).
 @Composable
-internal fun VermoegenZeile(v: Vermoegen.E, hinweis: String) {
+internal fun AssetsRow(v: Vermoegen.E, hinweis: String) {
     var offen by remember { mutableStateOf(false) }
-    val t = VermoegenAnzeige.teile(v)
+    val t = VermoegenAnzeige.partsOf(v)
     Column(Modifier.fillMaxWidth().clickable { offen = !offen }.padding(vertical = 8.dp)) {
-        Text(S.vmTitel(v.j), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 20.dp))
-        VermoegenTeileZeilen(t)
+        Text(S.vmTitle(v.j), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 20.dp))
+        AssetPartRows(t)
         if (offen) Column(Modifier.padding(horizontal = 20.dp)) {
-            Text(listOfNotNull(vmOffenText(t), S.vmPosten(t.posten)).joinToString(" "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
-            StichpunktText(hinweis, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
+            Text(listOfNotNull(vmUnknownText(t), S.vmItems(t.posten)).joinToString(" "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+            BulletText(hinweis, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
         }
     }
 }
 
 // ------------------------------------------------------------ Congress flow (0.76)
 
-private fun kongressSektor(k: String): String? =
+private fun congressSector(k: String): String? =
     Catalog.industryOf(k)?.let { S.industryName(it) } ?: Symbols.find(k)?.sector?.takeIf { it.isNotBlank() }?.let { S.sectorName(it) }
 
 // Bar of buys (green) and sells (red); the length is in proportion to the largest sum on the page.
 @Composable
-private fun FlussBalken(seite: KongressKennzahlen.Seite, max: Double) {
+private fun FlowBar(seite: KongressKennzahlen.Seite, max: Double) {
     val gesamt = seite.summe
     if (gesamt <= 0 || max <= 0) return
     val signal = LocalSignal.current
@@ -399,75 +399,75 @@ private fun FlussBalken(seite: KongressKennzahlen.Seite, max: Double) {
 }
 
 @Composable
-private fun FlussZeile(titel: String, seite: KongressKennzahlen.Seite, max: Double) {
+private fun CongressFlowRow(titel: String, seite: KongressKennzahlen.Seite, max: Double) {
     if (seite.leer) return
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
         Text(titel, style = MaterialTheme.typography.titleSmall)
         Spacer(Modifier.height(6.dp))
-        FlussBalken(seite, max)
+        FlowBar(seite, max)
         Spacer(Modifier.height(6.dp))
         // Sum in the colour of the direction, the number of trades grey
         if (seite.kaeufe > 0) Row(verticalAlignment = Alignment.CenterVertically) {
             DirectionTriangle(1.0)
             Spacer(Modifier.width(6.dp))
-            Text(Fmt.dollarKompakt(seite.kaufSumme), style = MaterialTheme.typography.bodySmall, color = LocalSignal.current.up, maxLines = 1, softWrap = false)
+            Text(Fmt.compactDollar(seite.kaufSumme), style = MaterialTheme.typography.bodySmall, color = LocalSignal.current.up, maxLines = 1, softWrap = false)
             Spacer(Modifier.width(8.dp))
-            Text(S.flKaeufe(seite.kaeufe), style = MaterialTheme.typography.bodySmall, color = grau, maxLines = 1, softWrap = false)
+            Text(S.flBuys(seite.kaeufe), style = MaterialTheme.typography.bodySmall, color = grau, maxLines = 1, softWrap = false)
         }
         if (seite.verkaeufe > 0) Row(verticalAlignment = Alignment.CenterVertically) {
             DirectionTriangle(-1.0)
             Spacer(Modifier.width(6.dp))
-            Text(Fmt.dollarKompakt(seite.verkaufSumme), style = MaterialTheme.typography.bodySmall, color = LocalSignal.current.down, maxLines = 1, softWrap = false)
+            Text(Fmt.compactDollar(seite.verkaufSumme), style = MaterialTheme.typography.bodySmall, color = LocalSignal.current.down, maxLines = 1, softWrap = false)
             Spacer(Modifier.width(8.dp))
-            Text(S.flVerkaeufe(seite.verkaeufe), style = MaterialTheme.typography.bodySmall, color = grau, maxLines = 1, softWrap = false)
+            Text(S.flSales(seite.verkaeufe), style = MaterialTheme.typography.bodySmall, color = grau, maxLines = 1, softWrap = false)
         }
     }
 }
 
 // Buys and sells of the last 90 days (by trade date): by sector, by chamber, own and family.
 @Composable
-fun KongressFlowScreen(state: AppState, onBack: () -> Unit) {
-    val katalog = katalogBereit()
+fun CongressFlowScreen(state: AppState, onBack: () -> Unit) {
+    val katalog = isCatalogReady()
     val dismiss = rememberSwipeDownDismiss(onBack)
     val liste = rememberLazyListState()
     var handel by remember { mutableStateOf<List<KongressAuswertung.Handel>?>(null) }
     var fehler by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        handel = withContext(Dispatchers.Default) { runCatching { state.kongressHandel() }.getOrNull() }
+        handel = withContext(Dispatchers.Default) { runCatching { state.tradesOfCongress() }.getOrNull() }
         if (handel == null) fehler = true
     }
     val sprache = I18n.lang
     var alleSektoren by remember { mutableStateOf(false) }
     val fluss = remember(handel, katalog, sprache) {
-        handel?.let { KongressKennzahlen.fluss(it, System.currentTimeMillis(), ::kongressSektor) }
+        handel?.let { KongressKennzahlen.flowOf(it, System.currentTimeMillis(), ::congressSector) }
     }
     LazyColumn(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).sheetDismiss(dismiss) { !liste.canScrollBackward }, state = liste) {
         item { ScreenHeader(S.flTitel, null, onBack) }
         val f = fluss
         when {
-            f == null && !fehler -> item { CopyLade() }
+            f == null && !fehler -> item { CopyLoading() }
             f == null || f.gesamt == 0 -> item { EmptyHint(S.vdLeer) }
             else -> {
                 if (f.sektoren.isNotEmpty()) {
-                    item { WidgetLangDruck(state, app.tryfolio.data.WidgetVorgabe.kongressFlow(), Modifier.fillMaxWidth()) { SectionHeader(S.flSektoren) } }
+                    item { WidgetLongPress(state, app.tryfolio.data.WidgetVorgabe.congressFlowCard(), Modifier.fillMaxWidth()) { SectionHeader(S.flSektoren) } }
                     val max = f.sektoren.maxOf { it.seite.summe }
                     val sektorenSicht = if (alleSektoren) f.sektoren else f.sektoren.take(12)
-                    items(sektorenSicht, key = { "fs-" + it.name }, contentType = { "fluss" }) { FlussZeile(it.name, it.seite, max) }
+                    items(sektorenSicht, key = { "fs-" + it.name }, contentType = { "fluss" }) { CongressFlowRow(it.name, it.seite, max) }
                     if (f.sektoren.size > 12) item(key = "fs-mehr", contentType = "pfeil") {
-                        ListenPfeil(alleSektoren, label = if (alleSektoren) S.less else S.bbAlle(f.sektoren.size)) { alleSektoren = !alleSektoren }
+                        ListArrow(alleSektoren, label = if (alleSektoren) S.less else S.bbAll(f.sektoren.size)) { alleSektoren = !alleSektoren }
                     }
-                    if (f.ohneSektor > 0) item { Text(S.flOhneSektor(f.ohneSektor), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) }
+                    if (f.ohneSektor > 0) item { Text(S.flWithoutSector(f.ohneSektor), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) }
                 }
                 item { SectionHeader(S.flKammern) }
                 val maxK = maxOf(f.haus.summe, f.senat.summe)
-                item { FlussZeile(S.flHaus, f.haus, maxK) }
-                item { FlussZeile(S.flSenat, f.senat, maxK) }
+                item { CongressFlowRow(S.flHaus, f.haus, maxK) }
+                item { CongressFlowRow(S.flSenat, f.senat, maxK) }
                 if (!f.familie.leer) {
                     item { SectionHeader(S.flEigeneFamilie) }
                     val maxF = maxOf(f.eigene.summe, f.familie.summe)
-                    item { FlussZeile(S.flEigene, f.eigene, maxF) }
-                    item { FlussZeile(S.flFamilie, f.familie, maxF) }
+                    item { CongressFlowRow(S.flEigene, f.eigene, maxF) }
+                    item { CongressFlowRow(S.flFamilie, f.familie, maxF) }
                 }
             }
         }

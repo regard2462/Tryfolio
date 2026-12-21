@@ -16,7 +16,7 @@ object Achsen {
 
     // Axis over the data range min..max with some margin and round tick marks (1, 2, 2.5, 5 times a power of ten, not
     // below minSchritt). Zero is only added if values lie around zero or the nearest value is close to zero.
-    fun bereich(min: Double, max: Double, ziele: Int = 4, minSchritt: Double = 0.0, mitNull: Boolean = true): Bereich {
+    fun rangeOf(min: Double, max: Double, ziele: Int = 4, minSchritt: Double = 0.0, mitNull: Boolean = true): Bereich {
         var lo = minOf(min, max)
         var hi = maxOf(min, max)
         if (mitNull) {
@@ -32,7 +32,7 @@ object Achsen {
         // Where zero is the limit, it stays the limit
         val von0 = lo == 0.0
         val bis0 = hi == 0.0
-        val schritt = schritt((hi + (if (bis0) 0.0 else rand)) - (lo - (if (von0) 0.0 else rand)), ziele).coerceAtLeast(minSchritt)
+        val schritt = stepThrough((hi + (if (bis0) 0.0 else rand)) - (lo - (if (von0) 0.0 else rand)), ziele).coerceAtLeast(minSchritt)
         val von = floor((if (von0) lo else lo - rand) / schritt + 1e-9) * schritt
         val bis = ceil((if (bis0) hi else hi + rand) / schritt - 1e-9) * schritt
         val n = Math.round((bis - von) / schritt).toInt()
@@ -40,7 +40,7 @@ object Achsen {
     }
 
     // Round step that divides the span into roughly ziele parts
-    fun schritt(spanne: Double, ziele: Int): Double {
+    fun stepThrough(spanne: Double, ziele: Int): Double {
         val roh = spanne / ziele.coerceAtLeast(1)
         val zehner = 10.0.pow(floor(log10(roh)))
         val f = roh / zehner
@@ -57,7 +57,7 @@ object Achsen {
     // Labels at the vertical positions pos (pixels, center of the label), each hoehe high. In the order
     // prioritaet (indices, most important first) a label stays if it does not come closer than hoehe plus luft
     // to any already chosen one. Result: the kept indices.
-    fun ohneUeberlappung(pos: List<Float>, prioritaet: List<Int>, hoehe: Float, luft: Float = 0f): Set<Int> {
+    fun withoutOverlap(pos: List<Float>, prioritaet: List<Int>, hoehe: Float, luft: Float = 0f): Set<Int> {
         val behalten = LinkedHashSet<Int>()
         for (i in prioritaet) {
             val p = pos.getOrNull(i) ?: continue

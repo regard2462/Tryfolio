@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.dp
 // Concise reference row within a section or an expanded row: name of the detailed place in the
 // reference color with an arrow. The caller sets the horizontal spacing via modifier.
 @Composable
-internal fun VerweisText(titel: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun LinkText(titel: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val farbe = LocalSignal.current.link
     Row(
         modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 40.dp),

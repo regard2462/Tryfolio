@@ -14,13 +14,13 @@ internal object News084Texte {
 
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, *w)
 
-    fun weitereQuellen(deutsch: Boolean, anzahl: Int, offen: Boolean): String = when {
+    fun moreSourcesText(deutsch: Boolean, anzahl: Int, offen: Boolean): String = when {
         offen -> text(deutsch, "faltung.zuklappen")
         anzahl == 1 -> text(deutsch, "faltung.eine")
         else -> text(deutsch, "faltung.mehrere", anzahl.toString())
     }
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
         "faltung.eine" to "+1 weitere Quelle",

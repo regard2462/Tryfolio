@@ -23,7 +23,7 @@ object EtfRueckwaerts {
     // An ETF with its largest positions (ticker and weight in percent).
     class Bestand(val etf: String, val name: String, val positionen: List<Pair<String, Double>>)
 
-    // Data from the holdings of the ETFs; null without a position. US classes with hyphen or dot are found via finden().
+    // Data from the holdings of the ETFs; null without a position. US classes with hyphen or dot are found via findHits().
     fun aus(etfs: List<Bestand>, stand: String): Daten? {
         val aktien = HashMap<String, MutableList<Treffer>>()
         var tiefe = 0
@@ -36,9 +36,9 @@ object EtfRueckwaerts {
     }
 
     // Anything other than a valid bundle gives null.
-    fun lesen(text: String): Daten? = runCatching {
+    fun readFrom(text: String): Daten? = runCatching {
         val wurzel = Json.parseToJsonElement(text).jsonObject
-        val stand = (wurzel["stand"] as? JsonPrimitive)?.content?.takeIf { Alter.tag(it) != null } ?: return null
+        val stand = (wurzel["stand"] as? JsonPrimitive)?.content?.takeIf { Alter.dayOf(it) != null } ?: return null
         val tiefe = (wurzel["tiefe"] as? JsonPrimitive)?.intOrNull ?: 0
         val etfs = (wurzel["etfs"] as? JsonArray)?.map { e ->
             val a = e as JsonArray
@@ -62,14 +62,14 @@ object EtfRueckwaerts {
     // ETFs of the stock, the largest weight first; US classes such as BRK-B are with a hyphen at Yahoo, with a dot at other
     // sources. Own holdings (import, B36) are additionally under the ticker without exchange suffix ("SAP" for
     // "SAP.DE") and under the company's name without legal form; name empty: name from the catalog.
-    fun finden(d: Daten, symbol: String, name: String = ""): List<Treffer> {
+    fun findHits(d: Daten, symbol: String, name: String = ""): List<Treffer> {
         val s = symbol.uppercase()
         val erste = d.nachAktie[s] ?: d.nachAktie[s.replace('.', '-')] ?: d.nachAktie[s.replace('-', '.')] ?: emptyList()
         if (d.eigene.isEmpty()) return erste
         val mehr = ArrayList<Treffer>()
         if ('.' in s) d.nachAktie[EIGEN + s.substringBefore('.')]?.let { mehr += it }
         val n = name.ifBlank { app.tryfolio.market.Symbols.find(symbol)?.name.orEmpty() }
-        if (n.isNotBlank()) d.nachAktie[NAME + nameSchluessel(n)]?.let { mehr += it }
+        if (n.isNotBlank()) d.nachAktie[NAME + nameKey(n)]?.let { mehr += it }
         if (mehr.isEmpty()) return erste
         // An ETF counts once, an own holding takes precedence
         val eigen = (mehr + erste.filter { it.etf in d.eigene }).associateBy { it.etf }
@@ -79,10 +79,10 @@ object EtfRueckwaerts {
     private const val EIGEN = "~"
     private const val NAME = "#"
 
-    internal fun nameSchluessel(name: String): String = ImportKern.norm(NportBestand.kurzname(name))
+    internal fun nameKey(name: String): String = ImportKern.norm(NportBestand.shortSecurityName(name))
 
     // Put own holdings from the import before the shipped file: an ETF with the same ticker replaces that of the file.
-    fun zusammen(basis: Daten?, eigene: List<ImportEtf.Bestand>): Daten? {
+    fun joinTogether(basis: Daten?, eigene: List<ImportEtf.Bestand>): Daten? {
         if (eigene.isEmpty()) return basis
         val codes = eigene.map { it.etf }.toSet()
         val aus = HashMap<String, List<Treffer>>()
@@ -93,7 +93,7 @@ object EtfRueckwaerts {
             val t = Treffer(b.etf, b.name, p.gewicht, eigen = true)
             val keys = ArrayList<String>()
             if (p.ticker.isNotBlank()) { keys += p.ticker.uppercase(); keys += EIGEN + p.ticker.uppercase().substringBefore('.') }
-            if (p.name.isNotBlank()) keys += NAME + nameSchluessel(p.name)
+            if (p.name.isNotBlank()) keys += NAME + nameKey(p.name)
             for (k in keys.distinct()) neu.getOrPut(k) { ArrayList() }.add(t)
         }
         for ((k, l) in neu) aus[k] = ((aus[k].orEmpty()) + l).sortedByDescending { it.gewicht }
@@ -103,13 +103,13 @@ object EtfRueckwaerts {
     @Volatile private var merk: Pair<Pair<Int, Int>, Daten?>? = null
 
     // Loaded positions with the own holdings in front, remembered until the next change
-    fun aktuell(): Daten? {
+    fun currentOne(): Daten? {
         val st = app.tryfolio.market.EigeneImporte.stand.value to app.tryfolio.market.EtfRueckwaertsAbruf.version.value
         merk?.takeIf { it.first == st }?.let { return it.second }
         val basis = app.tryfolio.market.EtfRueckwaertsAbruf.daten()
-        val eigene = app.tryfolio.market.EigeneImporte.eintraegeDer(app.tryfolio.market.EigeneImporte.Art.ETF).mapNotNull { e ->
-            app.tryfolio.market.EigeneImporte.lesen(e.art, e.id)?.let { ImportEtf.dekodieren(it) }
+        val eigene = app.tryfolio.market.EigeneImporte.entriesOfKind(app.tryfolio.market.EigeneImporte.Art.ETF).mapNotNull { e ->
+            app.tryfolio.market.EigeneImporte.readFrom(e.art, e.id)?.let { ImportEtf.decodeText(it) }
         }
-        return zusammen(basis, eigene).also { merk = st to it }
+        return joinTogether(basis, eigene).also { merk = st to it }
     }
 }

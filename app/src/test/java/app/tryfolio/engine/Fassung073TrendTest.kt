@@ -19,11 +19,11 @@ class Fassung073TrendTest {
     )
 
     @Test
-    fun kennzahlenOhneGewichtAendernDenKurstrendNicht() {
+    fun unweightedMetricsDoNotChangePriceTrend() {
         val ohne = listOf(daten("A", 10.0, 5.0), daten("B", 30.0, -4.0), daten("C", -10.0, 8.0))
         val mit = listOf(daten("A", 10.0, 5.0, 95.0, 20.0), daten("B", 30.0, -4.0, 5.0, -20.0), daten("C", -10.0, 8.0, 50.0, 0.0))
-        val a = Aktienfinder.bewerten(ohne)
-        val b = Aktienfinder.bewerten(mit)
+        val a = Aktienfinder.assess(ohne)
+        val b = Aktienfinder.assess(mit)
         for (i in a.indices) {
             assertEquals(a[i].bereiche[Bereich.TREND]!!, b[i].bereiche[Bereich.TREND]!!, 1e-9)
             assertEquals(a[i].gesamt, b[i].gesamt, 1e-9)
@@ -37,20 +37,20 @@ class Fassung073TrendTest {
     }
 
     @Test
-    fun nurKennzahlenOhneGewichtGebenKeinenBereich() {
-        val e = Aktienfinder.bewerten(listOf(daten("A", Double.NaN, 0.0).copy(jahr = null, linie200 = null, werte = mapOf(FinderVorlagen.Feld.RSI to 80.0)))).single()
+    fun onlyUnweightedMetricsGiveNoRange() {
+        val e = Aktienfinder.assess(listOf(daten("A", Double.NaN, 0.0).copy(jahr = null, linie200 = null, werte = mapOf(FinderVorlagen.Feld.RSI to 80.0)))).single()
         assertNull(e.bereiche[Bereich.TREND])
         assertFalse(e.gesamt.isNaN())
         assertTrue(e.gruende.none { it.beitrag.isNaN() })
     }
 
     @Test
-    fun rsiPunkteSindDerWertSelbst() {
-        assertEquals(70.0, Aktienfinder.rsiPunkte(70.0), 1e-9)
-        assertEquals(100.0, Aktienfinder.rsiPunkte(130.0), 1e-9)
+    fun rsiPointsAreValueItself() {
+        assertEquals(70.0, Aktienfinder.rsiPoints(70.0), 1e-9)
+        assertEquals(100.0, Aktienfinder.rsiPoints(130.0), 1e-9)
     }
 
-    private fun stichtag(n: Int, kz: Kennzahl, gleichlaufend: Boolean): FinderRueckblickMessung.Stichtag {
+    private fun referenceDay(n: Int, kz: Kennzahl, gleichlaufend: Boolean): FinderRueckblickMessung.Stichtag {
         val werte = (0 until n).map { i ->
             FinderRueckblickMessung.Wert("S$i", emptyMap(), mapOf(12 to (if (gleichlaufend) i else n - i) / 100.0), mapOf(kz to i.toDouble()))
         }
@@ -58,31 +58,31 @@ class Fassung073TrendTest {
     }
 
     @Test
-    fun einzelmessungDerKennzahlen() {
-        assertEquals(1.0, FinderRueckblickMessung.kennzahlIc(stichtag(40, Kennzahl.RSI, true), Kennzahl.RSI, 12)!!, 1e-9)
-        assertEquals(-1.0, FinderRueckblickMessung.kennzahlIc(stichtag(40, Kennzahl.RSI, false), Kennzahl.RSI, 12)!!, 1e-9)
+    fun singleMeasurementOfMetrics() {
+        assertEquals(1.0, FinderRueckblickMessung.metricIc(referenceDay(40, Kennzahl.RSI, true), Kennzahl.RSI, 12)!!, 1e-9)
+        assertEquals(-1.0, FinderRueckblickMessung.metricIc(referenceDay(40, Kennzahl.RSI, false), Kennzahl.RSI, 12)!!, 1e-9)
         // Other metric: no values, no measurement; too few values likewise
-        assertNull(FinderRueckblickMessung.kennzahlIc(stichtag(40, Kennzahl.RSI, true), Kennzahl.LINIE50, 12))
-        assertNull(FinderRueckblickMessung.kennzahlIc(stichtag(10, Kennzahl.RSI, true), Kennzahl.RSI, 12))
-        val st = (0 until 5).map { stichtag(40, Kennzahl.RSI, true).copy(tag = 18_000L + it * 30) }
-        val w = FinderRueckblickMessung.kennzahlWert(st, Kennzahl.RSI, 12)!!
+        assertNull(FinderRueckblickMessung.metricIc(referenceDay(40, Kennzahl.RSI, true), Kennzahl.LINIE50, 12))
+        assertNull(FinderRueckblickMessung.metricIc(referenceDay(10, Kennzahl.RSI, true), Kennzahl.RSI, 12))
+        val st = (0 until 5).map { referenceDay(40, Kennzahl.RSI, true).copy(tag = 18_000L + it * 30) }
+        val w = FinderRueckblickMessung.metricStats(st, Kennzahl.RSI, 12)!!
         assertEquals("RSI", w.bereich)
         assertEquals(1.0, w.ic, 1e-9)
         assertEquals(5, w.stichtage)
     }
 
-    private fun kerzen(n: Int, start: Long, preis: (Int) -> Double) =
+    private fun candlesFor(n: Int, start: Long, preis: (Int) -> Double) =
         (0 until n).map { i -> val c = preis(i); Candle(start + i * 86_400_000L, c, c, c, c, 0.0) }
 
     @Test
-    fun rueckblickRechnetRsiUndLinieNurAusKursenBisZumStichtag() {
+    fun reviewComputesRsiAndLineOnlyFromPricesUpToDate() {
         val start = 1_500_000_000_000L
-        val steigend = kerzen(300, start) { 100.0 + it * 0.3 + (if (it % 2 == 0) 0.5 else -0.5) }
-        val stichtag = FinderRueckblick.tag(steigend.last().t)
-        val d1 = FinderRueckblick.datenZum(FinderRueckblick.Eingaben("X", "X", "BAU", steigend), stichtag, null)!!
+        val steigend = candlesFor(300, start) { 100.0 + it * 0.3 + (if (it % 2 == 0) 0.5 else -0.5) }
+        val stichtag = FinderRueckblick.dayOf(steigend.last().t)
+        val d1 = FinderRueckblick.finderDataOn(FinderRueckblick.Eingaben("X", "X", "BAU", steigend), stichtag, null)!!
         // After that the price crashes: the values at the reference date do not change
-        val spaeter = steigend + kerzen(100, steigend.last().t + 86_400_000L) { 20.0 }
-        val d2 = FinderRueckblick.datenZum(FinderRueckblick.Eingaben("X", "X", "BAU", spaeter), stichtag, null)!!
+        val spaeter = steigend + candlesFor(100, steigend.last().t + 86_400_000L) { 20.0 }
+        val d2 = FinderRueckblick.finderDataOn(FinderRueckblick.Eingaben("X", "X", "BAU", spaeter), stichtag, null)!!
         val rsi = d1.werte[FinderVorlagen.Feld.RSI]
         assertNotNull(rsi)
         assertTrue("RSI in steigender Reihe ueber 50, war $rsi", rsi!! > 50.0)

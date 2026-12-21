@@ -12,7 +12,7 @@ internal object SvgSchrift {
     private const val BREIT = "mwMW@%"
 
     // Width of a line in pixels at font size groesse (fraction of the width of an em dash, rough for sans fonts)
-    fun breite(text: String, groesse: Float, gewicht: Int = 400): Float {
+    fun breadthOf(text: String, groesse: Float, gewicht: Int = 400): Float {
         var s = 0f
         for (c in text) {
             s += when {
@@ -29,7 +29,7 @@ internal object SvgSchrift {
     }
 
     // Lines, each at most max wide; a single long word stays whole
-    fun umbrechen(text: String, groesse: Float, gewicht: Int, max: Float): List<String> {
+    fun wrapText(text: String, groesse: Float, gewicht: Int, max: Float): List<String> {
         val zeilen = ArrayList<String>()
         var z = StringBuilder()
         // A gap of several spaces (separator between items) stays and sticks to the preceding word
@@ -43,7 +43,7 @@ internal object SvgSchrift {
         }
         for (w in worte) {
             val probe = if (z.isEmpty()) w else "$z $w"
-            if (z.isNotEmpty() && breite(probe, groesse, gewicht) > max) { zeilen += z.toString().trimEnd(); z = StringBuilder(w) } else { z = StringBuilder(probe) }
+            if (z.isNotEmpty() && breadthOf(probe, groesse, gewicht) > max) { zeilen += z.toString().trimEnd(); z = StringBuilder(w) } else { z = StringBuilder(probe) }
         }
         if (z.isNotEmpty()) zeilen += z.toString().trimEnd()
         return zeilen
@@ -63,7 +63,7 @@ internal class SvgRahmen(
 private const val MIN_BREITE_DP = 520f
 
 // The network or organization chart n with header and footer: the extent grows upwards and downwards (and on narrow content to both sides)
-internal fun svgMitRahmen(n: SvgNetz, r: SvgRahmen): SvgNetz {
+internal fun svgWithFrame(n: SvgNetz, r: SvgRahmen): SvgNetz {
     val d = n.dichte
     val inhaltB = n.rechts - n.links
     val b = max(inhaltB, MIN_BREITE_DP * d)
@@ -76,8 +76,8 @@ internal fun svgMitRahmen(n: SvgNetz, r: SvgRahmen): SvgNetz {
     // ---- Header
     val tSize = 24f * d
     val uSize = 14f * d
-    val titelZeilen = SvgSchrift.umbrechen(r.titel, tSize, 700, b)
-    val untenZeilen = r.untertitel?.takeIf { it.isNotBlank() }?.let { SvgSchrift.umbrechen(it, uSize, 400, b) }.orEmpty()
+    val titelZeilen = SvgSchrift.wrapText(r.titel, tSize, 700, b)
+    val untenZeilen = r.untertitel?.takeIf { it.isNotBlank() }?.let { SvgSchrift.wrapText(it, uSize, 400, b) }.orEmpty()
     val tH = 30f * d
     val uH = 19f * d
     val kopfH = titelZeilen.size * tH + untenZeilen.size * uH + 14f * d
@@ -101,9 +101,9 @@ internal fun svgMitRahmen(n: SvgNetz, r: SvgRahmen): SvgNetz {
                 SvgLegende.Art.LINIE, SvgLegende.Art.STRICH, SvgLegende.Art.PFEIL, SvgLegende.Art.PFEIL_STRICH -> sym
                 SvgLegende.Art.KASTEN, SvgLegende.Art.KASTEN_STRICH, SvgLegende.Art.KASTEN_HERVOR, SvgLegende.Art.KASTEN_RAND, SvgLegende.Art.FLAECHE -> 24f * d
                 SvgLegende.Art.PUNKT -> 12f * d
-                SvgLegende.Art.ZEICHEN -> SvgSchrift.breite(e.zeichen.orEmpty(), lSize, 700)
+                SvgLegende.Art.ZEICHEN -> SvgSchrift.breadthOf(e.zeichen.orEmpty(), lSize, 700)
             }
-            val tb = SvgSchrift.breite(e.text, lSize)
+            val tb = SvgSchrift.breadthOf(e.text, lSize)
             val gesamt = sb + luecke + tb
             if (x > x0 && x + gesamt > x1) { x = x0; fy += zeileH }
             val cy = fy + zeileH / 2f
@@ -113,7 +113,7 @@ internal fun svgMitRahmen(n: SvgNetz, r: SvgRahmen): SvgNetz {
                 SvgLegende.Art.PFEIL, SvgLegende.Art.PFEIL_STRICH -> {
                     val strich = if (e.art == SvgLegende.Art.PFEIL_STRICH) SvgStrich(8f * d, 6f * d) else null
                     fuss += SvgLinie(x, cy, x + sb - 8f * d, cy, e.farbe, 1.6f * d, strich, "legende")
-                    fuss += pfeilForm(x + sb, cy, x, cy, e.farbe, 9f * d).let { SvgDreieck(it.x1, it.y1, it.x2, it.y2, it.x3, it.y3, e.farbe, "legende") }
+                    fuss += arrowShape(x + sb, cy, x, cy, e.farbe, 9f * d).let { SvgDreieck(it.x1, it.y1, it.x2, it.y2, it.x3, it.y3, e.farbe, "legende") }
                 }
                 SvgLegende.Art.KASTEN -> fuss += SvgRechteck(x, cy - 8f * d, sb, 16f * d, 5f * d, r.farbKasten, rand = r.farbRand, randBreite = 1.2f * d, klasse = "legende")
                 SvgLegende.Art.KASTEN_STRICH -> fuss += SvgRechteck(x, cy - 8f * d, sb, 16f * d, 5f * d, r.farbKasten, rand = r.farbRand, randBreite = 1.2f * d, randStrich = SvgStrich(5f * d, 4f * d), klasse = "legende")
@@ -131,14 +131,14 @@ internal fun svgMitRahmen(n: SvgNetz, r: SvgRahmen): SvgNetz {
     val hSize = 12f * d
     val hH = 17f * d
     for (h in r.hinweise.filter { it.isNotBlank() }) {
-        for (z in SvgSchrift.umbrechen(h, hSize, 400, b)) { fuss += SvgText(listOf(SvgZeile(z, x0, fy + hSize)), hSize, 400, r.farbGrau, klasse = "hinweis"); fy += hH }
+        for (z in SvgSchrift.wrapText(h, hSize, 400, b)) { fuss += SvgText(listOf(SvgZeile(z, x0, fy + hSize)), hSize, 400, r.farbGrau, klasse = "hinweis"); fy += hH }
     }
     r.quelle?.takeIf { it.isNotBlank() }?.let { q ->
-        for (z in SvgSchrift.umbrechen(q, hSize, 400, b)) { fuss += SvgText(listOf(SvgZeile(z, x0, fy + hSize)), hSize, 400, r.farbGrau, klasse = "quelle"); fy += hH }
+        for (z in SvgSchrift.wrapText(q, hSize, 400, b)) { fuss += SvgText(listOf(SvgZeile(z, x0, fy + hSize)), hSize, 400, r.farbGrau, klasse = "quelle"); fy += hH }
     }
     // Date left, app right on one line; the brand is subtle
-    val markeB = SvgSchrift.breite(r.marke, hSize, 600)
-    val standZeilen = SvgSchrift.umbrechen(r.stand, hSize, 400, max(b - markeB - 16f * d, 40f * d))
+    val markeB = SvgSchrift.breadthOf(r.marke, hSize, 600)
+    val standZeilen = SvgSchrift.wrapText(r.stand, hSize, 400, max(b - markeB - 16f * d, 40f * d))
     for ((i, z) in standZeilen.withIndex()) {
         fuss += SvgText(listOf(SvgZeile(z, x0, fy + hSize)), hSize, 400, r.farbGrau, klasse = "stand")
         if (i == 0) fuss += SvgText(listOf(SvgZeile(r.marke, x1 - markeB, fy + hSize)), hSize, 600, r.farbGrau.copy(alpha = 0.8f), klasse = "tryfolio")
@@ -148,7 +148,7 @@ internal fun svgMitRahmen(n: SvgNetz, r: SvgRahmen): SvgNetz {
 }
 
 // Colors of the SVG exports: always light like the PDF and image exports (for sharing and printing), independent of the app's theme
-internal fun helleExportFarben() = ZFarben(
+internal fun lightExportColors() = ZFarben(
     text = Color(0xFF1F2937), flaeche = Color(0xFFF3F4F6), rand = Color(0xFF9CA3AF), grau = Color(0xFF6B7280),
     gutA = Color(0xFF16A34A), gutB = Color(0xFFD97706), gutC = Color(0xFFDC2626), start = Color(0xFF1D4ED8),
     knoten = Color(0xFFFFFFFF), aufStart = Color(0xFFFFFFFF), ring = Color(0xFFFFFFFF),

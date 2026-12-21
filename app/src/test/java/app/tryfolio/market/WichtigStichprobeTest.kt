@@ -9,12 +9,12 @@ import org.junit.Test
 // that partial words, everyday words or tickers could hit wrongly. The portfolio contains securities with everyday tickers.
 class WichtigStichprobeTest {
 
-    private val depot = Wichtig.depotBegriffe(
+    private val depot = Wichtig.portfolioSearchTerms(
         listOf("ServiceNow Inc", "Allstate Corp", "Caterpillar Inc", "KeyCorp", "Target Corp", "Block, Inc.", "Apple Inc.", "NVIDIA Corporation", "Gap Inc."),
         listOf("NOW", "ALL", "CAT", "KEY", "TGT", "XYZ", "AAPL", "NVDA", "GAP", "LOW", "FAST", "ARE"),
     )
 
-    private fun punkte(titel: String, her: String = "reuters.com") = Wichtig.bewerten(Rss.Eintrag(titel, "https://x.test/" + titel.hashCode(), 1L, herausgeber = her), depot)
+    private fun pointsOf(titel: String, her: String = "reuters.com") = Wichtig.assess(Rss.Eintrag(titel, "https://x.test/" + titel.hashCode(), 1L, herausgeber = her), depot)
 
     private val wichtigEn = listOf(
         "Fed cuts interest rates by a quarter point as inflation cools",
@@ -125,54 +125,54 @@ class WichtigStichprobeTest {
     )
 
     @Test(timeout = 20_000)
-    fun stichprobeHatDieVorgabe() {
+    fun sampleHasTheSpecifiedSize() {
         assertTrue(wichtigEn.size >= 20 && nichtWichtigEn.size >= 20 && wichtigEn.size + nichtWichtigEn.size >= 40)
         assertTrue(wichtigDe.size >= 20 && nichtWichtigDe.size >= 20 && wichtigDe.size + nichtWichtigDe.size >= 40)
     }
 
     @Test(timeout = 20_000)
-    fun englischeSchlagzeilen() {
-        val falsch = wichtigEn.filter { punkte(it).punkte < Wichtig.SCHWELLE }.map { "fehlt: $it " + punkte(it) } +
-            nichtWichtigEn.filter { punkte(it).punkte >= Wichtig.SCHWELLE }.map { "zu viel: $it " + punkte(it) }
+    fun englishHeadlines() {
+        val falsch = wichtigEn.filter { pointsOf(it).punkte < Wichtig.SCHWELLE }.map { "fehlt: $it " + pointsOf(it) } +
+            nichtWichtigEn.filter { pointsOf(it).punkte >= Wichtig.SCHWELLE }.map { "zu viel: $it " + pointsOf(it) }
         assertEquals(emptyList<String>(), falsch)
     }
 
     @Test(timeout = 20_000)
-    fun deutscheSchlagzeilen() {
-        val falsch = wichtigDe.filter { punkte(it, "tagesschau.de").punkte < Wichtig.SCHWELLE }.map { "fehlt: $it " + punkte(it, "tagesschau.de") } +
-            nichtWichtigDe.filter { punkte(it, "tagesschau.de").punkte >= Wichtig.SCHWELLE }.map { "zu viel: $it " + punkte(it, "tagesschau.de") }
+    fun germanHeadlines() {
+        val falsch = wichtigDe.filter { pointsOf(it, "tagesschau.de").punkte < Wichtig.SCHWELLE }.map { "fehlt: $it " + pointsOf(it, "tagesschau.de") } +
+            nichtWichtigDe.filter { pointsOf(it, "tagesschau.de").punkte >= Wichtig.SCHWELLE }.map { "zu viel: $it " + pointsOf(it, "tagesschau.de") }
         assertEquals(emptyList<String>(), falsch)
     }
 
     @Test(timeout = 20_000)
-    fun kuerzelNurMitGrossschreibungOderKurszeichen() {
+    fun tickersOnlyWithCapitalsOrCashtag() {
         assertTrue("\$NOW" in depot && "\$AAPL" in depot)
-        assertFalse(Wichtig.trifft("All tariffs will rise", "\$ALL"))
-        assertFalse(Wichtig.trifft("It is now or never", "\$NOW"))
-        assertFalse(Wichtig.trifft("ALL tariffs will rise", "\$ALL"))
-        assertTrue(Wichtig.trifft("Allstate (NYSE: ALL) beats estimates", "\$ALL"))
-        assertTrue(Wichtig.trifft("\$NOW jumps after earnings", "\$NOW"))
-        assertTrue(Wichtig.trifft("ServiceNow (NOW) raises outlook", "\$NOW"))
+        assertFalse(Wichtig.isWordMatch("All tariffs will rise", "\$ALL"))
+        assertFalse(Wichtig.isWordMatch("It is now or never", "\$NOW"))
+        assertFalse(Wichtig.isWordMatch("ALL tariffs will rise", "\$ALL"))
+        assertTrue(Wichtig.isWordMatch("Allstate (NYSE: ALL) beats estimates", "\$ALL"))
+        assertTrue(Wichtig.isWordMatch("\$NOW jumps after earnings", "\$NOW"))
+        assertTrue(Wichtig.isWordMatch("ServiceNow (NOW) raises outlook", "\$NOW"))
         // Not an everyday word: capital letters are enough, lower case is not
-        assertTrue(Wichtig.trifft("NVDA jumps 5%", "\$NVDA"))
-        assertFalse(Wichtig.trifft("nvda jumps 5%", "\$NVDA"))
-        assertFalse(Wichtig.trifft("Nvidia jumps 5%", "\$NVDA"))
-        assertTrue(Wichtig.trifft("Nvidia jumps 5%", "NVIDIA"))
+        assertTrue(Wichtig.isWordMatch("NVDA jumps 5%", "\$NVDA"))
+        assertFalse(Wichtig.isWordMatch("nvda jumps 5%", "\$NVDA"))
+        assertFalse(Wichtig.isWordMatch("Nvidia jumps 5%", "\$NVDA"))
+        assertTrue(Wichtig.isWordMatch("Nvidia jumps 5%", "NVIDIA"))
     }
 
     @Test(timeout = 20_000)
-    fun namenAusAlltagswoertern() {
-        assertFalse(Wichtig.trifft("Target date funds lose appeal", "Target"))
-        assertFalse(Wichtig.trifft("The target price is unchanged", "Target"))
-        assertTrue(Wichtig.trifft("Target shares fall after weak results", "Target"))
-        assertFalse(Wichtig.trifft("target shares fall", "Target"))
-        assertTrue(Wichtig.trifft("Apple harvest hit by frost", "Apple"))
+    fun namesFromEverydayWords() {
+        assertFalse(Wichtig.isWordMatch("Target date funds lose appeal", "Target"))
+        assertFalse(Wichtig.isWordMatch("The target price is unchanged", "Target"))
+        assertTrue(Wichtig.isWordMatch("Target shares fall after weak results", "Target"))
+        assertFalse(Wichtig.isWordMatch("target shares fall", "Target"))
+        assertTrue(Wichtig.isWordMatch("Apple harvest hit by frost", "Apple"))
     }
 
     @Test(timeout = 20_000)
-    fun alltagskuerzelGebenKeinenDepotZuschlag() {
-        val b = punkte("All tariffs on steel to take effect Friday, White House says")
+    fun everydayTickersGiveNoPortfolioBonus() {
+        val b = pointsOf("All tariffs on steel to take effect Friday, White House says")
         assertFalse("im Depot" in b.gruende)
-        assertTrue("im Depot" in punkte("Caterpillar jumps as Fed cuts rates").gruende)
+        assertTrue("im Depot" in pointsOf("Caterpillar jumps as Fed cuts rates").gruende)
     }
 }

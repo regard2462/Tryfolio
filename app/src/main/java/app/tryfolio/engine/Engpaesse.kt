@@ -66,7 +66,7 @@ object Engpaesse {
     )
 
     private val NACH_ID = STELLEN.associateBy { it.id }
-    fun stelle(id: String): Stelle? = NACH_ID[id]
+    fun placeOf(id: String): Stelle? = NACH_ID[id]
 
     // One day of a chokepoint: day since 1970, all ships, tankers, container ships
     @Serializable
@@ -80,25 +80,25 @@ object Engpaesse {
     // answers with „Too many requests“ (rate limit per minute for all users).
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
-    private fun adresse(wo: String, sortiert: Boolean): String =
+    private fun addressFrom(wo: String, sortiert: Boolean): String =
         DIENST + "?where=" + enc(wo) + "&outFields=" + enc("portid,date,n_total,n_tanker,n_container") +
             (if (sortiert) "&orderByFields=" + enc("date DESC") else "") + "&returnGeometry=false&cacheHint=true&f=json"
 
     // Last days of all chokepoints (returns the most recent day)
-    fun adresseNeu(heute: LocalDate): String = adresse("date >= '" + heute.minusDays(21) + "'", true)
+    fun latestUrl(heute: LocalDate): String = addressFrom("date >= '" + heute.minusDays(21) + "'", true)
 
     // Previous-year window around the day `letzter` (days since 1970)
-    fun adresseVorjahr(letzter: Int): String {
+    fun previousYearUrl(letzter: Int): String {
         val mitte = LocalDate.ofEpochDay(letzter.toLong()).minusDays(365)
-        return adresse("date >= '" + mitte.minusDays(VORJAHR_HALB.toLong()) + "' AND date <= '" + mitte.plusDays(VORJAHR_HALB.toLong()) + "'", false)
+        return addressFrom("date >= '" + mitte.minusDays(VORJAHR_HALB.toLong()) + "' AND date <= '" + mitte.plusDays(VORJAHR_HALB.toLong()) + "'", false)
     }
 
     // One year of a chokepoint
-    fun adresseVerlauf(id: String, heute: LocalDate): String =
-        adresse("portid = '" + id.replace("'", "") + "' AND date >= '" + heute.minusDays(VERLAUF_TAGE.toLong()) + "'", false)
+    fun historyUrl(id: String, heute: LocalDate): String =
+        addressFrom("portid = '" + id.replace("'", "") + "' AND date >= '" + heute.minusDays(VERLAUF_TAGE.toLong()) + "'", false)
 
     // Response of the service. null on errors (the message „Too many requests“ is also inside an object „error“).
-    fun lesen(text: String): List<Zeile>? = runCatching {
+    fun readFrom(text: String): List<Zeile>? = runCatching {
         val w = Laenderrisiken.json.parseToJsonElement(text).jsonObject
         if ("error" in w) return null
         val liste = w["features"] as? JsonArray ?: return null
@@ -124,28 +124,28 @@ object Engpaesse {
     @Serializable
     class Uebersicht(val abgerufen: Long, val tag: Int, val lage: Map<String, Lage>)
 
-    private fun mittel(tage: List<Tag>, von: Int, bis: Int, mind: Int, f: (Tag) -> Int): Double? {
+    private fun meanOf(tage: List<Tag>, von: Int, bis: Int, mind: Int, f: (Tag) -> Int): Double? {
         val x = tage.filter { it.t in von..bis }
         return if (x.size < mind) null else x.sumOf { f(it) }.toDouble() / x.size
     }
 
     // Situation of a chokepoint from its days (ascending or not) as of the reference day `letzter`
-    fun lage(tage: List<Tag>, letzter: Int): Lage? {
+    fun situationOf(tage: List<Tag>, letzter: Int): Lage? {
         val von = letzter - TAGE + 1
-        val n = mittel(tage, von, letzter, TAGE - 3) { it.n } ?: return null
+        val n = meanOf(tage, von, letzter, TAGE - 3) { it.n } ?: return null
         val vl = letzter - 365
-        fun v(f: (Tag) -> Int) = mittel(tage, vl - VORJAHR_HALB, vl + VORJAHR_HALB, 14, f)
-        return Lage(n, mittel(tage, von, letzter, TAGE - 3) { it.k } ?: 0.0, mittel(tage, von, letzter, TAGE - 3) { it.c } ?: 0.0, v { it.n }, v { it.k }, v { it.c })
+        fun v(f: (Tag) -> Int) = meanOf(tage, vl - VORJAHR_HALB, vl + VORJAHR_HALB, 14, f)
+        return Lage(n, meanOf(tage, von, letzter, TAGE - 3) { it.k } ?: 0.0, meanOf(tage, von, letzter, TAGE - 3) { it.c } ?: 0.0, v { it.n }, v { it.k }, v { it.c })
     }
 
     // From request „neu“ (last days) and request „Vorjahr“ the situation of all chokepoints
-    fun uebersicht(neu: List<Zeile>, vorjahr: List<Zeile>?, jetzt: Long): Uebersicht? {
+    fun overviewOf(neu: List<Zeile>, vorjahr: List<Zeile>?, jetzt: Long): Uebersicht? {
         val letzter = neu.maxOfOrNull { it.tag.t } ?: return null
         val je = HashMap<String, MutableList<Tag>>()
         for (z in neu) je.getOrPut(z.id) { ArrayList() } += z.tag
         vorjahr?.forEach { z -> je.getOrPut(z.id) { ArrayList() } += z.tag }
         val aus = HashMap<String, Lage>()
-        for ((id, tage) in je) lage(tage, letzter)?.let { aus[id] = it }
+        for ((id, tage) in je) situationOf(tage, letzter)?.let { aus[id] = it }
         return if (aus.isEmpty()) null else Uebersicht(jetzt, letzter, aus)
     }
 
@@ -153,13 +153,13 @@ object Engpaesse {
     @Serializable
     class Verlauf(val abgerufen: Long, val tage: List<Tag>)
 
-    fun verlauf(zeilen: List<Zeile>, id: String, jetzt: Long): Verlauf? {
+    fun historyOf(zeilen: List<Zeile>, id: String, jetzt: Long): Verlauf? {
         val t = zeilen.filter { it.id == id }.map { it.tag }.distinctBy { it.t }.sortedBy { it.t }
         return if (t.size < 30) null else Verlauf(jetzt, t)
     }
 
     // Moving average over 7 days for the history line, at most `tage` last days: pairs (day, value).
-    fun glatt(tage: List<Tag>, tageZurueck: Int = 365): List<Pair<Int, Double>> {
+    fun smoothed(tage: List<Tag>, tageZurueck: Int = 365): List<Pair<Int, Double>> {
         if (tage.isEmpty()) return emptyList()
         val letzter = tage.last().t
         val aus = ArrayList<Pair<Int, Double>>()
@@ -179,14 +179,14 @@ object Engpaesse {
 
     // The chokepoint with the weakest development against the previous year. Only chokepoints with at least 10 transits per day
     // in the previous year: with few ships the average fluctuates too much.
-    fun schlechtester(u: Uebersicht): Pair<Stelle, Lage>? =
+    fun worstChokepoint(u: Uebersicht): Pair<Stelle, Lage>? =
         sortiert(u).firstOrNull { it.second.abw != null && (it.second.vn ?: 0.0) >= MIND_VORJAHR }
 
     // Disrupted chokepoints, strongest decline first: decline from STOERUNG_PROZENT with at least MIND_VORJAHR
     // transits per day in the previous year. One rule for situation, outlook and notifications.
-    fun gestoert(l: Lage): Boolean = (l.abw ?: 0.0) <= STOERUNG_PROZENT && (l.vn ?: 0.0) >= MIND_VORJAHR
+    fun isDisrupted(l: Lage): Boolean = (l.abw ?: 0.0) <= STOERUNG_PROZENT && (l.vn ?: 0.0) >= MIND_VORJAHR
 
-    fun gestoerte(u: Uebersicht): List<Pair<Stelle, Lage>> = sortiert(u).filter { gestoert(it.second) }
+    fun disruptedChokepoints(u: Uebersicht): List<Pair<Stelle, Lage>> = sortiert(u).filter { isDisrupted(it.second) }
 
     // From this deviation in percent (absolute) a chokepoint counts as notable in the overview
     const val AUFFAELLIG_PROZENT = 10.0
@@ -194,7 +194,7 @@ object Engpaesse {
     // The most notable chokepoints for the overview in the outlook: largest deviation against the previous year (decline as well as
     // increase), only with a previous-year value and at least MIND_VORJAHR transits per day. All from AUFFAELLIG_PROZENT are included,
     // at most `hoechstens`; if there are fewer than `mindestens`, the next largest deviations are filled in.
-    fun auffaellige(u: Uebersicht, hoechstens: Int = 5, mindestens: Int = 3): List<Pair<Stelle, Lage>> {
+    fun notableChokepoints(u: Uebersicht, hoechstens: Int = 5, mindestens: Int = 3): List<Pair<Stelle, Lage>> {
         val tauglich = STELLEN.mapNotNull { s -> u.lage[s.id]?.let { s to it } }
             .filter { (_, l) -> l.abw != null && (l.vn ?: 0.0) >= MIND_VORJAHR }
             .sortedByDescending { kotlin.math.abs(it.second.abw ?: 0.0) }

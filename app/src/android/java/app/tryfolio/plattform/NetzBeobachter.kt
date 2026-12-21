@@ -11,19 +11,19 @@ import app.tryfolio.market.NetzRueckkehr
 internal object NetzBeobachter {
     private var laeuft = false
 
-    @Synchronized fun starten(kontext: Context) {
+    @Synchronized fun startUp(kontext: Context) {
         if (laeuft) return
         val cm = kontext.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
         val ruf = object : ConnectivityManager.NetworkCallback() {
             override fun onLost(network: Network) {
                 // Another network may already be there: only when none is active any more does the outage apply
-                if (cm.activeNetwork == null) NetzRueckkehr.verloren()
+                if (cm.activeNetwork == null) NetzRueckkehr.markLost()
             }
 
-            override fun onUnavailable() { NetzRueckkehr.verloren() }
+            override fun onUnavailable() { NetzRueckkehr.markLost() }
 
             override fun onCapabilitiesChanged(network: Network, c: NetworkCapabilities) {
-                if (c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) && c.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) NetzRueckkehr.melden()
+                if (c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) && c.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) NetzRueckkehr.reportIt()
             }
         }
         laeuft = runCatching { cm.registerDefaultNetworkCallback(ruf) }.isSuccess

@@ -64,7 +64,7 @@ object Netz {
         val cik: String? = null, val lei: String? = null, val wikidata: String? = null,
         val domain: String? = null,
     ) {
-        fun anzeige(deutsch: Boolean): String = if (deutsch) name else nameEn ?: name
+        fun displayOf(deutsch: Boolean): String = if (deutsch) name else nameEn ?: name
 
         // Symbol for the security page (the first)
         val symbol: String? get() = symbole.firstOrNull()
@@ -75,8 +75,8 @@ object Netz {
 
     // name: German label, nameEn: English (curated sources); without nameEn NetzTexte translates the generated names
     class Quelle(val name: String, val url: String, val primaer: Boolean, val nameEn: String? = null) {
-        fun anzeige(deutsch: Boolean): String = if (deutsch) name else (nameEn ?: app.tryfolio.i18n.NetzTexte.quelleEnglisch(name))
-        fun anzeige(): String = anzeige(app.tryfolio.i18n.I18n.lang == app.tryfolio.data.Lang.DE)
+        fun displayOf(deutsch: Boolean): String = if (deutsch) name else (nameEn ?: app.tryfolio.i18n.NetzTexte.sourceInEnglish(name))
+        fun displayOf(): String = displayOf(app.tryfolio.i18n.I18n.lang == app.tryfolio.data.Lang.DE)
     }
 
     class Kante(
@@ -91,37 +91,37 @@ object Netz {
     ) {
         // Status; an overdue maintenance date (ablauf) does not turn an edge into a contract end, it stays visible (unchecked)
         @Suppress("UNUSED_PARAMETER")
-        fun statusAm(heute: String): Status = status
+        fun statusOn(heute: String): Status = status
 
         // The maintenance date of the entry has passed
-        fun ungeprueft(heute: String): Boolean = ablauf != null && ablauf < heute
+        fun isUnverified(heute: String): Boolean = ablauf != null && ablauf < heute
 
         // Still valid: neither ended nor expired nor withdrawn
-        fun aktiv(heute: String): Boolean = statusAm(heute).let { it != Status.BEENDET && it != Status.ZURUECKGEZOGEN }
+        fun activeOnes(heute: String): Boolean = statusOn(heute).let { it != Status.BEENDET && it != Status.ZURUECKGEZOGEN }
 
         // Key for the duplicate check; competition is undirected
-        fun paar(): Triple<String, String, Art> = if (art == Art.KONKURRIERT && von > nach) Triple(nach, von, art) else Triple(von, nach, art)
+        fun pairOf(): Triple<String, String, Art> = if (art == Art.KONKURRIERT && von > nach) Triple(nach, von, art) else Triple(von, nach, art)
 
         // Who pays whom (money, capital, license fee): for supply and license the buyer pays the supplier
-        fun zahler(): String = if (art == Art.LIEFERT || art == Art.LIZENZ) nach else von
-        fun empfaenger(): String = if (art == Art.LIEFERT || art == Art.LIZENZ) von else nach
+        fun payer(): String = if (art == Art.LIEFERT || art == Art.LIZENZ) nach else von
+        fun recipient(): String = if (art == Art.LIEFERT || art == Art.LIZENZ) von else nach
 
         // Supplier and buyer for business relationships, otherwise null
         val lieferant: String? get() = when (art) { Art.LIEFERT -> von; Art.KAUFT, Art.RECHENZENTRUM -> nach; else -> null }
         val abnehmer: String? get() = when (art) { Art.LIEFERT -> nach; Art.KAUFT, Art.RECHENZENTRUM -> von; else -> null }
 
-        fun andere(id: String): String = if (von == id) nach else von
+        fun oppositeEnd(id: String): String = if (von == id) nach else von
 
         // The same edge between other nodes (merged duplicates)
-        fun umgehaengt(neuVon: String, neuNach: String): Kante = Kante(
+        fun reattached(neuVon: String, neuNach: String): Kante = Kante(
             id, neuVon, neuNach, art, umfang, seit, bis, status, guete, quelle, weitere, stand, ablauf, hinweis, hinweisEn, bedingt, teil, schluessel,
             herkunft, rolle, programm, programmEn,
         )
     }
 
     // Normalized name for matching (roughly: legal form and single characters are dropped). Only for search terms and display,
-    // not for merging nodes (use nameVoll for that).
-    fun nameKern(s: String): String = app.tryfolio.market.SecBericht.nameKern(s)
+    // not for merging nodes (use fullCompanyName for that).
+    fun companyNameCore(s: String): String = app.tryfolio.market.SecBericht.companyNameCore(s)
 
     // Words that alone do not denote a company
     private val ALLGEMEIN = setOf(
@@ -133,12 +133,12 @@ object Netz {
 
     // Full normalized name: lowercase, "&" as "and", punctuation removed, legal form at the end removed, all words stay
     // (single letters too). Empty if only a general word remains ("Global", "Holdings").
-    // [0.80] Create patterns once: nameVoll runs thousands of times in the supplier matching, creating them per call cost
+    // [0.80] Create patterns once: fullCompanyName runs thousands of times in the supplier matching, creating them per call cost
     // noticeable CPU time and memory
     private val R_NICHT_WORT = Regex("[^\\p{L}\\p{N} ]")
     private val R_SPRACHPFAD = Regex("(?i)[a-z]{2}([-_][a-z]{2})?")
 
-    fun nameVoll(s: String): String {
+    fun fullCompanyName(s: String): String {
         val w = s.lowercase().replace("&", " and ").replace(R_NICHT_WORT, " ").split(' ').filter { it.isNotEmpty() }.toMutableList()
         while (w.size > 1 && w.last() in RECHTSFORM) w.removeAt(w.size - 1)
         if (w.isNotEmpty() && w.first() == "the") w.removeAt(0)
@@ -148,7 +148,7 @@ object Netz {
 
     // Link to a single document (filing, notification, report page, entry). Collection pages do not count: home pages without
     // a path, the company overview at EDGAR and search pages.
-    fun einzeldokument(url: String): Boolean {
+    fun isSingleDocument(url: String): Boolean {
         if (!url.startsWith("https://")) return false
         val rest = url.removePrefix("https://")
         val host = rest.substringBefore('/')
@@ -166,7 +166,7 @@ object Netz {
     }
 
     // Ticker without class suffix and spelling ("BRK.B" equals "BRK-B")
-    fun symbolSchluessel(s: String): String = s.trim().uppercase().replace('/', '-').replace(Regex("^([A-Z0-9]+)\\.([A-KM-Z])$"), "$1-$2")
+    fun symbolKey(s: String): String = s.trim().uppercase().replace('/', '-').replace(Regex("^([A-Z0-9]+)\\.([A-KM-Z])$"), "$1-$2")
 
     class Graph(val knoten: Map<String, Knoten>, val kanten: List<Kante>) {
         private val nachKnoten: Map<String, List<Kante>> by lazy {
@@ -176,46 +176,46 @@ object Netz {
         }
         private val nachSymbol: Map<String, Knoten> by lazy {
             val m = HashMap<String, Knoten>()
-            for (k in knoten.values) for (s in k.symbole) m.putIfAbsent(symbolSchluessel(s), k)
+            for (k in knoten.values) for (s in k.symbole) m.putIfAbsent(symbolKey(s), k)
             m
         }
         private val nachName: Map<String, Knoten> by lazy {
             val m = HashMap<String, Knoten>()
-            for (k in knoten.values) if (k.typ == Typ.FIRMA) nameVoll(k.name).takeIf { it.isNotEmpty() }?.let { m.putIfAbsent(it, k) }
+            for (k in knoten.values) if (k.typ == Typ.FIRMA) fullCompanyName(k.name).takeIf { it.isNotEmpty() }?.let { m.putIfAbsent(it, k) }
             m
         }
         // Like nachName, but also funds (foundations, trusts): for holders that are already in the network as funds from another source
         private val nachNameHalter: Map<String, Knoten> by lazy {
             val m = HashMap<String, Knoten>()
-            for (k in knoten.values) if (k.typ == Typ.FIRMA || k.typ == Typ.FONDS) nameVoll(k.name).takeIf { it.isNotEmpty() }?.let { m.putIfAbsent(it, k) }
+            for (k in knoten.values) if (k.typ == Typ.FIRMA || k.typ == Typ.FONDS) fullCompanyName(k.name).takeIf { it.isNotEmpty() }?.let { m.putIfAbsent(it, k) }
             m
         }
         private val nachCik: Map<String, Knoten> by lazy { knoten.values.filter { it.cik != null }.associateBy { it.cik!!.trimStart('0') } }
         private val nachLei: Map<String, Knoten> by lazy { knoten.values.filter { it.lei != null }.associateBy { it.lei!! } }
         private val nachWikidata: Map<String, Knoten> by lazy { knoten.values.filter { it.wikidata != null }.associateBy { it.wikidata!! } }
 
-        fun kanten(id: String): List<Kante> = nachKnoten[id].orEmpty()
+        fun edgesOf(id: String): List<Kante> = nachKnoten[id].orEmpty()
 
-        fun knotenFuerSymbol(symbol: String): Knoten? = nachSymbol[symbolSchluessel(symbol)]
+        fun nodeForSymbol(symbol: String): Knoten? = nachSymbol[symbolKey(symbol)]
 
         // Match first by identifiers (CIK, LEI, Wikidata, ticker), the name is the last step: full normalized name,
         // never a general word alone. Persons are never matched by name.
-        fun knotenFuerKennung(cik: String? = null, lei: String? = null, wikidata: String? = null, symbol: String? = null): Knoten? =
-            cik?.let { nachCik[it.trimStart('0')] } ?: lei?.let { nachLei[it] } ?: wikidata?.let { nachWikidata[it] } ?: symbol?.let { knotenFuerSymbol(it) }
+        fun nodeForIdentifier(cik: String? = null, lei: String? = null, wikidata: String? = null, symbol: String? = null): Knoten? =
+            cik?.let { nachCik[it.trimStart('0')] } ?: lei?.let { nachLei[it] } ?: wikidata?.let { nachWikidata[it] } ?: symbol?.let { nodeForSymbol(it) }
 
-        fun knotenFuerName(name: String): Knoten? = nameVoll(name).takeIf { it.isNotEmpty() }?.let { nachName[it] }
+        fun nodeForName(name: String): Knoten? = fullCompanyName(name).takeIf { it.isNotEmpty() }?.let { nachName[it] }
 
         // Company or fund with this name (holder), never persons
-        fun knotenFuerHalter(name: String): Knoten? = nameVoll(name).takeIf { it.isNotEmpty() }?.let { nachNameHalter[it] }
+        fun nodeForHolder(name: String): Knoten? = fullCompanyName(name).takeIf { it.isNotEmpty() }?.let { nachNameHalter[it] }
 
         // Suppliers, buyers and stakes, financing and licenses of a company
-        fun zulieferer(id: String): List<Kante> = kanten(id).filter { it.abnehmer == id }
-        fun abnehmer(id: String): List<Kante> = kanten(id).filter { it.lieferant == id }
-        fun kapital(id: String): List<Kante> =
-            kanten(id).filter { it.art.gruppe == Gruppe.BETEILIGUNG || it.art.gruppe == Gruppe.FINANZIERUNG || it.art == Art.LIZENZ }
-        fun wettbewerber(id: String): List<Kante> = kanten(id).filter { it.art == Art.KONKURRIERT }
-        fun mandate(id: String): List<Kante> = kanten(id).filter { it.art == Art.MANDAT }
-        fun staatsgeld(id: String): List<Kante> = kanten(id).filter { it.art == Art.STAAT_FINANZIERT }
+        fun supplierEdges(id: String): List<Kante> = edgesOf(id).filter { it.abnehmer == id }
+        fun customerEdges(id: String): List<Kante> = edgesOf(id).filter { it.lieferant == id }
+        fun capitalEdges(id: String): List<Kante> =
+            edgesOf(id).filter { it.art.gruppe == Gruppe.BETEILIGUNG || it.art.gruppe == Gruppe.FINANZIERUNG || it.art == Art.LIZENZ }
+        fun competitorEdges(id: String): List<Kante> = edgesOf(id).filter { it.art == Art.KONKURRIERT }
+        fun mandateStatements(id: String): List<Kante> = edgesOf(id).filter { it.art == Art.MANDAT }
+        fun stateMoneyStatements(id: String): List<Kante> = edgesOf(id).filter { it.art == Art.STAAT_FINANZIERT }
 
         // Adds nodes and edges; existing nodes and edges (by id) stay. A reported edge is missing if the curated
         // bundle already has the same type between the same nodes (the bundle names the source).
@@ -225,14 +225,14 @@ object Netz {
             // both hang on the same neighbor. Companies of the same name in other groups stay separate.
             val alias = HashMap<String, String>()
             val nameZuId = HashMap<String, String>()
-            for (n in k.values) if (n.typ == Typ.FIRMA && n.symbole.isEmpty()) nameVoll(n.name).takeIf { it.isNotEmpty() }?.let { nameZuId.putIfAbsent(it, n.id) }
-            fun nachbarn(id: String): Set<String> =
-                (kanten.asSequence() + neueKanten.asSequence()).filter { it.von == id || it.nach == id }.map { it.andere(id) }.toSet()
+            for (n in k.values) if (n.typ == Typ.FIRMA && n.symbole.isEmpty()) fullCompanyName(n.name).takeIf { it.isNotEmpty() }?.let { nameZuId.putIfAbsent(it, n.id) }
+            fun neighborsOf(id: String): Set<String> =
+                (kanten.asSequence() + neueKanten.asSequence()).filter { it.von == id || it.nach == id }.map { it.oppositeEnd(id) }.toSet()
             for (n in neueKnoten) {
                 if (k[n.id] == null && n.typ == Typ.FIRMA && n.symbole.isEmpty()) {
-                    val nv = nameVoll(n.name)
+                    val nv = fullCompanyName(n.name)
                     val gleich = nv.takeIf { it.isNotEmpty() }?.let { nameZuId[it] }
-                    if (gleich != null && gleich != n.id && nachbarn(n.id).intersect(nachbarn(gleich)).isNotEmpty()) {
+                    if (gleich != null && gleich != n.id && neighborsOf(n.id).intersect(neighborsOf(gleich)).isNotEmpty()) {
                         alias[n.id] = gleich
                         continue
                     }
@@ -240,30 +240,30 @@ object Netz {
                 }
                 val alt = k[n.id]
                 // Name in a foreign script (register): the Latin version of the same node replaces it
-                if (alt != null && Schrift.hatFremdschrift(alt.name) && !Schrift.hatFremdschrift(n.name)) {
+                if (alt != null && Schrift.hasForeignScript(alt.name) && !Schrift.hasForeignScript(n.name)) {
                     k[n.id] = Knoten(alt.id, alt.typ, n.name, alt.nameEn ?: n.nameEn, alt.symbole, alt.cik, alt.lei, alt.wikidata, alt.domain)
                 } else if (alt == null) k[n.id] = n
             }
             val ids = kanten.mapTo(HashSet()) { it.id }
-            val paare = kanten.filter { it.herkunft != Herkunft.GEMELDET }.mapTo(HashSet()) { it.paar() }
+            val paare = kanten.filter { it.herkunft != Herkunft.GEMELDET }.mapTo(HashSet()) { it.pairOf() }
             val neu = ArrayList(kanten)
             // Customers and suppliers per 10-K (supply chains) are missing if the same link already exists (such as a major customer with share)
-            val gesehen = kanten.mapTo(HashSet()) { it.paar() }
+            val gesehen = kanten.mapTo(HashSet()) { it.pairOf() }
             for (e0 in neueKanten) {
-                val e = if (e0.von in alias || e0.nach in alias) e0.umgehaengt(alias[e0.von] ?: e0.von, alias[e0.nach] ?: e0.nach) else e0
-                if (e !== e0 && (e.paar() in gesehen || e.von == e.nach)) continue
+                val e = if (e0.von in alias || e0.nach in alias) e0.reattached(alias[e0.von] ?: e0.von, alias[e0.nach] ?: e0.nach) else e0
+                if (e !== e0 && (e.pairOf() in gesehen || e.von == e.nach)) continue
                 if (e.von !in k || e.nach !in k) continue
                 if (!ids.add(e.id)) continue
-                if (e.herkunft == Herkunft.GEMELDET && e.paar() in paare) continue
-                if (e.id.startsWith(Lieferketten.PRAEFIX) && e.paar() in gesehen) continue
-                gesehen.add(e.paar())
+                if (e.herkunft == Herkunft.GEMELDET && e.pairOf() in paare) continue
+                if (e.id.startsWith(Lieferketten.PRAEFIX) && e.pairOf() in gesehen) continue
+                gesehen.add(e.pairOf())
                 neu.add(e)
             }
             return Graph(k, neu)
         }
 
         // Weight of an edge for the order when expanding: amount in USD, then quality
-        fun gewicht(e: Kante): Double = (e.umfang?.takeIf { it.einheit == Einheit.USD }?.wert ?: 0.0) + (3 - e.guete.ordinal) * 1.0
+        fun weightOf(e: Kante): Double = (e.umfang?.takeIf { it.einheit == Einheit.USD }?.wert ?: 0.0) + (3 - e.guete.ordinal) * 1.0
     }
 
     class Ergebnis(val graph: Graph, val stand: String, val probleme: List<String>)
@@ -274,27 +274,27 @@ object Netz {
     private val DOMAIN = Regex("^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$")
 
     private fun JsonObject.text(k: String): String? = (this[k] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
-    private fun JsonObject.zahl(k: String): Double? = (this[k] as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull
-    private fun JsonObject.wahr(k: String): Boolean = (this[k] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull == true
+    private fun JsonObject.numberFrom(k: String): Double? = (this[k] as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull
+    private fun JsonObject.isTrueValue(k: String): Boolean = (this[k] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull == true
 
-    private fun <T> Array<T>.finde(s: String?, schluessel: (T) -> String): T? = firstOrNull { schluessel(it) == s }
+    private fun <T> Array<T>.findMatch(s: String?, schluessel: (T) -> String): T? = firstOrNull { schluessel(it) == s }
 
     private fun quelle(o: JsonObject?): Quelle? {
         o ?: return null
         val name = o.text("name") ?: return null
         val url = o.text("url") ?: return null
-        return Quelle(name, url, o.wahr("primaer"), o.text("nameEn"))
+        return Quelle(name, url, o.isTrueValue("primaer"), o.text("nameEn"))
     }
 
     // Reads the bundle; null for broken JSON. Faulty nodes and edges are dropped and listed in probleme.
-    fun lesen(text: String, herkunft: Herkunft = Herkunft.GEPFLEGT): Ergebnis? = runCatching {
+    fun readFrom(text: String, herkunft: Herkunft = Herkunft.GEPFLEGT): Ergebnis? = runCatching {
         val o = json.parseToJsonElement(text) as? JsonObject ?: return null
         val probleme = ArrayList<String>()
         val knoten = LinkedHashMap<String, Knoten>()
         for (e in (o["knoten"] as? JsonArray).orEmpty()) {
             val n = e as? JsonObject ?: continue
             val id = n.text("id")
-            val typ = Typ.entries.toTypedArray().finde(n.text("typ")) { it.schluessel }
+            val typ = Typ.entries.toTypedArray().findMatch(n.text("typ")) { it.schluessel }
             val name = n.text("name")
             if (id == null || typ == null || name == null) { probleme += "Knoten ohne id, typ oder name: $id"; continue }
             if (id in knoten) { probleme += "Knoten doppelt: $id"; continue }
@@ -311,8 +311,8 @@ object Netz {
         for (e in (o["kanten"] as? JsonArray).orEmpty()) {
             val k = e as? JsonObject ?: continue
             val id = k.text("id") ?: "?"
-            val art = Art.entries.toTypedArray().finde(k.text("art")) { it.schluessel }
-            val status = Status.entries.toTypedArray().finde(k.text("status")) { it.schluessel }
+            val art = Art.entries.toTypedArray().findMatch(k.text("art")) { it.schluessel }
+            val status = Status.entries.toTypedArray().findMatch(k.text("status")) { it.schluessel }
             val guete = Guete.entries.firstOrNull { it.name == k.text("guete") }
             val von = k.text("von"); val nach = k.text("nach")
             val q = quelle(k["quelle"] as? JsonObject)
@@ -325,7 +325,7 @@ object Netz {
                 nach == null || nach !in knoten -> "nach unbekannt: $nach"
                 von == nach -> "von gleich nach"
                 q == null -> "Quelle fehlt"
-                !einzeldokument(q.url) -> "Link ist kein einzelnes Dokument: ${q.url}"
+                !isSingleDocument(q.url) -> "Link ist kein einzelnes Dokument: ${q.url}"
                 stand == null || !DATUM.matches(stand) -> "Stand ungueltig"
                 guete == Guete.A && !q.primaer -> "Guete A ohne Primaerquelle"
                 !ids.add(id) -> "Kante doppelt: $id"
@@ -333,15 +333,15 @@ object Netz {
             }
             if (fehler != null) { probleme += "Kante $id: $fehler"; continue }
             val u = (k["umfang"] as? JsonObject)?.let { uo ->
-                val w = uo.zahl("wert"); val ei = Einheit.entries.firstOrNull { it.name == uo.text("einheit") }
+                val w = uo.numberFrom("wert"); val ei = Einheit.entries.firstOrNull { it.name == uo.text("einheit") }
                 if (w == null || ei == null) { probleme += "Kante $id: Umfang ungueltig"; null }
-                else Umfang(w, ei, Bezug.entries.firstOrNull { it.name == uo.text("bezug") }, uo.wahr("hoechstens"))
+                else Umfang(w, ei, Bezug.entries.firstOrNull { it.name == uo.text("bezug") }, uo.isTrueValue("hoechstens"))
             }
             val ablauf = k.text("ablauf")?.takeIf { DATUM.matches(it) }
             kanten += Kante(
                 id, von!!, nach!!, art!!, u, k.text("seit"), k.text("bis"), status!!, guete!!, q!!,
                 (k["weitere"] as? JsonArray).orEmpty().mapNotNull { quelle(it as? JsonObject) }, stand!!, ablauf,
-                k.text("hinweis"), k.text("hinweisEn"), k.wahr("bedingt"), k.text("teil"), k.wahr("schluessel"), herkunft,
+                k.text("hinweis"), k.text("hinweisEn"), k.isTrueValue("bedingt"), k.text("teil"), k.isTrueValue("schluessel"), herkunft,
                 k.text("rolle"), k.text("programm"), k.text("programmEn"),
             )
         }
@@ -350,8 +350,8 @@ object Netz {
     }.getOrNull()
 
     // Built-in or verified downloaded bundle, read once per process
-    val buendel: Ergebnis? by lazy { runCatching { lesen(app.tryfolio.market.Daten.text(DATEI)) }.getOrNull() }
+    val buendel: Ergebnis? by lazy { runCatching { readFrom(app.tryfolio.market.Daten.text(DATEI)) }.getOrNull() }
 
     // The curated network (empty if the bundle is missing)
-    fun basis(): Graph = buendel?.graph ?: Graph(emptyMap(), emptyList())
+    fun basisOf(): Graph = buendel?.graph ?: Graph(emptyMap(), emptyList())
 }

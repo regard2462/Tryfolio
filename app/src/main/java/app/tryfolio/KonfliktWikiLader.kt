@@ -31,14 +31,14 @@ private val konfliktWikiFehlerAm = ConcurrentHashMap<String, Long>()
 private var konfliktWikiLetzterAbruf = 0L
 private const val KONFLIKT_WIKI_FEHLER_PAUSE_MS = 3_600_000L
 
-private fun AppState.konfliktWikiDatei(sprache: String): SichereDatei =
+private fun AppState.conflictWikiFile(sprache: String): SichereDatei =
     SichereDatei(File(File(store.ordner, "risiken").apply { mkdirs() }, "konflikte-wiki-$sprache.json"))
 
 // Immediately known stored state without I/O (for a stutter-free first build)
-internal fun AppState.konfliktWikiBekannt(deutsch: Boolean = settingsFlow.value.sprache == Lang.DE): KonfliktWiki.Stand? =
+internal fun AppState.knownConflictWiki(deutsch: Boolean = settingsFlow.value.sprache == Lang.DE): KonfliktWiki.Stand? =
     konfliktWikiStand[if (deutsch) "de" else "en"] ?: konfliktWikiStand["en"]
 
-private suspend fun abrufMitPause(api: MarketApi, url: String): String? {
+private suspend fun fetchWithPause(api: MarketApi, url: String): String? {
     val jetzt = System.currentTimeMillis()
     val warte = konfliktWikiLetzterAbruf + KonfliktWiki.PAUSE_MS - jetzt
     if (warte > 0) delay(warte)
@@ -47,14 +47,14 @@ private suspend fun abrufMitPause(api: MarketApi, url: String): String? {
         "User-Agent" to Browserkennung.windows(),
         "Accept" to "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
     )
-    return runCatching { api.anfrage(url, kopf, max = 4_000_000).takeIf { it.ok }?.text }
+    return runCatching { api.buildRequest(url, kopf, max = 4_000_000).takeIf { it.ok }?.text }
         .onFailure { if (it is CancellationException) throw it }
         .getOrNull()
 }
 
 // Loads the ongoing conflicts from Wikipedia (24 h cache). When offline/on error the last stored
 // state or null is returned; the existing UCDP view always stays untouched.
-internal suspend fun AppState.konfliktWikiLive(deutsch: Boolean = settingsFlow.value.sprache == Lang.DE): KonfliktWiki.Stand? {
+internal suspend fun AppState.liveConflictWiki(deutsch: Boolean = settingsFlow.value.sprache == Lang.DE): KonfliktWiki.Stand? {
     val sprache = if (deutsch) "de" else "en"
     val jetzt = System.currentTimeMillis()
     return konfliktWikiSperre.withLock {
@@ -62,9 +62,9 @@ internal suspend fun AppState.konfliktWikiLive(deutsch: Boolean = settingsFlow.v
         if (speicher != null && jetzt >= speicher.abgerufen && jetzt - speicher.abgerufen < KonfliktWiki.GUELTIG_MS) {
             return@withLock speicher
         }
-        val datei = konfliktWikiDatei(sprache)
+        val datei = conflictWikiFile(sprache)
         val alt = speicher ?: withContext(Dispatchers.IO) {
-            runCatching { datei.lesen().toString(Charsets.UTF_8) }.getOrNull()
+            runCatching { datei.readFrom().toString(Charsets.UTF_8) }.getOrNull()
         }?.let { text ->
             runCatching { konfliktWikiJson.decodeFromString(KonfliktWiki.Stand.serializer(), text) }.getOrNull()
         }
@@ -82,12 +82,12 @@ internal suspend fun AppState.konfliktWikiLive(deutsch: Boolean = settingsFlow.v
         // English is the most comprehensive structured list; with German first the de list, on gaps/error the en list (with a 2 s pause)
         var neu: KonfliktWiki.Stand? = null
         if (deutsch) {
-            val deHtml = abrufMitPause(api, KonfliktWiki.DE_LISTE_URL)
-            neu = deHtml?.let { withContext(Dispatchers.Default) { KonfliktWiki.parseSeite(it, "de", jetzt) } }
+            val deHtml = fetchWithPause(api, KonfliktWiki.DE_LISTE_URL)
+            neu = deHtml?.let { withContext(Dispatchers.Default) { KonfliktWiki.parseConflictPage(it, "de", jetzt) } }
         }
         if (neu == null || neu.eintraege.isEmpty()) {
-            val enHtml = abrufMitPause(api, KonfliktWiki.EN_LISTE_URL)
-            neu = enHtml?.let { withContext(Dispatchers.Default) { KonfliktWiki.parseSeite(it, "en", jetzt) } }
+            val enHtml = fetchWithPause(api, KonfliktWiki.EN_LISTE_URL)
+            neu = enHtml?.let { withContext(Dispatchers.Default) { KonfliktWiki.parseConflictPage(it, "en", jetzt) } }
         }
 
         if (neu == null || neu.eintraege.isEmpty()) {
@@ -96,7 +96,7 @@ internal suspend fun AppState.konfliktWikiLive(deutsch: Boolean = settingsFlow.v
         }
         konfliktWikiStand[sprache] = neu
         withContext(Dispatchers.IO) {
-            runCatching { datei.schreiben(konfliktWikiJson.encodeToString(KonfliktWiki.Stand.serializer(), neu).toByteArray(Charsets.UTF_8)) }
+            runCatching { datei.writeOut(konfliktWikiJson.encodeToString(KonfliktWiki.Stand.serializer(), neu).toByteArray(Charsets.UTF_8)) }
         }
         neu
     }
@@ -114,142 +114,142 @@ private const val KONFLIKT_ARTIKEL_FEHLER_PAUSE_MS = 600_000L
 @Volatile private var konfliktArtikelGelesen = false
 private var konfliktArtikelSuchen = 0
 
-private fun AppState.konfliktArtikelDatei(): SichereDatei =
+private fun AppState.conflictArticleFile(): SichereDatei =
     SichereDatei(File(File(store.ordner, "risiken").apply { mkdirs() }, "konflikte-artikel.json"))
 
-private suspend fun abstandHalten() {
+private suspend fun keepRequestSpacing() {
     val warte = konfliktWikiLetzterAbruf + KonfliktWiki.PAUSE_MS - System.currentTimeMillis()
     if (warte > 0) delay(warte)
     konfliktWikiLetzterAbruf = System.currentTimeMillis()
 }
 
-private suspend fun artikelPruefen(hole: suspend (String) -> String?, sprache: String, titel: String): KonfliktArtikel.Pruefung =
-    KonfliktArtikel.pruefung(sprache, hole(KonfliktArtikel.titelUrl(sprache, titel))?.let { KonfliktArtikel.parseSeiten(it) })
+private suspend fun checkArticle(hole: suspend (String) -> String?, sprache: String, titel: String): KonfliktArtikel.Pruefung =
+    KonfliktArtikel.qualityCheck(sprache, hole(KonfliktArtikel.articleTitleUrl(sprache, titel))?.let { KonfliktArtikel.parsePages(it) })
 
 // Curated conflicts: check the maintained titles at runtime, English only if the German one is missing
-private suspend fun kuratiertWaehlen(hole: suspend (String) -> String?, schluessel: String, deutsch: Boolean): KonfliktArtikel.Wahl {
-    val deTitel = KonfliktWiki.kuratiertDe(schluessel)
-    val enTitel = KonfliktWiki.kuratiertEn(schluessel)
-    suspend fun de() = if (deTitel == null) KonfliktArtikel.Pruefung(KonfliktArtikel.Stand.FEHLT) else artikelPruefen(hole, "de", deTitel)
-    suspend fun en() = if (enTitel == null) KonfliktArtikel.Pruefung(KonfliktArtikel.Stand.FEHLT) else artikelPruefen(hole, "en", enTitel)
+private suspend fun chooseCurated(hole: suspend (String) -> String?, schluessel: String, deutsch: Boolean): KonfliktArtikel.Wahl {
+    val deTitel = KonfliktWiki.curatedDe(schluessel)
+    val enTitel = KonfliktWiki.curatedEn(schluessel)
+    suspend fun de() = if (deTitel == null) KonfliktArtikel.Pruefung(KonfliktArtikel.Stand.FEHLT) else checkArticle(hole, "de", deTitel)
+    suspend fun en() = if (enTitel == null) KonfliktArtikel.Pruefung(KonfliktArtikel.Stand.FEHLT) else checkArticle(hole, "en", enTitel)
     val erste = if (deutsch) de() else en()
     val zweite = if (erste.stand == KonfliktArtikel.Stand.FEHLT) (if (deutsch) en() else de()) else null
-    return if (deutsch) KonfliktArtikel.waehle(true, erste, zweite) else KonfliktArtikel.waehle(false, zweite, erste)
+    return if (deutsch) KonfliktArtikel.chooseValue(true, erste, zweite) else KonfliktArtikel.chooseValue(false, zweite, erste)
 }
 
 // New conflicts: hit in the list (without search) or search in the English Wikipedia; the German article comes via the language link
-private suspend fun neuWaehlen(
+private suspend fun chooseNewArticle(
     hole: suspend (String) -> String?, schluessel: String, deutsch: Boolean, liste: List<KonfliktWiki.Eintrag>,
 ): KonfliktArtikel.Wahl {
-    val zerlegt = KonfliktArtikel.zerlege(schluessel)
+    val zerlegt = KonfliktArtikel.decomposeKey(schluessel)
     var sprache = ""
     var seite: KonfliktArtikel.Seite? = null
-    val eintrag = KonfliktArtikel.besterEintrag(schluessel, liste)
-    val eintragTitel = eintrag?.let { KonfliktArtikel.titelAusAdresse(it.url) }
+    val eintrag = KonfliktArtikel.bestConflictEntry(schluessel, liste)
+    val eintragTitel = eintrag?.let { KonfliktArtikel.titleFromUrl(it.url) }
     if (eintrag != null && eintragTitel != null) {
-        val antwort = hole(KonfliktArtikel.titelUrl(eintrag.sprache, eintragTitel)) ?: return KonfliktArtikel.Wahl(null, false)
-        val s = KonfliktArtikel.parseSeiten(antwort)?.firstOrNull() ?: return KonfliktArtikel.Wahl(null, false)
-        if (s.vorhanden && !s.mehrdeutig && KonfliktArtikel.bewerte(zerlegt, s.titel, s.auszug) != null) { sprache = eintrag.sprache; seite = s }
+        val antwort = hole(KonfliktArtikel.articleTitleUrl(eintrag.sprache, eintragTitel)) ?: return KonfliktArtikel.Wahl(null, false)
+        val s = KonfliktArtikel.parsePages(antwort)?.firstOrNull() ?: return KonfliktArtikel.Wahl(null, false)
+        if (s.vorhanden && !s.mehrdeutig && KonfliktArtikel.scoreArticleMatch(zerlegt, s.titel, s.auszug) != null) { sprache = eintrag.sprache; seite = s }
     }
     if (seite == null) {
-        for (q in KonfliktArtikel.suchbegriffe(schluessel)) {
+        for (q in KonfliktArtikel.searchTerms(schluessel)) {
             if (konfliktArtikelSuchen >= KonfliktArtikel.MAX_SUCHEN) return KonfliktArtikel.Wahl(null, false)
             konfliktArtikelSuchen++
-            val antwort = hole(KonfliktArtikel.suchUrl(q)) ?: return KonfliktArtikel.Wahl(null, false)
-            val treffer = KonfliktArtikel.parseSeiten(antwort) ?: return KonfliktArtikel.Wahl(null, false)
-            val b = KonfliktArtikel.besterTreffer(schluessel, treffer)
+            val antwort = hole(KonfliktArtikel.urlForSearch(q)) ?: return KonfliktArtikel.Wahl(null, false)
+            val treffer = KonfliktArtikel.parsePages(antwort) ?: return KonfliktArtikel.Wahl(null, false)
+            val b = KonfliktArtikel.bestPageMatch(schluessel, treffer)
             if (b != null) { sprache = "en"; seite = b; break }
         }
     }
     val gefunden = seite ?: return KonfliktArtikel.Wahl(null, true)
-    val eigener = KonfliktArtikel.Pruefung(KonfliktArtikel.Stand.DA, KonfliktArtikel.artikelAus(sprache, gefunden))
-    if (sprache == "de") return KonfliktArtikel.waehle(deutsch, eigener, null)
+    val eigener = KonfliktArtikel.Pruefung(KonfliktArtikel.Stand.DA, KonfliktArtikel.articleFrom(sprache, gefunden))
+    if (sprache == "de") return KonfliktArtikel.chooseValue(deutsch, eigener, null)
     val deP = if (!deutsch) null
-    else gefunden.deTitel?.let { artikelPruefen(hole, "de", it) } ?: KonfliktArtikel.Pruefung(KonfliktArtikel.Stand.FEHLT)
-    return KonfliktArtikel.waehle(deutsch, deP, eigener)
+    else gefunden.deTitel?.let { checkArticle(hole, "de", it) } ?: KonfliktArtikel.Pruefung(KonfliktArtikel.Stand.FEHLT)
+    return KonfliktArtikel.chooseValue(deutsch, deP, eigener)
 }
 
 // Confirmed article with introduction for a UCDP conflict ("SeiteA|SeiteB"); null without confirmation or response
-internal suspend fun AppState.konfliktArtikel(schluessel: String, deutsch: Boolean = settingsFlow.value.sprache == Lang.DE): KonfliktArtikel.Artikel? {
-    KonfliktArtikel.gemerkt(schluessel, deutsch)?.let { return it.artikel }
+internal suspend fun AppState.conflictArticle(schluessel: String, deutsch: Boolean = settingsFlow.value.sprache == Lang.DE): KonfliktArtikel.Artikel? {
+    KonfliktArtikel.remembered(schluessel, deutsch)?.let { return it.artikel }
     return konfliktWikiSperre.withLock {
-        KonfliktArtikel.gemerkt(schluessel, deutsch)?.let { return@withLock it.artikel }
+        KonfliktArtikel.remembered(schluessel, deutsch)?.let { return@withLock it.artikel }
         if (!konfliktArtikelGelesen) {
-            val text = withContext(Dispatchers.IO) { runCatching { konfliktArtikelDatei().lesen().toString(Charsets.UTF_8) }.getOrNull() }
-            text?.let { runCatching { konfliktWikiJson.decodeFromString(konfliktArtikelListe, it) }.getOrNull() }?.let { KonfliktArtikel.einlesen(it) }
+            val text = withContext(Dispatchers.IO) { runCatching { conflictArticleFile().readFrom().toString(Charsets.UTF_8) }.getOrNull() }
+            text?.let { runCatching { konfliktWikiJson.decodeFromString(konfliktArtikelListe, it) }.getOrNull() }?.let { KonfliktArtikel.readIn(it) }
             konfliktArtikelGelesen = true
-            KonfliktArtikel.gemerkt(schluessel, deutsch)?.let { return@withLock it.artikel }
+            KonfliktArtikel.remembered(schluessel, deutsch)?.let { return@withLock it.artikel }
         }
         val fehlerSchluessel = (if (deutsch) "de|" else "en|") + schluessel
         if (System.currentTimeMillis() - (konfliktArtikelFehlerAm[fehlerSchluessel] ?: 0L) < KONFLIKT_ARTIKEL_FEHLER_PAUSE_MS) return@withLock null
-        if (AbrufAblage.gesperrt(MarketApi.WIKI_SPERRE)) return@withLock null
+        if (AbrufAblage.isBlocked(MarketApi.WIKI_SPERRE)) return@withLock null
         val api = MarketApi()
         var gedrosselt = false
         val hole: suspend (String) -> String? = { url ->
-            if (gedrosselt || AbrufAblage.gesperrt(MarketApi.WIKI_SPERRE)) null
+            if (gedrosselt || AbrufAblage.isBlocked(MarketApi.WIKI_SPERRE)) null
             else {
-                abstandHalten()
-                api.wikiHolen(url) { gedrosselt = true }
+                keepRequestSpacing()
+                api.fetchWiki(url) { gedrosselt = true }
             }
         }
-        val liste = konfliktWikiBekannt(deutsch)?.eintraege.orEmpty()
+        val liste = knownConflictWiki(deutsch)?.eintraege.orEmpty()
         val wahl = runCatching {
-            if (KonfliktWiki.hatKuratiertenLink(schluessel)) kuratiertWaehlen(hole, schluessel, deutsch)
-            else neuWaehlen(hole, schluessel, deutsch, liste)
+            if (KonfliktWiki.hasCuratedLink(schluessel)) chooseCurated(hole, schluessel, deutsch)
+            else chooseNewArticle(hole, schluessel, deutsch, liste)
         }.onFailure { if (it is CancellationException) throw it }.getOrNull()
         if (wahl == null || !wahl.endgueltig) {
             konfliktArtikelFehlerAm[fehlerSchluessel] = System.currentTimeMillis()
             return@withLock wahl?.artikel
         }
-        KonfliktArtikel.merken(schluessel, deutsch, wahl.artikel)
-        val bytes = konfliktWikiJson.encodeToString(konfliktArtikelListe, KonfliktArtikel.momentaufnahme()).toByteArray(Charsets.UTF_8)
-        withContext(Dispatchers.IO) { runCatching { konfliktArtikelDatei().schreiben(bytes) } }
+        KonfliktArtikel.rememberIt(schluessel, deutsch, wahl.artikel)
+        val bytes = konfliktWikiJson.encodeToString(konfliktArtikelListe, KonfliktArtikel.cacheSnapshot()).toByteArray(Charsets.UTF_8)
+        withContext(Dispatchers.IO) { runCatching { conflictArticleFile().writeOut(bytes) } }
         wahl.artikel
     }
 }
 
 // Address for tapping "Artikel auf Wikipedia" outside the conflict sheet: confirmed article, otherwise the fixed link.
 // Curated conflicts open immediately; for new ones the search lasts at most 8 seconds.
-internal suspend fun AppState.konfliktLink(schluessel: String, deutsch: Boolean): String {
+internal suspend fun AppState.conflictLink(schluessel: String, deutsch: Boolean): String {
     val fest = KonfliktWiki.wikiLink(schluessel, deutsch)
-    KonfliktArtikel.gemerkt(schluessel, deutsch)?.let { return it.artikel?.url ?: fest }
-    if (KonfliktWiki.hatKuratiertenLink(schluessel)) return fest
-    return withTimeoutOrNull(8_000L) { konfliktArtikel(schluessel, deutsch) }?.url ?: fest
+    KonfliktArtikel.remembered(schluessel, deutsch)?.let { return it.artikel?.url ?: fest }
+    if (KonfliktWiki.hasCuratedLink(schluessel)) return fest
+    return withTimeoutOrNull(8_000L) { conflictArticle(schluessel, deutsch) }?.url ?: fest
 }
 
 // [0.88] Tap on a row of the list "Weitere Konflikte". A row of the German list without a German article (red link or text
 // without a link) gets the English article that the search in the English Wikipedia confirms (title names a conflict and all
 // distinguishing words of the row); otherwise the English search page. Everything else opens the row's address. Result 24 hours
 // on the device, without a response (no network, block) the row's address applies and nothing is remembered.
-internal suspend fun AppState.konfliktEintragLink(e: KonfliktWiki.Eintrag, listeUrl: String): String {
+internal suspend fun AppState.conflictEntryLink(e: KonfliktWiki.Eintrag, listeUrl: String): String {
     val fest = e.url.ifBlank { listeUrl }
-    if (!KonfliktWiki.ohneArtikelLink(e)) return fest
+    if (!KonfliktWiki.hasNoArticleLink(e)) return fest
     val schluessel = "liste|" + e.name
-    val suche = KonfliktWiki.englischeSuche(e.name)
-    KonfliktArtikel.gemerkt(schluessel, true)?.let { return it.artikel?.url ?: suche }
+    val suche = KonfliktWiki.englishSearchUrl(e.name)
+    KonfliktArtikel.remembered(schluessel, true)?.let { return it.artikel?.url ?: suche }
     return withTimeoutOrNull(15_000L) {
         konfliktWikiSperre.withLock {
-            KonfliktArtikel.gemerkt(schluessel, true)?.let { return@withLock it.artikel?.url ?: suche }
+            KonfliktArtikel.remembered(schluessel, true)?.let { return@withLock it.artikel?.url ?: suche }
             if (!konfliktArtikelGelesen) {
-                val text = withContext(Dispatchers.IO) { runCatching { konfliktArtikelDatei().lesen().toString(Charsets.UTF_8) }.getOrNull() }
-                text?.let { runCatching { konfliktWikiJson.decodeFromString(konfliktArtikelListe, it) }.getOrNull() }?.let { KonfliktArtikel.einlesen(it) }
+                val text = withContext(Dispatchers.IO) { runCatching { conflictArticleFile().readFrom().toString(Charsets.UTF_8) }.getOrNull() }
+                text?.let { runCatching { konfliktWikiJson.decodeFromString(konfliktArtikelListe, it) }.getOrNull() }?.let { KonfliktArtikel.readIn(it) }
                 konfliktArtikelGelesen = true
-                KonfliktArtikel.gemerkt(schluessel, true)?.let { return@withLock it.artikel?.url ?: suche }
+                KonfliktArtikel.remembered(schluessel, true)?.let { return@withLock it.artikel?.url ?: suche }
             }
-            if (AbrufAblage.gesperrt(MarketApi.WIKI_SPERRE)) return@withLock fest
+            if (AbrufAblage.isBlocked(MarketApi.WIKI_SPERRE)) return@withLock fest
             val api = MarketApi()
             var gedrosselt = false
             val hole: suspend (String) -> String? = { url ->
-                if (gedrosselt || AbrufAblage.gesperrt(MarketApi.WIKI_SPERRE)) null
+                if (gedrosselt || AbrufAblage.isBlocked(MarketApi.WIKI_SPERRE)) null
                 else {
-                    abstandHalten()
-                    api.wikiHolen(url) { gedrosselt = true }
+                    keepRequestSpacing()
+                    api.fetchWiki(url) { gedrosselt = true }
                 }
             }
             val wahl = runCatching {
-                app.tryfolio.market.WikiRueckfall.waehle(app.tryfolio.market.WikiRueckfall.reihe(true)) { l ->
+                app.tryfolio.market.WikiRueckfall.chooseValue(app.tryfolio.market.WikiRueckfall.seriesOf(true)) { l ->
                     if (l == "de") {
-                        val p = artikelPruefen(hole, "de", KonfliktArtikel.titelAusAdresse(e.url) ?: e.name)
+                        val p = checkArticle(hole, "de", KonfliktArtikel.titleFromUrl(e.url) ?: e.name)
                         when (p.stand) {
                             KonfliktArtikel.Stand.DA -> p.artikel?.let { app.tryfolio.market.WikiRueckfall.Versuch.da(it) } ?: app.tryfolio.market.WikiRueckfall.Versuch.fehlt
                             KonfliktArtikel.Stand.FEHLT -> app.tryfolio.market.WikiRueckfall.Versuch.fehlt
@@ -257,24 +257,24 @@ internal suspend fun AppState.konfliktEintragLink(e: KonfliktWiki.Eintrag, liste
                         }
                     } else {
                         // Without a distinguishing word (only "Konflikt") no search makes sense
-                        val seiten = if (KonfliktArtikel.kernListe(e.name).isEmpty()) emptyList()
-                        else hole(KonfliktArtikel.suchUrl(KonfliktArtikel.listenSuchbegriff(e.name)))?.let { KonfliktArtikel.parseSeiten(it) }
+                        val seiten = if (KonfliktArtikel.coreListWords(e.name).isEmpty()) emptyList()
+                        else hole(KonfliktArtikel.urlForSearch(KonfliktArtikel.listSearchTerm(e.name)))?.let { KonfliktArtikel.parsePages(it) }
                         if (seiten == null) app.tryfolio.market.WikiRueckfall.Versuch.unbekannt
-                        else KonfliktArtikel.besterListenTreffer(e.name, seiten)
-                            ?.let { app.tryfolio.market.WikiRueckfall.Versuch.da(KonfliktArtikel.artikelAus("en", it)) }
+                        else KonfliktArtikel.bestListMatch(e.name, seiten)
+                            ?.let { app.tryfolio.market.WikiRueckfall.Versuch.da(KonfliktArtikel.articleFrom("en", it)) }
                             ?: app.tryfolio.market.WikiRueckfall.Versuch.fehlt
                     }
                 }
             }.onFailure { if (it is CancellationException) throw it }.getOrNull()
             when (wahl) {
                 is app.tryfolio.market.WikiRueckfall.Wahl.Gefunden -> {
-                    KonfliktArtikel.merken(schluessel, true, wahl.wert)
-                    konfliktArtikelSichern()
+                    KonfliktArtikel.rememberIt(schluessel, true, wahl.wert)
+                    saveConflictArticles()
                     wahl.wert.url
                 }
                 is app.tryfolio.market.WikiRueckfall.Wahl.Nichts -> {
-                    KonfliktArtikel.merken(schluessel, true, null)
-                    konfliktArtikelSichern()
+                    KonfliktArtikel.rememberIt(schluessel, true, null)
+                    saveConflictArticles()
                     suche
                 }
                 else -> fest
@@ -283,7 +283,7 @@ internal suspend fun AppState.konfliktEintragLink(e: KonfliktWiki.Eintrag, liste
     } ?: fest
 }
 
-private suspend fun AppState.konfliktArtikelSichern() {
-    val bytes = konfliktWikiJson.encodeToString(konfliktArtikelListe, KonfliktArtikel.momentaufnahme()).toByteArray(Charsets.UTF_8)
-    withContext(Dispatchers.IO) { runCatching { konfliktArtikelDatei().schreiben(bytes) } }
+private suspend fun AppState.saveConflictArticles() {
+    val bytes = konfliktWikiJson.encodeToString(konfliktArtikelListe, KonfliktArtikel.cacheSnapshot()).toByteArray(Charsets.UTF_8)
+    withContext(Dispatchers.IO) { runCatching { conflictArticleFile().writeOut(bytes) } }
 }

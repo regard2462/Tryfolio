@@ -26,7 +26,7 @@ import app.tryfolio.engine.NewsInfoAuswahl
 import app.tryfolio.engine.NachrichtEinordnung
 import app.tryfolio.i18n.S
 import app.tryfolio.market.Rss
-import app.tryfolio.plattform.horizontalScrollMaus
+import app.tryfolio.plattform.horizontalMouseScroll
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.DayOfWeek
@@ -49,7 +49,7 @@ internal class MoverHinweise(val zahlen: Set<String>, val analyst: Set<String>) 
 // Results from the Nasdaq calendar (today and yesterday, on Mondays also Friday) and from headlines, analyst ratings
 // from the headlines of the last two days. The candidates' catalogue recognises named securities.
 @Composable
-internal fun rememberMoverHinweise(state: AppState, kandidaten: List<Pair<String, String>>): MoverHinweise {
+internal fun rememberMoverHints(state: AppState, kandidaten: List<Pair<String, String>>): MoverHinweise {
     val stand by state.news.stand.collectAsStateWithLifecycle()
     var kalender by remember { mutableStateOf<Set<String>>(emptySet()) }
     LaunchedEffect(Unit) {
@@ -58,9 +58,9 @@ internal fun rememberMoverHinweise(state: AppState, kandidaten: List<Pair<String
             add(heute); add(heute.minusDays(1))
             if (heute.dayOfWeek == DayOfWeek.MONDAY) add(heute.minusDays(3))
         }
-        kalender = runCatching { state.quartalszahlen(tage).values.filterNotNull().flatten().map { it.symbol }.toSet() }.getOrDefault(emptySet())
+        kalender = runCatching { state.quarterlyDates(tage).values.filterNotNull().flatten().map { it.symbol }.toSet() }.getOrDefault(emptySet())
     }
-    LaunchedEffect(Unit) { if (stand.eintraege.isEmpty()) runCatching { state.newsLaden() } }
+    LaunchedEffect(Unit) { if (stand.eintraege.isEmpty()) runCatching { state.loadNews() } }
     var aus by remember { mutableStateOf(MoverHinweise.LEER) }
     LaunchedEffect(stand.eintraege, kandidaten, kalender) {
         if (kandidaten.isEmpty()) { aus = MoverHinweise(kalender, emptySet()); return@LaunchedEffect }
@@ -70,11 +70,11 @@ internal fun rememberMoverHinweise(state: AppState, kandidaten: List<Pair<String
             val analyst = HashSet<String>()
             for (e in stand.eintraege) {
                 if (e.zeit in 1 until grenze) continue
-                val arten = NachrichtArt.arten(e.titel)
+                val arten = NachrichtArt.kindsOf(e.titel)
                 val z = NachrichtArt.Art.ZAHLEN in arten
                 val a = NachrichtArt.Art.ANALYST in arten
                 if (!z && !a) continue
-                for ((s, _) in NachrichtEinordnung.firmenIn(e.titel, kandidaten)) { if (z) zahlen += s; if (a) analyst += s }
+                for ((s, _) in NachrichtEinordnung.companiesIn(e.titel, kandidaten)) { if (z) zahlen += s; if (a) analyst += s }
             }
             MoverHinweise(zahlen, analyst)
         }
@@ -84,14 +84,14 @@ internal fun rememberMoverHinweise(state: AppState, kandidaten: List<Pair<String
 
 // Row of a mover: below it price and reason, on the right the change with RVOL.
 @Composable
-internal fun MoverZeile(state: AppState, e: MoverEintrag, hinweise: MoverHinweise, onOpen: (String) -> Unit) {
+internal fun MoverRow(state: AppState, e: MoverEintrag, hinweise: MoverHinweise, onOpen: (String) -> Unit) {
     // Below 0,1 there is no value (861: "0,0" for foreign listings with little trading)
     val rvol = MoverGrund.rvol(e.q)?.takeIf { it >= 0.1 }
-    val grund = MoverGrund.grund(e.q, e.symbol in hinweise.zahlen, e.symbol in hinweise.analyst)
+    val grund = MoverGrund.groundFor(e.q, e.symbol in hinweise.zahlen, e.symbol in hinweise.analyst)
     AssetRow(
         state = state, symbol = e.symbol, name = e.name,
-        subtitle = Fmt.quotePreis(e.q),
-        zusatz = listOfNotNull(app.tryfolio.sitzungsMarke(e.q).ifBlank { null }, rvol?.let { S.moverRvol(Fmt.num(it, 1)) }, grund?.let { S.moverGrund(it.ordinal) }).joinToString(PUNKT).ifBlank { null },
+        subtitle = Fmt.quotePriceText(e.q),
+        zusatz = listOfNotNull(app.tryfolio.sessionMarker(e.q).ifBlank { null }, rvol?.let { S.moverRvol(Fmt.num(it, 1)) }, grund?.let { S.moverReason(it.ordinal) }).joinToString(PUNKT).ifBlank { null },
         change = e.aenderung, changeText = Fmt.pct(abs(e.aenderung)),
         onClick = { onOpen(e.symbol) },
     )
@@ -109,8 +109,8 @@ internal fun rememberNewsInfos(eintraege: List<Rss.Eintrag>, extra: List<Rss.Ein
     val bekannt = remember { java.util.concurrent.ConcurrentHashMap<String, NewsInfo>() }
     LaunchedEffect(eintraege, extra) {
         aus = withContext(Dispatchers.Default) {
-            NewsInfoAuswahl.auswaehlen(eintraege, extra).associate { e ->
-                e.id to bekannt.getOrPut(e.id + "|" + e.titel) { NewsInfo(NachrichtArt.arten(e.titel), NachrichtEinordnung.firmenIn(e.titel, katalog).firstOrNull()?.first) }
+            NewsInfoAuswahl.selectItems(eintraege, extra).associate { e ->
+                e.id to bekannt.getOrPut(e.id + "|" + e.titel) { NewsInfo(NachrichtArt.kindsOf(e.titel), NachrichtEinordnung.companiesIn(e.titel, katalog).firstOrNull()?.first) }
             }
         }
     }
@@ -125,7 +125,7 @@ internal fun newsFilter(
     return liste.filter { e ->
         val i = infos[e.id]
         (art == null || (i != null && art in i.arten)) &&
-            (kursAb <= 0 || (i?.symbol?.let { s -> kurse[s]?.heutePct(System.currentTimeMillis())?.let { abs(it) >= kursAb } } == true))
+            (kursAb <= 0 || (i?.symbol?.let { s -> kurse[s]?.todayPct(System.currentTimeMillis())?.let { abs(it) >= kursAb } } == true))
     }
 }
 
@@ -133,7 +133,7 @@ internal val NEWS_KURS_AB = listOf(1, 2, 5)
 
 // Pills above the list: kind of headline and minimum move
 @Composable
-internal fun NewsArtenLeiste(
+internal fun NewsKindBar(
     art: NachrichtArt.Art?, kursAb: Int, onArt: (NachrichtArt.Art?) -> Unit, onKurs: (Int) -> Unit,
     // Theme filter (0.81): a pill before the kinds that opens a filter sheet; without onThema it is missing
     thema: app.tryfolio.engine.NewsThemen.Thema? = null, onThema: ((app.tryfolio.engine.NewsThemen.Thema?) -> Unit)? = null,
@@ -147,28 +147,28 @@ internal fun NewsArtenLeiste(
 ) {
     val rollen = rememberScrollState()
     Row(
-        Modifier.fillMaxWidth().horizontalScrollMaus(rollen).padding(horizontal = 20.dp, vertical = 4.dp),
+        Modifier.fillMaxWidth().horizontalMouseScroll(rollen).padding(horizontal = 20.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Chip(S.all, active = art == null && thema == null && branche == null && kat == null) { onArt(null); onThema?.invoke(null); onBranche?.invoke(null); onKat?.invoke(null) }
-        if (onKat != null) kategorien.forEach { k -> Chip(app.tryfolio.i18n.WichtigTexte.kat(app.tryfolio.i18n.I18n.lang == app.tryfolio.data.Lang.DE, k), active = kat == k) { onKat(if (kat == k) null else k) } }
-        if (onThema != null) NewsThemenPillen(themenListe ?: app.tryfolio.engine.NewsThemen.Thema.entries.filter { it != app.tryfolio.engine.NewsThemen.Thema.ANALYSEN }, thema, onThema)
-        if (onBranche != null) NewsBranchenPille(branche, brancheEintraege, onBranche, rollen)
-        NachrichtArt.Art.entries.forEach { a -> Chip(S.nwArt(a.ordinal), active = art == a) { onArt(if (art == a) null else a) } }
-        NEWS_KURS_AB.forEach { x -> Chip(S.nwKursAb(x), active = kursAb == x) { onKurs(if (kursAb == x) 0 else x) } }
+        if (onKat != null) kategorien.forEach { k -> Chip(app.tryfolio.i18n.WichtigTexte.categoryOf(app.tryfolio.i18n.I18n.lang == app.tryfolio.data.Lang.DE, k), active = kat == k) { onKat(if (kat == k) null else k) } }
+        if (onThema != null) NewsTopicPills(themenListe ?: app.tryfolio.engine.NewsThemen.Thema.entries.filter { it != app.tryfolio.engine.NewsThemen.Thema.ANALYSEN }, thema, onThema)
+        if (onBranche != null) NewsIndustryPill(branche, brancheEintraege, onBranche, rollen)
+        NachrichtArt.Art.entries.forEach { a -> Chip(S.nwKind(a.ordinal), active = art == a) { onArt(if (art == a) null else a) } }
+        NEWS_KURS_AB.forEach { x -> Chip(S.nwPriceFrom(x), active = kursAb == x) { onKurs(if (kursAb == x) 0 else x) } }
     }
 }
 
 // Row below the headline: kind, named stock and its price change
 @Composable
-internal fun NewsArtZeile(art: NachrichtArt.Art?, symbol: String?, aenderung: Double?, modifier: Modifier = Modifier) {
+internal fun NewsKindRow(art: NachrichtArt.Art?, symbol: String?, aenderung: Double?, modifier: Modifier = Modifier) {
     if (art == null && (symbol == null || aenderung == null)) return
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         val grau = MaterialTheme.colorScheme.onSurfaceVariant
-        if (art != null) Text(S.nwArt(art.ordinal), style = MaterialTheme.typography.labelSmall, color = grau, maxLines = 1, softWrap = false)
+        if (art != null) Text(S.nwKind(art.ordinal), style = MaterialTheme.typography.labelSmall, color = grau, maxLines = 1, softWrap = false)
         if (art != null && symbol != null && aenderung != null) Text(PUNKT, style = MaterialTheme.typography.labelSmall, color = grau, maxLines = 1, softWrap = false)
         // The name from the catalogue replaces numeric tickers (7203.T, 000660.KS); without a name the detail is dropped
-        val anzeige = symbol?.let { HeatmapBeschriftung.bezeichnung(it, app.tryfolio.market.Symbols.find(it)?.name, ohneEndung = false) }
+        val anzeige = symbol?.let { HeatmapBeschriftung.displayLabel(it, app.tryfolio.market.Symbols.find(it)?.name, ohneEndung = false) }
         if (anzeige != null && aenderung != null) {
             Text(anzeige + " ", style = MaterialTheme.typography.labelSmall, color = grau, maxLines = 1, softWrap = false)
             MetricValue(aenderung, Fmt.pct(abs(aenderung)), style = MaterialTheme.typography.labelSmall)
@@ -178,7 +178,7 @@ internal fun NewsArtZeile(art: NachrichtArt.Art?, symbol: String?, aenderung: Do
 
 // As-of date of the percentages in the lists of the biggest moves, if it is not today's trading day (0.86): small line below the heading
 @Composable
-internal fun BewegungenStandZeile(text: String) {
+internal fun MoversAsOfRow(text: String) {
     Text(
         text, Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,

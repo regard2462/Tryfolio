@@ -15,13 +15,13 @@ object IndikatorAllgemein {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    fun lesen(text: String): Datei? = runCatching { json.decodeFromString(Datei.serializer(), text) }.getOrNull()
+    fun readFrom(text: String): Datei? = runCatching { json.decodeFromString(Datei.serializer(), text) }.getOrNull()
 
-    fun schreiben(d: Datei): String = json.encodeToString(Datei.serializer(), d)
+    fun writeOut(d: Datei): String = json.encodeToString(Datei.serializer(), d)
 
     // Add up records per security into a general one: hits over all signals, comparison weighted by signals
     // (each security counts as much as the number of signals it contributes).
-    fun zusammenfassen(je: List<IndikatorTreffer.Bilanz>): Eintrag? {
+    fun summarize(je: List<IndikatorTreffer.Bilanz>): Eintrag? {
         val mit = je.filter { it.signale > 0 && it.vergleich != null }
         val signale = mit.sumOf { it.signale }
         if (signale == 0) return null

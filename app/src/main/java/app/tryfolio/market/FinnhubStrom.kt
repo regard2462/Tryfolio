@@ -10,7 +10,7 @@ import kotlin.math.abs
 // Live stream from Finnhub (WebSocket) with the person's own key. Here is only the computation core without network:
 // address, subscription selection, reading of the messages, throttling, reconnection pauses and feeding a trade
 // into a quote. According to the provider the key goes only as the address part ?token= to wss://ws.finnhub.io (the API
-// knows no headers) and must never appear in logs, errors or messages: mask text with maskieren() before every output.
+// knows no headers) and must never appear in logs, errors or messages: mask text with maskSeparators() before every output.
 object FinnhubStrom {
     const val ADRESSE = "wss://ws.finnhub.io"
 
@@ -35,13 +35,13 @@ object FinnhubStrom {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
     // Address with key; null if the key does not have the usual form (then no stream)
-    fun adresse(schluessel: String): String? {
+    fun addressFrom(schluessel: String): String? {
         val s = schluessel.trim()
         return if (SCHLUESSEL.matches(s)) "$ADRESSE?token=$s" else null
     }
 
     // Text without key and without token=...: for everything that is displayed, remembered or output
-    fun maskieren(text: String?, schluessel: String = ""): String {
+    fun maskSeparators(text: String?, schluessel: String = ""): String {
         var t = text ?: return ""
         val s = schluessel.trim()
         if (s.isNotEmpty()) t = t.replace(s, "***")
@@ -57,12 +57,12 @@ object FinnhubStrom {
     // Selection of the symbols: open page, then portfolio, then watchlist; only securities that the free plan delivers
     // (FinnhubKurse.abbilden), each provider symbol once, at most MAX_SYMBOLE. The order of the
     // input applies, with identical provider symbols all app symbols stay assigned.
-    fun auswaehlen(offen: List<String>, depot: List<String>, merkliste: List<String>, max: Int = MAX_SYMBOLE): Abos {
+    fun selectItems(offen: List<String>, depot: List<String>, merkliste: List<String>, max: Int = MAX_SYMBOLE): Abos {
         val anbieter = LinkedHashSet<String>()
         val zuordnung = LinkedHashMap<String, MutableList<String>>()
         for (k in offen.asReversed() + depot + merkliste) {
-            if (k.isBlank() || Symbols.istAnleihe(k)) continue
-            val a = FinnhubKurse.abbilden(k) ?: continue
+            if (k.isBlank() || Symbols.isBondSymbol(k)) continue
+            val a = FinnhubKurse.mapHoldings(k) ?: continue
             if (a.symbol !in anbieter) {
                 if (anbieter.size >= max) continue
                 anbieter += a.symbol
@@ -74,14 +74,14 @@ object FinnhubStrom {
     }
 
     // What to subscribe and unsubscribe when the state changes from alt to neu
-    fun abgleich(alt: Collection<String>, neu: Collection<String>): Pair<List<String>, List<String>> =
+    fun matchUp(alt: Collection<String>, neu: Collection<String>): Pair<List<String>, List<String>> =
         neu.filter { it !in alt } to alt.filter { it !in neu }
 
     private fun symbolText(typ: String, symbol: String): String =
         "{\"type\":\"$typ\",\"symbol\":${JsonPrimitive(symbol)}}"
 
-    fun abonnieren(symbol: String): String = symbolText("subscribe", symbol)
-    fun abbestellen(symbol: String): String = symbolText("unsubscribe", symbol)
+    fun subscribeMessage(symbol: String): String = symbolText("subscribe", symbol)
+    fun unsubscribeMessage(symbol: String): String = symbolText("unsubscribe", symbol)
 
     class Handel(val symbol: String, val preis: Double, val zeit: Long, val menge: Double)
 
@@ -89,19 +89,19 @@ object FinnhubStrom {
     // of the provider (masked on display)
     class Nachricht(val art: String, val handel: List<Handel> = emptyList(), val fehler: String? = null)
 
-    private fun JsonObject.zahl(k: String): Double? = (this[k] as? JsonPrimitive)?.content?.toDoubleOrNull()?.takeIf { it.isFinite() }
+    private fun JsonObject.numberFrom(k: String): Double? = (this[k] as? JsonPrimitive)?.content?.toDoubleOrNull()?.takeIf { it.isFinite() }
     private fun JsonObject.text(k: String): String? = (this[k] as? JsonPrimitive)?.takeIf { it.isString }?.content
 
     // {"type":"trade","data":[{"s":"AAPL","p":Preis,"t":ZeitMs,"v":Menge}]}; entries without price, time or symbol are dropped
-    fun lesen(text: String?): Nachricht {
+    fun readFrom(text: String?): Nachricht {
         val o = text?.let { runCatching { json.parseToJsonElement(it) as? JsonObject }.getOrNull() } ?: return Nachricht("andere")
         return when (val art = o.text("type")) {
             "trade" -> Nachricht("trade", ((o["data"] as? JsonArray) ?: JsonArray(emptyList())).mapNotNull { e ->
                 val d = e as? JsonObject ?: return@mapNotNull null
                 val s = d.text("s")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-                val p = d.zahl("p")?.takeIf { it > 0 } ?: return@mapNotNull null
-                val t = d.zahl("t")?.toLong()?.takeIf { it > 0 } ?: return@mapNotNull null
-                Handel(s, p, t, d.zahl("v") ?: 0.0)
+                val p = d.numberFrom("p")?.takeIf { it > 0 } ?: return@mapNotNull null
+                val t = d.numberFrom("t")?.toLong()?.takeIf { it > 0 } ?: return@mapNotNull null
+                Handel(s, p, t, d.numberFrom("v") ?: 0.0)
             })
             "ping" -> Nachricht("ping")
             "error" -> Nachricht("error", fehler = o.text("msg"))
@@ -110,21 +110,21 @@ object FinnhubStrom {
     }
 
     // Pause before attempt number versuch (0 = first retry): 2, 5, 15, 60 seconds, then it stays at 60
-    fun pauseMs(versuch: Int): Long = PAUSEN_MS[versuch.coerceIn(0, PAUSEN_MS.size - 1)]
+    fun pauseMillisFor(versuch: Int): Long = PAUSEN_MS[versuch.coerceIn(0, PAUSEN_MS.size - 1)]
 
     // Status after which there is no retry: key rejected (401, 403) or limit (429)
-    fun aufgeben(status: Int?): Boolean = status == 401 || status == 403 || status == 429
+    fun shouldGiveUp(status: Int?): Boolean = status == 401 || status == 403 || status == 429
 
     // Message for the page Zugaenge for the status; null if the status is not a task
-    fun meldung(status: Int?): String? = when (status) {
+    fun messageOf(status: Int?): String? = when (status) {
         401, 403 -> NewsRepository.SCHLUESSEL
         429 -> NewsRepository.LIMIT
         else -> null
     }
 
     // Should the connection be up? Key present, app in front, at least one suitable symbol visible
-    fun soll(schluessel: String, vordergrund: Boolean, abos: Abos): Boolean =
-        vordergrund && !abos.leer && adresse(schluessel) != null
+    fun isWanted(schluessel: String, vordergrund: Boolean, abos: Abos): Boolean =
+        vordergrund && !abos.leer && addressFrom(schluessel) != null
 
     // Only the latest trade per symbol, at most once per DROSSEL_MS to the UI: ein(...) collects, ab(jetzt)
     // hands out what is due after the pause. A trade that arrives during the pause waits for the next round.
@@ -132,7 +132,7 @@ object FinnhubStrom {
         private val offen = LinkedHashMap<String, Handel>()
         private val zuletzt = HashMap<String, Long>()
 
-        @Synchronized fun ein(h: Handel) {
+        @Synchronized fun turnOn(h: Handel) {
             val alt = offen[h.symbol]
             if (alt == null || h.zeit >= alt.zeit) offen[h.symbol] = h
         }
@@ -143,13 +143,13 @@ object FinnhubStrom {
             return faellig
         }
 
-        @Synchronized fun leeren() { offen.clear(); zuletzt.clear() }
+        @Synchronized fun clearAll() { offen.clear(); zuletzt.clear() }
     }
 
     // Quote with the price of a trade (in dollars or USDT) and its time; daily values stay. null if the trade
     // does not apply: not a dollar or crypto-euro quote, not newer than the quote, unknown dollar rate or outlier.
     // usdJeEuro: dollars per euro. The quote in euros is computed with the same dollar rate as with the HTTP fetches.
-    fun anwenden(q: Quote, preis: Double, zeitMs: Long, jetzt: Long, usdJeEuro: Double, krypto: Boolean): Quote? {
+    fun applyTo(q: Quote, preis: Double, zeitMs: Long, jetzt: Long, usdJeEuro: Double, krypto: Boolean): Quote? {
         if (!preis.isFinite() || preis <= 0 || zeitMs <= 0 || zeitMs <= q.marketTime) return null
         if (!usdJeEuro.isFinite() || usdJeEuro <= 0) return null
         val nativ: Double
@@ -165,7 +165,7 @@ object FinnhubStrom {
 
     // If an HTTP quote arrives while the stream has a newer price, price and time of the stream stay and the
     // daily values come from the HTTP state; otherwise the HTTP quote applies.
-    fun mischen(strom: Quote?, http: Quote): Quote {
+    fun blendColors(strom: Quote?, http: Quote): Quote {
         if (strom == null || strom.marketTime <= http.marketTime) return http
         return http.copy(price = strom.price, nativePrice = strom.nativePrice, marketTime = strom.marketTime, secondaryExchange = strom.secondaryExchange)
     }

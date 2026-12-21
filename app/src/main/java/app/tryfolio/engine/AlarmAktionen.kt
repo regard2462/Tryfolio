@@ -13,10 +13,10 @@ object AlarmAktionen {
     // Identifier of the radar (not an alert of the user, only a notification)
     const val RADAR = "RADAR"
 
-    fun neueMarke(marke: Double, ueber: Boolean): Double = if (ueber) marke * (1 + SCHRITT) else marke * (1 - SCHRITT)
+    fun newAlertLevel(marke: Double, ueber: Boolean): Double = if (ueber) marke * (1 + SCHRITT) else marke * (1 - SCHRITT)
 
     // Kind in the sense of the bell for the booking of a notification; null = no actions
-    fun artZuTag(tag: String): String? = when (tag) {
+    fun kindForTag(tag: String): String? = when (tag) {
         "ALERT_ABOVE", "ALERT_BELOW" -> Wertglocke.MARKE
         "ALERT_MOVE" -> Wertglocke.BEWEGUNG
         "ALERT_SIGMA" -> Alarmarten.SIGMA
@@ -29,7 +29,7 @@ object AlarmAktionen {
 
     // Which actions the notification offers (Android shows at most three): a reported price alert is used up and is
     // rearmed; radar notifications have no alert to pause.
-    fun aktionen(art: String?): List<Aktion> = when (art) {
+    fun alertActions(art: String?): List<Aktion> = when (art) {
         null -> emptyList()
         Wertglocke.MARKE -> listOf(Aktion.SCHARF, Aktion.STUMM)
         RADAR -> listOf(Aktion.ZURUECK, Aktion.STUMM)
@@ -37,15 +37,15 @@ object AlarmAktionen {
     }
 
     // Pause or rearm the alerts of a kind of a security
-    fun pausieren(alarme: List<PriceAlert>, symbol: String, art: String, pause: Boolean): List<PriceAlert> =
-        alarme.map { if (it.symbol == symbol && Wertglocke.artVon(it) == art && it.pausiert != pause) it.copy(pausiert = pause) else it }
+    fun pauseAlerts(alarme: List<PriceAlert>, symbol: String, art: String, pause: Boolean): List<PriceAlert> =
+        alarme.map { if (it.symbol == symbol && Wertglocke.kindOf(it) == art && it.pausiert != pause) it.copy(pausiert = pause) else it }
 
     // Whether the alert is silent now: paused, or the security is snoozed or muted
-    fun schweigt(a: PriceAlert, e: AlarmEinstellung, jetzt: Long): Boolean = a.pausiert || e.ruht(a.symbol, jetzt)
+    fun isSilenced(a: PriceAlert, e: AlarmEinstellung, jetzt: Long): Boolean = a.pausiert || e.isResting(a.symbol, jetzt)
 
     // „Zeitkritisch“ applies to all alerts of a security
-    fun zeitkritisch(alarme: List<PriceAlert>, symbol: String): Boolean = alarme.any { it.symbol == symbol && it.zeitkritisch }
+    fun isTimeCritical(alarme: List<PriceAlert>, symbol: String): Boolean = alarme.any { it.symbol == symbol && it.zeitkritisch }
 
-    fun zeitkritischSetzen(alarme: List<PriceAlert>, symbol: String, an: Boolean): List<PriceAlert> =
+    fun setTimeCritical(alarme: List<PriceAlert>, symbol: String, an: Boolean): List<PriceAlert> =
         alarme.map { if (it.symbol == symbol && it.zeitkritisch != an) it.copy(zeitkritisch = an) else it }
 }

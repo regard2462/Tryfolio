@@ -10,5 +10,5 @@ internal object HandelSpiegelTexte {
 
     fun text(deutsch: Boolean): String = if (deutsch) DE else EN
 
-    fun hinweis(): String = text(I18n.lang == Lang.DE)
+    fun noteFor(): String = text(I18n.lang == Lang.DE)
 }

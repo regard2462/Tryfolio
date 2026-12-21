@@ -6,7 +6,7 @@ object MitarbeiterAnsicht {
     // Series with the current value (Yahoo, from the last annual report) and its year. If the series is older, the
     // value is added as last bar; if there is already another value for the same year, the current one applies, so that the row
     // above does not differ from the chart. If the series is newer or the year is missing, it stays unchanged.
-    fun mitAktuell(reihe: List<MitarbeiterReihe.Punkt>, aktuell: Long, jahr: Int?): List<MitarbeiterReihe.Punkt> {
+    fun withCurrent(reihe: List<MitarbeiterReihe.Punkt>, aktuell: Long, jahr: Int?): List<MitarbeiterReihe.Punkt> {
         if (aktuell <= 0 || jahr == null || reihe.isEmpty()) return reihe
         val letzte = reihe.last()
         return when {
@@ -17,7 +17,7 @@ object MitarbeiterAnsicht {
     }
 
     // Change from the first to the last value in percent; null without two values or with zero at the start
-    fun veraenderung(reihe: List<MitarbeiterReihe.Punkt>): Double? {
+    fun changeBetween(reihe: List<MitarbeiterReihe.Punkt>): Double? {
         if (reihe.size < 2) return null
         val erste = reihe.first().anzahl
         if (erste <= 0) return null
@@ -28,23 +28,23 @@ object MitarbeiterAnsicht {
     const val MAX_JAHRE = 15
 
     // Shorten the series to the last MAX_JAHRE years, counted from the latest year
-    fun letzte(reihe: List<MitarbeiterReihe.Punkt>): List<MitarbeiterReihe.Punkt> {
+    fun lastOne(reihe: List<MitarbeiterReihe.Punkt>): List<MitarbeiterReihe.Punkt> {
         if (reihe.isEmpty()) return reihe
         val grenze = reihe.maxOf { it.jahr } - MAX_JAHRE
         return reihe.filter { it.jahr > grenze }
     }
 
     // Slots on the year axis: one slot per year from the first to the last year
-    fun plaetze(reihe: List<MitarbeiterReihe.Punkt>): Int =
+    fun indexPlacements(reihe: List<MitarbeiterReihe.Punkt>): Int =
         if (reihe.isEmpty()) 0 else reihe.maxOf { it.jahr } - reihe.minOf { it.jahr } + 1
 
     // Slot (from 0) of a year on the axis
-    fun platz(reihe: List<MitarbeiterReihe.Punkt>, jahr: Int): Int = jahr - reihe.minOf { it.jahr }
+    fun placeFor(reihe: List<MitarbeiterReihe.Punkt>, jahr: Int): Int = jahr - reihe.minOf { it.jahr }
 
     // Slots under which a year number is shown: always the first and last, in between at even spacing as
     // many that numbers and neighbors do not touch (distance of centers at least markenBreite plus clearance).
     // Counted from the first slot; a slot too close to the last one is dropped.
-    fun marken(plaetze: Int, spalte: Float, markenBreite: Float, luft: Float = 0.3f): List<Int> {
+    fun marksOf(plaetze: Int, spalte: Float, markenBreite: Float, luft: Float = 0.3f): List<Int> {
         if (plaetze <= 0) return emptyList()
         if (plaetze == 1) return listOf(0)
         val noetig = markenBreite * (1f + luft)

@@ -32,22 +32,22 @@ object Klima084 {
     private const val CPC = "https://www.cpc.ncep.noaa.gov/"
 
     val QUELLEN: List<Quelle> = listOf(
-        Quelle("NAO", 2 * TAG, 1_000_000, { CPC + "products/precip/CWlink/pna/norm.nao.monthly.b5001.current.ascii.table" }, ::tabelleLesen),
-        Quelle("AO", 2 * TAG, 1_000_000, { CPC + "products/precip/CWlink/daily_ao_index/monthly.ao.index.b50.current.ascii.table" }, ::tabelleLesen),
-        Quelle("PDO", 2 * TAG, 1_000_000, { "https://www.ncei.noaa.gov/pub/data/cmb/ersst/v5/index/ersst.v5.pdo.dat" }, ::tabelleLesen),
-        Quelle("NINO12", 2 * TAG, 1_000_000, { CPC + "data/indices/sstoi.indices" }) { t, j -> spaltenLesen(t, j, 3) },
-        Quelle("NATL", 2 * TAG, 1_000_000, { CPC + "data/indices/sstoi.atl.indices" }) { t, j -> spaltenLesen(t, j, 3) },
-        Quelle("DUERRE", TAG, 1_000_000, { usdmAdresse(it) }, ::usdmLesen),
-        Quelle("KAUB", 3 * 3_600_000L, 3_000_000, { "https://www.pegelonline.wsv.de/webservices/rest-api/v2/stations/KAUB/W/measurements.json?start=P30D" }, ::pegelLesen),
-        Quelle("STURM", 3_600_000L, 500_000, { "https://www.nhc.noaa.gov/CurrentStorms.json" }, ::sturmLesen),
+        Quelle("NAO", 2 * TAG, 1_000_000, { CPC + "products/precip/CWlink/pna/norm.nao.monthly.b5001.current.ascii.table" }, ::parsePeerTable),
+        Quelle("AO", 2 * TAG, 1_000_000, { CPC + "products/precip/CWlink/daily_ao_index/monthly.ao.index.b50.current.ascii.table" }, ::parsePeerTable),
+        Quelle("PDO", 2 * TAG, 1_000_000, { "https://www.ncei.noaa.gov/pub/data/cmb/ersst/v5/index/ersst.v5.pdo.dat" }, ::parsePeerTable),
+        Quelle("NINO12", 2 * TAG, 1_000_000, { CPC + "data/indices/sstoi.indices" }) { t, j -> parseColumnSeries(t, j, 3) },
+        Quelle("NATL", 2 * TAG, 1_000_000, { CPC + "data/indices/sstoi.atl.indices" }) { t, j -> parseColumnSeries(t, j, 3) },
+        Quelle("DUERRE", TAG, 1_000_000, { usdmUrl(it) }, ::parseUsdm),
+        Quelle("KAUB", 3 * 3_600_000L, 3_000_000, { "https://www.pegelonline.wsv.de/webservices/rest-api/v2/stations/KAUB/W/measurements.json?start=P30D" }, ::parseWaterLevel),
+        Quelle("STURM", 3_600_000L, 500_000, { "https://www.nhc.noaa.gov/CurrentStorms.json" }, ::parseStorms),
     )
 
-    fun tag(jahr: Int, monat: Int): Int = LocalDate.of(jahr, monat, 15).toEpochDay().toInt()
+    fun dayOf(jahr: Int, monat: Int): Int = LocalDate.of(jahr, monat, 15).toEpochDay().toInt()
 
     // ---- Reading -----------------------------------------------------------------------------------------------
 
     // Table "year, twelve monthly values" (NAO, AO, PDO): rows with fewer values (current year) are allowed, missing values (99.99 and similar) are dropped
-    fun tabelleLesen(text: String, jetzt: Long): Reihe? = runCatching {
+    fun parsePeerTable(text: String, jetzt: Long): Reihe? = runCatching {
         val aus = ArrayList<Punkt>()
         for (z in text.lineSequence()) {
             val t = z.trim().split(Regex("\\s+"))
@@ -55,14 +55,14 @@ object Klima084 {
             if (j !in 1800..2200 || t.size !in 2..13) continue
             for (i in 1 until t.size) {
                 val w = t[i].toDoubleOrNull() ?: continue
-                if (abs(w) < FEHLT && j >= AB_JAHR) aus += Punkt(tag(j, i), w)
+                if (abs(w) < FEHLT && j >= AB_JAHR) aus += Punkt(dayOf(j, i), w)
             }
         }
         if (aus.isEmpty()) null else Reihe(jetzt, aus)
     }.getOrNull()
 
     // Table "YR MON" with columns (CPC sstoi): the value is in column `spalte`; missing values are dropped
-    fun spaltenLesen(text: String, jetzt: Long, spalte: Int): Reihe? = runCatching {
+    fun parseColumnSeries(text: String, jetzt: Long, spalte: Int): Reihe? = runCatching {
         val aus = ArrayList<Punkt>()
         for (z in text.lineSequence()) {
             val t = z.trim().split(Regex("\\s+"))
@@ -70,12 +70,12 @@ object Klima084 {
             val j = t[0].toIntOrNull() ?: continue
             val m = t[1].toIntOrNull() ?: continue
             val w = t[spalte].toDoubleOrNull() ?: continue
-            if (j in AB_JAHR..2200 && m in 1..12 && abs(w) < FEHLT) aus += Punkt(tag(j, m), w)
+            if (j in AB_JAHR..2200 && m in 1..12 && abs(w) < FEHLT) aus += Punkt(dayOf(j, m), w)
         }
         if (aus.isEmpty()) null else Reihe(jetzt, aus)
     }.getOrNull()
 
-    fun usdmAdresse(heute: LocalDate): String {
+    fun usdmUrl(heute: LocalDate): String {
         fun f(d: LocalDate) = "${d.monthValue}/${d.dayOfMonth}/${d.year}"
         return "https://usdmdataservices.unl.edu/api/USStatistics/GetDroughtSeverityStatisticsByAreaPercent?aoi=us&startdate=" +
             f(heute.minusDays(400)) + "&enddate=" + f(heute) + "&statisticsType=1"
@@ -83,7 +83,7 @@ object Klima084 {
 
     // US Drought Monitor: header MapDate,AreaOfInterest,None,D0..D4; cumulative (D1 contains D2 to D4). Value: share of the
     // area of the 48 states (CONUS) with drought from D1, newest row last.
-    fun usdmLesen(text: String, jetzt: Long): Reihe? = runCatching {
+    fun parseUsdm(text: String, jetzt: Long): Reihe? = runCatching {
         val zeilen = text.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
         val kopf = zeilen.firstOrNull()?.split(',') ?: return null
         val iDatum = kopf.indexOf("MapDate"); val iGebiet = kopf.indexOf("AreaOfInterest"); val iD1 = kopf.indexOf("D1")
@@ -102,7 +102,7 @@ object Klima084 {
     }.getOrNull()
 
     // PEGELONLINE Kaub: JSON list {timestamp, value} (cm, quarter hours), one mean per day, last 30 days
-    fun pegelLesen(text: String, jetzt: Long): Reihe? = runCatching {
+    fun parseWaterLevel(text: String, jetzt: Long): Reihe? = runCatching {
         val liste = Laenderrisiken.json.parseToJsonElement(text) as? JsonArray ?: return null
         val je = java.util.TreeMap<Int, MutableList<Double>>()
         for (e in liste) {
@@ -116,7 +116,7 @@ object Klima084 {
     }.getOrNull()
 
     // NHC: {"activeStorms":[...]}; an empty list is a valid state (no active storms)
-    fun sturmLesen(text: String, jetzt: Long): Reihe? = runCatching {
+    fun parseStorms(text: String, jetzt: Long): Reihe? = runCatching {
         val l = Laenderrisiken.json.parseToJsonElement(text).jsonObject["activeStorms"] as? JsonArray ?: return null
         Reihe(jetzt, listOf(Punkt((jetzt / TAG).toInt(), l.size.toDouble())))
     }.getOrNull()
@@ -152,11 +152,11 @@ object Klima084 {
     val ANBAU_USA = setOf(5, 6, 7, 8, 9)
 
     private fun name(t: Int): String = LocalDate.ofEpochDay(t.toLong()).let { "%04d-%02d".format(it.year, it.monthValue) }
-    private fun nameTag(t: Int): String = LocalDate.ofEpochDay(t.toLong()).toString()
+    private fun isoDayOf(t: Int): String = LocalDate.ofEpochDay(t.toLong()).toString()
 
     // Metrics of the series: in each case the latest value, the one before (month, week, day) or the same point in time a year ago
     // as comparison, up to twelve values as history
-    fun kennzahlen(reihen: Map<String, Reihe>): List<Lagebild.Kennzahl> {
+    fun metricsFor(reihen: Map<String, Reihe>): List<Lagebild.Kennzahl> {
         val aus = ArrayList<Lagebild.Kennzahl>()
         for (a in ARTEN) {
             val r = reihen[a.schluessel] ?: continue
@@ -166,11 +166,11 @@ object Klima084 {
             val vorJahr = r.punkte.lastOrNull { it.t <= p.t - 360 }?.wert
             val auff = a.schwelle != null && abs(p.wert) >= a.schwelle
             aus += when (a.schluessel) {
-                "DUERRE" -> Lagebild.Kennzahl(a.kennzahl, Lagebild.Einheit.PROZENT, p.wert, vorJahr, stand, p.wert >= SCHWELLE_DUERRE, nameTag(p.t),
-                    r.punkte.takeLast(12).map { Lagebild.Posten(nameTag(it.t), it.wert) })
-                "KAUB" -> Lagebild.Kennzahl(a.kennzahl, Lagebild.Einheit.PUNKTE, p.wert, r.punkte.getOrNull(r.punkte.size - 8)?.wert, stand, p.wert <= KAUB_HALB, nameTag(p.t),
-                    r.punkte.takeLast(30).map { Lagebild.Posten(nameTag(it.t), it.wert) })
-                "STURM" -> Lagebild.Kennzahl(a.kennzahl, Lagebild.Einheit.ANZAHL, p.wert, null, stand, p.wert >= 1.0, nameTag(p.t))
+                "DUERRE" -> Lagebild.Kennzahl(a.kennzahl, Lagebild.Einheit.PROZENT, p.wert, vorJahr, stand, p.wert >= SCHWELLE_DUERRE, isoDayOf(p.t),
+                    r.punkte.takeLast(12).map { Lagebild.Posten(isoDayOf(it.t), it.wert) })
+                "KAUB" -> Lagebild.Kennzahl(a.kennzahl, Lagebild.Einheit.PUNKTE, p.wert, r.punkte.getOrNull(r.punkte.size - 8)?.wert, stand, p.wert <= KAUB_HALB, isoDayOf(p.t),
+                    r.punkte.takeLast(30).map { Lagebild.Posten(isoDayOf(it.t), it.wert) })
+                "STURM" -> Lagebild.Kennzahl(a.kennzahl, Lagebild.Einheit.ANZAHL, p.wert, null, stand, p.wert >= 1.0, isoDayOf(p.t))
                 else -> Lagebild.Kennzahl(a.kennzahl, Lagebild.Einheit.PUNKTE, p.wert, vor, stand, auff, name(p.t),
                     r.punkte.takeLast(12).map { Lagebild.Posten(name(it.t), it.wert) })
             }
@@ -193,7 +193,7 @@ object Klima084 {
     class Laender(val signal: String, val gewinner: List<String>, val verlierer: List<String>, val quelle: String)
 
     // Mapping to Enso's effect lists: those hold commodity and direction, here strength and evidence are added
-    private fun enso(signal: String, liste: List<Enso.Wirkung>, ev: Map<String, Triple<Evidenz, String, String>>, richtung: Map<String, Int> = emptyMap()): List<Kette> =
+    private fun ensoEffects(signal: String, liste: List<Enso.Wirkung>, ev: Map<String, Triple<Evidenz, String, String>>, richtung: Map<String, Int> = emptyMap()): List<Kette> =
         liste.map { w ->
             val (e, q, v) = ev[w.schluessel] ?: Triple(Evidenz.SCHWACH, "ohne", "unklar")
             Kette(signal, w.schluessel, richtung[w.schluessel] ?: w.richtung, e, q, v, ENSO_SYMBOLE[w.schluessel])
@@ -224,13 +224,13 @@ object Klima084 {
     )
 
     val KETTEN: List<Kette> =
-        enso("ENSO_NINO", Enso.WIRKUNG_NINO, EV_NINO, richtung = mapOf("soja" to 0)) + listOf(
+        ensoEffects("ENSO_NINO", Enso.WIRKUNG_NINO, EV_NINO, richtung = mapOf("soja" to 0)) + listOf(
             Kette("ENSO_NINO", "rohstoffe", 1, Evidenz.MAESSIG, "iwf16", "m12", null),
             Kette("ENSO_NINO", "kupfer", 1, Evidenz.SCHWACH, "iwf16", "m12", "HG=F"),
             Kette("ENSO_NINO", "fischmehl", 1, Evidenz.MAESSIG, "seafood26", "wochen"),
             Kette("ENSO_NINO", "hurrikane", -1, Evidenz.STARK, "noaa_aoml", "saison"),
         ) +
-        enso("ENSO_NINA", Enso.WIRKUNG_NINA, EV_NINA) + listOf(
+        ensoEffects("ENSO_NINA", Enso.WIRKUNG_NINA, EV_NINA) + listOf(
             Kette("ENSO_NINA", "hurrikane", 1, Evidenz.STARK, "noaa_aoml", "saison"),
             Kette("ENSO_NINA", "euroinflation", 1, Evidenz.UMSTRITTEN, "bde24", "m12"),
         ) + listOf(
@@ -259,11 +259,11 @@ object Klima084 {
     // Order of the signals in the overview
     val SIGNALE = listOf("ENSO_NINO", "ENSO_NINA", "NAO_NEG", "NAO_POS", "ATL_WARM", "DUERRE_US", "KAUB_NIEDRIG")
 
-    fun ketten(signal: String): List<Kette> = KETTEN.filter { it.signal == signal }
+    fun causalChains(signal: String): List<Kette> = KETTEN.filter { it.signal == signal }
 
     // Active signals from the metrics of the climate statement. ensoPhase: +1 El Nino, -1 La Nina (ongoing or possible), monat: 1 to 12.
     // A signal outside its season does not count as active.
-    fun aktive(k: List<Lagebild.Kennzahl>, ensoPhase: Int, monat: Int): List<String> {
+    fun activeChains(k: List<Lagebild.Kennzahl>, ensoPhase: Int, monat: Int): List<String> {
         fun w(s: String) = k.firstOrNull { it.schluessel == s }?.wert
         val aus = ArrayList<String>()
         if (ensoPhase > 0) aus += "ENSO_NINO"
@@ -285,7 +285,7 @@ object Klima084 {
 
     // Event months of an index: month number (year * 12 + month - 1) of the first month of every run of at least `mind`
     // months with a value from `schwelle` (richtung +1) or down to -schwelle (richtung -1). Missing months end the run.
-    fun ereignisse(index: List<Pair<Int, Double>>, richtung: Int, schwelle: Double, mind: Int): List<Int> {
+    fun eventList(index: List<Pair<Int, Double>>, richtung: Int, schwelle: Double, mind: Int): List<Int> {
         val aus = ArrayList<Int>()
         var start = -1
         var letzt = -10
@@ -307,17 +307,17 @@ object Klima084 {
         val horizont: Int, val vonJahr: Int,
     )
 
-    fun messen(starts: List<Int>, enden: List<Pair<Int, Double>>, horizont: Int): Messung? {
+    fun measureUp(starts: List<Int>, enden: List<Pair<Int, Double>>, horizont: Int): Messung? {
         if (enden.size < horizont + 2 || horizont < 1) return null
         val kurs = enden.toMap()
-        fun rendite(m: Int): Double? {
+        fun yieldOf(m: Int): Double? {
             val a = kurs[m] ?: return null
             val b = kurs[m + horizont] ?: return null
             return if (a > 0 && b > 0) (b / a - 1) * 100 else null
         }
-        val r = starts.mapNotNull { rendite(it) }.sorted()
+        val r = starts.mapNotNull { yieldOf(it) }.sorted()
         if (r.isEmpty()) return null
-        val alle = enden.mapNotNull { rendite(it.first) }
+        val alle = enden.mapNotNull { yieldOf(it.first) }
         val median = if (r.size % 2 == 1) r[r.size / 2] else (r[r.size / 2 - 1] + r[r.size / 2]) / 2
         return Messung(r.size, r.average(), median, r.first(), r.last(), r.count { it > 0 }, if (alle.isEmpty()) 0.0 else alle.average(), horizont, enden.first().first / 12)
     }
@@ -327,7 +327,7 @@ object Klima084 {
     const val MIND_FAELLE = 5
 
     // Does the measurement match the direction of the chain? Measured against the base, and the majority of events must move along.
-    fun urteil(m: Messung?, richtung: Int): Urteil {
+    fun verdictOf(m: Messung?, richtung: Int): Urteil {
         if (m == null || m.n < MIND_FAELLE) return Urteil.ZU_WENIG
         if (richtung == 0) return Urteil.UNKLAR
         val diff = (m.mittel - m.basis) * richtung
@@ -342,14 +342,14 @@ object Klima084 {
 
     // Month number and value of the three-month series RONI (season DJF belongs to January, NDJ to December)
     private val SAISONEN = listOf("DJF", "JFM", "FMA", "MAM", "AMJ", "MJJ", "JJA", "JAS", "ASO", "SON", "OND", "NDJ")
-    fun ensoMonate(punkte: List<Enso.Punkt>): List<Pair<Int, Double>> =
+    fun ensoMonths(punkte: List<Enso.Punkt>): List<Pair<Int, Double>> =
         punkte.mapNotNull { p -> SAISONEN.indexOf(p.saison).takeIf { it >= 0 }?.let { (p.jahr * 12 + it) to p.wert } }
 
     // Month number and value of a series of the climate data
-    fun monate(r: Reihe): List<Pair<Int, Double>> = r.punkte.map { p -> LocalDate.ofEpochDay(p.t.toLong()).let { (it.year * 12 + it.monthValue - 1) to p.wert } }
+    fun monthsOf(r: Reihe): List<Pair<Int, Double>> = r.punkte.map { p -> LocalDate.ofEpochDay(p.t.toLong()).let { (it.year * 12 + it.monthValue - 1) to p.wert } }
 
     // Last price per month (without the incomplete one) from days since 1970 and prices
-    fun monatsEnden(tage: LongArray, kurs: DoubleArray): List<Pair<Int, Double>> = Kursmuster.monatsEnden(tage, kurs)
+    fun monthEndValues(tage: LongArray, kurs: DoubleArray): List<Pair<Int, Double>> = Kursmuster.monthEndValues(tage, kurs)
 
     const val RONI_MIND = 5
 

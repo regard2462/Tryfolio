@@ -47,7 +47,7 @@ object MakroKreditApi {
     private const val ART_LUECKE = "C"
 
     // Debt to the Penny: amounts come as text in dollars, newest day first. Returns ascending by date.
-    fun parseSchulden(text: String): List<SchuldenPunkt> = runCatching {
+    fun parseDebt(text: String): List<SchuldenPunkt> = runCatching {
         val daten = json.parseToJsonElement(text).jsonObject["data"] as? JsonArray ?: return emptyList()
         daten.mapNotNull { el ->
             val o = el as? JsonObject ?: return@mapNotNull null
@@ -62,7 +62,7 @@ object MakroKreditApi {
     // The key of a series is "i:j:k:l:m" (positions in the series dimensions), that of an observation the position in
     // the time dimension. One series per country and type (ratio, trend, gap); the types are merged per country and quarter,
     // otherwise three values with the same identifier would stand side by side.
-    fun parseKreditluecke(text: String): List<KreditPunkt> = runCatching {
+    fun parseCreditGap(text: String): List<KreditPunkt> = runCatching {
         val root = json.parseToJsonElement(text).jsonObject
         val data = root["data"] as? JsonObject ?: root
         val struktur = data["structure"] as? JsonObject
@@ -71,14 +71,14 @@ object MakroKreditApi {
         val dims = struktur["dimensions"] as? JsonObject ?: return emptyList()
         val reihenDim = dims["series"] as? JsonArray ?: return emptyList()
         val zeitDim = (dims["observation"] as? JsonArray)?.firstOrNull() as? JsonObject ?: return emptyList()
-        fun werte(d: JsonObject): List<String> =
+        fun valuesOf(d: JsonObject): List<String> =
             (d["values"] as? JsonArray).orEmpty().map { (it as? JsonObject)?.get("id")?.jsonPrimitive?.contentOrNull.orEmpty() }
         val landIdx = reihenDim.indexOfFirst { (it as? JsonObject)?.get("id")?.jsonPrimitive?.contentOrNull == "BORROWERS_CTY" }
         val artIdx = reihenDim.indexOfFirst { (it as? JsonObject)?.get("id")?.jsonPrimitive?.contentOrNull == "CG_DTYPE" }
         if (landIdx < 0 || artIdx < 0) return emptyList()
-        val laender = werte(reihenDim[landIdx].jsonObject)
-        val arten = werte(reihenDim[artIdx].jsonObject)
-        val zeiten = werte(zeitDim)
+        val laender = valuesOf(reihenDim[landIdx].jsonObject)
+        val arten = valuesOf(reihenDim[artIdx].jsonObject)
+        val zeiten = valuesOf(zeitDim)
         val reihen = (data["dataSets"] as? JsonArray)?.firstOrNull()?.jsonObject?.get("series") as? JsonObject ?: return emptyList()
         val sammlung = LinkedHashMap<Pair<String, String>, DoubleArray>()
         for ((schluessel, reihe) in reihen) {
@@ -100,15 +100,15 @@ object MakroKreditApi {
     }.getOrDefault(emptyList())
 
     // The latest point per country with a gap.
-    fun juengsteJeLand(punkte: List<KreditPunkt>): List<KreditPunkt> =
+    fun latestPerCountry(punkte: List<KreditPunkt>): List<KreditPunkt> =
         punkte.filter { it.lueckePct != null }.groupBy { it.land }.mapNotNull { (_, l) -> l.maxByOrNull { it.periode } }
             .sortedByDescending { it.lueckePct }
 
     // Whether the gap is above the warning threshold of the Basel Committee.
-    fun warnung(p: KreditPunkt): Boolean = (p.lueckePct ?: return false) >= LUECKE_WARNUNG
+    fun isCreditWarning(p: KreditPunkt): Boolean = (p.lueckePct ?: return false) >= LUECKE_WARNUNG
 
     // BIS key: Q.<countries>.P.A.<types> (quarterly, private sector, all lenders, ratio/trend/gap).
-    fun kreditAdresse(laender: List<String>, letzte: Int = 4): String {
+    fun creditUrl(laender: List<String>, letzte: Int = 4): String {
         val l = laender.map { it.trim().uppercase() }.filter { it.matches(Regex("[A-Z]{2}")) }.distinct().joinToString("+")
         return BIS_BASIS + "Q." + l + ".P.A.A+B+C?lastNObservations=" + letzte.coerceIn(1, 40) + "&format=sdmx-json"
     }
@@ -117,22 +117,22 @@ object MakroKreditApi {
     @Volatile private var schuldenCache: Eintrag<List<SchuldenPunkt>>? = null
     private val kreditCache = java.util.concurrent.ConcurrentHashMap<String, Eintrag<List<KreditPunkt>>>()
 
-    suspend fun schuldenLaden(): List<SchuldenPunkt> {
+    suspend fun loadDebt(): List<SchuldenPunkt> {
         val jetzt = System.currentTimeMillis()
         schuldenCache?.takeIf { jetzt - it.zeit < CACHE_MS }?.let { return it.wert }
-        val liste = runCatching { api.anfrage(SCHULDEN_ADRESSE, kopf, max = 200_000).takeIf { it.ok }?.text }.getOrNull()
-            ?.let(::parseSchulden).orEmpty()
+        val liste = runCatching { api.buildRequest(SCHULDEN_ADRESSE, kopf, max = 200_000).takeIf { it.ok }?.text }.getOrNull()
+            ?.let(::parseDebt).orEmpty()
         if (liste.isNotEmpty()) schuldenCache = Eintrag(jetzt, liste)
         return liste.ifEmpty { schuldenCache?.wert.orEmpty() }
     }
 
-    suspend fun kreditLaden(laender: List<String>): List<KreditPunkt> {
+    suspend fun loadCredit(laender: List<String>): List<KreditPunkt> {
         if (laender.isEmpty()) return emptyList()
-        val url = kreditAdresse(laender)
+        val url = creditUrl(laender)
         val jetzt = System.currentTimeMillis()
         kreditCache[url]?.takeIf { jetzt - it.zeit < CACHE_MS }?.let { return it.wert }
-        val liste = runCatching { api.anfrage(url, kopf, max = 600_000).takeIf { it.ok }?.text }.getOrNull()
-            ?.let(::parseKreditluecke).orEmpty()
+        val liste = runCatching { api.buildRequest(url, kopf, max = 600_000).takeIf { it.ok }?.text }.getOrNull()
+            ?.let(::parseCreditGap).orEmpty()
         if (liste.isNotEmpty()) kreditCache[url] = Eintrag(jetzt, liste)
         return liste.ifEmpty { kreditCache[url]?.wert.orEmpty() }
     }

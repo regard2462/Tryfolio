@@ -62,22 +62,22 @@ import java.io.File
 // Learning pages „Wirkt das?“ (does it work?) [0.76]: result first, then the rows behind it. Insider cluster buys (bundled
 // look back), cash-secured puts (log on the device), copying Congress (figure of the strategy) and IPO statistics.
 @Composable
-fun WirktDasScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Unit) {
-    katalogBereit()
+fun DoesItWorkScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Unit) {
+    isCatalogReady()
     val dismiss = rememberSwipeDownDismiss(onBack)
     val liste = rememberLazyListState()
     val signal = LocalSignal.current
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     val cluster by produceState<WirktDas.Cluster?>(null) {
-        value = withContext(Dispatchers.Default) { runCatching { WirktDas.clusterLesen(Daten.text("copytrading/cluster.json")) }.getOrNull() }
+        value = withContext(Dispatchers.Default) { runCatching { WirktDas.parseCluster(Daten.text("copytrading/cluster.json")) }.getOrNull() }
     }
     val ipo by produceState<WirktDas.Ipo?>(null) {
-        value = withContext(Dispatchers.Default) { runCatching { WirktDas.ipoLesen(Plattform.asset("lernen/ipo.json").decodeToString()) }.getOrNull() }
+        value = withContext(Dispatchers.Default) { runCatching { WirktDas.parseIpoStudy(Plattform.asset("lernen/ipo.json").decodeToString()) }.getOrNull() }
     }
     var puts by remember { mutableStateOf<List<WirktDas.Put>>(emptyList()) }
     var putsAktiv by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) {
-        PutProtokoll.pflegen(state) { puts = it }
+        PutProtokoll.maintainPutLog(state) { puts = it }
         putsAktiv = false
     }
     val scope = rememberCoroutineScope()
@@ -85,22 +85,22 @@ fun WirktDasScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Uni
     var kongressLaedt by remember { mutableStateOf<Float?>(null) }
     var kongressLeer by remember { mutableStateOf(false) }
     // If the Congress data is already in memory, it is computed right away; otherwise only on tap (loads prices of over a thousand stocks)
-    fun kongressRechnen(daten: AppState.KongressDaten) {
+    fun computeCongressResults(daten: AppState.KongressDaten) {
         scope.launch {
-            val e = withContext(Dispatchers.Default) { KongressAuswertung.strategie(daten.handel, daten.kurse, daten.index, System.currentTimeMillis()) }
+            val e = withContext(Dispatchers.Default) { KongressAuswertung.strategyOf(daten.handel, daten.kurse, daten.index, System.currentTimeMillis()) }
             kongress = e
             kongressLeer = e == null
         }
     }
     // If the data is in memory, it is computed immediately, otherwise fetched with a progress bar and then computed
     LaunchedEffect(Unit) {
-        val fertig = state.kongressFertig()
-        if (fertig != null) kongressRechnen(fertig)
+        val fertig = state.readyCongressData()
+        if (fertig != null) computeCongressResults(fertig)
         else {
             kongressLaedt = 0f
-            val d = withContext(Dispatchers.Default) { runCatching { state.kongressDaten { kongressLaedt = it } }.getOrNull() }
+            val d = withContext(Dispatchers.Default) { runCatching { state.loadCongressData { kongressLaedt = it } }.getOrNull() }
             kongressLaedt = null
-            if (d == null) kongressLeer = true else kongressRechnen(d)
+            if (d == null) kongressLeer = true else computeCongressResults(d)
         }
     }
     var alleJahre by rememberSaveable { mutableStateOf(false) }
@@ -112,17 +112,17 @@ fun WirktDasScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Uni
         item { ScreenHeader(S.wdTitel, null, onBack) }
 
         // ---------------------------------------------------------------- Insider cluster
-        item { WidgetLangDruck(state, app.tryfolio.data.WidgetVorgabe.insiderSimulator(), Modifier.fillMaxWidth()) { MarktInfoKopf(S.wdClusterTitel, S.wdClusterMedianInfo) } }
+        item { WidgetLongPress(state, app.tryfolio.data.WidgetVorgabe.insiderSimulatorDefault(), Modifier.fillMaxWidth()) { MarketInfoHeader(S.wdClusterTitel, S.wdClusterMedianInfo) } }
         val c = cluster
         if (c == null) item { EmptyHint(S.wdKeineDaten) }
         else {
             // Standard rule: bundled look back; other rules are computed by the simulator in the background
             val z = if (sim.regeln.standard) c else sim.ergebnis
-            item { Zeilenetikett(S.wdClusterRegel(sim.regeln.mindest, sim.regeln.fenster, sim.regeln.halten, if (sim.regeln.standard) c.ab else sim.beginn.ifBlank { c.ab })) }
-            item { Zeilenetikett(app.tryfolio.i18n.Runde10aTexte.t("sim.titel")) }
-            item { SimulatorZeile(sim) }
+            item { RowTag(S.wdClusterRule(sim.regeln.mindest, sim.regeln.fenster, sim.regeln.halten, if (sim.regeln.standard) c.ab else sim.beginn.ifBlank { c.ab })) }
+            item { RowTag(app.tryfolio.i18n.Runde10aTexte.t("sim.titel")) }
+            item { SimulatorRow(sim) }
             // The rules compute with the filings on the device; while their first load is running, this is stated
-            if (secLadung?.nachholVon.orEmpty().isNotEmpty()) item { InsiderLadezeile() }
+            if (secLadung?.nachholVon.orEmpty().isNotEmpty()) item { InsiderLoadingRow() }
             if (z == null) {
                 item {
                     val f = sim.laedt
@@ -136,7 +136,7 @@ fun WirktDasScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Uni
                 item {
                     Kennzahlen(
                         listOf(
-                            S.wdClusterRendite(z.halten) to Fmt.signedPct(z.rendite * 100, 1),
+                            S.wdClusterReturn(z.halten) to Fmt.signedPct(z.rendite * 100, 1),
                             S.wdClusterIndex to Fmt.signedPct(z.index * 100, 1),
                             S.wdClusterTreffer to Fmt.pct(z.treffer * 100, 0),
                             S.wdClusterMedian to Fmt.signedPct(z.median * 100, 1),
@@ -146,12 +146,12 @@ fun WirktDasScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Uni
                     )
                 }
                 if (!sim.regeln.standard) item {
-                    Zeilenetikett(S.wsHinweis(Fmt.monthYear(java.time.YearMonth.parse(sim.beginn.take(7))), sim.regeln.kosten > 0))
+                    RowTag(S.wsNote(Fmt.monthYear(java.time.YearMonth.parse(sim.beginn.take(7))), sim.regeln.kosten > 0))
                 }
                 item {
-                    LinienDiagramm(
+                    LineDiagram(
                         a = z.kurve.map { it[0] to it[1] * 100 }, b = z.kurve.map { it[0] to it[2] * 100 },
-                        nameA = S.wdClusterName, nameB = S.wdClusterIndexName, achse = S.wdClusterAchse(z.halten),
+                        nameA = S.wdClusterName, nameB = S.wdClusterIndexName, achse = S.wdClusterAxis(z.halten),
                     )
                 }
                 item {
@@ -160,20 +160,20 @@ fun WirktDasScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Uni
                         z.jahre.sortedByDescending { it.j }.map { j ->
                             listOf(
                                 TabZelle(j.j.toString()), TabZelle(Fmt.num(j.n.toDouble(), 0)),
-                                TabZelle(Fmt.signedPct(j.r * 100, 1), vorzeichen(j.r)), TabZelle(Fmt.signedPct(j.i * 100, 1), vorzeichen(j.i)),
+                                TabZelle(Fmt.signedPct(j.r * 100, 1), signOf(j.r)), TabZelle(Fmt.signedPct(j.i * 100, 1), signOf(j.i)),
                                 TabZelle(Fmt.pct(j.t * 100, 0)),
                             )
                         },
                     )
                 }
-                if (z.ohneKurse > 0 || z.offen > 0) item { Zeilenetikett(S.wdClusterAusgenommen(z.ohneKurse, z.offen)) }
-                item { HinweisInfo(hinweisText("hist")) }
+                if (z.ohneKurse > 0 || z.offen > 0) item { RowTag(S.wdClusterExcluded(z.ohneKurse, z.offen)) }
+                item { NoteInfo(infoNoteText("hist")) }
             }
         }
 
         // ---------------------------------------------------------------- Cash-secured puts
-        item { MarktInfoKopf(S.wdPutTitel, S.wdPutErklaerung) }
-        val b = WirktDas.bilanz(puts)
+        item { MarketInfoHeader(S.wdPutTitel, S.wdPutErklaerung) }
+        val b = WirktDas.balanceOf(puts)
         if (puts.isEmpty()) item { EmptyHint(if (putsAktiv) S.wdPutLaedt else S.wdPutLeer) }
         else {
             item {
@@ -189,14 +189,14 @@ fun WirktDasScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Uni
                 )
             }
             if (b.nominalJahr != null && b.realisiertJahr != null) item {
-                val s = WirktDas.spanne(listOf(b.nominalJahr, b.realisiertJahr))
+                val s = WirktDas.spreadOf(listOf(b.nominalJahr, b.realisiertJahr))
                 Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
                     BalkenZeile(S.wdPutNominalKurz, b.nominalJahr, s, Fmt.signedPct(b.nominalJahr * 100, 0), if (b.nominalJahr >= 0) signal.up else signal.down)
                     Spacer(Modifier.height(8.dp))
                     BalkenZeile(S.wdPutRealisiertKurz, b.realisiertJahr, s, Fmt.signedPct(b.realisiertJahr * 100, 0), if (b.realisiertJahr >= 0) signal.up else signal.down)
                 }
             }
-            item { Zeilenetikett(S.wdPutSeit(Fmt.date(puts.minOf { it.am }), b.offen)) }
+            item { RowTag(S.wdPutSince(Fmt.date(puts.minOf { it.am }), b.offen)) }
             item {
                 Tabelle(
                     listOf(S.wdKopfAktie, S.wdKopfVerfall, S.wdKopfStrike, S.wdKopfNominal, S.wdKopfRealisiert),
@@ -205,13 +205,13 @@ fun WirktDasScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Uni
                         listOf(
                             TabZelle(p.s), TabZelle(Fmt.dayMonth(p.verfall * 1000)), TabZelle(Fmt.num(p.strike, if (p.strike % 1.0 == 0.0) 0 else 2)),
                             TabZelle(Fmt.pct(p.nominal * 100, 1)),
-                            if (r == null) TabZelle(S.wdPutOffen) else TabZelle(Fmt.signedPct(r * 100, 1), vorzeichen(r)),
+                            if (r == null) TabZelle(S.wdPutOffen) else TabZelle(Fmt.signedPct(r * 100, 1), signOf(r)),
                         )
                     },
                 )
             }
             if (puts.size > 8) item(key = "puts-mehr") {
-                ListenPfeil(allePuts, label = if (allePuts) null else S.bbAlle(puts.size)) { allePuts = !allePuts }
+                ListArrow(allePuts, label = if (allePuts) null else S.bbAll(puts.size)) { allePuts = !allePuts }
             }
         }
 
@@ -220,7 +220,7 @@ fun WirktDasScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Uni
         val k = kongress
         when {
             k != null -> {
-                val abstand = WirktDas.kongressAbstand(k)
+                val abstand = WirktDas.congressGap(k)
                 item {
                     Kennzahlen(
                         listOf(
@@ -237,13 +237,13 @@ fun WirktDasScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Uni
                 if (v0 != null && i0 != null && v0.second > 0 && i0.second > 0 && k.verlauf.size > 2 && k.vergleich.size > 2) item {
                     val t0 = v0.first
                     val tag = 86_400_000.0
-                    LinienDiagramm(
+                    LineDiagram(
                         a = k.verlauf.map { (it.first - t0) / tag to (it.second / v0.second - 1) * 100 },
                         b = k.vergleich.map { (it.first - t0) / tag to (it.second / i0.second - 1) * 100 },
                         nameA = S.kaTitel, nameB = S.wdClusterIndexName, achse = S.copyRange(Fmt.date(v0.first), Fmt.date(k.verlauf.last().first)),
                     )
                 }
-                item { HinweisInfo(hinweisText("hist")) }
+                item { NoteInfo(infoNoteText("hist")) }
             }
             kongressLeer -> item { EmptyHint(S.copyNoHistory) }
             kongressLaedt != null -> item {
@@ -261,7 +261,7 @@ fun WirktDasScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Uni
         val i = ipo
         if (i == null) item { EmptyHint(S.wdKeineDaten) }
         else {
-            val g = WirktDas.ipoGesamt(i)
+            val g = WirktDas.ipoTotals(i)
             item {
                 Kennzahlen(
                     listOf(
@@ -272,7 +272,7 @@ fun WirktDasScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Uni
                     ),
                 )
             }
-            item { Zeilenetikett(S.wdIpoRegel(g.n, g.von, g.bis)) }
+            item { RowTag(S.wdIpoRule(g.n, g.von, g.bis)) }
             val jahre = i.jahre.sortedByDescending { it.j }
             val sicht = if (alleJahre) jahre else jahre.take(12)
             item {
@@ -280,17 +280,17 @@ fun WirktDasScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Uni
                     listOf(S.wdKopfJahr, S.wdKopfIpos, S.wdKopfTag1, S.wdKopfMinus, S.wdKopfDrei),
                     sicht.map { j ->
                         listOf(
-                            TabZelle(j.j.toString()), TabZelle(Fmt.num(j.n.toDouble(), 0)), TabZelle(Fmt.signedPct(j.t1, 1), vorzeichen(j.t1)),
+                            TabZelle(j.j.toString()), TabZelle(Fmt.num(j.n.toDouble(), 0)), TabZelle(Fmt.signedPct(j.t1, 1), signOf(j.t1)),
                             TabZelle(Fmt.pct(j.neg, 0)),
-                            j.m3?.let { TabZelle(Fmt.signedPct(it, 0), vorzeichen(it)) } ?: TabZelle("–"),
+                            j.m3?.let { TabZelle(Fmt.signedPct(it, 0), signOf(it)) } ?: TabZelle("–"),
                         )
                     },
                 )
             }
             item { ActionLineWide(if (alleJahre) S.wdWenigerJahre else S.wdAlleJahre) { alleJahre = !alleJahre } }
-            item { QuellenAnhang(listOf(QuelleLink("Jay R. Ritter, University of Florida", "https://site.warrington.ufl.edu/ritter/ipo-data/"))) }
+            item { SourcesAppendix(listOf(QuelleLink("Jay R. Ritter, University of Florida", "https://site.warrington.ufl.edu/ritter/ipo-data/"))) }
         }
-        item { RhythmusAbschnitt(state) } // [0.78] 16-week rhythm
+        item { RhythmSection(state) } // [0.78] 16-week rhythm
         item { Spacer(Modifier.height(32.dp)) }
     }
 }
@@ -300,10 +300,10 @@ fun WirktDasScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Uni
 private class TabZelle(val text: String, val farbe: Color = Color.Unspecified)
 
 @Composable
-private fun vorzeichen(v: Double): Color = if (v > 0) LocalSignal.current.up else if (v < 0) LocalSignal.current.down else Color.Unspecified
+private fun signOf(v: Double): Color = if (v > 0) LocalSignal.current.up else if (v < 0) LocalSignal.current.down else Color.Unspecified
 
 @Composable
-private fun Zeilenetikett(text: String) {
+private fun RowTag(text: String) {
     Text(text, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
 }
 
@@ -352,7 +352,7 @@ private fun BalkenZeile(label: String, wert: Double, spanne: Double, text: Strin
 // Two lines over the same axis (days after the buy, return in percent), with zero line. Name and final value are at the
 // end of each line, to the right of the chart.
 @Composable
-private fun LinienDiagramm(a: List<Pair<Double, Double>>, b: List<Pair<Double, Double>>, nameA: String, nameB: String, achse: String, hoehe: Dp = 150.dp) {
+private fun LineDiagram(a: List<Pair<Double, Double>>, b: List<Pair<Double, Double>>, nameA: String, nameB: String, achse: String, hoehe: Dp = 150.dp) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     val linieA = LocalSignal.current.link
     val linieB = grau
@@ -370,19 +370,19 @@ private fun LinienDiagramm(a: List<Pair<Double, Double>>, b: List<Pair<Double, D
         Canvas(Modifier.fillMaxWidth().height(hoehe)) {
             val breite = size.width - rand.toPx()
             val spanne = (hi - lo).takeIf { it > 1e-9 } ?: 1.0
-            fun punkt(x: Double, y: Double) = Offset(((x - x0) / (x1 - x0).coerceAtLeast(1e-9)).toFloat() * breite, (1 - (y - lo) / spanne).toFloat() * size.height)
-            val null0 = punkt(x0, 0.0).y
+            fun pointOf(x: Double, y: Double) = Offset(((x - x0) / (x1 - x0).coerceAtLeast(1e-9)).toFloat() * breite, (1 - (y - lo) / spanne).toFloat() * size.height)
+            val null0 = pointOf(x0, 0.0).y
             drawLine(raster, Offset(0f, null0), Offset(breite, null0), strokeWidth = 1.dp.toPx())
-            fun linie(l: List<Pair<Double, Double>>, f: Color) {
+            fun lineFor(l: List<Pair<Double, Double>>, f: Color) {
                 val p = Path()
-                l.forEachIndexed { n, (x, y) -> val o = punkt(x, y); if (n == 0) p.moveTo(o.x, o.y) else p.lineTo(o.x, o.y) }
+                l.forEachIndexed { n, (x, y) -> val o = pointOf(x, y); if (n == 0) p.moveTo(o.x, o.y) else p.lineTo(o.x, o.y) }
                 drawPath(p, f, style = Stroke(width = 2.dp.toPx()))
             }
-            linie(b, linieB)
-            linie(a, linieA)
+            lineFor(b, linieB)
+            lineFor(a, linieA)
             // Label at the end of the line: name small, final value below; if the ends are close, the labels move apart
             val breitePx = (rand.toPx() - 8.dp.toPx()).toInt().coerceAtLeast(1)
-            fun beschriftung(name: String, ende: Double, f: Color) = messer.measure(
+            fun captionFor(name: String, ende: Double, f: Color) = messer.measure(
                 androidx.compose.ui.text.buildAnnotatedString {
                     withStyle(namenStil.toSpanStyle().copy(color = grau)) { append(name) }
                     append("\n")
@@ -390,12 +390,12 @@ private fun LinienDiagramm(a: List<Pair<Double, Double>>, b: List<Pair<Double, D
                 },
                 constraints = androidx.compose.ui.unit.Constraints(maxWidth = breitePx), maxLines = 4, softWrap = true,
             )
-            val tA = beschriftung(nameA, a.last().second, linieA)
-            val tB = beschriftung(nameB, b.last().second, linieB)
+            val tA = captionFor(nameA, a.last().second, linieA)
+            val tB = captionFor(nameB, b.last().second, linieB)
             val hA = tA.size.height.toFloat()
             val hB = tB.size.height.toFloat()
-            val ys = app.tryfolio.engine.Runde10a.beschriftungOrte(
-                punkt(a.last().first, a.last().second).y, hA, punkt(b.last().first, b.last().second).y, hB, size.height, 3.dp.toPx(),
+            val ys = app.tryfolio.engine.Runde10a.labelPositions(
+                pointOf(a.last().first, a.last().second).y, hA, pointOf(b.last().first, b.last().second).y, hB, size.height, 3.dp.toPx(),
             )
             val x = breite + 8.dp.toPx()
             drawText(tA, topLeft = Offset(x, ys.first))
@@ -413,46 +413,46 @@ internal object PutProtokoll {
     private val sperre = Mutex()
     private const val TAG = KongressAuswertung.TAG
 
-    suspend fun pflegen(state: AppState, aktualisiert: (List<WirktDas.Put>) -> Unit) = withContext(Dispatchers.Default) {
+    suspend fun maintainPutLog(state: AppState, aktualisiert: (List<WirktDas.Put>) -> Unit) = withContext(Dispatchers.Default) {
         sperre.withLock {
             val datei = SichereDatei(File(state.store.ordner, "stillhalter-protokoll.json"))
-            var liste = runCatching { WirktDas.protokollLesen(datei.lesen().toString(Charsets.UTF_8)) }.getOrNull().orEmpty()
+            var liste = runCatching { WirktDas.parsePutLog(datei.readFrom().toString(Charsets.UTF_8)) }.getOrNull().orEmpty()
             aktualisiert(liste)
             val jetzt = System.currentTimeMillis()
             var geaendert = false
 
             // Add closing prices at expiry
-            val faellig = liste.filter { WirktDas.faellig(it, jetzt) }
+            val faellig = liste.filter { WirktDas.dueOnes(it, jetzt) }
             if (faellig.isNotEmpty()) {
                 val bedarf = faellig.groupBy { it.s }.mapValues { (_, l) -> l.minOf { it.verfall } * 1000 - 7 * TAG }
-                val kurse = runCatching { CopyKurse.laden(state, bedarf).kurse }.getOrDefault(emptyMap())
+                val kurse = runCatching { CopyKurse.loadFrom(state, bedarf).kurse }.getOrDefault(emptyMap())
                 liste = liste.map { p ->
                     if (p !in faellig) return@map p
                     val k = kurse[p.s]
                     val tag = Math.floorDiv(p.verfall * 1000, TAG).toInt()
-                    val s = if (k != null && !k.leer && k.tagBei(k.anzahl - 1) >= tag) k.am(p.verfall * 1000) else null
+                    val s = if (k != null && !k.leer && k.dayAt(k.anzahl - 1) >= tag) k.am(p.verfall * 1000) else null
                     if (s != null && s > 0) { geaendert = true; p.copy(schluss = s) } else p
                 }
             }
 
             // Record new puts
-            if (WirktDas.neuAufnehmen(liste, jetzt)) {
+            if (WirktDas.shouldRecordAgain(liste, jetzt)) {
                 val kandidaten = coroutineScope {
                     val gleichzeitig = Semaphore(3)
                     WirktDas.UNIVERSUM.map { s ->
                         async {
                             gleichzeitig.withPermit {
-                                val kette = runCatching { state.market.optionskette(s) }.getOrNull() ?: return@withPermit null
-                                WirktDas.besterPut(s, kette.first, kette.second, jetzt)
+                                val kette = runCatching { state.market.optionChain(s) }.getOrNull() ?: return@withPermit null
+                                WirktDas.bestPut(s, kette.first, kette.second, jetzt)
                             }
                         }
                     }.awaitAll().filterNotNull()
                 }
-                val neu = WirktDas.auswaehlen(kandidaten, liste)
+                val neu = WirktDas.selectItems(kandidaten, liste)
                 if (neu.isNotEmpty()) { liste = liste + neu; geaendert = true }
             }
             if (geaendert) {
-                runCatching { datei.schreiben(WirktDas.protokollSchreiben(liste).toByteArray(Charsets.UTF_8)) }
+                runCatching { datei.writeOut(WirktDas.serializePutLog(liste).toByteArray(Charsets.UTF_8)) }
                 aktualisiert(liste)
             }
         }

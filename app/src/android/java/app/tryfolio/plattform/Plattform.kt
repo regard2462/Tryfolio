@@ -16,7 +16,7 @@ object Plattform {
     fun init(context: Context) {
         app = context.applicationContext
         // Report network return, so that the prices come back by themselves after an outage
-        NetzBeobachter.starten(app)
+        NetzBeobachter.startUp(app)
     }
 
     // Pages can be shown in the app (web view); otherwise only in the browser.
@@ -55,7 +55,7 @@ object Plattform {
     }
 
     // App settings of the system (battery optimization and background usage are there).
-    fun appEinstellungenOeffnen() {
+    fun openAppSettings() {
         runCatching {
             app.startActivity(
                 android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + app.packageName))
@@ -67,16 +67,16 @@ object Plattform {
     private val logoPrefs by lazy { app.getSharedPreferences("logo_looks", Context.MODE_PRIVATE) }
 
     // Remembered display of the logos (symbol -> „F|Farbe“ or „M|Farbe“).
-    fun logoLooksLaden(): Map<String, String> =
+    fun loadLogoLooks(): Map<String, String> =
         logoPrefs.all.mapNotNull { (symbol, v) -> (v as? String)?.let { symbol to it } }.toMap()
 
-    fun logoLookSpeichern(symbol: String, wert: String) {
+    fun saveLogoLook(symbol: String, wert: String) {
         logoPrefs.edit().putString(symbol, wert).apply()
     }
 
     // [0.85] False only when there is currently a connection that costs data volume (mobile or metered). Without a connection,
     // without information from the system or without a context it is true: nothing is loaded, so no volume is used either.
-    fun istWlan(): Boolean {
+    fun isWifi(): Boolean {
         if (!::app.isInitialized) return true
         return runCatching {
             val cm = app.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager ?: return true

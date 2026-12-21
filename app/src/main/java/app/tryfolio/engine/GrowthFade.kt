@@ -56,24 +56,24 @@ object GrowthFade {
 
     // The inputs or the reason why there are none
     fun inputs(e: Bewertungsmodelle.Eingabe): Pair<Inputs?, Bewertungsmodelle085.Grund?> {
-        val today = Bewertungsmodelle.gewinnJeAktie(e)?.takeIf { it > 0.0 && it.isFinite() }
+        val today = Bewertungsmodelle.earningsPerShare(e)?.takeIf { it > 0.0 && it.isFinite() }
         val price = e.kurs?.takeIf { it > 0.0 && it.isFinite() }
         val expected = e.kgvErwartet?.takeIf { it > 0.0 && it.isFinite() }?.let { k -> price?.div(k) }
         if (today == null && expected == null) return null to Bewertungsmodelle085.Grund.KEIN_ERWARTETER_GEWINN
         val ahead = if (today != null && expected != null) (expected / today - 1.0) * 100.0 else e.wachstumErwartet?.takeIf { it.isFinite() }
-        val before = Bewertungsmodelle.medianWachstum(e.jahre) ?: Bewertungsmodelle.wachstum(e)
+        val before = Bewertungsmodelle.medianGrowth(e.jahre) ?: Bewertungsmodelle.growthOf(e)
         val parts = listOfNotNull(ahead, before).map { it.coerceIn(GROWTH_MIN, GROWTH_MAX) }
         if (parts.isEmpty()) return null to Bewertungsmodelle085.Grund.KEIN_WACHSTUM
         val growth = parts.average()
-        val returnNow = Bewertungsmodelle.ekRenditeMittel(e.jahre, e.ekRendite)?.takeIf { it > 0.0 }?.coerceAtMost(RETURN_MAX)
+        val returnNow = Bewertungsmodelle.averageRoe(e.jahre, e.ekRendite)?.takeIf { it > 0.0 }?.coerceAtMost(RETURN_MAX)
             ?: return null to Bewertungsmodelle085.Grund.KEINE_DATEN
         val persistence = e.residualBleibt.takeIf { it.isFinite() && it > 0.0 && it <= 1.0 } ?: Bewertungsmodelle.RESIDUAL_BLEIBT
-        return Inputs(expected ?: (today!! * (1.0 + growth / 100.0)), growth, returnNow, Kapitalkosten.satz(e), ahead, before, persistence) to null
+        return Inputs(expected ?: (today!! * (1.0 + growth / 100.0)), growth, returnNow, Kapitalkosten.sentenceOrRate(e), ahead, before, persistence) to null
     }
 
     // null without a price or inputs, and for a company whose return does not clearly exceed its cost: there growth creates no value and explains no price
     fun implied(e: Bewertungsmodelle.Eingabe): Implied? {
-        if (e.jeAktieGesperrt || !Bewertungsrouter.passt(e, Bewertungsmodelle085.Modell.GROWTH_FADE)) return null
+        if (e.jeAktieGesperrt || !Bewertungsrouter.fitsTo(e, Bewertungsmodelle085.Modell.GROWTH_FADE)) return null
         val price = e.kurs?.takeIf { it > 0.0 && it.isFinite() } ?: return null
         val i = inputs(e).first ?: return null
         val r = i.rate.eigenkapital
@@ -90,7 +90,7 @@ object GrowthFade {
     fun evaluate(e: Bewertungsmodelle.Eingabe): Bewertungsmodelle085.Ergebnis {
         val m = Bewertungsmodelle085.Modell.GROWTH_FADE
         fun none(g: Bewertungsmodelle085.Grund) = Bewertungsmodelle085.Ergebnis(m, null, emptyList(), false, g)
-        if (!Bewertungsrouter.passt(e, m)) return none(Bewertungsmodelle085.Grund.UNPASSENDE_GATTUNG)
+        if (!Bewertungsrouter.fitsTo(e, m)) return none(Bewertungsmodelle085.Grund.UNPASSENDE_GATTUNG)
         val (i, reason) = inputs(e)
         if (i == null) return none(reason ?: Bewertungsmodelle085.Grund.KEINE_DATEN)
         val r = i.rate.eigenkapital
@@ -104,7 +104,7 @@ object GrowthFade {
                 Bewertungsmodelle085.Annahme(Bewertungsmodelle085.Art.WACHSTUM_LANG, LONG_GROWTH),
                 Bewertungsmodelle085.Annahme(Bewertungsmodelle085.Art.EK_RENDITE, i.returnNow, true),
                 Bewertungsmodelle085.Annahme(Bewertungsmodelle085.Art.DISKONTSATZ, r),
-            ) + Bewertungsmodelle085.satzAnnahmen(i.rate),
+            ) + Bewertungsmodelle085.rateAssumptions(i.rate),
             true, null,
         )
     }

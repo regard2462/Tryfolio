@@ -109,11 +109,11 @@ object Symbols {
         extraListEn = extra.values.map { extraEn[it.symbol] ?: it }.sortedBy { it.name.lowercase() }
     }
 
-    private fun englisch(): Boolean = app.tryfolio.i18n.I18n.lang != app.tryfolio.data.Lang.DE
+    private fun inEnglish(): Boolean = app.tryfolio.i18n.I18n.lang != app.tryfolio.data.Lang.DE
 
-    fun find(symbol: String): Instrument? = bySymbol[symbol] ?: (if (englisch()) extraEn[symbol] else null) ?: extra[symbol]
+    fun find(symbol: String): Instrument? = bySymbol[symbol] ?: (if (inEnglish()) extraEn[symbol] else null) ?: extra[symbol]
 
-    fun alle(): List<Instrument> = all + if (englisch()) extraListEn else extraList
+    fun allOf(): List<Instrument> = all + if (inEnglish()) extraListEn else extraList
 
     fun name(symbol: String): String = find(symbol)?.name ?: symbol
 
@@ -121,17 +121,17 @@ object Symbols {
     // catalogue take precedence. They extend no list, only the type.
     private val artHinweise = java.util.concurrent.ConcurrentHashMap<String, AssetType>()
 
-    fun merkeArt(symbol: String, art: AssetType?) {
+    fun rememberAssetType(symbol: String, art: AssetType?) {
         if (art != null && symbol.isNotBlank()) artHinweise[symbol] = art
     }
 
     // Type from the catalogue list or a remembered hint; null if none of them knows it.
-    fun bekannteArt(symbol: String): AssetType? = find(symbol)?.type ?: artHinweise[symbol]
+    fun knownAssetType(symbol: String): AssetType? = find(symbol)?.type ?: artHinweise[symbol]
         // Known US ETFs of the search (SPY, QQQ, VOO) are funds even without a price fetch: otherwise the page shows them as a stock without a heatmap
-        ?: (if (app.tryfolio.engine.Runde2Logik.bekannterEtf(symbol) != null) AssetType.ETF else null)
+        ?: (if (app.tryfolio.engine.Runde2Logik.knownEtf(symbol) != null) AssetType.ETF else null)
 
     // Type according to Yahoo's quoteType.
-    fun artAusYahoo(quoteType: String?): AssetType? = when (quoteType?.uppercase()) {
+    fun assetTypeFromYahoo(quoteType: String?): AssetType? = when (quoteType?.uppercase()) {
         "EQUITY" -> AssetType.STOCK
         "ETF", "MUTUALFUND" -> AssetType.ETF
         "CRYPTOCURRENCY" -> AssetType.CRYPTO
@@ -143,11 +143,11 @@ object Symbols {
 
     // The app's government bonds carry identifiers BOND:AUSSTELLER:LAUFZEIT:TAG:KUPON (engine/Anleihen.kt), not an exchange identifier.
     const val ANLEIHE_PRAEFIX = "BOND:"
-    fun istAnleihe(symbol: String): Boolean = symbol.startsWith(ANLEIHE_PRAEFIX)
+    fun isBondSymbol(symbol: String): Boolean = symbol.startsWith(ANLEIHE_PRAEFIX)
 
     // Category of a security, also for securities from the free-text search (remembered type, otherwise symbol pattern).
-    fun typeOf(symbol: String): AssetType = bekannteArt(symbol) ?: when {
-        istAnleihe(symbol) -> AssetType.BOND
+    fun typeOf(symbol: String): AssetType = knownAssetType(symbol) ?: when {
+        isBondSymbol(symbol) -> AssetType.BOND
         symbol.startsWith("^") -> AssetType.INDEX
         symbol.endsWith("-EUR") || symbol.endsWith("-USD") -> AssetType.CRYPTO
         symbol.endsWith("=F") -> AssetType.COMMODITY

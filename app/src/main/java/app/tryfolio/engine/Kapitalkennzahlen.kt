@@ -10,7 +10,7 @@ object Kapitalkennzahlen {
     data class Ergebnis(val kursCashflow: Double?, val zinsdeckung: Double?, val roic: Double?, val ownerRendite: Double?, val fcfRendite: Double? = null)
 
     // Market cap divided by operating cash flow; only with both finite, positive values
-    fun kursCashflow(boersenwert: Double?, cashflow: Double?): Double? {
+    fun priceToCashflow(boersenwert: Double?, cashflow: Double?): Double? {
         if (boersenwert == null || cashflow == null || !boersenwert.isFinite() || !cashflow.isFinite()) return null
         if (!(boersenwert > 0) || !(cashflow > 0)) return null
         return boersenwert / cashflow
@@ -18,7 +18,7 @@ object Kapitalkennzahlen {
 
     // Earnings before interest and taxes divided by the interest expense of the same year; null without interest data (Apple, for example,
     // has not reported interest expense since 2024)
-    fun zinsdeckung(j: Qualitaet.Jahr): Double? {
+    fun interestCoverage(j: Qualitaet.Jahr): Double? {
         val zins = j.zinsaufwand ?: return null
         val ebit = j.ebit ?: return null
         if (!(zins > 0)) return null
@@ -27,11 +27,11 @@ object Kapitalkennzahlen {
 
     // [Gemini review] The source states interest expense explicitly as zero and the earnings before interest are positive: no interest to cover.
     // If the value is missing entirely (null), that says nothing.
-    fun zinsFrei(j: Qualitaet.Jahr): Boolean = j.zinsaufwand == 0.0 && (j.ebit ?: 0.0) > 0.0
+    fun isInterestFree(j: Qualitaet.Jahr): Boolean = j.zinsaufwand == 0.0 && (j.ebit ?: 0.0) > 0.0
 
     // [0.90] Invested capital: the figure of the source; if it is only the equity (Nestle: CHF 32.81 bn with 57.85 bn of debt, ROIC 28.9 % instead of 11 %),
     // equity plus net financial debt (debt minus cash, not below zero) applies. Equity is that of the common shareholders, otherwise total assets minus liabilities.
-    fun investiertesKapital(j: Qualitaet.Jahr): Double? {
+    fun investedCapital(j: Qualitaet.Jahr): Double? {
         val quelle = j.investiertesKapital?.takeIf { it.isFinite() && it > 0.0 }
         val ek = j.eigenkapitalStamm?.takeIf { it.isFinite() && it > 0.0 }
             ?: run { val b = j.bilanzsumme; val v = j.verbindlichkeiten; if (b != null && v != null && b > v) b - v else null }
@@ -47,7 +47,7 @@ object Kapitalkennzahlen {
     fun roic(j: Qualitaet.Jahr): Double? {
         val ebit = j.ebit ?: return null
         val satz = j.steuersatz ?: return null
-        val kapital = investiertesKapital(j) ?: return null
+        val kapital = investedCapital(j) ?: return null
         if (satz < 0.0 || satz > 1.0) return null
         if (!(kapital > 0)) return null
         return ebit * (1.0 - satz) / kapital * 100.0
@@ -55,7 +55,7 @@ object Kapitalkennzahlen {
 
     // Free cash flow: operating cash flow minus capital expenditure (capex is reported negative, the sign does not matter); without capex
     // the free cash flow of the source. [0.90] Previously this quantity was called "Owner Earnings", but it is the FCF.
-    fun freierCashflow(j: Qualitaet.Jahr): Double? {
+    fun unleveredCashFlow(j: Qualitaet.Jahr): Double? {
         val cf = j.cashflow
         val capex = j.capex
         if (cf != null && capex != null) return cf - abs(capex)
@@ -89,7 +89,7 @@ object Kapitalkennzahlen {
     }
 
     // Owner earnings (or free cash flow) divided by market cap, in percent
-    fun ownerRendite(oe: Double?, boersenwert: Double?): Double? {
+    fun ownerYield(oe: Double?, boersenwert: Double?): Double? {
         if (oe == null || boersenwert == null || !boersenwert.isFinite() || !(boersenwert > 0)) return null
         return oe / boersenwert * 100.0
     }
@@ -97,11 +97,11 @@ object Kapitalkennzahlen {
     // All four metrics for the last year; null without a year. The cash flow of the last twelve months takes precedence over the
     // annual value.
     // [0.90] sbcModus: the same setting as in the models (Aktienverguetung.AUTO, IMMER, NIE): the free cash flow of the yield deducts share-based compensation
-    fun berechne(jahre: List<Qualitaet.Jahr>, boersenwert: Double?, sbcModus: Int = Aktienverguetung.AUTO): Ergebnis? {
+    fun computeFrom(jahre: List<Qualitaet.Jahr>, boersenwert: Double?, sbcModus: Int = Aktienverguetung.AUTO): Ergebnis? {
         val j = jahre.lastOrNull() ?: return null
-        val kc = kursCashflow(boersenwert, j.cashflowLaufend ?: j.cashflow)
+        val kc = priceToCashflow(boersenwert, j.cashflowLaufend ?: j.cashflow)
         val oe = ownerEarnings(jahre)
-        val sbc = Aktienverguetung.abzug(j, Aktienverguetung.abziehen(jahre, sbcModus))
-        return Ergebnis(kc, zinsdeckung(j), roic(j), ownerRendite(oe, boersenwert), ownerRendite(freierCashflow(j)?.let { it - sbc }, boersenwert))
+        val sbc = Aktienverguetung.sbcDeduction(j, Aktienverguetung.shouldDeductSbc(jahre, sbcModus))
+        return Ergebnis(kc, interestCoverage(j), roic(j), ownerYield(oe, boersenwert), ownerYield(unleveredCashFlow(j)?.let { it - sbc }, boersenwert))
     }
 }

@@ -29,7 +29,7 @@ object HausDaten {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    fun schreiben(d: Datei): String = Json.encodeToString(Datei.serializer(), d)
+    fun writeOut(d: Datei): String = Json.encodeToString(Datei.serializer(), d)
 
     fun g(x: Kongress.Geschaeft): Papiermeldungen.G = Papiermeldungen.G(
         x.inhaber, x.wert, x.kuerzel, x.typ, x.art.name, iso(x.datum), x.gemeldet.takeIf { it > 0 }?.let { iso(it) }, x.von, x.bis,
@@ -38,18 +38,18 @@ object HausDaten {
     fun iso(ms: Long): String = java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneOffset.UTC).toLocalDate().toString()
 
     // null for an unknown format. Transactions without a valid day or type are dropped.
-    fun lesen(text: String): Stand? {
+    fun readFrom(text: String): Stand? {
         val d = runCatching { json.decodeFromString(Datei.serializer(), text) }.getOrNull() ?: return null
         if (d.format != 1) return null
         val meldungen = d.meldungen.mapNotNull { m ->
-            val tag = Politik.tag(m.d).takeIf { it > 0 } ?: return@mapNotNull null
+            val tag = Politik.dayOf(m.d).takeIf { it > 0 } ?: return@mapNotNull null
             Kongress.Meldung(m.id, m.n, m.v, "", m.w, tag, m.j)
         }
         val geschaefte = d.meldungen.filter { !it.p }.associate { m ->
             m.id to m.g.mapNotNull { g ->
                 val art = runCatching { Kongress.Art.valueOf(g.a) }.getOrNull() ?: return@mapNotNull null
-                val tag = Politik.tag(g.d).takeIf { it > 0 } ?: return@mapNotNull null
-                Kongress.Geschaeft(g.i, g.w, g.k?.takeIf { it.isNotBlank() } ?: Politik.kuerzelAusName(g.w, g.t), g.t, art, tag, g.g?.let { Politik.tag(it) } ?: 0L, g.v, g.b)
+                val tag = Politik.dayOf(g.d).takeIf { it > 0 } ?: return@mapNotNull null
+                Kongress.Geschaeft(g.i, g.w, g.k?.takeIf { it.isNotBlank() } ?: Politik.tickerFromFileName(g.w, g.t), g.t, art, tag, g.g?.let { Politik.dayOf(it) } ?: 0L, g.v, g.b)
             }
         }
         return Stand(d.stand, meldungen.sortedByDescending { it.datum }, geschaefte)

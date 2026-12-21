@@ -21,9 +21,9 @@ object QuellenGruppen {
         g(Gruppe.GERAET, "lokal")
     }
 
-    fun gruppe(schluessel: String): Gruppe = ZUORDNUNG[schluessel] ?: Gruppe.WEITERE
+    fun groupFor(schluessel: String): Gruppe = ZUORDNUNG[schluessel] ?: Gruppe.WEITERE
 
-    fun bekannt(schluessel: String): Boolean = schluessel in ZUORDNUNG
+    fun knownFor(schluessel: String): Boolean = schluessel in ZUORDNUNG
 
     // Services with their own access (key, address, login) that are not in the ranking. Entries are made on the
     // Zugaenge page; here are name, purpose and whether an entry exists.

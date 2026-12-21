@@ -40,26 +40,26 @@ import app.tryfolio.engine.GlobusKarte
 import app.tryfolio.engine.GlobusPfad
 import app.tryfolio.engine.GlobusZeichner
 import app.tryfolio.i18n.I18n
-import app.tryfolio.market.ohneAbbruch
+import app.tryfolio.market.rethrowCancellation
 
 // [chokepoints 0.76] Section of the world map around a chokepoint in the style of the globe: dark sea, dark land areas,
 // country borders of the same thickness, the chokepoint as a dot in its color, names of the countries in the picture.
 
 private class KartenPfad(val pfad: Path) : GlobusPfad {
     override fun nach(x: Float, y: Float) = pfad.moveTo(x, y)
-    override fun linie(x: Float, y: Float) = pfad.lineTo(x, y)
-    override fun schliessen() = pfad.close()
+    override fun lineFor(x: Float, y: Float) = pfad.lineTo(x, y)
+    override fun closeIt() = pfad.close()
 }
 
 // engpass: position of the chokepoint; abw: change in transits against the previous year in percent (colors the dot, null grey).
-// karte: outlines of the globe (AppState.globusKarte()); as long as they are missing, there is the empty sea.
+// karte: outlines of the globe (AppState.globeMap()); as long as they are missing, there is the empty sea.
 @Composable
-fun EngpassKarte(engpass: Engpaesse.Stelle, karte: GlobusKarte?, modifier: Modifier = Modifier, abw: Double? = null) {
+fun BottleneckCard(engpass: Engpaesse.Stelle, karte: GlobusKarte?, modifier: Modifier = Modifier, abw: Double? = null) {
     val signal = LocalSignal.current
     val deutsch = I18n.locale.language == "de"
     val messer = rememberTextMeasurer(cacheSize = 64)
     val gp = signal.globus
-    val punkt = Color(GlobusFarbe.engpass(abw, signal.up.toArgb(), signal.down.toArgb(), gp))
+    val punkt = Color(GlobusFarbe.bottleneckColor(abw, signal.up.toArgb(), signal.down.toArgb(), gp))
     Box(
         modifier.fillMaxWidth().aspectRatio(EngpassAusschnitt.SEITENVERHAELTNIS).clip(RoundedCornerShape(Radius.card))
             .background(Color(gp.kugel))
@@ -73,17 +73,17 @@ fun EngpassKarte(engpass: Engpaesse.Stelle, karte: GlobusKarte?, modifier: Modif
                 val randBreite = 11.sp.toPx() * 0.22f
                 if (karte != null && w > 0f && h > 0f) {
                     val a = GlobusAnsicht()
-                    val rahmen = EngpassAusschnitt.ansicht(engpass, w, h, a)
+                    val rahmen = EngpassAusschnitt.viewFor(engpass, w, h, a)
                     for (l in karte.laender) {
-                        if (!EngpassAusschnitt.beruehrt(l, rahmen)) continue
+                        if (!EngpassAusschnitt.touchesFrame(l, rahmen)) continue
                         val p = Path().also { it.fillType = PathFillType.EvenOdd }
-                        if (GlobusZeichner.flaeche(l, a, KartenPfad(p), 0.5f)) flaechen += p
+                        if (GlobusZeichner.areaOf(l, a, KartenPfad(p), 0.5f)) flaechen += p
                     }
-                    grenzen = Path().also { GlobusZeichner.linien(karte.linien, a, KartenPfad(it), 0.5f) }
+                    grenzen = Path().also { GlobusZeichner.lineSet(karte.linien, a, KartenPfad(it), 0.5f) }
 
                     // Names: bordering states bold and white, other countries restrained; outline and fill separated
                     val groesse = 11.sp
-                    val kandidaten = EngpassAusschnitt.namen(karte, engpass, a, w, h, rahmen)
+                    val kandidaten = EngpassAusschnitt.namesOf(karte, engpass, a, w, h, rahmen)
                     val layouts = kandidaten.map { n ->
                         val text = n.land.name(deutsch)
                         val farbe = if (n.vorrang) Color(gp.schrift) else Color(gp.punktOhne)
@@ -97,7 +97,7 @@ fun EngpassKarte(engpass: Engpaesse.Stelle, karte: GlobusKarte?, modifier: Modif
                         EngpassAusschnitt.Platz(n.x, n.y, layouts[i].first.size.width.toFloat(), layouts[i].first.size.height.toFloat(), n.vorrang)
                     }
                     val sperre = listOf(floatArrayOf(marke.x - marker, marke.y - marker, marke.x + marker, marke.y + marker))
-                    val gesetzt = EngpassAusschnitt.platzieren(plaetze, sperre, w, h, 3f * dichte)
+                    val gesetzt = EngpassAusschnitt.placeAll(plaetze, sperre, w, h, 3f * dichte)
                     for (i in kandidaten.indices) gesetzt[i]?.let { namen += Triple(layouts[i].first, layouts[i].second, it) }
                 }
                 onDrawBehind {
@@ -126,14 +126,14 @@ fun EngpassKarte(engpass: Engpaesse.Stelle, karte: GlobusKarte?, modifier: Modif
 // Sheet for a chokepoint for other pages (outlook, situation): loads outlines and position itself and opens the sheet.
 // onOpen as with the sheet: opens a security or a page of the app (the page closes the sheet itself beforehand).
 @Composable
-fun EngpassBlattOeffnen(state: AppState, id: String, onOpen: (String) -> Unit, onDismiss: () -> Unit) {
+fun OpenBottleneckSheet(state: AppState, id: String, onOpen: (String) -> Unit, onDismiss: () -> Unit) {
     var karte by remember { mutableStateOf<GlobusKarte?>(null) }
     var uebersicht by remember { mutableStateOf<Engpaesse.Uebersicht?>(null) }
     LaunchedEffect(id) {
-        karte = ohneAbbruch { state.globusKarte() }.getOrNull()
-        uebersicht = ohneAbbruch { state.engpassGespeichert() }.getOrNull()
-        ohneAbbruch { state.engpassUebersicht() }.getOrNull()?.let { uebersicht = it }
+        karte = rethrowCancellation { state.globeMap() }.getOrNull()
+        uebersicht = rethrowCancellation { state.storedChokepoints() }.getOrNull()
+        rethrowCancellation { state.chokepointOverview() }.getOrNull()?.let { uebersicht = it }
     }
     // After the opened security the sheet is there again
-    WiederkehrBlatt("engpass-$id") { w -> EngpassBlatt(state, id, uebersicht, karte, { s -> w.verlassen(); onOpen(s) }, onDismiss) }
+    ReturnableSheet("engpass-$id") { w -> BottleneckSheet(state, id, uebersicht, karte, { s -> w.leave(); onOpen(s) }, onDismiss) }
 }

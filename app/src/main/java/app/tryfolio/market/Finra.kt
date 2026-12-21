@@ -26,45 +26,45 @@ object Finra {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
     @OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
-    fun tokenKopf(id: String, secret: String): Map<String, String> =
+    fun tokenHeaders(id: String, secret: String): Map<String, String> =
         mapOf("Authorization" to "Basic " + kotlin.io.encoding.Base64.encode("${id.trim()}:${secret.trim()}".encodeToByteArray()))
 
     // Token and validity in seconds.
-    fun tokenLesen(text: String): Pair<String, Long>? = runCatching {
+    fun parseToken(text: String): Pair<String, Long>? = runCatching {
         val o = json.parseToJsonElement(text) as? JsonObject ?: return null
         val t = (o["access_token"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() } ?: return null
         t to ((o["expires_in"] as? JsonPrimitive)?.content?.toLongOrNull() ?: 1_800L)
     }.getOrNull()
 
     // Only characters that occur in US tickers, so that nothing else gets into the request.
-    fun kuerzel(symbol: String): String = symbol.uppercase().filter { it in 'A'..'Z' || it in '0'..'9' || it == '.' }.take(12)
+    fun tickerOf(symbol: String): String = symbol.uppercase().filter { it in 'A'..'Z' || it in '0'..'9' || it == '.' }.take(12)
 
-    fun atsKoerper(symbol: String, typ: String, von: String, bis: String) =
-        """{"limit":500,"compareFilters":[{"compareType":"EQUAL","fieldName":"issueSymbolIdentifier","fieldValue":"${kuerzel(symbol)}"},{"compareType":"EQUAL","fieldName":"summaryTypeCode","fieldValue":"$typ"}],"dateRangeFilters":[{"fieldName":"weekStartDate","startDate":"$von","endDate":"$bis"}]}"""
+    fun atsBody(symbol: String, typ: String, von: String, bis: String) =
+        """{"limit":500,"compareFilters":[{"compareType":"EQUAL","fieldName":"issueSymbolIdentifier","fieldValue":"${tickerOf(symbol)}"},{"compareType":"EQUAL","fieldName":"summaryTypeCode","fieldValue":"$typ"}],"dateRangeFilters":[{"fieldName":"weekStartDate","startDate":"$von","endDate":"$bis"}]}"""
 
     data class AtsWoche(val woche: String, val aktien: Double, val abschluesse: Long)
     data class AtsPlatz(val name: String, val aktien: Double)
 
     // Fields without regard to upper and lower case: the examples of the specification write them one way or the other.
-    private fun zeilen(text: String): List<Map<String, String>> = runCatching {
+    private fun linesFor(text: String): List<Map<String, String>> = runCatching {
         (json.parseToJsonElement(text) as? JsonArray).orEmpty().mapNotNull { e ->
             (e as? JsonObject)?.entries?.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.takeIf { !it.content.equals("null", true) || it.isString }?.let { k.lowercase() to it.content } }?.toMap()
         }
     }.getOrDefault(emptyList())
 
-    fun atsWochenLesen(text: String): List<AtsWoche> = zeilen(text).mapNotNull { z ->
+    fun parseAtsWeeks(text: String): List<AtsWoche> = linesFor(text).mapNotNull { z ->
         val w = z["weekstartdate"]?.take(10) ?: return@mapNotNull null
         Triple(w, z["totalweeklysharequantity"]?.toDoubleOrNull() ?: return@mapNotNull null, z["totalweeklytradecount"]?.toDoubleOrNull()?.toLong() ?: 0L)
     }.groupBy { it.first }.map { (w, l) -> AtsWoche(w, l.sumOf { it.second }, l.sumOf { it.third }) }.sortedBy { it.woche }
 
-    fun atsPlaetzeLesen(text: String, woche: String): List<AtsPlatz> = zeilen(text).filter { it["weekstartdate"]?.take(10) == woche }.mapNotNull { z ->
+    fun parseAtsVenues(text: String, woche: String): List<AtsPlatz> = linesFor(text).filter { it["weekstartdate"]?.take(10) == woche }.mapNotNull { z ->
         val n = z["marketparticipantname"]?.trim()?.takeIf { it.isNotEmpty() && it != "null" } ?: return@mapNotNull null
         n to (z["totalweeklysharequantity"]?.toDoubleOrNull() ?: return@mapNotNull null)
     }.groupBy { it.first }.map { (n, l) -> AtsPlatz(n, l.sumOf { it.second }) }.sortedByDescending { it.aktien }
 
     // Share of ATS trading in the total volume of the week (daily candles with volume, Monday to Friday). Only weeks
     // for which volume exists on at least three days.
-    fun anteile(wochen: List<AtsWoche>, kerzen: List<Candle>): List<Pair<String, Double>> {
+    fun sharesOf(wochen: List<AtsWoche>, kerzen: List<Candle>): List<Pair<String, Double>> {
         val umsatz = kerzen.filter { it.volume.isFinite() && it.volume > 0 }
             .groupBy { java.time.Instant.ofEpochMilli(it.t).atZone(ZoneOffset.UTC).toLocalDate().let { d -> d.minusDays((d.dayOfWeek.value - 1).toLong()) } }
         return wochen.mapNotNull { w ->

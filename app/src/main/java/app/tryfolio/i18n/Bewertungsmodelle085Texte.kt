@@ -10,9 +10,9 @@ internal object Bewertungsmodelle085Texte {
         return t
     }
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
-    fun afFcfGrund(deutsch: Boolean, gut: Boolean, wert: String): String =
+    fun afFcfReason(deutsch: Boolean, gut: Boolean, wert: String): String =
         text(deutsch, if (gut) "af.fcf.gut" else "af.fcf.schwach", listOf(wert))
 
     private val DE_BASIS = mapOf(
@@ -206,6 +206,6 @@ internal object Bewertungsmodelle085Texte {
     )
 
     // [0.90] Texts of the models from Bewertungsmodelle090 (name, explanation, calculation, source, assumptions, reasons, small-cap notes) are in Bewertung090Texte
-    private val DE: Map<String, String> = DE_BASIS + Bewertung090Texte.fuer085(true).filterKeys { it !in DE_BASIS }
-    private val EN: Map<String, String> = EN_BASIS + Bewertung090Texte.fuer085(false).filterKeys { it !in EN_BASIS }
+    private val DE: Map<String, String> = DE_BASIS + Bewertung090Texte.textsFor085(true).filterKeys { it !in DE_BASIS }
+    private val EN: Map<String, String> = EN_BASIS + Bewertung090Texte.textsFor085(false).filterKeys { it !in EN_BASIS }
 }

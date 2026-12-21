@@ -39,7 +39,7 @@ const val DATENSTAND = "datenstand"
 // Data status (profile, advanced): per group of maintained data the state as a date, the origin (bundled, self-fetched)
 // and the last check time, plus the button to check now.
 @Composable
-fun DatenstandScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Unit) {
+fun DataStatusScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Unit) {
     val dismiss = rememberSwipeDownDismiss(onBack)
     val liste = rememberScrollState()
     val scope = rememberCoroutineScope()
@@ -49,43 +49,43 @@ fun DatenstandScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> U
     var prueft by remember { mutableStateOf(false) }
     var jetzt by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
-        runCatching { state.secOhneNetz() }
+        runCatching { state.secWithoutNetwork() }
         while (true) { delay(60_000); jetzt = System.currentTimeMillis() }
     }
     val zeilen by produceState(emptyList<Datenstand.Zeile>(), pflege, investoren) {
-        value = withContext(Dispatchers.Default) { Datenstand.zeilen(Daten.dateien(), state.datenstandSelbst()) }
+        value = withContext(Dispatchers.Default) { Datenstand.linesFor(Daten.listedFiles(), state.selfFetchedDataDates()) }
     }
-    val geprueft = state.datenstandGeprueft()
-    val ohneKontakt = SecInsider.kennung(einstellungen.secKontakt) == null
-    val faellig = remember(jetzt) { Datenstand13f.faelligerStichtag(jetzt) }
-    val mitQuartal = investoren.count { !Datenstand13f.veraltet(it.aktuell?.stichtag, faellig) }
+    val geprueft = state.dataDatesChecked()
+    val ohneKontakt = SecInsider.identifierOf(einstellungen.secKontakt) == null
+    val faellig = remember(jetzt) { Datenstand13f.dueReferenceDate(jetzt) }
+    val mitQuartal = investoren.count { !Datenstand13f.isOutdated(it.aktuell?.stichtag, faellig) }
     val quartal = "Q" + ((faellig.monthValue - 1) / 3 + 1) + " " + faellig.year
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).sheetDismiss(dismiss) { liste.value == 0 }.verticalScroll(liste)) {
         ScreenHeader(DatenstandTexte.t("titel"), null, onBack)
         // What state and origin mean is behind the info icon
-        HinweisInfo(DatenstandTexte.t("info"), DatenstandTexte.t("info.kurz"))
+        NoteInfo(DatenstandTexte.t("info"), DatenstandTexte.t("info.kurz"))
         zeilen.forEachIndexed { zi, z ->
             val pruefZeit = geprueft[z.gruppe] ?: 0L
             val hint = DatenstandTexte.t("h." + z.herkunft.name) +
                 if (pruefZeit > 0) ", " + DatenstandTexte.t("geprueft", Fmt.relative(pruefZeit, jetzt))
                 else if (z.herkunft == Datenstand.Herkunft.MITGELIEFERT) "" else ", " + DatenstandTexte.t("nie")
-            MitTrenner(zi > 0) {
+            WithDivider(zi > 0) {
                 Column {
-                    KeyValueRow(DatenstandTexte.t("g." + z.gruppe.schluessel), if (z.stand.isNotEmpty()) DatenstandTexte.t("stand", Fmt.date(tagMillis(z.stand))) else "–", hint = hint)
-                    if (z.gruppe == Datenstand.Gruppe.INVESTOREN && investoren.isNotEmpty()) Zusatzzeile(
+                    KeyValueRow(DatenstandTexte.t("g." + z.gruppe.schluessel), if (z.stand.isNotEmpty()) DatenstandTexte.t("stand", Fmt.date(isoDayToMillis(z.stand))) else "–", hint = hint)
+                    if (z.gruppe == Datenstand.Gruppe.INVESTOREN && investoren.isNotEmpty()) ExtraLine(
                         DatenstandTexte.t("inv.deckung", mitQuartal.toString(), investoren.size.toString(), quartal),
                         if (mitQuartal < investoren.size) LocalSignal.current.warn else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    if ((z.gruppe == Datenstand.Gruppe.INVESTOREN || z.gruppe == Datenstand.Gruppe.INSIDER) && ohneKontakt) Zusatzzeile(
+                    if ((z.gruppe == Datenstand.Gruppe.INVESTOREN || z.gruppe == Datenstand.Gruppe.INSIDER) && ohneKontakt) ExtraLine(
                         DatenstandTexte.t("kontakt"), MaterialTheme.colorScheme.onSurfaceVariant, onClick = { oeffnen("zugaenge") },
                     )
                 }
             }
         }
         // [0.90] Yahoo fields that arrived empty even with a fallback (revenue, EBITDA): one row, only if there are any
-        val luecken = remember(jetzt) { app.tryfolio.engine.YahooLuecken.stand() }
-        if (luecken.isNotEmpty()) Zusatzzeile(
+        val luecken = remember(jetzt) { app.tryfolio.engine.YahooLuecken.stateOf() }
+        if (luecken.isNotEmpty()) ExtraLine(
             DatenstandTexte.t("yahoo.luecke", luecken.joinToString(", ") { it.first + " (" + it.second + ")" }), LocalSignal.current.warn,
         )
         Column(Modifier.padding(horizontal = 8.dp)) {
@@ -93,7 +93,7 @@ fun DatenstandScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> U
                 if (prueft) return@ActionLine
                 prueft = true
                 scope.launch {
-                    runCatching { state.datenPflegen(erzwingen = true) }
+                    runCatching { state.maintainData(erzwingen = true) }
                     prueft = false
                 }
             }
@@ -103,7 +103,7 @@ fun DatenstandScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> U
 }
 
 @Composable
-private fun Zusatzzeile(text: String, farbe: androidx.compose.ui.graphics.Color, onClick: (() -> Unit)? = null) {
+private fun ExtraLine(text: String, farbe: androidx.compose.ui.graphics.Color, onClick: (() -> Unit)? = null) {
     Text(
         text, style = MaterialTheme.typography.bodySmall, color = farbe,
         modifier = Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(horizontal = 20.dp, vertical = 4.dp),
@@ -111,5 +111,5 @@ private fun Zusatzzeile(text: String, farbe: androidx.compose.ui.graphics.Color,
 }
 
 // JJJJ-MM-TT (YYYY-MM-DD) as milliseconds (UTC) for Fmt.date; 0 for an unreadable date.
-private fun tagMillis(iso: String): Long =
+private fun isoDayToMillis(iso: String): Long =
     runCatching { java.time.LocalDate.parse(iso).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli() }.getOrDefault(0L)

@@ -33,7 +33,7 @@ object Risiko {
 
     // One value per calendar day (UTC), the last of the day. Otherwise a portfolio with securities on several exchanges has several
     // points per day, and each return would cover only part of the day.
-    fun taeglich(reihe: List<Pair<Long, Double>>): List<Pair<Long, Double>> {
+    fun dailyOnly(reihe: List<Pair<Long, Double>>): List<Pair<Long, Double>> {
         if (reihe.size < 2) return reihe
         val aus = ArrayList<Pair<Long, Double>>(reihe.size)
         for (p in reihe.sortedBy { it.first }) {
@@ -43,13 +43,13 @@ object Risiko {
         return aus
     }
 
-    private fun renditen(reihe: List<Pair<Long, Double>>): List<Double> =
+    private fun returnsOf(reihe: List<Pair<Long, Double>>): List<Double> =
         (1 until reihe.size).mapNotNull { i -> if (reihe[i - 1].second > 0 && reihe[i].second > 0) reihe[i].second / reihe[i - 1].second - 1 else null }
 
     // The returns from which kennzahlen computes (one value per calendar day), e.g. for a distribution including VaR and ES.
-    fun tagesrenditen(reihe: List<Pair<Long, Double>>): List<Double> = renditen(taeglich(reihe))
+    fun dailyReturns(reihe: List<Pair<Long, Double>>): List<Double> = returnsOf(dailyOnly(reihe))
 
-    internal fun quantil(sortiert: List<Double>, q: Double): Double {
+    internal fun quantileOfSorted(sortiert: List<Double>, q: Double): Double {
         if (sortiert.size == 1) return sortiert[0]
         val pos = q * (sortiert.size - 1)
         val i = floor(pos).toInt()
@@ -58,12 +58,12 @@ object Risiko {
     }
 
     // reihe: time and value. Null with fewer than 20 returns or under one month.
-    fun kennzahlen(eingabe: List<Pair<Long, Double>>, zins: Double = 0.0): Kennzahlen? {
-        val reihe = taeglich(eingabe)
+    fun metricsFor(eingabe: List<Pair<Long, Double>>, zins: Double = 0.0): Kennzahlen? {
+        val reihe = dailyOnly(eingabe)
         if (reihe.size < 21) return null
         val jahre = (reihe.last().first - reihe.first().first) / (365.25 * TAG)
         if (jahre < 30 / 365.25) return null
-        val r = renditen(reihe)
+        val r = returnsOf(reihe)
         if (r.size < 20) return null
         val proJahr = r.size / jahre
         val m = r.average()
@@ -94,7 +94,7 @@ object Risiko {
         val cagr = (reihe.last().second / reihe.first().second).pow(1 / jahre) - 1
         val calmar = if (jahre >= 0.9 && maxVerlust < -1e-9) cagr / abs(maxVerlust) else null
         val sortiert = r.sorted()
-        val v95 = quantil(sortiert, 0.05)
+        val v95 = quantileOfSorted(sortiert, 0.05)
         val schlecht = sortiert.filter { it <= v95 }
         return Kennzahlen(
             proJahr = proJahr,
@@ -113,23 +113,23 @@ object Risiko {
     // Alpha per year (Jensen, with the interest rate on cash). For each interval of the series the market's change
     // in the same interval counts, in each case the last market value up to the same calendar day. So a Xetra point
     // in the morning hits the US close of the same day and not one a day earlier.
-    fun vergleich(eingabe: List<Pair<Long, Double>>, marktEingabe: List<Pair<Long, Double>>, zins: Double = 0.0): Vergleich? {
-        val reihe = taeglich(eingabe)
-        val ms = taeglich(marktEingabe)
+    fun comparisonOf(eingabe: List<Pair<Long, Double>>, marktEingabe: List<Pair<Long, Double>>, zins: Double = 0.0): Vergleich? {
+        val reihe = dailyOnly(eingabe)
+        val ms = dailyOnly(marktEingabe)
         if (reihe.size < 21 || ms.size < 2) return null
-        fun tag(t: Long) = Math.floorDiv(t, TAG.toLong())
-        val tage = ms.map { tag(it.first) }
-        fun marktAm(t: Long): Double? {
-            val i = tage.binarySearch(tag(t)).let { if (it >= 0) it else -it - 2 }
+        fun dayOf(t: Long) = Math.floorDiv(t, TAG.toLong())
+        val tage = ms.map { dayOf(it.first) }
+        fun marketValueAt(t: Long): Double? {
+            val i = tage.binarySearch(dayOf(t)).let { if (it >= 0) it else -it - 2 }
             return if (i >= 0) ms[i].second else null
         }
         val paare = ArrayList<Pair<Double, Double>>()
         for (i in 1 until reihe.size) {
             val (t0, v0) = reihe[i - 1]
             val (t1, v1) = reihe[i]
-            if (tag(t0) < tage.first()) continue
-            val m0 = marktAm(t0) ?: continue
-            val m1 = marktAm(t1) ?: continue
+            if (dayOf(t0) < tage.first()) continue
+            val m0 = marketValueAt(t0) ?: continue
+            val m1 = marketValueAt(t1) ?: continue
             if (v0 <= 0 || m0 <= 0) continue
             paare += (v1 / v0 - 1) to (m1 / m0 - 1)
         }
@@ -152,11 +152,11 @@ object Risiko {
     data class Verkaeufe(val anzahl: Int, val gewinne: Int, val trefferquote: Double, val gewinnfaktor: Double?, val mittelGewinn: Double?, val mittelVerlust: Double?, val erwartung: Double)
 
     // Closed sales by realized result; threshold and minimum count from Verkaufsbilanz.
-    fun verkaeufe(ergebnisse: List<Double>): Verkaeufe? = bilanz(ergebnisse, Verkaufsbilanz.SCHWELLE, Verkaufsbilanz.MIN_VERKAEUFE)
+    fun salesOf(ergebnisse: List<Double>): Verkaeufe? = balanceOf(ergebnisse, Verkaufsbilanz.SCHWELLE, Verkaufsbilanz.MIN_VERKAEUFE)
 
     // The same calculation for arbitrary results (euros or fraction of the stake), also for the trades in the
     // strategy test: amounts up to schwelle are neither gain nor loss, null below mindestens results.
-    fun bilanz(ergebnisse: List<Double>, schwelle: Double, mindestens: Int): Verkaeufe? {
+    fun balanceOf(ergebnisse: List<Double>, schwelle: Double, mindestens: Int): Verkaeufe? {
         val e = ergebnisse.filter { abs(it) > schwelle }
         if (e.size < mindestens) return null
         val plus = e.filter { it > 0 }

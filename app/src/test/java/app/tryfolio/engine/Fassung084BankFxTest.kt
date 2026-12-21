@@ -17,41 +17,41 @@ class Fassung084BankFxTest {
     private val tagMs = 86_400_000L
     private val basisTag = LocalDate.of(2026, 11, 20).toEpochDay() * tagMs
 
-    private fun kerze(tageVorHeute: Int, schluss: Double): Candle =
+    private fun candleAt(tageVorHeute: Int, schluss: Double): Candle =
         Candle(basisTag - tageVorHeute * tagMs, schluss, schluss, schluss, schluss)
 
-    private fun flacheReihe(wert: Double): List<Candle> =
-        listOf(365, 90, 30, 7, 0).map { kerze(it, wert) }
+    private fun flatSeries(wert: Double): List<Candle> =
+        listOf(365, 90, 30, 7, 0).map { candleAt(it, wert) }
 
     // ---- FDIC US banks ----
 
     @Test(timeout = 20_000)
-    fun fdicErkenntNurUsBanken() {
-        assertTrue(FdicApi.istUsBank("JPM", "United States", "USD", "Financial Services", "Banks - Diversified"))
-        assertTrue(FdicApi.istUsBank("BAC", "", "USD", "Financial Services", "Banks - Diversified"))
-        assertFalse(FdicApi.istUsBank("DBK.DE", "Germany", "EUR", "Financial Services", "Banks - Regional"))
-        assertFalse(FdicApi.istUsBank("HSBA.L", "United Kingdom", "GBP", "Financial Services", "Banks - Diversified"))
-        assertFalse(FdicApi.istUsBank("AAPL", "United States", "USD", "Technology", "Consumer Electronics"))
+    fun fdicRecognizesOnlyUsBanks() {
+        assertTrue(FdicApi.isUsBank("JPM", "United States", "USD", "Financial Services", "Banks - Diversified"))
+        assertTrue(FdicApi.isUsBank("BAC", "", "USD", "Financial Services", "Banks - Diversified"))
+        assertFalse(FdicApi.isUsBank("DBK.DE", "Germany", "EUR", "Financial Services", "Banks - Regional"))
+        assertFalse(FdicApi.isUsBank("HSBA.L", "United Kingdom", "GBP", "Financial Services", "Banks - Diversified"))
+        assertFalse(FdicApi.isUsBank("AAPL", "United States", "USD", "Technology", "Consumer Electronics"))
     }
 
     @Test(timeout = 20_000)
-    fun fdicBautFeldsucheFuerInstitutionsAdresse() {
-        val einzel = FdicApi.institutionsAdresse("CITIBANK")
+    fun fdicBuildsFieldSearchForInstitutionUrl() {
+        val einzel = FdicApi.institutionsUrl("CITIBANK")
         assertTrue(einzel.startsWith("https://api.fdic.gov/banks/institutions?"))
         assertTrue(einzel.contains("search=NAME%3ACITIBANK&"))
 
-        val mehrteilig = FdicApi.institutionsAdresse(FdicApi.suchname("Bank of America Corp."))
+        val mehrteilig = FdicApi.institutionsUrl(FdicApi.searchName("Bank of America Corp."))
         assertTrue(mehrteilig.contains("search=NAME%3A%22BANK+OF+AMERICA%22&"))
 
-        val jpm = FdicApi.institutionsAdresse(FdicApi.suchname("JPMorgan Chase & Co."))
+        val jpm = FdicApi.institutionsUrl(FdicApi.searchName("JPMorgan Chase & Co."))
         assertTrue(jpm.contains("search=NAME%3A%22JPMORGAN+CHASE+BANK%22&"))
         assertTrue(jpm.contains("filters=ACTIVE:1"))
     }
 
     @Test(timeout = 20_000)
-    fun fdicNormalisiertUndWaehltGroessteHauptbank() {
-        assertEquals("JPMORGAN CHASE", FdicApi.normalisiereName("JPMorgan Chase & Co."))
-        assertEquals("CITIBANK", FdicApi.suchname("Citigroup Inc."))
+    fun fdicNormalizesAndPicksLargestMainBank() {
+        assertEquals("JPMORGAN CHASE", FdicApi.normalizeBankName("JPMorgan Chase & Co."))
+        assertEquals("CITIBANK", FdicApi.searchName("Citigroup Inc."))
 
         val json = """
             {
@@ -61,18 +61,18 @@ class Fassung084BankFxTest {
               ]
             }
         """.trimIndent()
-        val treffer = FdicApi.institutionsLesen(json)
+        val treffer = FdicApi.parseInstitutions(json)
         assertEquals(2, treffer.size)
-        val best = FdicApi.bestesInstitut("JPMorgan Chase & Co.", treffer)
+        val best = FdicApi.bestInstitution("JPMorgan Chase & Co.", treffer)
         assertNotNull(best)
         assertEquals("628", best!!.cert)
         assertEquals("OH", best.staat)
     }
 
     @Test(timeout = 20_000)
-    fun fdicLiestFinancialsMitFallbackUndQuartal() {
-        assertEquals("Q3 2026", FdicApi.quartalText("20260930"))
-        assertEquals("Q1 2025", FdicApi.quartalText("20250331"))
+    fun fdicParsesFinancialsWithFallbackAndQuarter() {
+        assertEquals("Q3 2026", FdicApi.quarterText("20260930"))
+        assertEquals("Q1 2025", FdicApi.quarterText("20250331"))
 
         val inst = FdicApi.Institut("628", "JPMORGAN CHASE BANK", "COLUMBUS", "OH", 3_500_000_000.0)
         // without NPERFV and without IDT1CER -> fallback to NCLNLS/LNLSNET and RBC1AAJ
@@ -95,7 +95,7 @@ class Fassung084BankFxTest {
               ]
             }
         """.trimIndent()
-        val k = FdicApi.financialsLesen(finJson, inst)
+        val k = FdicApi.parseFinancials(finJson, inst)
         assertNotNull(k)
         assertEquals("Q3 2026", k!!.berichtQuartal)
         assertEquals(2.74, k.nimPct!!, 1e-6)
@@ -108,7 +108,7 @@ class Fassung084BankFxTest {
     }
 
     @Test(timeout = 20_000)
-    fun fdicLiestFailuresUndFiltertNachDatum() {
+    fun fdicParsesFailuresAndFiltersByDate() {
         val failJson = """
             {
               "data": [
@@ -118,33 +118,33 @@ class Fassung084BankFxTest {
             }
         """.trimIndent()
         val ab = LocalDate.of(2021, 11, 20)
-        val pleiten = FdicApi.failuresLesen(failJson, ab)
+        val pleiten = FdicApi.parseFailures(failJson, ab)
         assertEquals(1, pleiten.size)
         assertEquals("REPUBLIC FIRST BANK", pleiten[0].name)
         assertEquals("2024-04-26", pleiten[0].datum)
         assertEquals("FULTON BANK", pleiten[0].uebernehmer)
 
         // faulty JSON quietly yields null / empty
-        assertTrue(FdicApi.institutionsLesen("kein json").isEmpty())
-        assertNull(FdicApi.financialsLesen("{}", FdicApi.Institut("1", "X", "", "", null)))
-        assertTrue(FdicApi.failuresLesen("kaputt", ab).isEmpty())
+        assertTrue(FdicApi.parseInstitutions("kein json").isEmpty())
+        assertNull(FdicApi.parseFinancials("{}", FdicApi.Institut("1", "X", "", "", null)))
+        assertTrue(FdicApi.parseFailures("kaputt", ab).isEmpty())
     }
 
     // ---- currency strength (8 majors) & 2Y rate differential ----
 
     @Test(timeout = 20_000)
-    fun waehrungsStaerkeSortiert8MajorsKorrekt() {
+    fun currencyStrengthSortsEightMajorsCorrectly() {
         // EUR rises +4 % against USD, JPY falls (USDJPY rises +10 %), all others flat
         val reihen = mapOf(
-            "EURUSD=X" to listOf(kerze(30, 1.00), kerze(0, 1.04)),
-            "USDJPY=X" to listOf(kerze(30, 150.0), kerze(0, 165.0)),
-            "GBPUSD=X" to flacheReihe(1.25),
-            "USDCHF=X" to flacheReihe(0.88),
-            "USDCAD=X" to flacheReihe(1.36),
-            "AUDUSD=X" to flacheReihe(0.66),
-            "NZDUSD=X" to flacheReihe(0.60),
+            "EURUSD=X" to listOf(candleAt(30, 1.00), candleAt(0, 1.04)),
+            "USDJPY=X" to listOf(candleAt(30, 150.0), candleAt(0, 165.0)),
+            "GBPUSD=X" to flatSeries(1.25),
+            "USDCHF=X" to flatSeries(0.88),
+            "USDCAD=X" to flatSeries(1.36),
+            "AUDUSD=X" to flatSeries(0.66),
+            "NZDUSD=X" to flatSeries(0.60),
         )
-        val res = WaehrungsStaerke084.berechneStaerke(reihen, WaehrungsStaerke084.Zeitraum.MONAT_1)
+        val res = WaehrungsStaerke084.computeStrength(reihen, WaehrungsStaerke084.Zeitraum.MONAT_1)
         assertEquals(8, res.size)
         assertEquals("EUR", res.first().waehrung)
         assertEquals("JPY", res.last().waehrung)
@@ -155,28 +155,28 @@ class Fassung084BankFxTest {
     }
 
     @Test(timeout = 20_000)
-    fun zinsDifferenzGegen3mFxSpotRechnetKorrekt() {
+    fun rateDifferentialVs3mFxSpotIsCorrect() {
         val tag = LocalDate.of(2026, 11, 20).toEpochDay()
-        fun kurve(vararg p: Pair<Int, Double>) = Marktkurven.Vergleich(
-            Marktkurven.Kurve(tag, p.map { Marktkurven.Punkt(Marktkurven.jahre(it.first), it.second) })
+        fun curveFor(vararg p: Pair<Int, Double>) = Marktkurven.Vergleich(
+            Marktkurven.Kurve(tag, p.map { Marktkurven.Punkt(Marktkurven.yearsOf(it.first), it.second) })
         )
         val zinskurven = Marktkurven.Zinskurven(
-            usa = kurve(2 to 4.25, 10 to 4.40),
-            euro = kurve(2 to 2.15, 10 to 2.45),
+            usa = curveFor(2 to 4.25, 10 to 4.40),
+            euro = curveFor(2 to 2.15, 10 to 2.45),
             laender = mapOf(
                 // UK without 2Y -> checks 5Y fallback
-                "GB" to kurve(5 to 4.10, 10 to 4.35),
-                "CA" to kurve(2 to 3.10, 10 to 3.30),
-                "JP" to kurve(2 to 0.55, 10 to 1.05),
+                "GB" to curveFor(5 to 4.10, 10 to 4.35),
+                "CA" to curveFor(2 to 3.10, 10 to 3.30),
+                "JP" to curveFor(2 to 0.55, 10 to 1.05),
             ),
         )
         val reihen = mapOf(
-            "EURUSD=X" to listOf(kerze(90, 1.10), kerze(0, 1.06)),
-            "USDJPY=X" to listOf(kerze(90, 145.0), kerze(0, 154.0)),
-            "GBPUSD=X" to listOf(kerze(90, 1.30), kerze(0, 1.27)),
-            "USDCAD=X" to listOf(kerze(90, 1.35), kerze(0, 1.39)),
+            "EURUSD=X" to listOf(candleAt(90, 1.10), candleAt(0, 1.06)),
+            "USDJPY=X" to listOf(candleAt(90, 145.0), candleAt(0, 154.0)),
+            "GBPUSD=X" to listOf(candleAt(90, 1.30), candleAt(0, 1.27)),
+            "USDCAD=X" to listOf(candleAt(90, 1.35), candleAt(0, 1.39)),
         )
-        val diff = WaehrungsStaerke084.berechneZinsDifferenzen(zinskurven, reihen)
+        val diff = WaehrungsStaerke084.computeRateDifferentials(zinskurven, reihen)
         assertEquals(4, diff.size)
 
         val eurUsd = diff.first { it.paarLabel == "EUR/USD" }
@@ -198,9 +198,9 @@ class Fassung084BankFxTest {
     // ---- i18n & style rules ----
 
     @Test(timeout = 20_000)
-    fun texteVollstaendigUndStilkonform() {
-        val deKeys = BankFx084Texte.schluessel(true)
-        val enKeys = BankFx084Texte.schluessel(false)
+    fun textsCompleteAndStyleCompliant() {
+        val deKeys = BankFx084Texte.keyOf(true)
+        val enKeys = BankFx084Texte.keyOf(false)
         assertEquals(deKeys, enKeys)
         assertTrue(deKeys.isNotEmpty())
         for (k in deKeys) {

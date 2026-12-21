@@ -13,16 +13,16 @@ object ChartLayout {
     val ARTEN = listOf("kerzen", "linie", "heikin")
 
     // Saved choice or, as long as none has been made, Heikin-Ashi.
-    fun art(wahl: String): String = if (wahl in ARTEN) wahl else "heikin"
+    fun kindFor(wahl: String): String = if (wahl in ARTEN) wahl else "heikin"
 
     // Left edge of an axis text: to the right of the drawing area, shifted left when space is short so that the
     // text stays within the total width.
-    fun achsenTextX(zeichenBreite: Float, gesamt: Float, textBreite: Float, abstand: Float, rand: Float): Float =
+    fun axisTextX(zeichenBreite: Float, gesamt: Float, textBreite: Float, abstand: Float, rand: Float): Float =
         min(zeichenBreite + abstand, gesamt - textBreite - rand).coerceAtLeast(0f)
 
     // Vertical centers of marks that do not overlap: sorted by target, with at least hoehe spacing,
     // within 0 to gesamt. Returned in the order of the input.
-    fun markenMitten(soll: List<Float>, hoehe: Float, gesamt: Float): List<Float> {
+    fun labelCenters(soll: List<Float>, hoehe: Float, gesamt: Float): List<Float> {
         if (soll.isEmpty()) return emptyList()
         val ordnung = soll.indices.sortedBy { soll[it] }
         val ys = FloatArray(soll.size)
@@ -46,15 +46,15 @@ object ChartLayout {
     }
 
     // Which axis numbers stay visible: a number gives way as soon as its row touches a mark.
-    fun achsenSichtbar(achsenY: List<Float>, achsenHoehe: Float, markenY: List<Float>, markenHoehe: Float): List<Boolean> =
+    fun visibleAxisLabels(achsenY: List<Float>, achsenHoehe: Float, markenY: List<Float>, markenHoehe: Float): List<Boolean> =
         achsenY.map { y -> markenY.none { abs(it - y) < (achsenHoehe + markenHoehe) / 2f } }
 
     // Whether a label with its value still fits in the axis column; otherwise it is in the header line.
-    fun bezeichnungPasst(spalte: Float, wertBreite: Float, bezeichnungBreite: Float, abstand: Float): Boolean =
+    fun labelFits(spalte: Float, wertBreite: Float, bezeichnungBreite: Float, abstand: Float): Boolean =
         wertBreite + bezeichnungBreite + abstand <= spalte
 
     // Buy price for the ring mark: the booked price, pulled into the range of the candle; without a price, the close.
-    fun markenKurs(kurs: Double, tief: Double, hoch: Double, schluss: Double): Double =
+    fun markerPrice(kurs: Double, tief: Double, hoch: Double, schluss: Double): Double =
         if (kurs.isFinite() && kurs > 0) kurs.coerceIn(min(tief, hoch), max(tief, hoch)) else schluss
 
     // Horizontal position of a candle column in whole pixels. links and breite apply to the body, dochtLinks and
@@ -63,7 +63,7 @@ object ChartLayout {
 
     // mitte: center of the candle, schritt: spacing of two candles, dp: one dp in pixels. Body about 70 % of the spacing,
     // wick 1 dp. Below 3 px spacing the body fills the cell, neighbors adjoin without a gap.
-    fun spalte(mitte: Float, schritt: Float, dp: Float): Spalte {
+    fun columnOf(mitte: Float, schritt: Float, dp: Float): Spalte {
         val eins = max(1, dp.roundToInt()).toFloat()
         if (schritt < 3f) {
             val l = floor(mitte - schritt / 2f)
@@ -80,5 +80,5 @@ object ChartLayout {
     }
 
     // Height of a candle body: at least 1 dp so that a doji remains as a line.
-    fun koerperHoehe(oben: Float, unten: Float, dp: Float): Float = max(unten - oben, max(1f, dp))
+    fun bodyHeight(oben: Float, unten: Float, dp: Float): Float = max(unten - oben, max(1f, dp))
 }

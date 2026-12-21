@@ -27,14 +27,14 @@ object Trendverlauf {
     // Currencies after the hyphen of crypto securities such as BTC-EUR.
     private val WAEHRUNGEN = setOf("EUR", "USD", "USDT", "USDC", "GBP", "CHF")
 
-    fun tag(ms: Long): Long = ms / TAG
+    fun dayOf(ms: Long): Long = ms / TAG
 
     // ApeWisdom marks crypto securities with .X, e.g. BTC.X.
     fun normal(kuerzel: String): String = kuerzel.trim().uppercase().removeSuffix(".X")
 
     // Today the largest number of the day per ticker counts, the previous day is only added where it is missing.
     // Days older than AUFBEWAHREN_TAGE are dropped, as are names without an entry.
-    fun eintragen(a: Archiv, quelle: String, heute: Long, messungen: List<Messung>, jetzt: Long = heute * TAG): Archiv {
+    fun enterInto(a: Archiv, quelle: String, heute: Long, messungen: List<Messung>, jetzt: Long = heute * TAG): Archiv {
         if (messungen.isEmpty()) return a
         val alt = a.tage[quelle].orEmpty()
         val h = HashMap(alt[heute].orEmpty())
@@ -60,7 +60,7 @@ object Trendverlauf {
     }
 
     // Sum per ticker over tage days up to and including today.
-    fun summen(a: Archiv, quelle: String, tage: Int, heute: Long): Map<String, Int> {
+    fun callPutTotals(a: Archiv, quelle: String, tage: Int, heute: Long): Map<String, Int> {
         val aus = HashMap<String, Int>()
         val von = heute - tage + 1
         a.tage[quelle].orEmpty().forEach { (t, werte) -> if (t in von..heute) werte.forEach { (k, n) -> aus[k] = (aus[k] ?: 0) + n } }
@@ -68,24 +68,24 @@ object Trendverlauf {
     }
 
     // Most mentions first.
-    fun rangliste(a: Archiv, quelle: String, tage: Int, heute: Long): List<Pair<String, Int>> =
-        summen(a, quelle, tage, heute).entries.filter { it.value > 0 }.sortedByDescending { it.value }.map { it.key to it.value }
+    fun rankingOf(a: Archiv, quelle: String, tage: Int, heute: Long): List<Pair<String, Int>> =
+        callPutTotals(a, quelle, tage, heute).entries.filter { it.value > 0 }.sortedByDescending { it.value }.map { it.key to it.value }
 
     // Oldest day first, 0 where nothing is known.
-    fun reihe(a: Archiv, quelle: String, kuerzel: String, tage: Int, heute: Long): List<Int> {
+    fun seriesOf(a: Archiv, quelle: String, kuerzel: String, tage: Int, heute: Long): List<Int> {
         val t = a.tage[quelle].orEmpty()
         return (heute - tage + 1..heute).map { t[it]?.get(kuerzel) ?: 0 }
     }
 
     // Summed in groups of groesse days, the youngest block is on the right.
-    fun buendeln(reihe: List<Int>, groesse: Int): List<Int> {
+    fun bundle(reihe: List<Int>, groesse: Int): List<Int> {
         if (groesse <= 1) return reihe
         val rest = reihe.size % groesse
         return (if (rest > 0) listOf(reihe.take(rest).sum()) else emptyList()) + reihe.drop(rest).chunked(groesse).map { it.sum() }
     }
 
     // Day with the most mentions, null without a mention.
-    fun spitze(a: Archiv, quelle: String, kuerzel: String, tage: Int, heute: Long): Pair<Long, Int>? {
+    fun topOf(a: Archiv, quelle: String, kuerzel: String, tage: Int, heute: Long): Pair<Long, Int>? {
         val von = heute - tage + 1
         return a.tage[quelle].orEmpty().entries.filter { it.key in von..heute }
             .mapNotNull { (t, w) -> w[kuerzel]?.takeIf { it > 0 }?.let { t to it } }
@@ -98,7 +98,7 @@ object Trendverlauf {
     // Ticker at ApeWisdom: US securities under their ticker, crypto securities without currency. Outside the USA (SAP.DE)
     // only if the name matches namen, there the same tickers often stand for other companies. Share classes such as
     // BRK-B are listed differently by ApeWisdom, they stay out.
-    fun kuerzelFuer(symbol: String, name: String, namen: Map<String, String>): String? {
+    fun tickerForName(symbol: String, name: String, namen: Map<String, String>): String? {
         val s = symbol.trim().uppercase()
         if (s.isEmpty() || s.startsWith("^") || s.contains("=")) return null
         if (s.contains('-')) return s.substringBefore('-').takeIf { it.isNotEmpty() && s.substringAfter('-') in WAEHRUNGEN }

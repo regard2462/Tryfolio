@@ -71,7 +71,7 @@ data class WidgetDaten(
     @SerialName("newsListenTitel") val newsListenTitel: Map<String, String> = emptyMap(),
     @SerialName("newsListenLaedt") val newsListenLaedt: String = "",
     @SerialName("newsListenKeine") val newsListenKeine: String = "",
-    // Since 0.68: heatmaps per selection (key heatmapSchluessel), tiles as in the app; heatmapHinweis while one is missing.
+    // Since 0.68: heatmaps per selection (key heatmapKey), tiles as in the app; heatmapHinweis while one is missing.
     @SerialName("heatmaps") val heatmaps: Map<String, WidgetHeatmap> = emptyMap(),
     @SerialName("heatmapHinweis") val heatmapHinweis: String = "",
     // Since 0.69: values for the „Globus“ widget per coloring (GlobusModus.name), within it per country (alpha-3) the value in percent.
@@ -98,7 +98,7 @@ data class WidgetDaten(
         // Since 0.77: saved headlines and a provider tab of the news page (name from Rss.Anbieter)
         const val NEWS_GEMERKT = "gemerkt"
         const val NEWS_ANBIETER = "anbieter:"
-        fun newsAnbieter(name: String): String = NEWS_ANBIETER + name.uppercase()
+        fun newsProvider(name: String): String = NEWS_ANBIETER + name.uppercase()
 
         const val ZEIT_HEUTE = "heute"
         const val ZEIT_JAHR = "jahr"
@@ -124,11 +124,11 @@ data class WidgetDaten(
         )
 
         // Order of a list: as selected or by daily change, strongest winner first.
-        fun ordnen(werte: List<WidgetWert>, nachAenderung: Boolean): List<WidgetWert> =
+        fun putInOrder(werte: List<WidgetWert>, nachAenderung: Boolean): List<WidgetWert> =
             if (nachAenderung) werte.sortedByDescending { it.pct } else werte
 
         // Key of a heatmap in the widget: source (HeatmapQuelle or index) and time span (index in HEATMAP_ZEITRAEUME).
-        fun heatmapSchluessel(quelle: String, zeitraum: Int): String = "$quelle|$zeitraum"
+        fun heatmapKey(quelle: String, zeitraum: Int): String = "$quelle|$zeitraum"
     }
 }
 
@@ -292,33 +292,33 @@ object WidgetZiel {
         "depotverlauf", "orders", "plans", KONGRESS_FLOW, DERIVATE, HAEUSER, PERFORMANCE, KONVERGENZ, WIRKT_DAS, COPY_INSIDER, COPY_REGIERUNG, RANGLISTE,
     )
 
-    fun instrument(symbol: String) = "instrument/$symbol"
+    fun instrumentLink(symbol: String) = "instrument/$symbol"
 
     // Heatmap with source and time span (0.68), target of the heatmap widget.
-    fun heatmap(quelle: String, zeitraum: Int) = "heatmap/$quelle/$zeitraum"
+    fun heatmapFor(quelle: String, zeitraum: Int) = "heatmap/$quelle/$zeitraum"
     private val HEATMAP = Regex("[A-Z0-9]{1,12}/[0-5]")
 
     // Country view of the globe (markets, globe tab) for a country, target of a tap on a country in the globe widget (0.76).
     private val LAND = Regex("[A-Z]{2}")
-    fun land(a2: String) = "land/$a2"
+    fun countryOf(a2: String) = "land/$a2"
 
     // Event of the prediction markets (PmRouten.ereignis): exchange and re-encoded identifier
     private val PM_EREIGNIS = Regex("(POLYMARKET|KALSHI|MANIFOLD|METACULUS)/[A-Za-z0-9._%~-]{1,120}")
 
     // A headline of the news page (5.94): identifier from the link, so that the target stays short and harmless.
-    fun nachrichtKennung(id: String): String =
+    fun newsItemId(id: String): String =
         id.fold(1125899906842597L) { h, c -> 31 * h + c.code }.toULong().toString(36)
-    fun nachricht(id: String) = "nachricht/" + nachrichtKennung(id)
+    fun messageFor(id: String) = "nachricht/" + newsItemId(id)
     // Older collective notifications (up to 0.83): identifiers of the headlines in the target, at most 20; new ones carry a marker (sammel)
-    fun nachrichten(ids: List<String>) = "nachricht/" + ids.take(20).joinToString(",") { nachrichtKennung(it) }
+    fun messagesFor(ids: List<String>) = "nachricht/" + ids.take(20).joinToString(",") { newsItemId(it) }
     // Collective notification: marker under which the app has stored all headlines of the notification (engine/SammelMitteilung)
-    fun sammel(marke: String) = "nachrichten/$marke"
+    fun digestLink(marke: String) = "nachrichten/$marke"
     private val SAMMEL_MARKE = Regex("s[0-9a-z]{1,13}")
     private val KENNUNG = Regex("[0-9a-z]{1,14}(,[0-9a-z]{1,14}){0,19}")
-    fun derivat(id: String) = "derivative/$id"
+    fun derivativeOf(id: String) = "derivative/$id"
 
     // Returns ziel only if it is a known page.
-    fun pruefen(ziel: String?): String? {
+    fun verify(ziel: String?): String? {
         if (ziel == null) return null
         if (ziel in WidgetDaten.SCHNELL_AUSWAHL || ziel in MITTEILUNG_ZIELE || ziel in ALTE_ZIELE || ziel == "news" || ziel == STIMMUNG || ziel == GLOBUS || ziel in KATEGORIE_ZIELE) return ziel
         val teil = ziel.substringAfter('/', "")
@@ -335,7 +335,7 @@ object WidgetZiel {
     }
 
     // At most max points, selected evenly; the last one stays.
-    fun ausduennen(werte: List<Double>, max: Int = 80): List<Double> {
+    fun thinOut(werte: List<Double>, max: Int = 80): List<Double> {
         val v = werte.filter { it.isFinite() }
         if (v.size <= max) return v
         val schritt = (v.size - 1).toDouble() / (max - 1)

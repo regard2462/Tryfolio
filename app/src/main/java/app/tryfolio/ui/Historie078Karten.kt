@@ -56,14 +56,14 @@ import app.tryfolio.i18n.S
 import app.tryfolio.market.Historie078Abruf
 import app.tryfolio.market.MarketApi
 import app.tryfolio.market.SecInsider
-import app.tryfolio.plattform.rememberSpeichern
+import app.tryfolio.plattform.rememberTextSaver
 import java.time.LocalDate
 import java.time.ZoneId
 
 // Cards (0.76): valuation against own history, short interest history with fail-to-deliver and
 // Reg SHO list, histories of revenue and market value, CSV export of financials and prices. Computation in engine/Historie078.kt.
 
-private fun jahr(tag: Long): String = LocalDate.ofEpochDay(tag).year.toString()
+private fun yearFor(tag: Long): String = LocalDate.ofEpochDay(tag).year.toString()
 
 /// ------------------------------------------------------------ Valuation against own history
 
@@ -85,38 +85,38 @@ private class Rohquelle(val basen: List<Historie078.Basis>, val sec: Historie078
 
 // Loading path of the card; the image tests set a substitute without network
 internal var spannenLader: suspend (AppState, String, Quote, MarketApi.Profile, String, List<Qualitaet.Jahr>) -> List<SpannenQuelle> =
-    { s, sym, q, p, k, j -> spannenLaden(s, sym, q, p, k, j) }
+    { s, sym, q, p, k, j -> loadRanges(s, sym, q, p, k, j) }
 
-// Securities for which the last call of spannenLaden failed at a source without response or only succeeded with a weaker source.
+// Securities for which the last call of loadRanges failed at a source without response or only succeeded with a weaker source.
 // An empty list alone does not say this: young companies have no history.
 internal object SpannenAusfall {
     private val werte = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
-    fun melden(symbol: String, ausgefallen: Boolean) { if (ausgefallen) werte += symbol else werte -= symbol }
-    fun war(symbol: String): Boolean = symbol in werte
+    fun reportIt(symbol: String, ausgefallen: Boolean) { if (ausgefallen) werte += symbol else werte -= symbol }
+    fun wasRangeLoaded(symbol: String): Boolean = symbol in werte
 }
 
-internal suspend fun spannenLaden(
+internal suspend fun loadRanges(
     state: AppState, symbol: String, quote: Quote, p: MarketApi.Profile, kontakt: String, jahre: List<Qualitaet.Jahr>,
 ): List<SpannenQuelle> {
     // Until the sources have answered, the fetch counts as failed
-    SpannenAusfall.melden(symbol, true)
+    SpannenAusfall.reportIt(symbol, true)
     val handel = quote.nativeCurrency
     val bericht = p.financialCurrency.ifBlank { jahre.lastOrNull()?.waehrung.orEmpty() }
-    var faktor = Historie078.waehrungsFaktor(handel, bericht)
-    var kurse = state.gesamtHistorie(symbol)
+    var faktor = Historie078.currencyFactor(handel, bericht)
+    var kurse = state.totalReturnHistory(symbol)
     if (kurse.isEmpty()) return emptyList()
     var kurs = quote.nativePrice.takeIf { it > 0 } ?: return emptyList()
     var umgerechnet: String? = null
     if (faktor == null) {
         // Trading and reporting currency differ: prices per day converted at the exchange rate of the same day into the reporting currency
         var gefunden: Pair<Historie078.FxPaar, List<Candle>>? = null
-        for (paar in Historie078.fxPaare(handel, bericht)) {
-            val fx = state.gesamtHistorie(paar.symbol)
+        for (paar in Historie078.fxPairs(handel, bericht)) {
+            val fx = state.totalReturnHistory(paar.symbol)
             if (fx.size > 20) { gefunden = paar to fx; break }
         }
         val (paar, fx) = gefunden ?: return emptyList()
-        kurs *= Historie078.fxJetzt(fx, paar) ?: return emptyList()
-        kurse = Historie078.inBerichtswaehrung(kurse, fx, paar)
+        kurs *= Historie078.currentFx(fx, paar) ?: return emptyList()
+        kurse = Historie078.inReportingCurrency(kurse, fx, paar)
         if (kurse.isEmpty()) return emptyList()
         faktor = 1.0
         umgerechnet = bericht
@@ -125,20 +125,20 @@ internal suspend fun spannenLaden(
     val kursB = kurs * f
     val splits = runCatching { state.market.splits(symbol) }.getOrNull().orEmpty()
     val quellen = ArrayList<Rohquelle>()
-    Historie078Abruf.yahooBasen(symbol)?.let { quellen += Rohquelle(it, null, Herkunft.YAHOO) }
+    Historie078Abruf.basesFromYahoo(symbol)?.let { quellen += Rohquelle(it, null, Herkunft.YAHOO) }
     // Companies with reports at the SEC (US-GAAP or IFRS, also in euros or another reporting currency): the XBRL series reach further back
-    val kennung = SecInsider.kennung(kontakt)
+    val kennung = SecInsider.identifierOf(kontakt)
     if (kennung != null && handel == "USD" && !symbol.contains('.')) {
-        Historie078Abruf.secReihen(symbol, kennung, splits, bericht.ifBlank { "USD" })?.let { quellen += Rohquelle(it.basen, it, Herkunft.SEC) }
+        Historie078Abruf.secSeries(symbol, kennung, splits, bericht.ifBlank { "USD" })?.let { quellen += Rohquelle(it.basen, it, Herkunft.SEC) }
     }
-    SpannenAusfall.melden(symbol, quellen.isEmpty() || Historie078Abruf.secAusgefallen(symbol))
+    SpannenAusfall.reportIt(symbol, quellen.isEmpty() || Historie078Abruf.hasSecFailed(symbol))
     // Annual statements of the app (up to ten years), if they are in the reporting currency
     if (jahre.isNotEmpty() && jahre.maxBy { it.ende }.waehrung.let { it.isBlank() || it == bericht || bericht.isBlank() }) {
-        val b = Historie078.basenAusJahren(jahre, splits, p.mehr.aktien.takeIf { it > 0.0 })
+        val b = Historie078.basesFromYears(jahre, splits, p.mehr.aktien.takeIf { it > 0.0 })
         if (b.isNotEmpty()) quellen += Rohquelle(b, null, Herkunft.JAHRE)
     }
     // A source whose P/E deviates from the page's P/E by the ratio of depositary receipt to ordinary share is no good for any multiple
-    val kgvSeite = seitenKgv(p, quote)
+    val kgvSeite = pagePeRatio(p, quote)
     // [0.90] The SEC series often lags the page by one or two quarters (Exxon: numbers up to 31.03., the page computes with earnings up to 30.09.
     // and stands at 1.6 times
     // its own P/E); strongly increased earnings made it fail the ratio 0.6 to 1.67, and the card took the four years from Yahoo ("seit 2023", since 2023).
@@ -146,8 +146,8 @@ internal suspend fun spannenLaden(
     // count matches the page's share count, price and EPS are in the same unit (no depositary receipt), then the series counts despite the distance in P/E.
     val aktienSeite = p.mehr.aktien.takeIf { it > 0.0 }
     val taugliche = quellen.filter { q ->
-        Historie078.quelleTauglich(
-            q.basen.lastOrNull { Historie078.vielfach(Art.KGV, it, kursB) != null }?.let { Historie078.vielfach(Art.KGV, it, kursB) }, kgvSeite, q.basen, aktienSeite,
+        Historie078.isSourceUsable(
+            q.basen.lastOrNull { Historie078.valuationMultiple(Art.KGV, it, kursB) != null }?.let { Historie078.valuationMultiple(Art.KGV, it, kursB) }, kgvSeite, q.basen, aktienSeite,
             q.herkunft == Herkunft.SEC,
         )
     }
@@ -159,20 +159,20 @@ internal suspend fun spannenLaden(
             // count from annual statements and Yahoo quarters. The app's SEC terms (LongTermDebt, Borrowings) contain no leasing,
             // there every year applies.
             val q = if (art == Art.EV_EBITDA && q0.herkunft != Herkunft.SEC) Rohquelle(q0.basen.filter { it.tag >= app.tryfolio.engine.Bewertungsmodelle090.LEASING_AB }, q0.sec, q0.herkunft) else q0
-            val reihe = Historie078.reihe(art, q.basen, kurse, f)
-            val letzte = q.basen.lastOrNull { Historie078.vielfach(art, it, kursB) != null } ?: continue
+            val reihe = Historie078.seriesOf(art, q.basen, kurse, f)
+            val letzte = q.basen.lastOrNull { Historie078.valuationMultiple(art, it, kursB) != null } ?: continue
             if (beste == null || reihe.size > beste.first.size) beste = Triple(reihe, letzte, q)
         }
         val (reihe, letzte, quelle) = beste ?: continue
-        val gerechnet = Historie078.vielfach(art, letzte, kursB)
+        val gerechnet = Historie078.valuationMultiple(art, letzte, kursB)
         // The same P/E as on the metrics page: if the own computation differs only within the rounding of the source,
         // the page's value counts (one number for one metric)
-        val heute = if (art == Art.KGV) Historie078.kgvDerSeite(gerechnet, kgvSeite) else gerechnet
+        val heute = if (art == Art.KGV) Historie078.pagePe(gerechnet, kgvSeite) else gerechnet
         // Range from the weekly series (closing price against the TTM figures valid at the time); without enough weeks from the reference dates
-        val spanne = Historie078.verlauf(art, quelle.basen, kurse, f, kursB, heute)?.spanne ?: Historie078.spanne(reihe, heute) ?: continue
+        val spanne = Historie078.historyOf(art, quelle.basen, kurse, f, kursB, heute)?.spanne ?: Historie078.spreadOf(reihe, heute) ?: continue
         aus += SpannenQuelle(
             art, spanne, quelle.basen, kurse, f, kursB, heute ?: spanne.heute, quelle.sec, heute != null && heute != gerechnet, quelle.herkunft, umgerechnet,
-            secAus = quelle.herkunft != Herkunft.SEC && kennung != null && handel == "USD" && !symbol.contains('.') && Historie078Abruf.secAusgefallen(symbol),
+            secAus = quelle.herkunft != Herkunft.SEC && kennung != null && handel == "USD" && !symbol.contains('.') && Historie078Abruf.hasSecFailed(symbol),
         )
     }
     return aus
@@ -180,7 +180,7 @@ internal suspend fun spannenLaden(
 
 // Bar with the whole range so far, the middle 80 percent, the median as a stroke and today's value as a dot.
 @Composable
-private fun SpannenBalken(s: Spanne) {
+private fun ValuationRangeBar(s: Spanne) {
     val spur = MaterialTheme.colorScheme.outlineVariant
     val band = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
     val strich = MaterialTheme.colorScheme.onSurface
@@ -199,15 +199,15 @@ private fun SpannenBalken(s: Spanne) {
 }
 
 // Year as decimal number for the chart's time axis (days since 1970)
-private fun jahrX(tag: Long): Double = 1970.0 + tag / 365.2425
+private fun yearFractionX(tag: Long): Double = 1970.0 + tag / 365.2425
 
-private fun tagListe(text: String): Set<Long> = text.split(',').mapNotNull { it.trim().toLongOrNull() }.toSet()
+private fun parseDaySet(text: String): Set<Long> = text.split(',').mapNotNull { it.trim().toLongOrNull() }.toSet()
 
 // History of the multiple on a weekly grid: reported or rolling, with median and, for P/E, the P/E of the US sector. Conspicuous
 // reference dates can be hidden (dashed mark in the image, line below names the number).
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun VerlaufBlock(
+private fun HistoryBlock(
     q: SpannenQuelle, v: Historie078.Verlauf, ausgeblendet: Set<Long>, onToggle: (Long) -> Unit, industry: String,
     fenster: Int, angebot: List<Int>, onFenster: (Int) -> Unit, peerMedian: Double? = null, onAlleAusreisser: (Boolean) -> Unit = {},
 ) {
@@ -226,20 +226,20 @@ private fun VerlaufBlock(
     if (angebot.isNotEmpty()) FlowRow(
         Modifier.padding(horizontal = 20.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        angebot.forEach { j -> FilterChipPill(S.toolYearsKurz(j), fenster == j, dropdown = false) { onFenster(j) } }
+        angebot.forEach { j -> FilterChipPill(S.toolYearsShort(j), fenster == j, dropdown = false) { onFenster(j) } }
         FilterChipPill(Quelle086Texte.t("v.alle"), fenster == 0, dropdown = false) { onFenster(0) }
     }
-    val damodaran = LangeLageDaten.damodaran.rememberDatei()
-    val punkte = remember(reihe) { reihe.map { jahrX(it.tag) to it.wert } }
+    val damodaran = LangeLageDaten.damodaran.rememberFileData()
+    val punkte = remember(reihe) { reihe.map { yearFractionX(it.tag) to it.wert } }
     val von = punkte.first().first
     val bis = punkte.last().first
     val branche = if (q.art != Art.KGV) null else remember(damodaran, industry, von, bis) {
         damodaran?.let { d ->
-            Damodaran.branche(d, industry)?.let { b -> d.jahre.mapIndexedNotNull { i, j -> b.werte[i]?.let { w -> (j + 1.0) to w } } }
+            Damodaran.sectorOf(d, industry)?.let { b -> d.jahre.mapIndexedNotNull { i, j -> b.werte[i]?.let { w -> (j + 1.0) to w } } }
         }?.filter { it.first in (von - 0.5)..bis }?.takeIf { it.size >= 3 }
     }
     val linien = listOfNotNull(
-        HistLinie(S.hqArt(q.art.ordinal), punkte, MaterialTheme.colorScheme.primary),
+        HistLinie(S.hqKind(q.art.ordinal), punkte, MaterialTheme.colorScheme.primary),
         v.spanne?.let { HistLinie(Quelle086Texte.t("v.median"), listOf(von to it.median, bis to it.median), grau) },
         v.spanne?.let { HistLinie(Quelle086Texte.t("v.p90"), listOf(von to it.oben, bis to it.oben), grau.copy(alpha = 0.55f)) },
         v.spanne?.let { HistLinie(Quelle086Texte.t("v.p10"), listOf(von to it.unten, bis to it.unten), grau.copy(alpha = 0.55f)) },
@@ -247,18 +247,18 @@ private fun VerlaufBlock(
         // For P/E the line of the sector by Damodaran already shows one sector: then not two lines with two values
         (if (branche == null) peerMedian else null)?.let { HistLinie(app.tryfolio.i18n.BranchenPeerTexte.t("peer.linie"), listOf(von to it, bis to it), MaterialTheme.colorScheme.tertiary) },
     )
-    val marken = ausgeblendet.mapNotNull { s -> q.basen.firstOrNull { it.tag == s }?.let { jahrX(Historie078.gueltigAb(it)) } }
-    HistDiagramm(
+    val marken = ausgeblendet.mapNotNull { s -> q.basen.firstOrNull { it.tag == s }?.let { yearFractionX(Historie078.validFrom(it)) } }
+    HistChart(
         linien, von, bis, log = false, marken = marken, achsenText = { Fmt.num(it, 0) }, endeText = { Fmt.num(it, 1) + "×" },
-        beschreibung = Quelle086Texte.t("v.verlauf", jahr(reihe.first().tag)), hoehe = 160.dp,
+        beschreibung = Quelle086Texte.t("v.verlauf", yearFor(reihe.first().tag)), hoehe = 160.dp,
     )
     Text(Quelle086Texte.t("v.raster"), style = MaterialTheme.typography.labelSmall, color = grau, modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp))
     if (branche != null) Text(Quelle086Texte.t("v.brancheQuelle"), style = MaterialTheme.typography.labelSmall, color = grau, modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp))
     // Conspicuous reference dates: a tap hides the reference date or shows it again
     val kandidaten = v.auffaellig.map { it.tag to it.wert } + ausgeblendet.filter { s -> v.auffaellig.none { it.tag == s } }.mapNotNull { s ->
-        Historie078.reihe(q.art, q.basen.filter { it.tag == s }, q.kurse, q.faktor).firstOrNull()?.let { s to it.wert }
+        Historie078.seriesOf(q.art, q.basen.filter { it.tag == s }, q.kurse, q.faktor).firstOrNull()?.let { s to it.wert }
     }
-    if (v.auffaellig.isNotEmpty()) AusreisserSchalter(v.auffaellig.size, Historie078.ausreisserAus(v.auffaellig, ausgeblendet), onAlleAusreisser)
+    if (v.auffaellig.isNotEmpty()) OutlierToggle(v.auffaellig.size, Historie078.areOutliersHidden(v.auffaellig, ausgeblendet), onAlleAusreisser)
     if (kandidaten.isNotEmpty()) {
         Text(Quelle086Texte.t("v.auffaellig"), style = MaterialTheme.typography.labelMedium, color = grau, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp))
         FlowRow(
@@ -277,49 +277,49 @@ private fun VerlaufBlock(
 
 // Source and kind of the numbers behind the multiple: for SEC series form, period, filing with link, for Yahoo the naming of the source.
 @Composable
-private fun QuelleBlock(q: SpannenQuelle) {
+private fun SourceBlock(q: SpannenQuelle) {
     val sec = q.sec
     val zusatz = ArrayList<String>()
     if (q.seiteGenommen) zusatz += Quelle086Texte.t("q.kgvSeite")
     q.waehrung?.let { zusatz += Quelle086Texte.t("q.fx", it) }
     if (sec == null) {
         zusatz += Quelle086Texte.t(if (q.herkunft == Herkunft.JAHRE) "q.jahre" else if (q.secAus) "q.yahooSecAus" else "q.yahoo")
-        FaktQuellenBlock(emptyList(), "", app.tryfolio.engine.Rechnungslegung.Standard.UNBEKANNT, null, zusatz = zusatz)
+        FactSourcesBlock(emptyList(), "", app.tryfolio.engine.Rechnungslegung.Standard.UNBEKANNT, null, zusatz = zusatz)
         return
     }
     val rolle = when (q.art) { Art.KGV -> "eps"; Art.KUV -> "umsatz"; Art.KCV -> "cashflow"; Art.EV_EBITDA -> "ebit"; Art.KBV -> "eigenkapital" }
     val e = sec.quellen[rolle]?.let { listOf(QuellEintrag(rolle, if (q.art == Art.KGV) "verwaessert" else null, it)) }.orEmpty()
-    FaktQuellenBlock(e, sec.cik, sec.standard, Historie078.FASSUNG, zusatz = zusatz)
+    FactSourcesBlock(e, sec.cik, sec.standard, Historie078.FASSUNG, zusatz = zusatz)
 }
 
 @Composable
-private fun SpannenZeile(symbol: String, q: SpannenQuelle, kennzahlenSeite: Double = 0.0, industry: String = "", peer: app.tryfolio.engine.BranchenPeer.Ergebnis? = null) {
+private fun RangeRow(symbol: String, q: SpannenQuelle, kennzahlenSeite: Double = 0.0, industry: String = "", peer: app.tryfolio.engine.BranchenPeer.Ergebnis? = null) {
     val art = q.art
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     var aus by rememberSaveable("hq-aus-$symbol-${art.name}") { mutableStateOf("") }
     var offen by rememberSaveable("hq-offen-$symbol-${art.name}") { mutableStateOf(false) }
     var fenster by rememberSaveable("hq-fenster-$symbol-${art.name}") { mutableStateOf(0) }
     var erkl by rememberSaveable("hq-erkl-$symbol-${art.name}") { mutableStateOf("") }
-    val ausgeblendet = remember(aus) { tagListe(aus) }
+    val ausgeblendet = remember(aus) { parseDaySet(aus) }
     // Weekly series and range without the hidden reference dates
     // The same computation is in the report: period 3, 5 or 10 years if the series is longer; otherwise everything
-    val ansicht = remember(q, ausgeblendet, fenster) { Historie078.bandAnsicht(art, q.basen, q.kurse, q.faktor, q.kurs, q.heute, q.spanne, ausgeblendet, fenster) }
+    val ansicht = remember(q, ausgeblendet, fenster) { Historie078.bandView(art, q.basen, q.kurse, q.faktor, q.kurs, q.heute, q.spanne, ausgeblendet, fenster) }
     val angebot = ansicht.angebot
     val wahl = ansicht.jahre
     val verlauf = ansicht.verlauf
     val s = ansicht.spanne
     val veraltet = verlauf?.veraltet == true
     // P/E with two digits as on the metrics page, the other multiples with one
-    fun mal(v: Double) = Fmt.num(v, if (art == Art.KGV) 2 else 1) + "×"
+    fun multiplyBy(v: Double) = Fmt.num(v, if (art == Art.KGV) 2 else 1) + "×"
     // Above the plausibility limit (tiny denominator): no value, no comparison, instead the reason
-    if (!veraltet && !Historie078.aussagekraeftig(art, s.heute)) {
+    if (!veraltet && !Historie078.isMeaningfulRatio(art, s.heute)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(S.hqArt(art.ordinal), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                Text(S.hqKind(art.ordinal), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                 Text("–", style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false)
             }
             Text(
-                app.tryfolio.i18n.Rest2Texte.t("hq.unp.${art.ordinal}", Fmt.num(Historie078.obergrenze(art), 0)),
+                app.tryfolio.i18n.Rest2Texte.t("hq.unp.${art.ordinal}", Fmt.num(Historie078.upperCap(art), 0)),
                 style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(top = 2.dp),
             )
         }
@@ -329,33 +329,33 @@ private fun SpannenZeile(symbol: String, q: SpannenQuelle, kennzahlenSeite: Doub
     val titelWahl = { erkl = if (erkl == "heute") "" else "heute" }
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
         Row(Modifier.fillMaxWidth().clickable(onClick = titelWahl), verticalAlignment = Alignment.CenterVertically) {
-            Text(S.hqArt(art.ordinal), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-            Text(if (veraltet) "–" else mal(s.heute), style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false)
+            Text(S.hqKind(art.ordinal), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            Text(if (veraltet) "–" else multiplyBy(s.heute), style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false)
         }
-        if (erkl == "heute") StichpunktText(Quelle086Texte.t("v.erkl.heute"), style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(vertical = 4.dp))
+        if (erkl == "heute") BulletText(Quelle086Texte.t("v.erkl.heute"), style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(vertical = 4.dp))
         if (veraltet) {
             // Today without a value (loss or above the limit): the past range remains, sentence and bar are missing
             Text(Finanz084Texte.t("band.aktuellKeine"), style = MaterialTheme.typography.bodyMedium)
-            Text(Quelle086Texte.t("v.median") + PUNKT + mal(s.median), style = MaterialTheme.typography.bodySmall, color = grau)
+            Text(Quelle086Texte.t("v.median") + PUNKT + multiplyBy(s.median), style = MaterialTheme.typography.bodySmall, color = grau)
         } else {
             // Key message directly below the label, below it the bar; the median appears only once in the sentence
             Text(
-                S.hqSatz(S.hqArt(art.ordinal), mal(s.heute), mal(s.median), Fmt.pct(kotlin.math.abs(s.abstand), 0), s.abstand >= 0),
+                S.hqSentence(S.hqKind(art.ordinal), multiplyBy(s.heute), multiplyBy(s.median), Fmt.pct(kotlin.math.abs(s.abstand), 0), s.abstand >= 0),
                 style = MaterialTheme.typography.bodyMedium,
             )
             // The same metric is also on the metrics page, from the source's data (Yahoo) instead of from the statements: if it
             // differs markedly, both values are shown and the difference is named
             if (kennzahlenSeite > 0 && kotlin.math.abs(s.heute / kennzahlenSeite - 1.0) > 0.25) Text(
-                app.tryfolio.i18n.Runde3Texte.t("hq.andere", mal(kennzahlenSeite)), style = MaterialTheme.typography.bodySmall, color = grau,
+                app.tryfolio.i18n.Runde3Texte.t("hq.andere", multiplyBy(kennzahlenSeite)), style = MaterialTheme.typography.bodySmall, color = grau,
             )
-            SpannenBalken(s)
+            ValuationRangeBar(s)
         }
         Text(
-            S.hqBand(mal(s.unten), mal(s.oben)), style = MaterialTheme.typography.bodySmall, color = grau,
+            S.hqBand(multiplyBy(s.unten), multiplyBy(s.oben)), style = MaterialTheme.typography.bodySmall, color = grau,
             modifier = Modifier.clickable { erkl = if (erkl == "band") "" else "band" },
         )
-        if (erkl == "band") StichpunktText(Quelle086Texte.t("v.erkl.band"), style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(vertical = 4.dp))
-        Text(S.hqBereich(jahr(s.von), s.n), style = MaterialTheme.typography.labelSmall, color = grau)
+        if (erkl == "band") BulletText(Quelle086Texte.t("v.erkl.band"), style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(vertical = 4.dp))
+        Text(S.hqArea(yearFor(s.von), s.n), style = MaterialTheme.typography.labelSmall, color = grau)
         // A median from few reports is a weak yardstick: the note is next to it
         if (s.n < 8) Text(app.tryfolio.i18n.Bewertung086Texte.t("d3.duenn"), style = MaterialTheme.typography.labelSmall, color = grau)
         // [0.90] Leasing in the debt: Yahoo includes it (reference dates from 2019), the app's SEC terms do not
@@ -365,12 +365,12 @@ private fun SpannenZeile(symbol: String, q: SpannenQuelle, kennzahlenSeite: Doub
     // "teurer als" (more expensive than), below that "guenstiger als" (cheaper than) with the share of weeks in which it was more expensive
     val rang = ansicht.rang
     if (rang != null) {
-        val aussage = Historie078.rangAussage(rang)
+        val aussage = Historie078.rankStatement(rang)
         KeyValueRow(
             Finanz084Texte.t(if (aussage.teurer) "band.rang.teurer" else "band.rang.guenstiger"), Finanz084Texte.t("band.rang.wert", Fmt.pct(aussage.anteil, 0)),
             onClick = { erkl = if (erkl == "rang") "" else "rang" },
         )
-        if (erkl == "rang") StichpunktText(
+        if (erkl == "rang") BulletText(
             Quelle086Texte.t("v.erkl.rang"), style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp),
         )
     }
@@ -381,29 +381,29 @@ private fun SpannenZeile(symbol: String, q: SpannenQuelle, kennzahlenSeite: Doub
             hint = app.tryfolio.i18n.Bewertung090Texte.t("pz.hint", pz.n.toString()),
             onClick = { erkl = if (erkl == "perzentil") "" else "perzentil" },
         )
-        if (erkl == "perzentil") StichpunktText(
+        if (erkl == "perzentil") BulletText(
             app.tryfolio.i18n.Bewertung090Texte.t("pz.info"), style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp),
         )
     }
     // Sector comparison (SEC frames, only US companies): median and band of the SIC sector for the same multiple
-    val peerKz = app.tryfolio.engine.BranchenPeer.kennzahlFuer(art)
+    val peerKz = app.tryfolio.engine.BranchenPeer.metricFor(art)
     val peerVerteilung = if (peer != null && peerKz != null && !veraltet) peer.verteilungen[peerKz] else null
-    if (peer != null && peerVerteilung != null) PeerAbschnitt(peer, peerVerteilung, app.tryfolio.engine.BranchenPeer.eigenerWert(s.heute, peerKz?.let { peer.eigene[it] }), ::mal)
+    if (peer != null && peerVerteilung != null) PeerSection(peer, peerVerteilung, app.tryfolio.engine.BranchenPeer.ownValue(s.heute, peerKz?.let { peer.eigene[it] }), ::multiplyBy)
     // History and source: expanded the weekly image with switch and the origin of the numbers
     if (verlauf != null) {
         Row(
             Modifier.fillMaxWidth().clickable { offen = !offen }.padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(Quelle086Texte.t("v.verlauf", jahr(s.von)), style = MaterialTheme.typography.labelLarge, color = LocalSignal.current.link, modifier = Modifier.weight(1f))
-            AufklappPfeil(offen)
+            Text(Quelle086Texte.t("v.verlauf", yearFor(s.von)), style = MaterialTheme.typography.labelLarge, color = LocalSignal.current.link, modifier = Modifier.weight(1f))
+            ExpandArrow(offen)
         }
         if (offen) {
-            VerlaufBlock(
+            HistoryBlock(
                 q, verlauf, ausgeblendet, { tag -> aus = (if (tag in ausgeblendet) ausgeblendet - tag else ausgeblendet + tag).joinToString(",") }, industry,
                 wahl, angebot, { fenster = it }, peerVerteilung?.median,
-                { an -> aus = Historie078.ausreisserSchalten(verlauf.auffaellig, ausgeblendet, an).joinToString(",") },
+                { an -> aus = Historie078.toggleOutliers(verlauf.auffaellig, ausgeblendet, an).joinToString(",") },
             )
-            QuelleBlock(q)
+            SourceBlock(q)
         }
     }
 }
@@ -414,7 +414,7 @@ internal const val SPANNE_PLATZ_TAG = "hq-platzhalter"
 // P/E, P/S, P/CF, EV/EBITDA and P/B against the reference dates of the last years (per quarter as TTM, otherwise per fiscal year). Appears only
 // if enough reference dates exist. kopf: with its own section heading; jahre: annual statements, if the call site already has them.
 @Composable
-internal fun BewertungSpanneKarte(
+internal fun ValuationRangeCard(
     state: AppState, symbol: String, quote: Quote?, profile: MarketApi.Profile?, kopf: Boolean = true, jahre: List<Qualitaet.Jahr>? = null,
     // true: until the response is there, an empty area of fixed height is shown (card at the end of a sheet, nothing above it moves)
     platzhalter: Boolean = false,
@@ -425,7 +425,7 @@ internal fun BewertungSpanneKarte(
     var erg by remember(symbol) { mutableStateOf<List<SpannenQuelle>?>(null) }
     val peers = rememberPeers(state, symbol, quote, profile, settings.secKontakt)
     LaunchedEffect(symbol, settings.secKontakt) {
-        val abschluesse = jahre ?: runCatching { state.jahresabschluesse(symbol) }.getOrNull().orEmpty()
+        val abschluesse = jahre ?: runCatching { state.annualStatements(symbol) }.getOrNull().orEmpty()
         erg = runCatching { spannenLader(state, symbol, q, p, settings.secKontakt, abschluesse) }.getOrNull()
     }
     if (erg == null && platzhalter) {
@@ -436,28 +436,28 @@ internal fun BewertungSpanneKarte(
     if (kopf) SectionHeader(S.hqTitel)
     e.forEach { z ->
         val seite = when (z.art) { Art.KGV -> p.trailingPe; Art.KUV -> p.priceToSales; Art.EV_EBITDA -> p.evToEbitda; Art.KCV -> 0.0; Art.KBV -> p.priceToBook }
-        SpannenZeile(symbol, z, seite, p.industry, peers)
+        RangeRow(symbol, z, seite, p.industry, peers)
     }
     // Rank within the sector: lines in the same sheet, only with sector comparison
-    if (peers != null) BranchenRangZeilen(symbol, peers) { k, w ->
+    if (peers != null) IndustryRankRows(symbol, peers) { k, w ->
         if (k.art == null) Fmt.pct(w, 1) else Fmt.num(w, if (k == app.tryfolio.engine.BranchenPeer.Kennzahl.KGV) 2 else 1) + "×"
     }
 }
 
 // Call site in the financials sheet: expandable, the card loads only on opening. It resolves the security from ticker or name.
 @Composable
-internal fun BewertungSpanneAbschnitt(state: AppState?, symbol: String?, name: String, p: MarketApi.Profile, jahre: List<Qualitaet.Jahr>) {
+internal fun ValuationRangeSection(state: AppState?, symbol: String?, name: String, p: MarketApi.Profile, jahre: List<Qualitaet.Jahr>) {
     if (state == null || jahre.isEmpty()) return
-    val sym = remember(state, symbol, name, p.shortName, p.longName) { symbolAufloesen(state, symbol, name, p) } ?: return
+    val sym = remember(state, symbol, name, p.shortName, p.longName) { resolveSymbol(state, symbol, name, p) } ?: return
     val quotes by state.quotes.collectAsStateWithLifecycle()
     val quote = quotes[sym] ?: return
     var offen by rememberSaveable("band084-offen-$sym") { mutableStateOf(false) }
     Spacer(Modifier.height(12.dp))
-    AufklappZeile(Finanz084Texte.t("band.titel"), Finanz084Texte.t("band.untertitel"), offen) { offen = !offen }
-    if (offen) BewertungSpanneKarte(state, sym, quote, p, kopf = false, jahre = jahre)
+    ExpandRow(Finanz084Texte.t("band.titel"), Finanz084Texte.t("band.untertitel"), offen) { offen = !offen }
+    if (offen) ValuationRangeCard(state, sym, quote, p, kopf = false, jahre = jahre)
 }
 
-private fun symbolAufloesen(state: AppState, symbol: String?, name: String, p: MarketApi.Profile): String? {
+private fun resolveSymbol(state: AppState, symbol: String?, name: String, p: MarketApi.Profile): String? {
     if (!symbol.isNullOrBlank()) return symbol
     val treffer = state.quotes.value.entries.firstOrNull { (k, q) ->
         k.equals(name, true) ||
@@ -478,30 +478,30 @@ private fun symbolAufloesen(state: AppState, symbol: String?, name: String, p: M
 // Number of employees over the years (Wikidata) as bars, supplemented by the value of the line "Mitarbeitende" (Employees) from the
 // last annual report. Without a series of at least two years no card.
 @Composable
-internal fun MitarbeiterKarte(symbol: String, profile: MarketApi.Profile?, name: String) {
+internal fun EmployeesCard(symbol: String, profile: MarketApi.Profile?, name: String) {
     var reihe by remember(symbol) { mutableStateOf<List<MitarbeiterReihe.Punkt>?>(null) }
     LaunchedEffect(symbol) {
-        reihe = runCatching { Historie078Abruf.mitarbeiter(listOf(profile?.longName.orEmpty(), name, profile?.shortName.orEmpty()), symbol) }.getOrNull()
+        reihe = runCatching { Historie078Abruf.employeeSeries(listOf(profile?.longName.orEmpty(), name, profile?.shortName.orEmpty()), symbol) }.getOrNull()
     }
     val jahrBericht = profile?.yearly?.lastOrNull()?.let { y ->
         y.endDate.takeIf { it > 0 }?.let { LocalDate.ofEpochDay(Math.floorDiv(it, 86_400_000L)).year } ?: y.label.take(4).toIntOrNull()
     }
     val r = remember(reihe, profile?.employees, jahrBericht) {
-        reihe?.takeIf { it.size >= 2 }?.let { MitarbeiterAnsicht.letzte(MitarbeiterAnsicht.mitAktuell(it, (profile?.employees ?: 0).toLong(), jahrBericht)) }?.takeIf { it.size >= 2 }
+        reihe?.takeIf { it.size >= 2 }?.let { MitarbeiterAnsicht.lastOne(MitarbeiterAnsicht.withCurrent(it, (profile?.employees ?: 0).toLong(), jahrBericht)) }?.takeIf { it.size >= 2 }
     } ?: return
-    val veraenderung = remember(r) { MitarbeiterAnsicht.veraenderung(r) }
+    val veraenderung = remember(r) { MitarbeiterAnsicht.changeBetween(r) }
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(S.hqMitarbeiter(r.first().jahr), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            Text(S.hqEmployees(r.first().jahr), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
             if (veraenderung != null) ChangeValue(veraenderung, Fmt.signedPct(veraenderung, 0))
         }
-        MitarbeiterBalken(r)
+        EmployeeBars(r)
     }
 }
 
 // ------------------------------------------------------------ Short interest history, fail-to-deliver, Reg SHO
 
-private fun ausduennen(l: List<Pair<Long, Double>>, hoechstens: Int = 160): List<Pair<Long, Double>> {
+private fun thinOut(l: List<Pair<Long, Double>>, hoechstens: Int = 160): List<Pair<Long, Double>> {
     if (l.size <= hoechstens) return l
     val schritt = l.size.toDouble() / hoechstens
     return (0 until hoechstens).map { l[(it * schritt).toInt()] } + l.last()
@@ -509,14 +509,14 @@ private fun ausduennen(l: List<Pair<Long, Double>>, hoechstens: Int = 160): List
 
 // Two lines on a shared time axis, each with its own scale: the price on top, the short sales below.
 @Composable
-private fun LeerKursDiagramm(leer: List<Pair<Long, Double>>, kurs: List<Pair<Long, Double>>, leerName: String) {
+private fun ShortPriceChart(leer: List<Pair<Long, Double>>, kurs: List<Pair<Long, Double>>, leerName: String) {
     if (leer.size < 3 || kurs.size < 3) return
     val farbeLeer = MaterialTheme.colorScheme.primary
     val farbeKurs = MaterialTheme.colorScheme.onSurfaceVariant
     val linie = MaterialTheme.colorScheme.outlineVariant
     val t0 = leer.first().first
     val t1 = leer.last().first.coerceAtLeast(t0 + 1L)
-    val k = remember(kurs, t0, t1) { ausduennen(kurs.filter { it.first in t0..t1 }) }
+    val k = remember(kurs, t0, t1) { thinOut(kurs.filter { it.first in t0..t1 }) }
     if (k.size < 3) return
     // Label in the color of the respective line, above the chart instead of a legend
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -525,7 +525,7 @@ private fun LeerKursDiagramm(leer: List<Pair<Long, Double>>, kurs: List<Pair<Lon
     }
     Canvas(Modifier.fillMaxWidth().height(96.dp).padding(vertical = 4.dp)) {
         fun x(t: Long) = (t - t0).toFloat() / (t1 - t0) * size.width
-        fun zeichnen(l: List<Pair<Long, Double>>, farbe: Color, breite: Float) {
+        fun drawAll(l: List<Pair<Long, Double>>, farbe: Color, breite: Float) {
             val lo = l.minOf { it.second }
             val hi = l.maxOf { it.second }.let { if (it - lo < 1e-9) lo + 1.0 else it }
             val p = Path()
@@ -536,34 +536,34 @@ private fun LeerKursDiagramm(leer: List<Pair<Long, Double>>, kurs: List<Pair<Lon
             drawPath(p, farbe, style = Stroke(width = breite, cap = StrokeCap.Round))
         }
         drawLine(linie, Offset(0f, size.height), Offset(size.width, size.height), strokeWidth = 1f)
-        zeichnen(k, farbeKurs, 1.5.dp.toPx())
-        zeichnen(leer, farbeLeer, 2.dp.toPx())
+        drawAll(k, farbeKurs, 1.5.dp.toPx())
+        drawAll(leer, farbeLeer, 2.dp.toPx())
     }
     // Time edge: first and last date of the series
-    RandZeile(Fmt.date(t0), Fmt.date(t1))
+    EdgeLabelRow(Fmt.date(t0), Fmt.date(t1))
 }
 
-private fun tagMs(tag: Long) = tag * 86_400_000L
+private fun dayMillis(tag: Long) = tag * 86_400_000L
 
 // Nasdaq short interest over time against the price with days to cover (only securities listed on Nasdaq), plus
 // the Nasdaq Reg SHO list and the SEC's fail-to-deliver (all US securities, only with contact id like the other SEC fetches).
 @Composable
-internal fun LeerverkaufVerlaufKarte(state: AppState, symbol: String, quote: Quote?, profile: MarketApi.Profile?) {
+internal fun ShortHistoryCard(state: AppState, symbol: String, quote: Quote?, profile: MarketApi.Profile?) {
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
-    val nasdaq = Historie078.nasdaqBoerse(quote?.exchange.orEmpty())
+    val nasdaq = Historie078.isNasdaqExchange(quote?.exchange.orEmpty())
     var leer by remember(symbol) { mutableStateOf<List<Historie078.Leer>?>(null) }
     var kurse by remember(symbol) { mutableStateOf<List<Candle>>(emptyList()) }
     var liste by remember(symbol) { mutableStateOf<Set<String>?>(null) }
     var ftd by remember(symbol) { mutableStateOf<List<Historie078.Ftd>?>(null) }
     LaunchedEffect(symbol, nasdaq) {
         if (!nasdaq) return@LaunchedEffect
-        leer = runCatching { Historie078Abruf.leerverkauf(symbol) }.getOrNull()
-        kurse = runCatching { state.gesamtHistorie(symbol) }.getOrDefault(emptyList())
-        liste = runCatching { Historie078Abruf.regShoListe(LocalDate.now(ZoneId.of("America/New_York"))) }.getOrNull()
+        leer = runCatching { Historie078Abruf.shortSaleData(symbol) }.getOrNull()
+        kurse = runCatching { state.totalReturnHistory(symbol) }.getOrDefault(emptyList())
+        liste = runCatching { Historie078Abruf.regShoList(LocalDate.now(ZoneId.of("America/New_York"))) }.getOrNull()
     }
     LaunchedEffect(symbol, settings.secKontakt) {
-        val kennung = SecInsider.kennung(settings.secKontakt) ?: return@LaunchedEffect
-        ftd = runCatching { Historie078Abruf.ftd(symbol, kennung, LocalDate.now(ZoneId.of("America/New_York"))) }.getOrNull()
+        val kennung = SecInsider.identifierOf(settings.secKontakt) ?: return@LaunchedEffect
+        ftd = runCatching { Historie078Abruf.failsToDeliver(symbol, kennung, LocalDate.now(ZoneId.of("America/New_York"))) }.getOrNull()
     }
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     val zeilen = leer.orEmpty()
@@ -574,31 +574,31 @@ internal fun LeerverkaufVerlaufKarte(state: AppState, symbol: String, quote: Quo
         if (zeilen.isNotEmpty()) {
             Text(S.hqLeerTitel, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
             val z = zeilen.last()
-            val streu = profile?.mehr?.let { Historie078.streubesitz(it.leerAktien, it.leerQuote) }
+            val streu = profile?.mehr?.let { Historie078.freeFloatShares(it.leerAktien, it.leerQuote) }
             val anteil = streu?.let { z.aktien / it * 100.0 }
             Text(
-                S.hqLeerStand(Fmt.date(tagMs(z.tag)), Fmt.num(z.aktien / 1e6, 1) + " Mio.", anteil?.let { Fmt.pct(it, 1) }),
+                S.hqShortAsOf(Fmt.date(dayMillis(z.tag)), Fmt.num(z.aktien / 1e6, 1) + " Mio.", anteil?.let { Fmt.pct(it, 1) }),
                 style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
             )
-            val reihe = remember(zeilen, streu) { zeilen.map { tagMs(it.tag) to (if (streu != null) it.aktien / streu * 100.0 else it.aktien / 1e6) } }
+            val reihe = remember(zeilen, streu) { zeilen.map { dayMillis(it.tag) to (if (streu != null) it.aktien / streu * 100.0 else it.aktien / 1e6) } }
             val kursPunkte = remember(kurse) { kurse.map { it.t to it.close } }
             Column(Modifier.padding(horizontal = 20.dp)) {
-                LeerKursDiagramm(reihe, kursPunkte, if (streu != null) S.hqLeerAnteil else S.hqLeerAktien)
-                val tage = remember(zeilen) { zeilen.mapNotNull { r -> r.deckung?.let { tagMs(r.tag) to it } } }
+                ShortPriceChart(reihe, kursPunkte, if (streu != null) S.hqLeerAnteil else S.hqLeerAktien)
+                val tage = remember(zeilen) { zeilen.mapNotNull { r -> r.deckung?.let { dayMillis(r.tag) to it } } }
                 z.deckung?.let { d ->
                     // Title on the left, current value with previous value on the right, below it the series
                     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(S.hqLeerTageReihe, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
                         Text(
-                            S.hqLeerTage(Fmt.num(d, 1), zeilen.getOrNull(zeilen.size - 2)?.deckung?.let { Fmt.num(it, 1) }),
+                            S.hqShortDays(Fmt.num(d, 1), zeilen.getOrNull(zeilen.size - 2)?.deckung?.let { Fmt.num(it, 1) }),
                             style = MaterialTheme.typography.bodyMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                             maxLines = 1, softWrap = false,
                         )
                     }
                 }
                 if (tage.size >= 3) {
-                    StandSeitZeile(tage)
-                    VerlaufFrei(tage, 0.0)
+                    SinceLevelRow(tage)
+                    FreeHistoryChart(tage, 0.0)
                 }
             }
         }
@@ -613,17 +613,17 @@ internal fun LeerverkaufVerlaufKarte(state: AppState, symbol: String, quote: Quo
                 val letzte = f.last()
                 val hoch = f.maxBy { it.menge }
                 Text(
-                    S.hqFtdStand(Fmt.date(tagMs(letzte.tag)), Fmt.num(letzte.menge, 0)),
+                    S.hqFtdAsOf(Fmt.date(dayMillis(letzte.tag)), Fmt.num(letzte.menge, 0)),
                     style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
                 )
                 Text(
-                    S.hqFtdHoch(Fmt.num(hoch.menge, 0), Fmt.date(tagMs(hoch.tag))),
+                    S.hqFtdHigh(Fmt.num(hoch.menge, 0), Fmt.date(dayMillis(hoch.tag))),
                     style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(horizontal = 20.dp),
                 )
-                val punkte = remember(f) { f.map { tagMs(it.tag) to it.menge } }
+                val punkte = remember(f) { f.map { dayMillis(it.tag) to it.menge } }
                 Column(Modifier.padding(horizontal = 20.dp)) {
                     Text(S.hqFtdReihe, style = MaterialTheme.typography.labelSmall, color = grau, modifier = Modifier.padding(top = 4.dp))
-                    VerlaufFrei(punkte, 0.0, wertText = { Fmt.compact(it) })
+                    FreeHistoryChart(punkte, 0.0, wertText = { Fmt.compact(it) })
                 }
             }
         }
@@ -632,54 +632,54 @@ internal fun LeerverkaufVerlaufKarte(state: AppState, symbol: String, quote: Quo
 
 // ------------------------------------------------------------ Histories, export
 
-private suspend fun verlaeufeLaden(state: AppState, symbol: String, quote: Quote?, p: MarketApi.Profile, kontakt: String): Pair<List<Punkt>, List<Punkt>> {
-    val kennung = SecInsider.kennung(kontakt)
-    val kurse = runCatching { state.gesamtHistorie(symbol) }.getOrDefault(emptyList())
-    val yahoo = Historie078Abruf.yahooBasen(symbol).orEmpty()
+private suspend fun loadHistories(state: AppState, symbol: String, quote: Quote?, p: MarketApi.Profile, kontakt: String): Pair<List<Punkt>, List<Punkt>> {
+    val kennung = SecInsider.identifierOf(kontakt)
+    val kurse = runCatching { state.totalReturnHistory(symbol) }.getOrDefault(emptyList())
+    val yahoo = Historie078Abruf.basesFromYahoo(symbol).orEmpty()
     var umsatz = yahoo.mapNotNull { b -> b.umsatz?.let { Punkt(b.tag, it) } }
     var basen = yahoo
     if (kennung != null && quote?.nativeCurrency == "USD" && p.financialCurrency.let { it.isBlank() || it == "USD" } && !symbol.contains('.')) {
         val splits = runCatching { state.market.splits(symbol) }.getOrNull().orEmpty()
-        Historie078Abruf.secReihen(symbol, kennung, splits)?.let { sec ->
+        Historie078Abruf.secSeries(symbol, kennung, splits)?.let { sec ->
             if (sec.umsatz.size > umsatz.size) umsatz = sec.umsatz
             if (sec.basen.size > basen.size) basen = sec.basen
         }
     }
-    val markt = if (kurse.isEmpty()) emptyList() else Historie078.marktwerte(basen, kurse)
+    val markt = if (kurse.isEmpty()) emptyList() else Historie078.marketValues(basen, kurse)
     return umsatz to markt
 }
 
 // Revenue (twelve months) and market value across the reference dates; amounts in the page's currency.
 @Composable
-internal fun VerlaeufeKarte(state: AppState, symbol: String, quote: Quote?, profile: MarketApi.Profile, seite: SeitenWaehrung) {
+internal fun HistoriesCard(state: AppState, symbol: String, quote: Quote?, profile: MarketApi.Profile, seite: SeitenWaehrung) {
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
     var erg by remember(symbol) { mutableStateOf<Pair<List<Punkt>, List<Punkt>>?>(null) }
-    LaunchedEffect(symbol, settings.secKontakt) { erg = runCatching { verlaeufeLaden(state, symbol, quote, profile, settings.secKontakt) }.getOrNull() }
+    LaunchedEffect(symbol, settings.secKontakt) { erg = runCatching { loadHistories(state, symbol, quote, profile, settings.secKontakt) }.getOrNull() }
     val (umsatz, markt) = erg ?: return
     if (umsatz.size < 3 && markt.size < 3) return
     val bericht = profile.financialCurrency.ifBlank { quote?.nativeCurrency.orEmpty() }
     val handel = quote?.nativeCurrency.orEmpty()
     SectionHeader(S.hqVerlaeufe)
     @Composable
-    fun reihe(titel: String, l: List<Punkt>, waehrung: String) {
+    fun seriesOf(titel: String, l: List<Punkt>, waehrung: String) {
         if (l.size < 3) return
         Column(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(titel, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-                Text(seite.kompakt(l.last().wert, waehrung), style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false)
+                Text(seite.compacted(l.last().wert, waehrung), style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false)
             }
-            val punkte = remember(l) { l.map { tagMs(it.tag) to it.wert } }
-            StandSeitZeile(punkte)
-            VerlaufFrei(punkte, 0.0, wertText = { seite.kompakt(it, waehrung) }, zeitText = { Fmt.date(it) })
+            val punkte = remember(l) { l.map { dayMillis(it.tag) to it.wert } }
+            SinceLevelRow(punkte)
+            FreeHistoryChart(punkte, 0.0, wertText = { seite.compacted(it, waehrung) }, zeitText = { Fmt.date(it) })
         }
     }
-    reihe(S.hqUmsatzTtm, umsatz, bericht)
-    reihe(S.hqMarktwert, markt, handel)
+    seriesOf(S.hqUmsatzTtm, umsatz, bericht)
+    seriesOf(S.hqMarktwert, markt, handel)
 }
 
 // CSV export of financials and prices (OHLCV, all days). The person chooses file name and location.
 @Composable
-internal fun ExportZeilen(state: AppState, symbol: String, profile: MarketApi.Profile, jahre: List<app.tryfolio.engine.Qualitaet.Jahr> = emptyList()) {
+internal fun ExportRows(state: AppState, symbol: String, profile: MarketApi.Profile, jahre: List<app.tryfolio.engine.Qualitaet.Jahr> = emptyList()) {
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
     val deutsch = settings.sprache == Lang.DE
     val bericht = profile.financialCurrency
@@ -688,21 +688,21 @@ internal fun ExportZeilen(state: AppState, symbol: String, profile: MarketApi.Pr
         fun zeile(art: String, p: MarketApi.FinPeriod) = Historie078.FinZeile(
             art,
             p.endDate.takeIf { e -> e > 0 }?.let { e -> LocalDate.ofEpochDay(Math.floorDiv(e, 86_400_000L)).toString() }
-                ?: app.tryfolio.engine.FinanzTabelle.periode(p.label),
+                ?: app.tryfolio.engine.FinanzTabelle.periodLabel(p.label),
             p.revenue.takeIf { it != 0.0 }, p.grossProfit.takeIf { it != 0.0 }, p.operatingIncome.takeIf { it != 0.0 }, p.earnings.takeIf { it != 0.0 },
         )
-        Historie078.finZeilen(jahre, profile.yearly.map { zeile("Y", it) }, profile.quarterly.map { zeile("Q", it) })
+        Historie078.financialRows(jahre, profile.yearly.map { zeile("Y", it) }, profile.quarterly.map { zeile("Q", it) })
     }
-    val finanzenSichern = rememberSpeichern(
-        inhalt = { Historie078.finanzenCsv(finanzen, bericht, deutsch) },
+    val finanzenSichern = rememberTextSaver(
+        inhalt = { Historie078.financialsCsv(finanzen, bericht, deutsch) },
         mime = "text/csv",
-    ) { _, ok -> state.showToast(if (ok) S.hqExportFertig(finanzen.size) else S.exportFailed) }
+    ) { _, ok -> state.showToast(if (ok) S.hqExportDone(finanzen.size) else S.exportFailed) }
     var kerzen by remember(symbol) { mutableStateOf<List<Candle>>(emptyList()) }
-    LaunchedEffect(symbol) { kerzen = runCatching { state.gesamtHistorie(symbol) }.getOrDefault(emptyList()) }
-    val kurseSichern = rememberSpeichern(
+    LaunchedEffect(symbol) { kerzen = runCatching { state.totalReturnHistory(symbol) }.getOrDefault(emptyList()) }
+    val kurseSichern = rememberTextSaver(
         inhalt = { Historie078.ohlcvCsv(kerzen, deutsch) },
         mime = "text/csv",
-    ) { _, ok -> state.showToast(if (ok) S.hqExportFertig(kerzen.size) else S.exportFailed) }
+    ) { _, ok -> state.showToast(if (ok) S.hqExportDone(kerzen.size) else S.exportFailed) }
     val name = symbol.replace(Regex("[^A-Za-z0-9._-]"), "_")
     if (finanzen.isNotEmpty()) ActionLineWide(S.hqExportFinanzen) { finanzenSichern("tryfolio-$name-finanzen.csv") }
     if (kerzen.isNotEmpty()) ActionLineWide(S.hqExportKurse) { kurseSichern("tryfolio-$name-kurse.csv") }

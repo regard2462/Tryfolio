@@ -10,19 +10,19 @@ import kotlin.math.roundToLong
 // in plattform/Seitenausgabe.kt from the same commands). Colors are RGB as 0xRRGGBB.
 
 sealed interface SeitenBefehl {
-    fun verschoben(dx: Float, dy: Float): SeitenBefehl
+    fun shiftedBy(dx: Float, dy: Float): SeitenBefehl
 }
 
 class SeitenRechteck(
     val x: Float, val y: Float, val b: Float, val h: Float, val fuell: Int?, val rand: Int? = null, val randBreite: Float = 0.6f, val radius: Float = 0f,
 ) : SeitenBefehl {
-    override fun verschoben(dx: Float, dy: Float) = SeitenRechteck(x + dx, y + dy, b, h, fuell, rand, randBreite, radius)
+    override fun shiftedBy(dx: Float, dy: Float) = SeitenRechteck(x + dx, y + dy, b, h, fuell, rand, randBreite, radius)
 }
 
 class SeitenLinie(
     val x1: Float, val y1: Float, val x2: Float, val y2: Float, val farbe: Int, val breite: Float = 0.6f, val gestrichelt: Boolean = false,
 ) : SeitenBefehl {
-    override fun verschoben(dx: Float, dy: Float) = SeitenLinie(x1 + dx, y1 + dy, x2 + dx, y2 + dy, farbe, breite, gestrichelt)
+    override fun shiftedBy(dx: Float, dy: Float) = SeitenLinie(x1 + dx, y1 + dy, x2 + dx, y2 + dy, farbe, breite, gestrichelt)
 }
 
 enum class SeitenAusrichtung { LINKS, MITTE, RECHTS }
@@ -32,18 +32,18 @@ enum class SeitenAusrichtung { LINKS, MITTE, RECHTS }
 class SeitenText(
     val x: Float, val y: Float, val text: String, val groesse: Float, val fett: Boolean, val farbe: Int, val aus: SeitenAusrichtung = SeitenAusrichtung.LINKS,
 ) : SeitenBefehl {
-    override fun verschoben(dx: Float, dy: Float) = SeitenText(x + dx, y + dy, text, groesse, fett, farbe, aus)
+    override fun shiftedBy(dx: Float, dy: Float) = SeitenText(x + dx, y + dy, text, groesse, fett, farbe, aus)
 }
 
 // punkte: x and y alternating
 class SeitenPfad(
     val punkte: List<Float>, val geschlossen: Boolean, val fuell: Int?, val rand: Int? = null, val randBreite: Float = 0.8f, val gestrichelt: Boolean = false,
 ) : SeitenBefehl {
-    override fun verschoben(dx: Float, dy: Float) = SeitenPfad(punkte.mapIndexed { i, v -> if (i % 2 == 0) v + dx else v + dy }, geschlossen, fuell, rand, randBreite, gestrichelt)
+    override fun shiftedBy(dx: Float, dy: Float) = SeitenPfad(punkte.mapIndexed { i, v -> if (i % 2 == 0) v + dx else v + dy }, geschlossen, fuell, rand, randBreite, gestrichelt)
 }
 
 class SeitenKreis(val cx: Float, val cy: Float, val r: Float, val fuell: Int?, val rand: Int? = null, val randBreite: Float = 0.6f) : SeitenBefehl {
-    override fun verschoben(dx: Float, dy: Float) = SeitenKreis(cx + dx, cy + dy, r, fuell, rand, randBreite)
+    override fun shiftedBy(dx: Float, dy: Float) = SeitenKreis(cx + dx, cy + dy, r, fuell, rand, randBreite)
 }
 
 class ExportSeite(val breite: Float, val hoehe: Float, val befehle: List<SeitenBefehl>)
@@ -77,8 +77,8 @@ object ExportSchrift {
     // Transliteration for characters outside Latin-1: Cyrillic and Greek, Latin letters with marks (Polish,
     // Turkish, Czech, Hungarian, Romanian). The app ships no font of its own that the PDF could embed;
     // characters without transliteration (for example Chinese, Japanese, Korean, Arabic) are dropped.
-    private val KYRILLISCH: Map<Char, String> = tabelleLesen("\u0410A|\u0411B|\u0412V|\u0413G|\u0414D|\u0415E|\u0401E|\u0416Zh|\u0417Z|\u0418I|\u0419Y|\u041AK|\u041BL|\u041CM|\u041DN|\u041EO|\u041FP|\u0420R|\u0421S|\u0422T|\u0423U|\u0424F|\u0425Kh|\u0426Ts|\u0427Ch|\u0428Sh|\u0429Shch|\u042A'|\u042BY|\u042C'|\u042DE|\u042EYu|\u042FYa|\u0406I|\u0407Yi|\u0404Ye|\u0490G|\u0408J|\u0409Lj|\u040ANj|\u040BC|\u0402Dj|\u040FDz|\u040EU")
-    private val GRIECHISCH: Map<Char, String> = tabelleLesen("\u0391A|\u0392V|\u0393G|\u0394D|\u0395E|\u0396Z|\u0397I|\u0398Th|\u0399I|\u039AK|\u039BL|\u039CM|\u039DN|\u039EX|\u039FO|\u03A0P|\u03A1R|\u03A3S|\u03A4T|\u03A5Y|\u03A6F|\u03A7Ch|\u03A8Ps|\u03A9O|\u0386A|\u0388E|\u0389I|\u038AI|\u038CO|\u038EY|\u038FO|\u03AAI|\u03ABY")
+    private val KYRILLISCH: Map<Char, String> = parsePeerTable("\u0410A|\u0411B|\u0412V|\u0413G|\u0414D|\u0415E|\u0401E|\u0416Zh|\u0417Z|\u0418I|\u0419Y|\u041AK|\u041BL|\u041CM|\u041DN|\u041EO|\u041FP|\u0420R|\u0421S|\u0422T|\u0423U|\u0424F|\u0425Kh|\u0426Ts|\u0427Ch|\u0428Sh|\u0429Shch|\u042A'|\u042BY|\u042C'|\u042DE|\u042EYu|\u042FYa|\u0406I|\u0407Yi|\u0404Ye|\u0490G|\u0408J|\u0409Lj|\u040ANj|\u040BC|\u0402Dj|\u040FDz|\u040EU")
+    private val GRIECHISCH: Map<Char, String> = parsePeerTable("\u0391A|\u0392V|\u0393G|\u0394D|\u0395E|\u0396Z|\u0397I|\u0398Th|\u0399I|\u039AK|\u039BL|\u039CM|\u039DN|\u039EX|\u039FO|\u03A0P|\u03A1R|\u03A3S|\u03A4T|\u03A5Y|\u03A6F|\u03A7Ch|\u03A8Ps|\u03A9O|\u0386A|\u0388E|\u0389I|\u038AI|\u038CO|\u038EY|\u038FO|\u03AAI|\u03ABY")
     private val LATEIN_ERWEITERT: Map<Char, String> = run {
         val t = "\u0100A\u0101a\u0102A\u0103a\u0104A\u0105a\u0106C\u0107c\u0108C\u0109c\u010AC\u010Bc\u010CC\u010Dc\u010ED\u010Fd\u0110D\u0111d\u0112E\u0113e\u0114E\u0115e\u0116E\u0117e\u0118E\u0119e\u011AE\u011Be\u011CG\u011Dg\u011EG\u011Fg\u0120G\u0121g\u0122G\u0123g\u0124H\u0125h\u0126H\u0127h\u0128I\u0129i\u012AI\u012Bi\u012CI\u012Di\u012EI\u012Fi\u0130I\u0131i\u0134J\u0135j\u0136K\u0137k\u0139L\u013Al\u013BL\u013Cl\u013DL\u013El\u013FL\u0140l\u0141L\u0142l\u0143N\u0144n\u0145N\u0146n\u0147N\u0148n\u014AN\u014Bn\u014CO\u014Do\u014EO\u014Fo\u0150O\u0151o\u0154R\u0155r\u0156R\u0157r\u0158R\u0159r\u015AS\u015Bs\u015CS\u015Ds\u015ES\u015Fs\u0160S\u0161s\u0162T\u0163t\u0164T\u0165t\u0166T\u0167t\u0168U\u0169u\u016AU\u016Bu\u016CU\u016Du\u016EU\u016Fu\u0170U\u0171u\u0172U\u0173u\u0174W\u0175w\u0176Y\u0177y\u0178Y\u0179Z\u017Az\u017BZ\u017Cz\u017DZ\u017Ez\u0218S\u0219s\u021AT\u021Bt"
         val m = HashMap<Char, String>()
@@ -89,13 +89,13 @@ object ExportSchrift {
         m
     }
 
-    private fun tabelleLesen(t: String): Map<Char, String> {
+    private fun parsePeerTable(t: String): Map<Char, String> {
         val m = HashMap<Char, String>()
         for (e in t.split('|')) if (e.length >= 2) m[e[0]] = e.substring(1)
         return m
     }
 
-    private fun umschrift(c: Char): String {
+    private fun transliterate(c: Char): String {
         LATEIN_ERWEITERT[c]?.let { return it }
         val gross = c.uppercaseChar()
         val z = KYRILLISCH[gross] ?: GRIECHISCH[gross] ?: (if (c == '\u03C2') "S" else null) ?: return ""
@@ -103,7 +103,7 @@ object ExportSchrift {
     }
 
     // replace characters that WinAnsi does not know with readable substitutes; control characters become spaces
-    fun bereinigen(t: String): String {
+    fun tidyUp(t: String): String {
         val sb = StringBuilder(t.length)
         for (c in t) {
             val code = c.code
@@ -118,14 +118,14 @@ object ExportSchrift {
                 c == '–' || c == '—' || c == '‘' || c == '’' || c == '„' || c == '“' || c == '”' || c == '•' || c == '…' || c == '€' -> sb.append(c)
                 code < 32 -> sb.append(' ')
                 code in 127..159 -> sb.append('?')
-                code > 255 -> sb.append(umschrift(c))
+                code > 255 -> sb.append(transliterate(c))
                 else -> sb.append(c)
             }
         }
         return sb.toString()
     }
 
-    private fun einzel(c: Char, fett: Boolean): Int {
+    private fun singleSymbol(c: Char, fett: Boolean): Int {
         val tab = if (fett) FETT else REGULAER
         val code = c.code
         if (code in 32..126) return tab[code - 32]
@@ -150,9 +150,9 @@ object ExportSchrift {
     }
 
     // width of the cleaned text in points
-    fun breite(t: String, groesse: Float, fett: Boolean = false): Float {
+    fun breadthOf(t: String, groesse: Float, fett: Boolean = false): Float {
         var s = 0
-        for (c in t) s += einzel(c, fett)
+        for (c in t) s += singleSymbol(c, fett)
         return s * groesse / 1000f
     }
 
@@ -160,7 +160,7 @@ object ExportSchrift {
     private val EINHEITEN = setOf("USD", "EUR", "CHF", "GBP", "JPY", "Mrd.", "Mio.", "Bio.", "Tsd.", "Mrd", "Mio", "bn", "tn", "mn")
 
     // wraps at spaces; a single word stays whole even if it is wider than maxB (names are never split)
-    fun umbrechen(t: String, groesse: Float, fett: Boolean, maxB: Float): List<String> {
+    fun wrapText(t: String, groesse: Float, fett: Boolean, maxB: Float): List<String> {
         // percent and euro signs stay with their number ("(Ausschüttung 30 %)" does not break before the "%)")
         val worte = ArrayList<String>()
         // a gap of several spaces (separator between statements) stays as a gap and sticks to the word before it
@@ -184,11 +184,11 @@ object ExportSchrift {
         for ((i, w) in worte.withIndex()) {
             // [0.84] if a parenthesis does not fit on the line but fits entirely on its own, it starts the new line (request 29.11.)
             if (z.isNotEmpty() && w.startsWith("(")) {
-                val gruppe = klammerGruppe(worte, i)
-                if (gruppe != null && breite("$z $gruppe", groesse, fett) > maxB && breite(gruppe, groesse, fett) <= maxB) { zeilen += z.trimEnd(); z = "" }
+                val gruppe = parenthesisGroup(worte, i)
+                if (gruppe != null && breadthOf("$z $gruppe", groesse, fett) > maxB && breadthOf(gruppe, groesse, fett) <= maxB) { zeilen += z.trimEnd(); z = "" }
             }
             val probe = if (z.isEmpty()) w else "$z $w"
-            if (z.isEmpty() || breite(probe, groesse, fett) <= maxB) z = probe
+            if (z.isEmpty() || breadthOf(probe, groesse, fett) <= maxB) z = probe
             else { zeilen += z.trimEnd(); z = w }
         }
         if (z.isNotEmpty()) zeilen += z.trimEnd()
@@ -196,7 +196,7 @@ object ExportSchrift {
     }
 
     // the words from start to the closing parenthesis (with a punctuation mark after it), null without closing parenthesis
-    fun klammerGruppe(worte: List<String>, start: Int): String? {
+    fun parenthesisGroup(worte: List<String>, start: Int): String? {
         var tiefe = 0
         for (j in start until worte.size) {
             for (c in worte[j]) { if (c == '(') tiefe++ else if (c == ')') tiefe-- }
@@ -211,7 +211,7 @@ object ExportSchrift {
 object ExportFormat {
     private val MONATE_EN = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
-    fun zahl(v: Double, nk: Int, de: Boolean): String {
+    fun numberFrom(v: Double, nk: Int, de: Boolean): String {
         if (v.isNaN() || v.isInfinite()) return "–"
         var f = 1L
         repeat(nk) { f *= 10L }
@@ -228,38 +228,38 @@ object ExportFormat {
     }
 
     // the plus is shown only if the rounded text is not zero (otherwise "+0,0" next to "0,0" for a small minus)
-    fun mitVorzeichen(v: Double, nk: Int, de: Boolean): String {
-        val t = zahl(v, nk, de)
+    fun signedText(v: Double, nk: Int, de: Boolean): String {
+        val t = numberFrom(v, nk, de)
         return (if (v > 0 && t.any { it in '1'..'9' }) "+" else "") + t
     }
 
-    fun prozent(v: Double, nk: Int, de: Boolean, vorzeichen: Boolean = false): String =
-        (if (vorzeichen) mitVorzeichen(v, nk, de) else zahl(v, nk, de)) + (if (de) " %" else "%")
+    fun percentOf(v: Double, nk: Int, de: Boolean, vorzeichen: Boolean = false): String =
+        (if (vorzeichen) signedText(v, nk, de) else numberFrom(v, nk, de)) + (if (de) " %" else "%")
 
     // percent with one decimal place, whole values without (one rounding for margin and thresholds)
-    fun prozentKlug(v: Double, de: Boolean, vorzeichen: Boolean = false): String = prozent(v, if (abs(v - kotlin.math.round(v)) < 0.05) 0 else 1, de, vorzeichen)
+    fun smartPercent(v: Double, de: Boolean, vorzeichen: Boolean = false): String = percentOf(v, if (abs(v - kotlin.math.round(v)) < 0.05) 0 else 1, de, vorzeichen)
 
-    fun anteilKlug(v: Double, de: Boolean, vorzeichen: Boolean = false): String = prozentKlug(v * 100.0, de, vorzeichen)
+    fun smartShare(v: Double, de: Boolean, vorzeichen: Boolean = false): String = smartPercent(v * 100.0, de, vorzeichen)
 
     // fraction (0.12) as percent
-    fun anteil(v: Double, nk: Int, de: Boolean, vorzeichen: Boolean = false): String = prozent(v * 100.0, nk, de, vorzeichen)
+    fun shareOf(v: Double, nk: Int, de: Boolean, vorzeichen: Boolean = false): String = percentOf(v * 100.0, nk, de, vorzeichen)
 
-    fun kompakt(v: Double, de: Boolean): String {
+    fun compacted(v: Double, de: Boolean): String {
         val a = abs(v)
         return when {
-            a >= 1e12 -> zahl(v / 1e12, 2, de) + if (de) " Bio." else " T"
-            a >= 1e9 -> zahl(v / 1e9, 2, de) + if (de) " Mrd." else " B"
-            a >= 1e6 -> zahl(v / 1e6, 2, de) + if (de) " Mio." else " M"
-            a >= 1e4 -> zahl(v / 1e3, 1, de) + if (de) " Tsd." else " K"
-            else -> zahl(v, 0, de)
+            a >= 1e12 -> numberFrom(v / 1e12, 2, de) + if (de) " Bio." else " T"
+            a >= 1e9 -> numberFrom(v / 1e9, 2, de) + if (de) " Mrd." else " B"
+            a >= 1e6 -> numberFrom(v / 1e6, 2, de) + if (de) " Mio." else " M"
+            a >= 1e4 -> numberFrom(v / 1e3, 1, de) + if (de) " Tsd." else " K"
+            else -> numberFrom(v, 0, de)
         }
     }
 
     // price with as many decimal places as the amount needs
-    fun preis(v: Double, de: Boolean): String = zahl(v, if (abs(v) >= 1000.0) 0 else if (abs(v) >= 1.0) 2 else 4, de)
+    fun priceFor(v: Double, de: Boolean): String = numberFrom(v, if (abs(v) >= 1000.0) 0 else if (abs(v) >= 1.0) 2 else 4, de)
 
     // day since 1970 as year, month, day
-    private fun ziviltag(tage: Long): Triple<Int, Int, Int> {
+    private fun civilDate(tage: Long): Triple<Int, Int, Int> {
         val z = tage + 719468L
         val era = z.floorDiv(146097L)
         val doe = z - era * 146097L
@@ -272,11 +272,11 @@ object ExportFormat {
         return Triple(y, m, d)
     }
 
-    fun datum(ms: Long, de: Boolean, zone: java.time.ZoneId = java.time.ZoneOffset.UTC): String =
-        tag(java.time.Instant.ofEpochMilli(ms).atZone(zone).toLocalDate().toEpochDay(), de)
+    fun dateOf(ms: Long, de: Boolean, zone: java.time.ZoneId = java.time.ZoneOffset.UTC): String =
+        dayOf(java.time.Instant.ofEpochMilli(ms).atZone(zone).toLocalDate().toEpochDay(), de)
 
-    fun tag(tage: Long, de: Boolean): String {
-        val (y, m, d) = ziviltag(tage)
+    fun dayOf(tage: Long, de: Boolean): String {
+        val (y, m, d) = civilDate(tage)
         return if (de) "${d.toString().padStart(2, '0')}.${m.toString().padStart(2, '0')}.$y" else "$d ${MONATE_EN[m - 1]} $y"
     }
 
@@ -297,7 +297,7 @@ object ExportFormat {
 // output is in the range 0 to 255, so the character count equals the byte count and the cross-references are correct.
 object ExportPdf {
 
-    private fun dez(v: Double, nk: Int): String {
+    private fun fixedDecimals(v: Double, nk: Int): String {
         var f = 1L
         repeat(nk) { f *= 10L }
         val r = (v * f).roundToLong()
@@ -309,10 +309,10 @@ object ExportPdf {
         return sb.toString()
     }
 
-    private fun n(v: Float): String = dez(v.toDouble(), 2)
+    private fun n(v: Float): String = fixedDecimals(v.toDouble(), 2)
 
-    private fun farbe(c: Int): String =
-        dez(((c shr 16) and 255) / 255.0, 3) + " " + dez(((c shr 8) and 255) / 255.0, 3) + " " + dez((c and 255) / 255.0, 3)
+    private fun colorFor(c: Int): String =
+        fixedDecimals(((c shr 16) and 255) / 255.0, 3) + " " + fixedDecimals(((c shr 8) and 255) / 255.0, 3) + " " + fixedDecimals((c and 255) / 255.0, 3)
 
     // WinAnsi byte of a cleaned character
     internal fun winAnsi(c: Char): Char = when (c) {
@@ -341,26 +341,26 @@ object ExportPdf {
 
     private const val K = 0.5523f
 
-    private fun inhalt(s: ExportSeite): String {
+    private fun contentOf(s: ExportSeite): String {
         val h = s.hoehe
         val sb = StringBuilder()
         fun py(y: Float) = h - y
         // colors and stroke come before the path, after that only the paint command
-        fun stil(fuell: Int?, rand: Int?, breite: Float, gestrichelt: Boolean = false) {
-            if (fuell != null) sb.append(farbe(fuell)).append(" rg\n")
+        fun widgetStyle(fuell: Int?, rand: Int?, breite: Float, gestrichelt: Boolean = false) {
+            if (fuell != null) sb.append(colorFor(fuell)).append(" rg\n")
             if (rand != null) {
-                sb.append(farbe(rand)).append(" RG\n").append(n(breite)).append(" w\n")
+                sb.append(colorFor(rand)).append(" RG\n").append(n(breite)).append(" w\n")
                 sb.append(if (gestrichelt) "[3 2] 0 d\n" else "[] 0 d\n")
             }
         }
-        fun malen(fuell: Int?, rand: Int?) {
+        fun paintShape(fuell: Int?, rand: Int?) {
             sb.append(if (fuell != null && rand != null) "B\n" else if (fuell != null) "f\n" else if (rand != null) "S\n" else "n\n")
         }
         for (b in s.befehle) {
             when (b) {
                 is SeitenRechteck -> {
                     val x = b.x; val w = b.b; val yb = py(b.y + b.h); val r = b.radius.coerceAtMost(minOf(b.b, b.h) / 2f)
-                    stil(b.fuell, b.rand, b.randBreite)
+                    widgetStyle(b.fuell, b.rand, b.randBreite)
                     if (r <= 0.01f) sb.append(n(x)).append(' ').append(n(yb)).append(' ').append(n(w)).append(' ').append(n(b.h)).append(" re\n")
                     else {
                         val k = K * r
@@ -375,69 +375,69 @@ object ExportPdf {
                         sb.append(n(x)).append(' ').append(n(yb + r)).append(" l\n")
                         sb.append(n(x)).append(' ').append(n(yb + r - k)).append(' ').append(n(x + r - k)).append(' ').append(n(yb)).append(' ').append(n(x + r)).append(' ').append(n(yb)).append(" c\nh\n")
                     }
-                    malen(b.fuell, b.rand)
+                    paintShape(b.fuell, b.rand)
                 }
                 is SeitenLinie -> {
-                    sb.append(farbe(b.farbe)).append(" RG\n").append(n(b.breite)).append(" w\n")
+                    sb.append(colorFor(b.farbe)).append(" RG\n").append(n(b.breite)).append(" w\n")
                     sb.append(if (b.gestrichelt) "[3 2] 0 d\n" else "[] 0 d\n")
                     sb.append(n(b.x1)).append(' ').append(n(py(b.y1))).append(" m\n").append(n(b.x2)).append(' ').append(n(py(b.y2))).append(" l\nS\n")
                 }
                 is SeitenText -> {
                     if (b.text.isEmpty()) continue
-                    val breite = ExportSchrift.breite(b.text, b.groesse, b.fett)
+                    val breite = ExportSchrift.breadthOf(b.text, b.groesse, b.fett)
                     val x = when (b.aus) { SeitenAusrichtung.LINKS -> b.x; SeitenAusrichtung.MITTE -> b.x - breite / 2f; SeitenAusrichtung.RECHTS -> b.x - breite }
-                    sb.append(farbe(b.farbe)).append(" rg\nBT\n/").append(if (b.fett) "F2 " else "F1 ").append(n(b.groesse)).append(" Tf\n")
+                    sb.append(colorFor(b.farbe)).append(" rg\nBT\n/").append(if (b.fett) "F2 " else "F1 ").append(n(b.groesse)).append(" Tf\n")
                     sb.append(n(x)).append(' ').append(n(py(b.y))).append(" Td\n").append(text(b.text)).append(" Tj\nET\n")
                 }
                 is SeitenPfad -> {
                     if (b.punkte.size < 4) continue
-                    stil(b.fuell, b.rand, b.randBreite, b.gestrichelt)
+                    widgetStyle(b.fuell, b.rand, b.randBreite, b.gestrichelt)
                     var i = 0
                     while (i + 1 < b.punkte.size) {
                         sb.append(n(b.punkte[i])).append(' ').append(n(py(b.punkte[i + 1]))).append(if (i == 0) " m\n" else " l\n")
                         i += 2
                     }
                     if (b.geschlossen) sb.append("h\n")
-                    malen(b.fuell, b.rand)
+                    paintShape(b.fuell, b.rand)
                 }
                 is SeitenKreis -> {
                     val r = b.r; val k = K * r; val cx = b.cx; val cy = py(b.cy)
-                    stil(b.fuell, b.rand, b.randBreite)
+                    widgetStyle(b.fuell, b.rand, b.randBreite)
                     sb.append(n(cx + r)).append(' ').append(n(cy)).append(" m\n")
                     sb.append(n(cx + r)).append(' ').append(n(cy + k)).append(' ').append(n(cx + k)).append(' ').append(n(cy + r)).append(' ').append(n(cx)).append(' ').append(n(cy + r)).append(" c\n")
                     sb.append(n(cx - k)).append(' ').append(n(cy + r)).append(' ').append(n(cx - r)).append(' ').append(n(cy + k)).append(' ').append(n(cx - r)).append(' ').append(n(cy)).append(" c\n")
                     sb.append(n(cx - r)).append(' ').append(n(cy - k)).append(' ').append(n(cx - k)).append(' ').append(n(cy - r)).append(' ').append(n(cx)).append(' ').append(n(cy - r)).append(" c\n")
                     sb.append(n(cx + k)).append(' ').append(n(cy - r)).append(' ').append(n(cx + r)).append(' ').append(n(cy - k)).append(' ').append(n(cx + r)).append(' ').append(n(cy)).append(" c\nh\n")
-                    malen(b.fuell, b.rand)
+                    paintShape(b.fuell, b.rand)
                 }
             }
         }
         return sb.toString()
     }
 
-    fun schreiben(seiten: List<ExportSeite>, titel: String): ByteArray {
+    fun writeOut(seiten: List<ExportSeite>, titel: String): ByteArray {
         val aus = StringBuilder()
         val versatz = ArrayList<Int>()
-        fun objekt(koerper: String) {
+        fun asObject(koerper: String) {
             versatz += aus.length
             aus.append(versatz.size).append(" 0 obj\n").append(koerper).append("\nendobj\n")
         }
         aus.append("%PDF-1.4\n%âãÏÓ\n")
         val erste = 6
         val kinder = seiten.indices.joinToString(" ") { "${erste + 2 * it} 0 R" }
-        objekt("<< /Type /Catalog /Pages 2 0 R >>")
-        objekt("<< /Type /Pages /Kids [$kinder] /Count ${seiten.size} >>")
-        objekt("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
-        objekt("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>")
-        objekt("<< /Title ${text(ExportSchrift.bereinigen(titel))} /Producer (Tryfolio) >>")
+        asObject("<< /Type /Catalog /Pages 2 0 R >>")
+        asObject("<< /Type /Pages /Kids [$kinder] /Count ${seiten.size} >>")
+        asObject("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
+        asObject("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>")
+        asObject("<< /Title ${text(ExportSchrift.tidyUp(titel))} /Producer (Tryfolio) >>")
         for ((i, s) in seiten.withIndex()) {
             val c = erste + 2 * i + 1
-            objekt(
+            asObject(
                 "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${n(s.breite)} ${n(s.hoehe)}] " +
                     "/Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents $c 0 R >>",
             )
-            val strom = inhalt(s)
-            objekt("<< /Length ${strom.length} >>\nstream\n$strom\nendstream")
+            val strom = contentOf(s)
+            asObject("<< /Length ${strom.length} >>\nstream\n$strom\nendstream")
         }
         val xref = aus.length
         aus.append("xref\n0 ").append(versatz.size + 1).append("\n0000000000 65535 f \n")
@@ -449,13 +449,13 @@ object ExportPdf {
     }
 
     // page count of a generated PDF (for tests and checks)
-    fun seitenZahl(pdf: ByteArray): Int {
+    fun countPdfPages(pdf: ByteArray): Int {
         val t = StringBuilder()
         for (b in pdf) t.append((b.toInt() and 255).toChar())
-        return Regex("/Type /Page /Parent").findAllSparsam(t).count()
+        return Regex("/Type /Page /Parent").findAllSparingly(t).count()
     }
 
-    internal fun maxZeichenCode(s: ExportSeite): Int {
+    internal fun maxCharCode(s: ExportSeite): Int {
         var m = 0
         for (b in s.befehle) if (b is SeitenText) for (c in b.text) m = max(m, winAnsi(c).code)
         return m

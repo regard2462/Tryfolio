@@ -15,10 +15,10 @@ object Krypto {
 
     private val zufallsquelle = SecureRandom()
 
-    fun zufall(n: Int): ByteArray = ByteArray(n).also { zufallsquelle.nextBytes(it) }
+    fun randomValue(n: Int): ByteArray = ByteArray(n).also { zufallsquelle.nextBytes(it) }
 
     // 32-byte key from geheimnis and salz with runden rounds of PBKDF2-HMAC-SHA256.
-    fun ableiten(geheimnis: String, salz: ByteArray, runden: Int): ByteArray {
+    fun deriveFrom(geheimnis: String, salz: ByteArray, runden: Int): ByteArray {
         val spec = PBEKeySpec(geheimnis.toCharArray(), salz, runden, 256)
         try {
             return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
@@ -28,15 +28,15 @@ object Krypto {
     }
 
     // AES-256-GCM: 12 bytes of random initialisation value, followed by ciphertext and checksum.
-    fun verschluesseln(schluessel: ByteArray, klar: ByteArray): ByteArray {
-        val iv = zufall(12)
+    fun encrypt(schluessel: ByteArray, klar: ByteArray): ByteArray {
+        val iv = randomValue(12)
         val c = Cipher.getInstance("AES/GCM/NoPadding")
         c.init(Cipher.ENCRYPT_MODE, SecretKeySpec(schluessel, "AES"), GCMParameterSpec(128, iv))
         return iv + c.doFinal(klar)
     }
 
     // Counterpart of verschluesseln; null with a wrong key or altered data.
-    fun entschluesseln(schluessel: ByteArray, daten: ByteArray): ByteArray? = runCatching {
+    fun decrypt(schluessel: ByteArray, daten: ByteArray): ByteArray? = runCatching {
         if (daten.size < 12 + 16) return null
         val c = Cipher.getInstance("AES/GCM/NoPadding")
         c.init(Cipher.DECRYPT_MODE, SecretKeySpec(schluessel, "AES"), GCMParameterSpec(128, daten, 0, 12))

@@ -14,10 +14,10 @@ internal object Gegenlauf0712Texte {
 
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, *w)
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     // Sentence of the scale point on the most important case; weitere: number of further houses on the same side
-    fun punkt(
+    fun pointOf(
         deutsch: Boolean, kauft: Boolean, ausgestiegen: Boolean, neu: Boolean, haus: String, datum: String, quartal: String, prozent: String, weitere: Int,
     ): String {
         val art = when {
@@ -35,13 +35,13 @@ internal object Gegenlauf0712Texte {
     }
 
     // Explanation on tapping the point
-    fun warum(deutsch: Boolean, schluessel: String): String = when (schluessel) {
+    fun reasonText(deutsch: Boolean, schluessel: String): String = when (schluessel) {
         "HAUS_GEGENLAUF_KAUFEN" -> text(deutsch, "warum.kauft")
         "HAUS_GEGENLAUF_VERKAUFEN" -> text(deutsch, "warum.verkauft")
         else -> ""
     }
 
-    fun warum(schluessel: String): String = warum(I18n.lang == Lang.DE, schluessel)
+    fun reasonText(schluessel: String): String = reasonText(I18n.lang == Lang.DE, schluessel)
 
     // Line in the analyst sheet below the house
     fun zeile(deutsch: Boolean, kauft: Boolean, ausgestiegen: Boolean, neu: Boolean, quartal: String, prozent: String): String = text(

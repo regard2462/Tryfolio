@@ -35,33 +35,33 @@ object Fehlerprotokoll {
     @Volatile var geheimnisse: List<String> = emptyList()
 
     // once per process: read the log of the last run
-    fun starten(ordner: File) {
+    fun startUp(ordner: File) {
         synchronized(lock) {
             datei = File(ordner, "fehlerprotokoll.txt")
             val vorher = runCatching { datei?.takeIf { it.isFile }?.readText() }.getOrNull().orEmpty()
             eintraege.clear()
-            eintraege += lesen(vorher)
-            kuerzen()
+            eintraege += readFrom(vorher)
+            trimDown()
         }
     }
 
     // entries, oldest first
-    fun liste(): List<Eintrag> = synchronized(lock) { eintraege.toList() }
+    fun listOfItems(): List<Eintrag> = synchronized(lock) { eintraege.toList() }
 
-    fun leeren() {
+    fun clearAll() {
         synchronized(lock) { eintraege.clear() }
         runCatching { datei?.delete() }
     }
 
     // A caught error. meldung is already brief and free of the person's content (only source, status, class).
-    fun melden(bereich: String, meldung: String, jetzt: Long = Uhr.jetzt()) {
-        val m = Schwaerzung.anwenden(meldung.replace('\n', ' ').replace('\r', ' '), geheimnisse).take(MAX_MELDUNG)
-        hinzufuegen(Eintrag(jetzt, jetzt, bereich, m), sofort = false)
+    fun reportIt(bereich: String, meldung: String, jetzt: Long = Uhr.nowValue()) {
+        val m = Schwaerzung.applyTo(meldung.replace('\n', ' ').replace('\r', ' '), geheimnisse).take(MAX_MELDUNG)
+        addLogEntry(Eintrag(jetzt, jetzt, bereich, m), sofort = false)
     }
 
     // A caught error with exception: only the class, never the text of the exception
-    fun ausnahme(bereich: String, was: String, e: Throwable, jetzt: Long = Uhr.jetzt()) {
-        melden(bereich, was + " " + (e::class.simpleName ?: "Throwable"), jetzt)
+    fun logException(bereich: String, was: String, e: Throwable, jetzt: Long = Uhr.nowValue()) {
+        reportIt(bereich, was + " " + (e::class.simpleName ?: "Throwable"), jetzt)
     }
 
     // An exception of a crash, already in text form (class, message, frames of the call chain). The platform builds it from
@@ -70,21 +70,21 @@ object Fehlerprotokoll {
 
     // Uncaught crash: class, redacted message and the top frames. Written immediately because the
     // process is about to end.
-    fun absturz(thread: String, ursachen: List<Ursache>, jetzt: Long = Uhr.jetzt()) {
+    fun logCrash(thread: String, ursachen: List<Ursache>, jetzt: Long = Uhr.nowValue()) {
         val text = StringBuilder()
         text.append("thread ").append(thread.take(40)).append('\n')
         ursachen.take(4).forEachIndexed { i, u ->
             text.append(if (i == 0) "" else "caused by ").append(u.klasse)
-            val m = Schwaerzung.ausnahmeMeldung(u.meldung, geheimnisse)
+            val m = Schwaerzung.redactedExceptionMessage(u.meldung, geheimnisse)
             if (m.isNotBlank()) text.append(": ").append(m)
             text.append('\n')
             u.stellen.take(if (i == 0) MAX_STAPEL else 6).forEach { text.append("  ").append(it).append('\n') }
         }
-        val m = Schwaerzung.anwenden(text.toString().trimEnd(), geheimnisse).take(MAX_ABSTURZ)
-        hinzufuegen(Eintrag(jetzt, jetzt, "crash", m), sofort = true)
+        val m = Schwaerzung.applyTo(text.toString().trimEnd(), geheimnisse).take(MAX_ABSTURZ)
+        addLogEntry(Eintrag(jetzt, jetzt, "crash", m), sofort = true)
     }
 
-    private fun hinzufuegen(neu: Eintrag, sofort: Boolean) {
+    private fun addLogEntry(neu: Eintrag, sofort: Boolean) {
         synchronized(lock) {
             // same message in the latest entries: combine, do not append
             val von = (eintraege.size - RUECKBLICK).coerceAtLeast(0)
@@ -95,29 +95,29 @@ object Fehlerprotokoll {
             } else {
                 eintraege += neu
             }
-            kuerzen()
+            trimDown()
         }
-        if (sofort) runCatching { schreiben() } else planen()
+        if (sofort) runCatching { writeOut() } else scheduleRun()
     }
 
     // oldest entries go first until count and size fit
-    private fun kuerzen() {
+    private fun trimDown() {
         while (eintraege.size > MAX_EINTRAEGE) eintraege.removeAt(0)
         var groesse = eintraege.sumOf { it.meldung.length + it.bereich.length + 40 }
         while (groesse > MAX_BYTES && eintraege.size > 1) { val e = eintraege.removeAt(0); groesse -= e.meldung.length + e.bereich.length + 40 }
     }
 
     // writing is batched in the background, never within the call
-    private fun planen() {
+    private fun scheduleRun() {
         if (datei == null || !geplant.compareAndSet(false, true)) return
         hintergrund.launch {
             delay(VERZOEGERUNG_MS)
             geplant.set(false)
-            runCatching { schreiben() }
+            runCatching { writeOut() }
         }
     }
 
-    internal fun schreiben() {
+    internal fun writeOut() {
         val d = datei ?: return
         val text = synchronized(lock) { text(eintraege) }
         d.parentFile?.mkdirs()
@@ -128,18 +128,18 @@ object Fehlerprotokoll {
 
     // file format: one line per entry, fields separated by tab, line break and tab in the message escaped
     internal fun text(liste: List<Eintrag>): String = liste.joinToString("") {
-        "${it.erst}\t${it.zeit}\t${it.anzahl}\t${it.bereich}\t${maskieren(it.meldung)}\n"
+        "${it.erst}\t${it.zeit}\t${it.anzahl}\t${it.bereich}\t${maskSeparators(it.meldung)}\n"
     }
 
-    internal fun lesen(text: String): List<Eintrag> = text.lineSequence().mapNotNull { z ->
+    internal fun readFrom(text: String): List<Eintrag> = text.lineSequence().mapNotNull { z ->
         val f = z.split('\t', limit = 5)
         if (f.size < 5) return@mapNotNull null
-        Eintrag(f[0].toLongOrNull() ?: return@mapNotNull null, f[1].toLongOrNull() ?: return@mapNotNull null, f[3], entmaskieren(f[4]), f[2].toIntOrNull() ?: 1)
+        Eintrag(f[0].toLongOrNull() ?: return@mapNotNull null, f[1].toLongOrNull() ?: return@mapNotNull null, f[3], unmaskSeparators(f[4]), f[2].toIntOrNull() ?: 1)
     }.toList()
 
-    private fun maskieren(s: String) = s.replace("\\", "\\\\").replace("\n", "\\n").replace("\t", "\\t").replace("\r", "")
+    private fun maskSeparators(s: String) = s.replace("\\", "\\\\").replace("\n", "\\n").replace("\t", "\\t").replace("\r", "")
 
-    private fun entmaskieren(s: String): String {
+    private fun unmaskSeparators(s: String): String {
         val b = StringBuilder()
         var i = 0
         while (i < s.length) {
@@ -153,7 +153,7 @@ object Fehlerprotokoll {
     }
 
     // only for tests: reset memory and folder
-    internal fun zuruecksetzen() {
+    internal fun resetState() {
         synchronized(lock) { eintraege.clear() }
         datei = null
         geheimnisse = emptyList()

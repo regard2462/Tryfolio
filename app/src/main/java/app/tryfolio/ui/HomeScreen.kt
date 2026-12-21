@@ -3,14 +3,14 @@
 package app.tryfolio.ui
 
 import androidx.compose.foundation.lazy.itemsIndexed
-import app.tryfolio.plattform.mausWischen
+import app.tryfolio.plattform.mouseSwipe
 import app.tryfolio.data.TxType
 import app.tryfolio.engine.MarketHours
 import app.tryfolio.engine.TradeCalendar
 import app.tryfolio.engine.Trading
 import app.tryfolio.engine.Zeitraum
 import app.tryfolio.i18n.Korrektur081Texte
-import app.tryfolio.plattform.ZurueckTaste
+import app.tryfolio.plattform.BackButtonHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.clickable
@@ -149,20 +149,20 @@ fun HomeScreen(
     var kalenderMonatText by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
     val kalenderMonat = remember(kalenderMonatText) { runCatching { YearMonth.parse(kalenderMonatText) }.getOrElse { YearMonth.now() } }
     val hatKalender = remember(account.transactions) {
-        account.transactions.any { TradeCalendar.schliesst(it) || it.type == TxType.DIVIDEND }
+        account.transactions.any { TradeCalendar.closesPosition(it) || it.type == TxType.DIVIDEND }
     }
     // Without positions there is no curve; then the home page shows the calendar right away
     val kalenderAn = kalender || (valuation.positions.isEmpty() && hatKalender)
-    val kalenderDaten = if (kalenderAn) rememberKalenderDaten(state, account) else null
+    val kalenderDaten = if (kalenderAn) rememberCalendarData(state, account) else null
     // A tap on the number next to the portfolio value switches between percent and euros, always for the chosen period.
     var absolute by rememberSaveable { mutableStateOf(false) }
     var scrub by remember { mutableStateOf<Candle?>(null) }
-    var metricSheet by rememberBlattOffen("HomeScreen:metricSheet#1")
+    var metricSheet by rememberSheetOpen("HomeScreen:metricSheet#1")
     var watchSheet by rememberSaveable { mutableStateOf(false) }
     // Scroll position in the watchlist sheet while it is closed for a page opened from it
     var watchLage by remember { mutableStateOf(WatchlistLage()) }
-    val watchRueck = rememberWiederkehr()
-    val txRueck = rememberWiederkehr()
+    val watchRueck = rememberReturnState()
+    val txRueck = rememberReturnState()
     // Booking from the list of the Cash tab, opened as a sheet
     var txOffen by remember { mutableStateOf<Transaction?>(null) }
 
@@ -188,13 +188,13 @@ fun HomeScreen(
         loaded = null
         scrub = null
         // First show the stored curve of these holdings, then recalculate and silently replace
-        val gespeichert = if (eigenVon > 0) null else state.depotKurveGespeichert(range, holdingsKey)
+        val gespeichert = if (eigenVon > 0) null else state.storedPortfolioCurve(range, holdingsKey)
         if (gespeichert != null) {
             marketSeries = gespeichert
             serieFrisch = false
             loaded = ladeSchluessel
         }
-        val neu = if (eigenVon > 0) state.portfolioZeitraum(eigenVon, eigenBis) else state.portfolioSeries(range)
+        val neu = if (eigenVon > 0) state.portfolioBetween(eigenVon, eigenBis) else state.portfolioSeries(range)
         // Without a new curve (no network) the stored one remains
         if (gespeichert == null || neu.candles.size >= 2) {
             marketSeries = neu
@@ -219,7 +219,7 @@ fun HomeScreen(
     val ersterKauf = Trading.firstPurchase(account)
     val recorded = remember(account.history, range, eigenVon, eigenBis, ersterKauf) {
         val roh = if (eigenVon > 0) {
-            val (von, bis) = Zeitraum.grenzen(eigenVon, eigenBis, System.currentTimeMillis())
+            val (von, bis) = Zeitraum.boundsOf(eigenVon, eigenBis, System.currentTimeMillis())
             historyFor(account.history, Range.MAX).filter { it.ts in von..bis }
         } else historyFor(account.history, range)
         if (ersterKauf > 0) roh.filter { it.ts >= ersterKauf } else emptyList()
@@ -233,9 +233,9 @@ fun HomeScreen(
         // (evenings, nights, weekends) the last price of the window stays, because after-hours trading
         // does not belong in the curve.
         val now = System.currentTimeMillis()
-        if (!MarketHours.imDepotFenster(now)) return@remember base
+        if (!MarketHours.isInPortfolioWindow(now)) return@remember base
         // A custom period that ends before today also ends with that day's value
-        if (eigenVon > 0 && Zeitraum.grenzen(eigenVon, eigenBis, now).second < now) return@remember base
+        if (eigenVon > 0 && Zeitraum.boundsOf(eigenVon, eigenBis, now).second < now) return@remember base
         base.dropLast(1) + Candle(now, valuation.securities, valuation.securities, valuation.securities, valuation.securities)
     }
     // The shown curve is remembered, only with prices for all positions and if its last raw point is at most 1 % off
@@ -245,7 +245,7 @@ fun HomeScreen(
         val roh = marketSeries.candles.lastOrNull()?.close ?: return@LaunchedEffect
         val wert = valuation.securities
         if (!(wert > 0) || kotlin.math.abs(roh - wert) / wert > 0.01) return@LaunchedEffect
-        state.depotKurveMerken(range, holdingsKey, marketSeries.copy(candles = series))
+        state.rememberPortfolioCurve(range, holdingsKey, marketSeries.copy(candles = series))
     }
     // The curve fills the whole width, even if the portfolio is younger than the period.
     val startFraction = 0f
@@ -292,15 +292,15 @@ fun HomeScreen(
 
     // Back goes one level back: from the profile to where one came from, from Cash to Portfolio, from the calendar to the chart.
     // Only on Portfolio without calendar does it leave the app.
-    ZurueckTaste(enabled = pager.currentPage != HomePage.PORTFOLIO) { goTo(if (pager.currentPage == HomePage.PROFILE) herkunft else HomePage.PORTFOLIO) }
-    ZurueckTaste(enabled = pager.currentPage == HomePage.PORTFOLIO && kalender) { kalender = false; scrub = null }
+    BackButtonHandler(enabled = pager.currentPage != HomePage.PORTFOLIO) { goTo(if (pager.currentPage == HomePage.PROFILE) herkunft else HomePage.PORTFOLIO) }
+    BackButtonHandler(enabled = pager.currentPage == HomePage.PORTFOLIO && kalender) { kalender = false; scrub = null }
 
     Box(Modifier.fillMaxSize().onSizeChanged { widthPx = it.width }) {
       // A third of the way already suffices for the page change. All three pages stay composed,
       // so that no page has to be created while swiping and the drag does not stutter.
       HorizontalPager(
           state = pager,
-          modifier = Modifier.fillMaxSize().mausWischen(pager),
+          modifier = Modifier.fillMaxSize().mouseSwipe(pager),
           beyondViewportPageCount = HomePage.COUNT - 1,
           flingBehavior = PagerDefaults.flingBehavior(state = pager, snapPositionalThreshold = 0.3f),
       ) { page ->
@@ -319,7 +319,7 @@ fun HomeScreen(
           LazyColumn(Modifier.fillMaxSize(), state = cashList) {
             item(key = "cash-header") { Spacer(Modifier.height(headerHeight)) }
             cashTab(state, account, letzteBuchungen, settings.hideBalances, maxOf(120.dp, leisteHoehe + 16.dp), onOpenActivity, onTransfer, onOpen, onTx = { txOffen = it },
-                waehrung = Modifier.waehrungWechsel(state))
+                waehrung = Modifier.currencySwitch(state))
           }
         }
         else -> {
@@ -331,7 +331,7 @@ fun HomeScreen(
                     val selected = scrub
                     val shown = selected?.close ?: valuation.securities
                     // In the calendar the realized result of the month shown is next to the portfolio value
-                    val monatsSumme = kalenderDaten?.let { TradeCalendar.monat(it.tage, kalenderMonat) }
+                    val monatsSumme = kalenderDaten?.let { TradeCalendar.monthOf(it.tage, kalenderMonat) }
                     val periodDiff = monatsSumme?.realisiert ?: periodDiffOf(shown)
                     val periodPct = if (reference > 0) periodDiff / reference * 100.0 else 0.0
                     // Without a reference price (chart still loading, after start) a dash is shown, not a zero with 0,00 %
@@ -355,18 +355,18 @@ fun HomeScreen(
                     }
                     val untertitel =
                             when {
-                                monatsSumme != null -> S.calRealizedIn(monatsName(kalenderMonat))
+                                monatsSumme != null -> S.calRealizedIn(monthNameText(kalenderMonat))
                                 selected != null -> Fmt.dateTime(selected.t)
-                                eigen -> eigenZeitraumText(eigenVon, eigenBis)
+                                eigen -> customPeriodText(eigenVon, eigenBis)
                                 else -> S.rangeCaption(range)
                             } + (if (Fmt.anzeigeWaehrung != "EUR") "  " + S.fxRate("EUR", Fmt.anzeigeWaehrung, Fmt.num(Fmt.anzeigeJeEuro, 4)) else "") +
                                 // If portfolio value and change come from remembered prices, the as-of time is shown
-                                (app.tryfolio.engine.Runde10c.aeltesterStand(
+                                (app.tryfolio.engine.Runde10c.oldestAsOf(
                                     account.positions.filter { !it.isKnockedOut }.map { it.symbol },
                                     { s -> quotes[s]?.price?.let { p -> p.isFinite() && p > 0 } == true },
                                     { s -> altKurse[s]?.abgerufen },
-                                )?.let { "  " + standText(it) } ?: "")
-                    DepotKopfWert(
+                                )?.let { "  " + dataStateText(it) } ?: "")
+                    PortfolioHeaderValue(
                         wertText = kopfZahl,
                         aenderung = periodDiff,
                         aenderungText = kopfAenderung,
@@ -375,7 +375,7 @@ fun HomeScreen(
                         aenderungFarbig = monatsSumme != null,
                         tippbar = selected == null && monatsSumme == null,
                         untertitel = untertitel,
-                        wertModifier = Modifier.waehrungWechsel(state),
+                        wertModifier = Modifier.currencySwitch(state),
                         oben = {
                             // With the desktop's sidebar the portfolio switcher is already there: not twice
                             if (depotVerz.eintraege.size > 1 && !LocalSeitenleiste.current) {
@@ -394,7 +394,7 @@ fun HomeScreen(
                                 Spacer(Modifier.height(4.dp))
                             }
                             if (depotsOffen) {
-                                DepotWechslerDialog(state) { depotsOffen = false }
+                                PortfolioSwitcherDialog(state) { depotsOffen = false }
                             }
                         },
                         onWechsel = { absolute = !absolute },
@@ -500,7 +500,7 @@ fun HomeScreen(
                             AssetRow(
                                 state = state, trenner = zi > 0,
                                 symbol = p.symbol,
-                                name = if (p.isDerivative) positionsName(p) else app.tryfolio.engine.Anleihen.anzeigeName(p.symbol, app.tryfolio.i18n.I18n.lang == app.tryfolio.data.Lang.DE) ?: kurzName(p.symbol, p.name),
+                                name = if (p.isDerivative) positionDisplayName(p) else app.tryfolio.engine.Anleihen.displayNameOf(p.symbol, app.tryfolio.i18n.I18n.lang == app.tryfolio.data.Lang.DE) ?: abbreviatedName(p.symbol, p.name),
                                 subtitle = when {
                                     ko -> S.knockedOut
                                     settings.hideBalances -> "•••• " + Fmt.symbol
@@ -531,25 +531,25 @@ fun HomeScreen(
                 item(key = "kacheln") {
                     val open = account.orders.count { it.status == OrderStatus.OPEN }
                     val wetten = account.wetten.count { it.offen }
-                    val gefolgt = state.gefolgt(settings).size
+                    val gefolgt = state.followedPeople(settings).size
                     Column(Modifier.fillMaxWidth()) {
                         // Two tiles per row; with large system font, if a word does not fit into half the width, one per row
-                        AdaptivRaster(
+                        AdaptiveGrid(
                             2, Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 16.dp), abstandX = 8.dp, abstandY = 8.dp,
                         ) {
                             val k = Modifier
-                            KachelKompakt(S.watchlist, (account.watchlist.size + account.hebelAlle.size).takeIf { it > 0 }?.toString(), plus = account.watchlist.isEmpty() && account.hebelAlle.isEmpty(), modifier = k, state = state, widget = app.tryfolio.data.WidgetKarten.WERTE) { watchSheet = true }
-                            KachelKompakt(S.news, newsNeu?.toString() ?: "", modifier = k, state = state, widget = app.tryfolio.data.WidgetKarten.NEWS, onClick = onOpenNews)
-                            KachelKompakt(S.maerkteTitel, "", modifier = k, state = state, widget = app.tryfolio.data.WidgetKarten.MAERKTE, onClick = onOpenMaerkte)
-                            KachelKompakt(S.analytics, "", modifier = k, state = state, widget = app.tryfolio.data.WidgetKarten.ANALYTICS, onClick = onOpenAnalytics)
-                            KachelKompakt(S.afTitel, "", modifier = k, state = state, widget = app.tryfolio.data.WidgetKarten.AKTIENFINDER, onClick = onOpenFinder)
-                            KachelKompakt(S.copyTitle, gefolgt.takeIf { it > 0 }?.toString() ?: "", modifier = k, state = state, widget = app.tryfolio.data.WidgetKarten.COPYTRADING, onClick = onOpenCopy)
-                            KachelKompakt(S.pmTitle, wetten.takeIf { it > 0 }?.toString() ?: "", modifier = k, state = state, widget = app.tryfolio.data.WidgetKarten.PROGNOSE, onClick = onOpenPredict)
-                            KachelKompakt(S.knowledge, "", modifier = k, state = state, widget = app.tryfolio.data.WidgetKarten.WISSEN, onClick = onOpenKnowledge)
+                            CompactTile(S.watchlist, (account.watchlist.size + account.hebelAlle.size).takeIf { it > 0 }?.toString(), plus = account.watchlist.isEmpty() && account.hebelAlle.isEmpty(), modifier = k, state = state, widget = app.tryfolio.data.WidgetKarten.WERTE) { watchSheet = true }
+                            CompactTile(S.news, newsNeu?.toString() ?: "", modifier = k, state = state, widget = app.tryfolio.data.WidgetKarten.NEWS, onClick = onOpenNews)
+                            CompactTile(S.maerkteTitel, "", modifier = k, state = state, widget = app.tryfolio.data.WidgetKarten.MAERKTE, onClick = onOpenMaerkte)
+                            CompactTile(S.analytics, "", modifier = k, state = state, widget = app.tryfolio.data.WidgetKarten.ANALYTICS, onClick = onOpenAnalytics)
+                            CompactTile(S.afTitel, "", modifier = k, state = state, widget = app.tryfolio.data.WidgetKarten.AKTIENFINDER, onClick = onOpenFinder)
+                            CompactTile(S.copyTitle, gefolgt.takeIf { it > 0 }?.toString() ?: "", modifier = k, state = state, widget = app.tryfolio.data.WidgetKarten.COPYTRADING, onClick = onOpenCopy)
+                            CompactTile(S.pmTitle, wetten.takeIf { it > 0 }?.toString() ?: "", modifier = k, state = state, widget = app.tryfolio.data.WidgetKarten.PROGNOSE, onClick = onOpenPredict)
+                            CompactTile(S.knowledge, "", modifier = k, state = state, widget = app.tryfolio.data.WidgetKarten.WISSEN, onClick = onOpenKnowledge)
                             // The savings plans are a tab on the Orders page
-                            KachelKompakt(S.orders, open.takeIf { it > 0 }?.toString() ?: "", modifier = k, state = state, widget = app.tryfolio.data.WidgetKarten.ORDERS, onClick = onOpenOrders)
+                            CompactTile(S.orders, open.takeIf { it > 0 }?.toString() ?: "", modifier = k, state = state, widget = app.tryfolio.data.WidgetKarten.ORDERS, onClick = onOpenOrders)
                             // The tile "Meine Handelstage" (My trading days) is dropped, the calendar is behind the calendar icon (22.11.)
-                            KachelKompakt(S.importPosition, null, plus = true, modifier = k, onClick = onOpenImport)
+                            CompactTile(S.importPosition, null, plus = true, modifier = k, onClick = onOpenImport)
                         }
                     }
                 }
@@ -600,7 +600,7 @@ fun HomeScreen(
 
       // Floating actions within thumb reach: on Portfolio „Handeln“ (Trade, opens the search for buying),
       // on Cash Invest and Transfer
-      AktionsZeile(
+      ActionRow(
           listOfNotNull((if (onCash) S.invest else S.handeln) to 29.dp, if (onCash) S.transfer to 29.dp else null),
           Modifier
               .align(Alignment.BottomCenter)
@@ -659,7 +659,7 @@ fun HomeScreen(
       )
     }
 
-    if (zeitraumWahl) ZeitraumDialog(eigenVon, eigenBis, onDismiss = { zeitraumWahl = false }) { von, bis ->
+    if (zeitraumWahl) DateRangeDialog(eigenVon, eigenBis, onDismiss = { zeitraumWahl = false }) { von, bis ->
         eigenVon = minOf(von, bis); eigenBis = maxOf(von, bis); scrub = null; kalender = false; zeitraumWahl = false
     }
     if (metricSheet) {
@@ -692,27 +692,27 @@ fun HomeScreen(
 
     // Analyze watchlist as portfolio: index of the list while the analytics sheet for it is open
     var watchAnalyse by rememberSaveable { mutableStateOf<Int?>(null) }
-    watchAnalyse?.let { wi -> WatchlistAnalyseBlatt(state, wi, onDismiss = { watchAnalyse = null }, onOpen = { watchAnalyse = null; watchRueck.verlassen(); onOpen(it) }) }
+    watchAnalyse?.let { wi -> WatchlistAnalysisSheet(state, wi, onDismiss = { watchAnalyse = null }, onOpen = { watchAnalyse = null; watchRueck.leave(); onOpen(it) }) }
     if (watchSheet) {
         androidx.compose.runtime.CompositionLocalProvider(LocalWatchlistAnalyse provides { wi -> watchAnalyse = wi }) {
-        WiederkehrBlatt("watchlist", watchRueck) { WatchlistSheet(
+        ReturnableSheet("watchlist", watchRueck) { WatchlistSheet(
             state = state,
-            onDismiss = { watchSheet = false; watchLage = WatchlistLage(); watchRueck.vergessen() },
-            onOpen = { watchRueck.verlassen(); onOpen(it) },
-            onAdd = { watchRueck.verlassen(); onSearch() },
+            onDismiss = { watchSheet = false; watchLage = WatchlistLage(); watchRueck.forgetAll() },
+            onOpen = { watchRueck.leave(); onOpen(it) },
+            onAdd = { watchRueck.leave(); onSearch() },
             sofort = watchRueck.sofort,
             lage = watchLage,
         ) }
         }
-        BlattBild(watchRueck, "watchlist") { WatchlistBild(state, watchLage) }
+        SheetSnapshot(watchRueck, "watchlist") { WatchlistSnapshot(state, watchLage) }
     }
 
     txOffen?.let { tx ->
-        if (!txRueck.wartet) TransactionSheet(state, tx, onDismiss = { txOffen = null; txRueck.vergessen() }, sofort = txRueck.sofort, onOpen = {
-            if (tx.key.isNotBlank() && tx.key != tx.symbol && tx.type != TxType.CFD) { txRueck.verlassen(); onOpenDerivative(tx.key) }
-            else if (tx.symbol.isNotBlank()) { txRueck.verlassen(); onOpen(tx.symbol) }
+        if (!txRueck.wartet) TransactionSheet(state, tx, onDismiss = { txOffen = null; txRueck.forgetAll() }, sofort = txRueck.sofort, onOpen = {
+            if (tx.key.isNotBlank() && tx.key != tx.symbol && tx.type != TxType.CFD) { txRueck.leave(); onOpenDerivative(tx.key) }
+            else if (tx.symbol.isNotBlank()) { txRueck.leave(); onOpen(tx.symbol) }
         })
-        BlattBild(txRueck, "buchung") { TransactionInhalt(state, tx, onOpen = {}) }
+        SheetSnapshot(txRueck, "buchung") { TransactionContent(state, tx, onOpen = {}) }
     }
 }
 
@@ -747,29 +747,29 @@ private fun androidx.compose.foundation.lazy.LazyListScope.cashTab(
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
             Text(
                 if (account.reserved > 0) S.reservedForOrders(if (hide) "••••" else Fmt.money(account.reserved))
-                else if (account.gebunden > 0.005) S.shFreiZeile(if (hide) "••••" else Fmt.money(account.frei)) else S.available,
+                else if (account.gebunden > 0.005) S.shFreeLine(if (hide) "••••" else Fmt.money(account.frei)) else S.available,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp),
             )
             // Balance tied up by sold options (0.77)
             if (account.gebunden > 0.005) Text(
-                S.shGebundenZeile(if (hide) "••••" else Fmt.money(account.gebunden)),
+                S.shTiedUpLine(if (hide) "••••" else Fmt.money(account.gebunden)),
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1, softWrap = false, modifier = Modifier.padding(top = 2.dp),
             )
         }
-        AktionsZeile(listOf(S.deposit to 0.dp, S.withdraw to 0.dp), Modifier.padding(horizontal = 20.dp)) { knopf ->
+        ActionRow(listOf(S.deposit to 0.dp, S.withdraw to 0.dp), Modifier.padding(horizontal = 20.dp)) { knopf ->
             FloatingPill(label = S.deposit, filled = false, modifier = knopf) { onTransfer("deposit") }
             FloatingPill(label = S.withdraw, filled = false, modifier = knopf) { onTransfer("withdraw") }
         }
         Spacer(Modifier.height(8.dp))
     }
     // Statistics directly in the tab: periods to swipe, bubbles by amount and categories
-    item(key = "statistik") { StatistikEingebettet(state, onOpen) }
+    item(key = "statistik") { EmbeddedStatistics(state, onOpen) }
     item { SectionHeader(S.activity, chevron = true, onClick = onOpenActivity) }
     if (account.transactions.isEmpty()) item { EmptyHint(S.noTransactions, S.deposit to { onTransfer("deposit") }) }
     // Each booking opens its sheet with details and statement, as in the activity
-    itemsIndexed(letzteBuchungen, key = { _, it -> "cash-${it.id}" }, contentType = { _, _ -> "tx" }) { zi, tx -> MitTrenner(zi > 0) { androidx.compose.runtime.CompositionLocalProvider(LocalBetraegeVerdeckt provides hide) { TimelineRow(tx) { onTx(tx) } } } }
+    itemsIndexed(letzteBuchungen, key = { _, it -> "cash-${it.id}" }, contentType = { _, _ -> "tx" }) { zi, tx -> WithDivider(zi > 0) { androidx.compose.runtime.CompositionLocalProvider(LocalBetraegeVerdeckt provides hide) { TimelineRow(tx) { onTx(tx) } } } }
     item { Spacer(Modifier.height(unten)) }
 }
 
@@ -778,7 +778,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.cashTab(
 private fun groupOf(vp: ValuedPosition): String = when {
     vp.position.derivative != null -> "DERIVATIVES"
     Symbols.typeOf(vp.position.symbol) == AssetType.CRYPTO -> "CRYPTO"
-    Symbols.istAnleihe(vp.position.symbol) -> "BONDS"
+    Symbols.isBondSymbol(vp.position.symbol) -> "BONDS"
     Symbols.typeOf(vp.position.symbol) == AssetType.CURRENCY -> "CURRENCY"
     else -> "STOCKS"
 }
@@ -892,7 +892,7 @@ internal fun ProfileAvatar(initial: String, modifier: Modifier = Modifier, tippR
 }
 
 // Custom period with „bis“ (to) instead of a dash (EN „to“)
-private fun eigenZeitraumText(vonTag: Long, bisTag: Long): String {
-    fun tag(t: Long) = Fmt.date(t * Zeitraum.TAG + Zeitraum.TAG / 2)
-    return if (vonTag == bisTag) tag(vonTag) else S.copyRange(tag(minOf(vonTag, bisTag)), tag(maxOf(vonTag, bisTag)))
+private fun customPeriodText(vonTag: Long, bisTag: Long): String {
+    fun dayOf(t: Long) = Fmt.date(t * Zeitraum.TAG + Zeitraum.TAG / 2)
+    return if (vonTag == bisTag) dayOf(vonTag) else S.copyRange(dayOf(minOf(vonTag, bisTag)), dayOf(maxOf(vonTag, bisTag)))
 }

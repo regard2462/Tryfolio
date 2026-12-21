@@ -12,10 +12,10 @@ import platform.Foundation.timeIntervalSince1970
 // Small building blocks that the substitute classes for java.* and the generated Jvm.kt files need on iOS.
 
 /** Now in milliseconds since 1970. */
-fun jetztMs(): Long = (NSDate().timeIntervalSince1970 * 1000.0).toLong()
+fun nowMillis(): Long = (NSDate().timeIntervalSince1970 * 1000.0).toLong()
 
 /** Monotonic clock in nanoseconds (for time measurements, like System.nanoTime). */
-fun uhrNs(): Long = (NSProcessInfo.processInfo.systemUptime * 1_000_000_000.0).toLong()
+fun uptimeNanos(): Long = (NSProcessInfo.processInfo.systemUptime * 1_000_000_000.0).toLong()
 
 /** Dispatchers.IO from kotlinx.coroutines; on Kotlin/Native reachable only via the import. */
 val ioDispatcher: CoroutineDispatcher get() = Dispatchers.IO

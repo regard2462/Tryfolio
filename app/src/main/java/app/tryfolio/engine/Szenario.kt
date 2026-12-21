@@ -26,11 +26,11 @@ object Szenario {
     const val SPANNE_MAX = 10.0
 
     // Base growth and spread within the limits
-    fun begrenzt(basis: Double, spanne: Double): Pair<Double, Double> = basis.coerceIn(BASIS_MIN, BASIS_MAX) to spanne.coerceIn(0.0, SPANNE_MAX)
+    fun limited(basis: Double, spanne: Double): Pair<Double, Double> = basis.coerceIn(BASIS_MIN, BASIS_MAX) to spanne.coerceIn(0.0, SPANNE_MAX)
 
     // Standard deviation (sample) of the annual growth rates in percentage points from annual earnings, oldest first. Only
     // years with positive earnings at the start and end of the rate count. null below MIN_RATEN rates.
-    fun spanneAusStreuung(gewinne: List<Double>): Double? {
+    fun rangeFromDispersion(gewinne: List<Double>): Double? {
         val raten = (1 until gewinne.size).mapNotNull { i ->
             val a = gewinne[i - 1]
             val b = gewinne[i]
@@ -41,20 +41,20 @@ object Szenario {
         return sqrt(raten.sumOf { (it - m) * (it - m) } / (raten.size - 1))
     }
 
-    fun fall(wachstum: Double, kgv: Double, zielKgv: Double, jahre: Int): Fall {
+    fun caseOf(wachstum: Double, kgv: Double, zielKgv: Double, jahre: Int): Fall {
         val g = wachstum.coerceIn(ReverseDcf.MIN_WACHSTUM, ReverseDcf.MAX_WACHSTUM)
         val faktor = (1.0 + g / 100.0).pow(jahre) * zielKgv / kgv
         val rendite = if (faktor > 0) (faktor.pow(1.0 / jahre) - 1.0) * 100.0 else -100.0
         return Fall(g, faktor, rendite)
     }
 
-    fun rechnen(
+    fun calculateIt(
         kgv: Double, zielKgv: Double, jahre: Int, basisWachstum: Double, spanne: Double, wunschRendite: Double, dividendenrendite: Double = 0.0,
     ): Ergebnis? {
         if (!(kgv > 0) || !(zielKgv > 0) || jahre <= 0 || !basisWachstum.isFinite() || !(spanne >= 0)) return null
-        val base = fall(basisWachstum, kgv, zielKgv, jahre)
-        val aus = ReverseDcf.ausschuettung(kgv, dividendenrendite)
-        val hoechst = ReverseDcf.wertHeute(base.wachstum, jahre, zielKgv, wunschRendite, aus) / kgv
-        return Ergebnis(fall(basisWachstum - spanne, kgv, zielKgv, jahre), base, fall(basisWachstum + spanne, kgv, zielKgv, jahre), spanne, hoechst)
+        val base = caseOf(basisWachstum, kgv, zielKgv, jahre)
+        val aus = ReverseDcf.payoutShareFor(kgv, dividendenrendite)
+        val hoechst = ReverseDcf.presentValue(base.wachstum, jahre, zielKgv, wunschRendite, aus) / kgv
+        return Ergebnis(caseOf(basisWachstum - spanne, kgv, zielKgv, jahre), base, caseOf(basisWachstum + spanne, kgv, zielKgv, jahre), spanne, hoechst)
     }
 }

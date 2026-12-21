@@ -67,7 +67,7 @@ import kotlin.math.abs
 // One row: label on the left, value on the right. The label is always shown in full and wraps if space is short; the value
 // stays on one line on the right at the height of its first line and never slips below the label.
 @Composable
-internal fun LbZeile(label: String, wert: String, farbe: Color? = null, onClick: (() -> Unit)? = null) {
+internal fun LbRow(label: String, wert: String, farbe: Color? = null, onClick: (() -> Unit)? = null) {
     Row(
         Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(horizontal = 20.dp, vertical = 10.dp),
     ) {
@@ -85,7 +85,7 @@ internal fun LbZeile(label: String, wert: String, farbe: Color? = null, onClick:
 
 // Running-text paragraph: longer details go here, never as the value of a row.
 @Composable
-internal fun LbAbsatz(text: String, onClick: (() -> Unit)? = null, farbe: Color? = null) {
+internal fun LbParagraph(text: String, onClick: (() -> Unit)? = null, farbe: Color? = null) {
     Text(
         text, style = MaterialTheme.typography.bodyMedium, color = farbe ?: MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(horizontal = 20.dp, vertical = 6.dp),
@@ -93,7 +93,7 @@ internal fun LbAbsatz(text: String, onClick: (() -> Unit)? = null, farbe: Color?
 }
 
 @Composable
-internal fun LbHinweis(text: String) {
+internal fun LbNote(text: String) {
     Text(
         text, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
@@ -103,7 +103,7 @@ internal fun LbHinweis(text: String) {
 // [0.71] A bullet point with hanging indent: the dot is in front, following lines start below the text, not
 // below the dot. This way multi-line bullet points line up neatly.
 @Composable
-internal fun LbStichpunkt(text: String, onClick: (() -> Unit)? = null) {
+internal fun LbBullet(text: String, onClick: (() -> Unit)? = null) {
     Row(
         Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 20.dp, vertical = 3.dp),
@@ -114,7 +114,7 @@ internal fun LbStichpunkt(text: String, onClick: (() -> Unit)? = null) {
 }
 
 @Composable
-internal fun LbUnterkopf(text: String) {
+internal fun LbSubHeader(text: String) {
     Text(
         text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
         modifier = Modifier.padding(horizontal = 20.dp).padding(top = 14.dp, bottom = 2.dp),
@@ -132,7 +132,7 @@ internal val LocalBlattSpeicher = androidx.compose.runtime.staticCompositionLoca
 
 // Like remember { mutableStateOf(start()) }, but once per schluessel per sheet; outside a sheet an ordinary remember.
 @Composable
-internal fun <T> rememberBlatt(schluessel: String, start: () -> T): androidx.compose.runtime.MutableState<T> {
+internal fun <T> rememberSheetState(schluessel: String, start: () -> T): androidx.compose.runtime.MutableState<T> {
     val speicher = LocalBlattSpeicher.current ?: return remember { mutableStateOf(start()) }
     @Suppress("UNCHECKED_CAST")
     return speicher.zustaende.getOrPut(schluessel) { mutableStateOf<Any?>(start()) } as androidx.compose.runtime.MutableState<T>
@@ -140,25 +140,25 @@ internal fun <T> rememberBlatt(schluessel: String, start: () -> T): androidx.com
 
 // Section with a title; tapping it collapses or expands it. tief: subsection with a smaller heading.
 @Composable
-internal fun LaenderAbschnitt(titel: String, schluessel: String, startOffen: Boolean = true, tief: Boolean = false, inhalt: @Composable ColumnScope.() -> Unit) {
+internal fun CountrySection(titel: String, schluessel: String, startOffen: Boolean = true, tief: Boolean = false, inhalt: @Composable ColumnScope.() -> Unit) {
     var offen by rememberSaveable(schluessel) { mutableStateOf(startOffen) }
     Row(
         Modifier.fillMaxWidth().clickable { offen = !offen }.padding(horizontal = 20.dp).padding(top = if (tief) 12.dp else 22.dp, bottom = 4.dp).heightIn48(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(titel, style = if (tief) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-        AufklappPfeil(offen)
+        ExpandArrow(offen)
     }
     if (offen) Column(Modifier.fillMaxWidth(), content = inhalt)
 }
 
 private fun Modifier.heightIn48(): Modifier = this.defaultMinSize(minHeight = 40.dp)
 
-// Collector of a sheet's sources: sections report their sources, the sheet shows them once at the bottom in the QuellenAnhang.
+// Collector of a sheet's sources: sections report their sources, the sheet shows them once at the bottom in the SourcesAppendix.
 internal val LocalQuellenSammler = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.runtime.snapshots.SnapshotStateList<QuelleLink>?> { null }
 
 // Only sources whose terms require attribution, with the required licence statement; all others are omitted.
-internal fun pflichtQuelle(name: String, url: String, deutsch: Boolean = deutschSprache()): QuelleLink? = when {
+internal fun requiredSource(name: String, url: String, deutsch: Boolean = isGermanLocale()): QuelleLink? = when {
     // Fixed names: World Bank and IMF appear once in the appendix, whatever their pages are called in the sheet
     "imf.org" in url -> QuelleLink(if (deutsch) "IWF" else "IMF", url)
     "worldbank.org" in url -> QuelleLink((if (deutsch) "Weltbank" else "World Bank") + " (CC BY 4.0)", url)
@@ -168,7 +168,7 @@ internal fun pflichtQuelle(name: String, url: String, deutsch: Boolean = deutsch
     "sipri.org" in url -> QuelleLink(app.tryfolio.i18n.Laender083Texte.t("sipri.quelle"), url)
     "opensanctions.org" in url -> QuelleLink("OpenSanctions (CC BY-NC 4.0)", url)
     // Each Wikipedia article is listed individually with its title
-    "wikipedia.org" in url -> QuelleLink(WikiQuellen.name(wikiTitel(url), gekuerzt = false), url)
+    "wikipedia.org" in url -> QuelleLink(WikiQuellen.name(parseWikiTitle(url), gekuerzt = false), url)
     "population.un.org" in url -> QuelleLink("$name (CC BY 3.0 IGO)", url)
     "comtradeplus.un.org" in url -> QuelleLink(name, url)
     "data.un.org" in url -> QuelleLink(if (deutsch) "Vereinte Nationen" else "United Nations", url)
@@ -189,45 +189,45 @@ internal fun pflichtQuelle(name: String, url: String, deutsch: Boolean = deutsch
     else -> null
 }
 
-private fun deutschSprache() = app.tryfolio.i18n.I18n.locale.language == "de"
+private fun isGermanLocale() = app.tryfolio.i18n.I18n.locale.language == "de"
 
 // Title of the article from the address (.../wiki/List_of_countries -> "List of countries"); null for the main page
-private fun wikiTitel(url: String): String? = WikiQuellen.titelAusAdresse(url)
+private fun parseWikiTitle(url: String): String? = WikiQuellen.titleFromUrl(url)
 
 // Reports sources to the sheet (no row in the section).
 @Composable
-internal fun QuellenLeiste(quellen: List<Pair<String, String>>) {
+internal fun SourceBar(quellen: List<Pair<String, String>>) {
     val sammler = LocalQuellenSammler.current ?: return
     // Each Wikipedia entry comes with the link to the licence text
-    val neu = quellen.flatMap { (n, u) -> listOfNotNull(pflichtQuelle(n, u)) + (if ("wikipedia.org" in u) listOf(WikiQuellen.lizenz()) else emptyList()) }
+    val neu = quellen.flatMap { (n, u) -> listOfNotNull(requiredSource(n, u)) + (if ("wikipedia.org" in u) listOf(WikiQuellen.licenseText()) else emptyList()) }
     androidx.compose.runtime.SideEffect { for (q in neu) if (sammler.none { it.name == q.name }) sammler.add(q) }
 }
 
 // Sources with address; names in the app language.
 internal object LaenderQuellen {
     private fun de() = app.tryfolio.i18n.I18n.locale.language == "de"
-    fun iwf(a3: String) = (if (de()) "IWF" else "IMF") to "https://www.imf.org/external/datamapper/profile/$a3"
-    fun weltbank(a2: String) = (if (de()) "Weltbank" else "World Bank") to (if (a2.isNotBlank()) "https://data.worldbank.org/country/$a2" else "https://data.worldbank.org/")
-    fun bis() = "BIS" to "https://data.bis.org/topics/CBPOL"
-    fun ezb() = (if (de()) "EZB" else "ECB") to "https://data.ecb.europa.eu/data/datasets/IRS"
-    fun fred() = "FRED" to "https://fred.stlouisfed.org/"
-    fun yahoo(symbol: String? = null) = "Yahoo Finance" to (if (symbol.isNullOrBlank()) "https://finance.yahoo.com/" else "https://finance.yahoo.com/quote/$symbol")
+    fun imfOf(a3: String) = (if (de()) "IWF" else "IMF") to "https://www.imf.org/external/datamapper/profile/$a3"
+    fun worldBankSeries(a2: String) = (if (de()) "Weltbank" else "World Bank") to (if (a2.isNotBlank()) "https://data.worldbank.org/country/$a2" else "https://data.worldbank.org/")
+    fun untilFor() = "BIS" to "https://data.bis.org/topics/CBPOL"
+    fun ecb() = (if (de()) "EZB" else "ECB") to "https://data.ecb.europa.eu/data/datasets/IRS"
+    fun fredAnnualSeries() = "FRED" to "https://fred.stlouisfed.org/"
+    fun yahooFeedUrl(symbol: String? = null) = "Yahoo Finance" to (if (symbol.isNullOrBlank()) "https://finance.yahoo.com/" else "https://finance.yahoo.com/quote/$symbol")
     fun oecd() = "OECD" to "https://data-explorer.oecd.org/"
     fun eurostat() = "Eurostat" to "https://ec.europa.eu/eurostat/web/products-euro-indicators"
     fun ucdp() = "UCDP" to "https://ucdp.uu.se/"
     fun sipri() = app.tryfolio.i18n.Laender083Texte.t("sipri.quelle") to "https://www.sipri.org/databases/milex"
     fun un() = (if (de()) "Vereinte Nationen" else "United Nations") to "https://data.un.org/"
     fun openSanctions() = "OpenSanctions" to "https://www.opensanctions.org/"
-    fun euSanktionen() = (if (de()) "EU-Sanktionskarte" else "EU Sanctions Map") to "https://www.sanctionsmap.eu/"
+    fun euSanctions() = (if (de()) "EU-Sanktionskarte" else "EU Sanctions Map") to "https://www.sanctionsmap.eu/"
     fun ofac() = "OFAC" to "https://ofac.treasury.gov/sanctions-programs-and-country-information"
     fun gdacs() = "GDACS" to "https://www.gdacs.org/"
-    fun wikipedia(url: String = "https://www.wikipedia.org/") = "Wikipedia" to url
+    fun wikipediaOf(url: String = "https://www.wikipedia.org/") = "Wikipedia" to url
     fun wikidata() = "Wikidata" to "https://www.wikidata.org/"
     fun comtrade() = "UN Comtrade" to "https://comtradeplus.un.org/"
     fun unWpp() = (if (de()) "UN-Bevölkerung" else "UN Population") to "https://population.un.org/wpp/"
     fun nager() = "Nager.Date" to "https://date.nager.at/"
-    fun usReise() = (if (de()) "US-Außenministerium" else "US State Dept") to "https://travel.state.gov/content/travel/en/traveladvisories/traveladvisories.html"
-    fun auswaertiges() = (if (de()) "Auswärtiges Amt" else "German Foreign Office") to "https://www.auswaertiges-amt.de/de/ReiseUndSicherheit"
+    fun usTravel() = (if (de()) "US-Außenministerium" else "US State Dept") to "https://travel.state.gov/content/travel/en/traveladvisories/traveladvisories.html"
+    fun germanForeignOffice() = (if (de()) "Auswärtiges Amt" else "German Foreign Office") to "https://www.auswaertiges-amt.de/de/ReiseUndSicherheit"
     fun wgi() = (if (de()) "Weltbank" else "World Bank") to "https://www.worldbank.org/en/publication/worldwide-governance-indicators"
     fun damodaran() = app.tryfolio.i18n.LaenderIndizes084Texte.t("quelle.damodaran") to app.tryfolio.engine.LaenderPraemie.SEITE
     fun etrx() = app.tryfolio.i18n.LaenderIndizes084Texte.t("quelle.etrx") to app.tryfolio.engine.ZollUs.SEITE
@@ -242,7 +242,7 @@ internal class KachelDaten(val label: String, val wert: String, val zusatz: Stri
 // [0.73] Column count by content: as many columns as given at most, as long as every label, every value and
 // every extra line fits entirely in a tile; otherwise one column fewer. Nothing is truncated or shrunk.
 @Composable
-internal fun KachelRaster(kacheln: List<KachelDaten>, spalten: Int = 3) {
+internal fun TileGrid(kacheln: List<KachelDaten>, spalten: Int = 3) {
     if (kacheln.isEmpty()) return
     // [Jank] Large cache: every text is measured per column count, the callers rebuild the list on every build
     val messer = rememberTextMeasurer(cacheSize = 64)
@@ -254,15 +254,15 @@ internal fun KachelRaster(kacheln: List<KachelDaten>, spalten: Int = 3) {
         // The keys are the texts themselves (tiles have no equals), so the cache hits on every new build
         val textSchluessel = kacheln.map { Triple(it.label, it.wert, it.zusatz) }
         val n = remember(textSchluessel, breite, klein, gross, dichte, spalten) {
-            fun passt(spaltenZahl: Int): Boolean {
+            fun fitsTo(spaltenZahl: Int): Boolean {
                 val innen = with(dichte) { ((breite - 8.dp * (spaltenZahl - 1)) / spaltenZahl - 20.dp).roundToPx() }
-                fun breiteVon(text: String, stil: TextStyle) = messer.measure(text, stil, softWrap = false, maxLines = 1).size.width
+                fun measuredWidthOf(text: String, stil: TextStyle) = messer.measure(text, stil, softWrap = false, maxLines = 1).size.width
                 return kacheln.all { k ->
-                    breiteVon(k.label, klein) <= innen && breiteVon(k.wert, gross) <= innen && (k.zusatz == null || breiteVon(k.zusatz, klein) <= innen)
+                    measuredWidthOf(k.label, klein) <= innen && measuredWidthOf(k.wert, gross) <= innen && (k.zusatz == null || measuredWidthOf(k.zusatz, klein) <= innen)
                 }
             }
             var z = spalten
-            while (z > 1 && !passt(z)) z--
+            while (z > 1 && !fitsTo(z)) z--
             z
         }
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -291,7 +291,7 @@ private fun Kachel(k: KachelDaten) {
 // picture (as in the portfolio graph) and is in the free band above the bar, so it does not protrude into any bar or
 // other number. Outliers are capped.
 @Composable
-internal fun JahresBalken(
+internal fun YearBars(
     titel: String, reihe: List<Pair<Int, Double>>, prognoseAb: Int, farbeFuer: (Double) -> Color, wertText: (Double) -> String,
     onClick: (() -> Unit)? = null,
 ) {
@@ -321,7 +321,7 @@ internal fun JahresBalken(
         Canvas(
             Modifier.fillMaxWidth().height(132.dp).padding(top = 4.dp).semantics { contentDescription = beschreibung }
                 .pointerInput(reihe, onClick) {
-                    // As in VergleichsChart: a finger shows the value immediately, horizontal dragging reads along, vertical
+                    // As in ComparisonChart: a finger shows the value immediately, horizontal dragging reads along, vertical
                     // dragging stays with the sheet scroll. On release the number disappears. Only a short tap without
                     // movement opens the info sheet; holding and reading opens nothing.
                     awaitEachGesture {
@@ -330,11 +330,11 @@ internal fun JahresBalken(
                         val tippGrenze = viewConfiguration.longPressTimeoutMillis
                         var bewegt = false
                         var getippt = false
-                        fun jahrBei(x: Float): Int? {
+                        fun yearAtX(x: Float): Int? {
                             val i = (x / (size.width / reihe.size)).toInt().coerceIn(0, reihe.size - 1)
                             return reihe[i].first
                         }
-                        leseJahr = jahrBei(start.position.x)
+                        leseJahr = yearAtX(start.position.x)
                         var horizontal: Boolean? = null
                         while (true) {
                             val ev = awaitPointerEvent()
@@ -345,7 +345,7 @@ internal fun JahresBalken(
                             if (horizontal == null && (abs(dxy.x) > slop || abs(dxy.y) > slop)) horizontal = abs(dxy.x) >= abs(dxy.y)
                             if (horizontal == false) break
                             if (horizontal == true) c.consume()
-                            leseJahr = jahrBei(c.position.x)
+                            leseJahr = yearAtX(c.position.x)
                         }
                         leseJahr = null
                         if (getippt) onClick?.invoke()
@@ -433,7 +433,7 @@ internal class RingTeil(val name: String, val wert: Double, val farbe: Color, va
 
 // Ring on the left, on the right one row per part with colour dot, name and share: labelled directly on the element, no legend.
 @Composable
-internal fun RingDiagramm(teile: List<RingTeil>, mitte: String? = null) {
+internal fun RingChart(teile: List<RingTeil>, mitte: String? = null) {
     val gueltig = teile.filter { it.wert > 0.0 && it.wert.isFinite() }
     val summe = gueltig.sumOf { it.wert }
     if (gueltig.isEmpty() || summe <= 0.0) return
@@ -482,7 +482,7 @@ internal fun BalkenListe(zeilen: List<BalkenZeile>) {
     val grund = MaterialTheme.colorScheme.surfaceContainerHigh
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
         for (z in zeilen) Row(
-            Modifier.fillMaxWidth().then(if (z.onClick != null) Modifier.zeilenKlick(onClick = z.onClick) else Modifier).padding(vertical = 8.dp),
+            Modifier.fillMaxWidth().then(if (z.onClick != null) Modifier.rowClick(onClick = z.onClick) else Modifier).padding(vertical = 8.dp),
         ) {
             Text(z.name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f).alignByBaseline())
             Spacer(Modifier.width(8.dp))
@@ -499,11 +499,11 @@ internal fun BalkenListe(zeilen: List<BalkenZeile>) {
 
 // Field with a small label above the value (two fields per row, wide fields alone). The value is running text below
 // the label and is shown in full, even if it needs several lines (form of government, languages, memberships).
-// Numbers do not belong here, they go in an LbZeile.
+// Numbers do not belong here, they go in an LbRow.
 internal class FeldDaten(val label: String, val wert: String, val breit: Boolean = false, val onClick: (() -> Unit)? = null)
 
 @Composable
-internal fun FeldRaster(felder: List<FeldDaten>) {
+internal fun FieldGrid(felder: List<FeldDaten>) {
     if (felder.isEmpty()) return
     val messer = rememberTextMeasurer(cacheSize = 64)
     val klein = MaterialTheme.typography.labelSmall
@@ -517,7 +517,7 @@ internal fun FeldRaster(felder: List<FeldDaten>) {
             fun w(text: String, stil: TextStyle) = messer.measure(text, stil, softWrap = false, maxLines = 1).size.width
             felder.map { it.breit || w(it.wert, gross) > halb || w(it.label, klein) > halb }
         }
-        val zeilen = remember(breit) { app.tryfolio.engine.Blattaufbau.feldZeilen(breit) }
+        val zeilen = remember(breit) { app.tryfolio.engine.Blattaufbau.fieldRows(breit) }
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             for (z in zeilen) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {

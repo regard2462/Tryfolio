@@ -47,12 +47,12 @@ object Empfindlichkeit {
     const val MIN_WOCHEN = 104
 
     // Calendar week (Monday to Sunday) of a candle time
-    private fun woche(t: Long): Long = Math.floorDiv(Tagesrueckblick.kerzenTag(t) + 3, 7L)
+    private fun weekOf(t: Long): Long = Math.floorDiv(Tagesrueckblick.candleDay(t) + 3, 7L)
 
     // last price per week since `seit`
-    private fun wochenKurse(k: List<Candle>, seit: Long): Map<Long, Double> {
+    private fun weeklyPrices(k: List<Candle>, seit: Long): Map<Long, Double> {
         val m = HashMap<Long, Double>()
-        for (c in k.sortedBy { it.t }) if (c.t >= seit && c.close > 0 && c.close.isFinite()) m[woche(c.t)] = c.close
+        for (c in k.sortedBy { it.t }) if (c.t >= seit && c.close > 0 && c.close.isFinite()) m[weekOf(c.t)] = c.close
         return m
     }
 
@@ -74,7 +74,7 @@ object Empfindlichkeit {
                 for (k in 0 until p) a[j][k] += xj * x(k, i)
             }
         }
-        val inv = invertieren(a) ?: return null
+        val inv = invertMatrix(a) ?: return null
         val beta = DoubleArray(p) { j -> (0 until p).sumOf { k -> inv[j][k] * b[k] } }
         var sse = 0.0
         val mittel = (von until bis).sumOf { y[it] } / n
@@ -94,7 +94,7 @@ object Empfindlichkeit {
     }
 
     // Gauss-Jordan with column pivoting; null if the matrix is singular
-    private fun invertieren(m: Array<DoubleArray>): Array<DoubleArray>? {
+    private fun invertMatrix(m: Array<DoubleArray>): Array<DoubleArray>? {
         val n = m.size
         val a = Array(n) { i -> DoubleArray(2 * n) { j -> if (j < n) m[i][j] else if (j - n == i) 1.0 else 0.0 } }
         for (c in 0 until n) {
@@ -112,26 +112,26 @@ object Empfindlichkeit {
         return Array(n) { i -> DoubleArray(n) { j -> a[i][n + j] } }
     }
 
-    private fun vorzeichen(v: Double) = if (v > 0) 1 else if (v < 0) -1 else 0
+    private fun signOf(v: Double) = if (v > 0) 1 else if (v < 0) -1 else 0
 
     // Weekly returns from daily candles; market plus at most three further factors from `weitere` (forward selection).
     // null with fewer than MIN_WOCHEN common weeks or without a market series.
-    fun rechnen(wert: List<Candle>, markt: List<Candle>, weitere: Map<Faktor, List<Candle>>, seit: Long): Ergebnis? {
+    fun calculateIt(wert: List<Candle>, markt: List<Candle>, weitere: Map<Faktor, List<Candle>>, seit: Long): Ergebnis? {
         val reihen = LinkedHashMap<Faktor, Map<Long, Double>>()
-        reihen[Faktor.MARKT] = wochenKurse(markt, seit)
-        for ((f, k) in weitere) if (f != Faktor.MARKT) reihen[f] = wochenKurse(k, seit)
-        val w = wochenKurse(wert, seit)
+        reihen[Faktor.MARKT] = weeklyPrices(markt, seit)
+        for ((f, k) in weitere) if (f != Faktor.MARKT) reihen[f] = weeklyPrices(k, seit)
+        val w = weeklyPrices(wert, seit)
         var gemeinsam: Set<Long> = w.keys
         for (r in reihen.values) gemeinsam = gemeinsam.intersect(r.keys)
         val wochen = gemeinsam.sorted()
         if (wochen.size < MIN_WOCHEN + 1) return null
         val n = wochen.size - 1
-        fun rendite(m: Map<Long, Double>, diff: Boolean) = DoubleArray(n) { i ->
+        fun yieldOf(m: Map<Long, Double>, diff: Boolean) = DoubleArray(n) { i ->
             val a = m.getValue(wochen[i]); val b = m.getValue(wochen[i + 1])
             if (diff) b - a else ln(b / a)
         }
-        val y = rendite(w, false)
-        val x = reihen.mapValues { (f, m) -> rendite(m, f.differenz) }
+        val y = yieldOf(w, false)
+        val x = reihen.mapValues { (f, m) -> yieldOf(m, f.differenz) }
         val mitte = n / 2
 
         // Forward selection: market always, then the factor with the largest |t| as long as it reaches the threshold
@@ -159,7 +159,7 @@ object Empfindlichkeit {
             val b1 = h1.beta[i + 1]; val b2 = h2.beta[i + 1]
             val t1 = h1.t[i + 1]; val t2 = h2.t[i + 1]
             val urteil = when {
-                vorzeichen(b1) != vorzeichen(b2) -> Urteil.WECHSELT
+                signOf(b1) != signOf(b2) -> Urteil.WECHSELT
                 abs(t) >= SCHWELLE_T && abs(t1) >= SCHWELLE_HAELFTE && abs(t2) >= SCHWELLE_HAELFTE -> Urteil.BELEGT
                 else -> Urteil.NICHT_BELEGT
             }
@@ -170,12 +170,12 @@ object Empfindlichkeit {
         return Ergebnis(n, von, bis, voll.r2, nurMarkt.r2, h1.r2 to h2.r2, koeff, kandidaten.filter { it !in modell })
     }
 
-    fun aussage(k: Koeffizient): Aussage = when (k.urteil) {
+    fun statementOf(k: Koeffizient): Aussage = when (k.urteil) {
         Urteil.BELEGT -> if (k.wert > 0) Aussage.LAEUFT_MIT else Aussage.LAEUFT_GEGEN
         Urteil.WECHSELT -> Aussage.WECHSELT
         Urteil.NICHT_BELEGT -> Aussage.KEIN_BELEG
     }
 
     // Supported relationships other than the market
-    fun belegt(e: Ergebnis): List<Koeffizient> = e.koeffizienten.filter { it.faktor != Faktor.MARKT && it.urteil == Urteil.BELEGT }
+    fun significantCoefficients(e: Ergebnis): List<Koeffizient> = e.koeffizienten.filter { it.faktor != Faktor.MARKT && it.urteil == Urteil.BELEGT }
 }

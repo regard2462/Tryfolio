@@ -33,7 +33,7 @@ import app.tryfolio.AppState
 import app.tryfolio.engine.GlobusLand
 import app.tryfolio.i18n.KlimaLaender084Texte
 import app.tryfolio.market.KlimaLaenderApi
-import app.tryfolio.plattform.horizontalScrollMaus
+import app.tryfolio.plattform.horizontalMouseScroll
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
@@ -42,7 +42,7 @@ import kotlin.math.abs
 // World Bank CCKP + World Bank indicators). Scenario and period selection, coloured exposure bar/badge,
 // warming, hot days, precipitation, structure/transition and global GDP ranges without a country figure.
 @Composable
-internal fun KlimaLaenderKarte(state: AppState, land: GlobusLand) {
+internal fun ClimateCountryCard(state: AppState, land: GlobusLand) {
     if (land.a3.length != 3) return
 
     var szenarioIndex by rememberSaveable(land.a3) { mutableStateOf(KlimaLaenderApi.Szenario.SSP245.ordinal) }
@@ -51,15 +51,15 @@ internal fun KlimaLaenderKarte(state: AppState, land: GlobusLand) {
     val zeitraum = KlimaLaenderApi.Zeitraum.entries[zeitraumIndex.coerceIn(0, KlimaLaenderApi.Zeitraum.entries.lastIndex)]
 
     // [Ruckeln] Kept in the sheet: when scrolling back the section is there with full height right away, without a new fetch
-    var daten by rememberBlatt("klima.daten.$szenario.$zeitraum") { null as KlimaLaenderApi.KlimaLandDaten? }
-    var laedt by rememberBlatt("klima.laedt.$szenario.$zeitraum") { true }
+    var daten by rememberSheetState("klima.daten.$szenario.$zeitraum") { null as KlimaLaenderApi.KlimaLandDaten? }
+    var laedt by rememberSheetState("klima.laedt.$szenario.$zeitraum") { true }
     var erkOffen by rememberSaveable(land.a3) { mutableStateOf(false) }
 
     LaunchedEffect(land.a3, szenario, zeitraum) {
         if (!laedt && daten != null) return@LaunchedEffect
         laedt = true
         daten = withContext(Dispatchers.IO) {
-            runCatching { KlimaLaenderApi.ladeLand(land.a3, szenario, zeitraum) }.getOrNull()
+            runCatching { KlimaLaenderApi.loadCountryStats(land.a3, szenario, zeitraum) }.getOrNull()
         }
         laedt = false
     }
@@ -67,15 +67,15 @@ internal fun KlimaLaenderKarte(state: AppState, land: GlobusLand) {
     val signal = LocalSignal.current
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
 
-    LaenderAbschnitt(
+    CountrySection(
         titel = KlimaLaender084Texte.t("titel"),
         schluessel = "klima-laender-" + land.a3,
         startOffen = false,
     ) {
         // Scenario selection (SSP1-2.6 to SSP5-8.5)
-        LbUnterkopf(KlimaLaender084Texte.t("szenario"))
+        LbSubHeader(KlimaLaender084Texte.t("szenario"))
         Row(
-            Modifier.fillMaxWidth().horizontalScrollMaus(rememberScrollState()).padding(horizontal = 20.dp, vertical = 4.dp),
+            Modifier.fillMaxWidth().horizontalMouseScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             KlimaLaenderApi.Szenario.entries.forEachIndexed { idx, s ->
@@ -84,9 +84,9 @@ internal fun KlimaLaenderKarte(state: AppState, land: GlobusLand) {
         }
 
         // Period selection (2040 to 2059 vs. 2080 to 2099)
-        LbUnterkopf(KlimaLaender084Texte.t("zeitraum"))
+        LbSubHeader(KlimaLaender084Texte.t("zeitraum"))
         Row(
-            Modifier.fillMaxWidth().horizontalScrollMaus(rememberScrollState()).padding(horizontal = 20.dp, vertical = 4.dp),
+            Modifier.fillMaxWidth().horizontalMouseScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             KlimaLaenderApi.Zeitraum.entries.forEachIndexed { idx, z ->
@@ -95,19 +95,19 @@ internal fun KlimaLaenderKarte(state: AppState, land: GlobusLand) {
         }
 
         if (laedt && daten == null) {
-            LbHinweis(KlimaLaender084Texte.t("laedt"))
-            return@LaenderAbschnitt
+            LbNote(KlimaLaender084Texte.t("laedt"))
+            return@CountrySection
         }
 
         val stand = daten
         if (stand == null || !stand.vorhanden) {
-            LbHinweis(KlimaLaender084Texte.t("keineDaten"))
-            return@LaenderAbschnitt
+            LbNote(KlimaLaender084Texte.t("keineDaten"))
+            return@CountrySection
         }
 
         // Coloured exposure bar and badge (own calculation from CCKP + World Bank)
         stand.exposition?.let { exp ->
-            val stufeFarbe = expositionsFarbe(exp.stufe, signal)
+            val stufeFarbe = exposureColor(exp.stufe, signal)
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -125,10 +125,10 @@ internal fun KlimaLaenderKarte(state: AppState, land: GlobusLand) {
                         modifier = Modifier.weight(1f),
                     )
                     Spacer(Modifier.width(8.dp))
-                    ExpositionsBadge(KlimaLaender084Texte.t("stufe." + exp.stufe.name), stufeFarbe)
+                    ExposureBadge(KlimaLaender084Texte.t("stufe." + exp.stufe.name), stufeFarbe)
                 }
                 Spacer(Modifier.height(8.dp))
-                ExpositionsBalken(exp.punktzahl, stufeFarbe, signal)
+                ExposureBar(exp.punktzahl, stufeFarbe, signal)
                 Spacer(Modifier.height(6.dp))
                 Row(
                     Modifier.fillMaxWidth(),
@@ -165,7 +165,7 @@ internal fun KlimaLaenderKarte(state: AppState, land: GlobusLand) {
 
         // CCKP climate projection (coloured by burden)
         stand.cckp?.takeIf { it.vorhanden }?.let { cckp ->
-            LbUnterkopf(
+            LbSubHeader(
                 KlimaLaender084Texte.t(
                     "cckp.kopf",
                     cckp.szenario.kurz,
@@ -173,16 +173,16 @@ internal fun KlimaLaenderKarte(state: AppState, land: GlobusLand) {
                 ),
             )
             cckp.erwaermungGrad?.let { erw ->
-                val erwFarbe = erwaermungsFarbe(erw.median, signal)
-                LbZeile(
+                val erwFarbe = warmingColor(erw.median, signal)
+                LbRow(
                     KlimaLaender084Texte.t("cckp.erwaermung"),
-                    klimaVorzeichenGrad(erw.median),
+                    climateSignedDegrees(erw.median),
                     farbe = erwFarbe,
                 )
                 if (erw.p10 != null && erw.p90 != null) {
-                    LbZeile(
+                    LbRow(
                         KlimaLaender084Texte.t("cckp.spanne"),
-                        klimaVorzeichenGrad(erw.p10) + " / " + klimaVorzeichenGrad(erw.p90),
+                        climateSignedDegrees(erw.p10) + " / " + climateSignedDegrees(erw.p90),
                     )
                 }
             }
@@ -192,17 +192,17 @@ internal fun KlimaLaenderKarte(state: AppState, land: GlobusLand) {
                     hd >= 12.0 -> signal.warn
                     else -> null
                 }
-                LbZeile(
+                LbRow(
                     KlimaLaender084Texte.t("cckp.heisseTage"),
-                    klimaVorzeichenZahl(hd, 1) + " " + KlimaLaender084Texte.t("cckp.einheit.tage"),
+                    climateSignedNumber(hd, 1) + " " + KlimaLaender084Texte.t("cckp.einheit.tage"),
                     farbe = hdFarbe,
                 )
             }
             cckp.heissesterTagGrad?.let { txx ->
-                LbZeile(
+                LbRow(
                     KlimaLaender084Texte.t("cckp.heissesterTag"),
-                    klimaVorzeichenGrad(txx),
-                    farbe = erwaermungsFarbe(txx, signal),
+                    climateSignedDegrees(txx),
+                    farbe = warmingColor(txx, signal),
                 )
             }
             cckp.niederschlagMm?.let { pr ->
@@ -210,9 +210,9 @@ internal fun KlimaLaenderKarte(state: AppState, land: GlobusLand) {
                     pr <= -80.0 || pr >= 150.0 -> signal.warn
                     else -> null
                 }
-                LbZeile(
+                LbRow(
                     KlimaLaender084Texte.t("cckp.niederschlag"),
-                    klimaVorzeichenZahl(pr, 0) + " " + KlimaLaender084Texte.t("cckp.einheit.mm"),
+                    climateSignedNumber(pr, 0) + " " + KlimaLaender084Texte.t("cckp.einheit.mm"),
                     farbe = prFarbe,
                 )
             }
@@ -220,50 +220,50 @@ internal fun KlimaLaenderKarte(state: AppState, land: GlobusLand) {
 
         // World Bank structure and transition risk
         stand.weltbank?.takeIf { it.vorhanden }?.let { wb ->
-            LbUnterkopf(KlimaLaender084Texte.t("wb.kopf"))
+            LbSubHeader(KlimaLaender084Texte.t("wb.kopf"))
             wb.kuesteUnter5mPct?.let { w ->
-                LbZeile(
+                LbRow(
                     KlimaLaender084Texte.t("wb.kueste", w.jahr.toString()),
                     Fmt.pct(w.wert, 1),
                     farbe = if (w.wert >= 15.0) signal.down else if (w.wert >= 5.0) signal.warn else null,
                 )
             }
             wb.landwirtschaftBipPct?.let { w ->
-                LbZeile(
+                LbRow(
                     KlimaLaender084Texte.t("wb.agrar", w.jahr.toString()),
                     Fmt.pct(w.wert, 1),
                     farbe = if (w.wert >= 20.0) signal.warn else null,
                 )
             }
             wb.wasserstressPct?.let { w ->
-                LbZeile(
+                LbRow(
                     KlimaLaender084Texte.t("wb.wasser", w.jahr.toString()),
                     Fmt.pct(w.wert, 1),
                     farbe = if (w.wert >= 70.0) signal.down else if (w.wert >= 25.0) signal.warn else null,
                 )
             }
             wb.co2JeKopfT?.let { w ->
-                LbZeile(
+                LbRow(
                     KlimaLaender084Texte.t("wb.co2Kopf", w.jahr.toString()),
                     Fmt.num(w.wert, 1) + " t",
                 )
             }
             wb.co2IntensitaetBip?.let { w ->
-                LbZeile(
+                LbRow(
                     KlimaLaender084Texte.t("wb.co2Intensitaet", w.jahr.toString()),
                     Fmt.num(w.wert, 2) + " kg/USD",
                     farbe = if (w.wert >= 0.6) signal.warn else null,
                 )
             }
             wb.erneuerbarStromPct?.let { w ->
-                LbZeile(
+                LbRow(
                     KlimaLaender084Texte.t("wb.erneuerbar", w.jahr.toString()),
                     Fmt.pct(w.wert, 1),
                     farbe = if (w.wert >= 50.0) signal.up else null,
                 )
             }
             wb.rohstoffrentenPct?.let { w ->
-                LbZeile(
+                LbRow(
                     KlimaLaender084Texte.t("wb.rohstoffrenten", w.jahr.toString()),
                     Fmt.pct(w.wert, 1),
                     farbe = if (w.wert >= 15.0) signal.warn else null,
@@ -273,26 +273,26 @@ internal fun KlimaLaenderKarte(state: AppState, land: GlobusLand) {
 
         // Emissions per Climate TRACE (satellites and sensors, independent of the reports of the states)
         stand.climateTrace?.let { ct ->
-            LbUnterkopf(KlimaLaender084Texte.t("ct.kopf", ct.jahr.toString()))
-            LbZeile(KlimaLaender084Texte.t("ct.co2e"), Fmt.num(ct.co2eMegatonnen, if (ct.co2eMegatonnen >= 100.0) 0 else 1) + " " + KlimaLaender084Texte.t("ct.einheit"))
-            ct.rang?.let { LbZeile(KlimaLaender084Texte.t("ct.rang"), it.toString()) }
-            ct.weltAnteilProzent?.let { LbZeile(KlimaLaender084Texte.t("ct.anteil"), Fmt.pct(it, 1)) }
-            LbHinweis(KlimaLaender084Texte.t("ct.hinweis"))
+            LbSubHeader(KlimaLaender084Texte.t("ct.kopf", ct.jahr.toString()))
+            LbRow(KlimaLaender084Texte.t("ct.co2e"), Fmt.num(ct.co2eMegatonnen, if (ct.co2eMegatonnen >= 100.0) 0 else 1) + " " + KlimaLaender084Texte.t("ct.einheit"))
+            ct.rang?.let { LbRow(KlimaLaender084Texte.t("ct.rang"), it.toString()) }
+            ct.weltAnteilProzent?.let { LbRow(KlimaLaender084Texte.t("ct.anteil"), Fmt.pct(it, 1)) }
+            LbNote(KlimaLaender084Texte.t("ct.hinweis"))
         }
 
         // ND-GAIN: vulnerability and readiness per University of Notre Dame
-        KlimaNdGainZeilen(state, land)
+        ClimateNdGainRows(state, land)
 
         // Global GDP ranges (explicitly without a country figure, with a note on the retraction of Kotz et al. 2024)
-        LbUnterkopf(KlimaLaender084Texte.t("bip.kopf"))
-        LbHinweis(KlimaLaender084Texte.t("bip.hinweis"))
-        LbStichpunkt(KlimaLaender084Texte.t("bip.kalkuhl"))
-        LbStichpunkt(KlimaLaender084Texte.t("bip.burke"))
-        LbStichpunkt(KlimaLaender084Texte.t("bip.ngfs"))
+        LbSubHeader(KlimaLaender084Texte.t("bip.kopf"))
+        LbNote(KlimaLaender084Texte.t("bip.hinweis"))
+        LbBullet(KlimaLaender084Texte.t("bip.kalkuhl"))
+        LbBullet(KlimaLaender084Texte.t("bip.burke"))
+        LbBullet(KlimaLaender084Texte.t("bip.ngfs"))
 
         Spacer(Modifier.height(4.dp))
-        LbHinweis(KlimaLaender084Texte.t("quelle"))
-        QuellenLeiste(
+        LbNote(KlimaLaender084Texte.t("quelle"))
+        SourceBar(
             listOf(
                 KlimaLaenderApi.QUELLE_CCKP_NAME to KlimaLaenderApi.QUELLE_CCKP_URL,
                 KlimaLaenderApi.QUELLE_CCKP_NAME to KlimaLaenderApi.QUELLE_WB_URL,
@@ -302,20 +302,20 @@ internal fun KlimaLaenderKarte(state: AppState, land: GlobusLand) {
     }
 }
 
-private fun klimaVorzeichenZahl(wert: Double, stellen: Int): String =
+private fun climateSignedNumber(wert: Double, stellen: Int): String =
     (if (wert > 0.0) "+" else if (wert < 0.0) "−" else "") + Fmt.num(abs(wert), stellen)
 
-private fun klimaVorzeichenGrad(wert: Double): String =
-    klimaVorzeichenZahl(wert, 1) + " °C"
+private fun climateSignedDegrees(wert: Double): String =
+    climateSignedNumber(wert, 1) + " °C"
 
-private fun expositionsFarbe(stufe: KlimaLaenderApi.ExpositionsStufe, signal: Signal): Color = when (stufe) {
+private fun exposureColor(stufe: KlimaLaenderApi.ExpositionsStufe, signal: Signal): Color = when (stufe) {
     KlimaLaenderApi.ExpositionsStufe.NIEDRIG -> signal.up
     KlimaLaenderApi.ExpositionsStufe.MITTEL -> Kategorie.ocker
     KlimaLaenderApi.ExpositionsStufe.ERHOEHT -> signal.warn
     KlimaLaenderApi.ExpositionsStufe.HOCH -> signal.down
 }
 
-private fun erwaermungsFarbe(grad: Double, signal: Signal): Color = when {
+private fun warmingColor(grad: Double, signal: Signal): Color = when {
     grad >= 3.5 -> signal.down
     grad >= 2.0 -> signal.warn
     grad >= 1.2 -> Kategorie.ocker
@@ -323,7 +323,7 @@ private fun erwaermungsFarbe(grad: Double, signal: Signal): Color = when {
 }
 
 @Composable
-private fun ExpositionsBadge(text: String, farbe: Color) {
+private fun ExposureBadge(text: String, farbe: Color) {
     Box(
         Modifier
             .clip(RoundedCornerShape(8.dp))
@@ -336,7 +336,7 @@ private fun ExpositionsBadge(text: String, farbe: Color) {
 }
 
 @Composable
-private fun ExpositionsBalken(punktzahl: Double, farbe: Color, signal: Signal) {
+private fun ExposureBar(punktzahl: Double, farbe: Color, signal: Signal) {
     val anteil = (punktzahl / 100.0).toFloat().coerceIn(0.03f, 1f)
     val bahn = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
     val verlauf = Brush.horizontalGradient(listOf(signal.up, Kategorie.ocker, signal.warn, signal.down))

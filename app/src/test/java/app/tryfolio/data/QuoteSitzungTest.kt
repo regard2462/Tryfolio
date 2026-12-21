@@ -7,7 +7,7 @@ import org.junit.Test
 class QuoteSitzungTest {
 
     @Test(timeout = 20_000)
-    fun vorHandelsbeginnZaehltDieLetzteSitzung() {
+    fun beforeOpenLastSessionCounts() {
         // Daily change is zero before trading starts (the reference is the last close)
         val q = Quote("^OMX", price = 3309.85, prevClose = 3309.85, regularPrice = 3309.85, schlussDavor = 3267.88, marketState = "PREPRE")
         assertEquals(0.0, q.changePct, 1e-9)
@@ -15,7 +15,7 @@ class QuoteSitzungTest {
     }
 
     @Test(timeout = 20_000)
-    fun imHandelUndDanachGiltDieTagesaenderung() {
+    fun duringAndAfterTradingDayChangeApplies() {
         for (zustand in listOf("REGULAR", "POST", "POSTPOST", "CLOSED", "")) {
             val q = Quote("X", price = 102.0, prevClose = 100.0, regularPrice = 102.0, schlussDavor = 100.0, marketState = zustand)
             assertEquals(q.changePct, q.sitzungPct, 1e-9)
@@ -23,7 +23,7 @@ class QuoteSitzungTest {
     }
 
     @Test(timeout = 20_000)
-    fun ohneSchlussDavorOderMitZweitnotizBleibtDieTagesaenderung() {
+    fun withoutPriorCloseOrWithSecondaryListingDayChangeStays() {
         val ohne = Quote("X", price = 50.0, prevClose = 50.0, regularPrice = 50.0, marketState = "PRE")
         assertEquals(0.0, ohne.sitzungPct, 1e-9)
         val zweit = Quote("X", price = 51.0, prevClose = 50.0, regularPrice = 50.0, schlussDavor = 49.0, marketState = "PRE", secondaryExchange = "XETRA")
@@ -31,7 +31,7 @@ class QuoteSitzungTest {
     }
 
     @Test(timeout = 20_000)
-    fun umrechnungInEuroAendertDieSitzungNicht() {
+    fun conversionToEuroKeepsSession() {
         // price and prevClose are converted into euros, regularPrice and schlussDavor stay in the trading currency
         val q = Quote("X", price = 90.0, prevClose = 90.0, regularPrice = 100.0, schlussDavor = 80.0, marketState = "PRE")
         assertEquals(25.0, q.sitzungPct, 1e-9)
@@ -39,24 +39,24 @@ class QuoteSitzungTest {
 
     // [0.77] Next to a news item there is only today's move
     @Test(timeout = 20_000)
-    fun bewegungVonHeute() {
+    fun movementOfToday() {
         val jetzt = 1_800_000_000_000L
         val std = 3_600_000L
         // Before trading starts with a pre-market price: yesterday minus 5.5 %, today plus 3.6 %
         val vor = Quote("NVDA", price = 103.6, prevClose = 100.0, regularPrice = 100.0, schlussDavor = 105.8, marketState = "PRE", marketTime = jetzt - 60_000L)
-        assertEquals(3.6, vor.heutePct(jetzt)!!, 1e-9)
+        assertEquals(3.6, vor.todayPct(jetzt)!!, 1e-9)
         // The lists of the biggest movers show the same as watchlist and security page (0.86)
         assertEquals(3.6, vor.sitzungPct, 1e-9)
         // Before trading starts without a pre-market price: no move today yet
-        assertEquals(null, Quote("X", price = 100.0, prevClose = 100.0, regularPrice = 100.0, schlussDavor = 105.8, marketState = "PRE", marketTime = jetzt - 15 * std).heutePct(jetzt))
+        assertEquals(null, Quote("X", price = 100.0, prevClose = 100.0, regularPrice = 100.0, schlussDavor = 105.8, marketState = "PRE", marketTime = jetzt - 15 * std).todayPct(jetzt))
         // During trading and the same evening
-        assertEquals(2.0, Quote("X", price = 102.0, prevClose = 100.0, marketState = "REGULAR", marketTime = jetzt - 60_000L).heutePct(jetzt)!!, 1e-9)
-        assertEquals(2.0, Quote("X", price = 102.0, prevClose = 100.0, marketState = "CLOSED", marketTime = jetzt - 5 * std).heutePct(jetzt)!!, 1e-9)
+        assertEquals(2.0, Quote("X", price = 102.0, prevClose = 100.0, marketState = "REGULAR", marketTime = jetzt - 60_000L).todayPct(jetzt)!!, 1e-9)
+        assertEquals(2.0, Quote("X", price = 102.0, prevClose = 100.0, marketState = "CLOSED", marketTime = jetzt - 5 * std).todayPct(jetzt)!!, 1e-9)
         // Weekend or old price
-        assertEquals(null, Quote("X", price = 102.0, prevClose = 100.0, marketState = "CLOSED", marketTime = jetzt - 20 * std).heutePct(jetzt))
+        assertEquals(null, Quote("X", price = 102.0, prevClose = 100.0, marketState = "CLOSED", marketTime = jetzt - 20 * std).todayPct(jetzt))
         // Secondary listing in Germany from today
-        assertEquals(1.0, Quote("X", price = 101.0, prevClose = 100.0, marketState = "PRE", secondaryExchange = "XETRA", marketTime = jetzt - std).heutePct(jetzt)!!, 1e-9)
+        assertEquals(1.0, Quote("X", price = 101.0, prevClose = 100.0, marketState = "PRE", secondaryExchange = "XETRA", marketTime = jetzt - std).todayPct(jetzt)!!, 1e-9)
         // Without previous day's close
-        assertEquals(null, Quote("X", price = 101.0, prevClose = 0.0).heutePct(jetzt))
+        assertEquals(null, Quote("X", price = 101.0, prevClose = 0.0).todayPct(jetzt))
     }
 }

@@ -7,10 +7,10 @@ object RuheBuendel {
     const val MAX_ZEILEN = 8
 
     // Whether a notification now arrives silently and is noted for the combined notification
-    fun leise(e: AlarmEinstellung, minute: Int, zeitkritisch: Boolean): Boolean = !zeitkritisch && e.inRuhe(minute)
+    fun isMuted(e: AlarmEinstellung, minute: Int, zeitkritisch: Boolean): Boolean = !zeitkritisch && e.isInQuietHours(minute)
 
     // Whether the combined notification is due now: something is waiting and quiet time is over (also if it was switched off)
-    fun faellig(e: AlarmEinstellung, minute: Int): Boolean = e.aufgeschoben.isNotEmpty() && !e.inRuhe(minute)
+    fun dueOnes(e: AlarmEinstellung, minute: Int): Boolean = e.aufgeschoben.isNotEmpty() && !e.isInQuietHours(minute)
 
     // One line per notification: name and first line of the text; if the name is already in the text, only the text
     fun zeile(name: String, text: String): String {

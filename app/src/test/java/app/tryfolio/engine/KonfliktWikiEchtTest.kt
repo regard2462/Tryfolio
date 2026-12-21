@@ -10,7 +10,7 @@ import java.io.File
 // Parser against a real excerpt of the English Wikipedia list (fetched 26.11.2026, Parsoid HTML with
 // absolute links, tree lists and data-mw attributes). No network in the test.
 class KonfliktWikiEchtTest {
-    private fun auszug(): String {
+    private fun excerptOf(): String {
         val f = listOf(
             File("src/test/resources/konflikte/wiki-en-auszug.html"),
             File("app/src/test/resources/konflikte/wiki-en-auszug.html"),
@@ -19,10 +19,10 @@ class KonfliktWikiEchtTest {
         return f.readText(Charsets.UTF_8)
     }
 
-    private val eintraege by lazy { KonfliktWiki.parseHtml(auszug(), "en") }
+    private val eintraege by lazy { KonfliktWiki.parseHtml(excerptOf(), "en") }
 
     @Test
-    fun titelSindSauberUndEinzeln() {
+    fun titlesAreCleanAndSingle() {
         val namen = eintraege.map { it.name }
         assertTrue(namen.toString(), "Ecuadorian conflict" in namen)
         assertTrue(namen.toString(), "Civil conflict in the Philippines" in namen)
@@ -35,13 +35,13 @@ class KonfliktWikiEchtTest {
     }
 
     @Test
-    fun ranglistenWerdenIgnoriert() {
+    fun rankingsAreIgnored() {
         assertFalse(eintraege.any { it.name.startsWith("Rank") || it.name.contains("Deaths") })
         assertEquals(8, eintraege.size)
     }
 
     @Test
-    fun jahrLinkUndRegion() {
+    fun yearLinkAndRegion() {
         val ecu = eintraege.first { it.name == "Ecuadorian conflict" }
         assertEquals("1993", ecu.beginn)
         assertEquals("South America", ecu.region)
@@ -52,7 +52,7 @@ class KonfliktWikiEchtTest {
     }
 
     @Test
-    fun intensitaetenDerAbschnitte() {
+    fun intensitiesOfSections() {
         assertEquals(KonfliktWiki.INT_SCHWER, eintraege.first { it.name == "Myanmar civil war" }.intensitaet)
         assertEquals(KonfliktWiki.INT_KRIEG, eintraege.first { it.name == "Ecuadorian conflict" }.intensitaet)
         assertEquals(KonfliktWiki.INT_BEGRENZT, eintraege.first { it.name == "Jamaican political conflict" }.intensitaet)
@@ -60,12 +60,12 @@ class KonfliktWikiEchtTest {
     }
 
     @Test
-    fun regionInDerSpracheDerApp() {
-        assertEquals("S\u00fcdamerika", KonfliktWiki.regionLokal("South America", true))
-        assertEquals("Nordamerika", KonfliktWiki.regionLokal("North America", true))
-        assertEquals("Asien", KonfliktWiki.regionLokal("Asia", true))
-        assertEquals("Oceania", KonfliktWiki.regionLokal("Oceania", false))
-        assertEquals("Africa", KonfliktWiki.regionLokal("Afrika", false))
-        assertEquals("Unbekannt", KonfliktWiki.regionLokal("Unbekannt", true))
+    fun regionInAppLanguage() {
+        assertEquals("S\u00fcdamerika", KonfliktWiki.localizedRegion("South America", true))
+        assertEquals("Nordamerika", KonfliktWiki.localizedRegion("North America", true))
+        assertEquals("Asien", KonfliktWiki.localizedRegion("Asia", true))
+        assertEquals("Oceania", KonfliktWiki.localizedRegion("Oceania", false))
+        assertEquals("Africa", KonfliktWiki.localizedRegion("Afrika", false))
+        assertEquals("Unbekannt", KonfliktWiki.localizedRegion("Unbekannt", true))
     }
 }

@@ -22,7 +22,7 @@ internal class SeitenMerker {
 
     // Loading state of a card (Boolean, "geladen" (loaded) if true). If the state does not exist because the card is not composed,
     // it counts as done. Reads the state along (observable in snapshotFlow and in composition).
-    fun geladenOderFehlt(schluessel: String): Boolean = (zustaende[schluessel]?.value as? Boolean) ?: true
+    fun isLoadedOrMissing(schluessel: String): Boolean = (zustaende[schluessel]?.value as? Boolean) ?: true
 
     // Scope of the whole page: fetches in it continue when the loading card scrolls off screen
     var bereich: CoroutineScope? = null
@@ -30,7 +30,7 @@ internal class SeitenMerker {
 
     // Starts a fetch once per key in the scope of the page. A running or finished fetch does not start again,
     // a cancelled one does.
-    fun starte(schluessel: String, block: suspend () -> Unit) {
+    fun startOnce(schluessel: String, block: suspend () -> Unit) {
         val b = bereich ?: return
         val alt = laeufe[schluessel]
         if (alt != null && (alt.isActive || (alt.isCompleted && !alt.isCancelled))) return
@@ -42,7 +42,7 @@ internal class SeitenMerker {
     // Computed result that survives scrolling out: it is only recomputed when the inputs change
     // (like remember(eingaben), but without the loss when an entry of the LazyColumn is discarded).
     @Suppress("UNCHECKED_CAST")
-    fun <T> gerechnet(schluessel: String, eingaben: List<Any?>, rechne: () -> T): T {
+    fun <T> computed(schluessel: String, eingaben: List<Any?>, rechne: () -> T): T {
         val alt = ergebnisse[schluessel]
         if (alt != null && alt.first == eingaben) return alt.second as T
         val neu = rechne()
@@ -53,7 +53,7 @@ internal class SeitenMerker {
 
 // State from the page's cache; without a cache it behaves like remember(schluessel), only while the card is on screen.
 @Composable
-internal fun <T> gemerkt(merker: SeitenMerker?, schluessel: String, start: () -> T): MutableState<T> =
+internal fun <T> remembered(merker: SeitenMerker?, schluessel: String, start: () -> T): MutableState<T> =
     remember(merker, schluessel) { merker?.zustand(schluessel, start) ?: mutableStateOf(start()) }
 
 // Key that only accepts the same instance: for large lists as input of SeitenMerker.gerechnet, so that not

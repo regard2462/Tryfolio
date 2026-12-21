@@ -5,7 +5,7 @@ package app.tryfolio.engine
 data class OptionsZahlen(val callUmsatz: Long, val putUmsatz: Long, val callOffen: Long, val putOffen: Long) {
 
     // Chosen numbers as (calls, puts) and whether they are open interest; null if both are too small.
-    fun wahl(mindestUmsatz: Long = MINDEST_UMSATZ, mindestOffen: Long = MINDEST_OFFEN): Pair<Pair<Long, Long>, Boolean>? = when {
+    fun choiceOf(mindestUmsatz: Long = MINDEST_UMSATZ, mindestOffen: Long = MINDEST_OFFEN): Pair<Pair<Long, Long>, Boolean>? = when {
         callUmsatz + putUmsatz >= mindestUmsatz -> (callUmsatz to putUmsatz) to false
         callOffen + putOffen >= mindestOffen -> (callOffen to putOffen) to true
         else -> null

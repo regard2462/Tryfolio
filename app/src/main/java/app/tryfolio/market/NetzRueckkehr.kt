@@ -12,19 +12,19 @@ object NetzRueckkehr {
     private val regel = Runde11.Rueckkehr()
     @Volatile private var fehlerstand: () -> Boolean = { false }
 
-    fun hoeren(h: () -> Unit, fehler: () -> Boolean = { false }) {
+    fun addReturnListener(h: () -> Unit, fehler: () -> Boolean = { false }) {
         hoerer.add(h)
         fehlerstand = fehler
     }
 
-    fun nichtMehrHoeren(h: () -> Unit) { hoerer.remove(h) }
+    fun removeReturnListener(h: () -> Unit) { hoerer.remove(h) }
 
     // The network is gone (system callback or watcher)
-    fun verloren() = regel.verloren()
+    fun markLost() = regel.markLost()
 
     // The network is there (again)
-    fun melden() {
-        if (!regel.melden(System.currentTimeMillis(), runCatching { fehlerstand() }.getOrDefault(false))) return
+    fun reportIt() {
+        if (!regel.reportIt(System.currentTimeMillis(), runCatching { fehlerstand() }.getOrDefault(false))) return
         for (h in hoerer) runCatching { h() }
     }
 }

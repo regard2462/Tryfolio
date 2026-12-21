@@ -22,42 +22,42 @@ import kotlin.math.max
 internal const val UNIVERSUM_NDX100 = "ndx100"
 internal const val NDX100_QUELLE = "https://github.com/jmccarrell/n100tickers"
 
-private fun unText(key: String, vararg w: String): String = UniversumTexte.text(I18n.lang == Lang.DE, key, w.toList())
+private fun universeText(key: String, vararg w: String): String = UniversumTexte.text(I18n.lang == Lang.DE, key, w.toList())
 
 internal val FINDER_RUECKBLICK_NDX100: FinderRueckblickMessung.Datei? by lazy {
     runCatching {
-        FinderRueckblickMessung.lesen(app.tryfolio.plattform.Plattform.asset("indikatoren/finder_rueckblick_ndx100.json").decodeToString())
+        FinderRueckblickMessung.readFrom(app.tryfolio.plattform.Plattform.asset("indikatoren/finder_rueckblick_ndx100.json").decodeToString())
     }.getOrNull()?.takeIf { it.stichtage > 0 }
 }
 
 // Choice of the universe; gewaehlt is empty for the S&P 500.
 @Composable
-internal fun FinderUniversumWahl(gewaehlt: String, onWahl: (String) -> Unit) {
-    ToolChoice(unText("wahl"), listOf("S&P 500" to "", "Nasdaq-100" to UNIVERSUM_NDX100), gewaehlt, onWahl)
+internal fun FinderUniverseChoice(gewaehlt: String, onWahl: (String) -> Unit) {
+    ToolChoice(universeText("wahl"), listOf("S&P 500" to "", "Nasdaq-100" to UNIVERSUM_NDX100), gewaehlt, onWahl)
 }
 
 // Look back against the second universe: core line, mean return over twelve months as bars, coverage,
 // random portfolios.
 @Composable
-internal fun FinderUniversumBlock(r: FinderRueckblickMessung.Datei) {
-    val h = r.horizont(12) ?: return
+internal fun FinderUniverseBlock(r: FinderRueckblickMessung.Datei) {
+    val h = r.bestHorizon(12) ?: return
     val signal = LocalSignal.current
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 12.dp)) {
         Text(
-            unText(if (h.mehr >= 0) "kern.vor" else "kern.hinter", Fmt.num(abs(h.mehr) * 100, 1)), style = MaterialTheme.typography.titleMedium,
+            universeText(if (h.mehr >= 0) "kern.vor" else "kern.hinter", Fmt.num(abs(h.mehr) * 100, 1)), style = MaterialTheme.typography.titleMedium,
             color = if (abs(h.mehr) <= 2 * h.mehrSe) MaterialTheme.colorScheme.onSurface else signal.forChange(h.mehr),
         )
-        Text(unText("zeitraum", r.von.take(4), r.bis.take(4), r.werte.toString()), style = MaterialTheme.typography.bodySmall, color = grau)
+        Text(universeText("zeitraum", r.von.take(4), r.bis.take(4), r.werte.toString()), style = MaterialTheme.typography.bodySmall, color = grau)
         val hoechste = max(max(h.top20, h.universum), max(h.msci, h.spx)).takeIf { it > 0 } ?: 1.0
-        fun anteil(v: Double) = (v / hoechste).coerceIn(0.0, 1.0)
-        LageBalkenZeile(unText("top20"), Fmt.signedPct(h.top20 * 100, 1), anteil(h.top20), signal.forChange(h.top20), null)
-        LageBalkenZeile(unText("alle"), Fmt.signedPct(h.universum * 100, 1), anteil(h.universum), Kategorie.blau, null)
-        LageBalkenZeile("MSCI World", Fmt.signedPct(h.msci * 100, 1), anteil(h.msci), Kategorie.blau, null)
-        LageBalkenZeile("S&P 500", Fmt.signedPct(h.spx * 100, 1), anteil(h.spx), Kategorie.blau, null)
+        fun shareOf(v: Double) = (v / hoechste).coerceIn(0.0, 1.0)
+        SituationBarRow(universeText("top20"), Fmt.signedPct(h.top20 * 100, 1), shareOf(h.top20), signal.forChange(h.top20), null)
+        SituationBarRow(universeText("alle"), Fmt.signedPct(h.universum * 100, 1), shareOf(h.universum), Kategorie.blau, null)
+        SituationBarRow("MSCI World", Fmt.signedPct(h.msci * 100, 1), shareOf(h.msci), Kategorie.blau, null)
+        SituationBarRow("S&P 500", Fmt.signedPct(h.spx * 100, 1), shareOf(h.spx), Kategorie.blau, null)
     }
-    KeyValueRow(unText("treffer"), Fmt.pct(h.treffer * 100, 0), hint = unText("trefferHinweis", h.stichtage.toString()))
-    r.abdeckungSchnitt()?.let { KeyValueRow(unText("abdeckung"), Fmt.pct(it * 100, 0), hint = unText("abdeckungHinweis")) }
-    FinderZufallAbschnitt(r)
-    HinweisInfo(unText("hinweis"), kurz = hinweisText("histPrognose"))
+    KeyValueRow(universeText("treffer"), Fmt.pct(h.treffer * 100, 0), hint = universeText("trefferHinweis", h.stichtage.toString()))
+    r.averageCoverage()?.let { KeyValueRow(universeText("abdeckung"), Fmt.pct(it * 100, 0), hint = universeText("abdeckungHinweis")) }
+    FinderRandomSection(r)
+    NoteInfo(universeText("hinweis"), kurz = infoNoteText("histPrognose"))
 }

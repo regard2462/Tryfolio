@@ -23,9 +23,9 @@ object LaenderNdGain {
 
     class Datei(val stand: String, val jahr: Int, val vor: Int, val laender: Map<String, Eintrag>)
 
-    fun lesen(text: String): Datei? = runCatching {
+    fun readFrom(text: String): Datei? = runCatching {
         val w = Json.parseToJsonElement(text).jsonObject
-        val stand = (w["stand"] as? JsonPrimitive)?.content?.takeIf { Alter.tag(it) != null } ?: return null
+        val stand = (w["stand"] as? JsonPrimitive)?.content?.takeIf { Alter.dayOf(it) != null } ?: return null
         val jahr = (w["jahr"] as? JsonPrimitive)?.intOrNull ?: return null
         val vor = (w["vor"] as? JsonPrimitive)?.intOrNull ?: return null
         val l = w["l"] as? JsonObject ?: return null
@@ -41,7 +41,7 @@ object LaenderNdGain {
     }.getOrNull()
 
     // File in the schema of lesen: {"stand","schema","jahr","vor","l":{A3:[total,vulnerability,readiness,previous total]}}
-    fun schreiben(d: Datei): String = buildJsonObject {
+    fun writeOut(d: Datei): String = buildJsonObject {
         put("stand", d.stand)
         put("schema", 1)
         put("jahr", d.jahr)
@@ -54,16 +54,16 @@ object LaenderNdGain {
         })
     }.toString()
 
-    fun fuer(d: Datei, a3: String): Eintrag? = d.laender[a3]
+    fun forItem(d: Datei, a3: String): Eintrag? = d.laender[a3]
 
     class Platz(val rang: Int, val von: Int)
 
     // Place 1 has the highest total value; equal values share the place
-    fun platz(d: Datei, a3: String): Platz? {
+    fun placeFor(d: Datei, a3: String): Platz? {
         val w = d.laender[a3]?.gesamt ?: return null
         return Platz(1 + d.laender.values.count { it.gesamt > w + 1e-9 }, d.laender.size)
     }
 
     // Change of the total value against the comparison year in points
-    fun aenderung(e: Eintrag): Double? = e.gesamtVor?.let { e.gesamt - it }
+    fun changeOf(e: Eintrag): Double? = e.gesamtVor?.let { e.gesamt - it }
 }

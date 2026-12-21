@@ -41,57 +41,57 @@ import app.tryfolio.i18n.I18n
 
 private const val WIKI_REGIERUNG = "https://en.wikipedia.org/wiki/List_of_ruling_political_parties_by_country"
 
-private fun Stufe.farbe(signal: Signal): Color = when (this) {
+private fun Stufe.colorFor(signal: Signal): Color = when (this) {
     Stufe.HOCH -> signal.up
     Stufe.MITTEL -> Kategorie.ocker
     Stufe.NIEDRIG -> signal.down
 }
 
 @Composable
-private fun LandQuellenMelden(vararg quellen: QuelleLink) {
+private fun ReportCountrySources(vararg quellen: QuelleLink) {
     val sammler = LocalQuellenSammler.current ?: return
     SideEffect { for (q in quellen) if (sammler.none { it.name == q.name }) sammler.add(q) }
 }
 
 @Composable
-internal fun LaenderBoerseInstitutionen(land: GlobusLand) {
-    var datei by remember { mutableStateOf(BoersenLader.gespeichert()) }
-    LaunchedEffect(Unit) { if (datei == null) datei = BoersenLader.laden() }
-    var inst by remember { mutableStateOf(InstitutionenLader.gespeichert()) }
-    LaunchedEffect(Unit) { if (inst == null) inst = InstitutionenLader.laden() }
+internal fun CountryExchangeInstitutions(land: GlobusLand) {
+    var datei by remember { mutableStateOf(BoersenLader.storedValue()) }
+    LaunchedEffect(Unit) { if (datei == null) datei = BoersenLader.loadFrom() }
+    var inst by remember { mutableStateOf(InstitutionenLader.storedValue()) }
+    LaunchedEffect(Unit) { if (inst == null) inst = InstitutionenLader.loadFrom() }
     val d = datei ?: return
-    val l = LaenderBoersen.fuer(d, land.a3) ?: return
+    val l = LaenderBoersen.forItem(d, land.a3) ?: return
     val deutsch = I18n.lang == Lang.DE
     val signal = LocalSignal.current
     var offen by rememberSaveable("boerse-offen") { mutableStateOf(false) }
     var teile by rememberSaveable("boerse-zb-teile") { mutableStateOf(false) }
-    var info by rememberBlattOffen("LaenderBoersen:info#1")
-    val kern = remember(l, deutsch) { LaenderBoersen.kern(l) { k, w -> InstitutionenTexte(deutsch, k, w) } }
+    var info by rememberSheetOpen("LaenderBoersen:info#1")
+    val kern = remember(l, deutsch) { LaenderBoersen.coreOf(l) { k, w -> InstitutionenTexte(deutsch, k, w) } }
     val mitten = remember(d) {
         listOf(
             LaenderBoersen.median(d) { x -> x.vdem?.rechtsstaat },
-            LaenderBoersen.median(d) { x -> x.vdem?.let { v -> LaenderBoersen.korruptionsfrei(v) } },
+            LaenderBoersen.median(d) { x -> x.vdem?.let { v -> LaenderBoersen.corruptionFreeScore(v) } },
             LaenderBoersen.median(d) { x -> x.vdem?.demokratie },
             LaenderBoersen.median(d) { x -> x.vdem?.meinung },
             LaenderBoersen.median(d) { x -> x.zentralbank?.index },
         )
     }
     if (kern.isEmpty() && l.boerse == null && l.vdem == null && l.zentralbank == null && l.markt == null && l.klasseFtse == null) return
-    if (l.vdem != null) LandQuellenMelden(QuelleLink("V-Dem v16 (CC BY-SA 4.0)", "https://v-dem.net/"))
+    if (l.vdem != null) ReportCountrySources(QuelleLink("V-Dem v16 (CC BY-SA 4.0)", "https://v-dem.net/"))
     // Sources of this country's fields (keys in the data); Wikipedia and World Bank with fixed name and licence, V-Dem is already at the top
-    for (q in remember(d, l) { LaenderBoersen.quellenVon(d, l).filter { it.schluessel != "vdem" } }) {
+    for (q in remember(d, l) { LaenderBoersen.sourcesFor(d, l).filter { it.schluessel != "vdem" } }) {
         val url = q.url
-        if (url != null && pflichtQuelle(q.name, url) != null) QuellenLeiste(listOf(q.name to url)) else LandQuellenMelden(QuelleLink(q.name, url))
+        if (url != null && requiredSource(q.name, url) != null) SourceBar(listOf(q.name to url)) else ReportCountrySources(QuelleLink(q.name, url))
     }
 
-    HistorieKopf(ix("boerse.titel"), offen) { offen = !offen }
-    PunktZeile(
+    CountryHistoryHeader(ix("boerse.titel"), offen) { offen = !offen }
+    DotSeparatedRow(
         kern, Modifier.fillMaxWidth().clickable { info = true }.padding(horizontal = 20.dp, vertical = 6.dp),
         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface,
     )
     if (offen) {
         if (l.klasse != null || l.klasseFtse != null || l.boerse != null || l.markt != null || l.ohneBoerse) {
-            Zwischenkopf(ix("boerse.system"), oben = 4.dp)
+            IntermediateHeading(ix("boerse.system"), oben = 4.dp)
             l.klasse?.let { k -> KeyValueRow(ix("boerse.klasse"), ix("klasse.$k")) }
             l.klasseFtse?.let { k -> KeyValueRow(ix("boerse.klasseFtse"), ix("klasse.ftse.$k")) }
             if (l.ohneBoerse) KeyValueRow(ix("boerse.haupt"), ix("kern.ohneBoerse"))
@@ -118,30 +118,30 @@ internal fun LaenderBoerseInstitutionen(land: GlobusLand) {
             }
         }
         if (l.vdem != null || l.zentralbank != null) {
-            Zwischenkopf(ix("boerse.unabhaengig"))
+            IntermediateHeading(ix("boerse.unabhaengig"))
             l.vdem?.let { v ->
                 val jahr = if (v.jahr > 0) " " + v.jahr else ""
-                v.rechtsstaat?.let { w -> SkalenZeile(ix("skala.rechtsstaat") + jahr, w, LaenderBoersen.stufe(w).farbe(signal), mitten[0]) }
-                LaenderBoersen.korruptionsfrei(v)?.let { w -> SkalenZeile(ix("skala.korruption") + jahr, w, LaenderBoersen.stufe(w).farbe(signal), mitten[1]) }
-                v.demokratie?.let { w -> SkalenZeile(ix("skala.demokratie") + jahr, w, LaenderBoersen.stufe(w).farbe(signal), mitten[2]) }
-                v.meinung?.let { w -> SkalenZeile(ix("skala.meinung") + jahr, w, LaenderBoersen.stufe(w).farbe(signal), mitten[3]) }
+                v.rechtsstaat?.let { w -> ScaleLine(ix("skala.rechtsstaat") + jahr, w, LaenderBoersen.levelOf(w).colorFor(signal), mitten[0]) }
+                LaenderBoersen.corruptionFreeScore(v)?.let { w -> ScaleLine(ix("skala.korruption") + jahr, w, LaenderBoersen.levelOf(w).colorFor(signal), mitten[1]) }
+                v.demokratie?.let { w -> ScaleLine(ix("skala.demokratie") + jahr, w, LaenderBoersen.levelOf(w).colorFor(signal), mitten[2]) }
+                v.meinung?.let { w -> ScaleLine(ix("skala.meinung") + jahr, w, LaenderBoersen.levelOf(w).colorFor(signal), mitten[3]) }
             }
             l.zentralbank?.let { z ->
                 val jahr = if (z.jahr > 0) " " + z.jahr else ""
-                SkalenZeile(ix("skala.zentralbank") + jahr, z.index, LaenderBoersen.stufeZentralbank(z.index).farbe(signal), mitten[4])
+                ScaleLine(ix("skala.zentralbank") + jahr, z.index, LaenderBoersen.centralBankLevel(z.index).colorFor(signal), mitten[4])
                 if (z.teile.any { t -> t != null }) {
-                    AufklappZeile(ix("zb.teile"), "", teile) { teile = !teile }
+                    ExpandRow(ix("zb.teile"), "", teile) { teile = !teile }
                     if (teile) z.teile.forEachIndexed { i, t ->
-                        if (t != null) SkalenZeile(ix("zb.$i"), t, LaenderBoersen.stufeZentralbank(t).farbe(signal), null)
+                        if (t != null) ScaleLine(ix("zb.$i"), t, LaenderBoersen.centralBankLevel(t).colorFor(signal), null)
                     }
                 }
             }
         }
         inst?.let { id ->
-            val liste = Institutionen.vonLand(id, land.a3)
+            val liste = Institutionen.cardsOfCountry(id, land.a3)
             if (liste.isNotEmpty()) {
-                Zwischenkopf(ix("boerse.mitglied"))
-                PunktText(
+                IntermediateHeading(ix("boerse.mitglied"))
+                DotSeparatedText(
                     liste.joinToString(PUNKT) { k -> k.kurz }, Modifier.padding(horizontal = 20.dp),
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface,
                 )
@@ -153,15 +153,15 @@ internal fun LaenderBoerseInstitutionen(land: GlobusLand) {
         val jahrV = l.vdem?.jahr?.takeIf { it > 0 }?.toString() ?: "2025"
         val jahrC = l.zentralbank?.jahr?.takeIf { it > 0 }?.toString() ?: "2017"
         val fs = d.ftseStand.ifEmpty { "2025" }
-        MarktInfoBlatt(ix("boerse.titel"), ix("boerse.info", jahrV, jahrC) + " " + ix("boerse.info2", ks, fs)) { info = false }
+        MarketInfoSheet(ix("boerse.titel"), ix("boerse.info", jahrV, jahrC) + " " + ix("boerse.info2", ks, fs)) { info = false }
     }
 }
 
 // Scale from 0 to 1 as a bar with value and mark of the middle of all countries
 @Composable
-private fun SkalenZeile(name: String, wert: Double, farbe: Color, mitte: Double?) {
+private fun ScaleLine(name: String, wert: Double, farbe: Color, mitte: Double?) {
     Box(Modifier.padding(horizontal = 20.dp)) {
-        LageBalkenZeile(name, Fmt.num(wert, 2), wert, farbe, null, marke = mitte)
+        SituationBarRow(name, Fmt.num(wert, 2), wert, farbe, null, marke = mitte)
     }
 }
 
@@ -171,16 +171,16 @@ private fun InstitutionenTexte(deutsch: Boolean, key: String, w: List<String>): 
 // ------------------------------------------------------------ Government and agenda
 
 @Composable
-internal fun LaenderRegierung(land: GlobusLand) {
-    var datei by remember { mutableStateOf(ParteienLader.gespeichert()) }
-    LaunchedEffect(Unit) { if (datei == null) datei = ParteienLader.laden() }
+internal fun CountryGovernment(land: GlobusLand) {
+    var datei by remember { mutableStateOf(ParteienLader.storedValue()) }
+    LaunchedEffect(Unit) { if (datei == null) datei = ParteienLader.loadFrom() }
     val d = datei ?: return
-    val l = LaenderParteien.fuer(d, land.a3) ?: return
+    val l = LaenderParteien.forItem(d, land.a3) ?: return
     if (l.regierung.isEmpty()) return
     val deutsch = I18n.lang == Lang.DE
     var offen by rememberSaveable("regierung-offen") { mutableStateOf(false) }
     var oppOffen by rememberSaveable("regierung-opposition") { mutableStateOf(false) }
-    var info by rememberBlattOffen("LaenderBoersen:info#2")
+    var info by rememberSheetOpen("LaenderBoersen:info#2")
     val opposition = remember(l) {
         val reg = l.regierung.flatMap { r -> r.parteien }.toHashSet()
         l.positionen.filter { p -> p.name !in reg }
@@ -188,63 +188,63 @@ internal fun LaenderRegierung(land: GlobusLand) {
     val kern = remember(l, deutsch) {
         val lagen = l.regierung.mapNotNull { r -> LaenderParteien.position(l, r)?.wirtschaft }
         listOfNotNull(
-            ix("kern.regierung", l.regierung.joinToString(", ") { r -> buendnisKurz(r.name, land.a3, deutsch) }),
-            if (lagen.isEmpty()) null else ix("lage." + LaenderParteien.lage(lagen.average())),
+            ix("kern.regierung", l.regierung.joinToString(", ") { r -> allianceShortName(r.name, land.a3, deutsch) }),
+            if (lagen.isEmpty()) null else ix("lage." + LaenderParteien.situationOf(lagen.average())),
         )
     }
     val quellen = remember(l) { l.positionen.map { p -> p.quelle }.toSet() }
-    if ("c24" in quellen || "cla" in quellen) LandQuellenMelden(QuelleLink("Chapel Hill Expert Survey", "https://www.chesdata.eu/"))
-    if ("gps" in quellen) LandQuellenMelden(QuelleLink("Global Party Survey 2019 (CC0)", "https://www.globalpartysurvey.org/"))
-    // Governing parties: Wikipedia (CC BY-SA 4.0), article and licence in the QuellenAnhang
-    QuellenLeiste(listOf("Wikipedia" to WIKI_REGIERUNG))
+    if ("c24" in quellen || "cla" in quellen) ReportCountrySources(QuelleLink("Chapel Hill Expert Survey", "https://www.chesdata.eu/"))
+    if ("gps" in quellen) ReportCountrySources(QuelleLink("Global Party Survey 2019 (CC0)", "https://www.globalpartysurvey.org/"))
+    // Governing parties: Wikipedia (CC BY-SA 4.0), article and licence in the SourcesAppendix
+    SourceBar(listOf("Wikipedia" to WIKI_REGIERUNG))
 
-    HistorieKopf(ix("regierung.titel"), offen) { offen = !offen }
-    PunktZeile(
+    CountryHistoryHeader(ix("regierung.titel"), offen) { offen = !offen }
+    DotSeparatedRow(
         kern, Modifier.fillMaxWidth().clickable { info = true }.padding(horizontal = 20.dp, vertical = 6.dp),
         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface,
     )
     if (offen) {
-        l.regierung.forEachIndexed { i, r -> ParteiKarte(parteiName(r.name, land.a3, deutsch), LaenderParteien.position(l, r), deutsch, l.einpartei && i == 0) }
+        l.regierung.forEachIndexed { i, r -> PartyCard(partyName(r.name, land.a3, deutsch), LaenderParteien.position(l, r), deutsch, l.einpartei && i == 0) }
         if (opposition.isNotEmpty()) {
-            AufklappZeile(ix("regierung.opposition"), app.tryfolio.i18n.Runde7dTexte.t(if (opposition.size == 1) "opp.eine" else "opp.viele", opposition.size.toString()), oppOffen) { oppOffen = !oppOffen }
-            if (oppOffen) for (p in opposition) ParteiKarte(parteiName(p.name, land.a3, deutsch), p, deutsch, false)
+            ExpandRow(ix("regierung.opposition"), app.tryfolio.i18n.Runde7dTexte.t(if (opposition.size == 1) "opp.eine" else "opp.viele", opposition.size.toString()), oppOffen) { oppOffen = !oppOffen }
+            if (oppOffen) for (p in opposition) PartyCard(partyName(p.name, land.a3, deutsch), p, deutsch, false)
         }
     }
     if (info) {
-        MarktInfoBlatt(ix("regierung.titel"), ix("regierung.info", datenStandText(d.regierungStand.ifEmpty { d.stand }), datenStandText(d.abruf.ifEmpty { d.stand }))) { info = false }
+        MarketInfoSheet(ix("regierung.titel"), ix("regierung.info", dataAsOfText(d.regierungStand.ifEmpty { d.stand }), dataAsOfText(d.abruf.ifEmpty { d.stand }))) { info = false }
     }
 }
 
 // Core line: an alliance with many parties is shown in short ("NDA (BJP und 15 weitere)"), the whole list in the card below
-private fun buendnisKurz(name: String, a3: String, deutsch: Boolean): String {
-    val m = Regex("^(.+?)\\s*\\((.+)\\)$").find(name) ?: return parteiName(name, a3, deutsch)
+private fun allianceShortName(name: String, a3: String, deutsch: Boolean): String {
+    val m = Regex("^(.+?)\\s*\\((.+)\\)$").find(name) ?: return partyName(name, a3, deutsch)
     val teile = m.groupValues[2].split(", ")
     val kopf = if (deutsch && a3 == "IND" && m.groupValues[1] == "NDA") "Nationale Demokratische Allianz" else m.groupValues[1]
-    return if (teile.size <= 3) parteiName(name, a3, deutsch) else ix("kern.buendnis", kopf, teile.first(), (teile.size - 1).toString())
+    return if (teile.size <= 3) partyName(name, a3, deutsch) else ix("kern.buendnis", kopf, teile.first(), (teile.size - 1).toString())
 }
 
 // German name of the party where known; otherwise the name from the source
-private fun parteiName(name: String, a3: String, deutsch: Boolean): String = if (deutsch) app.tryfolio.engine.NamenDe.partei(name, a3) ?: name else name
+private fun partyName(name: String, a3: String, deutsch: Boolean): String = if (deutsch) app.tryfolio.engine.NamenDe.germanPartyName(name, a3) ?: name else name
 
 @Composable
-private fun ParteiKarte(name: String, p: LaenderParteien.Position?, deutsch: Boolean, einpartei: Boolean) {
+private fun PartyCard(name: String, p: LaenderParteien.Position?, deutsch: Boolean, einpartei: Boolean) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
             Text(name, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
             p?.wirtschaft?.let { w ->
-                Text(ix("lage." + LaenderParteien.lage(w)), style = MaterialTheme.typography.labelMedium, color = grau, maxLines = 1, softWrap = false)
+                Text(ix("lage." + LaenderParteien.situationOf(w)), style = MaterialTheme.typography.labelMedium, color = grau, maxLines = 1, softWrap = false)
             }
         }
         if (p == null) {
             Text(ix(if (einpartei) "regierung.einpartei" else "regierung.keinePosition"), style = MaterialTheme.typography.bodySmall, color = grau)
         } else {
             val wirtschaft = p.wirtschaft
-            if (wirtschaft != null) PositionsSkala(wirtschaft, ix("skala.staat"), ix("skala.markt"))
-            else p.links?.let { w -> PositionsSkala(w, ix("skala.links"), ix("skala.rechts")) }
-            val aussagen = remember(p) { LaenderParteien.aussagen(p) }
+            if (wirtschaft != null) PositionScale(wirtschaft, ix("skala.staat"), ix("skala.markt"))
+            else p.links?.let { w -> PositionScale(w, ix("skala.links"), ix("skala.rechts")) }
+            val aussagen = remember(p) { LaenderParteien.statementsOf(p) }
             if (aussagen.isNotEmpty()) {
-                PunktText(
+                DotSeparatedText(
                     aussagen.joinToString(PUNKT) { k -> ix("ag.$k") }, Modifier.padding(top = 4.dp),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface,
                 )
@@ -256,7 +256,7 @@ private fun ParteiKarte(name: String, p: LaenderParteien.Position?, deutsch: Boo
 
 // Scale from 0 to 10 with a dot at the party's position and the ends below it
 @Composable
-private fun PositionsSkala(wert: Double, links: String, rechts: String) {
+private fun PositionScale(wert: Double, links: String, rechts: String) {
     val bahn = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
     val punkt = MaterialTheme.colorScheme.primary
     Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {

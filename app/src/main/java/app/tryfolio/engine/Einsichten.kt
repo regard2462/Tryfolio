@@ -17,9 +17,9 @@ object Einsichten {
 
     interface Format {
         fun pct(v: Double, stellen: Int): String
-        fun zahl(v: Double, stellen: Int): String
-        fun preis(v: Double): String
-        fun kompakt(v: Double): String
+        fun numberFrom(v: Double, stellen: Int): String
+        fun priceFor(v: Double): String
+        fun compacted(v: Double): String
     }
 
     // ------------------------------------------------------------ Thresholds
@@ -71,18 +71,18 @@ object Einsichten {
     // ------------------------------------------------------------ Computation
 
     // Fraction as a percentage without sign; below 10 percent with one decimal place
-    internal fun prozent(f: Format, anteil: Double): String {
+    internal fun percentOf(f: Format, anteil: Double): String {
         val p = abs(anteil) * 100.0
         return f.pct(p, if (p < 10.0) 1 else 0)
     }
 
-    fun lage(e: Lage?, f: Format): Einsicht? {
+    fun situationOf(e: Lage?, f: Format): Einsicht? {
         if (e == null || !(e.preis > 0.0 && e.hoch > 0.0 && e.tief > 0.0) || e.hoch < e.tief) return null
         if (e.preis > e.hoch * KURS_TOLERANZ || e.preis < e.tief / KURS_TOLERANZ) return null
         val zumHoch = e.preis / e.hoch - 1.0
         val zumTief = e.preis / e.tief - 1.0
         val lage = if (e.hoch > e.tief) ((e.preis - e.tief) / (e.hoch - e.tief)).coerceIn(0.0, 1.0) else 1.0
-        val rechnung = listOf(f.preis(e.preis), f.preis(e.hoch), f.preis(e.tief), f.pct(zumHoch * 100.0, 1), f.pct(zumTief * 100.0, 1), f.pct(lage * 100.0, 0))
+        val rechnung = listOf(f.priceFor(e.preis), f.priceFor(e.hoch), f.priceFor(e.tief), f.pct(zumHoch * 100.0, 1), f.pct(zumTief * 100.0, 1), f.pct(lage * 100.0, 0))
         val werte = listOf(zumHoch, zumTief, lage)
         val fall = when {
             e.preis >= e.hoch -> "amHoch"
@@ -95,16 +95,16 @@ object Einsichten {
         }
         val args = when (fall) {
             "amHoch", "amTief" -> emptyList()
-            "tief" -> listOf(prozent(f, zumTief))
-            else -> listOf(prozent(f, zumHoch))
+            "tief" -> listOf(percentOf(f, zumTief))
+            else -> listOf(percentOf(f, zumHoch))
         }
         return Einsicht(Art.LAGE_52, fall, args, rechnung, werte)
     }
 
     // Year from days since 1970
-    internal fun jahrAusTag(tag: Long): Int = 1970 + floor(tag / 365.2425).toInt()
+    internal fun yearFromDay(tag: Long): Int = 1970 + floor(tag / 365.2425).toInt()
 
-    fun kgv(e: KgvSchnitt?, f: Format): Einsicht? {
+    fun priceEarningsOrNull(e: KgvSchnitt?, f: Format): Einsicht? {
         if (e == null || !(e.heute > 0.0 && e.median > 0.0) || e.n <= 0) return null
         val abstand = e.heute / e.median - 1.0
         val fall = when {
@@ -112,13 +112,13 @@ object Einsichten {
             abstand <= -KGV_ABSTAND -> "unter"
             else -> "gleich"
         }
-        val jahr = jahrAusTag(e.vonTag).toString()
-        val args = listOf(f.zahl(e.heute, 1), prozent(f, abstand), f.zahl(e.median, 1), jahr)
-        val rechnung = listOf(f.zahl(e.heute, 1), f.pct(abstand * 100.0, 1), f.zahl(e.median, 1), jahr, e.n.toString())
+        val jahr = yearFromDay(e.vonTag).toString()
+        val args = listOf(f.numberFrom(e.heute, 1), percentOf(f, abstand), f.numberFrom(e.median, 1), jahr)
+        val rechnung = listOf(f.numberFrom(e.heute, 1), f.pct(abstand * 100.0, 1), f.numberFrom(e.median, 1), jahr, e.n.toString())
         return Einsicht(Art.KGV_EIGEN, fall, args, rechnung, listOf(abstand))
     }
 
-    fun hebel(e: JahrePaar?, f: Format): Einsicht? {
+    fun leverageOf(e: JahrePaar?, f: Format): Einsicht? {
         if (e == null || !(e.umsatzNeu > 0.0 && e.umsatzAlt > 0.0 && e.ergNeu > 0.0 && e.ergAlt > 0.0)) return null
         if (!(e.ergNeu.isFinite() && e.umsatzNeu.isFinite())) return null
         val wu = e.umsatzNeu / e.umsatzAlt - 1.0
@@ -139,18 +139,18 @@ object Einsichten {
                 else -> "abwaertsMild"
             }
         }
-        val args = listOf(prozent(f, wu), prozent(f, we), f.zahl(h, 1))
+        val args = listOf(percentOf(f, wu), percentOf(f, we), f.numberFrom(h, 1))
         val rechnung = listOf(
-            e.labelNeu, e.labelAlt, f.kompakt(e.umsatzNeu), f.kompakt(e.umsatzAlt), f.kompakt(e.ergNeu), f.kompakt(e.ergAlt),
-            f.pct(wu * 100.0, 1), f.pct(we * 100.0, 1), f.zahl(h, 1),
+            e.labelNeu, e.labelAlt, f.compacted(e.umsatzNeu), f.compacted(e.umsatzAlt), f.compacted(e.ergNeu), f.compacted(e.ergAlt),
+            f.pct(wu * 100.0, 1), f.pct(we * 100.0, 1), f.numberFrom(h, 1),
         )
         return Einsicht(Art.HEBEL, fall, args, rechnung, listOf(wu, we, h))
     }
 
-    fun bilanz(e: Quartale?, f: Format): Einsicht? {
+    fun balanceOf(e: Quartale?, f: Format): Einsicht? {
         if (e == null) return null
-        val brauchbar = e.paare.filter { Gewinnueberraschung.vergleichbar(it.first, it.second) && Gewinnueberraschung.abweichung(it.first, it.second) != null }
-        val b = Gewinnueberraschung.bilanz(brauchbar, ANZAHL_QUARTALE)
+        val brauchbar = e.paare.filter { Gewinnueberraschung.isComparable(it.first, it.second) && Gewinnueberraschung.deviationFromEstimate(it.first, it.second) != null }
+        val b = Gewinnueberraschung.balanceOf(brauchbar, ANZAHL_QUARTALE)
         if (b.gezaehlt < MIN_QUARTALE) return null
         val rahmen = b.gezaehlt - b.uebertroffen - b.verfehlt
         val fall = when {
@@ -164,18 +164,18 @@ object Einsichten {
         return Einsicht(Art.BILANZ, fall, args, rechnung, listOf(b.uebertroffen.toDouble(), b.verfehlt.toDouble(), b.gezaehlt.toDouble()))
     }
 
-    fun segment(e: Segmente?, f: Format): Einsicht? {
+    fun segmentInsight(e: Segmente?, f: Format): Einsicht? {
         if (e == null) return null
         val s = e.anteile.filter { it.second.isFinite() && it.second > 0.0 && it.first.isNotBlank() }.sortedByDescending { it.second }
         if (s.size < 2) return null
         val vorn = s[0]
         val fall = if (vorn.second >= SEGMENT_STARK) "stark" else "vorn"
-        val args = listOf(vorn.first, prozent(f, vorn.second))
-        val rechnung = listOf(e.jahr.toString(), s[1].first, prozent(f, s[1].second), prozent(f, SEGMENT_STARK))
+        val args = listOf(vorn.first, percentOf(f, vorn.second))
+        val rechnung = listOf(e.jahr.toString(), s[1].first, percentOf(f, s[1].second), percentOf(f, SEGMENT_STARK))
         return Einsicht(Art.SEGMENT, fall, args, rechnung, listOf(vorn.second, s[1].second))
     }
 
     // All insights in fixed order, at most MAX_SAETZE
-    fun alle(lage: Lage?, kgv: KgvSchnitt?, hebel: JahrePaar?, bilanz: Quartale?, segment: Segmente?, f: Format): List<Einsicht> =
-        listOfNotNull(lage(lage, f), kgv(kgv, f), hebel(hebel, f), bilanz(bilanz, f), segment(segment, f)).take(MAX_SAETZE)
+    fun allOf(lage: Lage?, kgv: KgvSchnitt?, hebel: JahrePaar?, bilanz: Quartale?, segment: Segmente?, f: Format): List<Einsicht> =
+        listOfNotNull(situationOf(lage, f), priceEarningsOrNull(kgv, f), leverageOf(hebel, f), balanceOf(bilanz, f), segmentInsight(segment, f)).take(MAX_SAETZE)
 }

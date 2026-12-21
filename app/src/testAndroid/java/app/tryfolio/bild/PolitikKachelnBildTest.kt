@@ -14,15 +14,15 @@ import org.junit.Test
 class PolitikKachelnBildTest : BildTestBasis() {
 
     @Test
-    fun kachelnUndVermoegenZugeklappt() {
-        aufnehmen("politik_kacheln") { Szenen.Politik() }
+    fun tilesAndNetWorthCollapsed() {
+        capture("politik_kacheln") { Szenen.Politik() }
     }
 
     @Test
-    fun vermoegenAufgeklappt() {
-        aufnehmen(
+    fun netWorthExpanded() {
+        capture(
             "politik_vermoegen_auf",
-            nachher = { compose.onAllNodesWithText(S.vmTitel(Szenen.vermoegen.j)).onFirst().performClick() },
+            nachher = { compose.onAllNodesWithText(S.vmTitle(Szenen.vermoegen.j)).onFirst().performClick() },
         ) { Szenen.Politik() }
     }
 }

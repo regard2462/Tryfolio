@@ -12,9 +12,9 @@ import app.tryfolio.ui.BtPosten
 import app.tryfolio.ui.BtReihe
 import app.tryfolio.ui.PortfolioTool
 import app.tryfolio.ui.WERKZEUG_GRUPPEN
-import app.tryfolio.ui.btRaster
-import app.tryfolio.ui.btRechnen
-import app.tryfolio.ui.werkzeugFormen
+import app.tryfolio.ui.btDateGrid
+import app.tryfolio.ui.btCompute
+import app.tryfolio.ui.toolShapes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -32,44 +32,44 @@ class Fassung078BacktestTest {
     private fun ms(iso: String) = LocalDate.parse(iso).toEpochDay() * tag
 
     // One price per calendar day from von to bis (inclusive); kurs receives the number of days since von.
-    private fun reihe(von: String, bis: String, kurs: (Int) -> Double): List<Pair<Long, Double>> {
+    private fun seriesOf(von: String, bis: String, kurs: (Int) -> Double): List<Pair<Long, Double>> {
         val a = LocalDate.parse(von).toEpochDay()
         val b = LocalDate.parse(bis).toEpochDay()
         return (a..b).map { d -> d * tag to kurs((d - a).toInt()) }
     }
 
-    private fun wachstum(proJahr: Double): (Int) -> Double = { i -> 100.0 * (1 + proJahr).pow(i / 365.25) }
+    private fun growthOf(proJahr: Double): (Int) -> Double = { i -> 100.0 * (1 + proJahr).pow(i / 365.25) }
 
     @Test
-    fun kalenderStimmtMitDerLaufzeitUeberein() {
+    fun calendarMatchesDuration() {
         var d = LocalDate.of(1899, 12, 25).toEpochDay()
         val ende = LocalDate.of(2101, 1, 5).toEpochDay()
         while (d <= ende) {
             val l = LocalDate.ofEpochDay(d)
-            assertEquals(Triple(l.year, l.monthValue, l.dayOfMonth), pb.datum(d))
-            assertEquals(d, pb.tagVon(l.year, l.monthValue, l.dayOfMonth))
-            assertEquals(l.lengthOfMonth(), pb.monatsLaenge(l.year, l.monthValue))
+            assertEquals(Triple(l.year, l.monthValue, l.dayOfMonth), pb.dateOf(d))
+            assertEquals(d, pb.dayFrom(l.year, l.monthValue, l.dayOfMonth))
+            assertEquals(l.lengthOfMonth(), pb.monthLength(l.year, l.monthValue))
             d += 3
         }
         val start = LocalDate.of(2024, 1, 31).toEpochDay()
-        assertEquals(0, pb.monateSeit(start, LocalDate.of(2024, 2, 28).toEpochDay()))
+        assertEquals(0, pb.monthsSince(start, LocalDate.of(2024, 2, 28).toEpochDay()))
         // In a shorter month the month is complete on its last day
-        assertEquals(1, pb.monateSeit(start, LocalDate.of(2024, 2, 29).toEpochDay()))
-        assertEquals(12, pb.monateSeit(start, LocalDate.of(2025, 1, 31).toEpochDay()))
-        assertEquals(11, pb.monateSeit(start, LocalDate.of(2025, 1, 30).toEpochDay()))
+        assertEquals(1, pb.monthsSince(start, LocalDate.of(2024, 2, 29).toEpochDay()))
+        assertEquals(12, pb.monthsSince(start, LocalDate.of(2025, 1, 31).toEpochDay()))
+        assertEquals(11, pb.monthsSince(start, LocalDate.of(2025, 1, 30).toEpochDay()))
     }
 
     @Test
-    fun einWertOhneKostenFolgtDemKurs() {
-        val a = reihe("2020-01-01", "2023-01-01", wachstum(0.10))
-        val e = pb.rechnen(pb.Eingabe(listOf(a), listOf(1.0), pb.Regel(pb.Takt.JAEHRLICH)))!!
+    fun singleAssetWithoutCostsFollowsPrice() {
+        val a = seriesOf("2020-01-01", "2023-01-01", growthOf(0.10))
+        val e = pb.calculateIt(pb.Eingabe(listOf(a), listOf(1.0), pb.Regel(pb.Takt.JAEHRLICH)))!!
         assertEquals(a.size, e.verlauf.size)
         assertEquals(10_000.0 * a.last().second / a.first().second, e.endwert, 1e-6)
         assertEquals(a.last().second / a.first().second, e.index.last().second, 1e-9)
         assertEquals(1.0, e.index.first().second, 0.0)
         assertEquals(0, e.umschichtungen)
         assertEquals(0.0, e.kosten, 0.0)
-        val k = pb.kennzahlen(e)
+        val k = pb.metricsFor(e)
         assertEquals(0.10, k.zeitgewichtet!!, 1e-4)
         assertEquals(0.10, k.geldgewichtet!!, 1e-3)
         assertEquals(0.0, k.rueckgang!!.tiefe, 0.0)
@@ -77,19 +77,19 @@ class Fassung078BacktestTest {
     }
 
     @Test
-    fun umschichtenNachTaktUndBand() {
-        val a = reihe("2020-01-01", "2023-01-01") { i -> 100.0 + i * 0.1 }
-        val b = reihe("2020-01-01", "2023-01-01") { 50.0 }
-        fun lauf(r: pb.Regel) = pb.rechnen(pb.Eingabe(listOf(a, b), listOf(1.0, 1.0), r))!!
-        val nie = lauf(pb.Regel(pb.Takt.NIE))
+    fun rebalanceByIntervalAndBand() {
+        val a = seriesOf("2020-01-01", "2023-01-01") { i -> 100.0 + i * 0.1 }
+        val b = seriesOf("2020-01-01", "2023-01-01") { 50.0 }
+        fun runOnce(r: pb.Regel) = pb.calculateIt(pb.Eingabe(listOf(a, b), listOf(1.0, 1.0), r))!!
+        val nie = runOnce(pb.Regel(pb.Takt.NIE))
         assertEquals(0, nie.umschichtungen)
         // Without rebalancing: one half grows with A, the other stays
         assertEquals(5_000.0 * a.last().second / 100.0 + 5_000.0, nie.endwert, 1e-6)
-        assertEquals(3, lauf(pb.Regel(pb.Takt.JAEHRLICH)).umschichtungen)
-        assertEquals(6, lauf(pb.Regel(pb.Takt.HALBJAEHRLICH)).umschichtungen)
-        assertEquals(12, lauf(pb.Regel(pb.Takt.QUARTAL)).umschichtungen)
-        assertEquals(36, lauf(pb.Regel(pb.Takt.MONATLICH)).umschichtungen)
-        val jahr = lauf(pb.Regel(pb.Takt.JAEHRLICH))
+        assertEquals(3, runOnce(pb.Regel(pb.Takt.JAEHRLICH)).umschichtungen)
+        assertEquals(6, runOnce(pb.Regel(pb.Takt.HALBJAEHRLICH)).umschichtungen)
+        assertEquals(12, runOnce(pb.Regel(pb.Takt.QUARTAL)).umschichtungen)
+        assertEquals(36, runOnce(pb.Regel(pb.Takt.MONATLICH)).umschichtungen)
+        val jahr = runOnce(pb.Regel(pb.Takt.JAEHRLICH))
         // Rebalancing takes weight away from the rising security: lower final value than without
         assertTrue(jahr.endwert < nie.endwert)
         // Each rebalancing sells A and buys B for the same amount
@@ -99,23 +99,23 @@ class Fassung078BacktestTest {
             assertTrue(g.first { it.wert == 0 }.betrag < 0)
         }
         // Band of 5 points: A has to grow from 50 to over 55 %
-        val band = lauf(pb.Regel(pb.Takt.NIE, 0.05))
+        val band = runOnce(pb.Regel(pb.Takt.NIE, 0.05))
         assertTrue(band.umschichtungen in 1..3)
         val erste = band.geschaefte.first { it.umschichtung }
         val kursA = a.first { it.first == erste.t }.second
         assertTrue(kursA / 100.0 / (kursA / 100.0 + 1.0) > 0.55)
         // A wide band never triggers
-        assertEquals(0, lauf(pb.Regel(pb.Takt.JAEHRLICH, 0.40)).umschichtungen)
+        assertEquals(0, runOnce(pb.Regel(pb.Takt.JAEHRLICH, 0.40)).umschichtungen)
         // Small building blocks have a narrower band, like the fixed threshold at 10 points
-        assertEquals(Umschichtschwelle.schwelle(0.10), pb.erlaubt(0.10, Umschichtschwelle.PUNKTE), 1e-12)
-        assertEquals(Umschichtschwelle.schwelle(0.50), pb.erlaubt(0.50, Umschichtschwelle.PUNKTE), 1e-12)
-        assertEquals(0.02, pb.erlaubt(0.50, 0.02), 1e-12)
+        assertEquals(Umschichtschwelle.quantileThreshold(0.10), pb.allowed(0.10, Umschichtschwelle.PUNKTE), 1e-12)
+        assertEquals(Umschichtschwelle.quantileThreshold(0.50), pb.allowed(0.50, Umschichtschwelle.PUNKTE), 1e-12)
+        assertEquals(0.02, pb.allowed(0.50, 0.02), 1e-12)
     }
 
     @Test
-    fun kostenGehenVomWertUndVomIndexAb() {
-        val flach = reihe("2022-01-01", "2023-01-01") { 20.0 }
-        val e = pb.rechnen(pb.Eingabe(listOf(flach, flach), listOf(50.0, 50.0), pb.Regel(pb.Takt.NIE), kosten = pb.Kosten(20.0, 1.0)))!!
+    fun costsAreDeductedFromValueAndIndex() {
+        val flach = seriesOf("2022-01-01", "2023-01-01") { 20.0 }
+        val e = pb.calculateIt(pb.Eingabe(listOf(flach, flach), listOf(50.0, 50.0), pb.Regel(pb.Takt.NIE), kosten = pb.Kosten(20.0, 1.0)))!!
         // Per purchase 0.1 % half spread and 1 euro
         assertEquals(12.0, e.kosten, 1e-9)
         assertEquals(9_988.0, e.endwert, 1e-6)
@@ -125,20 +125,20 @@ class Fassung078BacktestTest {
     }
 
     @Test
-    fun sparrateUndEntnahme() {
+    fun savingsRateAndWithdrawal() {
         val von = ms("2020-01-31")
         val bis = ms("2021-01-31")
-        val raten = pb.sparrate(von, bis, 100.0)
+        val raten = pb.savingsContributions(von, bis, 100.0)
         assertEquals(12, raten.size)
         // In February on the last day, then again on the 31st or month end
         assertEquals(ms("2020-02-29"), raten[0].t)
         assertEquals(ms("2020-03-31"), raten[1].t)
         assertEquals(ms("2020-04-30"), raten[2].t)
         assertEquals(ms("2021-01-31"), raten.last().t)
-        assertTrue(pb.sparrate(von, bis, 0.0).isEmpty())
+        assertTrue(pb.savingsContributions(von, bis, 0.0).isEmpty())
 
-        val flach = reihe("2020-01-31", "2021-01-31") { 10.0 }
-        val e = pb.rechnen(pb.Eingabe(listOf(flach), listOf(1.0), pb.Regel(pb.Takt.NIE), start = 1_000.0, zahlungen = raten))!!
+        val flach = seriesOf("2020-01-31", "2021-01-31") { 10.0 }
+        val e = pb.calculateIt(pb.Eingabe(listOf(flach), listOf(1.0), pb.Regel(pb.Takt.NIE), start = 1_000.0, zahlungen = raten))!!
         assertEquals(2_200.0, e.endwert, 1e-6)
         assertEquals(2_200.0, e.eingezahlt, 1e-9)
         // Deposits do not change the index
@@ -146,70 +146,70 @@ class Fassung078BacktestTest {
         assertEquals(13, e.zahlungen.size)
 
         // Growing security: time-weighted and money-weighted return both equal the growth of the security
-        val w = reihe("2020-01-31", "2023-01-31", wachstum(0.08))
-        val s = pb.rechnen(pb.Eingabe(listOf(w), listOf(1.0), pb.Regel(pb.Takt.NIE), start = 1_000.0, zahlungen = pb.sparrate(von, ms("2023-01-31"), 100.0)))!!
-        val k = pb.kennzahlen(s)
+        val w = seriesOf("2020-01-31", "2023-01-31", growthOf(0.08))
+        val s = pb.calculateIt(pb.Eingabe(listOf(w), listOf(1.0), pb.Regel(pb.Takt.NIE), start = 1_000.0, zahlungen = pb.savingsContributions(von, ms("2023-01-31"), 100.0)))!!
+        val k = pb.metricsFor(s)
         assertEquals(0.08, k.zeitgewichtet!!, 1e-3)
         assertEquals(0.08, k.geldgewichtet!!, 2e-3)
         assertEquals(1_000.0 + 36 * 100.0, k.eingezahlt, 1e-9)
 
         // Withdrawal: proportionally from the portfolio, at most everything
-        val raus = pb.rechnen(pb.Eingabe(listOf(flach), listOf(1.0), pb.Regel(pb.Takt.NIE), start = 1_000.0, zahlungen = listOf(pb.Zahlung(ms("2020-06-01"), -400.0))))!!
+        val raus = pb.calculateIt(pb.Eingabe(listOf(flach), listOf(1.0), pb.Regel(pb.Takt.NIE), start = 1_000.0, zahlungen = listOf(pb.Zahlung(ms("2020-06-01"), -400.0))))!!
         assertEquals(600.0, raus.endwert, 1e-6)
         assertEquals(1.0, raus.index.last().second, 1e-12)
     }
 
     @Test
-    fun gemeinsamerZeitraumUndGrenzen() {
-        val a = reihe("2015-01-01", "2023-01-01", wachstum(0.05))
-        val b = reihe("2018-06-01", "2022-12-29", wachstum(0.02))
-        val z = pb.zeitraum(listOf(a, b))!!
+    fun commonPeriodAndLimits() {
+        val a = seriesOf("2015-01-01", "2023-01-01", growthOf(0.05))
+        val b = seriesOf("2018-06-01", "2022-12-29", growthOf(0.02))
+        val z = pb.periodFor(listOf(a, b))!!
         assertEquals(ms("2018-06-01"), z.first)
         // B ends three days earlier and counts as ongoing
         assertEquals(ms("2023-01-01"), z.second)
-        val alt = reihe("2015-01-01", "2020-01-01", wachstum(0.02))
-        assertEquals(ms("2020-01-01"), pb.zeitraum(listOf(a, alt))!!.second)
-        assertNull(pb.zeitraum(listOf(a, emptyList())))
-        val e = pb.rechnen(pb.Eingabe(listOf(a, b), listOf(60.0, 40.0), von = ms("2020-01-01"), bis = ms("2021-01-01")))!!
+        val alt = seriesOf("2015-01-01", "2020-01-01", growthOf(0.02))
+        assertEquals(ms("2020-01-01"), pb.periodFor(listOf(a, alt))!!.second)
+        assertNull(pb.periodFor(listOf(a, emptyList())))
+        val e = pb.calculateIt(pb.Eingabe(listOf(a, b), listOf(60.0, 40.0), von = ms("2020-01-01"), bis = ms("2021-01-01")))!!
         assertEquals(ms("2020-01-01"), e.verlauf.first().first)
         assertEquals(ms("2021-01-01"), e.verlauf.last().first)
         // Securities without weight do not limit the period
-        val nurA = pb.rechnen(pb.Eingabe(listOf(a, b), listOf(1.0, 0.0)))!!
+        val nurA = pb.calculateIt(pb.Eingabe(listOf(a, b), listOf(1.0, 0.0)))!!
         assertEquals(ms("2015-01-01"), nurA.verlauf.first().first)
-        assertNull(pb.rechnen(pb.Eingabe(listOf(a), listOf(1.0, 1.0))))
-        assertNull(pb.rechnen(pb.Eingabe(listOf(a), listOf(0.0))))
-        assertNull(pb.rechnen(pb.Eingabe(listOf(a, reihe("2024-01-01", "2024-06-01") { 1.0 }), listOf(1.0, 1.0))))
+        assertNull(pb.calculateIt(pb.Eingabe(listOf(a), listOf(1.0, 1.0))))
+        assertNull(pb.calculateIt(pb.Eingabe(listOf(a), listOf(0.0))))
+        assertNull(pb.calculateIt(pb.Eingabe(listOf(a, seriesOf("2024-01-01", "2024-06-01") { 1.0 }), listOf(1.0, 1.0))))
         // Gaps: the last price carries forward
         val luecke = listOf(ms("2020-01-01") to 10.0, ms("2020-01-10") to 20.0)
-        val voll = reihe("2020-01-01", "2020-01-10") { 5.0 }
-        val l = pb.rechnen(pb.Eingabe(listOf(luecke, voll), listOf(1.0, 1.0), pb.Regel(pb.Takt.NIE)))!!
+        val voll = seriesOf("2020-01-01", "2020-01-10") { 5.0 }
+        val l = pb.calculateIt(pb.Eingabe(listOf(luecke, voll), listOf(1.0, 1.0), pb.Regel(pb.Takt.NIE)))!!
         assertEquals(10, l.verlauf.size)
         assertEquals(10_000.0, l.verlauf[8].second, 1e-6)
         assertEquals(15_000.0, l.endwert, 1e-6)
     }
 
     @Test
-    fun rueckgangMitDauer() {
+    fun drawdownWithDuration() {
         val t = { i: Int -> i * 10 * tag }
         val erholt = listOf(t(0) to 100.0, t(1) to 120.0, t(2) to 90.0, t(3) to 100.0, t(4) to 130.0, t(5) to 125.0)
-        val r = pb.rueckgang(erholt)!!
+        val r = pb.declineOf(erholt)!!
         assertEquals(-0.25, r.tiefe, 1e-12)
         assertEquals(t(1), r.von)
         assertEquals(t(2), r.tief)
         assertEquals(t(4), r.bis)
         assertEquals(30L, r.tage)
-        val offen = pb.rueckgang(erholt.take(4))!!
+        val offen = pb.declineOf(erholt.take(4))!!
         assertNull(offen.bis)
         assertEquals(20L, offen.tage)
-        assertEquals(listOf(0.0, 0.0, -0.25), pb.rueckgangReihe(erholt).take(3).map { it.second })
-        assertEquals(0.0, pb.rueckgang(listOf(t(0) to 1.0, t(1) to 2.0))!!.tiefe, 0.0)
+        assertEquals(listOf(0.0, 0.0, -0.25), pb.drawdownSeries(erholt).take(3).map { it.second })
+        assertEquals(0.0, pb.declineOf(listOf(t(0) to 1.0, t(1) to 2.0))!!.tiefe, 0.0)
     }
 
     @Test
-    fun haltedauernNurMitGenugFenstern() {
+    fun holdingPeriodsOnlyWithEnoughWindows() {
         // Seven years of a steady 6 % a year: every holding period yields 6 %, ten years do not fit in
-        val gleich = reihe("2016-01-01", "2023-01-01", wachstum(0.06))
-        val h = pb.haltedauern(gleich)
+        val gleich = seriesOf("2016-01-01", "2023-01-01", growthOf(0.06))
+        val h = pb.holdingPeriods(gleich)
         assertEquals(listOf(1, 3, 5), h.map { it.jahre })
         h.forEach {
             assertEquals(0.06, it.median, 1e-4)
@@ -219,11 +219,11 @@ class Fassung078BacktestTest {
             assertTrue(it.fenster >= pb.MIN_FENSTER)
         }
         // Five and a half years: for a five-year holding period too few start points remain
-        assertEquals(listOf(1, 3), pb.haltedauern(reihe("2017-07-01", "2023-01-01", wachstum(0.06))).map { it.jahre })
-        assertTrue(pb.haltedauern(reihe("2022-06-01", "2023-01-01", wachstum(0.06))).isEmpty())
+        assertEquals(listOf(1, 3), pb.holdingPeriods(seriesOf("2017-07-01", "2023-01-01", growthOf(0.06))).map { it.jahre })
+        assertTrue(pb.holdingPeriods(seriesOf("2022-06-01", "2023-01-01", growthOf(0.06))).isEmpty())
         // First one year of minus 20 %, then two years up: some of the one-year windows end in a loss
-        val knick = reihe("2020-01-01", "2023-01-01") { i -> if (i <= 365) 100.0 - 20.0 * i / 365 else 80.0 + 60.0 * (i - 365) / 731 }
-        val ein = pb.haltedauer(knick, 1)!!
+        val knick = seriesOf("2020-01-01", "2023-01-01") { i -> if (i <= 365) 100.0 - 20.0 * i / 365 else 80.0 + 60.0 * (i - 365) / 731 }
+        val ein = pb.holdingPeriodStats(knick, 1)!!
         assertTrue(ein.verlust > 0.1 && ein.verlust < 0.5)
         assertTrue(ein.min < 0 && ein.max > 0)
         assertTrue(ein.min <= ein.q1 && ein.q1 <= ein.median && ein.median <= ein.q3 && ein.q3 <= ein.max)
@@ -231,24 +231,24 @@ class Fassung078BacktestTest {
     }
 
     @Test
-    fun realTeiltDurchDiePreissteigerung() {
-        val a = reihe("2020-01-01", "2022-01-01", wachstum(0.10))
-        val e = pb.rechnen(pb.Eingabe(listOf(a), listOf(1.0), pb.Regel(pb.Takt.NIE), zahlungen = listOf(pb.Zahlung(ms("2021-01-01"), 1_000.0))))!!
+    fun realDividesByInflation() {
+        val a = seriesOf("2020-01-01", "2022-01-01", growthOf(0.10))
+        val e = pb.calculateIt(pb.Eingabe(listOf(a), listOf(1.0), pb.Regel(pb.Takt.NIE), zahlungen = listOf(pb.Zahlung(ms("2021-01-01"), 1_000.0))))!!
         val a0 = ms("2020-01-01")
         // Prices rise steadily by 10 % a year like the security
-        val real = pb.real(e) { t -> 1.10.pow((t - a0) / (365.25 * tag)) }!!
+        val real = pb.realValue(e) { t -> 1.10.pow((t - a0) / (365.25 * tag)) }!!
         assertEquals(1.0, real.index.last().second, 1e-9)
-        assertEquals(0.0, pb.kennzahlen(real).zeitgewichtet!!, 1e-9)
+        assertEquals(0.0, pb.metricsFor(real).zeitgewichtet!!, 1e-9)
         assertTrue(real.endwert < e.endwert)
         assertTrue(real.zahlungen[1].betrag < 1_000.0)
-        assertNull(pb.real(e) { t -> if (t > a0) 1.0 else null })
+        assertNull(pb.realValue(e) { t -> if (t > a0) 1.0 else null })
     }
 
     @Test
-    fun regelVergleichNebeneinander() {
-        val a = reihe("2019-01-01", "2023-01-01", wachstum(0.12))
-        val b = reihe("2019-01-01", "2023-01-01", wachstum(0.01))
-        val v = pb.regelVergleich(pb.Eingabe(listOf(a, b), listOf(1.0, 1.0), kosten = pb.Kosten(20.0, 1.0)), 0.05)
+    fun ruleComparisonSideBySide() {
+        val a = seriesOf("2019-01-01", "2023-01-01", growthOf(0.12))
+        val b = seriesOf("2019-01-01", "2023-01-01", growthOf(0.01))
+        val v = pb.compareRules(pb.Eingabe(listOf(a, b), listOf(1.0, 1.0), kosten = pb.Kosten(20.0, 1.0)), 0.05)
         assertEquals(4, v.size)
         assertEquals(listOf(pb.Takt.NIE, pb.Takt.JAEHRLICH, pb.Takt.QUARTAL, pb.Takt.JAEHRLICH), v.map { it.first.takt })
         assertEquals(0.05, v[3].first.band!!, 0.0)
@@ -257,20 +257,20 @@ class Fassung078BacktestTest {
         assertTrue(v[2].second.kosten > v[1].second.kosten && v[1].second.kosten > v[0].second.kosten)
     }
 
-    private fun kerzen(r: List<Pair<Long, Double>>) = r.map { Candle(it.first, it.second, it.second, it.second, it.second) }
+    private fun candlesFor(r: List<Pair<Long, Double>>) = r.map { Candle(it.first, it.second, it.second, it.second, it.second) }
 
     @Test
-    fun musterdepotsMitJaehrlicherUmschichtungUndRangliste() {
-        assertNotNull(Strategien.finde("dreifonds"))
-        assertNotNull(Strategien.finde("siebzigdreissig"))
-        assertNotNull(Strategien.finde("klassisch"))
-        assertNotNull(Strategien.finde("butterfly"))
+    fun modelPortfoliosWithYearlyRebalanceAndRanking() {
+        assertNotNull(Strategien.findMatch("dreifonds"))
+        assertNotNull(Strategien.findMatch("siebzigdreissig"))
+        assertNotNull(Strategien.findMatch("klassisch"))
+        assertNotNull(Strategien.findMatch("butterfly"))
         // Model portfolio: back to the shares annually, so less than without rebalancing when one part runs away
-        val a = reihe("2019-01-01", "2023-01-01", wachstum(0.20))
-        val b = reihe("2019-01-01", "2023-01-01") { 100.0 }
-        val k = Strategien.kennzahlen(mapOf("A" to kerzen(a), "B" to kerzen(b)), listOf("A" to 0.5, "B" to 0.5), ms("2023-01-01"))!!
-        val nie = pb.rechnen(pb.Eingabe(listOf(a, b), listOf(1.0, 1.0), pb.Regel(pb.Takt.NIE)))!!
-        val jahr = pb.rechnen(pb.Eingabe(listOf(a, b), listOf(1.0, 1.0), pb.Regel(pb.Takt.JAEHRLICH)))!!
+        val a = seriesOf("2019-01-01", "2023-01-01", growthOf(0.20))
+        val b = seriesOf("2019-01-01", "2023-01-01") { 100.0 }
+        val k = Strategien.metricsFor(mapOf("A" to candlesFor(a), "B" to candlesFor(b)), listOf("A" to 0.5, "B" to 0.5), ms("2023-01-01"))!!
+        val nie = pb.calculateIt(pb.Eingabe(listOf(a, b), listOf(1.0, 1.0), pb.Regel(pb.Takt.NIE)))!!
+        val jahr = pb.calculateIt(pb.Eingabe(listOf(a, b), listOf(1.0, 1.0), pb.Regel(pb.Takt.JAEHRLICH)))!!
         assertEquals(jahr.index.last().second - 1, k.gesamt, 1e-9)
         assertTrue(k.gesamt < nie.index.last().second - 1)
         assertEquals(listOf(2019, 2020, 2021, 2022, 2023), k.jahre.map { it.first })
@@ -282,44 +282,44 @@ class Fassung078BacktestTest {
         val reihen = symbole.mapIndexed { i, s ->
             // A different growth and its own wave per security; the last security has only two years of prices
             val von = if (i == symbole.lastIndex) "2021-01-01" else "2012-06-01"
-            s to kerzen(reihe(von, "2023-01-01") { n -> 100.0 * (1 + 0.01 * (i + 1)).pow(n / 365.25) * (1 + 0.01 * (1 + i % 4) * kotlin.math.sin(n / 9.0)) })
+            s to candlesFor(seriesOf(von, "2023-01-01") { n -> 100.0 * (1 + 0.01 * (i + 1)).pow(n / 365.25) * (1 + 0.01 * (1 + i % 4) * kotlin.math.sin(n / 9.0)) })
         }.toMap()
-        val liste = Strategien.rangliste(reihen, jetzt, 5, 0.02)
+        val liste = Strategien.rankingOf(reihen, jetzt, 5, 0.02)
         assertEquals(Strategien.alle.map { it.id }, liste.map { it.id })
         val kurzes = Strategien.alle.filter { s -> s.anteile.any { it.first == symbole.last() } }.map { it.id }
         assertTrue(kurzes.isNotEmpty())
         liste.forEach { r -> assertEquals(r.id, r.id in kurzes, r.rendite == null) }
         // One year is covered by the short security too
-        assertTrue(Strategien.rangliste(reihen, jetzt, 1, 0.02).all { it.rendite != null && it.schwankung != null && it.rueckgang != null && it.sharpe != null })
+        assertTrue(Strategien.rankingOf(reihen, jetzt, 1, 0.02).all { it.rendite != null && it.schwankung != null && it.rueckgang != null && it.sharpe != null })
         for (s in Strategien.Spalte.entries) {
             val beste = Strategien.sortiert(liste, s, true)
-            val mit = beste.filter { it.wert(s) != null }
+            val mit = beste.filter { it.valueFor(s) != null }
             assertEquals(liste.size, beste.size)
-            assertTrue(beste.drop(mit.size).all { it.wert(s) == null })
-            val werte = mit.map { it.wert(s)!! }
+            assertTrue(beste.drop(mit.size).all { it.valueFor(s) == null })
+            val werte = mit.map { it.valueFor(s)!! }
             assertEquals(if (s == Strategien.Spalte.SCHWANKUNG) werte.sorted() else werte.sortedDescending(), werte)
             assertEquals(mit.reversed().map { it.id }, Strategien.sortiert(liste, s, false).take(mit.size).map { it.id })
         }
         // Sharpe above the interest rate: smaller with a higher rate
-        val ohneZins = Strategien.rang(Strategien.finde("welt")!!, reihen, jetzt, 5, 0.0)!!
-        val mitZins = Strategien.rang(Strategien.finde("welt")!!, reihen, jetzt, 5, 0.03)!!
+        val ohneZins = Strategien.rankOf(Strategien.findMatch("welt")!!, reihen, jetzt, 5, 0.0)!!
+        val mitZins = Strategien.rankOf(Strategien.findMatch("welt")!!, reihen, jetzt, 5, 0.03)!!
         assertTrue(mitZins.sharpe!! < ohneZins.sharpe!!)
         assertEquals(ohneZins.rendite!!, mitZins.rendite!!, 0.0)
     }
 
     @Test
-    fun werkzeugRechnetMischungenGegenDenIndex() {
+    fun toolComputesMixesAgainstIndex() {
         val reihen = mapOf(
-            "A" to BtReihe(reihe("2014-01-01", "2023-01-01", wachstum(0.08)), true),
-            "B" to BtReihe(reihe("2016-03-01", "2023-01-01", wachstum(0.02)), false),
-            "IDX" to BtReihe(reihe("2010-01-01", "2023-01-01", wachstum(0.06)), true),
+            "A" to BtReihe(seriesOf("2014-01-01", "2023-01-01", growthOf(0.08)), true),
+            "B" to BtReihe(seriesOf("2016-03-01", "2023-01-01", growthOf(0.02)), false),
+            "IDX" to BtReihe(seriesOf("2010-01-01", "2023-01-01", growthOf(0.06)), true),
         )
-        fun eingabe(jahre: Int, sparrate: Double = 0.0, mischungen: List<BtMischung> = listOf(
+        fun inputFor(jahre: Int, sparrate: Double = 0.0, mischungen: List<BtMischung> = listOf(
             BtMischung("", listOf(BtPosten("A", "Wert A", 60.0), BtPosten("B", "Wert B", 40.0))),
             BtMischung("", listOf(BtPosten("A", "Wert A", 100.0), BtPosten("B", "Wert B", 0.0))),
             BtMischung("", listOf(BtPosten("C", "Wert C", 100.0))),
         )) = BtEingabe(mischungen, pb.Regel(pb.Takt.JAEHRLICH), 0.05, 10_000.0, sparrate, false, "IDX", jahre, pb.Kosten(20.0, 1.0), 0.02, 0)
-        val e = btRechnen(eingabe(0), reihen, "IDX", null, 0L)
+        val e = btCompute(inputFor(0), reihen, "IDX", null, 0L)
         // Longest common period of all usable securities: B limits it
         assertEquals(ms("2016-03-01"), e.von)
         assertEquals(ms("2023-01-01"), e.bis)
@@ -339,49 +339,49 @@ class Fassung078BacktestTest {
         // never, annually, semi-annually, quarterly, monthly and band
         assertEquals(6, e.regeln.size)
         // Timeline: three years
-        val drei = btRechnen(eingabe(3), reihen, "IDX", null, 0L)
+        val drei = btCompute(inputFor(3), reihen, "IDX", null, 0L)
         assertEquals(3.0, (drei.bis - drei.von) / (365.25 * tag), 0.01)
         assertEquals(e.jahreDa, drei.jahreDa, 1e-9)
         // Savings rate: the amount paid in grows, the index gets the same cash flows
-        val spar = btRechnen(eingabe(3, 200.0), reihen, "IDX", null, 0L)
+        val spar = btCompute(inputFor(3, 200.0), reihen, "IDX", null, 0L)
         assertEquals(10_000.0 + 36 * 200.0, spar.laeufe[0].kennzahlen!!.eingezahlt, 1e-6)
         assertEquals(spar.laeufe[0].kennzahlen!!.eingezahlt, spar.index!!.kennzahlen!!.eingezahlt, 1e-6)
         // A mix with one security has no rule comparison
-        assertTrue(btRechnen(eingabe(0, mischungen = listOf(BtMischung("", listOf(BtPosten("A", "Wert A", 100.0))))), reihen, "IDX", null, 0L).regeln.isEmpty())
+        assertTrue(btCompute(inputFor(0, mischungen = listOf(BtMischung("", listOf(BtPosten("A", "Wert A", 100.0))))), reihen, "IDX", null, 0L).regeln.isEmpty())
         // Without a usable mix no period
-        val leer = btRechnen(eingabe(0, mischungen = listOf(BtMischung("", emptyList()))), reihen, "IDX", null, 0L)
+        val leer = btCompute(inputFor(0, mischungen = listOf(BtMischung("", emptyList()))), reihen, "IDX", null, 0L)
         assertEquals(0L, leer.bis)
         assertNotNull(leer.laeufe[0].fehler)
 
         // Real: the period starts at the earliest with the price index
         val monate = (2018..2023).flatMap { j -> (1..12).map { m -> Kaufkraft.Monat("$j-${m.toString().padStart(2, '0')}", 100.0 + (j - 2018) * 2.0 + m / 6.0) } }
-        val real = btRechnen(eingabe(0).copy(real = true), reihen, "IDX", Kaufkraft.Index(monate), ms("2018-01-01"))
+        val real = btCompute(inputFor(0).copy(real = true), reihen, "IDX", Kaufkraft.Index(monate), ms("2018-01-01"))
         assertEquals(ms("2018-01-01"), real.von)
-        val nominal = btRechnen(eingabe(0).copy(mischungen = eingabe(0).mischungen.take(1)), reihen.mapValues { (_, r) -> BtReihe(r.kurse.filter { it.first >= ms("2018-01-01") }, r.mitDividenden) }, "IDX", null, 0L)
+        val nominal = btCompute(inputFor(0).copy(mischungen = inputFor(0).mischungen.take(1)), reihen.mapValues { (_, r) -> BtReihe(r.kurse.filter { it.first >= ms("2018-01-01") }, r.mitDividenden) }, "IDX", null, 0L)
         assertTrue(real.laeufe[0].kennzahlen!!.endwert < nominal.laeufe[0].kennzahlen!!.endwert)
         assertEquals(nominal.laeufe[0].kennzahlen!!.sharpe!!, real.laeufe[0].kennzahlen!!.sharpe!!, 1e-9)
 
-        assertEquals(listOf(1.0, 1.0, 2.0, 3.0, 3.0), btRaster(listOf(0L to 1.0, 50L to 2.0, 75L to 3.0), 0L, 100L, 5))
+        assertEquals(listOf(1.0, 1.0, 2.0, 3.0, 3.0), btDateGrid(listOf(0L to 1.0, 50L to 2.0, 75L to 3.0), 0L, 100L, 5))
     }
 
     @Test
-    fun texteInBeidenSprachenUndPlatzInDerListe() {
-        assertEquals(BacktestTexte.schluessel(true), BacktestTexte.schluessel(false))
-        for (de in listOf(true, false)) for (k in BacktestTexte.schluessel(de)) {
+    fun textsInBothLanguagesAndPlaceInList() {
+        assertEquals(BacktestTexte.keyOf(true), BacktestTexte.keyOf(false))
+        for (de in listOf(true, false)) for (k in BacktestTexte.keyOf(de)) {
             val t = BacktestTexte.text(de, k)
             assertTrue(k, t.isNotBlank())
             assertFalse(k, t.contains('?') || t.contains('–') || t.contains('—') || t.contains('…'))
             // Same placeholders in both languages
             assertEquals(k, Regex("\\{\\d}").findAll(BacktestTexte.text(true, k)).map { it.value }.toSet(), Regex("\\{\\d}").findAll(BacktestTexte.text(false, k)).map { it.value }.toSet())
         }
-        for (t in pb.Takt.entries) assertTrue(t.name, "takt." + t.name in BacktestTexte.schluessel(true))
-        for (s in Strategien.Spalte.entries) assertTrue(s.name, "rang." + s.name in BacktestTexte.schluessel(true))
+        for (t in pb.Takt.entries) assertTrue(t.name, "takt." + t.name in BacktestTexte.keyOf(true))
+        for (s in Strategien.Spalte.entries) assertTrue(s.name, "rang." + s.name in BacktestTexte.keyOf(true))
         assertEquals("Mischung 2", BacktestTexte.text(true, "mischung", listOf("2")))
         assertEquals("+6.1% p.a.", BacktestTexte.text(false, "pa", listOf("+6.1%")))
 
         val name = PortfolioTool.BACKTEST.name
         assertEquals(1, WERKZEUG_GRUPPEN.count { g -> g.second.any { name in it.werkzeuge } })
-        assertTrue(werkzeugFormen(name).isNotEmpty())
+        assertTrue(toolShapes(name).isNotEmpty())
         assertEquals("Portfolio-Backtest", De.ptTitle(name))
         assertEquals("Portfolio backtest", En.ptTitle(name))
         for (s in listOf(De, En)) {

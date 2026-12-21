@@ -23,7 +23,7 @@ object SecTakt {
 
         // Waiting time in milliseconds until the fetch starts (0: immediately), PAUSIERT or VOLL. The slot is thereby taken.
         @Synchronized
-        fun reservieren(jetzt: Long): Long {
+        fun reserveSlot(jetzt: Long): Long {
             if (jetzt < pauseBis) return PAUSIERT
             val start = maxOf(jetzt, naechster)
             if (start - jetzt > maxWartenMs) return VOLL
@@ -33,23 +33,23 @@ object SecTakt {
 
         // The SEC has refused: all fetches rest until now + dauerMs; the queue of waiting fetches then starts anew.
         @Synchronized
-        fun ablehnung(jetzt: Long, dauerMs: Long = PAUSE_MS) {
+        fun rejectionOf(jetzt: Long, dauerMs: Long = PAUSE_MS) {
             pauseBis = maxOf(pauseBis, jetzt + dauerMs)
             naechster = 0L
         }
 
         @Synchronized
-        fun pauseBis(): Long = pauseBis
+        fun currentPauseEnd(): Long = pauseBis
 
         @Synchronized
-        fun zuruecksetzen() { naechster = 0L; pauseBis = 0L }
+        fun resetState() { naechster = 0L; pauseBis = 0L }
     }
 
     val takt = Takt()
 
     // SEC response to too many fetches: 429, or 403 with a block page ("Request Rate Threshold Exceeded", "Undeclared Automated Tool").
     // A 403 without readable text counts as a block.
-    internal fun istSperre(code: Int, text: String?): Boolean {
+    internal fun isBlockResponse(code: Int, text: String?): Boolean {
         if (code == 429) return true
         if (code != 403) return false
         if (text == null) return true
@@ -61,17 +61,17 @@ object SecTakt {
     // Installed as a network interceptor: every request that really goes to the network is counted, redirects too.
     val abfang = Interceptor { chain ->
         val anfrage = chain.request()
-        if (!Browserkennung.istSec(anfrage.url.host)) return@Interceptor chain.proceed(anfrage)
-        val warten = takt.reservieren(System.currentTimeMillis())
+        if (!Browserkennung.isSecHost(anfrage.url.host)) return@Interceptor chain.proceed(anfrage)
+        val warten = takt.reserveSlot(System.currentTimeMillis())
         if (warten == PAUSIERT) throw SecPause("SEC pausiert")
         if (warten == VOLL) throw SecPause("SEC-Takt voll")
         if (warten > 0) try { Thread.sleep(warten) } catch (e: InterruptedException) { Thread.currentThread().interrupt(); throw java.io.InterruptedIOException("SEC-Takt") }
         val antwort = chain.proceed(anfrage)
         if (antwort.code == 429 || antwort.code == 403) {
             val text = runCatching { antwort.peekBody(2048).string() }.getOrNull()
-            if (istSperre(antwort.code, text)) {
+            if (isBlockResponse(antwort.code, text)) {
                 val ra = app.tryfolio.engine.Abrufgedaechtnis.retryAfterMs(antwort.header("Retry-After"))
-                takt.ablehnung(System.currentTimeMillis(), maxOf(PAUSE_MS, ra ?: 0L))
+                takt.rejectionOf(System.currentTimeMillis(), maxOf(PAUSE_MS, ra ?: 0L))
             }
         }
         antwort

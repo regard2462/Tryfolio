@@ -4,7 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import app.tryfolio.plattform.horizontalScrollMaus
+import app.tryfolio.plattform.horizontalMouseScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -69,7 +69,7 @@ fun SliderRow(
     onChange: (Float) -> Unit,
 ) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 10.dp)) {
-        ZeileMitUmbruch(Modifier.fillMaxWidth(), minAbstand = 12.dp) {
+        WrappingRow(Modifier.fillMaxWidth(), minAbstand = 12.dp) {
             Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(valueText, style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false)
         }
@@ -84,20 +84,20 @@ fun SliderRow(
 }
 
 // Slider for a money amount: range, step and display are in the display currency (100 $, not 110 $ for a
-// slider at 100 euros); storage is in euros as elsewhere in the app (Fmt.ausEingabe, Fmt.zurEingabe).
+// slider at 100 euros); storage is in euros as elsewhere in the app (Fmt.eurosFromInput, Fmt.eurosToInput).
 @Composable
-fun GeldSliderRow(label: String, euro: Float, range: ClosedFloatingPointRange<Float>, step: Float, onEuro: (Float) -> Unit) {
-    val anzeige = Fmt.zurEingabe(euro.toDouble()).toFloat().coerceIn(range.start, range.endInclusive)
-    SliderRow(label, Fmt.rund(anzeige.toDouble(), 0), anzeige, range, step) { v -> onEuro(Fmt.ausEingabe(v.toDouble()).toFloat()) }
+fun MoneySliderRow(label: String, euro: Float, range: ClosedFloatingPointRange<Float>, step: Float, onEuro: (Float) -> Unit) {
+    val anzeige = Fmt.eurosToInput(euro.toDouble()).toFloat().coerceIn(range.start, range.endInclusive)
+    SliderRow(label, Fmt.rounded(anzeige.toDouble(), 0), anzeige, range, step) { v -> onEuro(Fmt.eurosFromInput(v.toDouble()).toFloat()) }
 }
 
 // Start value of a money slider in euros: the same round number in the display currency (500 $ instead of 549 $), rounded to schritt.
-fun geldReglerStart(anzeigeWert: Double, schritt: Double = 1.0): Float =
-    Fmt.ausEingabe(app.tryfolio.engine.Runde9bLogik.aufSchritt(anzeigeWert, schritt)).toFloat()
+fun moneySliderStart(anzeigeWert: Double, schritt: Double = 1.0): Float =
+    Fmt.eurosFromInput(app.tryfolio.engine.Runde9bLogik.snapToStep(anzeigeWert, schritt)).toFloat()
 
 // Start value from a euro amount (value of the securities, sum of the savings plans): rounded to schritt in the display currency.
-fun geldReglerAusEuro(euro: Double, schritt: Double, hoechstens: Double): Float =
-    Fmt.ausEingabe(app.tryfolio.engine.Runde9bLogik.aufSchritt(Fmt.zurEingabe(euro), schritt).coerceIn(0.0, hoechstens)).toFloat()
+fun moneySliderFromEuro(euro: Double, schritt: Double, hoechstens: Double): Float =
+    Fmt.eurosFromInput(app.tryfolio.engine.Runde9bLogik.snapToStep(Fmt.eurosToInput(euro), schritt).coerceIn(0.0, hoechstens)).toFloat()
 
 // Slider like the calculators in the financial knowledge section: thin track, round knob in the text color.
 @OptIn(ExperimentalMaterial3Api::class)
@@ -126,10 +126,10 @@ fun ToolSlider(value: Float, onChange: (Float) -> Unit, range: ClosedFloatingPoi
 
 // Period in a tool, as a timeline like with the chart.
 @Composable
-fun <T> ToolZeit(label: String, options: List<Pair<String, T>>, selected: T, onSelect: (T) -> Unit) {
+fun <T> ToolPeriodChoice(label: String, options: List<Pair<String, T>>, selected: T, onSelect: (T) -> Unit) {
     Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = 20.dp).padding(top = 12.dp))
-    ZeitLeiste(options.map { it.first }, selected = options.indexOfFirst { it.second == selected },
+    TimeBar(options.map { it.first }, selected = options.indexOfFirst { it.second == selected },
         onSelect = { onSelect(options[it].second) }, modifier = Modifier.padding(horizontal = 12.dp))
 }
 
@@ -142,7 +142,7 @@ fun <T> ToolChoice(label: String?, options: List<Pair<String, T>>, selected: T, 
             modifier = Modifier.padding(horizontal = 20.dp).padding(top = 12.dp, bottom = 6.dp))
     }
     // Few buttons that do not fit on one line: wrapping row instead of horizontal scrolling (button cut off at the edge)
-    if (PortfolioTools.auswahlZuBreit(options.map { it.first })) {
+    if (PortfolioTools.isSelectionTooWide(options.map { it.first })) {
         FlowRow(
             Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = if (label == null) 8.dp else 0.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -152,7 +152,7 @@ fun <T> ToolChoice(label: String?, options: List<Pair<String, T>>, selected: T, 
         return
     }
     Row(
-        Modifier.fillMaxWidth().horizontalScrollMaus(rememberScrollState()).padding(horizontal = 20.dp).padding(top = if (label == null) 8.dp else 0.dp),
+        Modifier.fillMaxWidth().horizontalMouseScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = if (label == null) 8.dp else 0.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         options.forEach { (l, v) -> Chip(l, v == selected) { onSelect(v) } }
@@ -161,7 +161,7 @@ fun <T> ToolChoice(label: String?, options: List<Pair<String, T>>, selected: T, 
 
 // Selection in equally wide fields without scrolling, spalten per row; the label may wrap onto two lines.
 @Composable
-fun <T> ToolFelder(label: String?, options: List<Pair<String, T>>, selected: T, spalten: Int = 3, innen: androidx.compose.ui.unit.Dp = 8.dp, onSelect: (T) -> Unit) {
+fun <T> ToolGrid(label: String?, options: List<Pair<String, T>>, selected: T, spalten: Int = 3, innen: androidx.compose.ui.unit.Dp = 8.dp, onSelect: (T) -> Unit) {
     if (label != null) {
         Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 20.dp).padding(top = 12.dp, bottom = 6.dp))
@@ -171,16 +171,16 @@ fun <T> ToolFelder(label: String?, options: List<Pair<String, T>>, selected: T, 
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         // Equally wide fields; with a large system font fewer columns so that no word and no amount wraps
-        AdaptivRaster(spalten.coerceAtLeast(1), Modifier.fillMaxWidth(), abstandX = 8.dp, abstandY = 8.dp, gleicheHoehe = true) {
+        AdaptiveGrid(spalten.coerceAtLeast(1), Modifier.fillMaxWidth(), abstandX = 8.dp, abstandY = 8.dp, gleicheHoehe = true) {
             options.forEach { (l, v) ->
                 val aktiv = v == selected
                 Box(
-                    Modifier.fillMaxHeight().auswahlChip(aktiv, horizontal = innen) { onSelect(v) },
+                    Modifier.fillMaxHeight().selectionChip(aktiv, horizontal = innen) { onSelect(v) },
                     contentAlignment = Alignment.Center,
                 ) {
                     // If an amount is on the second line, it stays one word
-                    val text = if ('\n' in l) l.substringBeforeLast('\n') + "\n" + l.substringAfterLast('\n').ohneUmbruch() else l
-                    Text(text, style = MaterialTheme.typography.labelLarge, color = auswahlChipSchrift(aktiv), textAlign = TextAlign.Center)
+                    val text = if ('\n' in l) l.substringBeforeLast('\n') + "\n" + l.substringAfterLast('\n').nonBreaking() else l
+                    Text(text, style = MaterialTheme.typography.labelLarge, color = selectionChipTextColor(aktiv), textAlign = TextAlign.Center)
                 }
             }
         }
@@ -188,14 +188,14 @@ fun <T> ToolFelder(label: String?, options: List<Pair<String, T>>, selected: T, 
 }
 
 @Composable
-fun ToolNote(text: String, flaeche: Color = flaeche()) {
-    AufklappText(text, Modifier.padding(horizontal = 20.dp, vertical = 10.dp), flaeche = flaeche)
+fun ToolNote(text: String, flaeche: Color = areaOf()) {
+    ExpandableText(text, Modifier.padding(horizontal = 20.dp, vertical = 10.dp), flaeche = flaeche)
 }
 
 // Legend with dots; entries move to the next line as a whole. Other marks (line, band, box,
-// triangle) via LegendeLeiste (ui/DiagrammRand.kt).
+// triangle) via LegendBar (ui/DiagrammRand.kt).
 @Composable
-fun ChartLegend(items: List<Pair<String, Color>>) = LegendeLeiste(items.map { (t, c) -> LegendeEintrag(t, c) })
+fun ChartLegend(items: List<Pair<String, Color>>) = LegendBar(items.map { (t, c) -> LegendeEintrag(t, c) })
 
 // Several lines over the same points (evenly distributed like the portfolio curve), plus a
 // dotted zero line. Dragging with the finger selects a point (selected, reported via onScrub).
@@ -386,7 +386,7 @@ fun ShareBar(label: String, value: String, share: Double, color: Color, zusatz: 
             Text(
                 if (zusatz == null) androidx.compose.ui.text.AnnotatedString(label) else androidx.compose.ui.text.buildAnnotatedString {
                     append(label); append(" ")
-                    withStyle(androidx.compose.ui.text.SpanStyle(color = grau)) { append(ungeteilt(zusatz)) }
+                    withStyle(androidx.compose.ui.text.SpanStyle(color = grau)) { append(undivided(zusatz)) }
                 },
                 style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f),
             )
@@ -442,7 +442,7 @@ fun CorrelationGrid(labels: List<String>, value: (Int, Int) -> Double?, modifier
                 drawRoundRect(fill, topLeft = Offset(left + gap / 2, topY + gap / 2), size = Size(cell - gap, cell - gap),
                     cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()))
                 if (c != null) {
-                    val text = measurer.measure(Fmt.num(c, 1), cellStyle.copy(color = aufFarbe(fill)))
+                    val text = measurer.measure(Fmt.num(c, 1), cellStyle.copy(color = contentColorOn(fill)))
                     drawText(text, topLeft = Offset(left + (cell - text.size.width) / 2, topY + (cell - text.size.height) / 2))
                 }
             }
@@ -470,7 +470,7 @@ fun ChangeBar(label: String, change: Double, valueText: String, color: Color, fu
 
 // Short one-line note (optional) with an info icon on the right; the method is only in the sheet behind it.
 @Composable
-fun InfoZeile(kurz: String?, titel: String, info: String, modifier: Modifier = Modifier) {
+fun InfoRow(kurz: String?, titel: String, info: String, modifier: Modifier = Modifier) {
     var offen by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
@@ -480,5 +480,5 @@ fun InfoZeile(kurz: String?, titel: String, info: String, modifier: Modifier = M
         // Without short text the title is shown; tapping the row opens the explanation
         Text(kurz ?: titel, style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.weight(1f))
     }
-    if (offen) MarktInfoBlatt(titel, info) { offen = false }
+    if (offen) MarketInfoSheet(titel, info) { offen = false }
 }

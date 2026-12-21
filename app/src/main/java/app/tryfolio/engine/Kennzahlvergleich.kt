@@ -43,7 +43,7 @@ object Kennzahlvergleich {
         // The expected P/E is the app's estimate (the provider states none), as on the security page
         val kgvErwartetGeschaetzt: Boolean = false,
     ) {
-        fun wert(z: Zeile): Double? = when (z) {
+        fun valueFor(z: Zeile): Double? = when (z) {
             Zeile.KGV -> kgv
             Zeile.KGV_ERWARTET -> kgvErwartet
             Zeile.KUV -> kuv
@@ -66,13 +66,13 @@ object Kennzahlvergleich {
     }
 
     // 0 as a figure from Yahoo mostly means „fehlt“ (missing); for ratios and margins it therefore counts as null.
-    fun oderNull(v: Double): Double? = v.takeIf { it != 0.0 && it.isFinite() }
+    fun positiveOrNull(v: Double): Double? = v.takeIf { it != 0.0 && it.isFinite() }
 
     // Price to price target in percent; null without both.
-    fun abstandKursziel(kurs: Double, ziel: Double): Double? = if (kurs > 0 && ziel > 0) (ziel / kurs - 1.0) * 100.0 else null
+    fun distanceToTarget(kurs: Double, ziel: Double): Double? = if (kurs > 0 && ziel > 0) (ziel / kurs - 1.0) * 100.0 else null
 
     // Index of the best stock in a row; null if fewer than two values are comparable or several are level.
-    fun bester(werte: List<Double?>, richtung: Richtung): Int? {
+    fun bestOf(werte: List<Double?>, richtung: Richtung): Int? {
         val gueltig = werte.mapIndexedNotNull { i, v ->
             v?.takeIf { it.isFinite() && (richtung == Richtung.HOCH || it > 0) }?.let { i to it }
         }

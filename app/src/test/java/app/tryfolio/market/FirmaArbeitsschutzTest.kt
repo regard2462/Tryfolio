@@ -13,16 +13,16 @@ import org.junit.Test
 // OSHA/inspection and OSHA/violation, self-worded excerpts) and summary.
 class FirmaArbeitsschutzTest {
 
-    @Test fun musterNurFuerEindeutigeNamen() {
-        assertEquals("EXXON%MOBIL%", Arbeitsschutz.muster("Exxon Mobil Corp"))
-        assertEquals("WALMART%", Arbeitsschutz.muster("Walmart Inc."))
-        assertEquals("HOME%DEPOT%", Arbeitsschutz.muster("The Home Depot, Inc."))
-        assertNull(Arbeitsschutz.muster("Target Corporation"))
-        assertNull(Arbeitsschutz.muster("Ace Inc."))
+    @Test fun patternOnlyForUniqueNames() {
+        assertEquals("EXXON%MOBIL%", Arbeitsschutz.patternOf("Exxon Mobil Corp"))
+        assertEquals("WALMART%", Arbeitsschutz.patternOf("Walmart Inc."))
+        assertEquals("HOME%DEPOT%", Arbeitsschutz.patternOf("The Home Depot, Inc."))
+        assertNull(Arbeitsschutz.patternOf("Target Corporation"))
+        assertNull(Arbeitsschutz.patternOf("Ace Inc."))
     }
 
-    @Test fun adresseMitFilterNachHandbuch() {
-        val u = Arbeitsschutz.inspektionAdresse("EXXON%MOBIL%", LocalDate.of(2021, 11, 14), "abc/def+1")
+    @Test fun urlWithFilterPerManual() {
+        val u = Arbeitsschutz.inspectionUrl("EXXON%MOBIL%", LocalDate.of(2021, 11, 14), "abc/def+1")
         assertTrue(u.startsWith("https://apiprod.dol.gov/v4/get/OSHA/inspection/json?"))
         assertTrue(u.contains("&X-API-KEY=abc%2Fdef%2B1"))
         val filter = URLDecoder.decode(u.substringAfter("filter_object=").substringBefore("&"), "UTF-8")
@@ -31,7 +31,7 @@ class FirmaArbeitsschutzTest {
                 "{\"field\":\"open_date\",\"operator\":\"gt\",\"value\":\"2021-11-14\"}]}",
             filter,
         )
-        val v = Arbeitsschutz.verstossAdresse(listOf("306953084", "12x34"), "k")
+        val v = Arbeitsschutz.violationUrl(listOf("306953084", "12x34"), "k")
         assertTrue(v.contains("/violation/json?"))
         assertEquals(
             "{\"field\":\"activity_nr\",\"operator\":\"in\",\"value\":[\"306953084\",\"1234\"]}",
@@ -49,10 +49,10 @@ class FirmaArbeitsschutzTest {
          {"activity_nr":1700001,"estab_name":"EXXONMOBIL BAYTOWN REFINERY","site_city":"BAYTOWN","site_state":"TX","open_date":"2024-03-04T00:00:00"}
         ]}"""
 
-    @Test fun inspektionenLesenUndZuordnen() {
-        val roh = Arbeitsschutz.inspektionenLesen(inspektionen)
+    @Test fun readAndAssignInspections() {
+        val roh = Arbeitsschutz.parseInspections(inspektionen)
         assertEquals(5, roh.size)
-        val passend = Arbeitsschutz.passende("Exxon Mobil Corp", roh, LocalDate.of(2021, 11, 14))
+        val passend = Arbeitsschutz.findMatching("Exxon Mobil Corp", roh, LocalDate.of(2021, 11, 14))
         assertEquals(listOf("1700001", "1700002"), passend.map { it.nummer })
         assertEquals("2024-03-04", passend[0].datum)
         assertEquals("TX", passend[0].staat)
@@ -68,21 +68,21 @@ class FirmaArbeitsschutzTest {
          {"activity_nr":1700009,"viol_type":"R","standard":"19260451 B01","current_penalty":"700","delete_flag":null,"issuance_date":"2023-01-01T00:00:00"}
         ]}"""
 
-    @Test fun verstoesseNurMitStrafeUndOhneGeloeschte() {
-        val v = Arbeitsschutz.verstoesseLesen(verstoesse)
+    @Test fun violationsOnlyWithPenaltyWithoutDeleted() {
+        val v = Arbeitsschutz.parseViolations(verstoesse)
         assertEquals(4, v.size)
         assertEquals(listOf(4500.0, 15000.0, 1250.5, 700.0), v.map { it.strafe })
     }
 
-    @Test fun normAusStandard() {
+    @Test fun normFromStandard() {
         assertEquals("29 CFR 1910.1030", Arbeitsschutz.norm("19101030 G02   IIA"))
         assertEquals("29 CFR 1926.451", Arbeitsschutz.norm("19260451 B01"))
         assertEquals("", Arbeitsschutz.norm("5A0001"))
     }
 
-    @Test fun zusammenfassung() {
-        val passend = Arbeitsschutz.passende("Exxon Mobil Corp", Arbeitsschutz.inspektionenLesen(inspektionen), LocalDate.of(2021, 11, 14))
-        val e = Arbeitsschutz.zusammenfassen(passend, Arbeitsschutz.verstoesseLesen(verstoesse), false)
+    @Test fun summaryOf() {
+        val passend = Arbeitsschutz.findMatching("Exxon Mobil Corp", Arbeitsschutz.parseInspections(inspektionen), LocalDate.of(2021, 11, 14))
+        val e = Arbeitsschutz.summarize(passend, Arbeitsschutz.parseViolations(verstoesse), false)
         assertNotNull(e)
         e!!
         assertEquals(19500.0 + 1250.5, e.summe, 0.001)
@@ -99,23 +99,23 @@ class FirmaArbeitsschutzTest {
         assertEquals("O", e.faelle[1].art)
     }
 
-    @Test fun ohneStrafenKeinErgebnis() {
-        val passend = Arbeitsschutz.passende("Exxon Mobil Corp", Arbeitsschutz.inspektionenLesen(inspektionen), LocalDate.of(2021, 11, 14))
-        assertNull(Arbeitsschutz.zusammenfassen(passend, emptyList(), false))
-        assertTrue(Arbeitsschutz.inspektionenLesen("kein json").isEmpty())
-        assertTrue(Arbeitsschutz.verstoesseLesen("{\"data\":42}").isEmpty())
+    @Test fun noResultWithoutPenalties() {
+        val passend = Arbeitsschutz.findMatching("Exxon Mobil Corp", Arbeitsschutz.parseInspections(inspektionen), LocalDate.of(2021, 11, 14))
+        assertNull(Arbeitsschutz.summarize(passend, emptyList(), false))
+        assertTrue(Arbeitsschutz.parseInspections("kein json").isEmpty())
+        assertTrue(Arbeitsschutz.parseViolations("{\"data\":42}").isEmpty())
     }
 
-    @Test fun betriebsnamenLesbar() {
-        assertEquals("Exxonmobil Baytown Refinery", Arbeitsschutz.lesbar("EXXONMOBIL BAYTOWN REFINERY"))
-        assertEquals("Wal-Mart Stores Inc", Arbeitsschutz.lesbar("WAL-MART STORES INC"))
-        assertEquals("Store 1234", Arbeitsschutz.lesbar("STORE 1234"))
+    @Test fun establishmentNamesReadable() {
+        assertEquals("Exxonmobil Baytown Refinery", Arbeitsschutz.isReadable("EXXONMOBIL BAYTOWN REFINERY"))
+        assertEquals("Wal-Mart Stores Inc", Arbeitsschutz.isReadable("WAL-MART STORES INC"))
+        assertEquals("Store 1234", Arbeitsschutz.isReadable("STORE 1234"))
     }
 
-    @Test fun betriebPasstNurEindeutig() {
-        assertTrue(Verfahren.betriebPasst("Apple Inc.", "APPLE INC"))
-        assertTrue(Verfahren.betriebPasst("Walmart Inc.", "WAL-MART STORES"))
-        assertFalse(Verfahren.betriebPasst("Apple Inc.", "APPLE VALLEY FOODS"))
-        assertFalse(Verfahren.betriebPasst("Target Corp", "TARGET STORE T-0123"))
+    @Test fun establishmentMatchesOnlyUniquely() {
+        assertTrue(Verfahren.businessMatches("Apple Inc.", "APPLE INC"))
+        assertTrue(Verfahren.businessMatches("Walmart Inc.", "WAL-MART STORES"))
+        assertFalse(Verfahren.businessMatches("Apple Inc.", "APPLE VALLEY FOODS"))
+        assertFalse(Verfahren.businessMatches("Target Corp", "TARGET STORE T-0123"))
     }
 }

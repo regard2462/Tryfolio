@@ -4,7 +4,7 @@ import androidx.compose.foundation.layout.Column
 import app.tryfolio.data.Lang
 import app.tryfolio.engine.Branchenphase
 import app.tryfolio.engine.Makroregime
-import app.tryfolio.ui.RegimeInhalt
+import app.tryfolio.ui.RegimeContent
 import org.junit.Test
 import java.time.YearMonth
 
@@ -24,14 +24,14 @@ class Regime0112BildTest : BildTestBasis() {
     )
 
     @Test
-    fun regimeZeile() {
+    fun regimeRowScene() {
         val varianten = Varianten.alle.filter { it.lang == Lang.DE && !it.dunkel } + Varianten.alle.filter { it.lang == Lang.EN && !it.dunkel && it.fontScale == 1.0f }
-        aufnehmen("Regime0112", varianten) { v ->
+        capture("Regime0112", varianten) { v ->
             val en = v.lang == Lang.EN
             Column {
-                RegimeInhalt(liste, lageAbschwung, null, false, false, en) {}
-                RegimeInhalt(liste, lage, zuordnung, true, true, en) {}
-                RegimeInhalt(liste, lageAbschwung, null, true, true, en) {}
+                RegimeContent(liste, lageAbschwung, null, false, false, en) {}
+                RegimeContent(liste, lage, zuordnung, true, true, en) {}
+                RegimeContent(liste, lageAbschwung, null, true, true, en) {}
             }
         }
     }

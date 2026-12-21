@@ -15,36 +15,36 @@ import org.junit.Test
 // The examples are shortened real templates; the SEC examples follow the documented XML format.
 class Fassung591WeltTest {
 
-    @Test fun ogeListe() {
+    @Test fun ogeListUrl() {
         val text = """{"draw":1,"recordsTotal":16798,"recordsFiltered":329,"data":[
             {"type":"<a href='https:\/\/extapps2.oge.gov\/201\/Presiden.nsf\/PAS+Index\/026D1034BC6C312785258E9A002DB7CB\/${'$'}FILE\/Scott-A-Kupor-09.21.2026-278T.pdf'>278 Transaction<\/a>","name":"Kupor, Scott A","agency":"Office of Personnel Management","title":"Director","level":"Level II","docDate":"2026-10-24T04:19:21","amended":""},
             {"type":"<a href='https:\/\/extapps2.oge.gov\/201\/Presiden.nsf\/PAS+Index\/0BDCCCE7DE13AEFA85258E8A002DE2B5\/${'$'}FILE\/Donald-J-Trump.09.17.2026-278T.pdf'>278 Transaction<\/a>","name":"Trump, Donald J","agency":"White House Office","title":"President","level":"n\/a","docDate":"2026-10-01T04:00:00","amended":""},
             {"type":"<a href='https:\/\/extapps2.oge.gov\/201\/Presiden.nsf\/PAS+Index\/11111111AAAA\/${'$'}FILE\/Alt-278T.pdf'>278 Transaction<\/a>","name":"Abbott, James","agency":"FLRA","title":"Member","level":"n\/a","docDate":"2020-12-15T03:15:54","amended":""},
             {"type":"<a href='https:\/\/extapps2.oge.gov\/201\/Presiden.nsf\/PAS+Index\/0933B220C51FFFB485258E52002DD2D9\/${'$'}FILE\/Kevin-Warsh-06.25.2026-278T.pdf'>278 Transaction<\/a>","name":"Warsh, Kevin","agency":"Federal Reserve System Board of Governors","title":"Governor & Chairman","level":"Level I","docDate":"2026-08-13T04:20:30","amended":""}
         ]}"""
-        val (gesamt, liste) = RegierungOge.ogeListeLesen(text)
+        val (gesamt, liste) = RegierungOge.parseOgeList(text)
         assertEquals(329, gesamt)
         assertEquals(listOf("Kupor, Scott A", "Warsh, Kevin"), liste.map { it.name })
         assertEquals("2026-10-24", liste[0].tag)
         assertTrue(liste[0].pdf.endsWith("Scott-A-Kupor-09.21.2026-278T.pdf"))
-        assertEquals("kupor-scott", RegierungOge.kennung("Kupor, Scott A"))
-        assertEquals("Scott Kupor", RegierungOge.anzeige("Kupor, Scott A"))
-        assertEquals("Kevin Warsh", RegierungOge.anzeige("Warsh, Kevin"))
+        assertEquals("kupor-scott", RegierungOge.identifierOf("Kupor, Scott A"))
+        assertEquals("Scott Kupor", RegierungOge.displayOf("Kupor, Scott A"))
+        assertEquals("Kevin Warsh", RegierungOge.displayOf("Warsh, Kevin"))
 
         val wh = """<a href="https://www.whitehouse.gov/wp-content/uploads/2025/11/Borg-Jared-Periodic-Transaction-Report-05.08.25.pdf">x</a>
             <a href="https://www.whitehouse.gov/wp-content/uploads/2025/11/President-Donald-J.-Trump-Periodic-Transaction-Report-11.14.25.pdf">y</a>
             <a href="https://www.whitehouse.gov/wp-content/uploads/2025/11/Lyon-Andrew-Periodic-Transaction-Report-–-06.08.25.pdf">z</a>
             <a href="https://www.whitehouse.gov/wp-content/uploads/2025/07/Howard-W.-Lutnick-Limited-Waiver.pdf">w</a>"""
-        val w = RegierungOge.weissesHausLesen(wh)
+        val w = RegierungOge.parseWhiteHouseFilings(wh)
         assertEquals(listOf("Borg, Jared", "Lyon, Andrew"), w.map { it.name })
         assertEquals("2025-05-08", w[0].tag)
         assertEquals("2025-06-08", w[1].tag)
 
         // Merge: one person per ID, reports once, read ones stay
-        var d = RegierungOge.einarbeiten(RegierungOge.Datei(), liste + w, 1L)
+        var d = RegierungOge.mergeForeignPayload(RegierungOge.Datei(), liste + w, 1L)
         assertEquals(4, d.personen.size)
-        d = RegierungOge.eintragen(d, "kupor-scott", liste[0].pdf, RegierungOge.Bericht("Kupor, Scott Aaron", "Director", "2026-09-21", emptyList()))
-        d = RegierungOge.einarbeiten(d, liste, 2L)
+        d = RegierungOge.enterInto(d, "kupor-scott", liste[0].pdf, RegierungOge.Bericht("Kupor, Scott Aaron", "Director", "2026-09-21", emptyList()))
+        d = RegierungOge.mergeForeignPayload(d, liste, 2L)
         val kupor = d.personen.first { it.id == "kupor-scott" }
         assertEquals(1, kupor.meldungen.size)
         assertTrue(kupor.meldungen[0].gelesen)
@@ -59,7 +59,7 @@ class Fassung591WeltTest {
         "/s/ Kupor, Scott Aaron [electronically signed on 09/21/2026 by Kupor, Scott Aaron in Integrity.gov]", "Transactions",
     )
 
-    @Test fun bericht278t() {
+    @Test fun report278t() {
         // Cells individually (OGE)
         val kupor = kopf + listOf(
             "Kupor, Scott Aaron - Page 2", "Endnotes", "#", "DESCRIPTION", "TYPE", "DATE", "NOTIFICATION", "RECEIVED OVER", "30 DAYS AGO", "AMOUNT",
@@ -67,7 +67,7 @@ class Fassung591WeltTest {
             "2", "Okta, Inc. (OKTA)", "See Endnote", "Sale", "09/21/2026", "No", "$1,000,001 -", "$5,000,000",
             "PART", "#", "ENDNOTE", "Transactions", "1", "Exercise of covered call option",
         )
-        val b = RegierungOge.berichtLesen(kupor)!!
+        val b = RegierungOge.parseTradeReport(kupor)!!
         assertEquals("Kupor, Scott Aaron", b.name)
         assertEquals("Director, Office of Personnel Management", b.amt)
         assertEquals("2026-09-21", b.unterschrieben)
@@ -93,7 +93,7 @@ class Fassung591WeltTest {
             "Borg, Jared - Page 3",
             "6 Verirrt (XYZ)", "Sale", "05/27/2026", "No", "$1,001 - $15,000",
         )
-        val l = RegierungOge.berichtLesen(borg)!!.geschaefte
+        val l = RegierungOge.parseTradeReport(borg)!!.geschaefte
         assertEquals(5, l.size)
         assertEquals("NVDA", l[0].k)
         assertEquals("2025-04-10", l[0].d)
@@ -109,10 +109,10 @@ class Fassung591WeltTest {
         assertNull(l[4].k)
         assertEquals("OT", l[4].t)
 
-        assertNull(RegierungOge.berichtLesen(listOf("Irgendein Text")))
-        assertEquals(1_001L to 15_000L, RegierungOge.spanne("$1,001 - $15,000"))
-        assertEquals("BRK.B", RegierungOge.kuerzel("Berkshire Hathaway Inc. Class B (BRK.B)"))
-        assertNull(RegierungOge.kuerzel("Arthur Ventures IV, LP (Roth IRA)"))
+        assertNull(RegierungOge.parseTradeReport(listOf("Irgendein Text")))
+        assertEquals(1_001L to 15_000L, RegierungOge.spreadOf("$1,001 - $15,000"))
+        assertEquals("BRK.B", RegierungOge.tickerOf("Berkshire Hathaway Inc. Class B (BRK.B)"))
+        assertNull(RegierungOge.tickerOf("Arthur Ventures IV, LP (Roth IRA)"))
 
         // Display as for Congress: unread reports without transactions
         val p = RegierungOge.Person("kupor-scott", "Scott Kupor", meldungen = listOf(
@@ -123,21 +123,21 @@ class Fassung591WeltTest {
         assertEquals(2, daten.size)
         assertEquals(5, daten[0].second!!.size)
         assertNull(daten[1].second)
-        assertEquals(5, RegierungOge.geschaefte(p).size)
+        assertEquals(5, RegierungOge.tradesOf(p).size)
     }
 
-    @Test fun form144UndSchedule13() {
+    @Test fun form144AndSchedule13() {
         val liste = """{"cik":"320193","filings":{"recent":{
             "accessionNumber":["0001971213-26-000101","0000320193-26-000090","0000102909-26-000011","0001364742-26-000005","0000102909-24-000001"],
             "filingDate":["2026-10-20","2026-10-18","2026-02-10","2026-03-01","2024-02-13"],
             "form":["144","4","SCHEDULE 13G/A","SCHEDULE 13D","SC 13G/A"],
             "primaryDocument":["xslF144X01/primary_doc.xml","xslF345X05/wk-form4.xml","xslSCHEDULE_13G_X01/primary_doc.xml","xslSCHEDULE_13D_X01/primary_doc.xml","us0378331005_021324.txt"]}}}"""
-        val e = SecFormen.eintraege(liste)
+        val e = SecFormen.listEntries(liste)
         assertEquals(listOf("144", "SCHEDULE 13G/A", "SCHEDULE 13D"), e.map { it.form })
         assertEquals("primary_doc.xml", e[0].datei)
-        assertEquals("https://data.sec.gov/submissions/CIK0000320193.json", SecFormen.submissionsAdresse("320193"))
-        assertEquals("320193", SecFormen.cikAusKuerzeln("""{"0":{"cik_str":320193,"ticker":"AAPL","title":"Apple Inc."},"1":{"cik_str":1067983,"ticker":"BRK-B","title":"BERKSHIRE"}}""", "AAPL"))
-        assertEquals("1067983", SecFormen.cikAusKuerzeln("""{"1":{"cik_str":1067983,"ticker":"BRK-B","title":"BERKSHIRE"}}""", "BRK-B"))
+        assertEquals("https://data.sec.gov/submissions/CIK0000320193.json", SecFormen.submissionsUrl("320193"))
+        assertEquals("320193", SecFormen.cikFromTickers("""{"0":{"cik_str":320193,"ticker":"AAPL","title":"Apple Inc."},"1":{"cik_str":1067983,"ticker":"BRK-B","title":"BERKSHIRE"}}""", "AAPL"))
+        assertEquals("1067983", SecFormen.cikFromTickers("""{"1":{"cik_str":1067983,"ticker":"BRK-B","title":"BERKSHIRE"}}""", "BRK-B"))
 
         val f144 = """<?xml version="1.0" encoding="UTF-8"?>
 <edgarSubmission xmlns="http://www.sec.gov/edgar/ffour" xmlns:com="http://www.sec.gov/edgar/common">
@@ -160,7 +160,7 @@ class Fassung591WeltTest {
     <noticeSignature><noticeDate>10/20/2026</noticeDate></noticeSignature>
   </formData>
 </edgarSubmission>"""
-        val v = SecFormen.form144(f144, "0001971213-26-000101", "2026-10-20")
+        val v = SecFormen.parseForm144(f144, "0001971213-26-000101", "2026-10-20")
         assertEquals(1, v.size)
         assertEquals("Jane Q. Example", v[0].p)
         assertEquals("Officer", v[0].rolle)
@@ -181,7 +181,7 @@ class Fassung591WeltTest {
     </coverPageHeaderReportingPersonDetails>
   </formData>
 </edgarSubmission>"""
-        val h = SecFormen.schedule13(g13, "SCHEDULE 13G/A", "0000102909-26-000011", "2026-02-10")
+        val h = SecFormen.readSchedule13(g13, "SCHEDULE 13G/A", "0000102909-26-000011", "2026-02-10")
         assertEquals(1, h.size)
         assertEquals("Vanguard Group Inc", h[0].name)
         assertEquals(9.1, h[0].anteil, 1e-9)
@@ -201,7 +201,7 @@ class Fassung591WeltTest {
     <signatureInformation><reportingPersonName>Activist Fund LP</reportingPersonName></signatureInformation>
   </formData>
 </edgarSubmission>"""
-        val a = SecFormen.schedule13(d13, "SCHEDULE 13D", "0001364742-26-000005", "2026-03-01")
+        val a = SecFormen.readSchedule13(d13, "SCHEDULE 13D", "0001364742-26-000005", "2026-03-01")
         assertEquals(2, a.size)
         assertTrue(a.all { it.aktiv })
         assertEquals(5_200_000.0, a[0].n, 1e-9)
@@ -209,26 +209,26 @@ class Fassung591WeltTest {
 
         // Per holder the latest report, largest first; announced sales by day
         val s = SecFormen.Stand(verkaeufe = v, halter = h + a + h[0].copy(a = "alt", anteil = 7.0, gemeldet = "2025-02-10"))
-        val gross = SecFormen.grossaktionaere(s)
+        val gross = SecFormen.majorShareholders(s)
         assertEquals(3, gross.size)
         assertEquals(9.1, gross[0].anteil, 1e-9)
-        assertEquals(1, SecFormen.angekuendigt(s, "2026-08-01").size)
-        assertEquals(0, SecFormen.angekuendigt(s, "2026-11-01").size)
+        assertEquals(1, SecFormen.announcedSales(s, "2026-08-01").size)
+        assertEquals(0, SecFormen.announcedSales(s, "2026-11-01").size)
     }
 
-    @Test fun sriLankaUndOman() {
-        assertEquals("LK" to "JKH.N0000", InsiderWelt.ort("JKH-N0000.CM", ""))
-        assertEquals("EG" to "COMI", InsiderWelt.ort("COMI.CA", ""))
-        assertEquals("KW" to "NBK", InsiderWelt.ort("NBK.KW", ""))
-        assertEquals("QA" to "QNBK", InsiderWelt.ort("QNBK.QA", ""))
-        assertEquals("OM" to "OM0000001152", InsiderWelt.ort("XYZ", "OM0000001152"))
-        assertEquals("AU" to "BHP", InsiderWelt.ort("BHP.AX", ""))
-        assertNull(InsiderWelt.ort("AAPL", "US0378331005"))
+    @Test fun sriLankaAndOman() {
+        assertEquals("LK" to "JKH.N0000", InsiderWelt.placeOffset("JKH-N0000.CM", ""))
+        assertEquals("EG" to "COMI", InsiderWelt.placeOffset("COMI.CA", ""))
+        assertEquals("KW" to "NBK", InsiderWelt.placeOffset("NBK.KW", ""))
+        assertEquals("QA" to "QNBK", InsiderWelt.placeOffset("QNBK.QA", ""))
+        assertEquals("OM" to "OM0000001152", InsiderWelt.placeOffset("XYZ", "OM0000001152"))
+        assertEquals("AU" to "BHP", InsiderWelt.placeOffset("BHP.AX", ""))
+        assertNull(InsiderWelt.placeOffset("AAPL", "US0378331005"))
 
         val verlauf = """{"reqCompanyAnnouncement":[
             {"id":33284,"dateOfAnnouncement":"26 Oct 2026","announcementId":39758,"announcementCategory":"DEALINGS BY DIRECTORS","company":"THE COLOMBO FORT LAND & BUILDING PLC"},
             {"id":33283,"dateOfAnnouncement":"25 Oct 2026","announcementId":39761,"announcementCategory":"CORPORATE DISCLOSURE","company":"THE COLOMBO FORT LAND & BUILDING PLC"}]}"""
-        assertEquals(listOf("39758" to "2026-10-26"), InsiderWelt.cseVerlaufLesen(verlauf))
+        assertEquals(listOf("39758" to "2026-10-26"), InsiderWelt.parseCseHistory(verlauf))
 
         val meldung = """{"reqBaseAnnouncement":{"id":39758,"dType":"DealingsByDirectors","dateOfAnnouncement":"26 Oct 2026","symbol":"CFLB",
             "companyName":"THE COLOMBO FORT LAND & BUILDING PLC","accTypeRelInterest":true,"accTypeOwnAcc":false,
@@ -238,7 +238,7 @@ class Fassung591WeltTest {
             "directorTransactions":[{"dirId":22809,"transType":"Acquisition","transactionDate":"20 Oct 2026","quantity":1082.0,"price":48.3},
             {"dirId":22810,"transType":"Disposal","transactionDate":"21 Oct 2026","quantity":580.0,"price":48.5}]},
             "reqAnnouncementDocs":[{"fileUrl":"cmt/announcement_portal_prod/cflb304-26.10.2026_1.pdf","baseUrl":"https://cdn.cse.lk/"}]}"""
-        val g = InsiderWelt.cseMeldungLesen(meldung, "CFLB.N0000")
+        val g = InsiderWelt.parseCseFiling(meldung, "CFLB.N0000")
         assertEquals(2, g.size)
         assertEquals("K", g[0].art)
         assertEquals("V", g[1].art)
@@ -250,23 +250,23 @@ class Fassung591WeltTest {
         assertEquals("LKR", g[0].w)
         assertEquals("CFLB.N0000", g[0].c)
         assertEquals("https://cdn.cse.lk/cmt/announcement_portal_prod/cflb304-26.10.2026_1.pdf", g[0].q)
-        assertTrue(InsiderWelt.passt(g[0], "LK", "CFLB.N0000", "", ""))
+        assertTrue(InsiderWelt.fitsTo(g[0], "LK", "CFLB.N0000", "", ""))
 
         val mcd = """<script>${'$'}("#gridContainer").dxDataGrid({"columns":[{"dataField":"ISIN"}],"dataSource":{"store":new DevExpress.data.ArrayStore({"data":[
             {"ISIN":"OM0000001152","InstrumentName":"ENGINEERING AND INVEST","InvestorName":"محمد","SharesSellOrBought":10000,"Side":"Buy","TotalSharesOwned":10090000,"OwnershipPerc":6.727,"TradeDate":null},
             {"ISIN":"OM0000009569","InstrumentName":"JABAL REAL ESTATE FUND","InvestorName":"JABAL ASSET MANAGEMENT LLC","SharesSellOrBought":50000,"Side":"Sell","TotalSharesOwned":130565384,"OwnershipPerc":75.038,"TradeDate":null}]})}})</script>"""
-        val o = InsiderWelt.mcdLesen(mcd, "OM0000009569", "2026-10-26")
+        val o = InsiderWelt.parseMcdTrades(mcd, "OM0000009569", "2026-10-26")
         assertEquals(1, o.size)
         assertEquals("V", o[0].art)
         assertEquals(50000.0, o[0].n, 1e-9)
         assertEquals("75.038", o[0].t)
         assertEquals("2026-10-26", o[0].d)
-        assertEquals("محمد", InsiderWelt.mcdLesen(mcd, "OM0000001152", "2026-10-26")[0].p)
+        assertEquals("محمد", InsiderWelt.parseMcdTrades(mcd, "OM0000001152", "2026-10-26")[0].p)
         // The same entry on the next day has the same ID
-        assertEquals(o[0].id, InsiderWelt.mcdLesen(mcd, "OM0000009569", "2026-10-27")[0].id)
+        assertEquals(o[0].id, InsiderWelt.parseMcdTrades(mcd, "OM0000009569", "2026-10-27")[0].id)
     }
 
-    @Test fun importeWelt() {
+    @Test fun worldImports() {
         // Nigeria: form as under MAR, text as PdfText delivers it (broken-up numbers)
         val ngx = "Lagos, 1 st October 2026 Notification of Share Dealing by Insiders Bello A. Abdullahi Company Secretary 1. Details of the Director/Insider " +
             "a) Name Saheed Lasisi 2. Reason for the notification a) Position/status Executive Director b) Initial notification/Amendment Initial notification " +
@@ -298,7 +298,7 @@ class Fassung591WeltTest {
         // Qatar: the exchange's page is not an import source (linking only with written consent)
         val qse = """<html><body><table border="1" id="TickerTD"><tr><td>Qatar National Bank</td><td>QNBK</td>
             <td>Max Muster</td><td>12,000</td><td>0</td></tr></table>qe.com.qa Insider</body></html>"""
-        assertTrue(RegisterImport.erkennen(qse.toByteArray(), java.time.LocalDate.of(2026, 10, 26)) !is RegisterImport.Ergebnis.Insider)
+        assertTrue(RegisterImport.recognize(qse.toByteArray(), java.time.LocalDate.of(2026, 10, 26)) !is RegisterImport.Ergebnis.Insider)
 
         // Kuwait: single form as web page
         val kw = """<html><head><title>Boursa Kuwait</title></head><body><h2>Insider Disclosures</h2><table>
@@ -306,7 +306,7 @@ class Fassung591WeltTest {
             <tr><td>Insider Name</td><td>Ahmad Example</td></tr><tr><td>Position</td><td>Board Member</td></tr>
             <tr><td>Transaction Type</td><td>Buy</td></tr><tr><td>Transaction Date</td><td>20/10/2026</td></tr>
             <tr><td>Number of Shares</td><td>100,000</td></tr><tr><td>Price</td><td>985</td></tr></table></body></html>"""
-        val k = (RegisterImport.erkennen(kw.toByteArray(), java.time.LocalDate.of(2026, 10, 26)) as RegisterImport.Ergebnis.Insider)
+        val k = (RegisterImport.recognize(kw.toByteArray(), java.time.LocalDate.of(2026, 10, 26)) as RegisterImport.Ergebnis.Insider)
         assertEquals("KW", k.land)
         val kg = k.geschaefte.single()
         assertEquals("Ahmad Example", kg.p)
@@ -323,7 +323,7 @@ class Fassung591WeltTest {
             "Commercial International Bank (Egypt)", "Ahmed Example", "Board Member", "Buy", "15,000", "82.50",
             "Fawry For Banking Technology", "Example Holding Ltd", "Major Shareholder", "Sell", "1,200,000", "11.30",
         )
-        val eg = RegisterImportWelt.egx(egx, "2026-10-26")
+        val eg = RegisterImportWelt.parseEgx(egx, "2026-10-26")
         assertEquals(2, eg.size)
         assertEquals("Commercial International Bank (Egypt)", eg[0].e)
         assertEquals("Ahmed Example", eg[0].p)
@@ -334,7 +334,7 @@ class Fassung591WeltTest {
         assertEquals("N", eg[1].r)
 
         // This part does not recognize the unknown
-        assertNull(RegisterImportWelt.erkennen("<html><body>nichts</body></html>".toByteArray(), java.time.LocalDate.of(2026, 10, 26)))
+        assertNull(RegisterImportWelt.recognize("<html><body>nichts</body></html>".toByteArray(), java.time.LocalDate.of(2026, 10, 26)))
         // NGX is not one of the sources
         assertEquals(11, RegisterImportWelt.QUELLEN.size)
     }

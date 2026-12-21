@@ -57,7 +57,7 @@ object GlobusFarbe {
     private const val SOCKEL = 0.28f
 
     // Value at which the colour covers fully.
-    fun voll(m: GlobusModus): Double = when (m) {
+    fun fullValue(m: GlobusModus): Double = when (m) {
         // Overall points from 0 to 100: distance from the middle (50) to the full colour
         GlobusModus.GESAMT -> 50.0
         GlobusModus.BOERSE -> 3.0
@@ -82,7 +82,7 @@ object GlobusFarbe {
 
     // Grey point of the scale: for unemployment the threshold of the EU macroeconomic imbalance procedure (10 %), for
     // government debt the Maastricht reference value (60 %), for the overall picture 50 points.
-    fun mitte(m: GlobusModus): Double = when (m) {
+    fun middleOf(m: GlobusModus): Double = when (m) {
         GlobusModus.GESAMT -> 50.0
         GlobusModus.ARBEITSLOS -> 10.0
         GlobusModus.SCHULDEN -> 60.0
@@ -93,27 +93,27 @@ object GlobusFarbe {
     }
 
     // For unemployment and debt a low value is the good one.
-    fun niedrigGut(m: GlobusModus): Boolean = m == GlobusModus.ARBEITSLOS || m == GlobusModus.SCHULDEN
+    fun isLowGood(m: GlobusModus): Boolean = m == GlobusModus.ARBEITSLOS || m == GlobusModus.SCHULDEN
 
     // Layers without judgement: neutral above, blue below
-    fun ohneUrteil(m: GlobusModus): Boolean =
+    fun noVerdictReason(m: GlobusModus): Boolean =
         m == GlobusModus.HAUSPREISE || m == GlobusModus.PREISNIVEAU || m == GlobusModus.KKP || m == GlobusModus.GINI
 
     // Strength from -1 to 1; for INFLATION from 0 to 1 (values below 0 count as 0).
-    fun staerke(m: GlobusModus, wert: Double): Float {
-        val roh = ((wert - mitte(m)) / voll(m)).coerceIn(-1.0, 1.0)
-        val s = if (niedrigGut(m)) -roh else roh
+    fun strengthOf(m: GlobusModus, wert: Double): Float {
+        val roh = ((wert - middleOf(m)) / fullValue(m)).coerceIn(-1.0, 1.0)
+        val s = if (isLowGood(m)) -roh else roh
         return (if (m == GlobusModus.INFLATION) maxOf(s, 0.0) else s).toFloat()
     }
 
     // Colour of a country: dark grey without a value, otherwise from grey to high (up) or low (down) by magnitude. For INFLATION
     // from grey to `neutral` (no gain or loss meaning).
-    fun farbe(m: GlobusModus, wert: Double?, up: Int, down: Int, neutral: Int, p: GlobusPalette = GlobusPalette.DUNKEL): Int {
+    fun colorFor(m: GlobusModus, wert: Double?, up: Int, down: Int, neutral: Int, p: GlobusPalette = GlobusPalette.DUNKEL): Int {
         if (wert == null || !wert.isFinite()) return p.ohneDaten
-        val s = staerke(m, wert)
+        val s = strengthOf(m, wert)
         // House prices: no judgement, neutral above, blue below
-        val ziel = if (m == GlobusModus.INFLATION) neutral else if (ohneUrteil(m)) (if (s >= 0f) neutral else ERHOLUNG) else if (s >= 0f) up else down
-        return mischen(mitteGrau(p), ziel, SOCKEL + (1f - SOCKEL) * abs(s))
+        val ziel = if (m == GlobusModus.INFLATION) neutral else if (noVerdictReason(m)) (if (s >= 0f) neutral else ERHOLUNG) else if (s >= 0f) up else down
+        return blendColors(neutralGray(p), ziel, SOCKEL + (1f - SOCKEL) * abs(s))
     }
 
     // [0.84] Middle of the gradients in the dark theme: medium grey instead of almost black. Just above the middle the dark grey
@@ -121,7 +121,7 @@ object GlobusFarbe {
     // 116 %). Starting from medium grey, the colour only gets more saturated with distance, never darker.
     const val MITTE_DUNKEL = 0xFF6C6C74.toInt()
 
-    fun mitteGrau(p: GlobusPalette): Int = if (p === GlobusPalette.DUNKEL) MITTE_DUNKEL else p.nullwert
+    fun neutralGray(p: GlobusPalette): Int = if (p === GlobusPalette.DUNKEL) MITTE_DUNKEL else p.nullwert
 
     // Colours of the business cycle phases: upswing up, slowdown neutral, downswing down, recovery blue.
     const val ERHOLUNG = 0xFF4C8DD6.toInt()
@@ -135,7 +135,7 @@ object GlobusFarbe {
     }
 
     // Exchange open in the colour up, closed dark grey, without an exchange no data.
-    fun handel(offen: Boolean?, up: Int, p: GlobusPalette = GlobusPalette.DUNKEL): Int = when (offen) {
+    fun tradeOf(offen: Boolean?, up: Int, p: GlobusPalette = GlobusPalette.DUNKEL): Int = when (offen) {
         null -> p.ohneDaten
         true -> up
         false -> p.nullwert
@@ -144,9 +144,9 @@ object GlobusFarbe {
     // Portfolio share of a country (0 to 1): from this share on the colour covers fully.
     const val ANTEIL_VOLL = 0.5
 
-    fun anteil(a: Double?, farbe: Int, p: GlobusPalette = GlobusPalette.DUNKEL): Int {
+    fun shareOf(a: Double?, farbe: Int, p: GlobusPalette = GlobusPalette.DUNKEL): Int {
         if (a == null || !a.isFinite() || a <= 0.0) return p.ohneDaten
-        return mischen(p.nullwert, farbe, SOCKEL + (1f - SOCKEL) * (a / ANTEIL_VOLL).coerceIn(0.0, 1.0).toFloat())
+        return blendColors(p.nullwert, farbe, SOCKEL + (1f - SOCKEL) * (a / ANTEIL_VOLL).coerceIn(0.0, 1.0).toFloat())
     }
 
     // Countries of the chokepoints layer: dimmed so that the points are in front
@@ -156,18 +156,18 @@ object GlobusFarbe {
 
     // Colour of a chokepoint by the change in transits in percent: grey at 0, red (down) for a decline,
     // green (up) for an increase, full at +-40 %; light grey without a comparison value.
-    fun engpass(abw: Double?, up: Int, down: Int, p: GlobusPalette = GlobusPalette.DUNKEL): Int {
+    fun bottleneckColor(abw: Double?, up: Int, down: Int, p: GlobusPalette = GlobusPalette.DUNKEL): Int {
         if (abw == null || !abw.isFinite()) return p.punktOhne
         val s = (abw / Engpaesse.VOLL_PROZENT).coerceIn(-1.0, 1.0).toFloat()
-        return mischen(p.punktOhne, if (s >= 0f) up else down, 0.15f + 0.85f * abs(s))
+        return blendColors(p.punktOhne, if (s >= 0f) up else down, 0.15f + 0.85f * abs(s))
     }
 
-    fun mischen(a: Int, b: Int, t: Float): Int {
+    fun blendColors(a: Int, b: Int, t: Float): Int {
         val k = t.coerceIn(0f, 1f)
-        fun kanal(sh: Int): Int {
+        fun bandVote(sh: Int): Int {
             val x = (a ushr sh) and 0xFF; val y = (b ushr sh) and 0xFF
             return (x + (y - x) * k + 0.5f).toInt().coerceIn(0, 255)
         }
-        return (0xFF shl 24) or (kanal(16) shl 16) or (kanal(8) shl 8) or kanal(0)
+        return (0xFF shl 24) or (bandVote(16) shl 16) or (bandVote(8) shl 8) or bandVote(0)
     }
 }

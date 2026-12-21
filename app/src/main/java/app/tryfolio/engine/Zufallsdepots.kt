@@ -19,7 +19,7 @@ object Zufallsdepots {
     // auswahl: return per year of the selection in the same period; besserAls: share of the random portfolios with a lower return
     // (0 to 1); quantile: return per year at the levels, ascending.
     // auswahlNetto and besserAlsNetto (0.81): the same for the selection after costs. Older files do not have the
-    // fields (null); then nettoAnteil() computes the share from the levels.
+    // fields (null); then netPercentile() computes the share from the levels.
     @Serializable
     data class Verteilung(
         val anzahl: Int, val groesse: Int, val startwert: Long, val monate: Int, val auswahl: Double, val besserAls: Double,
@@ -27,17 +27,17 @@ object Zufallsdepots {
         val auswahlNetto: Double? = null, val besserAlsNetto: Double? = null,
     ) {
         val median: Double get() = quantile[quantile.size / 2]
-        fun quantil(anteil: Double): Double = quantile[Math.round(anteil * (quantile.size - 1)).toInt().coerceIn(0, quantile.size - 1)]
+        fun quantileOfSorted(anteil: Double): Double = quantile[Math.round(anteil * (quantile.size - 1)).toInt().coerceIn(0, quantile.size - 1)]
 
         // Share of the random portfolios with a lower return than the selection after costs (0 to 1). If it is in the file, it
         // applies. Otherwise an approximation: linear interpolation between the stored levels (the 1,000 individual values are not
         // included). netto is the return per year after costs (from the file or auswahlNetto).
-        fun nettoAnteil(netto: Double? = auswahlNetto): Double? = besserAlsNetto ?: netto?.let { anteilUnter(quantile, it) }
+        fun netPercentile(netto: Double? = auswahlNetto): Double? = besserAlsNetto ?: netto?.let { shareUnder(quantile, it) }
     }
 
     // Share of values below wert (0 to 1), estimated from evenly graded quantiles (ascending, first level 0 %,
     // last 100 %) by linear interpolation between the levels. Outside the range 0 or 1.
-    fun anteilUnter(quantile: List<Double>, wert: Double): Double {
+    fun shareUnder(quantile: List<Double>, wert: Double): Double {
         if (quantile.size < 2) return 0.0
         val schritte = quantile.size - 1
         if (wert <= quantile.first()) return 0.0
@@ -52,7 +52,7 @@ object Zufallsdepots {
 
     // Return per year per random portfolio. renditen: per month the monthly returns of all securities of the universe. Months with
     // fewer securities than groesse take all securities.
-    fun jahresrenditen(renditen: List<List<Double>>, groesse: Int, anzahl: Int = ANZAHL, startwert: Long = STARTWERT): DoubleArray {
+    fun annualReturns(renditen: List<List<Double>>, groesse: Int, anzahl: Int = ANZAHL, startwert: Long = STARTWERT): DoubleArray {
         if (renditen.isEmpty() || groesse <= 0 || anzahl <= 0 || renditen.any { it.isEmpty() }) return DoubleArray(0)
         val zufall = Random(startwert)
         val felder = renditen.map { it.toDoubleArray() }
@@ -77,12 +77,12 @@ object Zufallsdepots {
 
     // Distribution of the random portfolios against the selection. auswahlMonate: monthly returns of the selection in the same months,
     // nettoMonate the same after costs (optional). null with fewer than twelve months or unequal length.
-    fun verteilung(
+    fun distributionOf(
         renditen: List<List<Double>>, auswahlMonate: List<Double>, groesse: Int, anzahl: Int = ANZAHL, startwert: Long = STARTWERT,
         nettoMonate: List<Double>? = null,
     ): Verteilung? {
         if (renditen.size < 12 || renditen.size != auswahlMonate.size) return null
-        val r = jahresrenditen(renditen, groesse, anzahl, startwert)
+        val r = annualReturns(renditen, groesse, anzahl, startwert)
         if (r.isEmpty()) return null
         r.sort()
         val auswahl = auswahlMonate.fold(1.0) { a, x -> a * (1 + x) }.pow(12.0 / auswahlMonate.size) - 1

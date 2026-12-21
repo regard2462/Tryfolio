@@ -24,25 +24,25 @@ import app.tryfolio.AppState
 import app.tryfolio.engine.KursUmsatz
 import app.tryfolio.engine.KursUmsatz.Zone
 import app.tryfolio.i18n.S
-import app.tryfolio.kursUmsatz
+import app.tryfolio.priceVolume
 
 // [0.78] Price and volume after Kostolany in the sentiment tab: one row per index with the zone; a tap expands the
 // readings. Calculation in engine/KursUmsatz.kt. Without volume data the section does not appear.
 @Composable
-internal fun KursUmsatzInhalt(state: AppState) {
-    val liste by produceState<List<Pair<String, KursUmsatz.Ergebnis>>>(emptyList()) { value = runCatching { state.kursUmsatz() }.getOrNull().orEmpty() }
+internal fun PriceRevenueContent(state: AppState) {
+    val liste by produceState<List<Pair<String, KursUmsatz.Ergebnis>>>(emptyList()) { value = runCatching { state.priceVolume() }.getOrNull().orEmpty() }
     if (liste.isEmpty()) return
     Column(Modifier.fillMaxWidth()) {
-        MarktInfoKopf(S.ml("ku.titel"), S.ml("ku.info"))
-        liste.forEachIndexed { i, (name, e) -> KursUmsatzZeile(name, e, i > 0) }
+        MarketInfoHeader(S.ml("ku.titel"), S.ml("ku.info"))
+        liste.forEachIndexed { i, (name, e) -> PriceRevenueRow(name, e, i > 0) }
     }
 }
 
 @Composable
-private fun KursUmsatzZeile(name: String, e: KursUmsatz.Ergebnis, trenner: Boolean = false) {
+private fun PriceRevenueRow(name: String, e: KursUmsatz.Ergebnis, trenner: Boolean = false) {
     val signal = LocalSignal.current
     var offen by rememberSaveable(name) { mutableStateOf(false) }
-    if (trenner) Trennlinie()
+    if (trenner) SeparatorLine()
     Row(
         Modifier.fillMaxWidth().clickable(role = Role.Button) { offen = !offen }.heightIn(min = 48.dp).padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -58,7 +58,7 @@ private fun KursUmsatzZeile(name: String, e: KursUmsatz.Ergebnis, trenner: Boole
             },
         )
         Spacer(Modifier.width(8.dp))
-        AufklappPfeil(offen)
+        ExpandArrow(offen)
     }
     if (offen) {
         KeyValueRow(S.ml("ku.kurs"), Fmt.signedPct(e.kurs, 1), if (e.kurs >= 0) signal.up else signal.down)

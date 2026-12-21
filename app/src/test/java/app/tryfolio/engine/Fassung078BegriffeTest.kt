@@ -19,12 +19,12 @@ import java.io.File
 // Consistent terms (0.78): one name per thing in both languages, the maximum drawdown with a minus sign,
 // merged explanatory texts and the shortened quick guide.
 class Fassung078BegriffeTest {
-    @Before fun deutsch() { I18n.lang = Lang.DE }
+    @Before fun inGerman() { I18n.lang = Lang.DE }
 
     private fun quelle(name: String) =
         File(listOf(File("src/main/java"), File("../app/src/main/java")).first { it.exists() }, "app/tryfolio/i18n/$name").readText()
 
-    @Test fun abgeloesteBegriffeFehlen() {
+    @Test fun retiredTermsAreAbsent() {
         val de = quelle("De.kt")
         for (alt in listOf(
             "Stop-Loss", " Merkliste", "Preisalarm\"", "Preisalarme", "Preisalarm:", "Kursmarke", "Marktkapitalisierung", "Rückgang vom Hoch", "Max. Rückgang",
@@ -45,15 +45,15 @@ class Fassung078BegriffeTest {
         }
     }
 
-    @Test fun gleicheNamenFuerGleicheGroessen() {
+    @Test fun sameNamesForSameQuantities() {
         for ((s, deutsch) in listOf(De to true, En to false)) {
             // Bubble detector, bottom signs and review name P/E and yield gap the same way
             assertEquals(s.blName("kgv"), MarktzeichenTexte.text(deutsch, "b.n.kgv", emptyList()))
             assertEquals(s.blName("praemie"), MarktzeichenTexte.text(deutsch, "b.n.praemie", emptyList()))
-            assertEquals(s.blName("kgv"), s.wrZeichen("kgv"))
-            assertEquals(s.blName("praemie"), s.wrZeichen("praemie"))
-            assertEquals(s.blName("trend"), s.wrZeichen("hitze"))
-            assertEquals(s.fwName("vix_struktur"), s.wrZeichen("vix_struktur"))
+            assertEquals(s.blName("kgv"), s.wrSign("kgv"))
+            assertEquals(s.blName("praemie"), s.wrSign("praemie"))
+            assertEquals(s.blName("trend"), s.wrSign("hitze"))
+            assertEquals(s.fwName("vix_struktur"), s.wrSign("vix_struktur"))
             assertEquals(s.maxDrawdown, s.ppfMaxRueckgang)
             assertEquals(s.maxDrawdown, s.copyMaxDrawdown)
             assertEquals(s.maxDrawdown, s.widgetRueckgang)
@@ -76,7 +76,7 @@ class Fassung078BegriffeTest {
         assertTrue(MarktzeichenTexte.text(true, "v.kopf", listOf("investiert")).startsWith("Vierer-Indikator (DAX)"))
     }
 
-    @Test fun varNenntDenZeitraum() {
+    @Test fun varNamesPeriod() {
         for (s in listOf(De, En)) {
             val namen = listOf(s.pvMetric("var"), s.pvMetric("var.woche"), s.ptVar("95"))
             assertEquals(3, namen.toSet().size)
@@ -87,10 +87,10 @@ class Fassung078BegriffeTest {
         assertTrue(De.ptVar("95").endsWith("(1 Jahr)"))
     }
 
-    @Test fun erklaertexteStehenEinmal() {
+    @Test fun explanationTextsAppearOnce() {
         for (s in listOf(De, En)) {
-            assertEquals(s.zgLimit, s.wqMeldung("limit"))
-            assertEquals(s.ensoKurz, s.lbErk("ENSO", ""))
+            assertEquals(s.zgLimit, s.wqNotice("limit"))
+            assertEquals(s.ensoKurz, s.lbExplain("ENSO", ""))
             val lizenz = Ranglisten.Index.entries.map { s.rlInfo(it) }.filter { it.contains("UNDP") }.map { it.substringAfterLast("\n\n") }
             assertEquals(3, lizenz.size)
             assertEquals(1, lizenz.toSet().size)
@@ -102,7 +102,7 @@ class Fassung078BegriffeTest {
         }
     }
 
-    @Test fun groessterRueckgangMitMinus() {
+    @Test fun maxDrawdownWithMinus() {
         assertEquals("−8,1 %", Fmt.signedPct(-kotlin.math.abs(8.1), 1))
         assertEquals("−8,1 %", Fmt.signedPct(-kotlin.math.abs(-8.1), 1))
         assertEquals("0,0 %", Fmt.signedPct(-kotlin.math.abs(0.0), 1))
@@ -114,20 +114,20 @@ class Fassung078BegriffeTest {
         assertEquals("pro Jahr", De.widgetZinsfuss.substringAfter(' '))
     }
 
-    @Test fun kurzanleitungHatVierBildseiten() {
+    @Test fun quickGuideHasFourImagePages() {
         assertEquals(listOf("start_raster", "suche", "kaufen", "profil"), GUIDE_FOTOS)
         for (s in listOf(De, En)) {
             assertEquals(4, s.guidePages.size)
             assertEquals(4, s.guidePagesDesktop.size)
             assertEquals(s.guidePages.map { it.first }, s.guidePagesDesktop.map { it.first })
         }
-        val ueberblick = De.guideFunktionen(widgets = true, bildschutz = true).joinToString("\n") { it.first + ": " + it.second }
+        val ueberblick = De.guideFeatures(widgets = true, bildschutz = true).joinToString("\n") { it.first + ": " + it.second }
         for (wort in listOf("Stimmung, Ausblick, Lage und Zyklen", "Liste, Radar, Branchen und Beispielaufteilung", "„Rückblick“", "Dividendentermine des nächsten Handelstags", "Kursalarme")) {
             assertTrue(wort, ueberblick.contains(wort))
         }
         for (alt in listOf("„Vergleich“", "der Woche", "Preisalarm", "Kursmarke", "Buchungen")) assertFalse(alt, ueberblick.contains(alt))
         assertFalse(De.guidePages.joinToString { it.second }.contains("Buchungen"))
-        val overview = En.guideFunktionen(widgets = true, bildschutz = true).joinToString("\n") { it.second }
+        val overview = En.guideFeatures(widgets = true, bildschutz = true).joinToString("\n") { it.second }
         for (wort in listOf("Outlook, Situation and Cycles", "List, Radar, Industries and Example allocation", "“Review”", "dividend dates of the next trading day")) {
             assertTrue(wort, overview.contains(wort))
         }

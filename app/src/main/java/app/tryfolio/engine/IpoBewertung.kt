@@ -15,7 +15,7 @@ object IpoBewertung {
     // Small offerings under 25 million dollars: little attention, strong swings.
     const val KLEIN_DOLLAR = 25_000_000.0
 
-    fun punkte(a: IpoKalender.Angebot): List<Punkt> {
+    fun pointsOf(a: IpoKalender.Angebot): List<Punkt> {
         val aus = ArrayList<Punkt>()
         if (a.spac) aus += Punkt(Merkmal.SPAC, Ampel.GELB)
         a.volumen?.takeIf { it > 0 && it < KLEIN_DOLLAR }?.let { aus += Punkt(Merkmal.GROESSE, Ampel.GELB, it) }
@@ -37,20 +37,20 @@ object IpoBewertung {
         Branche.KONSUM to r("consumer|restaurant|retail|apparel|wearable|beverage|brand"),
     )
 
-    fun branche(name: String, beschreibung: String?): Branche? {
+    fun sectorOf(name: String, beschreibung: String?): Branche? {
         val text = name + " " + beschreibung.orEmpty().take(3000)
         return REGELN.firstOrNull { it.second.containsMatchIn(text) }?.first
     }
 
     // Price range of the source ("14.00-16.00", "$14.00 - $16.00", "16.00") as (lowest, highest); a single price twice.
-    fun spanne(preis: String?): Pair<Double, Double>? {
-        val zahlen = preis?.split('-', '–')?.mapNotNull { IpoKalender.zahl(it) }.orEmpty()
+    fun spreadOf(preis: String?): Pair<Double, Double>? {
+        val zahlen = preis?.split('-', '–')?.mapNotNull { IpoKalender.numberFrom(it) }.orEmpty()
         if (zahlen.isEmpty()) return null
         return zahlen.min() to zahlen.max()
     }
 
     // Position of a value within the range as a fraction from 0 to 1.
-    fun lage(wert: Double?, von: Double, bis: Double): Double? {
+    fun situationOf(wert: Double?, von: Double, bis: Double): Double? {
         if (wert == null || bis <= von) return null
         return ((wert - von) / (bis - von)).coerceIn(0.0, 1.0)
     }
@@ -62,7 +62,7 @@ object IpoBewertung {
 
     // Steps of the timeline. Nasdaq reports the day of the pricing, trading usually starts on the same or
     // the next day; the date therefore stands at trading if it is already running.
-    fun zeitleiste(status: IpoKalender.Status, tag: Long?, heute: Long): Zeitleiste {
+    fun timelineOf(status: IpoKalender.Status, tag: Long?, heute: Long): Zeitleiste {
         val z = when (status) {
             IpoKalender.Status.EINGEREICHT -> Zeitleiste(0, 0, false)
             IpoKalender.Status.ANGEKUENDIGT -> Zeitleiste(0, 1, false)
@@ -74,14 +74,14 @@ object IpoBewertung {
     }
 
     // Performance since issue in percent; null if a value is missing or unusable.
-    fun seitAusgabe(ausgabe: Double?, kurs: Double?): Double? {
+    fun changeSinceIssue(ausgabe: Double?, kurs: Double?): Double? {
         if (ausgabe == null || kurs == null || ausgabe <= 0 || kurs <= 0) return null
         val v = (kurs / ausgabe - 1.0) * 100.0
         return v.takeIf { it.isFinite() }
     }
 
     // Closing prices from the day abTag (days since 1970) sorted by time, at most the last 250.
-    fun verlaufAb(punkte: List<Pair<Long, Double>>, abTag: Long?): List<Double> {
+    fun historyFrom(punkte: List<Pair<Long, Double>>, abTag: Long?): List<Double> {
         if (abTag == null) return emptyList()
         return punkte.filter { it.second.isFinite() && it.second > 0 && it.first / 86_400_000L >= abTag }
             .sortedBy { it.first }.map { it.second }.takeLast(250)

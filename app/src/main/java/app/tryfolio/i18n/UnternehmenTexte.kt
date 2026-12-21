@@ -22,7 +22,7 @@ internal object UnternehmenTexte {
     fun unter(themen: List<String>): String = unter(I18n.lang == Lang.DE, themen)
 
     // All keys of one language (the test compares both languages)
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
         "titel" to "Unternehmen",

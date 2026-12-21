@@ -94,5 +94,5 @@ class Notifier(private val onKlick: () -> Unit = {}) {
         zentrum.addNotificationRequest(anfrage, withCompletionHandler = null)
     }
 
-    fun schliessen() {}
+    fun closeIt() {}
 }

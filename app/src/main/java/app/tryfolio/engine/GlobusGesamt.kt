@@ -39,7 +39,7 @@ object GlobusGesamt {
     class BereichErgebnis(val bereich: Bereich, val punkte: Double, val zutaten: List<Zutat>)
 
     class Ergebnis(val jahr: Int, val punkte: Double, val bereiche: List<BereichErgebnis>) {
-        fun bereich(b: Bereich): BereichErgebnis? = bereiche.firstOrNull { it.bereich == b }
+        fun rangeOf(b: Bereich): BereichErgebnis? = bereiche.firstOrNull { it.bereich == b }
     }
 
     // Weights in percent; if an area is missing, it counts with the mean of the available ones, at most with DECKEL_FEHLEND points
@@ -49,19 +49,19 @@ object GlobusGesamt {
     const val DECKEL_FEHLEND = 70.0
 
     // Thresholds: GDP per capita (purchasing power, Int.-$) logarithmic from 1,500 (0) to 100,000 (100); life expectancy 55 to 85 years;
-    // growth -2 % to +7 % (upper limit falls with income to +4 %, wachstumObergrenze); inflation: distance to 2 % from 0 (100) to 13 points (0); debt 30 % (100) to 150 % (0);
+    // growth -2 % to +7 % (upper limit falls with income to +4 %, growthCeiling); inflation: distance to 2 % from 0 (100) to 13 points (0); debt 30 % (100) to 150 % (0);
     // budget balance 0 (100) to -8 % (0); unemployment 3 % (100) to 18 % (0); current account 0 (100) to -10 % (0).
     private const val BIP_UNTEN = 1_500.0
     private const val BIP_OBEN = 100_000.0
     const val FENSTER = 2
 
     // linear from unten (0) to oben (100), clipped outside; unten may be larger than oben (falling scale)
-    private fun linear(x: Double, unten: Double, oben: Double): Double = ((x - unten) / (oben - unten) * 100.0).coerceIn(0.0, 100.0)
+    private fun linearChannel(x: Double, unten: Double, oben: Double): Double = ((x - unten) / (oben - unten) * 100.0).coerceIn(0.0, 100.0)
 
-    private fun einkommen(e: Double): Double =
+    private fun incomeScore(e: Double): Double =
         if (e <= 0.0) 0.0 else (ln(e / BIP_UNTEN) / ln(BIP_OBEN / BIP_UNTEN) * 100.0).coerceIn(0.0, 100.0)
 
-    private fun lebenserwartung(l: Double) = linear(l, 55.0, 85.0)
+    private fun lifeExpectancyScore(l: Double) = linearChannel(l, 55.0, 85.0)
     // [RM-26] Absolute growth favours poor countries (catching up). The upper limit (100 points) falls with income
     // continuously from 7 % (GDP per capita up to 4,000) to 4 % (from 40,000, purchasing power), the lower one stays at -2 %.
     const val WACHSTUM_OBEN_ARM = 7.0
@@ -69,13 +69,13 @@ object GlobusGesamt {
     const val WACHSTUM_EINKOMMEN_ARM = 4_000.0
     const val WACHSTUM_EINKOMMEN_REICH = 40_000.0
 
-    fun wachstumObergrenze(bipKopf: Double?): Double {
+    fun growthCeiling(bipKopf: Double?): Double {
         if (bipKopf == null || !bipKopf.isFinite() || bipKopf <= 0.0) return WACHSTUM_OBEN_ARM
         val t = (ln(bipKopf / WACHSTUM_EINKOMMEN_ARM) / ln(WACHSTUM_EINKOMMEN_REICH / WACHSTUM_EINKOMMEN_ARM)).coerceIn(0.0, 1.0)
         return WACHSTUM_OBEN_ARM - (WACHSTUM_OBEN_ARM - WACHSTUM_OBEN_REICH) * t
     }
 
-    private fun wachstum(w: Double, bipKopf: Double? = null) = linear(w, -2.0, wachstumObergrenze(bipKopf))
+    private fun growthOf(w: Double, bipKopf: Double? = null) = linearChannel(w, -2.0, growthCeiling(bipKopf))
     private fun inflation(i: Double) = (100.0 * (1.0 - abs(i - 2.0) / 13.0)).coerceIn(0.0, 100.0)
     // [RM-26] States that borrow in their own reserve currency (USD, JPY, GBP, CHF) carry higher debt and,
     // due to worldwide demand for their bonds, have permanent current account deficits: wider scales for debt (zero points
@@ -86,10 +86,10 @@ object GlobusGesamt {
     const val LEISTUNG_NULL_PUNKTE = -10.0
     const val LEISTUNG_NULL_PUNKTE_RESERVE = -15.0
 
-    private fun schulden(s: Double, reserve: Boolean = false) = linear(s, if (reserve) SCHULDEN_NULL_PUNKTE_RESERVE else SCHULDEN_NULL_PUNKTE, 30.0)
-    private fun haushalt(h: Double) = linear(h, -8.0, 0.0)
-    private fun arbeitslos(a: Double) = linear(a, 18.0, 3.0)
-    private fun leistung(l: Double, reserve: Boolean = false) = linear(l, if (reserve) LEISTUNG_NULL_PUNKTE_RESERVE else LEISTUNG_NULL_PUNKTE, 0.0)
+    private fun debtScore(s: Double, reserve: Boolean = false) = linearChannel(s, if (reserve) SCHULDEN_NULL_PUNKTE_RESERVE else SCHULDEN_NULL_PUNKTE, 30.0)
+    private fun budgetScore(h: Double) = linearChannel(h, -8.0, 0.0)
+    private fun unemploymentScore(a: Double) = linearChannel(a, 18.0, 3.0)
+    private fun performanceScore(l: Double, reserve: Boolean = false) = linearChannel(l, if (reserve) LEISTUNG_NULL_PUNKTE_RESERVE else LEISTUNG_NULL_PUNKTE, 0.0)
 
     const val ABZUG_KRIEG = 60
     const val ABZUG_KONFLIKT = 30
@@ -109,16 +109,16 @@ object GlobusGesamt {
     const val DECKEL_STAB_KONFLIKT = 50.0
     const val DECKEL_STAB_PV_NULL = 30.0
 
-    fun deckelPv(pv: Double): Double =
+    fun stabilityCap(pv: Double): Double =
         if (pv >= PV_SCHWELLE) 100.0 else DECKEL_STAB_PV_NULL + (100.0 - DECKEL_STAB_PV_NULL) * pv.coerceAtLeast(0.0) / PV_SCHWELLE
 
-    fun abzugReise(stufe: Int): Int = when (stufe) { 4 -> 30; 3 -> 15; 2 -> 5; else -> 0 }
+    fun travelDeduction(stufe: Int): Int = when (stufe) { 4 -> 30; 3 -> 15; 2 -> 5; else -> 0 }
 
-    fun abzugStabilitaet(pv: Double): Int =
+    fun stabilityDeduction(pv: Double): Int =
         if (pv < PV_SCHWELLE) ((PV_SCHWELLE - pv.coerceAtLeast(0.0)) * 0.5).roundToInt() else 0
 
     // Security points: 100 minus deductions, not below 0
-    private fun sicherheitBereich(s: Sicherheit, pv: Double? = null): BereichErgebnis {
+    private fun safetyCategory(s: Sicherheit, pv: Double? = null): BereichErgebnis {
         val z = ArrayList<Zutat>()
         var abzug = 0
         fun ab(art: Art, punkte: Int) { abzug += punkte; z += Zutat(art, punkte.toDouble()) }
@@ -130,37 +130,37 @@ object GlobusGesamt {
         }
         if (s.sanktionenEu > 0) ab(Art.SANKTION_EU, ABZUG_SANKTION)
         if (s.sanktionenUs > 0) ab(Art.SANKTION_US, ABZUG_SANKTION)
-        val r = abzugReise(s.reise)
+        val r = travelDeduction(s.reise)
         if (r > 0) z += Zutat(Art.REISE, s.reise.toDouble()).also { abzug += r }
-        val p = pv?.let(::abzugStabilitaet) ?: 0
+        val p = pv?.let(::stabilityDeduction) ?: 0
         if (p > 0 && pv != null) z += Zutat(Art.WGI, pv, kennung = "PV").also { abzug += p }
         if (z.isEmpty()) z += Zutat(Art.KEINE_ABZUEGE, 0.0)
         return BereichErgebnis(Bereich.SICHERHEIT, (100 - abzug).coerceAtLeast(0).toDouble(), z)
     }
 
     // Deduction for a travel advisory or low political stability in points
-    fun abzugVon(z: Zutat): Int = when (z.art) {
-        Art.REISE -> abzugReise(z.wert.toInt())
-        Art.WGI -> if (z.kennung == "PV") abzugStabilitaet(z.wert) else 0
+    fun deductionOf(z: Zutat): Int = when (z.art) {
+        Art.REISE -> travelDeduction(z.wert.toInt())
+        Art.WGI -> if (z.kennung == "PV") stabilityDeduction(z.wert) else 0
         else -> z.wert.toInt()
     }
 
     // Value of an IMF series with the substitute value, if it applies instead of the IMF
-    private fun iwf(d: Imf.Datensatz, kennung: String, code: String, jahr: Int): Pair<Double, Imf.ErsatzWert?>? =
-        Imf.wert(d, kennung, code, jahr)?.let { it to Imf.herkunft(d, kennung, code, jahr) }
+    private fun imfOf(d: Imf.Datensatz, kennung: String, code: String, jahr: Int): Pair<Double, Imf.ErsatzWert?>? =
+        Imf.valueFor(d, kennung, code, jahr)?.let { it to Imf.originOf(d, kennung, code, jahr) }
 
-    private fun zutat(art: Art, wert: Double, e: Imf.ErsatzWert?) = Zutat(art, wert, jahr = e?.jahr ?: 0, quelle = e?.quelle.orEmpty())
+    private fun scoreIngredient(art: Art, wert: Double, e: Imf.ErsatzWert?) = Zutat(art, wert, jahr = e?.jahr ?: 0, quelle = e?.quelle.orEmpty())
 
     // Overall picture of a country for the year; null if there are too few areas.
-    fun rechnen(d: Imf.Datensatz, code: String, jahr: Int, zusatz: Zusatz? = null): Ergebnis? {
-        val liste = bereiche(d, code, jahr, zusatz)
+    fun calculateIt(d: Imf.Datensatz, code: String, jahr: Int, zusatz: Zusatz? = null): Ergebnis? {
+        val liste = countryCategories(d, code, jahr, zusatz)
         val ersten = liste.count { it.bereich == Bereich.WOHLSTAND || it.bereich == Bereich.WACHSTUM || it.bereich == Bereich.STABILITAET }
         if (liste.size < 3 || ersten < 1) return null
-        return Ergebnis(jahr, gesamt(liste), liste)
+        return Ergebnis(jahr, overallOf(liste), liste)
     }
 
     // Weighted mean; missing areas count with the weighted mean of the available ones, at most with DECKEL_FEHLEND
-    fun gesamt(liste: List<BereichErgebnis>): Double {
+    fun overallOf(liste: List<BereichErgebnis>): Double {
         val gewichte = liste.sumOf { GEWICHT.getValue(it.bereich) }
         val summe = liste.sumOf { GEWICHT.getValue(it.bereich) * it.punkte }
         val fuellung = minOf(summe / gewichte, DECKEL_FEHLEND)
@@ -171,48 +171,48 @@ object GlobusGesamt {
     }
 
     // The available areas of a country, without the minimum rule for the overall picture
-    fun bereiche(d: Imf.Datensatz, code: String, jahr: Int, zusatz: Zusatz? = null): List<BereichErgebnis> {
+    fun countryCategories(d: Imf.Datensatz, code: String, jahr: Int, zusatz: Zusatz? = null): List<BereichErgebnis> {
         val liste = ArrayList<BereichErgebnis>(5)
 
         // Prosperity
         run {
             val teile = ArrayList<Double>(); val z = ArrayList<Zutat>()
-            iwf(d, Imf.BIP_KOPF_KKP, code, jahr)?.let { (v, e) -> teile += einkommen(v); z += zutat(Art.BIP_KOPF, v, e) }
-            zusatz?.lebenserwartung?.let { teile += lebenserwartung(it); z += Zutat(Art.LEBENSERWARTUNG, it) }
+            imfOf(d, Imf.BIP_KOPF_KKP, code, jahr)?.let { (v, e) -> teile += incomeScore(v); z += scoreIngredient(Art.BIP_KOPF, v, e) }
+            zusatz?.lebenserwartung?.let { teile += lifeExpectancyScore(it); z += Zutat(Art.LEBENSERWARTUNG, it) }
             if (teile.isNotEmpty()) liste += BereichErgebnis(Bereich.WOHLSTAND, teile.average(), z)
         }
         // Growth: mean of the years from jahr-2 to jahr+2, at least three of them available
         run {
             val von = jahr - FENSTER; val bis = jahr + FENSTER
             // only values of exactly these years: a substitute value is not carried forward over several years
-            val reihe = (von..bis).mapNotNull { Imf.wertGenau(d, Imf.WACHSTUM, code, it) }
+            val reihe = (von..bis).mapNotNull { Imf.exactImfValue(d, Imf.WACHSTUM, code, it) }
             if (reihe.size >= 3) {
                 val m = reihe.average()
-                val bip = iwf(d, Imf.BIP_KOPF_KKP, code, jahr)?.first
-                liste += BereichErgebnis(Bereich.WACHSTUM, wachstum(m, bip), listOf(Zutat(Art.WACHSTUM, m, von = von, bis = bis)))
+                val bip = imfOf(d, Imf.BIP_KOPF_KKP, code, jahr)?.first
+                liste += BereichErgebnis(Bereich.WACHSTUM, growthOf(m, bip), listOf(Zutat(Art.WACHSTUM, m, von = von, bis = bis)))
             }
         }
         // Stability: at least two values
         run {
             val teile = ArrayList<Double>(); val z = ArrayList<Zutat>()
             val reserve = code in RESERVEWAEHRUNG
-            iwf(d, Imf.INFLATION, code, jahr)?.let { (v, e) -> teile += inflation(v); z += zutat(Art.INFLATION, v, e) }
-            iwf(d, Imf.SCHULDEN, code, jahr)?.let { (v, e) -> teile += schulden(v, reserve); z += zutat(Art.SCHULDEN, v, e) }
-            iwf(d, Imf.HAUSHALT, code, jahr)?.let { (v, e) -> teile += haushalt(v); z += zutat(Art.HAUSHALT, v, e) }
-            iwf(d, Imf.ARBEITSLOS, code, jahr)?.let { (v, e) -> teile += arbeitslos(v); z += zutat(Art.ARBEITSLOS, v, e) }
-            iwf(d, Imf.LEISTUNG, code, jahr)?.let { (v, e) -> teile += leistung(v, reserve); z += zutat(Art.LEISTUNG, v, e) }
+            imfOf(d, Imf.INFLATION, code, jahr)?.let { (v, e) -> teile += inflation(v); z += scoreIngredient(Art.INFLATION, v, e) }
+            imfOf(d, Imf.SCHULDEN, code, jahr)?.let { (v, e) -> teile += debtScore(v, reserve); z += scoreIngredient(Art.SCHULDEN, v, e) }
+            imfOf(d, Imf.HAUSHALT, code, jahr)?.let { (v, e) -> teile += budgetScore(v); z += scoreIngredient(Art.HAUSHALT, v, e) }
+            imfOf(d, Imf.ARBEITSLOS, code, jahr)?.let { (v, e) -> teile += unemploymentScore(v); z += scoreIngredient(Art.ARBEITSLOS, v, e) }
+            imfOf(d, Imf.LEISTUNG, code, jahr)?.let { (v, e) -> teile += performanceScore(v, reserve); z += scoreIngredient(Art.LEISTUNG, v, e) }
             if (teile.size >= 2) {
                 val mittel = teile.average()
                 var punkte = mittel
                 // Only limits that actually lower the mean are listed in the ingredients
-                fun deckel(art: Art, g: Double, kennung: String = "") {
+                fun scoreCap(art: Art, g: Double, kennung: String = "") {
                     if (g < mittel) z += Zutat(art, g, kennung = kennung)
                     punkte = minOf(punkte, g)
                 }
                 val konflikt = zusatz?.sicherheit?.konflikt ?: 0
-                if (konflikt >= 2) deckel(Art.DECKEL_KRIEG, DECKEL_STAB_KRIEG)
-                else if (konflikt == 1) deckel(Art.DECKEL_KONFLIKT, DECKEL_STAB_KONFLIKT)
-                zusatz?.wgi?.get("PV")?.takeIf { it < PV_SCHWELLE }?.let { pv -> deckel(Art.DECKEL_PV, deckelPv(pv), "PV") }
+                if (konflikt >= 2) scoreCap(Art.DECKEL_KRIEG, DECKEL_STAB_KRIEG)
+                else if (konflikt == 1) scoreCap(Art.DECKEL_KONFLIKT, DECKEL_STAB_KONFLIKT)
+                zusatz?.wgi?.get("PV")?.takeIf { it < PV_SCHWELLE }?.let { pv -> scoreCap(Art.DECKEL_PV, stabilityCap(pv), "PV") }
                 liste += BereichErgebnis(Bereich.STABILITAET, punkte, z)
             }
         }
@@ -222,13 +222,13 @@ object GlobusGesamt {
         }
         zusatz?.sicherheit?.let { si ->
             val pvAbzug = zusatz.wgi["PV"].takeIf { zusatz.wgi.size < 3 }
-            liste += sicherheitBereich(si, pvAbzug)
+            liste += safetyCategory(si, pvAbzug)
         }
         return liste
     }
 
     // Codes of all countries with any IMF number (without the world)
-    fun laender(d: Imf.Datensatz): Set<String> =
+    fun countriesOf(d: Imf.Datensatz): Set<String> =
         d.werte.values.flatMapTo(HashSet()) { it.keys } + d.ersatz.values.flatMap { it.keys } - Imf.WELT
 
     // States of the ranking: 193 members of the United Nations plus Taiwan, Kosovo, Palestine and the Vatican (alpha-3 as in the
@@ -246,22 +246,22 @@ object GlobusGesamt {
     // IMF codes of Kosovo and West Bank/Gaza
     private val STAAT_IWF = setOf("UVK", "WBG")
 
-    fun istStaat(code: String): Boolean = code in STAATEN || code in STAAT_IWF
+    fun isSovereignState(code: String): Boolean = code in STAATEN || code in STAAT_IWF
 
-    fun nurStaaten(rangliste: List<GlobusEbenen.Rang>): List<GlobusEbenen.Rang> = rangliste.filter { istStaat(it.code) }
+    fun onlyStates(rangliste: List<GlobusEbenen.Rang>): List<GlobusEbenen.Rang> = rangliste.filter { isSovereignState(it.code) }
 
     // All countries with a result, best first (on a tie by code so that the order stays stable).
-    fun rangliste(d: Imf.Datensatz, codes: Collection<String>, jahr: Int, zusatz: Map<String, Zusatz>): List<GlobusEbenen.Rang> =
-        codes.distinct().mapNotNull { c -> rechnen(d, c, jahr, zusatz[c])?.let { GlobusEbenen.Rang(c, it.punkte) } }
+    fun rankingOf(d: Imf.Datensatz, codes: Collection<String>, jahr: Int, zusatz: Map<String, Zusatz>): List<GlobusEbenen.Rang> =
+        codes.distinct().mapNotNull { c -> calculateIt(d, c, jahr, zusatz[c])?.let { GlobusEbenen.Rang(c, it.punkte) } }
             .sortedWith(compareByDescending<GlobusEbenen.Rang> { it.wert }.thenBy { it.code })
 
     // Place (from 1) of a country in the ranking; null if it has no points
-    fun platz(rangliste: List<GlobusEbenen.Rang>, code: String): Int? =
+    fun placeFor(rangliste: List<GlobusEbenen.Rang>, code: String): Int? =
         rangliste.indexOfFirst { it.code == code }.takeIf { it >= 0 }?.plus(1)
 
     // Additional numbers from the loaded sources. lebenserwartung and wgi per country (alpha-3); sicherheit only with loaded
     // conflict and sanctions data.
-    fun zusatz(
+    fun extrasOf(
         lebenserwartung: Double?, wgi: Map<String, Double>, konflikt: Int?, sanktionenEu: Int?, sanktionenUs: Int?, reise: Int?,
         konfliktAusland: Int = 0,
     ): Zusatz = Zusatz(

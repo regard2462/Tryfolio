@@ -866,25 +866,25 @@ welt/oel.json
 welt/rohstoffe.json
 """.trim().lines().map { it.trim() }.filter { it.isNotEmpty() }.toSet()
 
-    private fun wurzel(): File = listOf("src/main/assets", "../app/src/main/assets").map { File(it) }.first { it.isDirectory }
+    private fun rootOf(): File = listOf("src/main/assets", "../app/src/main/assets").map { File(it) }.first { it.isDirectory }
 
-    private fun bestand(): Set<String> {
-        val w = wurzel()
+    private fun holdingOf(): Set<String> {
+        val w = rootOf()
         val ergebnis = mutableSetOf<String>()
-        fun lauf(d: File) {
+        fun runOnce(d: File) {
             val rel = d.relativeTo(w).invariantSeparatorsPath
             if (rel == "finanzwissen/data") return
             for (k in d.listFiles().orEmpty()) {
                 ergebnis += k.relativeTo(w).invariantSeparatorsPath
-                if (k.isDirectory) lauf(k)
+                if (k.isDirectory) runOnce(k)
             }
         }
-        lauf(w)
+        runOnce(w)
         return ergebnis
     }
 
-    @Test fun nurFreigegebeneAssets() {
-        val neu = (bestand() - erlaubt).sorted()
+    @Test fun onlyApprovedAssets() {
+        val neu = (holdingOf() - erlaubt).sorted()
         assertTrue(
             "Neue Asset-Dateien muessen bewusst freigegeben werden (Liste in AssetBestandTest). Nicht freigegeben: " + neu.joinToString(", "),
             neu.isEmpty(),

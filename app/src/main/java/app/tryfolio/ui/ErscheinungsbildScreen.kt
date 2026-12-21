@@ -56,10 +56,10 @@ internal fun designName(a: Appearance): String = when (a) {
 
 // Design, logos, dividers, chart color and categories under Wichtigste (Top) as choice cards with a sample image; each choice applies immediately.
 @Composable
-fun ErscheinungsbildScreen(state: AppState, onBack: () -> Unit) {
+fun AppearanceScreen(state: AppState, onBack: () -> Unit) {
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
     val konto by state.account.collectAsStateWithLifecycle()
-    val beispielWerte = remember(konto.positions, konto.watchlist) { darstellungBeispiele(konto) }
+    val beispielWerte = remember(konto.positions, konto.watchlist) { appearanceExamples(konto) }
     val scope = rememberCoroutineScope()
     val dismiss = rememberSwipeDownDismiss(onBack)
     val liste = rememberScrollState()
@@ -68,21 +68,21 @@ fun ErscheinungsbildScreen(state: AppState, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).sheetDismiss(dismiss) { liste.value == 0 }.verticalScroll(liste)) {
         ScreenHeader(S.appearance, null, onBack)
         Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            WahlGruppe(S.esDesign, designs.map { designName(it) }, designs.indexOf(settings.appearance), { state.setAppearance(designs[it]) }) { i ->
-                DesignVorschau(designs[i])
+            ChoiceGroup(S.esDesign, designs.map { designName(it) }, designs.indexOf(settings.appearance), { state.setAppearance(designs[it]) }) { i ->
+                DesignPreview(designs[i])
             }
-            DarstellungWahl(
+            AppearanceChoice(
                 beispielWerte = beispielWerte,
                 farbig = settings.logosFarbig, rund = settings.logoRund, linien = settings.trennlinien, entfernen = settings.logoHintergrundEntfernen,
-                onFarbig = { state.setLogosFarbig(it) }, onRund = { state.setLogoRund(it) },
-                onLinien = { state.setTrennlinien(it) }, onEntfernen = { state.setLogoHintergrundEntfernen(it) },
+                onFarbig = { state.setLogosColored(it) }, onRund = { state.setLogoRound(it) },
+                onLinien = { state.setDividers(it) }, onEntfernen = { state.setRemoveLogoBackground(it) },
             )
-            WahlGruppe(S.coloredChart, listOf(S.logosFarbig, S.esNeutral), if (settings.coloredChart) 0 else 1, { i -> scope.launch { state.settings.update { it.copy(coloredChart = i == 0) } } }) { i ->
+            ChoiceGroup(S.coloredChart, listOf(S.logosFarbig, S.esNeutral), if (settings.coloredChart) 0 else 1, { i -> scope.launch { state.settings.update { it.copy(coloredChart = i == 0) } } }) { i ->
                 // Same rule as in the theme: curve colored by direction or in the neutral line color
-                KurvenVorschau(signal.copy(coloredLine = i == 0).lineFor(1.0))
+                CurvePreview(signal.copy(coloredLine = i == 0).lineFor(1.0))
             }
-            WahlGruppe(S.esWichtigKategorie, listOf(S.logosFarbig, S.trennAus), if (settings.newsWichtigFarbig) 0 else 1, { state.newsWichtigFarbigSetzen(it == 0) }) { i ->
-                SchlagzeileVorschau(mitEtikett = i == 0)
+            ChoiceGroup(S.esWichtigKategorie, listOf(S.logosFarbig, S.trennAus), if (settings.newsWichtigFarbig) 0 else 1, { state.setImportantNewsColored(it == 0) }) { i ->
+                HeadlinePreview(mitEtikett = i == 0)
             }
         }
         Spacer(Modifier.height(40.dp))
@@ -91,21 +91,21 @@ fun ErscheinungsbildScreen(state: AppState, onBack: () -> Unit) {
 
 // Card of a design: background, two lines of text and a small curve in green and red. System splits the card into light and dark.
 @Composable
-private fun DesignVorschau(a: Appearance) {
+private fun DesignPreview(a: Appearance) {
     Canvas(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(8.dp)).border(1.dp, MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f), RoundedCornerShape(8.dp))) {
         when (a) {
             Appearance.SYSTEM -> {
-                designZeichnen(DESIGN_HELL, 0f, size.width / 2f)
-                designZeichnen(DESIGN_DUNKEL, size.width / 2f, size.width / 2f)
+                drawDesignPreview(DESIGN_HELL, 0f, size.width / 2f)
+                drawDesignPreview(DESIGN_DUNKEL, size.width / 2f, size.width / 2f)
             }
-            Appearance.LIGHT -> designZeichnen(DESIGN_HELL, 0f, size.width)
-            Appearance.DARK -> designZeichnen(DESIGN_DUNKEL, 0f, size.width)
-            Appearance.SEPIA -> designZeichnen(DESIGN_SEPIA, 0f, size.width)
+            Appearance.LIGHT -> drawDesignPreview(DESIGN_HELL, 0f, size.width)
+            Appearance.DARK -> drawDesignPreview(DESIGN_DUNKEL, 0f, size.width)
+            Appearance.SEPIA -> drawDesignPreview(DESIGN_SEPIA, 0f, size.width)
         }
     }
 }
 
-private fun DrawScope.designZeichnen(f: DesignFarben, x0: Float, breite: Float) {
+private fun DrawScope.drawDesignPreview(f: DesignFarben, x0: Float, breite: Float) {
     val dp = density
     val rand = 8f * dp
     drawRect(f.grund, Offset(x0, 0f), Size(breite, size.height))
@@ -118,17 +118,17 @@ private fun DrawScope.designZeichnen(f: DesignFarben, x0: Float, breite: Float) 
     drawRoundRect(f.flaeche, Offset(karteX, 25f * dp), Size(karteB, 15f * dp), CornerRadius(4f * dp))
     val links = karteX + 5f * dp
     val b = karteB - 10f * dp
-    fun punkt(x: Float, y: Float) = Offset(links + b * x, 28f * dp + 9f * dp * y)
+    fun pointOf(x: Float, y: Float) = Offset(links + b * x, 28f * dp + 9f * dp * y)
     val strich = Stroke(2f * dp, cap = StrokeCap.Round, join = StrokeJoin.Round)
     val hoch = Path().apply {
         val p = listOf(0f to 0.9f, 0.2f to 0.55f, 0.35f to 0.7f, 0.55f to 0.1f)
-        moveTo(punkt(p[0].first, p[0].second).x, punkt(p[0].first, p[0].second).y)
-        p.drop(1).forEach { (x, y) -> lineTo(punkt(x, y).x, punkt(x, y).y) }
+        moveTo(pointOf(p[0].first, p[0].second).x, pointOf(p[0].first, p[0].second).y)
+        p.drop(1).forEach { (x, y) -> lineTo(pointOf(x, y).x, pointOf(x, y).y) }
     }
     val runter = Path().apply {
         val p = listOf(0.55f to 0.1f, 0.72f to 0.45f, 0.82f to 0.35f, 1f to 0.9f)
-        moveTo(punkt(p[0].first, p[0].second).x, punkt(p[0].first, p[0].second).y)
-        p.drop(1).forEach { (x, y) -> lineTo(punkt(x, y).x, punkt(x, y).y) }
+        moveTo(pointOf(p[0].first, p[0].second).x, pointOf(p[0].first, p[0].second).y)
+        p.drop(1).forEach { (x, y) -> lineTo(pointOf(x, y).x, pointOf(x, y).y) }
     }
     drawPath(hoch, f.up, style = strich)
     drawPath(runter, f.down, style = strich)
@@ -136,7 +136,7 @@ private fun DrawScope.designZeichnen(f: DesignFarben, x0: Float, breite: Float) 
 
 // Small rising curve in the given line color.
 @Composable
-private fun KurvenVorschau(farbe: Color) {
+private fun CurvePreview(farbe: Color) {
     Canvas(Modifier.fillMaxWidth().height(36.dp)) {
         val dp = density
         val punkte = listOf(0f to 0.85f, 0.14f to 0.65f, 0.28f to 0.75f, 0.45f to 0.4f, 0.6f to 0.5f, 0.8f to 0.15f, 1f to 0.05f)
@@ -153,14 +153,14 @@ private fun KurvenVorschau(farbe: Color) {
 
 // A headline row with or without a colored category label, as under News, Wichtigste (Top).
 @Composable
-private fun SchlagzeileVorschau(mitEtikett: Boolean) {
+private fun HeadlinePreview(mitEtikett: Boolean) {
     val kat = WichtigThemen.Kat.MAERKTE
-    val farbe = Kategorie.farbe(kat.ordinal)
+    val farbe = Kategorie.colorFor(kat.ordinal)
     val balken = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.Center) {
         if (mitEtikett) {
             Text(
-                WichtigTexte.kat(I18n.lang == Lang.DE, kat), style = MaterialTheme.typography.labelSmall, color = farbe, maxLines = 1, softWrap = false,
+                WichtigTexte.categoryOf(I18n.lang == Lang.DE, kat), style = MaterialTheme.typography.labelSmall, color = farbe, maxLines = 1, softWrap = false,
                 modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(farbe.copy(alpha = 0.16f)).padding(horizontal = 6.dp, vertical = 1.dp),
             )
             Spacer(Modifier.height(4.dp))

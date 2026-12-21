@@ -16,9 +16,9 @@ object WirkungsDurchschau {
 
     // direkt: directly held stocks (weight = direct share of the portfolio). schluessel: same company, same key.
     // wertbild: catalog data (industry, country) for companies that are in the portfolio only via ETFs.
-    fun zusammenfuehren(
+    fun mergeEntries(
         direkt: List<Bestand>, durch: List<EtfAnteil>,
-        schluessel: (String) -> String = Durchschau::gleich, wertbild: (String, String?) -> Wertbild,
+        schluessel: (String) -> String = Durchschau::isSameAs, wertbild: (String, String?) -> Wertbild,
     ): List<Bestand> {
         val aus = LinkedHashMap<String, Bestand>()
         // If the portfolio holds the same company in two listings, the larger position carries the ETF share
@@ -47,13 +47,13 @@ object WirkungsDurchschau {
     }
 
     // Shares via ETFs from the look-through with the ten largest positions (Durchschau.wirkung)
-    fun ausDurchschau(w: List<Durchschau.Wirkung>): List<EtfAnteil> = w.filter { it.ueberEtfs > 0.0 }.map { EtfAnteil(it.symbol, it.name, it.ueberEtfs) }
+    fun sharesFromLookThrough(w: List<Durchschau.Wirkung>): List<EtfAnteil> = w.filter { it.ueberEtfs > 0.0 }.map { EtfAnteil(it.symbol, it.name, it.ueberEtfs) }
 
     // Shares from the total look-through with full holding lists (DepotDurchschau085): only individual securities with a ticker
-    fun ausGesamt(e: DepotDurchschau085.Ergebnis): List<EtfAnteil> =
+    fun sharesFromPortfolio(e: DepotDurchschau085.Ergebnis): List<EtfAnteil> =
         e.positionen.filter { it.art == DepotDurchschau085.Art.TITEL && !it.symbol.isNullOrBlank() && it.etfPct > 0.0 }
             .map { EtfAnteil(it.symbol!!, it.name, it.etfPct / 100.0) }
 
     // Share of the ETF look-through in the portfolio weight of all holdings (for the row of the overview)
-    fun etfAnteil(b: List<Bestand>): Double = b.sumOf { it.ueberEtf }
+    fun etfShare(b: List<Bestand>): Double = b.sumOf { it.ueberEtf }
 }

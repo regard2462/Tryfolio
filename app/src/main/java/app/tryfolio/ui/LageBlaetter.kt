@@ -29,7 +29,7 @@ import app.tryfolio.data.Lang
 import app.tryfolio.engine.Durchbrueche
 import app.tryfolio.i18n.I18n
 import app.tryfolio.market.MarketApi
-import app.tryfolio.market.ohneAbbruch
+import app.tryfolio.market.rethrowCancellation
 
 // [0.78] Sheets that open from the situation on top of the situation: country sheet and breakthrough topic. Closing or
 // back leads into the situation again at the same place; from the sheet you only get further by an explicit tap.
@@ -37,73 +37,73 @@ import app.tryfolio.market.ohneAbbruch
 // Country sheet of a country (alpha-3) over the situation. If a tap in the sheet opens a page (stock, impact network), the
 // sheet closes and comes back at the same place after returning (as in the globe).
 @Composable
-internal fun LaenderBlattUeberLage(state: AppState, a3: String, onOpen: (String) -> Unit, onDismiss: () -> Unit) {
-    var karte by remember { mutableStateOf(state.globusKarteBekannt()) }
-    var imf by remember { mutableStateOf(state.imfGespeichert()) }
+internal fun CountrySheetOverSituation(state: AppState, a3: String, onOpen: (String) -> Unit, onDismiss: () -> Unit) {
+    var karte by remember { mutableStateOf(state.knownGlobeMap()) }
+    var imf by remember { mutableStateOf(state.storedImf()) }
     val staende by state.globusStaende.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) {
-        if (karte == null) karte = ohneAbbruch { state.globusKarte() }.getOrNull()
-        ohneAbbruch { state.imfDaten() }.getOrNull()?.let { imf = it }
-        ohneAbbruch { state.globusIndizes() }
-        ohneAbbruch { state.imfDatenVoll() }.getOrNull()?.let { imf = it }
+        if (karte == null) karte = rethrowCancellation { state.globeMap() }.getOrNull()
+        rethrowCancellation { state.imfData() }.getOrNull()?.let { imf = it }
+        rethrowCancellation { state.globeIndices() }
+        rethrowCancellation { state.fullImfData() }.getOrNull()?.let { imf = it }
     }
-    val land = karte?.nachA3(a3)
+    val land = karte?.landByA3(a3)
     if (land == null) {
         // Country without an outline on the map: nothing to show, the situation stays without a sheet
         if (karte != null) LaunchedEffect(a3) { onDismiss() }
         return
     }
     val jahr = remember { java.time.LocalDate.now().year }
-    val rueck = rememberWiederkehr()
+    val rueck = rememberReturnState()
     val halter = rememberSaveableStateHolder()
     val scroll = rememberSaveable(a3, saver = LazyListState.Saver) { LazyListState() }
     val schluessel = "lage-laender-$a3"
     if (!rueck.wartet) halter.SaveableStateProvider(schluessel) {
-        LaenderBlatt(state, land, staende, imf, jahr, scroll, rueck.sofort, onOpen = { s -> rueck.verlassen(); onOpen(s) }) {
-            rueck.vergessen()
+        CountrySheet(state, land, staende, imf, jahr, scroll, rueck.sofort, onOpen = { s -> rueck.leave(); onOpen(s) }) {
+            rueck.forgetAll()
             halter.removeState(schluessel)
             onDismiss()
         }
     }
-    BlattBild(rueck, schluessel) { LaenderBlattInhalt(state, land, staende, imf, jahr, scroll, {}) }
+    SheetSnapshot(rueck, schluessel) { CountrySheetContent(state, land, staende, imf, jahr, scroll, {}) }
 }
 
 // Breakthrough topic over the situation: the same table as in the trends tab (newly open), with funds and path to the impact
 @Composable
-internal fun DurchbruchBlattOeffnen(state: AppState, id: String, onOpen: (String) -> Unit, onDismiss: () -> Unit) {
+internal fun OpenBreakthroughSheet(state: AppState, id: String, onOpen: (String) -> Unit, onDismiss: () -> Unit) {
     // After the opened paper the sheet is there again, with scroll position and expanded section
-    WiederkehrBlatt("durchbruch-$id") { w -> DurchbruchBlattInnen(state, id, { s -> w.verlassen(); onOpen(s) }, onDismiss) }
+    ReturnableSheet("durchbruch-$id") { w -> BreakthroughSheetContent(state, id, { s -> w.leave(); onOpen(s) }, onDismiss) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DurchbruchBlattInnen(state: AppState, id: String, onOpen: (String) -> Unit, onDismiss: () -> Unit) {
-    val thema = Durchbrueche.thema(id) ?: return
+private fun BreakthroughSheetContent(state: AppState, id: String, onOpen: (String) -> Unit, onDismiss: () -> Unit) {
+    val thema = Durchbrueche.topicOf(id) ?: return
     val deutsch = I18n.lang == Lang.DE
-    var meldungen by remember { mutableStateOf(state.durchbruecheStand()) }
+    var meldungen by remember { mutableStateOf(state.breakthroughState()) }
     // If the user consents to Google News, the breakthroughs reload right away
     val ausWahl by app.tryfolio.engine.Quellenwahl.ausFlow.collectAsState()
-    val googleAus = app.tryfolio.engine.QuelleLeer.googleNewsAus().also { ausWahl.size }
-    LaunchedEffect(googleAus) { if (!googleAus) ohneAbbruch { state.durchbrueche() }.getOrNull()?.let { meldungen = it } }
-    var inhalt by remember { mutableStateOf(state.durchbruecheInhaltBekannt()) }
-    LaunchedEffect(Unit) { if (inhalt == null) inhalt = ohneAbbruch { state.durchbruecheInhalt() }.getOrNull() }
+    val googleAus = app.tryfolio.engine.QuelleLeer.isGoogleNewsOff().also { ausWahl.size }
+    LaunchedEffect(googleAus) { if (!googleAus) rethrowCancellation { state.breakthroughsOf() }.getOrNull()?.let { meldungen = it } }
+    var inhalt by remember { mutableStateOf(state.knownBreakthroughContent()) }
+    LaunchedEffect(Unit) { if (inhalt == null) inhalt = rethrowCancellation { state.breakthroughContent() }.getOrNull() }
     val jetzt = remember { System.currentTimeMillis() }
     val block = remember(inhalt, meldungen) {
-        Durchbrueche.ansicht(inhalt, meldungen.orEmpty(), jetzt).firstOrNull { it.thema.id == id } ?: Durchbrueche.Block(thema, emptyList(), null, jetzt)
+        Durchbrueche.viewFor(inhalt, meldungen.orEmpty(), jetzt).firstOrNull { it.thema.id == id } ?: Durchbrueche.Block(thema, emptyList(), null, jetzt)
     }
     var unter by rememberSaveable(id) { mutableStateOf<String?>("n") }
     var artikel by remember { mutableStateOf<MarketApi.NewsItem?>(null) }
     val links = appLinks()
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = blattZustandHier(),
+        sheetState = localSheetState(),
         containerColor = MaterialTheme.colorScheme.background,
         shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet),
     ) {
-        Column(Modifier.fillMaxWidth().rollenMitStand().padding(bottom = 24.dp)) {
+        Column(Modifier.fillMaxWidth().scrollWithSavedPosition().padding(bottom = 24.dp)) {
             Text(thema.name(deutsch), style = MaterialTheme.typography.headlineLarge, modifier = Modifier.padding(horizontal = 20.dp))
             Spacer(Modifier.height(12.dp))
-            DurchbruchTabelle(
+            BreakthroughTable(
                 state, block, jetzt, deutsch, if (meldungen != null) NeuStand.GELADEN else NeuStand.FEHLT, unter, { k -> unter = if (unter == k) null else k },
                 { s -> onOpen(s) }, { artikel = it }, { links.openUri(it) }, einzug = PaddingValues(start = 20.dp, end = 20.dp),
             )

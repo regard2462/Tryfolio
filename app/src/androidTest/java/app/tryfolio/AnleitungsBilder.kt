@@ -32,83 +32,83 @@ class AnleitungsBilder {
     private val nur = InstrumentationRegistry.getArguments().getString("nur")?.split(',')?.map { it.trim() }?.toSet()
     private val ordner = File(app.getExternalFilesDir(null), "anleitung/$sprache").apply { mkdirs() }
 
-    private fun warte(ms: Long) = Thread.sleep(ms)
+    private fun sleepMillis(ms: Long) = Thread.sleep(ms)
 
     // Run note, ends up next to the photos.
-    private fun notiz(text: String) {
+    private fun noteOf(text: String) {
         println(text)
         runCatching { File(ordner, "ablauf.txt").appendText(text + "\n") }
     }
 
     // System dialogs of the emulator cover the app and catch taps.
-    private fun stoererWeg() {
+    private fun dismissBlockers() {
         repeat(3) {
             val knopf = listOf("Wait", "Warten", "Close app", "App schließen").firstNotNullOfOrNull { geraet.findObject(By.text(it)) }
                 ?: return
-            notiz("Systemdialog weggeklickt: ${knopf.text}")
+            noteOf("Systemdialog weggeklickt: ${knopf.text}")
             knopf.click()
-            warte(1500)
+            sleepMillis(1500)
         }
     }
 
     private fun da(text: String, ms: Long = 20_000): Boolean = geraet.wait(Until.hasObject(By.text(text)), ms) == true
 
-    private fun tippe(text: String, ms: Long = 20_000): Boolean {
-        stoererWeg()
-        if (!da(text, ms)) { notiz("nicht gefunden: $text"); return false }
+    private fun tapText(text: String, ms: Long = 20_000): Boolean {
+        dismissBlockers()
+        if (!da(text, ms)) { noteOf("nicht gefunden: $text"); return false }
         geraet.findObject(By.text(text))?.click() ?: return false
-        notiz("tippe $text")
-        warte(1500)
+        noteOf("tippe $text")
+        sleepMillis(1500)
         return true
     }
 
-    private fun foto(name: String) {
-        warte(2500)
-        stoererWeg()
+    private fun takeShot(name: String) {
+        sleepMillis(2500)
+        dismissBlockers()
         geraet.takeScreenshot(File(ordner, "$name.png"))
-        notiz("Foto $name")
+        noteOf("Foto $name")
     }
 
-    private fun schritt(name: String, block: () -> Unit) {
+    private fun stepThrough(name: String, block: () -> Unit) {
         if (nur != null && name !in nur) return
-        stoererWeg()
-        runCatching(block).onFailure { notiz("Schritt $name gescheitert: $it") }
+        dismissBlockers()
+        runCatching(block).onFailure { noteOf("Schritt $name gescheitert: $it") }
     }
 
-    private fun zurueck(mal: Int = 1) = repeat(mal) { geraet.pressBack(); warte(1200) }
+    private fun navigateBack(mal: Int = 1) = repeat(mal) { geraet.pressBack(); sleepMillis(1200) }
 
-    private fun nachOben(mal: Int = 1) = repeat(mal) {
+    private fun scrollToTop(mal: Int = 1) = repeat(mal) {
         geraet.swipe(geraet.displayWidth / 2, geraet.displayHeight * 3 / 4, geraet.displayWidth / 2, geraet.displayHeight / 4, 30)
-        warte(800)
+        sleepMillis(800)
     }
 
     // Tiles of the start page are below the list: scroll up until the tile is above the bar „Handeln“.
-    private fun kachel(text: String): Boolean {
+    private fun tileFor(text: String): Boolean {
         var n = 0
-        while (n < 6 && geraet.findObject(By.text(text)).let { it == null || it.visibleBounds.bottom > geraet.displayHeight * 4 / 5 }) { nachOben(); n++ }
-        return tippe(text)
+        while (n < 6 && geraet.findObject(By.text(text)).let { it == null || it.visibleBounds.bottom > geraet.displayHeight * 4 / 5 }) { scrollToTop(); n++ }
+        return tapText(text)
     }
 
     // Waits at most ms milliseconds.
-    private fun bisWeg(text: String, ms: Long = 60_000) {
+    private fun waitUntilGone(text: String, ms: Long = 60_000) {
         geraet.wait(Until.gone(By.text(text)), ms)
     }
 
-    private fun profilOffen(): Boolean = geraet.hasObject(By.text("Alex")) || (tippe("A") && da("Alex", 10_000))
+    private fun isProfileOpen(): Boolean = geraet.hasObject(By.text("Alex")) || (tapText("A") && da("Alex", 10_000))
 
-    private fun starten() {
+    private fun startUp() {
         app.startActivity(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
         da(S.investments, 60_000)
     }
 
     @Test
-    fun fotos() {
+    fun capturePhotos() {
         // Instrumentation and app share the process: record without third-party logos, photos of persons and market images
         Vorfuehrung.aktiv = true
-        try { aufnehmen() } finally { Vorfuehrung.aktiv = false }
+        try { capture() } finally { Vorfuehrung.aktiv = false }
     }
 
-    private fun aufnehmen() {
+    private fun capture() {
         val lang = if (sprache == "en") Lang.EN else Lang.DE
         I18n.lang = lang
         val state = app.container.state
@@ -128,83 +128,83 @@ class AnleitungsBilder {
         state.importPosition("BTC-EUR", "Bitcoin", 0.05, 45_000.0, vorEinemJahr)
         state.addPlan("EUNL.DE", "iShares Core MSCI World", 100.0, 1)
 
-        starten()
+        startUp()
         da(S.groupStocksEtfs, 60_000)
-        warte(8000)
+        sleepMillis(8000)
 
-        schritt("start") {
+        stepThrough("start") {
             // One year shows more of the history than the first trading day in the morning.
-            tippe(S.rangeLabel(Range.Y1)); warte(4000)
-            foto("start_raster")
+            tapText(S.rangeLabel(Range.Y1)); sleepMillis(4000)
+            takeShot("start_raster")
         }
         // Savings plans are a tab of the Orders page (5.93)
-        schritt("sparplaene") {
-            if (kachel(S.orders)) {
-                warte(2000)
-                if (tippe(S.savingsPlans)) { warte(2000); foto("sparplaene") }
-                zurueck()
+        stepThrough("sparplaene") {
+            if (tileFor(S.orders)) {
+                sleepMillis(2000)
+                if (tapText(S.savingsPlans)) { sleepMillis(2000); takeShot("sparplaene") }
+                navigateBack()
             }
         }
         // Transfer is on Cash
-        schritt("ueberweisung") {
-            if (tippe(S.cash) && tippe(S.transfer)) { foto("ueberweisung"); zurueck() }
-            tippe(S.portfolio)
+        stepThrough("ueberweisung") {
+            if (tapText(S.cash) && tapText(S.transfer)) { takeShot("ueberweisung"); navigateBack() }
+            tapText(S.portfolio)
         }
-        schritt("suche") {
-            if (tippe(S.handeln)) {
-                warte(4000)
-                foto("entdecken")
+        stepThrough("suche") {
+            if (tapText(S.handeln)) {
+                sleepMillis(4000)
+                takeShot("entdecken")
                 val feld = geraet.findObject(By.clazz("android.widget.EditText"))
-                feld?.click(); warte(500)
+                feld?.click(); sleepMillis(500)
                 feld?.text = "Apple"
-                warte(6000)
+                sleepMillis(6000)
                 // Close the keyboard so that the hits are visible.
-                geraet.pressBack(); warte(1500)
-                foto("suche")
-                zurueck()
+                geraet.pressBack(); sleepMillis(1500)
+                takeShot("suche")
+                navigateBack()
             }
         }
-        schritt("aktie") {
-            state.springeZu(WidgetZiel.instrument("AAPL"))
-            da(S.buy, 30_000); warte(3000)
-            tippe(S.rangeLabel(Range.Y1)); warte(5000)
-            foto("aktie")
-            if (tippe(S.buy)) {
-                listOf("5", "0", "0").forEach { tippe(it) }
-                foto("kaufen"); zurueck()
+        stepThrough("aktie") {
+            state.jumpTo(WidgetZiel.instrumentLink("AAPL"))
+            da(S.buy, 30_000); sleepMillis(3000)
+            tapText(S.rangeLabel(Range.Y1)); sleepMillis(5000)
+            takeShot("aktie")
+            if (tapText(S.buy)) {
+                listOf("5", "0", "0").forEach { tapText(it) }
+                takeShot("kaufen"); navigateBack()
             }
-            if (tippe(S.indButton)) {
-                warte(6000)
+            if (tapText(S.indButton)) {
+                sleepMillis(6000)
                 geraet.swipe(geraet.displayWidth / 2, geraet.displayHeight * 5 / 8, geraet.displayWidth / 2, geraet.displayHeight * 7 / 16, 120)
-                foto("indikatoren")
+                takeShot("indikatoren")
             }
-            nachOben(2); foto("aktie_kennzahlen")
+            scrollToTop(2); takeShot("aktie_kennzahlen")
             // Financials (0.68): row „Finanzen“ of the valuation opens the sheet with revenue, earnings and tables
             var f = 0
-            while (f < 8 && !geraet.hasObject(By.text(S.bkWachstum))) { nachOben(); f++ }
-            if (tippe(S.bkWachstum)) {
-                warte(8000); foto("finanzen")
+            while (f < 8 && !geraet.hasObject(By.text(S.bkWachstum))) { scrollToTop(); f++ }
+            if (tapText(S.bkWachstum)) {
+                sleepMillis(8000); takeShot("finanzen")
                 geraet.swipe(geraet.displayWidth / 2, geraet.displayHeight * 3 / 4, geraet.displayWidth / 2, geraet.displayHeight / 4, 200)
-                warte(2000); foto("finanzen_tabelle")
-                zurueck()
+                sleepMillis(2000); takeShot("finanzen_tabelle")
+                navigateBack()
             }
             var n = 0
-            while (n < 12 && !geraet.hasObject(By.text(S.toolsTitle))) { nachOben(); n++ }
-            nachOben(); foto("aktie_werkzeuge")
+            while (n < 12 && !geraet.hasObject(By.text(S.toolsTitle))) { scrollToTop(); n++ }
+            scrollToTop(); takeShot("aktie_werkzeuge")
             // Politics and authorities is in the collapsed section Hintergrund below the tools (5.91)
             var m = 0
-            while (m < 6 && !geraet.hasObject(By.text(S.bwHintergrund))) { nachOben(); m++ }
-            if (tippe(S.bwHintergrund)) warte(8000)
+            while (m < 6 && !geraet.hasObject(By.text(S.bwHintergrund))) { scrollToTop(); m++ }
+            if (tapText(S.bwHintergrund)) sleepMillis(8000)
             m = 0
             // Before the authorities there are further cards (holders, figures); scroll slowly so that nothing is skipped
             while (m < 40 && !geraet.hasObject(By.text(S.bhLobbying))) {
                 geraet.swipe(geraet.displayWidth / 2, geraet.displayHeight * 2 / 3, geraet.displayWidth / 2, geraet.displayHeight / 3, 120)
-                warte(1200); m++
+                sleepMillis(1200); m++
             }
             // If the card only loads when the end is already reached, the lobbying is further up: slowly back
             m = 0
             while (m < 30 && !geraet.hasObject(By.text(S.bhLobbying))) {
-                warte(1500)
+                sleepMillis(1500)
                 geraet.swipe(geraet.displayWidth / 2, geraet.displayHeight / 3, geraet.displayWidth / 2, geraet.displayHeight * 2 / 3, 120)
                 m++
             }
@@ -212,77 +212,77 @@ class AnleitungsBilder {
             geraet.findObject(By.text(S.bhTitel))?.let { t ->
                 val y = t.visibleBounds.centerY()
                 if (y > geraet.displayHeight / 5) geraet.swipe(geraet.displayWidth / 2, y, geraet.displayWidth / 2, geraet.displayHeight / 8, 150)
-                warte(1500)
+                sleepMillis(1500)
             }
-            if (tippe(S.bhLobbying)) foto("behoerden")
-            zurueck()
+            if (tapText(S.bhLobbying)) takeShot("behoerden")
+            navigateBack()
         }
         // Trends and heatmap are on the page „Maerkte“
-        schritt("trends") {
-            if (kachel(S.maerkteTitel)) {
-                warte(2000)
+        stepThrough("trends") {
+            if (tileFor(S.maerkteTitel)) {
+                sleepMillis(2000)
                 // The heatmap is the first tab: record before the trends, otherwise the tab bar moves on
-                if (tippe(S.heatmap)) { warte(20_000); foto("heatmap") }
-                if (tippe(S.trendsTitel)) { warte(10_000); foto("trends") }
+                if (tapText(S.heatmap)) { sleepMillis(20_000); takeShot("heatmap") }
+                if (tapText(S.trendsTitel)) { sleepMillis(10_000); takeShot("trends") }
                 // The outlook is the last tab; the tab bar moves along when tapping
-                if (tippe(S.maerkteBewegungen)) { warte(8000); foto("bewegungen") }
-                if (tippe(S.widgetStimmung)) { warte(12_000); foto("stimmung") }
-                if (tippe(S.maerkteAusblick)) { warte(12_000); foto("ausblick") }
-                zurueck()
+                if (tapText(S.maerkteBewegungen)) { sleepMillis(8000); takeShot("bewegungen") }
+                if (tapText(S.widgetStimmung)) { sleepMillis(12_000); takeShot("stimmung") }
+                if (tapText(S.maerkteAusblick)) { sleepMillis(12_000); takeShot("ausblick") }
+                navigateBack()
             }
         }
-        schritt("analytics") { if (kachel(S.analytics)) { warte(6000); foto("analytics"); zurueck() } }
+        stepThrough("analytics") { if (tileFor(S.analytics)) { sleepMillis(6000); takeShot("analytics"); navigateBack() } }
         // Since 5.93 the stock finder has its own tile; ranking loads the data of the whole market
-        schritt("aktienfinder") {
-            if (kachel(S.afTitel)) {
-                warte(3000)
-                if (tippe(S.afStart)) { warte(5000); bisWeg(S.afLaedt, 300_000); warte(4000) }
-                foto("aktienfinder"); zurueck()
+        stepThrough("aktienfinder") {
+            if (tileFor(S.afTitel)) {
+                sleepMillis(3000)
+                if (tapText(S.afStart)) { sleepMillis(5000); waitUntilGone(S.afLaedt, 300_000); sleepMillis(4000) }
+                takeShot("aktienfinder"); navigateBack()
             }
         }
-        schritt("wissen") { if (kachel(S.knowledge)) { warte(6000); foto("wissen"); zurueck() } }
-        schritt("copytrading") {
-            if (kachel(S.copyTitle)) {
+        stepThrough("wissen") { if (tileFor(S.knowledge)) { sleepMillis(6000); takeShot("wissen"); navigateBack() } }
+        stepThrough("copytrading") {
+            if (tileFor(S.copyTitle)) {
                 // Since 5.94 the app asks once before the US filings for the confirmation regarding 5 U.S.C. 13107
-                if (tippe(S.b13107Ok, 8000)) warte(2000)
-                warte(12_000); foto("copytrading")
+                if (tapText(S.b13107Ok, 8000)) sleepMillis(2000)
+                sleepMillis(12_000); takeShot("copytrading")
                 // The ranking loads the prices of all bought stocks; that takes a while
                 // The row for the ranking is at the very bottom below the list of representatives: jump there directly
-                state.springeZu(WidgetZiel.RANGLISTE)
-                if (da(S.rgTitel, 20_000)) { warte(10_000); bisWeg(S.kaLaedt, 240_000); warte(3000); foto("rangliste"); zurueck() } else notiz("nicht gefunden: ${S.rgTitel}")
-                zurueck()
+                state.jumpTo(WidgetZiel.RANGLISTE)
+                if (da(S.rgTitel, 20_000)) { sleepMillis(10_000); waitUntilGone(S.kaLaedt, 240_000); sleepMillis(3000); takeShot("rangliste"); navigateBack() } else noteOf("nicht gefunden: ${S.rgTitel}")
+                navigateBack()
             }
         }
-        schritt("prognose") {
-            if (kachel(S.pmTitle)) {
-                warte(12_000); foto("prognose")
-                if (tippe(S.pmGross)) { warte(8000); foto("grosse_wetten") }
-                zurueck()
+        stepThrough("prognose") {
+            if (tileFor(S.pmTitle)) {
+                sleepMillis(12_000); takeShot("prognose")
+                if (tapText(S.pmGross)) { sleepMillis(8000); takeShot("grosse_wetten") }
+                navigateBack()
             }
         }
         // No photo of the news page: it shows real headlines of third-party publishers
-        schritt("rueckblick") {
-            state.springeZu("rueckblick"); warte(5000)
+        stepThrough("rueckblick") {
+            state.jumpTo("rueckblick"); sleepMillis(5000)
             // Without a saved review, first summarize today (0.68), otherwise the photo only shows the empty note
-            if (tippe(S.rbJetzt, 8000)) { warte(5000); bisWeg(S.rbJetztLaeuft, 180_000); warte(4000) }
-            foto("rueckblick"); zurueck()
+            if (tapText(S.rbJetzt, 8000)) { sleepMillis(5000); waitUntilGone(S.rbJetztLaeuft, 180_000); sleepMillis(4000) }
+            takeShot("rueckblick"); navigateBack()
         }
-        schritt("profil") {
-            starten(); warte(3000)
-            if (profilOffen()) {
-                warte(2000); foto("profil")
+        stepThrough("profil") {
+            startUp(); sleepMillis(3000)
+            if (isProfileOpen()) {
+                sleepMillis(2000); takeShot("profil")
             }
         }
         // Scroll slowly, fast swiping shoots past the row.
-        for ((titel, name) in listOf(S.sperreTitel to "sicherheit", S.zgTitle to "zugaenge")) schritt(name) {
-            starten(); warte(3000)
-            if (profilOffen()) {
+        for ((titel, name) in listOf(S.sperreTitel to "sicherheit", S.zgTitle to "zugaenge")) stepThrough(name) {
+            startUp(); sleepMillis(3000)
+            if (isProfileOpen()) {
                 var n = 0
                 while (n < 30 && !geraet.hasObject(By.text(titel))) {
                     geraet.swipe(geraet.displayWidth / 2, geraet.displayHeight * 2 / 3, geraet.displayWidth / 2, geraet.displayHeight / 3, 120)
-                    warte(900); n++
+                    sleepMillis(900); n++
                 }
-                if (tippe(titel)) { warte(4000); foto(name); zurueck() }
+                if (tapText(titel)) { sleepMillis(4000); takeShot(name); navigateBack() }
             }
         }
     }

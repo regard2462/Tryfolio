@@ -25,7 +25,7 @@ object HeatmapLand {
     // Countries with the euro: the Euro Stoxx 50 is also their leading index.
     private val EURO = setOf("DE", "FR", "NL", "ES", "IT", "AT", "FI", "BE", "IE", "PT", "LU", "GR")
 
-    fun ordnen(indizes: List<String>, land: String): List<String> {
+    fun putInOrder(indizes: List<String>, land: String): List<String> {
         val vorn = HEIMAT[land].orEmpty() + if (land in EURO) listOf("ESTX50") else emptyList()
         return indizes.filter { it in vorn }.sortedBy { vorn.indexOf(it) } + indizes.filter { it !in vorn }
     }

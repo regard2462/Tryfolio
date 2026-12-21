@@ -33,7 +33,7 @@ import app.tryfolio.engine.Wirkungskette.ZeilenArt
 import app.tryfolio.i18n.I18n
 import app.tryfolio.i18n.S
 import app.tryfolio.market.NasdaqKalender
-import app.tryfolio.market.ohneAbbruch
+import app.tryfolio.market.rethrowCancellation
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.time.LocalDate
@@ -42,87 +42,87 @@ import kotlin.math.abs
 // [Wirkungskette] Cards „Was die Zahlen bedeuten“ (what the figures mean) in the Outlook tab, short reference in the event list and line in the
 // daily review. The calculation is in engine/Wirkungskette.kt, only presentation here.
 
-private fun deutsch() = I18n.lang == Lang.DE
+private fun inGerman() = I18n.lang == Lang.DE
 
-private fun wert(t: String) = NasdaqKalender.wertText(t, deutsch())
+private fun valueFor(t: String) = NasdaqKalender.economicValueText(t, inGerman())
 
-private fun postenText(p: Wirkungskette.Posten): String =
-    if (p.lage == Lage.ERWARTET) S.wkWertGleich(p.art.name, wert(p.ist)) + ", " +
-        (if (p.bezug == Wirkungskette.Bezug.ERWARTUNG) S.qzErwartet(wert(p.referenz)) else S.nkVorher(wert(p.referenz)))
-    else S.wkWertStatt(p.art.name, wert(p.ist), wert(p.referenz))
+private fun chainItemText(p: Wirkungskette.Posten): String =
+    if (p.lage == Lage.ERWARTET) S.wkValueEqual(p.art.name, valueFor(p.ist)) + ", " +
+        (if (p.bezug == Wirkungskette.Bezug.ERWARTUNG) S.qzExpected(valueFor(p.referenz)) else S.nkPrevious(valueFor(p.referenz)))
+    else S.wkValueInstead(p.art.name, valueFor(p.ist), valueFor(p.referenz))
 
 // Heading: statement in one line, then the most important value
-private fun kopfText(a: Aussage): String {
+private fun headerText(a: Aussage): String {
     val k = a.kopf
     val satz = when (a.fall) {
-        Fall.ZINS_STRAFFER, Fall.ZINS_LOCKERER, Fall.ZINS_ERWARTET -> S.wkZinsKopf(S.wkZentralbank(a.region.name), a.fall.name)
-        Fall.GOLDILOCKS, Fall.HEISS, Fall.STAGFLATION, Fall.SCHWACH_ENTSPANNT, Fall.GEMISCHT, Fall.ERWARTET -> S.wkFallKopf(a.fall.name)
-        else -> if (k != null) S.wkLage(k.art.thema.name, k.lage.name) else S.wkFallKopf(Fall.ERWARTET.name)
+        Fall.ZINS_STRAFFER, Fall.ZINS_LOCKERER, Fall.ZINS_ERWARTET -> S.wkRateHeader(S.wkCentralBank(a.region.name), a.fall.name)
+        Fall.GOLDILOCKS, Fall.HEISS, Fall.STAGFLATION, Fall.SCHWACH_ENTSPANNT, Fall.GEMISCHT, Fall.ERWARTET -> S.wkCaseHeader(a.fall.name)
+        else -> if (k != null) S.wkSituation(k.art.thema.name, k.lage.name) else S.wkCaseHeader(Fall.ERWARTET.name)
     }
     val zusatz = if (k != null && k.bezug == Wirkungskette.Bezug.VORWERT && a.fall != Fall.ZINS_STRAFFER && a.fall != Fall.ZINS_LOCKERER) S.wkVorwertZusatz else ""
-    return satz + zusatz + (k?.let { ": " + postenText(it) }.orEmpty())
+    return satz + zusatz + (k?.let { ": " + chainItemText(it) }.orEmpty())
 }
 
-private fun sektorListe(liste: List<Wirkungskette.Sektor>): String {
-    val n = liste.map { S.wkSektor(it.name) }
+private fun sectorListText(liste: List<Wirkungskette.Sektor>): String {
+    val n = liste.map { S.wkSectorText(it.name) }
     return if (n.size <= 1) n.joinToString("") else n.dropLast(1).joinToString(", ") + " " + S.wkUnd + " " + n.last()
 }
 
 // Links of the chain in the order interest rate, yield, currency, sectors
-private fun kettenGlieder(a: Aussage): List<String> {
+private fun chainLinks(a: Aussage): List<String> {
     val k = a.kette ?: return emptyList()
     val glieder = ArrayList<String>()
-    k.zins?.let { glieder += S.wkZins(it.name, S.wkZentralbank(a.region.name)) }
-    k.rendite?.let { glieder += S.wkRendite(it.name) }
-    k.waehrung?.let { glieder += S.wkWaehrung(it.name, S.wkWaehrungName(a.region.name)) }
+    k.zins?.let { glieder += S.wkRate(it.name, S.wkCentralBank(a.region.name)) }
+    k.rendite?.let { glieder += S.wkYield(it.name) }
+    k.waehrung?.let { glieder += S.wkCurrency(it.name, S.wkCurrencyName(a.region.name)) }
     val s = ArrayList<String>()
-    if (k.belastet.isNotEmpty()) s += S.wkBelastet(sektorListe(k.belastet))
-    if (k.gestuetzt.isNotEmpty()) s += S.wkGestuetzt(sektorListe(k.gestuetzt))
+    if (k.belastet.isNotEmpty()) s += S.wkPressured(sectorListText(k.belastet))
+    if (k.gestuetzt.isNotEmpty()) s += S.wkSupported(sectorListText(k.gestuetzt))
     if (s.isNotEmpty()) glieder += s.joinToString(", ")
     return glieder
 }
 
-private fun bpText(v: Double): String = (if (abs(v) < 0.05) "" else if (v > 0) "+" else "−") + Fmt.num(abs(v), 1) + " " + S.wkBp
+private fun basisPointsText(v: Double): String = (if (abs(v) < 0.05) "" else if (v > 0) "+" else "−") + Fmt.num(abs(v), 1) + " " + S.wkBp
 
-private fun zeilenName(z: Wirkungskette.Zeile): String =
-    if (z.art == ZeilenArt.SEKTOR) S.wkSektor(z.schluessel).replaceFirstChar { it.uppercase() } else S.wkMarkt(z.schluessel)
+private fun trendRowName(z: Wirkungskette.Zeile): String =
+    if (z.art == ZeilenArt.SEKTOR) S.wkSectorText(z.schluessel).replaceFirstChar { it.uppercase() } else S.wkMarketText(z.schluessel)
 
-private fun zeilenWert(z: Wirkungskette.Zeile): String = if (z.bp) bpText(z.aenderung) else Fmt.signedPct(z.aenderung, 1)
+private fun chainRowValue(z: Wirkungskette.Zeile): String = if (z.bp) basisPointsText(z.aenderung) else Fmt.signedPct(z.aenderung, 1)
 
-private fun zinsText(zp: Wirkungskette.ZinsPfad): String = S.wkZinsFutures(Fmt.num(zp.vorher, 2) + " %", Fmt.num(zp.nachher, 2) + " %")
+private fun ratePathText(zp: Wirkungskette.ZinsPfad): String = S.wkRateFutures(Fmt.num(zp.vorher, 2) + " %", Fmt.num(zp.nachher, 2) + " %")
 
 // Derivation as text of the info sheet
-private fun blattText(a: Aussage, r: Reaktion?, zp: Wirkungskette.ZinsPfad?): String {
+private fun explanationSheetText(a: Aussage, r: Reaktion?, zp: Wirkungskette.ZinsPfad?): String {
     val sb = StringBuilder()
     sb.append(S.wkBlattMeldungen).append('\n')
     for (p in a.posten) {
-        val kopf = if (p.art == Wirkungskette.Art.ZINSENTSCHEID) S.wkZinsKopf(S.wkZentralbank(p.region.name), when (p.lage) {
+        val kopf = if (p.art == Wirkungskette.Art.ZINSENTSCHEID) S.wkRateHeader(S.wkCentralBank(p.region.name), when (p.lage) {
             Lage.STAERKER -> Fall.ZINS_STRAFFER.name
             Lage.SCHWAECHER -> Fall.ZINS_LOCKERER.name
             else -> Fall.ZINS_ERWARTET.name
-        }) else S.wkLage(p.art.thema.name, p.lage.name)
-        sb.append("• ").append(kopf).append(": ").append(postenText(p))
+        }) else S.wkSituation(p.art.thema.name, p.lage.name)
+        sb.append("• ").append(kopf).append(": ").append(chainItemText(p))
         if (p.bezug == Wirkungskette.Bezug.VORWERT) sb.append(S.wkVorwertZusatz)
         sb.append('\n')
     }
     sb.append('\n').append(S.wkBlattHerleitung).append('\n')
     val k = a.kette
-    if (k == null) sb.append(S.wkOhneFolge(a.fall.name)).append('\n')
+    if (k == null) sb.append(S.wkNoConsequence(a.fall.name)).append('\n')
     else {
-        k.zins?.let { sb.append("• ").append(S.wkWarumZins(it.name)).append('\n') }
-        k.rendite?.let { sb.append("• ").append(S.wkWarumRendite(it.name)).append('\n') }
-        k.waehrung?.let { sb.append("• ").append(S.wkWarumWaehrung(it.name)).append('\n') }
-        for (s in k.belastet + k.gestuetzt) sb.append("• ").append(S.wkWarumSektor(s.name)).append('\n')
+        k.zins?.let { sb.append("• ").append(S.wkWhyRate(it.name)).append('\n') }
+        k.rendite?.let { sb.append("• ").append(S.wkWhyYield(it.name)).append('\n') }
+        k.waehrung?.let { sb.append("• ").append(S.wkWhyCurrency(it.name)).append('\n') }
+        for (s in k.belastet + k.gestuetzt) sb.append("• ").append(S.wkWhySector(s.name)).append('\n')
     }
     if (r != null && r.zeilen.isNotEmpty()) {
         sb.append('\n').append(S.wkBlattReaktion).append('\n')
-        for (z in r.zeilen) sb.append("• ").append(zeilenName(z)).append(": ").append(zeilenWert(z)).append('\n')
-        zp?.let { sb.append("• ").append(zinsText(it)).append('\n') }
+        for (z in r.zeilen) sb.append("• ").append(trendRowName(z)).append(": ").append(chainRowValue(z)).append('\n')
+        zp?.let { sb.append("• ").append(ratePathText(it)).append('\n') }
         if (r.sektoren.isNotEmpty()) {
             sb.append('\n').append(S.wkBlattSektoren).append('\n')
-            for (z in r.sektoren) sb.append("• ").append(zeilenName(z)).append(": ").append(zeilenWert(z)).append('\n')
+            for (z in r.sektoren) sb.append("• ").append(trendRowName(z)).append(": ").append(chainRowValue(z)).append('\n')
         }
-        sb.append(S.wkUrteil(r.urteil.name).replaceFirstChar { it.uppercase() }).append(". ").append(S.wkReaktionErklaerung).append('\n')
+        sb.append(S.wkVerdict(r.urteil.name).replaceFirstChar { it.uppercase() }).append(". ").append(S.wkReaktionErklaerung).append('\n')
     }
     sb.append('\n').append(S.wkBlattGrenzen).append('\n').append(S.wkGrenzen).append('\n')
     sb.append('\n').append(S.wkBlattBelege).append('\n').append(S.wkBelege).append('\n')
@@ -131,40 +131,40 @@ private fun blattText(a: Aussage, r: Reaktion?, zp: Wirkungskette.ZinsPfad?): St
 
 // Section in the outlook; shows nothing while there are no usable releases
 @Composable
-internal fun WirkungAbschnitt(state: AppState) {
+internal fun ImpactSection(state: AppState) {
     var aussagen by remember { mutableStateOf<List<Aussage>>(emptyList()) }
     var kurse by remember { mutableStateOf<Map<String, List<Candle>>>(emptyMap()) }
     LaunchedEffect(Unit) {
-        val a = ohneAbbruch { state.wirkungAussagen() }.getOrNull().orEmpty()
+        val a = rethrowCancellation { state.impactStatements() }.getOrNull().orEmpty()
         currentCoroutineContext().ensureActive()
         // at most six cards, US first within the day (order of the engine)
         aussagen = a.take(6)
         if (aussagen.isEmpty()) return@LaunchedEffect
-        kurse = ohneAbbruch { state.wirkungKurse(aussagen.map { it.region }.toSet()) }.getOrNull().orEmpty()
+        kurse = rethrowCancellation { state.impactPrices(aussagen.map { it.region }.toSet()) }.getOrNull().orEmpty()
     }
     if (aussagen.isEmpty()) return
     val heute = remember { java.time.LocalDate.now(java.time.ZoneId.of("America/New_York")) }
     Column {
-        MarktInfoKopf(S.wkTitel, null)
-        for (a in aussagen) WirkungKarte(a, kurse, heute)
+        MarketInfoHeader(S.wkTitel, null)
+        for (a in aussagen) ImpactCard(a, kurse, heute)
     }
 }
 
 @Composable
-private fun WirkungKarte(a: Aussage, kurse: Map<String, List<Candle>>, heute: LocalDate) {
+private fun ImpactCard(a: Aussage, kurse: Map<String, List<Candle>>, heute: LocalDate) {
     val signal = LocalSignal.current
-    var info by rememberBlattOffen("WirkungsKarten:info#1")
-    val reaktion = remember(a, kurse) { if (kurse.isEmpty()) null else Wirkungskette.reaktion(a, kurse) }
+    var info by rememberSheetOpen("WirkungsKarten:info#1")
+    val reaktion = remember(a, kurse) { if (kurse.isEmpty()) null else Wirkungskette.marketReaction(a, kurse) }
     val zp = remember(a, kurse) {
         if (a.region != Wirkungskette.Region.US || kurse.isEmpty()) null
         else {
             val h = LocalDate.now(java.time.ZoneOffset.UTC)
-            Wirkungskette.zinsPfad(kurse, Wirkungskette.zinsKontrakte(h.year, h.monthValue), a.tag)
+            Wirkungskette.ratePath(kurse, Wirkungskette.rateContracts(h.year, h.monthValue), a.tag)
         }
     }
     val tag = LocalDate.ofEpochDay(a.tag)
-    val land = Wirkungskette.anzeigeLand(a)?.let { nkLandName(it) }.orEmpty()
-    val glieder = remember(a, I18n.lang) { kettenGlieder(a) }
+    val land = Wirkungskette.statementCountry(a)?.let { nkCountryName(it) }.orEmpty()
+    val glieder = remember(a, I18n.lang) { chainLinks(a) }
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(RoundedCornerShape(Radius.card))
             .background(MaterialTheme.colorScheme.surfaceContainer)
@@ -177,9 +177,9 @@ private fun WirkungKarte(a: Aussage, kurse: Map<String, List<Candle>>, heute: Lo
                     Modifier.clip(RoundedCornerShape(6.dp)).background(signal.link.copy(alpha = 0.16f)).padding(horizontal = 10.dp, vertical = 3.dp),
                     verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                 ) {
-                    val landEn = Wirkungskette.anzeigeLand(a).orEmpty()
-                    if (flaggenCode(landEn) != null) {
-                        LandFlagge(landEn)
+                    val landEn = Wirkungskette.statementCountry(a).orEmpty()
+                    if (flagCode(landEn) != null) {
+                        CountryFlag(landEn)
                         Spacer(Modifier.width(8.dp))
                     }
                     Text(
@@ -190,14 +190,14 @@ private fun WirkungKarte(a: Aussage, kurse: Map<String, List<Candle>>, heute: Lo
                 Spacer(Modifier.width(10.dp))
             }
             Text(
-                if (tag == heute) S.today else wochentag(tag) + " " + Fmt.dayMonthNum(mittag(tag)),
+                if (tag == heute) S.today else weekdayLabel(tag) + " " + Fmt.dayMonthNum(noonMillis(tag)),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         Spacer(Modifier.padding(top = 4.dp))
-        Text(kopfText(a), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 2.dp))
+        Text(headerText(a), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 2.dp))
         Text(
-            if (glieder.isEmpty()) S.wkOhneFolge(a.fall.name) else glieder.joinToString(" → "),
+            if (glieder.isEmpty()) S.wkNoConsequence(a.fall.name) else glieder.joinToString(" → "),
             style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp),
         )
         if (a.posten.size > 1) {
@@ -206,13 +206,13 @@ private fun WirkungKarte(a: Aussage, kurse: Map<String, List<Candle>>, heute: Lo
                 val doppelt = a.posten.take(4).groupingBy { it.art }.eachCount()
                 for (p in a.posten.take(4)) {
                     Row(Modifier.fillMaxWidth()) {
-                        Text(if ((doppelt[p.art] ?: 0) > 1) (if (deutsch()) app.tryfolio.engine.WirtschaftNamen.deutsch(p.name) else p.name) else S.wkArt(p.art.name), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                        Text(if ((doppelt[p.art] ?: 0) > 1) (if (inGerman()) app.tryfolio.engine.WirtschaftNamen.inGerman(p.name) else p.name) else S.wkKind(p.art.name), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
                         Spacer(Modifier.width(10.dp))
                         // Two values: the current one in text color, the reference faint beside it
-                        Text(wert(p.ist), style = MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false)
+                        Text(valueFor(p.ist), style = MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false)
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            if (p.bezug == Wirkungskette.Bezug.ERWARTUNG) S.qzErwartet(wert(p.referenz)) else S.nkVorher(wert(p.referenz)),
+                            if (p.bezug == Wirkungskette.Bezug.ERWARTUNG) S.qzExpected(valueFor(p.referenz)) else S.nkPrevious(valueFor(p.referenz)),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false,
                         )
                     }
@@ -229,47 +229,47 @@ private fun WirkungKarte(a: Aussage, kurse: Map<String, List<Candle>>, heute: Lo
         }
         if (reaktion != null && reaktion.zeilen.isNotEmpty()) {
             // [UI-22] Only today is called "heute" (today); otherwise the day is in the heading
-            ZeilenTitel(
-                if (tag == heute) S.wkReaktion else app.tryfolio.i18n.Ui2911Texte.t("wk.reaktionAm", wochentag(tag) + " " + Fmt.dayMonthNum(mittag(tag))),
+            RowTitle(
+                if (tag == heute) S.wkReaktion else app.tryfolio.i18n.Ui2911Texte.t("wk.reaktionAm", weekdayLabel(tag) + " " + Fmt.dayMonthNum(noonMillis(tag))),
                 Modifier.padding(top = 12.dp),
             )
             for (z in reaktion.zeilen) {
                 Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
-                    Text(zeilenName(z), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    Text(trendRowName(z), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                     Spacer(Modifier.width(10.dp))
-                    Text(zeilenWert(z), style = MaterialTheme.typography.bodyMedium, color = signal.forChange(if (abs(z.aenderung) < 0.05) 0.0 else z.aenderung), maxLines = 1, softWrap = false)
+                    Text(chainRowValue(z), style = MaterialTheme.typography.bodyMedium, color = signal.forChange(if (abs(z.aenderung) < 0.05) 0.0 else z.aenderung), maxLines = 1, softWrap = false)
                 }
             }
-            zp?.let { Text(zinsText(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp)) }
-            Text(S.wkUrteil(reaktion.urteil.name), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+            zp?.let { Text(ratePathText(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp)) }
+            Text(S.wkVerdict(reaktion.urteil.name), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
         }
     }
-    if (info) MarktInfoBlatt(kopfText(a), blattText(a, reaktion, zp)) { info = false }
+    if (info) MarketInfoSheet(headerText(a), explanationSheetText(a, reaktion, zp)) { info = false }
 }
 
 // Short reference below a published economic event: first link of the chain, only on a deviation
 @Composable
-internal fun WirkungBedeutung(t: NasdaqKalender.Wirtschaftstermin) {
+internal fun ImpactMeaning(t: NasdaqKalender.Wirtschaftstermin) {
     if (t.ist == null) return
-    val a = remember(t) { Wirkungskette.einzel(t) } ?: return
+    val a = remember(t) { Wirkungskette.singleSymbol(t) } ?: return
     val folge = a.kette?.zins ?: return
     Text(
-        S.wkBedeutung(S.wkZins(folge.name, S.wkZentralbank(a.region.name))),
+        S.wkMeaning(S.wkRate(folge.name, S.wkCentralBank(a.region.name))),
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp),
     )
 }
 
 // Line in the daily review: overall statement of the day's economic data, if there was one
 @Composable
-internal fun WirkungTageszeile(state: AppState, tag: Long) {
+internal fun ImpactDayRow(state: AppState, tag: Long) {
     var text by remember(tag, I18n.lang) { mutableStateOf<String?>(null) }
     LaunchedEffect(tag, I18n.lang) {
-        val l = ohneAbbruch { state.wirkungAussagenTag(LocalDate.ofEpochDay(tag)) }.getOrNull().orEmpty()
+        val l = rethrowCancellation { state.impactStatementsOfDay(LocalDate.ofEpochDay(tag)) }.getOrNull().orEmpty()
         currentCoroutineContext().ensureActive()
         val a = l.firstOrNull { it.fall != Fall.ERWARTET && it.fall != Fall.GEMISCHT && it.fall != Fall.ZINS_ERWARTET }
         text = a?.let {
-            val folge = it.kette?.zins?.let { z -> S.wkZins(z.name, S.wkZentralbank(it.region.name)) }
-            app.tryfolio.engine.Runde8aLogik.ohneDoppelAnfang(S.wkRueckblick(kopfText(it).substringBefore(": "), folge))
+            val folge = it.kette?.zins?.let { z -> S.wkRate(z.name, S.wkCentralBank(it.region.name)) }
+            app.tryfolio.engine.Runde8aLogik.withoutDoubledStart(S.wkReview(headerText(it).substringBefore(": "), folge))
         }
     }
     text?.let { Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp)) }

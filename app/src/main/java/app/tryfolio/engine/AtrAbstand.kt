@@ -13,7 +13,7 @@ object AtrAbstand {
     const val MAX_PROZENT = 50.0
 
     // ATR in percent of the last closing price; null with too few daily candles. If high and low are missing, the close counts.
-    fun prozent(kerzen: List<Candle>, n: Int = TAGE): Double? {
+    fun percentOf(kerzen: List<Candle>, n: Int = TAGE): Double? {
         val l = kerzen.filter { it.close.isFinite() && it.close > 0 }.sortedBy { it.t }
         if (l.size <= n) return null
         val hoch = l.map { if (it.high.isFinite() && it.high > 0) maxOf(it.high, it.close) else it.close }
@@ -23,13 +23,13 @@ object AtrAbstand {
     }
 
     // Distance in percent for a multiple of the ATR, to two decimals; null if it is not suitable as a stop.
-    fun abstand(atrProzent: Double, faktor: Int, max: Double = 100.0): Double? {
+    fun gapOf(atrProzent: Double, faktor: Int, max: Double = 100.0): Double? {
         val v = (atrProzent * faktor * 100.0).roundToLong() / 100.0
         return v.takeIf { it > 0 && it < 100.0 && it <= max }
     }
 
     // Distance as input of the number field of the order form (comma, at most two decimals, without trailing zeros).
-    fun eingabe(prozent: Double): String {
+    fun inputFor(prozent: Double): String {
         val c = (prozent * 100.0).roundToLong()
         val nach = (c % 100).toString().padStart(2, '0').trimEnd('0')
         return (c / 100).toString() + if (nach.isEmpty()) "" else ",$nach"

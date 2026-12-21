@@ -25,7 +25,7 @@ object Taetigkeit {
     // For commodity companies the value lies at the deposit, not at the headquarters: Yahoo sector or catalogue sector
     private val RESSOURCEN_SEKTOREN = setOf("Basic Materials", "Energy")
     private val RESSOURCEN_BRANCHEN = setOf("BERGBAU", "OEL_GAS", "ROHSTOFFE")
-    fun ressource(sektor: String?, katalogBranche: String?): Boolean =
+    fun isResourceBusiness(sektor: String?, katalogBranche: String?): Boolean =
         sektor in RESSOURCEN_SEKTOREN || katalogBranche in RESSOURCEN_BRANCHEN
 
     // English country names (and common spellings) to alpha-2
@@ -39,7 +39,7 @@ object Taetigkeit {
 
         // All mentions in order of appearance: country and position in the text. Longer names take precedence
         // (Democratic Republic of the Congo over Congo); Gulf of Mexico, New Mexico, New Jersey and Niger Delta do not count.
-        fun nennungen(text: String): List<Pair<String, Int>> {
+        fun countryMentions(text: String): List<Pair<String, Int>> {
             val m = muster ?: return emptyList()
             return m.findAll(text).mapNotNull { tr ->
                 val r = tr.groups[1]!!
@@ -77,9 +77,9 @@ object Taetigkeit {
     // Weight per country: mentions, mentions of operations count double
     private class Gewicht(var summe: Int = 0, var betrieb: Int = 0)
 
-    private fun gewichte(beschreibung: String, namen: Namen): Map<String, Gewicht> {
+    private fun weightsOf(beschreibung: String, namen: Namen): Map<String, Gewicht> {
         val aus = LinkedHashMap<String, Gewicht>()
-        for ((code, pos) in namen.nennungen(beschreibung)) {
+        for ((code, pos) in namen.countryMentions(beschreibung)) {
             val vor = beschreibung.substring(maxOf(0, pos - 70), pos)
             // Cut off the start of the sentence: only the sentence of the mention counts for classification
             val satz = vor.substringAfterLast(". ")
@@ -94,27 +94,27 @@ object Taetigkeit {
     // Country of operation according to the description; null if the headquarters apply.
     // Holding seat: the country the description clearly names most strongly (at least twice as strongly as the second).
     // Commodity company headquartered elsewhere: only with a single country with a mention of operations, when the headquarters country is nowhere named.
-    fun taetigkeitsland(sitz: String?, beschreibung: String, ressource: Boolean, namen: Namen): String? {
+    fun operatingCountry(sitz: String?, beschreibung: String, ressource: Boolean, namen: Namen): String? {
         if (beschreibung.isBlank()) return null
-        val alle = gewichte(beschreibung, namen)
+        val alle = weightsOf(beschreibung, namen)
         val fremd = alle.filterKeys { it != sitz && it !in HOLDING_SITZE }
         if (fremd.isEmpty()) return null
-        fun punkte(g: Gewicht) = g.summe + g.betrieb
-        val reihe = fremd.entries.sortedByDescending { punkte(it.value) }
+        fun pointsOf(g: Gewicht) = g.summe + g.betrieb
+        val reihe = fremd.entries.sortedByDescending { pointsOf(it.value) }
         val bester = reihe.first()
         val zweiter = reihe.getOrNull(1)
-        if (zweiter != null && punkte(bester.value) < 2 * punkte(zweiter.value)) return null
+        if (zweiter != null && pointsOf(bester.value) < 2 * pointsOf(zweiter.value)) return null
         if (sitz != null && sitz in HOLDING_SITZE) return bester.key
         if (sitz != null && ressource && bester.value.betrieb >= 1 && sitz !in alle) return bester.key
         return null
     }
 
     // Origin: headquarters (catalogue or profile), country of operation and exchange
-    fun herkunft(sitz: String?, symbol: String, beschreibung: String, ressource: Boolean, namen: Namen): Herkunft =
-        Herkunft(sitz, taetigkeitsland(sitz, beschreibung, ressource, namen), boerse(symbol))
+    fun originOf(sitz: String?, symbol: String, beschreibung: String, ressource: Boolean, namen: Namen): Herkunft =
+        Herkunft(sitz, operatingCountry(sitz, beschreibung, ressource, namen), exchangeOf(symbol))
 
     // [0.73] Substantiated country of operation per ticker from assets/globus/taetigkeit.json: {"stand":"2026-11","w":{"CRH":"US"}}
-    fun lesenDatei(text: String): Map<String, String> = runCatching {
+    fun parseOriginFile(text: String): Map<String, String> = runCatching {
         kotlinx.serialization.json.Json.parseToJsonElement(text).let { e ->
             (e as kotlinx.serialization.json.JsonObject)["w"]?.let { w ->
                 (w as kotlinx.serialization.json.JsonObject).mapNotNull { (k, v) ->
@@ -125,7 +125,7 @@ object Taetigkeit {
     }.getOrNull().orEmpty()
 
     // Centres of companies spread worldwide: "z" in taetigkeit.json, ticker to country of the operational centre
-    fun lesenZentralen(text: String): Map<String, String> = runCatching {
+    fun parseHeadquarters(text: String): Map<String, String> = runCatching {
         (kotlinx.serialization.json.Json.parseToJsonElement(text) as kotlinx.serialization.json.JsonObject)["z"]?.let { w ->
             (w as kotlinx.serialization.json.JsonObject).mapNotNull { (k, v) ->
                 (v as? kotlinx.serialization.json.JsonPrimitive)?.content?.takeIf { it.length == 2 }?.let { k to it }
@@ -135,7 +135,7 @@ object Taetigkeit {
 
     // Order: the person's own choice, substantiated country of the data file, description (text analysis). If the headquarters are in a
     // holding or registration country and nothing else results, the country of the main exchange applies.
-    fun veredeln(
+    fun refineOrigin(
         h: Herkunft, symbol: String, datei: Map<String, String> = emptyMap(), wahl: String? = null, zentralen: Map<String, String> = emptyMap(),
     ): Herkunft {
         if (wahl != null) return Herkunft(h.sitz, wahl, h.boerse)
@@ -146,10 +146,10 @@ object Taetigkeit {
         return h
     }
 
-    fun herkunftErweitert(
+    fun extendedOrigin(
         sitz: String?, symbol: String, beschreibung: String, ressource: Boolean, namen: Namen,
         datei: Map<String, String> = emptyMap(), wahl: String? = null,
-    ): Herkunft = veredeln(herkunft(sitz, symbol, beschreibung, ressource, namen), symbol, datei, wahl)
+    ): Herkunft = refineOrigin(originOf(sitz, symbol, beschreibung, ressource, namen), symbol, datei, wahl)
 
     private val BOERSEN = mapOf(
         "V" to "CA", "TO" to "CA", "CN" to "CA", "NE" to "CA", "DE" to "DE", "F" to "DE", "SG" to "DE", "BE" to "DE", "DU" to "DE", "HM" to "DE",
@@ -161,7 +161,7 @@ object Taetigkeit {
     )
 
     // Country of the exchange according to the ticker suffix (AFM.V = Toronto Venture); without a suffix the US exchanges
-    fun boerse(symbol: String): String? {
+    fun exchangeOf(symbol: String): String? {
         if (symbol.startsWith("^") || symbol.contains("=")) return null
         if (symbol.endsWith("-USD") || symbol.endsWith("-EUR")) return null
         // Securities from further price sources: Moscow Exchange

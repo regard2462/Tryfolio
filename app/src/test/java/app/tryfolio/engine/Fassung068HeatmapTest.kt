@@ -15,79 +15,79 @@ class Fassung068HeatmapTest {
     )
     private val innen = 8f
 
-    @Test fun kuerzelOhneBoersenendung() {
-        assertEquals("SAP", HeatmapBeschriftung.kuerzel("SAP.DE"))
-        assertEquals("BRK", HeatmapBeschriftung.kuerzel("BRK-B"))
-        assertEquals("AAPL", HeatmapBeschriftung.kuerzel("AAPL"))
-        assertEquals("0700", HeatmapBeschriftung.kuerzel("0700.HK"))
+    @Test fun tickerWithoutExchangeSuffix() {
+        assertEquals("SAP", HeatmapBeschriftung.tickerOf("SAP.DE"))
+        assertEquals("BRK", HeatmapBeschriftung.tickerOf("BRK-B"))
+        assertEquals("AAPL", HeatmapBeschriftung.tickerOf("AAPL"))
+        assertEquals("0700", HeatmapBeschriftung.tickerOf("0700.HK"))
     }
 
-    @Test fun ohneZoomNieDerName() {
-        val w = HeatmapBeschriftung.waehlen(100f, 60f, innen, masse, false)
+    @Test fun neverNameWithoutZoom() {
+        val w = HeatmapBeschriftung.pickFrom(100f, 60f, innen, masse, false)
         assertEquals(Stufe.KUERZEL_PROZENT, w.stufe)
         assertEquals(0, w.prozent)
     }
 
-    @Test fun mitZoomDerName() {
-        val w = HeatmapBeschriftung.waehlen(100f, 60f, innen, masse, true)
+    @Test fun nameWithZoom() {
+        val w = HeatmapBeschriftung.pickFrom(100f, 60f, innen, masse, true)
         assertEquals(Stufe.NAME_PROZENT, w.stufe)
         assertEquals(0, w.prozent)
     }
 
-    @Test fun nameZuHoch() {
-        val w = HeatmapBeschriftung.waehlen(100f, 40f, innen, masse, true)
+    @Test fun nameTooTall() {
+        val w = HeatmapBeschriftung.pickFrom(100f, 40f, innen, masse, true)
         assertEquals(Stufe.KUERZEL_PROZENT, w.stufe)
         assertEquals(0, w.prozent)
     }
 
-    @Test fun prozentMitEinerNachkommastelle() {
-        val w = HeatmapBeschriftung.waehlen(44f, 40f, innen, masse, false)
+    @Test fun percentWithOneDecimal() {
+        val w = HeatmapBeschriftung.pickFrom(44f, 40f, innen, masse, false)
         assertEquals(Stufe.KUERZEL_PROZENT, w.stufe)
         assertEquals(1, w.prozent)
     }
 
-    @Test fun nurKleinesKuerzel() {
-        val w = HeatmapBeschriftung.waehlen(36f, 40f, innen, masse, false)
+    @Test fun onlySmallTicker() {
+        val w = HeatmapBeschriftung.pickFrom(36f, 40f, innen, masse, false)
         assertEquals(Stufe.KUERZEL, w.stufe)
     }
 
-    @Test fun zuKleinFuerAlles() {
-        val w = HeatmapBeschriftung.waehlen(30f, 18f, innen, masse, false)
+    @Test fun tooSmallForEverything() {
+        val w = HeatmapBeschriftung.pickFrom(30f, 18f, innen, masse, false)
         assertEquals(Stufe.NICHTS, w.stufe)
     }
 
-    @Test fun ohneNameBleibtKuerzel() {
-        val w = HeatmapBeschriftung.waehlen(100f, 60f, innen, masse.copy(name = null), true)
+    @Test fun tickerStaysWithoutName() {
+        val w = HeatmapBeschriftung.pickFrom(100f, 60f, innen, masse.copy(name = null), true)
         assertEquals(Stufe.KUERZEL_PROZENT, w.stufe)
     }
 
-    @Test fun zuBreitesWortWirdNichtZerteilt() {
-        val w = HeatmapBeschriftung.waehlen(100f, 60f, innen, masse.copy(nameWort = 95f), true)
+    @Test fun tooWideWordIsNotSplit() {
+        val w = HeatmapBeschriftung.pickFrom(100f, 60f, innen, masse.copy(nameWort = 95f), true)
         assertEquals(Stufe.KUERZEL_PROZENT, w.stufe)
     }
 
-    @Test fun ohneProzentNurKleinesKuerzel() {
-        val w = HeatmapBeschriftung.waehlen(100f, 60f, innen, masse.copy(prozent = emptyList()), true)
+    @Test fun withoutPercentOnlySmallTicker() {
+        val w = HeatmapBeschriftung.pickFrom(100f, 60f, innen, masse.copy(prozent = emptyList()), true)
         assertEquals(Stufe.KUERZEL, w.stufe)
     }
 
-    @Test fun anteilStaerke() {
-        assertEquals(0f, HeatmapBeschriftung.anteil(null, 3.0), 1e-4f)
-        assertEquals(0f, HeatmapBeschriftung.anteil(0.01, 3.0), 1e-4f)
-        assertEquals(1f, HeatmapBeschriftung.anteil(3.0, 3.0), 1e-4f)
-        assertEquals(-0.65f, HeatmapBeschriftung.anteil(-1.5, 3.0), 1e-4f)
-        assertEquals(1f, HeatmapBeschriftung.anteil(30.0, 3.0), 1e-4f)
+    @Test fun shareIntensity() {
+        assertEquals(0f, HeatmapBeschriftung.shareOf(null, 3.0), 1e-4f)
+        assertEquals(0f, HeatmapBeschriftung.shareOf(0.01, 3.0), 1e-4f)
+        assertEquals(1f, HeatmapBeschriftung.shareOf(3.0, 3.0), 1e-4f)
+        assertEquals(-0.65f, HeatmapBeschriftung.shareOf(-1.5, 3.0), 1e-4f)
+        assertEquals(1f, HeatmapBeschriftung.shareOf(30.0, 3.0), 1e-4f)
     }
 
-    @Test fun mischenRaender() {
+    @Test fun blendEdges() {
         val von = 0xFF336699.toInt()
         val nach = 0xFFCC9933.toInt()
-        assertEquals(von, HeatmapBeschriftung.mischen(von, nach, 0f))
-        assertEquals(nach, HeatmapBeschriftung.mischen(von, nach, 1f))
+        assertEquals(von, HeatmapBeschriftung.blendColors(von, nach, 0f))
+        assertEquals(nach, HeatmapBeschriftung.blendColors(von, nach, 1f))
     }
 
-    @Test fun mischenMitteIstGrau() {
-        val c = HeatmapBeschriftung.mischen(0xFF000000.toInt(), 0xFFFFFFFF.toInt(), 0.5f)
+    @Test fun blendMiddleIsGrey() {
+        val c = HeatmapBeschriftung.blendColors(0xFF000000.toInt(), 0xFFFFFFFF.toInt(), 0.5f)
         val r = (c shr 16) and 255
         val g = (c shr 8) and 255
         val b = c and 255
@@ -98,28 +98,28 @@ class Fassung068HeatmapTest {
         assertEquals(0xFF, (c ushr 24) and 255)
     }
 
-    @Test fun farbeNachAenderung() {
+    @Test fun colorByChange() {
         val hoch = 0xFF22AA55.toInt()
         val runter = 0xFFCC3344.toInt()
         val neutral = 0xFF2E2F30.toInt()
-        assertEquals(neutral, HeatmapBeschriftung.farbe(null, 3.0, hoch, runter, neutral))
-        assertEquals(hoch, HeatmapBeschriftung.farbe(5.0, 3.0, hoch, runter, neutral))
-        assertEquals(runter, HeatmapBeschriftung.farbe(-5.0, 3.0, hoch, runter, neutral))
+        assertEquals(neutral, HeatmapBeschriftung.colorFor(null, 3.0, hoch, runter, neutral))
+        assertEquals(hoch, HeatmapBeschriftung.colorFor(5.0, 3.0, hoch, runter, neutral))
+        assertEquals(runter, HeatmapBeschriftung.colorFor(-5.0, 3.0, hoch, runter, neutral))
     }
 
-    @Test fun widgetZielDerHeatmap() {
+    @Test fun heatmapWidgetTarget() {
         for (q in listOf("MARKT", "DEPOT", "WATCHLIST", "SP500", "NIKKEI225")) {
-            val ziel = app.tryfolio.data.WidgetZiel.heatmap(q, 5)
-            assertEquals(ziel, app.tryfolio.data.WidgetZiel.pruefen(ziel))
+            val ziel = app.tryfolio.data.WidgetZiel.heatmapFor(q, 5)
+            assertEquals(ziel, app.tryfolio.data.WidgetZiel.verify(ziel))
         }
-        assertEquals(null, app.tryfolio.data.WidgetZiel.pruefen("heatmap/DAX/9"))
-        assertEquals(null, app.tryfolio.data.WidgetZiel.pruefen("heatmap/../0"))
+        assertEquals(null, app.tryfolio.data.WidgetZiel.verify("heatmap/DAX/9"))
+        assertEquals(null, app.tryfolio.data.WidgetZiel.verify("heatmap/../0"))
     }
 
-    @Test fun schriftFarbe() {
-        assertTrue(HeatmapBeschriftung.dunkleSchrift(0xFFFFFFFF.toInt()))
-        assertFalse(HeatmapBeschriftung.dunkleSchrift(0xFF000000.toInt()))
-        assertFalse(HeatmapBeschriftung.dunkleSchrift(0xFF2E2F30.toInt()))
-        assertTrue(HeatmapBeschriftung.dunkleSchrift(0xFFB5B7BA.toInt()))
+    @Test fun fontColor() {
+        assertTrue(HeatmapBeschriftung.usesDarkText(0xFFFFFFFF.toInt()))
+        assertFalse(HeatmapBeschriftung.usesDarkText(0xFF000000.toInt()))
+        assertFalse(HeatmapBeschriftung.usesDarkText(0xFF2E2F30.toInt()))
+        assertTrue(HeatmapBeschriftung.usesDarkText(0xFFB5B7BA.toInt()))
     }
 }

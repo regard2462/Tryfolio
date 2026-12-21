@@ -21,9 +21,9 @@ object KonfliktReihe {
 
     class Datei(val stand: String, val version: String, val von: Int, val bis: Int, val laender: Map<String, Land>)
 
-    fun lesen(text: String): Datei? = runCatching {
+    fun readFrom(text: String): Datei? = runCatching {
         val w = Json.parseToJsonElement(text).jsonObject
-        val stand = (w["stand"] as? JsonPrimitive)?.content?.takeIf { Alter.tag(it) != null } ?: return null
+        val stand = (w["stand"] as? JsonPrimitive)?.content?.takeIf { Alter.dayOf(it) != null } ?: return null
         val version = (w["v"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() } ?: return null
         val von = (w["a"] as? JsonPrimitive)?.intOrNull ?: return null
         val bis = (w["bis"] as? JsonPrimitive)?.intOrNull ?: return null
@@ -50,7 +50,7 @@ object KonfliktReihe {
         val laengste: Triple<Int, Int, Int>?, val letztesJahr: Int?,
     )
 
-    fun kennzahlen(d: Datei, l: Land): Kennzahlen {
+    fun metricsFor(d: Datei, l: Land): Kennzahlen {
         val n = d.bis - d.von + 1
         val mit = l.stufen.count { it > 0 }
         val krieg = l.stufen.count { it == 2 }

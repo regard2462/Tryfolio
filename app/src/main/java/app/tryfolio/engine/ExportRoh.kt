@@ -28,7 +28,7 @@ class ExportRohSpeicher<E>(private val dauerMs: Long = 10 * 60_000L, private val
     private var aktuell: Pair<String, ExportRoh<E>>? = null
 
     // the remembered raw data as long as it is fresh enough, otherwise new data with the state eingang
-    fun holen(kennung: String, eingang: E): ExportRoh<E> {
+    fun fetchOrGet(kennung: String, eingang: E): ExportRoh<E> {
         val t = jetzt()
         val a = aktuell
         if (a != null && a.first == kennung && t - a.second.ms < dauerMs) return a.second

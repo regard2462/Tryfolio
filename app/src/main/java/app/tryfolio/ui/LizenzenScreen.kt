@@ -29,14 +29,14 @@ const val LIZENZEN = "lizenzen"
 // Shows the collected file with the licences of the bundled libraries
 // (since 5.95), text in the English original; read the file off the main thread.
 @Composable
-fun LizenzenScreen(onBack: () -> Unit) {
+fun LicensesScreen(onBack: () -> Unit) {
     val absaetze = produceState<List<Lizenztext.Absatz>?>(null) {
         value = withContext(Dispatchers.Default) {
             runCatching {
                 // Only the library list of the own package, title and introduction in the app's language (round 8b)
                 val paket = if (Plattform.desktop) Lizenztext.Paket.DESKTOP else if (Plattform.webAnsicht) Lizenztext.Paket.ANDROID else Lizenztext.Paket.IOS
                 val deutsch = I18n.lang == Lang.DE
-                Lizenztext.fuerPaket(Lizenztext.absaetze(Plattform.asset(Lizenztext.DATEI).decodeToString()), paket) { Runde8bTexte.lizenzUebersetzung(deutsch, it) }
+                Lizenztext.paragraphsForPackage(Lizenztext.paragraphsOf(Plattform.asset(Lizenztext.DATEI).decodeToString()), paket) { Runde8bTexte.licenseTranslation(deutsch, it) }
             }.getOrDefault(emptyList())
         }
     }.value
@@ -50,7 +50,7 @@ fun LizenzenScreen(onBack: () -> Unit) {
         state = liste
     ) {
         item { ScreenHeader(S.lizenzenTitel, null, onBack) }
-        item { HinweisInfo(S.lizenzenHinweis) }
+        item { NoteInfo(S.lizenzenHinweis) }
         if (absaetze == null) {
             // Loading in progress: only header and note, no placeholder
         } else if (absaetze.isEmpty()) {

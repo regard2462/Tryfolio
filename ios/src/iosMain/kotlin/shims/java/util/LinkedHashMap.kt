@@ -23,27 +23,27 @@ open class LinkedHashMap<K, V>(@Suppress("UNUSED_PARAMETER") initialCapacity: In
     override fun containsValue(value: V): Boolean = d.containsValue(value)
 
     @Suppress("UNCHECKED_CAST")
-    private fun anHinten(key: K) {
+    private fun moveToEnd(key: K) {
         if (accessOrder && d.containsKey(key)) { val v = d.remove(key) as V; d[key] = v }
     }
 
     override fun get(key: K): V? {
         val v = d[key]
-        if (v != null || d.containsKey(key)) anHinten(key)
+        if (v != null || d.containsKey(key)) moveToEnd(key)
         return v
     }
 
     @Suppress("UNCHECKED_CAST")
     fun getOrDefault(key: K, defaultValue: V): V {
         if (!d.containsKey(key)) return defaultValue
-        anHinten(key)
+        moveToEnd(key)
         return d[key] as V
     }
 
     override fun put(key: K, value: V): V? {
         val neu = !d.containsKey(key)
         val alt = d.put(key, value)
-        if (!neu) anHinten(key)
+        if (!neu) moveToEnd(key)
         else {
             val aeltester = d.entries.firstOrNull()
             if (aeltester != null && removeEldestEntry(aeltester)) d.remove(aeltester.key)

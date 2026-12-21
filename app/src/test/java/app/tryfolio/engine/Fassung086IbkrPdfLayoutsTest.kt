@@ -17,7 +17,7 @@ class Fassung086IbkrPdfLayoutsTest {
     """.trimIndent()
 
     @Test
-    fun kopfzeileVorDerAnlageklasseUndCodeCaHebtGegenzeileAuf() {
+    fun headerBeforeAssetClassAndCodeCaCancelsCounterLine() {
         val text = kopf + "\n" + """
             Trades
             Symbol Date/Time Quantity T. Price C. Price Proceeds Comm/Fee Basis Realized P/L MTM P/L Code
@@ -38,7 +38,7 @@ class Fassung086IbkrPdfLayoutsTest {
             Stocks
             ABCD 200 1 12.5050 2,501.00 13.0000 2,600.00 99.00
         """.trimIndent()
-        val g = BrokerPdfImport.lesenAlle(text)
+        val g = BrokerPdfImport.parseAllStatements(text)
         assertEquals(0, g.nichtErkannt)
         assertEquals(2, g.abrechnungen.size)
         val kauf = g.abrechnungen[0]
@@ -57,7 +57,7 @@ class Fassung086IbkrPdfLayoutsTest {
     }
 
     @Test
-    fun zellenAufEigenenZeilenMitGetrenntemDatumUndTabellenOhneHandel() {
+    fun cellsOnOwnLinesWithSplitDateAndTablesWithoutTrades() {
         val text = kopf + "\n" + """
             Transactions ( October 01, 2026 - October 31, 2026 )
             Account
@@ -87,7 +87,7 @@ class Fassung086IbkrPdfLayoutsTest {
             Total in EUR
             -2.90 -2.90
         """.trimIndent()
-        val g = BrokerPdfImport.lesenAlle(text)
+        val g = BrokerPdfImport.parseAllStatements(text)
         assertEquals(0, g.nichtErkannt)
         assertEquals(2, g.abrechnungen.size)
         val kauf = g.abrechnungen[0]
@@ -105,7 +105,7 @@ class Fassung086IbkrPdfLayoutsTest {
     }
 
     @Test
-    fun tradeConfirmationZaehltNurDieSummenzeileJeOrder() {
+    fun tradeConfirmationCountsOnlyTotalLinePerOrder() {
         val text = """
             Trade Confirmation Report
             October 12, 2026
@@ -123,8 +123,8 @@ class Fassung086IbkrPdfLayoutsTest {
             Total WXYZ (Bought) 50 18.0000 -900.00 -1.00 0.10
             Total 17,700.00 -2.90 0.10
         """.trimIndent()
-        assertEquals(Broker.INTERACTIVE_BROKERS, BrokerPdfImport.erkenneBroker(text))
-        val g = BrokerPdfImport.lesenAlle(text)
+        assertEquals(Broker.INTERACTIVE_BROKERS, BrokerPdfImport.detectBroker(text))
+        val g = BrokerPdfImport.parseAllStatements(text)
         assertEquals(0, g.nichtErkannt)
         assertEquals(2, g.abrechnungen.size)
         val verkauf = g.abrechnungen[0]
@@ -140,7 +140,7 @@ class Fassung086IbkrPdfLayoutsTest {
     }
 
     @Test
-    fun statementMitBoerseSpalteZaehltSummenzeileUndNichtDieTeilausfuehrungen() {
+    fun statementWithExchangeColumnCountsTotalNotPartialFills() {
         val text = kopf + "\n" + """
             Trades
             Symbol Date/Time Exchange Quantity T. Price C. Price Proceeds Comm/Fee Basis Realized P/L MTM P/L Code
@@ -154,7 +154,7 @@ class Fassung086IbkrPdfLayoutsTest {
             Total ABCD -120 4,584.00 -0.51 -4,560.00 0.00 40.00
             Generated: 2026-10-22, 21:56:45 EDT
         """.trimIndent()
-        val g = BrokerPdfImport.lesenAlle(text)
+        val g = BrokerPdfImport.parseAllStatements(text)
         assertEquals(0, g.nichtErkannt)
         assertEquals(2, g.abrechnungen.size)
         assertEquals(20.0, g.abrechnungen[0].stueck, 1e-9)
@@ -163,7 +163,7 @@ class Fassung086IbkrPdfLayoutsTest {
     }
 
     @Test
-    fun andereBrokerWoerterImIbkrBelegAendernDieErkennungNicht() {
+    fun otherBrokerWordsInIbkrReceiptDoNotChangeDetection() {
         val text = kopf + "\n" + """
             Financial Instrument Information
             Symbol Description Conid Security ID Multiplier Code
@@ -175,8 +175,8 @@ class Fassung086IbkrPdfLayoutsTest {
             USD
             ABCD 2026-10-05, 09:50:36 10 11.0000 11.0000 -110.00 -1.00 111.00 0.00 0.00 O
         """.trimIndent()
-        assertEquals(Broker.INTERACTIVE_BROKERS, BrokerPdfImport.erkenneBroker(text))
-        val g = BrokerPdfImport.lesenAlle(text)
+        assertEquals(Broker.INTERACTIVE_BROKERS, BrokerPdfImport.detectBroker(text))
+        val g = BrokerPdfImport.parseAllStatements(text)
         assertEquals(1, g.abrechnungen.size)
         assertEquals("US0000000000", g.abrechnungen[0].isin)
         assertTrue(g.nichtErkannt == 0)

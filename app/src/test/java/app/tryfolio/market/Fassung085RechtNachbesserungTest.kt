@@ -6,7 +6,7 @@ import app.tryfolio.engine.Quellenwahl
 import app.tryfolio.i18n.DatenschutzTexte
 import app.tryfolio.i18n.PrognoseQuellenTexte
 import app.tryfolio.ui.euInsiderLink
-import app.tryfolio.ui.quellenLogoUrls
+import app.tryfolio.ui.sourceLogoUrls
 import kotlinx.coroutines.runBlocking
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
@@ -22,14 +22,14 @@ import org.junit.Test
 import java.io.File
 
 // Offline check of the legal rework (0.85): related parties (NL + authority link),
-// press/logos/nurSchlagzeile, GGL note, Kraken Futures consent, no 403 retry switching,
+// press/logos/isHeadlineOnly, GGL note, Kraken Futures consent, no 403 retry switching,
 // privacy texts, documentation and FinderTop20 without index series qs/qm.
 class Fassung085RechtNachbesserungTest {
 
-    private fun datei(vararg pfade: String): File = pfade.map { File(it) }.first { it.exists() }
+    private fun fileOf(vararg pfade: String): File = pfade.map { File(it) }.first { it.exists() }
 
     @Test
-    fun nlNameImFeldTWirdMaskiertUndBehoerdenlinkUnterdrueckt() {
+    fun nlNameInFieldTMaskedAndAuthorityLinkSuppressed() {
         val angehoerig = EuInsider.Geschaeft(
             e = "Euronext N.V.",
             isin = "NL0006294274",
@@ -63,7 +63,7 @@ class Fassung085RechtNachbesserungTest {
     }
 
     @Test
-    fun nurSchlagzeileUndNurAnsichtUndLogoSperreFuerPresse() {
+    fun headlineOnlyViewOnlyAndLogoBlockForPress() {
         val google = "https://news.google.com/rss/articles/CBMiTest"
         for (quelle in listOf(
             "FAZ - Frankfurter Allgemeine Zeitung",
@@ -78,7 +78,7 @@ class Fassung085RechtNachbesserungTest {
             "11FREUNDE",
             "11 Freunde",
         )) {
-            assertTrue("nurSchlagzeile fuer $quelle", Rss.nurSchlagzeile(google, quelle))
+            assertTrue("isHeadlineOnly fuer $quelle", Rss.isHeadlineOnly(google, quelle))
             val e = Rss.Eintrag(
                 titel = "Test",
                 link = google,
@@ -87,29 +87,29 @@ class Fassung085RechtNachbesserungTest {
                 herausgeber = quelle.substringBefore("  "),
                 quelle = "Google News",
             )
-            assertTrue("nurAnsicht fuer $quelle", Rss.nurAnsicht(e))
-            assertEquals("", Rss.ohneAnriss(e).zusammenfassung)
-            assertTrue("gemerktGueltig schliesst $quelle aus", Rss.gemerktGueltig(listOf(e), 2_000L).isEmpty())
+            assertTrue("isViewOnly fuer $quelle", Rss.isViewOnly(e))
+            assertEquals("", Rss.stripTeaser(e).zusammenfassung)
+            assertTrue("validCachedNews schliesst $quelle aus", Rss.validCachedNews(listOf(e), 2_000L).isEmpty())
         }
         for (ok in listOf("Tagesspiegel", "Der Tagesspiegel", "Fazit Verlag", "Fazer", "Handelsblatt")) {
-            assertFalse("nicht fälschlich getroffen: $ok", Rss.nurSchlagzeile(google, ok))
+            assertFalse("nicht fälschlich getroffen: $ok", Rss.isHeadlineOnly(google, ok))
         }
 
-        // No logos/favicons for derStandard.at and nurSchlagzeile hosts
+        // No logos/favicons for derStandard.at and isHeadlineOnly hosts
         for (domain in listOf(
             "derstandard.at", "www.derstandard.at", "derstandard.de",
             "spiegel.de", "www.spiegel.de", "faz.net", "www.faz.net",
             "manager-magazin.de", "11freunde.de",
         )) {
-            assertTrue(domain, Rss.ohneQuellenLogo(domain))
-            assertTrue(domain, quellenLogoUrls(domain).isEmpty())
+            assertTrue(domain, Rss.hasNoSourceLogo(domain))
+            assertTrue(domain, sourceLogoUrls(domain).isEmpty())
         }
-        assertFalse(Rss.ohneQuellenLogo("handelsblatt.com"))
-        assertTrue(quellenLogoUrls("handelsblatt.com").isNotEmpty())
+        assertFalse(Rss.hasNoSourceLogo("handelsblatt.com"))
+        assertTrue(sourceLogoUrls("handelsblatt.com").isNotEmpty())
     }
 
     @Test
-    fun gglHinweisDeutschEnglischUndImReadme() {
+    fun gglNoteGermanEnglishAndInReadme() {
         val de = PrognoseQuellenTexte.text(true, "ggl.hinweis")
         val en = PrognoseQuellenTexte.text(false, "ggl.hinweis")
         assertTrue(de.contains("GGL") && de.contains("Polymarket") && de.contains("Kalshi"))
@@ -117,33 +117,33 @@ class Fassung085RechtNachbesserungTest {
         assertFalse(de.contains('—') || de.contains(';'))
         assertFalse(en.contains('—') || en.contains(';'))
 
-        val readme = datei("../README.md", "README.md").readText(Charsets.UTF_8)
+        val readme = fileOf("../README.md", "README.md").readText(Charsets.UTF_8)
         assertTrue(readme.contains("GGL"))
         assertTrue(readme.contains("JODI"))
         assertTrue(readme.contains("Art. 6(1)(f) GDPR") && readme.contains("sections 15 and 16"))
         assertFalse(File("../BERICHT.md").exists() || File("BERICHT.md").exists())
 
-        val notice = datei("../NOTICE", "NOTICE").readText(Charsets.UTF_8)
+        val notice = fileOf("../NOTICE", "NOTICE").readText(Charsets.UTF_8)
         assertTrue(notice.contains("Joint Organisations Data Initiative"))
     }
 
     @Test
-    fun krakenFuturesHaengtAnKrakenZustimmung() {
-        assertEquals(Quellenrang.Q.KRAKEN, Quellenwahl.quelleZuHost("futures.kraken.com"))
-        assertEquals(Quellenrang.Q.KRAKEN, Quellenwahl.quelleZuHost("api.kraken.com"))
+    fun krakenFuturesDependsOnKrakenConsent() {
+        assertEquals(Quellenrang.Q.KRAKEN, Quellenwahl.sourceKeyForHost("futures.kraken.com"))
+        assertEquals(Quellenrang.Q.KRAKEN, Quellenwahl.sourceKeyForHost("api.kraken.com"))
         val altZugestimmt = Quellenwahl.zugestimmtFlow.value
         try {
-            Quellenwahl.zustimmungSetzen(altZugestimmt - Quellenrang.Q.KRAKEN)
-            assertFalse(Quellenwahl.erlaubt(Quellenrang.Q.KRAKEN))
-            Quellenwahl.zustimmungSetzen(altZugestimmt + Quellenrang.Q.KRAKEN)
-            assertTrue(Quellenwahl.erlaubt(Quellenrang.Q.KRAKEN))
+            Quellenwahl.setConsents(altZugestimmt - Quellenrang.Q.KRAKEN)
+            assertFalse(Quellenwahl.allowed(Quellenrang.Q.KRAKEN))
+            Quellenwahl.setConsents(altZugestimmt + Quellenrang.Q.KRAKEN)
+            assertTrue(Quellenwahl.allowed(Quellenrang.Q.KRAKEN))
         } finally {
-            Quellenwahl.zustimmungSetzen(altZugestimmt)
+            Quellenwahl.setConsents(altZugestimmt)
         }
     }
 
     @Test
-    fun http403WirdNichtMitAnderemUserAgentWiederholt() {
+    fun http403NotRetriedWithOtherUserAgent() {
         var zaehler = 0
         val abfang = Interceptor { chain ->
             zaehler++
@@ -156,13 +156,13 @@ class Fassung085RechtNachbesserungTest {
                 .build()
         }
         val api = MarketApi(pruefAbfang = abfang)
-        val antwort = runBlocking { api.anfrage("https://example.invalid/test-403") }
+        val antwort = runBlocking { api.buildRequest("https://example.invalid/test-403") }
         assertEquals(403, antwort.code)
         assertEquals("Genau ein Versuch bei HTTP 403 (kein Retry-Header-Wechsel)", 1, zaehler)
     }
 
     @Test
-    fun datenschutzTexteNennenOpenFigiUndLogosKonsistent() {
+    fun privacyTextsNameOpenFigiAndLogosConsistently() {
         val de = DatenschutzTexte.text(true, "abrufe.b")
         val en = DatenschutzTexte.text(false, "abrufe.b")
         assertTrue(de.contains("OpenFIGI") && de.contains("Broker-PDF-Import") && de.contains("Wikimedia Commons") && de.contains("derStandard.at"))
@@ -170,7 +170,7 @@ class Fassung085RechtNachbesserungTest {
     }
 
     @Test
-    fun finderTop20OhneKurseUndAssetEnthaltenKeineQsOderQm() {
+    fun finderTop20WithoutPricesAssetsContainNoQsOrQm() {
         val s = FinderTop20.Stichtag(
             t = "2025-01-31", kauf = "2025-02-03", ph = "C", soll = 500, gem = 450, bew = 440, ana = 95,
             dat = listOf(90, 80, 95, 100), k = listOf("AAA"), p = listOf(700), b = listOf(70, 80, 50, 65),
@@ -183,19 +183,19 @@ class Fassung085RechtNachbesserungTest {
             vergleich = mapOf("spx" to "^SP500TR", "msci" to "URTH"),
             kostenKauf = 10.0, phasen = mapOf("B" to 0.7, "C" to 0.85),
         )
-        val bereinigt = FinderTop20.ohneKurse(FinderTop20.Datei(kopf, listOf(s)))
+        val bereinigt = FinderTop20.withoutPrices(FinderTop20.Datei(kopf, listOf(s)))
         assertTrue(bereinigt.stichtage.single().qs.isEmpty())
         assertTrue(bereinigt.stichtage.single().qm.isEmpty())
         assertEquals(listOf(1100, 1250), bereinigt.stichtage.single().qp)
-        val geschrieben = FinderTop20.schreiben(bereinigt)
+        val geschrieben = FinderTop20.writeOut(bereinigt)
         assertFalse(geschrieben.contains("\"qs\""))
         assertFalse(geschrieben.contains("\"qm\""))
-        assertEquals(bereinigt, FinderTop20.lesen(geschrieben))
+        assertEquals(bereinigt, FinderTop20.readFrom(geschrieben))
 
-        val assetText = datei("src/main/assets/indikatoren/finder_top20.json", "../app/src/main/assets/indikatoren/finder_top20.json").readText(Charsets.UTF_8)
+        val assetText = fileOf("src/main/assets/indikatoren/finder_top20.json", "../app/src/main/assets/indikatoren/finder_top20.json").readText(Charsets.UTF_8)
         assertFalse(assetText.contains("\"qs\""))
         assertFalse(assetText.contains("\"qm\""))
-        val d = FinderTop20.lesen(assetText)
+        val d = FinderTop20.readFrom(assetText)
         assertNotNull(d)
         assertTrue(d!!.stichtage.all { it.qs.isEmpty() && it.qm.isEmpty() && it.qp.isNotEmpty() })
     }

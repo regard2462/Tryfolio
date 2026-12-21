@@ -33,34 +33,34 @@ import app.tryfolio.engine.RohstoffHandel
 import app.tryfolio.engine.Rohstoffe
 import app.tryfolio.i18n.S
 import app.tryfolio.market.MarketApi
-import app.tryfolio.terminkurve
+import app.tryfolio.futuresCurve
 
 // Term structure and options trading for commodities (0.78). The term structure shows the next traded contracts with price
 // and distance from the page's price. The options trading relies on the ETF that tracks the commodity
 // (engine/RohstoffHandel.kt); without an ETF with options or without data the section is dropped.
 @Composable
-internal fun RohstoffHandelKarte(state: AppState, symbol: String, name: String, kurs: Double, waehrung: String, merker: SeitenMerker) {
-    val termin = remember(symbol) { RohstoffHandel.termin(symbol) }
+internal fun CommodityTradingCard(state: AppState, symbol: String, name: String, kurs: Double, waehrung: String, merker: SeitenMerker) {
+    val termin = remember(symbol) { RohstoffHandel.dateOfEvent(symbol) }
     val etf = remember(symbol) { RohstoffHandel.etf(symbol) }
     if (termin == null && etf == null) return
     Column(Modifier.fillMaxWidth()) {
-        if (termin != null) Terminkurve(state, symbol, termin, kurs, waehrung, merker)
-        if (etf != null) OptionenUeberEtf(state, symbol, name, etf, merker)
+        if (termin != null) FuturesCurve(state, symbol, termin, kurs, waehrung, merker)
+        if (etf != null) OptionsViaEtf(state, symbol, name, etf, merker)
     }
 }
 
 @Composable
-private fun Terminkurve(state: AppState, symbol: String, termin: RohstoffHandel.Termin, kurs: Double, waehrung: String, merker: SeitenMerker) {
-    var kurve by gemerkt<List<Pair<Eingepreist.Kontrakt, Double>>?>(merker, "rohhandel/kurve") { null }
-    LaunchedEffect(symbol) { if (kurve == null) kurve = runCatching { state.terminkurve(termin, 6) }.getOrNull() }
-    val zeilen = remember(kurve, kurs) { RohstoffHandel.zeilen(kurve.orEmpty(), kurs) }
+private fun FuturesCurve(state: AppState, symbol: String, termin: RohstoffHandel.Termin, kurs: Double, waehrung: String, merker: SeitenMerker) {
+    var kurve by remembered<List<Pair<Eingepreist.Kontrakt, Double>>?>(merker, "rohhandel/kurve") { null }
+    LaunchedEffect(symbol) { if (kurve == null) kurve = runCatching { state.futuresCurve(termin, 6) }.getOrNull() }
+    val zeilen = remember(kurve, kurs) { RohstoffHandel.linesFor(kurve.orEmpty(), kurs) }
     if (zeilen.size < 2) return
     // Core: direction of the curve at the last contract, annualized
     val ende = zeilen.last()
     val art = ende.aufsJahr?.let { if (it >= 1.0) 0 else if (it <= -1.0) 1 else 2 } ?: 2
-    KernAbschnitt(
-        S.roh("t.titel"),
-        KernZeile(listOf(KernTeil(S.roh("t.kern.$art"))), ende.aufsJahr?.let { KernTeil(Fmt.signedPct(it, 1) + " " + S.roh("t.jahr")) }),
+    KeySection(
+        S.rawForm("t.titel"),
+        KernZeile(listOf(KernTeil(S.rawForm("t.kern.$art"))), ende.aufsJahr?.let { KernTeil(Fmt.signedPct(it, 1) + " " + S.rawForm("t.jahr")) }),
         merker, "rohhandel/kurve",
     ) {
         val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -75,19 +75,19 @@ private fun Terminkurve(state: AppState, symbol: String, termin: RohstoffHandel.
             }
         }
         // The curve of the contracts with the page's price as a dashed line: if it rises, later delivery is more expensive
-        TerminLinie(zeilen.map { it.preis }, kurs, Fmt.monthShortYear(java.time.YearMonth.of(zeilen.first().jahr, zeilen.first().monat)),
+        FuturesLine(zeilen.map { it.preis }, kurs, Fmt.monthShortYear(java.time.YearMonth.of(zeilen.first().jahr, zeilen.first().monat)),
             Fmt.monthShortYear(java.time.YearMonth.of(ende.jahr, ende.monat)), Kategorie.blau)
-        Reihe(S.roh("t.lieferung"), S.roh("t.preis"), S.roh("t.abstand"), true)
+        Reihe(S.rawForm("t.lieferung"), S.rawForm("t.preis"), S.rawForm("t.abstand"), true)
         zeilen.forEach { z ->
             Reihe(Fmt.monthShortYear(java.time.YearMonth.of(z.jahr, z.monat)), Fmt.price(z.preis, waehrung), Fmt.signedPct(z.abstand, 1), false)
         }
-        HinweisInfo(S.roh("t.info"))
+        NoteInfo(S.rawForm("t.info"))
     }
 }
 
 // Prices of the contracts as a line with dots, the page's price dashed; left and right the first and last month.
 @Composable
-private fun TerminLinie(preise: List<Double>, kurs: Double, von: String, bis: String, farbe: Color) {
+private fun FuturesLine(preise: List<Double>, kurs: Double, von: String, bis: String, farbe: Color) {
     if (preise.size < 2) return
     val messer = rememberTextMeasurer()
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -114,26 +114,26 @@ private fun TerminLinie(preise: List<Double>, kurs: Double, von: String, bis: St
 }
 
 @Composable
-private fun OptionenUeberEtf(state: AppState, symbol: String, name: String, etf: RohstoffHandel.Etf, merker: SeitenMerker) {
+private fun OptionsViaEtf(state: AppState, symbol: String, name: String, etf: RohstoffHandel.Etf, merker: SeitenMerker) {
     // Are there listed options for the ETF at all? One fetch per session; without dates no section.
-    var termine by gemerkt<List<Long>?>(merker, "rohhandel/termine") { null }
-    var umsatz by gemerkt<MarketApi.OptionVolumes?>(merker, "rohhandel/umsatz") { null }
+    var termine by remembered<List<Long>?>(merker, "rohhandel/termine") { null }
+    var umsatz by remembered<MarketApi.OptionVolumes?>(merker, "rohhandel/umsatz") { null }
     LaunchedEffect(etf.kuerzel) {
-        if (termine == null) termine = runCatching { state.market.optionsTermine(etf.kuerzel) }.getOrNull().orEmpty()
+        if (termine == null) termine = runCatching { state.market.optionExpiries(etf.kuerzel) }.getOrNull().orEmpty()
         if (termine.orEmpty().isNotEmpty() && umsatz == null) umsatz = runCatching { state.market.optionVolumes(etf.kuerzel) }.getOrNull()
     }
     if (termine.orEmpty().isEmpty()) return
     var detail by remember(symbol) { mutableStateOf(false) }
     var rechner by remember(symbol) { mutableStateOf(false) }
-    val rohstoff = S.roh("n." + (Rohstoffe.schluessel(symbol) ?: "KORB"))
-    SectionHeader(S.roh("o.titel"))
-    HinweisInfo(S.roh("o.auf." + etf.art.name, listOf(etf.kuerzel, rohstoff)))
-    umsatz?.takeIf { it.total > 0 && app.tryfolio.engine.Optionsanalyse.genugHandel(it.total, it.offen) }?.let { LongShortBars(it.longPct, onLong = { detail = true }, onShort = { detail = true }, wortLong = app.tryfolio.i18n.Verstaendnis081Texte.t("dv.calls"), wortShort = app.tryfolio.i18n.Verstaendnis081Texte.t("dv.puts")) }
+    val rohstoff = S.rawForm("n." + (Rohstoffe.keyOf(symbol) ?: "KORB"))
+    SectionHeader(S.rawForm("o.titel"))
+    NoteInfo(S.rawForm("o.auf." + etf.art.name, listOf(etf.kuerzel, rohstoff)))
+    umsatz?.takeIf { it.total > 0 && app.tryfolio.engine.Optionsanalyse.hasEnoughTrading(it.total, it.offen) }?.let { LongShortBars(it.longPct, onLong = { detail = true }, onShort = { detail = true }, wortLong = app.tryfolio.i18n.Verstaendnis081Texte.t("dv.calls"), wortShort = app.tryfolio.i18n.Verstaendnis081Texte.t("dv.puts")) }
     NavRow(S.opTitel, etf.kuerzel) { detail = true }
     NavRow(S.orKarte, etf.kuerzel) { rechner = true }
-    if (detail) DetailBlatt(S.opTitel, name + PUNKT + etf.kuerzel, { detail = false }) {
-        val hv by produceState<Double?>(null, etf.kuerzel) { value = runCatching { state.historischeVol(etf.kuerzel) }.getOrNull() }
-        OptionenKarte(state, etf.kuerzel, "USD", hv, kopf = false)
+    if (detail) ValuationDetailSheet(S.opTitel, name + PUNKT + etf.kuerzel, { detail = false }) {
+        val hv by produceState<Double?>(null, etf.kuerzel) { value = runCatching { state.measuredVolatility(etf.kuerzel) }.getOrNull() }
+        OptionsCard(state, etf.kuerzel, "USD", hv, kopf = false)
     }
-    if (rechner) OptionsrechnerBlatt(state, etf.kuerzel, onDismiss = { rechner = false })
+    if (rechner) OptionsCalculatorSheet(state, etf.kuerzel, onDismiss = { rechner = false })
 }

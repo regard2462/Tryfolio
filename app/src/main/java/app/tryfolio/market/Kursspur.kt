@@ -41,29 +41,29 @@ object Kursspur {
     @Volatile internal var maxSymbole = MAX_SYMBOLE
     @Volatile internal var schreibungen = 0
 
-    fun einrichten(dir: File?) {
+    fun setUp(dir: File?) {
         synchronized(sperre) { ordner = dir; zwischen.clear() }
     }
 
     // Discard the cache after clearing in the storage management
-    fun neuLaden() {
+    fun reloadIntent() {
         synchronized(sperre) { zwischen.clear() }
-        Intradayspur.neuLaden()
+        Intradayspur.reloadIntent()
     }
 
-    private fun datei(dir: File, symbol: String) =
+    private fun fileOf(dir: File, symbol: String) =
         File(dir, "spur-" + symbol.map { it.code.toString(16).padStart(2, '0') }.joinToString("") + ".txt")
 
-    private fun symbolVon(f: File): String? {
+    private fun symbolFromCode(f: File): String? {
         val hex = f.name.removePrefix("spur-").removeSuffix(".txt")
         if (hex.length % 2 != 0 || hex.isEmpty()) return null
         return runCatching { hex.chunked(2).map { it.toInt(16).toChar() }.joinToString("") }.getOrNull()
     }
 
-    private fun dateien(dir: File): List<File> = dir.listFiles { f -> f.name.startsWith("spur-") && f.name.endsWith(".txt") }?.toList().orEmpty()
+    private fun listedFiles(dir: File): List<File> = dir.listFiles { f -> f.name.startsWith("spur-") && f.name.endsWith(".txt") }?.toList().orEmpty()
 
-    private fun lesen(f: File): List<Candle> = runCatching {
-        SichereDatei(f).lesen().decodeToString().split('\n').drop(1).mapNotNull { z ->
+    private fun readFrom(f: File): List<Candle> = runCatching {
+        SichereDatei(f).readFrom().decodeToString().split('\n').drop(1).mapNotNull { z ->
             val p = z.trim().split(';')
             if (p.size < 2) return@mapNotNull null
             val d = p[0].toLongOrNull() ?: return@mapNotNull null
@@ -72,10 +72,10 @@ object Kursspur {
         }
     }.getOrDefault(emptyList())
 
-    private fun schreiben(f: File, symbol: String, k: List<Candle>) {
+    private fun writeOut(f: File, symbol: String, k: List<Candle>) {
         val b = StringBuilder("v1;").append(symbol).append('\n')
         for (c in k) b.append(Math.floorDiv(c.t, TAG)).append(';').append(c.close).append('\n')
-        SichereDatei(f).schreiben(b.toString().encodeToByteArray())
+        SichereDatei(f).writeOut(b.toString().encodeToByteArray())
         schreibungen++
     }
 
@@ -85,7 +85,7 @@ object Kursspur {
     // Per day the new price wins. If the scale of the old series no longer fits (stock split), the older days are converted with the
     // common ratio. If the ratios are inconsistent, only the new series remains (old prices are not
     // guessed). Without common days the old series stays as is. Result ascending, at most maxTage days.
-    fun zusammen(alt: List<Candle>, neu: List<Candle>, heuteTag: Long, maxTage: Int = MAX_TAGE): List<Candle> {
+    fun joinTogether(alt: List<Candle>, neu: List<Candle>, heuteTag: Long, maxTage: Int = MAX_TAGE): List<Candle> {
         val frisch = LinkedHashMap<Long, Double>()
         for (c in neu.sortedBy { it.t }) {
             val d = Math.floorDiv(c.t, TAG)
@@ -118,9 +118,9 @@ object Kursspur {
 
     // ------------------------------------------------------------ Recording and reading
 
-    private fun gespeichertLesen(dir: File, symbol: String): List<Candle> {
+    private fun readRecordedCandles(dir: File, symbol: String): List<Candle> {
         zwischen[symbol]?.let { return it }
-        val k = lesen(datei(dir, symbol))
+        val k = readFrom(fileOf(dir, symbol))
         if (zwischen.size >= 12) zwischen.clear()
         zwischen[symbol] = k
         return k
@@ -129,20 +129,20 @@ object Kursspur {
     // Records the daily candles of a security. quelle: key of the source that answered (null: unknown, is
     // recorded). Empty series, other securities and sources without recording change nothing. Returns: number of new or
     // changed days.
-    fun aufzeichnen(symbol: String, kerzen: List<Candle>, interval: String, quelle: String?, jetzt: Long = System.currentTimeMillis()): Int {
+    fun recordIntraday(symbol: String, kerzen: List<Candle>, interval: String, quelle: String?, jetzt: Long = System.currentTimeMillis()): Int {
         if (interval != "1d" || kerzen.isEmpty() || !erlaubt(symbol)) return 0
-        if (KursQuellen.istExtern(symbol) || EigeneKurse.hat(symbol)) return 0
+        if (KursQuellen.isExternalSymbol(symbol) || EigeneKurse.hasEntry(symbol)) return 0
         if (quelle != null && quelle in NICHT_AUFZEICHNEN) return 0
         // The EIA delivers spot prices for tickers that Yahoo carries as futures contracts: only the main source itself counts
-        if (EiaSpotKurse.reihe(symbol) != null && quelle != app.tryfolio.engine.Quellenrang.Q.YAHOO) return 0
+        if (EiaSpotKurse.seriesOf(symbol) != null && quelle != app.tryfolio.engine.Quellenrang.Q.YAHOO) return 0
         synchronized(sperre) {
             val dir = ordner ?: return 0
-            val alt = gespeichertLesen(dir, symbol)
-            val neu = zusammen(alt, kerzen, Math.floorDiv(jetzt, TAG))
+            val alt = readRecordedCandles(dir, symbol)
+            val neu = joinTogether(alt, kerzen, Math.floorDiv(jetzt, TAG))
             val geaendert = neu.size != alt.size || neu.indices.any { neu[it].t != alt[it].t || kotlin.math.abs(neu[it].close - alt[it].close) > 1e-9 * alt[it].close }
             if (!geaendert) return 0
-            if (!datei(dir, symbol).exists()) begrenzen(dir)
-            if (runCatching { schreiben(datei(dir, symbol), symbol, neu) }.isFailure) return 0
+            if (!fileOf(dir, symbol).exists()) clampValue(dir)
+            if (runCatching { writeOut(fileOf(dir, symbol), symbol, neu) }.isFailure) return 0
             zwischen[symbol] = neu
             val vorher = alt.associate { Math.floorDiv(it.t, TAG) to it.close }
             return neu.count { c -> vorher[Math.floorDiv(c.t, TAG)]?.let { kotlin.math.abs(it - c.close) > 1e-9 * it } != false }
@@ -150,52 +150,52 @@ object Kursspur {
     }
 
     // At most maxSymbole securities: before a new one, the one unchanged the longest is dropped
-    private fun begrenzen(dir: File) {
-        val d = dateien(dir)
+    private fun clampValue(dir: File) {
+        val d = listedFiles(dir)
         if (d.size < maxSymbole) return
         for (f in d.sortedBy { it.lastModified() }.take(d.size - maxSymbole + 1)) {
             runCatching { f.delete() }
-            symbolVon(f)?.let { zwischen.remove(it) }
+            symbolFromCode(f)?.let { zwischen.remove(it) }
         }
     }
 
-    fun hat(symbol: String): Boolean = synchronized(sperre) { ordner?.let { datei(it, symbol).exists() } == true }
+    fun hasEntry(symbol: String): Boolean = synchronized(sperre) { ordner?.let { fileOf(it, symbol).exists() } == true }
 
     // Stored closing prices of a security, oldest first; empty without recording
-    fun reihe(symbol: String): List<Candle> = synchronized(sperre) {
+    fun seriesOf(symbol: String): List<Candle> = synchronized(sperre) {
         val dir = ordner ?: return emptyList()
-        if (!datei(dir, symbol).exists()) return emptyList()
-        gespeichertLesen(dir, symbol)
+        if (!fileOf(dir, symbol).exists()) return emptyList()
+        readRecordedCandles(dir, symbol)
     }
 
     // Fill gaps of a price series with recorded closing prices (days, weeks, months as with the own price files), in the
     // window from abMs to bisMs. Without recording, for other securities or a non-matching scale the series stays as is.
-    fun ergaenzt(symbol: String, s: Series, abMs: Long, bisMs: Long, interval: String): Series {
-        if (interval !in MassiveKurse.ABSTAENDE || KursQuellen.istExtern(symbol) || !erlaubt(symbol)) return s
-        val spur = reihe(symbol).takeIf { it.isNotEmpty() } ?: return s
-        val neu = KursDatei.ergaenzenMitAbstand(s.candles, spur, abMs, bisMs, interval)
+    fun supplemented(symbol: String, s: Series, abMs: Long, bisMs: Long, interval: String): Series {
+        if (interval !in MassiveKurse.ABSTAENDE || KursQuellen.isExternalSymbol(symbol) || !erlaubt(symbol)) return s
+        val spur = seriesOf(symbol).takeIf { it.isNotEmpty() } ?: return s
+        val neu = KursDatei.supplementWithGap(s.candles, spur, abMs, bisMs, interval)
         return if (neu === s.candles) s else s.copy(candles = neu)
     }
 
     // Like ergaenzt, with the window of a range of the security page
-    fun ergaenzt(symbol: String, s: Series, range: String, interval: String, jetzt: Long = System.currentTimeMillis()): Series {
+    fun supplemented(symbol: String, s: Series, range: String, interval: String, jetzt: Long = System.currentTimeMillis()): Series {
         val ab = when (range) {
             "max" -> 0L
-            "ytd" -> (KursDatei.tageSeit1970(KursDatei.datumAusTagen(Math.floorDiv(jetzt, TAG)).first, 1, 1) ?: 0L) * TAG
-            else -> jetzt - Kursarchiv.tage(range) * TAG
+            "ytd" -> (KursDatei.daysSince1970(KursDatei.dateFromDays(Math.floorDiv(jetzt, TAG)).first, 1, 1) ?: 0L) * TAG
+            else -> jetzt - Kursarchiv.daysOf(range) * TAG
         }
-        return ergaenzt(symbol, s, ab, jetzt, interval)
+        return supplemented(symbol, s, ab, jetzt, interval)
     }
 
     // ------------------------------------------------------------ Cleanup
 
     // Deletes recordings of securities that are neither in the portfolio nor in the watchlist and have not been changed for
     // BEHALTEN_TAGE days. Returns: number of deleted securities.
-    fun aufraeumen(behalten: Set<String>, jetzt: Long = System.currentTimeMillis()): Int = synchronized(sperre) {
+    fun cleanUp(behalten: Set<String>, jetzt: Long = System.currentTimeMillis()): Int = synchronized(sperre) {
         val dir = ordner ?: return 0
         var n = 0
-        for (f in dateien(dir)) {
-            val s = symbolVon(f) ?: continue
+        for (f in listedFiles(dir)) {
+            val s = symbolFromCode(f) ?: continue
             if (s in behalten || jetzt - f.lastModified() < BEHALTEN_TAGE * TAG) continue
             if (runCatching { f.delete() }.getOrDefault(false)) { zwischen.remove(s); n++ }
         }

@@ -43,17 +43,17 @@ private const val KASTEN_MAX_DP = 200f
 private const val KASTEN_MIN_DP = 90f
 
 // Measure text: wraps at word boundaries, never cut off; a single word stays whole
-private fun mess(s: OrgSchrift, text: String, stil: TextStyle, maxInnen: Float): TextLayoutResult {
+private fun measureOrgText(s: OrgSchrift, text: String, stil: TextStyle, maxInnen: Float): TextLayoutResult {
     val wort = text.split(' ').filter { it.isNotEmpty() }.maxOfOrNull { s.messer.measure(it, stil).size.width } ?: 0
     return s.messer.measure(text, stil, constraints = Constraints(maxWidth = max(maxInnen.toInt(), wort)))
 }
 
-private fun element(r: TextLayoutResult, x: Float, y: Float, rolle: OrgRolle): OrgTextEl {
+private fun elementSymbol(r: TextLayoutResult, x: Float, y: Float, rolle: OrgRolle): OrgTextEl {
     val t = textBlock(r, 0f, 0f, Color.Black, null)
     return OrgTextEl(x, y, r, t?.zeilen.orEmpty(), t?.groesse ?: 0f, t?.gewicht ?: 400, rolle)
 }
 
-internal fun messeOrgKasten(s: OrgSchrift, k: OrgGrafik.Knoten): OrgInhalt {
+internal fun measureOrgBox(s: OrgSchrift, k: OrgGrafik.Knoten): OrgInhalt {
     val d = s.dichte
     val px = 10f * d
     val py = 7f * d
@@ -65,8 +65,8 @@ internal fun messeOrgKasten(s: OrgSchrift, k: OrgGrafik.Knoten): OrgInhalt {
     var y = py
     var breit = 0f
     fun add(text: String, stil: TextStyle, rolle: OrgRolle): Float {
-        val r = mess(s, text, stil, maxInnen)
-        texte += element(r, px, y, rolle)
+        val r = measureOrgText(s, text, stil, maxInnen)
+        texte += elementSymbol(r, px, y, rolle)
         breit = max(breit, px + r.size.width)
         return r.size.height.toFloat()
     }
@@ -85,11 +85,11 @@ internal fun messeOrgKasten(s: OrgSchrift, k: OrgGrafik.Knoten): OrgInhalt {
     return OrgInhalt(max(breit + px + reserve, KASTEN_MIN_DP * d), y + py, texte, treffer)
 }
 
-internal fun messeOrgLabel(s: OrgSchrift, text: String): OrgInhalt {
+internal fun measureOrgLabel(s: OrgSchrift, text: String): OrgInhalt {
     val r = s.messer.measure(text, s.kante)
     val pad = 5f * s.dichte
     val pv = 3f * s.dichte
-    return OrgInhalt(r.size.width + 2f * pad, r.size.height + 2f * pv, listOf(element(r, pad, pv, OrgRolle.LABEL)))
+    return OrgInhalt(r.size.width + 2f * pad, r.size.height + 2f * pv, listOf(elementSymbol(r, pad, pv, OrgRolle.LABEL)))
 }
 
 internal class OrgTextStelle(val layout: TextLayoutResult, val pos: Offset, val farbe: Color)
@@ -97,7 +97,7 @@ internal class OrgTextStelle(val layout: TextLayoutResult, val pos: Offset, val 
 // formen in the order of drawing and of the SVG; texte: the same texts as layouts for the screen
 internal class OrgFormen(val formen: List<SvgForm>, val texte: List<OrgTextStelle>)
 
-internal fun orgKantenFarbe(art: OrgGrafik.KantenArt, f: ZFarben): Color = when (art) {
+internal fun orgEdgeColor(art: OrgGrafik.KantenArt, f: ZFarben): Color = when (art) {
     OrgGrafik.KantenArt.FUEHRT -> f.text.copy(alpha = 0.75f)
     OrgGrafik.KantenArt.WAEHLT -> f.start
     OrgGrafik.KantenArt.KONTROLLIERT -> f.gutB
@@ -105,7 +105,7 @@ internal fun orgKantenFarbe(art: OrgGrafik.KantenArt, f: ZFarben): Color = when 
     OrgGrafik.KantenArt.ANTEIL -> f.grau
 }
 
-internal fun orgFormen(
+internal fun orgShapes(
     m: OrgGrafik.Modell, an: OrgGrafik.Anordnung, inhalt: Map<String, OrgInhalt>, labels: Map<Int, OrgInhalt>, f: ZFarben, dichte: Float,
 ): OrgFormen {
     val formen = ArrayList<SvgForm>()
@@ -120,7 +120,7 @@ internal fun orgFormen(
     // Paths first, the boxes lie above them
     val strich = 1.6f * dichte
     for (p in an.pfade) {
-        val c = orgKantenFarbe(p.kante.art, f)
+        val c = orgEdgeColor(p.kante.art, f)
         val st = if (p.kante.art.gestrichelt) SvgStrich(8f * dichte, 6f * dichte) else null
         for (i in 0 until p.punkte.size - 1) {
             val a = p.punkte[i]
@@ -130,7 +130,7 @@ internal fun orgFormen(
         if (p.kante.art.pfeil && p.punkte.size >= 2) {
             val z = p.punkte.last()
             val v = p.punkte[p.punkte.size - 2]
-            formen += pfeilForm(z.x, z.y, v.x, v.y, c, 10f * dichte)
+            formen += arrowShape(z.x, z.y, v.x, v.y, c, 10f * dichte)
         }
     }
 
@@ -182,7 +182,7 @@ internal fun orgFormen(
         val ty = p.ly - p.lh / 2f
         formen += SvgRechteck(
             tx, ty, p.lb, p.lh, 6f * dichte, f.flaeche.copy(alpha = 0.95f),
-            rand = orgKantenFarbe(p.kante.art, f).copy(alpha = 0.7f), randBreite = 1f * dichte, klasse = "marke",
+            rand = orgEdgeColor(p.kante.art, f).copy(alpha = 0.7f), randBreite = 1f * dichte, klasse = "marke",
         )
         for (el in inh.texte) text(el, tx, ty, f.text, "beschriftung")
     }
@@ -190,13 +190,13 @@ internal fun orgFormen(
 }
 
 // Target of a tap at (x, y) in drawing coordinates: the row in the box, otherwise the box
-internal fun orgZielAn(m: OrgGrafik.Modell, an: OrgGrafik.Anordnung, inhalt: Map<String, OrgInhalt>, x: Float, y: Float): OrgGrafik.Ziel? {
-    val k = an.kastenAn(x, y) ?: return null
+internal fun orgTargetAt(m: OrgGrafik.Modell, an: OrgGrafik.Anordnung, inhalt: Map<String, OrgInhalt>, x: Float, y: Float): OrgGrafik.Ziel? {
+    val k = an.boxAt(x, y) ?: return null
     inhalt[k.id]?.treffer?.firstOrNull { y >= k.y + it.y && y <= k.y + it.y + it.h }?.let { return it.ziel }
     return m.knoten.firstOrNull { it.id == k.id }?.ziel
 }
 
-internal fun DrawScope.zeichneForm(f: SvgForm) {
+internal fun DrawScope.drawSvgShape(f: SvgForm) {
     when (f) {
         is SvgLinie -> drawLine(
             f.farbe, Offset(f.x1, f.y1), Offset(f.x2, f.y2), strokeWidth = f.breite,
@@ -217,11 +217,11 @@ internal fun DrawScope.zeichneForm(f: SvgForm) {
     }
 }
 
-internal fun DrawScope.zeichneOrg(o: OrgFormen) {
-    for (f in o.formen) zeichneForm(f)
+internal fun DrawScope.drawOrg(o: OrgFormen) {
+    for (f in o.formen) drawSvgShape(f)
     for (t in o.texte) drawText(t.layout, color = t.farbe, topLeft = t.pos)
 }
 
 // The whole org chart as SVG text, independent of zoom
 internal fun orgSvg(o: OrgFormen, an: OrgGrafik.Anordnung, f: ZFarben, dichte: Float, rahmen: SvgRahmen? = null): String =
-    SvgNetz(an.links, an.oben, an.rechts, an.unten, dichte, f.ring, o.formen).let { svgSchreiben(if (rahmen == null) it else svgMitRahmen(it, rahmen)) }
+    SvgNetz(an.links, an.oben, an.rechts, an.unten, dichte, f.ring, o.formen).let { writeSvg(if (rahmen == null) it else svgWithFrame(it, rahmen)) }

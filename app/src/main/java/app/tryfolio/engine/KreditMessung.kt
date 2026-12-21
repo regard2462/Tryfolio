@@ -10,7 +10,7 @@ object KreditMessung {
     const val ANSTIEG = 20.0
 
     // Change of credit to GDP in points against the value JAHRE years before; null with a gap.
-    fun anstieg(l: HistorieJst.Land, jahr: Int): Double? {
+    fun creditRise(l: HistorieJst.Land, jahr: Int): Double? {
         val jetzt = l.kredit.getOrNull(jahr - l.von) ?: return null
         val vorher = l.kredit.getOrNull(jahr - JAHRE - l.von) ?: return null
         return jetzt - vorher
@@ -23,7 +23,7 @@ object KreditMessung {
         val grund: Double get() = if (alle > 0) alleMitKrise.toDouble() / alle else 0.0
     }
 
-    fun bilanz(d: HistorieJst.Datei, schwelle: Double = ANSTIEG): Bilanz? {
+    fun balanceOf(d: HistorieJst.Datei, schwelle: Double = ANSTIEG): Bilanz? {
         var faelle = 0
         var mitKrise = 0
         var alle = 0
@@ -37,7 +37,7 @@ object KreditMessung {
                 val jahr = l.von + i
                 // The following years must be in the file
                 if (jahr + JAHRE > d.ende) continue
-                val a = anstieg(l, jahr) ?: continue
+                val a = creditRise(l, jahr) ?: continue
                 val krise = (1..JAHRE).any { (jahr + it) in krisen }
                 alle++
                 if (krise) alleMitKrise++

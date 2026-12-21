@@ -30,14 +30,14 @@ object XbrlFassung {
     // Several maps (one per concept) into one: the first takes precedence, the following ones only fill gaps. This way a series runs through without
     // a gap and without double counting when the concept changes (revenue until 2017 SalesRevenueNet, after that
     // RevenueFromContractWithCustomerExcludingAssessedTax).
-    fun <K, T> fuellen(vararg karten: Map<K, T>): Map<K, T> {
+    fun <K, T> mergeByPriority(vararg karten: Map<K, T>): Map<K, T> {
         val aus = LinkedHashMap<K, T>()
         for (k in karten) for ((s, w) in k) if (s !in aus) aus[s] = w
         return aus
     }
 
-    fun jahresFormular(form: String): Boolean = form.startsWith("10-K") || form.startsWith("20-F") || form.startsWith("40-F")
+    fun isAnnualForm(form: String): Boolean = form.startsWith("10-K") || form.startsWith("20-F") || form.startsWith("40-F")
 
     // Text key (Quelle086Texte) of the version a usage employs
-    fun textSchluessel(regel: Regel): String = if (regel == Regel.ZUERST) "fassung.zuerst" else "fassung.zuletzt"
+    fun ruleTextKey(regel: Regel): String = if (regel == Regel.ZUERST) "fassung.zuerst" else "fassung.zuletzt"
 }

@@ -9,4 +9,4 @@ val LokaleJetzt = compositionLocalOf { 0L }
 
 // Current time in ms, in the image test the fixed value from LokaleJetzt
 @Composable
-internal fun jetztMs(): Long = LokaleJetzt.current.takeIf { it > 0L } ?: System.currentTimeMillis()
+internal fun nowMillis(): Long = LokaleJetzt.current.takeIf { it > 0L } ?: System.currentTimeMillis()

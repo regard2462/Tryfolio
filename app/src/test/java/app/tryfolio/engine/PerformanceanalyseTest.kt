@@ -32,8 +32,8 @@ class PerformanceanalyseTest {
     private val cash = 1000.0 - 500 - 1 + 100 + 7.5
 
     @Test
-    fun zeitgewichtetMitEinlageUndDividende() {
-        val e = Performanceanalyse.berechnen(wertpapiere, buchungen, cash, 0L, d(3) + 12 * h, ZoneOffset.UTC)!!
+    fun timeWeightedWithDepositAndDividend() {
+        val e = Performanceanalyse.calculate(wertpapiere, buchungen, cash, 0L, d(3) + 12 * h, ZoneOffset.UTC)!!
         // The buy on the day of the first price counts (0.77). Section 0: 1000 to 999 (fee). Section 1: 999 to 1049.
         // Section 2: 1049 + 100 paid in to 605 + 606.50
         val erwartet = (999.0 / 1000.0) * (1049.0 / 999.0) * (1211.5 / 1149.0) - 1
@@ -48,18 +48,18 @@ class PerformanceanalyseTest {
     }
 
     @Test
-    fun zinsfussUndJahresrendite() {
+    fun annualRateAndAnnualReturn() {
         // Since 0.78 a year has 365.25 days
         val jahr = (365.25 * 24 * h).toLong()
         // One year from 1000 to 1100 without cash flows: both returns 10 %
-        val e = Performanceanalyse.berechnen(listOf(0L to 1000.0, jahr to 1100.0), emptyList(), 0.0, 0L, jahr, ZoneOffset.UTC)!!
+        val e = Performanceanalyse.calculate(listOf(0L to 1000.0, jahr to 1100.0), emptyList(), 0.0, 0L, jahr, ZoneOffset.UTC)!!
         assertEquals(0.1, e.ttwror, 1e-9)
         assertEquals(0.1, e.ttwrorJahr!!, 1e-6)
         assertEquals(0.1, e.izf!!, 1e-6)
         // 500 taken over after half a year: time-weighted it stays at 10 % if the price rises evenly
         val halb = jahr / 2
         val mitte = 1000.0 * Math.sqrt(1.1)
-        val f = Performanceanalyse.berechnen(
+        val f = Performanceanalyse.calculate(
             listOf(0L to 1000.0, halb to mitte, halb + 2 to mitte + 500, jahr to (mitte + 500) * Math.sqrt(1.1)),
             listOf(tx("i", halb + 1, TxType.BUY, 0.0, qty = 5.0, price = 100.0, tag = "TRANSFER_IN")), 0.0, 0L, jahr, ZoneOffset.UTC,
         )!!
@@ -69,8 +69,8 @@ class PerformanceanalyseTest {
     }
 
     @Test
-    fun kapitalbilanzGehtAuf() {
-        val b = Performanceanalyse.berechnen(wertpapiere, buchungen, cash, 0L, d(3) + 12 * h, ZoneOffset.UTC)!!.bilanz
+    fun capitalBalanceAddsUp() {
+        val b = Performanceanalyse.calculate(wertpapiere, buchungen, cash, 0L, d(3) + 12 * h, ZoneOffset.UTC)!!.bilanz
         assertEquals(1000.0, b.anfang, 1e-9)
         assertEquals(1211.5, b.ende, 1e-9)
         assertEquals(100.0, b.einlagen, 1e-9)
@@ -85,23 +85,23 @@ class PerformanceanalyseTest {
     }
 
     @Test
-    fun geldVonAussen() {
-        assertEquals(100.0, Performanceanalyse.vonAussen(tx("e", 0, TxType.DEPOSIT, 100.0)), 0.0)
-        assertEquals(-40.0, Performanceanalyse.vonAussen(tx("a", 0, TxType.WITHDRAWAL, -40.0)), 0.0)
-        assertEquals(-5.0, Performanceanalyse.vonAussen(tx("w", 0, TxType.BET, -5.0)), 0.0)
+    fun externalMoney() {
+        assertEquals(100.0, Performanceanalyse.externalFlow(tx("e", 0, TxType.DEPOSIT, 100.0)), 0.0)
+        assertEquals(-40.0, Performanceanalyse.externalFlow(tx("a", 0, TxType.WITHDRAWAL, -40.0)), 0.0)
+        assertEquals(-5.0, Performanceanalyse.externalFlow(tx("w", 0, TxType.BET, -5.0)), 0.0)
         // Taken over without money: at cost basis
-        assertEquals(300.0, Performanceanalyse.vonAussen(tx("i", 0, TxType.BUY, 0.0, qty = 3.0, price = 100.0, tag = "TRANSFER_IN")), 0.0)
-        assertEquals(0.0, Performanceanalyse.vonAussen(tx("k", 0, TxType.BUY, -300.0, qty = 3.0, price = 100.0)), 0.0)
-        assertEquals(0.0, Performanceanalyse.vonAussen(tx("d", 0, TxType.DIVIDEND, 4.0)), 0.0)
+        assertEquals(300.0, Performanceanalyse.externalFlow(tx("i", 0, TxType.BUY, 0.0, qty = 3.0, price = 100.0, tag = "TRANSFER_IN")), 0.0)
+        assertEquals(0.0, Performanceanalyse.externalFlow(tx("k", 0, TxType.BUY, -300.0, qty = 3.0, price = 100.0)), 0.0)
+        assertEquals(0.0, Performanceanalyse.externalFlow(tx("d", 0, TxType.DIVIDEND, 4.0)), 0.0)
     }
 
     @Test
-    fun rueckgangUndZuWenigPunkte() {
+    fun drawdownAndTooFewPoints() {
         val reihe = listOf(d(1) to 100.0, d(2) to 120.0, d(3) to 90.0, d(4) to 110.0)
-        val e = Performanceanalyse.berechnen(reihe, emptyList(), 0.0, 0L, d(4), ZoneOffset.UTC)!!
+        val e = Performanceanalyse.calculate(reihe, emptyList(), 0.0, 0L, d(4), ZoneOffset.UTC)!!
         assertEquals(0.25, e.maxRueckgang, 1e-9)
         assertEquals(0.1, e.ttwror, 1e-9)
-        assertNull(Performanceanalyse.berechnen(listOf(d(1) to 100.0), emptyList(), 0.0, d(1), d(1), ZoneOffset.UTC))
-        assertNull(Performanceanalyse.berechnen(emptyList(), emptyList(), 0.0, 0L, d(4), ZoneOffset.UTC))
+        assertNull(Performanceanalyse.calculate(listOf(d(1) to 100.0), emptyList(), 0.0, d(1), d(1), ZoneOffset.UTC))
+        assertNull(Performanceanalyse.calculate(emptyList(), emptyList(), 0.0, 0L, d(4), ZoneOffset.UTC))
     }
 }

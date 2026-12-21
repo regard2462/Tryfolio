@@ -20,16 +20,16 @@ object LogoAufloesung {
     const val LISTE_PIXEL = 96
 
     // Displayed pixels of the tile: dp times density, never more than is decoded.
-    fun noetigePixel(dp: Int, dichte: Float): Int = ceil(dp * dichte.toDouble()).toInt().coerceIn(1, DECODE_KANTE)
+    fun requiredPixels(dp: Int, dichte: Float): Int = ceil(dp * dichte.toDouble()).toInt().coerceIn(1, DECODE_KANTE)
 
-    fun kante(breite: Int, hoehe: Int): Int = max(breite, hoehe)
+    fun edgeOf(breite: Int, hoehe: Int): Int = max(breite, hoehe)
 
     // Aspect ratio from which a wordmark becomes too small in the tile (index logos: flag or globe instead of it)
     const val ZU_BREIT = 3f
 
-    fun zuBreit(breite: Int, hoehe: Int): Boolean = hoehe > 0 && breite >= hoehe * ZU_BREIT
+    fun isTooWide(breite: Int, hoehe: Int): Boolean = hoehe > 0 && breite >= hoehe * ZU_BREIT
 
-    fun eignung(kante: Int, noetig: Int): Eignung = when {
+    fun logoSuitability(kante: Int, noetig: Int): Eignung = when {
         kante >= noetig * GUT_ANTEIL -> Eignung.GUT
         kante >= noetig * NOTFALL_ANTEIL -> Eignung.NOTFALL
         else -> Eignung.ZU_KLEIN
@@ -38,7 +38,7 @@ object LogoAufloesung {
     class Kandidat(val url: String, val kante: Int)
 
     // Largest edge wins, on a tie the source named earlier.
-    fun beste(kandidaten: List<Kandidat>): Kandidat? {
+    fun bestOnes(kandidaten: List<Kandidat>): Kandidat? {
         var best: Kandidat? = null
         for (k in kandidaten) if (best == null || k.kante > best.kante) best = k
         return best
@@ -46,19 +46,19 @@ object LogoAufloesung {
 
     // First source in order that is good enough; otherwise the largest that is at least usable as a stopgap; otherwise null
     // (then the letter tile stays). Sources without a known size (null) count as good so that nothing gets lost.
-    fun auswahl(kandidaten: List<Pair<String, Int?>>, noetig: Int): String? {
+    fun selectionOf(kandidaten: List<Pair<String, Int?>>, noetig: Int): String? {
         val bekannt = mutableListOf<Kandidat>()
         for ((url, kante) in kandidaten) {
-            if (kante == null || eignung(kante, noetig) == Eignung.GUT) return url
+            if (kante == null || logoSuitability(kante, noetig) == Eignung.GUT) return url
             bekannt += Kandidat(url, kante)
         }
-        return beste(bekannt)?.takeIf { eignung(it.kante, noetig) != Eignung.ZU_KLEIN }?.url
+        return bestOnes(bekannt)?.takeIf { logoSuitability(it.kante, noetig) != Eignung.ZU_KLEIN }?.url
     }
 
     // Farthest distance of the content from the centre, as a fraction of the image width (0.5 = middle of the edge, 0.71 = corner).
     // px is an n by n preview (ARGB). With grund (surface colour) content is what stands out from it, without grund
     // everything visible. Null without content or with a completely filled image (photo) that should not be shrunk.
-    fun inhaltsRadius(px: IntArray, n: Int, grund: Int?): Float? {
+    fun contentRadius(px: IntArray, n: Int, grund: Int?): Float? {
         if (n < 8 || px.size < n * n) return null
         val c = (n - 1) / 2.0
         var weit = 0.0
@@ -83,7 +83,7 @@ object LogoAufloesung {
 
     // Is the content (everything that stands out from the ground) achromatic, i.e. black, white and grey? Then it can be
     // inverted on an almost black ground in the dark theme (light surface, dark mark).
-    fun inhaltUnbunt(px: IntArray, n: Int, grund: Int): Boolean {
+    fun isContentGrayscale(px: IntArray, n: Int, grund: Int): Boolean {
         if (n < 8 || px.size < n * n) return false
         var anzahl = 0
         var bunt = 0L
@@ -98,7 +98,7 @@ object LogoAufloesung {
     }
 
     // Almost black surface: in the dark theme not distinguishable from the page
-    fun fastSchwarz(grund: Int): Boolean {
+    fun isNearlyBlack(grund: Int): Boolean {
         val r = (grund shr 16) and 0xFF; val g = (grund shr 8) and 0xFF; val b = grund and 0xFF
         return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255.0 < 0.08
     }
@@ -108,25 +108,25 @@ object LogoAufloesung {
 
     // Measured edge colour of a logo with an opaque ground: mean per channel of the edge rings just behind the fringe
     // (cells 2 and n-3 of an n by n preview, without corners). Null if the edge is not predominantly opaque.
-    fun randfarbe(px: IntArray, n: Int): Int? {
+    fun edgeColor(px: IntArray, n: Int): Int? {
         if (n < 8 || px.size < n * n) return null
         val r = ArrayList<Int>(); val g = ArrayList<Int>(); val b = ArrayList<Int>()
         var alle = 0
-        fun nimm(x: Int, y: Int) {
+        fun takeNext(x: Int, y: Int) {
             alle++
             val p = px[y * n + x]
             if (((p ushr 24) and 0xFF) < 200) return
             r += (p shr 16) and 0xFF; g += (p shr 8) and 0xFF; b += p and 0xFF
         }
-        for (k in 2..n - 3) { nimm(k, 2); nimm(k, n - 3); nimm(2, k); nimm(n - 3, k) }
+        for (k in 2..n - 3) { takeNext(k, 2); takeNext(k, n - 3); takeNext(2, k); takeNext(n - 3, k) }
         if (r.size < alle * 0.75) return null
-        fun med(l: ArrayList<Int>): Int { l.sort(); return l[l.size / 2] }
-        return (0xFF shl 24) or (med(r) shl 16) or (med(g) shl 8) or med(b)
+        fun medianOfList(l: ArrayList<Int>): Int { l.sort(); return l[l.size / 2] }
+        return (0xFF shl 24) or (medianOfList(r) shl 16) or (medianOfList(g) shl 8) or medianOfList(b)
     }
 
     // Width of the edge fringe that may be cut off without cropping content: just below the smallest distance of the
     // content (standing out from the ground) to the image edge, at most SAUM. Without content the full fringe.
-    fun saumFuer(px: IntArray, n: Int, grund: Int): Float {
+    fun paddingFor(px: IntArray, n: Int, grund: Int): Float {
         if (n < 8 || px.size < n * n) return 0f
         var l = n; var o = n; var r = -1; var u = -1
         for (y in 0 until n) for (x in 0 until n) {
@@ -145,7 +145,7 @@ object LogoAufloesung {
     }
 
     // Share of the clearly visible pixels (opacity above 50 percent) of an ARGB field
-    fun sichtbarerAnteil(px: IntArray): Float {
+    fun visibleShare(px: IntArray): Float {
         if (px.isEmpty()) return 0f
         var n = 0
         for (p in px) if (((p ushr 24) and 0xFF) > 128) n++
@@ -158,7 +158,7 @@ object LogoAufloesung {
     // Scale so that the content with margin lies within the circle: at most 88 percent of the diameter (radius 0.44).
     // basis is the share of the tile the image takes up (1 with its own surface, otherwise the mark share).
     // Never above hoechstens (slight enlargement with its own surface), never below 0.7.
-    fun massstab(radius: Float?, basis: Float, hoechstens: Float): Float {
+    fun scaleRatio(radius: Float?, basis: Float, hoechstens: Float): Float {
         if (radius == null || radius <= 0f) return hoechstens
         return (INHALT_RADIUS / (radius * basis)).coerceIn(0.7f, hoechstens)
     }
@@ -167,12 +167,12 @@ object LogoAufloesung {
 
     // Key for the memory cache: address plus decoding size. An entry with a different
     // size (such as a small preview fetch) is thus never reused for the large display.
-    fun schluessel(url: String, kante: Int = DECODE_KANTE): String = "$url@$kante"
+    fun keyOf(url: String, kante: Int = DECODE_KANTE): String = "$url@$kante"
 }
 
 // Image size from the first bytes (PNG, JPEG, GIF, WebP) without decoding the image. Null for an unknown format.
 object BildMasse {
-    fun lesen(b: ByteArray): Pair<Int, Int>? = runCatching { leseUnsicher(b) }.getOrNull()?.takeIf { it.first > 0 && it.second > 0 }
+    fun readFrom(b: ByteArray): Pair<Int, Int>? = runCatching { readImageSizeUnchecked(b) }.getOrNull()?.takeIf { it.first > 0 && it.second > 0 }
 
     private fun u8(b: ByteArray, i: Int) = b[i].toInt() and 0xFF
     private fun be32(b: ByteArray, i: Int) = (u8(b, i) shl 24) or (u8(b, i + 1) shl 16) or (u8(b, i + 2) shl 8) or u8(b, i + 3)
@@ -181,7 +181,7 @@ object BildMasse {
     private fun le24(b: ByteArray, i: Int) = u8(b, i) or (u8(b, i + 1) shl 8) or (u8(b, i + 2) shl 16)
     private fun text(b: ByteArray, i: Int, s: String) = s.indices.all { b[i + it].toInt() == s[it].code }
 
-    private fun leseUnsicher(b: ByteArray): Pair<Int, Int>? {
+    private fun readImageSizeUnchecked(b: ByteArray): Pair<Int, Int>? {
         if (b.size < 24) return null
         // PNG: signature, then IHDR with width and height
         if (u8(b, 0) == 0x89 && text(b, 1, "PNG") && text(b, 12, "IHDR")) return be32(b, 16) to be32(b, 20)

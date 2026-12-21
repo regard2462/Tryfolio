@@ -12,7 +12,7 @@ internal object MarktLaenderTexte {
     }
 
     // All keys of one language (the test compares both languages)
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
         "pz.titel" to "Phasenzähler (USA)", "pz.zahl" to "{0} von {1} positiv",

@@ -16,7 +16,7 @@ import kotlinx.serialization.json.contentOrNull
 // wording, not a finding: the text of a report may name a terminated program.
 object VerwaesserungText {
 
-    // [0.90] Terms that genehmigt() reads from the companyfacts (FaktenFilter)
+    // [0.90] Terms that authorizedShares() reads from the companyfacts (FaktenFilter)
     val BEGRIFFE: Set<String> = setOf("CommonStockSharesAuthorized", "CommonStockSharesOutstanding", "EntityCommonStockSharesOutstanding")
 
     // Bit mask of the findings
@@ -34,7 +34,7 @@ object VerwaesserungText {
     // ------------------------------------------------------------ Text
 
     // Text on one line with straight quotes and hyphens, lower case (the rules are written in lower case)
-    internal fun glatt(text: String): String = text.lowercase()
+    internal fun smoothed(text: String): String = text.lowercase()
         .replace(Regex("[\\u2010-\\u2015\\u2212]"), "-").replace(Regex("[\\u201C\\u201D\\u201E\\u00AB\\u00BB]"), "\"").replace(Regex("[\\u2018\\u2019]"), "'")
         .replace(Char(0xA0), ' ').replace(Regex("\\s+"), " ")
         // Periods in abbreviations and initials ("Co.,", "H.C. Wainwright", "U.S.") end no sentence; the rules search within a sentence
@@ -59,8 +59,8 @@ object VerwaesserungText {
     // 60 000 characters (for 424B5 and 8-K it is on the cover page or in the first section, in the report in liquidity and notes).
     class Atm(val betrag: Double?)
 
-    fun atm(text: String): Atm? {
-        val t = glatt(text.take(1_500_000))
+    fun detectAtmProgram(text: String): Atm? {
+        val t = smoothed(text.take(1_500_000))
         // A sentence that connects "at the market" and a contract name, or a contract name that stands only for ATM programs,
         // or the abbreviation ATM with program; a bare "at the market" (e.g. "Aufträge zum Marktpreis" (orders at market price)) does not count
         val treffer = ATM_MIT_VERTRAG.find(t) ?: ATM_ABKUERZUNG.find(t) ?: ATM_VERTRAG_ALLEIN.find(t) ?: ATM_VERKAUFSSTELLE.find(t) ?: return null
@@ -97,13 +97,13 @@ object VerwaesserungText {
 
     // streng: the text must also name an ATM program otherwise (report, prospectus supplement). An 8-K with Item 1.02 stands on its own:
     // the sentence names the contract, shares or a sales agent must occur in the text.
-    fun atmBeendet(text: String, streng: Boolean = true): Boolean {
-        val t = glatt(text.take(6_000_000))
-        if (streng && atm(t) == null) return false
+    fun isAtmEnded(text: String, streng: Boolean = true): Boolean {
+        val t = smoothed(text.take(6_000_000))
+        if (streng && detectAtmProgram(t) == null) return false
         if (!streng && !Regex("\\b(?:shares|common stock|ordinary shares|sales agent|placement agent|agent)\\b").containsMatchIn(t)) return false
-        for ((n, m) in BEENDET_VERB.findAllSparsam(t).withIndex()) {
+        for ((n, m) in BEENDET_VERB.findAllSparingly(t).withIndex()) {
             if (n >= 40) break
-            val r = satzUm(t, m.range.first)
+            val r = sentenceAround(t, m.range.first)
             val satz = t.substring(r.first, minOf(t.length, r.last + 1))
             if (!ATM_BEZUG.containsMatchIn(satz)) continue
             // Negation or condition directly before the verb ("has not terminated", "if the agreement is terminated")
@@ -124,7 +124,7 @@ object VerwaesserungText {
     private val SCHULDTITEL = Regex("\\b(?:notes?|debentures?|preferred|convertible|warrants?)\\b")
 
     // Sentence around position i: up to the next period with space before and after, at most 500 characters per side
-    private fun satzUm(t: String, i: Int): IntRange {
+    private fun sentenceAround(t: String, i: Int): IntRange {
         var von = maxOf(0, i - 500)
         val vp = t.lastIndexOf(". ", i)
         if (vp >= von) von = vp + 2
@@ -134,12 +134,12 @@ object VerwaesserungText {
         return von until bis
     }
 
-    fun variableWandlung(text: String): Boolean {
-        val t = glatt(text.take(6_000_000))
+    fun isVariableConversion(text: String): Boolean {
+        val t = smoothed(text.take(6_000_000))
         if (VARIABEL_AUSDRUECKLICH.containsMatchIn(t)) return true
         var i = t.indexOf("conver")
         while (i >= 0) {
-            val r = satzUm(t, i)
+            val r = sentenceAround(t, i)
             val s = t.substring(r.first, r.last + 1)
             if ((s.contains("price") || s.contains("rate")) && !NUR_BEISPIEL.containsMatchIn(s) && SCHULDTITEL.containsMatchIn(s) && ABSCHLAG.containsMatchIn(s)) return true
             i = t.indexOf("conver", maxOf(r.last + 1, i + 6))
@@ -153,7 +153,7 @@ object VerwaesserungText {
             "|\\bincrease (?:the )?(?:total |aggregate )?(?:number of )?(?:our )?(?:authorized|authorised)(?: number of)? shares of (?:our )?common stock (?:from|by|to)\\b",
     )
 
-    fun erhoehungGenehmigt(text: String): Boolean = ERHOEHUNG_ANTRAG.containsMatchIn(glatt(text))
+    fun isIncreaseApproved(text: String): Boolean = ERHOEHUNG_ANTRAG.containsMatchIn(smoothed(text))
 
     // ------------------------------------------------------------ Authorised versus outstanding shares (companyfacts)
 
@@ -164,7 +164,7 @@ object VerwaesserungText {
 
     private class P(val ende: String, val wert: Double, val konto: String, val eingang: String)
 
-    private fun punkte(namensraum: JsonObject?, name: String): List<P> {
+    private fun pointsOf(namensraum: JsonObject?, name: String): List<P> {
         val reihe = ((namensraum?.get(name) as? JsonObject)?.get("units") as? JsonObject)?.get("shares") as? JsonArray ?: return emptyList()
         return reihe.mapNotNull { e ->
             val o = e as? JsonObject ?: return@mapNotNull null
@@ -177,18 +177,18 @@ object VerwaesserungText {
     // Latest balance sheet in which authorised and issued shares of the same filing stand. Issued: CommonStockSharesOutstanding,
     // otherwise the cover page (dei). A ratio above 1.05 contradicts itself (several share classes, only one named) and does not apply. Reference date
     // at most 18 months before today (YYYY-MM-DD).
-    fun genehmigt(factsText: String, heute: String): Genehmigt? = runCatching {
+    fun authorizedShares(factsText: String, heute: String): Genehmigt? = runCatching {
         val facts = (json.parseToJsonElement(factsText) as? JsonObject)?.get("facts") as? JsonObject ?: return@runCatching null
         val gaap = facts["us-gaap"] as? JsonObject ?: return@runCatching null
         val dei = facts["dei"] as? JsonObject
-        val genehmigt = punkte(gaap, "CommonStockSharesAuthorized")
+        val genehmigt = pointsOf(gaap, "CommonStockSharesAuthorized")
         if (genehmigt.isEmpty()) return@runCatching null
-        val aus = punkte(gaap, "CommonStockSharesOutstanding")
-        val grenze = ExportRechnung.tage(heute)?.minus(548L)
+        val aus = pointsOf(gaap, "CommonStockSharesOutstanding")
+        val grenze = ExportRechnung.daysOf(heute)?.minus(548L)
         for (g in genehmigt.sortedWith(compareByDescending<P> { it.ende }.thenByDescending { it.eingang })) {
-            if (grenze != null && (ExportRechnung.tage(g.ende) ?: 0L) < grenze) return@runCatching null
+            if (grenze != null && (ExportRechnung.daysOf(g.ende) ?: 0L) < grenze) return@runCatching null
             val a = aus.firstOrNull { it.konto == g.konto && it.ende == g.ende }
-                ?: punkte(dei, "EntityCommonStockSharesOutstanding").firstOrNull { it.konto == g.konto }
+                ?: pointsOf(dei, "EntityCommonStockSharesOutstanding").firstOrNull { it.konto == g.konto }
                 ?: continue
             val anteil = a.wert / g.wert
             if (anteil > 1.05) return@runCatching null
@@ -205,7 +205,7 @@ object VerwaesserungText {
         val leer: Boolean get() = maske == 0
     }
 
-    fun vertraege(atm: Atm?, wandel: Boolean, genehmigt: Genehmigt?, erhoehung: Boolean): Vertraege {
+    fun contractMap(atm: Atm?, wandel: Boolean, genehmigt: Genehmigt?, erhoehung: Boolean): Vertraege {
         var m = 0
         if (atm != null) m = m or ATM
         if (wandel) m = m or WANDEL

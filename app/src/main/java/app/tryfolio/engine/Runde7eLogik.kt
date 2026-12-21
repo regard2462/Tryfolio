@@ -7,7 +7,7 @@ object Runde7eLogik {
 
     // Whole percentages that add up to 100 (largest remainder first), so that a list of weights does not come to 99 or 101.
     // anteile: sum about 1; returned in the same order.
-    fun ganzProzent(anteile: List<Double>): List<Int> {
+    fun wholePercents(anteile: List<Double>): List<Int> {
         if (anteile.isEmpty()) return emptyList()
         val summe = anteile.sum()
         if (summe <= 0.0) return anteile.map { 0 }

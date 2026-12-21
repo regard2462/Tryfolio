@@ -140,7 +140,7 @@ object UsLiquiditaetApi {
     private fun JsonElement?.text(): String? =
         (this as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content?.trim()?.takeIf { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }
 
-    private fun JsonElement?.zahl(): Double? =
+    private fun JsonElement?.numberFrom(): Double? =
         (this as? JsonPrimitive)?.takeIf { it !is JsonNull }?.let { p ->
             p.doubleOrNull ?: p.content.trim().takeIf { !it.equals("null", ignoreCase = true) }?.replace(",", "")?.toDoubleOrNull()
         }?.takeIf { it.isFinite() }
@@ -148,7 +148,7 @@ object UsLiquiditaetApi {
     // ------------------------------------------------------------ 1A. Fiscal Data TGA
 
     // Reads the latest TGA Closing Balance (in million USD -> billion USD) and the change from the previous trading day.
-    fun tgaLesen(text: String): TgaStand? = runCatching {
+    fun parseTga(text: String): TgaStand? = runCatching {
         val daten = json.parseToJsonElement(text).jsonObject["data"].arr() ?: return null
         val schlusse = ArrayList<Pair<String, Double>>()
         for (e in daten) {
@@ -159,7 +159,7 @@ object UsLiquiditaetApi {
             if (!istSchluss) continue
             val datum = o["record_date"].text() ?: continue
             // Fiscal Data delivers the daily value partly in close_today_bal, partly in open_today_bal (in million USD).
-            val mio = o["close_today_bal"].zahl() ?: o["open_today_bal"].zahl() ?: continue
+            val mio = o["close_today_bal"].numberFrom() ?: o["open_today_bal"].numberFrom() ?: continue
             schlusse += datum to (mio / 1000.0)
         }
         val sortiert = schlusse.distinctBy { it.first }.sortedByDescending { it.first }
@@ -177,20 +177,20 @@ object UsLiquiditaetApi {
     // Reads completed US government bond auctions with a valid bid-to-cover ratio and yield.
     // Prefers Notes and Bonds (2Y to 30Y); if there are none in the response, Bills/TIPS are used as well.
     // Two formats: TreasuryDirect (list with securityType, bidToCoverRatio, highYield) and Fiscal Data ({"data": [...]}).
-    fun auktionenLesen(text: String, limit: Int = 5): List<Auktion> = runCatching {
+    fun parseAuctions(text: String, limit: Int = 5): List<Auktion> = runCatching {
         val wurzel = json.parseToJsonElement(text)
-        if (wurzel is JsonArray) return treasuryDirectLesen(wurzel, limit)
+        if (wurzel is JsonArray) return parseTreasuryDirect(wurzel, limit)
         val daten = wurzel.jsonObject["data"].arr() ?: return emptyList()
         val alle = daten.mapNotNull { e ->
             val o = e.obj() ?: return@mapNotNull null
-            val btc = o["bid_to_cover_ratio"].zahl()?.takeIf { it > 0.0 } ?: return@mapNotNull null
-            val rendite = o["high_yield"].zahl() ?: o["high_investment_rate"].zahl() ?: return@mapNotNull null
+            val btc = o["bid_to_cover_ratio"].numberFrom()?.takeIf { it > 0.0 } ?: return@mapNotNull null
+            val rendite = o["high_yield"].numberFrom() ?: o["high_investment_rate"].numberFrom() ?: return@mapNotNull null
             val typ = o["security_type"].text() ?: return@mapNotNull null
             // Inflation-protected bonds (TIPS) report a real yield, so mark them visibly
             val tips = o["inflation_index_security"].text().equals("Yes", ignoreCase = true)
             val laufzeit = (o["security_term"].text() ?: return@mapNotNull null) + if (tips) " TIPS" else ""
             val datum = o["issue_date"].text() ?: o["auction_date"].text() ?: return@mapNotNull null
-            val volumen = o["offering_amt"].zahl()?.takeIf { it > 0.0 }?.let { it / 1_000_000_000.0 }
+            val volumen = o["offering_amt"].numberFrom()?.takeIf { it > 0.0 }?.let { it / 1_000_000_000.0 }
             Auktion(
                 ausgabeDatum = datum,
                 typ = typ,
@@ -207,18 +207,18 @@ object UsLiquiditaetApi {
         auswahl.sortedByDescending { it.ausgabeDatum }.take(limit)
     }.getOrDefault(emptyList())
 
-    private fun treasuryDirectLesen(daten: JsonArray, limit: Int): List<Auktion> {
+    private fun parseTreasuryDirect(daten: JsonArray, limit: Int): List<Auktion> {
         val alle = daten.mapNotNull { e ->
             val o = e.obj() ?: return@mapNotNull null
-            val btc = o["bidToCoverRatio"].zahl()?.takeIf { it > 0.0 } ?: return@mapNotNull null
-            val rendite = o["highYield"].zahl() ?: o["highInvestmentRate"].zahl() ?: return@mapNotNull null
+            val btc = o["bidToCoverRatio"].numberFrom()?.takeIf { it > 0.0 } ?: return@mapNotNull null
+            val rendite = o["highYield"].numberFrom() ?: o["highInvestmentRate"].numberFrom() ?: return@mapNotNull null
             val typ = o["securityType"].text() ?: return@mapNotNull null
             val tips = o["inflationProtected"].text().equals("Yes", ignoreCase = true) ||
                 o["type"].text().equals("TIPS", ignoreCase = true) ||
                 typ.equals("TIPS", ignoreCase = true)
             val laufzeit = (o["securityTerm"].text() ?: return@mapNotNull null) + if (tips) " TIPS" else ""
             val datum = (o["issueDate"].text() ?: o["auctionDate"].text() ?: return@mapNotNull null).take(10)
-            val volumen = o["offeringAmount"].zahl()?.takeIf { it > 0.0 }?.let { it / 1_000_000_000.0 }
+            val volumen = o["offeringAmount"].numberFrom()?.takeIf { it > 0.0 }?.let { it / 1_000_000_000.0 }
             Auktion(ausgabeDatum = datum, typ = typ, laufzeit = laufzeit, bidToCover = btc, renditeProzent = rendite, volumenMrd = volumen)
         }
         val lang = alle.filter {
@@ -229,17 +229,17 @@ object UsLiquiditaetApi {
 
     // ------------------------------------------------------------ 2A. NY Fed SOFR
 
-    fun sofrLesen(text: String): SofrStand? = runCatching {
+    fun parseSofr(text: String): SofrStand? = runCatching {
         val erster = json.parseToJsonElement(text).jsonObject["refRates"].arr()?.firstOrNull().obj() ?: return null
         val datum = erster["effectiveDate"].text() ?: return null
-        val satz = erster["percentRate"].zahl() ?: return null
-        val volumen = erster["volumeInBillions"].zahl()?.takeIf { it > 0.0 }
+        val satz = erster["percentRate"].numberFrom() ?: return null
+        val volumen = erster["volumeInBillions"].numberFrom()?.takeIf { it > 0.0 }
         SofrStand(datum = datum, satzProzent = satz, volumenMrd = volumen)
     }.getOrNull()
 
     // ------------------------------------------------------------ 2B. NY Fed Overnight Reverse Repo (RRP)
 
-    fun rrpLesen(text: String): RrpStand? = runCatching {
+    fun parseRrp(text: String): RrpStand? = runCatching {
         val ops = json.parseToJsonElement(text).jsonObject["repo"].obj()?.get("operations").arr() ?: return null
         // Only overnight reverse repo operations, as far as the fields are there. If nothing remains (different spelling),
         // all operations count. Per day the largest operation applies, not the first of the response (a zero operation before the
@@ -248,10 +248,10 @@ object UsLiquiditaetApi {
         val alle = ops.mapNotNull { e ->
             val o = e.obj() ?: return@mapNotNull null
             val datum = o["operationDate"].text() ?: return@mapNotNull null
-            val betragUsd = o["totalAmtAccepted"].zahl()?.takeIf { it >= 0.0 } ?: return@mapNotNull null
+            val betragUsd = o["totalAmtAccepted"].numberFrom()?.takeIf { it >= 0.0 } ?: return@mapNotNull null
             val art = o["operationType"].text()
             val laufzeit = o["term"].text()
-            val tage = o["termCalenderDays"].zahl()
+            val tage = o["termCalenderDays"].numberFrom()
             val passt = (art == null || art.contains("reverse", ignoreCase = true)) &&
                 (laufzeit?.contains("overnight", ignoreCase = true) ?: (tage == null || tage <= 4.0))
             Op(datum, betragUsd / 1_000_000_000.0, passt)
@@ -278,10 +278,10 @@ object UsLiquiditaetApi {
 
     // Parses Table 5 (slt_table5.txt, tab-separated, header "Country<TAB>2026-09<TAB>...") or the old
     // column-formatted mfh.txt (holdings in billion USD, newest month on the left).
-    fun ticLesen(text: String, limit: Int = 6): TicStand? {
+    fun parseTic(text: String, limit: Int = 6): TicStand? {
         val zeilen = text.lineSequence().map { it.trimEnd('\r') }.toList()
         val tabKopf = zeilen.indexOfFirst { it.startsWith("Country\t") }
-        if (tabKopf >= 0) return ticTabelleLesen(zeilen, tabKopf, limit)
+        if (tabKopf >= 0) return parseTicTable(zeilen, tabKopf, limit)
         val trennerIdx = zeilen.indexOfFirst { TIC_TRENNER.containsMatchIn(it) }
         if (trennerIdx < 0) return null
 
@@ -320,7 +320,7 @@ object UsLiquiditaetApi {
         )
     }
 
-    private fun ticTabelleLesen(zeilen: List<String>, kopfIdx: Int, limit: Int): TicStand? {
+    private fun parseTicTable(zeilen: List<String>, kopfIdx: Int, limit: Int): TicStand? {
         val erste = zeilen[kopfIdx].split('\t').getOrNull(1)?.trim().orEmpty()
         val standLabel = TIC_PERIODE.matchEntire(erste)?.let { m ->
             val monat = m.groupValues[2].toInt()
@@ -350,7 +350,7 @@ object UsLiquiditaetApi {
 
     // ------------------------------------------------------------ Parallel, error-tolerant fetch with cache
 
-    suspend fun laden(
+    suspend fun loadFrom(
         api: MarketApi,
         neu: Boolean = false,
         uhr: () -> Long = System::currentTimeMillis,
@@ -361,33 +361,33 @@ object UsLiquiditaetApi {
 
         val ergebnis = coroutineScope {
             val tgaD = async {
-                runCatching { api.anfrage(TGA_ADRESSE, mapOf("Accept" to "application/json")) }
-                    .getOrNull()?.takeIf { it.ok }?.text?.let(::tgaLesen)
+                runCatching { api.buildRequest(TGA_ADRESSE, mapOf("Accept" to "application/json")) }
+                    .getOrNull()?.takeIf { it.ok }?.text?.let(::parseTga)
             }
             val auktionD = async {
-                runCatching { api.anfrage(AUKTIONEN_ADRESSE, mapOf("Accept" to "application/json")) }
-                    .getOrNull()?.takeIf { it.ok }?.text?.let { auktionenLesen(it) }.orEmpty()
+                runCatching { api.buildRequest(AUKTIONEN_ADRESSE, mapOf("Accept" to "application/json")) }
+                    .getOrNull()?.takeIf { it.ok }?.text?.let { parseAuctions(it) }.orEmpty()
                     .ifEmpty {
-                        runCatching { api.anfrage(AUKTIONEN_RUECKFALL, mapOf("Accept" to "application/json")) }
-                            .getOrNull()?.takeIf { it.ok }?.text?.let { auktionenLesen(it) }.orEmpty()
+                        runCatching { api.buildRequest(AUKTIONEN_RUECKFALL, mapOf("Accept" to "application/json")) }
+                            .getOrNull()?.takeIf { it.ok }?.text?.let { parseAuctions(it) }.orEmpty()
                     }
             }
             val sofrD = async {
-                runCatching { api.anfrage(SOFR_ADRESSE, mapOf("Accept" to "application/json")) }
-                    .getOrNull()?.takeIf { it.ok }?.text?.let(::sofrLesen)
+                runCatching { api.buildRequest(SOFR_ADRESSE, mapOf("Accept" to "application/json")) }
+                    .getOrNull()?.takeIf { it.ok }?.text?.let(::parseSofr)
             }
             val rrpD = async {
-                runCatching { api.anfrage(RRP_ADRESSE, mapOf("Accept" to "application/json")) }
-                    .getOrNull()?.takeIf { it.ok }?.text?.let(::rrpLesen)
+                runCatching { api.buildRequest(RRP_ADRESSE, mapOf("Accept" to "application/json")) }
+                    .getOrNull()?.takeIf { it.ok }?.text?.let(::parseRrp)
             }
             val ticD = async {
-                runCatching { api.anfrage(TIC_ADRESSE, mapOf("Accept" to "text/plain")) }
-                    .getOrNull()?.takeIf { it.ok }?.text?.let { ticLesen(it) }
+                runCatching { api.buildRequest(TIC_ADRESSE, mapOf("Accept" to "text/plain")) }
+                    .getOrNull()?.takeIf { it.ok }?.text?.let { parseTic(it) }
             }
             val mmfD = async {
                 val ab = java.time.Instant.ofEpochMilli(jetzt).atZone(java.time.ZoneOffset.UTC).toLocalDate().minusMonths(4).toString()
-                runCatching { api.anfrage(Geldmarktfonds.adresse(ab), mapOf("Accept" to "application/json")) }
-                    .getOrNull()?.takeIf { it.ok }?.text?.let(Geldmarktfonds::lesen)
+                runCatching { api.buildRequest(Geldmarktfonds.addressFrom(ab), mapOf("Accept" to "application/json")) }
+                    .getOrNull()?.takeIf { it.ok }?.text?.let(Geldmarktfonds::readFrom)
             }
             Stand(
                 tga = tgaD.await(),

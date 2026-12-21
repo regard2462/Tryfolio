@@ -54,19 +54,19 @@ private const val GRENZE_MIN_GEWICHT = 0.0005
 // Included securities (symbol, name) in the order of the weights, the result and the number of all positions
 private class GrenzeStand(val werte: List<Pair<String, String>>, val ergebnis: Effizienzgrenze.Ergebnis?, val alle: Int, val fehlen: List<String> = emptyList())
 
-private suspend fun grenzeLaden(state: AppState, gruppen: List<Triple<String, String, Double>>, jahre: Int): GrenzeStand {
+private suspend fun loadFrontier(state: AppState, gruppen: List<Triple<String, String, Double>>, jahre: Int): GrenzeStand {
     val auswahl = gruppen.take(Effizienzgrenze.MAX_WERTE)
     val dauer = jahre * GRENZE_JAHR_MS
     val since = System.currentTimeMillis() - dauer
     val reihen = coroutineScope {
         auswahl.map { g ->
             async {
-                val reihe = state.dailyGesamt(g.first)
+                val reihe = state.dailyTotalReturn(g.first)
                 // Currency pairs: the daily series in euros depends on a price with currency and on the exchange rate; without both it stays
                 // empty. For the returns the series in trading currency suffices (the conversion factor cancels out)
                 val deckt = reihe.firstOrNull()?.let { it.t <= since + (dauer * GRENZE_LUECKE).toLong() } == true
                 if (!deckt && app.tryfolio.market.Symbols.typeOf(g.first) == app.tryfolio.data.AssetType.CURRENCY) {
-                    state.kurseNativ(g.first).takeIf { it.isNotEmpty() } ?: reihe
+                    state.nativePrices(g.first).takeIf { it.isNotEmpty() } ?: reihe
                 } else reihe
             }
         }.awaitAll()
@@ -74,49 +74,49 @@ private suspend fun grenzeLaden(state: AppState, gruppen: List<Triple<String, St
     // Only securities whose prices cover almost the whole period; otherwise it shrinks for all to the youngest security
     val mit = auswahl.indices.filter { i -> reihen[i].firstOrNull()?.let { it.t <= since + (dauer * GRENZE_LUECKE).toLong() } == true }
     val e = if (mit.size < Effizienzgrenze.MIN_WERTE) null else withContext(Dispatchers.Default) {
-        Effizienzgrenze.berechnen(mit.map { auswahl[it].third }, mit.map { reihen[it] }, since)
+        Effizienzgrenze.calculate(mit.map { auswahl[it].third }, mit.map { reihen[it] }, since)
     }
     val dabei = mit.map { auswahl[it].first to auswahl[it].second }
-    return GrenzeStand(dabei, e, gruppen.size, app.tryfolio.engine.Rest081Logik.fehlende(auswahl.map { it.first to it.second }, dabei))
+    return GrenzeStand(dabei, e, gruppen.size, app.tryfolio.engine.Rest081Logik.missingEntries(auswahl.map { it.first to it.second }, dabei))
 }
 
 @Composable
-internal fun GrenzeTool(state: AppState) {
-    val valuation = depotBewertung(state)
+internal fun FrontierTool(state: AppState) {
+    val valuation = portfolioValuation(state)
     // One line per symbol, the largest first; derivatives stay out
     val gruppen = valuation.positions.filter { !it.position.isDerivative && it.value > 0 }.groupBy { it.position.symbol }
         .map { (s, l) -> Triple(s, l.first().position.name, l.sumOf { it.value }) }.sortedByDescending { it.third }
-    if (gruppen.size < Effizienzgrenze.MIN_WERTE) { ToolNote(hgText("g.zuWenig")); return }
+    if (gruppen.size < Effizienzgrenze.MIN_WERTE) { ToolNote(leverageText("g.zuWenig")); return }
     var jahre by rememberSaveable { mutableIntStateOf(3) }
-    ToolZeit(S.widgetZeitraum, listOf(1, 3, 5).map { S.toolYearsKurz(it) to it }, jahre) { jahre = it }
+    ToolPeriodChoice(S.widgetZeitraum, listOf(1, 3, 5).map { S.toolYearsShort(it) to it }, jahre) { jahre = it }
     var stand by remember { mutableStateOf<GrenzeStand?>(null) }
     // The order by value may change without recomputing
     val schluessel = gruppen.map { it.first }.sorted().joinToString("|")
     LaunchedEffect(schluessel, jahre) {
         stand = null
-        stand = grenzeLaden(state, gruppen, jahre)
+        stand = loadFrontier(state, gruppen, jahre)
     }
     val st = stand ?: run { ToolNote(S.toolLoading); return }
     // The real reason: how many positions have prices over the whole period
     val e = st.ergebnis ?: run {
         ToolNote(
-            if (st.werte.size < Effizienzgrenze.MIN_WERTE) Runde2Texte.t("g.kurz", st.werte.size.toString(), st.alle.toString(), S.toolYearsKurz(jahre), Effizienzgrenze.MIN_WERTE.toString())
+            if (st.werte.size < Effizienzgrenze.MIN_WERTE) Runde2Texte.t("g.kurz", st.werte.size.toString(), st.alle.toString(), S.toolYearsShort(jahre), Effizienzgrenze.MIN_WERTE.toString())
             else Runde2Texte.t("g.nichts"),
         )
         return
     }
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
-    fun prozent(v: Double) = Fmt.pct(v * 100, 1)
-    fun rendite(v: Double) = Fmt.signedPct(v * 100, 1)
+    fun percentOf(v: Double) = Fmt.pct(v * 100, 1)
+    fun yieldOf(v: Double) = Fmt.signedPct(v * 100, 1)
 
     // Key message
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 16.dp)) {
-        Text(hgText("g.kern", prozent(e.depot.schwankung), rendite(e.depot.rendite)), style = MaterialTheme.typography.titleMedium)
+        Text(leverageText("g.kern", percentOf(e.depot.schwankung), yieldOf(e.depot.rendite)), style = MaterialTheme.typography.titleMedium)
         val g = e.gleicheRendite
         val zweite = when {
-            g == null -> hgText("g.kern.minimal", prozent(e.minimal.schwankung), rendite(e.minimal.rendite))
-            e.depot.schwankung - g.schwankung < 0.0005 -> hgText("g.kern.aufGrenze")
-            else -> hgText("g.kern.gleiche", prozent(g.schwankung))
+            g == null -> leverageText("g.kern.minimal", percentOf(e.minimal.schwankung), yieldOf(e.minimal.rendite))
+            e.depot.schwankung - g.schwankung < 0.0005 -> leverageText("g.kern.aufGrenze")
+            else -> leverageText("g.kern.gleiche", percentOf(g.schwankung))
         }
         Text(zweite, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 2.dp))
     }
@@ -125,20 +125,20 @@ internal fun GrenzeTool(state: AppState) {
         GrenzePunkt("g.depot", e.depot, MaterialTheme.colorScheme.onSurface),
         GrenzePunkt("g.minimal", e.minimal, Kategorie.blau),
         e.sharpe?.let { GrenzePunkt("g.sharpe", it, Kategorie.ocker) },
-        GrenzePunkt("g.gleich", e.gleich, Kategorie.farbe(2)),
+        GrenzePunkt("g.gleich", e.gleich, Kategorie.colorFor(2)),
     )
     // [0.81] Grey points carry tickers or names, no ids like BTC-EUR
-    GrenzeDiagramm(e, punkte, st.werte.map { (s, n) ->
+    FrontierChart(e, punkte, st.werte.map { (s, n) ->
         val typ = app.tryfolio.market.Symbols.typeOf(s)
-        app.tryfolio.engine.Rest081Logik.grafikKuerzel(s, n, typ == app.tryfolio.data.AssetType.CRYPTO, typ == app.tryfolio.data.AssetType.CURRENCY)
+        app.tryfolio.engine.Rest081Logik.chartTicker(s, n, typ == app.tryfolio.data.AssetType.CRYPTO, typ == app.tryfolio.data.AssetType.CURRENCY)
     })
     // Short note (historical, not a recommendation) in one line; overfitting and method behind the info icon
-    InfoZeile(hgText("g.hinweis"), hgText("g.titel"), hgText("g.warnung") + "\n\n" + hgText("g.erklaerung"), Modifier.padding(top = 4.dp))
+    InfoRow(leverageText("g.hinweis"), leverageText("g.titel"), leverageText("g.warnung") + "\n\n" + leverageText("g.erklaerung"), Modifier.padding(top = 4.dp))
 
     // Weights per point, collapsed
     punkte.forEach { p ->
         var offen by rememberSaveable(p.schluessel) { mutableStateOf(false) }
-        AufklappZeile(hgText(p.schluessel), hgText("g.punkt.unter", prozent(p.punkt.schwankung), rendite(p.punkt.rendite)), offen) { offen = !offen }
+        ExpandRow(leverageText(p.schluessel), leverageText("g.punkt.unter", percentOf(p.punkt.schwankung), yieldOf(p.punkt.rendite)), offen) { offen = !offen }
         if (offen) {
             st.werte.indices.sortedByDescending { p.punkt.gewichte[it] }.filter { p.punkt.gewichte[it] >= GRENZE_MIN_GEWICHT }.forEach { i ->
                 ShareBar(st.werte[i].second, Fmt.pct(p.punkt.gewichte[i] * 100, 1), p.punkt.gewichte[i], p.farbe)
@@ -147,7 +147,7 @@ internal fun GrenzeTool(state: AppState) {
     }
     if (st.werte.size < st.alle) {
         Text(
-            hgText("g.auswahl", Fmt.num(st.werte.size.toDouble(), 0), Fmt.num(st.alle.toDouble(), 0)) +
+            leverageText("g.auswahl", Fmt.num(st.werte.size.toDouble(), 0), Fmt.num(st.alle.toDouble(), 0)) +
                 (if (st.fehlen.isNotEmpty()) ". " + app.tryfolio.i18n.Rest081Texte.t("g.ohne", st.fehlen.joinToString(", ")) else ""), style = MaterialTheme.typography.bodySmall, color = grau,
             modifier = Modifier.padding(horizontal = 20.dp).padding(top = 8.dp),
         )
@@ -168,20 +168,20 @@ private class GrenzeLage(
 // four points colored with a label at the point. The four labels move further out if needed and then get
 // a fine line to the point.
 @Composable
-private fun GrenzeDiagramm(e: Effizienzgrenze.Ergebnis, punkte: List<GrenzePunkt>, kuerzel: List<String>) {
+private fun FrontierChart(e: Effizienzgrenze.Ergebnis, punkte: List<GrenzePunkt>, kuerzel: List<String>) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     val hintergrund = MaterialTheme.colorScheme.background
     val stil = MaterialTheme.typography.labelSmall.copy(color = grau)
     val messer = rememberTextMeasurer()
     val dichte = LocalDensity.current
     val alle = remember(e) { e.grenze + e.einzeln + listOfNotNull(e.depot, e.minimal, e.sharpe, e.gleich) }
-    val xB = remember(alle) { Achsen.bereich(alle.minOf { it.schwankung }, alle.maxOf { it.schwankung }, 4, 0.01) }
-    val yB = remember(alle) { Achsen.bereich(alle.minOf { it.rendite }, alle.maxOf { it.rendite }, 4, 0.01) }
+    val xB = remember(alle) { Achsen.rangeOf(alle.minOf { it.schwankung }, alle.maxOf { it.schwankung }, 4, 0.01) }
+    val yB = remember(alle) { Achsen.rangeOf(alle.minOf { it.rendite }, alle.maxOf { it.rendite }, 4, 0.01) }
     val yTexte = remember(yB, stil) { yB.ticks.map { messer.measure(Fmt.signedPct(it * 100, 0), stil) } }
     val xTexte = remember(xB, stil) { xB.ticks.map { messer.measure(Fmt.pct(it * 100, 0), stil) } }
     val xTitel = remember(stil) { messer.measure(S.toolVolatility, stil) }
     val yTitel = remember(stil) { messer.measure(S.rsRendite, stil) }
-    val namen = punkte.map { hgText(it.schluessel) }
+    val namen = punkte.map { leverageText(it.schluessel) }
     val labels = remember(namen, punkte.map { it.farbe }) {
         punkte.mapIndexed { i, p -> messer.measure(namen[i], stil.copy(color = p.farbe)) }
     }
@@ -222,18 +222,18 @@ private fun GrenzeDiagramm(e: Effizienzgrenze.Ergebnis, punkte: List<GrenzePunkt
                 val flaeche = RisikoDiagramme.Rechteck(links, kopf, breite, boden)
                 val abstand = 3.dp.toPx()
                 // First the four points (with moving aside), then the grey tickers in the gaps
-                val farbige = RisikoDiagramme.beschriftungen(
+                val farbige = RisikoDiagramme.placeLabels(
                     marken, (0 until n).toList(), flaeche, gesperrt, abstand = abstand, fern = listOf(12.dp.toPx(), 26.dp.toPx(), 44.dp.toPx()),
                 )
-                fun feld(i: Int, o: Pair<Float, Float>): RisikoDiagramme.Rechteck {
+                fun fieldOf(i: Int, o: Pair<Float, Float>): RisikoDiagramme.Rechteck {
                     val t = marken[i].text ?: (0f to 0f)
                     return RisikoDiagramme.Rechteck(o.first, o.second, o.first + t.first, o.second + t.second)
                 }
-                val belegt = gesperrt + farbige.map { (i, o) -> feld(i, o) }
-                val graue = RisikoDiagramme.beschriftungen(marken, (n until marken.size).toList(), flaeche, belegt, abstand = abstand)
+                val belegt = gesperrt + farbige.map { (i, o) -> fieldOf(i, o) }
+                val graue = RisikoDiagramme.placeLabels(marken, (n until marken.size).toList(), flaeche, belegt, abstand = abstand)
                 val verbindungen = farbige.mapNotNull { (i, o) ->
                     val m = marken[i]
-                    val r = feld(i, o)
+                    val r = fieldOf(i, o)
                     val nx = m.x.coerceIn(r.l, r.r)
                     val ny = m.y.coerceIn(r.o, r.u)
                     val d = hypot(nx - m.x, ny - m.y)
@@ -248,7 +248,7 @@ private fun GrenzeDiagramm(e: Effizienzgrenze.Ergebnis, punkte: List<GrenzePunkt
                 val x = lage.x
                 val y = lage.y
                 val boden = lage.boden
-                val gewaehlteY = Achsen.ohneUeberlappung(
+                val gewaehlteY = Achsen.withoutOverlap(
                     yB.ticks.map { y(it) }, yB.ticks.indices.sortedBy { if (abs(yB.ticks[it]) < 1e-9) 0 else 1 },
                     yTexte.maxOf { it.size.height }.toFloat(), 2.dp.toPx(),
                 )
@@ -287,7 +287,7 @@ private fun GrenzeDiagramm(e: Effizienzgrenze.Ergebnis, punkte: List<GrenzePunkt
                     drawText(if (i < punkte.size) labels[i] else kuerzelTexte[i - punkte.size], topLeft = Offset(o.first, o.second))
                 }
             }
-            if (lage.grauOhneName) Text(hgText("g.legendeGrau"), style = MaterialTheme.typography.labelSmall, color = grau, modifier = Modifier.padding(top = 2.dp))
+            if (lage.grauOhneName) Text(leverageText("g.legendeGrau"), style = MaterialTheme.typography.labelSmall, color = grau, modifier = Modifier.padding(top = 2.dp))
         }
     }
 }

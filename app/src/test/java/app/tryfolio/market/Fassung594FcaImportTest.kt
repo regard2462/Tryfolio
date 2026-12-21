@@ -11,30 +11,30 @@ class Fassung594FcaImportTest {
     private val heute = java.time.LocalDate.of(2026, 11, 3)
 
     @Test
-    fun erkennt_aktuelle_und_fruehere_liste() {
+    fun detects_current_and_former_list() {
         val aktuell = "﻿Name of Company,International Securities Identification Number (ISIN),Aggregated net short position (%),Position date (of latest position date notified)\n" +
             "Beispiel Plc,GB0000000001,1.2,22/09/2026\n"
         val frueher = "Name of Company,International Securities Identification Number (ISIN),Aggregated net short position (%),Position date,Date the aggregated net short position became historical\n" +
             "Beispiel Plc,GB0000000001,0.8,01/06/2026,22/09/2026\n"
-        val a = RegisterImport.erkennen(aktuell.toByteArray(), heute) as RegisterImport.Ergebnis.Fca
+        val a = RegisterImport.recognize(aktuell.toByteArray(), heute) as RegisterImport.Ergebnis.Fca
         assertFalse(a.historisch)
-        val f = RegisterImport.erkennen(frueher.toByteArray(), heute) as RegisterImport.Ergebnis.Fca
+        val f = RegisterImport.recognize(frueher.toByteArray(), heute) as RegisterImport.Ergebnis.Fca
         assertTrue(f.historisch)
-        val t = Leerpositionen.fcaAuswerten(a.text, f.text, heute).getValue("GB0000000001")
+        val t = Leerpositionen.evaluateFca(a.text, f.text, heute).getValue("GB0000000001")
         assertEquals(1.2, t.gesamt ?: 0.0, 1e-9)
     }
 
     @Test
-    fun fremdeUsFirmaGleichenAnfangs() {
+    fun otherUsCompanyWithSameBeginning() {
         val k = listOf(Zweitnotiz.Kandidat("PBYI", "NMS", 5.0, "Puma Biotechnology, Inc."), Zweitnotiz.Kandidat("SAP", "NYQ", 200.0, "SAP SE"))
-        assertEquals(null, Zweitnotiz.usNotierung("PUMA", k))
-        assertEquals("SAP", Zweitnotiz.usNotierung("SAP", k))
+        assertEquals(null, Zweitnotiz.pickUsListing("PUMA", k))
+        assertEquals("SAP", Zweitnotiz.pickUsListing("SAP", k))
     }
 
     // Names as the Yahoo search delivered them on 03.11.2026
     @Test
-    fun usNamenMitZusatz() {
-        fun us(begriff: String, vararg t: Pair<String, String>) = Zweitnotiz.usNotierung(begriff, t.map { Zweitnotiz.Kandidat(it.first, "NYQ", 10.0, it.second) })
+    fun usNamesWithSuffix() {
+        fun us(begriff: String, vararg t: Pair<String, String>) = Zweitnotiz.pickUsListing(begriff, t.map { Zweitnotiz.Kandidat(it.first, "NYQ", 10.0, it.second) })
         assertEquals("TM", us("Toyota", "TM" to "Toyota Motor Corporation"))
         assertEquals("SONY", us("Sony", "SONY" to "Sony Group Corporation"))
         assertEquals("SAN", us("Santander", "SAN" to "Banco Santander, S.A. Sponsored", "BSBR" to "Banco Santander Brasil SA"))

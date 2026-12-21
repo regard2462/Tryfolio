@@ -9,7 +9,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import app.tryfolio.TryfolioApp
-import app.tryfolio.finderImHintergrund
+import app.tryfolio.finderInBackground
 import java.util.concurrent.TimeUnit
 
 // With the app closed, reloads the last chosen market of the stock finder about every twelve hours, above
@@ -18,12 +18,12 @@ class FinderVorladen(context: Context, params: WorkerParameters) : CoroutineWork
 
     override suspend fun doWork(): Result {
         val app = applicationContext as? TryfolioApp ?: return Result.success()
-        runCatching { app.container.state.finderImHintergrund() }
+        runCatching { app.container.state.finderInBackground() }
         return Result.success()
     }
 
     companion object {
-        fun planen(context: Context) {
+        fun scheduleRun(context: Context) {
             val auftrag = PeriodicWorkRequestBuilder<FinderVorladen>(12, TimeUnit.HOURS)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).setRequiresBatteryNotLow(true).build())
                 .setInitialDelay(1, TimeUnit.HOURS)

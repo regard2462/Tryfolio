@@ -27,38 +27,38 @@ internal object HistorieSpeicher {
 
 // Recession probability from the yield curve: immediately the newer of the shipped file and the state on the device,
 // at most once a day (after an error only again after one hour) the current allmonth.xls.
-suspend fun AppState.nyFedRezession(): RezessionNyFed.Reihe? = HistorieSpeicher.nyFedSperre.withLock {
+suspend fun AppState.nyFedRecession(): RezessionNyFed.Reihe? = HistorieSpeicher.nyFedSperre.withLock {
     val sp = HistorieSpeicher
     val datei = SichereDatei(File(store.ordner, "nyfed-rezession.txt"))
     if (sp.nyFed == null) {
         // First line: time of the last fetch, then the series
-        val gespeichert = withContext(Dispatchers.IO) { runCatching { datei.lesen().toString(Charsets.UTF_8) }.getOrNull() }
+        val gespeichert = withContext(Dispatchers.IO) { runCatching { datei.readFrom().toString(Charsets.UTF_8) }.getOrNull() }
         sp.nyFedGeprueft = gespeichert?.substringBefore('\n')?.toLongOrNull() ?: 0L
-        sp.nyFed = RezessionNyFed.neuere(RezessionNyFed.datei, gespeichert?.substringAfter('\n')?.let(RezessionNyFed::lesen))
+        sp.nyFed = RezessionNyFed.newerSeries(RezessionNyFed.datei, gespeichert?.substringAfter('\n')?.let(RezessionNyFed::readFrom))
     }
     val jetzt = System.currentTimeMillis()
     if (jetzt - sp.nyFedGeprueft < sp.TAG_MS && jetzt >= sp.nyFedGeprueft) return@withLock sp.nyFed
     if (jetzt - sp.nyFedFehler < sp.STUNDE_MS) return@withLock sp.nyFed
     val neu = runCatching {
-        sp.netz.datei(RezessionNyFed.ADRESSE, 2_000_000)?.let { b -> withContext(Dispatchers.Default) { RezessionNyFed.ausTabelle(XlsLeser.tabelle(b, 0, 6)) } }
+        sp.netz.fileOf(RezessionNyFed.ADRESSE, 2_000_000)?.let { b -> withContext(Dispatchers.Default) { RezessionNyFed.seriesFromTable(XlsLeser.tableOf(b, 0, 6)) } }
     }.getOrNull()
     if (neu == null) {
         sp.nyFedFehler = jetzt
         return@withLock sp.nyFed
     }
-    sp.nyFed = RezessionNyFed.neuere(sp.nyFed, neu)
+    sp.nyFed = RezessionNyFed.newerSeries(sp.nyFed, neu)
     sp.nyFedGeprueft = jetzt
-    val text = jetzt.toString() + "\n" + RezessionNyFed.schreiben(neu)
-    withContext(Dispatchers.IO) { runCatching { datei.schreiben(text.toByteArray(Charsets.UTF_8)) } }
+    val text = jetzt.toString() + "\n" + RezessionNyFed.writeOut(neu)
+    withContext(Dispatchers.IO) { runCatching { datei.writeOut(text.toByteArray(Charsets.UTF_8)) } }
     sp.nyFed
 }
 
 // Without a fetch: what is already known (for the first build)
-fun nyFedRezessionBekannt(): RezessionNyFed.Reihe? = HistorieSpeicher.nyFed ?: RezessionNyFed.datei
+fun knownNyFedRecession(): RezessionNyFed.Reihe? = HistorieSpeicher.nyFed ?: RezessionNyFed.datei
 
 // Positioning on the futures markets: CFTC archive from the data bundle, plus in one query all weeks after its
 // last week (without archive three years). nur: only these markets.
-internal suspend fun positionierungLaden(nur: Set<String>?): List<Positionierung.Lage> {
+internal suspend fun loadPositioning(nur: Set<String>?): List<Positionierung.Lage> {
     val p = Positionierung
     val maerkte = p.MAERKTE.filter { nur == null || it.first in nur }
     if (maerkte.isEmpty()) return emptyList()
@@ -67,7 +67,7 @@ internal suspend fun positionierungLaden(nur: Set<String>?): List<Positionierung
     val seitMs = maerkte.minOf { (k, _) -> archiv[k]?.lastOrNull()?.first ?: (jetzt - 3 * 366 * HistorieSpeicher.TAG_MS) }
     val seit = java.time.LocalDate.ofEpochDay(seitMs / HistorieSpeicher.TAG_MS)
     val neu = runCatching {
-        HistorieSpeicher.netz.anfrage(p.adresseSeit(maerkte.map { it.second }, seit), mapOf("Accept" to "application/json")).takeIf { it.ok }?.text
-    }.getOrNull()?.let(p::lesenMehrere).orEmpty()
-    return withContext(Dispatchers.Default) { maerkte.mapNotNull { (k, code) -> p.lageLang(k, archiv[k].orEmpty(), neu[code].orEmpty(), jetzt) } }
+        HistorieSpeicher.netz.buildRequest(p.urlSince(maerkte.map { it.second }, seit), mapOf("Accept" to "application/json")).takeIf { it.ok }?.text
+    }.getOrNull()?.let(p::parseMultiplePdfs).orEmpty()
+    return withContext(Dispatchers.Default) { maerkte.mapNotNull { (k, code) -> p.longPositioning(k, archiv[k].orEmpty(), neu[code].orEmpty(), jetzt) } }
 }

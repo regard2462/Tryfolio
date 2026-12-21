@@ -60,50 +60,50 @@ class IndexLader(
     // Countries whose source has not answered several times (network filter, VPN, outage)
     val stumm: StateFlow<Set<String>> = _stumm
 
-    private fun stummAktualisieren() {
+    private fun refreshQuietly() {
         _stumm.value = quellen.filter { (plaene[it.id]?.fehler ?: 0) >= MIN_STUMM }.flatMap { it.laender }.toSet()
     }
 
     // Fresh daily changes per country for the coloring
-    fun prozente(): Map<String, Double> = IndexStand.frischeProzente(_staende.value, heute())
+    fun percentagesOf(): Map<String, Double> = IndexStand.freshPercentChanges(_staende.value, heute())
 
-    suspend fun laden() = sperre.withLock { ladenOhneSperre() }
+    suspend fun loadFrom() = sperre.withLock { loadUnlocked() }
 
-    private suspend fun ladenOhneSperre() {
+    private suspend fun loadUnlocked() {
         if (gelesen) return
         gelesen = true
         val text = runCatching { lesen() }.getOrNull().orEmpty()
-        for ((land, werte) in IndexStand.lesen(text)) alle.getOrPut(land) { HashMap() }.putAll(werte)
+        for ((land, werte) in IndexStand.readFrom(text)) alle.getOrPut(land) { HashMap() }.putAll(werte)
         for (q in quellen) {
             val letzter = q.laender.flatMap { alle[it]?.get("direkt:" + q.id)?.let { w -> listOf(w.abruf) }.orEmpty() }.maxOrNull() ?: continue
             plaene.getOrPut(q.id) { Plan() }.naechster = letzter + gueltigMs
         }
-        _staende.value = IndexStand.zusammenfuehren(alle, heute())
+        _staende.value = IndexStand.mergeEntries(alle, heute())
     }
 
     // Enter values of a source (Yahoo, self-fetch): replaces the value of the same origin per country
-    suspend fun eintragen(werte: Collection<IndexStand.Wert>) {
+    suspend fun enterInto(werte: Collection<IndexStand.Wert>) {
         if (werte.isEmpty()) return
         sperre.withLock {
-            ladenOhneSperre()
+            loadUnlocked()
             for (w in werte) alle.getOrPut(w.land) { HashMap() }[w.quelle] = w
-            veroeffentlichen()
+            publishProgress()
         }
     }
 
-    private suspend fun veroeffentlichen() {
+    private suspend fun publishProgress() {
         val grenze = jetzt() - AUFBEWAHREN_MS
         for (m in alle.values) m.values.removeAll { it.abruf < grenze }
         alle.values.removeAll { it.isEmpty() }
-        _staende.value = IndexStand.zusammenfuehren(alle, heute())
-        runCatching { schreiben(IndexStand.schreiben(alle)) }
+        _staende.value = IndexStand.mergeEntries(alle, heute())
+        runCatching { schreiben(IndexStand.writeOut(alle)) }
     }
 
     // Fetch direct exchanges in the background; if a run is already in progress, nothing happens. Sources that are still valid rest.
-    fun anstossen() {
+    fun triggerRefresh() {
         if (job?.isActive == true) return
         job = scope.launch {
-            laden()
+            loadFrom()
             val jetzt0 = jetzt()
             for (p in plaene.values) if (p.fehler >= MAX_FEHLER && p.naechster <= jetzt0) p.fehler = MAX_FEHLER - 1
             val grenze = Semaphore(parallel)
@@ -117,12 +117,12 @@ class IndexLader(
                     delay((warten - t).coerceAtLeast(1L))
                     continue
                 }
-                coroutineScope { faellig.map { q -> async { grenze.withPermit { eine(q) } } }.awaitAll() }
+                coroutineScope { faellig.map { q -> async { grenze.withPermit { evaluateCheck(q) } } }.awaitAll() }
             }
         }
     }
 
-    private suspend fun eine(q: BoersenDirekt.Quelle) {
+    private suspend fun evaluateCheck(q: BoersenDirekt.Quelle) {
         val plan = plaene.getOrPut(q.id) { Plan() }
         val stand = try {
             withTimeoutOrNull(q.zeitMs) { holen(q) }?.let { text -> runCatching { q.parse(text) }.getOrNull() }
@@ -135,19 +135,19 @@ class IndexLader(
         if (stand == null || !stand.prozent.isFinite() || kotlin.math.abs(stand.prozent) > MAX_PROZENT) {
             plan.fehler++
             plan.naechster = t + minOf(ersteMs shl (plan.fehler - 1).coerceAtMost(20), MAX_PAUSE_MS)
-            stummAktualisieren()
+            refreshQuietly()
             return
         }
         plan.fehler = 0
         plan.naechster = t + gueltigMs
-        stummAktualisieren()
+        refreshQuietly()
         val heute = heute()
         val datum = stand.datum?.takeIf { !it.isAfter(heute) } ?: heute
-        eintragen(q.laender.map { IndexStand.Wert(it, "direkt:" + q.id, stand.prozent, stand.wert, datum, t) })
+        enterInto(q.laender.map { IndexStand.Wert(it, "direkt:" + q.id, stand.prozent, stand.wert, datum, t) })
     }
 
     // For tests: failed attempts and next attempt per source
-    internal fun fehlerVon(id: String): Int = plaene[id]?.fehler ?: 0
+    internal fun errorCountOf(id: String): Int = plaene[id]?.fehler ?: 0
 
-    internal fun warteJob(): Job? = job
+    internal fun pendingJob(): Job? = job
 }

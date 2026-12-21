@@ -17,7 +17,7 @@ object Squeeze {
     // Exit from the tight phase at candle index, auf: momentum above zero.
     data class Signal(val index: Int, val auf: Boolean)
 
-    fun rechnen(hoch: List<Double>, tief: List<Double>, schluss: List<Double>, n: Int = N): Reihe {
+    fun calculateIt(hoch: List<Double>, tief: List<Double>, schluss: List<Double>, n: Int = N): Reihe {
         val bb = Indikatoren.bollinger(schluss, n, BB_K)
         val kc = Indikatoren.keltner(hoch, tief, schluss, n, KELTNER_K, n)
         val eng = schluss.indices.map { i ->
@@ -50,7 +50,7 @@ object Squeeze {
     }
 
     // All exits: previous candle tight, this one no longer; without momentum or with momentum zero no signal.
-    fun signale(r: Reihe): List<Signal> {
+    fun signalsOf(r: Reihe): List<Signal> {
         val aus = ArrayList<Signal>()
         for (i in 1 until r.eng.size) {
             if (r.eng[i - 1] == true && r.eng[i] == false) {
@@ -67,7 +67,7 @@ object Squeeze {
     // Interpretation of the last candle: „eng“ (stufe 0, wert = candles in the tight phase), „auf“ or „ab“ after an exit
     // in the last FENSTER candles (stufe 1 or -1, wert = candles since the exit), otherwise „offen“ (stufe 0, wert =
     // momentum). Null as long as the series is too short.
-    fun deutung(r: Reihe): Indikatoren.Deutung? {
+    fun patternReading(r: Reihe): Indikatoren.Deutung? {
         val ende = r.eng.size - 1
         val jetzt = r.eng.lastOrNull() ?: return null
         val m = r.momentum.lastOrNull() ?: return null
@@ -76,11 +76,11 @@ object Squeeze {
             while (ende - seit >= 0 && r.eng[ende - seit] == true) seit++
             return Indikatoren.Deutung(ART, 0, "eng", seit.toDouble())
         }
-        val s = signale(r).lastOrNull()?.takeIf { ende - it.index < FENSTER }
+        val s = signalsOf(r).lastOrNull()?.takeIf { ende - it.index < FENSTER }
             ?: return Indikatoren.Deutung(ART, 0, "offen", m)
         return Indikatoren.Deutung(ART, if (s.auf) 1 else -1, if (s.auf) "auf" else "ab", (ende - s.index).toDouble())
     }
 
     // Lines for the extended chart: momentum as bars and a dot on the zero line per candle of the tight phase.
-    fun punkte(r: Reihe): List<Double?> = r.eng.map { if (it == true) 0.0 else null }
+    fun pointsOf(r: Reihe): List<Double?> = r.eng.map { if (it == true) 0.0 else null }
 }

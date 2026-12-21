@@ -149,13 +149,13 @@ object Alter {
         "indikatoren/finder_top20.json" to MONATSREIHE,
     )
 
-    fun profilFuer(datei: String): Profil = DATEIEN[datei] ?: STANDARD
+    fun ageProfileFor(datei: String): Profil = DATEIEN[datei] ?: STANDARD
 
     // All files with their own profile (the test requires that every maintained file is listed here).
-    fun dateien(): Set<String> = DATEIEN.keys
+    fun listedFiles(): Set<String> = DATEIEN.keys
 
     // Days since 1970 for JJJJ-MM-TT or JJJJ-MM (start of month); null if nothing matches.
-    fun tag(stand: String): Long? {
+    fun dayOf(stand: String): Long? {
         val m = Regex("^(\\d{4})-(\\d{2})(?:-(\\d{2}))?$").find(stand.trim()) ?: return null
         val j = m.groupValues[1].toInt()
         val mo = m.groupValues[2].toInt()
@@ -166,8 +166,8 @@ object Alter {
     }
 
     // Full months between stand and jetzt (milliseconds); 0 for an unreadable status or a status in the future.
-    fun monate(stand: String, jetzt: Long): Int {
-        val tage = tag(stand) ?: return 0
+    fun monthsOf(stand: String, jetzt: Long): Int {
+        val tage = dayOf(stand) ?: return 0
         val s = java.time.LocalDate.ofEpochDay(tage)
         val h = java.time.LocalDate.ofEpochDay(Math.floorDiv(jetzt, 86_400_000L))
         val m = (h.year - s.year) * 12 + (h.monthValue - s.monthValue) - if (h.dayOfMonth < s.dayOfMonth) 1 else 0
@@ -177,8 +177,8 @@ object Alter {
     // State of a content with status. Without a readable status the content counts as VERALTET, unless the profile is
     // KENNZEICHNEN without a second threshold: what does not reveal its age is not shown as current.
     fun zustand(stand: String, profil: Profil, jetzt: Long): Zustand {
-        if (tag(stand) == null) return Zustand.ALT
-        val m = monate(stand, jetzt)
+        if (dayOf(stand) == null) return Zustand.ALT
+        val m = monthsOf(stand, jetzt)
         return when {
             profil.ausblendenMonate > 0 && m >= profil.ausblendenMonate -> Zustand.VERALTET
             m >= profil.warnenMonate -> Zustand.ALT
@@ -187,12 +187,12 @@ object Alter {
     }
 
     // Should the content be dropped entirely (VERALTET and the profile hides it)?
-    fun ausgeblendet(stand: String, profil: Profil, jetzt: Long): Boolean =
+    fun isHiddenByAge(stand: String, profil: Profil, jetzt: Long): Boolean =
         profil.danach == Danach.AUSBLENDEN && zustand(stand, profil, jetzt) == Zustand.VERALTET
 
     // Marker "11/2026" from a status (empty for an unreadable status)
-    fun marke(stand: String): String {
-        val t = tag(stand) ?: return ""
+    fun markOf(stand: String): String {
+        val t = dayOf(stand) ?: return ""
         val d = java.time.LocalDate.ofEpochDay(t)
         return d.monthValue.toString().padStart(2, '0') + "/" + d.year
     }

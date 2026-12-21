@@ -5,7 +5,7 @@ import kotlinx.serialization.json.Json
 import java.time.LocalDate
 
 // Recession signs of the world (0.69): three US series from FRED (CSV without key, only displayed to the user). Yield curve
-// and Sahm rule are shown by the world overview with the value of the early warning (zinskurveAnzeige, sahmAnzeige); the FRED series
+// and Sahm rule are shown by the world overview with the value of the early warning (yieldCurveDisplay, sahmDisplay); the FRED series
 // for them remain the remembered fallback without network.
 // T10Y3M: 10-year minus 3-month yield in percentage points (daily).
 // SAHMREALTIME: Sahm rule in percentage points (monthly), threshold 0.5.
@@ -29,15 +29,15 @@ object WeltRezession {
         val leer: Boolean get() = zinskurve == null && sahm == null && wahrscheinlichkeit == null
     }
 
-    fun adresse(reihe: String, von: LocalDate) = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=$reihe&cosd=$von"
+    fun addressFrom(reihe: String, von: LocalDate) = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=$reihe&cosd=$von"
 
     // Last value of a FRED CSV
-    fun letzter(csv: String): Wert? = Fruehindikatoren.fredLesen(csv).lastOrNull()?.let { Wert(it.first, it.second) }
+    fun lastValueOf(csv: String): Wert? = Fruehindikatoren.parseFredSeries(csv).lastOrNull()?.let { Wert(it.first, it.second) }
 
-    fun veraltet(d: Daten?, jetzt: Long) = d == null || jetzt - d.abgerufen >= GUELTIG_MS || jetzt < d.abgerufen
+    fun isOutdated(d: Daten?, jetzt: Long) = d == null || jetzt - d.abgerufen >= GUELTIG_MS || jetzt < d.abgerufen
 
     // Missing values remain from the last state.
-    fun zusammen(neu: Daten, alt: Daten?) = Daten(
+    fun joinTogether(neu: Daten, alt: Daten?) = Daten(
         neu.abgerufen, neu.zinskurve ?: alt?.zinskurve, neu.sahm ?: alt?.sahm, neu.wahrscheinlichkeit ?: alt?.wahrscheinlichkeit,
     )
 
@@ -48,20 +48,20 @@ object WeltRezession {
     // tag: days since 1970 of the value shown
     data class Anzeige(val wert: Double, val tag: Long, val ampel: Fruehwarnung.Ampel?, val ausFruehwarnung: Boolean)
 
-    private fun ausZeichen(fw: List<Fruehwarnung.Zeichen>, schluessel: String): Anzeige? {
+    private fun moodFromSignal(fw: List<Fruehwarnung.Zeichen>, schluessel: String): Anzeige? {
         val z = fw.firstOrNull { it.schluessel == schluessel } ?: return null
         val t = z.verlauf.lastOrNull()?.first ?: return null
         return Anzeige(z.wert, Math.floorDiv(t, 86_400_000L), z.ampel, true)
     }
 
-    fun zinskurveAnzeige(fw: List<Fruehwarnung.Zeichen>, d: Daten?): Anzeige? =
-        ausZeichen(fw, Fruehwarnung.ZINSKURVE)
+    fun yieldCurveDisplay(fw: List<Fruehwarnung.Zeichen>, d: Daten?): Anzeige? =
+        moodFromSignal(fw, Fruehwarnung.ZINSKURVE)
             ?: d?.zinskurve?.let { Anzeige(it.wert, it.tag, if (it.wert < 0) Fruehwarnung.Ampel.GELB else null, false) }
 
-    fun sahmAnzeige(fw: List<Fruehwarnung.Zeichen>, d: Daten?): Anzeige? =
-        ausZeichen(fw, Fruehwarnung.SAHM) ?: d?.sahm?.let { Anzeige(it.wert, it.tag, Fruehwarnung.sahmAmpel(it.wert), false) }
+    fun sahmDisplay(fw: List<Fruehwarnung.Zeichen>, d: Daten?): Anzeige? =
+        moodFromSignal(fw, Fruehwarnung.SAHM) ?: d?.sahm?.let { Anzeige(it.wert, it.tag, Fruehwarnung.sahmTrafficLight(it.wert), false) }
 
     private val json = Json { ignoreUnknownKeys = true }
-    fun schreiben(d: Daten): String = json.encodeToString(Daten.serializer(), d)
-    fun lesenGespeichert(text: String): Daten? = runCatching { json.decodeFromString(Daten.serializer(), text) }.getOrNull()?.takeIf { !it.leer }
+    fun writeOut(d: Daten): String = json.encodeToString(Daten.serializer(), d)
+    fun parseStoredState(text: String): Daten? = runCatching { json.decodeFromString(Daten.serializer(), text) }.getOrNull()?.takeIf { !it.leer }
 }

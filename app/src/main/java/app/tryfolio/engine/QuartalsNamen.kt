@@ -45,7 +45,7 @@ object QuartalsNamen {
     private val LAENDER_CODES: Set<String> by lazy { Locale.getISOCountries().toSet() }
 
     // Name of a segment or region; English and unknown ones unchanged.
-    fun segment(n: String, deutsch: Boolean): String {
+    fun segmentInsight(n: String, deutsch: Boolean): String {
         if (!deutsch) return n
         val k = n.trim().lowercase()
         LAND_KURZ[k]?.let { return it }

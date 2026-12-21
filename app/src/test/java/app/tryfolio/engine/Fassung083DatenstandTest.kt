@@ -13,89 +13,89 @@ import java.time.LocalDate
 // in tools/test_aktualisieren.py, so that script and app compute identically.
 class Fassung083DatenstandTest {
 
-    private fun liste(n: Int) = (1..n).joinToString(",", "[", "]") { it.toString() }
-    private fun datei(stand: String?, n: Int, extra: String = "") =
-        "{" + (if (stand != null) "\"stand\":\"$stand\"," else "") + "\"a\":${liste(n)}$extra}"
+    private fun listOfItems(n: Int) = (1..n).joinToString(",", "[", "]") { it.toString() }
+    private fun fileOf(stand: String?, n: Int, extra: String = "") =
+        "{" + (if (stand != null) "\"stand\":\"$stand\"," else "") + "\"a\":${listOfItems(n)}$extra}"
 
-    @Test fun zeilenZaehlenListenUndObjekte() {
-        assertEquals(5, DatenPlausibel.zeilen(DatenPlausibel.objekt("""{"a":[1,2,3],"b":{"x":1,"y":2},"c":"text"}""")))
-        assertEquals(1, DatenPlausibel.zeilen(DatenPlausibel.objekt("""{"stand":"2026-11-01"}""")))
-        assertEquals(0, DatenPlausibel.zeilen(null))
+    @Test fun rowCountForListsAndObjects() {
+        assertEquals(5, DatenPlausibel.linesFor(DatenPlausibel.asObject("""{"a":[1,2,3],"b":{"x":1,"y":2},"c":"text"}""")))
+        assertEquals(1, DatenPlausibel.linesFor(DatenPlausibel.asObject("""{"stand":"2026-11-01"}""")))
+        assertEquals(0, DatenPlausibel.linesFor(null))
     }
 
-    @Test fun standAusDenStandfeldern() {
-        assertEquals("2026-11-17", DatenPlausibel.standVon(DatenPlausibel.objekt("""{"stand":"2026-11-17"}""")))
-        assertEquals("2026-10-01", DatenPlausibel.standVon(DatenPlausibel.objekt("""{"stand":"2026-10"}""")))
-        assertEquals("2026-06-30", DatenPlausibel.standVon(DatenPlausibel.objekt("""{"stichtag":"2026-06-30"}""")))
-        assertEquals("", DatenPlausibel.standVon(DatenPlausibel.objekt("""{"stand":"gestern"}""")))
-        assertEquals("", DatenPlausibel.standVon(DatenPlausibel.objekt("""{"a":[1]}""")))
+    @Test fun dateFromTheDateFields() {
+        assertEquals("2026-11-17", DatenPlausibel.asOfDateOf(DatenPlausibel.asObject("""{"stand":"2026-11-17"}""")))
+        assertEquals("2026-10-01", DatenPlausibel.asOfDateOf(DatenPlausibel.asObject("""{"stand":"2026-10"}""")))
+        assertEquals("2026-06-30", DatenPlausibel.asOfDateOf(DatenPlausibel.asObject("""{"stichtag":"2026-06-30"}""")))
+        assertEquals("", DatenPlausibel.asOfDateOf(DatenPlausibel.asObject("""{"stand":"gestern"}""")))
+        assertEquals("", DatenPlausibel.asOfDateOf(DatenPlausibel.asObject("""{"a":[1]}""")))
     }
 
-    @Test fun alterInTagen() {
+    @Test fun daysOld() {
         val heute = LocalDate.parse("2026-11-23")
-        assertEquals(6, DatenPlausibel.alterTage("2026-11-17", heute))
-        assertEquals(53, DatenPlausibel.alterTage("2026-10-01", heute))
-        assertEquals(0, DatenPlausibel.alterTage("2026-11-23", heute))
-        assertNull(DatenPlausibel.alterTage("", heute))
-        assertNull(DatenPlausibel.alterTage("unlesbar", heute))
+        assertEquals(6, DatenPlausibel.ageInDays("2026-11-17", heute))
+        assertEquals(53, DatenPlausibel.ageInDays("2026-10-01", heute))
+        assertEquals(0, DatenPlausibel.ageInDays("2026-11-23", heute))
+        assertNull(DatenPlausibel.ageInDays("", heute))
+        assertNull(DatenPlausibel.ageInDays("unlesbar", heute))
     }
 
-    @Test fun fristIstMindestensVierzehnTage() {
-        assertEquals(14, DatenPlausibel.frist(1))
-        assertEquals(14, DatenPlausibel.frist(7))
-        assertEquals(30, DatenPlausibel.frist(30))
-        assertEquals(91, DatenPlausibel.frist(0))
+    @Test fun deadlineIsAtLeastFourteenDays() {
+        assertEquals(14, DatenPlausibel.maxAgeDays(1))
+        assertEquals(14, DatenPlausibel.maxAgeDays(7))
+        assertEquals(30, DatenPlausibel.maxAgeDays(30))
+        assertEquals(91, DatenPlausibel.maxAgeDays(0))
         val heute = LocalDate.parse("2026-11-23")
-        assertFalse(DatenPlausibel.zuAlt("2026-11-09", 7, heute))
-        assertTrue(DatenPlausibel.zuAlt("2026-11-08", 7, heute))
-        assertFalse(DatenPlausibel.zuAlt("2026-10-25", 30, heute))
-        assertTrue(DatenPlausibel.zuAlt("", 30, heute))
+        assertFalse(DatenPlausibel.isTooOld("2026-11-09", 7, heute))
+        assertTrue(DatenPlausibel.isTooOld("2026-11-08", 7, heute))
+        assertFalse(DatenPlausibel.isTooOld("2026-10-25", 30, heute))
+        assertTrue(DatenPlausibel.isTooOld("", 30, heute))
     }
 
-    @Test fun planbareDateiBestehtDiePruefung() {
-        assertNull(DatenPlausibel.pruefen(datei("2026-11-01", 100), datei("2026-11-20", 120), minZeilen = 50, pflicht = listOf("a")))
+    @Test fun schedulableFilePassesValidation() {
+        assertNull(DatenPlausibel.verify(fileOf("2026-11-01", 100), fileOf("2026-11-20", 120), minZeilen = 50, pflicht = listOf("a")))
     }
 
-    @Test fun keinObjektOderPflichtfeldFehltOderZuWenigZeilen() {
-        assertEquals("kein JSON-Objekt", DatenPlausibel.pruefen(null, "[1,2]"))
-        assertEquals("kein JSON-Objekt", DatenPlausibel.pruefen(null, "<html>"))
-        assertNotNull(DatenPlausibel.pruefen(null, datei("2026-11-20", 10), pflicht = listOf("b")))
-        assertNotNull(DatenPlausibel.pruefen(null, datei("2026-11-20", 10), minZeilen = 400))
-        assertNull(DatenPlausibel.pruefen(null, datei("2026-11-20", 400), minZeilen = 400))
+    @Test fun noObjectMissingRequiredFieldOrTooFewRows() {
+        assertEquals("kein JSON-Objekt", DatenPlausibel.verify(null, "[1,2]"))
+        assertEquals("kein JSON-Objekt", DatenPlausibel.verify(null, "<html>"))
+        assertNotNull(DatenPlausibel.verify(null, fileOf("2026-11-20", 10), pflicht = listOf("b")))
+        assertNotNull(DatenPlausibel.verify(null, fileOf("2026-11-20", 10), minZeilen = 400))
+        assertNull(DatenPlausibel.verify(null, fileOf("2026-11-20", 400), minZeilen = 400))
     }
 
-    @Test fun zeilenDuerfenNichtUmMehrAlsDreissigProzentFallen() {
-        assertNull(DatenPlausibel.pruefen(datei("2026-11-01", 100), datei("2026-11-20", 70)))
-        assertNotNull(DatenPlausibel.pruefen(datei("2026-11-01", 100), datei("2026-11-20", 69)))
+    @Test fun rowsMayNotDropByMoreThanThirtyPercent() {
+        assertNull(DatenPlausibel.verify(fileOf("2026-11-01", 100), fileOf("2026-11-20", 70)))
+        assertNotNull(DatenPlausibel.verify(fileOf("2026-11-01", 100), fileOf("2026-11-20", 69)))
     }
 
-    @Test fun groesseDarfNichtUnterDieHaelfteFallen() {
+    @Test fun sizeMayNotFallBelowHalf() {
         // same number of rows, but bytes halved: "xxxxxxxx" instead of short numbers
-        val alt = datei("2026-11-01", 10, ",\"text\":\"" + "x".repeat(1000) + "\"")
-        val neu = datei("2026-11-20", 10)
-        assertEquals("Groesse unter 50 Prozent", DatenPlausibel.pruefen(alt, neu))
-        assertNull(DatenPlausibel.pruefen(alt, datei("2026-11-20", 10, ",\"text\":\"" + "x".repeat(600) + "\"")))
+        val alt = fileOf("2026-11-01", 10, ",\"text\":\"" + "x".repeat(1000) + "\"")
+        val neu = fileOf("2026-11-20", 10)
+        assertEquals("Groesse unter 50 Prozent", DatenPlausibel.verify(alt, neu))
+        assertNull(DatenPlausibel.verify(alt, fileOf("2026-11-20", 10, ",\"text\":\"" + "x".repeat(600) + "\"")))
     }
 
-    @Test fun standDarfNichtAelterWerdenAberGleichIstErlaubt() {
-        assertNotNull(DatenPlausibel.pruefen(datei("2026-11-17", 10), datei("2026-11-16", 10)))
-        assertNull(DatenPlausibel.pruefen(datei("2026-11-17", 10), datei("2026-11-17", 10)))
-        assertNotNull(DatenPlausibel.pruefen(datei("2026-11-17", 10), datei(null, 10)))
-        assertNull(DatenPlausibel.pruefen(datei(null, 10), datei(null, 10)))
+    @Test fun dateMayNotGoBackButEqualIsAllowed() {
+        assertNotNull(DatenPlausibel.verify(fileOf("2026-11-17", 10), fileOf("2026-11-16", 10)))
+        assertNull(DatenPlausibel.verify(fileOf("2026-11-17", 10), fileOf("2026-11-17", 10)))
+        assertNotNull(DatenPlausibel.verify(fileOf("2026-11-17", 10), fileOf(null, 10)))
+        assertNull(DatenPlausibel.verify(fileOf(null, 10), fileOf(null, 10)))
         // YYYY-MM counts as the first of the month
-        assertNull(DatenPlausibel.pruefen(datei("2026-10", 10), datei("2026-11", 10)))
-        assertNotNull(DatenPlausibel.pruefen(datei("2026-11", 10), datei("2026-10", 10)))
+        assertNull(DatenPlausibel.verify(fileOf("2026-10", 10), fileOf("2026-11", 10)))
+        assertNotNull(DatenPlausibel.verify(fileOf("2026-11", 10), fileOf("2026-10", 10)))
     }
 
     // the delivered files themselves must pass the rules against themselves (form, status readable). Fixed statuses or
     // row counts are deliberately not checked here, so that a run of the update does not break the test.
-    @Test fun gelieferteCopytradingDateienSindFormgerecht() {
+    @Test fun shippedCopytradingFilesAreWellFormed() {
         val ordner = listOf("app/src/main/assets/copytrading", "src/main/assets/copytrading", "../app/src/main/assets/copytrading").map { File(it) }.firstOrNull { it.isDirectory }
         assertNotNull(ordner)
         for (name in listOf("kongress.json", "personen.json", "investoren.json", "senat.json", "haus.json")) {
             val text = File(ordner, name).readText(Charsets.UTF_8)
-            assertNull(name, DatenPlausibel.pruefen(text, text))
-            assertTrue(name, DatenPlausibel.standVon(DatenPlausibel.objekt(text)).isNotEmpty())
+            assertNull(name, DatenPlausibel.verify(text, text))
+            assertTrue(name, DatenPlausibel.asOfDateOf(DatenPlausibel.asObject(text)).isNotEmpty())
         }
     }
 }

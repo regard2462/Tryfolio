@@ -5,5 +5,5 @@ package app.tryfolio.engine
 object AmtlicherKurs {
     val laender: List<String> = listOf("SDN", "YEM", "LBY", "MMR")
 
-    fun gilt(a3: String?): Boolean = a3 != null && a3.uppercase() in laender
+    fun appliesTo(a3: String?): Boolean = a3 != null && a3.uppercase() in laender
 }

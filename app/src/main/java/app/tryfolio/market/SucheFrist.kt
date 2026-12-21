@@ -11,7 +11,7 @@ internal object SucheFrist {
 
     // vergangenMs: time since the start of the search; hauptDa: Yahoo has delivered hits. Returns what is there by then; the additional search
     // is cancelled afterwards (the fetch ends with it).
-    suspend fun <T> abwarten(zusatz: Deferred<List<T>>, hauptDa: Boolean, vergangenMs: Long, externMs: Long = EXTERN_MS, gnadeMs: Long = GNADE_MS): List<T> {
+    suspend fun <T> awaitSupplement(zusatz: Deferred<List<T>>, hauptDa: Boolean, vergangenMs: Long, externMs: Long = EXTERN_MS, gnadeMs: Long = GNADE_MS): List<T> {
         val rest = if (hauptDa) minOf(gnadeMs, externMs - vergangenMs) else externMs - vergangenMs
         val r = if (rest <= 0) (if (zusatz.isCompleted) zusatz.await() else null) else withTimeoutOrNull(rest) { zusatz.await() }
         if (!zusatz.isCompleted) zusatz.cancel()

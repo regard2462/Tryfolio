@@ -31,7 +31,7 @@ object VolaKegel084 {
         val iv: Double? = null,
         val beobachtungen: Int = 0,
     ) {
-        fun lage(wert: Double): Lage = when {
+        fun situationOf(wert: Double): Lage = when {
             wert < p25 -> Lage.NIEDRIG
             wert > p75 -> Lage.HOCH
             else -> Lage.NORMAL
@@ -49,7 +49,7 @@ object VolaKegel084 {
     // atmIv30: current 30-day ATM IV (optional).
     // ivStruktur: list of (calendar days to expiry, ATM IV) from the option chain (optional).
     // Returns null if fewer than two windows can be computed.
-    fun berechnen(
+    fun calculate(
         dailyCloses: List<Double>,
         atmIv30: Double? = null,
         ivStruktur: List<Pair<Int, Double>> = emptyList(),
@@ -82,14 +82,14 @@ object VolaKegel084 {
             }
             val aktuell = werte[anzahl - 1]
             val sortiert = werte.sorted()
-            val iv = ivFuerFenster(w, sauberStruktur, sauberIv30)
+            val iv = ivForWindow(w, sauberStruktur, sauberIv30)
             baender.add(
                 Band(
                     fenster = w,
                     min = sortiert.first(),
-                    p25 = perzentil(sortiert, 0.25),
-                    median = perzentil(sortiert, 0.50),
-                    p75 = perzentil(sortiert, 0.75),
+                    p25 = percentileOf(sortiert, 0.25),
+                    median = percentileOf(sortiert, 0.50),
+                    p75 = percentileOf(sortiert, 0.75),
                     max = sortiert.last(),
                     aktuell = aktuell,
                     iv = iv,
@@ -101,7 +101,7 @@ object VolaKegel084 {
 
         val referenz = baender.firstOrNull { it.fenster == 20 } ?: baender.firstOrNull { it.fenster == 30 } ?: baender.first()
         val vergleichswert = referenz.iv ?: sauberIv30
-        val einstufung = vergleichswert?.let { referenz.lage(it) }
+        val einstufung = vergleichswert?.let { referenz.situationOf(it) }
 
         return Ergebnis(
             baender = baender,
@@ -112,7 +112,7 @@ object VolaKegel084 {
     }
 
     // Linear percentile interpolation over a list sorted in ascending order.
-    internal fun perzentil(sortiert: List<Double>, p: Double): Double {
+    internal fun percentileOf(sortiert: List<Double>, p: Double): Double {
         if (sortiert.isEmpty()) return 0.0
         if (sortiert.size == 1) return sortiert[0]
         val pos = p.coerceIn(0.0, 1.0) * (sortiert.size - 1)
@@ -122,7 +122,7 @@ object VolaKegel084 {
     }
 
     // Interpolates the ATM IV for a trading window w (converted into calendar days) linearly in total variance.
-    private fun ivFuerFenster(w: Int, struktur: List<Pair<Int, Double>>, iv30: Double?): Double? {
+    private fun ivForWindow(w: Int, struktur: List<Pair<Int, Double>>, iv30: Double?): Double? {
         val zielTage = (w * KALENDERTAGE_JAHR / HANDELSTAGE_JAHR).roundToInt()
         if (struktur.isNotEmpty()) {
             val unter = struktur.filter { it.first <= zielTage }.maxByOrNull { it.first }

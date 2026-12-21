@@ -46,29 +46,29 @@ internal object BrokerPdfFormate {
     private val DATUMSTEIL = Regex("""\d{1,2}\.\d{1,2}\.\d{4}""")
     private val LEERZEICHEN_TAUSENDER = Regex("""(?<![\d,.])(\d{1,3}) (\d{3},\d{2})\b""")
 
-    fun deutscheZahlen(flach0: String): String = englischNachDeutsch(LEERZEICHEN_TAUSENDER.replaceSparsam(flach0) { it.groupValues[1] + it.groupValues[2] })
+    fun germanNumbers(flach0: String): String = englishToGerman(LEERZEICHEN_TAUSENDER.replaceSparingly(flach0) { it.groupValues[1] + it.groupValues[2] })
 
-    // Like deutscheZahlen, but without the merging of "2 103,60" (French thousands marks), which would grab wrongly on table rows with
+    // Like germanNumbers, but without the merging of "2 103,60" (French thousands marks), which would grab wrongly on table rows with
     // quantity and price one after the other
-    fun englischNachDeutsch(flach: String): String {
+    fun englishToGerman(flach: String): String {
         val englisch = Regex("""\d\.\d{2}\s?(?:EUR|USD|CHF|GBP)\b|\d,\d{3}\.\d""").containsMatchIn(flach) &&
             !Regex("""\d,\d{2}\s?(?:EUR|USD|CHF|GBP)\b""").containsMatchIn(flach)
         if (!englisch) return flach
-        return ZAHLENTEIL.replaceSparsam(flach) { m ->
+        return ZAHLENTEIL.replaceSparingly(flach) { m ->
             if (DATUMSTEIL.matches(m.value)) m.value
             else m.value.map { c -> if (c == '.') ',' else if (c == ',') '.' else c }.joinToString("")
         }
     }
 
-    fun zahl(s: String): Double? = BrokerPdfImport.parseZahl(s.trim().trimEnd('-', '+').trimStart('+'))
+    fun numberFrom(s: String): Double? = BrokerPdfImport.parsePdfAmount(s.trim().trimEnd('-', '+').trimStart('+'))
 
-    fun datum(s: String): LocalDate? {
+    fun dateOf(s: String): LocalDate? {
         val m = DATUM.find(s) ?: return null
         return runCatching { LocalDate.of(m.groupValues[3].toInt(), m.groupValues[2].toInt(), m.groupValues[1].toInt()) }.getOrNull()
     }
 
     // First match as a date after a pattern (group 1 is the date)
-    internal fun datumNach(f: String, muster: Regex): LocalDate? = muster.find(f)?.let { datum(it.groupValues[1]) }
+    internal fun dateAfter(f: String, muster: Regex): LocalDate? = muster.find(f)?.let { dateOf(it.groupValues[1]) }
 
     // Allow only currency codes that occur as such
     internal fun w(s: String?): String? = s?.uppercase()?.takeIf { it.length == 3 }
@@ -83,12 +83,12 @@ internal object BrokerPdfFormate {
         Broker.COMDIRECT -> comdirect(d)
         Broker.CONSORS -> consors(d)
         Broker.FLATEX -> flatex(d)
-        Broker.DAB, Broker.ONVISTA, Broker.SMARTBROKER -> gattung(d, broker) ?: baader(d, broker)
+        Broker.DAB, Broker.ONVISTA, Broker.SMARTBROKER -> stockCategory(d, broker) ?: baader(d, broker)
         // S Broker also prints in the layout of DKB ("Wertpapier Abrechnung Kauf")
-        Broker.SBROKER -> gattung(d, broker) ?: baader(d, broker) ?: dkb(d, broker)
-        Broker.BAADER -> baader(d, broker) ?: gattung(d, broker)
+        Broker.SBROKER -> stockCategory(d, broker) ?: baader(d, broker) ?: dkb(d, broker)
+        Broker.BAADER -> baader(d, broker) ?: stockCategory(d, broker)
         // 1822direkt prints in the layout of DKB ("Wertpapier Abrechnung Kauf") or of the DAB group
-        Broker.DIREKT1822 -> baader(d, broker) ?: gattung(d, broker) ?: dkb(d, broker)
+        Broker.DIREKT1822 -> baader(d, broker) ?: stockCategory(d, broker) ?: dkb(d, broker)
         in BrokerPdfFormateWeitere.NEUE -> BrokerPdfFormateWeitere.lies(broker, d)
         else -> null
     }
@@ -97,7 +97,7 @@ internal object BrokerPdfFormate {
 
     // Line with which a single document begins per broker. From this line on the layout finds everything needed (direction, security,
     // date, price, items). They are the same anchors at which the layouts report several documents as ambiguous.
-    private fun belegStart(broker: Broker): Regex? = when (broker) {
+    private fun receiptStart(broker: Broker): Regex? = when (broker) {
         Broker.TRADE_REPUBLIC -> Regex("""^(?:WERTPAPIERABRECHNUNG|SECURITIES SETTLEMENT)\b""", RegexOption.IGNORE_CASE)
         Broker.SCALABLE -> Regex("""^(?:Wertpapierabrechnung|Contract note)\b""", RegexOption.IGNORE_CASE)
         Broker.ING -> Regex("""^Wertpapierabrechnung\s+(?:Kauf|Verkauf|Bezug|Verk\.)""")
@@ -115,9 +115,9 @@ internal object BrokerPdfFormate {
 
     // Splits the text into the individual documents (per document the lines from its beginning to the beginning of the next).
     // Null if the text contains at most one document: then the single layout applies as before.
-    fun teile(broker: Broker, d: Doc): List<String>? {
-        if (broker in BrokerPdfFormateWeitere.NEUE) return BrokerPdfFormateWeitere.teile(broker, d)
-        val re = belegStart(broker) ?: return null
+    fun partsOf(broker: Broker, d: Doc): List<String>? {
+        if (broker in BrokerPdfFormateWeitere.NEUE) return BrokerPdfFormateWeitere.partsOf(broker, d)
+        val re = receiptStart(broker) ?: return null
         val starts = d.zeilen.indices.filter { re.containsMatchIn(d.zeilen[it]) }
         if (starts.size < 2) return null
         val roh = starts.mapIndexed { i, s ->
@@ -152,7 +152,7 @@ internal object BrokerPdfFormate {
 
     // True if the text reports a non-trade. Looks only at the header (first lines), because footers of the confirmations
     // may contain such words.
-    fun istKeinGeschaeft(d: Doc): Boolean = KEIN_GESCHAEFT.containsMatchIn(d.zeilen.take(25).joinToString(" "))
+    fun isNotATrade(d: Doc): Boolean = KEIN_GESCHAEFT.containsMatchIn(d.zeilen.take(25).joinToString(" "))
 
     // ------------------------------------------------------------------ Items (fees and taxes)
 
@@ -169,7 +169,7 @@ internal object BrokerPdfFormate {
 
     // Sums fees and taxes from the text window. Each label counts once (total lines replace single lines).
     // Tax: paid positive, refunded negative. The sign "-" counts as a deduction.
-    fun posten(
+    fun itemOf(
         fenster: String,
         steuernLesen: Boolean = true,
         abzugOhneVorzeichen: Boolean = false,
@@ -183,7 +183,7 @@ internal object BrokerPdfFormate {
         for (m in re.findAll(fenster)) {
             val key = m.groupValues[1].lowercase()
             if (!gesehen.add(key)) continue
-            val v = zahl(m.groupValues[4]) ?: continue
+            val v = numberFrom(m.groupValues[4]) ?: continue
             if (v > 2000.0) continue
             val cur = (m.groupValues[2].ifBlank { m.groupValues[6] }).uppercase()
             if (cur.isBlank() || cur == "EUR") geb += v else fremd[cur] = (fremd[cur] ?: 0.0) + v
@@ -195,7 +195,7 @@ internal object BrokerPdfFormate {
             for (m in st.findAll(fenster)) {
                 val key = m.groupValues[1].lowercase()
                 if (!gesehenSt.add(key)) continue
-                val v = zahl(m.groupValues[4]) ?: continue
+                val v = numberFrom(m.groupValues[4]) ?: continue
                 val cur = (m.groupValues[2].ifBlank { m.groupValues[6] }).uppercase()
                 if (cur.isNotBlank() && cur != "EUR") continue
                 // Sign: "-" before or after means deducted, i.e. paid
@@ -209,7 +209,7 @@ internal object BrokerPdfFormate {
     // ------------------------------------------------------------------ Completion
 
     // Checks an intermediate result and builds the confirmation. Price and amount in different currencies: the amount applies.
-    internal fun fertig(broker: Broker, r: Roh): Abrechnung? {
+    internal fun finishedState(broker: Broker, r: Roh): Abrechnung? {
         if (!(r.stueck > 0.0) || r.stueck > 1e9) return null
         var kurs = r.kurs
         var waehrung = r.kursW ?: r.bruttoW ?: "EUR"
@@ -235,14 +235,14 @@ internal object BrokerPdfFormate {
     }
 
     // First ISIN in the window
-    internal fun isinIn(s: String): String? = ISIN.find(s)?.groupValues?.get(1)
+    internal fun isinInText(s: String): String? = ISIN.find(s)?.groupValues?.get(1)
 
-    internal fun sauber(s: String): String = s.replace(Regex("""\s+"""), " ").trim(' ', '-', ':', '|')
+    internal fun sanitized(s: String): String = s.replace(Regex("""\s+"""), " ").trim(' ', '-', ':', '|')
 
     // ------------------------------------------------------------------ Trade Republic
 
     fun tradeRepublic(d: Doc): Abrechnung? {
-        val f = deutscheZahlen(d.flach)
+        val f = germanNumbers(d.flach)
         if (!Regex("""WERTPAPIERABRECHNUNG|SECURITIES SETTLEMENT""", RegexOption.IGNORE_CASE).containsMatchIn(f)) return null
         // Direction and time: "Market-Order Kauf am 13.05.2019, um 12:14 Uhr" or "Sparplanausführung am 02.10.2024"
         val rm = Regex("""\b(Kauf|Verkauf|Buy|Sell)\s+(?:am|on)\s+(\d{2}\.\d{2}\.\d{4})""", RegexOption.IGNORE_CASE).find(f)
@@ -250,15 +250,15 @@ internal object BrokerPdfFormate {
         val datum: LocalDate
         if (rm != null) {
             richtung = if (rm.groupValues[1].lowercase() in listOf("kauf", "buy")) Richtung.KAUF else Richtung.VERKAUF
-            datum = datum(rm.groupValues[2]) ?: return null
+            datum = dateOf(rm.groupValues[2]) ?: return null
         } else {
             val sm = Regex("""(?:Sparplanausf(?:ü|ue)hrung|[\p{L}-]*Ausf(?:ü|ue)hrung(?: (?:von|der) [\p{L} ]{3,30}?)?)\s+am\s+(\d{2}\.\d{2}\.\d{4})|(?:Savings plan execution|Execution of [\p{L} ]{3,30}?)\s+on\s+(\d{2}\.\d{2}\.\d{4})""", RegexOption.IGNORE_CASE).find(f) ?: return null
             richtung = Richtung.KAUF
-            datum = datum(sm.groupValues[1].ifBlank { sm.groupValues[2] }) ?: return null
+            datum = dateOf(sm.groupValues[1].ifBlank { sm.groupValues[2] }) ?: return null
         }
         // Position: "<Name> 1 Stk. 24,045 EUR 24,05 EUR" or bond "1.253,51 USD 92,41 % 996,70 EUR"
         val kopfRe = Regex("""POSITION\s+(?:ANZAHL|NOMINALE|QUANTITY|NOMINAL)\s+(?:[A-ZÄÖÜ]+\s+){1,2}?(?:BETRAG|AMOUNT)\b""", RegexOption.IGNORE_CASE)
-        if (mehrfach(f, kopfRe) || Regex("""\bKorrektur des Belegs|\bStorno""", RegexOption.IGNORE_CASE).containsMatchIn(f)) return null
+        if (occursMultipleTimes(f, kopfRe) || Regex("""\bKorrektur des Belegs|\bStorno""", RegexOption.IGNORE_CASE).containsMatchIn(f)) return null
         val kopf = kopfRe.find(f) ?: return null
         val rest = f.substring(kopf.range.last + 1)
         val ende = Regex("""\b(?:GESAMT|TOTAL)\b""").find(rest)?.range?.first ?: rest.length
@@ -271,22 +271,22 @@ internal object BrokerPdfFormate {
         val name: String
         val stk = Regex("""($NUM)\s*(?:Stk\.|pcs\.?)\s*($NUM)\s*($WAEHR)\s*($NUM)\s*($WAEHR)""", RegexOption.IGNORE_CASE).find(pos)
         if (stk != null) {
-            stueck = zahl(stk.groupValues[1]) ?: return null
-            kurs = zahl(stk.groupValues[2])
+            stueck = numberFrom(stk.groupValues[1]) ?: return null
+            kurs = numberFrom(stk.groupValues[2])
             kursW = stk.groupValues[3]
-            brutto = zahl(stk.groupValues[4]) ?: return null
+            brutto = numberFrom(stk.groupValues[4]) ?: return null
             bruttoW = stk.groupValues[5]
-            name = sauber(pos.substring(0, stk.range.first))
+            name = sanitized(pos.substring(0, stk.range.first))
         } else {
             val bond = Regex("""($NUM)\s*($WAEHR)\s*($NUM)\s*%\s*($NUM)\s*($WAEHR)""").find(pos) ?: return null
-            stueck = zahl(bond.groupValues[1]) ?: return null
+            stueck = numberFrom(bond.groupValues[1]) ?: return null
             kurs = null
             kursW = null
-            brutto = zahl(bond.groupValues[4]) ?: return null
+            brutto = numberFrom(bond.groupValues[4]) ?: return null
             bruttoW = bond.groupValues[5]
-            name = sauber(pos.substring(0, bond.range.first))
+            name = sanitized(pos.substring(0, bond.range.first))
         }
-        val isin = isinIn(pos) ?: Regex("""ISIN:?\s*([A-Z0-9]{12})""").find(f)?.groupValues?.get(1) ?: return null
+        val isin = isinInText(pos) ?: Regex("""ISIN:?\s*([A-Z0-9]{12})""").find(f)?.groupValues?.get(1) ?: return null
         // Abrechnung to Buchung: fees and taxes
         val ab = Regex("""\bABRECHNUNG\b|\bBILLING\b""").find(rest)
         val fenster = if (ab != null) {
@@ -294,8 +294,8 @@ internal object BrokerPdfFormate {
             val e = Regex("""\bBUCHUNG\b|\bBOOKING\b""").find(s)?.range?.first ?: s.length
             s.substring(0, e)
         } else ""
-        val sum = posten(fenster)
-        return fertig(
+        val sum = itemOf(fenster)
+        return finishedState(
             Broker.TRADE_REPUBLIC,
             Roh(richtung, isin, name, stueck, kurs, kursW, brutto, bruttoW, datum, sum.gebuehr, sum.fremd, sum.steuer),
         )
@@ -304,39 +304,39 @@ internal object BrokerPdfFormate {
     // ------------------------------------------------------------------ Scalable Capital
 
     fun scalable(d: Doc): Abrechnung? {
-        val f = deutscheZahlen(d.flach)
+        val f = germanNumbers(d.flach)
         if (!Regex("""Wertpapierabrechnung|Contract note""", RegexOption.IGNORE_CASE).containsMatchIn(f)) return null
         val zeileRe = Regex("""\b(Kauf|Verkauf|Sparplan(?:ausführung)?|Buy|Sell|Savings plan)\s+(.+?)\s+($NUM)\s*(?:Stk\.|pcs?\.?)\s*($NUM)\s*($WAEHR)\s*($NUM)\s*($WAEHR)""")
-        if (mehrfach(f, zeileRe) || storno(d)) return null
+        if (occursMultipleTimes(f, zeileRe) || isCancellation(d)) return null
         val zeile = zeileRe.find(f) ?: return null
         val richtung = if (zeile.groupValues[1] in listOf("Verkauf", "Sell")) Richtung.VERKAUF else Richtung.KAUF
-        val isin = isinIn(f.substring(zeile.range.last)) ?: return null
-        val datum = datumNach(f, Regex("""(?:Ausführung|Execution)\s+(\d{2}\.\d{2}\.\d{4})""")) ?: datumNach(f, Regex("""(?:Datum|Date)\s+(\d{2}\.\d{2}\.\d{4})""")) ?: return null
+        val isin = isinInText(f.substring(zeile.range.last)) ?: return null
+        val datum = dateAfter(f, Regex("""(?:Ausführung|Execution)\s+(\d{2}\.\d{2}\.\d{4})""")) ?: dateAfter(f, Regex("""(?:Datum|Date)\s+(\d{2}\.\d{2}\.\d{4})""")) ?: return null
         val fen = f.substring(zeile.range.last, minOf(f.length, zeile.range.last + 700)).substringBefore("Der Betrag wird").substringBefore("The amount will be")
-        var sum = posten(fen, abzugOhneVorzeichen = true, plusIstZahlung = true)
+        var sum = itemOf(fen, abzugOhneVorzeichen = true, plusIstZahlung = true)
         if (sum.gebuehr == 0.0) {
             // Layout with the amount before the label: "+0,99 Ordergebühren EUR"
-            val v = Regex("""\+?($NUM)\s+(?:Ordergebühren?|Order fees)\s+EUR""").find(fen)?.let { zahl(it.groupValues[1]) }
+            val v = Regex("""\+?($NUM)\s+(?:Ordergebühren?|Order fees)\s+EUR""").find(fen)?.let { numberFrom(it.groupValues[1]) }
             if (v != null) sum = Summen(v, sum.fremd, sum.steuer)
         }
-        val endb = Regex("""(?:Total|Belastung|Gutschrift|Debit|Credit)\s+($NUM)\s*EUR""").find(fen)?.let { zahl(it.groupValues[1]) }
-        return einfach(
-            Broker.SCALABLE, richtung, isin, sauber(zeile.groupValues[2]), zahl(zeile.groupValues[3]) ?: return null,
-            zahl(zeile.groupValues[4]), zeile.groupValues[5], zahl(zeile.groupValues[6]), zeile.groupValues[7],
+        val endb = Regex("""(?:Total|Belastung|Gutschrift|Debit|Credit)\s+($NUM)\s*EUR""").find(fen)?.let { numberFrom(it.groupValues[1]) }
+        return simpleStatement(
+            Broker.SCALABLE, richtung, isin, sanitized(zeile.groupValues[2]), numberFrom(zeile.groupValues[3]) ?: return null,
+            numberFrom(zeile.groupValues[4]), zeile.groupValues[5], numberFrom(zeile.groupValues[6]), zeile.groupValues[7],
             datum, sum, endb, f,
         )
     }
 
     // ------------------------------------------------------------------ shared helpers for the further layouts
 
-    internal fun dir(wort: String): Richtung? = when (wort.lowercase()) {
+    internal fun directionFromWord(wort: String): Richtung? = when (wort.lowercase()) {
         "kauf", "buy", "bezug", "ausgabe", "gekauft", "kauf aus sparplan" -> Richtung.KAUF
         "verkauf", "sell", "verk.", "rücknahme", "verkauft" -> Richtung.VERKAUF
         else -> null
     }
 
     // Text from the first match of von up to the match of bis (or end)
-    internal fun fenster(f: String, von: Regex, bis: Regex?): String {
+    internal fun windowOf(f: String, von: Regex, bis: Regex?): String {
         val a = von.find(f) ?: return ""
         val s = f.substring(a.range.last + 1)
         val e = bis?.find(s)?.range?.first ?: s.length
@@ -344,13 +344,13 @@ internal object BrokerPdfFormate {
     }
 
     // More than one document in the text (several securities in one file): ambiguous, so do not read
-    internal fun mehrfach(f: String, re: Regex): Boolean = re.findAllSparsam(f).count() > 1
+    internal fun occursMultipleTimes(f: String, re: Regex): Boolean = re.findAllSparingly(f).count() > 1
 
-    internal fun storno(d: Doc): Boolean = Regex("""\bStorno\b""", RegexOption.IGNORE_CASE).containsMatchIn(d.zeilen.take(20).joinToString(" "))
+    internal fun isCancellation(d: Doc): Boolean = Regex("""\bStorno\b""", RegexOption.IGNORE_CASE).containsMatchIn(d.zeilen.take(20).joinToString(" "))
 
     // On a buy, the market value sometimes already contains the fee (savings plans): amount debited equals market value despite a fee.
     // Then market value minus fee is the value of the securities, otherwise the fee would be deducted twice.
-    private fun gebuehrEnthalten(richtung: Richtung, brutto: Double?, bruttoW: String?, sum: Summen, endbetrag: Double?): Double? {
+    private fun isFeeIncluded(richtung: Richtung, brutto: Double?, bruttoW: String?, sum: Summen, endbetrag: Double?): Double? {
         if (richtung != Richtung.KAUF || brutto == null || endbetrag == null || bruttoW != "EUR") return null
         if (sum.gebuehr <= 0.0 || sum.fremd.isNotEmpty()) return null
         val ohne = kotlin.math.abs(endbetrag - brutto) <= 0.02
@@ -362,7 +362,7 @@ internal object BrokerPdfFormate {
 
     // Reconciliation with the final amount in euro: market value -/+ costs = final amount. If items recognized in the text are missing
     // (each broker names them differently), the difference counts as a fee. Taxes remain only if they fit in.
-    private fun abgleich(richtung: Richtung, brutto: Double?, bruttoW: String?, sum: Summen, endbetrag: Double?, flach: String): Summen {
+    private fun matchUp(richtung: Richtung, brutto: Double?, bruttoW: String?, sum: Summen, endbetrag: Double?, flach: String): Summen {
         if (endbetrag == null || brutto == null || bruttoW != "EUR" || sum.fremd.isNotEmpty()) return sum
         if (ZINS.containsMatchIn(flach)) return sum
         val neben = if (richtung == Richtung.KAUF) endbetrag - brutto else brutto - endbetrag
@@ -382,45 +382,45 @@ internal object BrokerPdfFormate {
         }
     }
 
-    internal fun einfach(
+    internal fun simpleStatement(
         broker: Broker, richtung: Richtung, isin: String, name: String, stueck: Double,
         kurs: Double?, kursW: String?, brutto: Double?, bruttoW: String?, datum: LocalDate, sum0: Summen,
         endbetrag: Double? = null, flach: String = "",
     ): Abrechnung? {
-        val sum = abgleich(richtung, brutto, bruttoW, sum0, endbetrag, flach)
-        return fertig(broker, Roh(richtung, isin, name, stueck, kurs, kursW, brutto, bruttoW, datum, sum.gebuehr, sum.fremd, sum.steuer))
+        val sum = matchUp(richtung, brutto, bruttoW, sum0, endbetrag, flach)
+        return finishedState(broker, Roh(richtung, isin, name, stueck, kurs, kursW, brutto, bruttoW, datum, sum.gebuehr, sum.fremd, sum.steuer))
     }
 
     // ------------------------------------------------------------------ ING
 
     fun ing(d: Doc): Abrechnung? {
         val f = d.flach
-        if (storno(d) || mehrfach(f, Regex("""Wertpapierabrechnung\s+(?:Kauf|Verkauf|Bezug|Verk\.)"""))) return null
+        if (isCancellation(d) || occursMultipleTimes(f, Regex("""Wertpapierabrechnung\s+(?:Kauf|Verkauf|Bezug|Verk\.)"""))) return null
         val titel = Regex("""Wertpapierabrechnung\s+(Kauf|Verkauf|Bezug|Verk\.)""").find(f) ?: return null
-        val richtung = dir(titel.groupValues[1]) ?: return null
+        val richtung = directionFromWord(titel.groupValues[1]) ?: return null
         val isin = Regex("""ISIN\s*\(WKN\)\s*([A-Z]{2}[A-Z0-9]{9}\d)""").find(f)?.groupValues?.get(1) ?: return null
-        val name = Regex("""Wertpapierbezeichnung\s+(.+?)\s+(?:Nominale|Kurs)\b""").find(f)?.groupValues?.get(1)?.let { sauber(it) } ?: isin
+        val name = Regex("""Wertpapierbezeichnung\s+(.+?)\s+(?:Nominale|Kurs)\b""").find(f)?.groupValues?.get(1)?.let { sanitized(it) } ?: isin
         val nom = Regex("""Nominale\s+(?:(?:Stück|$WAEHR)\s+($NUM)|($NUM)\s+Stück)""").find(f) ?: return null
-        val stueck = zahl(nom.groupValues[1].ifBlank { nom.groupValues[2] }) ?: return null
+        val stueck = numberFrom(nom.groupValues[1].ifBlank { nom.groupValues[2] }) ?: return null
         val km = Regex("""\bKurs(?:\s*\([^)]*\))?\s+(?:($WAEHR)\s+)?($NUM)(?:\s*(%|$WAEHR))?""").find(f) ?: return null
-        var kurs = zahl(km.groupValues[2])
+        var kurs = numberFrom(km.groupValues[2])
         val kursW = km.groupValues[1].ifBlank { km.groupValues[3].takeIf { it.length == 3 } ?: "EUR" }
         val prozent = km.groupValues[3] == "%"
         val kw = Regex("""Kurswert\s+($WAEHR)\s+($NUM)""").find(f)
-        var brutto = kw?.let { zahl(it.groupValues[2]) }
+        var brutto = kw?.let { numberFrom(it.groupValues[2]) }
         val bruttoW = kw?.groupValues?.get(1)
         // Rebate (reduction of the front-end load for savings plans) lowers the market value
-        val rabatt = Regex("""Rabatt\s+($WAEHR)\s*-\s*($NUM)""").find(f)?.let { zahl(it.groupValues[2]) }
+        val rabatt = Regex("""Rabatt\s+($WAEHR)\s*-\s*($NUM)""").find(f)?.let { numberFrom(it.groupValues[2]) }
         if (rabatt != null && brutto != null) {
             brutto -= rabatt
             kurs = null
         }
         if (prozent) kurs = null
-        val datum = datumNach(f, Regex("""(?:Ausführungstag|Schlusstag)(?:\s*/\s*-zeit)?\s+(\d{2}\.\d{2}\.\d{4})""")) ?: return null
-        val fen = fenster(f, Regex("""Kurswert\s+$WAEHR\s+$NUM"""), Regex("""Endbetrag|Abrechnungs-IBAN"""))
-        val endb = Regex("""Endbetrag zu Ihren (?:Gunsten|Lasten)\s+$WAEHR\s+($NUM)""").find(f)?.let { zahl(it.groupValues[1]) }
-        val sum = posten(fen, abzugOhneVorzeichen = true)
-        return einfach(Broker.ING, richtung, isin, name, stueck, kurs, kursW, brutto, bruttoW, datum, sum, endb, f)
+        val datum = dateAfter(f, Regex("""(?:Ausführungstag|Schlusstag)(?:\s*/\s*-zeit)?\s+(\d{2}\.\d{2}\.\d{4})""")) ?: return null
+        val fen = windowOf(f, Regex("""Kurswert\s+$WAEHR\s+$NUM"""), Regex("""Endbetrag|Abrechnungs-IBAN"""))
+        val endb = Regex("""Endbetrag zu Ihren (?:Gunsten|Lasten)\s+$WAEHR\s+($NUM)""").find(f)?.let { numberFrom(it.groupValues[1]) }
+        val sum = itemOf(fen, abzugOhneVorzeichen = true)
+        return simpleStatement(Broker.ING, richtung, isin, name, stueck, kurs, kursW, brutto, bruttoW, datum, sum, endb, f)
     }
 
     // ------------------------------------------------------------------ DKB
@@ -428,7 +428,7 @@ internal object BrokerPdfFormate {
     // Postbank prints the same confirmation as DKB (title "Wertpapier Abrechnung Kauf"), hence the same layout.
     fun dkb(d: Doc, broker: Broker = Broker.DKB): Abrechnung? {
         val f = d.flach
-        if (storno(d) || mehrfach(f, Regex("""Wertpapier\s*Abrechnung\s+(?:Kauf|Verkauf|Ausgabe Investmentfonds|Rücknahme Investmentfonds)"""))) return null
+        if (isCancellation(d) || occursMultipleTimes(f, Regex("""Wertpapier\s*Abrechnung\s+(?:Kauf|Verkauf|Ausgabe Investmentfonds|Rücknahme Investmentfonds)"""))) return null
         val titel = Regex("""Wertpapier\s*Abrechnung\s+(Kauf|Verkauf|Ausgabe Investmentfonds|Rücknahme Investmentfonds)""").find(f) ?: return null
         val richtung = when (titel.groupValues[1].substringBefore(' ')) {
             "Kauf", "Ausgabe" -> Richtung.KAUF
@@ -438,144 +438,144 @@ internal object BrokerPdfFormate {
         val kopf = Regex("""Nominale\s+Wertpapierbezeichnung\s+ISIN\s*\(WKN\)""").find(f) ?: return null
         val rest = f.substring(kopf.range.last + 1)
         val z = Regex("""^\s*(Stück|STK|[A-Z]{3})\s+($NUM)\s+(.+?)\s+([A-Z]{2}[A-Z0-9]{9}\d)\s*\(""").find(rest) ?: return null
-        val stueck = zahl(z.groupValues[2]) ?: return null
+        val stueck = numberFrom(z.groupValues[2]) ?: return null
         val isin = z.groupValues[4]
-        val name = sauber(z.groupValues[3].replace(Regex("""^\d+(?:,\d+)?\s*%\s*"""), ""))
+        val name = sanitized(z.groupValues[3].replace(Regex("""^\d+(?:,\d+)?\s*%\s*"""), ""))
         val km = Regex("""Ausführungskurs\s+($NUM)\s*(%|$WAEHR)""").find(f) ?: return null
         val prozent = km.groupValues[2] == "%"
         val kursW = if (prozent) null else km.groupValues[2]
         val kw = Regex("""Kurswert\s+($NUM)-?\s*($WAEHR)""").find(f)
-        val brutto = kw?.let { zahl(it.groupValues[1]) }
+        val brutto = kw?.let { numberFrom(it.groupValues[1]) }
         val bruttoW = kw?.groupValues?.get(2)
-        val datum = datumNach(f, Regex("""Schlusstag(?:/-Zeit)?\s+(\d{2}\.\d{2}\.\d{4})""")) ?: return null
-        val fen = fenster(f, Regex("""Kurswert\s+$NUM-?\s*$WAEHR"""), Regex("""Ausmachender Betrag"""))
-        val endb = Regex("""Ausmachender Betrag\s+(?:($NUM)-?\s*$WAEHR|$WAEHR\s+($NUM)-?)""").find(f)?.let { zahl(it.groupValues[1].ifBlank { it.groupValues[2] }) }
-        val sum = posten(fen)
-        return einfach(broker, richtung, isin, name, stueck, if (prozent) null else zahl(km.groupValues[1]), kursW, brutto, bruttoW, datum, sum, endb, f)
+        val datum = dateAfter(f, Regex("""Schlusstag(?:/-Zeit)?\s+(\d{2}\.\d{2}\.\d{4})""")) ?: return null
+        val fen = windowOf(f, Regex("""Kurswert\s+$NUM-?\s*$WAEHR"""), Regex("""Ausmachender Betrag"""))
+        val endb = Regex("""Ausmachender Betrag\s+(?:($NUM)-?\s*$WAEHR|$WAEHR\s+($NUM)-?)""").find(f)?.let { numberFrom(it.groupValues[1].ifBlank { it.groupValues[2] }) }
+        val sum = itemOf(fen)
+        return simpleStatement(broker, richtung, isin, name, stueck, if (prozent) null else numberFrom(km.groupValues[1]), kursW, brutto, bruttoW, datum, sum, endb, f)
     }
 
     // ------------------------------------------------------------------ Comdirect
 
     fun comdirect(d: Doc): Abrechnung? {
         val f = d.flach
-        if (storno(d) || mehrfach(f, Regex("""Wertpapier-Bezeichnung\s+WPKNR/ISIN"""))) return null
+        if (isCancellation(d) || occursMultipleTimes(f, Regex("""Wertpapier-Bezeichnung\s+WPKNR/ISIN"""))) return null
         val t = Regex("""ABRECHNUNG VOM\s+\d{2}\.\d{2}\.\d{4}.{0,40}?Wertpapier(kauf|verkauf)""", RegexOption.IGNORE_CASE).find(f) ?: return null
         val richtung = if (t.groupValues[1].lowercase() == "kauf") Richtung.KAUF else Richtung.VERKAUF
-        val datum = datumNach(f, Regex("""Geschäftstag\s*:\s*(\d{2}\.\d{2}\.\d{4})""")) ?: return null
+        val datum = dateAfter(f, Regex("""Geschäftstag\s*:\s*(\d{2}\.\d{2}\.\d{4})""")) ?: return null
         val kopf = Regex("""Wertpapier-Bezeichnung\s+WPKNR/ISIN""").find(f) ?: return null
         val rest = f.substring(kopf.range.last + 1)
-        val isin = isinIn(rest) ?: return null
-        val name = sauber(rest.substring(0, rest.indexOf(isin)).replace(Regex("""\s[A-Z0-9]{6}\s"""), " "))
+        val isin = isinInText(rest) ?: return null
+        val name = sanitized(rest.substring(0, rest.indexOf(isin)).replace(Regex("""\s[A-Z0-9]{6}\s"""), " "))
         // Partial executions: lines "St. 96 EUR 124,345 EUR 11.937,12", often plus "Summe St. 120 EUR 124,345 EUR 14.921,40"
         val fuellung = Regex("""St\.\s+($NUM)\s+($WAEHR)\s+($NUM)\s+($WAEHR)\s+($NUM)""")
         val summeZ = Regex("""Summe\s+St\.\s+($NUM)\s+($WAEHR)\s+($NUM)\s+($WAEHR)\s+($NUM)""").find(rest)
-        val fills = fuellung.findAllSparsam(rest).filter { !it.value.startsWith("Summe") }.toList()
+        val fills = fuellung.findAllSparingly(rest).filter { !it.value.startsWith("Summe") }.toList()
         val stueck: Double
         var kurs: Double? = null
         var kursW: String? = null
         var brutto: Double? = null
         var bruttoW: String? = null
         if (summeZ != null) {
-            stueck = zahl(summeZ.groupValues[1]) ?: return null
-            kurs = zahl(summeZ.groupValues[3])
+            stueck = numberFrom(summeZ.groupValues[1]) ?: return null
+            kurs = numberFrom(summeZ.groupValues[3])
             kursW = summeZ.groupValues[2]
-            brutto = zahl(summeZ.groupValues[5])
+            brutto = numberFrom(summeZ.groupValues[5])
             bruttoW = summeZ.groupValues[4]
         } else if (fills.isNotEmpty()) {
             if (fills.map { it.groupValues[4] }.toSet().size != 1) return null
-            stueck = fills.sumOf { zahl(it.groupValues[1]) ?: return null }
-            brutto = fills.sumOf { zahl(it.groupValues[5]) ?: return null }
+            stueck = fills.sumOf { numberFrom(it.groupValues[1]) ?: return null }
+            brutto = fills.sumOf { numberFrom(it.groupValues[5]) ?: return null }
             bruttoW = fills.first().groupValues[4]
         } else {
             val q = Regex("""St\.\s+($NUM)\s+($WAEHR)\s+($NUM)""").find(rest)
             val nom = Regex("""Nennwert\s+.*?($WAEHR)\s+($NUM)\s+.*?Zum\s+\S+\s+von\s+($NUM)\s*%""").find(rest)
             if (q != null) {
-                stueck = zahl(q.groupValues[1]) ?: return null
-                kurs = zahl(q.groupValues[3])
+                stueck = numberFrom(q.groupValues[1]) ?: return null
+                kurs = numberFrom(q.groupValues[3])
                 kursW = q.groupValues[2]
             } else if (nom != null) {
-                stueck = zahl(nom.groupValues[2]) ?: return null
+                stueck = numberFrom(nom.groupValues[2]) ?: return null
             } else return null
-            val kw = Regex("""(?<![\p{L}])(?:Gesamt)?kurswert\s*:\s*($WAEHR)\s*($NUM)""", RegexOption.IGNORE_CASE).findAllSparsam(rest).toList()
+            val kw = Regex("""(?<![\p{L}])(?:Gesamt)?kurswert\s*:\s*($WAEHR)\s*($NUM)""", RegexOption.IGNORE_CASE).findAllSparingly(rest).toList()
                 .let { l -> l.firstOrNull { it.value.startsWith("Gesamt", ignoreCase = true) } ?: l.firstOrNull() }
-            brutto = kw?.let { zahl(it.groupValues[2]) }
+            brutto = kw?.let { numberFrom(it.groupValues[2]) }
             bruttoW = kw?.groupValues?.get(1)
         }
-        val fen = fenster(rest, Regex("""(?:Eigene Entgelte|(?<![\p{L}])(?:Gesamt)?kurswert\s*:\s*$WAEHR\s*$NUM)""", RegexOption.IGNORE_CASE), Regex("""Verrechnung über Konto|Verwahrungs-Art|Ermittlung der Steuerbasis|IBAN\s+Valuta"""))
-        var sum = posten(fen, steuernLesen = false)
+        val fen = windowOf(rest, Regex("""(?:Eigene Entgelte|(?<![\p{L}])(?:Gesamt)?kurswert\s*:\s*$WAEHR\s*$NUM)""", RegexOption.IGNORE_CASE), Regex("""Verrechnung über Konto|Verwahrungs-Art|Ermittlung der Steuerbasis|IBAN\s+Valuta"""))
+        var sum = itemOf(fen, steuernLesen = false)
         // "Summe Entgelte" replaces the individual items
         Regex("""Summe Entgelte\s*:\s*($WAEHR)\s*($NUM)""").find(fen)?.let { m ->
-            if (m.groupValues[1] == "EUR") sum = Summen(zahl(m.groupValues[2]) ?: sum.gebuehr, emptyMap(), sum.steuer)
+            if (m.groupValues[1] == "EUR") sum = Summen(numberFrom(m.groupValues[2]) ?: sum.gebuehr, emptyMap(), sum.steuer)
         }
-        val endb = Regex("""EUR\s+\d{2}\.\d{2}\.\d{4}\s+EUR\s+($NUM)""").find(rest)?.let { zahl(it.groupValues[1]) }
-        return einfach(Broker.COMDIRECT, richtung, isin, name, stueck, kurs, kursW, brutto, bruttoW, datum, sum, endb, f)
+        val endb = Regex("""EUR\s+\d{2}\.\d{2}\.\d{4}\s+EUR\s+($NUM)""").find(rest)?.let { numberFrom(it.groupValues[1]) }
+        return simpleStatement(Broker.COMDIRECT, richtung, isin, name, stueck, kurs, kursW, brutto, bruttoW, datum, sum, endb, f)
     }
 
     // ------------------------------------------------------------------ Consorsbank
 
     fun consors(d: Doc): Abrechnung? {
         val f = d.flach
-        if (storno(d) || mehrfach(f, Regex("""(?:WERTPAPIERABRECHNUNG|ORDERABRECHNUNG)\s+(?:KAUF|VERKAUF)\s+AM"""))) return null
+        if (isCancellation(d) || occursMultipleTimes(f, Regex("""(?:WERTPAPIERABRECHNUNG|ORDERABRECHNUNG)\s+(?:KAUF|VERKAUF)\s+AM"""))) return null
         val t = Regex("""(?:WERTPAPIERABRECHNUNG|ORDERABRECHNUNG)\s+(KAUF|VERKAUF)\s+AM\s+(\d{2}\.\d{2}\.\d{4})""").find(f) ?: return null
-        val richtung = dir(t.groupValues[1]) ?: return null
-        val datum = datum(t.groupValues[2]) ?: return null
+        val richtung = directionFromWord(t.groupValues[1]) ?: return null
+        val datum = dateOf(t.groupValues[2]) ?: return null
         val kopf = Regex("""(?:Wertpapier|Bezeichnung)\s+WKN\s+ISIN""").find(f) ?: return null
         val rest = f.substring(kopf.range.last + 1)
         val z = Regex("""^\s*(.+?)\s+([A-Z0-9]{6})\s+([A-Z]{2}[A-Z0-9]{9}\d)\s+Einheit\s+Umsatz(?:\s+[\p{L}]+)*?\s+(ST|$WAEHR)\s+($NUM)""").find(rest) ?: return null
         val isin = z.groupValues[3]
-        val stueck = zahl(z.groupValues[5]) ?: return null
+        val stueck = numberFrom(z.groupValues[5]) ?: return null
         val km = Regex("""(?:\bKurs|Preis pro Anteil)\s+($NUM)\s*(%|$WAEHR)?""").find(rest)
         val prozent = km?.groupValues?.get(2) == "%"
         val kursW = km?.groupValues?.get(2)?.takeIf { it.length == 3 }
         val kw = Regex("""(?:Kurswert|Nettoinventarwert)\s+(?:($WAEHR)\s+($NUM)|($NUM)\s+($WAEHR))""").find(rest)
-        val brutto = kw?.let { zahl(it.groupValues[2].ifBlank { it.groupValues[3] }) }
+        val brutto = kw?.let { numberFrom(it.groupValues[2].ifBlank { it.groupValues[3] }) }
         val bruttoW = kw?.let { it.groupValues[1].ifBlank { it.groupValues[4] } }
-        val kurs = if (prozent || km == null) null else zahl(km.groupValues[1])
-        val fen = fenster(rest, Regex("""(?:Kurswert|Nettoinventarwert)\s+(?:$WAEHR\s+$NUM|$NUM\s+$WAEHR)"""), Regex("""Wert\s+\d{2}\.\d{2}\.\d{4}|zulasten Konto|zugunsten Konto"""))
-        val sum = posten(fen, steuernLesen = false)
+        val kurs = if (prozent || km == null) null else numberFrom(km.groupValues[1])
+        val fen = windowOf(rest, Regex("""(?:Kurswert|Nettoinventarwert)\s+(?:$WAEHR\s+$NUM|$NUM\s+$WAEHR)"""), Regex("""Wert\s+\d{2}\.\d{2}\.\d{4}|zulasten Konto|zugunsten Konto"""))
+        val sum = itemOf(fen, steuernLesen = false)
         val endb = (Regex("""Wert\s+\d{2}\.\d{2}\.\d{4}\s+EUR\s+($NUM)""").find(rest) ?: Regex("""(?:zulasten|zugunsten) Konto-Nr\.\s+\S+(?:\s+\d+)?\s+($NUM)\s*EUR""", RegexOption.IGNORE_CASE).find(rest))
-            ?.let { zahl(it.groupValues[1]) }
-        return einfach(Broker.CONSORS, richtung, isin, sauber(z.groupValues[1]), stueck, kurs, kursW, brutto, bruttoW, datum, sum, endb, f)
+            ?.let { numberFrom(it.groupValues[1]) }
+        return simpleStatement(Broker.CONSORS, richtung, isin, sanitized(z.groupValues[1]), stueck, kurs, kursW, brutto, bruttoW, datum, sum, endb, f)
     }
 
     // ------------------------------------------------------------------ DAB, onvista, Smartbroker (layout "Gattungsbezeichnung")
 
-    fun gattung(d: Doc, broker: Broker): Abrechnung? {
+    fun stockCategory(d: Doc, broker: Broker): Abrechnung? {
         val f = d.flach
-        if (storno(d) || mehrfach(f, Regex("""Wir haben für Sie (?:gekauft|verkauft)"""))) return null
+        if (isCancellation(d) || occursMultipleTimes(f, Regex("""Wir haben für Sie (?:gekauft|verkauft)"""))) return null
         val wm = Regex("""Wir haben für Sie (gekauft|verkauft)""").find(f)
-        val richtung = (if (wm != null) dir(wm.groupValues[1]) else dir(Regex("""Wertpapierabrechnung\s*:?\s+(Kauf|Verkauf)""", RegexOption.IGNORE_CASE).find(f)?.groupValues?.get(1) ?: return null)) ?: return null
+        val richtung = (if (wm != null) directionFromWord(wm.groupValues[1]) else directionFromWord(Regex("""Wertpapierabrechnung\s*:?\s+(Kauf|Verkauf)""", RegexOption.IGNORE_CASE).find(f)?.groupValues?.get(1) ?: return null)) ?: return null
         // PP form: "Gattungsbezeichnung ISIN <Name> <ISIN>"; tresor form: "Gattungsbezeichnung <Name> ISIN <ISIN>"
         val g2 = Regex("""Gattungsbezeichnung\s+((?:(?!ISIN).)+?)\s+ISIN\s+([A-Z]{2}[A-Z0-9]{9}\d)\b""").find(f)
         val g1 = Regex("""Gattungsbezeichnung\s+(?:[\p{L}.\- ]*?)ISIN\s+(.+?)\s+([A-Z]{2}[A-Z0-9]{9}\d)\b""").find(f)
         val g = g2 ?: g1 ?: return null
         val isin = g.groupValues[2]
-        val name = sauber(g.groupValues[1])
+        val name = sanitized(g.groupValues[1])
         val ab = f.substring(g.range.last)
         val qs = Regex("""Nominal\s+(?:Kurs\s+)?(STK|[A-Z]{3})\s+($NUM)\s+(?:Kurs\s+)?(?:($WAEHR)\s+)?($NUM)\s*(%)?""").find(ab) ?: return null
-        val stueck = zahl(qs.groupValues[2]) ?: return null
+        val stueck = numberFrom(qs.groupValues[2]) ?: return null
         val prozent = qs.groupValues[5] == "%"
         val kursW = qs.groupValues[3].ifBlank { if (qs.groupValues[1] == "STK") null else qs.groupValues[1] }
-        val kurs = if (prozent) null else zahl(qs.groupValues[4])
+        val kurs = if (prozent) null else numberFrom(qs.groupValues[4])
         val kw = Regex("""Kurswert\s+($WAEHR)\s+($NUM)""").find(ab)
-        val brutto = kw?.let { zahl(it.groupValues[2]) }
+        val brutto = kw?.let { numberFrom(it.groupValues[2]) }
         val bruttoW = kw?.groupValues?.get(1)
-        val datum = datumNach(ab, Regex("""Handelstag\s+(\d{2}\.\d{2}\.\d{4})""")) ?: datumNach(ab, Regex("""Schlusstag\s+(\d{2}\.\d{2}\.\d{4})""")) ?: return null
-        val fen = fenster(ab, Regex("""Kurswert\s+$WAEHR\s+$NUM-?"""), Regex("""Wert\s+Konto-Nr\.|Betrag zu Ihren"""))
-        val sum = posten(fen, steuernLesen = false)
-        val endb = Regex("""Betrag zu Ihren (?:Lasten|Gunsten)\s+\d{2}\.\d{2}\.\d{4}\s+\d+\s+(?:\S+\s+$NUM\s+)?$WAEHR\s+($NUM)""").find(ab)?.let { zahl(it.groupValues[1]) }
-        val netto = gebuehrEnthalten(richtung, brutto, bruttoW, sum, endb)
-        return if (netto != null) einfach(broker, richtung, isin, name, stueck, null, null, netto, bruttoW, datum, sum, endb, f)
-        else einfach(broker, richtung, isin, name, stueck, kurs, kursW, brutto, bruttoW, datum, sum, endb, f)
+        val datum = dateAfter(ab, Regex("""Handelstag\s+(\d{2}\.\d{2}\.\d{4})""")) ?: dateAfter(ab, Regex("""Schlusstag\s+(\d{2}\.\d{2}\.\d{4})""")) ?: return null
+        val fen = windowOf(ab, Regex("""Kurswert\s+$WAEHR\s+$NUM-?"""), Regex("""Wert\s+Konto-Nr\.|Betrag zu Ihren"""))
+        val sum = itemOf(fen, steuernLesen = false)
+        val endb = Regex("""Betrag zu Ihren (?:Lasten|Gunsten)\s+\d{2}\.\d{2}\.\d{4}\s+\d+\s+(?:\S+\s+$NUM\s+)?$WAEHR\s+($NUM)""").find(ab)?.let { numberFrom(it.groupValues[1]) }
+        val netto = isFeeIncluded(richtung, brutto, bruttoW, sum, endb)
+        return if (netto != null) simpleStatement(broker, richtung, isin, name, stueck, null, null, netto, bruttoW, datum, sum, endb, f)
+        else simpleStatement(broker, richtung, isin, name, stueck, kurs, kursW, brutto, bruttoW, datum, sum, endb, f)
     }
 
     // ------------------------------------------------------------------ Baader Bank (also Scalable Capital wealth management, old)
 
     fun baader(d: Doc, broker: Broker): Abrechnung? {
         val f = d.flach
-        if (storno(d) || mehrfach(f, Regex("""Nominale\s+ISIN:"""))) return null
+        if (isCancellation(d) || occursMultipleTimes(f, Regex("""Nominale\s+ISIN:"""))) return null
         val t = Regex("""Wertpapierabrechnung\s*:\s*(Kauf|Verkauf)""").find(f) ?: return null
-        val richtung = dir(t.groupValues[1]) ?: return null
+        val richtung = directionFromWord(t.groupValues[1]) ?: return null
         val z = Regex("""Nominale\s+ISIN:\s*([A-Z]{2}[A-Z0-9]{9}\d)\s+WKN:\s*\S+\s+Kurs\s+(STK|$WAEHR)\s+($NUM)\s+(.+?)\s+($WAEHR)\s+($NUM)""").find(f)
         val b = Regex("""Nominale\s+ISIN:\s*([A-Z]{2}[A-Z0-9]{9}\d)\s+WKN:\s*\S+\s+Kurs\s+($WAEHR)\s+($NUM)\s+$NUM\s*%\s+$NUM\s*%""").find(f)
         val isin: String
@@ -585,23 +585,23 @@ internal object BrokerPdfFormate {
         val name: String
         if (z != null) {
             isin = z.groupValues[1]
-            stueck = zahl(z.groupValues[3]) ?: return null
-            kurs = zahl(z.groupValues[6])
+            stueck = numberFrom(z.groupValues[3]) ?: return null
+            kurs = numberFrom(z.groupValues[6])
             kursW = z.groupValues[5]
-            name = sauber(z.groupValues[4])
+            name = sanitized(z.groupValues[4])
         } else if (b != null) {
             isin = b.groupValues[1]
-            stueck = zahl(b.groupValues[3]) ?: return null
+            stueck = numberFrom(b.groupValues[3]) ?: return null
             name = isin
         } else return null
         val kw = Regex("""Kurswert\s+(?:Umrechnungskurs\s+\S+:\s*$NUM\s+)?($WAEHR)\s+($NUM)""").find(f)
-        val brutto = kw?.let { zahl(it.groupValues[2]) }
+        val brutto = kw?.let { numberFrom(it.groupValues[2]) }
         val bruttoW = kw?.groupValues?.get(1)
-        val datum = datumNach(f, Regex("""Handelsdatum\s+Handelsuhrzeit\s+(\d{2}\.\d{2}\.\d{4})""")) ?: datumNach(f, Regex("""Auftragsdatum:\s*(\d{2}\.\d{2}\.\d{4})""")) ?: return null
-        val fen = fenster(f, Regex("""Kurswert\s+(?:Umrechnungskurs\s+\S+:\s*$NUM\s+)?$WAEHR\s+$NUM"""), Regex("""Zu Lasten Konto|Zu Gunsten Konto|Die Wertpapiere"""))
-        val sum = posten(fen, steuernLesen = false)
-        val endb = Regex("""Zu (?:Lasten|Gunsten) Konto\s+\S+\s+Valuta:\s*\d{2}\.\d{2}\.\d{4}\s+EUR\s+($NUM)""").find(f)?.let { zahl(it.groupValues[1]) }
-        return einfach(broker, richtung, isin, name, stueck, kurs, kursW, brutto, bruttoW, datum, sum, endb, f)
+        val datum = dateAfter(f, Regex("""Handelsdatum\s+Handelsuhrzeit\s+(\d{2}\.\d{2}\.\d{4})""")) ?: dateAfter(f, Regex("""Auftragsdatum:\s*(\d{2}\.\d{2}\.\d{4})""")) ?: return null
+        val fen = windowOf(f, Regex("""Kurswert\s+(?:Umrechnungskurs\s+\S+:\s*$NUM\s+)?$WAEHR\s+$NUM"""), Regex("""Zu Lasten Konto|Zu Gunsten Konto|Die Wertpapiere"""))
+        val sum = itemOf(fen, steuernLesen = false)
+        val endb = Regex("""Zu (?:Lasten|Gunsten) Konto\s+\S+\s+Valuta:\s*\d{2}\.\d{2}\.\d{4}\s+EUR\s+($NUM)""").find(f)?.let { numberFrom(it.groupValues[1]) }
+        return simpleStatement(broker, richtung, isin, name, stueck, kurs, kursW, brutto, bruttoW, datum, sum, endb, f)
     }
 
     // ------------------------------------------------------------------ Deutsche Bank (private and business customers, maxblue)
@@ -611,60 +611,60 @@ internal object BrokerPdfFormate {
     // Belastung/Gutschrift, and market value, items and amount of the booking must add up, otherwise the document counts as not read.
     fun deutscheBank(d: Doc): Abrechnung? {
         val f = d.flach
-        if (storno(d)) return null
+        if (isCancellation(d)) return null
         val t = Regex("""Abrechnung:\s*(Kauf|Verkauf) von Wertpapieren""").find(f) ?: return null
-        val richtung = dir(t.groupValues[1]) ?: return null
+        val richtung = directionFromWord(t.groupValues[1]) ?: return null
         val isin = Regex("""\bISIN\s+([A-Z]{2}[A-Z0-9]{9}\d)\b""").find(f)?.groupValues?.get(1) ?: return null
-        val name = Regex("""Wertpapierbezeichnung Seite\s+\d+\s+\d+\s+\d+\s+(.+?)\s+WKN\s""").find(f)?.groupValues?.get(1)?.let { sauber(it) } ?: isin
-        val stueck = Regex("""Nominal\s+ST\s+($NUM)""").find(f)?.let { zahl(it.groupValues[1]) } ?: return null
-        val kurs = Regex("""\bKurs\s+EUR\s+($NUM)""").find(f)?.let { zahl(it.groupValues[1]) } ?: return null
-        val datum = datumNach(f, Regex("""Schlusstag/-zeit\s+\S+\s+(\d{2}\.\d{2}\.\d{4})""")) ?: return null
+        val name = Regex("""Wertpapierbezeichnung Seite\s+\d+\s+\d+\s+\d+\s+(.+?)\s+WKN\s""").find(f)?.groupValues?.get(1)?.let { sanitized(it) } ?: isin
+        val stueck = Regex("""Nominal\s+ST\s+($NUM)""").find(f)?.let { numberFrom(it.groupValues[1]) } ?: return null
+        val kurs = Regex("""\bKurs\s+EUR\s+($NUM)""").find(f)?.let { numberFrom(it.groupValues[1]) } ?: return null
+        val datum = dateAfter(f, Regex("""Schlusstag/-zeit\s+\S+\s+(\d{2}\.\d{2}\.\d{4})""")) ?: return null
         val kwIdx = d.zeilen.indexOfFirst { it.startsWith("Kurswert EUR ") }
         if (kwIdx < 0) return null
-        val brutto = Regex("""^Kurswert EUR ($NUM)$""").find(d.zeilen[kwIdx])?.let { zahl(it.groupValues[1]) } ?: return null
+        val brutto = Regex("""^Kurswert EUR ($NUM)$""").find(d.zeilen[kwIdx])?.let { numberFrom(it.groupValues[1]) } ?: return null
         val endIdx = (kwIdx + 1 until d.zeilen.size).firstOrNull { d.zeilen[it] == "Belastung" || d.zeilen[it] == "Gutschrift" } ?: return null
-        val endbetrag = Regex("""mit Wertstellung(?: \d{2}\.\d{2}\.\d{4})? EUR ($NUM)(?: \d{2}\.\d{2}\.\d{4})?$""").find(d.zeilen.getOrElse(endIdx + 1) { "" })?.let { zahl(it.groupValues[1]) } ?: return null
+        val endbetrag = Regex("""mit Wertstellung(?: \d{2}\.\d{2}\.\d{4})? EUR ($NUM)(?: \d{2}\.\d{2}\.\d{4})?$""").find(d.zeilen.getOrElse(endIdx + 1) { "" })?.let { numberFrom(it.groupValues[1]) } ?: return null
         var gebuehr = 0.0
         var steuer = 0.0
         val posten = Regex("""^(.+?) EUR (-?$NUM)$""")
         for (z in d.zeilen.subList(kwIdx + 1, endIdx)) {
             val m = posten.find(z) ?: return null
-            val v = zahl(m.groupValues[2].removePrefix("-"))?.let { kotlin.math.abs(it) } ?: return null
+            val v = numberFrom(m.groupValues[2].removePrefix("-"))?.let { kotlin.math.abs(it) } ?: return null
             val neg = m.groupValues[2].startsWith("-")
             if (Regex("""steuer|Solidarit""", RegexOption.IGNORE_CASE).containsMatchIn(m.groupValues[1])) steuer += if (neg) v else -v else gebuehr += v
         }
         val erwartet = if (richtung == Richtung.KAUF) brutto + gebuehr + steuer else brutto - gebuehr - steuer
         if (kotlin.math.abs(erwartet - endbetrag) > 0.02) return null
-        return fertig(Broker.DEUTSCHE_BANK, Roh(richtung, isin, name, stueck, kurs, "EUR", brutto, "EUR", datum, gebuehr, emptyMap(), steuer))
+        return finishedState(Broker.DEUTSCHE_BANK, Roh(richtung, isin, name, stueck, kurs, "EUR", brutto, "EUR", datum, gebuehr, emptyMap(), steuer))
     }
 
     // ------------------------------------------------------------------ Flatex
 
     fun flatex(d: Doc): Abrechnung? {
         val f = d.flach
-        val bloecke = Regex("""Nr\.\s*\d+(?:/\d+)?\s+(?:Kauf|Verkauf)\s""").findAllSparsam(f).toList()
-        if (bloecke.size != 1 || storno(d)) return null
+        val bloecke = Regex("""Nr\.\s*\d+(?:/\d+)?\s+(?:Kauf|Verkauf)\s""").findAllSparingly(f).toList()
+        if (bloecke.size != 1 || isCancellation(d)) return null
         val t = Regex("""Nr\.\s*\d+(?:/\d+)?\s+(Kauf|Verkauf)\s+(.+?)\s+\(([A-Z]{2}[A-Z0-9]{9}\d)(?:/[A-Z0-9]+)?\)""").find(f) ?: return null
-        val richtung = dir(t.groupValues[1]) ?: return null
+        val richtung = directionFromWord(t.groupValues[1]) ?: return null
         val isin = t.groupValues[3]
         val ab = f.substring(t.range.last)
         val sm = Regex("""davon ausgef\.\s*:?\s*($NUM)\s*(?:St\.|$WAEHR)""").find(ab)
             ?: Regex("""Ausgeführt\s*:?\s*($NUM)\s*(?:St\.|$WAEHR)""").find(ab)
             ?: Regex("""Ordervolumen\s*:?\s*($NUM)\s*(?:St\.|$WAEHR)""").find(ab) ?: return null
-        val stueck = zahl(sm.groupValues[1]) ?: return null
+        val stueck = numberFrom(sm.groupValues[1]) ?: return null
         val km = Regex("""\bKurs\s*:?\s*($NUM)\s*(%|$WAEHR)""").find(ab)
         val prozent = km?.groupValues?.get(2) == "%"
         val kw = Regex("""Kurswert\s*:?\s*(?:($WAEHR)\s+($NUM)|($NUM)\s*($WAEHR))""").find(ab)
-        val brutto = kw?.let { zahl(it.groupValues[2].ifBlank { it.groupValues[3] }) }
+        val brutto = kw?.let { numberFrom(it.groupValues[2].ifBlank { it.groupValues[3] }) }
         val bruttoW = kw?.let { it.groupValues[1].ifBlank { it.groupValues[4] } }
-        val datum = datumNach(f, Regex("""Schlusstag\s*:?\s*(\d{2}\.\d{2}\.\d{4})""")) ?: datumNach(f, Regex("""Handelstag\s*:?\s*(\d{2}\.\d{2}\.\d{4})""")) ?: return null
+        val datum = dateAfter(f, Regex("""Schlusstag\s*:?\s*(\d{2}\.\d{2}\.\d{4})""")) ?: dateAfter(f, Regex("""Handelstag\s*:?\s*(\d{2}\.\d{2}\.\d{4})""")) ?: return null
         val fen = ab.substringBefore("Enthalten sind folgende Gebühren").substringBefore("Seite ")
-        val sum = posten(fen, steuernLesen = false, labels = "Provision|Eigene Spesen|Fremde Spesen")
-        return einfach(
-            Broker.FLATEX, richtung, isin, sauber(t.groupValues[2]), stueck,
-            if (prozent || km == null) null else zahl(km.groupValues[1]), km?.groupValues?.get(2)?.takeIf { it.length == 3 },
+        val sum = itemOf(fen, steuernLesen = false, labels = "Provision|Eigene Spesen|Fremde Spesen")
+        return simpleStatement(
+            Broker.FLATEX, richtung, isin, sanitized(t.groupValues[2]), stueck,
+            if (prozent || km == null) null else numberFrom(km.groupValues[1]), km?.groupValues?.get(2)?.takeIf { it.length == 3 },
             brutto, bruttoW, datum, sum,
-            Regex("""Endbetrag\s*:?\s*-?($NUM)\s*EUR""").find(ab)?.let { zahl(it.groupValues[1]) }, f,
+            Regex("""Endbetrag\s*:?\s*-?($NUM)\s*EUR""").find(ab)?.let { numberFrom(it.groupValues[1]) }, f,
         )
     }
 }

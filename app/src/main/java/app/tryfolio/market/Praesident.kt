@@ -54,13 +54,13 @@ object Praesident {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    fun lesen(text: String): Datei? = runCatching { json.decodeFromString<Datei>(text) }.getOrNull()
+    fun readFrom(text: String): Datei? = runCatching { json.decodeFromString<Datei>(text) }.getOrNull()
         ?.takeIf { it.format == 1 && it.tage.size >= 2 && it.tage.size == it.werte.size }
 
-    fun reihe(d: Datei): Reihe = d.tage.indices.map { Portfolioverlauf.ms(d.tage[it]) to d.werte[it] }
+    fun seriesOf(d: Datei): Reihe = d.tage.indices.map { Portfolioverlauf.ms(d.tage[it]) to d.werte[it] }
 
     // The securities of the holdings that together make up at least deckung of the value (largest first), at most max.
-    fun fortschreibWerte(d: Datei, deckung: Double = 0.95, max: Int = 300): List<String> {
+    fun rollForwardSymbols(d: Datei, deckung: Double = 0.95, max: Int = 300): List<String> {
         var summe = 0.0
         val aus = ArrayList<String>()
         for (a in d.bestand.sortedByDescending { it.g }) {
@@ -74,14 +74,14 @@ object Praesident {
     // Continue from the reference date until today: the holdings at the reference date are kept, the index changes with the
     // weighted price ratio (day to reference date). Securities without prices drop out, the rest count proportionally.
     // Delivers only the points after the reference date.
-    fun fortschreiben(d: Datei, kurse: Map<String, List<Candle>>): Reihe {
+    fun rollForward(d: Datei, kurse: Map<String, List<Candle>>): Reihe {
         val stich = d.tage.last()
         val basis = d.werte.last()
         val start = HashMap<String, Double>()
         val karten = HashMap<String, TreeMap<Long, Double>>()
         for (a in d.bestand) {
-            val m = kurse[a.k]?.let { Portfolioverlauf.karte(it) } ?: continue
-            val s = Portfolioverlauf.kursAm(m, stich) ?: continue
+            val m = kurse[a.k]?.let { Portfolioverlauf.cardOf(it) } ?: continue
+            val s = Portfolioverlauf.priceOnDay(m, stich) ?: continue
             start[a.k] = s
             karten[a.k] = m
         }
@@ -90,7 +90,7 @@ object Praesident {
         if (gesamt <= 0.0) return emptyList()
         val tage = karten.values.flatMap { it.tailMap(stich, false).keys }.toSortedSet()
         return tage.map { t ->
-            val summe = mit.sumOf { a -> a.g * (Portfolioverlauf.kursAm(karten.getValue(a.k), t) ?: start.getValue(a.k)) / start.getValue(a.k) }
+            val summe = mit.sumOf { a -> a.g * (Portfolioverlauf.priceOnDay(karten.getValue(a.k), t) ?: start.getValue(a.k)) / start.getValue(a.k) }
             Portfolioverlauf.ms(t) to basis * summe / gesamt
         }
     }
@@ -98,7 +98,7 @@ object Praesident {
     // Period for the price fetch that is sure to include the reference date (days since 1970). [0.75] Without a new file it
     // extends to today, even years after the reference date: up to 5 years in daily prices, up to 10 years in weekly, after that in
     // monthly prices (intervall), so that the responses stay small.
-    fun zeitraum(stichtag: Long, heute: Long): String {
+    fun periodFor(stichtag: Long, heute: Long): String {
         val tage = heute - stichtag
         return when {
             tage <= 80 -> "3mo"
@@ -112,7 +112,7 @@ object Praesident {
     }
 
     // Price interval for the period from zeitraum.
-    fun intervall(stichtag: Long, heute: Long): String {
+    fun intervalOf(stichtag: Long, heute: Long): String {
         val tage = heute - stichtag
         return when {
             tage <= 1_800 -> "1d"
@@ -122,7 +122,7 @@ object Praesident {
     }
 
     // Per marker the largest securities with their amount.
-    fun handel(d: Datei): List<Portfolioverlauf.Handel> = d.marken.flatMap { m ->
+    fun tradeOf(d: Datei): List<Portfolioverlauf.Handel> = d.marken.flatMap { m ->
         m.w.map { a -> Portfolioverlauf.Handel(Portfolioverlauf.ms(m.t), a.k, a.k, m.kauf, a.g, ganz = false, option = false) }
     }
 }

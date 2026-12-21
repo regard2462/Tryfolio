@@ -24,17 +24,17 @@ object Anlegerprofil {
 
     private class Posten(var stueck: Double, var preis: Double, val ts: Long)
 
-    private fun verkauft(t: TxType) = t == TxType.SELL || t == TxType.KNOCKOUT || t == TxType.EXPIRY
+    private fun isSaleType(t: TxType) = t == TxType.SELL || t == TxType.KNOCKOUT || t == TxType.EXPIRY
 
     // Opening and closing of a position; for sold options (0.77) the sale opens, buyback and expiry
     // close.
-    private fun oeffnet(t: Transaction) = t.eroeffnet
-    private fun schliesst(t: Transaction) = t.schliesst
+    private fun opensPosition(t: Transaction) = t.eroeffnet
+    private fun closesPosition(t: Transaction) = t.schliesst
 
-    fun derivat(t: Transaction): Boolean = t.key.isNotBlank() && t.key != t.symbol
+    fun derivativeOf(t: Transaction): Boolean = t.key.isNotBlank() && t.key != t.symbol
 
     // Completed sales by FIFO; sales without a known purchase are missing.
-    fun verkaeufe(txs: List<Transaction>): List<Verkauf> {
+    fun salesOf(txs: List<Transaction>): List<Verkauf> {
         val offen = HashMap<String, ArrayDeque<Posten>>()
         val aus = ArrayList<Verkauf>()
         for (t in txs.sortedBy { it.ts }) {
@@ -46,8 +46,8 @@ object Anlegerprofil {
             }
             if (k.isBlank() || !(t.qty > 0)) continue
             when {
-                oeffnet(t) -> offen.getOrPut(k) { ArrayDeque() }.addLast(Posten(t.qty, t.price, t.ts))
-                schliesst(t) -> {
+                opensPosition(t) -> offen.getOrPut(k) { ArrayDeque() }.addLast(Posten(t.qty, t.price, t.ts))
+                closesPosition(t) -> {
                     val l = offen[k] ?: continue
                     var rest = t.qty
                     var einstand = 0.0
@@ -78,12 +78,12 @@ object Anlegerprofil {
     }
 
     // Empty with fewer than MIN_VERKAEUFE completed sales and without orders in the last year.
-    fun auswerten(txs: List<Transaction>, jetzt: Long = System.currentTimeMillis()): List<Befund> {
+    fun evaluate(txs: List<Transaction>, jetzt: Long = System.currentTimeMillis()): List<Befund> {
         val aus = ArrayList<Befund>()
-        val v = verkaeufe(txs)
+        val v = salesOf(txs)
         // Hit rate by the common counting rule (Verkaufsbilanz) as in the portfolio history: wert the rate, wert2 the
         // sales with a gain, zahl all sales with a result
-        val treffer = Verkaufsbilanz.auswerten(txs)?.let { Befund(Merkmal.TREFFER, DepotCheck.Stufe.HINWEIS, it.trefferquote, it.gewinne.toDouble(), it.anzahl) }
+        val treffer = Verkaufsbilanz.evaluate(txs)?.let { Befund(Merkmal.TREFFER, DepotCheck.Stufe.HINWEIS, it.trefferquote, it.gewinne.toDouble(), it.anzahl) }
         if (v.size < MIN_VERKAEUFE && treffer != null) aus += treffer
         if (v.size >= MIN_VERKAEUFE) {
             val tage = median(v.map { it.tage })
@@ -127,7 +127,7 @@ object Anlegerprofil {
             )
             val volumen = orders.sumOf { it.qty * it.price }
             if (volumen > 0) {
-                val hebel = orders.filter { derivat(it) }.sumOf { it.qty * it.price } / volumen
+                val hebel = orders.filter { derivativeOf(it) }.sumOf { it.qty * it.price } / volumen
                 aus += Befund(
                     Merkmal.HEBEL,
                     when { hebel > 0.5 -> DepotCheck.Stufe.KRITISCH; hebel > 0.2 -> DepotCheck.Stufe.ACHTUNG; else -> DepotCheck.Stufe.GUT },
@@ -136,12 +136,12 @@ object Anlegerprofil {
             }
         }
         // Averaging down: additional purchase more than 20 % below the previous cost basis of the same position (without savings plan)
-        val nachkauf = verbilligt(txs)
+        val nachkauf = averagedDownCount(txs)
         if (nachkauf > 0) aus += Befund(Merkmal.NACHKAUF, if (nachkauf >= 3) DepotCheck.Stufe.ACHTUNG else DepotCheck.Stufe.HINWEIS, 0.0, zahl = nachkauf)
         return aus
     }
 
-    fun verbilligt(txs: List<Transaction>): Int {
+    fun averagedDownCount(txs: List<Transaction>): Int {
         val bestand = HashMap<String, Pair<Double, Double>>()
         var n = 0
         for (t in txs.sortedBy { it.ts }) {
@@ -158,7 +158,7 @@ object Anlegerprofil {
                     if (stueck > 1e-9 && t.via != "PLAN" && t.price < 0.8 * kosten / stueck) n++
                     bestand[k] = (stueck + t.qty) to (kosten + t.qty * t.price)
                 }
-                verkauft(t.type) && stueck > 1e-9 -> {
+                isSaleType(t.type) && stueck > 1e-9 -> {
                     val m = minOf(t.qty, stueck)
                     bestand[k] = (stueck - m) to (kosten * (1 - m / stueck))
                 }

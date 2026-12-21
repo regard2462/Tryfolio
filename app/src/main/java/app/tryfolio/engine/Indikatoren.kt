@@ -35,18 +35,18 @@ object Indikatoren {
         }
         auf /= n
         ab /= n
-        aus += wert(auf, ab)
+        aus += valueFor(auf, ab)
         for (i in n + 1 until werte.size) {
             val d = werte[i] - werte[i - 1]
             auf = (auf * (n - 1) + maxOf(d, 0.0)) / n
             ab = (ab * (n - 1) + maxOf(-d, 0.0)) / n
-            aus += wert(auf, ab)
+            aus += valueFor(auf, ab)
         }
         return aus
     }
 
     // Without any price change the quotient is undefined, then the middle applies.
-    private fun wert(auf: Double, ab: Double): Double = if (auf <= 0 && ab <= 0) 50.0 else if (ab <= 0) 100.0 else 100.0 - 100.0 / (1.0 + auf / ab)
+    private fun valueFor(auf: Double, ab: Double): Double = if (auf <= 0 && ab <= 0) 50.0 else if (ab <= 0) 100.0 else 100.0 - 100.0 / (1.0 + auf / ab)
 
     // Exponential average over n values, starts with the simple average of the first n.
     fun ema(werte: List<Double>, n: Int): List<Double?> {
@@ -115,7 +115,7 @@ object Indikatoren {
     // Usual reading: POSITIV rather rising, NEGATIV rather falling, NEUTRAL without direction (ATR always).
     // GEMISCHT: run far (outside the bands, overbought, oversold) or price and volume contradict
     // each other (OBV). A countermove is then possible, but the trend can also continue.
-    fun tendenz(d: Deutung): Tendenz = if (d.art == "atr") Tendenz.NEUTRAL else when (d.stufe) {
+    fun tendencyOf(d: Deutung): Tendenz = if (d.art == "atr") Tendenz.NEUTRAL else when (d.stufe) {
         1 -> Tendenz.POSITIV
         -1 -> Tendenz.NEGATIV
         2 -> Tendenz.GEMISCHT
@@ -125,7 +125,7 @@ object Indikatoren {
     // How many trading days a crossing of the averages may lie back for it to be mentioned.
     const val KREUZ_FENSTER = 60
 
-    private fun letztesKreuzen(a: List<Double?>, b: List<Double?>, fenster: Int): Pair<Int, Boolean>? {
+    private fun lastCrossing(a: List<Double?>, b: List<Double?>, fenster: Int): Pair<Int, Boolean>? {
         val ende = a.size - 1
         for (i in ende downTo maxOf(1, ende - fenster + 1)) {
             val a0 = a[i - 1] ?: return null
@@ -139,7 +139,7 @@ object Indikatoren {
     }
 
     // All crossings of a above b (true) or below b (false), each with the index of the day on which they show.
-    fun alleKreuzungen(a: List<Double?>, b: List<Double?>): List<Pair<Int, Boolean>> {
+    fun allCrossings(a: List<Double?>, b: List<Double?>): List<Pair<Int, Boolean>> {
         val aus = ArrayList<Pair<Int, Boolean>>()
         for (i in 1 until minOf(a.size, b.size)) {
             val a0 = a[i - 1] ?: continue; val b0 = b[i - 1] ?: continue
@@ -154,17 +154,17 @@ object Indikatoren {
     // to the situation since the last crossing: golden = 50 above 200, death = below. wert: distance of the lines
     // today in percent of the 200-day line, kreuzTag: day of the last crossing. Without a crossing in the series it stays
     // neutral ("keins", i.e. none). null as long as the 200-day line is missing.
-    fun kreuzDeutung(tage: List<Long>, s50: List<Double?>, s200: List<Double?>): Deutung? {
+    fun crossInterpretation(tage: List<Long>, s50: List<Double?>, s200: List<Double?>): Deutung? {
         val kurz = s50.lastOrNull() ?: return null
         val lang = s200.lastOrNull()?.takeIf { it > 0 } ?: return null
         val abstand = (kurz / lang - 1) * 100
-        val k = alleKreuzungen(s50, s200).lastOrNull() ?: return Deutung("kreuz", 0, "keins", abstand)
+        val k = allCrossings(s50, s200).lastOrNull() ?: return Deutung("kreuz", 0, "keins", abstand)
         if (k.first >= tage.size) return null
         return Deutung("kreuz", if (k.second) 1 else -1, if (k.second) "golden" else "death", abstand, tage[k.first], k.second)
     }
 
     // tage: day numbers, werte: closing prices, ascending. If a value is missing, the interpretation is missing.
-    fun deuten(
+    fun interpretIndicators(
         tage: List<Long>, werte: List<Double>, hoch: List<Double>? = null, tief: List<Double>? = null, umsatz: List<Double>? = null,
     ): List<Deutung> {
         if (werte.size < 30 || tage.size != werte.size) return emptyList()
@@ -178,11 +178,11 @@ object Indikatoren {
         }
         s200.last()?.let { m ->
             val ab = (kurs / m - 1) * 100
-            val kreuz = letztesKreuzen(s50, s200, KREUZ_FENSTER)
+            val kreuz = lastCrossing(s50, s200, KREUZ_FENSTER)
             aus += Deutung("sma200", if (ab >= 0) 1 else -1, if (ab >= 0) "ueber" else "unter", ab,
                 kreuz?.let { tage[it.first] }, kreuz?.second ?: false)
         }
-        kreuzDeutung(tage, s50, s200)?.let { aus += it }
+        crossInterpretation(tage, s50, s200)?.let { aus += it }
         val bb = bollinger(werte)
         val o = bb.oben.last()
         val u = bb.unten.last()
@@ -212,14 +212,14 @@ object Indikatoren {
         }
         val m = macd(werte)
         m.histogramm.last()?.let { h ->
-            val kreuz = letztesKreuzen(m.linie, m.signal, 20)
+            val kreuz = lastCrossing(m.linie, m.signal, 20)
             aus += Deutung("macd", if (h >= 0) 1 else -1, if (h >= 0) "steigt" else "faellt", h,
                 kreuz?.let { tage[it.first] }, kreuz?.second ?: false)
         }
         if (hoch != null && tief != null && hoch.size == werte.size && tief.size == werte.size) {
-            val s = stochastik(hoch, tief, werte)
+            val s = stochastics(hoch, tief, werte)
             s.k.last()?.let { k ->
-                val kreuz = letztesKreuzen(s.k, s.d, 10)
+                val kreuz = lastCrossing(s.k, s.d, 10)
                 aus += when {
                     k >= 80 -> Deutung("stoch", 2, "ueberkauft", k, kreuz?.let { tage[it.first] }, kreuz?.second ?: false)
                     k <= 20 -> Deutung("stoch", 2, "ueberverkauft", k, kreuz?.let { tage[it.first] }, kreuz?.second ?: false)
@@ -243,7 +243,7 @@ object Indikatoren {
             val sa = ich.spanA.last()
             val sb = ich.spanB.last()
             if (sa != null && sb != null) {
-                val kreuz = letztesKreuzen(ich.tenkan, ich.kijun, 20)
+                val kreuz = lastCrossing(ich.tenkan, ich.kijun, 20)
                 val oben = maxOf(sa, sb)
                 val unten = minOf(sa, sb)
                 val (stufe, text) = when { kurs > oben -> 1 to "ueber"; kurs < unten -> -1 to "unter"; else -> 0 to "in" }
@@ -313,15 +313,15 @@ object Indikatoren {
     data class Ichimoku(val tenkan: List<Double?>, val kijun: List<Double?>, val spanA: List<Double?>, val spanB: List<Double?>)
 
     fun ichimoku(hoch: List<Double>, tief: List<Double>, kurz: Int = 9, mittel: Int = 26, lang: Int = 52): Ichimoku {
-        fun mitte(n: Int): List<Double?> = hoch.indices.map { i ->
+        fun middleOf(n: Int): List<Double?> = hoch.indices.map { i ->
             if (i < n - 1) null else ((i - n + 1..i).maxOf { hoch[it] } + (i - n + 1..i).minOf { tief[it] }) / 2
         }
-        val t = mitte(kurz)
-        val k = mitte(mittel)
-        val b = mitte(lang)
+        val t = middleOf(kurz)
+        val k = middleOf(mittel)
+        val b = middleOf(lang)
         val a = hoch.indices.map { i -> val x = t[i]; val y = k[i]; if (x != null && y != null) (x + y) / 2 else null }
-        fun versetzt(r: List<Double?>): List<Double?> = hoch.indices.map { i -> if (i >= mittel) r[i - mittel] else null }
-        return Ichimoku(t, k, versetzt(a), versetzt(b))
+        fun shiftedSeries(r: List<Double?>): List<Double?> = hoch.indices.map { i -> if (i >= mittel) r[i - mittel] else null }
+        return Ichimoku(t, k, shiftedSeries(a), shiftedSeries(b))
     }
 
     // Parabolic SAR according to Wilder: a stop that follows the trend with growing step size and switches sides when broken.
@@ -362,7 +362,7 @@ object Indikatoren {
     // Stochastic: %K is the position of the close between low and high over n days, %D its average.
     data class Stochastik(val k: List<Double?>, val d: List<Double?>)
 
-    fun stochastik(hoch: List<Double>, tief: List<Double>, schluss: List<Double>, n: Int = 14, glaettung: Int = 3): Stochastik {
+    fun stochastics(hoch: List<Double>, tief: List<Double>, schluss: List<Double>, n: Int = 14, glaettung: Int = 3): Stochastik {
         val k = schluss.indices.map { i ->
             if (i < n - 1) null else {
                 val h = (i - n + 1..i).maxOf { hoch[it] }
@@ -536,6 +536,6 @@ object Indikatoren {
 
     // Places a daily series (day number to value) on the chart points, per point the value of the day or of the last
     // trading day before it. faktor adjusts for a different currency or conversion of the prices.
-    fun aufChart(candles: List<Candle>, tage: TreeMap<Long, Double>, faktor: Double = 1.0): List<Double?> =
+    fun alignToChart(candles: List<Candle>, tage: TreeMap<Long, Double>, faktor: Double = 1.0): List<Double?> =
         candles.map { c -> tage.floorEntry(Math.floorDiv(c.t, 86_400_000L))?.value?.times(faktor) }
 }

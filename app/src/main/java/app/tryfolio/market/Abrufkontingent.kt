@@ -109,27 +109,27 @@ class Abrufkontingent(private val datei: File?, private val uhr: () -> Long = Sy
     }
 
     // Whether a booking counts towards a limit: in the sliding window or on the same UTC calendar day.
-    private fun zaehlt(t: Long, jetzt: Long, g: Grenze): Boolean =
+    private fun countsMetric(t: Long, jetzt: Long, g: Grenze): Boolean =
         if (g.utcTag) Math.floorDiv(t, TAG) == Math.floorDiv(jetzt, TAG) else jetzt - t < g.fensterMs
 
     // Checks all limits and the minimum interval.
-    fun erlaubt(gruppe: String, menge: Long = 1): Boolean = synchronized(sperre) {
+    fun allowed(gruppe: String, menge: Long = 1): Boolean = synchronized(sperre) {
         val regel = REGELN[gruppe] ?: return true
         val jetzt = uhr()
         val l = buchungen[gruppe].orEmpty()
         if (regel.abstandMs > 0 && l.isNotEmpty() && jetzt - l.last().t < regel.abstandMs) return false
-        regel.grenzen.all { g -> l.filter { zaehlt(it.t, jetzt, g) }.sumOf { it.n } + menge <= g.menge }
+        regel.grenzen.all { g -> l.filter { countsMetric(it.t, jetzt, g) }.sumOf { it.n } + menge <= g.menge }
     }
 
     // Waiting time due to the minimum interval in milliseconds.
-    fun warten(gruppe: String): Long = synchronized(sperre) {
+    fun waitTimeFor(gruppe: String): Long = synchronized(sperre) {
         val regel = REGELN[gruppe] ?: return 0L
         val letzte = buchungen[gruppe]?.lastOrNull()?.t ?: return 0L
         (regel.abstandMs - (uhr() - letzte)).coerceAtLeast(0L)
     }
 
     // menge: fetches or characters.
-    fun buchen(gruppe: String, menge: Long = 1) {
+    fun bookEntry(gruppe: String, menge: Long = 1) {
         synchronized(sperre) {
             val jetzt = uhr()
             val l = buchungen.getOrPut(gruppe) { mutableListOf() }
@@ -138,24 +138,24 @@ class Abrufkontingent(private val datei: File?, private val uhr: () -> Long = Sy
             val laengstes = REGELN[gruppe]?.grenzen?.maxOfOrNull { if (it.utcTag) TAG else it.fensterMs } ?: TAG
             l.removeAll { jetzt - it.t >= laengstes }
         }
-        speichern()
+        persist()
     }
 
     // Used and allowed in the longest window of the rule, for the display.
-    fun stand(gruppe: String): Pair<Long, Long> = synchronized(sperre) {
+    fun stateOf(gruppe: String): Pair<Long, Long> = synchronized(sperre) {
         val regel = REGELN[gruppe] ?: return 0L to 0L
         val g = regel.grenzen.maxBy { if (it.utcTag) TAG else it.fensterMs }
         val jetzt = uhr()
-        buchungen[gruppe].orEmpty().filter { zaehlt(it.t, jetzt, g) }.sumOf { it.n } to g.menge
+        buchungen[gruppe].orEmpty().filter { countsMetric(it.t, jetzt, g) }.sumOf { it.n } to g.menge
     }
 
     // The provider reports its limit: fills up the longest window.
-    fun erschoepft(gruppe: String) {
-        val (verbraucht, erlaubt) = stand(gruppe)
-        if (erlaubt > verbraucht) buchen(gruppe, erlaubt - verbraucht)
+    fun markExhausted(gruppe: String) {
+        val (verbraucht, erlaubt) = stateOf(gruppe)
+        if (erlaubt > verbraucht) bookEntry(gruppe, erlaubt - verbraucht)
     }
 
-    private fun speichern() {
+    private fun persist() {
         val d = datei ?: return
         val kopie = synchronized(sperre) { buchungen.mapValues { it.value.toList() } }
         runCatching {

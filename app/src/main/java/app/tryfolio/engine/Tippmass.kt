@@ -6,7 +6,7 @@ object Tippmass {
     // button itself already has between edge and text; the area extends sideways by rand beyond the text,
     // even beyond the bounds of the button. Single-line buttons (up to einzeiligBis high) get an area between
     // minHoehe and maxHoehe, centred; taller (multi-line) ones are covered in full height.
-    fun textFlaeche(
+    fun textArea(
         breite: Float, hoehe: Float, innenLinks: Float, innenRechts: Float,
         rand: Float, minHoehe: Float, maxHoehe: Float, einzeiligBis: Float,
     ): FloatArray {
@@ -19,10 +19,10 @@ object Tippmass {
     }
 
     // Circle around the centre of an icon button, never larger than the button.
-    fun kreisRadius(breite: Float, hoehe: Float, hoechstens: Float): Float = minOf(breite / 2f, hoehe / 2f, hoechstens)
+    fun circleRadius(breite: Float, hoehe: Float, hoechstens: Float): Float = minOf(breite / 2f, hoehe / 2f, hoechstens)
 
     // Pressing takes precedence over focus and hover.
-    fun deckkraft(gedrueckt: Boolean, fokus: Boolean, schwebt: Boolean, beimDruecken: Float, beiFokus: Float, beimSchweben: Float): Float = when {
+    fun pressOpacity(gedrueckt: Boolean, fokus: Boolean, schwebt: Boolean, beimDruecken: Float, beiFokus: Float, beimSchweben: Float): Float = when {
         gedrueckt -> beimDruecken
         fokus && schwebt -> maxOf(beiFokus, beimSchweben)
         fokus -> beiFokus

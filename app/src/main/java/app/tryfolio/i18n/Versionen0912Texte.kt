@@ -14,10 +14,10 @@ internal object Versionen0912Texte {
 
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, *w).orEmpty()
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     // "vor 27 Tagen 1,92 $"; singular for one day
-    fun vor(tage: Long, wert: String): String = if (tage == 1L) t("vor.eins", wert) else t("vor.tage", tage.toString(), wert)
+    fun beforeThat(tage: Long, wert: String): String = if (tage == 1L) t("vor.eins", wert) else t("vor.tage", tage.toString(), wert)
 
     private val DE = mapOf(
         "vor.eins" to "vor 1 Tag {0}",

@@ -71,30 +71,30 @@ object Bewertungsmodelle090Paket4 {
         if (wert.isFinite() && wert > 0.0) Bewertungsmodelle085.Ergebnis(m, wert, a, true, null, nebenwert)
         else nicht(m, Bewertungsmodelle085.Grund.WERT_NEGATIV, a).copy(rawValue = wert.takeIf { it.isFinite() && !nebenwert }, nebenwert = nebenwert)
 
-    private fun letztes(e: Bewertungsmodelle.Eingabe): Qualitaet.Jahr? = Qualitaet.einheitBereinigt(e.jahre).maxByOrNull { it.ende }
+    private fun latestYear(e: Bewertungsmodelle.Eingabe): Qualitaet.Jahr? = Qualitaet.unitCorrected(e.jahre).maxByOrNull { it.ende }
 
-    private fun kgvMedian(e: Bewertungsmodelle.Eingabe): Pair<Double?, Bewertungsmodelle085.Grund> {
-        val k = Bewertungsmodelle.kgvHistorie(e)
+    private fun medianPe(e: Bewertungsmodelle.Eingabe): Pair<Double?, Bewertungsmodelle085.Grund> {
+        val k = Bewertungsmodelle.historicalPe(e)
         val med = k.annahmen.firstOrNull { it.art == Bewertungsmodelle.Art.KGV }?.wert?.takeIf { k.anwendbar && it > 0.0 }
         val grund = if (e.kursHistorie.isEmpty()) Bewertungsmodelle085.Grund.KEINE_KURSHISTORIE else Bewertungsmodelle085.Grund.ZU_WENIG_JAHRE
         return med to grund
     }
 
     // [0.90] Years the P/E median comes from (assumption JAHRE of the P/E model); null without a median
-    private fun kgvJahre(e: Bewertungsmodelle.Eingabe): Double? =
-        Bewertungsmodelle.kgvHistorie(e).annahmen.firstOrNull { it.art == Bewertungsmodelle.Art.JAHRE }?.wert
+    private fun peYears(e: Bewertungsmodelle.Eingabe): Double? =
+        Bewertungsmodelle.historicalPe(e).annahmen.firstOrNull { it.art == Bewertungsmodelle.Art.JAHRE }?.wert
 
     // Dividend per share of the last twelve months: the source's figure, otherwise price times yield; null without a dividend
-    private fun dividendeTtm(e: Bewertungsmodelle.Eingabe): Double? {
+    private fun dividendTtm(e: Bewertungsmodelle.Eingabe): Double? {
         e.dividendeJeAktie?.takeIf { it > 0.0 && it.isFinite() }?.let { return it }
         val k = e.kurs?.takeIf { it > 0.0 && it.isFinite() } ?: return null
         return (e.dividendenrendite.takeIf { it > 0.0 && it.isFinite() } ?: return null).let { k * it / 100.0 }
     }
 
     // Payout ratio as a fraction: the source's figure, otherwise dividend divided by earnings of the last annual report
-    private fun ausschuettung(e: Bewertungsmodelle.Eingabe): Double? {
+    private fun payoutShareFor(e: Bewertungsmodelle.Eingabe): Double? {
         if (e.ausschuettung.isFinite() && e.ausschuettung in 1.0..100.0) return e.ausschuettung / 100.0
-        val l = letztes(e) ?: return null
+        val l = latestYear(e) ?: return null
         val d = ok(l.dividenden)?.takeIf { it >= 0.0 } ?: return null
         val n = ok(l.nettogewinn)?.takeIf { it > 0.0 } ?: return null
         return (d / n).coerceIn(0.0, 1.0)
@@ -103,11 +103,11 @@ object Bewertungsmodelle090Paket4 {
     // Consecutive calendar years with at least one ex-date, counting back from the latest year. The current year counts if it already has an ex-date,
     // otherwise counting starts in the previous year. exTageMs: ex-dates in milliseconds.
     // Hand calculation: ex-dates in 2021, 2022, 2023, 2025, 2026, now 2026: 2026, 2025 counted, 2024 missing: 2 years.
-    fun jahreInFolge(exTageMs: List<Long>, jetztMs: Long): Int {
-        fun jahr(ms: Long) = LocalDate.ofEpochDay(Math.floorDiv(ms, 86_400_000L)).year
-        val jahre = exTageMs.map { jahr(it) }.toSet()
+    fun consecutiveYears(exTageMs: List<Long>, jetztMs: Long): Int {
+        fun yearFor(ms: Long) = LocalDate.ofEpochDay(Math.floorDiv(ms, 86_400_000L)).year
+        val jahre = exTageMs.map { yearFor(it) }.toSet()
         if (jahre.isEmpty()) return 0
-        val jetzt = jahr(jetztMs)
+        val jetzt = yearFor(jetztMs)
         var j = if (jetzt in jahre) jetzt else jetzt - 1
         var n = 0
         while (j in jahre) { n++; j-- }
@@ -117,8 +117,8 @@ object Bewertungsmodelle090Paket4 {
     // ---------------------------------------------------------------- Models in the range and secondary values
 
     // All models of this package in display order
-    fun modelle(e: Bewertungsmodelle.Eingabe): List<Bewertungsmodelle085.Ergebnis> = listOf(
-        forwardKgv(e), totalPayout(e), weiss(e), nnwc(e), normalisierterGewinn(e), zehnCap(e), paybackZeit(e), laoTang(e), stickerPreis(e), prRatio(e),
+    fun modelsOf(e: Bewertungsmodelle.Eingabe): List<Bewertungsmodelle085.Ergebnis> = listOf(
+        forwardPeModel(e), totalPayout(e), weissModel(e), nnwc(e), normalizedEarnings(e), tenCap(e), paybackTime(e), laoTang(e), stickerPrice(e), prRatio(e),
     )
 
     // Forward P/E (Liu, Nissim and Thomas, Journal of Accounting Research 40(1), 2002: multiples on expected earnings value more accurately
@@ -133,15 +133,15 @@ object Bewertungsmodelle090Paket4 {
     // model repeated the P/E model of the history and voted twice.
     // Expected earnings are price divided by the source's forward P/E (so the currency matches the price).
     // Hand calculation: price 100, forward P/E 20 equals earnings 5, median P/E 15, usual growth 10 %: 15 divided by 1.10 equals 13.64, value 68.18.
-    fun forwardKgv(e: Bewertungsmodelle.Eingabe): Bewertungsmodelle085.Ergebnis {
+    fun forwardPeModel(e: Bewertungsmodelle.Eingabe): Bewertungsmodelle085.Ergebnis {
         val m = Bewertungsmodelle085.Modell.FORWARD_KGV
-        if (!Bewertungsrouter.passt(e, m)) return nicht(m, Bewertungsmodelle085.Grund.UNPASSENDE_GATTUNG)
+        if (!Bewertungsrouter.fitsTo(e, m)) return nicht(m, Bewertungsmodelle085.Grund.UNPASSENDE_GATTUNG)
         val kurs = e.kurs?.takeIf { it > 0.0 && it.isFinite() } ?: return nicht(m, Bewertungsmodelle085.Grund.KEINE_DATEN)
         val fkgv = e.kgvErwartet?.takeIf { it > 0.0 && it.isFinite() } ?: return nicht(m, Bewertungsmodelle085.Grund.KEIN_ERWARTETER_GEWINN)
-        val (med, grund) = kgvMedian(e)
+        val (med, grund) = medianPe(e)
         if (med == null) return nicht(m, grund)
         val eps = kurs / fkgv
-        val usual = (Bewertungsmodelle.medianWachstum(e.jahre) ?: Bewertungsmodelle.wachstum(e) ?: 0.0).coerceIn(0.0, Bewertungsmodelle.WACHSTUM_MAX)
+        val usual = (Bewertungsmodelle.medianGrowth(e.jahre) ?: Bewertungsmodelle.growthOf(e) ?: 0.0).coerceIn(0.0, Bewertungsmodelle.WACHSTUM_MAX)
         val angemessen = med / (1.0 + usual / 100.0)
         return mit(
             m, eps * angemessen,
@@ -150,7 +150,7 @@ object Bewertungsmodelle090Paket4 {
                 Bewertungsmodelle085.Annahme(Bewertungsmodelle085.Art.KGV, angemessen, true),
                 Bewertungsmodelle085.Annahme(Bewertungsmodelle085.Art.KGV_ERWARTET, fkgv),
                 Bewertungsmodelle085.Annahme(Bewertungsmodelle085.Art.USUAL_GROWTH, usual),
-            ) + listOfNotNull(kgvJahre(e)?.let { Bewertungsmodelle085.Annahme(Bewertungsmodelle085.Art.JAHRE, it, true) }),
+            ) + listOfNotNull(peYears(e)?.let { Bewertungsmodelle085.Annahme(Bewertungsmodelle085.Art.JAHRE, it, true) }),
         )
     }
 
@@ -163,25 +163,25 @@ object Bewertungsmodelle090Paket4 {
     // Hand calculation: dividend 1.0, net buyback 2.0 per share, cost 9 %, g 2 %: 3.0 times 1.02 divided by 0.07 equals 43.71.
     fun totalPayout(e: Bewertungsmodelle.Eingabe): Bewertungsmodelle085.Ergebnis {
         val m = Bewertungsmodelle085.Modell.TOTAL_PAYOUT
-        if (!Bewertungsrouter.passt(e, m)) return nicht(m, Bewertungsmodelle085.Grund.UNPASSENDE_GATTUNG)
-        val a = Bewertungsmodelle.aktienZahl(e) ?: return nicht(m, Bewertungsmodelle085.Grund.KEINE_DATEN)
-        val jahre = Qualitaet.einheitBereinigt(e.jahre).sortedBy { it.ende }
+        if (!Bewertungsrouter.fitsTo(e, m)) return nicht(m, Bewertungsmodelle085.Grund.UNPASSENDE_GATTUNG)
+        val a = Bewertungsmodelle.shareCount(e) ?: return nicht(m, Bewertungsmodelle085.Grund.KEINE_DATEN)
+        val jahre = Qualitaet.unitCorrected(e.jahre).sortedBy { it.ende }
         val netto = jahre.takeLast(TP_JAHRE).mapNotNull { ok(it.nettoRueckkauf) }
         if (netto.size < TP_JAHRE_MIN) return nicht(m, Bewertungsmodelle085.Grund.KEINE_DATEN)
         val rueck = netto.average() / a
         if (!(rueck > 0.0)) return nicht(m, Bewertungsmodelle085.Grund.KEINE_RUECKKAEUFE)
-        val div = dividendeTtm(e) ?: 0.0
+        val div = dividendTtm(e) ?: 0.0
         val gewinne = jahre.takeLast(Bewertungsmodelle.GORDON_GEWINNJAHRE).mapNotNull { ok(it.nettogewinn) }
         if (e.gattung != Bewertungsmodelle.Gattung.REIT && (gewinne.isEmpty() || gewinne.any { it <= 0.0 })) return nicht(m, Bewertungsmodelle085.Grund.DIVIDENDE_INSTABIL)
         val gesamt = div + rueck
-        val eps = Bewertungsmodelle.gewinnJeAktie(e)
+        val eps = Bewertungsmodelle.earningsPerShare(e)
         if (eps != null) {
             val quote = gesamt / eps * 100.0
             if (quote < TP_QUOTE_MIN || quote > TP_QUOTE_MAX) return nicht(m, Bewertungsmodelle085.Grund.AUSSCHUETTUNG_AUSSERHALB)
         }
-        val satz = Kapitalkosten.satz(e)
+        val satz = Kapitalkosten.sentenceOrRate(e)
         val r = satz.eigenkapital
-        val g = (Bewertungsmodelle.wachstum(e) ?: 0.0).coerceIn(0.0, minOf(Bewertungsmodelle.GORDON_WACHSTUM_MAX, r - Bewertungsmodelle.GORDON_ABSTAND_MIN))
+        val g = (Bewertungsmodelle.growthOf(e) ?: 0.0).coerceIn(0.0, minOf(Bewertungsmodelle.GORDON_WACHSTUM_MAX, r - Bewertungsmodelle.GORDON_ABSTAND_MIN))
         val wert = gesamt * (1.0 + g / 100.0) / ((r - g) / 100.0)
         return mit(
             m, wert,
@@ -190,7 +190,7 @@ object Bewertungsmodelle090Paket4 {
                 Bewertungsmodelle085.Annahme(Bewertungsmodelle085.Art.RUECKKAUF_JE_AKTIE, rueck, true),
                 Bewertungsmodelle085.Annahme(Bewertungsmodelle085.Art.WACHSTUM_LANG, g),
                 Bewertungsmodelle085.Annahme(Bewertungsmodelle085.Art.DISKONTSATZ, r),
-            ) + Bewertungsmodelle085.satzAnnahmen(satz),
+            ) + Bewertungsmodelle085.rateAssumptions(satz),
             nebenwert = !(rueck > div),
         )
     }
@@ -202,14 +202,14 @@ object Bewertungsmodelle090Paket4 {
     // Only with at least five consecutive calendar years with dividend and a payout below 80 %. For the rule there is no independent
     // single-stock evidence (fact check 15.12.2026, note 07 no. 8; market level: Fama and French 1988): secondary value.
     // Hand calculation: dividend 3.0, mean yield 3 %: 3.0 divided by 0.03 equals 100.
-    fun weiss(e: Bewertungsmodelle.Eingabe): Bewertungsmodelle085.Ergebnis {
+    fun weissModel(e: Bewertungsmodelle.Eingabe): Bewertungsmodelle085.Ergebnis {
         val m = Bewertungsmodelle085.Modell.WEISS
-        if (!Bewertungsrouter.passt(e, m)) return nicht(m, Bewertungsmodelle085.Grund.UNPASSENDE_GATTUNG)
-        val d = dividendeTtm(e) ?: return nicht(m, Bewertungsmodelle085.Grund.KEINE_DIVIDENDE)
+        if (!Bewertungsrouter.fitsTo(e, m)) return nicht(m, Bewertungsmodelle085.Grund.UNPASSENDE_GATTUNG)
+        val d = dividendTtm(e) ?: return nicht(m, Bewertungsmodelle085.Grund.KEINE_DIVIDENDE)
         val y5 = e.dividendenrendite5J.takeIf { it > 0.0 && it.isFinite() } ?: return nicht(m, Bewertungsmodelle085.Grund.DIVIDENDE_INSTABIL)
         val jahre = e.dividendenJahre ?: return nicht(m, Bewertungsmodelle085.Grund.KEINE_DATEN)
         if (jahre < WEISS_JAHRE_MIN) return nicht(m, Bewertungsmodelle085.Grund.DIVIDENDE_INSTABIL)
-        val q = ausschuettung(e)?.times(100.0) ?: return nicht(m, Bewertungsmodelle085.Grund.KEINE_DATEN)
+        val q = payoutShareFor(e)?.times(100.0) ?: return nicht(m, Bewertungsmodelle085.Grund.KEINE_DATEN)
         if (q >= WEISS_AUSSCHUETTUNG_MAX) return nicht(m, Bewertungsmodelle085.Grund.AUSSCHUETTUNG_AUSSERHALB)
         return mit(
             m, d / (y5 / 100.0),
@@ -232,9 +232,9 @@ object Bewertungsmodelle090Paket4 {
     // Hand calculation: cash 100, receivables 200 (150), inventories 100 (50), liabilities 250: 50 in total, with 10 shares 5.
     fun nnwc(e: Bewertungsmodelle.Eingabe): Bewertungsmodelle085.Ergebnis {
         val m = Bewertungsmodelle085.Modell.NNWC
-        if (!Bewertungsrouter.passt(e, m)) return nicht(m, Bewertungsmodelle085.Grund.UNPASSENDE_GATTUNG)
-        val a = Bewertungsmodelle.aktienZahl(e) ?: return nicht(m, Bewertungsmodelle085.Grund.KEINE_DATEN)
-        val l = letztes(e) ?: return nicht(m, Bewertungsmodelle085.Grund.KEINE_DATEN)
+        if (!Bewertungsrouter.fitsTo(e, m)) return nicht(m, Bewertungsmodelle085.Grund.UNPASSENDE_GATTUNG)
+        val a = Bewertungsmodelle.shareCount(e) ?: return nicht(m, Bewertungsmodelle085.Grund.KEINE_DATEN)
+        val l = latestYear(e) ?: return nicht(m, Bewertungsmodelle085.Grund.KEINE_DATEN)
         val kasse = ok(l.kasse)?.takeIf { it >= 0.0 } ?: return nicht(m, Bewertungsmodelle085.Grund.KEINE_DATEN)
         val ford = ok(l.forderungen)?.takeIf { it >= 0.0 } ?: return nicht(m, Bewertungsmodelle085.Grund.KEINE_DATEN)
         val vor = ok(l.vorraete)?.takeIf { it >= 0.0 } ?: 0.0
@@ -248,7 +248,7 @@ object Bewertungsmodelle090Paket4 {
 
     // Reference dates of the net margin: from the SEC series (EPS times shares divided by revenue per date, about one year apart, latest first)
     // or from the annual reports (net earnings divided by revenue). At least NORM_JAHRE_MIN dates, otherwise null.
-    fun nettomargen(e: Bewertungsmodelle.Eingabe): List<Double>? {
+    fun netMargins(e: Bewertungsmodelle.Eingabe): List<Double>? {
         if (e.ebitdaBasenSec) {
             val basen = e.ebitdaBasen.sortedByDescending { it.tag }
             val gewaehlt = ArrayList<Historie078.Basis>()
@@ -263,7 +263,7 @@ object Bewertungsmodelle090Paket4 {
             }
             if (marge.size >= NORM_JAHRE_MIN) return marge
         }
-        val marge = Qualitaet.einheitBereinigt(e.jahre).mapNotNull { j ->
+        val marge = Qualitaet.unitCorrected(e.jahre).mapNotNull { j ->
             val n = ok(j.nettogewinn) ?: return@mapNotNull null
             val u = ok(j.umsatz)?.takeIf { it > 0.0 } ?: return@mapNotNull null
             (n / u * 100.0).takeIf { it.isFinite() }
@@ -278,16 +278,16 @@ object Bewertungsmodelle090Paket4 {
     // Counts for cyclicals: P/E models on today's earnings call them cheap at the peak and dear in the trough, this model is the counterweight.
     // Hand calculation: margins 2, 4, 6, 8, 10, 12, 14 percent (median 8), revenue 1000 with 100 shares (10 per share), median P/E 12: 10 times
     // 0.08 times 12 equals 9.6.
-    fun normalisierterGewinn(e: Bewertungsmodelle.Eingabe): Bewertungsmodelle085.Ergebnis {
+    fun normalizedEarnings(e: Bewertungsmodelle.Eingabe): Bewertungsmodelle085.Ergebnis {
         val m = Bewertungsmodelle085.Modell.NORMALISIERTER_GEWINN
-        if (!Bewertungsrouter.passt(e, m)) return nicht(m, Bewertungsmodelle085.Grund.UNPASSENDE_GATTUNG)
-        val a = Bewertungsmodelle.aktienZahl(e) ?: return nicht(m, Bewertungsmodelle085.Grund.KEINE_DATEN)
-        val margen = nettomargen(e) ?: return nicht(m, Bewertungsmodelle085.Grund.ZU_WENIG_JAHRE_SIEBEN)
+        if (!Bewertungsrouter.fitsTo(e, m)) return nicht(m, Bewertungsmodelle085.Grund.UNPASSENDE_GATTUNG)
+        val a = Bewertungsmodelle.shareCount(e) ?: return nicht(m, Bewertungsmodelle085.Grund.KEINE_DATEN)
+        val margen = netMargins(e) ?: return nicht(m, Bewertungsmodelle085.Grund.ZU_WENIG_JAHRE_SIEBEN)
         val med = Bewertungsmodelle.median(margen) ?: return nicht(m, Bewertungsmodelle085.Grund.ZU_WENIG_JAHRE_SIEBEN)
         if (!(med > 0.0)) return nicht(m, Bewertungsmodelle085.Grund.WERT_NEGATIV)
-        val l = letztes(e) ?: return nicht(m, Bewertungsmodelle085.Grund.KEINE_DATEN)
+        val l = latestYear(e) ?: return nicht(m, Bewertungsmodelle085.Grund.KEINE_DATEN)
         val umsatz = e.umsatzTtm?.takeIf { it > 0.0 && it.isFinite() } ?: ok(l.umsatz)?.takeIf { it > 0.0 } ?: return nicht(m, Bewertungsmodelle085.Grund.KEINE_DATEN)
-        val (kgv, grund) = kgvMedian(e)
+        val (kgv, grund) = medianPe(e)
         if (kgv == null) return nicht(m, grund)
         val eps = umsatz / a * med / 100.0
         return mit(
@@ -307,11 +307,11 @@ object Bewertungsmodelle090Paket4 {
     // total capex).
     // Convention without return evidence: secondary value.
     // Hand calculation: owner earnings 500 with 100 shares: 500 divided by 0.10 equals 5000, per share 50.
-    fun zehnCap(e: Bewertungsmodelle.Eingabe): Bewertungsmodelle085.Ergebnis {
+    fun tenCap(e: Bewertungsmodelle.Eingabe): Bewertungsmodelle085.Ergebnis {
         val m = Bewertungsmodelle085.Modell.ZEHN_CAP
-        if (!Bewertungsrouter.passt(e, m)) return nicht(m, Bewertungsmodelle085.Grund.UNPASSENDE_GATTUNG)
-        val a = Bewertungsmodelle.aktienZahl(e) ?: return nicht(m, Bewertungsmodelle085.Grund.KEINE_DATEN)
-        val oe = Kapitalkennzahlen.ownerEarnings(Qualitaet.einheitBereinigt(e.jahre)) ?: return nicht(m, Bewertungsmodelle085.Grund.KEINE_DATEN)
+        if (!Bewertungsrouter.fitsTo(e, m)) return nicht(m, Bewertungsmodelle085.Grund.UNPASSENDE_GATTUNG)
+        val a = Bewertungsmodelle.shareCount(e) ?: return nicht(m, Bewertungsmodelle085.Grund.KEINE_DATEN)
+        val oe = Kapitalkennzahlen.ownerEarnings(Qualitaet.unitCorrected(e.jahre)) ?: return nicht(m, Bewertungsmodelle085.Grund.KEINE_DATEN)
         val je = oe / a
         return mit(
             m, je / (ZEHN_CAP_RENDITE / 100.0),
@@ -324,10 +324,10 @@ object Bewertungsmodelle090Paket4 {
     }
 
     // Free cash flow per share of the latest year (last twelve months before the report), per the switch without stock-based compensation
-    private fun fcfJeAktie(e: Bewertungsmodelle.Eingabe, a: Double): Pair<Double, Double?>? {
-        val l = letztes(e) ?: return null
-        val roh = ok(l.freierCashflowLaufend) ?: ok(l.freierCashflow) ?: ok(Kapitalkennzahlen.freierCashflow(l)) ?: return null
-        val abz = Aktienverguetung.abzug(l, Aktienverguetung.abziehen(e.jahre, e.sbcModus))
+    private fun fcfPerShare(e: Bewertungsmodelle.Eingabe, a: Double): Pair<Double, Double?>? {
+        val l = latestYear(e) ?: return null
+        val roh = ok(l.freierCashflowLaufend) ?: ok(l.freierCashflow) ?: ok(Kapitalkennzahlen.unleveredCashFlow(l)) ?: return null
+        val abz = Aktienverguetung.sbcDeduction(l, Aktienverguetung.shouldDeductSbc(e.jahre, e.sbcModus))
         val netto = roh - abz
         return netto / a to (if (abz > 0.0 && roh > 0.0) abz / roh * 100.0 else null)
     }
@@ -336,13 +336,13 @@ object Bewertungsmodelle090Paket4 {
     //   price at which the sum of the free cash flows of the next eight years, projected with past earnings growth (0 to 15 %), equals the
     //   purchase price: FCF per share times the sum of (1 plus g) to the power t for t equals 1 to 8. Eight years are the upper end of Town's range.
     // Hand calculation: FCF 10 per share, g equals 10 %: 10 times (1.1 plus 1.1^2 through 1.1^8) equals 125.80. With g equal to 0 it is 80.
-    fun paybackZeit(e: Bewertungsmodelle.Eingabe): Bewertungsmodelle085.Ergebnis {
+    fun paybackTime(e: Bewertungsmodelle.Eingabe): Bewertungsmodelle085.Ergebnis {
         val m = Bewertungsmodelle085.Modell.PAYBACK_ZEIT
-        if (!Bewertungsrouter.passt(e, m)) return nicht(m, Bewertungsmodelle085.Grund.UNPASSENDE_GATTUNG)
-        val a = Bewertungsmodelle.aktienZahl(e) ?: return nicht(m, Bewertungsmodelle085.Grund.KEINE_DATEN)
-        val (fcf, sbc) = fcfJeAktie(e, a) ?: return nicht(m, Bewertungsmodelle085.Grund.KEINE_DATEN)
+        if (!Bewertungsrouter.fitsTo(e, m)) return nicht(m, Bewertungsmodelle085.Grund.UNPASSENDE_GATTUNG)
+        val a = Bewertungsmodelle.shareCount(e) ?: return nicht(m, Bewertungsmodelle085.Grund.KEINE_DATEN)
+        val (fcf, sbc) = fcfPerShare(e, a) ?: return nicht(m, Bewertungsmodelle085.Grund.KEINE_DATEN)
         if (!(fcf > 0.0)) return nicht(m, Bewertungsmodelle085.Grund.KEIN_CASHFLOW)
-        val g = Bewertungsmodelle.wachstum(e) ?: return nicht(m, Bewertungsmodelle085.Grund.KEINE_DATEN)
+        val g = Bewertungsmodelle.growthOf(e) ?: return nicht(m, Bewertungsmodelle085.Grund.KEINE_DATEN)
         val summe = (1..PAYBACK_JAHRE).sumOf { (1.0 + g / 100.0).pow(it) }
         return mit(
             m, fcf * summe,
@@ -364,19 +364,19 @@ object Bewertungsmodelle090Paket4 {
     // earnings 10: limit 500).
     fun laoTang(e: Bewertungsmodelle.Eingabe): Bewertungsmodelle085.Ergebnis {
         val m = Bewertungsmodelle085.Modell.LAO_TANG
-        if (!Bewertungsrouter.passt(e, m)) return nicht(m, Bewertungsmodelle085.Grund.UNPASSENDE_GATTUNG)
-        val a = Bewertungsmodelle.aktienZahl(e) ?: return nicht(m, Bewertungsmodelle085.Grund.KEINE_DATEN)
-        val (fcf0, sbc) = fcfJeAktie(e, a) ?: return nicht(m, Bewertungsmodelle085.Grund.KEINE_DATEN)
+        if (!Bewertungsrouter.fitsTo(e, m)) return nicht(m, Bewertungsmodelle085.Grund.UNPASSENDE_GATTUNG)
+        val a = Bewertungsmodelle.shareCount(e) ?: return nicht(m, Bewertungsmodelle085.Grund.KEINE_DATEN)
+        val (fcf0, sbc) = fcfPerShare(e, a) ?: return nicht(m, Bewertungsmodelle085.Grund.KEINE_DATEN)
         if (!(fcf0 > 0.0)) return nicht(m, Bewertungsmodelle085.Grund.KEIN_CASHFLOW)
-        val g = Bewertungsmodelle.wachstum(e) ?: return nicht(m, Bewertungsmodelle085.Grund.KEINE_DATEN)
-        val satz = Kapitalkosten.satz(e)
+        val g = Bewertungsmodelle.growthOf(e) ?: return nicht(m, Bewertungsmodelle085.Grund.KEINE_DATEN)
+        val satz = Kapitalkosten.sentenceOrRate(e)
         val zins = maxOf(satz.zins, LAO_ZINS_MIN)
-        val l = letztes(e)
+        val l = latestYear(e)
         val schuldenAnteil = l?.let { x -> ok(x.gesamtschulden)?.let { s -> ok(x.bilanzsumme)?.takeIf { it > 0.0 }?.let { b -> s / b } } }
         val hoch = schuldenAnteil != null && schuldenAnteil > LAO_SCHULDEN_HOCH
         val fcf3 = fcf0 * (1.0 + g / 100.0).pow(LAO_JAHRE)
         val ziel = fcf3 / (zins / 100.0) * (if (hoch) LAO_ABSCHLAG_SCHULDEN else 1.0)
-        val eps = Bewertungsmodelle.gewinnJeAktie(e)
+        val eps = Bewertungsmodelle.earningsPerShare(e)
         // [0.90] The sell limit is never below the buy limit (Nestle: 166 versus 190)
         val verkauf = maxOf(minOf(LAO_VERKAUF * ziel, eps?.let { LAO_VERKAUF_KGV * it } ?: Double.MAX_VALUE), ziel * LAO_KAUF)
         return mit(
@@ -401,16 +401,16 @@ object Bewertungsmodelle090Paket4 {
     // Hand calculation: earnings 2, g 10 %, mean P/E 25: future P/E min(20, 25) equals 20, earnings in ten years 2 times 1.1^10 equals 5.187,
     // times 20 equals
     // 103.75, divided by 1.15^10 (4.0456) equals 25.65; buy limit 12.82.
-    fun stickerPreis(e: Bewertungsmodelle.Eingabe): Bewertungsmodelle085.Ergebnis {
+    fun stickerPrice(e: Bewertungsmodelle.Eingabe): Bewertungsmodelle085.Ergebnis {
         val m = Bewertungsmodelle085.Modell.STICKER_PREIS
-        if (!Bewertungsrouter.passt(e, m)) return nicht(m, Bewertungsmodelle085.Grund.UNPASSENDE_GATTUNG)
-        val eps = Bewertungsmodelle.gewinnJeAktie(e) ?: return nicht(m, Bewertungsmodelle085.Grund.KEINE_DATEN)
-        val jahre = Qualitaet.einheitBereinigt(e.jahre).sortedBy { it.ende }
-        val ekWachstum = Bewertungsmodelle085.cagrDatiert(jahre.mapNotNull { j -> ok(j.eigenkapitalStamm)?.let { j.ende to it } }) ?: return nicht(m, Bewertungsmodelle085.Grund.KEIN_WACHSTUM)
-        val epsWachstum = e.wachstumErwartet?.takeIf { it.isFinite() } ?: Bewertungsmodelle.wachstum(e) ?: return nicht(m, Bewertungsmodelle085.Grund.KEIN_WACHSTUM)
+        if (!Bewertungsrouter.fitsTo(e, m)) return nicht(m, Bewertungsmodelle085.Grund.UNPASSENDE_GATTUNG)
+        val eps = Bewertungsmodelle.earningsPerShare(e) ?: return nicht(m, Bewertungsmodelle085.Grund.KEINE_DATEN)
+        val jahre = Qualitaet.unitCorrected(e.jahre).sortedBy { it.ende }
+        val ekWachstum = Bewertungsmodelle085.datedCagr(jahre.mapNotNull { j -> ok(j.eigenkapitalStamm)?.let { j.ende to it } }) ?: return nicht(m, Bewertungsmodelle085.Grund.KEIN_WACHSTUM)
+        val epsWachstum = e.wachstumErwartet?.takeIf { it.isFinite() } ?: Bewertungsmodelle.growthOf(e) ?: return nicht(m, Bewertungsmodelle085.Grund.KEIN_WACHSTUM)
         val g = minOf(ekWachstum, epsWachstum).coerceAtMost(STICKER_WACHSTUM_MAX)
         if (!(g > 0.0)) return nicht(m, Bewertungsmodelle085.Grund.KEIN_WACHSTUM)
-        val (kgv, grund) = kgvMedian(e)
+        val (kgv, grund) = medianPe(e)
         if (kgv == null) return nicht(m, grund)
         val zukunft = minOf(2.0 * g, kgv)
         val preis = eps * (1.0 + g / 100.0).pow(STICKER_JAHRE) * zukunft / (1.0 + STICKER_RENDITE / 100.0).pow(STICKER_JAHRE)
@@ -429,7 +429,7 @@ object Bewertungsmodelle090Paket4 {
     }
 
     // N of the PR ratio (Ding Ning): 1 from 50 % payout, 2 down to 25 %, in between 0.5 divided by the payout (fraction)
-    fun prFaktorN(ausschuettung: Double): Double = when {
+    fun prFactorN(ausschuettung: Double): Double = when {
         ausschuettung >= 0.5 -> 1.0
         ausschuettung <= 0.25 -> 2.0
         else -> 0.5 / ausschuettung
@@ -445,15 +445,15 @@ object Bewertungsmodelle090Paket4 {
     // 1.25 and the value 80.
     fun prRatio(e: Bewertungsmodelle.Eingabe): Bewertungsmodelle085.Ergebnis {
         val m = Bewertungsmodelle085.Modell.PR_RATIO
-        if (!Bewertungsrouter.passt(e, m)) return nicht(m, Bewertungsmodelle085.Grund.UNPASSENDE_GATTUNG)
+        if (!Bewertungsrouter.fitsTo(e, m)) return nicht(m, Bewertungsmodelle085.Grund.UNPASSENDE_GATTUNG)
         if (!(e.dividendenrendite > 0.0) || !(e.dividendenrendite5J > 0.0)) return nicht(m, Bewertungsmodelle085.Grund.DIVIDENDE_INSTABIL)
-        val eps = Bewertungsmodelle.gewinnJeAktie(e) ?: return nicht(m, Bewertungsmodelle085.Grund.KEINE_DATEN)
-        val roe = Bewertungsmodelle.ekRenditeMittel(e)?.takeIf { it > 0.0 } ?: return nicht(m, Bewertungsmodelle085.Grund.KEINE_DATEN)
-        val q = ausschuettung(e) ?: return nicht(m, Bewertungsmodelle085.Grund.KEINE_DATEN)
+        val eps = Bewertungsmodelle.earningsPerShare(e) ?: return nicht(m, Bewertungsmodelle085.Grund.KEINE_DATEN)
+        val roe = Bewertungsmodelle.averageRoe(e)?.takeIf { it > 0.0 } ?: return nicht(m, Bewertungsmodelle085.Grund.KEINE_DATEN)
+        val q = payoutShareFor(e) ?: return nicht(m, Bewertungsmodelle085.Grund.KEINE_DATEN)
         if (!(q > 0.0) || q * 100.0 > Bewertungsmodelle.GORDON_AUSSCHUETTUNG_MAX) return nicht(m, Bewertungsmodelle085.Grund.AUSSCHUETTUNG_AUSSERHALB)
-        val gewinne = Qualitaet.einheitBereinigt(e.jahre).sortedBy { it.ende }.takeLast(Bewertungsmodelle.GORDON_GEWINNJAHRE).mapNotNull { ok(it.nettogewinn) }
+        val gewinne = Qualitaet.unitCorrected(e.jahre).sortedBy { it.ende }.takeLast(Bewertungsmodelle.GORDON_GEWINNJAHRE).mapNotNull { ok(it.nettogewinn) }
         if (gewinne.isEmpty() || gewinne.any { it <= 0.0 }) return nicht(m, Bewertungsmodelle085.Grund.DIVIDENDE_INSTABIL)
-        val n = prFaktorN(q)
+        val n = prFactorN(q)
         return mit(
             m, eps * 100.0 * (roe / 100.0) / n,
             listOf(
@@ -475,13 +475,13 @@ object Bewertungsmodelle090Paket4 {
     // analysten: the growth comes from the analysts for next year, otherwise from the history.
     class ErwarteteRendite(val rendite: Double, val wachstum: Double, val exitKgv: Double, val jahre: Int, val analysten: Boolean)
 
-    fun erwarteteRendite(e: Bewertungsmodelle.Eingabe): ErwarteteRendite? {
-        if (!Bewertungsrouter.zeigtRendite(e)) return null
+    fun expectedReturn(e: Bewertungsmodelle.Eingabe): ErwarteteRendite? {
+        if (!Bewertungsrouter.showsExpectedReturn(e)) return null
         val kurs = e.kurs?.takeIf { it > 0.0 && it.isFinite() } ?: return null
-        val eps = Bewertungsmodelle.gewinnJeAktie(e) ?: return null
+        val eps = Bewertungsmodelle.earningsPerShare(e) ?: return null
         val analysten = e.wachstumErwartet?.takeIf { it.isFinite() }
-        val g = (analysten ?: Bewertungsmodelle.wachstum(e) ?: return null).coerceIn(0.0, Bewertungsmodelle.WACHSTUM_MAX)
-        val (kgv, _) = kgvMedian(e)
+        val g = (analysten ?: Bewertungsmodelle.growthOf(e) ?: return null).coerceIn(0.0, Bewertungsmodelle.WACHSTUM_MAX)
+        val (kgv, _) = medianPe(e)
         // [0.90] The P/E at sale is at most today's P/E: the return to an old median (NVIDIA 45.6 versus 13.3 today) gave 47.8 % a year from re-rating alone
         val exit = (kgv ?: return null).let { med -> e.kgv?.takeIf { it > 0.0 && it.isFinite() }?.let { minOf(med, it) } ?: med }
         val fv = Analysis.fairValue(eps, kurs, g, RENDITE_JAHRE, exit, 0.0, e.dividendenrendite) ?: return null
@@ -500,7 +500,7 @@ object Bewertungsmodelle090Paket4 {
     class RuleOfX(val punktzahl: Double, val wachstum: Double, val marge: Double, val multiplikator: Double)
 
     fun ruleOfX(e: Bewertungsmodelle.Eingabe): RuleOfX? {
-        if (!Bewertungsrouter.zeigtRuleOfX(e)) return null
+        if (!Bewertungsrouter.showsRuleOfX(e)) return null
         val r = Bewertungsmodelle085.ruleOf40(e) ?: return null
         if (!r.ausFcf) return null
         val p = r.umsatzWachstum * RULE_X_MULTIPLIKATOR + r.marge
@@ -518,10 +518,10 @@ object Bewertungsmodelle090Paket4 {
     class Franchise(val epv: Double, val arv: Double, val franchise: Double)
 
     fun franchise(e: Bewertungsmodelle.Eingabe): Franchise? {
-        if (!Bewertungsrouter.zeigtFranchise(e)) return null
-        val epv = Bewertungsmodelle.ertragswert(e).takeIf { it.anwendbar }?.wertJeAktie?.takeIf { it > 0.0 } ?: return null
-        val a = Bewertungsmodelle.aktienZahl(e) ?: return null
-        val arv = letztes(e)?.let { ok(it.sachBuchwert)?.takeIf { v -> v > 0.0 }?.let { v -> v / a } } ?: Bewertungsmodelle.buchwert(e)?.takeIf { it > 0.0 } ?: return null
+        if (!Bewertungsrouter.showsFranchise(e)) return null
+        val epv = Bewertungsmodelle.earningsPowerValue(e).takeIf { it.anwendbar }?.wertJeAktie?.takeIf { it > 0.0 } ?: return null
+        val a = Bewertungsmodelle.shareCount(e) ?: return null
+        val arv = latestYear(e)?.let { ok(it.sachBuchwert)?.takeIf { v -> v > 0.0 }?.let { v -> v / a } } ?: Bewertungsmodelle.bookValue(e)?.takeIf { it > 0.0 } ?: return null
         return Franchise(epv, arv, epv - arv)
     }
 }

@@ -25,7 +25,7 @@ object Wiederanlage {
     }
 
     // Price at or before t (reihe ascending), null before that.
-    internal fun kursAm(reihe: List<Pair<Long, Double>>, t: Long): Double? {
+    internal fun priceOnDay(reihe: List<Pair<Long, Double>>, t: Long): Double? {
         var lo = 0
         var hi = reihe.size - 1
         var r = -1
@@ -40,7 +40,7 @@ object Wiederanlage {
 
     // gehalten: position keys in the portfolio. kurse: daily closing prices (time, euros) per symbol, ascending. jetzt: today's
     // price per symbol. schritte: points of the history between the first dividend and today.
-    fun rechnen(
+    fun calculateIt(
         txs: List<Transaction>, gehalten: Set<String>, kurse: Map<String, List<Pair<Long, Double>>>, jetzt: Map<String, Double>,
         heute: Long, schritte: Int = 24,
     ): Ergebnis? {
@@ -60,7 +60,7 @@ object Wiederanlage {
         val erste = je.values.minOf { l -> l.first().ts }
 
         // State at time t: value of the additional shares at the price of t and sum of the dividends up to t
-        fun stand(t: Long, preis: (String) -> Double?): Pair<Double, Double>? {
+        fun stateOf(t: Long, preis: (String) -> Double?): Pair<Double, Double>? {
             var mit = 0.0
             var ohne = 0.0
             for ((key, l) in je) {
@@ -69,7 +69,7 @@ object Wiederanlage {
                 for (e in l) {
                     if (e.ts > t) break
                     val netto = e.netto + extra * (e.netto / e.stueck)
-                    val p = kursAm(reihe, e.ts) ?: continue
+                    val p = priceOnDay(reihe, e.ts) ?: continue
                     extra += netto / p
                     ohne += e.netto
                 }
@@ -79,12 +79,12 @@ object Wiederanlage {
             return mit to ohne
         }
 
-        val ende = stand(heute) { jetzt[it] } ?: return null
+        val ende = stateOf(heute) { jetzt[it] } ?: return null
         val punkte = ArrayList<Pair<Long, Double>>()
         val n = schritte.coerceAtLeast(2)
         for (i in 0..n) {
             val t = erste + (heute - erste) * i / n
-            val s = stand(t) { kursAm(kurse.getValue(it), t) } ?: continue
+            val s = stateOf(t) { priceOnDay(kurse.getValue(it), t) } ?: continue
             punkte += t to (s.first - s.second)
         }
         punkte += heute to (ende.first - ende.second)

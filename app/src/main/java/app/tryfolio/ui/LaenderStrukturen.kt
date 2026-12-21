@@ -38,10 +38,10 @@ import kotlinx.coroutines.withContext
 // Read once, applies to all countries
 private var strukturStand: LaenderStrukturen.Stand? = null
 
-private suspend fun strukturLaden(): LaenderStrukturen.Stand? {
+private suspend fun loadCountryStructures(): LaenderStrukturen.Stand? {
     strukturStand?.let { return it }
     val s = withContext(Dispatchers.Default) {
-        runCatching { app.tryfolio.market.Daten.strukturen() }.getOrNull()
+        runCatching { app.tryfolio.market.Daten.countryStructures() }.getOrNull()
     }
     if (s != null) strukturStand = s
     return s
@@ -55,17 +55,17 @@ private suspend fun strukturLaden(): LaenderStrukturen.Stand? {
 @Composable
 internal fun LaenderStrukturen(state: app.tryfolio.AppState, land: GlobusLand) {
     var stand by remember { mutableStateOf(strukturStand) }
-    LaunchedEffect(Unit) { if (stand == null) stand = strukturLaden() }
-    var hinweise by rememberBlatt("strukturen.hinweise") { emptyList<Laenderrisiken.Hinweis>() }
-    var hinweiseGeholt by rememberBlatt("strukturen.geholt") { false }
+    LaunchedEffect(Unit) { if (stand == null) stand = loadCountryStructures() }
+    var hinweise by rememberSheetState("strukturen.hinweise") { emptyList<Laenderrisiken.Hinweis>() }
+    var hinweiseGeholt by rememberSheetState("strukturen.geholt") { false }
     var info by remember(land) { mutableStateOf<Pair<String, String>?>(null) }
     LaunchedEffect(land) {
         // [Jank] When scrolling back the held state stays
         if (hinweiseGeholt) return@LaunchedEffect
-        hinweise = app.tryfolio.market.ohneAbbruch {
-            val r = state.weltbankViele(listOf(Laenderrisiken.KENN_RESERVEN, Laenderrisiken.KENN_BRENNSTOFF, Laenderrisiken.KENN_ERZE,
+        hinweise = app.tryfolio.market.rethrowCancellation {
+            val r = state.worldBankMany(listOf(Laenderrisiken.KENN_RESERVEN, Laenderrisiken.KENN_BRENNSTOFF, Laenderrisiken.KENN_ERZE,
                 Laenderrisiken.KENN_JUGEND, Laenderrisiken.KENN_ALTER, Laenderrisiken.KENN_AUSLAND))
-            Laenderrisiken.struktur(
+            Laenderrisiken.structureData(
                 land.a3,
                 r[Laenderrisiken.KENN_RESERVEN], r[Laenderrisiken.KENN_BRENNSTOFF], r[Laenderrisiken.KENN_ERZE],
                 r[Laenderrisiken.KENN_JUGEND], r[Laenderrisiken.KENN_ALTER], r[Laenderrisiken.KENN_AUSLAND],
@@ -73,37 +73,37 @@ internal fun LaenderStrukturen(state: app.tryfolio.AppState, land: GlobusLand) {
         }.getOrNull().orEmpty()
         hinweiseGeholt = true
     }
-    val probleme = remember(stand, land) { stand?.let { LaenderStrukturen.fuer(it, land) }.orEmpty() }
+    val probleme = remember(stand, land) { stand?.let { LaenderStrukturen.forItem(it, land) }.orEmpty() }
     // [Countries structures 0.70] report sources requiring attribution to the sheet's source appendix
     val sammler = LocalQuellenSammler.current
     val meldeQuellen = sammler != null && probleme.isNotEmpty()
     if (meldeQuellen) androidx.compose.runtime.SideEffect {
-        for (q in strukturQuellen(land)) if (sammler.none { it.name == q.name }) sammler.add(q)
+        for (q in structureSources(land)) if (sammler.none { it.name == q.name }) sammler.add(q)
     }
     if (probleme.isEmpty() && hinweise.isEmpty()) return
     val deutsch = I18n.locale.language == "de"
-    var offen by rememberBlatt("strukturen.offen") { setOf<Int>() }
+    var offen by rememberSheetState("strukturen.offen") { setOf<Int>() }
 
     Text(
         S.lsTitel, style = MaterialTheme.typography.titleSmall,
         modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 2.dp),
     )
-    if (hinweise.isNotEmpty()) QuellenLeiste(listOf(LaenderQuellen.weltbank(land.a2)))
+    if (hinweise.isNotEmpty()) SourceBar(listOf(LaenderQuellen.worldBankSeries(land.a2)))
     for (h in hinweise) {
         val zahl = Fmt.num(h.wert, if (h.art == Laenderrisiken.Art.ROHSTOFF) 0 else 1)
         val extra = when (h.art) {
-            Laenderrisiken.Art.ROHSTOFF -> S.rkRohstoffAufteilung(Fmt.num(h.a ?: 0.0, 0), Fmt.num(h.b ?: 0.0, 0))
+            Laenderrisiken.Art.ROHSTOFF -> S.rkCommoditySplit(Fmt.num(h.a ?: 0.0, 0), Fmt.num(h.b ?: 0.0, 0))
             Laenderrisiken.Art.JUGEND -> h.b?.let { Fmt.pct(it, 1) }
             else -> null
         }
-        val label = S.rkStrukturLabel(h.art)
-        val wert = S.rkStrukturWert(h.art, zahl)
-        LbZeile(label, if (h.jahr == null) wert else "$wert (${h.jahr})") { info = label to S.rkStrukturInfo(h.art, extra) }
+        val label = S.rkStructureLabel(h.art)
+        val wert = S.rkStructureValue(h.art, zahl)
+        LbRow(label, if (h.jahr == null) wert else "$wert (${h.jahr})") { info = label to S.rkStructureInfo(h.art, extra) }
     }
-    info?.let { (titel, text) -> MarktInfoBlatt(titel, text) { info = null } }
+    info?.let { (titel, text) -> MarketInfoSheet(titel, text) { info = null } }
     probleme.forEachIndexed { i, p ->
         val auf = i in offen
-        if (i > 0) Trennlinie()
+        if (i > 0) SeparatorLine()
         Row(
             Modifier.fillMaxWidth().clickable(role = Role.Button) { offen = if (auf) offen - i else offen + i }
                 .padding(horizontal = 20.dp, vertical = 10.dp),
@@ -111,11 +111,11 @@ internal fun LaenderStrukturen(state: app.tryfolio.AppState, land: GlobusLand) {
         ) {
             Text(p.t.je(deutsch), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
             Spacer(Modifier.width(8.dp))
-            AufklappPfeil(auf)
+            ExpandArrow(auf)
         }
         if (auf) Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(p.d.je(deutsch), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(horizontal = 20.dp))
-            ZeilenTitel(S.lsProgramme, Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp))
+            RowTitle(S.lsProgramme, Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp))
             if (p.p.isEmpty()) {
                 Text(S.lsKeinProgramm, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp))
             }
@@ -124,7 +124,7 @@ internal fun LaenderStrukturen(state: app.tryfolio.AppState, land: GlobusLand) {
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
-                Text(S.lsProgramm(g.n.je(deutsch), g.j), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                Text(S.lsProgramName(g.n.je(deutsch), g.j), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
                 Text(g.t.je(deutsch), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Spacer(Modifier.height(6.dp))
@@ -133,12 +133,12 @@ internal fun LaenderStrukturen(state: app.tryfolio.AppState, land: GlobusLand) {
 }
 
 // Sources of a country's entries for the source appendix at the end of the sheet (only filled after loading). The same
-// rule applies as for all sources of the sheet (pflichtQuelle): only sources whose terms require attribution; identical
+// rule applies as for all sources of the sheet (requiredSource): only sources whose terms require attribution; identical
 // names (World Bank) appear once, Wikipedia articles individually.
-fun strukturQuellen(land: GlobusLand): List<QuelleLink> {
+fun structureSources(land: GlobusLand): List<QuelleLink> {
     val stand = strukturStand ?: return emptyList()
     val deutsch = I18n.locale.language == "de"
-    return LaenderStrukturen.fuer(stand, land).flatMap { it.q }
-        .mapNotNull { q -> pflichtQuelle(q.n.je(deutsch), q.u) }
+    return LaenderStrukturen.forItem(stand, land).flatMap { it.q }
+        .mapNotNull { q -> requiredSource(q.n.je(deutsch), q.u) }
         .distinctBy { it.name }
 }

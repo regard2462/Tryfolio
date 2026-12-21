@@ -31,14 +31,14 @@ object IndexZugehoerigkeit {
     const val QUELLE_SP500 = "https://github.com/fja05680/sp500"
     const val QUELLE_NASDAQ100 = "https://github.com/jmccarrell/n100tickers"
 
-    fun istIndexArt(art: Art): Boolean = art == Art.INDEX_AUFNAHME || art == Art.INDEX_STREICHUNG
+    fun isIndexKind(art: Art): Boolean = art == Art.INDEX_AUFNAHME || art == Art.INDEX_STREICHUNG
 
     private val json = Json { ignoreUnknownKeys = true }
 
     // Statements "Teil von" (P361) with a start or end whose target is a known index
-    fun ausWikidata(anspruch: JsonObject, link: String): List<Ereignis> {
+    fun eventsFromWikidata(anspruch: JsonObject, link: String): List<Ereignis> {
         val aus = ArrayList<Ereignis>()
-        for (a in FirmaGeschichte.aussagen(anspruch, "P361")) {
+        for (a in FirmaGeschichte.statementsOf(anspruch, "P361")) {
             val index = INDIZES.firstOrNull { it.qid == a.id } ?: continue
             a.start?.takeIf { it.isNotBlank() }?.let { aus += Ereignis(Art.INDEX_AUFNAHME, it, a = index.name, link = link) }
             a.ende?.takeIf { it.isNotBlank() }?.let { aus += Ereignis(Art.INDEX_STREICHUNG, it, a = index.name, link = link) }
@@ -51,7 +51,7 @@ object IndexZugehoerigkeit {
     // Inclusion in the index according to the bundled list (format as indizes/sp500_mitglieder.json): only if the symbol is a member
     // today. The day is the first inclusion day from "seit", otherwise the start of today's period if it lies after the
     // start of the list. Without a documented day no event. Earlier periods do not count (symbols get reused).
-    fun ausListe(text: String, index: String, symbol: String, link: String): Ereignis? = runCatching {
+    fun eventFromList(text: String, index: String, symbol: String, link: String): Ereignis? = runCatching {
         val k = norm(symbol)
         if (k.isEmpty()) return null
         val o = json.parseToJsonElement(text) as JsonObject
@@ -71,7 +71,7 @@ object IndexZugehoerigkeit {
     }.getOrNull()
 
     // List events take precedence: for an index with an inclusion from the list, the inclusions from Wikidata are dropped
-    fun bereinigen(liste: List<Ereignis>): List<Ereignis> {
+    fun tidyUp(liste: List<Ereignis>): List<Ereignis> {
         val ausListe = liste.filter { it.art == Art.INDEX_AUFNAHME && it.link.contains("github.com") }.map { it.a }.toSet()
         return liste.filterNot { it.art == Art.INDEX_AUFNAHME && it.a in ausListe && !it.link.contains("github.com") }
     }

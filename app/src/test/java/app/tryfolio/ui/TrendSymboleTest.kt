@@ -12,34 +12,34 @@ import org.junit.Test
 class TrendSymboleTest {
 
     @Test
-    fun jedeZeileHatEinSymbol() {
-        val ohne = TrendListe.EINTRAEGE.filter { trendSymbol(it.id) == null }.map { it.id }
+    fun everyRowHasAnIcon() {
+        val ohne = TrendListe.EINTRAEGE.filter { trendIcon(it.id) == null }.map { it.id }
         assertTrue("Zeilen ohne Symbol: $ohne", ohne.isEmpty())
     }
 
     @Test
-    fun keinSymbolDoppelt() {
-        val je = TrendListe.EINTRAEGE.groupBy { trendSymbol(it.id) }.filterValues { it.size > 1 }.values.map { l -> l.map { it.id } }
+    fun noIconTwice() {
+        val je = TrendListe.EINTRAEGE.groupBy { trendIcon(it.id) }.filterValues { it.size > 1 }.values.map { l -> l.map { it.id } }
         assertTrue("Gleiches Symbol bei: $je", je.isEmpty())
     }
 
     @Test
-    fun jedesThemaDerDurchbruecheLiegtInEinerZeileMitSymbol() {
+    fun everyBreakthroughTopicInRowWithIcon() {
         for (t in Durchbrueche.THEMEN) {
-            val zeile = TrendListe.zuDurchbruch(t.id)
+            val zeile = TrendListe.entryForBreakthrough(t.id)
             assertNotNull("Thema ohne Zeile: ${t.id}", zeile)
-            assertNotNull("Thema ohne Symbol: ${t.id}", trendSymbol(zeile!!.id))
+            assertNotNull("Thema ohne Symbol: ${t.id}", trendIcon(zeile!!.id))
         }
     }
 
     @Test
-    fun unbekanntesThemaBleibtBeimBuchstabenkreis() {
-        assertNull(trendSymbol("gibt-es-nicht"))
-        assertNull(trendSymbol(""))
+    fun unknownTopicKeepsLetterCircle() {
+        assertNull(trendIcon("gibt-es-nicht"))
+        assertNull(trendIcon(""))
     }
 
     @Test
-    fun eigeneSymboleSindImRaster24() {
+    fun ownIconsUseThe24Grid() {
         for (s in listOf(DnaSymbol, AtomSymbol, WasserstoffH2, Spitzhacke, Goldbarren, Sonne, Kapsel, Personenwaage, Regenschirm, Oelfass)) {
             assertEquals(24f, s.viewportWidth, 0f)
             assertEquals(24f, s.viewportHeight, 0f)

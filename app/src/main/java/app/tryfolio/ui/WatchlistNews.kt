@@ -31,7 +31,7 @@ import app.tryfolio.market.Rss
 // sheet as in the News tab.
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-internal fun WatchlistNewsZeile(
+internal fun WatchlistNewsRow(
     state: AppState, e: Rss.Eintrag, werte: List<String>, kurse: Map<String, Quote>, gemerkt: Set<String>, onClick: () -> Unit,
 ) {
     val signal = LocalSignal.current
@@ -48,18 +48,18 @@ internal fun WatchlistNewsZeile(
                     val pct = kurse[s]?.takeIf { it.prevClose > 0 }?.changePct
                     val farbe = when { pct == null -> MaterialTheme.colorScheme.onSurfaceVariant; pct > 0 -> signal.up; pct < 0 -> signal.down; else -> signal.neutral }
                     Text(
-                        listOfNotNull(kurzName(s, kurse[s]?.name.orEmpty()), pct?.let { Fmt.signedPct(it, 1) }).joinToString(" "),
+                        listOfNotNull(abbreviatedName(s, kurse[s]?.name.orEmpty()), pct?.let { Fmt.signedPct(it, 1) }).joinToString(" "),
                         style = MaterialTheme.typography.labelMedium, color = farbe, maxLines = 1, softWrap = false,
                     )
                 }
             }
-            Text(e.titel, style = MaterialTheme.typography.titleSmall.schlagzeile(), lineHeight = 22.sp)
-            PunktText(
+            Text(e.titel, style = MaterialTheme.typography.titleSmall.priceHeadline(), lineHeight = 22.sp)
+            DotSeparatedText(
                 listOfNotNull(e.zeit.takeIf { it > 0 }?.let { Fmt.relative(it) }, e.quellenText.takeIf { it.isNotBlank() }).joinToString("  "),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        if (!Rss.nurAnsicht(e)) IconButton(onClick = { state.newsMerken(e) }) {
+        if (!Rss.isViewOnly(e)) IconButton(onClick = { state.saveNewsItem(e) }) {
             Icon(
                 if (istGemerkt) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
                 if (istGemerkt) S.newsUnsave else S.newsSave,

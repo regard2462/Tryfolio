@@ -36,7 +36,7 @@ val exportBildMoeglich: Boolean = true
 
 // Page with a width of breitePx pixels as PNG; null if drawing fails. The font is condensed to the width of the Helvetica values
 // if it comes out wider.
-fun seiteAlsPng(seite: ExportSeite, breitePx: Int): ByteArray? = runCatching {
+fun pageAsPng(seite: ExportSeite, breitePx: Int): ByteArray? = runCatching {
     val skala = breitePx / seite.breite.toDouble()
     val hoehePx = (seite.hoehe * skala).roundToInt()
     val bild = BufferedImage(breitePx, hoehePx, BufferedImage.TYPE_INT_RGB)
@@ -48,13 +48,13 @@ fun seiteAlsPng(seite: ExportSeite, breitePx: Int): ByteArray? = runCatching {
     g.fillRect(0, 0, breitePx, hoehePx)
     g.scale(skala, skala)
 
-    fun strich(breite: Float, gestrichelt: Boolean) {
+    fun strokeStyle(breite: Float, gestrichelt: Boolean) {
         g.stroke = if (gestrichelt) BasicStroke(breite, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 10f, floatArrayOf(3f, 2f), 0f)
         else BasicStroke(breite, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER)
     }
-    fun malen(form: java.awt.Shape, fuell: Int?, rand: Int?, breite: Float, gestrichelt: Boolean) {
+    fun paintShape(form: java.awt.Shape, fuell: Int?, rand: Int?, breite: Float, gestrichelt: Boolean) {
         if (fuell != null) { g.color = Color(fuell); g.fill(form) }
-        if (rand != null) { g.color = Color(rand); strich(breite, gestrichelt); g.draw(form) }
+        if (rand != null) { g.color = Color(rand); strokeStyle(breite, gestrichelt); g.draw(form) }
     }
 
     for (b in seite.befehle) {
@@ -62,14 +62,14 @@ fun seiteAlsPng(seite: ExportSeite, breitePx: Int): ByteArray? = runCatching {
             is SeitenRechteck -> {
                 val r = b.radius.coerceAtMost(minOf(b.b, b.h) / 2f)
                 val form: java.awt.Shape = if (r > 0f) RoundRectangle2D.Float(b.x, b.y, b.b, b.h, r * 2f, r * 2f) else Rectangle2D.Float(b.x, b.y, b.b, b.h)
-                malen(form, b.fuell, b.rand, b.randBreite, false)
+                paintShape(form, b.fuell, b.rand, b.randBreite, false)
             }
-            is SeitenLinie -> { g.color = Color(b.farbe); strich(b.breite, b.gestrichelt); g.draw(Line2D.Float(b.x1, b.y1, b.x2, b.y2)) }
+            is SeitenLinie -> { g.color = Color(b.farbe); strokeStyle(b.breite, b.gestrichelt); g.draw(Line2D.Float(b.x1, b.y1, b.x2, b.y2)) }
             is SeitenText -> {
                 val font = Font("SansSerif", if (b.fett) Font.BOLD else Font.PLAIN, 1).deriveFont(b.groesse)
                 g.font = font
                 g.color = Color(b.farbe)
-                val soll = ExportSchrift.breite(b.text, b.groesse, b.fett).toDouble()
+                val soll = ExportSchrift.breadthOf(b.text, b.groesse, b.fett).toDouble()
                 val ist = font.getStringBounds(b.text, g.fontRenderContext).width
                 val eng = ist > soll && soll > 0.0
                 val breite = if (eng) soll else ist
@@ -95,9 +95,9 @@ fun seiteAlsPng(seite: ExportSeite, breitePx: Int): ByteArray? = runCatching {
                     i += 2
                 }
                 if (b.geschlossen) p.closePath()
-                malen(p, b.fuell, b.rand, b.randBreite, b.gestrichelt)
+                paintShape(p, b.fuell, b.rand, b.randBreite, b.gestrichelt)
             }
-            is SeitenKreis -> malen(Ellipse2D.Float(b.cx - b.r, b.cy - b.r, b.r * 2f, b.r * 2f), b.fuell, b.rand, b.randBreite, false)
+            is SeitenKreis -> paintShape(Ellipse2D.Float(b.cx - b.r, b.cy - b.r, b.r * 2f, b.r * 2f), b.fuell, b.rand, b.randBreite, false)
         }
     }
     g.dispose()
@@ -108,7 +108,7 @@ fun seiteAlsPng(seite: ExportSeite, breitePx: Int): ByteArray? = runCatching {
 // Save a file with the system's file dialog. inhalt is read only after the destination has been chosen; fertig receives whether
 // writing succeeded. A cancel reports nothing.
 @Composable
-fun rememberSpeichernBytes(inhalt: () -> ByteArray?, mime: String, fertig: (ok: Boolean) -> Unit): (dateiname: String) -> Unit {
+fun rememberBytesSaver(inhalt: () -> ByteArray?, mime: String, fertig: (ok: Boolean) -> Unit): (dateiname: String) -> Unit {
     val daten by rememberUpdatedState(inhalt)
     val ende by rememberUpdatedState(fertig)
     return { name ->

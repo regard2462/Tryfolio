@@ -18,16 +18,16 @@ internal object JstTestdaten {
 
     val KOPF = listOf("iso", "year", "cpi", "eq_tr", "bond_tr", "housing_tr", "stir", "crisisJST", "tloans", "gdp")
 
-    fun platz(a3: String) = LAENDER.indexOf(a3)
+    fun placeFor(a3: String) = LAENDER.indexOf(a3)
 
     // Nominal returns and interest rate (in percent) per country and year
-    fun aktien(a3: String, j: Int) = 0.085 + 0.19 * sin(0.83 * j + 1.9 * platz(a3) + 0.4)
-    fun anleihen(a3: String, j: Int) = 0.045 + 0.04 * sin(0.6 * j + platz(a3))
-    fun immobilien(a3: String, j: Int) = 0.06 + 0.05 * sin(0.3 * j + platz(a3) + 1.5)
-    fun zins(a3: String, j: Int) = 3.0 + 1.5 * sin(0.2 * j + platz(a3))
+    fun stocksOf(a3: String, j: Int) = 0.085 + 0.19 * sin(0.83 * j + 1.9 * placeFor(a3) + 0.4)
+    fun bondSeries(a3: String, j: Int) = 0.045 + 0.04 * sin(0.6 * j + placeFor(a3))
+    fun realEstateTestData(a3: String, j: Int) = 0.06 + 0.05 * sin(0.3 * j + placeFor(a3) + 1.5)
+    fun rateAt(a3: String, j: Int) = 3.0 + 1.5 * sin(0.2 * j + placeFor(a3))
 
     // Price index: 2 % per year; in Germany times a thousand for each year of the hyperinflation
-    fun preis(a3: String, j: Int): Double {
+    fun priceFor(a3: String, j: Int): Double {
         var p = 100.0
         for (y in ERSTES + 1..j) {
             p *= 1.02
@@ -36,31 +36,31 @@ internal object JstTestdaten {
         return p
     }
 
-    fun krisen(a3: String): List<Int> = listOf(1873 + platz(a3), 1930 + platz(a3) % 3, 2007).sorted()
+    fun crisisPeriods(a3: String): List<Int> = listOf(1873 + placeFor(a3), 1930 + placeFor(a3) % 3, 2007).sorted()
 
     // Loans and economic output; credit to GDP varies between 30 and 100 percent
-    fun kredit(a3: String, j: Int): Pair<Double, Double> {
+    fun creditText(a3: String, j: Int): Pair<Double, Double> {
         val bip = 1000.0 + 8.0 * (j - ERSTES)
-        return bip * (0.65 + 0.35 * sin(0.45 * j + 0.5 * platz(a3))) to bip
+        return bip * (0.65 + 0.35 * sin(0.45 * j + 0.5 * placeFor(a3))) to bip
     }
 
     // The sheet's rows as GdpNowAtlanta.zeilen delivers them: column to text, empty ones are missing
-    fun zeilen(): List<Map<Int, String>> {
+    fun linesFor(): List<Map<Int, String>> {
         val aus = ArrayList<Map<Int, String>>()
         aus += KOPF.indices.associateWith { KOPF[it] }
         for (a3 in LAENDER) for (j in ERSTES..ENDE) {
             val z = HashMap<Int, String>()
             z[0] = a3
             z[1] = j.toString()
-            z[2] = preis(a3, j).toString()
+            z[2] = priceFor(a3, j).toString()
             if (a3 !in OHNE_RENDITEN) {
-                z[3] = if (a3 == "AUS" && j <= 1875) "NA" else aktien(a3, j).toString()
-                z[4] = anleihen(a3, j).toString()
-                z[5] = immobilien(a3, j).toString()
+                z[3] = if (a3 == "AUS" && j <= 1875) "NA" else stocksOf(a3, j).toString()
+                z[4] = bondSeries(a3, j).toString()
+                z[5] = realEstateTestData(a3, j).toString()
             }
-            z[6] = zins(a3, j).toString()
-            z[7] = if (j in krisen(a3)) "1" else "0"
-            val (kr, bip) = kredit(a3, j)
+            z[6] = rateAt(a3, j).toString()
+            z[7] = if (j in crisisPeriods(a3)) "1" else "0"
+            val (kr, bip) = creditText(a3, j)
             z[8] = kr.toString()
             z[9] = bip.toString()
             aus += z
@@ -68,6 +68,6 @@ internal object JstTestdaten {
         return aus
     }
 
-    val text: String by lazy { HistorieJstAbruf.umrechnen(zeilen(), "2026-11-29")!! }
-    val datei: HistorieJst.Datei by lazy { HistorieJst.lesen(text)!! }
+    val text: String by lazy { HistorieJstAbruf.convertAmount(linesFor(), "2026-11-29")!! }
+    val datei: HistorieJst.Datei by lazy { HistorieJst.readFrom(text)!! }
 }

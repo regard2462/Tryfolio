@@ -7,28 +7,28 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.time.LocalDate
-import app.tryfolio.engine.findAllSparsam
+import app.tryfolio.engine.findAllSparingly
 
 // IPOs (5.94): announced, filed, priced and withdrawn offerings. Since 5.95 mainly
-// from the Nasdaq calendar (NasdaqKalender.ipoLesen, key-free), supplemented with the user's key by
+// from the Nasdaq calendar (NasdaqKalender.parseIpoStudy, key-free), supplemented with the user's key by
 // Finnhub. Finnhub allows display for the user themselves, not redistribution; the app shows the data only on
 // the device. Without both, the prospectuses from the SEC's daily index remain (SecIpo).
 object IpoKalender {
 
     // The key goes as a header (FinnhubKurse.kopf), never into the address
-    fun finnhubAdresse(von: LocalDate, bis: LocalDate) =
+    fun finnhubIpoUrl(von: LocalDate, bis: LocalDate) =
         "https://finnhub.io/api/v1/calendar/ipo?from=$von&to=$bis"
     const val SEITE = "https://finnhub.io/docs/api/ipo-calendar"
 
     // A company's prospectuses at the SEC for humans (without contact address only as a link).
-    fun edgarSeite(cik: String) = "https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=$cik&type=&dateb=&owner=include&count=40"
+    fun edgarPageUrl(cik: String) = "https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=$cik&type=&dateb=&owner=include&count=40"
 
     // SEC full-text search for the company name in prospectuses, for offerings without a known CIK.
-    fun edgarSuche(name: String) = "https://www.sec.gov/edgar/search/#/q=" +
+    fun edgarSearchUrl(name: String) = "https://www.sec.gov/edgar/search/#/q=" +
         java.net.URLEncoder.encode("\"" + name.trim() + "\"", "UTF-8").replace("+", "%20") + "&forms=S-1,F-1,424B4"
 
     // SEC company search by name (Atom), for offerings without a ticker.
-    fun firmenSuche(name: String) = "https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&company=" +
+    fun companySearchUrl(name: String) = "https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&company=" +
         java.net.URLEncoder.encode(name.trim(), "UTF-8") + "&type=&dateb=&owner=include&count=10&output=atom"
 
     private val SUCHE_CIK = Regex("<cik>\\s*(\\d+)\\s*</cik>")
@@ -36,10 +36,10 @@ object IpoKalender {
 
     // CIK from the company search response: only if it names exactly one company and its name matches (gleich: comparison
     // of two company names). With several hits the response names no names, then null.
-    fun cikAusSuche(atom: String, gleich: (String) -> Boolean): String? {
-        val name = SUCHE_NAME.findAllSparsam(atom).map { it.groupValues[1].trim() }.toList().singleOrNull() ?: return null
+    fun cikFromSearch(atom: String, gleich: (String) -> Boolean): String? {
+        val name = SUCHE_NAME.findAllSparingly(atom).map { it.groupValues[1].trim() }.toList().singleOrNull() ?: return null
         if (!gleich(name.replace("&amp;", "&"))) return null
-        return SUCHE_CIK.findAllSparsam(atom).map { it.groupValues[1].trimStart('0') }.distinct().toList().singleOrNull()?.takeIf { it.isNotEmpty() }
+        return SUCHE_CIK.findAllSparingly(atom).map { it.groupValues[1].trimStart('0') }.distinct().toList().singleOrNull()?.takeIf { it.isNotEmpty() }
     }
 
     enum class Status { ANGEKUENDIGT, EINGEREICHT, PREIS, ZURUECK }
@@ -64,12 +64,12 @@ object IpoKalender {
             (symbol?.let { it.length == 4 && it.endsWith("U") } == true && preisZahl == 10.0)
 
         // Midpoint of the range or the single price
-        val preisZahl: Double? get() = preis?.split('-', '–')?.mapNotNull { zahl(it) }?.takeIf { it.isNotEmpty() }?.average()
+        val preisZahl: Double? get() = preis?.split('-', '–')?.mapNotNull { numberFrom(it) }?.takeIf { it.isNotEmpty() }?.average()
     }
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    fun zahl(s: String): Double? = s.replace(Regex("[$,\\s]"), "").removeSuffix("USD").toDoubleOrNull()?.takeIf { it.isFinite() }
+    fun numberFrom(s: String): Double? = s.replace(Regex("[$,\\s]"), "").removeSuffix("USD").toDoubleOrNull()?.takeIf { it.isFinite() }
 
     private fun JsonElement?.text(): String? = (this as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content?.trim()?.takeIf { it.isNotEmpty() && it != "--" }
     private fun JsonElement?.obj(): JsonObject? = this as? JsonObject
@@ -83,11 +83,11 @@ object IpoKalender {
     }
 
     // Response of /calendar/ipo; null if it is not readable (error message, block), empty without entries.
-    fun finnhubLesen(text: String): List<Angebot>? = runCatching {
+    fun parseFinnhubIpos(text: String): List<Angebot>? = runCatching {
         val o = json.parseToJsonElement(text).obj() ?: return null
         if (!o.containsKey("ipoCalendar")) return null
         val zeilen = (o["ipoCalendar"] as? JsonArray).orEmpty().mapNotNull { it.obj() }
-        zusammen(zeilen.mapNotNull { z ->
+        joinTogether(zeilen.mapNotNull { z ->
             val name = z["name"].text() ?: return@mapNotNull null
             val st = status(z["status"].text()) ?: return@mapNotNull null
             Angebot(
@@ -96,8 +96,8 @@ object IpoKalender {
                 name = name,
                 boerse = z["exchange"].text(),
                 preis = z["price"].text(),
-                aktien = z["numberOfShares"].text()?.let(::zahl)?.toLong()?.takeIf { it > 0 },
-                volumen = z["totalSharesValue"].text()?.let(::zahl)?.takeIf { it > 0 },
+                aktien = z["numberOfShares"].text()?.let(::numberFrom)?.toLong()?.takeIf { it > 0 },
+                volumen = z["totalSharesValue"].text()?.let(::numberFrom)?.takeIf { it > 0 },
                 tag = z["date"].text()?.let { runCatching { LocalDate.parse(it).toEpochDay() }.getOrNull() },
                 status = st,
             )
@@ -105,7 +105,7 @@ object IpoKalender {
     }.getOrNull()
 
     // The volume matches shares times price (midpoint of the range): if the source deviates by more than five percent, the calculation applies (873).
-    fun stimmig(a: Angebot): Angebot {
+    fun consistentOffer(a: Angebot): Angebot {
         val p = a.preisZahl ?: return a
         val n = a.aktien ?: return a
         val v = a.volumen ?: return a
@@ -114,10 +114,10 @@ object IpoKalender {
     }
 
     // Per offering the newest state (priced before withdrawn before announced before filed).
-    fun zusammen(liste: List<Angebot>): List<Angebot> {
+    fun joinTogether(liste: List<Angebot>): List<Angebot> {
         val rang = mapOf(Status.PREIS to 3, Status.ZURUECK to 2, Status.ANGEKUENDIGT to 1, Status.EINGEREICHT to 0)
         return liste.groupBy { it.deal }.values.map { g ->
-            stimmig(g.maxWith(compareBy<Angebot> { rang.getValue(it.status) }.thenBy { it.tag ?: 0L }))
+            consistentOffer(g.maxWith(compareBy<Angebot> { rang.getValue(it.status) }.thenBy { it.tag ?: 0L }))
         }
     }
 
@@ -129,15 +129,15 @@ object IpoKalender {
     // Forms around the IPO: prospectus and amendments, final prospectus, effectiveness, withdrawal.
     val FORMULARE = setOf("S-1", "S-1/A", "F-1", "F-1/A", "424B4", "424B1", "EFFECT", "RW", "S-1MEF")
 
-    fun submissions(cik: String) = "https://data.sec.gov/submissions/CIK" + cik.padStart(10, '0') + ".json"
+    fun submissionsUrlFor(cik: String) = "https://data.sec.gov/submissions/CIK" + cik.padStart(10, '0') + ".json"
 
-    fun dokumenteLesen(cik: String, text: String): List<Dokument> = runCatching {
+    fun parseIpoDocuments(cik: String, text: String): List<Dokument> = runCatching {
         val r = json.parseToJsonElement(text).obj()?.get("filings").obj()?.get("recent").obj() ?: return emptyList()
-        fun spalte(k: String) = (r[k] as? JsonArray).orEmpty().map { it.text().orEmpty() }
-        val form = spalte("form")
-        val tag = spalte("filingDate")
-        val nr = spalte("accessionNumber")
-        val datei = spalte("primaryDocument")
+        fun columnOf(k: String) = (r[k] as? JsonArray).orEmpty().map { it.text().orEmpty() }
+        val form = columnOf("form")
+        val tag = columnOf("filingDate")
+        val nr = columnOf("accessionNumber")
+        val datei = columnOf("primaryDocument")
         form.indices.mapNotNull { i ->
             val f = form[i]
             if (f !in FORMULARE) return@mapNotNull null

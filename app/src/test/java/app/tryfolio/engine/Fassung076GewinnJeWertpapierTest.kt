@@ -38,37 +38,37 @@ class Fassung076GewinnJeWertpapierTest {
     private val kursAaa = listOf(0.0, 52.0, 55.0, 60.0, 58.0, 59.0)
     private val kursBbb = listOf(0.0, 21.0, 20.0, 19.0, 21.0, 22.0)
 
-    private fun stueck(k: String, tagNr: Int): Double = buchungen.filter { it.posKey == k && it.ts < d(tagNr + 1) }.sumOf {
+    private fun piecesOf(k: String, tagNr: Int): Double = buchungen.filter { it.posKey == k && it.ts < d(tagNr + 1) }.sumOf {
         when (it.type) { TxType.BUY -> it.qty; TxType.SELL -> -it.qty; else -> 0.0 }
     }
 
-    private fun wert(k: String, t: Long): Double {
+    private fun valueFor(k: String, t: Long): Double {
         val n = (t / tag).toInt()
         val kurse = if (k == "AAA") kursAaa else kursBbb
-        return stueck(k, n) * kurse[n.coerceAtMost(5)]
+        return piecesOf(k, n) * kurse[n.coerceAtMost(5)]
     }
 
-    private val zufluesse: Map<Pair<String, Long>, Double> = buchungen.filter { Depotzerlegung.imDepot(it.type) }
-        .groupBy { it.posKey to Depotzerlegung.tagBeginn(it.ts) }.mapValues { (_, l) -> l.sumOf { Depotzerlegung.fluss(it) } }
+    private val zufluesse: Map<Pair<String, Long>, Double> = buchungen.filter { Depotzerlegung.affectsPortfolio(it.type) }
+        .groupBy { it.posKey to Depotzerlegung.utcDayStart(it.ts) }.mapValues { (_, l) -> l.sumOf { Depotzerlegung.flowOf(it) } }
 
-    private val tage = Depotzerlegung.tage(d(1), d(5), listOf("AAA", "BBB"), zufluesse) { k, t -> wert(k, t) }
+    private val tage = Depotzerlegung.daysOf(d(1), d(5), listOf("AAA", "BBB"), zufluesse) { k, t -> valueFor(k, t) }
 
-    private fun cashEnde(tagNr: Int) = buchungen.filter { it.ts < d(tagNr + 1) }.sumOf { it.amount }
-    private fun vermoegenEnde(tagNr: Int) = if (tagNr < 0) 0.0 else wert("AAA", d(tagNr)) + wert("BBB", d(tagNr)) + cashEnde(tagNr)
+    private fun endingCash(tagNr: Int) = buchungen.filter { it.ts < d(tagNr + 1) }.sumOf { it.amount }
+    private fun endingWealth(tagNr: Int) = if (tagNr < 0) 0.0 else valueFor("AAA", d(tagNr)) + valueFor("BBB", d(tagNr)) + endingCash(tagNr)
 
-    private fun rechnen(vonTag: Int, bisTag: Int) = Wertpapierbilanz.berechnen(
+    private fun calculateIt(vonTag: Int, bisTag: Int) = Wertpapierbilanz.calculate(
         tage, buchungen, mapOf("AAA" to "Alpha", "BBB" to "Beta"), mapOf("AAA" to "AAA", "BBB" to "BBB"), setOf("AAA"),
         d(vonTag) + 5 * h, d(bisTag) + 5 * h,
     )
 
     // Capital balance for the same whole days as the calculation per security
-    private fun bilanz(vonTag: Int, bisTag: Int) =
-        Performanceanalyse.bilanz(buchungen, d(vonTag) - 1, d(bisTag + 1) - 1, vermoegenEnde(vonTag - 1), vermoegenEnde(bisTag))
+    private fun balanceOf(vonTag: Int, bisTag: Int) =
+        Performanceanalyse.balanceOf(buchungen, d(vonTag) - 1, d(bisTag + 1) - 1, endingWealth(vonTag - 1), endingWealth(bisTag))
 
     @Test
-    fun summeIstKapitalbilanzGanzerZeitraum() {
-        val e = rechnen(0, 5)
-        val b = bilanz(0, 5)
+    fun totalIsCapitalBalanceWholePeriod() {
+        val e = calculateIt(0, 5)
+        val b = balanceOf(0, 5)
         assertEquals(b.absolut, e.summe, 1e-9)
         assertEquals(b.dividenden, e.dividenden, 1e-9)
         assertEquals(b.gebuehren, e.gebuehren, 1e-9)
@@ -79,16 +79,16 @@ class Fassung076GewinnJeWertpapierTest {
     }
 
     @Test
-    fun summeIstKapitalbilanzTeilzeitraum() {
+    fun totalIsCapitalBalancePartialPeriod() {
         for ((v, b) in listOf(2 to 5, 3 to 4, 4 to 5, 1 to 3)) {
-            val e = rechnen(v, b)
-            assertEquals("Zeitraum $v-$b", bilanz(v, b).absolut, e.summe, 1e-9)
+            val e = calculateIt(v, b)
+            assertEquals("Zeitraum $v-$b", balanceOf(v, b).absolut, e.summe, 1e-9)
         }
     }
 
     @Test
-    fun zeileAaaMitKaufTeilverkaufDividendeGebuehrSteuer() {
-        val e = rechnen(0, 5)
+    fun rowAaaWithBuyPartialSaleDividendFeeTax() {
+        val e = calculateIt(0, 5)
         val a = e.zeilen.first { it.key == "AAA" }
         // 6 shares at 59 at the end, 500 bought, 240 sold
         val kursgewinn = 6 * 59.0 - 500.0 + 240.0
@@ -106,8 +106,8 @@ class Fassung076GewinnJeWertpapierTest {
     }
 
     @Test
-    fun verkaufterWertBleibtSichtbar() {
-        val e = rechnen(0, 5)
+    fun soldAssetStaysVisible() {
+        val e = calculateIt(0, 5)
         val b = e.zeilen.first { it.key == "BBB" }
         assertEquals(110.0 - 100.0, b.summe, 1e-9)
         assertEquals(10.0, b.realisiert, 1e-9)
@@ -119,8 +119,8 @@ class Fassung076GewinnJeWertpapierTest {
     }
 
     @Test
-    fun renditeZeitgewichtetUndZinsfuss() {
-        val e = rechnen(0, 5)
+    fun returnTimeWeightedAndInternalRate() {
+        val e = calculateIt(0, 5)
         val b = e.zeilen.first { it.key == "BBB" }
         // BBB: 5 shares bought at 20, day ends 21, 20, 19, 21, then sold at 22 on day 5
         // Day 1: 105 / 100, day 2: 100 / 105, day 3: 95 / 100, day 4: 105 / 95, day 5: outflow 110 at value 0 on 105
@@ -135,12 +135,12 @@ class Fassung076GewinnJeWertpapierTest {
     }
 
     @Test
-    fun ohneBestandImZeitraumKeineZeile() {
+    fun noRowWithoutHoldingInPeriod() {
         // Only day 0: there was no buy yet
-        val e = rechnen(0, 0)
+        val e = calculateIt(0, 0)
         assertTrue(e.zeilen.isEmpty())
         assertEquals(0.0, e.summe, 1e-9)
-        val leer = Wertpapierbilanz.berechnen(emptyList(), emptyList(), emptyMap(), emptyMap(), emptySet(), 0L, d(3))
+        val leer = Wertpapierbilanz.calculate(emptyList(), emptyList(), emptyMap(), emptyMap(), emptySet(), 0L, d(3))
         assertTrue(leer.zeilen.isEmpty())
         assertNull(leer.zeilen.firstOrNull()?.ttwror)
     }

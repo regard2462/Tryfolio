@@ -30,33 +30,33 @@ class Fassung083ExportFixTest {
     // 2026-11-20 (Friday) 14:30 UTC; candles one day apart
     private val freitag = 20_777L * tag + 14 * 3_600_000L + 30 * 60_000L
 
-    private fun kerzen(vararg c: Double): List<Candle> = c.mapIndexed { i, v -> Candle(freitag - (c.size - 1 - i) * tag, v, v, v, v) }
+    private fun candlesFor(vararg c: Double): List<Candle> = c.mapIndexed { i, v -> Candle(freitag - (c.size - 1 - i) * tag, v, v, v, v) }
 
     // ---- Closing price versus current
 
-    @Test fun laufenderHandelMachtDenLetztenPunktZumAktuellen() {
-        val k = kerzen(100.0, 110.0, 120.0)
+    @Test fun liveTradingMakesLastPointCurrent() {
+        val k = candlesFor(100.0, 110.0, 120.0)
         // Trading day running: today's price replaces the running daily candle, but is not a closing price
-        val r = ExportSchluss.reihe(k, 90.0, freitag + 3_600_000L, "REGULAR", freitag + 3_600_000L)
+        val r = ExportSchluss.seriesOf(k, 90.0, freitag + 3_600_000L, "REGULAR", freitag + 3_600_000L)
         assertTrue(r.letzterAktuell)
         assertEquals(listOf(100.0, 110.0, 90.0), r.kerzen.map { it.close })
         assertEquals(listOf(100.0, 110.0), r.schluss.map { it.close })
     }
 
-    @Test fun abgeschlossenerHandelstagIstEinSchlusskurs() {
-        val k = kerzen(100.0, 110.0, 120.0)
-        val r = ExportSchluss.reihe(k, 121.0, freitag + 3_600_000L, "CLOSED", freitag + 3_600_000L)
+    @Test fun finishedTradingDayIsClosingPrice() {
+        val k = candlesFor(100.0, 110.0, 120.0)
+        val r = ExportSchluss.seriesOf(k, 121.0, freitag + 3_600_000L, "CLOSED", freitag + 3_600_000L)
         assertFalse(r.letzterAktuell)
         assertEquals(121.0, r.schluss.last().close, 0.0)
         // Same price as the candle, but trading is still running: not yet a closing price
-        assertTrue(ExportSchluss.reihe(k, 120.0, freitag + 3_600_000L, "REGULAR", freitag + 3_600_000L).letzterAktuell)
-        assertFalse(ExportSchluss.reihe(k, 120.0, freitag + 3_600_000L, "POSTPOST", freitag + 3_600_000L).letzterAktuell)
+        assertTrue(ExportSchluss.seriesOf(k, 120.0, freitag + 3_600_000L, "REGULAR", freitag + 3_600_000L).letzterAktuell)
+        assertFalse(ExportSchluss.seriesOf(k, 120.0, freitag + 3_600_000L, "POSTPOST", freitag + 3_600_000L).letzterAktuell)
     }
 
-    @Test fun vorboerseNachWochenendeHaengtDenAktuellenKursAn() {
-        val k = kerzen(100.0, 110.0, 125.53)
+    @Test fun preMarketAfterWeekendAppendsCurrentPrice() {
+        val k = candlesFor(100.0, 110.0, 125.53)
         val montag = freitag + 3 * tag - 7 * 3_600_000L
-        val r = ExportSchluss.reihe(k, 135.03, montag, "PRE", montag + 600_000L)
+        val r = ExportSchluss.seriesOf(k, 135.03, montag, "PRE", montag + 600_000L)
         assertTrue(r.letzterAktuell)
         assertEquals(4, r.kerzen.size)
         assertEquals(135.03, r.kerzen.last().close, 0.0)
@@ -65,102 +65,102 @@ class Fassung083ExportFixTest {
         assertEquals(3, r.schluss.size)
     }
 
-    @Test fun nachboerseLaesstDenRegulaerenSchlussStehen() {
-        val k = kerzen(100.0, 110.0, 120.0)
-        val r = ExportSchluss.reihe(k, 123.0, freitag + 6 * 3_600_000L, "POST", freitag + 6 * 3_600_000L)
+    @Test fun afterMarketKeepsRegularClose() {
+        val k = candlesFor(100.0, 110.0, 120.0)
+        val r = ExportSchluss.seriesOf(k, 123.0, freitag + 6 * 3_600_000L, "POST", freitag + 6 * 3_600_000L)
         assertTrue(r.letzterAktuell)
         assertEquals(listOf(100.0, 110.0, 120.0), r.schluss.map { it.close })
         assertEquals(123.0, r.kerzen.last().close, 0.0)
     }
 
-    @Test fun alterKursIstKeinLaufenderKurs() {
-        val k = kerzen(100.0, 110.0, 120.0)
+    @Test fun oldPriceIsNotLivePrice() {
+        val k = candlesFor(100.0, 110.0, 120.0)
         // 20 hours old: cannot be the state of a still running trading day, even if the source reported REGULAR
-        val r = ExportSchluss.reihe(k, 121.0, freitag, "REGULAR", freitag + 20 * 3_600_000L)
+        val r = ExportSchluss.seriesOf(k, 121.0, freitag, "REGULAR", freitag + 20 * 3_600_000L)
         assertFalse(r.letzterAktuell)
         // Without a price the series applies as it is
-        assertFalse(ExportSchluss.reihe(k, null, 0L, "", freitag).letzterAktuell)
+        assertFalse(ExportSchluss.seriesOf(k, null, 0L, "", freitag).letzterAktuell)
     }
 
-    @Test fun hochUndTiefZaehlenNurSchlusskurse() {
+    @Test fun highAndLowCountOnlyCloses() {
         // BBAI: the pre-market price (1.56) is not the lowest closing price
-        val k = kerzen(2.0, 3.0, 1.9, 2.1)
-        val r = ExportSchluss.reihe(k, 1.56, freitag + 3 * tag - 7 * 3_600_000L, "PRE", freitag + 3 * tag)
-        val sp = ExportSchluss.spanne(r.schluss.map { it.close })!!
+        val k = candlesFor(2.0, 3.0, 1.9, 2.1)
+        val r = ExportSchluss.seriesOf(k, 1.56, freitag + 3 * tag - 7 * 3_600_000L, "PRE", freitag + 3 * tag)
+        val sp = ExportSchluss.spreadOf(r.schluss.map { it.close })!!
         assertEquals(1.9, sp.tief, 0.0)
         assertEquals(3.0, sp.hoch, 0.0)
         assertEquals(2, sp.iTief)
         // With the current price in the list the low would be 1.56
-        assertEquals(1.56, ExportSchluss.spanne(r.kerzen.map { it.close })!!.tief, 0.0)
+        assertEquals(1.56, ExportSchluss.spreadOf(r.kerzen.map { it.close })!!.tief, 0.0)
     }
 
-    @Test fun kurzuebersichtNenntAktuellUndNimmtIhnNichtInHochTief() {
+    @Test fun summaryNamesCurrentAndExcludesItFromHighLow() {
         val d = ExportDaten(
             symbol = "TST", name = "T", waehrung = "USD", kurs = 1.56, stand = "23.11.2026 12:00 (UTC)",
             kurve = listOf(2.0, 3.0, 1.9, 1.56), kurveZeit = List(4) { freitag + it * tag }, kurveVon = "17.11.2026", kurveBis = "23.11.2026", kurveAktuell = true,
         )
-        val t = texte(ExportBericht.kurzuebersicht(d, true).first())
+        val t = textsOf(ExportBericht.shortOverview(d, true).first())
         assertTrue(t.any { it.startsWith("23.11.2026, aktuell: 1,56") })
         val ht = t.first { it.startsWith("Höchster Schlusskurs") }
         assertTrue(ht, ht.contains("tiefster 1,90 USD"))
         // Without the flag the last point counts as a closing price
-        val ohne = texte(ExportBericht.kurzuebersicht(d.copyAktuell(false), true).first())
+        val ohne = textsOf(ExportBericht.shortOverview(d.copyTextIsCurrent(false), true).first())
         assertFalse(ohne.any { it.contains("aktuell:") })
         assertTrue(ohne.first { it.startsWith("Höchster Schlusskurs") }.contains("tiefster 1,56 USD"))
     }
 
     // ---- Distance to the year high
 
-    @Test fun abstandZumHochNutztDenHoechstenSchlusskurs() {
+    @Test fun distanceToHighUsesHighestClose() {
         // NVDA: 239.24 high, 135.03 price: 43.6 %, not the 45 % of the source's daily high
-        val a = ExportSchluss.abstandZumHoch(listOf(186.52, 239.24, 125.53), 135.03)!!
+        val a = ExportSchluss.distanceToHigh(listOf(186.52, 239.24, 125.53), 135.03)!!
         assertEquals(-0.4356, a, 0.0001)
-        assertEquals("44 %", app.tryfolio.engine.ExportFormat.anteil(-a, 0, true))
+        assertEquals("44 %", app.tryfolio.engine.ExportFormat.shareOf(-a, 0, true))
         // UMI: 39.1 % instead of 40 %
-        assertEquals(-0.391, ExportSchluss.abstandZumHoch(listOf(100.0), 60.9)!!, 0.0001)
-        assertEquals(null, ExportSchluss.abstandZumHoch(emptyList(), 60.9))
+        assertEquals(-0.391, ExportSchluss.distanceToHigh(listOf(100.0), 60.9)!!, 0.0001)
+        assertEquals(null, ExportSchluss.distanceToHigh(emptyList(), 60.9))
     }
 
-    @Test fun rueckgangVomHochZaehltDenAktuellenKursNichtAlsHoch() {
+    @Test fun drawdownDoesNotCountCurrentPriceAsHigh() {
         val d = ExportDaten(symbol = "T", name = "T", kurs = 150.0, kurve = listOf(100.0, 200.0, 150.0, 210.0), kurveAktuell = true)
         // High is 200 (the price 210 is current, not a closing price): the price is above the high, no decline
-        assertTrue(ExportBericht.rueckgangVomHoch(d)!! > 0.0)
+        assertTrue(ExportBericht.declineFromHigh(d)!! > 0.0)
         val d2 = ExportDaten(symbol = "T", name = "T", kurs = 150.0, kurve = listOf(100.0, 200.0, 150.0), kurveAktuell = true)
-        assertEquals(-0.25, ExportBericht.rueckgangVomHoch(d2)!!, 1e-9)
+        assertEquals(-0.25, ExportBericht.declineFromHigh(d2)!!, 1e-9)
     }
 
     // ---- Time zones
 
-    @Test fun standNenntOrtszeitUndUtc() {
+    @Test fun asOfNamesLocalTimeAndUtc() {
         val ms = 1_795_420_560_000L // 2026-11-23 07:56 UTC
-        assertEquals("23.11.2026 02:56 (UTC-5), 07:56 UTC", ExportZeit.stand(ms, ZoneId.of("America/New_York"), true))
-        assertEquals("23.11.2026 08:56 (UTC+1), 07:56 UTC", ExportZeit.stand(ms, ZoneId.of("Europe/Berlin"), true))
-        assertEquals("23 Nov 2026 07:56 (UTC)", ExportZeit.stand(ms, ZoneId.of("UTC"), false))
+        assertEquals("23.11.2026 02:56 (UTC-5), 07:56 UTC", ExportZeit.stateOf(ms, ZoneId.of("America/New_York"), true))
+        assertEquals("23.11.2026 08:56 (UTC+1), 07:56 UTC", ExportZeit.stateOf(ms, ZoneId.of("Europe/Berlin"), true))
+        assertEquals("23 Nov 2026 07:56 (UTC)", ExportZeit.stateOf(ms, ZoneId.of("UTC"), false))
         // UTC day differs: the date goes with the UTC time
-        assertEquals("22.11.2026 20:56 (UTC-5), 23.11.2026 01:56 UTC", ExportZeit.stand(ms - 6 * 3_600_000L, ZoneId.of("America/New_York"), true))
-        assertEquals("23.11.2026 02:40 (UTC-5)", ExportZeit.uhr(ms - 16 * 60_000L, ZoneId.of("America/New_York"), true))
+        assertEquals("22.11.2026 20:56 (UTC-5), 23.11.2026 01:56 UTC", ExportZeit.stateOf(ms - 6 * 3_600_000L, ZoneId.of("America/New_York"), true))
+        assertEquals("23.11.2026 02:40 (UTC-5)", ExportZeit.clockText(ms - 16 * 60_000L, ZoneId.of("America/New_York"), true))
         // The date of the data stays readable (fetch date of the report)
-        assertEquals("23.11.2026", ExportBericht.datumTeil(ExportZeit.stand(ms, ZoneId.of("America/New_York"), true)))
+        assertEquals("23.11.2026", ExportBericht.datePart(ExportZeit.stateOf(ms, ZoneId.of("America/New_York"), true)))
     }
 
     // ---- Currency and notation
 
-    @Test fun kursZielNenntDasKuerzelStattDesZeichens() {
+    @Test fun priceTargetNamesCodeInsteadOfSymbol() {
         assertEquals("Analysten sehen Luft nach oben: Kursziel 3,50 USD (+124 %), 3 Einschätzungen",
-            ExportBauer.waehrungKuerzel("Analysten sehen Luft nach oben: Kursziel 3,50 $ (+124 %), 3 Einschätzungen", "USD"))
-        assertEquals("Kursziel 243,54 EUR (+33 %)", ExportBauer.waehrungKuerzel("Kursziel 243,54 € (+33 %)", "EUR"))
-        assertEquals("Kursziel 243,54 EUR (+33 %)", ExportBauer.waehrungKuerzel("Kursziel 243,54 € (+33 %)", "EUR"))
+            ExportBauer.appendCurrencyCode("Analysten sehen Luft nach oben: Kursziel 3,50 $ (+124 %), 3 Einschätzungen", "USD"))
+        assertEquals("Kursziel 243,54 EUR (+33 %)", ExportBauer.appendCurrencyCode("Kursziel 243,54 € (+33 %)", "EUR"))
+        assertEquals("Kursziel 243,54 EUR (+33 %)", ExportBauer.appendCurrencyCode("Kursziel 243,54 € (+33 %)", "EUR"))
         // Unknown stays
-        assertEquals("Kursziel 12 p", ExportBauer.waehrungKuerzel("Kursziel 12 p", "GBp"))
+        assertEquals("Kursziel 12 p", ExportBauer.appendCurrencyCode("Kursziel 12 p", "GBp"))
     }
 
-    @Test fun insiderSummenStehenMitKuerzelHinterDerZahl() {
+    @Test fun insiderTotalsPutCodeAfterNumber() {
         val d = ExportDaten(symbol = "T", name = "T", insider = listOf(ExportDaten.InsiderZeile("2026-10-02", "A B", "CFO", false, 126.05e6, "USD")))
-        val z = ExportBericht.insiderZahlen(d, true)
+        val z = ExportBericht.insiderCounts(d, true)
         assertEquals("126,05 Mio. USD", z.groessterVerkauf)
     }
 
-    @Test fun gemeinfreiStehtEinheitlichKlein() {
+    @Test fun publicDomainIsConsistentlyLowercase() {
         for (de in listOf(true, false)) {
             val klein = ExportTexte.text(de, "lic.gemeinfrei")
             assertEquals(klein, klein.lowercase())
@@ -169,62 +169,62 @@ class Fassung083ExportFixTest {
 
     // ---- Singular
 
-    @Test fun einTreffer() {
-        assertEquals("Das einzige Modell", ExportBericht.modelleAlleText(1, true))
-        assertEquals("Alle 3 Modelle", ExportBericht.modelleAlleText(3, true))
-        assertEquals("The only model", ExportBericht.modelleAlleText(1, false))
-        assertEquals("Nur 1 Analyst, der Mittelwert ist wenig belastbar.", ExportBericht.einzahl(true, "an.wenige", 1))
-        assertEquals("Nur 3 Analysten, der Mittelwert ist wenig belastbar.", ExportBericht.einzahl(true, "an.wenige", 3))
-        assertEquals("Keine Einstufung: Nur 1 Modell hat einen Wert, ein Urteil braucht mindestens 3. Die Werte zeigen nur eine Spanne.", ExportBericht.einzahl(true, "urteil.zuWenig", 1, "3"))
-        assertEquals("Keine Einstufung: Nur 2 Modelle haben einen Wert, ein Urteil braucht mindestens 3. Die Werte zeigen nur eine Spanne.", ExportBericht.einzahl(true, "urteil.zuWenig", 2, "3"))
-        assertEquals("only 1 model has a value, a rating needs at least 3", ExportBericht.einzahl(false, "urteil.zuWenigKurz", 1, "3"))
+    @Test fun singleRenderedHit() {
+        assertEquals("Das einzige Modell", ExportBericht.allModelsText(1, true))
+        assertEquals("Alle 3 Modelle", ExportBericht.allModelsText(3, true))
+        assertEquals("The only model", ExportBericht.allModelsText(1, false))
+        assertEquals("Nur 1 Analyst, der Mittelwert ist wenig belastbar.", ExportBericht.pluralText(true, "an.wenige", 1))
+        assertEquals("Nur 3 Analysten, der Mittelwert ist wenig belastbar.", ExportBericht.pluralText(true, "an.wenige", 3))
+        assertEquals("Keine Einstufung: Nur 1 Modell hat einen Wert, ein Urteil braucht mindestens 3. Die Werte zeigen nur eine Spanne.", ExportBericht.pluralText(true, "urteil.zuWenig", 1, "3"))
+        assertEquals("Keine Einstufung: Nur 2 Modelle haben einen Wert, ein Urteil braucht mindestens 3. Die Werte zeigen nur eine Spanne.", ExportBericht.pluralText(true, "urteil.zuWenig", 2, "3"))
+        assertEquals("only 1 model has a value, a rating needs at least 3", ExportBericht.pluralText(false, "urteil.zuWenigKurz", 1, "3"))
     }
 
     // ---- Footer
 
-    @Test fun fusszeileNenntEinstufungenNurMitEinstufung() {
+    @Test fun footerNamesRatingsOnlyWithRating() {
         val ohne = ExportDaten(symbol = "BTC-EUR", name = "Bitcoin", waehrung = "EUR", kurs = 55_649.0, kurve = listOf(73_483.0, 55_649.0), kennzahlen = listOf("A" to "1"))
-        assertFalse(ExportBericht.hatEinstufung(ohne))
-        val seiteOhne = ExportBericht.kurzuebersicht(ohne, true).first()
-        assertTrue(texte(seiteOhne).contains("Keine Anlageberatung."))
-        assertFalse(texte(seiteOhne).any { it.contains("Einstufungen sind") })
+        assertFalse(ExportBericht.hasRating(ohne))
+        val seiteOhne = ExportBericht.shortOverview(ohne, true).first()
+        assertTrue(textsOf(seiteOhne).contains("Keine Anlageberatung."))
+        assertFalse(textsOf(seiteOhne).any { it.contains("Einstufungen sind") })
         val mit = ExportDaten(
             symbol = "T", name = "T", waehrung = "USD", kurs = 10.0,
             urteil = ExportDaten.Urteil("Halten", 10.0, 0.0, "Fair", "Mittel", "9 bis 11 USD"),
         )
-        assertTrue(ExportBericht.hatEinstufung(mit))
-        assertTrue(texte(ExportBericht.kurzuebersicht(mit, true).first()).contains(ExportTexte.text(true, "fuss.keine")))
+        assertTrue(ExportBericht.hasRating(mit))
+        assertTrue(textsOf(ExportBericht.shortOverview(mit, true).first()).contains(ExportTexte.text(true, "fuss.keine")))
         assertTrue(ExportTexte.text(false, "fuss.keineNur").contains("Not investment advice"))
     }
 
     // ---- B2 export fixes (findings 1 to 8)
 
-    @Test fun bilanzWaageLegendeBleibtInDerKartenbreite() {
+    @Test fun balanceScaleLegendStaysWithinCardWidth() {
         val jahr = Qualitaet.Jahr(
             ende = "2025-12-31", bilanzsumme = 100e9, verbindlichkeiten = 60e9,
             umlaufvermoegen = 45e9, kurzfristSchulden = 34e9,
         )
         val d = ExportDaten(symbol = "NVDA", name = "Nvidia", waehrung = "USD", jahre = listOf(jahr), jahreWaehrung = "USD")
-        val seite = ExportBericht.kurzuebersicht(d, true).first()
+        val seite = ExportBericht.shortOverview(d, true).first()
         val kartenRechts = ExportBericht.RAND + (ExportBericht.INNEN - 12f) / 2f - 9f
         val legende = seite.befehle.filterIsInstance<SeitenText>().filter {
             it.text.contains("Verbindlichkeiten") || it.text.contains("Eigenkapital") || it.text.contains("Umlaufvermögen")
         }
         assertTrue(legende.isNotEmpty())
         for (st in legende) {
-            val rechts = st.x + ExportSchrift.breite(st.text, st.groesse, st.fett)
+            val rechts = st.x + ExportSchrift.breadthOf(st.text, st.groesse, st.fett)
             assertTrue("Ueberlauf bei '${st.text}': $rechts > $kartenRechts", rechts <= kartenRechts + 0.5f)
         }
     }
 
-    @Test fun bankBilanzAbstandNachBalkengrafik() {
+    @Test fun bankBalanceSpacingAfterBarChart() {
         val jahre = listOf(
             Qualitaet.Jahr(ende = "2022-12-31", umsatz = 128e9, nettogewinn = 37e9, bilanzsumme = 3600e9, verbindlichkeiten = 3300e9),
             Qualitaet.Jahr(ende = "2023-12-31", umsatz = 158e9, nettogewinn = 49e9, bilanzsumme = 3800e9, verbindlichkeiten = 3500e9),
             Qualitaet.Jahr(ende = "2024-12-31", umsatz = 177e9, nettogewinn = 58e9, bilanzsumme = 4000e9, verbindlichkeiten = 3650e9),
         )
         val d = ExportDaten(symbol = "JPM", name = "JPMorgan Chase", waehrung = "USD", sektor = "Financial Services", branche = "Banks - Diversified", jahre = jahre)
-        val seiten = ExportBericht.bericht(d, true)
+        val seiten = ExportBericht.reportOf(d, true)
         val pioLabel = ExportTexte.text(true, "bilanz.pioAltmanGruppe")
         val seite = seiten.first { s -> s.befehle.filterIsInstance<SeitenText>().any { it.text == pioLabel } }
         val befehle = seite.befehle.filterIsInstance<SeitenText>()
@@ -233,7 +233,7 @@ class Fassung083ExportFixTest {
         assertTrue("Zu wenig Abstand: ${pio.y - jahr2022.y}", pio.y - jahr2022.y >= 14f)
     }
 
-    @Test fun eigenkapitalquoteStehtVorZinsFussnoten() {
+    @Test fun equityRatioComesBeforeInterestFootnotes() {
         val jahre = listOf(
             Qualitaet.Jahr(
                 ende = "2024-12-31", umsatz = 10e9, nettogewinn = 1e9, bilanzsumme = 20e9,
@@ -241,7 +241,7 @@ class Fassung083ExportFixTest {
             ),
         )
         val d = ExportDaten(symbol = "UMI.BR", name = "Umicore", waehrung = "EUR", jahre = jahre, jahreWaehrung = "EUR")
-        val seiten = ExportBericht.bericht(d, true)
+        val seiten = ExportBericht.reportOf(d, true)
         val quoteLabel = ExportTexte.text(true, "bilanz.quote")
         val quotePos = seiten.withIndex().firstNotNullOf { (pi, s) ->
             s.befehle.filterIsInstance<SeitenText>().firstOrNull { it.text == quoteLabel }?.let { pi to it.y }
@@ -254,22 +254,22 @@ class Fassung083ExportFixTest {
         assertTrue(quotePos.first < zinsPos.first || (quotePos.first == zinsPos.first && quotePos.second < zinsPos.second))
     }
 
-    @Test fun berichtKurzfassungBrauchtKeineZusaetzlicheKopfhoehe() {
+    @Test fun reportSummaryNeedsNoExtraHeaderHeight() {
         val d = ExportDaten(
             symbol = "TSLA", name = "Tesla, Inc.", branche = "Autohersteller", waehrung = "USD",
             kurs = 250.0, aenderung = 1.5, stand = "23.11.2026 12:00 (UTC)",
             kurve = listOf(200.0, 250.0), kurveVon = "23.11.2025", kurveBis = "23.11.2026",
         )
-        val kurzSeite = ExportBericht.kurzuebersicht(d, true).first()
-        val berichtSeite = ExportBericht.bericht(d, true).first()
+        val kurzSeite = ExportBericht.shortOverview(d, true).first()
+        val berichtSeite = ExportBericht.reportOf(d, true).first()
         val chartTitel = ExportTexte.text(true, "kurz.chartSchluss")
         val kurzY = kurzSeite.befehle.filterIsInstance<SeitenText>().first { it.text == chartTitel }.y
         val berichtY = berichtSeite.befehle.filterIsInstance<SeitenText>().first { it.text == chartTitel }.y
         assertEquals(kurzY, berichtY, 0.01f)
-        assertTrue(texte(berichtSeite).any { it.contains(ExportTexte.text(true, "kurz.kurzfassung")) })
+        assertTrue(textsOf(berichtSeite).any { it.contains(ExportTexte.text(true, "kurz.kurzfassung")) })
     }
 
-    @Test fun negativesGewinnwachstumLoestKeinSchwachesBasisjahrAus() {
+    @Test fun negativeEarningsGrowthDoesNotTriggerWeakBaseYear() {
         val fallend = listOf(
             Qualitaet.Jahr(ende = "2022-12-31", nettogewinn = 100e9),
             Qualitaet.Jahr(ende = "2023-12-31", nettogewinn = 60e9),
@@ -280,7 +280,7 @@ class Fassung083ExportFixTest {
             symbol = "TSLA", name = "Tesla", waehrung = "USD",
             jahre = fallend, multiplikatoren = ExportDaten.Multiplikatoren(kgv = 40.0),
         )
-        val alleFall = ExportBericht.bericht(dFall, true).flatMap { texte(it) }.joinToString(" ")
+        val alleFall = ExportBericht.reportOf(dFall, true).flatMap { textsOf(it) }.joinToString(" ")
         assertFalse(alleFall.contains("schwachen Basisjahr"))
         val steigend = listOf(
             Qualitaet.Jahr(ende = "2022-12-31", nettogewinn = 10e9),
@@ -292,30 +292,30 @@ class Fassung083ExportFixTest {
             symbol = "NVDA", name = "Nvidia", waehrung = "USD",
             jahre = steigend, multiplikatoren = ExportDaten.Multiplikatoren(kgv = 40.0),
         )
-        val alleSteig = ExportBericht.bericht(dSteig, true).flatMap { texte(it) }.joinToString(" ")
+        val alleSteig = ExportBericht.reportOf(dSteig, true).flatMap { textsOf(it) }.joinToString(" ")
         assertTrue(alleSteig.contains("schwachen Basisjahr"))
     }
 
-    @Test fun kgvPasstZuKursUndLtmEpsBeiGleicherWaehrung() {
-        assertEquals(45.01, ExportBauer.konsistentesKgv(135.03, 3.0, "USD", "USD", 41.8)!!, 0.001)
+    @Test fun peMatchesPriceAndTrailingEpsInSameCurrency() {
+        assertEquals(45.01, ExportBauer.consistentPe(135.03, 3.0, "USD", "USD", 41.8)!!, 0.001)
         // Differing currency (also GBp against GBP) stays with the provider's P/E
-        assertEquals(41.8, ExportBauer.konsistentesKgv(135.03, 3.0, "EUR", "USD", 41.8)!!, 0.001)
-        assertEquals(15.2, ExportBauer.konsistentesKgv(1500.0, 1.0, "GBp", "GBP", 15.2)!!, 0.001)
+        assertEquals(41.8, ExportBauer.consistentPe(135.03, 3.0, "EUR", "USD", 41.8)!!, 0.001)
+        assertEquals(15.2, ExportBauer.consistentPe(1500.0, 1.0, "GBp", "GBP", 15.2)!!, 0.001)
         // Negative EPS stays with the provider's P/E
-        assertEquals(null, ExportBauer.konsistentesKgv(100.0, -2.0, "USD", "USD", null))
+        assertEquals(null, ExportBauer.consistentPe(100.0, -2.0, "USD", "USD", null))
     }
 
-    @Test fun bafinAbrufFaelltAufLokalenBestandZurueck() = runBlocking {
+    @Test fun bafinFetchFallsBackToLocalData() = runBlocking {
         val lokalDatei = Bafin.Datei(stand = "2026-11-20", eigengeschaefte = emptyList(), stimmrechte = emptyList())
         // Error in the network fetch: falls back to lokal()
-        val beiFehler = ExportBauer.bafinFuerExport(
+        val beiFehler = ExportBauer.bafinForExport(
             mitNetz = true,
             laden = { netz -> if (netz) error("netz") else lokalDatei },
             lokal = { lokalDatei },
         )
         assertEquals(lokalDatei, beiFehler)
         // Timeout in the network fetch: falls back to laden(false) if lokal() is empty
-        val beiTimeout = ExportBauer.bafinFuerExport(
+        val beiTimeout = ExportBauer.bafinForExport(
             mitNetz = true,
             laden = { netz ->
                 if (netz) {
@@ -329,7 +329,7 @@ class Fassung083ExportFixTest {
         assertEquals(lokalDatei, beiTimeout)
     }
 
-    @Test fun marktChartNutztSchlusskursDatumStattAktuellenKurs() {
+    @Test fun marketChartUsesCloseDateInsteadOfCurrentPrice() {
         val d = ExportDaten(
             symbol = "SAP.DE", name = "SAP", waehrung = "EUR", kurs = 215.0,
             kurve = listOf(200.0, 210.0, 215.0),
@@ -341,16 +341,16 @@ class Fassung083ExportFixTest {
                 verlaufAktie = listOf(100.0, 105.0), verlaufIndex = listOf(100.0, 110.0),
             ),
         )
-        val seiten = ExportBericht.bericht(d, true)
-        val marktSeite = seiten.first { s -> texte(s).contains(ExportTexte.text(true, "kap.markt")) }
-        val marktTexte = texte(marktSeite)
+        val seiten = ExportBericht.reportOf(d, true)
+        val marktSeite = seiten.first { s -> textsOf(s).contains(ExportTexte.text(true, "kap.markt")) }
+        val marktTexte = textsOf(marktSeite)
         assertTrue(marktTexte.contains("20.11.2026"))
         assertFalse(marktTexte.contains("23.11.2026"))
     }
 
-    private fun texte(s: ExportSeite) = s.befehle.filterIsInstance<SeitenText>().map { it.text }
+    private fun textsOf(s: ExportSeite) = s.befehle.filterIsInstance<SeitenText>().map { it.text }
 
-    private fun ExportDaten.copyAktuell(a: Boolean) = ExportDaten(
+    private fun ExportDaten.copyTextIsCurrent(a: Boolean) = ExportDaten(
         symbol = symbol, name = name, waehrung = waehrung, kurs = kurs, stand = stand, kurve = kurve, kurveZeit = kurveZeit, kurveVon = kurveVon, kurveBis = kurveBis,
         kurveAktuell = a,
     )

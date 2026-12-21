@@ -15,24 +15,24 @@ class PersonenbilderTest {
         personen = mapOf("anleger" to Personenbilder.Foto(url = "https://bilder.example/a.jpg", autor = "Jemand", lizenz = "CC BY 2.0"), "leer" to Personenbilder.Foto()),
     )
 
-    @Test fun abgeordneteNachWahlkreisUndNachname() {
-        assertEquals("asset:copytrading/kongress/M000003.jpg", b.haus("Muster", "XY03")?.adresse)
-        assertEquals("asset:copytrading/kongress/M000003.jpg", b.haus("Müster", "XY")?.adresse)
-        assertEquals("asset:copytrading/kongress/B000007.jpg", b.haus("Beispiel", "XY7")?.adresse)
-        assertNull(b.haus("Muster", "ZZ03"))
+    @Test fun representativesByDistrictAndLastName() {
+        assertEquals("asset:copytrading/kongress/M000003.jpg", b.houseOf("Muster", "XY03")?.adresse)
+        assertEquals("asset:copytrading/kongress/M000003.jpg", b.houseOf("Müster", "XY")?.adresse)
+        assertEquals("asset:copytrading/kongress/B000007.jpg", b.houseOf("Beispiel", "XY7")?.adresse)
+        assertNull(b.houseOf("Muster", "ZZ03"))
     }
 
-    @Test fun senatorenUndPersonen() {
+    @Test fun senatorsAndPeople() {
         assertEquals("asset:copytrading/kongress/P000001.jpg", b.senator("Probe", "Tom H")?.adresse)
         assertEquals("asset:copytrading/kongress/P000001.jpg", b.senator("Probe", "Unbekannt")?.adresse)
-        assertEquals("CC BY 2.0", b.person("anleger")?.lizenz)
-        assertNull(b.person("leer"))
-        assertEquals(true, b.haus("Muster", "XY03")?.kongress)
+        assertEquals("CC BY 2.0", b.personOf("anleger")?.lizenz)
+        assertNull(b.personOf("leer"))
+        assertEquals(true, b.houseOf("Muster", "XY03")?.kongress)
     }
 
-    @Test fun mitgelieferteFotosGehenVor() {
+    @Test fun bundledPhotosTakePrecedence() {
         val m = Personenbilder(personen = mapOf("anleger" to Personenbilder.Foto(url = "https://bilder.example/a.jpg", lokal = "copytrading/bilder/anleger.jpg", lizenz = "CC0")))
-        assertEquals("asset:copytrading/bilder/anleger.jpg", m.person("anleger")?.adresse)
-        assertEquals("https://bilder.example/a.jpg", b.person("anleger")?.adresse)
+        assertEquals("asset:copytrading/bilder/anleger.jpg", m.personOf("anleger")?.adresse)
+        assertEquals("https://bilder.example/a.jpg", b.personOf("anleger")?.adresse)
     }
 }

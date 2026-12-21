@@ -27,12 +27,12 @@ class Locale(language: String, country: String = "", variant: String = "") {
 
     /** Name of the country in the language of [inLocale]; without a name the code itself, without a country "". */
     fun getDisplayCountry(inLocale: Locale): String =
-        if (country.isEmpty()) "" else jsAnzeigename(country, "region", inLocale.sprachKennung())
+        if (country.isEmpty()) "" else jsDisplayName(country, "region", inLocale.languageTagKey())
 
     fun getDisplayLanguage(): String = getDisplayLanguage(getDefault())
 
     fun getDisplayLanguage(inLocale: Locale): String =
-        if (language.isEmpty()) "" else jsAnzeigename(language, "language", inLocale.sprachKennung())
+        if (language.isEmpty()) "" else jsDisplayName(language, "language", inLocale.languageTagKey())
 
     fun getDisplayName(): String = getDisplayName(getDefault())
 
@@ -62,7 +62,7 @@ class Locale(language: String, country: String = "", variant: String = "") {
     }
 
     /** Identifier for NSLocale: empty language (ROOT) counts as English. */
-    internal fun sprachKennung(): String = if (language.isEmpty()) "en" else toLanguageTag()
+    internal fun languageTagKey(): String = if (language.isEmpty()) "en" else toLanguageTag()
 
     override fun toString(): String {
         val sb = StringBuilder(language)
@@ -105,7 +105,7 @@ class Locale(language: String, country: String = "", variant: String = "") {
         private var standard: Locale? = null
 
         /** Preferred language of the device, otherwise the device's region. */
-        fun getDefault(): Locale = standard ?: forLanguageTag(jsStandardSprache()).also { standard = it }
+        fun getDefault(): Locale = standard ?: forLanguageTag(jsDefaultLanguage()).also { standard = it }
 
         fun getDefault(category: Category): Locale = getDefault()
 
@@ -133,20 +133,20 @@ class Locale(language: String, country: String = "", variant: String = "") {
 
         fun getAvailableLocales(): Array<Locale> = arrayOf(ROOT, ENGLISH, US, UK, GERMAN, GERMANY, FRENCH, FRANCE, ITALIAN, ITALY)
 
-        fun getISOCountries(): Array<String> = jsLaendercodes().split(',').filter { it.length == 2 }.toTypedArray()
+        fun getISOCountries(): Array<String> = jsCountryCodes().split(',').filter { it.length == 2 }.toTypedArray()
     }
 }
 
-private fun jsStandardSprache(): String =
+private fun jsDefaultLanguage(): String =
     (platform.Foundation.NSLocale.preferredLanguages.firstOrNull() as? String ?: platform.Foundation.NSLocale.currentLocale.localeIdentifier).replace('_', '-')
 
-private fun jsAnzeigename(code: String, art: String, sprache: String): String {
+private fun jsDisplayName(code: String, art: String, sprache: String): String {
     val l = platform.Foundation.NSLocale(localeIdentifier = sprache)
     val n = if (art == "region") l.localizedStringForCountryCode(code) else l.localizedStringForLanguageCode(code)
     return n ?: code
 }
 
-private fun jsLaendercodes(): String = platform.Foundation.NSLocale.ISOCountryCodes.joinToString(",")
+private fun jsCountryCodes(): String = platform.Foundation.NSLocale.ISOCountryCodes.joinToString(",")
 
 /** ISO 3166 codes: two-letter country to three letters, like the table in java.util.Locale. */
 private val iso3Laender: Map<String, String> by lazy {

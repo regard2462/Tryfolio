@@ -26,22 +26,22 @@ import app.tryfolio.market.EigeneImporte
 // Corporate bond from an own file: yield to maturity from the file's price, below it metrics.
 // Reachable via the bond list (group Eigene Anleihen (own bonds)) and the search.
 @Composable
-fun EigeneAnleiheScreen(symbol: String, onBack: () -> Unit, state: app.tryfolio.AppState? = null) {
+fun OwnBondScreen(symbol: String, onBack: () -> Unit, state: app.tryfolio.AppState? = null) {
     val importStand by EigeneImporte.stand.collectAsStateWithLifecycle()
     val isin = symbol.removePrefix(ImportAnleihen.PRAEFIX)
-    val a = remember(isin, importStand) { ImportAnleihen.finden(isin) }
+    val a = remember(isin, importStand) { ImportAnleihen.findHits(isin) }
     val heute = remember { Math.floorDiv(System.currentTimeMillis(), 86_400_000L) }
-    val stand = remember(a, heute) { a?.let { ImportAnleihen.stand(it, heute) } }
+    val stand = remember(a, heute) { a?.let { ImportAnleihen.stateOf(it, heute) } }
     // [0.88] Government curve of the currency for the G-spread; without a fresh curve the row is missing
     var zins by remember { mutableStateOf<app.tryfolio.engine.Marktkurven.Zinskurven?>(null) }
-    LaunchedEffect(state) { if (state != null) zins = runCatching { state.zinskurven() }.getOrNull() }
+    LaunchedEffect(state) { if (state != null) zins = runCatching { state.yieldCurves() }.getOrNull() }
     val gSpread = remember(a, stand, zins) {
-        if (a == null || stand == null) null else app.tryfolio.engine.Anleihen.staatskurve(zins, a.waehrung, heute)?.let { (code, kurve) ->
+        if (a == null || stand == null) null else app.tryfolio.engine.Anleihen.governmentCurve(zins, a.waehrung, heute)?.let { (code, kurve) ->
             app.tryfolio.engine.Anleihen.gSpread(stand.rendite, stand.restTage, kurve)?.let { code to it }
         }
     }
     var kennzahlInfo by remember { mutableStateOf<Pair<String, String>?>(null) }
-    kennzahlInfo?.let { (titel, text) -> MarktInfoBlatt(titel, text) { kennzahlInfo = null } }
+    kennzahlInfo?.let { (titel, text) -> MarketInfoSheet(titel, text) { kennzahlInfo = null } }
     val rollen = rememberScrollState()
     val dismiss = rememberSwipeDownDismiss(onBack)
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).sheetDismiss(dismiss) { rollen.value == 0 }.verticalScroll(rollen)) {
@@ -58,7 +58,7 @@ fun EigeneAnleiheScreen(symbol: String, onBack: () -> Unit, state: app.tryfolio.
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             } else {
-                Text(ImportTexte.t("anl.abgelaufen", app.tryfolio.engine.ImportKern.tagText(a.faelligkeit)), style = MaterialTheme.typography.bodyMedium)
+                Text(ImportTexte.t("anl.abgelaufen", app.tryfolio.engine.ImportKern.dayText(a.faelligkeit)), style = MaterialTheme.typography.bodyMedium)
             }
         }
         SectionHeader(ImportTexte.t("anl.kennzahlen"))

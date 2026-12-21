@@ -15,9 +15,9 @@ import app.tryfolio.i18n.S
 // Spread per rating class (0.88) in the expanded high-yield spread of the early warning: one row per class,
 // tapping explains the class (no info icon).
 @Composable
-internal fun KreditZeilen(zeilen: List<Pair<String, Double>>) {
+internal fun CreditRows(zeilen: List<Pair<String, Double>>) {
     var info by remember { mutableStateOf<String?>(null) }
-    info?.let { k -> MarktInfoBlatt(Ideen0712Texte.t("kr.$k"), Ideen0712Texte.t("kr.info.$k")) { info = null } }
+    info?.let { k -> MarketInfoSheet(Ideen0712Texte.t("kr.$k"), Ideen0712Texte.t("kr.info.$k")) { info = null } }
     for ((k, w) in zeilen) {
         // The row brings its own side margin, the drawing block already has one: widen to the block width
         Box(

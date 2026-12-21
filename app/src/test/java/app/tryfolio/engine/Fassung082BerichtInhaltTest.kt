@@ -17,47 +17,47 @@ class Fassung082BerichtInhaltTest {
 
     // ------------------------------------------------------------ outdated quarter
 
-    @Test fun quartalEndeAusBezeichnung() {
+    @Test fun quarterEndFromLabel() {
         // 4Q2017: last day 31.12.2017
-        assertEquals(ExportAktuell.tagAusIso("2017-12-31"), QuartalFrische.endeTag("4Q2017"))
-        assertEquals(ExportAktuell.tagAusIso("2026-09-30"), QuartalFrische.endeTag("3Q2026"))
-        assertEquals(ExportAktuell.tagAusIso("2026-09-30"), QuartalFrische.endeTag("2026-09-30"))
-        assertEquals(ExportAktuell.tagAusIso("2026-09-30"), QuartalFrische.endeTag("2026-09"))
-        assertNull(QuartalFrische.endeTag("Q3 irgendwas"))
-        assertNull(QuartalFrische.endeTag("5Q2026"))
+        assertEquals(ExportAktuell.epochDayFromIso("2017-12-31"), QuartalFrische.periodEndDay("4Q2017"))
+        assertEquals(ExportAktuell.epochDayFromIso("2026-09-30"), QuartalFrische.periodEndDay("3Q2026"))
+        assertEquals(ExportAktuell.epochDayFromIso("2026-09-30"), QuartalFrische.periodEndDay("2026-09-30"))
+        assertEquals(ExportAktuell.epochDayFromIso("2026-09-30"), QuartalFrische.periodEndDay("2026-09"))
+        assertNull(QuartalFrische.periodEndDay("Q3 irgendwas"))
+        assertNull(QuartalFrische.periodEndDay("5Q2026"))
         // end according to the provider takes precedence over the label
-        assertEquals(1_700_000_000_000L / 86_400_000L, QuartalFrische.endeTag("4Q2017", 1_700_000_000_000L))
+        assertEquals(1_700_000_000_000L / 86_400_000L, QuartalFrische.periodEndDay("4Q2017", 1_700_000_000_000L))
     }
 
-    @Test fun quartalNachZweihundertTagenIstVeraltet() {
+    @Test fun quarterAfterTwoHundredDaysIsOutdated() {
         val asr = MarketApi.FinPeriod("4Q2017", 0L, 824e6, 100e6)
-        assertTrue(QuartalFrische.veraltet(asr, jetzt))
-        assertTrue(QuartalFrische.veraltetReihe(listOf(MarketApi.FinPeriod("3Q2017", 0L, 800e6, 90e6), asr), jetzt))
+        assertTrue(QuartalFrische.isOutdated(asr, jetzt))
+        assertTrue(QuartalFrische.isSeriesStale(listOf(MarketApi.FinPeriod("3Q2017", 0L, 800e6, 90e6), asr), jetzt))
         // 3rd quarter 2026 ends on 30.09.2026, 49 days before the reference date
-        assertFalse(QuartalFrische.veraltet(MarketApi.FinPeriod("3Q2026", 0L, 1e9, 1e8), jetzt))
+        assertFalse(QuartalFrische.isOutdated(MarketApi.FinPeriod("3Q2026", 0L, 1e9, 1e8), jetzt))
         // limit: 200 days after quarter end still counts, 201 does not
-        val ende = ExportAktuell.tagAusIso("2026-03-31")!!
-        assertFalse(QuartalFrische.veraltet(MarketApi.FinPeriod("1Q2026", 0L, 1.0, 1.0), (ende + 200) * 86_400_000L))
-        assertTrue(QuartalFrische.veraltet(MarketApi.FinPeriod("1Q2026", 0L, 1.0, 1.0), (ende + 201) * 86_400_000L))
+        val ende = ExportAktuell.epochDayFromIso("2026-03-31")!!
+        assertFalse(QuartalFrische.isOutdated(MarketApi.FinPeriod("1Q2026", 0L, 1.0, 1.0), (ende + 200) * 86_400_000L))
+        assertTrue(QuartalFrische.isOutdated(MarketApi.FinPeriod("1Q2026", 0L, 1.0, 1.0), (ende + 201) * 86_400_000L))
         // unreadable or empty: no proof, not outdated
-        assertFalse(QuartalFrische.veraltet(MarketApi.FinPeriod("???", 0L, 1.0, 1.0), jetzt))
-        assertFalse(QuartalFrische.veraltetReihe(emptyList(), jetzt))
+        assertFalse(QuartalFrische.isOutdated(MarketApi.FinPeriod("???", 0L, 1.0, 1.0), jetzt))
+        assertFalse(QuartalFrische.isSeriesStale(emptyList(), jetzt))
     }
 
-    private fun eingabe(q: MarketApi.FinPeriod?) = ExportAktuell.Eingabe(
+    private fun inputFor(q: MarketApi.FinPeriod?) = ExportAktuell.Eingabe(
         quartal = q, umsatzWachstum = 17.7, gewinnWachstum = 648.0, waehrung = "EUR", ausblick = null, erwartung = null,
         kurs = emptyList(), kursZeit = emptyList(), kursWaehrung = "EUR", nachrichten = emptyList(), jetztMs = jetzt, abruf = "18.11.2026",
     )
 
-    @Test fun blockZeigtKeinVeraltetesQuartal() {
+    @Test fun blockShowsNoOutdatedQuarter() {
         for (de in listOf(true, false)) {
-            val alt = ExportAktuell.berechnen(eingabe(MarketApi.FinPeriod("4Q2017", 0L, 824e6, 100e6)), de)!!
+            val alt = ExportAktuell.calculate(inputFor(MarketApi.FinPeriod("4Q2017", 0L, 824e6, 100e6)), de)!!
             // no amounts from 2017, only the provider's change without quarter name, plus the note
             assertEquals(2, alt.zeilen.size)
             assertTrue(alt.zeilen.none { it.first.contains("2017") || it.second.contains("824") })
             assertEquals(1, alt.absaetze.size)
             assertTrue(alt.absaetze[0].contains("2017"))
-            val frisch = ExportAktuell.berechnen(eingabe(MarketApi.FinPeriod("3Q2026", 0L, 824e6, 100e6)), de)!!
+            val frisch = ExportAktuell.calculate(inputFor(MarketApi.FinPeriod("3Q2026", 0L, 824e6, 100e6)), de)!!
             assertEquals(2, frisch.zeilen.size)
             assertTrue(frisch.zeilen[0].first.contains("2026"))
             assertTrue(frisch.zeilen[0].second.contains("17"))
@@ -65,16 +65,16 @@ class Fassung082BerichtInhaltTest {
         }
     }
 
-    @Test fun veraltetNachEndeLautAnbieter() {
+    @Test fun outdatedByProviderPeriodEnd() {
         // ASR: quarter according to the provider 30.06.2026, chart up to 4Q2017: the change stays (141 days)
-        assertFalse(QuartalFrische.veraltetMs(1_782_777_600_000L, jetzt))
-        assertTrue(QuartalFrische.veraltetMs(1_700_000_000_000L - 300L * 86_400_000L, jetzt))
-        assertFalse(QuartalFrische.veraltetMs(0L, jetzt))
+        assertFalse(QuartalFrische.isStaleMillis(1_782_777_600_000L, jetzt))
+        assertTrue(QuartalFrische.isStaleMillis(1_700_000_000_000L - 300L * 86_400_000L, jetzt))
+        assertFalse(QuartalFrische.isStaleMillis(0L, jetzt))
     }
 
     // ------------------------------------------------------------ verdict Uneinheitlich (mixed)
 
-    private fun uneinheitlichDaten(): ExportDaten {
+    private fun inconsistentData(): ExportDaten {
         val m = listOf(36.94, 100.0, 200.0, 454.33).mapIndexed { i, v -> ExportDaten.ModellZeile("M$i", "$v USD", "", "", v) }
         return ExportDaten(
             symbol = "NVDA", name = "NVIDIA", waehrung = "USD", kurs = 125.0, modelle = m,
@@ -85,11 +85,11 @@ class Fassung082BerichtInhaltTest {
         )
     }
 
-    @Test fun uneinheitlichNenntNurEinWort() {
+    @Test fun inconsistentNamesOnlyOneWord() {
         for (de in listOf(true, false)) {
-            val d = uneinheitlichDaten()
-            assertTrue(ExportBericht.uneinheitlich(d))
-            val kurz = ExportBericht.kurzuebersicht(d, de).first().befehle.filterIsInstance<SeitenText>().map { it.text }
+            val d = inconsistentData()
+            assertTrue(ExportBericht.isInconsistent(d))
+            val kurz = ExportBericht.shortOverview(d, de).first().befehle.filterIsInstance<SeitenText>().map { it.text }
             val kein = if (de) "Unterbewertet" else "Undervalued"
             // header and classification say Uneinheitlich, the classification of the median is not shown as verdict
             assertTrue(kurz.contains(ExportTexte.text(de, "urteil.uneinheitlich")))
@@ -97,7 +97,7 @@ class Fassung082BerichtInhaltTest {
             assertFalse(kurz.any { it.contains("Kaufen") && it.contains("Warum") })
             assertTrue(kein.isNotBlank())
             // the sentence on the median appears exactly once in the reason
-            val grund = ExportBericht.grundAnzeige(d, de)
+            val grund = ExportBericht.reasonDisplay(d, de)
             assertTrue(grund.contains("Kaufen/Unterbewertet"))
             assertEquals(1, Regex("Kaufen/Unterbewertet").findAll(grund).count())
         }
@@ -105,85 +105,85 @@ class Fassung082BerichtInhaltTest {
 
     // ------------------------------------------------------------ Numbers
 
-    private fun kerzen(vararg c: Double) = c.mapIndexed { i, v -> Candle(1_700_000_000_000L + i * 86_400_000L, v, v, v, v) }
+    private fun candlesFor(vararg c: Double) = c.mapIndexed { i, v -> Candle(1_700_000_000_000L + i * 86_400_000L, v, v, v, v) }
 
-    @Test fun renditeUndGrafikNutzenDieselbeReihe() {
-        val k = kerzen(268.56, 300.0, 342.56)
-        val r = ExportRechnung.renditeReihe(k)!!
+    @Test fun returnAndChartUseSameSeries() {
+        val k = candlesFor(268.56, 300.0, 342.56)
+        val r = ExportRechnung.seriesReturn(k)!!
         assertEquals(342.56 / 268.56 - 1.0, r, 1e-12)
         // chart "Start = 100" ends at 100 times (1 plus return)
-        assertEquals(100.0 * (1.0 + r), ExportRechnung.indexiert(k.map { it.close }, 3).last(), 1e-9)
-        assertNull(ExportRechnung.renditeReihe(kerzen(1.0)))
-        assertNull(ExportRechnung.renditeReihe(kerzen(0.0, 5.0)))
+        assertEquals(100.0 * (1.0 + r), ExportRechnung.indexedSeries(k.map { it.close }, 3).last(), 1e-9)
+        assertNull(ExportRechnung.seriesReturn(candlesFor(1.0)))
+        assertNull(ExportRechnung.seriesReturn(candlesFor(0.0, 5.0)))
     }
 
-    @Test fun amSchnittUnterFuenfHundertstelProzent() {
-        assertTrue(ExportBericht.amSchnitt(0.0))
-        assertTrue(ExportBericht.amSchnitt(-0.0004))
-        assertFalse(ExportBericht.amSchnitt(-0.0006))
-        assertFalse(ExportBericht.amSchnitt(0.01))
+    @Test fun atAverageBelowFiveHundredthsPercent() {
+        assertTrue(ExportBericht.isAtAverage(0.0))
+        assertTrue(ExportBericht.isAtAverage(-0.0004))
+        assertFalse(ExportBericht.isAtAverage(-0.0006))
+        assertFalse(ExportBericht.isAtAverage(0.01))
     }
 
-    @Test fun eigenkapitalErklaerungNurBeiNiedrigerQuote() {
+    @Test fun equityExplanationOnlyForLowRatio() {
         fun daten(summe: Double, verb: Double, rueck: Double?) = ExportDaten(
             symbol = "X", name = "X", jahre = listOf(Qualitaet.Jahr("2026-01-31", bilanzsumme = summe, verbindlichkeiten = verb, rueckkauf = rueck)),
         )
         // NVIDIA: equity ratio 76 %
-        assertFalse(ExportBericht.rueckkaufErklaerung(daten(100.0, 24.0, 40.0)))
+        assertFalse(ExportBericht.hasBuybackExplanation(daten(100.0, 24.0, 40.0)))
         // Apple: ratio 28 %, high buybacks
-        assertTrue(ExportBericht.rueckkaufErklaerung(daten(100.0, 72.0, 21.0)))
-        assertFalse(ExportBericht.rueckkaufErklaerung(daten(100.0, 72.0, null)))
-        assertFalse(ExportBericht.rueckkaufErklaerung(daten(100.0, 72.0, 0.0)))
+        assertTrue(ExportBericht.hasBuybackExplanation(daten(100.0, 72.0, 21.0)))
+        assertFalse(ExportBericht.hasBuybackExplanation(daten(100.0, 72.0, null)))
+        assertFalse(ExportBericht.hasBuybackExplanation(daten(100.0, 72.0, 0.0)))
     }
 
-    @Test fun buchwertHinweisNurBeiAbweichung() {
+    @Test fun bookValueNoteOnlyOnDeviation() {
         // NVIDIA: book value 6.51 USD, P/B 11.3 at price 125.53: 11.11 USD per share
-        val h = ExportHilfen.buchwertHinweis(6.51, 125.53, 11.3, "2026", "USD", true)
+        val h = ExportHilfen.bookValueNote(6.51, 125.53, 11.3, "2026", "USD", true)
         assertNotNull(h)
         assertTrue(h!!.contains("2026"))
         assertTrue(h.contains("11,3"))
-        assertNull(ExportHilfen.buchwertHinweis(11.0, 125.53, 11.3, "2026", "USD", true))
-        assertNull(ExportHilfen.buchwertHinweis(null, 125.53, 11.3, "2026", "USD", true))
-        assertNull(ExportHilfen.buchwertHinweis(6.51, 125.53, 0.0, "2026", "USD", true))
-        assertNotNull(ExportHilfen.buchwertHinweis(6.51, 125.53, 11.3, "2026", "USD", false))
+        assertNull(ExportHilfen.bookValueNote(11.0, 125.53, 11.3, "2026", "USD", true))
+        assertNull(ExportHilfen.bookValueNote(null, 125.53, 11.3, "2026", "USD", true))
+        assertNull(ExportHilfen.bookValueNote(6.51, 125.53, 0.0, "2026", "USD", true))
+        assertNotNull(ExportHilfen.bookValueNote(6.51, 125.53, 11.3, "2026", "USD", false))
     }
 
     // ------------------------------------------------------------ banks and insurers in the report
 
-    private fun alleTexte(d: ExportDaten, de: Boolean = true) =
-        ExportBericht.bericht(d, de).flatMap { it.befehle }.filterIsInstance<SeitenText>().map { it.text }
+    private fun allReportTexts(d: ExportDaten, de: Boolean = true) =
+        ExportBericht.reportOf(d, de).flatMap { it.befehle }.filterIsInstance<SeitenText>().map { it.text }
 
-    private fun jahre() = listOf("2024-12-31", "2025-12-31").map {
+    private fun yearsOf() = listOf("2024-12-31", "2025-12-31").map {
         Qualitaet.Jahr(
             it, umsatz = 13e9, nettogewinn = 5e8, cashflow = -1e9, freierCashflow = -1e9, capex = 3e7, zinsaufwand = 5e9, bilanzsumme = 150e9,
             verbindlichkeiten = 140e9, gesamtschulden = 9e9,
         )
     }
 
-    @Test fun versichererZeigtKeineIndustriekennzahlenAlsWarnung() {
-        val d = ExportDaten(symbol = "ASRNL.AS", name = "ASR", waehrung = "EUR", jahre = jahre(), sektor = "Financial Services", branche = "Insurance - Diversified")
-        val t = alleTexte(d)
+    @Test fun insurerShowsNoIndustrialMetricsAsWarning() {
+        val d = ExportDaten(symbol = "ASRNL.AS", name = "ASR", waehrung = "EUR", jahre = yearsOf(), sektor = "Financial Services", branche = "Insurance - Diversified")
+        val t = allReportTexts(d)
         assertTrue(t.contains(ExportTexte.text(true, "finanz.wenig")))
         assertFalse(t.contains(ExportTexte.text(true, "bilanz.cashflow")))
         assertFalse(t.contains(ExportTexte.text(true, "bilanz.zinsen")))
         assertFalse(t.any { it.contains("Mehr Barmittel als Schulden") })
         // the same numbers for an industrial company appear as a table
-        val i = alleTexte(ExportDaten(symbol = "X", name = "X", waehrung = "EUR", jahre = jahre(), sektor = "Industrials", branche = "Machinery"))
+        val i = allReportTexts(ExportDaten(symbol = "X", name = "X", waehrung = "EUR", jahre = yearsOf(), sektor = "Industrials", branche = "Machinery"))
         assertTrue(i.contains(ExportTexte.text(true, "bilanz.cashflow")))
         assertFalse(i.contains(ExportTexte.text(true, "finanz.wenig")))
     }
 
-    @Test fun organigrammErstAbDreiKaesten() {
+    @Test fun orgChartOnlyFromThreeBoxes() {
         val k = OrgGrafik.Knoten("a", "ASR Nederland", art = OrgGrafik.KnotenArt.HERVOR)
         val g = OrgGrafik.Knoten("b", "Niederlande, 19 Töchter", art = OrgGrafik.KnotenArt.GRUPPE)
-        assertFalse(ExportBericht.orgBrauchbar(OrgGrafik.Modell(listOf(k, g), emptyList())))
-        assertFalse(ExportBericht.orgBrauchbar(OrgGrafik.Modell(listOf(k, g, OrgGrafik.Knoten("c", "Weitere 5", art = OrgGrafik.KnotenArt.WEITERE)), emptyList())))
+        assertFalse(ExportBericht.isOrgChartUsable(OrgGrafik.Modell(listOf(k, g), emptyList())))
+        assertFalse(ExportBericht.isOrgChartUsable(OrgGrafik.Modell(listOf(k, g, OrgGrafik.Knoten("c", "Weitere 5", art = OrgGrafik.KnotenArt.WEITERE)), emptyList())))
         // two named boxes are enough
-        assertTrue(ExportBericht.orgBrauchbar(OrgGrafik.Modell(listOf(k, OrgGrafik.Knoten("c", "ASR Vitality")), emptyList())))
-        assertFalse(ExportBericht.orgBrauchbar(OrgGrafik.Modell(emptyList(), emptyList())))
+        assertTrue(ExportBericht.isOrgChartUsable(OrgGrafik.Modell(listOf(k, OrgGrafik.Knoten("c", "ASR Vitality")), emptyList())))
+        assertFalse(ExportBericht.isOrgChartUsable(OrgGrafik.Modell(emptyList(), emptyList())))
     }
 
-    @Test fun texteInBeidenSprachenVorhanden() {
+    @Test fun textsPresentInBothLanguages() {
         val keys = listOf(
             "akt.veraltet", "urteil.medianErgaebe", "urteil.grenzeUneinheitlich", "markt.amSchnitt", "finanz.wenig",
             "bilanz.cashflowGruppe", "bilanz.pioAltmanGruppe", "bilanz.zinsAelter", "modelle.buchwertZeit", "lk.LEITUNG.insider", "gl.EigenkapitalrenditeRueckkauf",
@@ -191,27 +191,27 @@ class Fassung082BerichtInhaltTest {
         for (k in keys) for (de in listOf(true, false)) assertTrue("$k $de", ExportTexte.text(de, k).isNotBlank())
     }
 
-    @Test fun geschaeftsjahrEndeLautAnbieter() {
+    @Test fun fiscalYearEndFromProvider() {
         // Apple: table 30.09.2026 (month end), provider 26.09.2026
-        assertEquals("2026-09-26", ExportBericht.jahrEndeAnzeige("2026-09-26", "2026-09-30"))
-        assertEquals("2026-09-30", ExportBericht.jahrEndeAnzeige("", "2026-09-30"))
+        assertEquals("2026-09-26", ExportBericht.displayYearEnd("2026-09-26", "2026-09-30"))
+        assertEquals("2026-09-30", ExportBericht.displayYearEnd("", "2026-09-30"))
         // data far away (different year) does not apply
-        assertEquals("2026-09-30", ExportBericht.jahrEndeAnzeige("2025-09-26", "2026-09-30"))
+        assertEquals("2026-09-30", ExportBericht.displayYearEnd("2025-09-26", "2026-09-30"))
     }
 
-    @Test fun herleitungBeiUneinheitlichOhneEinstufungsWort() {
+    @Test fun derivationWhenInconsistentWithoutRatingWord() {
         val ergebnisse = listOf(
             Bewertungsmodelle.Modell.DCF to 36.94, Bewertungsmodelle.Modell.GRAHAM_ZAHL to 100.0,
             Bewertungsmodelle.Modell.EPV to 200.0, Bewertungsmodelle.Modell.GORDON to 454.33,
         ).map { (m, v) -> Bewertungsmodelle.Ergebnis(m, v, emptyList(), true, null) }
-        val g = Bewertungsmodelle.gesamt(ergebnisse, 125.0, 39)!!
-        fun herl(unein: Pair<Double, String>?, de: Boolean = true) = app.tryfolio.i18n.BewertungsmodelleTexte.herleitung(
-            de, g, "150 USD", "125 USD", "Eher dafür", { it.toString() }, { it.toString() }, { ExportFormat.zahl(it, 1, de) }, uneinheitlich = unein,
+        val g = Bewertungsmodelle.overallOf(ergebnisse, 125.0, 39)!!
+        fun derivationLines(unein: Pair<Double, String>?, de: Boolean = true) = app.tryfolio.i18n.BewertungsmodelleTexte.ratingDerivation(
+            de, g, "150 USD", "125 USD", "Eher dafür", { it.toString() }, { it.toString() }, { ExportFormat.numberFrom(it, 1, de) }, uneinheitlich = unein,
         )
         for (de in listOf(true, false)) {
-            val normal = herl(null, de)
+            val normal = derivationLines(null, de)
             assertTrue(normal.any { it.startsWith(if (de) "Einstufung:" else "Rating:") })
-            val un = herl(12.3 to "Kaufen/Unterbewertet", de)
+            val un = derivationLines(12.3 to "Kaufen/Unterbewertet", de)
             assertFalse(un.any { it.startsWith(if (de) "Einstufung:" else "Rating:") })
             assertFalse(un.any { it.contains(if (de) "Ohne Waage" else "Without the balance") })
             assertTrue(un.last().contains("Kaufen/Unterbewertet"))

@@ -15,7 +15,7 @@ import kotlin.math.abs
 // Vertical swiping releases the selection, the list then scrolls as everywhere. On release null is passed.
 // onLesen: position in pixels of the area and its size.
 @Composable
-internal fun Modifier.fingerLesen(vararg schluessel: Any?, onLesen: (Offset?, IntSize) -> Unit): Modifier {
+internal fun Modifier.fingerScrub(vararg schluessel: Any?, onLesen: (Offset?, IntSize) -> Unit): Modifier {
     val aktuell = rememberUpdatedState(onLesen)
     return pointerInput(*schluessel) {
         awaitEachGesture {

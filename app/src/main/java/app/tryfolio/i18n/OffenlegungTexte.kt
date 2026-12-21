@@ -14,11 +14,11 @@ internal object OffenlegungTexte {
 
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, *w)
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     // Whole text: creator, separation of fact and model assumption, points in time, conflicts of interest.
     // kursStand: already formatted price time, empty without a value; berechnet: already formatted time of computation.
-    fun ganz(deutsch: Boolean, kursStand: String, berechnet: String): String {
+    fun wholeNumber(deutsch: Boolean, kursStand: String, berechnet: String): String {
         val zeit = if (kursStand.isBlank()) text(deutsch, "stand.nurBerechnet", berechnet) else text(deutsch, "stand.beide", kursStand, berechnet)
         return text(deutsch, "basis") + " " + zeit + " " + text(deutsch, "konflikt")
     }

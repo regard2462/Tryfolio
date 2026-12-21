@@ -18,11 +18,11 @@ object Renditeprofil {
         val tageBisTief: Long get() = (tief - beginn) / TAG
         val tageBisErholung: Long? get() = erholung?.let { (it - tief) / TAG }
         // Duration from the peak to recovery, otherwise to the end of the series (ende)
-        fun tageGesamt(ende: Long): Long = ((erholung ?: ende) - beginn) / TAG
+        fun totalDays(ende: Long): Long = ((erholung ?: ende) - beginn) / TAG
     }
 
     // All drawdowns from the threshold mindest (fraction), deepest first, at most anzahl.
-    fun rueckgaenge(index: List<Pair<Long, Double>>, anzahl: Int = 5, mindest: Double = 0.01): List<Phase> {
+    fun drawdowns(index: List<Pair<Long, Double>>, anzahl: Int = 5, mindest: Double = 0.01): List<Phase> {
         val p = index.filter { it.second.isFinite() && it.second > 0 }
         if (p.size < 2) return emptyList()
         val aus = ArrayList<Phase>()
@@ -30,39 +30,39 @@ object Renditeprofil {
         var hoch = p.first().second
         var tiefZeit = hochZeit
         var tief = hoch
-        fun schliessen(erholung: Long?) {
+        fun closeIt(erholung: Long?) {
             val tiefe = 1 - tief / hoch
             if (tiefe >= mindest) aus += Phase(hochZeit, tiefZeit, erholung, tiefe)
         }
         for (i in 1 until p.size) {
             val (t, v) = p[i]
             if (v >= hoch) {
-                if (tief < hoch) schliessen(t)
+                if (tief < hoch) closeIt(t)
                 hochZeit = t; hoch = v; tiefZeit = t; tief = v
             } else if (v < tief) {
                 tiefZeit = t; tief = v
             }
         }
-        if (tief < hoch) schliessen(null)
+        if (tief < hoch) closeIt(null)
         return aus.sortedByDescending { it.tiefe }.take(anzahl)
     }
 
     // Returns per calendar month from the series and, in the same interval, from the benchmark (last level up to the same
     // time). The first and last month are as long as the series reaches. Intervals without a benchmark price are missing.
-    fun monatsPaare(index: List<Pair<Long, Double>>, vergleich: List<Pair<Long, Double>>, zone: ZoneId = ZoneId.systemDefault()): List<Pair<Double, Double>> {
+    fun monthPairs(index: List<Pair<Long, Double>>, vergleich: List<Pair<Long, Double>>, zone: ZoneId = ZoneId.systemDefault()): List<Pair<Double, Double>> {
         val p = index.filter { it.second.isFinite() && it.second > 0 }.sortedBy { it.first }
         val v = vergleich.filter { it.second.isFinite() && it.second > 0 }.sortedBy { it.first }
         if (p.size < 2 || v.isEmpty()) return emptyList()
-        fun monat(t: Long): Int = Instant.ofEpochMilli(t).atZone(zone).let { it.year * 12 + it.monthValue }
+        fun monthOf(t: Long): Int = Instant.ofEpochMilli(t).atZone(zone).let { it.year * 12 + it.monthValue }
         // Boundaries: first point, last point of each month
         val grenzen = ArrayList<Pair<Long, Double>>()
         grenzen += p.first()
         for (i in 1 until p.size) {
-            if (monat(p[i].first) != monat(p[i - 1].first) && p[i - 1].first > grenzen.last().first) grenzen += p[i - 1]
+            if (monthOf(p[i].first) != monthOf(p[i - 1].first) && p[i - 1].first > grenzen.last().first) grenzen += p[i - 1]
         }
         if (p.last().first > grenzen.last().first) grenzen += p.last()
         val zeiten = LongArray(v.size) { v[it].first }
-        fun stand(t: Long): Double? {
+        fun stateOf(t: Long): Double? {
             var lo = 0
             var hi = zeiten.size - 1
             var pos = -1
@@ -74,8 +74,8 @@ object Renditeprofil {
         }
         val aus = ArrayList<Pair<Double, Double>>()
         for (i in 1 until grenzen.size) {
-            val a = stand(grenzen[i - 1].first) ?: continue
-            val b = stand(grenzen[i].first) ?: continue
+            val a = stateOf(grenzen[i - 1].first) ?: continue
+            val b = stateOf(grenzen[i].first) ?: continue
             aus += (grenzen[i].second / grenzen[i - 1].second - 1) to (b / a - 1)
         }
         return aus
@@ -85,16 +85,16 @@ object Renditeprofil {
     // by its own, likewise for falling months. 1 means equally strong; null with fewer than mindest months.
     data class Anteile(val aufwaerts: Double?, val abwaerts: Double?, val monateAuf: Int, val monateAb: Int)
 
-    fun anteile(paare: List<Pair<Double, Double>>, mindest: Int = 3): Anteile {
-        fun geo(r: List<Double>): Double = r.fold(1.0) { a, x -> a * (1 + x) }.pow(1.0 / r.size) - 1
-        fun teil(l: List<Pair<Double, Double>>): Double? {
+    fun sharesOf(paare: List<Pair<Double, Double>>, mindest: Int = 3): Anteile {
+        fun geometricGrowth(r: List<Double>): Double = r.fold(1.0) { a, x -> a * (1 + x) }.pow(1.0 / r.size) - 1
+        fun partOf(l: List<Pair<Double, Double>>): Double? {
             if (l.size < mindest) return null
-            val nenner = geo(l.map { it.second })
-            return if (abs(nenner) < 1e-9) null else geo(l.map { it.first }) / nenner
+            val nenner = geometricGrowth(l.map { it.second })
+            return if (abs(nenner) < 1e-9) null else geometricGrowth(l.map { it.first }) / nenner
         }
         val auf = paare.filter { it.second > 0 }
         val ab = paare.filter { it.second < 0 }
-        return Anteile(teil(auf), teil(ab), auf.size, ab.size)
+        return Anteile(partOf(auf), partOf(ab), auf.size, ab.size)
     }
 
     // Omega: sum of returns above the threshold divided by the sum of shortfalls below it. null without a shortfall
@@ -107,7 +107,7 @@ object Renditeprofil {
     }
 
     // Gain to pain: sum of all monthly returns divided by the absolute value of the sum of the losing months.
-    fun gewinnZuSchmerz(renditen: List<Double>, mindest: Int = 6): Double? {
+    fun gainToPain(renditen: List<Double>, mindest: Int = 6): Double? {
         if (renditen.size < mindest) return null
         val schmerz = -renditen.filter { it < 0 }.sum()
         return if (schmerz < 1e-12) null else renditen.sum() / schmerz

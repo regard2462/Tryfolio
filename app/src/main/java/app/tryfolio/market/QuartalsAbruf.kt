@@ -20,7 +20,7 @@ class QuartalsAbruf(
         suspend fun text(url: String): String?
 
         // Instance as text, at most QuartalsXbrl.MAX_BYTES unpacked; null on error or if too large
-        suspend fun instanz(url: String): String?
+        suspend fun fetchInstance(url: String): String?
     }
 
     companion object {
@@ -44,38 +44,38 @@ class QuartalsAbruf(
     private val sperre = Mutex()
     private var stand: MutableMap<String, Eintrag>? = null
 
-    private fun werte(): MutableMap<String, Eintrag> =
-        stand ?: (speicher.lesen(DATEI)?.let { runCatching { json.decodeFromString(Datei.serializer(), it) }.getOrNull() }?.werte?.toMutableMap() ?: HashMap()).also { stand = it }
+    private fun valuesOf(): MutableMap<String, Eintrag> =
+        stand ?: (speicher.readFrom(DATEI)?.let { runCatching { json.decodeFromString(Datei.serializer(), it) }.getOrNull() }?.werte?.toMutableMap() ?: HashMap()).also { stand = it }
 
-    private fun ablegen(symbol: String, e: Eintrag): Ergebnis {
-        val m = werte()
+    private fun putAway(symbol: String, e: Eintrag): Ergebnis {
+        val m = valuesOf()
         m[symbol] = e
         if (m.size > MAX_WERTE) m.entries.sortedBy { it.value.abgerufen }.take(m.size - MAX_WERTE).forEach { m.remove(it.key) }
-        runCatching { speicher.schreiben(DATEI, json.encodeToString(Datei.serializer(), Datei(m))) }
+        runCatching { speicher.writeOut(DATEI, json.encodeToString(Datei.serializer(), Datei(m))) }
         return Ergebnis(Status.entries.getOrElse(e.status) { Status.FEHLER }, e.auswertung)
     }
 
-    private fun ergebnis(e: Eintrag) = Ergebnis(Status.entries.getOrElse(e.status) { Status.FEHLER }, e.auswertung)
+    private fun resultOf(e: Eintrag) = Ergebnis(Status.entries.getOrElse(e.status) { Status.FEHLER }, e.auswertung)
 
-    private fun aktuell(e: Eintrag) = e.auswertung == null || e.auswertung.format >= QuartalsXbrl.FORMAT
+    private fun currentOne(e: Eintrag) = e.auswertung == null || e.auswertung.format >= QuartalsXbrl.FORMAT
 
     // Stored state without fetch; null without entry
-    suspend fun gespeichert(symbol: String): Ergebnis? = sperre.withLock { werte()[symbol]?.let { ergebnis(it) } }
+    suspend fun storedValue(symbol: String): Ergebnis? = sperre.withLock { valuesOf()[symbol]?.let { resultOf(it) } }
 
-    suspend fun laden(symbol: String, cik: String): Ergebnis = sperre.withLock {
-        val alt = werte()[symbol]
+    suspend fun loadFrom(symbol: String, cik: String): Ergebnis = sperre.withLock {
+        val alt = valuesOf()[symbol]
         val t = jetzt()
-        if (alt != null && t - alt.abgerufen < WOCHE_MS && alt.status != Status.FEHLER.ordinal && aktuell(alt)) return@withLock ergebnis(alt)
-        val liste = netz.text(SecBericht.submissionsAdresse(cik)) ?: return@withLock alt?.let { ergebnis(it) } ?: Ergebnis(Status.FEHLER)
-        val neu = QuartalsXbrl.juengsterBericht(liste) ?: return@withLock ablegen(symbol, Eintrag(t, "", Status.KEIN_BERICHT.ordinal))
-        if (alt != null && alt.acc == neu.acc && alt.status == Status.OK.ordinal && aktuell(alt)) return@withLock ablegen(symbol, Eintrag(t, alt.acc, alt.status, alt.auswertung))
+        if (alt != null && t - alt.abgerufen < WOCHE_MS && alt.status != Status.FEHLER.ordinal && currentOne(alt)) return@withLock resultOf(alt)
+        val liste = netz.text(SecBericht.submissionsUrl(cik)) ?: return@withLock alt?.let { resultOf(it) } ?: Ergebnis(Status.FEHLER)
+        val neu = QuartalsXbrl.latestPeriodicReport(liste) ?: return@withLock putAway(symbol, Eintrag(t, "", Status.KEIN_BERICHT.ordinal))
+        if (alt != null && alt.acc == neu.acc && alt.status == Status.OK.ordinal && currentOne(alt)) return@withLock putAway(symbol, Eintrag(t, alt.acc, alt.status, alt.auswertung))
         warte(PAUSE_MS)
-        val index = netz.text(SecBericht.verzeichnisAdresse(cik, neu.acc)) ?: return@withLock alt?.let { ergebnis(it) } ?: Ergebnis(Status.FEHLER)
-        val inst = SecBericht.instanzDatei(index)?.takeIf { it.groesse <= QuartalsXbrl.MAX_BYTES } ?: return@withLock ablegen(symbol, Eintrag(t, neu.acc, Status.KEIN_BERICHT.ordinal))
+        val index = netz.text(SecBericht.filingDirectoryUrl(cik, neu.acc)) ?: return@withLock alt?.let { resultOf(it) } ?: Ergebnis(Status.FEHLER)
+        val inst = SecBericht.instanceFile(index)?.takeIf { it.groesse <= QuartalsXbrl.MAX_BYTES } ?: return@withLock putAway(symbol, Eintrag(t, neu.acc, Status.KEIN_BERICHT.ordinal))
         warte(PAUSE_MS)
-        val xml = netz.instanz(SecBericht.archivAdresse(cik, neu.acc, inst.datei)) ?: return@withLock alt?.let { ergebnis(it) } ?: Ergebnis(Status.FEHLER)
-        val a = runCatching { QuartalsXbrl.auswerten(xml) }.getOrNull()
-            ?: return@withLock ablegen(symbol, Eintrag(t, neu.acc, Status.KEIN_BERICHT.ordinal))
-        ablegen(symbol, Eintrag(t, neu.acc, Status.OK.ordinal, a))
+        val xml = netz.fetchInstance(SecBericht.filingArchiveUrl(cik, neu.acc, inst.datei)) ?: return@withLock alt?.let { resultOf(it) } ?: Ergebnis(Status.FEHLER)
+        val a = runCatching { QuartalsXbrl.evaluate(xml) }.getOrNull()
+            ?: return@withLock putAway(symbol, Eintrag(t, neu.acc, Status.KEIN_BERICHT.ordinal))
+        putAway(symbol, Eintrag(t, neu.acc, Status.OK.ordinal, a))
     }
 }

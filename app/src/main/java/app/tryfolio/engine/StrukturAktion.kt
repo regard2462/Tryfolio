@@ -26,7 +26,7 @@ object StrukturAktion {
 
     // Classification of the intention from Item 4: only sentences with a concrete action count, boilerplate sentences and sentences
     // that say "no plans" do not. Without a hit: participation only. The order is that of the keys in Struktur.Absicht.
-    fun absicht(zweck: String): List<String> {
+    fun intentions(zweck: String): List<String> {
         val saetze = zweck.split(Regex("(?<=[.;])\\s+")).filter {
             it.isNotBlank() && !KEIN_PLAN.containsMatchIn(it) && !VORRAT.containsMatchIn(it) && KONKRET.containsMatchIn(it)
         }
@@ -41,13 +41,13 @@ object StrukturAktion {
     }
 
     // Active means: at least one intention other than mere participation
-    fun aktiv(a: List<String>): Boolean = a.any { it != Struktur.Absicht.BETEILIGUNG }
+    fun activeOnes(a: List<String>): Boolean = a.any { it != Struktur.Absicht.BETEILIGUNG }
 
     // Activists from the filings of one filer (newest first): the latest on top, the rest as history. Only filers whose
     // latest filing has an active intention count as activists; the assignment of sources comes from the caller.
-    fun aktivist(name: String, liste: List<Struktur.Verlauf>): Struktur.Aktivist? {
+    fun activistCase(name: String, liste: List<Struktur.Verlauf>): Struktur.Aktivist? {
         val neu = liste.firstOrNull() ?: return null
-        if (!aktiv(neu.absicht) && liste.none { aktiv(it.absicht) }) return null
+        if (!activeOnes(neu.absicht) && liste.none { activeOnes(it.absicht) }) return null
         return Struktur.Aktivist(name, neu, liste.drop(1).take(4))
     }
 
@@ -57,19 +57,19 @@ object StrukturAktion {
     private val ZEILE = Regex("(?is)<tr\\b.*?</tr>")
     private val ZELLE = Regex("(?is)<t[dh]\\b[^>]*>(.*?)</t[dh]>")
 
-    private fun klartext(html: String): String =
-        Zahlenmitteilung.entitaeten(html.replace(TAG, " ")).replace(' ', ' ').replace(Regex("\\s+"), " ").trim()
+    private fun toPlainText(html: String): String =
+        Zahlenmitteilung.entitiesOf(html.replace(TAG, " ")).replace(' ', ' ').replace(Regex("\\s+"), " ").trim()
 
-    private fun zellen(zeile: String): List<String> =
-        ZELLE.findAll(zeile).map { klartext(it.groupValues[1]) }.filter { it.isNotEmpty() && it != "%" && it != "$" && it != ")" }.toList()
+    private fun rowCells(zeile: String): List<String> =
+        ZELLE.findAll(zeile).map { toPlainText(it.groupValues[1]) }.filter { it.isNotEmpty() && it != "%" && it != "$" && it != ")" }.toList()
 
-    private fun stimmZahl(s: String): Double? {
+    private fun voteCount(s: String): Double? {
         val t = s.replace(",", "").replace(Regex("\\s"), "")
         if (t == "-" || t == "—" || t == "–") return 0.0
         return t.toDoubleOrNull()
     }
 
-    fun art(text: String): String {
+    fun kindFor(text: String): String {
         val t = text.lowercase()
         return when {
             Regex("shareholder proposal|stockholder proposal|proposal (?:submitted|presented) by|shareholder-?proposed|stockholder-?proposed").containsMatchIn(t) -> Struktur.BArt.ANTRAG
@@ -82,8 +82,8 @@ object StrukturAktion {
 
     // Resolutions from the text of an 8-K from "Item 5.07" on: tables with header "For" and "Against" or "Withheld". The text before the
     // table names the resolution; for elections there is one row per candidate with the name.
-    fun beschluesse(html: String): List<Struktur.Beschluss> {
-        val start = Regex("(?i)item\\s*5\\.07").findAllSparsam(html).map { it.range.first }.lastOrNull() ?: return emptyList()
+    fun resolutions(html: String): List<Struktur.Beschluss> {
+        val start = Regex("(?i)item\\s*5\\.07").findAllSparingly(html).map { it.range.first }.lastOrNull() ?: return emptyList()
         val ende = Regex("(?i)item\\s*(?:5\\.08|7\\.01|8\\.01|9\\.01)|\\bSIGNATURES?\\b").find(html, start + 10)?.range?.first ?: html.length
         val teil = html.substring(start, ende)
         val aus = ArrayList<Struktur.Beschluss>()
@@ -91,11 +91,11 @@ object StrukturAktion {
         var i = 0
         while (i < teil.length) {
             val tabelle = teil.indexOf("<table", i, ignoreCase = true)
-            val text = klartext(teil.substring(i, if (tabelle < 0) teil.length else tabelle))
+            val text = toPlainText(teil.substring(i, if (tabelle < 0) teil.length else tabelle))
             if (text.isNotBlank()) letzterText = text.takeLast(300)
             if (tabelle < 0) break
             val tEnde = teil.indexOf("</table", tabelle, ignoreCase = true).let { if (it < 0) teil.length else it }
-            val zeilen = ZEILE.findAll(teil.substring(tabelle, tEnde)).map { zellen(it.value) }.filter { it.isNotEmpty() }.toList()
+            val zeilen = ZEILE.findAll(teil.substring(tabelle, tEnde)).map { rowCells(it.value) }.filter { it.isNotEmpty() }.toList()
             val kopfIdx = zeilen.indexOfFirst { z -> z.any { it.equals("for", true) } && z.any { Regex("(?i)^(against|withh)").containsMatchIn(it) } }
             if (kopfIdx >= 0) {
                 val kopf = zeilen[kopfIdx].map { it.lowercase() }
@@ -104,17 +104,17 @@ object StrukturAktion {
                 val enth = kopf.indexOfFirst { it.startsWith("abstain") }
                 val brok = kopf.indexOfFirst { it.contains("broker") }
                 val titel = letzterText.substringAfterLast("Proposal", letzterText).trimStart(' ', ':', '.', '-', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9').ifBlank { letzterText }.take(160)
-                val art = art(letzterText + " " + zeilen.take(kopfIdx).joinToString(" ") { it.joinToString(" ") })
+                val art = kindFor(letzterText + " " + zeilen.take(kopfIdx).joinToString(" ") { it.joinToString(" ") })
                 for (z in zeilen.drop(kopfIdx + 1)) {
                     // If the first cell is a name, the numbers are one cell further than in the header row
-                    val mitName = stimmZahl(z[0]) == null
+                    val mitName = voteCount(z[0]) == null
                     val versatz = if (mitName && z.size == kopf.size + 1) 1 else 0
-                    fun wert(k: Int): Double? = if (k < 0) 0.0 else z.getOrNull(k + versatz)?.let { stimmZahl(it) }
-                    val f = wert(fuer) ?: continue
-                    val g = wert(gegen) ?: continue
+                    fun valueFor(k: Int): Double? = if (k < 0) 0.0 else z.getOrNull(k + versatz)?.let { voteCount(it) }
+                    val f = valueFor(fuer) ?: continue
+                    val g = valueFor(gegen) ?: continue
                     val kandidat = art == Struktur.BArt.WAHL && mitName
                     aus += Struktur.Beschluss(
-                        titel = if (kandidat) z[0] else titel, art = art, fuer = f, gegen = g, enthaltung = wert(enth) ?: 0.0, broker = wert(brok) ?: 0.0,
+                        titel = if (kandidat) z[0] else titel, art = art, fuer = f, gegen = g, enthaltung = valueFor(enth) ?: 0.0, broker = valueFor(brok) ?: 0.0,
                     )
                 }
             }
@@ -127,7 +127,7 @@ object StrukturAktion {
     // (compensation or election with less than 70 percent approval)
     class Kern(val verguetung: Double?, val angenommen: Int, val abgelehnt: Int, val schwach: Int)
 
-    fun kern(v: Struktur.Versammlung): Kern {
+    fun coreOf(v: Struktur.Versammlung): Kern {
         val verg = v.beschluesse.firstOrNull { it.art == Struktur.BArt.VERGUETUNG }?.zustimmung
         val antraege = v.beschluesse.filter { it.art == Struktur.BArt.ANTRAG }
         val angenommen = antraege.count { (it.zustimmung ?: 0.0) > 50.0 }
@@ -136,7 +136,7 @@ object StrukturAktion {
     }
 
     // A resolution is conspicuous: weak approval for compensation or election, accepted shareholder proposal
-    fun auffaellig(b: Struktur.Beschluss): Boolean {
+    fun isNotable(b: Struktur.Beschluss): Boolean {
         val z = b.zustimmung ?: return false
         return ((b.art == Struktur.BArt.VERGUETUNG || b.art == Struktur.BArt.WAHL) && z < 70.0) || (b.art == Struktur.BArt.ANTRAG && z > 50.0)
     }

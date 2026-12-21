@@ -26,7 +26,7 @@ object Durchschau {
         "energy" to "Energy", "healthcare" to "Healthcare",
     )
 
-    fun sektor(schluessel: String): String = SEKTOREN[schluessel] ?: schluessel
+    fun sectorBubble(schluessel: String): String = SEKTOREN[schluessel] ?: schluessel
 
     // How much of the portfolio is in a company: held directly and via ETFs (weight of the ETF times share of the company
     // in the ETF).
@@ -36,25 +36,25 @@ object Durchschau {
 
     // gewichte: share of each position in the portfolio (symbol to share, sum 1). bestaende: known ETF holdings.
     // namen: display names of held securities. Only companies that are in at least one ETF; largest first.
-    fun wirkung(gewichte: Map<String, Double>, bestaende: Map<String, Bestand>, namen: Map<String, String> = emptyMap()): List<Wirkung> {
+    fun lookThroughImpact(gewichte: Map<String, Double>, bestaende: Map<String, Bestand>, namen: Map<String, String> = emptyMap()): List<Wirkung> {
         val ueber = HashMap<String, Double>()
         val quellen = HashMap<String, MutableList<String>>()
         val name = HashMap<String, String>()
         for ((etf, b) in bestaende) {
             val g = gewichte[etf] ?: continue
             for (p in b.positionen) {
-                val s = gleich(p.symbol)
+                val s = isSameAs(p.symbol)
                 ueber[s] = (ueber[s] ?: 0.0) + g * p.anteil
                 quellen.getOrPut(s) { mutableListOf() }.add(etf)
                 name.putIfAbsent(s, p.name)
             }
         }
-        val direkt = gewichte.entries.groupBy({ gleich(it.key) }, { it.value }).mapValues { it.value.sum() }
+        val direkt = gewichte.entries.groupBy({ isSameAs(it.key) }, { it.value }).mapValues { it.value.sum() }
         return ueber.map { (s, u) -> Wirkung(s, name[s] ?: namen[s] ?: s, direkt[s] ?: 0.0, u, quellen[s].orEmpty()) }
             .sortedByDescending { it.gesamt }
     }
 
     // Ticker without exchange suffix, so that e.g. SAP.DE in the portfolio and SAP in the ETF coincide. German tickers for
     // US securities (APC.DE for Apple) do not match.
-    fun gleich(symbol: String): String = symbol.uppercase().substringBefore('.')
+    fun isSameAs(symbol: String): String = symbol.uppercase().substringBefore('.')
 }

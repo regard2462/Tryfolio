@@ -16,21 +16,21 @@ object YahooBranche {
 
     // Yahoo writes the keys in lower case with hyphens: "Financial Services" -> financial-services,
     // "Software - Infrastructure" -> software-infrastructure, "Oil & Gas E&P" -> oil-gas-e&p becomes oil-gas-ep.
-    fun schluessel(name: String): String =
+    fun keyOf(name: String): String =
         name.trim().lowercase().replace("& ", "").replace("- ", "").replace(", ", " ").replace("&", "").replace(Regex("\\s+"), "-")
 
     private fun JsonElement?.obj(): JsonObject? = this as? JsonObject
     private fun JsonElement?.text(): String = (this as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
-    private fun JsonElement?.zahl(): Double? = when (this) {
-        is JsonObject -> this["raw"].zahl()
+    private fun JsonElement?.numberFrom(): Double? = when (this) {
+        is JsonObject -> this["raw"].numberFrom()
         is JsonPrimitive -> doubleOrNull
         else -> null
     }
 
-    private fun eintraege(a: JsonElement?): List<Eintrag> = (a as? JsonArray).orEmpty().mapNotNull { e ->
+    private fun listEntries(a: JsonElement?): List<Eintrag> = (a as? JsonArray).orEmpty().mapNotNull { e ->
         val o = e.obj() ?: return@mapNotNull null
         val s = o["symbol"].text().takeIf { it.isNotBlank() } ?: return@mapNotNull null
-        Eintrag(s, o["name"].text().ifBlank { s }, o["marketWeight"].zahl(), o["rating"].text())
+        Eintrag(s, o["name"].text().ifBlank { s }, o["marketWeight"].numberFrom(), o["rating"].text())
     }
 
     // Remove truncated or spelled-out share class suffixes (e.g. "Fidelity Advisor OTC Fund - Cla",
@@ -40,23 +40,23 @@ object YahooBranche {
         RegexOption.IGNORE_CASE,
     )
 
-    fun fondsBasisName(name: String): String {
+    fun fundBaseName(name: String): String {
         val bereinigt = name.trim().replace(ANTEILSKLASSE, "").trim().trimEnd('-', '–', ',').trim()
         return bereinigt.ifEmpty { name.trim() }
     }
 
-    fun fondsDeduplizieren(liste: List<Eintrag>): List<Eintrag> =
-        liste.map { it.copy(name = fondsBasisName(it.name)) }.distinctBy { it.name.lowercase() }
+    fun dedupeFunds(liste: List<Eintrag>): List<Eintrag> =
+        liste.map { it.copy(name = fundBaseName(it.name)) }.distinctBy { it.name.lowercase() }
 
-    fun lesen(body: String, json: Json = Json { ignoreUnknownKeys = true }): Blatt? = runCatching {
+    fun readFrom(body: String, json: Json = Json { ignoreUnknownKeys = true }): Blatt? = runCatching {
         val d = json.parseToJsonElement(body).jsonObject["data"].obj() ?: return null
         val unter = (d["industries"] as? JsonArray).orEmpty().mapNotNull { e ->
             val o = e.obj() ?: return@mapNotNull null
             val k = o["key"].text().takeIf { it.isNotBlank() } ?: return@mapNotNull null
-            Unter(k, o["name"].text().ifBlank { k }, o["marketWeight"].zahl())
+            Unter(k, o["name"].text().ifBlank { k }, o["marketWeight"].numberFrom())
         }
         // Industry pages do not list their companies under topCompanies, but under topPerformingCompanies
-        val firmen = eintraege(d["topCompanies"]).ifEmpty { eintraege(d["topPerformingCompanies"]) }
-        Blatt(d["name"].text(), firmen, unter, eintraege(d["topETFs"]), fondsDeduplizieren(eintraege(d["topMutualFunds"])))
+        val firmen = listEntries(d["topCompanies"]).ifEmpty { listEntries(d["topPerformingCompanies"]) }
+        Blatt(d["name"].text(), firmen, unter, listEntries(d["topETFs"]), dedupeFunds(listEntries(d["topMutualFunds"])))
     }.getOrNull()?.takeIf { it.firmen.isNotEmpty() || it.unter.isNotEmpty() }
 }

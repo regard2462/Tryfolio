@@ -6,7 +6,7 @@ package app.tryfolio.market
 // or last trading day and the previous day is the candle before it; if it is earlier, it is itself the previous day. With only one candle
 // chartPreviousClose applies, which is then the true previous close.
 object ChartVortag {
-    fun schluss(
+    fun priorDayClose(
         zeiten: List<Long>?, schluesse: List<Double?>?, marktzeit: Long?, versatz: Long?,
         previousClose: Double?, chartPreviousClose: Double?, preis: Double,
     ): Double {
@@ -20,9 +20,9 @@ object ChartVortag {
         if (reihe.isEmpty()) return basis
         if (marktzeit == null || marktzeit <= 0L) return if (reihe.size >= 2) reihe[reihe.size - 2].second else basis
         val off = versatz ?: 0L
-        fun tag(t: Long) = (t + off).floorDiv(86_400L)
+        fun dayOf(t: Long) = (t + off).floorDiv(86_400L)
         val letzte = reihe.last()
-        return if (tag(letzte.first) >= tag(marktzeit)) {
+        return if (dayOf(letzte.first) >= dayOf(marktzeit)) {
             if (reihe.size >= 2) reihe[reihe.size - 2].second else basis
         } else letzte.second
     }

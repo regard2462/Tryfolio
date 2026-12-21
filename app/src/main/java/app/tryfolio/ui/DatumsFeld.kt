@@ -35,14 +35,14 @@ internal object DatumsFeldMass {
 }
 
 @Composable
-internal fun DatumsFeld(ts: Long, modifier: Modifier = Modifier) {
+internal fun DateBadge(ts: Long, modifier: Modifier = Modifier) {
     val deutsch = I18n.lang == Lang.DE
     val zeit = remember(ts) { java.time.Instant.ofEpochMilli(ts).atZone(java.time.ZoneId.systemDefault()) }
     val tagText = remember(ts) { Fmt.dayOfMonth(ts) }
-    val monatText = DatumKuerzel.monat(zeit.monthValue, deutsch)
+    val monatText = DatumKuerzel.monthOf(zeit.monthValue, deutsch)
     val tagStil = MaterialTheme.typography.titleSmall
     val monatStil = MaterialTheme.typography.labelSmall
-    val breite = datumsFeldBreite(deutsch, tagStil, monatStil)
+    val breite = dateBadgeWidth(deutsch, tagStil, monatStil)
     Column(
         modifier.width(breite).defaultMinSize(minHeight = DatumsFeldMass.MIN_HOEHE)
             .clip(RoundedCornerShape(DatumsFeldMass.ECKE)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
@@ -57,11 +57,11 @@ internal fun DatumsFeld(ts: Long, modifier: Modifier = Modifier) {
 
 // Width of the field: widest line of all twelve months and the two-digit number, plus margin, at least the base width.
 @Composable
-internal fun datumsFeldBreite(deutsch: Boolean, tagStil: TextStyle, monatStil: TextStyle): Dp {
+internal fun dateBadgeWidth(deutsch: Boolean, tagStil: TextStyle, monatStil: TextStyle): Dp {
     val messer = rememberTextMeasurer()
     val dichte = LocalDensity.current
     val px = remember(deutsch, tagStil, monatStil, dichte) {
-        val monate = DatumKuerzel.alle(deutsch).maxOf { messer.measure(it, monatStil, softWrap = false).size.width }
+        val monate = DatumKuerzel.allOf(deutsch).maxOf { messer.measure(it, monatStil, softWrap = false).size.width }
         // Widest digit sequence: with equal-width digits 00 to 99 have the same width, 88 stands for them
         val tag = messer.measure("88", tagStil, softWrap = false).size.width
         maxOf(monate, tag)

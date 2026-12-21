@@ -24,7 +24,7 @@ object Damodaran {
     // erp: implied risk premium in percent per year from von; rendite: yield of 10-year US Treasuries
     class Praemie(val von: Int, val erp: List<Double?>, val rendite: List<Double?>) {
         val bis: Int get() = von + erp.size - 1
-        fun letzte(): Pair<Int, Double>? {
+        fun lastOne(): Pair<Int, Double>? {
             for (i in erp.indices.reversed()) erp[i]?.let { return (von + i) to it }
             return null
         }
@@ -35,17 +35,17 @@ object Damodaran {
         val branchen: Map<String, Branche>, val zuordnung: Map<String, String>,
     )
 
-    fun lesen(text: String): Datei? = runCatching {
+    fun readFrom(text: String): Datei? = runCatching {
         val w = Json.parseToJsonElement(text).jsonObject
-        val stand = (w["stand"] as? JsonPrimitive)?.content?.takeIf { Alter.tag(it) != null } ?: return null
+        val stand = (w["stand"] as? JsonPrimitive)?.content?.takeIf { Alter.dayOf(it) != null } ?: return null
         val jahre = (w["jahre"] as? JsonArray)?.map { (it as JsonPrimitive).intOrNull ?: return null } ?: return null
         if (jahre.size < 3 || jahre.zipWithNext().any { (a, b) -> b != a + 1 }) return null
         val e = w["erp"] as? JsonObject ?: return null
         val von = (e["a"] as? JsonPrimitive)?.intOrNull ?: return null
-        fun liste(k: String): List<Double?>? =
+        fun listOfItems(k: String): List<Double?>? =
             (e[k] as? JsonArray)?.map { x -> if (x is JsonNull) null else ((x as? JsonPrimitive)?.doubleOrNull ?: return null) }
-        val erp = liste("w") ?: return null
-        val rendite = liste("r") ?: return null
+        val erp = listOfItems("w") ?: return null
+        val rendite = listOfItems("r") ?: return null
         if (erp.isEmpty() || rendite.size != erp.size) return null
         val b = LinkedHashMap<String, Branche>()
         (w["b"] as? JsonObject)?.forEach { (name, v) ->
@@ -66,7 +66,7 @@ object Damodaran {
     }.getOrNull()
 
     // Industry of a stock by the industry of the security page (Yahoo); null without mapping or without a current value
-    fun branche(d: Datei, yahoo: String): Branche? {
+    fun sectorOf(d: Datei, yahoo: String): Branche? {
         val b = d.branchen[d.zuordnung[yahoo.trim()] ?: return null] ?: return null
         return if (b.werte.lastOrNull() == null) null else b
     }
@@ -77,9 +77,9 @@ object Damodaran {
     enum class Ohne { AUSREISSER, LAND }
 
     // Reason why a comparison with the US industry P/E supports no verdict: outlier value or company outside the USA
-    fun ohneUrteil(branche: Double, land: String): Ohne? = when {
+    fun noVerdictReason(branche: Double, land: String): Ohne? = when {
         branche > BRANCHE_KGV_MAX -> Ohne.AUSREISSER
-        land.isNotBlank() && Bewertungsmodelle085.landZuIso3(land) != "USA" -> Ohne.LAND
+        land.isNotBlank() && Bewertungsmodelle085.countryToIso3(land) != "USA" -> Ohne.LAND
         else -> null
     }
 
@@ -91,7 +91,7 @@ object Damodaran {
     // Up to this distance in percent the P/E counts as comparable
     const val VERGLEICHBAR_PROZENT = 10.0
 
-    fun vergleich(kgv: Double, branche: Double): Vergleich? {
+    fun comparisonOf(kgv: Double, branche: Double): Vergleich? {
         if (!(kgv > 0.0) || !(branche > 0.0) || !kgv.isFinite() || !branche.isFinite()) return null
         val abstand = (kgv / branche - 1.0) * 100.0
         val lage = when {
@@ -103,27 +103,27 @@ object Damodaran {
     }
 
     // Mean of the industry's annual values without the last one (which is compared); null with fewer than five values
-    fun mittelBisher(b: Branche): Double? {
+    fun historicalMean(b: Branche): Double? {
         val w = b.werte.dropLast(1).filterNotNull()
         return if (w.size < 5) null else w.average()
     }
 
     // Share of the years (0 to 100) in which the industry was cheaper than in the last year
-    fun rang(b: Branche): Double? {
+    fun rankOf(b: Branche): Double? {
         val w = b.werte.filterNotNull()
         val letzter = b.werte.lastOrNull() ?: return null
         return if (w.size < 5) null else w.count { it < letzter } * 100.0 / w.size
     }
 
     // Mean of the risk premium over all years of the series
-    fun praemieMittel(p: Praemie): Double? {
+    fun meanPremium(p: Praemie): Double? {
         val w = p.erp.filterNotNull()
         return if (w.size < 10) null else w.average()
     }
 
     // Share of the years with a lower premium than most recently (low: investors demand little premium for equity risk)
-    fun praemieRang(p: Praemie): Double? {
-        val letzte = p.letzte()?.second ?: return null
+    fun premiumRank(p: Praemie): Double? {
+        val letzte = p.lastOne()?.second ?: return null
         val w = p.erp.filterNotNull()
         return if (w.size < 10) null else w.count { it < letzte } * 100.0 / w.size
     }

@@ -16,7 +16,7 @@ object SnbZinskurveApi {
     const val SEITE = "https://data.snb.ch/en/topics/ziredev/cube/rendeiduebd"
 
     // Only Confederation bonds and a good year of history (for the year-on-year comparison), instead of the whole series since 1988
-    fun adresse(heute: LocalDate = LocalDate.now()): String =
+    fun addressFrom(heute: LocalDate = LocalDate.now()): String =
         "https://data.snb.ch/api/cube/$CUBE/data/csv/en?fromDate=${heute.minusDays(400)}&dimSel=D0(CHF)"
     const val QUELLE_DE = "Schweizerische Nationalbank"
     const val QUELLE_EN = "Swiss National Bank"
@@ -38,25 +38,25 @@ object SnbZinskurveApi {
     // Parses the CSV of the SNB cubes "rendeiduebd" (column D0 = issuer, CHF only) or "rendoblim" (without D1)
     // into sorted yield curves (oldest first). Supports monthly data ("2025-07", stored on the
     // first of the month) as well as daily data ("2025-07-15") and negative yields (e.g. "-0.096").
-    fun kurvenLesen(csv: String): List<Marktkurven.Kurve> {
+    fun parseSnbCurves(csv: String): List<Marktkurven.Kurve> {
         val zeilen = csv.trimStart('\uFEFF').lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
         val kopfIdx = zeilen.indexOfFirst { z ->
-            val f = spalten(z)
+            val f = columnsOf(z)
             f.size >= 3 && f[0].equals("Date", ignoreCase = true) && f.last().equals("Value", ignoreCase = true)
         }
         if (kopfIdx < 0) return emptyList()
-        val mitAussteller = spalten(zeilen[kopfIdx]).size >= 4
+        val mitAussteller = columnsOf(zeilen[kopfIdx]).size >= 4
         val jeTag = HashMap<Long, MutableList<Marktkurven.Punkt>>()
         for (z in zeilen.drop(kopfIdx + 1)) {
-            val f = spalten(z)
+            val f = columnsOf(z)
             if (mitAussteller && (f.size < 4 || f[1] != "CHF")) continue
             if (f.size < 3) continue
             val (laufzeit, wertText) = if (mitAussteller) f[2] to f[3] else f[1] to f[2]
-            val tag = datumZuTag(f[0]) ?: continue
+            val tag = dateToEpochDay(f[0]) ?: continue
             val jahre = LAUFZEIT_MUSTER.matchEntire(laufzeit)?.groupValues?.get(1)?.toIntOrNull() ?: continue
             if (jahre !in LAUFZEITEN_JAHRE) continue
             val wert = wertText.replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() } ?: continue
-            jeTag.getOrPut(tag) { ArrayList() } += Marktkurven.Punkt(Marktkurven.jahre(jahre), wert)
+            jeTag.getOrPut(tag) { ArrayList() } += Marktkurven.Punkt(Marktkurven.yearsOf(jahre), wert)
         }
         return jeTag.map { (tag, p) ->
             Marktkurven.Kurve(tag, p.distinctBy { it.tage }.sortedBy { it.tage })
@@ -64,11 +64,11 @@ object SnbZinskurveApi {
     }
 
     // Latest curve plus comparison one month ago and one year ago (for monthly data with 45 days tolerance).
-    fun vergleich(kurven: List<Marktkurven.Kurve>): Marktkurven.Vergleich? {
+    fun comparisonOf(kurven: List<Marktkurven.Kurve>): Marktkurven.Vergleich? {
         val sortiert = kurven.filter { it.punkte.size >= 2 }.sortedBy { it.tag }
         val heute = sortiert.lastOrNull() ?: return null
         val heuteDatum = LocalDate.ofEpochDay(heute.tag)
-        fun naechste(ziel: LocalDate): Marktkurven.Kurve? {
+        fun nextAfter(ziel: LocalDate): Marktkurven.Kurve? {
             val zielTag = ziel.toEpochDay()
             // The day closest to the target (on a tie the earlier one), at most 45 days before or 5 after it
             return sortiert.filter { it.tag < heute.tag && it.tag <= zielTag + 5 && zielTag - it.tag <= 45 }
@@ -76,15 +76,15 @@ object SnbZinskurveApi {
         }
         return Marktkurven.Vergleich(
             heute = heute,
-            monat = naechste(heuteDatum.minusMonths(1)),
-            jahr = naechste(heuteDatum.minusYears(1)),
+            monat = nextAfter(heuteDatum.minusMonths(1)),
+            jahr = nextAfter(heuteDatum.minusYears(1)),
         )
     }
 
-    fun vergleichLesen(csv: String): Marktkurven.Vergleich? = vergleich(kurvenLesen(csv))
+    fun parseSnbComparison(csv: String): Marktkurven.Vergleich? = comparisonOf(parseSnbCurves(csv))
 
     // Fetch via MarketApi with cache and error tolerance.
-    suspend fun laden(
+    suspend fun loadFrom(
         api: MarketApi,
         neu: Boolean = false,
         uhr: () -> Long = System::currentTimeMillis,
@@ -93,9 +93,9 @@ object SnbZinskurveApi {
         cache?.takeIf { !neu && jetzt - it.first < CACHE_MS }?.let { return@withLock it.second }
         if (!neu && jetzt < pauseBis) return@withLock cache?.second
         val antwort = runCatching {
-            api.anfrage(adresse(), mapOf("Accept" to "text/csv"), max = 2_000_000)
+            api.buildRequest(addressFrom(), mapOf("Accept" to "text/csv"), max = 2_000_000)
         }.getOrNull()
-        val geparst = if (antwort != null && antwort.ok) antwort.text?.let(::vergleichLesen) else null
+        val geparst = if (antwort != null && antwort.ok) antwort.text?.let(::parseSnbComparison) else null
         if (geparst != null) {
             cache = jetzt to geparst
             geparst
@@ -105,10 +105,10 @@ object SnbZinskurveApi {
         }
     }
 
-    private fun spalten(zeile: String): List<String> =
+    private fun columnsOf(zeile: String): List<String> =
         zeile.split(';').map { it.trim().trim('"') }
 
-    private fun datumZuTag(text: String): Long? {
+    private fun dateToEpochDay(text: String): Long? {
         MONAT_MUSTER.matchEntire(text)?.let { m ->
             val j = m.groupValues[1].toIntOrNull() ?: return null
             val mo = m.groupValues[2].toIntOrNull() ?: return null

@@ -36,34 +36,34 @@ fun WidgetsScreen(state: AppState, onBack: () -> Unit) {
     val dismiss = rememberSwipeDownDismiss(onBack)
     val gewaehlt = settings.widgetWerte.split(',').map { it.trim() }.filter { it.isNotEmpty() && it in account.watchlist }
 
-    fun umschalten(s: String) {
+    fun toggleIt(s: String) {
         val neu = if (s in gewaehlt) gewaehlt - s else gewaehlt + s
         scope.launch { state.settings.update { it.copy(widgetWerte = neu.joinToString(",")) } }
     }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).sheetDismiss(dismiss) { liste.value == 0 }.verticalScroll(liste)) {
         ScreenHeader(S.widgetsTitel, null, onBack)
-        if (Widgets.verfuegbar) HinweisInfo(S.widgetsText)
-        else AufklappText(S.widgetsNurAndroid, Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
+        if (Widgets.verfuegbar) NoteInfo(S.widgetsText)
+        else ExpandableText(S.widgetsNurAndroid, Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
         if (Widgets.verfuegbar) {
             // All categories to add; a tap asks the home screen, without support the way to do it is stated in the message
             SectionHeader(S.widgetsHinzufuegen)
             app.tryfolio.data.WidgetKarten.ANLEGBAR.forEach { art ->
-                NavRow(app.tryfolio.data.WidgetKarten.titel(art), "") { state.alsKategorieWidget(art) }
+                NavRow(app.tryfolio.data.WidgetKarten.titleOf(art), "") { state.pinAsCategoryWidget(art) }
             }
             SectionHeader(S.widgetsAuswahl)
             if (account.watchlist.isEmpty()) Text(S.widgetLeer, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(20.dp))
             account.watchlist.forEach { s ->
-                Row(Modifier.fillMaxWidth().clickable { umschalten(s) }.padding(horizontal = 12.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = s in gewaehlt, onCheckedChange = { umschalten(s) }, modifier = Modifier.beschreibung(kurzName(s, quotes[s]?.name.orEmpty())))
-                    NamenText(kurzName(s, quotes[s]?.name.orEmpty()), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                Row(Modifier.fillMaxWidth().clickable { toggleIt(s) }.padding(horizontal = 12.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = s in gewaehlt, onCheckedChange = { toggleIt(s) }, modifier = Modifier.tradeDescription(abbreviatedName(s, quotes[s]?.name.orEmpty())))
+                    NameText(abbreviatedName(s, quotes[s]?.name.orEmpty()), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                 }
             }
             // Note on battery optimization with a jump to the system's app settings
-            HinweisInfo(S.widgetsAkku)
+            NoteInfo(S.widgetsAkku)
             Text(
                 S.widgetsAkkuOeffnen, style = MaterialTheme.typography.labelMedium, color = LocalSignal.current.link,
-                modifier = Modifier.textKlick(20.dp) { app.tryfolio.plattform.Plattform.appEinstellungenOeffnen() }.padding(horizontal = 20.dp, vertical = 8.dp),
+                modifier = Modifier.textClick(20.dp) { app.tryfolio.plattform.Plattform.openAppSettings() }.padding(horizontal = 20.dp, vertical = 8.dp),
             )
         }
         Spacer(Modifier.height(40.dp))

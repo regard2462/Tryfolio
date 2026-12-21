@@ -61,7 +61,7 @@ object QuellenAbweichung {
     )
 
     // Does the import come from one of the providers with own key? The name comes from ImportFundamental (adapter or export).
-    fun anbieterMitSchluessel(quelle: String): Boolean {
+    fun needsProviderKey(quelle: String): Boolean {
         val n = quelle.lowercase()
         return "fmp" in n || "financial modeling" in n || "eodhd" in n
     }
@@ -69,16 +69,16 @@ object QuellenAbweichung {
     // The deviation belonging to the row of the page: same field, same period type, reporting date close to the end of the period, and the
     // displayed value is the value of the import (the page partly reconciles annual values with the annual statements; then there is
     // a different number and the mark is omitted). endeTag: days since 1970.
-    fun fuerAnzeige(liste: List<Abweichung>, feld: String, jahr: Boolean, endeTag: Long, angezeigt: Double): Abweichung? =
-        liste.firstOrNull { it.feld == feld && it.jahr == jahr && abs(it.ende - endeTag) <= TAGE && gleich(it.eigen, angezeigt) }
+    fun rowsForDisplay(liste: List<Abweichung>, feld: String, jahr: Boolean, endeTag: Long, angezeigt: Double): Abweichung? =
+        liste.firstOrNull { it.feld == feld && it.jahr == jahr && abs(it.ende - endeTag) <= TAGE && isSameAs(it.eigen, angezeigt) }
 
-    private fun gleich(a: Double, b: Double): Boolean = abs(a - b) <= 0.005 * maxOf(abs(a), abs(b))
+    private fun isSameAs(a: Double, b: Double): Boolean = abs(a - b) <= 0.005 * maxOf(abs(a), abs(b))
 
-    fun prozent(eigen: Double, sec: Double): Double? = if (sec == 0.0 || !sec.isFinite() || !eigen.isFinite()) null else (eigen - sec) / abs(sec) * 100.0
+    fun percentOf(eigen: Double, sec: Double): Double? = if (sec == 0.0 || !sec.isFinite() || !eigen.isFinite()) null else (eigen - sec) / abs(sec) * 100.0
 
     // Does the SEC value belong to the period of the import? Flow: duration matching year or quarter and end close to the reporting date;
     // balance: reference date close to the reporting date.
-    fun passt(feld: Feld, w: SecWert, ende: Long, jahr: Boolean): Boolean {
+    fun fitsTo(feld: Feld, w: SecWert, ende: Long, jahr: Boolean): Boolean {
         if (abs(w.q.ende - ende) > TAGE) return false
         return when (feld.art) {
             Art.BESTAND -> w.q.beginn == null
@@ -91,9 +91,9 @@ object QuellenAbweichung {
     }
 
     // All deviations above the threshold: per field the latest period of year and quarter for which the SEC has a partner.
-    fun vergleichen(fund: ImportFundamental.Fund, sec: List<SecWert>, schwelle: Double = SCHWELLE): List<Abweichung> {
+    fun compareWith(fund: ImportFundamental.Fund, sec: List<SecWert>, schwelle: Double = SCHWELLE): List<Abweichung> {
         val einheit = fund.waehrung.trim().uppercase()
-        if (einheit.isEmpty() || !anbieterMitSchluessel(fund.quelle)) return emptyList()
+        if (einheit.isEmpty() || !needsProviderKey(fund.quelle)) return emptyList()
         val aus = ArrayList<Abweichung>()
         for (f in FELDER) {
             val werte = sec.filter { it.feld == f.schluessel && it.einheit.equals(einheit, ignoreCase = true) }
@@ -102,9 +102,9 @@ object QuellenAbweichung {
                 val perioden = fund.perioden.filter { it.jahr == jahr && it.w.containsKey(f.schluessel) }.sortedByDescending { it.ende }
                 for (p in perioden) {
                     val eigen = p.w[f.schluessel]?.takeIf { it.isFinite() } ?: continue
-                    val partner = werte.filter { passt(f, it, p.ende, jahr) }
+                    val partner = werte.filter { fitsTo(f, it, p.ende, jahr) }
                     if (partner.isEmpty()) continue
-                    val treffer = pruefen(f, partner, p.ende, jahr, eigen, einheit, fund.quelle, schwelle)
+                    val treffer = verify(f, partner, p.ende, jahr, eigen, einheit, fund.quelle, schwelle)
                     // The latest period with a partner decides; if it is fine, there is no mark
                     if (treffer != null) aus += treffer
                     break
@@ -116,13 +116,13 @@ object QuellenAbweichung {
 
     // One period: per period (start, end) the version filed first applies (FASSUNG); the period chosen is the one whose end is closest
     // to the reporting date
-    private fun pruefen(f: Feld, partner: List<SecWert>, ende: Long, jahr: Boolean, eigen: Double, einheit: String, anbieter: String, schwelle: Double): Abweichung? {
+    private fun verify(f: Feld, partner: List<SecWert>, ende: Long, jahr: Boolean, eigen: Double, einheit: String, anbieter: String, schwelle: Double): Abweichung? {
         val ersten = XbrlFassung.je(partner, FASSUNG, { it.q.beginn to it.q.ende }) { it.q.eingereicht }
         val erste = ersten.values.minByOrNull { abs(it.q.ende - ende) } ?: return null
         val alle = partner.filter { it.q.beginn == erste.q.beginn && it.q.ende == erste.q.ende }.map { it.wert }.distinct()
         // The import comes close to one of the reported versions: no mark
-        if (alle.any { w -> prozent(eigen, w)?.let { abs(it) <= schwelle + 1e-9 } == true }) return null
-        val p = prozent(eigen, erste.wert) ?: return null
+        if (alle.any { w -> percentOf(eigen, w)?.let { abs(it) <= schwelle + 1e-9 } == true }) return null
+        val p = percentOf(eigen, erste.wert) ?: return null
         return Abweichung(f.schluessel, erste.q.ende, jahr, eigen, erste.wert, p, einheit, anbieter, erste.q, neugefasst = alle.size > 1)
     }
 
@@ -130,11 +130,11 @@ object QuellenAbweichung {
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
-    private fun tag(s: String?): Long? = s?.let { runCatching { LocalDate.parse(it).toEpochDay() }.getOrNull() }
+    private fun dayOf(s: String?): Long? = s?.let { runCatching { LocalDate.parse(it).toEpochDay() }.getOrNull() }
 
     // The values of the companyfacts (us-gaap, US dollar) for the fields above from annual and quarterly reports (form 10-K and 10-Q with
     // amendments). Each entry carries its report. If the concept is missing, the field is missing; what is not readable is left out.
-    fun secLesen(text: String): List<SecWert> {
+    fun parseSecValues(text: String): List<SecWert> {
         val gaap = ((runCatching { json.parseToJsonElement(text) }.getOrNull() as? JsonObject)?.get("facts") as? JsonObject)?.get("us-gaap") as? JsonObject
             ?: return emptyList()
         val aus = ArrayList<SecWert>()
@@ -150,9 +150,9 @@ object QuellenAbweichung {
                     val form = (o["form"] as? JsonPrimitive)?.contentOrNull.orEmpty()
                     if (!form.startsWith("10-")) continue
                     val wert = (o["val"] as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull()?.takeIf { it.isFinite() } ?: continue
-                    val ende = tag((o["end"] as? JsonPrimitive)?.contentOrNull) ?: continue
-                    val start = tag((o["start"] as? JsonPrimitive)?.contentOrNull)
-                    val filed = tag((o["filed"] as? JsonPrimitive)?.contentOrNull) ?: continue
+                    val ende = dayOf((o["end"] as? JsonPrimitive)?.contentOrNull) ?: continue
+                    val start = dayOf((o["start"] as? JsonPrimitive)?.contentOrNull)
+                    val filed = dayOf((o["filed"] as? JsonPrimitive)?.contentOrNull) ?: continue
                     val accn = (o["accn"] as? JsonPrimitive)?.contentOrNull.orEmpty()
                     val q = FaktQuelle.aus(form, start, ende, filed, accn) ?: continue
                     val periode = start to ende

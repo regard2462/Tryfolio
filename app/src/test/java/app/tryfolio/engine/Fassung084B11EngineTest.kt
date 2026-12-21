@@ -26,20 +26,20 @@ class Fassung084B11EngineTest {
 
     private val tag = 86_400_000L
     private fun ms(iso: String): Long = Instant.parse(iso).toEpochMilli()
-    private fun tagMs(d: LocalDate, stunde: Int = 12): Long = d.toEpochDay() * tag + stunde * 3_600_000L
+    private fun dayMillis(d: LocalDate, stunde: Int = 12): Long = d.toEpochDay() * tag + stunde * 3_600_000L
 
-    @Before fun vorher() {
-        Steuerland.setzen(null)
+    @Before fun beforeState() {
+        Steuerland.setTo(null)
         Steuerland.einstellen("DE", -1.0)
     }
 
-    @After fun nachher() {
-        Steuerland.setzen(null)
+    @After fun afterState() {
+        Steuerland.setTo(null)
         Steuerland.einstellen("DE", -1.0)
     }
 
     // no. 1: ERTRAG (interest/dividends/coupons) goes in DE into gainsGeneral and taxedGeneral
-    @Test fun nr01ErtragInGainsUndTaxedGeneralErstattenBeiVerlust() {
+    @Test fun nr01IncomeInGainsAndTaxedGeneralRefundsOnLoss() {
         val zins = Tax.apply(TaxState(year = 2026), 1000.0, Tax.Kind.ERTRAG, 0.0, ms("2026-03-01T12:00:00Z"), Steuerland.DE)
         assertEquals(263.75, zins.tax, 1e-9)
         assertEquals(1000.0, zins.state.gainsGeneral, 1e-9)
@@ -52,7 +52,7 @@ class Fassung084B11EngineTest {
     }
 
     // no. 2: Tax.forYear does not go backwards; bond maturity from the previous year does not zero TaxState
-    @Test fun nr02VorjahresFaelligkeitSetztTaxStateNichtZurueck() {
+    @Test fun nr02PriorYearMaturityDoesNotResetTaxState() {
         val stand2027 = TaxState(year = 2027, taxPaid = 50.0, allowanceUsed = 200.0)
         val unveraendert = Tax.forYear(stand2027, ms("2026-12-20T12:00:00Z"), Steuerland.DE)
         assertEquals(stand2027, unveraendert)
@@ -60,17 +60,17 @@ class Fassung084B11EngineTest {
         val b = Anleihen.Anleihe(Anleihen.Aussteller.DE, 2, LocalDate.of(2026, 1, 3), 4000)
         val a = Anleihen.Anleihe(Anleihen.Aussteller.DE, 2, LocalDate.of(2024, 12, 20), 3000)
         var acc = Account(cash = 10_000.0, tax = TaxState(year = 2026))
-        acc = Trading.buy(acc, b.id, "Bond B", b.id, 1.0, Anleihen.NENNWERT, now = tagMs(LocalDate.of(2026, 1, 3)), fee = 0.0).account
-        acc = Trading.buy(acc, a.id, "Bond A", a.id, 1.0, Anleihen.NENNWERT, now = tagMs(LocalDate.of(2026, 6, 1)), fee = 0.0).account
-        val res = Anleihen.fortschreiben(acc, ms("2027-01-05T12:00:00Z"), 1.0, 1000.0)
+        acc = Trading.buy(acc, b.id, "Bond B", b.id, 1.0, Anleihen.NENNWERT, now = dayMillis(LocalDate.of(2026, 1, 3)), fee = 0.0).account
+        acc = Trading.buy(acc, a.id, "Bond A", a.id, 1.0, Anleihen.NENNWERT, now = dayMillis(LocalDate.of(2026, 6, 1)), fee = 0.0).account
+        val res = Anleihen.rollForward(acc, ms("2027-01-05T12:00:00Z"), 1.0, 1000.0)
         assertEquals(2027, res.tax.year)
         // coupon B (40 EUR in 2027) and coupon A (30 EUR caught up in 2027) stay within the allowance
         assertEquals(70.0, res.tax.allowanceUsed, 1e-9)
         assertTrue(res.transactions.any { it.tag == "BOND_MATURITY" && it.key == a.id })
     }
 
-    // no. 3: in-the-money credit spread can be closed via gruppeSchliessen (all or nothing)
-    @Test fun nr03CreditSpreadImGeldSchliesstMitGegenbein() {
+    // no. 3: in-the-money credit spread can be closed via closeGroup (all or nothing)
+    @Test fun nr03ItmCreditSpreadClosesWithOtherLeg() {
         val jetzt = ms("2026-06-01T10:00:00Z")
         val verfall = jetzt + 30 * tag
         val kurz = Derivative(
@@ -87,7 +87,7 @@ class Fassung084B11EngineTest {
             cash = 1_000.0, deposited = 1_000.0,
             transactions = listOf(Transaction("e", jetzt - tag, TxType.DEPOSIT, "Einzahlung", amount = 1_000.0)),
         )
-        val offen = StillhalterDepot.eroeffnen(
+        val offen = StillhalterDepot.openStrategy(
             start,
             listOf(
                 StillhalterDepot.Bein(kurz.id, "Put 500", "ACME", -10.0, kurz, 12.0),
@@ -97,7 +97,7 @@ class Fassung084B11EngineTest {
         )
         assertTrue(offen.ok)
         // buyback costs 2,000 EUR (> balance 1,048), counter leg brings 1,900 EUR -> net 102 EUR costs
-        val zu = StillhalterDepot.gruppeSchliessen(
+        val zu = StillhalterDepot.closeGroup(
             offen.account, "G_ITM", { p -> if (p.verkauft) 200.0 else 190.0 }, jetzt + tag, fee = 1.0, allowance = 1_000.0,
         )
         assertTrue(zu.ok)
@@ -106,7 +106,7 @@ class Fassung084B11EngineTest {
         assertEquals(946.0, zu.account.cash, 1e-9)
         // without sufficient balance even net, everything stays unchanged
         val knapp = offen.account.copy(cash = 50.0)
-        val nein = StillhalterDepot.gruppeSchliessen(
+        val nein = StillhalterDepot.closeGroup(
             knapp, "G_ITM", { p -> if (p.verkauft) 200.0 else 190.0 }, jetzt + tag, fee = 1.0, allowance = 1_000.0,
         )
         assertFalse(nein.ok)
@@ -114,8 +114,8 @@ class Fassung084B11EngineTest {
         assertEquals(knapp, nein.account)
     }
 
-    // no. 4: heuteVerkauft uses Devisen.eurJeVortag instead of raw prevClose for forex
-    @Test fun nr04HeuteVerkauftBeiDevisenNutztEurJeVortag() {
+    // no. 4: soldToday uses Devisen.eurPerUnitPrevious instead of raw prevClose for forex
+    @Test fun nr04ForexSoldTodayUsesPreviousDayEurRate() {
         val gestern = ms("2026-06-14T10:00:00Z")
         val heute = ms("2026-06-15T10:00:00Z")
         val paar = "EURJPY=X"
@@ -129,7 +129,7 @@ class Fassung084B11EngineTest {
     }
 
     // no. 5: knocked-out mini futures are valued at max(KO_RESIDUAL, restwert)
-    @Test fun nr05AusgeknockterMiniFutureMitRestwertBewertet() {
+    @Test fun nr05KnockedOutMiniFutureValuedAtResidual() {
         val jetzt = ms("2026-06-15T10:00:00Z")
         val d = Derivative(
             id = "ko-mini", underlying = "DAX", underlyingName = "DAX",
@@ -146,43 +146,43 @@ class Fassung084B11EngineTest {
     }
 
     // no. 6: forex exemption limit computes the annual sum as a whole (crossing upwards and downwards)
-    @Test fun nr06DevisenFreigrenzeRechnetJahressummeAlsGanzes() {
+    @Test fun nr06ForexExemptionLimitUsesWholeYearSum() {
         val jetzt = ms("2026-06-15T10:00:00Z")
         val teile = listOf(Lot(100.0, 0.8, ms("2026-02-01T10:00:00Z")))
         val lu = Steuerland.Regel("LU", Steuerland.Eintrag(kurs = 42.0, devArt = "KURS", devFreigrenze = 500.0), false, null)
         // +400 below limit, then +200 -> the whole 600 taxed (252 EUR)
-        val r1 = DevisenSteuer.verkauf(TaxState(), teile, 1.0, 0.0, 400.0, 0.0, jetzt, lu)
+        val r1 = DevisenSteuer.saleOf(TaxState(), teile, 1.0, 0.0, 400.0, 0.0, jetzt, lu)
         assertEquals(0.0, r1.tax, 1e-9)
-        val r2 = DevisenSteuer.verkauf(r1.state, teile, 1.0, 0.0, 200.0, 0.0, jetzt, lu)
+        val r2 = DevisenSteuer.saleOf(r1.state, teile, 1.0, 0.0, 200.0, 0.0, jetzt, lu)
         assertEquals(252.0, r2.tax, 1e-9)
         assertEquals(252.0, r2.state.taxPaid, 1e-9)
         // then -400 -> sum 200 below limit -> full 252 EUR back
-        val r3 = DevisenSteuer.verkauf(r2.state, teile, 1.0, 0.0, -400.0, 0.0, jetzt, lu)
+        val r3 = DevisenSteuer.saleOf(r2.state, teile, 1.0, 0.0, -400.0, 0.0, jetzt, lu)
         assertEquals(-252.0, r3.tax, 1e-9)
         assertEquals(0.0, r3.state.taxPaid, 1e-9)
         // first -400, then +1000 -> net sum 600 taxed (252 EUR)
-        val v1 = DevisenSteuer.verkauf(TaxState(), teile, 1.0, 0.0, -400.0, 0.0, jetzt, lu)
-        val v2 = DevisenSteuer.verkauf(v1.state, teile, 1.0, 0.0, 1000.0, 0.0, jetzt, lu)
+        val v1 = DevisenSteuer.saleOf(TaxState(), teile, 1.0, 0.0, -400.0, 0.0, jetzt, lu)
+        val v2 = DevisenSteuer.saleOf(v1.state, teile, 1.0, 0.0, 1000.0, 0.0, jetzt, lu)
         assertEquals(252.0, v2.tax, 1e-9)
     }
 
     // no. 7: bond coupon is not lost on a sale on the coupon day
-    @Test fun nr07AnleiheKuponBeiVerkaufAmKupontagErhalten() {
+    @Test fun nr07BondCouponReceivedWhenSoldOnCouponDay() {
         val a = Anleihen.Anleihe(Anleihen.Aussteller.DE, 10, LocalDate.of(2026, 1, 1), 4000)
         var acc = Account(cash = 10_000.0, tax = TaxState(year = 2026))
-        acc = Trading.buy(acc, a.id, "Bund", a.id, 1.0, Anleihen.NENNWERT, now = tagMs(LocalDate.of(2026, 1, 1)), fee = 0.0).account
+        acc = Trading.buy(acc, a.id, "Bund", a.id, 1.0, Anleihen.NENNWERT, now = dayMillis(LocalDate.of(2026, 1, 1)), fee = 0.0).account
         // sold completely early on the coupon day before fortschreiben ran
-        acc = Trading.sell(acc, a.id, 1.0, Anleihen.NENNWERT, now = tagMs(LocalDate.of(2027, 1, 1), 8), fee = 0.0).account
+        acc = Trading.sell(acc, a.id, 1.0, Anleihen.NENNWERT, now = dayMillis(LocalDate.of(2027, 1, 1), 8), fee = 0.0).account
         assertTrue(acc.positions.isEmpty())
-        assertTrue(Anleihen.hatAnleihen(acc))
-        val nach = Anleihen.fortschreiben(acc, tagMs(LocalDate.of(2027, 1, 1), 13), 1.0, 1000.0)
+        assertTrue(Anleihen.hasBonds(acc))
+        val nach = Anleihen.rollForward(acc, dayMillis(LocalDate.of(2027, 1, 1), 13), 1.0, 1000.0)
         val kupon = nach.transactions.single { it.tag == "COUPON" }
         assertEquals(1.0, kupon.qty, 1e-9)
         assertEquals(40.0, kupon.amount + kupon.tax, 1e-9)
     }
 
     // no. 8: bookDividends does not cancel the entitlement on repurchase or partial import after the ex-date
-    @Test fun nr08DividendeNachWiederkaufUndTeilImportZwischenExUndZahltag() {
+    @Test fun nr08DividendAfterRebuyAndPartialImportBetweenExAndPayDate() {
         val ex = ms("2026-02-10T08:00:00Z")
         val zahlung = ms("2026-02-15T12:00:00Z")
         // case 1: full sale after ex-date, then repurchase before pay date
@@ -203,8 +203,8 @@ class Fassung084B11EngineTest {
         assertEquals(100.0, d2.amount + d2.tax, 1e-9)
     }
 
-    // no. 10: dividendenWiederanlegen limits to acc.frei instead of acc.cash
-    @Test fun nr10DividendenWiederanlegenNutztFreiesGuthaben() {
+    // no. 10: reinvestDividends limits to acc.frei instead of acc.cash
+    @Test fun nr10ReinvestingDividendsUsesFreeCash() {
         val kauf = ms("2026-01-10T10:00:00Z")
         val ex = ms("2026-02-10T08:00:00Z")
         val jetzt = ms("2026-02-15T10:00:00Z")
@@ -216,7 +216,7 @@ class Fassung084B11EngineTest {
         acc = acc.copy(cash = 1_000.0, orders = listOf(order))
         assertEquals(50.0, acc.frei, 1e-9)
         val q = mapOf("SAP.DE" to Quote("SAP.DE", price = 100.0, updatedAt = jetzt))
-        val res = Trading.dividendenWiederanlegen(acc, q, jetzt, Trading.Spread(stockBps = 0.0), global = true)
+        val res = Trading.reinvestDividends(acc, q, jetzt, Trading.Spread(stockBps = 0.0), global = true)
         val reinv = res.transactions.single { it.type == TxType.BUY && it.via == Trading.VIA_DIVIDENDE }
         assertEquals(50.0, -reinv.amount, 1e-6)
         assertEquals(950.0, res.cash, 1e-6)

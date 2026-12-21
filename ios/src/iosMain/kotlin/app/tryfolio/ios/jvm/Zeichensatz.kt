@@ -1,7 +1,7 @@
 package app.tryfolio.ios.jvm
 
 /** Bytes -> text in the character sets that the app's feeds and files use; unknown ones as UTF-8. */
-fun dekodieren(bytes: ByteArray, charset: java.nio.charset.Charset): String = when (charset.name().uppercase()) {
+fun decodeText(bytes: ByteArray, charset: java.nio.charset.Charset): String = when (charset.name().uppercase()) {
     "WINDOWS-1252", "CP1252" -> {
         val sb = StringBuilder(bytes.size)
         for (b in bytes) {
@@ -42,7 +42,7 @@ private fun utf16(bytes: ByteArray, gross: Boolean): String {
 }
 
 /** Text -> bytes; ISO-8859-1 with ? for characters outside it, otherwise UTF-8. */
-fun kodieren(text: String, charset: java.nio.charset.Charset): ByteArray = when (charset.name().uppercase()) {
+fun encodeText(text: String, charset: java.nio.charset.Charset): ByteArray = when (charset.name().uppercase()) {
     "ISO-8859-1", "ISO_8859_1", "LATIN1", "US-ASCII" -> ByteArray(text.length) { i -> text[i].code.let { if (it < 256) it.toByte() else '?'.code.toByte() } }
     "UTF-16BE" -> ByteArray(text.length * 2) { i -> (text[i / 2].code shr (if (i % 2 == 0) 8 else 0)).toByte() }
     "UTF-16LE" -> ByteArray(text.length * 2) { i -> (text[i / 2].code shr (if (i % 2 == 0) 0 else 8)).toByte() }

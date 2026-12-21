@@ -55,7 +55,7 @@ val VERGLEICHS_FARBEN = Kategorie.farben
 // lines and the markers of the day. format labels values (such as „+12,3 %“ or „63 %“); yMin/yMax fix
 // them explicitly, otherwise from the data.
 @Composable
-fun VergleichsChart(
+fun ComparisonChart(
     linien: List<Linie>,
     format: (Double) -> String,
     modifier: Modifier = Modifier,
@@ -84,7 +84,7 @@ fun VergleichsChart(
         val l = linien.filter { it.punkte.size >= 2 }
         val halte = HashMap<Int, Long>()
         val liste = if (!handelszeit) l else {
-            val ohne = l.map { x -> x.copy(punkte = x.punkte.filter { !wochenende(it.first) }) }.filter { it.punkte.size >= 2 }
+            val ohne = l.map { x -> x.copy(punkte = x.punkte.filter { !isFriday(it.first) }) }.filter { it.punkte.size >= 2 }
             // An exchange that closes earlier (Europe versus USA on the same day) holds its last value until the end
             // of the other lines: the line reaches the right edge instead of ending at 60 % of the width
             val ende = ohne.maxOfOrNull { it.punkte.last().first } ?: 0L
@@ -105,19 +105,19 @@ fun VergleichsChart(
     val t1 = sichtbar.maxOf { it.punkte.last().first }.coerceAtLeast(t0 + 1)
     // Axis: fraction 0..1 per time and vice versa; on the trading time axis by the order of all times
     val stempel = remember(sichtbar, handelszeit) { if (handelszeit) sichtbar.flatMap { l -> l.punkte.map { it.first } }.distinct().sorted().toLongArray() else null }
-    fun anteil(t: Long): Double {
+    fun shareOf(t: Long): Double {
         val s = stempel
         if (s == null || s.size < 2) return (t - t0).toDouble() / (t1 - t0)
         val i = java.util.Arrays.binarySearch(s, t).let { if (it >= 0) it else (-it - 2).coerceAtLeast(0) }
         return i.toDouble() / (s.size - 1)
     }
-    fun zeitpunkt(f: Float): Long {
+    fun instantOf(f: Float): Long {
         val s = stempel
         if (s == null || s.size < 2) return t0 + (f.coerceIn(0f, 1f) * (t1 - t0)).toLong()
         return s[Math.round(f.coerceIn(0f, 1f) * (s.size - 1))]
     }
     // A marker shortly before the first point (purchase before the first price of the series) sits on the first point
-    fun markeT(m: Marke): Long? = app.tryfolio.engine.Runde9bLogik.markeZeit(m.t, t0, t1)
+    fun markerTime(m: Marke): Long? = app.tryfolio.engine.Runde9bLogik.timeOfMarker(m.t, t0, t1)
     val alle = sichtbar.flatMap { l -> l.punkte.map { it.second } }
     var lo = yMin ?: alle.min()
     var hi = yMax ?: alle.max()
@@ -133,7 +133,7 @@ fun VergleichsChart(
     val textMesser = rememberTextMeasurer()
     val achse = MaterialTheme.colorScheme.onSurfaceVariant
     val gitter = MaterialTheme.colorScheme.surfaceContainerHigh
-    val grund = flaeche()
+    val grund = areaOf()
     val auf = LocalSignal.current.up
     val ab = LocalSignal.current.down
     val achsenStil = TextStyle(fontSize = 10.sp, color = achse)
@@ -146,7 +146,7 @@ fun VergleichsChart(
     Column(modifier.fillMaxWidth()) {
         // Values at the crosshair or the last values
         val breiteRef = remember { androidx.compose.runtime.mutableFloatStateOf(1f) }
-        val tAuswahl: Long? = fadenX?.let { x -> zeitpunkt(x / breiteRef.value) }
+        val tAuswahl: Long? = fadenX?.let { x -> instantOf(x / breiteRef.value) }
         if (datumKopf) Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 tAuswahl?.let { zeit(it) } ?: zeit(t1),
@@ -175,7 +175,7 @@ fun VergleichsChart(
                             }
                             // A tap on a marker leaves the crosshair there: the text on that position stays visible
                             val nahe = if (bewegt || horizontal == false) null else marken.mapNotNull { m ->
-                                markeT(m)?.let { mt -> (anteil(mt) * breiteRef.value).toFloat() }
+                                markerTime(m)?.let { mt -> (shareOf(mt) * breiteRef.value).toFloat() }
                             }.minByOrNull { abs(it - start.position.x) }?.takeIf { abs(it - start.position.x) <= 28.dp.toPx() }
                             fadenX = nahe
                         }
@@ -186,7 +186,7 @@ fun VergleichsChart(
                 // The lines end before the column of grid values at the right edge
                 val wLinie = minOf(w * (1f - RECHTER_RAND), w - spaltePx)
                 breiteRef.value = wLinie
-                fun x(t: Long) = (anteil(t) * wLinie).toFloat()
+                fun x(t: Long) = (shareOf(t) * wLinie).toFloat()
                 fun y(v: Double) = (h - (v - lo) / (hi - lo) * h).toFloat()
                 // Grid with three values
                 for (k in 0..2) {
@@ -202,7 +202,7 @@ fun VergleichsChart(
                 // Time axis: start, middle, end
                 // Identical labels appear only once; if the period does not exceed one day, the time is shown
                 val tagGleich = zeit(t0) == zeit(t1)
-                val marken3 = listOf(t0, zeitpunkt(0.5f), t1)
+                val marken3 = listOf(t0, instantOf(0.5f), t1)
                 val texte = marken3.map { t -> if (tagGleich && t1 - t0 < 2 * 86_400_000L) Fmt.time(t) else zeit(t) }
                 val gezeichnet = HashSet<String>()
                 marken3.forEachIndexed { i, t ->
@@ -237,8 +237,8 @@ fun VergleichsChart(
                 }
                 val erste = sichtbar.first()
                 marken.forEach { m ->
-                    val mt = markeT(m) ?: return@forEach
-                    val v = wertAm(erste.punkte, mt) ?: return@forEach
+                    val mt = markerTime(m) ?: return@forEach
+                    val v = priceAtDay(erste.punkte, mt) ?: return@forEach
                     val xx = x(mt)
                     val yy = y(v)
                     val s = 5.dp.toPx()
@@ -253,7 +253,7 @@ fun VergleichsChart(
                     val xx = fx.coerceIn(0f, wLinie)
                     // Bead as in the price chart: muted line, per curve a dot with a border in the background color
                     drawLine(achse.copy(alpha = 0.4f), Offset(xx, 0f), Offset(xx, h), strokeWidth = 1.dp.toPx())
-                    val t = zeitpunkt(xx / wLinie)
+                    val t = instantOf(xx / wLinie)
                     if (!datumKopf) {
                         // Date at the top of the crosshair, on the chart's background, pushed to the edge
                         val dt = textMesser.measure(zeit(t), achsenStil)
@@ -262,7 +262,7 @@ fun VergleichsChart(
                         drawText(dt, topLeft = Offset(dx, 1.dp.toPx()))
                     }
                     sichtbar.reversed().forEach { l ->
-                        wertAm(l.punkte, t)?.let { v ->
+                        priceAtDay(l.punkte, t)?.let { v ->
                             drawCircle(grund, 7.dp.toPx(), Offset(xx, y(v)))
                             drawCircle(l.farbe, 4.5.dp.toPx(), Offset(xx, y(v)))
                         }
@@ -275,12 +275,12 @@ fun VergleichsChart(
             if (legende) sichtbar.forEach { l ->
                 // Without a selection the last value of the whole line applies, even if it falls on a weekend and is missing in the image:
                 // this way the legend and the metrics table (Gesamt) show the same number
-                val v = if (tAuswahl != null) wertAm(l.punkte, tAuswahl)
+                val v = if (tAuswahl != null) priceAtDay(l.punkte, tAuswahl)
                     else (linien.firstOrNull { it.name == l.name && it.farbe == l.farbe }?.punkte?.lastOrNull()?.second ?: l.punkte.last().second)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(9.dp).clip(CircleShape).background(l.farbe))
                     Spacer(Modifier.width(8.dp))
-                    NamenText(l.name, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                    NameText(l.name, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                     Text(v?.let(wertText ?: format) ?: "–", style = MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false)
                     if (tAuswahl != null && v != null && zusatz != null) zusatz(l, tAuswahl, v)?.let { (text, farbe) ->
                         Spacer(Modifier.width(10.dp))
@@ -310,7 +310,7 @@ fun VergleichsChart(
                         }
                     } else if (marken.isNotEmpty()) {
                         // Without a selection the legend says what the triangles mean
-                        LegendeLeiste(
+                        LegendBar(
                             listOf(
                                 LegendeEintrag(app.tryfolio.i18n.DiagrammTexte.t("vg.kauf"), auf, LegendeForm.DREIECK_HOCH),
                                 LegendeEintrag(app.tryfolio.i18n.DiagrammTexte.t("vg.verkauf"), ab, LegendeForm.DREIECK_RUNTER),
@@ -325,11 +325,11 @@ fun VergleichsChart(
 }
 
 // Saturday or Sunday in the time zone of the app's exchanges (Frankfurt).
-fun wochenende(t: Long): Boolean =
+fun isFriday(t: Long): Boolean =
     java.time.Instant.ofEpochMilli(t).atZone(app.tryfolio.engine.MarketHours.zone).dayOfWeek.value >= 6
 
 // Value of a series at time t: the last point before it (steps), null before the first point.
-fun wertAm(punkte: List<Pair<Long, Double>>, t: Long): Double? {
+fun priceAtDay(punkte: List<Pair<Long, Double>>, t: Long): Double? {
     if (punkte.isEmpty() || t < punkte.first().first) return null
     var lo = 0
     var hi = punkte.size - 1

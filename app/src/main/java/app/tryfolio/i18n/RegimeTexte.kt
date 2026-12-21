@@ -53,5 +53,5 @@ object RegimeTexte {
         return if (args.isEmpty()) muster else String.format(if (deutsch) java.util.Locale.GERMAN else java.util.Locale.US, muster, *args)
     }
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 }

@@ -3,10 +3,10 @@ package app.tryfolio.engine
 import app.tryfolio.engine.BrokerPdfFormate.Doc
 import app.tryfolio.engine.BrokerPdfFormate.NUM
 import app.tryfolio.engine.BrokerPdfFormate.WAEHR
-import app.tryfolio.engine.BrokerPdfFormate.datum
-import app.tryfolio.engine.BrokerPdfFormate.sauber
-import app.tryfolio.engine.BrokerPdfFormate.storno
-import app.tryfolio.engine.BrokerPdfFormate.zahl
+import app.tryfolio.engine.BrokerPdfFormate.dateOf
+import app.tryfolio.engine.BrokerPdfFormate.sanitized
+import app.tryfolio.engine.BrokerPdfFormate.isCancellation
+import app.tryfolio.engine.BrokerPdfFormate.numberFrom
 import app.tryfolio.engine.BrokerPdfImport.Abrechnung
 import app.tryfolio.engine.BrokerPdfImport.Broker
 import app.tryfolio.engine.BrokerPdfImport.Richtung
@@ -26,20 +26,20 @@ internal object BrokerPdfFormate085 {
         Broker.INTERACTIVE_BROKERS,
     )
 
-    fun erkenne(text: String): Broker? {
+    fun recognizeBroker(text: String): Broker? {
         val t = text.lowercase()
         return when {
             t.contains("finanzen.net zero") || t.contains("finanzen.net-zero") -> Broker.FINANZEN_ZERO
             t.contains("traders place") -> Broker.TRADERS_PLACE
             t.contains("smartbroker+") || t.contains("smartbroker plus") -> Broker.SMARTBROKER_PLUS
-            istIbkr(text) -> Broker.INTERACTIVE_BROKERS
+            isIbkr(text) -> Broker.INTERACTIVE_BROKERS
             else -> null
         }
     }
 
     fun lies(broker: Broker, d: Doc): Abrechnung? = when (broker) {
         Broker.FINANZEN_ZERO, Broker.TRADERS_PLACE, Broker.SMARTBROKER_PLUS -> baaderNeo(broker, d)
-        Broker.INTERACTIVE_BROKERS -> ibkrAlle(d).let { g -> if (g.abrechnungen.size == 1 && g.nichtErkannt == 0) g.abrechnungen[0] else null }
+        Broker.INTERACTIVE_BROKERS -> allIbkr(d).let { g -> if (g.abrechnungen.size == 1 && g.nichtErkannt == 0) g.abrechnungen[0] else null }
         else -> null
     }
 
@@ -48,7 +48,7 @@ internal object BrokerPdfFormate085 {
     // "Kurswert <w> <brutto>", optional Provision/Entgelt/Steuern, "Zu Ihren Lasten/Gunsten <w> <betrag>".
     private fun baaderNeo(broker: Broker, d: Doc): Abrechnung? {
         val f = d.flach
-        if (storno(d)) return null
+        if (isCancellation(d)) return null
         // The direction is in the heading. "Zu Ihren Lasten" also occurs on sales (fees), so it only applies if
         // the heading is missing and exactly one of the two phrases is in the text.
         val kaufKopf = Regex("""(?i)Wertpapierabrechnung[:\s]+(?:Kauf|Sparplan)""").containsMatchIn(f)
@@ -64,32 +64,32 @@ internal object BrokerPdfFormate085 {
         }
         val isin = Regex("""(?i)\bISIN[:\s]+($ISINRE)\b""").find(f)?.groupValues?.get(1)
             ?: Regex("""\b($ISINRE)\b""").find(f)?.groupValues?.get(1) ?: return null
-        val stueck = Regex("""(?i)(?:Nominale\s+)?(?:Stk\.?|Stück)\s+($NUM)""").find(f)?.groupValues?.get(1)?.let { zahl(it) }
+        val stueck = Regex("""(?i)(?:Nominale\s+)?(?:Stk\.?|Stück)\s+($NUM)""").find(f)?.groupValues?.get(1)?.let { numberFrom(it) }
             ?: return null
         if (stueck <= 0.0) return null
 
         val kursMatch = Regex("""(?i)\bKurs\s+($WAEHR)?\s*($NUM)\s*($WAEHR)?""").find(f) ?: return null
-        val kurs = zahl(kursMatch.groupValues[2]) ?: return null
+        val kurs = numberFrom(kursMatch.groupValues[2]) ?: return null
         val waehrung = kursMatch.groupValues[1].ifBlank { kursMatch.groupValues[3] }.ifBlank { "EUR" }
 
         val bruttoMatch = Regex("""(?i)\bKurswert\s+($WAEHR)?\s*($NUM)\s*($WAEHR)?""").find(f)
-        val brutto = bruttoMatch?.groupValues?.get(2)?.let { zahl(it) } ?: (stueck * kurs)
+        val brutto = bruttoMatch?.groupValues?.get(2)?.let { numberFrom(it) } ?: (stueck * kurs)
 
         // Only a labeled trade date counts, never the first date in the text (that is often the print date)
         val datumText = Regex("""(?i)(?:Handelsdatum|Handelstag|Ausführungstag|Schlusstag|Geschäftstag)[:\s]+(\d{2}\.\d{2}\.\d{4})""").find(f)?.groupValues?.get(1)
             ?: return null
-        val tag = datum(datumText) ?: return null
+        val tag = dateOf(datumText) ?: return null
 
         val gebuehr = Regex("""(?i)(?:Provision|Ordergebühr|Fremde Spesen|Handelsplatzgebühr|Mindermengenzuschlag)\s+(?:EUR\s+)?($NUM)""")
-            .findAllSparsam(f).mapNotNull { zahl(it.groupValues[1]) }.sum()
+            .findAllSparingly(f).mapNotNull { numberFrom(it.groupValues[1]) }.sum()
         val steuer = Regex("""(?i)(?:Kapitalertragsteuer|Solidaritätszuschlag|Kirchensteuer)\s+(?:EUR\s+)?($NUM)""")
-            .findAllSparsam(f).mapNotNull { zahl(it.groupValues[1]) }.sum()
+            .findAllSparingly(f).mapNotNull { numberFrom(it.groupValues[1]) }.sum()
 
         val gesamtFormel = if (richtung == Richtung.KAUF) "Zu Ihren Lasten" else "Zu Ihren Gunsten"
         val gesamtMatch = Regex("""(?i)$gesamtFormel[^0-9]{0,40}(?:EUR\s+)?($NUM)""").find(f)
         if (gesamtMatch != null) {
-            val betrag = zahl(gesamtMatch.groupValues[1]) ?: return null
-            if (waehrung == "EUR" && !BrokerPdfFormateWeitere.geht(richtung, brutto, gebuehr, steuer, betrag)) return null
+            val betrag = numberFrom(gesamtMatch.groupValues[1]) ?: return null
+            if (waehrung == "EUR" && !BrokerPdfFormateWeitere.addsUp(richtung, brutto, gebuehr, steuer, betrag)) return null
         }
 
         val name = d.zeilen.firstOrNull { z ->
@@ -97,7 +97,7 @@ internal object BrokerPdfFormate085 {
             t.length in 3..80 && !t.contains(isin) &&
                 (d.zeilen.getOrNull(d.zeilen.indexOf(z) + 1)?.contains(isin) == true ||
                     d.zeilen.getOrNull(d.zeilen.indexOf(z) - 1)?.contains("Wertpapierbezeichnung", ignoreCase = true) == true)
-        }?.let { sauber(it) } ?: isin
+        }?.let { sanitized(it) } ?: isin
 
         return Abrechnung(
             broker = broker,
@@ -152,14 +152,14 @@ internal object BrokerPdfFormate085 {
 
     private class IbkrWort(val t: String, val z: Int)
 
-    fun istIbkr(text: String): Boolean {
+    fun isIbkr(text: String): Boolean {
         val t = text.lowercase()
         return "interactive brokers" in t &&
             ("activity statement" in t || "trade confirmation" in t || ("quantity" in t && "price" in t && "date/time" in t))
     }
 
-    internal fun ibkrAlle(d: Doc): BrokerPdfImport.Gelesen {
-        if (storno(d)) return BrokerPdfImport.Gelesen(emptyList(), 0)
+    internal fun allIbkr(d: Doc): BrokerPdfImport.Gelesen {
+        if (isCancellation(d)) return BrokerPdfImport.Gelesen(emptyList(), 0)
         // ISIN per symbol from the lines with an ISIN (the first word is the symbol)
         val isinJeSymbol = HashMap<String, String>()
         for (z in d.zeilen) {

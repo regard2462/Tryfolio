@@ -21,7 +21,7 @@ object Ertragswert {
     data class Ergebnis(val jeAktie: Double, val gewinn: Double, val marge: Double, val steuersatz: Double, val jahre: Int, val kapitalkosten: Double = KAPITALKOSTEN)
 
     // kasse: null if not stated (then no result); schulden: null means no financial debt reported.
-    fun berechne(jahre: List<Qualitaet.Jahr>, kasse: Double?, schulden: Double?, aktien: Double?, kapitalkosten: Double = KAPITALKOSTEN): Ergebnis? {
+    fun computeFrom(jahre: List<Qualitaet.Jahr>, kasse: Double?, schulden: Double?, aktien: Double?, kapitalkosten: Double = KAPITALKOSTEN): Ergebnis? {
         val kk = kapitalkosten.takeIf { it.isFinite() && it > 0.0 } ?: KAPITALKOSTEN
         val a = aktien?.takeIf { it > 0 && it.isFinite() } ?: return null
         val k = kasse?.takeIf { it.isFinite() && it >= 0 } ?: return null
@@ -44,10 +44,10 @@ object Ertragswert {
     }
 
     // Price against the earnings power value in percent (positive: price is above); null for a non-positive earnings power value.
-    fun abstand(kurs: Double, wert: Double): Double? = if (kurs > 0 && wert > 0) (kurs / wert - 1.0) * 100.0 else null
+    fun gapOf(kurs: Double, wert: Double): Double? = if (kurs > 0 && wert > 0) (kurs / wert - 1.0) * 100.0 else null
 
     // Book value per share from the last financial statements: total assets minus liabilities, divided by the shares outstanding.
-    fun buchwertJeAktie(jahre: List<Qualitaet.Jahr>, aktien: Double?): Double? {
+    fun bookValuePerShare(jahre: List<Qualitaet.Jahr>, aktien: Double?): Double? {
         val j = jahre.maxByOrNull { it.ende } ?: return null
         val a = aktien?.takeIf { it > 0 && it.isFinite() } ?: return null
         val summe = j.bilanzsumme ?: return null
@@ -57,7 +57,7 @@ object Ertragswert {
 
     // Traffic light of the row (the app's display): green if the price is at most at the earnings power value, otherwise yellow; red without
     // a positive earnings power value.
-    fun ampel(kurs: Double, wert: Double): Bewertungsblick.Ampel = when {
+    fun trafficLightOf(kurs: Double, wert: Double): Bewertungsblick.Ampel = when {
         wert <= 0 -> Bewertungsblick.Ampel.ROT
         kurs <= wert -> Bewertungsblick.Ampel.GRUEN
         else -> Bewertungsblick.Ampel.GELB

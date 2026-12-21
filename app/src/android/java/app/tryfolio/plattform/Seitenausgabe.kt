@@ -35,7 +35,7 @@ private const val OPAK = 0xFF000000.toInt()
 
 // Page with breitePx pixels width as PNG; null if drawing fails. The font is condensed to the width of the Helvetica values
 // if it turns out wider, so that nothing runs over the edge and the PDF looks the same.
-fun seiteAlsPng(seite: ExportSeite, breitePx: Int): ByteArray? = runCatching {
+fun pageAsPng(seite: ExportSeite, breitePx: Int): ByteArray? = runCatching {
     val skala = breitePx / seite.breite
     val hoehePx = (seite.hoehe * skala).roundToInt()
     val bmp = Bitmap.createBitmap(breitePx, hoehePx, Bitmap.Config.ARGB_8888)
@@ -50,7 +50,7 @@ fun seiteAlsPng(seite: ExportSeite, breitePx: Int): ByteArray? = runCatching {
     val fett = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
     val gestrichelt = DashPathEffect(floatArrayOf(3f, 2f), 0f)
 
-    fun malen(p: Path?, rect: RectF?, radius: Float, fuell: Int?, rand: Int?, breite: Float, strichelt: Boolean) {
+    fun paintShape(p: Path?, rect: RectF?, radius: Float, fuell: Int?, rand: Int?, breite: Float, strichelt: Boolean) {
         if (fuell != null) {
             fuellen.color = OPAK or fuell
             if (p != null) c.drawPath(p, fuellen) else if (rect != null) { if (radius > 0f) c.drawRoundRect(rect, radius, radius, fuellen) else c.drawRect(rect, fuellen) }
@@ -65,7 +65,7 @@ fun seiteAlsPng(seite: ExportSeite, breitePx: Int): ByteArray? = runCatching {
 
     for (b in seite.befehle) {
         when (b) {
-            is SeitenRechteck -> malen(null, RectF(b.x, b.y, b.x + b.b, b.y + b.h), b.radius, b.fuell, b.rand, b.randBreite, false)
+            is SeitenRechteck -> paintShape(null, RectF(b.x, b.y, b.x + b.b, b.y + b.h), b.radius, b.fuell, b.rand, b.randBreite, false)
             is SeitenLinie -> {
                 strich.color = OPAK or b.farbe
                 strich.strokeWidth = b.breite
@@ -76,7 +76,7 @@ fun seiteAlsPng(seite: ExportSeite, breitePx: Int): ByteArray? = runCatching {
                 schrift.typeface = if (b.fett) fett else normal
                 schrift.textSize = b.groesse
                 schrift.color = OPAK or b.farbe
-                val soll = ExportSchrift.breite(b.text, b.groesse, b.fett)
+                val soll = ExportSchrift.breadthOf(b.text, b.groesse, b.fett)
                 val ist = schrift.measureText(b.text)
                 schrift.textScaleX = if (ist > soll && soll > 0f) soll / ist else 1f
                 val breite = if (schrift.textScaleX < 1f) soll else ist
@@ -96,7 +96,7 @@ fun seiteAlsPng(seite: ExportSeite, breitePx: Int): ByteArray? = runCatching {
                     i += 2
                 }
                 if (b.geschlossen) p.close()
-                malen(p, null, 0f, b.fuell, b.rand, b.randBreite, b.gestrichelt)
+                paintShape(p, null, 0f, b.fuell, b.rand, b.randBreite, b.gestrichelt)
             }
             is SeitenKreis -> {
                 if (b.fuell != null) { fuellen.color = OPAK or b.fuell; c.drawCircle(b.cx, b.cy, b.r, fuellen) }
@@ -115,7 +115,7 @@ fun seiteAlsPng(seite: ExportSeite, breitePx: Int): ByteArray? = runCatching {
 // empty: if the bytes are missing, the result is empty or writing fails, the empty file is removed again,
 // so that a file with 0 bytes never remains (B9).
 @Composable
-fun rememberSpeichernBytes(inhalt: () -> ByteArray?, mime: String, fertig: (ok: Boolean) -> Unit): (dateiname: String) -> Unit {
+fun rememberBytesSaver(inhalt: () -> ByteArray?, mime: String, fertig: (ok: Boolean) -> Unit): (dateiname: String) -> Unit {
     val context = LocalContext.current
     val daten by rememberUpdatedState(inhalt)
     val ende by rememberUpdatedState(fertig)

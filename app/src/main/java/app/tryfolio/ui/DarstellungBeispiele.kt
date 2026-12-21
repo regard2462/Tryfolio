@@ -31,13 +31,13 @@ internal const val NAME_MAX = 24
 
 // Sample values for the preview of logo color, shape and background: at most three different securities from the own
 // portfolio, then from the watchlists. Stocks and ETFs come before cryptos, indices and commodities because only they have a logo.
-internal fun darstellungBeispiele(a: Account): List<Pair<String, String>> {
+internal fun appearanceExamples(a: Account): List<Pair<String, String>> {
     data class W(val symbol: String, val name: String, val art: AssetType?)
     val depot = a.positions.filter { !it.isDerivative }.sortedByDescending { it.invested }
-        .map { W(it.symbol, kurzName(it.symbol, it.name), it.artOderNull ?: Symbols.find(it.symbol)?.type) }
+        .map { W(it.symbol, abbreviatedName(it.symbol, it.name), it.artOderNull ?: Symbols.find(it.symbol)?.type) }
     val listen = a.watchlist.map { s -> W(s, Symbols.find(s)?.name ?: s, Symbols.find(s)?.type) }
     // Bonds with an internal identifier and very long names are no good for the narrow preview: nothing is cut off (915)
-    val alle = (depot + listen).filter { !Symbols.istAnleihe(it.symbol) && it.name.length <= NAME_MAX }.distinctBy { it.symbol }.distinctBy { it.name }
+    val alle = (depot + listen).filter { !Symbols.isBondSymbol(it.symbol) && it.name.length <= NAME_MAX }.distinctBy { it.symbol }.distinctBy { it.name }
     val (mitLogo, ohneLogo) = alle.partition { it.art == null || it.art == AssetType.STOCK || it.art == AssetType.ETF }
     return (mitLogo + ohneLogo).take(3).map { it.symbol to it.name }
 }
@@ -47,15 +47,15 @@ internal class DarstellungBeispiel(val symbol: String?, val name: String, val ar
 
 // Real securities, filled up to three with neutral signs A, B, C.
 @Composable
-internal fun darstellungListe(echt: List<Pair<String, String>>): List<DarstellungBeispiel> {
+internal fun toAppearanceExamples(echt: List<Pair<String, String>>): List<DarstellungBeispiel> {
     val w = echt.take(3).map { DarstellungBeispiel(it.first, it.second, 0) }
-    return w + (0 until 3 - w.size).map { k -> DarstellungBeispiel(null, S.beispielName(k), k) }
+    return w + (0 until 3 - w.size).map { k -> DarstellungBeispiel(null, S.sampleName(k), k) }
 }
 
 @Composable
-internal fun DarstellungLogo(b: DarstellungBeispiel, size: Int, farbig: Boolean, rund: Boolean, ohneHintergrund: Boolean) {
+internal fun AppearanceLogo(b: DarstellungBeispiel, size: Int, farbig: Boolean, rund: Boolean, ohneHintergrund: Boolean) {
     if (b.symbol != null) InstrumentLogo(b.symbol, b.name, size = size, farbig = farbig, rund = rund, ohneHintergrund = ohneHintergrund)
-    else NeutralesZeichen(b.art, size, farbig, rund, ohneHintergrund)
+    else NeutralSymbol(b.art, size, farbig, rund, ohneHintergrund)
 }
 
 private val ZEICHEN_BLAU = Color(0xFF3B6FD4)
@@ -67,7 +67,7 @@ private val KREIS_GELB = Color(0xFFF0A92E)
 // a light area, 2: triangle and circle on a subtle background. They follow color, shape and background like the logos:
 // black and white is ink (black in light, white in dark design), remove leaves only the sign.
 @Composable
-private fun NeutralesZeichen(art: Int, size: Int, farbig: Boolean, rund: Boolean, ohneHintergrund: Boolean) {
+private fun NeutralSymbol(art: Int, size: Int, farbig: Boolean, rund: Boolean, ohneHintergrund: Boolean) {
     val dunkel = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val tinte = if (dunkel) Color.White else Color.Black
     val grund = MaterialTheme.colorScheme.surfaceContainerHigh
@@ -77,8 +77,8 @@ private fun NeutralesZeichen(art: Int, size: Int, farbig: Boolean, rund: Boolean
         art == 1 -> Color.White
         else -> if (farbig) grund else Color(grund.luminance(), grund.luminance(), grund.luminance())
     }
-    val form = RoundedCornerShape((size * LogoDarstellung.eckenAnteil(rund)).dp)
-    val anteil = LogoDarstellung.zeichenAnteil(rund, flaeche != null)
+    val form = RoundedCornerShape((size * LogoDarstellung.cornerFraction(rund)).dp)
+    val anteil = LogoDarstellung.glyphFraction(rund, flaeche != null)
     // On the white area the ink stays black, otherwise it follows the design
     val tintenFarbe = if (flaeche == Color.White) Color.Black else tinte
     Box(

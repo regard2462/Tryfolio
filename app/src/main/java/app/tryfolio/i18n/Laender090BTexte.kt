@@ -13,7 +13,7 @@ internal object Laender090BTexte {
 
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, *w)
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
         "feiertage.fest" to "Nur Feiertage mit festem Datum. Bewegliche Feiertage, die vom Mond- oder Landeskalender abhängen, fehlen.",

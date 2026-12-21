@@ -24,59 +24,59 @@ class Fassung077RegisterTest {
 {"protocolSection":{"identificationModule":{"nctId":"NCT06973720","briefTitle":"A Phase 2b Study to Evaluate the Efficacy and Safety of Once-Monthly MET097 in Adults With Obesity or Overweight"},"statusModule":{"overallStatus":"COMPLETED","primaryCompletionDateStruct":{"date":"2025-12-16"},"completionDateStruct":{"date":"2026-10-19"}},"sponsorCollaboratorsModule":{"leadSponsor":{"name":"Pfizer"}},"conditionsModule":{"conditions":["Obesity","Overweight or Obesity"]},"designModule":{"phases":["PHASE2"]},"armsInterventionsModule":{"interventions":[{"type":"DRUG","name":"MET097"},{"type":"DRUG","name":"Placebo"}]}}}
 ]}"""
 
-    @Test fun studienNamenUndSponsor() {
-        val n = Studien.namen("Pfizer Inc.")
+    @Test fun studyNamesAndSponsor() {
+        val n = Studien.namesOf("Pfizer Inc.")
         assertEquals(listOf("PFIZER", "SEAGEN"), n)
-        assertTrue(Studien.passtSponsor("Seagen, a wholly owned subsidiary of Pfizer", n))
-        val merck = Studien.namen("Merck & Co., Inc.")
+        assertTrue(Studien.matchesSponsor("Seagen, a wholly owned subsidiary of Pfizer", n))
+        val merck = Studien.namesOf("Merck & Co., Inc.")
         assertEquals(listOf("MERCK"), merck)
-        assertTrue(Studien.passtSponsor("Merck Sharp & Dohme LLC", merck))
-        assertTrue(Studien.passtSponsor("Peloton Therapeutics, Inc., a subsidiary of Merck & Co., Inc. (Rahway, New Jersey USA)", merck))
-        assertFalse(Studien.passtSponsor("Merck Healthcare KGaA, Darmstadt, Germany, an affiliate of Merck KGaA, Darmstadt, Germany", merck))
-        val lilly = Studien.namen("Eli Lilly and Company")
-        assertTrue(Studien.passtSponsor("Eli Lilly and Company", lilly))
-        assertTrue(Studien.passtSponsor("Morphic Therapeutic, Inc. (A Wholly Owned Subsidiary of Eli Lilly and Company)", lilly))
-        assertFalse(Studien.passtSponsor("Academisch Ziekenhuis Maastricht", n))
-        assertTrue(Studien.passtSponsor("ModernaTX, Inc.", Studien.namen("Moderna, Inc.")))
+        assertTrue(Studien.matchesSponsor("Merck Sharp & Dohme LLC", merck))
+        assertTrue(Studien.matchesSponsor("Peloton Therapeutics, Inc., a subsidiary of Merck & Co., Inc. (Rahway, New Jersey USA)", merck))
+        assertFalse(Studien.matchesSponsor("Merck Healthcare KGaA, Darmstadt, Germany, an affiliate of Merck KGaA, Darmstadt, Germany", merck))
+        val lilly = Studien.namesOf("Eli Lilly and Company")
+        assertTrue(Studien.matchesSponsor("Eli Lilly and Company", lilly))
+        assertTrue(Studien.matchesSponsor("Morphic Therapeutic, Inc. (A Wholly Owned Subsidiary of Eli Lilly and Company)", lilly))
+        assertFalse(Studien.matchesSponsor("Academisch Ziekenhuis Maastricht", n))
+        assertTrue(Studien.matchesSponsor("ModernaTX, Inc.", Studien.namesOf("Moderna, Inc.")))
     }
 
-    @Test fun studienLesenUndPhasen() {
-        val n = Studien.namen("Pfizer Inc.")
-        val l = Studien.lesen(studien, n)
+    @Test fun readStudiesAndPhases() {
+        val n = Studien.namesOf("Pfizer Inc.")
+        val l = Studien.readFrom(studien, n)
         assertEquals(listOf("NCT07595549", "NCT07122986", "NCT00000001"), l.map { it.nct })
         assertEquals(listOf(3, 1, 3), l.map { it.phase })
         // Placebo is never the drug being tested
         assertEquals("PF-08653944", l[0].mittel)
         assertEquals("Obesity", l[0].gebiet)
-        assertEquals(Triple(1, 0, 2), Studien.jePhase(l))
-        assertEquals(3, Studien.hoechstePhase(listOf("PHASE2", "PHASE3")))
-        assertEquals(0, Studien.hoechstePhase(listOf("NA")))
-        assertEquals("2027-03-31", Studien.tag("2027-03"))
+        assertEquals(Triple(1, 0, 2), Studien.countPerPhase(l))
+        assertEquals(3, Studien.highestPhase(listOf("PHASE2", "PHASE3")))
+        assertEquals(0, Studien.highestPhase(listOf("NA")))
+        assertEquals("2027-03-31", Studien.dayOf("2027-03"))
     }
 
-    @Test fun naechsteAbschluesseNurSpaetphase() {
-        val l = Studien.lesen(studien, Studien.namen("Pfizer"))
-        val bald = Studien.naechste(l, "2026-11-11")
+    @Test fun nextCompletionsOnlyLatePhase() {
+        val l = Studien.readFrom(studien, Studien.namesOf("Pfizer"))
+        val bald = Studien.nextAfter(l, "2026-11-11")
         // Phase 1 is missing, the month value 2027-03 comes before 2028-05-04
         assertEquals(listOf("NCT00000001", "NCT07595549"), bald.map { it.nct })
         // A completion in the past does not count
-        assertTrue(Studien.naechste(l, "2029-01-01").isEmpty())
+        assertTrue(Studien.nextAfter(l, "2029-01-01").isEmpty())
     }
 
-    @Test fun beendeteStudien() {
-        val b = Studien.beendet(Studien.lesen(beendet, Studien.namen("Pfizer")), "2026-11-11")
+    @Test fun finishedStudies() {
+        val b = Studien.recentlyCompleted(Studien.readFrom(beendet, Studien.namesOf("Pfizer")), "2026-11-11")
         assertEquals(listOf("NCT06103734", "NCT06973720"), b.map { it.nct })
         assertEquals("TERMINATED", b[0].status)
         assertTrue(b[0].grund.startsWith("Strategic decision"))
         assertEquals("Zavegepant 10 mg", b[0].mittel)
         // Trials with an end date in the future are not finished
-        assertTrue(Studien.beendet(Studien.lesen(beendet, Studien.namen("Pfizer")), "2025-01-01").isEmpty())
+        assertTrue(Studien.recentlyCompleted(Studien.readFrom(beendet, Studien.namesOf("Pfizer")), "2025-01-01").isEmpty())
     }
 
-    @Test fun studienAdressen() {
-        val a = Studien.laufendAdresse("ELI LILLY")
+    @Test fun studyUrls() {
+        val a = Studien.ongoingStudiesUrl("ELI LILLY")
         assertTrue(a.startsWith("https://clinicaltrials.gov/api/v2/studies?query.lead=ELI+LILLY&filter.overallStatus=RECRUITING%7C"))
-        assertTrue(Studien.fertigAdresse("PFIZER", "2025-11-11", "2026-11-11").contains("RANGE%5B2025-11-11,2026-11-11%5D"))
+        assertTrue(Studien.completedStudiesUrl("PFIZER", "2025-11-11", "2026-11-11").contains("RANGE%5B2025-11-11,2026-11-11%5D"))
     }
 
     // ---------------------------------------------------------------- Vehicles
@@ -100,40 +100,40 @@ class Fassung077RegisterTest {
 {"id":1989458,"openDate":"2026-10-09T12:00:00Z","investigationType":"RQ","status":"O","subject":"Upper Grille Deflector Detachment","description":"<p>118 complaints alleging detachment of the upper grille deflector on 2022-2024 model year (MY) GMC Sierra vehicles.</p>","nhtsaId":"RQ26003"}
 ]}"""
 
-    @Test fun rueckrufeLesenUndZuordnen() {
-        val alle = Fahrzeugrueckrufe.rueckrufeLesen(rueckrufe)!!
+    @Test fun readAndAssignRecalls() {
+        val alle = Fahrzeugrueckrufe.parseRecalls(rueckrufe)!!
         assertEquals(9, alle.size)
-        val ford = Fahrzeugrueckrufe.rueckrufeFuer(alle, Fahrzeugrueckrufe.namen("Ford Motor Company"), "2024-11-11")
+        val ford = Fahrzeugrueckrufe.recallsFor(alle, Fahrzeugrueckrufe.namesOf("Ford Motor Company"), "2024-11-11")
         assertEquals(listOf("26V726", "26V724"), ford.map { it.nummer })
         assertEquals(33578L + 8650L, Fahrzeugrueckrufe.Ergebnis(ford, emptyList()).fahrzeuge)
-        assertEquals("26V726", Fahrzeugrueckrufe.groesste(ford).first().nummer)
-        assertEquals(listOf("26V718"), Fahrzeugrueckrufe.rueckrufeFuer(alle, Fahrzeugrueckrufe.namen("General Motors Company"), "2024-11-11").map { it.nummer })
-        assertEquals(listOf("26V600"), Fahrzeugrueckrufe.rueckrufeFuer(alle, Fahrzeugrueckrufe.namen("Stellantis N.V."), "2024-11-11").map { it.nummer })
-        assertEquals(listOf("26V500"), Fahrzeugrueckrufe.rueckrufeFuer(alle, Fahrzeugrueckrufe.namen("Honda Motor Co., Ltd."), "2024-11-11").map { it.nummer })
-        assertEquals(listOf("26V730"), Fahrzeugrueckrufe.rueckrufeFuer(alle, Fahrzeugrueckrufe.namen("Harley-Davidson, Inc."), "2024-11-11").map { it.nummer })
+        assertEquals("26V726", Fahrzeugrueckrufe.largestSegments(ford).first().nummer)
+        assertEquals(listOf("26V718"), Fahrzeugrueckrufe.recallsFor(alle, Fahrzeugrueckrufe.namesOf("General Motors Company"), "2024-11-11").map { it.nummer })
+        assertEquals(listOf("26V600"), Fahrzeugrueckrufe.recallsFor(alle, Fahrzeugrueckrufe.namesOf("Stellantis N.V."), "2024-11-11").map { it.nummer })
+        assertEquals(listOf("26V500"), Fahrzeugrueckrufe.recallsFor(alle, Fahrzeugrueckrufe.namesOf("Honda Motor Co., Ltd."), "2024-11-11").map { it.nummer })
+        assertEquals(listOf("26V730"), Fahrzeugrueckrufe.recallsFor(alle, Fahrzeugrueckrufe.namesOf("Harley-Davidson, Inc."), "2024-11-11").map { it.nummer })
         // A company without entry gets nothing, not even via a partial name
-        assertTrue(Fahrzeugrueckrufe.rueckrufeFuer(alle, Fahrzeugrueckrufe.namen("Tesla, Inc."), "2024-11-11").isEmpty())
-        assertTrue(Fahrzeugrueckrufe.rueckrufeFuer(alle, Fahrzeugrueckrufe.namen("Forrest Industries"), "2024-11-11").isEmpty())
+        assertTrue(Fahrzeugrueckrufe.recallsFor(alle, Fahrzeugrueckrufe.namesOf("Tesla, Inc."), "2024-11-11").isEmpty())
+        assertTrue(Fahrzeugrueckrufe.recallsFor(alle, Fahrzeugrueckrufe.namesOf("Forrest Industries"), "2024-11-11").isEmpty())
     }
 
-    @Test fun untersuchungenNurOffeneMitNennung() {
-        val u = Fahrzeugrueckrufe.untersuchungenLesen(untersuchungen)!!
+    @Test fun onlyOpenInvestigationsWithMention() {
+        val u = Fahrzeugrueckrufe.parseInvestigations(untersuchungen)!!
         assertEquals(listOf("DP", "EA", "DP", "RQ"), u.map { it.art })
-        assertEquals(listOf("DP26011"), Fahrzeugrueckrufe.untersuchungenFuer(u, Fahrzeugrueckrufe.namen("Ford Motor Company")).map { it.nummer })
-        assertEquals(listOf("EA26002"), Fahrzeugrueckrufe.untersuchungenFuer(u, Fahrzeugrueckrufe.namen("Tesla, Inc.")).map { it.nummer })
-        assertEquals(listOf("RQ26003"), Fahrzeugrueckrufe.untersuchungenFuer(u, Fahrzeugrueckrufe.namen("General Motors Company")).map { it.nummer })
+        assertEquals(listOf("DP26011"), Fahrzeugrueckrufe.investigationsFor(u, Fahrzeugrueckrufe.namesOf("Ford Motor Company")).map { it.nummer })
+        assertEquals(listOf("EA26002"), Fahrzeugrueckrufe.investigationsFor(u, Fahrzeugrueckrufe.namesOf("Tesla, Inc.")).map { it.nummer })
+        assertEquals(listOf("RQ26003"), Fahrzeugrueckrufe.investigationsFor(u, Fahrzeugrueckrufe.namesOf("General Motors Company")).map { it.nummer })
         // The BMW investigation is closed
-        assertTrue(Fahrzeugrueckrufe.untersuchungenFuer(u, Fahrzeugrueckrufe.namen("Bayerische Motoren Werke AG")).isEmpty())
+        assertTrue(Fahrzeugrueckrufe.investigationsFor(u, Fahrzeugrueckrufe.namesOf("Bayerische Motoren Werke AG")).isEmpty())
     }
 
-    @Test fun fahrzeugBranchen() {
-        assertTrue(Fahrzeugrueckrufe.betroffen("Auto Manufacturers"))
-        assertTrue(Fahrzeugrueckrufe.betroffen("Auto Parts"))
-        assertFalse(Fahrzeugrueckrufe.betroffen("Trucking"))
-        assertFalse(Fahrzeugrueckrufe.betroffen("Banks - Diversified"))
-        assertEquals("https://api.nhtsa.gov/recalls?max=100&sort=recall573Date&order=desc&offset=300", Fahrzeugrueckrufe.rueckrufAdresse(300))
-        assertNotNull(Fahrzeugrueckrufe.rueckrufeLesen("""{"results":[]}"""))
-        assertEquals(null, Fahrzeugrueckrufe.rueckrufeLesen("""{"message":"Missing Authentication Token"}"""))
+    @Test fun vehicleIndustries() {
+        assertTrue(Fahrzeugrueckrufe.affectedOnes("Auto Manufacturers"))
+        assertTrue(Fahrzeugrueckrufe.affectedOnes("Auto Parts"))
+        assertFalse(Fahrzeugrueckrufe.affectedOnes("Trucking"))
+        assertFalse(Fahrzeugrueckrufe.affectedOnes("Banks - Diversified"))
+        assertEquals("https://api.nhtsa.gov/recalls?max=100&sort=recall573Date&order=desc&offset=300", Fahrzeugrueckrufe.recallUrl(300))
+        assertNotNull(Fahrzeugrueckrufe.parseRecalls("""{"results":[]}"""))
+        assertEquals(null, Fahrzeugrueckrufe.parseRecalls("""{"message":"Missing Authentication Token"}"""))
     }
 
     // ---------------------------------------------------------------- Products
@@ -145,34 +145,34 @@ class Fassung077RegisterTest {
 {"RecallID":5,"RecallNumber":"07001","RecallDate":"2007-02-06T00:00:00","URL":"https://www.cpsc.gov/x","Title":"Easy-Bake Ovens Recalled for Repair Due to Entrapment and Burn Hazards","Products":[{"Name":"Easy-Bake Ovens"}],"Manufacturers":[{"Name":"Easy-Bake, a division of Hasbro, Inc., of Pawtucket, R.I."}],"Importers":[],"Hazards":[{"Name":"Children can get fingers caught."}]}
 ]"""
 
-    @Test fun produktrueckrufeZuordnen() {
-        val peloton = Produktrueckrufe.lesen(cpsc, Produktrueckrufe.namen("Peloton Interactive, Inc."), "2024-11-11")
+    @Test fun assignProductRecalls() {
+        val peloton = Produktrueckrufe.readFrom(cpsc, Produktrueckrufe.namesOf("Peloton Interactive, Inc."), "2024-11-11")
         assertEquals(listOf("10467"), peloton.map { it.id })
         assertEquals("Peloton Original Series Bike+ Model PL02", peloton[0].produkt)
         assertEquals("Fall and Injury Hazards", peloton[0].gefahr)
         assertEquals("2025-11-06", peloton[0].tag)
-        val polaris = Produktrueckrufe.lesen(cpsc, Produktrueckrufe.namen("Polaris Inc."), "2024-11-11")
+        val polaris = Produktrueckrufe.readFrom(cpsc, Produktrueckrufe.namesOf("Polaris Inc."), "2024-11-11")
         assertEquals(listOf("10455"), polaris.map { it.id })
         assertEquals("Risk of Serious Injury from Fire Hazard", polaris[0].gefahr)
         // Without date before the reference date and without a foreign company
-        assertTrue(Produktrueckrufe.lesen(cpsc, Produktrueckrufe.namen("Hasbro, Inc."), "2024-11-11").isEmpty())
-        assertEquals(listOf("5"), Produktrueckrufe.lesen(cpsc, Produktrueckrufe.namen("Hasbro, Inc."), "2000-01-01").map { it.id })
-        assertTrue(Produktrueckrufe.lesen(cpsc, Produktrueckrufe.namen("Whirlpool Corporation"), "2000-01-01").isEmpty())
+        assertTrue(Produktrueckrufe.readFrom(cpsc, Produktrueckrufe.namesOf("Hasbro, Inc."), "2024-11-11").isEmpty())
+        assertEquals(listOf("5"), Produktrueckrufe.readFrom(cpsc, Produktrueckrufe.namesOf("Hasbro, Inc."), "2000-01-01").map { it.id })
+        assertTrue(Produktrueckrufe.readFrom(cpsc, Produktrueckrufe.namesOf("Whirlpool Corporation"), "2000-01-01").isEmpty())
     }
 
-    @Test fun produktHilfen() {
-        assertEquals("Peloton", Produktrueckrufe.titelFirma("Peloton Recalls Original Series Bike+ Exercise Bikes Due to Fall and Injury Hazards"))
-        assertEquals("Easy-Bake Ovens", Produktrueckrufe.titelFirma("Easy-Bake Ovens Recalled for Repair Due to Entrapment and Burn Hazards"))
-        assertEquals("Whirlpool Corporation", Produktrueckrufe.bereinigt("Whirlpool Corporation, of Benton Harbor, Mich."))
-        assertEquals(listOf("PROCTER"), Produktrueckrufe.suchbegriffe(Produktrueckrufe.namen("The Procter & Gamble Company")))
-        assertEquals(listOf("MATTEL", "FISHER"), Produktrueckrufe.suchbegriffe(Produktrueckrufe.namen("Mattel, Inc.")))
-        assertTrue(Produktrueckrufe.betroffen("Furnishings, Fixtures & Appliances"))
-        assertTrue(Produktrueckrufe.betroffen("Leisure"))
-        assertFalse(Produktrueckrufe.betroffen("Banks - Regional"))
+    @Test fun productHelpers() {
+        assertEquals("Peloton", Produktrueckrufe.companyFromRecallTitle("Peloton Recalls Original Series Bike+ Exercise Bikes Due to Fall and Injury Hazards"))
+        assertEquals("Easy-Bake Ovens", Produktrueckrufe.companyFromRecallTitle("Easy-Bake Ovens Recalled for Repair Due to Entrapment and Burn Hazards"))
+        assertEquals("Whirlpool Corporation", Produktrueckrufe.cleaned("Whirlpool Corporation, of Benton Harbor, Mich."))
+        assertEquals(listOf("PROCTER"), Produktrueckrufe.searchTerms(Produktrueckrufe.namesOf("The Procter & Gamble Company")))
+        assertEquals(listOf("MATTEL", "FISHER"), Produktrueckrufe.searchTerms(Produktrueckrufe.namesOf("Mattel, Inc.")))
+        assertTrue(Produktrueckrufe.affectedOnes("Furnishings, Fixtures & Appliances"))
+        assertTrue(Produktrueckrufe.affectedOnes("Leisure"))
+        assertFalse(Produktrueckrufe.affectedOnes("Banks - Regional"))
         assertEquals(
             "https://www.saferproducts.gov/RestWebServices/Recall?format=json&RecallDateStart=2024-11-11&RecallTitle=Peloton",
-            Produktrueckrufe.titelAdresse("Peloton", "2024-11-11"),
+            Produktrueckrufe.titleRecallUrl("Peloton", "2024-11-11"),
         )
-        assertEquals("Slip hazard", Produktrueckrufe.gefahr("Foo Recalls Bar", "Slip hazard. More text here."))
+        assertEquals("Slip hazard", Produktrueckrufe.classifyHazard("Foo Recalls Bar", "Slip hazard. More text here."))
     }
 }

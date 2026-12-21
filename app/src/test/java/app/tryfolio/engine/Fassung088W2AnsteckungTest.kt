@@ -14,9 +14,9 @@ class Fassung088W2AnsteckungTest {
     private val heute = LocalDate.parse(heuteIso).toEpochDay()
     private val quelle = Netz.Quelle("SEC", "https://www.sec.gov/x", true)
 
-    private fun firma(id: String, symbol: String?) = Netz.Knoten(id, Netz.Typ.FIRMA, "Firma $id", symbole = listOfNotNull(symbol))
+    private fun companyFor(id: String, symbol: String?) = Netz.Knoten(id, Netz.Typ.FIRMA, "Firma $id", symbole = listOfNotNull(symbol))
 
-    private fun kante(
+    private fun edgeOf(
         id: String, von: String, nach: String, art: Netz.Art, umfang: Netz.Umfang? = null, status: Netz.Status = Netz.Status.DEFINITIV,
     ) = Netz.Kante(
         id = id, von = von, nach = nach, art = art, umfang = umfang, seit = null, bis = null, status = status, guete = Netz.Guete.B,
@@ -24,30 +24,30 @@ class Fassung088W2AnsteckungTest {
         teil = null, schluessel = false,
     )
 
-    private val ich = firma("ICH", "ICH")
-    private val lief = firma("LIEF", "LIEF")
-    private val kunde = firma("KUNDE", "KND")
-    private val konkurrent = firma("KONK", "KONK")
-    private val fonds = firma("FONDS", "BLK")
-    private val grossHalter = firma("GROSS", "GRS")
-    private val ohneKuerzel = firma("PRIV", null)
+    private val ich = companyFor("ICH", "ICH")
+    private val lief = companyFor("LIEF", "LIEF")
+    private val kunde = companyFor("KUNDE", "KND")
+    private val konkurrent = companyFor("KONK", "KONK")
+    private val fonds = companyFor("FONDS", "BLK")
+    private val grossHalter = companyFor("GROSS", "GRS")
+    private val ohneKuerzel = companyFor("PRIV", null)
     private val person = Netz.Knoten("P1", Netz.Typ.PERSON, "Person", symbole = listOf("PERS"))
 
     private val g = Netz.Graph(
         listOf(ich, lief, kunde, konkurrent, fonds, grossHalter, ohneKuerzel, person).associateBy { it.id },
         listOf(
-            kante("k1", "LIEF", "ICH", Netz.Art.LIEFERT, Netz.Umfang(500e6, Netz.Einheit.USD)),
-            kante("k2", "ICH", "KUNDE", Netz.Art.LIEFERT),
-            kante("k3", "ICH", "KONK", Netz.Art.KONKURRIERT),
-            kante("k4", "FONDS", "ICH", Netz.Art.HAELT_ANTEIL, Netz.Umfang(7.0, Netz.Einheit.PCT)),
-            kante("k5", "GROSS", "ICH", Netz.Art.HAELT_ANTEIL, Netz.Umfang(25.0, Netz.Einheit.PCT)),
-            kante("k6", "ICH", "PRIV", Netz.Art.LIEFERT),
-            kante("k7", "P1", "ICH", Netz.Art.MANDAT),
+            edgeOf("k1", "LIEF", "ICH", Netz.Art.LIEFERT, Netz.Umfang(500e6, Netz.Einheit.USD)),
+            edgeOf("k2", "ICH", "KUNDE", Netz.Art.LIEFERT),
+            edgeOf("k3", "ICH", "KONK", Netz.Art.KONKURRIERT),
+            edgeOf("k4", "FONDS", "ICH", Netz.Art.HAELT_ANTEIL, Netz.Umfang(7.0, Netz.Einheit.PCT)),
+            edgeOf("k5", "GROSS", "ICH", Netz.Art.HAELT_ANTEIL, Netz.Umfang(25.0, Netz.Einheit.PCT)),
+            edgeOf("k6", "ICH", "PRIV", Netz.Art.LIEFERT),
+            edgeOf("k7", "P1", "ICH", Netz.Art.MANDAT),
         ),
     )
 
-    @Test fun nurVerbindungenMitAnsteckungsweg() {
-        val p = Ansteckung.partner(g, "ICH", heuteIso)
+    @Test fun onlyLinksWithContagionPath() {
+        val p = Ansteckung.contagionPartners(g, "ICH", heuteIso)
         val nachId = p.associate { it.id to it.bezug }
         assertEquals(Bezug.ZULIEFERER, nachId["LIEF"])
         assertEquals(Bezug.KUNDE, nachId["KUNDE"])
@@ -56,24 +56,24 @@ class Fassung088W2AnsteckungTest {
         assertEquals(setOf("LIEF", "KUNDE", "GROSS"), nachId.keys)
     }
 
-    @Test fun gewichtigsteVerbindungZuerst() {
-        val p = Ansteckung.partner(g, "ICH", heuteIso)
+    @Test fun heaviestLinkFirst() {
+        val p = Ansteckung.contagionPartners(g, "ICH", heuteIso)
         assertEquals("LIEF", p.first().id)
     }
 
-    @Test fun beteiligungMutterUndBeendeteKante() {
-        val a = firma("A", "AAA")
-        val b = firma("B", "BBB")
-        val c = firma("C", "CCC")
+    @Test fun stakeParentAndEndedEdge() {
+        val a = companyFor("A", "AAA")
+        val b = companyFor("B", "BBB")
+        val c = companyFor("C", "CCC")
         val g2 = Netz.Graph(
             listOf(ich, a, b, c).associateBy { it.id },
             listOf(
-                kante("x1", "ICH", "A", Netz.Art.HAELT_ANTEIL),
-                kante("x2", "B", "ICH", Netz.Art.TOCHTER),
-                kante("x3", "ICH", "C", Netz.Art.FINANZIERT, status = Netz.Status.BEENDET),
+                edgeOf("x1", "ICH", "A", Netz.Art.HAELT_ANTEIL),
+                edgeOf("x2", "B", "ICH", Netz.Art.TOCHTER),
+                edgeOf("x3", "ICH", "C", Netz.Art.FINANZIERT, status = Netz.Status.BEENDET),
             ),
         )
-        val nachId = Ansteckung.partner(g2, "ICH", heuteIso).associate { it.id to it.bezug }
+        val nachId = Ansteckung.contagionPartners(g2, "ICH", heuteIso).associate { it.id to it.bezug }
         assertEquals(Bezug.BETEILIGUNG, nachId["A"])
         assertEquals(Bezug.MUTTER, nachId["B"])
         assertTrue("C" !in nachId)
@@ -81,9 +81,9 @@ class Fassung088W2AnsteckungTest {
 
     private fun w(vorTagen: Int, art: String = "INSOLVENZ") = Ansteckung.Warnung(heute - vorTagen, art)
 
-    @Test fun warnzeichenInnerhalbVonZwoelfMonaten() {
-        val p = Ansteckung.partner(g, "ICH", heuteIso)
-        val t = Ansteckung.treffer(
+    @Test fun warningSignsWithinTwelveMonths() {
+        val p = Ansteckung.contagionPartners(g, "ICH", heuteIso)
+        val t = Ansteckung.matchFor(
             p, mapOf("LIEF" to listOf(w(400), w(30, "KORREKTUR")), "KND" to listOf(w(400)), "GRS" to emptyList()), heute,
         )
         // KND only with a warning sign more than 365 days ago: no match. LIEF with the more recent one.
@@ -92,24 +92,24 @@ class Fassung088W2AnsteckungTest {
         assertEquals(heute - 30, t.single().juengster)
     }
 
-    @Test fun juengstesWarnzeichenZuerst() {
-        val p = Ansteckung.partner(g, "ICH", heuteIso)
-        val t = Ansteckung.treffer(p, mapOf("LIEF" to listOf(w(200)), "KND" to listOf(w(5))), heute)
+    @Test fun latestWarningSignFirst() {
+        val p = Ansteckung.contagionPartners(g, "ICH", heuteIso)
+        val t = Ansteckung.matchFor(p, mapOf("LIEF" to listOf(w(200)), "KND" to listOf(w(5))), heute)
         assertEquals(listOf("KUNDE", "LIEF"), t.map { it.partner.id })
     }
 
-    @Test fun nurSchwereZaehlenAlsWarnung() {
+    @Test fun onlySevereOnesCountAsWarning() {
         val schwer = AchtK.Warnzeichen(AchtK.Art.INSOLVENZ, "2026-11-01", AchtK.Rolle.KEINE, "0001", "a.htm")
         val leicht = AchtK.Warnzeichen(AchtK.Art.PRUEFER, "2026-11-02", AchtK.Rolle.KEINE, "0002", "b.htm")
         val wechsel = AchtK.Warnzeichen(AchtK.Art.DELISTING, "2026-11-03", AchtK.Rolle.KEINE, "0003", "c.htm", AchtK.Detail(unterart = AchtK.Unterart.WECHSEL))
-        val r = Ansteckung.warnungen(listOf(schwer, leicht, wechsel))
+        val r = Ansteckung.contagionWarnings(listOf(schwer, leicht, wechsel))
         assertEquals(listOf("INSOLVENZ"), r.map { it.art })
         assertEquals(LocalDate.parse("2026-11-01").toEpochDay(), r.single().tag)
     }
 
-    @Test fun pruefungBegrenztAufVierUndLasstBekannteAus() {
+    @Test fun checkLimitedToFourAndSkipsKnown() {
         val partner = (1..8).map { Ansteckung.Partner("P$it", "P$it", "S$it", null, Bezug.ZULIEFERER, (100 - it).toDouble()) }
-        assertEquals(listOf("S1", "S2", "S3", "S4"), Ansteckung.zuPruefen(partner, emptySet()).map { it.symbol })
-        assertEquals(listOf("S2", "S3", "S4", "S5"), Ansteckung.zuPruefen(partner, setOf("S1")).map { it.symbol })
+        assertEquals(listOf("S1", "S2", "S3", "S4"), Ansteckung.toBeChecked(partner, emptySet()).map { it.symbol })
+        assertEquals(listOf("S2", "S3", "S4", "S5"), Ansteckung.toBeChecked(partner, setOf("S1")).map { it.symbol })
     }
 }

@@ -22,36 +22,36 @@ object OrderPaar {
     }
 
     // Create both orders linked, the stop first. On an error the account stays as it is.
-    fun anlegen(account: Account, stopp: Order, ziel: Order): Account {
+    fun createEntry(account: Account, stopp: Order, ziel: Order): Account {
         if (fehler(stopp, ziel) != null || stopp.id == ziel.id) return account
         if (account.orders.any { it.id == stopp.id || it.id == ziel.id }) return account
         return Trading.placeOrder(Trading.placeOrder(account, stopp.copy(paar = ziel.id)), ziel.copy(paar = stopp.id))
     }
 
     // The still open counter order; null without a pair.
-    fun partner(orders: List<Order>, o: Order): Order? =
+    fun contagionPartners(orders: List<Order>, o: Order): Order? =
         if (o.paar.isEmpty()) null else orders.firstOrNull { it.id == o.paar && it.status == OrderStatus.OPEN && it.paar == o.id }
 
     // After the execution of order id: cancel the open counter order.
-    fun partnerStreichen(account: Account, id: String, now: Long): Account {
+    fun cancelPartnerOrder(account: Account, id: String, now: Long): Account {
         val o = account.orders.firstOrNull { it.id == id } ?: return account
-        val p = partner(account.orders, o) ?: return account
+        val p = contagionPartners(account.orders, o) ?: return account
         return account.copy(orders = account.orders.map {
             if (it.id == p.id) it.copy(status = OrderStatus.CANCELLED, executedAt = now, reason = GRUND) else it
         })
     }
 
     // Catch-up: the target waits if the linked stop is reached in the same candle (tief: low of the candle).
-    fun stoppGehtVor(orders: List<Order>, o: Order, tief: Double): Boolean {
+    fun doesStopTakePriority(orders: List<Order>, o: Order, tief: Double): Boolean {
         if (o.type != OrderType.LIMIT) return false
-        val p = partner(orders, o) ?: return false
+        val p = contagionPartners(orders, o) ?: return false
         return p.type == OrderType.STOP && tief <= p.limitPrice
     }
 
     // Transfer a changed quantity of one order to the open counter order.
-    fun stueckAngleichen(account: Account, id: String): Account {
+    fun alignQuantity(account: Account, id: String): Account {
         val o = account.orders.firstOrNull { it.id == id } ?: return account
-        val p = partner(account.orders, o) ?: return account
+        val p = contagionPartners(account.orders, o) ?: return account
         if (p.qty == o.qty) return account
         return account.copy(orders = account.orders.map { if (it.id == p.id) it.copy(qty = o.qty) else it })
     }

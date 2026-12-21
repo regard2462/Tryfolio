@@ -27,15 +27,15 @@ import app.tryfolio.i18n.MarginTexte
 // of 5 to 90 percent, day by day (engine/MarginBacktest.kt). At the top is the drawdown until the margin call,
 // below it day, additional payment, forced sale and total loss in the period, then metrics against the basket without leverage.
 
-internal fun mgText(key: String, vararg w: String): String = MarginTexte.t(key, *w)
+internal fun marginLabel(key: String, vararg w: String): String = MarginTexte.t(key, *w)
 
 // Name of the loan interest rate in the note: by the currency of the basket and the series that was actually loaded (policy rate as substitute)
-internal fun mgZinsName(waehrung: String, zins: HebelSimulator.Zinsdaten?): String {
+internal fun marginRateName(waehrung: String, zins: HebelSimulator.Zinsdaten?): String {
     val leit = zins?.quellen.orEmpty().any { it.schluessel.startsWith("bis-verlauf") }
     return when {
-        !leit && waehrung == "USD" -> mgText("zins.USD")
-        !leit && waehrung == "EUR" -> mgText("zins.EUR")
-        else -> mgText("zins.andere", waehrung)
+        !leit && waehrung == "USD" -> marginLabel("zins.USD")
+        !leit && waehrung == "EUR" -> marginLabel("zins.EUR")
+        else -> marginLabel("zins.andere", waehrung)
     }
 }
 
@@ -47,26 +47,26 @@ internal object MarginZustand {
 }
 
 // Values of a series at anzahl evenly chosen places (the last one is always included)
-private fun ausduennen(zeiten: LongArray, werte: DoubleArray, anzahl: Int): List<Pair<Long, Double>> {
+private fun thinOut(zeiten: LongArray, werte: DoubleArray, anzahl: Int): List<Pair<Long, Double>> {
     if (zeiten.size <= anzahl) return zeiten.indices.map { zeiten[it] to werte[it] }
     return (0 until anzahl).map { k -> val i = (k.toLong() * (zeiten.size - 1) / (anzahl - 1)).toInt(); zeiten[i] to werte[i] }
 }
 
 @Composable
-internal fun BtMarginAbschnitt(
+internal fun BtMarginSection(
     state: AppState, e: BtErgebnis, mischung: BtMischung, regel: PortfolioBacktest.Regel, reihen: Map<String, BtReihe>, start: Double, farbe: Color,
 ) {
     val z = MarginZustand
     val signal = LocalSignal.current
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
-    var info by rememberBlattOffen("BacktestMargin:info#1")
+    var info by rememberSheetOpen("BacktestMargin:info#1")
     // The loan costs the interest of the currency in which the basket is quoted: the currency with the largest weight of the mix
     // (dollar: Fed funds, euro: euro overnight money, otherwise the policy rate). The price series are in euros at today's rate, so the ratio
     // of the prices is that of the trading currency.
     val waehrung by produceState<String?>(null, mischung) {
         val gewichte = LinkedHashMap<String, Double>()
         for (p in mischung.posten) {
-            val w = app.tryfolio.engine.ExchangeRates.hauptwaehrung(runCatching { state.market.handelswaehrung(p.symbol) }.getOrNull().orEmpty().ifEmpty { "EUR" })
+            val w = app.tryfolio.engine.ExchangeRates.majorCurrency(runCatching { state.market.tradingCurrency(p.symbol) }.getOrNull().orEmpty().ifEmpty { "EUR" })
             gewichte[w] = (gewichte[w] ?: 0.0) + p.prozent
         }
         value = gewichte.maxByOrNull { it.value }?.key ?: "EUR"
@@ -75,13 +75,13 @@ internal fun BtMarginAbschnitt(
         value = null
         // Only once the currency of the basket is fixed, no fetch with a guessed currency
         val w = waehrung ?: return@produceState
-        value = state.finanzierungszins(w, abJahr = 1999)
+        value = state.financingRate(w, abJahr = 1999)
     }
     // The basket with the chosen rebalancing rule, nominal and without costs (value 1 at the start)
     val korb = remember(e, mischung, regel) {
         val p = mischung.posten.filter { it.prozent > 0 }
         if (p.isEmpty() || p.any { reihen[it.symbol] == null }) null
-        else PortfolioBacktest.rechnen(
+        else PortfolioBacktest.calculateIt(
             PortfolioBacktest.Eingabe(p.map { reihen.getValue(it.symbol).kurse }, p.map { it.prozent }, regel, 1.0, emptyList(), PortfolioBacktest.Kosten(), e.von, e.bis),
         )?.index
     }
@@ -91,115 +91,115 @@ internal fun BtMarginAbschnitt(
     val mit = remember(korb, zins, l, m, start) {
         val d = zins
         if (korb == null || d == null) null
-        else MarginBacktest.rechnen(MarginBacktest.Eingabe(korb, l, m, start, d.reihe, HebelSimulator.ZINS_ANNAHME, aufschlag))
+        else MarginBacktest.calculateIt(MarginBacktest.Eingabe(korb, l, m, start, d.reihe, HebelSimulator.ZINS_ANNAHME, aufschlag))
     }
     val ohne = remember(korb, zins, start) {
         val d = zins
         if (korb == null || d == null) null
-        else MarginBacktest.rechnen(MarginBacktest.Eingabe(korb, 1.0, 0.25, start, d.reihe, HebelSimulator.ZINS_ANNAHME, aufschlag))
+        else MarginBacktest.calculateIt(MarginBacktest.Eingabe(korb, 1.0, 0.25, start, d.reihe, HebelSimulator.ZINS_ANNAHME, aufschlag))
     }
 
-    Trennlinie()
-    SectionHeader(mgText("titel"))
+    SeparatorLine()
+    SectionHeader(marginLabel("titel"))
 
     // Key statement: from which drawdown the margin call comes; tapping explains the formula
-    val hebelText = hgText("h.mal", hebelZahl(l))
-    val schwelle = MarginBacktest.rueckgangBisCall(l, m)
-    val unterdeckt = MarginBacktest.startUnterdeckt(l, m)
+    val hebelText = leverageText("h.mal", leverageNumberText(l))
+    val schwelle = MarginBacktest.declineUntilCall(l, m)
+    val unterdeckt = MarginBacktest.isUndercoveredAtStart(l, m)
     Column(Modifier.fillMaxWidth().clickable(role = androidx.compose.ui.semantics.Role.Button) { info = true }.padding(horizontal = 20.dp).padding(top = 4.dp, bottom = 6.dp)) {
         when {
             l <= 1.0 -> {
-                Text(mgText("kern.keinKredit"), style = MaterialTheme.typography.headlineMedium)
-                Text(mgText("kern.keinKredit.unter"), style = MaterialTheme.typography.bodySmall, color = grau)
+                Text(marginLabel("kern.keinKredit"), style = MaterialTheme.typography.headlineMedium)
+                Text(marginLabel("kern.keinKredit.unter"), style = MaterialTheme.typography.bodySmall, color = grau)
             }
             unterdeckt -> {
-                Text(mgText("kern.unterdeckt"), style = MaterialTheme.typography.headlineMedium, color = signal.forChange(-1.0))
+                Text(marginLabel("kern.unterdeckt"), style = MaterialTheme.typography.headlineMedium, color = signal.forChange(-1.0))
                 Text(
-                    mgText("kern.unterdeckt.unter", hebelText, Fmt.pct(MarginBacktest.startDeckung(l) * 100, 1), Fmt.pct(z.deckung.toDouble(), 0)),
+                    marginLabel("kern.unterdeckt.unter", hebelText, Fmt.pct(MarginBacktest.initialCoverage(l) * 100, 1), Fmt.pct(z.deckung.toDouble(), 0)),
                     style = MaterialTheme.typography.bodySmall, color = grau,
                 )
             }
             schwelle != null && schwelle < 0.0005 -> {
-                Text(mgText("kern.sofort"), style = MaterialTheme.typography.headlineMedium, color = signal.forChange(-1.0))
-                Text(mgText("kern.sofort.unter", Fmt.pct(z.deckung.toDouble(), 0), hebelText), style = MaterialTheme.typography.bodySmall, color = grau)
+                Text(marginLabel("kern.sofort"), style = MaterialTheme.typography.headlineMedium, color = signal.forChange(-1.0))
+                Text(marginLabel("kern.sofort.unter", Fmt.pct(z.deckung.toDouble(), 0), hebelText), style = MaterialTheme.typography.bodySmall, color = grau)
             }
             schwelle != null -> {
-                Text(mgText("kern.ab"), style = MaterialTheme.typography.bodySmall, color = grau)
+                Text(marginLabel("kern.ab"), style = MaterialTheme.typography.bodySmall, color = grau)
                 Text(
                     Fmt.signedPct(-schwelle * 100, 1), style = MaterialTheme.typography.headlineMedium, color = signal.forChange(-1.0), softWrap = false,
                 )
-                Text(mgText("kern.unter", hebelText, Fmt.pct(z.deckung.toDouble(), 0)), style = MaterialTheme.typography.bodySmall, color = grau)
+                Text(marginLabel("kern.unter", hebelText, Fmt.pct(z.deckung.toDouble(), 0)), style = MaterialTheme.typography.bodySmall, color = grau)
             }
         }
     }
-    if (info) MarktInfoBlatt(mgText("info.titel"), mgText("info")) { info = false }
+    if (info) MarketInfoSheet(marginLabel("info.titel"), marginLabel("info")) { info = false }
 
-    ToolChoice(mgText("hebel"), MarginBacktest.HEBEL.map { hgText("h.mal", hebelZahl(it)) to it }, l) { z.hebel = it }
+    ToolChoice(marginLabel("hebel"), MarginBacktest.HEBEL.map { leverageText("h.mal", leverageNumberText(it)) to it }, l) { z.hebel = it }
     SliderRow(
-        mgText("deckung"), Fmt.pct(z.deckung.toDouble(), 0), z.deckung.toFloat(),
+        marginLabel("deckung"), Fmt.pct(z.deckung.toDouble(), 0), z.deckung.toFloat(),
         MarginBacktest.DECKUNG_MIN.toFloat()..MarginBacktest.DECKUNG_MAX.toFloat(), MarginBacktest.DECKUNG_SCHRITT.toFloat(),
     ) { z.deckung = it.toInt() }
 
-    if (korb == null || korb.size < MarginBacktest.MIN_PUNKTE) { ToolNote(mgText("zuKurz")); return }
-    if (zins == null) { ToolNote(mgText("laedt")); return }
-    if (mit == null || ohne == null) { if (!unterdeckt) ToolNote(mgText("zuKurz")); return }
+    if (korb == null || korb.size < MarginBacktest.MIN_PUNKTE) { ToolNote(marginLabel("zuKurz")); return }
+    if (zins == null) { ToolNote(marginLabel("laedt")); return }
+    if (mit == null || ohne == null) { if (!unterdeckt) ToolNote(marginLabel("zuKurz")); return }
 
     // Result in the period
-    Zwischenkopf(mgText("zeitraum"))
+    IntermediateHeading(marginLabel("zeitraum"))
     val c = mit.ersterCall
     if (c == null) {
-        KeyValueRow(mgText("call"), mgText("call.kein"), valueColor = signal.forChange(1.0))
-        if (l > 1.0) KeyValueRow(mgText("tiefste"), Fmt.pct(mit.tiefsteDeckung * 100, 1))
+        KeyValueRow(marginLabel("call"), marginLabel("call.kein"), valueColor = signal.forChange(1.0))
+        if (l > 1.0) KeyValueRow(marginLabel("tiefste"), Fmt.pct(mit.tiefsteDeckung * 100, 1))
     } else {
-        KeyValueRow(mgText("call"), Fmt.date(c.zeit), valueColor = signal.forChange(-1.0))
-        KeyValueRow(mgText("korb"), Fmt.signedPct(c.korbSeitStart * 100, 1), valueColor = signal.forChange(c.korbSeitStart))
+        KeyValueRow(marginLabel("call"), Fmt.date(c.zeit), valueColor = signal.forChange(-1.0))
+        KeyValueRow(marginLabel("korb"), Fmt.signedPct(c.korbSeitStart * 100, 1), valueColor = signal.forChange(c.korbSeitStart))
         if (!c.totalverlust) {
-            KeyValueRow(mgText("deckung.tag"), Fmt.pct(c.verhaeltnis * 100, 1))
-            KeyValueRow(mgText("nachschuss"), Fmt.euro(c.ausgleich, 0))
-            KeyValueRow(mgText("verkauf"), Fmt.euro(c.verkauf, 0))
-            if (mit.calls.size > 1) KeyValueRow(mgText("weitere"), Fmt.num((mit.calls.size - 1).toDouble(), 0))
+            KeyValueRow(marginLabel("deckung.tag"), Fmt.pct(c.verhaeltnis * 100, 1))
+            KeyValueRow(marginLabel("nachschuss"), Fmt.parseEuroAmount(c.ausgleich, 0))
+            KeyValueRow(marginLabel("verkauf"), Fmt.parseEuroAmount(c.verkauf, 0))
+            if (mit.calls.size > 1) KeyValueRow(marginLabel("weitere"), Fmt.num((mit.calls.size - 1).toDouble(), 0))
         } else {
-            KeyValueRow(mgText("fehlbetrag"), Fmt.euro(c.fehlbetrag, 0))
+            KeyValueRow(marginLabel("fehlbetrag"), Fmt.parseEuroAmount(c.fehlbetrag, 0))
         }
     }
     KeyValueRow(
-        mgText("total"), mit.totalverlustAm?.let { Fmt.date(it) } ?: mgText("total.kein"),
+        marginLabel("total"), mit.totalverlustAm?.let { Fmt.date(it) } ?: marginLabel("total.kein"),
         valueColor = if (mit.totalverlustAm != null) signal.forChange(-1.0) else null,
     )
 
     // Metrics against the basket without leverage
-    fun anteil(v: Double?) = v?.let { Fmt.signedPct(it * 100, 1) } ?: "–"
-    BtTabelle(
-        listOf(BtKopf(mgText("tab.mit", hebelText), farbe), BtKopf(mgText("tab.ohne"), MaterialTheme.colorScheme.onSurfaceVariant)),
+    fun shareOf(v: Double?) = v?.let { Fmt.signedPct(it * 100, 1) } ?: "–"
+    BtTable(
+        listOf(BtKopf(marginLabel("tab.mit", hebelText), farbe), BtKopf(marginLabel("tab.ohne"), MaterialTheme.colorScheme.onSurfaceVariant)),
         listOf(
-            mgText("endwert") to listOf(Fmt.euro(mit.endwert, 0), Fmt.euro(ohne.endwert, 0)),
-            mgText("rendite") to listOf(anteil(mit.rendite), anteil(ohne.rendite)),
-            mgText("cagr") to listOf(anteil(mit.cagr), anteil(ohne.cagr)),
-            mgText("sharpe") to listOf(mit.sharpe?.let { Fmt.num(it, 2) } ?: "–", ohne.sharpe?.let { Fmt.num(it, 2) } ?: "–"),
-            mgText("rueckgang") to listOf(anteil(mit.rueckgang), anteil(ohne.rueckgang)),
-            mgText("zinsen") to listOf(Fmt.euro(mit.zinsenGesamt, 0), Fmt.euro(0.0, 0)),
+            marginLabel("endwert") to listOf(Fmt.parseEuroAmount(mit.endwert, 0), Fmt.parseEuroAmount(ohne.endwert, 0)),
+            marginLabel("rendite") to listOf(shareOf(mit.rendite), shareOf(ohne.rendite)),
+            marginLabel("cagr") to listOf(shareOf(mit.cagr), shareOf(ohne.cagr)),
+            marginLabel("sharpe") to listOf(mit.sharpe?.let { Fmt.num(it, 2) } ?: "–", ohne.sharpe?.let { Fmt.num(it, 2) } ?: "–"),
+            marginLabel("rueckgang") to listOf(shareOf(mit.rueckgang), shareOf(ohne.rueckgang)),
+            marginLabel("zinsen") to listOf(Fmt.parseEuroAmount(mit.zinsenGesamt, 0), Fmt.parseEuroAmount(0.0, 0)),
         ),
     )
 
     // Equity over time, collapsed
-    Trennlinie()
-    AufklappZeile(mgText("verlauf.titel"), mgText("verlauf.unter", hebelText), z.verlaufOffen) { z.verlaufOffen = !z.verlaufOffen }
+    SeparatorLine()
+    ExpandRow(marginLabel("verlauf.titel"), marginLabel("verlauf.unter", hebelText), z.verlaufOffen) { z.verlaufOffen = !z.verlaufOffen }
     if (z.verlaufOffen) {
         val linien = remember(mit, ohne, farbe) {
             listOf(
-                Linie(mgText("tab.mit", hebelText), ausduennen(mit.zeiten, mit.eigenkapital, 240), farbe),
-                Linie(mgText("tab.ohne"), ausduennen(ohne.zeiten, ohne.eigenkapital, 240), grau),
+                Linie(marginLabel("tab.mit", hebelText), thinOut(mit.zeiten, mit.eigenkapital, 240), farbe),
+                Linie(marginLabel("tab.ohne"), thinOut(ohne.zeiten, ohne.eigenkapital, 240), grau),
             )
         }
-        VergleichsChart(linien, format = { Fmt.euro(it, 0) }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), hoehe = 210.dp, datumKopf = false, legende = false)
+        ComparisonChart(linien, format = { Fmt.parseEuroAmount(it, 0) }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), hoehe = 210.dp, datumKopf = false, legende = false)
     }
-    HinweisInfo(
-        mgText("hinweis", Fmt.pct(aufschlag, 1), mgZinsName(waehrung ?: "EUR", zins)) + (if (zins?.reihe.isNullOrEmpty()) " " + mgText("zins.fest", Fmt.pct(HebelSimulator.ZINS_ANNAHME, 1)) else ""),
-        kurz = hinweisText("hist"),
+    NoteInfo(
+        marginLabel("hinweis", Fmt.pct(aufschlag, 1), marginRateName(waehrung ?: "EUR", zins)) + (if (zins?.reihe.isNullOrEmpty()) " " + marginLabel("zins.fest", Fmt.pct(HebelSimulator.ZINS_ANNAHME, 1)) else ""),
+        kurz = infoNoteText("hist"),
     )
     val quellen = zins?.quellen.orEmpty()
-    if (quellen.isNotEmpty()) QuellenAnhang(quellen.distinctBy { it.schluessel }.map { q ->
-        val reihe = if (q.fred) app.tryfolio.engine.FredRegeln.reiheAus(q.seite) else null
-        if (reihe != null) fredQuelle(reihe) else QuelleLink(hgText(q.text), q.seite)
+    if (quellen.isNotEmpty()) SourcesAppendix(quellen.distinctBy { it.schluessel }.map { q ->
+        val reihe = if (q.fred) app.tryfolio.engine.FredRegeln.seriesIdFromUrl(q.seite) else null
+        if (reihe != null) fredSourceLink(reihe) else QuelleLink(leverageText(q.text), q.seite)
     })
 }

@@ -64,7 +64,7 @@ internal class VergleichZeile(
 
 // Color return values uniformly by sign (as elsewhere in the app); without a value the color stays neutral.
 @Composable
-internal fun renditeFarben(vararg werte: Double?): List<Color?> {
+internal fun returnColors(vararg werte: Double?): List<Color?> {
     val signal = LocalSignal.current
     return werte.map { v -> v?.let { signal.forChange(it) } }
 }
@@ -74,7 +74,7 @@ internal fun renditeFarben(vararg werte: Double?): List<Color?> {
 // there is a small info icon on the left of the header row that opens a short explanation. The name of a column may
 // wrap onto two lines, the color dot is inline content before the first word; all value columns are equally wide, the headers are right-aligned on a common baseline at the bottom.
 @Composable
-internal fun VergleichTabelle(spalten: List<VergleichSpalte>, zeilen: List<VergleichZeile>, info: String? = null, infoTitel: String = "") {
+internal fun ComparisonTable(spalten: List<VergleichSpalte>, zeilen: List<VergleichZeile>, info: String? = null, infoTitel: String = "") {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     val messer = rememberTextMeasurer()
     val dichte = LocalDensity.current
@@ -87,9 +87,9 @@ internal fun VergleichTabelle(spalten: List<VergleichSpalte>, zeilen: List<Vergl
         List(spalten.size) { i ->
             var b = 0
             werteSchluessel.forEach { w -> w.getOrNull(i)?.let { b = maxOf(b, messer.measure(it, stil, maxLines = 1, softWrap = false).size.width) } }
-            val wert = Vergleich.spaltenBreite(with(dichte) { b.toDp().value })
+            val wert = Vergleich.columnWidth(with(dichte) { b.toDp().value })
             val punkt = if (punkte[i]) Vergleich.PUNKT_DP else 0f
-            val kopf = kopfBreitePx(messer, namen[i], kopfStil).let { with(dichte) { it.toDp().value } } + punkt + Vergleich.POLSTER_DP
+            val kopf = headerWidthPx(messer, namen[i], kopfStil).let { with(dichte) { it.toDp().value } } + punkt + Vergleich.POLSTER_DP
             maxOf(wert, kopf)
         }.let { l -> val gleich = (l.maxOrNull() ?: 0f).dp; List(l.size) { gleich } }
     }
@@ -114,7 +114,7 @@ internal fun VergleichTabelle(spalten: List<VergleichSpalte>, zeilen: List<Vergl
         }
     }
     zeilen.forEach { z ->
-        val werte = Vergleich.auffuellen(z.werte, spalten.size)
+        val werte = Vergleich.padValues(z.werte, spalten.size)
         Row(
             Modifier.fillMaxWidth().then(if (z.onClick != null) Modifier.clickable(role = Role.Button, onClick = z.onClick) else Modifier)
                 .heightIn(min = 44.dp).padding(horizontal = 20.dp, vertical = 8.dp),
@@ -125,7 +125,7 @@ internal fun VergleichTabelle(spalten: List<VergleichSpalte>, zeilen: List<Vergl
                 if (z.hint != null) Text(z.hint, style = MaterialTheme.typography.labelSmall, color = grau)
                 if (z.balken != null) {
                     Spacer(Modifier.height(4.dp))
-                    LageBalken(z.balken, z.balkenFarbe.copy(alpha = z.balkenAlpha), Modifier.padding(end = 8.dp))
+                    SituationBar(z.balken, z.balkenFarbe.copy(alpha = z.balkenAlpha), Modifier.padding(end = 8.dp))
                 }
             }
             werte.forEachIndexed { i, w ->
@@ -136,11 +136,11 @@ internal fun VergleichTabelle(spalten: List<VergleichSpalte>, zeilen: List<Vergl
             }
         }
     }
-    if (infoOffen && info != null) MarktInfoBlatt(infoTitel, info) { infoOffen = false }
+    if (infoOffen && info != null) MarketInfoSheet(infoTitel, info) { infoOffen = false }
 }
 
 // Narrowest width in pixels at which the name needs at most two lines (at least the longest word).
-private fun kopfBreitePx(messer: androidx.compose.ui.text.TextMeasurer, name: String, stil: androidx.compose.ui.text.TextStyle): Int {
+private fun headerWidthPx(messer: androidx.compose.ui.text.TextMeasurer, name: String, stil: androidx.compose.ui.text.TextStyle): Int {
     val ganz = messer.measure(name, stil, maxLines = 1, softWrap = false).size.width
     var w = name.split(' ').maxOf { messer.measure(it, stil, maxLines = 1, softWrap = false).size.width }
     while (w < ganz && messer.measure(name, stil, constraints = Constraints(maxWidth = w)).lineCount > 2) w += 4

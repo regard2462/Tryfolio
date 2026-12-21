@@ -6,8 +6,8 @@ import app.tryfolio.market.Portfolioverlauf
 import app.tryfolio.market.Praesident
 import app.tryfolio.ui.CopyRouten
 import app.tryfolio.ui.Fmt
-import app.tryfolio.ui.investorGruppen
-import app.tryfolio.ui.spanne
+import app.tryfolio.ui.investorGroups
+import app.tryfolio.ui.spreadOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -23,8 +23,8 @@ class Fassung084B25CopytradingTest {
         listOf("src/main/assets/$name", "../app/src/main/assets/$name").map { File(it) }.first { it.exists() }.readText()
 
     @Test
-    fun vanceBestaendeUndSpannenStimmenMitRohdaten() {
-        val reg = Politik.regierung(asset("copytrading/regierung.json"))
+    fun vanceHoldingsAndRangesMatchRawData() {
+        val reg = Politik.parseGovernment(asset("copytrading/regierung.json"))
         assertNotNull(reg)
         val vance = reg!!.personen.first { it.id == "vance" }
         val bestand = vance.bestand
@@ -51,12 +51,12 @@ class Fassung084B25CopytradingTest {
             Fmt.usdJeEuro = 1.08
             Fmt.basis = "USD"
             Fmt.basisJeEuro = 1.08
-            val usdText = spanne(qqq.von, qqq.bis)
+            val usdText = spreadOf(qqq.von, qqq.bis)
             assertTrue("USD-Spanne enthaelt $: $usdText", usdText.contains("$"))
 
             Fmt.basis = "EUR"
             Fmt.basisJeEuro = 1.0
-            val eurText = spanne(qqq.von, qqq.bis)
+            val eurText = spreadOf(qqq.von, qqq.bis)
             assertTrue("EUR-Spanne enthaelt €: $eurText", eurText.contains("€"))
         } finally {
             Fmt.basis = altBasis
@@ -67,25 +67,25 @@ class Fassung084B25CopytradingTest {
     }
 
     @Test
-    fun trumpWerteAusPraesidentUndRegierungOhneAnleihenAufblaehung() {
-        val reg = Politik.regierung(asset("copytrading/regierung.json"))!!
+    fun trumpStocksFromPresidentAndGovernmentWithoutBondInflation() {
+        val reg = Politik.parseGovernment(asset("copytrading/regierung.json"))!!
         val trump = reg.personen.first { it.id == "trump" }
-        val pr = Praesident.lesen(asset("copytrading/praesident.json"))
+        val pr = Praesident.readFrom(asset("copytrading/praesident.json"))
         assertNotNull(pr)
 
         val alle = Politik.daten(trump).flatMap { it.second.orEmpty() }
         assertTrue("Trump hat zehntausende gemeldete Geschaefte", alle.size > 30_000)
 
         // net value of stocks/ETFs/options cleanly excludes bonds (MB/CS/GS)
-        val aktienNetto = Portfolioverlauf.aktienNettoUsd(alle)
+        val aktienNetto = Portfolioverlauf.stockNetUsd(alle)
         val gesamtNetto = alle.filter { it.kauf }.sumOf { it.mitte } - alle.filter { it.verkauf }.sumOf { it.mitte }
         assertTrue("Aktien-Netto ($aktienNetto) muss deutlich kleiner als Gesamt-Netto mit Anleihen ($gesamtNetto) sein", aktienNetto in 500_000_000.0..850_000_000.0)
         assertTrue("Anleihen machen bei Trump ueber die Haelfte aus", gesamtNetto > aktienNetto * 1.8)
 
-        // holding from praesident.json gets real USD/EUR values per position via werteAusBestand
+        // holding from praesident.json gets real USD/EUR values per position via valuesFromHoldings
         val bestand = pr!!.bestand.map { it.k to it.g }
         assertEquals(1.0, bestand.sumOf { it.second }, 1e-4)
-        val werte = Portfolioverlauf.werteAusBestand(bestand, aktienNetto)
+        val werte = Portfolioverlauf.valuesFromHoldings(bestand, aktienNetto)
         assertEquals(bestand.size, werte.size)
         assertTrue(werte.all { it.usd > 0.0 && it.einstand == 0.0 })
 
@@ -106,10 +106,10 @@ class Fassung084B25CopytradingTest {
             Fmt.usdJeEuro = 1.08
             Fmt.basis = "USD"
             Fmt.basisJeEuro = 1.08
-            assertTrue(Fmt.dollarKompakt(aapl.usd).contains("$"))
+            assertTrue(Fmt.compactDollar(aapl.usd).contains("$"))
             Fmt.basis = "EUR"
             Fmt.basisJeEuro = 1.0
-            assertTrue(Fmt.dollarKompakt(aapl.usd).contains("€"))
+            assertTrue(Fmt.compactDollar(aapl.usd).contains("€"))
         } finally {
             Fmt.basis = altBasis
             Fmt.usdJeEuro = altUsd
@@ -119,9 +119,9 @@ class Fassung084B25CopytradingTest {
     }
 
     @Test
-    fun callsUndPutsWerdenInUebersichtUndInvestorGruppenAlsUnterkategorieGefuehrt() {
-        val investoren = Investoren.lesen(asset("copytrading/investoren.json"))
-        val optionen = CopyUebersicht.optionenAusInvestoren(investoren, CopyRouten::symbol)
+    fun callsAndPutsAreSubcategoryInOverviewAndInvestorGroups() {
+        val investoren = Investoren.readFrom(asset("copytrading/investoren.json"))
+        val optionen = CopyUebersicht.optionsFromInvestors(investoren, CopyRouten::symbolFor)
         assertTrue("13F-Investoren enthalten Calls und Puts", optionen.isNotEmpty())
         assertTrue(optionen.values.flatten().any { it.art == "call" })
         assertTrue(optionen.values.flatten().any { it.art == "put" })
@@ -136,8 +136,8 @@ class Fassung084B25CopytradingTest {
         }
 
         // CopyUebersicht.positionen attaches calls and puts directly to the respective position
-        val (trades, bestaende) = CopyUebersicht.ausInvestoren(investoren, CopyRouten::symbol)
-        val posMitOpt = CopyUebersicht.positionen(trades, bestaende, optionen = optionen)
+        val (trades, bestaende) = CopyUebersicht.fromInvestors(investoren, CopyRouten::symbolFor)
+        val posMitOpt = CopyUebersicht.copyPositions(trades, bestaende, optionen = optionen)
         assertTrue("Mindestens eine Position der Depotuebersicht traegt Calls/Puts", posMitOpt.any { it.optionen.isNotEmpty() })
         val beispiel = posMitOpt.first { it.optionen.size == 2 }
         assertEquals("call", beispiel.optionen[0].art)
@@ -145,7 +145,7 @@ class Fassung084B25CopytradingTest {
 
         // InvestorScreen grouping: stock first, then call, then put
         val citadel = investoren.first { it.id == "citadel" }
-        val gruppen = investorGruppen(Investoren.zeilen(citadel).filter { it.wandel != Investoren.Wandel.VERKAUFT })
+        val gruppen = investorGroups(Investoren.linesFor(citadel).filter { it.wandel != Investoren.Wandel.VERKAUFT })
         val gemischt = gruppen.firstOrNull { g -> g.any { it.position.art == "aktie" } && g.any { it.position.art == "call" || it.position.art == "put" } }
         assertNotNull("Citadel hat Positionen mit Aktien und Optionen derselben CUSIP", gemischt)
         assertEquals("aktie", gemischt!!.first().position.art)

@@ -8,8 +8,8 @@ package app.tryfolio.engine
 object FaktenFilter {
 
     // null for a text that is not an object with "facts" (broken or truncated response)
-    fun filtern(text: String, begriffe: Set<String>): String? = try {
-        Leser(text, begriffe).auszug()
+    fun filterItems(text: String, begriffe: Set<String>): String? = try {
+        Leser(text, begriffe).excerptOf()
     } catch (e: IllegalStateException) {
         null
     }
@@ -19,19 +19,19 @@ object FaktenFilter {
 
         fun fehler(): Nothing = throw IllegalStateException("kein gueltiges JSON bei $p")
 
-        fun leer() {
+        fun emptyOne() {
             while (p < s.length && s[p].let { it == ' ' || it == '\n' || it == '\r' || it == '\t' }) p++
         }
 
-        fun erwarte(c: Char) {
-            leer()
+        fun expectChar(c: Char) {
+            emptyOne()
             if (p >= s.length || s[p] != c) fehler()
             p++
         }
 
         // content of a string without quotes, escapes unchanged (companyfacts keys are simple names)
         fun text(): String {
-            leer()
+            emptyOne()
             if (p >= s.length || s[p] != '"') fehler()
             val von = ++p
             while (true) {
@@ -46,8 +46,8 @@ object FaktenFilter {
         }
 
         // skips over a value; returns start and end (exclusive)
-        fun ueberspringen(): IntRange {
-            leer()
+        fun skipValue(): IntRange {
+            emptyOne()
             val von = p
             if (p >= s.length) fehler()
             when (s[p]) {
@@ -69,20 +69,20 @@ object FaktenFilter {
             return von until p
         }
 
-        fun auszug(): String {
+        fun excerptOf(): String {
             val aus = StringBuilder("{\"facts\":{")
             var gefunden = false
-            erwarte('{')
-            leer()
+            expectChar('{')
+            emptyOne()
             if (p < s.length && s[p] == '}') fehler()
             while (true) {
                 val k = text()
-                erwarte(':')
+                expectChar(':')
                 if (k == "facts") {
                     gefunden = true
-                    namensraeume(aus)
-                } else ueberspringen()
-                leer()
+                    copyNamespaces(aus)
+                } else skipValue()
+                emptyOne()
                 if (p >= s.length) fehler()
                 if (s[p] == ',') { p++; continue }
                 if (s[p] == '}') break
@@ -92,20 +92,20 @@ object FaktenFilter {
             return aus.append("}}").toString()
         }
 
-        fun namensraeume(aus: StringBuilder) {
-            erwarte('{')
-            leer()
+        fun copyNamespaces(aus: StringBuilder) {
+            expectChar('{')
+            emptyOne()
             var erster = true
             if (p < s.length && s[p] == '}') { p++; return }
             while (true) {
                 val ns = text()
-                erwarte(':')
+                expectChar(':')
                 if (!erster) aus.append(',')
                 erster = false
                 aus.append('"').append(ns).append("\":{")
-                begriffeLesen(aus)
+                parseConcepts(aus)
                 aus.append('}')
-                leer()
+                emptyOne()
                 if (p >= s.length) fehler()
                 if (s[p] == ',') { p++; continue }
                 if (s[p] == '}') { p++; return }
@@ -113,21 +113,21 @@ object FaktenFilter {
             }
         }
 
-        fun begriffeLesen(aus: StringBuilder) {
-            erwarte('{')
-            leer()
+        fun parseConcepts(aus: StringBuilder) {
+            expectChar('{')
+            emptyOne()
             if (p < s.length && s[p] == '}') { p++; return }
             var erster = true
             while (true) {
                 val name = text()
-                erwarte(':')
-                val w = ueberspringen()
+                expectChar(':')
+                val w = skipValue()
                 if (name in begriffe) {
                     if (!erster) aus.append(',')
                     erster = false
                     aus.append('"').append(name).append("\":").appendRange(s, w.first, w.last + 1)
                 }
-                leer()
+                emptyOne()
                 if (p >= s.length) fehler()
                 if (s[p] == ',') { p++; continue }
                 if (s[p] == '}') { p++; return }

@@ -23,50 +23,50 @@ class Fassung080NordicZuordnungTest {
         "DK-11" to "JYSKE BANK A/S",
     )
 
-    @Test fun besterEmittentStattErster() {
-        assertEquals("DK-4", InsiderEuropa.besteFirma(firmen, "Danske Bank A/S"))
-        assertEquals("DK-1", InsiderEuropa.besteFirma(firmen, "Carlsberg A/S"))
-        assertEquals("DK-6", InsiderEuropa.besteFirma(firmen, "DSV A/S"))
-        assertEquals("DK-8", InsiderEuropa.besteFirma(firmen, "Tryg A/S"))
-        assertEquals("DK-11", InsiderEuropa.besteFirma(firmen, "Jyske Bank A/S"))
+    @Test fun bestIssuerInsteadOfFirst() {
+        assertEquals("DK-4", InsiderEuropa.bestCompanyMatch(firmen, "Danske Bank A/S"))
+        assertEquals("DK-1", InsiderEuropa.bestCompanyMatch(firmen, "Carlsberg A/S"))
+        assertEquals("DK-6", InsiderEuropa.bestCompanyMatch(firmen, "DSV A/S"))
+        assertEquals("DK-8", InsiderEuropa.bestCompanyMatch(firmen, "Tryg A/S"))
+        assertEquals("DK-11", InsiderEuropa.bestCompanyMatch(firmen, "Jyske Bank A/S"))
     }
 
-    @Test fun umbenannteFirmaUndAkzente() {
+    @Test fun renamedCompanyAndAccents() {
         // AL Sydbank still reports to Finanstilsynet under SYDBANK A/S
-        assertEquals("DK-9", InsiderEuropa.besteFirma(firmen, "AL Sydbank A/S"))
-        assertEquals("DK-10", InsiderEuropa.besteFirma(firmen, "Orsted A/S"))
-        assertEquals("DK-10", InsiderEuropa.besteFirma(firmen, "Ørsted A/S"))
-        assertNull(InsiderEuropa.besteFirma(firmen, "Novo Nordisk A/S"))
+        assertEquals("DK-9", InsiderEuropa.bestCompanyMatch(firmen, "AL Sydbank A/S"))
+        assertEquals("DK-10", InsiderEuropa.bestCompanyMatch(firmen, "Orsted A/S"))
+        assertEquals("DK-10", InsiderEuropa.bestCompanyMatch(firmen, "Ørsted A/S"))
+        assertNull(InsiderEuropa.bestCompanyMatch(firmen, "Novo Nordisk A/S"))
     }
 
-    @Test fun schwacheTrefferNurOhneBessere() {
+    @Test fun weakHitsOnlyWithoutBetterOnes() {
         // A long word plus suffix does not count as the same company, only as a last resort
-        assertFalse(InsiderEuropa.gleicheFirma("AL Sydbank A/S", "SYDBANK A/S"))
-        assertEquals(1, InsiderEuropa.firmaWert("AL Sydbank A/S", "SYDBANK A/S"))
-        assertEquals(0, InsiderEuropa.firmaWert("Bank A/S", "Jyske Bank A/S"))
-        assertTrue(!InsiderEuropa.gleicheFirma("Danske Bank A/S", "Jyske Bank A/S"))
+        assertFalse(InsiderEuropa.isSameCompany("AL Sydbank A/S", "SYDBANK A/S"))
+        assertEquals(1, InsiderEuropa.companyMatchScore("AL Sydbank A/S", "SYDBANK A/S"))
+        assertEquals(0, InsiderEuropa.companyMatchScore("Bank A/S", "Jyske Bank A/S"))
+        assertTrue(!InsiderEuropa.isSameCompany("Danske Bank A/S", "Jyske Bank A/S"))
     }
 
-    private fun meldung(firma: String) = NasdaqNordic.Meldung(0L, firma, "Managers' transactions", "", "https://example.org", emptyList())
+    private fun messageOf(firma: String) = NasdaqNordic.Meldung(0L, firma, "Managers' transactions", "", "https://example.org", emptyList())
 
-    @Test fun nasdaqSuchnameOhneZusaetze() {
-        assertEquals("Kesko", NasdaqNordic.suchname("Kesko (B)"))
-        assertEquals("Lumo Kodit", NasdaqNordic.suchname("Lumo Kodit (Kojamo)"))
-        assertEquals("Ignitis grupe", NasdaqNordic.suchname("AB Ignitis grupe"))
-        assertEquals("PRFoods", NasdaqNordic.suchname("AS PRFoods"))
-        assertEquals("Company", NasdaqNordic.suchname("Company AB (publ)"))
-        assertEquals("Novo Nordisk", NasdaqNordic.suchname("Novo Nordisk A/S"))
+    @Test fun nasdaqSearchNameWithoutAdditions() {
+        assertEquals("Kesko", NasdaqNordic.searchName("Kesko (B)"))
+        assertEquals("Lumo Kodit", NasdaqNordic.searchName("Lumo Kodit (Kojamo)"))
+        assertEquals("Ignitis grupe", NasdaqNordic.searchName("AB Ignitis grupe"))
+        assertEquals("PRFoods", NasdaqNordic.searchName("AS PRFoods"))
+        assertEquals("Company", NasdaqNordic.searchName("Company AB (publ)"))
+        assertEquals("Novo Nordisk", NasdaqNordic.searchName("Novo Nordisk A/S"))
     }
 
-    @Test fun nasdaqZuordnung() {
-        assertTrue(NasdaqNordic.passt(meldung("Kesko Oyj"), "Kesko (B)"))
-        assertTrue(NasdaqNordic.passt(meldung("Lumo Kodit Oyj"), "Lumo Kodit (Kojamo)"))
-        assertTrue(NasdaqNordic.passt(meldung("Ignitis grupė"), "AB Ignitis grupe"))
-        assertTrue(NasdaqNordic.passt(meldung("Huhtamäki Oyj"), "Huhtamaki"))
+    @Test fun nasdaqMapping() {
+        assertTrue(NasdaqNordic.fitsTo(messageOf("Kesko Oyj"), "Kesko (B)"))
+        assertTrue(NasdaqNordic.fitsTo(messageOf("Lumo Kodit Oyj"), "Lumo Kodit (Kojamo)"))
+        assertTrue(NasdaqNordic.fitsTo(messageOf("Ignitis grupė"), "AB Ignitis grupe"))
+        assertTrue(NasdaqNordic.fitsTo(messageOf("Huhtamäki Oyj"), "Huhtamaki"))
         // Foreign companies from the same search stay out
-        assertFalse(NasdaqNordic.passt(meldung("Nokian Tyres plc"), "Elisa"))
-        assertFalse(NasdaqNordic.passt(meldung("Endomines Finland Oyj"), "KONE"))
-        assertFalse(NasdaqNordic.passt(meldung("Tokmanni Group Oyj"), "Sampo"))
-        assertFalse(NasdaqNordic.passt(meldung("Wisa Group Oyj"), "UPM"))
+        assertFalse(NasdaqNordic.fitsTo(messageOf("Nokian Tyres plc"), "Elisa"))
+        assertFalse(NasdaqNordic.fitsTo(messageOf("Endomines Finland Oyj"), "KONE"))
+        assertFalse(NasdaqNordic.fitsTo(messageOf("Tokmanni Group Oyj"), "Sampo"))
+        assertFalse(NasdaqNordic.fitsTo(messageOf("Wisa Group Oyj"), "UPM"))
     }
 }

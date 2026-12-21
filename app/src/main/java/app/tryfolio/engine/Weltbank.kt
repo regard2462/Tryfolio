@@ -21,16 +21,16 @@ object Weltbank {
     const val GUELTIG_MS = 7 * 24 * 3_600_000L
 
     // quelle: 2 = World Development Indicators, 3 = Worldwide Governance Indicators
-    fun adresse(kennung: String, quelle: Int = 2): String =
+    fun addressFrom(kennung: String, quelle: Int = 2): String =
         "https://api.worldbank.org/v2/country/all/indicator/$kennung?format=json&per_page=20000&mrnev=1&source=$quelle"
 
-    fun veraltet(r: Reihe?, jetzt: Long): Boolean = r == null || jetzt - r.abgerufen >= GUELTIG_MS || jetzt < r.abgerufen
+    fun isOutdated(r: Reihe?, jetzt: Long): Boolean = r == null || jetzt - r.abgerufen >= GUELTIG_MS || jetzt < r.abgerufen
 
     private val json = Json { ignoreUnknownKeys = true }
 
     // Response: [ {seite}, [ {countryiso3code, date, value}, ... ] ]. Aggregates (regions) also have a code,
     // they stay in; the UI only queries countries.
-    fun lesen(kennung: String, text: String, jetzt: Long): Reihe? = runCatching {
+    fun readFrom(kennung: String, text: String, jetzt: Long): Reihe? = runCatching {
         val wurzel = json.parseToJsonElement(text) as? JsonArray ?: return null
         val liste = wurzel.getOrNull(1) as? JsonArray ?: return null
         val aus = HashMap<String, Wert>()
@@ -51,7 +51,7 @@ object Weltbank {
     // series. Without a readable response fehlerAm remembers the time (no new fetches for an hour, Weltbank.veraltet does not know it).
     // A cancelled coroutine (section scrolled out of view, sheet closed) is not an error: it propagates upwards and
     // does not lock the series. Before, the cancellation while scrolling locked the series for an hour, the rows stayed missing.
-    suspend fun frisch(
+    suspend fun freshOne(
         kennung: String, jetzt: Long, fehlerAm: MutableMap<String, Long>,
         holen: suspend () -> String?, lesen: suspend (String) -> Reihe?,
     ): Reihe? {
@@ -65,7 +65,7 @@ object Weltbank {
     // (in dollars and relative to GDP) is twice as high as the market (about 5.3 instead of 10.6 tn $) and the number of companies is too high as well.
     // The market cap is halved, the company count is omitted (the series provides no figure without double counting).
     private const val DOPPELT_INDIEN = "IND"
-    fun bereinigt(r: Reihe): Reihe {
+    fun cleaned(r: Reihe): Reihe {
         if (DOPPELT_INDIEN !in r.werte) return r
         return when (r.kennung) {
             "CM.MKT.LCAP.GD.ZS", "CM.MKT.LCAP.CD" -> r.werte.getValue(DOPPELT_INDIEN).let { w -> r.copy(werte = r.werte + (DOPPELT_INDIEN to Wert(w.jahr, w.wert / 2.0))) }
@@ -74,6 +74,6 @@ object Weltbank {
         }
     }
 
-    fun schreiben(r: Reihe): String = json.encodeToString(Reihe.serializer(), r)
-    fun lesenGespeichert(text: String): Reihe? = runCatching { json.decodeFromString(Reihe.serializer(), text) }.getOrNull()
+    fun writeOut(r: Reihe): String = json.encodeToString(Reihe.serializer(), r)
+    fun parseStoredState(text: String): Reihe? = runCatching { json.decodeFromString(Reihe.serializer(), text) }.getOrNull()
 }

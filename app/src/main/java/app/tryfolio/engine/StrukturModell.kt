@@ -178,9 +178,9 @@ object Struktur {
 
     internal val json = Json { ignoreUnknownKeys = true; explicitNulls = false; encodeDefaults = true }
 
-    fun buendelLesen(text: String): Buendel? = runCatching { json.decodeFromString(Buendel.serializer(), text) }.getOrNull()
+    fun parseStructureBundle(text: String): Buendel? = runCatching { json.decodeFromString(Buendel.serializer(), text) }.getOrNull()
 
-    fun dateiLesen(text: String): Datei? = runCatching { json.decodeFromString(Datei.serializer(), text) }.getOrNull()
+    fun parseDataFile(text: String): Datei? = runCatching { json.decodeFromString(Datei.serializer(), text) }.getOrNull()
 
-    fun dateiSchreiben(d: Datei): String = json.encodeToString(Datei.serializer(), d)
+    fun serializeStructureFile(d: Datei): String = json.encodeToString(Datei.serializer(), d)
 }

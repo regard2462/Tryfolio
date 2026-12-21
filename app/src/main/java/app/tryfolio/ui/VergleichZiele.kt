@@ -67,7 +67,7 @@ object VergleichZiele {
     }
 
     fun name(state: AppState, schluessel: String): String {
-        if (schluessel.startsWith("l:")) Vergleichsrechnung.laborRegel(schluessel.substringAfter(':'))?.let { return regelName(it) }
+        if (schluessel.startsWith("l:")) Vergleichsrechnung.labRule(schluessel.substringAfter(':'))?.let { return rebalanceRuleName(it) }
         return VerlaufLader.name(state, schluessel)
     }
 
@@ -80,7 +80,7 @@ object VergleichZiele {
     // benchmarks without (accumulating ETFs, performance index). „l:“ runs on the total return candles of the
     // stock. All others via VerlaufLader.reihe, the currency stays as the stock computes in its trading
     // currency; for politicians („k:“, „n:“, „r:“) the included transactions count.
-    suspend fun wasWaere(state: AppState, schluessel: String, basis: List<Candle>?): Daten {
+    suspend fun loadWhatIfData(state: AppState, schluessel: String, basis: List<Candle>?): Daten {
         val praefix = schluessel.substringBefore(':')
         val id = schluessel.substringAfter(':')
         return when (praefix) {
@@ -88,20 +88,20 @@ object VergleichZiele {
                 val kurse = state.dailyCloses(id)
                 if (kurse.size < 2) return Daten(null)
                 val divs = runCatching { state.market.dividendHistory(id) }.getOrDefault(emptyList())
-                Daten(Analysis.thesaurierend(kurse, divs).map { it.t to it.close })
+                Daten(Analysis.accumulating(kurse, divs).map { it.t to it.close })
             }
             "m" -> {
                 val m = Portfolioverlauf.MASSSTAEBE.firstOrNull { it.id == id } ?: return Daten(null)
                 Daten(state.dailyCloses(m.symbol).map { it.t to it.close }.takeIf { it.size >= 2 })
             }
             "l" -> {
-                val regel = Vergleichsrechnung.laborRegel(id) ?: return Daten(null)
+                val regel = Vergleichsrechnung.labRule(id) ?: return Daten(null)
                 val kerzen = basis ?: return Daten(null)
-                Daten(Vergleichsrechnung.laborReihe(kerzen, regel, StrategieLabor.Kosten(state.settingsFlow.value.spreadStockBps.toDouble())))
+                Daten(Vergleichsrechnung.labSeries(kerzen, regel, StrategieLabor.Kosten(state.settingsFlow.value.spreadStockBps.toDouble())))
             }
             else -> {
-                val reihe = VerlaufLader.reihe(state, schluessel)?.first
-                val geschaefte = if (praefix == "k" || praefix == "n" || praefix == "r") VerlaufLader.geschaefte(schluessel) else null
+                val reihe = VerlaufLader.seriesOf(state, schluessel)?.first
+                val geschaefte = if (praefix == "k" || praefix == "n" || praefix == "r") VerlaufLader.tradesOf(schluessel) else null
                 Daten(reihe, geschaefte)
             }
         }
@@ -111,25 +111,25 @@ object VergleichZiele {
     // dividends, benchmarks accumulate themselves) in US dollars like the portfolios there. Foreign currencies go via the
     // exchange rate series of the respective day ("EURUSD=X"), not via today's rate. Only stocks, ETFs and benchmarks,
     // everything else delivers no data.
-    suspend fun gesamtDollar(state: AppState, schluessel: String): Daten {
+    suspend fun totalDollarData(state: AppState, schluessel: String): Daten {
         val id = schluessel.substringAfter(':')
         val symbol = when (schluessel.substringBefore(':')) {
             "a" -> id
             "m" -> Portfolioverlauf.MASSSTAEBE.firstOrNull { it.id == id }?.symbol ?: return Daten(null)
             else -> return Daten(null)
         }
-        val kerzen = state.market.gesamtHistorie(symbol)
+        val kerzen = state.market.totalReturnHistory(symbol)
         if (kerzen.size < 2) return Daten(null)
         val mit = if (schluessel.startsWith("a:")) {
-            val divs = runCatching { state.market.gesamtDividendenNativ(symbol) }.getOrDefault(emptyList())
-            Analysis.thesaurierend(kerzen, divs)
+            val divs = runCatching { state.market.fullDividendsNative(symbol) }.getOrDefault(emptyList())
+            Analysis.accumulating(kerzen, divs)
         } else kerzen
         var reihe = mit.map { it.t to it.close }
-        val waehrung = state.market.handelswaehrung(symbol) ?: return Daten(null)
-        val paar = app.tryfolio.engine.FinderTop20Ansicht.dollarPaar(waehrung)
+        val waehrung = state.market.tradingCurrency(symbol) ?: return Daten(null)
+        val paar = app.tryfolio.engine.FinderTop20Ansicht.usdPairFor(waehrung)
         if (paar != null) {
-            val fx = state.market.gesamtHistorie(paar).map { it.t to it.close }
-            reihe = app.tryfolio.engine.FinderTop20Ansicht.inDollar(reihe, fx)
+            val fx = state.market.totalReturnHistory(paar).map { it.t to it.close }
+            reihe = app.tryfolio.engine.FinderTop20Ansicht.toUsdSeries(reihe, fx)
             if (reihe.isEmpty()) return Daten(null)
         }
         return Daten(reihe)
@@ -138,12 +138,12 @@ object VergleichZiele {
     // Politicians to choose from: government, Senate, House of Representatives, followed ones always first. With alle=true all; otherwise
     // the followed ones plus up to 2 from the government, the 5 most active from the House and the 3 most active from the
     // Senate, without duplicates.
-    fun politiker(state: AppState, gefolgt: Set<String>, alle: Boolean, jetzt: Long = System.currentTimeMillis()): List<VerlaufLader.Wahl> {
+    fun loadPoliticianTargets(state: AppState, gefolgt: Set<String>, alle: Boolean, jetzt: Long = System.currentTimeMillis()): List<VerlaufLader.Wahl> {
         val regierung = state.regierung?.personen.orEmpty().filter { it.bestand == null }
             .map { VerlaufLader.Wahl("r:" + it.id, it.name, S.vgRegierung) }
-        val senat = state.senat?.let { Politik.personen(it, jetzt) }.orEmpty()
+        val senat = state.senat?.let { Politik.personsOf(it, jetzt) }.orEmpty()
             .map { VerlaufLader.Wahl("n:" + it.schluessel, it.name, S.vgSenat + "  " + S.copyFilings(it.meldungen.size)) }
-        val haus = Kongress.personen(state.copy?.stand?.value?.meldungen.orEmpty())
+        val haus = Kongress.personsOf(state.copy?.stand?.value?.meldungen.orEmpty())
             .map { VerlaufLader.Wahl("k:" + it.schluessel, it.name, S.vgHaus + "  " + S.copyFilings(it.meldungen.size)) }
         val personen = (regierung + senat + haus).distinctBy { it.schluessel }
         val vorn = personen.filter { it.schluessel in gefolgt }
@@ -158,16 +158,16 @@ object VergleichZiele {
     // Groups without search: the candidates of the history without the group of followed members (those are
     // at the front among the politicians), after the strategies the rules of the strategy lab on the shown stock, at the
     // end the politicians.
-    fun gruppen(state: AppState, gefolgt: Set<String>, laborSymbol: String?): List<Pair<String, List<VerlaufLader.Wahl>>> {
-        val gruppen = VerlaufLader.kandidaten(state, gefolgt).filter { it.first != S.pvGroupMembers }.toMutableList()
+    fun groupsOf(state: AppState, gefolgt: Set<String>, laborSymbol: String?): List<Pair<String, List<VerlaufLader.Wahl>>> {
+        val gruppen = VerlaufLader.candidatesFor(state, gefolgt).filter { it.first != S.pvGroupMembers }.toMutableList()
         if (laborSymbol != null) {
             val labor = S.vgLabor to StrategieLabor.REGELN.filter { it.art != StrategieLabor.Art.HALTEN }.map {
-                VerlaufLader.Wahl("l:" + Vergleichsrechnung.laborSchluessel(it), regelName(it), S.vgLaborUnter(Symbols.name(laborSymbol)))
+                VerlaufLader.Wahl("l:" + Vergleichsrechnung.labRuleKey(it), rebalanceRuleName(it), S.vgLaborSubtitle(Symbols.name(laborSymbol)))
             }
             val bei = gruppen.indexOfFirst { it.first == S.copyStrategies }
             if (bei >= 0) gruppen.add(bei + 1, labor) else gruppen.add(labor)
         }
-        gruppen.add(S.vgPolitiker to politiker(state, gefolgt, alle = false))
+        gruppen.add(S.vgPolitiker to loadPoliticianTargets(state, gefolgt, alle = false))
         return gruppen
     }
 }
@@ -176,10 +176,10 @@ object VergleichZiele {
 // lab rule waits for the stock's candles. Up to three attempts in case a price fetch fails. The
 // result stays remembered per key as long as the page is open.
 @Composable
-fun rememberVergleichsDaten(
+fun rememberComparisonData(
     state: AppState, ziele: List<String>, basis: List<Candle>?,
     // How a target is loaded: by default as for „Was waere, wenn“, the review Top 20 loads the whole history
-    lader: suspend (AppState, String, List<Candle>?) -> VergleichZiele.Daten = { s, k, b -> VergleichZiele.wasWaere(s, k, b) },
+    lader: suspend (AppState, String, List<Candle>?) -> VergleichZiele.Daten = { s, k, b -> VergleichZiele.loadWhatIfData(s, k, b) },
 ): Map<String, VergleichZiele.Daten> {
     val daten = remember { mutableStateMapOf<String, VergleichZiele.Daten>() }
     val inArbeit = remember { mutableStateMapOf<String, Boolean>() }
@@ -211,14 +211,14 @@ fun rememberVergleichsDaten(
 // ETFs from the catalog and from Yahoo first, then all groups searched.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun VergleichZielBlatt(state: AppState, gewaehlt: List<String>, ausgeschlossen: Set<String>, max: Int, laborSymbol: String?, onDismiss: () -> Unit, nurAktien: Boolean = false, onToggle: (String) -> Unit) {
+fun ComparisonTargetSheet(state: AppState, gewaehlt: List<String>, ausgeschlossen: Set<String>, max: Int, laborSymbol: String?, onDismiss: () -> Unit, nurAktien: Boolean = false, onToggle: (String) -> Unit) {
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
     // Read the state of the House of Representatives so that the list of persons follows
     val copy = state.copy
     val stand = if (copy != null) copy.stand.collectAsStateWithLifecycle().value else null
     LaunchedEffect(Unit) {
         val repo = state.copy ?: return@LaunchedEffect
-        if (repo.stand.value.meldungen.isEmpty()) runCatching { repo.verzeichnis() }
+        if (repo.stand.value.meldungen.isEmpty()) runCatching { repo.investorDirectory() }
     }
     var suche by remember { mutableStateOf("") }
     var treffer by remember { mutableStateOf<List<MarketApi.SearchHit>>(emptyList()) }
@@ -228,13 +228,13 @@ fun VergleichZielBlatt(state: AppState, gewaehlt: List<String>, ausgeschlossen: 
         treffer = emptyList()
         if (q.length < 2) return@LaunchedEffect
         delay(300)
-        treffer = runCatching { state.market.yahooSuche(q) }.getOrElse { e ->
+        treffer = runCatching { state.market.searchYahoo(q) }.getOrElse { e ->
             if (e is CancellationException) throw e
             emptyList()
         }
     }
     val gruppen = remember(settings.copyGefolgt, laborSymbol, stand, nurAktien) {
-        val alle = VergleichZiele.gruppen(state, state.gefolgt(settings), laborSymbol)
+        val alle = VergleichZiele.groupsOf(state, state.followedPeople(settings), laborSymbol)
         // nurAktien (review Top 20): only benchmarks, there is no politician group at the end
         if (!nurAktien) alle else alle.dropLast(1).map { (t, w) -> t to w.filter { it.schluessel.startsWith("m:") } }.filter { it.second.isNotEmpty() }
     }
@@ -281,7 +281,7 @@ fun VergleichZielBlatt(state: AppState, gewaehlt: List<String>, ausgeschlossen: 
                         VerlaufLader.Wahl("a:" + h.symbol, h.name.ifBlank { h.symbol },
                             listOf(h.symbol, h.exchange).filter { it.isNotBlank() }.joinToString("  "))
                     }).distinctBy { it.schluessel }.filter { it.schluessel !in ausgeschlossen }
-                val weiter = if (nurAktien) gruppen else gruppen.dropLast(1) + (S.vgPolitiker to VergleichZiele.politiker(state, state.gefolgt(settings), alle = true))
+                val weiter = if (nurAktien) gruppen else gruppen.dropLast(1) + (S.vgPolitiker to VergleichZiele.loadPoliticianTargets(state, state.followedPeople(settings), alle = true))
                 val sichtbar = (listOf(S.vgAktienEtfs to aktien) + weiter.map { (titel, wahl) ->
                     titel to wahl.filter {
                         it.schluessel !in ausgeschlossen && (it.name.contains(q, ignoreCase = true) || it.unter.contains(q, ignoreCase = true))
@@ -303,7 +303,7 @@ fun VergleichZielBlatt(state: AppState, gewaehlt: List<String>, ausgeschlossen: 
                                 }
                             }
                         }
-                        if (titel == S.vgAktienEtfs && app.tryfolio.market.SecRueckfall.ausCoinGecko(treffer.filter { "a:" + it.symbol !in ausgeschlossen })) item(key = "coingecko") { CoinGeckoNennung() }
+                        if (titel == S.vgAktienEtfs && app.tryfolio.market.SecRueckfall.isFromCoinGecko(treffer.filter { "a:" + it.symbol !in ausgeschlossen })) item(key = "coingecko") { CoinGeckoAttribution() }
                     }
                 }
             }
@@ -314,7 +314,7 @@ fun VergleichZielBlatt(state: AppState, gewaehlt: List<String>, ausgeschlossen: 
 
 // Chip of a selected target: dot in the line color, name and addition, a tap removes the target.
 @Composable
-fun ZielChip(farbe: Color, text: String, onClick: () -> Unit) {
+fun TargetChip(farbe: Color, text: String, onClick: () -> Unit) {
     Row(
         Modifier.clip(RoundedCornerShape(Radius.chip)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp),
@@ -330,7 +330,7 @@ fun ZielChip(farbe: Color, text: String, onClick: () -> Unit) {
 // on one line, otherwise the value moves right-aligned below the name and only wraps if it alone
 // is wider than the row.
 @Composable
-fun ZielZeile(farbe: Color, name: String, wert: String, wertFarbe: Color? = null) {
+fun TargetRow(farbe: Color, name: String, wert: String, wertFarbe: Color? = null) {
     val stil = MaterialTheme.typography.bodyMedium
     val messer = rememberTextMeasurer()
     val dichte = LocalDensity.current
@@ -346,7 +346,7 @@ fun ZielZeile(farbe: Color, name: String, wert: String, wertFarbe: Color? = null
         val (art, wertPasst) = remember(name, wert, breite, stil) {
             fun w(t: String) = messer.measure(t, stil, maxLines = 1, softWrap = false).size.width
             val breit = w(wert)
-            app.tryfolio.engine.ZeilenLayout.art(w(name) + punkt, breit, breite, abstand) to (breit <= breite)
+            app.tryfolio.engine.ZeilenLayout.kindFor(w(name) + punkt, breit, breite, abstand) to (breit <= breite)
         }
         val nebeneinander = art != app.tryfolio.engine.ZeilenLayout.Art.WERT_DARUNTER
         val nameText = @Composable { m: Modifier ->

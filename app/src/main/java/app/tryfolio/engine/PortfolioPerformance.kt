@@ -44,7 +44,7 @@ object PortfolioPerformance {
     )
 
     // Note before the note field, so that the row is readable without knowing the app (the columns of the import stay as they are)
-    private fun notizMit(z: Zeile, deutsch: Boolean): String {
+    private fun noteWith(z: Zeile, deutsch: Boolean): String {
         val vorn = when {
             z.art == "WETTE" -> if (deutsch) "Wette auf einem Vorhersagemarkt (Einsatz als Entnahme, Auszahlung als Einlage, offener Wert nicht enthalten)" else "Bet on a prediction market (stake as withdrawal, payout as deposit, open value not included)"
             z.art == "CFD" -> "CFD"
@@ -69,42 +69,42 @@ object PortfolioPerformance {
     }
 
     // Number of rows csv would write for account (without header row).
-    fun anzahl(account: Account): Int = zeilen(account, { "" }).size
+    fun countOf(account: Account): Int = linesFor(account, { "" }).size
 
     // The CSV file. isin delivers the ISIN of a symbol (empty if unknown); deutsch selects columns, booking types
     // and number format; zone the time zone for date and time; bom sets a UTF-8 BOM at the start of the file (default in German for Excel).
     fun csv(account: Account, isin: (String) -> String, deutsch: Boolean, zone: ZoneId = ZoneId.systemDefault(), bom: Boolean = deutsch): String {
         val trenner = if (deutsch) ';' else ','
-        fun feld(s: String): String =
+        fun fieldOf(s: String): String =
             if (s.any { it == trenner || it == '"' || it == '\n' || it == '\r' }) "\"" + s.replace("\"", "\"\"") + "\"" else s
-        fun zahl(v: Double, stellen: Int): String {
+        fun numberFrom(v: Double, stellen: Int): String {
             val s = java.math.BigDecimal.valueOf(v).setScale(stellen, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
             return if (deutsch) s.replace('.', ',') else s
         }
         val sb = StringBuilder()
         if (bom) sb.append('\uFEFF')
         sb.append((if (deutsch) SPALTEN_DE else SPALTEN_EN).joinToString(trenner.toString())).append("\r\n")
-        for (z in zeilen(account, isin)) {
+        for (z in linesFor(account, isin)) {
             val zeit = Instant.ofEpochMilli(z.ts).atZone(zone)
             sb.append(listOf(
                 zeit.toLocalDate().toString(),
                 zeit.hour.toString().padStart(2, '0') + ":" + zeit.minute.toString().padStart(2, '0'),
                 if (deutsch) z.typ.de else z.typ.en,
-                zahl(abs(z.wert), 2),
+                numberFrom(abs(z.wert), 2),
                 "EUR",
-                z.stueck?.let { zahl(abs(it), 8) }.orEmpty(),
+                z.stueck?.let { numberFrom(abs(it), 8) }.orEmpty(),
                 z.isin,
                 z.ticker,
                 z.name,
-                if (z.gebuehr != 0.0) zahl(abs(z.gebuehr), 2) else "",
-                if (z.steuer != 0.0) zahl(abs(z.steuer), 2) else "",
-                notizMit(z, deutsch),
-            ).joinToString(trenner.toString()) { feld(it) }).append("\r\n")
+                if (z.gebuehr != 0.0) numberFrom(abs(z.gebuehr), 2) else "",
+                if (z.steuer != 0.0) numberFrom(abs(z.steuer), 2) else "",
+                noteWith(z, deutsch),
+            ).joinToString(trenner.toString()) { fieldOf(it) }).append("\r\n")
         }
         return sb.toString()
     }
 
-    private fun zeilen(account: Account, isin: (String) -> String): List<Zeile> {
+    private fun linesFor(account: Account, isin: (String) -> String): List<Zeile> {
         val txs = account.transactions.sortedBy { it.ts }
         // Fees belong to the order at the same time (the symbol is in its note)
         val gebuehren = HashMap<String, Transaction>()
@@ -114,7 +114,7 @@ object PortfolioPerformance {
         // ticker): belong to the order if there is only one trade at that time.
         val handelJeZeit = txs.filter { (it.type == TxType.BUY || it.type == TxType.SELL) && it.qty > 0 }.groupBy { it.ts }
         val gebuehrenJeZeit = txs.filter { it.type == TxType.FEE && it.amount != 0.0 }.groupBy { it.ts }
-        fun gebuehrZu(t: Transaction): Double {
+        fun feeFor(t: Transaction): Double {
             for (k in listOf("${t.ts}|${t.key}", "${t.ts}|${t.symbol}", "${t.ts}|${isin(t.symbol)}")) {
                 val f = gebuehren[k] ?: continue
                 if (verbraucht.add(f.id)) return abs(f.amount)
@@ -125,12 +125,12 @@ object PortfolioPerformance {
             }
             return 0.0
         }
-        fun artVon(t: Transaction): String = when {
+        fun kindOf(t: Transaction): String = when {
             t.derivative != null -> "D|" + t.derivative.kind.name + "|" + t.derivative.underlyingName + "|" + t.derivative.underlying
             t.symbol.endsWith("=X") -> "WAEHRUNG"
             else -> ""
         }
-        fun wertpapier(t: Transaction): Triple<String, String, String> {
+        fun securityIdentity(t: Transaction): Triple<String, String, String> {
             val derivat = t.derivative != null || (t.key.isNotBlank() && t.key != t.symbol)
             val ohneKurs = t.symbol.startsWith(TradeRepublicImport.OHNE_KURS)
             val name = t.title.ifBlank { t.symbol }
@@ -139,7 +139,7 @@ object PortfolioPerformance {
         }
 
         // Tax of a booking as its own row (buyback and expiry of sold options), null without tax.
-        fun steuerZeile(t: Transaction, name: String): Zeile? =
+        fun taxLine(t: Transaction, name: String): Zeile? =
             if (abs(t.tax) < 0.005) null else Zeile(t.ts, if (t.tax < 0) Typ.STEUERERSTATTUNG else Typ.STEUERN, -t.tax, notiz = name)
 
         val aus = ArrayList<Zeile>()
@@ -152,37 +152,37 @@ object PortfolioPerformance {
                 TxType.CFD -> if (t.amount != 0.0) aus += Zeile(t.ts, if (t.amount > 0) Typ.EINLAGE else Typ.ENTNAHME, t.amount, notiz = t.title, art = "CFD")
                 TxType.BUY -> {
                     if (t.qty <= 0) continue
-                    val (i, ticker, name) = wertpapier(t)
+                    val (i, ticker, name) = securityIdentity(t)
                     if (t.verkaufteOption) {
                         // Buyback of a sold option: purchase at market value including fee, the tax refund separately
-                        val g = gebuehrZu(t)
+                        val g = feeFor(t)
                         aus += Zeile(t.ts, Typ.KAUF, t.qty * t.price + g, t.qty, i, ticker, name, gebuehr = g, notiz = t.note)
-                        steuerZeile(t, name)?.let { aus += it }
+                        taxLine(t, name)?.let { aus += it }
                     } else if (t.tag == "TRANSFER_IN" || t.amount == 0.0) {
                         // Shares without money (transfer, split, bonus shares): without cost basis only the purchase at zero, so that the holding is correct
                         val einstand = t.qty * t.price
                         if (einstand > 0) aus += Zeile(t.ts, Typ.EINLAGE, einstand, notiz = name)
                         aus += Zeile(t.ts, Typ.KAUF, einstand, t.qty, i, ticker, name, notiz = t.note)
                     } else {
-                        val g = gebuehrZu(t)
-                        aus += Zeile(t.ts, Typ.KAUF, abs(t.amount) + g, t.qty, i, ticker, name, gebuehr = g, notiz = t.note, art = artVon(t))
+                        val g = feeFor(t)
+                        aus += Zeile(t.ts, Typ.KAUF, abs(t.amount) + g, t.qty, i, ticker, name, gebuehr = g, notiz = t.note, art = kindOf(t))
                     }
                 }
                 TxType.SELL, TxType.KNOCKOUT, TxType.EXPIRY -> {
                     if (t.qty <= 0) continue
-                    val (i, ticker, name) = wertpapier(t)
+                    val (i, ticker, name) = securityIdentity(t)
                     if (t.verkaufteOption && t.type != TxType.SELL) {
                         // Expiry of a sold option: offsetting purchase (also at zero), so that the holding comes to zero
                         aus += Zeile(t.ts, Typ.KAUF, t.qty * t.price, t.qty, i, ticker, name, notiz = t.note)
-                        steuerZeile(t, name)?.let { aus += it }
+                        taxLine(t, name)?.let { aus += it }
                         continue
                     }
-                    val g = if (t.type == TxType.SELL) gebuehrZu(t) else 0.0
-                    aus += Zeile(t.ts, Typ.VERKAUF, (t.amount - g).coerceAtLeast(0.0), t.qty, i, ticker, name, gebuehr = g, steuer = t.tax, notiz = t.note, art = artVon(t))
+                    val g = if (t.type == TxType.SELL) feeFor(t) else 0.0
+                    aus += Zeile(t.ts, Typ.VERKAUF, (t.amount - g).coerceAtLeast(0.0), t.qty, i, ticker, name, gebuehr = g, steuer = t.tax, notiz = t.note, art = kindOf(t))
                 }
                 TxType.DIVIDEND -> {
                     if (t.amount == 0.0 && t.tax == 0.0) continue
-                    val (i, ticker, name) = wertpapier(t)
+                    val (i, ticker, name) = securityIdentity(t)
                     // Portfolio Performance knows a correction booking with a negative amount only as taxes on the security
                     if (t.amount < 0) { aus += Zeile(t.ts, Typ.STEUERN, t.amount, null, i, ticker, name, notiz = t.note); continue }
                     aus += Zeile(t.ts, Typ.DIVIDENDE, t.amount, t.qty.takeIf { it > 0 }, i, ticker, name, steuer = t.tax, notiz = t.note)

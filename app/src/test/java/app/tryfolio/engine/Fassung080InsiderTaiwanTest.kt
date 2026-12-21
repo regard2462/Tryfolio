@@ -23,14 +23,14 @@ class Fassung080InsiderTaiwanTest {
        "目前持有股數-自有持股":"137430000","目前持有股數-保留運用決定權信託股數":"0","預定轉讓總股數-自有持股":"4000000","預定轉讓總股數-保留運用決定權信託股數":"0",
        "預定轉讓後持股-自有持股":"133430000","預定轉讓後持股-保留運用決定權信託股數":"0","有效轉讓期間":"1151116~1151215"}]"""
 
-    @Test fun datumImMinguoKalender() {
-        assertEquals("2026-11-13", InsiderWelt.twDatum("1151113"))
-        assertEquals("", InsiderWelt.twDatum(""))
-        assertEquals("", InsiderWelt.twDatum("20261113"))
+    @Test fun dateInMinguoCalendar() {
+        assertEquals("2026-11-13", InsiderWelt.parseTaiwanDate("1151113"))
+        assertEquals("", InsiderWelt.parseTaiwanDate(""))
+        assertEquals("", InsiderWelt.parseTaiwanDate("20261113"))
     }
 
-    @Test fun anmeldungenLesen() {
-        val a = InsiderWelt.twLesen(antwort, "2610")
+    @Test fun parsesInsiderDeclarations() {
+        val a = InsiderWelt.parseTaiwanTrades(antwort, "2610")
         assertEquals(1, a.size)
         val g = a[0]
         assertEquals("華航", g.e)
@@ -42,25 +42,25 @@ class Fassung080InsiderTaiwanTest {
         assertEquals("761", g.o)
         assertEquals("TWD", g.w)
         assertEquals("2610", g.c)
-        val b = InsiderWelt.twLesen(antwort, "2820").single()
+        val b = InsiderWelt.parseTaiwanTrades(antwort, "2820").single()
         assertEquals("N", b.r)
         assertEquals(4_000_000.0, b.n, 0.0)
         // Stock without a notification, empty and broken responses
-        assertTrue(InsiderWelt.twLesen(antwort, "2330").isEmpty())
-        assertTrue(InsiderWelt.twLesen("[]", "2610").isEmpty())
-        assertTrue(InsiderWelt.twLesen("kein json", "2610").isEmpty())
+        assertTrue(InsiderWelt.parseTaiwanTrades(antwort, "2330").isEmpty())
+        assertTrue(InsiderWelt.parseTaiwanTrades("[]", "2610").isEmpty())
+        assertTrue(InsiderWelt.parseTaiwanTrades("kein json", "2610").isEmpty())
     }
 
-    @Test fun zuordnungUndAbruf() = runBlocking {
-        assertEquals("TW" to "2610", InsiderWelt.boerse("2610.TW"))
-        assertNull(InsiderWelt.boerse("6488.TWO"))
+    @Test fun assignmentAndFetch() = runBlocking {
+        assertEquals("TW" to "2610", InsiderWelt.exchangeOf("2610.TW"))
+        assertNull(InsiderWelt.exchangeOf("6488.TWO"))
         assertTrue("TW" in InsiderBehoerde.JE_AKTIE)
-        assertEquals(listOf("TW" to "2610"), InsiderWelt.kandidaten("2610.TW", "TW0002610003", "TW", ""))
+        assertEquals(listOf("TW" to "2610"), InsiderWelt.candidatesFor("2610.TW", "TW0002610003", "TW", ""))
         val netz = object : InsiderQuellen.Netz {
             override suspend fun text(url: String, kopf: Map<String, String>, json: String?): String? = if (url == InsiderWelt.TWSE_VORAB) antwort else null
             override suspend fun bytes(url: String): ByteArray? = null
         }
-        val r = InsiderWelt.holenLand(netz, "TW", "2610", "TW0002610003", "China Airlines", java.time.LocalDate.of(2026, 11, 14))
+        val r = InsiderWelt.fetchCountryTrades(netz, "TW", "2610", "TW0002610003", "China Airlines", java.time.LocalDate.of(2026, 11, 14))
         assertNotNull(r)
         assertEquals("TW", r!!.first)
         assertEquals(1, r.second.size)
@@ -68,6 +68,6 @@ class Fassung080InsiderTaiwanTest {
             override suspend fun text(url: String, kopf: Map<String, String>, json: String?): String? = null
             override suspend fun bytes(url: String): ByteArray? = null
         }
-        assertNull(InsiderWelt.holenLand(tot, "TW", "2610", "", "", java.time.LocalDate.of(2026, 11, 14)))
+        assertNull(InsiderWelt.fetchCountryTrades(tot, "TW", "2610", "", "", java.time.LocalDate.of(2026, 11, 14)))
     }
 }

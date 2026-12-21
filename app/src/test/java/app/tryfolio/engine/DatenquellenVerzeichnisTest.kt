@@ -11,7 +11,7 @@ import org.junit.Test
 class DatenquellenVerzeichnisTest {
 
     @Test
-    fun linksSindHttpsUndOhneDoppelte() {
+    fun linksAreHttpsWithoutDuplicates() {
         for (a in Quellenbuendel.ARTEN) {
             assertTrue(a.id, a.bedingungen.all { it.startsWith("https://") })
             assertEquals(a.id, a.bedingungen.size, a.bedingungen.distinct().size)
@@ -19,18 +19,18 @@ class DatenquellenVerzeichnisTest {
     }
 
     @Test
-    fun jedeLizenzUndJederAusfallHatTextInBeidenSprachen() {
+    fun everyLicenseAndOutageHasTextInBothLanguages() {
         for (a in Quellenbuendel.ARTEN) {
             for (s in listOf(De, En)) {
-                assertTrue(a.id, s.dqLizenz(a.lizenz).isNotBlank())
-                assertTrue(a.id, s.dqAusfall(a.ersatz, a.ersatzSchluessel).isNotBlank())
-                assertFalse(a.id, s.dqAusfall(a.ersatz, a.ersatzSchluessel).contains("—"))
+                assertTrue(a.id, s.dqLicense(a.lizenz).isNotBlank())
+                assertTrue(a.id, s.dqOutage(a.ersatz, a.ersatzSchluessel).isNotBlank())
+                assertFalse(a.id, s.dqOutage(a.ersatz, a.ersatzSchluessel).contains("—"))
             }
         }
     }
 
     @Test
-    fun etfAnbieterSindEingetragen() {
+    fun etfProvidersAreRegistered() {
         for ((id, host) in listOf("ishares" to "ishares.com", "spdr" to "ssga.com", "invesco" to "invesco.com", "amundi" to "amundietf.de")) {
             val a = Quellenbuendel.ARTEN.first { it.id == id }
             assertTrue(id, host in a.hosts)
@@ -41,7 +41,7 @@ class DatenquellenVerzeichnisTest {
     }
 
     @Test
-    fun ersatzSchluesselNurMitErsatz() {
+    fun fallbackKeyOnlyWithFallback() {
         for (a in Quellenbuendel.ARTEN) assertTrue(a.id, !a.ersatzSchluessel || a.ersatz.isNotEmpty())
     }
 }

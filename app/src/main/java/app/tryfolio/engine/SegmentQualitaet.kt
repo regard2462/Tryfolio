@@ -26,25 +26,25 @@ object SegmentQualitaet {
     const val TOLERANZ = 0.001
 
     // At least two segments: with a single one only the group margin appears twice. konzernUmsatz: revenue of the group.
-    fun segmente(segmente: List<SegmentGewinn>, konzernGewinn: Double?, konzernUmsatz: Double?): SegmentErgebnis? {
+    fun topSegments(segmente: List<SegmentGewinn>, konzernGewinn: Double?, konzernUmsatz: Double?): SegmentErgebnis? {
         if (konzernGewinn == null || !konzernGewinn.isFinite()) return null
         val gueltig = segmente.filter { it.gewinn.isFinite() && it.umsatz.isFinite() }
         if (gueltig.size < 2 || gueltig.size != segmente.size) return null
-        fun anteil(g: Double): Double? = if (konzernGewinn > 0.0) g / konzernGewinn else null
+        fun shareOf(g: Double): Double? = if (konzernGewinn > 0.0) g / konzernGewinn else null
         val zeilen = gueltig.sortedByDescending { it.gewinn }.map {
-            SegmentZeile(it.name, it.umsatz, it.gewinn, if (it.umsatz > 0.0) it.gewinn / it.umsatz else null, anteil(it.gewinn))
+            SegmentZeile(it.name, it.umsatz, it.gewinn, if (it.umsatz > 0.0) it.gewinn / it.umsatz else null, shareOf(it.gewinn))
         }
         val diff = konzernGewinn - zeilen.sumOf { it.gewinn }
         val offen = abs(diff) > TOLERANZ * abs(konzernGewinn)
         return SegmentErgebnis(
             zeilen, konzernGewinn, konzernUmsatz?.takeIf { it > 0.0 }?.let { konzernGewinn / it },
-            if (offen) diff else null, if (offen) anteil(diff) else null,
+            if (offen) diff else null, if (offen) shareOf(diff) else null,
         )
     }
 
     // From the analysis of the annual report (empty without segment profits)
-    fun segmente(b: app.tryfolio.market.SecBericht.Auswertung): SegmentErgebnis? =
-        if (b.segGewinne.isEmpty()) null else segmente(b.segGewinne.map { SegmentGewinn(it.n, it.u, it.g) }, b.gewinnGesamt, b.gesamt)
+    fun topSegments(b: app.tryfolio.market.SecBericht.Auswertung): SegmentErgebnis? =
+        if (b.segGewinne.isEmpty()) null else topSegments(b.segGewinne.map { SegmentGewinn(it.n, it.u, it.g) }, b.gewinnGesamt, b.gesamt)
 
     // ------------------------------------------------------------ Earnings quality
 
@@ -63,24 +63,24 @@ object SegmentQualitaet {
     const val CONVERSION_MAX = 10.0
 
     // Months since year 0 from "JJJJ-MM-TT"; -1 for an unreadable value
-    private fun monate(ende: String): Int {
+    private fun monthsOf(ende: String): Int {
         val j = ende.take(4).toIntOrNull() ?: return -1
         val m = ende.drop(5).take(2).toIntOrNull() ?: return -1
         return j * 12 + m
     }
 
     // Is b the fiscal year immediately after a (ten to fourteen months apart)?
-    private fun folgt(a: String, b: String): Boolean {
-        val x = monate(a); val y = monate(b)
+    private fun isFollowingQuarter(a: String, b: String): Boolean {
+        val x = monthsOf(a); val y = monthsOf(b)
         return x >= 0 && y >= 0 && (y - x) in 10..14
     }
 
-    fun ertragsqualitaet(alle: List<Qualitaet.Jahr>): Ertragsqualitaet? {
+    fun earningsQuality(alle: List<Qualitaet.Jahr>): Ertragsqualitaet? {
         val sortiert = alle.sortedBy { it.ende }
         val fenster = sortiert.takeLast(MAX_JAHRE)
         val jahre = fenster.map { j ->
             val i = sortiert.indexOf(j)
-            val vor = if (i > 0 && folgt(sortiert[i - 1].ende, j.ende)) sortiert[i - 1] else null
+            val vor = if (i > 0 && isFollowingQuarter(sortiert[i - 1].ende, j.ende)) sortiert[i - 1] else null
             val ni = j.nettogewinn; val cf = j.cashflow
             val conv = if (ni != null && cf != null && ni > 0.0) cf / ni else null
             val a0 = vor?.bilanzsumme; val a1 = j.bilanzsumme
@@ -109,7 +109,7 @@ object SegmentQualitaet {
     const val GUT_BIS = 0.60
     const val KNAPP_BIS = 1.00
 
-    fun stufe(ausschuettung: Double, fcf: Double): Stufe {
+    fun levelOf(ausschuettung: Double, fcf: Double): Stufe {
         if (fcf <= 0.0) return Stufe.NICHT
         val q = ausschuettung / fcf
         return if (q <= GUT_BIS + 1e-12) Stufe.GUT else if (q <= KNAPP_BIS + 1e-12) Stufe.KNAPP else Stufe.NICHT
@@ -126,18 +126,18 @@ object SegmentQualitaet {
 
     // A year counts if free cash flow (the source's value, otherwise operating cash flow minus capital expenditure) and at least one
     // distribution item are available and the distribution is positive. If one of the two items is missing, it counts as zero.
-    fun deckung(alle: List<Qualitaet.Jahr>): Deckung? {
+    fun cashCoverage(alle: List<Qualitaet.Jahr>): Deckung? {
         val jahre = alle.sortedBy { it.ende }.takeLast(MAX_JAHRE).mapNotNull { j ->
             if (j.dividenden == null && j.rueckkauf == null) return@mapNotNull null
-            val fcf = Runde18.freierCashflow(j.freierCashflow, j.cashflow, j.capex) ?: return@mapNotNull null
+            val fcf = Runde18.unleveredCashFlow(j.freierCashflow, j.cashflow, j.capex) ?: return@mapNotNull null
             val d = j.dividenden ?: 0.0
             val r = j.rueckkauf ?: 0.0
             if (d + r <= 0.0) return@mapNotNull null
-            DeckungJahr(j.ende, d, r, fcf, if (fcf > 0.0) (d + r) / fcf else null, stufe(d + r, fcf))
+            DeckungJahr(j.ende, d, r, fcf, if (fcf > 0.0) (d + r) / fcf else null, levelOf(d + r, fcf))
         }
         if (jahre.isEmpty()) return null
         val aus = jahre.sumOf { it.ausschuettung }
         val fcf = jahre.sumOf { it.fcf }
-        return Deckung(jahre, if (fcf > 0.0) aus / fcf else null, stufe(aus, fcf), jahre.any { it.rueckkauf > 0.0 })
+        return Deckung(jahre, if (fcf > 0.0) aus / fcf else null, levelOf(aus, fcf), jahre.any { it.rueckkauf > 0.0 })
     }
 }

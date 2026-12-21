@@ -27,16 +27,16 @@ internal object InsiderNetzStand {
     private val sperren = ConcurrentHashMap<String, Mutex>()
 
     // Is the fetch of this security behind us (network response or deadline), and less than GUELTIG_MS ago?
-    fun bereit(schluessel: String, jetzt: Long = System.currentTimeMillis()): Boolean =
+    fun brokerListReadiness(schluessel: String, jetzt: Long = System.currentTimeMillis()): Boolean =
         erledigt[schluessel]?.let { jetzt - it < GUELTIG_MS } == true
 
     // Runs the fetch for at most frist milliseconds and afterwards marks it as done, also on error and timeout.
     // A second call for the same security waits for the first (at most the same deadline) and does not fetch again.
     // Returns true if the network response came within the deadline.
-    suspend fun sichern(schluessel: String, frist: Long = INSIDER_FRIST_MS, abruf: suspend () -> Unit): Boolean {
-        if (bereit(schluessel)) return true
+    suspend fun backUp(schluessel: String, frist: Long = INSIDER_FRIST_MS, abruf: suspend () -> Unit): Boolean {
+        if (brokerListReadiness(schluessel)) return true
         return sperren.getOrPut(schluessel) { Mutex() }.withLock {
-            if (bereit(schluessel)) return@withLock true
+            if (brokerListReadiness(schluessel)) return@withLock true
             var fertig = false
             var abgebrochen = false
             try {
@@ -54,19 +54,19 @@ internal object InsiderNetzStand {
     }
 
     // Only for tests
-    internal fun vergessen() { erledigt.clear(); sperren.clear() }
+    internal fun forgetAll() { erledigt.clear(); sperren.clear() }
 }
 
 // Returns true as soon as the network data of this security's insider filings is there or the deadline expired (aktiv false: immediately).
 // Until then balance and insider line show their placeholder; the balance also feeds into the thresholds of the valuation by models,
 // therefore none of it computes with the interim state.
 @Composable
-internal fun rememberInsiderBereit(state: AppState, symbol: String, isin: String, usWert: Boolean, euInsider: Boolean, aktiv: Boolean): Boolean {
+internal fun rememberInsiderReady(state: AppState, symbol: String, isin: String, usWert: Boolean, euInsider: Boolean, aktiv: Boolean): Boolean {
     val schluessel = symbol + "|" + isin
-    var bereit by remember(schluessel, aktiv) { mutableStateOf(!aktiv || InsiderNetzStand.bereit(schluessel)) }
+    var bereit by remember(schluessel, aktiv) { mutableStateOf(!aktiv || InsiderNetzStand.brokerListReadiness(schluessel)) }
     LaunchedEffect(schluessel, aktiv) {
         if (!aktiv || bereit) return@LaunchedEffect
-        InsiderNetzStand.sichern(schluessel) { insiderNachladen(state, symbol, isin, usWert, euInsider) }
+        InsiderNetzStand.backUp(schluessel) { reloadInsiderData(state, symbol, isin, usWert, euInsider) }
         bereit = true
     }
     return bereit

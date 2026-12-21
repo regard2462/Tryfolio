@@ -6,16 +6,16 @@ import app.tryfolio.engine.NewsThemen.Thema
 // filter sheet and pill carry the same name (name is just another access to marke).
 internal object NewsThemenTexte {
 
-    fun marke(deutsch: Boolean, t: Thema): String = (if (deutsch) MARKE_DE else MARKE_EN).getValue(t)
+    fun markOf(deutsch: Boolean, t: Thema): String = (if (deutsch) MARKE_DE else MARKE_EN).getValue(t)
 
-    fun name(deutsch: Boolean, t: Thema): String = marke(deutsch, t)
+    fun name(deutsch: Boolean, t: Thema): String = markOf(deutsch, t)
 
     fun filter(deutsch: Boolean): String = if (deutsch) "Themen" else "Topics"
 
-    fun alle(deutsch: Boolean): String = if (deutsch) "Alle Themen" else "All topics"
+    fun allOf(deutsch: Boolean): String = if (deutsch) "Alle Themen" else "All topics"
 
     // Topic bundles of the sources: name and the sources in it (proper names, identical in both languages)
-    fun buendel(deutsch: Boolean): String = if (deutsch) "Chips und KI" else "Chips and AI"
+    fun companyBundle(deutsch: Boolean): String = if (deutsch) "Chips und KI" else "Chips and AI"
 
     const val buendelQuellen = "IEEE Spectrum, BBC, CNBC, The Guardian"
 

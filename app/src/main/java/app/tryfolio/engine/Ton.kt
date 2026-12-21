@@ -39,14 +39,14 @@ object Ton {
     // GDELT rejects the expression or finds too much)
     fun suche(namen: List<String>): String? {
         for (n in namen) {
-            val w = app.tryfolio.market.FirmaName.woerter(n).filter { it.all { c -> c.isLetterOrDigit() } }
+            val w = app.tryfolio.market.FirmaName.wordList(n).filter { it.all { c -> c.isLetterOrDigit() } }
             val phrase = w.joinToString(" ")
             if (phrase.length >= 4 && w.isNotEmpty()) return "\"$phrase\" $UMFELD"
         }
         return null
     }
 
-    fun adresse(suche: String): String =
+    fun addressFrom(suche: String): String =
         Spannungen.ADRESSE + "?query=" + enc("$suche sourcelang:eng") + "&mode=timelinetone&format=json&timespan=3months"
 
     // Daily tone: day (days since 1970) and tone
@@ -54,7 +54,7 @@ object Ton {
 
     // Response: {"timeline":[{"series":"Average Tone","data":[{"date":"20261010T000000Z","value":-1.52}, ...]}]}.
     // Empty ({}) or the request to keep a distance (text) yield null.
-    fun lesen(text: String): List<Tag>? = runCatching {
+    fun readFrom(text: String): List<Tag>? = runCatching {
         val w = Laenderrisiken.json.parseToJsonElement(text).jsonObject
         val daten = ((w["timeline"] as? JsonArray)?.firstOrNull() as? JsonObject)?.get("data") as? JsonArray ?: return null
         val aus = ArrayList<Tag>(daten.size)
@@ -78,27 +78,27 @@ object Ton {
 
     class Ergebnis(val neu: Double, val davor: Double, val abstand: Double, val richtung: Richtung, val bis: Int, val tage: List<Tag>)
 
-    fun wert(tage: List<Tag>, jetzt: Long): Wert = Wert(jetzt, tage.map { it.t }, tage.map { it.ton })
+    fun valueFor(tage: List<Tag>, jetzt: Long): Wert = Wert(jetzt, tage.map { it.t }, tage.map { it.ton })
 
-    fun tage(w: Wert): List<Tag> = if (w.tage.size != w.ton.size) emptyList() else w.tage.indices.map { Tag(w.tage[it], w.ton[it]) }
+    fun daysOf(w: Wert): List<Tag> = if (w.tage.size != w.ton.size) emptyList() else w.tage.indices.map { Tag(w.tage[it], w.ton[it]) }
 
-    private fun mittel(w: List<Double>) = w.average()
+    private fun meanOf(w: List<Double>) = w.average()
 
-    private fun streuung(w: List<Double>, m: Double): Double =
+    private fun dispersionOf(w: List<Double>, m: Double): Double =
         if (w.size < 2) 0.0 else sqrt(w.sumOf { (it - m) * (it - m) } / (w.size - 1))
 
     // Comparison of the last days with the days before. A change only counts if it is above the threshold and
     // stands out from the noise of the daily values (distance at least twice its standard error).
-    fun bewerten(tage: List<Tag>): Ergebnis? {
+    fun assess(tage: List<Tag>): Ergebnis? {
         if (tage.isEmpty()) return null
         val bis = tage.maxOf { it.t }
         val neu = tage.filter { it.t > bis - NEU_TAGE }.map { it.ton }
         val davor = tage.filter { it.t <= bis - NEU_TAGE }.map { it.ton }
         if (neu.size < MIND_NEU || davor.size < MIND_DAVOR) return null
-        val mn = mittel(neu)
-        val md = mittel(davor)
+        val mn = meanOf(neu)
+        val md = meanOf(davor)
         val abstand = mn - md
-        val fehler = sqrt(streuung(neu, mn).let { it * it } / neu.size + streuung(davor, md).let { it * it } / davor.size)
+        val fehler = sqrt(dispersionOf(neu, mn).let { it * it } / neu.size + dispersionOf(davor, md).let { it * it } / davor.size)
         val echt = abs(abstand) >= SCHWELLE && (fehler <= 0.0 || abs(abstand) >= 2.0 * fehler)
         val richtung = when {
             !echt -> Richtung.UNVERAENDERT
@@ -110,7 +110,7 @@ object Ton {
 
     // Weekly means for the line (daily values fluctuate too much): one point per seven days (day in the middle, mean), only
     // with at least three daily values in the week; the last week ends on the last day.
-    fun wochen(tage: List<Tag>): List<Pair<Int, Double>> {
+    fun groupByWeek(tage: List<Tag>): List<Pair<Int, Double>> {
         if (tage.isEmpty()) return emptyList()
         val bis = tage.maxOf { it.t }
         val aus = ArrayList<Pair<Int, Double>>()

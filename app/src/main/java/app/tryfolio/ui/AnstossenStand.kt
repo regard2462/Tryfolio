@@ -4,7 +4,7 @@ import app.tryfolio.i18n.S
 import java.time.LocalDate
 
 // Collection point „Selbst anstoßen“: everything that is only there after the person has loaded or read it in themselves or
-// fetched it in the browser. Here is only the logic of the states; the page is AnstossenScreen.
+// fetched it in the browser. Here is only the logic of the states; the page is ConnectSourcesScreen.
 object Anstossen {
 
     // Route of the page
@@ -25,7 +25,7 @@ object Anstossen {
         SELBSTABRUF(Gruppe.BROWSER),
     }
 
-    fun eintraege(g: Gruppe): List<Eintrag> = Eintrag.entries.filter { it.gruppe == g }
+    fun listEntries(g: Gruppe): List<Eintrag> = Eintrag.entries.filter { it.gruppe == g }
 
     // State of an entry; Keiner means: there is nothing to report, the row shows only the name.
     sealed interface Stand {
@@ -50,19 +50,19 @@ object Anstossen {
         Stand.Alle -> S.anAlle
         Stand.Heute -> S.anHeute
         Stand.HeuteNie -> S.anHeuteNie
-        is Stand.Laeuft -> S.anLaeuft(s.prozent)
-        is Stand.Am -> S.anAm(datum(s.ms))
-        is Stand.Bis -> S.anBis(datum(s.ms))
-        is Stand.Monate -> S.anMonate(s.n)
-        is Stand.Offen -> S.anOffen(s.n)
+        is Stand.Laeuft -> S.anRunning(s.prozent)
+        is Stand.Am -> S.anOn(datum(s.ms))
+        is Stand.Bis -> S.anUntil(datum(s.ms))
+        is Stand.Monate -> S.anMonths(s.n)
+        is Stand.Offen -> S.anOpen(s.n)
     }
 
     // Percent of a progress from 0 to 1; without a value or outside, null.
-    fun prozent(anteil: Float?): Int? = anteil?.takeIf { it in 0f..1f }?.let { (it * 100).toInt() }
+    fun percentOf(anteil: Float?): Int? = anteil?.takeIf { it in 0f..1f }?.let { (it * 100).toInt() }
 
     // Reports of the members of Congress: while reading is running, gelesen of gesamt counts; otherwise the number of still unread ones
     // (null as long as the index has never been loaded).
-    fun meldungen(laeuft: Boolean, gelesen: Int, gesamt: Int, offen: Int?): Stand = when {
+    fun messagesOf(laeuft: Boolean, gelesen: Int, gesamt: Int, offen: Int?): Stand = when {
         laeuft -> Stand.Laeuft(if (gesamt > 0) (gelesen.coerceIn(0, gesamt) * 100L / gesamt).toInt() else null)
         offen == null -> Stand.Nie
         offen <= 0 -> Stand.Alle
@@ -70,21 +70,21 @@ object Anstossen {
     }
 
     // Everything loaded as a whole: running (share), loaded at the time, or not yet loaded.
-    fun geladen(anteil: Float?, am: Long?): Stand = when {
-        anteil != null -> Stand.Laeuft(prozent(anteil))
+    fun isStageLoaded(anteil: Float?, am: Long?): Stand = when {
+        anteil != null -> Stand.Laeuft(percentOf(anteil))
         am != null && am > 0 -> Stand.Am(am)
         else -> Stand.Nie
     }
 
     // Number of calendar months in which the read-in trading days (days since 1970) lie.
-    fun monate(tage: Collection<Long>): Int = tage.mapTo(HashSet()) { LocalDate.ofEpochDay(it).let { d -> d.year * 12 + d.monthValue } }.size
+    fun monthsOf(tage: Collection<Long>): Int = tage.mapTo(HashSet()) { LocalDate.ofEpochDay(it).let { d -> d.year * 12 + d.monthValue } }.size
 
-    fun lme(tage: Collection<Long>): Stand = monate(tage).let { if (it == 0) Stand.KeineDatei else Stand.Monate(it) }
+    fun lmeState(tage: Collection<Long>): Stand = monthsOf(tage).let { if (it == 0) Stand.KeineDatei else Stand.Monate(it) }
 
     // COMEX: last read-in day (days since 1970), null without a file.
-    fun comex(letzterTag: Long?): Stand = if (letzterTag == null) Stand.KeineDatei else Stand.Bis(letzterTag * 86_400_000L)
+    fun comexState(letzterTag: Long?): Stand = if (letzterTag == null) Stand.KeineDatei else Stand.Bis(letzterTag * 86_400_000L)
 
-    fun rueckblick(laeuft: Boolean, heuteErstellt: Boolean): Stand = when {
+    fun lookBack(laeuft: Boolean, heuteErstellt: Boolean): Stand = when {
         laeuft -> Stand.Laeuft(null)
         heuteErstellt -> Stand.Heute
         else -> Stand.HeuteNie

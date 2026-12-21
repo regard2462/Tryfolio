@@ -14,7 +14,7 @@ internal object Runde9aTexte {
 
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, *w)
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     // Note below the history of a member of Congress: how many of the reported transactions are in the history
     fun pvNote(deutsch: Boolean, gesamt: Int, imVerlauf: Int, ohneKurs: Int, ohneBestand: Int, unstimmig: Int = 0): String =

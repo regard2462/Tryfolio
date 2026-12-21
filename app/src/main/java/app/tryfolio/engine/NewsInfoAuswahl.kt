@@ -8,6 +8,6 @@ import app.tryfolio.market.Rss
 object NewsInfoAuswahl {
     const val GRENZE = 1000
 
-    fun auswaehlen(eintraege: List<Rss.Eintrag>, extra: List<Rss.Eintrag>, grenze: Int = GRENZE): List<Rss.Eintrag> =
+    fun selectItems(eintraege: List<Rss.Eintrag>, extra: List<Rss.Eintrag>, grenze: Int = GRENZE): List<Rss.Eintrag> =
         (eintraege.sortedByDescending { it.zeit }.take(grenze) + extra).distinctBy { it.id }
 }

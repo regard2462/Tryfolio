@@ -8,11 +8,11 @@ import app.tryfolio.ui.Fmt
 // if the name does not fit, the symbol is shown (WidgetZeile.ersatz), if that does not fit either, the row is left out.
 object WidgetKartenBauAbschnitte {
 
-    private fun richtung(v: Double): Boolean? = if (v > 0.0) true else if (v < 0.0) false else null
+    private fun directionOf(v: Double): Boolean? = if (v > 0.0) true else if (v < 0.0) false else null
 
-    private fun ton(v: Double): Int = if (v > 0) WidgetGrafik.GRUEN else if (v < 0) WidgetGrafik.ROT else WidgetGrafik.NEUTRAL
+    private fun toneOf(v: Double): Int = if (v > 0) WidgetGrafik.GRUEN else if (v < 0) WidgetGrafik.ROT else WidgetGrafik.NEUTRAL
 
-    private fun kuerzel(symbol: String): String = symbol.trim().substringBefore('.').removePrefix("^").ifBlank { symbol.trim() }
+    private fun tickerOf(symbol: String): String = symbol.trim().substringBefore('.').removePrefix("^").ifBlank { symbol.trim() }
 
     // ------------------------------------------------------------ Convergence
 
@@ -25,7 +25,7 @@ object WidgetKartenBauAbschnitte {
     // Convergence: as many securities as fit in the height (up to eight), the list is already sorted by number of groups. Below the
     // name the numbers per buying group as on the page ("Insider 11 · Kongress 2 · Fonds 5"). The number of groups is on the right
     // only if the list also contains securities with two groups. bis is the last date of the window in ms (0: unknown).
-    fun konvergenz(l: List<Konv>, bis: Long, am: Long): WidgetKarte {
+    fun convergenceCard(l: List<Konv>, bis: Long, am: Long): WidgetKarte {
         val mitZwei = l.any { it.gruppen < 3 }
         val zeilen = l.take(8).map { k ->
             WidgetZeile(
@@ -35,13 +35,13 @@ object WidgetKartenBauAbschnitte {
                     (S.kvKongress + " " + Fmt.num(k.kongress.toDouble(), 0)).takeIf { k.kongress > 0 },
                     (S.kvFonds + " " + Fmt.num(k.fonds.toDouble(), 0)).takeIf { k.fonds > 0 },
                 ).joinToString("  "),
-                einzeilig = true, ersatz = kuerzel(k.symbol),
+                einzeilig = true, ersatz = tickerOf(k.symbol),
             )
         }
         return WidgetKarte(
             S.konTitel, zeilen, hinweis = S.kvLeer,
-            stand = if (zeilen.isEmpty() || bis <= 0L) "" else S.widgetKonvergenzStand(Fmt.dayMonthNum(bis)),
-            ziel = WidgetKarten.ziel(WidgetKarten.KONVERGENZ), am = am,
+            stand = if (zeilen.isEmpty() || bis <= 0L) "" else S.widgetConvergenceAsOf(Fmt.dayMonthNum(bis)),
+            ziel = WidgetKarten.targetOf(WidgetKarten.KONVERGENZ), am = am,
         )
     }
 
@@ -56,14 +56,14 @@ object WidgetKartenBauAbschnitte {
     // Rare purchases: the most recent, as many as fit in the height (up to eight). The amount is always on the right in the line of the
     // name, a name that is too long is cut off; below it the same short statement as in the app. bis is the end of the data
     // in ms (0: unknown).
-    fun selten(l: List<Selten>, bis: Long, am: Long): WidgetKarte {
+    fun rareInsidersCard(l: List<Selten>, bis: Long, am: Long): WidgetKarte {
         val zeilen = l.sortedByDescending { it.tag }.take(8).map { s ->
-            WidgetZeile(s.name, Fmt.dollarKompakt(s.betrag), unter = S.skAussage(s.art, s.monate, s.seitBeginn, s.zahl, s.faktor, s.jahr), klemmen = 1)
+            WidgetZeile(s.name, Fmt.compactDollar(s.betrag), unter = S.skStatement(s.art, s.monate, s.seitBeginn, s.zahl, s.faktor, s.jahr), klemmen = 1)
         }
         return WidgetKarte(
             S.skTitel, zeilen, hinweis = S.widgetSeltenLeer,
-            stand = if (zeilen.isEmpty() || bis <= 0L) "" else S.widgetSeltenStand(Fmt.dayMonthNum(bis)),
-            ziel = WidgetKarten.ziel(WidgetKarten.INSIDERSELTEN), am = am,
+            stand = if (zeilen.isEmpty() || bis <= 0L) "" else S.widgetRareAsOf(Fmt.dayMonthNum(bis)),
+            ziel = WidgetKarten.targetOf(WidgetKarten.INSIDERSELTEN), am = am,
         )
     }
 
@@ -78,23 +78,23 @@ object WidgetKartenBauAbschnitte {
     // Insider simulator: the average return of the cluster purchases large (neutral), below it the holding period, then what the page
     // "Wirkt das?" shows: the S&P 500 over the same period, the lead over it in percentage points (green or red), the share of
     // clusters that beat it, the number of cases with a start, the median and the worst cluster.
-    fun insiderSim(s: Sim?, am: Long): WidgetKarte {
-        if (s == null) return WidgetKarte(S.wdClusterTitel, hinweis = S.widgetSimLeer, ziel = WidgetKarten.ziel(WidgetKarten.INSIDERSIM), am = am)
+    fun insiderSimCard(s: Sim?, am: Long): WidgetKarte {
+        if (s == null) return WidgetKarte(S.wdClusterTitel, hinweis = S.widgetSimLeer, ziel = WidgetKarten.targetOf(WidgetKarten.INSIDERSIM), am = am)
         val vorsprung = (s.rendite - s.index) * 100
         val vorzeichen = if (vorsprung < 0) "−" else if (vorsprung > 0) "+" else ""
         return WidgetKarte(
             S.wdClusterTitel,
             listOf(
                 WidgetZeile("S&P 500", Fmt.signedPct(s.index * 100, 1), einzeilig = true),
-                WidgetZeile(S.widgetSimVorsprung, S.widgetPunkte(vorzeichen + Fmt.num(kotlin.math.abs(vorsprung), 1)), richtung(vorsprung), einzeilig = true),
+                WidgetZeile(S.widgetSimVorsprung, S.widgetPoints(vorzeichen + Fmt.num(kotlin.math.abs(vorsprung), 1)), directionOf(vorsprung), einzeilig = true),
                 WidgetZeile(S.widgetTrefferanteil, Fmt.pct(s.treffer * 100, 0), balken = listOf(s.treffer.coerceIn(0.0, 1.0)), einzeilig = true),
-                WidgetZeile(S.widgetSimFaelle, Fmt.num(s.cluster.toDouble(), 0), unter = S.widgetSimSeit(s.jahr), einzeilig = true),
+                WidgetZeile(S.widgetSimFaelle, Fmt.num(s.cluster.toDouble(), 0), unter = S.widgetSimSince(s.jahr), einzeilig = true),
                 WidgetZeile(S.wdClusterMedian, Fmt.signedPct(s.median * 100, 1), einzeilig = true),
-                WidgetZeile(S.widgetSimSchlechtester, Fmt.signedPct(s.schlechtester * 100, 0), richtung(s.schlechtester), unter = s.schlechtesterWert, einzeilig = true),
+                WidgetZeile(S.widgetSimSchlechtester, Fmt.signedPct(s.schlechtester * 100, 0), directionOf(s.schlechtester), unter = s.schlechtesterWert, einzeilig = true),
             ),
-            hinweis = S.widgetSimLeer, stand = S.widgetSimStand(Fmt.num(s.cluster.toDouble(), 0), s.jahr),
-            ziel = WidgetKarten.ziel(WidgetKarten.INSIDERSIM), am = am,
-            haupt = Fmt.signedPct(s.rendite * 100, 1), hauptTon = WidgetGrafik.NEUTRAL, hauptUnter = S.wdClusterRendite(s.halten),
+            hinweis = S.widgetSimLeer, stand = S.widgetSimAsOf(Fmt.num(s.cluster.toDouble(), 0), s.jahr),
+            ziel = WidgetKarten.targetOf(WidgetKarten.INSIDERSIM), am = am,
+            haupt = Fmt.signedPct(s.rendite * 100, 1), hauptTon = WidgetGrafik.NEUTRAL, hauptUnter = S.wdClusterReturn(s.halten),
         )
     }
 
@@ -106,14 +106,14 @@ object WidgetKartenBauAbschnitte {
     // Suggested portfolio: the largest positions, as many as fit in the height (up to eight), per row name and weight, the sector small
     // below; no bar (the weights are close to each other). Status line: number of securities and of sectors. geladen: the
     // stock finder has data (otherwise a note says that it is not loaded).
-    fun vorschlag(l: List<Position>, anzahl: Int, sektoren: Int, geladen: Boolean, am: Long): WidgetKarte {
+    fun suggestionFor(l: List<Position>, anzahl: Int, sektoren: Int, geladen: Boolean, am: Long): WidgetKarte {
         val oben = l.sortedByDescending { it.gewicht }.take(8)
         return WidgetKarte(
             S.vsdTitel,
-            oben.map { p -> WidgetZeile(p.name, Fmt.pct(p.gewicht * 100, 1), unter = p.sektor, einzeilig = true, ersatz = kuerzel(p.symbol)) },
+            oben.map { p -> WidgetZeile(p.name, Fmt.pct(p.gewicht * 100, 1), unter = p.sektor, einzeilig = true, ersatz = tickerOf(p.symbol)) },
             hinweis = if (geladen) S.widgetVorschlagLeer else S.widgetFinderUngeladen,
-            stand = if (oben.isEmpty()) "" else S.vsdWerte(anzahl) + "  " + S.vsdSektoren(sektoren),
-            ziel = WidgetKarten.ziel(WidgetKarten.VORSCHLAG), am = am,
+            stand = if (oben.isEmpty()) "" else S.vsdSecurities(anzahl) + "  " + S.vsdSectors(sektoren),
+            ziel = WidgetKarten.targetOf(WidgetKarten.VORSCHLAG), am = am,
         )
     }
 
@@ -123,17 +123,17 @@ object WidgetKartenBauAbschnitte {
     class BrancheWert(val name: String, val symbol: String, val punkte: Double)
 
     // Industry: the five best stocks of the industry with scores and bars; the title is the name of the industry.
-    fun branche(titel: String, l: List<BrancheWert>, anzahl: Int, geladen: Boolean, am: Long): WidgetKarte {
+    fun sectorOf(titel: String, l: List<BrancheWert>, anzahl: Int, geladen: Boolean, am: Long): WidgetKarte {
         val oben = l.sortedByDescending { it.punkte }.take(8)
         return WidgetKarte(
             titel,
             oben.map { w ->
                 WidgetZeile(
-                    w.name, Fmt.num(w.punkte, 0), balken = listOf((w.punkte / 100.0).coerceIn(0.0, 1.0)), einzeilig = true, ersatz = kuerzel(w.symbol),
+                    w.name, Fmt.num(w.punkte, 0), balken = listOf((w.punkte / 100.0).coerceIn(0.0, 1.0)), einzeilig = true, ersatz = tickerOf(w.symbol),
                 )
             },
-            hinweis = if (geladen) S.widgetBrancheLeer else S.widgetFinderUngeladen, stand = if (oben.isEmpty()) "" else S.fbrWerte(anzahl),
-            ziel = WidgetKarten.ziel(WidgetKarten.BRANCHE), am = am,
+            hinweis = if (geladen) S.widgetBrancheLeer else S.widgetFinderUngeladen, stand = if (oben.isEmpty()) "" else S.fbrSecurities(anzahl),
+            ziel = WidgetKarten.targetOf(WidgetKarten.BRANCHE), am = am,
         )
     }
 
@@ -144,9 +144,9 @@ object WidgetKartenBauAbschnitte {
 
     // Warning signs of a security: the number of the last 24 months large (yellow, red for a severe sign), below it the most recent
     // with date. Without warning signs there is a calm row.
-    fun warnzeichen(symbol: String, l: List<Warn>, stand: String, am: Long): WidgetKarte {
-        val titel = S.widgetWarnTitel + "  " + kuerzel(symbol)
-        val ziel = WidgetZiel.instrument(symbol)
+    fun warningFlagsCard(symbol: String, l: List<Warn>, stand: String, am: Long): WidgetKarte {
+        val titel = S.widgetWarnTitel + "  " + tickerOf(symbol)
+        val ziel = WidgetZiel.instrumentLink(symbol)
         if (l.isEmpty()) return WidgetKarte(titel, hinweis = S.widgetWarnKeine, stand = stand, ziel = ziel, am = am)
         val neu = l.maxBy { it.tag }
         return WidgetKarte(
@@ -156,8 +156,8 @@ object WidgetKartenBauAbschnitte {
     }
 
     // Card with a note instead of the number (no contact under Zugaenge, not a US security, filings not retrievable).
-    fun warnzeichenHinweis(symbol: String, hinweis: String, am: Long): WidgetKarte =
-        WidgetKarte(S.widgetWarnTitel + "  " + kuerzel(symbol), hinweis = hinweis, ziel = WidgetZiel.instrument(symbol), am = am)
+    fun warningFlagsNoteCard(symbol: String, hinweis: String, am: Long): WidgetKarte =
+        WidgetKarte(S.widgetWarnTitel + "  " + tickerOf(symbol), hinweis = hinweis, ziel = WidgetZiel.instrumentLink(symbol), am = am)
 
     // ------------------------------------------------------------ Presidential documents
 
@@ -166,13 +166,13 @@ object WidgetKartenBauAbschnitte {
 
     // Presidential documents: the most recent, as many as fit in the height (up to eight). The title spans up to two lines,
     // below it in small type date and kind ("05.11. · Proklamation").
-    fun praesidial(l: List<Dok>, stand: String, am: Long): WidgetKarte {
+    fun presidentialCard(l: List<Dok>, stand: String, am: Long): WidgetKarte {
         val drei = l.sortedByDescending { it.tag }.take(8)
         return WidgetKarte(
             S.pdTitel,
             drei.map { d -> WidgetZeile(d.titel, unter = listOfNotNull(Fmt.dayMonthNum(d.tag).takeIf { d.tag > 0L }, d.art).joinToString("  "), klemmen = 2) },
             hinweis = S.widgetPraesidialLeer, stand = if (drei.isEmpty()) "" else stand,
-            ziel = WidgetKarten.ziel(WidgetKarten.PRAESIDIAL), am = am,
+            ziel = WidgetKarten.targetOf(WidgetKarten.PRAESIDIAL), am = am,
         )
     }
 }

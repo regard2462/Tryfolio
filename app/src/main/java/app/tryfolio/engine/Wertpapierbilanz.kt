@@ -52,10 +52,10 @@ object Wertpapierbilanz {
     private const val TAG = Depotzerlegung.TAG
     private const val JAHR = PortfolioTools.JAHR_MS.toDouble()
 
-    private fun handel(t: Transaction) = Depotzerlegung.imDepot(t.type) && t.qty > 0 && t.posKey.isNotBlank()
+    private fun tradeOf(t: Transaction) = Depotzerlegung.affectsPortfolio(t.type) && t.qty > 0 && t.posKey.isNotBlank()
 
     // tage: Depotzerlegung.tage (ascending, with value per key), buchungen: all bookings of the account.
-    fun berechnen(
+    fun calculate(
         tage: List<Depotzerlegung.Tag>,
         buchungen: List<Transaction>,
         namen: Map<String, String>,
@@ -63,19 +63,19 @@ object Wertpapierbilanz {
         imDepot: Set<String>,
         von: Long,
         bis: Long,
-        izfProJahr: Boolean = (Depotzerlegung.tagBeginn(bis) + TAG - Depotzerlegung.tagBeginn(von)) >= JAHR - 1e-3 * TAG,
-        // [0.90] Rate on day ts divided by today's rate (VerkaufTagKurs.faktorAm), 1 in the euro display. In a foreign currency,
+        izfProJahr: Boolean = (Depotzerlegung.utcDayStart(bis) + TAG - Depotzerlegung.utcDayStart(von)) >= JAHR - 1e-3 * TAG,
+        // [0.90] Rate on day ts divided by today's rate (VerkaufTagKurs.factorOn), 1 in the euro display. In a foreign currency,
         // purchases, sales, dividends, fees and taxes count at the rate of their day, the value at the start at that of the previous day and
         // that at the end at that of the end day (like Performanceanalyse.bilanz). Return in percent and internal rate of return still compute in euros.
-        faktor: (Long) -> Double = VerkaufTagKurs::faktorAm,
+        faktor: (Long) -> Double = VerkaufTagKurs::factorOn,
     ): Ergebnis {
-        val vonTag = Depotzerlegung.tagBeginn(von)
-        val bisTag = Depotzerlegung.tagBeginn(bis)
+        val vonTag = Depotzerlegung.utcDayStart(von)
+        val bisTag = Depotzerlegung.utcDayStart(bis)
         val ende = bisTag + TAG - 1
         val txs = buchungen.filter { it.ts >= vonTag && it.ts <= ende }.sortedBy { it.ts }
 
         // Fees belong to the order at the same time; the symbol is in its note
-        val handelJeZeit = txs.filter { handel(it) }.groupBy { it.ts }
+        val handelJeZeit = txs.filter { tradeOf(it) }.groupBy { it.ts }
         val gebuehrZu = HashMap<String, Transaction>()
         var sonstigeGebuehren = 0.0
         for (f in txs) {
@@ -104,10 +104,10 @@ object Wertpapierbilanz {
         var zinsen = 0.0
         var sonstigeSteuern = 0.0
         for (t in txs) {
-            val tag = Depotzerlegung.tagBeginn(t.ts)
+            val tag = Depotzerlegung.utcDayStart(t.ts)
             when (t.type) {
                 TxType.BUY, TxType.SELL, TxType.KNOCKOUT, TxType.EXPIRY -> {
-                    if (!handel(t)) continue
+                    if (!tradeOf(t)) continue
                     val a = acc(t.posKey)
                     a.beruehrt = true
                     if (t.verkaufteOption) a.verkauft = true
@@ -115,7 +115,7 @@ object Wertpapierbilanz {
                     val k = faktor(t.ts)
                     // Result and tax are in the closing bookings, for sold options also the tax
                     // on the premium in the sale to open
-                    a.realisiert += VerkaufTagKurs.realisiert(t)
+                    a.realisiert += VerkaufTagKurs.realizedVolatility(t)
                     a.steuern += t.tax * k
                     // Shares into the portfolio (purchase, buyback, settlement of a sold option) are inflows, shares out are outflows
                     if (t.bestandsDelta > 0) { a.zu[tag] = (a.zu[tag] ?: 0.0) + wert + t.tax; a.handelNetto += wert * k }

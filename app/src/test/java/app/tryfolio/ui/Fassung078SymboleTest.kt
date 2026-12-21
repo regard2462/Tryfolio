@@ -9,31 +9,31 @@ class Fassung078SymboleTest {
     private val schluessel = WERKZEUG_SCHLUESSEL.distinct()
 
     @Test
-    fun jedesWerkzeugHatEinSymbol() {
+    fun everyToolHasAnIcon() {
         assertEquals(25, schluessel.size)
-        schluessel.forEach { assertTrue("ohne Symbol: $it", werkzeugFormen(it).isNotEmpty()) }
+        schluessel.forEach { assertTrue("ohne Symbol: $it", toolShapes(it).isNotEmpty()) }
         // No icon without a tool
         assertEquals(schluessel.toSet(), WERKZEUG_SYMBOLE.keys)
     }
 
     @Test
-    fun keineZweiGleichenSymbole() {
-        val formen = schluessel.map { werkzeugFormen(it) }
+    fun noTwoIdenticalIcons() {
+        val formen = schluessel.map { toolShapes(it) }
         assertEquals(formen.size, formen.toSet().size)
     }
 
     @Test
-    fun jedesSymbolHatEineHauptform() {
-        schluessel.forEach { k -> assertTrue("ohne Hauptform: $k", werkzeugFormen(k).any { it.ton == SymbolTon.HAUPT }) }
+    fun everyIconHasAMainShape() {
+        schluessel.forEach { k -> assertTrue("ohne Hauptform: $k", toolShapes(k).any { it.ton == SymbolTon.HAUPT }) }
     }
 
     @Test
-    fun alleFormenLiegenImRaster() {
+    fun allShapesLieOnTheGrid() {
         // Round ends and end points may protrude by one grid unit
         val rand = 1f
         schluessel.forEach { k ->
-            werkzeugFormen(k).forEach { f ->
-                val (links, oben, rechts, unten) = f.rahmen()
+            toolShapes(k).forEach { f ->
+                val (links, oben, rechts, unten) = f.frameOf()
                 assertTrue("$k: $f", links >= -rand && oben >= -rand && rechts <= SYMBOL_RASTER + rand && unten <= SYMBOL_RASTER + rand)
                 assertTrue("$k: $f", rechts > links || unten > oben)
             }
@@ -41,9 +41,9 @@ class Fassung078SymboleTest {
     }
 
     @Test
-    fun formenSindVollstaendig() {
+    fun shapesAreComplete() {
         schluessel.forEach { k ->
-            werkzeugFormen(k).forEach { f ->
+            toolShapes(k).forEach { f ->
                 when (f) {
                     is SymbolForm.Linie -> assertTrue("$k: $f", f.punkte.size >= 4 && f.punkte.size % 2 == 0)
                     is SymbolForm.Kurve -> assertEquals("$k: $f", 8, f.punkte.size)
@@ -59,9 +59,9 @@ class Fassung078SymboleTest {
     }
 
     @Test
-    fun gestricheltNurBeiLinien() {
+    fun dashedOnlyForLines() {
         // Dashed lines exist at the target line, scenarios, comparison line and zero line of the options
-        val mit = schluessel.filter { k -> werkzeugFormen(k).any { it is SymbolForm.Linie && it.gestrichelt } }
+        val mit = schluessel.filter { k -> toolShapes(k).any { it is SymbolForm.Linie && it.gestrichelt } }
         assertEquals(setOf("REBALANCE", "SCENARIO", "PERFORMANCE", "STILLHALTER", "OPTIONS"), mit.toSet())
     }
 }

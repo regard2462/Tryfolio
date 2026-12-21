@@ -28,9 +28,9 @@ object Zeitgrenzen {
     const val DATEI_MAX_ALTER_MS = 30 * 24 * STUNDE
 
     // Fresh means within the limit; a clock set back (age below zero) never.
-    fun frisch(abgerufen: Long, grenzeMs: Long, jetzt: Long): Boolean = jetzt - abgerufen in 0 until grenzeMs
+    fun freshOne(abgerufen: Long, grenzeMs: Long, jetzt: Long): Boolean = jetzt - abgerufen in 0 until grenzeMs
 
     // Whether a state is used: fresh always, expired only if stale is allowed (network error) and it is not too old.
-    fun gilt(abgerufen: Long, grenzeMs: Long, jetzt: Long, veraltetErlaubt: Boolean): Boolean =
-        frisch(abgerufen, grenzeMs, jetzt) || (veraltetErlaubt && jetzt - abgerufen in 0..DATEI_MAX_ALTER_MS)
+    fun appliesTo(abgerufen: Long, grenzeMs: Long, jetzt: Long, veraltetErlaubt: Boolean): Boolean =
+        freshOne(abgerufen, grenzeMs, jetzt) || (veraltetErlaubt && jetzt - abgerufen in 0..DATEI_MAX_ALTER_MS)
 }

@@ -42,7 +42,7 @@ import app.tryfolio.data.Quote
 import app.tryfolio.data.WatchMetric
 import app.tryfolio.engine.WatchAnsicht
 import app.tryfolio.i18n.AlarmRadar0812Texte
-import app.tryfolio.sitzungsMarke
+import app.tryfolio.sessionMarker
 import app.tryfolio.ui.umbruch.Text
 import kotlin.math.abs
 import kotlinx.coroutines.sync.withPermit
@@ -53,11 +53,11 @@ import kotlinx.coroutines.sync.withPermit
 private fun t(key: String, vararg w: String) = AlarmRadar0812Texte.t(key, *w)
 
 @Composable
-internal fun WatchAnsichtMenue(state: AppState, liste: Int, aktuell: WatchAnsicht.Eintrag) {
+internal fun WatchViewMenu(state: AppState, liste: Int, aktuell: WatchAnsicht.Eintrag) {
     var offen by remember { mutableStateOf(false) }
     Box {
         Row(
-            Modifier.textKlick(4.dp, role = androidx.compose.ui.semantics.Role.Button) { offen = true }.padding(horizontal = 4.dp, vertical = 6.dp),
+            Modifier.textClick(4.dp, role = androidx.compose.ui.semantics.Role.Button) { offen = true }.padding(horizontal = 4.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(t("wl.ansicht"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -70,7 +70,7 @@ internal fun WatchAnsichtMenue(state: AppState, liste: Int, aktuell: WatchAnsich
                 DropdownMenuItem(
                     text = { Text(t("wl.kz." + k.name.lowercase())) },
                     trailingIcon = if (k == aktuell.kennzahl) { { CheckMark(size = 15.dp) } } else null,
-                    onClick = { state.watchAnsichtSetzen(liste, kennzahl = k); offen = false },
+                    onClick = { state.setWatchView(liste, kennzahl = k); offen = false },
                 )
             }
             DropdownMenuItem(text = { Text(t("wl.layout.titel"), color = MaterialTheme.colorScheme.onSurfaceVariant) }, enabled = false, onClick = {})
@@ -78,7 +78,7 @@ internal fun WatchAnsichtMenue(state: AppState, liste: Int, aktuell: WatchAnsich
                 DropdownMenuItem(
                     text = { Text(t("wl.layout." + l.name.lowercase())) },
                     trailingIcon = if (l == aktuell.layout) { { CheckMark(size = 15.dp) } } else null,
-                    onClick = { state.watchAnsichtSetzen(liste, layout = l); offen = false },
+                    onClick = { state.setWatchView(liste, layout = l); offen = false },
                 )
             }
         }
@@ -87,13 +87,13 @@ internal fun WatchAnsichtMenue(state: AppState, liste: Int, aktuell: WatchAnsich
 
 // Handle at the right edge of a row in one's own order: two strokes, dragging moves the row
 @Composable
-internal fun ZiehGriff(onStart: () -> Unit, onZug: (Float) -> Unit, onEnde: () -> Unit) {
+internal fun DragHandleGrip(onStart: () -> Unit, onZug: (Float) -> Unit, onEnde: () -> Unit) {
     val start by rememberUpdatedState(onStart)
     val zug by rememberUpdatedState(onZug)
     val ende by rememberUpdatedState(onEnde)
     val farbe = MaterialTheme.colorScheme.onSurfaceVariant
     Canvas(
-        Modifier.size(width = 44.dp, height = 48.dp).beschreibung(t("wl.ziehen")).pointerInput(Unit) {
+        Modifier.size(width = 44.dp, height = 48.dp).tradeDescription(t("wl.ziehen")).pointerInput(Unit) {
             detectDragGestures(
                 onDragStart = { start() },
                 onDragEnd = { ende() },
@@ -111,7 +111,7 @@ internal fun ZiehGriff(onStart: () -> Unit, onZug: (Float) -> Unit, onEnde: () -
 }
 
 // Securities of a list as cards, two side by side: logo and name at the top, price and change below
-internal fun LazyListScope.kartenZeilen(
+internal fun LazyListScope.cardRows(
     state: AppState,
     entries: List<Pair<String, Quote?>>,
     account: Account,
@@ -136,28 +136,28 @@ internal fun LazyListScope.kartenZeilen(
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
         val namenPx = with(dichte) { ((maxWidth - 50.dp) / 2 - 62.dp).roundToPx().coerceAtLeast(1) }
         val namenZeilen = paar.maxOf { (symbol, q) ->
-            val ganz = app.tryfolio.engine.RoemischeZiffern.korrigieren(app.tryfolio.engine.Runde14z.datumZusammen(kurzName(symbol, q?.name.orEmpty())))
-            val kandidaten = namensKuerzungen(ganz)
-            if (kandidaten.any { TextBreiten.breite(messer, it, typo.titleSmall, dichte) <= namenPx }) 1
+            val ganz = app.tryfolio.engine.RoemischeZiffern.fixRomanNumerals(app.tryfolio.engine.Runde14z.joinedDate(abbreviatedName(symbol, q?.name.orEmpty())))
+            val kandidaten = nameAbbreviations(ganz)
+            if (kandidaten.any { TextBreiten.breadthOf(messer, it, typo.titleSmall, dichte) <= namenPx }) 1
             else messer.measure(kandidaten.lastOrNull() ?: ganz, typo.titleSmall, constraints = androidx.compose.ui.unit.Constraints(maxWidth = namenPx)).lineCount
         }
         val kartenHoeheHier = kartenHoehe + (namenHoehe / 2) * (namenZeilen - 2).coerceAtLeast(0)
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             paar.forEach { (symbol, q) ->
                 val change = q?.let { watchChange(it, account.watchMeta[symbol], metric) }
-                val boersenwert = if (kennzahl == WatchAnsicht.Kennzahl.BOERSENWERT) q?.marketCap?.takeIf { it > 0 }?.let { Fmt.mitSymbol(Fmt.compact(Fmt.anzeige(it)), Fmt.symbol) } else null
-                val marke = q?.let { sitzungsMarke(it) }?.ifBlank { null }
+                val boersenwert = if (kennzahl == WatchAnsicht.Kennzahl.BOERSENWERT) q?.marketCap?.takeIf { it > 0 }?.let { Fmt.textWithSymbol(Fmt.compact(Fmt.displayOf(it)), Fmt.symbol) } else null
+                val marke = q?.let { sessionMarker(it) }?.ifBlank { null }
                 Column(
                     Modifier.weight(1f).height(kartenHoeheHier).clip(RoundedCornerShape(Radius.card)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
                         .clickable { onOpen(symbol) }.padding(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 6.dp),
                 ) {
                     Row(Modifier.heightIn(min = namenHoehe), verticalAlignment = Alignment.CenterVertically) {
-                        InstrumentLogo(state, symbol, kurzName(symbol, q?.name.orEmpty()), size = 28)
+                        InstrumentLogo(state, symbol, abbreviatedName(symbol, q?.name.orEmpty()), size = 28)
                         Spacer(Modifier.width(10.dp))
-                        NamenText(kurzName(symbol, q?.name.orEmpty()), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                        NameText(abbreviatedName(symbol, q?.name.orEmpty()), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                     }
                     Spacer(Modifier.height(8.dp))
-                    Text(if (q != null) Fmt.quotePreis(q) else "–", style = MaterialTheme.typography.bodyMedium, softWrap = false)
+                    Text(if (q != null) Fmt.quotePriceText(q) else "–", style = MaterialTheme.typography.bodyMedium, softWrap = false)
                     if (change != null) MetricValue(
                         change, if (metric.isAbsolute) Fmt.money(abs(change)) else Fmt.pct(abs(change)),
                         style = MaterialTheme.typography.titleSmall,
@@ -165,7 +165,7 @@ internal fun LazyListScope.kartenZeilen(
                     val unten = listOfNotNull(boersenwert, marke).joinToString("  ")
                     // At the bottom across the full inner width: the mini history in the area that price and change leave free
                     if (unten.isNotEmpty()) Text(unten, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (q != null) KachelVerlauf(state, symbol, q.prevClose, Modifier.weight(1f).fillMaxWidth().padding(top = 4.dp)) else Spacer(Modifier.weight(1f))
+                    if (q != null) TileSparkline(state, symbol, q.prevClose, Modifier.weight(1f).fillMaxWidth().padding(top = 4.dp)) else Spacer(Modifier.weight(1f))
                 }
             }
             if (paar.size == 1) Spacer(Modifier.weight(1f))
@@ -184,16 +184,16 @@ private val verlaufAbrufe = kotlinx.coroutines.sync.Semaphore(3)
 // Data from the storage of the day series (intraday, otherwise last trading day); only visible tiles load, outdated states are
 // renewed once. Without data the spot stays empty.
 @androidx.compose.runtime.Composable
-private fun KachelVerlauf(state: AppState, symbol: String, vortag: Double, modifier: Modifier) {
+private fun TileSparkline(state: AppState, symbol: String, vortag: Double, modifier: Modifier) {
     val serie by androidx.compose.runtime.produceState<app.tryfolio.data.Series?>(null, symbol) {
-        val gespeichert = runCatching { state.market.serieGespeichert(symbol, app.tryfolio.data.Range.D1) }.getOrNull()
+        val gespeichert = runCatching { state.market.storedSeries(symbol, app.tryfolio.data.Range.D1) }.getOrNull()
         value = gespeichert?.wert
         if (gespeichert == null || !gespeichert.frisch) {
             val neu = runCatching { verlaufAbrufe.withPermit { state.market.series(symbol, app.tryfolio.data.Range.D1) } }.getOrNull()
             if (neu != null && neu.candles.isNotEmpty()) value = neu
         }
     }
-    val daten = remember(serie, vortag) { serie?.let { app.tryfolio.engine.MiniVerlauf.aufbereiten(it, vortag) } }
+    val daten = remember(serie, vortag) { serie?.let { app.tryfolio.engine.MiniVerlauf.prepareSparkline(it, vortag) } }
     val signal = LocalSignal.current
     val linie = if (daten == null) androidx.compose.ui.graphics.Color.Unspecified else signal.forChange(when (daten.steigend) { true -> 1.0; false -> -1.0; null -> 0.0 })
     val vortagFarbe = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)

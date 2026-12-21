@@ -26,37 +26,37 @@ object UsSitzung {
     private val NACH_ENDE = LocalTime.of(20, 0)
     private val NACH_ENDE_KURZ = LocalTime.of(17, 0)
 
-    private fun handelstag(d: LocalDate) =
-        d.dayOfWeek != DayOfWeek.SATURDAY && d.dayOfWeek != DayOfWeek.SUNDAY && !Boersenzeiten.feiertagUs(d)
+    private fun tradingDay(d: LocalDate) =
+        d.dayOfWeek != DayOfWeek.SATURDAY && d.dayOfWeek != DayOfWeek.SUNDAY && !Boersenzeiten.isUsHoliday(d)
 
-    private fun schlussVon(d: LocalDate) = if (Boersenzeiten.verkuerztUs(d)) SCHLUSS_KURZ else SCHLUSS
-    private fun nachEndeVon(d: LocalDate) = if (Boersenzeiten.verkuerztUs(d)) NACH_ENDE_KURZ else NACH_ENDE
+    private fun closingTimeFor(d: LocalDate) = if (Boersenzeiten.isUsHalfDay(d)) SCHLUSS_KURZ else SCHLUSS
+    private fun afterHoursEndFor(d: LocalDate) = if (Boersenzeiten.isUsHalfDay(d)) NACH_ENDE_KURZ else NACH_ENDE
 
     private fun am(d: LocalDate, t: LocalTime): Instant = ZonedDateTime.of(d, t, ZONE).toInstant()
 
-    fun lage(jetzt: Instant): Lage {
+    fun situationOf(jetzt: Instant): Lage {
         val z = jetzt.atZone(ZONE)
         val d = z.toLocalDate()
         val t = z.toLocalTime()
         val art = when {
-            t < VORBOERSE_BEGINN -> if (handelstag(d)) Art.OVERNIGHT else Art.GESCHLOSSEN
-            !handelstag(d) -> if (t >= NACH_ENDE && handelstag(d.plusDays(1))) Art.OVERNIGHT else Art.GESCHLOSSEN
+            t < VORBOERSE_BEGINN -> if (tradingDay(d)) Art.OVERNIGHT else Art.GESCHLOSSEN
+            !tradingDay(d) -> if (t >= NACH_ENDE && tradingDay(d.plusDays(1))) Art.OVERNIGHT else Art.GESCHLOSSEN
             t < ERST -> Art.VORBOERSE
-            t < schlussVon(d) -> Art.REGULAER
-            t < nachEndeVon(d) -> Art.NACHBOERSE
-            t >= NACH_ENDE && handelstag(d.plusDays(1)) -> Art.OVERNIGHT
+            t < closingTimeFor(d) -> Art.REGULAER
+            t < afterHoursEndFor(d) -> Art.NACHBOERSE
+            t >= NACH_ENDE && tradingDay(d.plusDays(1)) -> Art.OVERNIGHT
             else -> Art.GESCHLOSSEN
         }
         val laufend = art == Art.REGULAER
-        val schluss = if (laufend) am(d, schlussVon(d)) else null
-        return Lage(art, if (laufend) null else naechsteEroeffnung(jetzt), schluss)
+        val schluss = if (laufend) am(d, closingTimeFor(d)) else null
+        return Lage(art, if (laufend) null else nextOpening(jetzt), schluss)
     }
 
     // Next start of the regular session after jetzt
-    fun naechsteEroeffnung(jetzt: Instant): Instant {
+    fun nextOpening(jetzt: Instant): Instant {
         var d = jetzt.atZone(ZONE).toLocalDate()
         repeat(14) {
-            if (handelstag(d)) am(d, ERST).let { if (it.isAfter(jetzt)) return it }
+            if (tradingDay(d)) am(d, ERST).let { if (it.isAfter(jetzt)) return it }
             d = d.plusDays(1)
         }
         return am(d, ERST)
@@ -64,14 +64,14 @@ object UsSitzung {
 
     // Whether the ongoing price notification is visible now. Without a selection always. start: only show from the start of trading of the day (not
     // at all on days without trading), stopp: hide after the end of trading of the day. erweitert: pre-market and after-hours count as trading.
-    fun sichtbar(jetzt: Instant, start: Boolean, stopp: Boolean, erweitert: Boolean): Boolean {
+    fun isShown(jetzt: Instant, start: Boolean, stopp: Boolean, erweitert: Boolean): Boolean {
         if (!start && !stopp) return true
         val z = jetzt.atZone(ZONE)
         val d = z.toLocalDate()
         val t = z.toLocalTime()
-        val handel = handelstag(d)
+        val handel = tradingDay(d)
         val von = if (erweitert) VORBOERSE_BEGINN else ERST
-        val bis = if (erweitert) nachEndeVon(d) else schlussVon(d)
+        val bis = if (erweitert) afterHoursEndFor(d) else closingTimeFor(d)
         return when {
             start && stopp -> handel && t >= von && t < bis
             start -> handel && t >= von
@@ -80,13 +80,13 @@ object UsSitzung {
     }
 
     // Duration in minutes, rounded up to full minutes
-    fun minuten(von: Instant, bis: Instant): Long {
+    fun minutesBetween(von: Instant, bis: Instant): Long {
         val s = Duration.between(von, bis).seconds
         return if (s <= 0) 0 else (s + 59) / 60
     }
 
     // Short form of the duration: "35 min", "2 h 10 min", "1 d 3 h" (from 24 hours without minutes)
-    fun dauerText(minuten: Long): String {
+    fun durationText(minuten: Long): String {
         val m = minuten.coerceAtLeast(0)
         return when {
             m < 60 -> "$m min"

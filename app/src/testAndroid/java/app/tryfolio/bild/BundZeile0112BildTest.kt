@@ -15,8 +15,8 @@ import org.junit.Test
 class BundZeile0112BildTest : BildTestBasis() {
 
     @Test
-    fun bundMonatswertZeile() {
-        aufnehmen("BundZeile0112", Varianten.barrierefrei) { v ->
+    fun federalMonthlyValueRow() {
+        capture("BundZeile0112", Varianten.barrierefrei) { v ->
             val deutsch = v.lang == Lang.DE
             Column {
                 SectionHeader(S.mkZins)

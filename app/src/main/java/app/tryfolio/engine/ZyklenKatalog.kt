@@ -12,10 +12,10 @@ object ZyklenKatalog {
 
     // Condition on a value: ueber (greater than grenze) or unter (less than grenze)
     class Bed(val ueber: Boolean, val grenze: Double) {
-        fun gilt(w: Double) = if (ueber) w > grenze else w < grenze
+        fun appliesTo(w: Double) = if (ueber) w > grenze else w < grenze
     }
 
-    private fun ueber(g: Double) = Bed(true, g)
+    private fun isAboveLimit(g: Double) = Bed(true, g)
     private fun unter(g: Double) = Bed(false, g)
 
     // What is measured of the series: last value, change in points or percent over monate, or the annual rate
@@ -56,7 +56,7 @@ object ZyklenKatalog {
         "CAN" to "CA", "KOR" to "KR", "IND" to "IN", "BRA" to "BR", "MEX" to "MX", "AUS" to "AU", "TUR" to "TR", "IDN" to "ID", "ZAF" to "ZA",
     )
 
-    fun cliReihe(land: String) = land + Fruehindikator.FRED_ENDUNG
+    fun cliSeriesId(land: String) = land + Fruehindikator.FRED_ENDUNG
 
     val ALLE: List<Def> = listOf(
         Def(
@@ -64,10 +64,10 @@ object ZyklenKatalog {
             branchen = setOf("MASCHINEN", "FAHRZEUGE", "CHEMIE", "VERKEHR", "BAU", "BERGBAU", "GASTGEWERBE"),
             beispiele = listOf("CAT", "DE", "GM", "F", "UNP", "FDX", "DOW", "FCX", "DAL", "HD"),
             anzeichen = listOf(
-                AnzeichenDef("zinskurve", "ZINSKURVE", beiSteigend = unter(0.0), beiFallend = ueber(0.0)),
-                AnzeichenDef("sahm", "SAHM", beiSteigend = ueber(0.5 - 1e-9), beiFallend = unter(0.5 - 1e-9)),
-                AnzeichenDef("nyfed", NYFED, einheit = "pct", beiSteigend = ueber(RezessionNyFed.SCHWELLE), beiFallend = unter(RezessionNyFed.SCHWELLE + 1e-9)),
-                AnzeichenDef("hochzins", "HOCHZINS", beiSteigend = ueber(4.5 - 1e-9), beiFallend = unter(4.5 - 1e-9)),
+                AnzeichenDef("zinskurve", "ZINSKURVE", beiSteigend = unter(0.0), beiFallend = isAboveLimit(0.0)),
+                AnzeichenDef("sahm", "SAHM", beiSteigend = isAboveLimit(0.5 - 1e-9), beiFallend = unter(0.5 - 1e-9)),
+                AnzeichenDef("nyfed", NYFED, einheit = "pct", beiSteigend = isAboveLimit(RezessionNyFed.SCHWELLE), beiFallend = unter(RezessionNyFed.SCHWELLE + 1e-9)),
+                AnzeichenDef("hochzins", "HOCHZINS", beiSteigend = isAboveLimit(4.5 - 1e-9), beiFallend = unter(4.5 - 1e-9)),
             ),
             ereignisse = listOf("volcker", "opec1973", "golf1990", "dotcom", "lehman", "pandemie", "ukraine"),
             lizenz = "NBER, FRED",
@@ -85,9 +85,9 @@ object ZyklenKatalog {
             branchen = setOf("BANKEN", "IMMOBILIEN", "BAU", "VERSORGER"),
             beispiele = listOf("JPM", "BAC", "WFC", "GS", "PLD", "O", "DHI"),
             anzeichen = listOf(
-                AnzeichenDef("kerninflation", "PCEPILFE", Messung.RATE, 6, beiSteigend = unter(0.0), beiFallend = ueber(0.0), einheit = "pct1"),
+                AnzeichenDef("kerninflation", "PCEPILFE", Messung.RATE, 6, beiSteigend = unter(0.0), beiFallend = isAboveLimit(0.0), einheit = "pct1"),
                 AnzeichenDef("zinskurve", "ZINSKURVE", beiSteigend = unter(0.0)),
-                AnzeichenDef("sahm", "SAHM", beiSteigend = ueber(0.5 - 1e-9), beiFallend = unter(0.3)),
+                AnzeichenDef("sahm", "SAHM", beiSteigend = isAboveLimit(0.5 - 1e-9), beiFallend = unter(0.3)),
             ),
             ereignisse = listOf("volcker", "lehman", "fedNull2020", "fed2022", "fed2024"),
             lizenz = "Board of Governors, FRED",
@@ -97,9 +97,9 @@ object ZyklenKatalog {
             branchen = setOf("BANKEN", "HOLDINGS"),
             beispiele = listOf("JPM", "BAC", "C", "WFC", "GS", "MS"),
             anzeichen = listOf(
-                AnzeichenDef("hochzins", "HOCHZINS", beiSteigend = unter(4.5), beiFallend = ueber(4.5 - 1e-9)),
-                AnzeichenDef("stress", "STRESS", beiSteigend = unter(0.0), beiFallend = ueber(-1e-9)),
-                AnzeichenDef("sloos", "DRTSCILM", einheit = "pct", beiSteigend = unter(0.0), beiFallend = ueber(0.0)),
+                AnzeichenDef("hochzins", "HOCHZINS", beiSteigend = unter(4.5), beiFallend = isAboveLimit(4.5 - 1e-9)),
+                AnzeichenDef("stress", "STRESS", beiSteigend = unter(0.0), beiFallend = isAboveLimit(-1e-9)),
+                AnzeichenDef("sloos", "DRTSCILM", einheit = "pct", beiSteigend = unter(0.0), beiFallend = isAboveLimit(0.0)),
             ),
             ereignisse = listOf("lehman", "pandemie", "svb"),
             lizenz = "Board of Governors, FRED",
@@ -109,9 +109,9 @@ object ZyklenKatalog {
             branchen = setOf("BERGBAU", "OEL_GAS", "CHEMIE", "FORST"),
             beispiele = listOf("XOM", "CVX", "SHEL.L", "FCX", "RIO.L", "NUE"),
             anzeichen = listOf(
-                AnzeichenDef("dollar", "DTWEXBGS", Messung.PROZENT, 6, beiSteigend = ueber(0.0), beiFallend = unter(0.0), einheit = "pct1"),
-                AnzeichenDef("china", "CHNLOLITOAASTSAM", Messung.AENDERUNG, 6, beiSteigend = unter(0.0), beiFallend = ueber(0.0)),
-                AnzeichenDef("oel", "MCOILWTICO", Messung.PROZENT, 6, beiSteigend = unter(0.0), beiFallend = ueber(0.0), einheit = "pct1"),
+                AnzeichenDef("dollar", "DTWEXBGS", Messung.PROZENT, 6, beiSteigend = isAboveLimit(0.0), beiFallend = unter(0.0), einheit = "pct1"),
+                AnzeichenDef("china", "CHNLOLITOAASTSAM", Messung.AENDERUNG, 6, beiSteigend = unter(0.0), beiFallend = isAboveLimit(0.0)),
+                AnzeichenDef("oel", "MCOILWTICO", Messung.PROZENT, 6, beiSteigend = unter(0.0), beiFallend = isAboveLimit(0.0), einheit = "pct1"),
             ),
             ereignisse = listOf("opec1973", "golf1990", "wto2001", "lehman", "opec2014", "opec2016", "pandemie", "oelpreiskrieg", "ukraine"),
             lizenz = "IWF, EIA, Board of Governors, OECD, FRED",
@@ -121,9 +121,9 @@ object ZyklenKatalog {
             branchen = setOf("HALBLEITER"),
             beispiele = listOf("NVDA", "MU", "AMD", "INTC", "TSM", "ASML.AS", "AMAT", "LRCX", "TXN", "QCOM"),
             anzeichen = listOf(
-                AnzeichenDef("produktion", "IPG3344S", Messung.PROZENT, 3, beiSteigend = unter(0.0), beiFallend = ueber(0.0), einheit = "pct1"),
-                AnzeichenDef("auftraege", "NEWORDER", Messung.PROZENT, 6, beiSteigend = unter(0.0), beiFallend = ueber(0.0), einheit = "pct1"),
-                AnzeichenDef("lager", "ISRATIO", Messung.AENDERUNG, 6, beiSteigend = ueber(0.0), beiFallend = unter(0.0), einheit = "zahl2"),
+                AnzeichenDef("produktion", "IPG3344S", Messung.PROZENT, 3, beiSteigend = unter(0.0), beiFallend = isAboveLimit(0.0), einheit = "pct1"),
+                AnzeichenDef("auftraege", "NEWORDER", Messung.PROZENT, 6, beiSteigend = unter(0.0), beiFallend = isAboveLimit(0.0), einheit = "pct1"),
+                AnzeichenDef("lager", "ISRATIO", Messung.AENDERUNG, 6, beiSteigend = isAboveLimit(0.0), beiFallend = unter(0.0), einheit = "zahl2"),
             ),
             ereignisse = listOf("dotcom", "lehman", "pandemie", "chips", "exportkontrolle", "chatgpt"),
             jahresrate = true,
@@ -134,9 +134,9 @@ object ZyklenKatalog {
             branchen = setOf("BAU", "IMMOBILIEN"),
             beispiele = listOf("DHI", "LEN", "PHM", "NVR", "HD", "LOW"),
             anzeichen = listOf(
-                AnzeichenDef("genehmigungen", "PERMIT", Messung.PROZENT, 3, beiSteigend = unter(0.0), beiFallend = ueber(0.0), einheit = "pct1"),
-                AnzeichenDef("zins10", "GS10", Messung.AENDERUNG, 12, beiSteigend = ueber(0.0), beiFallend = unter(0.0), einheit = "pkt"),
-                AnzeichenDef("baubeginne", "HOUST", Messung.PROZENT, 3, beiSteigend = unter(0.0), beiFallend = ueber(0.0), einheit = "pct1"),
+                AnzeichenDef("genehmigungen", "PERMIT", Messung.PROZENT, 3, beiSteigend = unter(0.0), beiFallend = isAboveLimit(0.0), einheit = "pct1"),
+                AnzeichenDef("zins10", "GS10", Messung.AENDERUNG, 12, beiSteigend = isAboveLimit(0.0), beiFallend = unter(0.0), einheit = "pkt"),
+                AnzeichenDef("baubeginne", "HOUST", Messung.PROZENT, 3, beiSteigend = unter(0.0), beiFallend = isAboveLimit(0.0), einheit = "pct1"),
             ),
             ereignisse = listOf("lehman", "hera2008", "fed2022", "pandemie"),
             lizenz = "Census Bureau, Board of Governors, FRED",
@@ -146,9 +146,9 @@ object ZyklenKatalog {
             branchen = setOf("VERKEHR", "EINZELHANDEL", "HANDEL"),
             beispiele = listOf("UPS", "FDX", "WMT", "TGT", "HD"),
             anzeichen = listOf(
-                AnzeichenDef("lagerumsatz", "ISRATIO", Messung.AENDERUNG, 3, beiSteigend = unter(0.0), beiFallend = ueber(0.0), einheit = "zahl2"),
-                AnzeichenDef("einzelhandel", "RETAILIRSA", Messung.AENDERUNG, 3, beiSteigend = unter(0.0), beiFallend = ueber(0.0), einheit = "zahl2"),
-                AnzeichenDef("auftraege", "NEWORDER", Messung.PROZENT, 6, beiSteigend = ueber(0.0), beiFallend = unter(0.0), einheit = "pct1"),
+                AnzeichenDef("lagerumsatz", "ISRATIO", Messung.AENDERUNG, 3, beiSteigend = unter(0.0), beiFallend = isAboveLimit(0.0), einheit = "zahl2"),
+                AnzeichenDef("einzelhandel", "RETAILIRSA", Messung.AENDERUNG, 3, beiSteigend = unter(0.0), beiFallend = isAboveLimit(0.0), einheit = "zahl2"),
+                AnzeichenDef("auftraege", "NEWORDER", Messung.PROZENT, 6, beiSteigend = isAboveLimit(0.0), beiFallend = unter(0.0), einheit = "pct1"),
             ),
             ereignisse = listOf("lehman", "pandemie", "suez"),
             lizenz = "Census Bureau, FRED",
@@ -158,9 +158,9 @@ object ZyklenKatalog {
             branchen = setOf("MASCHINEN", "ELEKTRO"),
             beispiele = listOf("CAT", "DE", "HON", "ETN", "EMR", "ROK", "SIE.DE", "ABBN.SW", "PH"),
             anzeichen = listOf(
-                AnzeichenDef("auftraege", "NEWORDER", Messung.PROZENT, 6, beiSteigend = unter(0.0), beiFallend = ueber(0.0), einheit = "pct1"),
-                AnzeichenDef("auslastung", "TCU", Messung.AENDERUNG, 6, beiSteigend = unter(0.0), beiFallend = ueber(0.0), einheit = "pkt"),
-                AnzeichenDef("sloos", "DRTSCILM", einheit = "pct", beiSteigend = ueber(0.0), beiFallend = unter(0.0)),
+                AnzeichenDef("auftraege", "NEWORDER", Messung.PROZENT, 6, beiSteigend = unter(0.0), beiFallend = isAboveLimit(0.0), einheit = "pct1"),
+                AnzeichenDef("auslastung", "TCU", Messung.AENDERUNG, 6, beiSteigend = unter(0.0), beiFallend = isAboveLimit(0.0), einheit = "pkt"),
+                AnzeichenDef("sloos", "DRTSCILM", einheit = "pct", beiSteigend = isAboveLimit(0.0), beiFallend = unter(0.0)),
             ),
             ereignisse = listOf("dotcom", "wto2001", "lehman", "tcja", "pandemie", "ira"),
             lizenz = "Census Bureau, Board of Governors, FRED",
@@ -170,10 +170,10 @@ object ZyklenKatalog {
             branchen = emptySet(),
             beispiele = listOf("RHM.DE", "HAG.DE", "R3NK.DE", "LMT", "NOC", "GD", "RTX", "LHX", "BA.L", "LDO.MI", "SAAB-B.ST", "HO.PA", "KOG.OL", "HII", "TKMS.DE"),
             anzeichen = listOf(
-                AnzeichenDef("usa", "WB:USA", Messung.AENDERUNG, 36, beiSteigend = unter(0.0), beiFallend = ueber(0.0), einheit = "pkt2"),
-                AnzeichenDef("europa", "WB:EUU", Messung.AENDERUNG, 36, beiSteigend = unter(0.0), beiFallend = ueber(0.0), einheit = "pkt2"),
-                AnzeichenDef("deutschland", "WB:DEU", Messung.AENDERUNG, 36, beiSteigend = unter(0.0), beiFallend = ueber(0.0), einheit = "pkt2"),
-                AnzeichenDef("ruestauftraege", "ADEFNO", Messung.PROZENT, 12, beiSteigend = unter(0.0), beiFallend = ueber(0.0), einheit = "pct1"),
+                AnzeichenDef("usa", "WB:USA", Messung.AENDERUNG, 36, beiSteigend = unter(0.0), beiFallend = isAboveLimit(0.0), einheit = "pkt2"),
+                AnzeichenDef("europa", "WB:EUU", Messung.AENDERUNG, 36, beiSteigend = unter(0.0), beiFallend = isAboveLimit(0.0), einheit = "pkt2"),
+                AnzeichenDef("deutschland", "WB:DEU", Messung.AENDERUNG, 36, beiSteigend = unter(0.0), beiFallend = isAboveLimit(0.0), einheit = "pkt2"),
+                AnzeichenDef("ruestauftraege", "ADEFNO", Messung.PROZENT, 12, beiSteigend = unter(0.0), beiFallend = isAboveLimit(0.0), einheit = "pct1"),
             ),
             ereignisse = listOf("tonkin", "afghanistan1979", "udssr", "elf11", "bca2011", "krim", "ukraine", "zeitenwende", "hamas", "wales", "haag", "schuldenbremse"),
             treiber = "ukraine",
@@ -181,12 +181,12 @@ object ZyklenKatalog {
         ),
     )
 
-    fun def(id: String): Def? = ALLE.firstOrNull { it.id == id }
+    fun cycleDefById(id: String): Def? = ALLE.firstOrNull { it.id == id }
 
     // Cycle for a stock: ranks of the assignment (1) example list of a cycle (defense), (2) industry of the catalog,
     // (3) Yahoo sector or industry as text, (4) otherwise the US business cycle. branche: catalog key (HALBLEITER)
     // or null; industrie: text of the Yahoo industry.
-    fun zyklusFuer(symbol: String, branche: String?, industrie: String): Def {
+    fun cycleFor(symbol: String, branche: String?, industrie: String): Def {
         ALLE.firstOrNull { it.branchen.isEmpty() && symbol in it.beispiele }?.let { return it }
         val nachBranche = when (branche) {
             "HALBLEITER" -> "halbleiter"
@@ -197,7 +197,7 @@ object ZyklenKatalog {
             "VERKEHR", "EINZELHANDEL", "HANDEL" -> "lager"
             else -> null
         }
-        if (nachBranche != null) return def(nachBranche)!!
+        if (nachBranche != null) return cycleDefById(nachBranche)!!
         val i = industrie.lowercase()
         val nachText = when {
             i.contains("semiconductor") -> "halbleiter"
@@ -208,19 +208,19 @@ object ZyklenKatalog {
             i.contains("trucking") || i.contains("logistics") || i.contains("retail") || i.contains("distribution") -> "lager"
             else -> null
         }
-        return def(nachText ?: NBER_ID)!!
+        return cycleDefById(nachText ?: NBER_ID)!!
     }
 
     // Series that a cycle needs at FRED (IDs), without signs of the early warning and World Bank
     val ZEICHEN = setOf("ZINSKURVE", "SAHM", "HOCHZINS", "STRESS", NYFED)
 
-    fun fredReihen(d: Def): Set<String> =
+    fun fredSeriesIds(d: Def): Set<String> =
         buildSet {
             if (d.quelle == Quelle.FRED) add(d.reihe)
             d.anzeichen.forEach { a -> if (a.quelle !in ZEICHEN && !a.quelle.startsWith("WB:")) add(a.quelle) }
         }
 
-    fun weltbankReihen(d: Def): Set<String> =
+    fun worldBankSeriesIds(d: Def): Set<String> =
         buildSet {
             if (d.quelle == Quelle.WELTBANK) add(d.reihe)
             d.anzeichen.forEach { a -> if (a.quelle.startsWith("WB:")) add(a.quelle.removePrefix("WB:")) }
@@ -235,24 +235,24 @@ object ZyklenKatalog {
     )
 
     // Value and verdict of an indication for the current phase. steigend: whether the current phase is the rising one of the cycle.
-    fun anzeichen(a: AnzeichenDef, d: Daten, steigend: Boolean): Anzeichen {
+    fun evaluateSign(a: AnzeichenDef, d: Daten, steigend: Boolean): Anzeichen {
         val bed = if (steigend) a.beiSteigend else a.beiFallend
         val einzel = d.zeichen[a.quelle]
-        if (einzel != null) return Anzeichen(a.id, einzel, bed?.gilt(einzel))
+        if (einzel != null) return Anzeichen(a.id, einzel, bed?.appliesTo(einzel))
         val reihe = d.reihen[a.quelle].orEmpty()
         if (reihe.isEmpty()) return Anzeichen(a.id, null, null)
         val monat = reihe.last().first
         val (wert, pruef) = when (a.messung) {
             Messung.LETZTER -> reihe.last().second.let { it to it }
-            Messung.AENDERUNG -> Zyklen.aenderung(reihe, a.monate).let { it to it }
-            Messung.PROZENT -> Zyklen.aenderungProzent(reihe, a.monate).let { it to it }
+            Messung.AENDERUNG -> Zyklen.changeOf(reihe, a.monate).let { it to it }
+            Messung.PROZENT -> Zyklen.percentChangeOver(reihe, a.monate).let { it to it }
             Messung.RATE -> {
-                val jetzt = Zyklen.jahresrate(reihe, monat)
-                val vor = Zyklen.jahresrate(reihe, monat - a.monate)
+                val jetzt = Zyklen.annualizedRate(reihe, monat)
+                val vor = Zyklen.annualizedRate(reihe, monat - a.monate)
                 jetzt to (if (jetzt != null && vor != null) jetzt - vor else null)
             }
         }
-        return Anzeichen(a.id, wert, if (bed != null && pruef != null) bed.gilt(pruef) else null, monat)
+        return Anzeichen(a.id, wert, if (bed != null && pruef != null) bed.appliesTo(pruef) else null, monat)
     }
 
     // ------------------------------------------------------------ Result
@@ -270,47 +270,47 @@ object ZyklenKatalog {
     // NBER recessions: the shipped list (Weisheiten.NBER, peak and trough) and whatever the NY Fed file knows after that.
     // The file names the recession months: from the month after the peak to the trough. A recession that reaches in the file up to its
     // last month is still ongoing (only the peak counts).
-    fun nberListe(eingebaut: List<IntArray>, datei: RezessionNyFed.Reihe?): List<IntArray> {
-        val letztes = eingebaut.maxOfOrNull { Zyklen.monat(it[0], it[1]) } ?: return eingebaut
+    fun nberRecessionList(eingebaut: List<IntArray>, datei: RezessionNyFed.Reihe?): List<IntArray> {
+        val letztes = eingebaut.maxOfOrNull { Zyklen.monthOf(it[0], it[1]) } ?: return eingebaut
         val neu = datei?.nber.orEmpty().filter { it.first - 1 > letztes }.map { (a, b) ->
             val hoch = a - 1
-            if (b >= datei!!.bisNber) intArrayOf(RezessionNyFed.jahr(hoch), RezessionNyFed.monatImJahr(hoch))
-            else intArrayOf(RezessionNyFed.jahr(hoch), RezessionNyFed.monatImJahr(hoch), RezessionNyFed.jahr(b), RezessionNyFed.monatImJahr(b))
+            if (b >= datei!!.bisNber) intArrayOf(RezessionNyFed.yearFor(hoch), RezessionNyFed.monthOfYear(hoch))
+            else intArrayOf(RezessionNyFed.yearFor(hoch), RezessionNyFed.monthOfYear(hoch), RezessionNyFed.yearFor(b), RezessionNyFed.monthOfYear(b))
         }
         return eingebaut + neu
     }
 
     // Computes a cycle. hauptreihe: monthly series of the cycle (empty for NBER), rezessionen: list for NBER, jetzt: month
     // of the present (only for NBER, otherwise the last month of the series counts).
-    fun rechne(d: Def, hauptreihe: List<Pair<Int, Double>>, daten: Daten, rezessionen: List<IntArray>, jetzt: Int, land: String? = null): Ergebnis? {
+    fun computeCycle(d: Def, hauptreihe: List<Pair<Int, Double>>, daten: Daten, rezessionen: List<IntArray>, jetzt: Int, land: String? = null): Ergebnis? {
         val laeufe: List<Zyklen.Lauf>
         val bis: Int
         var gezeigt = hauptreihe
         when (d.quelle) {
-            Quelle.NBER -> { laeufe = Zyklen.laeufeNber(rezessionen); bis = jetzt }
-            Quelle.CLI -> { if (hauptreihe.size < 4) return null; laeufe = Zyklen.laeufeCli(hauptreihe); bis = hauptreihe.last().first }
+            Quelle.NBER -> { laeufe = Zyklen.nberRuns(rezessionen); bis = jetzt }
+            Quelle.CLI -> { if (hauptreihe.size < 4) return null; laeufe = Zyklen.cliRuns(hauptreihe); bis = hauptreihe.last().first }
             else -> {
                 if (hauptreihe.size < 12) return null
                 // With the annual rate the rule cuts the rate, the chart shows it
-                val reihe = if (d.jahresrate) Zyklen.jahresreihe(hauptreihe) else hauptreihe
+                val reihe = if (d.jahresrate) Zyklen.annualSeries(hauptreihe) else hauptreihe
                 if (reihe.size < 12) return null
-                laeufe = Zyklen.laeufeZickzack(reihe, d.schwelle, d.relativ, d.steigend, d.fallend)
+                laeufe = Zyklen.zigzagRuns(reihe, d.schwelle, d.relativ, d.steigend, d.fallend)
                 bis = reihe.last().first
                 gezeigt = reihe
             }
         }
-        val a = Zyklen.auswerten(laeufe, bis)
+        val a = Zyklen.evaluate(laeufe, bis)
         val steigend = a?.aktuell?.art == d.steigend
         val an = when {
-            d.quelle == Quelle.CLI -> anzeichenCli(hauptreihe)
-            else -> d.anzeichen.map { anzeichen(it, daten, steigend) }
+            d.quelle == Quelle.CLI -> cliSigns(hauptreihe)
+            else -> d.anzeichen.map { evaluateSign(it, daten, steigend) }
         }
         return Ergebnis(d, laeufe, a, bis, gezeigt, an, land)
     }
 
     // Indications for the economic phase of a country (leading indicator): all three rules check how close a change of the
     // four phases is. Value against 100, change against the previous month, change over three months. art: current phase.
-    fun anzeichenCli(reihe: List<Pair<Int, Double>>): List<Anzeichen> {
+    fun cliSigns(reihe: List<Pair<Int, Double>>): List<Anzeichen> {
         if (reihe.size < 4) return emptyList()
         val w = reihe.last().second
         val monat = reihe.last().first

@@ -121,7 +121,7 @@ object Kategorie {
     )
     val farben: List<Color> get() = if (sepia) farbenSepia else farbenNormal
 
-    fun farbe(i: Int): Color = farben[Math.floorMod(i, farben.size)]
+    fun colorFor(i: Int): Color = farben[Math.floorMod(i, farben.size)]
 
     // Two-sided scale without gain/loss meaning, for instance for correlation: blue and ocher.
     val blau = Color(0xFF2F7DE1)
@@ -142,7 +142,7 @@ object Kategorie {
 
 // Text on a color surface: black or white, whichever has more contrast. The limit 0.18 is the
 // relative luminance at which both are equally readable.
-fun aufFarbe(flaeche: Color): Color = if (flaeche.luminance() > 0.18f) Color.Black else Color.White
+fun contentColorOn(flaeche: Color): Color = if (flaeche.luminance() > 0.18f) Color.Black else Color.White
 
 private val DarkColors = darkColorScheme(
     primary = Color(0xFFFFFFFF),
@@ -226,28 +226,28 @@ private val AppShapes = Shapes(
 private val Sans = FontFamily.SansSerif
 
 // Wrapping only between whole words, without hyphenation: body text as a paragraph, headings as a title line.
-private fun TextStyle.fliess() = copy(hyphens = Hyphens.None, lineBreak = LineBreak.Paragraph)
-private fun TextStyle.kopf() = copy(hyphens = Hyphens.None, lineBreak = LineBreak.Heading)
+private fun TextStyle.bodyStyle() = copy(hyphens = Hyphens.None, lineBreak = LineBreak.Paragraph)
+private fun TextStyle.headerOf() = copy(hyphens = Hyphens.None, lineBreak = LineBreak.Heading)
 // Headlines in lists: wrapping only at word boundaries, without hyphenation and without balancing title lines.
-internal fun TextStyle.schlagzeile() = copy(hyphens = Hyphens.None, lineBreak = LineBreak.Paragraph)
+internal fun TextStyle.priceHeadline() = copy(hyphens = Hyphens.None, lineBreak = LineBreak.Paragraph)
 
 // Headings large, values bold, additional details small and gray.
 private val AppTypography = Typography(
-    displayLarge = TextStyle(fontFamily = Sans, fontSize = 44.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1.4).sp).kopf(),
-    displayMedium = TextStyle(fontFamily = Sans, fontSize = 33.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.8).sp).kopf(),
-    displaySmall = TextStyle(fontFamily = Sans, fontSize = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp).kopf(),
-    headlineLarge = TextStyle(fontFamily = Sans, fontSize = 32.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.8).sp).kopf(),
-    headlineMedium = TextStyle(fontFamily = Sans, fontSize = 26.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp).kopf(),
-    headlineSmall = TextStyle(fontFamily = Sans, fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp).kopf(),
-    titleLarge = TextStyle(fontFamily = Sans, fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp).kopf(),
-    titleMedium = TextStyle(fontFamily = Sans, fontSize = 18.sp, fontWeight = FontWeight.SemiBold).kopf(),
-    titleSmall = TextStyle(fontFamily = Sans, fontSize = 16.sp, fontWeight = FontWeight.SemiBold).kopf(),
-    bodyLarge = TextStyle(fontFamily = Sans, fontSize = 17.sp).fliess(),
-    bodyMedium = TextStyle(fontFamily = Sans, fontSize = 15.sp).fliess(),
-    bodySmall = TextStyle(fontFamily = Sans, fontSize = 14.sp).fliess(),
-    labelLarge = TextStyle(fontFamily = Sans, fontSize = 15.sp, fontWeight = FontWeight.SemiBold).fliess(),
-    labelMedium = TextStyle(fontFamily = Sans, fontSize = 15.sp, fontWeight = FontWeight.Bold).fliess(),
-    labelSmall = TextStyle(fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Medium).fliess(),
+    displayLarge = TextStyle(fontFamily = Sans, fontSize = 44.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1.4).sp).headerOf(),
+    displayMedium = TextStyle(fontFamily = Sans, fontSize = 33.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.8).sp).headerOf(),
+    displaySmall = TextStyle(fontFamily = Sans, fontSize = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp).headerOf(),
+    headlineLarge = TextStyle(fontFamily = Sans, fontSize = 32.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.8).sp).headerOf(),
+    headlineMedium = TextStyle(fontFamily = Sans, fontSize = 26.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp).headerOf(),
+    headlineSmall = TextStyle(fontFamily = Sans, fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp).headerOf(),
+    titleLarge = TextStyle(fontFamily = Sans, fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp).headerOf(),
+    titleMedium = TextStyle(fontFamily = Sans, fontSize = 18.sp, fontWeight = FontWeight.SemiBold).headerOf(),
+    titleSmall = TextStyle(fontFamily = Sans, fontSize = 16.sp, fontWeight = FontWeight.SemiBold).headerOf(),
+    bodyLarge = TextStyle(fontFamily = Sans, fontSize = 17.sp).bodyStyle(),
+    bodyMedium = TextStyle(fontFamily = Sans, fontSize = 15.sp).bodyStyle(),
+    bodySmall = TextStyle(fontFamily = Sans, fontSize = 14.sp).bodyStyle(),
+    labelLarge = TextStyle(fontFamily = Sans, fontSize = 15.sp, fontWeight = FontWeight.SemiBold).bodyStyle(),
+    labelMedium = TextStyle(fontFamily = Sans, fontSize = 15.sp, fontWeight = FontWeight.Bold).bodyStyle(),
+    labelSmall = TextStyle(fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Medium).bodyStyle(),
 )
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)

@@ -34,56 +34,56 @@ import androidx.compose.ui.unit.dp
 import app.tryfolio.AppState
 import app.tryfolio.engine.Erklaerer
 import app.tryfolio.engine.ErklaererAusschnitte
-import app.tryfolio.erklaererStellen
+import app.tryfolio.explainerPassages
 import app.tryfolio.i18n.S
 import kotlinx.coroutines.launch
 
 // [0.77] "Erklaeren" (Explain) button: only shown if a key with a complete selection is stored under Zugaenge (Access). It opens
 // the sheet that sends the page's numbers (kontext, built only when opened) to the chosen provider.
 @Composable
-internal fun ErklaerKnopf(state: AppState, kontext: () -> String, modifier: Modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp), symbol: String? = null) {
+internal fun ExplainButton(state: AppState, kontext: () -> String, modifier: Modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp), symbol: String? = null) {
     val settings by state.settingsFlow.collectAsState()
-    if (!state.erklaererEinstellung(settings).bereit) return
-    var offen by rememberBlattOffen("ErklaerBlatt:offen#1")
+    if (!state.explainerConfig(settings).bereit) return
+    var offen by rememberSheetOpen("ErklaerBlatt:offen#1")
     Row(modifier.fillMaxWidth()) {
         Box(
             Modifier.clip(RoundedCornerShape(Radius.chip)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 .clickable { offen = true }.padding(horizontal = 14.dp, vertical = 8.dp),
         ) { Text(S.erkKnopf, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false) }
     }
-    if (offen) ErklaerBlatt(state, kontext(), symbol) { offen = false }
+    if (offen) ExplainSheet(state, kontext(), symbol) { offen = false }
 }
 
 // Short line for a provider error; the key is never in it.
-internal fun erklaerMeldung(f: Erklaerer.Ergebnis.Fehler): String = when (f.art) {
+internal fun explainErrorMessage(f: Erklaerer.Ergebnis.Fehler): String = when (f.art) {
     Erklaerer.Fehlerart.SCHLUESSEL -> S.erkSchluessel
     Erklaerer.Fehlerart.LIMIT -> S.erkLimit
     Erklaerer.Fehlerart.UEBERLASTET -> S.erkUeberlastet
     Erklaerer.Fehlerart.NETZ -> S.erkNetz
     Erklaerer.Fehlerart.LEER -> S.erkLeer
-    Erklaerer.Fehlerart.ANBIETER -> S.erkAnbieterSagt(f.meldung)
+    Erklaerer.Fehlerart.ANBIETER -> S.explainProviderSays(f.meldung)
 }
 
 // Sheet with the answer and a field for follow-up questions. The first message (context) stays invisible.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ErklaerBlatt(state: AppState, kontext: String, symbol: String? = null, onDismiss: () -> Unit) {
+internal fun ExplainSheet(state: AppState, kontext: String, symbol: String? = null, onDismiss: () -> Unit) {
     val settings by state.settingsFlow.collectAsState()
-    val deutsch = istDeutsch()
-    val e = remember(settings) { state.erklaererEinstellung(settings) }
-    val verlauf = remember { mutableStateListOf(Erklaerer.Nachricht("user", Erklaerer.ersteNachricht(deutsch, kontext))) }
+    val deutsch = isGermanUi()
+    val e = remember(settings) { state.explainerConfig(settings) }
+    val verlauf = remember { mutableStateListOf(Erklaerer.Nachricht("user", Erklaerer.firstMessage(deutsch, kontext))) }
     var laeuft by remember { mutableStateOf(false) }
     var fehler by remember { mutableStateOf<Erklaerer.Ergebnis.Fehler?>(null) }
     var eingabe by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
 
-    fun senden() {
+    fun sendOut() {
         if (laeuft) return
         laeuft = true
         fehler = null
         val stand = verlauf.toList()
         scope.launch {
-            when (val r = state.erklaeren(stand)) {
+            when (val r = state.explainMessages(stand)) {
                 is Erklaerer.Ergebnis.Text -> verlauf.add(Erklaerer.Nachricht("assistant", r.text))
                 is Erklaerer.Ergebnis.Fehler -> fehler = r
             }
@@ -93,15 +93,15 @@ internal fun ErklaerBlatt(state: AppState, kontext: String, symbol: String? = nu
     // If the company's report or transcript is already loaded, matching passages are sent along (chosen anew for each question)
     var stellen by remember { mutableStateOf<List<ErklaererAusschnitte.Stelle>>(emptyList()) }
     LaunchedEffect(Unit) {
-        stellen = if (symbol != null) state.erklaererStellen(symbol) else emptyList()
+        stellen = if (symbol != null) state.explainerPassages(symbol) else emptyList()
         if (stellen.isNotEmpty()) {
-            val anh = ErklaererAusschnitte.waehlen("", stellen, ErklaererAusschnitte.MAX_AUSSCHNITTE)
-            verlauf[0] = Erklaerer.Nachricht("user", Erklaerer.ersteNachricht(deutsch, kontext, anh))
+            val anh = ErklaererAusschnitte.pickFrom("", stellen, ErklaererAusschnitte.MAX_AUSSCHNITTE)
+            verlauf[0] = Erklaerer.Nachricht("user", Erklaerer.firstMessage(deutsch, kontext, anh))
         }
-        senden()
+        sendOut()
     }
 
-    val anbieter = if (e.anbieter == Erklaerer.OPENAI) Erklaerer.basisadresse(e.adresse)?.substringAfter("://").orEmpty() else "Anthropic"
+    val anbieter = if (e.anbieter == Erklaerer.OPENAI) Erklaerer.baseAddress(e.adresse)?.substringAfter("://").orEmpty() else "Anthropic"
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -111,7 +111,7 @@ internal fun ErklaerBlatt(state: AppState, kontext: String, symbol: String? = nu
         Column(Modifier.fillMaxWidth().imePadding()) {
             Column(Modifier.padding(horizontal = 20.dp)) {
                 Text(S.erkBlatt, style = MaterialTheme.typography.headlineLarge)
-                PunktText(anbieter + "  " + e.modellName, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                DotSeparatedText(anbieter + "  " + e.modellName, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(app.tryfolio.i18n.Basis0712Texte.t("erk.hinweis"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
             }
             Spacer(Modifier.height(10.dp))
@@ -129,9 +129,9 @@ internal fun ErklaerBlatt(state: AppState, kontext: String, symbol: String? = nu
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
                     fehler?.let { f ->
                         Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(erklaerMeldung(f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f, fill = false))
+                            Text(explainErrorMessage(f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f, fill = false))
                             Spacer(Modifier.width(8.dp))
-                            TextButton(onClick = { senden() }) { Text(S.erkNochmal) }
+                            TextButton(onClick = { sendOut() }) { Text(S.erkNochmal) }
                         }
                     }
                 }
@@ -150,9 +150,9 @@ internal fun ErklaerBlatt(state: AppState, kontext: String, symbol: String? = nu
                         onClick = {
                             val t = eingabe.trim()
                             if (t.isNotEmpty()) {
-                                verlauf.add(Erklaerer.Nachricht("user", t, ErklaererAusschnitte.waehlen(t, stellen)))
+                                verlauf.add(Erklaerer.Nachricht("user", t, ErklaererAusschnitte.pickFrom(t, stellen)))
                                 eingabe = ""
-                                senden()
+                                sendOut()
                             }
                         },
                     ) { Text(S.erkSenden) }

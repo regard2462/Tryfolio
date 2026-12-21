@@ -89,24 +89,24 @@ class Fassung077AchtKTest {
     // ------------------------------------------------------------ List
 
     @Test
-    fun listeWirdGelesen() {
-        val l = AchtK.meldungen(smciListe)
+    fun listIsRead() {
+        val l = AchtK.messagesOf(smciListe)
         assertEquals(9, l.size)
         assertEquals("Super Micro Computer, Inc.", AchtK.name(smciListe))
         assertEquals("0001375365-24-000040", l[4].accession)
         assertEquals(setOf("4.01", "8.01", "9.01"), l[4].items)
         assertEquals("2024-11-18", l[4].eingang)
         assertEquals("smci-20241118.htm", l[4].datei)
-        assertTrue(AchtK.meldungen("kein json").isEmpty())
-        assertTrue(AchtK.meldungen("{}").isEmpty())
+        assertTrue(AchtK.messagesOf("kein json").isEmpty())
+        assertTrue(AchtK.messagesOf("{}").isEmpty())
     }
 
     @Test
-    fun warnzeichenAusDerListe() {
-        val l = AchtK.meldungen(smciListe)
+    fun warningSignsFromList() {
+        val l = AchtK.messagesOf(smciListe)
         // 5.02 of 2.12.2024 has been read (no CEO or CFO), 5.02 of 19.8.2024 not read and is missing
         val rollen = mapOf("0001375365-24-000044" to Rolle.KEINE)
-        val w = AchtK.warnzeichen(l, heuteSmci, rollen)
+        val w = AchtK.warningFlagsCard(l, heuteSmci, rollen)
         // [Welle 1] Item 2.03 has since been in the list as one combined row (NEUE_SCHULD), the rows before it stay the same
         assertEquals(1, w.count { it.art == Art.NEUE_SCHULD })
         val ohneSchuld = w.filter { it.art != Art.NEUE_SCHULD }
@@ -119,10 +119,10 @@ class Fassung077AchtKTest {
     }
 
     @Test
-    fun unlesbaresDokumentZeigtWechselOhneRolle() {
-        val l = AchtK.meldungen(smciListe)
+    fun unreadableDocumentShowsChangeWithoutRole() {
+        val l = AchtK.messagesOf(smciListe)
         // Unreadable document: change in management without role
-        val w = AchtK.warnzeichen(l, heuteSmci, mapOf("0001375365-24-000044" to Rolle.UNBEKANNT, "0001375365-24-000029" to Rolle.CFO))
+        val w = AchtK.warningFlagsCard(l, heuteSmci, mapOf("0001375365-24-000044" to Rolle.UNBEKANNT, "0001375365-24-000029" to Rolle.CFO))
         val f = w.filter { it.art == Art.FUEHRUNG }
         assertEquals(2, f.size)
         assertEquals(Rolle.UNBEKANNT, f[0].rolle)
@@ -130,74 +130,74 @@ class Fassung077AchtKTest {
     }
 
     @Test
-    fun nurDieLetzten24Monate() {
-        val l = AchtK.meldungen(smciListe)
-        val spaeter = AchtK.warnzeichen(l, LocalDate.of(2026, 6, 1), emptyMap())
+    fun onlyTheLast24Months() {
+        val l = AchtK.messagesOf(smciListe)
+        val spaeter = AchtK.warningFlagsCard(l, LocalDate.of(2026, 6, 1), emptyMap())
         // Window from 1.6.2024: listing filing of 9.5.2024 is dropped
         assertEquals(6, spaeter.size)
         assertTrue(spaeter.none { it.tag < "2024-06-01" })
     }
 
     @Test
-    fun kandidatenFuerDieFuehrungNeuesteZuerst() {
-        val l = AchtK.meldungen(smciListe)
-        val k = AchtK.fuehrungsKandidaten(l, heuteSmci, emptySet(), 5)
+    fun managementCandidatesNewestFirst() {
+        val l = AchtK.messagesOf(smciListe)
+        val k = AchtK.managementCandidates(l, heuteSmci, emptySet(), 5)
         assertEquals(listOf("0001375365-24-000044", "0001375365-24-000029"), k.map { it.accession })
-        assertEquals(1, AchtK.fuehrungsKandidaten(l, heuteSmci, setOf("0001375365-24-000044"), 5).size)
-        assertEquals(1, AchtK.fuehrungsKandidaten(l, heuteSmci, emptySet(), 1).size)
+        assertEquals(1, AchtK.managementCandidates(l, heuteSmci, setOf("0001375365-24-000044"), 5).size)
+        assertEquals(1, AchtK.managementCandidates(l, heuteSmci, emptySet(), 1).size)
     }
 
     @Test
-    fun vollzugEinerUebernahmeIstKeinWarnzeichen() {
-        val l = AchtK.meldungen(merusListe)
+    fun completedAcquisitionIsNoWarningSign() {
+        val l = AchtK.messagesOf(merusListe)
         // 8-K of 30.12.2025 with 2.01, 3.01 and 5.02 reports the end of the listing as a consequence of the merger
-        assertTrue(AchtK.warnzeichen(l, heuteMerus, mapOf("0001193125-25-335951" to Rolle.CEO)).isEmpty())
+        assertTrue(AchtK.warningFlagsCard(l, heuteMerus, mapOf("0001193125-25-335951" to Rolle.CEO)).isEmpty())
     }
 
     // ------------------------------------------------------------ Reading 5.02
 
     @Test
-    fun rolleCeoAusDemText() {
-        assertEquals(Rolle.CEO, AchtK.rolleLesen(boeing502Ceo, "The Boeing Company"))
+    fun ceoRoleFromText() {
+        assertEquals(Rolle.CEO, AchtK.parseRole(boeing502Ceo, "The Boeing Company"))
     }
 
     @Test
-    fun suchenNachNeuemCfoIstKeinAbgang() {
-        assertEquals(Rolle.KEINE, AchtK.rolleLesen(smci502Cfo, "Super Micro Computer, Inc."))
+    fun searchingForNewCfoIsNoDeparture() {
+        assertEquals(Rolle.KEINE, AchtK.parseRole(smci502Cfo, "Super Micro Computer, Inc."))
     }
 
     @Test
-    fun verwaltungsratOhneCeoCfo() {
-        assertEquals(Rolle.KEINE, AchtK.rolleLesen(smci502Verwaltungsrat, "Super Micro Computer, Inc."))
+    fun boardWithoutCeoCfo() {
+        assertEquals(Rolle.KEINE, AchtK.parseRole(smci502Verwaltungsrat, "Super Micro Computer, Inc."))
     }
 
     @Test
-    fun chefEinerSparteZaehltNicht() {
-        assertEquals(Rolle.KEINE, AchtK.rolleLesen(boeing502Sparte, "The Boeing Company"))
+    fun divisionHeadDoesNotCount() {
+        assertEquals(Rolle.KEINE, AchtK.parseRole(boeing502Sparte, "The Boeing Company"))
     }
 
     @Test
-    fun cfoUndBeidesUndAbfindungsklausel() {
+    fun cfoAndBothAndSeveranceClause() {
         val cfo = html("<b>Item 5.02</b> Departure of Directors", "On May 1, 2025, Jane Roe notified the Company of her decision to resign as Chief Financial Officer of the Company, effective June 30, 2025.", "<b>Item 9.01</b>")
-        assertEquals(Rolle.CFO, AchtK.rolleLesen(cfo, "Example Corp"))
+        assertEquals(Rolle.CFO, AchtK.parseRole(cfo, "Example Corp"))
         val beide = html("<b>Item 5.02</b> Departure", "The Company announced that John Doe, Chief Executive Officer, and Jane Roe, Chief Financial Officer, will step down.", "<b>Item 9.01</b>")
-        assertEquals(Rolle.CEO_CFO, AchtK.rolleLesen(beide, "Example Corp"))
+        assertEquals(Rolle.CEO_CFO, AchtK.parseRole(beide, "Example Corp"))
         val klausel = html("<b>Item 5.02</b> Compensatory Arrangements", "If the Chief Executive Officer resigns for good reason, he will receive severance equal to twelve months of base salary.", "<b>Item 9.01</b>")
-        assertEquals(Rolle.KEINE, AchtK.rolleLesen(klausel, "Example Corp"))
+        assertEquals(Rolle.KEINE, AchtK.parseRole(klausel, "Example Corp"))
     }
 
     @Test
-    fun rolleImNachbarsatzIstUnsicher() {
+    fun roleInNeighbourSentenceIsUncertain() {
         val d = html("<b>Item 5.02</b> Departure", "On May 1, 2025, John Doe resigned from his position with the Company. Mr. Doe has served as Chief Financial Officer since 2019.", "<b>Item 9.01</b>")
-        assertEquals(Rolle.UNBEKANNT, AchtK.rolleLesen(d, "Example Corp"))
-        assertEquals(Rolle.UNBEKANNT, AchtK.rolleLesen("", "Example Corp"))
+        assertEquals(Rolle.UNBEKANNT, AchtK.parseRole(d, "Example Corp"))
+        assertEquals(Rolle.UNBEKANNT, AchtK.parseRole("", "Example Corp"))
     }
 
     // ------------------------------------------------------------ Takeovers
 
     @Test
-    fun fusionsvertragMitGegenseiteUndPreis() {
-        val d = AchtK.dealLesen(juniper101, "1.01", "Juniper Networks, Inc.")
+    fun mergerAgreementWithCounterpartyAndPrice() {
+        val d = AchtK.parseDeal(juniper101, "1.01", "Juniper Networks, Inc.")
         assertTrue(d.vereinbarung)
         assertFalse(d.abschluss)
         assertEquals("Hewlett Packard Enterprise Company", d.gegenseite)
@@ -205,12 +205,12 @@ class Fassung077AchtKTest {
     }
 
     @Test
-    fun angebotMitGegenseiteUndPreis() {
-        val d = AchtK.dealLesen(merus101, "1.01", "Merus N.V.")
+    fun offerWithCounterpartyAndPrice() {
+        val d = AchtK.parseDeal(merus101, "1.01", "Merus N.V.")
         assertTrue(d.vereinbarung)
         assertEquals("Genmab A/S", d.gegenseite)
         assertEquals(97.0, d.preis!!, 0.0)
-        val v = AchtK.dealLesen(merus201, "2.01", "Merus N.V.")
+        val v = AchtK.parseDeal(merus201, "2.01", "Merus N.V.")
         assertTrue(v.abschluss)
         assertFalse(v.vereinbarung)
         assertEquals("Genmab A/S", v.gegenseite)
@@ -218,8 +218,8 @@ class Fassung077AchtKTest {
     }
 
     @Test
-    fun vertragOhneKaufOderFusionIstKeinGeschaeft() {
-        val d = AchtK.dealLesen(smci101Vertrag, "1.01", "Super Micro Computer, Inc.")
+    fun contractWithoutPurchaseOrMergerIsNoDeal() {
+        val d = AchtK.parseDeal(smci101Vertrag, "1.01", "Super Micro Computer, Inc.")
         assertFalse(d.vereinbarung)
         assertFalse(d.abschluss)
         assertNull(d.gegenseite)
@@ -227,48 +227,48 @@ class Fassung077AchtKTest {
     }
 
     @Test
-    fun preisNurWennEindeutig() {
-        assertEquals(12.5, AchtK.preisLesen("each share will be converted into the right to receive \$12.50 in cash")!!, 0.0)
-        assertNull(AchtK.preisLesen("the right to receive \$12.50 in cash and one contingent value right"))
-        assertNull(AchtK.preisLesen("in exchange for \$10.00 per share or, at the holder's election, for \$11.00 per share"))
-        assertNull(AchtK.preisLesen("each share will be exchanged for 0.5 shares of Parent common stock"))
-        assertNull(AchtK.preisLesen("par value \$0.00001 per share"))
+    fun priceOnlyWhenUnambiguous() {
+        assertEquals(12.5, AchtK.parseDealPrice("each share will be converted into the right to receive \$12.50 in cash")!!, 0.0)
+        assertNull(AchtK.parseDealPrice("the right to receive \$12.50 in cash and one contingent value right"))
+        assertNull(AchtK.parseDealPrice("in exchange for \$10.00 per share or, at the holder's election, for \$11.00 per share"))
+        assertNull(AchtK.parseDealPrice("each share will be exchanged for 0.5 shares of Parent common stock"))
+        assertNull(AchtK.parseDealPrice("par value \$0.00001 per share"))
     }
 
     @Test
-    fun gegenseiteNurBeiEinerPartei() {
-        assertNull(AchtK.gegenseiteLesen("entered into an agreement with Alpha Corp, a Delaware corporation (\"Alpha\"), to lease space", "Beta Inc"))
+    fun counterpartyOnlyWithOneParty() {
+        assertNull(AchtK.parseCounterparty("entered into an agreement with Alpha Corp, a Delaware corporation (\"Alpha\"), to lease space", "Beta Inc"))
         // The issuer itself is not a counterparty
-        assertNull(AchtK.gegenseiteLesen("Beta Inc, a Delaware corporation (\"Parent\"), and Gamma Sub, Inc., a Delaware corporation (\"Merger Sub\")", "Beta Inc."))
-        assertEquals("Delta Holdings Ltd", AchtK.gegenseiteLesen("with Delta Holdings Ltd, a company organized in Bermuda (\"Buyer\"), for the sale of the unit", "Beta Inc."))
+        assertNull(AchtK.parseCounterparty("Beta Inc, a Delaware corporation (\"Parent\"), and Gamma Sub, Inc., a Delaware corporation (\"Merger Sub\")", "Beta Inc."))
+        assertEquals("Delta Holdings Ltd", AchtK.parseCounterparty("with Delta Holdings Ltd, a company organized in Bermuda (\"Buyer\"), for the sale of the unit", "Beta Inc."))
     }
 
     @Test
-    fun kandidatenZuerstVollzugDannVereinbarungNaheAnFormularen() {
-        val l = AchtK.meldungen(merusListe)
-        val k = AchtK.dealKandidaten(l, heuteMerus, emptySet(), 5)
+    fun candidatesCompletionThenAgreementNearForms() {
+        val l = AchtK.messagesOf(merusListe)
+        val k = AchtK.dealCandidates(l, heuteMerus, emptySet(), 5)
         assertEquals(listOf("0001193125-25-335951", "0001193125-25-316841", "0001193125-25-221801"), k.map { it.accession })
-        assertEquals(1, AchtK.dealKandidaten(l, heuteMerus, emptySet(), 1).size)
-        assertEquals(2, AchtK.dealKandidaten(l, heuteMerus, setOf("0001193125-25-335951"), 5).size)
+        assertEquals(1, AchtK.dealCandidates(l, heuteMerus, emptySet(), 1).size)
+        assertEquals(2, AchtK.dealCandidates(l, heuteMerus, setOf("0001193125-25-335951"), 5).size)
     }
 
     @Test
-    fun kreditvertragOhneNaheFormulareBleibtUngelesen() {
+    fun creditAgreementWithoutNearFormsStaysUnread() {
         val l = listOf(
             AchtK.Meldung("a1", "8-K", "2025-06-01", setOf("1.01", "2.03", "9.01"), "kredit.htm"),
             AchtK.Meldung("a2", "8-K", "2025-06-10", setOf("1.01", "9.01"), "vertrag.htm"),
         )
-        assertEquals(listOf("a2"), AchtK.dealKandidaten(l, LocalDate.of(2025, 7, 1), emptySet(), 5).map { it.accession })
+        assertEquals(listOf("a2"), AchtK.dealCandidates(l, LocalDate.of(2025, 7, 1), emptySet(), 5).map { it.accession })
     }
 
     @Test
-    fun vorgangAusAnkuendigungAngebotUndVollzug() {
-        val l = AchtK.meldungen(merusListe)
+    fun dealFromAnnouncementOfferAndCompletion() {
+        val l = AchtK.messagesOf(merusListe)
         val docs = mapOf(
-            "0001193125-25-221801" to AchtK.dealLesen(merus101, "1.01", "Merus N.V."),
-            "0001193125-25-316841" to AchtK.dealLesen(merus201, "2.01", "Merus N.V."),
+            "0001193125-25-221801" to AchtK.parseDeal(merus101, "1.01", "Merus N.V."),
+            "0001193125-25-316841" to AchtK.parseDeal(merus201, "2.01", "Merus N.V."),
         )
-        val v = AchtK.vorgaenge(l, docs, heuteMerus)
+        val v = AchtK.dealProceedings(l, docs, heuteMerus)
         assertEquals(listOf(VorgangsArt.ABGESCHLOSSEN, VorgangsArt.ANGEBOT, VorgangsArt.ANGEKUENDIGT), v.map { it.art })
         assertEquals(listOf("2025-12-12", "2025-10-21", "2025-09-29"), v.map { it.tag })
         assertEquals(setOf(0), v.map { it.gruppe }.toSet())
@@ -278,9 +278,9 @@ class Fassung077AchtKTest {
     }
 
     @Test
-    fun ohneGeleseneDokumenteBleibenFormulareUndEinVorgang() {
-        val l = AchtK.meldungen(merusListe)
-        val v = AchtK.vorgaenge(l, emptyMap(), heuteMerus)
+    fun formsAndOneDealRemainWithoutReadDocuments() {
+        val l = AchtK.messagesOf(merusListe)
+        val v = AchtK.dealProceedings(l, emptyMap(), heuteMerus)
         // Offer from SC TO-T and SC 14D9; the merger form of 12.11. follows the offer and announces nothing
         assertEquals(listOf(VorgangsArt.ANGEBOT), v.map { it.art })
         assertEquals("2025-10-21", v.single().tag)
@@ -288,67 +288,67 @@ class Fassung077AchtKTest {
     }
 
     @Test
-    fun getrennteGeschaefteSindGetrennteVorgaenge() {
+    fun separateBusinessesAreSeparateDeals() {
         val l = listOf(
             AchtK.Meldung("n1", "425", "2025-03-03", emptySet(), "a.htm"),
             AchtK.Meldung("n2", "425", "2025-03-20", emptySet(), "b.htm"),
             AchtK.Meldung("n3", "SC TO-T", "2025-11-01", emptySet(), "c.htm"),
         )
-        val v = AchtK.vorgaenge(l, emptyMap(), LocalDate.of(2026, 1, 1))
+        val v = AchtK.dealProceedings(l, emptyMap(), LocalDate.of(2026, 1, 1))
         assertEquals(setOf(0, 1), v.map { it.gruppe }.toSet())
         assertEquals(listOf(VorgangsArt.ANGEBOT, VorgangsArt.ANGEKUENDIGT), v.map { it.art })
         assertEquals("2025-03-03", v.last().tag)
         // Too old: 25 months before
-        assertTrue(AchtK.vorgaenge(l, emptyMap(), LocalDate.of(2027, 12, 1)).isEmpty())
+        assertTrue(AchtK.dealProceedings(l, emptyMap(), LocalDate.of(2027, 12, 1)).isEmpty())
     }
 
     // ------------------------------------------------------------ Insiders and price
 
-    private fun verkauf(p: String, d: String, wert: Double, kauf: Boolean = false, k: String = "SMCI") =
+    private fun saleOf(p: String, d: String, wert: Double, kauf: Boolean = false, k: String = "SMCI") =
         SecInsider.Geschaeft(a = "$p$d", k = k, e = "", p = p, kauf = kauf, d = d, wert = wert)
 
     @Test
-    fun insiderverkaeufeInDenSechzigTagenDavor() {
+    fun insiderSalesInSixtyDaysBefore() {
         val g = listOf(
-            verkauf("Alice Roe", "2024-10-15", 1_000_000.0),
-            verkauf("Alice Roe", "2024-10-20", 500_000.0),
-            verkauf("Bob Doe", "2024-09-20", 2_500_000.0),
-            verkauf("Carl Poe", "2024-08-01", 9_000_000.0),
-            verkauf("Dora Zoe", "2024-10-10", 700_000.0, kauf = true),
-            verkauf("Emil Joe", "2024-10-12", 800_000.0, k = "AAPL"),
-            verkauf("Fred Moe", "2024-11-05", 600_000.0),
+            saleOf("Alice Roe", "2024-10-15", 1_000_000.0),
+            saleOf("Alice Roe", "2024-10-20", 500_000.0),
+            saleOf("Bob Doe", "2024-09-20", 2_500_000.0),
+            saleOf("Carl Poe", "2024-08-01", 9_000_000.0),
+            saleOf("Dora Zoe", "2024-10-10", 700_000.0, kauf = true),
+            saleOf("Emil Joe", "2024-10-12", 800_000.0, k = "AAPL"),
+            saleOf("Fred Moe", "2024-11-05", 600_000.0),
         )
-        val d = AchtK.insiderDavor(g, "SMCI", "2024-10-30")!!
+        val d = AchtK.insiderActivityBefore(g, "SMCI", "2024-10-30")!!
         assertEquals(2, d.verkaeufer)
         assertEquals(4_000_000.0, d.summe, 0.0)
-        assertNull(AchtK.insiderDavor(g, "SMCI", "2023-01-10"))
-        assertNull(AchtK.insiderDavor(emptyList(), "SMCI", "2024-10-30"))
+        assertNull(AchtK.insiderActivityBefore(g, "SMCI", "2023-01-10"))
+        assertNull(AchtK.insiderActivityBefore(emptyList(), "SMCI", "2024-10-30"))
     }
 
-    private fun kerzen(vararg schluss: Double): List<Candle> {
+    private fun candlesFor(vararg schluss: Double): List<Candle> {
         val start = LocalDate.of(2025, 9, 22).toEpochDay()
         return schluss.mapIndexed { i, c -> Candle((start + i) * 86_400_000L + 48_600_000L, c, c, c, c) }
     }
 
     @Test
-    fun kursreaktionAmMeldetagUndNachFuenfHandelstagen() {
+    fun priceReactionOnFilingDayAndAfterFiveDays() {
         // 22.9. to 4.10.: filing on 29.9. (index 7), close before 100, five trading days later index 12
-        val k = kerzen(100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 110.0, 112.0, 113.0, 111.0, 114.0, 115.0)
-        val r = AchtK.reaktion(k, "2025-09-29")!!
+        val k = candlesFor(100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 110.0, 112.0, 113.0, 111.0, 114.0, 115.0)
+        val r = AchtK.marketReaction(k, "2025-09-29")!!
         assertEquals(10.0, r.tag0, 1e-9)
         assertEquals(15.0, r.tag5!!, 1e-9)
     }
 
     @Test
-    fun kursreaktionOhneGenugKurseOderVortag() {
-        val k = kerzen(100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 110.0, 112.0)
-        val r = AchtK.reaktion(k, "2025-09-29")!!
+    fun priceReactionWithoutEnoughPricesOrPreviousDay() {
+        val k = candlesFor(100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 110.0, 112.0)
+        val r = AchtK.marketReaction(k, "2025-09-29")!!
         assertEquals(10.0, r.tag0, 1e-9)
         assertNull(r.tag5)
         // First price has no previous day, date after the prices
-        assertNull(AchtK.reaktion(k, "2025-09-22"))
-        assertNull(AchtK.reaktion(k, "2025-12-01"))
-        assertNull(AchtK.reaktion(emptyList(), "2025-09-29"))
-        assertNotNull(AchtK.reaktion(k, "2025-09-28"))
+        assertNull(AchtK.marketReaction(k, "2025-09-22"))
+        assertNull(AchtK.marketReaction(k, "2025-12-01"))
+        assertNull(AchtK.marketReaction(emptyList(), "2025-09-29"))
+        assertNotNull(AchtK.marketReaction(k, "2025-09-28"))
     }
 }

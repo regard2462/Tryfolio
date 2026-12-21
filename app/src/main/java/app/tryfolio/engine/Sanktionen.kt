@@ -20,7 +20,7 @@ object Sanktionen {
     class OsStand(val abgerufen: Long, val laender: Map<String, Int>)
 
     // statistics.json: {"targets": {"countries": [{"code": "ru", "count": 23434, "label": "Russia"}, ...]}}
-    fun osLesen(text: String, jetzt: Long): OsStand? = runCatching {
+    fun parseSanctions(text: String, jetzt: Long): OsStand? = runCatching {
         val liste = Laenderrisiken.json.parseToJsonElement(text).jsonObject["targets"]?.jsonObject?.get("countries") as? JsonArray ?: return null
         val aus = HashMap<String, Int>()
         for (e in liste) {
@@ -37,7 +37,7 @@ object Sanktionen {
     // eu: country (alpha-2) -> regimes; us: country (alpha-2) -> program names according to OFAC; stand: JJJJ-MM-TT
     class Liste(val stand: String, val eu: Map<String, List<Regime>>, val us: Map<String, List<String>>)
 
-    fun listeLesen(text: String): Liste? = runCatching {
+    fun parseSanctionList(text: String): Liste? = runCatching {
         val w = Laenderrisiken.json.parseToJsonElement(text).jsonObject
         val eu = w["eu"]!!.jsonObject.mapValues { (_, v) ->
             v.jsonArray.map { r ->

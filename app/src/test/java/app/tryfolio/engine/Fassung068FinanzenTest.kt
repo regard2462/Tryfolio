@@ -9,67 +9,67 @@ import org.junit.Test
 class Fassung068FinanzenTest {
 
     @Test
-    fun periodeAusDatum() {
-        assertEquals("Q3 2026", FinanzTabelle.periode("2026-09-30"))
-        assertEquals("Q1 2025", FinanzTabelle.periode("2025-01-31"))
-        assertEquals("Q2 2025", FinanzTabelle.periode("2025-06-30"))
-        assertEquals("Q4 2025", FinanzTabelle.periode("2025-12-31"))
+    fun periodFromDate() {
+        assertEquals("Q3 2026", FinanzTabelle.periodLabel("2026-09-30"))
+        assertEquals("Q1 2025", FinanzTabelle.periodLabel("2025-01-31"))
+        assertEquals("Q2 2025", FinanzTabelle.periodLabel("2025-06-30"))
+        assertEquals("Q4 2025", FinanzTabelle.periodLabel("2025-12-31"))
     }
 
     @Test
-    fun periodeAusLaengeremText() {
-        assertEquals("Q4 2024", FinanzTabelle.periode("bis 2024-12-31"))
+    fun periodFromLongerText() {
+        assertEquals("Q4 2024", FinanzTabelle.periodLabel("bis 2024-12-31"))
     }
 
     @Test
-    fun periodeAusQuartalsschreibweise() {
-        assertEquals("Q3 2026", FinanzTabelle.periode("3Q2026"))
+    fun periodFromQuarterNotation() {
+        assertEquals("Q3 2026", FinanzTabelle.periodLabel("3Q2026"))
     }
 
     @Test
-    fun periodeJahrUndSonstiges() {
-        assertEquals("2025", FinanzTabelle.periode("2025"))
-        assertEquals("Hallo", FinanzTabelle.periode("  Hallo  "))
+    fun periodYearAndOther() {
+        assertEquals("2025", FinanzTabelle.periodLabel("2025"))
+        assertEquals("Hallo", FinanzTabelle.periodLabel("  Hallo  "))
     }
 
     @Test
-    fun periodeMonatDreizehnBleibtUnveraendert() {
-        assertEquals("2026-13-30", FinanzTabelle.periode("2026-13-30"))
+    fun periodMonthThirteenStaysUnchanged() {
+        assertEquals("2026-13-30", FinanzTabelle.periodLabel("2026-13-30"))
     }
 
     @Test
-    fun spaltenPassenGenau() {
-        assertTrue(FinanzTabelle.spaltenPassen(listOf(100, 50, 50), 16, 232))
+    fun columnsFitExactly() {
+        assertTrue(FinanzTabelle.columnsFit(listOf(100, 50, 50), 16, 232))
     }
 
     @Test
-    fun spaltenPassenNicht() {
-        assertFalse(FinanzTabelle.spaltenPassen(listOf(100, 50, 50), 16, 231))
+    fun columnsDoNotFit() {
+        assertFalse(FinanzTabelle.columnsFit(listOf(100, 50, 50), 16, 231))
     }
 
     @Test
-    fun spaltenPassenLeereListe() {
-        assertTrue(FinanzTabelle.spaltenPassen(emptyList(), 16, 0))
+    fun columnsFitEmptyList() {
+        assertTrue(FinanzTabelle.columnsFit(emptyList(), 16, 0))
     }
 
     @Test
-    fun rasterZweiSpalten() {
-        assertEquals(2, FinanzTabelle.rasterSpalten(100, 16, 216))
+    fun gridTwoColumns() {
+        assertEquals(2, FinanzTabelle.gridColumnCount(100, 16, 216))
     }
 
     @Test
-    fun rasterEineSpalte() {
-        assertEquals(1, FinanzTabelle.rasterSpalten(100, 16, 215))
+    fun gridOneColumn() {
+        assertEquals(1, FinanzTabelle.gridColumnCount(100, 16, 215))
     }
 
     @Test
-    fun rasterZuSchmalErgibtEins() {
-        assertEquals(1, FinanzTabelle.rasterSpalten(100, 16, 50))
+    fun gridTooNarrowGivesOne() {
+        assertEquals(1, FinanzTabelle.gridColumnCount(100, 16, 50))
     }
 
     @Test
-    fun rasterMaxDrei() {
-        assertEquals(3, FinanzTabelle.rasterSpalten(100, 16, 332, max = 3))
-        assertEquals(2, FinanzTabelle.rasterSpalten(100, 16, 332))
+    fun gridAtMostThree() {
+        assertEquals(3, FinanzTabelle.gridColumnCount(100, 16, 332, max = 3))
+        assertEquals(2, FinanzTabelle.gridColumnCount(100, 16, 332))
     }
 }

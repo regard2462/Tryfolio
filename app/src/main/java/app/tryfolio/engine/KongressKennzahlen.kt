@@ -18,7 +18,7 @@ object KongressKennzahlen {
     data class Verzug(val median: Int?, val spaet: Double?, val anzahl: Int, val geschaefte90: Int, val volumen90: Double)
 
     // Days from the trade to the filing; null if a value is missing, never negative.
-    fun tage(datum: Long, gemeldet: Long): Int? =
+    fun daysOf(datum: Long, gemeldet: Long): Int? =
         if (datum <= 0 || gemeldet <= 0) null else Math.floorDiv(gemeldet - datum, TAG).toInt().coerceAtLeast(0)
 
     // Middle of the sorted values; with an even number the mean of the two middle ones, rounded to whole days.
@@ -29,8 +29,8 @@ object KongressKennzahlen {
         return if (n % 2 == 1) s[n / 2] else Math.round((s[n / 2 - 1] + s[n / 2]) / 2.0).toInt()
     }
 
-    fun verzug(l: List<Eintrag>, jetzt: Long): Verzug {
-        val t = l.mapNotNull { tage(it.datum, it.gemeldet) }
+    fun disclosureDelay(l: List<Eintrag>, jetzt: Long): Verzug {
+        val t = l.mapNotNull { daysOf(it.datum, it.gemeldet) }
         val ab = jetzt - FENSTER_TAGE * TAG
         val neu = l.filter { it.datum >= ab && it.datum <= jetzt }
         return Verzug(
@@ -65,10 +65,10 @@ object KongressKennzahlen {
     )
 
     // Family: SP spouse, JT joint, DC dependent child according to the filing; empty means self.
-    fun familie(inhaber: String): Boolean = inhaber.trim().uppercase() in setOf("SP", "JT", "DC")
+    fun indicatorFamily(inhaber: String): Boolean = inhaber.trim().uppercase() in setOf("SP", "JT", "DC")
 
     // Trades of the last tage days (by trading day). sektor delivers the name for a symbol or null.
-    fun fluss(handel: List<KongressAuswertung.Handel>, jetzt: Long, sektor: (String) -> String?, tage: Int = FENSTER_TAGE): Fluss {
+    fun flowOf(handel: List<KongressAuswertung.Handel>, jetzt: Long, sektor: (String) -> String?, tage: Int = FENSTER_TAGE): Fluss {
         val ab = jetzt - tage * TAG
         val im = handel.filter { it.datum in ab..jetzt }
         val nach = LinkedHashMap<String, Seite>()
@@ -79,7 +79,7 @@ object KongressKennzahlen {
         var familie = Seite()
         for (h in im) {
             if (h.gruppe == 'S') senat = senat.plus(h.kauf, h.betrag) else haus = haus.plus(h.kauf, h.betrag)
-            if (familie(h.inhaber)) familie = familie.plus(h.kauf, h.betrag) else eigene = eigene.plus(h.kauf, h.betrag)
+            if (indicatorFamily(h.inhaber)) familie = familie.plus(h.kauf, h.betrag) else eigene = eigene.plus(h.kauf, h.betrag)
             val s = sektor(h.symbol)
             if (s == null) ohne++ else nach[s] = (nach[s] ?: Seite()).plus(h.kauf, h.betrag)
         }

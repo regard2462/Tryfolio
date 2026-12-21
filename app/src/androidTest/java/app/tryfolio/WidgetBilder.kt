@@ -39,9 +39,9 @@ class WidgetBilder {
     private val neu = InstrumentationRegistry.getArguments().getString("neu") == "1"
     private val ordner = File(app.getExternalFilesDir(null), "anleitung/$sprache").apply { mkdirs() }
 
-    private fun warte(ms: Long) = Thread.sleep(ms)
+    private fun sleepMillis(ms: Long) = Thread.sleep(ms)
 
-    private fun notiz(text: String) {
+    private fun noteOf(text: String) {
         println(text)
         runCatching { File(ordner, "widgets.txt").appendText(text + "\n") }
     }
@@ -66,33 +66,33 @@ class WidgetBilder {
 
         // Start the app once, so that prices and portfolio value are there
         app.startActivity(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
-        warte(20_000)
+        sleepMillis(20_000)
 
         val m = AppWidgetManager.getInstance(app)
-        notiz("Anheften moeglich: ${m.isRequestPinAppWidgetSupported}")
+        noteOf("Anheften moeglich: ${m.isRequestPinAppWidgetSupported}")
         val knopf = Pattern.compile("(?i)(add( to home screen)?|hinzuf.*|zum startbildschirm.*)")
         val klassen = if (neu) listOf(GlobusWidget::class.java) else if (news != null) listOf(NewsWidget::class.java) else listOf(DepotWidget::class.java, MoverWidget::class.java, HeatmapWidget::class.java, StimmungWidget::class.java)
         for (klasse in klassen) {
-            geraet.pressHome(); warte(3000)
+            geraet.pressHome(); sleepMillis(3000)
             val ok = m.requestPinAppWidget(ComponentName(app, klasse), null, null)
-            notiz("Anheften ${klasse.simpleName}: $ok")
+            noteOf("Anheften ${klasse.simpleName}: $ok")
             if (geraet.wait(Until.hasObject(By.text(knopf)), 15_000) == true) {
                 geraet.findObject(By.text(knopf))?.click()
-                notiz("bestaetigt ${klasse.simpleName}")
-            } else notiz("kein Dialog fuer ${klasse.simpleName}")
-            warte(4000)
+                noteOf("bestaetigt ${klasse.simpleName}")
+            } else noteOf("kein Dialog fuer ${klasse.simpleName}")
+            sleepMillis(4000)
         }
 
-        if (news != null) for (wid in m.getAppWidgetIds(ComponentName(app, NewsWidget::class.java))) Widgets.newsArtSetzen(app, wid, news)
+        if (news != null) for (wid in m.getAppWidgetIds(ComponentName(app, NewsWidget::class.java))) Widgets.setWidgetNewsKind(app, wid, news)
         // Load and draw data for the now existing widgets; the heatmap needs the batch fetch
         repeat(3) {
-            runCatching { runBlocking { state.widgetsAuffrischen() } }.onFailure { notiz("Auffrischen: $it") }
-            Widgets.zeichnen(app)
-            warte(15_000)
+            runCatching { runBlocking { state.refreshWidgets() } }.onFailure { noteOf("Auffrischen: $it") }
+            Widgets.drawAll(app)
+            sleepMillis(15_000)
         }
-        notiz("Widgetarten: ${Widgets.arten()}")
-        geraet.pressHome(); warte(5000)
+        noteOf("Widgetarten: ${Widgets.kindsOf()}")
+        geraet.pressHome(); sleepMillis(5000)
         geraet.takeScreenshot(File(ordner, if (neu) "neu.png" else if (news != null) "news-$news.png" else "widgets.png"))
-        notiz("Foto widgets")
+        noteOf("Foto widgets")
     }
 }

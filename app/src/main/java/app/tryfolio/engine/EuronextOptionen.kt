@@ -26,11 +26,11 @@ object EuronextOptionen {
     private val SONDER = Regex("weekly|mini|european|cash|daily", RegexOption.IGNORE_CASE)
 
     // Search query for the ISIN
-    fun suchUrl(isin: String): String = "https://live.euronext.com/en/instrumentSearch/searchJSON?q=" + isin.filter { it.isLetterOrDigit() }
+    fun urlForSearch(isin: String): String = "https://live.euronext.com/en/instrumentSearch/searchJSON?q=" + isin.filter { it.isLetterOrDigit() }
 
     // Class of the standard stock options from the search response; null if Euronext has none or the
     // response is unreadable. Weekly, mini, European and cash series do not count as long as there is a normal one.
-    fun klasse(antwort: String): Klasse? {
+    fun classFor(antwort: String): Klasse? {
         val liste = runCatching { json.parseToJsonElement(antwort).jsonArray }.getOrNull() ?: return null
         val treffer = liste.mapNotNull { e ->
             val o = e as? JsonObject ?: return@mapNotNull null
@@ -44,9 +44,9 @@ object EuronextOptionen {
     }
 
     // Address of the price tables and form fields: per expiry one field md[] in the format 01-MM-JJJJ.
-    fun tabellenUrl(k: Klasse): String = "https://live.euronext.com/en/ajax/submitOptionsForm/stock-options/${k.symbol}/${k.boerse}"
+    fun tableUrl(k: Klasse): String = "https://live.euronext.com/en/ajax/submitOptionsForm/stock-options/${k.symbol}/${k.boerse}"
 
-    fun formular(jahr: Int, monat: Int, anzahl: Int = FAELLIGKEITEN): List<Pair<String, String>> {
+    fun formOf(jahr: Int, monat: Int, anzahl: Int = FAELLIGKEITEN): List<Pair<String, String>> {
         val felder = ArrayList<Pair<String, String>>()
         var j = jahr
         var m = monat
@@ -69,18 +69,18 @@ object EuronextOptionen {
 
     // Volume of the day (column Day Vol) of all calls and all puts across all delivered expiries as a
     // pair (calls, puts); null if the response contains no table of this kind.
-    fun summen(html: String): Pair<Long, Long>? {
+    fun callPutTotals(html: String): Pair<Long, Long>? {
         var calls = 0L
         var puts = 0L
         var gefunden = false
-        for (t in TABELLE.findAllSparsam(html)) {
+        for (t in TABELLE.findAllSparingly(html)) {
             val art = t.groupValues[1]
             val koerper = t.groupValues[2]
-            val spalte = KOPF.findAllSparsam(koerper).map { text(it.groupValues[1]) }.toList().indexOf("Day Vol")
+            val spalte = KOPF.findAllSparingly(koerper).map { text(it.groupValues[1]) }.toList().indexOf("Day Vol")
             if (spalte < 0) continue
             gefunden = true
             var summe = 0L
-            for (z in ZEILE.findAllSparsam(koerper)) {
+            for (z in ZEILE.findAllSparingly(koerper)) {
                 val zellen = ZELLE.findAll(z.groupValues[1]).map { text(it.groupValues[1]) }.toList()
                 if (spalte >= zellen.size) continue
                 summe += (zellen[spalte].replace(",", "").toDoubleOrNull() ?: 0.0).toLong()

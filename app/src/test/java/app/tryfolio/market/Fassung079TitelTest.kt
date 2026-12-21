@@ -8,24 +8,24 @@ import org.junit.Test
 
 // 0.79 rule check part 7: no em dash in news titles, texts without semicolon and without false alarm.
 class Fassung079TitelTest {
-    @Test fun geviertstrichWirdMittelpunkt() {
-        assertEquals("ATYM Aktienkurs und Chart  LSE:ATYM", Rss.titelBereinigen("ATYM Aktienkurs und Chart — LSE:ATYM"))
-        assertEquals("–", Rss.titelBereinigen("—"))
-        assertEquals("Kurs 5–7", Rss.titelBereinigen("Kurs 5—7"))
+    @Test fun emDashBecomesMiddleDot() {
+        assertEquals("ATYM Aktienkurs und Chart  LSE:ATYM", Rss.cleanFeedTitle("ATYM Aktienkurs und Chart — LSE:ATYM"))
+        assertEquals("–", Rss.cleanFeedTitle("—"))
+        assertEquals("Kurs 5–7", Rss.cleanFeedTitle("Kurs 5—7"))
     }
 
-    @Test fun anleitungOhneIntroUndPillen() {
+    @Test fun guideWithoutIntroAndPills() {
         for (s in listOf(De, En)) {
             assertEquals("", s.guideAllesText)
-            assertFalse(s.guideFunktionen(true, true).joinToString { it.second }.contains("Pillen"))
-            for ((_, t) in s.guideFunktionen(true, true)) assertFalse(t, t.contains(';'))
+            assertFalse(s.guideFeatures(true, true).joinToString { it.second }.contains("Pillen"))
+            for ((_, t) in s.guideFeatures(true, true)) assertFalse(t, t.contains(';'))
         }
     }
 
-    @Test fun begriffeEinheitlich() {
+    @Test fun termsAreConsistent() {
         assertEquals("Median", De.vbMedian)
         assertEquals("Median", En.vbMedian)
-        assertFalse(De.nyBilanz("30", 8, 9, 2, 1968).contains("Fehlalarm"))
-        assertFalse(En.nyBilanz("30", 8, 9, 2, 1968).contains("false alarm"))
+        assertFalse(De.nyRecord("30", 8, 9, 2, 1968).contains("Fehlalarm"))
+        assertFalse(En.nyRecord("30", 8, 9, 2, 1968).contains("false alarm"))
     }
 }

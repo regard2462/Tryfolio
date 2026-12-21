@@ -79,12 +79,12 @@ object DepotDurchschau085 {
         val quellen: MutableList<QuelleAnteil> = ArrayList(),
     )
 
-    private fun normalName(s: String): String =
+    private fun normalizedHoldingName(s: String): String =
         s.uppercase()
             .replace(Regex("\\b(INC|CORP|CORPORATION|LTD|LIMITED|PLC|AG|SE|NV|SA|CO|HOLDINGS?|GROUP|CLASS [A-Z]|CL [A-Z])\\b"), "")
             .replace(Regex("[^A-Z0-9]"), "")
 
-    fun berechnen(
+    fun calculate(
         positionen: List<ValuedPosition>,
         etfBestaende: Map<String, List<NportBestand.Position>>,
         stammNachSymbol: Map<String, Stamm> = emptyMap(),
@@ -109,25 +109,25 @@ object DepotDurchschau085 {
         // Key: the app's symbol where known (direct position and ETF constituent thus get the same one), otherwise an
         // already recorded ISIN or the same name, finally ISIN or name itself
         val isinZuSchluessel = HashMap<String, String>()
-        fun keyFuer(isin: String, symbol: String?, name: String): String {
+        fun keyFor(isin: String, symbol: String?, name: String): String {
             if (!symbol.isNullOrBlank()) return "SYM:${symbol.uppercase()}"
             val cleanIsin = isin.trim().uppercase()
-            if (EtfAnbieterBestand.istIsin(cleanIsin)) isinZuSchluessel[cleanIsin]?.let { return it }
-            val norm = normalName(name)
+            if (EtfAnbieterBestand.looksLikeIsin(cleanIsin)) isinZuSchluessel[cleanIsin]?.let { return it }
+            val norm = normalizedHoldingName(name)
             if (norm.length >= 4) nameZuSchluessel[norm]?.let { return it }
-            if (EtfAnbieterBestand.istIsin(cleanIsin)) return "ISIN:$cleanIsin"
+            if (EtfAnbieterBestand.looksLikeIsin(cleanIsin)) return "ISIN:$cleanIsin"
             return "NAME:${norm.ifBlank { name.uppercase() }}"
         }
 
-        fun registriere(key: String, name: String, isin: String, symbol: String?): Sammler {
+        fun registerHolding(key: String, name: String, isin: String, symbol: String?): Sammler {
             val s = sammler.getOrPut(key) { Sammler(key, name, isin, symbol) }
             if (s.symbol == null && !symbol.isNullOrBlank()) s.symbol = symbol
-            if (s.isin.isBlank() && EtfAnbieterBestand.istIsin(isin)) s.isin = isin
+            if (s.isin.isBlank() && EtfAnbieterBestand.looksLikeIsin(isin)) s.isin = isin
             if (s.name.length < name.length && name.length <= 45) s.name = name
-            val norm = normalName(name)
+            val norm = normalizedHoldingName(name)
             if (norm.length >= 4) nameZuSchluessel.putIfAbsent(norm, key)
             val sauber = isin.trim().uppercase()
-            if (EtfAnbieterBestand.istIsin(sauber)) isinZuSchluessel.putIfAbsent(sauber, key)
+            if (EtfAnbieterBestand.looksLikeIsin(sauber)) isinZuSchluessel.putIfAbsent(sauber, key)
             return s
         }
 
@@ -136,7 +136,7 @@ object DepotDurchschau085 {
         var aufgeloestEur = 0.0
         val nichtAufgeloest = ArrayList<String>()
 
-        fun istEtf(vp: ValuedPosition): Boolean =
+        fun isEtf(vp: ValuedPosition): Boolean =
             vp.position.artOderNull == AssetType.ETF ||
                 Symbols.typeOf(vp.position.symbol) == AssetType.ETF ||
                 etfBestaende.containsKey(vp.position.symbol)
@@ -145,12 +145,12 @@ object DepotDurchschau085 {
         // so that ISIN/name mappings are available for later ETF overlaps.
         for (vp in aktiv) {
             val sym = vp.position.symbol
-            if (istEtf(vp)) continue
+            if (isEtf(vp)) continue
             val st = stammNachSymbol[sym]
-            val isin = st?.isin?.takeIf { EtfAnbieterBestand.istIsin(it) } ?: isinNachSymbol[sym].orEmpty()
+            val isin = st?.isin?.takeIf { EtfAnbieterBestand.looksLikeIsin(it) } ?: isinNachSymbol[sym].orEmpty()
             val name = st?.name?.ifBlank { null } ?: vp.position.name
-            val key = keyFuer(isin, sym, name)
-            val s = registriere(key, name, isin, sym)
+            val key = keyFor(isin, sym, name)
+            val s = registerHolding(key, name, isin, sym)
             s.direktEur += vp.value
             val anteilPct = vp.value / gesamt * 100.0
             s.quellen += QuelleAnteil(sym, name, direkt = true, anteilDepotPct = anteilPct, betragEur = vp.value)
@@ -162,7 +162,7 @@ object DepotDurchschau085 {
         // 2. Resolve ETFs (if full holdings are available), otherwise count as a whole
         for (vp in aktiv) {
             val sym = vp.position.symbol
-            if (!istEtf(vp)) continue
+            if (!isEtf(vp)) continue
             etfGesamt++
             val bestand = etfBestaende[sym].orEmpty().filter { it.anteil.isFinite() && it.anteil > 0.0 }
             val sumGewicht = bestand.sumOf { it.anteil }
@@ -178,13 +178,13 @@ object DepotDurchschau085 {
                     val w = h.anteil * normFaktor / 100.0
                     val teilEur = vp.value * w
                     if (teilEur <= 0.0) continue
-                    val isin = NportBestand.isinDer(h).trim().uppercase()
+                    val isin = NportBestand.isinOfPosition(h).trim().uppercase()
                     // Symbol via the ISIN, the known share class or the name; country and industry are there too
-                    val symbol = stammNachIsin[isin]?.symbol ?: NportBestand.gattungsKuerzel(isin) ?: namenNachSymbol[h.name]
+                    val symbol = stammNachIsin[isin]?.symbol ?: NportBestand.shareClassSuffix(isin) ?: namenNachSymbol[h.name]
                     val st = stammNachIsin[isin] ?: symbol?.let { stammNachSymbol[it] }
                     val displayName = st?.name?.ifBlank { null } ?: h.name.trim()
-                    val key = keyFuer(isin, symbol, displayName)
-                    val s = registriere(key, displayName, isin, symbol)
+                    val key = keyFor(isin, symbol, displayName)
+                    val s = registerHolding(key, displayName, isin, symbol)
                     s.etfEur += teilEur
                     s.quellen += QuelleAnteil(sym, vp.position.name, direkt = false, anteilDepotPct = teilEur / gesamt * 100.0, betragEur = teilEur)
                     st?.land?.takeIf { it.isNotBlank() }?.let {
@@ -212,8 +212,8 @@ object DepotDurchschau085 {
             } else {
                 nichtAufgeloest += vp.position.name
                 val st = stammNachSymbol[sym]
-                val key = keyFuer(st?.isin.orEmpty(), sym, vp.position.name)
-                val s = registriere(key, vp.position.name, st?.isin.orEmpty(), sym)
+                val key = keyFor(st?.isin.orEmpty(), sym, vp.position.name)
+                val s = registerHolding(key, vp.position.name, st?.isin.orEmpty(), sym)
                 s.art = Art.ETF_GANZ
                 s.direktEur += vp.value
                 s.quellen += QuelleAnteil(sym, vp.position.name, direkt = true, anteilDepotPct = vp.value / gesamt * 100.0, betragEur = vp.value)
@@ -252,7 +252,7 @@ object DepotDurchschau085 {
             ?: einzeln.firstOrNull { it.gesamtPct >= 15.0 && (etfAufgeloest > 0 || einzeln.size >= 3) }
 
         // Shares of the whole portfolio, the rest without assignment appears as "Sonstige" (otherwise the rows would be scaled up to 100 %)
-        fun gruppen(summen: Map<String, Double>): List<GruppeAnteil> {
+        fun groupsOf(summen: Map<String, Double>): List<GruppeAnteil> {
             val zugeordnet = summen.values.sum()
             val genannt = summen.entries
                 .map { GruppeAnteil(it.key, it.value / gesamt * 100.0) }
@@ -261,8 +261,8 @@ object DepotDurchschau085 {
             val rest = (gesamt - zugeordnet) / gesamt * 100.0
             return if (rest >= 0.2) genannt + GruppeAnteil("", rest, istSonstige = true) else genannt
         }
-        val laender = gruppen(laenderSum)
-        val branchen = gruppen(branchenSum)
+        val laender = groupsOf(laenderSum)
+        val branchen = groupsOf(branchenSum)
 
         val abdeckung = (aufgeloestEur / gesamt * 100.0).coerceIn(0.0, 100.0)
 

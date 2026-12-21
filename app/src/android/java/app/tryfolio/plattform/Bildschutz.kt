@@ -27,7 +27,7 @@ private var schutzZaehler = 0
 // While active: no screenshots and screen recordings, blacked out in the app overview.
 // No effect on Windows and Linux.
 @Composable
-fun Bildschutz(aktiv: Boolean) {
+fun ScreenshotProtection(aktiv: Boolean) {
     val act = LocalContext.current.activity() ?: return
     DisposableEffect(aktiv, act) {
         if (aktiv) {
@@ -46,7 +46,7 @@ fun Bildschutz(aktiv: Boolean) {
 // While active, the app overview shows no image of the app, so that account balances are not readable there. Screenshots
 // remain possible. From Android 13.
 @Composable
-fun VorschauSchutz(aktiv: Boolean) {
+fun PreviewProtection(aktiv: Boolean) {
     val act = LocalContext.current.activity() ?: return
     DisposableEffect(aktiv) {
         if (Build.VERSION.SDK_INT >= 33) act.setRecentsScreenshotEnabled(!aktiv)

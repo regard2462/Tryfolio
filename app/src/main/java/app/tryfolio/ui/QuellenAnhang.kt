@@ -37,7 +37,7 @@ const val BLS_PFLICHTSATZ = "BLS.gov cannot vouch for the data or analyses deriv
 // terms require attribution. Duplicate names appear once.
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun QuellenAnhang(quellen: List<QuelleLink>, modifier: Modifier = Modifier, rand: androidx.compose.ui.unit.Dp = 20.dp) {
+fun SourcesAppendix(quellen: List<QuelleLink>, modifier: Modifier = Modifier, rand: androidx.compose.ui.unit.Dp = 20.dp) {
     val liste = quellen.distinctBy { it.name }
     if (liste.isEmpty()) return
     var offen by rememberSaveable { mutableStateOf(false) }
@@ -50,7 +50,7 @@ fun QuellenAnhang(quellen: List<QuelleLink>, modifier: Modifier = Modifier, rand
         ) {
             Text(S.quellenAnhang, style = MaterialTheme.typography.labelSmall, color = grau)
             Spacer(Modifier.width(6.dp))
-            AufklappPfeil(offen, color = grau)
+            ExpandArrow(offen, color = grau)
         }
         if (offen) {
             FlowRow(
@@ -65,7 +65,7 @@ fun QuellenAnhang(quellen: List<QuelleLink>, modifier: Modifier = Modifier, rand
                         style = MaterialTheme.typography.labelSmall,
                         color = grau,
                         textDecoration = if (url != null) TextDecoration.Underline else null,
-                        modifier = if (url != null) Modifier.textKlick(0.dp, role = Role.Button) { links.openUri(url) } else Modifier,
+                        modifier = if (url != null) Modifier.textClick(0.dp, role = Role.Button) { links.openUri(url) } else Modifier,
                     )
                 }
             }

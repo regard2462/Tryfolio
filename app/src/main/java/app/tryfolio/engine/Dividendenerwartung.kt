@@ -12,11 +12,11 @@ object Dividendenerwartung {
     data class Zahlung(val key: String, val name: String, val exTag: Long, val zahltag: Long, val brutto: Double, val netto: Double)
 
     // freibetragRest null: without German tax (someone else's portfolio), net equals gross.
-    fun zahlungen(
+    fun expectedPayments(
         erwartet: List<PortfolioTools.ExpectedDividend>,
         freibetragRest: Double?,
         verlusttopf: Double = 0.0,
-        teilfrei: (PortfolioTools.ExpectedDividend) -> Double = { Trading.teilfreistellung(it.key, it.name) },
+        teilfrei: (PortfolioTools.ExpectedDividend) -> Double = { Trading.partialExemption(it.key, it.name) },
     ): List<Zahlung> {
         var frei = (freibetragRest ?: 0.0).coerceAtLeast(0.0)
         var topf = verlusttopf.coerceAtLeast(0.0)
@@ -36,9 +36,9 @@ object Dividendenerwartung {
     // With the tax state of the account: tax allowance (Freistellungsauftrag, at most the one for couples) minus what was used
     // in the current year, loss pot for other income.
     // Countries other than Germany: each payment in turn uses up the loss pot and allowance of the country (Steuerland).
-    fun fuerKonto(
+    fun forAccount(
         erwartet: List<PortfolioTools.ExpectedDividend>, steuer: TaxState, freibetrag: Double, now: Long,
-        regel: Steuerland.Regel = Steuerland.aktiv(),
+        regel: Steuerland.Regel = Steuerland.activeOnes(),
     ): List<Zahlung> {
         if (!regel.istDe) {
             var st = Tax.forYear(steuer, now, regel)
@@ -50,6 +50,6 @@ object Dividendenerwartung {
         }
         val jahr = Tax.forYear(steuer, now, regel)
         val rest = (min(freibetrag, Tax.MAX_ALLOWANCE_JOINT) - jahr.allowanceUsed).coerceAtLeast(0.0)
-        return zahlungen(erwartet, rest, jahr.lossPotGeneral)
+        return expectedPayments(erwartet, rest, jahr.lossPotGeneral)
     }
 }

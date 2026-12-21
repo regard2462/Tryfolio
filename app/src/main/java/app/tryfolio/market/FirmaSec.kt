@@ -11,18 +11,18 @@ internal object FirmaSec {
     class Gesperrt : Exception()
 
     // Header with the app's identifier (contact only at the SEC)
-    fun kopf(kennung: String, accept: String = "application/json") = mapOf("User-Agent" to kennung, "Accept" to accept)
+    fun headerOf(kennung: String, accept: String = "application/json") = mapOf("User-Agent" to kennung, "Accept" to accept)
 
-    suspend fun anfrage(url: String, kennung: String, max: Int = 3_000_000, accept: String = "application/json"): MarketApi.Antwort {
-        if (AbrufAblage.gesperrt("q:sec")) throw Gesperrt()
+    suspend fun buildRequest(url: String, kennung: String, max: Int = 3_000_000, accept: String = "application/json"): MarketApi.Antwort {
+        if (AbrufAblage.isBlocked("q:sec")) throw Gesperrt()
         delay(200)
-        return api.anfrage(url, kopf(kennung, accept), max = max)
+        return api.buildRequest(url, headerOf(kennung, accept), max = max)
     }
 
     // Answer as a stream, for instance for the main document of an annual report; null on a network error or error status
-    suspend fun <T> strom(url: String, kennung: String, lesen: (java.io.InputStream) -> T): T? {
-        if (AbrufAblage.gesperrt("q:sec")) throw Gesperrt()
+    suspend fun <T> streamOf(url: String, kennung: String, lesen: (java.io.InputStream) -> T): T? {
+        if (AbrufAblage.isBlocked("q:sec")) throw Gesperrt()
         delay(200)
-        return api.strom(url, kopf(kennung, "text/html, */*"), lesen)
+        return api.streamOf(url, headerOf(kennung, "text/html, */*"), lesen)
     }
 }

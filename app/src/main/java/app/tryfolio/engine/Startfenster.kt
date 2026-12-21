@@ -25,15 +25,15 @@ object SparplanRegel {
     )
 
     // Month per candle (year times 12 plus month).
-    fun monate(kerzen: List<Candle>): IntArray = IntArray(kerzen.size) { i -> StrategieLabor.monatJahr(kerzen[i].t).let { it.second * 12 + it.first } }
+    fun monthsOf(kerzen: List<Candle>): IntArray = IntArray(kerzen.size) { i -> StrategieLabor.monthAndYear(kerzen[i].t).let { it.second * 12 + it.first } }
 
     // On the first trading day of the period and of every further month the instalment flows into the cash account. If the
     // state from the previous day's close counts as invested, all cash is bought at the open (the instalment, after a
     // pause also the accumulated instalments); otherwise the holding is sold at the open and the instalments accumulate.
     // Costs as in the strategy test: spread per side and fee per order. Always invested gives plain saving.
-    fun simulieren(
+    fun simulate(
         d: StrategieLabor.Daten, ziel: BooleanArray, von: Int, bis: Int, kosten: StrategieLabor.Kosten,
-        rate: Double = RATE, leicht: Boolean = false, monate: IntArray = monate(d.kerzen),
+        rate: Double = RATE, leicht: Boolean = false, monate: IntArray = monthsOf(d.kerzen),
     ): Ergebnis? {
         if (von < 0 || bis > d.schluss.size || bis - von < 2 || rate <= 0) return null
         val raten = ArrayList<Pair<Long, Double>>()
@@ -58,7 +58,7 @@ object SparplanRegel {
                 raten += d.kerzen[i].t to rate
             }
             val soll = if (i == 0) ziel[0] else ziel[i - 1]
-            val p = d.eroeffnung(i)
+            val p = d.openingPrice(i)
             if (soll) {
                 val geld = bar - kosten.gebuehr
                 val kurs = Pricing.ask(p, kosten.spreadBps)
@@ -90,16 +90,16 @@ object SparplanRegel {
     }
 
     // Rule and plain saving over the same period. The exit is always that of the rule.
-    fun vergleichen(
+    fun compareWith(
         kerzen: List<Candle>, ab: Int, kosten: StrategieLabor.Kosten, regel: StrategieLabor.Regel, rate: Double = RATE, taktik: Taktik.Reihen? = null,
     ): Pair<Ergebnis, Ergebnis>? {
         val n = kerzen.size
         // With a tactic the signal security forms the signal; a fallback security counts as cash here
         val d = taktik?.daten(n) ?: StrategieLabor.Daten(kerzen)
         if (ab < 0 || n - ab < 20) return null
-        val m = monate(kerzen)
-        val r = simulieren(d, StrategieLabor.ziel(d, regel), ab, n, kosten, rate, monate = m) ?: return null
-        val s = simulieren(d, BooleanArray(n) { true }, ab, n, kosten, rate, monate = m) ?: return null
+        val m = monthsOf(kerzen)
+        val r = simulate(d, StrategieLabor.targetOf(d, regel), ab, n, kosten, rate, monate = m) ?: return null
+        val s = simulate(d, BooleanArray(n) { true }, ab, n, kosten, rate, monate = m) ?: return null
         return r to s
     }
 }
@@ -118,9 +118,9 @@ object Startfenster {
     // Smallest value, quartiles, median and largest value.
     class Spanne(val min: Double, val q1: Double, val median: Double, val q3: Double, val max: Double)
 
-    fun spanne(werte: List<Double>): Spanne {
+    fun spreadOf(werte: List<Double>): Spanne {
         val s = werte.toDoubleArray().also { it.sort() }
-        return Spanne(s.first(), Zufallspfade.quantil(s, 0.25), Zufallspfade.quantil(s, 0.5), Zufallspfade.quantil(s, 0.75), s.last())
+        return Spanne(s.first(), Zufallspfade.quantileOfSorted(s, 0.25), Zufallspfade.quantileOfSorted(s, 0.5), Zufallspfade.quantileOfSorted(s, 0.75), s.last())
     }
 
     // vorn: starts at which the rule had more value at the end than buy and hold. Return per year and
@@ -139,7 +139,7 @@ object Startfenster {
     // series is shorter than twice that, from the second candle). A window reaches to the first candle that lies
     // jahre years after the start; starts whose window goes beyond the end of the series are dropped. The exit
     // only applies to the lump-sum investment. Holding periods with fewer than MIN_FENSTER starts are missing from the result.
-    fun rechnen(
+    fun calculateIt(
         kerzen: List<Candle>, kosten: StrategieLabor.Kosten, regel: StrategieLabor.Regel,
         ausstieg: StrategieLabor.Ausstieg = StrategieLabor.REGELAUSSTIEG, sparplan: Boolean = false,
         dauern: List<Int> = DAUERN, abbruch: () -> Unit = {}, taktik: Taktik.Reihen? = null,
@@ -149,9 +149,9 @@ object Startfenster {
         // Like the main calculation: with a tactic the signal security and fallback security count (on common days), per window
         // cut via von and bis. In the savings plan the fallback security counts as cash.
         val d = taktik?.daten(n) ?: StrategieLabor.Daten(kerzen)
-        val ziel = StrategieLabor.ziel(d, regel)
+        val ziel = StrategieLabor.targetOf(d, regel)
         val immer = BooleanArray(n) { true }
-        val monate = SparplanRegel.monate(kerzen)
+        val monate = SparplanRegel.monthsOf(kerzen)
         val erster = if (n >= 2 * StrategieLabor.EINSCHWINGEN) StrategieLabor.EINSCHWINGEN else 1
         val starts = (erster until n).filter { monate[it] != monate[it - 1] }
         val letzte = kerzen.last().t
@@ -170,16 +170,16 @@ object Startfenster {
                 while (ende < n && kerzen[ende].t < bisZeit) ende++
                 val bis = minOf(ende + 1, n)
                 if (sparplan) {
-                    val r = SparplanRegel.simulieren(d, ziel, von, bis, kosten, leicht = true, monate = monate) ?: continue
-                    val h = SparplanRegel.simulieren(d, immer, von, bis, kosten, leicht = true, monate = monate) ?: continue
+                    val r = SparplanRegel.simulate(d, ziel, von, bis, kosten, leicht = true, monate = monate) ?: continue
+                    val h = SparplanRegel.simulate(d, immer, von, bis, kosten, leicht = true, monate = monate) ?: continue
                     rr += r.zins ?: continue
                     hr += h.zins ?: run { rr.removeAt(rr.size - 1); continue }
                     rd += r.maxRueckgang
                     hd += h.maxRueckgang
                     if (r.endwert > h.endwert) vorn++
                 } else {
-                    val r = StrategieLabor.simulieren(d, ziel, von, bis, kosten, leicht = true, ausstieg = ausstieg) ?: continue
-                    val h = StrategieLabor.simulieren(d, immer, von, bis, kosten, leicht = true) ?: continue
+                    val r = StrategieLabor.simulate(d, ziel, von, bis, kosten, leicht = true, ausstieg = ausstieg) ?: continue
+                    val h = StrategieLabor.simulate(d, immer, von, bis, kosten, leicht = true) ?: continue
                     rr += r.renditeJahr ?: continue
                     hr += h.renditeJahr ?: run { rr.removeAt(rr.size - 1); continue }
                     rd += r.maxRueckgang
@@ -187,7 +187,7 @@ object Startfenster {
                     if (r.endwert > h.endwert) vorn++
                 }
             }
-            if (rr.size < MIN_FENSTER) null else Dauer(jahre, rr.size, vorn, spanne(rr), spanne(hr), spanne(rd), spanne(hd))
+            if (rr.size < MIN_FENSTER) null else Dauer(jahre, rr.size, vorn, spreadOf(rr), spreadOf(hr), spreadOf(rd), spreadOf(hd))
         }
     }
 }

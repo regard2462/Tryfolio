@@ -13,19 +13,19 @@ import androidx.compose.ui.platform.LocalContext
 // app's download folder, because the general folder there needs a storage permission.
 // meldung receives true as soon as the download is running, false if it could not start.
 @Composable
-fun rememberHerunterladen(meldung: (Boolean) -> Unit): (url: String, dateiname: String) -> Unit {
+fun rememberDownloader(meldung: (Boolean) -> Unit): (url: String, dateiname: String) -> Unit {
     val context = LocalContext.current.applicationContext
-    return { url, name -> meldung(herunterladen(context, url, name)) }
+    return { url, name -> meldung(downloadFile(context, url, name)) }
 }
 
-private fun herunterladen(context: Context, url: String, name: String): Boolean = runCatching {
+private fun downloadFile(context: Context, url: String, name: String): Boolean = runCatching {
     val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
     val r = DownloadManager.Request(Uri.parse(url))
         .setTitle(name)
         .setMimeType(if (name.endsWith(".pdf", true)) "application/pdf" else "application/octet-stream")
         .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
         // Generic browser identifier as with the logos, no information about the user
-        .addRequestHeader("User-Agent", app.tryfolio.market.Browserkennung.kennungFuerAdresse(url, app.tryfolio.market.Browserkennung.android()) ?: return@runCatching false)
+        .addRequestHeader("User-Agent", app.tryfolio.market.Browserkennung.userAgentForUrl(url, app.tryfolio.market.Browserkennung.android()) ?: return@runCatching false)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) r.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name)
     else r.setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, name)
     dm.enqueue(r)

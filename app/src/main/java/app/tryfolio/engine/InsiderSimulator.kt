@@ -79,30 +79,30 @@ object InsiderSimulator {
     }
 
     // First index with day > tag (day number); anzahl if there is none.
-    private fun nachTag(k: KongressAuswertung.Kurse, tag: Long): Int {
+    private fun indexAfterDay(k: KongressAuswertung.Kurse, tag: Long): Int {
         var lo = 0
         var hi = k.anzahl
-        while (lo < hi) { val m = (lo + hi) ushr 1; if (k.tagBei(m) > tag) hi = m else lo = m + 1 }
+        while (lo < hi) { val m = (lo + hi) ushr 1; if (k.dayAt(m) > tag) hi = m else lo = m + 1 }
         return lo
     }
 
     // First index with day >= tag (day number); anzahl if there is none.
-    private fun abTag(k: KongressAuswertung.Kurse, tag: Int): Int {
+    private fun fromDay(k: KongressAuswertung.Kurse, tag: Int): Int {
         var lo = 0
         var hi = k.anzahl
-        while (lo < hi) { val m = (lo + hi) ushr 1; if (k.tagBei(m) >= tag) hi = m else lo = m + 1 }
+        while (lo < hi) { val m = (lo + hi) ushr 1; if (k.dayAt(m) >= tag) hi = m else lo = m + 1 }
         return lo
     }
 
     // Return after costs per buy and sell (k as a fraction): the entry costs k, the exit costs k of the proceeds.
-    internal fun nachKosten(r: Double, k: Double): Double = (1 + r) * (1 - k) / (1 + k) - 1
+    internal fun afterCosts(r: Double, k: Double): Double = (1 + r) * (1 - k) / (1 + k) - 1
 
     private class Ergebnis(val c: Cl, val r: Double, val i: Double, val pfad: DoubleArray, val ip: DoubleArray)
 
     // Result in the form of the shipped backtest, so that „Wirkt das?“ shows both the same way. null without evaluated
     // clusters. kurse returns the closing prices of a stock (null or empty: without prices), index those of the S&P 500. stand and
     // beginn: last and first day of the filings (JJJJ-MM-TT). Costs apply only to the stocks, not to the index.
-    fun rechnen(
+    fun calculateIt(
         cluster: List<Cl>, kurse: (String) -> KongressAuswertung.Kurse?, index: KongressAuswertung.Kurse?, r: Regeln, stand: String, beginn: String,
     ): WirktDas.Cluster? {
         index ?: return null
@@ -115,15 +115,15 @@ object InsiderSimulator {
         for (c in cluster) {
             val kk = kurse(c.symbol)
             if (kk == null || kk.leer) { ohne++; continue }
-            val i = nachTag(kk, nr(c.tag))
+            val i = indexAfterDay(kk, nr(c.tag))
             if (i + h >= kk.anzahl) { offen++; continue }
-            val e = kk.wertBei(i).toDouble()
-            val j = abTag(index, kk.tagBei(i))
+            val e = kk.valueAt(i).toDouble()
+            val j = fromDay(index, kk.dayAt(i))
             if (j + h >= index.anzahl) { offen++; continue }
-            val ie = index.wertBei(j).toDouble()
+            val ie = index.valueAt(j).toDouble()
             erg += Ergebnis(
-                c, nachKosten(kk.wertBei(i + h) / e - 1, k), index.wertBei(j + h) / ie - 1,
-                DoubleArray(h + 1) { s -> nachKosten(kk.wertBei(i + s) / e - 1, k) }, DoubleArray(h + 1) { s -> index.wertBei(j + s) / ie - 1 },
+                c, afterCosts(kk.valueAt(i + h) / e - 1, k), index.valueAt(j + h) / ie - 1,
+                DoubleArray(h + 1) { s -> afterCosts(kk.valueAt(i + s) / e - 1, k) }, DoubleArray(h + 1) { s -> index.valueAt(j + s) / ie - 1 },
             )
         }
         if (erg.isEmpty()) return null

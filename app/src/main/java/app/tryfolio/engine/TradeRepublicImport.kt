@@ -64,7 +64,7 @@ object TradeRepublicImport {
         val neuRechnen: ((Account) -> Ergebnis)? = null,
     )
 
-    fun erkennen(text: String): Boolean {
+    fun recognize(text: String): Boolean {
         val kopf = text.trimStart('\uFEFF').lineSequence().firstOrNull().orEmpty().lowercase()
         return "datetime" in kopf && "category" in kopf && "asset_class" in kopf && "shares" in kopf && "amount" in kopf
     }
@@ -97,12 +97,12 @@ object TradeRepublicImport {
         return zeilen
     }
 
-    private fun zeit(s: String, datum: String): Long =
+    private fun timeOf(s: String, datum: String): Long =
         runCatching { java.time.Instant.parse(s).toEpochMilli() }.getOrNull()
             ?: runCatching { java.time.LocalDate.parse(datum).toEpochDay() * 86_400_000L + 12 * 3_600_000L }.getOrDefault(0L)
 
     // Oldest first.
-    fun lesen(text: String): List<Zeile> {
+    fun readFrom(text: String): List<Zeile> {
         val alle = csv(text)
         if (alle.isEmpty()) return emptyList()
         val kopf = alle[0].map { it.trim().lowercase() }
@@ -112,38 +112,38 @@ object TradeRepublicImport {
         val iPreis = idx("price"); val iBetrag = idx("amount"); val iGeb = idx("fee"); val iSteuer = idx("tax")
         val iText = idx("description"); val iId = idx("transaction_id")
         fun List<String>.f(i: Int) = if (i in indices) this[i].trim() else ""
-        fun zahl(s: String) = s.replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }
+        fun numberFrom(s: String) = s.replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }
         return alle.drop(1).mapIndexed { n, r ->
             Zeile(
-                zeit = zeit(r.f(iZeit), r.f(iDatum)), kategorie = r.f(iKat).uppercase(), typ = r.f(iTyp).uppercase(),
+                zeit = timeOf(r.f(iZeit), r.f(iDatum)), kategorie = r.f(iKat).uppercase(), typ = r.f(iTyp).uppercase(),
                 klasse = r.f(iKlasse).uppercase(), name = r.f(iName), symbol = r.f(iSym),
-                stueck = zahl(r.f(iStueck)), preis = zahl(r.f(iPreis)), betrag = zahl(r.f(iBetrag)) ?: 0.0,
-                gebuehr = zahl(r.f(iGeb)) ?: 0.0, steuer = zahl(r.f(iSteuer)) ?: 0.0, text = r.f(iText),
+                stueck = numberFrom(r.f(iStueck)), preis = numberFrom(r.f(iPreis)), betrag = numberFrom(r.f(iBetrag)) ?: 0.0,
+                gebuehr = numberFrom(r.f(iGeb)) ?: 0.0, steuer = numberFrom(r.f(iSteuer)) ?: 0.0, text = r.f(iText),
                 id = r.f(iId).ifBlank { "z$n" },
             )
         }.sortedBy { it.zeit }
     }
 
     // „ETH“ stays, „XF000ETH0019“ becomes „ETH“, „XF00MELANIA2“ becomes „MELANIA“.
-    fun kryptoKuerzel(symbol: String): String =
+    fun cryptoTicker(symbol: String): String =
         Regex("^XF0*([A-Z]+)\\d*$").matchEntire(symbol.uppercase())?.groupValues?.get(1) ?: symbol.uppercase()
 
     // ISIN of stocks and funds, ticker of crypto.
-    fun zuzuordnen(zeilen: List<Zeile>): Map<String, String> =
+    fun needsMapping(zeilen: List<Zeile>): Map<String, String> =
         zeilen.filter { it.symbol.isNotBlank() && (it.klasse == "STOCK" || it.klasse == "FUND" || it.klasse == "CRYPTO") }
-            .associate { (if (it.klasse == "CRYPTO") kryptoKuerzel(it.symbol) else it.symbol) to it.klasse }
+            .associate { (if (it.klasse == "CRYPTO") cryptoTicker(it.symbol) else it.symbol) to it.klasse }
 
     // Preview for the portfolio konto: the result of the whole file and, if rows of the file are already in the portfolio
     // as transactions, the portfolio with only the new rows (ergaenzung).
-    fun vorschau(zeilen: List<Zeile>, kuerzel: Map<String, String>, depot: Account, jetzt: Long, quelle: String = "Trade Republic", praefix: String = "tr"): Ergebnis {
-        val voll = konto(zeilen, kuerzel, depot, jetzt, quelle, praefix)
+    fun previewOf(zeilen: List<Zeile>, kuerzel: Map<String, String>, depot: Account, jetzt: Long, quelle: String = "Trade Republic", praefix: String = "tr"): Ergebnis {
+        val voll = accountOf(zeilen, kuerzel, depot, jetzt, quelle, praefix)
         val ids = depot.transactions.mapTo(HashSet()) { it.id }
-        fun bekannt(z: Zeile) = "$praefix-${z.id}" in ids || "$praefix-${z.id}-g" in ids
-        val schon = zeilen.count { bekannt(it) }
-        val ergaenzung = if (schon == 0) null else konto(zeilen.filterNot { bekannt(it) }, kuerzel, depot, jetzt, quelle, praefix, vorhanden = depot).konto
+        fun knownFor(z: Zeile) = "$praefix-${z.id}" in ids || "$praefix-${z.id}-g" in ids
+        val schon = zeilen.count { knownFor(it) }
+        val ergaenzung = if (schon == 0) null else accountOf(zeilen.filterNot { knownFor(it) }, kuerzel, depot, jetzt, quelle, praefix, vorhanden = depot).konto
         // Largest number of transactions that can arise: the replaced or the merged portfolio
         val groesste = maxOf(voll.konto.transactions.size, ergaenzung?.transactions?.size ?: (depot.transactions.size + voll.konto.transactions.size))
-        return voll.copy(neuRechnen = { d -> vorschau(zeilen, kuerzel, d, System.currentTimeMillis(), quelle, praefix) }, bekannt = schon, ergaenzung = ergaenzung, ueberGrenze = (groesste - Trading.MAX_BUCHUNGEN).coerceAtLeast(0))
+        return voll.copy(neuRechnen = { d -> previewOf(zeilen, kuerzel, d, System.currentTimeMillis(), quelle, praefix) }, bekannt = schon, ergaenzung = ergaenzung, ueberGrenze = (groesste - Trading.MAX_BUCHUNGEN).coerceAtLeast(0))
     }
 
     // Tax pots from the adopted operations: gains and losses of the sales (FIFO, after fees and
@@ -151,7 +151,7 @@ object TradeRepublicImport {
     // only against stock gains, everything else into the general pot). The tax allowance is not known from the file
     // and remains untouched. The withheld taxes of the current year come from the transactions themselves.
     // ereignisse: ((time, amount, kind), crypto gain within one year or null)
-    internal fun steuertoepfe(ereignisse: List<Pair<Triple<Long, Double, AssetType?>, Double?>>, tx: List<Transaction>, jetzt: Long): TaxState {
+    internal fun taxPots(ereignisse: List<Pair<Triple<Long, Double, AssetType?>, Double?>>, tx: List<Transaction>, jetzt: Long): TaxState {
         var st = TaxState(year = Tax.yearOf(ereignisse.firstOrNull()?.first?.first ?: jetzt))
         for ((e, privat) in ereignisse) {
             val (ts, betrag, art) = e
@@ -174,7 +174,7 @@ object TradeRepublicImport {
     // behalten: watchlist, alarms and saved items of the current portfolio.
     // vorhanden: the portfolio the rows are added to; then the result is the finished merged portfolio (holdings,
     // balance and transactions of the portfolio plus the rows).
-    fun konto(zeilen: List<Zeile>, kuerzel: Map<String, String>, behalten: Account, jetzt: Long, quelle: String = "Trade Republic", praefix: String = "tr", vorhanden: Account? = null): Ergebnis {
+    fun accountOf(zeilen: List<Zeile>, kuerzel: Map<String, String>, behalten: Account, jetzt: Long, quelle: String = "Trade Republic", praefix: String = "tr", vorhanden: Account? = null): Ergebnis {
         val via = "IMPORT_" + praefix.uppercase()
         data class Bestand(var stueck: Double = 0.0, var kosten: Double = 0.0, var name: String = "", var symbol: String = "", var seit: Long = 0L, val lots: MutableList<Lot> = ArrayList())
         val bestand = LinkedHashMap<String, Bestand>()
@@ -188,15 +188,15 @@ object TradeRepublicImport {
 
         fun appSymbol(z: Zeile): String {
             if (z.symbol.isBlank()) return ""
-            val k = if (z.klasse == "CRYPTO") kryptoKuerzel(z.symbol) else z.symbol
+            val k = if (z.klasse == "CRYPTO") cryptoTicker(z.symbol) else z.symbol
             return kuerzel[k] ?: (OHNE_KURS + z.symbol)
         }
-        fun schluessel(z: Zeile) = z.symbol.ifBlank { z.name }
+        fun keyOf(z: Zeile) = z.symbol.ifBlank { z.name }
 
         // Holdings of the portfolio as the starting point, so that sales are calculated against the real cost basis.
         val vorBestand = HashSet<String>()
         if (vorhanden != null) {
-            val schluesselJeSymbol = zeilen.filter { it.symbol.isNotBlank() }.associate { appSymbol(it) to schluessel(it) }
+            val schluesselJeSymbol = zeilen.filter { it.symbol.isNotBlank() }.associate { appSymbol(it) to keyOf(it) }
             for (p in vorhanden.positions) {
                 if (p.derivative != null) continue
                 val k = schluesselJeSymbol[p.key] ?: continue
@@ -208,7 +208,7 @@ object TradeRepublicImport {
         // Events for the tax pots: time, amount after fees, kind of pot, partial exemption; crypto separately.
         class Ereignis(val ts: Long, val betrag: Double, val art: AssetType?, val quote: Double, val privat: Double? = null)
         val ereignisse = ArrayList<Ereignis>()
-        fun artVon(z: Zeile): AssetType? {
+        fun kindOf(z: Zeile): AssetType? {
             if (z.klasse == "DERIVATIVE") return null
             if (z.klasse == "CRYPTO") return AssetType.CRYPTO
             if (z.klasse == "FUND") return AssetType.ETF
@@ -217,21 +217,21 @@ object TradeRepublicImport {
         }
         val tauschTeile = HashMap<String, List<Lot>>()
 
-        fun kauf(z: Zeile, stueck: Double, preis: Double, betrag: Double, tag: String, eigene: List<Lot>? = null) {
-            val b = bestand.getOrPut(schluessel(z)) { Bestand() }
+        fun purchaseOf(z: Zeile, stueck: Double, preis: Double, betrag: Double, tag: String, eigene: List<Lot>? = null) {
+            val b = bestand.getOrPut(keyOf(z)) { Bestand() }
             if (b.stueck <= 1e-12) { b.seit = z.zeit; b.lots.clear() }
             b.stueck += stueck; b.kosten += stueck * preis; b.name = z.name.ifBlank { b.name }; b.symbol = appSymbol(z)
             if (eigene != null) b.lots += eigene else b.lots += Lot(stueck, preis, z.zeit, -z.gebuehr)
             b.lots.sortBy { it.ts }
             tx += Transaction(
                 id = "$praefix-" + z.id, ts = z.zeit, type = TxType.BUY, title = z.name, amount = betrag, qty = stueck, price = preis,
-                symbol = b.symbol, key = schluessel(z), fee = -z.gebuehr, tag = tag, via = via,
+                symbol = b.symbol, key = keyOf(z), fee = -z.gebuehr, tag = tag, via = via,
             )
         }
 
         // zumEinstand: transfer and exchange, the units leave at the cost basis of the oldest lots without gain or loss.
-        fun verkauf(z: Zeile, stueck: Double, preis0: Double, betrag: Double, typ: TxType, tag: String, zumEinstand: Boolean = false) {
-            val b = bestand.getOrPut(schluessel(z)) { Bestand(name = z.name, symbol = appSymbol(z), seit = z.zeit) }
+        fun saleOf(z: Zeile, stueck: Double, preis0: Double, betrag: Double, typ: TxType, tag: String, zumEinstand: Boolean = false) {
+            val b = bestand.getOrPut(keyOf(z)) { Bestand(name = z.name, symbol = appSymbol(z), seit = z.zeit) }
             // If the buy is missing in the file, the missing part counts as booked in at the sale price.
             if (stueck > b.stueck + 1e-9) {
                 ohneKauf += z.name.ifBlank { z.symbol }
@@ -241,7 +241,7 @@ object TradeRepublicImport {
                 b.lots.sortBy { it.ts }
             }
             // Sale by FIFO: the units bought first leave first (important for tax)
-            val ab = Posten.abgang(b.lots, stueck)
+            val ab = Posten.lotRemoval(b.lots, stueck)
             val preis = if (zumEinstand) (if (stueck > 0) ab.kosten / stueck else 0.0) else preis0
             b.stueck -= stueck; b.kosten -= ab.kosten
             b.lots.clear(); b.lots += ab.rest
@@ -250,22 +250,22 @@ object TradeRepublicImport {
             val ergebnis = stueck * preis - ab.kosten
             tx += Transaction(
                 id = "$praefix-" + z.id, ts = z.zeit, type = typ, title = z.name.ifBlank { b.name }, amount = betrag + z.steuer, qty = stueck, price = preis,
-                symbol = b.symbol.ifBlank { appSymbol(z) }, key = schluessel(z), tax = -z.steuer, realized = ergebnis,
+                symbol = b.symbol.ifBlank { appSymbol(z) }, key = keyOf(z), tax = -z.steuer, realized = ergebnis,
                 fee = -z.gebuehr, tag = tag, via = via, closedAt = if (typ == TxType.SELL) 0L else z.zeit,
             )
             if (tag == "SELL") {
-                val art = artVon(z)
+                val art = kindOf(z)
                 if (art == AssetType.CRYPTO) {
-                    val kurz = ab.teile.filter { !Trading.ueberEinJahr(it.ts, z.zeit) }
+                    val kurz = ab.teile.filter { !Trading.isOverOneYear(it.ts, z.zeit) }
                     ereignisse += Ereignis(z.zeit, 0.0, art, 0.0, kurz.sumOf { it.qty * (preis - it.price) - it.fee } + z.gebuehr * (if (stueck > 0) kurz.sumOf { it.qty } / stueck else 0.0))
                 } else {
-                    val quote = if (art == AssetType.ETF) Trading.teilfreistellung(b.symbol, z.name, art) else 0.0
+                    val quote = if (art == AssetType.ETF) Trading.partialExemption(b.symbol, z.name, art) else 0.0
                     ereignisse += Ereignis(z.zeit, ergebnis - ab.gebuehren + z.gebuehr, art, quote)
                 }
             }
         }
 
-        fun gebuehr(z: Zeile) {
+        fun feeEntry(z: Zeile) {
             if (z.gebuehr == 0.0) return
             tx += Transaction(id = "$praefix-" + z.id + "-g", ts = z.zeit, type = TxType.FEE, title = z.name.ifBlank { z.typ }, amount = z.gebuehr, tag = "FEE", note = z.symbol, via = via)
         }
@@ -286,27 +286,27 @@ object TradeRepublicImport {
             val s = if (ertrag) 0.0 else z.stueck ?: 0.0
             when {
                 // Also savings plan and Saveback.
-                s > 0 && z.preis != null && z.betrag < 0 -> { kauf(z, s, z.preis, z.betrag, "BUY"); gebuehr(z) }
-                s < 0 && z.preis != null && z.betrag >= 0 -> { verkauf(z, -s, z.preis, z.betrag, TxType.SELL, "SELL"); gebuehr(z) }
+                s > 0 && z.preis != null && z.betrag < 0 -> { purchaseOf(z, s, z.preis, z.betrag, "BUY"); feeEntry(z) }
+                s < 0 && z.preis != null && z.betrag >= 0 -> { saleOf(z, -s, z.preis, z.betrag, TxType.SELL, "SELL"); feeEntry(z) }
                 // Exercise or maturity of a derivative: units out, the money follows with TILG.
                 z.typ == "WARRANT_EXERCISE" && s < 0 -> {
-                    verkauf(z, -s, 0.0, 0.0, TxType.EXPIRY, "EXPIRY_WORTHLESS")
-                    ausuebung[schluessel(z)] = tx.lastIndex
+                    saleOf(z, -s, 0.0, 0.0, TxType.EXPIRY, "EXPIRY_WORTHLESS")
+                    ausuebung[keyOf(z)] = tx.lastIndex
                 }
                 z.typ == "TILG" -> {
-                    val i = ausuebung.remove(schluessel(z))
+                    val i = ausuebung.remove(keyOf(z))
                     if (i != null) {
                         val alt = tx[i]
                         val preis = if (alt.qty > 0) z.betrag / alt.qty else 0.0
                         tx[i] = alt.copy(amount = alt.amount + z.betrag + z.steuer, price = preis, realized = alt.realized + z.betrag, tag = if (z.betrag > 0) "EXPIRY" else alt.tag)
                     } else tx += Transaction(id = "$praefix-" + z.id, ts = z.zeit, type = TxType.EXPIRY, title = z.name, amount = z.betrag + z.steuer,
-                        symbol = appSymbol(z), key = schluessel(z), tag = "EXPIRY", via = via, tax = -z.steuer)
-                    gebuehr(z)
+                        symbol = appSymbol(z), key = keyOf(z), tag = "EXPIRY", via = via, tax = -z.steuer)
+                    feeEntry(z)
                 }
                 z.typ == "EXCHANGE" && s != 0.0 -> {
                     val gruppe = tausch[z.zeit / 86_400_000L].orEmpty()
                     if (s < 0) {
-                        verkauf(z, -s, 0.0, 0.0, TxType.SELL, "EXCHANGE_OUT", zumEinstand = true)
+                        saleOf(z, -s, 0.0, 0.0, TxType.SELL, "EXCHANGE_OUT", zumEinstand = true)
                     } else {
                         // Cost basis of the outgoing units of the same group, distributed over the incoming ones.
                         val ab = gruppe.filter { (it.stueck ?: 0.0) < 0 }
@@ -317,18 +317,18 @@ object TradeRepublicImport {
                         val teile = ab.flatMap { tauschTeile[it.id].orEmpty() }
                         val abMenge = teile.sumOf { it.qty }
                         val lots = if (abMenge > 0 && zu > 0) teile.map { Lot(it.qty * s / abMenge, it.price * abMenge / zu, it.ts, it.fee * s / zu) } else null
-                        kauf(z, s, preis, 0.0, "EXCHANGE_IN", lots)
+                        purchaseOf(z, s, preis, 0.0, "EXCHANGE_IN", lots)
                     }
                 }
                 // Delivery with cost price (Portfolio Performance, Parqet, template): units without money movement at the stated price.
-                z.typ == "EINLIEFERUNG" && s > 0 -> { kauf(z, s, z.preis ?: 0.0, 0.0, "CORPORATE"); gebuehr(z) }
+                z.typ == "EINLIEFERUNG" && s > 0 -> { purchaseOf(z, s, z.preis ?: 0.0, 0.0, "CORPORATE"); feeEntry(z) }
                 // Transfer to another portfolio: units leave at cost basis, without gain or loss.
                 z.typ == "TRANSFER_OUT" && s < 0 -> {
-                    verkauf(z, -s, 0.0, 0.0, TxType.SELL, "TRANSFER_OUT", zumEinstand = true)
+                    saleOf(z, -s, 0.0, 0.0, TxType.SELL, "TRANSFER_OUT", zumEinstand = true)
                 }
                 // Other corporate actions such as split or bonus shares: units without money.
-                s > 0 -> kauf(z, s, if (z.betrag < 0) -z.betrag / s else 0.0, z.betrag, "CORPORATE")
-                s < 0 -> verkauf(z, -s, if (z.betrag > 0) z.betrag / -s else 0.0, z.betrag, TxType.SELL, "CORPORATE")
+                s > 0 -> purchaseOf(z, s, if (z.betrag < 0) -z.betrag / s else 0.0, z.betrag, "CORPORATE")
+                s < 0 -> saleOf(z, -s, if (z.betrag > 0) z.betrag / -s else 0.0, z.betrag, TxType.SELL, "CORPORATE")
                 else -> {
                     val typ = when {
                         "DIVIDEND" in z.typ || "DISTRIBUTION" in z.typ || z.kategorie == "DIVIDEND" -> TxType.DIVIDEND
@@ -346,21 +346,21 @@ object TradeRepublicImport {
                     val wirkung = z.betrag + z.steuer
                     if (typ != null && (wirkung != 0.0 || typ == TxType.TAX && z.steuer != 0.0)) {
                         if (typ == TxType.DIVIDEND || typ == TxType.INTEREST) {
-                            val art = if (typ == TxType.DIVIDEND) artVon(z) else null
-                            val quote = if (art == AssetType.ETF) Trading.teilfreistellung(appSymbol(z), z.name, art) else 0.0
+                            val art = if (typ == TxType.DIVIDEND) kindOf(z) else null
+                            val quote = if (art == AssetType.ETF) Trading.partialExemption(appSymbol(z), z.name, art) else 0.0
                             if (z.betrag > 0 && art != AssetType.CRYPTO) ereignisse += Ereignis(z.zeit, z.betrag, null, quote)
                         }
                         if (typ == TxType.DEPOSIT) eingezahlt += z.betrag
                         if (typ == TxType.WITHDRAWAL) ausgezahlt += -z.betrag
                         tx += Transaction(
                             id = "$praefix-" + z.id, ts = z.zeit, type = typ, title = z.name.ifBlank { z.typ }, amount = wirkung,
-                            symbol = if (typ == TxType.DIVIDEND) appSymbol(z) else "", key = if (typ == TxType.DIVIDEND) schluessel(z) else "",
+                            symbol = if (typ == TxType.DIVIDEND) appSymbol(z) else "", key = if (typ == TxType.DIVIDEND) keyOf(z) else "",
                             tax = -z.steuer, qty = if (typ == TxType.DIVIDEND) (z.stueck ?: 0.0) else 0.0,
                             tag = when (typ) { TxType.DEPOSIT -> "DEPOSIT"; TxType.WITHDRAWAL -> "WITHDRAWAL"; TxType.INTEREST -> "INTEREST"; TxType.DIVIDEND -> "DIVIDEND"; TxType.FEE -> "FEE"; else -> "" },
                             via = via,
                         )
                     }
-                    gebuehr(z)
+                    feeEntry(z)
                 }
             }
         }
@@ -385,7 +385,7 @@ object TradeRepublicImport {
             cash = Math.round(cash * 100) / 100.0, deposited = eingezahlt, withdrawn = ausgezahlt, positions = positionen,
             transactions = buchungen.sortedBy { it.ts }, createdAt = zeilen.firstOrNull()?.zeit ?: jetzt,
             lastMaintainDay = jetzt / 86_400_000L, lastInterestDay = jetzt / 86_400_000L,
-            tax = steuertoepfe(ereignisse.sortedBy { it.ts }.map { Triple(it.ts, it.betrag * (1.0 - it.quote), it.art) to it.privat }, tx, jetzt),
+            tax = taxPots(ereignisse.sortedBy { it.ts }.map { Triple(it.ts, it.betrag * (1.0 - it.quote), it.art) to it.privat }, tx, jetzt),
             ersteListe = behalten.ersteListe, ersteListeName = behalten.ersteListeName, ersteListeGewichte = behalten.ersteListeGewichte, ersteListeHebel = behalten.ersteListeHebel, ersteListeId = behalten.ersteListeId, weitereListen = behalten.weitereListen, watchMeta = behalten.watchMeta, alerts = behalten.alerts,
         )
         val ergebnis = Ergebnis(konto, quelle, ohneKurs, ohneKauf, zeilen.size, zeilen.minOfOrNull { it.zeit } ?: 0L, zeilen.maxOfOrNull { it.zeit } ?: 0L)
@@ -409,7 +409,7 @@ object TradeRepublicImport {
             withdrawn = vorhanden.withdrawn + ausgezahlt, positions = pos,
             transactions = (vorhanden.transactions + buchungen).sortedBy { it.ts },
             createdAt = listOf(vorhanden.createdAt, konto.createdAt).filter { it > 0 }.minOrNull() ?: 0L,
-            tax = Zusammenfuehren.steuer(vorhanden.tax, konto.tax),
+            tax = Zusammenfuehren.taxOf(vorhanden.tax, konto.tax),
         )
         return ergebnis.copy(konto = gesamt)
     }

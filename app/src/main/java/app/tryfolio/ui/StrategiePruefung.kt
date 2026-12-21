@@ -25,16 +25,16 @@ import kotlinx.coroutines.withContext
 // Strategy test 0.78: probability of overfitting, test of the best of many variants and minimum run length.
 
 private class Schluessel(val k: List<Candle>, val ab: Int, val kosten: StrategieLabor.Kosten, val familie: StrategieLabor.Familie) {
-    fun gleich(o: Schluessel) = k === o.k && ab == o.ab && kosten == o.kosten && familie == o.familie
+    fun isSameAs(o: Schluessel) = k === o.k && ab == o.ab && kosten == o.kosten && familie == o.familie
 }
 
 // Most recently computed checks, so that swiping between families does not recompute. Used only in the UI thread.
 private val pruefSpeicher = ArrayList<Pair<Schluessel, Ueberanpassung.Pruefung?>>()
 
-private fun gespeichert(s: Schluessel): Pair<Schluessel, Ueberanpassung.Pruefung?>? = pruefSpeicher.firstOrNull { it.first.gleich(s) }
+private fun storedValue(s: Schluessel): Pair<Schluessel, Ueberanpassung.Pruefung?>? = pruefSpeicher.firstOrNull { it.first.isSameAs(s) }
 
-private fun merken(s: Schluessel, p: Ueberanpassung.Pruefung?) {
-    pruefSpeicher.removeAll { it.first.gleich(s) }
+private fun rememberIt(s: Schluessel, p: Ueberanpassung.Pruefung?) {
+    pruefSpeicher.removeAll { it.first.isSameAs(s) }
     pruefSpeicher.add(0, s to p)
     while (pruefSpeicher.size > 8) pruefSpeicher.removeAt(pruefSpeicher.size - 1)
 }
@@ -42,24 +42,24 @@ private fun merken(s: Schluessel, p: Ueberanpassung.Pruefung?) {
 // Core line overfitting and sentence on the test of the best variant, each with an explanation on tap. Computation only happens
 // once the random test's page has its result.
 @Composable
-internal fun UeberanpassungZeilen(k: List<Candle>, ab: Int, kosten: StrategieLabor.Kosten, familie: StrategieLabor.Familie) {
+internal fun OverfittingRows(k: List<Candle>, ab: Int, kosten: StrategieLabor.Kosten, familie: StrategieLabor.Familie) {
     val signal = LocalSignal.current
     val ergebnis by produceState<Pair<Boolean, Ueberanpassung.Pruefung?>>(false to null, k, ab, kosten, familie) {
         val s = Schluessel(k, ab, kosten, familie)
-        val alt = gespeichert(s)
+        val alt = storedValue(s)
         if (alt != null) { value = true to alt.second; return@produceState }
         value = false to null
         // Wait briefly: quick swiping does not start a computation
         delay(300)
-        val p = withContext(Dispatchers.Default) { Ueberanpassung.pruefen(k, ab, kosten, familie) { ensureActive() } }
-        merken(s, p)
+        val p = withContext(Dispatchers.Default) { Ueberanpassung.verify(k, ab, kosten, familie) { ensureActive() } }
+        rememberIt(s, p)
         value = true to p
     }
     val (fertig, p) = ergebnis
     if (!fertig || p == null) return
     var info by remember { mutableStateOf<Pair<String, String>?>(null) }
     p.pbo?.let { b ->
-        val stufe = Ueberanpassung.stufe(b.wahrscheinlichkeit)
+        val stufe = Ueberanpassung.levelOf(b.wahrscheinlichkeit)
         KeyValueRow(
             S.st("pbo.zeile"), Fmt.pct(b.wahrscheinlichkeit * 100, 0),
             valueColor = when (stufe) {
@@ -83,15 +83,15 @@ internal fun UeberanpassungZeilen(k: List<Candle>, ab: Int, kosten: StrategieLab
                 .padding(horizontal = 20.dp, vertical = 8.dp),
         )
     }
-    info?.let { (titel, text) -> MarktInfoBlatt(titel, text) { info = null } }
+    info?.let { (titel, text) -> MarketInfoSheet(titel, text) { info = null } }
 }
 
 // Sentence on the minimum run length of a rule; a tap explains it.
 @Composable
-internal fun MindestlaufzeitZeile(e: StrategieLabor.Ergebnis) {
+internal fun MinimumDurationRow(e: StrategieLabor.Ergebnis) {
     val signal = LocalSignal.current
-    val l = remember(e) { Ueberanpassung.laufzeit(e) } ?: return
-    var info by rememberBlattOffen("StrategiePruefung:info#1")
+    val l = remember(e) { Ueberanpassung.durationOf(e) } ?: return
+    var info by rememberSheetOpen("StrategiePruefung:info#1")
     val vorhanden = Fmt.num(l.vorhandenJahre, 1)
     val noetig = l.noetigJahre
     val satz = when {
@@ -104,13 +104,13 @@ internal fun MindestlaufzeitZeile(e: StrategieLabor.Ergebnis) {
         color = if (noetig != null && noetig <= l.vorhandenJahre) signal.up else MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.fillMaxWidth().clickable { info = true }.padding(horizontal = 20.dp, vertical = 8.dp),
     )
-    if (info) MarktInfoBlatt(S.st("mt.titel"), S.st("mt.text", listOf(Fmt.num(l.sharpeJahr, 2)))) { info = false }
+    if (info) MarketInfoSheet(S.st("mt.titel"), S.st("mt.text", listOf(Fmt.num(l.sharpeJahr, 2)))) { info = false }
 }
 
 // Papers behind the checks of the strategy test, at the end of the sheet.
 @Composable
-internal fun StrategieQuellen() {
-    QuellenAnhang(
+internal fun StrategySources() {
+    SourcesAppendix(
         listOf(
             QuelleLink("Bailey, Borwein, López de Prado, Zhu (2017): The Probability of Backtest Overfitting", "https://papers.ssrn.com/sol3/papers.cfm?abstract_id=2326253"),
             QuelleLink("Bailey, López de Prado (2012): The Sharpe Ratio Efficient Frontier", "https://papers.ssrn.com/sol3/papers.cfm?abstract_id=1821643"),

@@ -81,7 +81,7 @@ private fun t(k: String, vararg w: String): String = DepotProfilTexte.text(I18n.
 private fun tA(k: String, vararg w: String): String = app.tryfolio.i18n.AuswertungTexte.text(I18n.lang == Lang.DE, k, w.toList())
 
 // Why an axis or check is not checked: how much of the portfolio has data and from when it is checked
-private fun grundAchse(a: DepotProfil.AchsenErgebnis): String {
+private fun axisReason(a: DepotProfil.AchsenErgebnis): String {
     val g = a.pruefungen.maxOfOrNull { it.geprueft } ?: 0.0
     return if (g > 0.0) tA("np.achse", Fmt.pct(g * 100.0, 0), Fmt.pct(DepotProfil.MIN_GEPRUEFT * 100.0, 0))
     else if (a.achse == DepotProfil.Achse.BEWERTUNG || a.achse == DepotProfil.Achse.WACHSTUM || a.achse == DepotProfil.Achse.GESUNDHEIT) tA("np.aktien")
@@ -97,23 +97,23 @@ private val BREIT_AB = 560.dp
 private val KACHELN_NEBEN_AB = 316.dp
 
 @Composable
-internal fun DepotProfilKarte(state: AppState, valuation: Valuation, account: Account, onOpen: (String) -> Unit, onWerkzeug: (String?) -> Unit) {
+internal fun PortfolioProfileCard(state: AppState, valuation: Valuation, account: Account, onOpen: (String) -> Unit, onWerkzeug: (String?) -> Unit) {
     if (valuation.positions.isEmpty()) return
     val schluessel = valuation.positions.joinToString("|") { "${it.key}:${it.qty}" }
-    val basisTeil by produceState(Teil<DepotProfilLader.Basis>(false, null), schluessel) { value = Teil(true, DepotProfilLader.basis(state, valuation)) }
+    val basisTeil by produceState(Teil<DepotProfilLader.Basis>(false, null), schluessel) { value = Teil(true, DepotProfilLader.basisOf(state, valuation)) }
     val basis = basisTeil.wert
     val profil by produceState<DepotProfil.Profil?>(null, schluessel, basis) {
-        value = if (basis == null) null else DepotProfilLader.profil(state, valuation, basis)
+        value = if (basis == null) null else DepotProfilLader.profileOf(state, valuation, basis)
     }
-    val risiko by produceState(Teil<DepotProfil.RisikoKachel>(false, null), schluessel) { value = Teil(true, DepotProfilLader.risiko(state)) }
-    val dividende by produceState(Teil<DepotProfil.DivKachel>(false, null), schluessel) { value = Teil(true, DepotProfilLader.dividenden(state, valuation, account)) }
+    val risiko by produceState(Teil<DepotProfil.RisikoKachel>(false, null), schluessel) { value = Teil(true, DepotProfilLader.riskOf(state)) }
+    val dividende by produceState(Teil<DepotProfil.DivKachel>(false, null), schluessel) { value = Teil(true, DepotProfilLader.dividendsOf(state, valuation, account)) }
     // Without network or with Yahoo switched off, empty tiles are a lack of prices
-    val leerGrund = app.tryfolio.engine.Runde12.grund(state.market.ohneVerbindung(), app.tryfolio.engine.Quellenwahl.hauptquelleAus())
+    val leerGrund = app.tryfolio.engine.Runde12.groundFor(state.market.isOffline(), app.tryfolio.engine.Quellenwahl.isMainSourceOff())
     // Without a ratable position there is nothing to show
     if (basisTeil.fertig && basis == null) return
 
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 8.dp)) {
-        ProfilKarte(profil, onOpen, onWerkzeug)
+        ProfileCardBody(profil, onOpen, onWerkzeug)
         Spacer(Modifier.height(12.dp))
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val neben = maxWidth >= KACHELN_NEBEN_AB
@@ -121,15 +121,15 @@ internal fun DepotProfilKarte(state: AppState, valuation: Valuation, account: Ac
             if (neben) {
                 // Plain row: each tile as tall as its content. Measuring twice (equal height) crashes in Compose (1800)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StreuungKachel(streu, Modifier.weight(1f)) { onWerkzeug(PortfolioTool.DIVERSIFICATION.name) }
-                    RisikoKachelAnzeige(risiko, Modifier.weight(1f), leerGrund) { onWerkzeug(PortfolioTool.PERFORMANCE.name) }
-                    DividendenKachelAnzeige(dividende, Modifier.weight(1f), leerGrund) { onWerkzeug(PortfolioTool.DIVIDENDS.name) }
+                    DiversificationTile(streu, Modifier.weight(1f)) { onWerkzeug(PortfolioTool.DIVERSIFICATION.name) }
+                    RiskTileView(risiko, Modifier.weight(1f), leerGrund) { onWerkzeug(PortfolioTool.PERFORMANCE.name) }
+                    DividendTileView(dividende, Modifier.weight(1f), leerGrund) { onWerkzeug(PortfolioTool.DIVIDENDS.name) }
                 }
             } else {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StreuungKachel(streu, Modifier.fillMaxWidth()) { onWerkzeug(PortfolioTool.DIVERSIFICATION.name) }
-                    RisikoKachelAnzeige(risiko, Modifier.fillMaxWidth(), leerGrund) { onWerkzeug(PortfolioTool.PERFORMANCE.name) }
-                    DividendenKachelAnzeige(dividende, Modifier.fillMaxWidth(), leerGrund) { onWerkzeug(PortfolioTool.DIVIDENDS.name) }
+                    DiversificationTile(streu, Modifier.fillMaxWidth()) { onWerkzeug(PortfolioTool.DIVERSIFICATION.name) }
+                    RiskTileView(risiko, Modifier.fillMaxWidth(), leerGrund) { onWerkzeug(PortfolioTool.PERFORMANCE.name) }
+                    DividendTileView(dividende, Modifier.fillMaxWidth(), leerGrund) { onWerkzeug(PortfolioTool.DIVIDENDS.name) }
                 }
             }
         }
@@ -140,55 +140,55 @@ internal fun DepotProfilKarte(state: AppState, valuation: Valuation, account: Ac
 // ------------------------------------------------------------------------------------------------------ Card with radar
 
 @Composable
-private fun ProfilKarte(profil: DepotProfil.Profil?, onOpen: (String) -> Unit, onWerkzeug: (String?) -> Unit) {
-    var infoOffen by rememberBlattOffen("DepotProfilKarte:infoOffen#1")
+private fun ProfileCardBody(profil: DepotProfil.Profil?, onOpen: (String) -> Unit, onWerkzeug: (String?) -> Unit) {
+    var infoOffen by rememberSheetOpen("DepotProfilKarte:infoOffen#1")
     // Which axis is expanded is preserved when rotating the device
     var offen by rememberSaveable { mutableStateOf("") }
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.card)).background(MaterialTheme.colorScheme.surfaceContainer).padding(16.dp),
     ) {
-        KopfZeile(t("titel"), profil?.let { it.punkte to it.moeglich }) { infoOffen = true }
+        ProfileHeaderRow(t("titel"), profil?.let { it.punkte to it.moeglich }) { infoOffen = true }
         if (profil == null) {
             Text(S.toolLoading, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 24.dp))
         } else if (profil.geprueftZahl == 0) {
             Text(t("leer"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 16.dp))
         } else {
-            val kern = remember(profil, I18n.lang) { kernText(DepotProfil.kern(profil)) }
+            val kern = remember(profil, I18n.lang) { keyStatementText(DepotProfil.coreOf(profil)) }
             BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                 if (maxWidth >= BREIT_AB) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Netz(profil, Modifier.width(280.dp).height(232.dp))
                         Spacer(Modifier.width(20.dp))
-                        Column(Modifier.weight(1f)) { KernUndZeilen(profil, kern, offen, { offen = if (offen == it) "" else it }, onOpen, onWerkzeug) }
+                        Column(Modifier.weight(1f)) { CoreAndRows(profil, kern, offen, { offen = if (offen == it) "" else it }, onOpen, onWerkzeug) }
                     }
                 } else {
                     Column(Modifier.fillMaxWidth()) {
                         Netz(profil, Modifier.fillMaxWidth().height(232.dp))
-                        KernUndZeilen(profil, kern, offen, { offen = if (offen == it) "" else it }, onOpen, onWerkzeug)
+                        CoreAndRows(profil, kern, offen, { offen = if (offen == it) "" else it }, onOpen, onWerkzeug)
                     }
                 }
             }
         }
     }
-    if (infoOffen) MarktInfoBlatt(t("titel"), t("info")) { infoOffen = false }
+    if (infoOffen) MarketInfoSheet(t("titel"), t("info")) { infoOffen = false }
 }
 
 @Composable
-private fun KernUndZeilen(
+private fun CoreAndRows(
     profil: DepotProfil.Profil, kern: String, offen: String, umschalten: (String) -> Unit,
     onOpen: (String) -> Unit, onWerkzeug: (String?) -> Unit,
 ) {
     Text(kern, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp))
     profil.achsen.forEachIndexed { i, a ->
-        if (i > 0) Trennlinie(Modifier)
-        AchsenZeile(a, offen == a.achse.name, { umschalten(a.achse.name) }, onOpen, onWerkzeug)
+        if (i > 0) SeparatorLine(Modifier)
+        AxisRow(a, offen == a.achse.name, { umschalten(a.achse.name) }, onOpen, onWerkzeug)
     }
 }
 
 // Title with info icon on the left, on the right the number of passed checks; if the long sentence does not fit next to the title,
 // the short version is shown (never a smaller font)
 @Composable
-private fun KopfZeile(titel: String, zaehlt: Pair<Int, Int>?, onInfo: () -> Unit) {
+private fun ProfileHeaderRow(titel: String, zaehlt: Pair<Int, Int>?, onInfo: () -> Unit) {
     val titelStil = MaterialTheme.typography.titleMedium
     val stil = MaterialTheme.typography.bodySmall
     val messer = rememberTextMeasurer()
@@ -212,15 +212,15 @@ private fun KopfZeile(titel: String, zaehlt: Pair<Int, Int>?, onInfo: () -> Unit
 }
 
 // Core statement in one sentence: strengths, then weaknesses
-private fun kernText(k: DepotProfil.Kern): String {
+private fun keyStatementText(k: DepotProfil.Kern): String {
     val st = k.stark.map { t("kern.stark.${it.name}") }
     val sw = k.schwach.map { t("kern.schwach.${it.name}") }
-    fun liste(l: List<String>) = l.joinToString(" " + t("kern.und") + " ")
-    fun gross(s: String) = s.replaceFirstChar { it.uppercaseChar() }
+    fun listOfItems(l: List<String>) = l.joinToString(" " + t("kern.und") + " ")
+    fun largeForm(s: String) = s.replaceFirstChar { it.uppercaseChar() }
     return when {
-        st.isNotEmpty() && sw.isNotEmpty() -> gross(liste(st)) + ", " + t("kern.aber") + " " + liste(sw)
-        st.isNotEmpty() -> gross(liste(st))
-        sw.isNotEmpty() -> gross(liste(sw))
+        st.isNotEmpty() && sw.isNotEmpty() -> largeForm(listOfItems(st)) + ", " + t("kern.aber") + " " + listOfItems(sw)
+        st.isNotEmpty() -> largeForm(listOfItems(st))
+        sw.isNotEmpty() -> largeForm(listOfItems(sw))
         else -> t("kern.mitte")
     }
 }
@@ -246,18 +246,18 @@ private fun Netz(profil: DepotProfil.Profil, modifier: Modifier) {
         val cy = size.height / 2f
         val seite = listOf(1, 2, 4, 5).maxOf { etiketten[it].size.width }
         val r = minOf((cx - rand - seite) / 0.866f, cy - etiketten[0].size.height - rand).coerceAtLeast(24.dp.toPx())
-        fun punkt(i: Int, rad: Float): Offset {
+        fun pointOf(i: Int, rad: Float): Offset {
             val w = (-90.0 + 60.0 * i) * PI / 180.0
             return Offset(cx + rad * cos(w).toFloat(), cy + rad * sin(w).toFloat())
         }
         for (ring in 1..6) {
             val pfad = Path()
-            for (i in 0 until 6) { val p = punkt(i, r * ring / 6f); if (i == 0) pfad.moveTo(p.x, p.y) else pfad.lineTo(p.x, p.y) }
+            for (i in 0 until 6) { val p = pointOf(i, r * ring / 6f); if (i == 0) pfad.moveTo(p.x, p.y) else pfad.lineTo(p.x, p.y) }
             pfad.close()
             drawPath(pfad, gitter, style = Stroke(if (ring == 6) 1.5.dp.toPx() else 1.dp.toPx(), join = StrokeJoin.Round))
         }
-        for (i in 0 until 6) drawLine(gitter, Offset(cx, cy), punkt(i, r), strokeWidth = 1.dp.toPx())
-        val spitzen = profil.achsen.mapIndexed { i, a -> punkt(i, r * (a.netz.toFloat() / 6f) * wachsen.value) }
+        for (i in 0 until 6) drawLine(gitter, Offset(cx, cy), pointOf(i, r), strokeWidth = 1.dp.toPx())
+        val spitzen = profil.achsen.mapIndexed { i, a -> pointOf(i, r * (a.netz.toFloat() / 6f) * wachsen.value) }
         // Six sectors from the center to two tips, each in the mixed color of the two axes; the edge in a stronger color
         for (i in 0 until 6) {
             val j = (i + 1) % 6
@@ -273,7 +273,7 @@ private fun Netz(profil: DepotProfil.Profil, modifier: Modifier) {
         spitzen.forEachIndexed { i, p -> drawCircle(if (profil.achsen[i].geprueftZahl == 0) leer else achsFarben[i % achsFarben.size], 4.5.dp.toPx(), p) }
         for (i in 0 until 6) {
             val e = etiketten[i]
-            val v = punkt(i, r)
+            val v = pointOf(i, r)
             val ort = when (i) {
                 0 -> Offset(v.x - e.size.width / 2f, v.y - e.size.height - 4.dp.toPx())
                 3 -> Offset(v.x - e.size.width / 2f, v.y + 4.dp.toPx())
@@ -287,7 +287,7 @@ private fun Netz(profil: DepotProfil.Profil, modifier: Modifier) {
 
 // Six dots of an axis: filled passed, ring not passed, dash not checked
 @Composable
-private fun PunktReihe(status: List<Boolean?>, modifier: Modifier = Modifier) {
+private fun DotRow(status: List<Boolean?>, modifier: Modifier = Modifier) {
     val signal = LocalSignal.current
     val grau = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
     Canvas(modifier.size(width = 74.dp, height = 12.dp)) {
@@ -306,10 +306,10 @@ private fun PunktReihe(status: List<Boolean?>, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun AchsenZeile(a: DepotProfil.AchsenErgebnis, offen: Boolean, umschalten: () -> Unit, onOpen: (String) -> Unit, onWerkzeug: (String?) -> Unit) {
+private fun AxisRow(a: DepotProfil.AchsenErgebnis, offen: Boolean, umschalten: () -> Unit, onOpen: (String) -> Unit, onWerkzeug: (String?) -> Unit) {
     val flaeche = MaterialTheme.colorScheme.surfaceContainer
     // Number and dots say it all; only an unchecked axis gets a line
-    val unter = remember(a, I18n.lang) { if (a.geprueftZahl == 0) grundAchse(a) else null }
+    val unter = remember(a, I18n.lang) { if (a.geprueftZahl == 0) axisReason(a) else null }
     Column(Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = umschalten).padding(vertical = 10.dp),
@@ -317,23 +317,23 @@ private fun AchsenZeile(a: DepotProfil.AchsenErgebnis, offen: Boolean, umschalte
         ) {
             Column(Modifier.weight(1f)) {
                 Text(t("ach.${a.achse.name}"), style = MaterialTheme.typography.titleSmall)
-                if (unter != null) PunktText(unter, flaeche = flaeche)
+                if (unter != null) DotSeparatedText(unter, flaeche = flaeche)
             }
             Spacer(Modifier.width(8.dp))
-            PunktReihe(a.pruefungen.map { it.bestanden })
+            DotRow(a.pruefungen.map { it.bestanden })
             Spacer(Modifier.width(8.dp))
             Text(
                 if (a.geprueftZahl == 0) "–" else "${a.punkte}/${a.geprueftZahl}", style = MaterialTheme.typography.titleSmall,
                 maxLines = 1, softWrap = false, textAlign = TextAlign.End, modifier = Modifier.widthIn(min = 30.dp),
             )
             Spacer(Modifier.width(6.dp))
-            AufklappPfeil(offen)
+            ExpandArrow(offen)
         }
         if (offen) {
             Column(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
                 a.pruefungen.forEachIndexed { i, pr ->
-                    if (i > 0) Trennlinie(Modifier)
-                    PruefZeile(pr, flaeche, onOpen)
+                    if (i > 0) SeparatorLine(Modifier)
+                    CriterionRow(pr, flaeche, onOpen)
                 }
                 // Link to the existing detail page of the portfolio
                 val ziel = when (a.achse) {
@@ -343,7 +343,7 @@ private fun AchsenZeile(a: DepotProfil.AchsenErgebnis, offen: Boolean, umschalte
                     else -> null
                 }
                 if (ziel != null) {
-                    Trennlinie(Modifier)
+                    SeparatorLine(Modifier)
                     Row(
                         Modifier.fillMaxWidth().clickable(role = Role.Button) { onWerkzeug(ziel.name) }.padding(vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -359,7 +359,7 @@ private fun AchsenZeile(a: DepotProfil.AchsenErgebnis, offen: Boolean, umschalte
 
 // Sign of a check as in the dot row, somewhat larger
 @Composable
-private fun PruefZeichen(bestanden: Boolean?, modifier: Modifier = Modifier) {
+private fun PassMark(bestanden: Boolean?, modifier: Modifier = Modifier) {
     val signal = LocalSignal.current
     val grau = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
     Canvas(modifier.size(14.dp)) {
@@ -381,14 +381,14 @@ private fun PruefZeichen(bestanden: Boolean?, modifier: Modifier = Modifier) {
 // check and the positions that drag it down; a tap on a name opens the security, a tap on the row the explanation.
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PruefZeile(pr: DepotProfil.PruefErgebnis, flaeche: Color, onOpen: (String) -> Unit) {
+private fun CriterionRow(pr: DepotProfil.PruefErgebnis, flaeche: Color, onOpen: (String) -> Unit) {
     var info by remember { mutableStateOf(false) }
     val name = pr.pruefung.name
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     val quote = pr.quote
     val unter = remember(pr, I18n.lang) {
         val d = pr.depot
-        val messwert = if (d != null) streuText(pr.pruefung, d) else null
+        val messwert = if (d != null) diversificationText(pr.pruefung, d) else null
         listOfNotNull(
             messwert,
             if (d == null && pr.geprueft > 0 && pr.bestanden != null) t("geprueft", Fmt.pct(pr.geprueft * 100.0, 0)) else null,
@@ -399,7 +399,7 @@ private fun PruefZeile(pr: DepotProfil.PruefErgebnis, flaeche: Color, onOpen: (S
     }
     Column(Modifier.fillMaxWidth().clickable(role = Role.Button) { info = true }.padding(vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.Top) {
-            PruefZeichen(pr.bestanden, Modifier.padding(top = 3.dp))
+            PassMark(pr.bestanden, Modifier.padding(top = 3.dp))
             Spacer(Modifier.width(10.dp))
             Text(t("c.$name.t"), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
             Spacer(Modifier.width(8.dp))
@@ -409,7 +409,7 @@ private fun PruefZeile(pr: DepotProfil.PruefErgebnis, flaeche: Color, onOpen: (S
             )
         }
         Column(Modifier.padding(start = 24.dp)) {
-            if (unter.isNotEmpty()) PunktText(unter, flaeche = flaeche)
+            if (unter.isNotEmpty()) DotSeparatedText(unter, flaeche = flaeche)
             if (pr.schwach.isNotEmpty()) {
                 Text(t("zieht"), style = MaterialTheme.typography.labelMedium, color = grau, modifier = Modifier.padding(top = 4.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -433,12 +433,12 @@ private fun PruefZeile(pr: DepotProfil.PruefErgebnis, flaeche: Color, onOpen: (S
             append(t("sheet.geprueft", Fmt.pct(pr.geprueft * 100.0, 0)))
             if (pr.pruefung.achse != DepotProfil.Achse.STREUUNG) append("\n\n").append(t("sheet.depot"))
         }
-        MarktInfoBlatt(t("c.$name.t"), text) { info = false }
+        MarketInfoSheet(t("c.$name.t"), text) { info = false }
     }
 }
 
 // Measured value of a whole-portfolio check for the line below
-private fun streuText(p: DepotProfil.Pruefung, d: DepotProfil.Depotweit): String? {
+private fun diversificationText(p: DepotProfil.Pruefung, d: DepotProfil.Depotweit): String? {
     val w = d.wert ?: return null
     return when (p) {
         DepotProfil.Pruefung.GROESSTE, DepotProfil.Pruefung.BRANCHE -> if (d.name.isBlank()) null else t("w.${p.name}", Fmt.pct(w * 100.0, 0), d.name)
@@ -455,7 +455,7 @@ private fun streuText(p: DepotProfil.Pruefung, d: DepotProfil.Depotweit): String
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun Kachel(titel: String, info: String, modifier: Modifier, onClick: () -> Unit, inhalt: @Composable ColumnScope.() -> Unit) {
-    var infoOffen by rememberBlattOffen("DepotProfilKarte:infoOffen#2")
+    var infoOffen by rememberSheetOpen("DepotProfilKarte:infoOffen#2")
     Column(
         modifier.heightIn(min = 168.dp).clip(RoundedCornerShape(Radius.card)).background(MaterialTheme.colorScheme.surfaceContainer)
             .combinedClickable(role = Role.Button, onClick = onClick, onLongClick = { infoOffen = true }).padding(horizontal = 6.dp, vertical = 8.dp),
@@ -465,12 +465,12 @@ private fun Kachel(titel: String, info: String, modifier: Modifier, onClick: () 
         Text(titel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         inhalt()
     }
-    if (infoOffen) MarktInfoBlatt(titel, info) { infoOffen = false }
+    if (infoOffen) MarketInfoSheet(titel, info) { infoOffen = false }
 }
 
 // Number that must fit the width: the first version that fits, otherwise the last (shortest)
 @Composable
-private fun ZahlPassend(kandidaten: List<String>, breite: androidx.compose.ui.unit.Dp, stil: TextStyle, farbe: Color = MaterialTheme.colorScheme.onSurface) {
+private fun FittingNumber(kandidaten: List<String>, breite: androidx.compose.ui.unit.Dp, stil: TextStyle, farbe: Color = MaterialTheme.colorScheme.onSurface) {
     val messer = rememberTextMeasurer()
     val px = with(LocalDensity.current) { breite.roundToPx() }
     val text = remember(kandidaten, px, stil) {
@@ -480,7 +480,7 @@ private fun ZahlPassend(kandidaten: List<String>, breite: androidx.compose.ui.un
 }
 
 @Composable
-private fun HalbKreis(anteil: Float, farbe: Color, modifier: Modifier = Modifier) {
+private fun HalfCircle(anteil: Float, farbe: Color, modifier: Modifier = Modifier) {
     val spur = MaterialTheme.colorScheme.surfaceContainerHighest
     val zeigerFarbe = MaterialTheme.colorScheme.onSurface
     val a = remember { Animatable(0f) }
@@ -504,7 +504,7 @@ private fun HalbKreis(anteil: Float, farbe: Color, modifier: Modifier = Modifier
 // A single line that fits the width: the first version that fits, otherwise the last (shortest). Never wrap,
 // never a smaller font. This way all tiles have the same number of lines and the same height.
 @Composable
-private fun PassendZeile(kandidaten: List<String>, farbe: Color) {
+private fun FittingLine(kandidaten: List<String>, farbe: Color) {
     val stil = MaterialTheme.typography.bodySmall
     val messer = rememberTextMeasurer()
     BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -521,7 +521,7 @@ private fun PassendZeile(kandidaten: List<String>, farbe: Color) {
 private val BILD_HOEHE = 76.dp
 
 @Composable
-private fun StreuungKachel(k: DepotProfil.StreuKachel?, modifier: Modifier, onClick: () -> Unit) {
+private fun DiversificationTile(k: DepotProfil.StreuKachel?, modifier: Modifier, onClick: () -> Unit) {
     val signal = LocalSignal.current
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     val farbe = when (k?.stufe) {
@@ -533,25 +533,25 @@ private fun StreuungKachel(k: DepotProfil.StreuKachel?, modifier: Modifier, onCl
     }
     Kachel(t("streu.titel"), t("streu.info"), modifier, onClick) {
         Box(Modifier.padding(top = 8.dp).height(BILD_HOEHE).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            HalbKreis((k?.punkte ?: 0) / 100f, farbe, Modifier.widthIn(max = 92.dp).fillMaxWidth().aspectRatio(1.8f))
+            HalfCircle((k?.punkte ?: 0) / 100f, farbe, Modifier.widthIn(max = 92.dp).fillMaxWidth().aspectRatio(1.8f))
         }
         if (k == null) {
             Text("–", style = MaterialTheme.typography.titleMedium)
-            PassendZeile(listOf(" "), grau)
-            PassendZeile(listOf(" "), grau)
+            FittingLine(listOf(" "), grau)
+            FittingLine(listOf(" "), grau)
         } else {
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(k.punkte.toString(), style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false)
                 Text(t("streu.von"), style = MaterialTheme.typography.labelSmall, color = grau, maxLines = 1, softWrap = false, modifier = Modifier.padding(bottom = 2.dp))
             }
-            PassendZeile(listOf(t("streu.${k.stufe.name}"), tA("streu.kurz.${k.stufe.name}")), farbe)
-            PassendZeile(listOf(if (k.auffaellig == 0) tA("streu.auff.0") else tA("streu.auff.n", k.auffaellig.toString())), grau)
+            FittingLine(listOf(t("streu.${k.stufe.name}"), tA("streu.kurz.${k.stufe.name}")), farbe)
+            FittingLine(listOf(if (k.auffaellig == 0) tA("streu.auff.0") else tA("streu.auff.n", k.auffaellig.toString())), grau)
         }
     }
 }
 
 @Composable
-private fun RisikoKachelAnzeige(r: Teil<DepotProfil.RisikoKachel>, modifier: Modifier, leerGrund: app.tryfolio.engine.Runde12.Grund, onClick: () -> Unit) {
+private fun RiskTileView(r: Teil<DepotProfil.RisikoKachel>, modifier: Modifier, leerGrund: app.tryfolio.engine.Runde12.Grund, onClick: () -> Unit) {
     val signal = LocalSignal.current
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     val k = r.wert
@@ -565,27 +565,27 @@ private fun RisikoKachelAnzeige(r: Teil<DepotProfil.RisikoKachel>, modifier: Mod
     Kachel(t("risiko.titel"), t("risiko.info"), modifier, onClick) {
         // The arc reaches up to 40 percent volatility
         Box(Modifier.padding(top = 8.dp).height(BILD_HOEHE).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            HalbKreis(((k?.schwankung ?: 0.0) / 40.0).toFloat(), farbe, Modifier.widthIn(max = 92.dp).fillMaxWidth().aspectRatio(1.8f))
+            HalfCircle(((k?.schwankung ?: 0.0) / 40.0).toFloat(), farbe, Modifier.widthIn(max = 92.dp).fillMaxWidth().aspectRatio(1.8f))
         }
         if (k == null) {
             Text("–", style = MaterialTheme.typography.titleMedium)
-            PassendZeile(listOf(if (r.fertig) leerKachelText(leerGrund, t("risiko.leer").replace('|', ' ')) else " "), grau)
-            PassendZeile(listOf(" "), grau)
+            FittingLine(listOf(if (r.fertig) emptyTileText(leerGrund, t("risiko.leer").replace('|', ' ')) else " "), grau)
+            FittingLine(listOf(" "), grau)
         } else {
-            ZahlPassend(listOf(Fmt.pct(k.schwankung, 1), Fmt.pct(k.schwankung, 0)), 84.dp, MaterialTheme.typography.titleMedium)
-            PassendZeile(listOf(t("risiko.${k.stufe.name}"), tA("risiko.kurz.${k.stufe.name}")), farbe)
-            PassendZeile(listOf(tA("risiko.bezug"), tA("risiko.bezug.kurz")), grau)
+            FittingNumber(listOf(Fmt.pct(k.schwankung, 1), Fmt.pct(k.schwankung, 0)), 84.dp, MaterialTheme.typography.titleMedium)
+            FittingLine(listOf(t("risiko.${k.stufe.name}"), tA("risiko.kurz.${k.stufe.name}")), farbe)
+            FittingLine(listOf(tA("risiko.bezug"), tA("risiko.bezug.kurz")), grau)
         }
     }
 }
 
 @Composable
-private fun DividendenKachelAnzeige(d: Teil<DepotProfil.DivKachel>, modifier: Modifier, leerGrund: app.tryfolio.engine.Runde12.Grund, onClick: () -> Unit) {
+private fun DividendTileView(d: Teil<DepotProfil.DivKachel>, modifier: Modifier, leerGrund: app.tryfolio.engine.Runde12.Grund, onClick: () -> Unit) {
     val k = d.wert
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     val spur = MaterialTheme.colorScheme.surfaceContainerHighest
     val farben = (0 until (k?.segmente?.size ?: 0)).map { i ->
-        if (k!!.segmente[i].key.isEmpty()) grau.copy(alpha = 0.5f) else AnteilsFarben.folge(i)
+        if (k!!.segmente[i].key.isEmpty()) grau.copy(alpha = 0.5f) else AnteilsFarben.sequenceOf(i)
     }
     val wachsen = remember { Animatable(0f) }
     LaunchedEffect(k) { if (k != null) wachsen.animateTo(1f, tween(700)) }
@@ -612,21 +612,21 @@ private fun DividendenKachelAnzeige(d: Teil<DepotProfil.DivKachel>, modifier: Mo
         }
         if (k == null) {
             Text("–", style = MaterialTheme.typography.titleMedium)
-            PassendZeile(listOf(if (d.fertig) leerKachelText(leerGrund, t("div.leer").replace('|', ' ')) else " "), grau)
-            PassendZeile(listOf(" "), grau)
+            FittingLine(listOf(if (d.fertig) emptyTileText(leerGrund, t("div.leer").replace('|', ' ')) else " "), grau)
+            FittingLine(listOf(" "), grau)
         } else {
-            ZahlPassend(listOf(Fmt.euro(k.naechste, 0), Fmt.compactEuro(k.naechste)), 84.dp, MaterialTheme.typography.titleMedium)
+            FittingNumber(listOf(Fmt.parseEuroAmount(k.naechste, 0), Fmt.compactEuro(k.naechste)), 84.dp, MaterialTheme.typography.titleMedium)
             val a = k.aenderung
             if (a != null) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 ChangeValue(a, Fmt.signedPct(a, 0), Modifier, style = MaterialTheme.typography.bodySmall)
-            } else PassendZeile(listOf(tA("div.ohneVorjahr")), grau)
-            PassendZeile(listOf(tA("div.bezug"), tA("div.bezug.kurz")), grau)
+            } else FittingLine(listOf(tA("div.ohneVorjahr")), grau)
+            FittingLine(listOf(tA("div.bezug"), tA("div.bezug.kurz")), grau)
         }
     }
 }
 
 // Empty tile: short reason instead of a wrong one ("Verlauf zu kurz", "keine erwartet") when prices are missing
-private fun leerKachelText(g: app.tryfolio.engine.Runde12.Grund, standard: String): String = when (g) {
+private fun emptyTileText(g: app.tryfolio.engine.Runde12.Grund, standard: String): String = when (g) {
     app.tryfolio.engine.Runde12.Grund.NETZ -> app.tryfolio.i18n.Runde12Texte.t("kachel.netz")
     app.tryfolio.engine.Runde12.Grund.QUELLE_AUS -> app.tryfolio.i18n.Runde12Texte.t("kachel.aus")
     app.tryfolio.engine.Runde12.Grund.UNBEKANNT -> standard

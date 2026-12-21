@@ -65,8 +65,8 @@ class Fassung077DetailTest {
     )
 
     @Test
-    fun regelNichtErfuelltMitBerichten() {
-        val d = AchtKDetail.lesen(Art.DELISTING, smci301Regel, "Super Micro Computer, Inc.")!!
+    fun ruleNotMetWithReports() {
+        val d = AchtKDetail.readFrom(Art.DELISTING, smci301Regel, "Super Micro Computer, Inc.")!!
         assertEquals(Unterart.REGEL, d.unterart)
         assertEquals(Grund.BERICHT, d.grund)
         assertEquals(listOf("10-Q;09/2024", "10-K;2024"), d.berichte)
@@ -74,8 +74,8 @@ class Fassung077DetailTest {
     }
 
     @Test
-    fun delistingAngedrohtMitFrist() {
-        val d = AchtKDetail.lesen(Art.DELISTING, smci301Frist, "Super Micro Computer, Inc.")!!
+    fun delistingThreatenedWithDeadline() {
+        val d = AchtKDetail.readFrom(Art.DELISTING, smci301Frist, "Super Micro Computer, Inc.")!!
         assertEquals(Unterart.ANGEDROHT, d.unterart)
         assertEquals(Grund.BERICHT, d.grund)
         assertEquals("2025-02-25", d.frist)
@@ -83,16 +83,16 @@ class Fassung077DetailTest {
     }
 
     @Test
-    fun wiederRegelkonformIstEntwarnung() {
-        val d = AchtKDetail.lesen(Art.DELISTING, smci301Entwarnung, "Super Micro Computer, Inc.")!!
+    fun compliantAgainIsAllClear() {
+        val d = AchtKDetail.readFrom(Art.DELISTING, smci301Entwarnung, "Super Micro Computer, Inc.")!!
         assertEquals(Unterart.ENTWARNUNG, d.unterart)
         assertEquals(Grund.BERICHT, d.grund)
         assertEquals("", d.frist)
     }
 
     @Test
-    fun mindestkursMitFrist() {
-        val d = AchtKDetail.lesen(Art.DELISTING, femasys301, "Femasys Inc")!!
+    fun minimumPriceWithDeadline() {
+        val d = AchtKDetail.readFrom(Art.DELISTING, femasys301, "Femasys Inc")!!
         assertEquals(Unterart.ANGEDROHT, d.unterart)
         assertEquals(Grund.KURS, d.grund)
         assertEquals("2026-01-12", d.frist)
@@ -100,30 +100,30 @@ class Fassung077DetailTest {
     }
 
     @Test
-    fun boersenwechselIstKeinWarnzeichen() {
-        val a = AchtKDetail.lesen(Art.DELISTING, immunic301, "Immunic, Inc.")!!
+    fun exchangeSwitchIsNoWarningSign() {
+        val a = AchtKDetail.readFrom(Art.DELISTING, immunic301, "Immunic, Inc.")!!
         assertEquals(Unterart.WECHSEL, a.unterart)
         assertNull(a.grund)
-        val b = AchtKDetail.lesen(Art.DELISTING, vince301, "Vince Holding Corp.")!!
+        val b = AchtKDetail.readFrom(Art.DELISTING, vince301, "Vince Holding Corp.")!!
         assertEquals(Unterart.WECHSEL, b.unterart)
     }
 
     @Test
-    fun beschlossenOhneBedingung() {
-        val d = AchtKDetail.notierung("On May 2, 2025, the Company received a letter from Nasdaq stating that the staff has determined to delist the Company's securities because of the minimum bid price. Trading will be suspended at the opening of business on May 12, 2025.")
+    fun resolvedWithoutCondition() {
+        val d = AchtKDetail.listing("On May 2, 2025, the Company received a letter from Nasdaq stating that the staff has determined to delist the Company's securities because of the minimum bid price. Trading will be suspended at the opening of business on May 12, 2025.")
         assertEquals(Unterart.BESCHLOSSEN, d.unterart)
         assertEquals(Grund.KURS, d.grund)
         // Conditional sentences do not count as a resolution
-        assertEquals(Unterart.ANGEDROHT, AchtKDetail.notierung("Nasdaq notified the Company about the stockholders' equity requirement. If the Company fails to regain compliance, its stock will be delisted.").unterart)
+        assertEquals(Unterart.ANGEDROHT, AchtKDetail.listing("Nasdaq notified the Company about the stockholders' equity requirement. If the Company fails to regain compliance, its stock will be delisted.").unterart)
     }
 
     @Test
-    fun weitereGruende() {
-        assertEquals(Grund.EIGENKAPITAL, AchtKDetail.notierung("The Company is not in compliance with Listing Rule 5550(b)(1) because its stockholders' equity is below the required $2.5 million. The Company has 45 calendar days to submit a plan.").grund)
-        assertEquals("45d", AchtKDetail.notierung("The Company is not in compliance with Listing Rule 5550(b)(1) because its stockholders' equity is below the required $2.5 million. The Company has 45 calendar days to submit a plan.").frist)
-        assertEquals(Grund.AUSSCHUSS, AchtKDetail.notierung("The Company no longer complies with Listing Rule 5605(c)(2) because its audit committee has fewer than three independent members.").grund)
-        assertEquals(Grund.VERSAMMLUNG, AchtKDetail.notierung("The Company did not hold an annual meeting of stockholders by December 31 as required by Listing Rule 5620(a).").grund)
-        assertNull(AchtKDetail.notierung("The Company received a letter from Nasdaq regarding a listing matter.").grund)
+    fun furtherReasons() {
+        assertEquals(Grund.EIGENKAPITAL, AchtKDetail.listing("The Company is not in compliance with Listing Rule 5550(b)(1) because its stockholders' equity is below the required $2.5 million. The Company has 45 calendar days to submit a plan.").grund)
+        assertEquals("45d", AchtKDetail.listing("The Company is not in compliance with Listing Rule 5550(b)(1) because its stockholders' equity is below the required $2.5 million. The Company has 45 calendar days to submit a plan.").frist)
+        assertEquals(Grund.AUSSCHUSS, AchtKDetail.listing("The Company no longer complies with Listing Rule 5605(c)(2) because its audit committee has fewer than three independent members.").grund)
+        assertEquals(Grund.VERSAMMLUNG, AchtKDetail.listing("The Company did not hold an annual meeting of stockholders by December 31 as required by Listing Rule 5620(a).").grund)
+        assertNull(AchtKDetail.listing("The Company received a letter from Nasdaq regarding a listing matter.").grund)
     }
 
     // ------------------------------------------------------------ Counting
@@ -131,19 +131,19 @@ class Fassung077DetailTest {
     private fun w(art: Art, d: Detail?) = AchtK.Warnzeichen(art, "2025-01-01", Rolle.KEINE, "a", "d.htm", d)
 
     @Test
-    fun wechselUndEntwarnungZaehlenNicht() {
+    fun changeAndAllClearDoNotCount() {
         val liste = listOf(
             w(Art.DELISTING, Detail(unterart = Unterart.ANGEDROHT)), w(Art.DELISTING, Detail(unterart = Unterart.WECHSEL)),
             w(Art.DELISTING, Detail(unterart = Unterart.ENTWARNUNG)), w(Art.DELISTING, null), w(Art.PRUEFER, null), w(Art.KORREKTUR, null),
         )
-        assertEquals(4, AchtK.anzahl(liste))
-        assertEquals(3, AchtK.schwereAnzahl(liste))
-        assertFalse(AchtK.zaehlt(liste[1]))
-        assertTrue(AchtK.zaehlt(liste[3]))
+        assertEquals(4, AchtK.countOf(liste))
+        assertEquals(3, AchtK.severeCount(liste))
+        assertFalse(AchtK.countsMetric(liste[1]))
+        assertTrue(AchtK.countsMetric(liste[3]))
     }
 
     @Test
-    fun angabenBleibenInDerDateiLesbar() {
+    fun detailsStayReadableInFile() {
         val d = Detail(unterart = Unterart.ANGEDROHT, grund = Grund.BERICHT, berichte = listOf("10-K;2024"), frist = "2025-02-25", ereignis = Ereignis.RUECKTRITT, nachfolge = true, betrag = 4.2e6)
         val j = Json { ignoreUnknownKeys = true }
         assertEquals(d, j.decodeFromString(Detail.serializer(), j.encodeToString(Detail.serializer(), d)))
@@ -166,8 +166,8 @@ class Fassung077DetailTest {
     )
 
     @Test
-    fun pruefertritttZurueckMitMaengeln() {
-        val d = AchtKDetail.lesen(Art.PRUEFER, smci401Ruecktritt, "Super Micro Computer, Inc.")!!
+    fun auditorResignsWithDeficiencies() {
+        val d = AchtKDetail.readFrom(Art.PRUEFER, smci401Ruecktritt, "Super Micro Computer, Inc.")!!
         assertEquals(Ereignis.PRUEFER_RUECKTRITT, d.ereignis)
         assertEquals("Ernst & Young", d.pruefer)
         assertTrue(d.maengel)
@@ -175,8 +175,8 @@ class Fassung077DetailTest {
     }
 
     @Test
-    fun neuerPrueferOhneStreit() {
-        val d = AchtKDetail.lesen(Art.PRUEFER, smci401Neu, "Super Micro Computer, Inc.")!!
+    fun newAuditorWithoutDispute() {
+        val d = AchtKDetail.readFrom(Art.PRUEFER, smci401Neu, "Super Micro Computer, Inc.")!!
         assertEquals(Ereignis.PRUEFER_NEU, d.ereignis)
         assertEquals("BDO", d.pruefer)
         assertFalse(d.maengel)
@@ -191,8 +191,8 @@ class Fassung077DetailTest {
     )
 
     @Test
-    fun korrekturNenntDieJahre() {
-        val d = AchtKDetail.lesen(Art.KORREKTUR, smci402, "Super Micro Computer, Inc.")!!
+    fun restatementNamesTheYears() {
+        val d = AchtKDetail.readFrom(Art.KORREKTUR, smci402, "Super Micro Computer, Inc.")!!
         assertEquals(2015, d.jahrVon)
         assertEquals(2017, d.jahrBis)
     }
@@ -226,11 +226,11 @@ class Fassung077DetailTest {
     )
 
     @Test
-    fun berufungMitFormelZurAmtsdauerIstKeinAbgang() {
-        assertEquals(Rolle.KEINE, AchtK.rolleLesen(berufung502, "Example Corp."))
-        assertEquals("", AchtKDetail.lesen(Art.FUEHRUNG, berufung502, "Example Corp.")?.person.orEmpty())
+    fun appointmentWithTermFormulaIsNoDeparture() {
+        assertEquals(Rolle.KEINE, AchtK.parseRole(berufung502, "Example Corp."))
+        assertEquals("", AchtKDetail.readFrom(Art.FUEHRUNG, berufung502, "Example Corp.")?.person.orEmpty())
         // A real resignation next to it stays detected
-        assertEquals(Rolle.CEO, AchtK.rolleLesen(amtUndBoard502, "Example Corp."))
+        assertEquals(Rolle.CEO, AchtK.parseRole(amtUndBoard502, "Example Corp."))
     }
 
     private val amtUndBoard502 = html(
@@ -240,15 +240,15 @@ class Fassung077DetailTest {
     )
 
     @Test
-    fun ruecktrittNurVomBoardIstKeinAbgangDesCeo() {
-        assertEquals(Rolle.KEINE, AchtK.rolleLesen(nurBoard502, "Example Corp."))
-        assertEquals("", AchtKDetail.lesen(Art.FUEHRUNG, nurBoard502, "Example Corp.")?.person.orEmpty())
-        assertEquals(Rolle.CEO, AchtK.rolleLesen(amtUndBoard502, "Example Corp."))
-        assertEquals("Jane Miller", AchtKDetail.lesen(Art.FUEHRUNG, amtUndBoard502, "Example Corp.")!!.person)
+    fun resignationFromBoardOnlyIsNoCeoDeparture() {
+        assertEquals(Rolle.KEINE, AchtK.parseRole(nurBoard502, "Example Corp."))
+        assertEquals("", AchtKDetail.readFrom(Art.FUEHRUNG, nurBoard502, "Example Corp.")?.person.orEmpty())
+        assertEquals(Rolle.CEO, AchtK.parseRole(amtUndBoard502, "Example Corp."))
+        assertEquals("Jane Miller", AchtKDetail.readFrom(Art.FUEHRUNG, amtUndBoard502, "Example Corp.")!!.person)
     }
 
     @Test
-    fun folgemeldungZumSelbenAbgangZaehltEinmal() {
+    fun followUpFilingOnSameDepartureCountsOnce() {
         fun w(tag: String, acc: String, rolle: Rolle, d: AchtK.Detail?) = AchtK.Warnzeichen(Art.FUEHRUNG, tag, rolle, acc, "a.htm", d)
         val liste = listOf(
             w("2026-05-26", "c", Rolle.CFO, AchtK.Detail(person = "Sam Baker", wirksam = "2026-06-22", nachfolge = true)),
@@ -257,7 +257,7 @@ class Fassung077DetailTest {
             w("2025-01-17", "z", Rolle.CEO, AchtK.Detail(wirksam = "2026-03-27")),
             w("2024-12-01", "y", Rolle.CFO, null),
         )
-        val aus = AchtK.ohneFolgemeldungen(liste)
+        val aus = AchtK.withoutFollowUps(liste)
         assertEquals(listOf("c", "a", "z", "y"), aus.map { it.accession })
         assertEquals("Liz Example", aus[1].detail!!.person)
         assertEquals(true, aus[1].detail!!.nachfolge)
@@ -265,9 +265,9 @@ class Fassung077DetailTest {
     }
 
     @Test
-    fun cfoWechselMitNameSofortUndNachfolger() {
-        assertEquals(Rolle.CFO, AchtK.rolleLesen(smci502Cfo, "Super Micro Computer, Inc."))
-        val d = AchtKDetail.lesen(Art.FUEHRUNG, smci502Cfo, "Super Micro Computer, Inc.")!!
+    fun cfoChangeWithNameImmediatelyAndSuccessor() {
+        assertEquals(Rolle.CFO, AchtK.parseRole(smci502Cfo, "Super Micro Computer, Inc."))
+        val d = AchtKDetail.readFrom(Art.FUEHRUNG, smci502Cfo, "Super Micro Computer, Inc.")!!
         assertEquals("David Weigand", d.person)
         assertEquals(Ereignis.ABGANG, d.ereignis)
         assertTrue(d.sofort)
@@ -275,8 +275,8 @@ class Fassung077DetailTest {
     }
 
     @Test
-    fun ceoRuecktrittOhneNachfolgerFuerDenCeo() {
-        val d = AchtKDetail.lesen(Art.FUEHRUNG, boeing502, "The Boeing Company")!!
+    fun ceoResignationWithoutSuccessor() {
+        val d = AchtKDetail.readFrom(Art.FUEHRUNG, boeing502, "The Boeing Company")!!
         assertEquals("David L. Calhoun", d.person)
         assertEquals(Ereignis.RUECKTRITT, d.ereignis)
         assertFalse(d.sofort)
@@ -284,20 +284,20 @@ class Fassung077DetailTest {
     }
 
     @Test
-    fun insolvenzUndAbschreibungAusKurzemBeispiel() {
+    fun insolvencyAndWriteOffFromShortExample() {
         val i = html("<b>Item 1.03</b> Bankruptcy or Receivership", "On May 1, 2025, the Company filed voluntary petitions for relief under Chapter 11 of Title 11 of the United States Code.")
-        assertEquals(11, AchtKDetail.lesen(Art.INSOLVENZ, i, "Example Corp")!!.kapitel)
+        assertEquals(11, AchtKDetail.readFrom(Art.INSOLVENZ, i, "Example Corp")!!.kapitel)
         val a = html("<b>Item 2.06</b> Material Impairments", "The Company concluded that a non-cash charge for impairment of goodwill of approximately \$4.2 million is required.")
-        assertEquals(4.2e6, AchtKDetail.lesen(Art.ABSCHREIBUNG, a, "Example Corp")!!.betrag, 1.0)
-        assertNull(AchtKDetail.lesen(Art.VERBINDLICHKEIT, a, "Example Corp"))
+        assertEquals(4.2e6, AchtKDetail.readFrom(Art.ABSCHREIBUNG, a, "Example Corp")!!.betrag, 1.0)
+        assertNull(AchtKDetail.readFrom(Art.VERBINDLICHKEIT, a, "Example Corp"))
     }
 
     @Test
-    fun warnzeichenTragenDieAngaben() {
-        val liste = AchtK.meldungen("""{"name":"X","filings":{"recent":{"accessionNumber":["1","2"],"filingDate":["2025-02-26","2024-12-06"],"form":["8-K","8-K"],"items":["3.01","3.01"],"primaryDocument":["a.htm","b.htm"]}}}""")
+    fun warningSignsCarryDetails() {
+        val liste = AchtK.messagesOf("""{"name":"X","filings":{"recent":{"accessionNumber":["1","2"],"filingDate":["2025-02-26","2024-12-06"],"form":["8-K","8-K"],"items":["3.01","3.01"],"primaryDocument":["a.htm","b.htm"]}}}""")
         val d = mapOf(AchtK.detailKey("1", Art.DELISTING) to Detail(unterart = Unterart.ENTWARNUNG), AchtK.detailKey("2", Art.DELISTING) to Detail(unterart = Unterart.ANGEDROHT))
-        val w = AchtK.warnzeichen(liste, java.time.LocalDate.of(2025, 3, 1), emptyMap(), d)
+        val w = AchtK.warningFlagsCard(liste, java.time.LocalDate.of(2025, 3, 1), emptyMap(), d)
         assertEquals(Unterart.ENTWARNUNG, w[0].detail?.unterart)
-        assertEquals(1, AchtK.anzahl(w))
+        assertEquals(1, AchtK.countOf(w))
     }
 }

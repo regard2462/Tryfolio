@@ -125,9 +125,9 @@ object LaenderAdjektive {
     ).mapValues { it.value.split(' ').filter { w -> w.isNotEmpty() } }
 
     // Country adjectives and demonyms for a country (empty: unknown)
-    fun woerter(a2: String): List<String> = TABELLE[a2.uppercase()].orEmpty()
+    fun wordList(a2: String): List<String> = TABELLE[a2.uppercase()].orEmpty()
 
     // Is the word (lowercase, without accents) an adjective or demonym of the country?
-    fun passt(wort: String, a2: String): Boolean =
-        woerter(a2).any { st -> if (st.length <= 3) wort == st else wort.startsWith(st) }
+    fun fitsTo(wort: String, a2: String): Boolean =
+        wordList(a2).any { st -> if (st.length <= 3) wort == st else wort.startsWith(st) }
 }

@@ -16,7 +16,7 @@ private val LADEZEILE_ABSTAND = 20.dp
 
 // Short line while the first load of the insider filings is running.
 @Composable
-internal fun InsiderLadezeile() {
+internal fun InsiderLoadingRow() {
     Text(
         S.loading, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = LADEZEILE_ABSTAND, vertical = 4.dp),
@@ -26,15 +26,15 @@ internal fun InsiderLadezeile() {
 // State of a snapshot of filings on the device: "Daten bis TT.MM.JJJJ" (Data until DD.MM.YYYY) and, if the app could not catch up
 // the period since that date, the gap in between. Without a readable date nothing. laedt = true puts "Wird geladen ..." (Loading ...) in front.
 @Composable
-internal fun InsiderStand(stand: String, luecke: Luecke.Spanne?, laedt: Boolean = false) {
-    val a = remember(stand, luecke) { Luecke.anzeige(stand, luecke) }
-    if (a == null) { if (laedt) InsiderLadezeile(); return }
-    fun tag(iso: String) = Politik.tag(iso).takeIf { it > 0 }?.let { Fmt.date(it) } ?: iso
+internal fun InsiderDataState(stand: String, luecke: Luecke.Spanne?, laedt: Boolean = false) {
+    val a = remember(stand, luecke) { Luecke.displayOf(stand, luecke) }
+    if (a == null) { if (laedt) InsiderLoadingRow(); return }
+    fun dayOf(iso: String) = Politik.dayOf(iso).takeIf { it > 0 }?.let { Fmt.date(it) } ?: iso
     Column {
-        if (laedt) InsiderLadezeile()
+        if (laedt) InsiderLoadingRow()
         Column(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
-            Text(S.insStand(tag(a.bis)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            a.luecke?.let { Text(S.insLuecke(tag(it.von), tag(it.bis)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            Text(S.insAsOf(dayOf(a.bis)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            a.luecke?.let { Text(S.insGap(dayOf(it.von), dayOf(it.bis)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
     }
 }

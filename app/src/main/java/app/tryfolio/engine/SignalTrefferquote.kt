@@ -25,14 +25,14 @@ object SignalTrefferquote {
     }
 
     // First filing per interval: ascending by day, later ones within ABSTAND_TAGE are dropped
-    fun entzerren(liste: List<Ereignis>): List<Ereignis> {
+    fun declutterBoxes(liste: List<Ereignis>): List<Ereignis> {
         val aus = ArrayList<Ereignis>()
         for (e in liste.sortedBy { it.tag }) if (aus.isEmpty() || e.tag - aus.last().tag >= ABSTAND_TAGE) aus += e
         return aus
     }
 
     // reihe: (day since 1970, closing price), ascending; prices above zero. null if the series is too short.
-    fun messen(art: Art, richtung: Int, ereignisse: List<Ereignis>, reihe: List<Pair<Long, Double>>, monate: Int, tage: Int): Messung? {
+    fun measureUp(art: Art, richtung: Int, ereignisse: List<Ereignis>, reihe: List<Pair<Long, Double>>, monate: Int, tage: Int): Messung? {
         if (reihe.size < 2 || richtung == 0) return null
         val tageListe = LongArray(reihe.size) { reihe[it].first }
         val kurs = DoubleArray(reihe.size) { reihe[it].second }
@@ -43,24 +43,24 @@ object SignalTrefferquote {
             while (lo < hi) { val m = (lo + hi) ushr 1; if (tageListe[m] < t) lo = m + 1 else hi = m }
             return lo
         }
-        fun lief(i: Int): Boolean? {
+        fun didWork(i: Int): Boolean? {
             val j = ab(tageListe[i] + tage)
             if (j >= tageListe.size || tageListe[i] + tage > letzter || kurs[i] <= 0.0) return null
             val r = kurs[j] / kurs[i] - 1.0
             return if (richtung > 0) r > 0.0 else r < 0.0
         }
         var faelle = 0; var treffer = 0
-        for (e in entzerren(ereignisse.filter { it.richtung == richtung })) {
+        for (e in declutterBoxes(ereignisse.filter { it.richtung == richtung })) {
             val i = ab(e.tag)
             if (i >= tageListe.size) continue
-            lief(i)?.let { faelle++; if (it) treffer++ }
+            didWork(i)?.let { faelle++; if (it) treffer++ }
         }
         var alle = 0; var davon = 0
-        for (i in tageListe.indices) lief(i)?.let { alle++; if (it) davon++ }
+        for (i in tageListe.indices) didWork(i)?.let { alle++; if (it) davon++ }
         return Messung(art, richtung, monate, faelle, treffer, if (alle > 0) davon.toDouble() / alle else null)
     }
 
     // Both horizons per type, only measurements with enough cases
-    fun alle(art: Art, richtung: Int, ereignisse: List<Ereignis>, reihe: List<Pair<Long, Double>>): List<Messung> =
-        HORIZONTE.mapNotNull { (m, t) -> messen(art, richtung, ereignisse, reihe, m, t)?.takeIf { it.zeigen } }
+    fun allOf(art: Art, richtung: Int, ereignisse: List<Ereignis>, reihe: List<Pair<Long, Double>>): List<Messung> =
+        HORIZONTE.mapNotNull { (m, t) -> measureUp(art, richtung, ereignisse, reihe, m, t)?.takeIf { it.zeigen } }
 }

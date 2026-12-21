@@ -11,11 +11,11 @@ object ChartSprung {
     const val TAGE_DAVOR = 110L
     const val TAGE_DANACH = 10L
 
-    fun route(kuerzel: String, m: Kerzenmuster.Marke): String = "chart/$kuerzel?muster=${m.muster}&von=${m.vonTag}&bis=${m.bisTag}"
+    fun patternRoute(kuerzel: String, m: Kerzenmuster.Marke): String = "chart/$kuerzel?muster=${m.muster}&von=${m.vonTag}&bis=${m.bisTag}"
 
     // Splits a chart route (with or without the "chart/" prefix) into symbol and pattern; without valid details the
     // pattern is null.
-    fun lesen(route: String): Pair<String, Muster?> {
+    fun readFrom(route: String): Pair<String, Muster?> {
         val r = route.removePrefix("chart/")
         val kuerzel = r.substringBefore('?')
         if (!r.contains('?')) return kuerzel to null
@@ -27,5 +27,5 @@ object ChartSprung {
     }
 
     // Range of the chart in days since 1970 (from, to).
-    fun zeitraum(m: Muster): Pair<Long, Long> = (m.vonTag - TAGE_DAVOR) to (m.bisTag + TAGE_DANACH)
+    fun periodFor(m: Muster): Pair<Long, Long> = (m.vonTag - TAGE_DAVOR) to (m.bisTag + TAGE_DANACH)
 }

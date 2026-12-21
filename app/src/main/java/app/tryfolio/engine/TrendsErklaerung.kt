@@ -13,7 +13,7 @@ object TrendsErklaerung {
     )
 
     // Only the visible parts, in the order of the rows on the card
-    fun teile(s: Sichtbar): List<Teil> = buildList {
+    fun partsOf(s: Sichtbar): List<Teil> = buildList {
         if (s.redditApewisdom) add(Teil.REDDIT)
         if (s.redditDeutsch) add(Teil.REDDIT_DEUTSCH)
         if (s.redditApewisdom || s.redditDeutsch) add(Teil.VERLAUF)
@@ -34,10 +34,10 @@ object TrendsErklaerung {
 
     // Posts of the last five weeks: this week plus four weeks' average before
     // Hacker News is a forum about technology; for other securities it counts almost only words of the same name
-    fun hackerNewsZeigen(sektor: String?, woche: Int, schnittVorher: Double): Boolean =
+    fun shouldShowHackerNews(sektor: String?, woche: Int, schnittVorher: Double): Boolean =
         sektor in TECHNIK_SEKTOREN && (woche + schnittVorher * 4) >= HN_MINDESTENS
 
     // On the IPO page only for AI and software companies
-    fun hackerNewsBeiIpo(branche: IpoBewertung.Branche?): Boolean =
+    fun showsHackerNewsForIpo(branche: IpoBewertung.Branche?): Boolean =
         branche == IpoBewertung.Branche.KI || branche == IpoBewertung.Branche.SOFTWARE
 }

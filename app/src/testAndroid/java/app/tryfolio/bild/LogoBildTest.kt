@@ -39,14 +39,14 @@ class LogoBildTest : BildTestBasis() {
     private val symbole = listOf("LGA", "LGB", "LGC", "LGD", "LGE", "LGF", "LGG")
 
     @Before
-    fun plattformStarten() {
+    fun startTestPlatform() {
         Plattform.init(ApplicationProvider.getApplicationContext<Application>())
     }
 
     // kennung: per logo its own address and its own symbol (run R or E, row 1 to 4). The logo caches (Coil, appearance, cut-out)
     // are shared throughout the test run and keyed by address and symbol: with its own keys every logo starts cold,
     // regardless of which test ran before and which row finishes first. Coil does not read the query after the file name.
-    private fun adresse(name: String, kennung: String): String {
+    private fun addressFrom(name: String, kennung: String): String {
         val res = checkNotNull(javaClass.classLoader?.getResource("bild/logos/$name.png")) { "Testlogo fehlt: $name" }
         return File(res.toURI()).toURI().toString() + "?test=" + kennung
     }
@@ -57,7 +57,7 @@ class LogoBildTest : BildTestBasis() {
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             dateien.forEachIndexed { i, d ->
                 InstrumentLogo(
-                    symbole[i] + kennung, "Testfirma ${i + 1}", 44, CompanyInfo(symbole[i] + kennung, logoUrl = adresse(d, kennung)),
+                    symbole[i] + kennung, "Testfirma ${i + 1}", 44, CompanyInfo(symbole[i] + kennung, logoUrl = addressFrom(d, kennung)),
                     farbig = farbig, rund = rund, ohneHintergrund = ohneHintergrund,
                 )
             }
@@ -81,12 +81,12 @@ class LogoBildTest : BildTestBasis() {
     private val hellUndDunkel = listOf(Variante(Lang.DE, false, 1.0f), Variante(Lang.DE, true, 1.0f))
 
     @Test
-    fun logosRund() {
-        aufnehmen("logos_rund", hellUndDunkel, stabil = true, toleranz = LOGO_TOLERANZ) { Raster(rund = true) }
+    fun roundLogos() {
+        capture("logos_rund", hellUndDunkel, stabil = true, toleranz = LOGO_TOLERANZ) { Raster(rund = true) }
     }
 
     @Test
-    fun logosEckig() {
-        aufnehmen("logos_eckig", hellUndDunkel, stabil = true, toleranz = LOGO_TOLERANZ) { Raster(rund = false) }
+    fun squareLogos() {
+        capture("logos_eckig", hellUndDunkel, stabil = true, toleranz = LOGO_TOLERANZ) { Raster(rund = false) }
     }
 }

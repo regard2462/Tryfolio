@@ -35,28 +35,28 @@ object Volltextwecker {
     private val json = Json { ignoreUnknownKeys = true }
 
     // Keyword without control and quotation characters, single with spaces; null if too short or too long.
-    fun bereinigt(roh: String): String? {
+    fun cleaned(roh: String): String? {
         val t = roh.replace(Regex("[\\p{Cntrl}\"“”„«»]"), " ").replace(Regex("\\s+"), " ").trim()
         return t.takeIf { it.length in MIN_LAENGE..MAX_LAENGE }
     }
 
-    fun art(wort: String): String? = bereinigt(wort)?.let { VORSATZ + it.lowercase() }
+    fun kindFor(wort: String): String? = cleaned(wort)?.let { VORSATZ + it.lowercase() }
 
-    fun istArt(art: String): Boolean = art.startsWith(VORSATZ) && art.length >= VORSATZ.length + MIN_LAENGE
+    fun isKindAlert(art: String): Boolean = art.startsWith(VORSATZ) && art.length >= VORSATZ.length + MIN_LAENGE
 
-    fun wort(art: String): String? = if (istArt(art)) art.removePrefix(VORSATZ) else null
+    fun wordFor(art: String): String? = if (isKindAlert(art)) art.removePrefix(VORSATZ) else null
 
     // Keywords of a security from its alerts
-    fun worte(alarme: List<PriceAlert>, symbol: String): List<String> =
-        alarme.filter { it.symbol == symbol }.mapNotNull { wort(it.art) }.distinct().sorted()
+    fun wordTokens(alarme: List<PriceAlert>, symbol: String): List<String> =
+        alarme.filter { it.symbol == symbol }.mapNotNull { wordFor(it.art) }.distinct().sorted()
 
     // ------------------------------------------------------------ Request and response
 
-    private fun kodiert(s: String): String = java.net.URLEncoder.encode(s, "UTF-8")
+    private fun urlEncoded(s: String): String = java.net.URLEncoder.encode(s, "UTF-8")
 
     // Search for the whole phrase in the filings of the issuer (cik) between ab and bis (JJJJ-MM-TT).
-    fun adresse(cik: String, wort: String, ab: String, bis: String): String =
-        "https://efts.sec.gov/LATEST/search-index?q=" + kodiert("\"" + wort.replace("\"", "") + "\"") +
+    fun addressFrom(cik: String, wort: String, ab: String, bis: String): String =
+        "https://efts.sec.gov/LATEST/search-index?q=" + urlEncoded("\"" + wort.replace("\"", "") + "\"") +
             "&ciks=" + cik.trimStart('0').padStart(10, '0') + "&dateRange=custom&startdt=$ab&enddt=$bis"
 
     // adsh: identifier of the filing; the search returns one hit per document (main document and exhibits), here one per filing.
@@ -65,7 +65,7 @@ object Volltextwecker {
     }
 
     // Hits of the response, the first per filing, newest first; without the forms of insiders and shareholders.
-    fun treffer(text: String): List<Treffer> = runCatching {
+    fun matchFor(text: String): List<Treffer> = runCatching {
         val hits = json.parseToJsonElement(text).jsonObject["hits"]?.jsonObject?.get("hits")?.jsonArray ?: return emptyList()
         hits.mapNotNull { h ->
             val o = h.jsonObject
@@ -80,32 +80,32 @@ object Volltextwecker {
     }.getOrDefault(emptyList())
 
     // Start of the search: the day of the latest reported filing, otherwise the day on which the alert was set.
-    fun abTag(a: PriceAlert): String =
+    fun fromDay(a: PriceAlert): String =
         a.merk.substringBefore('|').takeIf { it.length == 10 } ?: LocalDate.ofEpochDay(a.createdAt / 86_400_000L).toString()
 
     // ------------------------------------------------------------ Check
 
     // Hits of the alert that are new: not before the day on which the alert was set, and after the last reported one.
-    fun neue(a: PriceAlert, treffer: List<Treffer>): List<Treffer> {
+    fun newEntries(a: PriceAlert, treffer: List<Treffer>): List<Treffer> {
         val seit = LocalDate.ofEpochDay(a.createdAt / 86_400_000L).toString()
         return treffer.filter { it.tag >= seit && it.schluessel > a.merk }
     }
 
     // treffer: null = not queried today (do nothing); empty = queried without a new hit. Every query sets the trading day of the
     // check, so that it does not run again the same day.
-    fun pruefen(a: PriceAlert, treffer: List<Treffer>?, heute: Long): Alarmarten.Ergebnis {
+    fun verify(a: PriceAlert, treffer: List<Treffer>?, heute: Long): Alarmarten.Ergebnis {
         if (treffer == null) return Alarmarten.Ergebnis(a, false)
         val geprueft = a.copy(gemeldetAm = heute)
-        val neu = neue(a, treffer)
+        val neu = newEntries(a, treffer)
         if (neu.isEmpty()) return Alarmarten.Ergebnis(geprueft, false)
         val letzte = neu.maxBy { it.schluessel }
-        val text = Sec0712Texte.t(if (neu.size == 1) "ft.meldung" else "ft.meldung.n", wort(a.art).orEmpty(), formAnzeige(letzte.form), tagText(letzte.tag), neu.size.toString())
+        val text = Sec0712Texte.t(if (neu.size == 1) "ft.meldung" else "ft.meldung.n", wordFor(a.art).orEmpty(), displayFormName(letzte.form), dayText(letzte.tag), neu.size.toString())
         return Alarmarten.Ergebnis(geprueft.copy(merk = letzte.schluessel), true, neu.size.toDouble(), TAG, text)
     }
 
-    private fun formAnzeige(form: String): String = form.trim().ifEmpty { "SEC" }
+    private fun displayFormName(form: String): String = form.trim().ifEmpty { "SEC" }
 
-    private fun tagText(iso: String): String {
+    private fun dayText(iso: String): String {
         val d = runCatching { LocalDate.parse(iso) }.getOrNull() ?: return iso
         val deutsch = I18n.lang == app.tryfolio.data.Lang.DE
         return d.format(java.time.format.DateTimeFormatter.ofPattern(if (deutsch) "dd.MM.yyyy" else "d MMM yyyy", if (deutsch) java.util.Locale.GERMAN else java.util.Locale.ENGLISH))

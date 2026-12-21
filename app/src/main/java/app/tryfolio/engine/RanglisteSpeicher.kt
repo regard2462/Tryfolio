@@ -19,15 +19,15 @@ object RanglisteSpeicher {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    fun schreiben(am: Long, raenge: List<KongressAuswertung.Rang>): String =
+    fun writeOut(am: Long, raenge: List<KongressAuswertung.Rang>): String =
         json.encodeToString(Datei.serializer(), Datei(3, am, raenge.map { Zeile(it.person, it.name, it.gruppe.toString(), it.kaeufe, it.vorsprung, it.quote, it.volumen, it.verzug ?: -1, it.spaet ?: -1.0, it.geschaefte90, it.volumen90) }))
 
     // Time of the calculation and ranks; null for a foreign format or a broken file.
-    fun lesen(text: String): Pair<Long, List<KongressAuswertung.Rang>>? = runCatching {
+    fun readFrom(text: String): Pair<Long, List<KongressAuswertung.Rang>>? = runCatching {
         val d = json.decodeFromString(Datei.serializer(), text)
         if (d.format != 3) return null
         d.am to d.raenge.map { KongressAuswertung.Rang(it.p, it.n, it.g.firstOrNull() ?: 'H', it.k, it.v, it.q, it.u, it.z.takeIf { z -> z >= 0 }, it.s.takeIf { x -> x >= 0 }, it.a, it.w) }
     }.getOrNull()
 
-    fun veraltet(am: Long, jetzt: Long): Boolean = jetzt - am > STUNDEN * 3_600_000L || am > jetzt + 60_000L
+    fun isOutdated(am: Long, jetzt: Long): Boolean = jetzt - am > STUNDEN * 3_600_000L || am > jetzt + 60_000L
 }

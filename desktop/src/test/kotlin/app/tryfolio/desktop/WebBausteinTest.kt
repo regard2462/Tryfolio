@@ -10,14 +10,14 @@ import org.junit.Test
 // MarketWatch on the computer: without an open window the app reads nothing; the text comes only from the article window.
 class WebBausteinTest {
     @Test
-    fun ohneFensterKeinText() {
+    fun noTextWithoutWindow() {
         assertFalse(WebBaustein.artikelGeladen)
-        assertNull(runBlocking { WebBaustein.artikelText() })
+        assertNull(runBlocking { WebBaustein.articleParagraphs() })
     }
 
     @Test
-    fun marketWatchImFenster() {
-        assertTrue(WebBaustein.noetig("https://www.marketwatch.com/story/beispiel-123"))
-        assertFalse(WebBaustein.noetig("https://www.example.com/artikel"))
+    fun marketWatchInWindow() {
+        assertTrue(WebBaustein.isNeeded("https://www.marketwatch.com/story/beispiel-123"))
+        assertFalse(WebBaustein.isNeeded("https://www.example.com/artikel"))
     }
 }

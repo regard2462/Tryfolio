@@ -41,34 +41,34 @@ class Fassung0112NachrichtenPunkteLiveTest : KettenLiveBasis() {
         Triple("MRCY", "Mercury Systems", "Mercury Systems, Inc."), Triple("ZM", "Zoom", "Zoom Communications Inc."), Triple("W", "Wayfair", "Wayfair Inc."),
     )
 
-    @Test fun schlagzeilenSammeln() {
-        assumeTrue(aktiv("punkte"))
+    @Test fun collectHeadlines() {
+        assumeTrue(activeOnes("punkte"))
         val ziel = System.getenv("TRYFOLIO_PUNKTE_DATEI") ?: return
         val zeilen = ArrayList<String>()
         for ((symbol, name, lang) in werte) {
             for (sprache in listOf("de", "en")) {
                 val deutsch = sprache == "de"
                 val yahoo = runCatching { kotlinx.coroutines.runBlocking { api.news(symbol, sprache) } }.getOrDefault(emptyList())
-                fun google(anfrage: String): List<MarketApi.NewsItem> = runCatching {
+                fun isGoogleNewsLink(anfrage: String): List<MarketApi.NewsItem> = runCatching {
                     kotlinx.coroutines.runBlocking {
-                        val b = api.feedBytes(Rss.googleSuche(anfrage, deutsch))
-                        if (b == null) emptyList() else Rss.lesen(Rss.text(b), "Google News", Rss.Kategorie.UNTERNEHMEN, google = true).take(10)
+                        val b = api.feedBytes(Rss.googleNewsSearchUrl(anfrage, deutsch))
+                        if (b == null) emptyList() else Rss.readFrom(Rss.text(b), "Google News", Rss.Kategorie.UNTERNEHMEN, google = true).take(10)
                             .map { MarketApi.NewsItem(it.titel, it.link, it.zeit, "", it.herausgeber) }
                     }
                 }.getOrDefault(emptyList())
-                val begriffe = Wichtig.depotBegriffe(listOf(name), listOf(symbol))
+                val begriffe = Wichtig.portfolioSearchTerms(listOf(name), listOf(symbol))
                 val bez = app.tryfolio.engine.WertNachrichten
                 // BEFORE: short name as search term, filter only for everyday names
-                val gAlt = google("\"" + Zweitnotiz.suchbegriff(name) + "\"")
-                val yAltB = yahoo.filter { bez.bezogen(it.title, it.summary, begriffe) }
-                val gAltB = if (begriffe.any { Wichtig.istAlltagsname(it) }) gAlt.filter { bez.bezogen(it.title, it.summary, begriffe) } else gAlt
-                val alt = bez.zusammen(yAltB, gAltB, { it.title }, { it.published })
+                val gAlt = isGoogleNewsLink("\"" + Zweitnotiz.searchTerm(name) + "\"")
+                val yAltB = yahoo.filter { bez.isRelatedTo(it.title, it.summary, begriffe) }
+                val gAltB = if (begriffe.any { Wichtig.isEverydayName(it) }) gAlt.filter { bez.isRelatedTo(it.title, it.summary, begriffe) } else gAlt
+                val alt = bez.joinTogether(yAltB, gAltB, { it.title }, { it.published })
                 // AFTER: request with full name or company words, company relation per report
-                val gNeu = google(bez.googleAnfrage(name, deutsch))
-                val yNeuB = yahoo.filter { bez.bezogen(it.title, it.summary, begriffe) && bez.firmenmeldung(it.title, it.summary, name, symbol, false) }
-                val gNeuB = (if (begriffe.any { Wichtig.istAlltagsname(it) }) gNeu.filter { bez.bezogen(it.title, it.summary, begriffe) && bez.firmenmeldung(it.title, it.summary, name, symbol, true) }
-                    else gNeu.filter { bez.firmenmeldung(it.title, it.summary, name, symbol, true) })
-                val neu = bez.zusammen(yNeuB, gNeuB, { it.title }, { it.published })
+                val gNeu = isGoogleNewsLink(bez.googleQuery(name, deutsch))
+                val yNeuB = yahoo.filter { bez.isRelatedTo(it.title, it.summary, begriffe) && bez.isCompanyNews(it.title, it.summary, name, symbol, false) }
+                val gNeuB = (if (begriffe.any { Wichtig.isEverydayName(it) }) gNeu.filter { bez.isRelatedTo(it.title, it.summary, begriffe) && bez.isCompanyNews(it.title, it.summary, name, symbol, true) }
+                    else gNeu.filter { bez.isCompanyNews(it.title, it.summary, name, symbol, true) })
+                val neu = bez.joinTogether(yNeuB, gNeuB, { it.title }, { it.published })
                 println("PUNKTE|$symbol|$sprache|yahoo=${yahoo.size}|googleAlt=${gAlt.size}|googleNeu=${gNeu.size}|alt=${alt.size}|neu=${neu.size}")
                 for ((weg, liste) in listOf("V" to alt, "N" to neu)) for (m in liste)
                     zeilen += listOf(symbol, sprache, name, lang, weg, m.published.toString(), m.title.replace('\t', ' ').replace('\n', ' ')).joinToString("\t")

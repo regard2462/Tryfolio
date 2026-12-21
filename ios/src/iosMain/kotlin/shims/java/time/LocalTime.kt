@@ -96,15 +96,15 @@ class LocalTime private constructor(
     /** Like Java: HH:mm, seconds and fractions only if present (fraction in groups of three). */
     override fun toString(): String {
         val sb = StringBuilder(18)
-        sb.append(stellen(h, 2)).append(':').append(stellen(mi, 2))
+        sb.append(placesOf(h, 2)).append(':').append(placesOf(mi, 2))
         if (s > 0 || n > 0) {
-            sb.append(':').append(stellen(s, 2))
+            sb.append(':').append(placesOf(s, 2))
             if (n > 0) {
                 sb.append('.')
                 when {
-                    n % 1_000_000 == 0 -> sb.append(stellen(n / 1_000_000, 3))
-                    n % 1000 == 0 -> sb.append(stellen(n / 1000, 6))
-                    else -> sb.append(stellen(n, 9))
+                    n % 1_000_000 == 0 -> sb.append(placesOf(n / 1_000_000, 3))
+                    n % 1000 == 0 -> sb.append(placesOf(n / 1000, 6))
+                    else -> sb.append(placesOf(n, 9))
                 }
             }
         }
@@ -115,7 +115,7 @@ class LocalTime private constructor(
 
     override fun isSupported(field: TemporalField): Boolean = field is ChronoField && field.isTimeBased()
 
-    override fun getLong(field: TemporalField): Long = zeitFeld(this, field) ?: nichtUnterstuetzt(field)
+    override fun getLong(field: TemporalField): Long = timeFieldValue(this, field) ?: nichtUnterstuetzt(field)
 
     companion object {
         private val STUNDEN = Array(24) { LocalTime(it, 0, 0, 0) }
@@ -163,12 +163,12 @@ class LocalTime private constructor(
         }
 
         fun parse(text: CharSequence?): LocalTime = parse(text, DateTimeFormatter.ISO_LOCAL_TIME)
-        fun parse(text: CharSequence?, formatter: DateTimeFormatter): LocalTime = formatter.parseZu(text, "LocalTime") { from(it) }
+        fun parse(text: CharSequence?, formatter: DateTimeFormatter): LocalTime = formatter.parseAs(text, "LocalTime") { from(it) }
     }
 }
 
 /** Time fields for LocalTime and the composite types. */
-internal fun zeitFeld(t: LocalTime, field: TemporalField): Long? = when (field) {
+internal fun timeFieldValue(t: LocalTime, field: TemporalField): Long? = when (field) {
     ChronoField.NANO_OF_SECOND -> t.nano.toLong()
     ChronoField.NANO_OF_DAY -> t.toNanoOfDay()
     ChronoField.MICRO_OF_SECOND -> (t.nano / 1000).toLong()

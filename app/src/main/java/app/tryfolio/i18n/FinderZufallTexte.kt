@@ -9,7 +9,7 @@ internal object FinderZufallTexte {
         return t
     }
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
         "kopf" to "Rückblick {0} bis {1}",

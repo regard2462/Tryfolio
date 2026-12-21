@@ -15,7 +15,7 @@ object BewegungsSkala {
     // to 1 (edge), gestaucht: a different scale applies behind the band
     data class Skala(val halb: Double, val band: Double, val bandAnteil: Double, val gestaucht: Boolean) {
         // Position of a value from -1 (left edge) to 1 (right edge)
-        fun lage(w: Double): Double {
+        fun situationOf(w: Double): Double {
             val a = abs(w)
             val l = if (a <= band) bandAnteil * a / band else bandAnteil + (1.0 - bandAnteil) * min((a - band) / (halb - band), 1.0)
             return if (w < 0) -l else l
@@ -23,7 +23,7 @@ object BewegungsSkala {
     }
 
     // band: magnitude of the widest range in percent, marke: movement with sign or null
-    fun skala(band: Double, marke: Double?): Skala {
+    fun scaleFor(band: Double, marke: Double?): Skala {
         val b = max(band, 0.05)
         val m = abs(marke ?: 0.0)
         val halb = max(m * 1.15, b * 1.25)
@@ -32,5 +32,5 @@ object BewegungsSkala {
     }
 
     // Deviation of the actual from the estimate in percent, null without a usable estimate
-    fun abweichung(ist: Double, schaetzung: Double): Double? = Gewinnueberraschung.abweichung(ist, schaetzung)
+    fun deviationFromEstimate(ist: Double, schaetzung: Double): Double? = Gewinnueberraschung.deviationFromEstimate(ist, schaetzung)
 }

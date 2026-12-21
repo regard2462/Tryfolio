@@ -39,5 +39,5 @@ object FredAbruf {
     }
 
     // Number of shared fetches currently running (for tests: after the end it is zero)
-    internal fun laufende(): Int = synchronized(laufend) { laufend.size }
+    internal fun runningCount(): Int = synchronized(laufend) { laufend.size }
 }

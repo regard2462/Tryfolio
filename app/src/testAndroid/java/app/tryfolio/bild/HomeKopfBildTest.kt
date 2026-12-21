@@ -18,19 +18,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import app.tryfolio.data.Range
 import app.tryfolio.i18n.S
-import app.tryfolio.ui.DepotKopfWert
+import app.tryfolio.ui.PortfolioHeaderValue
 import app.tryfolio.ui.Fmt
 import org.junit.Test
 
 /*
  * Header of the start page: title bar „Portfolio | Cash“ with profile circle (in HomeScreen connected to the pager, here
- * rebuilt with the same dimensions, without the profile circle) and portfolio value with change and the line below (DepotKopfWert, extracted
+ * rebuilt with the same dimensions, without the profile circle) and portfolio value with change and the line below (PortfolioHeaderValue, extracted
  * from HomeScreen). Made-up values.
  */
 class HomeKopfBildTest : BildTestBasis() {
 
     @Composable
-    private fun Titelzeile() {
+    private fun HomeTitleRowScene() {
         Box(Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                 BasicText(S.portfolio, style = MaterialTheme.typography.headlineMedium.copy(color = MaterialTheme.colorScheme.onSurface), modifier = Modifier.heightIn(min = 48.dp).padding(top = 8.dp))
@@ -43,20 +43,20 @@ class HomeKopfBildTest : BildTestBasis() {
     @Composable
     private fun Inhalt() {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Titelzeile()
+            HomeTitleRowScene()
             // Profit of the day
-            DepotKopfWert(
+            PortfolioHeaderValue(
                 wertText = Fmt.money(12480.55), aenderung = 163.2, aenderungText = Fmt.pct(1.32), aenderungFarbig = false, tippbar = true,
                 untertitel = S.rangeCaption(Range.D1), onWechsel = {},
             )
             // Loss, large sum, long line below (exchange rate and data status)
-            DepotKopfWert(
+            PortfolioHeaderValue(
                 wertText = Fmt.money(1234567.89), aenderung = -2481.0, aenderungText = Fmt.pct(0.2), aenderungFarbig = false, tippbar = true,
                 untertitel = S.rangeCaption(Range.D1) + "  " + S.fxRate("EUR", "USD", Fmt.num(1.0845, 4)) + "  " + S.rangeCaption(Range.M1),
                 onWechsel = {},
             )
             // Amounts hidden
-            DepotKopfWert(
+            PortfolioHeaderValue(
                 wertText = "•••••• " + Fmt.symbol, aenderung = 163.2, aenderungText = "••••", aenderungFarbig = false, tippbar = true,
                 untertitel = S.rangeCaption(Range.D1), onWechsel = {},
             )
@@ -64,9 +64,9 @@ class HomeKopfBildTest : BildTestBasis() {
     }
 
     @Test
-    fun kopfDerStartseite() {
+    fun homeHeader() {
         val befunde = ArrayList<String>()
-        aufnehmen("home_kopf", befunde = befunde) { Inhalt() }
-        barrierefreiAbschliessen("BildHomeKopf", listOf("home_kopf"), befunde)
+        capture("home_kopf", befunde = befunde) { Inhalt() }
+        finishAccessibilityRun("BildHomeKopf", listOf("home_kopf"), befunde)
     }
 }

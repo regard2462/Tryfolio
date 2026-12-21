@@ -23,12 +23,12 @@ object RssQuellenKrieg {
     )
 
     // Keys of all feeds of this list
-    val SCHLUESSEL: Set<String> by lazy { quellen().mapTo(LinkedHashSet()) { it.schluessel } }
+    val SCHLUESSEL: Set<String> by lazy { sourcesOf().mapTo(LinkedHashSet()) { it.schluessel } }
 
-    fun quellen(): List<Quelle> = gemeinsam() + zusatz()
+    fun sourcesOf(): List<Quelle> = sharedPart() + extrasOf()
 
     // Feeds of both versions
-    private fun gemeinsam(): List<Quelle> = listOf(
+    private fun sharedPart(): List<Quelle> = listOf(
         q("tagesschau-ausland", "tagesschau.de", "https://www.tagesschau.de/ausland/index~rss2.xml", "tagesschau", "tagesschau", minuten = 10, sprache = "de"),
         q("bbc-welt", "BBC News", "https://feeds.bbci.co.uk/news/world/rss.xml", "bbc", "BBC"),
         q("bbc-nahost", "BBC News", "https://feeds.bbci.co.uk/news/world/middle_east/rss.xml", "bbc", "BBC"),
@@ -46,5 +46,5 @@ object RssQuellenKrieg {
     )
 
     // Further feeds of this section
-    private fun zusatz(): List<Quelle> = emptyList()
+    private fun extrasOf(): List<Quelle> = emptyList()
 }

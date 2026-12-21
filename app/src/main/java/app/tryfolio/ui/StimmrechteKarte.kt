@@ -37,27 +37,27 @@ import kotlin.math.abs
 // List of voting rights filings, the latest three, up to ten on button press. Per filing the form comes via
 // tr1; without a readable form, title, date and source remain.
 @Composable
-internal fun StimmrechteListe(eintraege: List<Tr1.Eintrag>, tr1: suspend (Tr1.Eintrag) -> Tr1.Meldung?, onOeffnen: (Tr1.Eintrag) -> Unit) {
+internal fun VotingRightsList(eintraege: List<Tr1.Eintrag>, tr1: suspend (Tr1.Eintrag) -> Tr1.Meldung?, onOeffnen: (Tr1.Eintrag) -> Unit) {
     var mehr by remember(eintraege) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth()) {
         eintraege.take(if (mehr) 10 else 3).forEachIndexed { zi, e ->
             key(e.link) {
-                if (zi > 0) Trennlinie()
+                if (zi > 0) SeparatorLine()
                 var meldung by remember(e.link) { mutableStateOf<Tr1.Meldung?>(null) }
                 LaunchedEffect(e.link) {
                     meldung = try { tr1(e) } catch (ce: kotlinx.coroutines.CancellationException) { throw ce } catch (_: Exception) { null }
                 }
-                StimmrechteZeile(e, meldung, onOeffnen)
+                VotingRightsRow(e, meldung, onOeffnen)
             }
         }
-        if (eintraege.size > 3) ListenPfeil(mehr) { mehr = !mehr }
+        if (eintraege.size > 3) ListArrow(mehr) { mehr = !mehr }
     }
 }
 
 // One voting rights filing: holder, holdings before and after, split into shares and instruments, derived
 // threshold, reference date and source; on the right the change in percentage points.
 @Composable
-private fun StimmrechteZeile(eintrag: Tr1.Eintrag, meldung: Tr1.Meldung?, onOeffnen: (Tr1.Eintrag) -> Unit) {
+private fun VotingRightsRow(eintrag: Tr1.Eintrag, meldung: Tr1.Meldung?, onOeffnen: (Tr1.Eintrag) -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable { onOeffnen(eintrag) }.padding(horizontal = 20.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -66,27 +66,27 @@ private fun StimmrechteZeile(eintrag: Tr1.Eintrag, meldung: Tr1.Meldung?, onOeff
             Text(meldung?.halter?.ifBlank { eintrag.titel } ?: eintrag.titel, style = MaterialTheme.typography.bodyMedium)
             val m = meldung
             if (m == null) {
-                PunktText(listOf(Fmt.date(eintrag.zeit), eintrag.quelle).filter { it.isNotBlank() }.joinToString("  "))
+                DotSeparatedText(listOf(Fmt.date(eintrag.zeit), eintrag.quelle).filter { it.isNotBlank() }.joinToString("  "))
             } else {
                 val nachher = m.nachher
                 val anteile = ArrayList<String>()
-                if (nachher.unter != null) anteile.add(S.srUnter(Fmt.pct(nachher.unter, 0)))
-                else nachher.gesamt?.let { anteile.add(S.srNachher(Fmt.pct(it, 2))) }
+                if (nachher.unter != null) anteile.add(S.srBelow(Fmt.pct(nachher.unter, 0)))
+                else nachher.gesamt?.let { anteile.add(S.srAfter(Fmt.pct(it, 2))) }
                 val vorher = m.vorher
-                if (vorher?.gesamt != null) anteile.add(S.srVorher(Fmt.pct(vorher.gesamt, 2)))
-                else if (vorher?.unter != null) anteile.add(S.srVorher(S.srUnter(Fmt.pct(vorher.unter, 0))))
-                if (anteile.isNotEmpty()) PunktText(anteile.joinToString("  "))
+                if (vorher?.gesamt != null) anteile.add(S.srBefore(Fmt.pct(vorher.gesamt, 2)))
+                else if (vorher?.unter != null) anteile.add(S.srBefore(S.srBelow(Fmt.pct(vorher.unter, 0))))
+                if (anteile.isNotEmpty()) DotSeparatedText(anteile.joinToString("  "))
                 val aufteilung = ArrayList<String>()
-                nachher.aktien?.let { aufteilung.add(S.srAktien(Fmt.pct(it, 2))) }
-                nachher.instrumente?.takeIf { it > 0 || nachher.aktien == null }?.let { aufteilung.add(S.srInstrumente(Fmt.pct(it, 2))) }
-                if (aufteilung.isNotEmpty()) PunktText(aufteilung.joinToString("  "))
+                nachher.aktien?.let { aufteilung.add(S.srStocks(Fmt.pct(it, 2))) }
+                nachher.instrumente?.takeIf { it > 0 || nachher.aktien == null }?.let { aufteilung.add(S.srInstruments(Fmt.pct(it, 2))) }
+                if (aufteilung.isNotEmpty()) DotSeparatedText(aufteilung.joinToString("  "))
                 val angaben = ArrayList<String>()
                 m.schwelle?.let { s ->
-                    angaben.add(if (s.steigend) S.srSchwelleUeber(Fmt.pct(s.prozent.toDouble(), 0)) else S.srSchwelleUnter(Fmt.pct(s.prozent.toDouble(), 0)))
+                    angaben.add(if (s.steigend) S.srThresholdAbove(Fmt.pct(s.prozent.toDouble(), 0)) else S.srThresholdBelow(Fmt.pct(s.prozent.toDouble(), 0)))
                 }
-                angaben.add(m.stichtag?.let { S.srStichtag(Fmt.date(it)) } ?: Fmt.date(eintrag.zeit))
+                angaben.add(m.stichtag?.let { S.srReferenceDate(Fmt.date(it)) } ?: Fmt.date(eintrag.zeit))
                 if (eintrag.quelle.isNotBlank()) angaben.add(eintrag.quelle)
-                PunktText(angaben.joinToString("  "))
+                DotSeparatedText(angaben.joinToString("  "))
             }
         }
         val nachherWert = meldung?.nachher?.gesamt
@@ -95,7 +95,7 @@ private fun StimmrechteZeile(eintrag: Tr1.Eintrag, meldung: Tr1.Meldung?, onOeff
             val d = nachherWert - vorherWert
             if (abs(d) >= 0.005) {
                 Spacer(Modifier.width(12.dp))
-                ChangeValue(change = d, text = S.srPunkte(Fmt.num(abs(d), 2)), style = MaterialTheme.typography.labelLarge, colored = true, triangleWidth = 8.dp)
+                ChangeValue(change = d, text = S.srPoints(Fmt.num(abs(d), 2)), style = MaterialTheme.typography.labelLarge, colored = true, triangleWidth = 8.dp)
             }
         }
     }
@@ -105,16 +105,16 @@ private fun StimmrechteZeile(eintrag: Tr1.Eintrag, meldung: Tr1.Meldung?, onOeff
 // loaded or, without confirmation, the private investor status asked. After a no, the
 // note pointing to the company page remains. On the page one LazyColumn entry per filing, state in the page's Merker.
 @Composable
-internal fun StimmrechteGbKarte(state: AppState, kuerzel: String, onMeldung: (Investegate.Meldung) -> Unit, merker: SeitenMerker? = null) {
+internal fun UkVotingRightsCard(state: AppState, kuerzel: String, onMeldung: (Investegate.Meldung) -> Unit, merker: SeitenMerker? = null) {
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
     val ok = settings.okInvestegate
     val uri = appLinks()
-    val offenZustand = gemerkt(merker, "sr/offen") { false }
+    val offenZustand = remembered(merker, "sr/offen") { false }
     val offen = offenZustand.value
-    var abgelehnt by gemerkt(merker, "sr/abgelehnt") { false }
-    var liste by gemerkt<List<Tr1.Eintrag>?>(merker, "sr/liste") { null }
-    var geladen by gemerkt(merker, "sr/geladen") { false }
-    var mehr by gemerkt(merker, "sr/mehr") { false }
+    var abgelehnt by remembered(merker, "sr/abgelehnt") { false }
+    var liste by remembered<List<Tr1.Eintrag>?>(merker, "sr/liste") { null }
+    var geladen by remembered(merker, "sr/geladen") { false }
+    var mehr by remembered(merker, "sr/mehr") { false }
     // After a failure, expanding again reloads
     val kopf: @Composable () -> Unit = {
         SectionHeader(S.srTitel, chevron = true, onClick = { offenZustand.value = !offenZustand.value; if (offenZustand.value && liste == null) geladen = false })
@@ -122,7 +122,7 @@ internal fun StimmrechteGbKarte(state: AppState, kuerzel: String, onMeldung: (In
     if (offen && ok) {
         LaunchedEffect(kuerzel, geladen) {
             if (geladen) return@LaunchedEffect
-            liste = try { state.investegateStimmrechte(kuerzel) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+            liste = try { state.investegateVotingRights(kuerzel) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
             geladen = true
         }
     }
@@ -132,12 +132,12 @@ internal fun StimmrechteGbKarte(state: AppState, kuerzel: String, onMeldung: (In
         if (!ok) {
             if (abgelehnt) {
                 rows.add(ZeilenDaten("ohne") { Text(S.srOhne, style = MaterialTheme.typography.bodyMedium, color = grau, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) })
-                rows.add(ZeilenDaten("seite") { QuellenZeile(S.q5IgSeite) { runCatching { uri.openUri(Investegate.firmaAdresse(kuerzel)) } } })
+                rows.add(ZeilenDaten("seite") { SourceLine(S.q5IgSeite) { runCatching { uri.openUri(Investegate.companyPageUrl(kuerzel)) } } })
             } else {
                 rows.add(ZeilenDaten("privat") {
                     Column {
                         Text(S.q5IgPrivat, style = MaterialTheme.typography.bodyMedium, color = grau, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
-                        InvestegateBestaetigung(state, onNein = { abgelehnt = true })
+                        InvestegateConfirmation(state, onNein = { abgelehnt = true })
                     }
                 })
             }
@@ -148,38 +148,38 @@ internal fun StimmrechteGbKarte(state: AppState, kuerzel: String, onMeldung: (In
                 l == null -> rows.add(ZeilenDaten("nicht") { Text(S.q5Nicht, style = MaterialTheme.typography.bodyMedium, color = grau, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) })
                 l.isEmpty() -> rows.add(ZeilenDaten("keine") { Text(S.srKeine, style = MaterialTheme.typography.bodyMedium, color = grau, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) })
                 else -> {
-                    QuellenMelden(INVESTEGATE_QUELLE)
+                    ReportSources(INVESTEGATE_QUELLE)
                     // The latest three, up to ten on button press; per filing the form comes via tr1
                     l.take(if (mehr) 10 else 3).forEachIndexed { i, e ->
                         rows.add(ZeilenDaten("m$i-${e.link}") {
-                            MitTrenner(i > 0) { StimmrechteEintrag(merker, e, { state.investegateTr1(it.link) }) { x -> onMeldung(Investegate.Meldung(x.zeit, "", kuerzel, x.titel, x.quelle, x.link)) } }
+                            WithDivider(i > 0) { VotingRightsEntry(merker, e, { state.investegateTr1(it.link) }) { x -> onMeldung(Investegate.Meldung(x.zeit, "", kuerzel, x.titel, x.quelle, x.link)) } }
                         })
                     }
-                    if (l.size > 3) rows.add(ZeilenDaten("mehr") { ListenPfeil(mehr) { mehr = !mehr } })
+                    if (l.size > 3) rows.add(ZeilenDaten("mehr") { ListArrow(mehr) { mehr = !mehr } })
                     rows.add(ZeilenDaten("fuss") {
                         Column {
-                            QuellenZeile(S.q5IgSeite) { runCatching { uri.openUri(Investegate.firmaAdresse(kuerzel)) } }
-                            HinweisInfo(S.srHinweis)
+                            SourceLine(S.q5IgSeite) { runCatching { uri.openUri(Investegate.companyPageUrl(kuerzel)) } }
+                            NoteInfo(S.srHinweis)
                         }
                     })
                 }
             }
         }
     }
-    ModellAusgabe(merker, "sr", ListenModell(titel = "", gross = true, kern = null, zeilen = rows, kopf = kopf, immerOffen = true))
+    ModelOutput(merker, "sr", ListenModell(titel = "", gross = true, kern = null, zeilen = rows, kopf = kopf, immerOffen = true))
 }
 
-internal fun LazyListScope.stimmrechteGbAbschnitt(merker: SeitenMerker) {
-    listenAbschnitt(merker, "sr")
+internal fun LazyListScope.ukVotingRightsSection(merker: SeitenMerker) {
+    listSection(merker, "sr")
 }
 
 // One filing as its own entry: the form comes via tr1 and stays in the page's Merker.
 @Composable
-private fun StimmrechteEintrag(merker: SeitenMerker?, e: Tr1.Eintrag, tr1: suspend (Tr1.Eintrag) -> Tr1.Meldung?, onOeffnen: (Tr1.Eintrag) -> Unit) {
-    var meldung by gemerkt<Tr1.Meldung?>(merker, "sr/tr1/${e.link}") { null }
+private fun VotingRightsEntry(merker: SeitenMerker?, e: Tr1.Eintrag, tr1: suspend (Tr1.Eintrag) -> Tr1.Meldung?, onOeffnen: (Tr1.Eintrag) -> Unit) {
+    var meldung by remembered<Tr1.Meldung?>(merker, "sr/tr1/${e.link}") { null }
     LaunchedEffect(e.link) {
         if (meldung != null) return@LaunchedEffect
         meldung = try { tr1(e) } catch (ce: kotlinx.coroutines.CancellationException) { throw ce } catch (_: Exception) { null }
     }
-    StimmrechteZeile(e, meldung, onOeffnen)
+    VotingRightsRow(e, meldung, onOeffnen)
 }

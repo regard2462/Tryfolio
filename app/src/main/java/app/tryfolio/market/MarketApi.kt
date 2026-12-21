@@ -39,7 +39,7 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.coroutineContext
 import kotlin.coroutines.resume
-import app.tryfolio.engine.findAllSparsam
+import app.tryfolio.engine.findAllSparingly
 
 // Request to the SEC without an entered contact address: is not sent and does not count as a missing connection.
 class OhneSecKontakt : IOException("SEC ohne Kontakt")
@@ -47,14 +47,14 @@ class OhneSecKontakt : IOException("SEC ohne Kontakt")
 // Price data from Yahoo Finance, master data from Wikidata and Wikipedia, deposit rate from the ECB data portal.
 // The quote endpoint requires a session cookie and crumb token. If that fails, the chart endpoint delivers the same key data
 // in its meta block as a fallback. All fetches run with BROWSER_UA (Ersatzabrufe.KENNUNG has been
-// the same Chrome identifier since 0.69), except Wikimedia and SEC (Browserkennung.kennungFuer).
+// the same Chrome identifier since 0.69), except Wikimedia and SEC (Browserkennung.userAgentFor).
 // pruefAbfang: only for tests, replaces the network with invented responses (at the end of the application interceptor chain)
 class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
 
     companion object {
-        // Maximum number of securities in a spark query (schlusskurse); abfrageStuecke splits longer lists
+        // Maximum number of securities in a spark query (schlusskurse); quoteChunks splits longer lists
         const val SPARK_MAX = 20
-        fun abfrageStuecke(symbole: List<String>): List<List<String>> = symbole.chunked(SPARK_MAX)
+        fun quoteChunks(symbole: List<String>): List<List<String>> = symbole.chunked(SPARK_MAX)
 
         // Key of the block for Wikipedia, Wikidata and Wikimedia (source "wikipedia" in AbrufAblage)
         const val WIKI_SPERRE = "q:wikipedia"
@@ -76,13 +76,13 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
         private val OHNE_BROWSER = listOf("stlouisfed.org", "gpw.pl", "imf.org", "finra.org")
 
         // Hits from the response of the Yahoo search; options, futures and news are dropped.
-        internal fun suchtreffer(body: String): List<SearchHit> {
+        internal fun parseSearchResults(body: String): List<SearchHit> {
             val env = runCatching { suchJson.decodeFromString<SearchEnvelope>(body) }.getOrNull() ?: return emptyList()
             return env.quotes.orEmpty().mapNotNull { hit ->
                 val sym = hit.symbol ?: return@mapNotNull null
                 val type = hit.quoteType?.uppercase() ?: ""
                 if (type !in setOf("EQUITY", "ETF", "CRYPTOCURRENCY", "INDEX", "MUTUALFUND")) return@mapNotNull null
-                Symbols.merkeArt(sym, Symbols.artAusYahoo(type))
+                Symbols.rememberAssetType(sym, Symbols.assetTypeFromYahoo(type))
                 SearchHit(sym, hit.longname ?: hit.shortname ?: sym, type, hit.exchDisp ?: "", hit.sector ?: "", hit.industry ?: "")
             }
         }
@@ -96,7 +96,7 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
             RegexOption.IGNORE_CASE,
         )
 
-        fun istSammelmeldung(titel: String): Boolean = SAMMELMELDUNG.containsMatchIn(titel.trim())
+        fun isRoundup(titel: String): Boolean = SAMMELMELDUNG.containsMatchIn(titel.trim())
     }
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true; coerceInputValues = true }
@@ -109,7 +109,7 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         // Hosts that do not send their intermediate certificate get it attached on desktop (Android: network_security_config)
-        .let { app.tryfolio.plattform.ZusatzVertrauen.anwenden(it) }
+        .let { app.tryfolio.plattform.ZusatzVertrauen.applyTo(it) }
         .cookieJar(object : CookieJar {
             override fun saveFromResponse(url: HttpUrl, list: List<Cookie>) = synchronized(cookies) {
                 val host = url.topPrivateDomain() ?: url.host
@@ -128,15 +128,15 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
         // Without network, further fetches fail immediately instead of each running into the time limit (connection watcher). The
         // fetch does not even reach interceptor, source counters and per-source pauses and does not count there as a source error.
         .addInterceptor { chain ->
-            val host = app.tryfolio.engine.Runde10c.betreiber(chain.request().url.host)
+            val host = app.tryfolio.engine.Runde10c.hostOperator(chain.request().url.host)
             val jetzt = System.currentTimeMillis()
-            if (waechter.sperren(jetzt)) throw java.net.UnknownHostException("offline")
+            if (waechter.shouldBlock(jetzt)) throw java.net.UnknownHostException("offline")
             try {
-                chain.proceed(chain.request()).also { waechter.antwort(System.currentTimeMillis()) }
+                chain.proceed(chain.request()).also { waechter.answerFor(System.currentTimeMillis()) }
             } catch (e: IOException) {
                 // Only line errors count; blocks and switch-offs of the app (other IOException) say nothing about the network
-                if (chain.call().isCanceled() || !(e is java.net.SocketException || e is java.net.UnknownHostException || e is java.io.InterruptedIOException)) waechter.probeBeendet()
-                else waechter.fehlgeschlagen(System.currentTimeMillis(), host)
+                if (chain.call().isCanceled() || !(e is java.net.SocketException || e is java.net.UnknownHostException || e is java.io.InterruptedIOException)) waechter.endProbe()
+                else waechter.recordFailure(System.currentTimeMillis(), host)
                 throw e
             }
         }
@@ -166,8 +166,8 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
             val gesetzt = chain.request().header("User-Agent")
             val standard = if (!yahoo && (gesetzt == null || gesetzt == UA) && OHNE_BROWSER.any { host == it || host.endsWith(".$it") }) NEUTRAL_UA
                 else gesetzt ?: if (yahoo) UA else WIKI_UA
-            // The SEC gets the app identifier with contact address (Browserkennung.kennungFuer); without contact no fetch at all.
-            val kennung = Browserkennung.kennungFuer(host, standard, gesetzt) ?: throw OhneSecKontakt()
+            // The SEC gets the app identifier with contact address (Browserkennung.userAgentFor); without contact no fetch at all.
+            val kennung = Browserkennung.userAgentFor(host, standard, gesetzt) ?: throw OhneSecKontakt()
             val anfrage = chain.request().newBuilder()
                 .header("User-Agent", kennung)
                 // A set Accept header stays, news feeds ask for XML
@@ -192,29 +192,29 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
     internal val waechter = app.tryfolio.engine.Runde10c.Waechter()
     init {
         // Loss and return of the network go to NetzRueckkehr (second path besides the system callback)
-        waechter.beiAusfall = { NetzRueckkehr.verloren() }
-        waechter.beiRueckkehr = { NetzRueckkehr.melden() }
+        waechter.beiAusfall = { NetzRueckkehr.markLost() }
+        waechter.beiRueckkehr = { NetzRueckkehr.reportIt() }
     }
 
     // The network is back: renew the line's connections (after switching between airplane mode, Wi-Fi, mobile data pooled
     // connections hang until they run into the time limit), clear the watcher's error state and the pauses after line
     // errors. Pauses after 429 and 403 stay (AbrufAblage), as do ranking and switch-offs.
-    fun netzNeu() {
+    fun onNetworkRestored() {
         runCatching { client.connectionPool.evictAll() }
-        waechter.zuruecksetzen(System.currentTimeMillis())
+        waechter.resetState(System.currentTimeMillis())
         antwortAm = System.currentTimeMillis()
-        runCatching { ezb.netzPauseAufheben() }
-        runCatching { rueckfall.netzPauseAufheben() }
-        runCatching { finnhub.netzPauseAufheben() }
-        runCatching { tiingo.netzPauseAufheben() }
-        runCatching { twelve.netzPauseAufheben() }
-        runCatching { frankfurter.netzPauseAufheben() }
-        runCatching { freiKrypto.netzPauseAufheben() }
-        runCatching { NasdaqAbrufe.netzNeu() }
+        runCatching { ezb.clearNetworkPause() }
+        runCatching { rueckfall.clearNetworkPause() }
+        runCatching { finnhub.clearNetworkPause() }
+        runCatching { tiingo.clearNetworkPause() }
+        runCatching { twelve.clearNetworkPause() }
+        runCatching { frankfurter.clearNetworkPause() }
+        runCatching { freiKrypto.clearNetworkPause() }
+        runCatching { NasdaqAbrufe.onNetworkRestored() }
     }
 
     // true if the latest fetch got no response (no network, timeout, server not reachable).
-    fun ohneVerbindung(): Boolean = netzfehlerAm > antwortAm || waechter.ohneNetz(System.currentTimeMillis())
+    fun isOffline(): Boolean = netzfehlerAm > antwortAm || waechter.withoutNetwork(System.currentTimeMillis())
 
     // Short time limits for sources that often hang (Moscow exchange): six seconds for connect and read, ten overall;
     // the client shares cookies and connections with the normal one
@@ -229,17 +229,17 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
     private val netzFehlerAbrufe = java.util.concurrent.ConcurrentLinkedDeque<Pair<String, Long>>()
 
     // Has a chart fetch of symbol failed on the network since seitMs?
-    internal fun netzFehlerBei(symbol: String, seitMs: Long): Boolean {
+    internal fun hadNetworkErrorFor(symbol: String, seitMs: Long): Boolean {
         val teil = "/chart/" + enc(symbol)
         return netzFehlerAbrufe.any { it.second >= seitMs && it.first.substringBefore('?').endsWith(teil) }
     }
 
     private suspend fun get(url: String, c: OkHttpClient = client): String? {
         val host = url.substringAfter("://").substringBefore('/').substringBefore('?')
-        return schleuse.durch(host) { getOhneSchleuse(url, c) }
+        return schleuse.withHostPriority(host) { getUngated(url, c) }
     }
 
-    private suspend fun getOhneSchleuse(url: String, c: OkHttpClient): String? = suspendCancellableCoroutine { continuation ->
+    private suspend fun getUngated(url: String, c: OkHttpClient): String? = suspendCancellableCoroutine { continuation ->
         val call = c.newCall(Request.Builder().url(url).build())
         continuation.invokeOnCancellation { call.cancel() }
         call.enqueue(object : Callback {
@@ -257,7 +257,7 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
                     try {
                         val b = r.body
                         if (!r.isSuccessful || b == null) null
-                        else lesenBis(b.byteStream(), MAX_ANTWORT + 1).takeIf { it.size <= MAX_ANTWORT }
+                        else readUntil(b.byteStream(), MAX_ANTWORT + 1).takeIf { it.size <= MAX_ANTWORT }
                             ?.toString(b.contentType()?.charset() ?: Charsets.UTF_8)
                     } catch (_: IOException) { null }
                 }
@@ -272,10 +272,10 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
     // run side by side.
     private val crumbHolen = EinmalHolen<String> {
         // With priority: price and chart wait for the crumb, a secondary fetch must not hold it up
-        withContext(AbrufVorrangMarke) { crumbAbrufen() }
+        withContext(AbrufVorrangMarke) { fetchCrumb() }
     }
 
-    private suspend fun crumbAbrufen(): String? {
+    private suspend fun fetchCrumb(): String? {
         kotlinx.coroutines.coroutineScope {
             val a = async { get("https://finance.yahoo.com/") }
             val b = async { get("https://fc.yahoo.com/") }
@@ -284,11 +284,11 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
         return get("$Q1/v1/test/getcrumb")?.trim()?.takeIf { it.isNotEmpty() && it.length < 40 && !it.startsWith("<") }
     }
 
-    private suspend fun ensureCrumb(): String? = crumbHolen.hole()
+    private suspend fun ensureCrumb(): String? = crumbHolen.getOrFetch()
 
     // The crumb did not work (expired or source disturbed): forget it so that the next fetch gets a new one; one newly
     // fetched in the meantime stays.
-    private fun crumbVerwerfen(benutzt: String?) = crumbHolen.verwerfen(benutzt)
+    private fun discardCrumb(benutzt: String?) = crumbHolen.discardStore(benutzt)
 
     private fun enc(s: String): String = java.net.URLEncoder.encode(s, "UTF-8")
 
@@ -304,27 +304,27 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
         ),
     )))
 
-    private fun quelleFuer(symbol: String): Pair<KursQuelle, String>? {
-        val (praefix, kennung) = KursQuellen.teile(symbol) ?: return null
+    private fun sourceFor(symbol: String): Pair<KursQuelle, String>? {
+        val (praefix, kennung) = KursQuellen.partsOf(symbol) ?: return null
         return weitere.firstOrNull { it.praefix == praefix }?.let { it to kennung }
     }
 
     // true if the security's price source has not answered several times in a row
-    fun externAusfall(symbol: String): Boolean = quelleFuer(symbol)?.first?.antwortetNicht == true
+    fun isExternalOutage(symbol: String): Boolean = sourceFor(symbol)?.first?.antwortetNicht == true
 
-    suspend fun externeKurse(symbols: List<String>): Map<String, Quote> {
+    suspend fun externalQuotes(symbols: List<String>): Map<String, Quote> {
         val aus = HashMap<String, Quote>()
-        for ((praefix, liste) in symbols.mapNotNull { s -> KursQuellen.teile(s)?.let { it.first to it.second } }.groupBy({ it.first }, { it.second })) {
+        for ((praefix, liste) in symbols.mapNotNull { s -> KursQuellen.partsOf(s)?.let { it.first to it.second } }.groupBy({ it.first }, { it.second })) {
             val q = weitere.firstOrNull { it.praefix == praefix } ?: continue
-            aus += runCatching { q.kurse(liste) }.getOrDefault(emptyMap())
+            aus += runCatching { q.pricesOf(liste) }.getOrDefault(emptyMap())
         }
         return aus
     }
 
     // Units of the trading currency of the further price sources per euro (e.g. rubles)
-    suspend fun externeWechselkurse(): Map<String, Double> {
+    suspend fun externalExchangeRates(): Map<String, Double> {
         val aus = HashMap<String, Double>()
-        for (q in weitere) aus += runCatching { q.wechselkurse() }.getOrDefault(emptyMap())
+        for (q in weitere) aus += runCatching { q.exchangeRates() }.getOrDefault(emptyMap())
         return aus
     }
 
@@ -336,39 +336,39 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
     // ECB reference rates, without key.
     @Volatile private var rueckfallSchluessel: () -> String = { "" }
     @Volatile private var rueckfallKontingent: Abrufkontingent? = null
-    val rueckfall = MassiveQuelle({ url, kopf -> anfrage(url, kopf) }, { rueckfallSchluessel() }, { rueckfallKontingent })
+    val rueckfall = MassiveQuelle({ url, kopf -> buildRequest(url, kopf) }, { rueckfallSchluessel() }, { rueckfallKontingent })
 
-    // ECB reference rates; the data is on the device (ezbEinrichten)
+    // ECB reference rates; the data is on the device (setUpEcb)
     @Volatile private var ezbLesen: () -> StandSpeicher.Eintrag? = { null }
     @Volatile private var ezbSchreiben: (String) -> Unit = {}
-    val ezb = EzbQuelle({ url, kopf -> anfrage(url, kopf) }, { ezbLesen() }, { ezbSchreiben(it) })
+    val ezb = EzbQuelle({ url, kopf -> buildRequest(url, kopf) }, { ezbLesen() }, { ezbSchreiben(it) })
 
-    fun ezbEinrichten(lesen: () -> StandSpeicher.Eintrag?, schreiben: (String) -> Unit) {
+    fun setUpEcb(lesen: () -> StandSpeicher.Eintrag?, schreiben: (String) -> Unit) {
         ezbLesen = lesen
         ezbSchreiben = schreiben
     }
 
     // Finnhub: current prices of US stocks and crypto; crypto in euros is converted with the ECB dollar rate
     @Volatile private var finnhubSchluessel: () -> String = { "" }
-    val finnhub = FinnhubQuelle({ url, kopf -> anfrage(url, kopf) }, { finnhubSchluessel() }, { rueckfallKontingent }, { ezb.jeEuro("USD") })
+    val finnhub = FinnhubQuelle({ url, kopf -> buildRequest(url, kopf) }, { finnhubSchluessel() }, { rueckfallKontingent }, { ezb.perEuro("USD") })
 
     // Without key: crypto from Kraken and Binance, exchange rates behind the ECB from Frankfurter (see KryptoFreiKurse)
     val freiKrypto = KryptoFreiQuelle(KryptoFreiKurse.Anbieter.values().map { a ->
-        KryptoFreiStufe(a, { url, kopf -> anfrage(url, kopf) }, { rueckfallKontingent })
+        KryptoFreiStufe(a, { url, kopf -> buildRequest(url, kopf) }, { rueckfallKontingent })
     })
-    val frankfurter = FrankfurterQuelle({ url, kopf -> anfrage(url, kopf) }, { rueckfallKontingent })
+    val frankfurter = FrankfurterQuelle({ url, kopf -> buildRequest(url, kopf) }, { rueckfallKontingent })
     // EIA spot prices for oil and natural gas behind Yahoo (market/EiaSpotKurse.kt)
-    val eia = EiaQuelle({ url -> datei(url, 4_000_000) })
+    val eia = EiaQuelle({ url -> fileOf(url, 4_000_000) })
     // World Bank monthly averages (Pink Sheet) for metals and agricultural commodities behind the EIA, monthly candles only (market/PinkSheetKurse.kt)
-    val pinkSheet = PinkSheetQuelle({ url -> anfrage(url, mapOf("Accept" to "text/html"), max = 3_000_000).takeIf { it.ok }?.text }, { url -> datei(url, 8_000_000) })
+    val pinkSheet = PinkSheetQuelle({ url -> buildRequest(url, mapOf("Accept" to "text/html"), max = 3_000_000).takeIf { it.ok }?.text }, { url -> fileOf(url, 8_000_000) })
 
     // Behind them Tiingo (US daily prices, splits, dividends) and Twelve Data, each with the person's own key
     @Volatile private var tiingoSchluessel: () -> String = { "" }
     @Volatile private var twelveSchluessel: () -> String = { "" }
-    val tiingo = TiingoQuelle({ url, kopf -> anfrage(url, kopf) }, { tiingoSchluessel() }, { rueckfallKontingent })
-    val twelve = TwelveDataQuelle({ url, kopf -> anfrage(url, kopf) }, { twelveSchluessel() }, { rueckfallKontingent })
+    val tiingo = TiingoQuelle({ url, kopf -> buildRequest(url, kopf) }, { tiingoSchluessel() }, { rueckfallKontingent })
+    val twelve = TwelveDataQuelle({ url, kopf -> buildRequest(url, kopf) }, { twelveSchluessel() }, { rueckfallKontingent })
 
-    fun rueckfallEinrichten(
+    fun setUpFallbacks(
         schluessel: () -> String, kontingent: Abrufkontingent, tiingoKey: () -> String = { "" }, twelveKey: () -> String = { "" },
         finnhubKey: () -> String = { "" },
     ) {
@@ -385,31 +385,31 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
         override val praefix = ""
         override val waehrung = ""
         // A security under the Frankfurt alias (.F) that Yahoo does not carry there is asked under the canonical ticker (.DE)
-        override suspend fun kurse(kennungen: List<String>): Map<String, Quote> =
+        override suspend fun pricesOf(kennungen: List<String>): Map<String, Quote> =
             buildMap {
                 for (s in kennungen) {
-                    val q = chartQuote(s) ?: Symbolabbild.kanonisch(s).takeIf { it != s }?.let { k -> chartQuote(k)?.copy(symbol = s) }
+                    val q = chartQuote(s) ?: Symbolabbild.canonicalCycleKey(s).takeIf { it != s }?.let { k -> chartQuote(k)?.copy(symbol = s) }
                     if (q != null) put(s, q)
                 }
             }
-        override suspend fun kerzen(kennung: String, range: String, interval: String): Series =
+        override suspend fun candlesFor(kennung: String, range: String, interval: String): Series =
             chart("$Q1/v8/finance/chart/${enc(kennung)}?interval=$interval&range=$range&includePrePost=$prePost").ifLeer {
-                Symbolabbild.kanonisch(kennung).takeIf { it != kennung }?.let { k -> chart("$Q1/v8/finance/chart/${enc(k)}?interval=$interval&range=$range&includePrePost=$prePost") }
+                Symbolabbild.canonicalCycleKey(kennung).takeIf { it != kennung }?.let { k -> chart("$Q1/v8/finance/chart/${enc(k)}?interval=$interval&range=$range&includePrePost=$prePost") }
             }
-        override suspend fun kerzenZwischen(kennung: String, vonMs: Long, bisMs: Long, interval: String): Series =
+        override suspend fun candlesInRange(kennung: String, vonMs: Long, bisMs: Long, interval: String): Series =
             chart("$Q1/v8/finance/chart/${enc(kennung)}?interval=$interval&period1=${vonMs / 1000L}&period2=${bisMs / 1000L}&includePrePost=false").ifLeer {
-                Symbolabbild.kanonisch(kennung).takeIf { it != kennung }?.let { k -> chart("$Q1/v8/finance/chart/${enc(k)}?interval=$interval&period1=${vonMs / 1000L}&period2=${bisMs / 1000L}&includePrePost=false") }
+                Symbolabbild.canonicalCycleKey(kennung).takeIf { it != kennung }?.let { k -> chart("$Q1/v8/finance/chart/${enc(k)}?interval=$interval&period1=${vonMs / 1000L}&period2=${bisMs / 1000L}&includePrePost=false") }
             }
-        override suspend fun dividenden(kennung: String): List<DividendEvent> = emptyList()
+        override suspend fun dividendsOf(kennung: String): List<DividendEvent> = emptyList()
         override suspend fun splits(kennung: String): List<app.tryfolio.engine.Splits.Split> = emptyList()
         override suspend fun suche(text: String): List<SearchHit> = emptyList()
-        override suspend fun wechselkurse(): Map<String, Double> = emptyMap()
+        override suspend fun exchangeRates(): Map<String, Double> = emptyMap()
     }
 
     // [0.81] The chains are built from the central ranking (engine/Quellenrang.kt): same order for every asset class, every
     // source stays silent for securities it does not carry. A disabled source (user or source bundle) is skipped.
     // Sources without key come before those with key only where the list specifies it.
-    private fun implementierung(schluessel: String, prePost: Boolean): KursQuelle? = when (schluessel) {
+    private fun quoteSourceImpl(schluessel: String, prePost: Boolean): KursQuelle? = when (schluessel) {
         Q.YAHOO -> Hauptquelle(prePost)
         Q.KRAKEN, Q.BINANCE -> freiKrypto
         Q.FINNHUB -> finnhub
@@ -424,10 +424,10 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
         else -> KursZusatz.quelle(schluessel, this)
     }
 
-    internal fun baueKette(art: Quellenrang.Datenart, prePost: Boolean): KursQuellenKette {
+    internal fun buildSourceChain(art: Quellenrang.Datenart, prePost: Boolean): KursQuellenKette {
         val teile = ArrayList<Pair<MutableList<String>, KursQuelle>>()
-        for (k in Quellenrang.kette(art)) {
-            val impl = implementierung(k, prePost) ?: continue
+        for (k in Quellenrang.chainOf(art)) {
+            val impl = quoteSourceImpl(k, prePost) ?: continue
             val letzte = teile.lastOrNull()
             if (letzte != null && letzte.second === impl) letzte.first += k else teile += mutableListOf(k) to impl
         }
@@ -435,12 +435,12 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
         return KursQuellenKette(teile.map { (ks, q) -> Schaltbar(ks, q, kanonisch = ks.first() != Q.YAHOO) }, teile.map { it.first }, art)
     }
 
-    private val kursKette by lazy { baueKette(Quellenrang.Datenart.KURS, false) }
-    private val allgemein by lazy { baueKette(Quellenrang.Datenart.HISTORIE_TAGE, true) }
-    private val allgemeinOhneRand by lazy { baueKette(Quellenrang.Datenart.HISTORIE_TAGE, false) }
+    private val kursKette by lazy { buildSourceChain(Quellenrang.Datenart.KURS, false) }
+    private val allgemein by lazy { buildSourceChain(Quellenrang.Datenart.HISTORIE_TAGE, true) }
+    private val allgemeinOhneRand by lazy { buildSourceChain(Quellenrang.Datenart.HISTORIE_TAGE, false) }
 
     // Sources of the chain in the order of the code (for the test against the ranking)
-    internal fun ketteSchluessel(art: Quellenrang.Datenart): List<String> = when (art) {
+    internal fun chainKeys(art: Quellenrang.Datenart): List<String> = when (art) {
         Quellenrang.Datenart.KURS -> kursKette
         else -> allgemein
     }.stufen.flatten()
@@ -449,9 +449,9 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
 
     suspend fun quotes(symbols: List<String>): Map<String, Quote> {
         if (symbols.isEmpty()) return emptyMap()
-        if (symbols.any { KursQuellen.istExtern(it) }) {
-            val (extern, yahoo) = symbols.partition { KursQuellen.istExtern(it) }
-            return externeKurse(extern) + quotes(yahoo)
+        if (symbols.any { KursQuellen.isExternalSymbol(it) }) {
+            val (extern, yahoo) = symbols.partition { KursQuellen.isExternalSymbol(it) }
+            return externalQuotes(extern) + quotes(yahoo)
         }
         val viaBatch = batchQuotes(symbols)
         val missing = symbols.filter { it !in viaBatch }
@@ -462,7 +462,7 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
         // blocks per source still apply (interceptor), never more than three run at the same time.
         val tor = kotlinx.coroutines.sync.Semaphore(FALLBACK_PARALLEL)
         val einzeln = kotlinx.coroutines.coroutineScope {
-            missing.map { s -> async { tor.withPermit { s to kursKette.kurse(listOf(s))[s] } } }.awaitAll()
+            missing.map { s -> async { tor.withPermit { s to kursKette.pricesOf(listOf(s))[s] } } }.awaitAll()
         }
         for ((s, q) in einzeln) if (q != null) fallback[s] = q
         return viaBatch + fallback
@@ -471,20 +471,20 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
     // Metrics for the portfolio finder per ticker: P/E, P/B, earnings per share (last twelve months and expected),
     // book value per share and dividend yield. Up to 100 tickers per query. zusatz: further fields (stock finder, 5.92);
     // texts like „2.3 - Buy“ count with the number before it.
-    suspend fun kennzahlen(symbols: List<String>, zusatz: List<String> = emptyList()): Map<String, Map<String, Double>> {
-        if (symbols.isEmpty() || !Quellenwahl.erlaubt(Q.YAHOO)) return emptyMap()
+    suspend fun metricsFor(symbols: List<String>, zusatz: List<String> = emptyList()): Map<String, Map<String, Double>> {
+        if (symbols.isEmpty() || !Quellenwahl.allowed(Q.YAHOO)) return emptyMap()
         // [0.81] Second attempt with a fresh crumb: an expired crumb (response 401) otherwise left the whole run of the stock finder empty
         var body: String? = null
         for (versuch in 0 until 2) {
             val c = ensureCrumb() ?: return emptyMap()
             body = get("$Q1/v7/finance/quote?format=json&symbols=${symbols.take(100).joinToString(",") { enc(it) }}&crumb=${enc(c)}")
             if (body != null) break
-            crumbVerwerfen(c)
+            discardCrumb(c)
         }
         val text = body ?: return emptyMap()
         val root = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return emptyMap()
         val res = root["quoteResponse"]?.jsonObject?.get("result") as? JsonArray ?: return emptyMap()
-        val felder = Quellen.felder("yahoo", "kennzahlen", listOf("trailingPE", "priceToBook", "epsTrailingTwelveMonths", "epsForward", "bookValue", "trailingAnnualDividendYield")) + zusatz + "trailingAnnualDividendRate"
+        val felder = Quellen.fieldsOf("yahoo", "kennzahlen", listOf("trailingPE", "priceToBook", "epsTrailingTwelveMonths", "epsForward", "bookValue", "trailingAnnualDividendYield")) + zusatz + "trailingAnnualDividendRate"
         return res.mapNotNull { e ->
             val o = e as? JsonObject ?: return@mapNotNull null
             val s = o["symbol"]?.jsonPrimitive?.content ?: return@mapNotNull null
@@ -492,7 +492,7 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
                 val t = (o[f] as? kotlinx.serialization.json.JsonPrimitive)?.content ?: return@mapNotNull null
                 // Extra fields may also be booleans (true 1, false 0)
                 (t.toDoubleOrNull() ?: if (f in zusatz) when (t) { "true" -> 1.0; "false" -> 0.0; else -> t.trim().substringBefore(' ').toDoubleOrNull() } else null)?.let { f to it }
-            }.toMap().let { app.tryfolio.engine.Runde13b.kennzahlenBereinigt(it) }
+            }.toMap().let { app.tryfolio.engine.Runde13b.cleanedMetrics(it) }
         }.toMap()
     }
 
@@ -501,20 +501,20 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
 
     suspend fun quotesBatchOnly(symbols: List<String>): Map<String, Quote> {
         if (symbols.isEmpty()) return emptyMap()
-        val (extern, yahoo) = symbols.partition { KursQuellen.istExtern(it) }
-        return externeKurse(extern) + (if (yahoo.isEmpty()) emptyMap() else batchQuotes(yahoo))
+        val (extern, yahoo) = symbols.partition { KursQuellen.isExternalSymbol(it) }
+        return externalQuotes(extern) + (if (yahoo.isEmpty()) emptyMap() else batchQuotes(yahoo))
     }
 
     private suspend fun batchQuotes(symbols: List<String>): Map<String, Quote> {
-        if (!Quellenwahl.erlaubt(Q.YAHOO)) return emptyMap()
+        if (!Quellenwahl.allowed(Q.YAHOO)) return emptyMap()
         val c = ensureCrumb() ?: return emptyMap()
         val list = symbols.joinToString(",") { enc(it) }
         val url = "$Q1/v7/finance/quote?format=json&symbols=$list&crumb=${enc(c)}"
-        val body = get(url) ?: run { crumbVerwerfen(c); return emptyMap() }
-        val parsed = runCatching { json.decodeFromString<QuoteEnvelope>(body) }.getOrNull() ?: run { Quellen.drift("yahoo"); return emptyMap() }
+        val body = get(url) ?: run { discardCrumb(c); return emptyMap() }
+        val parsed = runCatching { json.decodeFromString<QuoteEnvelope>(body) }.getOrNull() ?: run { Quellen.recordSchemaDrift("yahoo"); return emptyMap() }
         val now = System.currentTimeMillis()
         return parsed.quoteResponse?.result.orEmpty().mapNotNull { it.toQuote(now) }.associateBy { it.symbol }
-            .also { if (it.isNotEmpty()) Quellenstand.geantwortet(Quellenrang.Datenart.KURS, Q.YAHOO) }
+            .also { if (it.isNotEmpty()) Quellenstand.recordAnswer(Quellenrang.Datenart.KURS, Q.YAHOO) }
     }
 
     // Key data from the chart endpoint, works without crumb too.
@@ -525,17 +525,17 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
 
     // Quote from the chart response; ChartVortag determines the previous day from candles and market time.
     internal fun chartQuoteAus(symbol: String, body: String): Quote? {
-        val env = runCatching { json.decodeFromString<ChartEnvelope>(body) }.getOrNull() ?: run { Quellen.drift("yahoo"); return null }
+        val env = runCatching { json.decodeFromString<ChartEnvelope>(body) }.getOrNull() ?: run { Quellen.recordSchemaDrift("yahoo"); return null }
         val res = env.chart?.result?.firstOrNull() ?: return null
         val m = res.meta ?: return null
         val price = m.regularMarketPrice ?: return null
-        val prev = ChartVortag.schluss(
+        val prev = ChartVortag.priorDayClose(
             res.timestamp, res.indicators?.quote?.firstOrNull()?.close, m.regularMarketTime, m.gmtoffset,
             m.previousClose, m.chartPreviousClose, price,
         )
         return Quote(
             symbol = m.symbol ?: symbol,
-            name = (m.longName ?: m.shortName)?.let { app.tryfolio.engine.KlammerUmbruch.einLeerzeichen(it) } ?: Symbols.name(symbol),
+            name = (m.longName ?: m.shortName)?.let { app.tryfolio.engine.KlammerUmbruch.singleSpaced(it) } ?: Symbols.name(symbol),
             price = price,
             prevClose = prev,
             dayHigh = m.regularMarketDayHigh ?: 0.0,
@@ -559,18 +559,18 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
     // trading window provides the frame of the time axis.
     suspend fun candles(symbol: String, range: String, interval: String, prePost: Boolean = true): Series {
         if (range == "max") return candlesMax(symbol, interval, prePost)
-        quelleFuer(symbol)?.let { (q, k) -> return q.kerzen(k, range, interval) }
+        sourceFor(symbol)?.let { (q, k) -> return q.candlesFor(k, range, interval) }
         val kette = if (prePost) allgemein else allgemeinOhneRand
-        val roh = kette.kerzen(symbol, range, interval)
-        val kanon = Symbolabbild.kanonisch(symbol)
+        val roh = kette.candlesFor(symbol, range, interval)
+        val kanon = Symbolabbild.canonicalCycleKey(symbol)
         // Record daily closing prices of the securities in portfolio and watchlist locally; if the sources fail, the recording fills the history
-        withContext(Dispatchers.IO) { Kursspur.aufzeichnen(kanon, roh.candles, interval, kette.zuletztSchluessel) }
+        withContext(Dispatchers.IO) { Kursspur.recordIntraday(kanon, roh.candles, interval, kette.zuletztSchluessel) }
         // [0.87] Record the intraday candles of the charts 1T, 5T and 1M as well; the stored candles fill gaps of the response (market/Intradayspur.kt)
         val mitSpur = if (!prePost) roh else withContext(Dispatchers.IO) {
-            Intradayspur.aufzeichnen(kanon, roh.candles, interval, kette.zuletztSchluessel)
-            Intradayspur.ergaenzt(kanon, roh, range, interval)
+            Intradayspur.recordIntraday(kanon, roh.candles, interval, kette.zuletztSchluessel)
+            Intradayspur.supplemented(kanon, roh, range, interval)
         }
-        return Kursspur.ergaenzt(kanon, EigeneKurse.ergaenzt(kanon, mitSpur, range, interval), range, interval).lokalWenn(roh)
+        return Kursspur.supplemented(kanon, EigeneKurse.supplemented(kanon, mitSpur, range, interval), range, interval).orLocalIfEmpty(roh)
     }
 
     private val MAX_GENUG_KERZEN = 400
@@ -578,9 +578,9 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
     // Whole history of a security (range Max): unlike range=max (quarterly values), the fetch from the beginning of time keeps the
     // weekly values. If the chain delivers only little this way, the fetch of the last ten years applies if it has more candles.
     private suspend fun candlesMax(symbol: String, interval: String, prePost: Boolean): Series {
-        if (quelleFuer(symbol) != null) return candles(symbol, "10y", interval, prePost)
+        if (sourceFor(symbol) != null) return candles(symbol, "10y", interval, prePost)
         // Directly at Yahoo: in the chain a source with only a few own prices comes before it, which would deliver a short series
-        val voll = (if (Quellenwahl.erlaubt(Q.YAHOO)) runCatching { Hauptquelle(false).kerzenZwischen(symbol, 0L, System.currentTimeMillis(), interval) }.getOrNull() else null)
+        val voll = (if (Quellenwahl.allowed(Q.YAHOO)) runCatching { Hauptquelle(false).candlesInRange(symbol, 0L, System.currentTimeMillis(), interval) }.getOrNull() else null)
             ?.takeIf { it.candles.isNotEmpty() }
             ?: runCatching { candlesBetween(symbol, 0L, System.currentTimeMillis() / 1000L, interval) }.getOrNull()
         if (voll != null && voll.candles.size >= MAX_GENUG_KERZEN) return voll
@@ -591,27 +591,27 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
     // Times in seconds since 1970. Unlike with range=max the resolution is preserved,
     // with max Yahoo delivers weekly values only as quarterly values.
     suspend fun candlesBetween(symbol: String, fromSec: Long, toSec: Long, interval: String = "1d"): Series {
-        quelleFuer(symbol)?.let { (q, k) -> return q.kerzenZwischen(k, fromSec * 1000L, toSec * 1000L, interval) }
-        val kanon = Symbolabbild.kanonisch(symbol)
-        val roh = allgemeinOhneRand.kerzenZwischen(symbol, fromSec * 1000L, toSec * 1000L, interval)
-        withContext(Dispatchers.IO) { Kursspur.aufzeichnen(kanon, roh.candles, interval, allgemeinOhneRand.zuletztSchluessel) }
-        return Kursspur.ergaenzt(kanon, EigeneKurse.ergaenzt(kanon, roh, fromSec * 1000L, toSec * 1000L, interval), fromSec * 1000L, toSec * 1000L, interval).lokalWenn(roh)
+        sourceFor(symbol)?.let { (q, k) -> return q.candlesInRange(k, fromSec * 1000L, toSec * 1000L, interval) }
+        val kanon = Symbolabbild.canonicalCycleKey(symbol)
+        val roh = allgemeinOhneRand.candlesInRange(symbol, fromSec * 1000L, toSec * 1000L, interval)
+        withContext(Dispatchers.IO) { Kursspur.recordIntraday(kanon, roh.candles, interval, allgemeinOhneRand.zuletztSchluessel) }
+        return Kursspur.supplemented(kanon, EigeneKurse.supplemented(kanon, roh, fromSec * 1000L, toSec * 1000L, interval), fromSec * 1000L, toSec * 1000L, interval).orLocalIfEmpty(roh)
     }
 
-    private fun Series.lokalWenn(roh: Series): Series = if (roh.candles.isEmpty() && candles.isNotEmpty()) copy(nurLokal = true) else this
+    private fun Series.orLocalIfEmpty(roh: Series): Series = if (roh.candles.isEmpty() && candles.isNotEmpty()) copy(nurLokal = true) else this
 
     // Up to 20 securities in one query. Securities without response are missing from the map.
-    suspend fun schlusskurse(symbols: List<String>, range: String, interval: String = "1d"): Map<String, List<Candle>> {
+    suspend fun closingPrices(symbols: List<String>, range: String, interval: String = "1d"): Map<String, List<Candle>> {
         if (symbols.isEmpty()) return emptyMap()
-        if (symbols.any { KursQuellen.istExtern(it) }) {
-            val (extern, yahoo) = symbols.partition { KursQuellen.istExtern(it) }
-            val ext = extern.mapNotNull { s -> quelleFuer(s)?.let { (q, k) -> runCatching { q.kerzen(k, range, interval).candles }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { s to it } } }.toMap()
-            return ext + schlusskurse(yahoo, range, interval)
+        if (symbols.any { KursQuellen.isExternalSymbol(it) }) {
+            val (extern, yahoo) = symbols.partition { KursQuellen.isExternalSymbol(it) }
+            val ext = extern.mapNotNull { s -> sourceFor(s)?.let { (q, k) -> runCatching { q.candlesFor(k, range, interval).candles }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { s to it } } }.toMap()
+            return ext + closingPrices(yahoo, range, interval)
         }
         // [0.90] More than 20 securities (sector phase USA with 21 sector ETFs): in chunks of 20, otherwise the last security was silently dropped
         if (symbols.size > SPARK_MAX) {
             val alle = HashMap<String, List<Candle>>()
-            for (stueck in abfrageStuecke(symbols)) alle.putAll(schlusskurse(stueck, range, interval))
+            for (stueck in quoteChunks(symbols)) alle.putAll(closingPrices(stueck, range, interval))
             return alle
         }
         val liste = symbols.take(20).joinToString(",") { enc(it) }
@@ -627,16 +627,16 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
         }
         // Crypto and exchange rates that Yahoo did not deliver (outage, empty response): at most six per query from the
         // sources without key
-        for (s in symbols.take(20).filter { it !in aus && (KryptoFreiKurse.paar(it) != null || EzbKurse.paar(it) != null || EiaSpotKurse.reihe(it) != null) }.take(6)) {
-            val l = runCatching { freiKerzen(s, range, interval) }.getOrNull()?.takeIf { it.isNotEmpty() } ?: continue
+        for (s in symbols.take(20).filter { it !in aus && (KryptoFreiKurse.pairOf(it) != null || EzbKurse.pairOf(it) != null || EiaSpotKurse.seriesOf(it) != null) }.take(6)) {
+            val l = runCatching { freeCandles(s, range, interval) }.getOrNull()?.takeIf { it.isNotEmpty() } ?: continue
             aus[s] = l
         }
         return aus
     }
 
     // Candles from the sources without key: crypto (Kraken, Binance), exchange rate (Frankfurter) or oil and natural gas (EIA)
-    private suspend fun freiKerzen(symbol: String, range: String, interval: String): List<Candle> =
-        (if (KryptoFreiKurse.paar(symbol) != null) freiKrypto else if (EiaSpotKurse.reihe(symbol) != null) eia else frankfurter).kerzen(symbol, range, interval).candles
+    private suspend fun freeCandles(symbol: String, range: String, interval: String): List<Candle> =
+        (if (KryptoFreiKurse.pairOf(symbol) != null) freiKrypto else if (EiaSpotKurse.seriesOf(symbol) != null) eia else frankfurter).candlesFor(symbol, range, interval).candles
 
     // Mentions on Reddit according to ApeWisdom: rank, mentions and upvotes of the last 24 hours and before.
     data class Erwaehnung(
@@ -656,22 +656,22 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
         val body = get("https://apewisdom.io/api/v1.0/filter/${enc(filter)}/page/1") ?: return emptyList()
         val wurzel = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull() ?: return emptyList()
         val liste = wurzel["results"] as? kotlinx.serialization.json.JsonArray ?: return emptyList()
-        fun kotlinx.serialization.json.JsonObject.zahl(k: String): Int? =
+        fun kotlinx.serialization.json.JsonObject.numberFrom(k: String): Int? =
             (this[k] as? kotlinx.serialization.json.JsonPrimitive)?.content?.trim()?.toDoubleOrNull()?.toInt()
         fun kotlinx.serialization.json.JsonObject.text(k: String): String =
             (this[k] as? kotlinx.serialization.json.JsonPrimitive)?.content?.takeIf { it != "null" }.orEmpty()
         return liste.mapNotNull { e ->
             val o = e as? kotlinx.serialization.json.JsonObject ?: return@mapNotNull null
             val ticker = o.text("ticker").trim().uppercase().takeIf { it.isNotEmpty() && it !in APE_KEIN_WERT } ?: return@mapNotNull null
-            Erwaehnung(o.zahl("rank") ?: 0, ticker, apeName(unescape(o.text("name"))), o.zahl("mentions") ?: 0, o.zahl("upvotes") ?: 0,
-                o.zahl("rank_24h_ago"), o.zahl("mentions_24h_ago"))
+            Erwaehnung(o.numberFrom("rank") ?: 0, ticker, apeName(unescape(o.text("name"))), o.numberFrom("mentions") ?: 0, o.numberFrom("upvotes") ?: 0,
+                o.numberFrom("rank_24h_ago"), o.numberFrom("mentions_24h_ago"))
         }
     }
 
     // Securities of a region currently viewed a lot on Yahoo Finance.
     suspend fun trending(region: String, anzahl: Int = 25): List<String> {
         val body = get("$Q1/v1/finance/trending/${enc(region)}?count=$anzahl") ?: return emptyList()
-        return yahooSymbole(body)
+        return parseYahooSymbols(body)
     }
 
     // Predefined lists of Yahoo Finance such as most_actives, day_gainers or day_losers.
@@ -679,21 +679,21 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
         val c = ensureCrumb()
         val body = get("$Q1/v1/finance/screener/predefined/saved?scrIds=${enc(id)}&count=$anzahl&formatted=false" + (c?.let { "&crumb=${enc(it)}" } ?: ""))
             ?: return emptyList()
-        return yahooSymbole(body)
+        return parseYahooSymbols(body)
     }
 
-    private fun yahooSymbole(body: String): List<String> = runCatching {
+    private fun parseYahooSymbols(body: String): List<String> = runCatching {
         val r = (json.parseToJsonElement(body).jsonObject["finance"]?.jsonObject?.get("result") as? JsonArray)?.firstOrNull() as? JsonObject
         (r?.get("quotes") as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.get("symbol")?.jsonPrimitive?.content?.takeIf { s -> s.isNotBlank() } }
     }.getOrDefault(emptyList())
 
     // Daily views of a Wikipedia article without bots via the Wikimedia interface, oldest first.
     // The data is free (CC0) and delayed by about a day. artikel is the title as in the address.
-    suspend fun wikiAufrufe(sprache: String, artikel: String, tage: Int = 60): List<Int> {
-        fun tag(ms: Long) = java.time.LocalDate.ofEpochDay(Math.floorDiv(ms, 86_400_000L)).let { "%04d%02d%02d".format(it.year, it.monthValue, it.dayOfMonth) }
+    suspend fun wikiPageViews(sprache: String, artikel: String, tage: Int = 60): List<Int> {
+        fun dayOf(ms: Long) = java.time.LocalDate.ofEpochDay(Math.floorDiv(ms, 86_400_000L)).let { "%04d%02d%02d".format(it.year, it.monthValue, it.dayOfMonth) }
         val jetzt = System.currentTimeMillis()
-        val bis = tag(jetzt - 86_400_000L)
-        val von = tag(jetzt - tage * 86_400_000L)
+        val bis = dayOf(jetzt - 86_400_000L)
+        val von = dayOf(jetzt - tage * 86_400_000L)
         val titel = enc(java.net.URLDecoder.decode(artikel, "UTF-8").replace(' ', '_'))
         val body = get("https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/${enc(sprache)}.wikipedia/all-access/user/$titel/daily/$von/$bis")
             ?: return emptyList()
@@ -736,42 +736,42 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
     // Dividends of the last months from the chart endpoint (events=div).
     // Yahoo delivers only past ex dates; future dates are in the profile's calendar.
     suspend fun dividends(symbol: String, range: String = "1y"): List<DividendEvent> {
-        quelleFuer(symbol)?.let { (q, k) ->
-            val seit = System.currentTimeMillis() - Iss.tage(range) * 86_400_000L
-            return runCatching { q.dividenden(k) }.getOrDefault(emptyList()).filter { it.exDate >= seit }
+        sourceFor(symbol)?.let { (q, k) ->
+            val seit = System.currentTimeMillis() - Iss.daysOf(range) * 86_400_000L
+            return runCatching { q.dividendsOf(k) }.getOrDefault(emptyList()).filter { it.exDate >= seit }
         }
         // rang:dividenden:yahoo
-        val body = if (Quellenwahl.erlaubt(Q.YAHOO)) get("$Q1/v8/finance/chart/${enc(symbol)}?interval=1d&range=$range&events=div") else null
-        if (body == null) return dividendenRueckfall(symbol, range)
-        return dividendenAus(body)
+        val body = if (Quellenwahl.allowed(Q.YAHOO)) get("$Q1/v8/finance/chart/${enc(symbol)}?interval=1d&range=$range&events=div") else null
+        if (body == null) return dividendFallback(symbol, range)
+        return parseDividends(body)
     }
 
     // All dividends since the start of the listing (period1=0 as with the daily candles of the whole history). interval: grid of the candles,
     // the dates are independent of it; "1wk" delivers the same dividends with about a fifth of the data volume.
-    suspend fun dividendsGesamt(symbol: String, bisSec: Long, interval: String = "1d"): List<DividendEvent> {
-        quelleFuer(symbol)?.let { (q, k) -> return runCatching { q.dividenden(k) }.getOrDefault(emptyList()).filter { it.exDate <= bisSec * 1000L } }
-        val body = if (Quellenwahl.erlaubt(Q.YAHOO)) get("$Q1/v8/finance/chart/${enc(symbol)}?interval=$interval&period1=0&period2=$bisSec&events=div") else null
-        if (body == null) return dividendenRueckfall(symbol, null).filter { it.exDate <= bisSec * 1000L }
-        return dividendenAus(body)
+    suspend fun allDividends(symbol: String, bisSec: Long, interval: String = "1d"): List<DividendEvent> {
+        sourceFor(symbol)?.let { (q, k) -> return runCatching { q.dividendsOf(k) }.getOrDefault(emptyList()).filter { it.exDate <= bisSec * 1000L } }
+        val body = if (Quellenwahl.allowed(Q.YAHOO)) get("$Q1/v8/finance/chart/${enc(symbol)}?interval=$interval&period1=0&period2=$bisSec&events=div") else null
+        if (body == null) return dividendFallback(symbol, null).filter { it.exDate <= bisSec * 1000L }
+        return parseDividends(body)
     }
 
     // [0.81] Same ranking for both queries: without response from Yahoo Massive, then Tiingo, each with own key and
     // only if its history covers the range completely (range null: whole history, then only Tiingo with its ten years).
-    private suspend fun dividendenRueckfall(symbol: String, range: String?): List<DividendEvent> {
-        val tage = (if (range == null) TiingoKurse.zeitraumTage("10y") else TiingoKurse.zeitraumTage(range)) ?: return emptyList()
+    private suspend fun dividendFallback(symbol: String, range: String?): List<DividendEvent> {
+        val tage = (if (range == null) TiingoKurse.rangeInDays("10y") else TiingoKurse.rangeInDays(range)) ?: return emptyList()
         val seit = System.currentTimeMillis() - tage * 86_400_000L
         // rang:dividenden:massive
-        if (range != null && MassiveKurse.zeitraumTage(range) != null && Quellenwahl.erlaubt(Q.MASSIVE)) {
-            val m = runCatching { rueckfall.dividenden(symbol) }.getOrDefault(emptyList()).filter { it.exDate >= seit }
-            if (m.isNotEmpty()) { Quellenstand.geantwortet(Quellenrang.Datenart.DIVIDENDEN, Q.MASSIVE); return m }
+        if (range != null && MassiveKurse.rangeInDays(range) != null && Quellenwahl.allowed(Q.MASSIVE)) {
+            val m = runCatching { rueckfall.dividendsOf(symbol) }.getOrDefault(emptyList()).filter { it.exDate >= seit }
+            if (m.isNotEmpty()) { Quellenstand.recordAnswer(Quellenrang.Datenart.DIVIDENDEN, Q.MASSIVE); return m }
         }
         // rang:dividenden:tiingo
-        if (!Quellenwahl.erlaubt(Q.TIINGO)) return emptyList()
-        return runCatching { tiingo.dividenden(symbol) }.getOrDefault(emptyList()).let { l -> if (range == null) l else l.filter { it.exDate >= seit } }
-            .also { if (it.isNotEmpty()) Quellenstand.geantwortet(Quellenrang.Datenart.DIVIDENDEN, Q.TIINGO) }
+        if (!Quellenwahl.allowed(Q.TIINGO)) return emptyList()
+        return runCatching { tiingo.dividendsOf(symbol) }.getOrDefault(emptyList()).let { l -> if (range == null) l else l.filter { it.exDate >= seit } }
+            .also { if (it.isNotEmpty()) Quellenstand.recordAnswer(Quellenrang.Datenart.DIVIDENDEN, Q.TIINGO) }
     }
 
-    private fun dividendenAus(body: String?): List<DividendEvent> {
+    private fun parseDividends(body: String?): List<DividendEvent> {
         if (body == null) return emptyList()
         val env = runCatching { json.decodeFromString<ChartEnvelope>(body) }.getOrNull() ?: return emptyList()
         val divs = env.chart?.result?.firstOrNull()?.events?.dividends ?: return emptyList()
@@ -787,10 +787,10 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
     class EtfTop(val code: Int, val positionen: List<Pair<String, Double>>)
 
     suspend fun etfTop(symbol: String): EtfTop {
-        if (!Quellenwahl.erlaubt(Q.YAHOO)) return EtfTop(0, emptyList())
+        if (!Quellenwahl.allowed(Q.YAHOO)) return EtfTop(0, emptyList())
         val c = ensureCrumb() ?: return EtfTop(0, emptyList())
-        val a = anfrage("$Q1/v10/finance/quoteSummary/${enc(symbol)}?modules=topHoldings&crumb=${enc(c)}")
-        if (a.code == 401) crumbVerwerfen(c)
+        val a = buildRequest("$Q1/v10/finance/quoteSummary/${enc(symbol)}?modules=topHoldings&crumb=${enc(c)}")
+        if (a.code == 401) discardCrumb(c)
         val liste = a.text?.let { t ->
             runCatching {
                 json.parseToJsonElement(t).jsonObject["quoteSummary"]?.jsonObject?.get("result")?.let { it as? JsonArray }
@@ -810,15 +810,15 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
     class EtfProfilAntwort(val code: Int, val profil: app.tryfolio.engine.EtfProdukte.Profil?)
 
     suspend fun etfProfil(symbol: String): EtfProfilAntwort {
-        if (!Quellenwahl.erlaubt(Q.YAHOO)) return EtfProfilAntwort(0, null)
+        if (!Quellenwahl.allowed(Q.YAHOO)) return EtfProfilAntwort(0, null)
         val c = ensureCrumb() ?: return EtfProfilAntwort(0, null)
-        val a = anfrage("$Q1/v10/finance/quoteSummary/${enc(symbol)}?modules=fundProfile,summaryDetail&crumb=${enc(c)}")
-        if (a.code == 401) crumbVerwerfen(c)
-        return EtfProfilAntwort(a.code, a.text?.let { app.tryfolio.engine.EtfProdukte.profilLesen(it) })
+        val a = buildRequest("$Q1/v10/finance/quoteSummary/${enc(symbol)}?modules=fundProfile,summaryDetail&crumb=${enc(c)}")
+        if (a.code == 401) discardCrumb(c)
+        return EtfProfilAntwort(a.code, a.text?.let { app.tryfolio.engine.EtfProdukte.parseEtfProfile(it) })
     }
 
     // Largest positions, sectors and asset classes of a fund (quoteSummary, module topHoldings); null without data.
-    suspend fun etfBestand(symbol: String): app.tryfolio.engine.Durchschau.Bestand? {
+    suspend fun etfHoldings(symbol: String): app.tryfolio.engine.Durchschau.Bestand? {
         val c = ensureCrumb() ?: return null
         val body = get("$Q1/v10/finance/quoteSummary/${enc(symbol)}?modules=topHoldings,fundProfile&crumb=${enc(c)}") ?: return null
         val ergebnis = runCatching {
@@ -843,7 +843,7 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
         val branchen = (th["sectorWeightings"] as? JsonArray).orEmpty().mapNotNull { e ->
             val (k, v) = (e as? JsonObject)?.entries?.firstOrNull() ?: return@mapNotNull null
             val a = raw(v).takeIf { it > 0 } ?: return@mapNotNull null
-            app.tryfolio.engine.Durchschau.sektor(k) to a
+            app.tryfolio.engine.Durchschau.sectorBubble(k) to a
         }.sortedByDescending { it.second }
         val ter = raw(kosten).takeIf { it > 0 && it < 0.05 }?.times(100)
         if (positionen.isEmpty() && branchen.isEmpty() && ter == null) return null
@@ -856,11 +856,11 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
     // Stock splits of the last ten years (monthly candles keep the response small). The time is the start of the
     // split day in UTC.
     suspend fun splits(symbol: String, bereich: String = "10y"): List<app.tryfolio.engine.Splits.Split>? {
-        quelleFuer(symbol)?.let { (q, k) -> return runCatching { q.splits(k) }.getOrNull() }
+        sourceFor(symbol)?.let { (q, k) -> return runCatching { q.splits(k) }.getOrNull() }
         // rang:splits:yahoo
-        val body = (if (Quellenwahl.erlaubt(Q.YAHOO)) get("$Q1/v8/finance/chart/${enc(symbol)}?interval=1mo&range=$bereich&events=split") else null)
+        val body = (if (Quellenwahl.allowed(Q.YAHOO)) get("$Q1/v8/finance/chart/${enc(symbol)}?interval=1mo&range=$bereich&events=split") else null)
             // rang:splits:tiingo
-            ?: return if (Quellenwahl.erlaubt(Q.TIINGO)) runCatching { tiingo.splitsOderNull(symbol) }.getOrNull() else null
+            ?: return if (Quellenwahl.allowed(Q.TIINGO)) runCatching { tiingo.splitsOrNull(symbol) }.getOrNull() else null
         val env = runCatching { json.decodeFromString<ChartEnvelope>(body) }.getOrNull() ?: return null
         val splits = env.chart?.result?.firstOrNull()?.events?.splits ?: return emptyList()
         return splits.values.mapNotNull { s ->
@@ -999,14 +999,14 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
     )
 
     // Needs the crumb; null without response.
-    suspend fun analysten(symbol: String): Analystenverlauf? {
+    suspend fun analystSituation(symbol: String): Analystenverlauf? {
         val c = ensureCrumb() ?: return null
         val body = get("$Q1/v10/finance/quoteSummary/${enc(symbol)}?modules=recommendationTrend,upgradeDowngradeHistory&crumb=${enc(c)}")
-            ?: run { crumbVerwerfen(c); return null }
+            ?: run { discardCrumb(c); return null }
         return runCatching {
             val r = (json.parseToJsonElement(body).jsonObject["quoteSummary"]?.jsonObject?.get("result") as? JsonArray)?.firstOrNull() as? JsonObject
                 ?: return null
-            fun zahl(o: JsonObject, k: String): Double = when (val v = o[k]) {
+            fun numberFrom(o: JsonObject, k: String): Double = when (val v = o[k]) {
                 null -> 0.0
                 is JsonObject -> v["raw"]?.jsonPrimitive?.content?.toDoubleOrNull() ?: 0.0
                 else -> (v as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull() ?: 0.0
@@ -1015,17 +1015,17 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
             val verteilung = ((r["recommendationTrend"] as? JsonObject)?.get("trend") as? JsonArray).orEmpty().mapNotNull { e ->
                 val o = e as? JsonObject ?: return@mapNotNull null
                 app.tryfolio.engine.Analystenbilanz.Verteilung(
-                    text(o, "period"), zahl(o, "strongBuy").toInt(), zahl(o, "buy").toInt(), zahl(o, "hold").toInt(),
-                    zahl(o, "sell").toInt(), zahl(o, "strongSell").toInt(),
+                    text(o, "period"), numberFrom(o, "strongBuy").toInt(), numberFrom(o, "buy").toInt(), numberFrom(o, "hold").toInt(),
+                    numberFrom(o, "sell").toInt(), numberFrom(o, "strongSell").toInt(),
                 )
             }
             val urteile = ((r["upgradeDowngradeHistory"] as? JsonObject)?.get("history") as? JsonArray).orEmpty().mapNotNull { e ->
                 val o = e as? JsonObject ?: return@mapNotNull null
-                val t = zahl(o, "epochGradeDate").toLong() * 1000L
+                val t = numberFrom(o, "epochGradeDate").toLong() * 1000L
                 val haus = text(o, "firm").trim()
                 if (t <= 0 || haus.isBlank()) return@mapNotNull null
                 app.tryfolio.engine.Analystenbilanz.Urteil(
-                    haus, t, text(o, "toGrade"), text(o, "fromGrade"), text(o, "action"), zahl(o, "currentPriceTarget"), zahl(o, "priorPriceTarget"),
+                    haus, t, text(o, "toGrade"), text(o, "fromGrade"), text(o, "action"), numberFrom(o, "currentPriceTarget"), numberFrom(o, "priorPriceTarget"),
                 )
             }
             Analystenverlauf(verteilung, urteile)
@@ -1033,19 +1033,19 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
     }
 
     // Largest institutional holders and funds as well as shares of insiders and institutions (quoteSummary); needs the crumb.
-    suspend fun halter(symbol: String): Halter.Daten? {
+    suspend fun holdersOf(symbol: String): Halter.Daten? {
         val c = ensureCrumb() ?: return null
         val body = get("$Q1/v10/finance/quoteSummary/${enc(symbol)}?modules=institutionOwnership,fundOwnership,majorHoldersBreakdown&crumb=${enc(c)}")
-            ?: run { crumbVerwerfen(c); return null }
+            ?: run { discardCrumb(c); return null }
         return Halter.parse(body)
     }
 
     // Needs the same crumb as the batch query, without it the profile stays empty.
     // Fallback for analysts and earnings history (08.12.2026): only the modules financialData, recommendationTrend and earningsHistory in a
     // slim query. It applies where the full profile delivers no analysts or no earnings history. The result is a profile with only these fields; null without response or without usable data.
-    suspend fun profilSchlank(anfrage: String): Profile? {
-        if (!Quellenwahl.erlaubt(Q.YAHOO)) return null
-        val symbol = Kursarchiv.ersatzSymbol(anfrage) ?: anfrage
+    suspend fun leanProfile(anfrage: String): Profile? {
+        if (!Quellenwahl.allowed(Q.YAHOO)) return null
+        val symbol = Kursarchiv.fallbackSymbol(anfrage) ?: anfrage
         val c = ensureCrumb() ?: return null
         val body = get("$Q1/v10/finance/quoteSummary/${enc(symbol)}?modules=financialData,recommendationTrend,earningsHistory&crumb=${enc(c)}") ?: return null
         val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull() ?: return null
@@ -1065,7 +1065,7 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
             if (o["period"]?.jsonPrimitive?.content != "0m") return@firstNotNullOfOrNull null
             listOf("strongBuy", "buy", "hold", "sell", "strongSell").sumOf { k -> raw(o, k).toInt() }.takeIf { it > 0 }
         } ?: raw(fin, "numberOfAnalystOpinions").toInt()
-        val quartal = Quartalsblick.lesenText(body)
+        val quartal = Quartalsblick.parseQuarterOverviewText(body)
         val eps = quartal?.verlauf.orEmpty().mapNotNull { q -> EpsPeriod(q.ende, q.ist ?: return@mapNotNull null, q.erwartet ?: return@mapNotNull null) }
         val p = Profile(
             financialCurrency = str(fin, "financialCurrency"),
@@ -1078,13 +1078,13 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
 
     suspend fun profile(anfrage: String): Profile? {
         // [0.78] Securities of further price sources: company data for the last known state under the substitute ticker
-        val symbol = Kursarchiv.ersatzSymbol(anfrage) ?: anfrage
+        val symbol = Kursarchiv.fallbackSymbol(anfrage) ?: anfrage
         val c = ensureCrumb() ?: return null
         val modules = "assetProfile,financialData,defaultKeyStatistics,summaryDetail,calendarEvents,earnings,earningsHistory," +
             "incomeStatementHistory,incomeStatementHistoryQuarterly,balanceSheetHistory,cashflowStatementHistory,price," +
             "majorHoldersBreakdown,earningsTrend,recommendationTrend"
         val body = get("$Q1/v10/finance/quoteSummary/${enc(symbol)}?modules=$modules&crumb=${enc(c)}")
-            ?: run { crumbVerwerfen(c); return null }
+            ?: run { discardCrumb(c); return null }
         val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull() ?: return null
         val r = root["quoteSummary"]?.jsonObject?.get("result")?.let { it as? JsonArray }?.firstOrNull()?.jsonObject ?: return null
 
@@ -1130,7 +1130,7 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
         if (quarterly.isEmpty() && isQ.isNotEmpty()) quarterly = isQ.sortedBy { it.endDate }
 
         // Same series as in the Quartalsblick: only quarters with reported and expected value, missing ones are never 0
-        val quartal = Quartalsblick.lesen(r)
+        val quartal = Quartalsblick.readFrom(r)
         val eps = quartal?.verlauf.orEmpty().mapNotNull { q ->
             EpsPeriod(q.ende, q.ist ?: return@mapNotNull null, q.erwartet ?: return@mapNotNull null)
         }
@@ -1144,8 +1144,8 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
         // If forwardEps is missing, the analyst estimate of the current or next year counts as expectation
         fun trendEps(periode: String): Double? = ((obj("earningsTrend")?.get("trend")) as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
             .firstOrNull { it["period"]?.jsonPrimitive?.content == periode }?.let { raw(it["earningsEstimate"] as? JsonObject, "avg") }?.takeIf { it > 0.0 }
-        val epsErw = app.tryfolio.engine.Runde14z.erwartetEps(raw(key, "forwardEps"), trendEps("0y"), trendEps("+1y"))
-        val trailingBad = app.tryfolio.engine.Runde14z.gewinnUnbrauchbar(raw(key, "trailingEps"), epsErw, raw(sum, "trailingPE"))
+        val epsErw = app.tryfolio.engine.Runde14z.expectedEps(raw(key, "forwardEps"), trendEps("0y"), trendEps("+1y"))
+        val trailingBad = app.tryfolio.engine.Runde14z.isEarningsUnusable(raw(key, "trailingEps"), epsErw, raw(sum, "trailingPE"))
         return Profile(
             financialCurrency = str(fin, "financialCurrency").ifBlank { str(earn, "financialCurrency") },
             description = str(ap, "longBusinessSummary"),
@@ -1173,7 +1173,7 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
             forwardPe = raw(key, "forwardPE").takeIf { it != 0.0 } ?: raw(sum, "forwardPE"),
             epsErwartet = epsErw ?: 0.0,
             // Reconcile price-to-book with P/E and return on equity (depositary receipts: price in dollars, book value in rupees)
-            priceToBook = if (trailingBad) 0.0 else app.tryfolio.engine.Runde10c.kbvStimmig(raw(key, "priceToBook"), raw(sum, "trailingPE"), raw(fin, "returnOnEquity") * 100.0, str(ap, "country")),
+            priceToBook = if (trailingBad) 0.0 else app.tryfolio.engine.Runde10c.consistentPb(raw(key, "priceToBook"), raw(sum, "trailingPE"), raw(fin, "returnOnEquity") * 100.0, str(ap, "country")),
             beta = raw(key, "beta"),
             dividendYield = if (trailingBad && raw(sum, "dividendRate") > (epsErw ?: 0.0)) 0.0 else raw(sum, "dividendYield") * 100.0,
             dividendRate = if (trailingBad && raw(sum, "dividendRate") > (epsErw ?: 0.0)) 0.0 else raw(sum, "dividendRate"),
@@ -1184,18 +1184,18 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
             netIncome = yearly.lastOrNull()?.earnings ?: 0.0,
             // Change from the prior-year quarter only if the latest quarter per the provider (mostRecentQuarter) is not older than
             // QuartalFrische.MAX_TAGE. The quarterly chart (financialsChart) can be much older without the change being so (ASR: chart up to 4Q2017, quarter 30.06.2026).
-            revenueGrowth = if (app.tryfolio.engine.QuartalFrische.veraltetMs((raw(key, "mostRecentQuarter") * 1000.0).toLong(), System.currentTimeMillis())) 0.0 else raw(fin, "revenueGrowth") * 100.0,
-            earningsGrowth = if (app.tryfolio.engine.QuartalFrische.veraltetMs((raw(key, "mostRecentQuarter") * 1000.0).toLong(), System.currentTimeMillis())) 0.0 else raw(fin, "earningsGrowth") * 100.0,
+            revenueGrowth = if (app.tryfolio.engine.QuartalFrische.isStaleMillis((raw(key, "mostRecentQuarter") * 1000.0).toLong(), System.currentTimeMillis())) 0.0 else raw(fin, "revenueGrowth") * 100.0,
+            earningsGrowth = if (app.tryfolio.engine.QuartalFrische.isStaleMillis((raw(key, "mostRecentQuarter") * 1000.0).toLong(), System.currentTimeMillis())) 0.0 else raw(fin, "earningsGrowth") * 100.0,
             grossMargin = raw(fin, "grossMargins") * 100.0,
             operatingMargin = raw(fin, "operatingMargins") * 100.0,
             profitMargin = raw(fin, "profitMargins") * 100.0,
             totalCash = raw(fin, "totalCash"),
             totalDebt = raw(fin, "totalDebt"),
             // A free cash flow above the operating one is an error of the source (investments are never negative): no value (round 8b, 974)
-            freeCashflow = app.tryfolio.engine.Runde8bLogik.freierCashflow(raw(fin, "operatingCashflow"), raw(fin, "freeCashflow")),
+            freeCashflow = app.tryfolio.engine.Runde8bLogik.unleveredCashFlow(raw(fin, "operatingCashflow"), raw(fin, "freeCashflow")),
             operatingCashflow = raw(fin, "operatingCashflow"),
             // [3011] ROE from the statements (annual profit by equity), fallback the source's return
-            returnOnEquity = app.tryfolio.engine.RoeEinheitlich.prozent(yearly.lastOrNull()?.earnings ?: 0.0, raw(bs, "totalStockholderEquity"), raw(fin, "returnOnEquity") * 100.0),
+            returnOnEquity = app.tryfolio.engine.RoeEinheitlich.percentOf(yearly.lastOrNull()?.earnings ?: 0.0, raw(bs, "totalStockholderEquity"), raw(fin, "returnOnEquity") * 100.0),
             totalAssets = raw(bs, "totalAssets"),
             totalLiabilities = raw(bs, "totalLiab"),
             equity = raw(bs, "totalStockholderEquity"),
@@ -1219,13 +1219,13 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
                 val halter = obj("majorHoldersBreakdown")
                 // Growth expectation per period: 0y current, +1y following fiscal year
                 val trend = ((obj("earningsTrend")?.get("trend")) as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
-                fun erwartung(periode: String, teil: String): Double =
+                fun expectationOf(periode: String, teil: String): Double =
                     trend.firstOrNull { it["period"]?.jsonPrimitive?.content == periode }?.let { raw(it[teil] as? JsonObject, "growth") } ?: 0.0
                 val earnCal = cal?.get("earnings") as? JsonObject
-                val aktienWahl = app.tryfolio.engine.Aktienzahl.waehle(
+                val aktienWahl = app.tryfolio.engine.Aktienzahl.chooseValue(
                     raw(key, "sharesOutstanding"), raw(key, "impliedSharesOutstanding").takeIf { it > 0 },
                     raw(price, "marketCap").takeIf { it > 0 } ?: raw(sum, "marketCap"), raw(price, "regularMarketPrice").takeIf { it > 0 },
-                    app.tryfolio.engine.Aktienzahl.hinterlegung(str(price, "longName") + " " + str(price, "shortName"), str(ap, "country"), str(price, "currency").ifBlank { null }),
+                    app.tryfolio.engine.Aktienzahl.isDepositaryReceipt(str(price, "longName") + " " + str(price, "shortName"), str(ap, "country"), str(price, "currency").ifBlank { null }),
                 )
                 MehrKennzahlen(
                     peg = if (trailingBad) 0.0 else raw(key, "pegRatio"),
@@ -1249,27 +1249,27 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
                     quartalEnde = (raw(key, "mostRecentQuarter") * 1000.0).toLong(), jahrEnde = (raw(key, "lastFiscalYearEnd") * 1000.0).toLong(),
                     gewinnErwartet = raw(key, "forwardEps"),
                     kurszielMedian = raw(fin, "targetMedianPrice"),
-                    gewinnWachstumJahr = erwartung("0y", "earningsEstimate") * 100.0,
-                    gewinnWachstumFolgejahr = erwartung("+1y", "earningsEstimate") * 100.0,
-                    umsatzWachstumFolgejahr = erwartung("+1y", "revenueEstimate") * 100.0,
+                    gewinnWachstumJahr = expectationOf("0y", "earningsEstimate") * 100.0,
+                    gewinnWachstumFolgejahr = expectationOf("+1y", "earningsEstimate") * 100.0,
+                    umsatzWachstumFolgejahr = expectationOf("+1y", "revenueEstimate") * 100.0,
                     umsatzErwartet = raw(earnCal, "revenueAverage"),
                     jahresVeraenderung = raw(key, "52WeekChange") * 100.0,
                 )
             },
             quartal = quartal,
-            revisionen = app.tryfolio.engine.Revisionen.lesen(obj("earningsTrend")?.get("trend") as? JsonArray),
+            revisionen = app.tryfolio.engine.Revisionen.readFrom(obj("earningsTrend")?.get("trend") as? JsonArray),
         )
     }
 
     // Annual statements of the last four years (raw text of ws/fundamentals-timeseries) for Piotroski and Altman,
     // without crumb. felder: names like annualNetIncome; null without response.
-    suspend fun jahresabschluesse(symbol: String, felder: List<String>): String? {
+    suspend fun annualStatements(symbol: String, felder: List<String>): String? {
         val bis = System.currentTimeMillis() / 1000L
         return get("$Q1/ws/fundamentals-timeseries/v1/finance/timeseries/${enc(symbol)}?type=${felder.joinToString(",")}&period1=1500000000&period2=$bis")
     }
 
     // Similar securities according to Yahoo (those who view one also view these), without crumb.
-    suspend fun aehnliche(symbol: String): List<String> {
+    suspend fun similarStocks(symbol: String): List<String> {
         val body = get("$Q1/v6/finance/recommendationsbysymbol/${enc(symbol)}") ?: return emptyList()
         return runCatching {
             val r = (json.parseToJsonElement(body).jsonObject["finance"]?.jsonObject?.get("result") as? JsonArray)?.firstOrNull() as? JsonObject
@@ -1278,11 +1278,11 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
     }
 
     // Sector or industry page of Yahoo (companies with weight, sub-industries, largest funds)
-    suspend fun brancheRoh(schluessel: String, istBranche: Boolean): String? {
+    suspend fun sectorRawJson(schluessel: String, istBranche: Boolean): String? {
         val c = ensureCrumb() ?: return null
         val art = if (istBranche) "industries" else "sectors"
         val body = get("$Q1/v1/finance/$art/${enc(schluessel)}?formatted=true&withReturns=true&lang=en-US&region=US&crumb=${enc(c)}")
-        if (body == null) crumbVerwerfen(c)
+        if (body == null) discardCrumb(c)
         return body
     }
 
@@ -1315,17 +1315,17 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
 
     // GET, with formular as POST (application/x-www-form-urlencoded), kopf for additional header lines.
     // For POST bodies also with another methode or a JSON body json.
-    suspend fun anfrage(
+    suspend fun buildRequest(
         url: String, kopf: Map<String, String> = emptyMap(), formular: List<Pair<String, String>>? = null, max: Int = 4_000_000,
         methode: String? = null, json: String? = null, lesezeitS: Int = 0,
     ): Antwort {
         // [0.81] Only plain fetches (GET) run through the gate; language models and forms (POST) need their slots
-        if (formular != null || json != null || (methode != null && methode != "GET")) return anfrageOhneSchleuse(url, kopf, formular, max, methode, json, lesezeitS)
+        if (formular != null || json != null || (methode != null && methode != "GET")) return ungatedRequest(url, kopf, formular, max, methode, json, lesezeitS)
         val host = url.substringAfter("://").substringBefore('/').substringBefore('?')
-        return schleuse.durch(host) { anfrageOhneSchleuse(url, kopf, formular, max, methode, json, lesezeitS) }
+        return schleuse.withHostPriority(host) { ungatedRequest(url, kopf, formular, max, methode, json, lesezeitS) }
     }
 
-    private suspend fun anfrageOhneSchleuse(
+    private suspend fun ungatedRequest(
         url: String, kopf: Map<String, String>, formular: List<Pair<String, String>>?, max: Int, methode: String?, json: String?, lesezeitS: Int,
     ): Antwort =
         suspendCancellableCoroutine { continuation ->
@@ -1355,7 +1355,7 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
                 override fun onResponse(call: Call, response: Response) {
                     val a = response.use { r ->
                         val kopf = r.header("Retry-After")?.let { mapOf("retry-after" to it) } ?: emptyMap()
-                        try { Antwort(r.code, r.body?.byteStream()?.use { s -> lesenBis(s, max) }?.toString(Charsets.UTF_8), kopf) } catch (_: IOException) { Antwort(r.code, null, kopf) }
+                        try { Antwort(r.code, r.body?.byteStream()?.use { s -> readUntil(s, max) }?.toString(Charsets.UTF_8), kopf) } catch (_: IOException) { Antwort(r.code, null, kopf) }
                     }
                     if (continuation.isActive) continuation.resume(a)
                 }
@@ -1364,7 +1364,7 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
 
     // GET where lesen gets the response body as a stream (large files, without keeping everything in memory); null on
     // network error or status outside 200 to 299. A cancellation of the coroutine aborts the fetch.
-    suspend fun <T> strom(url: String, kopf: Map<String, String> = emptyMap(), lesen: (java.io.InputStream) -> T): T? = withContext(Dispatchers.IO) {
+    suspend fun <T> streamOf(url: String, kopf: Map<String, String> = emptyMap(), lesen: (java.io.InputStream) -> T): T? = withContext(Dispatchers.IO) {
         val request = runCatching {
             Request.Builder().url(url).header("Accept", "*/*").apply { kopf.forEach { (k, v) -> header(k, v) } }.build()
         }.getOrNull() ?: return@withContext null
@@ -1380,7 +1380,7 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
     }
 
     // Only successful responses, at most max bytes. kopf for additional header lines, such as the app's identifier.
-    suspend fun datei(url: String, max: Int = 8_000_000, kopf: Map<String, String> = emptyMap()): ByteArray? = bytes(url, "*/*", max, kopf)
+    suspend fun fileOf(url: String, max: Int = 8_000_000, kopf: Map<String, String> = emptyMap()): ByteArray? = bytes(url, "*/*", max, kopf)
 
     private suspend fun bytes(url: String, accept: String, max: Int, kopf: Map<String, String> = emptyMap()): ByteArray? = suspendCancellableCoroutine { continuation ->
         val request = runCatching {
@@ -1400,7 +1400,7 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
                 val body = response.use { r ->
                     try {
                         if (!r.isSuccessful) null
-                        else r.body?.byteStream()?.use { s -> lesenBis(s, max) }
+                        else r.body?.byteStream()?.use { s -> readUntil(s, max) }
                     } catch (_: IOException) { null }
                 }
                 if (continuation.isActive) continuation.resume(body)
@@ -1409,23 +1409,23 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
     }
 
     // Response as bytes, at most max (the rest is not read); the caller chooses the character set.
-    suspend fun bytes(url: String, kopf: Map<String, String> = emptyMap(), max: Int = 4_000_000): ByteArray? = strom(url, kopf) { lesenBis(it, max) }
+    suspend fun bytes(url: String, kopf: Map<String, String> = emptyMap(), max: Int = 4_000_000): ByteArray? = streamOf(url, kopf) { readUntil(it, max) }
 
     // readNBytes only exists from Android 13.
-    private fun lesenBis(s: java.io.InputStream, max: Int): ByteArray = Antwortgrenze.lesenBis(s, max)
+    private fun readUntil(s: java.io.InputStream, max: Int): ByteArray = Antwortgrenze.readUntil(s, max)
 
     // Headlines from the public RSS feed in the desired language, needs no crumb.
     suspend fun news(symbol: String, lang: String = "de", limit: Int = 10): List<NewsItem> {
         val region = if (lang == "de") "region=DE&lang=de-DE" else "region=US&lang=en-US"
         val xml = get("https://feeds.finance.yahoo.com/rss/2.0/headline?s=${enc(symbol)}&$region") ?: return emptyList()
         val fmt = java.text.SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss Z", java.util.Locale.ENGLISH)
-        return itemRegex.findAllSparsam(xml).mapNotNull { m ->
+        return itemRegex.findAllSparingly(xml).mapNotNull { m ->
             val block = m.groupValues[1]
-            val title = titleRegex.find(block)?.groupValues?.get(1)?.trim()?.let(::unescape)?.let(Rss::titelBereinigen) ?: return@mapNotNull null
-            if (title.isBlank() || istSammelmeldung(title)) return@mapNotNull null
+            val title = titleRegex.find(block)?.groupValues?.get(1)?.trim()?.let(::unescape)?.let(Rss::cleanFeedTitle) ?: return@mapNotNull null
+            if (title.isBlank() || isRoundup(title)) return@mapNotNull null
             val link = linkRegex.find(block)?.groupValues?.get(1)?.trim().orEmpty().substringBefore("?.tsrc")
             val ts = dateRegex.find(block)?.groupValues?.get(1)?.trim()
-                ?.let { d -> runCatching { fmt.parse(d)?.time }.getOrNull()?.takeIf { it > 0 } ?: Rss.zeit(d).takeIf { it > 0 } } ?: 0L
+                ?.let { d -> runCatching { fmt.parse(d)?.time }.getOrNull()?.takeIf { it > 0 } ?: Rss.timeOf(d).takeIf { it > 0 } } ?: 0L
             val desc = descRegex.find(block)?.groupValues?.get(1)?.trim()?.let(::unescape)?.replace(Regex("<[^>]+>"), "")?.trim().orEmpty()
             val source = runCatching { java.net.URI(link).host.removePrefix("www.") }.getOrDefault("")
             NewsItem(title, link, ts ?: 0L, desc, source)
@@ -1446,24 +1446,24 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
         val (extern, yahoo0) = kotlinx.coroutines.coroutineScope {
             val start = System.currentTimeMillis()
             val e = async { weitere.flatMap { q -> runCatching { q.suche(query) }.getOrDefault(emptyList()) } }
-            val y = async { yahooSuche(query) }
+            val y = async { searchYahoo(query) }
             val yahooTreffer = y.await()
-            SucheFrist.abwarten(e, !yahooTreffer.isNullOrEmpty(), System.currentTimeMillis() - start) to yahooTreffer
+            SucheFrist.awaitSupplement(e, !yahooTreffer.isNullOrEmpty(), System.currentTimeMillis() - start) to yahooTreffer
         }
         // If Yahoo does not answer (unreachable, switch off, no network), Finnhub's US hits do the search; otherwise there would be
         // duplicate and foreign hits
         // rang:suche:yahoo
         val yahoo = yahoo0
             // rang:suche:finnhub
-            ?: (if (Quellenwahl.erlaubt(Q.FINNHUB)) runCatching { finnhub.suche(query) }.getOrDefault(emptyList()) else emptyList())
+            ?: (if (Quellenwahl.allowed(Q.FINNHUB)) runCatching { finnhub.suche(query) }.getOrDefault(emptyList()) else emptyList())
         // [0.90] An exact ticker hit comes first, even if exchange sources answer before it
-        if (yahoo.isNotEmpty()) return app.tryfolio.engine.Wertsuche.genauZuerst(query, extern.take(5) + yahoo) { it.symbol }
+        if (yahoo.isNotEmpty()) return app.tryfolio.engine.Wertsuche.exactFirst(query, extern.take(5) + yahoo) { it.symbol }
         // [0.81] If Yahoo returns nothing: US companies from the SEC's ticker list, crypto from CoinGecko's search
         // rang:suche:sec
         // rang:suche:coingecko
         val rueck = try { secRueckfall.suche(query) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() }
-        rueck.forEach { Symbols.merkeArt(it.symbol, Symbols.artAusYahoo(it.type)) }
-        return app.tryfolio.engine.Wertsuche.genauZuerst(query, extern.take(5) + rueck) { it.symbol }
+        rueck.forEach { Symbols.rememberAssetType(it.symbol, Symbols.assetTypeFromYahoo(it.type)) }
+        return app.tryfolio.engine.Wertsuche.exactFirst(query, extern.take(5) + rueck) { it.symbol }
     }
 
     // [0.81] Fallbacks behind Yahoo with sources that allow the fetch (SEC, CoinGecko, Wikimedia): metrics, search, news, trends
@@ -1476,17 +1476,17 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
     val etfAnbieter: EtfAnbieterAbruf by lazy { EtfAnbieterAbruf(this) }
 
     // null if Yahoo has not answered; empty if there are no hits
-    private suspend fun yahooSuche(query: String): List<SearchHit>? {
+    private suspend fun searchYahoo(query: String): List<SearchHit>? {
         if (query.isBlank()) return emptyList()
-        if (!Quellenwahl.erlaubt(Q.YAHOO)) return null
+        if (!Quellenwahl.allowed(Q.YAHOO)) return null
         val body = get("$Q2/v1/finance/search?q=${enc(query)}&quotesCount=15&newsCount=0&listsCount=0&enableFuzzyQuery=false")
             ?: return null
-        return suchtreffer(body)
+        return parseSearchResults(body)
     }
 
     // ISIN or WKN at OpenFIGI (free, without login, 25 queries per minute); null on network error or block.
     suspend fun figi(koerper: String): String? {
-        val a = anfrage("https://api.openfigi.com/v3/mapping", json = koerper, max = 2_000_000)
+        val a = buildRequest("https://api.openfigi.com/v3/mapping", json = koerper, max = 2_000_000)
         return if (a.ok) a.text else null
     }
 
@@ -1548,127 +1548,127 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
     suspend fun optionVolumes(symbol: String, expiries: Int = app.tryfolio.engine.Optionsanalyse.UMSATZ_VERFAELLE): OptionVolumes? {
         val c = ensureCrumb() ?: throw IOException("kein crumb")
         val first = get("$Q1/v7/finance/options/${enc(symbol)}?crumb=${enc(c)}")
-            ?: run { crumbVerwerfen(c); throw IOException("Optionen nicht abrufbar") }
-        val (_, dates, erste) = kettenLesen(first) ?: return null
+            ?: run { discardCrumb(c); throw IOException("Optionen nicht abrufbar") }
+        val (_, dates, erste) = parseChain(first) ?: return null
         val alle = ArrayList(erste)
         for (d in dates.drop(1).take(expiries - 1)) {
             // If an expiry is missing, the sum would be incomplete and would distort long and short: treat like a network error
             val body = get("$Q1/v7/finance/options/${enc(symbol)}?date=$d&crumb=${enc(c)}") ?: throw IOException("Verfall nicht abrufbar")
-            alle += kettenLesen(body)?.third ?: throw IOException("Verfall nicht lesbar")
+            alle += parseChain(body)?.third ?: throw IOException("Verfall nicht lesbar")
         }
-        return volumenAus(alle).takeIf { it.total > 0 }
+        return volumesFrom(alle).takeIf { it.total > 0 }
     }
 
     // Long/short distribution of an option chain.
-    internal fun volumenAus(kontrakte: List<app.tryfolio.engine.Optionsanalyse.Kontrakt>): OptionVolumes =
-        app.tryfolio.engine.Optionsanalyse.umsatz(kontrakte).let { OptionVolumes(it.calls, it.puts, it.tag) }
+    internal fun volumesFrom(kontrakte: List<app.tryfolio.engine.Optionsanalyse.Kontrakt>): OptionVolumes =
+        app.tryfolio.engine.Optionsanalyse.revenueOf(kontrakte).let { OptionVolumes(it.calls, it.puts, it.tag) }
 
     // Response of the Euronext search for an ISIN (JSON); null on network error or block.
-    suspend fun euronextSuche(isin: String): String? {
-        val a = anfrage(app.tryfolio.engine.EuronextOptionen.suchUrl(isin), kopf = mapOf("Accept" to "application/json, */*"), max = 500_000)
+    suspend fun euronextSearch(isin: String): String? {
+        val a = buildRequest(app.tryfolio.engine.EuronextOptionen.urlForSearch(isin), kopf = mapOf("Accept" to "application/json, */*"), max = 500_000)
         return if (a.ok) a.text else null
     }
 
     // Price tables of the stock options of a Euronext class for the next expiries (HTML); null on network error.
-    suspend fun euronextTabellen(k: app.tryfolio.engine.EuronextOptionen.Klasse, jahr: Int, monat: Int): String? {
-        val a = anfrage(
-            app.tryfolio.engine.EuronextOptionen.tabellenUrl(k),
+    suspend fun euronextTables(k: app.tryfolio.engine.EuronextOptionen.Klasse, jahr: Int, monat: Int): String? {
+        val a = buildRequest(
+            app.tryfolio.engine.EuronextOptionen.tableUrl(k),
             kopf = mapOf("Accept" to "text/html, */*", "X-Requested-With" to "XMLHttpRequest"),
-            formular = app.tryfolio.engine.EuronextOptionen.formular(jahr, monat), max = 6_000_000,
+            formular = app.tryfolio.engine.EuronextOptionen.formOf(jahr, monat), max = 6_000_000,
         )
         return if (a.ok) a.text else null
     }
 
     // HKEX daily report on stock options (CSV, only the beginning with the summary). Status 404 means: there is no report
     // for that day; status 0 is a network error.
-    suspend fun hkexBericht(jahr: Int, monat: Int, tag: Int): Antwort =
-        anfrage(app.tryfolio.engine.HkexOptionen.url(jahr, monat, tag), kopf = mapOf("Accept" to "text/csv, */*"), max = 80_000)
+    suspend fun hkexReport(jahr: Int, monat: Int, tag: Int): Antwort =
+        buildRequest(app.tryfolio.engine.HkexOptionen.url(jahr, monat, tag), kopf = mapOf("Accept" to "text/csv, */*"), max = 80_000)
 
     // Eurex product page for an ISIN (only the beginning). Status 404 means: no product; status 0 is a network error.
-    suspend fun eurexProdukt(isin: String): Antwort =
-        anfrage(app.tryfolio.engine.EurexOptionen.produktUrl(isin), kopf = mapOf("Accept" to "text/html, */*"), max = app.tryfolio.engine.EurexOptionen.PRODUKT_MAX)
+    suspend fun eurexProduct(isin: String): Antwort =
+        buildRequest(app.tryfolio.engine.EurexOptionen.productUrl(isin), kopf = mapOf("Accept" to "text/html, */*"), max = app.tryfolio.engine.EurexOptionen.PRODUKT_MAX)
 
     // Eurex page with the links of the snapshot reports (HTML) and the report itself (text, only the options part).
-    suspend fun eurexBerichteSeite(): String? {
-        val a = anfrage(app.tryfolio.engine.EurexOptionen.BERICHTE_SEITE, kopf = mapOf("Accept" to "text/html, */*"), max = app.tryfolio.engine.EurexOptionen.SEITE_MAX)
+    suspend fun eurexReportsPage(): String? {
+        val a = buildRequest(app.tryfolio.engine.EurexOptionen.BERICHTE_SEITE, kopf = mapOf("Accept" to "text/html, */*"), max = app.tryfolio.engine.EurexOptionen.SEITE_MAX)
         return if (a.ok) a.text else null
     }
 
-    suspend fun eurexBericht(url: String): String? {
-        val a = anfrage(url, kopf = mapOf("Accept" to "text/plain, */*"), max = app.tryfolio.engine.EurexOptionen.BERICHT_MAX)
+    suspend fun eurexReport(url: String): String? {
+        val a = buildRequest(url, kopf = mapOf("Accept" to "text/plain, */*"), max = app.tryfolio.engine.EurexOptionen.BERICHT_MAX)
         return if (a.ok) a.text else null
     }
 
     // TAIFEX open data: list of stock options and daily report of the options (only the beginning, JSON).
-    suspend fun taifexListe(): String? {
-        val a = anfrage(app.tryfolio.engine.TaifexOptionen.LISTE_URL, max = 200_000)
+    suspend fun taifexList(): String? {
+        val a = buildRequest(app.tryfolio.engine.TaifexOptionen.LISTE_URL, max = 200_000)
         return if (a.ok) a.text else null
     }
 
-    suspend fun taifexBericht(): String? {
-        val a = anfrage(app.tryfolio.engine.TaifexOptionen.BERICHT_URL, max = app.tryfolio.engine.TaifexOptionen.BERICHT_MAX)
+    suspend fun taifexReport(): String? {
+        val a = buildRequest(app.tryfolio.engine.TaifexOptionen.BERICHT_URL, max = app.tryfolio.engine.TaifexOptionen.BERICHT_MAX)
         return if (a.ok) a.text else null
     }
 
     // Directory of the JPX daily files (JSON) and the price CSV of the stock options.
-    suspend fun jpxVerzeichnis(): String? {
-        val a = anfrage(app.tryfolio.engine.JpxOptionen.VERZEICHNIS_URL, max = app.tryfolio.engine.JpxOptionen.VERZEICHNIS_MAX)
+    suspend fun jpxDirectory(): String? {
+        val a = buildRequest(app.tryfolio.engine.JpxOptionen.VERZEICHNIS_URL, max = app.tryfolio.engine.JpxOptionen.VERZEICHNIS_MAX)
         return if (a.ok) a.text else null
     }
 
-    suspend fun jpxDatei(pfad: String): String? {
-        val a = anfrage(app.tryfolio.engine.JpxOptionen.SERVER + pfad, kopf = mapOf("Accept" to "text/csv, */*"), max = app.tryfolio.engine.JpxOptionen.DATEI_MAX)
+    suspend fun jpxFile(pfad: String): String? {
+        val a = buildRequest(app.tryfolio.engine.JpxOptionen.SERVER + pfad, kopf = mapOf("Accept" to "text/csv, */*"), max = app.tryfolio.engine.JpxOptionen.DATEI_MAX)
         return if (a.ok) a.text else null
     }
 
     // Contracts of the next faelligkeiten dates with strike, prices, volume, open contracts and
     // implied volatility, plus the price of the underlying. Needs the crumb.
-    suspend fun optionskette(symbol: String, faelligkeiten: Int = app.tryfolio.engine.Optionsanalyse.UMSATZ_VERFAELLE): Pair<Double, List<app.tryfolio.engine.Optionsanalyse.Kontrakt>>? {
+    suspend fun optionChain(symbol: String, faelligkeiten: Int = app.tryfolio.engine.Optionsanalyse.UMSATZ_VERFAELLE): Pair<Double, List<app.tryfolio.engine.Optionsanalyse.Kontrakt>>? {
         val c = ensureCrumb() ?: return null
-        val erste = get("$Q1/v7/finance/options/${enc(symbol)}?crumb=${enc(c)}") ?: run { crumbVerwerfen(c); return null }
-        val (kurs, termine, kontrakte) = kettenLesen(erste) ?: return null
+        val erste = get("$Q1/v7/finance/options/${enc(symbol)}?crumb=${enc(c)}") ?: run { discardCrumb(c); return null }
+        val (kurs, termine, kontrakte) = parseChain(erste) ?: return null
         val alle = ArrayList(kontrakte)
         for (d in termine.drop(1).take(faelligkeiten - 1)) {
             // If an expiry is missing, the chain would be incomplete: null, then the Nasdaq chain applies
             val body = get("$Q1/v7/finance/options/${enc(symbol)}?date=$d&crumb=${enc(c)}") ?: return null
-            alle += kettenLesen(body)?.third ?: return null
+            alle += parseChain(body)?.third ?: return null
         }
         return if (alle.isEmpty() || kurs <= 0) null else kurs to alle
     }
 
     // Price, all expiry dates and the contracts of the queried response of the option chain.
-    internal fun kettenLesen(body: String): Triple<Double, List<Long>, List<app.tryfolio.engine.Optionsanalyse.Kontrakt>>? {
+    internal fun parseChain(body: String): Triple<Double, List<Long>, List<app.tryfolio.engine.Optionsanalyse.Kontrakt>>? {
         val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull() ?: return null
         val r = (root["optionChain"]?.jsonObject?.get("result") as? JsonArray)?.firstOrNull() as? JsonObject ?: return null
         val kurs = (r["quote"] as? JsonObject)?.get("regularMarketPrice")?.jsonPrimitive?.content?.toDoubleOrNull() ?: 0.0
         val termine = (r["expirationDates"] as? JsonArray).orEmpty().mapNotNull { it.jsonPrimitive.content.toLongOrNull() }
         val o = (r["options"] as? JsonArray)?.firstOrNull() as? JsonObject ?: return Triple(kurs, termine, emptyList())
-        fun zahl(k: JsonObject, f: String) = (k[f] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()
-        fun liste(key: String, call: Boolean) = (o[key] as? JsonArray).orEmpty().mapNotNull { e ->
+        fun numberFrom(k: JsonObject, f: String) = (k[f] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()
+        fun listOfItems(key: String, call: Boolean) = (o[key] as? JsonArray).orEmpty().mapNotNull { e ->
             val k = e as? JsonObject ?: return@mapNotNull null
-            val strike = zahl(k, "strike") ?: return@mapNotNull null
-            val verfall = zahl(k, "expiration")?.toLong() ?: return@mapNotNull null
+            val strike = numberFrom(k, "strike") ?: return@mapNotNull null
+            val verfall = numberFrom(k, "expiration")?.toLong() ?: return@mapNotNull null
             app.tryfolio.engine.Optionsanalyse.Kontrakt(
-                call, strike, verfall, zahl(k, "lastPrice") ?: 0.0, zahl(k, "bid") ?: 0.0, zahl(k, "ask") ?: 0.0,
-                zahl(k, "volume")?.toLong() ?: 0L, zahl(k, "openInterest")?.toLong() ?: 0L, zahl(k, "impliedVolatility") ?: 0.0,
-                zahl(k, "lastTradeDate")?.toLong() ?: 0L,
+                call, strike, verfall, numberFrom(k, "lastPrice") ?: 0.0, numberFrom(k, "bid") ?: 0.0, numberFrom(k, "ask") ?: 0.0,
+                numberFrom(k, "volume")?.toLong() ?: 0L, numberFrom(k, "openInterest")?.toLong() ?: 0L, numberFrom(k, "impliedVolatility") ?: 0.0,
+                numberFrom(k, "lastTradeDate")?.toLong() ?: 0L,
             )
         }
-        return Triple(kurs, termine, liste("calls", true) + liste("puts", false))
+        return Triple(kurs, termine, listOfItems("calls", true) + listOfItems("puts", false))
     }
 
     // All listed expiry dates (seconds) of a security, one fetch.
-    suspend fun optionsTermine(symbol: String): List<Long>? {
+    suspend fun optionExpiries(symbol: String): List<Long>? {
         val c = ensureCrumb() ?: return null
-        val body = get("$Q1/v7/finance/options/${enc(symbol)}?crumb=${enc(c)}") ?: run { crumbVerwerfen(c); return null }
-        return kettenLesen(body)?.second?.takeIf { it.isNotEmpty() }
+        val body = get("$Q1/v7/finance/options/${enc(symbol)}?crumb=${enc(c)}") ?: run { discardCrumb(c); return null }
+        return parseChain(body)?.second?.takeIf { it.isNotEmpty() }
     }
 
     // Contracts of a single expiry date (seconds), one fetch.
-    suspend fun optionsTermin(symbol: String, datum: Long): List<app.tryfolio.engine.Optionsanalyse.Kontrakt>? {
+    suspend fun optionsAtExpiry(symbol: String, datum: Long): List<app.tryfolio.engine.Optionsanalyse.Kontrakt>? {
         val c = ensureCrumb() ?: return null
         val body = get("$Q1/v7/finance/options/${enc(symbol)}?date=$datum&crumb=${enc(c)}") ?: return null
-        return kettenLesen(body)?.third?.takeIf { it.isNotEmpty() }
+        return parseChain(body)?.third?.takeIf { it.isNotEmpty() }
     }
 
     // All expiry dates and the contracts of the queried expiry.
@@ -1691,7 +1691,7 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
 
     // Only contracts from the day of the latest trade count, older ones still carry the volume of an earlier day.
     internal fun sumOptionVolumes(teile: List<List<OptionTrade>>): OptionVolumes {
-        val u = app.tryfolio.engine.Optionsanalyse.tagesUmsatz(teile.flatten().map { Triple(it.call, it.volume, it.time) })
+        val u = app.tryfolio.engine.Optionsanalyse.dailyOptionVolume(teile.flatten().map { Triple(it.call, it.volume, it.time) })
         return OptionVolumes(u.calls, u.puts, u.tag)
     }
 
@@ -1729,38 +1729,38 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
     suspend fun companyInfo(symbol: String, name: String, isin: String = ""): CompanyInfo? {
         val now = System.currentTimeMillis()
         var luecke = false
-        suspend fun wiki(url: String): String? {
+        suspend fun fetchWikiPage(url: String): String? {
             // After a fetch without response ask no further, otherwise the display waits for minutes
             if (luecke) return null
             for (versuch in 0..2) {
                 // If the source is blocked (429 with waiting time, also from an earlier run), there is no fetch and no waiting time
-                if (AbrufAblage.gesperrt(WIKI_SPERRE)) break
+                if (AbrufAblage.isBlocked(WIKI_SPERRE)) break
                 // An error page instead of data counts like a missing response, never as "no hit"
-                get(url)?.takeIf { !app.tryfolio.engine.Abrufgedaechtnis.htmlStattDaten(it) }?.let { return it }
+                get(url)?.takeIf { !app.tryfolio.engine.Abrufgedaechtnis.isHtmlInsteadOfData(it) }?.let { return it }
                 if (versuch < 2) delay(if (versuch == 0) 2_000L else 5_000L)
             }
             luecke = true
             return null
         }
-        suspend fun entitaet(id: String): JsonObject? =
-            wiki("https://www.wikidata.org/w/api.php?action=wbgetentities&ids=$id&props=claims|sitelinks&format=json")
+        suspend fun decodeEntity(id: String): JsonObject? =
+            fetchWikiPage("https://www.wikidata.org/w/api.php?action=wbgetentities&ids=$id&props=claims|sitelinks&format=json")
                 ?.let { runCatching { json.parseToJsonElement(it).jsonObject["entities"]?.jsonObject?.get(id)?.jsonObject }.getOrNull() }
         var entity: JsonObject? = null
         if (isin.length == 12) {
-            val body = wiki("https://www.wikidata.org/w/api.php?action=query&list=search&srsearch=haswbstatement:P946=${enc(isin)}&srlimit=1&format=json")
+            val body = fetchWikiPage("https://www.wikidata.org/w/api.php?action=query&list=search&srsearch=haswbstatement:P946=${enc(isin)}&srlimit=1&format=json")
             val id = body?.let {
                 runCatching { (json.parseToJsonElement(it).jsonObject["query"]?.jsonObject?.get("search") as? JsonArray)?.firstOrNull() }.getOrNull()
                     ?.let { h -> (h as? JsonObject)?.get("title")?.jsonPrimitive?.content }
             }
-            if (id != null) entity = entitaet(id)
+            if (id != null) entity = decodeEntity(id)
         }
         if (entity == null) for (q in nameCandidates(name)) {
-            val body = wiki("https://www.wikidata.org/w/api.php?action=wbsearchentities&search=${enc(q)}&language=en&limit=5&format=json&type=item")
+            val body = fetchWikiPage("https://www.wikidata.org/w/api.php?action=wbsearchentities&search=${enc(q)}&language=en&limit=5&format=json&type=item")
                 ?: continue
             val hits = runCatching { json.parseToJsonElement(body).jsonObject["search"] as? JsonArray }.getOrNull().orEmpty()
             for (h in hits.take(4)) {
                 val id = (h as? JsonObject)?.get("id")?.jsonPrimitive?.content ?: continue
-                val e = entitaet(id) ?: continue
+                val e = decodeEntity(id) ?: continue
                 val claims = e["claims"] as? JsonObject
                 if (claims?.containsKey("P946") == true || claims?.containsKey("P249") == true) { entity = e; break }
             }
@@ -1774,14 +1774,14 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
             }
         // Several statements P946 (old and new ISIN after a stock split): not the first but the preferred one without end time
         // with a correct check digit; the searched ISIN, if Wikidata carries it, takes precedence
-        val isinWd = isinWahl(claims?.get("P946") as? JsonArray, isin, symbol).ifBlank { first("P946").orEmpty() }
+        val isinWd = chooseIsin(claims?.get("P946") as? JsonArray, isin, symbol).ifBlank { first("P946").orEmpty() }
         val logo = first("P154")?.let { "https://commons.wikimedia.org/wiki/Special:FilePath/${enc(it.replace(' ', '_'))}?width=256" }.orEmpty()
         val site = first("P856").orEmpty()
         val links = e["sitelinks"] as? JsonObject
         val de = (links?.get("dewiki") as? JsonObject)?.get("title")?.jsonPrimitive?.content
         val en = (links?.get("enwiki") as? JsonObject)?.get("title")?.jsonPrimitive?.content
-        val sumDe = de?.let { wikiSummaryMitStand("de", it) }
-        val sumEn = en?.let { wikiSummaryMitStand("en", it) }
+        val sumDe = de?.let { wikiSummaryWithDate("de", it) }
+        val sumEn = en?.let { wikiSummaryWithDate("en", it) }
         return CompanyInfo(
             symbol, isinWd.ifBlank { isin }, logo, site, sumDe?.first.orEmpty(), sumEn?.first.orEmpty(), now, missing = false,
             articleDe = de?.let { wikiArticle("de", it) }.orEmpty(), articleEn = en?.let { wikiArticle("en", it) }.orEmpty(),
@@ -1791,15 +1791,15 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
 
     // If several ISINs of equal rank remain (old and new after a stock split, Umicore), GLEIF decides: only the live
     // ISIN is assigned to an LEI. The country of the ticker's exchange puts ISINs of this country (not the ADR ISIN) first.
-    private suspend fun isinWahl(aussagen: JsonArray?, gesucht: String, symbol: String): String {
-        val kand = app.tryfolio.engine.IsinKatalog.kandidaten(
+    private suspend fun chooseIsin(aussagen: JsonArray?, gesucht: String, symbol: String): String {
+        val kand = app.tryfolio.engine.IsinKatalog.candidatesFor(
             aussagen.orEmpty().mapNotNull { a ->
                 val o = a as? JsonObject ?: return@mapNotNull null
                 val isin = o["mainsnak"]?.jsonObject?.get("datavalue")?.jsonObject?.get("value")?.jsonPrimitive?.content ?: return@mapNotNull null
                 val rang = when (o["rank"]?.jsonPrimitive?.content) { "preferred" -> 2; "deprecated" -> 0; else -> 1 }
                 app.tryfolio.engine.IsinKatalog.Aussage(isin, rang, (o["qualifiers"] as? JsonObject)?.containsKey("P582") == true)
             },
-            gesucht, app.tryfolio.engine.IsinKatalog.landDerBoerse(symbol),
+            gesucht, app.tryfolio.engine.IsinKatalog.exchangeCountry(symbol),
         )
         if (kand.size < 2 || kand.first() == gesucht.trim().uppercase()) return kand.firstOrNull().orEmpty()
         // Only check ISINs of the country of first choice (at most three fetches)
@@ -1807,22 +1807,22 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
         val gleich = kand.filter { it.startsWith(land) }.take(3)
         if (gleich.size < 2) return kand.first()
         val lebend = gleich.filter { i ->
-            val t = get(Gleif.leiSuche(i))?.takeIf { !app.tryfolio.engine.Abrufgedaechtnis.htmlStattDaten(it) }
-            t != null && (app.tryfolio.engine.IsinKatalog.gleifTreffer(t) ?: 0) > 0
+            val t = get(Gleif.leiSearchUrl(i))?.takeIf { !app.tryfolio.engine.Abrufgedaechtnis.isHtmlInsteadOfData(it) }
+            t != null && (app.tryfolio.engine.IsinKatalog.gleifHitCount(t) ?: 0) > 0
         }
         return if (lebend.size == 1) lebend.first() else kand.first()
     }
 
     // Home page of a company as text (for the symbols in the page header); null without response
-    suspend fun seitenText(url: String): String? =
+    suspend fun pageText(url: String): String? =
         get(url)?.takeIf { it.length > 200 }
 
     // Logo of a fund provider from Wikidata (P154, Wikimedia Commons): first hit of the name search whose description
     // names a fund company. Null without response or without logo.
-    suspend fun anbieterLogo(name: String): String? {
-        if (AbrufAblage.gesperrt(WIKI_SPERRE)) return null
+    suspend fun providerLogo(name: String): String? {
+        if (AbrufAblage.isBlocked(WIKI_SPERRE)) return null
         val treffer = get("https://www.wikidata.org/w/api.php?action=wbsearchentities&search=${enc(name)}&language=en&limit=5&format=json&type=item")
-            ?.takeIf { !app.tryfolio.engine.Abrufgedaechtnis.htmlStattDaten(it) } ?: return null
+            ?.takeIf { !app.tryfolio.engine.Abrufgedaechtnis.isHtmlInsteadOfData(it) } ?: return null
         val ids = runCatching { json.parseToJsonElement(treffer).jsonObject["search"] as? JsonArray }.getOrNull().orEmpty().mapNotNull { h ->
             val o = h as? JsonObject ?: return@mapNotNull null
             val beschr = o["description"]?.jsonPrimitive?.content.orEmpty().lowercase()
@@ -1831,7 +1831,7 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
         }.take(2)
         for (id in ids) {
             val body = get("https://www.wikidata.org/w/api.php?action=wbgetentities&ids=$id&props=claims&format=json")
-                ?.takeIf { !app.tryfolio.engine.Abrufgedaechtnis.htmlStattDaten(it) } ?: continue
+                ?.takeIf { !app.tryfolio.engine.Abrufgedaechtnis.isHtmlInsteadOfData(it) } ?: continue
             val claims = runCatching { json.parseToJsonElement(body).jsonObject["entities"]?.jsonObject?.get(id)?.jsonObject?.get("claims") as? JsonObject }.getOrNull()
             val datei = ((claims?.get("P154") as? JsonArray)?.firstOrNull() as? JsonObject)
                 ?.get("mainsnak")?.jsonObject?.get("datavalue")?.jsonObject?.get("value")?.jsonPrimitive?.content
@@ -1841,36 +1841,36 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
     }
 
     // Company details from Wikidata (employees, founding, headquarters, owners, website); null without a matching entry
-    suspend fun firmaWikidata(name: String, sprache: String): FirmaWikidata.Angaben? =
-        FirmaWikidata.laden(name, sprache, ::enc) { get(it)?.takeIf { t -> !app.tryfolio.engine.Abrufgedaechtnis.htmlStattDaten(t) } }
+    suspend fun companyWikidata(name: String, sprache: String): FirmaWikidata.Angaben? =
+        FirmaWikidata.loadFrom(name, sprache, ::enc) { get(it)?.takeIf { t -> !app.tryfolio.engine.Abrufgedaechtnis.isHtmlInsteadOfData(t) } }
 
     fun wikiArticle(lang: String, title: String): String = "https://$lang.wikipedia.org/wiki/${enc(title.replace(' ', '_'))}"
 
     // First paragraph of a Wikipedia article.
-    suspend fun wikiSummary(lang: String, title: String): String? = wikiSummaryMitStand(lang, title)?.first
+    suspend fun wikiSummary(lang: String, title: String): String? = wikiSummaryWithDate(lang, title)?.first
 
     // First paragraph and time of the article's last edit (milliseconds, 0 without data)
-    suspend fun wikiSummaryMitStand(lang: String, title: String): Pair<String, Long>? = wikiSummaryStand(lang, title).wert
+    suspend fun wikiSummaryWithDate(lang: String, title: String): Pair<String, Long>? = wikiSummaryStand(lang, title).wert
 
     // [0.88] Short version with state of the response (see WikiRueckfall): a missing article (404, disambiguation, empty text) is
     // FEHLT and is not repeated; without response (network, server error) at most two further attempts; on 403 and 429 no
     // repeating (the block is set by the interceptor, WIKI_SPERRE).
     suspend fun wikiSummaryStand(lang: String, title: String): WikiRueckfall.Versuch<Pair<String, Long>> {
-        val url = WikiRueckfall.kurzfassungAdresse(lang, title)
+        val url = WikiRueckfall.summaryUrl(lang, title)
         var antwort: Antwort? = null
         for (versuch in 0..2) {
-            if (AbrufAblage.gesperrt(WIKI_SPERRE)) return WikiRueckfall.Versuch.unbekannt
-            val a = anfrage(url, max = 400_000)
+            if (AbrufAblage.isBlocked(WIKI_SPERRE)) return WikiRueckfall.Versuch.unbekannt
+            val a = buildRequest(url, max = 400_000)
             antwort = a
-            val wiederholbar = a.code == 0 || a.code in 500..599 || (a.ok && app.tryfolio.engine.Abrufgedaechtnis.htmlStattDaten(a.text))
+            val wiederholbar = a.code == 0 || a.code in 500..599 || (a.ok && app.tryfolio.engine.Abrufgedaechtnis.isHtmlInsteadOfData(a.text))
             if (!wiederholbar || versuch == 2) break
             delay(if (versuch == 0) 2_000L else 5_000L)
         }
         val a = antwort ?: return WikiRueckfall.Versuch.unbekannt
-        val stand = WikiRueckfall.standVonStatus(a.code, a.text != null)
+        val stand = WikiRueckfall.stateFromStatus(a.code, a.text != null)
         if (stand == WikiRueckfall.Stand.FEHLT) return WikiRueckfall.Versuch.fehlt
-        if (stand != WikiRueckfall.Stand.DA || app.tryfolio.engine.Abrufgedaechtnis.htmlStattDaten(a.text)) return WikiRueckfall.Versuch.unbekannt
-        val ergebnis = WikiRueckfall.kurzfassung(a.text.orEmpty())
+        if (stand != WikiRueckfall.Stand.DA || app.tryfolio.engine.Abrufgedaechtnis.isHtmlInsteadOfData(a.text)) return WikiRueckfall.Versuch.unbekannt
+        val ergebnis = WikiRueckfall.parseSummary(a.text.orEmpty())
         return if (ergebnis == null) WikiRueckfall.Versuch.fehlt else WikiRueckfall.Versuch.da(ergebnis)
     }
 
@@ -1929,7 +1929,7 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
         fun toQuote(now: Long): Quote? {
             val s = symbol ?: return null
             val regular = price ?: return null
-            Symbols.merkeArt(s, Symbols.artAusYahoo(quoteType))
+            Symbols.rememberAssetType(s, Symbols.assetTypeFromYahoo(quoteType))
             // Pre- and post-market the last traded price counts.
             val pre = marketState.equals("PRE", true) || marketState.equals("PREPRE", true)
             val post = marketState.equals("POST", true) || marketState.equals("POSTPOST", true)
@@ -1952,11 +1952,11 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
             // If the exchange has already traded today (Europe and Asia in the evening, when Yahoo jumps to PREPRE), the close
             // before it still applies: otherwise a fund would stand at 0,00 % after market close despite visible movement of the day.
             val vorKurs = pre && preNeu
-            val reference = app.tryfolio.engine.Runde7Logik.bezugskurs(pre, regular, prevClose, regularTime?.let { it * 1000L }, gmtOffset, now, vorKurs)
-            val letzteSitzung = app.tryfolio.engine.Runde7Logik.letzteSitzungAlsBezug(pre, vorKurs, prevClose, regularTime?.let { it * 1000L }, gmtOffset, now)
+            val reference = app.tryfolio.engine.Runde7Logik.changeReferencePrice(pre, regular, prevClose, regularTime?.let { it * 1000L }, gmtOffset, now, vorKurs)
+            val letzteSitzung = app.tryfolio.engine.Runde7Logik.useLastSessionAsReference(pre, vorKurs, prevClose, regularTime?.let { it * 1000L }, gmtOffset, now)
             return Quote(
                 symbol = s,
-                name = (longName ?: shortName)?.let { app.tryfolio.engine.KlammerUmbruch.einLeerzeichen(it) } ?: Symbols.name(s),
+                name = (longName ?: shortName)?.let { app.tryfolio.engine.KlammerUmbruch.singleSpaced(it) } ?: Symbols.name(s),
                 price = p,
                 prevClose = reference,
                 open = open ?: 0.0,
@@ -1966,7 +1966,7 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
                 weekLow52 = low52 ?: 0.0,
                 marketCap = marketCap ?: 0.0,
                 // A P/E from earnings of the last twelve months that are implausibly high against the expectation does not count
-                peRatio = pe?.takeUnless { app.tryfolio.engine.Runde13b.trailingUnbrauchbar(epsLetzte, epsErwartet, it) } ?: 0.0,
+                peRatio = pe?.takeUnless { app.tryfolio.engine.Runde13b.isTrailingUnusable(epsLetzte, epsErwartet, it) } ?: 0.0,
                 volume = volume ?: 0.0,
                 avgVolume10 = avgVolume10 ?: 0.0,
                 nativeCurrency = currency ?: "EUR",

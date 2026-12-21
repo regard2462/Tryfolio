@@ -36,7 +36,7 @@ import app.tryfolio.engine.StromMarkt
 import app.tryfolio.i18n.S
 import app.tryfolio.i18n.StromTexte
 import app.tryfolio.market.StromAbruf
-import app.tryfolio.market.ohneAbbruch
+import app.tryfolio.market.rethrowCancellation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
@@ -50,9 +50,9 @@ private const val STUNDE_MS = 3_600_000L
 
 private fun st(key: String, vararg w: String) = StromTexte.t(key, *w)
 
-private fun tagText(tag: Long) = Fmt.dayMonthNumJahr(tag * TAG_MS + TAG_MS / 2)
+private fun dayText(tag: Long) = Fmt.dayMonthNumWithYear(tag * TAG_MS + TAG_MS / 2)
 
-private fun meldungSchluessel(m: StromAbruf.Meldung?): String = when (m) {
+private fun powerMessageKey(m: StromAbruf.Meldung?): String = when (m) {
     StromAbruf.Meldung.SCHLUESSEL -> "m.schluessel"
     StromAbruf.Meldung.ABGELEHNT -> "m.abgelehnt"
     StromAbruf.Meldung.LIMIT -> "m.limit"
@@ -61,113 +61,113 @@ private fun meldungSchluessel(m: StromAbruf.Meldung?): String = when (m) {
 }
 
 @Composable
-internal fun LaenderStrom(state: AppState, land: GlobusLand, onOpen: (String) -> Unit) {
+internal fun CountryPower(state: AppState, land: GlobusLand, onOpen: (String) -> Unit) {
     val zone = remember(land.a2) { StromMarkt.zone(land.a2) } ?: return
     val deutschland = zone.a2 == "DE"
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
-    val mitToken = StromMarkt.tokenGueltig(settings.keyEntsoe)
+    val mitToken = StromMarkt.isTokenValid(settings.keyEntsoe)
     // Without a token Energy-Charts delivers the prices of the countries for which it offers them freely
-    val ec = !mitToken && StromMarkt.ecZone(zone.a2) != null
+    val ec = !mitToken && StromMarkt.energyChartsZone(zone.a2) != null
     val laden = mitToken || ec
     // [Jank] State kept in the sheet: when scrolling back the section is immediately there at full height
-    var preise by rememberBlatt("strom.preise") { null as StromAbruf.Preise? }
-    var preiseFertig by rememberBlatt("strom.preiseFertig.$laden") { !laden }
-    var erzeugung by rememberBlatt("strom.erzeugung") { null as StromAbruf.Erzeugung? }
-    var erzeugungFertig by rememberBlatt("strom.erzeugungFertig") { !deutschland }
+    var preise by rememberSheetState("strom.preise") { null as StromAbruf.Preise? }
+    var preiseFertig by rememberSheetState("strom.preiseFertig.$laden") { !laden }
+    var erzeugung by rememberSheetState("strom.erzeugung") { null as StromAbruf.Erzeugung? }
+    var erzeugungFertig by rememberSheetState("strom.erzeugungFertig") { !deutschland }
     var info by remember(zone.a2) { mutableStateOf<Pair<String, String>?>(null) }
 
     LaunchedEffect(zone.a2, mitToken) {
-        if (preise == null) preise = withContext(Dispatchers.IO) { state.stromPreiseGespeichert(zone.a2) } ?: preise
+        if (preise == null) preise = withContext(Dispatchers.IO) { state.savedPowerPrices(zone.a2) } ?: preise
         if (!laden || preiseFertig) return@LaunchedEffect
-        preise = ohneAbbruch { state.stromPreise(zone.a2) }.getOrNull() ?: preise
+        preise = rethrowCancellation { state.powerPrices(zone.a2) }.getOrNull() ?: preise
         preiseFertig = true
     }
     LaunchedEffect(deutschland) {
         if (!deutschland || erzeugungFertig) return@LaunchedEffect
-        erzeugung = withContext(Dispatchers.IO) { state.stromErzeugungGespeichert() } ?: erzeugung
-        erzeugung = ohneAbbruch { state.stromErzeugung() }.getOrNull() ?: erzeugung
+        erzeugung = withContext(Dispatchers.IO) { state.storedPowerGeneration() } ?: erzeugung
+        erzeugung = rethrowCancellation { state.electricityGeneration() }.getOrNull() ?: erzeugung
         erzeugungFertig = true
     }
 
     val heute = remember { Math.floorDiv(System.currentTimeMillis(), TAG_MS) }
     val tage = preise?.tage.orEmpty()
-    val lage = remember(tage, heute) { StromMarkt.lage(tage, heute) }
+    val lage = remember(tage, heute) { StromMarkt.situationOf(tage, heute) }
     val mix = remember(erzeugung) { erzeugung?.reihen?.let(StromMarkt::mix) }
     val signal = LocalSignal.current
 
-    LaenderAbschnitt(st("titel"), "strom") {
+    CountrySection(st("titel"), "strom") {
         // ---- Wholesale price of the bidding zone
         val zusatz = zone.zusatz?.let { " ($it)" }.orEmpty()
         when {
             lage != null -> {
                 val t = lage.tag
-                val titel = (if (t.tag == heute) st("preis.heute") else st("preis.am", tagText(t.tag))) + zusatz
-                LbZeile(titel, Fmt.num(t.mittel, 1) + " " + st("einheit")) { info = st("info.titel") to st("info.preis") }
-                StromMarkt.morgen(tage, heute)?.let { LbZeile(st("morgen"), Fmt.num(it.mittel, 1) + " " + st("einheit")) }
-                lage.gegenVortag?.let { StromAenderung(st("vortag"), it) }
-                lage.gegenSchnitt?.let { StromAenderung(st("schnitt"), it) }
-                LbZeile(st("spanne"), st("spanne.wert", Fmt.num(t.min, 0), Fmt.num(t.max, 0)))
+                val titel = (if (t.tag == heute) st("preis.heute") else st("preis.am", dayText(t.tag))) + zusatz
+                LbRow(titel, Fmt.num(t.mittel, 1) + " " + st("einheit")) { info = st("info.titel") to st("info.preis") }
+                StromMarkt.tomorrowPrices(tage, heute)?.let { LbRow(st("morgen"), Fmt.num(it.mittel, 1) + " " + st("einheit")) }
+                lage.gegenVortag?.let { PowerChange(st("vortag"), it) }
+                lage.gegenSchnitt?.let { PowerChange(st("schnitt"), it) }
+                LbRow(st("spanne"), st("spanne.wert", Fmt.num(t.min, 0), Fmt.num(t.max, 0)))
                 val verlauf = tage.filter { it.tag <= heute }.takeLast(30)
                 if (verlauf.size >= 3) {
-                    LbUnterkopf(st("verlauf"))
-                    StromKurve(verlauf.map { it.mittel }, tagText(verlauf.first().tag), tagText(verlauf.last().tag)) { Fmt.num(it, 0) }
+                    LbSubHeader(st("verlauf"))
+                    PowerCurve(verlauf.map { it.mittel }, dayText(verlauf.first().tag), dayText(verlauf.last().tag)) { Fmt.num(it, 0) }
                 }
-                StromMeldung(preise?.meldung, preise?.stand ?: 0L)
-                QuellenLeiste(listOf(if (preise?.ec == true) st("quelle.ec") to StromMarkt.EC_SEITE else st("quelle.entsoe") to StromMarkt.ENTSOE_SEITE))
+                PowerMessage(preise?.meldung, preise?.stand ?: 0L)
+                SourceBar(listOf(if (preise?.ec == true) st("quelle.ec") to StromMarkt.EC_SEITE else st("quelle.entsoe") to StromMarkt.ENTSOE_SEITE))
             }
-            !laden -> StromOhneToken { onOpen("zugaenge") }
+            !laden -> PowerWithoutToken { onOpen("zugaenge") }
             !preiseFertig && tage.isEmpty() ->
                 Text(S.loading, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
-            else -> StromMeldung(preise?.meldung ?: StromAbruf.Meldung.KEINE_DATEN, 0L)
+            else -> PowerMessage(preise?.meldung ?: StromAbruf.Meldung.KEINE_DATEN, 0L)
         }
 
         // ---- Generation and consumption in Germany
         if (deutschland) {
-            LbUnterkopf(st("erz.titel"))
+            LbSubHeader(st("erz.titel"))
             when {
                 mix != null -> {
                     val reihen = erzeugung?.reihen.orEmpty()
-                    LbZeile(st("erz.erneuerbar"), Fmt.pct(mix.erneuerbar, 0), signal.up) { info = st("erz.info.titel") to st("erz.info") }
+                    LbRow(st("erz.erneuerbar"), Fmt.pct(mix.erneuerbar, 0), signal.up) { info = st("erz.info.titel") to st("erz.info") }
                     val fossil = MaterialTheme.colorScheme.onSurfaceVariant
                     BalkenListe(mix.anteile.filter { it.prozent >= 0.1 }.map {
-                        BalkenZeile(st("q." + it.schluessel), Blattaufbau.balkenAnteil(it.prozent), Fmt.pct(it.prozent, 1), if (it.erneuerbar) signal.up else fossil)
+                        BalkenZeile(st("q." + it.schluessel), Blattaufbau.barFraction(it.prozent), Fmt.pct(it.prozent, 1), if (it.erneuerbar) signal.up else fossil)
                     })
                     StromMarkt.last(reihen["last"].orEmpty())?.let { l ->
-                        LbZeile(st("erz.verbrauch"), st("gw", Fmt.num(l.jetzt / 1000.0, 1)))
-                        LbZeile(st("erz.verbrauch24"), st("gw", Fmt.num(l.mittel24 / 1000.0, 1)))
+                        LbRow(st("erz.verbrauch"), st("gw", Fmt.num(l.jetzt / 1000.0, 1)))
+                        LbRow(st("erz.verbrauch24"), st("gw", Fmt.num(l.mittel24 / 1000.0, 1)))
                     }
-                    val verlauf = remember(reihen) { StromMarkt.erneuerbarVerlauf(reihen) }
+                    val verlauf = remember(reihen) { StromMarkt.renewableShareSeries(reihen) }
                     if (verlauf.size >= 12) {
-                        LbUnterkopf(st("erz.verlauf"))
-                        StromKurve(verlauf.map { it.second }, Fmt.dayMonthNum(verlauf.first().first), Fmt.dayMonthNum(verlauf.last().first)) { Fmt.pct(it, 0) }
+                        LbSubHeader(st("erz.verlauf"))
+                        PowerCurve(verlauf.map { it.second }, Fmt.dayMonthNum(verlauf.first().first), Fmt.dayMonthNum(verlauf.last().first)) { Fmt.pct(it, 0) }
                     }
-                    LbHinweis(st("erz.bis", Fmt.dateTime(mix.bis + STUNDE_MS)))
-                    erzeugung?.meldung?.let { StromMeldung(it, 0L) }
-                    QuellenLeiste(listOf(st("quelle.smard") to StromMarkt.SMARD_SEITE))
+                    LbNote(st("erz.bis", Fmt.dateTime(mix.bis + STUNDE_MS)))
+                    erzeugung?.meldung?.let { PowerMessage(it, 0L) }
+                    SourceBar(listOf(st("quelle.smard") to StromMarkt.SMARD_SEITE))
                 }
                 !erzeugungFertig ->
                     Text(S.loading, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
-                else -> StromMeldung(erzeugung?.meldung ?: StromAbruf.Meldung.KEINE_DATEN, 0L)
+                else -> PowerMessage(erzeugung?.meldung ?: StromAbruf.Meldung.KEINE_DATEN, 0L)
             }
         }
     }
-    info?.let { (titel, text) -> MarktInfoBlatt(titel, text) { info = null } }
+    info?.let { (titel, text) -> MarketInfoSheet(titel, text) { info = null } }
 }
 
 // Message about the last fetch in the error colour, otherwise for a known state its time
 @Composable
-private fun StromMeldung(m: StromAbruf.Meldung?, stand: Long) {
+private fun PowerMessage(m: StromAbruf.Meldung?, stand: Long) {
     if (m != null) {
         Text(
-            st(meldungSchluessel(m)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error,
+            st(powerMessageKey(m)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
         )
-    } else if (stand > 0L) LbHinweis(st("stand", Fmt.dateTime(stand)))
+    } else if (stand > 0L) LbNote(st("stand", Fmt.dateTime(stand)))
 }
 
 // Change in percent with a drawn triangle, label on the left and value on the right on one line
 @Composable
-private fun StromAenderung(label: String, prozent: Double) {
+private fun PowerChange(label: String, prozent: Double) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.Top) {
         Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
         Spacer(Modifier.width(12.dp))
@@ -177,7 +177,7 @@ private fun StromAenderung(label: String, prozent: Double) {
 
 // Without a token: one row that leads to the access credentials
 @Composable
-private fun StromOhneToken(onClick: () -> Unit) {
+private fun PowerWithoutToken(onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(st("ohne"), style = MaterialTheme.typography.bodyMedium, color = LocalSignal.current.link, modifier = Modifier.weight(1f))
         ChevronRight()
@@ -186,7 +186,7 @@ private fun StromOhneToken(onClick: () -> Unit) {
 
 // History line with high and low at the left edge (outside the data) and the first and last day below it
 @Composable
-private fun StromKurve(werte: List<Double>, links: String, rechts: String, format: (Double) -> String) {
+private fun PowerCurve(werte: List<Double>, links: String, rechts: String, format: (Double) -> String) {
     if (werte.size < 2) return
     val lo = werte.min()
     val hi = werte.max()

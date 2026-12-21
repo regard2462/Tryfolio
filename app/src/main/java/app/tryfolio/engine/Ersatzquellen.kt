@@ -16,7 +16,7 @@ object Ersatzquellen {
     // ------------------------------------------------------------ Addresses
 
     // FRED CSV of a series from a day on. All series used here are public domain according to FRED (name the source).
-    fun fredAdresse(reihe: String, von: LocalDate) = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=$reihe&cosd=$von"
+    fun fredUrl(reihe: String, von: LocalDate) = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=$reihe&cosd=$von"
 
     // Loans of securities dealers to their customers (margin loans and other receivables), Financial Accounts
     // of the Fed (Z.1), quarters, million dollars. Fallback for FINRA's margin debt.
@@ -31,12 +31,12 @@ object Ersatzquellen {
     val GSCPI_START: YearMonth = YearMonth.of(1998, 1)
 
     // Search of Hacker News posts (Algolia, open interface without key): hits since seit (Unix seconds).
-    fun hnAdresse(begriff: String, seit: Long) =
+    fun hackerNewsUrl(begriff: String, seit: Long) =
         "https://hn.algolia.com/api/v1/search_by_date?query=" + java.net.URLEncoder.encode("\"$begriff\"", "UTF-8") +
             "&tags=story&numericFilters=created_at_i%3E$seit&hitsPerPage=0"
 
     // Use of a hashtag on mastodon.social in the last seven days (only numbers, no posts).
-    fun mastodonAdresse(tag: String) = "https://mastodon.social/api/v1/tags/" + java.net.URLEncoder.encode(tag, "UTF-8")
+    fun mastodonUrl(tag: String) = "https://mastodon.social/api/v1/tags/" + java.net.URLEncoder.encode(tag, "UTF-8")
 
     // ------------------------------------------------------------ Signals on freight, supply chains and semiconductors
 
@@ -57,7 +57,7 @@ object Ersatzquellen {
     )
 
     // Pages for humans
-    fun seite(k: String): String = when (k) {
+    fun pageFor(k: String): String = when (k) {
         LIEFERKETTEN -> GSCPI_SEITE
         else -> "https://fred.stlouisfed.org/series/" + (FRED_SIGNALE[k] ?: "")
     }
@@ -75,14 +75,14 @@ object Ersatzquellen {
 
     // Monthly series against the same month of the previous year. From 3 % less red, less than in the previous year yellow. Null without
     // a previous-year month or with fewer than 13 months.
-    fun jahresvergleich(schluessel: String, reihe: List<Pair<Long, Double>>): Signal? {
+    fun yearComparison(schluessel: String, reihe: List<Pair<Long, Double>>): Signal? {
         val r = reihe.filter { it.second.isFinite() && it.second > 0 }.sortedBy { it.first }
         if (r.size < 13) return null
         val letzter = r.last()
         val monat = YearMonth.from(LocalDate.ofEpochDay(letzter.first))
-        fun wertIm(m: YearMonth) = r.lastOrNull { YearMonth.from(LocalDate.ofEpochDay(it.first)) == m }?.second
-        val vorjahr = wertIm(monat.minusYears(1)) ?: return null
-        val vormonat = wertIm(monat.minusMonths(1))
+        fun valueInMonth(m: YearMonth) = r.lastOrNull { YearMonth.from(LocalDate.ofEpochDay(it.first)) == m }?.second
+        val vorjahr = valueInMonth(monat.minusYears(1)) ?: return null
+        val vormonat = valueInMonth(monat.minusMonths(1))
         val jahr = (letzter.second / vorjahr - 1) * 100
         val ampel = when {
             jahr <= -3 -> Ampel.ROT
@@ -94,7 +94,7 @@ object Ersatzquellen {
 
     // Supply chains: the GSCPI measures in standard deviations how far the pressure deviates from the long-term average.
     // From 0.5 yellow, from 1.5 red (in 2021 it was at a good 4). Changes in points.
-    fun lieferketten(reihe: List<Pair<Long, Double>>): Signal? {
+    fun supplyChainSignal(reihe: List<Pair<Long, Double>>): Signal? {
         val r = reihe.filter { it.second.isFinite() }.sortedBy { it.first }
         val letzter = r.lastOrNull() ?: return null
         val ampel = when {
@@ -111,11 +111,11 @@ object Ersatzquellen {
     // monthly values are in an unbroken column from January 1998. So counting starts from the first value. If
     // the last month does not fit the time (more than half a year old or in the future), the file is structured differently
     // and the result is empty. Result: (month end as day since 1970, value), oldest first.
-    fun gscpiAusZahlen(blaetter: List<Map<Int, Map<Int, Double>>>, heute: LocalDate = LocalDate.now()): List<Pair<Long, Double>> {
-        fun werte(b: Map<Int, Map<Int, Double>>) = b.entries.filter { (_, z) -> z[1]?.let { it.isFinite() && it in -10.0..20.0 } == true && z[0] == null }
+    fun gscpiFromSheets(blaetter: List<Map<Int, Map<Int, Double>>>, heute: LocalDate = LocalDate.now()): List<Pair<Long, Double>> {
+        fun valuesOf(b: Map<Int, Map<Int, Double>>) = b.entries.filter { (_, z) -> z[1]?.let { it.isFinite() && it in -10.0..20.0 } == true && z[0] == null }
             .sortedBy { it.key }
-        val blatt = blaetter.maxByOrNull { werte(it).size } ?: return emptyList()
-        val zeilen = werte(blatt)
+        val blatt = blaetter.maxByOrNull { valuesOf(it).size } ?: return emptyList()
+        val zeilen = valuesOf(blatt)
         if (zeilen.size < 24) return emptyList()
         // Unbroken: every row follows directly on the previous one
         if (zeilen.zipWithNext().any { (a, b) -> b.key != a.key + 1 }) return emptyList()
@@ -125,8 +125,8 @@ object Ersatzquellen {
         return zeilen.mapIndexed { i, e -> GSCPI_START.plusMonths(i.toLong()).atEndOfMonth().toEpochDay() to e.value[1]!! }
     }
 
-    fun gscpiLesen(datei: ByteArray, heute: LocalDate = LocalDate.now()): List<Pair<Long, Double>> =
-        XlsLeser.arbeitsmappe(datei)?.let { gscpiAusZahlen(XlsLeser.zahlen(it), heute) }.orEmpty()
+    fun parseGscpi(datei: ByteArray, heute: LocalDate = LocalDate.now()): List<Pair<Long, Double>> =
+        XlsLeser.workbookStream(datei)?.let { gscpiFromSheets(XlsLeser.numbersIn(it), heute) }.orEmpty()
 
     // ------------------------------------------------------------ Valuation (bubble detector)
 
@@ -146,8 +146,8 @@ object Ersatzquellen {
 
     // CAPE from ie_data.xls: sheet „Data“, column 0 the date as year.month (1871.01 to 2026.1 for October), column
     // 12 the CAPE. The sheet with the most such rows is searched for; values outside 3 to 100 do not count.
-    fun capeAusZahlen(blaetter: List<Map<Int, Map<Int, Double>>>, spalte: Int = 12): Cape? {
-        fun zeilen(b: Map<Int, Map<Int, Double>>) = b.values.mapNotNull { z ->
+    fun capeFromSheets(blaetter: List<Map<Int, Map<Int, Double>>>, spalte: Int = 12): Cape? {
+        fun linesFor(b: Map<Int, Map<Int, Double>>) = b.values.mapNotNull { z ->
             val d = z[0]?.takeIf { it in 1871.0..2200.0 } ?: return@mapNotNull null
             val c = z[spalte]?.takeIf { it.isFinite() && it in 3.0..100.0 } ?: return@mapNotNull null
             val jahr = kotlin.math.floor(d).toInt()
@@ -155,7 +155,7 @@ object Ersatzquellen {
             if (monat !in 1..12) return@mapNotNull null
             Triple(jahr, monat, c)
         }
-        val liste = blaetter.map { zeilen(it) }.maxByOrNull { it.size }?.takeIf { it.size >= 120 } ?: return null
+        val liste = blaetter.map { linesFor(it) }.maxByOrNull { it.size }?.takeIf { it.size >= 120 } ?: return null
         val letzte = liste.maxBy { it.first * 12 + it.second }
         val darunter = liste.count { it.third < letzte.third }
         val reihe = liste.sortedBy { it.first * 12 + it.second }.distinctBy { it.first * 12 + it.second }
@@ -163,7 +163,7 @@ object Ersatzquellen {
         return Cape(letzte.third, letzte.first, letzte.second, darunter * 100.0 / (liste.size - 1).coerceAtLeast(1), liste.map { it.third }.average(), reihe)
     }
 
-    fun capeLesen(datei: ByteArray): Cape? = XlsLeser.arbeitsmappe(datei)?.let { capeAusZahlen(XlsLeser.zahlen(it)) }
+    fun parseCape(datei: ByteArray): Cape? = XlsLeser.workbookStream(datei)?.let { capeFromSheets(XlsLeser.numbersIn(it)) }
 
     // Margin loans: state of the most recent quarter and growth against the same quarter of the previous year in %. verlauf: this
     // growth per quarter as (day since 1970, %), oldest first.
@@ -172,12 +172,12 @@ object Ersatzquellen {
     fun margin(reihe: List<Pair<Long, Double>>): Margin? {
         val r = reihe.filter { it.second.isFinite() && it.second > 0 }.sortedBy { it.first }
         val letzter = r.lastOrNull() ?: return null
-        fun vorjahr(t: Long): Pair<Long, Double>? {
+        fun previousYear(t: Long): Pair<Long, Double>? {
             val ziel = LocalDate.ofEpochDay(t).minusYears(1).toEpochDay()
             return r.lastOrNull { kotlin.math.abs(it.first - ziel) <= 10 }
         }
-        val v = vorjahr(letzter.first) ?: return null
-        val verlauf = r.mapNotNull { p -> vorjahr(p.first)?.let { p.first to (p.second / it.second - 1) * 100 } }
+        val v = previousYear(letzter.first) ?: return null
+        val verlauf = r.mapNotNull { p -> previousYear(p.first)?.let { p.first to (p.second / it.second - 1) * 100 } }
         return Margin(letzter.first, letzter.second / 1000, (letzter.second / v.second - 1) * 100, verlauf)
     }
 
@@ -189,7 +189,7 @@ object Ersatzquellen {
     )
 
     // Name of a company without legal form and suffixes, for the search („Alphabet Inc. Class A“ becomes „Alphabet“).
-    fun suchname(name: String): String {
+    fun searchName(name: String): String {
         var n = name.replace(Regex("\\(.*?\\)"), " ").replace(Regex("\\s+"), " ").trim()
         while (true) {
             val kuerzer = RECHTSFORM.replace(n, "").trim().trimEnd(',', '.', '-').trim()
@@ -201,23 +201,23 @@ object Ersatzquellen {
 
     // Hashtag from the search name: only letters and digits, lowercase. Null if too short or too long.
     fun hashtag(name: String): String? =
-        suchname(name).lowercase().filter { it.isLetterOrDigit() }.takeIf { it.length in 3..24 }
+        searchName(name).lowercase().filter { it.isLetterOrDigit() }.takeIf { it.length in 3..24 }
 
     // Number of hits in the response of the Hacker News search.
-    fun hnTreffer(json: String): Int? = runCatching {
+    fun hackerNewsHits(json: String): Int? = runCatching {
         ((Json.parseToJsonElement(json) as? JsonObject)?.get("nbHits") as? JsonPrimitive)?.content?.toIntOrNull()
     }.getOrNull()
 
     // Day (since 1970), posts and accounts per day from the Mastodon response, oldest first.
     data class TagNutzung(val tag: Long, val beitraege: Int, val konten: Int)
 
-    fun mastodonVerlauf(json: String): List<TagNutzung> = runCatching {
+    fun mastodonHistory(json: String): List<TagNutzung> = runCatching {
         val o = Json.parseToJsonElement(json) as? JsonObject ?: return emptyList()
         (o["history"] as? JsonArray).orEmpty().mapNotNull { e ->
             val h = e as? JsonObject ?: return@mapNotNull null
-            fun zahl(k: String) = (h[k] as? JsonPrimitive)?.content?.toLongOrNull()
-            val tag = zahl("day") ?: return@mapNotNull null
-            TagNutzung(Math.floorDiv(tag, 86_400L), (zahl("uses") ?: 0L).toInt(), (zahl("accounts") ?: 0L).toInt())
+            fun numberFrom(k: String) = (h[k] as? JsonPrimitive)?.content?.toLongOrNull()
+            val tag = numberFrom("day") ?: return@mapNotNull null
+            TagNutzung(Math.floorDiv(tag, 86_400L), (numberFrom("uses") ?: 0L).toInt(), (numberFrom("accounts") ?: 0L).toInt())
         }.sortedBy { it.tag }
     }.getOrDefault(emptyList())
 

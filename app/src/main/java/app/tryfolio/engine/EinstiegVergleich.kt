@@ -25,7 +25,7 @@ object EinstiegVergleich {
 
     // Last closing price per calendar month, sorted by time. A month without a price gets the state of the previous month,
     // so that each step is exactly one month. The current month is at the end with its last price.
-    fun monatsenden(daily: List<Candle>, zone: ZoneId = ZoneId.systemDefault()): List<Monat> {
+    fun monthEnds(daily: List<Candle>, zone: ZoneId = ZoneId.systemDefault()): List<Monat> {
         val aus = ArrayList<Monat>()
         var letzter = Int.MIN_VALUE
         for (c in daily.filter { it.close > 0 && it.close.isFinite() }.sortedBy { it.t }) {
@@ -40,7 +40,7 @@ object EinstiegVergleich {
     }
 
     // Unit count for an amount: fee up front, purchase at the ask price.
-    fun stueck(betrag: Double, kurs: Double, gebuehr: Double, spreadBps: Double): Double {
+    fun piecesOf(betrag: Double, kurs: Double, gebuehr: Double, spreadBps: Double): Double {
         val brief = Pricing.ask(kurs, spreadBps)
         return if (betrag <= gebuehr || brief <= 0) 0.0 else (betrag - gebuehr) / brief
     }
@@ -69,7 +69,7 @@ object EinstiegVergleich {
     // betrag all at once (one order) or in raten equal parts in the months start to start + raten - 1
     // (savings plan). The state in month start + horizont is compared, horizont at least raten. One case per
     // start month; null with fewer than MIN_ZEITRAEUME cases.
-    fun einmalGegenRaten(kurse: List<Double>, betrag: Double, raten: Int, horizont: Int = raten, kosten: Kosten = Kosten()): Verteilung? {
+    fun lumpSumVsInstallments(kurse: List<Double>, betrag: Double, raten: Int, horizont: Int = raten, kosten: Kosten = Kosten()): Verteilung? {
         if (betrag <= 0 || raten < 1 || horizont < raten) return null
         val anzahl = kurse.size - horizont
         if (anzahl < MIN_ZEITRAEUME) return null
@@ -78,12 +78,12 @@ object EinstiegVergleich {
         val wegEinmal = DoubleArray(horizont + 1)
         val wegRaten = DoubleArray(horizont + 1)
         for (s in 0 until anzahl) {
-            val einmalStueck = stueck(betrag, kurse[s], kosten.order, kosten.spreadBps)
+            val einmalStueck = piecesOf(betrag, kurse[s], kosten.order, kosten.spreadBps)
             var ratenStueck = 0.0
             var bar = betrag
             for (m in 0..horizont) {
                 val k = kurse[s + m]
-                if (m < raten) { ratenStueck += stueck(teil, k, kosten.sparplan, kosten.spreadBps); bar -= teil }
+                if (m < raten) { ratenStueck += piecesOf(teil, k, kosten.sparplan, kosten.spreadBps); bar -= teil }
                 wegEinmal[m] = einmalStueck * k
                 wegRaten[m] = ratenStueck * k + if (m < raten - 1) bar else 0.0
             }
@@ -107,7 +107,7 @@ object EinstiegVergleich {
 
     data class Histogramm(val breite: Double, val klassen: List<Klasse>)
 
-    fun histogramm(werte: List<Double>, zielKlassen: Int = 16): Histogramm? {
+    fun histogram(werte: List<Double>, zielKlassen: Int = 16): Histogramm? {
         val gut = werte.filter { it.isFinite() }
         if (gut.isEmpty()) return null
         // If all values are nearly equal, a minimum span applies
@@ -125,7 +125,7 @@ object EinstiegVergleich {
     // 2. Buying dips against plain saving
 
     // Highest price up to and including each month.
-    fun hochs(kurse: List<Double>): List<Double> {
+    fun runningHighs(kurse: List<Double>): List<Double> {
         var h = 0.0
         return kurse.map { if (it > h) h = it; h }
     }
@@ -145,7 +145,7 @@ object EinstiegVergleich {
     // Both pay in the same installment in the months von to bis - 1, valuation is in month bis. The waiter buys
     // when the price is at least schwelle (0,1 = 10 %) below the high of the whole series up to then, otherwise as soon as
     // the oldest installment has been lying for hoechstWarten months (null = never).
-    fun ruecksetzer(
+    fun dipBuying(
         kurse: List<Double>, hoch: List<Double>, rate: Double, schwelle: Double, hoechstWarten: Int?, kosten: Kosten = Kosten(),
         von: Int = 0, bis: Int = kurse.size - 1, mitVerlauf: Boolean = true,
     ): Lauf? {
@@ -160,12 +160,12 @@ object EinstiegVergleich {
         val vs = ArrayList<Double>(); val vw = ArrayList<Double>(); val vb = ArrayList<Double>()
         for (m in von until bis) {
             val k = kurse[m]
-            stur += stueck(rate, k, kosten.sparplan, kosten.spreadBps)
+            stur += piecesOf(rate, k, kosten.sparplan, kosten.spreadBps)
             bar += rate
             liegen++
             val tief = k <= hoch[m] * (1.0 - schwelle)
             if (tief || (hoechstWarten != null && liegen - 1 >= hoechstWarten)) {
-                stk += stueck(bar, k, kosten.order, kosten.spreadBps)
+                stk += piecesOf(bar, k, kosten.order, kosten.spreadBps)
                 bar = 0.0
                 kaeufe++
                 summe += liegen.toLong() * (liegen - 1) / 2
@@ -189,17 +189,17 @@ object EinstiegVergleich {
     }
 
     // The same comparison for every start month over horizont months; null with fewer than MIN_ZEITRAEUME starts.
-    fun ruecksetzerRollierend(
+    fun rollingDipBuying(
         kurse: List<Double>, rate: Double, schwelle: Double, hoechstWarten: Int?, horizont: Int, kosten: Kosten = Kosten(),
     ): Rollierend? {
         val anzahl = kurse.size - horizont
         if (horizont < 1 || anzahl < MIN_ZEITRAEUME) return null
-        val hoch = hochs(kurse)
-        val v = (0 until anzahl).mapNotNull { s -> ruecksetzer(kurse, hoch, rate, schwelle, hoechstWarten, kosten, s, s + horizont, false)?.vorsprung }
+        val hoch = runningHighs(kurse)
+        val v = (0 until anzahl).mapNotNull { s -> dipBuying(kurse, hoch, rate, schwelle, hoechstWarten, kosten, s, s + horizont, false)?.vorsprung }
         if (v.size < MIN_ZEITRAEUME) return null
         return Rollierend(horizont, v.size, v.count { it > 1e-9 }, v.average(), median(v))
     }
 
     // Longest of the horizons (in months) for which the series yields MIN_ZEITRAEUME start months.
-    fun horizont(monate: Int, wahl: List<Int> = listOf(120, 60, 36)): Int? = wahl.sortedDescending().firstOrNull { monate - it >= MIN_ZEITRAEUME }
+    fun bestHorizon(monate: Int, wahl: List<Int> = listOf(120, 60, 36)): Int? = wahl.sortedDescending().firstOrNull { monate - it >= MIN_ZEITRAEUME }
 }

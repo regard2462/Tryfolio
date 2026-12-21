@@ -27,14 +27,14 @@ object LobbyWelt {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    fun lesen(text: String): Datei? = runCatching { json.decodeFromString(Datei.serializer(), text) }.getOrNull()?.takeIf { it.format == 1 }
+    fun readFrom(text: String): Datei? = runCatching { json.decodeFromString(Datei.serializer(), text) }.getOrNull()?.takeIf { it.format == 1 }
 
     // Display order: EU, Germany, France.
     val REIHENFOLGE = listOf("EU", "DE", "FR")
 
     // Range of two formatted amounts with the same unit, short: "8,00 Mio. EUR" and "9,00 Mio. EUR" become
     // "8,00–9,00 Mio. EUR". With different units null.
-    fun spanne(von: String, bis: String): String? {
+    fun spreadOf(von: String, bis: String): String? {
         val a = von.indexOfFirst { it == ' ' || it == '\u00A0' }
         val b = bis.indexOfFirst { it == ' ' || it == '\u00A0' }
         if (a <= 0 || b <= 0 || von.substring(a) != bis.substring(b)) return null

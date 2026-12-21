@@ -15,12 +15,12 @@ object GdpNow {
     const val SPALTEN = 12
 
     // states of the series on the named days in one file: per day a column „GDPNOW_JJJJMMTT“.
-    fun adresse(tage: List<LocalDate>): String =
+    fun addressFrom(tage: List<LocalDate>): String =
         "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=" + tage.joinToString(",") { REIHE } + "&vintage_date=" + tage.joinToString(",")
 
     // the last twelve days (for the day of the latest change) and before that twelve weekly states (one quarter).
-    fun tageNah(heute: LocalDate): List<LocalDate> = (0 until SPALTEN).map { heute.minusDays(it.toLong()) }.reversed()
-    fun tageFern(heute: LocalDate): List<LocalDate> = (2 until 2 + SPALTEN).map { heute.minusWeeks(it.toLong()) }.reversed()
+    fun nearTermDays(heute: LocalDate): List<LocalDate> = (0 until SPALTEN).map { heute.minusDays(it.toLong()) }.reversed()
+    fun farTermDays(heute: LocalDate): List<LocalDate> = (2 until 2 + SPALTEN).map { heute.minusWeeks(it.toLong()) }.reversed()
 
     // quartal: first day of the estimated quarter (day since 1970). wert: latest estimate in percent.
     // stand: earliest fetched day since which this value applies. verlauf: estimate per fetched day.
@@ -39,7 +39,7 @@ object GdpNow {
     private val SPALTE = Regex("^" + REIHE + "_(\\d{4})(\\d{2})(\\d{2})$")
 
     // one file: quarter -> (day of the state -> value). Empty fields are missing.
-    private fun tabelle(csv: String): Map<Long, Map<Long, Double>> {
+    private fun tableOf(csv: String): Map<Long, Map<Long, Double>> {
         val zeilen = csv.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
         val kopf = zeilen.firstOrNull()?.split(',')?.map { it.trim() } ?: return emptyMap()
         val tage = kopf.map { k ->
@@ -62,9 +62,9 @@ object GdpNow {
     }
 
     // from one or more files: the latest quarter with a value and its course. null without a readable value.
-    fun lesen(dateien: List<String>): Stand? {
+    fun readFrom(dateien: List<String>): Stand? {
         val alle = HashMap<Long, HashMap<Long, Double>>()
-        for (d in dateien) for ((q, w) in tabelle(d)) alle.getOrPut(q) { HashMap() }.putAll(w)
+        for (d in dateien) for ((q, w) in tableOf(d)) alle.getOrPut(q) { HashMap() }.putAll(w)
         val quartal = alle.keys.maxOrNull() ?: return null
         val verlauf = alle.getValue(quartal).toList().sortedBy { it.first }
         val wert = verlauf.last().second
@@ -75,5 +75,5 @@ object GdpNow {
     }
 
     // 0 shrinking, 1 hardly growing (below 1 %), 2 growing
-    fun stufe(wert: Double): Int = if (wert < 0) 0 else if (wert < 1) 1 else 2
+    fun levelOf(wert: Double): Int = if (wert < 0) 0 else if (wert < 1) 1 else 2
 }

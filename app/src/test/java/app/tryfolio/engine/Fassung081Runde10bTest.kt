@@ -19,15 +19,15 @@ import java.io.File
 // round 10b: Finanzwissen (findings 3000 to 3016) and retests (one-way street, options calculator, reallocation rules).
 class Fassung081Runde10bTest {
 
-    private fun datei(pfad: String): File = listOf(
+    private fun fileOf(pfad: String): File = listOf(
         File("src/main/assets/$pfad"), File("app/src/main/assets/$pfad"), File("../app/src/main/assets/$pfad"),
     ).first { it.exists() }
 
-    private fun text(pfad: String) = datei(pfad).readText(Charsets.UTF_8)
+    private fun text(pfad: String) = fileOf(pfad).readText(Charsets.UTF_8)
     private fun json(pfad: String) = Json.parseToJsonElement(text(pfad))
 
     // 3002: "Siehe auch" (see also) was stored as a list of single characters, every letter became a button
-    @Test fun siehe_auchIstEineListeVonBegriffenInBeidenSprachen() {
+    @Test fun see_alsoIsAListOfTermsInBothLanguages() {
         for (pfad in listOf("finanzwissen/data/glossar.json", "finanzwissen/data/en/glossar.json")) {
             val eintraege = json(pfad).jsonArray.map { it.jsonObject }
             val namen = eintraege.flatMap { e -> listOf(e["begriff"]!!.jsonPrimitive.content) + (e["alias"]?.jsonArray?.map { it.jsonPrimitive.content } ?: emptyList()) }.map { it.lowercase() }.toSet()
@@ -54,7 +54,7 @@ class Fassung081Runde10bTest {
     }
 
     // 3012: figures of the Shiller CAPE are only in the card, not outdated in the glossary
-    @Test fun capeGlossarNenntKeineVeralteteZahl() {
+    @Test fun capeGlossaryNamesNoOutdatedNumber() {
         for (pfad in listOf("finanzwissen/data/glossar.json", "finanzwissen/data/en/glossar.json")) {
             val t = json(pfad).jsonArray.map { it.jsonObject }.first { it["begriff"]!!.jsonPrimitive.content.contains("CAPE") && !it["begriff"]!!.jsonPrimitive.content.contains("Buffett") }["text"]!!.jsonPrimitive.content
             assertFalse(t.contains("40,9") || t.contains("40.9"))
@@ -64,7 +64,7 @@ class Fassung081Runde10bTest {
     }
 
     // 3001: one status for base version, English version and USA
-    @Test fun standDerInhalteIstEinheitlich() {
+    @Test fun contentDateIsConsistent() {
         val de = json("finanzwissen/data/kurs.json").jsonObject["stand"]!!.jsonPrimitive.content
         val en = json("finanzwissen/data/en/kurs.json").jsonObject["stand"]!!.jsonPrimitive.content
         val us = json("finanzwissen/data/regional.json").jsonObject["us"]!!.jsonObject["stand"]!!.jsonPrimitive.content
@@ -73,7 +73,7 @@ class Fassung081Runde10bTest {
     }
 
     // 3004: every entry of the chronicle refers to an existing lesson from topic 13
-    @Test fun chronikVerweistInDieLektion() {
+    @Test fun chronicleLinksIntoTheLesson() {
         val kurs = json("finanzwissen/data/kurs.json").jsonObject["module"]!!.jsonArray.flatMap { m -> m.jsonObject["lektionen"]!!.jsonArray.map { it.jsonObject["id"]!!.jsonPrimitive.content } }.toSet()
         for (pfad in listOf("finanzwissen/data/chronik.json", "finanzwissen/data/en/chronik.json")) {
             val ev = json(pfad).jsonArray.map { it.jsonObject }
@@ -89,7 +89,7 @@ class Fassung081Runde10bTest {
     }
 
     // 3007: understandable term, consistent dollar sign
-    @Test fun usLektionIraNenntBetriebsplanUndEinheitlichDollar() {
+    @Test fun usLessonIraNamesEmployerPlanAndConsistentlyDollar() {
         val de = text("finanzwissen/data/us/lektionen/m17-l03.json")
         assertFalse(de.contains("im Betrieb erfasst"))
         assertFalse(de.contains("US-Dollar"))
@@ -97,7 +97,7 @@ class Fassung081Runde10bTest {
     }
 
     // 3000: the quick guide does not promise exam questions that do not exist
-    @Test fun finanzwissenDerAnleitungNenntKeinePruefFragen() {
+    @Test fun guideFinanceKnowledgeNamesNoQuizQuestions() {
         val dir = listOf(File("src/main/java/app/tryfolio/i18n"), File("app/src/main/java/app/tryfolio/i18n"), File("../app/src/main/java/app/tryfolio/i18n")).first { it.exists() }
         for (n in listOf("De.kt", "En.kt")) {
             val z = File(dir, n).readLines(Charsets.UTF_8).first { it.contains("\"Finanzwissen\" to") || it.contains("\"Financial knowledge\" to") }
@@ -106,32 +106,32 @@ class Fassung081Runde10bTest {
     }
 
     // 3014 and 3016: main currency follows the country as long as it was that of the previous country
-    @Test fun landwechselNimmtDieWaehrungDesLandesMit() {
-        assertEquals("USD", Landwechsel.waehrung("DE", "US", "EUR"))
-        assertEquals("EUR", Landwechsel.waehrung("US", "DE", "USD"))
+    @Test fun countrySwitchBringsTheCountryCurrency() {
+        assertEquals("USD", Landwechsel.currencyOf("DE", "US", "EUR"))
+        assertEquals("EUR", Landwechsel.currencyOf("US", "DE", "USD"))
         // own choice stays
-        assertEquals("CHF", Landwechsel.waehrung("DE", "US", "CHF"))
-        assertEquals("EUR", Landwechsel.waehrung("US", "DE", "EUR"))
+        assertEquals("CHF", Landwechsel.currencyOf("DE", "US", "CHF"))
+        assertEquals("EUR", Landwechsel.currencyOf("US", "DE", "EUR"))
         // without previous country Germany applies
-        assertEquals("USD", Landwechsel.waehrung("", "US", "EUR"))
+        assertEquals("USD", Landwechsel.currencyOf("", "US", "EUR"))
         // the trading hours of the profile come from the settings, not from the global state
-        val us = MarketHours.zeitenFuer("US", MarketHours.LAND, 450, 1380).aktien?.label
-        val de = MarketHours.zeitenFuer("DE", MarketHours.LAND, 450, 1380).aktien?.label
+        val us = MarketHours.tradingTimesFor("US", MarketHours.LAND, 450, 1380).aktien?.label
+        val de = MarketHours.tradingTimesFor("DE", MarketHours.LAND, 450, 1380).aktien?.label
         assertEquals("9:30 bis 16:00", us)
         assertEquals("7:30 bis 23:00", de)
     }
 
     // 3005: calculators follow the display currency (dollar), not only the home currency of the setting
-    @Test fun finanzwissenBekommtDieAnzeigewaehrung() {
-        assertEquals("region=us&waehrung=USD&heim=USD", Regionen.wissenParameter("USD", "US"))
+    @Test fun financeKnowledgeGetsDisplayCurrency() {
+        assertEquals("region=us&waehrung=USD&heim=USD", Regionen.knowledgeParameter("USD", "US"))
         for (pfad in listOf("app/src/android/java/app/tryfolio/plattform/KnowledgeScreen.kt", "../app/src/android/java/app/tryfolio/plattform/KnowledgeScreen.kt", "src/android/java/app/tryfolio/plattform/KnowledgeScreen.kt")) {
             val f = File(pfad)
-            if (f.exists()) assertTrue(f.readText().contains("wissenParameter(app.tryfolio.ui.Fmt.anzeigeWaehrung)"))
+            if (f.exists()) assertTrue(f.readText().contains("knowledgeParameter(app.tryfolio.ui.Fmt.anzeigeWaehrung)"))
         }
     }
 
     // 3010, 3011, 3003, 3015 and 3012 (UI of the web app): source texts of the page
-    @Test fun webAppAenderungenStehenImQuelltext() {
+    @Test fun webAppChangesAreInTheSource() {
         val an = text("finanzwissen/js/ansichten.js")
         val app = text("finanzwissen/js/app.js")
         val wz = text("finanzwissen/js/werkzeuge2.js")
@@ -159,14 +159,14 @@ class Fassung081Runde10bTest {
     }
 
     // rank in the glossary search: the term itself before a short form of another entry ("Roth": Roth IRA before 401(k))
-    @Test fun glossarSucheRangBevorzugtDenBegriffSelbst() {
+    @Test fun glossarySearchRankPrefersTheTermItself() {
         val an = text("finanzwissen/js/ansichten.js")
         assertTrue(an.contains("if (k === 0 && p > 0) p += 5;"))
     }
 
     // retest 1005 (one-way street): the series draws every loss year red, as many as the text counts; the card is computed
     // by the app from the price series (invented series: waves around a slight rise)
-    @Test fun einbahnstrasseZeichnetSoVieleVerlusteWieDerTextZaehlt() {
+    @Test fun oneWayStreetDrawsAsManyLossesAsTextCounts() {
         val tage = ArrayList<Long>()
         val kurs = ArrayList<Double>()
         var d = java.time.LocalDate.of(1985, 1, 1)
@@ -176,33 +176,33 @@ class Fassung081Runde10bTest {
             if (d.dayOfWeek.value < 6) { tage.add(d.toEpochDay()); kurs.add(p); p *= 1.0 + 0.0003 + 0.02 * Math.sin(i / 53.0) * Math.cos(i / 700.0); i++ }
             d = d.plusDays(1)
         }
-        val karte = Weisheiten.einbahnLaufzeit(tage.toLongArray(), kurs.toDoubleArray())!!
+        val karte = Weisheiten.oneWayHorizonCard(tage.toLongArray(), kurs.toDoubleArray())!!
         assertEquals("EINBAHN", karte.id)
         assertEquals(karte.z[1].toInt(), karte.reihe.size)
         assertEquals(karte.z[0].toInt(), karte.reihe.count { it < 0.0 })
         assertTrue(karte.z[0] > 0.0)
         // series too short: no card
-        assertNull(Weisheiten.einbahnLaufzeit(LongArray(500) { it.toLong() }, DoubleArray(500) { 100.0 + it }))
+        assertNull(Weisheiten.oneWayHorizonCard(LongArray(500) { it.toLong() }, DoubleArray(500) { 100.0 + it }))
     }
 
     // retest 1020: the calculator remembers date, expectation, strategy and legs per stock
-    @Test fun optionsrechnerMerktDenStandJeWert() {
-        assertNull(OptionsrechnerMerk.fuer("ZZZT"))
-        OptionsrechnerMerk.merken("ZZZT", OptionsrechnerMerk.Stand(1_813_000_000L, OptionsrechnerPlan.Erwartung.STEIGT, Optionsrechner.Vorlage.LONG_CALL, emptyList()))
-        assertEquals(1_813_000_000L, OptionsrechnerMerk.fuer("ZZZT")!!.verfall)
-        assertNull(OptionsrechnerMerk.fuer("ANDERER"))
+    @Test fun optionCalculatorRemembersStatePerStock() {
+        assertNull(OptionsrechnerMerk.forItem("ZZZT"))
+        OptionsrechnerMerk.rememberIt("ZZZT", OptionsrechnerMerk.Stand(1_813_000_000L, OptionsrechnerPlan.Erwartung.STEIGT, Optionsrechner.Vorlage.LONG_CALL, emptyList()))
+        assertEquals(1_813_000_000L, OptionsrechnerMerk.forItem("ZZZT")!!.verfall)
+        assertNull(OptionsrechnerMerk.forItem("ANDERER"))
     }
 
     // retest 1011 and 1012: English questions of the prediction markets are translated
-    @Test fun prognoseFragenMitDoppelpunktUndKlammerWerdenUebersetzt() {
-        assertEquals("EZB-Zinsentscheidung im Dezember 2026?", PmRegeln.deutsch("ECB Interest Rates: December 2026"))
-        assertEquals("EZB-Zinsentscheidung im Dezember?", PmRegeln.deutsch("ECB interest rates in December"))
-        assertEquals("Welchen Preis erreicht WTI-Rohöl im November 2026?", PmRegeln.deutsch("What will WTI Crude Oil (WTI) hit in November 2026?"))
-        assertEquals("Welchen Preis erreicht WTI-Rohöl im November?", PmRegeln.deutsch("What will WTI crude oil hit in November?"))
+    @Test fun predictionQuestionsWithColonAndBracketAreTranslated() {
+        assertEquals("EZB-Zinsentscheidung im Dezember 2026?", PmRegeln.inGerman("ECB Interest Rates: December 2026"))
+        assertEquals("EZB-Zinsentscheidung im Dezember?", PmRegeln.inGerman("ECB interest rates in December"))
+        assertEquals("Welchen Preis erreicht WTI-Rohöl im November 2026?", PmRegeln.inGerman("What will WTI Crude Oil (WTI) hit in November 2026?"))
+        assertEquals("Welchen Preis erreicht WTI-Rohöl im November?", PmRegeln.inGerman("What will WTI crude oil hit in November?"))
     }
 
     // markers of all languages: no dash in the new JS texts
-    @Test fun neueTexteOhneGedankenstrich() {
+    @Test fun newTextsWithoutDash() {
         val en = text("finanzwissen/js/texte-en.js")
         for (k in listOf("Ähnliche Begriffe", "Lektion: {0}", "Endwert mit Rebalancing, Start 100")) {
             val z = en.lines().first { it.startsWith("\"$k\"") }

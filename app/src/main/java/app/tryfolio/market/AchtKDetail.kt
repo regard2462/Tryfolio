@@ -5,7 +5,7 @@ import app.tryfolio.market.AchtK.Detail
 import app.tryfolio.market.AchtK.Ereignis
 import app.tryfolio.market.AchtK.Grund
 import app.tryfolio.market.AchtK.Unterart
-import app.tryfolio.engine.findAllSparsam
+import app.tryfolio.engine.findAllSparingly
 
 // Details from the text of an 8-K [0.77]: the item's section is cut out and recognized by fixed features
 // (type of listing notice and its reason, deadline, departure with name, auditor, periods of a restatement,
@@ -24,17 +24,17 @@ object AchtKDetail {
     private val TITEL_103 = Regex("(?i)item\\s+1\\.03\\.?\\s+bankruptcy or receivership\\.?")
     private val TITEL_206 = Regex("(?i)item\\s+2\\.06\\.?\\s+material impairments\\.?")
 
-    private fun abschnitt(html: String, item: String, titel: Regex): String = AchtK.abschnitt(AchtK.klartext(html), item).replace(titel, " ")
+    private fun sectionOf(html: String, item: String, titel: Regex): String = AchtK.sectionOf(AchtK.toPlainText(html), item).replace(titel, " ")
 
     // Details for the type of filing; null for types without details (2.04).
-    fun lesen(art: Art, html: String, emittent: String): Detail? = when (art) {
-        Art.DELISTING -> notierung(abschnitt(html, "3.01", TITEL_301))
-        Art.PRUEFER -> pruefer(abschnitt(html, "4.01", TITEL_401))
-        Art.KORREKTUR -> korrektur(abschnitt(html, "4.02", TITEL_402))
-        Art.INSOLVENZ -> Detail(kapitel = Regex("(?i)chapter\\s+(7|11|13|15)\\b").find(abschnitt(html, "1.03", TITEL_103))?.groupValues?.get(1)?.toInt() ?: 0)
-        Art.ABSCHREIBUNG -> Detail(betrag = betrag(abschnitt(html, "2.06", TITEL_206)))
-        Art.FUEHRUNG -> fuehrung(html, emittent)
-        Art.SATZUNG -> satzung(html)
+    fun readFrom(art: Art, html: String, emittent: String): Detail? = when (art) {
+        Art.DELISTING -> listing(sectionOf(html, "3.01", TITEL_301))
+        Art.PRUEFER -> parseAuditorChange(sectionOf(html, "4.01", TITEL_401))
+        Art.KORREKTUR -> parseRestatement(sectionOf(html, "4.02", TITEL_402))
+        Art.INSOLVENZ -> Detail(kapitel = Regex("(?i)chapter\\s+(7|11|13|15)\\b").find(sectionOf(html, "1.03", TITEL_103))?.groupValues?.get(1)?.toInt() ?: 0)
+        Art.ABSCHREIBUNG -> Detail(betrag = amountFor(sectionOf(html, "2.06", TITEL_206)))
+        Art.FUEHRUNG -> parseManagementChange(html, emittent)
+        Art.SATZUNG -> parseBylawChange(html)
         Art.VERBINDLICHKEIT, Art.CYBER, Art.RESTRUKTURIERUNG, Art.PRIVATPLATZIERUNG, Art.REVERSE_SPLIT, Art.VERSPAETET, Art.ABMELDUNG,
         Art.SHELF, Art.AKTIENANGEBOT, Art.MITARBEITERAKTIEN, Art.KUENDIGUNG, Art.NEUE_SCHULD, Art.BERICHT_KORREKTUR -> null
     }
@@ -53,9 +53,9 @@ object AchtKDetail {
     )
 
     // Bylaw filing: does item 5.03 (or 3.03) name a reverse stock split? Then with the ratio (1 for n), if stated.
-    fun satzung(html: String): Detail {
-        val t = AchtK.klartext(html)
-        val s = AchtK.abschnitt(t, "5.03").replace(TITEL_503, " ") + " " + AchtK.abschnitt(t, "3.03").replace(TITEL_303, " ")
+    fun parseBylawChange(html: String): Detail {
+        val t = AchtK.toPlainText(html)
+        val s = AchtK.sectionOf(t, "5.03").replace(TITEL_503, " ") + " " + AchtK.sectionOf(t, "3.03").replace(TITEL_303, " ")
         if (!ZUSAMMENLEGUNG.containsMatchIn(s)) return Detail()
         val m = UMKEHR_ZAHL.find(s)
         val n = (m?.groupValues?.get(1)?.takeIf { it.isNotEmpty() }?.let { UMKEHR_WORT[it.lowercase()] ?: it.replace(",", "").toIntOrNull() }
@@ -102,19 +102,19 @@ object AchtKDetail {
     private val BERICHT_FORM = Regex("(?i)Form (10-K|10-Q|20-F)")
 
     // First occurrence that is not negated ("had not regained compliance" does not count as all-clear).
-    private fun positiv(r: Regex, s: String): Int? =
-        r.findAllSparsam(s).firstOrNull { !VERNEINUNG_DAVOR.containsMatchIn(s.substring(maxOf(0, it.range.first - 20), it.range.first)) }?.range?.first
+    private fun firstPositiveNumber(r: Regex, s: String): Int? =
+        r.findAllSparingly(s).firstOrNull { !VERNEINUNG_DAVOR.containsMatchIn(s.substring(maxOf(0, it.range.first - 20), it.range.first)) }?.range?.first
 
     // Listing notice: all-clear, change of exchange, delisting decided, delisting threatened (deadline or removal
     // mentioned) or rule not met (notice without decision and deadline); plus reason and deadline.
-    fun notierung(s: String): Detail {
-        val entwarnung = positiv(ENTWARNUNG, s)
+    fun listing(s: String): Detail {
+        val entwarnung = firstPositiveNumber(ENTWARNUNG, s)
         val mangel = MANGEL.find(s)?.range?.first
         val unterart = when {
             entwarnung != null && (mangel == null || entwarnung < mangel) -> Unterart.ENTWARNUNG
             WECHSEL_GENEHMIGT.containsMatchIn(s) || (WECHSEL_FREIWILLIG.containsMatchIn(s) && s.contains("transfer", true)) ||
                 (WECHSEL_PLAN.containsMatchIn(s) && mangel == null) -> Unterart.WECHSEL
-            AchtK.saetze(s).any { BESCHLOSSEN.containsMatchIn(it) && !BEDINGT.containsMatchIn(it) && !BEDINGT_KANN.containsMatchIn(it) } -> Unterart.BESCHLOSSEN
+            AchtK.sentencesOf(s).any { BESCHLOSSEN.containsMatchIn(it) && !BEDINGT.containsMatchIn(it) && !BEDINGT_KANN.containsMatchIn(it) } -> Unterart.BESCHLOSSEN
             else -> null
         }
         if (unterart == Unterart.WECHSEL) return Detail(unterart = unterart)
@@ -124,19 +124,19 @@ object AchtKDetail {
         val gruende = listOf(Grund.KURS to KURS, Grund.BERICHT to BERICHT, Grund.EIGENKAPITAL to EIGENKAPITAL, Grund.AUSSCHUSS to AUSSCHUSS, Grund.VERSAMMLUNG to VERSAMMLUNG)
             .mapNotNull { (g, r) -> r.find(s)?.let { g to it.range.first } }
         val grund = gruende.minByOrNull { it.second }?.first
-        val berichte = if (grund == Grund.BERICHT) berichte(s) else emptyList()
+        val berichte = if (grund == Grund.BERICHT) parseReports(s) else emptyList()
         return Detail(unterart = art, grund = grund, berichte = berichte, frist = if (art == Unterart.ANGEDROHT) frist else "")
     }
 
     // Reports not filed on time: "10-K;2024" (fiscal year) and "10-Q;09/2024" (quarter end).
-    private fun berichte(s: String): List<String> {
+    private fun parseReports(s: String): List<String> {
         val mitDatum = LinkedHashMap<String, String>()
-        BERICHT_ZEITRAUM.findAllSparsam(s).forEach { m ->
+        BERICHT_ZEITRAUM.findAllSparingly(s).forEach { m ->
             val form = m.groupValues[1].uppercase()
             if (form in mitDatum) return@forEach
             mitDatum[form] = if (form == "10-Q") (MONATE.indexOf(m.groupValues[2].lowercase()) + 1).toString().padStart(2, '0') + "/" + m.groupValues[4] else m.groupValues[4]
         }
-        BERICHT_FORM.findAllSparsam(s).forEach { m -> mitDatum.getOrPut(m.groupValues[1].uppercase()) { "" } }
+        BERICHT_FORM.findAllSparingly(s).forEach { m -> mitDatum.getOrPut(m.groupValues[1].uppercase()) { "" } }
         return mitDatum.entries.take(3).map { it.key + ";" + it.value }
     }
 
@@ -157,18 +157,18 @@ object AchtKDetail {
 
     // Auditor: who leaves (resignation or dismissal) or who is newly appointed; whether disagreements or
     // weaknesses in the controls are mentioned (negated sentences do not count).
-    fun pruefer(s: String): Detail {
-        val saetze = AchtK.saetze(s, beiSemikolon = false)
-        fun firma(satz: String) = PRUEFER_FIRMEN.find(satz)?.groupValues?.get(1).orEmpty()
-        val rueck = saetze.firstOrNull { P_RUECKTRITT.containsMatchIn(it) && firma(it).isNotEmpty() }
-        val entl = saetze.firstOrNull { P_ENTLASSUNG.containsMatchIn(it) && firma(it).isNotEmpty() }
-        val neu = saetze.firstOrNull { P_NEU.containsMatchIn(it) && firma(it).isNotEmpty() && !P_RUECKTRITT.containsMatchIn(it) && !P_ENTLASSUNG.containsMatchIn(it) }
+    fun parseAuditorChange(s: String): Detail {
+        val saetze = AchtK.sentencesOf(s, beiSemikolon = false)
+        fun companyFor(satz: String) = PRUEFER_FIRMEN.find(satz)?.groupValues?.get(1).orEmpty()
+        val rueck = saetze.firstOrNull { P_RUECKTRITT.containsMatchIn(it) && companyFor(it).isNotEmpty() }
+        val entl = saetze.firstOrNull { P_ENTLASSUNG.containsMatchIn(it) && companyFor(it).isNotEmpty() }
+        val neu = saetze.firstOrNull { P_NEU.containsMatchIn(it) && companyFor(it).isNotEmpty() && !P_RUECKTRITT.containsMatchIn(it) && !P_ENTLASSUNG.containsMatchIn(it) }
         val streit = saetze.any { STREIT.containsMatchIn(it) && !VERNEINUNG.containsMatchIn(it) }
         val maengel = saetze.any { MAENGEL.containsMatchIn(it) && !VERNEINUNG.containsMatchIn(it) }
-        val neuName = neu?.let { firma(it) }.orEmpty()
+        val neuName = neu?.let { companyFor(it) }.orEmpty()
         return when {
-            rueck != null -> Detail(ereignis = Ereignis.PRUEFER_RUECKTRITT, pruefer = firma(rueck), neuerPruefer = neuName, streit = streit, maengel = maengel)
-            entl != null -> Detail(ereignis = Ereignis.PRUEFER_ENTLASSUNG, pruefer = firma(entl), neuerPruefer = neuName, streit = streit, maengel = maengel)
+            rueck != null -> Detail(ereignis = Ereignis.PRUEFER_RUECKTRITT, pruefer = companyFor(rueck), neuerPruefer = neuName, streit = streit, maengel = maengel)
+            entl != null -> Detail(ereignis = Ereignis.PRUEFER_ENTLASSUNG, pruefer = companyFor(entl), neuerPruefer = neuName, streit = streit, maengel = maengel)
             neu != null -> Detail(ereignis = Ereignis.PRUEFER_NEU, pruefer = neuName, streit = streit, maengel = maengel)
             else -> Detail(streit = streit, maengel = maengel)
         }
@@ -179,7 +179,7 @@ object AchtKDetail {
     private val ZEITRAUM = Regex("(?i)(?:ended|ending)\\s+(" + DATUM_TEIL + "(?:(?:,\\s*(?:and\\s+)?|\\s+and\\s+)(?:" + DATUM_TEIL + "|\\d{4}))*)")
 
     // Affected periods as first and last year, from the beginning of the item.
-    fun korrektur(s: String): Detail {
+    fun parseRestatement(s: String): Detail {
         val jahre = ZEITRAUM.findAll(s.take(1500)).flatMap { Regex("\\d{4}").findAll(it.groupValues[1]).map { j -> j.value.toInt() } }.toList()
         if (jahre.isEmpty()) return Detail()
         return Detail(jahrVon = jahre.min(), jahrBis = jahre.max())
@@ -190,7 +190,7 @@ object AchtKDetail {
     private val BETRAG = Regex("(?i)\\$\\s?(\\d{1,3}(?:,\\d{3})+|\\d+(?:\\.\\d+)?)\\s*(million|billion)?")
 
     // First dollar amount after "impairment", "charge" or "write-down"; otherwise the first amount of the item; 0 without an amount.
-    fun betrag(s: String): Double {
+    fun amountFor(s: String): Double {
         val ab = Regex("(?i)impairment|write-?down|charge").find(s)?.range?.first ?: 0
         val m = BETRAG.find(s, ab) ?: BETRAG.find(s) ?: return 0.0
         val zahl = m.groupValues[1].replace(",", "").toDoubleOrNull() ?: return 0.0
@@ -211,23 +211,23 @@ object AchtKDetail {
 
     // Name, type (resignation, dismissal, departure), effect and succession from the sentence that names the departure of the company's
     // CEO or CFO.
-    fun fuehrung(html: String, emittent: String): Detail {
-        val t = AchtK.klartext(html)
+    fun parseManagementChange(html: String, emittent: String): Detail {
+        val t = AchtK.toPlainText(html)
         val s = AchtK.text502(t)
-        val liste = AchtK.saetze(s).map { AchtK.ohneBleibendeAemter(it) }
-        fun abgang(satz: String) = AchtK.ABGANG.findAll(satz).firstOrNull { m -> AchtK.RENTE.find(satz, m.range.first)?.range?.first != m.range.first }
-        fun firmenrolle(satz: String) = AchtK.rolleGiltFuerFirma(satz, AchtK.CEO, emittent) || AchtK.rolleGiltFuerFirma(satz, AchtK.CFO, emittent)
-        val i = liste.indexOfFirst { satz -> abgang(satz) != null && !AchtK.BEDINGUNG.containsMatchIn(satz) && !AchtK.nurBoard(satz) && firmenrolle(satz) }
+        val liste = AchtK.sentencesOf(s).map { AchtK.withoutRetainedRoles(it) }
+        fun lotRemoval(satz: String) = AchtK.ABGANG.findAll(satz).firstOrNull { m -> AchtK.RENTE.find(satz, m.range.first)?.range?.first != m.range.first }
+        fun isCompanyRole(satz: String) = AchtK.roleAppliesToCompany(satz, AchtK.CEO, emittent) || AchtK.roleAppliesToCompany(satz, AchtK.CFO, emittent)
+        val i = liste.indexOfFirst { satz -> lotRemoval(satz) != null && !AchtK.BEDINGUNG.containsMatchIn(satz) && !AchtK.isBoardOnly(satz) && isCompanyRole(satz) }
         if (i < 0) return Detail()
         val satz = liste[i]
-        val verb = abgang(satz)!!
+        val verb = lotRemoval(satz)!!
         val v = verb.value.lowercase()
         val ereignis = when {
             Regex("terminat|remov|dismiss|fired|ousted|replaced").containsMatchIn(v) -> Ereignis.ENTLASSUNG
             Regex("resign|step|retire|depart").containsMatchIn(v) -> Ereignis.RUECKTRITT
             else -> Ereignis.ABGANG
         }
-        val eigen = Firmenname.worte(emittent).firstOrNull().orEmpty()
+        val eigen = Firmenname.wordTokens(emittent).firstOrNull().orEmpty()
         val vor = satz.substring(0, verb.range.first)
         val person = PERSON.findAll(vor).filter { m ->
             val tokens = m.value.split(' ', '.').filter { it.isNotEmpty() }
@@ -237,7 +237,7 @@ object AchtKDetail {
         val naechster = liste.getOrNull(i + 1).orEmpty()
         val sofort = SOFORT.containsMatchIn(satz) || SOFORT.containsMatchIn(naechster)
         val wirksam = WIRKSAM.find(satz)?.let { iso(it.groupValues[1], it.groupValues[2], it.groupValues[3]) }.orEmpty()
-        val nachfolge = liste.any { AchtK.ANTRITT.containsMatchIn(it) && firmenrolle(it) }
+        val nachfolge = liste.any { AchtK.ANTRITT.containsMatchIn(it) && isCompanyRole(it) }
         return Detail(person = person, ereignis = ereignis, sofort = sofort, wirksam = wirksam, nachfolge = nachfolge)
     }
 }

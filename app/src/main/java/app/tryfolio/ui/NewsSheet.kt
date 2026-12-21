@@ -47,18 +47,18 @@ import app.tryfolio.i18n.S
 import app.tryfolio.market.MarketApi
 import app.tryfolio.market.Rss
 import app.tryfolio.market.Sonderleser
-import app.tryfolio.plattform.ArtikelLeser
+import app.tryfolio.plattform.ArticleReader
 import app.tryfolio.plattform.Plattform
 import app.tryfolio.plattform.WebBaustein
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 // Read news in the app: headline, date, source and the text extracted from the article page.
-// Only for official bodies, central banks and Wikipedia (Rss.automatischLesen) does the app read a page automatically
+// Only for official bodies, central banks and Wikipedia (Rss.isAutoReadable) does the app read a page automatically
 // (Lesemodus.automatisch), loads it invisibly in the background and becomes visible only with „Originalseite anzeigen“ (show original page).
 // Extraction then happens already during loading and every half second, so that ads and late-loading parts need not be awaited.
 // If it still fails after loading, e.g. because of a consent page, a hint appears.
-// ArtikelLeser reads in the web view on Android, directly from the HTML on Windows and Linux.
+// ArticleReader reads in the web view on Android, directly from the HTML on Windows and Linux.
 // Press releases of the EU Commission come via its interface (Sonderleser.eu). If a page stays without
 // text, the linked document is read (Sonderleser.dokument), otherwise even a short text is shown.
 // Reader mode: the original page fills the whole sheet, with only a narrow bar above. „Nur Text
@@ -68,9 +68,9 @@ import kotlinx.coroutines.launch
 // only on the tap „Nur Text anzeigen“.
 // On desktop, MarketWatch opens in the window of the embedded browser (WebBaustein); „Nur Text anzeigen“ reads from this page
 // on tap after loading.
-// The app never extracts pages from Rss.keinLesemodus (5.95): no text button and no
+// The app never extracts pages from Rss.isReaderModeBlocked (5.95): no text button and no
 // extraction; only the original page in the embedded browser is visible.
-// Pages from Rss.nurSchlagzeile (0.84) are not loaded by the app at all: only headline, source, time and „Im Browser oeffnen“ (open in browser).
+// Pages from Rss.isHeadlineOnly (0.84) are not loaded by the app at all: only headline, source, time and „Im Browser oeffnen“ (open in browser).
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NewsSheet(
@@ -93,25 +93,25 @@ fun NewsSheet(
     ohneSymbol: String? = null,
 ) {
     // Open in browser always goes outside, even if the app shows links itself (AppLinks)
-    val uriHandler = externeLinks()
+    val uriHandler = externalLinks()
     var paragraphs by remember(item.link, text) { mutableStateOf(text.orEmpty()) }
     // Short text that is not enough during loading but in the end is better than none.
     var kurz by remember(item.link) { mutableStateOf<List<String>>(emptyList()) }
     val scope = rememberCoroutineScope()
     // Background of the text view (white, paper, gray, black); default follows the app design
     var leseArt by remember { mutableStateOf(app.tryfolio.engine.LeseHintergrundHaken.wahl) }
-    val ueberSchnittstelle = remember(item.link, text) { text == null && Sonderleser.euAdresse(item.link) != null }
-    // 0.84: pages from Rss.nurSchlagzeile show only headline, source, time and „Im Browser oeffnen“, without teaser and without page
-    val nurLink = remember(item.link, item.source) { Rss.nurSchlagzeile(item.link, item.source) }
-    // 5.95: for pages from Rss.keinLesemodus no extraction attempt is made (keinText)
-    val keinText = remember(item.link, item.source) { nurLink || Rss.keinLesemodus(item.link, item.source) }
+    val ueberSchnittstelle = remember(item.link, text) { text == null && Sonderleser.euCasesUrl(item.link) != null }
+    // 0.84: pages from Rss.isHeadlineOnly show only headline, source, time and „Im Browser oeffnen“, without teaser and without page
+    val nurLink = remember(item.link, item.source) { Rss.isHeadlineOnly(item.link, item.source) }
+    // 5.95: for pages from Rss.isReaderModeBlocked no extraction attempt is made (keinText)
+    val keinText = remember(item.link, item.source) { nurLink || Rss.isReaderModeBlocked(item.link, item.source) }
     // MarketWatch articles open on desktop in the window of the embedded browser (WebBaustein).
-    val mitBaustein = remember(item.link, text, item.source) { text == null && !keinText && WebBaustein.noetig(item.link) }
+    val mitBaustein = remember(item.link, text, item.source) { text == null && !keinText && WebBaustein.isNeeded(item.link) }
     val seiteZuerst = remember(item.link, text, wikipedia) {
-        text == null && item.link.startsWith("http") && !wikipedia && !ueberSchnittstelle && !mitBaustein && !nurLink && !Rss.textErlaubt(item.link)
+        text == null && item.link.startsWith("http") && !wikipedia && !ueberSchnittstelle && !mitBaustein && !nurLink && !Rss.isTextAllowed(item.link)
     }
-    // Automatic reading only for the allowlist (Rss.automatischLesen); otherwise only on tap
-    val lesemodus = remember(item.link, item.source) { Lesemodus.automatisch(item.link, item.source) }
+    // Automatic reading only for the allowlist (Rss.isAutoReadable); otherwise only on tap
+    val lesemodus = remember(item.link, item.source) { Lesemodus.autoReaderMode(item.link, item.source) }
     // Without a web view: the tap „Nur Text anzeigen“ has started the reading
     var tippGelesen by remember(item.link) { mutableStateOf(false) }
     val liesAuto = !keinText && (lesemodus || tippGelesen)
@@ -134,7 +134,7 @@ fun NewsSheet(
     // Rejected page: status 400 and up, 0 on load error; a new navigation resets it.
     var fehler by remember(item.link) { mutableStateOf<Int?>(null) }
     // The text of Google's consent page is never an article: instead there is a hint with the way to the browser
-    val einwilligung = remember(paragraphs) { Lesemodus.einwilligung(paragraphs) }
+    val einwilligung = remember(paragraphs) { Lesemodus.isConsentWall(paragraphs) }
     // The page shows a bot check instead of the article: only report, never circumvent
     var bot by remember(item.link) { mutableStateOf(false) }
     val hasText = paragraphs.isNotEmpty() && !einwilligung
@@ -144,7 +144,7 @@ fun NewsSheet(
     // Google News often redirects to Google's consent page: after 12 seconds without text the loading state ends with a hint
     var haengt by remember(item.link) { mutableStateOf(false) }
     LaunchedEffect(item.link) {
-        if (!Lesemodus.zwischenseite(ladeAdresse)) return@LaunchedEffect
+        if (!Lesemodus.isInterstitial(ladeAdresse)) return@LaunchedEffect
         delay(12_000)
         if (paragraphs.isEmpty() && text == null) { haengt = true; loading = false; liest = false }
     }
@@ -155,17 +155,17 @@ fun NewsSheet(
     // Mentioned stocks from title, teaser and read text; the search runs off the UI thread.
     val erwaehnt by produceState(emptyList<Pair<String, String>>(), item.title, item.summary, paragraphs, symbole, onOpenSymbol == null) {
         value = if (onOpenSymbol == null) emptyList() else withContext(Dispatchers.Default) {
-            NachrichtEinordnung.erwaehnt(listOf(item.title, item.summary) + paragraphs, katalogPaare, symbole).filter { it.first != ohneSymbol }
+            NachrichtEinordnung.mentionedSymbols(listOf(item.title, item.summary) + paragraphs, katalogPaare, symbole).filter { it.first != ohneSymbol }
         }
     }
-    // The web view does not pass its scrolling on to the sheet (ArtikelLeser), so the sheet may also be closed
+    // The web view does not pass its scrolling on to the sheet (ArticleReader), so the sheet may also be closed
     // by dragging on the bar while the original page is visible.
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     // Accept only once it is enough text and more than before.
-    fun aufnehmen(list: List<String>) {
+    fun capture(list: List<String>) {
         if (text != null || fehler != null) return
-        if (Lesemodus.botPruefung(list)) { bot = true; loading = false; return }
+        if (Lesemodus.isBotCheck(list)) { bot = true; loading = false; return }
         if (list.size >= 2 && list.sumOf { it.length } > 300 && list.size > paragraphs.size) {
             paragraphs = list
             loading = false
@@ -175,12 +175,12 @@ fun NewsSheet(
     }
 
     // Page finished but too little text: read the linked document, otherwise show the short text.
-    fun seiteFertig() {
+    fun pageFinished() {
         if (paragraphs.isNotEmpty() || text != null || !liesAuto || fehler != null) { loading = false; return }
         scope.launch {
             // Google's intermediate page holds no article of the newspaper.
-            val doku = if (Lesemodus.zwischenseite(ladeAdresse)) null
-                else runCatching { Sonderleser.dokument(ladeAdresse) }.getOrNull()
+            val doku = if (Lesemodus.isInterstitial(ladeAdresse)) null
+                else runCatching { Sonderleser.documentOf(ladeAdresse) }.getOrNull()
             if (paragraphs.isEmpty()) paragraphs = doku ?: kurz.takeIf { l -> l.sumOf { it.length } >= 80 }.orEmpty()
             loading = false
         }
@@ -191,7 +191,7 @@ fun NewsSheet(
         if (!mitBaustein) return@LaunchedEffect
         loading = false
         if (!bausteinDa) return@LaunchedEffect
-        imFenster = runCatching { WebBaustein.artikelOeffnen(item.link, item.title) }.getOrDefault(false)
+        imFenster = runCatching { WebBaustein.openArticle(item.link, item.title) }.getOrDefault(false)
     }
     // Loading state of the window for the „Nur Text anzeigen“ button
     LaunchedEffect(item.link, imFenster) {
@@ -207,7 +207,7 @@ fun NewsSheet(
     LaunchedEffect(item.link, ueberSchnittstelle) {
         if (!ueberSchnittstelle) return@LaunchedEffect
         val eu = runCatching { Sonderleser.eu(item.link) }.getOrNull()
-        if (eu != null) { paragraphs = eu; loading = false } else seiteFertig()
+        if (eu != null) { paragraphs = eu; loading = false } else pageFinished()
     }
 
     ModalBottomSheet(
@@ -222,13 +222,13 @@ fun NewsSheet(
         val knoepfe: @Composable () -> Unit = {
             // Rejected page without text: nothing to read, no toggling
             val knopfArt = if (nurLink || (fehler != null && !hasText)) Lesemodus.Knopf.KEINER
-                else Lesemodus.knopf(Plattform.webAnsicht, item.link.startsWith("http"), showOriginal, geladen, hasText, lesemodus, loading, liest, gelesen, erlaubt = !keinText)
+                else Lesemodus.readerButtonState(Plattform.webAnsicht, item.link.startsWith("http"), showOriginal, geladen, hasText, lesemodus, loading, liest, gelesen, erlaubt = !keinText)
             when (knopfArt) {
                 Lesemodus.Knopf.NUR_TEXT -> {
                     Text(
                         S.showText, style = MaterialTheme.typography.labelMedium, color = LocalSignal.current.link,
-                        modifier = Modifier.textKlick(0.dp) {
-                            if (Lesemodus.ausSeiteLesen(hasText, geladen)) { liest = true; leseAnfrage++ } else showOriginal = false
+                        modifier = Modifier.textClick(0.dp) {
+                            if (Lesemodus.shouldReadFromPage(hasText, geladen)) { liest = true; leseAnfrage++ } else showOriginal = false
                         }.padding(vertical = 8.dp),
                     )
                     Spacer(Modifier.padding(horizontal = 10.dp))
@@ -236,7 +236,7 @@ fun NewsSheet(
                 Lesemodus.Knopf.ORIGINAL -> {
                     Text(
                         S.showOriginal, style = MaterialTheme.typography.labelMedium, color = LocalSignal.current.link,
-                        modifier = Modifier.textKlick(0.dp) { showOriginal = true }.padding(vertical = 8.dp),
+                        modifier = Modifier.textClick(0.dp) { showOriginal = true }.padding(vertical = 8.dp),
                     )
                     Spacer(Modifier.padding(horizontal = 10.dp))
                 }
@@ -250,7 +250,7 @@ fun NewsSheet(
             if (!Plattform.webAnsicht && !keinText && seiteZuerst && !textGewollt && (wikipedia || lesemodus)) {
                 Text(
                     S.showText, style = MaterialTheme.typography.labelMedium, color = LocalSignal.current.link,
-                    modifier = Modifier.textKlick(0.dp) { tippGelesen = true; textGewollt = true; loading = true }.padding(vertical = 8.dp),
+                    modifier = Modifier.textClick(0.dp) { tippGelesen = true; textGewollt = true; loading = true }.padding(vertical = 8.dp),
                 )
                 Spacer(Modifier.padding(horizontal = 10.dp))
             }
@@ -258,7 +258,7 @@ fun NewsSheet(
             if (item.link.startsWith("http") && !(zustimmung && !showOriginal)) Text(
                 S.openInBrowser, style = MaterialTheme.typography.labelMedium,
                 color = if (nurBrowserDesktop) LocalSignal.current.link else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.textKlick(0.dp) { runCatching { uriHandler.openUri(item.link) } }.padding(vertical = 8.dp),
+                modifier = Modifier.textClick(0.dp) { runCatching { uriHandler.openUri(item.link) } }.padding(vertical = 8.dp),
             )
         }
         // Narrow bar above the original page: source and title (wraps), close, buttons below.
@@ -269,7 +269,7 @@ fun NewsSheet(
                     Text(item.source, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(item.title, style = MaterialTheme.typography.titleSmall.schlagzeile(), modifier = Modifier.weight(1f))
+                    Text(item.title, style = MaterialTheme.typography.titleSmall.priceHeadline(), modifier = Modifier.weight(1f))
                     IconButton(onClick = { scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() } }) {
                         Icon(Icons.Filled.Close, contentDescription = S.close)
                     }
@@ -280,7 +280,7 @@ fun NewsSheet(
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         erwaehnt.forEach { (s, n) ->
                             Row(
-                                Modifier.textKlick(0.dp, 14.dp) { onOpenSymbol(s) }.padding(end = 14.dp).padding(vertical = 4.dp),
+                                Modifier.textClick(0.dp, 14.dp) { onOpenSymbol(s) }.padding(end = 14.dp).padding(vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 InstrumentLogo(s, n, 22)
@@ -298,24 +298,24 @@ fun NewsSheet(
         }
         Column(Modifier.fillMaxWidth().then(if (showOriginal) Modifier.fillMaxHeight() else Modifier)) {
             if (showOriginal) leiste()
-            if (!showOriginal) LeseTheme(if (hasText) leseArt else app.tryfolio.engine.LeseHintergrund.Art.STANDARD) { Column(
+            if (!showOriginal) ReadingTheme(if (hasText) leseArt else app.tryfolio.engine.LeseHintergrund.Art.STANDARD) { Column(
                 Modifier.fillMaxWidth().weight(1f, fill = false)
                     .then(if (hasText && leseArt != app.tryfolio.engine.LeseHintergrund.Art.STANDARD) Modifier.background(androidx.compose.ui.graphics.Color(leseArt.grund)) else Modifier)
-                    .verticalScroll(textScroll).rollstandHalten(textScroll).padding(bottom = 30.dp),
+                    .verticalScroll(textScroll).keepScrollPosition(textScroll).padding(bottom = 30.dp),
             ) {
                 Column(Modifier.padding(horizontal = 20.dp)) {
-                    Text(item.title, style = MaterialTheme.typography.headlineMedium.schlagzeile(), lineHeight = 32.sp)
+                    Text(item.title, style = MaterialTheme.typography.headlineMedium.priceHeadline(), lineHeight = 32.sp)
                     Spacer(Modifier.height(10.dp))
                     if (item.published > 0) Text(Fmt.weekdayDateTime(item.published), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (item.source.isNotBlank()) Text(S.newsSource(item.source), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if (hasText) LeseHintergrundWahl(leseArt) { leseArt = it; app.tryfolio.engine.LeseHintergrundHaken.speichern(it) }
+                if (hasText) ReadingBackgroundChoice(leseArt) { leseArt = it; app.tryfolio.engine.LeseHintergrundHaken.speichern(it) }
                 if (actionsTop) aktionen()
                 Column(Modifier.padding(horizontal = 20.dp)) {
                     if (!nurLink && item.summary.isNotBlank() && paragraphs.none { it.contains(item.summary.take(40)) }) {
                         Spacer(Modifier.height(14.dp))
-                        MitBlende(item.summaryGekuerzt, klein = false) {
-                            StichpunktText("• " + item.summary, style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 26.sp), color = MaterialTheme.colorScheme.onSurface)
+                        WithFade(item.summaryGekuerzt, klein = false) {
+                            BulletText("• " + item.summary, style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 26.sp), color = MaterialTheme.colorScheme.onSurface)
                         }
                     }
                     if (loading && !hasText && !showOriginal && textGewollt) {
@@ -333,18 +333,18 @@ fun NewsSheet(
                     if (mitBaustein && !bausteinDa && !hasText) {
                         Spacer(Modifier.height(14.dp))
                         Text(
-                            if (bausteinFehler) S.webBausteinFehler else S.webBausteinAngebot(WebBaustein.groesseMb),
+                            if (bausteinFehler) S.webBausteinFehler else S.webModuleOffer(WebBaustein.groesseMb),
                             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         val f = bausteinFortschritt
                         if (f == null) {
                             Text(
                                 S.webBausteinLaden, style = MaterialTheme.typography.labelLarge, color = LocalSignal.current.link,
-                                modifier = Modifier.textKlick(0.dp) {
+                                modifier = Modifier.textClick(0.dp) {
                                     bausteinFortschritt = 0f
                                     bausteinFehler = false
                                     scope.launch {
-                                        val ok = WebBaustein.installieren { bausteinFortschritt = it }
+                                        val ok = WebBaustein.installIt { bausteinFortschritt = it }
                                         bausteinFortschritt = null
                                         if (ok) bausteinDa = true else bausteinFehler = true
                                     }
@@ -354,7 +354,7 @@ fun NewsSheet(
                             Spacer(Modifier.height(10.dp))
                             LinearProgressIndicator(progress = { f }, modifier = Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.onSurface,
                                 trackColor = MaterialTheme.colorScheme.surfaceContainerHigh)
-                            Text(S.webBausteinLaedt(Fmt.pct(f * 100.0, 0)), style = MaterialTheme.typography.labelSmall,
+                            Text(S.webModuleLoading(Fmt.pct(f * 100.0, 0)), style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
                         }
                     } else if (mitBaustein && !hasText) {
@@ -364,10 +364,10 @@ fun NewsSheet(
                             if (liest) Text(S.articleLoading, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 10.dp))
                             else if (fensterGeladen) Text(
                                 S.showText, style = MaterialTheme.typography.labelLarge, color = LocalSignal.current.link,
-                                modifier = Modifier.textKlick(0.dp) {
+                                modifier = Modifier.textClick(0.dp) {
                                     liest = true
                                     scope.launch {
-                                        val l = runCatching { WebBaustein.artikelText() }.getOrNull()
+                                        val l = runCatching { WebBaustein.articleParagraphs() }.getOrNull()
                                         if (!l.isNullOrEmpty()) paragraphs = l
                                         if (l != null) gelesen = true
                                         liest = false
@@ -377,8 +377,8 @@ fun NewsSheet(
                             if (liest || fensterGeladen) Spacer(Modifier.padding(horizontal = 10.dp))
                             Text(
                                 S.webBausteinFenster, style = MaterialTheme.typography.labelLarge, color = LocalSignal.current.link,
-                                modifier = Modifier.textKlick(0.dp) {
-                                    scope.launch { imFenster = runCatching { WebBaustein.artikelOeffnen(item.link, item.title) }.getOrDefault(false) }
+                                modifier = Modifier.textClick(0.dp) {
+                                    scope.launch { imFenster = runCatching { WebBaustein.openArticle(item.link, item.title) }.getOrDefault(false) }
                                 }.padding(vertical = 10.dp),
                             )
                         }
@@ -387,7 +387,7 @@ fun NewsSheet(
                         Text(if (bot) app.tryfolio.i18n.Nachrichten0812Texte.t("bot.meldung") else app.tryfolio.i18n.Runde7dTexte.t("news.zustimmung"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (item.link.startsWith("http")) Text(
                             S.openInBrowser, style = MaterialTheme.typography.labelLarge, color = LocalSignal.current.link,
-                            modifier = Modifier.textKlick(0.dp) { runCatching { uriHandler.openUri(item.link) } }.padding(vertical = 10.dp),
+                            modifier = Modifier.textClick(0.dp) { runCatching { uriHandler.openUri(item.link) } }.padding(vertical = 10.dp),
                         )
                     } else if (gelesen && !hasText && !showOriginal) {
                         Spacer(Modifier.height(14.dp))
@@ -395,7 +395,7 @@ fun NewsSheet(
                     } else if (!nurLink && !loading && !hasText && !showOriginal && (textGewollt || keinText || Plattform.webAnsicht || !seiteZuerst)) {
                         Spacer(Modifier.height(14.dp))
                         val f = fehler
-                        if (f != null) SeitenFehlerZeilen(f)
+                        if (f != null) PageErrorLines(f)
                         else Text(ohneText ?: if (!keinText) S.articleNoText else S.newsOhneLesemodus, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     // MarketWatch shows only the beginning without a subscription; the text is what the page shows in the window.
@@ -409,7 +409,7 @@ fun NewsSheet(
                     }
                     if (erwaehnt.isNotEmpty() && !showOriginal && onOpenSymbol != null) {
                         Spacer(Modifier.height(18.dp))
-                        ZeilenTitel(S.nwErwaehnt)
+                        RowTitle(S.nwErwaehnt)
                         // One row per stock with logo and full name, so that no name is cut off
                         Column(Modifier.fillMaxWidth().padding(top = 4.dp)) {
                             erwaehnt.forEach { (s, n) ->
@@ -419,7 +419,7 @@ fun NewsSheet(
                                 ) {
                                     InstrumentLogo(s, n, 32)
                                     Spacer(Modifier.width(12.dp))
-                                    NamenText(n, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                                    NameText(n, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                                 }
                             }
                         }
@@ -432,20 +432,20 @@ fun NewsSheet(
                 // With existing text the page loads only when it is to be shown.
                 if (!nurLink && item.link.startsWith("http") && ((text == null && !ueberSchnittstelle && !mitBaustein && textGewollt) || showOriginal)) {
                     val f = fehler
-                    ArtikelLeser(
+                    ArticleReader(
                         adresse = ladeAdresse,
                         wikipedia = wikipedia,
                         auslesen = text == null && !ueberSchnittstelle && liesAuto,
                         // For a rejected page the calm state takes the place of the view; it does not reload.
                         modifier = if (f != null) Modifier.size(0.dp) else Modifier.fillMaxSize(),
                         textDa = { paragraphs.size >= 2 && !loading },
-                        onAbsaetze = { aufnehmen(it) },
-                        onEnde = { seiteFertig() },
+                        onAbsaetze = { capture(it) },
+                        onEnde = { pageFinished() },
                         onGeladen = { geladen = it; if (!it) { liest = false; fehler = null } },
                         onFehler = { fehler = it; loading = false; liest = false },
                         leseAnfrage = leseAnfrage,
                         onLesemodus = { l ->
-                            if (Lesemodus.botPruefung(l)) bot = true
+                            if (Lesemodus.isBotCheck(l)) bot = true
                             else if (paragraphs.isEmpty() && l.isNotEmpty() && fehler == null) paragraphs = l
                             liest = false
                             gelesen = true
@@ -453,7 +453,7 @@ fun NewsSheet(
                             showOriginal = false
                         },
                     )
-                    if (f != null && showOriginal) SeiteAbgewiesen(
+                    if (f != null && showOriginal) PageRejected(
                         f, item.summary,
                         if (item.link.startsWith("http")) { { runCatching { uriHandler.openUri(item.link) } } } else null,
                         Modifier.fillMaxSize().verticalScroll(rememberScrollState()),

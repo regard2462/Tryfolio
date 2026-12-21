@@ -32,15 +32,15 @@ object Gleichwerte {
 
     // Words of the name without legal form, share class, par value, punctuation and upper and lower case; cleaned beforehand
     // with Firmenname.bereinigt.
-    fun stamm(name: String): List<String> =
-        Firmenname.bereinigt(name).lowercase().replace("&", " and ").replace(Regex("\\(.*?\\)"), " ").map { if (it.istWortzeichen()) it else ' ' }.joinToString("").trim()
+    fun stemOf(name: String): List<String> =
+        Firmenname.cleaned(name).lowercase().replace("&", " and ").replace(Regex("\\(.*?\\)"), " ").map { if (it.isWordCharacter()) it else ' ' }.joinToString("").trim()
             .split(' ').filter { it.length >= 2 && it !in ZUSATZ && it.any { c -> c.isLetter() } }
 
     // Same company by name: equally many words, the first equal, the others equal or abbreviated.
-    fun namenGleich(a: String, b: String): Boolean {
-        if (incSperre(a, b)) return false
-        val x = stamm(a)
-        val y = stamm(b)
+    fun namesMatch(a: String, b: String): Boolean {
+        if (incConflict(a, b)) return false
+        val x = stemOf(a)
+        val y = stemOf(b)
         if (x.isEmpty() || x.size != y.size || x.sumOf { it.length } < 4) return false
         if (x[0] != y[0]) return false
         return x.indices.all { i ->
@@ -52,29 +52,29 @@ object Gleichwerte {
 
     // If exactly one of the names ends in Inc. (almost always a US company) and the two names without legal form have
     // a different number of words, the name comparison does not apply ("Orion Group Holdings, Inc." is not Orion Oyj).
-    internal fun incSperre(a: String, b: String): Boolean {
-        val ia = Firmenname.endetAufInc(a)
-        if (ia == Firmenname.endetAufInc(b)) return false
+    internal fun incConflict(a: String, b: String): Boolean {
+        val ia = Firmenname.endsWithInc(a)
+        if (ia == Firmenname.endsWithInc(b)) return false
         // [0.86] Also with equally many words: Inc. versus a legal form of other countries (AB, ASA, Oyj, AG ...) are different companies
-        return Firmenname.worte(a).size != Firmenname.worte(b).size || AUSLAENDISCHE_FORM.containsMatchIn(if (ia) b else a)
+        return Firmenname.wordTokens(a).size != Firmenname.wordTokens(b).size || AUSLAENDISCHE_FORM.containsMatchIn(if (ia) b else a)
     }
 
     private val AUSLAENDISCHE_FORM = Regex("(?i)[,\\s](ab|asa|a/s|oyj|plc|ag|n\\.?v\\.?|s\\.?p\\.?a\\.?|gmbh|kgaa)\\.?(?:\\s*\\(publ\\))?\\s*$")
 
-    fun kursGleich(a: Double, b: Double): Boolean =
+    fun isSamePrice(a: Double, b: Double): Boolean =
         a > 0 && b > 0 && (abs(a / b - 1) <= ABWEICHUNG || abs(a - b) <= CENT)
 
     // Groups of identical stocks among treffer (ticker and name). euro: price of a ticker in euros, null if
     // unknown; listings without a price go into no group. At least two tickers per group.
-    fun gruppen(treffer: List<Pair<String, String>>, euro: (String) -> Double?): List<Set<String>> {
+    fun groupsOf(treffer: List<Pair<String, String>>, euro: (String) -> Double?): List<Set<String>> {
         val l = treffer.distinctBy { it.first }
             .mapNotNull { (k, n) -> euro(k)?.takeIf { it.isFinite() && it > 0 }?.let { Triple(k, n, it) } }
         val wurzel = IntArray(l.size) { it }
-        fun finde(i: Int): Int { var r = i; while (wurzel[r] != r) r = wurzel[r]; return r }
+        fun findMatch(i: Int): Int { var r = i; while (wurzel[r] != r) r = wurzel[r]; return r }
         for (i in l.indices) for (j in i + 1 until l.size) {
-            if (namenGleich(l[i].second, l[j].second) && kursGleich(l[i].third, l[j].third)) wurzel[finde(j)] = finde(i)
+            if (namesMatch(l[i].second, l[j].second) && isSamePrice(l[i].third, l[j].third)) wurzel[findMatch(j)] = findMatch(i)
         }
-        return l.indices.groupBy { finde(it) }.values.filter { it.size >= 2 }.map { g -> g.map { l[it].first }.toSet() }
+        return l.indices.groupBy { findMatch(it) }.values.filter { it.size >= 2 }.map { g -> g.map { l[it].first }.toSet() }
     }
 
     private val stand = MutableStateFlow<Map<String, Set<String>>>(emptyMap())
@@ -86,7 +86,7 @@ object Gleichwerte {
     @Volatile var ablage: ((Set<String>) -> Unit)? = null
 
     // Remember the listings gruppe as the same stock; merken = store on the device.
-    fun verbinden(gruppe: Set<String>, merken: Boolean = true) {
+    fun connectStream(gruppe: Set<String>, merken: Boolean = true) {
         if (gruppe.size < 2) return
         var neu: Set<String>? = null
         stand.update { m ->
@@ -99,5 +99,5 @@ object Gleichwerte {
     }
 
     // For tests.
-    internal fun leeren() { stand.value = emptyMap() }
+    internal fun clearAll() { stand.value = emptyMap() }
 }

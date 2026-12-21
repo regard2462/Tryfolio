@@ -19,16 +19,16 @@ object MiniVerlauf {
     // Distance from which a gap between two prices separates a new trading day
     private const val TAGESLUECKE_MS = 8L * 3_600_000L
 
-    fun aufbereiten(serie: Series, vortagSchluss: Double): Daten? {
+    fun prepareSparkline(serie: Series, vortagSchluss: Double): Daten? {
         val alle = serie.candles.filter { it.close.isFinite() && it.close > 0 }
         if (alle.size < 2) return null
-        val tag = letzterTag(alle)
+        val tag = lastDayOfMonthIndex(alle)
         if (tag.size < 2) return null
         val benutztFenster = serie.fensterPasst && serie.dayEnd > serie.dayStart && tag.first().t >= serie.dayStart && tag.last().t <= serie.dayEnd
         val x0 = if (benutztFenster) serie.dayStart else tag.first().t
         val x1 = if (benutztFenster) serie.dayEnd else tag.last().t
         if (x1 <= x0) return null
-        val duenn = abtasten(tag)
+        val duenn = downsample(tag)
         val kurse = duenn.map { it.close }
         val lo = kurse.min()
         val hi = kurse.max()
@@ -51,7 +51,7 @@ object MiniVerlauf {
     }
 
     // The candles of the last trading day: backwards up to the first large gap
-    internal fun letzterTag(kerzen: List<Candle>): List<Candle> {
+    internal fun lastDayOfMonthIndex(kerzen: List<Candle>): List<Candle> {
         var start = kerzen.size - 1
         while (start > 0 && kerzen[start].t - kerzen[start - 1].t < TAGESLUECKE_MS) start--
         return kerzen.subList(start, kerzen.size)
@@ -59,7 +59,7 @@ object MiniVerlauf {
 
     // At most MAX_PUNKTE points: groups of consecutive candles are averaged (time and price), then a mean of
     // three neighbors smooths the line slightly. First and last point stay the real prices, so that start and end point are correct.
-    internal fun abtasten(k: List<Candle>): List<Candle> {
+    internal fun downsample(k: List<Candle>): List<Candle> {
         val gruppiert = if (k.size <= MAX_PUNKTE) k else List(MAX_PUNKTE) { i ->
             val von = (i.toLong() * k.size / MAX_PUNKTE).toInt()
             val bis = ((i + 1).toLong() * k.size / MAX_PUNKTE).toInt().coerceAtLeast(von + 1)

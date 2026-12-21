@@ -22,26 +22,26 @@ import java.time.temporal.TemporalAdjusters
 object WeitereQuellen {
 
     private fun JsonObject.text(k: String): String? = (this[k] as? JsonPrimitive)?.contentOrNull
-    private fun JsonObject.zahl(k: String): Long? = (this[k] as? JsonPrimitive)?.contentOrNull?.toLongOrNull()
+    private fun JsonObject.numberFrom(k: String): Long? = (this[k] as? JsonPrimitive)?.contentOrNull?.toLongOrNull()
 
     // Text of an HTML page without scripts, styles and tags, whitespace collapsed.
-    fun htmlText(html: String): String =
+    fun textFromHtml(html: String): String =
         html.replace(Regex("(?is)<(script|style)[^>]*>.*?</\\1>"), " ").replace(Regex("<[^>]+>"), " ")
-            .let { app.tryfolio.market.InsiderQuellen.entitaeten(it) }
+            .let { app.tryfolio.market.InsiderQuellen.entitiesOf(it) }
             .replace(' ', ' ').replace(Regex("\\s+"), " ").trim()
 
-    private fun ganzzahl(s: String): Long? = s.replace(",", "").trim().toLongOrNull()
+    private fun readInteger(s: String): Long? = s.replace(",", "").trim().toLongOrNull()
 
     // ------------------------------------------------------------ CBOE put/call
 
     // Daily statistics of the CBOE options exchange as JSON. The terms allow loading a copy for personal, non-
     // commercial use, but not collecting it in a data set: therefore only the last day and
     // only in memory.
-    fun cboeAdresse(tag: LocalDate) = "https://cdn.cboe.com/data/us/options/market_statistics/daily/${tag}_daily_options"
+    fun cboeUrl(tag: LocalDate) = "https://cdn.cboe.com/data/us/options/market_statistics/daily/${tag}_daily_options"
     const val CBOE_SEITE = "https://www.cboe.com/us/options/market_statistics/daily/"
 
     // Easter Sunday by the Gregorian Easter formula (Meeus/Jones/Butcher).
-    fun ostern(jahr: Int): LocalDate {
+    fun easterSunday(jahr: Int): LocalDate {
         val a = jahr % 19
         val b = jahr / 100
         val c = jahr % 100
@@ -61,10 +61,10 @@ object WeitereQuellen {
 
     // Holidays of the US exchanges: on a Saturday, the Friday before is off, on a Sunday the Monday after (New Year on a Saturday
     // gets no substitute day).
-    fun usFeiertag(d: LocalDate): Boolean {
+    fun usHoliday(d: LocalDate): Boolean {
         val j = d.year
-        fun nter(monat: Month, n: Int, tag: DayOfWeek) = LocalDate.of(j, monat, 1).with(TemporalAdjusters.dayOfWeekInMonth(n, tag))
-        fun fest(m: Month, t: Int, ersatzFreitag: Boolean = true): LocalDate {
+        fun nthOf(monat: Month, n: Int, tag: DayOfWeek) = LocalDate.of(j, monat, 1).with(TemporalAdjusters.dayOfWeekInMonth(n, tag))
+        fun asFixed(m: Month, t: Int, ersatzFreitag: Boolean = true): LocalDate {
             val x = LocalDate.of(j, m, t)
             return when (x.dayOfWeek) {
                 DayOfWeek.SATURDAY -> if (ersatzFreitag) x.minusDays(1) else x
@@ -73,34 +73,34 @@ object WeitereQuellen {
             }
         }
         val tage = buildList {
-            add(fest(Month.JANUARY, 1, ersatzFreitag = false))
-            add(nter(Month.JANUARY, 3, DayOfWeek.MONDAY))
-            add(nter(Month.FEBRUARY, 3, DayOfWeek.MONDAY))
-            add(ostern(j).minusDays(2))
+            add(asFixed(Month.JANUARY, 1, ersatzFreitag = false))
+            add(nthOf(Month.JANUARY, 3, DayOfWeek.MONDAY))
+            add(nthOf(Month.FEBRUARY, 3, DayOfWeek.MONDAY))
+            add(easterSunday(j).minusDays(2))
             add(LocalDate.of(j, Month.MAY, 31).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)))
-            if (j >= 2022) add(fest(Month.JUNE, 19))
-            add(fest(Month.JULY, 4))
-            add(nter(Month.SEPTEMBER, 1, DayOfWeek.MONDAY))
-            add(nter(Month.NOVEMBER, 4, DayOfWeek.THURSDAY))
-            add(fest(Month.DECEMBER, 25))
+            if (j >= 2022) add(asFixed(Month.JUNE, 19))
+            add(asFixed(Month.JULY, 4))
+            add(nthOf(Month.SEPTEMBER, 1, DayOfWeek.MONDAY))
+            add(nthOf(Month.NOVEMBER, 4, DayOfWeek.THURSDAY))
+            add(asFixed(Month.DECEMBER, 25))
         }
         return d in tage
     }
 
-    fun usHandelstag(d: LocalDate) = d.dayOfWeek != DayOfWeek.SATURDAY && d.dayOfWeek != DayOfWeek.SUNDAY && !usFeiertag(d)
+    fun isUsTradingDay(d: LocalDate) = d.dayOfWeek != DayOfWeek.SATURDAY && d.dayOfWeek != DayOfWeek.SUNDAY && !usHoliday(d)
 
     // Day whose statistics are certainly available: the last trading day before today, from 22:00 New York time today as well.
     // This way the app requests no day without a file (the CBOE then answers with 403).
-    fun cboeTag(jetztNewYork: LocalDateTime): LocalDate {
+    fun cboeDay(jetztNewYork: LocalDateTime): LocalDate {
         var d = if (jetztNewYork.hour >= 22) jetztNewYork.toLocalDate() else jetztNewYork.toLocalDate().minusDays(1)
-        while (!usHandelstag(d)) d = d.minusDays(1)
+        while (!isUsTradingDay(d)) d = d.minusDays(1)
         return d
     }
 
     // Ratio of traded put to call options: all options, equities only, indices only.
     data class PutCall(val tag: Long, val gesamt: Double?, val aktien: Double?, val index: Double?)
 
-    fun putCallLesen(json: String, tag: LocalDate): PutCall? = runCatching {
+    fun parsePutCall(json: String, tag: LocalDate): PutCall? = runCatching {
         val o = Json.parseToJsonElement(json) as? JsonObject ?: return null
         val werte = (o["ratios"] as? JsonArray).orEmpty().mapNotNull { e ->
             val x = e as? JsonObject ?: return@mapNotNull null
@@ -114,7 +114,7 @@ object WeitereQuellen {
 
     // Classification of the ratio for equity options: 0 carefree (below 0.5: far more calls than puts),
     // 1 usual, 2 cautious (from 0.8: many hedges). Over the years it mostly lay between 0.5 and 0.8.
-    fun putCallLage(aktien: Double): Int = when {
+    fun putCallLevel(aktien: Double): Int = when {
         aktien < 0.5 -> 0
         aktien >= 0.8 -> 2
         else -> 1
@@ -136,11 +136,11 @@ object WeitereQuellen {
 
     // Day of the assessment and value from the page text („Our detailed assessment for Thursday, 22 Oct 2026 The Drewry
     // World Container Index (WCI) ... increased 2% to $4,585 per 40ft container“). Null if the layout differs.
-    fun wciLesen(html: String): Wci? =
-        runCatching { wciRoh(html) }.getOrNull()?.takeIf { it.dollar in 100.0..100_000.0 && kotlin.math.abs(it.woche) < 100 }
+    fun parseWci(html: String): Wci? =
+        runCatching { parseRawWci(html) }.getOrNull()?.takeIf { it.dollar in 100.0..100_000.0 && kotlin.math.abs(it.woche) < 100 }
 
-    private fun wciRoh(html: String): Wci? {
-        val t = htmlText(html)
+    private fun parseRawWci(html: String): Wci? {
+        val t = textFromHtml(html)
         val kopf = Regex("(?i)assessment for \\w+,?\\s+(\\d{1,2})\\s+([A-Za-z]{3,9})\\.?\\s+(\\d{4})").find(t) ?: return null
         val monat = MONATE.indexOf(kopf.groupValues[2].take(3).lowercase()) + 1
         if (monat == 0) return null
@@ -165,7 +165,7 @@ object WeitereQuellen {
 
     // Traffic light by the move from the previous week: under 5 % green, from 5 % yellow, from 15 % red (strong jumps show bottlenecks
     // or collapsing demand).
-    fun wciAmpel(woche: Double): Ampel = when {
+    fun wciLight(woche: Double): Ampel = when {
         kotlin.math.abs(woche) >= 15 -> Ampel.ROT
         kotlin.math.abs(woche) >= 5 -> Ampel.GELB
         else -> Ampel.GRUEN
@@ -181,13 +181,13 @@ object WeitereQuellen {
     // containers and trailers.
     data class Bahnwoche(val ende: Long, val einheiten: Long, val gesamt: Double, val wagen: Double?, val container: Double?)
 
-    private fun prozent(richtung: String, wert: String): Double? = wert.toDoubleOrNull()?.let { if (richtung.equals("down", true)) -it else it }
+    private fun percentOf(richtung: String, wert: String): Double? = wert.toDoubleOrNull()?.let { if (richtung.equals("down", true)) -it else it }
 
     private val MONATSNAMEN = listOf("january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december")
 
     // Latest week from the feed; null if no item matches.
-    fun aarLesen(rss: String): Bahnwoche? = runCatching {
-        Regex("(?s)<item>(.*?)</item>").findAllSparsam(rss).firstNotNullOfOrNull { item ->
+    fun parseAarRail(rss: String): Bahnwoche? = runCatching {
+        Regex("(?s)<item>(.*?)</item>").findAllSparingly(rss).firstNotNullOfOrNull { item ->
             val roh = item.groupValues[1]
             val titel = Regex("(?s)<title>(.*?)</title>").find(roh)?.groupValues?.get(1).orEmpty()
             val ende = Regex("(?i)week ending (\\w+) (\\d{1,2}),? (\\d{4})").find(titel)?.let { m ->
@@ -196,22 +196,22 @@ object WeitereQuellen {
             } ?: return@firstNotNullOfOrNull null
             val inhalt = Regex("(?s)<content:encoded>(.*?)</content:encoded>").find(roh)?.groupValues?.get(1)
                 ?: Regex("(?s)<description>(.*?)</description>").find(roh)?.groupValues?.get(1).orEmpty()
-            val t = htmlText(inhalt.replace("<![CDATA[", "").replace("]]>", ""))
+            val t = textFromHtml(inhalt.replace("<![CDATA[", "").replace("]]>", ""))
             val gesamt = Regex("(?i)total U\\.S\\. weekly rail traffic was ([\\d,]+) carloads and intermodal units,? (up|down) ([\\d.]+) percent").find(t)
                 ?: return@firstNotNullOfOrNull null
             val wagen = Regex("(?i)Total carloads for the week ending [^.]*? were ([\\d,]+) carloads,? (up|down) ([\\d.]+) percent").find(t)
             val container = Regex("(?i)weekly intermodal volume was ([\\d,]+) containers and trailers,? (up|down) ([\\d.]+) percent").find(t)
             Bahnwoche(
-                ende.toEpochDay(), ganzzahl(gesamt.groupValues[1]) ?: return@firstNotNullOfOrNull null,
-                prozent(gesamt.groupValues[2], gesamt.groupValues[3]) ?: return@firstNotNullOfOrNull null,
-                wagen?.let { prozent(it.groupValues[2], it.groupValues[3]) },
-                container?.let { prozent(it.groupValues[2], it.groupValues[3]) },
+                ende.toEpochDay(), readInteger(gesamt.groupValues[1]) ?: return@firstNotNullOfOrNull null,
+                percentOf(gesamt.groupValues[2], gesamt.groupValues[3]) ?: return@firstNotNullOfOrNull null,
+                wagen?.let { percentOf(it.groupValues[2], it.groupValues[3]) },
+                container?.let { percentOf(it.groupValues[2], it.groupValues[3]) },
             )
         }
     }.getOrNull()
 
     // Like the monthly series: from 3 % less than in the same week of the previous year red, less yellow.
-    fun vorjahrAmpel(pct: Double): Ampel = when {
+    fun yearOverYearLight(pct: Double): Ampel = when {
         pct <= -3 -> Ampel.ROT
         pct < 0 -> Ampel.GELB
         else -> Ampel.GRUEN
@@ -238,7 +238,7 @@ object WeitereQuellen {
 
     // Sheet „Monthly Data“: per year a row with the year number, below it regions and „Worldwide“ with January to
     // December in columns 1 to 12 (thousand dollars). Missing months are empty.
-    fun wstsAusBlaettern(blaetter: Map<String, List<List<String>>>): Halbleiter? {
+    fun semiconductorsFromSheets(blaetter: Map<String, List<List<String>>>): Halbleiter? {
         val blatt = blaetter.entries.firstOrNull { it.key.contains("Monthly", true) }?.value ?: blaetter.values.firstOrNull() ?: return null
         val welt = HashMap<Int, List<Double?>>()
         var jahr: Int? = null
@@ -272,22 +272,22 @@ object WeitereQuellen {
     const val JEFS_SEITE = "https://pub.jefs.uscourts.gov/"
 
     // Most recently recorded disclosures with their attachments, only the fields the app needs.
-    fun clErklaerungenAdresse(): String = CL_API + "financial-disclosures/?order_by=-date_created&fields=" +
+    fun courtListenerDisclosuresUrl(): String = CL_API + "financial-disclosures/?order_by=-date_created&fields=" +
         listOf(
             "id", "year", "person", "investments", "investments__description", "investments__transaction_during_reporting_period",
             "investments__transaction_date", "investments__transaction_value_code", "investments__redacted",
         ).joinToString(",")
 
-    fun clPersonAdresse(id: Long) = CL_API + "people/$id/?fields=id,name_first,name_middle,name_last,name_suffix"
+    fun courtListenerPersonUrl(id: Long) = CL_API + "people/$id/?fields=id,name_first,name_middle,name_last,name_suffix"
 
-    fun clPersonId(url: String): Long? = Regex("/people/(\\d+)/?").find(url)?.groupValues?.get(1)?.toLongOrNull()
+    fun courtListenerPersonId(url: String): Long? = Regex("/people/(\\d+)/?").find(url)?.groupValues?.get(1)?.toLongOrNull()
         ?: url.trim().toLongOrNull()
 
     // A reported transaction: person (ID), year of the disclosure, attachment verbatim, type (K purchase, V sale,
     // S other), day (JJJJ-MM-TT or empty) and value code of the range.
     data class RichterGeschaeft(val person: Long, val jahr: Int, val erklaerung: Long, val anlage: String, val art: String, val tag: String, val code: String)
 
-    fun clArt(text: String): String {
+    fun courtListenerKind(text: String): String {
         val t = text.trim().lowercase()
         return when {
             t.startsWith("buy") || t.startsWith("purchase") || t.startsWith("bought") -> "K"
@@ -296,13 +296,13 @@ object WeitereQuellen {
         }
     }
 
-    fun clErklaerungenLesen(json: String): List<RichterGeschaeft> = runCatching {
+    fun parseJudgeDisclosures(json: String): List<RichterGeschaeft> = runCatching {
         val o = Json.parseToJsonElement(json) as? JsonObject ?: return emptyList()
         (o["results"] as? JsonArray).orEmpty().flatMap { e ->
             val d = e as? JsonObject ?: return@flatMap emptyList()
-            val person = clPersonId(d.text("person").orEmpty()) ?: return@flatMap emptyList()
-            val jahr = d.zahl("year")?.toInt() ?: 0
-            val id = d.zahl("id") ?: 0L
+            val person = courtListenerPersonId(d.text("person").orEmpty()) ?: return@flatMap emptyList()
+            val jahr = d.numberFrom("year")?.toInt() ?: 0
+            val id = d.numberFrom("id") ?: 0L
             (d["investments"] as? JsonArray).orEmpty().mapNotNull { a ->
                 val x = a as? JsonObject ?: return@mapNotNull null
                 if (x.text("redacted") == "true") return@mapNotNull null
@@ -311,19 +311,19 @@ object WeitereQuellen {
                 val anlage = x.text("description")?.replace(Regex("\\s+"), " ")?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
                 // At CourtListener the year 1750 stands for an unknown date
                 val tag = x.text("transaction_date")?.takeIf { Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(it) && !it.startsWith("1750") }.orEmpty()
-                RichterGeschaeft(person, jahr, id, anlage, clArt(geschaeft), tag, x.text("transaction_value_code")?.trim().orEmpty())
+                RichterGeschaeft(person, jahr, id, anlage, courtListenerKind(geschaeft), tag, x.text("transaction_value_code")?.trim().orEmpty())
             }
         }
     }.getOrDefault(emptyList())
 
-    fun clNameLesen(json: String): String? = runCatching {
+    fun parseJudgeName(json: String): String? = runCatching {
         val o = Json.parseToJsonElement(json) as? JsonObject ?: return null
         listOf("name_first", "name_middle", "name_last", "name_suffix").mapNotNull { o.text(it)?.trim()?.takeIf { s -> s.isNotEmpty() } }
             .joinToString(" ").takeIf { it.isNotEmpty() }
     }.getOrNull()
 
     // Value range of a code in dollars (from, to; to null: open upwards). Null for an unknown code.
-    fun clSpanne(code: String): Pair<Long, Long?>? = when (code.trim().uppercase()) {
+    fun courtListenerRange(code: String): Pair<Long, Long?>? = when (code.trim().uppercase()) {
         "J" -> 1L to 15_000L
         "K" -> 15_001L to 50_000L
         "L" -> 50_001L to 100_000L
@@ -345,10 +345,10 @@ object WeitereQuellen {
     const val BSKY_ANMELDUNG = "https://bsky.social/xrpc/com.atproto.server.createSession"
     const val BSKY_PASSWOERTER = "https://bsky.app/settings/app-passwords"
 
-    fun appPasswortGueltig(s: String): Boolean = Regex("^[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}$").matches(s.trim())
+    fun isAppPasswordValid(s: String): Boolean = Regex("^[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}$").matches(s.trim())
 
     // Handle („name.bsky.social“, own domain) or DID; without leading @, no e-mail address.
-    fun handleBereinigt(s: String): String? {
+    fun cleanedHandle(s: String): String? {
         val t = s.trim().removePrefix("@").lowercase()
         if (t.isEmpty() || t.contains('@') || t.length > 253) return null
         return t.takeIf {
@@ -360,7 +360,7 @@ object WeitereQuellen {
     // Session: access token, refresh token and the server (PDS) through which the fetches run.
     data class BskySitzung(val zugriff: String, val erneuern: String, val pds: String)
 
-    fun sitzungLesen(json: String): BskySitzung? = runCatching {
+    fun parseBskySession(json: String): BskySitzung? = runCatching {
         val o = Json.parseToJsonElement(json) as? JsonObject ?: return null
         val zugriff = o.text("accessJwt")?.takeIf { it.isNotBlank() } ?: return null
         val pds = ((o["didDoc"] as? JsonObject)?.get("service") as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
@@ -370,14 +370,14 @@ object WeitereQuellen {
         BskySitzung(zugriff, o.text("refreshJwt").orEmpty(), pds)
     }.getOrNull()
 
-    fun suchAdresse(pds: String, begriff: String, seit: Instant, bis: Instant, cursor: String? = null): String =
+    fun searchUrl(pds: String, begriff: String, seit: Instant, bis: Instant, cursor: String? = null): String =
         "$pds/xrpc/app.bsky.feed.searchPosts?q=" + java.net.URLEncoder.encode("\"$begriff\"", "UTF-8") +
             "&sort=latest&limit=100&since=$seit&until=$bis" + (cursor?.let { "&cursor=" + java.net.URLEncoder.encode(it, "UTF-8") } ?: "")
 
     // One page of the search: number of posts and the cursor to the next page.
     data class Suchseite(val beitraege: Int, val cursor: String?)
 
-    fun suchseiteLesen(json: String): Suchseite? = runCatching {
+    fun parseSearchPage(json: String): Suchseite? = runCatching {
         val o = Json.parseToJsonElement(json) as? JsonObject ?: return null
         val posts = o["posts"] as? JsonArray ?: return null
         Suchseite(posts.size, o.text("cursor")?.takeIf { it.isNotBlank() && posts.isNotEmpty() })

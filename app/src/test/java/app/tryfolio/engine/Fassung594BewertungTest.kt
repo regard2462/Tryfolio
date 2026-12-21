@@ -7,15 +7,15 @@ import org.junit.Test
 // Version 5.94: corrections to valuation, balance sheet quality and analysts from the expert review.
 class Fassung594BewertungTest {
 
-    @Test fun veraenderungBeiNegativemVorjahr() {
-        assertEquals(150.0, Bewertungsblick.veraenderung(5.0, -10.0)!!, 1e-9)
-        assertEquals(50.0, Bewertungsblick.veraenderung(-5.0, -10.0)!!, 1e-9)
-        assertEquals(-20.0, Bewertungsblick.veraenderung(8.0, 10.0)!!, 1e-9)
+    @Test fun changeWithNegativePreviousYear() {
+        assertEquals(150.0, Bewertungsblick.changeBetween(5.0, -10.0)!!, 1e-9)
+        assertEquals(50.0, Bewertungsblick.changeBetween(-5.0, -10.0)!!, 1e-9)
+        assertEquals(-20.0, Bewertungsblick.changeBetween(8.0, 10.0)!!, 1e-9)
     }
 
-    @Test fun pegEinsIstNeutral() {
-        assertEquals(50.0, Aktienfinder.pegPunkte(1.0), 1e-9)
-        assertEquals(70.0, Aktienfinder.pegPunkte(0.5), 1e-9)
+    @Test fun pegOneIsNeutral() {
+        assertEquals(50.0, Aktienfinder.pegPoints(1.0), 1e-9)
+        assertEquals(70.0, Aktienfinder.pegPoints(0.5), 1e-9)
     }
 
     private val jahr = Qualitaet.Jahr(
@@ -23,7 +23,7 @@ class Fassung594BewertungTest {
         gewinnruecklagen = 200.0, ebit = 80.0, umsatz = 1500.0,
     )
 
-    @Test fun altmanFuerHerstellerUndAndere() {
+    @Test fun altmanForManufacturersAndOthers() {
         val h = Qualitaet.altman(jahr, 800.0, Qualitaet.Fassung.HERSTELLER)!!
         assertEquals(1.2 * 0.1 + 1.4 * 0.2 + 3.3 * 0.08 + 0.6 * 800 / 600 + 1.5, h.z, 1e-9)
         val a = Qualitaet.altman(jahr, null, Qualitaet.Fassung.ANDERE)!!
@@ -34,21 +34,21 @@ class Fassung594BewertungTest {
         assertNull(Qualitaet.altman(jahr, null, Qualitaet.Fassung.HERSTELLER))
     }
 
-    @Test fun fassungNachBranche() {
-        assertEquals(Qualitaet.Fassung.HERSTELLER, Qualitaet.fassung("Industrials", "Specialty Industrial Machinery"))
-        assertEquals(Qualitaet.Fassung.ANDERE, Qualitaet.fassung("Technology", "Software - Infrastructure"))
-        assertEquals(Qualitaet.Fassung.ANDERE, Qualitaet.fassung("Consumer Cyclical", "Internet Retail"))
-        assertEquals(Qualitaet.Fassung.ANDERE, Qualitaet.fassung("Utilities", "Utilities - Regulated Electric"))
-        assertNull(Qualitaet.fassung("Real Estate", "REIT - Industrial"))
-        assertNull(Qualitaet.fassung("Financial Services", "Banks - Regional"))
-        assertEquals(Qualitaet.Fassung.HERSTELLER, Qualitaet.fassungFinder("MASCHINEN"))
-        assertEquals(Qualitaet.Fassung.ANDERE, Qualitaet.fassungFinder("SOFTWARE"))
-        assertNull(Qualitaet.fassungFinder("IMMOBILIEN"))
+    @Test fun variantByIndustry() {
+        assertEquals(Qualitaet.Fassung.HERSTELLER, Qualitaet.modelVariant("Industrials", "Specialty Industrial Machinery"))
+        assertEquals(Qualitaet.Fassung.ANDERE, Qualitaet.modelVariant("Technology", "Software - Infrastructure"))
+        assertEquals(Qualitaet.Fassung.ANDERE, Qualitaet.modelVariant("Consumer Cyclical", "Internet Retail"))
+        assertEquals(Qualitaet.Fassung.ANDERE, Qualitaet.modelVariant("Utilities", "Utilities - Regulated Electric"))
+        assertNull(Qualitaet.modelVariant("Real Estate", "REIT - Industrial"))
+        assertNull(Qualitaet.modelVariant("Financial Services", "Banks - Regional"))
+        assertEquals(Qualitaet.Fassung.HERSTELLER, Qualitaet.finderVariant("MASCHINEN"))
+        assertEquals(Qualitaet.Fassung.ANDERE, Qualitaet.finderVariant("SOFTWARE"))
+        assertNull(Qualitaet.finderVariant("IMMOBILIEN"))
     }
 
-    @Test fun sellZaehltEinfach() {
-        assertEquals(-1, Analystenbilanz.stufe("Sell"))
-        assertEquals(-2, Analystenbilanz.stufe("Strong Sell"))
-        assertEquals(1, Analystenbilanz.stufe("Buy"))
+    @Test fun sellCountsSingle() {
+        assertEquals(-1, Analystenbilanz.levelOf("Sell"))
+        assertEquals(-2, Analystenbilanz.levelOf("Strong Sell"))
+        assertEquals(1, Analystenbilanz.levelOf("Buy"))
     }
 }

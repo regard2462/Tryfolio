@@ -11,18 +11,18 @@ internal object AnleihenTexte {
     }
 
     // Group name: fixed texts, otherwise the country name of the issuer
-    fun gruppe(deutsch: Boolean, key: String): String =
-        text(deutsch, "gruppe.$key").ifEmpty { app.tryfolio.engine.Anleihen.aussteller(key.removePrefix("BOND_"))?.landName(deutsch).orEmpty() }
+    fun groupFor(deutsch: Boolean, key: String): String =
+        text(deutsch, "gruppe.$key").ifEmpty { app.tryfolio.engine.Anleihen.issuerByCode(key.removePrefix("BOND_"))?.countryNameOf(deutsch).orEmpty() }
 
     // Type below the title: daily curves with their own text, monthly values with country name and currency
-    fun art(deutsch: Boolean, a: app.tryfolio.engine.Anleihen.Aussteller): String =
-        if (a.taeglich || !a.zusatz) text(deutsch, "art." + a.code) else text(deutsch, "art.monat", listOf(a.landName(deutsch), a.waehrung))
+    fun kindFor(deutsch: Boolean, a: app.tryfolio.engine.Anleihen.Aussteller): String =
+        if (a.taeglich || !a.zusatz) text(deutsch, "art." + a.code) else text(deutsch, "art.monat", listOf(a.countryNameOf(deutsch), a.waehrung))
 
     // Source of the curve for the calculation steps
-    fun kurve(deutsch: Boolean, a: app.tryfolio.engine.Anleihen.Aussteller): String =
+    fun curveFor(deutsch: Boolean, a: app.tryfolio.engine.Anleihen.Aussteller): String =
         if (a.taeglich) text(deutsch, "kurve." + a.code) else text(deutsch, "kurve.monat")
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
         "titel" to "Anleihen",

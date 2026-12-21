@@ -14,7 +14,7 @@ object EuInsider {
     val LAENDER = listOf("SE", "FR", "NL", "CH")
 
     // Country whose register probably carries a stock with this ISIN (for loading more before it is known).
-    fun landFuerIsin(isin: String): String? = when (isin.take(2)) {
+    fun countryForIsin(isin: String): String? = when (isin.take(2)) {
         "SE" -> "SE"
         "FR" -> "FR"
         "NL" -> "NL"
@@ -55,20 +55,20 @@ object EuInsider {
         val fk: String = "",
     ) {
         // Name or, for closely associated persons, placeholder with key: for grouping, counting and merging.
-        val person: String get() = Nahestehend.person(p, pk)
+        val person: String get() = Nahestehend.personOf(p, pk)
 
         // Identifier of the decision: the manager and their relatives count as one person. Never for display.
         val fuehrung: String
             get() = when {
                 fk.isNotEmpty() -> fk
-                fuer.isNotBlank() -> Nahestehend.fuehrungsKennung(fuer)
+                fuer.isNotBlank() -> Nahestehend.managerPseudonym(fuer)
                 p.isBlank() -> id
-                Nahestehend.ist(p) -> person
-                else -> Nahestehend.fuehrungsKennung(p)
+                Nahestehend.isWarHeadline(p) -> person
+                else -> Nahestehend.managerPseudonym(p)
             }
 
         // Name for display, for closely associated persons with the issuer of the manager.
-        val anzeigeName: String get() = Nahestehend.anzeige(p, e)
+        val anzeigeName: String get() = Nahestehend.displayOf(p, e)
         val kauf: Boolean get() = art == "K"
         val verkauf: Boolean get() = art == "V"
         val schluessel: String get() = if (id.isNotEmpty()) "$id|$isin|$d|$art|$n" else "$person|$isin|$d|$art"
@@ -98,23 +98,23 @@ object EuInsider {
         // Start of the period still to be backfilled in stages (YYYY-MM-DD); empty if there is nothing left to backfill.
         val nachholVon: String = "",
     ) {
-        fun luecke(): app.tryfolio.engine.Luecke.Spanne? = app.tryfolio.engine.Luecke.Spanne(lueckeVon, lueckeBis).takeIf { !it.leer }
+        fun gapIn(): app.tryfolio.engine.Luecke.Spanne? = app.tryfolio.engine.Luecke.Spanne(lueckeVon, lueckeBis).takeIf { !it.leer }
     }
 
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
 
     // States without the flag "namen" or with an older stage carry names of closely associated persons or their identifier without
     // salt: convert once on reading (Sweden, France, Netherlands). Written states carry the flag.
-    fun lesen(text: String): Datei? = runCatching {
+    fun readFrom(text: String): Datei? = runCatching {
         val d = json.decodeFromString(Datei.serializer(), text)
-        if (Nahestehend.gekennzeichnet(text)) d else d.copy(geschaefte = d.geschaefte.map { Nahestehend.euAelter(d.land, it) })
+        if (Nahestehend.isFlaggedRelated(text)) d else d.copy(geschaefte = d.geschaefte.map { Nahestehend.anonymizeOldEu(d.land, it) })
     }.getOrNull()
 
-    fun schreiben(d: Datei): String = Nahestehend.kennzeichnen(json.encodeToString(Datei.serializer(), d))
+    fun writeOut(d: Datei): String = Nahestehend.markAnonymized(json.encodeToString(Datei.serializer(), d))
 
     // ------------------------------------------------------------ Sweden: export of the FI
 
-    fun exportAdresse(von: String, bis: String): String =
+    fun exportUrl(von: String, bis: String): String =
         "https://marknadssok.fi.se/Publiceringsklient/sv-SE/Search/Search?SearchFunctionType=Insyn&Publiceringsdatum.From=$von" +
             "&Publiceringsdatum.To=$bis&button=export"
 
@@ -126,7 +126,7 @@ object EuInsider {
         else -> String(roh, Charsets.UTF_8)
     }
 
-    fun rolleSchweden(befattning: String, naerstaende: String): String {
+    fun swedishRole(befattning: String, naerstaende: String): String {
         if (naerstaende.trim().equals("ja", true)) return "N"
         val b = befattning.lowercase().replace('\u00A0', ' ')
         return when {
@@ -136,10 +136,10 @@ object EuInsider {
         }
     }
 
-    private fun zahl(s: String): Double? = s.replace('\u00A0', ' ').replace(" ", "").replace(",", ".").toDoubleOrNull()
+    private fun numberFrom(s: String): Double? = s.replace('\u00A0', ' ').replace(" ", "").replace(",", ".").toDoubleOrNull()
 
     // Current filings of the export, combined per person, ISIN, day and type.
-    fun schwedenLesen(text: String): List<Geschaeft> {
+    fun parseSwedishTrades(text: String): List<Geschaeft> {
         val zeilen = app.tryfolio.engine.TradeRepublicImport.csv(text.trimStart('\uFEFF'), ';')
         val kopf = zeilen.firstOrNull()?.map { it.trim() } ?: return emptyList()
         fun idx(name: String) = kopf.indexOf(name)
@@ -153,15 +153,15 @@ object EuInsider {
             fun f(i: Int) = z.getOrNull(i)?.trim().orEmpty()
             if (f(iStatus) != "Aktuell") continue
             val isin = f(iIsin)
-            val n = zahl(f(iVol)) ?: continue
+            val n = numberFrom(f(iVol)) ?: continue
             if (isin.isBlank() || n <= 0) continue
-            val p = zahl(f(iPris)) ?: 0.0
+            val p = numberFrom(f(iPris)) ?: 0.0
             val art = when (f(iArt).lowercase()) { "förvärv" -> "K"; "avyttring" -> "V"; else -> "S" }
             val meldet = f(iMeldet)
             val person = f(iPerson)
             val g = Nahestehend.eu("SE", Geschaeft(
                 e = f(iEmittent), isin = isin, p = meldet, fuer = person.takeIf { it.isNotBlank() && it != meldet }.orEmpty(),
-                r = rolleSchweden(f(iBef), f(iNah)), t = f(iBef).replace('\u00A0', ' '), i = f(iTyp), art = art,
+                r = swedishRole(f(iBef), f(iNah)), t = f(iBef).replace('\u00A0', ' '), i = f(iTyp), art = art,
                 d = f(iTag).take(10), v = f(iPubl).take(10), n = n, wert = n * p, w = f(iWaehrung), o = f(iOrt),
             ))
             val alt = aus[g.schluessel]
@@ -172,7 +172,7 @@ object EuInsider {
 
     // ------------------------------------------------------------ Evaluation
 
-    fun vereinen(alt: List<Geschaeft>, neu: List<Geschaeft>, abTag: String): List<Geschaeft> {
+    fun mergeTrades(alt: List<Geschaeft>, neu: List<Geschaeft>, abTag: String): List<Geschaeft> {
         val m = LinkedHashMap<String, Geschaeft>()
         (alt + neu).forEach { m[it.schluessel] = it }
         // Typos in the year (for instance 2926) are dropped
@@ -188,12 +188,12 @@ object EuInsider {
     // Currencies of the countries since 5.91 (Sri Lanka, Oman, Egypt, Nigeria, Kuwait, Qatar).
     private val KURS_WELT = mapOf("LKR" to 0.0029, "OMR" to 2.25, "EGP" to 0.018, "NGN" to 0.00056, "KWD" to 2.8, "QAR" to 0.24)
 
-    fun inEuro(betrag: Double, waehrung: String): Double = betrag * (KURS[waehrung.uppercase()] ?: KURS_WELT[waehrung.uppercase()] ?: 1.0)
+    fun amountInEuro(betrag: Double, waehrung: String): Double = betrag * (KURS[waehrung.uppercase()] ?: KURS_WELT[waehrung.uppercase()] ?: 1.0)
 
     fun trend(liste: List<Geschaeft>, abTag: String): InsiderTrend.Ergebnis? =
-        InsiderTrend.auswerten(
+        InsiderTrend.evaluate(
             // Tiny amounts (monthly employee plans, fractions) do not count as a decision of a person
-            liste.filter { (it.kauf || it.verkauf) && it.i.equals("Aktie", true) && it.wert > 0 && it.n >= 10 && inEuro(it.wert, it.w) >= 2_000 }
+            liste.filter { (it.kauf || it.verkauf) && it.i.equals("Aktie", true) && it.wert > 0 && it.n >= 10 && amountInEuro(it.wert, it.w) >= 2_000 }
                 .map { InsiderTrend.Geschaeft(it.fuehrung, it.rolle, it.kauf, it.wert, it.d) },
             abTag,
         )

@@ -17,9 +17,9 @@ internal object Fassung090RestTexte {
     // parliament there show only one side or the state before the war.
     val GETEILT: Set<String> = setOf("YEM", "LBY", "SDN", "MMR")
 
-    fun geteiltNotiz(a3: String): String? = if (a3 in GETEILT) t("geteilt.$a3").ifEmpty { null } else null
+    fun sharedNote(a3: String): String? = if (a3 in GETEILT) t("geteilt.$a3").ifEmpty { null } else null
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
         "lb.langsam" to "Die Weltbank antwortet langsam. {0} von {1} Werten laden noch, die übrigen stehen schon da.",

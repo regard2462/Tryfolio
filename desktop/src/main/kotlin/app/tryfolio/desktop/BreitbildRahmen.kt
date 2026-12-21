@@ -38,7 +38,7 @@ import app.tryfolio.ui.AKTIENFINDER_ROUTE
 import app.tryfolio.ui.MAERKTE_ROUTE
 import app.tryfolio.ui.PROFIL_ERWEITERT
 import app.tryfolio.ui.BreitAnspruch
-import app.tryfolio.ui.DepotWechslerDialog
+import app.tryfolio.ui.PortfolioSwitcherDialog
 import app.tryfolio.ui.LocalBreitAnspruch
 import app.tryfolio.ui.LocalFensterBreite
 import app.tryfolio.ui.LocalSeitenleiste
@@ -53,7 +53,7 @@ import app.tryfolio.ui.LocalSeitenleiste
 private val SEITENLEISTE_BREITE = 220.dp
 
 @Composable
-internal fun DesktopBreitbildRahmen(
+internal fun DesktopWidescreenFrame(
     state: AppState,
     onSucheOeffnen: () -> Unit,
     inhalt: @Composable () -> Unit,
@@ -69,7 +69,7 @@ internal fun DesktopBreitbildRahmen(
 
         Row(Modifier.fillMaxSize()) {
             if (breit) {
-                Seitenleiste(
+                Sidebar(
                     state = state,
                     aktivesDepot = verzeichnis.eintraege.firstOrNull { it.id == verzeichnis.aktiv }?.name
                         ?: Ausbau085Texte.t("depot.haupt"),
@@ -95,13 +95,13 @@ internal fun DesktopBreitbildRahmen(
         }
 
         if (breit && depotsOffen) {
-            DepotWechslerDialog(state) { depotsOffen = false }
+            PortfolioSwitcherDialog(state) { depotsOffen = false }
         }
     }
 }
 
 @Composable
-private fun Seitenleiste(
+private fun Sidebar(
     state: AppState,
     aktivesDepot: String,
     onSucheOeffnen: () -> Unit,
@@ -128,7 +128,7 @@ private fun Seitenleiste(
                 .padding(horizontal = 12.dp, vertical = 9.dp),
         ) {
             Text(
-                Kuerzel.anzeigen(Os.aktuell, Ausbau085Texte.t("desktop.sucheKurz")),
+                Kuerzel.shortcutLabel(Os.aktuell, Ausbau085Texte.t("desktop.sucheKurz")),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -178,7 +178,7 @@ private fun Seitenleiste(
                 Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(8.dp))
-                    .clickable { state.springeDirekt(route) }
+                    .clickable { state.jumpToRoute(route) }
                     .padding(horizontal = 10.dp, vertical = 9.dp),
             ) {
                 Text(label, style = MaterialTheme.typography.bodyMedium)

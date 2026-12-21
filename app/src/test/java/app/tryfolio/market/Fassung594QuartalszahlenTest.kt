@@ -18,8 +18,8 @@ class Fassung594QuartalszahlenTest {
     """.trimIndent()
 
     @Test
-    fun finnhubLesen() {
-        val l = Quartalszahlen.finnhubLesen(finnhub)!!
+    fun parseFinnhubIpos() {
+        val l = Quartalszahlen.parseFinnhubIpos(finnhub)!!
         assertEquals(3, l.size)
         val a = l[0]
         assertEquals("AAA", a.symbol)
@@ -37,18 +37,18 @@ class Fassung594QuartalszahlenTest {
         assertEquals(Quartalszahlen.Zeit.OFFEN, c.zeit)
         assertEquals(1.89, c.eps!!, 1e-9)
         // Empty period is an empty list, error message or broken response null
-        assertEquals(emptyList<Quartalszahlen.Termin>(), Quartalszahlen.finnhubLesen("""{"earningsCalendar":[]}"""))
-        assertNull(Quartalszahlen.finnhubLesen("""{"error":"Invalid API key"}"""))
-        assertNull(Quartalszahlen.finnhubLesen("<html>"))
+        assertEquals(emptyList<Quartalszahlen.Termin>(), Quartalszahlen.parseFinnhubIpos("""{"earningsCalendar":[]}"""))
+        assertNull(Quartalszahlen.parseFinnhubIpos("""{"error":"Invalid API key"}"""))
+        assertNull(Quartalszahlen.parseFinnhubIpos("<html>"))
     }
 
     @Test
-    fun alphaLesen() {
+    fun parseAlphaCalendar() {
         val csv = "symbol,name,reportDate,fiscalDateEnding,estimate,currency,timeOfTheDay\r\n" +
             "AAA,Alpha Devices Inc,2026-11-03,2026-09-30,1.68,USD,post-market\r\n" +
             "NOVO,\"Novo Nordisk, A/S\",2026-11-05,2026-09-30,4.1,DKK,pre-market\r\n" +
             "ZZZ,Zeta Corp,2026-11-06,2026-09-30,,USD,\r\n"
-        val l = Quartalszahlen.alphaLesen(csv)!!
+        val l = Quartalszahlen.parseAlphaCalendar(csv)!!
         assertEquals(3, l.size)
         assertEquals("Alpha Devices", l[0].name)
         assertEquals(Quartalszahlen.Zeit.NACH, l[0].zeit)
@@ -58,25 +58,25 @@ class Fassung594QuartalszahlenTest {
         assertEquals(Quartalszahlen.Zeit.VOR, l[1].zeit)
         assertNull(l[1].epsErwartet)
         assertEquals(Quartalszahlen.Zeit.OFFEN, l[2].zeit)
-        assertNull(Quartalszahlen.alphaLesen("""{"Information":"limit"}"""))
-        assertEquals(Quartalszahlen.FINNHUB, Quartalszahlen.anbieter("x", "y"))
-        assertEquals(Quartalszahlen.ALPHAVANTAGE, Quartalszahlen.anbieter(" ", "y"))
-        assertNull(Quartalszahlen.anbieter("", ""))
+        assertNull(Quartalszahlen.parseAlphaCalendar("""{"Information":"limit"}"""))
+        assertEquals(Quartalszahlen.FINNHUB, Quartalszahlen.fundProvider("x", "y"))
+        assertEquals(Quartalszahlen.ALPHAVANTAGE, Quartalszahlen.fundProvider(" ", "y"))
+        assertNull(Quartalszahlen.fundProvider("", ""))
     }
 
     @Test
-    fun woche() {
+    fun weekOf() {
         // Monday 2.11.2026: this week 2. to 6.11.
-        assertEquals(LocalDate.of(2026, 11, 2), Quartalszahlen.woche(LocalDate.of(2026, 11, 4), 0).first())
-        assertEquals(LocalDate.of(2026, 11, 6), Quartalszahlen.woche(LocalDate.of(2026, 11, 4), 0).last())
+        assertEquals(LocalDate.of(2026, 11, 2), Quartalszahlen.weekOf(LocalDate.of(2026, 11, 4), 0).first())
+        assertEquals(LocalDate.of(2026, 11, 6), Quartalszahlen.weekOf(LocalDate.of(2026, 11, 4), 0).last())
         // On the weekend the coming week counts
-        assertEquals(LocalDate.of(2026, 11, 9), Quartalszahlen.woche(LocalDate.of(2026, 11, 7), 0).first())
-        assertEquals(LocalDate.of(2026, 11, 9), Quartalszahlen.woche(LocalDate.of(2026, 11, 8), 0).first())
-        assertEquals(LocalDate.of(2026, 10, 26), Quartalszahlen.woche(LocalDate.of(2026, 11, 2), -1).first())
+        assertEquals(LocalDate.of(2026, 11, 9), Quartalszahlen.weekOf(LocalDate.of(2026, 11, 7), 0).first())
+        assertEquals(LocalDate.of(2026, 11, 9), Quartalszahlen.weekOf(LocalDate.of(2026, 11, 8), 0).first())
+        assertEquals(LocalDate.of(2026, 10, 26), Quartalszahlen.weekOf(LocalDate.of(2026, 11, 2), -1).first())
     }
 
     @Test
-    fun namenUndZeit() {
+    fun namesAndTime() {
         assertEquals("Novo Nordisk", Quartalszahlen.name("Novo Nordisk A/S"))
         assertEquals("Taiwan Semiconductor Manufacturing", Quartalszahlen.name("Taiwan Semiconductor Manufacturing Company Ltd."))
         assertEquals("Booking Holdings", Quartalszahlen.name("Booking Holdings Inc."))
@@ -86,21 +86,21 @@ class Fassung594QuartalszahlenTest {
         assertEquals("Eli Lilly and Company", Quartalszahlen.name("Eli Lilly and Company"))
         // Time against the session of the home venue: USA 9:30 to 16:00, Tokyo 9:00 to 15:30
         fun z(symbol: String, h: Int, m: Int): Quartalszahlen.Zeit {
-            val p = Quartalszahlen.platz(symbol)!!
-            return Quartalszahlen.zeitAus(java.time.LocalTime.of(h, m), p.oeffnet, p.schliesst)
+            val p = Quartalszahlen.placeFor(symbol)!!
+            return Quartalszahlen.releaseTimeFrom(java.time.LocalTime.of(h, m), p.oeffnet, p.schliesst)
         }
         assertEquals(Quartalszahlen.Zeit.NACH, z("AAPL", 16, 5))
         assertEquals(Quartalszahlen.Zeit.VOR, z("AAPL", 7, 0))
         assertEquals(Quartalszahlen.Zeit.NACH, z("7203.T", 15, 30))
         assertEquals(Quartalszahlen.Zeit.HANDEL, z("SAP.DE", 12, 0))
         assertEquals(Quartalszahlen.Zeit.OFFEN, z("SAP.DE", 0, 0))
-        assertEquals(null, Quartalszahlen.platz("ABC.XYZ"))
+        assertEquals(null, Quartalszahlen.placeFor("ABC.XYZ"))
     }
 
     @Test
-    fun gattungen() {
+    fun shareClasses() {
         fun t(s: String, name: String, wert: Double?, n: Int? = null) = Quartalszahlen.Termin(s, name, 1L, Quartalszahlen.Zeit.VOR, wert = wert, schaetzungen = n)
-        val l = Quartalszahlen.ohneDoppelteGattungen(listOf(
+        val l = Quartalszahlen.dedupeShareClasses(listOf(
             t("FOXA", "Fox", 21.16e9, 9), t("FOX", "Fox", 21.16e9, 4),
             // same name, different market capitalization: two companies
             t("ABC", "Acme", 5e9), t("ABD", "Acme", 9e9),
@@ -108,20 +108,20 @@ class Fassung594QuartalszahlenTest {
         ))
         assertEquals(listOf("FOXA", "ABC", "ABD", "X1", "X2"), l.map { it.symbol })
         // The share class from the portfolio beats the one with more estimates
-        val mein = Quartalszahlen.ohneDoppelteGattungen(listOf(t("FOXA", "Fox", 21.16e9, 9), t("FOX", "Fox", 21.16e9, 4).copy(eigen = true)))
+        val mein = Quartalszahlen.dedupeShareClasses(listOf(t("FOXA", "Fox", 21.16e9, 9), t("FOX", "Fox", 21.16e9, 4).copy(eigen = true)))
         assertEquals(listOf("FOX"), mein.map { it.symbol })
-        assertEquals("Fox", Quartalszahlen.ohneGattung("Fox (B)"))
-        assertEquals("Alphabet", Quartalszahlen.ohneGattung("Alphabet (Class A)"))
+        assertEquals("Fox", Quartalszahlen.stripShareClass("Fox (B)"))
+        assertEquals("Alphabet", Quartalszahlen.stripShareClass("Alphabet (Class A)"))
     }
 
     @Test
-    fun bekannte() {
+    fun mergeKnownDates() {
         fun t(s: String, wert: Double, eigen: Boolean = false) = Quartalszahlen.Termin(s, s, 1L, Quartalszahlen.Zeit.NACH, wert = wert, eigen = eigen)
         val viele = (1..12).map { t("G$it", it * 20e9) } + t("KLEIN", 1e9) + t("MEIN", 5e8, eigen = true)
         // Finnhub: without market capitalization the expected quarterly revenue decides
         val u = { s: String, umsatz: Double -> Quartalszahlen.Termin(s, s, 1L, Quartalszahlen.Zeit.VOR, umsatz = umsatz) }
-        assertEquals(listOf("U2"), Quartalszahlen.bekannte(listOf(u("U1", 4e8), u("U2", 3e9))).map { it.symbol })
-        val b = Quartalszahlen.bekannte(viele)
+        assertEquals(listOf("U2"), Quartalszahlen.mergeKnownDates(listOf(u("U1", 4e8), u("U2", 3e9))).map { it.symbol })
+        val b = Quartalszahlen.mergeKnownDates(viele)
         assertEquals(Quartalszahlen.JE_GRUPPE, b.size)
         assertEquals("MEIN", b.first().symbol)
         assertTrue(b.none { it.symbol == "KLEIN" })

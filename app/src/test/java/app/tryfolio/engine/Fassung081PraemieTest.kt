@@ -21,46 +21,46 @@ class Fassung081PraemieTest {
         handel: Long = jetzt - 3_600, verfall: Long = jetzt + 10 * tag,
     ) = Kontrakt(call, 100.0, verfall, letzter, geld, brief, umsatz, 50, 0.4, handel)
 
-    @Test fun amBriefIstGekauft() {
-        val e = PraemieNachSeite.berechnen(listOf(k(true, 1.1, 200), k(false, 1.1, 100)), jetzt)
+    @Test fun atAskIsBought() {
+        val e = PraemieNachSeite.calculate(listOf(k(true, 1.1, 200), k(false, 1.1, 100)), jetzt)
         assertEquals(200 * 1.1 * 100, e.callsGekauft, 1e-6)
         assertEquals(100 * 1.1 * 100, e.putsGekauft, 1e-6)
         assertEquals(0.0, e.callsVerkauft + e.putsVerkauft + e.unklar, 1e-9)
     }
 
-    @Test fun amGeldIstVerkauft() {
-        val e = PraemieNachSeite.berechnen(listOf(k(true, 1.0, 200), k(false, 1.0, 100)), jetzt)
+    @Test fun atBidIsSold() {
+        val e = PraemieNachSeite.calculate(listOf(k(true, 1.0, 200), k(false, 1.0, 100)), jetzt)
         assertEquals(200 * 1.0 * 100, e.callsVerkauft, 1e-6)
         assertEquals(100 * 1.0 * 100, e.putsVerkauft, 1e-6)
         assertEquals(0.0, e.callsGekauft + e.putsGekauft + e.unklar, 1e-9)
     }
 
-    @Test fun inDerMitteIstUnklar() {
-        val e = PraemieNachSeite.berechnen(listOf(k(true, 1.05, 300)), jetzt)
+    @Test fun inTheMiddleIsUnclear() {
+        val e = PraemieNachSeite.calculate(listOf(k(true, 1.05, 300)), jetzt)
         assertEquals(300 * 1.05 * 100, e.unklar, 1e-6)
         assertEquals(0.0, e.einordenbar, 1e-9)
         assertEquals(0.0, e.anteilEinordenbar!!, 1e-9)
     }
 
-    @Test fun ohneGeldUndBriefIstUnklar() {
-        val e = PraemieNachSeite.berechnen(listOf(k(true, 2.0, 100, geld = 0.0, brief = 0.0), k(false, 2.0, 100, geld = 1.0, brief = 0.0)), jetzt)
+    @Test fun unclearWithoutBidAndAsk() {
+        val e = PraemieNachSeite.calculate(listOf(k(true, 2.0, 100, geld = 0.0, brief = 0.0), k(false, 2.0, 100, geld = 1.0, brief = 0.0)), jetzt)
         assertEquals(2 * 100 * 2.0 * 100, e.unklar, 1e-6)
         assertEquals(0.0, e.einordenbar, 1e-9)
     }
 
-    @Test fun ohneLetztenKursKeinePraemie() {
-        val e = PraemieNachSeite.berechnen(listOf(k(true, 0.0, 500), k(true, 1.1, 100)), jetzt)
+    @Test fun noLastPriceNoPremium() {
+        val e = PraemieNachSeite.calculate(listOf(k(true, 0.0, 500), k(true, 1.1, 100)), jetzt)
         assertEquals(1, e.kontrakte)
         assertEquals(100L, e.umsatz)
         assertEquals(100 * 1.1 * 100, e.gesamt, 1e-6)
     }
 
-    @Test fun summenAnteilUndKeinNetto() {
+    @Test fun sumsShareAndNoNet() {
         val liste = listOf(
             k(true, 1.1, 100), k(true, 1.1, 50), k(false, 1.1, 40),
             k(true, 1.0, 30), k(false, 1.0, 20), k(false, 1.05, 10),
         )
-        val e = PraemieNachSeite.berechnen(liste, jetzt)
+        val e = PraemieNachSeite.calculate(liste, jetzt)
         assertEquals(150 * 1.1 * 100, e.callsGekauft, 1e-6)
         assertEquals(40 * 1.1 * 100, e.putsGekauft, 1e-6)
         assertEquals(30 * 1.0 * 100, e.callsVerkauft, 1e-6)
@@ -75,37 +75,37 @@ class Fassung081PraemieTest {
         assertEquals(150.0 / 190.0, e.anteilCalls!!, 1e-9)
     }
 
-    @Test fun nichtsGekauftGibtKeinenAnteil() {
-        val e = PraemieNachSeite.berechnen(listOf(k(true, 1.0, 100)), jetzt)
+    @Test fun nothingBoughtGivesNoShare() {
+        val e = PraemieNachSeite.calculate(listOf(k(true, 1.0, 100)), jetzt)
         assertNull(e.anteilCalls)
         assertNotNull(e.anteilEinordenbar)
     }
 
-    @Test fun leereKetteOhnePraemie() {
-        val e = PraemieNachSeite.berechnen(emptyList(), jetzt)
+    @Test fun emptyChainWithoutPremium() {
+        val e = PraemieNachSeite.calculate(emptyList(), jetzt)
         assertEquals(0.0, e.gesamt, 1e-9)
         assertNull(e.anteilEinordenbar)
         assertFalse(e.genug)
     }
 
-    @Test fun mindestmengeKontrakteUndPraemie() {
+    @Test fun minimumContractsAndPremium() {
         // 99 contracts at 1.10 dollars: premium 10,890, but below MIN_UMSATZ
-        assertFalse(PraemieNachSeite.berechnen(listOf(k(true, 1.1, 99)), jetzt).genug)
+        assertFalse(PraemieNachSeite.calculate(listOf(k(true, 1.1, 99)), jetzt).genug)
         // 100 contracts at 0.05 dollars: quantity is enough, premium only 500
-        val billig = PraemieNachSeite.berechnen(listOf(k(true, 0.05, 100, geld = 0.04, brief = 0.05)), jetzt)
+        val billig = PraemieNachSeite.calculate(listOf(k(true, 0.05, 100, geld = 0.04, brief = 0.05)), jetzt)
         assertEquals(500.0, billig.gesamt, 1e-6)
         assertFalse(billig.genug)
         // 100 contracts at 1.10 dollars: both met
-        assertTrue(PraemieNachSeite.berechnen(listOf(k(true, 1.1, 100)), jetzt).genug)
+        assertTrue(PraemieNachSeite.calculate(listOf(k(true, 1.1, 100)), jetzt).genug)
         // limit values of the function
-        assertTrue(PraemieNachSeite.genugHandel(Optionsanalyse.MIN_UMSATZ, PraemieNachSeite.MIN_PRAEMIE))
-        assertFalse(PraemieNachSeite.genugHandel(Optionsanalyse.MIN_UMSATZ - 1, PraemieNachSeite.MIN_PRAEMIE))
-        assertFalse(PraemieNachSeite.genugHandel(Optionsanalyse.MIN_UMSATZ, PraemieNachSeite.MIN_PRAEMIE - 1))
+        assertTrue(PraemieNachSeite.hasEnoughTrading(Optionsanalyse.MIN_UMSATZ, PraemieNachSeite.MIN_PRAEMIE))
+        assertFalse(PraemieNachSeite.hasEnoughTrading(Optionsanalyse.MIN_UMSATZ - 1, PraemieNachSeite.MIN_PRAEMIE))
+        assertFalse(PraemieNachSeite.hasEnoughTrading(Optionsanalyse.MIN_UMSATZ, PraemieNachSeite.MIN_PRAEMIE - 1))
     }
 
-    @Test fun standIstDerJuengsteHandelUndAeltereTageZaehlenNicht() {
+    @Test fun asOfIsLatestTradeAndOlderDaysDoNotCount() {
         val neu = jetzt - 600
-        val e = PraemieNachSeite.berechnen(
+        val e = PraemieNachSeite.calculate(
             listOf(
                 k(true, 1.1, 100, handel = neu),
                 k(true, 1.1, 100, handel = neu - 2 * tag),
@@ -118,27 +118,27 @@ class Fassung081PraemieTest {
         assertEquals(200L, e.umsatz)
     }
 
-    @Test fun verfalleneKontrakteZaehlenNicht() {
-        val e = PraemieNachSeite.berechnen(listOf(k(true, 1.1, 100, verfall = jetzt - 2 * tag), k(false, 1.1, 100)), jetzt)
+    @Test fun expiredContractsDoNotCount() {
+        val e = PraemieNachSeite.calculate(listOf(k(true, 1.1, 100, verfall = jetzt - 2 * tag), k(false, 1.1, 100)), jetzt)
         assertEquals(0.0, e.callsGekauft, 1e-9)
         assertEquals(100 * 1.1 * 100, e.putsGekauft, 1e-6)
     }
 
-    @Test fun ohneZeitpunktZaehlenAlle() {
-        val e = PraemieNachSeite.berechnen(listOf(k(true, 1.1, 100, handel = 0), k(false, 1.1, 100, handel = 0)), jetzt)
+    @Test fun withoutTimestampAllCount() {
+        val e = PraemieNachSeite.calculate(listOf(k(true, 1.1, 100, handel = 0), k(false, 1.1, 100, handel = 0)), jetzt)
         assertEquals(0L, e.stand)
         assertEquals(2, e.kontrakte)
     }
 
-    @Test fun dieselbeAuswahlWieDerPutCallUmsatz() {
+    @Test fun sameSelectionAsPutCallVolume() {
         val liste = listOf(k(true, 1.1, 100), k(false, 1.0, 80, handel = jetzt - 5 * tag), k(false, 1.05, 40))
-        val u = Optionsanalyse.umsatz(liste, jetzt)
-        val e = PraemieNachSeite.berechnen(liste, jetzt)
+        val u = Optionsanalyse.revenueOf(liste, jetzt)
+        val e = PraemieNachSeite.calculate(liste, jetzt)
         assertEquals(u.gesamt, e.umsatz)
         assertEquals(u.tag, e.stand)
     }
 
-    @Test fun signaleZaehlenNurGekaufteKontrakte() {
+    @Test fun signalsCountOnlyBoughtContracts() {
         fun a(call: Boolean, seite: Optionsanalyse.Seite, p: Double) = Optionsanalyse.Auffaellig(k(call, 1.1, 1_000), p, 5.0, seite, 3.0)
         val e = Optionsanalyse.Ergebnis(
             null, null, null, null, null, null, null,
@@ -147,15 +147,15 @@ class Fassung081PraemieTest {
                 a(true, Optionsanalyse.Seite.VERKAUF, 500_000.0), a(false, Optionsanalyse.Seite.UNKLAR, 70_000.0),
             ),
         )
-        assertEquals(Signale.Optionen(2, 1, 1, 160_000.0), Signale.optionen(e))
-        assertNull(Signale.optionen(e.copy(auffaellig = e.auffaellig.filter { it.seite != Optionsanalyse.Seite.KAUF })))
+        assertEquals(Signale.Optionen(2, 1, 1, 160_000.0), Signale.optionsOf(e))
+        assertNull(Signale.optionsOf(e.copy(auffaellig = e.auffaellig.filter { it.seite != Optionsanalyse.Seite.KAUF })))
     }
 
-    @Test fun textschluesselGleichUndOhneGedankenstriche() {
-        assertEquals(Praemie081Texte.schluessel(true), Praemie081Texte.schluessel(false))
-        assertTrue(Praemie081Texte.schluessel(true).isNotEmpty())
+    @Test fun textKeysMatchAndHaveNoDashes() {
+        assertEquals(Praemie081Texte.keyOf(true), Praemie081Texte.keyOf(false))
+        assertTrue(Praemie081Texte.keyOf(true).isNotEmpty())
         listOf(true, false).forEach { de ->
-            Praemie081Texte.schluessel(de).forEach { key ->
+            Praemie081Texte.keyOf(de).forEach { key ->
                 val t = Praemie081Texte.text(de, key, "x")
                 assertTrue("$key leer", t.isNotBlank())
                 assertFalse("$key mit Gedankenstrich", t.contains('—') || t.contains('–'))

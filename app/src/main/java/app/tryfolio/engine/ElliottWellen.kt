@@ -13,26 +13,26 @@ object ElliottWellen {
 
     private val MARKEN = listOf("0", "1", "2", "3", "4", "5", "A", "B", "C")
 
-    fun marke(index: Int): String = MARKEN.getOrElse(index) { "" }
+    fun markOf(index: Int): String = MARKEN.getOrElse(index) { "" }
 
     // All points of the drawing in the order they were set.
-    fun punkte(z: Zeichnung): List<ZeichenPunkt> = listOf(ZeichenPunkt(z.t1, z.p1)) + z.punkte
+    fun pointsOf(z: Zeichnung): List<ZeichenPunkt> = listOf(ZeichenPunkt(z.t1, z.p1)) + z.punkte
 
     // At least two points, at most nine, all with time and finite price.
-    fun gueltig(z: Zeichnung): Boolean {
-        val alle = punkte(z)
+    fun validated(z: Zeichnung): Boolean {
+        val alle = pointsOf(z)
         return alle.size in 2..PUNKTE_MAX && alle.all { it.t > 0 && it.p.isFinite() }
     }
 
-    fun bauen(punkte: List<ZeichenPunkt>): Zeichnung =
+    fun buildFrom(punkte: List<ZeichenPunkt>): Zeichnung =
         Zeichnung(ChartZeichnungen.ELLIOTT, punkte.first().t, punkte.first().p, punkte = punkte.drop(1))
 
     // The drawing without its last point, null if fewer than two points would remain.
-    fun ohneLetzten(z: Zeichnung): Zeichnung? = punkte(z).dropLast(1).takeIf { it.size >= 2 }?.let { bauen(it) }
+    fun withoutLastPoint(z: Zeichnung): Zeichnung? = pointsOf(z).dropLast(1).takeIf { it.size >= 2 }?.let { buildFrom(it) }
 
     // Price a tap snaps to: the high or the low of the candle, whichever is closer to the tapped price.
     // For a line (closing prices only) it is the close.
-    fun einrasten(hoch: Double, tief: Double, schluss: Double, tipp: Double, nurSchluss: Boolean): Double =
+    fun snapPrice(hoch: Double, tief: Double, schluss: Double, tipp: Double, nurSchluss: Boolean): Double =
         if (nurSchluss) schluss else if (abs(tipp - hoch) <= abs(tipp - tief)) hoch else tief
 
     // A guide line: wave it applies to, fraction (0,5 = 50 percent) and price.
@@ -44,7 +44,7 @@ object ElliottWellen {
     //  after point 3: retracement of wave 4 with 23.6 and 38.2 percent of wave 3
     //  after point 4: wave 5 with 61.8 and 100 percent of wave 1, from point 4
     // After that and with fewer than two points, none.
-    fun hilfslinien(kurse: List<Double>): List<Hilfslinie> {
+    fun guideLines(kurse: List<Double>): List<Hilfslinie> {
         if (kurse.size < 2 || kurse.any { !it.isFinite() }) return emptyList()
         val w1 = kurse[1] - kurse[0]
         return when (kurse.size) {
@@ -66,7 +66,7 @@ object ElliottWellen {
     //  Wave 4 does not reach into the range of wave 1 (needs point 4)
     //  Wave 3 is not the shortest of waves 1, 3 and 5 (needs point 5)
     // A tie does not count as a violation.
-    fun pruefen(kurse: List<Double>): List<Regel> {
+    fun verify(kurse: List<Double>): List<Regel> {
         if (kurse.size < 3 || kurse.any { !it.isFinite() }) return emptyList()
         val richtung = when { kurse[1] > kurse[0] -> 1.0; kurse[1] < kurse[0] -> -1.0; else -> return emptyList() }
         val k = kurse.map { it * richtung }
@@ -83,9 +83,9 @@ object ElliottWellen {
     }
 
     // Distance of a tap from the drawing (polyline), in pixels.
-    fun abstand(z: Zeichnung, xVon: (Long) -> Float, yVon: (Double) -> Float, px: Float, py: Float): Float {
-        val p = punkte(z).map { xVon(it.t) to yVon(it.p) }
-        if (p.size == 1) return ZeichenGeometrie.abstandStrecke(px, py, p[0].first, p[0].second, p[0].first, p[0].second)
-        return p.zipWithNext().minOf { (a, b) -> ZeichenGeometrie.abstandStrecke(px, py, a.first, a.second, b.first, b.second) }
+    fun gapOf(z: Zeichnung, xVon: (Long) -> Float, yVon: (Double) -> Float, px: Float, py: Float): Float {
+        val p = pointsOf(z).map { xVon(it.t) to yVon(it.p) }
+        if (p.size == 1) return ZeichenGeometrie.distanceToSegment(px, py, p[0].first, p[0].second, p[0].first, p[0].second)
+        return p.zipWithNext().minOf { (a, b) -> ZeichenGeometrie.distanceToSegment(px, py, a.first, a.second, b.first, b.second) }
     }
 }

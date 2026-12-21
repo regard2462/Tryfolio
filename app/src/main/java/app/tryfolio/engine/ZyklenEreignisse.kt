@@ -8,7 +8,7 @@ object ZyklenEreignisse {
 
     // id, date (year, month, day), source (name of the page, address)
     class Ereignis(val id: String, val jahr: Int, val monat: Int, val tag: Int, val quelle: String, val adresse: String) {
-        val monatszahl: Int get() = Zyklen.monat(jahr, monat)
+        val monatszahl: Int get() = Zyklen.monthOf(jahr, monat)
         val sortierung: Int get() = jahr * 10_000 + monat * 100 + tag
     }
 
@@ -51,13 +51,13 @@ object ZyklenEreignisse {
         Ereignis("haag", 2025, 6, 25, "2025 NATO summit", WIKI + "2025_NATO_summit"),
     )
 
-    fun ereignis(id: String): Ereignis? = ALLE.firstOrNull { it.id == id }
+    fun eventOf(id: String): Ereignis? = ALLE.firstOrNull { it.id == id }
 
     // Events of a cycle, the most recent first
-    fun fuer(ids: List<String>): List<Ereignis> = ids.mapNotNull(::ereignis).sortedByDescending { it.sortierung }
+    fun forItem(ids: List<String>): List<Ereignis> = ids.mapNotNull(::eventOf).sortedByDescending { it.sortierung }
 
     // Phase the cycle was in in the month of the event (the run that contains the month), null before that or without a phase.
     // The month of the event counts towards the phase already running there: if a phase starts in this month, it applies.
-    fun phaseZu(laeufe: List<Zyklen.Lauf>, monat: Int): Zyklen.Lauf? =
+    fun phaseAtMonth(laeufe: List<Zyklen.Lauf>, monat: Int): Zyklen.Lauf? =
         laeufe.lastOrNull { it.von <= monat && (it.bis == null || monat < it.bis) }
 }

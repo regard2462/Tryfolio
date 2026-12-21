@@ -21,9 +21,9 @@ object LaenderPraemie {
 
     class Datei(val stand: String, val bezug: String, val reife: Double, val us: Double, val laender: Map<String, Eintrag>)
 
-    fun lesen(text: String): Datei? = runCatching {
+    fun readFrom(text: String): Datei? = runCatching {
         val w = Json.parseToJsonElement(text).jsonObject
-        val stand = (w["stand"] as? JsonPrimitive)?.content?.takeIf { Alter.tag(it) != null } ?: return null
+        val stand = (w["stand"] as? JsonPrimitive)?.content?.takeIf { Alter.dayOf(it) != null } ?: return null
         val bezug = (w["bezug"] as? JsonPrimitive)?.content?.takeIf { Regex("\\d{4}-(0[1-9]|1[0-2])").matches(it) } ?: return null
         val reife = (w["reife"] as? JsonPrimitive)?.doubleOrNull ?: return null
         val us = (w["us"] as? JsonPrimitive)?.doubleOrNull ?: return null
@@ -38,9 +38,9 @@ object LaenderPraemie {
         if (aus.isEmpty()) null else Datei(stand, bezug, reife, us, aus)
     }.getOrNull()
 
-    fun fuer(d: Datei, a3: String): Eintrag? = d.laender[a3]
+    fun forItem(d: Datei, a3: String): Eintrag? = d.laender[a3]
 
     // Year and month of the update from "2026-01"
-    fun bezugJahr(d: Datei): Int = d.bezug.substring(0, 4).toInt()
-    fun bezugMonat(d: Datei): Int = d.bezug.substring(5, 7).toInt()
+    fun referenceYear(d: Datei): Int = d.bezug.substring(0, 4).toInt()
+    fun referenceMonth(d: Datei): Int = d.bezug.substring(5, 7).toInt()
 }

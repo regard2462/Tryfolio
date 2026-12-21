@@ -8,10 +8,10 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.graphics.lerp
-import app.tryfolio.plattform.mausWischen
+import app.tryfolio.plattform.mouseSwipe
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.clickable
-import app.tryfolio.plattform.horizontalScrollMaus
+import app.tryfolio.plattform.horizontalMouseScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -117,15 +117,15 @@ fun DerivativesPage(
     var expiryFrom by rememberSaveable(symbol) { mutableStateOf(0L) }
     var expiryTo by rememberSaveable(symbol) { mutableStateOf(0L) }
     var strikeSheet by remember { mutableStateOf(false) }
-    var maturitySheet by rememberBlattOffen("DerivativesPage:maturitySheet#1")
-    var optionsrechner by rememberBlattOffen("DerivativesPage:optionsrechner#1")
-    var eigenesProdukt by rememberBlattOffen("DerivativesPage:eigenesProdukt#1")
+    var maturitySheet by rememberSheetOpen("DerivativesPage:maturitySheet#1")
+    var optionsrechner by rememberSheetOpen("DerivativesPage:optionsrechner#1")
+    var eigenesProdukt by rememberSheetOpen("DerivativesPage:eigenesProdukt#1")
 
     LaunchedEffect(symbol) { vol = state.volatilityFor(symbol) }
 
     // All products of a tab (before the filters).
     @Composable
-    fun alle(tab: DerivTab): List<Derivative> {
+    fun allOf(tab: DerivTab): List<Derivative> {
         val now = System.currentTimeMillis()
         val liste = remember(symbol, spotNative, spot, tab, long, vol, q?.prevClose) {
             if (spot <= 0 || spotNative <= 0) emptyList() else when (tab) {
@@ -150,13 +150,13 @@ fun DerivativesPage(
 
     val listen = remember { List(DerivTab.entries.size) { LazyListState() } }
     val dismiss = rememberSwipeDownDismiss(onBack)
-    val warrantsAll = alle(DerivTab.WARRANT)
+    val warrantsAll = allOf(DerivTab.WARRANT)
     val strikeAll = remember(warrantsAll) { warrantsAll.map { it.strike } }
     val strikeStep = Derivatives.strikeStep(spotNative)
     // Hit count in the sheets: applies to the combination with the other filters (round 9a, 2003)
-    fun passtOhneStrike(d: Derivative) = app.tryfolio.engine.Runde9a.deltaPasst(measure(d), deltaMin) &&
+    fun matchesIgnoringStrike(d: Derivative) = app.tryfolio.engine.Runde9a.isDeltaRelevant(measure(d), deltaMin) &&
         (expiryFrom <= 0 || d.expiry >= expiryFrom) && (expiryTo <= 0 || d.expiry <= expiryTo + 86_400_000L)
-    fun passtOhneFrist(d: Derivative) = app.tryfolio.engine.Runde9a.deltaPasst(measure(d), deltaMin) &&
+    fun matchesIgnoringMaturity(d: Derivative) = app.tryfolio.engine.Runde9a.isDeltaRelevant(measure(d), deltaMin) &&
         (strikeMin <= 0 || d.strike >= strikeMin - 1e-9) && (strikeMax <= 0 || d.strike <= strikeMax + 1e-9)
     val strikeAktiv = strikeAll.isNotEmpty() && strikeMin > 0 && (strikeMin > strikeAll.min() + 1e-9 || strikeMax < strikeAll.max() - 1e-9)
     val fristAktiv = expiryFrom > 0 || expiryTo > 0
@@ -171,7 +171,7 @@ fun DerivativesPage(
         ScreenHeader(S.derivatives, "$name  ${if (spot > 0) Fmt.price(spot) else "–"}", onBack)
         val pos = (pager.currentPage + pager.currentPageOffsetFraction).coerceIn(0f, DerivTab.entries.size - 1f)
         Row(
-            Modifier.fillMaxWidth().horizontalScrollMaus(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 6.dp),
+            Modifier.fillMaxWidth().horizontalMouseScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             listOf(S.knockOuts, S.warrants, S.factors).forEachIndexed { i, label ->
@@ -180,13 +180,13 @@ fun DerivativesPage(
                     style = MaterialTheme.typography.titleMedium,
                     color = lerp(MaterialTheme.colorScheme.onSurfaceVariant, MaterialTheme.colorScheme.onSurface, (1f - abs(pos - i)).coerceIn(0f, 1f)),
                     maxLines = 1, softWrap = false,
-                    modifier = Modifier.textKnopf { scope.launch { pager.animateScrollToPage(i) } },
+                    modifier = Modifier.textButton { scope.launch { pager.animateScrollToPage(i) } },
                 )
             }
         }
-        HorizontalPager(state = pager, beyondViewportPageCount = 1, modifier = Modifier.fillMaxSize().mausWischen(pager)) { seite ->
+        HorizontalPager(state = pager, beyondViewportPageCount = 1, modifier = Modifier.fillMaxSize().mouseSwipe(pager)) { seite ->
             val tab = DerivTab.entries[seite]
-            val all = if (tab == DerivTab.WARRANT) warrantsAll else alle(tab)
+            val all = if (tab == DerivTab.WARRANT) warrantsAll else allOf(tab)
             val auf = ascending[seite]
             val shown = remember(all, leverage, factor, deltaMin, auf, warrantSort, spot, strikeMin, strikeMax, expiryFrom, expiryTo, custom, long, zweitSpalte, zweitAuf) {
                 val list = all.map { it to measure(it) }
@@ -195,14 +195,14 @@ fun DerivativesPage(
                             DerivTab.KNOCKOUT -> leverage == 0 || m >= leverage - 0.5
                             DerivTab.FACTOR -> factor == 0 || m >= factor - 0.5
                             // Practically worthless warrants (delta below 0,005) do not lead the list
-                            DerivTab.WARRANT -> app.tryfolio.engine.Runde9a.deltaPasst(m, deltaMin) &&
+                            DerivTab.WARRANT -> app.tryfolio.engine.Runde9a.isDeltaRelevant(m, deltaMin) &&
                                 (strikeMin <= 0 || d.strike >= strikeMin - 1e-9) && (strikeMax <= 0 || d.strike <= strikeMax + 1e-9) &&
                                 (expiryFrom <= 0 || d.expiry >= expiryFrom) && (expiryTo <= 0 || d.expiry <= expiryTo + 86_400_000L)
                         }
                     }
                     .let {
                         if (tab == DerivTab.WARRANT) when (warrantSort) {
-                            0 -> app.tryfolio.engine.DerivateListe.nahe(it, spotNative, { d -> d.strike }, { d -> d.expiry })
+                            0 -> app.tryfolio.engine.DerivateListe.closeTo(it, spotNative, { d -> d.strike }, { d -> d.expiry })
                             1 -> it.sortedBy { (_, m) -> m }
                             else -> it.sortedByDescending { (_, m) -> m }
                         } else it.sortedBy { (_, m) -> m }.let { s -> if (auf) s else s.reversed() }
@@ -211,7 +211,7 @@ fun DerivativesPage(
                         val zk = zweitSpalte[seite]
                         if (zk == 0) l else {
                             val jetzt = System.currentTimeMillis()
-                            app.tryfolio.engine.Runde9a.sortiere(
+                            app.tryfolio.engine.Runde9a.sortRows(
                                 l, when (zk) { 1 -> app.tryfolio.engine.Runde9a.Spalte.ZWEIT; 2 -> app.tryfolio.engine.Runde9a.Spalte.SCHWELLE; else -> app.tryfolio.engine.Runde9a.Spalte.PREIS }, zweitAuf[seite],
                                 zweit = { d -> if (d.kind.isKnockout) Pricing.distanceToBarrier(d, spot, fx) else d.expiry.toDouble() },
                                 schwelle = { d -> if (d.kind.isKnockout) d.barrier else d.strike },
@@ -233,7 +233,7 @@ fun DerivativesPage(
                 LazyColumn(Modifier.fillMaxSize(), state = listState) {
                     item {
                         Row(
-                            Modifier.fillMaxWidth().horizontalScrollMaus(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
+                            Modifier.fillMaxWidth().horizontalMouseScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             // Call/long green, put/short red as elsewhere in the app
@@ -250,7 +250,7 @@ fun DerivativesPage(
                         }
                     }
 
-                    if (tab == DerivTab.WARRANT && state.market.optionenMoeglich(symbol)) item { NavRow(S.orKarte) { optionsrechner = true } }
+                    if (tab == DerivTab.WARRANT && state.market.isOptionsCandidate(symbol)) item { NavRow(S.orKarte) { optionsrechner = true } }
 
                     // [0.88] Real product by ISIN from the key information document, in all three tabs
                     item(key = "eigenes-produkt") { NavRow(app.tryfolio.i18n.EigenesHebel0912Texte.t("zeile"), app.tryfolio.i18n.EigenesHebel0912Texte.t("zeile.sub")) { eigenesProdukt = true } }
@@ -265,7 +265,7 @@ fun DerivativesPage(
                         ) {
                             Row(
                                 Modifier
-                                    .textKlick(4.dp) {
+                                    .textClick(4.dp) {
                                         zweitSpalte = zweitSpalte.toMutableList().also { it[seite] = 0 }
                                         if (tab == DerivTab.WARRANT) warrantSort = (warrantSort + 1) % 3
                                         else ascending = ascending.toMutableList().also { it[seite] = !it[seite] }
@@ -273,9 +273,9 @@ fun DerivativesPage(
                                     .padding(horizontal = 4.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(when (tab) { DerivTab.FACTOR -> S.factor; DerivTab.WARRANT -> if (warrantSort == 0 || false) Verstaendnis081Texte.t(if (app.tryfolio.engine.DerivateListe.nurNachAbstand(shown, spotNative, { d -> d.strike })) "dv.nachAbstand" else "dv.amGeld") else S.delta; else -> S.leverage }, style = MaterialTheme.typography.titleSmall)
+                                Text(when (tab) { DerivTab.FACTOR -> S.factor; DerivTab.WARRANT -> if (warrantSort == 0 || false) Verstaendnis081Texte.t(if (app.tryfolio.engine.DerivateListe.isDistanceOnly(shown, spotNative, { d -> d.strike })) "dv.nachAbstand" else "dv.amGeld") else S.delta; else -> S.leverage }, style = MaterialTheme.typography.titleSmall)
                                 Spacer(Modifier.width(6.dp))
-                                if (tab == DerivTab.WARRANT && warrantSort == 0) SortMarke(false, true) else SortArrow(if (tab == DerivTab.WARRANT) warrantSort == 1 else auf)
+                                if (tab == DerivTab.WARRANT && warrantSort == 0) SortIndicator(false, true) else SortArrow(if (tab == DerivTab.WARRANT) warrantSort == 1 else auf)
                             }
                             Spacer(Modifier.weight(1f))
                             Text(
@@ -287,10 +287,10 @@ fun DerivativesPage(
                     }
 
                     if (shown.isEmpty()) {
-                        item { EmptyHint(if (spot <= 0) (if (state.market.ohneVerbindung()) app.tryfolio.i18n.Runde12Texte.t("leer.netz") else S.noPriceForProduct) else S.noProductForFilter) }
+                        item { EmptyHint(if (spot <= 0) (if (state.market.isOffline()) app.tryfolio.i18n.Runde12Texte.t("leer.netz") else S.noPriceForProduct) else S.noProductForFilter) }
                     } else {
                         itemsIndexed(shown, key = { _, e -> e.first.id }, contentType = { _, _ -> "produkt" }) { i, (d, m) ->
-                            if (i > 0) Trennlinie()
+                            if (i > 0) SeparatorLine()
                             DerivativeRow(d, m, spot, fx, rate, tab, isCustom = d.id == custom?.id) { onPick(d.id) }
                         }
                     }
@@ -314,12 +314,12 @@ fun DerivativesPage(
                         accent = accent,
                         // From „alle“ (all) it goes to the smallest factor, not to 1 (there is no product there)
                         onMinus = { factor = if (factor <= Derivatives.MIN_FACTOR) 0 else factor - 1 },
-                        onPlus = { factor = app.tryfolio.engine.Runde9a.faktorPlus(factor, Derivatives.MIN_FACTOR, Derivatives.MAX_FACTOR) },
+                        onPlus = { factor = app.tryfolio.engine.Runde9a.nextFactor(factor, Derivatives.MIN_FACTOR, Derivatives.MAX_FACTOR) },
                         onTap = { customFaktorDialog = true },
                         modifier = Modifier.align(Alignment.BottomCenter),
                     )
                     DerivTab.WARRANT -> Stepper(
-                        text = app.tryfolio.engine.Runde9a.zahlMitMinus(if (long) deltaMin else -deltaMin, 2, I18n.locale),
+                        text = app.tryfolio.engine.Runde9a.numberWithMinus(if (long) deltaMin else -deltaMin, 2, I18n.locale),
                         // Call: delta runs from 0 to 1 (plus active); put: from 0 to -1 (minus active)
                         minusEnabled = if (long) deltaMin > 0 else deltaMin < 0.999,
                         plusEnabled = if (long) deltaMin < 0.999 else deltaMin > 0,
@@ -336,7 +336,7 @@ fun DerivativesPage(
     }
 
     if (customFaktorDialog) {
-        ZahlDialog(
+        NumberInputDialog(
             titel = app.tryfolio.i18n.Runde9aTexte.t("faktor.titel"), bereich = app.tryfolio.i18n.Runde9aTexte.t("faktor.bereich", Derivatives.MIN_FACTOR.toString(), Derivatives.MAX_FACTOR.toString()),
             min = Derivatives.MIN_FACTOR.toDouble(), max = Derivatives.MAX_FACTOR.toDouble(), ganz = true,
             onDismiss = { customFaktorDialog = false },
@@ -344,7 +344,7 @@ fun DerivativesPage(
         )
     }
     if (customDialog) {
-        ZahlDialog(
+        NumberInputDialog(
             titel = S.customLeverage, bereich = app.tryfolio.i18n.Runde9aTexte.t("hebel.bereich", Derivatives.MIN_LEVERAGE.toString(), Fmt.num(Derivatives.MAX_CUSTOM_LEVERAGE.toDouble(), 0)),
             min = Derivatives.MIN_LEVERAGE.toDouble(), max = Derivatives.MAX_CUSTOM_LEVERAGE.toDouble(), ganz = false,
             onDismiss = { customDialog = false },
@@ -365,17 +365,17 @@ fun DerivativesPage(
         StrikeFilterSheet(
             min = strikeMin, max = strikeMax, step = strikeStep, ccy = ccy,
             bounds = strikeAll.min() to strikeAll.max(),
-            count = { lo, hi -> warrantsAll.count { it.strike >= lo - 1e-9 && it.strike <= hi + 1e-9 && passtOhneStrike(it) } },
+            count = { lo, hi -> warrantsAll.count { it.strike >= lo - 1e-9 && it.strike <= hi + 1e-9 && matchesIgnoringStrike(it) } },
             onDismiss = { strikeSheet = false },
             onApply = { lo, hi -> strikeMin = lo; strikeMax = hi; strikeSheet = false },
         )
     }
-    if (eigenesProdukt) EigenesProduktBlatt(state, symbol, name, vol, long, onDismiss = { eigenesProdukt = false }, onDerivat = { id -> eigenesProdukt = false; onPick(id) })
-    if (optionsrechner) OptionsrechnerBlatt(state, symbol, onDismiss = { optionsrechner = false }, onDerivat = onPick)
+    if (eigenesProdukt) CustomProductSheet(state, symbol, name, vol, long, onDismiss = { eigenesProdukt = false }, onDerivat = { id -> eigenesProdukt = false; onPick(id) })
+    if (optionsrechner) OptionsCalculatorSheet(state, symbol, onDismiss = { optionsrechner = false }, onDerivat = onPick)
     if (maturitySheet) {
         MaturityFilterSheet(
             from = expiryFrom, to = expiryTo,
-            count = { lo, hi -> warrantsAll.count { (lo <= 0 || it.expiry >= lo) && (hi <= 0 || it.expiry <= hi + 86_400_000L) && passtOhneFrist(it) } },
+            count = { lo, hi -> warrantsAll.count { (lo <= 0 || it.expiry >= lo) && (hi <= 0 || it.expiry <= hi + 86_400_000L) && matchesIgnoringMaturity(it) } },
             onDismiss = { maturitySheet = false },
             onApply = { lo, hi -> expiryFrom = lo; expiryTo = hi; maturitySheet = false },
         )
@@ -389,7 +389,7 @@ private fun SortArrow(ascending: Boolean) {
 
 // Marker on a sortable column: active as a triangle in text color, otherwise pale (shows that the column is tappable).
 @Composable
-private fun SortMarke(aktiv: Boolean, aufsteigend: Boolean) {
+private fun SortIndicator(aktiv: Boolean, aufsteigend: Boolean) {
     if (aktiv) SortArrow(aufsteigend)
     else DirectionTriangle(1.0, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f))
 }
@@ -410,7 +410,7 @@ private fun Stepper(
     Column(modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(horizontal = 20.dp, vertical = 16.dp)) {
         if (hint != null) Text(hint, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            StepButton(accent = accent, enabled = minusEnabled, onClick = onMinus) { MinusGlyph(color = if (minusEnabled) aufFarbe(accent) else accent.copy(alpha = 0.5f)) }
+            StepButton(accent = accent, enabled = minusEnabled, onClick = onMinus) { MinusGlyph(color = if (minusEnabled) contentColorOn(accent) else accent.copy(alpha = 0.5f)) }
             Box(
                 Modifier.weight(1f).height(56.dp).clip(RoundedCornerShape(Radius.field))
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable(onClick = onTap),
@@ -418,7 +418,7 @@ private fun Stepper(
             ) {
                 Text(text, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
             }
-            StepButton(accent = accent, enabled = plusEnabled, onClick = onPlus) { PlusGlyph(color = if (plusEnabled) aufFarbe(accent) else accent.copy(alpha = 0.5f)) }
+            StepButton(accent = accent, enabled = plusEnabled, onClick = onPlus) { PlusGlyph(color = if (plusEnabled) contentColorOn(accent) else accent.copy(alpha = 0.5f)) }
         }
     }
 }
@@ -437,9 +437,9 @@ private fun StepButton(accent: Color, enabled: Boolean, onClick: () -> Unit, con
 
 // Own number for the bars (leverage, factor): with the range below the field; empty removes the filter.
 @Composable
-private fun ZahlDialog(titel: String, bereich: String, min: Double, max: Double, ganz: Boolean, onDismiss: () -> Unit, onConfirm: (Double?) -> Unit) {
+private fun NumberInputDialog(titel: String, bereich: String, min: Double, max: Double, ganz: Boolean, onDismiss: () -> Unit, onConfirm: (Double?) -> Unit) {
     var text by remember { mutableStateOf("") }
-    val parsed = betragLesen(text)
+    val parsed = parseAmountText(text)
     val valid = text.isBlank() || (parsed != null && parsed >= min && parsed <= max && (!ganz || parsed == parsed.roundToInt().toDouble()))
     fun confirm() { if (text.isBlank()) onConfirm(null) else if (valid) onConfirm(parsed) }
     AlertDialog(
@@ -505,9 +505,9 @@ private fun StrikeStepper(title: String, value: Double, ccy: String, minusEnable
     Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Spacer(Modifier.height(14.dp))
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        StepButton(accent = accent, enabled = minusEnabled, onClick = onMinus) { MinusGlyph(color = if (minusEnabled) aufFarbe(accent) else accent.copy(alpha = 0.5f)) }
+        StepButton(accent = accent, enabled = minusEnabled, onClick = onMinus) { MinusGlyph(color = if (minusEnabled) contentColorOn(accent) else accent.copy(alpha = 0.5f)) }
         Text(Derivatives.money(value, ccy, I18n.locale), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        StepButton(accent = accent, enabled = plusEnabled, onClick = onPlus) { PlusGlyph(color = if (plusEnabled) aufFarbe(accent) else accent.copy(alpha = 0.5f)) }
+        StepButton(accent = accent, enabled = plusEnabled, onClick = onPlus) { PlusGlyph(color = if (plusEnabled) contentColorOn(accent) else accent.copy(alpha = 0.5f)) }
     }
 }
 
@@ -535,7 +535,7 @@ private fun MaturityFilterSheet(from: Long, to: Long, count: (Long, Long) -> Int
             Spacer(Modifier.height(28.dp))
             Row {
                 Text(S.none, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.textKlick(12.dp) { lo = 0L; hi = 0L }.padding(12.dp))
+                    modifier = Modifier.textClick(12.dp) { lo = 0L; hi = 0L }.padding(12.dp))
                 Spacer(Modifier.weight(1f))
                 FloatingPill(label = S.apply, enabled = n > 0) { onApply(lo, hi) }
             }
@@ -545,7 +545,7 @@ private fun MaturityFilterSheet(from: Long, to: Long, count: (Long, Long) -> Int
         val st = rememberDatePickerState(initialSelectedDateMillis = (if (which == 0) lo else hi).takeIf { it > 0 } ?: System.currentTimeMillis())
         DatePickerDialog(
             onDismissRequest = { picking = null },
-            confirmButton = { TextButton(onClick = { st.selectedDateMillis?.let { ms -> val (a, b) = app.tryfolio.engine.Runde9a.datumsGrenzen(lo, hi, which == 0, ms); lo = a; hi = b }; picking = null }) { Text(S.apply) } },
+            confirmButton = { TextButton(onClick = { st.selectedDateMillis?.let { ms -> val (a, b) = app.tryfolio.engine.Runde9a.dateRangeLimits(lo, hi, which == 0, ms); lo = a; hi = b }; picking = null }) { Text(S.apply) } },
             dismissButton = { TextButton(onClick = { picking = null }) { Text(S.cancel) } },
         ) { DatePicker(state = st, showModeToggle = false) }
     }
@@ -573,7 +573,7 @@ private fun DerivativeRow(d: Derivative, m: Double, spot: Double, fx: Double, ra
         Column(Modifier.weight(1f)) {
             Text(
                 when (tab) {
-                    DerivTab.WARRANT -> app.tryfolio.engine.Runde9a.zahlMitMinus(m, 2, locale)
+                    DerivTab.WARRANT -> app.tryfolio.engine.Runde9a.numberWithMinus(m, 2, locale)
                     DerivTab.FACTOR -> "${Fmt.num(m, 0)}×"
                     else -> "${Fmt.num(m, 2)}×"
                 },
@@ -585,7 +585,7 @@ private fun DerivativeRow(d: Derivative, m: Double, spot: Double, fx: Double, ra
                 DerivTab.FACTOR -> ""
                 DerivTab.WARRANT -> Fmt.shortDate(d.expiry)
             }
-            if (zusatz.isNotEmpty()) PunktText(zusatz, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (zusatz.isNotEmpty()) DotSeparatedText(zusatz, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.width(10.dp))
         Column(horizontalAlignment = Alignment.End) {
@@ -594,8 +594,8 @@ private fun DerivativeRow(d: Derivative, m: Double, spot: Double, fx: Double, ra
             } else {
                 Text(
                     when (tab) {
-                        DerivTab.KNOCKOUT -> schwelleAnzeige(d.barrier, d.ccy, locale)
-                        else -> schwelleAnzeige(d.strike, d.ccy, locale)
+                        DerivTab.KNOCKOUT -> thresholdDisplay(d.barrier, d.ccy, locale)
+                        else -> thresholdDisplay(d.strike, d.ccy, locale)
                     },
                     style = MaterialTheme.typography.titleMedium,
                 )
@@ -606,7 +606,7 @@ private fun DerivativeRow(d: Derivative, m: Double, spot: Double, fx: Double, ra
 }
 
 // Knock-out barrier and strike in the display currency like the price next to it (870); without a currency rate in their own.
-internal fun schwelleAnzeige(v: Double, ccy: String, locale: java.util.Locale): String {
-    val je = Fmt.jeEuro(ccy)
+internal fun thresholdDisplay(v: Double, ccy: String, locale: java.util.Locale): String {
+    val je = Fmt.perEuro(ccy)
     return if (je > 0 && v.isFinite()) Fmt.price(v / je) else Derivatives.money(v, ccy, locale)
 }

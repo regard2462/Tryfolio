@@ -7,37 +7,37 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 
 class Fassung077TrendKernAnteileTest {
-    @Test fun aufklappenErstAbVierZeilen() {
-        assertFalse(ListenKern.lohnt(3))
-        assertTrue(ListenKern.lohnt(4))
+    @Test fun expandOnlyFromFourRows() {
+        assertFalse(ListenKern.isWorthNetting(3))
+        assertTrue(ListenKern.isWorthNetting(4))
     }
 
-    @Test fun nettoUndRichtung() {
-        assertEquals(40.0, ListenKern.netto(100.0, 60.0))
-        assertNull(ListenKern.netto(null, 60.0))
-        assertEquals(1, ListenKern.richtung(5.0))
-        assertEquals(-1, ListenKern.richtung(-5.0))
-        assertEquals(0, ListenKern.richtung(0.001))
-        assertEquals(0, ListenKern.richtung(null))
+    @Test fun netAndDirection() {
+        assertEquals(40.0, ListenKern.netPositions(100.0, 60.0))
+        assertNull(ListenKern.netPositions(null, 60.0))
+        assertEquals(1, ListenKern.directionOf(5.0))
+        assertEquals(-1, ListenKern.directionOf(-5.0))
+        assertEquals(0, ListenKern.directionOf(0.001))
+        assertEquals(0, ListenKern.directionOf(null))
     }
 
-    @Test fun summeDerAnteile() {
-        assertEquals(22.0, ListenKern.summe(listOf(12.0, 6.0, 4.0, Double.NaN)), 1e-9)
-        assertEquals(0.0, ListenKern.summe(emptyList()), 0.0)
+    @Test fun sumOfShares() {
+        assertEquals(22.0, ListenKern.totalOf(listOf(12.0, 6.0, 4.0, Double.NaN)), 1e-9)
+        assertEquals(0.0, ListenKern.totalOf(emptyList()), 0.0)
     }
 
-    @Test fun groessterAnteil() {
-        assertEquals(12.5, ListenKern.groesster(listOf(3.0, 12.5, 7.0)))
-        assertNull(ListenKern.groesster(emptyList()))
+    @Test fun largestShare() {
+        assertEquals(12.5, ListenKern.largestPhase(listOf(3.0, 12.5, 7.0)))
+        assertNull(ListenKern.largestPhase(emptyList()))
     }
 
-    @Test fun prozentOhneVergleichswert() {
-        assertEquals(40.0, ListenKern.prozent(140.0, 100.0)!!, 1e-9)
-        assertNull(ListenKern.prozent(10.0, 0.0))
-        assertNull(ListenKern.prozent(10.0, null))
+    @Test fun percentWithoutComparisonValue() {
+        assertEquals(40.0, ListenKern.percentOf(140.0, 100.0)!!, 1e-9)
+        assertNull(ListenKern.percentOf(10.0, 0.0))
+        assertNull(ListenKern.percentOf(10.0, null))
     }
 
-    @Test fun trendKernNimmtGewichtigsteQuelle() {
+    @Test fun trendCoreTakesWeightiestSource() {
         val k = ListenKern.trend(
             listOf(
                 ListenKern.TrendQuelle(0, 300.0, 5.0),
@@ -49,7 +49,7 @@ class Fassung077TrendKernAnteileTest {
         assertEquals(3, k.quellen)
     }
 
-    @Test fun trendKernOhneVeraenderung() {
+    @Test fun trendCoreWithoutChange() {
         val k = ListenKern.trend(listOf(ListenKern.TrendQuelle(0, null, 1.0)))!!
         assertNull(k.prozent)
         assertEquals(1, k.quellen)

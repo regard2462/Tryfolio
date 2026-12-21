@@ -7,11 +7,11 @@ internal object EinstiegTexte {
     fun text(deutsch: Boolean, key: String, w: List<String> = emptyList()): String {
         var t = (if (deutsch) DE else EN)[key] ?: return ""
         w.forEachIndexed { i, v -> t = t.replace("{$i}", v) }
-        return HinweisTexte.einsetzen(deutsch, t)
+        return HinweisTexte.insertSecrets(deutsch, t)
     }
 
     // All keys of one language (the test compares both languages)
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
         "einmal.titel" to "Einmalanlage gegen Raten",

@@ -16,19 +16,19 @@ object KapitalAbruf {
     private const val MAX_BYTES = 16_000_000
 
     // [0.88] Memory only, no fetch (null if nothing or expired data is remembered)
-    fun gemerkt(cik: String, jetzt: Long = System.currentTimeMillis()): Kapitalverwendung.Ergebnis? =
+    fun remembered(cik: String, jetzt: Long = System.currentTimeMillis()): Kapitalverwendung.Ergebnis? =
         speicher[cik]?.takeIf { jetzt - it.first < GUELTIG_MS }?.second
 
-    fun adresse(cik: String): String = SecRueckfall.factsAdresse(cik.trim().toLongOrNull() ?: 0L)
+    fun addressFrom(cik: String): String = SecRueckfall.companyFactsUrl(cik.trim().toLongOrNull() ?: 0L)
 
-    suspend fun laden(cik: String, kennung: String, jetzt: Long = System.currentTimeMillis()): Kapitalverwendung.Ergebnis? = sperre.withLock {
+    suspend fun loadFrom(cik: String, kennung: String, jetzt: Long = System.currentTimeMillis()): Kapitalverwendung.Ergebnis? = sperre.withLock {
         speicher[cik]?.takeIf { jetzt - it.first < GUELTIG_MS }?.let { return@withLock it.second }
         // [0.90] One file per company for all readers (FirmaFakten): extract instead of the whole companyfacts
-        val f = FirmaFakten.holen(cik, jetzt) { FirmaSec.anfrage(adresse(cik), kennung, max = MAX_BYTES) }
+        val f = FirmaFakten.fetchOrGet(cik, jetzt) { FirmaSec.buildRequest(addressFrom(cik), kennung, max = MAX_BYTES) }
         if (f.fehler) return@withLock null
         // [0912] Authorized versus issued shares from the same companyfacts (no second fetch)
-        if (f.text != null) runCatching { VerwaesserungAbruf.ausFacts(cik, f.text, jetzt) }
-        val erg = f.text?.let { Kapitalverwendung.lesenMitStandard(it)?.let { g -> Kapitalverwendung.rechnen(g, cik) } }
+        if (f.text != null) runCatching { VerwaesserungAbruf.dilutionFromFacts(cik, f.text, jetzt) }
+        val erg = f.text?.let { Kapitalverwendung.parseWithDefaults(it)?.let { g -> Kapitalverwendung.calculateIt(g, cik) } }
         speicher[cik] = jetzt to erg
         erg
     }

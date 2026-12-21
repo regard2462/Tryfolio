@@ -12,7 +12,7 @@ import java.util.concurrent.ConcurrentHashMap
 internal object ZeitraumKurse {
     private val cache = ConcurrentHashMap<String, Pair<Long, Map<String, Double>>>()
 
-    suspend fun aenderungen(state: AppState, symbole: List<String>, tage: Int): Map<String, Double> {
+    suspend fun changesOf(state: AppState, symbole: List<String>, tage: Int): Map<String, Double> {
         if (symbole.isEmpty()) return emptyMap()
         val liste = symbole.distinct()
         val schluessel = "$tage|" + liste.sorted().joinToString(",").hashCode()
@@ -29,8 +29,8 @@ internal object ZeitraumKurse {
         }
         val aus = HashMap<String, Double>()
         for (gruppe in liste.chunked(20).chunked(3)) {
-            val teile = coroutineScope { gruppe.map { c -> async { state.schlusskurse(c, bereich, intervall) } }.awaitAll() }
-            for (t in teile) for ((s, k) in t) Branchentrends.veraenderung(k, tage)?.let { aus[s] = it }
+            val teile = coroutineScope { gruppe.map { c -> async { state.closingPrices(c, bereich, intervall) } }.awaitAll() }
+            for (t in teile) for ((s, k) in t) Branchentrends.changeBetween(k, tage)?.let { aus[s] = it }
         }
         if (aus.isNotEmpty()) cache[schluessel] = jetzt to aus
         return aus

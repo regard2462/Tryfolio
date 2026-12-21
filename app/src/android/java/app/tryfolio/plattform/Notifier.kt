@@ -82,7 +82,7 @@ class Notifier(private val context: Context) {
         val kanal = when {
             channel != CHANNEL_ALERTS -> channel
             alarm?.zeitkritisch == true -> CHANNEL_ZEITKRITISCH
-            AlarmHaken.einst.inRuhe(jetztLokal.hour * 60 + jetztLokal.minute) -> CHANNEL_LEISE
+            AlarmHaken.einst.isInQuietHours(jetztLokal.hour * 60 + jetztLokal.minute) -> CHANNEL_LEISE
             else -> channel
         }
         // Links from feeds only as web address, no intent:, market: or other scheme
@@ -94,17 +94,17 @@ class Notifier(private val context: Context) {
             ?: context.packageManager.getLaunchIntentForPackage(context.packageName)
             ?: Intent(context, MainActivity::class.java)
         // Own number per notification: with a shared one, FLAG_UPDATE_CURRENT replaced the target of older notifications
-        val nummer = ids.updateAndGet { app.tryfolio.engine.Mitteilungsnummer.naechste(it, System.currentTimeMillis() / 1000L) }
+        val nummer = ids.updateAndGet { app.tryfolio.engine.Mitteilungsnummer.nextAfter(it, System.currentTimeMillis() / 1000L) }
         val pending = PendingIntent.getActivity(
             context, nummer, launch,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         // Bullet points: dot at the margin, following lines with a hanging indent by the width of “• ”
-        val anzeige = mitEinzug(Stichpunkte.fuerMitteilung(text))
+        val anzeige = withIndent(Stichpunkte.textForNotification(text))
         val builder = NotificationCompat.Builder(context, kanal)
             .setSmallIcon(R.drawable.ic_stat_tryfolio)
             .setContentTitle(title)
-            .setContentText(kurz?.let { Stichpunkte.fuerMitteilung(it) } ?: anzeige)
+            .setContentText(kurz?.let { Stichpunkte.textForNotification(it) } ?: anzeige)
             .setStyle(NotificationCompat.BigTextStyle().bigText(anzeige))
             .setAutoCancel(true)
             .setContentIntent(pending)
@@ -134,8 +134,8 @@ class Notifier(private val context: Context) {
     }
 
     // Hanging indent per bullet paragraph; the width measures “•\u00A0” in the size of the notification text (14 sp).
-    private fun mitEinzug(text: String): CharSequence {
-        val bereiche = Stichpunkte.punktAbsaetze(text)
+    private fun withIndent(text: String): CharSequence {
+        val bereiche = Stichpunkte.bulletRanges(text)
         if (bereiche.isEmpty()) return text
         val metrik = context.resources.displayMetrics
         val stift = android.text.TextPaint().apply {

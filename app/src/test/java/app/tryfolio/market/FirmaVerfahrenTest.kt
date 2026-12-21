@@ -9,25 +9,25 @@ import org.junit.Test
 // Matching via the company name and reading the SEC lists and ECHO responses (self-worded excerpts).
 class FirmaVerfahrenTest {
 
-    @Test fun parteiPasstNurBeiEindeutigemNamen() {
-        assertTrue(Verfahren.passt("Goldman Sachs Group, Inc.", "Goldman Sachs & Co. LLC"))
-        assertTrue(Verfahren.passt("Goldman Sachs Group, Inc.", "Goldman Sachs Asset Management, L.P."))
-        assertTrue(Verfahren.passt("Visa Inc.", "Visa Inc."))
-        assertTrue(Verfahren.passt("Visa Inc.", "Visa USA Inc."))
-        assertFalse(Verfahren.passt("Visa Inc.", "Visalia Dairy LLC"))
-        assertFalse(Verfahren.passt("Visa Inc.", "Visa Consulting Partners Mexico"))
-        assertFalse(Verfahren.passt("Apple Inc.", "Apple Valley Foods"))
-        assertFalse(Verfahren.passt("Target Corporation", "Target Corporation"))
-        assertFalse(Verfahren.passt("Goldman Sachs Group, Inc.", "Sachs Goldman Trading"))
+    @Test fun partyMatchesOnlyWithUniqueName() {
+        assertTrue(Verfahren.fitsTo("Goldman Sachs Group, Inc.", "Goldman Sachs & Co. LLC"))
+        assertTrue(Verfahren.fitsTo("Goldman Sachs Group, Inc.", "Goldman Sachs Asset Management, L.P."))
+        assertTrue(Verfahren.fitsTo("Visa Inc.", "Visa Inc."))
+        assertTrue(Verfahren.fitsTo("Visa Inc.", "Visa USA Inc."))
+        assertFalse(Verfahren.fitsTo("Visa Inc.", "Visalia Dairy LLC"))
+        assertFalse(Verfahren.fitsTo("Visa Inc.", "Visa Consulting Partners Mexico"))
+        assertFalse(Verfahren.fitsTo("Apple Inc.", "Apple Valley Foods"))
+        assertFalse(Verfahren.fitsTo("Target Corporation", "Target Corporation"))
+        assertFalse(Verfahren.fitsTo("Goldman Sachs Group, Inc.", "Sachs Goldman Trading"))
     }
 
-    @Test fun anlageImUmweltregister() {
-        assertTrue(Verfahren.anlagePasst("Exxon Mobil Corp", "EXXONMOBIL BAYTOWN REFINERY"))
-        assertTrue(Verfahren.anlagePasst("Exxon Mobil Corp", "EXXON MOBIL PORT ALLEN LUBRICANTS PLANT"))
-        assertFalse(Verfahren.anlagePasst("Exxon Mobil Corp", "7-ELEVEN 34648"))
-        assertFalse(Verfahren.anlagePasst("Exxon Mobil Corp", "EXXONMOBILITY SERVICES"))
-        assertFalse(Verfahren.anlagePasst("Apple Inc.", "APPLE STORE"))
-        assertFalse(Verfahren.anlagePasst("Target Corp", "TARGET STORE T-0123"))
+    @Test fun facilityInEnvironmentalRegistry() {
+        assertTrue(Verfahren.facilityMatches("Exxon Mobil Corp", "EXXONMOBIL BAYTOWN REFINERY"))
+        assertTrue(Verfahren.facilityMatches("Exxon Mobil Corp", "EXXON MOBIL PORT ALLEN LUBRICANTS PLANT"))
+        assertFalse(Verfahren.facilityMatches("Exxon Mobil Corp", "7-ELEVEN 34648"))
+        assertFalse(Verfahren.facilityMatches("Exxon Mobil Corp", "EXXONMOBILITY SERVICES"))
+        assertFalse(Verfahren.facilityMatches("Apple Inc.", "APPLE STORE"))
+        assertFalse(Verfahren.facilityMatches("Target Corp", "TARGET STORE T-0123"))
     }
 
     private val html = """
@@ -38,20 +38,20 @@ class FirmaVerfahrenTest {
         <tr><td><time datetime="2023-06-01T10:00:00Z" class="datetime">June 1, 2023</time></td><td><div class='release-view__respondents'><a href='/enforcement-litigation/litigation-releases/lr-3'>Sachs Dairy</a></div></td></tr>
         </tbody></table>"""
 
-    @Test fun secListe() {
-        val z = Verfahren.secZeilen(html)
+    @Test fun secProceedingsList() {
+        val z = Verfahren.parseSecRows(html)
         assertEquals(4, z.size)
         assertEquals("https://www.sec.gov/enforcement-litigation/litigation-releases/lr-1", z[1].adresse)
         assertEquals("Goldman Sachs & Co. LLC and Beispiel Person", z[1].name)
-        val e = Verfahren.secEintraege(Verfahren.Art.SEC_VERFAHREN, "Goldman Sachs Group, Inc.", z, 2016)
+        val e = Verfahren.secEntries(Verfahren.Art.SEC_VERFAHREN, "Goldman Sachs Group, Inc.", z, 2016)
         // The filing of 2012 lies before the cut-off year, "Sachs Dairy" does not belong to the company
         assertEquals(listOf(2024, 2023), e.map { it.jahr })
         assertEquals("SEC", e[0].stelle)
         assertEquals("https://www.sec.gov/files/litigation/admin/2024/34-1.pdf", e[0].link)
     }
 
-    @Test fun secSucheCodiertDenNamen() {
-        assertEquals("https://www.sec.gov/enforcement-litigation/litigation-releases?populate=Goldman+Sachs", Verfahren.secSuche(Verfahren.SEC_URTEILE, "Goldman Sachs Group, Inc."))
+    @Test fun secSearchEncodesTheName() {
+        assertEquals("https://www.sec.gov/enforcement-litigation/litigation-releases?populate=Goldman+Sachs", Verfahren.secSearchUrl(Verfahren.SEC_URTEILE, "Goldman Sachs Group, Inc."))
     }
 
     private val kennung = """{"Results":{"Message":"Success","QueryRows":"904","QueryID":"46"}}"""
@@ -63,14 +63,14 @@ class FirmaVerfahrenTest {
         {"FacName":"EXXONMOBIL BAYTOWN REFINERY","FacCity":"BAYTOWN","FacState":"TX","FacTotalPenalties":"${'$'}2,500,000","FacPenaltyCount":"2","FacDateLastPenalty":"11/06/2024","DfrUrl":"z"}
         ]}}"""
 
-    @Test fun echoAntworten() {
-        assertEquals("46" to 904, Verfahren.echoKennung(kennung))
-        assertNull(Verfahren.echoKennung(fehler))
-        val a = Verfahren.echoAnlagen(anlagen)
+    @Test fun echoResponses() {
+        assertEquals("46" to 904, Verfahren.parseEchoQueryId(kennung))
+        assertNull(Verfahren.parseEchoQueryId(fehler))
+        val a = Verfahren.parseEchoFacilities(anlagen)
         assertEquals(4, a.size)
         assertEquals(2_500_000.0, a[0].betrag, 0.0)
         assertEquals("https://echo.epa.gov/detailed-facility-report?fid=1100", a[0].adresse)
-        val e = Verfahren.echoEintraege("Exxon Mobil Corp", a)
+        val e = Verfahren.echoEntries("Exxon Mobil Corp", a)
         // only the facility with penalty and matching name, the second spelling of the same facility is dropped
         assertEquals(1, e.size)
         assertEquals("EPA, TX", e[0].stelle)
@@ -78,12 +78,12 @@ class FirmaVerfahrenTest {
         assertEquals(2_500_000.0, e[0].betrag!!, 0.0)
     }
 
-    @Test fun echoBegriffe() {
-        assertEquals(listOf("Exxon Mobil", "ExxonMobil"), Verfahren.echoBegriffe("Exxon Mobil Corp"))
-        assertEquals(listOf("Visa"), Verfahren.echoBegriffe("Visa Inc."))
+    @Test fun echoSearchTerms() {
+        assertEquals(listOf("Exxon Mobil", "ExxonMobil"), Verfahren.echoSearchTerms("Exxon Mobil Corp"))
+        assertEquals(listOf("Visa"), Verfahren.echoSearchTerms("Visa Inc."))
     }
 
-    @Test fun ergebnisSortiertNachBetragDannJahr() {
+    @Test fun resultSortedByAmountThenYear() {
         val e = Verfahren.Ergebnis(
             listOf(
                 Verfahren.Eintrag(Verfahren.Art.BERICHT, "Alt", "", 2019, null, ""),

@@ -15,7 +15,7 @@ object Rechnungslegung {
     const val NAMENSRAUM_IFRS = "ifrs-full"
 
     // Standard by namespace; with both, the one with more concepts counts
-    fun ausNamensraeumen(us: Int, ifrs: Int): Standard = when {
+    fun standardFromNamespaces(us: Int, ifrs: Int): Standard = when {
         us <= 0 && ifrs <= 0 -> Standard.UNBEKANNT
         ifrs > us -> Standard.IFRS
         us > 0 -> Standard.US_GAAP
@@ -23,16 +23,16 @@ object Rechnungslegung {
     }
 
     // From the text of a companyfacts file: number of concepts per namespace
-    fun ausFakten(text: String): Standard {
+    fun statementsFromFacts(text: String): Standard {
         val facts = runCatching { (Json.parseToJsonElement(text) as? JsonObject)?.get("facts") as? JsonObject }.getOrNull() ?: return Standard.UNBEKANNT
         fun n(k: String) = (facts[k] as? JsonObject)?.size ?: 0
-        return ausNamensraeumen(n(NAMENSRAUM_US), n(NAMENSRAUM_IFRS))
+        return standardFromNamespaces(n(NAMENSRAUM_US), n(NAMENSRAUM_IFRS))
     }
 
     // The standard cannot be read from a company's filing list alone. Two small fetches (companyconcept for total
     // assets) are enough: response present in the respective namespace.
-    fun ausProben(usDa: Boolean, ifrsDa: Boolean): Standard = ausNamensraeumen(if (usDa) 1 else 0, if (ifrsDa) 1 else 0)
+    fun standardFromProbes(usDa: Boolean, ifrsDa: Boolean): Standard = standardFromNamespaces(if (usDa) 1 else 0, if (ifrsDa) 1 else 0)
 
     // Values from different standards stand side by side: then the comparison needs the note
-    fun gemischt(standards: Collection<Standard>): Boolean = Standard.US_GAAP in standards && Standard.IFRS in standards
+    fun isMixedStandards(standards: Collection<Standard>): Boolean = Standard.US_GAAP in standards && Standard.IFRS in standards
 }

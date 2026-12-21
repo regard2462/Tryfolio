@@ -24,51 +24,51 @@ class WeltAusblickTest {
         return Imf.Datensatz(0, mapOf(Imf.WACHSTUM to wachstum, Imf.BIP to bip, Imf.WELT_ANTEIL to anteil), Imf.STAND)
     }
 
-    @Test fun balkenMitPrognose() {
-        val b = WeltAusblick.balken(daten(), 2026)
+    @Test fun barsWithForecast() {
+        val b = WeltAusblick.barFor(daten(), 2026)
         assertEquals(2021, b.first().jahr)
         assertEquals(2029, b.last().jahr)
         assertTrue(!b.first { it.jahr == 2025 }.prognose)
         assertTrue(b.first { it.jahr == 2026 }.prognose)
     }
 
-    @Test fun zuwachsMitZinseszins() {
-        val z = WeltAusblick.zuwachs(daten(), 2026, 2028)!!
+    @Test fun growthWithCompounding() {
+        val z = WeltAusblick.growthIncrease(daten(), 2026, 2028)!!
         assertEquals(1.034 * 1.032 - 1.0, z.gesamt / 100.0, 1e-9)
-        assertEquals(null, WeltAusblick.zuwachs(daten(), 2026, 2035))
+        assertEquals(null, WeltAusblick.growthIncrease(daten(), 2026, 2035))
     }
 
-    @Test fun anteileUndEuroraum() {
+    @Test fun sharesAndEuroArea() {
         val d = daten()
-        assertEquals(5.0, WeltAusblick.anteil(d, WeltAusblick.EURO, 2026)!!, 1e-9)
-        val v = WeltAusblick.verschiebung(d, listOf(2026, 2028))
+        assertEquals(5.0, WeltAusblick.shareOf(d, WeltAusblick.EURO, 2026)!!, 1e-9)
+        val v = WeltAusblick.dayShift(d, listOf(2026, 2028))
         assertEquals(setOf("CHN", "IND", WeltAusblick.EURO), v.map { it.raum }.toSet())
         assertEquals(1.0, v.first { it.raum == "IND" }.aenderung, 1e-9)
     }
 
-    @Test fun aufsteiger() {
+    @Test fun climbers() {
         val d = daten()
-        val s = WeltAusblick.schnellste(d, 2026, 2028)
+        val s = WeltAusblick.fastestGrowing(d, 2026, 2028)
         assertEquals(listOf("IND", "USA"), s.map { it.code })
-        val p = WeltAusblick.platzgewinner(d, 2026, 2028)
+        val p = WeltAusblick.rankClimbers(d, 2026, 2028)
         assertEquals("IND", p.first().code)
         assertEquals(4, p.first().von)
         assertEquals(2, p.first().bis)
     }
 
-    @Test fun beitraegeZumWeltwachstum() {
+    @Test fun contributionsToWorldGrowth() {
         val d = daten()
-        val (liste, rest) = WeltAusblick.beitraege(d, 2026, 2028)!!
+        val (liste, rest) = WeltAusblick.growthContributions(d, 2026, 2028)!!
         // Only India has growth and share in all forecast years
         assertEquals(listOf("IND"), liste.map { it.raum })
         assertEquals(6.5 * 8.0 / 100.0, liste.first().punkte, 1e-9)
         assertEquals(null, liste.first().frueher)
-        val welt = WeltAusblick.zuwachs(d, 2026, 2028)!!.proJahr
+        val welt = WeltAusblick.growthIncrease(d, 2026, 2028)!!.proJahr
         assertEquals(welt, liste.sumOf { it.punkte } + rest, 1e-9)
-        assertEquals(null, WeltAusblick.beitraege(d, 2028, 2028))
+        assertEquals(null, WeltAusblick.growthContributions(d, 2028, 2028))
     }
 
-    @Test fun beitragVergleichtMitDenLetztenFuenfJahren() {
+    @Test fun contributionComparedWithLastFiveYears() {
         fun r(vararg p: Pair<Int, Double>) = mapOf(*p)
         val d = Imf.Datensatz(
             0,
@@ -81,18 +81,18 @@ class WeltAusblickTest {
             ),
             Imf.STAND,
         )
-        val b = WeltAusblick.beitraege(d, 2026, 2027)!!.first.first()
+        val b = WeltAusblick.growthContributions(d, 2026, 2027)!!.first.first()
         assertEquals(4.0, b.schnitt, 1e-9)
         assertEquals(6.0, b.frueher!!, 1e-9)
         assertEquals(-2.0, b.aenderung!!, 1e-9)
     }
 
-    @Test fun begruendungVerschwindetNachSiebenMonatenOderMitNeuemAusblick() {
+    @Test fun rationaleVanishesAfterSevenMonthsOrNewOutlook() {
         fun d(j: Int, m: Int, t: Int) = java.time.LocalDate.of(j, m, t)
-        assertTrue(WeltAusblick.begruendungGilt(d(2026, 11, 9), 2031))
-        assertTrue(WeltAusblick.begruendungGilt(d(2027, 4, 30), 2031))
-        assertTrue(!WeltAusblick.begruendungGilt(d(2027, 5, 1), 2031))
+        assertTrue(WeltAusblick.doesRationaleApply(d(2026, 11, 9), 2031))
+        assertTrue(WeltAusblick.doesRationaleApply(d(2027, 4, 30), 2031))
+        assertTrue(!WeltAusblick.doesRationaleApply(d(2027, 5, 1), 2031))
         // A later forecast horizon indicates a newer outlook
-        assertTrue(!WeltAusblick.begruendungGilt(d(2026, 11, 9), 2032))
+        assertTrue(!WeltAusblick.doesRationaleApply(d(2026, 11, 9), 2032))
     }
 }

@@ -12,26 +12,26 @@ class Fassung079NetzTexteTest {
 
     private val platzhalter = Regex("\\{(\\d)\\}")
 
-    @Test fun beideSprachenHabenDieselbenSchluessel() {
-        val de = NetzTexte.schluessel(true)
-        val en = NetzTexte.schluessel(false)
+    @Test fun bothLanguagesHaveSameKeys() {
+        val de = NetzTexte.keyOf(true)
+        val en = NetzTexte.keyOf(false)
         assertEquals("nur deutsch: ${de - en}, nur englisch: ${en - de}", de, en)
         assertTrue(de.size > 100)
     }
 
-    @Test fun platzhalterStimmenUeberein() {
-        for (k in NetzTexte.schluessel(true)) {
-            val d = platzhalter.findAll(textMitPlatzhaltern(true, k)).map { it.groupValues[1] }.toSet()
-            val e = platzhalter.findAll(textMitPlatzhaltern(false, k)).map { it.groupValues[1] }.toSet()
+    @Test fun placeholdersMatch() {
+        for (k in NetzTexte.keyOf(true)) {
+            val d = platzhalter.findAll(textWithPlaceholders(true, k)).map { it.groupValues[1] }.toSet()
+            val e = platzhalter.findAll(textWithPlaceholders(false, k)).map { it.groupValues[1] }.toSet()
             assertEquals(k, d, e)
         }
     }
 
     // Text with the placeholders: inserted without values, the {n} remain
-    private fun textMitPlatzhaltern(deutsch: Boolean, key: String): String = NetzTexte.text(deutsch, key)
+    private fun textWithPlaceholders(deutsch: Boolean, key: String): String = NetzTexte.text(deutsch, key)
 
-    @Test fun keineVerbotenenZeichenUndKeineLeerenTexte() {
-        for (deutsch in listOf(true, false)) for (k in NetzTexte.schluessel(deutsch)) {
+    @Test fun noForbiddenCharactersAndNoEmptyTexts() {
+        for (deutsch in listOf(true, false)) for (k in NetzTexte.keyOf(deutsch)) {
             val t = NetzTexte.text(deutsch, k)
             if (k != "unter.leer") assertTrue("$k leer", t.isNotBlank())
             assertFalse("$k Gedankenstrich", t.contains('—') || t.contains('–'))
@@ -41,7 +41,7 @@ class Fassung079NetzTexteTest {
         }
     }
 
-    @Test fun artenGruppenStatusUndBezugSindBeschriftet() {
+    @Test fun kindsGroupsStatusAndReferenceAreLabeled() {
         for (a in Netz.Art.entries) for (d in listOf(true, false)) {
             assertTrue(a.schluessel, NetzTexte.text(d, "art." + a.schluessel).isNotBlank())
             if (a.gerichtet && a != Netz.Art.LIEFERT && a != Netz.Art.KAUFT && a != Netz.Art.RECHENZENTRUM) {
@@ -56,7 +56,7 @@ class Fassung079NetzTexteTest {
         for (d in listOf(true, false)) assertTrue(NetzTexte.text(d, "status.abgelaufen").isNotBlank())
     }
 
-    @Test fun jedeKernaussageHatEinenTextInBeidenSprachen() {
+    @Test fun everyHeadlineHasTextInBothLanguages() {
         val keys = listOf(
             "a.kreis", "a.konz", "a.konz1", "a.lief", "a.gegen.handel", "a.gegen.anteil", "a.bedingt", "a.bedingt.opt", "a.bedingt.nur.opt",
             "a.klumpen", "a.kontrolle.mehrheit", "a.kreis.bedingt", "a.kreis.bedingtanteil", "a.wett", "a.mandat", "a.staat", "a.gemischt",
@@ -66,19 +66,19 @@ class Fassung079NetzTexteTest {
         for (k in keys.filter { it != "a.gemischt" }) assertTrue(k, platzhalter.containsMatchIn(NetzTexte.text(true, k)))
     }
 
-    @Test fun einzahlUndMehrzahl() {
-        assertEquals("1 Zulieferer", NetzTexte.zahl(true, "zulieferer", 1))
-        assertEquals("5 Zulieferer", NetzTexte.zahl(true, "zulieferer", 5))
-        assertEquals("1 supplier", NetzTexte.zahl(false, "zulieferer", 1))
-        assertEquals("5 suppliers", NetzTexte.zahl(false, "zulieferer", 5))
-        assertEquals("1 Kreislauf", NetzTexte.zahl(true, "kreis", 1))
-        assertEquals("2 Kreisläufe", NetzTexte.zahl(true, "kreis", 2))
-        assertEquals("2 cycles", NetzTexte.zahl(false, "kreis", 2))
-        assertEquals("3 Abnehmer", NetzTexte.zahl(true, "abnehmer", 3))
-        assertEquals("1 customer", NetzTexte.zahl(false, "abnehmer", 1))
+    @Test fun singularAndPlural() {
+        assertEquals("1 Zulieferer", NetzTexte.numberFrom(true, "zulieferer", 1))
+        assertEquals("5 Zulieferer", NetzTexte.numberFrom(true, "zulieferer", 5))
+        assertEquals("1 supplier", NetzTexte.numberFrom(false, "zulieferer", 1))
+        assertEquals("5 suppliers", NetzTexte.numberFrom(false, "zulieferer", 5))
+        assertEquals("1 Kreislauf", NetzTexte.numberFrom(true, "kreis", 1))
+        assertEquals("2 Kreisläufe", NetzTexte.numberFrom(true, "kreis", 2))
+        assertEquals("2 cycles", NetzTexte.numberFrom(false, "kreis", 2))
+        assertEquals("3 Abnehmer", NetzTexte.numberFrom(true, "abnehmer", 3))
+        assertEquals("1 customer", NetzTexte.numberFrom(false, "abnehmer", 1))
     }
 
-    @Test fun titelUndEinstieg() {
+    @Test fun titleAndIntro() {
         assertEquals("Verflechtungen", NetzTexte.text(true, "titel"))
         assertEquals("Connections", NetzTexte.text(false, "titel"))
         assertEquals("Was das Netz zeigt", NetzTexte.text(true, "aussagen.titel"))

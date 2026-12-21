@@ -39,38 +39,38 @@ object ImportAnleihen {
 
     // ------------------------------------------------------------ Computation
 
-    private fun tageImMonat(j: Int, m: Int): Int = when (m) {
+    private fun daysInMonth(j: Int, m: Int): Int = when (m) {
         2 -> if (j % 4 == 0 && (j % 100 != 0 || j % 400 == 0)) 29 else 28
         4, 6, 9, 11 -> 30
         else -> 31
     }
 
     // Day shifted by months, the day stays, at month end the last day of the month
-    internal fun plusMonate(tag: Long, monate: Int): Long {
-        val (j, m, d) = KursDatei.datumAusTagen(tag)
+    internal fun addMonthsToDay(tag: Long, monate: Int): Long {
+        val (j, m, d) = KursDatei.dateFromDays(tag)
         val gesamt = j * 12 + (m - 1) + monate
         val j2 = Math.floorDiv(gesamt, 12)
         val m2 = Math.floorMod(gesamt, 12) + 1
-        return KursDatei.tageSeit1970(j2, m2, minOf(d, tageImMonat(j2, m2))) ?: tag
+        return KursDatei.daysSince1970(j2, m2, minOf(d, daysInMonth(j2, m2))) ?: tag
     }
 
     private class Plan(val naechster: Long, val vorher: Long, val offen: Int)
 
     // Coupon dates backwards from maturity; null if nothing is left to pay after the reference date
-    private fun plan(a: Anleihe, tag: Long): Plan? {
+    private fun planOf(a: Anleihe, tag: Long): Plan? {
         if (a.faelligkeit <= tag) return null
         val schritt = 12 / a.frequenz.coerceIn(1, 12)
         var k = 0
         var termin = a.faelligkeit
-        var davor = plusMonate(a.faelligkeit, -schritt)
+        var davor = addMonthsToDay(a.faelligkeit, -schritt)
         // Number of dates after the reference date
-        while (davor > tag && k < 2000) { k++; termin = davor; davor = plusMonate(a.faelligkeit, -schritt * (k + 1)) }
+        while (davor > tag && k < 2000) { k++; termin = davor; davor = addMonthsToDay(a.faelligkeit, -schritt * (k + 1)) }
         return Plan(termin, davor, k + 1)
     }
 
     // Full price (price plus accrued interest) and accrued interest in percent for a yield in percent. Formula as in Anleihen.preis.
-    fun preis(a: Anleihe, tag: Long, rendite: Double): Pair<Double, Double>? {
-        val p = plan(a, tag) ?: return null
+    fun priceFor(a: Anleihe, tag: Long, rendite: Double): Pair<Double, Double>? {
+        val p = planOf(a, tag) ?: return null
         val f = a.frequenz.coerceIn(1, 12)
         val periode = (p.naechster - p.vorher).toDouble()
         val w = if (periode > 0) (p.naechster - tag).toDouble() / periode else 1.0
@@ -84,29 +84,29 @@ object ImportAnleihen {
     }
 
     // Yield to maturity in percent from the price; null for an expired bond or an unsolvable price
-    fun rendite(a: Anleihe, tag: Long): Double? {
-        if (plan(a, tag) == null || a.kurs <= 0.0) return null
+    fun yieldOf(a: Anleihe, tag: Long): Double? {
+        if (planOf(a, tag) == null || a.kurs <= 0.0) return null
         var lo = -0.5 * a.frequenz * 100.0
         var hi = 200.0
-        val flo = (preis(a, tag, lo)?.first ?: return null) - a.kurs
-        val fhi = (preis(a, tag, hi)?.first ?: return null) - a.kurs
+        val flo = (priceFor(a, tag, lo)?.first ?: return null) - a.kurs
+        val fhi = (priceFor(a, tag, hi)?.first ?: return null) - a.kurs
         if (flo < 0 || fhi > 0) return null
         repeat(100) {
             val mid = (lo + hi) / 2
-            val v = (preis(a, tag, mid)?.first ?: return null) - a.kurs
+            val v = (priceFor(a, tag, mid)?.first ?: return null) - a.kurs
             if (v > 0) lo = mid else hi = mid
         }
         return (lo + hi) / 2
     }
 
-    fun stand(a: Anleihe, tag: Long): Stand? {
-        val y = rendite(a, tag) ?: return null
-        val p = plan(a, tag) ?: return null
-        val (p0, auf) = preis(a, tag, y)!!
-        val hoch = preis(a, tag, y + 0.01)!!.first
+    fun stateOf(a: Anleihe, tag: Long): Stand? {
+        val y = yieldOf(a, tag) ?: return null
+        val p = planOf(a, tag) ?: return null
+        val (p0, auf) = priceFor(a, tag, y)!!
+        val hoch = priceFor(a, tag, y + 0.01)!!.first
         // Modified duration: relative price change per 0.0001 yield (one basis point)
         val dur = if (p0 > 0) -((hoch - p0) / p0) / 0.0001 else 0.0
-        val konvex = Anleihen.konvexitaet({ r -> preis(a, tag, r)?.let { it.first + it.second } ?: 0.0 }, y)
+        val konvex = Anleihen.convexity({ r -> priceFor(a, tag, r)?.let { it.first + it.second } ?: 0.0 }, y)
         return Stand(y, if (a.kurs > 0) a.kupon / a.kurs * 100.0 else 0.0, auf, (a.faelligkeit - tag).toInt(), dur, p.naechster, konvex)
     }
 
@@ -114,32 +114,32 @@ object ImportAnleihen {
 
     class Vorschau(val zuordnung: ImportKern.Zuordnung, val tabelle: ImportKern.Tabelle)
 
-    fun vorschau(t: ImportKern.Tabelle, z: ImportKern.Zuordnung? = null): Vorschau? {
-        val zu = z ?: ImportKern.zuordnen(t, ImportKern.schema(FORMAT)) ?: return null
+    fun previewOf(t: ImportKern.Tabelle, z: ImportKern.Zuordnung? = null): Vorschau? {
+        val zu = z ?: ImportKern.assignSymbols(t, ImportKern.importSchema(FORMAT)) ?: return null
         return Vorschau(zu, t)
     }
 
     // heute: reference date in days since 1970; expired bonds are an error of the line
-    fun lesen(v: Vorschau, heute: Long): ImportKern.Ergebnis<List<Anleihe>> {
+    fun readFrom(v: Vorschau, heute: Long): ImportKern.Ergebnis<List<Anleihe>> {
         val z = v.zuordnung
-        val dk = ImportKern.dezimalKomma(v.tabelle, z, listOf("kupon", "kurs"))
-        val tagZuerst = KursDatei.tagZuerstErkennen(ImportKern.datenzeilen(v.tabelle, z).mapNotNull { z.spalten["faelligkeit"]?.let { i -> it.felder.getOrNull(i) } })
+        val dk = ImportKern.usesDecimalComma(v.tabelle, z, listOf("kupon", "kurs"))
+        val tagZuerst = KursDatei.detectDayFirst(ImportKern.dataRows(v.tabelle, z).mapNotNull { z.spalten["faelligkeit"]?.let { i -> it.felder.getOrNull(i) } })
         val fehler = ArrayList<ImportKern.Fehler>()
         val aus = LinkedHashMap<String, Anleihe>()
-        val zeilen = ImportKern.datenzeilen(v.tabelle, z)
+        val zeilen = ImportKern.dataRows(v.tabelle, z)
         for (r in zeilen) {
             if (r.felder.count { it.isNotBlank() } < 3) continue
-            val isin = ImportKern.kennung(z.wert(r, "isin"), 12)
-            if (!ImportKern.isinGueltig(isin)) { fehler += ImportKern.Fehler(r.nr, "isin", z.wert(r, "isin")); continue }
-            val kupon = ImportKern.zahl(z.wert(r, "kupon"), dk)?.takeIf { it in 0.0..100.0 }
-            if (kupon == null) { fehler += ImportKern.Fehler(r.nr, "zahl", z.wert(r, "kupon")); continue }
-            val kurs = ImportKern.zahl(z.wert(r, "kurs"), dk)?.takeIf { it > 0.0 && it < 1000.0 }
-            if (kurs == null) { fehler += ImportKern.Fehler(r.nr, "zahl", z.wert(r, "kurs")); continue }
-            val tag = ImportKern.tag(z.wert(r, "faelligkeit"), tagZuerst)
-            if (tag == null) { fehler += ImportKern.Fehler(r.nr, "datum", z.wert(r, "faelligkeit")); continue }
-            if (tag <= heute) { fehler += ImportKern.Fehler(r.nr, "faellig", ImportKern.tagText(tag)); continue }
-            val waehrung = z.wert(r, "waehrung").uppercase().take(3).ifBlank { "EUR" }
-            val freq = z.wert(r, "frequenz").let { f ->
+            val isin = ImportKern.identifierOf(z.valueFor(r, "isin"), 12)
+            if (!ImportKern.isValidIsin(isin)) { fehler += ImportKern.Fehler(r.nr, "isin", z.valueFor(r, "isin")); continue }
+            val kupon = ImportKern.numberFrom(z.valueFor(r, "kupon"), dk)?.takeIf { it in 0.0..100.0 }
+            if (kupon == null) { fehler += ImportKern.Fehler(r.nr, "zahl", z.valueFor(r, "kupon")); continue }
+            val kurs = ImportKern.numberFrom(z.valueFor(r, "kurs"), dk)?.takeIf { it > 0.0 && it < 1000.0 }
+            if (kurs == null) { fehler += ImportKern.Fehler(r.nr, "zahl", z.valueFor(r, "kurs")); continue }
+            val tag = ImportKern.dayOf(z.valueFor(r, "faelligkeit"), tagZuerst)
+            if (tag == null) { fehler += ImportKern.Fehler(r.nr, "datum", z.valueFor(r, "faelligkeit")); continue }
+            if (tag <= heute) { fehler += ImportKern.Fehler(r.nr, "faellig", ImportKern.dayText(tag)); continue }
+            val waehrung = z.valueFor(r, "waehrung").uppercase().take(3).ifBlank { "EUR" }
+            val freq = z.valueFor(r, "frequenz").let { f ->
                 f.toIntOrNull()?.takeIf { it in listOf(1, 2, 4, 12) } ?: when (f.lowercase()) {
                     "annual", "yearly", "jaehrlich", "jährlich", "a" -> 1
                     "semi", "semiannual", "semi-annual", "halbjaehrlich", "halbjährlich", "s" -> 2
@@ -148,21 +148,21 @@ object ImportAnleihen {
                     else -> if (waehrung in HALBJAEHRLICH) 2 else 1
                 }
             }
-            aus[isin] = Anleihe(isin, z.wert(r, "name").ifBlank { isin }, kupon, tag, kurs, z.wert(r, "rating"), waehrung, freq)
+            aus[isin] = Anleihe(isin, z.valueFor(r, "name").ifBlank { isin }, kupon, tag, kurs, z.valueFor(r, "rating"), waehrung, freq)
         }
         return ImportKern.Ergebnis(aus.values.toList(), fehler, zeilen.size)
     }
 
     // ------------------------------------------------------------ Storage form
 
-    fun kodieren(l: List<Anleihe>): String = buildJsonArray {
+    fun encodeText(l: List<Anleihe>): String = buildJsonArray {
         for (a in l) add(buildJsonArray {
             add(JsonPrimitive(a.isin)); add(JsonPrimitive(a.name)); add(JsonPrimitive(a.kupon)); add(JsonPrimitive(a.faelligkeit))
             add(JsonPrimitive(a.kurs)); add(JsonPrimitive(a.rating)); add(JsonPrimitive(a.waehrung)); add(JsonPrimitive(a.frequenz))
         })
     }.toString()
 
-    fun dekodieren(text: String): List<Anleihe> = runCatching {
+    fun decodeText(text: String): List<Anleihe> = runCatching {
         ImportKern.json.parseToJsonElement(text).jsonArray.map { e ->
             val a = e.jsonArray
             fun s(i: Int) = (a[i] as JsonPrimitive).content
@@ -172,49 +172,49 @@ object ImportAnleihen {
     }.getOrDefault(emptyList())
 
     // All stored bonds of all imports, per ISIN the most recently stored list
-    fun alle(): List<Anleihe> {
+    fun allOf(): List<Anleihe> {
         val m = LinkedHashMap<String, Anleihe>()
-        for (e in app.tryfolio.market.EigeneImporte.eintraegeDer(app.tryfolio.market.EigeneImporte.Art.ANLEIHEN)) {
-            app.tryfolio.market.EigeneImporte.lesen(e.art, e.id)?.let { dekodieren(it) }?.forEach { m[it.isin] = it }
+        for (e in app.tryfolio.market.EigeneImporte.entriesOfKind(app.tryfolio.market.EigeneImporte.Art.ANLEIHEN)) {
+            app.tryfolio.market.EigeneImporte.readFrom(e.art, e.id)?.let { decodeText(it) }?.forEach { m[it.isin] = it }
         }
         return m.values.toList()
     }
 
-    fun finden(isin: String): Anleihe? = alle().firstOrNull { it.isin == isin }
+    fun findHits(isin: String): Anleihe? = allOf().firstOrNull { it.isin == isin }
 
     const val PRAEFIX = "EBOND:"
 
     // ------------------------------------------------------------ Session
 
-    fun sitzung(dateiname: String, daten: ByteArray, heute: () -> Long = { Math.floorDiv(System.currentTimeMillis(), 86_400_000L) }): ImportFormate.Sitzung? {
-        val t = ImportKern.tabelle(daten)
-        val schema = ImportKern.schema(FORMAT)
-        val v0 = vorschau(t) ?: return null
+    fun sessionOf(dateiname: String, daten: ByteArray, heute: () -> Long = { Math.floorDiv(System.currentTimeMillis(), 86_400_000L) }): ImportFormate.Sitzung? {
+        val t = ImportKern.tableOf(daten)
+        val schema = ImportKern.importSchema(FORMAT)
+        val v0 = previewOf(t) ?: return null
         return object : ImportFormate.Sitzung {
             override val format = ImportFormate.ANLEIHEN
             var v = v0
-            override fun spalte(feld: String, spalte: Int?) { v = vorschau(t, v.zuordnung.mit(feld, spalte)) ?: v }
+            override fun columnOf(feld: String, spalte: Int?) { v = previewOf(t, v.zuordnung.mit(feld, spalte)) ?: v }
             override fun parameter(id: String, wert: String) {}
-            override fun modell(): ImportFormate.Modell {
-                val e = lesen(v, heute())
+            override fun modelOf(): ImportFormate.Modell {
+                val e = readFrom(v, heute())
                 val l = e.daten
                 val summe = ArrayList<String>()
                 summe += ImportTexte.t("anl.anzahl", l.size.toString())
-                val ys = l.mapNotNull { rendite(it, heute()) }
-                if (ys.isNotEmpty()) summe += ImportTexte.t("anl.rendite", ImportTexte.zahl(ys.min(), 2), ImportTexte.zahl(ys.max(), 2))
-                return ImportFormate.modellMitTabelle(
-                    FORMAT, v.zuordnung, t, schema, emptyList(), summe, e.fehler, l.isNotEmpty() && v.zuordnung.hat("isin"),
-                    listOf("isin", "name", "kupon", "faelligkeit", "kurs", "rating").filter { v.zuordnung.hat(it) },
+                val ys = l.mapNotNull { yieldOf(it, heute()) }
+                if (ys.isNotEmpty()) summe += ImportTexte.t("anl.rendite", ImportTexte.numberFrom(ys.min(), 2), ImportTexte.numberFrom(ys.max(), 2))
+                return ImportFormate.modelWithTable(
+                    FORMAT, v.zuordnung, t, schema, emptyList(), summe, e.fehler, l.isNotEmpty() && v.zuordnung.hasEntry("isin"),
+                    listOf("isin", "name", "kupon", "faelligkeit", "kurs", "rating").filter { v.zuordnung.hasEntry(it) },
                 )
             }
-            override fun speichern(): Int {
-                val l = lesen(v, heute()).daten
+            override fun persist(): Int {
+                val l = readFrom(v, heute()).daten
                 if (l.isEmpty()) return 0
-                val id = "anleihen-" + ImportKern.norm(ImportFormate.dateiname(dateiname).substringBeforeLast('.')).take(40).ifBlank { "liste" }
-                val name = ImportFormate.dateiname(dateiname).substringBeforeLast('.')
-                val ok = app.tryfolio.market.EigeneImporte.speichern(
+                val id = "anleihen-" + ImportKern.norm(ImportFormate.fileNameFor(dateiname).substringBeforeLast('.')).take(40).ifBlank { "liste" }
+                val name = ImportFormate.fileNameFor(dateiname).substringBeforeLast('.')
+                val ok = app.tryfolio.market.EigeneImporte.persist(
                     app.tryfolio.market.EigeneImporte.Art.ANLEIHEN, id, name, "", l.size,
-                    ImportKern.tagText(l.minOf { it.faelligkeit }) + " " + ImportTexte.t("anl.bis") + " " + ImportKern.tagText(l.maxOf { it.faelligkeit }), kodieren(l),
+                    ImportKern.dayText(l.minOf { it.faelligkeit }) + " " + ImportTexte.t("anl.bis") + " " + ImportKern.dayText(l.maxOf { it.faelligkeit }), encodeText(l),
                 )
                 return if (ok) l.size else 0
             }

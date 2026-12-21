@@ -8,7 +8,7 @@ import org.junit.Test
 class Fassung596LaborTest {
 
     // Dummy without meaning; only the rule is counted
-    private fun bericht(regel: StrategieLabor.Regel): StrategieLabor.Bericht {
+    private fun reportOf(regel: StrategieLabor.Regel): StrategieLabor.Bericht {
         val e = StrategieLabor.Ergebnis(
             endwert = 10_000.0, renditeJahr = null, maxRueckgang = 0.0, trades = 0, treffer = null, imMarkt = 1.0,
             verlauf = listOf(0L to 10_000.0, 1L to 10_000.0), renditen = emptyList(), sharpe = 0.0, jahre = 1.0,
@@ -18,21 +18,21 @@ class Fassung596LaborTest {
 
     // Toggling twice gives the initial set, other rules stay untouched
     @Test
-    fun umschaltenAusUndWiederEin() {
+    fun toggleOffAndOnAgain() {
         val a = StrategieLabor.REGELN.first()
         val andere = StrategieLabor.REGELN.last()
-        val einmal = StrategieLabor.umschalten(setOf(andere), a)
+        val einmal = StrategieLabor.toggleIt(setOf(andere), a)
         assertEquals(setOf(a, andere), einmal)
-        assertEquals(setOf(andere), StrategieLabor.umschalten(einmal, a))
+        assertEquals(setOf(andere), StrategieLabor.toggleIt(einmal, a))
     }
 
     // Order of the list stays, hidden ones drop out; all gone or none
     @Test
-    fun sichtbareFolgtDerListe() {
-        val liste = StrategieLabor.REGELN.map { bericht(it) }
+    fun visibleFollowsTheList() {
+        val liste = StrategieLabor.REGELN.map { reportOf(it) }
         val weg = StrategieLabor.REGELN.take(2).toSet()
-        assertEquals(liste.drop(2), StrategieLabor.sichtbare(liste, weg))
-        assertTrue(StrategieLabor.sichtbare(liste, StrategieLabor.REGELN.toSet()).isEmpty())
-        assertEquals(liste, StrategieLabor.sichtbare(liste, emptySet()))
+        assertEquals(liste.drop(2), StrategieLabor.visibleReports(liste, weg))
+        assertTrue(StrategieLabor.visibleReports(liste, StrategieLabor.REGELN.toSet()).isEmpty())
+        assertEquals(liste, StrategieLabor.visibleReports(liste, emptySet()))
     }
 }

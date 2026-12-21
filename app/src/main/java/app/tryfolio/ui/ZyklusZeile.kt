@@ -26,17 +26,17 @@ import app.tryfolio.ui.umbruch.Text
 // Monaten (Schnitt 11)“, for securities shaped by an event also „Treiber: Ukraine-Krieg seit 02/2022“. A tap opens
 // the card in the Zyklen sheet. No new tile: one line at the existing place.
 @Composable
-internal fun ZyklusZeile(state: AppState, symbol: String, industrie: String, oeffnen: ((String) -> Unit)?) {
+internal fun CycleRow(state: AppState, symbol: String, industrie: String, oeffnen: ((String) -> Unit)?) {
     val katalog = rememberCatalog()
     val branche = remember(katalog, symbol) { katalog?.aktien?.firstOrNull { it.s == symbol }?.i }
-    val d = remember(symbol, branche, industrie) { ZyklenKatalog.zyklusFuer(symbol, branche, industrie) }
+    val d = remember(symbol, branche, industrie) { ZyklenKatalog.cycleFor(symbol, branche, industrie) }
     var e by remember(d.id, symbol) { mutableStateOf<ZyklenKatalog.Ergebnis?>(null) }
     // There is no country of the security for the country cycle here: the mapping never takes this cycle
-    LaunchedEffect(d.id, symbol) { e = ZyklenAbruf.rechne(state, d, null, mitAnzeichen = false) }
+    LaunchedEffect(d.id, symbol) { e = ZyklenAbruf.computeCycle(state, d, null, mitAnzeichen = false) }
     val a = e?.a ?: return
     val ein = d.einheit
-    fun dauerText(monate: Double): String {
-        val z = Zyklen.inEinheit(monate, ein)
+    fun durationText(monate: Double): String {
+        val z = Zyklen.inCycleUnit(monate, ein)
         val n = Math.round(z)
         val ganz = if (z == Math.floor(z)) Fmt.num(z, 0) else Fmt.num(z, 1)
         return when {
@@ -47,12 +47,12 @@ internal fun ZyklusZeile(state: AppState, symbol: String, industrie: String, oef
     val phase = zt("ph.${a.aktuell.art}")
     val schnitt = a.mittel?.takeIf { a.n >= Zyklen.MIN_N }
     val zeile = if (schnitt != null) {
-        zt("ly.zeile", zt("z.${d.id}.kn"), phase, dauerText(a.dauer.toDouble()), zDauerKurz(Math.round(schnitt).toInt(), ein))
+        zt("ly.zeile", zt("z.${d.id}.kn"), phase, durationText(a.dauer.toDouble()), cycleDurationShort(Math.round(schnitt).toInt(), ein))
     } else {
-        zt("ly.zeile.ohne", zt("z.${d.id}.kn"), phase, dauerText(a.dauer.toDouble()))
+        zt("ly.zeile.ohne", zt("z.${d.id}.kn"), phase, durationText(a.dauer.toDouble()))
     }
-    val treiber = d.treiber?.let { ZyklenEreignisse.ereignis(it) }?.let { ev ->
-        zt("ly.treiber", zt("ev.${ev.id}.k"), zMonat(ev.monatszahl))
+    val treiber = d.treiber?.let { ZyklenEreignisse.eventOf(it) }?.let { ev ->
+        zt("ly.treiber", zt("ev.${ev.id}.k"), cycleMonthText(ev.monatszahl))
     }
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     Column(

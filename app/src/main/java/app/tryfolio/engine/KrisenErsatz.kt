@@ -32,25 +32,25 @@ object KrisenErsatz {
         "basic materials" to "XLB", "materials" to "XLB",
     )
 
-    fun sektorEtf(sektor: String?): String? = sektor?.trim()?.lowercase()?.let { SEKTOR_ETF[it] }
+    fun sectorEtfFor(sektor: String?): String? = sektor?.trim()?.lowercase()?.let { SEKTOR_ETF[it] }
 
     // All sector ETFs that come into question as a substitute
     val ETFS: Set<String> = SEKTOR_ETF.values.toSet()
 
-    fun eigen(symbol: String, crash: PortfolioTools.Crash, daily: Map<String, List<Candle>>, long: Map<String, List<Candle>>): Double? =
+    fun crisisOwnReturn(symbol: String, crash: PortfolioTools.Crash, daily: Map<String, List<Candle>>, long: Map<String, List<Candle>>): Double? =
         PortfolioTools.windowReturn(daily[symbol].orEmpty(), crash.from, crash.to)
             ?: PortfolioTools.windowReturn(long[symbol].orEmpty(), crash.from, crash.to)
 
     // Is the stock's own price missing in at least one of the crises? Only then is it worth searching for the industry.
-    fun hatLuecke(symbol: String, daily: Map<String, List<Candle>>, long: Map<String, List<Candle>>): Boolean =
-        PortfolioTools.CRASHES.any { eigen(symbol, it, daily, long) == null }
+    fun hasHistoryGap(symbol: String, daily: Map<String, List<Candle>>, long: Map<String, List<Candle>>): Boolean =
+        PortfolioTools.CRASHES.any { crisisOwnReturn(symbol, it, daily, long) == null }
 
-    fun bewegung(
+    fun reviewMove(
         symbol: String, crash: PortfolioTools.Crash, daily: Map<String, List<Candle>>, long: Map<String, List<Candle>>,
         etf: String?, refMove: Double, beta: Double,
     ): Bewegung {
-        eigen(symbol, crash, daily, long)?.let { return Bewegung(it, Art.EIGEN) }
-        if (etf != null && etf != symbol) eigen(etf, crash, daily, long)?.let { return Bewegung(it, Art.BRANCHE, etf) }
+        crisisOwnReturn(symbol, crash, daily, long)?.let { return Bewegung(it, Art.EIGEN) }
+        if (etf != null && etf != symbol) crisisOwnReturn(etf, crash, daily, long)?.let { return Bewegung(it, Art.BRANCHE, etf) }
         val b = beta.coerceIn(0.0, 3.0)
         return Bewegung(exp(b * ln(1.0 + refMove)) - 1.0, Art.BETA)
     }

@@ -15,19 +15,19 @@ import org.junit.Test
 class LeisteBildTest : BildTestBasis() {
 
     @Test
-    fun leisteAktivUndAbgeschaltet() {
-        aufnehmen("leiste") { Szenen.MitStreifen { Szenen.LeisteAlle() } }
+    fun barEnabledAndDisabled() {
+        capture("leiste") { Szenen.WithStrip { Szenen.AllTradeBarScenes() } }
     }
 
     // Opaque: in the left margin of a disabled button (between edge and text) the colour is the same over the height,
     // although there are stripes behind it
     @Test
-    fun abgeschalteteKnoepfeSindDeckend() {
+    fun disabledButtonsAreOpaque() {
         val dichte = ApplicationProvider.getApplicationContext<Application>().resources.displayMetrics.density
-        pruefen(
-            inhalt = { Szenen.MitStreifen { Szenen.Leiste(mitPosition = false, aktiv = false) } },
+        verify(
+            inhalt = { Szenen.WithStrip { Szenen.TradeBarScene(mitPosition = false, aktiv = false) } },
             pruefung = { v ->
-                val (px, breite, _) = knotenPixel()
+                val (px, breite, _) = nodePixels()
                 val x = (30.dp.value * dichte).toInt()
                 val farben = (28..52 step 2).map { yDp -> px[(yDp * dichte).toInt() * breite + x] }
                 val erste = farben.first()

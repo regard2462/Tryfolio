@@ -10,58 +10,58 @@ import org.junit.Test
 class Fassung081BildVorschauTest {
 
     @Test
-    fun anfangIstVorschauMitHerunterladenOhneTeilen() {
+    fun startsAsPreviewWithDownloadWithoutShare() {
         val z = BildVorschauLogik.anfang
         assertTrue(z is BildVorschauZustand.Vorschau)
-        assertTrue(BildVorschauLogik.herunterladenSichtbar(z))
-        assertFalse(BildVorschauLogik.weiterSichtbar(z))
-        assertFalse(BildVorschauLogik.fehlerSichtbar(z))
+        assertTrue(BildVorschauLogik.isDownloadVisible(z))
+        assertFalse(BildVorschauLogik.isContinueVisible(z))
+        assertFalse(BildVorschauLogik.isErrorVisible(z))
     }
 
     @Test
-    fun nachErfolgGibtEsTeilenUndKeinHerunterladen() {
-        val z = BildVorschauLogik.nachSpeichern("a.png", "Download/a.png")
+    fun afterSuccessShareInsteadOfDownload() {
+        val z = BildVorschauLogik.stateAfterSave("a.png", "Download/a.png")
         assertTrue(z is BildVorschauZustand.Gespeichert)
-        assertTrue(BildVorschauLogik.weiterSichtbar(z))
-        assertFalse(BildVorschauLogik.herunterladenSichtbar(z))
-        assertEquals("Download/a.png", BildVorschauLogik.ablageZeile(z as BildVorschauZustand.Gespeichert))
+        assertTrue(BildVorschauLogik.isContinueVisible(z))
+        assertFalse(BildVorschauLogik.isDownloadVisible(z))
+        assertEquals("Download/a.png", BildVorschauLogik.storageLine(z as BildVorschauZustand.Gespeichert))
     }
 
     @Test
-    fun ohneOrtStehtDerDateiname() {
-        val z = BildVorschauLogik.nachSpeichern("a.png", "") as BildVorschauZustand.Gespeichert
-        assertEquals("a.png", BildVorschauLogik.ablageZeile(z))
+    fun fileNameShownWithoutLocation() {
+        val z = BildVorschauLogik.stateAfterSave("a.png", "") as BildVorschauZustand.Gespeichert
+        assertEquals("a.png", BildVorschauLogik.storageLine(z))
     }
 
     @Test
-    fun fehlerLaesstHerunterladenZuUndTeilenWeg() {
-        val z = BildVorschauLogik.nachSpeichern("a.png", null)
+    fun errorAllowsDownloadAndHidesShare() {
+        val z = BildVorschauLogik.stateAfterSave("a.png", null)
         assertTrue(z is BildVorschauZustand.Fehler)
-        assertTrue(BildVorschauLogik.fehlerSichtbar(z))
-        assertTrue(BildVorschauLogik.herunterladenSichtbar(z))
-        assertFalse(BildVorschauLogik.weiterSichtbar(z))
+        assertTrue(BildVorschauLogik.isErrorVisible(z))
+        assertTrue(BildVorschauLogik.isDownloadVisible(z))
+        assertFalse(BildVorschauLogik.isContinueVisible(z))
     }
 
     @Test
-    fun dateinameIstSauberMitGenauEinerEndung() {
-        assertEquals("tryfolio-AAPL-kurz.png", BildVorschauLogik.dateiname("tryfolio-AAPL-kurz", "png"))
-        assertEquals("tryfolio-AAPL-kurz.png", BildVorschauLogik.dateiname("tryfolio-AAPL-kurz.png", ".PNG"))
-        assertEquals("a-b.jpg", BildVorschauLogik.dateiname("a/b:", "jpg"))
-        assertEquals("bild.png", BildVorschauLogik.dateiname("  ", ""))
-        assertEquals("Müller-Aktie.png", BildVorschauLogik.dateiname("Müller Aktie", "png"))
+    fun fileNameIsCleanWithExactlyOneExtension() {
+        assertEquals("tryfolio-AAPL-kurz.png", BildVorschauLogik.fileNameFor("tryfolio-AAPL-kurz", "png"))
+        assertEquals("tryfolio-AAPL-kurz.png", BildVorschauLogik.fileNameFor("tryfolio-AAPL-kurz.png", ".PNG"))
+        assertEquals("a-b.jpg", BildVorschauLogik.fileNameFor("a/b:", "jpg"))
+        assertEquals("bild.png", BildVorschauLogik.fileNameFor("  ", ""))
+        assertEquals("Müller-Aktie.png", BildVorschauLogik.fileNameFor("Müller Aktie", "png"))
     }
 
     @Test
-    fun ortAusDokumentKennung() {
-        assertEquals("Download/x.png", BildVorschauLogik.ortAusDokumentId("primary:Download/x.png"))
-        assertEquals("", BildVorschauLogik.ortAusDokumentId("msf:1234"))
-        assertEquals("", BildVorschauLogik.ortAusDokumentId(null))
+    fun locationFromDocumentCode() {
+        assertEquals("Download/x.png", BildVorschauLogik.locationFromDocumentId("primary:Download/x.png"))
+        assertEquals("", BildVorschauLogik.locationFromDocumentId("msf:1234"))
+        assertEquals("", BildVorschauLogik.locationFromDocumentId(null))
     }
 
     @Test
-    fun textenBeideSprachenGleichUndOhneGedankenstrich() {
-        assertEquals(BildVorschauTexte.schluessel(true), BildVorschauTexte.schluessel(false))
-        for (de in listOf(true, false)) for ((k, v) in BildVorschauTexte.alle(de)) {
+    fun textsMatchInBothLanguagesWithoutDash() {
+        assertEquals(BildVorschauTexte.keyOf(true), BildVorschauTexte.keyOf(false))
+        for (de in listOf(true, false)) for ((k, v) in BildVorschauTexte.allOf(de)) {
             assertTrue("leer: $k", v.isNotBlank())
             assertFalse("Gedankenstrich: $k", v.contains('–') || v.contains('—'))
         }

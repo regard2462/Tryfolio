@@ -37,18 +37,18 @@ object NetzBasis {
         val istBasis: Boolean get() = status == Status.BASIS
     }
 
-    val etfDaten: EtfRueckwaerts.Daten? get() = runCatching { EtfRueckwaerts.aktuell() }.getOrNull()
+    val etfDaten: EtfRueckwaerts.Daten? get() = runCatching { EtfRueckwaerts.currentOne() }.getOrNull()
 
-    fun istBasisKante(k: Netz.Kante): Boolean = k.id.startsWith(PRAEFIX)
+    fun isBaseEdge(k: Netz.Kante): Boolean = k.id.startsWith(PRAEFIX)
 
     // Internal sources (catalog, ETF data) have no web address and are not shown as a link
-    fun istIntern(url: String): Boolean = url.startsWith("intern:")
+    fun isInternalUrl(url: String): Boolean = url.startsWith("intern:")
 
     const val ROLLE_INDEX = "Index"
     const val ROLLE_BRANCHE = "Branche"
 
     // Index and industry edges of the base network are membership, not a stake (the aggregate node holds no share)
-    fun istZugehoerigkeit(k: Netz.Kante): Boolean = istBasisKante(k) && (k.rolle == ROLLE_INDEX || k.rolle == ROLLE_BRANCHE)
+    fun isMembership(k: Netz.Kante): Boolean = isBaseEdge(k) && (k.rolle == ROLLE_INDEX || k.rolle == ROLLE_BRANCHE)
 
     private val ZWECK_TRUST = Regex("(?i)\\b(auto|lease|leasing|loan|receivables?|master|owner|note|notes|funding|securiti[sz]ation)\\b.*\\btrust\\b")
     private val ZWECK_JAHR = Regex("(?i)\\btrust\\s+(19|20)\\d{2}[-\\s]?[a-z0-9]+\\b")
@@ -57,13 +57,13 @@ object NetzBasis {
 
     // Special purpose vehicle for bonds (securitization of auto and leasing receivables): "Auto Loan Extended Note Trust 2026-1",
     // "Koromo UK 2 plc". In the list of holdings they come after the companies with their own business operations.
-    fun istZweckgesellschaft(name: String): Boolean =
+    fun isSpecialPurposeEntity(name: String): Boolean =
         ZWECK_TRUST.containsMatchIn(name) || ZWECK_JAHR.containsMatchIn(name) || ZWECK_NUMMER.containsMatchIn(name) || ZWECK_FORDERUNG.containsMatchIn(name)
 
     // Edges without membership, for the number of holdings
-    fun ohneZugehoerigkeit(kanten: List<Netz.Kante>): List<Netz.Kante> = kanten.filterNot { istZugehoerigkeit(it) }
+    fun withoutMemberships(kanten: List<Netz.Kante>): List<Netz.Kante> = kanten.filterNot { isMembership(it) }
 
-    private fun basisKante(
+    private fun baseEdge(
         id: String,
         von: String,
         nach: String,
@@ -99,7 +99,7 @@ object NetzBasis {
     )
 
     // Checks whether a stock has enough direct edges, or adds a base network from catalog, 13F and ETF data.
-    fun ergaenzen(
+    fun supplement(
         firma: Netz.Knoten,
         graph: Netz.Graph,
         stand: String,
@@ -107,21 +107,21 @@ object NetzBasis {
         katalog: Catalog.Data = Catalog.get(),
         gesamt13f: Gesamt13f.Datei? = Gesamt13f.aktuell,
         etfRueckwaerts: EtfRueckwaerts.Daten? = etfDaten,
-        symbole: List<Instrument> = Symbols.alle(),
+        symbole: List<Instrument> = Symbols.allOf(),
     ): Ergebnis {
         if (art != AssetType.STOCK) return Ergebnis(graph, Status.NICHT_AKTIE, "basis.nicht.aktie")
         val g0 = if (graph.knoten[firma.id] == null) graph.mit(listOf(firma), emptyList()) else graph
-        val direkt = g0.kanten(firma.id).filter { !istBasisKante(it) }
+        val direkt = g0.edgesOf(firma.id).filter { !isBaseEdge(it) }
         if (direkt.size >= MIN_DIREKTE_KANTEN) return Ergebnis(g0, Status.DIREKT)
 
         val symbol = firma.symbol ?: firma.id
-        val symKey = Netz.symbolSchluessel(symbol)
-        val stock = katalog.aktien.firstOrNull { it.s == symbol || Netz.symbolSchluessel(it.s) == symKey }
-        val inst = symbole.firstOrNull { it.symbol == symbol || Netz.symbolSchluessel(it.symbol) == symKey }
+        val symKey = Netz.symbolKey(symbol)
+        val stock = katalog.aktien.firstOrNull { it.s == symbol || Netz.symbolKey(it.s) == symKey }
+        val inst = symbole.firstOrNull { it.symbol == symbol || Netz.symbolKey(it.symbol) == symKey }
 
         val neueKnoten = ArrayList<Netz.Knoten>()
         val neueKanten = ArrayList<Netz.Kante>()
-        fun knotenMerken(n: Netz.Knoten) {
+        fun cacheNode(n: Netz.Knoten) {
             if (g0.knoten[n.id] == null && neueKnoten.none { it.id == n.id }) neueKnoten += n
         }
 
@@ -131,19 +131,19 @@ object NetzBasis {
 
         // 1. Known major shareholders from 13F
         var halterZahl = 0
-        Gesamt13f.fuer(gesamt13f, symbol)?.top?.take(MAX_HALTER)?.forEach { h ->
-            val lesbar = Edgar13f.lesbar(h.name).trim()
+        Gesamt13f.forItem(gesamt13f, symbol)?.top?.take(MAX_HALTER)?.forEach { h ->
+            val lesbar = Edgar13f.isReadable(h.name).trim()
             if (lesbar.isNotEmpty()) {
-                val n = g0.knotenFuerHalter(lesbar) ?: Netz.Knoten("${PRAEFIX}halter:${NetzAuto.slug(lesbar)}", Netz.Typ.FONDS, lesbar)
+                val n = g0.nodeForHolder(lesbar) ?: Netz.Knoten("${PRAEFIX}halter:${NetzAuto.slug(lesbar)}", Netz.Typ.FONDS, lesbar)
                 if (n.id != firma.id) {
                     // The holder is already in the network with a stake edge (such as 13G): no second edge to the same node
-                    if (g0.kanten(firma.id).any { it.von == n.id && it.art == Netz.Art.HAELT_ANTEIL }) {
+                    if (g0.edgesOf(firma.id).any { it.von == n.id && it.art == Netz.Art.HAELT_ANTEIL }) {
                         halterZahl++
                         return@forEach
                     }
-                    knotenMerken(n)
+                    cacheNode(n)
                     val umfang = h.wert.takeIf { it > 0.0 }?.let { Netz.Umfang(it, Netz.Einheit.USD) }
-                    neueKanten += basisKante("${PRAEFIX}h:${n.id}:${firma.id}", n.id, firma.id, Netz.Art.HAELT_ANTEIL, umfang, q13f, stand, hinweisKey = "basis.hinweis.halter")
+                    neueKanten += baseEdge("${PRAEFIX}h:${n.id}:${firma.id}", n.id, firma.id, Netz.Art.HAELT_ANTEIL, umfang, q13f, stand, hinweisKey = "basis.hinweis.halter")
                     halterZahl++
                 }
             }
@@ -151,12 +151,12 @@ object NetzBasis {
 
         // 2. ETF holdings (especially helpful for European and Asian stocks without US 13F)
         if (halterZahl < 2 && etfRueckwaerts != null) {
-            EtfRueckwaerts.finden(etfRueckwaerts, symbol, firma.name).take(MAX_ETFS).forEach { t ->
-                val n = g0.knotenFuerSymbol(t.etf) ?: Netz.Knoten("${PRAEFIX}etf:${t.etf}", Netz.Typ.FONDS, t.name, symbole = listOf(t.etf))
+            EtfRueckwaerts.findHits(etfRueckwaerts, symbol, firma.name).take(MAX_ETFS).forEach { t ->
+                val n = g0.nodeForSymbol(t.etf) ?: Netz.Knoten("${PRAEFIX}etf:${t.etf}", Netz.Typ.FONDS, t.name, symbole = listOf(t.etf))
                 if (n.id != firma.id) {
-                    knotenMerken(n)
+                    cacheNode(n)
                     // t.gewicht is the weight of the stock in the ETF, not the ETF's capital share in the company: no scope
-                    neueKanten += basisKante("${PRAEFIX}etf:${n.id}:${firma.id}", n.id, firma.id, Netz.Art.HAELT_ANTEIL, null, qEtf, stand, rolle = "ETF", hinweisKey = "basis.hinweis.etf")
+                    neueKanten += baseEdge("${PRAEFIX}etf:${n.id}:${firma.id}", n.id, firma.id, Netz.Art.HAELT_ANTEIL, null, qEtf, stand, rolle = "ETF", hinweisKey = "basis.hinweis.etf")
                 }
             }
         }
@@ -166,7 +166,7 @@ object NetzBasis {
         if (stock != null && stock.i.isNotBlank()) {
             val indizes = stock.x.toSet()
             val peers = katalog.aktien
-                .filter { it.i == stock.i && Netz.symbolSchluessel(it.s) != symKey }
+                .filter { it.i == stock.i && Netz.symbolKey(it.s) != symKey }
                 .sortedWith(
                     compareByDescending<Catalog.Stock> { p ->
                         val gemIndex = p.x.any { it in indizes }
@@ -181,12 +181,12 @@ object NetzBasis {
                 )
                 .take(MAX_PEERS)
             for (p in peers) {
-                val n = g0.knotenFuerSymbol(p.s) ?: Netz.Knoten(p.s, Netz.Typ.FIRMA, p.n, symbole = listOf(p.s))
+                val n = g0.nodeForSymbol(p.s) ?: Netz.Knoten(p.s, Netz.Typ.FIRMA, p.n, symbole = listOf(p.s))
                 if (n.id == firma.id) continue
-                knotenMerken(n)
+                cacheNode(n)
                 val a = if (firma.id < n.id) firma.id else n.id
                 val b = if (firma.id < n.id) n.id else firma.id
-                neueKanten += basisKante("${PRAEFIX}peer:$a:$b", a, b, Netz.Art.KONKURRIERT, null, qKatalog, stand, hinweisKey = "basis.hinweis.peer")
+                neueKanten += baseEdge("${PRAEFIX}peer:$a:$b", a, b, Netz.Art.KONKURRIERT, null, qKatalog, stand, hinweisKey = "basis.hinweis.peer")
                 peerZahl++
             }
         }
@@ -196,24 +196,24 @@ object NetzBasis {
         for (code in indexCodes) {
             val idxName = Catalog.indexName(code)
             val n = Netz.Knoten("${PRAEFIX}idx:$code", Netz.Typ.SAMMEL, idxName, idxName)
-            knotenMerken(n)
-            neueKanten += basisKante("${PRAEFIX}idx:$code:${firma.id}", n.id, firma.id, Netz.Art.HAELT_ANTEIL, null, qKatalog, stand, rolle = ROLLE_INDEX, hinweisKey = "basis.hinweis.index")
+            cacheNode(n)
+            neueKanten += baseEdge("${PRAEFIX}idx:$code:${firma.id}", n.id, firma.id, Netz.Art.HAELT_ANTEIL, null, qKatalog, stand, rolle = ROLLE_INDEX, hinweisKey = "basis.hinweis.index")
         }
 
         // 5. Industry/sector as aggregate node, if there are few peers or no index
         if (stock != null && stock.i.isNotBlank() && (peerZahl < 2 || indexCodes.isEmpty())) {
             val n = Netz.Knoten("${PRAEFIX}branche:${stock.i}", Netz.Typ.SAMMEL, De.industryName(stock.i), En.industryName(stock.i))
-            knotenMerken(n)
-            neueKanten += basisKante("${PRAEFIX}br:${stock.i}:${firma.id}", n.id, firma.id, Netz.Art.HAELT_ANTEIL, null, qKatalog, stand, rolle = ROLLE_BRANCHE, hinweisKey = "basis.hinweis.branche")
+            cacheNode(n)
+            neueKanten += baseEdge("${PRAEFIX}br:${stock.i}:${firma.id}", n.id, firma.id, Netz.Art.HAELT_ANTEIL, null, qKatalog, stand, rolle = ROLLE_BRANCHE, hinweisKey = "basis.hinweis.branche")
         } else if (stock == null && inst != null && inst.sector.isNotBlank()) {
             val sec = inst.sector.trim()
             val n = Netz.Knoten("${PRAEFIX}branche:${NetzAuto.slug(sec)}", Netz.Typ.SAMMEL, sec, sec)
-            knotenMerken(n)
-            neueKanten += basisKante("${PRAEFIX}br:${NetzAuto.slug(sec)}:${firma.id}", n.id, firma.id, Netz.Art.HAELT_ANTEIL, null, qKatalog, stand, rolle = ROLLE_BRANCHE, hinweisKey = "basis.hinweis.branche")
+            cacheNode(n)
+            neueKanten += baseEdge("${PRAEFIX}br:${NetzAuto.slug(sec)}:${firma.id}", n.id, firma.id, Netz.Art.HAELT_ANTEIL, null, qKatalog, stand, rolle = ROLLE_BRANCHE, hinweisKey = "basis.hinweis.branche")
         }
 
         val g1 = g0.mit(neueKnoten, neueKanten)
-        return if (g1.kanten(firma.id).isEmpty()) Ergebnis(g1, Status.KEINE_DATEN, "basis.keine.daten")
+        return if (g1.edgesOf(firma.id).isEmpty()) Ergebnis(g1, Status.KEINE_DATEN, "basis.keine.daten")
         else Ergebnis(g1, Status.BASIS)
     }
 }

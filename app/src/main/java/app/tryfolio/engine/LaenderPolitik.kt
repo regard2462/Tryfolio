@@ -56,7 +56,7 @@ object LaenderPolitik {
         val form: Text?, val oberhaupt: Amt?, val chef: Amt?, val parlament: Parlament?, val gericht: Text?, val wahl: Wahl?,
         val behoerden: List<Behoerde>,
     ) {
-        fun behoerde(a: Art): Behoerde? = behoerden.firstOrNull { it.art == a }
+        fun authorityOf(a: Art): Behoerde? = behoerden.firstOrNull { it.art == a }
     }
 
     // Source of a list of authorities (field q of the file): name and address of the list
@@ -71,7 +71,7 @@ object LaenderPolitik {
     // Day, month (election dates) or only year
     private val TAG = Regex("^\\d{4}(-\\d{2}(-\\d{2})?)?$")
 
-    private fun JsonElement?.txt(): Text? = when (this) {
+    private fun JsonElement?.localizedText(): Text? = when (this) {
         is JsonPrimitive -> contentOrNull?.takeIf { it.isNotBlank() }?.let { Text(it, it) }
         is JsonObject -> {
             val d = (this["de"] as? JsonPrimitive)?.contentOrNull.orEmpty()
@@ -83,14 +83,14 @@ object LaenderPolitik {
 
     private fun JsonElement?.str(): String? = (this as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
 
-    private fun amt(e: JsonElement?): Amt? {
+    private fun officeInfo(e: JsonElement?): Amt? {
         val o = e as? JsonObject ?: return null
-        val a = Amt(o["a"].txt(), o["n"].txt(), o["s"].str()?.takeIf { TAG.matches(it) })
+        val a = Amt(o["a"].localizedText(), o["n"].localizedText(), o["s"].str()?.takeIf { TAG.matches(it) })
         return if (a.name == null && a.amt == null) null else a
     }
 
     // Only addresses with https are taken over: the app opens nothing else
-    private fun adresse(s: String?): String? = s?.takeIf { it.startsWith("https://") && it.length > 12 && !it.contains(' ') }
+    private fun addressFrom(s: String?): String? = s?.takeIf { it.startsWith("https://") && it.length > 12 && !it.contains(' ') }
 
     // [0.81] German names for the Factbook's English designations (parliament and chambers), only where the file has no
     // German version. Proper names (Tynwald, Knesset) stay as they are. Switzerland: Council of States is the Staenderat.
@@ -122,7 +122,7 @@ object LaenderPolitik {
         "House of the Federation" to "Haus der Föderation",
     )
 
-    internal fun parlamentDeutsch(t: Text, a3: String): Text {
+    internal fun germanParliament(t: Text, a3: String): Text {
         if (t.de != t.en) return t
         val de = when {
             a3 == "CHE" && t.en == "Council of States" -> "Ständerat"
@@ -134,47 +134,47 @@ object LaenderPolitik {
         return Text(de, t.en)
     }
 
-    private fun parlament(e: JsonElement?, a3: String = ""): Parlament? {
+    private fun parliamentInfo(e: JsonElement?, a3: String = ""): Parlament? {
         val o = e as? JsonObject ?: return null
         val kammern = (o["k"] as? JsonArray).orEmpty().mapNotNull { k ->
             val ko = k as? JsonObject ?: return@mapNotNull null
-            val n = ko["n"].txt()?.let { parlamentDeutsch(it, a3) } ?: return@mapNotNull null
+            val n = ko["n"].localizedText()?.let { germanParliament(it, a3) } ?: return@mapNotNull null
             val s = (ko["s"] as? JsonPrimitive)?.intOrNull?.takeIf { it > 0 } ?: return@mapNotNull null
             Kammer(n, s, when (ko["t"].str()) { "u" -> KammerArt.UNTER; "o" -> KammerArt.OBER; else -> KammerArt.OHNE })
         }
         if (kammern.isEmpty()) return null
         val parteien = (o["m"] as? JsonArray).orEmpty().mapNotNull { m ->
             val mo = m as? JsonObject ?: return@mapNotNull null
-            val n = mo["n"].txt() ?: return@mapNotNull null
+            val n = mo["n"].localizedText() ?: return@mapNotNull null
             val s = (mo["s"] as? JsonPrimitive)?.intOrNull?.takeIf { it > 0 } ?: return@mapNotNull null
             Partei(n, s, (mo["r"] as? JsonPrimitive)?.intOrNull == 1)
         }
-        return Parlament(o["n"].txt()?.let { parlamentDeutsch(it, a3) }, kammern, o["pk"].txt(), parteien, o["pd"].str()?.takeIf { TAG.matches(it) })
+        return Parlament(o["n"].localizedText()?.let { germanParliament(it, a3) }, kammern, o["pk"].localizedText(), parteien, o["pd"].str()?.takeIf { TAG.matches(it) })
     }
 
-    private fun behoerden(e: JsonElement?): List<Behoerde> = (e as? JsonArray).orEmpty().mapNotNull { b ->
+    private fun authorityList(e: JsonElement?): List<Behoerde> = (e as? JsonArray).orEmpty().mapNotNull { b ->
         val o = b as? JsonObject ?: return@mapNotNull null
         val art = Art.von(o["k"].str() ?: return@mapNotNull null) ?: return@mapNotNull null
-        val n = o["n"].txt() ?: return@mapNotNull null
+        val n = o["n"].localizedText() ?: return@mapNotNull null
         Behoerde(
-            art, n, o["x"].str(), o["c"].str(), adresse(o["u"].str()), o["l"].txt(),
+            art, n, o["x"].str(), o["c"].str(), addressFrom(o["u"].str()), o["l"].localizedText(),
             (o["i"] as? JsonPrimitive)?.intOrNull?.let { it == 1 },
         )
     }
 
     // A file without an entry is invalid (an empty response must never replace the built-in file).
-    fun lesen(text: String): Datei? = runCatching {
+    fun readFrom(text: String): Datei? = runCatching {
         val w = json.parseToJsonElement(text).jsonObject
         val aus = LinkedHashMap<String, Land>()
         for ((a3, v) in (w["l"] as? JsonObject).orEmpty()) {
             val o = v as? JsonObject ?: continue
             if (a3.length != 3) continue
             val wahl = (o["w"] as? JsonObject)?.let { wo ->
-                val n = wo["n"].txt()
+                val n = wo["n"].localizedText()
                 val d = wo["d"].str()?.takeIf { TAG.matches(it) }
                 if (n != null && d != null) Wahl(n, d) else null
             }
-            val land = Land(o["f"].txt(), amt(o["o"]), amt(o["r"]), parlament(o["p"], a3), o["g"].txt(), wahl, behoerden(o["b"]))
+            val land = Land(o["f"].localizedText(), officeInfo(o["o"]), officeInfo(o["r"]), parliamentInfo(o["p"], a3), o["g"].localizedText(), wahl, authorityList(o["b"]))
             if (land.form != null || land.oberhaupt != null || land.chef != null || land.parlament != null || land.gericht != null || land.behoerden.isNotEmpty()) {
                 aus[a3] = land
             }
@@ -182,22 +182,22 @@ object LaenderPolitik {
         val listen = (w["q"] as? JsonArray).orEmpty().mapNotNull { q ->
             val qo = q as? JsonObject ?: return@mapNotNull null
             val n = qo["n"].str() ?: return@mapNotNull null
-            ListenQuelle(n, adresse(qo["u"].str()))
+            ListenQuelle(n, addressFrom(qo["u"].str()))
         }
         if (aus.isEmpty()) null else Datei(w["stand"].str().orEmpty(), w["quelle"].str().orEmpty(), aus, listen)
     }.getOrNull()
 
-    fun fuer(d: Datei, land: GlobusLand): Land? {
+    fun forItem(d: Datei, land: GlobusLand): Land? {
         val l = d.laender[land.a3] ?: return null
-        val deutsch = NamenDe.land(l, land.a3, land.a2, land.en, land.de)
-        val wahl = l.wahl?.let { NamenDe.wahl(it, land.a3, Uhr.heute()) }
+        val deutsch = NamenDe.countryOf(l, land.a3, land.a2, land.en, land.de)
+        val wahl = l.wahl?.let { NamenDe.choiceOf(it, land.a3, Uhr.heute()) }
         return Land(deutsch.form, deutsch.oberhaupt, deutsch.chef, deutsch.parlament, deutsch.gericht, wahl, deutsch.behoerden)
     }
 
     // ------------------------------------------------------------ Derivations
 
     // Chamber for core line and seat distribution: the one with the seat distribution, else the lower house, else the first
-    fun hauptkammer(p: Parlament): Kammer =
+    fun mainChamber(p: Parlament): Kammer =
         p.parteiKammer?.let { k -> p.kammern.firstOrNull { it.name.de == k.de || it.name.en == k.en } }
             ?: p.kammern.firstOrNull { it.art == KammerArt.UNTER } ?: p.kammern.first()
 
@@ -207,9 +207,9 @@ object LaenderPolitik {
         val regierung: Int get() = parteien.filter { it.regierung }.sumOf { it.sitze }
     }
 
-    fun verteilung(p: Parlament): Verteilung? {
+    fun distributionOf(p: Parlament): Verteilung? {
         if (p.parteien.isEmpty()) return null
-        val k = hauptkammer(p)
+        val k = mainChamber(p)
         val liste = p.parteien.sortedByDescending { it.sitze }
         val summe = liste.sumOf { it.sitze }
         // More seats than the chamber has: the figures do not fit together and are not shown
@@ -218,7 +218,7 @@ object LaenderPolitik {
     }
 
     // Shares of the parts in the semicircle (sum 1), Sonstige last
-    fun winkelAnteile(v: Verteilung): List<Float> {
+    fun angleShares(v: Verteilung): List<Float> {
         val teile = v.parteien.map { it.sitze.toFloat() } + (if (v.sonstige > 0) listOf(v.sonstige.toFloat()) else emptyList())
         val s = teile.sum()
         return if (s <= 0f) emptyList() else teile.map { it / s }
@@ -226,7 +226,7 @@ object LaenderPolitik {
 
     // Names from the curated country file (laenderdaten.json) take precedence so that a country in the sheet names only one person per
     // office. Office and date from Wikidata only apply if the name matches that of the country file (same last name).
-    fun person(daten: String?, politik: Amt?, deutsch: Boolean): Pair<String?, Amt?> {
+    fun personOf(daten: String?, politik: Amt?, deutsch: Boolean): Pair<String?, Amt?> {
         val pn = politik?.name?.je(deutsch)
         if (daten.isNullOrBlank()) return pn to politik
         val rein = daten.substringBefore(" (").trim()
@@ -238,7 +238,7 @@ object LaenderPolitik {
 
     // Texts of the core lines come via t(schluessel, werte) from PolitikTexte.
     // "Parlamentarische Republik · Kanzler Merz · Bundestag 630 Sitze"; missing parts are dropped.
-    fun kernSystem(
+    fun coreSystem(
         form: String?, chefAmt: String?, chefName: String?, land: Land, deutsch: Boolean, t: (String, List<String>) -> String,
     ): List<String> {
         val teile = ArrayList<String>()
@@ -247,7 +247,7 @@ object LaenderPolitik {
             teile += listOfNotNull(chefAmt?.takeIf { it.isNotBlank() }, chefName).joinToString(" ")
         }
         land.parlament?.let { p ->
-            val k = hauptkammer(p)
+            val k = mainChamber(p)
             val name = if (p.kammern.size == 1 || p.name == null) k.name.je(deutsch) else p.name.je(deutsch)
             val sitze = if (p.kammern.size == 1 || p.name == null) k.sitze else p.kammern.sumOf { it.sitze }
             teile += name + " " + t("sitze", listOf(sitze.toString()))
@@ -257,23 +257,23 @@ object LaenderPolitik {
 
     // Designation before the name ("Zentralbank Fed"); if the name already begins with the designation ("Zentralbank von Irland",
     // "Central Bank of Ireland"), it stands alone, without duplication. Applies to every kind and every language of the template.
-    fun mitBezeichnung(schluessel: String, name: String, t: (String, List<String>) -> String): String {
+    fun withDesignation(schluessel: String, name: String, t: (String, List<String>) -> String): String {
         val bezeichnung = t(schluessel, listOf("")).trim()
         return if (bezeichnung.isNotEmpty() && name.startsWith(bezeichnung, ignoreCase = true)) name else t(schluessel, listOf(name))
     }
 
     // "Zentralbank unabhaengig · Aufsicht BaFin": central bank with independence or name, supervisor with abbreviation or name
-    fun kernBehoerden(land: Land, deutsch: Boolean, t: (String, List<String>) -> String): List<String> {
+    fun coreAuthorities(land: Land, deutsch: Boolean, t: (String, List<String>) -> String): List<String> {
         val teile = ArrayList<String>()
-        land.behoerde(Art.ZENTRALBANK)?.let { z ->
+        land.authorityOf(Art.ZENTRALBANK)?.let { z ->
             teile += when (z.unabhaengig) {
                 true -> t("zentralbankUnabhaengig", emptyList())
                 false -> t("zentralbankAbhaengig", emptyList())
-                null -> mitBezeichnung("zentralbank", z.kuerzel ?: z.name.je(deutsch), t)
+                null -> withDesignation("zentralbank", z.kuerzel ?: z.name.je(deutsch), t)
             }
         }
-        val aufsicht = land.behoerde(Art.FINANZAUFSICHT) ?: land.behoerde(Art.WERTPAPIERAUFSICHT)
-        aufsicht?.let { teile += mitBezeichnung("aufsicht", it.kuerzel ?: it.name.je(deutsch), t) }
+        val aufsicht = land.authorityOf(Art.FINANZAUFSICHT) ?: land.authorityOf(Art.WERTPAPIERAUFSICHT)
+        aufsicht?.let { teile += withDesignation("aufsicht", it.kuerzel ?: it.name.je(deutsch), t) }
         if (teile.isEmpty()) land.behoerden.firstOrNull()?.let { teile += it.name.je(deutsch) }
         return teile
     }

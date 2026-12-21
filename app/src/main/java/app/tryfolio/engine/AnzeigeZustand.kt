@@ -11,7 +11,7 @@ object AnzeigeZustand {
 
     // Limits: under 60 seconds just now, under an hour minutes, under 24 hours hours, under 48 hours yesterday, otherwise days.
     // A time in the future (clock wrong) counts as just now.
-    fun relativ(alterMs: Long): Relativ {
+    fun relativeToMean(alterMs: Long): Relativ {
         val s = alterMs / 1000
         return when {
             s < 60 -> Relativ(Alter.GERADE, 0)
@@ -25,7 +25,7 @@ object AnzeigeZustand {
     // Why is data missing? Order: no network, source switched off, source paused (too many fetches), otherwise a response without data.
     enum class Fehlerart { KEIN_NETZ, QUELLE_AUS, PAUSIERT, KEINE_DATEN }
 
-    fun fehlerart(ohneNetz: Boolean, quelleAus: Boolean, pausiert: Boolean): Fehlerart = when {
+    fun errorKind(ohneNetz: Boolean, quelleAus: Boolean, pausiert: Boolean): Fehlerart = when {
         ohneNetz -> Fehlerart.KEIN_NETZ
         quelleAus -> Fehlerart.QUELLE_AUS
         pausiert -> Fehlerart.PAUSIERT
@@ -37,11 +37,11 @@ object AnzeigeZustand {
     class Verzoegerung(private val schwelleMs: Long = SCHWELLE_MS, start: Long) {
         private var letzterErfolg = start
 
-        fun erfolg(jetzt: Long) { letzterErfolg = jetzt }
+        fun markSuccess(jetzt: Long) { letzterErfolg = jetzt }
 
-        fun sichtbar(jetzt: Long): Boolean = jetzt - letzterErfolg >= schwelleMs
+        fun isShown(jetzt: Long): Boolean = jetzt - letzterErfolg >= schwelleMs
 
-        fun stand(): Long = letzterErfolg
+        fun stateOf(): Long = letzterErfolg
     }
 
     // The futures bar asks every minute; after three missed fetches the note appears.

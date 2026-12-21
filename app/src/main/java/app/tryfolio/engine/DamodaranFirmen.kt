@@ -17,15 +17,15 @@ object DamodaranFirmen {
     // boerse and kuerzel split at the first colon of the source ("NasdaqGS:AMZN"); if the colon is missing, boerse is empty
     class Firma(val name: String, val boerse: String, val kuerzel: String) {
         // Ticker of the app (Yahoo spelling) or null if the company is not listed on a US exchange
-        val symbol: String? get() = symbolFuer(boerse, kuerzel)
+        val symbol: String? get() = symbolForExchange(boerse, kuerzel)
     }
 
     // jahr: year end the list refers to (like Damodaran.Datei.jahre.last())
     class Datei(val stand: String, val ausgabe: String, val jahr: Int, val branchen: Map<String, List<Firma>>)
 
-    fun lesen(text: String): Datei? = runCatching {
+    fun readFrom(text: String): Datei? = runCatching {
         val w = Json.parseToJsonElement(text).jsonObject
-        val stand = (w["stand"] as? JsonPrimitive)?.content?.takeIf { Alter.tag(it) != null } ?: return null
+        val stand = (w["stand"] as? JsonPrimitive)?.content?.takeIf { Alter.dayOf(it) != null } ?: return null
         val ausgabe = (w["ausgabe"] as? JsonPrimitive)?.content.orEmpty()
         val jahr = (w["jahr"] as? JsonPrimitive)?.intOrNull ?: return null
         val b = LinkedHashMap<String, List<Firma>>()
@@ -43,13 +43,13 @@ object DamodaranFirmen {
         if (b.isEmpty()) null else Datei(stand, ausgabe, jahr, b)
     }.getOrNull()
 
-    fun firmen(d: Datei, branche: String): List<Firma> = d.branchen[branche].orEmpty()
+    fun companiesOf(d: Datei, branche: String): List<Firma> = d.branchen[branche].orEmpty()
 
     private val US_BOERSEN = setOf("NYSE", "NYSEAM", "NasdaqGS", "NasdaqGM", "NasdaqCM")
 
     // Tickers on the major US exchanges and on the OTC market as in the app ("MOG.A" becomes "MOG-A"). Other exchanges, tickers with
     // a suffix on the OTC market ("FLYY.Q") and companies without a ticker have no reliable counterpart and stay without a link.
-    fun symbolFuer(boerse: String, kuerzel: String): String? {
+    fun symbolForExchange(boerse: String, kuerzel: String): String? {
         val k = kuerzel.trim()
         if (k.isEmpty() || k == "-") return null
         return when {
@@ -67,16 +67,16 @@ object DamodaranFirmen {
             val i = firmen.indexOfFirst { it.symbol.equals(s, ignoreCase = true) }
             if (i >= 0) return i
         }
-        val n = nameNormal(name)
+        val n = normalizedName(name)
         if (n.length < 4) return -1
-        val treffer = firmen.withIndex().filter { nameNormal(it.value.name) == n }
+        val treffer = firmen.withIndex().filter { normalizedName(it.value.name) == n }
         return if (treffer.size == 1) treffer[0].index else -1
     }
 
     private val RECHTSFORM = setOf("inc", "incorporated", "corp", "corporation", "co", "company", "ltd", "limited", "plc", "sa", "nv", "ag", "se", "the")
 
     // Lowercase, only letters and digits, without legal form: "Beispiel Handel, Inc." becomes "beispielhandel"
-    internal fun nameNormal(name: String): String {
+    internal fun normalizedName(name: String): String {
         val worte = ArrayList<String>()
         val wort = StringBuilder()
         for (c in name.lowercase() + ' ') {
@@ -95,5 +95,5 @@ object DamodaranFirmen {
         val gleich: Boolean get() = karteZahl == listeZahl
     }
 
-    fun abgleich(karteZahl: Int, karteJahr: Int, firmen: List<Firma>, listeJahr: Int) = Abgleich(karteZahl, karteJahr, firmen.size, listeJahr)
+    fun matchUp(karteZahl: Int, karteJahr: Int, firmen: List<Firma>, listeJahr: Int) = Abgleich(karteZahl, karteJahr, firmen.size, listeJahr)
 }

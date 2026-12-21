@@ -9,7 +9,7 @@ object Runde10c {
 
     // Name of a row from the price source's trending list in everyday form (2540f): the ticker in parentheses, the delivery month of a
     // futures contract ("Gold Dec 26"), the legal form and "The" at the start are dropped.
-    fun yahooKurzname(name: String): String {
+    fun yahooShortName(name: String): String {
         var n = name.trim()
         n = n.replace(KLAMMER_ENDE, "").replace(MONAT_ENDE, "").trim()
         n = n.replace(RECHTSFORM_ENDE, "").trim().trimEnd(',')
@@ -19,14 +19,14 @@ object Runde10c {
 
     // Distribution yield in percent from the payments of the last twelve months and the price in the payment currency
     // (2540b: sector ETFs without a yield in the price response otherwise show "k. A." (n/a) although they distribute).
-    fun renditeAusZahlungen(summe12Monate: Double, kurs: Double): Double? =
+    fun yieldFromPayments(summe12Monate: Double, kurs: Double): Double? =
         if (summe12Monate.isFinite() && kurs.isFinite() && summe12Monate > 0 && kurs > 0) summe12Monate / kurs * 100.0 else null
 
     // Dividend yield in percent for the list (1605): the source's ready-made yield and that of the last twelve months must
     // fit together. If they differ by more than a third, the list shows the smaller value: that way
     // no stock slides to the top of the sorting because of a wrong source figure (Michelin, SK hynix). Otherwise as
     // Runde8cLogik.dividendeProzent.
-    fun dividendeStimmig(trailingAnteil: Double?, renditeProzent: Double?): Double? {
+    fun consistentDividendShare(trailingAnteil: Double?, renditeProzent: Double?): Double? {
         val fertig = renditeProzent?.takeIf { it.isFinite() && it >= 0.0 }
         val letzte = trailingAnteil?.takeIf { it.isFinite() && it >= 0.0 }?.times(100.0)
         val wert = when {
@@ -39,7 +39,7 @@ object Runde10c {
     // Price-to-book ratio outside the USA (1211): P/B = P/E times return on equity applies. If the source's figure differs
     // by more than double from it (depositary receipt: price in dollars against book value in local currency), the value
     // from P/E and return applies. If one of the three figures is missing or it is a US security, the source's figure stays.
-    fun kbvStimmig(kbv: Double, kgv: Double, ekRenditeProzent: Double, land: String): Double {
+    fun consistentPb(kbv: Double, kgv: Double, ekRenditeProzent: Double, land: String): Double {
         if (land.isBlank() || land == "US" || land == "United States") return kbv
         if (!(kbv > 0.0) || !(kgv > 0.0) || !(ekRenditeProzent > 0.0)) return kbv
         if (!kbv.isFinite() || !kgv.isFinite() || !ekRenditeProzent.isFinite()) return kbv
@@ -49,9 +49,9 @@ object Runde10c {
 
     // Latest quarter whose filing deadline (45 days after quarter end) has passed, and the number of reference dates in stichtage (ISO)
     // that lie before it (2520). Null if all filings are already that current or no information is there.
-    fun faelligeQuartale(stichtage: List<String?>, jetzt: Long): Pair<String, Int>? {
-        // The maintenance of the data sets uses the same rule (Datenstand13f.faelligerStichtag)
-        val ende = Datenstand13f.faelligerStichtag(jetzt)
+    fun dueQuarters(stichtage: List<String?>, jetzt: Long): Pair<String, Int>? {
+        // The maintenance of the data sets uses the same rule (Datenstand13f.dueReferenceDate)
+        val ende = Datenstand13f.dueReferenceDate(jetzt)
         val tage = stichtage.mapNotNull { s -> runCatching { java.time.LocalDate.parse(s!!.trim()) }.getOrNull() }
         val davor = tage.count { it < ende }
         if (davor == 0) return null
@@ -59,12 +59,12 @@ object Runde10c {
     }
 
     // Does the price response have a yield (percent or fraction)?
-    fun hatRendite(k: Map<String, Double>?): Boolean =
+    fun hasDividendYield(k: Map<String, Double>?): Boolean =
         (k?.get("yield") ?: 0.0) > 0 || (k?.get("trailingAnnualDividendYield") ?: 0.0) > 0
 
     // Oldest fetch time of the remembered prices that go into a value, as long as there is no fresh price for the symbol;
     // null if all prices are fresh (2545: portfolio value on the start page without state).
-    fun aeltesterStand(symbole: List<String>, frisch: (String) -> Boolean, alt: (String) -> Long?): Long? =
+    fun oldestAsOf(symbole: List<String>, frisch: (String) -> Boolean, alt: (String) -> Long?): Long? =
         symbole.filter { !frisch(it) }.mapNotNull { alt(it)?.takeIf { t -> t > 0 } }.minOrNull()
 
     // Connection watchdog (2546): without network every fetch runs into its time limit one by one, and pages with a hundred fetches
@@ -73,7 +73,7 @@ object Runde10c {
     // one may pass as a probe. A single dead host never triggers this, because other hosts respond in between.
     // Operator of a host for the watchdog: the last two name parts (query1.finance.yahoo.com and fc.yahoo.com
     // both belong to yahoo.com), with endings like co.uk three. Without a name list, so that it runs the same everywhere.
-    fun betreiber(host: String): String {
+    fun hostOperator(host: String): String {
         val teile = host.lowercase().trimEnd('.').split('.').filter { it.isNotEmpty() }
         if (teile.size <= 2 || teile.all { it.all { c -> c.isDigit() } }) return host.lowercase()
         val zweite = setOf("co", "com", "org", "net", "gov", "ac", "edu")
@@ -96,9 +96,9 @@ object Runde10c {
         @Volatile var beiAusfall: (() -> Unit)? = null
         @Volatile var beiRueckkehr: (() -> Unit)? = null
 
-        fun antwort(jetzt: Long) {
+        fun answerFor(jetzt: Long) {
             val war = synchronized(this) {
-                val w = ohneNetz(jetzt)
+                val w = withoutNetwork(jetzt)
                 letzteAntwort = jetzt
                 fehler.clear()
                 probeLaeuft = false
@@ -107,19 +107,19 @@ object Runde10c {
             if (war) beiRueckkehr?.invoke()
         }
 
-        fun fehlgeschlagen(jetzt: Long, host: String) {
+        fun recordFailure(jetzt: Long, host: String) {
             val neu = synchronized(this) {
-                val vorher = ohneNetz(jetzt)
+                val vorher = withoutNetwork(jetzt)
                 fehler.removeAll { jetzt - it.first > fensterMs }
                 fehler.add(jetzt to host)
                 probeLaeuft = false
-                !vorher && ohneNetz(jetzt)
+                !vorher && withoutNetwork(jetzt)
             }
             if (neu) beiAusfall?.invoke()
         }
 
         // After a "network back" report: error state and probe lock cleared, the next fetch goes through immediately
-        @Synchronized fun zuruecksetzen(jetzt: Long) {
+        @Synchronized fun resetState(jetzt: Long) {
             letzteAntwort = jetzt
             fehler.clear()
             probeLaeuft = false
@@ -127,14 +127,14 @@ object Runde10c {
         }
 
         // Suspicion of a missing network: enough failures at different hosts without a response in between
-        @Synchronized fun ohneNetz(jetzt: Long): Boolean {
+        @Synchronized fun withoutNetwork(jetzt: Long): Boolean {
             fehler.removeAll { jetzt - it.first > fensterMs }
             return fehler.size >= fehlerBis && fehler.map { it.second }.distinct().size >= hostsBis
         }
 
         // true: the fetch fails immediately. Every probeMs one fetch may pass as a probe; while it runs, the others fail.
-        @Synchronized fun sperren(jetzt: Long): Boolean {
-            if (!ohneNetz(jetzt)) return false
+        @Synchronized fun shouldBlock(jetzt: Long): Boolean {
+            if (!withoutNetwork(jetzt)) return false
             val letzter = fehler.maxOf { it.first }
             if (!probeLaeuft && jetzt - maxOf(letzter, probeAm) >= probeMs) {
                 probeAm = jetzt
@@ -145,6 +145,6 @@ object Runde10c {
         }
 
         // A probe that did not come back (cancelled) does not block forever
-        @Synchronized fun probeBeendet() { probeLaeuft = false }
+        @Synchronized fun endProbe() { probeLaeuft = false }
     }
 }

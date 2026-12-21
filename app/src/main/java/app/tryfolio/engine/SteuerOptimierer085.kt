@@ -49,38 +49,38 @@ object SteuerOptimierer085 {
         val aktientopfOhneAktienWarnung: Boolean,
     )
 
-    private fun assetTyp(vp: ValuedPosition): AssetType =
+    private fun assetTypeOfPosition(vp: ValuedPosition): AssetType =
         vp.position.artOderNull ?: Symbols.typeOf(vp.position.symbol)
 
     // Share of the gains that is taxable: 1 minus the fund's partial exemption
-    private fun steuerpflichtFaktor(vp: ValuedPosition, typ: AssetType): Double =
-        1.0 - Trading.teilfreistellung(vp.position.symbol, vp.position.name, typ)
+    private fun taxableFactor(vp: ValuedPosition, typ: AssetType): Double =
+        1.0 - Trading.partialExemption(vp.position.symbol, vp.position.name, typ)
 
     // Calculates the taxable gain when selling `qty` units of a position at the current unit price `price`.
-    fun steuerpflichtigerGewinn(
+    fun taxableGain(
         vp: ValuedPosition,
         qty: Double,
         methode: KostenbasisMethode,
     ): Pair<Double, Double> {
         if (qty <= 1e-12 || vp.position.qty <= 1e-12 || vp.price <= 0.0) return 0.0 to 0.0
         val lots = Posten.von(vp.position)
-        val abgang = Posten.abgang(lots, min(qty, vp.position.qty), methode)
+        val abgang = Posten.lotRemoval(lots, min(qty, vp.position.qty), methode)
         val erloes = min(qty, vp.position.qty) * vp.price
         val roh = erloes - abgang.kosten - abgang.gebuehren
-        val faktor = steuerpflichtFaktor(vp, assetTyp(vp))
+        val faktor = taxableFactor(vp, assetTypeOfPosition(vp))
         return roh to (roh * faktor)
     }
 
     // Determines by bisection the maximum number of units (0..position.qty) whose taxable gain
     // is <= zielGewinnEur (and > 0). Works exactly for FIFO, LIFO, HIFO and DURCHSCHNITT.
-    internal fun stueckFuerZielgewinn(
+    internal fun quantityForTargetGain(
         vp: ValuedPosition,
         zielGewinnEur: Double,
         methode: KostenbasisMethode,
     ): Double {
         if (zielGewinnEur <= 0.01 || vp.position.qty <= 1e-9 || vp.price <= 0.0) return 0.0
         val maxQty = vp.position.qty
-        val (_, vollSteuerpflichtig) = steuerpflichtigerGewinn(vp, maxQty, methode)
+        val (_, vollSteuerpflichtig) = taxableGain(vp, maxQty, methode)
         if (vollSteuerpflichtig <= 0.01) return 0.0
         if (vollSteuerpflichtig <= zielGewinnEur) return maxQty
 
@@ -90,14 +90,14 @@ object SteuerOptimierer085 {
         val schritte = 64
         for (i in 1..schritte) {
             val q = maxQty * i / schritte
-            val (_, st) = steuerpflichtigerGewinn(vp, q, methode)
+            val (_, st) = taxableGain(vp, q, methode)
             if (st in 0.01..zielGewinnEur) bestQty = q
         }
         var lo = bestQty
         var hi = min(maxQty, bestQty + maxQty / schritte)
         repeat(36) {
             val mid = (lo + hi) * 0.5
-            val (_, st) = steuerpflichtigerGewinn(vp, mid, methode)
+            val (_, st) = taxableGain(vp, mid, methode)
             if (st <= zielGewinnEur) lo = mid else hi = mid
         }
         return lo
@@ -105,11 +105,11 @@ object SteuerOptimierer085 {
 
     // Stocks only in whole shares: round down (with a small tolerance against the rounding of the bisection) and recheck that the gain
     // still fits the target; otherwise one share less.
-    private fun ganzeStuecke(vp: ValuedPosition, qty: Double, ziel: Double, methode: KostenbasisMethode): Double {
+    private fun wholeShares(vp: ValuedPosition, qty: Double, ziel: Double, methode: KostenbasisMethode): Double {
         var q = floor(qty + 1e-6)
         var versuche = 0
         while (q >= 1.0 && versuche < 64) {
-            val (_, st) = steuerpflichtigerGewinn(vp, q, methode)
+            val (_, st) = taxableGain(vp, q, methode)
             if (st <= ziel + 0.005) return q
             q -= 1.0
             versuche++
@@ -117,7 +117,7 @@ object SteuerOptimierer085 {
         return 0.0
     }
 
-    fun berechnen(
+    fun calculate(
         account: Account,
         positionen: List<ValuedPosition>,
         freibetragGesamt: Double,
@@ -125,7 +125,7 @@ object SteuerOptimierer085 {
         now: Long = System.currentTimeMillis(),
     ): Ergebnis {
         val tax = Tax.forYear(account.tax, now, Steuerland.DE)
-        val werte = Steuerwerte.fuer(tax.year)
+        val werte = Steuerwerte.forItem(tax.year)
         val offenFreibetrag = max(0.0, min(freibetragGesamt, werte.pauschbetragPaar) - tax.allowanceUsed)
         val offenAktien = max(0.0, tax.lossPotStocks)
         val offenAllg = max(0.0, tax.lossPotGeneral)
@@ -141,11 +141,11 @@ object SteuerOptimierer085 {
         val kandidaten = ArrayList<Kandidat>()
 
         for (vp in aktiv) {
-            val typ = assetTyp(vp)
+            val typ = assetTypeOfPosition(vp)
             // Currencies and crypto follow their own speculation periods, not the normal flat tax pot
             if (typ == AssetType.CRYPTO || typ == AssetType.CURRENCY) continue
             val istAktie = typ == AssetType.STOCK
-            val (rohVoll, stVoll) = steuerpflichtigerGewinn(vp, vp.position.qty, methode)
+            val (rohVoll, stVoll) = taxableGain(vp, vp.position.qty, methode)
             if (stVoll > 1.0) {
                 if (istAktie) hatAktienImPlus = true
                 kandidaten += Kandidat(vp, typ, istAktie, stVoll)
@@ -154,7 +154,7 @@ object SteuerOptimierer085 {
                     symbol = vp.position.symbol,
                     name = vp.position.name,
                     typ = typ,
-                    verlustEur = -rohVoll * steuerpflichtFaktor(vp, typ),
+                    verlustEur = -rohVoll * taxableFactor(vp, typ),
                     inAktientopf = istAktie,
                 )
             }
@@ -169,10 +169,10 @@ object SteuerOptimierer085 {
         for (k in reihenfolge) {
             val ziel = (if (k.istAktie) restAktien else 0.0) + restAllg + restFrei
             if (ziel <= 1.0) continue
-            var qty = stueckFuerZielgewinn(k.vp, ziel, methode)
-            if (k.istAktie) qty = ganzeStuecke(k.vp, qty, ziel, methode)
+            var qty = quantityForTargetGain(k.vp, ziel, methode)
+            if (k.istAktie) qty = wholeShares(k.vp, qty, ziel, methode)
             if (qty <= 1e-6) continue
-            val (roh, st) = steuerpflichtigerGewinn(k.vp, qty, methode)
+            val (roh, st) = taxableGain(k.vp, qty, methode)
             if (st <= 0.5) continue
             // Consumption: first stock pot (stocks only), then general pot, then allowance
             var offen = st
@@ -180,7 +180,7 @@ object SteuerOptimierer085 {
             if (k.istAktie) { ausAktien = min(restAktien, offen); restAktien -= ausAktien; offen -= ausAktien }
             val ausAllg = min(restAllg, offen); restAllg -= ausAllg; offen -= ausAllg
             restFrei = max(0.0, restFrei - offen)
-            val tfs = Trading.teilfreistellung(k.vp.position.symbol, k.vp.position.name, k.typ)
+            val tfs = Trading.partialExemption(k.vp.position.symbol, k.vp.position.name, k.typ)
             vorschlaege += Vorschlag(
                 symbol = k.vp.position.symbol,
                 name = k.vp.position.name,

@@ -22,40 +22,40 @@ class ImportFormateTest {
 
     private fun res(name: String) = javaClass.getResourceAsStream("/import/$name")!!.readBytes().toString(Charsets.UTF_8)
 
-    private fun lesen(format: Format, text: String) = BrokerExport.lesenMitBericht(format, text)
+    private fun readFrom(format: Format, text: String) = BrokerExport.parseWithReport(format, text)
 
-    private fun konto(format: Format, text: String): Pair<TradeRepublicImport.Ergebnis, BrokerExport.Bericht> {
-        val (z, b) = lesen(format, text)
-        return TradeRepublicImport.konto(z, kuerzel, Account(), jetzt, format.anzeige, format.praefix) to b
+    private fun accountOf(format: Format, text: String): Pair<TradeRepublicImport.Ergebnis, BrokerExport.Bericht> {
+        val (z, b) = readFrom(format, text)
+        return TradeRepublicImport.accountOf(z, kuerzel, Account(), jetzt, format.anzeige, format.praefix) to b
     }
 
-    private fun summeBetraege(e: TradeRepublicImport.Ergebnis) = e.konto.transactions.sumOf { it.amount }
+    private fun sumOfAmounts(e: TradeRepublicImport.Ergebnis) = e.konto.transactions.sumOf { it.amount }
 
     // The cash balance is the sum of the booking amounts: the performance tool calculates back from it.
-    private fun pruefeSumme(e: TradeRepublicImport.Ergebnis) = assertEquals(e.konto.cash, summeBetraege(e), 0.011)
+    private fun checkSum(e: TradeRepublicImport.Ergebnis) = assertEquals(e.konto.cash, sumOfAmounts(e), 0.011)
 
-    private fun pos(e: TradeRepublicImport.Ergebnis, symbol: String): Position = e.konto.positions.single { it.key == symbol }
+    private fun positionOrValue(e: TradeRepublicImport.Ergebnis, symbol: String): Position = e.konto.positions.single { it.key == symbol }
 
     // ------------------------------------------------------------ Trade Republic
 
     @Test(timeout = 20_000)
     fun tradeRepublic() {
         val text = res("tr_export.csv")
-        assertEquals(Format.TRADE_REPUBLIC, BrokerExport.erkennen(text))
-        val (e, b) = konto(Format.TRADE_REPUBLIC, text)
+        assertEquals(Format.TRADE_REPUBLIC, BrokerExport.recognize(text))
+        val (e, b) = accountOf(Format.TRADE_REPUBLIC, text)
         val k = e.konto
         assertEquals(0, b.ungelesen)
         // 2000 - 501 - 100 + (240 - 1 - 3,5) + (12 - 3,17) + (1,5 - 0,4) - 25,4 + 3,5 - 1,23 - (9,88 + 1) - 100 = 1510,42
         assertEquals(1510.42, k.cash, 1e-6)
-        pruefeSumme(e)
+        checkSum(e)
         assertEquals(2000.0, k.deposited, 1e-9)
         assertEquals(125.4, k.withdrawn, 1e-9)
         // Beispiel AG: 10 bought, 4 sold, split adds 6 without cost basis
-        val bsp = pos(e, "BSP.DE")
+        val bsp = positionOrValue(e, "BSP.DE")
         assertEquals(12.0, bsp.qty, 1e-9)
         assertEquals(25.0, bsp.avgPrice, 1e-9)
-        assertEquals(2.5, pos(e, "ETF.DE").qty, 1e-9)
-        assertEquals(0.00012345, pos(e, "BTC-EUR").qty, 1e-12)
+        assertEquals(2.5, positionOrValue(e, "ETF.DE").qty, 1e-9)
+        assertEquals(0.00012345, positionOrValue(e, "BTC-EUR").qty, 1e-12)
         assertEquals(15, k.transactions.size)
         assertEquals(40.0, k.transactions.single { it.type == TxType.SELL }.realized, 1e-9)
         assertEquals(3.5, k.transactions.single { it.type == TxType.SELL }.tax, 1e-9)
@@ -70,18 +70,18 @@ class ImportFormateTest {
     }
 
     @Test(timeout = 20_000)
-    fun tradeRepublicVarianten() {
-        val basis = konto(Format.TRADE_REPUBLIC, res("tr_export.csv")).first.konto
+    fun tradeRepublicVariants() {
+        val basis = accountOf(Format.TRADE_REPUBLIC, res("tr_export.csv")).first.konto
         val text = res("tr_export.csv")
         // BOM, Unix line endings, changed column order, new column in front
         val varianten = listOf(
             "﻿" + text.replace("\r\n", "\n"),
-            umgestellt(text, ','),
-            umgestellt("﻿" + text, ','),
+            reorderedExport(text, ','),
+            reorderedExport("﻿" + text, ','),
         )
         for (v in varianten) {
-            assertEquals(Format.TRADE_REPUBLIC, BrokerExport.erkennen(v))
-            val k = konto(Format.TRADE_REPUBLIC, v).first.konto
+            assertEquals(Format.TRADE_REPUBLIC, BrokerExport.recognize(v))
+            val k = accountOf(Format.TRADE_REPUBLIC, v).first.konto
             assertEquals(basis.cash, k.cash, 1e-9)
             assertEquals(basis.transactions.size, k.transactions.size)
             assertEquals(basis.positions.map { it.key to it.qty }, k.positions.map { it.key to it.qty })
@@ -93,39 +93,39 @@ class ImportFormateTest {
     @Test(timeout = 20_000)
     fun scalable() {
         val text = res("scalable_export.csv")
-        assertEquals(Format.SCALABLE, BrokerExport.erkennen(text))
-        val (e, b) = konto(Format.SCALABLE, text)
+        assertEquals(Format.SCALABLE, BrokerExport.recognize(text))
+        val (e, b) = accountOf(Format.SCALABLE, text)
         val k = e.konto
         // The transfer of shares is in no known type and is reported, the cancelled order is not
         assertEquals(1, b.ungelesen)
         assertTrue(b.beispiele.single().contains("Security transfer"))
         // 2000 - 500,99 - 100 + (240 - 0,99 - 3,5) + (12 - 3,17) + (1,5 - 0,4) - 4 - 20,5 - 100
         assertEquals(1519.95, k.cash, 1e-6)
-        pruefeSumme(e)
+        checkSum(e)
         assertEquals(2000.0, k.deposited, 1e-9)
         assertEquals(100.0, k.withdrawn, 1e-9)
-        assertEquals(6.0, pos(e, "BSP.DE").qty, 1e-9)
-        assertEquals(50.0, pos(e, "BSP.DE").avgPrice, 1e-9)
+        assertEquals(6.0, positionOrValue(e, "BSP.DE").qty, 1e-9)
+        assertEquals(50.0, positionOrValue(e, "BSP.DE").avgPrice, 1e-9)
         // Savings plan executions with fractional shares: 2.5 at 40 and 0.5 at 41
-        assertEquals(3.0, pos(e, "ETF.DE").qty, 1e-9)
-        assertEquals(120.5 / 3, pos(e, "ETF.DE").avgPrice, 1e-9)
+        assertEquals(3.0, positionOrValue(e, "ETF.DE").qty, 1e-9)
+        assertEquals(120.5 / 3, positionOrValue(e, "ETF.DE").avgPrice, 1e-9)
         assertEquals(40.0, k.transactions.single { it.type == TxType.SELL }.realized, 1e-9)
         assertEquals(2, k.transactions.count { it.type == TxType.FEE && it.tag == "FEE" && it.amount == -0.99 })
     }
 
     @Test(timeout = 20_000)
-    fun scalableVarianten() {
+    fun scalableVariants() {
         val text = res("scalable_export.csv")
-        val basis = konto(Format.SCALABLE, text).first.konto
+        val basis = accountOf(Format.SCALABLE, text).first.konto
         val varianten = listOf(
             "﻿" + text.replace("\n", "\r\n"),
-            umgestellt(text, ';'),
+            reorderedExport(text, ';'),
             // Decimal point and thousands comma as in the English UI
             text.replace("2.000,00", "2,000.00").replace(Regex("(\\d),(\\d\\d)(?=;)"), "$1.$2").replace("2,5;", "2.5;").replace("0,5;", "0.5;"),
         )
         for (v in varianten) {
-            assertEquals(Format.SCALABLE, BrokerExport.erkennen(v))
-            val k = konto(Format.SCALABLE, v).first.konto
+            assertEquals(Format.SCALABLE, BrokerExport.recognize(v))
+            val k = accountOf(Format.SCALABLE, v).first.konto
             assertEquals(basis.cash, k.cash, 1e-9)
             assertEquals(basis.positions.map { it.key to it.qty }, k.positions.map { it.key to it.qty })
         }
@@ -136,18 +136,18 @@ class ImportFormateTest {
     @Test(timeout = 20_000)
     fun trading212() {
         val text = res("trading212_export.csv")
-        assertEquals(Format.TRADING212, BrokerExport.erkennen(text))
-        val (e, b) = konto(Format.TRADING212, text)
+        assertEquals(Format.TRADING212, BrokerExport.recognize(text))
+        val (e, b) = accountOf(Format.TRADING212, text)
         val k = e.konto
         assertEquals(0, b.ungelesen)
         // 1000 - 200,30 + 119,70 + 0,77 + 0,50 + 1,23 + 0,10 + 0,25 - 12 - 5 - 100
         assertEquals(805.25, k.cash, 1e-6)
-        pruefeSumme(e)
+        checkSum(e)
         assertEquals(1000.0, k.deposited, 1e-9)
         assertEquals(112.0, k.withdrawn, 1e-9)
         // 2 bought, 1 sold, stock split 1 -> 2 keeps the cost basis of 100 on 2 shares
-        assertEquals(2.0, pos(e, "USB").qty, 1e-9)
-        assertEquals(50.0, pos(e, "USB").avgPrice, 1e-9)
+        assertEquals(2.0, positionOrValue(e, "USB").qty, 1e-9)
+        assertEquals(50.0, positionOrValue(e, "USB").avgPrice, 1e-9)
         assertEquals(20.0, k.transactions.single { it.type == TxType.SELL && it.tag == "SELL" }.realized, 1e-9)
         // Withholding tax in the same currency as the amount belongs to the dividend, the one in USD does not
         val dividenden = k.transactions.filter { it.type == TxType.DIVIDEND }.sortedBy { it.ts }
@@ -159,14 +159,14 @@ class ImportFormateTest {
     }
 
     @Test(timeout = 20_000)
-    fun trading212NeueSpalteUndCrLf() {
+    fun trading212NewColumnAndCrLf() {
         val text = res("trading212_export.csv")
-        val basis = konto(Format.TRADING212, text).first.konto
+        val basis = accountOf(Format.TRADING212, text).first.konto
         // New column at the end and Windows line endings
         val neu = text.trim().lines().mapIndexed { i, z -> z + if (i == 0) ",Merchant name" else ",x" }.joinToString("\r\n")
         for (v in listOf(neu, "﻿$neu")) {
-            assertEquals(Format.TRADING212, BrokerExport.erkennen(v))
-            val k = konto(Format.TRADING212, v).first.konto
+            assertEquals(Format.TRADING212, BrokerExport.recognize(v))
+            val k = accountOf(Format.TRADING212, v).first.konto
             assertEquals(basis.cash, k.cash, 1e-9)
             assertEquals(basis.transactions.size, k.transactions.size)
         }
@@ -175,26 +175,26 @@ class ImportFormateTest {
     // ------------------------------------------------------------ DEGIRO
 
     @Test(timeout = 20_000)
-    fun degiroTransaktionen() {
+    fun degiroTransactions() {
         val text = res("degiro_transactions.csv")
-        assertEquals(Format.DEGIRO, BrokerExport.erkennen(text))
-        val (e, b) = konto(Format.DEGIRO, text)
+        assertEquals(Format.DEGIRO, BrokerExport.recognize(text))
+        val (e, b) = accountOf(Format.DEGIRO, text)
         val k = e.konto
         assertEquals(0, b.ungelesen)
         // Total EUR of the three rows: -502 + 238 - 201.50
         assertEquals(-465.5, k.cash, 1e-6)
-        pruefeSumme(e)
-        assertEquals(6.0, pos(e, "BSP.DE").qty, 1e-9)
-        assertEquals(50.0, pos(e, "BSP.DE").avgPrice, 1e-9)
-        assertEquals(2.0, pos(e, "USB").qty, 1e-9)
-        assertEquals(100.0, pos(e, "USB").avgPrice, 1e-9)
+        checkSum(e)
+        assertEquals(6.0, positionOrValue(e, "BSP.DE").qty, 1e-9)
+        assertEquals(50.0, positionOrValue(e, "BSP.DE").avgPrice, 1e-9)
+        assertEquals(2.0, positionOrValue(e, "USB").qty, 1e-9)
+        assertEquals(100.0, positionOrValue(e, "USB").avgPrice, 1e-9)
         assertEquals(40.0, k.transactions.single { it.type == TxType.SELL }.realized, 1e-9)
         assertEquals(2.0 + 2.0 + 1.5, -k.transactions.filter { it.type == TxType.FEE }.sumOf { it.amount }, 1e-9)
     }
 
     @Test(timeout = 20_000)
-    fun degiroTransaktionenEnglischUndNiederlaendisch() {
-        val basis = konto(Format.DEGIRO, res("degiro_transactions.csv")).first.konto
+    fun degiroTransactionsEnglishAndDutch() {
+        val basis = accountOf(Format.DEGIRO, res("degiro_transactions.csv")).first.konto
         val en = res("degiro_transactions.csv")
             .replace("Datum,Uhrzeit,Produkt,ISIN,Referenzbörse,Ausführungsort,Anzahl,Kurs,,Lokaler Wert,,Wert EUR,Wechselkurs,AutoFX-Gebühr,Transaktionsgebühren und/oder Fremdkosten EUR,Gesamt EUR,Order-ID",
                 "Date,Time,Product,ISIN,Reference exchange,Venue,Quantity,Price,,Local value,,Value EUR,Exchange rate,AutoFX Fee,Transaction and/or third party fees EUR,Total EUR,Order ID")
@@ -204,24 +204,24 @@ class ImportFormateTest {
             .replace("Datum,Uhrzeit,Produkt,ISIN,Referenzbörse,Ausführungsort,Anzahl,Kurs,,Lokaler Wert,,Wert EUR,Wechselkurs,AutoFX-Gebühr,Transaktionsgebühren und/oder Fremdkosten EUR,Gesamt EUR,Order-ID",
                 "Datum,Tijd,Product,ISIN,Referentiebeurs,Uitvoeringsplaats,Aantal,Koers,,Lokale waarde,,Waarde EUR,Wisselkoers,AutoFX kosten,Transactiekosten en/of kosten van derden EUR,Totaal EUR,Order ID")
         for (v in listOf(enPunkt, nl)) {
-            assertEquals(Format.DEGIRO, BrokerExport.erkennen(v))
-            val k = konto(Format.DEGIRO, v).first.konto
+            assertEquals(Format.DEGIRO, BrokerExport.recognize(v))
+            val k = accountOf(Format.DEGIRO, v).first.konto
             assertEquals(basis.cash, k.cash, 1e-6)
             assertEquals(basis.positions.map { it.key to it.qty }, k.positions.map { it.key to it.qty })
         }
     }
 
     @Test(timeout = 20_000)
-    fun degiroKontoauszug() {
+    fun degiroStatement() {
         val text = res("degiro_konto.csv")
-        assertEquals(Format.DEGIRO_KONTO, BrokerExport.erkennen(text))
-        val (e, b) = konto(Format.DEGIRO_KONTO, text)
+        assertEquals(Format.DEGIRO_KONTO, BrokerExport.recognize(text))
+        val (e, b) = accountOf(Format.DEGIRO_KONTO, text)
         val k = e.konto
         // The row with unknown special text is reported, buy, fee and currency rows are deliberately not included
         assertEquals(1, b.ungelesen)
         // 1000 + 0.77 (dividend in USD with the euro amount of the exchange) + 6 - 1.58 + 0.40 - 2.50 - 100
         assertEquals(903.09, k.cash, 1e-6)
-        pruefeSumme(e)
+        checkSum(e)
         assertEquals(1000.0, k.deposited, 1e-9)
         assertEquals(100.0, k.withdrawn, 1e-9)
         assertEquals(listOf(0.77, 6.0), k.transactions.filter { it.type == TxType.DIVIDEND }.sortedBy { it.ts }.map { it.amount })
@@ -229,7 +229,7 @@ class ImportFormateTest {
     }
 
     @Test(timeout = 20_000)
-    fun degiroKontoauszugMehrsprachig() {
+    fun degiroStatementMultilingual() {
         // Rows in the layout of a real file with mixed languages (Portuguese, Spanish, French, Dutch)
         val text = """
             Datum,Tijd,Valutadatum,Product,ISIN,Omschrijving,FX,Mutatie,,Saldo,,Order Id
@@ -241,8 +241,8 @@ class ImportFormateTest {
             05-01-2024,10:00,05-01-2024,,,flatex terugstorting,,EUR,"-20,00",EUR,"82,94",
             06-01-2024,10:00,06-01-2024,,,Variation Fonds Monétaires (EUR),,EUR,"0,01",EUR,"82,95",
         """.trimIndent()
-        assertEquals(Format.DEGIRO_KONTO, BrokerExport.erkennen(text))
-        val (e, b) = konto(Format.DEGIRO_KONTO, text)
+        assertEquals(Format.DEGIRO_KONTO, BrokerExport.recognize(text))
+        val (e, b) = accountOf(Format.DEGIRO_KONTO, text)
         assertEquals(0, b.ungelesen)
         assertEquals(100.0 - 20.0 + 0.5 - 0.1, e.konto.cash, 1e-9)
         assertEquals(100.0, e.konto.deposited, 1e-9)
@@ -253,8 +253,8 @@ class ImportFormateTest {
     @Test(timeout = 20_000)
     fun ibkrFlexQuery() {
         val text = res("ibkr_flex.csv")
-        assertEquals(Format.IBKR, BrokerExport.erkennen(text))
-        val (e, b) = konto(Format.IBKR, text)
+        assertEquals(Format.IBKR, BrokerExport.recognize(text))
+        val (e, b) = accountOf(Format.IBKR, text)
         val k = e.konto
         // The option is reported, the row of level ORDER duplicates the execution and does not count
         assertEquals(1, b.ungelesen)
@@ -263,29 +263,29 @@ class ImportFormateTest {
         val fx = 0.9091
         val erwartet = 2000.0 - 501.0 + (-550.0 - 1.10) * fx + 239.0 - 11.0 + (10.0 - 1.5) * fx + 0.5 - 3.0 - 100.0
         assertEquals(erwartet, k.cash, 0.011)
-        pruefeSumme(e)
+        checkSum(e)
         assertEquals(2000.0, k.deposited, 1e-9)
-        assertEquals(6.0, pos(e, "BSP.DE").qty, 1e-9)
-        assertEquals(5.0, pos(e, "USB").qty, 1e-9)
-        assertEquals(110.0 * fx, pos(e, "USB").avgPrice, 1e-3)
+        assertEquals(6.0, positionOrValue(e, "BSP.DE").qty, 1e-9)
+        assertEquals(5.0, positionOrValue(e, "USB").qty, 1e-9)
+        assertEquals(110.0 * fx, positionOrValue(e, "USB").avgPrice, 1e-3)
         // Without a price at Yahoo the value from the portfolio stays, but is there with its bookings
         assertEquals(listOf("OHNE KURS INC"), e.ohneKurs.map { it.first })
         assertEquals(-1.5 * fx, k.transactions.single { it.type == TxType.TAX }.amount, 1e-9)
     }
 
     @Test(timeout = 20_000)
-    fun ibkrMitHeaderDataUndVariante() {
+    fun ibkrWithHeaderDataAndVariant() {
         val text = res("ibkr_flex.csv")
-        val basis = konto(Format.IBKR, text).first.konto
+        val basis = accountOf(Format.IBKR, text).first.konto
         // The same with HEADER and DATA column in front
         val mit = text.trim().lines().mapIndexed { i, z ->
             val vorn = if (z.startsWith("\"ClientAccountID\"")) "\"HEADER\"," else "\"DATA\","
             "$vorn\"X\",$z"
         }.joinToString("\r\n")
-        val a = konto(Format.IBKR, mit).first.konto
+        val a = accountOf(Format.IBKR, mit).first.konto
         assertEquals(basis.cash, a.cash, 1e-9)
         assertEquals(basis.transactions.size, a.transactions.size)
-        val b = konto(Format.IBKR, umgestellt(text, ',')).first.konto
+        val b = accountOf(Format.IBKR, reorderedExport(text, ',')).first.konto
         assertEquals(basis.cash, b.cash, 1e-9)
     }
 
@@ -294,20 +294,20 @@ class ImportFormateTest {
     @Test(timeout = 20_000)
     fun revolut() {
         val text = res("revolut_invest.csv")
-        assertEquals(Format.REVOLUT, BrokerExport.erkennen(text))
-        val (e, b) = konto(Format.REVOLUT, text)
+        assertEquals(Format.REVOLUT, BrokerExport.recognize(text))
+        val (e, b) = accountOf(Format.REVOLUT, text)
         val k = e.konto
         // The transfer row between the Revolut companies is unknown and is reported
         assertEquals(1, b.ungelesen)
         // 1000 - 200 + 60 + 1 - 0,20 - 0,10 - 100 - 40
         assertEquals(720.7, k.cash, 1e-6)
-        pruefeSumme(e)
+        checkSum(e)
         assertEquals(1000.0, k.deposited, 1e-9)
         assertEquals(100.0, k.withdrawn, 1e-9)
         // 2 bought, 0.5 sold, split adds 1.5 without cost basis
-        assertEquals(3.0, pos(e, "MSFT").qty, 1e-9)
-        assertEquals(50.0, pos(e, "MSFT").avgPrice, 1e-9)
-        assertEquals(1.0, pos(e, "ABC").qty, 1e-9)
+        assertEquals(3.0, positionOrValue(e, "MSFT").qty, 1e-9)
+        assertEquals(50.0, positionOrValue(e, "MSFT").avgPrice, 1e-9)
+        assertEquals(1.0, positionOrValue(e, "ABC").qty, 1e-9)
         assertEquals(10.0, k.transactions.single { it.type == TxType.SELL }.realized, 1e-6)
         assertEquals(-0.2, k.transactions.single { it.type == TxType.TAX }.amount, 1e-9)
     }
@@ -317,31 +317,31 @@ class ImportFormateTest {
     @Test(timeout = 20_000)
     fun ing() {
         val text = res("ing_orders.csv")
-        assertEquals(Format.ING, BrokerExport.erkennen(text))
-        val (e, b) = konto(Format.ING, text)
+        assertEquals(Format.ING, BrokerExport.recognize(text))
+        val (e, b) = accountOf(Format.ING, text)
         val k = e.konto
         assertEquals(0, b.ungelesen)
         // The cancelled order does not count; the cash balance ends at zero, the deposit is derived from the orders
         assertEquals(0.0, k.cash, 1e-6)
         assertEquals(3260.0, k.deposited, 1e-6)
-        assertEquals(6.0, pos(e, "BSP.DE").qty, 1e-9)
-        assertEquals(2.5, pos(e, "USB").qty, 1e-9)
-        assertEquals(1200.0, pos(e, "USB").avgPrice, 1e-9)
+        assertEquals(6.0, positionOrValue(e, "BSP.DE").qty, 1e-9)
+        assertEquals(2.5, positionOrValue(e, "USB").qty, 1e-9)
+        assertEquals(1200.0, positionOrValue(e, "USB").avgPrice, 1e-9)
     }
 
     @Test(timeout = 20_000)
     fun flatex() {
         val text = res("flatex_umsaetze.csv")
-        assertEquals(Format.FLATEX, BrokerExport.erkennen(text))
-        val (e, b) = konto(Format.FLATEX, text)
+        assertEquals(Format.FLATEX, BrokerExport.recognize(text))
+        val (e, b) = accountOf(Format.FLATEX, text)
         val k = e.konto
         assertEquals(0, b.ungelesen)
         assertEquals(240.0, k.cash, 1e-6)
         assertEquals(500.0, k.deposited, 1e-6)
-        assertEquals(6.0, pos(e, "BSP.DE").qty, 1e-9)
+        assertEquals(6.0, positionOrValue(e, "BSP.DE").qty, 1e-9)
         // Delivery in without price: shares without cost basis
-        assertEquals(3.0, pos(e, "USB").qty, 1e-9)
-        assertEquals(0.0, pos(e, "USB").avgPrice, 1e-9)
+        assertEquals(3.0, positionOrValue(e, "USB").qty, 1e-9)
+        assertEquals(0.0, positionOrValue(e, "USB").avgPrice, 1e-9)
     }
 
     // ------------------------------------------------------------ Bitpanda
@@ -349,17 +349,17 @@ class ImportFormateTest {
     @Test(timeout = 20_000)
     fun bitpanda() {
         val text = res("bitpanda.csv")
-        assertEquals(Format.BITPANDA, BrokerExport.erkennen(text))
-        val (e, b) = konto(Format.BITPANDA, text)
+        assertEquals(Format.BITPANDA, BrokerExport.recognize(text))
+        val (e, b) = accountOf(Format.BITPANDA, text)
         val k = e.konto
         // The incoming ETH from outside is unknown and is reported
         assertEquals(1, b.ungelesen)
         // 1000 - 501,50 + 199,50 - 100
         assertEquals(598.0, k.cash, 1e-6)
-        pruefeSumme(e)
+        checkSum(e)
         assertEquals(1000.0, k.deposited, 1e-9)
         assertEquals(100.0, k.withdrawn, 1e-9)
-        val btc = pos(e, "BTC-EUR")
+        val btc = positionOrValue(e, "BTC-EUR")
         assertEquals(0.00376, btc.qty, 1e-12)
         assertEquals(300.0 / 0.00376, btc.avgPrice, 1e-6)
         assertEquals(0.0025 * (80000.0 - 80000.0), k.transactions.single { it.type == TxType.SELL }.realized, 1e-9)
@@ -368,7 +368,7 @@ class ImportFormateTest {
     // ------------------------------------------------------------ nothing skipped silently
 
     @Test(timeout = 20_000)
-    fun unlesbareZeilenWerdenGezaehlt() {
+    fun unreadableRowsAreCounted() {
         // Two good rows, one without a readable date, one with unknown type
         val text = """
             Orderart;Ordernummer;Ausführungsdatum;ISIN;Wertpapiername;Stück/Nominale;Ausführungskurs;Status
@@ -377,7 +377,7 @@ class ImportFormateTest {
             Tausch;3;05.01.2025;DE0000000001;Beispiel AG;10;50,00;Ausgeführt
             Verkauf;4;06.01.2025;DE0000000001;Beispiel AG;5;60,00;Ausgeführt
         """.trimIndent()
-        val (z, b) = lesen(Format.ING, text)
+        val (z, b) = readFrom(Format.ING, text)
         // Two orders and the deposit derived from them
         assertEquals(3, z.size)
         assertEquals(2, b.ungelesen)
@@ -385,8 +385,8 @@ class ImportFormateTest {
     }
 
     @Test(timeout = 20_000)
-    fun leereDateiOhneZeilen() {
-        val (z, b) = lesen(Format.SCALABLE, "date;time;status;reference;description;assetType;type;isin;shares;price;amount;fee;tax;currency")
+    fun emptyFileWithoutRows() {
+        val (z, b) = readFrom(Format.SCALABLE, "date;time;status;reference;description;assetType;type;isin;shares;price;amount;fee;tax;currency")
         assertTrue(z.isEmpty())
         assertEquals(0, b.ungelesen)
     }
@@ -394,40 +394,40 @@ class ImportFormateTest {
     // ------------------------------------------------------------ Numbers and dates
 
     @Test(timeout = 20_000)
-    fun zahlenFormate() {
-        assertEquals(1234.5, BrokerExport.zahl("1'234.50", false)!!, 1e-9)
-        assertEquals(1234.5, BrokerExport.zahl("1 234,50", true)!!, 1e-9)
-        assertEquals(-12.5, BrokerExport.zahl("(12,5)", true)!!, 1e-9)
-        assertEquals(-12.5, BrokerExport.zahl("12,5-", true)!!, 1e-9)
-        assertEquals(1234567.89, BrokerExport.zahl("1.234.567,89", true)!!, 1e-9)
-        assertEquals(1234567.89, BrokerExport.zahl("1,234,567.89", false)!!, 1e-9)
-        assertEquals(0.00012345, BrokerExport.zahl("0.00012345", false)!!, 1e-12)
-        assertEquals(5.0, BrokerExport.zahl("5 %", true)!!, 1e-9)
-        assertNull(BrokerExport.zahl("", true))
-        assertNull(BrokerExport.zahl("n/a", true))
+    fun numberFormats() {
+        assertEquals(1234.5, BrokerExport.numberFrom("1'234.50", false)!!, 1e-9)
+        assertEquals(1234.5, BrokerExport.numberFrom("1 234,50", true)!!, 1e-9)
+        assertEquals(-12.5, BrokerExport.numberFrom("(12,5)", true)!!, 1e-9)
+        assertEquals(-12.5, BrokerExport.numberFrom("12,5-", true)!!, 1e-9)
+        assertEquals(1234567.89, BrokerExport.numberFrom("1.234.567,89", true)!!, 1e-9)
+        assertEquals(1234567.89, BrokerExport.numberFrom("1,234,567.89", false)!!, 1e-9)
+        assertEquals(0.00012345, BrokerExport.numberFrom("0.00012345", false)!!, 1e-12)
+        assertEquals(5.0, BrokerExport.numberFrom("5 %", true)!!, 1e-9)
+        assertNull(BrokerExport.numberFrom("", true))
+        assertNull(BrokerExport.numberFrom("n/a", true))
     }
 
     @Test(timeout = 20_000)
-    fun datumsFormate() {
+    fun dateFormats() {
         val z = java.time.Instant.parse("2025-01-31T14:30:03Z").toEpochMilli()
-        assertEquals(z, BrokerExport.zeit("2025-01-31T14:30:03Z"))
-        assertEquals(z, BrokerExport.zeit("2025-01-31 14:30:03"))
-        assertEquals(z, BrokerExport.zeit("31.01.2025 14:30:03"))
-        assertEquals(z, BrokerExport.zeit("31/01/2025", "14:30:03"))
+        assertEquals(z, BrokerExport.timeOf("2025-01-31T14:30:03Z"))
+        assertEquals(z, BrokerExport.timeOf("2025-01-31 14:30:03"))
+        assertEquals(z, BrokerExport.timeOf("31.01.2025 14:30:03"))
+        assertEquals(z, BrokerExport.timeOf("31/01/2025", "14:30:03"))
         // 31 as a month does not exist: unreadable rather than misread
-        assertEquals(0L, BrokerExport.zeit("01/31/2025"))
-        assertEquals(0L, BrokerExport.zeit("gestern"))
+        assertEquals(0L, BrokerExport.timeOf("01/31/2025"))
+        assertEquals(0L, BrokerExport.timeOf("gestern"))
     }
 
     // ------------------------------------------------------------ double import, merging
 
-    private val trZeilen get() = TradeRepublicImport.lesen(res("tr_export.csv"))
+    private val trZeilen get() = TradeRepublicImport.readFrom(res("tr_export.csv"))
 
     @Test(timeout = 20_000)
-    fun derselbeExportZweimalBuchtNichtDoppelt() {
+    fun sameExportTwiceDoesNotBookTwice() {
         val z = trZeilen
-        val erst = TradeRepublicImport.konto(z, kuerzel, Account(), jetzt).konto
-        val zweit = TradeRepublicImport.vorschau(z, kuerzel, erst, jetzt)
+        val erst = TradeRepublicImport.accountOf(z, kuerzel, Account(), jetzt).konto
+        val zweit = TradeRepublicImport.previewOf(z, kuerzel, erst, jetzt)
         assertEquals(z.size, zweit.bekannt)
         val erg = zweit.ergaenzung!!
         assertEquals(erst.cash, erg.cash, 1e-9)
@@ -437,13 +437,13 @@ class ImportFormateTest {
     }
 
     @Test(timeout = 20_000)
-    fun laengererZeitraumErgaenztNurDasNeue() {
+    fun longerPeriodAddsOnlyTheNew() {
         val z = trZeilen
         // First export up to the sale, second export with everything
         val frueh = z.filter { it.zeit < java.time.Instant.parse("2025-01-12T00:00:00Z").toEpochMilli() }
-        val erst = TradeRepublicImport.konto(frueh, kuerzel, Account(), jetzt).konto
-        val voll = TradeRepublicImport.konto(z, kuerzel, Account(), jetzt).konto
-        val schritt = TradeRepublicImport.vorschau(z, kuerzel, erst, jetzt)
+        val erst = TradeRepublicImport.accountOf(frueh, kuerzel, Account(), jetzt).konto
+        val voll = TradeRepublicImport.accountOf(z, kuerzel, Account(), jetzt).konto
+        val schritt = TradeRepublicImport.previewOf(z, kuerzel, erst, jetzt)
         assertEquals(frueh.size, schritt.bekannt)
         val erg = schritt.ergaenzung!!
         assertEquals(voll.cash, erg.cash, 1e-6)
@@ -455,20 +455,20 @@ class ImportFormateTest {
     }
 
     @Test(timeout = 20_000)
-    fun ohneBekannteZeilenKeineErgaenzung() {
-        val e = TradeRepublicImport.vorschau(trZeilen, kuerzel, Account(), jetzt)
+    fun noSupplementWithoutKnownRows() {
+        val e = TradeRepublicImport.previewOf(trZeilen, kuerzel, Account(), jetzt)
         assertEquals(0, e.bekannt)
         assertNull(e.ergaenzung)
     }
 
     @Test(timeout = 20_000)
-    fun importInDepotMitBestand() {
+    fun importIntoPortfolioWithHoldings() {
         val vorher = Account(
             cash = 500.0, deposited = 500.0,
             positions = listOf(Position("BSP.DE", "Beispiel AG", "BSP.DE", 3.0, 40.0, 1_700_000_000_000L)),
         )
-        val e = TradeRepublicImport.konto(trZeilen, kuerzel, Account(), jetzt)
-        val zusammen = Zusammenfuehren.konten(vorher, e.konto)
+        val e = TradeRepublicImport.accountOf(trZeilen, kuerzel, Account(), jetzt)
+        val zusammen = Zusammenfuehren.mergedAccounts(vorher, e.konto)
         assertEquals(500.0 + 1510.42, zusammen.cash, 1e-6)
         assertEquals(2500.0, zusammen.deposited, 1e-9)
         val p = zusammen.positions.single { it.key == "BSP.DE" }
@@ -478,26 +478,26 @@ class ImportFormateTest {
     }
 
     @Test(timeout = 20_000)
-    fun kennungenBleibenBeiGeaendertemExport() {
-        fun ids(f: Format, t: String) = BrokerExport.lesen(f, t).map { it.id }.sorted()
+    fun idsStayWithChangedExport() {
+        fun ids(f: Format, t: String) = BrokerExport.readFrom(f, t).map { it.id }.sorted()
         val sc = res("scalable_export.csv")
-        assertEquals(ids(Format.SCALABLE, sc), ids(Format.SCALABLE, umgestellt(sc, ';')))
+        assertEquals(ids(Format.SCALABLE, sc), ids(Format.SCALABLE, reorderedExport(sc, ';')))
         val t = res("trading212_export.csv")
         val neu = t.trim().lines().mapIndexed { i, z -> z + if (i == 0) ",Merchant name" else ",x" }.joinToString("\n")
         assertEquals(ids(Format.TRADING212, t), ids(Format.TRADING212, neu))
         val ib = res("ibkr_flex.csv")
-        assertEquals(ids(Format.IBKR, ib), ids(Format.IBKR, umgestellt(ib, ',')))
+        assertEquals(ids(Format.IBKR, ib), ids(Format.IBKR, reorderedExport(ib, ',')))
         // Two identical transactions in one file remain two bookings
-        val doppelt = BrokerExport.lesen(Format.FLATEX, res("flatex_umsaetze.csv") + "03.01.2025;DE0000000001;Beispiel AG;10;Kauf;111;50,00\n")
+        val doppelt = BrokerExport.readFrom(Format.FLATEX, res("flatex_umsaetze.csv") + "03.01.2025;DE0000000001;Beispiel AG;10;Kauf;111;50,00\n")
         // four orders and the deposit derived from them
         assertEquals(5, doppelt.size)
         assertEquals(5, doppelt.map { it.id }.toSet().size)
     }
 
     // Reverses the columns and puts a new column in front.
-    private fun umgestellt(text: String, trenner: Char): String {
-        fun feld(s: String) = if (s.any { it == trenner || it == '"' || it == '\n' || it == '\r' }) "\"" + s.replace("\"", "\"\"") + "\"" else s
+    private fun reorderedExport(text: String, trenner: Char): String {
+        fun fieldOf(s: String) = if (s.any { it == trenner || it == '"' || it == '\n' || it == '\r' }) "\"" + s.replace("\"", "\"\"") + "\"" else s
         val z = TradeRepublicImport.csv(text.trimStart(Char(0xFEFF)), trenner)
-        return z.mapIndexed { i, r -> (listOf(if (i == 0) "neue_spalte" else "x") + r.reversed()).joinToString(trenner.toString()) { feld(it) } }.joinToString("\n")
+        return z.mapIndexed { i, r -> (listOf(if (i == 0) "neue_spalte" else "x") + r.reversed()).joinToString(trenner.toString()) { fieldOf(it) } }.joinToString("\n")
     }
 }

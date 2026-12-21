@@ -19,13 +19,13 @@ object SeitenLeser {
     private val ISO = Regex("\\b(USD|EUR|GBP|UAH|ZWG|ZWL|AMD|EGP|BHD|QAR|TND|RWF|UZS|MNT|GEL|GHS|RSD|LBP|KZT)\\b")
     private val ALIAS = mapOf("FRW" to "RWF", "RF" to "RWF", "GH¢" to "GHS", "GHC" to "GHS", "₾" to "GEL", "€" to "EUR", "$" to "USD", "TL" to "TRY")
 
-    private fun ohneAkzente(s: String) = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replace(app.tryfolio.engine.Muster.re("\\p{M}+"), "").lowercase()
+    private fun stripAccents(s: String) = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replace(app.tryfolio.engine.Muster.re("\\p{M}+"), "").lowercase()
 
-    private fun klar(s: String): String = BoersenfeedsMehr.entitaeten(s.replace(Regex("<[^>]*>"), " ")).replace(Regex("[\\s\\u00a0\\u202f]+"), " ").trim()
+    private fun plainText(s: String): String = BoersenfeedsMehr.entitiesOf(s.replace(Regex("<[^>]*>"), " ")).replace(Regex("[\\s\\u00a0\\u202f]+"), " ").trim()
 
     // Number with thousands separators: with both dot and comma the last one counts as decimal separator; a single comma or a single dot before
     // exactly three digits is a thousands separator, otherwise a decimal separator. Parentheses and plus/minus are ignored.
-    fun zahl(roh: String): Double? {
+    fun numberFrom(roh: String): Double? {
         val s = roh.replace(Regex("[^0-9.,]"), "")
         if (s.isEmpty() || s.none { it.isDigit() }) return null
         val punkt = s.lastIndexOf('.')
@@ -39,8 +39,8 @@ object SeitenLeser {
         return n.toDoubleOrNull()
     }
 
-    private fun faktor(text: String): Double {
-        val t = ohneAkzente(text)
+    private fun factorOf(text: String): Double {
+        val t = stripAccents(text)
         return when {
             Regex("trillion|\\btn\\b|\\btrn\\b|\\bbio\\b").containsMatchIn(t) -> 1e12
             Regex("billion|milliard|mlrd|\\bbn\\b|\\bmrd\\b").containsMatchIn(t) -> 1e9
@@ -50,24 +50,24 @@ object SeitenLeser {
         }
     }
 
-    private fun waehrungIn(text: String, standard: String): String {
+    private fun currencyIn(text: String, standard: String): String {
         ISO.find(text.uppercase())?.let { return it.value }
         for ((k, v) in ALIAS) if (text.contains(k, ignoreCase = k.length > 1)) return v
         return standard
     }
 
-    fun lesen(html: String, land: String, standardWaehrung: String, praefix: String): Ergebnis {
+    fun readFrom(html: String, land: String, standardWaehrung: String, praefix: String): Ergebnis {
         val seite = html.replace(Regex("(?is)<(script|style|noscript)\\b.*?</\\1>"), " ")
         val firmen = ArrayList<Notierung>()
-        for (tabelle in Regex("(?is)<table\\b[^>]*>(.*?)</table>").findAllSparsam(seite)) {
-            val zeilen = Regex("(?is)<tr\\b[^>]*>(.*?)</tr>").findAllSparsam(tabelle.groupValues[1]).map { r ->
-                Regex("(?is)<t[dh]\\b[^>]*>(.*?)</t[dh]>").findAll(r.groupValues[1]).map { klar(it.groupValues[1]) }.toList()
+        for (tabelle in Regex("(?is)<table\\b[^>]*>(.*?)</table>").findAllSparingly(seite)) {
+            val zeilen = Regex("(?is)<tr\\b[^>]*>(.*?)</tr>").findAllSparingly(tabelle.groupValues[1]).map { r ->
+                Regex("(?is)<t[dh]\\b[^>]*>(.*?)</t[dh]>").findAll(r.groupValues[1]).map { plainText(it.groupValues[1]) }.toList()
             }.toList()
             // Header row: among the first four rows the one with the most recognized columns
             var kopfIndex = -1
             var name = -1; var symbol = -1; var kap = -1; var kurs = -1; var aktien = -1
             for (i in 0 until minOf(4, zeilen.size)) {
-                val h = zeilen[i].map { ohneAkzente(it) }
+                val h = zeilen[i].map { stripAccents(it) }
                 if (h.size < 3) continue
                 val kapI = h.indexOfFirst { KAPITAL.containsMatchIn(it) }
                 val kursI = h.indexOfFirst { KURS.containsMatchIn(it) && !NICHT_AKTIEN.containsMatchIn(it) }
@@ -81,47 +81,47 @@ object SeitenLeser {
             }
             if (kopfIndex < 0) continue
             val kopf = zeilen[kopfIndex]
-            val waehrung = waehrungIn(kopf.getOrElse(kap.takeIf { it >= 0 } ?: kurs) { "" } + " " + kopf.joinToString(" "), standardWaehrung)
-            val skala = if (kap >= 0) faktor(kopf[kap]) else faktor(kopf.getOrElse(aktien) { "" })
+            val waehrung = currencyIn(kopf.getOrElse(kap.takeIf { it >= 0 } ?: kurs) { "" } + " " + kopf.joinToString(" "), standardWaehrung)
+            val skala = if (kap >= 0) factorOf(kopf[kap]) else factorOf(kopf.getOrElse(aktien) { "" })
             for (z in zeilen.drop(kopfIndex + 1)) {
                 if (z.size <= maxOf(name, symbol, kap, kurs, aktien)) continue
                 val n = (z.getOrNull(name) ?: "").ifBlank { z.getOrNull(symbol).orEmpty() }
                 if (n.isBlank() || Regex("(?i)^(total|totals|sum|gesamt|summe)\\b").containsMatchIn(n)) continue
-                val wert = if (kap >= 0) zahl(z[kap])?.times(skala)
-                else if (kurs >= 0 && aktien >= 0) zahl(z[kurs])?.let { p -> zahl(z[aktien])?.let { a -> p * a * skala } } else null
+                val wert = if (kap >= 0) numberFrom(z[kap])?.times(skala)
+                else if (kurs >= 0 && aktien >= 0) numberFrom(z[kurs])?.let { p -> numberFrom(z[aktien])?.let { a -> p * a * skala } } else null
                 if (wert == null || wert <= 0 || !wert.isFinite()) continue
                 val code = z.getOrNull(symbol)?.takeIf { it.isNotBlank() } ?: n
-                firmen += Notierung(BoersenfeedsMehr.reinigen(n), "$praefix:$code", wert, waehrung, land, BoersenfeedsMehr.brancheAusName(n))
+                firmen += Notierung(BoersenfeedsMehr.cleanCompanyName(n), "$praefix:$code", wert, waehrung, land, BoersenfeedsMehr.sectorFromName(n))
             }
         }
-        val g = gesamtwert(seite, standardWaehrung)
+        val g = totalValue(seite, standardWaehrung)
         return Ergebnis(firmen, g?.first, g?.second ?: standardWaehrung)
     }
 
     // Total value from the page text: "Market capitalization (FRW) 6,849,561,071,247", "Total Stock Market Capitalization 478,389,254.30 ₾",
     // "Capitalisation boursiere (TND) 25 000". At least four digits or thousands separators, so that parts of dates do not count.
-    fun gesamtwert(seite: String, standard: String): Pair<Double, String>? {
-        val text = klar(seite.replace(Regex("(?is)<(script|style|noscript)\\b.*?</\\1>"), " "))
+    fun totalValue(seite: String, standard: String): Pair<Double, String>? {
+        val text = plainText(seite.replace(Regex("(?is)<(script|style|noscript)\\b.*?</\\1>"), " "))
         val rx = Regex("(?i)(?:total )?(?:stock )?(?:market capitali[sz]ation|capitalisation boursiere|capitalisation boursière|marktkapitalisierung)(?: ?\\(([^)]{1,6})\\))?[^0-9]{0,40}([0-9]{1,3}(?:[,. ][0-9]{3})+(?:[.,][0-9]+)?|[0-9]{4,}(?:[.,][0-9]+)?)\\s*(₾|€|\\$|[A-Za-z]{2,10})?")
-        for (m in rx.findAllSparsam(text)) {
-            val w = zahl(m.groupValues[2]) ?: continue
+        for (m in rx.findAllSparingly(text)) {
+            val w = numberFrom(m.groupValues[2]) ?: continue
             val nachsatz = m.groupValues[3]
-            val waehrung = waehrungIn(m.groupValues[1] + " " + nachsatz, standard)
-            val skala = if (nachsatz.isNotBlank()) faktor(nachsatz) else 1.0
+            val waehrung = currencyIn(m.groupValues[1] + " " + nachsatz, standard)
+            val skala = if (nachsatz.isNotBlank()) factorOf(nachsatz) else 1.0
             if (w * skala > 0) return w * skala to waehrung
         }
         return null
     }
 
     // Cache: first line "Zeitpunkt;Gesamtwert;Waehrung", after that the listings as in the other feeds
-    fun speichern(zeit: Long, e: Ergebnis): String =
-        "$zeit;${e.gesamt?.toLong() ?: 0};${e.waehrung}\n" + Boersenfeeds.speichern(e.firmen)
+    fun persist(zeit: Long, e: Ergebnis): String =
+        "$zeit;${e.gesamt?.toLong() ?: 0};${e.waehrung}\n" + Boersenfeeds.persist(e.firmen)
 
-    fun laden(text: String): Pair<Long, Ergebnis>? {
+    fun loadFrom(text: String): Pair<Long, Ergebnis>? {
         val kopf = text.substringBefore('\n').split(';')
         if (kopf.size < 3) return null
         val zeit = kopf[0].toLongOrNull() ?: return null
         val gesamt = kopf[1].toDoubleOrNull()?.takeIf { it > 0 }
-        return zeit to Ergebnis(Boersenfeeds.laden(text.substringAfter('\n', "")), gesamt, kopf[2])
+        return zeit to Ergebnis(Boersenfeeds.loadFrom(text.substringAfter('\n', "")), gesamt, kopf[2])
     }
 }

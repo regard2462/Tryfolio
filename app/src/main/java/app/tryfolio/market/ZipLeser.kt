@@ -9,7 +9,7 @@ object ZipLeser {
 
     // The entries whose name `wahl` satisfies, as bytes. null if the archive cannot be read or a selected entry
     // is larger than `max` bytes.
-    fun lesen(zip: ByteArray, max: Int, wahl: (String) -> Boolean): Map<String, ByteArray>? = runCatching {
+    fun readFrom(zip: ByteArray, max: Int, wahl: (String) -> Boolean): Map<String, ByteArray>? = runCatching {
         val aus = LinkedHashMap<String, ByteArray>()
         var zuGross = false
         ZipInputStream(ByteArrayInputStream(zip)).use { z ->

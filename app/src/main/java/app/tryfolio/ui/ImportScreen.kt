@@ -2,8 +2,8 @@ package app.tryfolio.ui
 
 import androidx.compose.foundation.lazy.itemsIndexed
 import app.tryfolio.data.Backup
-import app.tryfolio.plattform.rememberSpeichern
-import app.tryfolio.plattform.ZurueckTaste
+import app.tryfolio.plattform.rememberTextSaver
+import app.tryfolio.plattform.BackButtonHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -70,12 +70,12 @@ fun ImportScreen(state: AppState, onBack: () -> Unit, onOpen: (String) -> Unit) 
     val chosen = symbol
     var daten by rememberSaveable { mutableStateOf(false) }
     if (daten) {
-        ZurueckTaste { daten = false }
-        ImportBereich(state, onBack = { daten = false })
+        BackButtonHandler { daten = false }
+        ImportArea(state, onBack = { daten = false })
     } else if (chosen == null) {
         ImportSearch(state, onBack, onDaten = { daten = true }) { s, n -> symbol = s; name = n }
     } else {
-        ZurueckTaste { symbol = null }
+        BackButtonHandler { symbol = null }
         ImportForm(state, chosen, name, onChange = { symbol = null }, onDone = { onBack(); onOpen(chosen) })
     }
 }
@@ -92,7 +92,7 @@ private fun ImportSearch(state: AppState, onBack: () -> Unit, onDaten: () -> Uni
     var fertigFuer by remember { mutableStateOf("") }
     LaunchedEffect(query) {
         remote = emptyList()
-        if (!app.tryfolio.engine.Wertsuche.netzAb(query.trim())) { fertigFuer = query.trim(); return@LaunchedEffect }
+        if (!app.tryfolio.engine.Wertsuche.shouldSearchOnline(query.trim())) { fertigFuer = query.trim(); return@LaunchedEffect }
         try {
             delay(350)
             val known = local.map { it.symbol }.toSet()
@@ -101,16 +101,16 @@ private fun ImportSearch(state: AppState, onBack: () -> Unit, onDaten: () -> Uni
         } catch (e: CancellationException) { throw e } catch (_: Exception) { remote = emptyList() }
         fertigFuer = query.trim()
     }
-    val sucht = app.tryfolio.engine.Wertsuche.netzAb(query.trim()) && fertigFuer != query.trim()
+    val sucht = app.tryfolio.engine.Wertsuche.shouldSearchOnline(query.trim()) && fertigFuer != query.trim()
     val aehnlich = remember(query, local.isEmpty()) {
-        if (local.isEmpty() && query.trim().length >= 2) app.tryfolio.engine.Runde2Logik.unscharf(query.trim(), Symbols.alle().map { it.symbol to it.name }).filter { Symbols.typeOf(it.first).directlyTradable } else emptyList()
+        if (local.isEmpty() && query.trim().length >= 2) app.tryfolio.engine.Runde2Logik.fuzzyMatches(query.trim(), Symbols.allOf().map { it.symbol to it.name }).filter { Symbols.typeOf(it.first).directlyTradable } else emptyList()
     }
 
     // Whole portfolio from a portfolio file or the backup.
     val portfolioImport = rememberPortfolioImport(state)
     // Same path as in the profile: with user data and the choice whether to encrypt
-    val portfolioExport = rememberExportMitWahl(state) { text, ok ->
-        state.showToast(if (ok) state.exportMeldung(text.length / 1024 + 1) else S.exportFailed)
+    val portfolioExport = rememberExportWithChoice(state) { text, ok ->
+        state.showToast(if (ok) state.exportMessage(text.length / 1024 + 1) else S.exportFailed)
     }
 
     // Swipe away downwards as soon as the list is at the top.
@@ -163,12 +163,12 @@ private fun ImportSearch(state: AppState, onBack: () -> Unit, onDaten: () -> Uni
                 NavRow(S.exportPortfolioJson, S.exportNotizen) { portfolioExport() }
             }
             item { SectionHeader(S.popular) }
-            itemsIndexed(Symbols.popular.filter { app.tryfolio.engine.Runde8aLogik.beliebtFuerLand(it.symbol, app.tryfolio.engine.Regionen.aktuell) }, key = { _, it -> "pop-" + it.symbol }) { zi, inst ->
+            itemsIndexed(Symbols.popular.filter { app.tryfolio.engine.Runde8aLogik.isPopularForCountry(it.symbol, app.tryfolio.engine.Regionen.aktuell) }, key = { _, it -> "pop-" + it.symbol }) { zi, inst ->
                 AssetRow(symbol = inst.symbol, name = inst.name, subtitle = inst.symbol, trenner = zi > 0) { onPick(inst.symbol, inst.name) }
             }
         } else {
             // [0.90] An exact ticker hit of the network search is placed above the catalog (e.g. GLD)
-            val genauNetz = remote.filter { app.tryfolio.engine.Wertsuche.istGenau(query, it.symbol) }
+            val genauNetz = remote.filter { app.tryfolio.engine.Wertsuche.isExactMatch(query, it.symbol) }
             val netzRest = remote - genauNetz.toSet()
             itemsIndexed(genauNetz, key = { _, it -> "gen-" + it.symbol }, contentType = { _, _ -> "asset" }) { zi, hit ->
                 AssetRow(symbol = hit.symbol, name = hit.name, subtitle = listOf(hit.symbol, hit.exchange).filter { it.isNotBlank() }.joinToString("  "), trenner = zi > 0) {
@@ -183,7 +183,7 @@ private fun ImportSearch(state: AppState, onBack: () -> Unit, onDaten: () -> Uni
                     onPick(hit.symbol, hit.name)
                 }
             }
-            if (app.tryfolio.market.SecRueckfall.ausCoinGecko(remote)) item(key = "coingecko") { CoinGeckoNennung() }
+            if (app.tryfolio.market.SecRueckfall.isFromCoinGecko(remote)) item(key = "coingecko") { CoinGeckoAttribution() }
             if (local.isEmpty() && remote.isEmpty() && !sucht && aehnlich.isNotEmpty()) {
                 item(key = "kopf-aehnlich") { SectionHeader(app.tryfolio.i18n.Runde2Texte.t("su.meintest")) }
                 itemsIndexed(aehnlich, key = { _, v -> "aehnlich-" + v.first }) { zi, v ->
@@ -225,13 +225,13 @@ private fun ImportForm(state: AppState, symbol: String, name: String, onChange: 
     // [0.90] Rate with which the security's display computes: if it is quoted in the display currency, the listing's own rate
     // (like the position detail), otherwise that of the display currency. Booking and suggestion take exactly that one.
     val quote = quotes[symbol]
-    val nativKurs = app.tryfolio.engine.KaufTagKurs.nativKurs(
+    val nativKurs = app.tryfolio.engine.KaufTagKurs.nativeUnitPrice(
         Fmt.anzeigeWaehrung, quote?.nativeCurrency.orEmpty(), if (quote != null && quote.price > 0) quote.nativePrice / quote.price else 0.0,
     )
     val heuteKurs = nativKurs ?: Fmt.anzeigeJeEuro
     // Closing price (euros) of the purchase day in the display currency as a number, as the line below names it
-    fun vorschlagZahl(euro: Double): Double = Fmt.kaufpreisZurEingabe(euro, purchasedAt, heuteKurs, nativKurs != null)
-    fun vorschlag(euro: Double): String { val z = vorschlagZahl(euro); return toInput(z, if (z < 1) 4 else 2) }
+    fun suggestedAmount(euro: Double): Double = Fmt.purchasePriceToInput(euro, purchasedAt, heuteKurs, nativKurs != null)
+    fun suggestionFor(euro: Double): String { val z = suggestedAmount(euro); return toInput(z, if (z < 1) 4 else 2) }
 
     LaunchedEffect(symbol, dayEpoch) {
         closeLoaded = false
@@ -241,20 +241,20 @@ private fun ImportForm(state: AppState, symbol: String, name: String, onChange: 
         close = state.closeOn(symbol, dayStart)
         closeLoaded = true
         val c = close
-        if (c != null && !priceTouched) priceInput = vorschlag(c.close)
+        if (c != null && !priceTouched) priceInput = suggestionFor(c.close)
     }
     // [0.90] If the exchange rate history arrives only now, a not yet typed suggestion adjusts to the rate of the purchase day
     LaunchedEffect(Fmt.kaufkursStand, Fmt.anzeigeWaehrung, nativKurs) {
         val c = close
-        if (c != null && !priceTouched) priceInput = vorschlag(c.close)
+        if (c != null && !priceTouched) priceInput = suggestionFor(c.close)
     }
 
     val qty = parseAmount(qtyInput)
     // The purchase price is typed in the display currency, imported in euros at the rate of the purchase day [0.90]
-    val price = Fmt.kaufpreisAusEingabe(parseAmount(priceInput), purchasedAt, heuteKurs)
+    val price = Fmt.purchasePriceFromInput(parseAmount(priceInput), purchasedAt, heuteKurs)
     val current = quotes[symbol]?.price?.takeIf { it.isFinite() && it > 0 }
     // Purchase value as the display shows it afterwards: typed price times shares in the display currency, as a euro amount of today
-    val cost = Fmt.ausEingabe(qty * parseAmount(priceInput))
+    val cost = Fmt.eurosFromInput(qty * parseAmount(priceInput))
     val valueNow = current?.let { qty * it }
     val ready = qty > 0 && price > 0
 
@@ -288,13 +288,13 @@ private fun ImportForm(state: AppState, symbol: String, name: String, onChange: 
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
                 InputBox(S.toolShares, displayAmount(qtyInput), active = field == ImportField.QTY, modifier = Modifier.weight(1f)) { field = ImportField.QTY }
                 Spacer(Modifier.width(12.dp))
-                InputBox(S.importPrice, Fmt.eingabeText(displayAmount(priceInput)), active = field == ImportField.PRICE, modifier = Modifier.weight(1f)) { field = ImportField.PRICE }
+                InputBox(S.importPrice, Fmt.inputCurrencyText(displayAmount(priceInput)), active = field == ImportField.PRICE, modifier = Modifier.weight(1f)) { field = ImportField.PRICE }
             }
             val c = close
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     when {
-                        c != null -> S.importCloseOn(Fmt.date(c.t), Fmt.price(vorschlagZahl(c.close) / Fmt.anzeigeJeEuro))
+                        c != null -> S.importCloseOn(Fmt.date(c.t), Fmt.price(suggestedAmount(c.close) / Fmt.anzeigeJeEuro))
                         closeLoaded -> S.importNoClose
                         else -> ""
                     },
@@ -302,20 +302,20 @@ private fun ImportForm(state: AppState, symbol: String, name: String, onChange: 
                     modifier = Modifier.weight(1f),
                 )
                 // The button only appears if the typed price deviates from the closing price, compared as displayed (887)
-                if (c != null && vorschlag(c.close) != priceInput) {
+                if (c != null && suggestionFor(c.close) != priceInput) {
                     Text(
                         S.importUseClose, style = MaterialTheme.typography.labelMedium,
-                        modifier = Modifier.textKlick(10.dp) {
-                            priceInput = vorschlag(c.close); priceTouched = true
+                        modifier = Modifier.textClick(10.dp) {
+                            priceInput = suggestionFor(c.close); priceTouched = true
                         }.padding(horizontal = 10.dp, vertical = 8.dp),
                     )
                 }
             }
 
             Spacer(Modifier.height(12.dp))
-            KeyValueRow(S.importCostBasis, Fmt.euro(cost))
+            KeyValueRow(S.importCostBasis, Fmt.parseEuroAmount(cost))
             if (valueNow != null) {
-                KeyValueRow(S.importValueToday, Fmt.euro(valueNow))
+                KeyValueRow(S.importValueToday, Fmt.parseEuroAmount(valueNow))
                 val diff = valueNow - cost
                 val pct = if (cost > 0) diff / cost * 100.0 else 0.0
                 KeyValueRow(

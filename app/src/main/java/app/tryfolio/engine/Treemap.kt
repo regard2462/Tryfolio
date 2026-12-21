@@ -10,7 +10,7 @@ object Treemap {
 
     // Rectangles for gewichte in an area breite x hoehe from (x, y), in the order of the input.
     // Weights <= 0 (or invalid ones) get an empty rectangle.
-    fun anordnen(gewichte: List<Double>, breite: Float, hoehe: Float, x: Float = 0f, y: Float = 0f): List<Rechteck> {
+    fun arrange(gewichte: List<Double>, breite: Float, hoehe: Float, x: Float = 0f, y: Float = 0f): List<Rechteck> {
         val aus = MutableList(gewichte.size) { Rechteck(x, y, 0f, 0f) }
         val gueltig = gewichte.indices.filter { gewichte[it].isFinite() && gewichte[it] > 0 }.sortedByDescending { gewichte[it] }
         val summe = gueltig.sumOf { gewichte[it] }
@@ -25,9 +25,9 @@ object Treemap {
             // Extend a row as long as the worst aspect ratio gets better
             var ende = i + 1
             var reihe = f[i]
-            var schlechtest = schlechtestes(f, i, ende, reihe, kurz)
+            var schlechtest = worstAspectRatio(f, i, ende, reihe, kurz)
             while (ende < f.size) {
-                val neu = schlechtestes(f, i, ende + 1, reihe + f[ende], kurz)
+                val neu = worstAspectRatio(f, i, ende + 1, reihe + f[ende], kurz)
                 if (neu > schlechtest) break
                 reihe += f[ende]; schlechtest = neu; ende++
             }
@@ -47,7 +47,7 @@ object Treemap {
     }
 
     // Worst aspect ratio (>= 1) of the areas f[von, bis) with sum s, laid along a side w.
-    private fun schlechtestes(f: List<Double>, von: Int, bis: Int, s: Double, w: Double): Double {
+    private fun worstAspectRatio(f: List<Double>, von: Int, bis: Int, s: Double, w: Double): Double {
         var max = 0.0
         var min = Double.MAX_VALUE
         for (k in von until bis) { if (f[k] > max) max = f[k]; if (f[k] < min) min = f[k] }

@@ -31,7 +31,7 @@ import app.tryfolio.data.Lang
 import app.tryfolio.i18n.I18n
 import app.tryfolio.ui.AppNav
 import app.tryfolio.ui.GuideScreen
-import app.tryfolio.ui.EinrichtungSeite
+import app.tryfolio.ui.SetupPage
 import app.tryfolio.ui.TryfolioTheme
 import kotlinx.coroutines.launch
 import kotlin.math.sqrt
@@ -70,21 +70,21 @@ class MainActivity : ComponentActivity() {
         // is stored on disk only without app lock.
         val rueckPrefs = getSharedPreferences("rueckkehr", Context.MODE_PRIVATE)
         RueckkehrMemo.speicher = { text -> if (!container.state.store.sperre.aktiv) rueckPrefs.edit().putString("stand", text).apply() }
-        RueckkehrMemo.laden(
-            RueckkehrMemo.dekodieren(rueckPrefs.getString("stand", null)), System.currentTimeMillis(),
+        RueckkehrMemo.loadFrom(
+            RueckkehrMemo.decodeText(rueckPrefs.getString("stand", null)), System.currentTimeMillis(),
             ausUebersicht = ((intent?.flags ?: 0) and android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0,
             hatGespeichertenZustand = savedInstanceState != null,
             ausWidget = intent?.getStringExtra(app.tryfolio.plattform.Widgets.ZIEL) != null,
         )
         // Opened from a widget: show its page
-        if (savedInstanceState == null) container.state.springeZu(intent?.getStringExtra(app.tryfolio.plattform.Widgets.ZIEL))
+        if (savedInstanceState == null) container.state.jumpTo(intent?.getStringExtra(app.tryfolio.plattform.Widgets.ZIEL))
 
         // Window background matching the chosen appearance, so nothing flashes at startup.
-        val startDark = Erscheinung.dunkel(
+        val startDark = Erscheinung.isDark(
             container.initialSettings.appearance,
             (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES,
         )
-        val startSepia = Erscheinung.sepia(container.initialSettings.appearance)
+        val startSepia = Erscheinung.isSepia(container.initialSettings.appearance)
         window.setBackgroundDrawable(ColorDrawable(if (startDark) android.graphics.Color.BLACK else if (startSepia) Erscheinung.SEPIA_GRUND else android.graphics.Color.WHITE))
 
         // Ask only once: whoever declines is not asked again at the next start (notifications can be
@@ -101,8 +101,8 @@ class MainActivity : ComponentActivity() {
             val settings by container.state.settingsFlow.collectAsStateWithLifecycle()
             val account by container.state.account.collectAsStateWithLifecycle()
             val system = isSystemInDarkTheme()
-            val dark = Erscheinung.dunkel(settings.appearance, system)
-            val sepia = Erscheinung.sepia(settings.appearance)
+            val dark = Erscheinung.isDark(settings.appearance, system)
+            val sepia = Erscheinung.isSepia(settings.appearance)
             SideEffect {
                 enableEdgeToEdge(
                     statusBarStyle = if (dark) SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
@@ -135,7 +135,7 @@ class MainActivity : ComponentActivity() {
                 Surface(color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
                     when {
                         // Save the language choice during setup immediately, otherwise German applies again after the restart
-                        !settings.onboarded && !alreadyUsed -> EinrichtungSeite(container.state, onLanguage = { container.state.setLanguage(it, auto = it == Lang.system()) })
+                        !settings.onboarded && !alreadyUsed -> SetupPage(container.state, onLanguage = { container.state.setLanguage(it, auto = it == Lang.system()) })
                         settings.guidePending -> GuideScreen(initial = settings.ownerName, systemInsets = true, state = container.state) {
                             lifecycleScope.launch { container.settings.update { it.copy(guidePending = false) } }
                         }
@@ -157,7 +157,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        (application as TryfolioApp).container.state.springeZu(intent.getStringExtra(app.tryfolio.plattform.Widgets.ZIEL))
+        (application as TryfolioApp).container.state.jumpTo(intent.getStringExtra(app.tryfolio.plattform.Widgets.ZIEL))
     }
 
     override fun onStart() {
@@ -175,7 +175,7 @@ class MainActivity : ComponentActivity() {
         super.onStop()
         val c = (application as TryfolioApp).container
         c.state.pause()
-        RueckkehrMemo.beimVerlassen(System.currentTimeMillis())
+        RueckkehrMemo.saveOnLeave(System.currentTimeMillis())
         shake?.stop(); shake = null
     }
 }

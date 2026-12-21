@@ -25,23 +25,23 @@ import kotlinx.coroutines.withContext
 private fun eeaText(de: String, en: String): String = if (I18n.lang == Lang.DE) de else en
 
 // "2025-12" becomes "12/2025", as in the rest of the country sheet
-private fun eurostatMonat(periode: String): String = Alter.marke(periode).ifBlank { periode }
+private fun eurostatMonthLabel(periode: String): String = Alter.markOf(periode).ifBlank { periode }
 
 @Composable
-internal fun EuropaEnergieAgrarKarte(land: GlobusLand) {
+internal fun EuropeEnergyAgricultureCard(land: GlobusLand) {
     // [Ruckeln] Kept in the sheet: when scrolling back the section is there with full height right away, without a new fetch
-    var eurostat by rememberBlatt("eea.eurostat") { null as EurostatApi.LandStand? }
-    var ember by rememberBlatt("eea.ember") { null as EmberFaoApi.EmberStromMix? }
-    var fao by rememberBlatt("eea.fao") { null as EmberFaoApi.FaoStand? }
-    var geholt by rememberBlatt("eea.geholt") { false }
+    var eurostat by rememberSheetState("eea.eurostat") { null as EurostatApi.LandStand? }
+    var ember by rememberSheetState("eea.ember") { null as EmberFaoApi.EmberStromMix? }
+    var fao by rememberSheetState("eea.fao") { null as EmberFaoApi.FaoStand? }
+    var geholt by rememberSheetState("eea.geholt") { false }
 
     LaunchedEffect(land.a2) {
         if (geholt) return@LaunchedEffect
         withContext(Dispatchers.IO) {
             coroutineScope {
-                val eJob = async { runCatching { EurostatApi.ladeLand(land.a2, fallbackEuroraum = false) }.getOrNull() }
-                val mJob = async { runCatching { EmberFaoApi.ladeEmber(land.a3.ifBlank { land.a2 }, fallbackWelt = true) }.getOrNull() }
-                val fJob = async { runCatching { EmberFaoApi.ladeFao() }.getOrNull() }
+                val eJob = async { runCatching { EurostatApi.loadCountryStats(land.a2, fallbackEuroraum = false) }.getOrNull() }
+                val mJob = async { runCatching { EmberFaoApi.loadEmber(land.a3.ifBlank { land.a2 }, fallbackWelt = true) }.getOrNull() }
+                val fJob = async { runCatching { EmberFaoApi.loadFao() }.getOrNull() }
                 eurostat = eJob.await()
                 ember = mJob.await()
                 fao = fJob.await()
@@ -61,29 +61,29 @@ internal fun EuropaEnergieAgrarKarte(land: GlobusLand) {
         if (hatFao) add(EmberFaoApi.QUELLE_FAO to EmberFaoApi.FAO_URL)
     }
 
-    LaenderAbschnitt(
+    CountrySection(
         titel = eeaText("Europa, Energie und Agrar", "Europe, energy and food"),
         schluessel = "eea",
         startOffen = false,
     ) {
         eurostat?.takeIf { it.vorhanden }?.let { es ->
-            LbUnterkopf("Eurostat (${es.geo})")
+            LbSubHeader("Eurostat (${es.geo})")
             es.hvpi?.aktuell?.let { p ->
-                LbZeile(
-                    eeaText("HVPI-Inflation (${eurostatMonat(p.periode)})", "HICP inflation (${eurostatMonat(p.periode)})"),
+                LbRow(
+                    eeaText("HVPI-Inflation (${eurostatMonthLabel(p.periode)})", "HICP inflation (${eurostatMonthLabel(p.periode)})"),
                     Fmt.signedPct(p.wert, 1),
                 )
             }
             es.arbeitslosigkeit?.aktuell?.let { p ->
-                LbZeile(
-                    eeaText("Arbeitslosenquote (${eurostatMonat(p.periode)})", "Unemployment rate (${eurostatMonat(p.periode)})"),
+                LbRow(
+                    eeaText("Arbeitslosenquote (${eurostatMonthLabel(p.periode)})", "Unemployment rate (${eurostatMonthLabel(p.periode)})"),
                     Fmt.pct(p.wert, 1),
                 )
             }
             // Outdated values carry the note, as elsewhere in the app (as-of date past the warning threshold of the monthly series)
             val aelter = listOfNotNull(es.hvpi?.aktuell?.periode, es.arbeitslosigkeit?.aktuell?.periode)
                 .any { Alter.zustand(it, Alter.MONATSREIHE, System.currentTimeMillis()) != Alter.Zustand.FRISCH }
-            if (aelter) LbHinweis(eeaText("Letzter Wert von Eurostat, älter als vier Monate", "Latest Eurostat value, older than four months"))
+            if (aelter) LbNote(eeaText("Letzter Wert von Eurostat, älter als vier Monate", "Latest Eurostat value, older than four months"))
         }
 
         ember?.takeIf { it.vorhanden }?.let { em ->
@@ -91,14 +91,14 @@ internal fun EuropaEnergieAgrarKarte(land: GlobusLand) {
             val eigen = land.a3.isNotBlank() && em.iso3.equals(land.a3, ignoreCase = true)
             val de = if (eigen) land.de else if (em.land.equals("World", ignoreCase = true)) "Welt" else em.land
             val en = if (eigen) land.en else em.land
-            LbUnterkopf(eeaText("Strommix $de (${em.jahr})", "Electricity mix $en (${em.jahr})"))
-            em.solarPct?.let { LbZeile(eeaText("Solar", "Solar"), Fmt.pct(it, 1)) }
-            em.windPct?.let { LbZeile(eeaText("Wind", "Wind"), Fmt.pct(it, 1)) }
-            em.kernkraftPct?.let { LbZeile(eeaText("Kernkraft", "Nuclear"), Fmt.pct(it, 1)) }
-            em.kohlePct?.let { LbZeile(eeaText("Kohle", "Coal"), Fmt.pct(it, 1)) }
-            em.gasPct?.let { LbZeile(eeaText("Gas", "Gas"), Fmt.pct(it, 1)) }
+            LbSubHeader(eeaText("Strommix $de (${em.jahr})", "Electricity mix $en (${em.jahr})"))
+            em.solarPct?.let { LbRow(eeaText("Solar", "Solar"), Fmt.pct(it, 1)) }
+            em.windPct?.let { LbRow(eeaText("Wind", "Wind"), Fmt.pct(it, 1)) }
+            em.kernkraftPct?.let { LbRow(eeaText("Kernkraft", "Nuclear"), Fmt.pct(it, 1)) }
+            em.kohlePct?.let { LbRow(eeaText("Kohle", "Coal"), Fmt.pct(it, 1)) }
+            em.gasPct?.let { LbRow(eeaText("Gas", "Gas"), Fmt.pct(it, 1)) }
             em.co2Intensitaet?.let {
-                LbZeile(
+                LbRow(
                     eeaText("CO2-Intensität", "CO2 intensity"),
                     "${Fmt.num(it, 0)} gCO2/kWh",
                 )
@@ -107,7 +107,7 @@ internal fun EuropaEnergieAgrarKarte(land: GlobusLand) {
 
         fao?.let { f ->
             val m = f.aktuell
-            LbUnterkopf(eeaText("FAO Lebensmittelpreisindex (${eurostatMonat(m.monat)})", "FAO Food Price Index (${eurostatMonat(m.monat)})"))
+            LbSubHeader(eeaText("FAO Lebensmittelpreisindex (${eurostatMonthLabel(m.monat)})", "FAO Food Price Index (${eurostatMonthLabel(m.monat)})"))
             val gesamtWert = buildString {
                 append(Fmt.num(m.gesamt, 1))
                 f.vorjahrAenderungPct?.let { d ->
@@ -117,14 +117,14 @@ internal fun EuropaEnergieAgrarKarte(land: GlobusLand) {
                     append(")")
                 }
             }
-            LbZeile(eeaText("Gesamtindex", "Overall index"), gesamtWert)
-            m.getreide?.let { LbZeile(eeaText("Getreide", "Cereals"), Fmt.num(it, 1)) }
-            m.oele?.let { LbZeile(eeaText("Pflanzenöle", "Vegetable oils"), Fmt.num(it, 1)) }
-            m.milch?.let { LbZeile(eeaText("Milchprodukte", "Dairy"), Fmt.num(it, 1)) }
-            m.fleisch?.let { LbZeile(eeaText("Fleisch", "Meat"), Fmt.num(it, 1)) }
-            m.zucker?.let { LbZeile(eeaText("Zucker", "Sugar"), Fmt.num(it, 1)) }
+            LbRow(eeaText("Gesamtindex", "Overall index"), gesamtWert)
+            m.getreide?.let { LbRow(eeaText("Getreide", "Cereals"), Fmt.num(it, 1)) }
+            m.oele?.let { LbRow(eeaText("Pflanzenöle", "Vegetable oils"), Fmt.num(it, 1)) }
+            m.milch?.let { LbRow(eeaText("Milchprodukte", "Dairy"), Fmt.num(it, 1)) }
+            m.fleisch?.let { LbRow(eeaText("Fleisch", "Meat"), Fmt.num(it, 1)) }
+            m.zucker?.let { LbRow(eeaText("Zucker", "Sugar"), Fmt.num(it, 1)) }
         }
 
-        QuellenLeiste(quellen)
+        SourceBar(quellen)
     }
 }

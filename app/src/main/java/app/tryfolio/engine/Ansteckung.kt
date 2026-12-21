@@ -20,7 +20,7 @@ object Ansteckung {
 
     class Partner(val id: String, val name: String, val symbol: String, val cik: String?, val bezug: Bezug, val gewicht: Double)
 
-    // tag: days since 1970; art: key for S.achtArt
+    // tag: days since 1970; art: key for S.achtKind
     class Warnung(val tag: Long, val art: String)
 
     class Treffer(val partner: Partner, val warnungen: List<Warnung>) {
@@ -28,23 +28,23 @@ object Ansteckung {
     }
 
     // Partners of a company with a ticker symbol, the weightiest tie per partner, weightiest first
-    fun partner(g: Netz.Graph, id: String, heute: String): List<Partner> {
-        val eigen = g.knoten[id]?.symbol?.let { Netz.symbolSchluessel(it) }
+    fun contagionPartners(g: Netz.Graph, id: String, heute: String): List<Partner> {
+        val eigen = g.knoten[id]?.symbol?.let { Netz.symbolKey(it) }
         val aus = ArrayList<Partner>()
-        for (k in g.kanten(id)) {
-            if (!k.aktiv(heute)) continue
-            val pid = k.andere(id)
+        for (k in g.edgesOf(id)) {
+            if (!k.activeOnes(heute)) continue
+            val pid = k.oppositeEnd(id)
             if (pid == id) continue
             val n = g.knoten[pid] ?: continue
             val symbol = n.symbol ?: continue
-            if (n.typ != Netz.Typ.FIRMA || Netz.symbolSchluessel(symbol) == eigen) continue
-            val bezug = bezug(k, id, pid) ?: continue
-            aus += Partner(pid, n.name, symbol, n.cik, bezug, g.gewicht(k))
+            if (n.typ != Netz.Typ.FIRMA || Netz.symbolKey(symbol) == eigen) continue
+            val bezug = relationOf(k, id, pid) ?: continue
+            aus += Partner(pid, n.name, symbol, n.cik, bezug, g.weightOf(k))
         }
         return aus.sortedByDescending { it.gewicht }.distinctBy { it.id }
     }
 
-    private fun bezug(k: Netz.Kante, id: String, pid: String): Bezug? = when (k.art) {
+    private fun relationOf(k: Netz.Kante, id: String, pid: String): Bezug? = when (k.art) {
         Netz.Art.LIEFERT, Netz.Art.KAUFT, Netz.Art.RECHENZENTRUM -> if (k.lieferant == pid) Bezug.ZULIEFERER else Bezug.KUNDE
         Netz.Art.LIZENZ -> if (k.von == pid) Bezug.ZULIEFERER else Bezug.KUNDE
         Netz.Art.HAELT_ANTEIL ->
@@ -58,19 +58,19 @@ object Ansteckung {
 
     // Partners whose filings are to be checked: the weightiest (at most MAX_GEPRUEFT) with a ticker symbol that are not yet known
     // count towards it. bekannt: symbols for which a state already exists (do not count against the limit).
-    fun zuPruefen(partner: List<Partner>, bekannt: Set<String>, max: Int = MAX_GEPRUEFT): List<Partner> {
+    fun toBeChecked(partner: List<Partner>, bekannt: Set<String>, max: Int = MAX_GEPRUEFT): List<Partner> {
         val offen = partner.filter { it.symbol !in bekannt }
         return offen.take(max)
     }
 
     // Severe warning signs of a company from its 8-K filings; tag unreadable: without entry
-    fun warnungen(w: List<AchtK.Warnzeichen>): List<Warnung> = w.filter { AchtK.schwer(it) && AchtK.zaehlt(it) }.mapNotNull { z ->
+    fun contagionWarnings(w: List<AchtK.Warnzeichen>): List<Warnung> = w.filter { AchtK.isSevere(it) && AchtK.countsMetric(it) }.mapNotNull { z ->
         val t = runCatching { LocalDate.parse(z.tag.take(10)).toEpochDay() }.getOrNull() ?: return@mapNotNull null
         Warnung(t, z.detail?.unterart?.name ?: z.art.name)
     }
 
     // Partners with at least one warning sign in the last tage days; most recent first. warnungen: per symbol of the partner.
-    fun treffer(partner: List<Partner>, warnungen: Map<String, List<Warnung>>, heute: Long, tage: Int = TAGE): List<Treffer> =
+    fun matchFor(partner: List<Partner>, warnungen: Map<String, List<Warnung>>, heute: Long, tage: Int = TAGE): List<Treffer> =
         partner.mapNotNull { p ->
             val l = warnungen[p.symbol].orEmpty().filter { it.tag in (heute - tage)..heute }.sortedByDescending { it.tag }
             if (l.isEmpty()) null else Treffer(p, l)

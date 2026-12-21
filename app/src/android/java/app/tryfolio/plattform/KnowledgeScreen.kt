@@ -38,14 +38,14 @@ import java.io.ByteArrayInputStream
 import app.tryfolio.i18n.I18n
 import app.tryfolio.ui.LocalSignal
 import app.tryfolio.ui.SwipeDownDismiss
-import app.tryfolio.ui.WissenQuelleBlatt
+import app.tryfolio.ui.KnowledgeSourceSheet
 import app.tryfolio.ui.rememberSwipeDownDismiss
 import kotlin.math.abs
 
 // Financial knowledge as an offline web app from assets/finanzwissen, the app sets language and appearance.
 // A swipe down on the topic overview closes the area as long as it is at the top.
 // The page itself handles the way back in deeper levels, it reports its state via Tryfolio.zustand().
-// The app shows tapped sources in the NewsSheet (WissenQuelleBlatt).
+// The app shows tapped sources in the NewsSheet (KnowledgeSourceSheet).
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun KnowledgeScreen(onBack: () -> Unit) {
@@ -76,7 +76,7 @@ fun KnowledgeScreen(onBack: () -> Unit) {
             setBackgroundColor(if (dark) Color.BLACK else if (sepia) app.tryfolio.engine.Erscheinung.SEPIA_GRUND else Color.WHITE)
             addJavascriptInterface(
                 KnowledgeBridge(zustand, { post { back() } }, { link, titel -> post { quelle.value = link to titel } }) { zuletzt, fertig ->
-                    Widgets.wissenFortschritt(context.applicationContext, zuletzt, fertig)
+                    Widgets.recordKnowledgeProgress(context.applicationContext, zuletzt, fertig)
                 },
                 "Tryfolio",
             )
@@ -85,13 +85,13 @@ fun KnowledgeScreen(onBack: () -> Unit) {
                     val u = request.url
                     // Tax values from the data bundle (verified by the device, otherwise built in) instead of from the app package
                     if (u.host == "appassets.androidplatform.net" && u.path == "/assets/" + Steuerwerte.WEB_PFAD) {
-                        Steuerwerte.fuerWebansicht()?.let {
+                        Steuerwerte.bytesForWebView()?.let {
                             return WebResourceResponse("application/json", "utf-8", 200, "OK", mapOf("Cache-Control" to "no-store"), ByteArrayInputStream(it))
                         }
                     }
                     // Today's values of a stock for the example lines of the lessons
                     if (u.host == "appassets.androidplatform.net" && u.path == "/assets/" + app.tryfolio.engine.Lernbeispiele.WEB_PFAD) {
-                        return WebResourceResponse("application/json", "utf-8", 200, "OK", mapOf("Cache-Control" to "no-store"), ByteArrayInputStream(app.tryfolio.engine.Lernbeispiele.fuerWebansicht()))
+                        return WebResourceResponse("application/json", "utf-8", 200, "OK", mapOf("Cache-Control" to "no-store"), ByteArrayInputStream(app.tryfolio.engine.Lernbeispiele.bytesForWebView()))
                     }
                     return loader.shouldInterceptRequest(u)
                 }
@@ -108,7 +108,7 @@ fun KnowledgeScreen(onBack: () -> Unit) {
                 }
             }
             // For the USA the financial knowledge shows adapted lessons.
-            loadUrl("https://appassets.androidplatform.net/assets/finanzwissen/index.html?theme=$theme&lang=${I18n.lang.code}&${app.tryfolio.engine.Regionen.wissenParameter(app.tryfolio.ui.Fmt.anzeigeWaehrung)}")
+            loadUrl("https://appassets.androidplatform.net/assets/finanzwissen/index.html?theme=$theme&lang=${I18n.lang.code}&${app.tryfolio.engine.Regionen.knowledgeParameter(app.tryfolio.ui.Fmt.anzeigeWaehrung)}")
         }
         GestenRahmen(context, web, zustand)
     }
@@ -142,7 +142,7 @@ fun KnowledgeScreen(onBack: () -> Unit) {
         modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).imePadding(),
     )
 
-    quelle.value?.let { (link, titel) -> WissenQuelleBlatt(link, titel) { quelle.value = null } }
+    quelle.value?.let { (link, titel) -> KnowledgeSourceSheet(link, titel) { quelle.value = null } }
 
     DisposableEffect(Unit) { onDispose { rahmen.web.destroy() } }
 }
@@ -170,8 +170,8 @@ private class KnowledgeBridge(
     // Source of a lesson: pass on only valid web addresses.
     @JavascriptInterface
     fun quelle(link: String?, titel: String?) {
-        val a = WissenQuellen.adresse(link) ?: return
-        onQuelle(a, WissenQuellen.titel(titel))
+        val a = WissenQuellen.addressFrom(link) ?: return
+        onQuelle(a, WissenQuellen.titleOf(titel))
     }
 
     @JavascriptInterface
@@ -212,17 +212,17 @@ private class GestenRahmen(context: Context, val web: WebView, private val zusta
                 modus = 0
                 tracker?.recycle()
                 tracker = VelocityTracker.obtain()
-                spur(ev)
+                touchTrail(ev)
             }
             MotionEvent.ACTION_MOVE -> {
                 if (modus > 0) {
-                    spur(ev)
+                    touchTrail(ev)
                     down?.drag(ev.rawY - lastY)
                     lastX = ev.rawX; lastY = ev.rawY
                     return true
                 }
                 if (modus == 0) {
-                    spur(ev)
+                    touchTrail(ev)
                     val dx = ev.rawX - x0
                     val dy = ev.rawY - y0
                     if (abs(dx) >= slop || abs(dy) >= slop) {
@@ -247,7 +247,7 @@ private class GestenRahmen(context: Context, val web: WebView, private val zusta
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 if (modus > 0) {
-                    spur(ev)
+                    touchTrail(ev)
                     val t = tracker
                     val oben = ev.actionMasked == MotionEvent.ACTION_UP
                     t?.computeCurrentVelocity(1000)
@@ -265,7 +265,7 @@ private class GestenRahmen(context: Context, val web: WebView, private val zusta
     }
 
     // Screen coordinates, so that the co-moving view does not distort the velocity.
-    private fun spur(ev: MotionEvent) {
+    private fun touchTrail(ev: MotionEvent) {
         val kopie = MotionEvent.obtain(ev)
         kopie.setLocation(ev.rawX, ev.rawY)
         tracker?.addMovement(kopie)

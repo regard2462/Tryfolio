@@ -16,7 +16,7 @@ object LivePunkt {
     // [0.81] offen: the price is only appended while the exchange is open (otherwise the series stays as it is). mehrtaegig: periods over several
     // trading days (5 days, one month) without the day's trading window; the price is appended there as a provisional end point and
     // is replaced at the next regular load of the series. No additional network fetch.
-    fun anhaengen(serie: Series, quote: Quote?, jetzt: Long, offen: Boolean = true, mehrtaegig: Boolean = false): List<Candle> {
+    fun flushSentence(serie: Series, quote: Quote?, jetzt: Long, offen: Boolean = true, mehrtaegig: Boolean = false): List<Candle> {
         val kerzen = serie.candles
         val letzte = kerzen.lastOrNull() ?: return kerzen
         if (!offen) return kerzen

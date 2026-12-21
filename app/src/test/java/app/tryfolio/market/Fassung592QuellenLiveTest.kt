@@ -24,7 +24,7 @@ class Fassung592QuellenLiveTest {
     // Unsuccessful response with HTTP status (0 without connection)
     private class HttpFehler(val code: Int) : java.io.IOException("http $code")
 
-    private fun probe(id: String, name: String, block: suspend () -> Boolean): Quellenbuendel.Befund {
+    private fun liveProbe(id: String, name: String, block: suspend () -> Boolean): Quellenbuendel.Befund {
         val vorher = Quellen.gesundheit.value[id]?.fehler ?: 0
         var art: Quellenbuendel.Fehler? = null
         var hinweisCode = 0
@@ -50,44 +50,44 @@ class Fassung592QuellenLiveTest {
         val g = Quellen.gesundheit.value[id]
         // Error type from the interception, if it counted an error in this run
         if (art == null && g != null && g.fehler > vorher) art = g.art
-        val befund = Quellenbuendel.befund(ok, art)
+        val befund = Quellenbuendel.findingFor(ok, art)
         val hinweis = if (ok) "" else listOfNotNull(art?.name, (hinweisCode.takeIf { it > 0 } ?: g?.code?.takeIf { it > 0 })?.toString()).joinToString(" ")
         println("HEALTH|$name|$befund|$hinweis")
         return befund
     }
 
     private suspend fun text(url: String): String {
-        val a = api.anfrage(url, mapOf("Accept" to "application/json, text/csv, */*"))
+        val a = api.buildRequest(url, mapOf("Accept" to "application/json, text/csv, */*"))
         if (!a.ok) throw HttpFehler(a.code)
         return a.text.orEmpty()
     }
 
-    @Test fun gesundheitscheck() {
+    @Test fun healthCheck() {
         assumeTrue(System.getProperty("tryfolio.live") == "true")
-        Quellen.fuerTest(null)
+        Quellen.resetForTest(null)
         val befunde = listOf(
-            probe("yahoo", "yahoo-chart") { api.chartQuote("AAPL") != null },
-            probe("yahoo", "yahoo-quote") { api.quotesBatchOnly(listOf("AAPL", "SAP.DE")).isNotEmpty() },
-            probe("yahoo", "yahoo-news") { api.news("AAPL", "en").isNotEmpty() },
-            probe("ezb", "ezb-einlagesatz") { api.ecbDepositRate() != null },
-            probe("wikipedia", "wikipedia") { api.wikiSummary("de", "Apple") != null },
-            probe("erwaehnungen", "apewisdom") { api.apeWisdom().isNotEmpty() },
-            probe("stimmung", "krypto-angst-gier") {
-                Stimmungsbarometer.kryptoLesen(text(Stimmungsbarometer.KRYPTO)) ?: Quellen.unerwartet("stimmung", "fng")
+            liveProbe("yahoo", "yahoo-chart") { api.chartQuote("AAPL") != null },
+            liveProbe("yahoo", "yahoo-quote") { api.quotesBatchOnly(listOf("AAPL", "SAP.DE")).isNotEmpty() },
+            liveProbe("yahoo", "yahoo-news") { api.news("AAPL", "en").isNotEmpty() },
+            liveProbe("ezb", "ezb-einlagesatz") { api.ecbDepositRate() != null },
+            liveProbe("wikipedia", "wikipedia") { api.wikiSummary("de", "Apple") != null },
+            liveProbe("erwaehnungen", "apewisdom") { api.apeWisdom().isNotEmpty() },
+            liveProbe("stimmung", "krypto-angst-gier") {
+                Stimmungsbarometer.parseCryptoMood(text(Stimmungsbarometer.KRYPTO)) ?: Quellen.failUnexpected("stimmung", "fng")
                 true
             },
-            probe("uswirtschaft", "treasury") {
+            liveProbe("uswirtschaft", "treasury") {
                 val jahr = java.time.LocalDate.now().year
-                Fruehwarnung.treasuryLesen(text(Fruehwarnung.treasuryAdresse(jahr))).ifEmpty { Quellen.unerwartet("uswirtschaft", "csv") }
+                Fruehwarnung.parseTreasuryCsv(text(Fruehwarnung.treasuryUrl(jahr))).ifEmpty { Quellen.failUnexpected("uswirtschaft", "csv") }
                 true
             },
-            probe("polymarket", "polymarket") {
+            liveProbe("polymarket", "polymarket") {
                 val a = Json.parseToJsonElement(text(Prognose.POLY + "/events?limit=1&closed=false")) as? JsonArray
-                if (a == null || a.isEmpty()) Quellen.unerwartet("polymarket", "events")
+                if (a == null || a.isEmpty()) Quellen.failUnexpected("polymarket", "events")
                 true
             },
-            probe("github", "neue-fassung") {
-                Aktualisierung.lesen(text(Aktualisierung.QUELLE)) != null || Quellen.unerwartet("github", "releases")
+            liveProbe("github", "neue-fassung") {
+                Aktualisierung.readFrom(text(Aktualisierung.QUELLE)) != null || Quellen.failUnexpected("github", "releases")
             },
         )
         assertTrue("DRIFT bei mindestens einer Quelle", befunde.none { it == Quellenbuendel.Befund.DRIFT })

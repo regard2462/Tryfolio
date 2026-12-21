@@ -18,7 +18,7 @@ import java.net.http.HttpResponse
 class WebBausteinFensterProbe {
 
     @Test
-    fun artikelImFenster() {
+    fun articleInWindow() {
         val ordner = System.getenv("TROETE_WEBFENSTER")
         assumeTrue("nur mit TROETE_WEBFENSTER", !ordner.isNullOrBlank())
         System.setProperty("java.awt.headless", "false")
@@ -31,14 +31,14 @@ class WebBausteinFensterProbe {
         val links = Regex("<link>(https://www\\.marketwatch\\.com/story/[^<]+)</link>").findAll(feed).map { it.groupValues[1] }.take(4).toList()
         assertTrue("Links im Feed", links.isNotEmpty())
         println("Fenster offen: ${links.first()}")
-        runBlocking { WebBaustein.artikelOeffnen(links.first(), "MarketWatch") }
+        runBlocking { WebBaustein.openArticle(links.first(), "MarketWatch") }
         // Wait up to 120 seconds, every 500 ms, until the page in the window is loaded
         val ende = System.currentTimeMillis() + 120_000
         while (!WebBaustein.artikelGeladen && System.currentTimeMillis() < ende) Thread.sleep(500)
-        val absaetze = runBlocking { WebBaustein.artikelText() }.orEmpty()
+        val absaetze = runBlocking { WebBaustein.articleParagraphs() }.orEmpty()
         println("${absaetze.size} Absaetze: ${links.first().substringAfter("/story/").take(60)}")
         absaetze.take(2).forEach { println("  " + it.take(120)) }
-        WebBaustein.beenden()
+        WebBaustein.endIt()
         assertTrue("Text aus dem Fenster", absaetze.isNotEmpty())
     }
 }

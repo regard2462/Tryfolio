@@ -28,7 +28,7 @@ object Vergleichsrechnung {
     data class Spanne(val von: Long, val bis: Long)
 
     // Sorted by time, only finite values > 0, per point in time the last value.
-    fun bereinigt(reihe: List<Pair<Long, Double>>): List<Pair<Long, Double>> {
+    fun cleaned(reihe: List<Pair<Long, Double>>): List<Pair<Long, Double>> {
         val sauber = reihe.filter { it.second.isFinite() && it.second > 0 }.sortedBy { it.first }
         val out = ArrayList<Pair<Long, Double>>(sauber.size)
         for (p in sauber) {
@@ -40,7 +40,7 @@ object Vergleichsrechnung {
     // Checked in this order: fewer than two valid points, fewer than MIN_GESCHAEFTE
     // transactions, shorter than minTage days.
     fun status(reihe: List<Pair<Long, Double>>?, geschaefte: Int? = null, minTage: Int = MIN_TAGE): Status {
-        val sauber = bereinigt(reihe ?: emptyList())
+        val sauber = cleaned(reihe ?: emptyList())
         if (sauber.size < 2) return Status.KEINE_DATEN
         if (geschaefte != null && geschaefte < MIN_GESCHAEFTE) return Status.ZU_WENIG_GESCHAEFTE
         if (sauber.last().first - sauber.first().first < minTage * TAG) return Status.ZU_KURZ
@@ -50,8 +50,8 @@ object Vergleichsrechnung {
     // Common period: von = max(desired, start of each series); bis = min(end of each series), where
     // an end from now - AKTUELL_TAGE counts as now. Null for an empty list, empty series or if
     // bis - von is shorter than MIN_TAGE days.
-    fun gemeinsam(reihen: List<List<Pair<Long, Double>>>, gewuenscht: Long, jetzt: Long): Spanne? {
-        val sauber = reihen.map { bereinigt(it) }
+    fun sharedPart(reihen: List<List<Pair<Long, Double>>>, gewuenscht: Long, jetzt: Long): Spanne? {
+        val sauber = reihen.map { cleaned(it) }
         if (sauber.isEmpty() || sauber.any { it.isEmpty() }) return null
         val von = sauber.maxOf { maxOf(gewuenscht, it.first().first) }
         val bis = sauber.minOf { if (it.last().first >= jetzt - AKTUELL_TAGE * TAG) jetzt else it.last().first }
@@ -61,8 +61,8 @@ object Vergleichsrechnung {
 
     // Index of the series that pushes the start back (latest start), if this is more than
     // 3 days after gewuenscht; otherwise null.
-    fun begrenzer(reihen: List<List<Pair<Long, Double>>>, gewuenscht: Long): Int? {
-        val anfaenge = reihen.map { bereinigt(it).firstOrNull()?.first }
+    fun limitingSeries(reihen: List<List<Pair<Long, Double>>>, gewuenscht: Long): Int? {
+        val anfaenge = reihen.map { cleaned(it).firstOrNull()?.first }
         val spaetester = anfaenge.filterNotNull().maxOrNull() ?: return null
         if (spaetester <= gewuenscht + 3L * TAG) return null
         return anfaenge.indexOf(spaetester)
@@ -71,8 +71,8 @@ object Vergleichsrechnung {
     // Section from „von“ to „bis“ (both inclusive). If a point lies before von, the section starts
     // with (von, value of that last point before), unless there is already exactly a point
     // at von. Cleans beforehand.
-    fun schneiden(reihe: List<Pair<Long, Double>>, von: Long, bis: Long): List<Pair<Long, Double>> {
-        val sauber = bereinigt(reihe)
+    fun clipSeries(reihe: List<Pair<Long, Double>>, von: Long, bis: Long): List<Pair<Long, Double>> {
+        val sauber = cleaned(reihe)
         val drin = sauber.filter { it.first in von..bis }
         if (drin.firstOrNull()?.first == von) return drin
         val vorher = sauber.lastOrNull { it.first < von } ?: return drin
@@ -80,21 +80,21 @@ object Vergleichsrechnung {
     }
 
     // Series as daily candles (open = high = low = close = value), so that the calculations of Analysis take them like prices.
-    fun alsKerzen(reihe: List<Pair<Long, Double>>): List<Candle> =
+    fun asCandles(reihe: List<Pair<Long, Double>>): List<Candle> =
         reihe.map { Candle(it.first, it.second, it.second, it.second, it.second) }
 
     // Lump-sum investment on an external series; schneiden sets a point on spanne.von, which Analysis takes as the purchase day.
-    fun einmal(reihe: List<Pair<Long, Double>>, betrag: Double, spanne: Spanne): Analysis.LumpSum? =
-        Analysis.lumpSum(alsKerzen(schneiden(reihe, spanne.von, spanne.bis)), betrag, spanne.von, null, spanne.bis)
+    fun lumpSumResult(reihe: List<Pair<Long, Double>>, betrag: Double, spanne: Spanne): Analysis.LumpSum? =
+        Analysis.lumpSum(asCandles(clipSeries(reihe, spanne.von, spanne.bis)), betrag, spanne.von, null, spanne.bis)
 
     // Savings plan on an external series in the same period.
-    fun sparplan(reihe: List<Pair<Long, Double>>, monatlich: Double, spanne: Spanne, zone: ZoneId = ZoneId.systemDefault()): Analysis.Plan? =
-        Analysis.savingsPlan(alsKerzen(schneiden(reihe, spanne.von, spanne.bis)), monatlich, spanne.von, null, spanne.bis, zone)
+    fun savingsPlanResult(reihe: List<Pair<Long, Double>>, monatlich: Double, spanne: Spanne, zone: ZoneId = ZoneId.systemDefault()): Analysis.Plan? =
+        Analysis.savingsPlan(asCandles(clipSeries(reihe, spanne.von, spanne.bis)), monatlich, spanne.von, null, spanne.bis, zone)
 
     // Key of a lab rule „ART-a-b-n“ and back (null for an unknown kind or wrong structure).
-    fun laborSchluessel(r: StrategieLabor.Regel): String = "${r.art.name}-${r.a}-${r.b}-${r.n}"
+    fun labRuleKey(r: StrategieLabor.Regel): String = "${r.art.name}-${r.a}-${r.b}-${r.n}"
 
-    fun laborRegel(s: String): StrategieLabor.Regel? {
+    fun labRule(s: String): StrategieLabor.Regel? {
         val teile = s.split('-')
         if (teile.size != 4) return null
         val art = StrategieLabor.Art.entries.firstOrNull { it.name == teile[0] } ?: return null
@@ -104,10 +104,10 @@ object Vergleichsrechnung {
 
     // Value series of a lab rule over all candles, only points with value > 0; null with fewer than 2 candles
     // or points. This way the indicators run over the whole series.
-    fun laborReihe(kerzen: List<Candle>, regel: StrategieLabor.Regel, kosten: StrategieLabor.Kosten): List<Pair<Long, Double>>? {
+    fun labSeries(kerzen: List<Candle>, regel: StrategieLabor.Regel, kosten: StrategieLabor.Kosten): List<Pair<Long, Double>>? {
         if (kerzen.size < 2) return null
         val d = StrategieLabor.Daten(kerzen)
-        val verlauf = StrategieLabor.rechnen(d, regel, StrategieLabor.ziel(d, regel), 0, kerzen.size, kosten)?.verlauf ?: return null
+        val verlauf = StrategieLabor.calculateIt(d, regel, StrategieLabor.targetOf(d, regel), 0, kerzen.size, kosten)?.verlauf ?: return null
         return verlauf.filter { it.second > 0 }.takeIf { it.size >= 2 }
     }
 }

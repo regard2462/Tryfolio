@@ -7,8 +7,8 @@ object DatumKuerzel {
     private val EN = listOf("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC")
 
     // All twelve abbreviations in the order of the months.
-    fun alle(deutsch: Boolean): List<String> = if (deutsch) DE else EN
+    fun allOf(deutsch: Boolean): List<String> = if (deutsch) DE else EN
 
     // monat 1 to 12.
-    fun monat(monat: Int, deutsch: Boolean): String = alle(deutsch)[(monat - 1).coerceIn(0, 11)]
+    fun monthOf(monat: Int, deutsch: Boolean): String = allOf(deutsch)[(monat - 1).coerceIn(0, 11)]
 }

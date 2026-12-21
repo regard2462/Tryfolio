@@ -15,28 +15,28 @@ import org.junit.Test
 // (09.11.2026): prices of the trading board TQBR, price GAZP, candles of 10 and 60 minutes and daily, splits, search, central bank fixing.
 // The interface does not carry dividends (the path .../dividends.json only delivers the master data), so there is no reader.
 class MoexQuelleTest {
-    private fun datei(name: String): String =
+    private fun fileOf(name: String): String =
         checkNotNull(javaClass.getResourceAsStream("/moex/$name")) { "Testdatei fehlt: $name" }.readBytes().toString(Charsets.UTF_8)
 
     @Test
-    fun kurseDesHandelsplatzesMitVortagsschlussUndStatus() {
-        val m = Iss.kurse(datei("kurse_tqbr.json"), 1_000L)
+    fun venuePricesWithPreviousCloseAndStatus() {
+        val m = Iss.pricesOf(fileOf("kurse_tqbr.json"), 1_000L)
         val g = m.getValue("GAZP")
         assertTrue(g.price > 0 && g.prevClose > 0)
         assertEquals("RUB", g.nativeCurrency)
         assertEquals(g.price, g.nativePrice, 1e-9)
         assertTrue(g.name.isNotBlank())
         // Trading time of the last price is 9 November 2026
-        assertEquals(java.time.LocalDate.of(2026, 11, 9), java.time.LocalDate.ofEpochDay(Iss.tagMsk(g.marketTime)))
+        assertEquals(java.time.LocalDate.of(2026, 11, 9), java.time.LocalDate.ofEpochDay(Iss.moscowDay(g.marketTime)))
         // Securities without price (trading has not started yet) count with the previous day's close, otherwise they are missing
         for ((_, q) in m) assertTrue(q.price > 0)
         assertTrue("SBER" in m)
     }
 
     @Test
-    fun einzelKursHatDieSpaltenDerEchtenAntwort() {
+    fun singleQuoteHasColumnsOfRealResponse() {
         // kurs.json is the block marketdata of a single query; the columns are named as in the bulk fetch
-        val z = Iss.tabelle(datei("kurs.json"), "marketdata").single()
+        val z = Iss.tableOf(fileOf("kurs.json"), "marketdata").single()
         assertEquals("GAZP", z["SECID"].toString().trim('"'))
         for (spalte in listOf("LAST", "OPEN", "HIGH", "LOW", "VOLTODAY", "LASTCHANGEPRCNT", "ISSUECAPITALIZATION", "SYSTIME", "TRADINGSTATUS")) {
             assertTrue("Spalte fehlt: $spalte", spalte in z)
@@ -45,33 +45,33 @@ class MoexQuelleTest {
     }
 
     @Test
-    fun kerzenZuStundeZehnMinutenUndTag() {
+    fun candlesForHourTenMinutesAndDay() {
         for ((datei, minDauer) in listOf("candles_60.json" to 3_600_000L, "candles_10.json" to 600_000L, "candles_24.json" to 86_400_000L)) {
-            val k = Iss.kerzen(datei(datei))
+            val k = Iss.candlesFor(fileOf(datei))
             assertTrue("$datei leer", k.size >= 10)
             assertTrue(k.zipWithNext().all { (a, b) -> b.t - a.t >= minDauer })
             assertTrue(k.all { it.close > 0 && it.high >= it.low && it.volume >= 0 })
         }
         // Hourly candles on 6.11.2026 begin at 6:00 Moscow time
-        val erste = Iss.kerzen(datei("candles_60.json")).first()
+        val erste = Iss.candlesFor(fileOf("candles_60.json")).first()
         assertEquals(java.time.LocalDate.of(2026, 11, 6).toEpochDay() * 86_400_000L + 3 * 3_600_000L, erste.t)
-        assertTrue(Iss.kerzen("kein json").isEmpty())
+        assertTrue(Iss.candlesFor("kein json").isEmpty())
     }
 
     @Test
-    fun splitsVomSammelabruf() {
-        val sp = Iss.splits(datei("splits.json"), "VTBB")
+    fun splitsFromBulkFetch() {
+        val sp = Iss.splits(fileOf("splits.json"), "VTBB")
         assertTrue(sp.isNotEmpty())
         // before 1, after 10: one share becomes ten
         assertEquals(10.0, sp[0].verhaeltnis, 1e-9)
         assertEquals(java.time.LocalDate.of(2021, 4, 12).toEpochDay() * 86_400_000L, sp[0].t)
-        assertEquals(0.1, Iss.splits(datei("splits.json"), "FXRU").first().verhaeltnis, 1e-9)
-        assertTrue(Iss.splits(datei("splits.json"), "GAZP").isEmpty())
+        assertEquals(0.1, Iss.splits(fileOf("splits.json"), "FXRU").first().verhaeltnis, 1e-9)
+        assertTrue(Iss.splits(fileOf("splits.json"), "GAZP").isEmpty())
     }
 
     @Test
-    fun sucheNurGehandelteAktienAmHauptplatz() {
-        val h = Iss.suche(datei("suche.json"))
+    fun searchOnlyTradedStocksOnMainVenue() {
+        val h = Iss.suche(fileOf("suche.json"))
         assertTrue(h.isNotEmpty())
         assertTrue(h.all { it.symbol.startsWith("MOEX:") && it.type == "EQUITY" })
         assertTrue("MOEX:SBER" in h.map { it.symbol })
@@ -80,89 +80,89 @@ class MoexQuelleTest {
     }
 
     @Test
-    fun rubelkursAusFixingUndZentralbank() {
-        assertEquals(92.3944, Iss.eurFixing(datei("fix.json"))!!, 1e-9)
-        assertNull(Iss.eurFixing("{}"))
+    fun rubleRateFromFixingAndCentralBank() {
+        assertEquals(92.3944, Iss.eurFixingRate(fileOf("fix.json"))!!, 1e-9)
+        assertNull(Iss.eurFixingRate("{}"))
         val xml = """<ValCurs Date="09.11.2026"><Valute ID="R01235"><CharCode>USD</CharCode><Nominal>1</Nominal><Value>80,5000</Value></Valute>
             <Valute ID="R01239"><CharCode>EUR</CharCode><Nominal>1</Nominal><Name>Евро</Name><Value>93,2500</Value></Valute></ValCurs>"""
-        assertEquals(93.25, Iss.eurZentralbank(xml)!!, 1e-9)
-        assertNull(Iss.eurZentralbank("<x/>"))
+        assertEquals(93.25, Iss.eurCentralBankRate(xml)!!, 1e-9)
+        assertNull(Iss.eurCentralBankRate("<x/>"))
     }
 
     @Test
-    fun kuerzelMitQuelleUndAdressen() {
-        assertEquals("MOEX" to "GAZP", KursQuellen.teile("MOEX:GAZP"))
-        assertTrue(KursQuellen.istExtern("MOEX:SBERP"))
-        assertFalse(KursQuellen.istExtern("GAZP"))
-        assertFalse(KursQuellen.istExtern("SAP.DE"))
-        assertFalse(KursQuellen.istExtern("XXXX:GAZP"))
-        assertFalse(KursQuellen.istExtern("MOEX:../x"))
-        assertFalse(KursQuellen.istExtern("MOEX:"))
-        assertEquals("MOEX:GAZP", KursQuellen.symbolFuerLand("RU", "GAZP"))
-        assertNull(KursQuellen.symbolFuerLand("DE", "GAZP"))
-        assertNull(KursQuellen.symbolFuerLand("RU", ""))
-        assertEquals(10, Iss.intervall("2m"))
-        assertEquals(60, Iss.intervall("30m"))
-        assertEquals(24, Iss.intervall("1d"))
-        assertEquals(7, Iss.intervall("1wk"))
-        assertTrue(Iss.kerzenAdresse("GAZP", 24, "2025-11-09", "2026-11-10", 500).contains("securities/GAZP/candles.json"))
+    fun tickersWithSourceAndUrls() {
+        assertEquals("MOEX" to "GAZP", KursQuellen.partsOf("MOEX:GAZP"))
+        assertTrue(KursQuellen.isExternalSymbol("MOEX:SBERP"))
+        assertFalse(KursQuellen.isExternalSymbol("GAZP"))
+        assertFalse(KursQuellen.isExternalSymbol("SAP.DE"))
+        assertFalse(KursQuellen.isExternalSymbol("XXXX:GAZP"))
+        assertFalse(KursQuellen.isExternalSymbol("MOEX:../x"))
+        assertFalse(KursQuellen.isExternalSymbol("MOEX:"))
+        assertEquals("MOEX:GAZP", KursQuellen.symbolForCountry("RU", "GAZP"))
+        assertNull(KursQuellen.symbolForCountry("DE", "GAZP"))
+        assertNull(KursQuellen.symbolForCountry("RU", ""))
+        assertEquals(10, Iss.intervalOf("2m"))
+        assertEquals(60, Iss.intervalOf("30m"))
+        assertEquals(24, Iss.intervalOf("1d"))
+        assertEquals(7, Iss.intervalOf("1wk"))
+        assertTrue(Iss.candleUrl("GAZP", 24, "2025-11-09", "2026-11-10", 500).contains("securities/GAZP/candles.json"))
     }
 
     @Test
-    fun dividendenFuehrtDieSchnittstelleNicht() {
+    fun apiHasNoDividends() {
         // The path securities/SBER/dividends.json only delivers master data and trading venues, no block dividends
-        val t = datei("stammdaten_sber.json")
-        assertTrue(Iss.tabelle(t, "dividends").isEmpty())
-        assertTrue(Iss.tabelle(t, "description").isNotEmpty() && Iss.tabelle(t, "boards").isNotEmpty())
+        val t = fileOf("stammdaten_sber.json")
+        assertTrue(Iss.tableOf(t, "dividends").isEmpty())
+        assertTrue(Iss.tableOf(t, "description").isNotEmpty() && Iss.tableOf(t, "boards").isNotEmpty())
     }
 
     @Test
-    fun jedeRussischeFirmaDerListeLiegtAnTqbr() {
-        val tqbr = datei("tqbr_kennungen.txt").lines().toSet()
+    fun everyRussianCompanyOfListTradesOnTqbr() {
+        val tqbr = fileOf("tqbr_kennungen.txt").lines().toSet()
         val text = java.io.File(listOf(java.io.File("src/main/assets"), java.io.File("../app/src/main/assets")).first { it.exists() }, "globus/firmen.json").readText()
-        val ru = app.tryfolio.engine.LaenderFirmen.buendel(text).getValue("RU")
+        val ru = app.tryfolio.engine.LaenderFirmen.companyBundle(text).getValue("RU")
         val mit = ru.filter { it.kennung.isNotBlank() }
         assertTrue(mit.size >= 20)
         val fehlt = mit.filter { it.kennung !in tqbr }.map { it.name + ":" + it.kennung }
         assertTrue("Nicht an TQBR: $fehlt", fehlt.isEmpty())
         // IDs without trading on TQBR stay empty, so that they open the info page
-        assertTrue(ru.filter { it.kennung.isBlank() }.all { KursQuellen.symbolFuerLand("RU", it.kennung) == null })
+        assertTrue(ru.filter { it.kennung.isBlank() }.all { KursQuellen.symbolForCountry("RU", it.kennung) == null })
     }
 
     @Test
-    fun quelleMeldetAusfallErstNachMehrerenFehlschlaegenUndErholtSich() = runBlocking {
+    fun sourceReportsOutageAfterSeveralFailuresAndRecovers() = runBlocking {
         var netz = false
-        val q = MoexQuelle { if (netz) datei("kurse_tqbr.json") else null }
+        val q = MoexQuelle { if (netz) fileOf("kurse_tqbr.json") else null }
         assertFalse(q.antwortetNicht)
-        q.kurse(listOf("GAZP"))
-        q.kurse(listOf("GAZP"))
+        q.pricesOf(listOf("GAZP"))
+        q.pricesOf(listOf("GAZP"))
         assertFalse(q.antwortetNicht)
-        q.kurse(listOf("GAZP"))
+        q.pricesOf(listOf("GAZP"))
         assertTrue(q.antwortetNicht)
         netz = true
-        assertTrue(q.kurse(listOf("GAZP")).isNotEmpty())
+        assertTrue(q.pricesOf(listOf("GAZP")).isNotEmpty())
         assertFalse(q.antwortetNicht)
     }
 
     @Test
-    fun quelleLeitetKurseKerzenUndHaeltDenLetztenStand() = runBlocking {
+    fun sourceRoutesPricesCandlesAndKeepsLastState() = runBlocking {
         val aufrufe = ArrayList<String>()
         var netz = true
         val q = MoexQuelle { url ->
             aufrufe += url
             if (!netz) null else when {
-                "candles.json" in url && "start=0" in url -> datei("candles_10.json")
-                "boards/TQBR/securities.json" in url -> datei("kurse_tqbr.json")
+                "candles.json" in url && "start=0" in url -> fileOf("candles_10.json")
+                "boards/TQBR/securities.json" in url -> fileOf("kurse_tqbr.json")
                 else -> null
             }
         }
-        val k = q.kurse(listOf("GAZP", "FEHLT"))
+        val k = q.pricesOf(listOf("GAZP", "FEHLT"))
         assertEquals(setOf("MOEX:GAZP"), k.keys)
         assertEquals("MOEX:GAZP", k.getValue("MOEX:GAZP").symbol)
         // Second fetch comes from storage
-        q.kurse(listOf("SBER"))
+        q.pricesOf(listOf("SBER"))
         assertEquals(1, aufrufe.count { "boards/TQBR/securities.json" in it })
-        val s = q.kerzen("GAZP", "5d", "15m")
+        val s = q.candlesFor("GAZP", "5d", "15m")
         assertTrue(s.candles.size >= 10)
         assertTrue(s.dayStart > 0 && s.dayEnd > s.dayStart)
         // Morning session from 6:50: window starts there
@@ -170,25 +170,25 @@ class MoexQuelleTest {
         // Without network: three attempts per fetch, then the last known state instead of an empty series
         netz = false
         aufrufe.clear()
-        val spaeter = q.kerzen("GAZP", "5d", "15m")
+        val spaeter = q.candlesFor("GAZP", "5d", "15m")
         assertEquals(s.candles.size, spaeter.candles.size)
         assertEquals(3, aufrufe.count { "candles.json" in it })
         // For a period without a known state it stays empty, nothing is cached
-        assertTrue(q.kerzen("GAZP", "1y", "1d").candles.isEmpty())
+        assertTrue(q.candlesFor("GAZP", "1y", "1d").candles.isEmpty())
         netz = true
-        assertTrue(q.kerzen("GAZP", "1y", "1d").candles.isNotEmpty())
+        assertTrue(q.candlesFor("GAZP", "1y", "1d").candles.isNotEmpty())
         // The interface does not carry dividends
-        assertTrue(q.dividenden("GAZP").isEmpty())
+        assertTrue(q.dividendsOf("GAZP").isEmpty())
     }
 
     @Test
-    fun ohneNetzLeerStattFehler() = runBlocking {
+    fun emptyInsteadOfErrorOffline() = runBlocking {
         val aus = MoexQuelle { null }
-        assertTrue(aus.kurse(listOf("GAZP")).isEmpty())
-        assertTrue(aus.kerzen("GAZP", "1y", "1d").candles.isEmpty())
+        assertTrue(aus.pricesOf(listOf("GAZP")).isEmpty())
+        assertTrue(aus.candlesFor("GAZP", "1y", "1d").candles.isEmpty())
         assertTrue(aus.splits("GAZP").isEmpty())
         assertTrue(aus.suche("sber").isEmpty())
-        assertTrue(aus.wechselkurse().isEmpty())
+        assertTrue(aus.exchangeRates().isEmpty())
     }
 
     // Chain of further price sources: the next source answers if the previous one delivers nothing or aborts
@@ -196,37 +196,37 @@ class MoexQuelleTest {
         override val praefix = "MOEX"
         override val waehrung = "RUB"
         var aufrufe = 0
-        private fun pruefe() { aufrufe++; if (wirft) error("Abbruch") }
-        override suspend fun kurse(kennungen: List<String>): Map<String, Quote> { pruefe(); return if (ok) kennungen.associate { "MOEX:$it" to Quote("MOEX:$it", name, price = 1.0) } else emptyMap() }
-        override suspend fun kerzen(kennung: String, range: String, interval: String): Series { pruefe(); return if (ok) Series(listOf(Candle(1L, 1.0, 1.0, 1.0, 1.0))) else Series(emptyList()) }
-        override suspend fun kerzenZwischen(kennung: String, vonMs: Long, bisMs: Long, interval: String) = kerzen(kennung, "", interval)
-        override suspend fun dividenden(kennung: String): List<MarketApi.DividendEvent> = emptyList()
+        private fun checkIt() { aufrufe++; if (wirft) error("Abbruch") }
+        override suspend fun pricesOf(kennungen: List<String>): Map<String, Quote> { checkIt(); return if (ok) kennungen.associate { "MOEX:$it" to Quote("MOEX:$it", name, price = 1.0) } else emptyMap() }
+        override suspend fun candlesFor(kennung: String, range: String, interval: String): Series { checkIt(); return if (ok) Series(listOf(Candle(1L, 1.0, 1.0, 1.0, 1.0))) else Series(emptyList()) }
+        override suspend fun candlesInRange(kennung: String, vonMs: Long, bisMs: Long, interval: String) = candlesFor(kennung, "", interval)
+        override suspend fun dividendsOf(kennung: String): List<MarketApi.DividendEvent> = emptyList()
         override suspend fun splits(kennung: String): List<Splits.Split> = emptyList()
         override suspend fun suche(text: String): List<MarketApi.SearchHit> = if (ok) listOf(MarketApi.SearchHit("MOEX:SBER", name, "EQUITY", "x")) else emptyList()
-        override suspend fun wechselkurse(): Map<String, Double> = if (ok) mapOf("RUB" to 90.0) else emptyMap()
+        override suspend fun exchangeRates(): Map<String, Double> = if (ok) mapOf("RUB" to 90.0) else emptyMap()
     }
 
     @Test
-    fun ersteQuelleGenuegtUndZweiteSpringtEin() = runBlocking {
+    fun firstSourceSufficesAndSecondStepsIn() = runBlocking {
         val a = Fake("a", true)
         val b = Fake("b", true)
         val k = KursQuellenKette(listOf(a, b))
-        assertEquals("a", k.kurse(listOf("GAZP")).getValue("MOEX:GAZP").name)
+        assertEquals("a", k.pricesOf(listOf("GAZP")).getValue("MOEX:GAZP").name)
         assertEquals(0, b.aufrufe)
         a.ok = false
-        assertEquals("b", k.kurse(listOf("GAZP")).getValue("MOEX:GAZP").name)
+        assertEquals("b", k.pricesOf(listOf("GAZP")).getValue("MOEX:GAZP").name)
         assertEquals(1, k.zuletztAntwortete)
         a.wirft = true
-        assertTrue(k.kerzen("GAZP", "1y", "1d").candles.isNotEmpty())
-        assertEquals(90.0, k.wechselkurse()["RUB"]!!, 1e-9)
+        assertTrue(k.candlesFor("GAZP", "1y", "1d").candles.isNotEmpty())
+        assertEquals(90.0, k.exchangeRates()["RUB"]!!, 1e-9)
         assertEquals(listOf("MOEX:SBER"), k.suche("sber").map { it.symbol })
     }
 
     @Test
-    fun alleAusgefallenLeerStattFehler() = runBlocking {
+    fun emptyInsteadOfErrorWhenAllFail() = runBlocking {
         val k = KursQuellenKette(listOf(Fake("a", false, wirft = true), Fake("b", false)))
-        assertTrue(k.kurse(listOf("GAZP")).isEmpty())
-        assertTrue(k.kerzen("GAZP", "1y", "1d").candles.isEmpty())
-        assertTrue(k.wechselkurse().isEmpty())
+        assertTrue(k.pricesOf(listOf("GAZP")).isEmpty())
+        assertTrue(k.candlesFor("GAZP", "1y", "1d").candles.isEmpty())
+        assertTrue(k.exchangeRates().isEmpty())
     }
 }

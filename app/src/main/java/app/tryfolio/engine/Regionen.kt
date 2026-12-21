@@ -27,7 +27,7 @@ object Regionen {
     // Main session in local time on day jetzt. B3 and the Bolsa Mexicana trade in parallel with New York: during
     // US winter time B3 closes at 18:00 and Mexico trades 8:30 to 15:00, during US summer time B3 until 17:00
     // and Mexico 7:30 to 14:00 (Mexico has had no daylight saving time since 2022).
-    fun sitzung(l: Land, jetzt: java.time.Instant = java.time.Instant.now()): Pair<LocalTime, LocalTime> {
+    fun sessionOf(l: Land, jetzt: java.time.Instant = java.time.Instant.now()): Pair<LocalTime, LocalTime> {
         val usSommer = ZoneId.of("America/New_York").rules.isDaylightSavings(jetzt)
         return when (l.code) {
             "BR" -> t(10) to if (usSommer) t(17) else t(18)
@@ -81,16 +81,16 @@ object Regionen {
         "JPY", "CNY", "HKD", "TWD", "KRW", "INR", "SGD", "ILS", "ZAR", "AUD", "NZD",
     )
 
-    fun land(code: String): Land = LAENDER.firstOrNull { it.code == code } ?: DE
+    fun countryOf(code: String): Land = LAENDER.firstOrNull { it.code == code } ?: DE
 
     // Country from the settings for places without access to them, such as the finance knowledge section.
     @Volatile var aktuell: String = DE.code
 
     // Address part for the finance knowledge section: country, display currency (calculators follow its symbol) and home currency of the
     // country (currency effect). Codes of letters only, otherwise the part stays empty and the web app calculates in euros.
-    fun wissenParameter(anzeigeWaehrung: String, land: String = aktuell): String {
+    fun knowledgeParameter(anzeigeWaehrung: String, land: String = aktuell): String {
         fun code(x: String) = x.takeIf { it.length == 3 && it.all { c -> c in 'A'..'Z' } }
-        val heim = Regionen.land(land).waehrung
+        val heim = Regionen.countryOf(land).waehrung
         return "region=${land.lowercase()}" +
             (code(anzeigeWaehrung)?.let { "&waehrung=$it" } ?: "") +
             (code(heim)?.let { "&heim=$it" } ?: "")
@@ -98,11 +98,11 @@ object Regionen {
 
     // Home currency of the chosen country (USA: USD); the foreign currency of the portfolio check and the currency shock
     // are measured against it.
-    fun heimWaehrung(): String = land(aktuell).waehrung
+    fun homeCurrency(): String = countryOf(aktuell).waehrung
 
     // The same zone, otherwise a country whose zones start like this (US zones except Toronto, Mexico and Sao Paulo),
     // otherwise the country of the system language, otherwise Germany.
-    fun vorschlag(zone: String = ZoneId.systemDefault().id, landDerSprache: String = java.util.Locale.getDefault().country): String {
+    fun suggestionFor(zone: String = ZoneId.systemDefault().id, landDerSprache: String = java.util.Locale.getDefault().country): String {
         LAENDER.firstOrNull { it.zone == zone }?.let { return it.code }
         ZONEN[zone]?.let { return it }
         if (zone.startsWith("America/") && US_ZONEN.any { zone.startsWith(it) }) return "US"

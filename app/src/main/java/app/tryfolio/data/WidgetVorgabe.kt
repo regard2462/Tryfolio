@@ -43,7 +43,7 @@ object WidgetVorgabe {
     val QUARTAL_UMFAENGE = listOf(TERMIN_QUARTALE_MEINE, TERMIN_QUARTALE_INDEX, TERMIN_QUARTALE_GROSS)
 
     // The kind of calendar behind a variant (the scopes of quarterly results are quarterly results)
-    fun terminBasis(variante: String): String = if (variante in QUARTAL_UMFAENGE) TERMIN_QUARTALE else variante
+    fun eventBaseVariant(variante: String): String = if (variante in QUARTAL_UMFAENGE) TERMIN_QUARTALE else variante
 
     private val UNIVERSUM = Regex("[A-Z0-9]{2,12}")
     private val SYMBOL = Regex("[A-Za-z0-9.^=:_-]{1,40}")
@@ -51,7 +51,7 @@ object WidgetVorgabe {
     private val BRANCHE = Regex("[A-Z0-9_]{2,30}")
 
     // Valid variants per kind; empty: the kind has none. Stock finder accepts every universe.
-    fun gueltig(art: String, variante: String?): String? {
+    fun validated(art: String, variante: String?): String? {
         if (variante.isNullOrBlank()) return null
         return when (art) {
             WidgetKarten.COPYTRADING -> variante.takeIf { it in COPY }
@@ -68,17 +68,17 @@ object WidgetVorgabe {
     }
 
     // Key of the card in WidgetDaten.karten: the kind, for a variant with it appended.
-    fun kartenSchluessel(art: String, variante: String?): String = gueltig(art, variante)?.let { "$art:$it" } ?: art
+    fun cardKeys(art: String, variante: String?): String = validated(art, variante)?.let { "$art:$it" } ?: art
 
-    fun art(schluessel: String): String = schluessel.substringBefore(':')
-    fun variante(schluessel: String): String? = schluessel.substringAfter(':', "").ifBlank { null }
+    fun kindFor(schluessel: String): String = schluessel.substringBefore(':')
+    fun widgetVariant(schluessel: String): String? = schluessel.substringAfter(':', "").ifBlank { null }
 
     private fun mit(art: String, variante: String? = null) =
-        Vorgabe(art, gueltig(art, variante)?.let { mapOf(VARIANTE to it) } ?: emptyMap())
+        Vorgabe(art, validated(art, variante)?.let { mapOf(VARIANTE to it) } ?: emptyMap())
 
     // Markets page: tabs (name of the tab, lower case).
-    fun maerkte(reiter: String): Vorgabe? = when (reiter.lowercase()) {
-        "heatmap" -> heatmap("MARKT")
+    fun marketsDefault(reiter: String): Vorgabe? = when (reiter.lowercase()) {
+        "heatmap" -> heatmapFor("MARKT")
         "globus" -> Vorgabe(WidgetKarten.GLOBUS)
         "trends" -> Vorgabe(WidgetKarten.TRENDS)
         "bewegungen" -> Vorgabe(WidgetKarten.BEWEGUNGEN)
@@ -89,7 +89,7 @@ object WidgetVorgabe {
     }
 
     // Sections within the markets tabs with their own heading.
-    fun abschnitt(name: String): Vorgabe? = when (name) {
+    fun sectionOf(name: String): Vorgabe? = when (name) {
         "durchbrueche" -> Vorgabe(WidgetKarten.DURCHBRUECHE)
         "fruehwarnung" -> Vorgabe(WidgetKarten.FRUEHWARNUNG)
         "marktphase" -> Vorgabe(WidgetKarten.MARKTPHASE)
@@ -116,55 +116,55 @@ object WidgetVorgabe {
         anbieter.equals("DEPOT", true) -> Vorgabe(WidgetKarten.NEWS, mapOf("news" to WidgetDaten.NEWS_DEPOT))
         anbieter.equals("GEMERKT", true) -> Vorgabe(WidgetKarten.NEWS, mapOf("news" to WidgetDaten.NEWS_GEMERKT))
         anbieter.equals("WICHTIG", true) || anbieter == null -> Vorgabe(WidgetKarten.NEWS, mapOf("news" to WidgetDaten.NEWS_WICHTIG))
-        else -> Vorgabe(WidgetKarten.NEWS, mapOf("news" to WidgetDaten.newsAnbieter(anbieter)))
+        else -> Vorgabe(WidgetKarten.NEWS, mapOf("news" to WidgetDaten.newsProvider(anbieter)))
     }
 
     // Orders: tab 0 orders, 1 savings plans.
     fun orders(reiter: Int): Vorgabe = mit(WidgetKarten.ORDERS, if (reiter == 1) ORDERS_PLAENE else ORDERS_ORDERS)
 
     // Prediction markets: tabs POLYMARKET, KALSHI, MANIFOLD, METACULUS, GROSS, WETTEN.
-    fun prognose(reiter: String): Vorgabe = mit(WidgetKarten.PROGNOSE, reiter.lowercase())
+    fun forecastOf(reiter: String): Vorgabe = mit(WidgetKarten.PROGNOSE, reiter.lowercase())
 
     // Stock finder: universe (code), the radar shows the scores of the same universe.
-    fun aktienfinder(universum: String): Vorgabe = mit(WidgetKarten.AKTIENFINDER, universum)
+    fun stockFinderCard(universum: String): Vorgabe = mit(WidgetKarten.AKTIENFINDER, universum)
 
     // Since 0.78 (widgets for sections): theme baskets and sectors in the trends tab, contribution to the index below the heatmap
     // (source: market or index; portfolio and watchlist have no widget), Congress flow, signals box and volatility
     // of the options card (each with the security).
-    fun themen(): Vorgabe = Vorgabe(WidgetKarten.THEMEN)
-    fun sektoren(): Vorgabe = Vorgabe(WidgetKarten.SEKTOREN)
-    fun indexBeweger(quelle: String): Vorgabe? = if (quelle == "DEPOT" || quelle == "WATCHLIST") null else mit(WidgetKarten.INDEXBEWEGER, quelle)
-    fun kongressFlow(): Vorgabe = Vorgabe(WidgetKarten.KONGRESSFLOW)
-    fun signale(symbol: String): Vorgabe? = gueltig(WidgetKarten.SIGNALE, symbol)?.let { mit(WidgetKarten.SIGNALE, it) }
-    fun volatilitaet(symbol: String): Vorgabe? = gueltig(WidgetKarten.VOLATILITAET, symbol)?.let { mit(WidgetKarten.VOLATILITAET, it) }
+    fun topicsOf(): Vorgabe = Vorgabe(WidgetKarten.THEMEN)
+    fun sectorsCard(): Vorgabe = Vorgabe(WidgetKarten.SEKTOREN)
+    fun indexMoversCard(quelle: String): Vorgabe? = if (quelle == "DEPOT" || quelle == "WATCHLIST") null else mit(WidgetKarten.INDEXBEWEGER, quelle)
+    fun congressFlowCard(): Vorgabe = Vorgabe(WidgetKarten.KONGRESSFLOW)
+    fun signalsOf(symbol: String): Vorgabe? = validated(WidgetKarten.SIGNALE, symbol)?.let { mit(WidgetKarten.SIGNALE, it) }
+    fun volatilityCard(symbol: String): Vorgabe? = validated(WidgetKarten.VOLATILITAET, symbol)?.let { mit(WidgetKarten.VOLATILITAET, it) }
 
     // Since 0.77: most bought (all funds in the quarter) and the analysts' house ranking, both without a setting.
-    fun meistgekauft(): Vorgabe = Vorgabe(WidgetKarten.MEISTGEKAUFT)
-    fun haeuser(): Vorgabe = Vorgabe(WidgetKarten.HAEUSER)
+    fun mostBoughtCard(): Vorgabe = Vorgabe(WidgetKarten.MEISTGEKAUFT)
+    fun firmsCard(): Vorgabe = Vorgabe(WidgetKarten.HAEUSER)
 
     // Since 0.77: convergence, rare insider purchases, insider simulator (standard rule), suggested portfolio and presidential documents without
     // a setting, industry (the catalog key) and warning signs (the security).
-    fun konvergenz(): Vorgabe = Vorgabe(WidgetKarten.KONVERGENZ)
-    fun insiderSelten(): Vorgabe = Vorgabe(WidgetKarten.INSIDERSELTEN)
-    fun insiderSimulator(): Vorgabe = Vorgabe(WidgetKarten.INSIDERSIM)
-    fun vorschlagsdepot(): Vorgabe = Vorgabe(WidgetKarten.VORSCHLAG)
-    fun praesidial(): Vorgabe = Vorgabe(WidgetKarten.PRAESIDIAL)
-    fun branche(schluessel: String): Vorgabe? = gueltig(WidgetKarten.BRANCHE, schluessel)?.let { mit(WidgetKarten.BRANCHE, it) }
-    fun warnzeichen(symbol: String): Vorgabe? = gueltig(WidgetKarten.WARNZEICHEN, symbol)?.let { mit(WidgetKarten.WARNZEICHEN, it) }
+    fun convergenceCard(): Vorgabe = Vorgabe(WidgetKarten.KONVERGENZ)
+    fun rareInsiderDefault(): Vorgabe = Vorgabe(WidgetKarten.INSIDERSELTEN)
+    fun insiderSimulatorDefault(): Vorgabe = Vorgabe(WidgetKarten.INSIDERSIM)
+    fun modelPortfolioDefault(): Vorgabe = Vorgabe(WidgetKarten.VORSCHLAG)
+    fun presidentialCard(): Vorgabe = Vorgabe(WidgetKarten.PRAESIDIAL)
+    fun sectorOf(schluessel: String): Vorgabe? = validated(WidgetKarten.BRANCHE, schluessel)?.let { mit(WidgetKarten.BRANCHE, it) }
+    fun warningFlagsCard(symbol: String): Vorgabe? = validated(WidgetKarten.WARNZEICHEN, symbol)?.let { mit(WidgetKarten.WARNZEICHEN, it) }
 
     // Heatmap: source (HeatmapQuelle or index key).
-    fun heatmap(quelle: String, zeitraum: Int = 0): Vorgabe =
+    fun heatmapFor(quelle: String, zeitraum: Int = 0): Vorgabe =
         Vorgabe(WidgetKarten.HEATMAP, mapOf("heatmapQuelle" to quelle, "heatmapZeit" to zeitraum.coerceIn(0, 5).toString()))
 
     // Watchlist tab: the selected list with name and symbols as the Werte widget's own list.
-    fun watchliste(name: String, symbole: List<String>): Vorgabe =
+    fun watchlistDefault(name: String, symbole: List<String>): Vorgabe =
         Vorgabe(WidgetKarten.WERTE, mapOf("quelle" to "liste", "name" to name.trim().take(40), "liste" to symbole.distinct().joinToString(",")))
 
     // Calendar: TERMIN_*.
-    fun termine(art: String): Vorgabe = mit(WidgetKarten.TERMINE, art)
+    fun eventsOf(art: String): Vorgabe = mit(WidgetKarten.TERMINE, art)
 
     // Portfolio check pages and tools in Analytics (name from PortfolioTool); null without its own widget.
-    fun werkzeug(tool: String): Vorgabe? = when (tool.uppercase()) {
+    fun toolDefault(tool: String): Vorgabe? = when (tool.uppercase()) {
         "PERFORMANCE" -> Vorgabe(WidgetKarten.PERFORMANCE)
         "CHECK" -> Vorgabe(WidgetKarten.DEPOTCHECK)
         "DIVERSIFICATION" -> Vorgabe(WidgetKarten.STREUUNG)
@@ -179,5 +179,5 @@ object WidgetVorgabe {
     }
 
     // Portfolio history: the portfolio widget with the history since the start of the year.
-    fun depotverlauf(): Vorgabe = Vorgabe(WidgetKarten.DEPOT, mapOf("zeitraum" to WidgetDaten.ZEIT_JAHR))
+    fun portfolioHistoryDefault(): Vorgabe = Vorgabe(WidgetKarten.DEPOT, mapOf("zeitraum" to WidgetDaten.ZEIT_JAHR))
 }

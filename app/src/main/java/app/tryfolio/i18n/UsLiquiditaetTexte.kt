@@ -16,7 +16,7 @@ internal object UsLiquiditaetTexte {
 
     // Auction label from term ("9-Year 10-Month", suffix " TIPS") and type ("Note") of the Fiscal Data API.
     // German: "TIPS-Note 9 Jahre 10 Monate", "T-Bill 13 Wochen". English keeps the Treasury's spelling.
-    fun auktionName(laufzeit: String, typ: String, deutsch: Boolean): String {
+    fun auctionName(laufzeit: String, typ: String, deutsch: Boolean): String {
         if (!deutsch) return "$laufzeit $typ".trim()
         val tips = laufzeit.contains("TIPS")
         val einheiten = listOf("Year" to ("Jahr" to "Jahre"), "Month" to ("Monat" to "Monate"), "Week" to ("Woche" to "Wochen"), "Day" to ("Tag" to "Tage"))
@@ -35,7 +35,7 @@ internal object UsLiquiditaetTexte {
 
     // Country name from the TIC table ("China, Mainland", "United Kingdom") in the app's language.
     // Unknown names (collective rows) stay as the source writes them.
-    fun glaeubigerLand(name: String, deutsch: Boolean): String {
+    fun creditorCountry(name: String, deutsch: Boolean): String {
         val n = name.trim()
         val iso = TIC_ISO[n.lowercase()] ?: ENGLISCH_ISO[n.lowercase()] ?: return n
         if (deutsch) DE_LAND[iso]?.let { return it }

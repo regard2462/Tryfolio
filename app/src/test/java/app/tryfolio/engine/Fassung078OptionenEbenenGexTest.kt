@@ -15,12 +15,12 @@ class Fassung078OptionenEbenenGexTest {
     private fun k(call: Boolean, strike: Double, tage: Int, oi: Long, iv: Double, geld: Double = 1.0, brief: Double = 1.1) =
         Kontrakt(call, strike, jetzt + tage * tag + 3600, 1.05, geld, brief, 10, oi, iv)
 
-    @Test fun ebenenWaendeUndGex() {
+    @Test fun levelsWallsAndGex() {
         val kontrakte = listOf(
             k(true, 100.0, 30, 500, 0.3), k(true, 105.0, 30, 2000, 0.3), k(true, 110.0, 30, 800, 0.3),
             k(false, 90.0, 30, 3000, 0.3), k(false, 95.0, 30, 400, 0.3), k(false, 100.0, 30, 100, 0.3),
         )
-        val e = assertNotNull(OptionsEbenen.berechnen(100.0, kontrakte, jetzt, 100.0))
+        val e = assertNotNull(OptionsEbenen.calculate(100.0, kontrakte, jetzt, 100.0))
         assertEquals(105.0, e.callWand!!, 0.0)
         assertEquals(90.0, e.putWand!!, 0.0)
         assertEquals(5, e.strikes.size)
@@ -33,13 +33,13 @@ class Fassung078OptionenEbenenGexTest {
         assertEquals(2000 * g * 100.0 * 100.0 * 0.01, e.strikes.first { it.strike == 105.0 }.gexCalls, 1e-6)
     }
 
-    @Test fun nullpunktInterpoliert() {
-        assertEquals(95.0, OptionsEbenen.nullpunkt(listOf(90.0, 100.0), listOf(-1.0, 1.0))!!, 1e-9)
-        assertNull(OptionsEbenen.nullpunkt(listOf(90.0, 100.0), listOf(1.0, 2.0)))
+    @Test fun zeroPointInterpolated() {
+        assertEquals(95.0, OptionsEbenen.zeroCrossing(listOf(90.0, 100.0), listOf(-1.0, 1.0))!!, 1e-9)
+        assertNull(OptionsEbenen.zeroCrossing(listOf(90.0, 100.0), listOf(1.0, 2.0)))
     }
 
-    @Test fun ebenenOhneOffeneKontrakteLeer() {
-        assertNull(OptionsEbenen.berechnen(100.0, listOf(k(true, 100.0, 30, 0, 0.3)), jetzt, null))
+    @Test fun levelsEmptyWithoutOpenContracts() {
+        assertNull(OptionsEbenen.calculate(100.0, listOf(k(true, 100.0, 30, 0, 0.3)), jetzt, null))
     }
 
     @Test fun iv30Interpolation() {
@@ -52,22 +52,22 @@ class Fassung078OptionenEbenenGexTest {
         assertNull(OptionsVola.iv30(emptyList()))
     }
 
-    @Test fun realisierteVolatilitaet() {
-        assertNull(OptionsVola.realisiert(List(30) { 100.0 }))
+    @Test fun volatilityRealized() {
+        assertNull(OptionsVola.realizedVolatility(List(30) { 100.0 }))
         // Alternating +1 % and -1 % gives about 1 % daily volatility
         val kurse = ArrayList<Double>(); var p = 100.0
         repeat(31) { i -> kurse += p; p *= if (i % 2 == 0) 1.01 else 1 / 1.01 }
-        val rv = assertNotNull(OptionsVola.realisiert(kurse))
+        val rv = assertNotNull(OptionsVola.realizedVolatility(kurse))
         assertEquals(0.01 * Math.sqrt(252.0), rv, 0.01)
     }
 
-    @Test fun putAufschlagUndStruktur() {
+    @Test fun putPremiumAndStructure() {
         // Puts with volatility rising downwards: skew premium positive
         val verfall = 30
         val puts = listOf(80.0 to 0.40, 85.0 to 0.36, 90.0 to 0.32, 95.0 to 0.29, 100.0 to 0.27, 105.0 to 0.26)
             .map { (s, iv) -> k(false, s, verfall, 100, iv) }
         val calls = listOf(100.0 to 0.27).map { (s, iv) -> k(true, s, verfall, 100, iv) }
-        val v = assertNotNull(OptionsVola.berechnen(100.0, puts + calls, emptyList(), jetzt))
+        val v = assertNotNull(OptionsVola.calculate(100.0, puts + calls, emptyList(), jetzt))
         assertEquals(0.27, v.iv30!!, 1e-9)
         assertTrue(v.putAufschlag!! > 0.0)
         assertEquals(1, v.struktur.size)
@@ -75,42 +75,42 @@ class Fassung078OptionenEbenenGexTest {
         assertNull(v.verhaeltnis)
     }
 
-    @Test fun ivHistorieRangUndPerzentil() {
+    @Test fun ivHistoryRankAndPercentile() {
         var text: String? = null
-        for (i in 0 until 30) text = IvHistorie.merken(text, 20_000 + i, 0.20 + i * 0.01)
-        val l = IvHistorie.lesen(text)
+        for (i in 0 until 30) text = IvHistorie.rememberIt(text, 20_000 + i, 0.20 + i * 0.01)
+        val l = IvHistorie.readFrom(text)
         assertEquals(30, l.size)
-        val lage = assertNotNull(IvHistorie.lage(l, 0.30))
+        val lage = assertNotNull(IvHistorie.situationOf(l, 0.30))
         assertEquals(30, lage.tage)
         assertEquals(20_000, lage.seit)
         assertEquals(0.10 / 0.29, lage.rang!!, 1e-6)
         assertEquals(10.0 / 30, lage.perzentil!!, 1e-9)
     }
 
-    @Test fun ivHistorieKurzNurSeitUndGrenze() {
+    @Test fun shortIvHistoryOnlySinceAndLimit() {
         var text: String? = null
-        for (i in 0 until 5) text = IvHistorie.merken(text, 20_000 + i, 0.25)
-        val lage = assertNotNull(IvHistorie.lage(IvHistorie.lesen(text), 0.25))
+        for (i in 0 until 5) text = IvHistorie.rememberIt(text, 20_000 + i, 0.25)
+        val lage = assertNotNull(IvHistorie.situationOf(IvHistorie.readFrom(text), 0.25))
         assertNull(lage.rang); assertNull(lage.perzentil); assertEquals(20_000, lage.seit)
         // The same day replaces the value, more than 400 days drop off at the front
-        assertEquals(5, IvHistorie.lesen(IvHistorie.merken(text, 20_004, 0.5)).size)
+        assertEquals(5, IvHistorie.readFrom(IvHistorie.rememberIt(text, 20_004, 0.5)).size)
         var voll: String? = null
-        for (i in 0 until 450) voll = IvHistorie.merken(voll, 20_000 + i, 0.3)
-        val z = IvHistorie.lesen(voll)
+        for (i in 0 until 450) voll = IvHistorie.rememberIt(voll, 20_000 + i, 0.3)
+        val z = IvHistorie.readFrom(voll)
         assertEquals(400, z.size)
         assertEquals(20_050, z.first().first)
-        assertTrue(IvHistorie.lesen("kaputt 1:x :5 20000:300").size == 1)
-        assertNull(IvHistorie.lage(emptyList(), 0.3))
+        assertTrue(IvHistorie.readFrom("kaputt 1:x :5 20000:300").size == 1)
+        assertNull(IvHistorie.situationOf(emptyList(), 0.3))
     }
 
-    @Test fun stillhalterWahlNachAbstandUndLaufzeit() {
+    @Test fun optionWriterChoiceByDistanceAndTerm() {
         val kontrakte = listOf(30, 60).flatMap { t ->
             listOf(
                 k(true, 103.0, t, 100, 0.3, 2.0, 2.2), k(true, 105.0, t, 100, 0.3, 1.5, 1.6), k(true, 110.0, t, 100, 0.3, 0.6, 0.7),
                 k(false, 90.0, t, 100, 0.3, 0.8, 0.9), k(false, 95.0, t, 100, 0.3, 1.7, 1.8), k(false, 97.0, t, 100, 0.3, 2.5, 2.6),
             )
         }
-        val e = StillhalterListe.waehlen(100.0, kontrakte, 5, 30, jetzt, jetzt + 10 * tag)
+        val e = StillhalterListe.pickFrom(100.0, kontrakte, 5, 30, jetzt, jetzt + 10 * tag)
         val c = assertNotNull(e.call); val p = assertNotNull(e.put)
         assertEquals(105.0, c.strike, 0.0); assertEquals(95.0, p.strike, 0.0)
         assertEquals(1.5, c.praemie, 0.0)
@@ -120,21 +120,21 @@ class Fassung078OptionenEbenenGexTest {
         assertEquals(true, c.zahlenVorVerfall)
         assertTrue(c.ausserhalb!! in 0.5..0.99)
         // Earnings after the expiry or unknown
-        assertEquals(false, StillhalterListe.waehlen(100.0, kontrakte, 5, 30, jetzt, jetzt + 90 * tag).call!!.zahlenVorVerfall)
-        assertNull(StillhalterListe.waehlen(100.0, kontrakte, 5, 30, jetzt, null).call!!.zahlenVorVerfall)
+        assertEquals(false, StillhalterListe.pickFrom(100.0, kontrakte, 5, 30, jetzt, jetzt + 90 * tag).call!!.zahlenVorVerfall)
+        assertNull(StillhalterListe.pickFrom(100.0, kontrakte, 5, 30, jetzt, null).call!!.zahlenVorVerfall)
         // Term 60 chooses the second expiry; 45 is too far from both... a 30-day distance is allowed up to 15
-        assertEquals(60, StillhalterListe.waehlen(100.0, kontrakte, 5, 60, jetzt, null).call!!.tage)
+        assertEquals(60, StillhalterListe.pickFrom(100.0, kontrakte, 5, 60, jetzt, null).call!!.tage)
         // A desired distance of 15 % finds strikes in the range 7.5 to 22.5 % (110 and 90)
-        assertEquals(110.0, StillhalterListe.waehlen(100.0, kontrakte, 15, 30, jetzt, null).call!!.strike, 0.0)
-        assertEquals(90.0, StillhalterListe.waehlen(100.0, kontrakte, 15, 30, jetzt, null).put!!.strike, 0.0)
-        assertNull(StillhalterListe.waehlen(100.0, emptyList(), 5, 30, jetzt, null).call)
+        assertEquals(110.0, StillhalterListe.pickFrom(100.0, kontrakte, 15, 30, jetzt, null).call!!.strike, 0.0)
+        assertEquals(90.0, StillhalterListe.pickFrom(100.0, kontrakte, 15, 30, jetzt, null).put!!.strike, 0.0)
+        assertNull(StillhalterListe.pickFrom(100.0, emptyList(), 5, 30, jetzt, null).call)
     }
 
-    @Test fun ausuebungGemeinsamMitStillhalter() {
-        val a = assertNotNull(Optionsanalyse.ausuebung(100.0, 105.0, 0.3, true, 30 / 365.0))
+    @Test fun exerciseSharedWithOptionWriter() {
+        val a = assertNotNull(Optionsanalyse.exerciseProbability(100.0, 105.0, 0.3, true, 30 / 365.0))
         assertTrue(a in 0.0..0.5)
-        val b = assertNotNull(Optionsanalyse.ausuebung(100.0, 105.0, 0.3, false, 30 / 365.0))
+        val b = assertNotNull(Optionsanalyse.exerciseProbability(100.0, 105.0, 0.3, false, 30 / 365.0))
         assertEquals(1.0, a + b, 1e-6)
-        assertNull(Optionsanalyse.ausuebung(100.0, 105.0, 0.0, true, 0.1))
+        assertNull(Optionsanalyse.exerciseProbability(100.0, 105.0, 0.0, true, 0.1))
     }
 }

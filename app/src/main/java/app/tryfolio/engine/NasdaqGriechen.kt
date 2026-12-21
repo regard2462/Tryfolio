@@ -22,7 +22,7 @@ object NasdaqGriechen {
     private fun z2(n: Int) = n.toString().padStart(2, '0')
 
     // Calendar day (UTC) of an expiry as YYYY-MM-DD, without java.time
-    fun tagText(verfallS: Long): String {
+    fun dayText(verfallS: Long): String {
         val z = verfallS.floorDiv(86_400L) + 719_468L
         val era = z.floorDiv(146_097L)
         val doe = z - era * 146_097L
@@ -35,11 +35,11 @@ object NasdaqGriechen {
         return "$y-${z2(m)}-${z2(d)}"
     }
 
-    fun adresse(symbol: String, etf: Boolean, verfallS: Long): String =
-        "https://api.nasdaq.com/api/quote/$symbol/option-chain/greeks?assetclass=${if (etf) "etf" else "stocks"}&date=${tagText(verfallS)}"
+    fun addressFrom(symbol: String, etf: Boolean, verfallS: Long): String =
+        "https://api.nasdaq.com/api/quote/$symbol/option-chain/greeks?assetclass=${if (etf) "etf" else "stocks"}&date=${dayText(verfallS)}"
 
     // Null for an unreadable response or error status, otherwise the gammas (also empty)
-    fun lesen(text: String, verfallS: Long): Map<Schluessel, Double>? {
+    fun readFrom(text: String, verfallS: Long): Map<Schluessel, Double>? {
         val wurzel = runCatching { json.parseToJsonElement(text) }.getOrNull() as? JsonObject ?: return null
         val daten = wurzel["data"] as? JsonObject ?: return null
         val zeilen = ((daten["table"] as? JsonObject)?.get("rows") as? JsonArray) ?: return emptyMap()
@@ -55,5 +55,5 @@ object NasdaqGriechen {
         return aus
     }
 
-    fun schluessel(verfallS: Long, strike: Double, call: Boolean) = Schluessel(verfallS, (strike * 100).roundToLong(), call)
+    fun keyOf(verfallS: Long, strike: Double, call: Boolean) = Schluessel(verfallS, (strike * 100).roundToLong(), call)
 }

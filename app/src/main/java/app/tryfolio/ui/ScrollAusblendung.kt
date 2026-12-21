@@ -16,7 +16,7 @@ import androidx.compose.ui.unit.dp
 // edge thus shows that the page continues, instead of cutting a row off halfway (round 8b, 942). Set before verticalScroll,
 // and pass the same ScrollState.
 @Composable
-fun Modifier.untenAusblenden(zustand: ScrollState, hoehe: Dp = 40.dp): Modifier {
+fun Modifier.fadeBottom(zustand: ScrollState, hoehe: Dp = 40.dp): Modifier {
     val grund = MaterialTheme.colorScheme.background
     return this.drawWithContent {
         drawContent()
@@ -31,10 +31,10 @@ fun Modifier.untenAusblenden(zustand: ScrollState, hoehe: Dp = 40.dp): Modifier 
     }
 }
 
-// Like untenAusblenden, on the right edge of a horizontally scrolling area: shows that the graphic can be pushed to the right
+// Like fadeBottom, on the right edge of a horizontally scrolling area: shows that the graphic can be pushed to the right
 // (round 8b, 975).
 @Composable
-fun Modifier.rechtsAusblenden(zustand: ScrollState, breite: Dp = 36.dp): Modifier {
+fun Modifier.fadeRight(zustand: ScrollState, breite: Dp = 36.dp): Modifier {
     val grund = MaterialTheme.colorScheme.background
     return this.drawWithContent {
         drawContent()
@@ -53,7 +53,7 @@ fun Modifier.rechtsAusblenden(zustand: ScrollState, breite: Dp = 36.dp): Modifie
 // further columns follow, at the end one to the left. Without further columns (rand = 0) the strip stays empty and without an arrow.
 // The values are never covered (round 13, 2522). The strip lies next to the scrolling row (Row with fixed width).
 @Composable
-fun Modifier.wischPfeil(zustand: ScrollState, rand: Dp): Modifier {
+fun Modifier.swipeArrow(zustand: ScrollState, rand: Dp): Modifier {
     val farbe = MaterialTheme.colorScheme.onSurfaceVariant
     return this.drawWithContent {
         drawContent()

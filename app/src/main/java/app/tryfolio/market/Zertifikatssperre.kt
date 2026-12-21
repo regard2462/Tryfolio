@@ -21,14 +21,14 @@ object Zertifikatssperre {
         "92c063d67e8f14db71d288e11266ffdaf69cbf115f7bab14f3bc2f68d25e0e30", // EM OV CS CA - G3C
     )
 
-    fun gesperrt(spkiDer: ByteArray): Boolean =
+    fun isBlocked(spkiDer: ByteArray): Boolean =
         MessageDigest.getInstance("SHA-256").digest(spkiDer).joinToString("") { "%02x".format(it) } in GESPERRT
 
     // Network interceptor: runs after the TLS handshake and before sending. If a blocked certificate is in the
     // chain, the request ends before headers (such as API keys) or content leave the machine.
     val pruefung = Interceptor { chain ->
         val kette = chain.connection()?.handshake()?.peerCertificates.orEmpty()
-        if (kette.any { gesperrt(it.publicKey.encoded) }) throw IOException("blocked certificate in chain")
+        if (kette.any { isBlocked(it.publicKey.encoded) }) throw IOException("blocked certificate in chain")
         chain.proceed(chain.request())
     }
 }

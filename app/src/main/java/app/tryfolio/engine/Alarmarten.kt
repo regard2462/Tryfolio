@@ -35,19 +35,19 @@ object Alarmarten {
     const val SCHNITT_TAGE = 50
     const val VOLUMEN_FAKTOR = 2.0
 
-    fun istArt(a: PriceAlert): Boolean = a.art.isNotEmpty()
+    fun isKindAlert(a: PriceAlert): Boolean = a.art.isNotEmpty()
 
     // Average of the last n closing prices; null if there are fewer.
-    fun schnitt(schluesse: List<Double>, n: Int = SCHNITT_TAGE): Double? =
+    fun averageFor(schluesse: List<Double>, n: Int = SCHNITT_TAGE): Double? =
         if (schluesse.size < n) null else schluesse.takeLast(n).average()
 
     // Normal daily volume: average of the last ten completed days with trading volume.
-    fun normalVolumen(kerzen: List<Candle>): Double? = RelativesVolumen.schnitt(kerzen.map { it.volume })
+    fun normalVolume(kerzen: List<Candle>): Double? = RelativesVolumen.averageFor(kerzen.map { it.volume })
 
     // Last day to buy before the ex-date: the trading day before it, without weekend and exchange holidays of the country.
-    fun letzterKauftag(exTag: Long, land: String): Long {
+    fun lastBuyDay(exTag: Long, land: String): Long {
         var d = LocalDate.ofEpochDay(exTag - 1)
-        while (d.dayOfWeek == DayOfWeek.SATURDAY || d.dayOfWeek == DayOfWeek.SUNDAY || Boersenzeiten.feiertag(land, d)) d = d.minusDays(1)
+        while (d.dayOfWeek == DayOfWeek.SATURDAY || d.dayOfWeek == DayOfWeek.SUNDAY || Boersenzeiten.isHoliday(land, d)) d = d.minusDays(1)
         return d.toEpochDay()
     }
 
@@ -56,24 +56,24 @@ object Alarmarten {
 
     // Point in time (ms) from which the reminder for a date (day since 1970) with lead time in days triggers.
     // minute: time in minutes since midnight (setting of the reminders, default 9:00)
-    fun erinnerungsZeit(
+    fun reminderTime(
         termin: Long, vorlaufTage: Int, zone: java.time.ZoneId = java.time.ZoneId.systemDefault(), minute: Int = ERINNERUNG_STUNDE * 60,
     ): Long =
         LocalDate.ofEpochDay(termin - vorlaufTage.coerceAtLeast(0)).atTime(minute / 60, minute % 60).atZone(zone).toInstant().toEpochMilli()
 
     // Whether the reminder for the date is to be triggered now: the date is not behind us and the reminder time has come.
     // Without a point in time (jetzt < 0) only the day counts. Whoever sets the reminder only after the reminder time gets it immediately.
-    fun erinnerungFaellig(
+    fun isReminderDue(
         termin: Long, vorlaufTage: Int, heute: Long, jetzt: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault(),
         minute: Int = ERINNERUNG_STUNDE * 60,
     ): Boolean {
         if (jetzt < 0) return heute >= termin - vorlaufTage.coerceAtLeast(0) && heute <= termin
         val lokal = java.time.Instant.ofEpochMilli(jetzt).atZone(zone).toLocalDate().toEpochDay()
-        return lokal <= termin && jetzt >= erinnerungsZeit(termin, vorlaufTage, zone, minute)
+        return lokal <= termin && jetzt >= reminderTime(termin, vorlaufTage, zone, minute)
     }
 
     // Exchange country for the holidays from the suffix of the symbol; without suffix USA, unknown empty.
-    fun land(symbol: String): String {
+    fun countryOf(symbol: String): String {
         if ('.' !in symbol) return "US"
         return when (symbol.substringAfterLast('.').uppercase()) {
             "DE", "F", "SG", "BE", "DU", "MU", "HM", "HA" -> "DE"
@@ -131,9 +131,9 @@ object Alarmarten {
     // extra: the value for the notification (average, factor, last day to buy as day since 1970, value in dollars).
     data class Ergebnis(val neu: PriceAlert, val gemeldet: Boolean, val extra: Double = 0.0, val tag: String = "", val text: String = "")
 
-    fun pruefen(a: PriceAlert, d: Daten): Ergebnis {
-        if (RegelGlocke.istArt(a.art)) return RegelGlocke.pruefen(a, d.regelLage, d.heute)
-        if (app.tryfolio.market.Volltextwecker.istArt(a.art)) return app.tryfolio.market.Volltextwecker.pruefen(a, d.volltext, d.heute)
+    fun verify(a: PriceAlert, d: Daten): Ergebnis {
+        if (RegelGlocke.isKindAlert(a.art)) return RegelGlocke.verify(a, d.regelLage, d.heute)
+        if (app.tryfolio.market.Volltextwecker.isKindAlert(a.art)) return app.tryfolio.market.Volltextwecker.verify(a, d.volltext, d.heute)
         when (a.art) {
             SCHNITT -> {
                 val s = d.schnitt50
@@ -149,7 +149,7 @@ object Alarmarten {
             }
             VOLUMEN -> {
                 val n = d.normalVolumen
-                val r = n?.let { RelativesVolumen.wert(d.volumen, it) }
+                val r = n?.let { RelativesVolumen.valueFor(d.volumen, it) }
                 if (r == null || !d.aktuell || r < VOLUMEN_FAKTOR || a.gemeldetAm == d.heute) return Ergebnis(a, false)
                 return Ergebnis(a.copy(gemeldetAm = d.heute), true, d.volumen / n, "ALERT_VOLUME")
             }
@@ -157,17 +157,17 @@ object Alarmarten {
                 val ex = d.exTag ?: return Ergebnis(a, false)
                 // The ex-date itself still reports (lead time 0); not after it
                 if (ex < d.heute || a.merk == ex.toString()) return Ergebnis(a, false)
-                val kauftag = letzterKauftag(ex, d.land)
-                if (!erinnerungFaellig(ex, a.vorlaufTage, d.heute, d.jetzt, minute = d.erinnerungMin)) return Ergebnis(a, false)
+                val kauftag = lastBuyDay(ex, d.land)
+                if (!isReminderDue(ex, a.vorlaufTage, d.heute, d.jetzt, minute = d.erinnerungMin)) return Ergebnis(a, false)
                 return Ergebnis(a.copy(merk = ex.toString()), true, kauftag.toDouble(), "ALERT_EXDIV")
             }
             INSIDER, INSIDER_VK -> {
                 val kauf = a.art == INSIDER
                 val seit = LocalDate.ofEpochDay(a.createdAt / 86_400_000L).toString()
-                fun schluessel(g: SecInsider.Geschaeft) = g.f.ifEmpty { g.d } + "|" + g.a
-                val neuer = d.insider.filter { it.kauf == kauf && it.k.equals(a.symbol, true) && it.f.ifEmpty { it.d } >= seit && schluessel(it) > a.merk }
-                    .maxByOrNull { schluessel(it) } ?: return Ergebnis(a, false)
-                return Ergebnis(a.copy(merk = schluessel(neuer)), true, neuer.wert, if (kauf) "ALERT_INSIDER" else "ALERT_INSIDER_SELL")
+                fun keyOf(g: SecInsider.Geschaeft) = g.f.ifEmpty { g.d } + "|" + g.a
+                val neuer = d.insider.filter { it.kauf == kauf && it.k.equals(a.symbol, true) && it.f.ifEmpty { it.d } >= seit && keyOf(it) > a.merk }
+                    .maxByOrNull { keyOf(it) } ?: return Ergebnis(a, false)
+                return Ergebnis(a.copy(merk = keyOf(neuer)), true, neuer.wert, if (kauf) "ALERT_INSIDER" else "ALERT_INSIDER_SELL")
             }
             WOCHEN52 -> {
                 if (d.kurs <= 0 || !d.aktuell) return Ergebnis(a, false)
@@ -188,34 +188,34 @@ object Alarmarten {
                 val neuer = d.news.filter { it.zeit > maxOf(a.createdAt, letzte) }.maxByOrNull { it.zeit } ?: return Ergebnis(a, false)
                 val merk = neuer.zeit.toString() + TRENNER + neuer.titel.replace(TRENNER, ' ').replace(10.toChar(), ' ')
                 // The same story in different wording does not report again
-                if (vorherTitel.isNotEmpty() && Wichtig.gleicheGeschichte(vorherTitel, neuer.titel)) return Ergebnis(a.copy(merk = merk), false)
+                if (vorherTitel.isNotEmpty() && Wichtig.isSameStory(vorherTitel, neuer.titel)) return Ergebnis(a.copy(merk = merk), false)
                 return Ergebnis(a.copy(merk = merk), true, 0.0, "ALERT_NEWS", neuer.titel)
             }
             ANALYST -> {
                 val urteile = d.analyst ?: return Ergebnis(a, false)
                 val letzte = a.merk.toLongOrNull() ?: 0L
-                val neuer = urteile.filter { it.zeit > maxOf(a.createdAt, letzte) && Analystenbilanz.richtung(it) != null }.maxByOrNull { it.zeit }
+                val neuer = urteile.filter { it.zeit > maxOf(a.createdAt, letzte) && Analystenbilanz.directionOf(it) != null }.maxByOrNull { it.zeit }
                     ?: return Ergebnis(a.copy(gemeldetAm = d.heute), false)
-                val hoch = Analystenbilanz.richtung(neuer)!! > 0
+                val hoch = Analystenbilanz.directionOf(neuer)!! > 0
                 return Ergebnis(a.copy(merk = neuer.zeit.toString(), gemeldetAm = d.heute), true, 0.0, if (hoch) "ALERT_ANALYST_UP" else "ALERT_ANALYST_DOWN", neuer.haus + "  " + neuer.nach)
             }
             QUARTAL -> {
                 val tag = d.quartalTag ?: return Ergebnis(a, false)
                 if (tag < d.heute || a.merk == tag.toString()) return Ergebnis(a, false)
-                if (!erinnerungFaellig(tag, a.vorlaufTage, d.heute, d.jetzt, minute = d.erinnerungMin)) return Ergebnis(a, false)
+                if (!isReminderDue(tag, a.vorlaufTage, d.heute, d.jetzt, minute = d.erinnerungMin)) return Ergebnis(a, false)
                 return Ergebnis(a.copy(merk = tag.toString()), true, tag.toDouble(), "ALERT_EARNINGS")
             }
             SIGMA -> {
                 val streuung = d.streuung
-                if (!d.aktuell || streuung == null || !SigmaAlarm.ausgeloest(d.aenderungPct, streuung, a.tagesProzent, a.sigma)) return Ergebnis(a, false)
+                if (!d.aktuell || streuung == null || !SigmaAlarm.isSigmaTriggered(d.aenderungPct, streuung, a.tagesProzent, a.sigma)) return Ergebnis(a, false)
                 val jetzt = maxOf(d.jetzt, 0L)
-                if (!SigmaAlarm.wiederholungFaellig(
+                if (!SigmaAlarm.isRepeatDue(
                         a.abkuehlMin, a.letzteMeldung, a.gemeldetAm, d.heute, jetzt, a.merk.toDoubleOrNull(), d.aenderungPct, a.tagesProzent,
                     )
                 ) return Ergebnis(a, false)
                 return Ergebnis(
                     a.copy(gemeldetAm = d.heute, letzteMeldung = jetzt, merk = d.aenderungPct.toString()), true, d.aenderungPct, "ALERT_SIGMA",
-                    String.format(java.util.Locale.ROOT, "%.1f", SigmaAlarm.vielfaches(d.aenderungPct, streuung)),
+                    String.format(java.util.Locale.ROOT, "%.1f", SigmaAlarm.sigmaMultiple(d.aenderungPct, streuung)),
                 )
             }
             ACHTK -> {

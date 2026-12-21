@@ -23,7 +23,7 @@ object Katastrophen {
     @Serializable
     class Stand(val abgerufen: Long, val ereignisse: List<Ereignis>)
 
-    fun lesen(text: String, jetzt: Long): Stand? = runCatching {
+    fun readFrom(text: String, jetzt: Long): Stand? = runCatching {
         val liste = Laenderrisiken.json.parseToJsonElement(text).jsonObject["features"] as? JsonArray ?: return null
         val aus = ArrayList<Ereignis>()
         for (f in liste) {
@@ -45,7 +45,7 @@ object Katastrophen {
     }.getOrNull()
 
     // Events of the country that were still running in the last 30 days; red first, then newest.
-    fun fuer(s: Stand, a3: String, heute: LocalDate): List<Ereignis> {
+    fun forItem(s: Stand, a3: String, heute: LocalDate): List<Ereignis> {
         val grenze = heute.minusDays(TAGE.toLong()).toString()
         return s.ereignisse.filter { a3 in it.laender && it.bis >= grenze }
             .sortedWith(compareByDescending<Ereignis> { it.rot }.thenByDescending { it.von })

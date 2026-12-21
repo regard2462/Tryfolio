@@ -23,7 +23,7 @@ class Fassung081R26BerichtDividendeTest {
         val jetzt = java.time.LocalDate.of(2026, 11, 22).atStartOfDay(ZoneId.of("UTC")).toInstant().toEpochMilli()
         val evt = listOf(ev(2024, 6, 0.01 * 0.8), ev(2024, 9, 0.01 * 0.8), ev(2024, 12, 0.01 * 0.8), ev(2025, 3, 0.01 * 0.8), ev(2025, 6, 0.01 * 0.8), ev(2025, 9, 0.01 * 0.8), ev(2025, 12, 0.01 * 0.8),
             ev(2026, 3, 0.01 * 0.8), ev(2026, 6, 0.25 * 0.8), ev(2026, 9, 0.25 * 0.8))
-        val w = DividendenUeberblick.werte(evt, 0.0, 4.0, 0L, 0L, 100.0, now = jetzt, zone = ZoneId.of("UTC"))!!
+        val w = DividendenUeberblick.valuesOf(evt, 0.0, 4.0, 0L, 0L, 100.0, now = jetzt, zone = ZoneId.of("UTC"))!!
         return ExportDaten(
             symbol = "NVDA", name = "NVIDIA", waehrung = "USD", kurs = 125.53, stand = "22.11.2026 12:00", eurJeEinheit = 0.8,
             jahreWaehrung = "USD", multiplikatoren = ExportDaten.Multiplikatoren(kgv = 13.5, gewinnJeAktie = 9.31),
@@ -31,17 +31,17 @@ class Fassung081R26BerichtDividendeTest {
         )
     }
 
-    @Test fun laufendesJahrStehtImUeberblick() {
+    @Test fun currentYearIsInOverview() {
         val w = daten().dividende!!
         assertNotNull(w.laufend)
         assertEquals(2026, w.laufend!!.first)
         assertEquals(0.01 * 0.8 + 0.5 * 0.8, w.laufend!!.second, 1e-9)
-        assertNull(DividendenUeberblick.werte(emptyList(), 0.0, 0.0, 0L, 0L, 1.0, now = 0L)?.laufend)
+        assertNull(DividendenUeberblick.valuesOf(emptyList(), 0.0, 0.0, 0L, 0L, 1.0, now = 0L)?.laufend)
     }
 
-    @Test fun renditeUndQuoteKommenAusDerselbenDividende() {
+    @Test fun yieldAndPayoutComeFromSameDividend() {
         val d = daten()
-        val a = ExportBericht.divAnzeige(d)!!
+        val a = ExportBericht.dividendDisplay(d)!!
         assertEquals("USD", a.waehrung)
         // per share of the last 12 months in dollars: 0.01 (Dec 2025 and March 2026) plus twice 0.25 = 0.52
         assertEquals(0.52, a.jeAktie!!, 1e-9)
@@ -53,16 +53,16 @@ class Fassung081R26BerichtDividendeTest {
             symbol = "X", name = "X", waehrung = "USD", kurs = 100.0, jahreWaehrung = "GBP", multiplikatoren = ExportDaten.Multiplikatoren(gewinnJeAktie = 5.0),
             dividende = DividendenUeberblick.Werte(1.5, 1.2, 5.0, 30.0, null, null, emptyList()),
         )
-        val f = ExportBericht.divAnzeige(fremd)!!
+        val f = ExportBericht.dividendDisplay(fremd)!!
         assertEquals(1.5, f.rendite!!, 1e-9)
         assertEquals(30.0, f.quote!!, 1e-9)
         assertFalse(f.sprung)
     }
 
-    @Test fun balkenMitDreiNachkommastellenUndLaufendemJahr() {
+    @Test fun barsWithThreeDecimalsAndCurrentYear() {
         val d = daten()
         for (de in listOf(true, false)) {
-            val seiten = ExportBericht.bericht(d, de)
+            val seiten = ExportBericht.reportOf(d, de)
             val t = seiten.flatMap { it.befehle.filterIsInstance<SeitenText>() }.map { it.text }
             assertTrue(t.contains(if (de) "0,040" else "0.040"))
             assertTrue(t.contains("2026*"))
@@ -73,9 +73,9 @@ class Fassung081R26BerichtDividendeTest {
         }
     }
 
-    @Test fun diagrammStehtDirektUnterDerTabelleAufDerselbenSeite() {
+    @Test fun chartSitsBelowTableOnSamePage() {
         val d = daten()
-        val seiten = ExportBericht.bericht(d, true)
+        val seiten = ExportBericht.reportOf(d, true)
         val seite = seiten.drop(1).first { s -> s.befehle.filterIsInstance<SeitenText>().any { it.text == ExportTexte.text(true, "kap.dividende") } }
         val t = seite.befehle.filterIsInstance<SeitenText>()
         val ueberschrift = t.first { it.text == ExportTexte.text(true, "div.jahre", listOf("USD")) }

@@ -15,7 +15,7 @@ object PreisSkala {
     private const val TAG_MS = 86_400_000L
 
     // Log only for Max, with at least LOG_AB_TAGE span and only with all positive prices
-    fun logAktiv(range: Range, candles: List<Candle>): Boolean {
+    fun isLogScaleActive(range: Range, candles: List<Candle>): Boolean {
         if (range != Range.MAX || candles.size < 2) return false
         if ((candles.last().t - candles.first().t) / TAG_MS < LOG_AB_TAGE) return false
         return candles.all { it.close > 0.0 }
@@ -23,7 +23,7 @@ object PreisSkala {
 
     class Skala internal constructor(val log: Boolean, private val boden: Double) {
         // Value on the axis; prices below the floor (<= 0) are set to the floor
-        fun wert(v: Double): Double = if (log) ln(max(v, boden)) else v
+        fun valueFor(v: Double): Double = if (log) ln(max(v, boden)) else v
     }
 
     val LINEAR = Skala(false, 1.0)
@@ -35,10 +35,10 @@ object PreisSkala {
     }
 
     // Position of v between lo and hi on the axis, 0 = bottom, 1 = top
-    fun anteil(s: Skala, v: Double, lo: Double, hi: Double): Double {
-        val a = s.wert(lo)
-        val b = s.wert(hi)
+    fun shareOf(s: Skala, v: Double, lo: Double, hi: Double): Double {
+        val a = s.valueFor(lo)
+        val b = s.valueFor(hi)
         val spanne = if (b - a > 1e-12) b - a else 1.0
-        return (s.wert(v) - a) / spanne
+        return (s.valueFor(v) - a) / spanne
     }
 }

@@ -16,7 +16,7 @@ object LaenderLaden090 {
     enum class Stand { LAEDT, LANGSAM, AUSGEFALLEN, FERTIG }
 
     // offen: still without a response, ausgefallen: ended without data. No message before the deadline has passed.
-    fun stand(verstrichenMs: Long, offen: Int, ausgefallen: Int): Stand = when {
+    fun stateOf(verstrichenMs: Long, offen: Int, ausgefallen: Int): Stand = when {
         offen > 0 -> if (verstrichenMs >= FRIST_MS) Stand.LANGSAM else Stand.LAEDT
         ausgefallen > 0 -> Stand.AUSGEFALLEN
         else -> Stand.FERTIG
@@ -24,7 +24,7 @@ object LaenderLaden090 {
 
     // Starts all sources at once; fertig(name, ergebnis) comes per source as soon as it responds (null: without data).
     // A cancellation of the coroutine propagates upwards, any other exception counts as a source without data.
-    suspend fun <T> sammeln(quellen: List<Pair<String, suspend () -> T?>>, fertig: (String, T?) -> Unit) = coroutineScope {
+    suspend fun <T> collectAll(quellen: List<Pair<String, suspend () -> T?>>, fertig: (String, T?) -> Unit) = coroutineScope {
         for ((name, holen) in quellen) {
             launch {
                 val r = try { holen() } catch (e: CancellationException) { throw e } catch (e: Exception) { null }

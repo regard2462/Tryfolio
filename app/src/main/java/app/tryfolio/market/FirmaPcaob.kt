@@ -51,7 +51,7 @@ object Pcaob {
     }
 
     class Index(val stand: String, val werte: Map<String, List<Eintrag>>) {
-        fun fuer(cik: String): Ergebnis? = werte[cik.trim().trimStart('0')]?.takeIf { it.isNotEmpty() }?.let { Ergebnis(it) }
+        fun forItem(cik: String): Ergebnis? = werte[cik.trim().trimStart('0')]?.takeIf { it.isNotEmpty() }?.let { Ergebnis(it) }
     }
 
     // ------------------------------------------------------------ CSV as a stream
@@ -59,12 +59,12 @@ object Pcaob {
     internal class CsvLeser(private val r: Utf8Strom) {
         private var vorgemerkt = -2
 
-        private fun naechstes(): Int = r.lies()
+        private fun nearestSignal(): Int = r.lies()
 
-        private fun lies(): Int = if (vorgemerkt != -2) vorgemerkt.also { vorgemerkt = -2 } else naechstes()
+        private fun lies(): Int = if (vorgemerkt != -2) vorgemerkt.also { vorgemerkt = -2 } else nearestSignal()
 
         // A record (fields in quotation marks may contain line breaks and commas); null at the end
-        fun satz(): List<String>? {
+        fun sentenceOrRate(): List<String>? {
             val felder = ArrayList<String>(64)
             val sb = StringBuilder()
             var inAnf = false
@@ -97,7 +97,7 @@ object Pcaob {
     private val json = Json { ignoreUnknownKeys = true }
 
     // "7/20/2017 12:00:00 AM" to "2017-07-20"; "" for an unreadable date
-    internal fun datum(s: String): String {
+    internal fun dateOf(s: String): String {
         val t = s.trim().substringBefore(' ').split('/')
         if (t.size != 3) return ""
         val m = t[0].toIntOrNull() ?: return ""
@@ -109,7 +109,7 @@ object Pcaob {
     private val ZAHL = Regex("\\d+")
 
     // Other auditors with a share of 5 percent or more from the field „Audit Not Divided Percent Information“ (JSON list)
-    internal fun andere(feld: String): List<Anteil> {
+    internal fun oppositeEnd(feld: String): List<Anteil> {
         if (feld.isBlank()) return emptyList()
         return runCatching {
             json.parseToJsonElement(feld).jsonArray.mapNotNull { e ->
@@ -124,7 +124,7 @@ object Pcaob {
 
     // Index from the zip stream: per issuer (CIK) the last four reporting years, only valid (not replaced) filings
     // of issuers without funds and employee benefit plans.
-    fun bauen(zip: InputStream, stand: String): Index {
+    fun buildFrom(zip: InputStream, stand: String): Index {
         val z = ZipInputStream(zip)
         var e = z.nextEntry
         while (e != null && !e.name.endsWith(".csv", true)) e = z.nextEntry
@@ -134,7 +134,7 @@ object Pcaob {
 
     internal fun aus(leser: Utf8Strom, stand: String): Index {
         val csv = CsvLeser(leser)
-        val kopf = csv.satz() ?: return Index(stand, emptyMap())
+        val kopf = csv.sentenceOrRate() ?: return Index(stand, emptyMap())
         fun sp(name: String) = kopf.indexOfFirst { it.trim() == name }
         val iNeu = sp("Latest Form AP Filing"); val iFirmaId = sp("Firm ID"); val iFirma = sp("Firm Name"); val iCik = sp("Issuer CIK")
         val iEnde = sp("Fiscal Period End Date"); val iNach = sp("Engagement Partner Last Name"); val iVor = sp("Engagement Partner First Name")
@@ -143,18 +143,18 @@ object Pcaob {
         if (listOf(iNeu, iFirmaId, iFirma, iCik, iEnde, iNach, iVor, iPid, iArt).any { it < 0 }) return Index(stand, emptyMap())
         val werte = HashMap<String, MutableList<Eintrag>>()
         while (true) {
-            val s = csv.satz() ?: break
+            val s = csv.sentenceOrRate() ?: break
             if (s.size != kopf.size || s[iNeu].trim() != "1") continue
             val art = s[iArt]
             // „Issuer, other than Employee Benefit Plan or Investment Company“; funds and pension plans have their own types
             if (!art.startsWith("Issuer")) continue
             val cik = s[iCik].trim().trimStart('0')
-            val ende = datum(s[iEnde])
+            val ende = dateOf(s[iEnde])
             if (cik.isEmpty() || ende.isEmpty()) continue
             val partner = listOf(s[iVor], if (iMitte >= 0) s[iMitte] else "", s[iNach]).map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" ")
             val liste = werte.getOrPut(cik) { ArrayList(JE_EMITTENT + 1) }
             liste.removeAll { it.ende == ende }
-            liste.add(Eintrag(ende, s[iFirmaId].trim(), s[iFirma].trim(), s[iPid].trim(), partner, if (iAndere >= 0) andere(s[iAndere]) else emptyList()))
+            liste.add(Eintrag(ende, s[iFirmaId].trim(), s[iFirma].trim(), s[iPid].trim(), partner, if (iAndere >= 0) oppositeEnd(s[iAndere]) else emptyList()))
             if (liste.size > JE_EMITTENT) liste.remove(liste.minBy { it.ende })
         }
         return Index(stand, werte.mapValues { (_, l) -> l.sortedByDescending { it.ende } })
@@ -162,24 +162,24 @@ object Pcaob {
 
     // ------------------------------------------------------------ Storage (small text file)
 
-    private fun sauber(s: String) = s.replace(Regex("[\\t\\n\\r|;~^]"), " ")
+    private fun sanitized(s: String) = s.replace(Regex("[\\t\\n\\r|;~^]"), " ")
 
     // Line per issuer: cik TAB entry TAB entry ...; entry: ende|firmaId|firma|partnerId|partner|firma~ab^firma~ab
-    fun schreiben(i: Index): String {
+    fun writeOut(i: Index): String {
         val sb = StringBuilder("v1\t").append(i.stand).append('\n')
         for ((cik, l) in i.werte) {
             sb.append(cik)
             for (e in l) {
-                sb.append('\t').append(e.ende).append('|').append(sauber(e.firmaId)).append('|').append(sauber(e.firma)).append('|')
-                    .append(sauber(e.partnerId)).append('|').append(sauber(e.partner)).append('|')
-                    .append(e.andere.joinToString("^") { sauber(it.firma) + "~" + it.ab })
+                sb.append('\t').append(e.ende).append('|').append(sanitized(e.firmaId)).append('|').append(sanitized(e.firma)).append('|')
+                    .append(sanitized(e.partnerId)).append('|').append(sanitized(e.partner)).append('|')
+                    .append(e.andere.joinToString("^") { sanitized(it.firma) + "~" + it.ab })
             }
             sb.append('\n')
         }
         return sb.toString()
     }
 
-    fun lesen(text: String): Index? {
+    fun readFrom(text: String): Index? {
         val zeilen = text.lineSequence().iterator()
         if (!zeilen.hasNext()) return null
         val kopf = zeilen.next().split('\t')
@@ -221,39 +221,39 @@ object PcaobAbruf {
     val stand: StateFlow<String?> = _stand.asStateFlow()
 
     // The index without a fetch; null if there is none
-    fun vorhanden(datei: SichereDatei?): Pcaob.Index? {
+    fun isAvailableNow(datei: SichereDatei?): Pcaob.Index? {
         index?.let { return it }
         if (gelesen || datei == null) return index
         gelesen = true
-        index = runCatching { Pcaob.lesen(datei.lesen().decodeToString()) }.getOrNull()
+        index = runCatching { Pcaob.readFrom(datei.readFrom().decodeToString()) }.getOrNull()
         _stand.value = index?.stand
         return index
     }
 
     // Whether the index is missing or too old
-    fun veraltet(datei: SichereDatei?, heute: java.time.LocalDate): Boolean {
-        val s = vorhanden(datei)?.stand ?: return true
+    fun isOutdated(datei: SichereDatei?, heute: java.time.LocalDate): Boolean {
+        val s = isAvailableNow(datei)?.stand ?: return true
         val d = runCatching { java.time.LocalDate.parse(s) }.getOrNull() ?: return true
         return java.time.temporal.ChronoUnit.DAYS.between(d, heute) > ALT_TAGE
     }
 
     // Loads the file as a stream and builds the index; null on a network error
-    suspend fun laden(datei: SichereDatei?, heute: java.time.LocalDate): Pcaob.Index? = sperre.withLock {
+    suspend fun loadFrom(datei: SichereDatei?, heute: java.time.LocalDate): Pcaob.Index? = sperre.withLock {
         val neu = runCatching {
-            api.strom(Pcaob.ADRESSE, mapOf("Accept" to "*/*")) { Pcaob.bauen(it, heute.toString()) }
+            api.streamOf(Pcaob.ADRESSE, mapOf("Accept" to "*/*")) { Pcaob.buildFrom(it, heute.toString()) }
         }.getOrNull() ?: return@withLock null
         if (neu.werte.isEmpty()) return@withLock null
         index = neu
-        if (datei != null) runCatching { datei.schreiben(Pcaob.schreiben(neu).encodeToByteArray()) }
+        if (datei != null) runCatching { datei.writeOut(Pcaob.writeOut(neu).encodeToByteArray()) }
         _stand.value = neu.stand
         neu
     }
 
     // Starts loading in the background (only at the user's request)
-    fun starten(datei: SichereDatei?, heute: java.time.LocalDate) {
+    fun startUp(datei: SichereDatei?, heute: java.time.LocalDate) {
         if (!_laeuft.compareAndSet(false, true)) return
         bereich.launch {
-            try { laden(datei, heute) } finally { _laeuft.value = false }
+            try { loadFrom(datei, heute) } finally { _laeuft.value = false }
         }
     }
 }

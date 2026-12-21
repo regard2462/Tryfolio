@@ -60,8 +60,8 @@ object BullBearLuecken {
     // ------------------------------------------------------------ Inputs from prices and annual figures
 
     // Volatility from the last good 250 daily prices, as in the export of a stock (ExportRechnung.schwankungProzent); null with too few prices
-    fun vola(kerzen: List<Candle>): Double? =
-        ExportRechnung.schwankungProzent(kerzen.filter { it.close > 0.0 && it.close.isFinite() }.takeLast(253), krypto = false)?.takeIf { it.isFinite() }
+    fun volaPercent(kerzen: List<Candle>): Double? =
+        ExportRechnung.volatilityPercent(kerzen.filter { it.close > 0.0 && it.close.isFinite() }.takeLast(253), krypto = false)?.takeIf { it.isFinite() }
 
     // Distance of the last price below the 200-day average (percent) and direction of the indicators. unter200 null if the price is above the
     // line or the series is too short.
@@ -73,9 +73,9 @@ object BullBearLuecken {
 
     // Margin and earnings development from the years of the page (oldest first, pairs of revenue and net income). Like the row Valuation,
     // the growth counts from the first to the last year (ReverseDcf.bisher); null without positive starting and ending earnings or without revenue.
-    fun marge(jahre: List<Pair<Double, Double>>): Marge? {
+    fun marginOf(jahre: List<Pair<Double, Double>>): Marge? {
         if (jahre.size < SCHWUND_SCHRITTE + 1) return null
-        val wachstum = ReverseDcf.bisher(jahre.map { it.second }) ?: return null
+        val wachstum = ReverseDcf.pastGrowth(jahre.map { it.second }) ?: return null
         val letzt = jahre.last()
         if (!(letzt.first > 0.0) || !letzt.first.isFinite() || !letzt.second.isFinite()) return null
         val gesunken = jahre.map { it.second }.zipWithNext().count { (a, b) -> b < a }
@@ -85,7 +85,7 @@ object BullBearLuecken {
     // ------------------------------------------------------------ Points
 
     // New points in addition to the existing metrics: duplications with existing points are dropped or count less.
-    fun punkte(f: BullBear.Fakten, vorhanden: Set<BullBear.Kennzahl>, bilanzgeschaeft: Boolean): List<BullBear.Punkt> {
+    fun pointsOf(f: BullBear.Fakten, vorhanden: Set<BullBear.Kennzahl>, bilanzgeschaeft: Boolean): List<BullBear.Punkt> {
         val e = f.luecken ?: return emptyList()
         val aus = ArrayList<BullBear.Punkt>()
         fun k(kz: BullBear.Kennzahl, faktor: Double, vararg w: Double) {

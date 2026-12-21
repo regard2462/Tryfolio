@@ -22,7 +22,7 @@ object Aktienzahl {
     // aktien: number of the source. nurGattung: it is evident that more shares exist than are counted, but there is no reliable total.
     class Zahl(val aktien: Double, val nurGattung: Boolean)
 
-    private fun pos(x: Double?): Boolean = x != null && x.isFinite() && x > 0.0
+    private fun positionOrValue(x: Double?): Boolean = x != null && x.isFinite() && x > 0.0
 
     // aktien: reported number; implizit: number of all classes according to the source (0 or null = none); boersenwert and kurs in the same currency.
     // Depositary receipts (ADR, ADS): the name mentions Depositary, ADR or ADS, or it is a US listing (trading currency USD) of a company headquartered
@@ -30,16 +30,16 @@ object Aktienzahl {
     private val SCHEIN = Regex("\\b(ADR|ADRS|ADS|DEPOSITARY|DEPOSITORY)\\b", RegexOption.IGNORE_CASE)
     private val US_NAMEN = setOf("united states", "usa", "us", "u.s.")
 
-    fun hinterlegung(name: String, land: String, handelsWaehrung: String?): Boolean =
+    fun isDepositaryReceipt(name: String, land: String, handelsWaehrung: String?): Boolean =
         SCHEIN.containsMatchIn(name) ||
             (handelsWaehrung.equals("USD", ignoreCase = true) && land.isNotBlank() && land.trim().lowercase() !in US_NAMEN)
 
     // hinterlegung: a depositary receipt keeps the reported number, without a note
-    fun waehle(aktien: Double, implizit: Double?, boersenwert: Double?, kurs: Double?, hinterlegung: Boolean = false): Zahl {
-        if (hinterlegung && pos(aktien)) return Zahl(aktien, false)
-        val i = implizit?.takeIf { pos(it) }
-        val k = if (pos(boersenwert) && pos(kurs)) boersenwert!! / kurs!! else null
-        val s = aktien.takeIf { pos(it) }
+    fun chooseValue(aktien: Double, implizit: Double?, boersenwert: Double?, kurs: Double?, hinterlegung: Boolean = false): Zahl {
+        if (hinterlegung && positionOrValue(aktien)) return Zahl(aktien, false)
+        val i = implizit?.takeIf { positionOrValue(it) }
+        val k = if (positionOrValue(boersenwert) && positionOrValue(kurs)) boersenwert!! / kurs!! else null
+        val s = aktien.takeIf { positionOrValue(it) }
         // Both ways name the same total, or there is only one. If they contradict each other, there is no reliable total.
         val verlaesslich: Double?
         val widerspruch: Double?

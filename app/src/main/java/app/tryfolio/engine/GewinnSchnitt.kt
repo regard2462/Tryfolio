@@ -48,11 +48,11 @@ object GewinnSchnitt {
     // [0.81, round 7b] After a loss year the average pulls the earnings down, the last earnings are then the recovery and not a
     // peak: the P/E from the average would turn the valuation red although the P/E of the last twelve months is low. For
     // cyclicals the average over the cycle stays, also with a loss year.
-    fun spitzenKgv(e: Ergebnis?, zyklisch: Boolean): Double? =
+    fun peakEarningsPe(e: Ergebnis?, zyklisch: Boolean): Double? =
         e?.takeIf { it.lage == Lage.UEBER && (zyklisch || (!it.stetig && !it.verlustjahr)) && it.kgv > 0 && it.kgv.isFinite() }?.kgv
 
     // EPS of a fiscal year; without that figure net income divided by shares outstanding
-    fun gewinnJeAktie(j: Qualitaet.Jahr): Double? {
+    fun earningsPerShare(j: Qualitaet.Jahr): Double? {
         j.gewinnJeAktie?.takeIf { it.isFinite() }?.let { return it }
         val n = j.nettogewinn ?: return null
         val a = j.aktien?.takeIf { it > 0 } ?: return null
@@ -61,7 +61,7 @@ object GewinnSchnitt {
 
     // EPS of a fiscal year in today's shares: for gewinnJeAktie checks separately against nettogewinn / (aktien * f)
     // vs. nettogewinn / aktien whether the source has already split-adjusted the EPS (prevents double adjustment).
-    fun epsBereinigt(j: Qualitaet.Jahr, splitFaktor: Double): Double? {
+    fun splitAdjustedEps(j: Qualitaet.Jahr, splitFaktor: Double): Double? {
         val f = if (splitFaktor.isFinite() && splitFaktor > 0.0) splitFaktor else 1.0
         val a = (j.aktien ?: j.aktienAusgegeben)?.takeIf { it > 0 && it.isFinite() }
         val n = j.nettogewinn?.takeIf { it.isFinite() }
@@ -84,23 +84,23 @@ object GewinnSchnitt {
 
     // EPS per year in today's shares. aktienJetzt: shares outstanding today (0 or null if unknown; then
     // the number of the last year applies).
-    fun reihe(jahre: List<Qualitaet.Jahr>, splits: List<Splits.Split>, aktienJetzt: Double?): List<Gewinn> {
+    fun seriesOf(jahre: List<Qualitaet.Jahr>, splits: List<Splits.Split>, aktienJetzt: Double?): List<Gewinn> {
         val mitGewinn = jahre.sortedBy { it.ende }.mapNotNull { j ->
-            val tag = Historie078.datum(j.ende) ?: return@mapNotNull null
-            val g = gewinnJeAktie(j) ?: return@mapNotNull null
+            val tag = Historie078.dateOf(j.ende) ?: return@mapNotNull null
+            val g = earningsPerShare(j) ?: return@mapNotNull null
             Triple(j, tag, g)
         }
         val bezug = aktienJetzt?.takeIf { it > 0 } ?: mitGewinn.lastOrNull()?.first?.let { it.aktien ?: it.aktienAusgegeben }?.takeIf { it > 0 }
         return mitGewinn.map { (j, tag, g) ->
-            val f = splitFaktor(j, splits, bezug)
-            val wert = epsBereinigt(j, f) ?: g
+            val f = cumulativeSplitFactor(j, splits, bezug)
+            val wert = splitAdjustedEps(j, f) ?: g
             Gewinn(tag, j.ende.take(4).toIntOrNull() ?: 0, wert)
         }
     }
 
     // whether the share count of one of the last years deviates so far from today's that a split may be behind it. Only
     // then does the calculation need the split list.
-    fun splitVerdacht(jahre: List<Qualitaet.Jahr>, aktienJetzt: Double?): Boolean {
+    fun isSplitSuspected(jahre: List<Qualitaet.Jahr>, aktienJetzt: Double?): Boolean {
         val bezug = aktienJetzt?.takeIf { it > 0 } ?: jahre.lastOrNull()?.aktien?.takeIf { it > 0 } ?: return false
         return jahre.takeLast(MAX_JAHRE + 1).any { j ->
             val a = j.aktien?.takeIf { it > 0 } ?: return@any false
@@ -110,17 +110,17 @@ object GewinnSchnitt {
 
     // [Gemini review] share count of a year in today's shares: daily prices are retroactively converted for splits, the share count of the
     // statements often is not. If a split lies after the reference date and the number gets closer to today's with the factor, it applies times the factor.
-    fun aktienHeute(j: Qualitaet.Jahr, splits: List<Splits.Split>, aktienJetzt: Double?): Double? {
+    fun sharesInTodaysTerms(j: Qualitaet.Jahr, splits: List<Splits.Split>, aktienJetzt: Double?): Double? {
         val a = j.aktien?.takeIf { it > 0 && it.isFinite() } ?: return null
-        return a * splitFaktor(j, splits, aktienJetzt)
+        return a * cumulativeSplitFactor(j, splits, aktienJetzt)
     }
 
     // factor by which a year's share count is brought to today's shares (1.0 if the number is already adjusted or there is no
     // split after the reference date). The year's EPS is divided by the same factor.
-    fun splitFaktor(j: Qualitaet.Jahr, splits: List<Splits.Split>, aktienJetzt: Double?): Double {
+    fun cumulativeSplitFactor(j: Qualitaet.Jahr, splits: List<Splits.Split>, aktienJetzt: Double?): Double {
         val a = (j.aktien ?: j.aktienAusgegeben)?.takeIf { it > 0 && it.isFinite() } ?: return 1.0
         val bezug = aktienJetzt?.takeIf { it > 0 } ?: return 1.0
-        val tag = Historie078.datum(j.ende) ?: return 1.0
+        val tag = Historie078.dateOf(j.ende) ?: return 1.0
         val r = splits.filter { it.t / TAG_MS > tag && it.verhaeltnis > 0 }.fold(1.0) { f, s -> f * s.verhaeltnis }
         val unbereinigt = r.isFinite() && (r >= SPLIT_MIN || r <= 1 / SPLIT_MIN) && abs(ln(bezug / (a * r))) < abs(ln(bezug / a))
         return if (unbereinigt) r else 1.0
@@ -130,15 +130,15 @@ object GewinnSchnitt {
     // and is in the split list; a capital increase grows year after year and is not a split (Realty Income: 660 to 934 million shares in six
     // years, factor 1.41 overall, at most 1.2 per year). Therefore the largest jump between two years after subtracting the known splits counts,
     // including the jump from the last statement to today's share count.
-    fun splitUngeklaert(jahre: List<Qualitaet.Jahr>, splits: List<Splits.Split>, aktienJetzt: Double?): Boolean {
-        if (!splitVerdacht(jahre, aktienJetzt)) return false
+    fun isSplitUnresolved(jahre: List<Qualitaet.Jahr>, splits: List<Splits.Split>, aktienJetzt: Double?): Boolean {
+        if (!isSplitSuspected(jahre, aktienJetzt)) return false
         val bezug = aktienJetzt?.takeIf { it > 0 } ?: jahre.lastOrNull()?.aktien?.takeIf { it > 0 } ?: return false
-        val serie = jahre.takeLast(MAX_JAHRE + 1).sortedBy { it.ende }.mapNotNull { aktienHeute(it, splits, bezug) } + bezug
+        val serie = jahre.takeLast(MAX_JAHRE + 1).sortedBy { it.ende }.mapNotNull { sharesInTodaysTerms(it, splits, bezug) } + bezug
         return serie.zipWithNext().any { (x, y) -> maxOf(x, y) / minOf(x, y) >= SPLIT_MIN }
     }
 
     // last contiguous years (at most MAX_JAHRE), oldest first
-    private fun letzte(r: List<Gewinn>): List<Gewinn> {
+    private fun lastOne(r: List<Gewinn>): List<Gewinn> {
         val aus = ArrayList<Gewinn>()
         for (g in r.asReversed()) {
             if (aus.isNotEmpty() && aus.last().tag - g.tag > LUECKE_TAGE) break
@@ -150,9 +150,9 @@ object GewinnSchnitt {
 
     // kurs in the reporting currency of the earnings. null with fewer than MIN_JAHRE years, with a non-positive average or
     // unusable price.
-    fun berechne(jahre: List<Qualitaet.Jahr>, splits: List<Splits.Split>, aktienJetzt: Double?, kurs: Double): Ergebnis? {
+    fun computeFrom(jahre: List<Qualitaet.Jahr>, splits: List<Splits.Split>, aktienJetzt: Double?, kurs: Double): Ergebnis? {
         if (!kurs.isFinite() || kurs <= 0) return null
-        val r = letzte(reihe(jahre, splits, aktienJetzt))
+        val r = lastOne(seriesOf(jahre, splits, aktienJetzt))
         if (r.size < MIN_JAHRE) return null
         val schnitt = r.sumOf { it.wert } / r.size
         if (!schnitt.isFinite() || schnitt <= 0) return null

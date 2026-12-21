@@ -13,17 +13,17 @@ import java.io.File
 // photo), and every photo is included in both languages. Since 0.78 there are only the four picture pages with drawn
 // controls, everything else is in the overview.
 class Fassung593AnleitungTest {
-    @Test fun seitenUndFotos() {
+    @Test fun pagesAndPhotos() {
         for (s in listOf(De, En)) {
             assertEquals(GUIDE_FOTOS.size, s.guidePages.size)
             assertEquals(GUIDE_FOTOS.size, s.guidePagesDesktop.size)
-            assertEquals(UEBERBLICK_FOTOS.size, s.guideFunktionen(false, false).size)
+            assertEquals(UEBERBLICK_FOTOS.size, s.guideFeatures(false, false).size)
         }
         assertEquals(listOf("start_raster", "suche", "kaufen", "profil"), GUIDE_FOTOS)
         assertTrue(listOf("aktienfinder", "wissen").all { it in UEBERBLICK_FOTOS })
     }
 
-    @Test fun fotosLiegenBei() {
+    @Test fun photosAreIncluded() {
         for (sprache in listOf("de", "en")) for (name in (GUIDE_FOTOS + UEBERBLICK_FOTOS).filterNotNull().toSet()) {
             assertTrue("$sprache/$name", File(listOf(File("src/main/assets"), File("../app/src/main/assets")).first { it.exists() }, "anleitung/$sprache/$name.webp").isFile)
         }

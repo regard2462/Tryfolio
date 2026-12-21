@@ -40,13 +40,13 @@ import org.w3c.dom.Element
 class Fassung081RundeYTest {
 
     @Before
-    fun deutsch() { I18n.lang = Lang.DE }
+    fun inGerman() { I18n.lang = Lang.DE }
 
     // ---- Estimating the text frames in the SVG
 
     private class Box(val text: String, val x0: Float, val x1: Float, val y0: Float, val y1: Float)
 
-    private fun textBoxen(svg: String): List<Box> {
+    private fun textBoxes(svg: String): List<Box> {
         val d = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(ByteArrayInputStream(svg.encodeToByteArray()))
         val liste = d.getElementsByTagName("text")
         val aus = ArrayList<Box>()
@@ -61,7 +61,7 @@ class Fassung081RundeYTest {
                 val x = z.getAttribute("x").toFloat()
                 val y = z.getAttribute("y").toFloat()
                 val text = z.textContent
-                val b = SvgSchrift.breite(text, groesse, gewicht)
+                val b = SvgSchrift.breadthOf(text, groesse, gewicht)
                 val x0 = when (anker) { "middle" -> x - b / 2f; "end" -> x - b; else -> x }
                 aus += Box(text, x0, x0 + b, y - groesse * 0.8f, y + groesse * 0.2f)
             }
@@ -70,8 +70,8 @@ class Fassung081RundeYTest {
     }
 
     // Pairs of texts whose frames overlap (touching at the edge does not count)
-    private fun ueberdeckungen(svg: String): List<String> {
-        val b = textBoxen(svg)
+    private fun overlapsOf(svg: String): List<String> {
+        val b = textBoxes(svg)
         val aus = ArrayList<String>()
         for (i in b.indices) for (j in i + 1 until b.size) {
             val a = b[i]; val c = b[j]
@@ -80,7 +80,7 @@ class Fassung081RundeYTest {
         return aus
     }
 
-    private fun farben() = ZFarben(
+    private fun sampleColors() = ZFarben(
         Color(0xFFEEEEEE), Color(0xFF1E1E1E), Color(0xFF777777), Color(0xFF999999), Color(0xFF3FB950), Color(0xFFE5883A), Color(0xFFF85149),
         Color(0xFF5B95FF), Color(0xFF2A2A2A), Color(0xFF001133), Color(0xFF101010),
     )
@@ -89,7 +89,7 @@ class Fassung081RundeYTest {
 
     private val dichte = 2.625f
 
-    private fun kasten(n: OrgGrafik.Knoten): OrgInhalt {
+    private fun testBox(n: OrgGrafik.Knoten): OrgInhalt {
         val px = 10f * dichte; val py = 7f * dichte
         val reserve = if (n.art == KnotenArt.GRUPPE) 26f * dichte else 0f
         val maxInnen = 200f * dichte - 2f * px - reserve
@@ -97,10 +97,10 @@ class Fassung081RundeYTest {
         var y = py
         var breit = 0f
         fun add(text: String, groesse: Float, gewicht: Int, rolle: OrgRolle) {
-            val zl = SvgSchrift.umbrechen(text, groesse, gewicht, maxInnen)
+            val zl = SvgSchrift.wrapText(text, groesse, gewicht, maxInnen)
             val zh = groesse * 1.25f
             texte += OrgTextEl(px, y, null, zl.mapIndexed { i, z -> SvgZeile(z, 0f, i * zh + groesse) }, groesse, gewicht, rolle)
-            breit = max(breit, px + (zl.maxOfOrNull { SvgSchrift.breite(it, groesse, gewicht) } ?: 0f))
+            breit = max(breit, px + (zl.maxOfOrNull { SvgSchrift.breadthOf(it, groesse, gewicht) } ?: 0f))
             y += zl.size * zh
         }
         add(n.titel, 15f * dichte, 600, OrgRolle.TITEL)
@@ -119,21 +119,21 @@ class Fassung081RundeYTest {
     private fun label(text: String): OrgInhalt {
         val groesse = 13f * dichte
         val pad = 5f * dichte; val pv = 3f * dichte
-        return OrgInhalt(SvgSchrift.breite(text, groesse, 500) + 2f * pad, groesse * 1.25f + 2f * pv, listOf(OrgTextEl(pad, pv, null, listOf(SvgZeile(text, 0f, groesse)), groesse, 500, OrgRolle.LABEL)))
+        return OrgInhalt(SvgSchrift.breadthOf(text, groesse, 500) + 2f * pad, groesse * 1.25f + 2f * pv, listOf(OrgTextEl(pad, pv, null, listOf(SvgZeile(text, 0f, groesse)), groesse, 500, OrgRolle.LABEL)))
     }
 
     // SVG of a model with frame; writes it into the folder build/test-svg for visual inspection
-    private fun svgVon(m: OrgGrafik.Modell, name: String, angaben: OrgRahmenAngaben): String {
-        val ink = m.knoten.distinctBy { it.id }.associate { it.id to kasten(it) }
+    private fun svgOf(m: OrgGrafik.Modell, name: String, angaben: OrgRahmenAngaben): String {
+        val ink = m.knoten.distinctBy { it.id }.associate { it.id to testBox(it) }
         val lab = m.kanten.withIndex().filter { !it.value.text.isNullOrBlank() }.associate { it.index to label(it.value.text.orEmpty()) }
-        val an = OrgGrafik.anordnen(m, ink.mapValues { OrgGrafik.Groesse(it.value.b, it.value.h) }, lab.mapValues { OrgGrafik.Groesse(it.value.b, it.value.h) }, OrgGrafik.Mass.fuer(dichte))
-        val f = farben()
-        val svg = orgSvg(orgFormen(m, an, ink, lab, f, dichte), an, f, dichte, orgRahmen(angaben, m, f, true))
+        val an = OrgGrafik.arrange(m, ink.mapValues { OrgGrafik.Groesse(it.value.b, it.value.h) }, lab.mapValues { OrgGrafik.Groesse(it.value.b, it.value.h) }, OrgGrafik.Mass.forItem(dichte))
+        val f = sampleColors()
+        val svg = orgSvg(orgShapes(m, an, ink, lab, f, dichte), an, f, dichte, orgFrame(angaben, m, f, true))
         runCatching { File("build/test-svg").apply { mkdirs() }.resolve("$name.svg").writeText(svg) }
         return svg
     }
 
-    private fun angaben(titel: String, hinweise: List<String> = emptyList()) =
+    private fun detailFields(titel: String, hinweise: List<String> = emptyList()) =
         OrgRahmenAngaben(titel, "Wer Kapital und Stimmrechte hält", "14.11.2026", "18.11.2026", "Quellen: GLEIF, Wikidata", hinweise)
 
     // ---- Examples: owners
@@ -153,7 +153,7 @@ class Fassung081RundeYTest {
                 Struktur.Halter("", Struktur.Art.STREUBESITZ, kapital = 88.8, stimmen = 47.3),
             ),
         )
-        return e to StrukturRegeln.verteilung(e.gattungen)
+        return e to StrukturRegeln.distributionOf(e.gattungen)
     }
 
     private fun volkswagen(): Pair<Struktur.Ergebnis, StrukturRegeln.Verteilung> {
@@ -170,22 +170,22 @@ class Fassung081RundeYTest {
                 Struktur.Halter("", Struktur.Art.STREUBESITZ, stimmen = 9.7),
             ),
         )
-        return e to StrukturRegeln.verteilung(e.gattungen)
+        return e to StrukturRegeln.distributionOf(e.gattungen)
     }
 
-    private fun eigentuemer(name: String, e: Struktur.Ergebnis, v: StrukturRegeln.Verteilung): Pair<OrgGrafik.Modell, String> {
-        val halter = halterListe(e, v)
-        val m = strukturOrg(e, halter, v, true, emptySet())
-        return m to svgVon(m, name, angaben("Eigentümer und Rechte  " + e.firma, strukturHinweise(e, halter, v, true)))
+    private fun seriesOwner(name: String, e: Struktur.Ergebnis, v: StrukturRegeln.Verteilung): Pair<OrgGrafik.Modell, String> {
+        val halter = holderList(e, v)
+        val m = structureOrg(e, halter, v, true, emptySet())
+        return m to svgOf(m, name, detailFields("Eigentümer und Rechte  " + e.firma, structureNotes(e, halter, v, true)))
     }
 
     @Test
-    fun eigentuemerAlphabetOhneUeberdeckung() {
+    fun ownersAlphabetWithoutOverlap() {
         val (e, v) = alphabet()
-        val (m, svg) = eigentuemer("eigentuemer-alphabet", e, v)
-        assertEquals(emptyList<String>(), ueberdeckungen(svg))
+        val (m, svg) = seriesOwner("eigentuemer-alphabet", e, v)
+        assertEquals(emptyList<String>(), overlapsOf(svg))
         // Every label is within the image (seven edges with share: three classes, two persons, group, free float)
-        val texte = textBoxen(svg).map { it.text }
+        val texte = textBoxes(svg).map { it.text }
         for (k in m.kanten.filter { !it.text.isNullOrBlank() }) assertTrue(k.text, k.text in texte)
         assertTrue(m.kanten.count { !it.text.isNullOrBlank() } >= 7)
         // Capital and votes carry their word, the tenfold votes of class B are in the box
@@ -195,23 +195,23 @@ class Fassung081RundeYTest {
     }
 
     @Test
-    fun eigentuemerVolkswagenOhneUeberdeckung() {
+    fun ownersVolkswagenWithoutOverlap() {
         val (e, v) = volkswagen()
-        val (m, svg) = eigentuemer("eigentuemer-volkswagen", e, v)
-        assertEquals(emptyList<String>(), ueberdeckungen(svg))
-        val texte = textBoxen(svg).map { it.text }
+        val (m, svg) = seriesOwner("eigentuemer-volkswagen", e, v)
+        assertEquals(emptyList<String>(), overlapsOf(svg))
+        val texte = textBoxes(svg).map { it.text }
         for (k in m.kanten.filter { !it.text.isNullOrBlank() }) assertTrue(k.text, k.text in texte)
         // No box is called "VOW" alone as the holders' class label: the class is shown with its title
         assertTrue(texte.any { it.contains("Staat") && it.contains("Stammaktie") })
     }
 
     @Test
-    fun beschriftungenGeschwisterLiegenNebenDerKanteUndNieAufDerWurzel() {
+    fun siblingLabelsBesideEdgeNeverOnRoot() {
         val (e, v) = alphabet()
-        val m = strukturOrg(e, halterListe(e, v), v, true, emptySet())
-        val ink = m.knoten.associate { it.id to kasten(it) }
+        val m = structureOrg(e, holderList(e, v), v, true, emptySet())
+        val ink = m.knoten.associate { it.id to testBox(it) }
         val lab = m.kanten.withIndex().filter { !it.value.text.isNullOrBlank() }.associate { it.index to label(it.value.text.orEmpty()) }
-        val an = OrgGrafik.anordnen(m, ink.mapValues { OrgGrafik.Groesse(it.value.b, it.value.h) }, lab.mapValues { OrgGrafik.Groesse(it.value.b, it.value.h) }, OrgGrafik.Mass.fuer(dichte))
+        val an = OrgGrafik.arrange(m, ink.mapValues { OrgGrafik.Groesse(it.value.b, it.value.h) }, lab.mapValues { OrgGrafik.Groesse(it.value.b, it.value.h) }, OrgGrafik.Mass.forItem(dichte))
         val rahmen = an.pfade.filter { it.beschriftet }
         for (i in rahmen.indices) for (j in i + 1 until rahmen.size) {
             val a = rahmen[i]; val b = rahmen[j]
@@ -227,18 +227,18 @@ class Fassung081RundeYTest {
     }
 
     @Test
-    fun pruefungErkenntUeberdeckungWirklich() {
+    fun checkReallyDetectsOverlap() {
         // Self-test: two texts at the same coordinates must be noticed
         val svg = "<svg xmlns=\"http://www.w3.org/2000/svg\"><text font-size=\"20\" font-weight=\"400\"><tspan x=\"10\" y=\"50\">Stimmen 41,1 %</tspan></text>" +
             "<text font-size=\"20\" font-weight=\"400\"><tspan x=\"10\" y=\"50\">Stimmen 58,9 %</tspan></text>" +
             "<text font-size=\"20\" font-weight=\"400\"><tspan x=\"400\" y=\"50\">Weit weg</tspan></text></svg>"
-        assertEquals(1, ueberdeckungen(svg).size)
+        assertEquals(1, overlapsOf(svg).size)
     }
 
     // ---- Examples: group, politics
 
     @Test
-    fun konzernOhneUeberdeckungMitKopfUndLegende() {
+    fun groupWithoutOverlapWithHeaderAndLegend() {
         val d = Konzern.Daten(
             abgerufen = 1_700_000_000_000L, land = "DE", mutter = "Familienholding Beispiel SE",
             leitung = listOf(
@@ -248,11 +248,11 @@ class Fassung081RundeYTest {
             toechter = (1..30).map { Konzern.Tochter("Tochter Nummer $it GmbH", listOf("DE", "AT", "LU", "CZ", "IN", "ES", "HU", "MX", "US", "FR")[it % 10]) },
             quellen = listOf("GLEIF", "WIKIDATA"), geprueft = listOf("GLEIF", "WIKIDATA"),
         )
-        val m = konzernOrg(d, "Beispiel Konzern AG", emptyList(), emptyMap(), { Regionen0.name(it) }, true, setOf("land-DE", "alle:land-DE"))
-        val svg = svgVon(m, "konzern", angaben("Konzern und Leitung  Beispiel Konzern AG"))
-        assertEquals(emptyList<String>(), ueberdeckungen(svg))
+        val m = corporateGroupOrg(d, "Beispiel Konzern AG", emptyList(), emptyMap(), { Regionen0.name(it) }, true, setOf("land-DE", "alle:land-DE"))
+        val svg = svgOf(m, "konzern", detailFields("Konzern und Leitung  Beispiel Konzern AG"))
+        assertEquals(emptyList<String>(), overlapsOf(svg))
         // Frame: title, timestamp, source, legend, app name
-        val t = textBoxen(svg).map { it.text }
+        val t = textBoxes(svg).map { it.text }
         assertTrue(t.any { it.startsWith("Konzern und Leitung") })
         assertTrue(t.any { it.contains("Datenstand 14.11.2026") && it.contains("Erstellt am 18.11.2026") })
         assertTrue(t.any { it.startsWith("Quellen:") })
@@ -265,19 +265,19 @@ class Fassung081RundeYTest {
     private object Regionen0 { fun name(a2: String) = mapOf("DE" to "Deutschland", "AT" to "Österreich", "LU" to "Luxemburg", "CZ" to "Tschechien", "IN" to "Indien", "ES" to "Spanien", "HU" to "Ungarn", "MX" to "Mexiko", "US" to "USA", "FR" to "Frankreich")[a2] ?: a2 }
 
     @Test
-    fun leereOrganeNennenDenGrundStattKeineNamenGefunden() {
+    fun emptyBodiesStateReasonNotNoNames() {
         val d = Konzern.Daten(abgerufen = 1L, land = "DE", leitung = listOf(Konzern.Person("Bernd Beispiel", "Q2", listOf(Konzern.Rolle.CEO))))
-        val m = konzernOrg(d, "Firma AG", emptyList(), emptyMap(), { it }, true, emptySet())
+        val m = corporateGroupOrg(d, "Firma AG", emptyList(), emptyMap(), { it }, true, emptySet())
         val alle = m.knoten.flatMap { it.zeilen.map { z -> z.text } }
         assertFalse(alle.any { it.contains("Keine Namen gefunden") })
         assertTrue(alle.any { it == GrafikRahmenTexte.text(true, "hin.keine") })
     }
 
     @Test
-    fun systemGrafikOhneUeberdeckungLandImTitel() {
+    fun systemChartWithoutOverlapCountryInTitle() {
         val text = { s: String -> LaenderPolitik.Text(s, s) }
         val amt = { a: String, n: String, seit: String? -> LaenderPolitik.Amt(text(a), text(n), seit) }
-        val m = systemOrg(
+        val m = politicalSystemOrg(
             true, "Konstitutionelle Monarchie", "Die Regierung ist dem Parlament verantwortlich, der Monarch repräsentiert.",
             "Frederik X", amt("König", "Frederik X", "2024-01-14"), "Mette Frederiksen", amt("Premierminister", "Mette Frederiksen", "2019-06-27"),
             LaenderPolitik.Parlament(null, listOf(LaenderPolitik.Kammer(text("Parlament"), 179, LaenderPolitik.KammerArt.UNTER)), null, emptyList(), null),
@@ -285,24 +285,24 @@ class Fassung081RundeYTest {
         )
         // The row below the name does not repeat it
         assertNull(m.knoten.first { it.id == "parlament" }.unter)
-        val svg = svgVon(m, "system-daenemark", OrgRahmenAngaben("Politisches System  Dänemark", "Staatsform, Staatsspitze, Parlament und Gericht", "", "18.11.2026", "Quellen: CIA World Factbook, Wikidata"))
-        assertEquals(emptyList<String>(), ueberdeckungen(svg))
-        assertTrue(textBoxen(svg).any { it.text == "Politisches System  Dänemark" })
+        val svg = svgOf(m, "system-daenemark", OrgRahmenAngaben("Politisches System  Dänemark", "Staatsform, Staatsspitze, Parlament und Gericht", "", "18.11.2026", "Quellen: CIA World Factbook, Wikidata"))
+        assertEquals(emptyList<String>(), overlapsOf(svg))
+        assertTrue(textBoxes(svg).any { it.text == "Politisches System  Dänemark" })
     }
 
     @Test
-    fun unterOhneDoppelungKennt() {
-        assertNull(unterOhneDoppelung("Parlament", "Parlament"))
-        assertNull(unterOhneDoppelung("Oberster Gerichtshof", "Oberstes Gericht"))
-        assertEquals("Parlament", unterOhneDoppelung("Folketing", "Parlament"))
-        assertEquals("Oberstes Gericht", unterOhneDoppelung("Bundesverfassungsgericht", "Oberstes Gericht"))
+    fun subtitleDropsDuplicatedTitle() {
+        assertNull(subtitleWithoutRepeat("Parlament", "Parlament"))
+        assertNull(subtitleWithoutRepeat("Oberster Gerichtshof", "Oberstes Gericht"))
+        assertEquals("Parlament", subtitleWithoutRepeat("Folketing", "Parlament"))
+        assertEquals("Oberstes Gericht", subtitleWithoutRepeat("Bundesverfassungsgericht", "Oberstes Gericht"))
     }
 
     // ---- Frame of a network
 
     @Test
-    fun rahmenDesNetzesUeberdecktNichts() {
-        val f = farben()
+    fun networkFrameCoversNothing() {
+        val f = sampleColors()
         val formen = listOf<SvgForm>(SvgRechteck(0f, 0f, 120f, 40f, 10f, Color.Gray, klasse = "kasten"), SvgText(listOf(SvgZeile("Alphabet", 10f, 25f)), 14f, 600, Color.White, klasse = "name"))
         val r = SvgRahmen(
             "Verflechtungen  Alphabet", "12 Knoten, 11 Verbindungen im gewählten Ausschnitt", "Stand 18.11.2026", "Quellen: SEC EDGAR, GLEIF (CC0), Wikidata (CC0)",
@@ -317,8 +317,8 @@ class Fassung081RundeYTest {
             ),
             emptyList(), "Tryfolio", f.text, f.grau, f.rand, f.knoten, f.rand, f.start,
         )
-        val svg = svgSchreiben(svgMitRahmen(SvgNetz(0f, 0f, 120f, 40f, 2.625f, f.ring, formen), r))
-        assertEquals(emptyList<String>(), ueberdeckungen(svg))
+        val svg = writeSvg(svgWithFrame(SvgNetz(0f, 0f, 120f, 40f, 2.625f, f.ring, formen), r))
+        assertEquals(emptyList<String>(), overlapsOf(svg))
         runCatching { File("build/test-svg").apply { mkdirs() }.resolve("netz-rahmen.svg").writeText(svg) }
         // The frame grew upwards and downwards, the drawing stays within the image
         val vb = Regex("viewBox=\"([^\"]+)\"").find(svg)!!.groupValues[1].split(" ").map { it.toFloat() }
@@ -328,25 +328,25 @@ class Fassung081RundeYTest {
     }
 
     @Test
-    fun schriftSchaetzungUndUmbruch() {
-        assertTrue(SvgSchrift.breite("WWW", 10f) > SvgSchrift.breite("iii", 10f))
-        assertTrue(SvgSchrift.breite("Text", 10f, 700) > SvgSchrift.breite("Text", 10f, 400))
-        val z = SvgSchrift.umbrechen("Ein ziemlich langer Titel mit vielen Woertern", 20f, 400, 200f)
+    fun textWidthEstimateAndWrapping() {
+        assertTrue(SvgSchrift.breadthOf("WWW", 10f) > SvgSchrift.breadthOf("iii", 10f))
+        assertTrue(SvgSchrift.breadthOf("Text", 10f, 700) > SvgSchrift.breadthOf("Text", 10f, 400))
+        val z = SvgSchrift.wrapText("Ein ziemlich langer Titel mit vielen Woertern", 20f, 400, 200f)
         assertTrue(z.size >= 2)
         assertEquals("Ein ziemlich langer Titel mit vielen Woertern", z.joinToString(" "))
         // A single long word stays whole
-        assertEquals(listOf("Donaudampfschifffahrtsgesellschaft"), SvgSchrift.umbrechen("Donaudampfschifffahrtsgesellschaft", 20f, 400, 50f))
+        assertEquals(listOf("Donaudampfschifffahrtsgesellschaft"), SvgSchrift.wrapText("Donaudampfschifffahrtsgesellschaft", 20f, 400, 50f))
     }
 
     @Test
-    fun texteInBeidenSprachen() {
-        assertEquals(GrafikRahmenTexte.schluessel(true), GrafikRahmenTexte.schluessel(false))
-        assertEquals(BildExportRundeTexte.schluessel(true), BildExportRundeTexte.schluessel(false))
-        for (s in GrafikRahmenTexte.schluessel(true)) {
+    fun textsInBothLanguages() {
+        assertEquals(GrafikRahmenTexte.keyOf(true), GrafikRahmenTexte.keyOf(false))
+        assertEquals(BildExportRundeTexte.keyOf(true), BildExportRundeTexte.keyOf(false))
+        for (s in GrafikRahmenTexte.keyOf(true)) {
             assertTrue(s, GrafikRahmenTexte.text(true, s, listOf("x", "y")).isNotBlank())
             assertTrue(s, GrafikRahmenTexte.text(false, s, listOf("x", "y")).isNotBlank())
         }
-        for (s in BildExportRundeTexte.schluessel(true)) {
+        for (s in BildExportRundeTexte.keyOf(true)) {
             assertTrue(s, BildExportRundeTexte.text(true, s, "x", "y").isNotBlank())
             assertTrue(s, BildExportRundeTexte.text(false, s, "x", "y").isNotBlank())
         }
@@ -367,25 +367,25 @@ class Fassung081RundeYTest {
     }
 
     @Test
-    fun antwortgrenzeLiestNieMehrAlsDasLimit() {
+    fun responseLimitNeverReadsMoreThanLimit() {
         val gross = Zaehler(50_000_000)
-        val bytes = Antwortgrenze.lesenBis(gross, 100_000)
+        val bytes = Antwortgrenze.readUntil(gross, 100_000)
         assertEquals(100_000, bytes.size)
         assertEquals(100_000, gross.gelesen)
         // Over the limit: no truncated response, at most one byte more read
         val z2 = Zaehler(50_000_000)
-        assertNull(Antwortgrenze.lesenOderNull(z2, 100_000))
+        assertNull(Antwortgrenze.readOrNull(z2, 100_000))
         assertEquals(100_001, z2.gelesen)
         // Under the limit: whole
-        assertEquals(5_000, Antwortgrenze.lesenOderNull(Zaehler(5_000), 100_000)!!.size)
+        assertEquals(5_000, Antwortgrenze.readOrNull(Zaehler(5_000), 100_000)!!.size)
         // Exactly at the limit still allowed
-        assertEquals(100_000, Antwortgrenze.lesenOderNull(Zaehler(100_000), 100_000)!!.size)
+        assertEquals(100_000, Antwortgrenze.readOrNull(Zaehler(100_000), 100_000)!!.size)
     }
 
     @Test
-    fun aussagenEinzelnHolenUndZusammenlegen() = kotlinx.coroutines.runBlocking {
+    fun fetchStatementsSeparatelyAndMerge() = kotlinx.coroutines.runBlocking {
         val geholt = ArrayList<String>()
-        val claims = WikidataAnspruch.laden("Q246", listOf("P169", "P3320", "P355")) { url ->
+        val claims = WikidataAnspruch.loadFrom("Q246", listOf("P169", "P3320", "P355")) { url ->
             geholt += url
             when {
                 "property=P169" in url -> """{"claims":{"P169":[{"mainsnak":{"snaktype":"value"}}]}}"""
@@ -399,11 +399,11 @@ class Fassung081RundeYTest {
         assertNotNull(claims)
         assertEquals(setOf("P169"), claims!!.keys)
         // Without a readable response: null (no network)
-        assertNull(WikidataAnspruch.laden("Q1", listOf("P169")) { null })
+        assertNull(WikidataAnspruch.loadFrom("Q1", listOf("P169")) { null })
         // Date of death: present, not present, not readable
-        assertEquals(true, WikidataAnspruch.hatAussage("""{"claims":{"P570":[{"mainsnak":{}}]}}""", "P570"))
-        assertEquals(false, WikidataAnspruch.hatAussage("""{"claims":{}}""", "P570"))
-        assertNull(WikidataAnspruch.hatAussage("kein json", "P570"))
+        assertEquals(true, WikidataAnspruch.hasClaim("""{"claims":{"P570":[{"mainsnak":{}}]}}""", "P570"))
+        assertEquals(false, WikidataAnspruch.hasClaim("""{"claims":{}}""", "P570"))
+        assertNull(WikidataAnspruch.hasClaim("kein json", "P570"))
     }
 
     // ---- Management
@@ -411,26 +411,26 @@ class Fassung081RundeYTest {
     private fun g(p: String, r: String, t: String, d: String) = SecInsider.Geschaeft(a = "0001-$p-$d", k = "XYZ", e = "Xyz Corp", p = p, r = r, t = t, kauf = false, d = d)
 
     @Test
-    fun einzelamtHatEinenInhaber() {
+    fun singleOfficeHasOneHolder() {
         val liste = listOf(
             g("Marsida Saraci", "F", "VP, Chief Accounting Officer", "2026-08-01"),
             g("Amie Thuener O'Toole", "F", "VP, Chief Accounting Officer", "2025-06-01"),
             g("Ruth Porat", "F", "President and Chief Investment Officer", "2026-05-01"),
         )
-        val p = KonzernQuellen.fuehrungAusMeldungen(liste, "XYZ")
+        val p = KonzernQuellen.managementFromFilings(liste, "XYZ")
         // The most recent holder applies, the predecessor is dropped
         assertEquals(listOf("Marsida Saraci", "Ruth Porat"), p.map { it.name })
     }
 
     // ---- Portfolio
 
-    private fun texteVon(s: ExportSeite) = s.befehle.filterIsInstance<SeitenText>()
+    private fun textsFrom(s: ExportSeite) = s.befehle.filterIsInstance<SeitenText>()
 
     // Overlaps of the texts of an image (width by the app's Helvetica table)
-    private fun ueberdeckungenSeite(s: ExportSeite): List<String> {
+    private fun pageOverlaps(s: ExportSeite): List<String> {
         class B(val t: String, val x0: Float, val x1: Float, val y0: Float, val y1: Float)
-        val b = texteVon(s).map {
-            val w = ExportSchrift.breite(it.text, it.groesse, it.fett)
+        val b = textsFrom(s).map {
+            val w = ExportSchrift.breadthOf(it.text, it.groesse, it.fett)
             val x0 = when (it.aus) { SeitenAusrichtung.MITTE -> it.x - w / 2f; SeitenAusrichtung.RECHTS -> it.x - w; else -> it.x }
             B(it.text, x0, x0 + w, it.y - it.groesse * 0.75f, it.y + it.groesse * 0.2f)
         }
@@ -441,7 +441,7 @@ class Fassung081RundeYTest {
         return aus
     }
 
-    private fun depotBild(verbergen: Boolean): BildExporte.DepotBild {
+    private fun portfolioImage(verbergen: Boolean): BildExporte.DepotBild {
         val kurve = List(60) { 100.0 + it * 0.004 - (it % 5) * 0.01 }
         val pos = listOf(
             BildExporte.DepotZeile("Bargeld", 38588.58, 84.8, null),
@@ -457,10 +457,10 @@ class Fassung081RundeYTest {
     }
 
     @Test
-    fun depotBildMitBargeldBezugUndWaehrung() {
-        val s = BildExporte.depot(depotBild(false), true)
-        val t = texteVon(s).map { it.text }
-        assertEquals(emptyList<String>(), ueberdeckungenSeite(s))
+    fun portfolioImageWithCashReferenceAndCurrency() {
+        val s = BildExporte.portfolioOf(portfolioImage(false), true)
+        val t = textsFrom(s).map { it.text }
+        assertEquals(emptyList<String>(), pageOverlaps(s))
         // Title with "Übungsdepot" (practice portfolio), display currency, cash as row, reference values and column headers
         assertTrue(t.contains("Übungsdepot"))
         assertTrue(t.any { it.contains("45.505,72 USD") })
@@ -481,51 +481,51 @@ class Fassung081RundeYTest {
     }
 
     @Test
-    fun depotBildProzentOhneBetraege() {
-        val s = BildExporte.depot(depotBild(true), true)
-        val t = texteVon(s).map { it.text }
-        assertEquals(emptyList<String>(), ueberdeckungenSeite(s))
+    fun portfolioImagePercentWithoutAmounts() {
+        val s = BildExporte.portfolioOf(portfolioImage(true), true)
+        val t = textsFrom(s).map { it.text }
+        assertEquals(emptyList<String>(), pageOverlaps(s))
         assertFalse(t.any { it.contains("USD") || it.contains("EUR") })
         assertTrue(t.any { it.contains("Veränderung seit Beginn") })
         assertTrue(t.contains("Bargeld"))
     }
 
     @Test
-    fun achsenBeschriftungNieDoppelt() {
+    fun axisLabelsNeverDuplicated() {
         // "100, 100, 99, 99" was the axis of an index between 99.2 and 100.4
-        val t = BildExporte.teilstriche(99.2, 100.4)
-        val texte = t.werte.map { app.tryfolio.engine.ExportFormat.zahl(it, t.stellen, true) }
+        val t = BildExporte.axisTicks(99.2, 100.4)
+        val texte = t.werte.map { app.tryfolio.engine.ExportFormat.numberFrom(it, t.stellen, true) }
         assertEquals(texte.size, texte.toSet().size)
         assertTrue(t.stellen >= 1)
         assertTrue(t.werte.size in 3..8)
         // Percent around zero: zero is a tick
-        val p = BildExporte.teilstriche(-0.9, 0.3)
+        val p = BildExporte.axisTicks(-0.9, 0.3)
         assertTrue(p.werte.contains(0.0))
         // Large range: whole numbers
-        val g = BildExporte.teilstriche(0.0, 4800.0)
+        val g = BildExporte.axisTicks(0.0, 4800.0)
         assertEquals(0, g.stellen)
         // No crash without a range
-        assertEquals(1, BildExporte.teilstriche(5.0, 5.0).werte.size)
+        assertEquals(1, BildExporte.axisTicks(5.0, 5.0).werte.size)
     }
 
     // ---- Heatmap
 
-    private fun kachel(s: String, n: String, g: Double, a: Double?, gr: String = "") = BildExporte.HeatKachel(s, n, g, a, gr)
+    private fun tileFor(s: String, n: String, g: Double, a: Double?, gr: String = "") = BildExporte.HeatKachel(s, n, g, a, gr)
 
     @Test
-    fun heatmapMitGruppierungZaehlungSkalaUndNamen() {
+    fun heatmapWithGroupingCountScaleAndNames() {
         val kacheln = listOf(
-            kachel("005930", "Samsung Electronics Co., Ltd", 900.0, 1.2),
-            kachel("T", "AT&T Inc.", 700.0, -0.4),
-            kachel("AAPL", "Apple Inc.", 3000.0, -0.1),
-            kachel("BTC-EUR", "Bitcoin", 800.0, -3.5),
-            kachel("", "Sonstige", 5000.0, null),
-            kachel("MMM", "3M", 2.0, 0.1),
+            tileFor("005930", "Samsung Electronics Co., Ltd", 900.0, 1.2),
+            tileFor("T", "AT&T Inc.", 700.0, -0.4),
+            tileFor("AAPL", "Apple Inc.", 3000.0, -0.1),
+            tileFor("BTC-EUR", "Bitcoin", 800.0, -3.5),
+            tileFor("", "Sonstige", 5000.0, null),
+            tileFor("MMM", "3M", 2.0, 0.1),
         )
         val b = BildExporte.HeatBild("Heatmap  Dow Jones  nach Branche", "Heute", "18.11.2026, 21:56", kacheln, false, 3.0, flaeche = "Fläche: Börsenwert", gesamt = 8, anteilAnzeigen = false)
-        val s = BildExporte.heatmap(b, true)
-        val t = texteVon(s).map { it.text }
-        assertEquals(emptyList<String>(), ueberdeckungenSeite(s))
+        val s = BildExporte.heatmapFor(b, true)
+        val t = textsFrom(s).map { it.text }
+        assertEquals(emptyList<String>(), pageOverlaps(s))
         assertTrue(t.contains("Heatmap  Dow Jones  nach Branche"))
         assertTrue(t.contains("Fläche: Börsenwert"))
         // The count says when values are missing: only tiles with price count (5 of 8, the rest tile has none)
@@ -544,42 +544,42 @@ class Fassung081RundeYTest {
     }
 
     @Test
-    fun heatmapNamenZuerstFuerDasDepot() {
-        val kacheln = listOf(kachel("UBER.WA", "Uber Technologies, Inc.", 90.0, 0.1), kachel("EUNL.DE", "iShares Core MSCI World", 1800.0, 0.0), kachel("AAPL", "Apple Inc.", 1800.0, -0.05))
+    fun heatmapNamesFirstForPortfolio() {
+        val kacheln = listOf(tileFor("UBER.WA", "Uber Technologies, Inc.", 90.0, 0.1), tileFor("EUNL.DE", "iShares Core MSCI World", 1800.0, 0.0), tileFor("AAPL", "Apple Inc.", 1800.0, -0.05))
         val b = BildExporte.HeatBild("Heatmap  Mein Depot", "Heute", "18.11.2026, 21:56", kacheln, false, 3.0, namenZuerst = true)
-        val t = texteVon(BildExporte.heatmap(b, true)).map { it.text }
+        val t = textsFrom(BildExporte.heatmapFor(b, true)).map { it.text }
         assertTrue(t.any { it.contains("Apple") })
         assertFalse(t.contains("EUNL"))
     }
 
     @Test
-    fun kurzNameLaesstRechtsformenWeg() {
-        assertEquals("Samsung Electronics", BildExporte.kurzName("Samsung Electronics Co., Ltd"))
-        assertEquals("Apple", BildExporte.kurzName("Apple Inc."))
-        assertEquals("Deere", BildExporte.kurzName("Deere & Company"))
-        assertEquals("Home Depot", BildExporte.kurzName("The Home Depot, Inc."))
+    fun shortNameOmitsLegalForms() {
+        assertEquals("Samsung Electronics", BildExporte.abbreviatedName("Samsung Electronics Co., Ltd"))
+        assertEquals("Apple", BildExporte.abbreviatedName("Apple Inc."))
+        assertEquals("Deere", BildExporte.abbreviatedName("Deere & Company"))
+        assertEquals("Home Depot", BildExporte.abbreviatedName("The Home Depot, Inc."))
         // A name consisting only of the legal form stays whole
-        assertEquals("Holding", BildExporte.kurzName("Holding"))
+        assertEquals("Holding", BildExporte.abbreviatedName("Holding"))
     }
 
     @Test
-    fun dateinameDerHeatmapUnterscheidetDieGruppierung() {
-        val a = BildExporte.dateiname(BildExporte.Art.HEATMAP, "DJIA", "1T", "2026-11-18")
-        val b = BildExporte.dateiname(BildExporte.Art.HEATMAP, "DJIA", "1T-branche", "2026-11-18")
-        val c = BildExporte.dateiname(BildExporte.Art.HEATMAP, "DJIA", "1T-region", "2026-11-18")
+    fun heatmapFileNameDistinguishesGrouping() {
+        val a = BildExporte.fileNameFor(BildExporte.Art.HEATMAP, "DJIA", "1T", "2026-11-18")
+        val b = BildExporte.fileNameFor(BildExporte.Art.HEATMAP, "DJIA", "1T-branche", "2026-11-18")
+        val c = BildExporte.fileNameFor(BildExporte.Art.HEATMAP, "DJIA", "1T-region", "2026-11-18")
         assertEquals(3, setOf(a, b, c).size)
         assertEquals("tryfolio-heatmap-DJIA-1T-branche-2026-11-18.png", b)
     }
 
     // Images for visual inspection: as PDF in build/test-svg (page as in the export, without Android)
     private fun pdf(name: String, seite: ExportSeite) {
-        runCatching { File("build/test-svg").apply { mkdirs() }.resolve("$name.pdf").writeBytes(app.tryfolio.engine.ExportPdf.schreiben(listOf(seite), name)) }
+        runCatching { File("build/test-svg").apply { mkdirs() }.resolve("$name.pdf").writeBytes(app.tryfolio.engine.ExportPdf.writeOut(listOf(seite), name)) }
     }
 
     @Test
-    fun bilderZurSichtkontrolle() {
-        pdf("depot", BildExporte.depot(depotBild(false), true))
-        pdf("depot-prozent", BildExporte.depot(depotBild(true), true))
+    fun imagesForVisualCheck() {
+        pdf("depot", BildExporte.portfolioOf(portfolioImage(false), true))
+        pdf("depot-prozent", BildExporte.portfolioOf(portfolioImage(true), true))
         val dow = listOf(
             Triple("MSFT", "Microsoft Corporation", 3600.0), Triple("AAPL", "Apple Inc.", 3900.0), Triple("NVDA", "NVIDIA Corporation", 4300.0), Triple("AMZN", "Amazon.com, Inc.", 2400.0),
             Triple("GOOGL", "Alphabet Inc.", 3000.0), Triple("JPM", "JPMorgan Chase & Co.", 800.0), Triple("V", "Visa Inc.", 650.0), Triple("WMT", "Walmart Inc.", 780.0),
@@ -588,20 +588,20 @@ class Fassung081RundeYTest {
             Triple("DIS", "The Walt Disney Company", 200.0), Triple("AMGN", "Amgen Inc.", 150.0), Triple("BA", "The Boeing Company", 130.0), Triple("DE", "Deere & Company", 130.0),
         )
         val gruppen = listOf("Internet und Software", "Kaufhäuser und Einzelhandel", "Elektronik und Halbleiter", "Banken und Finanzen", "Pharma und Kosmetik", "Industrie")
-        val kacheln = dow.mapIndexed { i, (sy, n, g) -> kachel(sy, n, g, ((i * 37) % 90 - 45) / 10.0, gruppen[i % gruppen.size]) }
-        pdf("heatmap-dow-branche", BildExporte.heatmap(BildExporte.HeatBild("Heatmap  Dow Jones  nach Branche", "Heute", "18.11.2026, 21:56", kacheln, true, 3.0, flaeche = "Fläche: Börsenwert", gesamt = 30), true))
-        val etf = listOf(kachel("AAPL", "Apple Inc.", 5.1, -0.1), kachel("NVDA", "NVIDIA", 4.8, -3.4), kachel("MSFT", "Microsoft", 4.2, 0.2), kachel("AMZN", "Amazon", 2.9, 3.7), kachel("", "Sonstige", 83.0, null))
-        pdf("heatmap-etf", BildExporte.heatmap(BildExporte.HeatBild("Heatmap  iShares Core MSCI World", "Heute", "18.11.2026, 21:46", etf, false, 3.0, quelle = "Größte Positionen laut Yahoo Finance, Kurse vom 18.11.2026", flaeche = "Fläche: Anteil im Fonds", anteilAnzeigen = true), true))
-        val depot = listOf(kachel("EUNL.DE", "iShares Core MSCI World", 1818.0, 0.02), kachel("AAPL", "Apple Inc.", 1814.0, -0.05), kachel("SAP.DE", "SAP SE", 1780.0, -4.97), kachel("BTC-EUR", "Bitcoin", 903.0, -3.52), kachel("NVDA", "NVIDIA Corporation", 453.0, -3.08), kachel("UBER.WA", "Uber Technologies, Inc.", 90.0, 0.1))
-        pdf("heatmap-depot", BildExporte.heatmap(BildExporte.HeatBild("Heatmap  Mein Depot", "Heute", "18.11.2026, 21:56", depot, false, 3.0, flaeche = "Fläche: Positionswert im Depot, ohne Hebelprodukte und Wetten", namenZuerst = true, stellen = 2), true))
+        val kacheln = dow.mapIndexed { i, (sy, n, g) -> tileFor(sy, n, g, ((i * 37) % 90 - 45) / 10.0, gruppen[i % gruppen.size]) }
+        pdf("heatmap-dow-branche", BildExporte.heatmapFor(BildExporte.HeatBild("Heatmap  Dow Jones  nach Branche", "Heute", "18.11.2026, 21:56", kacheln, true, 3.0, flaeche = "Fläche: Börsenwert", gesamt = 30), true))
+        val etf = listOf(tileFor("AAPL", "Apple Inc.", 5.1, -0.1), tileFor("NVDA", "NVIDIA", 4.8, -3.4), tileFor("MSFT", "Microsoft", 4.2, 0.2), tileFor("AMZN", "Amazon", 2.9, 3.7), tileFor("", "Sonstige", 83.0, null))
+        pdf("heatmap-etf", BildExporte.heatmapFor(BildExporte.HeatBild("Heatmap  iShares Core MSCI World", "Heute", "18.11.2026, 21:46", etf, false, 3.0, quelle = "Größte Positionen laut Yahoo Finance, Kurse vom 18.11.2026", flaeche = "Fläche: Anteil im Fonds", anteilAnzeigen = true), true))
+        val depot = listOf(tileFor("EUNL.DE", "iShares Core MSCI World", 1818.0, 0.02), tileFor("AAPL", "Apple Inc.", 1814.0, -0.05), tileFor("SAP.DE", "SAP SE", 1780.0, -4.97), tileFor("BTC-EUR", "Bitcoin", 903.0, -3.52), tileFor("NVDA", "NVIDIA Corporation", 453.0, -3.08), tileFor("UBER.WA", "Uber Technologies, Inc.", 90.0, 0.1))
+        pdf("heatmap-depot", BildExporte.heatmapFor(BildExporte.HeatBild("Heatmap  Mein Depot", "Heute", "18.11.2026, 21:56", depot, false, 3.0, flaeche = "Fläche: Positionswert im Depot, ohne Hebelprodukte und Wetten", namenZuerst = true, stellen = 2), true))
         assertTrue(File("build/test-svg/depot.pdf").exists())
     }
 
     @Test
-    fun zerlegungenSindGetrenntUndSummierenNieUeber100() {
+    fun breakdownsAreSeparateAndNeverExceed100() {
         val (e, v) = alphabet()
-        val halter = halterListe(e, v)
-        val m = strukturOrg(e, halter, v, true, emptySet())
+        val halter = holderList(e, v)
+        val m = structureOrg(e, halter, v, true, emptySet())
         // Two labelled groups, every class and every owner hangs on exactly one
         assertEquals("Nach Aktienklasse", m.knoten.first { it.id == "z-klasse" }.titel)
         assertEquals("Nach Eigentümer", m.knoten.first { it.id == "z-eigner" }.titel)
@@ -609,9 +609,9 @@ class Fassung081RundeYTest {
         assertEquals("z-eigner", m.kanten.first { it.von == "h-2" }.nach)
         // The others are the rest after the group (54.3 % votes), not after the founders in it
         val uebrige = halter.first { it.art == Struktur.Art.STREUBESITZ }
-        val (_, stimmen) = eignerAnteile(uebrige, halter, v)
+        val (_, stimmen) = ownerStakes(uebrige, halter, v)
         assertEquals(45.7, stimmen!!, 0.01)
-        val s = strukturSummen(e, halter, v)
+        val s = structureTotals(e, halter, v)
         for (x in listOf(s.klasseKapital, s.klasseStimmen, s.eignerKapital, s.eignerStimmen)) if (x != null) assertTrue("Summe $x", x <= 100.05)
         assertEquals(100.0, s.klasseKapital!!, 0.05)
         assertEquals(100.0, s.eignerStimmen!!, 0.05)

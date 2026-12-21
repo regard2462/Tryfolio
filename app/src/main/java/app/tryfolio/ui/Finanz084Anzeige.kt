@@ -31,13 +31,13 @@ import app.tryfolio.i18n.S
 
 private fun t084(key: String, vararg w: String): String = Finanz084Texte.t(key, *w)
 
-private fun prozentText(v: Double, stellen: Int = 1): String = Fmt.pct(v, stellen).replace('-', '−')
+private fun sharePercentText(v: Double, stellen: Int = 1): String = Fmt.pct(v, stellen).replace('-', '−')
 
 // ------------------------------------------------------------ Mode switch (absolute / % / YoY)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun FinanzModusLeiste(
+internal fun FinanceModeBar(
     modus: AnsichtModus,
     onModus: (AnsichtModus) -> Unit,
 ) {
@@ -67,7 +67,7 @@ internal fun FinanzModusLeiste(
 // ------------------------------------------------------------ DuPont decomposition (ROE)
 
 @Composable
-internal fun DupontAbschnitt(jahre: List<DupontJahr>) {
+internal fun DupontSection(jahre: List<DupontJahr>) {
     val letzte = jahre.lastOrNull() ?: return
     var offenFeld by rememberSaveable("dupont084-feld") { mutableStateOf<String?>(null) }
     var verlaufOffen by rememberSaveable("dupont084-verlauf") { mutableStateOf(false) }
@@ -75,23 +75,23 @@ internal fun DupontAbschnitt(jahre: List<DupontJahr>) {
     SectionHeader(t084("dupont.titel"))
 
     // Latest fiscal year: ROE and the three decomposed factors, each tappable for explanation
-    DupontZeile(
+    DupontRow(
         label = t084("dupont.roe"),
-        wert = prozentText(letzte.roePct, 1),
+        wert = sharePercentText(letzte.roePct, 1),
         hint = t084("dupont.jahr", letzte.jahr),
         offen = offenFeld == "roe",
         erklaerung = t084("dupont.erkl.roe"),
         onToggle = { offenFeld = if (offenFeld == "roe") null else "roe" },
     )
-    DupontZeile(
+    DupontRow(
         label = t084("dupont.marge"),
-        wert = prozentText(letzte.nettomargePct, 1),
+        wert = sharePercentText(letzte.nettomargePct, 1),
         hint = null,
         offen = offenFeld == "marge",
         erklaerung = t084("dupont.erkl.marge"),
         onToggle = { offenFeld = if (offenFeld == "marge") null else "marge" },
     )
-    DupontZeile(
+    DupontRow(
         label = t084("dupont.umschlag"),
         wert = Fmt.num(letzte.kapitalumschlag, 2) + "×",
         hint = null,
@@ -99,7 +99,7 @@ internal fun DupontAbschnitt(jahre: List<DupontJahr>) {
         erklaerung = t084("dupont.erkl.umschlag"),
         onToggle = { offenFeld = if (offenFeld == "umschlag") null else "umschlag" },
     )
-    DupontZeile(
+    DupontRow(
         label = t084("dupont.hebel"),
         wert = Fmt.num(letzte.finanzhebel, 2) + "×",
         hint = null,
@@ -109,11 +109,11 @@ internal fun DupontAbschnitt(jahre: List<DupontJahr>) {
     )
 
     if (jahre.size >= 2) {
-        AufklappZeile(t084("dupont.verlauf", jahre.size.toString()), "", verlaufOffen) {
+        ExpandRow(t084("dupont.verlauf", jahre.size.toString()), "", verlaufOffen) {
             verlaufOffen = !verlaufOffen
         }
         if (verlaufOffen) {
-            FinTabelle(
+            FinTable(
                 kopf = listOf(
                     Kopf(S.finJahr),
                     Kopf(t084("dupont.kopf.marge"), erklaerung = t084("dupont.erkl.marge")),
@@ -123,10 +123,10 @@ internal fun DupontAbschnitt(jahre: List<DupontJahr>) {
                 ),
                 zeilen = jahre.reversed().map { j ->
                     j.jahr to listOf(
-                        Zelle(prozentText(j.nettomargePct, 1)),
+                        Zelle(sharePercentText(j.nettomargePct, 1)),
                         Zelle(Fmt.num(j.kapitalumschlag, 2) + "×"),
                         Zelle(Fmt.num(j.finanzhebel, 2) + "×"),
-                        Zelle(prozentText(j.roePct, 1)),
+                        Zelle(sharePercentText(j.roePct, 1)),
                     )
                 },
             )
@@ -135,7 +135,7 @@ internal fun DupontAbschnitt(jahre: List<DupontJahr>) {
 }
 
 @Composable
-private fun DupontZeile(
+private fun DupontRow(
     label: String,
     wert: String,
     hint: String?,
@@ -178,7 +178,7 @@ private fun DupontZeile(
             KeyValueRow(label, wert, onClick = onToggle)
         }
         if (offen) {
-            StichpunktText(
+            BulletText(
                 erklaerung,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

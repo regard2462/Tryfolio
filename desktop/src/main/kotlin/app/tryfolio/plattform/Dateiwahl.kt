@@ -16,7 +16,7 @@ var hauptfenster: Frame? = null
 // Save a file with the system's file dialog. fertig receives the text and whether writing succeeded;
 // a cancel reports nothing.
 @Composable
-fun rememberSpeichern(inhalt: () -> String, mime: String = "application/json", fertig: (text: String, ok: Boolean) -> Unit): (dateiname: String) -> Unit {
+fun rememberTextSaver(inhalt: () -> String, mime: String = "application/json", fertig: (text: String, ok: Boolean) -> Unit): (dateiname: String) -> Unit {
     val text by rememberUpdatedState(inhalt)
     val ende by rememberUpdatedState(fertig)
     return { name ->
@@ -25,21 +25,21 @@ fun rememberSpeichern(inhalt: () -> String, mime: String = "application/json", f
         val datei = dialog.file?.let { File(dialog.directory, it) }
         if (datei != null) {
             val t = text()
-            ende(t, runCatching { datei.writeText(t, Charsets.UTF_8) }.onFailure { app.tryfolio.engine.Fehlerprotokoll.ausnahme("export", "write failed", it) }.isSuccess)
+            ende(t, runCatching { datei.writeText(t, Charsets.UTF_8) }.onFailure { app.tryfolio.engine.Fehlerprotokoll.logException("export", "write failed", it) }.isSuccess)
         }
     }
 }
 
 // Read a file: fertig receives the text or null if the file was not readable; a cancel reports nothing.
 @Composable
-fun rememberOeffnen(fertig: (String?) -> Unit): () -> Unit {
+fun rememberTextOpener(fertig: (String?) -> Unit): () -> Unit {
     val ende by rememberUpdatedState(fertig)
     return {
         val dialog = FileDialog(hauptfenster, S.importPortfolio, FileDialog.LOAD)
         dialog.isVisible = true
         dialog.file?.let { File(dialog.directory, it) }?.let { datei ->
             ende(runCatching { datei.readBytes().let { b -> b.toString(Charsets.UTF_8).takeIf { '\uFFFD' !in it } ?: b.toString(charset("windows-1252")) } }
-                .onFailure { app.tryfolio.engine.Fehlerprotokoll.ausnahme("import", "read failed", it) }.getOrNull())
+                .onFailure { app.tryfolio.engine.Fehlerprotokoll.logException("import", "read failed", it) }.getOrNull())
         }
     }
 }
@@ -47,7 +47,7 @@ fun rememberOeffnen(fertig: (String?) -> Unit): () -> Unit {
 // Read a file as bytes (PDF, spreadsheets, CSV for the import of register data, since 5.9): fertig receives the
 // file name and the bytes or null if the file was not readable; a cancel reports nothing.
 @Composable
-fun rememberOeffnenRoh(fertig: (name: String, daten: ByteArray?) -> Unit): () -> Unit {
+fun rememberRawFileOpener(fertig: (name: String, daten: ByteArray?) -> Unit): () -> Unit {
     val ende by rememberUpdatedState(fertig)
     return {
         val dialog = FileDialog(hauptfenster, app.tryfolio.i18n.ImportTexte.t("dialog.datei"), FileDialog.LOAD)
@@ -59,7 +59,7 @@ fun rememberOeffnenRoh(fertig: (name: String, daten: ByteArray?) -> Unit): () ->
 // Choose several files at once (broker PDFs): fertig receives name and bytes per file (null if not readable);
 // a cancel reports nothing.
 @Composable
-fun rememberOeffnenMehrere(fertig: (dateien: List<Pair<String, ByteArray?>>) -> Unit): () -> Unit {
+fun rememberMultiFileOpener(fertig: (dateien: List<Pair<String, ByteArray?>>) -> Unit): () -> Unit {
     val ende by rememberUpdatedState(fertig)
     return {
         val dialog = FileDialog(hauptfenster, app.tryfolio.i18n.ImportTexte.t("dialog.pdfs"), FileDialog.LOAD).apply { isMultipleMode = true; file = "*.pdf" }
@@ -74,19 +74,19 @@ class DateiQuelle(private val datei: File) : ParquetQuelle {
     private val zugriff = RandomAccessFile(datei, "r")
     override val name: String get() = datei.name
     override val laenge: Long = zugriff.length()
-    @Synchronized override fun lesen(pos: Long, n: Int): ByteArray {
+    @Synchronized override fun readFrom(pos: Long, n: Int): ByteArray {
         val b = ByteArray(n)
         zugriff.seek(pos)
         zugriff.readFully(b)
         return b
     }
-    override fun schliessen() { runCatching { zugriff.close() } }
+    override fun closeIt() { runCatching { zugriff.close() } }
 }
 
 // Choose a large file without reading it in: fertig receives the name and a source or null if the file could not be opened;
 // a cancel reports nothing. Whoever receives the source closes it.
 @Composable
-fun rememberOeffnenQuelle(fertig: (name: String, quelle: ParquetQuelle?) -> Unit): () -> Unit {
+fun rememberSourceOpener(fertig: (name: String, quelle: ParquetQuelle?) -> Unit): () -> Unit {
     val ende by rememberUpdatedState(fertig)
     return {
         val dialog = FileDialog(hauptfenster, app.tryfolio.i18n.ImportTexte.t("dialog.datei"), FileDialog.LOAD)

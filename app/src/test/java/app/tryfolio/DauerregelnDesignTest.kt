@@ -17,7 +17,7 @@ class DauerregelnDesignTest {
     // As long as the baseline list has no lines for these rules yet (setup), the test only runs with TRYFOLIO_A11Y_NEU=1;
     // then the run prints the lines for dauerregeln-basis.txt. With the marker designregeln-eingerichtet in the baseline list it always runs.
     @Before
-    fun eingerichtet() {
+    fun preparedSources() {
         val text = DauerregelnHilfe::class.java.classLoader!!.getResourceAsStream("dauerregeln-basis.txt")?.use { it.readBytes().toString(Charsets.UTF_8) }.orEmpty()
         assumeTrue(text.contains("designregeln-eingerichtet") || System.getenv("TRYFOLIO_A11Y_NEU") != null)
     }
@@ -34,7 +34,7 @@ class DauerregelnDesignTest {
     private val klickZiel = Regex("""\.size\(\s*(\d+)\.dp\s*\)""")
 
     // Call from the parenthesis: text up to the matching closing parenthesis, including a trailing lambda { ... } (at most 2500 characters)
-    private fun aufruf(code: String, von: Int): String {
+    private fun callFor(code: String, von: Int): String {
         var tiefe = 0
         var i = code.indexOf('(', von)
         if (i < 0) return ""
@@ -42,7 +42,7 @@ class DauerregelnDesignTest {
         while (i < code.length && i - start < 2500) {
             when (code[i]) {
                 '(' -> tiefe++
-                ')' -> { tiefe--; if (tiefe == 0) return code.substring(start, lambdaEnde(code, i + 1)) }
+                ')' -> { tiefe--; if (tiefe == 0) return code.substring(start, lambdaEndIndex(code, i + 1)) }
             }
             i++
         }
@@ -50,7 +50,7 @@ class DauerregelnDesignTest {
     }
 
     // If a { ... } follows after the index (after whitespace), the end is the matching brace, otherwise the index itself
-    private fun lambdaEnde(code: String, ab: Int): Int {
+    private fun lambdaEndIndex(code: String, ab: Int): Int {
         var k = ab
         while (k < code.length && code[k].isWhitespace()) k++
         if (k >= code.length || code[k] != '{') return ab
@@ -69,62 +69,62 @@ class DauerregelnDesignTest {
     private fun zeile(q: DauerregelnHilfe.Quelle, index: Int) = q.lex.zeilenNr[index]
 
     // A11Y-NAME in the code: icon as control (IconButton or Icon with clickable) with contentDescription = null
-    private fun iconOhneBeschreibung(code: String): List<Int> {
+    private fun iconsWithoutDescription(code: String): List<Int> {
         val treffer = ArrayList<Int>()
         for (m in iconKnopf.findAll(code)) {
-            val a = aufruf(code, m.range.first)
+            val a = callFor(code, m.range.first)
             if (keineBeschreibung.containsMatchIn(a) && !andereBeschreibung.containsMatchIn(a)) treffer += m.range.first
         }
         for (m in iconAufruf.findAll(code)) {
-            val a = aufruf(code, m.range.first)
+            val a = callFor(code, m.range.first)
             if (keineBeschreibung.containsMatchIn(a) && !andereBeschreibung.containsMatchIn(a) && (a.contains("clickable") || a.contains("toggleable"))) treffer += m.range.first
         }
         return treffer
     }
 
-    private fun mitDatei(dateien: List<String>, bestimmer: (String) -> List<Int>): List<Pair<String, Int>> =
+    private fun withSourceFile(dateien: List<String>, bestimmer: (String) -> List<Int>): List<Pair<String, Int>> =
         dateien.flatMap { d ->
             val q = DauerregelnHilfe.quelle(d)
             bestimmer(q.lex.code).map { d to zeile(q, it) }
         }
 
     @Test
-    fun symbolAlsBedienelementHatEineBeschreibung() {
-        val funde = mitDatei(DauerregelnHilfe.uiDateien()) { iconOhneBeschreibung(it) }
-        DauerregelnHilfe.pruefe("icon-ohne-beschreibung", "Symbol als Bedienelement (IconButton, Icon mit clickable) braucht eine contentDescription (WCAG 1.1.1, 4.1.2)", funde)
+    fun iconUsedAsControlHasDescription() {
+        val funde = withSourceFile(DauerregelnHilfe.uiSourceFiles()) { iconsWithoutDescription(it) }
+        DauerregelnHilfe.checkIt("icon-ohne-beschreibung", "Symbol als Bedienelement (IconButton, Icon mit clickable) braucht eine contentDescription (WCAG 1.1.1, 4.1.2)", funde)
     }
 
     @Test
-    fun festeFarbenNurInDerBasisliste() {
-        val funde = DauerregelnHilfe.fundeImCode(DauerregelnHilfe.uiDateien(), festeFarbe)
-        DauerregelnHilfe.pruefe("farbe-fest", "Keine neue fest verdrahtete Farbe Color(0x...) in ui. Farben kommen aus dem Theme (hell und dunkel, Kontrast geprueft). Eine neue feste Farbe braucht eine Kontrastpruefung im Bildtest (BarrierefreiBildTest) und einen Eintrag in der Basisliste", funde)
+    fun hardcodedColorsOnlyInBaseline() {
+        val funde = DauerregelnHilfe.findingsInCode(DauerregelnHilfe.uiSourceFiles(), festeFarbe)
+        DauerregelnHilfe.checkIt("farbe-fest", "Keine neue fest verdrahtete Farbe Color(0x...) in ui. Farben kommen aus dem Theme (hell und dunkel, Kontrast geprueft). Eine neue feste Farbe braucht eine Kontrastpruefung im Bildtest (BarrierefreiBildTest) und einen Eintrag in der Basisliste", funde)
     }
 
     @Test
-    fun textMitMaxLinesEinsNurInDerBasisliste() {
-        val funde = DauerregelnHilfe.fundeImCode(DauerregelnHilfe.uiDateien(), eineZeile)
-        DauerregelnHilfe.pruefe("maxlines-eins", "maxLines = 1 schneidet ab (Namen und Werte brechen um oder bekommen eine eigene Zeile). Neue Stellen nur, wenn der Text kurz und fest ist", funde)
+    fun maxLinesOneOnlyInBaseline() {
+        val funde = DauerregelnHilfe.findingsInCode(DauerregelnHilfe.uiSourceFiles(), eineZeile)
+        DauerregelnHilfe.checkIt("maxlines-eins", "maxLines = 1 schneidet ab (Namen und Werte brechen um oder bekommen eine eigene Zeile). Neue Stellen nur, wenn der Text kurz und fest ist", funde)
     }
 
     @Test
-    fun endlosAnimationenNurInDerBasisliste() {
-        val funde = DauerregelnHilfe.fundeImCode(DauerregelnHilfe.uiDateien(), endlos)
-        DauerregelnHilfe.pruefe("animation-endlos", "Keine neue endlose Animation (WCAG 2.2.2): Bewegung ueber fuenf Sekunden muss sich anhalten lassen oder enden", funde)
+    fun infiniteAnimationsOnlyInBaseline() {
+        val funde = DauerregelnHilfe.findingsInCode(DauerregelnHilfe.uiSourceFiles(), endlos)
+        DauerregelnHilfe.checkIt("animation-endlos", "Keine neue endlose Animation (WCAG 2.2.2): Bewegung ueber fuenf Sekunden muss sich anhalten lassen oder enden", funde)
     }
 
     @Test
-    fun kleineSchriftNurInDerBasisliste() {
-        val funde = DauerregelnHilfe.uiDateien().flatMap { d ->
+    fun smallFontOnlyInBaseline() {
+        val funde = DauerregelnHilfe.uiSourceFiles().flatMap { d ->
             val q = DauerregelnHilfe.quelle(d)
             kleineSchrift.findAll(q.lex.code).filter { it.groupValues[1].toDouble() < 11.0 }.map { d to zeile(q, it.range.first) }.toList()
         }
-        DauerregelnHilfe.pruefe("schrift-klein", "Keine neue Schrift unter 11 sp (Lesbarkeit, WCAG 1.4.4). In dichten Grafiken nur bestehende Stellen", funde)
+        DauerregelnHilfe.checkIt("schrift-klein", "Keine neue Schrift unter 11 sp (Lesbarkeit, WCAG 1.4.4). In dichten Grafiken nur bestehende Stellen", funde)
     }
 
     @Test
-    fun klickbaresMitFesterGroesseUnter48dpNurInDerBasisliste() {
+    fun clickablesUnder48dpOnlyInBaseline() {
         // A line with clickable and a fixed size below 48 dp, without an enlarged touch area
-        val funde = DauerregelnHilfe.uiDateien().flatMap { d ->
+        val funde = DauerregelnHilfe.uiSourceFiles().flatMap { d ->
             val q = DauerregelnHilfe.quelle(d)
             val zeilen = q.lex.code.lines()
             zeilen.mapIndexedNotNull { i, z ->
@@ -132,23 +132,23 @@ class DauerregelnDesignTest {
                 if (klein && (z.contains("clickable") || z.contains("toggleable")) && !z.contains("minimumInteractiveComponentSize") && !z.contains("defaultMinSize")) d to (i + 1) else null
             }
         }
-        DauerregelnHilfe.pruefe("ziel-klein", "Klickbares Element mit fester Groesse unter 48 dp (WCAG 2.5.8 verlangt mindestens 24 dp, die App 48 dp): Beruehrungsflaeche mit minimumInteractiveComponentSize oder padding vergroessern", funde)
+        DauerregelnHilfe.checkIt("ziel-klein", "Klickbares Element mit fester Groesse unter 48 dp (WCAG 2.5.8 verlangt mindestens 24 dp, die App 48 dp): Beruehrungsflaeche mit minimumInteractiveComponentSize oder padding vergroessern", funde)
     }
 
     @Test
-    fun eingabefelderHabenEineBeschriftung() {
-        val funde = mitDatei(DauerregelnHilfe.uiDateien()) { code ->
+    fun inputFieldsHaveLabel() {
+        val funde = withSourceFile(DauerregelnHilfe.uiSourceFiles()) { code ->
             eingabefeld.findAll(code).filter { m ->
-                val a = aufruf(code, m.range.first)
+                val a = callFor(code, m.range.first)
                 !(Regex("""\blabel\s*=""").containsMatchIn(a) || Regex("""\bplaceholder\s*=""").containsMatchIn(a) || a.contains("contentDescription") || a.contains("semantics"))
             }.map { it.range.first }.toList()
         }
-        DauerregelnHilfe.pruefe("eingabe-ohne-label", "Eingabefeld ohne label, placeholder oder Beschreibung (WCAG 3.3.2, 4.1.2)", funde)
+        DauerregelnHilfe.checkIt("eingabe-ohne-label", "Eingabefeld ohne label, placeholder oder Beschreibung (WCAG 3.3.2, 4.1.2)", funde)
     }
 
     @Test
-    fun appFolgtDemGeraetEdgeToEdgeUndSperrtDieAusrichtungNicht() {
-        val wurzel = DauerregelnHilfe.projektWurzel()
+    fun appIsEdgeToEdgeAndDoesNotLockOrientation() {
+        val wurzel = DauerregelnHilfe.projectRootDir()
         val aktivitaet = File(wurzel, "app/src/android/java/app/tryfolio/MainActivity.kt")
         val manifest = File(wurzel, "app/src/android/AndroidManifest.xml")
         if (!aktivitaet.isFile || !manifest.isFile) return
@@ -157,7 +157,7 @@ class DauerregelnDesignTest {
     }
 
     @Test
-    fun suchtestErkenntDieMuster() {
+    fun scannerDetectsPatterns() {
         val probe = """
             // IconButton(onClick = {}) { Icon(x, contentDescription = null) } im Kommentar
             IconButton(onClick = {}) { Icon(Icons.Default.Add, contentDescription = null) }
@@ -171,7 +171,7 @@ class DauerregelnDesignTest {
             TextField(value = v, onValueChange = {})
         """.trimIndent()
         val code = DauerregelnHilfe.lex(probe, "probe.kt").code
-        assertEquals(2, iconOhneBeschreibung(code).size)
+        assertEquals(2, iconsWithoutDescription(code).size)
         assertEquals(1, festeFarbe.findAll(code).count())
         assertEquals(1, eineZeile.findAll(code).count())
         assertEquals(1, endlos.findAll(code).count())

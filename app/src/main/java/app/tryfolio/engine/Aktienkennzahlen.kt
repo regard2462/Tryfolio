@@ -33,12 +33,12 @@ object Aktienkennzahlen {
     private const val JAHR = 365.25 * TAG
 
     // Metrics from kurse (oldest first) and optionally the prices of the index index; null with fewer than 60 prices.
-    fun berechnen(kurse: List<Candle>, index: List<Candle>? = null): Ergebnis? {
+    fun calculate(kurse: List<Candle>, index: List<Candle>? = null): Ergebnis? {
         val k = kurse.filter { it.close.isFinite() && it.close > 0 }.sortedBy { it.t }
         if (k.size < 60) return null
         val ende = k.last()
 
-        fun renditeProJahr(jahre: Int): Double? {
+        fun returnPerYear(jahre: Int): Double? {
             val ziel = ende.t - (jahre * JAHR).toLong()
             // The prices must go back almost that far (two weeks of leeway)
             if (k.first().t > ziel + 14 * TAG) return null
@@ -78,16 +78,16 @@ object Aktienkennzahlen {
 
         val vergleich = index?.let { i ->
             val ab = ende.t - (5 * JAHR).toLong()
-            Risiko.vergleich(woechentlich(k.filter { it.t >= ab }), woechentlich(i.filter { it.t >= ab - 14 * TAG }))
+            Risiko.comparisonOf(weeklyCloses(k.filter { it.t >= ab }), weeklyCloses(i.filter { it.t >= ab - 14 * TAG }))
         }
         return Ergebnis(
-            renditeProJahr(1), renditeProJahr(5), renditeProJahr(10), schwankung,
+            returnPerYear(1), returnPerYear(5), returnPerYear(10), schwankung,
             max, maxTag, laengste, laufend, k.first().t, vergleich?.beta, vergleich?.korrelation,
         )
     }
 
     // Last price of each calendar week (weeks from Monday, UTC).
-    fun woechentlich(kurse: List<Candle>): List<Pair<Long, Double>> =
+    fun weeklyCloses(kurse: List<Candle>): List<Pair<Long, Double>> =
         kurse.filter { it.close > 0 }.groupBy { Math.floorDiv(it.t + 3 * TAG, 7 * TAG) }.toSortedMap().values.map { w -> w.last().let { it.t to it.close } }
 
     // Suitable comparison index by country (value from Yahoo, English) or suffix of the symbol; otherwise the MSCI World

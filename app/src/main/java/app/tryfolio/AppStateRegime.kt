@@ -33,52 +33,52 @@ private object CliSpeicher {
     @Volatile var stand: Pair<Long, Map<String, Map<YearMonth, Double>>>? = null
 }
 
-private suspend fun cliGeschichte(): Map<String, Map<YearMonth, Double>> = regimeSperre.withLock {
+private suspend fun cliHistory(): Map<String, Map<YearMonth, Double>> = regimeSperre.withLock {
     val jetzt = System.currentTimeMillis()
     CliSpeicher.stand?.takeIf { jetzt - it.first < TAG_MS }?.let { return@withLock it.second }
     val codes = RegimeRegionen.ALLE.flatMap { it.cli }.toSet()
-    val text = runCatching { regimeNetz.anfrage(Fruehindikator.DBNOMICS_ADRESSE, max = 6_000_000).takeIf { it.ok }?.text }
+    val text = runCatching { regimeNetz.buildRequest(Fruehindikator.DBNOMICS_ADRESSE, max = 6_000_000).takeIf { it.ok }?.text }
         .onFailure { if (it is CancellationException) throw it }.getOrNull()
-    val neu = text?.let { t -> withContext(Dispatchers.Default) { Makroregime.cliReihen(t, codes) } }.orEmpty()
+    val neu = text?.let { t -> withContext(Dispatchers.Default) { Makroregime.cliSeries(t, codes) } }.orEmpty()
     if (neu.isNotEmpty()) CliSpeicher.stand = jetzt to neu
     neu.ifEmpty { CliSpeicher.stand?.second.orEmpty() }
 }
 
-private fun Map<String, Map<YearMonth, Double>>.fuer(r: RegimeRegionen.Region): Map<YearMonth, Double> =
-    Makroregime.mittel(r.cli.mapNotNull { this[it] }, mindestens = if (r.cli.size > 1) 2 else 1)
+private fun Map<String, Map<YearMonth, Double>>.forItem(r: RegimeRegionen.Region): Map<YearMonth, Double> =
+    Makroregime.meanOf(r.cli.mapNotNull { this[it] }, mindestens = if (r.cli.size > 1) 2 else 1)
 
-private suspend fun AppState.preisIndex(region: String): Map<YearMonth, Double> {
-    val l = if (region == "usa") verbraucherpreiseUsa() else verbraucherpreiseEuro()
-    return Makroregime.reihe(l.map { it.m to it.w })
+private suspend fun AppState.priceIndex(region: String): Map<YearMonth, Double> {
+    val l = if (region == "usa") usConsumerPrices() else euroConsumerPrices()
+    return Makroregime.seriesOf(l.map { it.m to it.w })
 }
 
 // Situation per region (keys like Branchenphase.Region.schluessel); regions without both series are missing
-suspend fun AppState.makroregimeLage(): Map<String, Makroregime.Lage> {
-    val cli = cliGeschichte()
+suspend fun AppState.macroRegimeSituation(): Map<String, Makroregime.Lage> {
+    val cli = cliHistory()
     if (cli.isEmpty()) return emptyMap()
     val jetzt = YearMonth.now(ZoneOffset.UTC)
     val aus = LinkedHashMap<String, Makroregime.Lage>()
     for (r in RegimeRegionen.ALLE) {
-        val index = runCatching { preisIndex(r.schluessel) }.onFailure { if (it is CancellationException) throw it }.getOrDefault(emptyMap())
-        Makroregime.lage(cli.fuer(r), index, jetzt)?.let { aus[r.schluessel] = it }
+        val index = runCatching { priceIndex(r.schluessel) }.onFailure { if (it is CancellationException) throw it }.getOrDefault(emptyMap())
+        Makroregime.situationOf(cli.forItem(r), index, jetzt)?.let { aus[r.schluessel] = it }
     }
     return aus
 }
 
 // Assignment of the region's sectors to the regime: prices of the sector ETFs (ten years, fallback five) as for the sector phase
-suspend fun AppState.makroregimeBranchen(region: String, regime: Makroregime.Regime): Makroregime.Zuordnung? {
+suspend fun AppState.macroRegimeSectors(region: String, regime: Makroregime.Regime): Makroregime.Zuordnung? {
     val r = RegimeRegionen.ALLE.firstOrNull { it.schluessel == region } ?: return null
     val liste = Branchenphase.REGIONEN.firstOrNull { it.schluessel == region }?.liste ?: return null
-    val cli = cliGeschichte().fuer(r)
-    val index = runCatching { preisIndex(region) }.onFailure { if (it is CancellationException) throw it }.getOrDefault(emptyMap())
+    val cli = cliHistory().forItem(r)
+    val index = runCatching { priceIndex(region) }.onFailure { if (it is CancellationException) throw it }.getOrDefault(emptyMap())
     if (cli.isEmpty() || index.isEmpty()) return null
     val symbole = liste.map { it.symbol }
-    val kurse = runCatching { market.schlusskurse(symbole, "10y") }.getOrDefault(emptyMap())
-        .takeIf { it.size >= symbole.size / 2 } ?: runCatching { market.schlusskurse(symbole, "5y") }.getOrDefault(emptyMap())
-    val reihen = kurse.mapValues { (_, l) -> Branchenphase.bereinigt(l.map { it.t to it.close }) }
+    val kurse = runCatching { market.closingPrices(symbole, "10y") }.getOrDefault(emptyMap())
+        .takeIf { it.size >= symbole.size / 2 } ?: runCatching { market.closingPrices(symbole, "5y") }.getOrDefault(emptyMap())
+    val reihen = kurse.mapValues { (_, l) -> Branchenphase.cleaned(l.map { it.t to it.close }) }
     val jetzt = YearMonth.now(ZoneOffset.UTC)
     return withContext(Dispatchers.Default) {
-        val verlauf = Makroregime.verlauf(cli, index, jetzt.minusYears(11), jetzt)
-        Makroregime.zuordnung(regime, verlauf, reihen)
+        val verlauf = Makroregime.historyOf(cli, index, jetzt.minusYears(11), jetzt)
+        Makroregime.regimeAssignment(regime, verlauf, reihen)
     }
 }

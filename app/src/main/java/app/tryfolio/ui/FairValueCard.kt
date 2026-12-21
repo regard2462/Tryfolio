@@ -34,7 +34,7 @@ import kotlin.math.min
 
 // Fair value at a glance, near the top of a stock's page: the price against the combined model value, the middle half of the models, the model families and
 // the analysts' target on one scale, below it the growth the price assumes next to the expected and the usual one. All numbers come from the same
-// calculation as the models section further down (rememberModellStand); nothing is computed anew except the growth in the price.
+// calculation as the models section further down (rememberModelState); nothing is computed anew except the growth in the price.
 
 private fun fv(key: String, vararg w: String) = FairValueTexts.t(key, *w)
 
@@ -50,7 +50,7 @@ internal fun FairValueCard(stand: ModellStand, quote: Quote?, p: MarketApi.Profi
     val combined = total.combined ?: return
     val price = stand.lage.eingabe.kurs?.takeIf { it > 0.0 } ?: return
     val currency = stand.lage.bericht
-    fun money(v: Double) = seite.betrag(v, currency)
+    fun money(v: Double) = seite.amountFor(v, currency)
     // The targets are in the trading currency: converted with the ratio of the two prices
     val factor = quote?.nativePrice?.takeIf { it > 0.0 }?.let { price / it }
     fun target(v: Double) = if (factor != null && v > 0.0) v * factor else null
@@ -78,7 +78,7 @@ internal fun FairValueCard(stand: ModellStand, quote: Quote?, p: MarketApi.Profi
                 total.einordnung == Bewertungsmodelle.Einordnung.UEBERBEWERTET -> signal.down
                 else -> signal.warn
             }
-            Row(side.padding(top = 6.dp)) { EinstufungsPille(label, color) }
+            Row(side.padding(top = 6.dp)) { RatingPill(label, color) }
         }
         FairValueScale(
             price, total, combined, target, fv("chart", money(price), money(total.median), money(total.unten), money(total.oben)),
@@ -89,7 +89,7 @@ internal fun FairValueCard(stand: ModellStand, quote: Quote?, p: MarketApi.Profi
             ValueRow(fv("f." + f.family.name), if (f.models == 1) fv("n.1") else fv("n.n", f.models.toString()), money(f.value), (f.value / price - 1.0) * 100.0, onOpen)
         }
         target?.let { t ->
-            Trennlinie()
+            SeparatorLine()
             val low = target(p.targetLow)
             val high = target(p.targetHigh)
             ValueRow(
@@ -126,7 +126,7 @@ internal fun impliedGrowthText(e: Bewertungsmodelle.Eingabe): String? {
 private fun ValueRow(name: String, hint: String, value: String, distance: Double, onClick: (() -> Unit)?) {
     val signal = LocalSignal.current
     Row(
-        Modifier.fillMaxWidth().then(if (onClick != null) Modifier.zeilenKlick(onClick = onClick) else Modifier).heightIn(min = 44.dp).padding(horizontal = 20.dp, vertical = 6.dp),
+        Modifier.fillMaxWidth().then(if (onClick != null) Modifier.rowClick(onClick = onClick) else Modifier).heightIn(min = 44.dp).padding(horizontal = 20.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {

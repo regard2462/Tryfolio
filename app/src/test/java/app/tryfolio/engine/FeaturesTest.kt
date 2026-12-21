@@ -78,7 +78,7 @@ class FeaturesTest {
         val tx = r.account.transactions.first { it.type == TxType.SELL }
         assertEquals(500.0, tx.realized, 1e-9)
         // The sales fee reduces the taxable gain (since 5.94)
-        assertEquals(Tax.steuer(500.0 - Trading.FEE), tx.tax, 1e-9)
+        assertEquals(Tax.taxOf(500.0 - Trading.FEE), tx.tax, 1e-9)
         assertEquals(1500.0 - tx.tax - Trading.FEE, r.account.cash, 1e-9)
     }
 

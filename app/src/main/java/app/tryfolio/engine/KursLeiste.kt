@@ -6,12 +6,12 @@ object KursLeiste {
     const val MAX = 3
 
     // Selection as text in storage: symbols separated by commas
-    fun lesen(text: String): List<String> = text.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(MAX)
+    fun readFrom(text: String): List<String> = text.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(MAX)
 
-    fun schreiben(symbole: List<String>): String = symbole.distinct().take(MAX).joinToString(",")
+    fun writeOut(symbole: List<String>): String = symbole.distinct().take(MAX).joinToString(",")
 
     // A tap toggles the asset; if the selection is full, the new asset replaces the oldest
-    fun umschalten(symbole: List<String>, symbol: String): List<String> = when {
+    fun toggleIt(symbole: List<String>, symbol: String): List<String> = when {
         symbol in symbole -> symbole - symbol
         symbole.size >= MAX -> symbole.drop(symbole.size - MAX + 1) + symbol
         else -> symbole + symbol
@@ -23,8 +23,8 @@ object KursLeiste {
     // Line per asset: "name price change" and the badge; assets without a price are dropped
     fun text(z: Zeile): String = z.name + " " + z.kurs + " " + z.aenderung + if (z.abzeichen.isEmpty()) "" else "  " + z.abzeichen
 
-    fun zeilen(werte: List<Zeile>): List<String> = werte.map { text(it) }
+    fun linesFor(werte: List<Zeile>): List<String> = werte.map { text(it) }
 
     // Short text of the collapsed notification: all lines one after another, separated by a vertical bar
-    fun kurz(werte: List<Zeile>): String = werte.joinToString(" | ") { text(it) }
+    fun shortForm(werte: List<Zeile>): String = werte.joinToString(" | ") { text(it) }
 }

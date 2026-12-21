@@ -26,10 +26,10 @@ object Lebensrenditen {
         val firmen: Int, val mehrwert: Int, val haelfte: Int, val alles: Int,
     )
 
-    fun lesen(text: String): Datei? = runCatching {
+    fun readFrom(text: String): Datei? = runCatching {
         val w = Json.parseToJsonElement(text).jsonObject
-        fun zahl(k: String) = (w[k] as? JsonPrimitive)?.intOrNull
-        val stand = (w["stand"] as? JsonPrimitive)?.content?.takeIf { Alter.tag(it) != null } ?: return null
+        fun numberFrom(k: String) = (w[k] as? JsonPrimitive)?.intOrNull
+        val stand = (w["stand"] as? JsonPrimitive)?.content?.takeIf { Alter.dayOf(it) != null } ?: return null
         val klassen = (w["klassen"] as? JsonArray)?.map { e ->
             val o = e as? JsonObject ?: return null
             Klasse(
@@ -38,16 +38,16 @@ object Lebensrenditen {
             )
         } ?: return null
         val d = Datei(
-            stand, zahl("von") ?: return null, zahl("bis") ?: return null, zahl("aktien") ?: return null, zahl("negativ") ?: return null,
+            stand, numberFrom("von") ?: return null, numberFrom("bis") ?: return null, numberFrom("aktien") ?: return null, numberFrom("negativ") ?: return null,
             (w["median"] as? JsonPrimitive)?.doubleOrNull ?: return null, klassen,
-            zahl("firmen") ?: return null, zahl("mehrwert") ?: return null, zahl("haelfte") ?: return null, zahl("alles") ?: return null,
+            numberFrom("firmen") ?: return null, numberFrom("mehrwert") ?: return null, numberFrom("haelfte") ?: return null, numberFrom("alles") ?: return null,
         )
-        d.takeIf { gueltig(it) }
+        d.takeIf { validated(it) }
     }.getOrNull()
 
     // Classes gapless and ascending, only the last one open, sum equal to the number of stocks, subsets not larger
     // than the whole
-    private fun gueltig(d: Datei): Boolean {
+    private fun validated(d: Datei): Boolean {
         if (d.aktien <= 0 || d.firmen <= 0 || d.klassen.size < 2 || d.von > d.bis) return false
         if (d.klassen.sumOf { it.anzahl } != d.aktien) return false
         for ((i, k) in d.klassen.withIndex()) {
@@ -58,20 +58,20 @@ object Lebensrenditen {
         return d.negativ in 0..d.aktien && d.mehrwert in 0..d.firmen && d.haelfte in 1..d.alles && d.alles <= d.firmen
     }
 
-    private fun prozent(teil: Int, ganzes: Int): Double = teil * 100.0 / ganzes
+    private fun percentOf(teil: Int, ganzes: Int): Double = teil * 100.0 / ganzes
 
     // Share of stocks with a loss over the whole listing time, percent
-    fun anteilNegativ(d: Datei): Double = prozent(d.negativ, d.aktien)
+    fun negativeShare(d: Datei): Double = percentOf(d.negativ, d.aktien)
 
     // Share of stocks per class, percent, in the order of the classes
-    fun anteile(d: Datei): List<Double> = d.klassen.map { prozent(it.anzahl, d.aktien) }
+    fun sharesOf(d: Datei): List<Double> = d.klassen.map { percentOf(it.anzahl, d.aktien) }
 
     // Share of companies that created no wealth beyond Treasury bills, percent
-    fun anteilUnterSchatz(d: Datei): Double = prozent(d.firmen - d.mehrwert, d.firmen)
+    fun belowBillsShare(d: Datei): Double = percentOf(d.firmen - d.mehrwert, d.firmen)
 
     // Share of companies that together make up the entire net gain, percent (best counted first)
-    fun anteilAlles(d: Datei): Double = prozent(d.alles, d.firmen)
+    fun totalWealthShare(d: Datei): Double = percentOf(d.alles, d.firmen)
 
     // Share of companies that together make up half of the net gain, percent
-    fun anteilHaelfte(d: Datei): Double = prozent(d.haelfte, d.firmen)
+    fun halfWealthShare(d: Datei): Double = percentOf(d.haelfte, d.firmen)
 }

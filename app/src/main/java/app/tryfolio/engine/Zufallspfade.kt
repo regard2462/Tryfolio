@@ -56,7 +56,7 @@ object Zufallspfade {
     class Zug(val quelle: IntArray, val gedreht: BooleanArray)
 
     // Random draw for m days. Consumption of the random stream as before: first (for UMKEHR) the start direction, then per day.
-    fun zug(m: Int, verfahren: Verfahren, rng: PortfolioTools.Rng, block: Int = UMKEHR_BLOCK): Zug {
+    fun drawPathStep(m: Int, verfahren: Verfahren, rng: PortfolioTools.Rng, block: Int = UMKEHR_BLOCK): Zug {
         val wechsel = 1.0 / max(block, 1)
         val quelle = IntArray(m)
         val gedreht = BooleanArray(m)
@@ -64,8 +64,8 @@ object Zufallspfade {
         var g = verfahren == Verfahren.UMKEHR && rng.nextDouble() < 0.5
         for (j in 0 until m) {
             when (verfahren) {
-                Verfahren.EINFACH -> q = zug(rng, m)
-                Verfahren.BLOCK -> q = if (j == 0 || rng.nextDouble() < wechsel) zug(rng, m) else (q + 1) % m
+                Verfahren.EINFACH -> q = drawPathStep(rng, m)
+                Verfahren.BLOCK -> q = if (j == 0 || rng.nextDouble() < wechsel) drawPathStep(rng, m) else (q + 1) % m
                 Verfahren.UMKEHR -> {
                     q = j
                     if (j > 0 && rng.nextDouble() < wechsel) g = !g
@@ -79,7 +79,7 @@ object Zufallspfade {
 
     // Path from a draw: real candles up to start, reassembled after that. In the reversal a day is mirrored in the
     // logarithm: factor f becomes 1 / f, high and low swap.
-    fun pfad(b: Bausteine, z: Zug): List<Candle> {
+    fun pathFor(b: Bausteine, z: Zug): List<Candle> {
         val aus = ArrayList<Candle>(b.bis)
         for (i in 0 until b.start) aus.add(b.kerzen[i])
         var vor = b.kerzen[b.start - 1].close
@@ -109,10 +109,10 @@ object Zufallspfade {
 
     // A path: real candles up to start, reassembled after that. block: mean block length (BLOCK) or mean
     // length of a section of the same direction (UMKEHR); without meaning for EINFACH.
-    fun pfad(b: Bausteine, verfahren: Verfahren, rng: PortfolioTools.Rng, block: Int = UMKEHR_BLOCK): List<Candle> =
-        pfad(b, zug(b.tage, verfahren, rng, block))
+    fun pathFor(b: Bausteine, verfahren: Verfahren, rng: PortfolioTools.Rng, block: Int = UMKEHR_BLOCK): List<Candle> =
+        pathFor(b, drawPathStep(b.tage, verfahren, rng, block))
 
-    private fun zug(rng: PortfolioTools.Rng, m: Int): Int = (rng.nextDouble() * m).toInt().coerceIn(0, m - 1)
+    private fun drawPathStep(rng: PortfolioTools.Rng, m: Int): Int = (rng.nextDouble() * m).toInt().coerceIn(0, m - 1)
 
     // Result of a method. rendite and rueckgang: return per year and largest drawdown of the rule per path,
     // ascending. mindestens: share of paths with at least the real return. hoechstens: share with at most
@@ -145,14 +145,14 @@ object Zufallspfade {
 
     // Paths per method by length of the period: about 600,000 trading days per method, at least 200, at most
     // 1,000 paths. On a computer this takes under a second, a phone stays at a few seconds.
-    fun pfadzahl(tage: Int): Int = (600_000 / max(tage, 1)).coerceIn(200, 1000)
+    fun pathCount(tage: Int): Int = (600_000 / max(tage, 1)).coerceIn(200, 1000)
 
     // Rule and buy and hold on pfade paths per method, with the same costs and the same exit as in
     // the real history. Null with fewer than 250 days or without a return per year. abbruch is called per path.
-    fun rechnen(
+    fun calculateIt(
         kerzen: List<Candle>, ab: Int, kosten: StrategieLabor.Kosten, regel: StrategieLabor.Regel,
         ausstieg: StrategieLabor.Ausstieg = StrategieLabor.REGELAUSSTIEG,
-        pfade: Int = pfadzahl(kerzen.size - max(ab, 1)), seed: Long = 7L, abbruch: () -> Unit = {},
+        pfade: Int = pathCount(kerzen.size - max(ab, 1)), seed: Long = 7L, abbruch: () -> Unit = {},
         taktik: Taktik.Reihen? = null,
     ): Ergebnis? {
         val n = kerzen.size
@@ -161,8 +161,8 @@ object Zufallspfade {
         val halten = StrategieLabor.Regel(StrategieLabor.Art.HALTEN)
         // With Taktik, signal and alternative security compute along on the same trading days; the paths draw all series together
         val d = taktik?.daten(n) ?: StrategieLabor.Daten(kerzen)
-        val echt = StrategieLabor.simulieren(d, StrategieLabor.ziel(d, regel), start, n, kosten, leicht = true, ausstieg = ausstieg) ?: return null
-        val echtHalten = StrategieLabor.simulieren(d, StrategieLabor.ziel(d, halten), start, n, kosten, leicht = true) ?: return null
+        val echt = StrategieLabor.simulate(d, StrategieLabor.targetOf(d, regel), start, n, kosten, leicht = true, ausstieg = ausstieg) ?: return null
+        val echtHalten = StrategieLabor.simulate(d, StrategieLabor.targetOf(d, halten), start, n, kosten, leicht = true) ?: return null
         val echtRendite = echt.renditeJahr ?: return null
         val haltenRendite = echtHalten.renditeJahr ?: return null
         val b = Bausteine(kerzen, start, n)
@@ -184,13 +184,13 @@ object Zufallspfade {
                 abbruch()
                 val block = if (v == Verfahren.BLOCK) BLOCKLAENGEN[p % BLOCKLAENGEN.size] else UMKEHR_BLOCK
                 val pd = if (bSignal == null && bAusweich == null) {
-                    StrategieLabor.Daten(pfad(b, v, rng, block))
+                    StrategieLabor.Daten(pathFor(b, v, rng, block))
                 } else {
-                    val z = zug(b.tage, v, rng, block)
-                    StrategieLabor.Daten(pfad(b, z), signal = bSignal?.let { StrategieLabor.Daten(pfad(it, z)) }, ausweich = bAusweich?.let { StrategieLabor.Daten(pfad(it, z)) })
+                    val z = drawPathStep(b.tage, v, rng, block)
+                    StrategieLabor.Daten(pathFor(b, z), signal = bSignal?.let { StrategieLabor.Daten(pathFor(it, z)) }, ausweich = bAusweich?.let { StrategieLabor.Daten(pathFor(it, z)) })
                 }
-                val r = StrategieLabor.simulieren(pd, StrategieLabor.ziel(pd, regel), start, n, kosten, leicht = true, ausstieg = ausstieg) ?: continue
-                val h = StrategieLabor.simulieren(pd, immer, start, n, kosten, leicht = true) ?: continue
+                val r = StrategieLabor.simulate(pd, StrategieLabor.targetOf(pd, regel), start, n, kosten, leicht = true, ausstieg = ausstieg) ?: continue
+                val h = StrategieLabor.simulate(pd, immer, start, n, kosten, leicht = true) ?: continue
                 val rj = r.renditeJahr ?: continue
                 val hj = h.renditeJahr ?: continue
                 renditen[anzahl] = rj
@@ -221,14 +221,14 @@ object Zufallspfade {
     // methods it was ahead on at least half of the paths (haelt) or not (faellt).
     class Kern(val echtVorn: Boolean, val haelt: List<Verfahren>, val faellt: List<Verfahren>)
 
-    fun kernRendite(e: Ergebnis): Kern =
+    fun coreReturn(e: Ergebnis): Kern =
         Kern(e.regelRendite > e.haltenRendite, e.verfahren.filter { it.schlaegtRendite >= HAELT_AB }.map { it.verfahren }, e.verfahren.filter { it.schlaegtRendite < HAELT_AB }.map { it.verfahren })
 
-    fun kernRueckgang(e: Ergebnis): Kern =
+    fun coreDrawdown(e: Ergebnis): Kern =
         Kern(e.regelRueckgang < e.haltenRueckgang, e.verfahren.filter { it.schlaegtRueckgang >= HAELT_AB }.map { it.verfahren }, e.verfahren.filter { it.schlaegtRueckgang < HAELT_AB }.map { it.verfahren })
 
     // Value at position q (0 to 1) of an ascending series, linear between the neighbors.
-    fun quantil(sortiert: DoubleArray, q: Double): Double {
+    fun quantileOfSorted(sortiert: DoubleArray, q: Double): Double {
         if (sortiert.isEmpty()) return Double.NaN
         val x = q.coerceIn(0.0, 1.0) * (sortiert.size - 1)
         val i = x.toInt().coerceAtMost(sortiert.size - 1)

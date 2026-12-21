@@ -27,8 +27,8 @@ class Fassung077Gesamt13fTest {
          }}
     """.trimIndent()
 
-    @Test fun lesenUndNetto() {
-        val d = Gesamt13f.lesen(text)!!
+    @Test fun parsingAndNet() {
+        val d = Gesamt13f.readFrom(text)!!
         assertEquals("2026-06-30", d.stichtag)
         assertEquals(8827, d.melder)
         assertEquals(5, d.werte.size)
@@ -43,51 +43,51 @@ class Fassung077Gesamt13fTest {
         assertEquals(-128, d.werte.getValue("BBB").netto)
     }
 
-    @Test fun ranglistenOhneSonderfaelleUndKleineWerte() {
-        val d = Gesamt13f.lesen(text)!!
+    @Test fun rankingsWithoutSpecialCasesAndSmallValues() {
+        val d = Gesamt13f.readFrom(text)!!
         // CCC is a special case, DDD has too few holders, BBB sold
-        assertEquals(listOf("AAA", "BRK-B").sortedBy { -d.werte.getValue(it).netto }, Gesamt13f.meistgekauft(d).map { it.kuerzel })
-        assertEquals(listOf("BBB"), Gesamt13f.meistverkauft(d).map { it.kuerzel })
-        assertEquals(1, Gesamt13f.meistgekauft(d, 1).size)
+        assertEquals(listOf("AAA", "BRK-B").sortedBy { -d.werte.getValue(it).netto }, Gesamt13f.mostBoughtCard(d).map { it.kuerzel })
+        assertEquals(listOf("BBB"), Gesamt13f.mostSold(d).map { it.kuerzel })
+        assertEquals(1, Gesamt13f.mostBoughtCard(d, 1).size)
     }
 
-    @Test fun kuerzelMitAktienklasse() {
-        val d = Gesamt13f.lesen(text)
-        assertNotNull(Gesamt13f.fuer(d, "BRK.B"))
-        assertNotNull(Gesamt13f.fuer(d, "BRK-B"))
-        assertNull(Gesamt13f.fuer(d, "ZZZ"))
-        assertNull(Gesamt13f.fuer(null, "AAA"))
+    @Test fun tickerWithShareClass() {
+        val d = Gesamt13f.readFrom(text)
+        assertNotNull(Gesamt13f.forItem(d, "BRK.B"))
+        assertNotNull(Gesamt13f.forItem(d, "BRK-B"))
+        assertNull(Gesamt13f.forItem(d, "ZZZ"))
+        assertNull(Gesamt13f.forItem(null, "AAA"))
     }
 
-    @Test fun kaputtesJsonGibtNull() {
-        assertNull(Gesamt13f.lesen("kein json"))
-        assertNull(Gesamt13f.lesen("""{"aktien":{}}"""))
-        assertNull(Gesamt13f.lesen("""{"stichtag":"x"}"""))
+    @Test fun brokenJsonGivesNull() {
+        assertNull(Gesamt13f.readFrom("kein json"))
+        assertNull(Gesamt13f.readFrom("""{"aktien":{}}"""))
+        assertNull(Gesamt13f.readFrom("""{"stichtag":"x"}"""))
     }
 
-    @Test fun mitgelieferteDateiIstLesbarUndKlein() {
+    @Test fun bundledFileIsReadableAndSmall() {
         val f = listOf("src/main/assets/copytrading/gesamt13f.json", "../app/src/main/assets/copytrading/gesamt13f.json").map { File(it) }.first { it.exists() }
         assertTrue("unter 1 MB", f.length() < 1_000_000)
-        val d = Gesamt13f.lesen(f.readText(Charsets.UTF_8))!!
+        val d = Gesamt13f.readFrom(f.readText(Charsets.UTF_8))!!
         assertTrue(d.werte.size > 500)
         assertTrue(d.melder > 5000)
-        val apple = Gesamt13f.fuer(d, "AAPL")!!
+        val apple = Gesamt13f.forItem(d, "AAPL")!!
         assertTrue(apple.halter > 3000)
         assertEquals(5, apple.top.size)
-        assertTrue(Gesamt13f.meistgekauft(d).size >= 5)
-        assertTrue(Gesamt13f.meistverkauft(d).size >= 5)
+        assertTrue(Gesamt13f.mostBoughtCard(d).size >= 5)
+        assertTrue(Gesamt13f.mostSold(d).size >= 5)
         // Rank by number of funds, but only with money flow in the same direction
-        assertTrue(Gesamt13f.meistgekauft(d).all { it.netto > 0 && it.fluss > 0 })
-        assertTrue(Gesamt13f.meistverkauft(d).all { it.netto < 0 && it.fluss < 0 })
+        assertTrue(Gesamt13f.mostBoughtCard(d).all { it.netto > 0 && it.fluss > 0 })
+        assertTrue(Gesamt13f.mostSold(d).all { it.netto < 0 && it.fluss < 0 })
         // Archive copy is the same file
         val im = listOf(File("../daten/copytrading/gesamt13f.json"), File("daten/copytrading/gesamt13f.json")).first { it.exists() }
         assertTrue(f.readBytes().contentEquals(im.readBytes()))
     }
 
     @Test
-    fun zuordnungCusip() {
-        val d = Gesamt13f.lesen("""{"stichtag":"2026-06-30","aktien":{"AAPL":{"h":3,"n":"Apple"}},"cusip":{"037833100":"AAPL","X":5}}""")!!
+    fun cusipMapping() {
+        val d = Gesamt13f.readFrom("""{"stichtag":"2026-06-30","aktien":{"AAPL":{"h":3,"n":"Apple"}},"cusip":{"037833100":"AAPL","X":5}}""")!!
         assertEquals(mapOf("037833100" to "AAPL"), d.cusip)
-        assertEquals(emptyMap<String, String>(), Gesamt13f.lesen("""{"stichtag":"2026-06-30","aktien":{"AAPL":{"h":3}}}""")!!.cusip)
+        assertEquals(emptyMap<String, String>(), Gesamt13f.readFrom("""{"stichtag":"2026-06-30","aktien":{"AAPL":{"h":3}}}""")!!.cusip)
     }
 }

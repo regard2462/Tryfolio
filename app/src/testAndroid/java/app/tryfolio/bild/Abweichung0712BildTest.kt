@@ -21,34 +21,34 @@ import java.time.LocalDate
  */
 class Abweichung0712BildTest : BildTestBasis() {
 
-    private fun tag(s: String) = LocalDate.parse(s).toEpochDay()
+    private fun dayOf(s: String) = LocalDate.parse(s).toEpochDay()
 
     private val abweichung = QuellenAbweichung.Abweichung(
-        feld = "umsatz", ende = tag("2024-09-28"), jahr = true, eigen = 428_000_000_000.0, sec = 391_035_000_000.0,
+        feld = "umsatz", ende = dayOf("2024-09-28"), jahr = true, eigen = 428_000_000_000.0, sec = 391_035_000_000.0,
         prozent = (428_000_000_000.0 - 391_035_000_000.0) / 391_035_000_000.0 * 100.0, einheit = "USD", anbieter = "Financial Modeling Prep",
-        q = FaktQuelle("10-K", tag("2023-10-01"), tag("2024-09-28"), tag("2024-11-01"), "0000000000-24-000001"), neugefasst = false,
+        q = FaktQuelle("10-K", dayOf("2023-10-01"), dayOf("2024-09-28"), dayOf("2024-11-01"), "0000000000-24-000001"), neugefasst = false,
     )
 
     private val umr = SeitenWaehrung("USD", emptyMap())
 
     @Test
-    fun markeZu() {
-        aufnehmen("Abweichung0712Zu", Varianten.seiten, bildFuer = { it in Varianten.seitenMitBild }, stabil = true) { v ->
+    fun checkMarkerClosed() {
+        capture("Abweichung0712Zu", Varianten.seiten, bildFuer = { it in Varianten.seitenMitBild }, stabil = true) { v ->
             Column {
                 SectionHeader(S.income)
                 GrowthRow(
-                    S.revenue, 428_000_000_000.0, 0.031 * 100, "USD", umr, S.kennzahlErklaerung(S.revenue) ?: S.finErklaerung(S.revenue),
+                    S.revenue, 428_000_000_000.0, 0.031 * 100, "USD", umr, S.metricExplanation(S.revenue) ?: S.finExplanation(S.revenue),
                     400_000_000_000.0, abweichung = abweichung, cik = "1",
                 )
-                GrowthRow(S.grossProfit, 180_000_000_000.0, 5.0, "USD", umr, S.kennzahlErklaerung(S.grossProfit) ?: S.finErklaerung(S.grossProfit), 171_000_000_000.0)
+                GrowthRow(S.grossProfit, 180_000_000_000.0, 5.0, "USD", umr, S.metricExplanation(S.grossProfit) ?: S.finExplanation(S.grossProfit), 171_000_000_000.0)
             }
         }
     }
 
     @Test
-    fun markeAuf() {
+    fun checkMarkerOpen() {
         val erwartet = ArrayList<String>()
-        aufnehmen(
+        capture(
             "Abweichung0712Auf", Varianten.seiten, bildFuer = { it in Varianten.seitenMitBild }, stabil = true,
             nachher = { v ->
                 compose.onAllNodesWithText(S.revenue)[0].performClick()
@@ -61,10 +61,10 @@ class Abweichung0712BildTest : BildTestBasis() {
             Column {
                 SectionHeader(S.income)
                 GrowthRow(
-                    S.revenue, 428_000_000_000.0, 0.031 * 100, "USD", umr, S.kennzahlErklaerung(S.revenue) ?: S.finErklaerung(S.revenue),
+                    S.revenue, 428_000_000_000.0, 0.031 * 100, "USD", umr, S.metricExplanation(S.revenue) ?: S.finExplanation(S.revenue),
                     400_000_000_000.0, abweichung = abweichung, cik = "1",
                 )
-                GrowthRow(S.grossProfit, 180_000_000_000.0, 5.0, "USD", umr, S.kennzahlErklaerung(S.grossProfit) ?: S.finErklaerung(S.grossProfit), 171_000_000_000.0)
+                GrowthRow(S.grossProfit, 180_000_000_000.0, 5.0, "USD", umr, S.metricExplanation(S.grossProfit) ?: S.finExplanation(S.grossProfit), 171_000_000_000.0)
             }
         }
         org.junit.Assert.assertTrue(erwartet.joinToString(), erwartet.isEmpty())

@@ -70,24 +70,24 @@ class Instant private constructor(private val sek: Long, private val ns: Int) : 
         val MIN: Instant = Instant(MIN_SEKUNDE, 0)
         val MAX: Instant = Instant(MAX_SEKUNDE, 999_999_999)
 
-        private fun erzeuge(sekunden: Long, nanos: Int): Instant {
+        private fun createInstant(sekunden: Long, nanos: Int): Instant {
             if (sekunden == 0L && nanos == 0) return EPOCH
             if (sekunden < MIN_SEKUNDE || sekunden > MAX_SEKUNDE) throw DateTimeException("Instant exceeds minimum or maximum instant")
             return Instant(sekunden, nanos)
         }
 
-        fun ofEpochSecond(epochSecond: Long): Instant = erzeuge(epochSecond, 0)
+        fun ofEpochSecond(epochSecond: Long): Instant = createInstant(epochSecond, 0)
 
         fun ofEpochSecond(epochSecond: Long, nanoAdjustment: Long): Instant {
             val s = addExact(epochSecond, floorDiv(nanoAdjustment, NANOS_JE_SEKUNDE))
-            return erzeuge(s, floorMod(nanoAdjustment, NANOS_JE_SEKUNDE).toInt())
+            return createInstant(s, floorMod(nanoAdjustment, NANOS_JE_SEKUNDE).toInt())
         }
 
         fun ofEpochMilli(epochMilli: Long): Instant =
-            erzeuge(floorDiv(epochMilli, 1000L), (floorMod(epochMilli, 1000L) * 1_000_000L).toInt())
+            createInstant(floorDiv(epochMilli, 1000L), (floorMod(epochMilli, 1000L) * 1_000_000L).toInt())
 
         /** Now, from Date.now() (milliseconds). */
-        fun now(): Instant = ofEpochMilli(jsJetztMs().toLong())
+        fun now(): Instant = ofEpochMilli(jsNowMillis().toLong())
 
         fun from(temporal: TemporalAccessor): Instant = when (temporal) {
             is Instant -> temporal
@@ -99,6 +99,6 @@ class Instant private constructor(private val sek: Long, private val ns: Int) : 
         }
 
         /** ISO-8601 like DateTimeFormatter.ISO_INSTANT: 2026-10-15T12:00:00Z, also with fractions or offset (+02:00). */
-        fun parse(text: CharSequence?): Instant = DateTimeFormatter.ISO_INSTANT.parseZu(text, "Instant") { from(it) }
+        fun parse(text: CharSequence?): Instant = DateTimeFormatter.ISO_INSTANT.parseAs(text, "Instant") { from(it) }
     }
 }

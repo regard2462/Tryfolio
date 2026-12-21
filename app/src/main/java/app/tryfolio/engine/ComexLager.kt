@@ -30,7 +30,7 @@ object ComexLager {
 
     // ------------------------------------------------------------ Reading the table
 
-    private fun metallSchluessel(name: String): String? {
+    private fun metalKey(name: String): String? {
         val n = name.trim().uppercase()
         return when {
             n.startsWith("GOLD") -> "GOLD"
@@ -45,7 +45,7 @@ object ComexLager {
         }
     }
 
-    private fun einheitSchluessel(text: String): String? {
+    private fun unitKey(text: String): String? {
         val t = text.trim().lowercase()
         return when {
             t.startsWith("troy") -> OZ
@@ -55,7 +55,7 @@ object ComexLager {
         }
     }
 
-    private fun standardEinheit(metall: String) = when (metall) {
+    private fun standardUnit(metall: String) = when (metall) {
         "GOLD", "SILBER", "PLATIN", "PALLADIUM" -> OZ
         "KUPFER" -> SHT
         else -> MT
@@ -64,7 +64,7 @@ object ComexLager {
     private const val BERICHTSTAG = "report date:"
 
     // Date after "Report Date:" in MM/DD/YYYY format as day since 1970-01-01
-    private fun berichtstag(zelle: String): Long? {
+    private fun reportDay(zelle: String): Long? {
         val i = zelle.lowercase().indexOf(BERICHTSTAG)
         if (i < 0) return null
         val f = zelle.substring(i + BERICHTSTAG.length).trim().split("/")
@@ -76,25 +76,25 @@ object ComexLager {
     }
 
     private fun text(z: List<List<Any?>>, r: Int, c: Int): String? = (z.getOrNull(r)?.getOrNull(c) as? String)?.trim()?.takeIf { it.isNotEmpty() }
-    private fun zahl(z: List<List<Any?>>, r: Int, c: Int): Double? = (z.getOrNull(r)?.getOrNull(c) as? Double)?.takeIf { it.isFinite() }
+    private fun numberFrom(z: List<List<Any?>>, r: Int, c: Int): Double? = (z.getOrNull(r)?.getOrNull(c) as? Double)?.takeIf { it.isFinite() }
 
-    private fun klein(s: String): String = s.trim().lowercase().split(" ").filter { it.isNotEmpty() }.joinToString(" ")
+    private fun smallForm(s: String): String = s.trim().lowercase().split(" ").filter { it.isNotEmpty() }.joinToString(" ")
 
     // Metal sections of the table. A section begins in the row with "Report Date:" (metal name on the left), then
     // unit, header row (DEPOSITORY or DELIVERY POINT) and total rows. The columns are found via the
     // header row. Unknown metals and incomplete sections are skipped.
-    fun abschnitte(z: List<List<Any?>>): List<Eintrag> {
+    fun comexSections(z: List<List<Any?>>): List<Eintrag> {
         val starts = ArrayList<Pair<Int, Long>>()
         for (r in z.indices) {
-            val tag = z[r].firstNotNullOfOrNull { (it as? String)?.let { s -> berichtstag(s) } } ?: continue
+            val tag = z[r].firstNotNullOfOrNull { (it as? String)?.let { s -> reportDay(s) } } ?: continue
             starts += r to tag
         }
         val liste = ArrayList<Eintrag>()
         for ((k, st) in starts.withIndex()) {
             val von = st.first
             val bis = if (k + 1 < starts.size) starts[k + 1].first else z.size
-            val metall = z[von].indices.firstNotNullOfOrNull { c -> text(z, von, c)?.takeIf { berichtstag(it) == null } }?.let { metallSchluessel(it) } ?: continue
-            val einheit = (von + 1..minOf(von + 4, bis - 1)).firstNotNullOfOrNull { r -> text(z, r, 0)?.let { einheitSchluessel(it) } } ?: standardEinheit(metall)
+            val metall = z[von].indices.firstNotNullOfOrNull { c -> text(z, von, c)?.takeIf { reportDay(it) == null } }?.let { metalKey(it) } ?: continue
+            val einheit = (von + 1..minOf(von + 4, bis - 1)).firstNotNullOfOrNull { r -> text(z, r, 0)?.let { unitKey(it) } } ?: standardUnit(metall)
             val kopf = (von + 1 until bis).firstOrNull { r -> text(z, r, 0)?.uppercase().let { it == "DEPOSITORY" || it == "DELIVERY POINT" } } ?: continue
             val heute = z[kopf].indices.firstOrNull { c -> text(z, kopf, c)?.uppercase() == "TOTAL TODAY" } ?: continue
             val netto = z[kopf].indices.firstOrNull { c -> text(z, kopf, c)?.uppercase() == "NET CHANGE" }
@@ -104,8 +104,8 @@ object ComexLager {
             var gesamt: Double? = null
             var gesamtZeile = -1
             for (r in kopf + 1 until bis) {
-                val name = text(z, r, 0)?.let { klein(it) } ?: continue
-                val wert = zahl(z, r, heute) ?: continue
+                val name = text(z, r, 0)?.let { smallForm(it) } ?: continue
+                val wert = numberFrom(z, r, heute) ?: continue
                 when {
                     name.startsWith("total registered") -> if (registered == null) registered = wert
                     name.startsWith("total pledged") -> if (pledged == null) pledged = wert
@@ -117,25 +117,25 @@ object ComexLager {
             val eli = eligible
             val summe = gesamt ?: if (reg != null && eli != null) reg + eli else null
             if (summe == null || summe < 0) continue
-            val aenderung = if (gesamtZeile >= 0 && netto != null) zahl(z, gesamtZeile, netto) else null
+            val aenderung = if (gesamtZeile >= 0 && netto != null) numberFrom(z, gesamtZeile, netto) else null
             liste += Eintrag(metall, einheit, st.second, registered, eligible, pledged, summe, aenderung)
         }
         return liste.distinctBy { it.metall }
     }
 
     // Entries of an .xls file; empty if it is not a COMEX file.
-    fun lesen(xls: ByteArray): List<Eintrag> = abschnitte(XlsTabelle.lesen(xls))
+    fun readFrom(xls: ByteArray): List<Eintrag> = comexSections(XlsTabelle.readFrom(xls))
 
     // ------------------------------------------------------------ Stored form
 
     // One line per report day: Tag;Registered;Eligible;Pledged;Gesamt;Aenderung;Einheit, missing values empty.
-    private fun feld(v: Double?) = v?.toString().orEmpty()
+    private fun fieldOf(v: Double?) = v?.toString().orEmpty()
 
-    fun zeile(e: Eintrag): String = listOf(e.tag.toString(), feld(e.registered), feld(e.eligible), feld(e.pledged), e.gesamt.toString(), feld(e.aenderung), e.einheit).joinToString(";")
+    fun zeile(e: Eintrag): String = listOf(e.tag.toString(), fieldOf(e.registered), fieldOf(e.eligible), fieldOf(e.pledged), e.gesamt.toString(), fieldOf(e.aenderung), e.einheit).joinToString(";")
 
-    fun speichern(eintraege: List<Eintrag>): String = eintraege.joinToString(10.toChar().toString()) { zeile(it) }
+    fun persist(eintraege: List<Eintrag>): String = eintraege.joinToString(10.toChar().toString()) { zeile(it) }
 
-    fun laden(metall: String, text: String): List<Eintrag> = text.lineSequence().mapNotNull { l ->
+    fun loadFrom(metall: String, text: String): List<Eintrag> = text.lineSequence().mapNotNull { l ->
         val f = l.split(";")
         if (f.size < 7) return@mapNotNull null
         val tag = f[0].trim().toLongOrNull() ?: return@mapNotNull null
@@ -144,7 +144,7 @@ object ComexLager {
     }.toList()
 
     // Existing days with a new entry: the same day is overwritten, the last TAGE_MAX remain.
-    fun zusammenfuehren(bestehend: List<Eintrag>, neu: Eintrag): List<Eintrag> =
+    fun mergeEntries(bestehend: List<Eintrag>, neu: Eintrag): List<Eintrag> =
         (bestehend.filter { it.tag != neu.tag } + neu).sortedBy { it.tag }.takeLast(TAGE_MAX)
 
     // ------------------------------------------------------------ Evaluation
@@ -155,9 +155,9 @@ object ComexLager {
 
     class Stand(val tag: Long, val metalle: List<Metall>)
 
-    fun rang(schluessel: String): Int = REIHENFOLGE.indexOf(schluessel).let { if (it < 0) REIHENFOLGE.size else it }
+    fun rankOf(schluessel: String): Int = REIHENFOLGE.indexOf(schluessel).let { if (it < 0) REIHENFOLGE.size else it }
 
-    fun auswerten(tage: Map<String, List<Eintrag>>): Stand? {
+    fun evaluate(tage: Map<String, List<Eintrag>>): Stand? {
         val liste = ArrayList<Metall>()
         for ((k, e) in tage) {
             val t = e.sortedBy { it.tag }.distinctBy { it.tag }
@@ -167,7 +167,7 @@ object ComexLager {
             liste += Metall(k, letzter, aenderung, t.map { it.tag to it.gesamt })
         }
         if (liste.isEmpty()) return null
-        val sortiert = liste.sortedWith(compareBy({ rang(it.schluessel) }, { it.schluessel }))
+        val sortiert = liste.sortedWith(compareBy({ rankOf(it.schluessel) }, { it.schluessel }))
         return Stand(sortiert.maxOf { it.letzter.tag }, sortiert)
     }
 }

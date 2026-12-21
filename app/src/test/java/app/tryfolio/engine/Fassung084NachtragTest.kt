@@ -16,39 +16,39 @@ import org.junit.Test
 class Fassung084NachtragTest {
 
     @After
-    fun zurueck() { I18n.lang = Lang.DE }
+    fun navigateBack() { I18n.lang = Lang.DE }
 
     @Test
-    fun auktionenDeutschBenannt() {
-        assertEquals("T-Note 3 Jahre", UsLiquiditaetTexte.auktionName("3-Year", "Note", true))
-        assertEquals("T-Bond 29 Jahre 10 Monate", UsLiquiditaetTexte.auktionName("29-Year 10-Month", "Bond", true))
-        assertEquals("TIPS-Note 9 Jahre 10 Monate", UsLiquiditaetTexte.auktionName("9-Year 10-Month TIPS", "Note", true))
-        assertEquals("T-Bill 1 Woche", UsLiquiditaetTexte.auktionName("1-Week", "Bill", true))
-        assertEquals("T-Bill 13 Wochen", UsLiquiditaetTexte.auktionName("13-Week", "Bill", true))
-        assertEquals("Cash Management Bill 42 Tage", UsLiquiditaetTexte.auktionName("42-Day", "CMB", true))
+    fun auctionsNamedInGerman() {
+        assertEquals("T-Note 3 Jahre", UsLiquiditaetTexte.auctionName("3-Year", "Note", true))
+        assertEquals("T-Bond 29 Jahre 10 Monate", UsLiquiditaetTexte.auctionName("29-Year 10-Month", "Bond", true))
+        assertEquals("TIPS-Note 9 Jahre 10 Monate", UsLiquiditaetTexte.auctionName("9-Year 10-Month TIPS", "Note", true))
+        assertEquals("T-Bill 1 Woche", UsLiquiditaetTexte.auctionName("1-Week", "Bill", true))
+        assertEquals("T-Bill 13 Wochen", UsLiquiditaetTexte.auctionName("13-Week", "Bill", true))
+        assertEquals("Cash Management Bill 42 Tage", UsLiquiditaetTexte.auctionName("42-Day", "CMB", true))
         // English keeps the Treasury's spelling, unknown stays unchanged
-        assertEquals("9-Year 10-Month TIPS Note", UsLiquiditaetTexte.auktionName("9-Year 10-Month TIPS", "Note", false))
-        assertEquals("Sonderform Note", UsLiquiditaetTexte.auktionName("Sonderform", "Note", true))
+        assertEquals("9-Year 10-Month TIPS Note", UsLiquiditaetTexte.auctionName("9-Year 10-Month TIPS", "Note", false))
+        assertEquals("Sonderform Note", UsLiquiditaetTexte.auctionName("Sonderform", "Note", true))
     }
 
     @Test
-    fun glaeubigerInDerSpracheDerApp() {
-        assertEquals("Großbritannien", UsLiquiditaetTexte.glaeubigerLand("United Kingdom", true))
-        assertEquals("China (Festland)", UsLiquiditaetTexte.glaeubigerLand("China, Mainland", true))
-        assertEquals("Belgien", UsLiquiditaetTexte.glaeubigerLand("Belgium", true))
-        assertEquals("Kaimaninseln", UsLiquiditaetTexte.glaeubigerLand("Cayman Islands", true))
-        assertEquals("Japan", UsLiquiditaetTexte.glaeubigerLand("Japan", true))
-        assertEquals("Schweiz", UsLiquiditaetTexte.glaeubigerLand("Switzerland", true))
-        assertEquals("Luxemburg", UsLiquiditaetTexte.glaeubigerLand("Luxembourg", true))
-        assertEquals("Südkorea", UsLiquiditaetTexte.glaeubigerLand("Korea, South", true))
-        assertEquals("China (mainland)", UsLiquiditaetTexte.glaeubigerLand("China, Mainland", false))
-        assertEquals("Belgium", UsLiquiditaetTexte.glaeubigerLand("Belgium", false))
+    fun creditorsInAppLanguage() {
+        assertEquals("Großbritannien", UsLiquiditaetTexte.creditorCountry("United Kingdom", true))
+        assertEquals("China (Festland)", UsLiquiditaetTexte.creditorCountry("China, Mainland", true))
+        assertEquals("Belgien", UsLiquiditaetTexte.creditorCountry("Belgium", true))
+        assertEquals("Kaimaninseln", UsLiquiditaetTexte.creditorCountry("Cayman Islands", true))
+        assertEquals("Japan", UsLiquiditaetTexte.creditorCountry("Japan", true))
+        assertEquals("Schweiz", UsLiquiditaetTexte.creditorCountry("Switzerland", true))
+        assertEquals("Luxemburg", UsLiquiditaetTexte.creditorCountry("Luxembourg", true))
+        assertEquals("Südkorea", UsLiquiditaetTexte.creditorCountry("Korea, South", true))
+        assertEquals("China (mainland)", UsLiquiditaetTexte.creditorCountry("China, Mainland", false))
+        assertEquals("Belgium", UsLiquiditaetTexte.creditorCountry("Belgium", false))
         // summary rows of the source remain
-        assertEquals("All Other", UsLiquiditaetTexte.glaeubigerLand("All Other", true))
+        assertEquals("All Other", UsLiquiditaetTexte.creditorCountry("All Other", true))
     }
 
     @Test
-    fun prozentMitEchtemMinus() {
+    fun percentWithRealMinus() {
         I18n.lang = Lang.DE
         assertEquals("−0,13 %", Fmt.pct(-0.13, 2))
         assertEquals("0,57 %", Fmt.pct(0.57, 2))
@@ -60,7 +60,7 @@ class Fassung084NachtragTest {
     }
 
     @Test
-    fun auktionenAusTreasuryDirect() {
+    fun auctionsFromTreasuryDirect() {
         val json = """
             [
               {"securityType":"Note","securityTerm":"7-Year","issueDate":"2026-11-30T00:00:00","bidToCoverRatio":"2.43","highYield":"4.708","inflationProtected":"No","type":"Note","offeringAmount":"44000000000"},
@@ -71,29 +71,29 @@ class Fassung084NachtragTest {
               {"securityType":"Bond","securityTerm":"30-Year","issueDate":"2026-11-16T00:00:00","bidToCoverRatio":"2.36","highYield":"5.441","inflationProtected":"No","type":"Bond"}
             ]
         """.trimIndent()
-        val a = app.tryfolio.market.UsLiquiditaetApi.auktionenLesen(json)
+        val a = app.tryfolio.market.UsLiquiditaetApi.parseAuctions(json)
         // only completed notes and bonds with yield, newest first; floaters without yield and bills are dropped
         assertEquals(listOf("7-Year", "9-Year 8-Month TIPS", "30-Year"), a.map { it.laufzeit })
         assertEquals("2026-11-30", a[0].ausgabeDatum)
         assertEquals(4.708, a[0].renditeProzent, 1e-9)
         assertEquals(44.0, a[0].volumenMrd!!, 1e-9)
-        assertEquals("TIPS-Note 9 Jahre 8 Monate", UsLiquiditaetTexte.auktionName(a[1].laufzeit, a[1].typ, true))
+        assertEquals("TIPS-Note 9 Jahre 8 Monate", UsLiquiditaetTexte.auctionName(a[1].laufzeit, a[1].typ, true))
     }
 
     @Test
-    fun snbVergleichNimmtDenNaechstenTag() {
+    fun snbComparisonTakesNextDay() {
         val zeilen = listOf("2025-10-30", "2025-11-04", "2026-09-30", "2026-10-05", "2026-10-30").flatMap { d ->
             listOf("\"$d\";\"CHF\";\"1J\";\"0.1\"", "\"$d\";\"CHF\";\"10J\";\"0.5\"")
         }
         val csv = "\"CubeId\";\"rendeiduebd\"\n\n\"Date\";\"D0\";\"D1\";\"Value\"\n" + zeilen.joinToString("\n")
-        val v = app.tryfolio.market.SnbZinskurveApi.vergleichLesen(csv)!!
+        val v = app.tryfolio.market.SnbZinskurveApi.parseSnbComparison(csv)!!
         assertEquals(java.time.LocalDate.of(2026, 10, 30).toEpochDay(), v.heute.tag)
         assertEquals(java.time.LocalDate.of(2026, 9, 30).toEpochDay(), v.monat!!.tag)
         assertEquals(java.time.LocalDate.of(2025, 10, 30).toEpochDay(), v.jahr!!.tag)
     }
 
     @Test
-    fun katalogwerteEnglischBenannt() {
+    fun catalogEntriesNamedInEnglish() {
         Symbols.register(
             listOf(Instrument("ZZTEST=F", "Erdgas Testwert", AssetType.COMMODITY, "USD")),
             mapOf("ZZTEST=F" to "Natural Gas Test"),
@@ -102,22 +102,22 @@ class Fassung084NachtragTest {
         assertEquals("Erdgas Testwert", Symbols.find("ZZTEST=F")!!.name)
         I18n.lang = Lang.EN
         assertEquals("Natural Gas Test", Symbols.find("ZZTEST=F")!!.name)
-        assertEquals("Natural Gas Test", Symbols.alle().first { it.symbol == "ZZTEST=F" }.name)
+        assertEquals("Natural Gas Test", Symbols.allOf().first { it.symbol == "ZZTEST=F" }.name)
         assertEquals(AssetType.COMMODITY, Symbols.find("ZZTEST=F")!!.type)
     }
 
     // double-encoded entities in the feed (Nasdaq) appear as characters, simple ones as before
     @Test
-    fun doppeltKodierteEntitaeten() {
-        assertEquals("Apple Is Beating the \"Magnificent Seven\"", app.tryfolio.market.Rss.klartext("Apple Is Beating the &amp;quot;Magnificent Seven&amp;quot;"))
-        assertEquals("AT&T \"Q3\"", app.tryfolio.market.Rss.klartext("AT&amp;T &quot;Q3&quot;"))
-        assertEquals("fett", app.tryfolio.market.Rss.klartext("&lt;b&gt;fett&lt;/b&gt;"))
+    fun doublyEncodedEntities() {
+        assertEquals("Apple Is Beating the \"Magnificent Seven\"", app.tryfolio.market.Rss.toPlainText("Apple Is Beating the &amp;quot;Magnificent Seven&amp;quot;"))
+        assertEquals("AT&T \"Q3\"", app.tryfolio.market.Rss.toPlainText("AT&amp;T &quot;Q3&quot;"))
+        assertEquals("fett", app.tryfolio.market.Rss.toPlainText("&lt;b&gt;fett&lt;/b&gt;"))
     }
 
     // Form 4 and the SEC search name persons "Nachname Vorname": displayed is "Vorname Nachname", companies stay
     @Test
-    fun secNamenInAnzeigeform() {
-        val n = app.tryfolio.market.SecInsider::anzeigeName
+    fun secNamesInDisplayForm() {
+        val n = app.tryfolio.market.SecInsider::displayNameOf
         assertEquals("Elon Musk", n("Musk Elon"))
         assertEquals("Elon R Musk", n("MUSK ELON R"))
         assertEquals("Paul Wesley Weibel III", n("Weibel Paul Wesley III"))
@@ -129,9 +129,9 @@ class Fassung084NachtragTest {
             app.tryfolio.market.SecInsider.Geschaeft(a = "1", k = "TSLA", e = "Tesla", p = "Musk Elon", kauf = true, d = "2025-09-12"),
         ))
         val ohneKennzeichen = kotlinx.serialization.json.Json.encodeToString(app.tryfolio.market.SecInsider.Datei.serializer(), alt)
-        val gelesen = app.tryfolio.market.SecInsider.lesen(ohneKennzeichen)!!
+        val gelesen = app.tryfolio.market.SecInsider.readFrom(ohneKennzeichen)!!
         assertEquals("Elon Musk", gelesen.geschaefte.single().p)
-        val wieder = app.tryfolio.market.SecInsider.lesen(app.tryfolio.market.SecInsider.schreiben(gelesen))!!
+        val wieder = app.tryfolio.market.SecInsider.readFrom(app.tryfolio.market.SecInsider.writeOut(gelesen))!!
         assertEquals("Elon Musk", wieder.geschaefte.single().p)
     }
 }

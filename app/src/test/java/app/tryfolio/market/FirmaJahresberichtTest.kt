@@ -8,9 +8,9 @@ import org.junit.Test
 
 // Reading an annual report as a stream and evaluating it: self-worded, heavily shortened HTML of an invented company.
 class FirmaJahresberichtTest {
-    private fun lesen(html: String) = Jahresbericht.klartext(ByteArrayInputStream(html.toByteArray(Charsets.UTF_8)))
+    private fun readFrom(html: String) = Jahresbericht.toPlainText(ByteArrayInputStream(html.toByteArray(Charsets.UTF_8)))
 
-    private fun bericht(
+    private fun reportOf(
         cams: String = """<div>Critical Audit Matters</div>
 <div>The critical audit matters communicated below are matters arising from the current period audit that were communicated to the audit committee. The communication of critical audit matters does not alter in any way our opinion.</div>
 <div>Revenue Recognition</div>
@@ -52,16 +52,16 @@ $cams
 <div>Item 15. Exhibits</div>
 </body></html>"""
 
-    @Test fun klartextOhneVerstecktesUndMitEntitaeten() {
-        val t = lesen(bericht())
+    @Test fun plainTextWithoutHiddenWithEntities() {
+        val t = readFrom(reportOf())
         assertFalse(t.contains("HIDDENTEXT"))
         assertFalse(t.contains("<div"))
         assertTrue(t.contains("Company's auditor since 2004"))
         assertTrue(t.contains("Note 9 - Commitments and Contingencies"))
     }
 
-    @Test fun pruefer() {
-        val b = Jahresbericht.auswerten(lesen(bericht()), 2026)
+    @Test fun parseAuditorChange() {
+        val b = Jahresbericht.evaluate(readFrom(reportOf()), 2026)
         assertEquals("Muster & Partner LLP", b.pruefer)
         assertEquals("9999", b.pruefernr)
         assertEquals("Springfield, Ohio", b.ort)
@@ -71,30 +71,30 @@ $cams
     }
 
     @Test fun criticalAuditMatters() {
-        val b = Jahresbericht.auswerten(lesen(bericht()), 2026)
+        val b = Jahresbericht.evaluate(readFrom(reportOf()), 2026)
         assertEquals(listOf("Revenue Recognition", "Inventory Valuation of Spare Parts"), b.cams)
-        val keine = bericht(cams = "<div>Critical Audit Matters</div><div>We determined that there are no critical audit matters.</div>")
-        assertTrue(Jahresbericht.auswerten(lesen(keine), 2026).cams.isEmpty())
+        val keine = reportOf(cams = "<div>Critical Audit Matters</div><div>We determined that there are no critical audit matters.</div>")
+        assertTrue(Jahresbericht.evaluate(readFrom(keine), 2026).cams.isEmpty())
     }
 
-    @Test fun zweifelAnDerFortfuehrung() {
-        val ja = bericht(zweifel = "The Company has suffered recurring losses that raise substantial doubt about its ability to continue as a going concern.")
-        assertTrue(Jahresbericht.auswerten(lesen(ja), 2026).zweifel)
-        val nein = bericht(zweifel = "Management concluded there is no substantial doubt about the ability to continue as a going concern.")
-        assertFalse(Jahresbericht.auswerten(lesen(nein), 2026).zweifel)
+    @Test fun goingConcernDoubt() {
+        val ja = reportOf(zweifel = "The Company has suffered recurring losses that raise substantial doubt about its ability to continue as a going concern.")
+        assertTrue(Jahresbericht.evaluate(readFrom(ja), 2026).zweifel)
+        val nein = reportOf(zweifel = "Management concluded there is no substantial doubt about the ability to continue as a going concern.")
+        assertFalse(Jahresbericht.evaluate(readFrom(nein), 2026).zweifel)
     }
 
-    @Test fun wesentlicheSchwaeche() {
-        val ja = bericht(kontrollen = "Management identified a material weakness in internal control over financial reporting related to revenue.")
-        assertTrue(Jahresbericht.auswerten(lesen(ja), 2026).schwaeche)
-        val nicht = bericht(kontrollen = "Internal control over financial reporting was not effective as of year end.")
-        assertTrue(Jahresbericht.auswerten(lesen(nicht), 2026).schwaeche)
-        val behoben = bericht(kontrollen = "The material weakness identified last year was remediated during the year and controls were effective.")
-        assertFalse(Jahresbericht.auswerten(lesen(behoben), 2026).schwaeche)
+    @Test fun materialWeakness() {
+        val ja = reportOf(kontrollen = "Management identified a material weakness in internal control over financial reporting related to revenue.")
+        assertTrue(Jahresbericht.evaluate(readFrom(ja), 2026).schwaeche)
+        val nicht = reportOf(kontrollen = "Internal control over financial reporting was not effective as of year end.")
+        assertTrue(Jahresbericht.evaluate(readFrom(nicht), 2026).schwaeche)
+        val behoben = reportOf(kontrollen = "The material weakness identified last year was remediated during the year and controls were effective.")
+        assertFalse(Jahresbericht.evaluate(readFrom(behoben), 2026).schwaeche)
     }
 
-    @Test fun verfahrenAusDemAnhang() {
-        val v = Jahresbericht.auswerten(lesen(bericht()), 2026).verfahren
+    @Test fun proceedingsFromNotes() {
+        val v = Jahresbericht.evaluate(readFrom(reportOf()), 2026).verfahren
         assertEquals(listOf("Patent Dispute with Beta Corp", "Environmental Remediation Inquiry"), v.map { it.titel })
         assertEquals(2019, v[0].jahr)
         assertEquals("U.S. District Court, District of Texas", v[0].stelle.replace("Eastern ", ""))
@@ -102,15 +102,15 @@ $cams
         assertEquals("Environmental Protection Agency", v[1].stelle)
     }
 
-    @Test fun zuGrossWirdGemeldet() {
+    @Test fun tooLargeIsReported() {
         try {
-            Jahresbericht.klartext(ByteArrayInputStream("<div>x</div>".repeat(100).toByteArray()), 50)
+            Jahresbericht.toPlainText(ByteArrayInputStream("<div>x</div>".repeat(100).toByteArray()), 50)
             assertTrue("erwartet: ZuGross", false)
         } catch (_: Jahresbericht.ZuGross) {
         }
     }
 
-    @Test fun utf8UeberChunkGrenze() {
+    @Test fun utf8AcrossChunkBoundary() {
         val u = Utf8Strom(ByteArrayInputStream("aä€z".toByteArray(Charsets.UTF_8)))
         assertEquals(listOf('a'.code, 0xE4, 0x20AC, 'z'.code, -1), List(5) { u.lies() })
     }

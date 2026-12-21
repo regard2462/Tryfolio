@@ -57,13 +57,13 @@ class FlexLauf(private val state: AppState, private val scope: CoroutineScope) {
     private var gelesen: Pair<FlexBericht.Bericht, Map<String, String>>? = null
 
     // still: reconciliation at startup; shows something only if the report differs from the portfolio.
-    fun starten(still: Boolean = false) {
+    fun startUp(still: Boolean = false) {
         if (job?.isActive == true) return
         job = scope.launch {
             val s = state.settings.flow.first()
             if (s.flexToken.isBlank() || s.flexAbfrage.isBlank()) { if (!still) _stand.value = Stand.OhneZugang; return@launch }
             if (!still) _stand.value = Stand.Laedt
-            val ergebnis = runCatching { lesen(s.flexToken, s.flexAbfrage) }.getOrNull()
+            val ergebnis = runCatching { readFrom(s.flexToken, s.flexAbfrage) }.getOrNull()
             ensureActive()
             // Cancelled (closed) or at startup without a result: show nothing
             if (still && ergebnis !is Stand.Vorschau) return@launch
@@ -72,22 +72,22 @@ class FlexLauf(private val state: AppState, private val scope: CoroutineScope) {
         }
     }
 
-    private suspend fun lesen(token: String, abfrage: String): Stand {
-        val xml = when (val e = abruf.bericht(token, abfrage)) {
+    private suspend fun readFrom(token: String, abfrage: String): Stand {
+        val xml = when (val e = abruf.reportOf(token, abfrage)) {
             is FlexAbruf.Ergebnis.Ok -> e.xml
             is FlexAbruf.Ergebnis.Fehler -> return Stand.Meldung(S.flex("f." + e.art.name, listOf(e.code.toString())))
             FlexAbruf.Ergebnis.KeineAntwort -> return Stand.Meldung(S.flex("f.netz"))
             FlexAbruf.Ergebnis.Eingabe -> return Stand.Meldung(S.flex("f.eingabe"))
         }
-        val bericht = withContext(Dispatchers.Default) { FlexBericht.lesen(xml) } ?: return Stand.Meldung(S.flex("f.unlesbar"))
-        val kuerzel = zuordnen(FlexAbgleich.gesucht(bericht))
+        val bericht = withContext(Dispatchers.Default) { FlexBericht.readFrom(xml) } ?: return Stand.Meldung(S.flex("f.unlesbar"))
+        val kuerzel = assignSymbols(FlexAbgleich.wantedInstruments(bericht))
         gelesen = bericht to kuerzel
-        return Stand.Vorschau(withContext(Dispatchers.Default) { FlexAbgleich.plan(bericht, kuerzel, state.account.value, System.currentTimeMillis()) })
+        return Stand.Vorschau(withContext(Dispatchers.Default) { FlexAbgleich.planOf(bericht, kuerzel, state.account.value, System.currentTimeMillis()) })
     }
 
     // Symbol of the app per security: ISIN via the catalog, otherwise via search; crypto as pair against euro. Without ISIN
     // nothing is assigned, because the same exchange symbol means a different security on other venues.
-    private suspend fun zuordnen(gesucht: List<FlexAbgleich.Gesucht>): Map<String, String> {
+    private suspend fun assignSymbols(gesucht: List<FlexAbgleich.Gesucht>): Map<String, String> {
         val katalog = Symbols.all.filter { it.isin.isNotBlank() }.associate { it.isin to it.symbol }
         val gleichzeitig = Semaphore(6)
         return coroutineScope {
@@ -95,10 +95,10 @@ class FlexLauf(private val state: AppState, private val scope: CoroutineScope) {
                 async {
                     gleichzeitig.withPermit {
                         if (g.klasse == "CRYPTO") {
-                            val k = TradeRepublicImport.kryptoKuerzel(g.schluessel)
+                            val k = TradeRepublicImport.cryptoTicker(g.schluessel)
                             "$k-EUR".takeIf { c -> runCatching { state.market.snapshot(listOf(c))[c]?.price ?: 0.0 }.getOrDefault(0.0) > 0 }?.let { k to it }
-                        } else if (BrokerExport.istIsin(g.schluessel)) {
-                            (katalog[g.schluessel] ?: runCatching { state.symbolFuerIsin(g.schluessel) }.getOrNull())?.let { g.schluessel to it }
+                        } else if (BrokerExport.looksLikeIsin(g.schluessel)) {
+                            (katalog[g.schluessel] ?: runCatching { state.lookupSymbolByIsin(g.schluessel) }.getOrNull())?.let { g.schluessel to it }
                         } else null
                     }
                 }
@@ -108,35 +108,35 @@ class FlexLauf(private val state: AppState, private val scope: CoroutineScope) {
 
     // Book the proposal. If the portfolio has changed since the preview such that the proposal turns out differently,
     // the new preview appears instead of a booking.
-    fun uebernehmen() {
+    fun takeOver() {
         val v = _stand.value as? Stand.Vorschau ?: return
         val (bericht, kuerzel) = gelesen ?: return
-        val neu = runCatching { FlexAbgleich.plan(bericht, kuerzel, state.account.value, System.currentTimeMillis()) }.getOrNull()
+        val neu = runCatching { FlexAbgleich.planOf(bericht, kuerzel, state.account.value, System.currentTimeMillis()) }.getOrNull()
         if (neu == null) { _stand.value = Stand.Meldung(S.flex("f.unlesbar")); return }
         if (neu.unterschiede != v.plan.unterschiede || neu.buchungen != v.plan.buchungen || neu.einzahlung != v.plan.einzahlung) {
             _stand.value = Stand.Vorschau(neu, S.flex("depotGeaendert"))
             return
         }
-        if (neu.leer) { schliessen(); return }
-        if (state.abgleichUebernehmen(neu.konto)) state.showToast(S.flex("fertig"))
-        schliessen()
+        if (neu.leer) { closeIt(); return }
+        if (state.applySyncedAccount(neu.konto)) state.showToast(S.flex("fertig"))
+        closeIt()
     }
 
-    fun schliessen() {
+    fun closeIt() {
         job?.cancel()
         gelesen = null
         _stand.value = Stand.Ruht
     }
 
     // At startup, if switched on: at most every six hours and never while the app is locked.
-    suspend fun beimStart() {
+    suspend fun onAppStart() {
         if (!Plattform.kursabruf || state.store.gesperrt.value) return
         val s = state.settings.flow.first()
         if (!s.flexBeimStart || s.flexToken.isBlank() || s.flexAbfrage.isBlank()) return
         val jetzt = System.currentTimeMillis()
         if (jetzt - s.flexZuletzt in 0 until START_ABSTAND_MS) return
         state.settings.update { it.copy(flexZuletzt = jetzt) }
-        starten(still = true)
+        startUp(still = true)
     }
 
     private companion object {

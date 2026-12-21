@@ -19,17 +19,17 @@ object Risikoregeln {
 
     // Reward to risk of a purchase: distance to the target divided by distance to the stop; null if stop or target are missing or
     // lie on the wrong side of the price.
-    fun chanceRisiko(kurs: Double, stopp: Double, ziel: Double): Double? {
+    fun rewardRiskRatio(kurs: Double, stopp: Double, ziel: Double): Double? {
         if (!(kurs > 0) || !(stopp > 0) || !(stopp < kurs) || !(ziel > kurs) || !ziel.isFinite()) return null
         return (ziel - kurs) / (kurs - stopp)
     }
 
     // Share of winners from which gains and losses balance out (without costs): 1 / (1 + ratio).
-    fun trefferquote(verhaeltnis: Double): Double? =
+    fun breakEvenHitRate(verhaeltnis: Double): Double? =
         if (verhaeltnis.isFinite() && verhaeltnis > 0) 1.0 / (1.0 + verhaeltnis) else null
 
     // Target price as a multiple of the risk above the price.
-    fun ziel(kurs: Double, stopp: Double, vielfaches: Double): Double? =
+    fun targetOf(kurs: Double, stopp: Double, vielfaches: Double): Double? =
         if (kurs > 0 && stopp > 0 && stopp < kurs && vielfaches > 0) kurs + (kurs - stopp) * vielfaches else null
 
     // Today from the bookings: realized loss in euros (0 if the day is positive) and new trades.
@@ -38,7 +38,7 @@ object Risikoregeln {
     // New trades are purchases by hand or by order and opened writer positions; savings plans, transferred
     // positions and buybacks of sold options do not count. The loss is the realized result of the day
     // before taxes, as far as it is negative; open positions are not included.
-    fun tagesStand(buchungen: List<Transaction>, jetzt: Long, zone: ZoneId = ZoneId.systemDefault()): Tag {
+    fun todaysTradeStats(buchungen: List<Transaction>, jetzt: Long, zone: ZoneId = ZoneId.systemDefault()): Tag {
         val heute = Instant.ofEpochMilli(jetzt).atZone(zone).toLocalDate()
         val anfang = heute.atStartOfDay(zone).toInstant().toEpochMilli()
         val ende = heute.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
@@ -47,7 +47,7 @@ object Risikoregeln {
         for (t in buchungen) {
             if (t.ts < anfang || t.ts >= ende) continue
             // Result as displayed: in a foreign currency at the rates of the days (VerkaufTagKurs), otherwise booked in euros
-            VerkaufTagKurs.realisiert(t).takeIf { it.isFinite() }?.let { ergebnis += it }
+            VerkaufTagKurs.realizedVolatility(t).takeIf { it.isFinite() }?.let { ergebnis += it }
             val kauf = t.type == TxType.BUY && t.tag != "BUY_CLOSE" && t.via != "PLAN" && !t.via.startsWith("IMPORT")
             if (kauf || t.tag == "SELL_OPEN") geschaefte++
         }
@@ -57,7 +57,7 @@ object Risikoregeln {
     // Warnings for a purchase. depot: securities plus cash balance; stopp and ziel 0 = not set. The loss per
     // trade is shares times distance to the stop, without fees and without price gaps. The daily rules apply to
     // every purchase, the other two only with a stop or with stop and target respectively.
-    fun kaufPruefen(regeln: DepotRegeln, depot: Double, kurs: Double, stueck: Double, stopp: Double, ziel: Double, tag: Tag): List<Befund> {
+    fun checkPurchase(regeln: DepotRegeln, depot: Double, kurs: Double, stueck: Double, stopp: Double, ziel: Double, tag: Tag): List<Befund> {
         if (!regeln.risikoAktiv || !(depot > 0) || !(kurs > 0) || !(stueck > 0)) return emptyList()
         val aus = ArrayList<Befund>()
         val mitStopp = stopp > 0 && stopp < kurs
@@ -73,7 +73,7 @@ object Risikoregeln {
             aus += Befund(Regel.GESCHAEFTE_TAG, (tag.geschaefte + 1).toDouble(), regeln.maxGeschaefteTag.toDouble())
         }
         if (regeln.minChanceRisiko > 0) {
-            val v = chanceRisiko(kurs, stopp, ziel)
+            val v = rewardRiskRatio(kurs, stopp, ziel)
             if (v != null && v < regeln.minChanceRisiko - 1e-9) aus += Befund(Regel.CHANCE_RISIKO, v, regeln.minChanceRisiko)
         }
         return aus
@@ -102,7 +102,7 @@ object Risikoregeln {
     // Share count as the smallest value from three limits: maximum loss divided by risk per share, maximum share of the
     // position in the portfolio (maxAnteil in percent, 0 = none; position: previous value of the position) and cash balance after buffer
     // (puffer in percent of the portfolio, plus the order fee). ganze rounds down to whole shares, otherwise to four decimals.
-    fun groesse(
+    fun sizeFor(
         depot: Double, kurs: Double, risiko: Double, stoppAbstand: Double, maxAnteil: Double, position: Double,
         bargeld: Double, puffer: Double, ganze: Boolean, gebuehr: Double = 1.0,
     ): Groesse? {

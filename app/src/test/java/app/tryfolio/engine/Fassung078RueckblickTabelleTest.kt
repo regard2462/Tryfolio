@@ -5,8 +5,8 @@ import app.tryfolio.i18n.De
 import app.tryfolio.i18n.En
 import app.tryfolio.i18n.LangeSichtTexte
 import app.tryfolio.i18n.TaktikTexte
-import app.tryfolio.ui.istHinweisblock
-import app.tryfolio.ui.ersteZeile
+import app.tryfolio.ui.isNoteBlock
+import app.tryfolio.ui.splitFirstLine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -23,7 +23,7 @@ class Fassung078RueckblickTabelleTest {
     private val ms = 86_400_000L
     private val ohneKosten = StrategieLabor.Kosten(0.0, 0.0)
 
-    private fun werktage(n: Int): List<LocalDate> {
+    private fun workdays(n: Int): List<LocalDate> {
         val aus = ArrayList<LocalDate>()
         var d = LocalDate.of(2018, 1, 1)
         while (aus.size < n) {
@@ -33,8 +33,8 @@ class Fassung078RueckblickTabelleTest {
         return aus
     }
 
-    private fun wachstum(n: Int, jeTag: Double): List<Candle> {
-        val tage = werktage(n)
+    private fun growthOf(n: Int, jeTag: Double): List<Candle> {
+        val tage = workdays(n)
         val schluss = (0 until n).map { 100.0 * (1.0 + jeTag).pow(it) }
         return schluss.mapIndexed { i, c ->
             val o = if (i == 0) c else schluss[i - 1]
@@ -42,15 +42,15 @@ class Fassung078RueckblickTabelleTest {
         }
     }
 
-    private fun steigend(n: Int = 1200) = Rotation.daten(listOf(wachstum(n, 0.001), wachstum(n, 0.0006), wachstum(n, 0.0003)), null)
+    private fun risingCandleSeries(n: Int = 1200) = Rotation.daten(listOf(growthOf(n, 0.001), growthOf(n, 0.0006), growthOf(n, 0.0003)), null)
 
-    @Test fun zeileDesGewaehltenRueckblicksZeigtDieRenditeDerHauptrechnung() {
-        val d = steigend()
+    @Test fun rowOfChosenLookbackShowsMainCalculationReturn() {
+        val d = risingCandleSeries()
         for (m in Rotation.MONATE) {
             val w = Rotation.Wahl(monate = m, halten = 1)
-            val haupt = Rotation.hauptbericht(d, 0, ohneKosten, w)
+            val haupt = Rotation.mainReport(d, 0, ohneKosten, w)
             assertNotNull(haupt)
-            val zeile = Rotation.rueckblicke(d, 0, ohneKosten, w).first { it.first == m }.second
+            val zeile = Rotation.lookbackReports(d, 0, ohneKosten, w).first { it.first == m }.second
             assertEquals(haupt!!.von, zeile.von)
             assertEquals(haupt.gesamt.renditeJahr!!, zeile.gesamt.renditeJahr!!, 0.0)
             assertEquals(haupt.pruef.renditeJahr!!, zeile.pruef.renditeJahr!!, 0.0)
@@ -58,10 +58,10 @@ class Fassung078RueckblickTabelleTest {
         }
     }
 
-    @Test fun kaufenUndHaltenIstBeiSteigendemKursNichtNull() {
-        val d = steigend()
+    @Test fun buyAndHoldIsNonZeroForRisingPrice() {
+        val d = risingCandleSeries()
         val w = Rotation.Wahl(monate = 6, halten = 1)
-        val zeilen = Rotation.rueckblicke(d, 0, ohneKosten, w)
+        val zeilen = Rotation.lookbackReports(d, 0, ohneKosten, w)
         assertTrue(zeilen.isNotEmpty())
         for ((_, b) in zeilen) {
             assertTrue(b.haltenGesamt.renditeJahr!! > 0.05)
@@ -73,25 +73,25 @@ class Fassung078RueckblickTabelleTest {
         assertEquals(1, zeilen.map { it.second.haltenGesamt.endwert }.distinct().size)
     }
 
-    @Test fun hauptrechnungStartetAmGemeinsamenTag() {
-        val d = steigend()
+    @Test fun mainCalculationStartsOnSharedDay() {
+        val d = risingCandleSeries()
         val w = Rotation.Wahl(monate = 3, halten = 1)
-        assertEquals(Rotation.ersterTag(d, w.copy(monate = 12)), Rotation.gemeinsamerStart(d, w))
-        assertEquals(Rotation.gemeinsamerStart(d, w), Rotation.hauptbericht(d, 0, ohneKosten, w)!!.von)
+        assertEquals(Rotation.firstDayOfMonthIndex(d, w.copy(monate = 12)), Rotation.commonStart(d, w))
+        assertEquals(Rotation.commonStart(d, w), Rotation.mainReport(d, 0, ohneKosten, w)!!.von)
     }
 
-    @Test fun jahreStehenNachNachImDativ() {
-        assertEquals("10 Jahren", De.toolYearsDativ(10))
-        assertEquals("1 Jahr", De.toolYearsDativ(1))
-        assertEquals("10 years", En.toolYearsDativ(10))
-        assertEquals("1 year", En.toolYearsDativ(1))
-        assertEquals("Anteil mit realem Verlust nach 10 Jahren", LangeSichtTexte.text(true, "t.verlust", listOf(De.toolYearsDativ(10))))
-        assertEquals("Anteil mit realem Verlust nach 1 Jahr", LangeSichtTexte.text(true, "t.verlust", listOf(De.toolYearsDativ(1))))
-        assertEquals("Share of periods with a real loss after 10 years", LangeSichtTexte.text(false, "t.verlust", listOf(En.toolYearsDativ(10))))
-        assertTrue(LangeSichtTexte.text(true, "rueckgang.erholt", listOf("1990", "1992", "1995", De.toolYearsDativ(5))).endsWith("nach 5 Jahren"))
+    @Test fun yearsUseDativeAfterNach() {
+        assertEquals("10 Jahren", De.toolYearsDative(10))
+        assertEquals("1 Jahr", De.toolYearsDative(1))
+        assertEquals("10 years", En.toolYearsDative(10))
+        assertEquals("1 year", En.toolYearsDative(1))
+        assertEquals("Anteil mit realem Verlust nach 10 Jahren", LangeSichtTexte.text(true, "t.verlust", listOf(De.toolYearsDative(10))))
+        assertEquals("Anteil mit realem Verlust nach 1 Jahr", LangeSichtTexte.text(true, "t.verlust", listOf(De.toolYearsDative(1))))
+        assertEquals("Share of periods with a real loss after 10 years", LangeSichtTexte.text(false, "t.verlust", listOf(En.toolYearsDative(10))))
+        assertTrue(LangeSichtTexte.text(true, "rueckgang.erholt", listOf("1990", "1992", "1995", De.toolYearsDative(5))).endsWith("nach 5 Jahren"))
     }
 
-    @Test fun notizWiederholtDieUnterzeileNicht() {
+    @Test fun noteDoesNotRepeatTheSubtitle() {
         for (deutsch in listOf(true, false)) {
             val kurz = TaktikTexte.text(deutsch, "vt.andere.kurz", emptyList())
             val info = TaktikTexte.text(deutsch, "rot.andere.info", emptyList())
@@ -107,23 +107,23 @@ class Fassung078RueckblickTabelleTest {
         assertFalse(De.slWfText.contains("wandert das Fenster durch die Geschichte"))
     }
 
-    @Test fun hinweisblockZeigtZugeklapptNurDieErsteZeile() {
+    @Test fun noteBlockShowsOnlyFirstLineWhenCollapsed() {
         val text = "Historisch und hypothetisch, nicht tatsächlich erzielt.\n" + "• Am letzten Handelstag jedes Monats zählt die Rendite im Rückblick.\n".repeat(5)
-        assertTrue(istHinweisblock(text))
-        assertEquals("Historisch und hypothetisch, nicht tatsächlich erzielt.", ersteZeile(text).first)
-        assertFalse(istHinweisblock("Ein Satz. Noch ein Satz, ganz ohne Stichpunkte."))
-        assertFalse(istHinweisblock("• Punkt eins\n• Punkt zwei"))
-        assertFalse(istHinweisblock("Kopf\nFließtext ohne Punkt"))
+        assertTrue(isNoteBlock(text))
+        assertEquals("Historisch und hypothetisch, nicht tatsächlich erzielt.", splitFirstLine(text).first)
+        assertFalse(isNoteBlock("Ein Satz. Noch ein Satz, ganz ohne Stichpunkte."))
+        assertFalse(isNoteBlock("• Punkt eins\n• Punkt zwei"))
+        assertFalse(isNoteBlock("Kopf\nFließtext ohne Punkt"))
         // Short hint blocks stay whole (rule: short text is not collapsed)
-        assertEquals("", ersteZeile("Kopf\n• Punkt\n").second)
+        assertEquals("", splitFirstLine("Kopf\n• Punkt\n").second)
         for (deutsch in listOf(true, false)) {
             val m = TaktikTexte.text(deutsch, "rot.methode", listOf("0,10 %"))
-            assertTrue(istHinweisblock(m))
+            assertTrue(isNoteBlock(m))
         }
     }
 
-    @Test fun kopfBreiteBleibtImRahmen() {
+    @Test fun headerWidthStaysInFrame() {
         assertEquals(12f, Vergleich.PUNKT_DP)
-        assertTrue(Vergleich.spaltenBreite(10f) >= Vergleich.MIN_SPALTE_DP)
+        assertTrue(Vergleich.columnWidth(10f) >= Vergleich.MIN_SPALTE_DP)
     }
 }

@@ -43,7 +43,7 @@ object Branchentrends {
 
     // Change in percent over tage: from the last price that is at least that old to the latest. For one
     // day from the second-to-last to the last price. Null if the prices do not reach back that far.
-    fun veraenderung(kurse: List<Candle>, tage: Int): Double? {
+    fun changeBetween(kurse: List<Candle>, tage: Int): Double? {
         val k = kurse.filter { it.close.isFinite() && it.close > 0 }.sortedBy { it.t }
         if (k.size < 2) return null
         val ende = k.last()
@@ -57,11 +57,11 @@ object Branchentrends {
 
     // Reference price of the change relative to the latest price (start price divided by end price). With it the
     // expanded history computes from the same price as the row's percentage. Null like veraenderung.
-    fun bezugsVerhaeltnis(kurse: List<Candle>, tage: Int): Double? = veraenderung(kurse, tage)?.let { 1 / (1 + it / 100) }
+    fun benchmarkRatio(kurse: List<Candle>, tage: Int): Double? = changeBetween(kurse, tage)?.let { 1 / (1 + it / 100) }
 
     // How an amount would have developed in the sector: the price history over tage converted to start, oldest
     // first. Empty if the prices do not reach back that far (see veraenderung).
-    fun depot(kurse: List<Candle>, tage: Int, start: Double = 1000.0): List<Pair<Long, Double>> {
+    fun portfolioOf(kurse: List<Candle>, tage: Int, start: Double = 1000.0): List<Pair<Long, Double>> {
         val k = kurse.filter { it.close.isFinite() && it.close > 0 }.sortedBy { it.t }
         if (k.size < 2) return emptyList()
         val ende = k.last()
@@ -86,11 +86,11 @@ object Branchentrends {
     // improvement and positive strength, and out of the three weakest; below 1.5 percentage points it does not
     // count. vix and zins: change of the VIX (points) and of the yield of ten-year US bonds (percentage points)
     // over one month, null if unknown. Null without enough prices.
-    fun rotation(kurse: Map<String, List<Candle>>, vix: Double? = null, zins: Double? = null): Rotation? {
+    fun computeRotation(kurse: Map<String, List<Candle>>, vix: Double? = null, zins: Double? = null): Rotation? {
         val werte = BRANCHEN.mapNotNull { b ->
             val k = kurse[b.symbol] ?: return@mapNotNull null
-            val m1 = veraenderung(k, 30) ?: return@mapNotNull null
-            val m3 = veraenderung(k, 91) ?: return@mapNotNull null
+            val m1 = changeBetween(k, 30) ?: return@mapNotNull null
+            val m3 = changeBetween(k, 91) ?: return@mapNotNull null
             Triple(b, m1, m3)
         }
         if (werte.size < 6) return null
@@ -106,25 +106,25 @@ object Branchentrends {
         val aus = wechsel.filter { it.second < 0 && it.third <= -1.5 }.sortedBy { it.third }.take(3).map { it.first }
         val staerke = wechsel.associate { it.first.symbol to it.second }
         if (nach.isEmpty() && aus.isEmpty()) return Rotation(emptyList(), emptyList(), Grund.UNKLAR, staerke, s1)
-        return Rotation(nach, aus, grund(nach, aus, vix, zins), staerke, s1)
+        return Rotation(nach, aus, groundFor(nach, aus, vix, zins), staerke, s1)
     }
 
     // Heuristic for the why: where the money mostly flows to and from, plus VIX and interest rates.
-    fun grund(nach: List<Branche>, aus: List<Branche>, vix: Double?, zins: Double?): Grund {
-        fun anteil(l: List<Branche>, vararg arten: Art) = if (l.isEmpty()) 0.0 else l.count { it.art in arten }.toDouble() / l.size
+    fun groundFor(nach: List<Branche>, aus: List<Branche>, vix: Double?, zins: Double?): Grund {
+        fun shareOf(l: List<Branche>, vararg arten: Art) = if (l.isEmpty()) 0.0 else l.count { it.art in arten }.toDouble() / l.size
         val angst = (vix ?: 0.0) >= 2.0
         val zinsHoch = (zins ?: 0.0) >= 0.2
         val zinsRunter = (zins ?: 0.0) <= -0.2
         return when {
             nach.any { it.symbol == "GDX" } && angst -> Grund.ABSICHERUNG
-            anteil(nach, Art.DEFENSIV) >= 0.5 && anteil(aus, Art.WACHSTUM, Art.ZYKLISCH, Art.ROHSTOFF) >= 0.5 -> Grund.SICHERHEIT
-            anteil(nach, Art.DEFENSIV) >= 0.5 && angst -> Grund.SICHERHEIT
-            anteil(nach, Art.ROHSTOFF) >= 0.5 -> if (angst) Grund.ABSICHERUNG else Grund.INFLATION
-            anteil(nach, Art.ZINS) >= 0.5 && !zinsHoch -> Grund.ZINSSENKUNG
-            anteil(nach, Art.ZINS, Art.DEFENSIV) >= 0.5 && zinsRunter -> Grund.ZINSSENKUNG
+            shareOf(nach, Art.DEFENSIV) >= 0.5 && shareOf(aus, Art.WACHSTUM, Art.ZYKLISCH, Art.ROHSTOFF) >= 0.5 -> Grund.SICHERHEIT
+            shareOf(nach, Art.DEFENSIV) >= 0.5 && angst -> Grund.SICHERHEIT
+            shareOf(nach, Art.ROHSTOFF) >= 0.5 -> if (angst) Grund.ABSICHERUNG else Grund.INFLATION
+            shareOf(nach, Art.ZINS) >= 0.5 && !zinsHoch -> Grund.ZINSSENKUNG
+            shareOf(nach, Art.ZINS, Art.DEFENSIV) >= 0.5 && zinsRunter -> Grund.ZINSSENKUNG
             nach.any { it.symbol == "KBE" || it.symbol == "KIE" } && zinsHoch -> Grund.ZINSANSTIEG
-            anteil(nach, Art.WACHSTUM, Art.ZYKLISCH) >= 0.5 && anteil(aus, Art.DEFENSIV, Art.ZINS, Art.ROHSTOFF) >= 0.5 -> Grund.RISIKOFREUDE
-            anteil(nach, Art.WACHSTUM, Art.ZYKLISCH) >= 0.67 && !angst -> Grund.RISIKOFREUDE
+            shareOf(nach, Art.WACHSTUM, Art.ZYKLISCH) >= 0.5 && shareOf(aus, Art.DEFENSIV, Art.ZINS, Art.ROHSTOFF) >= 0.5 -> Grund.RISIKOFREUDE
+            shareOf(nach, Art.WACHSTUM, Art.ZYKLISCH) >= 0.67 && !angst -> Grund.RISIKOFREUDE
             else -> Grund.UNKLAR
         }
     }

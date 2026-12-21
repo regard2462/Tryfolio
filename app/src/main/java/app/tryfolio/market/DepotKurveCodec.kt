@@ -16,7 +16,7 @@ object DepotKurveCodec {
 
     private val json = Json { allowSpecialFloatingPointValues = true; ignoreUnknownKeys = true }
 
-    fun kodieren(serie: Series, schluessel: String, max: Int = MAX_PUNKTE): String {
+    fun encodeText(serie: Series, schluessel: String, max: Int = MAX_PUNKTE): String {
         val k = serie.candles
         val idx = if (k.size <= max || max < 2) k.indices.toList() else List(max) { (it.toLong() * (k.size - 1) / (max - 1)).toInt() }
         val dto = Dto(serie.dayStart, serie.dayEnd, idx.map { k[it].t }, idx.map { k[it].close })
@@ -24,7 +24,7 @@ object DepotKurveCodec {
     }
 
     // null with a different key, unreadable text, lists of unequal length or fewer than two points
-    fun lesen(text: String, schluessel: String): Series? {
+    fun readFrom(text: String, schluessel: String): Series? {
         val i = text.indexOf('~')
         if (i < 0 || text.substring(0, i) != schluessel) return null
         val d = runCatching { json.decodeFromString<Dto>(text.substring(i + 1)) }.getOrNull() ?: return null

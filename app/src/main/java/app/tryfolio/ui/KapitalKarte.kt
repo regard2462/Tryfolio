@@ -35,15 +35,15 @@ import app.tryfolio.i18n.S
 private fun t(key: String, vararg w: String) = Kapital083Texte.t(key, *w)
 
 // Amounts are in the company's reporting currency (mostly US dollar), the page converts to its currency
-private fun dollar(umr: SeitenWaehrung, v: Double, waehrung: String = "USD") = umr.kompakt(v, waehrung)
+private fun dollar(umr: SeitenWaehrung, v: Double, waehrung: String = "USD") = umr.compacted(v, waehrung)
 
 // Yields without a plus, only losses carry the minus sign
-private fun renditeText(v: Double) = if (v < 0) Fmt.signedPct(v, 1) else Fmt.pct(v, 1)
+private fun returnPercentText(v: Double) = if (v < 0) Fmt.signedPct(v, 1) else Fmt.pct(v, 1)
 
-private fun pctGanz(v: Double) = Fmt.signedPct(v, if (kotlin.math.abs(v) >= 10.0) 0 else 1)
+private fun signedWholePct(v: Double) = Fmt.signedPct(v, if (kotlin.math.abs(v) >= 10.0) 0 else 1)
 
 @Composable
-private fun KapitalZeile(
+private fun CapitalRow(
     schluessel: String, label: String, wert: String, hint: String?, erklaerung: String, richtung: Double? = null,
     quelle: (@Composable () -> Unit)? = null,
 ) {
@@ -61,7 +61,7 @@ private fun KapitalZeile(
             Box(Modifier.padding(start = 12.dp)) { ChangeValue(richtung, wert, style = MaterialTheme.typography.bodyMedium, colored = false) }
         }
         if (offen) {
-            StichpunktText(erklaerung, modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = if (quelle == null) 10.dp else 4.dp))
+            BulletText(erklaerung, modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = if (quelle == null) 10.dp else 4.dp))
             quelle?.invoke()
         }
     }
@@ -69,60 +69,60 @@ private fun KapitalZeile(
 
 // Use of capital of the latest fiscal year: sentence (expandable with the history per year), share count, stock compensation, free cash flow
 @Composable
-internal fun KapitalVerwendungAbschnitt(k: Kapitalverwendung.Ergebnis, umr: SeitenWaehrung, boersenwert: Double? = null, dividendenRendite: Double? = null) {
+internal fun CapitalUseSection(k: Kapitalverwendung.Ergebnis, umr: SeitenWaehrung, boersenwert: Double? = null, dividendenRendite: Double? = null) {
     val letzte = k.jahre.lastOrNull() ?: return
     val w = k.waehrung
     // Source and type below the explanation: the input figures of the row with form, period, filing date and link
     fun quelle(vararg rollen: Pair<String, String?>): (@Composable () -> Unit)? {
         val e = rollen.mapNotNull { (r, art) -> letzte.quellen[r]?.let { QuellEintrag(r, art, it) } }
         if (e.isEmpty()) return null
-        return { FaktQuellenBlock(e, k.cik, k.standard, XbrlFassung.Regel.ZULETZT, Modifier.padding(bottom = 6.dp)) }
+        return { FactSourcesBlock(e, k.cik, k.standard, XbrlFassung.Regel.ZULETZT, Modifier.padding(bottom = 6.dp)) }
     }
-    val satz = k.satz?.let { Kapital083Texte.satz((app.tryfolio.i18n.I18n.lang == app.tryfolio.data.Lang.DE), it, ::pctGanz) { v -> dollar(umr, v, w) } }
+    val satz = k.satz?.let { Kapital083Texte.sentenceOrRate((app.tryfolio.i18n.I18n.lang == app.tryfolio.data.Lang.DE), it, ::signedWholePct) { v -> dollar(umr, v, w) } }
     var offen by rememberSaveable("kapital083-verlauf") { mutableStateOf(false) }
     SectionHeader(t("k.titelJahr", letzte.ende.take(4)))
-    if (satz != null) AufklappZeile(satz, "", offen) { offen = !offen }
-    else if (k.jahre.size >= 2) AufklappZeile(t("k.verlauf"), "", offen) { offen = !offen }
+    if (satz != null) ExpandRow(satz, "", offen) { offen = !offen }
+    else if (k.jahre.size >= 2) ExpandRow(t("k.verlauf"), "", offen) { offen = !offen }
     if (offen && k.jahre.size >= 2) {
-        FinTabelle(
+        FinTable(
             kopf = listOf(
                 Kopf(S.finJahr),
                 Kopf(t("k.kopf.aktien"), erklaerung = t("k.verlauf.erkl")),
                 Kopf(t("k.kopf.verg"), erklaerung = t("k.verlauf.erkl")),
                 Kopf(t("k.kopf.fcf"), erklaerung = t("k.verlauf.erkl")),
-            ).filterIndexed { i, _ -> i == 0 || spalteDa(k, i) },
+            ).filterIndexed { i, _ -> i == 0 || hasColumnData(k, i) },
             zeilen = k.jahre.reversed().map { j ->
                 val z = ArrayList<Zelle>()
-                if (spalteDa(k, 1)) z += j.aktienPct?.let { Zelle(Fmt.pct(kotlin.math.abs(it), 1), it) } ?: Zelle("–")
-                if (spalteDa(k, 2)) z += Zelle(j.verguetungAnteil?.let { Fmt.pct(it, 1) } ?: "–")
-                if (spalteDa(k, 3)) z += Zelle(j.fcfNachVerguetung?.let { dollar(umr, it, w) } ?: "–")
+                if (hasColumnData(k, 1)) z += j.aktienPct?.let { Zelle(Fmt.pct(kotlin.math.abs(it), 1), it) } ?: Zelle("–")
+                if (hasColumnData(k, 2)) z += Zelle(j.verguetungAnteil?.let { Fmt.pct(it, 1) } ?: "–")
+                if (hasColumnData(k, 3)) z += Zelle(j.fcfNachVerguetung?.let { dollar(umr, it, w) } ?: "–")
                 j.ende.take(4) to z
             },
         )
     }
     letzte.aktien?.let { a ->
-        KapitalZeile(
+        CapitalRow(
             "k-aktien", t("k.aktien"), letzte.aktienPct?.let { Fmt.pct(kotlin.math.abs(it), 1) } ?: "–",
             t("k.aktien.hint", Fmt.compact(a)), t("k.aktien.erkl"), letzte.aktienPct,
             quelle = quelle("aktien" to "verwaessert"),
         )
     }
     letzte.verguetungAnteil?.let { a ->
-        KapitalZeile("k-verg", t("k.verg"), Fmt.pct(a, 1), letzte.verguetung?.let { dollar(umr, it, w) }, t("k.verg.erkl"), quelle = quelle("verguetung" to null, "umsatz" to null))
+        CapitalRow("k-verg", t("k.verg"), Fmt.pct(a, 1), letzte.verguetung?.let { dollar(umr, it, w) }, t("k.verg.erkl"), quelle = quelle("verguetung" to null, "umsatz" to null))
     }
     letzte.fcfNachVerguetung?.let { f ->
-        KapitalZeile(
+        CapitalRow(
             "k-fcf", t("k.fcf"), dollar(umr, f, w), letzte.fcf?.let { t("k.fcf.hint", dollar(umr, it, w)) }, t("k.fcf.erkl"),
             quelle = quelle("betrieb" to null, "invest" to null, "verguetung" to null),
         )
     }
     // [0.88] Yields after stock compensation; without market capitalisation or without the necessary data the row is missing
-    Kapitalverwendung.nachVerguetung(letzte, boersenwert, dividendenRendite)?.let { r ->
+    Kapitalverwendung.afterCompensation(letzte, boersenwert, dividendenRendite)?.let { r ->
         val z = app.tryfolio.i18n.Zusatz0912Texte
-        r.fcfRendite?.let { KapitalZeile("k-rend", z.t("k.rend"), renditeText(it), z.t("k.rend.hint"), z.t("k.rend.erkl")) }
+        r.fcfRendite?.let { CapitalRow("k-rend", z.t("k.rend"), returnPercentText(it), z.t("k.rend.hint"), z.t("k.rend.erkl")) }
         r.netto?.let { n ->
-            KapitalZeile(
-                "k-netto", z.t("k.netto"), renditeText(n),
+            CapitalRow(
+                "k-netto", z.t("k.netto"), returnPercentText(n),
                 z.t("k.netto.hint", Fmt.pct(r.dividende ?: 0.0, 1), Fmt.pct(r.rueckkauf ?: 0.0, 1), Fmt.pct(r.verguetung ?: 0.0, 1)),
                 z.t("k.netto.erkl"),
             )
@@ -130,7 +130,7 @@ internal fun KapitalVerwendungAbschnitt(k: Kapitalverwendung.Ergebnis, umr: Seit
     }
 }
 
-private fun spalteDa(k: Kapitalverwendung.Ergebnis, i: Int): Boolean = when (i) {
+private fun hasColumnData(k: Kapitalverwendung.Ergebnis, i: Int): Boolean = when (i) {
     1 -> k.jahre.any { it.aktienPct != null }
     2 -> k.jahre.any { it.verguetungAnteil != null }
     else -> k.jahre.any { it.fcfNachVerguetung != null }
@@ -138,21 +138,21 @@ private fun spalteDa(k: Kapitalverwendung.Ergebnis, i: Int): Boolean = when (i) 
 
 // Maturities in the balance sheet: sum of the next five years, bar per year, coverage. mitKopf: without a balance sheet block above, the heading is shown.
 @Composable
-internal fun SchuldenFaelligkeit(
+internal fun DebtMaturity(
     f: Kapitalverwendung.Faelligkeit, umr: SeitenWaehrung, mitKopf: Boolean, waehrung: String = "USD", cik: String = "",
     standard: app.tryfolio.engine.Rechnungslegung.Standard = app.tryfolio.engine.Rechnungslegung.Standard.US_GAAP,
 ) {
     if (mitKopf) SectionHeader(S.balance)
     val basis = f.ende.take(4).toIntOrNull()
-    KapitalZeile(
+    CapitalRow(
         "f-summe", t("f.titel"), dollar(umr, f.summe, waehrung), f.danach?.let { t("f.danach", dollar(umr, it, waehrung)) },
-        t("f.erkl", app.tryfolio.market.Politik.tag(f.ende).takeIf { it > 0 }?.let { Fmt.date(it) } ?: f.ende),
+        t("f.erkl", app.tryfolio.market.Politik.dayOf(f.ende).takeIf { it > 0 }?.let { Fmt.date(it) } ?: f.ende),
         quelle = f.quelle?.let { q ->
-            { FaktQuellenBlock(listOf(QuellEintrag("faellig", null, q)), cik, standard, XbrlFassung.Regel.ZULETZT, Modifier.padding(bottom = 6.dp)) }
+            { FactSourcesBlock(listOf(QuellEintrag("faellig", null, q)), cik, standard, XbrlFassung.Regel.ZULETZT, Modifier.padding(bottom = 6.dp)) }
         },
     )
     if (basis != null) {
-        FaelligBalken(
+        MaturityBars(
             f.jahre, List(f.jahre.size) { "'" + ((basis + 1 + it) % 100).toString().padStart(2, '0') }, { dollar(umr, it, waehrung) },
             Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
         )
@@ -160,7 +160,7 @@ internal fun SchuldenFaelligkeit(
     val d = f.deckung
     val signal = LocalSignal.current
     when {
-        f.faellig2 <= 0.0 -> if (f.mittel != null) KapitalZeile("f-deckung", t("f.deckung"), t("f.deckung.keine"), null, t("f.deckung.erkl"))
+        f.faellig2 <= 0.0 -> if (f.mittel != null) CapitalRow("f-deckung", t("f.deckung"), t("f.deckung.keine"), null, t("f.deckung.erkl"))
         d != null -> {
             var offen by rememberSaveable("f-deckung") { mutableStateOf(false) }
             Column {
@@ -168,7 +168,7 @@ internal fun SchuldenFaelligkeit(
                     t("f.deckung"), t("f.deckung.wert", Fmt.num(d, 1)), valueColor = if (d < 1.0) signal.down else null,
                     hint = t("f.deckung.hint", dollar(umr, f.mittel ?: 0.0, waehrung), dollar(umr, f.faellig2, waehrung)), onClick = { offen = !offen },
                 )
-                if (offen) StichpunktText(t("f.deckung.erkl"), modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 10.dp))
+                if (offen) BulletText(t("f.deckung.erkl"), modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 10.dp))
             }
         }
     }
@@ -176,7 +176,7 @@ internal fun SchuldenFaelligkeit(
 
 // Bar per year in the colour of the blue category, the amount small above it if it fits for all bars
 @Composable
-private fun FaelligBalken(werte: List<Double>, jahre: List<String>, text: (Double) -> String, modifier: Modifier = Modifier) {
+private fun MaturityBars(werte: List<Double>, jahre: List<String>, text: (Double) -> String, modifier: Modifier = Modifier) {
     val messer = rememberTextMeasurer()
     val stil = MaterialTheme.typography.labelSmall
     val hoechst = (werte.maxOrNull() ?: 0.0).coerceAtLeast(1e-9)

@@ -7,7 +7,7 @@ package app.tryfolio.engine
 object RoeEinheitlich {
 
     // Percent or null without a usable statement.
-    fun ausAbschluss(jahresgewinn: Double, eigenkapital: Double): Double? {
+    fun roeFromStatement(jahresgewinn: Double, eigenkapital: Double): Double? {
         if (!jahresgewinn.isFinite() || !eigenkapital.isFinite() || eigenkapital <= 0.0) return null
         if (jahresgewinn == 0.0) return null
         return (jahresgewinn / eigenkapital * 100.0).takeIf { it.isFinite() }
@@ -16,8 +16,8 @@ object RoeEinheitlich {
     // Statement value, otherwise the source's fallback (percent, 0 means not available).
     // If the statement value differs by more than tenfold or in sign from the source's return, earnings and
     // equity are presumably in different currencies (depositary receipts): then the source's return applies.
-    fun prozent(jahresgewinn: Double, eigenkapital: Double, rueckfallProzent: Double): Double {
-        val a = ausAbschluss(jahresgewinn, eigenkapital) ?: return rueckfallProzent
+    fun percentOf(jahresgewinn: Double, eigenkapital: Double, rueckfallProzent: Double): Double {
+        val a = roeFromStatement(jahresgewinn, eigenkapital) ?: return rueckfallProzent
         if (rueckfallProzent != 0.0 && rueckfallProzent.isFinite()) {
             val q = a / rueckfallProzent
             if (q < 0.1 || q > 10.0) return rueckfallProzent

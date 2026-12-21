@@ -16,22 +16,22 @@ class SparplanUhrzeitTest {
 
     private val monatlich = SavingsPlan("p", "SAP.DE", "SAP", 50.0, 2, createdAt = at("2026-02-10"), uhrzeit = 14 * 60)
 
-    @Test fun amAusfuehrungstagErstAbDerUhrzeit() {
+    @Test fun onExecutionDayOnlyFromTheTime() {
         assertFalse(Trading.planDue(monatlich, at("2026-03-02", 13, 59)))
         assertTrue(Trading.planDue(monatlich, at("2026-03-02", 14, 0)))
         assertTrue(Trading.planDue(monatlich, at("2026-03-02", 21, 30)))
     }
 
-    @Test fun verpassterTerminWirdSofortNachgeholt() {
+    @Test fun missedDateIsCaughtUpAtOnce() {
         // On the 2nd the app did not run: on the 3rd due even before 14:00.
         assertTrue(Trading.planDue(monatlich, at("2026-03-03", 8, 0)))
     }
 
-    @Test fun ohneUhrzeitWieBisher() {
+    @Test fun withoutTimeAsBefore() {
         assertTrue(Trading.planDue(monatlich.copy(uhrzeit = -1), at("2026-03-02", 0, 5)))
     }
 
-    @Test fun naechsteAusfuehrungZeigtDieUhrzeit() {
+    @Test fun nextExecutionShowsTheTime() {
         assertEquals(at("2026-03-02", 14, 0), Trading.nextExecution(monatlich, at("2026-02-20", 9, 0)))
         // Today before the time: today at the time.
         assertEquals(at("2026-03-02", 14, 0), Trading.nextExecution(monatlich, at("2026-03-02", 9, 0)))
@@ -40,7 +40,7 @@ class SparplanUhrzeitTest {
         assertEquals(spaet, Trading.nextExecution(monatlich, spaet))
     }
 
-    @Test fun woechentlichZurUhrzeit() {
+    @Test fun weeklyAtTheTime() {
         val w = SavingsPlan("w", "SAP.DE", "SAP", 25.0, 2, lastRun = at("2026-03-02", 10, 0), createdAt = at("2026-02-01"),
             interval = PlanInterval.WEEKLY, uhrzeit = 10 * 60)
         assertFalse(Trading.planDue(w, at("2026-03-09", 9, 59)))

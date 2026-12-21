@@ -27,19 +27,19 @@ private object LogoSpeicher {
     private val bilder = LinkedHashMap<String, ImageBitmap>()
     private val fehler = HashSet<String>()
 
-    fun bild(url: String): ImageBitmap? = Sperre.mit { bilder.remove(url)?.also { bilder[url] = it } }
-    fun merken(url: String, b: ImageBitmap) = Sperre.mit {
+    fun pictureOf(url: String): ImageBitmap? = Sperre.mit { bilder.remove(url)?.also { bilder[url] = it } }
+    fun rememberIt(url: String, b: ImageBitmap) = Sperre.mit {
         bilder.remove(url)
         bilder[url] = b
         while (bilder.size > 400) bilder.remove(bilder.keys.first())
     }
-    fun fehlt(url: String): Boolean = Sperre.mit { url in fehler }
+    fun missingText(url: String): Boolean = Sperre.mit { url in fehler }
     fun fehler(url: String) = Sperre.mit { fehler += url }
 }
 
 // Logo from the network: load, read with Skia, display.
 @Composable
-fun LogoBild(
+fun LogoImage(
     url: String,
     contentDescription: String?,
     modifier: Modifier,
@@ -47,16 +47,16 @@ fun LogoBild(
     onSuccess: (LogoPixel?) -> Unit,
     onError: () -> Unit,
 ) {
-    var bild by remember(url) { mutableStateOf(LogoSpeicher.bild(url)) }
+    var bild by remember(url) { mutableStateOf(LogoSpeicher.pictureOf(url)) }
     val ok by rememberUpdatedState(onSuccess)
     val fehler by rememberUpdatedState(onError)
     LaunchedEffect(url) {
-        val geladen = bild ?: if (LogoSpeicher.fehlt(url)) null else withContext(app.tryfolio.ios.ioDispatcher) {
+        val geladen = bild ?: if (LogoSpeicher.missingText(url)) null else withContext(app.tryfolio.ios.ioDispatcher) {
             // asset: bundled images
             (if (url.startsWith("asset:")) runCatching { Plattform.asset(url.removePrefix("asset:")) }.getOrNull()
             else Netz.bytes(url, max = 2 * 1024 * 1024))?.let { bytes ->
                 // Only PNG and JPEG up to 2048 pixels per side, as on the other platforms
-                if (!sicheresBild(bytes)) return@let null
+                if (!isSafeImage(bytes)) return@let null
                 runCatching {
                     val codec = org.jetbrains.skia.Codec.makeFromData(org.jetbrains.skia.Data.makeFromBytes(bytes))
                     if (codec.width !in 1..2048 || codec.height !in 1..2048) null
@@ -68,7 +68,7 @@ fun LogoBild(
             LogoSpeicher.fehler(url)
             fehler()
         } else {
-            LogoSpeicher.merken(url, geladen)
+            LogoSpeicher.rememberIt(url, geladen)
             bild = geladen
             ok(BildPixel(geladen))
         }
@@ -78,13 +78,13 @@ fun LogoBild(
 }
 
 // Preloading of logos is not yet built in on iOS (the logo disk storage is not read there).
-suspend fun logoVorladen(url: String): Boolean = false
+suspend fun preloadLogo(url: String): Boolean = false
 
 private class BildPixel(private val bild: ImageBitmap) : LogoPixel {
     override val breite: Int get() = bild.width
     override val hoehe: Int get() = bild.height
 
-    override fun feld(maxKante: Int): LogoFeld? = runCatching {
+    override fun fieldOf(maxKante: Int): LogoFeld? = runCatching {
         val f = maxOf(bild.width, bild.height).toDouble() / maxKante
         val b = (bild.width / maxOf(f, 1.0)).toInt().coerceAtLeast(1)
         val h = (bild.height / maxOf(f, 1.0)).toInt().coerceAtLeast(1)
@@ -97,7 +97,7 @@ private class BildPixel(private val bild: ImageBitmap) : LogoPixel {
         LogoFeld(b, h, IntArray(b * h).also { quelle.readPixels(it) })
     }.getOrNull()
 
-    override fun verkleinert(n: Int): IntArray? = runCatching {
+    override fun downscaledPixels(n: Int): IntArray? = runCatching {
         val ziel = ImageBitmap(n, n)
         Canvas(ziel).drawImageRect(
             bild, srcSize = IntSize(bild.width, bild.height), dstSize = IntSize(n, n),
@@ -108,13 +108,13 @@ private class BildPixel(private val bild: ImageBitmap) : LogoPixel {
 }
 
 // PNG or JPEG recognised by the first bytes.
-internal fun sicheresBild(b: ByteArray): Boolean = b.size > 8 && (
+internal fun isSafeImage(b: ByteArray): Boolean = b.size > 8 && (
     (b[0] == 0x89.toByte() && b[1] == 'P'.code.toByte() && b[2] == 'N'.code.toByte() && b[3] == 'G'.code.toByte()) ||
         (b[0] == 0xFF.toByte() && b[1] == 0xD8.toByte() && b[2] == 0xFF.toByte())
     )
 
 // ARGB pixels of a logo as an image, for showing the cut-out logo.
-fun logoBildErzeugen(feld: LogoFeld): ImageBitmap? = runCatching {
+fun createLogoImage(feld: LogoFeld): ImageBitmap? = runCatching {
     val bytes = ByteArray(feld.breite * feld.hoehe * 4)
     for (i in feld.px.indices) {
         val p = feld.px[i]

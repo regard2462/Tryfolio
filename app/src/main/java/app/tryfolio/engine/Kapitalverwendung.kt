@@ -93,10 +93,10 @@ object Kapitalverwendung {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    private fun punkt(e: kotlinx.serialization.json.JsonElement): Punkt? {
+    private fun pointOf(e: kotlinx.serialization.json.JsonElement): Punkt? {
         val o = e as? JsonObject ?: return null
         val form = (o["form"] as? JsonPrimitive)?.contentOrNull.orEmpty()
-        if (!XbrlFassung.jahresFormular(form)) return null
+        if (!XbrlFassung.isAnnualForm(form)) return null
         val wert = (o["val"] as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull()?.takeIf { it.isFinite() } ?: return null
         val ende = (o["end"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.length >= 10 } ?: return null
         return Punkt(
@@ -128,7 +128,7 @@ object Kapitalverwendung {
     private val GELD = Regex("^[A-Z]{3}$")
 
     // Currency of the amounts: the monetary unit with the most entries among the named concepts, otherwise US dollar
-    private fun waehrungVon(quelle: JsonObject, namen: List<String>): String {
+    private fun currencyOfCountry(quelle: JsonObject, namen: List<String>): String {
         var beste = "USD"
         var n = 0
         for (name in namen) {
@@ -142,87 +142,87 @@ object Kapitalverwendung {
         return beste
     }
 
-    private fun begriffLesen(quelle: JsonObject, name: String, einheit: String): List<Punkt> {
+    private fun parseConcept(quelle: JsonObject, name: String, einheit: String): List<Punkt> {
         val konzept = quelle[name] as? JsonObject ?: return emptyList()
         val reihe = (konzept["units"] as? JsonObject)?.get(einheit) as? JsonArray ?: return emptyList()
-        return reihe.mapNotNull { punkt(it) }
+        return reihe.mapNotNull { pointOf(it) }
     }
 
     // The needed concepts from us-gaap, otherwise from ifrs-full, only values from annual reports (10-K, 20-F, 40-F); null for an unreadable file
     // or without values
-    fun lesenMitStandard(text: String): Gelesen? = runCatching {
+    fun parseWithDefaults(text: String): Gelesen? = runCatching {
         val facts = (json.parseToJsonElement(text) as? JsonObject)?.get("facts") as? JsonObject ?: return@runCatching null
         val gaap = facts[Rechnungslegung.NAMENSRAUM_US] as? JsonObject
         if (gaap != null) {
-            val w = waehrungVon(gaap, listOf(BETRIEB) + UMSATZ)
+            val w = currencyOfCountry(gaap, listOf(BETRIEB) + UMSATZ)
             val aus = HashMap<String, List<Punkt>>()
             for (name in ALLE) {
-                val l = begriffLesen(gaap, name, if (name == AKTIEN) "shares" else w)
+                val l = parseConcept(gaap, name, if (name == AKTIEN) "shares" else w)
                 if (l.isNotEmpty()) aus[name] = l
             }
             if (aus.isNotEmpty()) return@runCatching Gelesen(aus, Rechnungslegung.Standard.US_GAAP, w)
         }
         val ifrs = facts[Rechnungslegung.NAMENSRAUM_IFRS] as? JsonObject ?: return@runCatching null
-        val w = waehrungVon(ifrs, IFRS_ALS.filter { it.second == BETRIEB || it.second == UMSATZ[0] }.map { it.first })
+        val w = currencyOfCountry(ifrs, IFRS_ALS.filter { it.second == BETRIEB || it.second == UMSATZ[0] }.map { it.first })
         val aus = HashMap<String, List<Punkt>>()
         for ((ifrsName, ziel) in IFRS_ALS) {
             if (ziel in aus) continue
-            val l = begriffLesen(ifrs, ifrsName, if (ziel == AKTIEN) "shares" else w)
+            val l = parseConcept(ifrs, ifrsName, if (ziel == AKTIEN) "shares" else w)
             if (l.isNotEmpty()) aus[ziel] = l
         }
         aus.takeIf { it.isNotEmpty() }?.let { Gelesen(it, Rechnungslegung.Standard.IFRS, w) }
     }.getOrNull()
 
     // The needed concepts as values per concept (without stating standard and currency)
-    fun lesen(text: String): Map<String, List<Punkt>>? = lesenMitStandard(text)?.punkte
+    fun readFrom(text: String): Map<String, List<Punkt>>? = parseWithDefaults(text)?.punkte
 
     // ------------------------------------------------------------ Helpers
 
-    private fun tag(iso: String): Long? = runCatching { LocalDate.parse(iso.take(10)).toEpochDay() }.getOrNull()
+    private fun dayOf(iso: String): Long? = runCatching { LocalDate.parse(iso.take(10)).toEpochDay() }.getOrNull()
 
-    private fun dauer(p: Punkt): Long {
-        val b = tag(p.beginn) ?: return 0L
-        val e = tag(p.ende) ?: return 0L
+    private fun periodDays(p: Punkt): Long {
+        val b = dayOf(p.beginn) ?: return 0L
+        val e = dayOf(p.ende) ?: return 0L
         return e - b
     }
 
     // Two reference dates of the same fiscal year (week-based years as at Apple shift the end by a few days)
-    fun gleichesJahr(a: String, b: String, toleranz: Long = 20L): Boolean {
-        val x = tag(a) ?: return false
-        val y = tag(b) ?: return false
+    fun isSameFiscalYear(a: String, b: String, toleranz: Long = 20L): Boolean {
+        val x = dayOf(a) ?: return false
+        val y = dayOf(b) ?: return false
         return abs(x - y) <= toleranz
     }
 
-    private fun <T> nah(m: Map<String, T>, ende: String, toleranz: Long = 10L): T? {
+    private fun <T> nearestValue(m: Map<String, T>, ende: String, toleranz: Long = 10L): T? {
         m[ende]?.let { return it }
-        val t = tag(ende) ?: return null
-        return m.entries.mapNotNull { (k, v) -> tag(k)?.let { d -> Triple(abs(d - t), v, k) } }.filter { it.first <= toleranz }.minByOrNull { it.first }?.second
+        val t = dayOf(ende) ?: return null
+        return m.entries.mapNotNull { (k, v) -> dayOf(k)?.let { d -> Triple(abs(d - t), v, k) } }.filter { it.first <= toleranz }.minByOrNull { it.first }?.second
     }
 
     // Fiscal years (340 to 380 days) per reference date, the most recently filed report applies (XbrlFassung.ZULETZT)
-    private fun jahrePunkte(l: List<Punkt>): Map<String, Punkt> =
-        XbrlFassung.je(l.filter { it.beginn.isNotBlank() && dauer(it) in 340L..380L }, XbrlFassung.Regel.ZULETZT, { it.ende }) { tag(it.eingang) ?: 0L }
+    private fun pointsPerYear(l: List<Punkt>): Map<String, Punkt> =
+        XbrlFassung.je(l.filter { it.beginn.isNotBlank() && periodDays(it) in 340L..380L }, XbrlFassung.Regel.ZULETZT, { it.ende }) { dayOf(it.eingang) ?: 0L }
 
-    private fun jahreswerte(l: List<Punkt>): Map<String, Double> = jahrePunkte(l).mapValues { it.value.wert }
+    private fun annualFacts(l: List<Punkt>): Map<String, Double> = pointsPerYear(l).mapValues { it.value.wert }
 
     // Of several concepts, per reference date the concept with the most recent reference date, the others only fill years it does not have
     // (With equal reference dates the first one applies.) So the series does not break off when the concept changes.
-    private fun bestePunkte(r: Map<String, List<Punkt>>, namen: List<String>): Map<String, Punkt> {
-        val karten = namen.map { jahrePunkte(r[it].orEmpty()) }.filter { it.isNotEmpty() }.sortedByDescending { m -> m.keys.max() }
-        return XbrlFassung.fuellen(*karten.toTypedArray())
+    private fun bestPoints(r: Map<String, List<Punkt>>, namen: List<String>): Map<String, Punkt> {
+        val karten = namen.map { pointsPerYear(r[it].orEmpty()) }.filter { it.isNotEmpty() }.sortedByDescending { m -> m.keys.max() }
+        return XbrlFassung.mergeByPriority(*karten.toTypedArray())
     }
 
-    private fun beste(r: Map<String, List<Punkt>>, namen: List<String>): Map<String, Double> = bestePunkte(r, namen).mapValues { it.value.wert }
+    private fun bestOnes(r: Map<String, List<Punkt>>, namen: List<String>): Map<String, Double> = bestPoints(r, namen).mapValues { it.value.wert }
 
-    private fun quelleVon(p: Punkt?): FaktQuelle? =
-        p?.let { FaktQuelle.aus(it.form, tag(it.beginn), tag(it.ende), tag(it.eingang), it.konto) }
+    private fun factSourceOf(p: Punkt?): FaktQuelle? =
+        p?.let { FaktQuelle.aus(it.form, dayOf(it.beginn), dayOf(it.ende), dayOf(it.eingang), it.konto) }
 
     // Reference dates that are less than ten days apart count as one (the later one)
-    private fun zusammenfassen(enden: Collection<String>): List<String> {
+    private fun summarize(enden: Collection<String>): List<String> {
         val aus = ArrayList<String>()
         for (e in enden.distinct().sorted()) {
             val letzter = aus.lastOrNull()
-            if (letzter != null && gleichesJahr(letzter, e, 10L)) aus[aus.size - 1] = e else aus += e
+            if (letzter != null && isSameFiscalYear(letzter, e, 10L)) aus[aus.size - 1] = e else aus += e
         }
         return aus
     }
@@ -238,8 +238,8 @@ object Kapitalverwendung {
 
     private const val MAX_KETTE = 5
 
-    fun aktienKette(punkte: List<Punkt>): AktienKette? {
-        val gueltig = punkte.filter { it.beginn.isNotBlank() && dauer(it) in 340L..380L && it.wert > 0.0 }
+    fun shareCountChain(punkte: List<Punkt>): AktienKette? {
+        val gueltig = punkte.filter { it.beginn.isNotBlank() && periodDays(it) in 340L..380L && it.wert > 0.0 }
         if (gueltig.isEmpty()) return null
         // Per report the annual values, most recent report first
         val meldungen = gueltig.groupBy { it.konto }.values
@@ -249,9 +249,9 @@ object Kapitalverwendung {
         for ((_, werte) in meldungen) {
             for ((ende, w) in werte) {
                 if (ende in faktor) continue
-                val t = tag(ende) ?: continue
+                val t = dayOf(ende) ?: continue
                 // The previous year of the same report: the reference date closest to one year before it (335 to 395 days)
-                val vorEnde = werte.keys.mapNotNull { k -> tag(k)?.let { d -> k to (t - d) } }.filter { it.second in 335L..395L }
+                val vorEnde = werte.keys.mapNotNull { k -> dayOf(k)?.let { d -> k to (t - d) } }.filter { it.second in 335L..395L }
                     .minByOrNull { abs(it.second - 365L) }?.first ?: continue
                 val wv = werte[vorEnde] ?: continue
                 faktor[ende] = w / wv
@@ -285,15 +285,15 @@ object Kapitalverwendung {
     private const val MAX_JAHRE = 5
 
     // With standard and currency of the read file
-    fun rechnen(g: Gelesen, cik: String = ""): Ergebnis? = rechnen(g.punkte)?.copy(waehrung = g.waehrung, standard = g.standard, cik = cik)
+    fun calculateIt(g: Gelesen, cik: String = ""): Ergebnis? = calculateIt(g.punkte)?.copy(waehrung = g.waehrung, standard = g.standard, cik = cik)
 
-    fun rechnen(r: Map<String, List<Punkt>>): Ergebnis? {
-        val kette = r[AKTIEN]?.let { aktienKette(it) }
-        val umsatzP = bestePunkte(r, UMSATZ)
-        val vergP = bestePunkte(r, VERGUETUNG)
-        val rueckP = bestePunkte(r, RUECKKAUF)
-        val betriebP = jahrePunkte(r[BETRIEB].orEmpty())
-        val investP = bestePunkte(r, INVESTITION)
+    fun calculateIt(r: Map<String, List<Punkt>>): Ergebnis? {
+        val kette = r[AKTIEN]?.let { shareCountChain(it) }
+        val umsatzP = bestPoints(r, UMSATZ)
+        val vergP = bestPoints(r, VERGUETUNG)
+        val rueckP = bestPoints(r, RUECKKAUF)
+        val betriebP = pointsPerYear(r[BETRIEB].orEmpty())
+        val investP = bestPoints(r, INVESTITION)
         val umsatz = umsatzP.mapValues { it.value.wert }
         val verg = vergP.mapValues { it.value.wert }
         val rueck = rueckP.mapValues { it.value.wert }
@@ -301,96 +301,96 @@ object Kapitalverwendung {
         val invest = investP.mapValues { it.value.wert }
         val aktienPunkte = r[AKTIEN].orEmpty()
 
-        val alleEnden = zusammenfassen(
+        val alleEnden = summarize(
             betrieb.keys + verg.keys + rueck.keys + umsatz.keys + invest.keys + (kette?.wert?.keys ?: emptySet()),
         )
         val juengst = alleEnden.lastOrNull()
-        val schwelle = juengst?.let { tag(it) }?.minus(SPANNE_TAGE)
+        val schwelle = juengst?.let { dayOf(it) }?.minus(SPANNE_TAGE)
         // A chain that does not reach the last fiscal year (the company no longer reports the figure) does not count
-        val aktuell = kette?.takeIf { juengst != null && gleichesJahr(it.enden.first(), juengst) }
-        val enden = alleEnden.filter { e -> schwelle != null && (tag(e) ?: 0L) >= schwelle }.takeLast(MAX_JAHRE)
+        val aktuell = kette?.takeIf { juengst != null && isSameFiscalYear(it.enden.first(), juengst) }
+        val enden = alleEnden.filter { e -> schwelle != null && (dayOf(e) ?: 0L) >= schwelle }.takeLast(MAX_JAHRE)
 
-        fun fcfZu(e: String): Double? {
-            val b = nah(betrieb, e) ?: return null
-            val i = nah(invest, e) ?: return null
+        fun fcfFor(e: String): Double? {
+            val b = nearestValue(betrieb, e) ?: return null
+            val i = nearestValue(invest, e) ?: return null
             return b - abs(i)
         }
 
         val jahre = enden.map { e ->
-            val u = nah(umsatz, e)
-            val v = nah(verg, e)
-            val f = fcfZu(e)
+            val u = nearestValue(umsatz, e)
+            val v = nearestValue(verg, e)
+            val f = fcfFor(e)
             Jahr(
                 ende = e,
-                aktien = aktuell?.let { nah(it.wert, e) },
-                aktienPct = aktuell?.let { k -> nah(k.faktor, e)?.let { x -> (x - 1.0) * 100.0 } },
-                rueckkauf = nah(rueck, e)?.let { abs(it) },
+                aktien = aktuell?.let { nearestValue(it.wert, e) },
+                aktienPct = aktuell?.let { k -> nearestValue(k.faktor, e)?.let { x -> (x - 1.0) * 100.0 } },
+                rueckkauf = nearestValue(rueck, e)?.let { abs(it) },
                 verguetung = v,
                 verguetungAnteil = if (v != null && u != null && u > 0.0) v / u * 100.0 else null,
                 fcf = f,
                 fcfNachVerguetung = if (f != null && v != null) f - v else null,
                 quellen = listOf(
-                    "aktien" to aktienPunkte.filter { gleichesJahr(it.ende, e, 10L) && it.beginn.isNotBlank() && dauer(it) in 340L..380L }
-                        .maxByOrNull { tag(it.eingang) ?: 0L },
-                    "rueckkauf" to nah(rueckP, e), "verguetung" to nah(vergP, e), "betrieb" to nah(betriebP, e),
-                    "invest" to nah(investP, e), "umsatz" to nah(umsatzP, e),
-                ).mapNotNull { (k, p) -> quelleVon(p)?.let { k to it } }.toMap(),
+                    "aktien" to aktienPunkte.filter { isSameFiscalYear(it.ende, e, 10L) && it.beginn.isNotBlank() && periodDays(it) in 340L..380L }
+                        .maxByOrNull { dayOf(it.eingang) ?: 0L },
+                    "rueckkauf" to nearestValue(rueckP, e), "verguetung" to nearestValue(vergP, e), "betrieb" to nearestValue(betriebP, e),
+                    "invest" to nearestValue(investP, e), "umsatz" to nearestValue(umsatzP, e),
+                ).mapNotNull { (k, p) -> factSourceOf(p)?.let { k to it } }.toMap(),
             )
         }.filter { !it.leer }
 
-        val faellig = faelligkeit(r, juengst, jahre)
+        val faellig = maturitySchedule(r, juengst, jahre)
         if (jahre.isEmpty() && faellig == null) return null
-        return Ergebnis(jahre, satzRechnen(aktuell, rueck, jahre), faellig)
+        return Ergebnis(jahre, calculateMetricSet(aktuell, rueck, jahre), faellig)
     }
 
     // Share count over the whole chain (at least two years), buybacks on average over the same years. Buybacks only if
     // every year is reported (a reported zero counts) and the average is above zero. Without a chain: the most recent contiguous
     // stretch of years with reported buybacks (at least two).
-    private fun satzRechnen(kette: AktienKette?, rueck: Map<String, Double>, jahre: List<Jahr>): Satz? {
-        fun schnitt(werte: List<Double?>): Double? =
+    private fun calculateMetricSet(kette: AktienKette?, rueck: Map<String, Double>, jahre: List<Jahr>): Satz? {
+        fun averageFor(werte: List<Double?>): Double? =
             if (werte.size >= 2 && werte.all { it != null }) werte.filterNotNull().map { abs(it) }.average().takeIf { it > 0.0 } else null
         if (kette != null && kette.jahre >= 2) {
-            val s = schnitt(kette.enden.take(kette.jahre).map { nah(rueck, it) })
+            val s = averageFor(kette.enden.take(kette.jahre).map { nearestValue(rueck, it) })
             return Satz(kette.jahre, (kette.gesamt - 1.0) * 100.0, kette.jahre, s)
         }
         // Without a chain: years of the table with a buyback, from the most recent backwards without a gap
         val lauf = ArrayList<Double>()
         for (j in jahre.reversed()) { j.rueckkauf?.let { lauf += it } ?: break }
-        val s = schnitt(lauf)
+        val s = averageFor(lauf)
         return if (s != null) Satz(0, null, lauf.size, s) else null
     }
 
     // Debt maturities: all five items from the same report and the same reference date, the reference date is the last annual financial statement
     // (at most 20 days before the most recent reference date of the annual values). Null without a complete set, with negative values or without
     // debt (all zero).
-    private fun faelligkeit(r: Map<String, List<Punkt>>, juengst: String?, jahre: List<Jahr>): Faelligkeit? {
+    private fun maturitySchedule(r: Map<String, List<Punkt>>, juengst: String?, jahre: List<Jahr>): Faelligkeit? {
         val gruppen = FAELLIG.map { n -> r[n].orEmpty().filter { it.beginn.isBlank() }.groupBy { it.konto to it.ende } }
         val gemeinsam = gruppen.map { it.keys }.reduce { a, b -> a intersect b }
         if (gemeinsam.isEmpty()) return null
         val (konto, ende) = gemeinsam.maxWith(compareBy<Pair<String, String>>({ it.second }, { k -> gruppen[0].getValue(k).maxOf { x -> x.eingang } }))
-        if (juengst != null && tag(ende)?.let { d -> d < (tag(juengst) ?: d) - 20L } == true) return null
+        if (juengst != null && dayOf(ende)?.let { d -> d < (dayOf(juengst) ?: d) - 20L } == true) return null
         val werte = gruppen.map { g -> g.getValue(konto to ende).maxBy { it.eingang }.wert }
         val danach = r[DANACH].orEmpty().filter { it.beginn.isBlank() && it.konto == konto && it.ende == ende }.maxByOrNull { it.eingang }?.wert
         if (werte.any { it < 0.0 } || (danach != null && danach < 0.0)) return null
         if (werte.sum() + (danach ?: 0.0) <= 0.0) return null
-        val fcf = jahre.firstOrNull { gleichesJahr(it.ende, ende) }?.fcf
+        val fcf = jahre.firstOrNull { isSameFiscalYear(it.ende, ende) }?.fcf
         val erste = gruppen[0].getValue(konto to ende).maxBy { it.eingang }
-        return Faelligkeit(ende, werte, danach, kasse(r, ende), fcf, quelleVon(erste))
+        return Faelligkeit(ende, werte, danach, cashPosition(r, ende), fcf, factSourceOf(erste))
     }
 
     // Cash on the reference date: cash equivalents plus short-term investments, but only if all parts for this date are there. If the company
     // reports short-term investments (in the last good two years) but they are missing on this reference date, the cash is unknown.
-    private fun kasse(r: Map<String, List<Punkt>>, ende: String): Double? {
-        fun amStichtag(n: String): Double? =
-            r[n].orEmpty().filter { it.beginn.isBlank() && gleichesJahr(it.ende, ende, 3L) }.maxByOrNull { it.eingang }?.wert
-        val bar = amStichtag(KASSE) ?: return null
-        val t = tag(ende) ?: return null
+    private fun cashPosition(r: Map<String, List<Punkt>>, ende: String): Double? {
+        fun valueOnDate(n: String): Double? =
+            r[n].orEmpty().filter { it.beginn.isBlank() && isSameFiscalYear(it.ende, ende, 3L) }.maxByOrNull { it.eingang }?.wert
+        val bar = valueOnDate(KASSE) ?: return null
+        val t = dayOf(ende) ?: return null
         var anlagen = 0.0
         for (n in ANLAGEN) {
             val l = r[n].orEmpty().filter { it.beginn.isBlank() }
             if (l.isEmpty()) continue
-            val da = amStichtag(n)
-            val aktiv = l.any { p -> tag(p.ende)?.let { d -> t - d in 0L..800L } == true }
+            val da = valueOnDate(n)
+            val aktiv = l.any { p -> dayOf(p.ende)?.let { d -> t - d in 0L..800L } == true }
             if (da != null) { anlagen = da; break }
             if (aktiv) return null
         }
@@ -398,11 +398,11 @@ object Kapitalverwendung {
     }
 
     // [0.88] Increase of the diluted share count in the last fiscal year against the previous year in percent (stock splits are
-    // factored out, see aktienKette); null without data or if the fiscal year lies more than 18 months back.
-    fun aktienPlus(e: Ergebnis, heute: LocalDate): Double? {
+    // factored out, see shareCountChain); null without data or if the fiscal year lies more than 18 months back.
+    fun shareIncrease(e: Ergebnis, heute: LocalDate): Double? {
         val j = e.jahre.lastOrNull() ?: return null
         val p = j.aktienPct?.takeIf { it.isFinite() } ?: return null
-        val t = tag(j.ende) ?: return null
+        val t = dayOf(j.ende) ?: return null
         return p.takeIf { heute.toEpochDay() - t <= 548L }
     }
 
@@ -411,19 +411,19 @@ object Kapitalverwendung {
     private const val ABWEICHUNG = 0.05
 
     // Does the SEC free cash flow agree with that of the page (Yahoo) within five percent? Without a comparison value it applies.
-    fun fcfPasst(sec: Double, quelle: Double?): Boolean = quelle == null || abs(sec - quelle) <= ABWEICHUNG * abs(quelle)
+    fun isFcfConsistent(sec: Double, quelle: Double?): Boolean = quelle == null || abs(sec - quelle) <= ABWEICHUNG * abs(quelle)
 
-    private fun Jahr.ohneFcf() = copy(fcf = null, fcfNachVerguetung = null)
+    private fun Jahr.withoutFcf() = copy(fcf = null, fcfNachVerguetung = null)
 
     // Result for the display. finanz: banks and insurers (free cash flow is not a measure there, as on the page). quelle: free
     // cash flow of the page for a reference date (null if it shows none); if the SEC's differs by more than five percent, the
     // lines with free cash flow are left out, so that the page does not state two numbers for the same year. Null if there is nothing left to show.
-    fun anzeige(e: Ergebnis, finanz: Boolean, quelle: (String) -> Double?): Ergebnis? {
+    fun displayOf(e: Ergebnis, finanz: Boolean, quelle: (String) -> Double?): Ergebnis? {
         val jahre = e.jahre.map { j ->
-            if (finanz || (j.fcf != null && !fcfPasst(j.fcf, quelle(j.ende)))) j.ohneFcf() else j
+            if (finanz || (j.fcf != null && !isFcfConsistent(j.fcf, quelle(j.ende)))) j.withoutFcf() else j
         }.filter { !it.leer }
         val f = e.faelligkeit?.let { x ->
-            val streichen = finanz || (x.fcf != null && !fcfPasst(x.fcf, quelle(x.ende)))
+            val streichen = finanz || (x.fcf != null && !isFcfConsistent(x.fcf, quelle(x.ende)))
             if (streichen) x.copy(fcf = null, kasse = if (finanz) null else x.kasse) else x
         }
         if (jahre.isEmpty() && f == null) return null
@@ -440,7 +440,7 @@ object Kapitalverwendung {
         val leer: Boolean get() = fcfRendite == null && netto == null
     }
 
-    fun nachVerguetung(j: Jahr, boersenwert: Double?, dividendenRendite: Double?): NachVerguetung? {
+    fun afterCompensation(j: Jahr, boersenwert: Double?, dividendenRendite: Double?): NachVerguetung? {
         val bw = boersenwert?.takeIf { it > 0.0 && it.isFinite() } ?: return null
         val fcf = j.fcfNachVerguetung?.takeIf { it.isFinite() }?.let { it / bw * 100.0 }
         val rueck = j.rueckkauf?.takeIf { it.isFinite() }?.let { it / bw * 100.0 }

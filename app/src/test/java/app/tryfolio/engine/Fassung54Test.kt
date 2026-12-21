@@ -20,7 +20,7 @@ class Fassung54Test {
 
     private val bewegung = PriceAlert("b", "SAP.DE", "SAP", 0.0, above = true, createdAt = now - tag, tagesProzent = 5.0)
 
-    @Test fun bewegungMeldetAbSchwelleNachObenUndUnten() {
+    @Test fun moveReportsFromThresholdUpAndDown() {
         val acc = Account(alerts = listOf(bewegung))
         assertTrue(Trading.checkAlerts(acc, quote(104.0), now).second.isEmpty())
         val (hoch, treffer) = Trading.checkAlerts(acc, quote(105.5), now)
@@ -30,10 +30,10 @@ class Fassung54Test {
         assertEquals(1, Trading.checkAlerts(acc, quote(94.0), now).second.size)
     }
 
-    @Test fun bewegungMeldetEinmalJeTagUndBleibt() {
+    @Test fun moveReportsOncePerDayAndStays() {
         val (nach, _) = Trading.checkAlerts(Account(alerts = listOf(bewegung)), quote(107.0), now)
         assertEquals(1, nach.alerts.size)
-        assertEquals(Trading.handelstag(now), nach.alerts.single().gemeldetAm)
+        assertEquals(Trading.tradingDay(now), nach.alerts.single().gemeldetAm)
         // Not again on the same day
         val spaeter = now + 3_600_000L
         assertTrue(Trading.checkAlerts(nach, quote(110.0, handel = spaeter - 60_000L, abruf = spaeter), spaeter).second.isEmpty())
@@ -42,14 +42,14 @@ class Fassung54Test {
         assertEquals(1, Trading.checkAlerts(nach, quote(93.0, handel = morgen - 60_000L, abruf = morgen), morgen).second.size)
     }
 
-    @Test fun bewegungDesVortagsZaehltAmMorgenNicht() {
+    @Test fun previousDayMoveDoesNotCountInMorning() {
         // In the morning before the market opens the price still carries yesterday's move
         val morgen = now + tag
         val alt = quote(108.0, handel = now, abruf = morgen)
         assertTrue(Trading.checkAlerts(Account(alerts = listOf(bewegung)), alt, morgen).second.isEmpty())
     }
 
-    @Test fun kursmarkeBleibtAlsAusgeloestStehen() {
+    @Test fun priceMarkStaysTriggered() {
         val marke = PriceAlert("m", "SAP.DE", "SAP", 105.0, above = true, createdAt = now)
         val (nach, treffer) = Trading.checkAlerts(Account(alerts = listOf(marke, bewegung)), quote(106.0), now)
         assertEquals(2, treffer.size)
@@ -58,21 +58,21 @@ class Fassung54Test {
         assertEquals(0L, nach.alerts.first { it.id == "b" }.ausgeloestAm)
     }
 
-    @Test fun notizenBleibenBeimZusammenfuehren() {
+    @Test fun notesSurviveMerging() {
         val alt = Account(notizen = mapOf("SAP.DE" to "Langfristig", "AAPL" to "Alt"))
         val neu = Account(notizen = mapOf("AAPL" to "Neu", "MSFT" to "Cloud"))
-        val beide = Zusammenfuehren.konten(alt, neu)
+        val beide = Zusammenfuehren.mergedAccounts(alt, neu)
         // For the same security both notes are kept
         assertEquals(mapOf("SAP.DE" to "Langfristig", "AAPL" to "Alt\n\nNeu", "MSFT" to "Cloud"), beide.notizen)
     }
 
-    @Test fun widgetListeNachTagesaenderung() {
+    @Test fun widgetListByDailyChange() {
         val werte = listOf(
             WidgetWert("A", "", "", true, pct = 1.0),
             WidgetWert("B", "", "", false, pct = -3.0),
             WidgetWert("C", "", "", true, pct = 4.0),
         )
-        assertEquals(listOf("A", "B", "C"), WidgetDaten.ordnen(werte, false).map { it.name })
-        assertEquals(listOf("C", "A", "B"), WidgetDaten.ordnen(werte, true).map { it.name })
+        assertEquals(listOf("A", "B", "C"), WidgetDaten.putInOrder(werte, false).map { it.name })
+        assertEquals(listOf("C", "A", "B"), WidgetDaten.putInOrder(werte, true).map { it.name })
     }
 }

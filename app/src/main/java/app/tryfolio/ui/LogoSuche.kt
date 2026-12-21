@@ -17,27 +17,27 @@ object LogoSuche {
     private const val TAG_MS = 86_400_000L
     private const val GEFUNDEN_TAGE = 90L
     private const val LEER_TAGE = 7L
-    private fun schluessel(symbol: String) = "~!w:$symbol"
+    private fun keyOf(symbol: String) = "~!w:$symbol"
 
     // Remembered entries in memory (read once at launch), so no fetch re-reads the file
     private val speicher = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     // Load the remembered sources of all securities into the memory of Logos (at launch)
-    fun laden() {
+    fun loadFrom() {
         val jetzt = System.currentTimeMillis() / TAG_MS
         runCatching {
-            Plattform.logoLooksLaden().forEach { (k, v) ->
+            Plattform.loadLogoLooks().forEach { (k, v) ->
                 if (!k.startsWith("~!w:")) return@forEach
                 speicher[k.removePrefix("~!w:")] = v
                 val teile = v.split(' ').filter { it.isNotBlank() }
                 val tag = teile.firstOrNull()?.toLongOrNull() ?: return@forEach
                 val urls = teile.drop(1)
-                if (urls.isNotEmpty() && jetzt - tag < GEFUNDEN_TAGE) Logos.ergaenzenStill(k.removePrefix("~!w:"), urls)
+                if (urls.isNotEmpty() && jetzt - tag < GEFUNDEN_TAGE) Logos.addLogoUrlsSilently(k.removePrefix("~!w:"), urls)
             }
         }
     }
 
-    internal fun frisch(gemerkt: String?, jetzt: Long): Boolean {
+    internal fun freshOne(gemerkt: String?, jetzt: Long): Boolean {
         val teile = gemerkt?.split(' ')?.filter { it.isNotBlank() } ?: return false
         val tag = teile.firstOrNull()?.toLongOrNull() ?: return false
         val grenze = if (teile.size > 1) GEFUNDEN_TAGE else LEER_TAGE
@@ -52,32 +52,32 @@ object LogoSuche {
 
     suspend fun suchen(market: MarketRepository, symbol: String, name: String, info: CompanyInfo?, firmaLaden: suspend () -> CompanyInfo?) {
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { reihe.withLock {
-            if (app.tryfolio.market.AbrufAblage.gesperrt(app.tryfolio.market.MarketApi.WIKI_SPERRE)) return@withLock
+            if (app.tryfolio.market.AbrufAblage.isBlocked(app.tryfolio.market.MarketApi.WIKI_SPERRE)) return@withLock
             val pause = letzte + 1_500L - System.currentTimeMillis()
             if (pause > 0) kotlinx.coroutines.delay(pause)
-            try { suchenEinzeln(market, symbol, name, info, firmaLaden) } finally { letzte = System.currentTimeMillis() }
+            try { searchSingleLogo(market, symbol, name, info, firmaLaden) } finally { letzte = System.currentTimeMillis() }
         } }
     }
 
-    private suspend fun suchenEinzeln(market: MarketRepository, symbol: String, name: String, info: CompanyInfo?, firmaLaden: suspend () -> CompanyInfo?) {
+    private suspend fun searchSingleLogo(market: MarketRepository, symbol: String, name: String, info: CompanyInfo?, firmaLaden: suspend () -> CompanyInfo?) {
         val art = Symbols.typeOf(symbol)
         if (art == AssetType.CRYPTO || art == AssetType.INDEX || art == AssetType.COMMODITY || art == AssetType.CURRENCY || art == AssetType.BOND) return
         val jetzt = System.currentTimeMillis() / TAG_MS
         val gemerkt = speicher[symbol]
-        if (frisch(gemerkt, jetzt)) return
+        if (freshOne(gemerkt, jetzt)) return
         val katalogEtf = runCatching { Catalog.get().etfs.firstOrNull { it.s == symbol } }.getOrNull()
         val istFonds = art == AssetType.ETF || katalogEtf != null
         val urls = ArrayList<String>()
         var vollstaendig = true
         if (istFonds) {
-            val anbieter = LogoSeite.anbieter(name, katalogEtf?.a.orEmpty())
+            val anbieter = LogoSeite.fundProvider(name, katalogEtf?.a.orEmpty())
             if (anbieter != null) {
-                runCatching { market.anbieterLogo(anbieter.name) }.getOrNull()?.let { urls += it }
-                val text = runCatching { market.seitenText(anbieter.seite) }.getOrNull()
+                runCatching { market.providerLogo(anbieter.name) }.getOrNull()?.let { urls += it }
+                val text = runCatching { market.pageText(anbieter.seite) }.getOrNull()
                 if (text == null) vollstaendig = false
                 else {
-                    urls += LogoSeite.ikonen(text, anbieter.seite).take(2).map { it.url }
-                    if (urls.isEmpty()) LogoSeite.kopfLogo(text, anbieter.seite, anbieter.praefixe.map { it.trim() })?.let { urls += it.url }
+                    urls += LogoSeite.pageIcons(text, anbieter.seite).take(2).map { it.url }
+                    if (urls.isEmpty()) LogoSeite.headerLogo(text, anbieter.seite, anbieter.praefixe.map { it.trim() })?.let { urls += it.url }
                 }
             }
         } else {
@@ -85,19 +85,19 @@ object LogoSuche {
             if (firma == null) return
             val seite = firma.website.takeIf { it.startsWith("https://") }
             if (seite != null) {
-                val text = runCatching { market.seitenText(seite) }.getOrNull()
+                val text = runCatching { market.pageText(seite) }.getOrNull()
                 if (text == null) vollstaendig = false
                 else {
-                    urls += LogoSeite.ikonen(text, seite).take(2).map { it.url }
-                    if (urls.isEmpty()) LogoSeite.kopfLogo(text, seite, listOfNotNull(name.lowercase().split(' ', '.', ',').firstOrNull { it.length > 2 }))?.let { urls += it.url }
+                    urls += LogoSeite.pageIcons(text, seite).take(2).map { it.url }
+                    if (urls.isEmpty()) LogoSeite.headerLogo(text, seite, listOfNotNull(name.lowercase().split(' ', '.', ',').firstOrNull { it.length > 2 }))?.let { urls += it.url }
                 }
             }
         }
         // A page without a response (network, block) is not remembered as "nothing found"
-        if (urls.isEmpty() && (!vollstaendig || app.tryfolio.market.AbrufAblage.gesperrt(app.tryfolio.market.MarketApi.WIKI_SPERRE))) return
+        if (urls.isEmpty() && (!vollstaendig || app.tryfolio.market.AbrufAblage.isBlocked(app.tryfolio.market.MarketApi.WIKI_SPERRE))) return
         val eintrag = (listOf(jetzt.toString()) + urls).joinToString(" ")
         speicher[symbol] = eintrag
-        runCatching { Plattform.logoLookSpeichern(schluessel(symbol), eintrag) }
-        if (urls.isNotEmpty()) Logos.ergaenzen(symbol, urls)
+        runCatching { Plattform.saveLogoLook(keyOf(symbol), eintrag) }
+        if (urls.isNotEmpty()) Logos.supplement(symbol, urls)
     }
 }

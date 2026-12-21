@@ -7,7 +7,7 @@ object FinanzTabelle {
     private val quartalMuster = Regex("""^([1-4])Q(\d{4})$""")
 
     // turns a label into a short period, e.g. "2026-09-30" -> "Q3 2026"
-    fun periode(label: String): String {
+    fun periodLabel(label: String): String {
         val text = label.trim()
         val datum = datumMuster.find(text)
         if (datum != null) {
@@ -22,13 +22,13 @@ object FinanzTabelle {
     }
 
     // checks whether all columns fit with spacing into the available width
-    fun spaltenPassen(breiten: List<Int>, abstand: Int, verfuegbar: Int): Boolean {
+    fun columnsFit(breiten: List<Int>, abstand: Int, verfuegbar: Int): Boolean {
         if (breiten.isEmpty()) return true
         return breiten.sum() + abstand * (breiten.size - 1) <= verfuegbar
     }
 
     // determines how many grid cells fit side by side (at least 1)
-    fun rasterSpalten(zellBreite: Int, abstand: Int, verfuegbar: Int, max: Int = 2): Int {
+    fun gridColumnCount(zellBreite: Int, abstand: Int, verfuegbar: Int, max: Int = 2): Int {
         var beste = 1
         for (k in 1..max) {
             if (k * zellBreite + (k - 1) * abstand <= verfuegbar) beste = k

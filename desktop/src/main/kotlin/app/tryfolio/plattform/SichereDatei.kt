@@ -14,15 +14,15 @@ class SichereDatei(private val datei: File) {
 
     // Lock per file path (not per instance): callers keep creating new instances for the same file and
     // still must not share the neighbor file.
-    private val sperre: Any = sperren.computeIfAbsent(pfad(datei)) { Any() }
+    private val sperre: Any = sperren.computeIfAbsent(pathFor(datei)) { Any() }
 
-    fun lesen(): ByteArray = synchronized(sperre) { datei.readBytes() }
+    fun readFrom(): ByteArray = synchronized(sperre) { datei.readBytes() }
 
-    fun schreiben(bytes: ByteArray) {
-        synchronized(sperre) { schreibenOhneSperre(bytes) }
+    fun writeOut(bytes: ByteArray) {
+        synchronized(sperre) { writeWithoutLock(bytes) }
     }
 
-    private fun schreibenOhneSperre(bytes: ByteArray) {
+    private fun writeWithoutLock(bytes: ByteArray) {
         datei.parentFile?.mkdirs()
         FileOutputStream(neu).use { out ->
             out.write(bytes)
@@ -38,6 +38,6 @@ class SichereDatei(private val datei: File) {
     private companion object {
         val sperren = ConcurrentHashMap<String, Any>()
 
-        fun pfad(f: File): String = runCatching { f.canonicalPath }.getOrDefault(f.absolutePath)
+        fun pathFor(f: File): String = runCatching { f.canonicalPath }.getOrDefault(f.absolutePath)
     }
 }

@@ -153,5 +153,5 @@ internal object RohstoffLageTexte {
     )
 
     // All keys of both languages (the test requires that no language leaves out a key)
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 }

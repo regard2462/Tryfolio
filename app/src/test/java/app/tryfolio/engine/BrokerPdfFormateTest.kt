@@ -19,7 +19,7 @@ class BrokerPdfFormateTest {
     private val trKopf = arrayOf("TRADE REPUBLIC BANK GMBH", "WERTPAPIERABRECHNUNG", "ÜBERSICHT")
 
     @Test
-    fun tradeRepublicKaufMitFremdkostenzuschlag() {
+    fun tradeRepublicBuyWithExternalCostSurcharge() {
         val a = lies(
             *trKopf, "Market-Order Kauf am 12.03.2024, um 10:15 Uhr an der Lang & Schwarz Exchange.",
             "POSITION ANZAHL KURS BETRAG", "Beispiel AG 12 Stk. 50,25 EUR 603,00 EUR", "Registered Shares o.N.", "ISIN: DE0001234567",
@@ -36,7 +36,7 @@ class BrokerPdfFormateTest {
     }
 
     @Test
-    fun tradeRepublicVerkaufMitSteuernWirdAlsSteuerGelesen() {
+    fun tradeRepublicSaleTaxesAreParsedAsTax() {
         val a = lies(
             *trKopf, "Limit-Order Verkauf am 02.04.2024, um 09:00 Uhr an der Lang & Schwarz Exchange.",
             "POSITION ANZAHL KURS BETRAG", "Beispiel AG 10 Stk. 100,00 EUR 1.000,00 EUR", "ISIN: DE0001234567",
@@ -46,14 +46,14 @@ class BrokerPdfFormateTest {
         assertEquals(Richtung.VERKAUF, a.richtung)
         assertEquals(1.0, a.gebuehr, 1e-9)
         assertEquals(13.19, a.steuer, 1e-9)
-        val z = BrokerPdfImport.zuZeile(a)
+        val z = BrokerPdfImport.toImportRow(a)
         assertEquals(1000.0, z.betrag, 1e-9)
         assertEquals(-13.19, z.steuer, 1e-9)
         assertEquals(-1.0, z.gebuehr, 1e-9)
     }
 
     @Test
-    fun tradeRepublicSparplanMitPunktAlsKomma() {
+    fun tradeRepublicSavingsPlanWithDotAsDecimalSeparator() {
         // English number notation (1,234.56) for English or newer receipts
         val a = lies(
             "TRADE REPUBLIC BANK GMBH", "SECURITIES SETTLEMENT SAVINGS PLAN", "OVERVIEW",
@@ -67,7 +67,7 @@ class BrokerPdfFormateTest {
     }
 
     @Test
-    fun tradeRepublicAnleiheOhneStueckzinsenAlsGebuehr() {
+    fun tradeRepublicBondWithoutAccruedInterestAsFee() {
         val a = lies(
             *trKopf, "Limit-Order Kauf am 11.08.2025, um 12:06 Uhr (Europe/Berlin) an der Lang und Schwarz Exchange.",
             "POSITION NOMINALE PREIS BETRAG", "Anleihe 2030 1.000,00 EUR 98,00 % 980,00 EUR", "ISIN: XS0000000001",
@@ -80,7 +80,7 @@ class BrokerPdfFormateTest {
     }
 
     @Test
-    fun tradeRepublicLeerePositionenOderZweiPapiereLiefernNichts() {
+    fun tradeRepublicEmptyPositionsOrTwoSecuritiesYieldNothing() {
         // Two position blocks in one file: not unambiguous
         val zwei = arrayOf(
             *trKopf, "Market-Order Kauf am 12.03.2024, um 10:15 Uhr.", "POSITION ANZAHL KURS BETRAG",
@@ -92,7 +92,7 @@ class BrokerPdfFormateTest {
     }
 
     @Test
-    fun tradeRepublicDividendeUndKorrekturBelegSindKeinGeschaeft() {
+    fun tradeRepublicDividendAndCorrectionReceiptAreNoTrade() {
         assertNull(
             lies(
                 "TRADE REPUBLIC BANK GMBH", "DIVIDENDE", "POSITION ANZAHL ERTRAG BETRAG", "Beispiel AG 12 Stk. 0,50 EUR 6,00 EUR",
@@ -110,7 +110,7 @@ class BrokerPdfFormateTest {
     // ------------------------------------------------------------------ Scalable Capital
 
     @Test
-    fun scalableKaufMitTransaktionssteuerUndOrdergebuehr() {
+    fun scalableBuyWithTransactionTaxAndOrderFee() {
         val a = lies(
             "Scalable Capital GmbH", "Wertpapierabrechnung", "für Kundenauftrag", "Ausführung 05.02.2025 10:00:00 Geschäft 123",
             "Typ Wertpapier Anzahl Kurs Betrag", "Kauf Beispiel World ETF 10,00 Stk. 20,50 EUR 205,00 EUR", "IE00B4L5Y983",
@@ -125,7 +125,7 @@ class BrokerPdfFormateTest {
     }
 
     @Test
-    fun scalableGebuehrStehtVorDemEtikett() {
+    fun scalableFeePrecedesLabel() {
         val a = lies(
             "Scalable Capital Bank GmbH", "Wertpapierabrechnung", "Ausführung 05.09.2025 09:08:10 Geschäft 1",
             "Typ Wertpapier Anzahl Kurs Betrag", "Kauf Kleine Aktie 23,00 Stk. 0,0485 EUR 1,12 EUR", "CA25039N4084",
@@ -135,7 +135,7 @@ class BrokerPdfFormateTest {
     }
 
     @Test
-    fun scalableLaufzeitendeIstKeinVerkauf() {
+    fun scalableMaturityIsNoSale() {
         assertNull(
             lies(
                 "Scalable Capital GmbH", "Laufzeitende", "Berechtigtes Wertpapier Beispiel Anleihe", "ISIN IE000GUOATN7",
@@ -147,7 +147,7 @@ class BrokerPdfFormateTest {
     // ------------------------------------------------------------------ ING
 
     @Test
-    fun ingVerkaufMitSteuernUndEndbetrag() {
+    fun ingSaleWithTaxesAndFinalAmount() {
         val a = lies(
             "ING-DiBa AG", "Wertpapierabrechnung Verkauf", "ISIN (WKN) DE0001234567 (123456)", "Wertpapierbezeichnung Beispiel AG Inhaber-Aktien o.N.",
             "Nominale Stück 20,00", "Kurs EUR 50,00", "Ausführungstag / -zeit 12.03.2024 um 11:43:33 Uhr", "Kurswert EUR 1.000,00",
@@ -162,7 +162,7 @@ class BrokerPdfFormateTest {
     }
 
     @Test
-    fun ingSparplanRabattMindertDenKurswert() {
+    fun ingSavingsPlanDiscountReducesMarketValue() {
         val a = lies(
             "ING-DiBa AG", "Wertpapierabrechnung Kauf aus Sparplan", "ISIN (WKN) GB0002771383 (987665)", "Wertpapierbezeichnung Beispiel Fonds",
             "Nominale Stück 10,00", "Kurs EUR 10,00", "Ausführungstag 15.12.2015", "Kurswert EUR 100,00", "Rabatt EUR - 5,00",
@@ -174,7 +174,7 @@ class BrokerPdfFormateTest {
     }
 
     @Test
-    fun ingStornoUndRueckzahlungSindKeinGeschaeft() {
+    fun ingCancellationAndRedemptionAreNoTrade() {
         assertNull(lies("ING-DiBa AG", "Storno zur Wertpapierabrechnung vom 05.01.2021", "Wertpapierabrechnung Verkauf", "ISIN (WKN) DE0001234567 (123456)"))
         assertNull(lies("ING-DiBa AG", "Wertpapierabrechnung Rückzahlung", "ISIN (WKN) DE0001234567 (123456)", "Nominale Stück 10,00", "Kurs EUR 100,00"))
     }
@@ -182,7 +182,7 @@ class BrokerPdfFormateTest {
     // ------------------------------------------------------------------ DKB
 
     @Test
-    fun dkbVerkaufMitProvision() {
+    fun dkbSaleWithCommission() {
         val a = lies(
             "Deutsche Kreditbank AG", "Wertpapier Abrechnung Verkauf", "Auftrag vom 10.03.2024 10:00:00 Uhr",
             "Nominale Wertpapierbezeichnung ISIN (WKN)", "Stück 20 BEISPIEL AG DE0001234567 (123456)",
@@ -196,7 +196,7 @@ class BrokerPdfFormateTest {
     }
 
     @Test
-    fun dkbFondsKaufUndStornoBeleg() {
+    fun dkbFundBuyAndCancellationReceipt() {
         val a = lies(
             "Deutsche Kreditbank AG", "Wertpapier Abrechnung Ausgabe Investmentfonds", "Nominale Wertpapierbezeichnung ISIN (WKN)",
             "Stück 29,2893 BEISPIEL FONDS LU0000000001 (ABC123)", "Schlusstag 06.03.2017 Auftraggeber Max", "Ausführungskurs 47,799 EUR",
@@ -210,7 +210,7 @@ class BrokerPdfFormateTest {
     // ------------------------------------------------------------------ Comdirect
 
     @Test
-    fun comdirectTeilausfuehrungenWerdenSummiert() {
+    fun comdirectPartialFillsAreSummed() {
         val a = lies(
             "comdirect bank AG", "GESCHÄFTSABRECHNUNG VOM 15.03.2024", "Wertpapierkauf", "Geschäftstag : 14.03.2024 Ausführungsplatz : XETRA",
             "Wertpapier-Bezeichnung WPKNR/ISIN", "Beispiel AG A12345", "Inhaber-Aktien o.N. DE0001234567",
@@ -225,7 +225,7 @@ class BrokerPdfFormateTest {
     }
 
     @Test
-    fun comdirectUmtauschIstKeinKauf() {
+    fun comdirectExchangeIsNoBuy() {
         assertNull(
             lies(
                 "comdirect bank AG", "ABRECHNUNG VOM 07.06.2005", "Wertpapierumtausch", "Geschäftstag : 06.06.2005",
@@ -237,7 +237,7 @@ class BrokerPdfFormateTest {
     // ------------------------------------------------------------------ Consorsbank
 
     @Test
-    fun consorsbankKaufMitProvision() {
+    fun consorsbankBuyWithCommission() {
         val a = lies(
             "Consorsbank", "WERTPAPIERABRECHNUNG", "KAUF AM 10.04.2024 UM 10:00:00 TRADEGATE NR. 1.001",
             "Wertpapier WKN ISIN", "BEISPIEL AG A12345 DE0001234567", "Einheit Umsatz", "ST 10,00000",
@@ -250,7 +250,7 @@ class BrokerPdfFormateTest {
     }
 
     @Test
-    fun consorsbankAnleiheInProzent() {
+    fun consorsbankBondInPercent() {
         val a = lies(
             "Consorsbank", "ORDERABRECHNUNG", "KAUF AM 07.07.2023 UM 13:38:16 TRADEGATE EXCHANGE NR. 2.001",
             "Bezeichnung WKN ISIN", "0,375 % BEISPIEL ANLEIHE A2YN0C XS0000000002", "Einheit Umsatz Fälligkeit",
@@ -265,7 +265,7 @@ class BrokerPdfFormateTest {
     // ------------------------------------------------------------------ Flatex
 
     @Test
-    fun flatexKaufMitSpesen() {
+    fun flatexBuyWithCharges() {
         val a = lies(
             "flatex Bank AG", "Wertpapierabrechnung Kauf Fonds/Zertifikate", "Nr.1234/1 Kauf BEISPIEL AG (DE0001234567/A12345)",
             "Ausgeführt : 10,00 St. Kurswert : 205,00 EUR", "Kurs : 20,500000 EUR Provision : 5,90 EUR",
@@ -278,7 +278,7 @@ class BrokerPdfFormateTest {
     }
 
     @Test
-    fun flatexSammelabrechnungMitZweiPapierenWirdNichtGelesen() {
+    fun flatexBatchStatementWithTwoSecuritiesIsNotParsed() {
         assertNull(
             lies(
                 "flatex Bank AG", "Sammelabrechnung (Wertpapierkauf/-verkauf)",
@@ -298,7 +298,7 @@ class BrokerPdfFormateTest {
     )
 
     @Test
-    fun dabGebuehrImKurswertEnthalten() {
+    fun dabFeeIncludedInMarketValue() {
         val a = lies("DAB Bank", *gattungKauf)!!
         assertEquals(Broker.DAB, a.broker)
         // Amount debited equals market value: the fee is already included
@@ -307,7 +307,7 @@ class BrokerPdfFormateTest {
     }
 
     @Test
-    fun onvistaUndSbrokerTragenIhrenNamen() {
+    fun onvistaAndSbrokerCarryTheirNames() {
         assertEquals(Broker.ONVISTA, lies("onvista bank", *gattungKauf)!!.broker)
         assertEquals(Broker.SBROKER, lies("S Broker AG & Co. KG", *gattungKauf)!!.broker)
         assertEquals(Broker.SMARTBROKER, lies("Smartbroker", *gattungKauf)!!.broker)
@@ -316,7 +316,7 @@ class BrokerPdfFormateTest {
     }
 
     @Test
-    fun gattungVerkaufInFremdwaehrungBleibtInDerWaehrung() {
+    fun shareClassSaleInForeignCurrencyStaysInCurrency() {
         val a = lies(
             "DAB Bank", "Wertpapierabrechnung Verkauf", "Wir haben für Sie verkauft", "Gattungsbezeichnung ISIN",
             "Beispiel Inc. Registered Shares US0000000003", "Nominal Kurs", "STK 100,000 USD 52,0800",
@@ -328,14 +328,14 @@ class BrokerPdfFormateTest {
     }
 
     @Test
-    fun zweiBelegeInEinerDateiWerdenNichtGelesen() {
+    fun twoReceiptsInOneFileAreNotParsed() {
         assertNull(lies("DAB Bank", *gattungKauf, *gattungKauf))
     }
 
     // ------------------------------------------------------------------ Baader Bank
 
     @Test
-    fun baaderBankKauf() {
+    fun baaderBankBuy() {
         val a = lies(
             "Baader Bank AG", "Wertpapierabrechnung: Kauf", "Nominale ISIN: IE0000000002 WKN: A1B2C3 Kurs",
             "STK 2 Beispiel ETF EUR 104,37", "Kurswert EUR 208,74", "Provision EUR 0,21",
@@ -351,7 +351,7 @@ class BrokerPdfFormateTest {
     // ------------------------------------------------------------------ Safeguarding
 
     @Test
-    fun unbekannterTextUndMuellLiefernNullOhneAusnahme() {
+    fun unknownTextAndGarbageReturnNullWithoutException() {
         assertNull(lies())
         assertNull(lies("Nichts Brauchbares", "123", "ISIN"))
         for (b in listOf("Trade Republic", "Scalable Capital", "ING-DiBa AG", "Deutsche Kreditbank AG", "comdirect", "Consorsbank", "flatex", "onvista", "DAB Bank", "Baader Bank", "S Broker AG")) {
@@ -362,13 +362,13 @@ class BrokerPdfFormateTest {
     }
 
     @Test
-    fun zuZeileNutztKurswertUndSteuer() {
+    fun toRowUsesMarketValueAndTax() {
         val a = lies(
             *trKopf, "Limit-Order Verkauf am 02.04.2024, um 09:00 Uhr.", "POSITION ANZAHL KURS BETRAG", "Beispiel AG 3 Stk. 33,33 EUR 99,99 EUR",
             "ISIN: DE0001234567", "GESAMT 99,99 EUR", "ABRECHNUNG", "POSITION BETRAG", "Kapitalertragsteuer -1,00 EUR", "GESAMT 98,99 EUR", "BUCHUNG",
         )
         assertNotNull(a)
-        val z = BrokerPdfImport.zuZeile(a!!)
+        val z = BrokerPdfImport.toImportRow(a!!)
         assertEquals(-3.0, z.stueck!!, 1e-9)
         assertEquals(99.99, z.betrag, 1e-9)
         assertEquals(-1.0, z.steuer, 1e-9)

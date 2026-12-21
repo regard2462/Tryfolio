@@ -12,14 +12,14 @@ object XlsTabelle {
     private const val ZELLEN_MAX = 400_000
 
     // Detection by content: signature of the compound file
-    fun istVerbunddatei(b: ByteArray): Boolean =
+    fun isCompoundFile(b: ByteArray): Boolean =
         b.size >= 512 && (b[0].toInt() and 0xFF) == 0xD0 && (b[1].toInt() and 0xFF) == 0xCF && (b[2].toInt() and 0xFF) == 0x11 && (b[3].toInt() and 0xFF) == 0xE0
 
-    fun lesen(bytes: ByteArray): List<List<Any?>> {
-        if (bytes.size > DATEI_MAX || !istVerbunddatei(bytes)) return emptyList()
+    fun readFrom(bytes: ByteArray): List<List<Any?>> {
+        if (bytes.size > DATEI_MAX || !isCompoundFile(bytes)) return emptyList()
         return try {
-            val strom = XlsLeser.arbeitsmappe(bytes) ?: return emptyList()
-            Biff(strom).tabelle()
+            val strom = XlsLeser.workbookStream(bytes) ?: return emptyList()
+            Biff(strom).tableOf()
         } catch (_: Exception) {
             emptyList()
         }
@@ -50,7 +50,7 @@ object XlsTabelle {
             }
         }
 
-        fun tabelle(): List<List<Any?>> {
+        fun tableOf(): List<List<Any?>> {
             if (saetze.isEmpty() || saetze[0].art != 0x0809 || saetze[0].len < 2 || u16(s, saetze[0].pos) != 0x0600) return emptyList()
             var blatt = -1
             var i = 0
@@ -65,7 +65,7 @@ object XlsTabelle {
                     0x00FC -> {
                         val teile = arrayListOf(r)
                         while (i + 1 < saetze.size && saetze[i + 1].art == 0x003C) { i++; teile += saetze[i] }
-                        vorrat(teile)
+                        ensureAvailable(teile)
                     }
                 }
                 i++
@@ -74,17 +74,17 @@ object XlsTabelle {
             val start = u32(s, saetze[blatt].pos)
             val von = saetze.indexOfFirst { it.pos - 4L == start }
             if (von < 0 || saetze[von].art != 0x0809) return emptyList()
-            return blattLesen(von)
+            return readLeafChunk(von)
         }
 
         // Shared strings (SST with CONTINUE): strings can be split at record boundaries, the continuation then
         // begins with its own byte for the character width.
-        private fun vorrat(teile: List<Satz>) {
+        private fun ensureAvailable(teile: List<Satz>) {
             var t = 0
             var p = teile[0].pos + 8
-            fun ende(k: Int) = teile[k].pos + teile[k].len
-            fun weiter(): Boolean {
-                while (p >= ende(t)) {
+            fun endOf(k: Int) = teile[k].pos + teile[k].len
+            fun advance(): Boolean {
+                while (p >= endOf(t)) {
                     if (t + 1 >= teile.size) return false
                     t++
                     p = teile[t].pos
@@ -94,29 +94,29 @@ object XlsTabelle {
             fun skip(n: Long) {
                 var rest = n
                 while (rest > 0) {
-                    check(weiter())
-                    val k = minOf(rest, (ende(t) - p).toLong()).toInt()
+                    check(advance())
+                    val k = minOf(rest, (endOf(t) - p).toLong()).toInt()
                     p += k
                     rest -= k
                 }
             }
             val anzahl = u32(s, teile[0].pos + 4).coerceAtMost(ZELLEN_MAX.toLong()).toInt()
             while (texte.size < anzahl) {
-                if (!weiter()) break
+                if (!advance()) break
                 val zeichen = u16(s, p)
                 p += 2
-                weiter()
+                advance()
                 val flags = u8(s, p)
                 p += 1
                 var breit = (flags and 1) != 0
                 var runs = 0
                 var ext = 0L
-                if ((flags and 8) != 0) { weiter(); runs = u16(s, p); p += 2 }
-                if ((flags and 4) != 0) { weiter(); ext = u32(s, p); p += 4 }
+                if ((flags and 8) != 0) { advance(); runs = u16(s, p); p += 2 }
+                if ((flags and 4) != 0) { advance(); ext = u32(s, p); p += 4 }
                 val sb = StringBuilder()
                 var rest = zeichen
                 while (rest > 0) {
-                    if (p >= ende(t)) {
+                    if (p >= endOf(t)) {
                         check(t + 1 < teile.size)
                         t++
                         p = teile[t].pos
@@ -124,7 +124,7 @@ object XlsTabelle {
                         p += 1
                     }
                     val b = if (breit) 2 else 1
-                    val k = minOf(rest, (ende(t) - p) / b)
+                    val k = minOf(rest, (endOf(t) - p) / b)
                     check(k > 0)
                     for (j in 0 until k) sb.append(if (breit) u16(s, p + 2 * j).toChar() else u8(s, p + j).toChar())
                     p += k * b
@@ -136,7 +136,7 @@ object XlsTabelle {
         }
 
         // String with its own length field (LABEL, STRING): length u16, flags u8, characters
-        private fun zeichenkette(p0: Int, ende: Int): String {
+        private fun readXlsString(p0: Int, ende: Int): String {
             var p = p0
             val zeichen = u16(s, p)
             p += 2
@@ -166,12 +166,12 @@ object XlsTabelle {
             return if (geteilt) v / 100.0 else v
         }
 
-        private fun blattLesen(von: Int): List<List<Any?>> {
+        private fun readLeafChunk(von: Int): List<List<Any?>> {
             val zellen = HashMap<Int, Any>()
             var maxZ = -1
             var maxS = -1
             var zaehler = 0
-            fun setze(z: Int, sp: Int, v: Any) {
+            fun setValueOf(z: Int, sp: Int, v: Any) {
                 if (z !in 0 until ZEILEN_MAX || sp !in 0 until SPALTEN_MAX) return
                 check(++zaehler <= ZELLEN_MAX)
                 zellen[z * SPALTEN_MAX + sp] = v
@@ -190,16 +190,16 @@ object XlsTabelle {
                     0x000A -> { tiefe--; if (tiefe <= 0) break }
                     0x00FD -> if (r.len >= 10) {
                         val k = u32(s, p + 6)
-                        if (k < texte.size) setze(u16(s, p), u16(s, p + 2), texte[k.toInt()])
+                        if (k < texte.size) setValueOf(u16(s, p), u16(s, p + 2), texte[k.toInt()])
                     }
-                    0x0204 -> if (r.len >= 9) setze(u16(s, p), u16(s, p + 2), zeichenkette(p + 6, p + r.len))
-                    0x0203 -> if (r.len >= 14) setze(u16(s, p), u16(s, p + 2), f64(s, p + 6))
-                    0x027E -> if (r.len >= 10) setze(u16(s, p), u16(s, p + 2), rk(u32(s, p + 6)))
+                    0x0204 -> if (r.len >= 9) setValueOf(u16(s, p), u16(s, p + 2), readXlsString(p + 6, p + r.len))
+                    0x0203 -> if (r.len >= 14) setValueOf(u16(s, p), u16(s, p + 2), f64(s, p + 6))
+                    0x027E -> if (r.len >= 10) setValueOf(u16(s, p), u16(s, p + 2), rk(u32(s, p + 6)))
                     0x00BD -> if (r.len >= 6) {
                         val z = u16(s, p)
                         val erste = u16(s, p + 2)
                         val n = (r.len - 6) / 6
-                        for (j in 0 until n) setze(z, erste + j, rk(u32(s, p + 4 + 6 * j + 2)))
+                        for (j in 0 until n) setValueOf(z, erste + j, rk(u32(s, p + 4 + 6 * j + 2)))
                     }
                     0x0006 -> if (r.len >= 20) {
                         formelZ = -1
@@ -208,10 +208,10 @@ object XlsTabelle {
                         if (u8(s, p + 12) == 0xFF && u8(s, p + 13) == 0xFF) {
                             // Special result: type 0 is a text that is in the following STRING record
                             if (u8(s, p + 6) == 0) { formelZ = z; formelS = sp }
-                        } else setze(z, sp, f64(s, p + 6))
+                        } else setValueOf(z, sp, f64(s, p + 6))
                     }
                     0x0207 -> if (formelZ >= 0 && r.len >= 3) {
-                        setze(formelZ, formelS, zeichenkette(p, p + r.len))
+                        setValueOf(formelZ, formelS, readXlsString(p, p + r.len))
                         formelZ = -1
                     }
                 }

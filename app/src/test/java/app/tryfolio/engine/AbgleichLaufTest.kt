@@ -24,8 +24,8 @@ class AbgleichLaufTest {
     private class Tresor : TresorSpeicher {
         val werte = HashMap<String, String>()
         override val verfuegbar = true
-        override fun lesen(name: String): TresorLesen = werte[name]?.let { TresorLesen.Wert(it) } ?: TresorLesen.Leer
-        override fun schreiben(name: String, wert: String?) { if (wert == null) werte.remove(name) else werte[name] = wert }
+        override fun readFrom(name: String): TresorLesen = werte[name]?.let { TresorLesen.Wert(it) } ?: TresorLesen.Leer
+        override fun writeOut(name: String, wert: String?) { if (wert == null) werte.remove(name) else werte[name] = wert }
     }
 
     // A device with its own account in memory; merging via AbgleichKonto as in the real device
@@ -33,60 +33,60 @@ class AbgleichLaufTest {
         var einarbeitungen = 0
         var konflikte = emptyList<String>()
         override val gesperrt get() = gesperrt0
-        override suspend fun stand(geraetId: String, geraetName: String): Backup.Payload =
-            Backup.baue(konto, Settings(), companies = emptyMap(), geraetId = geraetId, geraetName = geraetName)
-        override fun einstellungsKennzahl(p: Backup.Payload) = p.settings.hashCode()
-        override suspend fun einarbeiten(fremd: Backup.Payload, einstellungen: Boolean, erstmals: Boolean): Einarbeitung {
+        override suspend fun stateOf(geraetId: String, geraetName: String): Backup.Payload =
+            Backup.buildBackup(konto, Settings(), companies = emptyMap(), geraetId = geraetId, geraetName = geraetName)
+        override fun settingsHash(p: Backup.Payload) = p.settings.hashCode()
+        override suspend fun mergeForeignPayload(fremd: Backup.Payload, einstellungen: Boolean, erstmals: Boolean): Einarbeitung {
             einarbeitungen++
-            val neu = AbgleichKonto.abgleichen(konto, fremd.account) ?: run { konflikte = listOf("Hauptdepot"); return Einarbeitung(0, konflikte) }
+            val neu = AbgleichKonto.reconcile(konto, fremd.account) ?: run { konflikte = listOf("Hauptdepot"); return Einarbeitung(0, konflikte) }
             val geaendert = if (neu != konto) 1 else 0
             konto = neu
             return Einarbeitung(geaendert, emptyList())
         }
     }
 
-    private fun tmp() = File.createTempFile("abgleich0912", "").also { it.delete(); it.mkdirs() }
+    private fun syncTempFolder() = File.createTempFile("abgleich0912", "").also { it.delete(); it.mkdirs() }
 
-    private fun lauf(g: Geraet, ordner: File, tresor: Tresor = Tresor(), name: String = "Test"): AbgleichLauf {
-        val l = AbgleichLauf(g, SichereDatei(File(tmp(), "abgleich.json")), tresor, { v -> DateiOrdner(File(v)) }, { System.currentTimeMillis() })
-        assertTrue(runBlocking { l.einrichten(ordner.absolutePath, ordner.name, "gemeinsam-pw", name) })
+    private fun runOnce(g: Geraet, ordner: File, tresor: Tresor = Tresor(), name: String = "Test"): AbgleichLauf {
+        val l = AbgleichLauf(g, SichereDatei(File(syncTempFolder(), "abgleich.json")), tresor, { v -> DateiOrdner(File(v)) }, { System.currentTimeMillis() })
+        assertTrue(runBlocking { l.setUp(ordner.absolutePath, ordner.name, "gemeinsam-pw", name) })
         return l
     }
 
-    private fun kauf(a: Account, s: String, q: Double, p: Double, zeit: Long) = Trading.buy(a, s, s, s, q, p, null, zeit).account
+    private fun purchaseOf(a: Account, s: String, q: Double, p: Double, zeit: Long) = Trading.buy(a, s, s, s, q, p, null, zeit).account
 
-    @Test fun dateinamenDerGeraete() {
-        assertEquals("tryfolio-sync-ab12cd34ef.tfsync", AbgleichLauf.dateiname("ab12cd34ef"))
-        assertEquals("ab12cd34ef", AbgleichLauf.geraetIdVon("tryfolio-sync-ab12cd34ef.tfsync"))
+    @Test fun deviceFileNames() {
+        assertEquals("tryfolio-sync-ab12cd34ef.tfsync", AbgleichLauf.fileNameFor("ab12cd34ef"))
+        assertEquals("ab12cd34ef", AbgleichLauf.deviceIdFrom("tryfolio-sync-ab12cd34ef.tfsync"))
         // Only these names belong to it
-        assertNull(AbgleichLauf.geraetIdVon("tryfolio-sync-ab12cd34ef.tfsync.neu"))
-        assertNull(AbgleichLauf.geraetIdVon("tryfolio-depot-2026-12-09.json"))
-        assertNull(AbgleichLauf.geraetIdVon("tryfolio-sync-AB.tfsync"))
-        assertNull(AbgleichLauf.geraetIdVon("tryfolio-sync-ab12cd34ef.json"))
-        assertNull(AbgleichLauf.geraetIdVon("tryfolio-sync-../x.tfsync"))
-        assertEquals(10, AbgleichLauf.neueKennung().length)
+        assertNull(AbgleichLauf.deviceIdFrom("tryfolio-sync-ab12cd34ef.tfsync.neu"))
+        assertNull(AbgleichLauf.deviceIdFrom("tryfolio-depot-2026-12-09.json"))
+        assertNull(AbgleichLauf.deviceIdFrom("tryfolio-sync-AB.tfsync"))
+        assertNull(AbgleichLauf.deviceIdFrom("tryfolio-sync-ab12cd34ef.json"))
+        assertNull(AbgleichLauf.deviceIdFrom("tryfolio-sync-../x.tfsync"))
+        assertEquals(10, AbgleichLauf.newDeviceId().length)
     }
 
-    @Test fun zweiGeraeteGleichenUeberDenOrdnerAb() = runBlocking {
-        val ordner = tmp()
+    @Test fun twoDevicesSyncViaFolder() = runBlocking {
+        val ordner = syncTempFolder()
         val basis = Trading.fresh(now = t0)
-        val a0 = kauf(basis, "AAPL", 3.0, 100.0, t0 + 1000)
+        val a0 = purchaseOf(basis, "AAPL", 3.0, 100.0, t0 + 1000)
         val a = Geraet(a0)
-        val b = Geraet(kauf(basis, "MSFT", 2.0, 200.0, t0 + 2000))
-        val la = lauf(a, ordner, name = "Handy")
-        val lb = lauf(b, ordner, name = "Desktop")
+        val b = Geraet(purchaseOf(basis, "MSFT", 2.0, 200.0, t0 + 2000))
+        val la = runOnce(a, ordner, name = "Handy")
+        val lb = runOnce(b, ordner, name = "Desktop")
         // Both devices share an opening balance: only then does the sync connect them. Here both build on the same state.
-        la.abgleichen()
-        lb.abgleichen()
-        la.abgleichen()
+        la.reconcile()
+        lb.reconcile()
+        la.reconcile()
         val dateien = ordner.list()!!.sorted()
         assertEquals(2, dateien.size)
-        assertTrue(dateien.all { AbgleichLauf.geraetIdVon(it) != null })
+        assertTrue(dateien.all { AbgleichLauf.deviceIdFrom(it) != null })
         for (g in listOf(a, b)) {
             assertEquals(1, g.konto.positions.count { it.symbol == "AAPL" })
             assertEquals(1, g.konto.positions.count { it.symbol == "MSFT" })
             assertEquals(1, g.konto.transactions.count { it.tag == "OPENING" })
-            assertEquals(kauf(a0, "MSFT", 2.0, 200.0, t0 + 2000).cash, g.konto.cash, 1e-6)
+            assertEquals(purchaseOf(a0, "MSFT", 2.0, 200.0, t0 + 2000).cash, g.konto.cash, 1e-6)
         }
         assertNull(la.stand.value.fehler)
         assertEquals("Desktop", la.stand.value.letztesGeraet)
@@ -95,128 +95,128 @@ class AbgleichLaufTest {
         // The file contains neither names nor numbers in plaintext
         val text = File(ordner, dateien.first()).readText()
         assertFalse(text.contains("AAPL") || text.contains("Handy") || text.contains("gemeinsam-pw"))
-        assertTrue(BackupHuelle.istVerschluesselt(text))
+        assertTrue(BackupHuelle.isEncryptedText(text))
     }
 
-    @Test fun nurNeuereStaendeWerdenEingearbeitet() = runBlocking {
-        val ordner = tmp()
+    @Test fun onlyNewerStatesAreMerged() = runBlocking {
+        val ordner = syncTempFolder()
         val basis = Trading.fresh(now = t0)
-        val a = Geraet(kauf(basis, "AAPL", 3.0, 100.0, t0 + 1000))
+        val a = Geraet(purchaseOf(basis, "AAPL", 3.0, 100.0, t0 + 1000))
         val b = Geraet(basis)
-        val la = lauf(a, ordner)
-        val lb = lauf(b, ordner)
-        la.abgleichen()
-        lb.abgleichen()
+        val la = runOnce(a, ordner)
+        val lb = runOnce(b, ordner)
+        la.reconcile()
+        lb.reconcile()
         assertEquals(1, b.einarbeitungen)
-        lb.abgleichen()
-        lb.abgleichen()
+        lb.reconcile()
+        lb.reconcile()
         // A's file is unchanged: B does not merge it again
         assertEquals(1, b.einarbeitungen)
         // A buys more and writes: now it gets processed again
-        a.konto = kauf(a.konto, "MSFT", 1.0, 200.0, t0 + 9000)
+        a.konto = purchaseOf(a.konto, "MSFT", 1.0, 200.0, t0 + 9000)
         Thread.sleep(5)
-        la.schreiben()
-        lb.abgleichen()
+        la.writeOut()
+        lb.reconcile()
         assertEquals(2, b.einarbeitungen)
         assertEquals(1.0, b.konto.positions.first { it.symbol == "MSFT" }.qty, 1e-9)
     }
 
-    @Test fun unveraenderterStandErzeugtKeineNeueDatei() = runBlocking {
-        val ordner = tmp()
+    @Test fun unchangedStateCreatesNoNewFile() = runBlocking {
+        val ordner = syncTempFolder()
         val a = Geraet(Trading.fresh(now = t0))
-        val la = lauf(a, ordner)
-        la.schreiben()
+        val la = runOnce(a, ordner)
+        la.writeOut()
         val datei = ordner.listFiles()!!.single()
         val erst = datei.readText()
         Thread.sleep(5)
-        la.schreiben()
+        la.writeOut()
         assertEquals(erst, datei.readText())
         // If the file is missing, it is written anew
         datei.delete()
-        la.schreiben()
+        la.writeOut()
         assertEquals(1, ordner.listFiles()!!.size)
     }
 
-    @Test fun falschesPasswortWirdImStatusGemeldet() = runBlocking {
-        val ordner = tmp()
+    @Test fun wrongPasswordIsReportedInStatus() = runBlocking {
+        val ordner = syncTempFolder()
         val a = Geraet(Trading.fresh(now = t0))
         val b = Geraet(Trading.fresh(now = t0))
-        lauf(a, ordner).abgleichen()
-        val lb = AbgleichLauf(b, SichereDatei(File(tmp(), "abgleich.json")), Tresor(), { v -> DateiOrdner(File(v)) })
-        assertTrue(lb.einrichten(ordner.absolutePath, "x", "anderes-pw-1", "B"))
-        lb.abgleichen()
+        runOnce(a, ordner).reconcile()
+        val lb = AbgleichLauf(b, SichereDatei(File(syncTempFolder(), "abgleich.json")), Tresor(), { v -> DateiOrdner(File(v)) })
+        assertTrue(lb.setUp(ordner.absolutePath, "x", "anderes-pw-1", "B"))
+        lb.reconcile()
         assertEquals(AbgleichFehler.Art.PASSWORT, lb.stand.value.fehler?.art)
         assertEquals(0, b.einarbeitungen)
         // Writing alone does not clear the message
-        lb.schreiben()
+        lb.writeOut()
         assertEquals(AbgleichFehler.Art.PASSWORT, lb.stand.value.fehler?.art)
     }
 
-    @Test fun konfliktOhneGemeinsameBuchungWirdGemeldetUndNichtVerbucht() = runBlocking {
-        val ordner = tmp()
-        val a = Geraet(kauf(Trading.fresh(now = t0), "AAPL", 3.0, 100.0, t0 + 1000))
-        val b = Geraet(kauf(Trading.fresh(now = t0 + 5), "MSFT", 2.0, 200.0, t0 + 2000))
+    @Test fun conflictWithoutCommonBookingIsReportedAndNotBooked() = runBlocking {
+        val ordner = syncTempFolder()
+        val a = Geraet(purchaseOf(Trading.fresh(now = t0), "AAPL", 3.0, 100.0, t0 + 1000))
+        val b = Geraet(purchaseOf(Trading.fresh(now = t0 + 5), "MSFT", 2.0, 200.0, t0 + 2000))
         val vorher = b.konto
-        lauf(a, ordner).abgleichen()
-        val lb = lauf(b, ordner)
-        lb.abgleichen()
+        runOnce(a, ordner).reconcile()
+        val lb = runOnce(b, ordner)
+        lb.reconcile()
         assertEquals(AbgleichFehler.Art.KONFLIKT, lb.stand.value.fehler?.art)
         assertEquals(vorher, b.konto)
     }
 
-    @Test fun halbeDateiIstEinHinweisKeinFehlerAmDepot() = runBlocking {
-        val ordner = tmp()
+    @Test fun halfFileIsNoteNotPortfolioError() = runBlocking {
+        val ordner = syncTempFolder()
         val b = Geraet(Trading.fresh(now = t0))
         File(ordner, "tryfolio-sync-ab12cd34ef.tfsync").writeText("{\"app\":\"tryfolio\",\"huelle\":\"tryfolio-verschluesselt\",\"version\":1,\"salz\":\"AAAA")
-        val lb = lauf(b, ordner)
+        val lb = runOnce(b, ordner)
         val vorher = b.konto
-        lb.abgleichen()
+        lb.reconcile()
         assertEquals(AbgleichFehler.Art.UNVOLLSTAENDIG, lb.stand.value.fehler?.art)
         assertEquals(vorher, b.konto)
         // The own file is written anyway
         assertEquals(2, ordner.list()!!.size)
     }
 
-    @Test fun gesperrteAppLiestUndSchreibtNichts() = runBlocking {
-        val ordner = tmp()
+    @Test fun lockedAppReadsAndWritesNothing() = runBlocking {
+        val ordner = syncTempFolder()
         val a = Geraet(Trading.fresh(now = t0), gesperrt0 = true)
-        val la = lauf(a, ordner)
-        la.abgleichen()
+        val la = runOnce(a, ordner)
+        la.reconcile()
         assertEquals(AbgleichFehler.Art.GESPERRT, la.stand.value.fehler?.art)
         assertEquals(0, ordner.list()!!.size)
     }
 
-    @Test fun passwortLiegtNurImTresorUndBeendenRaeumtAuf() = runBlocking {
-        val ordner = tmp()
+    @Test fun passwordLivesOnlyInVaultAndStoppingCleansUp() = runBlocking {
+        val ordner = syncTempFolder()
         val tresor = Tresor()
-        val konfig = File(tmp(), "abgleich.json")
+        val konfig = File(syncTempFolder(), "abgleich.json")
         val l = AbgleichLauf(Geraet(Trading.fresh(now = t0)), SichereDatei(konfig), tresor, { v -> DateiOrdner(File(v)) })
-        assertFalse(l.einrichten(ordner.absolutePath, "x", "kurz", "A"))
+        assertFalse(l.setUp(ordner.absolutePath, "x", "kurz", "A"))
         assertFalse(l.eingerichtet)
-        assertTrue(l.einrichten(ordner.absolutePath, "x", "langes-pw-1", "A"))
+        assertTrue(l.setUp(ordner.absolutePath, "x", "langes-pw-1", "A"))
         assertEquals("langes-pw-1", tresor.werte[AbgleichLauf.TRESOR_NAME])
         assertFalse(konfig.readText().contains("langes-pw-1"))
-        l.beenden()
+        l.endIt()
         assertNull(tresor.werte[AbgleichLauf.TRESOR_NAME])
         assertFalse(l.eingerichtet)
         // The device's identifier stays
         assertNotNull(l.geraetKennung.takeIf { it.isNotBlank() })
     }
 
-    @Test fun fehlenderOrdnerWirdGemeldet() = runBlocking {
+    @Test fun missingFolderIsReported() = runBlocking {
         val g = Geraet(Trading.fresh(now = t0))
-        val l = AbgleichLauf(g, SichereDatei(File(tmp(), "abgleich.json")), Tresor(), { null })
-        assertTrue(l.einrichten("/gibt/es/nicht", "x", "langes-pw-1", "A"))
-        l.abgleichen()
+        val l = AbgleichLauf(g, SichereDatei(File(syncTempFolder(), "abgleich.json")), Tresor(), { null })
+        assertTrue(l.setUp("/gibt/es/nicht", "x", "langes-pw-1", "A"))
+        l.reconcile()
         assertEquals(AbgleichFehler.Art.ORDNER, l.stand.value.fehler?.art)
     }
 
     // Only for the visual check in the emulator: stores the file of a "Desktop" device with one buy (environment variable G1_AUSGABE)
-    @Test fun dateiFuerDenEmulator() = runBlocking {
+    @Test fun fileForEmulator() = runBlocking {
         val ziel = System.getenv("G1_AUSGABE")?.takeIf { it.isNotBlank() } ?: return@runBlocking
         val ordner = File(ziel).also { it.mkdirs() }
         val basis = Trading.fresh(now = t0)
-        val g = Geraet(kauf(basis, "MSFT", 2.0, 200.0, t0 + 2000))
-        lauf(g, ordner, name = "Desktop-Test").schreiben()
+        val g = Geraet(purchaseOf(basis, "MSFT", 2.0, 200.0, t0 + 2000))
+        runOnce(g, ordner, name = "Desktop-Test").writeOut()
     }
 }

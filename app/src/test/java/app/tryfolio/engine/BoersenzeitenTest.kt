@@ -16,7 +16,7 @@ class BoersenzeitenTest {
     private fun at(s: String) = Instant.parse(s)
 
     @Test
-    fun tokioMitMittagspause() {
+    fun tokyoWithLunchBreak() {
         // Wednesday 4.11.2026, 09:30 local time = 00:30 UTC
         val offen = Boersenzeiten.status("JP", at("2026-11-04T00:30:00Z"))!!
         assertTrue(offen.offen)
@@ -28,30 +28,30 @@ class BoersenzeitenTest {
     }
 
     @Test
-    fun wochenendeBleibtZu() {
+    fun weekendStaysClosed() {
         // Saturday 7.11.2026 12:00 UTC: Frankfurt opens Monday 9:00 (8:00 UTC)
         val s = Boersenzeiten.status("DE", at("2026-11-07T12:00:00Z"))!!
         assertFalse(s.offen)
         assertEquals(at("2026-11-09T08:00:00Z"), s.wechsel.toInstant())
-        val text = Boersenzeiten.kurz(s.wechsel, ZoneId.of("Europe/Berlin"), at("2026-11-07T12:00:00Z"), Locale.GERMAN)
+        val text = Boersenzeiten.shortForm(s.wechsel, ZoneId.of("Europe/Berlin"), at("2026-11-07T12:00:00Z"), Locale.GERMAN)
         assertTrue(text, text.startsWith("Mo") && text.endsWith("09:00"))
         // on the same day only the time
         val offen = Boersenzeiten.status("DE", at("2026-11-04T10:00:00Z"))!!
         assertTrue(offen.offen)
-        assertEquals("17:30", Boersenzeiten.kurz(offen.wechsel, ZoneId.of("Europe/Berlin"), at("2026-11-04T10:00:00Z"), Locale.GERMAN))
+        assertEquals("17:30", Boersenzeiten.shortForm(offen.wechsel, ZoneId.of("Europe/Berlin"), at("2026-11-04T10:00:00Z"), Locale.GERMAN))
     }
 
     @Test
-    fun saudiArabienHandeltSonntagBisDonnerstag() {
+    fun saudiArabiaTradesSundayToThursday() {
         // Sunday 8.11.2026, 11:00 local time
-        assertEquals(true, Boersenzeiten.offen("SA", at("2026-11-08T08:00:00Z")))
+        assertEquals(true, Boersenzeiten.openOnes("SA", at("2026-11-08T08:00:00Z")))
         // Friday
-        assertEquals(false, Boersenzeiten.offen("SA", at("2026-11-06T08:00:00Z")))
+        assertEquals(false, Boersenzeiten.openOnes("SA", at("2026-11-06T08:00:00Z")))
         assertNull(Boersenzeiten.status("XX", at("2026-11-06T08:00:00Z")))
     }
 
     @Test
-    fun zeitzonenDerTabelleSindGueltig() {
+    fun tableTimeZonesAreValid() {
         for ((land, b) in Boersenzeiten.NACH_LAND) {
             assertNotNull(land, Boersenzeiten.status(land, at("2026-11-06T12:00:00Z")))
             for ((von, bis) in b.sitzungen) assertTrue(land, von.isBefore(bis))
@@ -59,14 +59,14 @@ class BoersenzeitenTest {
     }
 
     @Test
-    fun sonnenstand() {
-        val maerz = Boersenzeiten.sonne(at("2026-03-20T12:00:00Z"))
+    fun positionOfSun() {
+        val maerz = Boersenzeiten.sunPosition(at("2026-03-20T12:00:00Z"))
         assertTrue(abs(maerz.breite) < 1.0)
         assertTrue(abs(maerz.laenge) < 4.0)
-        val juni = Boersenzeiten.sonne(at("2026-06-21T12:00:00Z"))
+        val juni = Boersenzeiten.sunPosition(at("2026-06-21T12:00:00Z"))
         assertEquals(23.4, juni.breite, 0.4)
         // six hours later 90 degrees further west
-        val spaeter = Boersenzeiten.sonne(at("2026-06-21T18:00:00Z"))
+        val spaeter = Boersenzeiten.sunPosition(at("2026-06-21T18:00:00Z"))
         assertEquals(-90.0, spaeter.laenge - juni.laenge, 2.0)
     }
 
@@ -74,9 +74,9 @@ class BoersenzeitenTest {
         val x = ArrayList<Float>()
         val y = ArrayList<Float>()
         override fun nach(x: Float, y: Float) { this.x += x; this.y += y }
-        override fun linie(x: Float, y: Float) { this.x += x; this.y += y }
-        override fun schliessen() {}
-        fun inhalt(): Double {
+        override fun lineFor(x: Float, y: Float) { this.x += x; this.y += y }
+        override fun closeIt() {}
+        fun contentOf(): Double {
             var a = 0.0
             for (i in x.indices) {
                 val j = (i + 1) % x.size
@@ -87,21 +87,21 @@ class BoersenzeitenTest {
     }
 
     @Test
-    fun nachtflaecheVollHalbOderLeer() {
+    fun nightAreaFullHalfOrEmpty() {
         val sonne = Boersenzeiten.Sonne(0.0, 0.0)
         val a = GlobusAnsicht()
         // View of the middle of the night (antipode of the sun): whole disk
-        a.setze(180.0, 0.0, 100f, 100f, 100f)
+        a.setValueOf(180.0, 0.0, 100f, 100f, 100f)
         val voll = Flaeche()
-        assertTrue(Boersenzeiten.nacht(sonne, a, voll))
-        assertEquals(Math.PI * 100 * 100, voll.inhalt(), 400.0)
+        assertTrue(Boersenzeiten.nightPath(sonne, a, voll))
+        assertEquals(Math.PI * 100 * 100, voll.contentOf(), 400.0)
         // View of the sun: no night
-        a.setze(0.0, 0.0, 100f, 100f, 100f)
-        assertFalse(Boersenzeiten.nacht(sonne, a, Flaeche()))
+        a.setValueOf(0.0, 0.0, 100f, 100f, 100f)
+        assertFalse(Boersenzeiten.nightPath(sonne, a, Flaeche()))
         // Terminator through the middle: half disk
-        a.setze(90.0, 0.0, 100f, 100f, 100f)
+        a.setValueOf(90.0, 0.0, 100f, 100f, 100f)
         val halb = Flaeche()
-        assertTrue(Boersenzeiten.nacht(sonne, a, halb))
-        assertEquals(Math.PI * 100 * 100 / 2, halb.inhalt(), 400.0)
+        assertTrue(Boersenzeiten.nightPath(sonne, a, halb))
+        assertEquals(Math.PI * 100 * 100 / 2, halb.contentOf(), 400.0)
     }
 }

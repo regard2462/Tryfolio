@@ -23,7 +23,7 @@ object NportBestand {
     private val LEIHE_JA = Regex("isLoanByFund\\s*=\\s*\"Y\"|<isLoanByFund>\\s*Y\\s*</isLoanByFund>")
     private val LEIHE_WERT = Regex("loanVal\\s*=\\s*\"(-?[0-9.]+)\"|<loanVal>\\s*(-?[0-9.]+)\\s*</loanVal>")
 
-    internal fun leihwert(position: String): Double {
+    internal fun lendingValue(position: String): Double {
         if (!LEIHE_JA.containsMatchIn(position)) return 0.0
         val m = LEIHE_WERT.find(position) ?: return 0.0
         return (m.groupValues[1].ifEmpty { m.groupValues[2] }).toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 } ?: 0.0
@@ -31,7 +31,7 @@ object NportBestand {
 
     private val POSITION = Regex("<invstOrSec>(.*?)</invstOrSec>", RegexOption.DOT_MATCHES_ALL)
 
-    private fun feld(x: String, tag: String): String =
+    private fun fieldOf(x: String, tag: String): String =
         Muster.re("<$tag>\\s*([^<]*?)\\s*</$tag>").find(x)?.groupValues?.get(1)?.let { text(it) }.orEmpty()
 
     private val ISIN = Regex("<isin\\s+value=\"([A-Z0-9]{12})\"")
@@ -40,53 +40,53 @@ object NportBestand {
 
     // Positions with weight of a report; null if it is not an NPORT report or no position was readable. Negative weights
     // (short sales, derivatives) do not count.
-    fun lesen(xml: String): Ergebnis? {
+    fun readFrom(xml: String): Ergebnis? {
         if (!xml.contains("<invstOrSec>") || !xml.contains("<seriesName>")) return null
-        val positionen = POSITION.findAllSparsam(xml).mapNotNull { m ->
+        val positionen = POSITION.findAllSparingly(xml).mapNotNull { m ->
             val p = m.groupValues[1]
-            val anteil = feld(p, "pctVal").toDoubleOrNull()?.takeIf { it.isFinite() } ?: return@mapNotNull null
-            val name = feld(p, "name").ifBlank { feld(p, "title") }
+            val anteil = fieldOf(p, "pctVal").toDoubleOrNull()?.takeIf { it.isFinite() } ?: return@mapNotNull null
+            val name = fieldOf(p, "name").ifBlank { fieldOf(p, "title") }
             if (name.isBlank()) return@mapNotNull null
             val isin = ISIN.find(p)?.groupValues?.get(1).orEmpty()
-            Position(name, feld(p, "title"), isin, feld(p, "cusip"), anteil, feld(p, "assetCat"), feld(p, "valUSD").toDoubleOrNull() ?: 0.0)
+            Position(name, fieldOf(p, "title"), isin, fieldOf(p, "cusip"), anteil, fieldOf(p, "assetCat"), fieldOf(p, "valUSD").toDoubleOrNull() ?: 0.0)
         }.toList()
         if (positionen.isEmpty()) return null
         val gesamt = positionen.sumOf { it.wertUsd.coerceAtLeast(0.0) }
-        val verliehen = POSITION.findAllSparsam(xml).sumOf { leihwert(it.groupValues[1]) }
+        val verliehen = POSITION.findAllSparingly(xml).sumOf { lendingValue(it.groupValues[1]) }
         val anteilLeihe = if (gesamt > 0.0 && verliehen > 0.0) (verliehen / gesamt).coerceAtMost(1.0) else null
-        return Ergebnis(feld(xml, "seriesName"), feld(xml, "seriesId"), feld(xml, "repPdDate"), positionen, anteilLeihe)
+        return Ergebnis(fieldOf(xml, "seriesName"), fieldOf(xml, "seriesId"), fieldOf(xml, "repPdDate"), positionen, anteilLeihe)
     }
 
     // Stocks and preferred stocks (asset class EC and EP) with positive weight, largest first; only they get their own tile.
-    fun aktien(e: Ergebnis): List<Position> =
+    fun stocksOf(e: Ergebnis): List<Position> =
         e.positionen.filter { it.art == "EC" || it.art == "EP" }.filter { it.anteil > 0.0 }.sortedByDescending { it.anteil }
 
     // Share (0 to 1) of the positions not shown individually (cash, bonds, derivatives, rounding remainder): 100 percent minus the
     // stocks, never below zero
-    fun restAnteil(e: Ergebnis): Double = (1.0 - aktien(e).sumOf { it.anteil } / 100.0).coerceIn(0.0, 1.0)
+    fun remainingShare(e: Ergebnis): Double = (1.0 - stocksOf(e).sumOf { it.anteil } / 100.0).coerceIn(0.0, 1.0)
 
     // Components of the heatmap. symbole: app tickers for the ISIN of the position, otherwise for its name (empty where the app cannot
     // resolve the security); aenderung: daily change per ticker, null without a price. The weight is a fraction (0 to 1). The name
-    // is the cleaned-up short name (anzeigeNamen), the ISIN stays for the later search on tap. Without a ticker the
+    // is the cleaned-up short name (displayNames), the ISIN stays for the later search on tap. Without a ticker the
     // symbol stays empty.
-    fun komponenten(e: Ergebnis, symbole: Map<String, String>, aenderung: Map<String, Double?>): List<Komponenten.Komponente> {
-        val a = aktien(e)
-        val namen = anzeigeNamen(a)
+    fun holdingComponents(e: Ergebnis, symbole: Map<String, String>, aenderung: Map<String, Double?>): List<Komponenten.Komponente> {
+        val a = stocksOf(e)
+        val namen = displayNames(a)
         // Names carried by several positions (share classes of one company): a hit via the name would be the same for all
-        val doppelt = a.groupingBy { kurzname(it.name) }.eachCount().filterValues { it > 1 }.keys
+        val doppelt = a.groupingBy { shortSecurityName(it.name) }.eachCount().filterValues { it > 1 }.keys
         return a.mapIndexed { i, p ->
-            val isin = isinDer(p)
-            val s = kuerzelDer(p, isin, symbole, kurzname(p.name) in doppelt)
+            val isin = isinOfPosition(p)
+            val s = tickerOfPosition(p, isin, symbole, shortSecurityName(p.name) in doppelt)
             Komponenten.Komponente(s, namen[i], p.anteil / 100.0, if (s.isBlank()) null else aenderung[s], isin)
         }
     }
 
     // ISIN of the position: the figure of the report, otherwise from the CUSIP (US securities: "US" + CUSIP + check digit).
-    fun isinDer(p: Position): String = p.isin.ifBlank { isinAusCusip(p.cusip).orEmpty() }
+    fun isinOfPosition(p: Position): String = p.isin.ifBlank { isinFromCusip(p.cusip).orEmpty() }
 
     // ISIN from a 9-character CUSIP (country "US"); null for an invalid CUSIP. Check digit by Luhn over the characters
     // converted to digits (letters A to Z become 10 to 35).
-    fun isinAusCusip(cusip: String, land: String = "US"): String? {
+    fun isinFromCusip(cusip: String, land: String = "US"): String? {
         val c = cusip.trim().uppercase()
         if (c.length != 9 || c.all { it == '0' } || !c.all { it.isLetterOrDigit() && it.code < 128 }) return null
         val ziffern = StringBuilder()
@@ -123,14 +123,14 @@ object NportBestand {
 
     // Ticker of a position: ISIN (table of share classes, then the app's mapping), class in the name, otherwise the name if only one
     // position carries it. Empty where the app cannot resolve the security.
-    fun kuerzelDer(p: Position, isin: String, symbole: Map<String, String>, nameMehrfach: Boolean): String {
-        if (isin.isNotBlank()) { symbole[isin]?.let { return it }; gattungsKuerzel(isin)?.let { return it } }
-        gattungNachName(p)?.let { return it }
+    fun tickerOfPosition(p: Position, isin: String, symbole: Map<String, String>, nameMehrfach: Boolean): String {
+        if (isin.isNotBlank()) { symbole[isin]?.let { return it }; shareClassSuffix(isin)?.let { return it } }
+        shareClassByName(p)?.let { return it }
         return if (nameMehrfach) "" else symbole[p.name].orEmpty()
     }
 
-    fun gattungNachName(p: Position): String? {
-        val schluessel = kurzname(p.name).lowercase().filter { it.isLetterOrDigit() }
+    fun shareClassByName(p: Position): String? {
+        val schluessel = shortSecurityName(p.name).lowercase().filter { it.isLetterOrDigit() }
         val klasse = GATTUNG.find(p.titel)?.groupValues?.get(1)?.uppercase() ?: GATTUNG.find(p.name)?.groupValues?.get(1)?.uppercase() ?: return null
         return GATTUNG_NAME[schluessel]?.get(klasse)
     }
@@ -145,7 +145,7 @@ object NportBestand {
     private val BINDEWORT_ENDE = Regex("\\s+(?:and|und|&)$", RegexOption.IGNORE_CASE)
 
     // "Micron Technology, Inc." becomes "Micron Technology", "Eli Lilly & Co" becomes "Eli Lilly". Only the legal form at the end is dropped.
-    fun kurzname(name: String): String {
+    fun shortSecurityName(name: String): String {
         // A trailing dash from the source ("Netskope Inc Ordinary Shares -") is dropped, otherwise no suffix would match
         var n = name.trim().trimEnd('-', '–', ',', '&', ' ')
         // "Ivanhoe Electric Inc / Us", "Kgl Resources Ltd/australia": the report's addition after the slash is dropped
@@ -167,14 +167,14 @@ object NportBestand {
         "US9043111072" to "UAA", "US9043112062" to "UA",
     )
 
-    fun gattungsKuerzel(isin: String): String? = GATTUNGEN[isin.trim().uppercase()]
+    fun shareClassSuffix(isin: String): String? = GATTUNGEN[isin.trim().uppercase()]
 
     private val GATTUNG = Regex("\\b(?:class|cl)\\.?\\s+([A-Z])\\b", RegexOption.IGNORE_CASE)
 
     // Display names of the positions (same order): short name; if several positions carry the same one, each has its class
     // after it ("Alphabet A", "Alphabet C"), otherwise the title of the position.
-    fun anzeigeNamen(ps: List<Position>): List<String> {
-        val kurz = ps.map { kurzname(it.name) }
+    fun displayNames(ps: List<Position>): List<String> {
+        val kurz = ps.map { shortSecurityName(it.name) }
         val doppelt = kurz.groupingBy { it }.eachCount().filterValues { it > 1 }.keys
         return ps.mapIndexed { i, p ->
             if (kurz[i] !in doppelt) kurz[i]
@@ -186,7 +186,7 @@ object NportBestand {
     // nor tiles that say anything: the heatmap is omitted. At least 60 percent of the names must look like that.
     private val ANLEIHE_NAME = Regex("(?i)\\b\\d{2}/\\d{2}\\b|\\b(?:mtn|flr|bond|bonds|notes?|govt|bds|treasury)\\b|^[A-Z]{2}[A-Z0-9]{9}\\d$|\\d+(?:\\.\\d+)?\\s?%")
 
-    fun anleihenListe(namen: List<String>): Boolean = namen.size >= 2 && namen.count { ANLEIHE_NAME.containsMatchIn(it.trim()) } * 5 >= namen.size * 3
+    fun isBondList(namen: List<String>): Boolean = namen.size >= 2 && namen.count { ANLEIHE_NAME.containsMatchIn(it.trim()) } * 5 >= namen.size * 3
 
     // For display: components of the heatmap, reporting date of the report (YYYY-MM-DD)
     class Anzeige(val komponenten: List<Komponenten.Komponente>, val stand: String, val herkunft: EtfAnbieterBestand.Herkunft? = null, val verliehen: Double? = null)
@@ -197,26 +197,26 @@ object NportBestand {
 
     // company_tickers_mf.json of the SEC: {"fields":["cik","seriesId","classId","symbol"],"data":[[36405,"S000002839","C000092055","VOO"],...]}.
     // Ticker (uppercase) to registrant and series.
-    fun serien(json: String): Map<String, Serie> {
+    fun fundSeries(json: String): Map<String, Serie> {
         val aus = HashMap<String, Serie>()
         val zeile = Regex("\\[\\s*(\\d+)\\s*,\\s*\"(S\\d+)\"\\s*,\\s*\"C\\d+\"\\s*,\\s*\"([A-Za-z0-9.\\-]+)\"\\s*\\]")
-        for (m in zeile.findAllSparsam(json)) aus.putIfAbsent(m.groupValues[3].uppercase(), Serie(m.groupValues[1], m.groupValues[2]))
+        for (m in zeile.findAllSparingly(json)) aus.putIfAbsent(m.groupValues[3].uppercase(), Serie(m.groupValues[1], m.groupValues[2]))
         return aus
     }
 
     // Series for an app ticker: only tickers without exchange suffix (US funds), otherwise null
-    fun serieZu(serien: Map<String, Serie>, symbol: String): Serie? =
+    fun seriesForSymbol(serien: Map<String, Serie>, symbol: String): Serie? =
         if (symbol.contains('.') || symbol.contains('=') || symbol.contains('^') || symbol.contains(':')) null else serien[symbol.uppercase()]
 
     class Meldung(val nummer: String, val tag: String)
 
     // Latest filing of type NPORT-P from the Atom feed of the series (browse-edgar, output=atom); amendments (NPORT-P/A) do not count
-    fun neuesteMeldung(atom: String): Meldung? =
-        Regex("<entry>(.*?)</entry>", RegexOption.DOT_MATCHES_ALL).findAllSparsam(atom).mapNotNull { m ->
+    fun latestNportFiling(atom: String): Meldung? =
+        Regex("<entry>(.*?)</entry>", RegexOption.DOT_MATCHES_ALL).findAllSparingly(atom).mapNotNull { m ->
             val z = m.groupValues[1]
-            if (feld(z, "filing-type") != "NPORT-P") return@mapNotNull null
-            val nummer = feld(z, "accession-number").takeIf { it.isNotBlank() } ?: return@mapNotNull null
-            Meldung(nummer, feld(z, "filing-date"))
+            if (fieldOf(z, "filing-type") != "NPORT-P") return@mapNotNull null
+            val nummer = fieldOf(z, "accession-number").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            Meldung(nummer, fieldOf(z, "filing-date"))
         }.maxByOrNull { it.tag }
 
     // ---------------------------------------------------------------- Search by the name of the fund
@@ -225,7 +225,7 @@ object NportBestand {
     // SEC's full-text search: the report names the series. Hits are filings, latest first.
     class Fundstelle(val cik: String, val nummer: String, val tag: String, val stand: String)
 
-    private fun prozentKodiert(s: String): String = buildString {
+    private fun percentEncoded(s: String): String = buildString {
         for (b in s.encodeToByteArray()) {
             val c = b.toInt() and 0xFF
             if ((c in 'a'.code..'z'.code) || (c in 'A'.code..'Z'.code) || (c in '0'.code..'9'.code) || c == '-'.code || c == '_'.code || c == '.'.code) append(c.toChar())
@@ -233,13 +233,13 @@ object NportBestand {
         }
     }
 
-    fun volltextAdresse(name: String): String =
-        "https://efts.sec.gov/LATEST/search-index?q=" + prozentKodiert("\"" + name.trim().replace("\"", "") + "\"") + "&forms=NPORT-P"
+    fun fullTextSearchUrl(name: String): String =
+        "https://efts.sec.gov/LATEST/search-index?q=" + percentEncoded("\"" + name.trim().replace("\"", "") + "\"") + "&forms=NPORT-P"
 
     private val suchJson = Json { ignoreUnknownKeys = true; isLenient = true }
 
     // Main documents (primary_doc.xml) of the reports from the full-text search response, newest first; exhibits do not count.
-    fun fundstellen(antwort: String): List<Fundstelle> = runCatching {
+    fun searchMatches(antwort: String): List<Fundstelle> = runCatching {
         val hits = suchJson.parseToJsonElement(antwort).jsonObject["hits"]!!.jsonObject["hits"]!!.jsonArray
         hits.mapNotNull { h ->
             val o = h.jsonObject
@@ -254,20 +254,20 @@ object NportBestand {
 
     private val NAMENSBEIWERK = setOf("etf", "fund", "trust", "the", "shares", "index", "and")
 
-    private fun namensWoerter(s: String): Set<String> =
+    private fun nameWordSet(s: String): Set<String> =
         s.lowercase().replace("&", " and ").map { if (it.isLetterOrDigit()) it else ' ' }.joinToString("").split(' ')
             .filter { it.isNotEmpty() && it !in NAMENSBEIWERK }.toSet()
 
     // Same fund by name: the same words, without ETF, Fund, Trust and punctuation, in any order. Exactly equal,
     // so that "Sprott Copper Miners ETF" does not get the report of "Sprott Junior Copper Miners ETF" and the search does not take over a series with
     // a similar name or a fund that only mentions the name as holdings.
-    fun namePasst(gesucht: String, serie: String): Boolean {
-        val a = namensWoerter(gesucht)
-        return a.size >= 2 && a == namensWoerter(serie)
+    fun isSeriesNameMatch(gesucht: String, serie: String): Boolean {
+        val a = nameWordSet(gesucht)
+        return a.size >= 2 && a == nameWordSet(serie)
     }
 
     // Names for the search: the whole name, then without ETF or Fund at the end; without a name no search
-    fun suchnamen(name: String): List<String> {
+    fun searchNames(name: String): List<String> {
         val n = name.trim().replace(Regex("\\s+"), " ")
         if (n.length < 5) return emptyList()
         val kurz = n.replace(Regex("\\s+(ETF|Fund)$", RegexOption.IGNORE_CASE), "").trim()
@@ -275,12 +275,12 @@ object NportBestand {
     }
 
     // US ticker without exchange suffix; only these have a US fund
-    fun usKuerzel(symbol: String): Boolean = symbol.isNotBlank() && !symbol.contains('.') && !symbol.contains('=') && !symbol.contains('^') && !symbol.contains(':')
+    fun usTicker(symbol: String): Boolean = symbol.isNotBlank() && !symbol.contains('.') && !symbol.contains('=') && !symbol.contains('^') && !symbol.contains(':')
 
-    fun feedAdresse(serieId: String): String =
+    fun feedUrl(serieId: String): String =
         "https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=$serieId&type=NPORT-P&dateb=&owner=include&count=10&output=atom"
 
-    fun dokumentAdresse(cik: String, nummer: String): String =
+    fun secDocumentUrl(cik: String, nummer: String): String =
         "https://www.sec.gov/Archives/edgar/data/${cik.trimStart('0')}/${nummer.replace("-", "")}/primary_doc.xml"
 
     const val LISTE_ADRESSE = "https://www.sec.gov/files/company_tickers_mf.json"

@@ -25,18 +25,18 @@ object EiaSpotKurse {
     class Reihe(val pfad: String, val datei: String)
 
     // Series for a ticker of the app; null for every other ticker
-    fun reihe(symbol: String): Reihe? = when (symbol.trim().uppercase()) {
+    fun seriesOf(symbol: String): Reihe? = when (symbol.trim().uppercase()) {
         "CL=F" -> Reihe("pet", "RWTCd")
         "BZ=F" -> Reihe("pet", "RBRTEd")
         "NG=F" -> Reihe("ng", "RNGWHHDd")
         else -> null
     }
 
-    fun adresse(r: Reihe): String = "https://www.eia.gov/dnav/${r.pfad}/hist_xls/${r.datei}.xls"
+    fun addressFrom(r: Reihe): String = "https://www.eia.gov/dnav/${r.pfad}/hist_xls/${r.datei}.xls"
 
     // Daily candles from (day since 1970, price), oldest first. Values from zero (WTI traded negative in April 2020) are missing from
     // the series because the app's charts need positive prices; open, high and low equal the daily value.
-    fun kerzen(reihe: List<Pair<Long, Double>>): List<Candle> =
+    fun candlesFor(reihe: List<Pair<Long, Double>>): List<Candle> =
         reihe.filter { it.second > 0 && it.second.isFinite() }.sortedBy { it.first }.map { (t, p) -> Candle(t * TAG, p, p, p, p) }
 
     // Price from the last two daily values; the time of the price is the day of the value
@@ -68,50 +68,50 @@ class EiaQuelle(
     private val speicher = java.util.concurrent.ConcurrentHashMap<String, Stand>()
     private val sperre = Mutex()
 
-    private suspend fun tageswerte(symbol: String): List<Candle> {
-        val r = EiaSpotKurse.reihe(symbol) ?: return emptyList()
-        val adr = EiaSpotKurse.adresse(r)
-        fun frisch(s: Stand?) = s != null && uhr() - s.am < (if (s.kerzen.isEmpty()) FEHLER_MS else FRISCH_MS)
-        speicher[adr]?.takeIf(::frisch)?.let { return it.kerzen }
+    private suspend fun dailyValues(symbol: String): List<Candle> {
+        val r = EiaSpotKurse.seriesOf(symbol) ?: return emptyList()
+        val adr = EiaSpotKurse.addressFrom(r)
+        fun freshOne(s: Stand?) = s != null && uhr() - s.am < (if (s.kerzen.isEmpty()) FEHLER_MS else FRISCH_MS)
+        speicher[adr]?.takeIf(::freshOne)?.let { return it.kerzen }
         return sperre.withLock {
-            speicher[adr]?.takeIf(::frisch)?.let { return@withLock it.kerzen }
+            speicher[adr]?.takeIf(::freshOne)?.let { return@withLock it.kerzen }
             val k = runCatching {
                 val bytes = datei(adr) ?: return@runCatching emptyList()
-                withContext(Dispatchers.Default) { EiaSpotKurse.kerzen(XlsLeser.reihe(bytes)) }
+                withContext(Dispatchers.Default) { EiaSpotKurse.candlesFor(XlsLeser.seriesOf(bytes)) }
             }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else emptyList() }
             speicher[adr] = Stand(uhr(), k)
             k
         }
     }
 
-    override suspend fun kurse(kennungen: List<String>): Map<String, Quote> {
+    override suspend fun pricesOf(kennungen: List<String>): Map<String, Quote> {
         val aus = HashMap<String, Quote>()
         for (k in kennungen) {
-            if (EiaSpotKurse.reihe(k) == null) continue
-            EiaSpotKurse.quote(k, tageswerte(k), uhr())?.let { aus[k] = it }
+            if (EiaSpotKurse.seriesOf(k) == null) continue
+            EiaSpotKurse.quote(k, dailyValues(k), uhr())?.let { aus[k] = it }
         }
         return aus
     }
 
-    override suspend fun kerzen(kennung: String, range: String, interval: String): Series {
+    override suspend fun candlesFor(kennung: String, range: String, interval: String): Series {
         if (interval !in MassiveKurse.ABSTAENDE) return Series(emptyList())
-        val k = tageswerte(kennung).takeIf { it.isNotEmpty() } ?: return Series(emptyList())
-        val ab = if (range == "max") 0L else k.last().t - Kursarchiv.tage(range) * 86_400_000L
-        return Series(MassiveKurse.verdichten(k.filter { it.t >= ab }, interval))
+        val k = dailyValues(kennung).takeIf { it.isNotEmpty() } ?: return Series(emptyList())
+        val ab = if (range == "max") 0L else k.last().t - Kursarchiv.daysOf(range) * 86_400_000L
+        return Series(MassiveKurse.densify(k.filter { it.t >= ab }, interval))
     }
 
-    override suspend fun kerzenZwischen(kennung: String, vonMs: Long, bisMs: Long, interval: String): Series {
+    override suspend fun candlesInRange(kennung: String, vonMs: Long, bisMs: Long, interval: String): Series {
         if (interval !in MassiveKurse.ABSTAENDE) return Series(emptyList())
-        return Series(MassiveKurse.verdichten(tageswerte(kennung).filter { it.t in vonMs..bisMs }, interval))
+        return Series(MassiveKurse.densify(dailyValues(kennung).filter { it.t in vonMs..bisMs }, interval))
     }
 
-    override suspend fun dividenden(kennung: String): List<MarketApi.DividendEvent> = emptyList()
+    override suspend fun dividendsOf(kennung: String): List<MarketApi.DividendEvent> = emptyList()
 
     override suspend fun splits(kennung: String): List<Splits.Split> = emptyList()
 
     override suspend fun suche(text: String): List<MarketApi.SearchHit> = emptyList()
 
-    override suspend fun wechselkurse(): Map<String, Double> = emptyMap()
+    override suspend fun exchangeRates(): Map<String, Double> = emptyMap()
 
     private companion object {
         const val FRISCH_MS = 6 * 3_600_000L

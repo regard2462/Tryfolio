@@ -30,18 +30,18 @@ class Fassung083LieferkettenTest {
         ]}
     """.trimIndent()
 
-    private val daten = Lieferketten.lesen(text)!!
+    private val daten = Lieferketten.readFrom(text)!!
     private val katalog = mapOf("AAA" to "Alpha Inc.", "BETA" to "Beta Corporation", "WMT" to "Walmart")
     private val alpha = Netz.Knoten("AAA", Netz.Typ.FIRMA, "Alpha Inc.", symbole = listOf("AAA"))
     private val beta = Netz.Knoten("BETA", Netz.Typ.FIRMA, "Beta Corporation", symbole = listOf("BETA"))
     private val ohneDaten = Netz.Knoten("ZZZ", Netz.Typ.FIRMA, "Zett", symbole = listOf("ZZZ"))
     private fun graph(vararg k: Netz.Knoten) = Netz.Graph(k.associateBy { it.id }, emptyList())
 
-    private fun Netz.Graph.mitZusatz(z: app.tryfolio.market.NetzAuto.Zusatz) = mit(z.knoten, z.kanten)
+    private fun Netz.Graph.withExtra(z: app.tryfolio.market.NetzAuto.Zusatz) = mit(z.knoten, z.kanten)
 
     // ------------------------------------------------------------ Parser
 
-    @Test fun parserNimmtNurGanzeZeilenUndDieJuengsteEinreichung() {
+    @Test fun parserTakesOnlyWholeLinesAndLatestFiling() {
         assertEquals("2026-10-31", daten.stand)
         // AAA (two filings, the latest applies), BETA, NO TICKER CO, WMT
         assertEquals(setOf("1", "2", "3", "4"), daten.berichte.map { it.cik }.toSet())
@@ -56,37 +56,37 @@ class Fassung083LieferkettenTest {
         assertEquals(5, a.beziehungen.size)
     }
 
-    @Test fun parserBehaeltNamenMitSonderzeichenUnveraendert() {
+    @Test fun parserKeepsNamesWithSpecialCharacters() {
         val n = daten.nachCik.getValue("1").beziehungen.map { it.name }
         assertTrue(n.contains("Ada’s Naturals & Söhne «Ü»"))
         assertTrue(n.contains("Customer A (13% of 2025 net sales)"))
     }
 
-    @Test fun leereOderKaputteDateiGibtNull() {
-        assertNull(Lieferketten.lesen(""))
-        assertNull(Lieferketten.lesen("kein json"))
-        assertNull(Lieferketten.lesen("[]"))
-        assertNull(Lieferketten.lesen("""{"schema":1,"stand":"2026-10-31","zeilen":[]}"""))
-        assertNull(Lieferketten.lesen("""{"schema":1,"stand":"2026-10-31"}"""))
-        assertNull(Lieferketten.lesen("""{"zeilen":[["1","A","B","2026-01-01","0000000001-26-000001",[]]]}"""))
+    @Test fun emptyOrBrokenFileYieldsNull() {
+        assertNull(Lieferketten.readFrom(""))
+        assertNull(Lieferketten.readFrom("kein json"))
+        assertNull(Lieferketten.readFrom("[]"))
+        assertNull(Lieferketten.readFrom("""{"schema":1,"stand":"2026-10-31","zeilen":[]}"""))
+        assertNull(Lieferketten.readFrom("""{"schema":1,"stand":"2026-10-31"}"""))
+        assertNull(Lieferketten.readFrom("""{"zeilen":[["1","A","B","2026-01-01","0000000001-26-000001",[]]]}"""))
     }
 
-    @Test fun leereDatenGebenKeineKanten() {
-        val z = Lieferketten.zusatz(alpha, daten, graph(), emptyMap())
+    @Test fun emptyDataGivesNoEdges() {
+        val z = Lieferketten.extrasOf(alpha, daten, graph(), emptyMap())
         // without catalog no company with a page, the names still remain nodes
         assertTrue(z.kanten.isNotEmpty())
-        val z2 = Lieferketten.zusatz(ohneDaten, daten, graph(), katalog)
+        val z2 = Lieferketten.extrasOf(ohneDaten, daten, graph(), katalog)
         assertTrue(z2.leer)
         assertTrue(z2.knoten.isEmpty())
         // no company: no edges
         val person = Netz.Knoten("p", Netz.Typ.PERSON, "Person", symbole = listOf("AAA"))
-        assertTrue(Lieferketten.zusatz(person, daten, graph(), katalog).leer)
+        assertTrue(Lieferketten.extrasOf(person, daten, graph(), katalog).leer)
     }
 
     // ------------------------------------------------------------ own mention
 
-    @Test fun eigeneNennungKundeVonDerFirmaZurGegenseite() {
-        val z = Lieferketten.zusatz(alpha, daten, graph(alpha), katalog)
+    @Test fun ownMentionCustomerPointsFromCompanyToCounterparty() {
+        val z = Lieferketten.extrasOf(alpha, daten, graph(alpha), katalog)
         val zuBeta = z.kanten.single { it.von == "AAA" && it.nach == "BETA" }
         assertEquals(Netz.Art.LIEFERT, zuBeta.art)
         assertEquals(Netz.Guete.C, zuBeta.guete)
@@ -104,8 +104,8 @@ class Fassung083LieferkettenTest {
         assertEquals("AAA", vonDelta.abnehmer)
     }
 
-    @Test fun linkZeigtAufDieEinreichungDerMeldendenFirma() {
-        val z = Lieferketten.zusatz(alpha, daten, graph(alpha), katalog)
+    @Test fun linkPointsToFilingOfReportingCompany() {
+        val z = Lieferketten.extrasOf(alpha, daten, graph(alpha), katalog)
         val k = z.kanten.single { it.von == "AAA" && it.nach == "BETA" }
         assertEquals("https://www.sec.gov/Archives/edgar/data/1/000000000125000001/0000000001-25-000001-index.htm", k.quelle.url)
         assertEquals("https://www.sec.gov/Archives/edgar/data/2/000000000226000002/0000000002-26-000002-index.htm", k.weitere.single().url)
@@ -114,13 +114,13 @@ class Fassung083LieferkettenTest {
         assertTrue(k.quelle.name.contains("2025"))
         assertEquals(
             "https://www.sec.gov/Archives/edgar/data/320193/000032019325000079/0000320193-25-000079-index.htm",
-            Lieferketten.adresse("0000320193", "0000320193-25-000079"),
+            Lieferketten.addressFrom("0000320193", "0000320193-25-000079"),
         )
-        assertTrue(Netz.einzeldokument(k.quelle.url))
+        assertTrue(Netz.isSingleDocument(k.quelle.url))
     }
 
-    @Test fun gegenseiteOhneTickerHatNurDenNamenUndKeineSeite() {
-        val z = Lieferketten.zusatz(alpha, daten, graph(alpha), katalog)
+    @Test fun counterpartyWithoutTickerHasOnlyNameAndNoPage() {
+        val z = Lieferketten.extrasOf(alpha, daten, graph(alpha), katalog)
         val gamma = z.knoten.single { it.name == "Gamma Ltd" }
         assertEquals(Netz.Typ.FIRMA, gamma.typ)
         assertTrue(gamma.symbole.isEmpty())
@@ -135,14 +135,14 @@ class Fassung083LieferkettenTest {
         assertEquals("Beta Corporation", b.name)
     }
 
-    @Test fun bekannteFirmaAusDemNetzWirdWiederverwendet() {
-        val z = Lieferketten.zusatz(alpha, daten, graph(alpha, beta), katalog)
+    @Test fun knownCompanyFromNetworkIsReused() {
+        val z = Lieferketten.extrasOf(alpha, daten, graph(alpha, beta), katalog)
         assertTrue(z.knoten.none { it.id == "BETA" })
         assertTrue(z.kanten.any { it.von == "AAA" && it.nach == "BETA" })
     }
 
-    @Test fun namenMitSonderzeichenBleibenImKnotenErhalten() {
-        val z = Lieferketten.zusatz(alpha, daten, graph(alpha), katalog)
+    @Test fun namesWithSpecialCharactersStayInNode() {
+        val z = Lieferketten.extrasOf(alpha, daten, graph(alpha), katalog)
         val k = z.knoten.single { it.name == "Ada’s Naturals & Söhne «Ü»" }
         assertTrue(k.id.startsWith("name:"))
         assertTrue(z.kanten.any { it.von == k.id && it.nach == "AAA" })
@@ -150,40 +150,40 @@ class Fassung083LieferkettenTest {
 
     // ------------------------------------------------------------ duplicate names
 
-    @Test fun gleicherNameOhneTickerVonZweiFirmenIstEinKnoten() {
+    @Test fun sameNameWithoutTickerFromTwoCompaniesIsOneNode() {
         val g = graph(alpha, beta)
-        val a = Lieferketten.zusatz(alpha, daten, g, katalog)
-        val b = Lieferketten.zusatz(beta, daten, g, katalog)
+        val a = Lieferketten.extrasOf(alpha, daten, g, katalog)
+        val b = Lieferketten.extrasOf(beta, daten, g, katalog)
         val gammaA = a.knoten.single { it.name == "Gamma Ltd" }
         val gammaB = b.knoten.single { it.name == "Gamma Ltd" }
         assertEquals(gammaA.id, gammaB.id)
     }
 
-    @Test fun namenlosesProFirmaAlsSammelknoten() {
+    @Test fun unnamedPerCompanyAsCollectorNode() {
         // "Customer A" never means the same company for two firms
-        val a = Lieferketten.zusatz(alpha, daten, graph(alpha), katalog)
-        val b = Lieferketten.zusatz(beta, daten, graph(beta), katalog)
+        val a = Lieferketten.extrasOf(alpha, daten, graph(alpha), katalog)
+        val b = Lieferketten.extrasOf(beta, daten, graph(beta), katalog)
         val ka = a.knoten.single { it.name.startsWith("Customer A") }
         val kb = b.knoten.single { it.name.startsWith("Customer A") }
         assertEquals(Netz.Typ.SAMMEL, ka.typ)
         assertEquals(Netz.Typ.SAMMEL, kb.typ)
         assertTrue(ka.id != kb.id)
-        assertTrue(Lieferketten.anonym("Unnamed Supplier 1 (56% of 2025 purchases)"))
-        assertTrue(Lieferketten.anonym("Suppliers in China"))
-        assertFalse(Lieferketten.anonym("Walmart Inc."))
+        assertTrue(Lieferketten.isAnonymous("Unnamed Supplier 1 (56% of 2025 purchases)"))
+        assertTrue(Lieferketten.isAnonymous("Suppliers in China"))
+        assertFalse(Lieferketten.isAnonymous("Walmart Inc."))
     }
 
-    @Test fun gleicheVerbindungDesselbenBerichtsWirdNichtDoppeltGezaehlt() {
-        val z = Lieferketten.zusatz(alpha, daten, graph(alpha), katalog)
+    @Test fun sameLinkOfSameReportNotCountedTwice() {
+        val z = Lieferketten.extrasOf(alpha, daten, graph(alpha), katalog)
         assertEquals(z.kanten.size, z.kanten.map { it.id }.toSet().size)
-        assertEquals(z.kanten.size, z.kanten.map { it.paar() }.toSet().size)
+        assertEquals(z.kanten.size, z.kanten.map { it.pairOf() }.toSet().size)
     }
 
     // ------------------------------------------------------------ backwards and merging
 
-    @Test fun andereFirmenNennenDieseAlsKundeOderLieferant() {
+    @Test fun otherCompaniesNameThisAsCustomerOrSupplier() {
         // NO TICKER CO names Beta as customer and as supplier, Alpha names Beta as customer
-        val z = Lieferketten.zusatz(beta, daten, graph(beta), katalog)
+        val z = Lieferketten.extrasOf(beta, daten, graph(beta), katalog)
         val vonOhneTicker = z.kanten.filter { it.von == "cik:3" || it.nach == "cik:3" }
         assertEquals(2, vonOhneTicker.size)
         // customer: NO TICKER CO supplies Beta
@@ -200,18 +200,18 @@ class Fassung083LieferkettenTest {
         assertEquals("3", melder.cik)
     }
 
-    @Test fun meldendeFirmaMitKatalogTickerWirdFirmaMitSeite() {
+    @Test fun reportingCompanyWithCatalogTickerGetsAPage() {
         // Alpha (AAA) names Beta as customer: on Beta's page Alpha is a supplier with a page
-        val z = Lieferketten.zusatz(beta, daten, graph(beta), katalog)
+        val z = Lieferketten.extrasOf(beta, daten, graph(beta), katalog)
         val a = z.knoten.single { it.id == "AAA" }
         assertEquals("AAA", a.symbol)
         assertEquals("Alpha Inc.", a.name)
         assertTrue(z.kanten.any { it.von == "AAA" && it.nach == "BETA" })
     }
 
-    @Test fun dieselbeVerbindungVonBeidenSeitenWirdZusammengelegt() {
+    @Test fun sameLinkFromBothSidesIsMerged() {
         // Alpha: customer Beta. Beta: supplier Alpha. same direction, one edge with two sources
-        val z = Lieferketten.zusatz(beta, daten, graph(beta), katalog)
+        val z = Lieferketten.extrasOf(beta, daten, graph(beta), katalog)
         val kanten = z.kanten.filter { it.von == "AAA" && it.nach == "BETA" }
         assertEquals(1, kanten.size)
         val k = kanten.single()
@@ -221,21 +221,21 @@ class Fassung083LieferkettenTest {
         assertEquals("2026-02-25", k.stand)
         // both notes are shown
         assertTrue(k.hinweis!!.contains("Alpha Inc.") && k.hinweis!!.contains("Beta Corporation"))
-        assertEquals(1, z.kanten.count { it.paar() == Triple("AAA", "BETA", Netz.Art.LIEFERT) })
+        assertEquals(1, z.kanten.count { it.pairOf() == Triple("AAA", "BETA", Netz.Art.LIEFERT) })
     }
 
-    @Test fun seitenfirmaNenntSichNichtSelbst() {
-        val selbst = Lieferketten.lesen(
+    @Test fun pageCompanyDoesNotNameItself() {
+        val selbst = Lieferketten.readFrom(
             """{"zeilen":[["1","AAA","Alpha","2026-01-01","0000000001-26-000001",[["c","Alpha","AAA"],["c","Eigene Tochter"]]]]}""",
         )!!
-        val z = Lieferketten.zusatz(alpha, selbst, graph(alpha), katalog)
+        val z = Lieferketten.extrasOf(alpha, selbst, graph(alpha), katalog)
         assertEquals(1, z.kanten.size)
         assertTrue(z.kanten.none { it.von == it.nach })
     }
 
-    @Test fun mehrereBerichteEinerFirmaNurDerJuengste() {
+    @Test fun onlyLatestOfSeveralReportsPerCompany() {
         // the file has two reports of CIK 1: only the one of 2025 applies
-        val k = Lieferketten.zusatz(alpha, daten, graph(alpha), katalog)
+        val k = Lieferketten.extrasOf(alpha, daten, graph(alpha), katalog)
         assertTrue(k.knoten.none { it.name == "Alter Kunde" })
         // the filing of 2024 does not appear in any link
         assertTrue(k.kanten.none { e -> (listOf(e.quelle) + e.weitere).any { it.url.contains("000000000124000001") } })
@@ -244,55 +244,55 @@ class Fassung083LieferkettenTest {
 
     // ------------------------------------------------------------ labeling and interplay with the network
 
-    @Test fun beschriftungKommtAusSichtDerZeile() {
-        val z = Lieferketten.zusatz(alpha, daten, graph(alpha), katalog)
+    @Test fun labelIsFromTheRowsPerspective() {
+        val z = Lieferketten.extrasOf(alpha, daten, graph(alpha), katalog)
         val k = z.kanten.single { it.von == "AAA" && it.nach == "BETA" }
         // on Alpha's page Beta is a customer, on Beta's page Alpha is a supplier
-        assertEquals("Kunde laut 10-K, automatisch erkannt", Lieferketten.beschriftung(k, "AAA", true))
-        assertEquals("Lieferant laut 10-K, automatisch erkannt", Lieferketten.beschriftung(k, "BETA", true))
-        assertEquals("Customer per 10-K, automatically detected", Lieferketten.beschriftung(k, "AAA", false))
-        assertEquals("Supplier per 10-K, automatically detected", Lieferketten.beschriftung(k, "BETA", false))
-        assertEquals("2026", Lieferketten.jahr(k))
+        assertEquals("Kunde laut 10-K, automatisch erkannt", Lieferketten.captionFor(k, "AAA", true))
+        assertEquals("Lieferant laut 10-K, automatisch erkannt", Lieferketten.captionFor(k, "BETA", true))
+        assertEquals("Customer per 10-K, automatically detected", Lieferketten.captionFor(k, "AAA", false))
+        assertEquals("Supplier per 10-K, automatically detected", Lieferketten.captionFor(k, "BETA", false))
+        assertEquals("2026", Lieferketten.yearFor(k))
         val fremd = Netz.Kante(
             "sec:AAA:BETA", "AAA", "BETA", Netz.Art.LIEFERT, null, null, null, Netz.Status.DEFINITIV, Netz.Guete.A, k.quelle, emptyList(), "2025-01-01", null,
             null, null, false, null, false,
         )
-        assertNull(Lieferketten.beschriftung(fremd, "AAA", true))
-        assertFalse(Lieferketten.istZehnK(fremd))
+        assertNull(Lieferketten.captionFor(fremd, "AAA", true))
+        assertFalse(Lieferketten.isTenK(fremd))
     }
 
-    @Test fun zehnKKanteFehltWennDieselbeVerbindungSchonSteht() {
-        val z = Lieferketten.zusatz(alpha, daten, graph(alpha), katalog)
+    @Test fun tenKEdgeOmittedWhenLinkAlreadyExists() {
+        val z = Lieferketten.extrasOf(alpha, daten, graph(alpha), katalog)
         val zehn = z.kanten.single { it.von == "AAA" && it.nach == "BETA" }
         val grosskunde = Netz.Kante(
             "sec:AAA:BETA", "AAA", "BETA", Netz.Art.LIEFERT, Netz.Umfang(22.0, Netz.Einheit.PCT, Netz.Bezug.UMSATZ), null, null, Netz.Status.DEFINITIV,
             Netz.Guete.A, zehn.quelle, emptyList(), "2025-01-01", null, null, null, false, null, false, Netz.Herkunft.GEMELDET,
         )
-        val g = graph(alpha, beta).mit(emptyList(), listOf(grosskunde)).mitZusatz(z)
+        val g = graph(alpha, beta).mit(emptyList(), listOf(grosskunde)).withExtra(z)
         // only the edge with share remains between the two, the other 10-K edges are added
         assertEquals(1, g.kanten.count { it.von == "AAA" && it.nach == "BETA" })
         assertEquals("sec:AAA:BETA", g.kanten.single { it.von == "AAA" && it.nach == "BETA" }.id)
-        assertTrue(g.kanten.any { Lieferketten.istZehnK(it) })
+        assertTrue(g.kanten.any { Lieferketten.isTenK(it) })
         // without the edge with share the 10-K edge is shown
-        val g2 = graph(alpha, beta).mitZusatz(z)
+        val g2 = graph(alpha, beta).withExtra(z)
         assertTrue(g2.kanten.any { it.id == zehn.id })
     }
 
-    @Test fun kantenGeltenAlsZuliefererUndAbnehmer() {
-        val z = Lieferketten.zusatz(beta, daten, graph(beta), katalog)
-        val g = graph(beta).mitZusatz(z)
+    @Test fun edgesCountAsSuppliersAndCustomers() {
+        val z = Lieferketten.extrasOf(beta, daten, graph(beta), katalog)
+        val g = graph(beta).withExtra(z)
         // Beta has as suppliers Alpha and the company without ticker (according to reports they supply Beta)
-        val zul = g.zulieferer("BETA").map { it.andere("BETA") }
+        val zul = g.supplierEdges("BETA").map { it.oppositeEnd("BETA") }
         assertTrue("AAA" in zul)
         assertTrue("cik:3" in zul)
-        assertTrue(g.abnehmer("BETA").map { it.andere("BETA") }.contains("cik:3"))
+        assertTrue(g.customerEdges("BETA").map { it.oppositeEnd("BETA") }.contains("cik:3"))
     }
 
     // ------------------------------------------------------------ Texts
 
-    @Test fun texteZweisprachigOhneGedankenstrichUndSemikolon() {
-        assertEquals(Verflechtung083Texte.schluessel(true), Verflechtung083Texte.schluessel(false))
-        for (de in listOf(true, false)) for (k in Verflechtung083Texte.schluessel(de)) {
+    @Test fun textsBilingualWithoutDashAndSemicolon() {
+        assertEquals(Verflechtung083Texte.keyOf(true), Verflechtung083Texte.keyOf(false))
+        for (de in listOf(true, false)) for (k in Verflechtung083Texte.keyOf(de)) {
             val t = Verflechtung083Texte.text(de, k, "A", "B", "2026")
             assertTrue("$k ($de)", t.isNotBlank())
             assertFalse(k, t.contains("—") || t.contains("–") || t.contains(";"))
@@ -311,10 +311,10 @@ class Fassung083LieferkettenTest {
 
     // ------------------------------------------------------------ built-in file
 
-    @Test fun eingebauteDateiIstLesbarUndSauber() {
+    @Test fun builtInFileIsReadableAndClean() {
         val roh = NetzTestHilfe.asset(Lieferketten.DATEI).readText(Charsets.UTF_8)
         assertTrue("Datei zu gross", roh.toByteArray(Charsets.UTF_8).size <= 2_000_000)
-        val d = Lieferketten.lesen(roh)
+        val d = Lieferketten.readFrom(roh)
         assertNotNull(d)
         d!!
         assertTrue(Regex("^[0-9]{4}-[0-9]{2}-[0-9]{2}$").matches(d.stand))
@@ -324,7 +324,7 @@ class Fassung083LieferkettenTest {
         assertEquals(d.berichte.size, d.berichte.map { it.cik }.toSet().size)
         for (b in d.berichte) {
             assertTrue(b.datum.take(4).toInt() in 2000..2027)
-            assertTrue(Netz.einzeldokument(Lieferketten.adresse(b.cik, b.adsh)))
+            assertTrue(Netz.isSingleDocument(Lieferketten.addressFrom(b.cik, b.adsh)))
         }
         // raw file: status, source and license are in it
         assertTrue(roh.contains("\"lizenz\":\"CC BY 4.0\"") && roh.contains("SAMPOQ"))
@@ -333,8 +333,8 @@ class Fassung083LieferkettenTest {
         assertTrue(nvda.beziehungen.any { it.typ == Lieferketten.Typ.LIEFERANT && it.ticker == "TSM" })
     }
 
-    @Test fun eingebauteDateiEnthaeltKeineGefiltertenFehlklassifikationen() {
-        val d = Lieferketten.lesen(NetzTestHilfe.asset(Lieferketten.DATEI).readText(Charsets.UTF_8))!!
+    @Test fun builtInFileHasNoFilteredMisclassifications() {
+        val d = Lieferketten.readFrom(NetzTestHilfe.asset(Lieferketten.DATEI).readText(Charsets.UTF_8))!!
         // no self-edges via identical ticker
         for (b in d.berichte) {
             if (b.ticker.isNotEmpty()) {

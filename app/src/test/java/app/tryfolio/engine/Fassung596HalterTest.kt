@@ -30,7 +30,7 @@ class Fassung596HalterTest {
             "institutionsCount":{"raw":26}}}]}}
     """.trimIndent()
 
-    @Test fun halterFondsUndZusammenfuehrung() {
+    @Test fun holderFundsAndMerging() {
         val d = Halter.parse(beispiel)!!
         assertEquals(1, d.halter.size)
         assertEquals("Grandview Custody Ltd", d.halter[0].name)
@@ -54,38 +54,38 @@ class Fassung596HalterTest {
         assertEquals(1738368000L * 1000L, d.stand)
     }
 
-    @Test fun anteilAnzeige() {
-        val gross = HalterAnzeige.anteil(0.0123, 2)
+    @Test fun shareDisplay() {
+        val gross = HalterAnzeige.shareOf(0.0123, 2)
         assertFalse(gross.unter)
         assertEquals(0.0123, gross.wert, 1e-12)
-        val klein = HalterAnzeige.anteil(0.004, 2)
+        val klein = HalterAnzeige.shareOf(0.004, 2)
         assertTrue(klein.unter)
         assertEquals(0.01, klein.wert, 1e-12)
-        val nullwert = HalterAnzeige.anteil(0.0, 2)
+        val nullwert = HalterAnzeige.shareOf(0.0, 2)
         assertFalse(nullwert.unter)
         assertEquals(0.0, nullwert.wert, 1e-12)
-        val fastNull = HalterAnzeige.anteil(0.04, 1)
+        val fastNull = HalterAnzeige.shareOf(0.04, 1)
         assertTrue(fastNull.unter)
         assertEquals(0.1, fastNull.wert, 1e-12)
         // Exactly at the rounding limit the value already rounds up to the smallest digit
-        assertFalse(HalterAnzeige.anteil(0.005, 2).unter)
-        assertFalse(HalterAnzeige.anteil(0.05, 1).unter)
+        assertFalse(HalterAnzeige.shareOf(0.005, 2).unter)
+        assertFalse(HalterAnzeige.shareOf(0.05, 1).unter)
     }
 
-    @Test fun aenderungAnzeige() {
-        assertNull(HalterAnzeige.aenderung(null))
-        assertNull(HalterAnzeige.aenderung(Double.NaN))
-        assertEquals(0.0, HalterAnzeige.aenderung(0.0)!!, 1e-12)
-        assertEquals(0.0, HalterAnzeige.aenderung(0.03)!!, 1e-12)
-        assertEquals(0.0, HalterAnzeige.aenderung(-0.04)!!, 1e-12)
-        assertEquals(1.2, HalterAnzeige.aenderung(1.2)!!, 1e-12)
-        assertEquals(-0.06, HalterAnzeige.aenderung(-0.06)!!, 1e-12)
+    @Test fun changeDisplay() {
+        assertNull(HalterAnzeige.changeOf(null))
+        assertNull(HalterAnzeige.changeOf(Double.NaN))
+        assertEquals(0.0, HalterAnzeige.changeOf(0.0)!!, 1e-12)
+        assertEquals(0.0, HalterAnzeige.changeOf(0.03)!!, 1e-12)
+        assertEquals(0.0, HalterAnzeige.changeOf(-0.04)!!, 1e-12)
+        assertEquals(1.2, HalterAnzeige.changeOf(1.2)!!, 1e-12)
+        assertEquals(-0.06, HalterAnzeige.changeOf(-0.06)!!, 1e-12)
     }
 
-    @Test fun listenArt() {
-        assertEquals(HalterAnzeige.Liste.KEINE, HalterAnzeige.liste(0))
-        assertEquals(HalterAnzeige.Liste.TEIL, HalterAnzeige.liste(1))
-        assertEquals(HalterAnzeige.Liste.TEIL, HalterAnzeige.liste(9))
-        assertEquals(HalterAnzeige.Liste.ZEHN, HalterAnzeige.liste(10))
+    @Test fun listKind() {
+        assertEquals(HalterAnzeige.Liste.KEINE, HalterAnzeige.listOfItems(0))
+        assertEquals(HalterAnzeige.Liste.TEIL, HalterAnzeige.listOfItems(1))
+        assertEquals(HalterAnzeige.Liste.TEIL, HalterAnzeige.listOfItems(9))
+        assertEquals(HalterAnzeige.Liste.ZEHN, HalterAnzeige.listOfItems(10))
     }
 }

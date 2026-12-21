@@ -12,20 +12,20 @@ import org.junit.Test
 // export of a stock: page layout depending on the data, note "Keine Anlageberatung" (no investment advice) on every page and next to every verdict, PDF.
 class Fassung081ExportTest {
 
-    private fun jahr(ende: String, f: Double) = Qualitaet.Jahr(
+    private fun yearFor(ende: String, f: Double) = Qualitaet.Jahr(
         ende = ende, umsatz = 1000.0 * f, nettogewinn = 100.0 * f, bilanzsumme = 2000.0, verbindlichkeiten = 800.0, cashflow = 150.0 * f,
         bruttogewinn = 400.0 * f, umlaufvermoegen = 900.0, kurzfristSchulden = 400.0, langfristSchulden = 300.0, aktien = 100.0,
     )
 
-    private fun nurKurs() = ExportDaten(symbol = "TST", name = "Testfirma AG", waehrung = "USD", kurs = 123.45, aenderung = 1.2, stand = "14.11.2026 12:00")
+    private fun onlyPrice() = ExportDaten(symbol = "TST", name = "Testfirma AG", waehrung = "USD", kurs = 123.45, aenderung = 1.2, stand = "14.11.2026 12:00")
 
-    private fun kurve() = List(250) { 100.0 + it * 0.2 }
+    private fun curveFor() = List(250) { 100.0 + it * 0.2 }
 
-    private fun voll(urteil: Boolean = true): ExportDaten {
-        val jahre = listOf(jahr("2023-12-31", 1.0), jahr("2024-12-31", 1.1), jahr("2025-12-31", 1.2))
+    private fun fullValue(urteil: Boolean = true): ExportDaten {
+        val jahre = listOf(yearFor("2023-12-31", 1.0), yearFor("2024-12-31", 1.1), yearFor("2025-12-31", 1.2))
         return ExportDaten(
             symbol = "TST", name = "Testfirma AG", waehrung = "USD", kurs = 123.45, aenderung = -0.8, stand = "14.11.2026 12:00",
-            kurve = kurve(), kurveVon = "14.11.2025", kurveBis = "13.11.2026", sektor = "Technologie", branche = "Software", land = "USA",
+            kurve = curveFor(), kurveVon = "14.11.2025", kurveBis = "13.11.2026", sektor = "Technologie", branche = "Software", land = "USA",
             mitarbeiter = 1200, beschreibung = "Testfirma entwickelt Software. ".repeat(20), segmente = listOf(Konzern.Segment("Cloud", 0.6), Konzern.Segment("Lizenzen", 0.4)),
             jahre = jahre, jahreWaehrung = "USD", piotroski = Qualitaet.piotroski(jahre),
             multiplikatoren = ExportDaten.Multiplikatoren(kgv = 25.0, kbv = 6.0, kuv = 5.0, evEbitda = 18.0, boersenwert = 5e9, brancheKgv = 22.0),
@@ -49,150 +49,150 @@ class Fassung081ExportTest {
         )
     }
 
-    private fun mitQuellen(d: ExportDaten): ExportDaten {
+    private fun withSources(d: ExportDaten): ExportDaten {
         d.quellen = listOf("Yahoo Finance" to "Nutzung nach Bedingungen des Anbieters", "SEC" to "Gemeinfrei", "Weltbank" to "CC BY 4.0", "Strom" to "")
         return d
     }
 
-    private fun texte(s: ExportSeite) = s.befehle.filterIsInstance<SeitenText>().map { it.text }
+    private fun textsOf(s: ExportSeite) = s.befehle.filterIsInstance<SeitenText>().map { it.text }
 
-    @Test fun kapitelNurMitDaten() {
-        assertTrue(ExportBericht.kapitel(nurKurs()).isEmpty())
-        assertEquals(listOf(ExportKapitel.QUELLEN), ExportBericht.kapitel(ExportDaten("TST", "T", kurve = kurve())))
-        val k = ExportBericht.kapitel(voll())
+    @Test fun chaptersOnlyWithData() {
+        assertTrue(ExportBericht.exportChapters(onlyPrice()).isEmpty())
+        assertEquals(listOf(ExportKapitel.QUELLEN), ExportBericht.exportChapters(ExportDaten("TST", "T", kurve = curveFor())))
+        val k = ExportBericht.exportChapters(fullValue())
         for (e in ExportKapitel.entries) if (e != ExportKapitel.QUELLEN) assertTrue(e.name, e in k)
         assertEquals(ExportKapitel.QUELLEN, k.last())
         // without models and verdict the chapter is omitted
-        val ohne = ExportDaten("TST", "T", jahre = listOf(jahr("2024-12-31", 1.0)))
-        assertEquals(listOf(ExportKapitel.BILANZ, ExportKapitel.QUELLEN), ExportBericht.kapitel(ohne))
-        assertFalse(ExportKapitel.MODELLE in ExportBericht.kapitel(voll().let { v -> ExportDaten(v.symbol, v.name, jahre = v.jahre) }))
+        val ohne = ExportDaten("TST", "T", jahre = listOf(yearFor("2024-12-31", 1.0)))
+        assertEquals(listOf(ExportKapitel.BILANZ, ExportKapitel.QUELLEN), ExportBericht.exportChapters(ohne))
+        assertFalse(ExportKapitel.MODELLE in ExportBericht.exportChapters(fullValue().let { v -> ExportDaten(v.symbol, v.name, jahre = v.jahre) }))
     }
 
-    @Test fun jedeSeiteTraegtDenHinweis() {
+    @Test fun everyPageCarriesTheNotice() {
         for (de in listOf(true, false)) {
             val hinweis = ExportTexte.text(de, "fuss.keine")
-            val kurz = ExportBericht.kurzuebersicht(voll(), de)
+            val kurz = ExportBericht.shortOverview(fullValue(), de)
             assertEquals(1, kurz.size)
-            val bericht = ExportBericht.bericht(voll(), de)
+            val bericht = ExportBericht.reportOf(fullValue(), de)
             assertTrue(bericht.size >= 3)
-            for (s in kurz + bericht) assertTrue(texte(s).any { it == hinweis })
+            for (s in kurz + bericht) assertTrue(textsOf(s).any { it == hinweis })
         }
         assertTrue(ExportTexte.text(true, "fuss.keine").contains("Keine Anlageberatung"))
         assertTrue(ExportTexte.text(false, "fuss.keine").contains("Not investment advice"))
     }
 
-    @Test fun jedesUrteilTraegtDenHinweisDirektDaneben() {
+    @Test fun everyVerdictCarriesNoticeRightBeside() {
         for (de in listOf(true, false)) {
             val hinweis = ExportTexte.text(de, "urteil.hinweis")
             assertTrue(hinweis.contains(if (de) "Keine Anlageberatung" else "Not investment advice"))
-            val kurz = ExportBericht.kurzuebersicht(voll(), de).first()
+            val kurz = ExportBericht.shortOverview(fullValue(), de).first()
             // footer and verdict box: at least two notes on the page, one directly below the rating
-            assertTrue(texte(kurz).count { it == hinweis } >= 1)
+            assertTrue(textsOf(kurz).count { it == hinweis } >= 1)
             val einstufung = kurz.befehle.filterIsInstance<SeitenText>().first { it.text == "Halten" }
             val dicht = kurz.befehle.filterIsInstance<SeitenText>().first { it.text == hinweis }
             assertTrue(dicht.y > einstufung.y && dicht.y - einstufung.y < 120f)
-            val bericht = ExportBericht.bericht(voll(), de)
+            val bericht = ExportBericht.reportOf(fullValue(), de)
             // chapter valuation models: verdict with note on the same page
-            val seite = bericht.drop(1).first { s -> texte(s).contains("Halten") }
-            assertTrue(texte(seite).contains(hinweis))
+            val seite = bericht.drop(1).first { s -> textsOf(s).contains("Halten") }
+            assertTrue(textsOf(seite).contains(hinweis))
         }
     }
 
-    @Test fun ohneUrteilKeinKasten() {
-        val k = ExportBericht.kurzuebersicht(voll(urteil = false), true).first()
-        assertFalse(texte(k).contains(ExportTexte.text(true, "urteil.hinweis")))
+    @Test fun noVerdictNoBox() {
+        val k = ExportBericht.shortOverview(fullValue(urteil = false), true).first()
+        assertFalse(textsOf(k).contains(ExportTexte.text(true, "urteil.hinweis")))
     }
 
-    @Test fun pdfIstEinGueltigesDokument() {
-        val seiten = ExportBericht.bericht(voll(), true)
-        val pdf = ExportPdf.schreiben(seiten, "Testfirma AG Bericht")
+    @Test fun pdfIsAValidDocument() {
+        val seiten = ExportBericht.reportOf(fullValue(), true)
+        val pdf = ExportPdf.writeOut(seiten, "Testfirma AG Bericht")
         val s = pdf.map { (it.toInt() and 255).toChar() }.joinToString("")
         assertTrue(s.startsWith("%PDF-1.4"))
         assertTrue(s.trimEnd().endsWith("%%EOF"))
-        assertEquals(seiten.size, ExportPdf.seitenZahl(pdf))
+        assertEquals(seiten.size, ExportPdf.countPdfPages(pdf))
         val start = s.substringAfter("startxref\n").substringBefore("\n").trim().toInt()
         assertTrue(s.startsWith("xref", start))
         // every cross-reference points to "<n> 0 obj"
         val eintraege = s.substring(start).lines().filter { it.endsWith(" 00000 n ") }
         eintraege.forEachIndexed { i, z -> assertTrue(s.startsWith("${i + 1} 0 obj", z.substring(0, 10).toInt())) }
         // umlauts and euro are stored as WinAnsi bytes, not as question marks
-        val u = ExportPdf.schreiben(listOf(ExportSeite(595f, 842f, listOf(SeitenText(10f, 20f, ExportSchrift.bereinigen("Größe 5 € – ok"), 9f, false, 0)))), "t")
+        val u = ExportPdf.writeOut(listOf(ExportSeite(595f, 842f, listOf(SeitenText(10f, 20f, ExportSchrift.tidyUp("Größe 5 € – ok"), 9f, false, 0)))), "t")
         val us = u.map { (it.toInt() and 255).toChar() }.joinToString("")
         assertTrue(us.contains("Größe 5 \u0080 \u0096 ok"))
     }
 
-    @Test fun kurzuebersichtOhneKartenDatenBleibtLeerOhneAbsturz() {
-        val seiten = ExportBericht.kurzuebersicht(nurKurs(), false)
+    @Test fun summaryWithoutCardDataStaysEmptyWithoutCrash() {
+        val seiten = ExportBericht.shortOverview(onlyPrice(), false)
         assertEquals(1, seiten.size)
-        assertEquals(1, ExportBericht.bericht(nurKurs(), false).size)
-        assertNotNull(ExportPdf.schreiben(seiten, "x"))
+        assertEquals(1, ExportBericht.reportOf(onlyPrice(), false).size)
+        assertNotNull(ExportPdf.writeOut(seiten, "x"))
     }
 
-    @Test fun zahlenUndDatum() {
-        assertEquals("1.234,50", ExportFormat.zahl(1234.5, 2, true))
-        assertEquals("1,234.50", ExportFormat.zahl(1234.5, 2, false))
-        assertEquals("-0,5", ExportFormat.zahl(-0.5, 1, true))
-        assertEquals("0,0", ExportFormat.zahl(-0.001, 1, true))
-        assertEquals("+12,0 %", ExportFormat.prozent(12.0, 1, true, true))
-        assertEquals("2,50 Mrd.", ExportFormat.kompakt(2.5e9, true))
-        assertEquals("2.50 B", ExportFormat.kompakt(2.5e9, false))
+    @Test fun numbersAndDate() {
+        assertEquals("1.234,50", ExportFormat.numberFrom(1234.5, 2, true))
+        assertEquals("1,234.50", ExportFormat.numberFrom(1234.5, 2, false))
+        assertEquals("-0,5", ExportFormat.numberFrom(-0.5, 1, true))
+        assertEquals("0,0", ExportFormat.numberFrom(-0.001, 1, true))
+        assertEquals("+12,0 %", ExportFormat.percentOf(12.0, 1, true, true))
+        assertEquals("2,50 Mrd.", ExportFormat.compacted(2.5e9, true))
+        assertEquals("2.50 B", ExportFormat.compacted(2.5e9, false))
         assertEquals("14.11.2026", ExportFormat.iso("2026-11-14", true))
         assertEquals("14 Nov 2026", ExportFormat.iso("2026-11-14", false))
-        assertEquals("01.01.1970", ExportFormat.datum(0L, true))
-        assertEquals("14.11.2026", ExportFormat.tag(ExportRechnung.tage("2026-11-14")!!, true))
+        assertEquals("01.01.1970", ExportFormat.dateOf(0L, true))
+        assertEquals("14.11.2026", ExportFormat.dayOf(ExportRechnung.daysOf("2026-11-14")!!, true))
     }
 
-    @Test fun namenWerdenNieGetrennt() {
-        val z = ExportSchrift.umbrechen("Donaudampfschifffahrtsgesellschaftskapitaen Meier", 9f, true, 60f)
+    @Test fun namesAreNeverSplit() {
+        val z = ExportSchrift.wrapText("Donaudampfschifffahrtsgesellschaftskapitaen Meier", 9f, true, 60f)
         assertEquals("Donaudampfschifffahrtsgesellschaftskapitaen", z.first())
         assertEquals(2, z.size)
-        assertTrue(ExportSchrift.breite("Mmm", 10f) > ExportSchrift.breite("iii", 10f))
+        assertTrue(ExportSchrift.breadthOf("Mmm", 10f) > ExportSchrift.breadthOf("iii", 10f))
     }
 
-    @Test fun krisenRueckgang() {
+    @Test fun crisisDrawdown() {
         val tag = 86_400_000L
-        val start = ExportRechnung.tage("2020-02-19")!!
+        val start = ExportRechnung.daysOf("2020-02-19")!!
         val kerzen = (0..40).map { i -> Candle((start + i) * tag, 0.0, 0.0, 0.0, if (i < 20) 100.0 - i else 80.0 + (i - 20)) }
-        assertEquals(-0.2, ExportRechnung.rueckgang(kerzen, "2020-02-19", "2020-03-30")!!, 1e-9)
-        assertNull(ExportRechnung.rueckgang(kerzen, "2019-01-01", "2020-03-30"))
-        assertNull(ExportRechnung.rueckgang(kerzen.take(5), "2020-02-19", "2020-03-30"))
+        assertEquals(-0.2, ExportRechnung.declineOf(kerzen, "2020-02-19", "2020-03-30")!!, 1e-9)
+        assertNull(ExportRechnung.declineOf(kerzen, "2019-01-01", "2020-03-30"))
+        assertNull(ExportRechnung.declineOf(kerzen.take(5), "2020-02-19", "2020-03-30"))
     }
 
-    @Test fun textsindInBeidenSprachenVollstaendig() {
-        assertEquals(ExportTexte.schluessel(true), ExportTexte.schluessel(false))
-        for (k in ExportTexte.schluessel(true)) {
+    @Test fun textsAreCompleteInBothLanguages() {
+        assertEquals(ExportTexte.keyOf(true), ExportTexte.keyOf(false))
+        for (k in ExportTexte.keyOf(true)) {
             assertTrue(k, ExportTexte.text(true, k).isNotBlank())
             assertTrue(k, ExportTexte.text(false, k).isNotBlank())
         }
         // placeholders identical in both languages
-        for (k in ExportTexte.schluessel(true)) {
-            val a = Regex("\\{\\d\\}").findAll(ExportTexte.alle(true).getValue(k)).map { it.value }.toSet()
-            val b = Regex("\\{\\d\\}").findAll(ExportTexte.alle(false).getValue(k)).map { it.value }.toSet()
+        for (k in ExportTexte.keyOf(true)) {
+            val a = Regex("\\{\\d\\}").findAll(ExportTexte.allOf(true).getValue(k)).map { it.value }.toSet()
+            val b = Regex("\\{\\d\\}").findAll(ExportTexte.allOf(false).getValue(k)).map { it.value }.toSet()
             assertEquals(k, a, b)
         }
         // texts without dashes
-        for (de in listOf(true, false)) for ((k, v) in ExportTexte.alle(de)) assertFalse(k, v.contains('—') || v.contains('–'))
+        for (de in listOf(true, false)) for ((k, v) in ExportTexte.allOf(de)) assertFalse(k, v.contains('—') || v.contains('–'))
     }
 
-    @Test fun quellenKommenAusDerListeDerApp() {
-        val d = mitQuellen(voll())
-        val kurz = ExportBericht.kurzuebersicht(d, true).first()
-        assertTrue(texte(kurz).any { it.startsWith("Quellen: Yahoo Finance (Nutzung nach Bedingungen des Anbieters), SEC (Gemeinfrei)") })
-        val bericht = ExportBericht.bericht(d, true)
-        val alle = bericht.flatMap { texte(it) }
+    @Test fun sourcesComeFromTheAppList() {
+        val d = withSources(fullValue())
+        val kurz = ExportBericht.shortOverview(d, true).first()
+        assertTrue(textsOf(kurz).any { it.startsWith("Quellen: Yahoo Finance (Nutzung nach Bedingungen des Anbieters), SEC (Gemeinfrei)") })
+        val bericht = ExportBericht.reportOf(d, true)
+        val alle = bericht.flatMap { textsOf(it) }
         assertTrue(alle.contains("Weltbank") && alle.contains("CC BY 4.0 (mit Namensnennung)"))
         assertTrue(alle.contains("Strom"))
         // without sources there is no source line in the footer
-        assertFalse(texte(ExportBericht.kurzuebersicht(voll(), true).first()).any { it.startsWith("Quellen:") })
+        assertFalse(textsOf(ExportBericht.shortOverview(fullValue(), true).first()).any { it.startsWith("Quellen:") })
         // identifiers: insider sources and chapters determine the list; Yahoo only with Yahoo opt-in enabled
-        val ids = ExportBericht.quellenIds(voll())
+        val ids = ExportBericht.sourceIds(fullValue())
         for (e in listOf("sec", "bafin", "gleif", "wikipedia", "land:worldbank", "news", "modelle", "cboe")) assertTrue(e, e in ids)
         assertFalse("yahoo", "yahoo" in ids)
-        assertTrue(ExportBericht.quellenIds(ExportDaten("TST", "T", kurve = kurve())).isEmpty())
-        assertEquals(listOf("yahoo"), ExportBericht.quellenIds(ExportDaten("TST", "T", kurve = kurve(), yahooGenutzt = true)))
+        assertTrue(ExportBericht.sourceIds(ExportDaten("TST", "T", kurve = curveFor())).isEmpty())
+        assertEquals(listOf("yahoo"), ExportBericht.sourceIds(ExportDaten("TST", "T", kurve = curveFor(), yahooGenutzt = true)))
     }
 
-    @Test fun insiderOhneBetragUndGemischteWaehrungen() {
+    @Test fun insidersWithoutAmountAndMixedCurrencies() {
         val d = ExportDaten(
             "TST", "T", insider = listOf(
                 ExportDaten.InsiderZeile("2026-10-01", "A", "CEO", true, null, "EUR"),
@@ -200,49 +200,49 @@ class Fassung081ExportTest {
                 ExportDaten.InsiderZeile("2026-10-03", "C", "CFO", true, 50.0, "EUR"),
             ),
         )
-        assertEquals(listOf(ExportKapitel.INSIDER, ExportKapitel.QUELLEN), ExportBericht.kapitel(d))
-        val seiten = ExportBericht.bericht(d, true)
-        val alle = seiten.flatMap { texte(it) }
+        assertEquals(listOf(ExportKapitel.INSIDER, ExportKapitel.QUELLEN), ExportBericht.exportChapters(d))
+        val seiten = ExportBericht.reportOf(d, true)
+        val alle = seiten.flatMap { textsOf(it) }
         // mixed currencies: no total amount, the row without amount shows a dash
         assertTrue(alle.count { it == "–" } >= 3)
         // only large holders are enough for the chapter
-        assertEquals(ExportKapitel.INSIDER, ExportBericht.kapitel(ExportDaten("TST", "T", halter = listOf(ExportDaten.Halter("X", 3.0, "")))).first())
+        assertEquals(ExportKapitel.INSIDER, ExportBericht.exportChapters(ExportDaten("TST", "T", halter = listOf(ExportDaten.Halter("X", 3.0, "")))).first())
     }
 
-    @Test fun historieEreignisseUndHalterErscheinen() {
-        val alle = ExportBericht.bericht(voll(), true).flatMap { texte(it) }
+    @Test fun historyEventsAndHoldersAppear() {
+        val alle = ExportBericht.reportOf(fullValue(), true).flatMap { textsOf(it) }
         assertTrue(alle.contains(ExportTexte.text(true, "hist.titel")))
         assertTrue(alle.contains("Median 22,00×"))
         assertTrue(alle.contains(ExportTexte.text(true, "sz.ereignisse")))
         assertTrue(alle.contains(ExportTexte.text(true, "sz.betroffen")))
         assertTrue(alle.contains("5,2 %"))
         // the history alone is enough for the valuation chapter
-        val k = ExportBericht.kapitel(ExportDaten("TST", "T", historie = listOf(ExportDaten.Historie("KGV", List(8) { 10.0 + it }, 12.0, 15.0))))
+        val k = ExportBericht.exportChapters(ExportDaten("TST", "T", historie = listOf(ExportDaten.Historie("KGV", List(8) { 10.0 + it }, 12.0, 15.0))))
         assertTrue(ExportKapitel.BEWERTUNG in k)
     }
 
-    @Test fun umschriftStattFragezeichen() {
-        assertEquals("Gazprom", ExportSchrift.bereinigen("Газпром"))
-        assertEquals("Ellada", ExportSchrift.bereinigen("Ελλάδα"))
-        assertEquals("Sisecam", ExportSchrift.bereinigen("Şişecam"))
-        assertEquals("Lódz", ExportSchrift.bereinigen("Łódź"))
-        assertEquals("Skoda Hrdinu", ExportSchrift.bereinigen("Škoda Hrdinů").replace("ů", "u"))
-        assertEquals("ABC", ExportSchrift.bereinigen("株式会社ABC"))
-        assertFalse(ExportSchrift.bereinigen("Яндекс Łukasiewicz").contains('?'))
+    @Test fun transliterationInsteadOfQuestionMarks() {
+        assertEquals("Gazprom", ExportSchrift.tidyUp("Газпром"))
+        assertEquals("Ellada", ExportSchrift.tidyUp("Ελλάδα"))
+        assertEquals("Sisecam", ExportSchrift.tidyUp("Şişecam"))
+        assertEquals("Lódz", ExportSchrift.tidyUp("Łódź"))
+        assertEquals("Skoda Hrdinu", ExportSchrift.tidyUp("Škoda Hrdinů").replace("ů", "u"))
+        assertEquals("ABC", ExportSchrift.tidyUp("株式会社ABC"))
+        assertFalse(ExportSchrift.tidyUp("Яндекс Łukasiewicz").contains('?'))
     }
 
     // ---------------------------------------------------------------- at a glance (pros and cons)
 
     private fun pro(de: Boolean, key: String, vararg w: String) = ExportTexte.text(de, key, w.toList())
 
-    @Test fun schnellblickNenntProUndKontraMitZahlen() {
+    @Test fun quickViewNamesProsAndConsWithFigures() {
         val gut = ExportDaten(
             symbol = "TST", name = "Testfirma AG", waehrung = "USD", kurs = 100.0, stand = "14.11.2026 12:00",
             multiplikatoren = ExportDaten.Multiplikatoren(kgv = 15.0, brancheKgv = 22.0),
             urteil = ExportDaten.Urteil("Kaufen", 130.0, 0.20, "Bewertung unter dem Modellwert", "Mittel aus drei Modellen"),
             analysten = ExportDaten.Analysten(20, 1.8, 100.0, 135.0, 170.0),
         )
-        val s = ExportSchnellblick.berechnen(gut, true)
+        val s = ExportSchnellblick.calculate(gut, true)
         assertTrue(s.kontra.isEmpty())
         // at most four, each with its number
         assertEquals(ExportSchnellblick.MAX_PUNKTE, s.pro.size)
@@ -250,14 +250,14 @@ class Fassung081ExportTest {
         assertTrue(s.pro.contains(pro(true, "pk.modellePro", "20 %")))
         assertTrue(s.pro.contains(pro(true, "pk.zielPro", "35 %")))
         // English with English number
-        assertTrue(ExportSchnellblick.berechnen(gut, false).pro.contains(pro(false, "pk.kgvPro", "15.0", "22.0")))
+        assertTrue(ExportSchnellblick.calculate(gut, false).pro.contains(pro(false, "pk.kgvPro", "15.0", "22.0")))
         // insiders and dividend, with more than four points the strongest count
         val mehr = ExportDaten(
             symbol = "TST", name = "T", kurs = 100.0,
             insider = listOf(ExportDaten.InsiderZeile("2026-10-01", "A", "CEO", true, 1.0), ExportDaten.InsiderZeile("2026-10-02", "B", "CFO", true, 1.0)),
             dividende = DividendenUeberblick.Werte(4.0, 1.2, 5.0, 30.0, null, null, emptyList(), 0, 0.0, null),
         )
-        val m = ExportSchnellblick.berechnen(mehr, true)
+        val m = ExportSchnellblick.calculate(mehr, true)
         assertEquals(listOf(pro(true, "pk.insiderPro", "2", "0"), pro(true, "pk.dividendePro", "4,0 %")), m.pro)
         val schlecht = ExportDaten(
             symbol = "TST", name = "T", waehrung = "USD", kurs = 100.0,
@@ -266,26 +266,26 @@ class Fassung081ExportTest {
             landRisiko = ExportDaten.LandDaten("Land", 30.0),
             szenarien = ExportDaten.SzenarienDaten(emptyList(), listOf(ExportDaten.Krise("Krise", "2022", -0.5, -0.25)), null),
         )
-        val k = ExportSchnellblick.berechnen(schlecht, true)
+        val k = ExportSchnellblick.calculate(schlecht, true)
         assertTrue(k.pro.isEmpty())
         assertTrue(k.kontra.contains(pro(true, "pk.kgvHoch", "60,0")))
         assertTrue(k.kontra.contains(pro(true, "pk.modelleKontra", "20 %")))
         assertTrue(k.kontra.contains(pro(true, "pk.landKontra", "30")))
         assertTrue(k.kontra.contains(pro(true, "pk.krisenKontra", "50 %")))
         val verkaeufer = ExportDaten(symbol = "TST", name = "T", insider = List(4) { ExportDaten.InsiderZeile("2026-10-0" + (it + 1), "P" + it, "CEO", false, 1.0) })
-        ExportSchnellblick.berechnen(verkaeufer, true).kontra.let { k -> assertEquals(1, k.size); assertTrue(k[0].startsWith("Insider verkaufen: 4 Meldungen, 1 Person, größter Verkäufer 4 USD")) }
+        ExportSchnellblick.calculate(verkaeufer, true).kontra.let { k -> assertEquals(1, k.size); assertTrue(k[0].startsWith("Insider verkaufen: 4 Meldungen, 1 Person, größter Verkäufer 4 USD")) }
         // without a basis no point
-        assertTrue(ExportSchnellblick.berechnen(nurKurs(), true).leer)
+        assertTrue(ExportSchnellblick.calculate(onlyPrice(), true).leer)
     }
 
-    @Test fun schnellblickStehtObenMitHinweisDirektBeiDerEinstufung() {
+    @Test fun quickViewIsOnTopWithNoticeAtRating() {
         val d = ExportDaten(
             symbol = "TST", name = "Testfirma AG", waehrung = "USD", kurs = 100.0, stand = "14.11.2026 12:00",
             urteil = ExportDaten.Urteil("Kaufen", 130.0, 0.20, "Bewertung unter dem Modellwert", "Mittel", stufe = Bewertungsmodelle.Einstufung.KAUFEN),
-            multiplikatoren = ExportDaten.Multiplikatoren(kgv = 15.0, brancheKgv = 22.0), kurve = kurve(),
+            multiplikatoren = ExportDaten.Multiplikatoren(kgv = 15.0, brancheKgv = 22.0), kurve = curveFor(),
         )
         for (de in listOf(true, false)) {
-            val seite = ExportBericht.kurzuebersicht(d, de).first()
+            val seite = ExportBericht.shortOverview(d, de).first()
             val t = seite.befehle.filterIsInstance<SeitenText>()
             val titel = t.first { it.text == ExportTexte.text(de, "pk.titel") }
             val einstufung = t.first { it.text == "Kaufen" }
@@ -297,7 +297,7 @@ class Fassung081ExportTest {
             assertTrue(t.any { it.text == ExportTexte.text(de, "pk.keine") })
         }
         // without verdict and without points no box
-        val leer = ExportBericht.kurzuebersicht(nurKurs(), true).first().befehle.filterIsInstance<SeitenText>()
+        val leer = ExportBericht.shortOverview(onlyPrice(), true).first().befehle.filterIsInstance<SeitenText>()
         assertFalse(leer.any { it.text == ExportTexte.text(true, "pk.titel") })
     }
 }

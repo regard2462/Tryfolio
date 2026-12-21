@@ -45,48 +45,48 @@ internal object KonvergenzDaten {
 
     // Insider data as on the insider pages (with fetch if a contact address is there), Congress trades without prices
     // (six hours in memory), 13F overall picture from the bundle.
-    suspend fun laden(state: AppState): Ergebnis? = withContext(Dispatchers.Default) {
-        val sec = state.secLaden()
+    suspend fun loadFrom(state: AppState): Ergebnis? = withContext(Dispatchers.Default) {
+        val sec = state.loadSecInsiders()
         if (sec.geschaefte.isEmpty()) return@withContext null
-        val f = fensterFuer(sec)
-        val handel = runCatching { state.kongressHandel() }.getOrDefault(emptyList())
+        val f = convergenceWindowFor(sec)
+        val handel = runCatching { state.tradesOfCongress() }.getOrDefault(emptyList())
         val g13 = Gesamt13f.aktuell
-        val zeilen = Konvergenz.liste(
-            Konvergenz.insiderKaeufer(sec.geschaefte, f.ab, f.bis), Konvergenz.kongressKaeufer(handel, f.abMs, f.bisMs), Konvergenz.fondsKaeufer(g13),
+        val zeilen = Konvergenz.listOfItems(
+            Konvergenz.insiderBuyers(sec.geschaefte, f.ab, f.bis), Konvergenz.congressBuyers(handel, f.abMs, f.bisMs), Konvergenz.fundBuyers(g13),
         )
         Ergebnis(zeilen, f, g13)
     }
 
-    fun fensterFuer(sec: SecInsider.Datei): Konvergenz.Fenster = Konvergenz.fenster(java.time.LocalDate.parse(standEnde(sec)))
+    fun convergenceWindowFor(sec: SecInsider.Datei): Konvergenz.Fenster = Konvergenz.windowOf(java.time.LocalDate.parse(dataEndDay(sec)))
 
     // Number of representatives with a purchase in the window for a ticker
-    suspend fun kongressFuer(state: AppState, symbol: String, f: Konvergenz.Fenster): Int = withContext(Dispatchers.Default) {
-        val k = Konvergenz.kuerzel(symbol)
-        Konvergenz.kongressKaeufer(runCatching { state.kongressHandel() }.getOrDefault(emptyList()).filter { Konvergenz.kuerzel(it.symbol) == k }, f.abMs, f.bisMs)[k] ?: 0
+    suspend fun congressCountFor(state: AppState, symbol: String, f: Konvergenz.Fenster): Int = withContext(Dispatchers.Default) {
+        val k = Konvergenz.tickerOf(symbol)
+        Konvergenz.congressBuyers(runCatching { state.tradesOfCongress() }.getOrDefault(emptyList()).filter { Konvergenz.tickerOf(it.symbol) == k }, f.abMs, f.bisMs)[k] ?: 0
     }
 }
 
 @Composable
-fun KonvergenzScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Unit) {
-    katalogBereit()
+fun ConvergenceScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Unit) {
+    isCatalogReady()
     val dismiss = rememberSwipeDownDismiss(onBack)
     val liste = rememberLazyListState()
     var fertig by remember { mutableStateOf(false) }
     val daten by produceState<KonvergenzDaten.Ergebnis?>(null) {
-        value = runCatching { KonvergenzDaten.laden(state) }.getOrNull()
+        value = runCatching { KonvergenzDaten.loadFrom(state) }.getOrNull()
         fertig = true
     }
     val drei = remember(daten) { daten?.zeilen?.filter { it.gruppen == 3 }.orEmpty() }
     val zwei = remember(daten) { daten?.zeilen?.filter { it.gruppen == 2 }.orEmpty() }
     LazyColumn(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).sheetDismiss(dismiss) { !liste.canScrollBackward }, state = liste) {
-        item(key = "kopf") { WidgetLangDruck(state, app.tryfolio.data.WidgetVorgabe.konvergenz(), Modifier.fillMaxWidth()) { ScreenHeader(S.konTitel, null, onBack) } }
+        item(key = "kopf") { WidgetLongPress(state, app.tryfolio.data.WidgetVorgabe.convergenceCard(), Modifier.fillMaxWidth()) { ScreenHeader(S.konTitel, null, onBack) } }
         val d = daten
         if (d == null) {
-            item(key = "laedt") { if (!fertig) CopyLade() else EmptyHint(S.kvLeer) }
+            item(key = "laedt") { if (!fertig) CopyLoading() else EmptyHint(S.kvLeer) }
         } else {
             item(key = "erkl", contentType = "text") {
                 Text(
-                    S.kvErklaerung(Fmt.date(Politik.tag(d.fenster.bis)), d.fonds?.let { quartalKurz(it.stichtag) } ?: "–"),
+                    S.kvExplanation(Fmt.date(Politik.dayOf(d.fenster.bis)), d.fonds?.let { shortQuarterLabel(it.stichtag) } ?: "–"),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
                 )
@@ -94,11 +94,11 @@ fun KonvergenzScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> U
             if (d.zeilen.isEmpty()) item(key = "leer") { EmptyHint(S.kvLeer) }
             if (drei.isNotEmpty()) {
                 item(key = "drei-kopf", contentType = "kopf") { SectionHeader(S.kvDrei) }
-                items(drei.size, key = { "d-" + drei[it].symbol }, contentType = { "kv-zeile" }) { i -> MitTrenner(i > 0) { KonvergenzZeile(state, drei[i], oeffnen) } }
+                items(drei.size, key = { "d-" + drei[it].symbol }, contentType = { "kv-zeile" }) { i -> WithDivider(i > 0) { ConvergenceRow(state, drei[i], oeffnen) } }
             }
             if (zwei.isNotEmpty()) {
                 item(key = "zwei-kopf", contentType = "kopf") { SectionHeader(S.kvZwei) }
-                items(zwei.size, key = { "z-" + zwei[it].symbol }, contentType = { "kv-zeile" }) { i -> MitTrenner(i > 0) { KonvergenzZeile(state, zwei[i], oeffnen) } }
+                items(zwei.size, key = { "z-" + zwei[it].symbol }, contentType = { "kv-zeile" }) { i -> WithDivider(i > 0) { ConvergenceRow(state, zwei[i], oeffnen) } }
             }
         }
         item(key = "fuss") { Spacer(Modifier.height(32.dp)) }
@@ -107,8 +107,8 @@ fun KonvergenzScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> U
 
 // Name with ticker, below it the three badges (dot filled: group is buying, with the number of buyers).
 @Composable
-private fun KonvergenzZeile(state: AppState, z: Konvergenz.Zeile, oeffnen: (String) -> Unit) {
-    val sym = CopyRouten.symbol(z.symbol)
+private fun ConvergenceRow(state: AppState, z: Konvergenz.Zeile, oeffnen: (String) -> Unit) {
+    val sym = CopyRouten.symbolFor(z.symbol)
     val name = CopyRouten.name(z.symbol, z.name)
     Row(
         Modifier.fillMaxWidth().clickable { oeffnen("instrument/$sym") }.padding(horizontal = 20.dp, vertical = 10.dp),
@@ -117,7 +117,7 @@ private fun KonvergenzZeile(state: AppState, z: Konvergenz.Zeile, oeffnen: (Stri
         InstrumentLogo(state, sym, name, size = 36)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            NamenText(name, zusatz = " (${z.symbol})", style = MaterialTheme.typography.titleSmall)
+            NameText(name, zusatz = " (${z.symbol})", style = MaterialTheme.typography.titleSmall)
             Row(Modifier.padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Marke(S.kvInsider, z.insider)
                 Marke(S.kvKongress, z.kongress)
@@ -154,37 +154,37 @@ private fun Marke(gruppe: String, zahl: Int) {
 // below count net buyers and trades); a tap opens the list. Congress is only read if
 // insiders or funds are buying.
 @Composable
-internal fun KonvergenzKern(state: AppState, symbol: String, oeffnen: () -> Unit) {
+internal fun ConvergenceSummary(state: AppState, symbol: String, oeffnen: () -> Unit) {
     val sec by state.sec.collectAsStateWithLifecycle()
     // On the security's page the window reaches up to today; if the insider data is older, the row states its date
     val heute = remember { app.tryfolio.engine.Uhr.heute() }
-    val bis = remember(sec) { sec?.let { Konvergenz.fenster(heute).bis } }
-    val datenBis = remember(sec, symbol) { sec?.let { app.tryfolio.engine.Signale.veralteterStand(it.standFuer(symbol).first, heute) } }
+    val bis = remember(sec) { sec?.let { Konvergenz.windowOf(heute).bis } }
+    val datenBis = remember(sec, symbol) { sec?.let { app.tryfolio.engine.Signale.outdatedAsOf(it.spanFor(symbol).first, heute) } }
     val zeile by produceState<Konvergenz.Zeile?>(null, symbol, sec) {
         val d = sec ?: return@produceState
         value = withContext(Dispatchers.Default) {
             runCatching {
-                val f = Konvergenz.fenster(heute)
-                val k = Konvergenz.kuerzel(symbol)
-                val fonds = Gesamt13f.fuer(Gesamt13f.aktuell, symbol)
-                val i = Konvergenz.insiderKaeufer(d.geschaefte.filter { Konvergenz.kuerzel(it.k) == k }, f.ab, f.bis)[k]?.first ?: 0
-                if (i == 0 && Konvergenz.fonds(fonds) == 0) return@runCatching null
-                Konvergenz.fuerWert(symbol, d.geschaefte, KonvergenzDaten.kongressFuer(state, symbol, f), fonds, f)
+                val f = Konvergenz.windowOf(heute)
+                val k = Konvergenz.tickerOf(symbol)
+                val fonds = Gesamt13f.forItem(Gesamt13f.aktuell, symbol)
+                val i = Konvergenz.insiderBuyers(d.geschaefte.filter { Konvergenz.tickerOf(it.k) == k }, f.ab, f.bis)[k]?.first ?: 0
+                if (i == 0 && Konvergenz.fundsOf(fonds) == 0) return@runCatching null
+                Konvergenz.referencesFor(symbol, d.geschaefte, KonvergenzDaten.congressCountFor(state, symbol, f), fonds, f)
             }.getOrNull()
         }
     }
     val z = zeile ?: return
-    fun marke(gruppe: String, n: Int) = if (n > 0) gruppe + "\u00A0" + Fmt.num(n.toDouble(), 0) else null
+    fun markOf(gruppe: String, n: Int) = if (n > 0) gruppe + "\u00A0" + Fmt.num(n.toDouble(), 0) else null
     Column(Modifier.fillMaxWidth().clickable(onClick = oeffnen).padding(horizontal = 20.dp, vertical = 6.dp)) {
-        PunktText(
-            listOfNotNull(S.konTitel, marke(S.kvInsider, z.insider), marke(S.kvKongress, z.kongress), marke(S.kvFonds, z.fonds)).joinToString("  "),
+        DotSeparatedText(
+            listOfNotNull(S.konTitel, markOf(S.kvInsider, z.insider), markOf(S.kvKongress, z.kongress), markOf(S.kvFonds, z.fonds)).joinToString("  "),
             style = MaterialTheme.typography.bodySmall,
         )
         bis?.let {
-            Text(S.kvFensterBis(Konvergenz.TAGE, Fmt.date(Politik.tag(it))), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(S.kvWindowUntil(Konvergenz.TAGE, Fmt.date(Politik.dayOf(it))), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         datenBis?.let {
-            Text(S.insStand(Fmt.date(Politik.tag(it))), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(S.insAsOf(Fmt.date(Politik.dayOf(it))), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

@@ -11,18 +11,18 @@ object EtfLaender {
     // w: index key to country (alpha-2) and percent; welt: weights of the world index (MSCI ACWI) for comparison
     class Daten(val w: Map<String, Map<String, Double>>, val welt: Map<String, Double>) {
         // Shares (sum 1) of the index; null without an entry
-        fun verteilung(schluessel: String?): Map<String, Double>? =
+        fun distributionOf(schluessel: String?): Map<String, Double>? =
             w[schluessel]?.takeIf { it.isNotEmpty() }?.let { m -> val s = m.values.sum(); m.mapValues { it.value / s } }
         val weltAnteile: Map<String, Double> get() = welt.mapValues { it.value / welt.values.sum().coerceAtLeast(1e-9) }
     }
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    fun lesen(text: String): Daten = runCatching {
+    fun readFrom(text: String): Daten = runCatching {
         val o = json.parseToJsonElement(text).jsonObject
-        fun karte(e: kotlinx.serialization.json.JsonElement?) =
+        fun cardOf(e: kotlinx.serialization.json.JsonElement?) =
             e?.jsonObject?.mapValues { (_, v) -> v.jsonPrimitive.doubleOrNull ?: 0.0 } ?: emptyMap()
-        Daten(o["w"]!!.jsonObject.mapValues { (_, v) -> karte(v) }, karte(o["welt"]))
+        Daten(o["w"]!!.jsonObject.mapValues { (_, v) -> cardOf(v) }, cardOf(o["welt"]))
     }.getOrDefault(Daten(emptyMap(), emptyMap()))
 
     private val OHNE_LAND = setOf("STAATSANLEIHEN", "UNTERNEHMENSANLEIHEN", "GELDMARKT", "ROHSTOFFE")
@@ -31,7 +31,7 @@ object EtfLaender {
 
     // Index key of an ETF: catalog index, otherwise by name, region and industry; null if no country can be derived
     // (worldwide sector funds, gold, money market, bonds).
-    fun schluessel(name: String, index: String?, region: String?, branche: String?, daten: Daten): String? {
+    fun keyOf(name: String, index: String?, region: String?, branche: String?, daten: Daten): String? {
         if (index != null && index in daten.w) return index
         val n = name.lowercase()
         val b = branche.orEmpty()

@@ -12,28 +12,28 @@ import org.junit.Test
 
 // Events sheet: the heading of the past dates is short, "je Aktie" (per share) is at the amounts of the ex-dividend.
 class Fassung0212DividendeJeAktieTest {
-    @Before fun sprache() { I18n.lang = Lang.DE }
-    @After fun zurueck() { I18n.lang = Lang.DE }
+    @Before fun detectLanguage() { I18n.lang = Lang.DE }
+    @After fun navigateBack() { I18n.lang = Lang.DE }
 
     private val euro = SeitenWaehrung("EUR", emptyMap())
-    private fun fest(t: String) = t.replace(Char(160), ' ')
+    private fun asFixed(t: String) = t.replace(Char(160), ' ')
 
-    @Test fun ueberschriftIstKurzUndEinzeilig() {
+    @Test fun headingIsShortAndOneLine() {
         assertEquals("Vergangene Termine", Ereignis0112Texte.t("past.termine"))
         I18n.lang = Lang.EN
         assertEquals("Past events", Ereignis0112Texte.t("past.termine"))
     }
 
-    @Test fun jeAktieStehtAnDemBetragDerExDividende() {
-        val z = EreignisAnzeige.vergangeneDividenden(listOf(MarketApi.DividendEvent(1_000L, 0.5013), MarketApi.DividendEvent(9_999_999_999_999L, 1.0)), 2_000L, euro)
+    @Test fun perShareShownAtExDividendAmount() {
+        val z = EreignisAnzeige.pastDividends(listOf(MarketApi.DividendEvent(1_000L, 0.5013), MarketApi.DividendEvent(9_999_999_999_999L, 1.0)), 2_000L, euro)
         assertEquals(1, z.size)
-        assertEquals("0,5013 € je Aktie", fest(z[0].text))
+        assertEquals("0,5013 € je Aktie", asFixed(z[0].text))
         I18n.lang = Lang.EN
-        val en = EreignisAnzeige.vergangeneDividenden(listOf(MarketApi.DividendEvent(1_000L, 0.5013)), 2_000L, euro)
+        val en = EreignisAnzeige.pastDividends(listOf(MarketApi.DividendEvent(1_000L, 0.5013)), 2_000L, euro)
         assertEquals("€0.5013 per share", en[0].text)
     }
 
-    @Test fun ueberschriftNenntKeineDividenden() {
+    @Test fun headingNamesNoDividends() {
         for (l in listOf(Lang.DE, Lang.EN)) {
             I18n.lang = l
             assertFalse(Ereignis0112Texte.t("past.termine").contains("ividend", ignoreCase = true))

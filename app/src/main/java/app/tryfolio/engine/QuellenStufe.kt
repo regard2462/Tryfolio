@@ -21,7 +21,7 @@ object QuellenStufe {
     }
 
     // The sources per level in the order of the levels; empty levels are missing, the order within the level stays.
-    fun gruppiert(quellen: List<Rss.Quelle>): List<Pair<Stufe, List<Rss.Quelle>>> {
+    fun isGrouped(quellen: List<Rss.Quelle>): List<Pair<Stufe, List<Rss.Quelle>>> {
         val je = quellen.groupBy { von(it) }
         return Stufe.entries.mapNotNull { s -> je[s]?.let { s to it } }
     }

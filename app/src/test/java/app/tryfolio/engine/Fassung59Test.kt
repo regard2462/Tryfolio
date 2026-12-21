@@ -12,12 +12,12 @@ import org.junit.Test
 class Fassung59Test {
     private val heute = java.time.LocalDate.of(2026, 10, 23)
 
-    @Test fun fcaSummenUndVerlauf() {
+    @Test fun fcaTotalsAndHistory() {
         val aktuell = "Name of Company,International Securities Identification Number (ISIN),Aggregated net short position (%),Position date (of latest position date notified)\n" +
             "\"BOKU, INC.\",US09853C1009,0.6,15/10/2026\nBeispiel PLC,GB0000000001,1.1,02/10/2026\n"
         val historisch = "Name of Company,International Securities Identification Number (ISIN),Aggregated net short position (%),Position date,Date the aggregated net short position became historical\n" +
             "Beispiel PLC,GB0000000001,0.8,01/09/2026,02/10/2026\nAlt PLC,GB0000000002,0.4,01/08/2026,12/10/2026\n"
-        val t = Leerpositionen.fcaAuswerten(aktuell, historisch, heute)
+        val t = Leerpositionen.evaluateFca(aktuell, historisch, heute)
         assertEquals("BOKU, INC.", t["US09853C1009"]!!.e)
         val b = t["GB0000000001"]!!
         assertEquals(1.1, b.summe, 1e-9)
@@ -32,7 +32,7 @@ class Fassung59Test {
         assertEquals(0.0, alt.verlauf.last().s, 1e-9)
     }
 
-    private fun ods(zeilen: List<List<String>>): ByteArray {
+    private fun odsDocument(zeilen: List<List<String>>): ByteArray {
         val xml = StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content><office:body><office:spreadsheet><table:table table:name=\"Blad1\">")
         for (z in zeilen) {
             xml.append("<table:table-row table:style-name=\"ro1\">")
@@ -53,15 +53,15 @@ class Fassung59Test {
         return aus.toByteArray()
     }
 
-    @Test fun fiAktuelleDateiUndFortschreiben() {
-        val datei = ods(listOf(
+    @Test fun fiCurrentFileAndRollForward() {
+        val datei = odsDocument(listOf(
             listOf("Aktuella positioner"), listOf(), listOf(),
             listOf("Innehavare av positionen (Position holder)", "Namn på emittent (Name of the issuer)", "ISIN", "Position i procent(Position in per cent)", "Datum för positionen (Position date)", "Kommentar(Comment)"),
             listOf("Fonds A", "Beispiel AB", "SE0000000001", "1.08", "2026-10-22"),
             listOf("Fonds B & Co", "Beispiel AB", "SE0000000001", "0.6", "2026-10-01T00:00:00"),
             listOf("Fonds C", "Andere AB", "SE0000000002", "<0,5", "2026-10-21"),
         ))
-        val neu = Leerpositionen.fiAktuell(datei)
+        val neu = Leerpositionen.currentFinnishShorts(datei)
         assertEquals(setOf("SE0000000001"), neu.keys)
         val (name, pos) = neu["SE0000000001"]!!
         assertEquals("Beispiel AB", name)
@@ -71,7 +71,7 @@ class Fassung59Test {
             "SE0000000001" to Leerpositionen.Titel("Beispiel AB", verlauf = listOf(Leerpositionen.Punkt("2025-01-01", 3.0), Leerpositionen.Punkt("2026-10-16", 1.5))),
             "SE0000000003" to Leerpositionen.Titel("Weg AB", listOf(Leerpositionen.Position("X", 0.7, "2026-01-01")), listOf(Leerpositionen.Punkt("2026-10-16", 0.7))),
         )
-        val f = Leerpositionen.fortschreiben(alt, neu, heute)
+        val f = Leerpositionen.rollForward(alt, neu, heute)
         val b = f["SE0000000001"]!!
         assertEquals(listOf("2026-10-16", "2026-10-23"), b.verlauf.map { it.t })
         assertEquals(1.68, b.verlauf.last().s, 1e-9)
@@ -81,35 +81,35 @@ class Fassung59Test {
         assertEquals(0.0, w.verlauf.last().s, 1e-9)
     }
 
-    @Test fun landFuerIsin() {
-        assertEquals("GB", Leerpositionen.landFuerIsin("JE00B4T3BW64"))
-        assertEquals("SE", Leerpositionen.landFuerIsin("SE0000163628"))
+    @Test fun countryForIsin() {
+        assertEquals("GB", Leerpositionen.countryForIsin("JE00B4T3BW64"))
+        assertEquals("SE", Leerpositionen.countryForIsin("SE0000163628"))
         // Germany since 5.94 via the Bundesanzeiger
-        assertEquals("DE", Leerpositionen.landFuerIsin("DE0007164600"))
-        assertNull(Leerpositionen.landFuerIsin("US0378331005"))
+        assertEquals("DE", Leerpositionen.countryForIsin("DE0007164600"))
+        assertNull(Leerpositionen.countryForIsin("US0378331005"))
     }
 
-    @Test fun fdaNamenUndZuordnung() {
+    @Test fun fdaNamesAndMapping() {
         assertEquals("PFIZER", Fda.normal("Pfizer Inc."))
         assertEquals("NOVO NORDISK", Fda.normal("Novo Nordisk A/S"))
         assertEquals("JOHNSON AND JOHNSON", Fda.normal("Johnson & Johnson"))
-        val pfizer = Fda.namen("Pfizer Inc.")
+        val pfizer = Fda.namesOf("Pfizer Inc.")
         assertTrue("HOSPIRA" in pfizer)
-        assertTrue(Fda.passt("PFIZER INC", pfizer))
-        assertTrue(Fda.passt("PFIZER PHARMS", pfizer))
-        assertTrue(Fda.passt("Hospira Inc., A Pfizer Company", pfizer))
-        assertTrue(Fda.passt("King Legacy, a wholly owned subsidiary of Pfizer", pfizer))
-        assertFalse(Fda.passt("Elite Laboratories Inc", Fda.namen("Eli Lilly and Company")))
-        assertTrue(Fda.passt("ELI LILLY AND CO", Fda.namen("Eli Lilly and Company")))
-        assertTrue(Fda.passt("LILLY", Fda.namen("Eli Lilly and Company")))
+        assertTrue(Fda.fitsTo("PFIZER INC", pfizer))
+        assertTrue(Fda.fitsTo("PFIZER PHARMS", pfizer))
+        assertTrue(Fda.fitsTo("Hospira Inc., A Pfizer Company", pfizer))
+        assertTrue(Fda.fitsTo("King Legacy, a wholly owned subsidiary of Pfizer", pfizer))
+        assertFalse(Fda.fitsTo("Elite Laboratories Inc", Fda.namesOf("Eli Lilly and Company")))
+        assertTrue(Fda.fitsTo("ELI LILLY AND CO", Fda.namesOf("Eli Lilly and Company")))
+        assertTrue(Fda.fitsTo("LILLY", Fda.namesOf("Eli Lilly and Company")))
         // Merck KGaA is not Merck & Co.
-        assertFalse(Fda.passt("MERCK SHARP DOHME", Fda.namen("Merck KGaA")))
-        assertTrue(Fda.passt("EMD Serono Inc", Fda.namen("Merck KGaA")))
-        assertTrue(Fda.betroffen("Drug Manufacturers - General", "Healthcare"))
-        assertFalse(Fda.betroffen("Semiconductors", "Technology"))
+        assertFalse(Fda.fitsTo("MERCK SHARP DOHME", Fda.namesOf("Merck KGaA")))
+        assertTrue(Fda.fitsTo("EMD Serono Inc", Fda.namesOf("Merck KGaA")))
+        assertTrue(Fda.affectedOnes("Drug Manufacturers - General", "Healthcare"))
+        assertFalse(Fda.affectedOnes("Semiconductors", "Technology"))
     }
 
-    @Test fun fdaZulassungenUndRueckrufeLesen() {
+    @Test fun parsesFdaApprovalsAndRecalls() {
         val zul = """{"results":[{"application_number":"NDA000001","sponsor_name":"PFIZER INC",
             "products":[{"brand_name":"BEISPIELA","active_ingredients":[{"name":"WIRKSTOFF"}]}],
             "submissions":[
@@ -118,21 +118,21 @@ class Fassung59Test {
               {"submission_type":"SUPPL","submission_status":"AP","submission_status_date":"20260911","submission_class_code":"LABELING"},
               {"submission_type":"ORIG","submission_status":"AP","submission_status_date":"20200101","submission_class_code":"TYPE 1"}]},
             {"application_number":"NDA000002","sponsor_name":"PFIZERISH LABS","submissions":[{"submission_type":"ORIG","submission_status":"AP","submission_status_date":"20260904"}]}]}"""
-        val z = Fda.zulassungenLesen(zul, Fda.namen("Pfizer Inc."), "2025-10-23", "2026-10-23")
+        val z = Fda.parseApprovals(zul, Fda.namesOf("Pfizer Inc."), "2025-10-23", "2026-10-23")
         assertEquals(listOf(Fda.Art.ANWENDUNG, Fda.Art.NEU), z.map { it.art })
         assertTrue(z.last().vorrang)
         assertEquals("2026-09-04", z.last().tag)
         val rr = """{"results":[{"recall_number":"D-1","classification":"Class I","recalling_firm":"Pfizer Inc.","product_description":"Mittel  A","reason_for_recall":"Grund","report_date":"20261014","status":"Ongoing"},
             {"recall_number":"D-2","classification":"Class II","recalling_firm":"Andere Firma","report_date":"20261014"}]}"""
-        val r = Fda.rueckrufeLesen(rr, Fda.namen("Pfizer Inc."), geraet = false)
+        val r = Fda.parseRecalls(rr, Fda.namesOf("Pfizer Inc."), geraet = false)
         assertEquals(1, r.size)
         assertEquals(1, r[0].klasse)
         assertEquals("Mittel A", r[0].produkt)
         assertTrue(r[0].laufend)
-        assertTrue(Fda.rueckrufeLesen("{\"error\":{}}", Fda.namen("Pfizer"), true).isEmpty())
+        assertTrue(Fda.parseRecalls("{\"error\":{}}", Fda.namesOf("Pfizer"), true).isEmpty())
     }
 
-    @Test fun marktphase() {
+    @Test fun marketPhase() {
         val tag = 86_400_000L
         // 300 days of rise to 200, crash to 150 (minus 25 %), recovery to 185 (plus 23 % from the low)
         val kurse = (0 until 300).map { it * tag to 100.0 + it / 3.0 } +
@@ -153,26 +153,26 @@ class Fassung59Test {
         assertNull(Marktphase.phase("x", kurse.take(10)))
     }
 
-    @Test fun bullBearLeerverkaufUndFda() {
-        val p = BullBear.auswerten(BullBear.Fakten(leerverkauf = 10.0, fdaZulassungen = 2, fdaRueckrufe = 1), emptyList(), 0L)
+    @Test fun bullBearShortInterestAndFda() {
+        val p = BullBear.evaluate(BullBear.Fakten(leerverkauf = 10.0, fdaZulassungen = 2, fdaRueckrufe = 1), emptyList(), 0L)
         assertTrue(p.any { it.kennzahl == BullBear.Kennzahl.LEERVERKAUF_HOCH })
         assertTrue(p.any { it.kennzahl == BullBear.Kennzahl.FDA_ZULASSUNG })
         assertTrue(p.any { it.kennzahl == BullBear.Kennzahl.FDA_RUECKRUF })
-        assertTrue(BullBear.auswerten(BullBear.Fakten(leerverkauf = 1.0, fdaZulassungen = 0, fdaRueckrufe = 0), emptyList(), 0L).isEmpty())
+        assertTrue(BullBear.evaluate(BullBear.Fakten(leerverkauf = 1.0, fdaZulassungen = 0, fdaRueckrufe = 0), emptyList(), 0L).isEmpty())
     }
 
-    @Test fun ogeNeueMeldungen() {
+    @Test fun ogeNewFilings() {
         val json = """{"draw":1,"recordsTotal":2,"data":[
             {"type":"278 Transaction (<a href='https://extapps2.oge.gov/201/Presiden.nsf/PAS+Index/0BDCCCE7DE13AEFA85258E8A002DE2B5/${'$'}FILE/Donald-J-Trump.09.17.2026-278T.pdf'>View Document</a>)","name":"Trump, Donald J.","docDate":"2026-10-08T04:21:11"},
             {"type":"278 Transaction (<a href='https://extapps2.oge.gov/201/Presiden.nsf/PAS+Index/E590116FC9631E9885258E7A002DE209/${'$'}FILE/Donald-J-Trump-09.8.2026-278T.pdf'>View Document</a>)","name":"Trump, Donald J.","docDate":"2026-09-22T04:21:09"},
             {"type":"278 Transaction (<a href='https://x/PAS+Index/ABCDEF12/${'$'}FILE/a.pdf'>View</a>)","name":"Trump, Lara","docDate":"2026-10-09T00:00:00"}]}"""
-        val l = app.tryfolio.market.Politik.ogeMeldungen(json, "Trump", "Donald")
+        val l = app.tryfolio.market.Politik.ogeFilings(json, "Trump", "Donald")
         assertEquals(2, l.size)
         assertEquals("2026-10-08", l.first().tag)
         val p = app.tryfolio.market.Politik.RPerson("trump", "Donald J. Trump", listOf(
             app.tryfolio.market.Politik.RMeldung(datei = "https://extapps2.oge.gov/201/Presiden.nsf/PAS+Index/E590116F", unterschrieben = "2026-09-08")))
-        val neu = app.tryfolio.market.Politik.ogeNeu(l, p)
+        val neu = app.tryfolio.market.Politik.newOgeFilings(l, p)
         assertEquals(1, neu.size)
-        assertEquals("0BDCCCE7", app.tryfolio.market.Politik.ogeKennung(neu.single().pdf))
+        assertEquals("0BDCCCE7", app.tryfolio.market.Politik.ogeId(neu.single().pdf))
     }
 }

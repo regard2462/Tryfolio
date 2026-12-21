@@ -17,7 +17,7 @@ class Fassung073WertpapierFinderTest {
     // ---- Market value: Yahoo reports it in the main currency, the price is in pence, agorot or cents
 
     @Test(timeout = 5000)
-    fun boersenwertLondonInPfund() {
+    fun londonMarketCapInPounds() {
         // SHEL.L (fetch 09.11.2026): price 3701 GBp, 5 663 324 316 shares, market value 209 599 627 264 (pounds)
         val q = Quote("SHEL.L", price = 3701.0, nativeCurrency = "GBp", marketCap = 209_599_627_264.0)
         val eur = ExchangeRates.toEur(q, mapOf("GBP" to 0.87))!!
@@ -27,7 +27,7 @@ class Fassung073WertpapierFinderTest {
     }
 
     @Test(timeout = 5000)
-    fun boersenwertJeWaehrungseinheit() {
+    fun marketCapPerCurrencyUnit() {
         // (currency, price in price unit, shares in millions, exchange rate of the main currency per euro)
         val faelle = listOf(
             Triple("GBp", "GBP", 0.87), Triple("GBX", "GBP", 0.87), Triple("ILA", "ILS", 3.9), Triple("ZAc", "ZAR", 20.1), Triple("USd", "USD", 1.16),
@@ -46,87 +46,87 @@ class Fassung073WertpapierFinderTest {
     }
 
     @Test(timeout = 5000)
-    fun hauptwaehrungUndRate() {
-        assertEquals("GBP", ExchangeRates.hauptwaehrung("GBp"))
-        assertEquals("ILS", ExchangeRates.hauptwaehrung("ILA"))
-        assertEquals("ZAR", ExchangeRates.hauptwaehrung("ZAc"))
-        assertEquals("SEK", ExchangeRates.hauptwaehrung("SEK"))
+    fun majorCurrencyAndRate() {
+        assertEquals("GBP", ExchangeRates.majorCurrency("GBp"))
+        assertEquals("ILS", ExchangeRates.majorCurrency("ILA"))
+        assertEquals("ZAR", ExchangeRates.majorCurrency("ZAc"))
+        assertEquals("SEK", ExchangeRates.majorCurrency("SEK"))
         val fx = mapOf("GBP" to 0.87)
-        assertEquals(0.87, ExchangeRates.rateHaupt("GBp", fx)!!, 1e-12)
+        assertEquals(0.87, ExchangeRates.majorRate("GBp", fx)!!, 1e-12)
         assertEquals(87.0, ExchangeRates.rate("GBp", fx)!!, 1e-9)
         // Market value from the profile (pounds) in euros: pounds divided by the pound rate, not by the pence price
-        assertEquals(100.0 / 0.87, 100.0 / ExchangeRates.rateHaupt("GBp", fx)!!, 1e-9)
+        assertEquals(100.0 / 0.87, 100.0 / ExchangeRates.majorRate("GBp", fx)!!, 1e-9)
     }
 
     // ---- Growth with a negative previous year
 
     @Test(timeout = 5000)
-    fun wachstumBeiNegativemVorjahr() {
+    fun growthWithNegativePriorYear() {
         // from −10 to +5: arithmetically +150 %, the old formula showed −50 %
-        assertEquals(150.0, Bewertungsblick.veraenderung(5.0, -10.0)!!, 1e-9)
+        assertEquals(150.0, Bewertungsblick.changeBetween(5.0, -10.0)!!, 1e-9)
         // Loss halved: +50 %, the old formula showed −150 %
-        assertEquals(50.0, Bewertungsblick.veraenderung(-5.0, -10.0)!!, 1e-9)
-        assertEquals(20.0, Bewertungsblick.veraenderung(12.0, 10.0)!!, 1e-9)
-        assertNull(Bewertungsblick.veraenderung(5.0, 0.0))
+        assertEquals(50.0, Bewertungsblick.changeBetween(-5.0, -10.0)!!, 1e-9)
+        assertEquals(20.0, Bewertungsblick.changeBetween(12.0, 10.0)!!, 1e-9)
+        assertNull(Bewertungsblick.changeBetween(5.0, 0.0))
     }
 
     @Test(timeout = 5000)
-    fun vorzeichenwechselIstKeinProzentwert() {
-        assertEquals(Bewertungsblick.Wechsel.VERLUST_ZU_GEWINN, Bewertungsblick.wechsel(5.0, -10.0))
-        assertEquals(Bewertungsblick.Wechsel.GEWINN_ZU_VERLUST, Bewertungsblick.wechsel(-5.0, 10.0))
-        assertNull(Bewertungsblick.wechsel(-5.0, -10.0))
-        assertNull(Bewertungsblick.wechsel(12.0, 10.0))
-        assertNull(Bewertungsblick.wechsel(null, 10.0))
-        assertNull(Bewertungsblick.wechsel(0.0, 10.0))
+    fun signChangeIsNoPercentage() {
+        assertEquals(Bewertungsblick.Wechsel.VERLUST_ZU_GEWINN, Bewertungsblick.changeOver(5.0, -10.0))
+        assertEquals(Bewertungsblick.Wechsel.GEWINN_ZU_VERLUST, Bewertungsblick.changeOver(-5.0, 10.0))
+        assertNull(Bewertungsblick.changeOver(-5.0, -10.0))
+        assertNull(Bewertungsblick.changeOver(12.0, 10.0))
+        assertNull(Bewertungsblick.changeOver(null, 10.0))
+        assertNull(Bewertungsblick.changeOver(0.0, 10.0))
     }
 
     // ---- Keyword rules of the scale
 
-    private fun themen(t: String) = BullBear.themen(t).toSet()
+    private fun topicsOf(t: String) = BullBear.topicsOf(t).toSet()
 
     @Test(timeout = 5000)
-    fun betrugAlsVerbIstKeinBetrug() {
-        assertEquals(emptySet<Thema>(), themen("Der Umsatz betrug 18 Mrd. Euro"))
-        assertEquals(emptySet<Thema>(), themen("Gewinn betrug im dritten Quartal 5 Mrd. Dollar"))
-        assertEquals(emptySet<Thema>(), themen("Betrug der Umsatz im Vorjahr noch 5 Mrd."))
-        assertTrue(Thema.BILANZ in themen("Bilanzbetrug bei Wirecard: Anklage erhoben"))
-        assertTrue(Thema.BILANZ in themen("Betrugsvorwürfe gegen den Vorstand"))
-        assertTrue(Thema.BILANZ in themen("Ex-Manager wegen Betrugs angeklagt"))
-        assertTrue(Thema.BILANZ in themen("Wegen Betrug verurteilt"))
-        assertTrue(Thema.BILANZ in themen("Investor wegen Millionenbetrugs verurteilt"))
+    fun verbUseIsNoFraudHit() {
+        assertEquals(emptySet<Thema>(), topicsOf("Der Umsatz betrug 18 Mrd. Euro"))
+        assertEquals(emptySet<Thema>(), topicsOf("Gewinn betrug im dritten Quartal 5 Mrd. Dollar"))
+        assertEquals(emptySet<Thema>(), topicsOf("Betrug der Umsatz im Vorjahr noch 5 Mrd."))
+        assertTrue(Thema.BILANZ in topicsOf("Bilanzbetrug bei Wirecard: Anklage erhoben"))
+        assertTrue(Thema.BILANZ in topicsOf("Betrugsvorwürfe gegen den Vorstand"))
+        assertTrue(Thema.BILANZ in topicsOf("Ex-Manager wegen Betrugs angeklagt"))
+        assertTrue(Thema.BILANZ in topicsOf("Wegen Betrug verurteilt"))
+        assertTrue(Thema.BILANZ in topicsOf("Investor wegen Millionenbetrugs verurteilt"))
     }
 
     @Test(timeout = 5000)
-    fun betrugsVerbVerschiebtDieWaageNicht() {
+    fun fraudLikeVerbDoesNotShiftBalance() {
         // Revenue +10 % (1.5) and margin 25 % (1.0) speak for; an earnings filing with „betrug“ changes nothing about that
-        val punkte = BullBear.auswerten(
+        val punkte = BullBear.evaluate(
             BullBear.Fakten(umsatzWachstum = 0.10, gewinnMarge = 0.25),
             listOf(BullBear.Schlagzeile("Der Umsatz betrug 18 Mrd. Euro", 0L, "a")), jetzt = 1_000_000L,
         )
-        assertEquals(100, BullBear.waage(punkte)!!.wert)
+        assertEquals(100, BullBear.balanceScale(punkte)!!.wert)
     }
 
     @Test(timeout = 5000)
-    fun markenUndRedewendungenSindKeineTreffer() {
-        assertEquals(emptySet<Thema>(), themen("Apple Beats Studio Buds im Test"))
-        assertEquals(emptySet<Thema>(), themen("Spotify beats Samsung in the streaming race"))
-        assertEquals(emptySet<Thema>(), themen("How to deal with a falling market"))
-        assertEquals(emptySet<Thema>(), themen("Nasa space probe reaches Jupiter"))
-        assertEquals(emptySet<Thema>(), themen("Stromausfall legt Stadt lahm"))
-        assertEquals(emptySet<Thema>(), themen("Intuit launches new accounting software"))
-        assertEquals(emptySet<Thema>(), themen("Company files its 10-K with the SEC"))
-        assertEquals(emptySet<Thema>(), themen("Upgrade your phone before Black Friday"))
-        assertEquals(emptySet<Thema>(), themen("Neuzulassungen steigen im Oktober"))
-        assertEquals(emptySet<Thema>(), themen("Weltrekord im Marathon"))
-        assertEquals(emptySet<Thema>(), themen("Sprinter übertrifft alle Erwartungen"))
-        assertEquals(emptySet<Thema>(), themen("Auftragsflaute belastet Maschinenbauer"))
-        assertEquals(emptySet<Thema>(), themen("Stiftung Warentest ermittelt beste Zahnpasta"))
-        assertTrue(Thema.ZAHLEN in themen("Samsung beats estimates with chip rebound"))
-        assertTrue(Thema.ERMITTLUNG in themen("SEC charges former CEO with fraud"))
-        assertTrue(Thema.RUECKRUF in themen("AWS cloud outage hits Amazon customers"))
-        assertTrue(Thema.AUFSTUFUNG in themen("Morgan Stanley upgrades Tesla to overweight"))
-        assertTrue(Thema.ZULASSUNG in themen("Zulassung für neues Krebsmedikament erteilt"))
-        assertTrue(Thema.AUFTRAG in themen("Siemens erhält Großauftrag aus Indien"))
+    fun brandsAndIdiomsAreNoHits() {
+        assertEquals(emptySet<Thema>(), topicsOf("Apple Beats Studio Buds im Test"))
+        assertEquals(emptySet<Thema>(), topicsOf("Spotify beats Samsung in the streaming race"))
+        assertEquals(emptySet<Thema>(), topicsOf("How to deal with a falling market"))
+        assertEquals(emptySet<Thema>(), topicsOf("Nasa space probe reaches Jupiter"))
+        assertEquals(emptySet<Thema>(), topicsOf("Stromausfall legt Stadt lahm"))
+        assertEquals(emptySet<Thema>(), topicsOf("Intuit launches new accounting software"))
+        assertEquals(emptySet<Thema>(), topicsOf("Company files its 10-K with the SEC"))
+        assertEquals(emptySet<Thema>(), topicsOf("Upgrade your phone before Black Friday"))
+        assertEquals(emptySet<Thema>(), topicsOf("Neuzulassungen steigen im Oktober"))
+        assertEquals(emptySet<Thema>(), topicsOf("Weltrekord im Marathon"))
+        assertEquals(emptySet<Thema>(), topicsOf("Sprinter übertrifft alle Erwartungen"))
+        assertEquals(emptySet<Thema>(), topicsOf("Auftragsflaute belastet Maschinenbauer"))
+        assertEquals(emptySet<Thema>(), topicsOf("Stiftung Warentest ermittelt beste Zahnpasta"))
+        assertTrue(Thema.ZAHLEN in topicsOf("Samsung beats estimates with chip rebound"))
+        assertTrue(Thema.ERMITTLUNG in topicsOf("SEC charges former CEO with fraud"))
+        assertTrue(Thema.RUECKRUF in topicsOf("AWS cloud outage hits Amazon customers"))
+        assertTrue(Thema.AUFSTUFUNG in topicsOf("Morgan Stanley upgrades Tesla to overweight"))
+        assertTrue(Thema.ZULASSUNG in topicsOf("Zulassung für neues Krebsmedikament erteilt"))
+        assertTrue(Thema.AUFTRAG in topicsOf("Siemens erhält Großauftrag aus Indien"))
     }
 
     private val ECHT_EN = listOf(
@@ -268,80 +268,80 @@ class Fassung073WertpapierFinderTest {
     )
 
     @Test(timeout = 20000)
-    fun echteSchlagzeilenEnglisch() = pruefeStichprobe(ECHT_EN, 40)
+    fun realHeadlinesEnglish() = checkHeadlineSample(ECHT_EN, 40)
 
     @Test(timeout = 20000)
-    fun echteSchlagzeilenDeutsch() = pruefeStichprobe(ECHT_DE, 40)
+    fun realHeadlinesGerman() = checkHeadlineSample(ECHT_DE, 40)
 
-    private fun pruefeStichprobe(l: List<Pair<String, Set<Thema>>>, mindestens: Int) {
+    private fun checkHeadlineSample(l: List<Pair<String, Set<Thema>>>, mindestens: Int) {
         assertTrue("Stichprobe zu klein", l.size >= mindestens)
-        val falsch = l.filter { (t, erwartet) -> themen(t) != erwartet }
+        val falsch = l.filter { (t, erwartet) -> topicsOf(t) != erwartet }
         assertTrue("Abweichungen: " + falsch.joinToString { it.first }, falsch.isEmpty())
     }
 
     @Test(timeout = 5000)
-    fun analystenVerhaltenNichtSkeptisch() {
+    fun cautiousAnalystsAreNotSkeptical() {
         // Price target 20 % above the price, grade 3.2: no „Kursziel unter dem Kurs“ (price target below the price)
         val f = BullBear.Fakten(kurs = 100.0, kursziel = 120.0, analysten = 12, empfehlung = 3.2)
-        val k = BullBear.auswerten(f, emptyList(), 0L).mapNotNull { it.kennzahl }
+        val k = BullBear.evaluate(f, emptyList(), 0L).mapNotNull { it.kennzahl }
         assertTrue(BullBear.Kennzahl.ANALYSTEN_VERHALTEN in k)
         assertFalse(BullBear.Kennzahl.ANALYSTEN_SKEPTISCH in k)
-        val unter = BullBear.auswerten(BullBear.Fakten(kurs = 100.0, kursziel = 90.0, analysten = 12, empfehlung = 3.2), emptyList(), 0L).mapNotNull { it.kennzahl }
+        val unter = BullBear.evaluate(BullBear.Fakten(kurs = 100.0, kursziel = 90.0, analysten = 12, empfehlung = 3.2), emptyList(), 0L).mapNotNull { it.kennzahl }
         assertTrue(BullBear.Kennzahl.ANALYSTEN_SKEPTISCH in unter)
         assertFalse(BullBear.Kennzahl.ANALYSTEN_VERHALTEN in unter)
-        val gut = BullBear.auswerten(BullBear.Fakten(kurs = 100.0, kursziel = 130.0, analysten = 12, empfehlung = 2.0), emptyList(), 0L).mapNotNull { it.kennzahl }
+        val gut = BullBear.evaluate(BullBear.Fakten(kurs = 100.0, kursziel = 130.0, analysten = 12, empfehlung = 2.0), emptyList(), 0L).mapNotNull { it.kennzahl }
         assertTrue(BullBear.Kennzahl.ANALYSTEN_POSITIV in gut)
     }
 
     // ---- Price range for crypto
 
     @Test(timeout = 5000)
-    fun kursspanneKryptoMit365Tagen() {
+    fun cryptoPriceRangeWith365Days() {
         // Daily returns alternating ±3 %: standard deviation equal in both calculations, only the annual factor differs
         val kurse = ArrayList<Double>()
         var k = 100.0
         for (i in 0..60) { kurse += k; k *= if (i % 2 == 0) 1.03 else 1 / 1.03 }
-        val aktie = Kursspanne.sigmaHistorisch(kurse, tageProJahr = Kursspanne.tageProJahr(false))!!
-        val krypto = Kursspanne.sigmaHistorisch(kurse, tageProJahr = Kursspanne.tageProJahr(true))!!
+        val aktie = Kursspanne.historicalSigma(kurse, tageProJahr = Kursspanne.tradingDaysPerYear(false))!!
+        val krypto = Kursspanne.historicalSigma(kurse, tageProJahr = Kursspanne.tradingDaysPerYear(true))!!
         assertEquals(sqrt(365.0 / 252.0), krypto / aktie, 1e-9)
-        assertEquals(365.0, Kursspanne.tageProJahr(true), 0.0)
-        assertEquals(252.0, Kursspanne.tageProJahr(false), 0.0)
+        assertEquals(365.0, Kursspanne.tradingDaysPerYear(true), 0.0)
+        assertEquals(252.0, Kursspanne.tradingDaysPerYear(false), 0.0)
     }
 
     // ---- Templates
 
     @Test(timeout = 5000)
-    fun vorlageHaltenMitObergrenzen() {
-        val v = FinderVorlagen.vorlage("HALTEN")!!
+    fun holdPresetWithUpperLimits() {
+        val v = FinderVorlagen.templateOf("HALTEN")!!
         val peg = v.grenzen.single { it.feld == FinderVorlagen.Feld.PEG }
         val beta = v.grenzen.single { it.feld == FinderVorlagen.Feld.BETA }
         assertNull(peg.min); assertEquals(1.0, peg.max!!, 0.0)
         assertNull(beta.min); assertEquals(1.5, beta.max!!, 0.0)
-        assertTrue(peg.passt(0.8)); assertFalse(peg.passt(1.4))
-        assertTrue(beta.passt(1.2)); assertFalse(beta.passt(1.9))
+        assertTrue(peg.fitsTo(0.8)); assertFalse(peg.fitsTo(1.4))
+        assertTrue(beta.fitsTo(1.2)); assertFalse(beta.fitsTo(1.9))
     }
 
     @Test(timeout = 5000)
-    fun vorlagenSortierungPasstZumNamen() {
+    fun presetSortingMatchesName() {
         // Valuation templates: lowest P/E first
         for (id in listOf("HALTEN", "DIVIDENDENWACHSTUM", "NIEDRIGES_KGV")) {
-            val v = FinderVorlagen.vorlage(id)!!
+            val v = FinderVorlagen.templateOf(id)!!
             assertTrue("$id aufsteigend", v.aufsteigend)
             assertTrue(v.sortierung == FinderVorlagen.Feld.KGV || v.sortierung == FinderVorlagen.Feld.KGV_ERWARTET)
         }
         // Gaps: largest gap first, for a gap downwards the most negative
-        assertFalse(FinderVorlagen.vorlage("LUECKE_AUF")!!.aufsteigend)
-        assertTrue(FinderVorlagen.vorlage("LUECKE_AB")!!.aufsteigend)
-        assertEquals(FinderVorlagen.Feld.REL_VOLUMEN, FinderVorlagen.vorlage("REL_VOLUMEN")!!.sortierung)
-        assertFalse(FinderVorlagen.vorlage("REL_VOLUMEN")!!.aufsteigend)
+        assertFalse(FinderVorlagen.templateOf("LUECKE_AUF")!!.aufsteigend)
+        assertTrue(FinderVorlagen.templateOf("LUECKE_AB")!!.aufsteigend)
+        assertEquals(FinderVorlagen.Feld.REL_VOLUMEN, FinderVorlagen.templateOf("REL_VOLUMEN")!!.sortierung)
+        assertFalse(FinderVorlagen.templateOf("REL_VOLUMEN")!!.aufsteigend)
         // Oversold: the lowest RSI first
-        assertEquals(FinderVorlagen.Feld.RSI, FinderVorlagen.vorlage("UMKEHR")!!.sortierung)
-        assertTrue(FinderVorlagen.vorlage("UMKEHR")!!.aufsteigend)
+        assertEquals(FinderVorlagen.Feld.RSI, FinderVorlagen.templateOf("UMKEHR")!!.sortierung)
+        assertTrue(FinderVorlagen.templateOf("UMKEHR")!!.aufsteigend)
     }
 
     // ---- Stock finder: loading the individual fetches later must not shift the points
 
-    private fun aktie(i: Int, mitDetails: Boolean) = Aktienfinder.Daten(
+    private fun stockOf(i: Int, mitDetails: Boolean) = Aktienfinder.Daten(
         symbol = "S$i", name = "S$i", branche = if (i % 2 == 0) "TECH" else "AUTO",
         kgv = 8.0 + i, kgvErwartet = 7.0 + i, kbv = 1.0 + i / 5.0, gewinn = 2.0, gewinnErwartet = 2.4, buchwert = 10.0, boersenwert = 1e9 * (i + 1),
         note = 2.0 + (i % 5) / 4.0, jahr = i * 3.0 - 20.0, linie200 = i - 10.0,
@@ -351,14 +351,14 @@ class Fassung073WertpapierFinderTest {
     )
 
     @Test(timeout = 10000)
-    fun nachladenVerschiebtDiePunkteNicht() {
+    fun reloadingDoesNotShiftPoints() {
         val n = 40
-        val vorher = (0 until n).map { aktie(it, false) }
+        val vorher = (0 until n).map { stockOf(it, false) }
         // Details for the first six (15 %): do not count yet
-        val nachher = (0 until n).map { aktie(it, it < 6) }
-        assertTrue(Aktienfinder.zaehlende(nachher).isEmpty())
-        val a = Aktienfinder.bewerten(vorher).associateBy { it.symbol }
-        val b = Aktienfinder.bewerten(nachher).associateBy { it.symbol }
+        val nachher = (0 until n).map { stockOf(it, it < 6) }
+        assertTrue(Aktienfinder.countedMetrics(nachher).isEmpty())
+        val a = Aktienfinder.assess(vorher).associateBy { it.symbol }
+        val b = Aktienfinder.assess(nachher).associateBy { it.symbol }
         for (i in 0 until 6) {
             val x = a.getValue("S$i"); val y = b.getValue("S$i")
             // same figures, same points
@@ -373,14 +373,14 @@ class Fassung073WertpapierFinderTest {
     }
 
     @Test(timeout = 10000)
-    fun einzelabrufZaehltAbHaelfteDerWerte() {
+    fun singleFetchCountsFromHalfOfStocks() {
         val n = 40
-        val ganz = (0 until n).map { aktie(it, it < 20) }
-        assertTrue(Aktienfinder.zaehlende(ganz).containsAll(Aktienfinder.NUR_EINZELABRUF - Aktienfinder.Kennzahl.SCHULDEN))
-        val knapp = (0 until n).map { aktie(it, it < 19) }
-        assertTrue(Aktienfinder.zaehlende(knapp).isEmpty())
+        val ganz = (0 until n).map { stockOf(it, it < 20) }
+        assertTrue(Aktienfinder.countedMetrics(ganz).containsAll(Aktienfinder.NUR_EINZELABRUF - Aktienfinder.Kennzahl.SCHULDEN))
+        val knapp = (0 until n).map { stockOf(it, it < 19) }
+        assertTrue(Aktienfinder.countedMetrics(knapp).isEmpty())
         // with coverage the metric counts and the security has it in the range
-        val e = Aktienfinder.bewerten(ganz).first { it.symbol == "S3" }
+        val e = Aktienfinder.assess(ganz).first { it.symbol == "S3" }
         assertNotNull(e.kennzahlen[Aktienfinder.Kennzahl.KUV])
     }
 }

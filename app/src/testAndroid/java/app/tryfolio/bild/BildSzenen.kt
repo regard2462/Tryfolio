@@ -23,16 +23,16 @@ import app.tryfolio.i18n.S
 import app.tryfolio.i18n.Verstaendnis081Texte
 import app.tryfolio.i18n.Widerspruch081Texte
 import app.tryfolio.market.Vermoegen
-import app.tryfolio.ui.AktionsZeile
+import app.tryfolio.ui.ActionRow
 import app.tryfolio.ui.FloatingPill
 import app.tryfolio.ui.Fmt
 import app.tryfolio.ui.Kennzahlen
-import app.tryfolio.ui.SparplanKnopf
+import app.tryfolio.ui.SavingsPlanButton
 import app.tryfolio.ui.SignalDaten
-import app.tryfolio.ui.SignaleAnzeige
-import app.tryfolio.ui.VermoegenZeile
-import app.tryfolio.ui.vmNettoText
-import app.tryfolio.ui.vmSpanneText
+import app.tryfolio.ui.SignalsDisplay
+import app.tryfolio.ui.AssetsRow
+import app.tryfolio.ui.vmNetText
+import app.tryfolio.ui.vmSpreadText
 import app.tryfolio.engine.VermoegenAnzeige
 import app.tryfolio.ui.bmText
 
@@ -46,7 +46,7 @@ internal object Szenen {
 
     // Stripes in strong colours behind the content: a transparent button would show them
     @Composable
-    fun MitStreifen(inhalt: @Composable () -> Unit) {
+    fun WithStrip(inhalt: @Composable () -> Unit) {
         Box {
             Canvas(Modifier.matchParentSize()) {
                 val h = 4.dp.toPx()
@@ -64,27 +64,27 @@ internal object Szenen {
 
     // Action bar of the security page (InstrumentScreen): same spacing and weight(1f) as there
     @Composable
-    fun Leiste(mitPosition: Boolean, aktiv: Boolean, kaufenAktiv: Boolean = aktiv) {
-        AktionsZeile(
+    fun TradeBarScene(mitPosition: Boolean, aktiv: Boolean, kaufenAktiv: Boolean = aktiv) {
+        ActionRow(
             listOf((if (mitPosition) S.sell else S.savingsPlan) to 0.dp, S.buy to 29.dp),
             Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
         ) { knopf ->
             if (mitPosition) {
                 FloatingPill(label = S.sell, filled = false, modifier = knopf) {}
             } else {
-                SparplanKnopf(enabled = aktiv, modifier = knopf) {}
+                SavingsPlanButton(enabled = aktiv, modifier = knopf) {}
             }
             FloatingPill(label = S.buy, plus = true, filled = true, enabled = kaufenAktiv, modifier = knopf) {}
         }
     }
 
     @Composable
-    fun LeisteAlle() {
+    fun AllTradeBarScenes() {
         Column {
-            Leiste(mitPosition = true, aktiv = true)
-            Leiste(mitPosition = false, aktiv = true)
-            Leiste(mitPosition = false, aktiv = false)
-            Leiste(mitPosition = true, aktiv = true, kaufenAktiv = false)
+            TradeBarScene(mitPosition = true, aktiv = true)
+            TradeBarScene(mitPosition = false, aktiv = true)
+            TradeBarScene(mitPosition = false, aktiv = false)
+            TradeBarScene(mitPosition = true, aktiv = true, kaufenAktiv = false)
         }
     }
 
@@ -92,7 +92,7 @@ internal object Szenen {
 
     // ---------------------------------------------------------------- Assessments in the overview
 
-    fun signaleZeilen(): List<SignalDaten> = listOf(
+    fun signalSceneRows(): List<SignalDaten> = listOf(
         SignalDaten(
             Quelle.MODELLE, Lage.POSITIV, Widerspruch081Texte.t("w.modelle"),
             Widerspruch081Texte.t("w.modelle.n", "7", "142,00 \$"), bmText("ein." + Bewertungsmodelle.Einordnung.UNTERBEWERTET.name), {},
@@ -103,40 +103,40 @@ internal object Szenen {
         ),
         SignalDaten(
             Quelle.LEVERMANN, Lage.NEGATIV, Verstaendnis081Texte.t("sb.lev"),
-            S.levKaufAbKurz(9), Verstaendnis081Texte.t("sb.lev.nein"), {},
+            S.levBuyFromShort(9), Verstaendnis081Texte.t("sb.lev.nein"), {},
         ),
         SignalDaten(
-            Quelle.INSIDER, Lage.POSITIV, S.sgInsider, S.sgInsiderWert(5, 1), S.itStufe(3).replaceFirstChar { it.uppercase() }, {},
+            Quelle.INSIDER, Lage.POSITIV, S.sgInsider, S.sgInsiderValue(5, 1), S.itLevel(3).replaceFirstChar { it.uppercase() }, {},
         ),
         SignalDaten(
-            Quelle.WAAGE, Lage.NEGATIV, Verstaendnis081Texte.t("sb.waage"), "", S.bbStufe(0), {},
+            Quelle.WAAGE, Lage.NEGATIV, Verstaendnis081Texte.t("sb.waage"), "", S.bbLevel(0), {},
         ),
     )
 
-    // SignaleAnzeige emits several elements one after another, in the app they are in the page's column
+    // SignalsDisplay emits several elements one after another, in the app they are in the page's column
     @Composable
     fun Signale(sonder: Widerspruch.Sonder? = null, hinweis: String? = null) {
-        Column { SignaleAnzeige(signaleZeilen(), sonder, hinweis) }
+        Column { SignalsDisplay(signalSceneRows(), sonder, hinweis) }
     }
 
     // Title (label) and rating (value) per row, in the language of the variant
-    fun signaleTitel(): List<String> = signaleZeilen().map { it.titel }
-    fun signalePillen(): List<String> = signaleZeilen().map { it.pille }
+    fun signalSceneTitles(): List<String> = signalSceneRows().map { it.titel }
+    fun signalScenePills(): List<String> = signalSceneRows().map { it.pille }
 
     // ---------------------------------------------------------------- Person page (politician) with asset disclosure
 
-    fun kacheln(): List<List<Pair<String, String>>> = listOf(
+    fun tilesOf(): List<List<Pair<String, String>>> = listOf(
         listOf(
             S.copyFilingsAll to Fmt.num(48.0, 0),
             S.calTrades to Fmt.num(212.0, 0),
-            S.copyBuysEst to Fmt.dollarKompakt(18_400_000.0),
-            S.copySalesEst to Fmt.dollarKompakt(9_700_000.0),
+            S.copyBuysEst to Fmt.compactDollar(18_400_000.0),
+            S.copySalesEst to Fmt.compactDollar(9_700_000.0),
         ),
         listOf(
-            S.mvMedian to S.mvTage(32),
+            S.mvMedian to S.mvDays(32),
             S.mvSpaet to Fmt.pct(38.0, 0),
             S.mvGeschaefte90 to "17",
-            S.mvVolumen90 to Fmt.dollarKompakt(2_300_000.0),
+            S.mvVolumen90 to Fmt.compactDollar(2_300_000.0),
         ),
     )
 
@@ -149,19 +149,19 @@ internal object Szenen {
     @Composable
     fun Politik() {
         Column {
-            kacheln().forEach { Kennzahlen(it) }
-            VermoegenZeile(vermoegen, S.vmHinweis)
+            tilesOf().forEach { Kennzahlen(it) }
+            AssetsRow(vermoegen, S.vmHinweis)
         }
     }
 
     // Labels and values of the tiles
-    fun kachelBeschriftungen(): List<String> = kacheln().flatten().map { it.first }
-    fun kachelWerte(): List<String> = kacheln().flatten().map { it.second }
+    fun tileSceneLabels(): List<String> = tilesOf().flatten().map { it.first }
+    fun tileSceneValues(): List<String> = tilesOf().flatten().map { it.second }
 
     // Rows of the asset disclosure (KeyValueRow): name on the left, range on the right
-    fun vermoegenBeschriftungen(): List<String> = listOf(S.vmWerte, S.vmSchulden, S.vmNetto)
-    fun vermoegenWerte(): List<String> {
-        val t = VermoegenAnzeige.teile(vermoegen)
-        return listOfNotNull(vmSpanneText(t.werte), t.schulden?.let { vmSpanneText(it) }, vmNettoText(t))
+    fun netWorthSceneLabels(): List<String> = listOf(S.vmWerte, S.vmSchulden, S.vmNetto)
+    fun netWorthSceneValues(): List<String> {
+        val t = VermoegenAnzeige.partsOf(vermoegen)
+        return listOfNotNull(vmSpreadText(t.werte), t.schulden?.let { vmSpreadText(it) }, vmNetText(t))
     }
 }

@@ -30,7 +30,7 @@ object Datenstand {
     )
 
     // Group of a curated file by its name.
-    fun gruppe(name: String): Gruppe = FEST[name] ?: when {
+    fun groupFor(name: String): Gruppe = FEST[name] ?: when {
         name.startsWith("indikatoren/") -> Gruppe.INDIKATOREN
         name.startsWith("welt/") -> Gruppe.WELT
         name.startsWith("firmen/") || name.startsWith("netz/") -> Gruppe.FIRMEN
@@ -47,9 +47,9 @@ object Datenstand {
     // One row per group with files or self-fetch. Stand: the latest of the group. selbst: date the app itself fetched from the source
     // (per group); it only counts if it is more recent than the one from the bundle (the more recent date applies).
     // zusatz: date of further data not contained in the bundle.
-    fun zeilen(dateien: List<Datei>, selbst: Map<Gruppe, String> = emptyMap(), zusatz: Map<Gruppe, String> = emptyMap()): List<Zeile> =
+    fun linesFor(dateien: List<Datei>, selbst: Map<Gruppe, String> = emptyMap(), zusatz: Map<Gruppe, String> = emptyMap()): List<Zeile> =
         Gruppe.values().mapNotNull { g ->
-            val ds = dateien.filter { gruppe(it.name) == g }
+            val ds = dateien.filter { groupFor(it.name) == g }
             val eigen = selbst[g].orEmpty()
             if (ds.isEmpty() && eigen.isEmpty() && zusatz[g].isNullOrEmpty()) return@mapNotNull null
             val juengst = maxOf(ds.maxOfOrNull { it.stand }.orEmpty(), zusatz[g].orEmpty())
@@ -73,6 +73,6 @@ object Datenstand {
 
     // Securities (followed or held) whose insider filings are fetched in the background: only those not yet
     // read today (stand per ticker, YYYY-MM-DD), each ticker once, at most hoechstens.
-    fun insiderWerte(kandidaten: List<String>, standJe: Map<String, String>, heute: String, hoechstens: Int = 8): List<String> =
+    fun insiderStocks(kandidaten: List<String>, standJe: Map<String, String>, heute: String, hoechstens: Int = 8): List<String> =
         kandidaten.map { it.trim().uppercase() }.filter { it.isNotEmpty() }.distinct().filter { standJe[it] != heute }.take(hoechstens)
 }

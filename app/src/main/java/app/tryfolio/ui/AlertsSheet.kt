@@ -50,27 +50,27 @@ fun AlertsSheet(state: AppState, symbol: String, name: String, onDismiss: () -> 
     val quote = quotes[symbol]
     val price = quote?.price ?: 0.0
     val mine = account.alerts.filter { it.symbol == symbol }
-    val vorhanden = remember(mine) { mine.map { Wertglocke.artVon(it) }.toSet() }
+    val vorhanden = remember(mine) { mine.map { Wertglocke.kindOf(it) }.toSet() }
     // The bell of the security page opens the new price alert right away; „Weitere Mitteilungen“ leads to the whole list
     var anlegen by remember { mutableStateOf(direktAlarm) }
     // Note below the price marks if a triggered mark is not re-armed (price already beyond the mark)
     var scharfHinweis by remember { mutableStateOf<String?>(null) }
     var input by remember { mutableStateOf("") }
     // The mark is typed in the display currency, stored and compared in euros
-    val target = Fmt.ausEingabe(parseAmount(input))
+    val target = Fmt.eurosFromInput(parseAmount(input))
     val gleichKurs = price > 0 && kotlin.math.abs(target - price) <= price * 1e-9
     val profil by produceState<MarketApi.Profile?>(null, symbol) { value = runCatching { state.profileFor(symbol) }.getOrNull() }
     val typ = remember(symbol) { Symbols.typeOf(symbol) }
-    val us = istUsAktie(symbol, quote?.nativeCurrency)
+    val us = isUsStock(symbol, quote?.nativeCurrency)
     val dividende = profil?.let { it.dividendRate > 0 || it.exDividendDate > 0 }
-    val moeglich = remember(typ, us, dividende) { Wertglocke.moeglich(typ, us, dividende) }
-    val gruppen = remember(moeglich, vorhanden) { Wertglocke.sichtbar(moeglich, vorhanden) }
-    val alleArten = remember(gruppen) { Wertglocke.fuerAlle(gruppen) }
+    val moeglich = remember(typ, us, dividende) { Wertglocke.isRulePossible(typ, us, dividende) }
+    val gruppen = remember(moeglich, vorhanden) { Wertglocke.isShown(moeglich, vorhanden) }
+    val alleArten = remember(gruppen) { Wertglocke.kindsForAll(gruppen) }
     // Closing prices of the completed days for the hit estimate („haette in 250 Tagen n mal ausgeloest“)
     val schluesse by produceState<List<Double>?>(null, symbol) {
         value = withContext(kotlinx.coroutines.Dispatchers.Default) {
-            val heute = app.tryfolio.engine.Trading.handelstag(System.currentTimeMillis())
-            runCatching { state.dailyCloses(symbol) }.getOrNull()?.filter { app.tryfolio.engine.Trading.handelstag(it.t) < heute }?.map { it.close }
+            val heute = app.tryfolio.engine.Trading.tradingDay(System.currentTimeMillis())
+            runCatching { state.dailyCloses(symbol) }.getOrNull()?.filter { app.tryfolio.engine.Trading.tradingDay(it.t) < heute }?.map { it.close }
         }
     }
 
@@ -86,7 +86,7 @@ fun AlertsSheet(state: AppState, symbol: String, name: String, onDismiss: () -> 
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(S.notifications, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    NamenText(name, style = MaterialTheme.typography.titleMedium)
+                    NameText(name, style = MaterialTheme.typography.titleMedium)
                 }
                 Spacer(Modifier.width(12.dp))
                 Text(Fmt.priceEuro(price), style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false)
@@ -94,18 +94,18 @@ fun AlertsSheet(state: AppState, symbol: String, name: String, onDismiss: () -> 
             Spacer(Modifier.height(12.dp))
 
             if (!anlegen) {
-                SchalterZeile(S.glockeAlle, Wertglocke.alleAn(gruppen, vorhanden)) { an -> state.wertArtenSetzen(symbol, name, alleArten, an) }
+                LabeledSwitchRow(S.glockeAlle, Wertglocke.areAllOn(gruppen, vorhanden)) { an -> state.setStockAlertKinds(symbol, name, alleArten, an) }
                 gruppen.forEach { g ->
-                    Zwischenkopf(S.glockeGruppe(g.gruppe.name))
+                    IntermediateHeading(S.bellGroup(g.gruppe.name))
                     g.arten.forEach { art ->
                         when (art) {
                             Wertglocke.MARKE -> {
                                 Text(S.glockePreismarken, style = MaterialTheme.typography.bodyLarge, maxLines = 1, softWrap = false, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-                                mine.filter { Wertglocke.artVon(it) == Wertglocke.MARKE }.forEach { a ->
+                                mine.filter { Wertglocke.kindOf(it) == Wertglocke.MARKE }.forEach { a ->
                                     Box(Modifier.padding(horizontal = 20.dp)) {
-                                        MarkenZeile(
+                                        PriceLevelRow(
                                             a, onDelete = { state.removeAlert(a.id) },
-                                            onScharf = { scharfHinweis = if (state.markeScharfStellen(a.id)) null else app.tryfolio.i18n.AlarmNachbesserung0812Texte.t(if (a.above) "marke.schon.ueber" else "marke.schon.unter") },
+                                            onScharf = { scharfHinweis = if (state.armLevel(a.id)) null else app.tryfolio.i18n.AlarmNachbesserung0812Texte.t(if (a.above) "marke.schon.ueber" else "marke.schon.unter") },
                                         )
                                     }
                                 }
@@ -115,9 +115,9 @@ fun AlertsSheet(state: AppState, symbol: String, name: String, onDismiss: () -> 
                                 }
                             }
                             Wertglocke.BEWEGUNG -> {
-                                val aktuell = mine.firstOrNull { Wertglocke.artVon(it) == Wertglocke.BEWEGUNG }
-                                SchalterZeile(S.glockeBewegung(aktuell?.let { Fmt.pct(it.tagesProzent, 1) }), aktuell != null) { an ->
-                                    state.wertArtenSetzen(symbol, name, listOf(Wertglocke.BEWEGUNG), an)
+                                val aktuell = mine.firstOrNull { Wertglocke.kindOf(it) == Wertglocke.BEWEGUNG }
+                                LabeledSwitchRow(S.bellMovement(aktuell?.let { Fmt.pct(it.tagesProzent, 1) }), aktuell != null) { an ->
+                                    state.setStockAlertKinds(symbol, name, listOf(Wertglocke.BEWEGUNG), an)
                                 }
                                 if (aktuell != null) {
                                     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -126,7 +126,7 @@ fun AlertsSheet(state: AppState, symbol: String, name: String, onDismiss: () -> 
                                             Box(
                                                 Modifier.weight(1f).clip(RoundedCornerShape(Radius.chip))
                                                     .background(if (gewaehlt) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.surfaceContainerHigh)
-                                                    .clickable { state.bewegungSetzen(symbol, name, pct) }.padding(vertical = 10.dp),
+                                                    .clickable { state.setMoveAlert(symbol, name, pct) }.padding(vertical = 10.dp),
                                                 contentAlignment = Alignment.Center,
                                             ) {
                                                 Text(
@@ -136,19 +136,19 @@ fun AlertsSheet(state: AppState, symbol: String, name: String, onDismiss: () -> 
                                             }
                                         }
                                     }
-                                    BewegungZusatz(state, symbol, aktuell, schluesse)
+                                    MoveAlertExtras(state, symbol, aktuell, schluesse)
                                 }
                             }
-                            Alarmarten.SIGMA -> SigmaGlocke(state, symbol, name, mine.firstOrNull { it.art == Alarmarten.SIGMA }, schluesse)
-                            else -> SchalterZeile(S.glockeArt(art), art in vorhanden) { an -> state.wertArtenSetzen(symbol, name, listOf(art), an) }
+                            Alarmarten.SIGMA -> SigmaBell(state, symbol, name, mine.firstOrNull { it.art == Alarmarten.SIGMA }, schluesse)
+                            else -> LabeledSwitchRow(S.bellKind(art), art in vorhanden) { an -> state.setStockAlertKinds(symbol, name, listOf(art), an) }
                         }
                     }
                 }
-                if (mine.isNotEmpty()) AlarmRuheBlock(state, symbol, mine)
-                if (typ == app.tryfolio.data.AssetType.STOCK && us) VolltextEingabe(state, symbol, name, vorhanden.count { app.tryfolio.market.Volltextwecker.istArt(it) })
+                if (mine.isNotEmpty()) AlertQuietBlock(state, symbol, mine)
+                if (typ == app.tryfolio.data.AssetType.STOCK && us) FullTextInput(state, symbol, name, vorhanden.count { app.tryfolio.market.Volltextwecker.isKindAlert(it) })
             } else {
                 Column(Modifier.padding(horizontal = 20.dp)) {
-                    BetragText(Fmt.eingabeText(displayAmount(input)), style = MaterialTheme.typography.displayLarge, modifier = Modifier.fillMaxWidth())
+                    AmountText(Fmt.inputCurrencyText(displayAmount(input)), style = MaterialTheme.typography.displayLarge, modifier = Modifier.fillMaxWidth())
                     Text(
                         when {
                             target <= 0 -> S.enterTargetPrice
@@ -167,7 +167,7 @@ fun AlertsSheet(state: AppState, symbol: String, name: String, onDismiss: () -> 
                         listOf(-10, -5, 5, 10).forEach { pct ->
                             Box(
                                 Modifier.weight(1f).clip(RoundedCornerShape(Radius.chip)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                                    .clickable { val ziel = Fmt.zurEingabe(price * (1 + pct / 100.0))
+                                    .clickable { val ziel = Fmt.eurosToInput(price * (1 + pct / 100.0))
                                         // More decimals for small prices, otherwise +5 % becomes a completely different mark
                                         input = toInput(ziel, if (ziel >= 10) 2 else if (ziel >= 0.01) 4 else 8) }.padding(vertical = 10.dp),
                                 contentAlignment = Alignment.Center,
@@ -193,13 +193,13 @@ fun AlertsSheet(state: AppState, symbol: String, name: String, onDismiss: () -> 
 
 // A set price mark with delete. A triggered mark is shown with date and can be re-armed.
 @Composable
-private fun MarkenZeile(a: PriceAlert, onDelete: () -> Unit, onScharf: () -> Unit) {
+private fun PriceLevelRow(a: PriceAlert, onDelete: () -> Unit, onScharf: () -> Unit) {
     val ausgeloest = a.ausgeloestAm > 0L
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(Fmt.priceEuro(a.target), style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false)
-            if (ausgeloest) PunktText(app.tryfolio.i18n.AlarmNachbesserung0812Texte.t("marke.ausgeloest", Fmt.date(a.ausgeloestAm)) + "  " + (if (a.above) S.whenRises else S.whenFalls))
-            else PunktText((if (a.above) S.whenRises else S.whenFalls) + (if (a.referencePrice > 0) "  " + S.setAt(Fmt.priceEuro(a.referencePrice)) else ""))
+            if (ausgeloest) DotSeparatedText(app.tryfolio.i18n.AlarmNachbesserung0812Texte.t("marke.ausgeloest", Fmt.date(a.ausgeloestAm)) + "  " + (if (a.above) S.whenRises else S.whenFalls))
+            else DotSeparatedText((if (a.above) S.whenRises else S.whenFalls) + (if (a.referencePrice > 0) "  " + S.setAt(Fmt.priceEuro(a.referencePrice)) else ""))
         }
         Spacer(Modifier.width(12.dp))
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {

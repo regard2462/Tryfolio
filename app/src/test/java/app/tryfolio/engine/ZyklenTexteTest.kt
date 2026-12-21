@@ -12,12 +12,12 @@ class ZyklenTexteTest {
     private fun en(k: String) = ZyklenTexte.text(false, k)
 
     @Test
-    fun beideSprachenHabenDieselbenSchluessel() {
-        assertEquals(ZyklenTexte.schluessel(true), ZyklenTexte.schluessel(false))
+    fun bothLanguagesHaveSameKeys() {
+        assertEquals(ZyklenTexte.keyOf(true), ZyklenTexte.keyOf(false))
     }
 
     @Test
-    fun jederZyklusHatNamenRegelUndPhasen() {
+    fun everyCycleHasNameRuleAndPhases() {
         for (d in ZyklenKatalog.ALLE) {
             for (k in listOf("z.${d.id}.name", "z.${d.id}.kurz", "z.${d.id}.regel")) {
                 assertTrue(k, de(k).isNotBlank() && en(k).isNotBlank())
@@ -45,7 +45,7 @@ class ZyklenTexteTest {
     }
 
     @Test
-    fun platzhalterWerdenErsetzt() {
+    fun placeholdersAreReplaced() {
         assertEquals("länger als 8 von 12 bisherigen", ZyklenTexte.text(true, "e.teil", "8", "12"))
         assertEquals("longer than 8 of 12 past ones", ZyklenTexte.text(false, "e.teil", "8", "12"))
         assertEquals("Zyklus: Halbleiter, Abschwung seit 7 Monaten (Schnitt 11)", ZyklenTexte.text(true, "ly.zeile", "Halbleiter", "Abschwung", "7 Monaten", "11"))

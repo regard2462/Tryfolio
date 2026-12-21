@@ -16,41 +16,41 @@ import app.tryfolio.i18n.Versionen0912Texte as VT
 // [0912, item 31] Additional lines from the local store of version states. Today's state is recorded on display,
 // the review reads only states from earlier days. Without a suitable state (not used long enough, value equal) nothing appears.
 
-internal fun versionsHeute(): Long = Versionsstaende.tagVon(System.currentTimeMillis())
+internal fun versionToday(): Long = Versionsstaende.dayFrom(System.currentTimeMillis())
 
 // Records today's value (once per value and day) and returns the line "vor n Tagen <Wert>" or null
 @Composable
-internal fun versionsRueck(state: AppState, schluessel: String, jetzt: Double?, gezeigt: (Double) -> String): Versionsstaende.Rueck? =
-    versionsRueck(state.market.versionen, schluessel, jetzt, gezeigt)
+internal fun versionLookback(state: AppState, schluessel: String, jetzt: Double?, gezeigt: (Double) -> String): Versionsstaende.Rueck? =
+    versionLookback(state.market.versionen, schluessel, jetzt, gezeigt)
 
 @Composable
-internal fun versionsRueck(speicher: VersionsSpeicher, schluessel: String, jetzt: Double?, gezeigt: (Double) -> String): Versionsstaende.Rueck? {
-    val heute = versionsHeute()
-    val rueck = remember(schluessel, jetzt, heute) { jetzt?.let { j -> Versionsstaende.rueckZeile(speicher.staende(schluessel), heute, j, gezeigt) } }
-    LaunchedEffect(schluessel, jetzt, heute) { if (jetzt != null) speicher.aufnehmen(schluessel, heute, jetzt) }
+internal fun versionLookback(speicher: VersionsSpeicher, schluessel: String, jetzt: Double?, gezeigt: (Double) -> String): Versionsstaende.Rueck? {
+    val heute = versionToday()
+    val rueck = remember(schluessel, jetzt, heute) { jetzt?.let { j -> Versionsstaende.lookbackLine(speicher.cumulativeLevels(schluessel), heute, j, gezeigt) } }
+    LaunchedEffect(schluessel, jetzt, heute) { if (jetzt != null) speicher.capture(schluessel, heute, jetzt) }
     return rueck
 }
 
 // Records the value and returns the revision "von a auf b" if the value for the same period has changed
 @Composable
-internal fun versionsRevision(state: AppState, schluessel: String, jetzt: Double?, gezeigt: (Double) -> String): Versionsstaende.Revision? =
-    versionsRevision(state.market.versionen, schluessel, jetzt, gezeigt)
+internal fun versionRevision(state: AppState, schluessel: String, jetzt: Double?, gezeigt: (Double) -> String): Versionsstaende.Revision? =
+    versionRevision(state.market.versionen, schluessel, jetzt, gezeigt)
 
 @Composable
-internal fun versionsRevision(speicher: VersionsSpeicher, schluessel: String, jetzt: Double?, gezeigt: (Double) -> String): Versionsstaende.Revision? {
-    val heute = versionsHeute()
-    LaunchedEffect(schluessel, jetzt, heute) { if (jetzt != null) speicher.aufnehmen(schluessel, heute, jetzt) }
+internal fun versionRevision(speicher: VersionsSpeicher, schluessel: String, jetzt: Double?, gezeigt: (Double) -> String): Versionsstaende.Revision? {
+    val heute = versionToday()
+    LaunchedEffect(schluessel, jetzt, heute) { if (jetzt != null) speicher.capture(schluessel, heute, jetzt) }
     return remember(schluessel, jetzt, heute) {
         if (jetzt == null) null else {
             // Today's value already counts, even if it has not been recorded yet
-            val l = Versionsstaende.aufnehmen(speicher.staende(schluessel), heute, jetzt)
-            Versionsstaende.revision(l, heute, gezeigt)
+            val l = Versionsstaende.capture(speicher.cumulativeLevels(schluessel), heute, jetzt)
+            Versionsstaende.revisionPercent(l, heute, gezeigt)
         }
     }
 }
 
 // A gray line below an existing row (price target, macro value)
 @Composable
-internal fun VersionsText(text: String, modifier: Modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
+internal fun VersionNoteText(text: String, modifier: Modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier)
 }

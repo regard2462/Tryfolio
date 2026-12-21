@@ -11,21 +11,21 @@ import org.junit.Test
 // Diversification in the ETF look-through [0.78]: metrics, thresholds, countries, country risk, currencies; invented values, offline.
 class Fassung078EtfTest {
 
-    private fun pos(vararg a: Pair<String, Double>) = a.map { Durchschau.Position(it.first, it.first, it.second) }
+    private fun positionOrValue(vararg a: Pair<String, Double>) = a.map { Durchschau.Position(it.first, it.first, it.second) }
 
     @Test
-    fun schwellenDerEinordnung() {
-        assertEquals(EtfStreuung.Stufe.BREIT, EtfStreuung.stufe(0.299))
-        assertEquals(EtfStreuung.Stufe.KONZENTRIERT, EtfStreuung.stufe(0.30))
-        assertEquals(EtfStreuung.Stufe.KONZENTRIERT, EtfStreuung.stufe(0.499))
-        assertEquals(EtfStreuung.Stufe.STARK, EtfStreuung.stufe(0.50))
+    fun thresholdsOfTheClassification() {
+        assertEquals(EtfStreuung.Stufe.BREIT, EtfStreuung.levelOf(0.299))
+        assertEquals(EtfStreuung.Stufe.KONZENTRIERT, EtfStreuung.levelOf(0.30))
+        assertEquals(EtfStreuung.Stufe.KONZENTRIERT, EtfStreuung.levelOf(0.499))
+        assertEquals(EtfStreuung.Stufe.STARK, EtfStreuung.levelOf(0.50))
     }
 
     @Test
-    fun kennzahlenMitRest() {
+    fun metricsWithRemainder() {
         // Ten positions with 43 % combined: the remainder is known, the number and effective number of positions are not
-        val p = pos("A" to 0.08, "B" to 0.07, "C" to 0.06, "D" to 0.05, "E" to 0.04, "F" to 0.04, "G" to 0.03, "H" to 0.03, "I" to 0.02, "J" to 0.01)
-        val k = EtfStreuung.kennzahlen(p.shuffled(java.util.Random(1)))!!
+        val p = positionOrValue("A" to 0.08, "B" to 0.07, "C" to 0.06, "D" to 0.05, "E" to 0.04, "F" to 0.04, "G" to 0.03, "H" to 0.03, "I" to 0.02, "J" to 0.01)
+        val k = EtfStreuung.metricsFor(p.shuffled(java.util.Random(1)))!!
         assertEquals(10, k.genannt)
         assertEquals(0.43, k.top, 1e-9)
         assertEquals(0.57, k.rest, 1e-9)
@@ -33,7 +33,7 @@ class Fassung078EtfTest {
         assertNull(k.anzahl)
         assertNull(k.wirksam)
         assertEquals(EtfStreuung.Stufe.KONZENTRIERT, k.stufe)
-        val leiste = EtfStreuung.leiste(k, p)
+        val leiste = EtfStreuung.concentrationBar(k, p)
         assertEquals(11, leiste.size)
         assertEquals(1.0, leiste.sum(), 1e-9)
         assertEquals(0.08, leiste.first(), 1e-9)
@@ -41,105 +41,105 @@ class Fassung078EtfTest {
     }
 
     @Test
-    fun kennzahlenVollstaendig() {
+    fun metricsComplete() {
         // Four equally large positions make up the whole fund: effective number 4, no remainder
-        val k = EtfStreuung.kennzahlen(pos("A" to 0.25, "B" to 0.25, "C" to 0.25, "D" to 0.25))!!
+        val k = EtfStreuung.metricsFor(positionOrValue("A" to 0.25, "B" to 0.25, "C" to 0.25, "D" to 0.25))!!
         assertEquals(4, k.anzahl)
         assertEquals(4.0, k.wirksam!!, 1e-9)
         assertEquals(0.0, k.rest, 1e-9)
         assertEquals(EtfStreuung.Stufe.STARK, k.stufe)
-        assertEquals(4, EtfStreuung.leiste(k, pos("A" to 0.25, "B" to 0.25, "C" to 0.25, "D" to 0.25)).size)
+        assertEquals(4, EtfStreuung.concentrationBar(k, positionOrValue("A" to 0.25, "B" to 0.25, "C" to 0.25, "D" to 0.25)).size)
         // Unequal weights: 1 / (0.7² + 0.3²)
-        assertEquals(1.0 / 0.58, EtfStreuung.wirksameZahl(listOf(0.7, 0.3))!!, 1e-9)
-        assertNull(EtfStreuung.wirksameZahl(emptyList()))
+        assertEquals(1.0 / 0.58, EtfStreuung.effectiveNumber(listOf(0.7, 0.3))!!, 1e-9)
+        assertNull(EtfStreuung.effectiveNumber(emptyList()))
     }
 
     @Test
-    fun kennzahlenOhneGrundlage() {
-        assertNull(EtfStreuung.kennzahlen(emptyList()))
-        assertNull(EtfStreuung.kennzahlen(pos("A" to 0.0)))
+    fun metricsWithoutBasis() {
+        assertNull(EtfStreuung.metricsFor(emptyList()))
+        assertNull(EtfStreuung.metricsFor(positionOrValue("A" to 0.0)))
         // Sum above 100 % (leveraged or faulty): no statement
-        assertNull(EtfStreuung.kennzahlen(pos("A" to 0.8, "B" to 0.7)))
+        assertNull(EtfStreuung.metricsFor(positionOrValue("A" to 0.8, "B" to 0.7)))
     }
 
     @Test
-    fun listenlaenge() {
-        assertEquals(6, EtfStreuung.zuerst(6))
-        assertEquals(5, EtfStreuung.zuerst(7))
-        assertEquals(5, EtfStreuung.zuerst(10))
-        assertEquals(3, EtfStreuung.zuerst(3))
+    fun etfListLength() {
+        assertEquals(6, EtfStreuung.initialCount(6))
+        assertEquals(5, EtfStreuung.initialCount(7))
+        assertEquals(5, EtfStreuung.initialCount(10))
+        assertEquals(3, EtfStreuung.initialCount(3))
     }
 
     @Test
-    fun laenderAusIndex() {
-        val l = EtfStreuung.laenderAusIndex(mapOf("JP" to 6.0, "US" to 72.0, "GB" to 2.0, "XX" to 0.0))!!
+    fun countriesFromIndex() {
+        val l = EtfStreuung.countriesFromIndex(mapOf("JP" to 6.0, "US" to 72.0, "GB" to 2.0, "XX" to 0.0))!!
         assertTrue(l.ausIndex)
         assertEquals(listOf("US", "JP", "GB"), l.liste.map { it.a2 })
         assertEquals(0.9, l.liste.first().anteil, 1e-9)
         assertEquals(1.0, l.liste.sumOf { it.anteil }, 1e-9)
-        assertNull(EtfStreuung.laenderAusIndex(null))
-        assertNull(EtfStreuung.laenderAusIndex(emptyMap()))
+        assertNull(EtfStreuung.countriesFromIndex(null))
+        assertNull(EtfStreuung.countriesFromIndex(emptyMap()))
     }
 
     @Test
-    fun laenderAusPositionen() {
-        assertEquals("US", EtfStreuung.sitz("AAPL", "US"))
+    fun countriesFromPositions() {
+        assertEquals("US", EtfStreuung.domicile("AAPL", "US"))
         // Without a catalogue only with an exchange suffix; foreign companies on US exchanges stay without a country
-        assertEquals("NL", EtfStreuung.sitz("ASML.AS", null))
-        assertNull(EtfStreuung.sitz("TSM", null))
-        assertNull(EtfStreuung.sitz("TSM", ""))
+        assertEquals("NL", EtfStreuung.domicile("ASML.AS", null))
+        assertNull(EtfStreuung.domicile("TSM", null))
+        assertNull(EtfStreuung.domicile("TSM", ""))
         val katalog = mapOf("AAPL" to "US", "MSFT" to "US")
-        val l = EtfStreuung.laenderAusPositionen(pos("AAPL" to 0.05, "MSFT" to 0.04, "ASML.AS" to 0.03, "TSM" to 0.02)) { s -> EtfStreuung.sitz(s, katalog[s]) }!!
+        val l = EtfStreuung.countriesFromPositions(positionOrValue("AAPL" to 0.05, "MSFT" to 0.04, "ASML.AS" to 0.03, "TSM" to 0.02)) { s -> EtfStreuung.domicile(s, katalog[s]) }!!
         assertFalse(l.ausIndex)
         assertEquals(listOf("US", "NL"), l.liste.map { it.a2 })
         assertEquals(0.09, l.liste.first().anteil, 1e-9)
         assertEquals(0.12, l.abgedeckt, 1e-9)
-        assertNull(EtfStreuung.laenderAusPositionen(pos("TSM" to 0.02)) { s -> EtfStreuung.sitz(s, null) })
+        assertNull(EtfStreuung.countriesFromPositions(positionOrValue("TSM" to 0.02)) { s -> EtfStreuung.domicile(s, null) })
     }
 
     @Test
-    fun landrisiko() {
-        val l = EtfStreuung.laenderAusIndex(mapOf("CN" to 30.0, "IN" to 20.0, "TW" to 20.0, "KR" to 30.0))!!
+    fun countryRiskScore() {
+        val l = EtfStreuung.countriesFromIndex(mapOf("CN" to 30.0, "IN" to 20.0, "TW" to 20.0, "KR" to 30.0))!!
         val punkte = mapOf("CN" to 35.0, "IN" to 49.9, "KR" to 75.0)
-        val r = EtfStreuung.risiko(l, punkte::get)!!
+        val r = EtfStreuung.riskOf(l, punkte::get)!!
         // High is below 50 points (as Kernaussagen.stufe); Taiwan without points does not count as rated
-        assertEquals(Kernaussagen.Stufe.HOCH, Kernaussagen.stufe(EtfStreuung.RISIKO_UNTER - 0.1))
-        assertEquals(Kernaussagen.Stufe.MITTEL, Kernaussagen.stufe(EtfStreuung.RISIKO_UNTER))
+        assertEquals(Kernaussagen.Stufe.HOCH, Kernaussagen.levelOf(EtfStreuung.RISIKO_UNTER - 0.1))
+        assertEquals(Kernaussagen.Stufe.MITTEL, Kernaussagen.levelOf(EtfStreuung.RISIKO_UNTER))
         assertEquals(listOf("CN", "IN"), r.laender.map { it.a2 })
         assertEquals(0.5, r.anteil, 1e-9)
         assertEquals(0.8, r.bewertet, 1e-9)
         // No country above the threshold: share zero, but a statement
-        val ruhig = EtfStreuung.risiko(l) { 80.0 }!!
+        val ruhig = EtfStreuung.riskOf(l) { 80.0 }!!
         assertEquals(0.0, ruhig.anteil, 1e-9)
         assertTrue(ruhig.laender.isEmpty())
         // Without points no statement
-        assertNull(EtfStreuung.risiko(l) { null })
+        assertNull(EtfStreuung.riskOf(l) { null })
     }
 
     @Test
-    fun waehrungenAusLaendern() {
-        val l = EtfStreuung.laenderAusIndex(mapOf("US" to 60.0, "DE" to 15.0, "FR" to 10.0, "JP" to 10.0, "XX" to 5.0))!!
-        val w = EtfStreuung.waehrungen(l, DepotStreuung::waehrungVon)
+    fun currenciesFromCountries() {
+        val l = EtfStreuung.countriesFromIndex(mapOf("US" to 60.0, "DE" to 15.0, "FR" to 10.0, "JP" to 10.0, "XX" to 5.0))!!
+        val w = EtfStreuung.currencyShares(l, DepotStreuung::currencyOfCountry)
         assertEquals(listOf("USD", "EUR", "JPY"), w.map { it.first })
         assertEquals(0.25, w[1].second, 1e-9)
     }
 
     @Test
-    fun indexDateiTraegtDieRechnung() {
+    fun indexFileSupportsTheCalculation() {
         // The bundled country distribution gives countries, currencies and a sum of 1 for a world index
         val kandidaten = listOf("src/main/assets/", "app/src/main/assets/", "../app/src/main/assets/").map { java.io.File(it + "globus/etf-laender.json") }
-        val daten = EtfLaender.lesen(kandidaten.first { it.exists() }.readText())
-        val l = EtfStreuung.laenderAusIndex(daten.verteilung("MSCIWORLD"))
+        val daten = EtfLaender.readFrom(kandidaten.first { it.exists() }.readText())
+        val l = EtfStreuung.countriesFromIndex(daten.distributionOf("MSCIWORLD"))
         assertNotNull(l)
         assertEquals("US", l!!.liste.first().a2)
         assertEquals(1.0, l.liste.sumOf { it.anteil }, 1e-9)
-        assertEquals("USD", EtfStreuung.waehrungen(l, DepotStreuung::waehrungVon).first().first)
+        assertEquals("USD", EtfStreuung.currencyShares(l, DepotStreuung::currencyOfCountry).first().first)
     }
 
     @Test
-    fun texteInBeidenSprachen() {
-        assertEquals(EtfTexte.schluessel(true), EtfTexte.schluessel(false))
-        for (deutsch in listOf(true, false)) for (key in EtfTexte.schluessel(deutsch)) {
+    fun textsInBothLanguages() {
+        assertEquals(EtfTexte.keyOf(true), EtfTexte.keyOf(false))
+        for (deutsch in listOf(true, false)) for (key in EtfTexte.keyOf(deutsch)) {
             val t = EtfTexte.text(deutsch, key, listOf("1", "2"))
             assertTrue(key, t.isNotBlank())
             assertFalse(key, t.contains("{"))

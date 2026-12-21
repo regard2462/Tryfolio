@@ -29,57 +29,57 @@ object ImportEtf {
     private val SCHLUSSEL_STAND = setOf("fundholdingsasof", "holdingsasof", "asof", "fondsbestaendeper", "bestaendeper", "stichtag", "datum", "date")
     private val KEIN_WERTPAPIER = listOf("cash", "future", "termin", "geldmarkt", "money market", "devisen", "fx forward", "derivat")
 
-    fun vorschau(daten: ByteArray, zuordnung: ImportKern.Zuordnung? = null): Vorschau? = vorschau(ImportKern.tabelle(daten), zuordnung)
+    fun previewOf(daten: ByteArray, zuordnung: ImportKern.Zuordnung? = null): Vorschau? = previewOf(ImportKern.tableOf(daten), zuordnung)
 
-    fun vorschau(t: ImportKern.Tabelle, zuordnung: ImportKern.Zuordnung? = null): Vorschau? {
-        val z = zuordnung ?: ImportKern.zuordnen(t, ImportKern.schema(FORMAT)) ?: return null
+    fun previewOf(t: ImportKern.Tabelle, zuordnung: ImportKern.Zuordnung? = null): Vorschau? {
+        val z = zuordnung ?: ImportKern.assignSymbols(t, ImportKern.importSchema(FORMAT)) ?: return null
         var stand = ""
         var name = ""
-        for ((i, r) in ImportKern.vorspann(t, z).withIndex()) {
+        for ((i, r) in ImportKern.preambleRows(t, z).withIndex()) {
             if (i == 0 && r.size <= 2 && r.firstOrNull().orEmpty().length > 6 && ImportKern.norm(r[0]) !in SCHLUSSEL_STAND) name = r[0]
-            if (r.size >= 2 && ImportKern.norm(r[0]) in SCHLUSSEL_STAND) ImportKern.tag(r[1], true)?.let { stand = ImportKern.tagText(it) }
+            if (r.size >= 2 && ImportKern.norm(r[0]) in SCHLUSSEL_STAND) ImportKern.dayOf(r[1], true)?.let { stand = ImportKern.dayText(it) }
         }
         return Vorschau(z, t, name, stand, z.voreinstellung?.name.orEmpty())
     }
 
     // Read holdings. etf is the symbol under which the list applies. Lines with an unreadable weight are reported as errors.
-    fun lesen(v: Vorschau, etf: String, anzeigename: String): ImportKern.Ergebnis<Bestand> {
+    fun readFrom(v: Vorschau, etf: String, anzeigename: String): ImportKern.Ergebnis<Bestand> {
         val z = v.zuordnung
-        val dk = ImportKern.dezimalKomma(v.tabelle, z, listOf("gewicht"))
+        val dk = ImportKern.usesDecimalComma(v.tabelle, z, listOf("gewicht"))
         val fehler = ArrayList<ImportKern.Fehler>()
         val roh = ArrayList<Position>()
         var uebersprungen = 0
         val mindest = maxOf(2, z.kopfNamen.count { it.isNotBlank() } / 2)
-        val zeilen = ImportKern.datenzeilen(v.tabelle, z)
+        val zeilen = ImportKern.dataRows(v.tabelle, z)
         for (r in zeilen) {
             // Footer lines (notes below the list) have hardly any fields and do not count as errors
             if (r.felder.count { it.isNotBlank() } < mindest) { uebersprungen++; continue }
-            val klasse = z.wert(r, "anlageklasse").lowercase()
+            val klasse = z.valueFor(r, "anlageklasse").lowercase()
             if (klasse.isNotEmpty() && KEIN_WERTPAPIER.any { it in klasse }) { uebersprungen++; continue }
-            val name = z.wert(r, "name")
+            val name = z.valueFor(r, "name")
             if (name.isEmpty()) { fehler += ImportKern.Fehler(r.nr, "name"); continue }
-            val g = ImportKern.zahl(z.wert(r, "gewicht"), dk)
-            if (g == null) { fehler += ImportKern.Fehler(r.nr, "gewicht", z.wert(r, "gewicht")); continue }
+            val g = ImportKern.numberFrom(z.valueFor(r, "gewicht"), dk)
+            if (g == null) { fehler += ImportKern.Fehler(r.nr, "gewicht", z.valueFor(r, "gewicht")); continue }
             if (g <= 0.0) { uebersprungen++; continue }
-            val isin = ImportKern.kennung(z.wert(r, "isin"), 12).let { if (ImportKern.isinGueltig(it)) it else "" }
-            if (z.hat("isin") && z.wert(r, "isin").isNotEmpty() && isin.isEmpty()) { fehler += ImportKern.Fehler(r.nr, "isin", z.wert(r, "isin")); continue }
-            val ticker = ImportKern.kennung(z.wert(r, "ticker")).takeIf { it != "-" }.orEmpty()
-            roh += Position(ticker, name, isin, g, z.wert(r, "sektor"), z.wert(r, "land"))
+            val isin = ImportKern.identifierOf(z.valueFor(r, "isin"), 12).let { if (ImportKern.isValidIsin(it)) it else "" }
+            if (z.hasEntry("isin") && z.valueFor(r, "isin").isNotEmpty() && isin.isEmpty()) { fehler += ImportKern.Fehler(r.nr, "isin", z.valueFor(r, "isin")); continue }
+            val ticker = ImportKern.identifierOf(z.valueFor(r, "ticker")).takeIf { it != "-" }.orEmpty()
+            roh += Position(ticker, name, isin, g, z.valueFor(r, "sektor"), z.valueFor(r, "land"))
         }
         // Shares as fractions (sum around 1): convert to percent
         val summe = roh.sumOf { it.gewicht }
         val faktor = if (summe in 0.5..1.5 || (v.anbieter == "Xtrackers" && roh.isNotEmpty() && roh.maxOf { it.gewicht } <= 1.0)) 100.0 else 1.0
         val pos = roh.map { if (faktor == 1.0) it else Position(it.ticker, it.name, it.isin, it.gewicht * faktor, it.sektor, it.land) }
-        val bestand = Bestand(ImportKern.kennung(etf), anzeigename.ifBlank { v.fondsname }.ifBlank { etf }, v.anbieter, v.stand, pos, uebersprungen)
+        val bestand = Bestand(ImportKern.identifierOf(etf), anzeigename.ifBlank { v.fondsname }.ifBlank { etf }, v.anbieter, v.stand, pos, uebersprungen)
         return ImportKern.Ergebnis(bestand, fehler, zeilen.size)
     }
 
     // Symbol from the file name: IVV_holdings.csv becomes IVV, EUNL-holdings-20261120.csv becomes EUNL
-    fun kuerzelAusName(datei: String): String = ImportKern.kuerzelAusName(datei)
+    fun tickerFromFileName(datei: String): String = ImportKern.tickerFromFileName(datei)
 
     // ------------------------------------------------------------ Storage form
 
-    fun kodieren(b: Bestand): String = buildJsonObject {
+    fun encodeText(b: Bestand): String = buildJsonObject {
         put("etf", b.etf); put("name", b.name); put("anbieter", b.anbieter); put("stand", b.stand); put("uebersprungen", b.uebersprungen)
         put("pos", buildJsonArray {
             for (p in b.positionen) add(buildJsonArray {
@@ -89,7 +89,7 @@ object ImportEtf {
         })
     }.toString()
 
-    fun dekodieren(text: String): Bestand? = runCatching {
+    fun decodeText(text: String): Bestand? = runCatching {
         val o = ImportKern.json.parseToJsonElement(text).jsonObject
         val pos = o["pos"]!!.jsonArray.map { e ->
             val a = e.jsonArray
@@ -99,38 +99,38 @@ object ImportEtf {
     }.getOrNull()
 
     // Session for the UI: parameters etf (symbol) and name
-    fun sitzung(dateiname: String, daten: ByteArray): ImportFormate.Sitzung? {
-        val t = ImportKern.tabelle(daten)
-        val schema = ImportKern.schema(FORMAT)
-        val v0 = vorschau(t) ?: return null
+    fun sessionOf(dateiname: String, daten: ByteArray): ImportFormate.Sitzung? {
+        val t = ImportKern.tableOf(daten)
+        val schema = ImportKern.importSchema(FORMAT)
+        val v0 = previewOf(t) ?: return null
         return object : ImportFormate.Sitzung {
             override val format = ImportFormate.ETF
             var v = v0
-            var etf = kuerzelAusName(dateiname)
+            var etf = tickerFromFileName(dateiname)
             var name = v0.fondsname
-            override fun spalte(feld: String, spalte: Int?) { v = vorschau(t, v.zuordnung.mit(feld, spalte)) ?: v }
-            override fun parameter(id: String, wert: String) { if (id == "etf") etf = ImportKern.kennung(wert, 16) else name = wert.take(80) }
-            private fun lesen() = lesen(v, etf, name)
-            override fun modell(): ImportFormate.Modell {
-                val e = lesen()
+            override fun columnOf(feld: String, spalte: Int?) { v = previewOf(t, v.zuordnung.mit(feld, spalte)) ?: v }
+            override fun parameter(id: String, wert: String) { if (id == "etf") etf = ImportKern.identifierOf(wert, 16) else name = wert.take(80) }
+            private fun readFrom() = readFrom(v, etf, name)
+            override fun modelOf(): ImportFormate.Modell {
+                val e = readFrom()
                 val b = e.daten
                 val summe = ArrayList<String>()
                 summe += ImportTexte.t("etf.positionen", b.positionen.size.toString())
-                if (b.positionen.isNotEmpty()) summe += ImportTexte.t("etf.gewicht", ImportTexte.zahl(b.positionen.sumOf { it.gewicht }, 1))
+                if (b.positionen.isNotEmpty()) summe += ImportTexte.t("etf.gewicht", ImportTexte.numberFrom(b.positionen.sumOf { it.gewicht }, 1))
                 if (b.stand.isNotEmpty()) summe += ImportTexte.t("etf.stand", b.stand)
                 if (b.uebersprungen > 0) summe += ImportTexte.t("etf.uebersprungen", b.uebersprungen.toString())
-                val felder = listOf("ticker", "name", "isin", "gewicht", "sektor").filter { v.zuordnung.hat(it) }
-                return ImportFormate.modellMitTabelle(
+                val felder = listOf("ticker", "name", "isin", "gewicht", "sektor").filter { v.zuordnung.hasEntry(it) }
+                return ImportFormate.modelWithTable(
                     FORMAT, v.zuordnung, t, schema,
                     listOf(ImportFormate.Param("etf", etf, true), ImportFormate.Param("name", name, false)),
                     summe, e.fehler, b.positionen.isNotEmpty() && etf.isNotBlank(), felder,
                 )
             }
-            override fun speichern(): Int {
-                val b = lesen().daten
+            override fun persist(): Int {
+                val b = readFrom().daten
                 if (b.positionen.isEmpty() || b.etf.isBlank()) return 0
-                val ok = app.tryfolio.market.EigeneImporte.speichern(
-                    app.tryfolio.market.EigeneImporte.Art.ETF, b.etf, b.name, b.etf, b.positionen.size, b.stand, kodieren(b),
+                val ok = app.tryfolio.market.EigeneImporte.persist(
+                    app.tryfolio.market.EigeneImporte.Art.ETF, b.etf, b.name, b.etf, b.positionen.size, b.stand, encodeText(b),
                 )
                 return if (ok) b.positionen.size else 0
             }

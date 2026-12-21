@@ -61,7 +61,7 @@ object OrgGrafik {
     // luft small distance around labels
     class Mass(val seite: Float, val bus: Float, val stub: Float, val lane: Float, val kanal: Float, val anschluss: Float, val luft: Float) {
         companion object {
-            fun fuer(dichte: Float) = Mass(28f * dichte, 14f * dichte, 26f * dichte, 14f * dichte, 16f * dichte, 10f * dichte, 4f * dichte)
+            fun forItem(dichte: Float) = Mass(28f * dichte, 14f * dichte, 26f * dichte, 14f * dichte, 16f * dichte, 10f * dichte, 4f * dichte)
         }
     }
 
@@ -70,7 +70,7 @@ object OrgGrafik {
     class Kasten(val id: String, val x: Float, val y: Float, val b: Float, val h: Float) {
         val cx: Float get() = x + b / 2f
         val cy: Float get() = y + h / 2f
-        fun enthaelt(px: Float, py: Float): Boolean = px >= x && px <= x + b && py >= y && py <= y + h
+        fun containsAny(px: Float, py: Float): Boolean = px >= x && px <= x + b && py >= y && py <= y + h
     }
 
     // lb 0: no label. The label sits with its center (lx, ly) on the path.
@@ -79,12 +79,12 @@ object OrgGrafik {
     }
 
     class Anordnung(val kaesten: Map<String, Kasten>, val pfade: List<Pfad>, val links: Float, val oben: Float, val rechts: Float, val unten: Float) {
-        fun kastenAn(px: Float, py: Float): Kasten? = kaesten.values.lastOrNull { it.enthaelt(px, py) }
+        fun boxAt(px: Float, py: Float): Kasten? = kaesten.values.lastOrNull { it.containsAny(px, py) }
     }
 
     private const val EPS = 0.01f
 
-    private fun glatt(p: List<Pt>): List<Pt> {
+    private fun smoothed(p: List<Pt>): List<Pt> {
         val a = ArrayList<Pt>()
         for (q in p) if (a.isEmpty() || abs(a.last().x - q.x) > EPS || abs(a.last().y - q.y) > EPS) a += q
         var i = 1
@@ -103,7 +103,7 @@ object OrgGrafik {
     private const val KANAL = 3
 
     // labels: size of the label per index of the edge (missing: without label)
-    fun anordnen(m: Modell, groessen: Map<String, Groesse>, labels: Map<Int, Groesse>, a: Mass): Anordnung {
+    fun arrange(m: Modell, groessen: Map<String, Groesse>, labels: Map<Int, Groesse>, a: Mass): Anordnung {
         val knoten = m.knoten.distinctBy { it.id }
         if (knoten.isEmpty()) return Anordnung(emptyMap(), emptyList(), 0f, 0f, 0f, 0f)
         val ids = knoten.map { it.id }.toSet()
@@ -112,7 +112,7 @@ object OrgGrafik {
         // ---- Tree from the main edges
         val eltern = HashMap<String, String>()
         val haupt = HashSet<Int>()
-        fun vorfahr(wer: String, ab: String): Boolean {
+        fun isAncestor(wer: String, ab: String): Boolean {
             var c: String? = ab
             var n = 0
             while (c != null && n++ <= ids.size) { if (c == wer) return true; c = eltern[c] }
@@ -122,7 +122,7 @@ object OrgGrafik {
             if (!k.haupt) return@forEachIndexed
             val e = if (m.wurzelUnten) k.nach else k.von
             val c = if (m.wurzelUnten) k.von else k.nach
-            if (e !in ids || c !in ids || e == c || c in eltern || vorfahr(c, e)) return@forEachIndexed
+            if (e !in ids || c !in ids || e == c || c in eltern || isAncestor(c, e)) return@forEachIndexed
             eltern[c] = e
             haupt += i
         }
@@ -131,53 +131,53 @@ object OrgGrafik {
         val wurzeln = knoten.filter { it.id !in eltern }.map { it.id }
 
         val tiefe = HashMap<String, Int>()
-        fun tiefen(id: String, t: Int) {
+        fun assignDepths(id: String, t: Int) {
             tiefe[id] = t
-            for (k in kinder[id].orEmpty()) tiefen(k, t + 1)
+            for (k in kinder[id].orEmpty()) assignDepths(k, t + 1)
         }
-        for (w in wurzeln) tiefen(w, 0)
+        for (w in wurzeln) assignDepths(w, 0)
         val maxT = tiefe.values.maxOrNull() ?: 0
         val zeilen = maxT + 1
-        fun reihe(id: String): Int = if (m.wurzelUnten) maxT - tiefe.getValue(id) else tiefe.getValue(id)
+        fun seriesOf(id: String): Int = if (m.wurzelUnten) maxT - tiefe.getValue(id) else tiefe.getValue(id)
 
-        fun lab(i: Int): Groesse? = labels[i]?.takeIf { it.b > 0f && it.h > 0f && m.kanten[i].text?.isNotBlank() == true }
+        fun labelSize(i: Int): Groesse? = labels[i]?.takeIf { it.b > 0f && it.h > 0f && m.kanten[i].text?.isNotBlank() == true }
         // Label of the tree edge sits at the child: its slot is at least as wide as the label, otherwise the
         // labels of adjacent siblings lie on top of each other
         val labelPlatz = HashMap<String, Float>()
         for (i in haupt) {
             val k = m.kanten[i]
             val c = if (m.wurzelUnten) k.von else k.nach
-            lab(i)?.let { labelPlatz[c] = it.b + 2f * a.luft }
+            labelSize(i)?.let { labelPlatz[c] = it.b + 2f * a.luft }
         }
 
         // ---- Width of the subtrees and horizontal positions
         val teilBreite = HashMap<String, Float>()
-        fun kinderSumme(id: String): Float {
+        fun childrenWidth(id: String): Float {
             val ks = kinder[id].orEmpty()
             if (ks.isEmpty()) return 0f
             var s = a.seite * (ks.size - 1)
             for (k in ks) s += teilBreite.getValue(k)
             return s
         }
-        fun breiten(id: String) {
-            for (k in kinder[id].orEmpty()) breiten(k)
-            teilBreite[id] = max(max(gr(id).b, labelPlatz[id] ?: 0f), kinderSumme(id))
+        fun assignWidths(id: String) {
+            for (k in kinder[id].orEmpty()) assignWidths(k)
+            teilBreite[id] = max(max(gr(id).b, labelPlatz[id] ?: 0f), childrenWidth(id))
         }
-        for (w in wurzeln) breiten(w)
+        for (w in wurzeln) assignWidths(w)
         val mitte = HashMap<String, Float>()
-        fun platz(id: String, links: Float) {
+        fun placeFor(id: String, links: Float) {
             val w = teilBreite.getValue(id)
             mitte[id] = links + w / 2f
             val ks = kinder[id].orEmpty()
-            var x = links + (w - kinderSumme(id)) / 2f
-            for (k in ks) { platz(k, x); x += teilBreite.getValue(k) + a.seite }
+            var x = links + (w - childrenWidth(id)) / 2f
+            for (k in ks) { placeFor(k, x); x += teilBreite.getValue(k) + a.seite }
         }
         var x0 = 0f
-        for (w in wurzeln) { platz(w, x0); x0 += teilBreite.getValue(w) + 2f * a.seite }
+        for (w in wurzeln) { placeFor(w, x0); x0 += teilBreite.getValue(w) + 2f * a.seite }
 
         val reihenHoehe = FloatArray(zeilen)
-        for (n in knoten) { val r = reihe(n.id); reihenHoehe[r] = max(reihenHoehe[r], gr(n.id).h) }
-        val inReihe = knoten.groupBy { reihe(it.id) }.mapValues { (_, l) -> l.sortedBy { mitte.getValue(it.id) }.map { it.id } }
+        for (n in knoten) { val r = seriesOf(n.id); reihenHoehe[r] = max(reihenHoehe[r], gr(n.id).h) }
+        val inReihe = knoten.groupBy { seriesOf(it.id) }.mapValues { (_, l) -> l.sortedBy { mitte.getValue(it.id) }.map { it.id } }
 
         // ---- Classify edges
         class E(val i: Int, val k: Kante, val baum: Boolean)
@@ -189,8 +189,8 @@ object OrgGrafik {
         val baumLabelH = FloatArray(zeilen + 1)
         var extraLabelH = 0f
         for (e in es) {
-            val l = lab(e.i)
-            val rv = reihe(e.k.von); val rn = reihe(e.k.nach)
+            val l = labelSize(e.i)
+            val rv = seriesOf(e.k.von); val rn = seriesOf(e.k.nach)
             if (e.baum) {
                 val j = max(rv, rn)
                 if (l != null) baumLabelH[j] = max(baumLabelH[j], l.h)
@@ -247,7 +247,7 @@ object OrgGrafik {
             if (j < zeilen) { reiheOben[j] = y; y += reihenHoehe[j] }
         }
         // Root at the bottom: labels of the children on top, then the lanes, the busbar sits at the bottom near the root
-        fun bahnY(j: Int, k: Int): Float =
+        fun laneY(j: Int, k: Int): Float =
             if (j == 0 || j == zeilen) lueckeOben[j] + a.bus + k * bahnAbstand
             else if (m.wurzelUnten) lueckeOben[j] + zone(j) + k * bahnAbstand
             else lueckeOben[j] + a.bus + (k + 1) * bahnAbstand
@@ -255,7 +255,7 @@ object OrgGrafik {
         val kaesten = LinkedHashMap<String, Kasten>()
         for (n in knoten) {
             val g = gr(n.id)
-            val r = reihe(n.id)
+            val r = seriesOf(n.id)
             kaesten[n.id] = Kasten(n.id, mitte.getValue(n.id) - g.b / 2f, reiheOben[r] + (reihenHoehe[r] - g.h) / 2f, g.b, g.h)
         }
         val inhaltLinks = kaesten.values.minOf { it.x }
@@ -263,7 +263,7 @@ object OrgGrafik {
 
         // ---- Paths
         val anschlussZahl = HashMap<String, Int>()
-        fun anschluss(id: String, oben: Boolean): Float {
+        fun connectionPoint(id: String, oben: Boolean): Float {
             val k = kaesten.getValue(id)
             val n = anschlussZahl.getOrPut(id + if (oben) "|o" else "|u") { 0 }
             anschlussZahl[id + if (oben) "|o" else "|u"] = n + 1
@@ -276,16 +276,16 @@ object OrgGrafik {
         val pfade = ArrayList<Pfad>()
         for (e in es) {
             val von = kaesten.getValue(e.k.von); val nach = kaesten.getValue(e.k.nach)
-            val l = lab(e.i)
+            val l = labelSize(e.i)
             val pt: List<Pt>
             var lx = 0f; var ly = 0f
             if (e.baum) {
-                val oberer = if (reihe(e.k.von) < reihe(e.k.nach)) von else nach
+                val oberer = if (seriesOf(e.k.von) < seriesOf(e.k.nach)) von else nach
                 val unterer = if (oberer === von) nach else von
-                val j = max(reihe(e.k.von), reihe(e.k.nach))
+                val j = max(seriesOf(e.k.von), seriesOf(e.k.nach))
                 val busY = if (m.wurzelUnten) lueckeOben[j] + lueckenHoehe[j] - a.bus else lueckeOben[j] + a.bus
                 val roh = listOf(Pt(oberer.cx, oberer.y + oberer.h), Pt(oberer.cx, busY), Pt(unterer.cx, busY), Pt(unterer.cx, unterer.y))
-                pt = glatt(if (oberer === von) roh else roh.reversed())
+                pt = smoothed(if (oberer === von) roh else roh.reversed())
                 // The label sits on the vertical piece at the child (never at the root, where all siblings come together)
                 if (l != null) {
                     if (m.wurzelUnten) { lx = oberer.cx; ly = lueckeOben[j] + a.luft + l.h / 2f }
@@ -297,36 +297,36 @@ object OrgGrafik {
                     val xv = if (vonLinks) von.x + von.b else von.x
                     val xn = if (vonLinks) nach.x else nach.x + nach.b
                     val xm = (xv + xn) / 2f
-                    pt = glatt(listOf(Pt(xv, von.cy), Pt(xm, von.cy), Pt(xm, nach.cy), Pt(xn, nach.cy)))
+                    pt = smoothed(listOf(Pt(xv, von.cy), Pt(xm, von.cy), Pt(xm, nach.cy), Pt(xn, nach.cy)))
                     if (l != null) { lx = xm; ly = (von.cy + nach.cy) / 2f }
                 }
                 UKEHR -> {
                     val j = luecke.getValue(e.i)[0]
-                    val by = bahnY(j, bahn.getValue(e.i)[0])
-                    val xv = anschluss(e.k.von, true); val xn = anschluss(e.k.nach, true)
-                    pt = glatt(listOf(Pt(xv, von.y), Pt(xv, by), Pt(xn, by), Pt(xn, nach.y)))
+                    val by = laneY(j, bahn.getValue(e.i)[0])
+                    val xv = connectionPoint(e.k.von, true); val xn = connectionPoint(e.k.nach, true)
+                    pt = smoothed(listOf(Pt(xv, von.y), Pt(xv, by), Pt(xn, by), Pt(xn, nach.y)))
                     if (l != null) { lx = (xv + xn) / 2f; ly = by }
                 }
                 NACHBAR -> {
                     val j = luecke.getValue(e.i)[0]
-                    val by = bahnY(j, bahn.getValue(e.i)[0])
-                    val runter = reihe(e.k.nach) > reihe(e.k.von)
-                    val xv = anschluss(e.k.von, !runter); val xn = anschluss(e.k.nach, runter)
+                    val by = laneY(j, bahn.getValue(e.i)[0])
+                    val runter = seriesOf(e.k.nach) > seriesOf(e.k.von)
+                    val xv = connectionPoint(e.k.von, !runter); val xn = connectionPoint(e.k.nach, runter)
                     val yv = if (runter) von.y + von.h else von.y
                     val yn = if (runter) nach.y else nach.y + nach.h
-                    pt = glatt(listOf(Pt(xv, yv), Pt(xv, by), Pt(xn, by), Pt(xn, yn)))
+                    pt = smoothed(listOf(Pt(xv, yv), Pt(xv, by), Pt(xn, by), Pt(xn, yn)))
                     if (l != null) { lx = (xv + xn) / 2f; ly = by }
                 }
                 else -> {
                     val lk = luecke.getValue(e.i); val bk = bahn.getValue(e.i)
-                    val runter = reihe(e.k.nach) > reihe(e.k.von)
-                    val byV = bahnY(lk[0], bk[0]); val byN = bahnY(lk[1], bk[1])
-                    val xv = anschluss(e.k.von, !runter); val xn = anschluss(e.k.nach, runter)
+                    val runter = seriesOf(e.k.nach) > seriesOf(e.k.von)
+                    val byV = laneY(lk[0], bk[0]); val byN = laneY(lk[1], bk[1])
+                    val xv = connectionPoint(e.k.von, !runter); val xn = connectionPoint(e.k.nach, runter)
                     val yv = if (runter) von.y + von.h else von.y
                     val yn = if (runter) nach.y else nach.y + nach.h
                     val rechts = (xv + xn) / 2f >= (inhaltLinks + inhaltRechts) / 2f
                     val kx = if (rechts) inhaltRechts + a.kanal * (1 + kanalRechts++) else inhaltLinks - a.kanal * (1 + kanalLinks++)
-                    pt = glatt(listOf(Pt(xv, yv), Pt(xv, byV), Pt(kx, byV), Pt(kx, byN), Pt(xn, byN), Pt(xn, yn)))
+                    pt = smoothed(listOf(Pt(xv, yv), Pt(xv, byV), Pt(kx, byV), Pt(kx, byN), Pt(xn, byN), Pt(xn, yn)))
                     if (l != null) { lx = (xv + kx) / 2f; ly = byV }
                 }
             }

@@ -80,7 +80,7 @@ object Trading {
 
     // Balance after a transaction: rounding remainders below half a cent (e.g. -0.000000000001 after a purchase of the
     // whole balance) count as zero.
-    fun kasse(betrag: Double): Double = if (betrag.isFinite() && abs(betrag) < 0.005) 0.0 else betrag
+    fun cashPosition(betrag: Double): Double = if (betrag.isFinite() && abs(betrag) < 0.005) 0.0 else betrag
 
     const val START_CASH = 50_000.0
 
@@ -109,7 +109,7 @@ object Trading {
         val spot = q?.price ?: 0.0
         if (!spot.isFinite() || spot <= 0.0) return if (derivative?.isKnockedOut == true) max(Pricing.KO_RESIDUAL, derivative.restwert) else 0.0
         // Currency holding: euros per unit of foreign currency (0.80)
-        if (derivative == null && Devisen.istPaar(symbol)) return Devisen.eurJe(q)
+        if (derivative == null && Devisen.isForexPair(symbol)) return Devisen.eurPerUnit(q)
         return if (derivative == null) spot else Pricing.price(derivative, spot, now, q?.fx ?: 1.0, rate)
     }
 
@@ -126,18 +126,18 @@ object Trading {
         val mid = priceOf(derivative?.id ?: symbol, symbol, derivative, quotes, now, rate)
         if (mid <= 0.0) return 0.0
         // Government bonds of the app: fixed spread per issuer in percentage points of par value instead of basis points
-        if (derivative == null && Symbols.istAnleihe(symbol)) {
+        if (derivative == null && Symbols.isBondSymbol(symbol)) {
             val a = Anleihen.parse(symbol) ?: return mid
-            val halb = Anleihen.halbeSpanne(a.aussteller, quotes[symbol]?.fx ?: 1.0)
+            val halb = Anleihen.halfSpread(a.aussteller, quotes[symbol]?.fx ?: 1.0)
             return when (buying) { true -> mid + halb; false -> (mid - halb).coerceAtLeast(0.0); null -> mid }
         }
-        if (derivative == null && Devisen.istPaar(symbol)) return Pricing.withSpread(mid, Devisen.spanneBps(symbol), buying)
+        if (derivative == null && Devisen.isForexPair(symbol)) return Pricing.withSpread(mid, Devisen.spreadBpsFor(symbol), buying)
         return Pricing.withSpread(mid, spread.forProduct(derivative), buying)
     }
 
     private fun prevPriceOf(position: Position, quotes: Map<String, Quote>, now: Long, rate: Double): Double {
         val q = quotes[position.symbol] ?: return 0.0
-        if (position.derivative == null && Devisen.istPaar(position.symbol)) return Devisen.eurJeVortag(q)
+        if (position.derivative == null && Devisen.isForexPair(position.symbol)) return Devisen.eurPerUnitPrevious(q)
         val d = position.derivative ?: return q.prevClose
         if (d.isKnockedOut) return max(Pricing.KO_RESIDUAL, d.restwert)
         if (q.prevClose <= 0) return 0.0
@@ -166,7 +166,7 @@ object Trading {
             }
             ValuedPosition(position = p, price = price, prevPrice = prevPriceOf(p, quotes, now, rate), dayStart = tagStart)
         }
-        val (verkauft, basis) = heuteVerkauft(account, quotes, tagStart)
+        val (verkauft, basis) = soldToday(account, quotes, tagStart)
         return Valuation(
             positions = valued, cash = account.cash, deposited = account.capitalBase, withdrawn = account.withdrawn,
             verkauftHeute = verkauft, verkauftHeuteBasis = basis, buchungen = account.transactions, eingezahlt = account.deposited,
@@ -175,7 +175,7 @@ object Trading {
 
     // Movement of the shares sold today since the previous day's close (sale price minus previous day's close, times units) and
     // their value at the previous day's close. Securities that were also bought today, and derivatives, stay out.
-    private fun heuteVerkauft(account: Account, quotes: Map<String, Quote>, tagStart: Long): Pair<Double, Double> {
+    private fun soldToday(account: Account, quotes: Map<String, Quote>, tagStart: Long): Pair<Double, Double> {
         val heute = account.transactions.filter { it.ts >= tagStart }
         val gekauft = heute.filter { it.type == TxType.BUY }.map { it.posKey }.toSet()
         var aenderung = 0.0
@@ -183,7 +183,7 @@ object Trading {
         for (t in heute) {
             if (t.type != TxType.SELL || t.derivative != null || t.posKey in gekauft) continue
             val q = quotes[t.symbol] ?: continue
-            val vortag = if (Devisen.istPaar(t.symbol)) Devisen.eurJeVortag(q) else q.prevClose
+            val vortag = if (Devisen.isForexPair(t.symbol)) Devisen.eurPerUnitPrevious(q) else q.prevClose
             if (!(vortag > 0.0) || !(t.price > 0.0)) continue
             aenderung += t.qty * (t.price - vortag)
             basis += t.qty * vortag
@@ -219,7 +219,7 @@ object Trading {
         val qty = HashMap<String, Double>()
         val info = HashMap<String, Position>()
         for (p in account.positions) { qty[p.key] = p.qty; info[p.key] = p }
-        val produkte = produkte(account)
+        val produkte = derivativeProducts(account)
         val tag = 86_400_000L
         val gebucht = account.transactions.filter { it.type == TxType.SPLIT && it.extra > 0 }.map { Triple(it.posKey, it.ts, it.extra) }
         val fremd = extern.flatMap { (k, l) ->
@@ -247,7 +247,7 @@ object Trading {
     internal val SPLIT_TAGS = setOf("CORPORATE", "EXCHANGE_IN", "EXCHANGE_OUT")
 
     // Per portfolio key the last booked state.
-    fun produkte(account: Account): Map<String, Derivative> {
+    fun derivativeProducts(account: Account): Map<String, Derivative> {
         val m = HashMap<String, Derivative>()
         for (t in account.transactions) t.derivative?.let { m[t.posKey] = it }
         return m
@@ -257,7 +257,7 @@ object Trading {
     // tick. First the oldest transactions that do not carry holdings and capital flows are dropped
     // (alarms, failed plans, fees), only then the oldest remaining ones: if early buys or
     // deposits are missing, holdings and balance of early points in time are no longer correct.
-    fun kuerzen(tx: List<Transaction>): List<Transaction> {
+    fun trimDown(tx: List<Transaction>): List<Transaction> {
         val sortiert = tx.sortedBy { it.ts }
         var ueber = sortiert.size - MAX_BUCHUNGEN
         if (ueber <= 0) return sortiert
@@ -338,13 +338,13 @@ object Trading {
         if (derivative?.verkauft == true || existing?.verkauft == true) return TradeResult(account, Err.NOT_TRADABLE)
         val positions = if (existing == null) {
             account.positions + Position(key, name, symbol, qty, price, now, derivative, lots = listOf(Lot(qty, price, now, fee)),
-                art = if (derivative == null) artVon(symbol) else "")
+                art = if (derivative == null) kindOf(symbol) else "")
         } else {
             val newQty = existing.qty + qty
             val newAvg = (existing.invested + qty * price) / newQty
             account.positions.map {
-                if (it.key == key) it.copy(qty = newQty, avgPrice = newAvg, derivative = it.derivative ?: derivative, lots = Posten.dazu(it, Lot(qty, price, now, fee)),
-                    art = it.art.ifBlank { if (derivative == null) artVon(symbol) else "" })
+                if (it.key == key) it.copy(qty = newQty, avgPrice = newAvg, derivative = it.derivative ?: derivative, lots = Posten.addToIt(it, Lot(qty, price, now, fee)),
+                    art = it.art.ifBlank { if (derivative == null) kindOf(symbol) else "" })
                 else it
             }
         }
@@ -354,10 +354,10 @@ object Trading {
             key = key, tag = "BUY", via = via, derivative = derivative,
         )
         // addFee books the fee, here only the pure counter value.
-        var acc = account.copy(cash = kasse(account.cash - qty * price), positions = positions, transactions = kuerzen(account.transactions + tx))
+        var acc = account.copy(cash = cashPosition(account.cash - qty * price), positions = positions, transactions = trimDown(account.transactions + tx))
         if (fee > 0) acc = addFee(acc, fee, now, name, symbol)
         // A further bought leg of a group at most lowers its tie-up
-        derivative?.gruppe?.takeIf { it.isNotBlank() && StillhalterDepot.bindung(acc, it) != null }?.let { g -> acc = StillhalterDepot.neuBinden(acc, g) ?: acc }
+        derivative?.gruppe?.takeIf { it.isNotBlank() && StillhalterDepot.averageLink(acc, it) != null }?.let { g -> acc = StillhalterDepot.rebindGroup(acc, g) ?: acc }
         return TradeResult(acc)
     }
 
@@ -383,7 +383,7 @@ object Trading {
         if (existing?.derivative != null) return TradeResult(account, Err.NOT_TRADABLE)
         val positions = if (existing == null) {
             account.positions + Position(symbol, name, symbol, qty, price, purchasedAt, null, importedAt = now, lots = listOf(Lot(qty, price, purchasedAt)),
-                art = Symbols.bekannteArt(symbol)?.name.orEmpty())
+                art = Symbols.knownAssetType(symbol)?.name.orEmpty())
         } else {
             val newQty = existing.qty + qty
             account.positions.map {
@@ -392,8 +392,8 @@ object Trading {
                     avgPrice = (existing.invested + cost) / newQty,
                     openedAt = minOf(existing.openedAt, purchasedAt),
                     importedAt = now,
-                    lots = Posten.dazu(existing, Lot(qty, price, purchasedAt)),
-                    art = it.art.ifBlank { Symbols.bekannteArt(symbol)?.name.orEmpty() },
+                    lots = Posten.addToIt(existing, Lot(qty, price, purchasedAt)),
+                    art = it.art.ifBlank { Symbols.knownAssetType(symbol)?.name.orEmpty() },
                 ) else it
             }
         }
@@ -404,7 +404,7 @@ object Trading {
         )
         return TradeResult(account.copy(
             positions = positions,
-            transactions = kuerzen(account.transactions + tx),
+            transactions = trimDown(account.transactions + tx),
             transferredIn = account.transferredIn + cost,
         ))
     }
@@ -428,7 +428,7 @@ object Trading {
         if (!price.isFinite() || price <= 0.0) return TradeResult(account, Err.NO_PRICE)
         if (pos.isKnockedOut || pos.verkauft) return TradeResult(account, Err.NOT_TRADABLE)
         // Shares that cover sold calls remain in the portfolio until those end
-        if (pos.derivative == null && qty > pos.qty - account.gebundeneStueck(pos.symbol) + 1e-9) return TradeResult(account, Err.GEBUNDEN)
+        if (pos.derivative == null && qty > pos.qty - account.boundShares(pos.symbol) + 1e-9) return TradeResult(account, Err.GEBUNDEN)
 
         if (!fee.isFinite() || fee < 0) return TradeResult(account, Err.INVALID_FEE)
         val proceeds = qty * price
@@ -436,15 +436,15 @@ object Trading {
         if (account.cash + proceeds < fee) return TradeResult(account, Err.FEE_NOT_COVERED)
         val rest = pos.qty - qty
         // Cost basis by the chosen method (default FIFO); the cost price of the position is then the average of the rest.
-        val ab = Posten.abgang(Posten.von(pos), qty, kostenbasis)
+        val ab = Posten.lotRemoval(Posten.von(pos), qty, kostenbasis)
         val positions = if (rest <= 1e-9) account.positions.filter { it.key != key }
         else account.positions.map {
-            if (it.key == key) it.copy(qty = rest, avgPrice = Posten.einstand(ab.rest).takeIf { e -> e > 0 } ?: it.avgPrice, lots = ab.rest) else it
+            if (it.key == key) it.copy(qty = rest, avgPrice = Posten.lotCostBasis(ab.rest).takeIf { e -> e > 0 } ?: it.avgPrice, lots = ab.rest) else it
         }
 
         val realized = proceeds - ab.kosten
         // Flat withholding tax on the gain after fees. A loss reclaims tax of the year, the rest goes into the pot.
-        val taxed = verkaufSteuer(account.tax, pos, ab, price, fee, allowance, now)
+        val taxed = saleTax(account.tax, pos, ab, price, fee, allowance, now)
         val tx = Transaction(
             id = newId("tx", now), ts = now, type = TxType.SELL,
             title = pos.name, amount = proceeds - taxed.tax, qty = qty, price = price, symbol = pos.symbol,
@@ -452,15 +452,15 @@ object Trading {
             key = key, tag = "SELL", via = via, derivative = pos.derivative,
         )
         var acc = account.copy(
-            cash = kasse(account.cash + proceeds - taxed.tax),
+            cash = cashPosition(account.cash + proceeds - taxed.tax),
             positions = positions,
-            transactions = kuerzen(account.transactions + tx),
+            transactions = trimDown(account.transactions + tx),
             tax = taxed.state,
         )
         if (fee > 0) acc = addFee(acc, fee, now, pos.name, pos.symbol)
         // A bought leg that covers a sold option of its group only goes if the group remains covered
         pos.derivative?.gruppe?.takeIf { it.isNotBlank() }?.let { g ->
-            acc = StillhalterDepot.neuBinden(acc, g) ?: return TradeResult(account, Err.UNGEDECKT)
+            acc = StillhalterDepot.rebindGroup(acc, g) ?: return TradeResult(account, Err.UNGEDECKT)
         }
         return TradeResult(acc)
     }
@@ -475,13 +475,13 @@ object Trading {
 
     // Positions without a stored kind get it, as far as catalogue or price response know it; stored kinds
     // are remembered for trading hours and orders. Older states otherwise remain unchanged.
-    fun artNachbestimmen(account: Account): Account {
+    fun redetermineAssetType(account: Account): Account {
         var geaendert = false
         val positionen = account.positions.map { p ->
             if (p.derivative != null) return@map p
             val gespeichert = p.artOderNull
-            if (gespeichert != null) { Symbols.merkeArt(p.symbol, gespeichert); return@map p }
-            val bekannt = Symbols.bekannteArt(p.symbol) ?: return@map p
+            if (gespeichert != null) { Symbols.rememberAssetType(p.symbol, gespeichert); return@map p }
+            val bekannt = Symbols.knownAssetType(p.symbol) ?: return@map p
             geaendert = true
             p.copy(art = bekannt.name)
         }
@@ -492,40 +492,40 @@ object Trading {
     // equity ETFs part is tax-free (Teilfreistellung, § 20 InvStG). Crypto is a private
     // sale transaction (§ 23 EStG): no tax deduction, tax-free after more than one year, otherwise the
     // gain belongs in the tax return and is only noted.
-    private fun verkaufSteuer(state: TaxState, pos: Position, ab: Posten.Abgang, preis: Double, gebuehr: Double, allowance: Double, now: Long): Tax.Result {
+    private fun saleTax(state: TaxState, pos: Position, ab: Posten.Abgang, preis: Double, gebuehr: Double, allowance: Double, now: Long): Tax.Result {
         val menge = ab.teile.sumOf { it.qty }
         val gewinn = menge * preis - ab.kosten - ab.gebuehren - gebuehr
-        // Government bonds: price gain including accrued interest by the bond rules of the country (Anleihen.verkaufSteuer)
-        if (pos.derivative == null && Symbols.istAnleihe(pos.symbol)) return Anleihen.verkaufSteuer(state, pos.key, gewinn, allowance, now)
+        // Government bonds: price gain including accrued interest by the bond rules of the country (Anleihen.saleTax)
+        if (pos.derivative == null && Symbols.isBondSymbol(pos.symbol)) return Anleihen.saleTax(state, pos.key, gewinn, allowance, now)
         // Other countries: rate, allowance, holding period and crypto according to Steuerland, without partial exemption
-        val regel = Steuerland.aktiv()
+        val regel = Steuerland.activeOnes()
         // Foreign currency: Germany private sale transaction (§ 23 EStG), other countries according to Steuerland (DevisenSteuer)
-        if (istDevisen(pos)) return DevisenSteuer.verkauf(state, ab.teile, preis, gebuehr, gewinn, allowance, now, regel)
+        if (isForexPosition(pos)) return DevisenSteuer.saleOf(state, ab.teile, preis, gebuehr, gewinn, allowance, now, regel)
         if (!regel.istDe) {
-            val anteil = Steuerland.verkaufsanteil(ab.teile, preis, gebuehr, gewinn, istKrypto(pos), now, regel)
+            val anteil = Steuerland.saleShare(ab.teile, preis, gebuehr, gewinn, isCryptoPosition(pos), now, regel)
             return Tax.apply(state, gewinn, taxKind(pos), allowance, now, regel, anteil)
         }
-        if (istKrypto(pos)) {
+        if (isCryptoPosition(pos)) {
             val s = Tax.forYear(state, now)
-            val kurz = ab.teile.filter { !ueberEinJahr(it.ts, now) }
+            val kurz = ab.teile.filter { !isOverOneYear(it.ts, now) }
             val anteil = if (menge > 0) kurz.sumOf { it.qty } / menge else 0.0
             val privat = kurz.sumOf { it.qty * (preis - it.price) - it.fee } - gebuehr * anteil
             return Tax.Result(s.copy(privateGains = s.privateGains + privat), 0.0, gewinn)
         }
-        val quote = if (pos.derivative == null) teilfreistellung(pos.symbol, pos.name, artOf(pos)) else 0.0
+        val quote = if (pos.derivative == null) partialExemption(pos.symbol, pos.name, artOf(pos)) else 0.0
         return Tax.apply(state, gewinn * (1.0 - quote), taxKind(pos), allowance, now)
     }
 
     // Kind for the position on purchase: known kind, for currency pairs CURRENCY
-    private fun artVon(symbol: String): String = Symbols.bekannteArt(symbol)?.name ?: if (Devisen.istPaar(symbol)) AssetType.CURRENCY.name else ""
+    private fun kindOf(symbol: String): String = Symbols.knownAssetType(symbol)?.name ?: if (Devisen.isForexPair(symbol)) AssetType.CURRENCY.name else ""
 
-    fun istDevisen(pos: Position): Boolean = pos.derivative == null && Devisen.istPaar(pos.symbol)
+    fun isForexPosition(pos: Position): Boolean = pos.derivative == null && Devisen.isForexPair(pos.symbol)
 
-    fun istKrypto(pos: Position): Boolean = pos.derivative == null && artOf(pos) == AssetType.CRYPTO
+    fun isCryptoPosition(pos: Position): Boolean = pos.derivative == null && artOf(pos) == AssetType.CRYPTO
 
     // Held longer than one year: sold after the anniversary of the purchase. The period only ends at the end of the
     // anniversary (§ 188 Abs. 2 BGB), on the anniversary itself the sale still counts as within one year.
-    fun ueberEinJahr(kauf: Long, verkauf: Long): Boolean {
+    fun isOverOneYear(kauf: Long, verkauf: Long): Boolean {
         val zone = java.time.ZoneId.of("Europe/Berlin")
         val letzterTag = java.time.Instant.ofEpochMilli(kauf).atZone(zone).toLocalDate().plusYears(1)
         return java.time.Instant.ofEpochMilli(verkauf).atZone(zone).toLocalDate().isAfter(letzterTag)
@@ -533,8 +533,8 @@ object Trading {
 
     // Tax-free share of fund income (Teilfreistellung): equity ETFs 30 %, mixed funds 15 %, bond, money market
     // and commodity ETFs as well as ETCs nothing. The fund type is not in the catalogue, it is read from the name.
-    fun teilfreistellung(symbol: String, name: String, art: AssetType? = null): Double {
-        if (!Steuerland.aktiv().istDe) return 0.0
+    fun partialExemption(symbol: String, name: String, art: AssetType? = null): Double {
+        if (!Steuerland.activeOnes().istDe) return 0.0
         if ((art ?: Symbols.typeOf(symbol)) != AssetType.ETF) return 0.0
         val n = " " + name.lowercase() + " "
         return when {
@@ -557,7 +557,7 @@ object Trading {
             title = what, subtitle = "", amount = -fee, tag = "FEE", symbol = "",
             note = symbol,
         )
-        return account.copy(cash = kasse(account.cash - fee), transactions = kuerzen(account.transactions + tx))
+        return account.copy(cash = cashPosition(account.cash - fee), transactions = trimDown(account.transactions + tx))
     }
 
     // Orders
@@ -569,12 +569,12 @@ object Trading {
         order.type == OrderType.TRAILING_STOP && (!order.trailPct.isFinite() || order.trailPct <= 0 || order.trailPct > 50) -> Err.INVALID_TRAIL
         order.type != OrderType.MARKET && (!order.limitPrice.isFinite() || order.limitPrice <= 0) -> Err.INVALID_LIMIT
         order.key.isBlank() || order.symbol.isBlank() -> Err.MISSING_SECURITY
-        order.type == OrderType.STOP && kurs > 0 && stoppAufFalscherSeite(order, kurs) -> Err.INVALID_STOP
+        order.type == OrderType.STOP && kurs > 0 && isStopOnWrongSide(order, kurs) -> Err.INVALID_STOP
         else -> null
     }
 
     // Stop sell with a level from the price or stop buy with a level up to the price.
-    fun stoppAufFalscherSeite(order: Order, kurs: Double): Boolean =
+    fun isStopOnWrongSide(order: Order, kurs: Double): Boolean =
         if (order.side == Side.SELL) order.limitPrice >= kurs else order.limitPrice <= kurs
 
     fun placeOrder(account: Account, order: Order): Account {
@@ -594,7 +594,7 @@ object Trading {
     fun expiryFor(order: Order): Long {
         val window = MarketHours.windowFor(Symbols.typeOf(order.symbol), order.derivative != null)
         return when (order.validity) {
-            Validity.DAY -> if (window != null) MarketHours.schlussDesHandelstags(window, order.createdAt)
+            Validity.DAY -> if (window != null) MarketHours.tradingDayClose(window, order.createdAt)
                 else order.createdAt + 86_400_000L
             Validity.GTC -> order.createdAt + 360L * 86_400_000L
         }
@@ -611,7 +611,7 @@ object Trading {
 
     // A trailing stop recalculates its stop price with the new distance from the previous highest or lowest price.
     // A changed validity runs from now. Kind, direction and value stay.
-    fun orderAendern(account: Account, id: String, qty: Double, limitPrice: Double, trailPct: Double, validity: Validity, now: Long, kurs: Double = 0.0): TradeResult {
+    fun modifyOrder(account: Account, id: String, qty: Double, limitPrice: Double, trailPct: Double, validity: Validity, now: Long, kurs: Double = 0.0): TradeResult {
         val alt = account.orders.firstOrNull { it.id == id && it.status == OrderStatus.OPEN } ?: return TradeResult(account, Err.ORDER_CLOSED)
         var neu = when (alt.type) {
             OrderType.TRAILING_STOP -> alt.copy(
@@ -624,7 +624,7 @@ object Trading {
         }.copy(validity = validity)
         orderError(neu, kurs)?.let { return TradeResult(account, it) }
         if (validity != alt.validity) neu = neu.copy(expiresAt = expiryFor(neu.copy(createdAt = now)))
-        return TradeResult(OrderPaar.stueckAngleichen(account.copy(orders = account.orders.map { if (it.id == id) neu else it }), id))
+        return TradeResult(OrderPaar.alignQuantity(account.copy(orders = account.orders.map { if (it.id == id) neu else it }), id))
     }
 
     fun cancelOrder(account: Account, id: String, now: Long = System.currentTimeMillis()): Account =
@@ -695,7 +695,7 @@ object Trading {
                 sell(acc, order.key, order.qty, fillPrice, now, allowance = allowance, note = order.note, via = VIA_ORDER, kostenbasis = kostenbasis)
 
             acc = if (res.ok) {
-                OrderPaar.partnerStreichen(res.account.copy(orders = res.account.orders.map {
+                OrderPaar.cancelPartnerOrder(res.account.copy(orders = res.account.orders.map {
                     if (it.id == o.id) it.copy(status = OrderStatus.FILLED, executedAt = now, executedPrice = fillPrice) else it
                 }), o.id, now)
             } else {
@@ -729,7 +729,7 @@ object Trading {
         kostenbasis: KostenbasisMethode = KostenbasisMethode.FIFO,
     ): Account {
         // Tie-ups of sold options follow the exchange rate
-        var acc = StillhalterDepot.fxNachfuehren(account) { s -> quotes[s]?.takeIf { isQuoteFresh(it, now) }?.fx }
+        var acc = StillhalterDepot.updateFxRates(account) { s -> quotes[s]?.takeIf { isQuoteFresh(it, now) }?.fx }
         val settle = mutableListOf<Position>()
         val updated = mutableListOf<Position>()
         val heuteTag = now / DAY_MS
@@ -749,14 +749,14 @@ object Trading {
 
             // Knock-out on a full trading day between two runs of the app, detected from the daily close history.
             if (d.kind.isKnockout) {
-                val beruehrt = kerzenKnockout(d, schluesse[p.symbol].orEmpty(), maxOf(p.openedAt, (acc.lastMaintainDay - 1) * DAY_MS), now, q.fx)
+                val beruehrt = candleKnockout(d, schluesse[p.symbol].orEmpty(), maxOf(p.openedAt, (acc.lastMaintainDay - 1) * DAY_MS), now, q.fx)
                 if (beruehrt != null) { updated += p.copy(derivative = beruehrt); continue }
             }
 
             // Daily low or high only count for products that have existed for a few days, so that no extreme from before the purchase applies.
-            val tagesextrem = d.createdAt in 1 until now - EXTREM_AB_MS && Pricing.tagesKnockout(d, q.dayLow, q.dayHigh, q.fx)
+            val tagesextrem = d.createdAt in 1 until now - EXTREM_AB_MS && Pricing.knockedOutToday(d, q.dayLow, q.dayHigh, q.fx)
             if (d.kind.isKnockout && (Pricing.isKnockedOut(d, spot, q.fx) || tagesextrem)) {
-                updated += p.copy(derivative = d.copy(knockedOutAt = now, restwert = Pricing.restwert(d, spot, q.fx)))
+                updated += p.copy(derivative = d.copy(knockedOutAt = now, restwert = Pricing.residualValue(d, spot, q.fx)))
                 continue
             }
             if (d.kind.isOption && d.expiry > 0L && d.expiry <= now) {
@@ -764,7 +764,7 @@ object Trading {
                 continue
             }
             if (d.kind.isFactor) {
-                val rolled = factorFortschreiben(d, spot, heuteTag, schluesse[p.symbol].orEmpty(), rate)
+                val rolled = carryFactorForward(d, spot, heuteTag, schluesse[p.symbol].orEmpty(), rate)
                 if (rolled !== d0) updated += p.copy(derivative = rolled)
             }
         }
@@ -779,7 +779,7 @@ object Trading {
         }
 
         // Bought legs before the sold ones: their payout is then available for the settlement
-        for (p in settle.sortedBy { it.verkauft }) acc = abrechnen(acc, p, quotes, now, allowance, schluesse, spread, kostenbasis)
+        for (p in settle.sortedBy { it.verkauft }) acc = settlePosition(acc, p, quotes, now, allowance, schluesse, spread, kostenbasis)
         return acc
     }
 
@@ -787,7 +787,7 @@ object Trading {
 
     // Underlyings whose daily closing prices maintain needs: factor certificates with missed days, knock-outs after
     // days without a run and warrants that expired some time ago.
-    fun schluesseNoetig(account: Account, now: Long): List<String> {
+    fun neededCloses(account: Account, now: Long): List<String> {
         val heute = now / DAY_MS
         return account.positions.mapNotNull { p ->
             val d = p.derivative ?: return@mapNotNull null
@@ -802,7 +802,7 @@ object Trading {
     // Bring the factor certificate to day heuteTag. For each missed day change (after days without the app or without a fresh
     // price) leverage and financing apply once, with the previous day's closing price; without daily closes only one
     // change with the current price counts.
-    private fun factorFortschreiben(d: Derivative, spot: Double, heuteTag: Long, kerzen: List<Candle>, rate: Double): Derivative {
+    private fun carryFactorForward(d: Derivative, spot: Double, heuteTag: Long, kerzen: List<Candle>, rate: Double): Derivative {
         val verpasst = heuteTag - d.factorRefTag
         var cur = d
         if (verpasst >= 1) {
@@ -824,7 +824,7 @@ object Trading {
     // First full trading day after seit on which the daily low (long) or daily high (short) touched the threshold. The product
     // counts as knocked out from the candle time, the residual value follows from the threshold (for a price gap from the
     // open). Today is left to the live price.
-    internal fun kerzenKnockout(d: Derivative, kerzen: List<Candle>, seit: Long, now: Long, fx: Double): Derivative? {
+    internal fun candleKnockout(d: Derivative, kerzen: List<Candle>, seit: Long, now: Long, fx: Double): Derivative? {
         if (!d.kind.isKnockout || kerzen.isEmpty()) return null
         val b = Pricing.barrierEur(d, fx)
         val heute = now / DAY_MS
@@ -834,7 +834,7 @@ object Trading {
                 (if (long) k.low > 0 && k.low <= b else k.high > 0 && k.high >= b)
         } ?: return null
         val kurs = if (long) minOf(c.open, b) else maxOf(c.open, b)
-        return d.copy(knockedOutAt = minOf(c.t, now - 1), restwert = Pricing.restwert(d, kurs, fx))
+        return d.copy(knockedOutAt = minOf(c.t, now - 1), restwert = Pricing.residualValue(d, kurs, fx))
     }
 
     // Books out immediately, without waiting for the two days until redemption.
@@ -844,12 +844,12 @@ object Trading {
         val d = pos.derivative ?: return TradeResult(account, Err.NOT_TRADABLE)
         val faellig = d.isKnockedOut || (d.kind.isOption && d.expiry > 0L && d.expiry <= now)
         if (!faellig) return TradeResult(account, Err.NOT_TRADABLE)
-        return TradeResult(abrechnen(account, pos, quotes, now, allowance, schluesse, kostenbasis = kostenbasis))
+        return TradeResult(settlePosition(account, pos, quotes, now, allowance, schluesse, kostenbasis = kostenbasis))
     }
 
     // Residual or intrinsic value, tax, open orders cancelled. A sold option settles the same way, only with
     // reversed sign: in the money the seller pays the intrinsic value, expiring worthless releases the tie-up.
-    private fun abrechnen(
+    private fun settlePosition(
         account: Account, p: Position, quotes: Map<String, Quote>, now: Long, allowance: Double,
         schluesse: Map<String, List<Candle>> = emptyMap(), spread: Spread = Spread(),
         kostenbasis: KostenbasisMethode = KostenbasisMethode.FIFO,
@@ -884,7 +884,7 @@ object Trading {
         var acc = account.copy(
             cash = account.cash + proceeds - taxed.tax,
             positions = account.positions.filter { it.key != p.key },
-            transactions = kuerzen(account.transactions + tx),
+            transactions = trimDown(account.transactions + tx),
             tax = taxed.state,
             orders = account.orders.map {
                 if (it.key == p.key && it.status == OrderStatus.OPEN)
@@ -892,10 +892,10 @@ object Trading {
                 else it
             },
         )
-        if (d.gruppe.isNotBlank()) acc = StillhalterDepot.neuBinden(acc, d.gruppe) ?: acc
+        if (d.gruppe.isNotBlank()) acc = StillhalterDepot.rebindGroup(acc, d.gruppe) ?: acc
         if (p.verkauft && acc.cash < 0.0) {
             val mid = q?.price ?: spot
-            acc = StillhalterDepot.ausgleichen(acc, p.symbol, Pricing.withSpread(mid, spread.stockBps, false), now, allowance, kostenbasis)
+            acc = StillhalterDepot.settleStrategy(acc, p.symbol, Pricing.withSpread(mid, spread.stockBps, false), now, allowance, kostenbasis)
         }
         return acc
     }
@@ -905,16 +905,16 @@ object Trading {
     // Monthly and quarterly on the set day (2nd or 16th), every two weeks on the 2nd and 16th,
     // weekly every seven days. With a time only from that time on, a missed date immediately.
     fun planDue(plan: SavingsPlan, now: Long): Boolean {
-        if (!planFaellig(plan, now)) return false
+        if (!isPlanDue(plan, now)) return false
         val u = plan.uhrzeit
         if (u !in 0 until 24 * 60) return true
         if (minuteAt(now) >= u) return true
         // Before the time only if the date was already earlier, e.g. after days without the app.
-        return planFaellig(plan, startOfDay(now) - 1)
+        return isPlanDue(plan, startOfDay(now) - 1)
     }
 
     // Only by the date, without time.
-    private fun planFaellig(plan: SavingsPlan, now: Long): Boolean {
+    private fun isPlanDue(plan: SavingsPlan, now: Long): Boolean {
         if (plan.paused) return false
         if (!plan.amount.isFinite() || plan.amount <= 0) return false
         if (now < plan.createdAt) return false
@@ -945,7 +945,7 @@ object Trading {
 
     // First point in time up to bis at which the plan is due: start of the date's day, with a time that time. 0 = none.
     // A date that was already open before the last execution is correspondingly early.
-    fun planTermin(plan: SavingsPlan, bis: Long): Long {
+    fun planDate(plan: SavingsPlan, bis: Long): Long {
         if (plan.paused) return 0L
         val zone = java.time.ZoneId.systemDefault()
         var tag = dateAt(if (plan.lastRun > 0) plan.lastRun else plan.createdAt)
@@ -954,7 +954,7 @@ object Trading {
         while (!tag.isAfter(ende) && n++ < 800) {
             val beginn = tag.atStartOfDay(zone).toInstant().toEpochMilli()
             val schluss = tag.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1
-            if (planFaellig(plan, schluss)) {
+            if (isPlanDue(plan, schluss)) {
                 val u = plan.uhrzeit
                 val t = maxOf(if (u in 0 until 24 * 60) beginn + u * 60_000L else beginn, plan.createdAt)
                 return if (t <= bis) t else 0L
@@ -966,20 +966,20 @@ object Trading {
 
     // Resume a plan after a pause: dates of the pause are not caught up. If the plan were due now, the date counts
     // as done and the next regular one gets its turn (as with the deposit plan).
-    fun fortsetzen(plan: SavingsPlan, now: Long): SavingsPlan {
+    fun resumePlan(plan: SavingsPlan, now: Long): SavingsPlan {
         val offen = plan.copy(paused = false)
-        return if (planFaellig(offen, now)) offen.copy(lastRun = now) else offen
+        return if (isPlanDue(offen, now)) offen.copy(lastRun = now) else offen
     }
 
     // Dates that were due for the plan since the last execution and are not caught up individually: a run
     // executes only one date, the ones before it count here (at most 60).
-    fun verpassteTermine(plan: SavingsPlan, now: Long): Int {
+    fun missedDates(plan: SavingsPlan, now: Long): Int {
         if (plan.lastRun <= 0L) return 0
         var cursor = plan.lastRun
         var n = 0
         var t = startOfDay(cursor) + 86_400_000L
         while (t <= now && n < 60) {
-            if (planFaellig(plan.copy(lastRun = cursor, paused = false), t)) { n++; cursor = t }
+            if (isPlanDue(plan.copy(lastRun = cursor, paused = false), t)) { n++; cursor = t }
             t += 86_400_000L
         }
         return maxOf(0, n - 1)
@@ -992,7 +992,7 @@ object Trading {
         // Run ahead day by day until the plan is due. Second precision is unnecessary.
         val probe = plan.copy(lastRun = if (plan.lastRun == 0L) 0L else plan.lastRun)
         while (t < limit) {
-            if (planFaellig(probe, t) && (plan.lastRun == 0L || dayNumber(t) > dayNumber(plan.lastRun))) {
+            if (isPlanDue(probe, t) && (plan.lastRun == 0L || dayNumber(t) > dayNumber(plan.lastRun))) {
                 // With a time on this day at that time, if it has already passed today, immediately.
                 if (plan.uhrzeit !in 0 until 24 * 60) return t
                 return maxOf(now, startOfDay(t) + plan.uhrzeit * 60_000L)
@@ -1009,8 +1009,8 @@ object Trading {
     // Without a flat third-party cost charge.
     // Run for a non-active portfolio in the background: first the monthly deposit (as in the active portfolio), then the savings plans,
     // a failure per date noted only once.
-    fun hintergrundPlaene(account: Account, quotes: Map<String, Quote>, now: Long, spread: Spread = Spread()): Account =
-        runPlans(Einzahlplaene.ausfuehren(account, now), quotes, now, spread, einmalJeTermin = true)
+    fun runBackgroundPlans(account: Account, quotes: Map<String, Quote>, now: Long, spread: Spread = Spread()): Account =
+        runPlans(Einzahlplaene.executePlan(account, now), quotes, now, spread, einmalJeTermin = true)
 
     // einmalJeTermin: a failure is noted only once per date (not again the next day), as long as the plan has not
     // run since. Applies to the non-active portfolios that run in the background and can ask nobody.
@@ -1031,7 +1031,7 @@ object Trading {
             val qty = plan.amount / price
             val res = buy(acc, plan.symbol, plan.name, plan.symbol, qty, price, null, now, fee = 0.0, via = "PLAN")
             acc = if (res.ok) {
-                val uebersprungen = verpassteTermine(plan, now)
+                val uebersprungen = missedDates(plan, now)
                 val vermerk = if (uebersprungen > 0) listOf(Transaction(
                     id = newId("planskip", now), ts = now, type = TxType.PLAN,
                     title = plan.name, symbol = plan.symbol, tag = "PLAN_SKIPPED", extra = uebersprungen.toDouble(),
@@ -1040,7 +1040,7 @@ object Trading {
                     plans = res.account.plans.map {
                         if (it.id == plan.id) it.copy(lastRun = now, invested = it.invested + plan.amount, executions = it.executions + 1, lastFailed = 0L) else it
                     },
-                    transactions = kuerzen(res.account.transactions + vermerk),
+                    transactions = trimDown(res.account.transactions + vermerk),
                 )
             } else {
                 // Note a failure at most once a day. The plan stays due and is repeated.
@@ -1053,7 +1053,7 @@ object Trading {
                     )
                     acc.copy(
                         plans = acc.plans.map { if (it.id == plan.id) it.copy(lastFailed = now) else it },
-                        transactions = kuerzen(acc.transactions + tx),
+                        transactions = trimDown(acc.transactions + tx),
                     )
                 }
             }
@@ -1070,7 +1070,7 @@ object Trading {
         return account.copy(
             cash = account.cash + amount,
             deposited = account.deposited + amount,
-            transactions = kuerzen(account.transactions + tx),
+            transactions = trimDown(account.transactions + tx),
         )
     }
 
@@ -1081,9 +1081,9 @@ object Trading {
         if (amount > available + 1e-9) return TradeResult(account, Err.ONLY_AVAILABLE, extra = max(0.0, available))
         val tx = Transaction(id = newId("wd", now), ts = now, type = TxType.WITHDRAWAL, title = "", amount = -amount, tag = "WITHDRAWAL")
         return TradeResult(account.copy(
-            cash = kasse(account.cash - amount),
+            cash = cashPosition(account.cash - amount),
             withdrawn = account.withdrawn + amount,
-            transactions = kuerzen(account.transactions + tx),
+            transactions = trimDown(account.transactions + tx),
         ))
     }
 
@@ -1108,7 +1108,7 @@ object Trading {
             cash = account.cash + gross - taxed.tax,
             interestAccrued = 0.0,
             tax = taxed.state,
-            transactions = kuerzen(account.transactions + tx),
+            transactions = trimDown(account.transactions + tx),
         )
     }
 
@@ -1153,17 +1153,17 @@ object Trading {
             // The tax year is the year of payment, as long as it is still open in the portfolio. For ETFs the partial exemption applies.
             val zufluss = d.exDate + payDelayMs
             val wann = if (Tax.yearOf(zufluss) >= acc.tax.year) zufluss else now
-            val taxed = Tax.apply(acc.tax, gross * (1.0 - teilfreistellung(pos.symbol, pos.name, acc.positions.firstOrNull { it.key == pos.key }?.artOderNull)), Tax.Kind.ERTRAG, allowance, wann)
+            val taxed = Tax.apply(acc.tax, gross * (1.0 - partialExemption(pos.symbol, pos.name, acc.positions.firstOrNull { it.key == pos.key }?.artOderNull)), Tax.Kind.ERTRAG, allowance, wann)
             val tx = Transaction(
                 id = id, ts = d.exDate + payDelayMs, type = TxType.DIVIDEND,
                 title = pos.name, amount = gross - taxed.tax, qty = qty, price = d.perShare,
                 symbol = pos.symbol, tax = taxed.tax, key = pos.key, tag = "DIVIDEND",
-                via = if (wiederanlegen(acc, pos.symbol, wiederanlageGlobal)) WIEDERANLAGE else "",
+                via = if (isReinvestEnabled(acc, pos.symbol, wiederanlageGlobal)) WIEDERANLAGE else "",
             )
             acc = acc.copy(
                 cash = acc.cash + gross - taxed.tax,
                 tax = taxed.state,
-                transactions = kuerzen(acc.transactions + tx),
+                transactions = trimDown(acc.transactions + tx),
             )
             known += id
         }
@@ -1179,16 +1179,16 @@ object Trading {
     // This long after the payment a marked dividend waits for a fresh price.
     const val WIEDERANLAGE_FRIST_MS = 30L * 86_400_000L
 
-    fun wiederanlageId(dividendeId: String): String = "reinv-$dividendeId"
+    fun reinvestmentId(dividendeId: String): String = "reinv-$dividendeId"
 
     // Whether the dividends of symbol are reinvested: own choice of the position, otherwise the setting.
-    fun wiederanlegen(account: Account, symbol: String, global: Boolean): Boolean = account.wiederanlage[symbol] ?: global
+    fun isReinvestEnabled(account: Account, symbol: String, global: Boolean): Boolean = account.wiederanlage[symbol] ?: global
 
     // Invest marked dividends in fractional shares of the same stock: net amount after tax, without order fee, at the
     // ask price with spread as for the savings plan and only with a fresh price. Without a fresh price the dividend waits until the
     // next run, at most WIEDERANLAGE_FRIST_MS. Whoever has meanwhile switched the toggle off or sold the position
     // keeps the money as balance.
-    fun dividendenWiederanlegen(
+    fun reinvestDividends(
         account: Account,
         quotes: Map<String, Quote>,
         now: Long = System.currentTimeMillis(),
@@ -1202,8 +1202,8 @@ object Trading {
         val erledigt = account.transactions.asSequence().filter { it.type == TxType.BUY && it.via == VIA_DIVIDENDE }.map { it.id }.toHashSet()
         var acc = account
         for (d in offen) {
-            val id = wiederanlageId(d.id)
-            if (id in erledigt || !wiederanlegen(acc, d.symbol, global)) continue
+            val id = reinvestmentId(d.id)
+            if (id in erledigt || !isReinvestEnabled(acc, d.symbol, global)) continue
             val pos = acc.positions.firstOrNull { it.key == d.key.ifBlank { d.symbol } && it.derivative == null } ?: continue
             val q = quotes[pos.symbol]
             if (!isQuoteFresh(q, now)) continue
@@ -1226,16 +1226,16 @@ object Trading {
         einst: AlarmEinstellung = AlarmEinstellung(),
     ): Pair<Account, List<PriceAlert>> {
         if (account.alerts.isEmpty()) return account to emptyList()
-        val heute = handelstag(now)
+        val heute = tradingDay(now)
         val fired = account.alerts.filter { a ->
             if (a.art.isNotEmpty()) return@filter false
             if (a.ausgeloestAm > 0 && a.tagesProzent <= 0) return@filter false
-            if (AlarmAktionen.schweigt(a, einst, now)) return@filter false
+            if (AlarmAktionen.isSilenced(a, einst, now)) return@filter false
             val q = quotes[a.symbol] ?: return@filter false
             if (!isQuoteFresh(q, now)) return@filter false
             if (a.tagesProzent > 0) {
-                q.prevClose > 0 && q.marketTime > 0 && handelstag(q.marketTime) == heute && abs(q.changePct) >= a.tagesProzent &&
-                    SigmaAlarm.wiederholungFaellig(a.abkuehlMin, a.letzteMeldung, a.gemeldetAm, heute, now, a.merk.toDoubleOrNull(), q.changePct, a.tagesProzent)
+                q.prevClose > 0 && q.marketTime > 0 && tradingDay(q.marketTime) == heute && abs(q.changePct) >= a.tagesProzent &&
+                    SigmaAlarm.isRepeatDue(a.abkuehlMin, a.letzteMeldung, a.gemeldetAm, heute, now, a.merk.toDoubleOrNull(), q.changePct, a.tagesProzent)
             } else if (a.above) q.price >= a.target else q.price <= a.target
         }
         if (fired.isEmpty()) return account to emptyList()
@@ -1260,13 +1260,13 @@ object Trading {
                     else -> a.copy(ausgeloestAm = now, letzteMeldung = now)
                 }
             },
-            transactions = kuerzen(account.transactions + txs),
+            transactions = trimDown(account.transactions + txs),
         ) to fired
     }
 
     // Work in the results of the further alarm kinds (Alarmarten.pruefen): state and report day per alarm, each report
     // as an event. Alarms that no longer exist in the meantime are skipped. The alarms remain.
-    fun artenMelden(
+    fun reportAlertKinds(
         account: Account, ergebnisse: Map<String, Alarmarten.Ergebnis>, kurse: Map<String, Quote>, now: Long = System.currentTimeMillis(),
     ): Pair<Account, List<PriceAlert>> {
         if (ergebnisse.isEmpty()) return account to emptyList()
@@ -1285,16 +1285,16 @@ object Trading {
             n
         }
         if (neu == account.alerts && txs.isEmpty()) return account to emptyList()
-        return account.copy(alerts = neu, transactions = if (txs.isEmpty()) account.transactions else kuerzen(account.transactions + txs)) to gemeldet
+        return account.copy(alerts = neu, transactions = if (txs.isEmpty()) account.transactions else trimDown(account.transactions + txs)) to gemeldet
     }
 
     // Note reports without a user's alarm (radar, reminders of IPOs and macro dates) as events; the notification
     // arises from the new transaction as with the alarms.
-    fun meldungenBuchen(account: Account, meldungen: List<Transaction>): Account =
-        if (meldungen.isEmpty()) account else account.copy(transactions = kuerzen(account.transactions + meldungen))
+    fun bookNotifications(account: Account, meldungen: List<Transaction>): Account =
+        if (meldungen.isEmpty()) account else account.copy(transactions = trimDown(account.transactions + meldungen))
 
     // Trading day of a point in time: days since 1970 in the exchange's time zone.
-    fun handelstag(t: Long): Long = java.time.Instant.ofEpochMilli(t).atZone(MarketHours.zone).toLocalDate().toEpochDay()
+    fun tradingDay(t: Long): Long = java.time.Instant.ofEpochMilli(t).atZone(MarketHours.zone).toLocalDate().toEpochDay()
 
     // Watchlist
 
@@ -1309,7 +1309,7 @@ object Trading {
         val meta = if (symbol in account.watchlist) account.watchMeta else if (price > 0) {
             account.watchMeta + (symbol to WatchMeta(now, price, firstAddedAt = alt?.ersterZeitpunkt ?: now, firstPrice = alt?.ersterKurs ?: price))
         } else account.watchMeta
-        return Watchlisten.setze(account, l, ziel + symbol).copy(watchMeta = meta)
+        return Watchlisten.setValueOf(account, l, ziel + symbol).copy(watchMeta = meta)
     }
 
     // The entry in watchMeta stays, so that a new addition knows the first one. liste null = from all lists.
@@ -1317,7 +1317,7 @@ object Trading {
         var r = account
         for (i in account.watchlisten.indices) {
             if (liste != null && liste != i) continue
-            r = Watchlisten.setze(r, i, r.watchlisten[i].symbole - symbol)
+            r = Watchlisten.setValueOf(r, i, r.watchlisten[i].symbole - symbol)
         }
         return r
     }
@@ -1342,7 +1342,7 @@ object Trading {
 
     // Starting balance of the portfolio in euros: the opening transaction of the setup, otherwise the default. A reset brings
     // the portfolio to this state (not to 50,000 euros if someone started with 60,000 dollars).
-    fun startkapital(account: Account): Double =
+    fun startingCapital(account: Account): Double =
         account.transactions.firstOrNull { it.tag == "OPENING" && it.amount.isFinite() && it.amount > 0 }?.amount ?: START_CASH
 
     fun fresh(now: Long = System.currentTimeMillis(), capital: Double = START_CASH): Account =

@@ -25,7 +25,7 @@ object Staatsgeld {
     private fun JsonElement?.obj(): JsonObject? = this as? JsonObject
     private fun JsonElement?.arr(): JsonArray? = this as? JsonArray
     private fun JsonElement?.text(): String? = (this as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content
-    private fun JsonElement?.zahl(): Double? = (this as? JsonPrimitive)?.takeIf { it !is JsonNull }?.let { it.doubleOrNull ?: it.content.replace(",", "").toDoubleOrNull() }
+    private fun JsonElement?.numberFrom(): Double? = (this as? JsonPrimitive)?.takeIf { it !is JsonNull }?.let { it.doubleOrNull ?: it.content.replace(",", "").toDoubleOrNull() }
 
     // USA, TED, UK; EU is the budget of the EU Commission
     enum class Quelle { USA, TED, UK, EU }
@@ -37,23 +37,23 @@ object Staatsgeld {
     class Posten(val quelle: Quelle, val art: Art, val jahr: Int, val monat: Int, val betrag: Double, val waehrung: String, val kaeufer: String = "")
 
     // Names of winners and recipients arrive from the sources with HTML entities
-    fun entschluesseln(s: String): String = s.replace("&quot;", "\"").replace("&amp;", "&").replace("&#39;", "'").replace("&apos;", "'").replace("&lt;", "<").replace("&gt;", ">").trim()
+    fun decrypt(s: String): String = s.replace("&quot;", "\"").replace("&amp;", "&").replace("&#39;", "'").replace("&apos;", "'").replace("&lt;", "<").replace("&gt;", ">").trim()
 
-    private fun anfuehrung(s: String): String = Json.encodeToString(kotlinx.serialization.serializer<String>(), s)
+    private fun quoteAsJson(s: String): String = Json.encodeToString(kotlinx.serialization.serializer<String>(), s)
 
     // European legal forms at the end of a name that FirmaName does not know (GmbH, SRL, SAS, BV, Sp. z o.o. and similar)
     private val EU_FORMEN = setOf("gmbh", "mbh", "kg", "kgaa", "co", "srl", "sas", "sarl", "bv", "sl", "slu", "oy", "aps", "llp", "ug", "ohg", "sp", "z", "o", "oo", "zoo")
 
     // Does a name from a notice belong to the company? Like FirmaName.passt, after stripping European legal forms.
-    fun passt(name: String, schluessel: List<String>): Boolean {
+    fun fitsTo(name: String, schluessel: List<String>): Boolean {
         val w = name.lowercase().replace(".", "").split(Regex("[\\s,]+")).filter { it.isNotEmpty() }.toMutableList()
         while (w.size > 1 && (w.last() in EU_FORMEN || w.last() == "&")) w.removeAt(w.size - 1)
-        return FirmaName.passt(w.joinToString(" "), schluessel)
+        return FirmaName.fitsTo(w.joinToString(" "), schluessel)
     }
 
     // A company's search term for the sources: words of the name without legal form, only letters and digits
-    fun suchwort(name: String): String =
-        FirmaName.woerter(name).joinToString(" ") { it.filter { c -> c.isLetterOrDigit() } }.trim()
+    fun searchKeyword(name: String): String =
+        FirmaName.wordList(name).joinToString(" ") { it.filter { c -> c.isLetterOrDigit() } }.trim()
 
     // ------------------------------------------------------------ USA: USAspending
 
@@ -62,87 +62,87 @@ object Staatsgeld {
     // Contracts (A to D), grants (02 to 05), direct payments (06, 10), loans (07, 08), other aid (09, 11)
     private val USA_ALLE = listOf("A", "B", "C", "D", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11")
     private val USA_HILFEN = listOf("02", "03", "04", "05", "06", "09", "10", "11")
-    private fun codes(l: List<String>) = l.joinToString(",") { "\"$it\"" }
+    private fun joinCodesJson(l: List<String>) = l.joinToString(",") { "\"$it\"" }
 
-    fun usaEmpfaengerKoerper(suchwort: String) =
-        """{"keyword":${anfuehrung(suchwort)},"limit":50,"page":1,"order":"desc","sort":"amount"}"""
+    fun usaRecipientBody(suchwort: String) =
+        """{"keyword":${quoteAsJson(suchwort)},"limit":50,"page":1,"order":"desc","sort":"amount"}"""
 
     // ebene: P parent company, C subsidiary, R recipient without a parent
     class Empfaenger(val id: String, val name: String, val ebene: String, val betrag: Double)
 
-    fun usaEmpfaengerLesen(text: String): List<Empfaenger> = runCatching {
+    fun parseUsaRecipients(text: String): List<Empfaenger> = runCatching {
         json.parseToJsonElement(text).jsonObject["results"].arr().orEmpty().mapNotNull { e ->
             val o = e.obj() ?: return@mapNotNull null
             Empfaenger(
                 o["id"].text() ?: return@mapNotNull null, o["name"].text() ?: return@mapNotNull null,
-                o["recipient_level"].text().orEmpty(), o["amount"].zahl() ?: 0.0,
+                o["recipient_level"].text().orEmpty(), o["amount"].numberFrom() ?: 0.0,
             )
         }
     }.getOrDefault(emptyList())
 
     // The recipient whose name matches the company (parent company or recipient without a parent, never a subsidiary under
     // its own name). Several hits: the one with the highest amount. For the parent, the identifier covers all subsidiaries.
-    fun usaEmpfaengerWaehlen(liste: List<Empfaenger>, schluessel: List<String>): Empfaenger? =
+    fun chooseUsaRecipient(liste: List<Empfaenger>, schluessel: List<String>): Empfaenger? =
         liste.filter { it.ebene == "P" || it.ebene == "R" }
-            .filter { FirmaName.passt(it.name, schluessel) }
+            .filter { FirmaName.fitsTo(it.name, schluessel) }
             .maxByOrNull { it.betrag }
 
     // Maximum number of recipients that are added up (four fetches per recipient)
     const val USA_MAX_EMPFAENGER = 3
 
     // The part before the suffix -P, -C or -R: the same recipient at different levels shares it
-    fun usaStamm(id: String): String = id.substringBeforeLast('-')
+    fun usaRecipientStem(id: String): String = id.substringBeforeLast('-')
 
     // Candidates for the total: all recipients with an amount whose name matches the company, including subsidiaries (C) under their own
     // name. The same recipient at several levels counts once: the parent level (P) with amount, because it includes the
     // subsidiaries, otherwise the subsidiary level. Largest amount first, at most USA_MAX_EMPFAENGER + 1 (reserve for the
     // check for double counting).
-    fun usaKandidaten(liste: List<Empfaenger>, schluessel: List<String>): List<Empfaenger> =
-        liste.filter { it.betrag > 0 && FirmaName.passt(it.name, schluessel) }
-            .groupBy { usaStamm(it.id) }
+    fun usaCandidates(liste: List<Empfaenger>, schluessel: List<String>): List<Empfaenger> =
+        liste.filter { it.betrag > 0 && FirmaName.fitsTo(it.name, schluessel) }
+            .groupBy { usaRecipientStem(it.id) }
             .map { (_, l) -> l.filter { it.ebene == "P" }.maxByOrNull { it.betrag } ?: l.maxByOrNull { it.betrag }!! }
             .sortedByDescending { it.betrag }
             .take(USA_MAX_EMPFAENGER + 1)
 
     // Identifiers of the parent companies from the individual query of a recipient (GET /recipient/{id}/, field parents)
-    fun usaElternLesen(text: String): List<String> = runCatching {
+    fun parseUsaParents(text: String): List<String> = runCatching {
         json.parseToJsonElement(text).jsonObject["parents"].arr().orEmpty().mapNotNull { it.obj()?.get("parent_id").text() }
     }.getOrDefault(emptyList())
 
     // Without double counting: a candidate is dropped if one of its parent companies (other than itself) is another
     // candidate at parent level; that identifier already covers it. eltern: candidate identifier to the identifiers of its
     // parent companies (empty if unknown). The amount of the parent level takes precedence, on a tie the first.
-    fun usaEmpfaengerZusammen(kandidaten: List<Empfaenger>, eltern: Map<String, List<String>>): List<Empfaenger> {
-        val muetter = kandidaten.filter { it.ebene == "P" }.associateBy { usaStamm(it.id) }
+    fun mergeUsaRecipients(kandidaten: List<Empfaenger>, eltern: Map<String, List<String>>): List<Empfaenger> {
+        val muetter = kandidaten.filter { it.ebene == "P" }.associateBy { usaRecipientStem(it.id) }
         return kandidaten.filter { k ->
-            val stamm = usaStamm(k.id)
-            eltern[k.id].orEmpty().none { p -> usaStamm(p) != stamm && muetter[usaStamm(p)]?.let { it.id != k.id } == true }
+            val stamm = usaRecipientStem(k.id)
+            eltern[k.id].orEmpty().none { p -> usaRecipientStem(p) != stamm && muetter[usaRecipientStem(p)]?.let { it.id != k.id } == true }
         }.take(USA_MAX_EMPFAENGER)
     }
 
     // Merge totals per name from several recipients (agencies, programmes), largest first
-    fun usaKategorienZusammen(listen: List<List<Pair<String, Double>>>, max: Int = 6): List<Pair<String, Double>> =
+    fun mergeUsaCategories(listen: List<List<Pair<String, Double>>>, max: Int = 6): List<Pair<String, Double>> =
         listen.flatten().groupBy { it.first }.map { (n, l) -> n to l.sumOf { it.second } }.sortedByDescending { it.second }.take(max)
 
     // Merge contracts of several recipients: without duplicates (same identifier), largest first
-    fun usaAuftraegeZusammen(listen: List<List<Behoerden.Auftrag>>, max: Int = 5): List<Behoerden.Auftrag> =
+    fun mergeUsaContracts(listen: List<List<Behoerden.Auftrag>>, max: Int = 5): List<Behoerden.Auftrag> =
         listen.flatten().distinctBy { it.intern.ifEmpty { it.id + "|" + it.betrag } }.sortedByDescending { it.betrag }.take(max)
 
-    private fun usaFilter(id: String, codes: List<String>, von: String, bis: String) =
-        """{"recipient_id":${anfuehrung(id)},"award_type_codes":[${codes(codes)}],"time_period":[{"start_date":"$von","end_date":"$bis"}]}"""
+    private fun usaFilterJson(id: String, codes: List<String>, von: String, bis: String) =
+        """{"recipient_id":${quoteAsJson(id)},"award_type_codes":[${joinCodesJson(codes)}],"time_period":[{"start_date":"$von","end_date":"$bis"}]}"""
 
-    fun usaVerlaufKoerper(id: String, von: String, bis: String) =
-        """{"group":"month","filters":${usaFilter(id, USA_ALLE, von, bis)}}"""
+    fun usaHistoryBody(id: String, von: String, bis: String) =
+        """{"group":"month","filters":${usaFilterJson(id, USA_ALLE, von, bis)}}"""
 
     // Calendar month to the US government's fiscal year and fiscal month (the fiscal year starts in October): 1 = October
-    internal fun kalender(haushaltsjahr: Int, haushaltsmonat: Int): Pair<Int, Int> {
+    internal fun fiscalToCalendarMonth(haushaltsjahr: Int, haushaltsmonat: Int): Pair<Int, Int> {
         val monat = (haushaltsmonat + 8) % 12 + 1
         val jahr = if (haushaltsmonat <= 3) haushaltsjahr - 1 else haushaltsjahr
         return jahr to monat
     }
 
     // Per month: contracts, grants (with direct payments and other aid) and loans in dollars
-    fun usaVerlaufLesen(text: String): List<Posten> = runCatching {
+    fun parseUsaHistory(text: String): List<Posten> = runCatching {
         val aus = ArrayList<Posten>()
         for (e in json.parseToJsonElement(text).jsonObject["results"].arr().orEmpty()) {
             val o = e.obj() ?: continue
@@ -150,27 +150,27 @@ object Staatsgeld {
             val fj = z["fiscal_year"].text()?.toIntOrNull() ?: continue
             val hm = z["month"].text()?.toIntOrNull() ?: continue
             if (hm !in 1..12) continue
-            val (j, m) = kalender(fj, hm)
+            val (j, m) = fiscalToCalendarMonth(fj, hm)
             fun add(art: Art, v: Double) { if (v != 0.0) aus += Posten(Quelle.USA, art, j, m, v, "USD") }
-            add(Art.AUFTRAG, o["Contract_Obligations"].zahl() ?: 0.0)
-            add(Art.ZUSCHUSS, (o["Grant_Obligations"].zahl() ?: 0.0) + (o["Direct_Obligations"].zahl() ?: 0.0) + (o["Other_Obligations"].zahl() ?: 0.0))
-            add(Art.KREDIT, o["Loan_Obligations"].zahl() ?: 0.0)
+            add(Art.AUFTRAG, o["Contract_Obligations"].numberFrom() ?: 0.0)
+            add(Art.ZUSCHUSS, (o["Grant_Obligations"].numberFrom() ?: 0.0) + (o["Direct_Obligations"].numberFrom() ?: 0.0) + (o["Other_Obligations"].numberFrom() ?: 0.0))
+            add(Art.KREDIT, o["Loan_Obligations"].numberFrom() ?: 0.0)
         }
         aus
     }.getOrDefault(emptyList())
 
-    fun usaAuftraggeberKoerper(id: String, von: String, bis: String) =
-        """{"filters":${usaFilter(id, listOf("A", "B", "C", "D", "02", "03", "04", "05", "06", "09", "10", "11"), von, bis)},"limit":6,"page":1}"""
+    fun usaAgenciesBody(id: String, von: String, bis: String) =
+        """{"filters":${usaFilterJson(id, listOf("A", "B", "C", "D", "02", "03", "04", "05", "06", "09", "10", "11"), von, bis)},"limit":6,"page":1}"""
 
-    fun usaProgrammeKoerper(id: String, von: String, bis: String) =
-        """{"filters":${usaFilter(id, USA_HILFEN, von, bis)},"limit":6,"page":1}"""
+    fun usaProgramsBody(id: String, von: String, bis: String) =
+        """{"filters":${usaFilterJson(id, USA_HILFEN, von, bis)},"limit":6,"page":1}"""
 
     // Name and amount per row of a category (agency, programme); entries without an amount are dropped
-    fun usaKategorieLesen(text: String): List<Pair<String, Double>> = runCatching {
+    fun parseUsaCategory(text: String): List<Pair<String, Double>> = runCatching {
         json.parseToJsonElement(text).jsonObject["results"].arr().orEmpty().mapNotNull { e ->
             val o = e.obj() ?: return@mapNotNull null
             val n = o["name"].text()?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
-            val b = o["amount"].zahl()?.takeIf { it > 0 } ?: return@mapNotNull null
+            val b = o["amount"].numberFrom()?.takeIf { it > 0 } ?: return@mapNotNull null
             n to b
         }
     }.getOrDefault(emptyList())
@@ -182,20 +182,20 @@ object Staatsgeld {
     private val TED_FELDER = listOf("publication-date", "winner-name", "total-value", "tender-value-cur", "buyer-name")
 
     // Contract award notices from a date on in which a winner's name starts with the search term, newest first
-    fun tedKoerper(suchwort: String, ab: LocalDate, seite: Int): String {
+    fun tedRequestBody(suchwort: String, ab: LocalDate, seite: Int): String {
         val tag = ab.toString().replace("-", "")
         val q = "winner-name=\"${suchwort.replace("\"", "")}*\" AND notice-type=can-standard AND publication-date>=$tag"
-        return """{"query":${anfuehrung(q)},"fields":[${TED_FELDER.joinToString(",") { "\"$it\"" }}],"limit":$TED_SEITE,"page":$seite,"scope":"ALL","paginationMode":"PAGE_NUMBER","sortField":"publication-date","sortOrder":"DESC"}"""
+        return """{"query":${quoteAsJson(q)},"fields":[${TED_FELDER.joinToString(",") { "\"$it\"" }}],"limit":$TED_SEITE,"page":$seite,"scope":"ALL","paginationMode":"PAGE_NUMBER","sortField":"publication-date","sortOrder":"DESC"}"""
     }
 
     class Zuschlag(val nummer: String, val datum: String, val gewinner: List<String>, val wert: Double?, val waehrung: String?, val kaeufer: String)
 
     // All names of a field that holds one list per language; without duplicates
-    private fun sprachNamen(e: JsonElement?): List<String> = e.obj()?.values.orEmpty().flatMap { v -> v.arr().orEmpty().mapNotNull { it.text() } }.map { entschluesseln(it) }.filter { it.isNotEmpty() }.distinct()
+    private fun namesInAllLanguages(e: JsonElement?): List<String> = e.obj()?.values.orEmpty().flatMap { v -> v.arr().orEmpty().mapNotNull { it.text() } }.map { decrypt(it) }.filter { it.isNotEmpty() }.distinct()
 
     class TedSeite(val zuschlaege: List<Zuschlag>, val gesamt: Int)
 
-    fun tedLesen(text: String): TedSeite? = runCatching {
+    fun parseTed(text: String): TedSeite? = runCatching {
         val o = json.parseToJsonElement(text).jsonObject
         val liste = o["notices"].arr() ?: return null
         val aus = liste.mapNotNull { e ->
@@ -203,16 +203,16 @@ object Staatsgeld {
             Zuschlag(
                 n["publication-number"].text() ?: return@mapNotNull null,
                 n["publication-date"].text().orEmpty().take(10),
-                sprachNamen(n["winner-name"]),
-                n["total-value"].zahl(),
+                namesInAllLanguages(n["winner-name"]),
+                n["total-value"].numberFrom(),
                 n["tender-value-cur"].arr()?.firstOrNull().text(),
-                sprachNamen(n["buyer-name"]).firstOrNull().orEmpty(),
+                namesInAllLanguages(n["buyer-name"]).firstOrNull().orEmpty(),
             )
         }
-        TedSeite(aus, o["totalNoticeCount"].zahl()?.toInt() ?: aus.size)
+        TedSeite(aus, o["totalNoticeCount"].numberFrom()?.toInt() ?: aus.size)
     }.getOrNull()
 
-    private fun jahrMonat(datum: String): Pair<Int, Int>? {
+    private fun yearAndMonth(datum: String): Pair<Int, Int>? {
         if (datum.length < 7) return null
         val j = datum.substring(0, 4).toIntOrNull() ?: return null
         val m = datum.substring(5, 7).toIntOrNull() ?: return null
@@ -221,34 +221,34 @@ object Staatsgeld {
 
     // Awards whose winners all belong to the company (otherwise the amount cannot be attributed to the company), with amount and
     // currency. Only from the year abJahr (with a truncated list only whole years count).
-    fun tedPosten(zuschlaege: List<Zuschlag>, schluessel: List<String>, abJahr: Int = 0): List<Posten> =
+    fun tedItems(zuschlaege: List<Zuschlag>, schluessel: List<String>, abJahr: Int = 0): List<Posten> =
         zuschlaege.mapNotNull { z ->
             val w = z.wert?.takeIf { it > 0 } ?: return@mapNotNull null
             val cur = z.waehrung?.takeIf { it.length == 3 } ?: return@mapNotNull null
-            if (z.gewinner.isEmpty() || !z.gewinner.all { passt(it, schluessel) }) return@mapNotNull null
-            val (j, m) = jahrMonat(z.datum) ?: return@mapNotNull null
+            if (z.gewinner.isEmpty() || !z.gewinner.all { fitsTo(it, schluessel) }) return@mapNotNull null
+            val (j, m) = yearAndMonth(z.datum) ?: return@mapNotNull null
             if (j < abJahr) return@mapNotNull null
             Posten(Quelle.TED, Art.AUFTRAG, j, m, w, cur, z.kaeufer)
         }
 
-    fun tedAdresse(nummer: String) = "https://ted.europa.eu/en/notice/-/detail/$nummer"
+    fun tedNoticeUrl(nummer: String) = "https://ted.europa.eu/en/notice/-/detail/$nummer"
 
     // ------------------------------------------------------------ UK: Contracts Finder
 
     const val UK = "https://www.contractsfinder.service.gov.uk/api/rest/2/search_notices/json"
 
-    fun ukKoerper(suchwort: String, ab: LocalDate) =
-        """{"searchCriteria":{"keyword":${anfuehrung(suchwort)},"types":["Contract"],"statuses":["Awarded"],"publishedFrom":"$ab"},"size":1000}"""
+    fun ukRequestBody(suchwort: String, ab: LocalDate) =
+        """{"searchCriteria":{"keyword":${quoteAsJson(suchwort)},"types":["Contract"],"statuses":["Awarded"],"publishedFrom":"$ab"},"size":1000}"""
 
     class UkZuschlag(val id: String, val kennung: String, val kaeufer: String, val lieferant: String, val wert: Double, val datum: String)
 
-    fun ukLesen(text: String): List<UkZuschlag> = runCatching {
+    fun parseUkAwards(text: String): List<UkZuschlag> = runCatching {
         json.parseToJsonElement(text).jsonObject["noticeList"].arr().orEmpty().mapNotNull { e ->
             val i = e.obj()?.get("item").obj() ?: return@mapNotNull null
             UkZuschlag(
                 i["id"].text().orEmpty(), i["noticeIdentifier"].text() ?: return@mapNotNull null,
-                entschluesseln(i["organisationName"].text().orEmpty()), entschluesseln(i["awardedSupplier"].text() ?: return@mapNotNull null),
-                i["awardedValue"].zahl() ?: return@mapNotNull null,
+                decrypt(i["organisationName"].text().orEmpty()), decrypt(i["awardedSupplier"].text() ?: return@mapNotNull null),
+                i["awardedValue"].numberFrom() ?: return@mapNotNull null,
                 (i["awardedDate"].text() ?: i["publishedDate"].text()).orEmpty().take(10),
             )
         }
@@ -256,15 +256,15 @@ object Staatsgeld {
 
     // Awards to exactly one supplier that belongs to the company (several suppliers are listed comma-separated, the amount
     // then applies to all of them). Amounts under 1,000 are placeholders. A notice counts once.
-    fun ukPosten(liste: List<UkZuschlag>, schluessel: List<String>): List<Posten> =
+    fun ukItems(liste: List<UkZuschlag>, schluessel: List<String>): List<Posten> =
         liste.distinctBy { it.kennung }.mapNotNull { z ->
             if (z.wert < 1000 || z.lieferant.contains(",")) return@mapNotNull null
-            if (!passt(z.lieferant, schluessel)) return@mapNotNull null
-            val (j, m) = jahrMonat(z.datum) ?: return@mapNotNull null
+            if (!fitsTo(z.lieferant, schluessel)) return@mapNotNull null
+            val (j, m) = yearAndMonth(z.datum) ?: return@mapNotNull null
             Posten(Quelle.UK, Art.AUFTRAG, j, m, z.wert, "GBP", z.kaeufer)
         }
 
-    fun ukAdresse(id: String) = "https://www.contractsfinder.service.gov.uk/notice/$id"
+    fun ukNoticeUrl(id: String) = "https://www.contractsfinder.service.gov.uk/notice/$id"
 
     // ------------------------------------------------------------ EU budget (bundled)
 
@@ -276,7 +276,7 @@ object Staatsgeld {
     // Key "y:KUERZEL" or company name written together
     class EuDatei(val stand: String, val jahr0: Int, val firmen: Map<String, EuFirma>)
 
-    fun euLesen(text: String): EuDatei? = runCatching {
+    fun parseEuCases(text: String): EuDatei? = runCatching {
         val o = json.parseToJsonElement(text) as? JsonObject ?: return null
         if ((o["format"] as? JsonPrimitive)?.intOrNull != 1) return null
         val jahr0 = (o["jahr0"] as? JsonPrimitive)?.intOrNull ?: return null
@@ -285,16 +285,16 @@ object Staatsgeld {
         for (e in o["firmen"].arr() ?: return null) {
             val f = e.obj() ?: continue
             val name = f["n"].text().orEmpty()
-            val b = f["f"].arr().orEmpty().map { it.zahl() ?: 0.0 }
+            val b = f["f"].arr().orEmpty().map { it.numberFrom() ?: 0.0 }
             if (b.size != jahre) continue
             val p = f["p"].arr().orEmpty().mapNotNull { x ->
                 val a = x.arr() ?: return@mapNotNull null
                 val n = a.getOrNull(0).text() ?: return@mapNotNull null
-                val v = a.getOrNull(1).zahl() ?: return@mapNotNull null
+                val v = a.getOrNull(1).numberFrom() ?: return@mapNotNull null
                 n to v
             }
             val kuerzel = f["y"].arr().orEmpty().mapNotNull { it.text()?.takeIf { s -> s.isNotEmpty() } }
-            val schluessel = if (kuerzel.isEmpty()) listOf(FirmaName.schluessel(name)) else kuerzel.map { "y:$it" }
+            val schluessel = if (kuerzel.isEmpty()) listOf(FirmaName.keyOf(name)) else kuerzel.map { "y:$it" }
             val neu = EuFirma(name, b, p)
             for (k in schluessel) if (k.isNotEmpty() && aus[k] == null) aus[k] = neu
         }
@@ -302,16 +302,16 @@ object Staatsgeld {
     }.getOrNull()
 
     // Hit via the ticker in the catalogue, otherwise via the company name, only if unambiguous
-    fun euFuer(d: EuDatei?, namen: List<String>, symbol: String?): EuFirma? {
+    fun euCompanyFor(d: EuDatei?, namen: List<String>, symbol: String?): EuFirma? {
         d ?: return null
         if (symbol != null) d.firmen["y:$symbol"]?.let { return it }
-        return FirmaName.schluessel(namen).mapNotNull { d.firmen[it] }.distinct().singleOrNull()
+        return FirmaName.keyOf(namen).mapNotNull { d.firmen[it] }.distinct().singleOrNull()
     }
 
-    val europa: EuDatei? by lazy { runCatching { euLesen(Daten.text(DATEI_EU)) }.getOrNull() }
+    val europa: EuDatei? by lazy { runCatching { parseEuCases(Daten.text(DATEI_EU)) }.getOrNull() }
 
     // Annual totals of the EU budget as items in euros (years without an amount are dropped)
-    fun euPosten(d: EuDatei, f: EuFirma): List<Posten> =
+    fun euItems(d: EuDatei, f: EuFirma): List<Posten> =
         f.betraege.mapIndexedNotNull { i, v -> if (v > 0) Posten(Quelle.EU, Art.ZUSCHUSS, d.jahr0 + i, 0, v, "EUR") else null }
 
     // ------------------------------------------------------------ Evaluation
@@ -343,7 +343,7 @@ object Staatsgeld {
 
     // usd: dollars per unit of the currency, null if no rate is known (the source is then left out of the calculation).
     // extraAuftraggeber and extraProgramme: totals of the last twelve months in dollars from additional fetches (USA).
-    fun auswerten(
+    fun evaluate(
         posten: List<Posten>, heute: LocalDate, usd: (String) -> Double?,
         extraAuftraggeber: List<Pair<String, Double>> = emptyList(), extraProgramme: List<Pair<String, Double>> = emptyList(),
         programmeEu: List<Pair<String, Double>> = emptyList(),
@@ -354,13 +354,13 @@ object Staatsgeld {
         // The last twelve complete months and the twelve before them
         val jetzt = nr(heute.year, heute.monthValue)
         val ende = jetzt - 1
-        fun fenster(von: Int, bis: Int) = p.filter { it.m > 0 && nr(it.j, it.m) in von..bis }
-        val aktuell = fenster(ende - 11, ende)
-        val davor = fenster(ende - 23, ende - 12)
-        fun summe(l: List<P>, a: Art) = l.filter { it.a == a }.sumOf { it.d }
-        fun ohneKredit(l: List<P>) = summe(l, Art.AUFTRAG) + summe(l, Art.ZUSCHUSS)
-        val zwoelf = ohneKredit(aktuell)
-        val vorher = ohneKredit(davor).takeIf { it > 0 }
+        fun windowOf(von: Int, bis: Int) = p.filter { it.m > 0 && nr(it.j, it.m) in von..bis }
+        val aktuell = windowOf(ende - 11, ende)
+        val davor = windowOf(ende - 23, ende - 12)
+        fun totalOf(l: List<P>, a: Art) = l.filter { it.a == a }.sumOf { it.d }
+        fun sumWithoutLoans(l: List<P>) = totalOf(l, Art.AUFTRAG) + totalOf(l, Art.ZUSCHUSS)
+        val zwoelf = sumWithoutLoans(aktuell)
+        val vorher = sumWithoutLoans(davor).takeIf { it > 0 }
         // Calendar years: only complete ones, at most the last six, from the first one with an amount
         val jahreRoh = p.filter { it.a != Art.KREDIT && it.j < heute.year && it.d > 0 }.groupBy { it.j }.mapValues { (_, l) -> l.sumOf { it.d } }
         val letztes = heute.year - 1
@@ -370,7 +370,7 @@ object Staatsgeld {
         for (q in listOf(Quelle.USA, Quelle.TED, Quelle.UK)) {
             val a = aktuell.filter { it.q == q }
             val alle = p.any { it.q == q }
-            if (alle) zeilen += Zeile(q, summe(a, Art.AUFTRAG), summe(a, Art.ZUSCHUSS), summe(a, Art.KREDIT))
+            if (alle) zeilen += Zeile(q, totalOf(a, Art.AUFTRAG), totalOf(a, Art.ZUSCHUSS), totalOf(a, Art.KREDIT))
         }
         val eu = p.filter { it.q == Quelle.EU }
         eu.maxOfOrNull { it.j }?.let { j -> zeilen += Zeile(Quelle.EU, 0.0, eu.filter { it.j == j }.sumOf { it.d }, 0.0, j) }
@@ -378,14 +378,14 @@ object Staatsgeld {
         val besteller = aktuell.filter { it.a == Art.AUFTRAG && it.k.isNotEmpty() }.groupBy { it.k }.map { (k, l) -> k to l.sumOf { it.d } }
         val auftraggeber = (extraAuftraggeber + besteller).filter { it.second > 0 }.sortedByDescending { it.second }.take(5)
         val programme = (extraProgramme + programmeEu).filter { it.second > 0 }.sortedByDescending { it.second }.take(5)
-        val kredite = summe(aktuell, Art.KREDIT)
+        val kredite = totalOf(aktuell, Art.KREDIT)
         if (zwoelf <= 0 && kredite <= 0 && jahre.isEmpty() && eu.isEmpty()) return null
-        return Stand(zwoelf, summe(aktuell, Art.AUFTRAG), summe(aktuell, Art.ZUSCHUSS), kredite, vorher, jahre, zeilen, auftraggeber, programme)
+        return Stand(zwoelf, totalOf(aktuell, Art.AUFTRAG), totalOf(aktuell, Art.ZUSCHUSS), kredite, vorher, jahre, zeilen, auftraggeber, programme)
     }
 
     // Share of the total in annual revenue in percent; null without revenue or if the total exceeds revenue (committed
     // multi-year amounts can exceed it, in which case the share says nothing)
-    fun anteil(zwoelf: Double, umsatzUsd: Double?): Double? {
+    fun shareOf(zwoelf: Double, umsatzUsd: Double?): Double? {
         val u = umsatzUsd?.takeIf { it > 0 } ?: return null
         if (zwoelf <= 0) return null
         val a = zwoelf / u * 100

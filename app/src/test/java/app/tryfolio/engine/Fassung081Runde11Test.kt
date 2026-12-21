@@ -13,123 +13,123 @@ class Fassung081Runde11Test {
 
     // ---- 2548, 2549: exchange rates
 
-    @Test fun tabelleOhneDollarGiltNichtAlsVollstaendig() {
-        assertFalse(Runde11.fxVollstaendig(mapOf("EUR" to 1.0, "RUB" to 95.0)))
-        assertTrue(Runde11.fxVollstaendig(voll))
+    @Test fun tableWithoutDollarIsNotComplete() {
+        assertFalse(Runde11.isFxComplete(mapOf("EUR" to 1.0, "RUB" to 95.0)))
+        assertTrue(Runde11.isFxComplete(voll))
     }
 
-    @Test fun fehlenderDollarWirdNachEinerMinuteNeuGeholtNichtErstNachEinerStunde() {
+    @Test fun missingDollarRefetchedAfterAMinuteNotAnHour() {
         val ohneDollar = mapOf("EUR" to 1.0, "RUB" to 95.0)
-        assertFalse(Runde11.fxNeuHolen(ohneDollar, emptySet(), letzterErfolg = 1_000L, letzterVersuch = 1_000L, jetzt = 30_000L))
-        assertTrue(Runde11.fxNeuHolen(ohneDollar, emptySet(), 1_000L, 1_000L, 62_000L))
-        assertTrue(Runde11.fxNeuHolen(mapOf("EUR" to 1.0), emptySet(), 0L, 0L, 60_000L))
+        assertFalse(Runde11.shouldRefetchFx(ohneDollar, emptySet(), letzterErfolg = 1_000L, letzterVersuch = 1_000L, jetzt = 30_000L))
+        assertTrue(Runde11.shouldRefetchFx(ohneDollar, emptySet(), 1_000L, 1_000L, 62_000L))
+        assertTrue(Runde11.shouldRefetchFx(mapOf("EUR" to 1.0), emptySet(), 0L, 0L, 60_000L))
     }
 
-    @Test fun vollstaendigeTabelleBleibtEineStundeUndDauerbetriebHatKeineMehrAbrufe() {
-        assertFalse(Runde11.fxNeuHolen(voll, emptySet(), 1_000L, 1_000L, 1_000L + 3_599_000L))
-        assertTrue(Runde11.fxNeuHolen(voll, emptySet(), 1_000L, 1_000L, 1_000L + 3_600_000L))
+    @Test fun completeTableLastsAnHourWithoutExtraFetches() {
+        assertFalse(Runde11.shouldRefetchFx(voll, emptySet(), 1_000L, 1_000L, 1_000L + 3_599_000L))
+        assertTrue(Runde11.shouldRefetchFx(voll, emptySet(), 1_000L, 1_000L, 1_000L + 3_600_000L))
     }
 
-    @Test fun vermissteSeltenereWaehrungHoltNachZehnMinutenNeuAberNichtJedeMinute() {
-        assertFalse(Runde11.fxNeuHolen(voll, setOf("TWD"), 1_000L, 1_000L, 1_000L + 120_000L))
-        assertTrue(Runde11.fxNeuHolen(voll, setOf("TWD"), 1_000L, 1_000L, 1_000L + 600_000L))
-        assertFalse(Runde11.fxNeuHolen(voll, setOf("USD", "EUR", "GBP"), 1_000L, 1_000L, 1_000L + 600_000L))
+    @Test fun missingRareCurrencyRefetchesAfterTenMinutesNotEveryMinute() {
+        assertFalse(Runde11.shouldRefetchFx(voll, setOf("TWD"), 1_000L, 1_000L, 1_000L + 120_000L))
+        assertTrue(Runde11.shouldRefetchFx(voll, setOf("TWD"), 1_000L, 1_000L, 1_000L + 600_000L))
+        assertFalse(Runde11.shouldRefetchFx(voll, setOf("USD", "EUR", "GBP"), 1_000L, 1_000L, 1_000L + 600_000L))
     }
 
-    @Test fun uhrSprungRueckwaertsGiltAlsFaellig() {
-        assertTrue(Runde11.fxNeuHolen(voll, emptySet(), 10_000_000L, 10_000_000L, 5_000L))
+    @Test fun backwardClockJumpCountsAsDue() {
+        assertTrue(Runde11.shouldRefetchFx(voll, emptySet(), 10_000_000L, 10_000_000L, 5_000L))
     }
 
     // ---- 2548: network return
 
-    @Test fun rueckkehrOhneAusfallLoestNichtsAus() {
+    @Test fun recoveryWithoutOutageTriggersNothing() {
         val r = Runde11.Rueckkehr()
-        assertFalse(r.melden(10_000L, fehlerstand = false))
+        assertFalse(r.reportIt(10_000L, fehlerstand = false))
     }
 
-    @Test fun rueckkehrNachAusfallLoestEinmalAusUndDannPause() {
+    @Test fun recoveryAfterOutageTriggersOnceThenPauses() {
         val r = Runde11.Rueckkehr(abstandMs = 3_000L)
-        r.verloren()
-        assertTrue(r.melden(10_000L, false))
-        r.verloren()
-        assertFalse(r.melden(11_000L, false))
-        assertTrue(r.melden(13_500L, false))
+        r.markLost()
+        assertTrue(r.reportIt(10_000L, false))
+        r.markLost()
+        assertFalse(r.reportIt(11_000L, false))
+        assertTrue(r.reportIt(13_500L, false))
     }
 
-    @Test fun rueckkehrErkenntFehlerstandAuchOhneMeldungVerloren() {
+    @Test fun recoveryDetectsLostErrorStateWithoutReport() {
         val r = Runde11.Rueckkehr()
-        assertTrue(r.melden(10_000L, fehlerstand = true))
-        assertFalse(r.melden(20_000L, fehlerstand = false))
+        assertTrue(r.reportIt(10_000L, fehlerstand = true))
+        assertFalse(r.reportIt(20_000L, fehlerstand = false))
     }
 
-    @Test fun waechterMeldetAusfallUndRueckkehr() {
+    @Test fun watchdogReportsOutageAndRecovery() {
         val w = Runde10c.Waechter()
         var aus = 0
         var zurueck = 0
         w.beiAusfall = { aus++ }
         w.beiRueckkehr = { zurueck++ }
-        w.fehlgeschlagen(1_000L, "a"); w.fehlgeschlagen(1_001L, "b")
+        w.recordFailure(1_000L, "a"); w.recordFailure(1_001L, "b")
         assertEquals(0, aus)
-        w.fehlgeschlagen(1_002L, "c")
+        w.recordFailure(1_002L, "c")
         assertEquals(1, aus)
-        w.fehlgeschlagen(1_003L, "a")
+        w.recordFailure(1_003L, "a")
         assertEquals(1, aus)
-        w.antwort(7_000L)
+        w.answerFor(7_000L)
         assertEquals(1, zurueck)
-        w.antwort(8_000L)
+        w.answerFor(8_000L)
         assertEquals(1, zurueck)
     }
 
-    @Test fun waechterZuruecksetzenOeffnetSofort() {
+    @Test fun resettingWatchdogOpensImmediately() {
         val w = Runde10c.Waechter()
-        w.fehlgeschlagen(1_000L, "a"); w.fehlgeschlagen(1_001L, "b"); w.fehlgeschlagen(1_002L, "c")
-        assertTrue(w.sperren(1_500L))
-        w.zuruecksetzen(1_600L)
-        assertFalse(w.ohneNetz(1_700L))
-        assertFalse(w.sperren(1_700L))
+        w.recordFailure(1_000L, "a"); w.recordFailure(1_001L, "b"); w.recordFailure(1_002L, "c")
+        assertTrue(w.shouldBlock(1_500L))
+        w.resetState(1_600L)
+        assertFalse(w.withoutNetwork(1_700L))
+        assertFalse(w.shouldBlock(1_700L))
     }
 
     // ---- 2550, part 3: disabled sources
 
-    @Test fun krakenAusBetrifftKryptoEzbAusBetrifftDevisen() {
+    @Test fun krakenOffAffectsCryptoEcbOffAffectsForex() {
         val ohneKraken: (String) -> Boolean = { it != Quellenrang.Q.KRAKEN }
-        assertEquals(listOf(Quellenrang.Q.KRAKEN), Runde11.betroffeneQuellen("CRYPTO", false, ohneKraken))
-        assertTrue(Runde11.betroffeneQuellen("STOCK", false, ohneKraken).isEmpty())
+        assertEquals(listOf(Quellenrang.Q.KRAKEN), Runde11.affectedSources("CRYPTO", false, ohneKraken))
+        assertTrue(Runde11.affectedSources("STOCK", false, ohneKraken).isEmpty())
         val ohneEzb: (String) -> Boolean = { it != Quellenrang.Q.EZB }
-        assertEquals(listOf(Quellenrang.Q.EZB), Runde11.betroffeneQuellen("CURRENCY", true, ohneEzb))
-        assertTrue(Runde11.betroffeneQuellen("COMMODITY", false, ohneEzb).isEmpty())
+        assertEquals(listOf(Quellenrang.Q.EZB), Runde11.affectedSources("CURRENCY", true, ohneEzb))
+        assertTrue(Runde11.affectedSources("COMMODITY", false, ohneEzb).isEmpty())
     }
 
-    @Test fun yahooAusBetrifftNurSeitenMitGemerktemKurs() {
+    @Test fun yahooOffAffectsOnlyPagesWithCachedPrice() {
         val ohneYahoo: (String) -> Boolean = { it != Quellenrang.Q.YAHOO }
-        assertEquals(listOf(Quellenrang.Q.YAHOO), Runde11.betroffeneQuellen("STOCK", true, ohneYahoo))
-        assertTrue(Runde11.betroffeneQuellen("STOCK", false, ohneYahoo).isEmpty())
+        assertEquals(listOf(Quellenrang.Q.YAHOO), Runde11.affectedSources("STOCK", true, ohneYahoo))
+        assertTrue(Runde11.affectedSources("STOCK", false, ohneYahoo).isEmpty())
     }
 
-    @Test fun reihenfolgeNenntErsteGefragteQuelle() {
+    @Test fun orderNamesFirstQueriedSource() {
         val stufen = listOf("yahoo", "finnhub", "massive", "tiingo")
         val ohneYahoo: (String) -> Boolean = { it != "yahoo" }
-        assertEquals("finnhub" to 2, Runde11.hauptUndRest(stufen, ohneYahoo))
-        assertEquals("yahoo" to 3, Runde11.hauptUndRest(stufen) { true })
-        assertEquals(null to 0, Runde11.hauptUndRest(stufen) { false })
+        assertEquals("finnhub" to 2, Runde11.mainAndRest(stufen, ohneYahoo))
+        assertEquals("yahoo" to 3, Runde11.mainAndRest(stufen) { true })
+        assertEquals(null to 0, Runde11.mainAndRest(stufen) { false })
     }
 
-    @Test fun beideSprachenHabenDieselbenSchluessel() {
-        assertEquals(Runde11Texte.schluessel(true), Runde11Texte.schluessel(false))
-        for (k in Runde11Texte.schluessel(true)) {
+    @Test fun bothLanguagesHaveSameKeys() {
+        assertEquals(Runde11Texte.keyOf(true), Runde11Texte.keyOf(false))
+        for (k in Runde11Texte.keyOf(true)) {
             assertTrue(k, Runde11Texte.text(true, k, "x").isNotBlank())
             assertTrue(k, Runde11Texte.text(false, k, "x").isNotBlank())
         }
     }
 
-    @Test fun listeVerbindetNamenMitUnd() {
-        assertEquals("Kraken", Runde11Texte.liste(listOf("Kraken"), true))
-        assertEquals("Kraken und EZB", Runde11Texte.liste(listOf("Kraken", "EZB"), true))
-        assertEquals("A, B and C", Runde11Texte.liste(listOf("A", "B", "C"), false))
+    @Test fun listJoinsNamesWithAnd() {
+        assertEquals("Kraken", Runde11Texte.listOfItems(listOf("Kraken"), true))
+        assertEquals("Kraken und EZB", Runde11Texte.listOfItems(listOf("Kraken", "EZB"), true))
+        assertEquals("A, B and C", Runde11Texte.listOfItems(listOf("A", "B", "C"), false))
     }
 
-    @Test fun textenOhneGedankenstriche() {
-        for (de in listOf(true, false)) for (k in Runde11Texte.schluessel(de)) {
+    @Test fun textsWithoutAnyDash() {
+        for (de in listOf(true, false)) for (k in Runde11Texte.keyOf(de)) {
             val t = Runde11Texte.text(de, k, "x")
             assertFalse(t, t.contains('—') || t.contains('–'))
         }
@@ -137,68 +137,68 @@ class Fassung081Runde11Test {
 
     // ---- 2518: entry prices after splits
 
-    private fun abschlag(s: String, abstand: Double) = CopyUebersicht.Abschlag(s, 10.0, 10.0 * (1 + abstand), abstand, 2, 1_000_000.0)
+    private fun priceDiscount(s: String, abstand: Double) = CopyUebersicht.Abschlag(s, 10.0, 10.0 * (1 + abstand), abstand, 2, 1_000_000.0)
 
-    @Test fun verlustUeberFuenfundneunzigProzentGiltAlsNichtVergleichbar() {
-        assertTrue(Runde11.nichtVergleichbar(-1.0))
-        assertTrue(Runde11.nichtVergleichbar(-0.999))
-        assertTrue(Runde11.nichtVergleichbar(-0.961))
-        assertTrue(Runde11.nichtVergleichbar(-0.95))
-        assertFalse(Runde11.nichtVergleichbar(-0.94))
-        assertFalse(Runde11.nichtVergleichbar(-0.3))
-        assertTrue(Runde11.nichtVergleichbar(Double.NaN))
+    @Test fun lossOverNinetyFivePercentIsNotComparable() {
+        assertTrue(Runde11.isNotComparable(-1.0))
+        assertTrue(Runde11.isNotComparable(-0.999))
+        assertTrue(Runde11.isNotComparable(-0.961))
+        assertTrue(Runde11.isNotComparable(-0.95))
+        assertFalse(Runde11.isNotComparable(-0.94))
+        assertFalse(Runde11.isNotComparable(-0.3))
+        assertTrue(Runde11.isNotComparable(Double.NaN))
     }
 
-    @Test fun aufteilenTrenntNichtVergleichbareVonDerRangliste() {
-        val l = listOf(abschlag("YYAI", -1.0), abschlag("CABO", -0.977), abschlag("AAA", -0.6), abschlag("BBB", -0.2))
-        val a = Runde11.aufteilen(l)
+    @Test fun splittingSeparatesIncomparableFromRanking() {
+        val l = listOf(priceDiscount("YYAI", -1.0), priceDiscount("CABO", -0.977), priceDiscount("AAA", -0.6), priceDiscount("BBB", -0.2))
+        val a = Runde11.splitByActivity(l)
         assertEquals(listOf("AAA", "BBB"), a.rangliste.map { it.symbol })
         assertEquals(listOf("YYAI", "CABO"), a.nichtVergleichbar.map { it.symbol })
     }
 
-    private fun einstand(person: String, symbol: String, einstieg: Double, jetzt: Double) = CopyUebersicht.Einstand(
+    private fun lotCostBasis(person: String, symbol: String, einstieg: Double, jetzt: Double) = CopyUebersicht.Einstand(
         person = person, name = person, symbol = symbol, einstieg = einstieg, aktuell = jetzt, abstand = jetzt / einstieg - 1,
         erstes = 0L, letztes = 0L, kaeufe = 1, betrag = 100_000.0,
     )
 
-    @Test fun abschlaegeLiefertAlleZeilenUndDieAufteilungTrennt() {
-        val e = listOf(einstand("p1", "YYAI", 1.0, 0.0008), einstand("p2", "YYAI", 1.2, 0.0008), einstand("p1", "ZZZ", 10.0, 8.0))
-        val ab = CopyUebersicht.abschlaege(e)
+    @Test fun discountsYieldAllRowsAndSplitSeparates() {
+        val e = listOf(lotCostBasis("p1", "YYAI", 1.0, 0.0008), lotCostBasis("p2", "YYAI", 1.2, 0.0008), lotCostBasis("p1", "ZZZ", 10.0, 8.0))
+        val ab = CopyUebersicht.discounts(e)
         assertEquals(2, ab.size)
-        val a = Runde11.aufteilen(ab)
+        val a = Runde11.splitByActivity(ab)
         assertEquals(listOf("ZZZ"), a.rangliste.map { it.symbol })
         assertEquals(listOf("YYAI"), a.nichtVergleichbar.map { it.symbol })
     }
 
-    @Test fun leereListeBleibtLeer() {
-        val a = Runde11.aufteilen(emptyList())
+    @Test fun emptyListStaysEmpty() {
+        val a = Runde11.splitByActivity(emptyList())
         assertTrue(a.rangliste.isEmpty() && a.nichtVergleichbar.isEmpty())
     }
 
     // ---- quarterly figures: missing connection is not an error of the source
 
-    @Test fun nasdaqOhneVerbindungPausiertNurKurzUndMerktNichts() = kotlinx.coroutines.runBlocking {
+    @Test fun nasdaqWithoutConnectionPausesBrieflyAndRemembersNothing() = kotlinx.coroutines.runBlocking {
         var zeit = 1_000_000L
         var antwort = app.tryfolio.market.MarketApi.Antwort(0, null)
         val a = app.tryfolio.market.NasdaqAbruf(netz = { _ -> antwort }, uhr = { zeit }, abstandMs = 0)
-        assertEquals(null, a.holen("x", { 60_000L }) { it })
-        assertTrue(a.pausiert())
+        assertEquals(null, a.fetchOrGet("x", { 60_000L }) { it })
+        assertTrue(a.isPaused())
         // after ten seconds (instead of 15 minutes) the next fetch goes through again
         zeit += 11_000L
-        assertFalse(a.pausiert())
+        assertFalse(a.isPaused())
         antwort = app.tryfolio.market.MarketApi.Antwort(200, "abc")
-        assertEquals("abc", a.holen("x", { 60_000L }) { it })
+        assertEquals("abc", a.fetchOrGet("x", { 60_000L }) { it })
     }
 
-    @Test fun nasdaqNetzNeuHebtDieKurzePauseAufEineAblehnungBleibt() = kotlinx.coroutines.runBlocking {
+    @Test fun networkRestoreLiftsShortNasdaqPauseRejectionStays() = kotlinx.coroutines.runBlocking {
         val zeit = 1_000_000L
         val kurz = app.tryfolio.market.NasdaqAbruf(netz = { _ -> app.tryfolio.market.MarketApi.Antwort(0, null) }, uhr = { zeit }, abstandMs = 0)
-        kurz.holen("x", { 60_000L }) { it }
-        kurz.netzNeu()
-        assertFalse(kurz.pausiert())
+        kurz.fetchOrGet("x", { 60_000L }) { it }
+        kurz.onNetworkRestored()
+        assertFalse(kurz.isPaused())
         val abgelehnt = app.tryfolio.market.NasdaqAbruf(netz = { _ -> app.tryfolio.market.MarketApi.Antwort(503, null) }, uhr = { zeit }, abstandMs = 0)
-        abgelehnt.holen("x", { 60_000L }) { it }
-        abgelehnt.netzNeu()
-        assertTrue(abgelehnt.pausiert())
+        abgelehnt.fetchOrGet("x", { 60_000L }) { it }
+        abgelehnt.onNetworkRestored()
+        assertTrue(abgelehnt.isPaused())
     }
 }

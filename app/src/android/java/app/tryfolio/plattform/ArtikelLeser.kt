@@ -33,7 +33,7 @@ import kotlinx.serialization.json.Json
 // onGeladen reports the load state, leseAnfrage reads on tap only the visible text from the loaded page.
 @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
 @Composable
-fun ArtikelLeser(
+fun ArticleReader(
     adresse: String,
     wikipedia: Boolean,
     auslesen: Boolean,
@@ -72,7 +72,7 @@ fun ArtikelLeser(
         if (!auslesen || abgewiesen) return
         val ziel = view.url.orEmpty()
         // Interstitial page of Google News or redirect to blocked publisher pages: no article text
-        if (Lesemodus.zwischenseite(view.url) || app.tryfolio.market.Rss.nurSchlagzeile(ziel) || app.tryfolio.market.Rss.keinLesemodus(ziel)) return
+        if (Lesemodus.isInterstitial(view.url) || app.tryfolio.market.Rss.isHeadlineOnly(ziel) || app.tryfolio.market.Rss.isReaderModeBlocked(ziel)) return
         view.evaluateJavascript(if (wikipedia) WIKI_SCRIPT else EXTRACT_SCRIPT) { value ->
             if (abgewiesen) return@evaluateJavascript
             runCatching {
@@ -89,7 +89,7 @@ fun ArtikelLeser(
         val view = web
         if (view == null) { lesemodusMelden(emptyList()); return@LaunchedEffect }
         val ziel = view.url.orEmpty()
-        if (abgewiesen || app.tryfolio.market.Rss.nurSchlagzeile(ziel) || app.tryfolio.market.Rss.keinLesemodus(ziel)) {
+        if (abgewiesen || app.tryfolio.market.Rss.isHeadlineOnly(ziel) || app.tryfolio.market.Rss.isReaderModeBlocked(ziel)) {
             lesemodusMelden(emptyList())
             return@LaunchedEffect
         }
@@ -151,7 +151,7 @@ fun ArtikelLeser(
                     // Open only web pages, no schemes like intent:, market:, file:, content: or javascript:
                     // Ad and tracking services get no response (engine/LeserWerbeSperre) while the block is on
                     override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
-                        if (app.tryfolio.engine.LeserWerbeSperre.sperrtAnfrage(request.url?.host))
+                        if (app.tryfolio.engine.LeserWerbeSperre.blocksRequest(request.url?.host))
                             WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
                         else super.shouldInterceptRequest(view, request)
 
@@ -181,25 +181,25 @@ fun ArtikelLeser(
 
                     // Report errors of the main document (not of images, scripts or frames); the block stays
                     // untouched, there is neither a new fetch nor different headers.
-                    private fun melden(status: Int, adresse: String?) {
-                        if (!SeitenFehler.melden(status, adresse)) return
+                    private fun reportIt(status: Int, adresse: String?) {
+                        if (!SeitenFehler.reportIt(status, adresse)) return
                         abgewiesen = true
                         fehlerMelden(status)
                     }
 
                     override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, errorResponse: WebResourceResponse) {
-                        if (request.isForMainFrame) melden(errorResponse.statusCode, request.url.toString())
+                        if (request.isForMainFrame) reportIt(errorResponse.statusCode, request.url.toString())
                     }
 
                     override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                        if (request.isForMainFrame) melden(0, request.url.toString())
+                        if (request.isForMainFrame) reportIt(0, request.url.toString())
                     }
 
                     // Invalid certificate: the page is not loaded (as before), only the main frame reports.
                     override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
                         handler.cancel()
                         val u = view.url
-                        if (u == null || u == error.url) melden(0, error.url)
+                        if (u == null || u == error.url) reportIt(0, error.url)
                     }
 
                     override fun onPageCommitVisible(view: WebView, url: String?) {
@@ -209,7 +209,7 @@ fun ArtikelLeser(
                     override fun onPageFinished(view: WebView, url: String?) {
                         // Google News links first load an interstitial page (news.google.com, in the EU often
                         // consent.google.com); only the target page counts as loaded.
-                        if (!Lesemodus.zwischenseite(url)) { pageDone = true; geladenMelden(true) }
+                        if (!Lesemodus.isInterstitial(url)) { pageDone = true; geladenMelden(true) }
                         extract(view)
                     }
                 }

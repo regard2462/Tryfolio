@@ -63,7 +63,7 @@ internal object IndexLogos {
         "^940000-JOD-STRD" to f("JO"), "^133714-OMR-STRD" to f("OM"),
     )
 
-    fun kennt(symbol: String): Boolean = symbol in TABELLE
+    fun hasIndexLogo(symbol: String): Boolean = symbol in TABELLE
 
     // Address of the logo at Commons (as for the company logos via Special:FilePath), null without a logo file
     fun url(symbol: String): String? = TABELLE[symbol]?.datei?.let {
@@ -71,8 +71,8 @@ internal object IndexLogos {
     }
 
     // Index without a country (for example MSCI World): instead of a flag the globe symbol is shown
-    fun weltweit(symbol: String): Boolean = TABELLE[symbol]?.land?.isBlank() == true
+    fun isWorldwide(symbol: String): Boolean = TABELLE[symbol]?.land?.isBlank() == true
 
     // Country of the flag (empty: no country), null for symbols outside the table
-    fun land(symbol: String): String? = TABELLE[symbol]?.land?.takeIf { it.isNotBlank() }
+    fun countryOf(symbol: String): String? = TABELLE[symbol]?.land?.takeIf { it.isNotBlank() }
 }

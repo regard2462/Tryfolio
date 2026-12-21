@@ -11,11 +11,11 @@ class Fassung595LizenzenTest {
 
     private fun asset(name: String) = listOf("src/main/assets/$name", "../app/src/main/assets/$name").map { File(it) }.first { it.exists() }
 
-    private fun wurzel() = listOf("../THIRD_PARTY_LICENSES.txt", "THIRD_PARTY_LICENSES.txt").map { File(it) }.first { it.exists() }
+    private fun rootOf() = listOf("../THIRD_PARTY_LICENSES.txt", "THIRD_PARTY_LICENSES.txt").map { File(it) }.first { it.exists() }
 
     @Test
-    fun titelErkennen() {
-        val absaetze = Lizenztext.absaetze(
+    fun detectsTitles() {
+        val absaetze = Lizenztext.paragraphsOf(
             "==========\nApache License 2.0\n==========\n\nKurzer Einleitungstext.\n\nAndroid app\n-----------\nInhalt des Abschnitts.\n"
         )
         assertEquals(4, absaetze.size)
@@ -28,8 +28,8 @@ class Fassung595LizenzenTest {
     }
 
     @Test
-    fun unterstreichungTrenntBlock() {
-        val absaetze = Lizenztext.absaetze(
+    fun underlineSeparatesBlock() {
+        val absaetze = Lizenztext.paragraphsOf(
             "Vor der Zwischenueberschrift steht noch ein Satz mit etwas mehr Laenge.\n" +
                 "1. Definitions\n" +
                 "--------------\n" +
@@ -43,8 +43,8 @@ class Fassung595LizenzenTest {
     }
 
     @Test
-    fun zeilenVerbinden() {
-        val absatz = Lizenztext.absaetze(
+    fun joinsLines() {
+        val absatz = Lizenztext.paragraphsOf(
             "Tryfolio enthaelt Bibliotheken anderer Projekte, die unter eigenen\n" +
                 "Lizenzen stehen; diese Datei gibt die Lizenztexte wieder und dient\n" +
                 "der Anzeige in der App."
@@ -52,12 +52,12 @@ class Fassung595LizenzenTest {
         assertFalse(absatz.titel)
         assertFalse(absatz.text.contains("\n"))
 
-        val kurz = Lizenztext.absaetze(
+        val kurz = Lizenztext.paragraphsOf(
             "Copyright (c) 2011 Google Inc.\nCopyright (c) 2010, Google Inc."
         ).single()
         assertEquals(2, kurz.text.split("\n").size)
 
-        val liste = Lizenztext.absaetze(
+        val liste = Lizenztext.paragraphsOf(
             "Diese Aufzaehlung hat eine lange Einleitungszeile mit mehr als fuenfzig Zeichen.\n" +
                 "1. Erster Punkt\n" +
                 "Diese Zeile ist ebenfalls lang genug, um weiterem Text voranzugehen hier.\n" +
@@ -68,16 +68,16 @@ class Fassung595LizenzenTest {
     }
 
     @Test
-    fun crlfWieLf() {
+    fun crlfLikeLf() {
         val lf = "Eine Zeile mit deutlich mehr als fuenfzig Zeichen fuer den Zeilenzusammenhang.\n" +
             "Noch eine Zeile mit deutlich mehr als fuenfzig Zeichen fuer den Anschluss.\n"
-        assertEquals(Lizenztext.absaetze(lf), Lizenztext.absaetze(lf.replace("\n", "\r\n")))
+        assertEquals(Lizenztext.paragraphsOf(lf), Lizenztext.paragraphsOf(lf.replace("\n", "\r\n")))
     }
 
     @Test
-    fun sammeldatei() {
+    fun collectionFile() {
         val datei = asset(Lizenztext.DATEI)
-        assertTrue(datei.readBytes().contentEquals(wurzel().readBytes()))
+        assertTrue(datei.readBytes().contentEquals(rootOf().readBytes()))
         val text = datei.readText()
         for (nadel in listOf(
             "Version 2.0, January 2004",
@@ -110,14 +110,14 @@ class Fassung595LizenzenTest {
         assertFalse(text.contains("BSD 4-Clause"))
         assertTrue(text.contains("CLASSPATH EXCEPTION", ignoreCase = true))
         assertFalse(text.lines().any { zeile -> zeile.any { c -> c.code == 9 } })
-        val absaetze = Lizenztext.absaetze(text)
+        val absaetze = Lizenztext.paragraphsOf(text)
         assertTrue(absaetze.size > 50)
         assertTrue(absaetze.count { it.titel } >= 15)
     }
 
     // Round 3: Apache 1.1 of Typecast in the Batik version and SGI notice of the GLU files
     @Test
-    fun typecastUndSgi() {
+    fun typecastAndSgi() {
         val text = asset(Lizenztext.DATEI).readText()
         val flach = text.replace(Regex("\\s+"), " ")
         val typecast = text.indexOf("Typecast (Apache License 1.1)\n-----------------------------")

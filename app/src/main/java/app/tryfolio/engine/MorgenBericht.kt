@@ -14,7 +14,7 @@ object MorgenBericht {
     val MORGEN_BIS: LocalTime = LocalTime.of(12, 0)
     val WOCHE_BIS: LocalTime = LocalTime.of(18, 0)
 
-    private fun werktag(t: LocalDate) = t.dayOfWeek != DayOfWeek.SATURDAY && t.dayOfWeek != DayOfWeek.SUNDAY
+    private fun nextUkWorkday(t: LocalDate) = t.dayOfWeek != DayOfWeek.SATURDAY && t.dayOfWeek != DayOfWeek.SUNDAY
 
     // Remembered days from "morgen=Tag;woche=Montag"
     class Zuletzt(val morgen: Long, val woche: Long) {
@@ -27,42 +27,42 @@ object MorgenBericht {
     }
 
     // Whether the day's morning report is due now: weekday, within the time window, not yet reported today.
-    fun morgenFaellig(jetzt: ZonedDateTime, z: Zuletzt): Boolean {
+    fun isMorningReportDue(jetzt: ZonedDateTime, z: Zuletzt): Boolean {
         val tag = jetzt.toLocalDate()
         val zeit = jetzt.toLocalTime()
-        return werktag(tag) && !zeit.isBefore(MORGEN_AB) && zeit.isBefore(MORGEN_BIS) && z.morgen != tag.toEpochDay()
+        return nextUkWorkday(tag) && !zeit.isBefore(MORGEN_AB) && zeit.isBefore(MORGEN_BIS) && z.morgen != tag.toEpochDay()
     }
 
     // Whether the week preview is due now: Monday, within the time window, not yet reported this week.
-    fun wocheFaellig(jetzt: ZonedDateTime, z: Zuletzt): Boolean {
+    fun isWeeklyReportDue(jetzt: ZonedDateTime, z: Zuletzt): Boolean {
         val tag = jetzt.toLocalDate()
         val zeit = jetzt.toLocalTime()
         return tag.dayOfWeek == DayOfWeek.MONDAY && !zeit.isBefore(MORGEN_AB) && zeit.isBefore(WOCHE_BIS) && z.woche != tag.toEpochDay()
     }
 
     // Weekdays of the week that begins with the Monday
-    fun wochentage(montag: LocalDate): List<LocalDate> = (0L..4L).map { montag.plusDays(it) }
+    fun weekdaysFrom(montag: LocalDate): List<LocalDate> = (0L..4L).map { montag.plusDays(it) }
 
     class Futures(val name: String, val prozent: Double)
 
     // Lines of the morning notification: the futures (at most three) and the day's events.
-    fun zeilenMorgen(
+    fun morningLines(
         futures: List<Futures>, termine: List<AbendBericht.Termin>,
         pct: (Double) -> String, tr: (String, List<String>) -> String,
     ): List<String> {
         val aus = ArrayList<String>()
         if (futures.isNotEmpty()) aus += tr("morgen.futures", listOf(futures.take(3).joinToString(", ") { it.name + " " + pct(it.prozent) }))
-        if (termine.isNotEmpty()) aus += tr("morgen.heute", listOf(termine.joinToString(", ") { termin(it, tr) }))
+        if (termine.isNotEmpty()) aus += tr("morgen.heute", listOf(termine.joinToString(", ") { dateOfEvent(it, tr) }))
         return aus
     }
 
     // Lines of the week preview: one line per day with events, weekday first.
-    fun zeilenWoche(tage: List<Pair<LocalDate, List<AbendBericht.Termin>>>, wochentag: (LocalDate) -> String, tr: (String, List<String>) -> String): List<String> =
+    fun weekLines(tage: List<Pair<LocalDate, List<AbendBericht.Termin>>>, wochentag: (LocalDate) -> String, tr: (String, List<String>) -> String): List<String> =
         tage.filter { it.second.isNotEmpty() }.map { (tag, termine) ->
-            tr("woche.zeile", listOf(wochentag(tag), termine.joinToString(", ") { termin(it, tr) }))
+            tr("woche.zeile", listOf(wochentag(tag), termine.joinToString(", ") { dateOfEvent(it, tr) }))
         }
 
-    private fun termin(t: AbendBericht.Termin, tr: (String, List<String>) -> String): String = when (t) {
+    private fun dateOfEvent(t: AbendBericht.Termin, tr: (String, List<String>) -> String): String = when (t) {
         is AbendBericht.Termin.Makro -> tr(
             when (t.art) {
                 TradeCalendar.MakroArt.FED -> "morgen.fed"

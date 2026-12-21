@@ -13,7 +13,7 @@ internal object LaenderIndizes084Texte {
 
     fun t(schluessel: String, vararg werte: String): String = text(I18n.lang == Lang.DE, schluessel, *werte)
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
         "innov.name" to "Innovation (WIPO)",

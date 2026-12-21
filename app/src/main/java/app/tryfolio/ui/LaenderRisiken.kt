@@ -34,9 +34,9 @@ import app.tryfolio.i18n.I18n
 import app.tryfolio.i18n.Konflikte084Texte
 import app.tryfolio.i18n.LaenderIndizes084Texte
 import app.tryfolio.i18n.S
-import app.tryfolio.konfliktWikiLive
-import app.tryfolio.konfliktLink
-import app.tryfolio.market.ohneAbbruch
+import app.tryfolio.liveConflictWiki
+import app.tryfolio.conflictLink
+import app.tryfolio.market.rethrowCancellation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -63,31 +63,31 @@ private data class Daten(
     val zoll: Pair<ZollUs.Datei, ZollUs.Eintrag>? = null,
 )
 
-private fun deutsch() = I18n.locale.language == "de"
+private fun inGerman() = I18n.locale.language == "de"
 
-private fun datumText(d: Wahlen.Datum): String = when {
+private fun historyDateText(d: Wahlen.Datum): String = when {
     d.monat == 0 -> d.jahr.toString()
     d.tag == 0 -> YearMonth.of(d.jahr, d.monat).format(DateTimeFormatter.ofPattern("MMMM yyyy", I18n.locale))
-    else -> LocalDate.of(d.jahr, d.monat, d.tag).format(DateTimeFormatter.ofPattern(if (deutsch()) "dd.MM.yyyy" else "d MMM yyyy", I18n.locale))
+    else -> LocalDate.of(d.jahr, d.monat, d.tag).format(DateTimeFormatter.ofPattern(if (inGerman()) "dd.MM.yyyy" else "d MMM yyyy", I18n.locale))
 }
 
 // With year if it is not the current one ("Duerre: Orange (21.12.2025)")
-private fun tagText(iso: String): String =
+private fun dayText(iso: String): String =
     runCatching {
         val d = LocalDate.parse(iso)
         val mitJahr = d.year != LocalDate.now().year
-        d.format(DateTimeFormatter.ofPattern(if (deutsch()) (if (mitJahr) "dd.MM.yyyy" else "dd.MM.") else (if (mitJahr) "d MMM yyyy" else "d MMM"), I18n.locale))
+        d.format(DateTimeFormatter.ofPattern(if (inGerman()) (if (mitJahr) "dd.MM.yyyy" else "dd.MM.") else (if (mitJahr) "d MMM yyyy" else "d MMM"), I18n.locale))
     }.getOrDefault(iso)
 
-private fun mitJahr(wert: String, jahr: Int?) = if (jahr == null) wert else "$wert ($jahr)"
+private fun valueWithYear(wert: String, jahr: Int?) = if (jahr == null) wert else "$wert ($jahr)"
 
 // Risks section in the country sheet: governance as bars, conflicts, credit ratings, travel advice and sanctions;
 // natural disasters and elections expandable. Each source loads on its own, the rows appear bit by bit. The
 // structural notes are in the "Strukturelle Probleme" (structural problems) section (LaenderStrukturen.kt).
 @Composable
-internal fun LaenderRisiken(state: AppState, land: GlobusLand) {
-    var d by rememberBlatt("risiken.daten") { Daten() }
-    var geholt by rememberBlatt("risiken.geholt") { false }
+internal fun CountryRisks(state: AppState, land: GlobusLand) {
+    var d by rememberSheetState("risiken.daten") { Daten() }
+    var geholt by rememberSheetState("risiken.geholt") { false }
     var info by remember(land) { mutableStateOf<Pair<String, String>?>(null) }
     val uri = appLinks()
 
@@ -97,88 +97,88 @@ internal fun LaenderRisiken(state: AppState, land: GlobusLand) {
         val heute = LocalDate.now()
         coroutineScope {
             launch {
-                val r = ohneAbbruch {
-                    val reihen = state.weltbankViele(Laenderrisiken.WGI.map { Laenderrisiken.wgiKennung(it) }, quelle = 3)
+                val r = rethrowCancellation {
+                    val reihen = state.worldBankMany(Laenderrisiken.WGI.map { Laenderrisiken.wgiId(it) }, quelle = 3)
                     Laenderrisiken.WGI.mapNotNull { k ->
-                        reihen[Laenderrisiken.wgiKennung(k)]?.let { Laenderrisiken.perzentil(it, land.a3) }?.let { k to it }
+                        reihen[Laenderrisiken.wgiId(k)]?.let { Laenderrisiken.percentileOf(it, land.a3) }?.let { k to it }
                     }
                 }.getOrNull()
                 if (!r.isNullOrEmpty()) d = d.copy(wgi = r)
             }
             launch {
-                val gefunden = ohneAbbruch {
+                val gefunden = rethrowCancellation {
                     withContext(Dispatchers.Default) {
-                        LaenderPraemie.lesen(app.tryfolio.market.Daten.text(LaenderPraemie.DATEI))?.let { f -> LaenderPraemie.fuer(f, land.a3)?.let { f to it } }
+                        LaenderPraemie.readFrom(app.tryfolio.market.Daten.text(LaenderPraemie.DATEI))?.let { f -> LaenderPraemie.forItem(f, land.a3)?.let { f to it } }
                     }
                 }.getOrNull()
                 if (gefunden != null) d = d.copy(praemie = gefunden)
             }
             launch {
-                val gelistet = ohneAbbruch {
+                val gelistet = rethrowCancellation {
                     withContext(Dispatchers.Default) {
-                        LaenderFatf.lesen(app.tryfolio.market.Daten.text(LaenderFatf.DATEI))?.let { f -> LaenderFatf.fuer(f, land.a3)?.let { f to it } }
+                        LaenderFatf.readFrom(app.tryfolio.market.Daten.text(LaenderFatf.DATEI))?.let { f -> LaenderFatf.forItem(f, land.a3)?.let { f to it } }
                     }
                 }.getOrNull()
                 if (gelistet != null) d = d.copy(fatf = gelistet)
             }
             launch {
-                val gefunden = ohneAbbruch {
+                val gefunden = rethrowCancellation {
                     withContext(Dispatchers.Default) {
-                        ZollUs.lesen(app.tryfolio.market.Daten.text(ZollUs.DATEI))?.let { f -> ZollUs.fuer(f, land.a3)?.let { f to it } }
+                        ZollUs.readFrom(app.tryfolio.market.Daten.text(ZollUs.DATEI))?.let { f -> ZollUs.forItem(f, land.a3)?.let { f to it } }
                     }
                 }.getOrNull()
                 if (gefunden != null) d = d.copy(zoll = gefunden)
             }
-            launch { ohneAbbruch { state.risikoUs()?.let { Reisehinweise.usStufe(it, land) } }.getOrNull()?.let { d = d.copy(us = it) } }
-            launch { ohneAbbruch { state.risikoAa() }.getOrNull()?.let { d = d.copy(aa = it) } }
-            launch { ohneAbbruch { state.risikoSanktionenListe() }.getOrNull()?.let { d = d.copy(liste = it) } }
-            launch { ohneAbbruch { state.risikoOpenSanctions()?.laender?.get(land.a2) }.getOrNull()?.let { d = d.copy(os = it) } }
-            launch { ohneAbbruch { state.risikoRatings()?.let { Kreditratings.fuer(it, land) } }.getOrNull()?.let { d = d.copy(ratings = it) } }
+            launch { rethrowCancellation { state.usTravelAdvice()?.let { Reisehinweise.usAdvisoryLevel(it, land) } }.getOrNull()?.let { d = d.copy(us = it) } }
+            launch { rethrowCancellation { state.aaTravelAdvice() }.getOrNull()?.let { d = d.copy(aa = it) } }
+            launch { rethrowCancellation { state.sanctionsList() }.getOrNull()?.let { d = d.copy(liste = it) } }
+            launch { rethrowCancellation { state.openSanctionsData()?.laender?.get(land.a2) }.getOrNull()?.let { d = d.copy(os = it) } }
+            launch { rethrowCancellation { state.creditRatingsData()?.let { Kreditratings.forItem(it, land) } }.getOrNull()?.let { d = d.copy(ratings = it) } }
             launch {
-                val karte = ohneAbbruch { state.globusKarte() }.getOrNull()
-                ohneAbbruch { state.risikoKonflikte() }.getOrNull()?.let { d = d.copy(konflikte = it, karte = karte) }
+                val karte = rethrowCancellation { state.globeMap() }.getOrNull()
+                rethrowCancellation { state.conflictState() }.getOrNull()?.let { d = d.copy(konflikte = it, karte = karte) }
             }
-            launch { ohneAbbruch { state.konfliktWikiLive(deutsch()) }.getOrNull()?.let { d = d.copy(wikiKonflikte = it) } }
-            launch { ohneAbbruch { state.risikoKatastrophen()?.let { Katastrophen.fuer(it, land.a3, heute) } }.getOrNull()?.let { d = d.copy(katastrophen = it) } }
-            launch { ohneAbbruch { state.risikoWahlen()?.let { Wahlen.fuer(it, land, heute) } }.getOrNull()?.let { d = d.copy(wahl = it) } }
+            launch { rethrowCancellation { state.liveConflictWiki(inGerman()) }.getOrNull()?.let { d = d.copy(wikiKonflikte = it) } }
+            launch { rethrowCancellation { state.disasterData()?.let { Katastrophen.forItem(it, land.a3, heute) } }.getOrNull()?.let { d = d.copy(katastrophen = it) } }
+            launch { rethrowCancellation { state.electionData()?.let { Wahlen.forItem(it, land, heute) } }.getOrNull()?.let { d = d.copy(wahl = it) } }
         }
         geholt = true
     }
 
-    val zeile: @Composable (String, String, String) -> Unit = { label, wert, text -> LbZeile(label, wert) { info = label to text } }
-    val deutsch = deutsch()
+    val zeile: @Composable (String, String, String) -> Unit = { label, wert, text -> LbRow(label, wert) { info = label to text } }
+    val deutsch = inGerman()
     val signal = LocalSignal.current
     val quellen = ArrayList<Pair<String, String>>()
 
-    LaenderAbschnitt(S.globusRisiken, "risiken") {
+    CountrySection(S.globusRisiken, "risiken") {
         if (d.wgi.isNotEmpty()) {
-            LbUnterkopf(S.rkRegierung)
+            LbSubHeader(S.rkRegierung)
             BalkenListe(d.wgi.map { (k, r) ->
-                BalkenZeile(S.rkWgiName(k), r.perzentil / 100f, mitJahr(r.perzentil.toString(), r.jahr), lerp(signal.down, signal.up, r.perzentil / 100f)) { info = S.rkWgiName(k) to S.rkWgiInfo(k) }
+                BalkenZeile(S.rkWgiName(k), r.perzentil / 100f, valueWithYear(r.perzentil.toString(), r.jahr), lerp(signal.down, signal.up, r.perzentil / 100f)) { info = S.rkWgiName(k) to S.rkWgiInfo(k) }
             })
-            LbHinweis(S.lbWgiHinweis)
+            LbNote(S.lbWgiHinweis)
             quellen += LaenderQuellen.wgi()
         }
 
         // [Jank] Each of the ten-plus partial loads rebuilds the section: do not recompute the filtered data every time
-        val konflikte = remember(d.konflikte, land) { d.konflikte?.let { Konflikte.fuer(it, land) }.orEmpty() }
+        val konflikte = remember(d.konflikte, land) { d.konflikte?.let { Konflikte.forItem(it, land) }.orEmpty() }
         if (konflikte.isNotEmpty()) {
             val jahr = d.konflikte?.jahr ?: 0
-            LbUnterkopf(S.rkKonflikte)
+            LbSubHeader(S.rkKonflikte)
             val linkScope = androidx.compose.runtime.rememberCoroutineScope()
             for (k in konflikte) {
                 val schluessel = k.seiteA + "|" + k.seiteB
                 Column(Modifier.fillMaxWidth()) {
-                    LbAbsatz(
-                        S.lbKonfliktZeile(k.stufe, Konflikte.seiteAnzeige(k.seiteA, d.karte, deutsch), Konflikte.seiteAnzeige(k.seiteB, d.karte, deutsch)),
-                        onClick = { info = S.rkKonfliktArt(k.stufe) to S.rkKonfliktInfo(k.stufe, jahr) },
+                    LbParagraph(
+                        S.lbConflictLine(k.stufe, Konflikte.displayConflictSide(k.seiteA, d.karte, deutsch), Konflikte.displayConflictSide(k.seiteB, d.karte, deutsch)),
+                        onClick = { info = S.rkConflictKind(k.stufe) to S.rkConflictInfo(k.stufe, jahr) },
                     )
                     Text(
                         Konflikte084Texte.t("link.artikel"),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier
-                            .clickable(role = Role.Button) { linkScope.launch { runCatching { uri.openUri(state.konfliktLink(schluessel, deutsch)) } } }
+                            .clickable(role = Role.Button) { linkScope.launch { runCatching { uri.openUri(state.conflictLink(schluessel, deutsch)) } } }
                             .padding(horizontal = 20.dp)
                             .padding(bottom = 8.dp),
                     )
@@ -188,33 +188,33 @@ internal fun LaenderRisiken(state: AppState, land: GlobusLand) {
         }
         val wikiStand = d.wikiKonflikte
         val wikiExtra = remember(wikiStand, d.konflikte, d.karte, land) {
-            wikiStand?.let { KonfliktWiki.fuerLand(KonfliktWiki.abgleichen(it.eintraege, d.konflikte, d.karte), land) }.orEmpty()
+            wikiStand?.let { KonfliktWiki.conflictsForCountry(KonfliktWiki.reconcile(it.eintraege, d.konflikte, d.karte), land) }.orEmpty()
         }
         if (wikiExtra.isNotEmpty() && wikiStand != null) {
-            WeitereKonflikteKarte(wikiExtra, wikiStand.listeUrl, state = state)
-            quellen += LaenderQuellen.wikipedia(wikiStand.listeUrl)
+            MoreConflictsCard(wikiExtra, wikiStand.listeUrl, state = state)
+            quellen += LaenderQuellen.wikipediaOf(wikiStand.listeUrl)
         }
 
         if (d.ratings.isNotEmpty()) {
-            LbUnterkopf(S.rkRatings)
+            LbSubHeader(S.rkRatings)
             val grenze = LocalDate.now().year - 1
             for (n in d.ratings) {
-                val wert = listOf(n.note, S.rkAusblick(n.ausblick)).filter { it.isNotEmpty() }.joinToString(", ")
-                zeile(n.agentur, mitJahr(wert, n.jahr.takeIf { it in 1 until grenze }), S.rkRatingInfo)
+                val wert = listOf(n.note, S.rkOutlook(n.ausblick)).filter { it.isNotEmpty() }.joinToString(", ")
+                zeile(n.agentur, valueWithYear(wert, n.jahr.takeIf { it in 1 until grenze }), S.rkRatingInfo)
             }
-            quellen += LaenderQuellen.wikipedia("https://en.wikipedia.org/wiki/List_of_countries_by_credit_rating")
+            quellen += LaenderQuellen.wikipediaOf("https://en.wikipedia.org/wiki/List_of_countries_by_credit_rating")
         }
 
         d.praemie?.let { (datei, p) ->
-            val monat = Fmt.monthYear(YearMonth.of(LaenderPraemie.bezugJahr(datei), LaenderPraemie.bezugMonat(datei)))
+            val monat = Fmt.monthYear(YearMonth.of(LaenderPraemie.referenceYear(datei), LaenderPraemie.referenceMonth(datei)))
             val zusatz = if (p.geschaetzt) LaenderIndizes084Texte.t("praemie.geschaetzt.info") else ""
-            fun wert(x: Double) = if (p.geschaetzt) LaenderIndizes084Texte.t("praemie.geschaetzt", Fmt.pct(x, 2)) else Fmt.pct(x, 2)
-            LbUnterkopf(LaenderIndizes084Texte.t("praemie.kopf"))
+            fun valueFor(x: Double) = if (p.geschaetzt) LaenderIndizes084Texte.t("praemie.geschaetzt", Fmt.pct(x, 2)) else Fmt.pct(x, 2)
+            LbSubHeader(LaenderIndizes084Texte.t("praemie.kopf"))
             val farbe = when { p.laenderPraemie >= 10.0 -> signal.down; p.laenderPraemie >= 4.0 -> signal.warn; else -> null }
-            LbZeile(LaenderIndizes084Texte.t("praemie.laender"), wert(p.laenderPraemie), farbe) {
+            LbRow(LaenderIndizes084Texte.t("praemie.laender"), valueFor(p.laenderPraemie), farbe) {
                 info = LaenderIndizes084Texte.t("praemie.laender") to (LaenderIndizes084Texte.t("praemie.laender.info", monat) + zusatz)
             }
-            LbZeile(LaenderIndizes084Texte.t("praemie.erp"), wert(p.aktienPraemie)) {
+            LbRow(LaenderIndizes084Texte.t("praemie.erp"), valueFor(p.aktienPraemie)) {
                 info = LaenderIndizes084Texte.t("praemie.erp") to (LaenderIndizes084Texte.t("praemie.erp.info", Fmt.pct(datei.reife, 2), monat) + zusatz)
             }
             quellen += LaenderQuellen.damodaran()
@@ -225,30 +225,30 @@ internal fun LaenderRisiken(state: AppState, land: GlobusLand) {
             d.aa?.teilwarnung?.contains(land.a2) == true -> S.rkAaTeil
             else -> S.rkAaLink
         }
-        if (d.us != null || land.a2 != "DE") LbUnterkopf(S.rkReise)
-        d.us?.let { zeile(S.rkUsLabel, S.rkUsStufe(it), S.rkUsInfo); quellen += LaenderQuellen.usReise() }
+        if (d.us != null || land.a2 != "DE") LbSubHeader(S.rkReise)
+        d.us?.let { zeile(S.rkUsLabel, S.rkUsLevel(it), S.rkUsInfo); quellen += LaenderQuellen.usTravel() }
         // The Federal Foreign Office opens in the app's view (AppLinks), without an info sheet; warning level only if the interface delivers it.
         // For Germany itself there is no travel and security advice.
-        if (land.a2 != "DE") { LbZeile(S.rkAaLabel, aaWert) { runCatching { uri.openUri(Reisehinweise.AA_SEITE) } }; quellen += LaenderQuellen.auswaertiges() }
+        if (land.a2 != "DE") { LbRow(S.rkAaLabel, aaWert) { runCatching { uri.openUri(Reisehinweise.AA_SEITE) } }; quellen += LaenderQuellen.germanForeignOffice() }
 
         val eu = d.liste?.eu?.get(land.a2).orEmpty()
         val us = d.liste?.us?.get(land.a2).orEmpty()
         if (eu.isNotEmpty() || us.isNotEmpty() || d.os != null || d.zoll != null) {
-            LbUnterkopf(S.rkSanktionen)
+            LbSubHeader(S.rkSanktionen)
             val stand = d.liste?.stand.orEmpty()
             if (eu.isNotEmpty()) {
                 val namen = eu.map { if (deutsch) it.de else it.en }
-                zeile(S.rkEuLabel, S.rkRegimeAnzahl(eu.size), S.rkEuInfo(namen, stand))
-                quellen += LaenderQuellen.euSanktionen()
+                zeile(S.rkEuLabel, S.rkRegimeCount(eu.size), S.rkEuInfo(namen, stand))
+                quellen += LaenderQuellen.euSanctions()
             }
-            if (us.isNotEmpty()) { zeile(S.rkUsProgrammLabel, S.rkProgrammeAnzahl(us.size), S.rkUsProgrammInfo(us, stand)); quellen += LaenderQuellen.ofac() }
+            if (us.isNotEmpty()) { zeile(S.rkUsProgrammLabel, S.rkProgramCount(us.size), S.rkUsProgramInfo(us, stand)); quellen += LaenderQuellen.ofac() }
             d.os?.let { zeile(S.rkOsLabel, Fmt.num(it.toDouble(), 0), S.rkOsInfo); quellen += LaenderQuellen.openSanctions() }
             d.zoll?.let { (datei, z) ->
-                fun monat(minus: Int) = Fmt.monthYear(YearMonth.of(ZollUs.bezugJahr(datei), ZollUs.bezugMonat(datei)).minusMonths(minus.toLong()))
+                fun monthOf(minus: Int) = Fmt.monthYear(YearMonth.of(ZollUs.referenceYear(datei), ZollUs.referenceMonth(datei)).minusMonths(minus.toLong()))
                 val farbe = when { z.jetzt >= 20.0 -> signal.down; z.jetzt >= 10.0 -> signal.warn; else -> null }
-                LbZeile(LaenderIndizes084Texte.t("zoll.label"), Fmt.pct(z.jetzt, 1), farbe) {
+                LbRow(LaenderIndizes084Texte.t("zoll.label"), Fmt.pct(z.jetzt, 1), farbe) {
                     info = LaenderIndizes084Texte.t("zoll.label") to LaenderIndizes084Texte.t(
-                        "zoll.info", monat(ZollUs.MONATE - 1), monat(0), Fmt.pct(z.davor, 1), Fmt.pct(datei.alle.jetzt, 1),
+                        "zoll.info", monthOf(ZollUs.MONATE - 1), monthOf(0), Fmt.pct(z.davor, 1), Fmt.pct(datei.alle.jetzt, 1),
                     )
                 }
                 quellen += LaenderQuellen.etrx()
@@ -261,8 +261,8 @@ internal fun LaenderRisiken(state: AppState, land: GlobusLand) {
                 java.time.LocalDate.parse(datei.stand).format(DateTimeFormatter.ofPattern(if (deutsch) "dd.MM.yyyy" else "d MMM yyyy", I18n.locale))
             }.getOrDefault(datei.stand)
             val monat = runCatching { Fmt.monthYear(YearMonth.from(java.time.LocalDate.parse(datei.stand))) }.getOrDefault(datei.stand)
-            LbUnterkopf(LaenderIndizes084Texte.t("fatf.kopf"))
-            LbZeile(
+            LbSubHeader(LaenderIndizes084Texte.t("fatf.kopf"))
+            LbRow(
                 LaenderIndizes084Texte.t("fatf.label"), LaenderIndizes084Texte.t("fatf." + stufe.name),
                 if (stufe == LaenderFatf.Stufe.GRAU) signal.warn else signal.down,
             ) { info = LaenderIndizes084Texte.t("fatf.label") to (LaenderIndizes084Texte.t("fatf." + stufe.name + ".info", tag) + "\n\n" + LaenderIndizes084Texte.t("fatf.hinweis")) }
@@ -271,32 +271,32 @@ internal fun LaenderRisiken(state: AppState, land: GlobusLand) {
 
         val weitere = d.katastrophen.isNotEmpty() || d.wahl != null
         if (d.katastrophen.isNotEmpty()) quellen += LaenderQuellen.gdacs()
-        if (d.wahl != null) quellen += LaenderQuellen.wikipedia("https://en.wikipedia.org/wiki/List_of_next_general_elections")
-        if (weitere) LaenderAbschnitt(S.lbRisikoWeitere, "risiken-weitere", startOffen = false, tief = true) {
+        if (d.wahl != null) quellen += LaenderQuellen.wikipediaOf("https://en.wikipedia.org/wiki/List_of_next_general_elections")
+        if (weitere) CountrySection(S.lbRisikoWeitere, "risiken-weitere", startOffen = false, tief = true) {
             if (d.katastrophen.isNotEmpty()) {
-                LbUnterkopf(S.rkKatastrophen)
-                var alleKat by rememberBlatt("risiken.alleKat") { false }
-                for (e in if (alleKat) d.katastrophen else d.katastrophen.take(5)) zeile(S.rkKatArt(e.typ), S.rkKatStufe(e.rot, tagText(e.von)), S.rkKatInfo)
-                if (d.katastrophen.size > 5) ListenPfeil(alleKat, label = if (alleKat) S.less else S.bbAlle(d.katastrophen.size)) { alleKat = !alleKat }
+                LbSubHeader(S.rkKatastrophen)
+                var alleKat by rememberSheetState("risiken.alleKat") { false }
+                for (e in if (alleKat) d.katastrophen else d.katastrophen.take(5)) zeile(S.rkDisasterKind(e.typ), S.rkDisasterLevel(e.rot, dayText(e.von)), S.rkKatInfo)
+                if (d.katastrophen.size > 5) ListArrow(alleKat, label = if (alleKat) S.less else S.bbAll(d.katastrophen.size)) { alleKat = !alleKat }
             }
             d.wahl?.let { w ->
                 // The parliamentary election is already in the political system section: there only one date, here the election of the head of state
-                val politikHatWahl = PolitikLader.gespeichert()?.let { app.tryfolio.engine.LaenderPolitik.fuer(it, land)?.wahl } != null
+                val politikHatWahl = PolitikLader.storedValue()?.let { app.tryfolio.engine.LaenderPolitik.forItem(it, land)?.wahl } != null
                 val pw = w.parlament
                 val rw = w.praesident
                 val gleich = pw != null && rw != null && pw.jahr == rw.jahr && pw.monat == rw.monat && pw.tag == rw.tag
                 val p = if (politikHatWahl) null else pw
                 val r = if (politikHatWahl && gleich) null else rw
-                if (p != null || r != null) LbUnterkopf(S.rkWahlen)
-                if (p != null && r != null && p.jahr == r.jahr && p.monat == r.monat && p.tag == r.tag) zeile(S.rkWahlBeide, datumText(p), S.rkWahlInfo)
+                if (p != null || r != null) LbSubHeader(S.rkWahlen)
+                if (p != null && r != null && p.jahr == r.jahr && p.monat == r.monat && p.tag == r.tag) zeile(S.rkWahlBeide, historyDateText(p), S.rkWahlInfo)
                 else {
-                    p?.let { zeile(S.rkWahlParlament, datumText(it), S.rkWahlInfo) }
-                    r?.let { zeile(S.rkWahlPraesident, datumText(it), S.rkWahlInfo) }
+                    p?.let { zeile(S.rkWahlParlament, historyDateText(it), S.rkWahlInfo) }
+                    r?.let { zeile(S.rkWahlPraesident, historyDateText(it), S.rkWahlInfo) }
                 }
             }
         }
-        QuellenLeiste(quellen.distinctBy { it.first })
+        SourceBar(quellen.distinctBy { it.first })
     }
 
-    info?.let { (titel, text) -> MarktInfoBlatt(titel, text) { info = null } }
+    info?.let { (titel, text) -> MarketInfoSheet(titel, text) { info = null } }
 }

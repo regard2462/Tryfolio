@@ -12,7 +12,7 @@ plugins {
 val tryfolioVersion = "0.90.0"
 
 // Display name in start menu and window bar. The window's class name (StartupWMClass) is the same without spaces
-// and must match DesktopIntegration.linuxFensterklasse (desktop/Main.kt).
+// and must match DesktopIntegration.setLinuxWindowClass (desktop/Main.kt).
 val anzeigeName = "Tryfolio"
 val fensterKlasse = anzeigeName.replace(" ", "")
 

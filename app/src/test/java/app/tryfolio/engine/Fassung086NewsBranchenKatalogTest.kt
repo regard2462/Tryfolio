@@ -12,15 +12,15 @@ import org.junit.Test
 // composed from names of the catalog and keywords, not from real news.
 class Fassung086NewsBranchenKatalogTest {
 
-    private fun katalog(): List<Catalog.Stock> {
+    private fun searchCatalog(): List<Catalog.Stock> {
         val f = listOf("src/main/assets/katalog.json", "../app/src/main/assets/katalog.json").map { File(it) }.first { it.exists() }
         return Json { ignoreUnknownKeys = true }.decodeFromString(Catalog.Data.serializer(), f.readText()).aktien
     }
 
-    private val werte by lazy { NewsBranchen.werteAusKatalog(katalog().map { Wert(it.s, it.n, it.i) }) { null } }
+    private val werte by lazy { NewsBranchen.valuesFromCatalog(searchCatalog().map { Wert(it.s, it.n, it.i) }) { null } }
 
-    @Test fun genanntesUnternehmenFuehrtZurBranche() {
-        val k = katalog()
+    @Test fun namedCompanyLeadsToIndustry() {
+        val k = searchCatalog()
         // per industry key the first companies with a unique name: the title names only the company
         val erwartet = mapOf(
             "OEL_GAS" to "oel", "BANKEN" to "banken", "VERSICHERUNG" to "versicherungen", "VERSORGER" to "versorger", "IMMOBILIEN" to "immobilien",
@@ -36,14 +36,14 @@ class Fassung086NewsBranchenKatalogTest {
                 .take(12)
             for (s in namen) {
                 geprueft++
-                if (id in NewsBranchen.themen(s.n + " meldet neue Zahlen für das Quartal", "", werte)) treffer++ else fehl += s.n + " -> " + id
+                if (id in NewsBranchen.topicsOf(s.n + " meldet neue Zahlen für das Quartal", "", werte)) treffer++ else fehl += s.n + " -> " + id
             }
         }
         println("Katalog-Treffer: $treffer von $geprueft, daneben: $fehl")
         assertEquals("Trefferquote, daneben: $fehl", geprueft, treffer)
     }
 
-    @Test fun alltagswoerterErzeugenKeineTreffer() {
+    @Test fun everydayWordsCreateNoHits() {
         val titel = listOf(
             "Orange juice futures fall on a bigger harvest",
             "Continental drift explained in a new documentary",
@@ -61,13 +61,13 @@ class Fassung086NewsBranchenKatalogTest {
             "Admiral praises the crew after the ceremony",
             "Orion constellation visible tonight",
         )
-        val ungewollt = titel.map { it to NewsBranchen.themen(it, "", werte) }.filter { it.second.isNotEmpty() }
+        val ungewollt = titel.map { it to NewsBranchen.topicsOf(it, "", werte) }.filter { it.second.isNotEmpty() }
         // only topics that a keyword really names are allowed: "port" is not in the list here, "juice" neither
         assertTrue("Treffer ohne Grund: $ungewollt", ungewollt.isEmpty())
     }
 
-    @Test fun zeitFuerEineGrosseListe() {
-        val k = katalog()
+    @Test fun timeForALargeList() {
+        val k = searchCatalog()
         val titel = ArrayList<String>()
         for (i in 0 until 1200) {
             val s = k[(i * 7) % k.size]
@@ -80,7 +80,7 @@ class Fassung086NewsBranchenKatalogTest {
         }
         val start = System.nanoTime()
         var summe = 0
-        for (t in titel) summe += NewsBranchen.themen(t, "", werte).size
+        for (t in titel) summe += NewsBranchen.topicsOf(t, "", werte).size
         val ms = (System.nanoTime() - start) / 1_000_000
         println("Zuordnung von ${titel.size} Schlagzeilen: $ms ms, Zuordnungen: $summe")
         assertTrue("Zeit $ms ms", ms < 30_000)

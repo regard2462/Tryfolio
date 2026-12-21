@@ -157,7 +157,7 @@ data class Settings(
     // Own trading hours on weekdays, minutes after midnight local time.
     val handelVon: Int = 8 * 60,
     val handelBis: Int = 22 * 60,
-    // Is emptied at startup (AppState.tresorBereinigen).
+    // Is emptied at startup (AppState.cleanUpVault).
     val broker: String = "",
     // Own keys for services with login. They stay on the device, go only to the respective provider
     // and are not contained in backups.
@@ -331,7 +331,7 @@ data class Settings(
     // Only English sources: in English, unless switched off; without effect in German.
     val nurEnglischeQuellen: Boolean get() = sprache == Lang.EN && newsNurEnglisch
 
-    val quellenAus: Set<String> get() = app.tryfolio.market.Rss.ausgeschaltet(newsAus)
+    val quellenAus: Set<String> get() = app.tryfolio.market.Rss.disabledSources(newsAus)
 
     // Effective interest rate in percent.
     val interestPct: Double get() = (if (interestAuto && ecbBps > 0) ecbBps else interestBps) / 100.0
@@ -344,7 +344,7 @@ data class Settings(
 
 // Read bells. Before the marker, bells that are also followed are dropped (keys k: or i:).
 // All others stay.
-fun glockenLesen(glocke: String, gefolgt: String, marker: Boolean): String {
+fun readBells(glocke: String, gefolgt: String, marker: Boolean): String {
     if (marker) return glocke
     val gef = gefolgt.lines().map { it.trim() }.toSet()
     return glocke.lines().map { it.trim() }.filter { it.isNotEmpty() }
@@ -353,7 +353,7 @@ fun glockenLesen(glocke: String, gefolgt: String, marker: Boolean): String {
 }
 
 // Notification for the review: before the marker always off, afterwards the stored choice (default off).
-fun rueckblickMitteilungLesen(gespeichert: Boolean?, marker: Boolean): Boolean =
+fun readReviewNotification(gespeichert: Boolean?, marker: Boolean): Boolean =
     if (!marker) false else gespeichert ?: false
 
 // Settings in a DataStore; Android and desktop each create it themselves.
@@ -605,7 +605,7 @@ class SettingsStore(
     // Counter that emits the settings anew after the vault has been read again
     private val tresorStand = MutableStateFlow(0)
 
-    private fun readDatei(p: Preferences): Settings {
+    private fun readPreferences(p: Preferences): Settings {
         val d = Settings()
         // Older installations store the interest rate in whole percent.
         val bps = p[K.INTEREST_BPS] ?: p[K.INTEREST]?.let { it * 100 } ?: d.interestBps
@@ -686,7 +686,7 @@ class SettingsStore(
             newsSammel = p[K.NEWS_SAMMEL] ?: d.newsSammel,
             copyGefolgt = p[K.COPY_GEFOLGT] ?: d.copyGefolgt,
             copyGesehen = p[K.COPY_GESEHEN] ?: d.copyGesehen,
-            copyGlocke = glockenLesen(p[K.COPY_GLOCKE] ?: d.copyGlocke, p[K.COPY_GEFOLGT] ?: d.copyGefolgt, p[K.GLOCKE_593] == true),
+            copyGlocke = readBells(p[K.COPY_GLOCKE] ?: d.copyGlocke, p[K.COPY_GEFOLGT] ?: d.copyGefolgt, p[K.GLOCKE_593] == true),
             chartZeichnungen = p[K.CHART_ZEICHNUNGEN] ?: d.chartZeichnungen,
             chartIndikatoren = p[K.CHART_INDIKATOREN] ?: d.chartIndikatoren,
             chartVergleich = p[K.CHART_VERGLEICH] ?: d.chartVergleich,
@@ -699,7 +699,7 @@ class SettingsStore(
             crashTestdepot = p[K.CRASH_TESTDEPOT] ?: d.crashTestdepot,
             screenshots = p[K.SCREENSHOTS] ?: d.screenshots,
             tagesrueckblick = p[K.TAGESRUECKBLICK] ?: d.tagesrueckblick,
-            rueckblickMitteilung = rueckblickMitteilungLesen(p[K.RUECKBLICK_MITTEILUNG], p[K.GLOCKE_593] == true),
+            rueckblickMitteilung = readReviewNotification(p[K.RUECKBLICK_MITTEILUNG], p[K.GLOCKE_593] == true),
             morgenBericht = p[K.MORGEN_BERICHT] ?: d.morgenBericht,
             wochenVorschau = p[K.WOCHEN_VORSCHAU] ?: d.wochenVorschau,
             berichtZuletzt = p[K.BERICHT_ZULETZT] ?: d.berichtZuletzt,
@@ -784,24 +784,24 @@ class SettingsStore(
     }
 
     // [Sicherheit 0.71] Secrets from the vault; if the file remains (without vault, until the takeover or after a read error), its plain text applies
-    private suspend fun read(p: Preferences): Settings = lager.einsetzen(readDatei(p))
+    private suspend fun read(p: Preferences): Settings = lager.insertSecrets(readPreferences(p))
 
     val flow: Flow<Settings> = combine(dataStore.data, tresorStand) { p, _ -> read(p) }.flowOn(Dispatchers.Default)
 
     // For startup: language and appearance without access to the vault (the keys are missing here).
-    suspend fun startEinstellungen(): Settings = readDatei(dataStore.data.first())
+    suspend fun readInitialSettings(): Settings = readPreferences(dataStore.data.first())
 
     // Rereads fields whose vault read failed (e.g. with a locked device), and emits the settings anew.
-    suspend fun tresorNeuLesen() {
-        if (runCatching { lager.neuLesen() }.getOrDefault(false)) tresorStand.update { it + 1 }
+    suspend fun reloadVault() {
+        if (runCatching { lager.rereadVault() }.getOrDefault(false)) tresorStand.update { it + 1 }
     }
 
     suspend fun update(block: (Settings) -> Settings) {
         // A write error (full storage) must not terminate the app; the setting then applies until restart
-        runCatching { schreiben(block) }
+        runCatching { writeOut(block) }
     }
 
-    private suspend fun schreiben(block: (Settings) -> Settings) {
+    private suspend fun writeOut(block: (Settings) -> Settings) {
         var geheimGeaendert = false
         dataStore.edit { p ->
             val alt = read(p)
@@ -910,7 +910,7 @@ class SettingsStore(
             p[K.ANZEIGE_USD] = n.anzeigeUsd
             p[K.USD_JE_EURO] = n.usdJeEuro
             // [Sicherheit 0.71] Secrets encrypted into the vault, remove plain text from the file (as previously IBAN and PIN)
-            geheimGeaendert = lager.anwenden(p, alt, n)
+            geheimGeaendert = lager.applyTo(p, alt, n)
             p[K.POLY_ADRESSE] = n.polyAdresse.trim()
             p[K.SEC_KONTAKT] = n.secKontakt.trim()
             p[K.SEC_KONTAKT_ERZEUGT] = n.secKontaktErzeugt

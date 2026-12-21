@@ -52,16 +52,16 @@ class Cipher private constructor(private val cbc: Boolean, private val auffuelle
         return ByteArray(0)
     }
 
-    fun doFinal(): ByteArray = abschliessen()
+    fun doFinal(): ByteArray = finishUp()
 
     fun doFinal(input: ByteArray): ByteArray = doFinal(input, 0, input.size)
 
     fun doFinal(input: ByteArray, inputOffset: Int, inputLen: Int): ByteArray {
         puffer.write(input, inputOffset, inputLen)
-        return abschliessen()
+        return finishUp()
     }
 
-    private fun abschliessen(): ByteArray {
+    private fun finishUp(): ByteArray {
         val daten = puffer.toByteArray()
         puffer.reset()
         if (!auffuellen && daten.size % 16 != 0) throw IllegalBlockSizeException("Input length not multiple of 16 bytes")

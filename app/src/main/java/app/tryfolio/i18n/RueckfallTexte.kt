@@ -16,9 +16,9 @@ object RueckfallTexte {
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, w.toList())
 
     // All keys of one language (the test compares both languages)
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
-    fun alle(deutsch: Boolean): Map<String, String> = if (deutsch) DE else EN
+    fun allOf(deutsch: Boolean): Map<String, String> = if (deutsch) DE else EN
 
     private val DE = mapOf(
         // Metrics from the SEC financial statements

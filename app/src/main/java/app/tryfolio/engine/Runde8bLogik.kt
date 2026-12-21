@@ -12,33 +12,33 @@ object Runde8bLogik {
     // Index level in points: the app keeps prices in euros, but an index is not an amount of money. wert is a quantity in euros
     // (the level or a change), preisEuro the level in euros, nativ the level in the index's home currency; the
     // quotient brings the value back to the points that the exchange reports (932).
-    fun indexPunkte(wert: Double, preisEuro: Double, nativ: Double): Double =
+    fun indexPoints(wert: Double, preisEuro: Double, nativ: Double): Double =
         if (nativ > 0 && preisEuro > 0 && nativ.isFinite() && preisEuro.isFinite()) wert * nativ / preisEuro else wert
 
     // Every item appears only once (938): same keys regardless of upper/lower case and spaces.
-    fun <T> eindeutig(liste: List<T>, schluessel: (T) -> String): List<T> =
+    fun <T> makeUnique(liste: List<T>, schluessel: (T) -> String): List<T> =
         liste.distinctBy { schluessel(it).trim().lowercase().replace(Regex("\\s+"), " ") }
 
     // Traffic light row and rows of a card show as many points as rows (933, 934): if only gezeigt of the alle rows
     // fit on the widget, the row is shortened to the shown ones.
-    fun ampelnZuZeilen(g: app.tryfolio.data.WidgetGrafik, alle: Int, gezeigt: Int): app.tryfolio.data.WidgetGrafik =
+    fun lightsForRows(g: app.tryfolio.data.WidgetGrafik, alle: Int, gezeigt: Int): app.tryfolio.data.WidgetGrafik =
         if (g.art == app.tryfolio.data.WidgetGrafik.AMPELN && g.ton.size == alle && gezeigt in 1 until alle) g.copy(ton = g.ton.take(gezeigt)) else g
 
     // Position of a time t on a time axis from von to bis that measures breite pixels (961). Outside it stays at the edge.
-    fun zeitX(t: Long, von: Long, bis: Long, breite: Float): Float =
+    fun timeToX(t: Long, von: Long, bis: Long, breite: Float): Float =
         if (bis <= von) 0f else ((t - von).toFloat() / (bis - von).toFloat()).coerceIn(0f, 1f) * breite
 
     // Do the two times lie on different calendar days of the zone?
-    fun andererTag(von: Long, bis: Long, zone: ZoneId): Boolean =
+    fun isDifferentDay(von: Long, bis: Long, zone: ZoneId): Boolean =
         Instant.ofEpochMilli(von).atZone(zone).toLocalDate() != Instant.ofEpochMilli(bis).atZone(zone).toLocalDate()
 
     // Calendar days between two times in the zone, never below 0: yesterday 17:15 is 1 day ago today, not 0 (962).
-    fun kalenderTage(von: Long, bis: Long, zone: ZoneId): Long =
+    fun calendarDaysUntil(von: Long, bis: Long, zone: ZoneId): Long =
         (Instant.ofEpochMilli(bis).atZone(zone).toLocalDate().toEpochDay() - Instant.ofEpochMilli(von).atZone(zone).toLocalDate().toEpochDay()).coerceAtLeast(0)
 
     // Investment thesis after cancelling a buy order (965): if the security was never bought and no other buy order is waiting, the thesis
     // that was created with the order is dropped, along with the reason for buying in the note. acc is the state after the cancellation, o the cancelled order.
-    fun theseNachStorno(acc: app.tryfolio.data.Account, o: app.tryfolio.data.Order): app.tryfolio.data.Account {
+    fun thesisAfterCancel(acc: app.tryfolio.data.Account, o: app.tryfolio.data.Order): app.tryfolio.data.Account {
         if (o.side != app.tryfolio.data.Side.BUY || o.derivative != null) return acc
         val sym = o.symbol
         val t = acc.thesen[sym] ?: return acc
@@ -57,20 +57,20 @@ object Runde8bLogik {
 
     // Place a daily series (day number to value) on the chart points, but only on days with their own value; unlike for the indicator
     // lines the last value is not carried forward into the gaps (969). faktor adjusts the currency.
-    fun aufChartTage(zeiten: List<Long>, tage: java.util.TreeMap<Long, Double>, faktor: Double = 1.0): List<Double?> =
+    fun alignToChartDays(zeiten: List<Long>, tage: java.util.TreeMap<Long, Double>, faktor: Double = 1.0): List<Double?> =
         zeiten.map { t -> tage[Math.floorDiv(t, 86_400_000L)]?.times(faktor) }
 
     // Does the series with income (total return) contain more than the pure price? Then the value today does not stand for shares times price (971).
-    fun mitDividenden(kurs: Double?, gesamt: Double?): Boolean =
+    fun hasDividendEffect(kurs: Double?, gesamt: Double?): Boolean =
         kurs != null && gesamt != null && kurs > 0 && gesamt > 0 && kotlin.math.abs(gesamt / kurs - 1) > 0.001
 
     // Free cash flow never above operating (974): otherwise 0.0, the app then does not show it. If the operating one is missing, the free one stays.
-    fun freierCashflow(operativ: Double, frei: Double): Double =
+    fun unleveredCashFlow(operativ: Double, frei: Double): Double =
         if (operativ > 0 && frei > operativ * 1.0001) 0.0 else frei
 
     // Steady grower despite earnings growth from 20 % (978): revenue grows under 10 %, hence not fast. Returns earnings and
     // revenue growth so that the line names the reason instead of only the high earnings growth.
-    fun lynchUmsatzBremst(e: LynchTyp.Ergebnis): Pair<Double, Double>? {
+    fun lynchRevenueBrake(e: LynchTyp.Ergebnis): Pair<Double, Double>? {
         val g = e.wachstum ?: return null
         val u = e.umsatzwachstum ?: return null
         return if (e.typ == LynchTyp.Typ.STETIG && e.grund == LynchTyp.Grund.GEWINNWACHSTUM && g >= LynchTyp.SCHNELL_AB && u < LynchTyp.UMSATZ_MIN) g to u else null
@@ -94,7 +94,7 @@ object Runde8bLogik {
     // security of another exchange, that exchange's hours, not those of the portfolio country. null if the portfolio country's hours apply.
     class Heimat(val name: String, val offen: Boolean, val heute: Boolean, val wochentag: DayOfWeek, val uhr: LocalTime, val zone: ZoneId, val wechsel: java.time.ZonedDateTime? = null) {
         // Start of the next session (or end of the current one) in the device's time: day, weekday and clock according to the user's clock
-        fun amGeraet(jetzt: Instant, geraet: ZoneId): Heimat = wechsel?.withZoneSameInstant(geraet)?.let { g ->
+        fun inDeviceZone(jetzt: Instant, geraet: ZoneId): Heimat = wechsel?.withZoneSameInstant(geraet)?.let { g ->
             Heimat(name, offen, g.toLocalDate() == jetzt.atZone(geraet).toLocalDate(), g.dayOfWeek, g.toLocalTime(), geraet, wechsel)
         } ?: this
     }
@@ -108,15 +108,15 @@ object Runde8bLogik {
 
     // Portfolio with the home country's hours (LS Exchange, 7:30 to 23:00): for a security of an exchange other than the US venues the line shows
     // the security's main exchange (SAP: Xetra, Toyota: Tokyo), not the hours of the app's trading venue. US securities keep the portfolio's hours.
-    fun heimatStatusLs(symbol: String, jetzt: Instant): Heimat? {
-        val land = Taetigkeit.boerse(symbol) ?: INDEX_LAND[symbol.uppercase()] ?: return null
+    fun homeStatusLs(symbol: String, jetzt: Instant): Heimat? {
+        val land = Taetigkeit.exchangeOf(symbol) ?: INDEX_LAND[symbol.uppercase()] ?: return null
         if (land == "US") return null
-        return heimatStatus(symbol, "LS", jetzt)
+        return homeMarketStatus(symbol, "LS", jetzt)
     }
 
-    fun heimatStatus(symbol: String, depotLand: String?, jetzt: Instant): Heimat? {
+    fun homeMarketStatus(symbol: String, depotLand: String?, jetzt: Instant): Heimat? {
         if (depotLand == null) return null
-        val land = Taetigkeit.boerse(symbol) ?: INDEX_LAND[symbol.uppercase()] ?: return null
+        val land = Taetigkeit.exchangeOf(symbol) ?: INDEX_LAND[symbol.uppercase()] ?: return null
         if (land == depotLand) return null
         val b = Boersenzeiten.NACH_LAND[land] ?: return null
         val st = Boersenzeiten.status(land, jetzt) ?: return null

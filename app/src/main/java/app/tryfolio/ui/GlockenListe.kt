@@ -39,7 +39,7 @@ import app.tryfolio.market.Rss
 
 // All bells in one list (part of the Notifications page): securities with a line of the active kinds, then
 // persons from copytrading. A tap opens the security's sheet or the person's page, the bell switches off.
-internal fun LazyListScope.glockenListe(
+internal fun LazyListScope.bellList(
     state: AppState,
     alarme: List<PriceAlert>,
     personen: List<String>,
@@ -49,34 +49,34 @@ internal fun LazyListScope.glockenListe(
     finderAus: (app.tryfolio.FinderAlarm) -> Unit = {},
     wertBlatt: (String, String) -> Unit,
 ) {
-    val werte = Wertglocke.werte(alarme)
+    val werte = Wertglocke.valuesOf(alarme)
     item(key = "glocken-kopf", contentType = "kopf") { SectionHeader(S.glockeListe) }
     if (werte.isEmpty() && personen.isEmpty() && finder.isEmpty()) item(key = "glocken-leer", contentType = "leer") { EmptyHint(S.glockeLeer) }
     items(werte.size, key = { "w-" + werte[it].first }, contentType = { "wert" }) { i ->
         val (symbol, name) = werte[i]
-        MitTrenner(i > 0) { WertGlockeZeile(state, symbol, name, alarme.filter { it.symbol == symbol }) { wertBlatt(symbol, name) } }
+        WithDivider(i > 0) { SecurityBellRow(state, symbol, name, alarme.filter { it.symbol == symbol }) { wertBlatt(symbol, name) } }
     }
     items(personen.size, key = { "g-" + personen[it] }, contentType = { "person" }) { i ->
         val key = personen[i]
-        val (name, gruppe) = glockenName(state, key, stand.meldungen)
-        MitTrenner(i > 0 || werte.isNotEmpty()) { Row(
-            Modifier.fillMaxWidth().clickable { oeffnen(glockenRoute(key)) }.padding(horizontal = 20.dp, vertical = 10.dp),
+        val (name, gruppe) = bellDisplayName(state, key, stand.meldungen)
+        WithDivider(i > 0 || werte.isNotEmpty()) { Row(
+            Modifier.fillMaxWidth().clickable { oeffnen(bellRoute(key)) }.padding(horizontal = 20.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            PersonBild(Fotos.von(state, key, stand.meldungen.firstOrNull { "k:" + it.person == key }?.wahlkreis), name, size = 38)
+            PersonPicture(Fotos.von(state, key, stand.meldungen.firstOrNull { "k:" + it.person == key }?.wahlkreis), name, size = 38)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(name, style = MaterialTheme.typography.titleSmall)
                 Text(gruppe, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            GlockenKnopf(state, key, name)
+            BellButton(state, key, name)
         } }
     }
     // Alarms of the stock finder: preset and market; a tap opens the finder with both
     items(finder.size, key = { "a-" + finder[it].universum + "-" + finder[it].vorlage }, contentType = { "finder" }) { i ->
         val a = finder[i]
-        MitTrenner(i > 0 || werte.isNotEmpty() || personen.isNotEmpty()) { Row(
-            Modifier.fillMaxWidth().clickable { finderAlarmOeffnen(a); oeffnen(AKTIENFINDER_ROUTE) }.padding(horizontal = 20.dp, vertical = 10.dp),
+        WithDivider(i > 0 || werte.isNotEmpty() || personen.isNotEmpty()) { Row(
+            Modifier.fillMaxWidth().clickable { openFinderAlert(a); oeffnen(AKTIENFINDER_ROUTE) }.padding(horizontal = 20.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.size(38.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
@@ -84,8 +84,8 @@ internal fun LazyListScope.glockenListe(
             }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text(finderAlarmName(a), style = MaterialTheme.typography.titleSmall)
-                PunktText(finderAlarmZeile(a))
+                Text(finderAlertName(a), style = MaterialTheme.typography.titleSmall)
+                DotSeparatedText(finderAlertLine(a))
             }
             IconButton(onClick = { finderAus(a) }) {
                 Icon(Icons.Filled.NotificationsActive, S.glockeAus, tint = MaterialTheme.colorScheme.onSurface)
@@ -96,13 +96,13 @@ internal fun LazyListScope.glockenListe(
 }
 
 @Composable
-private fun WertGlockeZeile(state: AppState, symbol: String, name: String, mine: List<PriceAlert>, onClick: () -> Unit) {
+private fun SecurityBellRow(state: AppState, symbol: String, name: String, mine: List<PriceAlert>, onClick: () -> Unit) {
     val zeile = remember(mine) {
-        Wertglocke.zusammenfassung(
-            mine, { S.glockeArtKurz(it) },
-            { l -> if (l.size == 1) S.glockeMarkeKurz(Fmt.priceEuro(l[0])) else S.glockeMarkenKurz(l.size) },
-            { S.glockeBewegungKurz(Fmt.pct(it, 1)) },
-            { S.glockeWeitere(it) },
+        Wertglocke.summaryOf(
+            mine, { S.bellKindShort(it) },
+            { l -> if (l.size == 1) S.bellMarkShort(Fmt.priceEuro(l[0])) else S.bellMarksShort(l.size) },
+            { S.bellMovementShort(Fmt.pct(it, 1)) },
+            { S.bellMore(it) },
             { n -> if (n == 1) app.tryfolio.i18n.AlarmNachbesserung0812Texte.t("marke.kurz") else app.tryfolio.i18n.AlarmNachbesserung0812Texte.t("marke.kurz.n", n.toString()) },
         )
     }
@@ -113,61 +113,61 @@ private fun WertGlockeZeile(state: AppState, symbol: String, name: String, mine:
         InstrumentLogo(state, symbol, name, size = 38)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            NamenText(name, style = MaterialTheme.typography.titleSmall)
+            NameText(name, style = MaterialTheme.typography.titleSmall)
             Text(zeile, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        IconButton(onClick = { state.glockeAus(symbol) }) {
+        IconButton(onClick = { state.turnBellOff(symbol) }) {
             Icon(Icons.Filled.NotificationsActive, S.glockeAus, tint = MaterialTheme.colorScheme.onSurface)
         }
     }
 }
 
 // Name and kind of the check for a key.
-private fun glockenName(state: AppState, key: String, meldungen: List<Kongress.Meldung>): Pair<String, String> {
+private fun bellDisplayName(state: AppState, key: String, meldungen: List<Kongress.Meldung>): Pair<String, String> {
     val rest = key.substringAfter(':')
     return when (key.substringBefore(':')) {
         "k" -> (meldungen.firstOrNull { it.person == rest }?.name ?: rest.split('|').let { "${it.getOrElse(1) { "" }} ${it[0]}".trim() }) to S.copyBellHouse
-        "n" -> (state.senat?.meldungen?.filter { it.person == rest }?.maxByOrNull { Politik.tag(it.eingang) }?.name ?: rest.replace('|', ' ')) to S.copyBellSenate
+        "n" -> (state.senat?.meldungen?.filter { it.person == rest }?.maxByOrNull { Politik.dayOf(it.eingang) }?.name ?: rest.replace('|', ' ')) to S.copyBellSenate
         "r" -> (state.regierung?.personen?.firstOrNull { it.id == rest }?.name ?: rest) to S.copyBellGovernment
-        "i" -> (state.investorMit(rest)?.name ?: rest) to S.copyBellInvestor
+        "i" -> (state.investorById(rest)?.name ?: rest) to S.copyBellInvestor
         else -> key to ""
     }
 }
 
-private fun glockenRoute(key: String): String {
+private fun bellRoute(key: String): String {
     val rest = key.substringAfter(':')
     return when (key.substringBefore(':')) {
-        "k" -> CopyRouten.person(rest)
+        "k" -> CopyRouten.personOf(rest)
         "n" -> CopyRouten.senator(rest)
-        "r" -> CopyRouten.regierung(rest)
+        "r" -> CopyRouten.parseGovernment(rest)
         else -> CopyRouten.investor(rest)
     }
 }
 
 // Own feeds and individual sources from which headlines are reported; depending on the level of the news notifications.
 @Composable
-internal fun NewsMeldeAuswahl(state: AppState, settings: Settings) {
-    val feeds = remember(settings.newsFeedKategorien) { state.newsFeeds(settings) }
+internal fun NewsNotifySelection(state: AppState, settings: Settings) {
+    val feeds = remember(settings.newsFeedKategorien) { state.customNewsFeeds(settings) }
     when (settings.newsMitteilung) {
         app.tryfolio.data.MITTEILUNG_EIGENE, app.tryfolio.data.MITTEILUNG_EIGENE_WICHTIGE -> {
             if (feeds.isEmpty()) Text(S.feedOhneFeeds, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp))
-            else feeds.forEach { f -> ToggleRow(f.name, f.melden, hint = S.feedMelden) { state.newsFeedMelden(f.kennung, it) } }
+            else feeds.forEach { f -> ToggleRow(f.name, f.melden, hint = S.feedMelden) { state.setFeedNotify(f.kennung, it) } }
         }
         app.tryfolio.data.MITTEILUNG_QUELLEN -> {
-            Zwischenkopf(S.feedMeldeQuellen)
-            val meldeQuellen = remember(settings.newsMeldeQuellen) { EigenerFeed.meldeQuellen(settings.newsMeldeQuellen) }
+            IntermediateHeading(S.feedMeldeQuellen)
+            val meldeQuellen = remember(settings.newsMeldeQuellen) { EigenerFeed.notifySources(settings.newsMeldeQuellen) }
             // Without a selected source no notification comes: the note is shown, plus a button for all sources (899)
             if (meldeQuellen.isEmpty()) Text(app.tryfolio.i18n.Runde8aTexte.t("mq.leer"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp))
             Text(
                 app.tryfolio.i18n.Runde8aTexte.t("mq.alle"), style = MaterialTheme.typography.labelLarge, color = LocalSignal.current.link,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp).textKlick(8.dp) {
-                    state.newsQuellen(settings).forEach { q -> if (q.schluessel !in meldeQuellen) state.newsMeldeQuelleSchalten(q.schluessel, true) }
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp).textClick(8.dp) {
+                    state.activeNewsSources(settings).forEach { q -> if (q.schluessel !in meldeQuellen) state.toggleNotifySource(q.schluessel, true) }
                 }.padding(8.dp),
             )
-            state.newsQuellen(settings).groupBy { it.anbieter }.forEach { (a, liste) ->
-                Zwischenkopf(S.newsAnbieter(a))
+            state.activeNewsSources(settings).groupBy { it.anbieter }.forEach { (a, liste) ->
+                IntermediateHeading(S.newsProvider(a))
                 liste.forEach { q ->
-                    HakenZeile(q.name, if (a == Rss.Anbieter.EIGENE) Rss.domain(q.adresse) else S.newsCategory(q.kategorie), q.schluessel in meldeQuellen) { state.newsMeldeQuelleSchalten(q.schluessel, it) }
+                    CheckboxRow(q.name, if (a == Rss.Anbieter.EIGENE) Rss.domain(q.adresse) else S.newsCategory(q.kategorie), q.schluessel in meldeQuellen) { state.toggleNotifySource(q.schluessel, it) }
                 }
             }
         }

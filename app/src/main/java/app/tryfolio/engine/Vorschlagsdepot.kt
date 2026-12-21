@@ -26,7 +26,7 @@ object Vorschlagsdepot {
     enum class Sektor { TECHNOLOGIE, GESUNDHEIT, FINANZEN, INDUSTRIE, KONSUM_ZYKLISCH, KONSUM_BASIS, ENERGIE, ROHSTOFFE, VERSORGER, IMMOBILIEN, KOMMUNIKATION }
 
     // Sector of the catalogue industries; null for unknown keys.
-    fun sektor(branche: String): Sektor? = when (branche) {
+    fun sectorBubble(branche: String): Sektor? = when (branche) {
         "SOFTWARE", "HALBLEITER", "COMPUTER", "ELEKTRO" -> Sektor.TECHNOLOGIE
         "GESUNDHEIT", "PHARMA", "BIOTECH" -> Sektor.GESUNDHEIT
         "BANKEN", "VERSICHERUNG", "HOLDINGS" -> Sektor.FINANZEN
@@ -50,20 +50,20 @@ object Vorschlagsdepot {
     }
 
     // Scale of the security where the data support it.
-    private fun waage(d: Aktienfinder.Daten, jetzt: Long): Int? = FinderVorlagen.wert(d, FinderVorlagen.Feld.WAAGE, jetzt)?.let { Math.round(it).toInt() }
+    private fun balanceScale(d: Aktienfinder.Daten, jetzt: Long): Int? = FinderVorlagen.valueFor(d, FinderVorlagen.Feld.WAAGE, jetzt)?.let { Math.round(it).toInt() }
 
     // Whether the security meets the fixed conditions (without diversification).
-    fun geeignet(e: Aktienfinder.Ergebnis, jetzt: Long): Boolean {
+    fun isSuitable(e: Aktienfinder.Ergebnis, jetzt: Long): Boolean {
         val d = e.daten
-        if (e.gesamt < MIN_PUNKTE || sektor(d.branche) == null) return false
+        if (e.gesamt < MIN_PUNKTE || sectorBubble(d.branche) == null) return false
         val stufe = d.marktmacht?.stufe
         if (stufe != Marktmacht.Stufe.HOCH && stufe != Marktmacht.Stufe.MITTEL) return false
-        val w = waage(d, jetzt)
+        val w = balanceScale(d, jetzt)
         return if (w != null) w >= 0 else PRUEF_BEREICHE.all { b -> (e.bereiche[b] ?: 100.0) >= MINDEST_BEREICH }
     }
 
     // Shares by score, each at most deckel (at least the equal share); sum 1.
-    fun gewichte(punkte: List<Double>, deckel: Double = DECKEL): List<Double> {
+    fun weightsOf(punkte: List<Double>, deckel: Double = DECKEL): List<Double> {
         val n = punkte.size
         if (n == 0) return emptyList()
         val grenze = max(deckel, 1.0 / n)
@@ -87,8 +87,8 @@ object Vorschlagsdepot {
     // Assembles the portfolio: the best of the admitted securities as long as industry, sector and country still have room.
     // The upper limit per country only applies if the admitted ones come from at least three countries (a market from one
     // country would otherwise never have enough securities).
-    fun zusammenstellen(liste: List<Aktienfinder.Ergebnis>, jetzt: Long = System.currentTimeMillis()): Depot {
-        val zugelassen = liste.filter { geeignet(it, jetzt) }
+    fun assembleExamples(liste: List<Aktienfinder.Ergebnis>, jetzt: Long = System.currentTimeMillis()): Depot {
+        val zugelassen = liste.filter { isSuitable(it, jetzt) }
             .sortedWith(compareByDescending<Aktienfinder.Ergebnis> { it.gesamt }.thenBy { it.symbol })
         val mitLandgrenze = zugelassen.map { it.daten.land }.distinct().size >= 3
         val je = ArrayList<Aktienfinder.Ergebnis>()
@@ -98,7 +98,7 @@ object Vorschlagsdepot {
         for (e in zugelassen) {
             if (je.size >= MAX_WERTE) break
             val d = e.daten
-            val s = sektor(d.branche) ?: continue
+            val s = sectorBubble(d.branche) ?: continue
             if ((branche[d.branche] ?: 0) >= JE_BRANCHE || (sektor[s] ?: 0) >= JE_SEKTOR) continue
             if (mitLandgrenze && (land[d.land] ?: 0) >= JE_LAND) continue
             je += e
@@ -106,7 +106,7 @@ object Vorschlagsdepot {
             sektor.merge(s, 1, Int::plus)
             land.merge(d.land, 1, Int::plus)
         }
-        val w = gewichte(je.map { it.gesamt })
-        return Depot(je.mapIndexed { i, e -> Eintrag(e, sektor(e.daten.branche)!!, w[i], waage(e.daten, jetzt)) }, zugelassen.size)
+        val w = weightsOf(je.map { it.gesamt })
+        return Depot(je.mapIndexed { i, e -> Eintrag(e, sectorBubble(e.daten.branche)!!, w[i], balanceScale(e.daten, jetzt)) }, zugelassen.size)
     }
 }

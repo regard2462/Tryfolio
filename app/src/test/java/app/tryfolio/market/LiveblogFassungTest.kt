@@ -8,15 +8,15 @@ import org.junit.Test
 
 // Mapping conflict to sources per version (0.89)
 class LiveblogFassungTest {
-    private fun ids(kennung: String): List<String> = Liveblog.thema(kennung)?.let { t -> LiveblogFassung.quellen(t).map { it.id } }.orEmpty()
+    private fun ids(kennung: String): List<String> = Liveblog.topicOf(kennung)?.let { t -> LiveblogFassung.sourcesOf(t).map { it.id } }.orEmpty()
 
     @Test
-    fun ukraineQuellenDerOffenenFassung() {
+    fun ukraineSourcesOfOpenVersion() {
         assertEquals(listOf("zdf-ukraine", "guardian-ukraine", "nzz-ukraine", "aljazeera-ukraine"), ids("konflikt-Government of Russia (Soviet Union)|Government of Ukraine"))
     }
 
     @Test
-    fun nahostQuellenDerOffenenFassungFuerIsraelGazaLibanonIranJemen() {
+    fun middleEastSourcesOfOpenVersionForIsraelGazaLebanonIranYemen() {
         val erwartet = listOf("zdf-nahost", "guardian-nahost", "aljazeera-nahost")
         for (k in listOf("konflikt-Government of Israel|Hamas, Palestinian Mujahideen Movement, PIJ, PRC", "konflikt-Government of Israel|Hezbollah",
             "konflikt-Government of Iran|Government of Israel", "konflikt-Government of Israel|Government of Yemen (North Yemen)", "wiki-Gaza war")) {
@@ -25,22 +25,22 @@ class LiveblogFassungTest {
     }
 
     @Test
-    fun andereKriegeHabenKeineZeile() {
+    fun otherWarsHaveNoLine() {
         for (k in listOf("konflikt-Government of Sudan|RSF, SFA, SPLM/A-North", "konflikt-Government of DR Congo (Zaire)|AFC, CRP", "konflikt-Government of Myanmar (Burma)|NUG, PSLF",
             "konflikt-Government of Haiti|Viv Ansanm", "konflikt-Government of Mali|JNIM", "konflikt-Government of India|Government of Pakistan",
             "konflikt-Government of Cambodia (Kampuchea)|Government of Thailand", "lage-GEOPOLITIK")) assertTrue(k, ids(k).isEmpty())
     }
 
     @Test
-    fun offeneFassungLiestNurErlaubtes() {
-        val alle = listOf(Liveblog.Thema.UKRAINE, Liveblog.Thema.NAHOST).flatMap { LiveblogFassung.quellen(it) }
+    fun openVersionReadsOnlyAllowedContent() {
+        val alle = listOf(Liveblog.Thema.UKRAINE, Liveblog.Thema.NAHOST).flatMap { LiveblogFassung.sourcesOf(it) }
         // No teaser, no n-tv, no FAZ; Al Jazeera and NZZ only as a fixed link without fetch
         assertFalse(LiveblogFassung.ANRISS)
         assertTrue(alle.none { it.art == "ntv" || it.art == "faz" })
         assertTrue(alle.filter { it.name == "Al Jazeera" || it.name == "NZZ" }.all { it.art == Liveblog.ART_LINK })
         // ZDFheute is first and loads immediately, everything else only on tap
         for (t in listOf(Liveblog.Thema.UKRAINE, Liveblog.Thema.NAHOST)) {
-            val q = LiveblogFassung.quellen(t)
+            val q = LiveblogFassung.sourcesOf(t)
             assertEquals("ZDFheute", q.first().name)
             assertTrue(q.first().sofort)
             assertTrue(q.drop(1).none { it.sofort })
@@ -48,11 +48,11 @@ class LiveblogFassungTest {
     }
 
     @Test
-    fun boerseQuellenDerOffenenFassungOhneSeitenabrufBeimGuardian() {
+    fun marketSourcesOfOpenVersionWithoutGuardianPageFetch() {
         for ((k, t) in listOf("boerse-bewegungen" to "guardian-boerse", "lage-ZINSEN" to "guardian-boerse", "lage-KONJUNKTUR" to "guardian-boerse", "boerse-kalender" to "guardian-zinstag")) {
             assertEquals(k, listOf(t, "ntv-boerse", "cnbc-boerse"), ids(k))
         }
-        val q = LiveblogFassung.quellen(Liveblog.Thema.BOERSE)
+        val q = LiveblogFassung.sourcesOf(Liveblog.Thema.BOERSE)
         // Guardian and n-tv only via the feed, CNBC only as a link
         assertTrue(q.first { it.name == "The Guardian" }.adresse.endsWith("/rss"))
         assertEquals(Liveblog.ART_LINK, q.first { it.name == "CNBC" }.art)

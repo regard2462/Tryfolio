@@ -29,22 +29,22 @@ import app.tryfolio.i18n.S
 // today, a month ago and a year ago; short maturities above the ten-year rate carry a red mark.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun MarktkurvenSheet(state: AppState, onDismiss: () -> Unit) {
+internal fun YieldCurvesSheet(state: AppState, onDismiss: () -> Unit) {
     // null: still loading
     var zins by remember { mutableStateOf<Marktkurven.Zinskurven?>(null) }
     var vix by remember { mutableStateOf<Pair<Marktkurven.Kurve, Marktkurven.Kurve?>?>(null) }
     var vixGeladen by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { zins = runCatching { state.zinskurven() }.getOrNull() ?: Marktkurven.Zinskurven() }
+    LaunchedEffect(Unit) { zins = runCatching { state.yieldCurves() }.getOrNull() ?: Marktkurven.Zinskurven() }
     // 0.88: Sweden (Riksbank) and Brazil (Tesouro Nacional), each with its own fetch; without a response the block is missing
     var schweden by remember { mutableStateOf<Marktkurven.Vergleich?>(null) }
     var brasilien by remember { mutableStateOf<Marktkurven.Vergleich?>(null) }
-    LaunchedEffect(Unit) { schweden = runCatching { state.zusatzKurve(app.tryfolio.market.ZusatzKurvenApi.SCHWEDEN) }.getOrNull() }
-    LaunchedEffect(Unit) { brasilien = runCatching { state.zusatzKurve(app.tryfolio.market.ZusatzKurvenApi.BRASILIEN) }.getOrNull() }
-    LaunchedEffect(Unit) { vix = runCatching { state.vixKurven() }.getOrNull(); vixGeladen = true }
+    LaunchedEffect(Unit) { schweden = runCatching { state.extraYieldCurve(app.tryfolio.market.ZusatzKurvenApi.SCHWEDEN) }.getOrNull() }
+    LaunchedEffect(Unit) { brasilien = runCatching { state.extraYieldCurve(app.tryfolio.market.ZusatzKurvenApi.BRASILIEN) }.getOrNull() }
+    LaunchedEffect(Unit) { vix = runCatching { state.vixCurves() }.getOrNull(); vixGeladen = true }
     // 5.95: VIX futures curve from the settlement prices of the Cboe Futures Exchange
     var vxTermin by remember { mutableStateOf<VxKurve.Stand?>(null) }
     var vxTerminGeladen by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { vxTermin = state.vxKurve(); vxTerminGeladen = true }
+    LaunchedEffect(Unit) { vxTermin = state.vxCurve(); vxTerminGeladen = true }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -61,22 +61,22 @@ internal fun MarktkurvenSheet(state: AppState, onDismiss: () -> Unit) {
                 z == null -> EmptyHint(S.trLaedt)
                 z.usa == null && z.euro == null && z.deutschland == null && ch == null -> EmptyHint(S.mkKeineDaten)
                 else -> {
-                    z.usa?.let { ZinsBlock(S.mkUsa, it) }
-                    z.euro?.let { ZinsBlock(S.mkEuro, it) }
-                    z.deutschland?.let { ZinsBlock(S.mkDeutschland, it) }
-                        ?: z.laender["DE"]?.heute?.wert(Marktkurven.ZEHN_JAHRE)?.let { KeyValueRow(app.tryfolio.i18n.AnleihenTexte.text(deutsch, "kurveTitel.DEMONAT"), Fmt.pct(it, 2)) }
-                    ch?.let { ZinsBlock(app.tryfolio.i18n.AnleihenTexte.text(deutsch, "kurveTitel.CH"), it) }
+                    z.usa?.let { RateBlock(S.mkUsa, it) }
+                    z.euro?.let { RateBlock(S.mkEuro, it) }
+                    z.deutschland?.let { RateBlock(S.mkDeutschland, it) }
+                        ?: z.laender["DE"]?.heute?.valueFor(Marktkurven.ZEHN_JAHRE)?.let { KeyValueRow(app.tryfolio.i18n.AnleihenTexte.text(deutsch, "kurveTitel.DEMONAT"), Fmt.pct(it, 2)) }
+                    ch?.let { RateBlock(app.tryfolio.i18n.AnleihenTexte.text(deutsch, "kurveTitel.CH"), it) }
                 }
             }
-            schweden?.let { ZinsBlock(app.tryfolio.i18n.Ideen0712Texte.t("mk.schweden"), it) }
+            schweden?.let { RateBlock(app.tryfolio.i18n.Ideen0712Texte.t("mk.schweden"), it) }
             brasilien?.let {
-                ZinsBlock(app.tryfolio.i18n.Ideen0712Texte.t("mk.brasilien"), it)
+                RateBlock(app.tryfolio.i18n.Ideen0712Texte.t("mk.brasilien"), it)
                 Text(
                     app.tryfolio.i18n.Ideen0712Texte.t("mk.brasilienHinweis"), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 10.dp),
                 )
             }
-            HinweisInfo(S.mkZinsMehr)
+            NoteInfo(S.mkZinsMehr)
 
             SectionHeader(S.mkVix)
             val v = vix
@@ -91,11 +91,11 @@ internal fun MarktkurvenSheet(state: AppState, onDismiss: () -> Unit) {
                             modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
                         )
                     }
-                    KurvenChart(listOfNotNull(v.first, v.second), { Fmt.num(it, 1) }, emptyList())
-                    QuellenZeile(S.quelleVixYahoo)
+                    CurveChart(listOfNotNull(v.first, v.second), { Fmt.num(it, 1) }, emptyList())
+                    SourceLine(S.quelleVixYahoo)
                 }
             }
-            HinweisInfo(S.mkVixMehr)
+            NoteInfo(S.mkVixMehr)
 
             // 5.95: VIX futures curve; the ratio of the first two monthly contracts says contango or fear
             SectionHeader(S.q5VxTitel)
@@ -104,20 +104,20 @@ internal fun MarktkurvenSheet(state: AppState, onDismiss: () -> Unit) {
                 vxT == null && !vxTerminGeladen -> EmptyHint(S.trLaedt)
                 vxT == null -> EmptyHint(S.mkKeineDaten)
                 else -> {
-                    val form = VxKurve.verhaeltnis(vxT)?.let { VxKurve.form(it) }
+                    val form = VxKurve.ratioOf(vxT)?.let { VxKurve.displayForm(it) }
                     if (form != null) Text(
                         S.mkVixForm(form.name), style = MaterialTheme.typography.titleSmall,
                         color = if (form == Marktkurven.VixForm.BACKWARDATION) LocalSignal.current.warn else MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
                     )
-                    VxKurve.verhaeltnis(vxT)?.let { q ->
-                        Text(S.q5VxVerhaeltnis(Fmt.num(q, 2)), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 20.dp))
+                    VxKurve.ratioOf(vxT)?.let { q ->
+                        Text(S.q5VxRatio(Fmt.num(q, 2)), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 20.dp))
                     }
-                    KurvenChart(listOf(VxKurve.kurve(vxT)), { Fmt.num(it, 2) }, emptyList())
+                    CurveChart(listOf(VxKurve.curveFor(vxT)), { Fmt.num(it, 2) }, emptyList())
                 }
             }
-            HinweisInfo(S.q5VxMehr)
-            QuellenAnhang(
+            NoteInfo(S.q5VxMehr)
+            SourcesAppendix(
                 listOfNotNull(
                     QuelleLink(S.ecbAbbrev, "https://www.ecb.europa.eu/stats/financial_markets_and_interest_rates/euro_area_yield_curves/html/index.en.html").takeIf { zins?.euro != null },
                     QuelleLink("Deutsche Bundesbank", "https://www.bundesbank.de/de/statistiken/geld-und-kapitalmaerkte/zinssaetze-und-renditen").takeIf { zins?.deutschland != null },
@@ -136,53 +136,53 @@ internal fun MarktkurvenSheet(state: AppState, onDismiss: () -> Unit) {
 
 // A yield curve with shape, spread of ten years to three months, inverted maturities and chart.
 @Composable
-private fun ZinsBlock(titel: String, v: Marktkurven.Vergleich) {
+private fun RateBlock(titel: String, v: Marktkurven.Vergleich) {
     val signal = LocalSignal.current
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     Column(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
         Text(titel, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 20.dp))
-        val form = Marktkurven.form(v.heute)
+        val form = Marktkurven.displayForm(v.heute)
         if (form != null) Text(
             S.mkForm(form.name), style = MaterialTheme.typography.titleSmall,
             color = if (form == Marktkurven.Form.INVERS) signal.warn else MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
         )
-        Marktkurven.abstand(v.heute)?.let { (kurz, wert) ->
-            Text(S.mkAbstand(S.mkLaufzeit(kurz), (if (wert >= 0) "+" else "−") + Fmt.num(kotlin.math.abs(wert), 2)),
+        Marktkurven.gapOf(v.heute)?.let { (kurz, wert) ->
+            Text(S.mkGap(S.mkTerm(kurz), (if (wert >= 0) "+" else "−") + Fmt.num(kotlin.math.abs(wert), 2)),
                 style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(horizontal = 20.dp))
         }
-        val zehn = v.heute.wert(Marktkurven.ZEHN_JAHRE)
-        val invertiert = Marktkurven.invertiert(v.heute)
-        val texte = if (zehn == null) emptyList() else invertiert.map { p -> S.mkInvertiert(S.mkLaufzeit(p.tage), Fmt.pct(p.wert, 2), Fmt.pct(zehn, 2)) }
+        val zehn = v.heute.valueFor(Marktkurven.ZEHN_JAHRE)
+        val invertiert = Marktkurven.invertedPoints(v.heute)
+        val texte = if (zehn == null) emptyList() else invertiert.map { p -> S.mkInverted(S.mkTerm(p.tage), Fmt.pct(p.wert, 2), Fmt.pct(zehn, 2)) }
         if (texte.isNotEmpty()) Text(
             texte.joinToString("\n"), style = MaterialTheme.typography.bodySmall, color = signal.warn,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
         )
         Spacer(Modifier.height(6.dp))
-        KurvenChart(listOfNotNull(v.heute, v.monat, v.jahr), { Fmt.pct(it, 2) }, invertiert.map { it.tage }, texte)
+        CurveChart(listOfNotNull(v.heute, v.monat, v.jahr), { Fmt.pct(it, 2) }, invertiert.map { it.tage }, texte)
     }
 }
 
 // Curves on one axis of maturities at equal spacing (otherwise short maturities would be crowded at the edge).
 // The first curve is the current one; markiert carries at these maturities a red mark with text for the crosshair.
 @Composable
-private fun KurvenChart(kurven: List<Marktkurven.Kurve>, format: (Double) -> String, markiert: List<Int>, markenTexte: List<String> = emptyList()) {
+private fun CurveChart(kurven: List<Marktkurven.Kurve>, format: (Double) -> String, markiert: List<Int>, markenTexte: List<String> = emptyList()) {
     if (kurven.isEmpty()) return
     val achse = remember(kurven) { kurven.flatMap { k -> k.punkte.map { it.tage } }.distinct().sorted() }
     val farben = listOf(MaterialTheme.colorScheme.onSurface, VERGLEICHS_FARBEN[0], VERGLEICHS_FARBEN[1])
     val linien = kurven.mapIndexed { i, k ->
         Linie(
-            S.mkStichtag(i, Fmt.date(k.tag * 86_400_000L)),
+            S.mkReferenceDate(i, Fmt.date(k.tag * 86_400_000L)),
             k.punkte.map { p -> achse.indexOf(p.tage).toLong() to p.wert },
-            farben.getOrElse(i) { Kategorie.farbe(i) },
+            farben.getOrElse(i) { Kategorie.colorFor(i) },
         )
     }
     val marken = markiert.mapIndexed { i, tage -> Marke(achse.indexOf(tage).toLong(), markenTexte.getOrElse(i) { "" }, kauf = false) }
-    VergleichsChart(
+    ComparisonChart(
         linien = linien,
         format = format,
         hoehe = 190.dp,
         marken = marken,
-        zeit = { t -> achse.getOrNull(t.toInt().coerceIn(0, achse.size - 1))?.let { S.mkLaufzeit(it) } ?: "" },
+        zeit = { t -> achse.getOrNull(t.toInt().coerceIn(0, achse.size - 1))?.let { S.mkTerm(it) } ?: "" },
     )
 }

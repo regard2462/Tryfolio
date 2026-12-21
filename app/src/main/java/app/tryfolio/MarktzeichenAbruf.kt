@@ -33,29 +33,29 @@ internal object MarktzeichenSpeicher {
 
 // FRED daily series over three years as (day since 1970, value); empty without a response.
 // FRED forbids caching: no storage, concurrent requests share the fetch.
-private suspend fun fredDreiJahre(id: String): List<Pair<Long, Double>> = runCatching {
+private suspend fun fredThreeYears(id: String): List<Pair<Long, Double>> = runCatching {
     FredAbruf.geteilt("fred3:$id") {
-        HistorieSpeicher.netz.anfrage(
-            Fruehindikatoren.fredAdresse(LocalDate.now(ZoneOffset.UTC).minusYears(3), id),
+        HistorieSpeicher.netz.buildRequest(
+            Fruehindikatoren.fredUrl(LocalDate.now(ZoneOffset.UTC).minusYears(3), id),
             mapOf("Accept" to "text/csv", "User-Agent" to Ersatzabrufe.KENNUNG), max = 1_000_000,
-        ).takeIf { it.ok }?.text?.let(Fruehindikatoren::fredLesen)
+        ).takeIf { it.ok }?.text?.let(Fruehindikatoren::parseFredSeries)
     }
 }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull().orEmpty()
 
 // Phase counter from yields, dollar, commodity basket and oil; stored for twelve hours. null without enough quantities.
-internal suspend fun AppState.phasenzaehler(): Phasenzaehler.Ergebnis? = coroutineScope {
+internal suspend fun AppState.phaseCounter(): Phasenzaehler.Ergebnis? = coroutineScope {
     val sp = MarktzeichenSpeicher
     val jetzt = System.currentTimeMillis()
     sp.phasen?.takeIf { jetzt - it.first in 0 until sp.ZWOELF_STUNDEN }?.let { return@coroutineScope it.second }
-    val r10 = async { fredDreiJahre(sp.RENDITE10) }
-    val r1 = async { fredDreiJahre(sp.RENDITE1) }
-    val kurse = async { schlusskurse((sp.KORB + sp.EURO_DOLLAR).distinct(), "5y") }
+    val r10 = async { fredThreeYears(sp.RENDITE10) }
+    val r1 = async { fredThreeYears(sp.RENDITE1) }
+    val kurse = async { closingPrices((sp.KORB + sp.EURO_DOLLAR).distinct(), "5y") }
     val k = kurse.await()
-    fun reihe(s: String) = k[s].orEmpty().filter { it.close.isFinite() && it.close > 0 }.map { Math.floorDiv(it.t, 86_400_000L) to it.close }
+    fun seriesOf(s: String) = k[s].orEmpty().filter { it.close.isFinite() && it.close > 0 }.map { Math.floorDiv(it.t, 86_400_000L) to it.close }
     val e = withContext(Dispatchers.Default) {
-        Phasenzaehler.auswerten(
+        Phasenzaehler.evaluate(
             Phasenzaehler.Eingaben(
-                r10.await(), r1.await(), reihe(sp.EURO_DOLLAR), sp.KORB.map { reihe(it) }, reihe(sp.OEL),
+                r10.await(), r1.await(), seriesOf(sp.EURO_DOLLAR), sp.KORB.map { seriesOf(it) }, seriesOf(sp.OEL),
                 LocalDate.now(ZoneOffset.UTC).toEpochDay(),
             ),
         )
@@ -65,18 +65,18 @@ internal suspend fun AppState.phasenzaehler(): Phasenzaehler.Ergebnis? = corouti
 }
 
 // Price and volume per index (name, result); indices without volume data are missing.
-internal suspend fun AppState.kursUmsatz(): List<Pair<String, KursUmsatz.Ergebnis>> {
+internal suspend fun AppState.priceVolume(): List<Pair<String, KursUmsatz.Ergebnis>> {
     val heute = LocalDate.now(ZoneOffset.UTC).toEpochDay()
     return MarktzeichenSpeicher.INDIZES.mapNotNull { (symbol, name) ->
-        val kerzen = kurseNativ(symbol)
-        withContext(Dispatchers.Default) { KursUmsatz.auswerten(kerzen, heute) }?.let { name to it }
+        val kerzen = nativePrices(symbol)
+        withContext(Dispatchers.Default) { KursUmsatz.evaluate(kerzen, heute) }?.let { name to it }
     }
 }
 
 // 16-week rhythm on the DAX over the whole price series; null without enough prices.
-internal suspend fun AppState.rhythmus16(): Rhythmus16.Ergebnis? {
-    val kerzen = gesamtHistorie(MarktzeichenSpeicher.RHYTHMUS_INDEX)
+internal suspend fun AppState.rhythm16(): Rhythmus16.Ergebnis? {
+    val kerzen = totalReturnHistory(MarktzeichenSpeicher.RHYTHMUS_INDEX)
     return withContext(Dispatchers.Default) {
-        Rhythmus16.auswerten(kerzen.map { Math.floorDiv(it.t, 86_400_000L) to it.close }, LocalDate.now(ZoneOffset.UTC).toEpochDay())
+        Rhythmus16.evaluate(kerzen.map { Math.floorDiv(it.t, 86_400_000L) to it.close }, LocalDate.now(ZoneOffset.UTC).toEpochDay())
     }
 }

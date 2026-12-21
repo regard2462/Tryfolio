@@ -25,7 +25,7 @@ import java.io.File
 // app's FileProvider (authority applicationId + ".bilder") with read permission; old copies are deleted first. There is no
 // permission window. fertig receives file name and location, on failure location null; a cancel in the file dialog reports nothing.
 @Composable
-fun rememberBildAblage(bytes: () -> ByteArray?, mime: String, fertig: (dateiname: String, ort: String?) -> Unit): BildAblage {
+fun rememberImageStorage(bytes: () -> ByteArray?, mime: String, fertig: (dateiname: String, ort: String?) -> Unit): BildAblage {
     val context = LocalContext.current
     val daten by rememberUpdatedState(bytes)
     val ende by rememberUpdatedState(fertig)
@@ -40,11 +40,11 @@ fun rememberBildAblage(bytes: () -> ByteArray?, mime: String, fertig: (dateiname
         if (ok) {
             gespeichert = b
             val id = runCatching { if (DocumentsContract.isDocumentUri(context, uri)) DocumentsContract.getDocumentId(uri) else null }.getOrNull()
-            ende(name, BildVorschauLogik.ortAusDokumentId(id))
+            ende(name, BildVorschauLogik.locationFromDocumentId(id))
         } else ende(name, null)
     }
     // Send bytes via the Android share dialog (copy in the cache folder "geteilt", read permission via the FileProvider)
-    fun senden(b: ByteArray, dateiname: String) {
+    fun sendOut(b: ByteArray, dateiname: String) {
         runCatching {
             val ordner = File(context.cacheDir, "geteilt")
             ordner.listFiles()?.forEach { it.delete() }
@@ -92,7 +92,7 @@ fun rememberBildAblage(bytes: () -> ByteArray?, mime: String, fertig: (dateiname
                 }
             },
             art = BildWeiter.TEILEN,
-            teilen = { n -> daten()?.let { senden(it, n) } },
+            teilen = { n -> daten()?.let { sendOut(it, n) } },
         )
     }
 }

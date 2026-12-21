@@ -53,41 +53,41 @@ import kotlin.math.max
 // (height = number of conflicts, colour = most severe level).
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun LaenderKonfliktReihe(land: GlobusLand) {
-    val d = LangeLageDaten.konflikte.rememberDatei() ?: return
+internal fun CountryConflictSeries(land: GlobusLand) {
+    val d = LangeLageDaten.konflikte.rememberFileData() ?: return
     val l = d.laender[land.a3] ?: return
-    val k = remember(d, l) { KonfliktReihe.kennzahlen(d, l) }
+    val k = remember(d, l) { KonfliktReihe.metricsFor(d, l) }
     var info by remember { mutableStateOf<Pair<String, String>?>(null) }
     val signal = LocalSignal.current
-    val titel = langeText("k.titel", d.von.toString())
+    val titel = longViewText("k.titel", d.von.toString())
     val infoText = remember(d, app.tryfolio.i18n.I18n.locale) {
-        langeText("k.info") + "\n\n" + KONFLIKT_ZITAT + "\n" + "UCDP/PRIO Armed Conflict Dataset " + d.version + ". " + S.histAbruf(tagDatum(d.stand))
+        longViewText("k.info") + "\n\n" + KONFLIKT_ZITAT + "\n" + "UCDP/PRIO Armed Conflict Dataset " + d.version + ". " + S.histFetched(dayToDateText(d.stand))
     }
     val quelle = QuelleLink("UCDP/PRIO Armed Conflict Dataset (CC BY 4.0)", KonfliktReihe.SEITE)
     val liste = LocalQuellenSammler.current
     SideEffect { if (liste != null && liste.none { it.name == quelle.name }) liste.add(quelle) }
 
-    ReihenKopf(titel) { info = titel to infoText }
+    SeriesHeader(titel) { info = titel to infoText }
     val kacheln = listOf(
-        KachelDaten(langeText("k.jahre"), langeText("k.jahreWert", k.jahreMitKonflikt.toString(), k.jahre.toString())) { info = titel to infoText },
+        KachelDaten(longViewText("k.jahre"), longViewText("k.jahreWert", k.jahreMitKonflikt.toString(), k.jahre.toString())) { info = titel to infoText },
         KachelDaten(
-            langeText("k.krieg"), k.kriegsjahre.toString(), langeText("k.kriegUnter"), if (k.kriegsjahre > 0) signal.down else null,
+            longViewText("k.krieg"), k.kriegsjahre.toString(), longViewText("k.kriegUnter"), if (k.kriegsjahre > 0) signal.down else null,
         ) { info = titel to infoText },
         if (k.aktivSeit != null) KachelDaten(
-            langeText("k.aktiv"), k.aktivSeit.toString(), langeText("k.aktivUnter", (d.bis - k.aktivSeit + 1).toString()), signal.down,
+            longViewText("k.aktiv"), k.aktivSeit.toString(), longViewText("k.aktivUnter", (d.bis - k.aktivSeit + 1).toString()), signal.down,
         ) { info = titel to infoText }
         else KachelDaten(
-            langeText("k.zuletzt"), (k.letztesJahr ?: d.von).toString(), langeText("k.zuletztUnter", (d.bis - (k.letztesJahr ?: d.von)).toString()),
+            longViewText("k.zuletzt"), (k.letztesJahr ?: d.von).toString(), longViewText("k.zuletztUnter", (d.bis - (k.letztesJahr ?: d.von)).toString()),
         ) { info = titel to infoText },
     )
-    KachelRaster(kacheln, 3)
-    KonfliktBand(d, l, langeText("k.band"))
+    TileGrid(kacheln, 3)
+    ConflictBand(d, l, longViewText("k.band"))
     FlowRow(
         Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 2.dp, bottom = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        KonfliktLegende(Kategorie.ocker, langeText("k.leg1"))
-        KonfliktLegende(signal.down, langeText("k.leg2"))
+        ConflictLegend(Kategorie.ocker, longViewText("k.leg1"))
+        ConflictLegend(signal.down, longViewText("k.leg2"))
     }
     val uri = appLinks()
     val deutsch = app.tryfolio.i18n.I18n.locale.language == "de"
@@ -97,16 +97,16 @@ internal fun LaenderKonfliktReihe(land: GlobusLand) {
         color = MaterialTheme.colorScheme.primary,
         modifier = Modifier
             .clickable(role = androidx.compose.ui.semantics.Role.Button) {
-                runCatching { uri.openUri(KonfliktWiki.wikiLinkFuerLand(land, deutsch)) }
+                runCatching { uri.openUri(KonfliktWiki.wikiLinkForCountry(land, deutsch)) }
             }
             .padding(horizontal = 20.dp, vertical = 6.dp),
     )
-    info?.let { (t, text) -> MarktInfoBlatt(t, text) { info = null } }
+    info?.let { (t, text) -> MarketInfoSheet(t, text) { info = null } }
 }
 
 // Title of a section without expanding: tap opens the explanation
 @Composable
-private fun ReihenKopf(titel: String, onInfo: () -> Unit) {
+private fun SeriesHeader(titel: String, onInfo: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onInfo)
             .padding(horizontal = 20.dp).padding(top = 14.dp, bottom = 6.dp).heightIn(min = 40.dp),
@@ -121,7 +121,7 @@ private const val KONFLIKT_ZITAT =
         "Gleditsch, Nils Petter, Peter Wallensteen, Mikael Eriksson, Margareta Sollenberg, and Havard Strand (2002), Armed Conflict 1946-2001: A New Dataset, Journal of Peace Research 39(5)."
 
 @Composable
-private fun KonfliktLegende(farbe: Color, text: String) {
+private fun ConflictLegend(farbe: Color, text: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Spacer(Modifier.size(8.dp).background(farbe, CircleShape))
         Spacer(Modifier.width(6.dp))
@@ -130,7 +130,7 @@ private fun KonfliktLegende(farbe: Color, text: String) {
 }
 
 @Composable
-private fun KonfliktBand(d: KonfliktReihe.Datei, l: KonfliktReihe.Land, beschreibung: String) {
+private fun ConflictBand(d: KonfliktReihe.Datei, l: KonfliktReihe.Land, beschreibung: String) {
     val messer = rememberTextMeasurer()
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     val raster = MaterialTheme.colorScheme.outlineVariant
@@ -141,7 +141,7 @@ private fun KonfliktBand(d: KonfliktReihe.Datei, l: KonfliktReihe.Land, beschrei
     val hoechste = max(l.anzahl.maxOrNull() ?: 1, 1)
     // Heading as for the other year bars: the height is the number of conflicts
     Text(
-        if (hoechste > 1) "$beschreibung (${langeText("k.bandMax", hoechste.toString())})" else beschreibung,
+        if (hoechste > 1) "$beschreibung (${longViewText("k.bandMax", hoechste.toString())})" else beschreibung,
         style = MaterialTheme.typography.labelMedium, color = grau, modifier = Modifier.padding(horizontal = 20.dp).padding(top = 10.dp),
     )
     Canvas(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 6.dp).height(96.dp).semantics { contentDescription = beschreibung }) {
@@ -154,7 +154,7 @@ private fun KonfliktBand(d: KonfliktReihe.Datei, l: KonfliktReihe.Land, beschrei
             val stufe = l.stufen[i]
             if (stufe == 0) continue
             val hoehe = max(h * l.anzahl[i].coerceAtLeast(1) / hoechste, 3f * dichte)
-            balkenRect(if (stufe == 2) signal.down else leicht, Offset(spalte * i + spalte * 0.1f, oben + h - hoehe), Size(spalte * 0.8f, hoehe))
+            barRect(if (stufe == 2) signal.down else leicht, Offset(spalte * i + spalte * 0.1f, oben + h - hoehe), Size(spalte * 0.8f, hoehe))
         }
         drawLine(raster, Offset(0f, oben + h), Offset(size.width, oben + h), strokeWidth = 1f * dichte)
         // Year numbers: first year on the left, then every 20 years
@@ -174,15 +174,15 @@ private fun KonfliktBand(d: KonfliktReihe.Datei, l: KonfliktReihe.Land, beschrei
 
 // Geopolitical risk since 1900 per country: tiles with last year, highest year and average, expanded the yearly history.
 @Composable
-internal fun LaenderGprLand(land: GlobusLand) {
-    val d = LangeLageDaten.gpr.rememberDatei() ?: return
+internal fun CountryGpr(land: GlobusLand) {
+    val d = LangeLageDaten.gpr.rememberFileData() ?: return
     val j = d.lj[land.a3] ?: return
     val punkte = remember(j) { j.werte.mapIndexedNotNull { i, v -> v?.let { (j.von + i).toDouble() to it } } }
     if (punkte.size < 10) return
     var offen by rememberSaveable("gpr-land") { mutableStateOf(false) }
     var info by remember { mutableStateOf<Pair<String, String>?>(null) }
-    val titel = langeText("g.titel")
-    val infoText = remember(d, app.tryfolio.i18n.I18n.locale) { langeText("g.info") + "\n\n" + d.zitat + "\n" + S.histAbruf(tagDatum(d.stand)) }
+    val titel = longViewText("g.titel")
+    val infoText = remember(d, app.tryfolio.i18n.I18n.locale) { longViewText("g.info") + "\n\n" + d.zitat + "\n" + S.histFetched(dayToDateText(d.stand)) }
     val liste = LocalQuellenSammler.current
     val quelle = QuelleLink("Geopolitical Risk Index (CC BY), Caldara und Iacoviello", Gpr.SEITE)
     SideEffect { if (liste != null && liste.none { it.name == quelle.name }) liste.add(quelle) }
@@ -190,21 +190,21 @@ internal fun LaenderGprLand(land: GlobusLand) {
     val letzte = punkte.last()
     val hoch = punkte.maxByOrNull { it.second } ?: return
     val mittel = punkte.map { it.second }.average()
-    HistorieKopf(titel, offen) { offen = !offen }
-    KachelRaster(
+    CountryHistoryHeader(titel, offen) { offen = !offen }
+    TileGrid(
         listOf(
-            KachelDaten(if (letzte.first.toInt() >= java.time.LocalDate.now().year) app.tryfolio.i18n.Ui2911Texte.t("g.laufend") else langeText("g.letztes"), Fmt.num(letzte.second, 2), letzte.first.toInt().toString()) { info = titel to infoText },
-            KachelDaten(langeText("g.hoechst"), Fmt.num(hoch.second, 2), hoch.first.toInt().toString()) { info = titel to infoText },
-            KachelDaten(langeText("g.mittel", punkte.first().first.toInt().toString()), Fmt.num(mittel, 2)) { info = titel to infoText },
+            KachelDaten(if (letzte.first.toInt() >= java.time.LocalDate.now().year) app.tryfolio.i18n.Ui2911Texte.t("g.laufend") else longViewText("g.letztes"), Fmt.num(letzte.second, 2), letzte.first.toInt().toString()) { info = titel to infoText },
+            KachelDaten(longViewText("g.hoechst"), Fmt.num(hoch.second, 2), hoch.first.toInt().toString()) { info = titel to infoText },
+            KachelDaten(longViewText("g.mittel", punkte.first().first.toInt().toString()), Fmt.num(mittel, 2)) { info = titel to infoText },
         ),
         3,
     )
     if (offen) {
-        HistDiagramm(
+        HistChart(
             listOf(HistLinie(land.name(app.tryfolio.i18n.I18n.locale.language == "de"), punkte, MaterialTheme.colorScheme.primary)),
             punkte.first().first, punkte.last().first, log = false, marken = emptyList(),
             achsenText = { Fmt.num(it, 1) }, endeText = { Fmt.num(it, 2) }, beschreibung = titel, hoehe = 150.dp,
         )
     }
-    info?.let { (t, text) -> MarktInfoBlatt(t, text) { info = null } }
+    info?.let { (t, text) -> MarketInfoSheet(t, text) { info = null } }
 }

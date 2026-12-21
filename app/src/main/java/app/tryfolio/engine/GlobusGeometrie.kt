@@ -41,7 +41,7 @@ class GlobusRing(val lonLat: FloatArray, val vek: FloatArray) {
     }
 
     // Even-odd rule in the plane of longitude and latitude.
-    fun enthaelt(lon: Double, lat: Double): Boolean {
+    fun containsAny(lon: Double, lat: Double): Boolean {
         if (lon < minLon || lon > maxLon || lat < minLat || lat > maxLat) return false
         var innen = false
         val n = lonLat.size / 2
@@ -64,7 +64,7 @@ class GlobusLinie(val vek: FloatArray) {
 // Centre (unit vector) and half opening angle (as sine) around a set of points.
 class GlobusKappe(val x: Float, val y: Float, val z: Float, val sinR: Float) {
     // Can any point of the set be visible from the centre (fx, fy, fz)?
-    fun sichtbar(fx: Float, fy: Float, fz: Float): Boolean = x * fx + y * fy + z * fz > -sinR
+    fun isShown(fx: Float, fy: Float, fz: Float): Boolean = x * fx + y * fy + z * fz > -sinR
 
     companion object {
         fun von(vek: FloatArray): GlobusKappe {
@@ -106,12 +106,12 @@ class GlobusLand(
 
     fun name(deutsch: Boolean): String = if (deutsch) de else en
 
-    fun enthaelt(lon: Double, lat: Double): Boolean {
+    fun containsAny(lon: Double, lat: Double): Boolean {
         var t = 0
         while (t < teile.size) {
             val von = teile[t]; val bis = teile[t + 1]
             var innen = false
-            for (i in von until bis) if (ringe[i].enthaelt(lon, lat)) innen = !innen
+            for (i in von until bis) if (ringe[i].containsAny(lon, lat)) innen = !innen
             if (innen) return true
             t += 2
         }
@@ -122,24 +122,24 @@ class GlobusLand(
 class GlobusKarte(val laender: List<GlobusLand>, val linien: List<GlobusLinie>) {
     // If several areas share one code (Brazil and an island, Australia and its external territories), the
     // main area stands for the code: the one with the most vertices.
-    private val nachA3 = hauptgebiete(laender) { it.a3 }
-    private val nachA2 = hauptgebiete(laender.filter { it.a2.isNotEmpty() }) { it.a2 }
+    private val nachA3 = mainTerritories(laender) { it.a3 }
+    private val nachA2 = mainTerritories(laender.filter { it.a2.isNotEmpty() }) { it.a2 }
 
-    fun nachA3(code: String): GlobusLand? = nachA3[code]
-    fun nachA2(code: String): GlobusLand? = nachA2[code]
+    fun landByA3(code: String): GlobusLand? = nachA3[code]
+    fun landByA2(code: String): GlobusLand? = nachA2[code]
 
     // The country that an area represents on the map: for a shared code the main area, otherwise the area itself.
-    fun haupt(land: GlobusLand): GlobusLand = nachA3[land.a3] ?: land
+    fun mainTerritory(land: GlobusLand): GlobusLand = nachA3[land.a3] ?: land
 
-    private fun hauptgebiete(liste: List<GlobusLand>, kuerzel: (GlobusLand) -> String): Map<String, GlobusLand> =
+    private fun mainTerritories(liste: List<GlobusLand>, kuerzel: (GlobusLand) -> String): Map<String, GlobusLand> =
         liste.groupBy(kuerzel).mapValues { (_, gebiete) -> gebiete.maxByOrNull { g -> g.ringe.sumOf { it.lonLat.size } }!! }
 
     // The country at a location; otherwise the nearest country whose outline lies within toleranzGrad (small
     // states and islands cannot be hit precisely with a finger). Secondary areas of a country return the main country.
-    fun landBei(lon: Double, lat: Double, toleranzGrad: Double = 0.0): GlobusLand? = naechstesGebiet(lon, lat, toleranzGrad)?.let(::haupt)
+    fun landAt(lon: Double, lat: Double, toleranzGrad: Double = 0.0): GlobusLand? = nearestTerritory(lon, lat, toleranzGrad)?.let(::mainTerritory)
 
-    private fun naechstesGebiet(lon: Double, lat: Double, toleranzGrad: Double): GlobusLand? {
-        for (l in laender) if (l.enthaelt(lon, lat)) return l
+    private fun nearestTerritory(lon: Double, lat: Double, toleranzGrad: Double): GlobusLand? {
+        for (l in laender) if (l.containsAny(lon, lat)) return l
         if (toleranzGrad <= 0.0) return null
         val bl = Math.toRadians(lat); val bo = Math.toRadians(lon)
         val x = cos(bl) * cos(bo); val y = cos(bl) * sin(bo); val z = sin(bl)
@@ -175,7 +175,7 @@ class GlobusAnsicht {
     var cx = 0f; var cy = 0f; var radius = 1f
     var lon = 0.0; var lat = 0.0
 
-    fun setze(lonGrad: Double, latGrad: Double, mitteX: Float, mitteY: Float, r: Float) {
+    fun setValueOf(lonGrad: Double, latGrad: Double, mitteX: Float, mitteY: Float, r: Float) {
         lon = lonGrad; lat = latGrad
         val lo = Math.toRadians(lonGrad); val la = Math.toRadians(latGrad)
         fx = (cos(la) * cos(lo)).toFloat(); fy = (cos(la) * sin(lo)).toFloat(); fz = sin(la).toFloat()
@@ -184,21 +184,21 @@ class GlobusAnsicht {
         cx = mitteX; cy = mitteY; radius = r
     }
 
-    fun tiefe(x: Float, y: Float, z: Float): Float = fx * x + fy * y + fz * z
+    fun projectedDepth(x: Float, y: Float, z: Float): Float = fx * x + fy * y + fz * z
     fun px(x: Float, y: Float, z: Float): Float = cx + radius * (rx * x + ry * y)
     fun py(x: Float, y: Float, z: Float): Float = cy - radius * (ux * x + uy * y + uz * z)
 
     // Screen point of a location (degrees) into aus[0], aus[1]; false if it is on the far side.
-    fun bildpunkt(lonGrad: Double, latGrad: Double, aus: FloatArray): Boolean {
+    fun projectToScreen(lonGrad: Double, latGrad: Double, aus: FloatArray): Boolean {
         val lo = Math.toRadians(lonGrad); val la = Math.toRadians(latGrad)
         val x = (cos(la) * cos(lo)).toFloat(); val y = (cos(la) * sin(lo)).toFloat(); val z = sin(la).toFloat()
-        if (tiefe(x, y, z) <= 0.02f) return false
+        if (projectedDepth(x, y, z) <= 0.02f) return false
         aus[0] = px(x, y, z); aus[1] = py(x, y, z)
         return true
     }
 
     // Screen point back onto the sphere: longitude and latitude in degrees into aus[0], aus[1]. false outside the sphere.
-    fun rueck(sx: Float, sy: Float, aus: DoubleArray): Boolean {
+    fun unprojectFromScreen(sx: Float, sy: Float, aus: DoubleArray): Boolean {
         val nx = ((sx - cx) / radius).toDouble()
         val ny = (-(sy - cy) / radius).toDouble()
         val r2 = nx * nx + ny * ny
@@ -216,29 +216,29 @@ class GlobusAnsicht {
 // Target for paths: Compose Path, android.graphics.Path or test.
 interface GlobusPfad {
     fun nach(x: Float, y: Float)
-    fun linie(x: Float, y: Float)
-    fun schliessen()
+    fun lineFor(x: Float, y: Float)
+    fun closeIt()
 }
 
 object GlobusZeichner {
 
     // Fill area of a country as closed paths of the visible hemisphere. Points behind the edge move onto the
     // edge. minAbstand: points closer than this many pixels to the last one are skipped. false if nothing is visible.
-    fun flaeche(land: GlobusLand, a: GlobusAnsicht, pfad: GlobusPfad, minAbstand: Float): Boolean {
+    fun areaOf(land: GlobusLand, a: GlobusAnsicht, pfad: GlobusPfad, minAbstand: Float): Boolean {
         val k = land.kappe
-        if (!k.sichtbar(a.fx, a.fy, a.fz)) return false
+        if (!k.isShown(a.fx, a.fy, a.fz)) return false
         var etwas = false
-        for (ring in land.ringe) if (ring(ring, a, pfad, minAbstand)) etwas = true
+        for (ring in land.ringe) if (ringPath(ring, a, pfad, minAbstand)) etwas = true
         return etwas
     }
 
-    private fun ring(ring: GlobusRing, a: GlobusAnsicht, pfad: GlobusPfad, minAbstand: Float): Boolean {
+    private fun ringPath(ring: GlobusRing, a: GlobusAnsicht, pfad: GlobusPfad, minAbstand: Float): Boolean {
         val v = ring.vek
         val n = v.size / 3
         var sichtbar = false
         var i = 0
         while (i < n) {
-            if (a.tiefe(v[i * 3], v[i * 3 + 1], v[i * 3 + 2]) > 0f) { sichtbar = true; break }
+            if (a.projectedDepth(v[i * 3], v[i * 3 + 1], v[i * 3 + 2]) > 0f) { sichtbar = true; break }
             i++
         }
         if (!sichtbar) return false
@@ -248,7 +248,7 @@ object GlobusZeichner {
         for (j in 0 until n) {
             val x = v[j * 3]; val y = v[j * 3 + 1]; val z = v[j * 3 + 2]
             var sx = a.px(x, y, z); var sy = a.py(x, y, z)
-            if (a.tiefe(x, y, z) <= 0f) {
+            if (a.projectedDepth(x, y, z) <= 0f) {
                 val dx = sx - a.cx; val dy = sy - a.cy
                 val l = hypot(dx, dy)
                 if (l > 1e-4f) { sx = a.cx + dx / l * a.radius; sy = a.cy + dy / l * a.radius }
@@ -256,17 +256,17 @@ object GlobusZeichner {
             if (erster) { pfad.nach(sx, sy); erster = false; lx = sx; ly = sy; continue }
             val ddx = sx - lx; val ddy = sy - ly
             if (ddx * ddx + ddy * ddy < m2 && j != n - 1) continue
-            pfad.linie(sx, sy); lx = sx; ly = sy
+            pfad.lineFor(sx, sy); lx = sx; ly = sy
         }
-        pfad.schliessen()
+        pfad.closeIt()
         return true
     }
 
     // Lines of the visible hemisphere; at the edge of the sphere they are clipped exactly.
-    fun linien(linien: List<GlobusLinie>, a: GlobusAnsicht, pfad: GlobusPfad, minAbstand: Float) {
+    fun lineSet(linien: List<GlobusLinie>, a: GlobusAnsicht, pfad: GlobusPfad, minAbstand: Float) {
         val m2 = minAbstand * minAbstand
         for (l in linien) {
-            if (!l.kappe.sichtbar(a.fx, a.fy, a.fz)) continue
+            if (!l.kappe.isShown(a.fx, a.fy, a.fz)) continue
             val v = l.vek
             val n = v.size / 3
             var lastD = 0f
@@ -275,7 +275,7 @@ object GlobusZeichner {
             var lx = 0f; var ly = 0f
             for (j in 0 until n) {
                 val x = v[j * 3]; val y = v[j * 3 + 1]; val z = v[j * 3 + 2]
-                val d = a.tiefe(x, y, z)
+                val d = a.projectedDepth(x, y, z)
                 if (j > 0 && (d > 0f) != (lastD > 0f)) {
                     // Intersection with the edge: point between the two, put back onto the sphere
                     val t = lastD / (lastD - d)
@@ -283,7 +283,7 @@ object GlobusZeichner {
                     val len = sqrt(cx * cx + cy * cy + cz * cz)
                     if (len > 1e-6f) { cx /= len; cy /= len; cz /= len }
                     val sx = a.px(cx, cy, cz); val sy = a.py(cx, cy, cz)
-                    if (d > 0f) { pfad.nach(sx, sy); offen = true } else if (offen) pfad.linie(sx, sy)
+                    if (d > 0f) { pfad.nach(sx, sy); offen = true } else if (offen) pfad.lineFor(sx, sy)
                     lx = sx; ly = sy
                 }
                 if (d > 0f) {
@@ -291,7 +291,7 @@ object GlobusZeichner {
                     if (!offen) { pfad.nach(sx, sy); offen = true; lx = sx; ly = sy }
                     else {
                         val dx = sx - lx; val dy = sy - ly
-                        if (dx * dx + dy * dy >= m2 || j == n - 1) { pfad.linie(sx, sy); lx = sx; ly = sy }
+                        if (dx * dx + dy * dy >= m2 || j == n - 1) { pfad.lineFor(sx, sy); lx = sx; ly = sy }
                     }
                 } else offen = false
                 lastD = d; lastX = x; lastY = y; lastZ = z
@@ -311,7 +311,7 @@ object GlobusLesen {
     @Serializable
     private class Datei(val v: Int = 0, val q: Int = 0, val arcs: List<IntArray> = emptyList(), val c: List<JsonArray> = emptyList())
 
-    fun lesen(text: String): GlobusKarte? = runCatching {
+    fun readFrom(text: String): GlobusKarte? = runCatching {
         val w = Json.decodeFromString(Datei.serializer(), text)
         if (w.v != 1 || w.q <= 0) return null
         val q = w.q.toDouble()
@@ -325,14 +325,14 @@ object GlobusLesen {
             }
             out
         }
-        val linien = boegen.map { GlobusLinie(verdichten(it, false)) }
+        val linien = boegen.map { GlobusLinie(densify(it, false)) }
         val laender = w.c.map { c ->
             val e = c.jsonArray
             val ringe = ArrayList<GlobusRing>()
             val teile = ArrayList<Int>()
             for (teil in e[4].jsonArray) {
                 val von = ringe.size
-                for (ring in teil.jsonArray) ringe += ring(ring.jsonArray, boegen)
+                for (ring in teil.jsonArray) ringe += ringPath(ring.jsonArray, boegen)
                 teile += von; teile += ringe.size
             }
             GlobusLand(
@@ -343,7 +343,7 @@ object GlobusLesen {
         GlobusKarte(laender, linien)
     }.getOrNull()
 
-    private fun ring(refs: JsonArray, boegen: List<FloatArray>): GlobusRing {
+    private fun ringPath(refs: JsonArray, boegen: List<FloatArray>): GlobusRing {
         var gesamt = 0
         for (r in refs) { val i = r.jsonPrimitive.int; gesamt += boegen[if (i < 0) i.inv() else i].size / 2 }
         val ll = FloatArray(gesamt * 2)
@@ -360,21 +360,21 @@ object GlobusLesen {
             }
         }
         val punkte = ll.copyOf(j)
-        return GlobusRing(punkte, verdichten(punkte, true))
+        return GlobusRing(punkte, densify(punkte, true))
     }
 
     // Split long edges into steps of at most SCHRITT_GRAD (linear in longitude and latitude) so that they run
     // curved on the sphere; result as unit vectors. geschlossen: also the edge from the last to the first point.
-    fun verdichten(lonLat: FloatArray, geschlossen: Boolean): FloatArray {
+    fun densify(lonLat: FloatArray, geschlossen: Boolean): FloatArray {
         val n = lonLat.size / 2
         if (n == 0) return FloatArray(0)
         val kanten = if (geschlossen) n else n - 1
         // [Memory] Count first, then fill: without an intermediate list of Float objects (three per point)
         var punkte = if (geschlossen) 0 else 1
-        for (i in 0 until kanten) punkte += teile(lonLat, i, n)
+        for (i in 0 until kanten) punkte += partsOf(lonLat, i, n)
         val aus = FloatArray(punkte * 3)
         var p = 0
-        fun punkt(lon: Double, lat: Double) {
+        fun pointOf(lon: Double, lat: Double) {
             val lo = Math.toRadians(lon); val la = Math.toRadians(lat)
             aus[p++] = (cos(la) * cos(lo)).toFloat(); aus[p++] = (cos(la) * sin(lo)).toFloat(); aus[p++] = sin(la).toFloat()
         }
@@ -385,18 +385,18 @@ object GlobusLesen {
             var dl = l1 - l0
             if (dl > 180) dl -= 360 else if (dl < -180) dl += 360
             l1 = l0 + dl
-            val teile = teile(lonLat, i, n)
+            val teile = partsOf(lonLat, i, n)
             for (s in 0 until teile) {
                 val t = s.toDouble() / teile
-                punkt(l0 + (l1 - l0) * t, b0 + (b1 - b0) * t)
+                pointOf(l0 + (l1 - l0) * t, b0 + (b1 - b0) * t)
             }
         }
-        if (!geschlossen) punkt(lonLat[(n - 1) * 2].toDouble(), lonLat[(n - 1) * 2 + 1].toDouble())
+        if (!geschlossen) pointOf(lonLat[(n - 1) * 2].toDouble(), lonLat[(n - 1) * 2 + 1].toDouble())
         return aus
     }
 
     // Number of segments of edge i (at most SCHRITT_GRAD per segment), as needed by verdichten
-    private fun teile(lonLat: FloatArray, i: Int, n: Int): Int {
+    private fun partsOf(lonLat: FloatArray, i: Int, n: Int): Int {
         val l0 = lonLat[i * 2].toDouble(); val b0 = lonLat[i * 2 + 1].toDouble()
         val k = (i + 1) % n
         val l1 = lonLat[k * 2].toDouble(); val b1 = lonLat[k * 2 + 1].toDouble()

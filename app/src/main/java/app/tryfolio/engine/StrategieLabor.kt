@@ -88,8 +88,8 @@ object StrategieLabor {
     // verlustserie: most losing trades in a row.
     data class Kennzahlen(val bilanz: Risiko.Verkaeufe, val verhaeltnis: Double?, val haltedauer: Double, val verlustserie: Int)
 
-    fun kennzahlen(g: List<Geschaeft>): Kennzahlen? {
-        val b = Risiko.bilanz(g.map { it.ergebnis }, 0.0, 1) ?: return null
+    fun metricsFor(g: List<Geschaeft>): Kennzahlen? {
+        val b = Risiko.balanceOf(g.map { it.ergebnis }, 0.0, 1) ?: return null
         val gewinn = b.mittelGewinn
         val verlust = b.mittelVerlust
         var serie = 0
@@ -145,14 +145,14 @@ object StrategieLabor {
         private val monate: IntArray by lazy {
             val n = kerzen.size
             val m = IntArray(n + 2)
-            fun nummer(tag: Long): Int = monatJahr(tag * 86_400_000L).let { it.second * 12 + it.first }
-            for (i in 0 until n) m[i] = nummer(kerzen[i].t.floorDiv(86_400_000L))
+            fun operandNumber(tag: Long): Int = monthAndYear(tag * 86_400_000L).let { it.second * 12 + it.first }
+            for (i in 0 until n) m[i] = operandNumber(kerzen[i].t.floorDiv(86_400_000L))
             var tag = if (n > 0) kerzen[n - 1].t.floorDiv(86_400_000L) else 0L
             for (j in 0 until 2) {
                 tag++
                 // Day 0 (1.1.1970) was a Thursday: 5 and 6 are Saturday and Sunday
                 while ((tag + 3).mod(7L) >= 5) tag++
-                m[n + j] = nummer(tag)
+                m[n + j] = operandNumber(tag)
             }
             m
         }
@@ -165,10 +165,10 @@ object StrategieLabor {
         }
 
         // Day i (up to one position past the last candle) is the last trading day of its month.
-        fun monatsende(i: Int): Boolean = monate[i] != monate[i + 1]
+        fun isMonthEnd(i: Int): Boolean = monate[i] != monate[i + 1]
 
         // Day i is among the first k trading days of its month.
-        fun monatsanfang(i: Int, k: Int): Boolean = stellen[i] in 1..k
+        fun isMonthStart(i: Int, k: Int): Boolean = stellen[i] in 1..k
 
         fun atr(n: Int): List<Double?> = atrSpeicher.getOrPut(n) { Indikatoren.atr(hoch, tief, schluss, n) }
 
@@ -178,12 +178,12 @@ object StrategieLabor {
         fun bollinger(n: Int, k: Int): Indikatoren.Baender = bollingerSpeicher.getOrPut(n to k) { Indikatoren.bollinger(schluss, n, k.toDouble()) }
 
         // Execution price on day i: open, without it the close.
-        fun eroeffnung(i: Int): Double = kerzen[i].open.takeIf { it.isFinite() && it > 0 } ?: kerzen[i].close
+        fun openingPrice(i: Int): Double = kerzen[i].open.takeIf { it.isFinite() && it > 0 } ?: kerzen[i].close
     }
 
     // Desired position after the close of each day: true = invested.
-    fun ziel(d: Daten, r: Regel): BooleanArray {
-        d.signal?.let { return ziel(it, r) }
+    fun targetOf(d: Daten, r: Regel): BooleanArray {
+        d.signal?.let { return targetOf(it, r) }
         val n = d.schluss.size
         val z = BooleanArray(n)
         var drin = false
@@ -194,7 +194,7 @@ object StrategieLabor {
             val imTrend = r.trend <= 0 || d.sma(r.trend)[i]?.let { c > it } == true
             drin = when (r.art) {
                 Art.HALTEN -> true
-                Art.SMA -> if (r.monatlich && !d.monatsende(i)) drin else d.sma(r.a)[i]?.let { c > it } ?: false
+                Art.SMA -> if (r.monatlich && !d.isMonthEnd(i)) drin else d.sma(r.a)[i]?.let { c > it } ?: false
                 Art.KREUZ -> {
                     val k = d.sma(r.a)[i]
                     val l = d.sma(r.b)[i]
@@ -240,9 +240,9 @@ object StrategieLabor {
                     var naechster = Math.floorDiv(d.kerzen[i].t, 86_400_000L) + 1
                     if (i + 1 < n) naechster = Math.floorDiv(d.kerzen[i + 1].t, 86_400_000L)
                     else while (Math.floorMod(naechster - Rhythmus16.ANKER, 7L) >= 5) naechster++
-                    Rhythmus16.woche(naechster) in Rhythmus16.INVESTIERT
+                    Rhythmus16.weekOf(naechster) in Rhythmus16.INVESTIERT
                 }
-                Art.MOMENTUM -> if (!d.monatsende(i)) drin else i >= r.a && c > d.schluss[i - r.a]
+                Art.MOMENTUM -> if (!d.isMonthEnd(i)) drin else i >= r.a && c > d.schluss[i - r.a]
                 Art.RSI_KURZ -> {
                     val x = d.rsi(r.n)[i]
                     val lang = d.sma(KURZ_TREND)[i]
@@ -255,7 +255,7 @@ object StrategieLabor {
                     }
                 }
                 // The next trading day is the last of its month or one of the first a of the following month
-                Art.MONATSWECHSEL -> d.monatsende(i + 1) || d.monatsanfang(i + 1, r.a)
+                Art.MONATSWECHSEL -> d.isMonthEnd(i + 1) || d.isMonthStart(i + 1, r.a)
                 // Always invested; the position size is calculated by Zielvolatilitaet.simulieren
                 Art.ZIELVOLA -> true
             }
@@ -278,7 +278,7 @@ object StrategieLabor {
     // With d.ausweich, free money sits in the fallback security: bought at the open of the day on which the traded security
     // is sold (after an intraday stop on the next day), sold at the open of the buy day, each
     // with spread and order fee. Trades, hit rate and time in market count only the traded security.
-    fun simulieren(
+    fun simulate(
         d: Daten, ziel: BooleanArray, von: Int, bis: Int, kosten: Kosten, start: Double = START, leicht: Boolean = false,
         ausstieg: Ausstieg = REGELAUSSTIEG,
     ): Ergebnis? {
@@ -310,10 +310,10 @@ object StrategieLabor {
         var summeQuadrate = 0.0
         for (i in von until bis) {
             val soll = if (i == 0) ziel[0] else ziel[i - 1]
-            val p = d.eroeffnung(i)
+            val p = d.openingPrice(i)
             if (!soll) gesperrt = false
             if (soll && stueck == 0.0) {
-                val frei = if (aus != null && park > 0.0) park * Pricing.bid(aus.eroeffnung(i), kosten.spreadBps) - kosten.gebuehr else bar
+                val frei = if (aus != null && park > 0.0) park * Pricing.bid(aus.openingPrice(i), kosten.spreadBps) - kosten.gebuehr else bar
                 val geld = frei - kosten.gebuehr
                 val kurs = Pricing.ask(p, kosten.spreadBps)
                 if (geld > 0 && kurs > 0 && !gesperrt) {
@@ -346,7 +346,7 @@ object StrategieLabor {
                 gesperrt = soll
             }
             if (aus != null && stueck == 0.0 && bar > kosten.gebuehr) {
-                val kurs = Pricing.ask(aus.eroeffnung(i), kosten.spreadBps)
+                val kurs = Pricing.ask(aus.openingPrice(i), kosten.spreadBps)
                 if (kurs > 0) {
                     park += (bar - kosten.gebuehr) / kurs
                     bar = 0.0
@@ -407,12 +407,12 @@ object StrategieLabor {
     }
 
     // Rules without a sell signal (buy and hold, target volatility): no additional exit, no signal change.
-    fun ohneSignal(r: Regel): Boolean = r.art == Art.HALTEN || r.art == Art.ZIELVOLA
+    fun hasNoSignal(r: Regel): Boolean = r.art == Art.HALTEN || r.art == Art.ZIELVOLA
 
     // Calculation of the rule in the range: target volatility with changing position size, all others via their position z.
-    fun rechnen(d: Daten, r: Regel, z: BooleanArray, von: Int, bis: Int, kosten: Kosten, ausstieg: Ausstieg = REGELAUSSTIEG, leicht: Boolean = false): Ergebnis? =
-        if (r.art == Art.ZIELVOLA) Zielvolatilitaet.simulieren(d, r, von, bis, kosten, leicht = leicht)
-        else simulieren(d, z, von, bis, kosten, leicht = leicht, ausstieg = ausstieg)
+    fun calculateIt(d: Daten, r: Regel, z: BooleanArray, von: Int, bis: Int, kosten: Kosten, ausstieg: Ausstieg = REGELAUSSTIEG, leicht: Boolean = false): Ergebnis? =
+        if (r.art == Art.ZIELVOLA) Zielvolatilitaet.simulate(d, r, von, bis, kosten, leicht = leicht)
+        else simulate(d, z, von, bis, kosten, leicht = leicht, ausstieg = ausstieg)
 
     // Mean divided by standard deviation per time step; 0 without volatility.
     fun sharpe(r: List<Double>): Double {
@@ -423,7 +423,7 @@ object StrategieLabor {
     }
 
     // Boundary between training and test period in the range from ab to the end.
-    fun teilung(ab: Int, n: Int): Int = ab + ((n - ab) * LERNANTEIL).toInt()
+    fun trainingSplitIndex(ab: Int, n: Int): Int = ab + ((n - ab) * LERNANTEIL).toInt()
 
     // Significance of a result by number of trades and length of the period. The limits are rules of thumb.
     enum class Aussage { ZU_WENIG, BEGRENZT, BRAUCHBAR }
@@ -433,43 +433,43 @@ object StrategieLabor {
     private const val SEHR_WENIG_GESCHAEFTE = 10
     private const val SEHR_WENIG_JAHRE = 2.0
 
-    fun aussage(trades: Int, jahre: Double): Aussage = when {
+    fun statementOf(trades: Int, jahre: Double): Aussage = when {
         trades < SEHR_WENIG_GESCHAEFTE || jahre < SEHR_WENIG_JAHRE -> Aussage.ZU_WENIG
         trades < MIN_GESCHAEFTE || jahre < MIN_JAHRE -> Aussage.BEGRENZT
         else -> Aussage.BRAUCHBAR
     }
 
-    fun aussage(e: Ergebnis): Aussage = aussage(e.trades, e.jahre)
+    fun statementOf(e: Ergebnis): Aussage = statementOf(e.trades, e.jahre)
 
     // Candles with reinvested distributions (total return). Distributions that make up more than half of the
     // price count as data errors (e.g. pence versus pounds) and do not count. A rule that is not in the market on the
     // ex-date does not get the distribution this way: the factor is in the price, not in the holding.
-    fun ertragsreihe(kerzen: List<Candle>, ausschuettungen: List<MarketApi.DividendEvent>): List<Candle> {
+    fun totalReturnCandles(kerzen: List<Candle>, ausschuettungen: List<MarketApi.DividendEvent>): List<Candle> {
         if (kerzen.isEmpty() || ausschuettungen.isEmpty()) return kerzen
         val brauchbar = ausschuettungen.filter { e ->
             val kurs = Analysis.closeFrom(kerzen, e.exDate)?.close
             kurs != null && e.amount.isFinite() && e.amount > 0 && e.amount < 0.5 * kurs
         }
-        return Analysis.thesaurierend(kerzen, brauchbar)
+        return Analysis.accumulating(kerzen, brauchbar)
     }
 
     data class Bericht(val regel: Regel, val gesamt: Ergebnis, val lern: Ergebnis, val pruef: Ergebnis)
 
     // All rules from candle ab: whole period, training period (first 70 %) and test period (last 30 %),
     // each part with fresh starting capital. ausstieg applies to all rules except buy and hold.
-    fun pruefen(kerzen: List<Candle>, ab: Int, kosten: Kosten, regeln: List<Regel> = REGELN, ausstieg: Ausstieg = REGELAUSSTIEG): List<Bericht> =
-        pruefen(Daten(kerzen), ab, kosten, regeln, ausstieg)
+    fun verify(kerzen: List<Candle>, ab: Int, kosten: Kosten, regeln: List<Regel> = REGELN, ausstieg: Ausstieg = REGELAUSSTIEG): List<Bericht> =
+        verify(Daten(kerzen), ab, kosten, regeln, ausstieg)
 
-    fun pruefen(d: Daten, ab: Int, kosten: Kosten, regeln: List<Regel> = REGELN, ausstieg: Ausstieg = REGELAUSSTIEG): List<Bericht> {
+    fun verify(d: Daten, ab: Int, kosten: Kosten, regeln: List<Regel> = REGELN, ausstieg: Ausstieg = REGELAUSSTIEG): List<Bericht> {
         val n = d.kerzen.size
         if (ab < 0 || n - ab < 20) return emptyList()
-        val s = teilung(ab, n)
+        val s = trainingSplitIndex(ab, n)
         return regeln.mapNotNull { r ->
-            val z = ziel(d, r)
-            val a = if (ohneSignal(r)) REGELAUSSTIEG else ausstieg
-            val g = rechnen(d, r, z, ab, n, kosten, a) ?: return@mapNotNull null
-            val l = rechnen(d, r, z, ab, s, kosten, a) ?: return@mapNotNull null
-            val p = rechnen(d, r, z, s, n, kosten, a) ?: return@mapNotNull null
+            val z = targetOf(d, r)
+            val a = if (hasNoSignal(r)) REGELAUSSTIEG else ausstieg
+            val g = calculateIt(d, r, z, ab, n, kosten, a) ?: return@mapNotNull null
+            val l = calculateIt(d, r, z, ab, s, kosten, a) ?: return@mapNotNull null
+            val p = calculateIt(d, r, z, s, n, kosten, a) ?: return@mapNotNull null
             Bericht(r, g, l, p)
         }
     }
@@ -481,11 +481,11 @@ object StrategieLabor {
     // Variants of a family: averages 5 to 250 days in steps of five, crosses of a short (5 to 100) and
     // a long average (20 to 250, at least 10 days longer), RSI with 7, 14, 21 days and thresholds 10 to 40
     // resp. 60 to 90.
-    fun varianten(f: Familie): List<Regel> = when (f) {
+    fun ruleVariants(f: Familie): List<Regel> = when (f) {
         Familie.DURCHSCHNITT -> (5..250 step 5).map { Regel(Art.SMA, it) }
         Familie.KREUZ -> (5..100 step 5).flatMap { k -> (20..250 step 10).filter { it >= k + 10 }.map { l -> Regel(Art.KREUZ, k, l) } }
         Familie.RSI -> listOf(7, 14, 21).flatMap { n -> (10..40 step 5).flatMap { a -> (60..90 step 5).map { b -> Regel(Art.RSI, a, b, n) } } }
-        Familie.ALLE -> varianten(Familie.DURCHSCHNITT) + varianten(Familie.KREUZ) + varianten(Familie.RSI)
+        Familie.ALLE -> ruleVariants(Familie.DURCHSCHNITT) + ruleVariants(Familie.KREUZ) + ruleVariants(Familie.RSI)
     }
 
     // anzahl: variants tested. dsr: Deflated Sharpe Ratio of the best variant (0 to 1), sr0: expected maximum
@@ -508,7 +508,7 @@ object StrategieLabor {
 
     // Neighbours of a variant on the grid of its family: average a +- 5, cross (a +- 5, b +- 10), RSI with
     // equal length n and a +- 5, b +- 5. Only variants that exist in zellen.
-    fun nachbarn(zellen: List<Zelle>, r: Regel): List<Zelle> {
+    fun neighborsOf(zellen: List<Zelle>, r: Regel): List<Zelle> {
         val kandidaten: List<Regel> = when (r.art) {
             Art.SMA -> listOf(-5, 5).map { r.copy(a = r.a + it) }
             Art.KREUZ -> (-1..1).flatMap { i -> (-1..1).map { j -> r.copy(a = r.a + 5 * i, b = r.b + 10 * j) } }.filter { it != r }
@@ -521,8 +521,8 @@ object StrategieLabor {
 
     // Mean lead of the neighbours of the chosen variant over buy and hold (return per year), in the training and
     // in the test period; null without neighbours with a value.
-    fun nachbarVorsprung(l: Lotterie): Pair<Double?, Double?> {
-        val n = nachbarn(l.zellen, l.beste)
+    fun neighborLead(l: Lotterie): Pair<Double?, Double?> {
+        val n = neighborsOf(l.zellen, l.beste)
         val lern = n.mapNotNull { z -> z.lernJahr?.let { a -> l.haltenLern.renditeJahr?.let { h -> a - h } } }
         val pruef = n.mapNotNull { z -> z.pruefJahr?.let { a -> l.haltenPruef.renditeJahr?.let { h -> a - h } } }
         return (if (lern.isEmpty()) null else lern.average()) to (if (pruef.isEmpty()) null else pruef.average())
@@ -531,32 +531,32 @@ object StrategieLabor {
     // Tests all variants in the training period, picks the one with the highest Sharpe ratio and recalculates it in the
     // test period. The variants are computed light (without verlauf and renditen), abbruch is called per variant
     // and can abort the run; only the best variant is computed in full.
-    fun lotterie(kerzen: List<Candle>, ab: Int, kosten: Kosten, familie: Familie, abbruch: () -> Unit = {}): Lotterie? =
-        lotterie(Daten(kerzen), ab, kosten, familie, abbruch)
+    fun runLottery(kerzen: List<Candle>, ab: Int, kosten: Kosten, familie: Familie, abbruch: () -> Unit = {}): Lotterie? =
+        runLottery(Daten(kerzen), ab, kosten, familie, abbruch)
 
-    fun lotterie(d: Daten, ab: Int, kosten: Kosten, familie: Familie, abbruch: () -> Unit = {}): Lotterie? {
+    fun runLottery(d: Daten, ab: Int, kosten: Kosten, familie: Familie, abbruch: () -> Unit = {}): Lotterie? {
         val n = d.kerzen.size
         if (ab < 0 || n - ab < 60) return null
-        val s = teilung(ab, n)
-        val alle = varianten(familie).mapNotNull { r ->
+        val s = trainingSplitIndex(ab, n)
+        val alle = ruleVariants(familie).mapNotNull { r ->
             abbruch()
-            val z = ziel(d, r)
-            val l = simulieren(d, z, ab, s, kosten, leicht = true) ?: return@mapNotNull null
-            Kandidat(r, z, l, simulieren(d, z, s, n, kosten, leicht = true)?.renditeJahr)
+            val z = targetOf(d, r)
+            val l = simulate(d, z, ab, s, kosten, leicht = true) ?: return@mapNotNull null
+            Kandidat(r, z, l, simulate(d, z, s, n, kosten, leicht = true)?.renditeJahr)
         }
         if (alle.isEmpty()) return null
         val gewaehlt = alle.maxBy { it.lern.sharpe }
         val beste = gewaehlt.regel
         val z = gewaehlt.ziel
-        val lern = simulieren(d, z, ab, s, kosten) ?: return null
-        val pruef = simulieren(d, z, s, n, kosten) ?: return null
-        val halten = ziel(d, Regel(Art.HALTEN))
-        val hl = simulieren(d, halten, ab, s, kosten) ?: return null
-        val hp = simulieren(d, halten, s, n, kosten) ?: return null
+        val lern = simulate(d, z, ab, s, kosten) ?: return null
+        val pruef = simulate(d, z, s, n, kosten) ?: return null
+        val halten = targetOf(d, Regel(Art.HALTEN))
+        val hl = simulate(d, halten, ab, s, kosten) ?: return null
+        val hp = simulate(d, halten, s, n, kosten) ?: return null
         val srs = alle.map { it.lern.sharpe }
-        val varianz = varianz(srs)
-        val sr0 = erwartetesMaximum(srs.size, varianz)
-        val dsr = deflatedSharpe(lern.sharpe, sr0, lern.renditen.size, schiefe(lern.renditen), woelbung(lern.renditen))
+        val varianz = portfolioVariance(srs)
+        val sr0 = expectedMaximum(srs.size, varianz)
+        val dsr = deflatedSharpe(lern.sharpe, sr0, lern.renditen.size, skewness(lern.renditen), kurtosis(lern.renditen))
         val zellen = alle.map { Zelle(it.regel, it.lern.renditeJahr, it.pruefJahr) }
         return Lotterie(srs.size, beste, lern, pruef, hl, hp, dsr, sr0, zellen)
     }
@@ -579,7 +579,7 @@ object StrategieLabor {
 
     // Writes the positions of the range start to bis (exclusive), shifted by v days, into puffer. On day i the
     // position ziel[i - 1] applies; the positions of days start to bis - 1 rotate in a circle. start must be at least 1.
-    internal fun verschieben(ziel: BooleanArray, puffer: BooleanArray, start: Int, bis: Int, v: Int) {
+    internal fun shiftSignals(ziel: BooleanArray, puffer: BooleanArray, start: Int, bis: Int, v: Int) {
         val m = bis - start
         for (i in start until bis) puffer[i - 1] = ziel[start - 1 + (i - start + v) % m]
     }
@@ -587,7 +587,7 @@ object StrategieLabor {
     // Shifts by at least one tenth and at most nine tenths of the period, so that no variant equals the
     // rule itself. Null with fewer than 500 days or without a return per year. Repeatable with a fixed
     // seed; abbruch is called per run.
-    fun zufallsvergleich(
+    fun randomComparison(
         d: Daten, ziel: BooleanArray, von: Int, bis: Int, kosten: Kosten,
         laeufe: Int = 1000, seed: Long = 11L, abbruch: () -> Unit = {},
     ): Zufallsvergleich? {
@@ -595,9 +595,9 @@ object StrategieLabor {
         if (bis > d.schluss.size || ziel.size < d.schluss.size) return null
         val m = bis - start
         if (m < 500) return null
-        val regel = simulieren(d, ziel, start, bis, kosten, leicht = true) ?: return null
+        val regel = simulate(d, ziel, start, bis, kosten, leicht = true) ?: return null
         val regelJahr = regel.renditeJahr ?: return null
-        val halten = simulieren(d, BooleanArray(d.schluss.size) { true }, start, bis, kosten, leicht = true)?.renditeJahr
+        val halten = simulate(d, BooleanArray(d.schluss.size) { true }, start, bis, kosten, leicht = true)?.renditeJahr
         val rng = PortfolioTools.Rng(seed)
         val puffer = BooleanArray(d.schluss.size)
         val unter = m / 10
@@ -607,8 +607,8 @@ object StrategieLabor {
         repeat(laeufe) {
             abbruch()
             val v = unter + (rng.nextDouble() * spanne).toInt().coerceIn(0, spanne - 1)
-            verschieben(ziel, puffer, start, bis, v)
-            simulieren(d, puffer, start, bis, kosten, leicht = true)?.renditeJahr?.let { werte[n++] = it }
+            shiftSignals(ziel, puffer, start, bis, v)
+            simulate(d, puffer, start, bis, kosten, leicht = true)?.renditeJahr?.let { werte[n++] = it }
         }
         if (n == 0) return null
         val sortiert = werte.copyOf(n).also { it.sort() }
@@ -679,19 +679,19 @@ object StrategieLabor {
         val grenzen = ArrayList<Triple<Int, Int, Int>>()
         var k = 0
         while (true) {
-            val von = abIndex(kerzen, t0 + lernMs + k * pruefMs)
+            val von = indexFrom(kerzen, t0 + lernMs + k * pruefMs)
             if (von >= n) break
-            val bis = minOf(n, abIndex(kerzen, t0 + lernMs + (k + 1) * pruefMs))
+            val bis = minOf(n, indexFrom(kerzen, t0 + lernMs + (k + 1) * pruefMs))
             if (bis - von < MIN_PRUEFTAGE) break
-            val lernVon = if (verankert) start0 else abIndex(kerzen, t0 + k * pruefMs)
+            val lernVon = if (verankert) start0 else indexFrom(kerzen, t0 + k * pruefMs)
             if (von - lernVon >= MIN_LERNTAGE) grenzen += Triple(lernVon, von, bis)
             if (bis >= n) break
             k++
         }
         if (grenzen.isEmpty()) return null
-        val regeln = varianten(familie)
-        val ziele = regeln.map { abbruch(); ziel(d, it) }
-        val haltenZiel = ziel(d, Regel(Art.HALTEN))
+        val regeln = ruleVariants(familie)
+        val ziele = regeln.map { abbruch(); targetOf(d, it) }
+        val haltenZiel = targetOf(d, Regel(Art.HALTEN))
         val verbunden = BooleanArray(n)
         val schritte = grenzen.size * regeln.size
         var erledigt = 0
@@ -701,16 +701,16 @@ object StrategieLabor {
             var besteSharpe = Double.NEGATIVE_INFINITY
             for (i in regeln.indices) {
                 abbruch()
-                val e = simulieren(d, ziele[i], lernVon, von, kosten, leicht = true)
+                val e = simulate(d, ziele[i], lernVon, von, kosten, leicht = true)
                 if (e != null && e.sharpe > besteSharpe) { besteSharpe = e.sharpe; besteIndex = i }
                 erledigt++
                 if (erledigt % 16 == 0) fortschritt(erledigt.toFloat() / schritte)
             }
             if (besteIndex < 0) continue
             val z = ziele[besteIndex]
-            val lern = simulieren(d, z, lernVon, von, kosten, leicht = true) ?: continue
-            val pruef = simulieren(d, z, von, bis, kosten, leicht = true) ?: continue
-            val halten = simulieren(d, haltenZiel, von, bis, kosten, leicht = true) ?: continue
+            val lern = simulate(d, z, lernVon, von, kosten, leicht = true) ?: continue
+            val pruef = simulate(d, z, von, bis, kosten, leicht = true) ?: continue
+            val halten = simulate(d, haltenZiel, von, bis, kosten, leicht = true) ?: continue
             // On day i the position from the previous day's close applies
             for (i in (von - 1) until (bis - 1)) verbunden[i] = z[i]
             fenster += Fenster(lernVon, von, bis, regeln[besteIndex], lern, pruef, halten)
@@ -723,14 +723,14 @@ object StrategieLabor {
         // of adjacent windows from the first one
         var ende = erster
         for (f in fenster) { if (f.pruefVon == ende) ende = f.pruefBis else break }
-        val zusammen = simulieren(d, verbunden, erster, minOf(ende, letzter), kosten) ?: return null
-        val halten = simulieren(d, haltenZiel, erster, minOf(ende, letzter), kosten) ?: return null
+        val zusammen = simulate(d, verbunden, erster, minOf(ende, letzter), kosten) ?: return null
+        val halten = simulate(d, haltenZiel, erster, minOf(ende, letzter), kosten) ?: return null
         val besser = fenster.count { it.pruef.endwert > it.halten.endwert }
         return WalkForward(fenster, zusammen, halten, regeln.size, besser)
     }
 
     // Month (1 to 12) and year of a timestamp in milliseconds since 1970, UTC.
-    fun monatJahr(ms: Long): Pair<Int, Int> {
+    fun monthAndYear(ms: Long): Pair<Int, Int> {
         val tage = ms.floorDiv(86_400_000L) + 719_468L
         val era = tage.floorDiv(146_097L)
         val tagImEra = tage - era * 146_097L
@@ -749,7 +749,7 @@ object StrategieLabor {
     // Expected maximum of n Sharpe ratios if no variant really has any skill (Bailey and Lopez de Prado
     // 2014): square root of the variance of the ratios times ((1 - g) x quantile(1 - 1/n) + g x quantile(1 - 1/(n e))), g the
     // Euler-Mascheroni constant.
-    fun erwartetesMaximum(n: Int, varianz: Double): Double {
+    fun expectedMaximum(n: Int, varianz: Double): Double {
         if (n < 2 || varianz <= 0) return 0.0
         val g = EULER_MASCHERONI
         return sqrt(varianz) * ((1 - g) * normInv(1.0 - 1.0 / n) + g * normInv(1.0 - 1.0 / (n * E)))
@@ -764,13 +764,13 @@ object StrategieLabor {
         return Pricing.normCdf((sr - sr0) * sqrt((t - 1).toDouble()) / sqrt(nenner))
     }
 
-    fun varianz(x: List<Double>): Double {
+    fun portfolioVariance(x: List<Double>): Double {
         if (x.size < 2) return 0.0
         val m = x.average()
         return x.sumOf { (it - m) * (it - m) } / (x.size - 1)
     }
 
-    fun schiefe(x: List<Double>): Double {
+    fun skewness(x: List<Double>): Double {
         if (x.size < 3) return 0.0
         val m = x.average()
         val s2 = x.sumOf { (it - m) * (it - m) } / x.size
@@ -779,7 +779,7 @@ object StrategieLabor {
     }
 
     // Kurtosis, not excess kurtosis: normal distribution = 3.
-    fun woelbung(x: List<Double>): Double {
+    fun kurtosis(x: List<Double>): Double {
         if (x.size < 4) return 3.0
         val m = x.average()
         val s2 = x.sumOf { (it - m) * (it - m) } / x.size
@@ -815,22 +815,22 @@ object StrategieLabor {
     }
 
     // First candle from the timestamp von; 0 if the series starts later.
-    fun abIndex(kerzen: List<Candle>, von: Long): Int {
+    fun indexFrom(kerzen: List<Candle>, von: Long): Int {
         val i = kerzen.indexOfFirst { it.t >= von }
         return if (i < 0) kerzen.size else i
     }
 
     // Candles up to the end bisMs and index of the first candle from vonMs (for a custom period). Null without candles in the period.
-    fun ausschnitt(kerzen: List<Candle>, vonMs: Long, bisMs: Long): Pair<List<Candle>, Int>? {
+    fun candleWindow(kerzen: List<Candle>, vonMs: Long, bisMs: Long): Pair<List<Candle>, Int>? {
         val ende = kerzen.indexOfLast { it.t <= bisMs } + 1
         if (ende <= 0) return null
         val teil = kerzen.subList(0, ende)
-        val ab = abIndex(teil, vonMs)
+        val ab = indexFrom(teil, vonMs)
         return if (ab >= teil.size) null else teil to ab
     }
 
     // Variant of the rule for the single view: trend filter only for RSI and Bollinger, month end only for the average.
-    fun variante(r: Regel, trendfilter: Boolean, monatsende: Boolean): Regel = when (r.art) {
+    fun widgetVariant(r: Regel, trendfilter: Boolean, monatsende: Boolean): Regel = when (r.art) {
         Art.RSI, Art.BOLLINGER -> r.copy(trend = if (trendfilter) TRENDFILTER else 0)
         Art.SMA -> r.copy(monatlich = monatsende)
         else -> r
@@ -838,30 +838,30 @@ object StrategieLabor {
 
     // Lead of the rule over buy and hold in return per year on another price series in the same period
     // (vonMs to bisMs); null with fewer than 300 candles or without a return per year.
-    fun vorsprung(kerzen: List<Candle>, vonMs: Long, bisMs: Long, regel: Regel, ausstieg: Ausstieg, kosten: Kosten): Double? {
+    fun leadSeries(kerzen: List<Candle>, vonMs: Long, bisMs: Long, regel: Regel, ausstieg: Ausstieg, kosten: Kosten): Double? {
         if (kerzen.size < 300) return null
-        val (teil, ab) = ausschnitt(kerzen, vonMs, bisMs) ?: return null
-        val b = pruefen(teil, ab, kosten, listOf(Regel(Art.HALTEN), regel), ausstieg)
+        val (teil, ab) = candleWindow(kerzen, vonMs, bisMs) ?: return null
+        val b = verify(teil, ab, kosten, listOf(Regel(Art.HALTEN), regel), ausstieg)
         if (b.size < 2) return null
         val halten = b[0].gesamt.renditeJahr ?: return null
         return b[1].gesamt.renditeJahr?.let { it - halten }
     }
 
     // The other securities for the same test: first portfolio, then watchlist, without duplicates and without the shown security.
-    fun andereWerte(depot: List<String>, watchlist: List<String>, ohne: String, hoechstens: Int = 20): List<String> =
+    fun otherSymbols(depot: List<String>, watchlist: List<String>, ohne: String, hoechstens: Int = 20): List<String> =
         (depot + watchlist).distinct().filter { it != ohne }.take(hoechstens)
 
     // How many of the leads are above zero.
-    fun schlaegtHalten(vorspruenge: List<Double>): Int = vorspruenge.count { it > 0 }
+    fun beatsHoldingCount(vorspruenge: List<Double>): Int = vorspruenge.count { it > 0 }
 
     // Lines in the overview chart (5.96): r toggles between visible and hidden.
-    fun umschalten(aus: Set<Regel>, r: Regel): Set<Regel> = if (r in aus) aus - r else aus + r
+    fun toggleIt(aus: Set<Regel>, r: Regel): Set<Regel> = if (r in aus) aus - r else aus + r
 
     // The visible reports in the order of the list.
-    fun sichtbare(liste: List<Bericht>, aus: Set<Regel>): List<Bericht> = liste.filter { it.regel !in aus }
+    fun visibleReports(liste: List<Bericht>, aus: Set<Regel>): List<Bericht> = liste.filter { it.regel !in aus }
 
     // Thins a history for the chart to at most max points; the last one stays.
-    fun ausduennen(werte: List<Double>, max: Int = 240): List<Double> {
+    fun thinOut(werte: List<Double>, max: Int = 240): List<Double> {
         if (werte.size <= max) return werte
         val schritt = (werte.size - 1).toDouble() / (max - 1)
         return (0 until max).map { werte[(it * schritt).toInt().coerceAtMost(werte.size - 1)] }.dropLast(1) + werte.last()

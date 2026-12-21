@@ -9,18 +9,18 @@ class ZeitraumTest {
     private val heute = 20_745L // 19.10.2026
     private val jetzt = heute * tag + 15 * 3_600_000L
 
-    @Test fun grenzenUmfassenGanzeTageUndEndenJetzt() {
-        assertEquals((heute - 10) * tag to (heute - 4) * tag, Zeitraum.grenzen(heute - 10, heute - 5, jetzt))
+    @Test fun boundsCoverWholeDaysAndEndNow() {
+        assertEquals((heute - 10) * tag to (heute - 4) * tag, Zeitraum.boundsOf(heute - 10, heute - 5, jetzt))
         // chosen swapped
-        assertEquals((heute - 10) * tag to (heute - 4) * tag, Zeitraum.grenzen(heute - 5, heute - 10, jetzt))
+        assertEquals((heute - 10) * tag to (heute - 4) * tag, Zeitraum.boundsOf(heute - 5, heute - 10, jetzt))
         // until today: the end is now, not midnight
-        assertEquals((heute - 3) * tag to jetzt, Zeitraum.grenzen(heute - 3, heute, jetzt))
+        assertEquals((heute - 3) * tag to jetzt, Zeitraum.boundsOf(heute - 3, heute, jetzt))
     }
 
-    @Test fun intervallNachLaengeUndAlter() {
+    @Test fun intervalByLengthAndAge() {
         fun iv(vonTag: Long, bisTag: Long): String {
-            val (von, bis) = Zeitraum.grenzen(vonTag, bisTag, jetzt)
-            return Zeitraum.intervall(von, bis, jetzt)
+            val (von, bis) = Zeitraum.boundsOf(vonTag, bisTag, jetzt)
+            return Zeitraum.intervalOf(von, bis, jetzt)
         }
         assertEquals("15m", iv(heute - 3, heute))
         assertEquals("30m", iv(heute - 30, heute))
@@ -33,13 +33,13 @@ class ZeitraumTest {
         assertEquals("1wk", iv(heute - 3000, heute))
     }
 
-    @Test fun grobReichtBisZumBeginn() {
-        assertEquals(Range.W1, Zeitraum.grob(jetzt - 3 * tag, jetzt))
-        assertEquals(Range.M1, Zeitraum.grob(jetzt - 20 * tag, jetzt))
-        assertEquals(Range.M3, Zeitraum.grob(jetzt - 80 * tag, jetzt))
-        assertEquals(Range.M6, Zeitraum.grob(jetzt - 150 * tag, jetzt))
-        assertEquals(Range.Y1, Zeitraum.grob(jetzt - 200 * tag, jetzt))
-        assertEquals(Range.MAX, Zeitraum.grob(jetzt - 800 * tag, jetzt))
+    @Test fun coarseReachesToTheStart() {
+        assertEquals(Range.W1, Zeitraum.coarseRange(jetzt - 3 * tag, jetzt))
+        assertEquals(Range.M1, Zeitraum.coarseRange(jetzt - 20 * tag, jetzt))
+        assertEquals(Range.M3, Zeitraum.coarseRange(jetzt - 80 * tag, jetzt))
+        assertEquals(Range.M6, Zeitraum.coarseRange(jetzt - 150 * tag, jetzt))
+        assertEquals(Range.Y1, Zeitraum.coarseRange(jetzt - 200 * tag, jetzt))
+        assertEquals(Range.MAX, Zeitraum.coarseRange(jetzt - 800 * tag, jetzt))
     }
 
     @Test fun intraday() {

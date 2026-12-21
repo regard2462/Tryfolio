@@ -43,7 +43,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.tryfolio.AppState
-import app.tryfolio.makroregimeLage
+import app.tryfolio.macroRegimeSituation
 import app.tryfolio.engine.Fruehwarnung
 import app.tryfolio.engine.WarnRueckblick
 import app.tryfolio.engine.Gesamtstimmung
@@ -83,7 +83,7 @@ internal class StimmungsStand(
 )
 
 @Composable
-internal fun rememberStimmungsStand(state: AppState): StimmungsStand {
+internal fun rememberSentimentState(state: AppState): StimmungsStand {
     var st by remember { mutableStateOf<AppState.Stimmungen?>(null) }
     var fw by remember { mutableStateOf<List<Fruehwarnung.Zeichen>?>(null) }
     // CNN Fear & Greed needs consent; if it is given here, the page fetches the sentiment again immediately
@@ -91,27 +91,27 @@ internal fun rememberStimmungsStand(state: AppState): StimmungsStand {
     val cnnAn = app.tryfolio.engine.Quellenrang.Q.CNNFG in zugestimmt
     LaunchedEffect(cnnAn) {
         val neu = cnnAn && st != null && st?.cnn == null
-        st = runCatching { state.stimmungen(neu = neu) }.getOrNull() ?: st ?: AppState.Stimmungen(null, null, null, null)
+        st = runCatching { state.marketMoods(neu = neu) }.getOrNull() ?: st ?: AppState.Stimmungen(null, null, null, null)
     }
-    LaunchedEffect(Unit) { fw = runCatching { state.fruehwarnung() }.getOrNull().orEmpty() }
+    LaunchedEffect(Unit) { fw = runCatching { state.earlyWarning() }.getOrNull().orEmpty() }
     // Worries on Wikipedia arrive more slowly (Wikimedia limits the requests) and are delivered later
     var sorgen by remember { mutableStateOf<Stimmungsbarometer.Barometer?>(null) }
     // Merker: source finished loading (the response may also be null); for the loading indicator of the overall sentiment
     var sorgenFertig by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { sorgen = runCatching { state.sorgenBarometer() }.getOrNull(); sorgenFertig = true }
+    LaunchedEffect(Unit) { sorgen = runCatching { state.worryBarometer() }.getOrNull(); sorgenFertig = true }
     var pos by remember { mutableStateOf<List<app.tryfolio.engine.Positionierung.Lage>?>(null) }
-    LaunchedEffect(Unit) { pos = runCatching { state.positionierung() }.getOrNull().orEmpty() }
+    LaunchedEffect(Unit) { pos = runCatching { state.positioningData() }.getOrNull().orEmpty() }
     var phasen by remember { mutableStateOf<List<app.tryfolio.engine.Marktphase.Phase>?>(null) }
-    LaunchedEffect(Unit) { phasen = runCatching { state.marktphase() }.getOrNull().orEmpty() }
+    LaunchedEffect(Unit) { phasen = runCatching { state.marketPhase() }.getOrNull().orEmpty() }
     // Cboe put/call ratio as the eighth barometer
     var putCall by remember { mutableStateOf<app.tryfolio.engine.WeitereQuellen.PutCall?>(null) }
     var putCallFertig by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { putCall = state.putCall(); putCallFertig = true }
     // Additional components of the overall sentiment: VVIX, MOVE, market breadth, survey, margin
     var zusatz by remember { mutableStateOf<Map<String, Gesamtstimmung.Wert>?>(null) }
-    LaunchedEffect(Unit) { zusatz = runCatching { state.stimmungZusatz() }.getOrNull().orEmpty() }
+    LaunchedEffect(Unit) { zusatz = runCatching { state.sentimentExtras() }.getOrNull().orEmpty() }
     val stimmung = remember(st, sorgen) { st?.let { s -> sorgen?.let { s.copy(sorgen = it) } ?: s } }
-    val gesamt = remember(stimmung, fw, pos, zusatz) { stimmung?.let { state.gesamtstimmungAus(it, fw.orEmpty(), pos.orEmpty(), zusatz.orEmpty()) } }
+    val gesamt = remember(stimmung, fw, pos, zusatz) { stimmung?.let { state.overallSentimentFrom(it, fw.orEmpty(), pos.orEmpty(), zusatz.orEmpty()) } }
     val gesamtLaedt = stimmung == null || fw == null || pos == null || zusatz == null || !sorgenFertig
     // Barometers whose source has finished loading and has not answered: they stay as a tile „Keine Daten“
     val fehlend = remember(stimmung, sorgenFertig, putCallFertig, putCall) {
@@ -134,7 +134,7 @@ internal fun rememberStimmungsStand(state: AppState): StimmungsStand {
 }
 
 // Individual entries for the LazyColumn, so that only the visible sections are built and measured.
-internal fun LazyListScope.stimmungsAbschnitte(
+internal fun LazyListScope.sentimentSections(
     state: AppState,
     daten: StimmungsStand,
     onOpen: (String) -> Unit,
@@ -142,48 +142,48 @@ internal fun LazyListScope.stimmungsAbschnitte(
     onKurven: () -> Unit,
 ) {
     item(key = "stimmung-inhalt", contentType = "stimmung") {
-        StimmungsInhalt(
+        SentimentContent(
             daten.stimmung, onOpen, daten.putCall, daten.gesamt, daten.gesamtLaedt,
             fehlend = daten.fehlend, zuTrends = oeffnen?.let { o -> { o("maerkte/trends/reddit") } }, state = state,
             oeffnen = oeffnen,
         )
     }
-    item(key = "stimmung-marktphase", contentType = "marktphase") { MarktphaseInhalt(daten.phasen, state, oeffnen) }
-    item(key = "stimmung-kursumsatz", contentType = "kursumsatz") { KursUmsatzInhalt(state) }
-    item(key = "stimmung-fruehwarn", contentType = "fruehwarn") { FruehwarnInhalt(daten.fw, state, zuKurven = onKurven) }
-    item(key = "stimmung-warnrueckblick", contentType = "warnrueckblick") { WarnRueckblickEintrag(state) }
+    item(key = "stimmung-marktphase", contentType = "marktphase") { MarketPhaseContent(daten.phasen, state, oeffnen) }
+    item(key = "stimmung-kursumsatz", contentType = "kursumsatz") { PriceRevenueContent(state) }
+    item(key = "stimmung-fruehwarn", contentType = "fruehwarn") { EarlyWarningContent(daten.fw, state, zuKurven = onKurven) }
+    item(key = "stimmung-warnrueckblick", contentType = "warnrueckblick") { WarningReviewEntry(state) }
     item(key = "stimmung-kurven-nav", contentType = "nav") { NavRow(S.mkTitel, S.mkUntertitel, onClick = onKurven) }
-    item(key = "stimmung-positionierung", contentType = "positionierung") { PositionierungInhalt(daten.pos) }
-    item(key = "stimmung-waehrung", contentType = "waehrung") { WaehrungsStaerkeKarte(state) }
+    item(key = "stimmung-positionierung", contentType = "positionierung") { PositioningContent(daten.pos) }
+    item(key = "stimmung-waehrung", contentType = "waehrung") { CurrencyStrengthCard(state) }
     item(key = "stimmung-quellen", contentType = "quellen") {
-        QuellenAnhang(stimmungQuellen(daten.st, daten.fw.orEmpty(), daten.putCall, daten.gesamt, cot = !daten.pos.isNullOrEmpty()))
+        SourcesAppendix(sentimentSources(daten.st, daten.fw.orEmpty(), daten.putCall, daten.gesamt, cot = !daten.pos.isNullOrEmpty()))
     }
 }
 
 @Composable
 // oeffnen: the app's routes for the references (trends); without it the reference row is omitted.
-internal fun StimmungsAbschnitt(state: AppState, onOpen: (String) -> Unit, oeffnen: ((String) -> Unit)? = null) {
-    val daten = rememberStimmungsStand(state)
-    var kurven by rememberBlattOffen("Stimmung:kurven#1")
-    StimmungsInhalt(
+internal fun SentimentSection(state: AppState, onOpen: (String) -> Unit, oeffnen: ((String) -> Unit)? = null) {
+    val daten = rememberSentimentState(state)
+    var kurven by rememberSheetOpen("Stimmung:kurven#1")
+    SentimentContent(
         daten.stimmung, onOpen, daten.putCall, daten.gesamt, daten.gesamtLaedt, fehlend = daten.fehlend, zuTrends = oeffnen?.let { o -> { o("maerkte/trends/reddit") } }, state = state,
         oeffnen = oeffnen,
     )
-    MarktphaseInhalt(daten.phasen, state, oeffnen)
-    KursUmsatzInhalt(state) // [0.78] price and trading volume
+    MarketPhaseContent(daten.phasen, state, oeffnen)
+    PriceRevenueContent(state) // [0.78] price and trading volume
     // Yield curves and VIX curve in their own sheet (since 5.91); also the target of the reference row below the yield curve
-    FruehwarnInhalt(daten.fw, state, zuKurven = { kurven = true })
-    WarnRueckblickEintrag(state)
+    EarlyWarningContent(daten.fw, state, zuKurven = { kurven = true })
+    WarningReviewEntry(state)
     NavRow(S.mkTitel, S.mkUntertitel) { kurven = true }
-    if (kurven) MarktkurvenSheet(state) { kurven = false }
-    PositionierungInhalt(daten.pos)
+    if (kurven) YieldCurvesSheet(state) { kurven = false }
+    PositioningContent(daten.pos)
     // [0.84] currency strength (8 majors) and 2Y rate differential against 3M FX spot
-    WaehrungsStaerkeKarte(state)
-    QuellenAnhang(stimmungQuellen(daten.st, daten.fw.orEmpty(), daten.putCall, daten.gesamt, cot = !daten.pos.isNullOrEmpty()))
+    CurrencyStrengthCard(state)
+    SourcesAppendix(sentimentSources(daten.st, daten.fw.orEmpty(), daten.putCall, daten.gesamt, cot = !daten.pos.isNullOrEmpty()))
 }
 
 // Sources of the page, as far as their terms require attribution or are unclear; only when their data is shown.
-private fun stimmungQuellen(
+private fun sentimentSources(
     st: AppState.Stimmungen?, fw: List<Fruehwarnung.Zeichen>, putCall: app.tryfolio.engine.WeitereQuellen.PutCall?, gesamt: Gesamtstimmung.Ergebnis?,
     cot: Boolean = false,
 ): List<QuelleLink> {
@@ -198,15 +198,15 @@ private fun stimmungQuellen(
             st?.vix != null || putCall != null || "vix" in zeichen || "vix" in teile
         },
         // The BLS requires its notice for fetched data; it is in the appendix like the other attributions
-        fw.firstOrNull { it.schluessel == Fruehwarnung.SAHM && it.abgerufen > 0 }?.let { QuelleLink(S.blsHinweis(Fmt.date(it.abgerufen)), "https://www.bls.gov", BLS_PFLICHTSATZ) },
+        fw.firstOrNull { it.schluessel == Fruehwarnung.SAHM && it.abgerufen > 0 }?.let { QuelleLink(S.blsNote(Fmt.date(it.abgerufen)), "https://www.bls.gov", BLS_PFLICHTSATZ) },
         QuelleLink("ICE Data Indices, LLC", "https://www.ice.com/indices").takeIf { "hochzins" in zeichen || "hochzins" in teile },
         QuelleLink("University of Michigan", Gesamtstimmung.UMICH_SEITE).takeIf { "umich" in teile },
-        fredQuelle("STLFSI4").takeIf { "stress" in zeichen || "stress" in teile },
-        fredQuelle("BAMLH0A0HYM2").takeIf { "hochzins" in zeichen || "hochzins" in teile },
+        fredSourceLink("STLFSI4").takeIf { "stress" in zeichen || "stress" in teile },
+        fredSourceLink("BAMLH0A0HYM2").takeIf { "hochzins" in zeichen || "hochzins" in teile },
         // The spreads per rating class are in the high-yield signal if it has loaded them
-        *app.tryfolio.engine.KreditSpreads.ZUSATZ.map { (_, id) -> fredQuelle(id).takeIf { fw.any { z -> z.schluessel == "hochzins" && z.zeilen.isNotEmpty() } } }.toTypedArray(),
-        fredQuelle(app.tryfolio.engine.Ersatzquellen.MARGIN_REIHE).takeIf { "margin" in zeichen || "margin" in teile },
-        fredQuelle("UMCSENT").takeIf { "umich" in zeichen || "umich" in teile },
+        *app.tryfolio.engine.KreditSpreads.ZUSATZ.map { (_, id) -> fredSourceLink(id).takeIf { fw.any { z -> z.schluessel == "hochzins" && z.zeilen.isNotEmpty() } } }.toTypedArray(),
+        fredSourceLink(app.tryfolio.engine.Ersatzquellen.MARGIN_REIHE).takeIf { "margin" in zeichen || "margin" in teile },
+        fredSourceLink("UMCSENT").takeIf { "umich" in zeichen || "umich" in teile },
         // The CFTC asks for attribution
         QuelleLink("CFTC", app.tryfolio.engine.Positionierung.SEITE).takeIf { cot },
     )
@@ -217,14 +217,14 @@ private fun stimmungQuellen(
 // the last golden or death cross. The explanation is behind the info icon.
 @Composable
 // oeffnen: routes of the app; without it the "Nachrichten" row is missing for the sectors.
-internal fun MarktphaseInhalt(phasen: List<app.tryfolio.engine.Marktphase.Phase>?, state: AppState? = null, oeffnen: ((String) -> Unit)? = null) {
+internal fun MarketPhaseContent(phasen: List<app.tryfolio.engine.Marktphase.Phase>?, state: AppState? = null, oeffnen: ((String) -> Unit)? = null) {
     val signal = LocalSignal.current
     Column(Modifier.fillMaxWidth()) {
-        if (state != null) MarktInfoKopf(state, "marktphase", S.mpTitel, S.mpHinweis) else MarktInfoKopf(S.mpTitel, S.mpHinweis)
+        if (state != null) MarketInfoHeader(state, "marktphase", S.mpTitel, S.mpHinweis) else MarketInfoHeader(S.mpTitel, S.mpHinweis)
         when {
             phasen == null -> EmptyHint(S.trLaedt)
             // [0.84] Without Yahoo Finance there are no index prices: say that instead of "keine Kurse erreichbar" (no prices reachable)
-            phasen.isEmpty() && app.tryfolio.engine.Quellenwahl.nutzerAus(app.tryfolio.engine.Quellenrang.Q.YAHOO) ->
+            phasen.isEmpty() && app.tryfolio.engine.Quellenwahl.isDisabledByUser(app.tryfolio.engine.Quellenrang.Q.YAHOO) ->
                 EmptyHint(app.tryfolio.i18n.QuellenrangTexte.t("haupt.aus.titel"))
             phasen.isEmpty() -> EmptyHint(S.heatmapLeer)
             else -> {
@@ -233,18 +233,18 @@ internal fun MarktphaseInhalt(phasen: List<app.tryfolio.engine.Marktphase.Phase>
                     modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 4.dp))
                 var offen by remember { mutableStateOf<String?>(null) }
                 for (p in phasen) {
-                    MarktphaseZeile(p, S.mpIndex(p.schluessel), offen == p.schluessel) { offen = if (offen == p.schluessel) null else p.schluessel }
+                    MarketPhaseRow(p, S.mpIndex(p.schluessel), offen == p.schluessel) { offen = if (offen == p.schluessel) null else p.schluessel }
                 }
             }
         }
-        if (state != null) BranchenPhasen(state, oeffnen)
+        if (state != null) IndustryPhases(state, oeffnen)
         Spacer(Modifier.height(10.dp))
     }
 }
 
 // A phase row (index or sector): traffic light, name, phase since when, distance to the high; expanded history, 200-day line, cross.
 @Composable
-internal fun MarktphaseZeile(
+internal fun MarketPhaseRow(
     p: app.tryfolio.engine.Marktphase.Phase, name: String, auf: Boolean, nachrichten: (@Composable () -> Unit)? = null, onClick: () -> Unit,
 ) {
     val signal = LocalSignal.current
@@ -257,7 +257,7 @@ internal fun MarktphaseZeile(
     Column(Modifier.fillMaxWidth().clickable(onClick = onClick).animateContentSize()
         .padding(horizontal = 20.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            AmpelPunkt(fwAmpelZeichen(ampel), fwAmpelFarbe(ampel))
+            TrafficLightDot(earlyWarningLightSymbol(ampel), earlyWarningLightColor(ampel))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(name, style = MaterialTheme.typography.titleSmall)
@@ -265,7 +265,7 @@ internal fun MarktphaseZeile(
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 // [0.84] Apparent contradiction (bull far below the record, bear close to it): the distance to the low explains the classification
                 val bulle = p.art == app.tryfolio.engine.Marktphase.Art.BULLE
-                if ((bulle && p.vomHoch <= -20.0) || (!bulle && p.vomHoch > -20.0)) Text(S.mpUeberTief(Fmt.signedPct(p.vomTief, 1)),
+                if ((bulle && p.vomHoch <= -20.0) || (!bulle && p.vomHoch > -20.0)) Text(S.mpAboveLow(Fmt.signedPct(p.vomTief, 1)),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Spacer(Modifier.width(10.dp))
@@ -274,10 +274,10 @@ internal fun MarktphaseZeile(
                 Text(S.mpVomHochKurz, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        StandSeitZeile(p.standSeit, Modifier.padding(start = 30.dp))
+        SinceLevelRow(p.standSeit, Modifier.padding(start = 30.dp))
         if (auf) {
             Spacer(Modifier.height(6.dp))
-            VerlaufFrei(p.verlauf, p.schwelle)
+            FreeHistoryChart(p.verlauf, p.schwelle)
             p.zur200?.let {
                 Text(S.mp200(Fmt.signedPct(it, 1)), style = MaterialTheme.typography.bodySmall,
                     color = if (it >= 0) signal.up else signal.down)
@@ -292,14 +292,14 @@ internal fun MarktphaseZeile(
 // Sectors (since 0.84): per region an expandable row below the indices (Branchenphase.REGIONEN: USA, Europe, Global,
 // Japan, Canada); loading happens only here, not with the page.
 @Composable
-private fun BranchenPhasen(state: AppState, oeffnen: ((String) -> Unit)? = null) {
+private fun IndustryPhases(state: AppState, oeffnen: ((String) -> Unit)? = null) {
     var daten by remember { mutableStateOf<Map<String, List<app.tryfolio.engine.Marktphase.Phase>>?>(null) }
-    LaunchedEffect(Unit) { daten = runCatching { state.branchenphase() }.getOrNull() ?: emptyMap() }
+    LaunchedEffect(Unit) { daten = runCatching { state.sectorPhase() }.getOrNull() ?: emptyMap() }
     var regime by remember { mutableStateOf<Map<String, app.tryfolio.engine.Makroregime.Lage>>(emptyMap()) }
-    LaunchedEffect(Unit) { regime = runCatching { state.makroregimeLage() }.getOrNull().orEmpty() }
+    LaunchedEffect(Unit) { regime = runCatching { state.macroRegimeSituation() }.getOrNull().orEmpty() }
     val d = daten
     // Number of headlines per sector for the "Nachrichten" row (only with a reference)
-    val zahlen = if (oeffnen != null) rememberNewsBranchenZahlen(state) else null
+    val zahlen = if (oeffnen != null) rememberNewsIndustryCounts(state) else null
     if (d == null) { EmptyHint(S.trLaedt); return }
     val bp = app.tryfolio.engine.Branchenphase
     val englisch = app.tryfolio.i18n.I18n.lang != app.tryfolio.data.Lang.DE
@@ -318,45 +318,45 @@ private fun BranchenPhasen(state: AppState, oeffnen: ((String) -> Unit)? = null)
         var auf by androidx.compose.runtime.saveable.rememberSaveable(titel) { mutableStateOf(false) }
         val baer = phasen.count { it.art == app.tryfolio.engine.Marktphase.Art.BAER }
         val korr = phasen.count { it.korrektur }
-        AufklappZeile(titel, S.mpBranchenUnter(baer, korr, phasen.size), auf) { auf = !auf }
+        ExpandRow(titel, S.mpSectorsBelow(baer, korr, phasen.size), auf) { auf = !auf }
         if (auf) for (p in phasen) {
-            val thema = if (oeffnen != null) app.tryfolio.engine.NewsBranchen.themaFuerBranche(p.schluessel) else null
+            val thema = if (oeffnen != null) app.tryfolio.engine.NewsBranchen.topicForSector(p.schluessel) else null
             val nachrichten: (@Composable () -> Unit)? = thema?.let { id ->
                 {
-                    TeilZeile(
+                    PartRow(
                         app.tryfolio.i18n.NewsBranchenTexte.t(englisch.not(), "bn.zeile"), null, zahlen?.get(id)?.takeIf { it > 0 }?.toString(),
                         MaterialTheme.colorScheme.onSurfaceVariant, false,
                     ) { oeffnen?.invoke("news/branche/$id") }
                 }
             }
-            MarktphaseZeile(p, bp.name(liste, p.schluessel, englisch), offen == p.schluessel, nachrichten) { offen = if (offen == p.schluessel) null else p.schluessel }
+            MarketPhaseRow(p, bp.name(liste, p.schluessel, englisch), offen == p.schluessel, nachrichten) { offen = if (offen == p.schluessel) null else p.schluessel }
         }
-        regime[r.schluessel]?.let { RegimeZeile(state, r.schluessel, liste, it, englisch) }
+        regime[r.schluessel]?.let { RegimeRow(state, r.schluessel, liste, it, englisch) }
     }
 }
 
 // Positioning on the futures markets (since 5.8, as bars since 5.92): at the top the key statement, per market one sentence and
 // one bar showing where the net position of large speculators stands compared with three years. A tap shows history and numbers.
 @Composable
-internal fun PositionierungInhalt(lagen: List<app.tryfolio.engine.Positionierung.Lage>?) {
+internal fun PositioningContent(lagen: List<app.tryfolio.engine.Positionierung.Lage>?) {
     val signal = LocalSignal.current
     Column(Modifier.fillMaxWidth()) {
-        MarktInfoKopf(S.cotTitel, S.cotInfo)
+        MarketInfoHeader(S.cotTitel, S.cotInfo)
         when {
             lagen == null -> EmptyHint(S.trLaedt)
             lagen.isEmpty() -> EmptyHint(S.heatmapLeer)
             else -> {
                 val extrem = lagen.filter { it.index >= 80 || it.index <= 20 }.maxByOrNull { kotlin.math.abs(it.index - 50) }
-                Text(S.cotKern(extrem?.let { S.cotMarkt(it.schluessel) }, extrem?.index), style = MaterialTheme.typography.bodyMedium,
+                Text(S.cotCore(extrem?.let { S.cotMarket(it.schluessel) }, extrem?.index), style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 6.dp))
                 var offen by remember { mutableStateOf<String?>(null) }
                 val vorn = lagen.take(app.tryfolio.engine.Positionierung.OFFEN)
                 val weitere = lagen.drop(app.tryfolio.engine.Positionierung.OFFEN)
-                vorn.forEachIndexed { zi, l -> MitTrenner(zi > 0) { CotZeile(l, offen == l.schluessel) { offen = if (offen == l.schluessel) null else l.schluessel } } }
+                vorn.forEachIndexed { zi, l -> WithDivider(zi > 0) { CotRow(l, offen == l.schluessel) { offen = if (offen == l.schluessel) null else l.schluessel } } }
                 if (weitere.isNotEmpty()) {
                     var mehr by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-                    AufklappZeile(S.cotWeitere(weitere.size), S.cotWeitereUnter(weitere.count { it.index >= 80 || it.index <= 20 }), mehr) { mehr = !mehr }
-                    if (mehr) weitere.forEachIndexed { zi, l -> MitTrenner(zi > 0) { CotZeile(l, offen == l.schluessel) { offen = if (offen == l.schluessel) null else l.schluessel } } }
+                    ExpandRow(S.cotMore(weitere.size), S.cotMoreSubtitle(weitere.count { it.index >= 80 || it.index <= 20 }), mehr) { mehr = !mehr }
+                    if (mehr) weitere.forEachIndexed { zi, l -> WithDivider(zi > 0) { CotRow(l, offen == l.schluessel) { offen = if (offen == l.schluessel) null else l.schluessel } } }
                 }
             }
         }
@@ -367,46 +367,46 @@ internal fun PositionierungInhalt(lagen: List<app.tryfolio.engine.Positionierung
 // One market: name, sentence on the comparison with three years and a bar; below it, muted, the classification against the whole archive
 // („so stark netto long wie seit … nicht“). Expanded: the history over the whole period, numbers and rank.
 @Composable
-private fun CotZeile(l: app.tryfolio.engine.Positionierung.Lage, auf: Boolean, onClick: () -> Unit) {
+private fun CotRow(l: app.tryfolio.engine.Positionierung.Lage, auf: Boolean, onClick: () -> Unit) {
     val signal = LocalSignal.current
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     Column(Modifier.fillMaxWidth().clickable(onClick = onClick).animateContentSize().padding(horizontal = 20.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(S.cotMarkt(l.schluessel), style = MaterialTheme.typography.titleSmall)
-                Text(S.cotSatz(l.index), style = MaterialTheme.typography.bodySmall,
+                Text(S.cotMarket(l.schluessel), style = MaterialTheme.typography.titleSmall)
+                Text(S.cotSentence(l.index), style = MaterialTheme.typography.bodySmall,
                     color = when { l.index >= 80 -> signal.up; l.index <= 20 -> signal.down; else -> grau })
             }
             Spacer(Modifier.width(10.dp))
-            PerzentilBalken(l.index, Modifier.width(COT_BALKEN).height(16.dp))
+            PercentileBar(l.index, Modifier.width(COT_BALKEN).height(16.dp))
         }
         l.seit?.let { e ->
             Text(
-                S.cotSeit(e.art == app.tryfolio.engine.StandSeit.Art.HOCH, l.anteil >= 0, if (e.rekord) jahrVon(e.seit).toString() else Fmt.date(e.seit), e.rekord),
+                S.cotSince(e.art == app.tryfolio.engine.StandSeit.Art.HOCH, l.anteil >= 0, if (e.rekord) yearOfMonthIndex(e.seit).toString() else Fmt.date(e.seit), e.rekord),
                 style = MaterialTheme.typography.labelSmall, color = grau,
             )
         }
         if (auf) {
             Spacer(Modifier.height(6.dp))
-            if (l.lang.size > l.verlauf.size) VerlaufFrei(l.lang, 0.0, wertText = { Fmt.signedPct(it, 1) })
-            else VerlaufFrei(l.verlauf, 0.0)
+            if (l.lang.size > l.verlauf.size) FreeHistoryChart(l.lang, 0.0, wertText = { Fmt.signedPct(it, 1) })
+            else FreeHistoryChart(l.verlauf, 0.0)
             val d = l.anteil - l.vorwoche
             Text(
                 S.cotDetail(Fmt.signedPct(l.anteil, 1), (if (d >= 0.05) "+" else if (d <= -0.05) "−" else "±") + Fmt.num(kotlin.math.abs(d), 1), l.index),
                 style = MaterialTheme.typography.bodySmall, color = grau,
             )
-            l.rang?.let { Text(S.cotRang(it, jahrVon(l.ab)), style = MaterialTheme.typography.bodySmall, color = grau) }
+            l.rang?.let { Text(S.cotRank(it, yearOfMonthIndex(l.ab)), style = MaterialTheme.typography.bodySmall, color = grau) }
         }
     }
 }
 
-private fun jahrVon(ms: Long): Int = java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneOffset.UTC).year
+private fun yearOfMonthIndex(ms: Long): Int = java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneOffset.UTC).year
 
 private val COT_BALKEN = 112.dp
 
 // Where a value from 0 to 100 lies: track with the edge ranges (under 20 and above 80) colored, a dot on it.
 @Composable
-private fun PerzentilBalken(index: Int, modifier: Modifier) {
+private fun PercentileBar(index: Int, modifier: Modifier) {
     val signal = LocalSignal.current
     val bahn = MaterialTheme.colorScheme.surfaceContainerHighest
     val punkt = MaterialTheme.colorScheme.onSurface
@@ -438,7 +438,7 @@ private class StimmungsKachel(
 
 // null: still being loaded.
 @Composable
-internal fun StimmungsInhalt(
+internal fun SentimentContent(
     s: AppState.Stimmungen?, onOpen: (String) -> Unit, putCall: app.tryfolio.engine.WeitereQuellen.PutCall? = null, gesamt: Gesamtstimmung.Ergebnis? = null, gesamtLaedt: Boolean = false,
     // Reference below the r/wallstreetbets value lists to the most discussed securities in the trends
     zuTrends: (() -> Unit)? = null,
@@ -450,59 +450,59 @@ internal fun StimmungsInhalt(
 ) {
     Column(Modifier.fillMaxWidth()) {
         // The explanation of the barometers is in the expanded part of the overall tile
-        MarktInfoKopf(S.sbTitel, null)
+        MarketInfoHeader(S.sbTitel, null)
         // Without an overall tile the explanation is directly below the header
-        if (gesamt == null && !gesamtLaedt) AufklappText(S.sbHinweis, Modifier.padding(horizontal = 20.dp).padding(bottom = 8.dp), nachZeile = true)
+        if (gesamt == null && !gesamtLaedt) ExpandableText(S.sbHinweis, Modifier.padding(horizontal = 20.dp).padding(bottom = 8.dp), nachZeile = true)
         // Overall sentiment (5.95) as a full-width tile, fixed place directly below the header
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp)) {
             when {
-                gesamt != null -> GesamtKachel(gesamt, gesamtLaedt)
-                gesamtLaedt -> GesamtPlatzhalter(state, oeffnen ?: {})
+                gesamt != null -> TotalSentimentTile(gesamt, gesamtLaedt)
+                gesamtLaedt -> TotalSentimentPlaceholder(state, oeffnen ?: {})
             }
         }
         // Without consent to CNN, the own index takes its place: sentence and switch to turn it on
         // The other sources of the barometers (AAII, Cboe, Yahoo) also get their switch here if they are off
         if (s != null && oeffnen != null) {
             val q = app.tryfolio.engine.Quellenrang.Q
-            QuellenAusHinweis(listOfNotNull(q.CNNFG.takeIf { s.cnn == null }, q.AAII, q.CBOE, q.YAHOO), oeffnen, Modifier.padding(bottom = 6.dp))
+            DisabledSourcesNote(listOfNotNull(q.CNNFG.takeIf { s.cnn == null }, q.AAII, q.CBOE, q.YAHOO), oeffnen, Modifier.padding(bottom = 6.dp))
         }
         val kacheln = if (s == null) emptyList() else listOfNotNull(
             s.cnn?.let { b ->
-                StimmungsKachel("cnn", S.sbCnn, b, S.sbStufe(b.stufe.ordinal), zahl = Fmt.num(b.wert, 0)) {
-                    Verlaufslinie(b.verlauf)
-                    for (t in b.teile) PunktText(
-                        S.sbTeil(t.schluessel) + ": " + Fmt.num(t.wert, 0) + "  " + S.sbStufe(t.stufe.ordinal),
+                StimmungsKachel("cnn", S.sbCnn, b, S.sbLevel(b.stufe.ordinal), zahl = Fmt.num(b.wert, 0)) {
+                    HistorySparkline(b.verlauf)
+                    for (t in b.teile) DotSeparatedText(
+                        S.sbPart(t.schluessel) + ": " + Fmt.num(t.wert, 0) + "  " + S.sbLevel(t.stufe.ordinal),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             } ?: s.aktien?.let { b ->
                 // CNN does not answer: the own index (Yahoo and FRED) is in the same place
-                StimmungsKachel("aktien", S.sbKachel("aktien"), b, S.sbStufe(b.stufe.ordinal), zahl = Fmt.num(b.wert, 0)) {
-                    Verlaufslinie(b.verlauf)
+                StimmungsKachel("aktien", S.sbTile("aktien"), b, S.sbLevel(b.stufe.ordinal), zahl = Fmt.num(b.wert, 0)) {
+                    HistorySparkline(b.verlauf)
                     Text(app.tryfolio.i18n.Rest081Texte.t("st.index"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    for (t in b.teile) PunktText(
-                        S.sbTeil(t.schluessel) + ": " + Fmt.num(t.wert, 0) + "  " + S.sbStufe(t.stufe.ordinal),
+                    for (t in b.teile) DotSeparatedText(
+                        S.sbPart(t.schluessel) + ": " + Fmt.num(t.wert, 0) + "  " + S.sbLevel(t.stufe.ordinal),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-            } ?: leereKachel("cnn", fehlend),
+            } ?: emptySentimentTile("cnn", fehlend),
             s.aaii?.let { a ->
-                StimmungsKachel("aaii", S.sbAaii, a.barometer, S.sbStufe(a.barometer.stufe.ordinal), zahl = Fmt.num(a.barometer.wert, 0)) {
-                    Verlaufslinie(a.barometer.verlauf)
-                    Text(S.sbAaiiMehr(Fmt.num(a.woche.bullisch, 1), Fmt.num(a.woche.neutral, 1), Fmt.num(a.woche.baerisch, 1), Fmt.date(a.woche.zeit)),
+                StimmungsKachel("aaii", S.sbAaii, a.barometer, S.sbLevel(a.barometer.stufe.ordinal), zahl = Fmt.num(a.barometer.wert, 0)) {
+                    HistorySparkline(a.barometer.verlauf)
+                    Text(S.sbAaiiMore(Fmt.num(a.woche.bullisch, 1), Fmt.num(a.woche.neutral, 1), Fmt.num(a.woche.baerisch, 1), Fmt.date(a.woche.zeit)),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-            } ?: leereKachel("aaii", fehlend),
+            } ?: emptySentimentTile("aaii", fehlend),
             s.krypto?.let { b ->
-                StimmungsKachel("krypto", S.sbKrypto, b, S.sbStufe(b.stufe.ordinal), zahl = Fmt.num(b.wert, 0)) {
+                StimmungsKachel("krypto", S.sbKrypto, b, S.sbLevel(b.stufe.ordinal), zahl = Fmt.num(b.wert, 0)) {
                     // Whole archive from 2018 with classification; without a connection to the archive only the loaded days
-                    val lang = remember(b) { app.tryfolio.engine.KryptoArchiv.reihe(app.tryfolio.engine.KryptoArchiv.datei, b.verlauf) }
-                    if (lang == null) Verlaufslinie(b.verlauf) else {
-                        StandSeitZeile(remember(lang) { app.tryfolio.engine.KryptoArchiv.seit(lang) })
-                        VerlaufFrei(lang, 50.0, wertText = { Fmt.num(it, 0) }, schwelleGrund = MaterialTheme.colorScheme.surfaceContainer)
+                    val lang = remember(b) { app.tryfolio.engine.KryptoArchiv.seriesOf(app.tryfolio.engine.KryptoArchiv.datei, b.verlauf) }
+                    if (lang == null) HistorySparkline(b.verlauf) else {
+                        SinceLevelRow(remember(lang) { app.tryfolio.engine.KryptoArchiv.seit(lang) })
+                        FreeHistoryChart(lang, 50.0, wertText = { Fmt.num(it, 0) }, schwelleGrund = MaterialTheme.colorScheme.surfaceContainer)
                     }
                 }
-            } ?: leereKachel("krypto", fehlend),
+            } ?: emptySentimentTile("krypto", fehlend),
             s.wsb?.let { r ->
                 val lage = r.lage
                 val anlass = lage?.anlass
@@ -511,11 +511,11 @@ internal fun StimmungsInhalt(
                 val grau = MaterialTheme.colorScheme.onSurfaceVariant
                 // Too few comments (0.84): a short row without a number and without a pointer, never a guessed value
                 StimmungsKachel(
-                    "wsb", S.sbWsb, r.barometer, if (zuWenig) T.t("wsb.zuwenig") else S.sbStufe(r.barometer.stufe.ordinal),
+                    "wsb", S.sbWsb, r.barometer, if (zuWenig) T.t("wsb.zuwenig") else S.sbLevel(r.barometer.stufe.ordinal),
                     zahl = if (zuWenig) null else Fmt.num(r.barometer.wert, 0), leer = zuWenig,
                 ) {
                     anlass?.let { a ->
-                        Text(S.sbWsbAnlass(a.ticker, Fmt.signedPct(a.aenderung, 0)), style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(bottom = 6.dp))
+                        Text(S.sbWsbTrigger(a.ticker, Fmt.signedPct(a.aenderung, 0)), style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(bottom = 6.dp))
                     }
                     val n = lage?.stichprobe ?: 0
                     val tage = (lage?.tage ?: 1).toString()
@@ -524,47 +524,47 @@ internal fun StimmungsInhalt(
                         Text(T.t("wsb.methode"), style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(bottom = 6.dp))
                         Text(T.t("wsb.basis", n.toString(), r.werte.size.toString(), tage), style = MaterialTheme.typography.bodySmall, color = grau)
                     }
-                    val steigend = r.werte.filter(Stimmungsbarometer::wsbTonPositiv)
-                    val fallend = r.werte.filter(Stimmungsbarometer::wsbTonNegativ)
-                    val offen = r.werte.filter { !Stimmungsbarometer.wsbTonPositiv(it) && !Stimmungsbarometer.wsbTonNegativ(it) }
-                    if (steigend.isNotEmpty()) WsbListe(S.sbWsbSteigend, steigend, r.aenderungen, onOpen)
-                    if (fallend.isNotEmpty()) WsbListe(S.sbWsbFallend, fallend, r.aenderungen, onOpen)
-                    if (offen.isNotEmpty()) WsbListe(S.sbWsbOffen, offen, r.aenderungen, onOpen)
-                    if (zuTrends != null && (steigend.isNotEmpty() || fallend.isNotEmpty() || offen.isNotEmpty())) VerweisText(S.trendsTitel, Modifier.padding(top = 4.dp), zuTrends)
+                    val steigend = r.werte.filter(Stimmungsbarometer::isWsbTonePositive)
+                    val fallend = r.werte.filter(Stimmungsbarometer::isWsbToneNegative)
+                    val offen = r.werte.filter { !Stimmungsbarometer.isWsbTonePositive(it) && !Stimmungsbarometer.isWsbToneNegative(it) }
+                    if (steigend.isNotEmpty()) WsbList(S.sbWsbSteigend, steigend, r.aenderungen, onOpen)
+                    if (fallend.isNotEmpty()) WsbList(S.sbWsbFallend, fallend, r.aenderungen, onOpen)
+                    if (offen.isNotEmpty()) WsbList(S.sbWsbOffen, offen, r.aenderungen, onOpen)
+                    if (zuTrends != null && (steigend.isNotEmpty() || fallend.isNotEmpty() || offen.isNotEmpty())) LinkText(S.trendsTitel, Modifier.padding(top = 4.dp), zuTrends)
                 }
-            } ?: leereKachel("wsb", fehlend),
+            } ?: emptySentimentTile("wsb", fehlend),
             s.sorgen?.let { b ->
-                StimmungsKachel("sorgen", S.sbSorgen, b, S.sbStufe(b.stufe.ordinal), zahl = Fmt.num(b.wert, 0)) {
-                    Verlaufslinie(b.verlauf)
+                StimmungsKachel("sorgen", S.sbSorgen, b, S.sbLevel(b.stufe.ordinal), zahl = Fmt.num(b.wert, 0)) {
+                    HistorySparkline(b.verlauf)
                     Text(S.sbSorgenMehr, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-            } ?: leereKachel("sorgen", fehlend),
+            } ?: emptySentimentTile("sorgen", fehlend),
             s.vix?.let { b ->
                 // In the row the VIX level (closing price as in the early warning signal), the rank within the last year is shown expanded
                 val vixStand = b.teile.firstOrNull()?.wert
-                StimmungsKachel("vix", S.sbVix, b, S.sbStufe(b.stufe.ordinal), zahl = vixStand?.let { "VIX " + Fmt.num(it, 1) } ?: Fmt.num(b.wert, 0)) {
-                    Verlaufslinie(b.verlauf)
+                StimmungsKachel("vix", S.sbVix, b, S.sbLevel(b.stufe.ordinal), zahl = vixStand?.let { "VIX " + Fmt.num(it, 1) } ?: Fmt.num(b.wert, 0)) {
+                    HistorySparkline(b.verlauf)
                     Text(S.ml("vw.vix.rang", listOf(Fmt.num(b.wert, 0))), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(quellenText(S.quelleVixYahoo), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(sourcesText(S.quelleVixYahoo), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-            } ?: leereKachel("vix", fehlend),
+            } ?: emptySentimentTile("vix", fehlend),
             s.sicher?.let { b ->
-                StimmungsKachel("sicher", S.sbSicher, b, S.sbStufe(b.stufe.ordinal), zahl = Fmt.num(b.wert, 0)) {
-                    Verlaufslinie(b.verlauf)
-                    Text(S.sbSicherMehr(Fmt.signedPct(b.teile.firstOrNull()?.wert ?: 0.0, 1)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                StimmungsKachel("sicher", S.sbSicher, b, S.sbLevel(b.stufe.ordinal), zahl = Fmt.num(b.wert, 0)) {
+                    HistorySparkline(b.verlauf)
+                    Text(S.sbSafeMore(Fmt.signedPct(b.teile.firstOrNull()?.wert ?: 0.0, 1)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-            } ?: leereKachel("sicher", fehlend),
+            } ?: emptySentimentTile("sicher", fehlend),
             putCall?.let { p -> Stimmungsbarometer.putCallBarometer(p)?.let { b -> p to b } }?.let { (p, b) ->
                 val r = Fmt.num(b.teile.first().wert, 2)
-                StimmungsKachel("putcall", S.sbPutCall, b, S.sbStufe(b.stufe.ordinal), zahl = r) {
-                    Text(S.sbPutCallMehr(r), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                StimmungsKachel("putcall", S.sbPutCall, b, S.sbLevel(b.stufe.ordinal), zahl = r) {
+                    Text(S.sbPutCallMore(r), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(
-                        S.wqPcZeile(p.gesamt?.takeIf { p.aktien != null }?.let { Fmt.num(it, 2) }, p.index?.let { Fmt.num(it, 2) }, Fmt.date(p.tag * 86_400_000L)),
+                        S.wqPcLine(p.gesamt?.takeIf { p.aktien != null }?.let { Fmt.num(it, 2) }, p.index?.let { Fmt.num(it, 2) }, Fmt.date(p.tag * 86_400_000L)),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    if (state != null) PutCallRueckblickTeil(state, b.teile.first().wert)
+                    if (state != null) PutCallReviewPart(state, b.teile.first().wert)
                 }
-            } ?: leereKachel("putcall", fehlend),
+            } ?: emptySentimentTile("putcall", fehlend),
         )
         when {
             s == null -> EmptyHint(S.trLaedt)
@@ -579,7 +579,7 @@ internal fun StimmungsInhalt(
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             paar.forEachIndexed { j, k ->
                                 val i = reihe * 2 + j
-                                KachelBarometer(
+                                TileBarometer(
                                     k, i == offen,
                                     Modifier.weight(1f).heightIn(min = with(dichte) { kachelHoehe.toDp() }).onSizeChanged { if (it.height > kachelHoehe) kachelHoehe = it.height },
                                 ) { offen = if (offen == i) -1 else i }
@@ -593,10 +593,10 @@ internal fun StimmungsInhalt(
                                 Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.card)).background(MaterialTheme.colorScheme.surfaceContainer)
                                     .animateContentSize().padding(16.dp),
                             ) {
-                                NamenText(k.name, style = MaterialTheme.typography.titleSmall)
-                                vergleich(k.b)?.let { PunktText(it) }
+                                NameText(k.name, style = MaterialTheme.typography.titleSmall)
+                                comparisonOf(k.b)?.let { DotSeparatedText(it) }
                                 // Crypto classifies itself against the whole archive
-                                if (k.schluessel != "krypto" && k.b.verlauf.lastOrNull()?.second == k.b.wert) StandSeitZeile(k.b.verlauf)
+                                if (k.schluessel != "krypto" && k.b.verlauf.lastOrNull()?.second == k.b.wert) SinceLevelRow(k.b.verlauf)
                                 Spacer(Modifier.height(6.dp))
                                 k.mehr()
                             }
@@ -619,13 +619,13 @@ internal val KACHEL_QUELLE = mapOf(
     "sicher" to app.tryfolio.engine.Quellenrang.Q.YAHOO,
 )
 
-private fun leereKachel(schluessel: String, fehlend: Set<String>): StimmungsKachel? {
+private fun emptySentimentTile(schluessel: String, fehlend: Set<String>): StimmungsKachel? {
     if (schluessel !in fehlend) return null
     val t = app.tryfolio.i18n.Rest081Texte
-    val aus = KACHEL_QUELLE[schluessel]?.takeIf { app.tryfolio.engine.Quellenwahl.nutzerAus(it) }
+    val aus = KACHEL_QUELLE[schluessel]?.takeIf { app.tryfolio.engine.Quellenwahl.isDisabledByUser(it) }
     val zeile = if (aus != null) t.t("st.aus") else t.t("st.leer")
     val mehr = aus?.let { t.t("st.aus.mehr", app.tryfolio.engine.Quellenrang.name(it, app.tryfolio.i18n.I18n.lang == app.tryfolio.data.Lang.DE)) } ?: t.t("st.leer.mehr")
-    return StimmungsKachel(schluessel, S.sbKachel(schluessel), Barometer(50.0, Stufe.NEUTRAL), zeile, leer = true) {
+    return StimmungsKachel(schluessel, S.sbTile(schluessel), Barometer(50.0, Stufe.NEUTRAL), zeile, leer = true) {
         Text(mehr, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -633,7 +633,7 @@ private fun leereKachel(schluessel: String, fehlend: Set<String>): StimmungsKach
 // Line 2 of the tile: level and number on one line („Extreme Angst 25“). If the width is not enough, the level is shortened
 // („Extr. Angst 25“, then „Angst 25“), the number stays on the line and the font the same size. Number and level are joined by
 // a non-breaking space.
-private fun kachelZeile(zeile: String, zahl: String?): List<String> {
+private fun tileLines(zeile: String, zahl: String?): List<String> {
     if (zahl == null) return listOf(zeile)
     val extrem = Regex("^Extreme\\s+", RegexOption.IGNORE_CASE)
     return listOf(zeile, zeile.replace(extrem, "Extr. "), zeile.replace(extrem, "")).distinct().map { it + "\u00A0" + zahl }
@@ -641,7 +641,7 @@ private fun kachelZeile(zeile: String, zahl: String?): List<String> {
 
 // Exactly three lines: name, level with number, source. Scale in the size of 0.80 (72 by 44, plus the line for 0 and 100).
 @Composable
-private fun KachelBarometer(k: StimmungsKachel, gewaehlt: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun TileBarometer(k: StimmungsKachel, gewaehlt: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Column(
         modifier.clip(RoundedCornerShape(Radius.card))
             .background(if (gewaehlt) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer)
@@ -654,24 +654,24 @@ private fun KachelBarometer(k: StimmungsKachel, gewaehlt: Boolean, modifier: Mod
         }
         Spacer(Modifier.height(8.dp))
         val mitte = TextAlign.Center
-        NamenText(k.titel ?: S.sbKachel(k.schluessel), style = MaterialTheme.typography.labelLarge.copy(textAlign = mitte))
-        PassenderText(
-            kachelZeile(k.zeile, k.zahl), style = MaterialTheme.typography.bodySmall.copy(textAlign = mitte),
-            color = if (k.leer) MaterialTheme.colorScheme.onSurfaceVariant else stufenFarbe(k.b.stufe),
+        NameText(k.titel ?: S.sbTile(k.schluessel), style = MaterialTheme.typography.labelLarge.copy(textAlign = mitte))
+        FittingText(
+            tileLines(k.zeile, k.zahl), style = MaterialTheme.typography.bodySmall.copy(textAlign = mitte),
+            color = if (k.leer) MaterialTheme.colorScheme.onSurfaceVariant else bucketColor(k.b.stufe),
         )
-        NamenText(k.anbieter ?: S.sbAnbieter(k.schluessel), style = MaterialTheme.typography.labelSmall.copy(textAlign = mitte), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        NameText(k.anbieter ?: S.sbProvider(k.schluessel), style = MaterialTheme.typography.labelSmall.copy(textAlign = mitte), color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 // Placeholder of the overall tile with the same structure as the collapsed tile, so that nothing jumps when it appears
 @Composable
-private fun GesamtPlatzhalter(state: AppState?, oeffnen: (String) -> Unit) {
+private fun TotalSentimentPlaceholder(state: AppState?, oeffnen: (String) -> Unit) {
     // After the load deadline the reason is shown, no endless loading indicator
-    val frist = rememberLadeFrist(true)
+    val frist = rememberLoadDeadline(true)
     if (frist && state != null) {
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.card)).background(MaterialTheme.colorScheme.surfaceContainer).padding(16.dp)) {
             Text(S.sgTitel, style = MaterialTheme.typography.labelLarge)
-            KeineKurseHinweis(state, oeffnen, app.tryfolio.i18n.Runde12Texte.t("leer.kurse"), Modifier.padding(top = 8.dp))
+            NoPricesNote(state, oeffnen, app.tryfolio.i18n.Runde12Texte.t("leer.kurse"), Modifier.padding(top = 8.dp))
         }
         return
     }
@@ -690,7 +690,7 @@ private fun GesamtPlatzhalter(state: AppState?, oeffnen: (String) -> Unit) {
 
 // Weights as an aligned list, name left, value right-aligned; two columns only if every entry fits into half the width
 @Composable
-private fun GewichtListe(eintraege: List<Pair<String, String>>) {
+private fun WeightList(eintraege: List<Pair<String, String>>) {
     val stil = MaterialTheme.typography.bodySmall
     val messer = rememberTextMeasurer()
     val dichte = LocalDensity.current
@@ -710,16 +710,16 @@ private fun GewichtListe(eintraege: List<Pair<String, String>>) {
             val teil = (eintraege.size + 1) / 2
             Row(Modifier.fillMaxWidth()) {
                 Column(Modifier.weight(1f)) {
-                    for ((name, wert) in eintraege.take(teil)) GewichtZeile(name, wert)
+                    for ((name, wert) in eintraege.take(teil)) WeightRow(name, wert)
                 }
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
-                    for ((name, wert) in eintraege.drop(teil)) GewichtZeile(name, wert)
+                    for ((name, wert) in eintraege.drop(teil)) WeightRow(name, wert)
                 }
             }
         } else {
             Column(Modifier.fillMaxWidth()) {
-                for ((name, wert) in eintraege) GewichtZeile(name, wert)
+                for ((name, wert) in eintraege) WeightRow(name, wert)
             }
         }
     }
@@ -727,7 +727,7 @@ private fun GewichtListe(eintraege: List<Pair<String, String>>) {
 
 // One row of the weight list, the name may wrap, the value stays on one line at the right edge
 @Composable
-private fun GewichtZeile(name: String, wert: String) {
+private fun WeightRow(name: String, wert: String) {
     Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
         Text(name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
         Spacer(Modifier.width(8.dp))
@@ -737,7 +737,7 @@ private fun GewichtZeile(name: String, wert: String) {
 
 // Quiet row for expanding and collapsing a section in the tile
 @Composable
-private fun KachelAufklappen(titel: String, inhalt: @Composable () -> Unit) {
+private fun ExpandTile(titel: String, inhalt: @Composable () -> Unit) {
     var offen by remember(titel) { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = if (offen) S.less else S.more) { offen = !offen }.heightIn(min = 48.dp),
@@ -745,7 +745,7 @@ private fun KachelAufklappen(titel: String, inhalt: @Composable () -> Unit) {
     ) {
         Text(titel, style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
         Spacer(Modifier.width(12.dp))
-        AufklappPfeil(offen)
+        ExpandArrow(offen)
     }
     if (offen) inhalt()
 }
@@ -753,11 +753,11 @@ private fun KachelAufklappen(titel: String, inhalt: @Composable () -> Unit) {
 // Overall sentiment (5.95) as a full-width tile, centered title, barometer and level.
 // A tap on the barometer shows composition and weights as a list, short bullet points and, expandable, the calculation, the barometers and all components; another tap collapses it.
 @Composable
-private fun GesamtKachel(g: Gesamtstimmung.Ergebnis, laedt: Boolean) {
+private fun TotalSentimentTile(g: Gesamtstimmung.Ergebnis, laedt: Boolean) {
     var offen by remember { mutableStateOf(false) }
     // Whole percentages that add up to 100 (otherwise rounding would leave 99)
-    val ganz = remember(g) { app.tryfolio.engine.Runde7eLogik.ganzProzent(g.gruppen.map { it.second }) }
-    fun prozent(schluessel: String, anteil: Double) = Fmt.pct(ganz.getOrNull(g.gruppen.indexOfFirst { it.first == schluessel })?.toDouble() ?: (anteil * 100), 0)
+    val ganz = remember(g) { app.tryfolio.engine.Runde7eLogik.wholePercents(g.gruppen.map { it.second }) }
+    fun percentOf(schluessel: String, anteil: Double) = Fmt.pct(ganz.getOrNull(g.gruppen.indexOfFirst { it.first == schluessel })?.toDouble() ?: (anteil * 100), 0)
     // The tap feedback (brief flash) applies to the whole tile, even if only the header expands and collapses (0.84)
     val tippQuelle = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Column(
@@ -775,8 +775,8 @@ private fun GesamtKachel(g: Gesamtstimmung.Ergebnis, laedt: Boolean) {
             Skala(g.wert, Modifier.padding(top = 10.dp).size(width = 112.dp, height = 80.dp))
             // Value and level on their own line across the full tile width, without wrapping or truncation
             Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(S.sbStufe(g.stufe.ordinal), style = MaterialTheme.typography.titleMedium, color = stufenFarbe(g.stufe), maxLines = 1, softWrap = false)
-                Text(Fmt.num(g.wert, 0), style = MaterialTheme.typography.titleMedium, color = stufenFarbe(g.stufe), maxLines = 1, softWrap = false)
+                Text(S.sbLevel(g.stufe.ordinal), style = MaterialTheme.typography.titleMedium, color = bucketColor(g.stufe), maxLines = 1, softWrap = false)
+                Text(Fmt.num(g.wert, 0), style = MaterialTheme.typography.titleMedium, color = bucketColor(g.stufe), maxLines = 1, softWrap = false)
             }
             if (laedt) Text(S.sgLaedtNoch, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
         }
@@ -784,59 +784,59 @@ private fun GesamtKachel(g: Gesamtstimmung.Ergebnis, laedt: Boolean) {
         AnimatedVisibility(visible = offen, enter = expandVertically(), exit = shrinkVertically()) {
           Column {
             Spacer(Modifier.height(12.dp))
-            PunktText(S.sgAnzahl(g.vorhanden, g.moeglich))
+            DotSeparatedText(S.sgCount(g.vorhanden, g.moeglich))
             Spacer(Modifier.height(10.dp))
             Text(S.sgGewichte, style = MaterialTheme.typography.labelMedium)
             // Weights of the groups descending as an aligned list
-            GewichtListe(g.gruppen.sortedByDescending { it.second }.map { S.sgGruppe(it.first) to prozent(it.first, it.second) })
+            WeightList(g.gruppen.sortedByDescending { it.second }.map { S.sgGroup(it.first) to percentOf(it.first, it.second) })
             Spacer(Modifier.height(10.dp))
             // Short bullet points visible, details expandable
-            StichpunktText(S.sgKurz, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            KachelAufklappen(S.sgRechnungTitel) {
-                StichpunktText(S.sgRechnung, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            BulletText(S.sgKurz, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            ExpandTile(S.sgRechnungTitel) {
+                BulletText(S.sgRechnung, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            KachelAufklappen(S.sgBarometerTitel) {
+            ExpandTile(S.sgBarometerTitel) {
                 // The first paragraph of sbHinweis repeats the scale from sgKurz, hence only the rest
-                StichpunktText(S.sbHinweis.substringAfter("\n\n"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                BulletText(S.sbHinweis.substringAfter("\n\n"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            KachelAufklappen(S.sgTeileTitel) {
+            ExpandTile(S.sgTeileTitel) {
                 Column {
                     // Per group weight and reasoning, below it its components in the order of the result
                     for ((k, anteil) in g.gruppen) {
                         Row(Modifier.padding(top = 12.dp)) {
-                            NamenText(S.sgGruppe(k), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                            Text(prozent(k, anteil), style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false)
+                            NameText(S.sgGroup(k), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                            Text(percentOf(k, anteil), style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false)
                         }
-                        Text(S.sgGruppeWarum(k), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(S.sgGroupWhy(k), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         for (t in g.teile.filter { it.gruppe == k }) {
                             // Name on its own line, it may wrap at word boundaries and contains no value
-                            Text(S.sgTeil(t.schluessel), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
+                            Text(S.sgPart(t.schluessel), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text(Fmt.num(t.wert, 0), style = MaterialTheme.typography.bodyMedium, color = stufenFarbe(Stimmungsbarometer.stufe(t.wert)), maxLines = 1, softWrap = false)
-                                Text(S.sbStufe(Stimmungsbarometer.stufe(t.wert).ordinal), style = MaterialTheme.typography.bodyMedium, color = stufenFarbe(Stimmungsbarometer.stufe(t.wert)), maxLines = 1, softWrap = false)
+                                Text(Fmt.num(t.wert, 0), style = MaterialTheme.typography.bodyMedium, color = bucketColor(Stimmungsbarometer.levelOf(t.wert)), maxLines = 1, softWrap = false)
+                                Text(S.sbLevel(Stimmungsbarometer.levelOf(t.wert).ordinal), style = MaterialTheme.typography.bodyMedium, color = bucketColor(Stimmungsbarometer.levelOf(t.wert)), maxLines = 1, softWrap = false)
                             }
-                            PunktText(listOfNotNull(sgRohText(t), S.sgGewicht(Fmt.pct(t.anteil * 100, 1)), t.stand.takeIf { it > 0 }?.let { S.sgStand(Fmt.date(it)) }).joinToString("  "))
-                            Text(S.sgMethode(t.schluessel), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            DotSeparatedText(listOfNotNull(sentimentRawText(t), S.sgWeight(Fmt.pct(t.anteil * 100, 1)), t.stand.takeIf { it > 0 }?.let { S.sgAsOf(Fmt.date(it)) }).joinToString("  "))
+                            Text(S.sgMethod(t.schluessel), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
             }
-            if (g.fehlen.isNotEmpty()) Text(S.sgFehlen(g.fehlen.joinToString(", ") { S.sgTeil(it) }), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 12.dp))
+            if (g.fehlen.isNotEmpty()) Text(S.sgMissing(g.fehlen.joinToString(", ") { S.sgPart(it) }), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 12.dp))
           }
         }
     }
 }
 
 // Raw value of a component with unit; null if there is none or the value itself is already the number
-private fun sgRohText(t: Gesamtstimmung.Bestandteil): String? {
+private fun sentimentRawText(t: Gesamtstimmung.Bestandteil): String? {
     val roh = t.roh ?: return null
     return when (t.schluessel) {
-        "vix", "vvix", "move", "umich" -> S.sgRoh(t.schluessel, Fmt.num(roh, 1))
-        "vix_struktur", "stress", "hochzins" -> S.sgRoh(t.schluessel, Fmt.num(roh, 2))
-        "trend_sp500", "trend_dax", "sicher", "cot_sp500", "cot_nasdaq", "margin" -> S.sgRoh(t.schluessel, Fmt.signedPct(roh, 1))
-        "breite200" -> S.sgRoh(t.schluessel, Fmt.pct(roh, 0))
-        "hochtief" -> S.sgHochTief(roh.toInt(), (t.roh2 ?: 0.0).toInt())
-        "zinskurve", "sahm" -> S.sgRoh(t.schluessel, (if (roh >= 0) "+" else "−") + Fmt.num(kotlin.math.abs(roh), 2))
+        "vix", "vvix", "move", "umich" -> S.sgRaw(t.schluessel, Fmt.num(roh, 1))
+        "vix_struktur", "stress", "hochzins" -> S.sgRaw(t.schluessel, Fmt.num(roh, 2))
+        "trend_sp500", "trend_dax", "sicher", "cot_sp500", "cot_nasdaq", "margin" -> S.sgRaw(t.schluessel, Fmt.signedPct(roh, 1))
+        "breite200" -> S.sgRaw(t.schluessel, Fmt.pct(roh, 0))
+        "hochtief" -> S.sgHighLow(roh.toInt(), (t.roh2 ?: 0.0).toInt())
+        "zinskurve", "sahm" -> S.sgRaw(t.schluessel, (if (roh >= 0) "+" else "−") + Fmt.num(kotlin.math.abs(roh), 2))
         else -> null
     }
 }
@@ -844,9 +844,9 @@ private fun sgRohText(t: Gesamtstimmung.Bestandteil): String? {
 // null: still being loaded.
 @Composable
 // zuKurven: reference row below the expanded yield curve to the market curves.
-internal fun FruehwarnInhalt(zeichen: List<Fruehwarnung.Zeichen>?, state: AppState? = null, zuKurven: (() -> Unit)? = null) {
+internal fun EarlyWarningContent(zeichen: List<Fruehwarnung.Zeichen>?, state: AppState? = null, zuKurven: (() -> Unit)? = null) {
     Column(Modifier.fillMaxWidth()) {
-        if (state != null) MarktInfoKopf(state, "fruehwarnung", S.fwTitel, S.fwHinweis) else MarktInfoKopf(S.fwTitel, S.fwHinweis)
+        if (state != null) MarketInfoHeader(state, "fruehwarnung", S.fwTitel, S.fwHinweis) else MarketInfoHeader(S.fwTitel, S.fwHinweis)
         when {
             zeichen == null -> EmptyHint(S.trLaedt)
             zeichen.isEmpty() -> EmptyHint(S.heatmapLeer)
@@ -857,11 +857,11 @@ internal fun FruehwarnInhalt(zeichen: List<Fruehwarnung.Zeichen>?, state: AppSta
                 Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         for (z in zeichen) {
-                            AmpelPunkt(fwAmpelZeichen(z.ampel), fwAmpelFarbe(z.ampel), Modifier.padding(end = 6.dp))
+                            TrafficLightDot(earlyWarningLightSymbol(z.ampel), earlyWarningLightColor(z.ampel), Modifier.padding(end = 6.dp))
                         }
                     }
                     Spacer(Modifier.height(6.dp))
-                    Text(S.fwZusammen(rot, gelb, zeichen.size), style = MaterialTheme.typography.titleSmall)
+                    Text(S.fwSummary(rot, gelb, zeichen.size), style = MaterialTheme.typography.titleSmall)
                 }
                 var offen by remember { mutableStateOf<String?>(null) }
                 for (z in zeichen) {
@@ -869,43 +869,43 @@ internal fun FruehwarnInhalt(zeichen: List<Fruehwarnung.Zeichen>?, state: AppSta
                     Column(Modifier.fillMaxWidth().clickable { offen = if (auf) null else z.schluessel }.animateContentSize()
                         .padding(horizontal = 20.dp, vertical = 10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            AmpelPunkt(fwAmpelZeichen(z.ampel), fwAmpelFarbe(z.ampel))
+                            TrafficLightDot(earlyWarningLightSymbol(z.ampel), earlyWarningLightColor(z.ampel))
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(S.fwName(z.schluessel), style = MaterialTheme.typography.titleSmall)
-                                Text(S.fwLage(z.schluessel, z.ampel.ordinal), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(S.fwSituation(z.schluessel, z.ampel.ordinal), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Spacer(Modifier.width(10.dp))
-                            Text(fwWert(z), style = MaterialTheme.typography.titleSmall, softWrap = false)
+                            Text(earlyWarningValue(z), style = MaterialTheme.typography.titleSmall, softWrap = false)
                         }
                         // Review across the full width below title and value
                         when (z.schluessel) {
-                            Fruehwarnung.TREND_DAX -> WarnKurzzeile(WarnRueckblick.TREND, "dax", Modifier.padding(start = 30.dp))
-                            Fruehwarnung.TREND_SP500 -> WarnKurzzeile(WarnRueckblick.TREND, modifier = Modifier.padding(start = 30.dp))
-                            else -> WarnKurzzeile(z.schluessel, modifier = Modifier.padding(start = 30.dp))
+                            Fruehwarnung.TREND_DAX -> WarningShortRow(WarnRueckblick.TREND, "dax", Modifier.padding(start = 30.dp))
+                            Fruehwarnung.TREND_SP500 -> WarningShortRow(WarnRueckblick.TREND, modifier = Modifier.padding(start = 30.dp))
+                            else -> WarningShortRow(z.schluessel, modifier = Modifier.padding(start = 30.dp))
                         }
                         // VIX and VIX against VIX3M come via Yahoo Finance
                         if (z.schluessel == Fruehwarnung.VIX || z.schluessel == Fruehwarnung.VIX_STRUKTUR) {
-                            Text(quellenText(S.quelleVixYahoo), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 30.dp, top = 2.dp))
+                            Text(sourcesText(S.quelleVixYahoo), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 30.dp, top = 2.dp))
                         }
                         // Only if the series ends with the value shown
-                        if (z.verlauf.lastOrNull()?.second == z.wert) StandSeitZeile(z.verlauf, Modifier.padding(start = 30.dp))
+                        if (z.verlauf.lastOrNull()?.second == z.wert) SinceLevelRow(z.verlauf, Modifier.padding(start = 30.dp))
                         if (auf) {
                             // [0.83] Profile of the yield curve and the Sahm rule before the history, the explanation shortens to the calculation
                             val steckbrief = when (z.schluessel) { Fruehwarnung.ZINSKURVE -> "zinskurve"; Fruehwarnung.SAHM -> "sahm"; else -> null }
-                            if (steckbrief != null) AnalyseSteckbrief(steckbrief, Modifier.padding(top = 8.dp), mitName = false, rand = 0.dp)
+                            if (steckbrief != null) AnalysisProfileSheet(steckbrief, Modifier.padding(top = 8.dp), mitName = false, rand = 0.dp)
                             Spacer(Modifier.height(6.dp))
-                            VerlaufFrei(z.verlauf, if (z.schluessel == Fruehwarnung.VIX_STRUKTUR) 1.0 else if (z.schluessel == Fruehwarnung.VIX) 20.0 else if (z.schluessel == Fruehwarnung.VIX_ABSTAND) Fruehwarnung.ABSTAND_SCHWELLE else 0.0)
-                            if (z.zeilen.isNotEmpty()) KreditZeilen(z.zeilen)
-                            StichpunktText(
-                                S.fwErklaerung(z.schluessel).let { if (steckbrief != null) it.substringBefore("\n\n") else it },
+                            FreeHistoryChart(z.verlauf, if (z.schluessel == Fruehwarnung.VIX_STRUKTUR) 1.0 else if (z.schluessel == Fruehwarnung.VIX) 20.0 else if (z.schluessel == Fruehwarnung.VIX_ABSTAND) Fruehwarnung.ABSTAND_SCHWELLE else 0.0)
+                            if (z.zeilen.isNotEmpty()) CreditRows(z.zeilen)
+                            BulletText(
+                                S.fwExplanation(z.schluessel).let { if (steckbrief != null) it.substringBefore("\n\n") else it },
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            if (z.schluessel == Fruehwarnung.ZINSKURVE && zuKurven != null) VerweisText(S.mkTitel, Modifier.padding(top = 6.dp), zuKurven)
+                            if (z.schluessel == Fruehwarnung.ZINSKURVE && zuKurven != null) LinkText(S.mkTitel, Modifier.padding(top = 6.dp), zuKurven)
                         }
                     }
                 }
-                // Notice of the BLS on the fetched data has been in the page's source appendix since 0.84 (stimmungQuellen)
+                // Notice of the BLS on the fetched data has been in the page's source appendix since 0.84 (sentimentSources)
             }
         }
         Spacer(Modifier.height(10.dp))
@@ -913,7 +913,7 @@ internal fun FruehwarnInhalt(zeichen: List<Fruehwarnung.Zeichen>?, state: AppSta
 }
 
 // Value of a signal in the matching unit.
-private fun fwWert(z: Fruehwarnung.Zeichen): String = when (z.schluessel) {
+private fun earlyWarningValue(z: Fruehwarnung.Zeichen): String = when (z.schluessel) {
     Fruehwarnung.ZINSKURVE, Fruehwarnung.SAHM -> (if (z.wert >= 0) "+" else "−") + Fmt.num(kotlin.math.abs(z.wert), 2) + " " + S.fwPunkte
     Fruehwarnung.VIX -> Fmt.num(z.wert, 1)
     Fruehwarnung.VIX_STRUKTUR -> Fmt.num(z.wert, 2)
@@ -922,14 +922,14 @@ private fun fwWert(z: Fruehwarnung.Zeichen): String = when (z.schluessel) {
     else -> (if (z.wert >= 0) "+" else "−") + Fmt.pct(kotlin.math.abs(z.wert), 1)
 }
 
-internal fun fwAmpelZeichen(a: Fruehwarnung.Ampel): String = when (a) {
+internal fun earlyWarningLightSymbol(a: Fruehwarnung.Ampel): String = when (a) {
     Fruehwarnung.Ampel.GRUEN -> AmpelZeichen.GUT
     Fruehwarnung.Ampel.GELB -> AmpelZeichen.ACHTUNG
     Fruehwarnung.Ampel.ROT -> AmpelZeichen.KRITISCH
 }
 
 @Composable
-internal fun fwAmpelFarbe(a: Fruehwarnung.Ampel): Color = when (a) {
+internal fun earlyWarningLightColor(a: Fruehwarnung.Ampel): Color = when (a) {
     Fruehwarnung.Ampel.GRUEN -> LocalSignal.current.up
     Fruehwarnung.Ampel.GELB -> LocalSignal.current.warn
     Fruehwarnung.Ampel.ROT -> LocalSignal.current.down
@@ -940,7 +940,7 @@ internal fun fwAmpelFarbe(a: Fruehwarnung.Ampel): Color = when (a) {
 // Without tapping (since 0.81) it shows: last value at the end of the line, value of the threshold at the left edge of its line, below
 // the chart first and last date (for recessions in between their start years) and the legend of the bands.
 @Composable
-internal fun VerlaufFrei(
+internal fun FreeHistoryChart(
     punkte: List<Pair<Long, Double>>,
     schwelle: Double,
     wertText: (Double) -> String = { Fmt.num(it, 1) },
@@ -953,7 +953,7 @@ internal fun VerlaufFrei(
     schwelleGrund: Color? = null,
 ) {
     if (punkte.size < 2) return
-    val art = Verlaufsdarstellung.art(punkte.size)
+    val art = Verlaufsdarstellung.kindFor(punkte.size)
     val farbe = MaterialTheme.colorScheme.onSurface
     val linie = MaterialTheme.colorScheme.outlineVariant
     val schrift = MaterialTheme.colorScheme.onSurfaceVariant
@@ -969,7 +969,7 @@ internal fun VerlaufFrei(
     val t0 = punkte.first().first
     val t1 = punkte.last().first.coerceAtLeast(t0 + 1L)
     // Nearest point to a position x of width breite: for a line by time, for bars by column
-    fun naechster(x: Float, breite: Float): Int =
+    fun nextOne(x: Float, breite: Float): Int =
         if (art == Verlaufsdarstellung.Art.LINIE && ohneLuecken) {
             ((x / breite).coerceIn(0f, 1f) * (punkte.size - 1)).roundToInt()
         } else if (art == Verlaufsdarstellung.Art.LINIE) {
@@ -978,7 +978,7 @@ internal fun VerlaufFrei(
         } else (x / (breite / punkte.size)).toInt().coerceIn(0, punkte.size - 1)
     // A time maps to a place of width breite; without gaps the points are placed by position, so a time is located via
     // the position between its neighbors
-    fun xZeit(t: Long, breite: Float): Float = if (!ohneLuecken) (t - t0).toFloat() / (t1 - t0) * breite else {
+    fun xForTime(t: Long, breite: Float): Float = if (!ohneLuecken) (t - t0).toFloat() / (t1 - t0) * breite else {
         var lo2 = 0
         var hi2 = punkte.size - 1
         while (hi2 - lo2 > 1) { val m = (lo2 + hi2) / 2; if (punkte[m].first <= t) lo2 = m else hi2 = m }
@@ -988,12 +988,12 @@ internal fun VerlaufFrei(
     }
     Column {
     Canvas(
-        Modifier.fillMaxWidth().height(bandH + 52.dp).padding(vertical = 4.dp).fingerLesen(punkte) { p, groesse ->
-            gewaehlt = p?.let { naechster(it.x, groesse.width.toFloat()) }
+        Modifier.fillMaxWidth().height(bandH + 52.dp).padding(vertical = 4.dp).fingerScrub(punkte) { p, groesse ->
+            gewaehlt = p?.let { nextOne(it.x, groesse.width.toFloat()) }
         },
     ) {
         val oben = bandH.toPx()
-        fun x(t: Long) = xZeit(t, size.width)
+        fun x(t: Long) = xForTime(t, size.width)
         fun xi(i: Int) = if (ohneLuecken) i.toFloat() / (punkte.size - 1) * size.width else x(punkte[i].first)
         fun y(v: Double) = oben + (size.height - oben) * (1f - ((v.coerceIn(lo, hi) - lo) / (hi - lo)).toFloat())
         drawLine(linie, Offset(0f, y(schwelle)), Offset(size.width, y(schwelle)), strokeWidth = 1.5f)
@@ -1025,24 +1025,24 @@ internal fun VerlaufFrei(
             val ys = y(schwelle)
             val huelle = VerlaufHuelle(size.width.toInt().coerceAtLeast(1))
             if (art == Verlaufsdarstellung.Art.LINIE) {
-                huelle.linie(FloatArray(punkte.size) { xi(it) }, FloatArray(punkte.size) { y(punkte[it].second) })
+                huelle.lineFor(FloatArray(punkte.size) { xi(it) }, FloatArray(punkte.size) { y(punkte[it].second) })
                 val e = messer.measure(wertText(punkte.last().second), klein)
                 val r = 3.dp.toPx()
                 val ex = xi(punkte.size - 1).coerceAtMost(size.width - r)
                 val ey = y(punkte.last().second)
-                huelle.rechteck(ex - r, ey - r, ex + r, ey + r)
-                if (gewaehlt == null) huelle.rechteck((size.width - e.size.width).coerceAtLeast(0f), 0f, size.width, e.size.height.toFloat())
+                huelle.drawBox(ex - r, ey - r, ex + r, ey + r)
+                if (gewaehlt == null) huelle.drawBox((size.width - e.size.width).coerceAtLeast(0f), 0f, size.width, e.size.height.toFloat())
             } else {
                 val breite = (spalte * 0.6f).coerceAtMost(24.dp.toPx())
                 punkte.forEachIndexed { i, (_, v) ->
                     val mitte = spalte * i + spalte / 2
-                    huelle.rechteck(mitte - breite / 2, minOf(y(v), y(lo) - 2.dp.toPx()), mitte + breite / 2, y(lo))
+                    huelle.drawBox(mitte - breite / 2, minOf(y(v), y(lo) - 2.dp.toPx()), mitte + breite / 2, y(lo))
                 }
             }
             val davor = (0 until punkte.size).filter { xi(it) <= m.size.width + 6.dp.toPx() }.map { punkte[it].second }
             val kurveDarueber = davor.isNotEmpty() && davor.average() >= schwelle
             val flaecheB = m.size.width.toFloat() + 4.dp.toPx()
-            val st = VerlaufPlatz.stelle(
+            val st = VerlaufPlatz.placeOf(
                 huelle, size.width, flaecheB, m.size.height.toFloat(), ys, 1.dp.toPx(),
                 untenBevorzugt = art != Verlaufsdarstellung.Art.LINIE || kurveDarueber, maxY = size.height + 2.dp.toPx(),
                 rand = 2.dp.toPx(), schritt = 4.dp.toPx(),
@@ -1060,12 +1060,12 @@ internal fun VerlaufFrei(
         }
     }
     // Time range: bars are one per column, their time range is the times of the first and last column
-    val (rl, rr) = zeitRandTexte(t0, t1, false, zeitText, zeitText)
-    ZeitRandZeile(t0, t1, rl, rr, xZeit = ::xZeit)
+    val (rl, rr) = timeEdgeLabels(t0, t1, false, zeitText, zeitText)
+    TimeEdgeRow(t0, t1, rl, rr, xZeit = ::xForTime)
     }
 }
 
-private fun vergleich(b: Barometer): String? = listOfNotNull(
+private fun comparisonOf(b: Barometer): String? = listOfNotNull(
     b.vortag?.let { S.sbVortag + " " + Fmt.num(it, 0) },
     b.woche?.let { S.sbWoche + " " + Fmt.num(it, 0) },
     b.monat?.let { S.sbMonat + " " + Fmt.num(it, 0) },
@@ -1073,7 +1073,7 @@ private fun vergleich(b: Barometer): String? = listOfNotNull(
 ).takeIf { it.isNotEmpty() }?.joinToString("  ")
 
 @Composable
-private fun stufenFarbe(s: Stufe): Color {
+private fun bucketColor(s: Stufe): Color {
     val sig = LocalSignal.current
     return when (s) {
         Stufe.EXTREME_ANGST, Stufe.ANGST -> sig.down
@@ -1123,14 +1123,14 @@ private fun Skala(wert: Double, modifier: Modifier, leer: Boolean = false) {
 }
 
 // History of the sentiment values on the fixed scale from 0 to 100 with the middle at 50: time range, last value and middle
-// labelled as with every history (VerlaufFrei).
+// labelled as with every history (FreeHistoryChart).
 @Composable
-private fun Verlaufslinie(punkte: List<Pair<Long, Double>>) {
-    VerlaufFrei(punkte, 50.0, wertText = { Fmt.num(it, 0) }, skala = 0.0..100.0, schwelleGrund = MaterialTheme.colorScheme.surfaceContainer)
+private fun HistorySparkline(punkte: List<Pair<Long, Double>>) {
+    FreeHistoryChart(punkte, 50.0, wertText = { Fmt.num(it, 0) }, skala = 0.0..100.0, schwelleGrund = MaterialTheme.colorScheme.surfaceContainer)
 }
 
 @Composable
-private fun WsbListe(titel: String, werte: List<Stimmungsbarometer.WsbWert>, aenderungen: Map<String, Double>, onOpen: (String) -> Unit) {
+private fun WsbList(titel: String, werte: List<Stimmungsbarometer.WsbWert>, aenderungen: Map<String, Double>, onOpen: (String) -> Unit) {
     Text(titel, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 6.dp))
     // The first five, the rest on tap
     var alle by remember(werte) { mutableStateOf(false) }
@@ -1139,7 +1139,7 @@ private fun WsbListe(titel: String, werte: List<Stimmungsbarometer.WsbWert>, aen
     @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
     androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth()) {
         for (w in if (alle) werte else werte.take(5)) Row(
-            Modifier.textKlick(0.dp, 14.dp) { onOpen(w.ticker) }.padding(end = 14.dp, top = 4.dp, bottom = 4.dp),
+            Modifier.textClick(0.dp, 14.dp) { onOpen(w.ticker) }.padding(end = 14.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(w.ticker, style = MaterialTheme.typography.bodySmall, color = LocalSignal.current.link, maxLines = 1, softWrap = false)
@@ -1152,7 +1152,7 @@ private fun WsbListe(titel: String, werte: List<Stimmungsbarometer.WsbWert>, aen
         }
     }
     if (werte.size > 5) Text(
-        if (alle) S.less else S.bbAlle(werte.size), style = MaterialTheme.typography.labelMedium, color = LocalSignal.current.link,
-        modifier = Modifier.textKlick(0.dp) { alle = !alle }.padding(vertical = 6.dp),
+        if (alle) S.less else S.bbAll(werte.size), style = MaterialTheme.typography.labelMedium, color = LocalSignal.current.link,
+        modifier = Modifier.textClick(0.dp) { alle = !alle }.padding(vertical = 6.dp),
     )
 }

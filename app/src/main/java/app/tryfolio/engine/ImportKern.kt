@@ -11,7 +11,7 @@ import kotlinx.serialization.json.jsonPrimitive
 
 // Common core of all imports of own files: read a table (byte order mark, character set, delimiter, quotation marks),
 // map columns via schema files (assets/import/schema-*.json), collect errors per line. Pure calculation without network and without file access.
-// Numbers, date and encoding use the helpers of the price file (KursDatei.zahl, datumTage, dekodieren, felder).
+// Numbers, date and encoding use the helpers of the price file (KursDatei.zahl, epochDaysFromText, dekodieren, felder).
 object ImportKern {
 
     // Maximum number of rows a file may deliver; everything beyond is counted and not read
@@ -30,9 +30,9 @@ object ImportKern {
 
     // ------------------------------------------------------------ Table
 
-    fun tabelle(daten: ByteArray): Tabelle = tabelle(KursDatei.dekodieren(daten))
+    fun tableOf(daten: ByteArray): Tabelle = tableOf(KursDatei.decodeText(daten))
 
-    fun tabelle(text: String): Tabelle {
+    fun tableOf(text: String): Tabelle {
         val roh = text.removePrefix("\uFEFF").split('\n')
         val zeilen = ArrayList<Pair<Int, String>>(roh.size.coerceAtMost(1_000_000))
         var zuViele = false
@@ -42,11 +42,11 @@ object ImportKern {
             if (zeilen.size >= MAX_ZEILEN) { zuViele = true; break }
             zeilen.add((i + 1) to s)
         }
-        val t = trennerWaehlen(zeilen.map { it.second })
-        return Tabelle(zeilen.map { Zeile(it.first, KursDatei.felder(it.second, t).map { f -> f.trim() }) }, t, zuViele)
+        val t = chooseSeparator(zeilen.map { it.second })
+        return Tabelle(zeilen.map { Zeile(it.first, KursDatei.fieldsOf(it.second, t).map { f -> f.trim() }) }, t, zuViele)
     }
 
-    private fun anzahlTrenner(z: String, t: Char): Int {
+    private fun separatorCount(z: String, t: Char): Int {
         var innen = false
         var n = 0
         for (ch in z) if (ch == '"') innen = !innen else if (ch == t && !innen) n++
@@ -54,13 +54,13 @@ object ImportKern {
     }
 
     // Delimiter with the most uniform rows: per candidate the most frequent count and how many rows have it
-    internal fun trennerWaehlen(zeilen: List<String>): Char {
+    internal fun chooseSeparator(zeilen: List<String>): Char {
         val probe = zeilen.take(80)
         var beste = ','
         var besteZahl = -1
         var besteMenge = -1
         for (t in listOf(',', ';', '\t', '|')) {
-            val zaehler = probe.map { anzahlTrenner(it, t) }.filter { it > 0 }.groupingBy { it }.eachCount()
+            val zaehler = probe.map { separatorCount(it, t) }.filter { it > 0 }.groupingBy { it }.eachCount()
             val (menge, anzahl) = zaehler.maxByOrNull { it.value }?.let { it.value to it.key } ?: continue
             if (menge > besteZahl || (menge == besteZahl && anzahl > besteMenge)) { beste = t; besteZahl = menge; besteMenge = anzahl }
         }
@@ -86,11 +86,11 @@ object ImportKern {
     class Voreinstellung(val id: String, val name: String, val erkennung: Set<String>, val zuordnung: Map<String, String>, val vorspann: Set<String> = emptySet())
 
     class Schema(val format: String, val felder: List<Feld>, val voreinstellungen: List<Voreinstellung>) {
-        fun feld(id: String): Feld? = felder.firstOrNull { it.id == id }
+        fun fieldOf(id: String): Feld? = felder.firstOrNull { it.id == id }
     }
 
     // Reads the schema file of a format: {"format":..., "felder":[{"id","aliasse":[...],"pflicht":bool}], "voreinstellungen":[{"id","name","erkennung":[...],"zuordnung":{...}}]}
-    fun schemaLesen(text: String): Schema? = runCatching {
+    fun parseSchema(text: String): Schema? = runCatching {
         val w = Json.parseToJsonElement(text).jsonObject
         val felder = w["felder"]!!.jsonArray.map { e ->
             val o = e.jsonObject
@@ -115,8 +115,8 @@ object ImportKern {
     // Reader of the schema files: in the app the shipped assets, replaceable in tests
     @Volatile var schemaLeser: (String) -> String = { app.tryfolio.plattform.Plattform.asset(it).decodeToString() }
 
-    fun schema(format: String): Schema =
-        schemaLesen(schemaLeser("import/schema-$format.json")) ?: error("Schema $format unlesbar")
+    fun importSchema(format: String): Schema =
+        parseSchema(schemaLeser("import/schema-$format.json")) ?: error("Schema $format unlesbar")
 
     // ------------------------------------------------------------ Mapping
 
@@ -125,14 +125,14 @@ object ImportKern {
         fun mit(feld: String, spalte: Int?): Zuordnung =
             Zuordnung(if (spalte == null || spalte < 0) spalten - feld else spalten + (feld to spalte), kopf, voreinstellung, kopfNamen)
 
-        fun hat(feld: String) = feld in spalten
-        fun wert(z: Zeile, feld: String): String = spalten[feld]?.let { z.felder.getOrNull(it) }.orEmpty().trim()
+        fun hasEntry(feld: String) = feld in spalten
+        fun valueFor(z: Zeile, feld: String): String = spalten[feld]?.let { z.felder.getOrNull(it) }.orEmpty().trim()
     }
 
     // Search the header line (the first 60 lines) and map columns. The line with the most detected fields wins, all
     // mandatory fields must occur. A preset applies if all its detection names are in the header line; it fixes
     // the mapping, fields without an entry there follow the aliases. null: no matching header line.
-    fun zuordnen(t: Tabelle, s: Schema, nur: String? = null): Zuordnung? {
+    fun assignSymbols(t: Tabelle, s: Schema, nur: String? = null): Zuordnung? {
         var beste: Zuordnung? = null
         var besteZahl = 0
         for ((i, z) in t.zeilen.take(60).withIndex()) {
@@ -152,43 +152,43 @@ object ImportKern {
     }
 
     // Data lines below the header line
-    fun datenzeilen(t: Tabelle, z: Zuordnung): List<Zeile> = t.zeilen.drop(z.kopf + 1)
+    fun dataRows(t: Tabelle, z: Zuordnung): List<Zeile> = t.zeilen.drop(z.kopf + 1)
 
     // Preamble above the header line as text per line (fund name, reference date etc.)
-    fun vorspann(t: Tabelle, z: Zuordnung): List<List<String>> = t.zeilen.take(z.kopf).map { it.felder }
+    fun preambleRows(t: Tabelle, z: Zuordnung): List<List<String>> = t.zeilen.take(z.kopf).map { it.felder }
 
     // Decimal comma if the delimiter is not a comma and numbers contain a comma; otherwise the logic of KursDatei.zahl
-    fun dezimalKomma(t: Tabelle, z: Zuordnung, felder: List<String>): Boolean =
-        t.trenner != ',' && datenzeilen(t, z).take(60).any { r -> felder.any { f -> z.spalten[f]?.let { r.felder.getOrNull(it) }?.contains(',') == true } }
+    fun usesDecimalComma(t: Tabelle, z: Zuordnung, felder: List<String>): Boolean =
+        t.trenner != ',' && dataRows(t, z).take(60).any { r -> felder.any { f -> z.spalten[f]?.let { r.felder.getOrNull(it) }?.contains(',') == true } }
 
-    fun zahl(roh: String, dezimalKomma: Boolean): Double? = KursDatei.zahl(roh, dezimalKomma)
+    fun numberFrom(roh: String, dezimalKomma: Boolean): Double? = KursDatei.numberFrom(roh, dezimalKomma)
 
-    // Date in the usual spellings (see KursDatei.datumTage) as days since 1970
-    fun tag(roh: String, tagZuerst: Boolean = true): Long? {
+    // Date in the usual spellings (see KursDatei.epochDaysFromText) as days since 1970
+    fun dayOf(roh: String, tagZuerst: Boolean = true): Long? {
         val r = roh.trim()
         val iso = ZEITSTEMPEL.find(r)?.groupValues?.get(1)
-        return KursDatei.datumTage(iso ?: r, tagZuerst)
+        return KursDatei.epochDaysFromText(iso ?: r, tagZuerst)
     }
 
     // Date before a time of day: 2026-11-20T09:30, 2026-11-20 09:30, 20.11.2026 09:30
     private val ZEITSTEMPEL = Regex("""^(\d{4}-\d{2}-\d{2}|\d{1,2}[./]\d{1,2}[./]\d{2,4})[T ]\d{1,2}:\d{2}""")
 
-    fun tagText(tage: Long): String = KursDatei.datumAusTagen(tage).let { "%04d-%02d-%02d".format(it.first, it.second, it.third) }
+    fun dayText(tage: Long): String = KursDatei.dateFromDays(tage).let { "%04d-%02d-%02d".format(it.first, it.second, it.third) }
 
     // Symbol from the file name: the first word of capital letters and digits (IVV_holdings.csv, AAPL-1min.csv), otherwise, if
     // ersatz is set, the first word in upper case (ishares_world.csv becomes ISHARES), otherwise empty
-    fun kuerzelAusName(datei: String, ersatz: Boolean = true, max: Int = 12): String {
+    fun tickerFromFileName(datei: String, ersatz: Boolean = true, max: Int = 12): String {
         val n = datei.substringAfterLast('/').substringAfterLast('\\').substringBeforeLast('.')
         val worte = n.split('_', '-', ' ', '.').filter { it.isNotEmpty() }
         worte.firstOrNull { w -> w.length in 1..max && w.all { it in 'A'..'Z' || it in '0'..'9' } && w.any { it in 'A'..'Z' } }?.let { return it }
-        return if (ersatz) kennung(worte.firstOrNull().orEmpty(), max) else ""
+        return if (ersatz) identifierOf(worte.firstOrNull().orEmpty(), max) else ""
     }
 
     // Characters that may remain in an identifier (symbol, ISIN)
-    fun kennung(s: String, max: Int = 32): String = s.trim().uppercase().filter { it in 'A'..'Z' || it in '0'..'9' || it == '.' || it == '^' || it == '=' || it == '-' || it == '_' }.take(max)
+    fun identifierOf(s: String, max: Int = 32): String = s.trim().uppercase().filter { it in 'A'..'Z' || it in '0'..'9' || it == '.' || it == '^' || it == '=' || it == '-' || it == '_' }.take(max)
 
     // Valid ISIN: two letters, nine characters, check digit (Luhn over the digit sequence)
-    fun isinGueltig(s: String): Boolean {
+    fun isValidIsin(s: String): Boolean {
         if (s.length != 12 || !s[0].isLetter() || !s[1].isLetter() || !s[11].isDigit()) return false
         if (!s.take(11).all { it.isUpperCase() && it in 'A'..'Z' || it.isDigit() }) return false
         val ziffern = StringBuilder()

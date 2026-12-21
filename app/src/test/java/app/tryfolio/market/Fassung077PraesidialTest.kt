@@ -17,15 +17,15 @@ class Fassung077PraesidialTest {
 {"title":"Continuation of the National Emergency With Respect to Iran","document_number":"2026-22685","publication_date":"2026-11-05","signing_date":"2026-11-03","subtype":"Notice","html_url":"https://www.federalregister.gov/documents/2026/11/05/2026-22685/continuation-of-the-national-emergency-with-respect-to-iran","abstract":null}
 ]}"""
 
-    private val dokumente = Praesidialdokumente.lesen(antwort)
+    private val dokumente = Praesidialdokumente.readFrom(antwort)
     private fun mit(teil: String) = dokumente.first { it.titel.contains(teil) }
 
-    @Test fun lesenNimmtNurErlasseProklamationenUndMemoranden() {
+    @Test fun parsingTakesOnlyOrdersProclamationsAndMemos() {
         assertEquals(5, dokumente.size)
         assertTrue(dokumente.none { it.titel.startsWith("Continuation") })
     }
 
-    @Test fun neuesteZuerstMitUnterzeichnungstag() {
+    @Test fun newestFirstWithSigningDate() {
         assertEquals(listOf("2026-11-03", "2026-10-28", "2026-09-18", "2026-06-01", "2026-01-14"), dokumente.map { it.tag })
         assertEquals(Praesidialdokumente.Art.PROKLAMATION, dokumente.first().art)
         assertEquals(Praesidialdokumente.Art.MEMORANDUM, dokumente[1].art)
@@ -34,74 +34,74 @@ class Fassung077PraesidialTest {
         assertTrue(dokumente.all { it.adresse.startsWith("https://www.federalregister.gov/documents/") })
     }
 
-    @Test fun fremdeAdressenUndLeereTitelFallenWeg() {
+    @Test fun foreignUrlsAndEmptyTitlesAreDropped() {
         val text = """{"results":[{"title":"X","document_number":"1","publication_date":"2026-01-01","signing_date":null,"subtype":"Proclamation","html_url":"https://example.org/a","abstract":null},
 {"title":" ","document_number":"2","publication_date":"2026-01-01","signing_date":null,"subtype":"Proclamation","html_url":"https://www.federalregister.gov/documents/b","abstract":null}]}"""
-        assertTrue(Praesidialdokumente.lesen(text).isEmpty())
-        assertTrue(Praesidialdokumente.lesen("").isEmpty())
+        assertTrue(Praesidialdokumente.readFrom(text).isEmpty())
+        assertTrue(Praesidialdokumente.readFrom("").isEmpty())
     }
 
-    @Test fun ohneSigniertenTagGiltDieVeroeffentlichung() {
+    @Test fun publicationDateAppliesWithoutSigningDate() {
         val text = """{"results":[{"title":"Test","document_number":"1","publication_date":"2026-01-05","signing_date":null,"subtype":"Executive Order","html_url":"https://www.federalregister.gov/documents/a","abstract":null}]}"""
-        assertEquals("2026-01-05", Praesidialdokumente.lesen(text).single().tag)
+        assertEquals("2026-01-05", Praesidialdokumente.readFrom(text).single().tag)
     }
 
-    @Test fun adresseMitFilternUndTag() {
-        val a = Praesidialdokumente.adresse("2025-11-12")
+    @Test fun urlWithFiltersAndDay() {
+        val a = Praesidialdokumente.addressFrom("2025-11-12")
         assertTrue(a.startsWith("https://www.federalregister.gov/api/v1/documents.json?"))
         assertTrue(a.contains("conditions[type][]=PRESDOCU"))
         assertTrue(a.contains("conditions[presidential_document_type][]=executive_order"))
         assertTrue(a.contains("conditions[publication_date][gte]=2025-11-12"))
     }
 
-    @Test fun zollAufStahlAluminiumKupferNenntDreiErzeugnisse() {
-        val t = Praesidialdokumente.themen(mit("Aluminum, Steel")).map { it.id }.toSet()
+    @Test fun tariffOnSteelAluminumCopperNamesThreeProducts() {
+        val t = Praesidialdokumente.topicsOf(mit("Aluminum, Steel")).map { it.id }.toSet()
         assertEquals(setOf("STAHL", "ALUMINIUM", "KUPFER"), t)
     }
 
-    @Test fun stahlwertBekommtDenBezugAndereBranchenNicht() {
+    @Test fun steelStockGetsReferenceOtherIndustriesDoNot() {
         val d = mit("Aluminum, Steel")
-        val stahl = Praesidialdokumente.bezug(d, "Nucor", "Steel", "BERGBAU")
+        val stahl = Praesidialdokumente.relationOf(d, "Nucor", "Steel", "BERGBAU")
         assertNotNull(stahl)
         assertEquals(listOf("STAHL"), stahl!!.themen.map { it.id })
-        assertNull(Praesidialdokumente.bezug(d, "Newmont", "Gold", "BERGBAU"))
-        assertNull(Praesidialdokumente.bezug(d, "Apple", "Consumer Electronics", "COMPUTER"))
+        assertNull(Praesidialdokumente.relationOf(d, "Newmont", "Gold", "BERGBAU"))
+        assertNull(Praesidialdokumente.relationOf(d, "Apple", "Consumer Electronics", "COMPUTER"))
     }
 
     // The app's category mining is too coarse (gold, copper, steel): without a Yahoo sector no relation to steel.
-    @Test fun grobeKategorieOhneBrancheGibtKeinenStahlBezug() {
-        assertNull(Praesidialdokumente.bezug(mit("Aluminum, Steel"), "Nucor", "", "BERGBAU"))
+    @Test fun broadCategoryWithoutIndustryGivesNoSteelReference() {
+        assertNull(Praesidialdokumente.relationOf(mit("Aluminum, Steel"), "Nucor", "", "BERGBAU"))
     }
 
-    @Test fun halbleiterNachKatalogkategorieWennBrancheFehlt() {
+    @Test fun semiconductorsByCatalogCategoryWhenIndustryMissing() {
         val d = mit("Semiconductors")
-        assertEquals(listOf("HALBLEITER"), Praesidialdokumente.bezug(d, "Micron Technology", "", "HALBLEITER")!!.themen.map { it.id })
-        assertNotNull(Praesidialdokumente.bezug(d, "Micron Technology", "Semiconductors", ""))
-        assertNull(Praesidialdokumente.bezug(d, "Micron Technology", "", "SOFTWARE"))
+        assertEquals(listOf("HALBLEITER"), Praesidialdokumente.relationOf(d, "Micron Technology", "", "HALBLEITER")!!.themen.map { it.id })
+        assertNotNull(Praesidialdokumente.relationOf(d, "Micron Technology", "Semiconductors", ""))
+        assertNull(Praesidialdokumente.relationOf(d, "Micron Technology", "", "SOFTWARE"))
     }
 
     // Single-word names match ordinary words: „Visa“ in a title about entry has nothing to do with the payment service.
-    @Test fun einzelwortNameTrifftKeineGewoehnlichenWoerter() {
+    @Test fun singleWordNameMatchesNoCommonWords() {
         val d = mit("H-1B")
-        assertNull(Praesidialdokumente.bezug(d, "Visa", "Credit Services", "BANKEN"))
-        assertTrue(Praesidialdokumente.firmen(d, listOf("Visa", "Next")).isEmpty())
+        assertNull(Praesidialdokumente.relationOf(d, "Visa", "Credit Services", "BANKEN"))
+        assertTrue(Praesidialdokumente.companiesOf(d, listOf("Visa", "Next")).isEmpty())
     }
 
-    @Test fun firmaMitMehrerenNamensteilenImTitel() {
+    @Test fun companyWithSeveralNamePartsInTitle() {
         val d = Praesidialdokumente.Dokument("1", "2026-05-01", Praesidialdokumente.Art.MEMORANDUM, "Letter Concerning Micron Technology Investments", "https://www.federalregister.gov/documents/x")
-        assertEquals(listOf("Micron Technology"), Praesidialdokumente.firmen(d, listOf("Micron Technology", "Intel", "Texas Instruments")))
-        assertTrue(Praesidialdokumente.bezug(d, "Micron Technology", "Semiconductors", "HALBLEITER")!!.firma)
+        assertEquals(listOf("Micron Technology"), Praesidialdokumente.companiesOf(d, listOf("Micron Technology", "Intel", "Texas Instruments")))
+        assertTrue(Praesidialdokumente.relationOf(d, "Micron Technology", "Semiconductors", "HALBLEITER")!!.firma)
     }
 
-    @Test fun ohneBezugBleibtDasDokumentNurInDerListe() {
+    @Test fun documentOnlyInListWithoutReference() {
         val d = mit("Anti-Communism")
-        assertTrue(Praesidialdokumente.themen(d).isEmpty())
-        assertTrue(Praesidialdokumente.fuerWert(dokumente, "2025-11-12", "Nucor", "Steel", "BERGBAU").none { it.first === d })
+        assertTrue(Praesidialdokumente.topicsOf(d).isEmpty())
+        assertTrue(Praesidialdokumente.referencesFor(dokumente, "2025-11-12", "Nucor", "Steel", "BERGBAU").none { it.first === d })
     }
 
-    @Test fun fuerWertNurLetzteZwoelfMonate() {
-        val alle = Praesidialdokumente.fuerWert(dokumente, "2025-11-12", "Nucor", "Steel", "BERGBAU")
+    @Test fun onlyLastTwelveMonthsForStock() {
+        val alle = Praesidialdokumente.referencesFor(dokumente, "2025-11-12", "Nucor", "Steel", "BERGBAU")
         assertEquals(1, alle.size)
-        assertTrue(Praesidialdokumente.fuerWert(dokumente, "2026-07-01", "Nucor", "Steel", "BERGBAU").isEmpty())
+        assertTrue(Praesidialdokumente.referencesFor(dokumente, "2026-07-01", "Nucor", "Steel", "BERGBAU").isEmpty())
     }
 }

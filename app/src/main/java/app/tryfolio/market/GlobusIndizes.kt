@@ -77,7 +77,7 @@ object GlobusIndizes {
     )
 
     // Benchmark indices without a Yahoo price, fetched directly from the exchange (BoersenDirekt); the symbol is the identifier of the source.
-    val DIREKT: Map<String, Index> = BoersenDirekt.laender().mapValues { (_, q) -> Index(q.id, q.index) }
+    val DIREKT: Map<String, Index> = BoersenDirekt.countriesOf().mapValues { (_, q) -> Index(q.id, q.index) }
 
     val SYMBOLE: List<String> = NACH_LAND.values.map { it.symbol }
 }

@@ -27,8 +27,8 @@ import app.tryfolio.i18n.Widerspruch081Texte
 // the statement with direction). Sold calls and puts are shown separately and in a neutral color, side unclear likewise. There is
 // no net value across all four items.
 @Composable
-internal fun PraemieSeiteBlock(kontrakte: List<Optionsanalyse.Kontrakt>) {
-    val e = remember(kontrakte) { PraemieNachSeite.berechnen(kontrakte) }
+internal fun PremiumSideBlock(kontrakte: List<Optionsanalyse.Kontrakt>) {
+    val e = remember(kontrakte) { PraemieNachSeite.calculate(kontrakte) }
     if (e.gesamt <= 0) return
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     val signal = LocalSignal.current
@@ -51,11 +51,11 @@ internal fun PraemieSeiteBlock(kontrakte: List<Optionsanalyse.Kontrakt>) {
                 // Both columns equally wide, the label wraps (before, the right one covered the left one)
                 Column(Modifier.weight(1f).padding(end = 8.dp)) {
                     Text(T.t("calls.gekauft"), style = MaterialTheme.typography.labelMedium, color = signal.up, maxLines = 1, softWrap = false)
-                    Text(Fmt.dollarKompakt(e.callsGekauft), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+                    Text(Fmt.compactDollar(e.callsGekauft), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
                 }
                 Column(Modifier.weight(1f).padding(start = 8.dp), horizontalAlignment = Alignment.End) {
                     Text(T.t("puts.gekauft"), style = MaterialTheme.typography.labelMedium, color = signal.down, textAlign = androidx.compose.ui.text.style.TextAlign.End, maxLines = 1, softWrap = false)
-                    Text(Fmt.dollarKompakt(e.putsGekauft), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+                    Text(Fmt.compactDollar(e.putsGekauft), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
                 }
             }
             Row(Modifier.padding(top = 6.dp).fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp))) {
@@ -66,12 +66,12 @@ internal fun PraemieSeiteBlock(kontrakte: List<Optionsanalyse.Kontrakt>) {
     }
     // Sold side and unclear side: without direction, without a direction color
     val verkauft = e.callsVerkauft > 0 || e.putsVerkauft > 0
-    if (e.callsVerkauft > 0) KeyValueRow(T.t("calls.verkauft"), Fmt.dollarKompakt(e.callsVerkauft))
-    if (e.putsVerkauft > 0) KeyValueRow(T.t("puts.verkauft"), Fmt.dollarKompakt(e.putsVerkauft))
+    if (e.callsVerkauft > 0) KeyValueRow(T.t("calls.verkauft"), Fmt.compactDollar(e.callsVerkauft))
+    if (e.putsVerkauft > 0) KeyValueRow(T.t("puts.verkauft"), Fmt.compactDollar(e.putsVerkauft))
     if (verkauft) Text(T.t("verkauf.hinweis"), style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(horizontal = 20.dp))
     if (e.unklar > 0) {
-        KeyValueRow(T.t("unklar"), Fmt.dollarKompakt(e.unklar))
+        KeyValueRow(T.t("unklar"), Fmt.compactDollar(e.unklar))
         e.anteilEinordenbar?.let { Text(T.t("anteil", Fmt.pct(it * 100, 0)), style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(horizontal = 20.dp)) }
     }
-    Text(T.t("schaetzung") + " " + T.t(if (app.tryfolio.engine.Quellenwahl.hauptquelleAus()) "quelleNasdaq" else "quelle"), style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
+    Text(T.t("schaetzung") + " " + T.t(if (app.tryfolio.engine.Quellenwahl.isMainSourceOff()) "quelleNasdaq" else "quelle"), style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
 }

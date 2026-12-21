@@ -59,13 +59,13 @@ private class RedditStand(
 
 private const val TAG_MS = 86_400_000L
 
-private fun redditStand(a: Trendverlauf.Archiv, quelle: String, liste: List<MarketApi.Erwaehnung>, symbol: String, name: String): RedditStand? {
+private fun redditState(a: Trendverlauf.Archiv, quelle: String, liste: List<MarketApi.Erwaehnung>, symbol: String, name: String): RedditStand? {
     val namen = a.namen + liste.associate { Trendverlauf.normal(it.ticker) to it.name }
     // The app counts the German subreddits itself, under the app's ticker
-    val k = if (quelle == RedditAuswertung.QUELLE) Trendverlauf.normal(symbol) else Trendverlauf.kuerzelFuer(symbol, name, namen) ?: return null
+    val k = if (quelle == RedditAuswertung.QUELLE) Trendverlauf.normal(symbol) else Trendverlauf.tickerForName(symbol, name, namen) ?: return null
     val live = liste.firstOrNull { Trendverlauf.normal(it.ticker) == k }
-    val heute = Trendverlauf.tag(System.currentTimeMillis())
-    val jahr = Trendverlauf.reihe(a, quelle, k, REDDIT_ZEITEN.last(), heute)
+    val heute = Trendverlauf.dayOf(System.currentTimeMillis())
+    val jahr = Trendverlauf.seriesOf(a, quelle, k, REDDIT_ZEITEN.last(), heute)
     if (live == null && jahr.all { it <= 0 }) return null
     val seit = Trendverlauf.seit(a, quelle) ?: heute
     return RedditStand(
@@ -75,7 +75,7 @@ private fun redditStand(a: Trendverlauf.Archiv, quelle: String, liste: List<Mark
         vorwoche = jahr.takeLast(14).take(7).sum(),
         monat = jahr.takeLast(30).sum(),
         jahr = jahr.sum(),
-        spitze = Trendverlauf.spitze(a, quelle, k, REDDIT_ZEITEN.last(), heute),
+        spitze = Trendverlauf.topOf(a, quelle, k, REDDIT_ZEITEN.last(), heute),
         balken = jahr.takeLast(30),
         bekanntAb = (seit - (heute - 29)).toInt().coerceAtLeast(0),
     )
@@ -95,23 +95,23 @@ private class TrendZeileDaten(
 // Trends on the page of a security, before the tools: how often it is discussed on Reddit (per source,
 // only if it occurs there), whether it is currently in demand at Yahoo Finance and how often its Wikipedia article is
 // read. Hacker News only for tech securities. Without data nothing appears. Collapsed the key statement is shown; the card
-// loads and computes, the rows come as entries of the page (wertTrendsAbschnitt).
+// loads and computes, the rows come as entries of the page (assetTrendsSection).
 @Composable
-internal fun WertTrends(state: AppState, symbol: String, name: String, type: AssetType, sektor: String?, merker: SeitenMerker? = null) {
+internal fun AssetTrends(state: AppState, symbol: String, name: String, type: AssetType, sektor: String?, merker: SeitenMerker? = null) {
     if (type != AssetType.STOCK && type != AssetType.ETF && type != AssetType.CRYPTO) return
-    var reddit by gemerkt<List<RedditStand>>(merker, "trends/$symbol/reddit") { emptyList() }
-    var wiki by gemerkt<AppState.WikiInteresse?>(merker, "trends/$symbol/wiki") { null }
-    var yahoo by gemerkt<Boolean>(merker, "trends/$symbol/yahoo") { false }
-    var seit by gemerkt<Long?>(merker, "trends/$symbol/seit") { null }
+    var reddit by remembered<List<RedditStand>>(merker, "trends/$symbol/reddit") { emptyList() }
+    var wiki by remembered<AppState.WikiInteresse?>(merker, "trends/$symbol/wiki") { null }
+    var yahoo by remembered<Boolean>(merker, "trends/$symbol/yahoo") { false }
+    var seit by remembered<Long?>(merker, "trends/$symbol/seit") { null }
     // Reddit posts on the security: with own access via Reddit, otherwise via Arctic Shift; gekappt: the search has reached its upper limit
-    var beitraege by gemerkt<List<RedditAuswertung.Beitrag>?>(merker, "trends/$symbol/beitraege") { null }
-    var gekappt by gemerkt<Boolean>(merker, "trends/$symbol/gekappt") { false }
+    var beitraege by remembered<List<RedditAuswertung.Beitrag>?>(merker, "trends/$symbol/beitraege") { null }
+    var gekappt by remembered<Boolean>(merker, "trends/$symbol/gekappt") { false }
     // Hacker News (only for tech securities) and Mastodon as open signals, only for stocks
-    var netz by gemerkt<app.tryfolio.market.Ersatzabrufe.Netz?>(merker, "trends/$symbol/netz") { null }
+    var netz by remembered<app.tryfolio.market.Ersatzabrufe.Netz?>(merker, "trends/$symbol/netz") { null }
     // Bluesky with own app password (since 5.92), only for stocks
-    var bsky by gemerkt<app.tryfolio.engine.WeitereQuellen.BlueskyWoche?>(merker, "trends/$symbol/bsky") { null }
+    var bsky by remembered<app.tryfolio.engine.WeitereQuellen.BlueskyWoche?>(merker, "trends/$symbol/bsky") { null }
     // Loaded only after all fetches: the card changes its height once instead of with every partial result (5.93)
-    var geladen by gemerkt<Boolean>(merker, "trends/$symbol/geladen") { false }
+    var geladen by remembered<Boolean>(merker, "trends/$symbol/geladen") { false }
     LaunchedEffect(symbol) {
         // Already loaded (page memo): do not fetch again when scrolling back
         if (geladen) return@LaunchedEffect
@@ -119,20 +119,20 @@ internal fun WertTrends(state: AppState, symbol: String, name: String, type: Ass
             try {
                 kotlinx.coroutines.withTimeoutOrNull(10_000L) {
                     coroutineScope {
-                        launch { wiki = runCatching { state.wikiInteresseFuer(symbol) }.getOrNull() }
+                        launch { wiki = runCatching { state.wikiInterestFor(symbol) }.getOrNull() }
                         launch { yahoo = runCatching { state.yahooTrends().any { it.symbol == symbol } && symbol !in state.trendAusCoinGecko }.getOrDefault(false) }
                         launch {
-                            beitraege = runCatching { state.redditBeitraege(symbol, name) }.getOrNull()
-                            gekappt = runCatching { state.redditBeitraegeGekappt(symbol) }.getOrDefault(false)
+                            beitraege = runCatching { state.redditPosts(symbol, name) }.getOrNull()
+                            gekappt = runCatching { state.areRedditPostsCapped(symbol) }.getOrDefault(false)
                         }
-                        if (type == AssetType.STOCK) launch { netz = runCatching { state.netzErwaehnungen(name) }.getOrNull() }
-                        if (type == AssetType.STOCK) launch { bsky = runCatching { state.bluesky(name) }.getOrNull() }
+                        if (type == AssetType.STOCK) launch { netz = runCatching { state.webMentions(name) }.getOrNull() }
+                        if (type == AssetType.STOCK) launch { bsky = runCatching { state.blueskyWeek(name) }.getOrNull() }
                         val quellen = (if (type == AssetType.CRYPTO) listOf("all-crypto") else listOf("all-stocks", "wallstreetbets")) +
-                            listOfNotNull(RedditAuswertung.QUELLE.takeIf { state.redditAktiv() })
+                            listOfNotNull(RedditAuswertung.QUELLE.takeIf { state.isRedditActive() })
                         val listen = quellen.map { q -> async { q to runCatching { state.redditTrends(q) }.getOrDefault(emptyList()) } }.awaitAll()
                         // Read only after the fetches: they write today into the history
-                        val archiv = state.trendArchiv()
-                        reddit = listen.mapNotNull { (q, l) -> redditStand(archiv, q, l, symbol, name) }
+                        val archiv = state.trendArchive()
+                        reddit = listen.mapNotNull { (q, l) -> redditState(archiv, q, l, symbol, name) }
                         seit = quellen.mapNotNull { Trendverlauf.seit(archiv, it) }.minOrNull()
                     }
                 }
@@ -140,30 +140,30 @@ internal fun WertTrends(state: AppState, symbol: String, name: String, type: Ass
                 geladen = true
             }
         }
-        if (merker?.bereich != null) merker.starte("trends/$symbol/abruf", arbeit) else arbeit()
+        if (merker?.bereich != null) merker.startOnce("trends/$symbol/abruf", arbeit) else arbeit()
     }
     val uri = appLinks()
     val modell = remember(geladen, reddit, wiki, yahoo, seit, beitraege, gekappt, netz, bsky, symbol, sektor, type) {
         // No placeholder before loading (5.95): the card appears once, when everything is there.
-        if (!geladen) null else trendsModell(merker, symbol, type, sektor, reddit, wiki, yahoo, seit, beitraege, gekappt, netz, bsky, uri)
+        if (!geladen) null else trendsListModel(merker, symbol, type, sektor, reddit, wiki, yahoo, seit, beitraege, gekappt, netz, bsky, uri)
     }
-    ModellAusgabe(merker, "trends", modell)
+    ModelOutput(merker, "trends", modell)
 }
 
-internal fun LazyListScope.wertTrendsAbschnitt(merker: SeitenMerker) {
-    listenAbschnitt(merker, "trends")
+internal fun LazyListScope.assetTrendsSection(merker: SeitenMerker) {
+    listSection(merker, "trends")
 }
 
-private fun trendsModell(
+private fun trendsListModel(
     merker: SeitenMerker?, symbol: String, type: AssetType, sektor: String?,
     reddit: List<RedditStand>, w: AppState.WikiInteresse?, yahoo: Boolean, seit: Long?,
     bl: List<RedditAuswertung.Beitrag>?, bgekappt: Boolean, netz: app.tryfolio.market.Ersatzabrufe.Netz?,
     bs: app.tryfolio.engine.WeitereQuellen.BlueskyWoche?, uri: androidx.compose.ui.platform.UriHandler,
 ): ListenModell? {
-    val hn = netz?.hn?.takeIf { TrendsErklaerung.hackerNewsZeigen(sektor, it.woche, it.schnittVorher) }
+    val hn = netz?.hn?.takeIf { TrendsErklaerung.shouldShowHackerNews(sektor, it.woche, it.schnittVorher) }
     val masto = netz?.mastodon?.takeIf { l -> l.sumOf { it.beitraege } > 0 }
     if (reddit.isEmpty() && w == null && !yahoo && bl.isNullOrEmpty() && hn == null && masto == null && bs == null) return null
-    val heute = Trendverlauf.tag(System.currentTimeMillis())
+    val heute = Trendverlauf.dayOf(System.currentTimeMillis())
     val zeilen = ArrayList<TrendZeileDaten>()
     val quellen = ArrayList<ListenKern.TrendQuelle>()
     for (r in reddit) {
@@ -176,11 +176,11 @@ private fun trendsModell(
         val detail = listOfNotNull(
             r.live?.let { e ->
                 val delta = e.erwaehnungenVorher?.takeIf { it > 0 }?.let { (e.erwaehnungen.toDouble() / it - 1) * 100 }
-                S.trHeuteKurz(e.rang, delta?.let { (if (it >= 0) "+" else "−") + Fmt.pct(abs(it), 0) })
+                S.trTodayShort(e.rang, delta?.let { (if (it >= 0) "+" else "−") + Fmt.pct(abs(it), 0) })
             } ?: S.trWertHeuteNicht,
             // If the recording only reaches back a few days, week and year would be the same number: then it is shown once
             if (seitTag != null && r.jahr == r.woche) app.tryfolio.i18n.Runde9aTexte.t("tr.nurWoche", Fmt.num(r.woche.toDouble(), 0), seitTag)
-            else S.trSummenKurz(
+            else S.trTotalsShort(
                 Fmt.num(r.woche.toDouble(), 0),
                 Fmt.num(r.monat.toDouble(), 0).takeIf { seit == null || heute - seit >= 30 },
                 Fmt.num(r.jahr.toDouble(), 0),
@@ -188,12 +188,12 @@ private fun trendsModell(
                 r.spitze?.let { (t, n) -> Fmt.num(n.toDouble(), 0) to Fmt.dayMonthNum(t * TAG_MS) },
             ),
         )
-        val prozent = ListenKern.prozent(r.woche.toDouble(), r.vorwoche.toDouble())
+        val prozent = ListenKern.percentOf(r.woche.toDouble(), r.vorwoche.toDouble())
         zeilen.add(
-            TrendZeileDaten("reddit-${r.quelle}", "Reddit  $label", S.trKennErw(r.woche), prozent, r.balken) {
+            TrendZeileDaten("reddit-${r.quelle}", "Reddit  $label", S.trMetricExpected(r.woche), prozent, r.balken) {
                 Column {
-                    detail.forEach { PunktText(it) }
-                    if (rangAenderung != null && rangAenderung != 0) ChangeValue(rangAenderung.toDouble(), S.trRangAenderung(abs(rangAenderung), rangAenderung > 0), style = MaterialTheme.typography.bodySmall)
+                    detail.forEach { DotSeparatedText(it) }
+                    if (rangAenderung != null && rangAenderung != 0) ChangeValue(rangAenderung.toDouble(), S.trRankChange(abs(rangAenderung), rangAenderung > 0), style = MaterialTheme.typography.bodySmall)
                 }
             },
         )
@@ -201,58 +201,58 @@ private fun trendsModell(
         quellen.add(ListenKern.TrendQuelle(0, prozent, 1_000_000.0 + r.woche, "Reddit"))
     }
     if (!bl.isNullOrEmpty()) {
-        val st = RedditAuswertung.stimmung(bl)
+        val st = RedditAuswertung.moodOf(bl)
         // History of the last 30 days and change versus the previous week from the posts; with a truncated search older ones are missing, then no change
-        val reihe = RedditAuswertung.tageReihe(bl, System.currentTimeMillis())
-        val aenderung = if (bgekappt) null else RedditAuswertung.wochenVeraenderung(reihe)
+        val reihe = RedditAuswertung.dailyMentionSeries(bl, System.currentTimeMillis())
+        val aenderung = if (bgekappt) null else RedditAuswertung.weeklyChange(reihe)
         zeilen.add(
-            TrendZeileDaten("beitraege", S.trRedditBeitraege, if (bgekappt) S.trRedditAnzahlMind(bl.size) else S.trRedditAnzahl(bl.size), aenderung, reihe) {
-                RedditBeitraegeDetail(bl, S.trRedditStimmung(st.steigend, st.fallend, st.offen), uri)
+            TrendZeileDaten("beitraege", S.trRedditBeitraege, if (bgekappt) S.trRedditCountAtLeast(bl.size) else S.trRedditCount(bl.size), aenderung, reihe) {
+                RedditPostsDetail(bl, S.trRedditSentiment(st.steigend, st.fallend, st.offen), uri)
             },
         )
     }
-    if (yahoo) zeilen.add(TrendZeileDaten("yahoo", "Yahoo Finance", S.trYahooKurz, null) { PunktText(S.trWertYahooText) })
+    if (yahoo) zeilen.add(TrendZeileDaten("yahoo", "Yahoo Finance", S.trYahooKurz, null) { DotSeparatedText(S.trWertYahooText) })
     if (w != null) {
-        val beschriftung = balkenBeschriftung(w.aufrufe.size, heute - 1)
+        val beschriftung = barLabels(w.aufrufe.size, heute - 1)
         zeilen.add(
-            TrendZeileDaten("wiki", S.trWiki, S.trWikiProTag(Fmt.num(w.wert.proTag, 0)), w.wert.veraenderung, w.aufrufe) {
-                Erwaehnungsbalken(w.aufrufe, beschriftung = beschriftung)
+            TrendZeileDaten("wiki", S.trWiki, S.trWikiPerDay(Fmt.num(w.wert.proTag, 0)), w.wert.veraenderung, w.aufrufe) {
+                MentionBars(w.aufrufe, beschriftung = beschriftung)
             },
         )
         quellen.add(ListenKern.TrendQuelle(1, w.wert.veraenderung, 0.5, S.trWiki))
     }
     if (hn != null) {
-        zeilen.add(TrendZeileDaten("hn", S.ersHnTitel, S.trKennBeitraege(hn.woche), hn.veraenderung) {
-            PunktText(S.ersHnZeile(hn.woche, Fmt.num(hn.schnittVorher, if (hn.schnittVorher < 10) 1 else 0)))
+        zeilen.add(TrendZeileDaten("hn", S.ersHnTitel, S.trMetricPosts(hn.woche), hn.veraenderung) {
+            DotSeparatedText(S.ersHnLine(hn.woche, Fmt.num(hn.schnittVorher, if (hn.schnittVorher < 10) 1 else 0)))
         })
         quellen.add(ListenKern.TrendQuelle(0, hn.veraenderung, hn.woche.toDouble(), S.ersHnTitel))
     }
     if (masto != null) {
         val summe = masto.sumOf { it.beitraege }
-        val beschriftung = balkenBeschriftung(masto.size, heute)
-        zeilen.add(TrendZeileDaten("mastodon", S.ersMastodonTitel(netz?.hashtag.orEmpty()), S.ersMastodonKurz(summe), null, masto.map { it.beitraege }) {
-            Erwaehnungsbalken(masto.map { it.beitraege }, beschriftung = beschriftung)
+        val beschriftung = barLabels(masto.size, heute)
+        zeilen.add(TrendZeileDaten("mastodon", S.ersMastodonTitle(netz?.hashtag.orEmpty()), S.ersMastodonShort(summe), null, masto.map { it.beitraege }) {
+            MentionBars(masto.map { it.beitraege }, beschriftung = beschriftung)
         })
         quellen.add(ListenKern.TrendQuelle(0, null, summe.toDouble()))
     }
     if (bs != null) {
-        zeilen.add(TrendZeileDaten("bluesky", S.wqBskyTitel, S.trKennBeitraege(bs.woche), bskyVeraenderung(bs)) { PunktText(S.wqBskyZeile(bs.woche, bs.vorwoche, bs.gekappt)) })
-        quellen.add(ListenKern.TrendQuelle(0, bskyVeraenderung(bs), bs.woche.toDouble(), S.wqBskyTitel))
+        zeilen.add(TrendZeileDaten("bluesky", S.wqBskyTitel, S.trMetricPosts(bs.woche), blueskyChange(bs)) { DotSeparatedText(S.wqBskyLine(bs.woche, bs.vorwoche, bs.gekappt)) })
+        quellen.add(ListenKern.TrendQuelle(0, blueskyChange(bs), bs.woche.toDouble(), S.wqBskyTitel))
     }
     val k = ListenKern.trend(quellen)
     val kern = k?.let {
-        if (it.prozent != null) KernZeile(listOf(KernTeil(S.kernTrend(Fmt.pct(abs(it.prozent), 0), it.einheit).let { t -> if (it.name.isBlank() || it.quellen < 2) t else app.tryfolio.i18n.Runde9aTexte.t("tr.kernQuelle", t, it.name) }, if (abs(it.prozent) < 0.5) 0.0 else if (it.prozent > 0) 1.0 else -1.0)))
+        if (it.prozent != null) KernZeile(listOf(KernTeil(S.coreTrend(Fmt.pct(abs(it.prozent), 0), it.einheit).let { t -> if (it.name.isBlank() || it.quellen < 2) t else app.tryfolio.i18n.Runde9aTexte.t("tr.kernQuelle", t, it.name) }, if (abs(it.prozent) < 0.5) 0.0 else if (it.prozent > 0) 1.0 else -1.0)))
         else KernZeile(listOf(KernTeil(
             // Without a change, the state of the strongest source counts instead of the number of sources
-            reddit.maxByOrNull { r -> r.woche }?.let { S.trKennErw(it.woche) }
-                ?: hn?.let { S.trKennBeitraege(it.woche) } ?: bs?.let { S.trKennBeitraege(it.woche) }
-                ?: masto?.let { m -> S.ersMastodonKurz(m.sumOf { it.beitraege }) }
-                ?: w?.let { S.trWikiProTag(Fmt.num(it.wert.proTag, 0)) }
-                ?: (if (yahoo) S.trYahooKurz else S.kernTrendQuellen(zeilen.size)),
+            reddit.maxByOrNull { r -> r.woche }?.let { S.trMetricExpected(it.woche) }
+                ?: hn?.let { S.trMetricPosts(it.woche) } ?: bs?.let { S.trMetricPosts(it.woche) }
+                ?: masto?.let { m -> S.ersMastodonShort(m.sumOf { it.beitraege }) }
+                ?: w?.let { S.trWikiPerDay(Fmt.num(it.wert.proTag, 0)) }
+                ?: (if (yahoo) S.trYahooKurz else S.coreTrendSources(zeilen.size)),
         )))
     }
     // Where the numbers come from, only on request; one sentence per visible row (5.97)
-    val teile = TrendsErklaerung.teile(
+    val teile = TrendsErklaerung.partsOf(
         TrendsErklaerung.Sichtbar(
             redditApewisdom = reddit.any { it.quelle != RedditAuswertung.QUELLE },
             redditDeutsch = reddit.any { it.quelle == RedditAuswertung.QUELLE },
@@ -264,12 +264,12 @@ private fun trendsModell(
         when (t) {
             TrendsErklaerung.Teil.REDDIT -> S.trErkReddit
             TrendsErklaerung.Teil.REDDIT_DEUTSCH -> S.trErkRedditDeutsch
-            TrendsErklaerung.Teil.VERLAUF -> S.trErkVerlauf(seit?.let { Fmt.date(it * TAG_MS) })
+            TrendsErklaerung.Teil.VERLAUF -> S.trExplainHistory(seit?.let { Fmt.date(it * TAG_MS) })
             TrendsErklaerung.Teil.BEITRAEGE -> S.trErkBeitraege
             TrendsErklaerung.Teil.YAHOO -> S.trErkYahoo
             TrendsErklaerung.Teil.WIKIPEDIA -> S.trErkWiki
             TrendsErklaerung.Teil.HACKER_NEWS -> S.trErkHn
-            TrendsErklaerung.Teil.MASTODON -> S.trErkMastodon(netz?.hashtag.orEmpty())
+            TrendsErklaerung.Teil.MASTODON -> S.trExplainMastodon(netz?.hashtag.orEmpty())
             TrendsErklaerung.Teil.BLUESKY -> S.trErkBluesky
             TrendsErklaerung.Teil.NAMEN -> S.ersNetzHinweis
         }
@@ -278,13 +278,13 @@ private fun trendsModell(
         titel = S.trendsTitel,
         gross = true,
         kern = kern,
-        zeilen = zeilen.mapIndexed { zi, z -> ZeilenDaten(z.id) { MitTrenner(zi > 0) { TrendTabellenZeile(merker, symbol, z) } } },
+        zeilen = zeilen.mapIndexed { zi, z -> ZeilenDaten(z.id) { WithDivider(zi > 0) { TrendTableRow(merker, symbol, z) } } },
         immerZu = true,
         nachspann = {
             Column {
                 // X and Stocktwits allow no free fetches, only the link into the browser (5.92)
-                if (type == AssetType.STOCK) SozialeLinks(symbol)
-                if (teile.isNotEmpty()) ErklaerungAufklappen(erklaerung, Modifier.padding(bottom = 6.dp), titel = S.aufZahlenHerkunft)
+                if (type == AssetType.STOCK) SocialLinks(symbol)
+                if (teile.isNotEmpty()) ExpandableExplanation(erklaerung, Modifier.padding(bottom = 6.dp), titel = S.aufZahlenHerkunft)
             }
         },
     )
@@ -293,8 +293,8 @@ private fun trendsModell(
 // Row of the table: name, small history and change (triangle with percent) at the top, the metric below. With detail
 // a tap expands the particulars; the state is kept per page.
 @Composable
-private fun TrendTabellenZeile(merker: SeitenMerker?, symbol: String, z: TrendZeileDaten) {
-    var auf by gemerkt<Boolean>(merker, "trends/$symbol/auf/${z.id}") { false }
+private fun TrendTableRow(merker: SeitenMerker?, symbol: String, z: TrendZeileDaten) {
+    var auf by remembered<Boolean>(merker, "trends/$symbol/auf/${z.id}") { false }
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     Column(
         Modifier.fillMaxWidth().then(if (z.detail != null) Modifier.clickable { auf = !auf } else Modifier)
@@ -313,7 +313,7 @@ private fun TrendTabellenZeile(merker: SeitenMerker?, symbol: String, z: TrendZe
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(z.kennzahl, style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.weight(1f))
-            if (z.detail != null) AufklappPfeil(auf)
+            if (z.detail != null) ExpandArrow(auf)
         }
         if (auf && z.detail != null) Column(Modifier.padding(top = 6.dp)) { z.detail.invoke() }
     }
@@ -339,19 +339,19 @@ private fun MiniVerlauf(werte: List<Int>, modifier: Modifier) {
 // The latest Reddit posts on a security: sentiment by simple word rules, below it the posts with subreddit,
 // points, comments and age; a tap opens the post at Reddit.
 @Composable
-private fun RedditBeitraegeDetail(liste: List<RedditAuswertung.Beitrag>, stimmung: String, uri: androidx.compose.ui.platform.UriHandler) {
+private fun RedditPostsDetail(liste: List<RedditAuswertung.Beitrag>, stimmung: String, uri: androidx.compose.ui.platform.UriHandler) {
     var alle by remember(liste) { mutableStateOf(false) }
     Column {
-        PunktText(stimmung)
+        DotSeparatedText(stimmung)
         for (b in liste.take(if (alle) 15 else 4)) {
             Column(Modifier.fillMaxWidth().clickable { runCatching { uri.openUri(b.link) } }.padding(vertical = 8.dp)) {
                 Text(b.titel, style = MaterialTheme.typography.bodyMedium)
-                PunktText(
-                    listOf("r/" + b.sub, S.trRedditPunkte(b.punkte, b.kommentare), Fmt.relative(b.zeit)).joinToString("  "),
+                DotSeparatedText(
+                    listOf("r/" + b.sub, S.trRedditScore(b.punkte, b.kommentare), Fmt.relative(b.zeit)).joinToString("  "),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
-        if (liste.size > 4) ListenPfeil(alle, label = if (alle) null else S.bbAlle(minOf(liste.size, 15))) { alle = !alle }
+        if (liste.size > 4) ListArrow(alle, label = if (alle) null else S.bbAll(minOf(liste.size, 15))) { alle = !alle }
     }
 }

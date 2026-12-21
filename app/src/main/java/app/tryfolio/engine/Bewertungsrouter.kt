@@ -72,7 +72,7 @@ object Bewertungsrouter {
     // A band of six years has 5.996 years of 365 days: the rounding of days does not count against it
     private const val HISTORIE_TOLERANZ = 0.1
 
-    fun historieZuKurz(jahre: Double?): Boolean = jahre != null && jahre < HISTORIE_JAHRE_MIN - HISTORIE_TOLERANZ
+    fun isHistoryTooShort(jahre: Double?): Boolean = jahre != null && jahre < HISTORIE_JAHRE_MIN - HISTORIE_TOLERANZ
 
     // Columns in the order of Typ: bank, insurer, REIT, software, cyclical, mature
     private val TABELLE: Map<String, String> = mapOf(
@@ -118,24 +118,24 @@ object Bewertungsrouter {
     )
 
     // Category without industry: bank, REIT or mature (for calls that only know the category of the input)
-    fun typVon(g: Bewertungsmodelle.Gattung): Typ = when (g) {
+    fun typeFromCategory(g: Bewertungsmodelle.Gattung): Typ = when (g) {
         Bewertungsmodelle.Gattung.BANK -> Typ.BANK
         Bewertungsmodelle.Gattung.REIT -> Typ.REIT
         Bewertungsmodelle.Gattung.NORMAL -> Typ.REIFE
     }
 
-    fun typ(e: Bewertungsmodelle.Eingabe): Typ = when {
+    fun companyType(e: Bewertungsmodelle.Eingabe): Typ = when {
         e.gattung == Bewertungsmodelle.Gattung.BANK -> if (e.branche.lowercase().contains("insurance")) Typ.VERSICHERER else Typ.BANK
         e.gattung == Bewertungsmodelle.Gattung.REIT -> Typ.REIT
-        Bewertungsmodelle085.istSaas(e.sektor, e.branche) -> Typ.SOFTWARE
+        Bewertungsmodelle085.isSaas(e.sektor, e.branche) -> Typ.SOFTWARE
         e.lynch?.typ == LynchTyp.Typ.ZYKLIKER -> Typ.ZYKLIKER
         // [0.90] A cyclical industry (Ford: car maker) is a cyclical for model selection, even if a loss year (turnaround) or price below book value (asset play) determine the Lynch type
-        (e.lynch?.typ == LynchTyp.Typ.TURNAROUND || e.lynch?.typ == LynchTyp.Typ.SUBSTANZ) && BullBear.zyklisch(e.sektor, e.branche) -> Typ.ZYKLIKER
+        (e.lynch?.typ == LynchTyp.Typ.TURNAROUND || e.lynch?.typ == LynchTyp.Typ.SUBSTANZ) && BullBear.isCyclical(e.sektor, e.branche) -> Typ.ZYKLIKER
         else -> Typ.REIFE
     }
 
     // THE mapping: role of a model (name of the enum or of a row, see table) for a type. An unknown name is AUS.
-    fun rolle(typ: Typ, modell: String): Rolle = when (TABELLE[modell]?.get(typ.ordinal)) {
+    fun roleOf(typ: Typ, modell: String): Rolle = when (TABELLE[modell]?.get(typ.ordinal)) {
         'Z' -> Rolle.ZAEHLT
         'N' -> Rolle.NEBENWERT
         else -> Rolle.AUS
@@ -146,23 +146,23 @@ object Bewertungsrouter {
     // instead of counting.
     private val EV_MODELLE = setOf("EV_EBIT_HISTORIE", "EV_EBITDA_HISTORIE", "EV_FCF_HISTORIE", "FCF_YIELD", "EVA")
 
-    fun finanzsparte(e: Bewertungsmodelle.Eingabe): Boolean = Qualitaet.finanzsparte(e.branche, e.jahre)
+    fun isFinancialSegment(e: Bewertungsmodelle.Eingabe): Boolean = Qualitaet.isFinancialSegment(e.branche, e.jahre)
 
-    private fun mitFinanzsparte(e: Bewertungsmodelle.Eingabe, name: String, r: Rolle): Rolle =
-        if (r == Rolle.ZAEHLT && name in EV_MODELLE && finanzsparte(e)) Rolle.NEBENWERT else r
+    private fun withFinancialSegment(e: Bewertungsmodelle.Eingabe, name: String, r: Rolle): Rolle =
+        if (r == Rolle.ZAEHLT && name in EV_MODELLE && isFinancialSegment(e)) Rolle.NEBENWERT else r
 
-    fun rolle(e: Bewertungsmodelle.Eingabe, m: Bewertungsmodelle085.Modell): Rolle = mitFinanzsparte(e, m.name, rolle(typ(e), m.name))
+    fun roleOf(e: Bewertungsmodelle.Eingabe, m: Bewertungsmodelle085.Modell): Rolle = withFinancialSegment(e, m.name, roleOf(companyType(e), m.name))
 
-    fun passt(e: Bewertungsmodelle.Eingabe, m: Bewertungsmodelle085.Modell): Boolean = rolle(e, m) != Rolle.AUS
+    fun fitsTo(e: Bewertungsmodelle.Eingabe, m: Bewertungsmodelle085.Modell): Boolean = roleOf(e, m) != Rolle.AUS
 
-    fun passt(e: Bewertungsmodelle.Eingabe, m: Bewertungsmodelle.Modell): Boolean = rolle(typ(e), m.name) != Rolle.AUS
+    fun fitsTo(e: Bewertungsmodelle.Eingabe, m: Bewertungsmodelle.Modell): Boolean = roleOf(companyType(e), m.name) != Rolle.AUS
 
     // Only the category known (Bewertungsmodelle.passt)
-    fun passt(g: Bewertungsmodelle.Gattung, m: Bewertungsmodelle.Modell): Boolean = rolle(typVon(g), m.name) != Rolle.AUS
+    fun fitsTo(g: Bewertungsmodelle.Gattung, m: Bewertungsmodelle.Modell): Boolean = roleOf(typeFromCategory(g), m.name) != Rolle.AUS
 
-    fun zeigtRendite(e: Bewertungsmodelle.Eingabe): Boolean = rolle(typ(e), "ZEILE_ERWARTETE_RENDITE") != Rolle.AUS
-    fun zeigtRuleOfX(e: Bewertungsmodelle.Eingabe): Boolean = rolle(typ(e), "ZEILE_RULE_OF_X") != Rolle.AUS
-    fun zeigtFranchise(e: Bewertungsmodelle.Eingabe): Boolean = rolle(typ(e), "ZEILE_FRANCHISE") != Rolle.AUS
+    fun showsExpectedReturn(e: Bewertungsmodelle.Eingabe): Boolean = roleOf(companyType(e), "ZEILE_ERWARTETE_RENDITE") != Rolle.AUS
+    fun showsRuleOfX(e: Bewertungsmodelle.Eingabe): Boolean = roleOf(companyType(e), "ZEILE_RULE_OF_X") != Rolle.AUS
+    fun showsFranchise(e: Bewertungsmodelle.Eingabe): Boolean = roleOf(companyType(e), "ZEILE_FRANCHISE") != Rolle.AUS
 
     // All names of the table (for the test that looks up every model of both enums in it)
     internal val NAMEN: Set<String> get() = TABELLE.keys

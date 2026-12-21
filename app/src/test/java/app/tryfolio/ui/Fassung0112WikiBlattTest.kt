@@ -21,8 +21,8 @@ class Fassung0112WikiBlattTest {
         ),
     )
 
-    @Test fun bloeckeMitUeberschriftenOhneWeicheTrennstriche() {
-        val b = artikelBloecke(artikel)
+    @Test fun blocksWithHeadingsWithoutSoftHyphens() {
+        val b = articleBlocks(artikel)
         assertEquals(6, b.size)
         // The introduction has no heading
         assertTrue(b[0] is ArtikelBlock.Absatz && (b[0] as ArtikelBlock.Absatz).text == "Einleitung der Beispiel AG.")
@@ -31,43 +31,43 @@ class Fassung0112WikiBlattTest {
     }
 
     // The link "Wikipedia" opens the address the text comes from: article page in the language of the text, title encoded
-    @Test fun artikelLinkZeigtAufDenArtikel() {
+    @Test fun articleLinkPointsToArticle() {
         val api = app.tryfolio.market.MarketApi()
         val url = api.wikiArticle("de", "Beispiel & Söhne AG/Co")
         assertEquals("https://de.wikipedia.org/wiki/Beispiel_%26_S%C3%B6hne_AG%2FCo", url)
-        assertEquals("de", WikiArtikel.sprache(url))
-        assertEquals("Beispiel & Söhne AG/Co", WikiQuellen.titelAusAdresse(url))
+        assertEquals("de", WikiArtikel.detectLanguage(url))
+        assertEquals("Beispiel & Söhne AG/Co", WikiQuellen.titleFromUrl(url))
         assertEquals("https://en.wikipedia.org/wiki/Example_Corp", api.wikiArticle("en", "Example Corp"))
         // Home pages and addresses without title do not count as an article: then there is no link
         for (u in listOf("", "https://de.wikipedia.org/", "https://de.wikipedia.org/wiki/", "https://de.wikipedia.org/wiki/#x")) {
-            assertEquals(u, null, WikiQuellen.titelAusAdresse(u))
+            assertEquals(u, null, WikiQuellen.titleFromUrl(u))
         }
     }
 
-    @Test fun artikelOeffnetAlsBlattNichtInDerSeite() {
-        val ui = File(DauerregelnHilfe.quellen(), "ui")
+    @Test fun articleOpensAsSheetNotInPage() {
+        val ui = File(DauerregelnHilfe.sourcesOf(), "ui")
         val seite = File(ui, "InstrumentScreen.kt").readText()
-        assertTrue(seite.contains("WikiArtikelBlatt(state, beschreibung.artikel)"))
-        assertTrue(seite.contains("rememberBlattOffen(\"InstrumentScreen:artikelBlatt#1\")"))
+        assertTrue(seite.contains("WikiArticleSheet(state, beschreibung.artikel)"))
+        assertTrue(seite.contains("rememberSheetOpen(\"InstrumentScreen:artikelBlatt#1\")"))
         assertFalse("Kein Aufklappen des Artikels in der Seite", seite.contains("BeschreibungInline"))
         assertFalse(File(ui, "WikiArtikelInline.kt").exists())
         val blatt = File(ui, "WikiArtikelBlatt.kt").readText()
         assertTrue(blatt.contains("ModalBottomSheet("))
-        assertTrue(blatt.contains("blattZustandHier()"))
+        assertTrue(blatt.contains("localSheetState()"))
     }
 
-    @Test fun blattHatImBrowserLesenUndKeinenArtikelstand() {
+    @Test fun sheetHasReadInBrowserAndNoArticleState() {
         assertEquals("Im Browser lesen", WikiArtikelTexte.text(true, "browser"))
         assertEquals("Read in browser", WikiArtikelTexte.text(false, "browser"))
         assertEquals("Ganzen Artikel lesen", WikiArtikelTexte.text(true, "lesen"))
-        for (de in listOf(true, false)) for (k in WikiArtikelTexte.schluessel(de)) {
+        for (de in listOf(true, false)) for (k in WikiArtikelTexte.keyOf(de)) {
             val t = WikiArtikelTexte.text(de, k, "01.01.2026")
             assertFalse(k, t.contains("Artikelstand") || t.contains("Article as of") || t.contains("können älter sein") || t.contains("can be older"))
         }
-        val blatt = File(File(DauerregelnHilfe.quellen(), "ui"), "WikiArtikelBlatt.kt").readText()
+        val blatt = File(File(DauerregelnHilfe.sourcesOf(), "ui"), "WikiArtikelBlatt.kt").readText()
         assertTrue(blatt.contains("WikiArtikelTexte.t(\"browser\")"))
         // The sentence appears nowhere in the app's source code
-        val funde = DauerregelnHilfe.quellen().walkTopDown().filter { it.isFile && it.extension == "kt" }
+        val funde = DauerregelnHilfe.sourcesOf().walkTopDown().filter { it.isFile && it.extension == "kt" }
             .filter { f -> f.readText().let { "Artikelstand" in it || "Article as of" in it } }.map { it.name }.toList()
         assertTrue(funde.toString(), funde.isEmpty())
     }

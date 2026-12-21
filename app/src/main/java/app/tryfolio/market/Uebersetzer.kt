@@ -14,7 +14,7 @@ class Uebersetzer(
     private val datei: File?,
 ) {
     constructor(api: MarketApi, kontingent: Abrufkontingent, datei: File?) :
-        this({ url, kopf, formular -> api.anfrage(url, kopf, formular) }, kontingent, datei)
+        this({ url, kopf, formular -> api.buildRequest(url, kopf, formular) }, kontingent, datei)
 
 
     companion object {
@@ -36,11 +36,11 @@ class Uebersetzer(
         runCatching { if (datei != null && datei.exists()) karte.putAll(json.decodeFromString<Map<String, String>>(datei.readText())) }
     }
 
-    fun bekannt(): Map<String, String> = synchronized(karte) { HashMap(karte) }
+    fun knownFor(): Map<String, String> = synchronized(karte) { HashMap(karte) }
 
     // Fetch missing translations for texte; returns: the newly added ones. Without a key, without quota
     // or on errors, only the known ones remain.
-    suspend fun deutsch(texte: Collection<String>, schluessel: String): Map<String, String> {
+    suspend fun inGerman(texte: Collection<String>, schluessel: String): Map<String, String> {
         if (schluessel.isBlank()) return emptyMap()
         return sperre.withLockSafe {
             val fehlt = synchronized(karte) { texte.map { it.trim() }.filter { it.isNotBlank() && it !in karte }.distinct() }
@@ -56,15 +56,15 @@ class Uebersetzer(
                     zeichen += t.length
                 }
                 rest = rest.drop(paket.size)
-                if (!kontingent.erlaubt(Abrufkontingent.DEEPL, zeichen.toLong())) { meldung = NewsRepository.LIMIT; break }
-                kontingent.buchen(Abrufkontingent.DEEPL, zeichen.toLong())
-                val a = anfrage(NachrichtenApis.deeplAdresse(schluessel), NachrichtenApis.deeplKopf(schluessel), NachrichtenApis.deeplFormular(paket))
+                if (!kontingent.allowed(Abrufkontingent.DEEPL, zeichen.toLong())) { meldung = NewsRepository.LIMIT; break }
+                kontingent.bookEntry(Abrufkontingent.DEEPL, zeichen.toLong())
+                val a = anfrage(NachrichtenApis.deeplUrl(schluessel), NachrichtenApis.deeplHeaders(schluessel), NachrichtenApis.deeplForm(paket))
                 when {
-                    a.code == 456 -> { kontingent.erschoepft(Abrufkontingent.DEEPL); meldung = NewsRepository.LIMIT; break }
+                    a.code == 456 -> { kontingent.markExhausted(Abrufkontingent.DEEPL); meldung = NewsRepository.LIMIT; break }
                     a.code == 401 || a.code == 403 -> { meldung = NewsRepository.SCHLUESSEL; break }
                     !a.ok -> break
                 }
-                val ergebnis = NachrichtenApis.deeplLesen(a.text!!) ?: break
+                val ergebnis = NachrichtenApis.parseDeepl(a.text!!) ?: break
                 if (ergebnis.size != paket.size) break
                 paket.zip(ergebnis).forEach { (en, de) -> if (de.isNotBlank()) neu[en] = de }
                 meldung = null
@@ -74,7 +74,7 @@ class Uebersetzer(
                     karte.putAll(neu)
                     while (karte.size > MAX) karte.remove(karte.keys.first())
                 }
-                speichern()
+                persist()
             }
             neu
         }
@@ -84,26 +84,26 @@ class Uebersetzer(
     private val ganze = LinkedHashMap<String, String>()
 
     // Already translated text or null.
-    fun gemerkt(text: String, ziel: String): String? = synchronized(ganze) { ganze["$ziel|${text.trim()}"] }
+    fun remembered(text: String, ziel: String): String? = synchronized(ganze) { ganze["$ziel|${text.trim()}"] }
 
     // Translate a longer text. ziel: "DE" (from English) or "EN-US" (from German). Null without
     // a key, without quota or on errors; the same text costs characters only once.
-    suspend fun uebersetzen(text: String, ziel: String, schluessel: String): String? {
+    suspend fun translateText(text: String, ziel: String, schluessel: String): String? {
         val t = text.trim()
         if (schluessel.isBlank() || t.isBlank()) return null
-        gemerkt(t, ziel)?.let { return it }
+        remembered(t, ziel)?.let { return it }
         return sperre.withLockSafe {
-            if (!kontingent.erlaubt(Abrufkontingent.DEEPL, t.length.toLong())) { meldung = NewsRepository.LIMIT; return@withLockSafe null }
-            kontingent.buchen(Abrufkontingent.DEEPL, t.length.toLong())
+            if (!kontingent.allowed(Abrufkontingent.DEEPL, t.length.toLong())) { meldung = NewsRepository.LIMIT; return@withLockSafe null }
+            kontingent.bookEntry(Abrufkontingent.DEEPL, t.length.toLong())
             val quelle = if (ziel == "DE") "EN" else "DE"
             val formular = listOf("text" to t, "source_lang" to quelle, "target_lang" to ziel)
-            val a = anfrage(NachrichtenApis.deeplAdresse(schluessel), NachrichtenApis.deeplKopf(schluessel), formular)
+            val a = anfrage(NachrichtenApis.deeplUrl(schluessel), NachrichtenApis.deeplHeaders(schluessel), formular)
             when {
-                a.code == 456 -> { kontingent.erschoepft(Abrufkontingent.DEEPL); meldung = NewsRepository.LIMIT; return@withLockSafe null }
+                a.code == 456 -> { kontingent.markExhausted(Abrufkontingent.DEEPL); meldung = NewsRepository.LIMIT; return@withLockSafe null }
                 a.code == 401 || a.code == 403 -> { meldung = NewsRepository.SCHLUESSEL; return@withLockSafe null }
                 !a.ok -> return@withLockSafe null
             }
-            val ergebnis = a.text?.let { NachrichtenApis.deeplLesen(it) }?.singleOrNull()?.takeIf { it.isNotBlank() } ?: return@withLockSafe null
+            val ergebnis = a.text?.let { NachrichtenApis.parseDeepl(it) }?.singleOrNull()?.takeIf { it.isNotBlank() } ?: return@withLockSafe null
             meldung = null
             synchronized(ganze) {
                 ganze["$ziel|$t"] = ergebnis
@@ -118,9 +118,9 @@ class Uebersetzer(
         try { return block() } finally { unlock() }
     }
 
-    private fun speichern() {
+    private fun persist() {
         val d = datei ?: return
-        val kopie = bekannt()
+        val kopie = knownFor()
         runCatching {
             d.parentFile?.mkdirs()
             val tmp = File(d.parentFile, d.name + ".tmp")

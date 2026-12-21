@@ -25,12 +25,12 @@ import kotlinx.coroutines.launch
 
 // Pages with reports by US representatives, senators and government members (since 5.94): under 5 U.S.C. 13107
 // they must not be used commercially. Before the first fetch the user confirms this once.
-internal fun braucht13107(route: String): Boolean =
+internal fun requires13107(route: String): Boolean =
     route == CopyRouten.START || route == CopyRouten.KONGRESS_KAUFT || route == CopyRouten.RANGLISTE || route == CopyRouten.KONGRESS_FLOW || route == CopyRouten.WIRKT_DAS || route == CopyRouten.KONVERGENZ ||
         listOf("copy-k/", "copy-n/", "copy-r/", "copy-o/").any { route.startsWith(it) }
 
 @Composable
-internal fun Bestaetigung13107(state: AppState, onBack: () -> Unit) {
+internal fun Confirmation13107(state: AppState, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         ScreenHeader(S.b13107Titel, null, onBack)
@@ -46,7 +46,7 @@ internal fun Bestaetigung13107(state: AppState, onBack: () -> Unit) {
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.End) {
             TextButton(onClick = onBack) { Text(S.b13107Zurueck) }
-            TextButton(onClick = { scope.launch { state.bestaetige13107() } }) { Text(S.b13107Ok) }
+            TextButton(onClick = { scope.launch { state.confirm13107() } }) { Text(S.b13107Ok) }
         }
     }
 }

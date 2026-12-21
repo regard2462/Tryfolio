@@ -8,71 +8,71 @@ import org.junit.Test
 
 class Fassung080StatistikWischTest {
 
-    private fun knoten(vararg p: Pair<String, Double>) = p.map { Statistics.Node(it.first, it.second) }
+    private fun nodeOf(vararg p: Pair<String, Double>) = p.map { Statistics.Node(it.first, it.second) }
 
-    @Test fun fassung080WechselAnDenRaendern() {
-        assertEquals(1, Statistics.wechsel(0, 1, 5))
-        assertEquals(0, Statistics.wechsel(0, -1, 5))
-        assertEquals(4, Statistics.wechsel(4, 1, 5))
-        assertEquals(3, Statistics.wechsel(4, -1, 5))
-        assertEquals(2, Statistics.wechsel(2, 0, 5))
-        assertEquals(0, Statistics.wechsel(0, 1, 1))
-        assertEquals(0, Statistics.wechsel(3, 1, 0))
+    @Test fun version080SwitchAtTheEdges() {
+        assertEquals(1, Statistics.changeOver(0, 1, 5))
+        assertEquals(0, Statistics.changeOver(0, -1, 5))
+        assertEquals(4, Statistics.changeOver(4, 1, 5))
+        assertEquals(3, Statistics.changeOver(4, -1, 5))
+        assertEquals(2, Statistics.changeOver(2, 0, 5))
+        assertEquals(0, Statistics.changeOver(0, 1, 1))
+        assertEquals(0, Statistics.changeOver(3, 1, 0))
         // several steps (0.84), capped at the edge
-        assertEquals(4, Statistics.wechsel(2, 7, 5))
-        assertEquals(3, Statistics.wechsel(1, 2, 5))
-        assertEquals(0, Statistics.wechsel(2, -7, 5))
+        assertEquals(4, Statistics.changeOver(2, 7, 5))
+        assertEquals(3, Statistics.changeOver(1, 2, 5))
+        assertEquals(0, Statistics.changeOver(2, -7, 5))
     }
 
-    @Test fun fassung084ZiehenWechseltMitten() {
+    @Test fun version084DragSwitchesInTheMiddle() {
         // September (index 0 of 5): offset 1.4 goes to index 1 with remainder 0.4
-        val a = Statistics.ziehen(0, 1.4, 5)
+        val a = Statistics.dragTarget(0, 1.4, 5)
         assertEquals(1, a.index); assertEquals(0.4, a.versatz, 1e-9)
         // long: across several periods, remainder stays
-        val b = Statistics.ziehen(0, 3.25, 5)
+        val b = Statistics.dragTarget(0, 3.25, 5)
         assertEquals(3, b.index); assertEquals(0.25, b.versatz, 1e-9)
         // backwards
-        val c = Statistics.ziehen(3, -2.5, 5)
+        val c = Statistics.dragTarget(3, -2.5, 5)
         assertEquals(1, c.index); assertEquals(-0.5, c.versatz, 1e-9)
         // exactly 1 moves on, offset 0
-        val d = Statistics.ziehen(1, 1.0, 5)
+        val d = Statistics.dragTarget(1, 1.0, 5)
         assertEquals(2, d.index); assertEquals(0.0, d.versatz, 1e-9)
         // short: stays
-        val e = Statistics.ziehen(2, 0.6, 5)
+        val e = Statistics.dragTarget(2, 0.6, 5)
         assertEquals(2, e.index); assertEquals(0.6, e.versatz, 1e-9)
         // edges: offset toward the edge stays zero
-        val f = Statistics.ziehen(3, 2.7, 5)
+        val f = Statistics.dragTarget(3, 2.7, 5)
         assertEquals(4, f.index); assertEquals(0.0, f.versatz, 1e-9)
-        val g = Statistics.ziehen(1, -3.2, 5)
+        val g = Statistics.dragTarget(1, -3.2, 5)
         assertEquals(0, g.index); assertEquals(0.0, g.versatz, 1e-9)
-        val h = Statistics.ziehen(4, 0.5, 5)
+        val h = Statistics.dragTarget(4, 0.5, 5)
         assertEquals(4, h.index); assertEquals(0.0, h.versatz, 1e-9)
         // opposite direction at the edge remains possible
-        val i = Statistics.ziehen(4, -0.5, 5)
+        val i = Statistics.dragTarget(4, -0.5, 5)
         assertEquals(4, i.index); assertEquals(-0.5, i.versatz, 1e-9)
-        assertEquals(0, Statistics.ziehen(3, 1.0, 0).index)
+        assertEquals(0, Statistics.dragTarget(3, 1.0, 0).index)
     }
 
-    @Test fun fassung084WischSchritteMitSchwung() {
+    @Test fun version084SwipeStepsWithMomentum() {
         // as before: short = back, from 0.3 on one step
-        assertEquals(0, Statistics.wischSchritte(0.2, 0.0, 2, 5))
-        assertEquals(1, Statistics.wischSchritte(0.31, 0.0, 2, 5))
-        assertEquals(-1, Statistics.wischSchritte(-0.31, 0.0, 2, 5))
+        assertEquals(0, Statistics.swipeSteps(0.2, 0.0, 2, 5))
+        assertEquals(1, Statistics.swipeSteps(0.31, 0.0, 2, 5))
+        assertEquals(-1, Statistics.swipeSteps(-0.31, 0.0, 2, 5))
         // momentum carries on: 0.5 + 10 * 0.12 = 1.7 gives two steps
-        assertEquals(2, Statistics.wischSchritte(0.5, 10.0, 0, 5))
-        assertEquals(-2, Statistics.wischSchritte(-0.5, -10.0, 4, 5))
+        assertEquals(2, Statistics.swipeSteps(0.5, 10.0, 0, 5))
+        assertEquals(-2, Statistics.swipeSteps(-0.5, -10.0, 4, 5))
         // momentum against the movement brings it back
-        assertEquals(0, Statistics.wischSchritte(0.4, -3.0, 2, 5))
+        assertEquals(0, Statistics.swipeSteps(0.4, -3.0, 2, 5))
         // edges cap
-        assertEquals(1, Statistics.wischSchritte(0.5, 40.0, 3, 5))
-        assertEquals(0, Statistics.wischSchritte(0.9, 0.0, 4, 5))
-        assertEquals(-2, Statistics.wischSchritte(-0.5, -40.0, 2, 5))
+        assertEquals(1, Statistics.swipeSteps(0.5, 40.0, 3, 5))
+        assertEquals(0, Statistics.swipeSteps(0.9, 0.0, 4, 5))
+        assertEquals(-2, Statistics.swipeSteps(-0.5, -40.0, 2, 5))
     }
 
-    @Test fun fassung080ZuordnungAlterUndNeuerKreise() {
-        val alt = Statistics.pack(knoten("A" to 100.0, "B" to 50.0, "C" to 20.0))
-        val neu = Statistics.pack(knoten("A" to 80.0, "C" to 40.0, "D" to 10.0))
-        val u = Statistics.uebergang(alt, neu).associateBy { it.id }
+    @Test fun version080MappingOfOldAndNewCircles() {
+        val alt = Statistics.pack(nodeOf("A" to 100.0, "B" to 50.0, "C" to 20.0))
+        val neu = Statistics.pack(nodeOf("A" to 80.0, "C" to 40.0, "D" to 10.0))
+        val u = Statistics.isTickerTransition(alt, neu).associateBy { it.id }
         assertEquals(setOf("A", "B", "C", "D"), u.keys)
         // stays: glides
         assertNotNull(u["A"]!!.von); assertNotNull(u["A"]!!.nach)
@@ -87,10 +87,10 @@ class Fassung080StatistikWischTest {
         assertEquals(0.0, u["B"]!!.bei(1.0).r, 1e-12)
     }
 
-    @Test fun fassung080UebergangStartetAlt() {
-        val alt = Statistics.pack(knoten("A" to 100.0, "B" to 50.0))
-        val neu = Statistics.pack(knoten("A" to 30.0, "B" to 90.0))
-        for (u in Statistics.uebergang(alt, neu)) {
+    @Test fun version080TransitionStartsOld() {
+        val alt = Statistics.pack(nodeOf("A" to 100.0, "B" to 50.0))
+        val neu = Statistics.pack(nodeOf("A" to 30.0, "B" to 90.0))
+        for (u in Statistics.isTickerTransition(alt, neu)) {
             val a = u.bei(0.0); val b = u.bei(1.0)
             assertEquals(u.von!!.x, a.x, 1e-12); assertEquals(u.von!!.r, a.r, 1e-12)
             assertEquals(u.nach!!.x, b.x, 1e-12); assertEquals(u.nach!!.r, b.r, 1e-12)
@@ -99,18 +99,18 @@ class Fassung080StatistikWischTest {
         }
     }
 
-    @Test fun fassung080RadiusNieNegativBeiUeberschwingen() {
-        val alt = Statistics.pack(knoten("A" to 100.0, "B" to 50.0))
-        val neu = Statistics.pack(knoten("A" to 100.0))
-        val b = Statistics.uebergang(alt, neu).first { it.id == "B" }
+    @Test fun version080RadiusNeverNegativeOnOvershoot() {
+        val alt = Statistics.pack(nodeOf("A" to 100.0, "B" to 50.0))
+        val neu = Statistics.pack(nodeOf("A" to 100.0))
+        val b = Statistics.isTickerTransition(alt, neu).first { it.id == "B" }
         assertEquals(0.0, b.bei(1.05).r, 0.0)
     }
 
-    @Test fun fassung080PackungBleibtAehnlichBeiGleichenKennungen() {
-        val erste = Statistics.pack(knoten("INCOME" to 3000.0, "EXPENSES" to 1000.0, "INVESTMENTS" to 2000.0))
+    @Test fun version080PackingStaysSimilarForSameIds() {
+        val erste = Statistics.pack(nodeOf("INCOME" to 3000.0, "EXPENSES" to 1000.0, "INVESTMENTS" to 2000.0))
         // different order of amounts: without an anchor EXPENSES would sit in the middle
-        val ohne = Statistics.pack(knoten("INCOME" to 500.0, "EXPENSES" to 4000.0, "INVESTMENTS" to 800.0))
-        val mit = Statistics.pack(knoten("INCOME" to 500.0, "EXPENSES" to 4000.0, "INVESTMENTS" to 800.0), reihenfolge = erste.map { it.node.id })
+        val ohne = Statistics.pack(nodeOf("INCOME" to 500.0, "EXPENSES" to 4000.0, "INVESTMENTS" to 800.0))
+        val mit = Statistics.pack(nodeOf("INCOME" to 500.0, "EXPENSES" to 4000.0, "INVESTMENTS" to 800.0), reihenfolge = erste.map { it.node.id })
         assertEquals("EXPENSES", ohne.first().node.id)
         assertEquals("INCOME", mit.first().node.id)
         // no overlap, all three present
@@ -122,16 +122,16 @@ class Fassung080StatistikWischTest {
         assertEquals(1.0, mit.first { it.node.id == "EXPENSES" }.r, 1e-9)
     }
 
-    @Test fun fassung080HuelleUndMischung() {
-        val a = Statistics.huelle(Statistics.pack(knoten("A" to 100.0, "B" to 50.0)))!!
-        val b = Statistics.huelle(Statistics.pack(knoten("A" to 100.0)))!!
-        assertNull(Statistics.huelle(emptyList()))
-        assertEquals(a.breite, Statistics.mische(a, b, 0.0).breite, 1e-12)
-        assertEquals(b.breite, Statistics.mische(a, b, 1.0).breite, 1e-12)
+    @Test fun version080HullAndBlend() {
+        val a = Statistics.bubbleBounds(Statistics.pack(nodeOf("A" to 100.0, "B" to 50.0)))!!
+        val b = Statistics.bubbleBounds(Statistics.pack(nodeOf("A" to 100.0)))!!
+        assertNull(Statistics.bubbleBounds(emptyList()))
+        assertEquals(a.breite, Statistics.interpolateBounds(a, b, 0.0).breite, 1e-12)
+        assertEquals(b.breite, Statistics.interpolateBounds(a, b, 1.0).breite, 1e-12)
         assertEquals(2.0, b.breite, 1e-9)
     }
 
-    @Test fun fassung080PackenOhneAnkerUnveraendert() {
+    @Test fun version080PackingWithoutAnchorUnchanged() {
         val nodes = (1..7).map { Statistics.Node("n$it", it * 137.0 % 900 + 50) }
         assertEquals(Statistics.pack(nodes), Statistics.pack(nodes, reihenfolge = emptyList()))
         assertEquals(1.0, Statistics.pack(nodes).first().r, 1e-9)

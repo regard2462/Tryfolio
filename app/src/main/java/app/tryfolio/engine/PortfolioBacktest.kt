@@ -64,7 +64,7 @@ object PortfolioBacktest {
 
     // Calendar without time zone: days since 1970 from year, month, day and back (proleptic Gregorian).
 
-    fun datum(tag: Long): Triple<Int, Int, Int> {
+    fun dateOf(tag: Long): Triple<Int, Int, Int> {
         val z = tag + 719_468L
         val aera = z.floorDiv(146_097L)
         val tagDerAera = (z - aera * 146_097L).toInt()
@@ -77,7 +77,7 @@ object PortfolioBacktest {
         return Triple(j, m, d)
     }
 
-    fun tagVon(jahr: Int, monat: Int, tag: Int): Long {
+    fun dayFrom(jahr: Int, monat: Int, tag: Int): Long {
         val j = if (monat <= 2) jahr - 1 else jahr
         val aera = j.floorDiv(400)
         val jahrDerAera = j - aera * 400
@@ -86,31 +86,31 @@ object PortfolioBacktest {
         return aera * 146_097L + tagDerAera - 719_468L
     }
 
-    fun monatsLaenge(jahr: Int, monat: Int): Int = when (monat) {
+    fun monthLength(jahr: Int, monat: Int): Int = when (monat) {
         2 -> if (jahr % 4 == 0 && (jahr % 100 != 0 || jahr % 400 == 0)) 29 else 28
         4, 6, 9, 11 -> 30
         else -> 31
     }
 
     // Full months from start to tag; the month is full on the same day of the month, in shorter months on the last.
-    fun monateSeit(start: Long, tag: Long): Int {
-        val (j0, m0, d0) = datum(start)
-        val (j, m, d) = datum(tag)
-        val voll = d >= min(d0, monatsLaenge(j, m))
+    fun monthsSince(start: Long, tag: Long): Int {
+        val (j0, m0, d0) = dateOf(start)
+        val (j, m, d) = dateOf(tag)
+        val voll = d >= min(d0, monthLength(j, m))
         return (j - j0) * 12 + (m - m0) - if (voll) 0 else 1
     }
 
     // Monthly payments: from one month after von on the same day of the month, up to and including bis.
-    fun sparrate(von: Long, bis: Long, betrag: Double): List<Zahlung> {
+    fun savingsContributions(von: Long, bis: Long, betrag: Double): List<Zahlung> {
         if (!(betrag > 0) || bis <= von) return emptyList()
-        val (j0, m0, d0) = datum(von.floorDiv(TAG))
+        val (j0, m0, d0) = dateOf(von.floorDiv(TAG))
         val aus = ArrayList<Zahlung>()
         var n = 1
         while (true) {
             val monate = j0 * 12 + (m0 - 1) + n
             val j = monate.floorDiv(12)
             val m = monate - j * 12 + 1
-            val t = tagVon(j, m, min(d0, monatsLaenge(j, m))) * TAG
+            val t = dayFrom(j, m, min(d0, monthLength(j, m))) * TAG
             if (t > bis) break
             aus += Zahlung(t, betrag)
             n++
@@ -121,7 +121,7 @@ object PortfolioBacktest {
     // Prices of a security as days and closing prices, ascending, per day the last valid price.
     private class Kursreihe(val tage: LongArray, val kurse: DoubleArray)
 
-    private fun kursreihe(reihe: List<Pair<Long, Double>>): Kursreihe {
+    private fun priceSeries(reihe: List<Pair<Long, Double>>): Kursreihe {
         val sauber = reihe.filter { it.second.isFinite() && it.second > 0 }.sortedBy { it.first }
         val tage = ArrayList<Long>(sauber.size)
         val kurse = ArrayList<Double>(sauber.size)
@@ -134,9 +134,9 @@ object PortfolioBacktest {
 
     // Common period of several price series in ms (first and last day); null if one is empty or nothing
     // common remains.
-    fun zeitraum(kurse: List<List<Pair<Long, Double>>>): Pair<Long, Long>? = grenzen(kurse.map { kursreihe(it) })?.let { it.first * TAG to it.second * TAG }
+    fun periodFor(kurse: List<List<Pair<Long, Double>>>): Pair<Long, Long>? = boundsOf(kurse.map { priceSeries(it) })?.let { it.first * TAG to it.second * TAG }
 
-    private fun grenzen(reihen: List<Kursreihe>): Pair<Long, Long>? {
+    private fun boundsOf(reihen: List<Kursreihe>): Pair<Long, Long>? {
         if (reihen.isEmpty() || reihen.any { it.tage.isEmpty() }) return null
         val anfang = reihen.maxOf { it.tage.first() }
         val spaet = reihen.maxOf { it.tage.last() }
@@ -147,11 +147,11 @@ object PortfolioBacktest {
 
     // Permitted deviation of a building block with a band: the band, for small building blocks at most the fraction
     // RELATIV of its target (like Umschichtschwelle.schwelle for the fixed band of 10 points).
-    fun erlaubt(ziel: Double, band: Double): Double =
+    fun allowed(ziel: Double, band: Double): Double =
         if (ziel <= Umschichtschwelle.KLEIN_BIS) min(band, ziel * Umschichtschwelle.RELATIV) else band
 
     // Null for unsuitable input, without a common period or with fewer than two trading days.
-    fun rechnen(e: Eingabe): Ergebnis? {
+    fun calculateIt(e: Eingabe): Ergebnis? {
         if (e.kurse.isEmpty() || e.kurse.size != e.gewichte.size || !(e.start > 0) || !e.start.isFinite()) return null
         if (e.gewichte.any { !it.isFinite() || it < 0 }) return null
         val summe = e.gewichte.sum()
@@ -160,8 +160,8 @@ object PortfolioBacktest {
         val stellen = e.gewichte.indices.filter { e.gewichte[it] > 0 }
         val n = stellen.size
         val w = DoubleArray(n) { e.gewichte[stellen[it]] / summe }
-        val reihen = stellen.map { kursreihe(e.kurse[it]) }
-        val (gemeinsamAb, gemeinsamBis) = grenzen(reihen) ?: return null
+        val reihen = stellen.map { priceSeries(e.kurse[it]) }
+        val (gemeinsamAb, gemeinsamBis) = boundsOf(reihen) ?: return null
         val anfang = maxOf(gemeinsamAb, e.von?.floorDiv(TAG) ?: Long.MIN_VALUE)
         val ende = minOf(gemeinsamBis, e.bis?.floorDiv(TAG) ?: Long.MAX_VALUE)
         if (ende <= anfang) return null
@@ -177,7 +177,7 @@ object PortfolioBacktest {
         val gebucht = ArrayList<Zahlung>()
         var kostenSumme = 0.0
         var umschichtungen = 0
-        fun wert(): Double { var s = 0.0; for (i in 0 until n) s += stueck[i] * kurs[i]; return s }
+        fun valueFor(): Double { var s = 0.0; for (i in 0 until n) s += stueck[i] * kurs[i]; return s }
 
         // Invest amount by target weights
         fun kaufen(t: Long, betrag: Double) {
@@ -193,8 +193,8 @@ object PortfolioBacktest {
 
         // Take amount proportionally from all securities; the costs of the sale reduce the payout, not the portfolio.
         // Returns the withdrawn amount (at most the whole portfolio).
-        fun entnehmen(t: Long, betrag: Double): Double {
-            val gesamt = wert()
+        fun withdrawAmount(t: Long, betrag: Double): Double {
+            val gesamt = valueFor()
             if (gesamt <= 0) return 0.0
             val anteil = min(1.0, betrag / gesamt)
             for (i in 0 until n) {
@@ -209,8 +209,8 @@ object PortfolioBacktest {
         }
 
         // Set everything to the target weights; the costs are deducted from the portfolio value. Without a necessary trade nothing happens.
-        fun umschichten(t: Long) {
-            val gesamt = wert()
+        fun rebalanceCard(t: Long) {
+            val gesamt = valueFor()
             if (gesamt <= 0) return
             val schwelle = gesamt * 1e-7
             var k = 0.0
@@ -255,7 +255,7 @@ object PortfolioBacktest {
                 kurs[i] = r.kurse[zeiger[i]]
             }
             val t = d * TAG
-            val offen = wert()
+            val offen = valueFor()
             var fluss = 0.0
             if (k == 0) {
                 kaufen(t, e.start)
@@ -268,22 +268,22 @@ object PortfolioBacktest {
                     val b = zahlungen[z++].betrag
                     if (b > 0) { kaufen(t, b); gebucht += Zahlung(t, b); fluss += b }
                     else {
-                        val raus = entnehmen(t, -b)
+                        val raus = withdrawAmount(t, -b)
                         if (raus > 0) { gebucht += Zahlung(t, -raus); fluss -= raus }
                     }
                 }
-                val gesamt = wert()
+                val gesamt = valueFor()
                 if (gesamt > 0) {
                     val faellig = if (band != null) {
-                        (0 until n).any { i -> abs(stueck[i] * kurs[i] / gesamt - w[i]) > erlaubt(w[i], band) + 1e-12 }
+                        (0 until n).any { i -> abs(stueck[i] * kurs[i] / gesamt - w[i]) > allowed(w[i], band) + 1e-12 }
                     } else if (e.regel.takt.monate > 0) {
-                        val p = monateSeit(tage.first(), d) / e.regel.takt.monate
+                        val p = monthsSince(tage.first(), d) / e.regel.takt.monate
                         if (p > periode) { periode = p; true } else false
                     } else false
-                    if (faellig) umschichten(t)
+                    if (faellig) rebalanceCard(t)
                 }
             }
-            val schluss = wert()
+            val schluss = valueFor()
             val brutto = offen + fluss
             if (brutto > 0) uebertrag *= schluss / brutto
             vorher = schluss
@@ -297,12 +297,12 @@ object PortfolioBacktest {
 
     // In purchasing power of the start day: values, index and payments divided by the price increase since the start.
     // preis: price index at the time (ms); null if it is missing at the start or at a point.
-    fun real(e: Ergebnis, preis: (Long) -> Double?): Ergebnis? {
+    fun realValue(e: Ergebnis, preis: (Long) -> Double?): Ergebnis? {
         val p0 = preis(e.verlauf.first().first)?.takeIf { it > 0 } ?: return null
-        fun faktor(t: Long): Double? = preis(t)?.takeIf { it > 0 }?.let { p0 / it }
-        val verlauf = e.verlauf.map { (t, v) -> t to v * (faktor(t) ?: return null) }
-        val index = e.index.map { (t, v) -> t to v * (faktor(t) ?: return null) }
-        val zahlungen = e.zahlungen.map { it.copy(betrag = it.betrag * (faktor(it.t) ?: return null)) }
+        fun factorOf(t: Long): Double? = preis(t)?.takeIf { it > 0 }?.let { p0 / it }
+        val verlauf = e.verlauf.map { (t, v) -> t to v * (factorOf(t) ?: return null) }
+        val index = e.index.map { (t, v) -> t to v * (factorOf(t) ?: return null) }
+        val zahlungen = e.zahlungen.map { it.copy(betrag = it.betrag * (factorOf(it.t) ?: return null)) }
         return e.copy(verlauf = verlauf, index = index, zahlungen = zahlungen)
     }
 
@@ -310,7 +310,7 @@ object PortfolioBacktest {
     // on which the high was reached again (null if not yet), tage = duration from the high until then or to the end.
     data class Rueckgang(val tiefe: Double, val von: Long, val tief: Long, val bis: Long?, val tage: Long)
 
-    fun rueckgang(reihe: List<Pair<Long, Double>>): Rueckgang? {
+    fun declineOf(reihe: List<Pair<Long, Double>>): Rueckgang? {
         if (reihe.size < 2) return null
         var hoch = reihe.first().second
         var hochZeit = reihe.first().first
@@ -329,7 +329,7 @@ object PortfolioBacktest {
     }
 
     // Distance to the previous high per point (0 or negative, as a fraction).
-    fun rueckgangReihe(reihe: List<Pair<Long, Double>>): List<Pair<Long, Double>> {
+    fun drawdownSeries(reihe: List<Pair<Long, Double>>): List<Pair<Long, Double>> {
         var hoch = 0.0
         return reihe.map { (t, v) ->
             if (v > hoch) hoch = v
@@ -354,17 +354,17 @@ object PortfolioBacktest {
     )
 
     // zins: risk-free rate per year as a fraction for Sharpe and Sortino (Risiko.kennzahlen).
-    fun kennzahlen(e: Ergebnis, zins: Double = 0.0): Kennzahlen {
+    fun metricsFor(e: Ergebnis, zins: Double = 0.0): Kennzahlen {
         val index = e.index
         val jahre = (index.last().first - index.first().first) / (JAHR_TAGE * TAG)
         val gesamt = index.last().second / index.first().second - 1
         val lang = jahre >= 0.95
-        val r = Risiko.tagesrenditen(index)
+        val r = Risiko.dailyReturns(index)
         val schwankung = if (r.size >= 20 && jahre > 0) {
             val m = r.average()
             sqrt(r.sumOf { (it - m) * (it - m) } / (r.size - 1)) * sqrt(r.size / jahre)
         } else null
-        val risiko = Risiko.kennzahlen(index, zins)
+        val risiko = Risiko.metricsFor(index, zins)
         val geld = if (lang) PortfolioTools.moneyWeighted(e.zahlungen.map { PortfolioTools.Flow(it.t, it.betrag, "") }, e.endwert, e.verlauf.last().first) else null
         return Kennzahlen(
             endwert = e.endwert,
@@ -374,7 +374,7 @@ object PortfolioBacktest {
             zeitgewichtet = if (lang && gesamt > -1) (1 + gesamt).pow(1 / jahre) - 1 else null,
             geldgewichtet = geld,
             schwankung = schwankung,
-            rueckgang = rueckgang(index),
+            rueckgang = declineOf(index),
             sharpe = risiko?.sharpe,
             sortino = risiko?.sortino,
         )
@@ -393,7 +393,7 @@ object PortfolioBacktest {
         val jahre: Int, val fenster: Int, val min: Double, val q1: Double, val median: Double, val q3: Double, val max: Double, val verlust: Double,
     )
 
-    fun haltedauer(reihe: List<Pair<Long, Double>>, jahre: Int, minFenster: Int = MIN_FENSTER): Haltedauer? {
+    fun holdingPeriodStats(reihe: List<Pair<Long, Double>>, jahre: Int, minFenster: Int = MIN_FENSTER): Haltedauer? {
         if (jahre <= 0 || reihe.size < 2) return null
         val dauer = (jahre * JAHR_TAGE * TAG).toLong()
         val renditen = ArrayList<Double>()
@@ -409,17 +409,17 @@ object PortfolioBacktest {
         if (renditen.size < minFenster) return null
         val s = renditen.sorted()
         return Haltedauer(
-            jahre, s.size, s.first(), Risiko.quantil(s, 0.25), Risiko.quantil(s, 0.5), Risiko.quantil(s, 0.75), s.last(),
+            jahre, s.size, s.first(), Risiko.quantileOfSorted(s, 0.25), Risiko.quantileOfSorted(s, 0.5), Risiko.quantileOfSorted(s, 0.75), s.last(),
             s.count { it < 0 }.toDouble() / s.size,
         )
     }
 
     // All holding periods for which the series yields enough windows.
-    fun haltedauern(reihe: List<Pair<Long, Double>>, minFenster: Int = MIN_FENSTER): List<Haltedauer> =
-        HALTEDAUERN.mapNotNull { haltedauer(reihe, it, minFenster) }
+    fun holdingPeriods(reihe: List<Pair<Long, Double>>, minFenster: Int = MIN_FENSTER): List<Haltedauer> =
+        HALTEDAUERN.mapNotNull { holdingPeriodStats(reihe, it, minFenster) }
 
     // The same mix with several rebalancing rules side by side: never, yearly, quarterly and the band.
-    fun regelVergleich(e: Eingabe, band: Double): List<Pair<Regel, Ergebnis>> =
+    fun compareRules(e: Eingabe, band: Double): List<Pair<Regel, Ergebnis>> =
         listOf(Regel(Takt.NIE), Regel(Takt.JAEHRLICH), Regel(Takt.QUARTAL), Regel(Takt.JAEHRLICH, band))
-            .mapNotNull { r -> rechnen(e.copy(regel = r))?.let { r to it } }
+            .mapNotNull { r -> calculateIt(e.copy(regel = r))?.let { r to it } }
 }

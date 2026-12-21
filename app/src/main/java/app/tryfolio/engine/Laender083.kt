@@ -3,7 +3,7 @@ package app.tryfolio.engine
 import kotlin.math.abs
 
 // Country sheet 0.83: eleven further World Bank metrics (WDI, CC BY 4.0) as rows in existing sections.
-// Only what is read and calculated without network is here. Fetch: AppState.weltbankViele (one fetch per ID for all
+// Only what is read and calculated without network is here. Fetch: AppState.worldBankMany (one fetch per ID for all
 // countries, stored for a week), display: ui/LaenderWirtschaft.kt (structure) and ui/LaenderSchulden.kt.
 // Market capitalisation in percent of GDP (CM.MKT.LCAP.GD.ZS) and direct investment (BX.KLT.DINV.WD.GD.ZS) already exist in
 // LaenderMarkt.Kennzahl and therefore do not appear again.
@@ -43,11 +43,11 @@ object Laender083 {
 
     class Zeile(val kennzahl: Kennzahl, val wert: Double, val jahr: Int)
 
-    fun kennungen(gruppe: Gruppe): List<String> = Kennzahl.entries.filter { it.gruppe == gruppe }.map { it.kennung }
+    fun countryIds(gruppe: Gruppe): List<String> = Kennzahl.entries.filter { it.gruppe == gruppe }.map { it.kennung }
 
     // Rows of a group in a fixed order for one country (ISO alpha-3). Metrics without a value, with a non-finite value
     // or with a value older than HOECHSTALTER are dropped. There are never rows for aggregates.
-    fun zeilen(gruppe: Gruppe, a3: String, reihen: Map<String, Weltbank.Reihe?>, jetztJahr: Int): List<Zeile> {
+    fun linesFor(gruppe: Gruppe, a3: String, reihen: Map<String, Weltbank.Reihe?>, jetztJahr: Int): List<Zeile> {
         if (a3 in AGGREGATE) return emptyList()
         return Kennzahl.entries.filter { it.gruppe == gruppe }.mapNotNull { k ->
             val w = reihen[k.kennung]?.werte?.get(a3) ?: return@mapNotNull null

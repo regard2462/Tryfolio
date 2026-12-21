@@ -36,14 +36,14 @@ import app.tryfolio.i18n.EtfVola084Texte
 // (min to max, 25 to 75 percent, median) over 10 to 126 trading days with current RV and ATM IV points
 // and a short classification table. Platform-neutral for Android and desktop.
 @Composable
-internal fun VolaKegelKarte(
+internal fun VolatilityConeCard(
     dailyCloses: List<Double>,
     atmIv30: Double?,
     ivStruktur: List<OptionsVola.Punkt> = emptyList(),
 ) {
     val strukturPaare = remember(ivStruktur) { ivStruktur.map { it.tage to it.iv } }
     val kegel = remember(dailyCloses, atmIv30, strukturPaare) {
-        VolaKegel084.berechnen(dailyCloses, atmIv30, strukturPaare)
+        VolaKegel084.calculate(dailyCloses, atmIv30, strukturPaare)
     } ?: return
 
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -147,7 +147,7 @@ internal fun VolaKegelKarte(
         }
 
         // Band polygon between upper and lower series
-        fun bandPfad(oben: (VolaKegel084.Band) -> Double, unten: (VolaKegel084.Band) -> Double): Path = Path().apply {
+        fun bandPath(oben: (VolaKegel084.Band) -> Double, unten: (VolaKegel084.Band) -> Double): Path = Path().apply {
             kegel.baender.forEachIndexed { i, b ->
                 val x = xPos(i)
                 val y = yPos(oben(b))
@@ -159,8 +159,8 @@ internal fun VolaKegelKarte(
             close()
         }
 
-        drawPath(bandPfad({ it.max }, { it.min }), color = bandFarbe.copy(alpha = spanneAlpha))
-        drawPath(bandPfad({ it.p75 }, { it.p25 }), color = bandFarbe.copy(alpha = kernAlpha))
+        drawPath(bandPath({ it.max }, { it.min }), color = bandFarbe.copy(alpha = spanneAlpha))
+        drawPath(bandPath({ it.p75 }, { it.p25 }), color = bandFarbe.copy(alpha = kernAlpha))
 
         // Median line
         val medPfad = Path().apply {
@@ -224,17 +224,17 @@ internal fun VolaKegelKarte(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        LegendePunkt(bandFarbe.copy(alpha = spanneLegAlpha), EtfVola084Texte.t("vk.legendeSpanne"))
-        LegendePunkt(bandFarbe.copy(alpha = kernLegAlpha), EtfVola084Texte.t("vk.legendeKern"))
-        LegendePunkt(bandFarbe, EtfVola084Texte.t("vk.legendeMedian"))
+        LegendDot(bandFarbe.copy(alpha = spanneLegAlpha), EtfVola084Texte.t("vk.legendeSpanne"))
+        LegendDot(bandFarbe.copy(alpha = kernLegAlpha), EtfVola084Texte.t("vk.legendeKern"))
+        LegendDot(bandFarbe, EtfVola084Texte.t("vk.legendeMedian"))
     }
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 2.dp, bottom = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        LegendePunkt(rvFarbe, EtfVola084Texte.t("vk.legendeRv"))
-        if (hatIv) LegendePunkt(ivFarbe, EtfVola084Texte.t("vk.legendeIv"))
+        LegendDot(rvFarbe, EtfVola084Texte.t("vk.legendeRv"))
+        if (hatIv) LegendDot(ivFarbe, EtfVola084Texte.t("vk.legendeIv"))
     }
 
     // Short classification table per window
@@ -256,7 +256,7 @@ internal fun VolaKegelKarte(
             if (hatIv) add(b.iv?.let { Fmt.pct(it * 100.0, 0) }.orEmpty())
         }
     }
-    FesteTabelle(kopf, zeilen, Modifier.padding(top = 2.dp))
+    FixedTable(kopf, zeilen, Modifier.padding(top = 2.dp))
     Text(
         EtfVola084Texte.t("vk.hinweis", kegel.tageBasis.toString()),
         style = MaterialTheme.typography.labelSmall,
@@ -266,7 +266,7 @@ internal fun VolaKegelKarte(
 }
 
 @Composable
-private fun LegendePunkt(farbe: Color, text: String) {
+private fun LegendDot(farbe: Color, text: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(8.dp).clip(CircleShape).background(farbe))
         Spacer(Modifier.width(4.dp))

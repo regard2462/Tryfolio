@@ -31,7 +31,7 @@ import app.tryfolio.engine.KursDatei
 import app.tryfolio.i18n.KursDateiTexte
 import app.tryfolio.i18n.S
 import app.tryfolio.market.EigeneKurse
-import app.tryfolio.plattform.rememberOeffnenRoh
+import app.tryfolio.plattform.rememberRawFileOpener
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -44,23 +44,23 @@ private val TAG_MS = 86_400_000L
 private class Vorschau(val ergebnis: KursDatei.Ergebnis?, val fehler: String?)
 
 // Date of a trading day in the display; the candles are at UTC midnight, at midday it falls on the day in every time zone
-private fun tagText(tag: Long): String = Fmt.date(tag * TAG_MS + TAG_MS / 2)
+private fun dayText(tag: Long): String = Fmt.date(tag * TAG_MS + TAG_MS / 2)
 
 // Returns the function that opens the file chooser; the dialog after the choice is attached at the calling place.
 // vorgabe: symbol that is prefilled when there is exactly one series (empty: symbol from file or file name).
 // gespeichert: called after successful saving.
 @Composable
-fun rememberKursdateiEinlesen(state: AppState, vorgabe: String = "", gespeichert: () -> Unit = {}): () -> Unit {
+fun rememberPriceFileReader(state: AppState, vorgabe: String = "", gespeichert: () -> Unit = {}): () -> Unit {
     val scope = rememberCoroutineScope()
     var vorschau by remember { mutableStateOf<Vorschau?>(null) }
     val t = KursDateiTexte
-    val oeffnen = rememberOeffnenRoh { name, daten ->
+    val oeffnen = rememberRawFileOpener { name, daten ->
         if (daten == null) {
             state.showToast(t.t("unlesbar"))
-            return@rememberOeffnenRoh
+            return@rememberRawFileOpener
         }
         scope.launch {
-            val e = withContext(Dispatchers.Default) { KursDatei.einlesen(name, daten) }
+            val e = withContext(Dispatchers.Default) { KursDatei.readIn(name, daten) }
             vorschau = when {
                 e.zuGross -> Vorschau(null, t.t("zuGross"))
                 e.reihen.isEmpty() -> Vorschau(null, t.t("nichtErkannt"))
@@ -69,13 +69,13 @@ fun rememberKursdateiEinlesen(state: AppState, vorgabe: String = "", gespeichert
         }
     }
     vorschau?.let { v ->
-        KursdateiDialog(
+        PriceFileDialog(
             v, vorgabe,
             speichern = { symbol ->
-                val e = v.ergebnis ?: return@KursdateiDialog
+                val e = v.ergebnis ?: return@PriceFileDialog
                 vorschau = null
                 scope.launch {
-                    val n = withContext(Dispatchers.Default) { EigeneKurse.speichern(e.reihen, symbol) }
+                    val n = withContext(Dispatchers.Default) { EigeneKurse.persist(e.reihen, symbol) }
                     state.showToast(
                         when (n) {
                             0 -> t.t("nichtGespeichert")
@@ -93,7 +93,7 @@ fun rememberKursdateiEinlesen(state: AppState, vorgabe: String = "", gespeichert
 }
 
 @Composable
-private fun DialogZeile(label: String, wert: String) {
+private fun DialogRow(label: String, wert: String) {
     Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
         Spacer(Modifier.width(12.dp))
@@ -103,7 +103,7 @@ private fun DialogZeile(label: String, wert: String) {
 
 // Result of the file in three lines (from, to, days); with exactly one series the symbol to change is at the top.
 @Composable
-private fun KursdateiDialog(v: Vorschau, vorgabe: String, speichern: (symbol: String?) -> Unit, zu: () -> Unit) {
+private fun PriceFileDialog(v: Vorschau, vorgabe: String, speichern: (symbol: String?) -> Unit, zu: () -> Unit) {
     val t = KursDateiTexte
     val e = v.ergebnis
     val einzeln = e != null && e.reihen.size == 1
@@ -131,18 +131,18 @@ private fun KursdateiDialog(v: Vorschau, vorgabe: String, speichern: (symbol: St
                     if (einzeln) {
                         OutlinedTextField(
                             value = symbol,
-                            onValueChange = { symbol = EigeneKurse.symbolSauber(it) },
+                            onValueChange = { symbol = EigeneKurse.cleanSymbol(it) },
                             label = { Text(t.t("symbol")) },
                             singleLine = true,
                             shape = RoundedCornerShape(Radius.field),
                             modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
                         )
                     } else {
-                        DialogZeile(t.t("reihen"), Fmt.num(e.reihen.size.toDouble(), 0))
+                        DialogRow(t.t("reihen"), Fmt.num(e.reihen.size.toDouble(), 0))
                     }
-                    DialogZeile(t.t("von"), tagText(spanne.first))
-                    DialogZeile(t.t("bis"), tagText(spanne.second))
-                    DialogZeile(t.t("tage"), Fmt.num(spanne.third.toDouble(), 0))
+                    DialogRow(t.t("von"), dayText(spanne.first))
+                    DialogRow(t.t("bis"), dayText(spanne.second))
+                    DialogRow(t.t("tage"), Fmt.num(spanne.third.toDouble(), 0))
                     val grau = MaterialTheme.colorScheme.onSurfaceVariant
                     if (e.uebersprungen > 0) Text(
                         if (e.uebersprungen == 1) t.t("uebersprungen1") else t.t("uebersprungen", Fmt.num(e.uebersprungen.toDouble(), 0)),
@@ -167,16 +167,16 @@ private fun KursdateiDialog(v: Vorschau, vorgabe: String, speichern: (symbol: St
 
 // Row for opening the file chooser in the link font
 @Composable
-fun KursdateiLink(einlesen: () -> Unit, modifier: Modifier = Modifier) {
+fun PriceFileLink(einlesen: () -> Unit, modifier: Modifier = Modifier) {
     Text(
         KursDateiTexte.t("einlesen"), style = MaterialTheme.typography.labelMedium, color = LocalSignal.current.link,
-        modifier = modifier.padding(horizontal = 12.dp).textKlick(8.dp, role = Role.Button, onClick = einlesen).padding(8.dp),
+        modifier = modifier.padding(horizontal = 12.dp).textClick(8.dp, role = Role.Button, onClick = einlesen).padding(8.dp),
     )
 }
 
 // Section of the access credentials page: header with the permitted formats, import, below it the number of series collapsed and
 // expanded the list with period, number of days and delete. The list is made of individual entries in the LazyColumn.
-fun LazyListScope.eigeneKursdateien(
+fun LazyListScope.ownPriceFiles(
     einlesen: () -> Unit, eintraege: List<EigeneKurse.Eintrag>, offen: Boolean, umschalten: () -> Unit,
 ) {
     item(key = "kd-kopf", contentType = "kd-kopf") {
@@ -189,7 +189,7 @@ fun LazyListScope.eigeneKursdateien(
                 KursDateiTexte.t("formate"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
             )
-            KursdateiLink(einlesen)
+            PriceFileLink(einlesen)
         }
     }
     if (eintraege.isNotEmpty()) {
@@ -202,18 +202,18 @@ fun LazyListScope.eigeneKursdateien(
                     if (eintraege.size == 1) KursDateiTexte.t("reihenZahl1") else KursDateiTexte.t("reihenZahl", Fmt.num(eintraege.size.toDouble(), 0)),
                     style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f),
                 )
-                AufklappPfeil(offen)
+                ExpandArrow(offen)
             }
         }
     }
     if (offen) items(eintraege, key = { "kd-" + it.symbol }, contentType = { "kd-reihe" }) { e ->
         Column(Modifier.fillMaxWidth()) {
-            Trennlinie(Modifier, thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
+            SeparatorLine(Modifier, thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
                     Text(e.symbol, style = MaterialTheme.typography.bodyMedium)
                     Text(
-                        KursDateiTexte.t("zeitraum", tagText(e.vonTag), tagText(e.bisTag)),
+                        KursDateiTexte.t("zeitraum", dayText(e.vonTag), dayText(e.bisTag)),
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1, softWrap = false,
                     )
@@ -223,7 +223,7 @@ fun LazyListScope.eigeneKursdateien(
                     KursDateiTexte.t("tageZahl", Fmt.num(e.anzahl.toDouble(), 0)), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false,
                 )
-                TextButton(onClick = { EigeneKurse.loeschen(e.symbol) }) {
+                TextButton(onClick = { EigeneKurse.deleteItem(e.symbol) }) {
                     Text(KursDateiTexte.t("loeschen"), color = MaterialTheme.colorScheme.error, maxLines = 1, softWrap = false)
                 }
             }

@@ -66,7 +66,7 @@ import app.tryfolio.engine.Leinwand
 import app.tryfolio.engine.SeitenAusrichtung
 import app.tryfolio.i18n.I18n
 import app.tryfolio.i18n.S
-import app.tryfolio.plattform.horizontalScrollMaus
+import app.tryfolio.plattform.horizontalMouseScroll
 import kotlin.math.hypot
 
 // Axes for the quadrant scatter plot in the stock finder.
@@ -100,7 +100,7 @@ object AktienfinderQuadrant {
         // Points outside the axes (outliers): they lie at the edge and are drawn as a hollow circle
         val ausreisser: Int = 0,
     ) {
-        fun istAusreisser(p: Punkt): Boolean = p.x < minX || p.x > maxX || p.y < minY || p.y > maxY
+        fun isOutlierPoint(p: Punkt): Boolean = p.x < minX || p.x > maxX || p.y < minY || p.y > maxY
     }
 
     // Axis range: with many points and single outliers, the range within two interquartile ranges around the
@@ -109,7 +109,7 @@ object AktienfinderQuadrant {
     private const val MIN_PUNKTE_FUER_KAPPUNG = 50
     private const val KAPPUNG_FAKTOR = 1.6
 
-    private fun achsenBereich(werte: List<Double>): Pair<Double, Double> {
+    private fun axisRange(werte: List<Double>): Pair<Double, Double> {
         val sortiert = werte.sorted()
         val voll = sortiert.first() to sortiert.last()
         if (sortiert.size < MIN_PUNKTE_FUER_KAPPUNG) return voll
@@ -123,7 +123,7 @@ object AktienfinderQuadrant {
         return if (hi - lo > 1e-6 && ganz > KAPPUNG_FAKTOR * (hi - lo)) lo to hi else voll
     }
 
-    fun wert(e: Aktienfinder.Ergebnis, achse: QuadrantAchse): Double? {
+    fun valueFor(e: Aktienfinder.Ergebnis, achse: QuadrantAchse): Double? {
         val d = e.daten
         val raw = when (achse) {
             QuadrantAchse.PUNKTE -> e.gesamt
@@ -145,14 +145,14 @@ object AktienfinderQuadrant {
         return if (sortiert.size % 2 == 1) sortiert[m] else (sortiert[m - 1] + sortiert[m]) / 2.0
     }
 
-    fun aufbereiten(
+    fun prepareSparkline(
         ergebnisse: List<Aktienfinder.Ergebnis>,
         achseX: QuadrantAchse,
         achseY: QuadrantAchse,
     ): Daten {
         val punkte = ergebnisse.mapNotNull { e ->
-            val x = wert(e, achseX) ?: return@mapNotNull null
-            val y = wert(e, achseY) ?: return@mapNotNull null
+            val x = valueFor(e, achseX) ?: return@mapNotNull null
+            val y = valueFor(e, achseY) ?: return@mapNotNull null
             Punkt(e, x, y)
         }
         if (punkte.isEmpty()) return Daten(emptyList(), 0.0, 1.0, 0.0, 1.0, 0.5, 0.5)
@@ -162,8 +162,8 @@ object AktienfinderQuadrant {
         val medY = median(ys)
         val ohneMinus = xs.min() >= 0.0
         val ohneMinusY = ys.min() >= 0.0
-        var (minX, maxX) = achsenBereich(xs)
-        var (minY, maxY) = achsenBereich(ys)
+        var (minX, maxX) = axisRange(xs)
+        var (minY, maxY) = axisRange(ys)
         if (maxX - minX < 1e-6) {
             minX -= 1.0
             maxX += 1.0
@@ -186,7 +186,7 @@ object AktienfinderQuadrant {
         return Daten(punkte, minX, maxX, minY, maxY, medX, medY, ausserhalb)
     }
 
-    fun achseName(achse: QuadrantAchse, deutsch: Boolean = I18n.lang == Lang.DE): String = when (achse) {
+    fun axisName(achse: QuadrantAchse, deutsch: Boolean = I18n.lang == Lang.DE): String = when (achse) {
         QuadrantAchse.PUNKTE -> if (deutsch) "Punktzahl" else "Score"
         QuadrantAchse.KGV -> if (deutsch) "KGV" else "P/E"
         QuadrantAchse.UMSATZWACHSTUM -> if (deutsch) "Umsatzwachstum" else "Revenue growth"
@@ -196,7 +196,7 @@ object AktienfinderQuadrant {
         QuadrantAchse.TREND_JAHR -> if (deutsch) "1-Jahr-Trend" else "1Y trend"
     }
 
-    fun wertFormat(achse: QuadrantAchse, v: Double, deutsch: Boolean = I18n.lang == Lang.DE): String = when (achse) {
+    fun formatAxisValue(achse: QuadrantAchse, v: Double, deutsch: Boolean = I18n.lang == Lang.DE): String = when (achse) {
         QuadrantAchse.PUNKTE -> Fmt.num(v, 0) + if (deutsch) " Pkt." else " pts"
         QuadrantAchse.KGV -> Fmt.num(v, 1) + "x"
         QuadrantAchse.UMSATZWACHSTUM,
@@ -207,7 +207,7 @@ object AktienfinderQuadrant {
     }
 }
 
-internal fun quadrantAnsichtTitel(): String = if (I18n.lang == Lang.DE) "Quadrant" else "Quadrant"
+internal fun quadrantViewTitle(): String = if (I18n.lang == Lang.DE) "Quadrant" else "Quadrant"
 
 // Zoom (gestures, mouse wheel with Ctrl) as with the heatmap via KartenZoom; the axes stay, only the position of the points is zoomed.
 private const val QUADRANT_MAX_ZOOM = 8f
@@ -216,18 +216,18 @@ private val QPAD_RECHTS = 12.dp
 private val QPAD_OBEN = 14.dp
 private val QPAD_UNTEN = 28.dp
 
-private fun quadrantStellen(spanne: Double): Int = if (spanne >= 10.0) 0 else if (spanne >= 1.0) 1 else 2
+private fun quadrantDecimals(spanne: Double): Int = if (spanne >= 10.0) 0 else if (spanne >= 1.0) 1 else 2
 
-private fun quadrantStatistik(daten: AktienfinderQuadrant.Daten, achseX: QuadrantAchse, achseY: QuadrantAchse, deutsch: Boolean): String =
+private fun quadrantStatistics(daten: AktienfinderQuadrant.Daten, achseX: QuadrantAchse, achseY: QuadrantAchse, deutsch: Boolean): String =
     if (deutsch) {
-        "${daten.punkte.size} Aktien  Median X ${AktienfinderQuadrant.wertFormat(achseX, daten.medianX, true)}  Median Y ${AktienfinderQuadrant.wertFormat(achseY, daten.medianY, true)}"
+        "${daten.punkte.size} Aktien  Median X ${AktienfinderQuadrant.formatAxisValue(achseX, daten.medianX, true)}  Median Y ${AktienfinderQuadrant.formatAxisValue(achseY, daten.medianY, true)}"
     } else {
-        "${daten.punkte.size} stocks  Median X ${AktienfinderQuadrant.wertFormat(achseX, daten.medianX, false)}  Median Y ${AktienfinderQuadrant.wertFormat(achseY, daten.medianY, false)}"
+        "${daten.punkte.size} stocks  Median X ${AktienfinderQuadrant.formatAxisValue(achseX, daten.medianX, false)}  Median Y ${AktienfinderQuadrant.formatAxisValue(achseY, daten.medianY, false)}"
     }
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-internal fun FinderQuadrantAnsicht(
+internal fun FinderQuadrantView(
     state: AppState,
     ergebnisse: List<Aktienfinder.Ergebnis>,
     onOpen: (String) -> Unit,
@@ -238,7 +238,7 @@ internal fun FinderQuadrantAnsicht(
     var ausgewaehlt by remember(ergebnisse, achseX, achseY) { mutableStateOf<AktienfinderQuadrant.Punkt?>(null) }
 
     val daten = remember(ergebnisse, achseX, achseY) {
-        AktienfinderQuadrant.aufbereiten(ergebnisse, achseX, achseY)
+        AktienfinderQuadrant.prepareSparkline(ergebnisse, achseX, achseY)
     }
     // Zoom and section apply per axis pair and data state
     val zoom = remember(daten) { KartenZoom() }
@@ -246,23 +246,23 @@ internal fun FinderQuadrantAnsicht(
     var bildOffen by remember { mutableStateOf(false) }
 
     val achsen = QuadrantAchse.entries
-    val achsenNamen = remember(deutsch) { achsen.map { AktienfinderQuadrant.achseName(it, deutsch) } }
+    val achsenNamen = remember(deutsch) { achsen.map { AktienfinderQuadrant.axisName(it, deutsch) } }
     val wahlRoll = rememberScrollState()
 
     Column(Modifier.fillMaxWidth().padding(top = 14.dp)) {
         // Axis choice for X and Y
         Row(
-            Modifier.fillMaxWidth().randVerlauf(wahlRoll).horizontalScrollMaus(wahlRoll).padding(horizontal = 20.dp),
+            Modifier.fillMaxWidth().edgeFade(wahlRoll).horizontalMouseScroll(wahlRoll).padding(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            MenuePille(
-                "X: " + AktienfinderQuadrant.achseName(achseX, deutsch),
+            MenuPill(
+                "X: " + AktienfinderQuadrant.axisName(achseX, deutsch),
                 true,
                 achsenNamen,
                 achsen.indexOf(achseX),
             ) { achseX = achsen[it] }
-            MenuePille(
-                "Y: " + AktienfinderQuadrant.achseName(achseY, deutsch),
+            MenuPill(
+                "Y: " + AktienfinderQuadrant.axisName(achseY, deutsch),
                 true,
                 achsenNamen,
                 achsen.indexOf(achseY),
@@ -284,18 +284,18 @@ internal fun FinderQuadrantAnsicht(
         // Header as with the heatmaps: metrics on the left, image export and full screen on the right
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = quadrantStatistik(daten, achseX, achseY, deutsch),
+                text = quadrantStatistics(daten, achseX, achseY, deutsch),
                 style = MaterialTheme.typography.labelSmall,
                 color = grau,
                 modifier = Modifier.weight(1f),
             )
-            BildExportKnopf(if (deutsch) "Quadrant als Bild" else "Quadrant as image") { bildOffen = true }
+            ImageExportButton(if (deutsch) "Quadrant als Bild" else "Quadrant as image") { bildOffen = true }
             IconButton(onClick = { gross = true }) {
                 Icon(Icons.Filled.OpenInFull, if (deutsch) "Vollbild" else "Fullscreen", tint = grau, modifier = Modifier.size(20.dp))
             }
         }
 
-        QuadrantDiagramm(
+        QuadrantChart(
             daten, ausgewaehlt, { ausgewaehlt = it }, zoom,
             Modifier.padding(horizontal = 20.dp).padding(top = 6.dp).fillMaxWidth().height(314.dp),
         )
@@ -306,20 +306,20 @@ internal fun FinderQuadrantAnsicht(
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            QuadrantLegendePunkt(signal.forChange(1.0), if (deutsch) "Günstig" else "Undervalued")
-            QuadrantLegendePunkt(signal.link, if (deutsch) "Fair" else "Fair")
-            QuadrantLegendePunkt(signal.forChange(-1.0), if (deutsch) "Teuer" else "Expensive")
-            if (daten.ausreisser > 0) QuadrantLegendeRing(grau, if (deutsch) "${daten.ausreisser} Ausreißer am Rand" else "${daten.ausreisser} outliers at the edge")
+            QuadrantLegendDot(signal.forChange(1.0), if (deutsch) "Günstig" else "Undervalued")
+            QuadrantLegendDot(signal.link, if (deutsch) "Fair" else "Fair")
+            QuadrantLegendDot(signal.forChange(-1.0), if (deutsch) "Teuer" else "Expensive")
+            if (daten.ausreisser > 0) QuadrantLegendRing(grau, if (deutsch) "${daten.ausreisser} Ausreißer am Rand" else "${daten.ausreisser} outliers at the edge")
         }
 
         // Info bar for the tapped point with direct opening
         QuadrantInfo(ausgewaehlt, achseX, achseY, deutsch, flaeche, onOpen)
 
-        if (bildOffen) BildExportDialog(
+        if (bildOffen) ImageExportDialog(
             schluessel = null, onZu = { bildOffen = false }, onFehler = { state.showToast(S.exportFailed) },
-            erzeugen = { quadrantSeite(daten, achseX, achseY, ausgewaehlt?.ergebnis?.symbol, deutsch) },
+            createExport = { quadrantExportPage(daten, achseX, achseY, ausgewaehlt?.ergebnis?.symbol, deutsch) },
         )
-        if (gross) QuadrantVollbild(
+        if (gross) QuadrantFullscreen(
             daten, achseX, achseY, ausgewaehlt, { ausgewaehlt = it }, { bildOffen = true },
             { gross = false; onOpen(it) }, { gross = false },
         )
@@ -328,7 +328,7 @@ internal fun FinderQuadrantAnsicht(
 
 // Full screen: the same chart on the whole screen, with its own zoom; export and opening the stock as in the sheet
 @Composable
-private fun QuadrantVollbild(
+private fun QuadrantFullscreen(
     daten: AktienfinderQuadrant.Daten,
     achseX: QuadrantAchse,
     achseY: QuadrantAchse,
@@ -347,12 +347,12 @@ private fun QuadrantVollbild(
                 Row(Modifier.fillMaxWidth().padding(start = 8.dp, top = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onZu) { Icon(Icons.AutoMirrored.Filled.ArrowBack, S.back) }
                     Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
-                        Text(quadrantAnsichtTitel(), style = MaterialTheme.typography.titleLarge)
-                        Text(quadrantStatistik(daten, achseX, achseY, deutsch), style = MaterialTheme.typography.labelSmall, color = grau)
+                        Text(quadrantViewTitle(), style = MaterialTheme.typography.titleLarge)
+                        Text(quadrantStatistics(daten, achseX, achseY, deutsch), style = MaterialTheme.typography.labelSmall, color = grau)
                     }
-                    BildExportKnopf(if (deutsch) "Quadrant als Bild" else "Quadrant as image", onClick = onExport)
+                    ImageExportButton(if (deutsch) "Quadrant als Bild" else "Quadrant as image", onClick = onExport)
                 }
-                QuadrantDiagramm(daten, ausgewaehlt, onWahl, z, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp))
+                QuadrantChart(daten, ausgewaehlt, onWahl, z, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp))
                 QuadrantInfo(ausgewaehlt, achseX, achseY, deutsch, MaterialTheme.colorScheme.surfaceContainer, onOpen)
                 Spacer(Modifier.height(12.dp))
             }
@@ -389,8 +389,8 @@ private fun QuadrantInfo(
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    "${AktienfinderQuadrant.achseName(achseX, deutsch)}: ${AktienfinderQuadrant.wertFormat(achseX, treffer.x, deutsch)}  " +
-                        "${AktienfinderQuadrant.achseName(achseY, deutsch)}: ${AktienfinderQuadrant.wertFormat(achseY, treffer.y, deutsch)}",
+                    "${AktienfinderQuadrant.axisName(achseX, deutsch)}: ${AktienfinderQuadrant.formatAxisValue(achseX, treffer.x, deutsch)}  " +
+                        "${AktienfinderQuadrant.axisName(achseY, deutsch)}: ${AktienfinderQuadrant.formatAxisValue(achseY, treffer.y, deutsch)}",
                     style = MaterialTheme.typography.bodySmall,
                     color = grau,
                 )
@@ -417,7 +417,7 @@ private fun QuadrantInfo(
 // the axis labels show the visible section. An invisible area above the drawing area takes the gestures:
 // one finger at zoom 1 stays with the pager (market swiping), two fingers or a zoom above that belong to the chart and block swiping.
 @Composable
-private fun QuadrantDiagramm(
+private fun QuadrantChart(
     daten: AktienfinderQuadrant.Daten,
     ausgewaehlt: AktienfinderQuadrant.Punkt?,
     onWahl: (AktienfinderQuadrant.Punkt?) -> Unit,
@@ -470,8 +470,8 @@ private fun QuadrantDiagramm(
             val xHi = xLo + xSpanne / zk
             val yHi = daten.maxY - (-vy / (hoehe * zk)) * ySpanne
             val yLo = yHi - ySpanne / zk
-            val xSt = quadrantStellen(xSpanne / zk)
-            val ySt = quadrantStellen(ySpanne / zk)
+            val xSt = quadrantDecimals(xSpanne / zk)
+            val ySt = quadrantDecimals(ySpanne / zk)
 
             val yMaxTxt = textMessung.measure(Fmt.num(yHi, ySt), labelStil)
             val yMinTxt = textMessung.measure(Fmt.num(yLo, ySt), labelStil)
@@ -511,7 +511,7 @@ private fun QuadrantDiagramm(
                         Aktienfinder.Einordnung.UNKLAR -> grau
                     }
                     val aktiv = p.ergebnis.symbol == aktivSymbol
-                    if (daten.istAusreisser(p)) {
+                    if (daten.isOutlierPoint(p)) {
                         drawCircle(
                             color = farbe,
                             radius = if (aktiv) radius * 1.55f else radius,
@@ -542,16 +542,16 @@ private fun QuadrantDiagramm(
             }
         }
 
-        // Gesture area exactly above the drawing area: zoom and panning (kartenZoom), double tap back, tap selects the nearest point
+        // Gesture area exactly above the drawing area: zoom and panning (mapZoom), double tap back, tap selects the nearest point
         Box(
             Modifier
                 .fillMaxSize()
                 .padding(start = QPAD_LINKS, end = QPAD_RECHTS, top = QPAD_OBEN, bottom = QPAD_UNTEN)
-                .wischSperre { z.vergroessert }
-                .kartenZoom(z, QUADRANT_MAX_ZOOM)
+                .swipeLock { z.vergroessert }
+                .mapZoom(z, QUADRANT_MAX_ZOOM)
                 .pointerInput(daten, z) {
                     detectTapGestures(
-                        onDoubleTap = { z.zurueck() },
+                        onDoubleTap = { z.navigateBack() },
                         onTap = { tap ->
                             val breite = size.width.toFloat().coerceAtLeast(1f)
                             val hoehe = size.height.toFloat().coerceAtLeast(1f)
@@ -578,7 +578,7 @@ private fun QuadrantDiagramm(
 }
 
 // The chart as an image (PNG via the shared image export): whole view without zoom, selected point with ticker
-internal fun quadrantSeite(
+internal fun quadrantExportPage(
     daten: AktienfinderQuadrant.Daten,
     achseX: QuadrantAchse,
     achseY: QuadrantAchse,
@@ -589,12 +589,12 @@ internal fun quadrantSeite(
     val rand = 28f
     val fussHoehe = 40f
     val l = Leinwand()
-    val nameX = AktienfinderQuadrant.achseName(achseX, de)
-    val nameY = AktienfinderQuadrant.achseName(achseY, de)
+    val nameX = AktienfinderQuadrant.axisName(achseX, de)
+    val nameY = AktienfinderQuadrant.axisName(achseY, de)
 
     var y = 22f
-    y += l.absatz(rand, y, breite - 2 * rand, (if (de) "Quadrant  " else "Quadrant  ") + nameX + (if (de) " gegen " else " vs. ") + nameY, 17f, ExportFarbe.TEXT, true) + 2f
-    l.text(rand, y, quadrantStatistik(daten, achseX, achseY, de), 8.5f, ExportFarbe.GRAU)
+    y += l.drawParagraph(rand, y, breite - 2 * rand, (if (de) "Quadrant  " else "Quadrant  ") + nameX + (if (de) " gegen " else " vs. ") + nameY, 17f, ExportFarbe.TEXT, true) + 2f
+    l.text(rand, y, quadrantStatistics(daten, achseX, achseY, de), 8.5f, ExportFarbe.GRAU)
     y += 18f
     l.text(rand, y, "Y: $nameY", 8f, ExportFarbe.GRAU)
     y += 14f
@@ -608,21 +608,21 @@ internal fun quadrantSeite(
     fun sx(v: Double) = plotL + ((v - daten.minX) / (daten.maxX - daten.minX)).toFloat().coerceIn(0f, 1f) * plotB2
     fun sy(v: Double) = plotT + (1f - ((v - daten.minY) / (daten.maxY - daten.minY)).toFloat().coerceIn(0f, 1f)) * plotH
 
-    l.linie(plotL, plotT, plotL, plotB, ExportFarbe.GRAU, 0.7f)
-    l.linie(plotL, plotB, plotR, plotB, ExportFarbe.GRAU, 0.7f)
+    l.lineFor(plotL, plotT, plotL, plotB, ExportFarbe.GRAU, 0.7f)
+    l.lineFor(plotL, plotB, plotR, plotB, ExportFarbe.GRAU, 0.7f)
     val medX = sx(daten.medianX)
     val medY = sy(daten.medianY)
-    l.linie(medX, plotT, medX, plotB, ExportFarbe.GRAU, 0.6f, true)
-    l.linie(plotL, medY, plotR, medY, ExportFarbe.GRAU, 0.6f, true)
+    l.lineFor(medX, plotT, medX, plotB, ExportFarbe.GRAU, 0.6f, true)
+    l.lineFor(plotL, medY, plotR, medY, ExportFarbe.GRAU, 0.6f, true)
 
-    val ySt = quadrantStellen(daten.maxY - daten.minY)
-    val xSt = quadrantStellen(daten.maxX - daten.minX)
-    l.text(plotL - 4f, plotT, ExportFormat.zahl(daten.maxY, ySt, de), 7f, ExportFarbe.GRAU, false, SeitenAusrichtung.RECHTS)
-    l.text(plotL - 4f, medY - 3.5f, ExportFormat.zahl(daten.medianY, ySt, de), 7f, ExportFarbe.GRAU, false, SeitenAusrichtung.RECHTS)
-    l.text(plotL - 4f, plotB - 8f, ExportFormat.zahl(daten.minY, ySt, de), 7f, ExportFarbe.GRAU, false, SeitenAusrichtung.RECHTS)
-    l.text(plotL, plotB + 4f, ExportFormat.zahl(daten.minX, xSt, de), 7f, ExportFarbe.GRAU)
-    l.text(medX, plotB + 4f, ExportFormat.zahl(daten.medianX, xSt, de), 7f, ExportFarbe.GRAU, false, SeitenAusrichtung.MITTE)
-    l.text(plotR, plotB + 4f, ExportFormat.zahl(daten.maxX, xSt, de), 7f, ExportFarbe.GRAU, false, SeitenAusrichtung.RECHTS)
+    val ySt = quadrantDecimals(daten.maxY - daten.minY)
+    val xSt = quadrantDecimals(daten.maxX - daten.minX)
+    l.text(plotL - 4f, plotT, ExportFormat.numberFrom(daten.maxY, ySt, de), 7f, ExportFarbe.GRAU, false, SeitenAusrichtung.RECHTS)
+    l.text(plotL - 4f, medY - 3.5f, ExportFormat.numberFrom(daten.medianY, ySt, de), 7f, ExportFarbe.GRAU, false, SeitenAusrichtung.RECHTS)
+    l.text(plotL - 4f, plotB - 8f, ExportFormat.numberFrom(daten.minY, ySt, de), 7f, ExportFarbe.GRAU, false, SeitenAusrichtung.RECHTS)
+    l.text(plotL, plotB + 4f, ExportFormat.numberFrom(daten.minX, xSt, de), 7f, ExportFarbe.GRAU)
+    l.text(medX, plotB + 4f, ExportFormat.numberFrom(daten.medianX, xSt, de), 7f, ExportFarbe.GRAU, false, SeitenAusrichtung.MITTE)
+    l.text(plotR, plotB + 4f, ExportFormat.numberFrom(daten.maxX, xSt, de), 7f, ExportFarbe.GRAU, false, SeitenAusrichtung.RECHTS)
     l.text(plotL + plotB2 / 2f, plotB + 16f, "X: $nameX", 8f, ExportFarbe.GRAU, false, SeitenAusrichtung.MITTE)
 
     for (p in daten.punkte) {
@@ -632,10 +632,10 @@ internal fun quadrantSeite(
             Aktienfinder.Einordnung.FAIR -> ExportFarbe.BLAU
             Aktienfinder.Einordnung.UNKLAR -> ExportFarbe.GRAU
         }
-        if (daten.istAusreisser(p)) l.kreis(sx(p.x), sy(p.y), 3f, null, farbe) else l.kreis(sx(p.x), sy(p.y), 3f, farbe)
+        if (daten.isOutlierPoint(p)) l.drawDisc(sx(p.x), sy(p.y), 3f, null, farbe) else l.drawDisc(sx(p.x), sy(p.y), 3f, farbe)
     }
     daten.punkte.firstOrNull { it.ergebnis.symbol == aktivSymbol }?.let { p ->
-        l.kreis(sx(p.x), sy(p.y), 6f, null, ExportFarbe.TEXT)
+        l.drawDisc(sx(p.x), sy(p.y), 6f, null, ExportFarbe.TEXT)
         val rechts = sx(p.x) + 9f + 40f > plotR
         l.text(if (rechts) sx(p.x) - 9f else sx(p.x) + 9f, sy(p.y) - 4.5f, p.ergebnis.symbol, 8f, ExportFarbe.TEXT, true, if (rechts) SeitenAusrichtung.RECHTS else SeitenAusrichtung.LINKS)
     }
@@ -643,33 +643,33 @@ internal fun quadrantSeite(
     // Legend in one line below the axis labels
     var lx = rand
     val ly = plotB + 34f
-    fun legende(farbe: Int, text: String, ring: Boolean = false) {
-        if (ring) l.kreis(lx + 3f, ly + 4f, 3f, null, farbe) else l.kreis(lx + 3f, ly + 4f, 3f, farbe)
+    fun drawExportLegend(farbe: Int, text: String, ring: Boolean = false) {
+        if (ring) l.drawDisc(lx + 3f, ly + 4f, 3f, null, farbe) else l.drawDisc(lx + 3f, ly + 4f, 3f, farbe)
         lx += 10f + l.text(lx + 10f, ly, text, 7.5f, ExportFarbe.GRAU) + 12f
     }
-    legende(ExportFarbe.GRUEN, if (de) "Günstig" else "Undervalued")
-    legende(ExportFarbe.BLAU, "Fair")
-    legende(ExportFarbe.ROT, if (de) "Teuer" else "Expensive")
-    if (daten.ausreisser > 0) legende(ExportFarbe.GRAU, if (de) "${daten.ausreisser} Ausreißer am Rand" else "${daten.ausreisser} outliers at the edge", true)
+    drawExportLegend(ExportFarbe.GRUEN, if (de) "Günstig" else "Undervalued")
+    drawExportLegend(ExportFarbe.BLAU, "Fair")
+    drawExportLegend(ExportFarbe.ROT, if (de) "Teuer" else "Expensive")
+    if (daten.ausreisser > 0) drawExportLegend(ExportFarbe.GRAU, if (de) "${daten.ausreisser} Ausreißer am Rand" else "${daten.ausreisser} outliers at the edge", true)
 
     val hoehe = ly + 22f + fussHoehe
     val seite = Leinwand()
-    seite.rechteck(0f, 0f, breite, hoehe, ExportFarbe.HINTERGRUND)
+    seite.drawBox(0f, 0f, breite, hoehe, ExportFarbe.HINTERGRUND)
     seite.befehle += l.befehle
     val oben = hoehe - fussHoehe
-    seite.linie(rand, oben, breite - rand, oben, ExportFarbe.LINIE, 0.7f)
+    seite.lineFor(rand, oben, breite - rand, oben, ExportFarbe.LINIE, 0.7f)
     val stand = Fmt.dateTime(System.currentTimeMillis()) + " (" + ExportHilfen.zone(java.time.ZonedDateTime.now().offset.totalSeconds) + ")"
-    BildExporte.fuss(BildExporte.Art.CHART, false, stand, de).forEachIndexed { i, z ->
+    BildExporte.footerLines(BildExporte.Art.CHART, false, stand, de).forEachIndexed { i, z ->
         seite.text(rand, oben + 7f + i * 11f, z, if (i == 0) 7f else 6.8f, ExportFarbe.GRAU)
     }
-    val datei = BildVorschauLogik.dateiname(
+    val datei = BildVorschauLogik.fileNameFor(
         "tryfolio-quadrant-" + achseX.name.lowercase() + "-" + achseY.name.lowercase() + "-" + java.time.LocalDate.now().toString(), "png",
     )
     return ExportSeite(breite, hoehe, seite.befehle) to datei
 }
 
 @Composable
-private fun QuadrantLegendeRing(farbe: Color, text: String) {
+private fun QuadrantLegendRing(farbe: Color, text: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(8.dp).clip(CircleShape).border(1.5.dp, farbe, CircleShape))
         Spacer(Modifier.width(5.dp))
@@ -678,7 +678,7 @@ private fun QuadrantLegendeRing(farbe: Color, text: String) {
 }
 
 @Composable
-private fun QuadrantLegendePunkt(farbe: Color, text: String) {
+private fun QuadrantLegendDot(farbe: Color, text: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(8.dp).clip(CircleShape).background(farbe))
         Spacer(Modifier.width(5.dp))

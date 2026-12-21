@@ -46,13 +46,13 @@ import kotlin.math.min
 // Charts of the strategy test: parameter landscape as a heatmap, distribution of the random variants as a histogram
 // and the equity curve of the walk-forward. All drawn with Canvas, labels directly on the axes.
 
-private fun proJahr(v: Double?): String = v?.let { Fmt.signedPct(it * 100, 1) } ?: "–"
+private fun perYear(v: Double?): String = v?.let { Fmt.signedPct(it * 100, 1) } ?: "–"
 
 // A grid of cells with axis labels. xs run to the right, ys downwards; a strip has only one row.
 // farbe supplies the cell color, ring marks a cell with a ring, punkt the tapped one. A tap or drag selects
 // a cell (onWahl) without blocking the page's scrolling.
 @Composable
-private fun Heatfeld(
+private fun HeatGrid(
     xs: List<Int>, ys: List<Int>,
     xTicks: List<Int>, yTicks: List<Int>, xTitel: String, yTitel: String?,
     farbe: (Int, Int) -> Color,
@@ -78,20 +78,20 @@ private fun Heatfeld(
                     val links = randLinks.toPx()
                     val b = (size.width - links) / xs.size
                     val h = if (ys.size == 1) 28.dp.toPx() else b * zeilenFaktor
-                    fun wahl(p: Offset) {
+                    fun choiceOf(p: Offset) {
                         val i = ((p.x - links) / b).toInt()
                         val j = (p.y / h).toInt()
                         if (i in xs.indices && j in ys.indices) waehlen(xs[i], ys[j])
                     }
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
-                        wahl(down.position)
+                        choiceOf(down.position)
                         // Keep reading as long as the finger is down and the page does not take over the movement
                         do {
                             val ereignis = awaitPointerEvent()
                             val c = ereignis.changes.firstOrNull() ?: break
                             if (c.isConsumed) break
-                            wahl(c.position)
+                            choiceOf(c.position)
                         } while (ereignis.changes.any { it.pressed })
                     }
                 },
@@ -154,37 +154,37 @@ private fun Heatfeld(
 // stands for a lead, red for a shortfall, the intensity for the distance. The ring shows the variant that the
 // random test chose in the training period, the dot the tapped cell.
 @Composable
-internal fun ParameterKarte(l: StrategieLabor.Lotterie, familie: StrategieLabor.Familie, pruefzeitraum: Boolean) {
+internal fun ParameterMapCard(l: StrategieLabor.Lotterie, familie: StrategieLabor.Familie, pruefzeitraum: Boolean) {
     val signal = LocalSignal.current
     val leer = MaterialTheme.colorScheme.surfaceContainerHigh
     val halten = (if (pruefzeitraum) l.haltenPruef else l.haltenLern).renditeJahr
     val nach = remember(l) { l.zellen.associateBy { it.regel } }
     var angetippt by remember(l, familie) { mutableStateOf<StrategieLabor.Regel?>(null) }
     val aktiv = angetippt ?: l.beste
-    fun vorsprung(r: StrategieLabor.Regel): Double? {
+    fun leadSeries(r: StrategieLabor.Regel): Double? {
         val z = nach[r] ?: return null
         val v = (if (pruefzeitraum) z.pruefJahr else z.lernJahr) ?: return null
         return halten?.let { v - it }
     }
-    fun farbe(r: StrategieLabor.Regel): Color {
-        val v = vorsprung(r) ?: return leer
+    fun colorFor(r: StrategieLabor.Regel): Color {
+        val v = leadSeries(r) ?: return leer
         val kraft = (0.15 + 0.6 * min(abs(v) / 0.10, 1.0)).toFloat()
         return (if (v >= 0) signal.up else signal.down).copy(alpha = kraft)
     }
     val z = nach[aktiv]
     val wert = z?.let { if (pruefzeitraum) it.pruefJahr else it.lernJahr }
-    VergleichTabelle(
-        listOf(VergleichSpalte(S.slDieRegel, regelFarbe(aktiv)), VergleichSpalte(S.slHaltenKurz, regelFarbe(StrategieLabor.REGELN.first()))),
-        listOf(VergleichZeile(regelKurzName(aktiv), listOf(proJahr(wert), proJahr(halten)), renditeFarben(wert, halten))),
+    ComparisonTable(
+        listOf(VergleichSpalte(S.slDieRegel, ruleColor(aktiv)), VergleichSpalte(S.slHaltenKurz, ruleColor(StrategieLabor.REGELN.first()))),
+        listOf(VergleichZeile(ruleShortName(aktiv), listOf(perYear(wert), perYear(halten)), returnColors(wert, halten))),
     )
     val beschreibung = S.slParam
     when (familie) {
         StrategieLabor.Familie.KREUZ -> {
             val xs = (5..100 step 5).toList()
             val ys = (20..250 step 10).toList()
-            Heatfeld(
+            HeatGrid(
                 xs, ys, listOf(5, 25, 50, 75, 100), listOf(20, 50, 100, 150, 200, 250), S.slParamKurz, S.slParamLang,
-                { x, y -> farbe(StrategieLabor.Regel(StrategieLabor.Art.KREUZ, x, y)) },
+                { x, y -> colorFor(StrategieLabor.Regel(StrategieLabor.Art.KREUZ, x, y)) },
                 ring = (l.beste.takeIf { it.art == StrategieLabor.Art.KREUZ })?.let { it.a to it.b },
                 punkt = aktiv.takeIf { it.art == StrategieLabor.Art.KREUZ && angetippt != null }?.let { it.a to it.b },
                 onWahl = { x, y -> angetippt = StrategieLabor.Regel(StrategieLabor.Art.KREUZ, x, y) },
@@ -193,9 +193,9 @@ internal fun ParameterKarte(l: StrategieLabor.Lotterie, familie: StrategieLabor.
         }
         StrategieLabor.Familie.DURCHSCHNITT -> {
             val xs = (5..250 step 5).toList()
-            Heatfeld(
+            HeatGrid(
                 xs, listOf(0), listOf(5, 50, 100, 150, 200, 250), emptyList(), S.slParamLaenge, null,
-                { x, _ -> farbe(StrategieLabor.Regel(StrategieLabor.Art.SMA, x)) },
+                { x, _ -> colorFor(StrategieLabor.Regel(StrategieLabor.Art.SMA, x)) },
                 ring = (l.beste.takeIf { it.art == StrategieLabor.Art.SMA })?.let { it.a to 0 },
                 punkt = aktiv.takeIf { it.art == StrategieLabor.Art.SMA && angetippt != null }?.let { it.a to 0 },
                 onWahl = { x, _ -> angetippt = StrategieLabor.Regel(StrategieLabor.Art.SMA, x) },
@@ -208,10 +208,10 @@ internal fun ParameterKarte(l: StrategieLabor.Lotterie, familie: StrategieLabor.
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (n in listOf(7, 14, 21)) {
                     Column(Modifier.weight(1f)) {
-                        Text(S.slParamTage(n), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Heatfeld(
+                        Text(S.slParamDays(n), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        HeatGrid(
                             xs, ys, listOf(10, 25, 40), listOf(60, 75, 90), S.slParamKauf, S.slParamVerkauf,
-                            { x, y -> farbe(StrategieLabor.Regel(StrategieLabor.Art.RSI, x, y, n)) },
+                            { x, y -> colorFor(StrategieLabor.Regel(StrategieLabor.Art.RSI, x, y, n)) },
                             ring = (l.beste.takeIf { it.art == StrategieLabor.Art.RSI && it.n == n })?.let { it.a to it.b },
                             punkt = aktiv.takeIf { it.art == StrategieLabor.Art.RSI && it.n == n && angetippt != null }?.let { it.a to it.b },
                             onWahl = { x, y -> angetippt = StrategieLabor.Regel(StrategieLabor.Art.RSI, x, y, n) },
@@ -224,16 +224,16 @@ internal fun ParameterKarte(l: StrategieLabor.Lotterie, familie: StrategieLabor.
         StrategieLabor.Familie.ALLE -> Unit
     }
     if (familie != StrategieLabor.Familie.ALLE) {
-        LegendeLeiste(
+        LegendBar(
             listOf(
                 LegendeEintrag(app.tryfolio.i18n.DiagrammTexte.t("ph.vor"), signal.up, LegendeForm.FLAECHE),
                 LegendeEintrag(app.tryfolio.i18n.DiagrammTexte.t("ph.rueck"), signal.down, LegendeForm.FLAECHE),
             ),
             Modifier.padding(horizontal = 20.dp), MaterialTheme.typography.labelSmall,
         )
-        val (nLern, nPruef) = StrategieLabor.nachbarVorsprung(l)
-        KeyValueRow(S.slNachbarnLern, proJahr(nLern))
-        KeyValueRow(S.slNachbarnPruef, proJahr(nPruef))
+        val (nLern, nPruef) = StrategieLabor.neighborLead(l)
+        KeyValueRow(S.slNachbarnLern, perYear(nLern))
+        KeyValueRow(S.slNachbarnPruef, perYear(nPruef))
     }
 }
 
@@ -271,7 +271,7 @@ internal fun Histogramm(
         val spalt = 1.dp.toPx()
         for (i in 0 until behaelter) {
             val h = flaeche * zaehler[i] / hoechster
-            if (h > 0f) balkenRect(saeule, Offset(i * b + spalt / 2, kopf + flaeche - h), Size(b - spalt, h))
+            if (h > 0f) barRect(saeule, Offset(i * b + spalt / 2, kopf + flaeche - h), Size(b - spalt, h))
         }
         fun x(v: Double) = (((v - lo) / (hi - lo)) * size.width).toFloat()
         if (lo < 0.0 && hi > 0.0) {
@@ -353,13 +353,13 @@ internal fun WalkForwardChart(
             drawRect(hintergrund.copy(alpha = 0.6f), Offset(0f, ty), Size(m.size.width.toFloat(), m.size.height.toFloat()))
             drawText(m, topLeft = Offset(0f, ty))
         }
-        fun zeichne(werte: List<Double>, farbe: Color) {
+        fun drawIt(werte: List<Double>, farbe: Color) {
             val pfad = Path()
             werte.forEachIndexed { i, v -> if (i == 0) pfad.moveTo(x(i), y(v)) else pfad.lineTo(x(i), y(v)) }
             drawPath(pfad, farbe, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
-        zeichne(halten, haltenFarbe)
-        zeichne(regel, regelFarbe)
+        drawIt(halten, haltenFarbe)
+        drawIt(regel, regelFarbe)
         // Labels at the right end: the higher line on top, pushed apart when close
         val yr = y(regel.last())
         val yh = y(halten.last())

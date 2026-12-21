@@ -6,7 +6,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import app.tryfolio.engine.findAllSparsam
+import app.tryfolio.engine.findAllSparingly
 
 // Further filings at the SEC (since 5.91): Form 144 announces the sale of shares from holdings of management
 // or major shareholders (usually shortly before the sale), Schedule 13D and 13G report stakes from 5 %. 13D means:
@@ -98,13 +98,13 @@ object SecFormen {
 
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
 
-    fun lesen(text: String): Datei? = runCatching { json.decodeFromString(Datei.serializer(), text) }.getOrNull()
+    fun readFrom(text: String): Datei? = runCatching { json.decodeFromString(Datei.serializer(), text) }.getOrNull()
 
-    fun schreiben(d: Datei): String = json.encodeToString(Datei.serializer(), d)
+    fun writeOut(d: Datei): String = json.encodeToString(Datei.serializer(), d)
 
     // ------------------------------------------------------------ List of filings of an issuer
 
-    fun submissionsAdresse(cik: String) = "https://data.sec.gov/submissions/CIK" + cik.trimStart('0').padStart(10, '0') + ".json"
+    fun submissionsUrl(cik: String) = "https://data.sec.gov/submissions/CIK" + cik.trimStart('0').padStart(10, '0') + ".json"
 
     // Mapping symbol to CIK for securities without a Form 4 filing in the state.
     const val KUERZEL = "https://www.sec.gov/files/company_tickers.json"
@@ -115,7 +115,7 @@ object SecFormen {
     // Further cases (holding formations under section 251(g)) are entered here when the symbol list carries their holding.
     val VORGAENGER: Map<String, List<String>> = mapOf("XOM" to listOf("34088"))
 
-    fun cikAusKuerzeln(text: String, symbol: String): String? =
+    fun cikFromTickers(text: String, symbol: String): String? =
         Regex("\"cik_str\":\\s*(\\d+),\\s*\"ticker\":\\s*\"${Regex.escape(symbol.uppercase().replace('-', '.'))}\"").find(text)?.groupValues?.get(1)
             ?: Regex("\"cik_str\":\\s*(\\d+),\\s*\"ticker\":\\s*\"${Regex.escape(symbol.uppercase())}\"").find(text)?.groupValues?.get(1)
 
@@ -123,10 +123,10 @@ object SecFormen {
 
     // Form 144 and Schedule 13D/13G in XML format from the list data.sec.gov/submissions; the main file is listed there
     // with a rendering folder („xslF144X01/primary_doc.xml“), the XML itself without.
-    fun eintraege(text: String): List<Eintrag> = runCatching {
+    fun listEntries(text: String): List<Eintrag> = runCatching {
         val r = json.parseToJsonElement(text).jsonObject["filings"]?.jsonObject?.get("recent")?.jsonObject ?: return emptyList()
-        fun spalte(k: String) = r[k]?.jsonArray?.map { it.jsonPrimitive.contentOrNull.orEmpty() }.orEmpty()
-        val formen = spalte("form"); val nummern = spalte("accessionNumber"); val tage = spalte("filingDate"); val dateien = spalte("primaryDocument")
+        fun columnOf(k: String) = r[k]?.jsonArray?.map { it.jsonPrimitive.contentOrNull.orEmpty() }.orEmpty()
+        val formen = columnOf("form"); val nummern = columnOf("accessionNumber"); val tage = columnOf("filingDate"); val dateien = columnOf("primaryDocument")
         formen.indices.mapNotNull { i ->
             val f = formen[i]
             if (f != "144" && f != "144/A" && f != "3" && !f.startsWith("SCHEDULE 13D") && !f.startsWith("SCHEDULE 13G")) return@mapNotNull null
@@ -137,7 +137,7 @@ object SecFormen {
     }.getOrDefault(emptyList())
 
     // Checks whether an SEC form designation is a Form N-PX (fund voting behavior / proxy voting).
-    fun istNpxForm(form: String): Boolean {
+    fun isNpxForm(form: String): Boolean {
         val f = form.trim().uppercase()
         return f == "N-PX" || f.startsWith("N-PX/") || f.startsWith("N-PX-")
     }
@@ -157,20 +157,20 @@ object SecFormen {
     }
 
     // Evaluates Form N-PX (proxy voting filings of funds, ETFs and companies) from data.sec.gov/submissions JSON.
-    fun npxAusSubmissions(text: String, cik: String = ""): NpxUebersicht? = runCatching {
+    fun npxFromSubmissions(text: String, cik: String = ""): NpxUebersicht? = runCatching {
         val root = json.parseToJsonElement(text).jsonObject
         val effCik = cik.trim().ifEmpty { root["cik"]?.jsonPrimitive?.contentOrNull.orEmpty().trim() }
         val r = root["filings"]?.jsonObject?.get("recent")?.jsonObject ?: return null
-        fun spalte(k: String) = r[k]?.jsonArray?.map { it.jsonPrimitive.contentOrNull.orEmpty() }.orEmpty()
-        val formen = spalte("form")
-        val nummern = spalte("accessionNumber")
-        val tage = spalte("filingDate")
-        val berichte = spalte("reportDate")
-        val dateien = spalte("primaryDocument")
+        fun columnOf(k: String) = r[k]?.jsonArray?.map { it.jsonPrimitive.contentOrNull.orEmpty() }.orEmpty()
+        val formen = columnOf("form")
+        val nummern = columnOf("accessionNumber")
+        val tage = columnOf("filingDate")
+        val berichte = columnOf("reportDate")
+        val dateien = columnOf("primaryDocument")
 
         val treffer = formen.indices.mapNotNull { i ->
             val f = formen[i].trim()
-            if (!istNpxForm(f)) return@mapNotNull null
+            if (!isNpxForm(f)) return@mapNotNull null
             val acc = nummern.getOrNull(i)?.trim().orEmpty()
             if (acc.isEmpty()) return@mapNotNull null
             val datum = tage.getOrNull(i)?.trim().orEmpty()
@@ -200,53 +200,53 @@ object SecFormen {
     // ------------------------------------------------------------ Reading XML
 
     // Content of the first element with this name, also with namespace prefix („ns1:issuerName“).
-    private fun feld(xml: String, name: String): String =
+    private fun fieldOf(xml: String, name: String): String =
         Regex("<(?:[A-Za-z0-9]+:)?$name(?:\\s[^>]*)?>\\s*([^<]*?)\\s*</(?:[A-Za-z0-9]+:)?$name>", RegexOption.DOT_MATCHES_ALL).find(xml)?.groupValues?.get(1)
-            ?.let { InsiderQuellen.entitaeten(it).replace(Regex("\\s+"), " ").trim() }.orEmpty()
+            ?.let { InsiderQuellen.entitiesOf(it).replace(Regex("\\s+"), " ").trim() }.orEmpty()
 
-    private fun bloecke(xml: String, name: String): List<String> =
-        Regex("<(?:[A-Za-z0-9]+:)?$name(?:\\s[^>]*)?>(.*?)</(?:[A-Za-z0-9]+:)?$name>", RegexOption.DOT_MATCHES_ALL).findAllSparsam(xml).map { it.groupValues[1] }.toList()
+    private fun blockCount(xml: String, name: String): List<String> =
+        Regex("<(?:[A-Za-z0-9]+:)?$name(?:\\s[^>]*)?>(.*?)</(?:[A-Za-z0-9]+:)?$name>", RegexOption.DOT_MATCHES_ALL).findAllSparingly(xml).map { it.groupValues[1] }.toList()
 
     // Date MM/DD/YYYY or YYYY-MM-DD as YYYY-MM-DD.
-    fun tag(s: String): String {
+    fun dayOf(s: String): String {
         Regex("(\\d{4})-(\\d{2})-(\\d{2})").find(s)?.let { return it.value }
         return Regex("(\\d{1,2})/(\\d{1,2})/(\\d{4})").find(s)?.destructured?.let { (m, d, j) -> "$j-${m.padStart(2, '0')}-${d.padStart(2, '0')}" }.orEmpty()
     }
 
-    private fun zahl(s: String) = s.replace(",", "").replace("$", "").trim().toDoubleOrNull() ?: 0.0
+    private fun numberFrom(s: String) = s.replace(",", "").replace("$", "").trim().toDoubleOrNull() ?: 0.0
 
     // Form 144: person for whose account the sale is made, relationship, per securities class units, market value and
     // approximate day of sale.
-    fun form144(xml: String, accession: String, eingang: String = ""): List<Verkauf> {
-        val person = feld(xml, "nameOfPersonForWhoseAccountTheSecuritiesAreToBeSold")
+    fun parseForm144(xml: String, accession: String, eingang: String = ""): List<Verkauf> {
+        val person = fieldOf(xml, "nameOfPersonForWhoseAccountTheSecuritiesAreToBeSold")
         if (person.isBlank()) return emptyList()
-        val rolle = bloecke(xml, "relationshipToIssuer").map { InsiderQuellen.entitaeten(it).trim() }.filter { it.isNotBlank() }.distinct().joinToString(", ")
-            .ifBlank { feld(xml, "relationshipsToIssuer") }
-        val gemeldet = tag(feld(xml, "noticeDate")).ifBlank { eingang }
-        return bloecke(xml, "securitiesInformation").mapNotNull { b ->
-            val n = zahl(feld(b, "noOfUnitsSold"))
+        val rolle = blockCount(xml, "relationshipToIssuer").map { InsiderQuellen.entitiesOf(it).trim() }.filter { it.isNotBlank() }.distinct().joinToString(", ")
+            .ifBlank { fieldOf(xml, "relationshipsToIssuer") }
+        val gemeldet = dayOf(fieldOf(xml, "noticeDate")).ifBlank { eingang }
+        return blockCount(xml, "securitiesInformation").mapNotNull { b ->
+            val n = numberFrom(fieldOf(b, "noOfUnitsSold"))
             if (n <= 0) return@mapNotNull null
-            Verkauf(accession, person, rolle, n, zahl(feld(b, "aggregateMarketValue")), tag(feld(b, "approxSaleDate")), gemeldet, feld(b, "securitiesClassTitle"))
+            Verkauf(accession, person, rolle, n, numberFrom(fieldOf(b, "aggregateMarketValue")), dayOf(fieldOf(b, "approxSaleDate")), gemeldet, fieldOf(b, "securitiesClassTitle"))
         }
     }
 
     // Schedule 13D/13G: per reporting person name, share in percent and units. The blocks are named differently depending on the
     // form, so it reads from each name up to the next.
-    fun schedule13(xml: String, form: String, accession: String, eingang: String = ""): List<Halter> {
+    fun readSchedule13(xml: String, form: String, accession: String, eingang: String = ""): List<Halter> {
         val aktiv = form.contains("13D", true) || Regex("<(?:[A-Za-z0-9]+:)?submissionType>\\s*SCHEDULE 13D").containsMatchIn(xml)
-        val aenderung = form.endsWith("/A") || Regex("<(?:[A-Za-z0-9]+:)?submissionType>[^<]*/A").containsMatchIn(xml) || feld(xml, "amendmentNo").isNotBlank()
-        val tag = tag(feld(xml, "dateOfEvent").ifBlank { feld(xml, "eventDateRequiresFilingThisStatement") })
+        val aenderung = form.endsWith("/A") || Regex("<(?:[A-Za-z0-9]+:)?submissionType>[^<]*/A").containsMatchIn(xml) || fieldOf(xml, "amendmentNo").isNotBlank()
+        val tag = dayOf(fieldOf(xml, "dateOfEvent").ifBlank { fieldOf(xml, "eventDateRequiresFilingThisStatement") })
         // "-": filing without a readable statement of the issuer (distinguishes it from states read before 0.88)
-        val emittentCik = feld(xml, "issuerCik").ifBlank { feld(xml, "issuerCIK") }.trimStart('0').ifBlank { "-" }
-        val emittent = feld(xml, "issuerName")
-        val namen = Regex("<(?:[A-Za-z0-9]+:)?reportingPersonName>\\s*([^<]+?)\\s*</").findAllSparsam(xml).toList()
-        val ab = if (aktiv) absicht(item4(xml)) else ("" to "")
+        val emittentCik = fieldOf(xml, "issuerCik").ifBlank { fieldOf(xml, "issuerCIK") }.trimStart('0').ifBlank { "-" }
+        val emittent = fieldOf(xml, "issuerName")
+        val namen = Regex("<(?:[A-Za-z0-9]+:)?reportingPersonName>\\s*([^<]+?)\\s*</").findAllSparingly(xml).toList()
+        val ab = if (aktiv) intentions(extractItem4(xml)) else ("" to "")
         return namen.mapIndexedNotNull { i, m ->
             val ende = namen.getOrNull(i + 1)?.range?.first ?: xml.length
             val teil = xml.substring(m.range.first, ende)
-            val anteil = listOf("classPercent", "percentOfClass", "percentOwned").firstNotNullOfOrNull { feld(teil, it).replace("%", "").trim().toDoubleOrNull() } ?: return@mapIndexedNotNull null
-            val n = listOf("aggregateAmountOwned", "reportingPersonBeneficiallyOwnedAggregateNumberOfShares", "aggregateAmount").firstNotNullOfOrNull { feld(teil, it).takeIf { s -> s.isNotBlank() } }?.let { zahl(it) } ?: 0.0
-            Halter(accession, InsiderQuellen.entitaeten(m.groupValues[1]).trim(), anteil, n, aktiv, aenderung, tag, eingang, emittent, emittentCik, ab.first, ab.second)
+            val anteil = listOf("classPercent", "percentOfClass", "percentOwned").firstNotNullOfOrNull { fieldOf(teil, it).replace("%", "").trim().toDoubleOrNull() } ?: return@mapIndexedNotNull null
+            val n = listOf("aggregateAmountOwned", "reportingPersonBeneficiallyOwnedAggregateNumberOfShares", "aggregateAmount").firstNotNullOfOrNull { fieldOf(teil, it).takeIf { s -> s.isNotBlank() } }?.let { numberFrom(it) } ?: 0.0
+            Halter(accession, InsiderQuellen.entitiesOf(m.groupValues[1]).trim(), anteil, n, aktiv, aenderung, tag, eingang, emittent, emittentCik, ab.first, ab.second)
         }
     }
 
@@ -255,11 +255,11 @@ object SecFormen {
     // Text of Item 4 from the XML of the filing ("item4", containing "transactionPurpose"); the element name was chosen according to the SEC's description
     // and not verified against a real file, therefore only the name of the element is searched for and its whole text taken.
     // Empty if the element does not exist.
-    fun item4(xml: String): String {
+    fun extractItem4(xml: String): String {
         val block = Regex("<(?:[A-Za-z0-9]+:)?item4(?:\\s[^>]*)?>(.*?)</(?:[A-Za-z0-9]+:)?item4>", RegexOption.DOT_MATCHES_ALL).find(xml)?.groupValues?.get(1)
             ?: Regex("<(?:[A-Za-z0-9]+:)?transactionPurpose(?:\\s[^>]*)?>(.*?)</(?:[A-Za-z0-9]+:)?transactionPurpose>", RegexOption.DOT_MATCHES_ALL).find(xml)?.groupValues?.get(1)
             ?: return ""
-        return InsiderQuellen.entitaeten(block.replace(Regex("<[^>]+>"), " ")).replace(Regex("\\s+"), " ").trim()
+        return InsiderQuellen.entitiesOf(block.replace(Regex("<[^>]+>"), " ")).replace(Regex("\\s+"), " ").trim()
     }
 
     // Reservations that show a statement only as a possibility (almost every 13D contains them as a boilerplate sentence)
@@ -281,15 +281,15 @@ object SecFormen {
     // Classification of the intention from the text of Item 4 and a short sentence from it: AKTIVISTISCH, UEBERNAHME or PASSIV only from firm
     // statements (sentences without reservation such as "may" or "reserves the right"); takeover before activist before passive. Without a hit ("-", "").
     // The sentence is a whole sentence of up to 240 characters, without shortening.
-    fun absicht(item4: String): Pair<String, String> {
+    fun intentions(item4: String): Pair<String, String> {
         if (item4.isBlank()) return "-" to ""
-        val saetze = AchtK.saetze(item4, beiSemikolon = true).filter { it.length >= 20 }
+        val saetze = AchtK.sentencesOf(item4, beiSemikolon = true).filter { it.length >= 20 }
         val fest = saetze.filter { !VORBEHALT.containsMatchIn(it) }
-        fun satz(muster: Regex): String? = fest.filter { muster.containsMatchIn(it) }.let { l -> l.firstOrNull { it.length <= 240 } }
+        fun sentenceOrRate(muster: Regex): String? = fest.filter { muster.containsMatchIn(it) }.let { l -> l.firstOrNull { it.length <= 240 } }
         val kein = fest.none { UEBERNAHME_MUSTER.containsMatchIn(it) || AKTIVISTISCH_MUSTER.containsMatchIn(it) }
         return when {
-            fest.any { UEBERNAHME_MUSTER.containsMatchIn(it) } -> "UEBERNAHME" to satz(UEBERNAHME_MUSTER).orEmpty()
-            fest.any { AKTIVISTISCH_MUSTER.containsMatchIn(it) } -> "AKTIVISTISCH" to satz(AKTIVISTISCH_MUSTER).orEmpty()
+            fest.any { UEBERNAHME_MUSTER.containsMatchIn(it) } -> "UEBERNAHME" to sentenceOrRate(UEBERNAHME_MUSTER).orEmpty()
+            fest.any { AKTIVISTISCH_MUSTER.containsMatchIn(it) } -> "AKTIVISTISCH" to sentenceOrRate(AKTIVISTISCH_MUSTER).orEmpty()
             kein && saetze.any { PASSIV_MUSTER.containsMatchIn(it) } -> "PASSIV" to (saetze.firstOrNull { PASSIV_MUSTER.containsMatchIn(it) && it.length <= 240 }.orEmpty())
             else -> "-" to ""
         }
@@ -298,14 +298,14 @@ object SecFormen {
     // ------------------------------------------------------------ Evaluation
 
     // Announced sales of the last tage days, newest first.
-    fun angekuendigt(s: Stand, abTag: String): List<Verkauf> =
+    fun announcedSales(s: Stand, abTag: String): List<Verkauf> =
         s.verkaeufe.filter { it.gemeldet >= abTag || it.tag >= abTag }.distinctBy { "${it.a}|${it.klasse}|${it.n}" }
             .sortedWith(compareByDescending<Verkauf> { it.gemeldet }.thenByDescending { it.tag })
 
     // Per holder the latest filing; holders under 5 % (after a sale) stay in with their last state,
     // largest first. A latest filing with 0 % (13G/A after dropping below the threshold) shows no holder anymore:
     // the filer is then not in the list, not even with their older filing.
-    fun grossaktionaere(s: Stand): List<Halter> =
+    fun majorShareholders(s: Stand): List<Halter> =
         s.halter.groupBy { it.name.lowercase().replace(Regex("[^a-z0-9]"), "") }
             .mapNotNull { (_, l) -> l.maxWithOrNull(compareBy<Halter> { it.gemeldet }.thenBy { it.tag }.thenBy { it.a }) }
             .filter { it.anteil > 0.0 }

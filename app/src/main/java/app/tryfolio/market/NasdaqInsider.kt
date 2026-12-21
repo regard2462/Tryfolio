@@ -27,11 +27,11 @@ object NasdaqInsider {
     // Prefix of the ID (instead of an Accession Number), so that a later arriving SEC filing replaces the row.
     const val KENNUNG = "nq-"
 
-    fun adresse(symbol: String) =
+    fun addressFrom(symbol: String) =
         "https://api.nasdaq.com/api/company/" + symbol.trim().lowercase() + "/insider-trades?limit=$LIMIT&type=ALL&sortColumn=lastDate&sortOrder=DESC"
 
     // Nasdaq only handles pure letters and digits as symbols for this endpoint (no classes like BRK-B, no exchange suffixes).
-    fun abrufbar(symbol: String): Boolean = symbol.isNotBlank() && symbol.length <= 6 && symbol.all { it in 'A'..'Z' || it in 'a'..'z' }
+    fun isFetchable(symbol: String): Boolean = symbol.isNotBlank() && symbol.length <= 6 && symbol.all { it in 'A'..'Z' || it in 'a'..'z' }
 
     // One row of the table (purchase or sale on the exchange).
     data class Zeile(
@@ -51,48 +51,48 @@ object NasdaqInsider {
     private fun JsonElement?.text(): String = (this as? JsonPrimitive)?.content?.trim().orEmpty()
 
     // Number like "1,366,000" or "$219.72"; null for text without digits
-    internal fun zahl(s: String): Double? = s.replace(",", "").replace("$", "").trim().toDoubleOrNull()
+    internal fun numberFrom(s: String): Double? = s.replace(",", "").replace("$", "").trim().toDoubleOrNull()
 
     // Day "9/21/2026" or "11/04/2026" as YYYY-MM-DD
-    internal fun tag(s: String): String = NasdaqKalender.datum(s)?.toString().orEmpty()
+    internal fun dayOf(s: String): String = NasdaqKalender.dateOf(s)?.toString().orEmpty()
 
     // null for an unreadable response or a missing table; a table without rows is a valid, empty response.
-    fun lesen(text: String): Antwort? = runCatching {
+    fun readFrom(text: String): Antwort? = runCatching {
         val wurzel = json.parseToJsonElement(text).obj() ?: return null
         val tabelle = wurzel["data"].obj()?.get("transactionTable").obj() ?: return null
         val zeilen = (tabelle["table"].obj()?.get("rows") as? JsonArray) ?: return null
         val roh = zeilen.mapNotNull { it.obj() }
-        val gesamt = zahl(tabelle["totalRecords"].text())?.toInt() ?: roh.size
-        val aeltester = roh.map { tag(it["lastDate"].text()) }.filter { it.isNotEmpty() }.minOrNull().orEmpty()
+        val gesamt = numberFrom(tabelle["totalRecords"].text())?.toInt() ?: roh.size
+        val aeltester = roh.map { dayOf(it["lastDate"].text()) }.filter { it.isNotEmpty() }.minOrNull().orEmpty()
         val gelesen = roh.mapNotNull { z ->
             val art = z["transactionType"].text().lowercase()
             val kauf = art == "buy" || art == "automatic buy"
             if (!kauf && art != "sell" && art != "automatic sell") return@mapNotNull null
-            val stueck = zahl(z["sharesTraded"].text())?.takeIf { it > 0 } ?: return@mapNotNull null
+            val stueck = numberFrom(z["sharesTraded"].text())?.takeIf { it > 0 } ?: return@mapNotNull null
             // Without a price in the filing (mixed prices, footnote) the amount cannot be given: no row
-            val preis = zahl(z["lastPrice"].text())?.takeIf { it > 0 } ?: return@mapNotNull null
-            val t = tag(z["lastDate"].text()).takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            val preis = numberFrom(z["lastPrice"].text())?.takeIf { it > 0 } ?: return@mapNotNull null
+            val t = dayOf(z["lastDate"].text()).takeIf { it.isNotEmpty() } ?: return@mapNotNull null
             val person = z["insider"].text().takeIf { it.isNotEmpty() } ?: return@mapNotNull null
             Zeile(
                 person, z["relation"].text(), t, kauf, art.startsWith("automatic"), !z["ownType"].text().equals("Indirect", true),
-                stueck, preis, zahl(z["sharesHeld"].text()),
+                stueck, preis, numberFrom(z["sharesHeld"].text()),
             )
         }
         Antwort(gelesen, roh.size, gesamt, aeltester)
     }.getOrNull()
 
     // "STEVENS MARK A" as "Mark A Stevens" (like the names of the SEC records in the app); numerals of name suffixes stay uppercase.
-    internal fun name(roh: String): String = SecInsider.anzeigeName(roh.trim().split(Regex("\\s+")).joinToString(" ") { w ->
+    internal fun name(roh: String): String = SecInsider.displayNameOf(roh.trim().split(Regex("\\s+")).joinToString(" ") { w ->
         if (w.uppercase() in setOf("II", "III", "IV")) w.uppercase()
         else w.split("-").joinToString("-") { t -> t.split("'").joinToString("'") { u -> u.lowercase().replaceFirstChar { it.uppercase() } } }
     })
 
     // Key for comparing persons: lowercase without punctuation and multiple spaces.
-    fun personSchluessel(name: String): String = name.lowercase().filter { it.isLetterOrDigit() || it == ' ' }.trim().replace(Regex("\\s+"), " ")
+    fun personKey(name: String): String = name.lowercase().filter { it.isLetterOrDigit() || it == ' ' }.trim().replace(Regex("\\s+"), " ")
 
     // From this day (YYYY-MM-DD) Nasdaq rows count: a few days before the date of the SEC data, or in case of a gap before its
     // start. Empty without a readable date (then everything counts).
-    fun abTag(stand: String, luecke: Luecke.Spanne?): String =
+    fun fromDay(stand: String, luecke: Luecke.Spanne?): String =
         runCatching { LocalDate.parse(luecke?.takeIf { !it.leer }?.von ?: stand).minusDays(PUFFER_TAGE).toString() }.getOrDefault("")
 
     class Ergebnis(val geschaefte: List<SecInsider.Geschaeft>, val lueckeVon: String, val lueckeBis: String)
@@ -102,18 +102,18 @@ object NasdaqInsider {
     // several direct rows on one day, the smallest holding applies after sales, the largest after purchases.
     // name/cik: company from the existing filings. Only days after ab. If the response does not reach back to ab (more
     // filings than rows), the span from ab to the oldest row remains as a gap.
-    fun auswerten(a: Antwort, symbol: String, firma: String, cik: String, ab: String): Ergebnis {
+    fun evaluate(a: Antwort, symbol: String, firma: String, cik: String, ab: String): Ergebnis {
         val k = symbol.trim().uppercase()
-        val liste = a.zeilen.filter { it.tag > ab }.groupBy { Triple(personSchluessel(it.person), it.tag, it.kauf) }.map { (_, z) ->
+        val liste = a.zeilen.filter { it.tag > ab }.groupBy { Triple(personKey(it.person), it.tag, it.kauf) }.map { (_, z) ->
             val erste = z.first()
             val n = z.sumOf { it.stueck }
             val wert = z.sumOf { it.stueck * it.preis }
             val direkt = z.filter { it.direkt }
             val bestaende = direkt.mapNotNull { it.gehalten }
             val beziehung = z.map { it.beziehung }.firstOrNull { it.isNotBlank() }.orEmpty()
-            val rolle = SecInsider.rolle(beziehung.contains("director", true), beziehung.contains("officer", true), beziehung)
+            val rolle = SecInsider.roleOf(beziehung.contains("director", true), beziehung.contains("officer", true), beziehung)
             SecInsider.Geschaeft(
-                a = KENNUNG + k + "-" + erste.tag + "-" + personSchluessel(erste.person).replace(' ', '_'),
+                a = KENNUNG + k + "-" + erste.tag + "-" + personKey(erste.person).replace(' ', '_'),
                 k = k, e = firma.ifBlank { k }, c = cik, p = name(erste.person), r = rolle, t = "", kauf = erste.kauf, d = erste.tag,
                 n = n, preis = if (n > 0) wert / n else 0.0, wert = wert,
                 nach = if (erste.kauf) bestaende.maxOrNull() else bestaende.minOrNull(),

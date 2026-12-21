@@ -15,8 +15,8 @@ object Rohstoffe {
         "IS0E.DE" to "MINEN", "G2X.DE" to "MINEN",
     )
 
-    fun schluessel(symbol: String): String? = ZUORDNUNG[symbol.uppercase()]
+    fun keyOf(symbol: String): String? = ZUORDNUNG[symbol.uppercase()]
 
     // Price is a futures contract (ticker with =F): the note about roll costs belongs with it.
-    fun istTermin(symbol: String): Boolean = symbol.endsWith("=F")
+    fun isFutureSymbol(symbol: String): Boolean = symbol.endsWith("=F")
 }

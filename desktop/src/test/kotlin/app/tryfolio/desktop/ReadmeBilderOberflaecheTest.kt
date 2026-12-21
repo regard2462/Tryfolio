@@ -45,10 +45,10 @@ class ReadmeBilderOberflaecheTest : RundgangBasis("readmebilder.txt") {
     // Capture only these subjects, null for all.
     private var nur: Set<String>? = null
 
-    private fun DesktopComposeUiTest.bild(motiv: String) = foto("readme-$sprache-$motiv")
+    private fun DesktopComposeUiTest.pictureOf(motiv: String) = takeShot("readme-$sprache-$motiv")
 
     // Fresh app with sample portfolio: seven well-known stocks held for a year, one savings plan, two stocks on the watchlist.
-    private fun DesktopComposeUiTest.starteBeispieldepot(lang: Lang): DesktopContainer {
+    private fun DesktopComposeUiTest.launchSamplePortfolio(lang: Lang): DesktopContainer {
         mainClock.autoAdvance = false
         val ordner = File(System.getProperty("tryfolio.daten") ?: "build/testdaten", "readme-$lang-" + System.currentTimeMillis())
         Plattform.init(ordner)
@@ -71,15 +71,15 @@ class ReadmeBilderOberflaecheTest : RundgangBasis("readmebilder.txt") {
         c.state.toggleWatch("TSLA")
         c.state.start()
         c.state.resume()
-        assertTrue("Depot", warteText(S.investments, ms = 30_000))
-        warte(30_000) { c.state.quotes.value.keys.containsAll(listOf("AAPL", "NVDA", "V")) }
-        zeit(4000)
+        assertTrue("Depot", awaitText(S.investments, ms = 30_000))
+        sleepMillis(30_000) { c.state.quotes.value.keys.containsAll(listOf("AAPL", "NVDA", "V")) }
+        timeOf(4000)
         c.state.clearToast()
         return c
     }
 
     // Scrolls the list with the anchor until text is at most oben pixels below the top edge.
-    private fun DesktopComposeUiTest.rolleBis(text: String, anker: String, oben: Float = 160f) {
+    private fun DesktopComposeUiTest.scrollUntil(text: String, anker: String, oben: Float = 160f) {
         val liste = runCatching {
             onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange) and hasAnyDescendant(hasText(anker)))
                 .fetchSemanticsNodes().maxByOrNull { it.size.height }!!.id
@@ -89,40 +89,40 @@ class ReadmeBilderOberflaecheTest : RundgangBasis("readmebilder.txt") {
             if (top != null && top <= oben) {
                 // Take back if the row has slid under the header
                 if (top < oben - 100f) runCatching { onAllNodes(SemanticsMatcher("Liste") { it.id == liste })[0].performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, top - oben) } }
-                zeit(600)
+                timeOf(600)
                 return
             }
             val schritt = if (top != null) minOf(500f, top - oben + 10f) else 500f
             runCatching { onAllNodes(SemanticsMatcher("Liste") { it.id == liste })[0].performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, schritt) } }
-            zeit(250)
+            timeOf(250)
         }
-        zeit(600)
+        timeOf(600)
     }
 
     // Open a tile of the start page.
-    private fun DesktopComposeUiTest.kachel(titel: String) {
-        rolleZu(titel, S.investments)
-        kachelZeigen(titel)
-        tippe(titel)
-        zeit(2000)
+    private fun DesktopComposeUiTest.tileFor(titel: String) {
+        scrollToNode(titel, S.investments)
+        showTile(titel)
+        tapText(titel)
+        timeOf(2000)
     }
 
     // Back to the start page: Escape as often as until nobody takes it any more.
-    private fun DesktopComposeUiTest.heim() {
+    private fun DesktopComposeUiTest.homeScreenStub() {
         repeat(8) { if (escape() == "niemand") return }
     }
 
     // Key of the number pad: the lowest node with this text.
-    private fun DesktopComposeUiTest.taste(z: String) {
+    private fun DesktopComposeUiTest.pressKey(z: String) {
         val knoten = onAllNodesWithText(z)
         val i = knoten.fetchSemanticsNodes().withIndex().maxByOrNull { it.value.boundsInRoot.top }?.index ?: return
         knoten[i].performClick()
-        zeit(400)
+        timeOf(400)
     }
 
     // Made-up sample rows for the news page: no real companies, sources or reports. Loading the feeds
     // waits for the storage lock, which the test holds so that the real headlines do not replace them.
-    private fun beispielNachrichten(c: DesktopContainer, lang: Lang): () -> Unit {
+    private fun sampleNews(c: DesktopContainer, lang: Lang): () -> Unit {
         val de = lang == Lang.DE
         val zeilen = if (de) listOf(
             "Beispielbank senkt den Zins für Tagesgeld ab dem Quartalsende" to "Beispiel Kurier",
@@ -166,174 +166,174 @@ class ReadmeBilderOberflaecheTest : RundgangBasis("readmebilder.txt") {
     }
 
     // One subject without aborting the whole run: errors end up in the log.
-    private fun DesktopComposeUiTest.motiv(name: String, schritte: DesktopComposeUiTest.() -> Unit) {
+    private fun DesktopComposeUiTest.motifImage(name: String, schritte: DesktopComposeUiTest.() -> Unit) {
         if (nur != null && name !in nur!!) return
-        notiere("Motiv $name")
-        runCatching { schritte() }.onFailure { notiere("Motiv $name fehlgeschlagen: $it") }
+        jotDown("Motiv $name")
+        runCatching { schritte() }.onFailure { jotDown("Motiv $name fehlgeschlagen: $it") }
     }
 
-    private fun DesktopComposeUiTest.motive(lang: Lang) {
+    private fun DesktopComposeUiTest.motifs(lang: Lang) {
         sprache = if (lang == Lang.DE) "de" else "en"
         val jahr = if (lang == Lang.DE) "1J" else "1Y"
-        val c = starteBeispieldepot(lang)
+        val c = launchSamplePortfolio(lang)
 
-        motiv("depot") {
-            tippe(jahr)
-            zeit(6000)
-            bild("depot")
-            rolleBis(S.investments, S.investments, oben = 120f)
-            zeit(3000)
-            bild("positionen")
-            rolleZu(S.watchlist, S.investments)
-            bild("kacheln")
+        motifImage("depot") {
+            tapText(jahr)
+            timeOf(6000)
+            pictureOf("depot")
+            scrollUntil(S.investments, S.investments, oben = 120f)
+            timeOf(3000)
+            pictureOf("positionen")
+            scrollToNode(S.watchlist, S.investments)
+            pictureOf("kacheln")
         }
 
-        motiv("aktie") {
-            c.state.springeZu(WidgetZiel.instrument("AAPL"))
-            assertTrue("Seite", warteText(S.sell, ms = 30_000))
-            zeit(10_000)
-            tippe(jahr)
-            zeit(5000)
-            bild("aktie")
-            tippe(S.indButton)
-            tippe(S.indName("macd"))
-            warte(40_000) { da(S.p1BilanzWenig) || da(S.indName("macd"), teil = true) }
-            zeit(4000)
-            bild("indikatoren")
-            rolleBis(S.indButton, S.indButton, oben = 300f)
-            bild("indikatoren2")
-            tippe(S.indName("macd"))
-            tippe(S.indButton)
-            zeit(1000)
+        motifImage("aktie") {
+            c.state.jumpTo(WidgetZiel.instrumentLink("AAPL"))
+            assertTrue("Seite", awaitText(S.sell, ms = 30_000))
+            timeOf(10_000)
+            tapText(jahr)
+            timeOf(5000)
+            pictureOf("aktie")
+            tapText(S.indButton)
+            tapText(S.indName("macd"))
+            sleepMillis(40_000) { da(S.p1BilanzWenig) || da(S.indName("macd"), teil = true) }
+            timeOf(4000)
+            pictureOf("indikatoren")
+            scrollUntil(S.indButton, S.indButton, oben = 300f)
+            pictureOf("indikatoren2")
+            tapText(S.indName("macd"))
+            tapText(S.indButton)
+            timeOf(1000)
         }
 
-        motiv("kaufen") {
-            tippe(S.buy)
-            zeit(2500)
-            listOf("5", "0", "0").forEach { taste(it) }
-            zeit(1500)
-            bild("kaufen")
+        motifImage("kaufen") {
+            tapText(S.buy)
+            timeOf(2500)
+            listOf("5", "0", "0").forEach { pressKey(it) }
+            timeOf(1500)
+            pictureOf("kaufen")
             escape()
         }
 
-        motiv("behoerden") {
+        motifImage("behoerden") {
             if (nur != null) {
-                c.state.springeZu(WidgetZiel.instrument("AAPL"))
-                assertTrue("Seite", warteText(S.sell, ms = 30_000))
-                zeit(10_000)
+                c.state.jumpTo(WidgetZiel.instrumentLink("AAPL"))
+                assertTrue("Seite", awaitText(S.sell, ms = 30_000))
+                timeOf(10_000)
             }
             // The background section is collapsed; the card is the last topic in it
-            rolleZu(S.bwHintergrund, S.indButton)
-            tippe(S.bwHintergrund)
-            zeit(1500)
-            rolleBis(S.bhTitel, S.bwHintergrund)
-            warte(90_000) { da(S.bhTitel) && !da(S.loading) }
-            zeit(5000)
+            scrollToNode(S.bwHintergrund, S.indButton)
+            tapText(S.bwHintergrund)
+            timeOf(1500)
+            scrollUntil(S.bhTitel, S.bwHintergrund)
+            sleepMillis(90_000) { da(S.bhTitel) && !da(S.loading) }
+            timeOf(5000)
             // The card is at the end of the page; the list does not scroll further than the end
-            rolleBis(S.bhTitel, S.bhTitel, oben = 110f)
-            bild("behoerden")
+            scrollUntil(S.bhTitel, S.bhTitel, oben = 110f)
+            pictureOf("behoerden")
         }
-        heim()
+        homeScreenStub()
 
-        motiv("copytrading") {
-            kachel(S.copyTitle)
-            assertTrue("Copytrading", warteText(S.copyLatestTrades, ms = 60_000))
-            zeit(6000)
-            bild("copytrading")
-            rolleZu(S.rgTitel, S.copyLatestTrades)
-            tippe(S.rgTitel)
-            val fertig = warte(600_000) { da(S.rgPunkte("").trim(), teil = true) }
-            notiere("Rangliste gerechnet: $fertig")
-            zeit(4000)
-            bild("rangliste")
+        motifImage("copytrading") {
+            tileFor(S.copyTitle)
+            assertTrue("Copytrading", awaitText(S.copyLatestTrades, ms = 60_000))
+            timeOf(6000)
+            pictureOf("copytrading")
+            scrollToNode(S.rgTitel, S.copyLatestTrades)
+            tapText(S.rgTitel)
+            val fertig = sleepMillis(600_000) { da(S.rgPoints("").trim(), teil = true) }
+            jotDown("Rangliste gerechnet: $fertig")
+            timeOf(4000)
+            pictureOf("rangliste")
             escape()
-            rolleZu(S.kaTitel, S.copyLatestTrades)
-            tippe(S.kaTitel)
-            warte(180_000) { !da(S.pvLoading) && da("S&P 500", teil = true) }
-            zeit(5000)
-            bild("kongress")
+            scrollToNode(S.kaTitel, S.copyLatestTrades)
+            tapText(S.kaTitel)
+            sleepMillis(180_000) { !da(S.pvLoading) && da("S&P 500", teil = true) }
+            timeOf(5000)
+            pictureOf("kongress")
         }
-        heim()
+        homeScreenStub()
 
-        motiv("maerkte") {
-            kachel(S.maerkteTitel)
-            zeit(3000)
+        motifImage("maerkte") {
+            tileFor(S.maerkteTitel)
+            timeOf(3000)
             listOf("stimmung" to S.widgetStimmung, "ausblick" to S.maerkteAusblick, "trends" to S.trendsTitel).forEach { (n, reiter) ->
-                tippe(reiter)
-                zeit(15_000)
-                bild(n)
+                tapText(reiter)
+                timeOf(15_000)
+                pictureOf(n)
             }
-            tippe(S.heatmap)
+            tapText(S.heatmap)
             // Tiles load (the earlier rising/falling counter has been removed)
-            zeit(60_000)
-            zeit(8000)
-            bild("heatmap")
+            timeOf(60_000)
+            timeOf(8000)
+            pictureOf("heatmap")
         }
-        heim()
+        homeScreenStub()
 
-        motiv("prognose") {
-            kachel(S.pmTitle)
-            warte(60_000) { !da(S.pmLoading) && (da(" %", teil = true) || da("\u00A0%", teil = true)) }
-            zeit(6000)
-            bild("prognose")
-            tippe(S.pmGross)
-            zeit(1500)
-            warte(90_000) { !da(S.pmLoading) }
-            zeit(6000)
-            bild("wetten")
+        motifImage("prognose") {
+            tileFor(S.pmTitle)
+            sleepMillis(60_000) { !da(S.pmLoading) && (da(" %", teil = true) || da("\u00A0%", teil = true)) }
+            timeOf(6000)
+            pictureOf("prognose")
+            tapText(S.pmGross)
+            timeOf(1500)
+            sleepMillis(90_000) { !da(S.pmLoading) }
+            timeOf(6000)
+            pictureOf("wetten")
         }
-        heim()
+        homeScreenStub()
 
-        motiv("aktienfinder") {
-            kachel(S.afTitel)
-            warte(180_000) { !da(S.afLaedt) && AktienfinderSpeicher.daten.isNotEmpty() }
-            warte(60_000) { !da(S.afDetailsLaedt) }
-            zeit(3000)
-            bild("aktienfinder")
+        motifImage("aktienfinder") {
+            tileFor(S.afTitel)
+            sleepMillis(180_000) { !da(S.afLaedt) && AktienfinderSpeicher.daten.isNotEmpty() }
+            sleepMillis(60_000) { !da(S.afDetailsLaedt) }
+            timeOf(3000)
+            pictureOf("aktienfinder")
         }
-        heim()
+        homeScreenStub()
 
-        motiv("analytics") {
-            kachel(S.analytics)
-            zeit(3000)
-            bild("analytics")
-            tippe(S.toolsTitle)
-            zeit(2000)
-            bild("werkzeuge")
-            tippe(S.ptTitle("PERFORMANCE"))
-            zeit(12_000)
-            bild("performance")
+        motifImage("analytics") {
+            tileFor(S.analytics)
+            timeOf(3000)
+            pictureOf("analytics")
+            tapText(S.toolsTitle)
+            timeOf(2000)
+            pictureOf("werkzeuge")
+            tapText(S.ptTitle("PERFORMANCE"))
+            timeOf(12_000)
+            pictureOf("performance")
         }
-        heim()
+        homeScreenStub()
 
-        motiv("news") {
-            val freigeben = beispielNachrichten(c, lang)
+        motifImage("news") {
+            val freigeben = sampleNews(c, lang)
             try {
-                kachel(S.news)
-                warte(30_000) { c.state.news.stand.value.eintraege.isNotEmpty() }
-                zeit(3000)
-                tippe(S.newsAnbieter(Rss.Anbieter.ALLE))
-                zeit(3000)
-                bild("news")
+                tileFor(S.news)
+                sleepMillis(30_000) { c.state.news.stand.value.eintraege.isNotEmpty() }
+                timeOf(3000)
+                tapText(S.newsProvider(Rss.Anbieter.ALLE))
+                timeOf(3000)
+                pictureOf("news")
             } finally { freigeben() }
         }
-        notiere("fertig $sprache")
-        c.beenden()
+        jotDown("fertig $sprache")
+        c.endIt()
     }
 
     // Runs only on request (-Ptryfolio.readme=alle or subjects with commas), otherwise skipped: the run takes a long time.
-    private fun DesktopComposeUiTest.aufWunsch(lang: Lang) {
+    private fun DesktopComposeUiTest.onRequest(lang: Lang) {
         val wahl = System.getProperty("tryfolio.readme")
         Assume.assumeTrue("ohne -Ptryfolio.readme", wahl != null)
         nur = wahl!!.takeIf { it != "alle" }?.split(',')?.map { it.trim() }?.toSet()
         // As in the photo run of the quick guide: no third-party logos, photos of people or market pictures
         Vorfuehrung.aktiv = true
-        try { motive(lang) } finally { Vorfuehrung.aktiv = false }
+        try { motifs(lang) } finally { Vorfuehrung.aktiv = false }
     }
 
     @Test
-    fun readmeBilderDe() = runDesktopComposeUiTest(width = 840, height = 1867, testTimeout = 30.minutes) { aufWunsch(Lang.DE) }
+    fun readmeImagesDe() = runDesktopComposeUiTest(width = 840, height = 1867, testTimeout = 30.minutes) { onRequest(Lang.DE) }
 
     @Test
-    fun readmeBilderEn() = runDesktopComposeUiTest(width = 840, height = 1867, testTimeout = 30.minutes) { aufWunsch(Lang.EN) }
+    fun readmeImagesEn() = runDesktopComposeUiTest(width = 840, height = 1867, testTimeout = 30.minutes) { onRequest(Lang.EN) }
 }

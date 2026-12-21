@@ -86,40 +86,40 @@ object SpeicherVerwaltung085 {
     )
 
     // Files in cache folders that are never deleted: pages the user fetched in the browser (globus/selbst_<land>.txt)
-    private fun istGeschuetztInnen(ordnerName: String, dateiName: String): Boolean =
+    private fun isProtectedInside(ordnerName: String, dateiName: String): Boolean =
         ordnerName.lowercase(Locale.ROOT) == "globus" && dateiName.lowercase(Locale.ROOT).startsWith("selbst_")
 
     // Category of an entry in the data folder; null if it is not on the allowlist (then it stays untouched).
-    internal fun kategorieVon(name: String): Kategorie? {
+    internal fun fileCategoryOf(name: String): Kategorie? {
         val n = name.lowercase(Locale.ROOT)
         EXAKT[n]?.let { return it }
         for ((p, k) in PRAEFIX) if (n.startsWith(p)) return k
         return null
     }
 
-    private fun groesseUndAnzahl(f: File, elternName: String? = null): Pair<Long, Int> {
+    private fun sizeAndCount(f: File, elternName: String? = null): Pair<Long, Int> {
         if (!f.exists()) return 0L to 0
         if (f.isFile) return f.length() to 1
         var bytes = 0L
         var count = 0
         val kinder = f.listFiles() ?: return 0L to 0
         for (k in kinder) {
-            if (istGeschuetztInnen(f.name, k.name)) continue
-            val (b, c) = groesseUndAnzahl(k, f.name)
+            if (isProtectedInside(f.name, k.name)) continue
+            val (b, c) = sizeAndCount(k, f.name)
             bytes += b
             count += c
         }
         return bytes to count
     }
 
-    fun messen(ordner: File, zusatzCache: File? = null): List<Stand> {
+    fun measureUp(ordner: File, zusatzCache: File? = null): List<Stand> {
         val summen = Kategorie.entries.associateWith { 0L to 0 }.toMutableMap()
         val wurzeln = listOfNotNull(ordner, zusatzCache?.takeIf { it.absolutePath != ordner.absolutePath })
         for (w in wurzeln) {
             val kinder = w.listFiles() ?: continue
             for (k in kinder) {
-                val kat = kategorieVon(k.name) ?: continue
-                val (b, c) = groesseUndAnzahl(k)
+                val kat = fileCategoryOf(k.name) ?: continue
+                val (b, c) = sizeAndCount(k)
                 val alt = summen.getValue(kat)
                 summen[kat] = (alt.first + b) to (alt.second + c)
             }
@@ -131,13 +131,13 @@ object SpeicherVerwaltung085 {
     }
 
     // Deletes the content of a cache folder, without protected files in it; empty folders remain (the app recreates them when needed).
-    private fun ordnerLeeren(ordner: File): Long {
+    private fun clearFolder(ordner: File): Long {
         var frei = 0L
         val kinder = ordner.listFiles() ?: return 0L
         for (k in kinder) {
-            if (istGeschuetztInnen(ordner.name, k.name)) continue
+            if (isProtectedInside(ordner.name, k.name)) continue
             if (k.isDirectory) {
-                frei += ordnerLeeren(k)
+                frei += clearFolder(k)
                 runCatching { k.delete() }
             } else {
                 val b = k.length()
@@ -148,18 +148,18 @@ object SpeicherVerwaltung085 {
     }
 
     // Deletes one category deliberately or all cache categories (kategorie == null); returns the bytes freed.
-    fun leeren(ordner: File, kategorie: Kategorie? = null, zusatzCache: File? = null): Long {
+    fun clearAll(ordner: File, kategorie: Kategorie? = null, zusatzCache: File? = null): Long {
         var frei = 0L
         val wurzeln = listOfNotNull(ordner, zusatzCache?.takeIf { it.absolutePath != ordner.absolutePath })
         for (w in wurzeln) {
             val kinder = w.listFiles() ?: continue
             for (k in kinder) {
-                val kat = kategorieVon(k.name) ?: continue
+                val kat = fileCategoryOf(k.name) ?: continue
                 if (kategorie != null && kat != kategorie) continue
                 // The recording cannot be reloaded: only on explicit request (kategorie = AUFZEICHNUNG)
                 if (kategorie == null && kat == Kategorie.AUFZEICHNUNG) continue
                 if (k.isDirectory) {
-                    frei += ordnerLeeren(k)
+                    frei += clearFolder(k)
                     // The folder itself only if nothing protected remained in it
                     runCatching { k.delete() }
                 } else {
@@ -171,7 +171,7 @@ object SpeicherVerwaltung085 {
         return frei
     }
 
-    fun formatGroesse(bytes: Long, deutsch: Boolean): String {
+    fun formatFileSize(bytes: Long, deutsch: Boolean): String {
         val b = bytes.coerceAtLeast(0L)
         val loc = if (deutsch) Locale.GERMAN else Locale.US
         return when {

@@ -61,7 +61,7 @@ import kotlin.math.abs
 // breadth of the watchlist.
 
 @Composable
-private fun farbeFuer(v: Double): androidx.compose.ui.graphics.Color {
+private fun successRateColor(v: Double): androidx.compose.ui.graphics.Color {
     val signal = LocalSignal.current
     return when {
         v > 0.0005 -> signal.up
@@ -76,7 +76,7 @@ internal val GEWICHT_SPALTE = 60.dp
 internal val AENDERUNG_SPALTE = 72.dp
 
 @Composable
-internal fun zahlenSpalten(): Pair<androidx.compose.ui.unit.Dp, androidx.compose.ui.unit.Dp> {
+internal fun numberColumnWidths(): Pair<androidx.compose.ui.unit.Dp, androidx.compose.ui.unit.Dp> {
     val messer = androidx.compose.ui.text.rememberTextMeasurer()
     val d = androidx.compose.ui.platform.LocalDensity.current
     val kopf = MaterialTheme.typography.labelMedium
@@ -96,10 +96,10 @@ internal fun zahlenSpalten(): Pair<androidx.compose.ui.unit.Dp, androidx.compose
 // One row per component: logo, name (wraps at word boundaries, never cut off), on the right the day's change with a
 // drawn triangle. Weight and contribution are shown by the heatmap above (area and color). trenner: fine line at the top.
 @Composable
-internal fun KomponentenZeile(state: AppState, e: Komponenten.Komponente, trenner: Boolean, mitGewicht: Boolean = false, onClick: (() -> Unit)? = null) {
-    val (gewichtBreite, aenderungBreite) = zahlenSpalten()
+internal fun ComponentRow(state: AppState, e: Komponenten.Komponente, trenner: Boolean, mitGewicht: Boolean = false, onClick: (() -> Unit)? = null) {
+    val (gewichtBreite, aenderungBreite) = numberColumnWidths()
     Column(Modifier.fillMaxWidth()) {
-        if (trenner) Trennlinie(
+        if (trenner) SeparatorLine(
             Modifier.padding(horizontal = 20.dp), thickness = 1.dp,
             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
         )
@@ -110,7 +110,7 @@ internal fun KomponentenZeile(state: AppState, e: Komponenten.Komponente, trenne
         ) {
             InstrumentLogo(state, e.symbol.ifBlank { e.name }, e.name, size = 28)
             Spacer(Modifier.width(12.dp))
-            NamenText(e.name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            NameText(e.name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
             Spacer(Modifier.width(10.dp))
             // Weight in the fund in a fixed column before today's change (the header row names both columns)
             if (mitGewicht) {
@@ -132,13 +132,13 @@ internal fun KomponentenZeile(state: AppState, e: Komponenten.Komponente, trenne
 // Members of an index with weight by market value and day's change, sorted by weight. In the page's Merker:
 // nothing is fetched and computed again when scrolling back. Without members in the catalog the list stays empty.
 @Composable
-internal fun indexKomponentenLaden(state: AppState, symbol: String, merker: SeitenMerker): List<Komponenten.Komponente> {
-    val schluessel = Beitraege.indexSchluessel(symbol)
-    var liste by gemerkt<List<Komponenten.Komponente>>(merker, "index/komponenten") { emptyList() }
+internal fun loadIndexComponents(state: AppState, symbol: String, merker: SeitenMerker): List<Komponenten.Komponente> {
+    val schluessel = Beitraege.indexKey(symbol)
+    var liste by remembered<List<Komponenten.Komponente>>(merker, "index/komponenten") { emptyList() }
     LaunchedEffect(symbol) {
         if (schluessel == null || liste.isNotEmpty()) return@LaunchedEffect
-        val w = runCatching { state.heatmap(schluessel) }.getOrDefault(emptyList()).filter { it.aenderung != null && it.gewicht > 0 }
-        val anteile = Beitraege.normiert(w.map { it.gewicht })
+        val w = runCatching { state.heatmapFor(schluessel) }.getOrDefault(emptyList()).filter { it.aenderung != null && it.gewicht > 0 }
+        val anteile = Beitraege.normalizedWeights(w.map { it.gewicht })
         liste = Komponenten.sortiert(w.mapIndexed { i, h -> Komponenten.Komponente(h.symbol, h.name, anteile[i], h.aenderung) })
     }
     return liste
@@ -146,12 +146,12 @@ internal fun indexKomponentenLaden(state: AppState, symbol: String, merker: Seit
 
 // Holdings of an ETF (positions, industries, asset classes); null as long as they are not there or there are none.
 @Composable
-internal fun etfBestandLaden(state: AppState, symbol: String, merker: SeitenMerker): Durchschau.Bestand? {
-    var bestand by gemerkt<Durchschau.Bestand?>(merker, "etf/bestand") { null }
-    var geholt by gemerkt(merker, "etf/geholt") { false }
+internal fun loadEtfHoldings(state: AppState, symbol: String, merker: SeitenMerker): Durchschau.Bestand? {
+    var bestand by remembered<Durchschau.Bestand?>(merker, "etf/bestand") { null }
+    var geholt by remembered(merker, "etf/geholt") { false }
     LaunchedEffect(symbol) {
         if (geholt) return@LaunchedEffect
-        bestand = state.etfBestand(symbol)
+        bestand = state.etfHoldings(symbol)
         geholt = true
     }
     return bestand
@@ -159,14 +159,14 @@ internal fun etfBestandLaden(state: AppState, symbol: String, merker: SeitenMerk
 
 // Positions of an ETF with the day's change of their holdings, sorted by share; without a price the change stays empty.
 @Composable
-internal fun etfKomponentenLaden(state: AppState, symbol: String, merker: SeitenMerker, bestand: Durchschau.Bestand?): List<Komponenten.Komponente> {
-    var liste by gemerkt<List<Komponenten.Komponente>>(merker, "etf/komponenten") { emptyList() }
+internal fun loadEtfComponents(state: AppState, symbol: String, merker: SeitenMerker, bestand: Durchschau.Bestand?): List<Komponenten.Komponente> {
+    var liste by remembered<List<Komponenten.Komponente>>(merker, "etf/komponenten") { emptyList() }
     LaunchedEffect(bestand) {
         val pos = bestand?.positionen.orEmpty().filter { it.anteil.isFinite() && it.anteil > 0 }
         if (pos.isEmpty() || liste.isNotEmpty()) return@LaunchedEffect
-        val kurse = state.durchbruchKurse(pos.map { it.symbol }.filter { it.isNotBlank() })
+        val kurse = state.breakthroughQuotes(pos.map { it.symbol }.filter { it.isNotBlank() })
         liste = Komponenten.sortiert(
-            pos.map { p -> Komponenten.Komponente(p.symbol, NportBestand.kurzname(p.name), p.anteil, app.tryfolio.engine.Runde10a.heatAenderung(kurse[p.symbol])) },
+            pos.map { p -> Komponenten.Komponente(p.symbol, NportBestand.shortSecurityName(p.name), p.anteil, app.tryfolio.engine.Runde10a.heatmapChange(kurse[p.symbol])) },
         )
     }
     return liste
@@ -177,10 +177,10 @@ internal fun etfKomponentenLaden(state: AppState, symbol: String, merker: Seiten
 internal class NportLage(val anzeige: NportBestand.Anzeige?, val fertig: Boolean)
 
 @Composable
-internal fun etfNportLaden(state: AppState, symbol: String, merker: SeitenMerker): NportLage {
-    var anzeige by gemerkt<NportBestand.Anzeige?>(merker, "etf/nport") { null }
-    var geholt by gemerkt(merker, "etf/nport/geholt") { false }
-    var aufgeloest by gemerkt(merker, "etf/nport/aufgeloest") { false }
+internal fun loadEtfNport(state: AppState, symbol: String, merker: SeitenMerker): NportLage {
+    var anzeige by remembered<NportBestand.Anzeige?>(merker, "etf/nport") { null }
+    var geholt by remembered(merker, "etf/nport/geholt") { false }
+    var aufgeloest by remembered(merker, "etf/nport/aufgeloest") { false }
     LaunchedEffect(symbol) {
         if (!geholt) {
             anzeige = try { state.etfNport(symbol) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
@@ -188,7 +188,7 @@ internal fun etfNportLaden(state: AppState, symbol: String, merker: SeitenMerker
         }
         val a = anzeige
         if (a != null && !aufgeloest) {
-            anzeige = try { state.etfNportAufloesen(a) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { a }
+            anzeige = try { state.resolveEtfNport(a) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { a }
             aufgeloest = true
         }
     }
@@ -199,7 +199,7 @@ internal fun etfNportLaden(state: AppState, symbol: String, merker: SeitenMerker
 private const val KLEIN_EINZELN = 30
 private const val GROSS_EINZELN = 300
 
-private fun standTag(iso: String): String = runCatching {
+private fun asOfDay(iso: String): String = runCatching {
     Fmt.date(java.time.LocalDate.parse(iso.take(10)).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli())
 }.getOrDefault(iso)
 
@@ -218,19 +218,19 @@ private class KachelMeldung(val kachel: Komponenten.Kachel, val art: KachelArt)
 // and date are shown on the small as on the large card.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun KomponentenHeatmap(state: AppState, symbol: String, merker: SeitenMerker, etf: Boolean, onFinder: (() -> Unit)? = null, onRoute: (String) -> Unit = {}, onOpen: (String) -> Unit) {
-    val yahooListe = if (etf) etfKomponentenLaden(state, symbol, merker, etfBestandLaden(state, symbol, merker)) else indexKomponentenLaden(state, symbol, merker)
-    val lage = if (etf) etfNportLaden(state, symbol, merker) else null
+internal fun ComponentHeatmap(state: AppState, symbol: String, merker: SeitenMerker, etf: Boolean, onFinder: (() -> Unit)? = null, onRoute: (String) -> Unit = {}, onOpen: (String) -> Unit) {
+    val yahooListe = if (etf) loadEtfComponents(state, symbol, merker, loadEtfHoldings(state, symbol, merker)) else loadIndexComponents(state, symbol, merker)
+    val lage = if (etf) loadEtfNport(state, symbol, merker) else null
     val nport = lage?.anzeige
     val voll = nport != null && nport.komponenten.size >= 2
     val liste = if (nport != null && voll) nport.komponenten else yahooListe
     // Until the list is there, a placeholder keeps the card's height free; it is removed smoothly if there is none after the load deadline
     // Finished: the queries are done; only then (after a short deadline for the prices) is the placeholder removed without a list
-    val bestandFertig by gemerkt(merker, "etf/geholt") { false }
+    val bestandFertig by remembered(merker, "etf/geholt") { false }
     val abfrageFertig = if (etf) bestandFertig && lage?.fertig == true else false
-    if (liste.size < 2) { HeatmapPlatzhalter(symbol, etf, abfrageFertig, onRoute); return }
+    if (liste.size < 2) { HeatmapPlaceholder(symbol, etf, abfrageFertig, onRoute); return }
     // A bond ETF has bonds as positions, without prices and without company names: no heatmap of gray area
-    if (etf && NportBestand.anleihenListe(liste.map { it.name })) return
+    if (etf && NportBestand.isBondList(liste.map { it.name })) return
     var gross by remember { mutableStateOf(false) }
     var bildOffen by remember { mutableStateOf(false) }
     var meldung by remember { mutableStateOf<KachelMeldung?>(null) }
@@ -238,43 +238,43 @@ internal fun KomponentenHeatmap(state: AppState, symbol: String, merker: SeitenM
     val oeffnen by androidx.compose.runtime.rememberUpdatedState(onOpen)
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     // Position without a ticker: search by ISIN or name; a hit opens the stock, otherwise it is stated below the card
-    fun antippen(k: Komponenten.Kachel, zumOeffnen: (String) -> Unit) {
+    fun handleGlobeTap(k: Komponenten.Kachel, zumOeffnen: (String) -> Unit) {
         meldung = KachelMeldung(k, KachelArt.SUCHE)
         scope.launch {
-            val s = try { state.symbolFuerPosition(k.isin, k.name) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+            val s = try { state.symbolForPosition(k.isin, k.name) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
             if (s != null) { meldung = null; zumOeffnen(s) } else meldung = KachelMeldung(k, KachelArt.KEIN_WERT)
         }
     }
-    fun kacheln(hoechstens: Int, zumOeffnen: (String) -> Unit): List<FirmaKachel> {
+    fun tilesOf(hoechstens: Int, zumOeffnen: (String) -> Unit): List<FirmaKachel> {
         // The remainder tile names no number: card (from rank 31) and full screen (from rank 301) combine different numbers
         // of securities, two numbers would look like a contradiction. The number and the rank at which the list starts are in the sheet.
         val rest = Runde4Texte.t("hm.sonstige")
-        return Komponenten.kacheln(liste, etf, rest, hoechstens).map { k ->
+        return Komponenten.tilesOf(liste, etf, rest, hoechstens).map { k ->
             val ziel = k.symbol?.takeIf { it.isNotBlank() }
             val tipp: () -> Unit = when {
                 k.rest -> { { sonstigeAb = hoechstens } }
                 ziel != null -> { { zumOeffnen(ziel) } }
-                else -> { { antippen(k, zumOeffnen) } }
+                else -> { { handleGlobeTap(k, zumOeffnen) } }
             }
-            FirmaKachel(ziel?.let { HeatmapBeschriftung.firmenKuerzel(it) }, k.name, k.gewicht, k.aenderung, null, tipp)
+            FirmaKachel(ziel?.let { HeatmapBeschriftung.companyTicker(it) }, k.name, k.gewicht, k.aenderung, null, tipp)
         }
     }
-    val klein = remember(liste, etf) { kacheln(KLEIN_EINZELN) { oeffnen(it) } }
+    val klein = remember(liste, etf) { tilesOf(KLEIN_EINZELN) { oeffnen(it) } }
     val nurZehn = etf && lage?.fertig == true && !voll
     // For US funds the complete holdings only arrive after the query at the SEC: until then the card of the ten largest
     // positions is shown and says so, so that the later rebuild is not a silent change of source
     val untertext = when {
-        nurZehn -> Runde7Texte.t(if (NportBestand.usKuerzel(symbol)) "hm.nurZehnUs" else "hm.nurZehnWelt")
-        etf && lage?.fertig != true && NportBestand.usKuerzel(symbol) -> Runde7bTexte.t("hm.laedt")
+        nurZehn -> Runde7Texte.t(if (NportBestand.usTicker(symbol)) "hm.nurZehnUs" else "hm.nurZehnWelt")
+        etf && lage?.fertig != true && NportBestand.usTicker(symbol) -> Runde7bTexte.t("hm.laedt")
         else -> null
     }
-    val stand = if (nport != null && voll) standTag(nport.stand) else null
+    val stand = if (nport != null && voll) asOfDay(nport.stand) else null
     // List from the provider (name and author in the source appendix) or, as an approximation, from a US twin (SEC N-PORT)
     val anbieter = nport?.herkunft?.anbieter
     val zwilling = nport?.herkunft?.zwilling
     if (stand != null) {
-        if (anbieter != null) QuellenMelden(QuelleLink(anbieter.quelle, anbieter.seite))
-        else QuellenMelden(QuelleLink(NportBestand.QUELLE_NAME, NportBestand.QUELLE_SEITE))
+        if (anbieter != null) ReportSources(QuelleLink(anbieter.quelle, anbieter.seite))
+        else ReportSources(QuelleLink(NportBestand.QUELLE_NAME, NportBestand.QUELLE_SEITE))
     }
     val indexArt = zwilling?.let { EtfAnbieterTexte.t(if (it.gleicherIndex) "hm.indexGleich" else "hm.indexAehnlich") }.orEmpty()
     val naeherungOhne = zwilling?.let { EtfAnbieterTexte.t("hm.naeherung", it.ticker, indexArt) }
@@ -290,7 +290,7 @@ internal fun KomponentenHeatmap(state: AppState, symbol: String, merker: SeitenM
         stand != null && zwilling != null -> EtfAnbieterTexte.t("hm.standNaeherung", zwilling.ticker, stand, indexArt)
         stand != null -> Runde4Texte.t("hm.standNport", stand)
         // Yahoo switched off: the tiles carry no prices, the subline claims no source from today
-        etf && app.tryfolio.engine.Quellenwahl.hauptquelleAus() -> app.tryfolio.i18n.Runde15Texte.t("hm.quelleAus", app.tryfolio.i18n.Runde12Texte.quelleName(app.tryfolio.engine.Quellenrang.Q.YAHOO))
+        etf && app.tryfolio.engine.Quellenwahl.isMainSourceOff() -> app.tryfolio.i18n.Runde15Texte.t("hm.quelleAus", app.tryfolio.i18n.Runde12Texte.sourceNameOf(app.tryfolio.engine.Quellenrang.Q.YAHOO))
         etf -> Runde7Texte.t("hm.quelleYahoo", heute)
         else -> Runde7Texte.t("hm.quelleIndex", heute)
     }
@@ -300,25 +300,25 @@ internal fun KomponentenHeatmap(state: AppState, symbol: String, merker: SeitenM
             // [0.84] Without a source line above the card (request of 29.11.)
             Spacer(Modifier.weight(1f))
             // The heatmap of a fund or index as an image: preview, save, share
-            BildExportKnopf(app.tryfolio.i18n.BildVorschauTexte.t("heat.knopf")) { bildOffen = true }
+            ImageExportButton(app.tryfolio.i18n.BildVorschauTexte.t("heat.knopf")) { bildOffen = true }
             IconButton(onClick = { gross = true }) { Icon(Icons.Filled.OpenInFull, Runde4Texte.t("hm.gross")) }
         }
-        FirmenTreemap(klein, 220.dp, flaeche)
+        CompanyTreemap(klein, 220.dp, flaeche)
         // [0.84] Without the sentence on the ten largest positions (request of 29.11.)
-        HeatmapUnterzeile(meldung, naeherung)
+        HeatmapSubline(meldung, naeherung)
         // A line to the stock finder with this ETF as the universe
         if (etf && onFinder != null) ActionLineWide(app.tryfolio.i18n.FinderEtfTexte.t("eintritt")) { onFinder() }
     }
-    if (bildOffen) BildExportDialog(
+    if (bildOffen) ImageExportDialog(
         schluessel = null, onZu = { bildOffen = false }, onFehler = { state.showToast(S.exportFailed) },
-        erzeugen = {
-            komponentenHeatmapSeite(
-                kurzName(symbol, state.quotes.value[symbol]?.name.orEmpty()), symbol, liste, etf, Runde4Texte.t("hm.sonstige"), kopfText,
+        createExport = {
+            componentHeatmapExportPage(
+                abbreviatedName(symbol, state.quotes.value[symbol]?.name.orEmpty()), symbol, liste, etf, Runde4Texte.t("hm.sonstige"), kopfText,
             )
         },
     )
     if (gross) {
-        val gk = remember(liste, etf) { kacheln(GROSS_EINZELN) { gross = false; oeffnen(it) } }
+        val gk = remember(liste, etf) { tilesOf(GROSS_EINZELN) { gross = false; oeffnen(it) } }
         ModalBottomSheet(
             onDismissRequest = { gross = false; meldung = null },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -334,8 +334,8 @@ internal fun KomponentenHeatmap(state: AppState, symbol: String, merker: SeitenM
                         }
                         IconButton(onClick = { gross = false; meldung = null }) { Icon(Icons.Filled.Close, S.close) }
                     }
-                    FirmenTreemap(gk, hoehe, flaeche)
-                    HeatmapUnterzeile(meldung, naeherung)
+                    CompanyTreemap(gk, hoehe, flaeche)
+                    HeatmapSubline(meldung, naeherung)
                     Spacer(Modifier.height(24.dp))
                 }
             }
@@ -345,10 +345,10 @@ internal fun KomponentenHeatmap(state: AppState, symbol: String, merker: SeitenM
         val alle = remember(liste) { Komponenten.sortiert(liste) }
         val uebrige = alle.drop(ab)
         // Share that is in no position (cash, bonds, derivatives, rounding); only for funds
-        val unbekannt = if (etf) Komponenten.restAnteil(alle.sumOf { it.anteil }) else 0.0
+        val unbekannt = if (etf) Komponenten.remainingShare(alle.sumOf { it.anteil }) else 0.0
         val grund = when {
             !etf || voll -> null
-            NportBestand.usKuerzel(symbol) -> Runde7Texte.t("hm.nurZehnUs")
+            NportBestand.usTicker(symbol) -> Runde7Texte.t("hm.nurZehnUs")
             else -> Runde7Texte.t("hm.nurZehnWelt")
         }
         ModalBottomSheet(
@@ -356,14 +356,14 @@ internal fun KomponentenHeatmap(state: AppState, symbol: String, merker: SeitenM
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = MaterialTheme.colorScheme.background,
         ) {
-            SonstigeBlatt(
+            OtherComponentsSheet(
                 state = state, uebrige = uebrige, ab = ab, unbekannt = unbekannt, grund = grund, quelle = kopfText,
                 onZu = { sonstigeAb = null },
                 onTipp = { k ->
                     val kachel = Komponenten.Kachel(k.symbol, k.name, k.anteil, k.aenderung, false, k.isin)
                     val ziel = k.symbol.takeIf { it.isNotBlank() }
                     val zumOeffnen: (String) -> Unit = { sonstigeAb = null; gross = false; oeffnen(it) }
-                    if (ziel != null) zumOeffnen(ziel) else antippen(kachel, zumOeffnen)
+                    if (ziel != null) zumOeffnen(ziel) else handleGlobeTap(kachel, zumOeffnen)
                 },
                 meldung = meldung,
             )
@@ -374,7 +374,7 @@ internal fun KomponentenHeatmap(state: AppState, symbol: String, merker: SeitenM
 // Sheet "Sonstige": the positions that the card does not show individually, by weight, with share and day's change. If the list is missing
 // (the source only names the largest positions), the reason is shown. A tap on a row opens the stock or searches for it.
 @Composable
-private fun SonstigeBlatt(
+private fun OtherComponentsSheet(
     state: AppState, uebrige: List<Komponenten.Komponente>, ab: Int, unbekannt: Double, grund: String?, quelle: String,
     onZu: () -> Unit, onTipp: (Komponenten.Komponente) -> Unit, meldung: KachelMeldung?,
 ) {
@@ -383,7 +383,7 @@ private fun SonstigeBlatt(
     LaunchedEffect(uebrige) {
         val symbole = uebrige.filter { it.aenderung == null && it.symbol.isNotBlank() }.map { it.symbol }.distinct().take(200)
         for (stapel in symbole.chunked(40)) {
-            val kurse = state.durchbruchKurse(stapel, nurSammel = true)
+            val kurse = state.breakthroughQuotes(stapel, nurSammel = true)
             nachgeladen = nachgeladen + kurse.mapNotNull { (s, q) -> q.takeIf { it.prevClose > 0 }?.sitzungPct?.let { s to it } }
         }
     }
@@ -408,12 +408,12 @@ private fun SonstigeBlatt(
             grund, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
         )
-        meldung?.let { Box(Modifier.padding(top = 4.dp)) { HeatmapUnterzeile(it, null) } }
+        meldung?.let { Box(Modifier.padding(top = 4.dp)) { HeatmapSubline(it, null) } }
         if (uebrige.isNotEmpty()) androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().height(420.dp)) {
             items(uebrige.size, key = { i -> "s-" + i + uebrige[i].isin + uebrige[i].name }) { i ->
                 val e = uebrige[i]
                 Column(Modifier.fillMaxWidth()) {
-                    if (i > 0) Trennlinie(
+                    if (i > 0) SeparatorLine(
                         Modifier.padding(horizontal = 20.dp), thickness = 1.dp,
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
                     )
@@ -423,7 +423,7 @@ private fun SonstigeBlatt(
                     ) {
                         InstrumentLogo(state, e.symbol.ifBlank { e.name }, e.name, size = 28)
                         Spacer(Modifier.width(12.dp))
-                        NamenText(e.name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                        NameText(e.name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                         Spacer(Modifier.width(10.dp))
                         Text(Fmt.pct(e.anteil * 100, 2), style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false)
                         val a = e.aenderung ?: nachgeladen[e.symbol]
@@ -441,7 +441,7 @@ private fun SonstigeBlatt(
 // the tile is too small for text), the search for the security or that none was found; plus, for sources with only ten positions,
 // the sentence on why the rest is not broken down
 @Composable
-private fun HeatmapUnterzeile(meldung: KachelMeldung?, nurZehnText: String?) {
+private fun HeatmapSubline(meldung: KachelMeldung?, nurZehnText: String?) {
     if (meldung == null && nurZehnText == null) return
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 6.dp)) {
         meldung?.let { m ->
@@ -465,15 +465,15 @@ private fun HeatmapUnterzeile(meldung: KachelMeldung?, nurZehnText: String?) {
 // Components of an index: the ten largest, a tap shows up to fifty. Without members in the catalog the
 // card stays away.
 @Composable
-internal fun IndexKomponentenKarte(state: AppState, symbol: String, merker: SeitenMerker, onOpen: (String) -> Unit) {
-    if (Beitraege.indexSchluessel(symbol) == null) {
-        ModellMelden(merker, "index", null)
+internal fun IndexComponentsCard(state: AppState, symbol: String, merker: SeitenMerker, onOpen: (String) -> Unit) {
+    if (Beitraege.indexKey(symbol) == null) {
+        ReportModel(merker, "index", null)
         return
     }
-    val liste = indexKomponentenLaden(state, symbol, merker)
+    val liste = loadIndexComponents(state, symbol, merker)
     val alleZustand = merker.zustand("index/alle") { false }
     if (liste.isEmpty()) {
-        ModellMelden(merker, "index", null)
+        ReportModel(merker, "index", null)
         return
     }
     val alle = alleZustand.value
@@ -481,27 +481,27 @@ internal fun IndexKomponentenKarte(state: AppState, symbol: String, merker: Seit
     val modell = remember(liste, alle) {
         val gezeigt = if (alle) liste.take(50) else liste.take(10)
         val rows = ArrayList<ZeilenDaten>()
-        gezeigt.forEachIndexed { i, e -> rows.add(ZeilenDaten("k-${e.symbol}") { KomponentenZeile(state, e, trenner = i > 0) { weg.value(e.symbol) } }) }
+        gezeigt.forEachIndexed { i, e -> rows.add(ZeilenDaten("k-${e.symbol}") { ComponentRow(state, e, trenner = i > 0) { weg.value(e.symbol) } }) }
         if (liste.size > 10) {
             rows.add(ZeilenDaten("mehr") {
                 Text(
-                    if (alleZustand.value) S.less else S.bbAlle(minOf(50, liste.size)), style = MaterialTheme.typography.bodySmall, color = LocalSignal.current.link,
-                    modifier = Modifier.textKlick(20.dp) { alleZustand.value = !alleZustand.value }.padding(horizontal = 20.dp, vertical = 12.dp),
+                    if (alleZustand.value) S.less else S.bbAll(minOf(50, liste.size)), style = MaterialTheme.typography.bodySmall, color = LocalSignal.current.link,
+                    modifier = Modifier.textClick(20.dp) { alleZustand.value = !alleZustand.value }.padding(horizontal = 20.dp, vertical = 12.dp),
                 )
             })
         }
         ListenModell(titel = "", gross = true, kern = null, zeilen = rows, immerOffen = true, kopf = { SectionHeader(S.vbKomponenten) })
     }
-    ModellMelden(merker, "index", modell)
+    ReportModel(merker, "index", modell)
 }
 
-internal fun LazyListScope.indexKomponentenAbschnitt(merker: SeitenMerker) {
-    listenAbschnitt(merker, "index")
+internal fun LazyListScope.indexComponentsSection(merker: SeitenMerker) {
+    listSection(merker, "index")
 }
 
 // Price target range of the analysts: bar from the lowest to the highest target, on it median and current price.
 @Composable
-internal fun KurszielSpanne(lage: KurszielLage.Lage, tiefText: String, medianText: String?, hochText: String, kursText: String) {
+internal fun PriceTargetRange(lage: KurszielLage.Lage, tiefText: String, medianText: String?, hochText: String, kursText: String) {
     val spur = MaterialTheme.colorScheme.surfaceContainerHigh
     val voll = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
     val signal = LocalSignal.current
@@ -529,7 +529,7 @@ internal fun KurszielSpanne(lage: KurszielLage.Lage, tiefText: String, medianTex
         lage.abweichung?.let { a ->
             val richtung = if (kotlin.math.abs(a) < 0.5) 0 else if (a < 0) -1 else 1
             Text(
-                S.vbKursMedian(Fmt.pct(kotlin.math.abs(a), 0), richtung), style = MaterialTheme.typography.bodySmall,
+                S.vbPriceMedian(Fmt.pct(kotlin.math.abs(a), 0), richtung), style = MaterialTheme.typography.bodySmall,
                 color = signal.forChange(-richtung.toDouble()), maxLines = 1, softWrap = false, modifier = Modifier.padding(top = 2.dp),
             )
         }
@@ -538,8 +538,8 @@ internal fun KurszielSpanne(lage: KurszielLage.Lage, tiefText: String, medianTex
 
 // Breadth of the list: how many securities are up and down today, as a two-color bar, plus the mean.
 @Composable
-internal fun WatchBreiteZeile(aenderungen: List<Double?>) {
-    val b = WatchBreite.berechne(aenderungen)
+internal fun WatchBreadthRow(aenderungen: List<Double?>) {
+    val b = WatchBreite.computeFrom(aenderungen)
     val gesamt = b.steigen + b.fallen + b.gleich
     if (gesamt == 0) return
     val signal = LocalSignal.current
@@ -558,22 +558,22 @@ internal fun WatchBreiteZeile(aenderungen: List<Double?>) {
             if (wDown > 0f) drawRoundRect(signal.down, Offset(size.width - wDown.coerceAtLeast(size.height), 0f), Size(wDown.coerceAtLeast(size.height), size.height), r)
         }
         Row(Modifier.padding(top = 4.dp)) {
-            Text(S.vbImPlus(b.steigen), style = MaterialTheme.typography.bodySmall, color = signal.up, maxLines = 1, softWrap = false)
+            Text(S.vbPositive(b.steigen), style = MaterialTheme.typography.bodySmall, color = signal.up, maxLines = 1, softWrap = false)
             Spacer(Modifier.width(12.dp))
-            Text(S.vbImMinus(b.fallen), style = MaterialTheme.typography.bodySmall, color = signal.down, maxLines = 1, softWrap = false)
+            Text(S.vbNegative(b.fallen), style = MaterialTheme.typography.bodySmall, color = signal.down, maxLines = 1, softWrap = false)
             Spacer(Modifier.weight(1f))
-            b.mittel?.let { Text("Ø " + Fmt.signedPct(it, 2), style = MaterialTheme.typography.bodySmall, color = farbeFuer(it), maxLines = 1, softWrap = false) }
+            b.mittel?.let { Text("Ø " + Fmt.signedPct(it, 2), style = MaterialTheme.typography.bodySmall, color = successRateColor(it), maxLines = 1, softWrap = false) }
         }
     }
 }
 
 // Placeholder of the heatmap (card: 8 dp at the top, header row 48 dp, treemap 220 dp, for ETFs the line to the stock finder, 4 dp at the bottom)
 @androidx.compose.runtime.Composable
-private fun HeatmapPlatzhalter(symbol: String, etf: Boolean, fertig: Boolean, onRoute: (String) -> Unit) {
+private fun HeatmapPlaceholder(symbol: String, etf: Boolean, fertig: Boolean, onRoute: (String) -> Unit) {
     // If Yahoo is switched off, the source is missing: the same short note as in Maerkte with the switch that opens the consent dialog
     val ausWahl by app.tryfolio.engine.Quellenwahl.ausFlow.collectAsStateWithLifecycle()
     ausWahl.size
-    val quelleAus = app.tryfolio.engine.Quellenwahl.hauptquelleAus()
+    val quelleAus = app.tryfolio.engine.Quellenwahl.isMainSourceOff()
     var weg by remember(symbol) { mutableStateOf(false) }
     // The space stays while loading (at most 40 s), so that nothing below slides down
     androidx.compose.runtime.LaunchedEffect(symbol, fertig, quelleAus) { if (quelleAus) return@LaunchedEffect; kotlinx.coroutines.delay(if (fertig) 4_000L else 40_000L); weg = true }
@@ -588,7 +588,7 @@ private fun HeatmapPlatzhalter(symbol: String, etf: Boolean, fertig: Boolean, on
                     .background(androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f)),
                 contentAlignment = Alignment.Center,
             ) {
-                if (quelleAus) QuellenAusHinweis(listOf(app.tryfolio.engine.Quellenrang.Q.YAHOO), onRoute)
+                if (quelleAus) DisabledSourcesNote(listOf(app.tryfolio.engine.Quellenrang.Q.YAHOO), onRoute)
                 else androidx.compose.material3.CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.dp)
             }
             if (etf) Spacer(Modifier.height(56.dp))

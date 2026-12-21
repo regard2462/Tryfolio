@@ -22,23 +22,23 @@ class Fassung0112BewegungenTest {
     )
 
     // Yesterday +92 % against the close before, today pre-market minus 3 %
-    private fun vorboerslich() = Quote(
+    private fun preMarketMovers() = Quote(
         "ALFA", price = 9.7, prevClose = 10.0, regularPrice = 10.0, schlussDavor = 5.2, volume = 5e6,
         marketState = "PRE", marketTime = jetzt - 30 * 60_000L, updatedAt = jetzt,
     )
 
     @Test(timeout = 20_000)
-    fun vortagUndHeuteZaehltDerVorboerslicheKurs() {
-        val q = vorboerslich()
+    fun preMarketPriceCountsForPreviousDayAndToday() {
+        val q = preMarketMovers()
         assertEquals(-3.0, q.changePct, 1e-9)
         assertEquals(q.changePct, q.sitzungPct, 1e-9)
-        assertEquals(BewegungenStand.Art.VORBOERSLICH, BewegungenStand.art(q, jetzt))
+        assertEquals(BewegungenStand.Art.VORBOERSLICH, BewegungenStand.kindFor(q, jetzt))
     }
 
     @Test(timeout = 20_000)
-    fun listeStimmtMitDemAppTageswertUeberein() {
+    fun listMatchesAppDailyValue() {
         val faelle = listOf(
-            vorboerslich(),
+            preMarketMovers(),
             Quote("BETA", price = 102.0, prevClose = 100.0, volume = 5e6, marketState = "REGULAR", marketTime = jetzt - 60_000L),
             Quote("BETA", price = 98.0, prevClose = 100.0, volume = 5e6, marketState = "CLOSED", marketTime = jetzt - 40 * 60_000L),
             Quote("BETA", price = 98.0, prevClose = 100.0, volume = 5e6, marketState = "POST", marketTime = jetzt - 60_000L),
@@ -50,39 +50,39 @@ class Fassung0112BewegungenTest {
     }
 
     @Test(timeout = 20_000)
-    fun ohneVorboerslichenKursBleibtDieLetzteSitzung() {
+    fun withoutPreMarketPriceLastSessionStays() {
         // Yahoo response before trading starts without a pre-market price: the reference is the close before, the change that of the last session
         val q = Quote("BETA", price = 20.41, prevClose = 10.63, regularPrice = 20.41, schlussDavor = 10.63, volume = 5e6, marketState = "PRE", letzteSitzung = true, marketTime = jetzt - 17 * std)
         assertEquals(q.changePct, q.sitzungPct, 1e-9)
-        assertEquals(BewegungenStand.Art.LETZTE_SITZUNG, BewegungenStand.art(q, jetzt))
+        assertEquals(BewegungenStand.Art.LETZTE_SITZUNG, BewegungenStand.kindFor(q, jetzt))
     }
 
     @Test(timeout = 20_000)
-    fun veralteterZwischenspeicherZaehltNicht() {
-        val alt = vorboerslich().copy(marketTime = jetzt - 8 * 24 * std)
-        assertFalse(BewegungenStand.frisch(alt, jetzt))
-        assertTrue(BewegungenStand.frisch(vorboerslich(), jetzt))
+    fun staleCacheDoesNotCount() {
+        val alt = preMarketMovers().copy(marketTime = jetzt - 8 * 24 * std)
+        assertFalse(BewegungenStand.freshOne(alt, jetzt))
+        assertTrue(BewegungenStand.freshOne(preMarketMovers(), jetzt))
         assertTrue(movers(mapOf("ALFA" to alt), stocks, jetzt).isEmpty())
         // Weekend and holiday: a four days old close stays valid
-        assertTrue(BewegungenStand.frisch(vorboerslich().copy(marketTime = jetzt - 4 * 24 * std), jetzt))
+        assertTrue(BewegungenStand.freshOne(preMarketMovers().copy(marketTime = jetzt - 4 * 24 * std), jetzt))
     }
 
     @Test(timeout = 20_000)
-    fun standDerListe() {
-        val vor = vorboerslich()
+    fun listAsOf() {
+        val vor = preMarketMovers()
         val heute = Quote("BETA", price = 102.0, prevClose = 100.0, marketState = "REGULAR", marketTime = jetzt - 60_000L)
         val gestern = Quote("BETA", price = 102.0, prevClose = 100.0, marketState = "CLOSED", marketTime = jetzt - 20 * std)
-        assertEquals(BewegungenStand.Art.HEUTE, BewegungenStand.stand(listOf(heute), jetzt).art)
-        assertEquals(BewegungenStand.Art.HEUTE, BewegungenStand.stand(emptyList(), jetzt).art)
-        assertEquals(BewegungenStand.Art.VORBOERSLICH, BewegungenStand.stand(listOf(vor, vor, heute), jetzt).art)
-        assertEquals(BewegungenStand.Art.HEUTE, BewegungenStand.stand(listOf(vor, heute), jetzt).art)
-        val s = BewegungenStand.stand(listOf(gestern, gestern, heute), jetzt)
+        assertEquals(BewegungenStand.Art.HEUTE, BewegungenStand.stateOf(listOf(heute), jetzt).art)
+        assertEquals(BewegungenStand.Art.HEUTE, BewegungenStand.stateOf(emptyList(), jetzt).art)
+        assertEquals(BewegungenStand.Art.VORBOERSLICH, BewegungenStand.stateOf(listOf(vor, vor, heute), jetzt).art)
+        assertEquals(BewegungenStand.Art.HEUTE, BewegungenStand.stateOf(listOf(vor, heute), jetzt).art)
+        val s = BewegungenStand.stateOf(listOf(gestern, gestern, heute), jetzt)
         assertEquals(BewegungenStand.Art.LETZTE_SITZUNG, s.art)
         assertEquals(gestern.marketTime, s.zeit)
     }
 
     @Test(timeout = 20_000)
-    fun beschriftungInBeidenSprachen() {
+    fun labelInBothLanguages() {
         val vor = BewegungenStand.Stand(BewegungenStand.Art.VORBOERSLICH, 0L)
         val letzte = BewegungenStand.Stand(BewegungenStand.Art.LETZTE_SITZUNG, jetzt)
         assertEquals("Vorbörslich", BewegungenTexte.text(true, vor, ""))

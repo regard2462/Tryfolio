@@ -19,7 +19,7 @@ import kotlin.math.roundToInt
 
 // Glides an element from its old place in the column to the new one instead of jumping (for rows in a Column that change
 // their order; in a LazyColumn animateItem does this). Short and subtle.
-fun Modifier.platzAnimation(): Modifier = composed {
+fun Modifier.placementAnimation(): Modifier = composed {
     val versatz = remember { Animatable(IntOffset.Zero, IntOffset.VectorConverter) }
     var letzte by remember { mutableStateOf<IntOffset?>(null) }
     val scope = rememberCoroutineScope()

@@ -34,11 +34,11 @@ import app.tryfolio.i18n.QuellenZustimmungTexte as T
 
 // Notice to confirm. onOk: consent is stored, then the dialog closes.
 @Composable
-fun ZustimmungsDialog(quelle: Quellenrang.Quelle, onDismiss: () -> Unit) {
+fun ConsentDialog(quelle: Quellenrang.Quelle, onDismiss: () -> Unit) {
     val deutsch = I18n.lang == Lang.DE
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(T.t("dlg.titel", quelle.anzeige(deutsch))) },
+        title = { Text(T.t("dlg.titel", quelle.displayOf(deutsch))) },
         text = {
             Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
                 Text(T.t(if (quelle.hinweis == Quellenrang.Hinweis.BEDINGUNGEN) "dlg.zeile1b" else "dlg.zeile1"), style = MaterialTheme.typography.bodyMedium)
@@ -48,7 +48,7 @@ fun ZustimmungsDialog(quelle: Quellenrang.Quelle, onDismiss: () -> Unit) {
                 Text(T.t("dlg.zeile5"), style = MaterialTheme.typography.bodyMedium)
             }
         },
-        confirmButton = { TextButton(onClick = { Quellenwahl.zustimmen(quelle.schluessel, true); onDismiss() }) { Text(T.t("dlg.ok")) } },
+        confirmButton = { TextButton(onClick = { Quellenwahl.recordConsent(quelle.schluessel, true); onDismiss() }) { Text(T.t("dlg.ok")) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(T.t("dlg.abbruch")) } },
     )
 }
@@ -60,13 +60,13 @@ internal const val LOGOS_HINWEIS = "fmplogos-087"
 // existing installations at the next start). Two equal buttons, nothing preselected; the answer is remembered
 // and the question does not come back. The choice can still be changed under Profile > Data sources.
 @Composable
-fun LogosZustimmungHinweis(state: app.tryfolio.AppState) {
+fun LogoConsentNote(state: app.tryfolio.AppState) {
     val einstellungen by state.settingsFlow.collectAsStateWithLifecycle()
     val gesehen by app.tryfolio.market.Quellen.gesehen.collectAsStateWithLifecycle()
     val zugestimmt by Quellenwahl.zugestimmtFlow.collectAsStateWithLifecycle()
     if (Quellenrang.quelle(Quellenrang.Q.FMPLOGOS) == null) return
     // Only after setup and the Yahoo question, so that two questions never stack
-    if (app.tryfolio.engine.QuellenFragen.naechste(einstellungen.onboarded, einstellungen.quellenHinweisGesehen, LOGOS_HINWEIS in gesehen, Quellenrang.Q.FMPLOGOS in zugestimmt) != app.tryfolio.engine.QuellenFragen.Frage.LOGOS) return
+    if (app.tryfolio.engine.QuellenFragen.nextAfter(einstellungen.onboarded, einstellungen.quellenHinweisGesehen, LOGOS_HINWEIS in gesehen, Quellenrang.Q.FMPLOGOS in zugestimmt) != app.tryfolio.engine.QuellenFragen.Frage.LOGOS) return
     AlertDialog(
         onDismissRequest = {},
         title = { Text(T.t("logos.titel")) },
@@ -77,17 +77,17 @@ fun LogosZustimmungHinweis(state: app.tryfolio.AppState) {
             }
         },
         confirmButton = {
-            TextButton(onClick = { Quellenwahl.zustimmen(Quellenrang.Q.FMPLOGOS, true); app.tryfolio.market.Quellen.hinweisGesehen(LOGOS_HINWEIS) }) { Text(T.t("logos.laden")) }
+            TextButton(onClick = { Quellenwahl.recordConsent(Quellenrang.Q.FMPLOGOS, true); app.tryfolio.market.Quellen.markNoteSeen(LOGOS_HINWEIS) }) { Text(T.t("logos.laden")) }
         },
-        dismissButton = { TextButton(onClick = { app.tryfolio.market.Quellen.hinweisGesehen(LOGOS_HINWEIS) }) { Text(T.t("logos.nicht")) } },
+        dismissButton = { TextButton(onClick = { app.tryfolio.market.Quellen.markNoteSeen(LOGOS_HINWEIS) }) { Text(T.t("logos.nicht")) } },
     )
 }
 
 @Composable
-fun QuellenSwitch(an: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = true, beschreibung: String = "") {
+fun SourceSwitch(an: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = true, beschreibung: String = "") {
     Switch(
         checked = an, onCheckedChange = onChange, enabled = enabled,
-        modifier = if (beschreibung.isBlank()) Modifier else Modifier.beschreibung(beschreibung),
+        modifier = if (beschreibung.isBlank()) Modifier else Modifier.tradeDescription(beschreibung),
         colors = SwitchDefaults.colors(
             checkedThumbColor = MaterialTheme.colorScheme.onPrimary, checkedTrackColor = MaterialTheme.colorScheme.primary,
             checkedBorderColor = Color.Transparent, uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -98,54 +98,54 @@ fun QuellenSwitch(an: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = t
 
 // Row with name and switch for a source with consent. Turning on first asks for the notice.
 @Composable
-fun ZustimmungsZeile(quelle: Quellenrang.Quelle, modifier: Modifier = Modifier) {
+fun ConsentRow(quelle: Quellenrang.Quelle, modifier: Modifier = Modifier) {
     val zugestimmt by Quellenwahl.zugestimmtFlow.collectAsStateWithLifecycle()
     val ausWahl by Quellenwahl.ausFlow.collectAsStateWithLifecycle()
     ausWahl.size
     val deutsch = I18n.lang == Lang.DE
     var dialog by remember { mutableStateOf(false) }
-    val an = Quellenwahl.erlaubt(quelle.schluessel) && quelle.schluessel in zugestimmt
+    val an = Quellenwahl.allowed(quelle.schluessel) && quelle.schluessel in zugestimmt
     Row(modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(quelle.anzeige(deutsch), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Text(quelle.displayOf(deutsch), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
         Spacer(Modifier.width(12.dp))
-        QuellenSwitch(an, { neu -> if (neu) dialog = true else Quellenwahl.zustimmen(quelle.schluessel, false) }, beschreibung = quelle.anzeige(deutsch))
+        SourceSwitch(an, { neu -> if (neu) dialog = true else Quellenwahl.recordConsent(quelle.schluessel, false) }, beschreibung = quelle.displayOf(deutsch))
     }
-    if (dialog) ZustimmungsDialog(quelle) { dialog = false }
+    if (dialog) ConsentDialog(quelle) { dialog = false }
 }
 
 // Row in the hint without prices: sentence "Quelle ist aus" (source is off) and switch. Turning on first asks for the notice if consent
 // is missing; otherwise it turns the source on like the data sources page (even if the user had turned it off there).
 @Composable
-fun ZustimmungsHinweisZeile(quelle: Quellenrang.Quelle) {
+fun ConsentNoteRow(quelle: Quellenrang.Quelle) {
     val deutsch = I18n.lang == Lang.DE
     var dialog by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(
-            app.tryfolio.i18n.Runde11Texte.t("aus.eine", quelle.anzeige(deutsch)), style = MaterialTheme.typography.bodySmall,
+            app.tryfolio.i18n.Runde11Texte.t("aus.eine", quelle.displayOf(deutsch)), style = MaterialTheme.typography.bodySmall,
             color = LocalSignal.current.warn, modifier = Modifier.weight(1f),
         )
         Spacer(Modifier.width(12.dp))
-        QuellenSwitch(false, { neu ->
-            if (neu) { if (Quellenwahl.ohneZustimmung(quelle.schluessel)) dialog = true else Quellenwahl.nutzerSchalten(quelle.schluessel, true) }
-        }, beschreibung = quelle.anzeige(deutsch))
+        SourceSwitch(false, { neu ->
+            if (neu) { if (Quellenwahl.lacksConsent(quelle.schluessel)) dialog = true else Quellenwahl.nutzerSchalten(quelle.schluessel, true) }
+        }, beschreibung = quelle.displayOf(deutsch))
     }
-    if (dialog) ZustimmungsDialog(quelle) { dialog = false }
+    if (dialog) ConsentDialog(quelle) { dialog = false }
 }
 
 // One-time notice at the first start after the update or after setup without visiting the guide page on data sources.
 @Composable
-fun QuellenZustimmungHinweis(state: app.tryfolio.AppState) {
+fun SourceConsentNote(state: app.tryfolio.AppState) {
     val einstellungen by state.settingsFlow.collectAsStateWithLifecycle()
     var dialog by remember { mutableStateOf(false) }
     val yahoo = Quellenrang.quelle(Quellenrang.Q.YAHOO) ?: return
-    if (dialog) { ZustimmungsDialog(yahoo) { dialog = false; state.quellenHinweisGesehen() }; return }
-    if (app.tryfolio.engine.QuellenFragen.naechste(einstellungen.onboarded, einstellungen.quellenHinweisGesehen, true, true) != app.tryfolio.engine.QuellenFragen.Frage.YAHOO) return
+    if (dialog) { ConsentDialog(yahoo) { dialog = false; state.markSourceNoteSeen() }; return }
+    if (app.tryfolio.engine.QuellenFragen.nextAfter(einstellungen.onboarded, einstellungen.quellenHinweisGesehen, true, true) != app.tryfolio.engine.QuellenFragen.Frage.YAHOO) return
     AlertDialog(
         // Only an answer (turn on or later) remembers the question; tapping outside or back leave it open
         onDismissRequest = {},
         title = { Text(T.t("hinweis.titel")) },
         text = { Text(T.t("hinweis.text"), style = MaterialTheme.typography.bodyMedium) },
         confirmButton = { TextButton(onClick = { dialog = true }) { Text(T.t("hinweis.an")) } },
-        dismissButton = { TextButton(onClick = { state.quellenHinweisGesehen() }) { Text(T.t("hinweis.spaeter")) } },
+        dismissButton = { TextButton(onClick = { state.markSourceNoteSeen() }) { Text(T.t("hinweis.spaeter")) } },
     )
 }

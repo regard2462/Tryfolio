@@ -15,13 +15,13 @@ object SignalUeberblick {
     // At least two sources: a single line would only repeat the section it leads to.
     const val MIN_ZEILEN = 2
 
-    fun zeigen(zeilen: List<Zeile>): Boolean = zeilen.size >= MIN_ZEILEN
+    fun showIt(zeilen: List<Zeile>): Boolean = zeilen.size >= MIN_ZEILEN
 
     // Contradiction: at least one source positive and at least one negative. Yellow lines contradict nothing.
-    fun widerspruch(zeilen: List<Zeile>): Boolean =
+    fun hasContradiction(zeilen: List<Zeile>): Boolean =
         zeilen.any { it.lage == Lage.POSITIV } && zeilen.any { it.lage == Lage.NEGATIV }
 
-    fun modelle(einordnung: Bewertungsmodelle.Einordnung?): Lage? = when (einordnung) {
+    fun modelsOf(einordnung: Bewertungsmodelle.Einordnung?): Lage? = when (einordnung) {
         Bewertungsmodelle.Einordnung.UNTERBEWERTET -> Lage.POSITIV
         Bewertungsmodelle.Einordnung.FAIR -> Lage.GEMISCHT
         Bewertungsmodelle.Einordnung.UEBERBEWERTET -> Lage.NEGATIV
@@ -30,14 +30,14 @@ object SignalUeberblick {
 
     // Direction of the recommendation (1 buy, 0 hold, -1 sell, see AnalystenAnzeige.richtung); without the number of
     // assessments or without a level no line.
-    fun analysten(richtung: Int?, anzahl: Int): Lage? = when {
+    fun analystSituation(richtung: Int?, anzahl: Int): Lage? = when {
         anzahl <= 0 || richtung == null -> null
         richtung > 0 -> Lage.POSITIV
         richtung < 0 -> Lage.NEGATIV
         else -> Lage.GEMISCHT
     }
 
-    fun levermann(ampel: Bewertungsblick.Ampel?): Lage? = when (ampel) {
+    fun levermannSituation(ampel: Bewertungsblick.Ampel?): Lage? = when (ampel) {
         Bewertungsblick.Ampel.GRUEN -> Lage.POSITIV
         Bewertungsblick.Ampel.GELB -> Lage.GEMISCHT
         Bewertungsblick.Ampel.ROT -> Lage.NEGATIV
@@ -51,14 +51,14 @@ object SignalUeberblick {
     }
 
     // A single person is not a „klares“ (clear) picture: with only one buyer or seller the level in the overview stays at „eher“ (rather).
-    fun insiderStufe(stufe: InsiderTrend.Stufe, personen: Int): InsiderTrend.Stufe =
+    fun insiderLevel(stufe: InsiderTrend.Stufe, personen: Int): InsiderTrend.Stufe =
         if (personen >= 2) stufe else when (stufe) {
             InsiderTrend.Stufe.KLAR_VERKAUFEND -> InsiderTrend.Stufe.EHER_VERKAUFEND
             InsiderTrend.Stufe.KLAR_KAUFEND -> InsiderTrend.Stufe.EHER_KAUFEND
             else -> stufe
         }
 
-    fun waage(stufe: BullBear.Stufe): Lage = when (stufe) {
+    fun balanceScale(stufe: BullBear.Stufe): Lage = when (stufe) {
         BullBear.Stufe.KLAR_DAFUER, BullBear.Stufe.EHER_DAFUER -> Lage.POSITIV
         BullBear.Stufe.AUSGEWOGEN -> Lage.GEMISCHT
         BullBear.Stufe.EHER_DAGEGEN, BullBear.Stufe.KLAR_DAGEGEN -> Lage.NEGATIV

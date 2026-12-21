@@ -58,37 +58,37 @@ object Imf {
     const val MAX_ALTER = 5
 
     // Substitute value that applies for this year; null if the IMF carries the year or there is no valid substitute.
-    fun herkunft(d: Datensatz, kennung: String, land: String, jahr: Int): ErsatzWert? {
+    fun originOf(d: Datensatz, kennung: String, land: String, jahr: Int): ErsatzWert? {
         if (d.werte[kennung]?.get(land)?.get(jahr) != null) return null
         val e = d.ersatz[kennung]?.get(land) ?: return null
-        return e.takeIf { jahr >= it.jahr && jahr <= laufendesJahr() && jahr - it.jahr <= MAX_ALTER }
+        return e.takeIf { jahr >= it.jahr && jahr <= runningYear() && jahr - it.jahr <= MAX_ALTER }
     }
 
     // [Speicher] Ask for the current year only once per minute: LocalDate.now() creates clock and time zone anew on every call, and herkunft
     // is asked for every number of a missing year (Gesamtbild: thousands of calls per computation).
     @Volatile private var jahrMinute = Long.MIN_VALUE
     @Volatile private var jahrMerk = 0
-    private fun laufendesJahr(): Int {
+    private fun runningYear(): Int {
         val min = System.currentTimeMillis() / 60_000L
         if (min != jahrMinute) { jahrMerk = java.time.LocalDate.now().year; jahrMinute = min }
         return jahrMerk
     }
 
     // Only a value of exactly this year (IMF or substitute in the year of the substitute value), without carrying forward
-    fun wertGenau(d: Datensatz, kennung: String, land: String, jahr: Int): Double? =
+    fun exactImfValue(d: Datensatz, kennung: String, land: String, jahr: Int): Double? =
         d.werte[kennung]?.get(land)?.get(jahr) ?: d.ersatz[kennung]?.get(land)?.takeIf { it.jahr == jahr }?.wert
 
     private val json = Json { ignoreUnknownKeys = true }
 
     // Reads the response. gueltig: the country codes of the map; everything else (groups) is dropped, the world stays.
     // null if there is nothing usable in it.
-    fun lesen(text: String, abgerufen: Long, gueltig: Set<String>): Datensatz? {
-        ImfLesen.netz(text, abgerufen, gueltig)?.let { return it.daten }
-        return lesenBaum(text, abgerufen, gueltig)
+    fun readFrom(text: String, abgerufen: Long, gueltig: Set<String>): Datensatz? {
+        ImfLesen.networkOf(text, abgerufen, gueltig)?.let { return it.daten }
+        return parseImfTree(text, abgerufen, gueltig)
     }
 
     // The route via the whole tree, for responses that the fast reader does not understand (and as a comparison in the test)
-    internal fun lesenBaum(text: String, abgerufen: Long, gueltig: Set<String>): Datensatz? {
+    internal fun parseImfTree(text: String, abgerufen: Long, gueltig: Set<String>): Datensatz? {
         val wurzel = runCatching { json.parseToJsonElement(text).jsonObject["values"] as? JsonObject }.getOrNull() ?: return null
         val aus = HashMap<String, Map<String, Map<Int, Double>>>()
         for (kennung in INDIKATOREN) {
@@ -112,27 +112,27 @@ object Imf {
         return Datensatz(abgerufen, aus, STAND)
     }
 
-    fun schreiben(d: Datensatz): String = json.encodeToString(Datensatz.serializer(), d)
+    fun writeOut(d: Datensatz): String = json.encodeToString(Datensatz.serializer(), d)
 
-    fun lesenGespeichert(text: String): Datensatz? =
-        (ImfLesen.gespeichert(text) ?: lesenGespeichertBaum(text))?.takeIf { it.werte[WACHSTUM].orEmpty().isNotEmpty() }
+    fun parseStoredState(text: String): Datensatz? =
+        (ImfLesen.storedValue(text) ?: parseSavedImfTree(text))?.takeIf { it.werte[WACHSTUM].orEmpty().isNotEmpty() }
 
-    internal fun lesenGespeichertBaum(text: String): Datensatz? = runCatching { json.decodeFromString(Datensatz.serializer(), text) }.getOrNull()
+    internal fun parseSavedImfTree(text: String): Datensatz? = runCatching { json.decodeFromString(Datensatz.serializer(), text) }.getOrNull()
 
     // How long a fetch is valid: one day.
     const val GUELTIG_MS = 24 * 3_600_000L
 
     // [0.73] If a whole series is missing (partial failure of the fetch), the state counts as incomplete and is renewed sooner
-    fun unvollstaendig(d: Datensatz): Boolean = INDIKATOREN.any { d.werte[it].isNullOrEmpty() }
+    fun isDatasetIncomplete(d: Datensatz): Boolean = INDIKATOREN.any { d.werte[it].isNullOrEmpty() }
 
     // Pause after a failure, staggered: one, five, then fifteen minutes
-    fun wartezeit(fehlschlaege: Int): Long = when {
+    fun retryDelay(fehlschlaege: Int): Long = when {
         fehlschlaege <= 1 -> 60_000L
         fehlschlaege == 2 -> 5 * 60_000L
         else -> 15 * 60_000L
     }
 
-    fun veraltet(d: Datensatz?, jetzt: Long): Boolean = d == null || d.stand < STAND || jetzt - d.abgerufen >= GUELTIG_MS || jetzt < d.abgerufen
+    fun isOutdated(d: Datensatz?, jetzt: Long): Boolean = d == null || d.stand < STAND || jetzt - d.abgerufen >= GUELTIG_MS || jetzt < d.abgerufen
 
     // Figures of a country for one year (jahr) and the following one.
     data class Land(
@@ -158,17 +158,17 @@ object Imf {
             schulden == null && leistungsbilanz == null
     }
 
-    fun wert(d: Datensatz, kennung: String, land: String, jahr: Int): Double? =
-        d.werte[kennung]?.get(land)?.get(jahr) ?: herkunft(d, kennung, land, jahr)?.wert
+    fun valueFor(d: Datensatz, kennung: String, land: String, jahr: Int): Double? =
+        d.werte[kennung]?.get(land)?.get(jahr) ?: originOf(d, kennung, land, jahr)?.wert
 
-    fun land(d: Datensatz, code: String, jahr: Int): Land = Land(
-        wert(d, WACHSTUM, code, jahr), wert(d, WACHSTUM, code, jahr + 1), wert(d, INFLATION, code, jahr),
-        wert(d, ARBEITSLOS, code, jahr), wert(d, SCHULDEN, code, jahr), wert(d, LEISTUNG, code, jahr), wert(d, BIP, code, jahr),
-        wert(d, BIP_KOPF, code, jahr), wert(d, BIP_KOPF_KKP, code, jahr), wert(d, HAUSHALT, code, jahr),
-        wert(d, BEVOELKERUNG, code, jahr), wert(d, WELT_ANTEIL, code, jahr),
+    fun countryOf(d: Datensatz, code: String, jahr: Int): Land = Land(
+        valueFor(d, WACHSTUM, code, jahr), valueFor(d, WACHSTUM, code, jahr + 1), valueFor(d, INFLATION, code, jahr),
+        valueFor(d, ARBEITSLOS, code, jahr), valueFor(d, SCHULDEN, code, jahr), valueFor(d, LEISTUNG, code, jahr), valueFor(d, BIP, code, jahr),
+        valueFor(d, BIP_KOPF, code, jahr), valueFor(d, BIP_KOPF_KKP, code, jahr), valueFor(d, HAUSHALT, code, jahr),
+        valueFor(d, BEVOELKERUNG, code, jahr), valueFor(d, WELT_ANTEIL, code, jahr),
     )
 
-    fun laenderCodes(d: Datensatz): Set<String> = d.werte[WACHSTUM].orEmpty().keys - WELT
+    fun countryCodes(d: Datensatz): Set<String> = d.werte[WACHSTUM].orEmpty().keys - WELT
 
     // Statement about a country, from the figures. a and b: the figures the sentence names.
     enum class Art { REZESSION, REZESSION_FOLGEJAHR, ZIEHT_AN, SCHWAECHT_AB, STAGNATION, DEFLATION, HOHE_INFLATION, ERHOEHTE_INFLATION,
@@ -184,7 +184,7 @@ object Imf {
     const val SCHWELLE_LEISTUNGSBILANZ = 5.0
 
     // Short assessment in order of importance, at most `max`.
-    fun einordnen(l: Land, max: Int = 4): List<Hinweis> {
+    fun classify(l: Land, max: Int = 4): List<Hinweis> {
         val h = ArrayList<Hinweis>()
         val w = l.wachstum
         val n = l.wachstumNaechstes
@@ -237,8 +237,8 @@ object Imf {
     const val MIN_BIP = 25.0
     const val SCHULDEN_WACHSTUM_MAX = 1.5
 
-    fun ueberblick(d: Datensatz, jahr: Int, zeilen: Int = 3): Ueberblick {
-        val laender = laenderCodes(d).associateWith { land(d, it, jahr) }.filterValues { !it.leer }
+    fun economyOverview(d: Datensatz, jahr: Int, zeilen: Int = 3): Ueberblick {
+        val laender = countryCodes(d).associateWith { countryOf(d, it, jahr) }.filterValues { !it.leer }
         val mitWachstum = laender.filterValues { it.wachstum != null }
         val rez = mitWachstum.filterValues { it.wachstum!! < 0 }
         val bipAlle = mitWachstum.values.sumOf { it.bip ?: 0.0 }
@@ -250,9 +250,9 @@ object Imf {
         }
         return Ueberblick(
             jahr = jahr,
-            welt = wert(d, WACHSTUM, WELT, jahr),
-            weltNaechstes = wert(d, WACHSTUM, WELT, jahr + 1),
-            pfad = (0..5).map { wert(d, WACHSTUM, WELT, jahr + it) }.takeWhile { it != null }.filterNotNull(),
+            welt = valueFor(d, WACHSTUM, WELT, jahr),
+            weltNaechstes = valueFor(d, WACHSTUM, WELT, jahr + 1),
+            pfad = (0..5).map { valueFor(d, WACHSTUM, WELT, jahr + it) }.takeWhile { it != null }.filterNotNull(),
             laender = mitWachstum.size,
             rezession = rez.size,
             rezessionAnteil = anteil,

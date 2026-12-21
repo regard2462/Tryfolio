@@ -62,8 +62,8 @@ import app.tryfolio.engine.NetzLayout
 import app.tryfolio.i18n.I18n
 import app.tryfolio.i18n.NetzTexte
 import app.tryfolio.market.Symbols
-import app.tryfolio.netzAuto
-import app.tryfolio.plattform.ZurueckTaste
+import app.tryfolio.autoNetwork
+import app.tryfolio.plattform.BackButtonHandler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -94,23 +94,23 @@ private val KI_START =listOf("NVDA", "OPENAI", "MSFT", "AMZN", "GOOGL", "ANTHROP
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun VerflechtungenScreen(state: AppState, schluessel: String?, onBack: () -> Unit, onOpen: (String) -> Unit) {
-    val basis = remember { Netz.basis() }
+fun LinkagesScreen(state: AppState, schluessel: String?, onBack: () -> Unit, onOpen: (String) -> Unit) {
+    val basis = remember { Netz.basisOf() }
     val heute = remember { NetzAnzeige.heute() }
     val ki = schluessel == null || schluessel == "ki"
     val startKnoten = remember(schluessel, basis) {
         if (ki) basis.knoten["NVDA"] ?: Netz.Knoten("NVDA", Netz.Typ.FIRMA, "Nvidia", symbole = listOf("NVDA"))
-        else netzKnoten(basis, schluessel!!, Symbols.name(schluessel))
+        else networkNode(basis, schluessel!!, Symbols.name(schluessel))
     }
     val startErgebnis = remember(schluessel, basis, startKnoten) {
-        if (ki) null else NetzBasis.ergaenzen(startKnoten, netzGraph(basis, startKnoten, null), heute)
+        if (ki) null else NetzBasis.supplement(startKnoten, mergedNetworkGraph(basis, startKnoten, null), heute)
     }
-    var graph by remember(schluessel) { mutableStateOf(startErgebnis?.graph ?: netzGraph(basis, startKnoten, null)) }
+    var graph by remember(schluessel) { mutableStateOf(startErgebnis?.graph ?: mergedNetworkGraph(basis, startKnoten, null)) }
     var istBasis by remember(schluessel) { mutableStateOf(startErgebnis?.istBasis == true) }
     var leerGrund by remember(schluessel) { mutableStateOf(startErgebnis?.grundKey) }
     var ausschnitt by remember(schluessel) {
         mutableStateOf(
-            if (ki) NetzAusschnitt.ausListe(startKnoten.id, KI_START.filter { it in graph.knoten })
+            if (ki) NetzAusschnitt.eventFromList(startKnoten.id, KI_START.filter { it in graph.knoten })
             else NetzAusschnitt.start(graph, startKnoten.id, NetzAusschnitt.ALLE, heute),
         )
     }
@@ -135,26 +135,26 @@ fun VerflechtungenScreen(state: AppState, schluessel: String?, onBack: () -> Uni
     val schrift = remember(messer, dichte, typo) { ZSchrift(messer, typo.labelLarge, typo.labelSmall, typo.labelSmall, dichte) }
     val sprache = I18n.lang
     val groessen = remember(sprache, schrift) { HashMap<String, ZGroesse>() }
-    val farben = netzFarben()
+    val farben = networkColors()
 
     // Filings on the start node (SEC, GLEIF, Wikidata), after that the section with the new neighbors or base network
     LaunchedEffect(schluessel) {
         if (ki) return@LaunchedEffect
         laden = laden + startKnoten.id
-        val rohBasis = netzGraph(basis, startKnoten, null)
-        val zus = runCatching { state.netzAuto(startKnoten, rohBasis) }.getOrNull()
+        val rohBasis = mergedNetworkGraph(basis, startKnoten, null)
+        val zus = runCatching { state.autoNetwork(startKnoten, rohBasis) }.getOrNull()
         val mitDirekt = if (zus != null && !zus.leer) rohBasis.mit(zus.knoten, zus.kanten) else rohBasis
-        val erg = NetzBasis.ergaenzen(startKnoten, mitDirekt, heute)
+        val erg = NetzBasis.supplement(startKnoten, mitDirekt, heute)
         // Merge with the current state: edges that a tap loaded during the fetch are not lost
         val stand = graph
         graph = erg.graph.mit(
             stand.knoten.values.filter { !it.id.startsWith(NetzBasis.PRAEFIX) },
-            stand.kanten.filter { !NetzBasis.istBasisKante(it) },
+            stand.kanten.filter { !NetzBasis.isBaseEdge(it) },
         )
         istBasis = erg.istBasis
         leerGrund = erg.grundKey
         if (ausschnitt.schritte.isEmpty()) ausschnitt = NetzAusschnitt.start(graph, startKnoten.id, filter, heute)
-        else ausschnitt = ausschnitt.ohneFehlende(graph)
+        else ausschnitt = ausschnitt.withoutMissingNodes(graph)
         geladen = geladen + startKnoten.id
         laden = laden - startKnoten.id
     }
@@ -165,25 +165,25 @@ fun VerflechtungenScreen(state: AppState, schluessel: String?, onBack: () -> Uni
 
     // Layout: on every change of the section, the edges or the filter; known positions stay nearly in place
     LaunchedEffect(ids, kanten, sprache) {
-        for (id in ids) if (id !in groessen) groessen[id] = messeKnoten(schrift, graph, id)
+        for (id in ids) if (id !in groessen) groessen[id] = measureNode(schrift, graph, id)
         val kaesten = ids.map { NetzLayout.Kasten(it, groessen.getValue(it).b, groessen.getValue(it).h) }
         val paare = kanten.map { it.von to it.nach }
         val alt = positionen
         // Let the target distance grow so that the labels have room between the nodes
-        val beschriftung = kanten.filter { NetzAnzeige.beschriftet(it) }.maxOfOrNull { schrift.messer.measure(NetzAnzeige.kantenText(it), schrift.kante).size.width.toFloat() } ?: 0f
-        val neu = withContext(Dispatchers.Default) { NetzLayout.berechnen(kaesten, paare, fest = alt, mitte = startKnoten.id, kantenBreite = minOf(beschriftung, 240f * dichte) * 0.8f) }
+        val beschriftung = kanten.filter { NetzAnzeige.isLabeled(it) }.maxOfOrNull { schrift.messer.measure(NetzAnzeige.edgeText(it), schrift.kante).size.width.toFloat() } ?: 0f
+        val neu = withContext(Dispatchers.Default) { NetzLayout.calculate(kaesten, paare, fest = alt, mitte = startKnoten.id, kantenBreite = minOf(beschriftung, 240f * dichte) * 0.8f) }
         positionen = neu
     }
 
     val kreisKanten = remember(graph, sichtbar, kreiseAn) {
-        if (!kreiseAn) null else NetzKreislauf.alle(graph, sichtbar, heute).flatMap { c -> c.kanten.map { it.id } }.toSet()
+        if (!kreiseAn) null else NetzKreislauf.allOf(graph, sichtbar, heute).flatMap { c -> c.kanten.map { it.id } }.toSet()
     }
     val mehr = remember(graph, sichtbar, filter) {
         sichtbar.filter { id -> ausschnitt.rest(graph, id, filter, heute).isNotEmpty() }.toSet()
     }
-    val aussagen = remember(graph, sichtbar) { NetzAussagen.ableiten(graph, sichtbar, heute, startKnoten.id) }
+    val aussagen = remember(graph, sichtbar) { NetzAussagen.deriveFrom(graph, sichtbar, heute, startKnoten.id) }
     val znetz = remember(positionen, kanten, ids, mehr, kreisKanten, sprache, graph) {
-        baueNetz(schrift, graph, ids.filter { it in positionen && it in groessen }, kanten, positionen, groessen, startKnoten.id, mehr, kreisKanten, heute, true)
+        buildNet(schrift, graph, ids.filter { it in positionen && it in groessen }, kanten, positionen, groessen, startKnoten.id, mehr, kreisKanten, heute, true)
     }
 
     // First layout: fit entirely as long as the font stays readable. If the network is larger, the starting company is in the
@@ -194,7 +194,7 @@ fun VerflechtungenScreen(state: AppState, schluessel: String?, onBack: () -> Uni
         val bw = znetz.rechts - znetz.links + 2 * rand
         val bh = znetz.unten - znetz.oben + 2 * rand
         val ganz = minOf(1f, flaeche.width / bw, flaeche.height / bh)
-        val a = NetzStart.ansicht(
+        val a = NetzStart.viewFor(
             znetz.knoten.map { NetzStart.Kasten(it.id, it.x, it.y, it.b, it.h, it.start) }, flaeche.width.toFloat(), flaeche.height.toFloat(), rand, LESBAR_SKALA,
             znetz.kanten.filter { it.label != null }.map { NetzStart.Beschriftung(it.kante.von, it.kante.nach, it.mx, it.my, it.lb, it.lh) },
         )
@@ -204,7 +204,7 @@ fun VerflechtungenScreen(state: AppState, schluessel: String?, onBack: () -> Uni
     }
 
     // Double tap: from the readable size to the whole network, from the overview back to reading size at the tapped position
-    fun doppeltipp(p: Offset) {
+    fun handleDoubleTap(p: Offset) {
         val z = znetz
         if (z.knoten.isEmpty() || flaeche.width == 0) return
         val rand = 24f * dichte
@@ -224,14 +224,14 @@ fun VerflechtungenScreen(state: AppState, schluessel: String?, onBack: () -> Uni
         val rand = 24f * dichte
         minOf(1f, flaeche.width / (znetz.rechts - znetz.links + 2 * rand), flaeche.height / (znetz.unten - znetz.oben + 2 * rand))
     }
-    fun ganzesNetz() {
+    fun wholeNetwork() {
         val z = znetz
         if (z.knoten.isEmpty() || flaeche.width == 0) return
         skala = ganzSkala
         versatz = Offset((flaeche.width - (z.rechts + z.links) * ganzSkala) / 2f, (flaeche.height - (z.unten + z.oben) * ganzSkala) / 2f)
     }
 
-    fun oeffne(k: Netz.Knoten) {
+    fun openIt(k: Netz.Knoten) {
         val sym = k.symbol
         when {
             sym != null -> onOpen(sym)
@@ -241,26 +241,26 @@ fun VerflechtungenScreen(state: AppState, schluessel: String?, onBack: () -> Uni
     }
 
     // Tap: load filings, extend; if nothing is left to extend, open the node's page
-    fun tippe(id: String) {
+    fun tapText(id: String) {
         val k = graph.knoten[id] ?: return
         scope.launch {
             if (k.typ == Netz.Typ.FIRMA && id !in geladen && id !in laden) {
                 laden = laden + id
-                val zus = runCatching { state.netzAuto(k, graph) }.getOrNull()
+                val zus = runCatching { state.autoNetwork(k, graph) }.getOrNull()
                 if (zus != null && !zus.leer) graph = graph.mit(zus.knoten, zus.kanten)
                 geladen = geladen + id
                 laden = laden - id
             }
-            val neu = ausschnitt.erweitern(graph, id, filter, heute)
-            if (neu !== ausschnitt) ausschnitt = neu else oeffne(k)
+            val neu = ausschnitt.expandGraph(graph, id, filter, heute)
+            if (neu !== ausschnitt) ausschnitt = neu else openIt(k)
         }
     }
 
-    fun zurueck() {
-        val vorher = ausschnitt.zurueck()
+    fun navigateBack() {
+        val vorher = ausschnitt.navigateBack()
         if (vorher != null) ausschnitt = vorher else onBack()
     }
-    ZurueckTaste(enabled = ausschnitt.schritte.isNotEmpty()) { ausschnitt.zurueck()?.let { ausschnitt = it } }
+    BackButtonHandler(enabled = ausschnitt.schritte.isNotEmpty()) { ausschnitt.navigateBack()?.let { ausschnitt = it } }
 
     val aktuell = rememberUpdatedState(znetz)
     val skalaJetzt = rememberUpdatedState(skala)
@@ -269,12 +269,12 @@ fun VerflechtungenScreen(state: AppState, schluessel: String?, onBack: () -> Uni
     val startName = if (ki) NetzTexte.t("start.ki") else NetzAnzeige.name(graph, startKnoten.id)
     // Storage (download, then share) with the file name, as long as it is open; the visible network is the preview
     var svgAblage by remember { mutableStateOf<String?>(null) }
-    svgAblage?.let { n -> GrafikAblage({ helleExportFarben().let { hell -> netzSvg(aktuell.value, hell, dichte, true, logoBilder.alle(), false, netzRahmen(aktuell.value, hell, startName, heute, NetzAnzeige.deutsch()), logoBilder.geerbte()) }.encodeToByteArray() }, n, "image/svg+xml") { svgAblage = null } }
+    svgAblage?.let { n -> GraphicStorage({ lightExportColors().let { hell -> netSvg(aktuell.value, hell, dichte, true, logoBilder.allOf(), false, netFrame(aktuell.value, hell, startName, heute, NetzAnzeige.inGerman()), logoBilder.inheritedKeys()) }.encodeToByteArray() }, n, "image/svg+xml") { svgAblage = null } }
     val versatzJetzt = rememberUpdatedState(versatz)
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Row(Modifier.fillMaxWidth().padding(start = 8.dp, top = 8.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { zurueck() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, app.tryfolio.i18n.S.back) }
+            IconButton(onClick = { navigateBack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, app.tryfolio.i18n.S.back) }
             Text(
                 if (ki) NetzTexte.t("start.ki") else NetzAnzeige.name(graph, startKnoten.id),
                 style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
@@ -287,10 +287,10 @@ fun VerflechtungenScreen(state: AppState, schluessel: String?, onBack: () -> Uni
                 )
                 Spacer(Modifier.width(4.dp))
             }
-            if (znetz.knoten.isNotEmpty() && skala > ganzSkala + 0.02f) IconButton(onClick = { ganzesNetz() }) {
+            if (znetz.knoten.isNotEmpty() && skala > ganzSkala + 0.02f) IconButton(onClick = { wholeNetwork() }) {
                 Icon(Icons.Outlined.ZoomOutMap, app.tryfolio.i18n.Runde7eTexte.t("netz.ganz"), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
             }
-            IconButton(enabled = znetz.knoten.isNotEmpty(), onClick = { svgAblage = netzSvgDateiname(startName, heute) }) {
+            IconButton(enabled = znetz.knoten.isNotEmpty(), onClick = { svgAblage = netSvgFileName(startName, heute) }) {
                 Icon(Icons.Outlined.FileDownload, NetzTexte.t("export.svg"), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
             }
             Text(
@@ -308,8 +308,8 @@ fun VerflechtungenScreen(state: AppState, schluessel: String?, onBack: () -> Uni
                 FilterChip(
                     selected = g in filter,
                     onClick = { filter = if (g in filter) filter - g else filter + g },
-                    label = { Text(NetzAnzeige.gruppeName(g), style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false) },
-                    leadingIcon = { Box(Modifier.size(9.dp).clip(CircleShape).background(NetzAnzeige.farbe(g))) },
+                    label = { Text(NetzAnzeige.groupDisplayName(g), style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false) },
+                    leadingIcon = { Box(Modifier.size(9.dp).clip(CircleShape).background(NetzAnzeige.colorFor(g))) },
                     modifier = Modifier.padding(end = 8.dp),
                 )
             }
@@ -336,19 +336,19 @@ fun VerflechtungenScreen(state: AppState, schluessel: String?, onBack: () -> Uni
                     .background(MaterialTheme.colorScheme.surfaceContainer).clickable { NetzAnsicht.aussagenOffen = !offen }.padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.size(8.dp).clip(CircleShape).background(aussagenFarbe(aussagen.first(), sv)))
+                Box(Modifier.size(8.dp).clip(CircleShape).background(findingColor(aussagen.first(), sv)))
                 Spacer(Modifier.width(10.dp))
-                Text(NetzAnzeige.aussageKurz(graph, aussagen.first()), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                Text(NetzAnzeige.shortStatement(graph, aussagen.first()), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                 if (aussagen.size > 1) {
                     Spacer(Modifier.width(8.dp))
                     Text(NetzTexte.t("aussagen.zahl", aussagen.size.toString()), style = MaterialTheme.typography.labelSmall, color = sv, maxLines = 1, softWrap = false)
                 }
                 Spacer(Modifier.width(8.dp))
-                AufklappPfeil(offen)
+                ExpandArrow(offen)
             }
-            if (offen) Box(Modifier.fillMaxWidth().heightIn(max = 220.dp).verticalScroll(rememberScrollState())) { AussagenBlock(graph, aussagen) }
+            if (offen) Box(Modifier.fillMaxWidth().heightIn(max = 220.dp).verticalScroll(rememberScrollState())) { FindingsBlock(graph, aussagen) }
         }
-        Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().wischSperre().onSizeChanged { flaeche = it }) {
+        Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().swipeLock().onSizeChanged { flaeche = it }) {
             Canvas(
                 Modifier.fillMaxSize()
                     .pointerInput(Unit) {
@@ -356,14 +356,14 @@ fun VerflechtungenScreen(state: AppState, schluessel: String?, onBack: () -> Uni
                             onTap = { p ->
                                 val w = (p - versatzJetzt.value) / skalaJetzt.value
                                 val z = aktuell.value
-                                val n = z.knotenAn(w.x, w.y)
-                                if (n != null) tippe(n.id)
-                                else z.kanteAn(w.x, w.y, 14f * dichte / skalaJetzt.value)?.let { gewaehlt = it.kante }
+                                val n = z.nodeAt(w.x, w.y)
+                                if (n != null) tapText(n.id)
+                                else z.edgeAt(w.x, w.y, 14f * dichte / skalaJetzt.value)?.let { gewaehlt = it.kante }
                             },
-                            onDoubleTap = { p -> doppeltipp(p) },
+                            onDoubleTap = { p -> handleDoubleTap(p) },
                             onLongPress = { p ->
                                 val w = (p - versatzJetzt.value) / skalaJetzt.value
-                                aktuell.value.knotenAn(w.x, w.y)?.let { n -> graph.knoten[n.id]?.let { oeffne(it) } }
+                                aktuell.value.nodeAt(w.x, w.y)?.let { n -> graph.knoten[n.id]?.let { openIt(it) } }
                             },
                         )
                     }
@@ -397,12 +397,12 @@ fun VerflechtungenScreen(state: AppState, schluessel: String?, onBack: () -> Uni
                 withTransform({
                     translate(versatz.x, versatz.y)
                     scale(skala, skala, pivot = Offset.Zero)
-                }) { zeichneNetz(znetz, farben, dichte, skala >= BESCHRIFTUNG_AB_SKALA) }
+                }) { drawNet(znetz, farben, dichte, skala >= BESCHRIFTUNG_AB_SKALA) }
             }
             // Logos of all nodes of the network, permanently composed (stable key per node ID); panning and zooming only move the
             // layer (graphicsLayer, the same offset and the same scale as the canvas). The layer itself clips what is outside.
             // If only the visible section were composed, the logos would reload when coming into view and the placeholder would remain briefly.
-            NetzLogos(znetz.knoten, logoBilder) {
+            NetLogos(znetz.knoten, logoBilder) {
                 translationX = versatz.x
                 translationY = versatz.y
                 scaleX = skala
@@ -419,10 +419,10 @@ fun VerflechtungenScreen(state: AppState, schluessel: String?, onBack: () -> Uni
             }
         }
         val quellen = remember(kanten) {
-            kanten.filter { !Lieferketten.istZehnK(it) && !NetzBasis.istIntern(it.quelle.url) }.map { it.quelle }.distinctBy { it.name }.take(20).map { QuelleLink(it.anzeige(), it.url) } +
-                (if (kanten.any { Lieferketten.istZehnK(it) }) listOf(QuelleLink(Lieferketten.NAME, Lieferketten.ADRESSE)) else emptyList())
+            kanten.filter { !Lieferketten.isTenK(it) && !NetzBasis.isInternalUrl(it.quelle.url) }.map { it.quelle }.distinctBy { it.name }.take(20).map { QuelleLink(it.displayOf(), it.url) } +
+                (if (kanten.any { Lieferketten.isTenK(it) }) listOf(QuelleLink(Lieferketten.NAME, Lieferketten.ADRESSE)) else emptyList())
         }
-        QuellenAnhang(quellen)
+        SourcesAppendix(quellen)
     }
 
     // [UI-34] The legend names only what occurs in the shown network
@@ -437,20 +437,20 @@ fun VerflechtungenScreen(state: AppState, schluessel: String?, onBack: () -> Uni
                 NetzTexte.t("legende.mehr").takeIf { znetz.knoten.any { it.mehr } },
                 app.tryfolio.i18n.Ui2911Texte.t("leg.farbe"),
                 app.tryfolio.i18n.Ui2911Texte.t("leg.stufe", stufenText).takeIf { stufenText.isNotEmpty() },
-                app.tryfolio.i18n.Ui2911Texte.t("leg.tochter").takeIf { znetz.kanten.any { !NetzAnzeige.beschriftet(it.kante) } },
+                app.tryfolio.i18n.Ui2911Texte.t("leg.tochter").takeIf { znetz.kanten.any { !NetzAnzeige.isLabeled(it.kante) } },
             ).joinToString("\n") { "\u2022 $it" }
         }
-        MarktInfoBlatt(NetzTexte.t("legende.titel"), legendeText) { legendeOffen = false }
+        MarketInfoSheet(NetzTexte.t("legende.titel"), legendeText) { legendeOffen = false }
     }
     gewaehlt?.let { k ->
         // Open something from the edge sheet: the sheet waits under the page and is there again after going back
-        WiederkehrBlatt("netz-kante") { w ->
-            NetzKantenBlatt(
-                graph, k, heute, kreislaeufeMit(graph, sichtbar, k, heute), onAndere = { gewaehlt = it },
-                oeffnen = { n -> if (n.symbol != null) w.verlassen(); oeffne(n) }, onDismiss = { w.vergessen(); gewaehlt = null },
+        ReturnableSheet("netz-kante") { w ->
+            NetworkEdgeSheet(
+                graph, k, heute, cyclesContaining(graph, sichtbar, k, heute), onAndere = { gewaehlt = it },
+                oeffnen = { n -> if (n.symbol != null) w.leave(); openIt(n) }, onDismiss = { w.forgetAll(); gewaehlt = null },
             )
         }
     }
-    firmenblatt?.let { k -> FirmaBlatt(state, FirmaDaten(k.anzeige(NetzAnzeige.deutsch()), "", "", false, null, null, null, "", k, graph)) { firmenblatt = null } }
-    personenblatt?.let { k -> NetzPersonBlatt(state, k, graph) { personenblatt = null } }
+    firmenblatt?.let { k -> CompanyInfoSheet(state, FirmaDaten(k.displayOf(NetzAnzeige.inGerman()), "", "", false, null, null, null, "", k, graph)) { firmenblatt = null } }
+    personenblatt?.let { k -> NetPersonSheet(state, k, graph) { personenblatt = null } }
 }

@@ -68,7 +68,7 @@ fun Text(
         KlammerSchluessel(listOf(text, style, fontSize, fontStyle, fontWeight, fontFamily, letterSpacing, lineHeight, maxLines, minLines, dichte.density, dichte.fontScale))
     }
     val ganz = remember(text) { AnnotatedString(text) }
-    KlammerKern(ganz, schluessel, onTextLayout) { t, bei ->
+    BracketWrapCore(ganz, schluessel, onTextLayout) { t, bei ->
         M3Text(
             t.text, modifier, color, autoSize, fontSize, fontStyle, fontWeight, fontFamily, letterSpacing, textDecoration, textAlign,
             lineHeight, overflow, softWrap, maxLines, minLines, bei, style,
@@ -110,7 +110,7 @@ fun Text(
     val schluessel = remember(text, style, fontSize, fontStyle, fontWeight, fontFamily, letterSpacing, lineHeight, maxLines, minLines, dichte, inlineContent.keys) {
         KlammerSchluessel(listOf(text, style, fontSize, fontStyle, fontWeight, fontFamily, letterSpacing, lineHeight, maxLines, minLines, dichte.density, dichte.fontScale, inlineContent.keys.toSet()))
     }
-    KlammerKern(text, schluessel, onTextLayout) { t, bei ->
+    BracketWrapCore(text, schluessel, onTextLayout) { t, bei ->
         M3Text(
             t, modifier, color, autoSize, fontSize, fontStyle, fontWeight, fontFamily, letterSpacing, textDecoration, textAlign,
             lineHeight, overflow, softWrap, maxLines, minLines, inlineContent, bei, style,
@@ -120,7 +120,7 @@ fun Text(
 
 @Composable
 @ComposableTarget("androidx.compose.ui.UiComposable")
-private fun KlammerKern(
+private fun BracketWrapCore(
     text: AnnotatedString,
     schluessel: KlammerSchluessel,
     aufrufer: ((TextLayoutResult) -> Unit)?,
@@ -128,18 +128,18 @@ private fun KlammerKern(
 ) {
     val z = remember(schluessel) { KlammerZustand(schluessel) }
     val stellen = z.stellen
-    val gezeigt = remember(text, stellen) { umbrochen(text, stellen) }
+    val gezeigt = remember(text, stellen) { withLineBreaks(text, stellen) }
     anzeige(gezeigt) { r ->
-        z.pruefe(r, text.text)
+        z.checkIt(r, text.text)
         aufrufer?.invoke(r)
     }
 }
 
 // Same length, only spaces become line breaks: the ranges of all annotations stay valid. Carried over are
 // spans, paragraph styles, string annotations (which include the ID of the inline content from appendInlineContent) and links.
-internal fun umbrochen(text: AnnotatedString, stellen: List<Int>): AnnotatedString {
+internal fun withLineBreaks(text: AnnotatedString, stellen: List<Int>): AnnotatedString {
     if (stellen.isEmpty()) return text
-    val neu = KlammerUmbruch.ersetze(text.text, stellen)
+    val neu = KlammerUmbruch.replaceWithBreaks(text.text, stellen)
     return buildAnnotatedString {
         append(neu)
         text.spanStyles.forEach { addStyle(it.item, it.start, it.end) }
@@ -165,9 +165,9 @@ private object KlammerMerker {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<KlammerSchluessel, Pair<Int, List<Int>>>?) = size > 800
     }
 
-    fun holen(k: KlammerSchluessel, breite: Int): List<Int>? = synchronized(this) { speicher[k to breite] }
-    fun letzte(k: KlammerSchluessel): Pair<Int, List<Int>>? = synchronized(this) { letzte[k] }
-    fun setzen(k: KlammerSchluessel, breite: Int, stellen: List<Int>) = synchronized(this) {
+    fun fetchOrGet(k: KlammerSchluessel, breite: Int): List<Int>? = synchronized(this) { speicher[k to breite] }
+    fun lastOne(k: KlammerSchluessel): Pair<Int, List<Int>>? = synchronized(this) { letzte[k] }
+    fun setTo(k: KlammerSchluessel, breite: Int, stellen: List<Int>) = synchronized(this) {
         speicher[k to breite] = stellen
         letzte[k] = breite to stellen
     }
@@ -185,70 +185,70 @@ private class KlammerZustand(val schluessel: KlammerSchluessel) {
 
     init {
         // When reappearing (scrolling), start right away with the last valid decision
-        KlammerMerker.letzte(schluessel)?.let { stellen = it.second; breite = it.first }
+        KlammerMerker.lastOne(schluessel)?.let { stellen = it.second; breite = it.first }
     }
 
-    private fun setze(neu: List<Int>) {
+    private fun setValueOf(neu: List<Int>) {
         if (neu == stellen) return
         // Safeguard against going back and forth, in case a parent element measures with changing widths
         if (++wechsel > 12) { gesperrt = true; stellen = emptyList() } else stellen = neu
     }
 
-    private fun abschliessen(w: Int) {
-        KlammerMerker.setzen(schluessel, w, stellen)
+    private fun finishUp(w: Int) {
+        KlammerMerker.setTo(schluessel, w, stellen)
         fertig = true
     }
 
-    fun pruefe(r: TextLayoutResult, original: String) {
+    fun checkIt(r: TextLayoutResult, original: String) {
         if (gesperrt) return
         if (r.layoutInput.layoutDirection != LayoutDirection.Ltr) return
         val w = r.layoutInput.constraints.maxWidth
         if (w <= 0 || w >= Constraints.Infinity) return
-        val erwartet = KlammerUmbruch.ersetze(original, stellen)
+        val erwartet = KlammerUmbruch.replaceWithBreaks(original, stellen)
         // Layout of the previous text: wait
         if (r.layoutInput.text.text != erwartet) return
-        val bekannt = KlammerMerker.holen(schluessel, w)
+        val bekannt = KlammerMerker.fetchOrGet(schluessel, w)
         if (bekannt != null) {
             breite = w; fertig = true; ausstehend = -1
-            setze(bekannt)
+            setValueOf(bekannt)
             return
         }
         if (breite != w) {
             breite = w; versagt = emptySet(); fertig = false; ausstehend = -1; durchlaeufe = 0
-            if (stellen.isNotEmpty()) { setze(emptyList()); return }
+            if (stellen.isNotEmpty()) { setValueOf(emptyList()); return }
         }
         if (fertig) return
         val zeilen = (0 until r.lineCount).map { KlammerUmbruch.Zeile(r.getLineStart(it), r.getLineEnd(it)) }
         if (ausstehend >= 0) {
             val s = ausstehend
             ausstehend = -1
-            val g = KlammerUmbruch.gruppen(original).firstOrNull { it.first == s + 1 }
-            val ok = g != null && KlammerUmbruch.einzeilig(zeilen, g) && !r.hasVisualOverflow
+            val g = KlammerUmbruch.groupsOf(original).firstOrNull { it.first == s + 1 }
+            val ok = g != null && KlammerUmbruch.fitsOneLine(zeilen, g) && !r.hasVisualOverflow
             if (!ok) {
                 versagt = versagt + (s + 1)
-                setze(stellen - s)
+                setValueOf(stellen - s)
                 return
             }
         } else if (r.hasVisualOverflow) {
             // Truncated text stays as it is
-            if (stellen.isNotEmpty()) { setze(emptyList()); return }
-            abschliessen(w)
+            if (stellen.isNotEmpty()) { setValueOf(emptyList()); return }
+            finishUp(w)
             return
         }
-        if (durchlaeufe >= 6) { abschliessen(w); return }
+        if (durchlaeufe >= 6) { finishUp(w); return }
         val mass = object : KlammerUmbruch.Mass {
             override fun links(i: Int) = r.getBoundingBox(i).left
-            override fun rechts(i: Int) = r.getBoundingBox(i).right
+            override fun rightEdge(i: Int) = r.getBoundingBox(i).right
         }
-        val s = KlammerUmbruch.naechsteStelle(erwartet, zeilen, mass, w.toFloat(), leerBreite(r, erwartet, zeilen), versagt)
-        if (s < 0) { abschliessen(w); return }
+        val s = KlammerUmbruch.nextBreakPoint(erwartet, zeilen, mass, w.toFloat(), freeWidth(r, erwartet, zeilen), versagt)
+        if (s < 0) { finishUp(w); return }
         durchlaeufe++
         ausstehend = s
-        setze(stellen + s)
+        setValueOf(stellen + s)
     }
 
     // Width of a space in the middle of a line; 0 without one
-    private fun leerBreite(r: TextLayoutResult, text: String, zeilen: List<KlammerUmbruch.Zeile>): Float {
+    private fun freeWidth(r: TextLayoutResult, text: String, zeilen: List<KlammerUmbruch.Zeile>): Float {
         for (k in zeilen.indices) {
             val z = zeilen[k]
             for (i in z.start until minOf(z.ende - 1, text.length)) {

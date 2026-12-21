@@ -49,7 +49,7 @@ object InsiderTrend {
         val cluster: Boolean,
     )
 
-    fun stufe(wert: Int): Stufe = when {
+    fun levelOf(wert: Int): Stufe = when {
         wert <= -50 -> Stufe.KLAR_VERKAUFEND
         wert < -15 -> Stufe.EHER_VERKAUFEND
         wert <= 15 -> Stufe.GEMISCHT
@@ -58,7 +58,7 @@ object InsiderTrend {
     }
 
     // Evaluation from abTag (JJJJ-MM-TT); null without buys or sales.
-    fun auswerten(liste: List<Geschaeft>, abTag: String): Ergebnis? {
+    fun evaluate(liste: List<Geschaeft>, abTag: String): Ergebnis? {
         val im = liste.filter { it.tag >= abTag && it.betrag > 0 }
         if (im.isEmpty()) return null
         // Per person: direction of the net transaction, highest role, sale only from plans
@@ -71,14 +71,14 @@ object InsiderTrend {
             Person(k > v, g.minByOrNull { it.rolle.ordinal }!!.rolle, g.filter { !it.kauf }.all { it.plan }, k, v, anteil)
         }
         if (personen.isEmpty()) return null
-        fun gewicht(p: Person) = p.rolle.gewicht * (if (!p.kauf && p.nurPlan) 0.5 else 1.0) * umfang(p.kauf, p.anteil)
-        val plus = personen.filter { it.kauf }.sumOf { gewicht(it) }
-        val minus = personen.filter { !it.kauf }.sumOf { gewicht(it) }
+        fun weightOf(p: Person) = p.rolle.gewicht * (if (!p.kauf && p.nurPlan) 0.5 else 1.0) * scopeOf(p.kauf, p.anteil)
+        val plus = personen.filter { it.kauf }.sumOf { weightOf(it) }
+        val minus = personen.filter { !it.kauf }.sumOf { weightOf(it) }
         val wert = Math.round((plus - minus) / (plus + minus) * 100).toInt()
         val nachRolle = Rolle.entries.associateWith { r -> personen.count { it.rolle == r && it.kauf } to personen.count { it.rolle == r && !it.kauf } }
             .filterValues { it.first + it.second > 0 }
         return Ergebnis(
-            wert, stufe(wert), personen.count { it.kauf }, personen.count { !it.kauf },
+            wert, levelOf(wert), personen.count { it.kauf }, personen.count { !it.kauf },
             personen.sumOf { it.kaufBetrag }, personen.sumOf { it.verkaufBetrag }, nachRolle, cluster(im),
         )
     }
@@ -86,7 +86,7 @@ object InsiderTrend {
     // Weight by size: a buy from 20 % of the holding (or the first buy) and a sale from half count
     // one and a half times; small additional buys under 2 % and sales under 10 % of the holding count half, because they are often
     // routine (selling grants, paying tax). Without information the transaction counts once.
-    fun umfang(kauf: Boolean, anteil: Double?): Double = when {
+    fun scopeOf(kauf: Boolean, anteil: Double?): Double = when {
         anteil == null || !anteil.isFinite() -> 1.0
         kauf && anteil >= 0.2 -> 1.5
         kauf && anteil < 0.02 -> 0.5
@@ -106,7 +106,7 @@ object InsiderTrend {
     }
 
     // Role from BaFin's information (Position/Status).
-    fun rolleBafin(r: String): Rolle = when (r.trim().lowercase()) {
+    fun bafinRole(r: String): Rolle = when (r.trim().lowercase()) {
         "vorstand", "geschäftsführer", "geschäftsführung" -> Rolle.SPITZE
         "sonstige führungsperson" -> Rolle.FUEHRUNG
         "aufsichtsrat", "verwaltungsrat" -> Rolle.AUFSICHT

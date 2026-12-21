@@ -10,7 +10,7 @@ object GlobusEbenen {
     class Punkt(val id: String, val lon: Double, val lat: Double, val farbe: Int)
 
     // The n highest and the n lowest values; with fewer than 2n values both lists split the values without duplicates.
-    fun rangliste(werte: List<Rang>, n: Int = 5): Pair<List<Rang>, List<Rang>> {
+    fun rankingOf(werte: List<Rang>, n: Int = 5): Pair<List<Rang>, List<Rang>> {
         val sortiert = werte.filter { it.wert.isFinite() }.sortedByDescending { it.wert }
         val oben = sortiert.take(n)
         val unten = sortiert.drop(oben.size).takeLast(n).reversed()
@@ -27,7 +27,7 @@ object GlobusEbenen {
     // A country from this share on counts as a cluster risk.
     const val KLUMPEN = 0.5
 
-    fun anteile(posten: List<Pair<String, Double>>, land: (String) -> String?): Anteile {
+    fun sharesOf(posten: List<Pair<String, Double>>, land: (String) -> String?): Anteile {
         val summe = posten.sumOf { abs(it.second) }
         if (summe <= 0.0) return Anteile(emptyMap(), 0.0, 0.0)
         val je = HashMap<String, Double>()

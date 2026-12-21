@@ -18,11 +18,11 @@ object ZurueckVerteiler {
 
     private val liste = mutableListOf<Empfaenger>()
 
-    internal fun anmelden(e: Empfaenger) { liste += e }
-    internal fun abmelden(e: Empfaenger) { liste -= e }
+    internal fun signIn(e: Empfaenger) { liste += e }
+    internal fun unregister(e: Empfaenger) { liste -= e }
 
     // true if someone has taken the back action.
-    fun zurueck(): Boolean {
+    fun navigateBack(): Boolean {
         val e = liste.lastOrNull { it.enabled } ?: return false
         e.aktion()
         return true
@@ -33,30 +33,30 @@ object ZurueckVerteiler {
 }
 
 @Composable
-private fun Anmeldung(enabled: Boolean, aktion: () -> Unit) {
+private fun BackRegistration(enabled: Boolean, aktion: () -> Unit) {
     val a by rememberUpdatedState(aktion)
     val e = remember { ZurueckVerteiler.Empfaenger(enabled) { a() } }
     SideEffect { e.enabled = enabled }
     DisposableEffect(e) {
-        ZurueckVerteiler.anmelden(e)
-        onDispose { ZurueckVerteiler.abmelden(e) }
+        ZurueckVerteiler.signIn(e)
+        onDispose { ZurueckVerteiler.unregister(e) }
     }
 }
 
 // Back with preview; without gesture progress the page leaves as with the arrow.
 @Composable
-fun ZurueckGeste(enabled: Boolean, onBack: suspend (Flow<Float>) -> Unit) {
+fun BackGesture(enabled: Boolean, onBack: suspend (Flow<Float>) -> Unit) {
     val scope = rememberCoroutineScope()
     val back by rememberUpdatedState(onBack)
-    Anmeldung(enabled) { scope.launch { back(emptyFlow()) } }
+    BackRegistration(enabled) { scope.launch { back(emptyFlow()) } }
 }
 
 // Back without preview.
 @Composable
-fun ZurueckTaste(enabled: Boolean = true, onBack: () -> Unit) {
-    Anmeldung(enabled, onBack)
+fun BackButtonHandler(enabled: Boolean = true, onBack: () -> Unit) {
+    BackRegistration(enabled, onBack)
 }
 
 // Triggers back like the edge gesture, for an arrow on pages without an own way back (profile).
 @Composable
-fun rememberZurueckAusloesen(): () -> Unit = remember<() -> Unit> { { ZurueckVerteiler.zurueck() } }
+fun rememberBackTrigger(): () -> Unit = remember<() -> Unit> { { ZurueckVerteiler.navigateBack() } }

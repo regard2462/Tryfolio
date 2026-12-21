@@ -50,7 +50,7 @@ import app.tryfolio.i18n.S
 import app.tryfolio.market.Catalog
 import app.tryfolio.market.Portfolioverlauf
 import app.tryfolio.market.Symbols
-import app.tryfolio.plattform.horizontalScrollMaus
+import app.tryfolio.plattform.horizontalMouseScroll
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -74,21 +74,21 @@ private object RotationStand {
 // symbole: securities with prices in the order of d.werte. ohne: securities without usable prices.
 private class RotationKurse(val symbole: List<String>, val ausweich: String?, val d: Rotation.Daten?, val ohne: List<String>, val ohneNetz: Boolean, val kuerzeste: String?)
 
-private suspend fun rotationKerzen(state: AppState, symbol: String): Pair<List<Candle>, Boolean> {
+private suspend fun rotationCandles(state: AppState, symbol: String): Pair<List<Candle>, Boolean> {
     RotationStand.kerzen[symbol]?.let { return it to false }
-    val (k, ohneNetz) = ladeTestKerzen(state, symbol)
+    val (k, ohneNetz) = loadTestCandles(state, symbol)
     if (k.size >= 300) RotationStand.kerzen[symbol] = k
     return k to ohneNetz
 }
 
-private fun jahrText(v: Double?): String = v?.let { Fmt.signedPct(it * 100, 1) } ?: "–"
+private fun rotationYearText(v: Double?): String = v?.let { Fmt.signedPct(it * 100, 1) } ?: "–"
 
-private fun monateText(m: Int): String = if (m == 1) taktikText("rot.monat1") else taktikText("rot.monate", m.toString())
+private fun rotationMonthsText(m: Int): String = if (m == 1) tacticText("rot.monat1") else tacticText("rot.monate", m.toString())
 
 // Opened from the strategy test: own sheet with title and subtitle as in the tool list.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun RotationBlatt(state: AppState, onDismiss: () -> Unit) {
+internal fun RotationSheet(state: AppState, onDismiss: () -> Unit) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -114,11 +114,11 @@ internal fun RotationTool(state: AppState, onOpen: ((String) -> Unit)?) {
     val signal = LocalSignal.current
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
     val konto by state.account.collectAsStateWithLifecycle()
-    remember(konto.positions) { merkeNamen(konto.positions); true }
+    remember(konto.positions) { cacheNames(konto.positions); true }
     val kosten = StrategieLabor.Kosten(settings.spreadStockBps.toDouble())
-    val etfAuswahl = remember { Taktik.rotationAuswahl(Catalog.get().etfs) }
+    val etfAuswahl = remember { Taktik.rotationSelection(Catalog.get().etfs) }
     val eigene = remember(konto.positions, konto.watchlist) {
-        Taktik.vorbelegung(
+        Taktik.defaultSelection(
             konto.positions.filter { !it.isDerivative }.map { it.symbol }.filter { Symbols.typeOf(it).directlyTradable },
             konto.watchlist.filter { Symbols.typeOf(it).directlyTradable }, etfAuswahl,
         )
@@ -134,7 +134,7 @@ internal fun RotationTool(state: AppState, onOpen: ((String) -> Unit)?) {
         val ohne = ArrayList<String>()
         var ohneNetz = false
         for (s in werte + listOfNotNull(stand.ausweich)) {
-            val (k, netz) = rotationKerzen(state, s)
+            val (k, netz) = rotationCandles(state, s)
             if (netz) ohneNetz = true
             if (k.size >= 300) reihen[s] = k else ohne += s
         }
@@ -159,15 +159,15 @@ internal fun RotationTool(state: AppState, onOpen: ((String) -> Unit)?) {
     val berechnet by produceState<List<Rotation.Bericht>?>(null, d, wahl, jahre, kosten) {
         value = null
         if (d == null || zeit == null) return@produceState
-        val ab = if (jahre == 0) 0 else StrategieLabor.abIndex(zeit, zeit.last().t - jahre * JAHR_MS)
-        value = withContext(Dispatchers.Default) { listOfNotNull(Rotation.hauptbericht(d, ab, kosten, wahl)) }
+        val ab = if (jahre == 0) 0 else StrategieLabor.indexFrom(zeit, zeit.last().t - jahre * JAHR_MS)
+        value = withContext(Dispatchers.Default) { listOfNotNull(Rotation.mainReport(d, ab, kosten, wahl)) }
     }
     val bericht = berechnet?.firstOrNull()
     val massstab = Portfolioverlauf.MASSSTAEBE.firstOrNull { it.id == stand.index } ?: Portfolioverlauf.MASSSTAEBE.first()
     val index by produceState<StrategieLabor.Ergebnis?>(null, massstab, bericht, kosten) {
         value = null
         val b = bericht ?: return@produceState
-        val k = rotationKerzen(state, massstab.symbol).first
+        val k = rotationCandles(state, massstab.symbol).first
         value = withContext(Dispatchers.Default) { Rotation.index(k, b.gesamt.verlauf.first().first, b.gesamt.verlauf.last().first, kosten) }
     }
 
@@ -177,37 +177,37 @@ internal fun RotationTool(state: AppState, onOpen: ((String) -> Unit)?) {
     when {
         g == null -> ToolNote(S.toolLoading)
         g.ohneNetz -> EmptyHint(S.ohneVerbindung, S.erneutVersuchen to { versuch++ })
-        d == null -> ToolNote(taktikText("rot.zuwenigWerte"))
+        d == null -> ToolNote(tacticText("rot.zuwenigWerte"))
         berechnet == null -> ToolNote(S.toolLoading)
-        bericht == null -> ToolNote(taktikText("rot.zuwenig"))
+        bericht == null -> ToolNote(tacticText("rot.zuwenig"))
         else -> {
             val rot = bericht.gesamt
             val halten = bericht.haltenGesamt
             val vorsprung = rot.renditeJahr?.let { r -> halten.renditeJahr?.let { r - it } }
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 10.dp)) {
-                Text(taktikText("rot.kern.titel"), style = MaterialTheme.typography.titleSmall)
+                Text(tacticText("rot.kern.titel"), style = MaterialTheme.typography.titleSmall)
                 Text(
-                    vorsprung?.let { taktikText("rot.kern.zahl", Fmt.signedPunkte(it * 100, 1)) } ?: "–",
+                    vorsprung?.let { tacticText("rot.kern.zahl", Fmt.signedPoints(it * 100, 1)) } ?: "–",
                     style = MaterialTheme.typography.headlineSmall, color = vorsprung?.let { signal.forChange(it) } ?: Color.Unspecified, maxLines = 1, softWrap = false,
                 )
                 Text(
-                    taktikText("rot.kern.satz", Fmt.date(rot.verlauf.first().first), Fmt.date(rot.verlauf.last().first)),
+                    tacticText("rot.kern.satz", Fmt.date(rot.verlauf.first().first), Fmt.date(rot.verlauf.last().first)),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 // [0.81] What Pkt. means; with as many places as securities each stays in the portfolio, the difference is the rebalancing of the weights
                 Text(app.tryfolio.i18n.Rest081Texte.t("rot.pp"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 // Hindsight: the selection of securities is only fixed today
                 Text(app.tryfolio.i18n.Runde6Texte.t("rot.bias"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
-                if (app.tryfolio.engine.Rest081Logik.rotationBleibtAlles(wahl.halten, g?.symbole?.size ?: werte.size, wahl.absolut)) Text(
+                if (app.tryfolio.engine.Rest081Logik.doesRotationKeepAll(wahl.halten, g?.symbole?.size ?: werte.size, wahl.absolut)) Text(
                     app.tryfolio.i18n.Rest081Texte.t("rot.alle", (g?.symbole?.size ?: werte.size).toString()),
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp),
                 )
             }
             LinesChart(
                 listOfNotNull(
-                    index?.let { StrategieLabor.ausduennen(it.verlauf.map { p -> p.second }) to farbeIndex },
-                    StrategieLabor.ausduennen(halten.verlauf.map { it.second }) to farbeHalten,
-                    StrategieLabor.ausduennen(rot.verlauf.map { it.second }) to farbeRotation,
+                    index?.let { StrategieLabor.thinOut(it.verlauf.map { p -> p.second }) to farbeIndex },
+                    StrategieLabor.thinOut(halten.verlauf.map { it.second }) to farbeHalten,
+                    StrategieLabor.thinOut(rot.verlauf.map { it.second }) to farbeRotation,
                 ),
                 Modifier.fillMaxWidth().height(176.dp).padding(horizontal = 20.dp, vertical = 8.dp),
                 baseline = StrategieLabor.START, scrubben = false,
@@ -220,12 +220,12 @@ internal fun RotationTool(state: AppState, onOpen: ((String) -> Unit)?) {
             val stilProzent = MaterialTheme.typography.bodySmall
             val zeilen = listOf(rot, halten) + listOfNotNull(index)
             val (breiteWert, breiteProzent) = remember(zeilen, stilWert, stilProzent, dichte) {
-                val wert = zeilen.maxOf { messer.measure(Fmt.euro(it.endwert, 0), stilWert, maxLines = 1, softWrap = false).size.width }
-                val prozent = zeilen.maxOf { messer.measure(jahrText(it.renditeJahr), stilProzent, maxLines = 1, softWrap = false).size.width }
+                val wert = zeilen.maxOf { messer.measure(Fmt.parseEuroAmount(it.endwert, 0), stilWert, maxLines = 1, softWrap = false).size.width }
+                val prozent = zeilen.maxOf { messer.measure(rotationYearText(it.renditeJahr), stilProzent, maxLines = 1, softWrap = false).size.width }
                 with(dichte) { wert.toDp() to prozent.toDp() }
             }
             @Composable
-            fun linie(farbe: Color, name: String, e: StrategieLabor.Ergebnis?, unter: String? = null, onClick: (() -> Unit)? = null) {
+            fun lineFor(farbe: Color, name: String, e: StrategieLabor.Ergebnis?, unter: String? = null, onClick: (() -> Unit)? = null) {
                 Row(
                     Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
                         .padding(start = 12.dp, end = 20.dp).heightIn(min = 40.dp),
@@ -240,19 +240,19 @@ internal fun RotationTool(state: AppState, onOpen: ((String) -> Unit)?) {
                         if (unter != null) Text(unter, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Spacer(Modifier.width(10.dp))
-                    Text(e?.let { Fmt.euro(it.endwert, 0) } ?: "–", style = stilWert, textAlign = TextAlign.End, maxLines = 1, softWrap = false, modifier = Modifier.width(breiteWert))
+                    Text(e?.let { Fmt.parseEuroAmount(it.endwert, 0) } ?: "–", style = stilWert, textAlign = TextAlign.End, maxLines = 1, softWrap = false, modifier = Modifier.width(breiteWert))
                     Spacer(Modifier.width(10.dp))
                     Text(
-                        jahrText(e?.renditeJahr), style = stilProzent, color = e?.renditeJahr?.let { signal.forChange(it) } ?: MaterialTheme.colorScheme.onSurfaceVariant,
+                        rotationYearText(e?.renditeJahr), style = stilProzent, color = e?.renditeJahr?.let { signal.forChange(it) } ?: MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.End, maxLines = 1, softWrap = false, modifier = Modifier.width(breiteProzent),
                     )
                 }
             }
-            linie(farbeRotation, taktikText("rot.name"), rot)
-            linie(farbeHalten, S.slHalten, halten)
+            lineFor(farbeRotation, tacticText("rot.name"), rot)
+            lineFor(farbeHalten, S.slHalten, halten)
             var indexMenue by remember { mutableStateOf(false) }
             Box {
-                linie(farbeIndex, S.ptBenchName(massstab.schluessel), index, taktikText("rot.index")) { indexMenue = true }
+                lineFor(farbeIndex, S.ptBenchName(massstab.schluessel), index, tacticText("rot.index")) { indexMenue = true }
                 androidx.compose.material3.DropdownMenu(
                     expanded = indexMenue, onDismissRequest = { indexMenue = false }, containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 ) {
@@ -268,61 +268,61 @@ internal fun RotationTool(state: AppState, onOpen: ((String) -> Unit)?) {
         }
     }
 
-    if (zeit != null && zeiten.size > 1) ZeitLeiste(
-        zeiten.map { if (it == 0) S.toolMax else S.toolYearsKurz(it) }, selected = zeiten.indexOf(jahre).coerceAtLeast(0),
+    if (zeit != null && zeiten.size > 1) TimeBar(
+        zeiten.map { if (it == 0) S.toolMax else S.toolYearsShort(it) }, selected = zeiten.indexOf(jahre).coerceAtLeast(0),
         onSelect = { stand.jahre = zeiten[it] }, modifier = Modifier.padding(horizontal = 12.dp).padding(top = 6.dp),
     )
 
     // Securities of the universe
     val werteOffen = stand.offen["werte"] == true
-    EinklappKopf(taktikText("rot.werte"), taktikText("rot.werte.kurz", werte.size.toString()), werteOffen) { stand.offen["werte"] = !werteOffen }
+    CollapsibleHeader(tacticText("rot.werte"), tacticText("rot.werte.kurz", werte.size.toString()), werteOffen) { stand.offen["werte"] = !werteOffen }
     if (werteOffen) {
         werte.forEach { s ->
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp).heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(wertName(s), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(vertical = 6.dp))
+                Text(securityName(s), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(vertical = 6.dp))
                 if (werte.size > Rotation.MIN_WERTE) IconButton(onClick = { stand.werte = werte - s }) {
-                    Icon(Icons.Filled.Close, taktikText("rot.entfernen", wertName(s)), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Filled.Close, tacticText("rot.entfernen", securityName(s)), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                 }
             }
         }
         Row(
-            Modifier.fillMaxWidth().horizontalScrollMaus(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
+            Modifier.fillMaxWidth().horizontalMouseScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (werte.size < Rotation.MAX_WERTE) FilterPill(taktikText("rot.hinzu")) { suche = 1 }
-            if (werte != eigene && eigene != etfAuswahl) FilterPill(taktikText("rot.depot")) { stand.werte = null }
-            if (werte != etfAuswahl && etfAuswahl.size >= Rotation.MIN_WERTE) FilterPill(taktikText("rot.etfs")) { stand.werte = etfAuswahl }
+            if (werte.size < Rotation.MAX_WERTE) FilterPill(tacticText("rot.hinzu")) { suche = 1 }
+            if (werte != eigene && eigene != etfAuswahl) FilterPill(tacticText("rot.depot")) { stand.werte = null }
+            if (werte != etfAuswahl && etfAuswahl.size >= Rotation.MIN_WERTE) FilterPill(tacticText("rot.etfs")) { stand.werte = etfAuswahl }
         }
     }
 
     // Rule of the rotation
     val regelOffen = stand.offen["regel"] == true
-    EinklappKopf(
-        taktikText("rot.regel"), taktikText("rot.regel.kurz", monateText(wahl.monate), wahl.halten.toString(), taktikText("rot." + wahl.gewichtung.name)), regelOffen,
+    CollapsibleHeader(
+        tacticText("rot.regel"), tacticText("rot.regel.kurz", rotationMonthsText(wahl.monate), wahl.halten.toString(), tacticText("rot." + wahl.gewichtung.name)), regelOffen,
     ) { stand.offen["regel"] = !regelOffen }
     if (regelOffen) {
-        ToolChoice(taktikText("rot.rueckblick"), Rotation.MONATE.map { taktikText("rot.m", it.toString()) to it }, wahl.monate) { stand.wahl = wahl.copy(monate = it) }
-        ToolChoice(taktikText("rot.plaetze"), (1..minOf(werte.size, 5)).map { it.toString() to it }, wahl.halten) { stand.wahl = wahl.copy(halten = it) }
-        ToolChoice(taktikText("rot.gewichtung"), Rotation.Gewichtung.entries.map { taktikText("rot." + it.name) to it }, wahl.gewichtung) { stand.wahl = wahl.copy(gewichtung = it) }
+        ToolChoice(tacticText("rot.rueckblick"), Rotation.MONATE.map { tacticText("rot.m", it.toString()) to it }, wahl.monate) { stand.wahl = wahl.copy(monate = it) }
+        ToolChoice(tacticText("rot.plaetze"), (1..minOf(werte.size, 5)).map { it.toString() to it }, wahl.halten) { stand.wahl = wahl.copy(halten = it) }
+        ToolChoice(tacticText("rot.gewichtung"), Rotation.Gewichtung.entries.map { tacticText("rot." + it.name) to it }, wahl.gewichtung) { stand.wahl = wahl.copy(gewichtung = it) }
         Spacer(Modifier.height(6.dp))
-        SchalterZeile(taktikText("rot.absolut"), wahl.absolut) { stand.wahl = wahl.copy(absolut = it) }
-        NavRow(taktikText("rot.ausweich"), stand.ausweich?.let { wertName(it) } ?: taktikText("tk.bargeld")) { suche = 2 }
+        LabeledSwitchRow(tacticText("rot.absolut"), wahl.absolut) { stand.wahl = wahl.copy(absolut = it) }
+        NavRow(tacticText("rot.ausweich"), stand.ausweich?.let { securityName(it) } ?: tacticText("tk.bargeld")) { suche = 2 }
     }
 
     // Report and prices load separately: for one frame the report may still belong to the old pool (crash on security change)
-    if (g != null && bericht != null && d != null && bericht.heute.size == d.alle.size && d.alle.size == g.symbole.size + (if (g.ausweich != null) 1 else 0)) RotationEinzelheiten(g, d, bericht, wahl, jahre, kosten, onOpen)
-    if (g != null && g.ohne.isNotEmpty()) ToolNote(taktikText("rot.ohne", g.ohne.joinToString(", ") { wertName(it) }))
+    if (g != null && bericht != null && d != null && bericht.heute.size == d.alle.size && d.alle.size == g.symbole.size + (if (g.ausweich != null) 1 else 0)) RotationDetails(g, d, bericht, wahl, jahre, kosten, onOpen)
+    if (g != null && g.ohne.isNotEmpty()) ToolNote(tacticText("rot.ohne", g.ohne.joinToString(", ") { securityName(it) }))
     // Common start day and method in a note block at the end: first line visible, the rest behind it
-    val start = if (zeit != null && g?.kuerzeste != null) "\n" + taktikText("rot.start", Fmt.date(zeit.first().t), wertName(g.kuerzeste)) else ""
-    HinweisInfo(euroAnzeigeText(taktikText("rot.methode", Fmt.pct(kosten.spreadBps / 200.0, 2))) + start)
+    val start = if (zeit != null && g?.kuerzeste != null) "\n" + tacticText("rot.start", Fmt.date(zeit.first().t), securityName(g.kuerzeste)) else ""
+    NoteInfo(euroDisplayText(tacticText("rot.methode", Fmt.pct(kosten.spreadBps / 200.0, 2))) + start)
 
     when (suche) {
-        1 -> WertWahlBlatt(
-            state, taktikText("rot.hinzu"), etfAuswahl + eigene, werte.toSet() + listOfNotNull(stand.ausweich), null, alleArten = false,
+        1 -> AssetPickerSheet(
+            state, tacticText("rot.hinzu"), etfAuswahl + eigene, werte.toSet() + listOfNotNull(stand.ausweich), null, alleArten = false,
             onWahl = { if (it != null) stand.werte = (werte + it).distinct().take(Rotation.MAX_WERTE); suche = 0 }, onDismiss = { suche = 0 },
         )
-        2 -> WertWahlBlatt(
-            state, taktikText("rot.ausweich"), remember { Taktik.ausweichVorschlaege(Catalog.get().etfs) }, werte.toSet(), taktikText("tk.bargeld"), alleArten = false,
+        2 -> AssetPickerSheet(
+            state, tacticText("rot.ausweich"), remember { Taktik.fallbackSuggestions(Catalog.get().etfs) }, werte.toSet(), tacticText("tk.bargeld"), alleArten = false,
             onWahl = { stand.ausweich = it; suche = 0 }, onDismiss = { suche = 0 },
         )
     }
@@ -331,115 +331,115 @@ internal fun RotationTool(state: AppState, onOpen: ((String) -> Unit)?) {
 // Today's selection, comparison with buy and hold in the training and test period, significance, trading style; collapsed
 // the metrics per trade, the ranking and the same rotation with the other lookbacks.
 @Composable
-private fun RotationEinzelheiten(
+private fun RotationDetails(
     g: RotationKurse, d: Rotation.Daten, b: Rotation.Bericht, wahl: Rotation.Wahl, jahre: Int, kosten: StrategieLabor.Kosten, onOpen: ((String) -> Unit)?,
 ) {
     val signal = LocalSignal.current
     val offen = RotationStand.offen
-    SectionHeader(taktikText("rot.heute", Fmt.date(b.entscheidung)))
+    SectionHeader(tacticText("rot.heute", Fmt.date(b.entscheidung)))
     // Weights as bars: per security a subtle own color (fixed place in the universe), fallback security and cash gray
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
         g.symbole.forEachIndexed { k, s ->
-            if (b.heute[k] > 0.0005) LageBalkenZeile(wertName(s), Fmt.pct(b.heute[k] * 100, 0), b.heute[k], AnteilsFarben.folge(k), onOpen?.let { o -> { o(s) } })
+            if (b.heute[k] > 0.0005) SituationBarRow(securityName(s), Fmt.pct(b.heute[k] * 100, 0), b.heute[k], AnteilsFarben.sequenceOf(k), onOpen?.let { o -> { o(s) } })
         }
         val ausweichAnteil = if (g.ausweich != null && b.heute.size > g.symbole.size) b.heute[g.symbole.size] else 0.0
-        if (g.ausweich != null && ausweichAnteil > 0.0005) LageBalkenZeile(wertName(g.ausweich), Fmt.pct(ausweichAnteil * 100, 0), ausweichAnteil, grau, onOpen?.let { o -> { o(g.ausweich) } })
+        if (g.ausweich != null && ausweichAnteil > 0.0005) SituationBarRow(securityName(g.ausweich), Fmt.pct(ausweichAnteil * 100, 0), ausweichAnteil, grau, onOpen?.let { o -> { o(g.ausweich) } })
         val bargeld = 1.0 - b.heute.sum()
-        if (bargeld > 0.0005) LageBalkenZeile(taktikText("tk.bargeld"), Fmt.pct(bargeld * 100, 0), bargeld, grau, null)
+        if (bargeld > 0.0005) SituationBarRow(tacticText("tk.bargeld"), Fmt.pct(bargeld * 100, 0), bargeld, grau, null)
     }
 
     val rot = b.gesamt
     val halten = b.haltenGesamt
     val grenze = b.pruef.verlauf.first().first
     // Columns like the lines in the chart above: rotation blue, buy and hold gray
-    val spalten = listOf(VergleichSpalte(taktikText("rot.name"), Kategorie.blau), VergleichSpalte(S.slHalten, Kategorie.farben.last()))
+    val spalten = listOf(VergleichSpalte(tacticText("rot.name"), Kategorie.blau), VergleichSpalte(S.slHalten, Kategorie.farben.last()))
     Spacer(Modifier.height(6.dp))
-    VergleichTabelle(
+    ComparisonTable(
         spalten,
         listOf(
             VergleichZeile(S.copyMaxDrawdown, listOf("−" + Fmt.pct(rot.maxRueckgang * 100, 1), "−" + Fmt.pct(halten.maxRueckgang * 100, 1))),
             VergleichZeile(
-                taktikText("vt.lern"), listOf(jahrText(b.lern.renditeJahr), jahrText(b.haltenLern.renditeJahr)),
-                renditeFarben(b.lern.renditeJahr, b.haltenLern.renditeJahr), hint = taktikText("vt.lern.hint", Fmt.date(grenze)),
+                tacticText("vt.lern"), listOf(rotationYearText(b.lern.renditeJahr), rotationYearText(b.haltenLern.renditeJahr)),
+                returnColors(b.lern.renditeJahr, b.haltenLern.renditeJahr), hint = tacticText("vt.lern.hint", Fmt.date(grenze)),
             ),
             VergleichZeile(
-                taktikText("vt.pruef"), listOf(jahrText(b.pruef.renditeJahr), jahrText(b.haltenPruef.renditeJahr)),
-                renditeFarben(b.pruef.renditeJahr, b.haltenPruef.renditeJahr), hint = taktikText("vt.pruef.hint", Fmt.date(grenze)),
+                tacticText("vt.pruef"), listOf(rotationYearText(b.pruef.renditeJahr), rotationYearText(b.haltenPruef.renditeJahr)),
+                returnColors(b.pruef.renditeJahr, b.haltenPruef.renditeJahr), hint = tacticText("vt.pruef.hint", Fmt.date(grenze)),
             ),
         ),
-        info = lernZeitText(S.slLernText), infoTitel = taktikText("vt.info.titel"),
+        info = learnTimeText(S.slLernText), infoTitel = tacticText("vt.info.titel"),
     )
-    AussageZeile(taktikText("vt.aussage.gesamt"), rot)
-    AussageZeile(S.slAussagePruef, b.pruef)
-    val stil = remember(rot) { Handelsstil.rotation(rot) }
+    FindingRow(tacticText("vt.aussage.gesamt"), rot)
+    FindingRow(S.slAussagePruef, b.pruef)
+    val stil = remember(rot) { Handelsstil.computeRotation(rot) }
     KeyValueRow(S.st("hs.zeile"), S.st("hs." + stil.name), hint = S.st("hs.dauer." + stil.name))
 
-    fun anteil(v: Double?) = v?.let { Fmt.pct(it * 100, 0) } ?: "–"
-    PruefAbschnitt(S.slKennzahlen, S.slKennzahlenText, offen, "kennzahlen", taktikText("vt.kz.kurz", anteil(rot.treffer), anteil(halten.treffer))) {
-        val kr = remember(rot) { StrategieLabor.kennzahlen(rot.geschaefte) }
-        val kh = remember(halten) { StrategieLabor.kennzahlen(halten.geschaefte) }
-        var trefferInfo by rememberBlattOffen("RotationTool:trefferInfo#1")
-        fun zahl(v: Double?) = v?.let { Fmt.num(it, 2) } ?: "–"
-        fun erwartung(k: StrategieLabor.Kennzahlen?) = k?.let { Fmt.signedPct(it.bilanz.erwartung * 100, 1) } ?: "–"
-        VergleichTabelle(
+    fun shareOf(v: Double?) = v?.let { Fmt.pct(it * 100, 0) } ?: "–"
+    CheckSection(S.slKennzahlen, S.slKennzahlenText, offen, "kennzahlen", tacticText("vt.kz.kurz", shareOf(rot.treffer), shareOf(halten.treffer))) {
+        val kr = remember(rot) { StrategieLabor.metricsFor(rot.geschaefte) }
+        val kh = remember(halten) { StrategieLabor.metricsFor(halten.geschaefte) }
+        var trefferInfo by rememberSheetOpen("RotationTool:trefferInfo#1")
+        fun numberFrom(v: Double?) = v?.let { Fmt.num(it, 2) } ?: "–"
+        fun expectationOf(k: StrategieLabor.Kennzahlen?) = k?.let { Fmt.signedPct(it.bilanz.erwartung * 100, 1) } ?: "–"
+        ComparisonTable(
             spalten,
             listOf(
                 VergleichZeile(S.calTrades, listOf(rot.trades.toString(), halten.trades.toString())),
-                VergleichZeile(S.slTreffer, listOf(anteil(rot.treffer), anteil(halten.treffer)), onClick = { trefferInfo = true }),
-                VergleichZeile(S.slGv, listOf(zahl(kr?.verhaeltnis), zahl(kh?.verhaeltnis))),
-                VergleichZeile(S.slErwartung, listOf(erwartung(kr), erwartung(kh))),
-                VergleichZeile(S.slGewinnfaktor, listOf(zahl(kr?.bilanz?.gewinnfaktor), zahl(kh?.bilanz?.gewinnfaktor))),
+                VergleichZeile(S.slTreffer, listOf(shareOf(rot.treffer), shareOf(halten.treffer)), onClick = { trefferInfo = true }),
+                VergleichZeile(S.slGv, listOf(numberFrom(kr?.verhaeltnis), numberFrom(kh?.verhaeltnis))),
+                VergleichZeile(S.slErwartung, listOf(expectationOf(kr), expectationOf(kh))),
+                VergleichZeile(S.slGewinnfaktor, listOf(numberFrom(kr?.bilanz?.gewinnfaktor), numberFrom(kh?.bilanz?.gewinnfaktor))),
                 VergleichZeile(S.slHaltedauer, listOf(kr?.let { Fmt.num(it.haltedauer, 0) } ?: "–", kh?.let { Fmt.num(it.haltedauer, 0) } ?: "–")),
                 VergleichZeile(S.slVerlustserie, listOf(kr?.verlustserie?.toString() ?: "–", kh?.verlustserie?.toString() ?: "–")),
                 VergleichZeile(S.slImMarkt, listOf(Fmt.pct(rot.imMarkt * 100, 0), Fmt.pct(halten.imMarkt * 100, 0))),
             ),
         )
-        if (trefferInfo) MarktInfoBlatt(S.slTreffer, taktikText("vt.treffer")) { trefferInfo = false }
+        if (trefferInfo) MarketInfoSheet(S.slTreffer, tacticText("vt.treffer")) { trefferInfo = false }
     }
     val vorn = b.rang.firstOrNull()?.let { r ->
-        g.symbole.getOrNull(r.wert)?.let { s -> taktikText("vt.rang.kurz", wertName(s), Fmt.signedPct(r.rendite * 100, 0)) }
+        g.symbole.getOrNull(r.wert)?.let { s -> tacticText("vt.rang.kurz", securityName(s), Fmt.signedPct(r.rendite * 100, 0)) }
     } ?: ""
-    PruefAbschnitt(taktikText("rot.rang"), taktikText("rot.rang.info"), offen, "rang", vorn) {
+    CheckSection(tacticText("rot.rang"), tacticText("rot.rang.info"), offen, "rang", vorn) {
         // Bar relative to the largest move, color by sign
         val groesste = b.rang.maxOfOrNull { kotlin.math.abs(it.rendite) }?.takeIf { it > 0 } ?: 1.0
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
             b.rang.forEach { r ->
                 g.symbole.getOrNull(r.wert)?.let { s ->
-                    LageBalkenZeile(wertName(s), Fmt.signedPct(r.rendite * 100, 1), kotlin.math.abs(r.rendite) / groesste, signal.forChange(r.rendite), onOpen?.let { o -> { o(s) } })
+                    SituationBarRow(securityName(s), Fmt.signedPct(r.rendite * 100, 1), kotlin.math.abs(r.rendite) / groesste, signal.forChange(r.rendite), onOpen?.let { o -> { o(s) } })
                 }
             }
         }
     }
-    PruefAbschnitt(taktikText("rot.andere"), taktikText("rot.andere.info"), offen, "andere", taktikText("vt.andere.kurz")) {
+    CheckSection(tacticText("rot.andere"), tacticText("rot.andere.info"), offen, "andere", tacticText("vt.andere.kurz")) {
         val liste by produceState<List<Pair<Int, Rotation.Bericht>>?>(null, d, wahl, jahre, kosten) {
             value = null
             val zeit = d.werte.first().kerzen
-            val ab = if (jahre == 0) 0 else StrategieLabor.abIndex(zeit, zeit.last().t - jahre * JAHR_MS)
-            value = withContext(Dispatchers.Default) { Rotation.rueckblicke(d, ab, kosten, wahl) }
+            val ab = if (jahre == 0) 0 else StrategieLabor.indexFrom(zeit, zeit.last().t - jahre * JAHR_MS)
+            value = withContext(Dispatchers.Default) { Rotation.lookbackReports(d, ab, kosten, wahl) }
         }
         val l = liste
         when {
             l == null -> ToolNote(S.toolLoading)
-            l.isEmpty() -> ToolNote(taktikText("rot.zuwenig"))
+            l.isEmpty() -> ToolNote(tacticText("rot.zuwenig"))
             else -> {
                 // Return per year over the whole period and in the test period, bar for the whole period by sign;
                 // the selected lookback is highlighted, buy and hold is below it for comparison
                 val h = l.first().second
                 val groesste = (l.map { it.second.gesamt.renditeJahr } + h.haltenGesamt.renditeJahr).maxOfOrNull { kotlin.math.abs(it ?: 0.0) }?.takeIf { it > 0 } ?: 1.0
-                VergleichTabelle(
-                    listOf(VergleichSpalte(taktikText("vt.gesamt")), VergleichSpalte(taktikText("vt.pruefzeit"))),
+                ComparisonTable(
+                    listOf(VergleichSpalte(tacticText("vt.gesamt")), VergleichSpalte(tacticText("vt.pruefzeit"))),
                     l.map { (m, e) ->
                         val gewaehlt = m == wahl.monate
                         VergleichZeile(
-                            monateText(m), listOf(jahrText(e.gesamt.renditeJahr), jahrText(e.pruef.renditeJahr)),
-                            renditeFarben(e.gesamt.renditeJahr, e.pruef.renditeJahr),
+                            rotationMonthsText(m), listOf(rotationYearText(e.gesamt.renditeJahr), rotationYearText(e.pruef.renditeJahr)),
+                            returnColors(e.gesamt.renditeJahr, e.pruef.renditeJahr),
                             balken = kotlin.math.abs(e.gesamt.renditeJahr ?: 0.0) / groesste,
                             balkenFarbe = signal.forChange(e.gesamt.renditeJahr ?: 0.0), balkenAlpha = if (gewaehlt) 1f else 0.5f, fett = gewaehlt,
                         )
                     } + VergleichZeile(
-                        S.slHalten, listOf(jahrText(h.haltenGesamt.renditeJahr), jahrText(h.haltenPruef.renditeJahr)),
-                        renditeFarben(h.haltenGesamt.renditeJahr, h.haltenPruef.renditeJahr),
+                        S.slHalten, listOf(rotationYearText(h.haltenGesamt.renditeJahr), rotationYearText(h.haltenPruef.renditeJahr)),
+                        returnColors(h.haltenGesamt.renditeJahr, h.haltenPruef.renditeJahr),
                         balken = kotlin.math.abs(h.haltenGesamt.renditeJahr ?: 0.0) / groesste, balkenFarbe = Kategorie.farben.last(), balkenAlpha = 0.5f,
                     ),
                 )

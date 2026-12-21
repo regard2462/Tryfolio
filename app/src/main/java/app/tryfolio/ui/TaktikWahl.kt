@@ -41,20 +41,20 @@ import kotlinx.coroutines.delay
 // Choice of a security for signal security, fallback security and the universe of the rotation (0.78): the app's search with
 // suggestions from the catalog.
 
-internal fun taktikText(key: String, vararg w: String): String = TaktikTexte.text(I18n.lang == Lang.DE, key, w.toList())
+internal fun tacticText(key: String, vararg w: String): String = TaktikTexte.text(I18n.lang == Lang.DE, key, w.toList())
 
 // Names of search hits that the catalog does not know, as long as the app is running.
 private val gemerkteNamen = mutableStateMapOf<String, String>()
 
 // Names of the held securities that the catalog does not know (NVD.DE is shown as "NVIDIA Corporation", not as the ticker)
-internal fun merkeNamen(positionen: List<app.tryfolio.data.Position>) {
+internal fun cacheNames(positionen: List<app.tryfolio.data.Position>) {
     positionen.forEach { p -> if (!p.isDerivative && p.name.isNotBlank() && Symbols.find(p.symbol) == null) gemerkteNamen.putIfAbsent(p.symbol, p.name) }
 }
 
-internal fun wertName(symbol: String): String =
+internal fun securityName(symbol: String): String =
     Symbols.find(symbol)?.name ?: gemerkteNamen[symbol]
         ?: Catalog.get().etfs.firstOrNull { it.s == symbol }?.n
-        ?: app.tryfolio.engine.Runde2Logik.bekannterEtf(symbol)?.second ?: symbol
+        ?: app.tryfolio.engine.Runde2Logik.knownEtf(symbol)?.second ?: symbol
 
 // Suggestions for the signal security: the indices of the search and the unleveraged ETFs of the comparison list.
 private val SIGNAL_VORSCHLAEGE: List<String> by lazy { (Symbols.indices.map { it.symbol } + Portfolioverlauf.MASSSTAEBE.take(5).map { it.symbol }).distinct() }
@@ -63,22 +63,22 @@ private val SIGNAL_VORSCHLAEGE: List<String> by lazy { (Symbols.indices.map { it
 // catalog and search. alleArten: also indices, commodities and currencies (for the signal security), otherwise only tradable ones.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun WertWahlBlatt(
+internal fun AssetPickerSheet(
     state: AppState, titel: String, vorschlaege: List<String>, ohne: Set<String>, ohneWahl: String?, alleArten: Boolean,
     onWahl: (String?) -> Unit, onDismiss: () -> Unit,
 ) {
     var suche by remember { mutableStateOf("") }
     var treffer by remember { mutableStateOf<List<MarketApi.SearchHit>>(emptyList()) }
-    fun passt(symbol: String) = symbol !in ohne && (alleArten || Symbols.typeOf(symbol).directlyTradable)
-    val lokal = remember(suche) { Symbols.search(suche).filter { passt(it.symbol) }.take(20) }
+    fun fitsTo(symbol: String) = symbol !in ohne && (alleArten || Symbols.typeOf(symbol).directlyTradable)
+    val lokal = remember(suche) { Symbols.search(suche).filter { fitsTo(it.symbol) }.take(20) }
     LaunchedEffect(suche) {
         treffer = emptyList()
         if (suche.trim().length < 2) return@LaunchedEffect
         delay(350)
         val bekannt = lokal.map { it.symbol }.toSet()
         treffer = runCatching { state.market.search(suche.trim()) }.getOrDefault(emptyList()).distinctBy { it.symbol }
-            .onEach { Symbols.merkeArt(it.symbol, Symbols.artAusYahoo(it.type)) }
-            .filter { it.symbol !in bekannt && passt(it.symbol) }.take(12)
+            .onEach { Symbols.rememberAssetType(it.symbol, Symbols.assetTypeFromYahoo(it.type)) }
+            .filter { it.symbol !in bekannt && fitsTo(it.symbol) }.take(12)
     }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -89,17 +89,17 @@ internal fun WertWahlBlatt(
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 28.dp)) {
             Text(titel, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(horizontal = 20.dp).padding(top = 4.dp))
             OutlinedTextField(
-                value = suche, onValueChange = { suche = it.take(40) }, singleLine = true, label = { Text(taktikText("wahl.suche")) },
+                value = suche, onValueChange = { suche = it.take(40) }, singleLine = true, label = { Text(tacticText("wahl.suche")) },
                 shape = RoundedCornerShape(Radius.field), modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
             )
             if (suche.isBlank()) {
                 if (ohneWahl != null) ActionLineWide(ohneWahl) { onWahl(null) }
-                val liste = vorschlaege.filter { passt(it) }
+                val liste = vorschlaege.filter { fitsTo(it) }
                 if (liste.isNotEmpty()) Text(
-                    taktikText("wahl.vorschlaege"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tacticText("wahl.vorschlaege"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 20.dp).padding(top = 12.dp, bottom = 2.dp),
                 )
-                liste.forEachIndexed { zi, s -> AssetRow(symbol = s, name = wertName(s), subtitle = s, trenner = zi > 0) { onWahl(s) } }
+                liste.forEachIndexed { zi, s -> AssetRow(symbol = s, name = securityName(s), subtitle = s, trenner = zi > 0) { onWahl(s) } }
             } else {
                 lokal.forEachIndexed { zi, i -> AssetRow(symbol = i.symbol, name = i.name, subtitle = i.symbol, trenner = zi > 0) { onWahl(i.symbol) } }
                 treffer.forEachIndexed { zi, h ->
@@ -108,7 +108,7 @@ internal fun WertWahlBlatt(
                         onWahl(h.symbol)
                     }
                 }
-                if (app.tryfolio.market.SecRueckfall.ausCoinGecko(treffer)) CoinGeckoNennung()
+                if (app.tryfolio.market.SecRueckfall.isFromCoinGecko(treffer)) CoinGeckoAttribution()
             }
         }
     }
@@ -116,28 +116,28 @@ internal fun WertWahlBlatt(
 
 // Setting in the strategy test, collapsed: signal security and fallback security. Without a choice the test computes as before.
 @Composable
-internal fun TaktikEinstellung(
+internal fun TacticSettings(
     state: AppState, symbol: String, signal: String?, ausweich: String?, offen: SnapshotStateMap<String, Boolean>,
     onSignal: (String?) -> Unit, onAusweich: (String?) -> Unit,
 ) {
     val auf = offen["taktik"] == true
     // 1 = signal security, 2 = fallback security
     var wahl by remember { mutableStateOf(0) }
-    val signalName = signal?.let { wertName(it) } ?: taktikText("tk.gleich")
-    val ausweichName = ausweich?.let { wertName(it) } ?: taktikText("tk.bargeld")
-    EinklappKopf(taktikText("tk.titel"), taktikText("tk.kurz", signalName, ausweichName), auf) { offen["taktik"] = !auf }
+    val signalName = signal?.let { securityName(it) } ?: tacticText("tk.gleich")
+    val ausweichName = ausweich?.let { securityName(it) } ?: tacticText("tk.bargeld")
+    CollapsibleHeader(tacticText("tk.titel"), tacticText("tk.kurz", signalName, ausweichName), auf) { offen["taktik"] = !auf }
     if (auf) {
-        NavRow(taktikText("tk.signal"), signalName) { wahl = 1 }
-        NavRow(taktikText("tk.ausweich"), ausweichName) { wahl = 2 }
-        HinweisInfo(taktikText("tk.info"))
+        NavRow(tacticText("tk.signal"), signalName) { wahl = 1 }
+        NavRow(tacticText("tk.ausweich"), ausweichName) { wahl = 2 }
+        NoteInfo(tacticText("tk.info"))
     }
     when (wahl) {
-        1 -> WertWahlBlatt(
-            state, taktikText("tk.signal"), SIGNAL_VORSCHLAEGE, setOf(symbol), taktikText("tk.gleich"), alleArten = true,
+        1 -> AssetPickerSheet(
+            state, tacticText("tk.signal"), SIGNAL_VORSCHLAEGE, setOf(symbol), tacticText("tk.gleich"), alleArten = true,
             onWahl = { onSignal(it); wahl = 0 }, onDismiss = { wahl = 0 },
         )
-        2 -> WertWahlBlatt(
-            state, taktikText("tk.ausweich"), remember { Taktik.ausweichVorschlaege(Catalog.get().etfs) }, setOf(symbol), taktikText("tk.bargeld"), alleArten = false,
+        2 -> AssetPickerSheet(
+            state, tacticText("tk.ausweich"), remember { Taktik.fallbackSuggestions(Catalog.get().etfs) }, setOf(symbol), tacticText("tk.bargeld"), alleArten = false,
             onWahl = { onAusweich(it); wahl = 0 }, onDismiss = { wahl = 0 },
         )
     }
@@ -145,7 +145,7 @@ internal fun TaktikEinstellung(
 
 // Header of a collapsed setting: label, below it the summary, the arrow on the right.
 @Composable
-internal fun EinklappKopf(titel: String, kurz: String, auf: Boolean, onClick: () -> Unit) {
+internal fun CollapsibleHeader(titel: String, kurz: String, auf: Boolean, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = if (auf) S.less else S.more, onClick = onClick)
             .padding(horizontal = 20.dp).heightIn(min = 48.dp),
@@ -156,6 +156,6 @@ internal fun EinklappKopf(titel: String, kurz: String, auf: Boolean, onClick: ()
             if (kurz.isNotBlank()) Text(kurz, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.width(8.dp))
-        AufklappPfeil(auf)
+        ExpandArrow(auf)
     }
 }

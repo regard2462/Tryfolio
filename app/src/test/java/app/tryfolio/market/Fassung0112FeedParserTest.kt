@@ -69,15 +69,15 @@ Abstract: Noch ein erfundener Abstract.</description>
         Rss.Quelle(schluessel, schluessel, "https://beispiel-feed.test/$schluessel", Rss.Kategorie.UNTERNEHMEN, anbieter)
 
     @Test
-    fun arxivLiestNurTitelUndLinkZurAbstractSeite() {
+    fun arxivReadsOnlyTitleAndAbstractLink() {
         val q = quelle("arxiv-optics")
-        assertTrue(FeedAnzeige.nurTitel(q))
-        assertEquals(FeedAnzeige.ARXIV_ABSTAND_MS, FeedAnzeige.pauseMs(q))
-        val roh = Rss.lesen(arxiv, q.name, q.kategorie, schluessel = q.schluessel, basis = q.adresse)
+        assertTrue(FeedAnzeige.isTitleOnly(q))
+        assertEquals(FeedAnzeige.ARXIV_ABSTAND_MS, FeedAnzeige.pauseMillisFor(q))
+        val roh = Rss.readFrom(arxiv, q.name, q.kategorie, schluessel = q.schluessel, basis = q.adresse)
         assertEquals(2, roh.size)
         // Before trimming, the abstract is in the teaser
         assertTrue(roh[0].zusammenfassung.contains("Abstract"))
-        val liste = FeedAnzeige.bearbeitet(q, roh)
+        val liste = FeedAnzeige.processedFeed(q, roh)
         assertEquals(listOf("Erfundene Messung der Phasenlage in Glasfasern", "Zweiter erfundener Beitrag zu Wellenleitern"), liste.map { it.titel })
         assertEquals(listOf("https://arxiv.org/abs/2699.00001", "https://arxiv.org/abs/2699.00002"), liste.map { it.link })
         assertTrue(liste.all { it.zusammenfassung.isEmpty() && !it.zusammenfassungGekuerzt && it.absaetze.isEmpty() })
@@ -85,16 +85,16 @@ Abstract: Noch ein erfundener Abstract.</description>
     }
 
     @Test
-    fun arxivPausiertDreiSekundenJeHost() {
+    fun arxivPausesThreeSecondsPerHost() {
         assertEquals(3_000L, FeedAnzeige.ARXIV_ABSTAND_MS)
         assertEquals("rss.arxiv.org", HostPause.host("https://rss.arxiv.org/rss/eess.SP"))
-        assertFalse(FeedAnzeige.nurTitel(quelle("wsj-maerkte")))
-        assertEquals(0L, FeedAnzeige.pauseMs(quelle("wsj-maerkte", Rss.Anbieter.WELTPRESSE)))
+        assertFalse(FeedAnzeige.isTitleOnly(quelle("wsj-maerkte")))
+        assertEquals(0L, FeedAnzeige.pauseMillisFor(quelle("wsj-maerkte", Rss.Anbieter.WELTPRESSE)))
     }
 
     @Test
-    fun wsjLiestTitelAnrissLinkUndZeit() {
-        val liste = Rss.lesen(wsj, "Beispiel Journal", Rss.Kategorie.MAERKTE, schluessel = "wsj-maerkte", basis = "https://feeds.beispiel-journal.test/rss")
+    fun wsjReadsTitleTeaserLinkAndTime() {
+        val liste = Rss.readFrom(wsj, "Beispiel Journal", Rss.Kategorie.MAERKTE, schluessel = "wsj-maerkte", basis = "https://feeds.beispiel-journal.test/rss")
         assertEquals(2, liste.size)
         val e = liste[0]
         assertEquals("Aktien starten ruhig in den Dezember", e.titel)
@@ -107,8 +107,8 @@ Abstract: Noch ein erfundener Abstract.</description>
     }
 
     @Test
-    fun cnbcLiestDieKurzeZeitangabeOhneSekunden() {
-        val liste = Rss.lesen(cnbc, "CNBC", Rss.Kategorie.UNTERNEHMEN, schluessel = "cnbc-top", basis = "https://beispiel-sender.test/rss")
+    fun cnbcReadsShortTimeWithoutSeconds() {
+        val liste = Rss.readFrom(cnbc, "CNBC", Rss.Kategorie.UNTERNEHMEN, schluessel = "cnbc-top", basis = "https://beispiel-sender.test/rss")
         assertEquals(1, liste.size)
         val e = liste.single()
         assertEquals("Erfundene Zahlen uebertreffen die Erwartung", e.titel)

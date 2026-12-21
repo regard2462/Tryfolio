@@ -17,9 +17,9 @@ class Fassung081Runde8cTest {
 
     // ------------------------------------------------------------ Texts
 
-    @Test fun texteHabenBeideSprachenUndKeineGedankenstriche() {
-        assertEquals(Runde8cTexte.schluessel(true), Runde8cTexte.schluessel(false))
-        for (k in Runde8cTexte.schluessel(true)) for (de in listOf(true, false)) {
+    @Test fun textsHaveBothLanguagesAndNoDashes() {
+        assertEquals(Runde8cTexte.keyOf(true), Runde8cTexte.keyOf(false))
+        for (k in Runde8cTexte.keyOf(true)) for (de in listOf(true, false)) {
             val t = Runde8cTexte.text(de, k)
             assertTrue("$k $de", t.isNotBlank())
             assertFalse("$k: Gedankenstrich", t.contains("–") || t.contains("—"))
@@ -31,54 +31,54 @@ class Fassung081Runde8cTest {
 
     // ------------------------------------------------------------ stock finder: dividend (1103)
 
-    @Test fun dividendeNimmtFertigeRenditeUndVerwirftUnmoeglicheWerte() {
+    @Test fun dividendTakesGivenYieldAndDiscardsImpossibleValues() {
         // SK hynix: Yahoo share 194.39 gave 19,439 %, the ready-made yield of the source is 0.09 %
-        assertEquals(0.09, Runde8cLogik.dividendeProzent(194.39, 0.09)!!, 1e-9)
-        assertNull(Runde8cLogik.dividendeProzent(194.39, null))
+        assertEquals(0.09, Runde8cLogik.dividendPercent(194.39, 0.09)!!, 1e-9)
+        assertNull(Runde8cLogik.dividendPercent(194.39, null))
         // Vale 0.5366 as share would be 53.66 %: implausible, unknown without ready-made yield, with it 8.09 %
-        assertNull(Runde8cLogik.dividendeProzent(0.5366, null))
-        assertEquals(8.09, Runde8cLogik.dividendeProzent(0.5366, 8.09)!!, 1e-9)
+        assertNull(Runde8cLogik.dividendPercent(0.5366, null))
+        assertEquals(8.09, Runde8cLogik.dividendPercent(0.5366, 8.09)!!, 1e-9)
         // ordinary value stays
-        assertEquals(3.2, Runde8cLogik.dividendeProzent(0.032, null)!!, 1e-9)
-        assertEquals(0.0, Runde8cLogik.dividendeProzent(null, 0.0)!!, 1e-9)
-        assertNull(Runde8cLogik.dividendeProzent(null, null))
-        assertNull(Runde8cLogik.dividendeProzent(Double.NaN, Double.NaN))
+        assertEquals(3.2, Runde8cLogik.dividendPercent(0.032, null)!!, 1e-9)
+        assertEquals(0.0, Runde8cLogik.dividendPercent(null, 0.0)!!, 1e-9)
+        assertNull(Runde8cLogik.dividendPercent(null, null))
+        assertNull(Runde8cLogik.dividendPercent(Double.NaN, Double.NaN))
     }
 
     // ------------------------------------------------------------ stock finder: return on equity (1211)
 
-    @Test fun ekRenditeAusKennzahlenBeiAuslaendernBegrenzt() {
+    @Test fun roeFromMetricsCappedForForeigners() {
         // HDFC Bank: earnings and book value in a different currency than the price gave 61.7 %
-        assertNull(Runde8cLogik.ekRenditeAusKennzahlen(61.7, 100.0, "IN"))
-        assertEquals(11.0, Runde8cLogik.ekRenditeAusKennzahlen(11.0, 100.0, "IN")!!, 1e-9)
+        assertNull(Runde8cLogik.roeFromMetrics(61.7, 100.0, "IN"))
+        assertEquals(11.0, Runde8cLogik.roeFromMetrics(11.0, 100.0, "IN")!!, 1e-9)
         // US stocks with high return (buybacks) stay
-        assertEquals(150.0, Runde8cLogik.ekRenditeAusKennzahlen(15.0, 10.0, "US")!!, 1e-9)
-        assertNull(Runde8cLogik.ekRenditeAusKennzahlen(5.0, 0.0, "DE"))
-        assertNull(Runde8cLogik.ekRenditeAusKennzahlen(null, 10.0, "DE"))
+        assertEquals(150.0, Runde8cLogik.roeFromMetrics(15.0, 10.0, "US")!!, 1e-9)
+        assertNull(Runde8cLogik.roeFromMetrics(5.0, 0.0, "DE"))
+        assertNull(Runde8cLogik.roeFromMetrics(null, 10.0, "DE"))
     }
 
     // ------------------------------------------------------------ stock finder: one company (1110)
 
-    @Test fun einFirmaMitHeimatUndUsKuerzelStehtEinmalDa() {
+    @Test fun companyWithHomeAndUsTickerListedOnce() {
         val liste = listOf(
             Catalog.Stock(s = "AAPL", n = "Apple", c = "US"),
             Catalog.Stock(s = "000660.KS", n = "SK Hynix", c = "KR"),
             Catalog.Stock(s = "SKHY", n = "SK hynix", c = "KR"),
         )
         // both have data: the home listing stays
-        assertEquals(listOf("AAPL", "000660.KS"), Runde8cLogik.einzelneFirmen(liste) { true }.map { it.s })
+        assertEquals(listOf("AAPL", "000660.KS"), Runde8cLogik.distinctCompanies(liste) { true }.map { it.s })
         // only the US listing has data: it stays
-        assertEquals(listOf("AAPL", "SKHY"), Runde8cLogik.einzelneFirmen(liste) { it != "000660.KS" }.map { it.s })
+        assertEquals(listOf("AAPL", "SKHY"), Runde8cLogik.distinctCompanies(liste) { it != "000660.KS" }.map { it.s })
         // two US stocks with the same name and without home ticker both stay
         val zwei = listOf(Catalog.Stock(s = "GOOGL", n = "Alphabet Class A", c = "US"), Catalog.Stock(s = "GOOG", n = "Alphabet Class C", c = "US"))
-        assertEquals(2, Runde8cLogik.einzelneFirmen(zwei) { true }.size)
+        assertEquals(2, Runde8cLogik.distinctCompanies(zwei) { true }.size)
     }
 
     // ------------------------------------------------------------ grid (1307)
 
-    @Test fun rasterMinBehaeltDenTiefstenWert() {
+    @Test fun gridMinKeepsTheLowestValue() {
         val reihe = listOf(0L to 0.0, 10L to -0.1, 11L to -0.336, 12L to -0.2, 40L to -0.05, 100L to 0.0)
-        val min = Runde8cLogik.rasterMin(reihe, 0L, 100L, 5)
+        val min = Runde8cLogik.gridValues(reihe, 0L, 100L, 5)
         assertEquals(5, min.size)
         assertEquals(-0.336, min.min(), 1e-9)
         // simple gridding loses the lowest level between two grid points
@@ -88,47 +88,47 @@ class Fassung081Runde8cTest {
 
     // ------------------------------------------------------------ display: places, dots, euro text
 
-    @Test fun betraegeUndPunkteWerdenAngezeigtWieSieZaehlen() {
-        assertEquals(2, Runde8cLogik.stellenFuerBetrag(3.29))
-        assertEquals(0, Runde8cLogik.stellenFuerBetrag(3.0))
-        assertEquals(0, Runde8cLogik.stellenFuerBetrag(16.0004))
+    @Test fun amountsAndPointsShownAsTheyCount() {
+        assertEquals(2, Runde8cLogik.amountDecimals(3.29))
+        assertEquals(0, Runde8cLogik.amountDecimals(3.0))
+        assertEquals(0, Runde8cLogik.amountDecimals(16.0004))
         // minimum score 70 lets the displayed 70 (69.6) through
-        assertTrue(Runde8cLogik.punkteAngezeigt(69.6) >= 70.0)
-        assertTrue(Runde8cLogik.punkteAngezeigt(69.4) < 70.0)
+        assertTrue(Runde8cLogik.displayedPoints(69.6) >= 70.0)
+        assertTrue(Runde8cLogik.displayedPoints(69.4) < 70.0)
         val t = "Start mit 10.000 €, 0,10 % Spread, 1 € je Order. Tageskurse in Euro, Ausschüttungen"
-        val dollar = Runde8cLogik.euroBetraege(t, "10.965 $", "1,10 $")
+        val dollar = Runde8cLogik.fillEuroAmounts(t, "10.965 $", "1,10 $")
         assertTrue(dollar.contains("Start mit 10.965 $"))
         assertTrue(dollar.contains("1,10 $ je Order"))
         assertFalse(dollar.contains("10.000 €"))
-        assertTrue(Runde8cLogik.euroBetraege("Start with €10,000, €1 per order", "$10,965", "$1.10").contains("$1.10 per order"))
+        assertTrue(Runde8cLogik.fillEuroAmounts("Start with €10,000, €1 per order", "$10,965", "$1.10").contains("$1.10 per order"))
     }
 
     // ------------------------------------------------------------ options calculator: cents and writers
 
-    @Test fun centRundetPositivUndNegativGleich() {
-        assertEquals(1277.5, Optionsrechner.cent(1277.495), 1e-9)
-        assertEquals(-1277.5, Optionsrechner.cent(-1277.495), 1e-9)
-        assertEquals(0.0, Optionsrechner.cent(0.0), 0.0)
+    @Test fun centRoundsPositiveAndNegativeAlike() {
+        assertEquals(1277.5, Optionsrechner.roundCents(1277.495), 1e-9)
+        assertEquals(-1277.5, Optionsrechner.roundCents(-1277.495), 1e-9)
+        assertEquals(0.0, Optionsrechner.roundCents(0.0), 0.0)
     }
 
-    @Test fun ivUnterMinimumWirdVerworfen() {
+    @Test fun ivBelowMinimumIsDiscarded() {
         val v = 1_700_000_000L + 200 * 86_400L
         val tief = listOf(
             Optionsanalyse.Kontrakt(call = true, strike = 100.0, verfall = v, letzter = 1.0, geld = 0.9, brief = 1.1, umsatz = 5L, offen = 5L, iv = 0.02),
             Optionsanalyse.Kontrakt(call = false, strike = 100.0, verfall = v, letzter = 1.0, geld = 0.9, brief = 1.1, umsatz = 5L, offen = 5L, iv = 0.02),
         )
-        assertNull(Optionsrechner.ivAmGeld(100.0, tief, v))
-        assertEquals(0.25, Optionsrechner.ivAmGeld(100.0, tief.map { it.copy(iv = 0.25) }, v)!!, 1e-9)
+        assertNull(Optionsrechner.atmImpliedVolatility(100.0, tief, v))
+        assertEquals(0.25, Optionsrechner.atmImpliedVolatility(100.0, tief.map { it.copy(iv = 0.25) }, v)!!, 1e-9)
     }
 
-    @Test fun stillhalterNimmtLetztenPreisOhneGeldkurs() {
+    @Test fun optionWriterTakesLastPriceWithoutBid() {
         val jetzt = 1_700_000_000L
         val verfall = jetzt + 30 * 86_400L
         val kontrakte = listOf(
             Optionsanalyse.Kontrakt(call = true, strike = 105.0, verfall = verfall, letzter = 1.5, geld = 0.0, brief = 0.0, umsatz = 10L, offen = 10L, iv = 0.3),
             Optionsanalyse.Kontrakt(call = false, strike = 95.0, verfall = verfall, letzter = 1.4, geld = 0.0, brief = 0.0, umsatz = 10L, offen = 10L, iv = 0.3),
         )
-        val e = StillhalterListe.waehlen(100.0, kontrakte, 5, 30, jetzt, null)
+        val e = StillhalterListe.pickFrom(100.0, kontrakte, 5, 30, jetzt, null)
         assertNotNull(e.call)
         assertNotNull(e.put)
         assertEquals(1.5, e.call!!.praemie, 1e-9)
@@ -137,13 +137,13 @@ class Fassung081Runde8cTest {
 
     // ------------------------------------------------------------ names and colors
 
-    @Test fun vorlageHeisstNichtMehrWelt7030() {
-        val s = Strategien.finde("siebzigdreissig")!!
+    @Test fun templateNoLongerCalledWorld7030() {
+        val s = Strategien.findMatch("siebzigdreissig")!!
         assertTrue(s.nameDe.contains("Schwellenländer"))
         assertTrue(s.nameEn.contains("emerging"))
     }
 
-    @Test fun paletteHatFuerJedeMischungEineEigeneFarbe() {
+    @Test fun paletteHasOwnColorForEveryMix() {
         assertTrue(Kategorie.froh.size >= LangeReihen.VORGABEN.size)
         assertEquals(Kategorie.froh.size, Kategorie.froh.distinct().size)
     }

@@ -22,7 +22,7 @@ object SecIpo {
 
     // Entries of a daily index: only the five form types, duplicate files only once,
     // newest day first, same days alphabetically by company.
-    fun lesen(idx: String): List<Eintrag> = idx.lineSequence().map { it.trim() }.mapNotNull { z ->
+    fun readFrom(idx: String): List<Eintrag> = idx.lineSequence().map { it.trim() }.mapNotNull { z ->
         val m = zeile.matchEntire(z) ?: return@mapNotNull null
         val formular = m.groupValues[1]
         val art = when (formular) {

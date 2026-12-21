@@ -34,22 +34,22 @@ object UmsatzAnteil {
         val zeilen: List<Zeile>, val uebrige: Int, val uebrigeAnteil: Double, val firmen: Int, val waehrung: String, val von: String, val bis: String,
     )
 
-    private fun JsonElement?.zahl(): Double? = when (this) {
-        is JsonObject -> this["raw"].zahl()
+    private fun JsonElement?.numberFrom(): Double? = when (this) {
+        is JsonObject -> this["raw"].numberFrom()
         is JsonPrimitive -> doubleOrNull
         else -> null
     }
 
     // Last annual revenue from the response of ws/fundamentals-timeseries (type=annualTotalRevenue); null without value or currency
-    fun umsatz(body: String, symbol: String, name: String, json: Json = Json { ignoreUnknownKeys = true }): Firma? = runCatching {
+    fun revenueOf(body: String, symbol: String, name: String, json: Json = Json { ignoreUnknownKeys = true }): Firma? = runCatching {
         val result = json.parseToJsonElement(body).jsonObject["timeseries"]?.jsonObject?.get("result") as? JsonArray ?: return null
         // Total revenue takes precedence; if it is missing (Yahoo leaves it empty for some securities, e.g. Apple), operating revenue applies
-        fun reiheVon(typ: String) = result.firstNotNullOfOrNull { (it as? JsonObject)?.get(typ) as? JsonArray }?.takeIf { it.isNotEmpty() }
-        val reihe = reiheVon("annualTotalRevenue") ?: reiheVon("annualOperatingRevenue") ?: return null
+        fun revenueSeriesOf(typ: String) = result.firstNotNullOfOrNull { (it as? JsonObject)?.get(typ) as? JsonArray }?.takeIf { it.isNotEmpty() }
+        val reihe = revenueSeriesOf("annualTotalRevenue") ?: revenueSeriesOf("annualOperatingRevenue") ?: return null
         var best: Firma? = null
         for (e in reihe) {
             val o = e as? JsonObject ?: continue
-            val v = o["reportedValue"].zahl()?.takeIf { it > 0.0 } ?: continue
+            val v = o["reportedValue"].numberFrom()?.takeIf { it > 0.0 } ?: continue
             val ende = (o["asOfDate"] as? JsonPrimitive)?.content.orEmpty()
             val w = (o["currencyCode"] as? JsonPrimitive)?.content.orEmpty()
             if (ende.length < 7 || w.isBlank()) continue
@@ -59,10 +59,10 @@ object UmsatzAnteil {
     }.getOrNull()
 
     // Companies of the industry page that are to be fetched: by weight, without the company itself
-    fun kandidaten(blatt: YahooBranche.Blatt, symbol: String): List<YahooBranche.Eintrag> =
+    fun candidatesFor(blatt: YahooBranche.Blatt, symbol: String): List<YahooBranche.Eintrag> =
         blatt.firmen.filter { !it.symbol.equals(symbol, true) }.sortedByDescending { it.gewicht ?: -1.0 }.take(MAX_ABRUFE - 1)
 
-    private fun monate(ende: String): Int = (ende.take(4).toIntOrNull() ?: 0) * 12 + (ende.drop(5).take(2).toIntOrNull() ?: 0)
+    private fun monthsOf(ende: String): Int = (ende.take(4).toIntOrNull() ?: 0) * 12 + (ende.drop(5).take(2).toIntOrNull() ?: 0)
 
     // Limits beyond which the block no longer says anything: the company alone has more than 70 %, the others together less than 10 %, or fewer than
     // three companies of the group (the company included) have at least 2 % (Apple with "100 %" next to two small companies)
@@ -72,7 +72,7 @@ object UmsatzAnteil {
     const val MIN_GROSSE_FIRMEN = 3
 
     // selbst: share of the company, alle: shares of all companies in the calculation (the company included), each as a fraction
-    fun aussagekraeftig(selbst: Double, alle: List<Double>): Boolean {
+    fun isMeaningfulRatio(selbst: Double, alle: List<Double>): Boolean {
         if (selbst > MAX_ANTEIL_SELBST) return false
         if (1.0 - selbst < MIN_ANTEIL_REST) return false
         return alle.count { it >= MIN_ANTEIL_FIRMA } >= MIN_GROSSE_FIRMEN
@@ -81,22 +81,22 @@ object UmsatzAnteil {
     // Calculation: selbst and the other companies with the same reporting currency. null with fewer than three companies
     // or if the block says nothing (aussagekraeftig).
     // Two share classes of the same company (same revenue in the same year) count once.
-    fun berechnen(selbst: Firma, andere: List<Firma>): Ergebnis? {
+    fun calculate(selbst: Firma, andere: List<Firma>): Ergebnis? {
         val gleich = andere.filter { it.waehrung == selbst.waehrung && it.symbol != selbst.symbol }
-        val juengst = (gleich.map { monate(it.ende) } + monate(selbst.ende)).max()
+        val juengst = (gleich.map { monthsOf(it.ende) } + monthsOf(selbst.ende)).max()
         val alle = ArrayList<Firma>()
         alle += selbst
         for (f in gleich) {
-            if (juengst - monate(f.ende) > MAX_ABSTAND_MONATE) continue
+            if (juengst - monthsOf(f.ende) > MAX_ABSTAND_MONATE) continue
             if (alle.any { it.umsatz == f.umsatz && it.ende == f.ende }) continue
             if (alle.size > MAX_ANDERE) break
             alle += f
         }
-        if (monate(selbst.ende) < juengst - MAX_ABSTAND_MONATE) return null
+        if (monthsOf(selbst.ende) < juengst - MAX_ABSTAND_MONATE) return null
         if (alle.size < MIN_FIRMEN) return null
         val summe = alle.sumOf { it.umsatz }
         if (summe <= 0.0) return null
-        if (!aussagekraeftig(selbst.umsatz / summe, alle.map { it.umsatz / summe })) return null
+        if (!isMeaningfulRatio(selbst.umsatz / summe, alle.map { it.umsatz / summe })) return null
         val sortiert = alle.sortedByDescending { it.umsatz }
         val gezeigt = (listOf(selbst) + sortiert.filter { it !== selbst }.take(MAX_ZEILEN - 1)).sortedByDescending { it.umsatz }
         val rest = alle.filter { f -> gezeigt.none { it === f } }

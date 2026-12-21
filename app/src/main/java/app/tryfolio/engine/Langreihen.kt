@@ -15,7 +15,7 @@ import kotlin.math.pow
 // (tools/daten/langreihen.py) carries the values of the sources; all statements of the display are computed here.
 //
 // Interface for other evaluations: lesen(text).laender[ISO3].reihen[Art] delivers the series with first year and
-// one value per year (null for a gap); punkte(reihe) the pairs of year and value.
+// one value per year (null for a gap); pointsOf(reihe) the pairs of year and value.
 object Langreihen {
 
     const val DATEI = "globus/langreihen.json"
@@ -25,16 +25,16 @@ object Langreihen {
 
     class Reihe(val von: Int, val werte: List<Double?>) {
         val bis: Int get() = von + werte.size - 1
-        fun wert(jahr: Int): Double? = werte.getOrNull(jahr - von)
+        fun valueFor(jahr: Int): Double? = werte.getOrNull(jahr - von)
     }
 
     class Land(val a3: String, val quelle: String, val adresse: String, val zitat: List<String>, val reihen: Map<Art, Reihe>)
 
     class Datei(val stand: String, val laender: Map<String, Land>)
 
-    fun lesen(text: String): Datei? = runCatching {
+    fun readFrom(text: String): Datei? = runCatching {
         val w = Json.parseToJsonElement(text).jsonObject
-        val stand = (w["stand"] as? JsonPrimitive)?.content?.takeIf { Alter.tag(it) != null } ?: return null
+        val stand = (w["stand"] as? JsonPrimitive)?.content?.takeIf { Alter.dayOf(it) != null } ?: return null
         val l = w["l"] as? JsonObject ?: return null
         val aus = LinkedHashMap<String, Land>()
         for ((k, v) in l) {
@@ -58,14 +58,14 @@ object Langreihen {
     }.getOrNull()
 
     // Year and value of all years with a value
-    fun punkte(r: Reihe): List<Pair<Int, Double>> = r.werte.mapIndexedNotNull { i, v -> v?.let { (r.von + i) to it } }
+    fun pointsOf(r: Reihe): List<Pair<Int, Double>> = r.werte.mapIndexedNotNull { i, v -> v?.let { (r.von + i) to it } }
 
     // Price increase between the first and last year with a value in [ab, bis]: proJahr as geometric mean in percent,
     // faktor = price at the end divided by price at the start.
     class Teuerung(val proJahr: Double, val erstes: Int, val letztes: Int, val faktor: Double)
 
-    fun teuerung(r: Reihe, ab: Int = Int.MIN_VALUE, bis: Int = Int.MAX_VALUE): Teuerung? {
-        val p = punkte(r).filter { it.first in ab..bis }
+    fun inflationStats(r: Reihe, ab: Int = Int.MIN_VALUE, bis: Int = Int.MAX_VALUE): Teuerung? {
+        val p = pointsOf(r).filter { it.first in ab..bis }
         if (p.size < 2) return null
         val (j0, v0) = p.first()
         val (j1, v1) = p.last()
@@ -76,11 +76,11 @@ object Langreihen {
 
     // Price increase per century: from the last year of the previous century (or the first year of the series) to the last
     // year of the century (or the series). Sections with fewer than mindestJahre years are dropped.
-    fun jahrhunderte(r: Reihe, mindestJahre: Int = 10): List<Teuerung> {
+    fun centuryInflation(r: Reihe, mindestJahre: Int = 10): List<Teuerung> {
         val aus = ArrayList<Teuerung>()
         var anfang = Math.floorDiv(r.von, 100) * 100
         while (anfang <= r.bis) {
-            val t = teuerung(r, maxOf(anfang - 1, r.von), minOf(anfang + 99, r.bis))
+            val t = inflationStats(r, maxOf(anfang - 1, r.von), minOf(anfang + 99, r.bis))
             if (t != null && t.letztes - t.erstes >= mindestJahre) aus += t
             anfang += 100
         }
@@ -88,7 +88,7 @@ object Langreihen {
     }
 
     // Year with the strongest price rise against the previous year, percent
-    fun staerkstesJahr(r: Reihe): Pair<Int, Double>? {
+    fun strongestYear(r: Reihe): Pair<Int, Double>? {
         var best: Pair<Int, Double>? = null
         for (i in 1 until r.werte.size) {
             val a = r.werte[i - 1] ?: continue
@@ -103,15 +103,15 @@ object Langreihen {
     // Mean of an interest rate series over all years with a value, plus the highest and lowest annual value
     class Mittel(val wert: Double, val erstes: Int, val letztes: Int, val jahre: Int, val hoch: Pair<Int, Double>, val tief: Pair<Int, Double>)
 
-    fun mittel(r: Reihe): Mittel? {
-        val p = punkte(r)
+    fun meanOf(r: Reihe): Mittel? {
+        val p = pointsOf(r)
         if (p.isEmpty()) return null
         return Mittel(p.sumOf { it.second } / p.size, p.first().first, p.last().first, p.size, p.maxByOrNull { it.second }!!, p.minByOrNull { it.second }!!)
     }
 
     // Price history indexed to 1 in the first year, for the logarithmic axis
-    fun preisVerlauf(r: Reihe): List<Pair<Int, Double>> {
-        val p = punkte(r)
+    fun priceLevelSeries(r: Reihe): List<Pair<Int, Double>> {
+        val p = pointsOf(r)
         val basis = p.firstOrNull()?.second?.takeIf { it > 0.0 } ?: return emptyList()
         return p.map { it.first to it.second / basis }
     }

@@ -22,27 +22,27 @@ class TagesrueckblickTest {
         LocalDateTime.of(LocalDate.ofEpochDay(tag), java.time.LocalTime.of(stunde, minute)).toInstant(zone).toEpochMilli()
 
     @Test
-    fun faelligAbendsUndMorgensNachgeholtNichtAmWochenende() {
+    fun dueEveningsCaughtUpMorningsNotOnWeekends() {
         val leer = Archiv()
-        assertEquals(montag, Tagesrueckblick.faellig(um(montag, 22, 15), leer, zone))
-        assertNull(Tagesrueckblick.faellig(um(montag, 21, 0), leer, zone))
-        assertEquals(montag, Tagesrueckblick.faellig(um(montag + 1, 7, 0), leer, zone))
-        assertNull(Tagesrueckblick.faellig(um(montag + 1, 9, 0), leer, zone))
+        assertEquals(montag, Tagesrueckblick.dueOnes(um(montag, 22, 15), leer, zone))
+        assertNull(Tagesrueckblick.dueOnes(um(montag, 21, 0), leer, zone))
+        assertEquals(montag, Tagesrueckblick.dueOnes(um(montag + 1, 7, 0), leer, zone))
+        assertNull(Tagesrueckblick.dueOnes(um(montag + 1, 9, 0), leer, zone))
         // Saturday evening nothing, Saturday morning the Friday
-        assertNull(Tagesrueckblick.faellig(um(montag + 5, 23, 0), leer, zone))
-        assertEquals(montag + 4, Tagesrueckblick.faellig(um(montag + 5, 7, 0), leer, zone))
+        assertNull(Tagesrueckblick.dueOnes(um(montag + 5, 23, 0), leer, zone))
+        assertEquals(montag + 4, Tagesrueckblick.dueOnes(um(montag + 5, 7, 0), leer, zone))
         // Already created: no longer due; created provisionally by hand: in the evening after all
         val fertig = Archiv(listOf(Rueckblick(montag, 0L)))
-        assertNull(Tagesrueckblick.faellig(um(montag, 22, 30), fertig, zone))
+        assertNull(Tagesrueckblick.dueOnes(um(montag, 22, 30), fertig, zone))
         val vorlaeufig = Archiv(listOf(Rueckblick(montag, 0L, vorlaeufig = true)))
-        assertEquals(montag, Tagesrueckblick.faellig(um(montag, 22, 30), vorlaeufig, zone))
+        assertEquals(montag, Tagesrueckblick.dueOnes(um(montag, 22, 30), vorlaeufig, zone))
     }
 
     @Test
-    fun bewegungenMitNachrichtOderMarkt() {
+    fun movesWithNewsOrMarket() {
         val nvidia = Rss.Eintrag("Nvidia shares tumble 5% after new export curbs", "https://example.org/a", um(montag, 15), quelle = "Reuters")
         val alt = Rss.Eintrag("Nvidia jumps 8% on record results", "https://example.org/b", um(montag - 2, 15), quelle = "Reuters")
-        val r = Tagesrueckblick.erstellen(
+        val r = Tagesrueckblick.buildOverview(
             tag = montag, jetzt = um(montag, 22, 15),
             markt = listOf(Markt("DAX", 0.8), Markt("SP500", -1.0)),
             positionen = listOf(
@@ -72,8 +72,8 @@ class TagesrueckblickTest {
     }
 
     @Test
-    fun gegenDenMarktOhneNachrichtBleibtOhneGrund() {
-        val r = Tagesrueckblick.erstellen(
+    fun againstMarketWithoutNewsStaysUnexplained() {
+        val r = Tagesrueckblick.buildOverview(
             montag, um(montag, 22, 15), listOf(Markt("SP500", 1.0)),
             listOf(Position("AAPL", "Apple", 950.0, -50.0, listOf("Apple"))), emptyList(), zone = zone,
         )
@@ -82,24 +82,24 @@ class TagesrueckblickTest {
     }
 
     @Test
-    fun eintragenErsetztDenTagUndHaeltNeuesteZuerst() {
+    fun addingReplacesDayAndKeepsNewestFirst() {
         var a = Archiv()
-        a = Tagesrueckblick.eintragen(a, Rueckblick(montag, 1L, vorlaeufig = true))
-        a = Tagesrueckblick.eintragen(a, Rueckblick(montag + 1, 2L))
-        a = Tagesrueckblick.eintragen(a, Rueckblick(montag, 3L))
+        a = Tagesrueckblick.enterInto(a, Rueckblick(montag, 1L, vorlaeufig = true))
+        a = Tagesrueckblick.enterInto(a, Rueckblick(montag + 1, 2L))
+        a = Tagesrueckblick.enterInto(a, Rueckblick(montag, 3L))
         assertEquals(listOf(montag + 1, montag), a.tage.map { it.tag })
         assertEquals(3L, a.tage.last().erstellt)
-        a = Tagesrueckblick.eintragen(a, Rueckblick(montag + Tagesrueckblick.AUFBEWAHREN_TAGE + 1, 4L))
+        a = Tagesrueckblick.enterInto(a, Rueckblick(montag + Tagesrueckblick.AUFBEWAHREN_TAGE + 1, 4L))
         assertTrue(a.tage.none { it.tag == montag })
     }
 
     @Test
-    fun wocheVerkettetTageUndSammeltBewegungen() {
+    fun weekChainsDaysAndCollectsMoves() {
         val b = { p: Double, e: Double -> Tagesrueckblick.Bewegung("NVDA", "Nvidia", p, e) }
         val mo = Rueckblick(montag, 0L, listOf(Markt("DAX", 1.0)), 1000.0, 10.0, 1.0, listOf(b(2.0, 20.0)))
         val di = Rueckblick(montag + 1, 0L, listOf(Markt("DAX", -1.0)), 990.0, -10.0, -1.0, listOf(b(-3.0, -31.0)))
         val naechste = Rueckblick(montag + 7, 0L, depotAenderung = 5.0, depotProzent = 0.5)
-        val wochen = Tagesrueckblick.wochen(Archiv(listOf(naechste, di, mo)))
+        val wochen = Tagesrueckblick.groupByWeek(Archiv(listOf(naechste, di, mo)))
         assertEquals(listOf(montag + 7, montag), wochen.map { it.montag })
         val w = wochen[1]
         assertEquals(listOf(montag + 1, montag), w.tage.map { it.tag })
@@ -110,15 +110,15 @@ class TagesrueckblickTest {
         assertEquals(-11.0, nv.betrag, 1e-9)
         assertEquals((1.02 * 0.97 - 1) * 100, nv.prozent, 1e-9)
         assertEquals(montag + 4, w.freitag)
-        assertTrue(Tagesrueckblick.wochenende(montag + 4))
-        assertFalse(Tagesrueckblick.wochenende(montag + 3))
+        assertTrue(Tagesrueckblick.isFriday(montag + 4))
+        assertFalse(Tagesrueckblick.isFriday(montag + 3))
     }
 
     @Test
-    fun branchenSpitzenUndWatchlist() {
+    fun industryLeadersAndWatchlist() {
         val apple = Rss.Eintrag("Apple soars 6% as iPhone sales beat estimates", "https://example.org/c", um(montag, 16), quelle = "Reuters")
         val sp = { s: String, n: String, p: Double -> Tagesrueckblick.Spitze(s, n, p) }
-        val r = Tagesrueckblick.erstellen(
+        val r = Tagesrueckblick.buildOverview(
             montag, um(montag, 22, 15), listOf(Markt("SP500", 0.4), Markt("WORLD", 0.3)),
             listOf(Position("NVDA", "Nvidia", 1000.0, 20.0, listOf("Nvidia"))), listOf(apple), zone = zone,
             branchen = listOf(Markt("XLU", -1.0), Markt("SMH", 2.0), Markt("KBE", 0.5)),
@@ -136,21 +136,21 @@ class TagesrueckblickTest {
         // Watchlist without securities in the portfolio and without small moves
         assertEquals(listOf("AMD"), r.merkliste.map { it.symbol })
         // The benchmark is the MSCI World
-        assertEquals("WORLD", Tagesrueckblick.leitmarkt(r.markt)?.schluessel)
-        assertEquals("SP500", Tagesrueckblick.leitmarkt(listOf(Markt("DAX", 1.0), Markt("SP500", 0.5)))?.schluessel)
+        assertEquals("WORLD", Tagesrueckblick.leadMarket(r.markt)?.schluessel)
+        assertEquals("SP500", Tagesrueckblick.leadMarket(listOf(Markt("DAX", 1.0), Markt("SP500", 0.5)))?.schluessel)
         // Week: sectors chained over the days
         val di = Rueckblick(montag + 1, 0L, branchen = listOf(Markt("SMH", -1.0), Markt("XLU", 1.0)))
-        val w = Tagesrueckblick.woche(montag, listOf(r, di))
+        val w = Tagesrueckblick.weekOf(montag, listOf(r, di))
         assertEquals((1.02 * 0.99 - 1) * 100, w.branchen.single { it.schluessel == "SMH" }.aenderung, 1e-9)
         assertEquals(listOf("SMH", "KBE", "XLU"), w.branchen.map { it.schluessel })
     }
 
     @Test
-    fun marktJeWert() {
-        assertEquals("SP500", Tagesrueckblick.marktFuer("AAPL"))
-        assertEquals("DAX", Tagesrueckblick.marktFuer("SAP.DE"))
-        assertEquals("ESTX50", Tagesrueckblick.marktFuer("MC.PA"))
-        assertEquals("BTC", Tagesrueckblick.marktFuer("BTC-EUR"))
-        assertEquals("NIKKEI", Tagesrueckblick.marktFuer("7203.T"))
+    fun marketPerStock() {
+        assertEquals("SP500", Tagesrueckblick.marketFor("AAPL"))
+        assertEquals("DAX", Tagesrueckblick.marketFor("SAP.DE"))
+        assertEquals("ESTX50", Tagesrueckblick.marketFor("MC.PA"))
+        assertEquals("BTC", Tagesrueckblick.marketFor("BTC-EUR"))
+        assertEquals("NIKKEI", Tagesrueckblick.marketFor("7203.T"))
     }
 }

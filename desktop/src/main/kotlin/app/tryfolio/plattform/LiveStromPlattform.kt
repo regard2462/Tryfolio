@@ -24,19 +24,19 @@ object LiveStromPlattform {
             .build()
     }
 
-    fun anbindung(): StromAnbindung? = Anbindung
+    fun streamConnector(): StromAnbindung? = Anbindung
 
     private object Anbindung : StromAnbindung {
-        override fun oeffnen(adresse: String, hoerer: StromHoerer): StromVerbindung {
+        override fun openResource(adresse: String, hoerer: StromHoerer): StromVerbindung {
             val ws = client.newWebSocket(Request.Builder().url(adresse).build(), object : WebSocketListener() {
-                override fun onOpen(webSocket: WebSocket, response: Response) = hoerer.offen()
+                override fun onOpen(webSocket: WebSocket, response: Response) = hoerer.openOnes()
                 override fun onMessage(webSocket: WebSocket, text: String) = hoerer.text(text)
                 override fun onClosed(webSocket: WebSocket, code: Int, reason: String) = hoerer.zu(null, null)
                 override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) = hoerer.zu(response?.code, t.message)
             })
             return object : StromVerbindung {
-                override fun senden(text: String): Boolean = ws.send(text)
-                override fun schliessen() { ws.close(1000, null) }
+                override fun sendOut(text: String): Boolean = ws.send(text)
+                override fun closeIt() { ws.close(1000, null) }
             }
         }
     }

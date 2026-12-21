@@ -11,17 +11,17 @@ object Symbolabbild {
     class Abbild(val daten: String, val kanonisch: String, val isin: String)
 
     // daten is the listing under which the security is carried canonically; equal symbols delete an earlier mapping
-    fun merken(daten: String, kanonisch: String) {
+    fun rememberIt(daten: String, kanonisch: String) {
         if (daten == kanonisch) kanon.remove(daten) else kanon[daten] = kanonisch
     }
 
-    fun vergessen(daten: String) { kanon.remove(daten) }
+    fun forgetAll(daten: String) { kanon.remove(daten) }
 
-    fun kanonisch(symbol: String): String = kanon[symbol] ?: symbol
+    fun canonicalCycleKey(symbol: String): String = kanon[symbol] ?: symbol
 
-    fun isin(symbol: String): String = Symbols.find(kanonisch(symbol))?.isin.orEmpty()
+    fun isin(symbol: String): String = Symbols.find(canonicalCycleKey(symbol))?.isin.orEmpty()
 
-    fun von(symbol: String): Abbild = Abbild(symbol, kanonisch(symbol), isin(symbol))
+    fun von(symbol: String): Abbild = Abbild(symbol, canonicalCycleKey(symbol), isin(symbol))
 
-    internal fun leeren() = kanon.clear()
+    internal fun clearAll() = kanon.clear()
 }

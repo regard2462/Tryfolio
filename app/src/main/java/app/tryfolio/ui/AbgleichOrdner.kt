@@ -37,8 +37,8 @@ import app.tryfolio.i18n.Abgleich0912Texte
 import app.tryfolio.i18n.S
 import app.tryfolio.plattform.AbgleichPlattform
 import app.tryfolio.plattform.Plattform
-import app.tryfolio.plattform.rememberAbgleichOrdnerWahl
-import app.tryfolio.plattform.rememberSpeichern
+import app.tryfolio.plattform.rememberSyncFolderPicker
+import app.tryfolio.plattform.rememberTextSaver
 import app.tryfolio.ui.umbruch.Text
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -50,7 +50,7 @@ private fun t(key: String, vararg w: String) = Abgleich0912Texte.t(key, *w)
 
 // Password field with show and hide. The caller requires at least 8 characters.
 @Composable
-private fun PasswortFeld(wert: String, label: String, onChange: (String) -> Unit) {
+private fun PasswordField(wert: String, label: String, onChange: (String) -> Unit) {
     var zeigen by remember { mutableStateOf(false) }
     OutlinedTextField(
         value = wert,
@@ -69,15 +69,15 @@ private fun PasswortFeld(wert: String, label: String, onChange: (String) -> Unit
 // encryption (iOS) the export starts right away without a choice. Encryption computes in the background, only then the
 // file dialog opens with the finished text.
 @Composable
-fun rememberExportMitWahl(state: AppState, fertig: (text: String, ok: Boolean) -> Unit): () -> Unit {
+fun rememberExportWithChoice(state: AppState, fertig: (text: String, ok: Boolean) -> Unit): () -> Unit {
     val scope = rememberCoroutineScope()
     var vorbereitet by remember { mutableStateOf<String?>(null) }
     var dialog by remember { mutableStateOf(false) }
     var rechnet by remember { mutableStateOf(false) }
     // The text is always prepared before the file dialog (starten) and written from there into the file. A cancelled
     // dialog never reads it; the next export replaces it before its dialog opens.
-    val speichern = rememberSpeichern(inhalt = { (vorbereitet ?: "").also { vorbereitet = null } }, fertig = fertig)
-    fun starten(dateiname: String, text: String) { vorbereitet = text; speichern(dateiname) }
+    val speichern = rememberTextSaver(inhalt = { (vorbereitet ?: "").also { vorbereitet = null } }, fertig = fertig)
+    fun startUp(dateiname: String, text: String) { vorbereitet = text; speichern(dateiname) }
 
     if (dialog) {
         var pw by remember { mutableStateOf("") }
@@ -92,8 +92,8 @@ fun rememberExportMitWahl(state: AppState, fertig: (text: String, ok: Boolean) -
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     Text(t("exp.text"), style = MaterialTheme.typography.bodyMedium)
                     Spacer(Modifier.height(8.dp))
-                    PasswortFeld(pw, t("exp.passwort")) { pw = it }
-                    PasswortFeld(pw2, t("exp.wiederholen")) { pw2 = it }
+                    PasswordField(pw, t("exp.passwort")) { pw = it }
+                    PasswordField(pw2, t("exp.wiederholen")) { pw2 = it }
                     Text(t("exp.regel"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (pw2.isNotEmpty() && pw != pw2) {
                         Spacer(Modifier.height(4.dp))
@@ -111,10 +111,10 @@ fun rememberExportMitWahl(state: AppState, fertig: (text: String, ok: Boolean) -
                             vorbereitet = null
                             scope.launch {
                                 val klar = runCatching { state.exportJson() }.getOrNull()
-                                val text = klar?.let { k -> withContext(Dispatchers.Default) { BackupHuelle.verschluesseln(k, pw) } }
+                                val text = klar?.let { k -> withContext(Dispatchers.Default) { BackupHuelle.encrypt(k, pw) } }
                                 rechnet = false
                                 dialog = false
-                                if (text == null) fertig("", false) else starten(Backup.fileName().replace(".json", "-verschluesselt.json"), text)
+                                if (text == null) fertig("", false) else startUp(Backup.fileName().replace(".json", "-verschluesselt.json"), text)
                             }
                         }
                         Spacer(Modifier.height(4.dp))
@@ -123,7 +123,7 @@ fun rememberExportMitWahl(state: AppState, fertig: (text: String, ok: Boolean) -
                             vorbereitet = null
                             scope.launch {
                                 val klar = runCatching { state.exportJson() }.getOrNull()
-                                if (klar == null) fertig("", false) else starten(Backup.fileName(), klar)
+                                if (klar == null) fertig("", false) else startUp(Backup.fileName(), klar)
                             }
                         }, modifier = Modifier.fillMaxWidth()) { Text(t("exp.klar")) }
                     }
@@ -137,14 +137,14 @@ fun rememberExportMitWahl(state: AppState, fertig: (text: String, ok: Boolean) -
         vorbereitet = null
         if (BackupHuelle.verfuegbar) dialog = true else scope.launch {
             val klar = runCatching { state.exportJson() }.getOrNull()
-            if (klar == null) fertig("", false) else starten(Backup.fileName(), klar)
+            if (klar == null) fertig("", false) else startUp(Backup.fileName(), klar)
         }
     }
 }
 
 // Password prompt for an encrypted file. onKlar receives the decrypted text.
 @Composable
-fun ImportPasswortDialog(roh: String, onKlar: (String) -> Unit, onZu: () -> Unit) {
+fun ImportPasswordDialog(roh: String, onKlar: (String) -> Unit, onZu: () -> Unit) {
     val scope = rememberCoroutineScope()
     var pw by remember { mutableStateOf("") }
     var meldung by remember { mutableStateOf<String?>(null) }
@@ -153,7 +153,7 @@ fun ImportPasswortDialog(roh: String, onKlar: (String) -> Unit, onZu: () -> Unit
         rechnet = true
         meldung = null
         scope.launch {
-            val e = withContext(Dispatchers.Default) { BackupHuelle.oeffnen(roh, pw) }
+            val e = withContext(Dispatchers.Default) { BackupHuelle.openResource(roh, pw) }
             rechnet = false
             when (e) {
                 is BackupHuelle.Ergebnis.Klartext -> onKlar(e.text)
@@ -173,7 +173,7 @@ fun ImportPasswortDialog(roh: String, onKlar: (String) -> Unit, onZu: () -> Unit
             Column {
                 Text(t("imp.text"), style = MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.height(8.dp))
-                PasswortFeld(pw, t("exp.passwort")) { pw = it; meldung = null }
+                PasswordField(pw, t("exp.passwort")) { pw = it; meldung = null }
                 meldung?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
                 if (rechnet) {
                     Spacer(Modifier.height(8.dp))
@@ -190,14 +190,14 @@ fun ImportPasswortDialog(roh: String, onKlar: (String) -> Unit, onZu: () -> Unit
 }
 
 // Row of the data settings: the second line shows the state
-fun abgleichZeilenText(s: AbgleichStand): String = when {
+fun syncLineText(s: AbgleichStand): String = when {
     !s.eingerichtet -> t("ab.zeile.aus")
     s.fehler != null && s.fehler.art != AbgleichFehler.Art.UNVOLLSTAENDIG -> t("ab.zeile.fehler")
     s.letzter > 0 -> t("ab.zeile.an", Fmt.dateTime(s.letzter))
     else -> t("ab.zeile.nie")
 }
 
-private fun fehlerText(f: AbgleichFehler): String = when (f.art) {
+private fun tradeErrorText(f: AbgleichFehler): String = when (f.art) {
     AbgleichFehler.Art.PASSWORT -> t("ab.f.passwort", f.detail)
     AbgleichFehler.Art.ORDNER -> t("ab.f.ordner")
     AbgleichFehler.Art.KONFLIKT -> t("ab.f.konflikt", f.detail)
@@ -208,7 +208,7 @@ private fun fehlerText(f: AbgleichFehler): String = when (f.art) {
 }
 
 @Composable
-private fun StandZeile(name: String, wert: String) {
+private fun SyncStateRow(name: String, wert: String) {
     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.Top) {
         Text(name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
         Spacer(Modifier.width(12.dp))
@@ -218,7 +218,7 @@ private fun StandZeile(name: String, wert: String) {
 
 // Sheet "Abgleich ueber Ordner": set up, state, sync now, end.
 @Composable
-fun AbgleichDialog(state: AppState, onZu: () -> Unit) {
+fun SyncDialog(state: AppState, onZu: () -> Unit) {
     val lauf = state.abgleich
     val stand by lauf.stand.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
@@ -229,7 +229,7 @@ fun AbgleichDialog(state: AppState, onZu: () -> Unit) {
     var pw2 by remember { mutableStateOf("") }
     var bearbeiten by remember { mutableStateOf(false) }
     var tresorFehler by remember { mutableStateOf(false) }
-    val waehlen = rememberAbgleichOrdnerWahl { v, a -> verweis = v; anzeige = a }
+    val waehlen = rememberSyncFolderPicker { v, a -> verweis = v; anzeige = a }
     val einrichten = !stand.eingerichtet || bearbeiten
     val gueltig = verweis.isNotBlank() && pw.length >= 8 && pw == pw2 && geraet.isNotBlank()
 
@@ -256,28 +256,28 @@ fun AbgleichDialog(state: AppState, onZu: () -> Unit) {
                         value = geraet, onValueChange = { geraet = it.take(40) }, label = { Text(t("ab.geraet")) }, singleLine = true,
                         shape = RoundedCornerShape(Radius.field), modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                     )
-                    PasswortFeld(pw, t("ab.passwort")) { pw = it }
-                    PasswortFeld(pw2, t("exp.wiederholen")) { pw2 = it }
+                    PasswordField(pw, t("ab.passwort")) { pw = it }
+                    PasswordField(pw2, t("exp.wiederholen")) { pw2 = it }
                     Text(t("exp.regel"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (pw2.isNotEmpty() && pw != pw2) Text(t("exp.ungleich"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     if (tresorFehler) Text(t("ab.tresor.fehler"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     Spacer(Modifier.height(12.dp))
                     FloatingPill(t("ab.einrichten"), enabled = gueltig, modifier = Modifier.fillMaxWidth()) {
                         scope.launch {
-                            val ok = withContext(Dispatchers.Default) { lauf.einrichten(verweis, anzeige, pw, geraet) }
+                            val ok = withContext(Dispatchers.Default) { lauf.setUp(verweis, anzeige, pw, geraet) }
                             tresorFehler = !ok
-                            if (ok) { bearbeiten = false; pw = ""; pw2 = ""; verweis = ""; launch { lauf.abgleichen() } }
+                            if (ok) { bearbeiten = false; pw = ""; pw2 = ""; verweis = ""; launch { lauf.reconcile() } }
                         }
                     }
                 } else {
-                    StandZeile(t("ab.z.ordner"), stand.anzeige)
-                    StandZeile(t("ab.z.geraet"), stand.geraetName)
-                    StandZeile(t("ab.z.letzter"), if (stand.letzter > 0) Fmt.dateTime(stand.letzter) else t("ab.nie"))
-                    if (stand.letztesGeraet.isNotBlank()) StandZeile(t("ab.z.von"), stand.letztesGeraet)
-                    StandZeile(t("ab.z.andere"), stand.andere.toString())
+                    SyncStateRow(t("ab.z.ordner"), stand.anzeige)
+                    SyncStateRow(t("ab.z.geraet"), stand.geraetName)
+                    SyncStateRow(t("ab.z.letzter"), if (stand.letzter > 0) Fmt.dateTime(stand.letzter) else t("ab.nie"))
+                    if (stand.letztesGeraet.isNotBlank()) SyncStateRow(t("ab.z.von"), stand.letztesGeraet)
+                    SyncStateRow(t("ab.z.andere"), stand.andere.toString())
                     stand.fehler?.let {
                         Spacer(Modifier.height(8.dp))
-                        Text(fehlerText(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        Text(tradeErrorText(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     }
                     Spacer(Modifier.height(12.dp))
                     if (stand.laeuft) {
@@ -286,11 +286,11 @@ fun AbgleichDialog(state: AppState, onZu: () -> Unit) {
                             Text(t("ab.laeuft"))
                         }
                     } else {
-                        FloatingPill(t("ab.jetzt"), modifier = Modifier.fillMaxWidth()) { scope.launch { lauf.abgleichen() } }
+                        FloatingPill(t("ab.jetzt"), modifier = Modifier.fillMaxWidth()) { scope.launch { lauf.reconcile() } }
                     }
                     Spacer(Modifier.height(4.dp))
                     TextButton(onClick = { verweis = ""; anzeige = ""; pw = ""; pw2 = ""; bearbeiten = true }, modifier = Modifier.fillMaxWidth()) { Text(t("ab.speichern")) }
-                    TextButton(onClick = { scope.launch { lauf.beenden() } }, modifier = Modifier.fillMaxWidth()) {
+                    TextButton(onClick = { scope.launch { lauf.endIt() } }, modifier = Modifier.fillMaxWidth()) {
                         Text(t("ab.beenden"), color = MaterialTheme.colorScheme.error)
                     }
                     Text(t("ab.beenden.hinweis"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -299,7 +299,7 @@ fun AbgleichDialog(state: AppState, onZu: () -> Unit) {
                 var offen by remember { mutableStateOf(false) }
                 Row(Modifier.fillMaxWidth().clickable { offen = !offen }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(t("ab.anleitung.titel"), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                    AufklappPfeil(offen)
+                    ExpandArrow(offen)
                 }
                 if (offen) Text(t("ab.anleitung"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

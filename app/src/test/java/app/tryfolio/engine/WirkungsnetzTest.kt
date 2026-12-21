@@ -13,10 +13,10 @@ import java.time.LocalDate
 
 // Impact network: entries of a size, measured direction, order of the overview.
 class WirkungsnetzTest {
-    private fun datei(name: String): String =
+    private fun fileOf(name: String): String =
         listOf("src/main/assets/$name", "../app/src/main/assets/$name").map { File(it) }.first { it.exists() }.readText()
 
-    private val index by lazy { Einflussverzeichnis.aufbauen(datei(WeltDaten.EINFLUSS), datei(WeltDaten.ROHSTOFFE)) }
+    private val index by lazy { Einflussverzeichnis.buildIndex(fileOf(WeltDaten.EINFLUSS), fileOf(WeltDaten.ROHSTOFFE)) }
     private val heute = LocalDate.of(2026, 11, 10).toEpochDay()
 
     private val nvidia = Bestand(Wertbild("NVDA", "HALBLEITER", "US", "US"), "NVIDIA", 0.20)
@@ -24,13 +24,13 @@ class WirkungsnetzTest {
     private val bank = Bestand(Wertbild("DBK.DE", "BANKEN", "DE", "DE"), "Deutsche Bank", 0.10)
     private val watch = Bestand(Wertbild("TSM", "HALBLEITER", "TW", "TW"), "TSMC", 0.0)
 
-    private fun ergebnis(f: Empfindlichkeit.Faktor, wert: Double, u: Empfindlichkeit.Urteil) = Empfindlichkeit.Ergebnis(
+    private fun resultOf(f: Empfindlichkeit.Faktor, wert: Double, u: Empfindlichkeit.Urteil) = Empfindlichkeit.Ergebnis(
         553, 16800, 17400, 0.5, 0.4, 0.5 to 0.5, listOf(Empfindlichkeit.Koeffizient(f, wert, 5.0, wert to wert, 4.0 to 4.0, u)), emptyList(),
     )
 
     @Test(timeout = 20_000)
-    fun engpassTrifftDepotUndWatchlist() {
-        val e = Wirkungsnetz.eintrag(index, "engpass:chokepoint11", listOf(nvidia, vw, bank), listOf(watch), emptyMap(), heute)!!
+    fun chokepointHitsPortfolioAndWatchlist() {
+        val e = Wirkungsnetz.entryFor(index, "engpass:chokepoint11", listOf(nvidia, vw, bank), listOf(watch), emptyMap(), heute)!!
         assertEquals(listOf("VOW3.DE", "NVDA"), e.depot.map { it.bestand.wert.symbol })
         assertEquals(listOf("TSM"), e.watchlist.map { it.bestand.wert.symbol })
         assertEquals(0.50, e.depotAnteil, 1e-9)
@@ -46,38 +46,38 @@ class WirkungsnetzTest {
     }
 
     @Test(timeout = 20_000)
-    fun richtungNurWoBelegtOderGemessen() {
+    fun directionOnlyWhereSourcedOrMeasured() {
         // Oil -> oil and gas producers rise: direction is in the file (+1), airlines fall (-1)
         val xom = Bestand(Wertbild("XOM", "OEL_GAS", "US", "US"), "Exxon", 0.1)
         val dal = Bestand(Wertbild("DAL", "LUFTFAHRT", "US", "US"), "Delta", 0.1)
-        val e = Wirkungsnetz.eintrag(index, "oel", listOf(xom, dal, vw), emptyList(), emptyMap(), heute)!!
+        val e = Wirkungsnetz.entryFor(index, "oel", listOf(xom, dal, vw), emptyList(), emptyMap(), heute)!!
         assertEquals(1, e.depot.first { it.bestand.wert.symbol == "XOM" }.richtung)
         assertEquals(-1, e.depot.first { it.bestand.wert.symbol == "DAL" }.richtung)
         assertEquals(0, e.depot.first { it.bestand.wert.symbol == "VOW3.DE" }.richtung)
         // An evidenced measurement against oil sets the direction and the kind "measured"
-        val messungen = mapOf("VOW3.DE" to ergebnis(Empfindlichkeit.Faktor.OEL, -0.3, Empfindlichkeit.Urteil.BELEGT))
-        val m = Wirkungsnetz.eintrag(index, "oel", listOf(xom, dal, vw), emptyList(), messungen, heute)!!.depot.first { it.bestand.wert.symbol == "VOW3.DE" }
+        val messungen = mapOf("VOW3.DE" to resultOf(Empfindlichkeit.Faktor.OEL, -0.3, Empfindlichkeit.Urteil.BELEGT))
+        val m = Wirkungsnetz.entryFor(index, "oel", listOf(xom, dal, vw), emptyList(), messungen, heute)!!.depot.first { it.bestand.wert.symbol == "VOW3.DE" }
         assertEquals(-1, m.gemessen)
         assertEquals(-1, m.richtung)
         assertEquals(Art.GEMESSEN, m.art)
     }
 
     @Test(timeout = 20_000)
-    fun nurBelegteMessungZaehlt() {
-        assertEquals(1, Wirkungsnetz.gemessen(ergebnis(Empfindlichkeit.Faktor.HALBLEITER, 1.0, Empfindlichkeit.Urteil.BELEGT), "halbleiter"))
-        assertNull(Wirkungsnetz.gemessen(ergebnis(Empfindlichkeit.Faktor.HALBLEITER, 1.0, Empfindlichkeit.Urteil.WECHSELT), "halbleiter"))
-        assertNull(Wirkungsnetz.gemessen(ergebnis(Empfindlichkeit.Faktor.HALBLEITER, 1.0, Empfindlichkeit.Urteil.NICHT_BELEGT), "halbleiter"))
+    fun onlySupportedMeasurementCounts() {
+        assertEquals(1, Wirkungsnetz.measuredDirection(resultOf(Empfindlichkeit.Faktor.HALBLEITER, 1.0, Empfindlichkeit.Urteil.BELEGT), "halbleiter"))
+        assertNull(Wirkungsnetz.measuredDirection(resultOf(Empfindlichkeit.Faktor.HALBLEITER, 1.0, Empfindlichkeit.Urteil.WECHSELT), "halbleiter"))
+        assertNull(Wirkungsnetz.measuredDirection(resultOf(Empfindlichkeit.Faktor.HALBLEITER, 1.0, Empfindlichkeit.Urteil.NICHT_BELEGT), "halbleiter"))
         // Different factor measured: no evidence for this size
-        assertNull(Wirkungsnetz.gemessen(ergebnis(Empfindlichkeit.Faktor.GOLD, 1.0, Empfindlichkeit.Urteil.BELEGT), "halbleiter"))
-        assertNull(Wirkungsnetz.gemessen(null, "oel"))
+        assertNull(Wirkungsnetz.measuredDirection(resultOf(Empfindlichkeit.Faktor.GOLD, 1.0, Empfindlichkeit.Urteil.BELEGT), "halbleiter"))
+        assertNull(Wirkungsnetz.measuredDirection(null, "oel"))
         // Sizes without proxy (programme, chokepoint) have no measurement
-        assertNull(Wirkungsnetz.faktorFuer("programm:chips-us"))
-        assertEquals(Empfindlichkeit.Faktor.KUPFER, Wirkungsnetz.faktorFuer("rohstoff:KUPFER"))
+        assertNull(Wirkungsnetz.factorFor("programm:chips-us"))
+        assertEquals(Empfindlichkeit.Faktor.KUPFER, Wirkungsnetz.factorFor("rohstoff:KUPFER"))
     }
 
     @Test(timeout = 20_000)
-    fun landAlsGroesse() {
-        val e = Wirkungsnetz.eintrag(index, "land:DE", listOf(nvidia, vw, bank), listOf(watch), emptyMap(), heute)!!
+    fun countryAsVariable() {
+        val e = Wirkungsnetz.entryFor(index, "land:DE", listOf(nvidia, vw, bank), listOf(watch), emptyMap(), heute)!!
         assertEquals(listOf("VOW3.DE", "DBK.DE"), e.depot.map { it.bestand.wert.symbol })
         assertTrue(e.watchlist.isEmpty())
         assertEquals(Einflussverzeichnis.Typ.LAND, e.groesse.typ)
@@ -85,17 +85,17 @@ class WirkungsnetzTest {
     }
 
     @Test(timeout = 20_000)
-    fun unbekannteOderAbgelaufeneGroessen() {
-        assertNull(Wirkungsnetz.eintrag(index, "gibt-es-nicht", listOf(nvidia), emptyList(), emptyMap(), heute))
+    fun unknownOrExpiredVariables() {
+        assertNull(Wirkungsnetz.entryFor(index, "gibt-es-nicht", listOf(nvidia), emptyList(), emptyMap(), heute))
         val spaet = LocalDate.of(2030, 1, 1).toEpochDay()
-        assertNull(Wirkungsnetz.eintrag(index, "programm:chips-us", listOf(nvidia), emptyList(), emptyMap(), spaet))
-        assertNotNull(Wirkungsnetz.eintrag(index, "programm:chips-us", listOf(nvidia), emptyList(), emptyMap(), heute))
+        assertNull(Wirkungsnetz.entryFor(index, "programm:chips-us", listOf(nvidia), emptyList(), emptyMap(), spaet))
+        assertNotNull(Wirkungsnetz.entryFor(index, "programm:chips-us", listOf(nvidia), emptyList(), emptyMap(), heute))
     }
 
     @Test(timeout = 20_000)
-    fun uebersichtOrdnetNachDepotanteil() {
-        val u = Wirkungsnetz.uebersicht(index, listOf(nvidia, vw, bank), listOf(watch), emptyMap(), heute)
-        val t = Wirkungsnetz.mitTreffern(u)
+    fun overviewOrdersByPortfolioShare() {
+        val u = Wirkungsnetz.overviewOf(index, listOf(nvidia, vw, bank), listOf(watch), emptyMap(), heute)
+        val t = Wirkungsnetz.withHits(u)
         assertTrue(t.isNotEmpty())
         // Descending by portfolio share
         assertTrue(t.zipWithNext().all { (a, b) -> a.depotAnteil >= b.depotAnteil })

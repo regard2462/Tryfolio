@@ -38,27 +38,27 @@ import app.tryfolio.ui.umbruch.Text
 // lies over the sheet or page the bell came from; on closing, that one is there again.
 // Return: call with the kind of bell (Alarmarten.QUARTAL or EXDIV) and the time of the date.
 @Composable
-internal fun rememberTerminErinnerung(state: AppState, symbol: String, name: String): (String, Long) -> Unit {
+internal fun rememberEventReminder(state: AppState, symbol: String, name: String): (String, Long) -> Unit {
     // Kind and time of the open sheet, "ART|ms"; survives rotating the device
     var offen by rememberSaveable { mutableStateOf<String?>(null) }
     val konto by state.account.collectAsStateWithLifecycle()
     offen?.let { w ->
         val art = w.substringBefore('|')
         val ts = w.substringAfter('|').toLongOrNull() ?: 0L
-        TerminErinnerungBlatt(state, symbol, name, art, ts) { offen = null }
+        EventReminderSheet(state, symbol, name, art, ts) { offen = null }
     }
     return { art, ts ->
-        if (Terminerinnerung.vorlauf(konto.alerts, symbol, art) == null) state.terminErinnerungSetzen(symbol, name, art, Terminerinnerung.STANDARD)
+        if (Terminerinnerung.leadDays(konto.alerts, symbol, art) == null) state.setEventReminder(symbol, name, art, Terminerinnerung.STANDARD)
         offen = "$art|$ts"
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun TerminErinnerungBlatt(state: AppState, symbol: String, name: String, art: String, ts: Long, onDismiss: () -> Unit) {
+internal fun EventReminderSheet(state: AppState, symbol: String, name: String, art: String, ts: Long, onDismiss: () -> Unit) {
     val konto by state.account.collectAsStateWithLifecycle()
     val einstellungen by state.settingsFlow.collectAsStateWithLifecycle()
-    val aktuell = Terminerinnerung.vorlauf(konto.alerts, symbol, art)
+    val aktuell = Terminerinnerung.leadDays(konto.alerts, symbol, art)
     val termin = ts / 86_400_000L
     val titel = if (art == Alarmarten.QUARTAL) S.eventEarnings else S.eventExDividend
     ModalBottomSheet(
@@ -70,28 +70,28 @@ internal fun TerminErinnerungBlatt(state: AppState, symbol: String, name: String
         Column(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(horizontal = 20.dp)) {
                 Text(Ereignis0112Texte.t("erin.titel"), style = MaterialTheme.typography.headlineLarge)
-                NamenText(name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                NameText(name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(titel + "  " + Fmt.date(ts), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(
                     Ereignis0112Texte.t(
                         "erin.uhr",
-                        app.tryfolio.engine.AlarmEinstellung.lesen(einstellungen.alarmEinst).erinnerungMin.let { "%02d:%02d".format(it / 60, it % 60) },
+                        app.tryfolio.engine.AlarmEinstellung.readFrom(einstellungen.alarmEinst).erinnerungMin.let { "%02d:%02d".format(it / 60, it % 60) },
                     ),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             Spacer(Modifier.height(8.dp))
             Terminerinnerung.STUFEN.forEachIndexed { i, v ->
-                MitTrenner(i > 0) {
-                    ErinnerungsZeile(
-                        Ereignis0112Texte.t("erin.v$v"), Fmt.date(Alarmarten.erinnerungsZeit(termin, v)), gewaehlt = aktuell == v,
-                    ) { state.terminErinnerungSetzen(symbol, name, art, v) }
+                WithDivider(i > 0) {
+                    ReminderOptionRow(
+                        Ereignis0112Texte.t("erin.v$v"), Fmt.date(Alarmarten.reminderTime(termin, v)), gewaehlt = aktuell == v,
+                    ) { state.setEventReminder(symbol, name, art, v) }
                 }
             }
             if (aktuell != null) {
-                Trennlinie()
-                ErinnerungsZeile(Ereignis0112Texte.t("erin.weg"), null, gewaehlt = false) {
-                    state.terminErinnerungEntfernen(symbol, art)
+                SeparatorLine()
+                ReminderOptionRow(Ereignis0112Texte.t("erin.weg"), null, gewaehlt = false) {
+                    state.removeEventReminder(symbol, art)
                     onDismiss()
                 }
             }
@@ -102,7 +102,7 @@ internal fun TerminErinnerungBlatt(state: AppState, symbol: String, name: String
 
 // Row with a check mark in front, label on the left and the day of the notification on the right.
 @Composable
-private fun ErinnerungsZeile(text: String, wert: String?, gewaehlt: Boolean, onClick: () -> Unit) {
+private fun ReminderOptionRow(text: String, wert: String?, gewaehlt: Boolean, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,

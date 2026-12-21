@@ -41,49 +41,49 @@ data class Personenbilder(
     }
 
     // Shipped portrait; a member without a file (new since the build) shows the initials.
-    private fun kongress(id: String) = kongressFoto.takeIf { it.contains("{id}") }?.let {
+    private fun congressOf(id: String) = kongressFoto.takeIf { it.contains("{id}") }?.let {
         Foto(lokal = it.replace("{id}", id))
     }
 
     // Representatives by surname and district („CA11“; without a number only the state).
-    fun haus(nachname: String, wahlkreis: String, vorname: String = ""): Foto? = hausId(nachname, wahlkreis, vorname)?.let { kongress(it) }
+    fun houseOf(nachname: String, wahlkreis: String, vorname: String = ""): Foto? = houseMemberId(nachname, wahlkreis, vorname)?.let { congressOf(it) }
 
     // Bioguide ID of a representative (also for Personeninfo, since 5.92).
-    fun hausId(nachname: String, wahlkreis: String, vorname: String = ""): String? {
+    fun houseMemberId(nachname: String, wahlkreis: String, vorname: String = ""): String? {
         val st = wahlkreis.take(2).uppercase()
-        val n = norm(ohneZusatz(nachname))
+        val n = norm(withoutNameSuffix(nachname))
         if (st.length < 2 || n.isEmpty()) return null
         val d = wahlkreis.drop(2).toIntOrNull()
         // Double names: „Delaney, April McClain“ is in the list as „McClain Delaney“
-        val namen = listOf(n, norm(vorname.trim().substringAfterLast(' ') + nachname), norm(ohneZusatz(nachname).substringAfterLast(' '))).filter { it.isNotEmpty() }.distinct()
+        val namen = listOf(n, norm(vorname.trim().substringAfterLast(' ') + nachname), norm(withoutNameSuffix(nachname).substringAfterLast(' '))).filter { it.isNotEmpty() }.distinct()
         return namen.firstNotNullOfOrNull { k -> d?.let { haus["$st${it.toString().padStart(2, '0')}|$k"] } ?: haus["$st|$k"] }
     }
 
     // Senators by surname and first name (nickname or first name), otherwise by unique surname.
-    fun senator(nachname: String, vorname: String): Foto? = senatorId(nachname, vorname)?.let { kongress(it) }
+    fun senator(nachname: String, vorname: String): Foto? = senatorIdFor(nachname, vorname)?.let { congressOf(it) }
 
-    fun senatorId(nachname: String, vorname: String): String? {
-        val n = norm(ohneZusatz(nachname))
+    fun senatorIdFor(nachname: String, vorname: String): String? {
+        val n = norm(withoutNameSuffix(nachname))
         if (n.isEmpty()) return null
         val v = norm(vorname.trim().substringBefore(' '))
         return senat["$n|$v"] ?: senat[n]
     }
 
-    fun person(id: String): Foto? = personen[id]?.takeIf { it.url.isNotBlank() || it.lokal.isNotBlank() }
+    fun personOf(id: String): Foto? = personen[id]?.takeIf { it.url.isNotBlank() || it.lokal.isNotBlank() }
 
     // Official photo for a Bioguide ID, also for former members (5.96).
-    fun fotoVon(id: String): Foto? = kongress(id)
+    fun photoById(id: String): Foto? = congressOf(id)
 
     companion object {
         private val json = Json { ignoreUnknownKeys = true }
 
-        fun lesen(text: String): Personenbilder? = runCatching { json.decodeFromString<Personenbilder>(text) }.getOrNull()
+        fun readFrom(text: String): Personenbilder? = runCatching { json.decodeFromString<Personenbilder>(text) }.getOrNull()
 
         // The filings write „McConnell, Jr.“ or „Justice, II“, the members list only the name.
         // [Rollen] Build the pattern once: the rows of the lists call it several times per row, also during fast scrolling
         private val ZUSATZ = Regex(",?\\s+(Jr\\.?|Sr\\.?|II|III|IV|V)\\s*$", RegexOption.IGNORE_CASE)
 
-        fun ohneZusatz(nachname: String): String =
+        fun withoutNameSuffix(nachname: String): String =
             nachname.trim().replace(ZUSATZ, "").trim()
 
         // Only lowercase letters a to z, without accents (as when generating the file).

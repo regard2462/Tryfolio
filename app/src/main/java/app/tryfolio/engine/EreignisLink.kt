@@ -11,7 +11,7 @@ object EreignisLink {
 
     // Address from a source: only http and https, without spaces, with a host name containing a dot. Without scheme https applies,
     // http becomes https (browsers otherwise warn of an insecure page; the sources often still name old http addresses).
-    fun adresse(roh: String?): String? {
+    fun addressFrom(roh: String?): String? {
         val t = roh?.trim().orEmpty()
         if (t.isEmpty() || t.any { it.isWhitespace() }) return null
         val a = when {
@@ -30,16 +30,16 @@ object EreignisLink {
             .removePrefix("www.").lowercase().takeIf { it.isNotBlank() }
 
     // SEC company page (all filings) for a CIK.
-    fun secAdresse(cik: String): String =
+    fun secUrl(cik: String): String =
         "https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=" + cik.trimStart('0').padStart(10, '0') + "&type=&dateb=&owner=include&count=40"
 
     // Old investor relations hosts that now only exist without a valid certificate (for example phx.corporate-ir.net at
     // NVIDIA): they no longer load, then the company website applies.
-    fun veralteterIrHost(host: String): Boolean = host == "corporate-ir.net" || host.endsWith(".corporate-ir.net")
+    fun isOutdatedIrHost(host: String): Boolean = host == "corporate-ir.net" || host.endsWith(".corporate-ir.net")
 
     // Address of an investor relations page: host name with investor, investors or ir in front, or a first path part like
     // /investors or /investor-relations. A home page does not count.
-    fun istIrAdresse(adresse: String): Boolean {
+    fun isIrAddress(adresse: String): Boolean {
         val h = host(adresse) ?: return false
         if (h.substringBefore('.') in setOf("investor", "investors", "ir")) return true
         val pfad = adresse.substringAfter("://", "").substringAfter('/', "").substringBefore('?').substringBefore('#').trim('/').substringBefore('/').lowercase()
@@ -51,15 +51,15 @@ object EreignisLink {
     // that is clearly an investor relations page is listed as such, every other one as company website.
     fun links(irWebsite: String?, website: String?, cik: String?, wikidata: String? = null): List<Link> {
         val aus = ArrayList<Link>()
-        fun brauchbar(a: String?) = adresse(a)?.takeIf { host(it)?.let(::veralteterIrHost) != true }
-        val web = adresse(website)
-        val wd = adresse(wikidata)
-        val ir = brauchbar(irWebsite) ?: listOfNotNull(web, wd).firstOrNull { istIrAdresse(it) && brauchbar(it) != null }
+        fun usableUrl(a: String?) = addressFrom(a)?.takeIf { host(it)?.let(::isOutdatedIrHost) != true }
+        val web = addressFrom(website)
+        val wd = addressFrom(wikidata)
+        val ir = usableUrl(irWebsite) ?: listOfNotNull(web, wd).firstOrNull { isIrAddress(it) && usableUrl(it) != null }
         val firma = web ?: wd
         if (ir != null) aus += Link(Art.IR, ir, host(ir)!!)
         else if (firma != null) aus += Link(Art.FIRMA, firma, host(firma)!!)
         val c = cik?.trim()?.trimStart('0').orEmpty()
-        if (c.isNotEmpty() && c.all { it.isDigit() } && c.length <= 10) aus += Link(Art.SEC, secAdresse(c), "sec.gov")
+        if (c.isNotEmpty() && c.all { it.isDigit() } && c.length <= 10) aus += Link(Art.SEC, secUrl(c), "sec.gov")
         return aus
     }
 }

@@ -36,23 +36,23 @@ object PraemieNachSeite {
         // Share of the bought calls in the bought calls and puts (0 to 1); null if nothing was bought
         val anteilCalls: Double? get() = if (gekauft > 0) callsGekauft / gekauft else null
 
-        val genug: Boolean get() = genugHandel(umsatz, gesamt)
+        val genug: Boolean get() = hasEnoughTrading(umsatz, gesamt)
     }
 
-    fun genugHandel(umsatz: Long, praemie: Double): Boolean = Optionsanalyse.genugHandel(umsatz) && praemie >= MIN_PRAEMIE
+    fun hasEnoughTrading(umsatz: Long, praemie: Double): Boolean = Optionsanalyse.hasEnoughTrading(umsatz) && praemie >= MIN_PRAEMIE
 
     // Premium of a contract in dollars: volume of the day times last price times ratio. Without last price 0.
-    fun praemie(k: Optionsanalyse.Kontrakt): Double = if (k.letzter > 0) k.umsatz * k.letzter * BEZUG else 0.0
+    fun premiumOf(k: Optionsanalyse.Kontrakt): Double = if (k.letzter > 0) k.umsatz * k.letzter * BEZUG else 0.0
 
     // Only contracts not yet expired from the day of the latest trade, the same selection as for the put/call share.
-    fun berechnen(kontrakte: List<Optionsanalyse.Kontrakt>, jetztS: Long = System.currentTimeMillis() / 1000): Ergebnis {
+    fun calculate(kontrakte: List<Optionsanalyse.Kontrakt>, jetztS: Long = System.currentTimeMillis() / 1000): Ergebnis {
         val gueltig = kontrakte.filter { it.verfall > jetztS - TAG_S }
-        val (heute, stand) = Optionsanalyse.amJuengstenTag(gueltig, { it.umsatz }, { it.handel * 1000L })
+        val (heute, stand) = Optionsanalyse.onLatestDay(gueltig, { it.umsatz }, { it.handel * 1000L })
         val mitKurs = heute.filter { it.letzter > 0 }
         var cK = 0.0; var pK = 0.0; var cV = 0.0; var pV = 0.0; var unklar = 0.0
         for (k in mitKurs) {
-            val p = praemie(k)
-            when (Optionsanalyse.seite(k)) {
+            val p = premiumOf(k)
+            when (Optionsanalyse.pageFor(k)) {
                 Optionsanalyse.Seite.KAUF -> if (k.call) cK += p else pK += p
                 Optionsanalyse.Seite.VERKAUF -> if (k.call) cV += p else pV += p
                 Optionsanalyse.Seite.UNKLAR -> unklar += p

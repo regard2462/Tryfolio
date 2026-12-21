@@ -26,13 +26,13 @@ class ByteBuffer private constructor(private val feld: ByteArray, private var gr
         stelle = newPosition
         return this
     }
-    fun limit(): Int = grenze
+    fun fetchLimit(): Int = grenze
     fun remaining(): Int = grenze - stelle
     fun hasRemaining(): Boolean = stelle < grenze
     fun capacity(): Int = feld.size
     fun array(): ByteArray = feld
 
-    private fun nimm(n: Int): Int {
+    private fun takeNext(n: Int): Int {
         if (grenze - stelle < n) throw BufferUnderflowException()
         val a = stelle
         stelle += n
@@ -40,14 +40,14 @@ class ByteBuffer private constructor(private val feld: ByteArray, private var gr
     }
 
     private fun bytes(n: Int): Long {
-        val a = nimm(n)
+        val a = takeNext(n)
         var r = 0L
         if (ordnung === ByteOrder.BIG_ENDIAN) for (i in 0 until n) r = (r shl 8) or (feld[a + i].toLong() and 0xFF)
         else for (i in n - 1 downTo 0) r = (r shl 8) or (feld[a + i].toLong() and 0xFF)
         return r
     }
 
-    fun get(): Byte = feld[nimm(1)]
+    fun get(): Byte = feld[takeNext(1)]
     fun get(index: Int): Byte {
         if (index < 0 || index >= grenze) throw IndexOutOfBoundsException()
         return feld[index]

@@ -12,30 +12,30 @@ class Fassung084KurszielWaehrungTest {
     private val ersatz: (String) -> Double? = { w -> if (w == "USD") 1.0976 else null }
 
     @Test
-    fun ohneTabelleRechnetDerErsatzkurs() {
+    fun fallbackRateUsedWithoutTable() {
         val euro = Geldanzeige(emptyMap(), "EUR", {}, folge, ersatz)
-        val (v, w) = euro.umrechnen(347.76, "USD")
+        val (v, w) = euro.convertAmount(347.76, "USD")
         assertEquals("EUR", w)
         assertEquals(316.84, v, 0.01)
         val dollar = Geldanzeige(emptyMap(), "USD", {}, folge, ersatz)
-        assertEquals(347.76 to "USD", dollar.umrechnen(347.76, "USD"))
+        assertEquals(347.76 to "USD", dollar.convertAmount(347.76, "USD"))
     }
 
     @Test
-    fun ohneErsatzBleibtDerBetragInSeinerWaehrung() {
+    fun amountStaysInItsCurrencyWithoutFallback() {
         val euro = Geldanzeige(emptyMap(), "EUR", {}, folge)
-        assertEquals(347.76 to "USD", euro.umrechnen(347.76, "USD"))
+        assertEquals(347.76 to "USD", euro.convertAmount(347.76, "USD"))
     }
 
     @Test
-    fun tabelleHatVorrangVorDemErsatz() {
+    fun tableTakesPrecedenceOverFallback() {
         val euro = Geldanzeige(mapOf("USD" to 1.10), "EUR", {}, folge, ersatz)
-        assertEquals(100.0, euro.umrechnen(110.0, "USD").first, 1e-9)
+        assertEquals(100.0, euro.convertAmount(110.0, "USD").first, 1e-9)
     }
 
     @Test
-    fun wahlOriginalBleibtInDerWaehrungDesBetrags() {
+    fun originalChoiceStaysInAmountCurrency() {
         val g = Geldanzeige(emptyMap(), Waehrungsfolge.ORIGINAL, {}, folge, ersatz)
-        assertEquals(347.76 to "USD", g.umrechnen(347.76, "USD"))
+        assertEquals(347.76 to "USD", g.convertAmount(347.76, "USD"))
     }
 }

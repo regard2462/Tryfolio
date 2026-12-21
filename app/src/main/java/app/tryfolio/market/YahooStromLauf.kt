@@ -40,39 +40,39 @@ class YahooStromLauf(
 
     // New wish: switch, foreground, visible symbols
     @Synchronized
-    fun setzen(neuAn: Boolean, neuVordergrund: Boolean, neueAbos: FinnhubStrom.Abos) {
+    fun setTo(neuAn: Boolean, neuVordergrund: Boolean, neueAbos: FinnhubStrom.Abos) {
         if (neuAn != an) aufgegeben = false
         an = neuAn; vordergrund = neuVordergrund; abos = neueAbos
-        if (!YahooStrom.soll(an, vordergrund, abos) || aufgegeben) { zuMachen(); return }
-        if (lauf?.isActive != true) { starten(); return }
-        abgleichen()
+        if (!YahooStrom.isWanted(an, vordergrund, abos) || aufgegeben) { closeSocket(); return }
+        if (lauf?.isActive != true) { startUp(); return }
+        reconcile()
     }
 
     @Synchronized
-    private fun zuMachen() {
+    private fun closeSocket() {
         lauf?.cancel(); lauf = null
-        runCatching { verbindung?.schliessen() }
+        runCatching { verbindung?.closeIt() }
         verbindung = null; steht = false; gesendet = emptySet(); nummer++
-        drossel.leeren()
+        drossel.clearAll()
         waehrung.clear()
     }
 
-    private fun starten() {
+    private fun startUp() {
         lauf = scope.launch {
             var versuch = 0
-            val ticker = launch { while (isActive) { delay(YahooStrom.DROSSEL_MS); abgeben() } }
+            val ticker = launch { while (isActive) { delay(YahooStrom.DROSSEL_MS); relinquishStream() } }
             try {
                 while (isActive) {
                     val a = anbindung() ?: return@launch
                     val begonnen = uhr()
-                    val status = verbinden(a)
+                    val status = connectStream(a)
                     if (!isActive) return@launch
-                    if (YahooStrom.aufgeben(status)) {
+                    if (YahooStrom.shouldGiveUp(status)) {
                         synchronized(this@YahooStromLauf) { aufgegeben = true; steht = false; verbindung = null }
                         return@launch
                     }
                     if (uhr() - begonnen > YahooStrom.STABIL_MS) versuch = 0
-                    delay(YahooStrom.pauseMs(versuch++))
+                    delay(YahooStrom.pauseMillisFor(versuch++))
                 }
             } finally {
                 ticker.cancel()
@@ -81,18 +81,18 @@ class YahooStromLauf(
     }
 
     // One connection until its end; return value: HTTP status of the rejection or null
-    private suspend fun verbinden(a: StromAnbindung): Int? = suspendCancellableCoroutine { k ->
+    private suspend fun connectStream(a: StromAnbindung): Int? = suspendCancellableCoroutine { k ->
         val nr = synchronized(this) { ++nummer }
         val hoerer = object : StromHoerer {
-            override fun offen() {
+            override fun openOnes() {
                 synchronized(this@YahooStromLauf) {
                     if (nr != nummer) return
-                    steht = true; gesendet = emptySet(); abgleichen()
+                    steht = true; gesendet = emptySet(); reconcile()
                 }
             }
 
             override fun text(text: String) {
-                if (nr == synchronized(this@YahooStromLauf) { nummer }) nachricht(text)
+                if (nr == synchronized(this@YahooStromLauf) { nummer }) messageFor(text)
             }
 
             override fun zu(status: Int?, fehler: String?) {
@@ -103,36 +103,36 @@ class YahooStromLauf(
                 if (k.isActive) k.resume(status)
             }
         }
-        val v = try { a.oeffnen(YahooStrom.ADRESSE, hoerer) } catch (e: CancellationException) { throw e } catch (e: Exception) {
+        val v = try { a.openResource(YahooStrom.ADRESSE, hoerer) } catch (e: CancellationException) { throw e } catch (e: Exception) {
             letzterFehler = e.message?.take(200)
             k.resume(null)
             return@suspendCancellableCoroutine
         }
         synchronized(this) { if (nr == nummer) verbindung = v }
-        k.invokeOnCancellation { runCatching { v.schliessen() } }
+        k.invokeOnCancellation { runCatching { v.closeIt() } }
     }
 
     // Under the lock: adjust the subscriptions of the open connection to the request
-    private fun abgleichen() {
+    private fun reconcile() {
         val v = verbindung ?: return
         if (!steht) return
-        val (neu, weg) = YahooStrom.abgleich(gesendet, abos.anbieter)
-        if (weg.isNotEmpty()) v.senden(YahooStrom.abbestellen(weg))
-        if (neu.isNotEmpty()) v.senden(YahooStrom.abonnieren(neu))
+        val (neu, weg) = YahooStrom.matchUp(gesendet, abos.anbieter)
+        if (weg.isNotEmpty()) v.sendOut(YahooStrom.unsubscribeMessage(weg))
+        if (neu.isNotEmpty()) v.sendOut(YahooStrom.subscribeMessage(neu))
         gesendet = abos.anbieter.toSet()
     }
 
-    private fun nachricht(text: String) {
-        val p = YahooStrom.lesen(text) ?: return
+    private fun messageFor(text: String) {
+        val p = YahooStrom.readFrom(text) ?: return
         val apps = synchronized(this) { abos.zuordnung[p.symbol] } ?: return
         for (s in apps) {
-            val h = YahooStrom.alsHandel(p, s) ?: continue
+            val h = YahooStrom.toTrade(p, s) ?: continue
             synchronized(this) { waehrung[s] = p.waehrung }
-            drossel.ein(h)
+            drossel.turnOn(h)
         }
     }
 
-    private fun abgeben() {
+    private fun relinquishStream() {
         val fertig = drossel.ab(uhr())
         if (fertig.isEmpty()) return
         val w = synchronized(this) { HashMap(waehrung) }

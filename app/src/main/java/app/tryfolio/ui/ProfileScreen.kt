@@ -40,8 +40,8 @@ import app.tryfolio.data.Lang
 import app.tryfolio.engine.Trading
 import app.tryfolio.i18n.S
 import app.tryfolio.plattform.Plattform
-import app.tryfolio.plattform.rememberOeffnen
-import app.tryfolio.plattform.rememberSpeichern
+import app.tryfolio.plattform.rememberTextOpener
+import app.tryfolio.plattform.rememberTextSaver
 import kotlinx.coroutines.launch
 
 // Profile: header with profile circle and wealth, below it all areas as rows.
@@ -70,8 +70,8 @@ fun ProfileScreen(
     var exportDone by remember { mutableStateOf<String?>(null) }
     var abgleichOffen by remember { mutableStateOf(false) }
     // Save and import via the platform's file dialog (Android: document picker, desktop: file dialog)
-    val exportieren = rememberExportMitWahl(state) { text, ok ->
-        exportDone = if (ok) state.exportMeldung(text.length / 1024 + 1) else S.exportFailed
+    val exportieren = rememberExportWithChoice(state) { text, ok ->
+        exportDone = if (ok) state.exportMessage(text.length / 1024 + 1) else S.exportFailed
     }
     val importieren = rememberPortfolioImport(state)
 
@@ -101,22 +101,22 @@ fun ProfileScreen(
                 Column {
                     Text(S.totalWealth, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(if (hide) "•••••• " + Fmt.symbol else Fmt.money(valuation.total), style = MaterialTheme.typography.headlineMedium,
-                        modifier = Modifier.waehrungWechsel(state))
+                        modifier = Modifier.currencySwitch(state))
                     Spacer(Modifier.height(10.dp))
                     // Three columns; with a large system font fewer columns, so that no value and no word wraps
-                    AdaptivRaster(spalten = 3, abstandX = 0.dp, abstandY = 8.dp) {
+                    AdaptiveGrid(spalten = 3, abstandX = 0.dp, abstandY = 8.dp) {
                         Column {
                             Text(S.securities, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(if (hide) "•••• " + Fmt.symbol else Fmt.money(valuation.securities).ohneUmbruch(), style = MaterialTheme.typography.titleSmall)
+                            Text(if (hide) "•••• " + Fmt.symbol else Fmt.money(valuation.securities).nonBreaking(), style = MaterialTheme.typography.titleSmall)
                         }
                         Column {
                             Text(S.cash, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(if (hide) "•••• " + Fmt.symbol else Fmt.money(valuation.cash).ohneUmbruch(), style = MaterialTheme.typography.titleSmall)
+                            Text(if (hide) "•••• " + Fmt.symbol else Fmt.money(valuation.cash).nonBreaking(), style = MaterialTheme.typography.titleSmall)
                         }
                         Column {
                             Text(S.result, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(
-                                if (hide) "••••" else Fmt.signedPct(valuation.profitPct).ohneUmbruch(),
+                                if (hide) "••••" else Fmt.signedPct(valuation.profitPct).nonBreaking(),
                                 style = MaterialTheme.typography.titleSmall,
                                 color = if (hide) MaterialTheme.colorScheme.onSurface else signal.forChange(valuation.profit),
                             )
@@ -133,11 +133,11 @@ fun ProfileScreen(
         }
 
         // Search and data sources directly below the value overview
-        item(key = "suche") { EinstellungenSuche(onNavigate) }
+        item(key = "suche") { SettingsSearch(onNavigate) }
         item(key = "datenquellen") {
             val gesundheit by app.tryfolio.market.Quellen.gesundheit.collectAsStateWithLifecycle()
             val aus by app.tryfolio.engine.Quellenwahl.ausFlow.collectAsStateWithLifecycle()
-            val (an, gesamt) = quellenAktivZahl(settings, aus, gesundheit, System.currentTimeMillis())
+            val (an, gesamt) = activeSourceCount(settings, aus, gesundheit, System.currentTimeMillis())
             NavRow(S.dqTitel, app.tryfolio.i18n.QuellenGruppenTexte.t("anzahl", an.toString(), gesamt.toString())) { onNavigate(DATENQUELLEN) }
         }
 
@@ -154,7 +154,7 @@ fun ProfileScreen(
                     else -> state.setLanguage(Lang.EN)
                 }
             }
-            NavRow(S.appearance, S.esUntertitel(designName(settings.appearance), settings.logosFarbig, settings.logoRund)) { onNavigate(ERSCHEINUNGSBILD) }
+            NavRow(S.appearance, S.esSubtitle(designName(settings.appearance), settings.logosFarbig, settings.logoRund)) { onNavigate(ERSCHEINUNGSBILD) }
         }
 
         // Only what is not already on the home page: orders, savings plans, Analytics, Copytrading and import
@@ -162,23 +162,23 @@ fun ProfileScreen(
         item {
             SectionHeader(S.portfolio)
             NavRow(S.documents) { onNavigate("documents") }
-            val stRegel = steuerRegel(settings.land, settings.steuerSatz)
+            val stRegel = countryTaxRule(settings.land, settings.steuerSatz)
             NavRow(
                 S.taxOverview,
-                if (!stRegel.istDe) steuerKurztext(stRegel)
-                else if (settings.allowance > 0) S.allowanceSet(Fmt.euroFest(settings.allowance, 0)) else S.allowanceNotSet,
+                if (!stRegel.istDe) taxRuleSummary(stRegel)
+                else if (settings.allowance > 0) S.allowanceSet(Fmt.fixedEuro(settings.allowance, 0)) else S.allowanceNotSet,
             ) { onNavigate("tax") }
             // Interest on cash is set under Erweitert (advanced); here the applicable rate is shown
             NavRow(S.interestOnCash, "${Fmt.pct(settings.interestPct)} ${S.perAnnum}") { onNavigate(PROFIL_ERWEITERT_ZINS) }
-            if (wiederanlageMoeglich(state)) {
+            if (isReinvestmentPossible(state)) {
                 ToggleRow(S.wlGlobal, settings.divWiederanlage, S.wlGlobalHinweis) { v -> scope.launch { state.settings.update { it.copy(divWiederanlage = v) } } }
             }
-            val geld = { v: Double -> if (hide) "•••• " + Fmt.symbol else Fmt.euro(v) }
+            val geld = { v: Double -> if (hide) "•••• " + Fmt.symbol else Fmt.parseEuroAmount(v) }
             // The app books in euros: in another display currency the number moves with the rate, the euro amount does not
             // [0.90] In a foreign currency with the rate of the booking day (VerkaufTagKurs), not with today's
             Fmt.kaufkursStand
-            val zahlen = app.tryfolio.engine.VerkaufTagKurs.zahlungen(account)
-            val gebuchtHinweis = if (Fmt.anzeigeWaehrung != "EUR" && !hide) app.tryfolio.i18n.Runde6Texte.t("gebucht", Fmt.euroFest(account.deposited)) else null
+            val zahlen = app.tryfolio.engine.VerkaufTagKurs.expectedPayments(account)
+            val gebuchtHinweis = if (Fmt.anzeigeWaehrung != "EUR" && !hide) app.tryfolio.i18n.Runde6Texte.t("gebucht", Fmt.fixedEuro(account.deposited)) else null
             KeyValueRow(S.deposited, geld(zahlen.eingezahlt), hint = gebuchtHinweis)
             if (account.transferredIn > 0) KeyValueRow(S.transferredIn, geld(zahlen.uebernommen))
             KeyValueRow(S.withdrawn, geld(zahlen.ausgezahlt))
@@ -192,22 +192,22 @@ fun ProfileScreen(
             // Notifications by type on their own page (0.68)
             if (Plattform.mitteilungen) NavRow(
                 S.notifications,
-                S.mtProfil(settings.notifications, app.tryfolio.engine.Mitteilungsarten.aktiv(settings, Plattform.aktualisierbar), app.tryfolio.engine.Mitteilungsarten.arten(Plattform.aktualisierbar).size),
+                S.mtProfile(settings.notifications, app.tryfolio.engine.Mitteilungsarten.activeOnes(settings, Plattform.aktualisierbar), app.tryfolio.engine.Mitteilungsarten.kindsOf(Plattform.aktualisierbar).size),
             ) { onNavigate(MITTEILUNGEN) }
             // Daily and weekly review
             val rueckblicke by state.rueckblicke.collectAsStateWithLifecycle()
-            LaunchedEffect(Unit) { state.rueckblickeLaden() }
-            NavRow(S.rbTitel, rueckblickZeile(rueckblicke?.tage?.size ?: 0, settings)) { onNavigate("rueckblick") }
+            LaunchedEffect(Unit) { state.loadDailyReviews() }
+            NavRow(S.rbTitel, reviewProfileLine(rueckblicke?.tage?.size ?: 0, settings)) { onNavigate("rueckblick") }
         }
 
         // Country, currency and trading hours; which currency is currently displayed
-        item { RegionAbschnitt(state) }
+        item { RegionSection(state) }
 
         item {
             SectionHeader(S.profilSicherheit)
             val sperrArt by state.sperrArt.collectAsStateWithLifecycle()
-            NavRow(S.sperreTitel, S.sperreStatus(sperrArt)) { onNavigate("sperre") }
-            ToggleRow(S.svAusEinstellung, !settings.suchverlaufAus) { v -> state.suchverlaufAusSetzen(!v) }
+            NavRow(S.sperreTitel, S.lockStatus(sperrArt)) { onNavigate("sperre") }
+            ToggleRow(S.svAusEinstellung, !settings.suchverlaufAus) { v -> state.setSearchHistoryOff(!v) }
             ToggleRow(S.hideBalances, settings.hideBalances) { v -> scope.launch { state.settings.update { it.copy(hideBalances = v) } } }
             // Shaking needs the phone's motion sensor
             if (Plattform.schuetteln) ToggleRow(S.shakeToHide, settings.shakeToHide) { v -> scope.launch { state.settings.update { it.copy(shakeToHide = v) } } }
@@ -221,7 +221,7 @@ fun ProfileScreen(
             // [0.88] Sync of devices via a folder (ui/AbgleichOrdner.kt)
             if (app.tryfolio.plattform.AbgleichPlattform.verfuegbar) {
                 val abStand by state.abgleich.stand.collectAsStateWithLifecycle()
-                NavRow(app.tryfolio.i18n.Abgleich0912Texte.t("ab.zeile"), abgleichZeilenText(abStand)) { abgleichOffen = true }
+                NavRow(app.tryfolio.i18n.Abgleich0912Texte.t("ab.zeile"), syncLineText(abStand)) { abgleichOffen = true }
             }
             if (Plattform.kursabruf) NavRow(S.zgTitle, S.zgProfileSubtitle(listOf(settings.keyGuardian, settings.keyFinnhub, settings.keyAlphaVantage, settings.keyEodhd, settings.keyMassive, settings.keyTiingo, settings.keyTwelveData, settings.keyDart, settings.keyDeepl, settings.keyRedditId, settings.keyFec, settings.keyUspto, settings.keyDol, settings.keyAgsi, settings.keyEntsoe, settings.keyMetaculus, settings.polyAdresse, settings.keyCourtListener, settings.bskyAppPasswort, settings.keyFinraId, settings.keyErklaerer, settings.flexToken).count { it.isNotBlank() })) {
                 onNavigate("zugaenge")
@@ -233,29 +233,29 @@ fun ProfileScreen(
 
         item {
             SectionHeader(S.aboutTitle)
-            AufklappText(S.aboutText, Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.bodyMedium)
+            ExpandableText(S.aboutText, Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.height(8.dp))
             NavRow(S.guideTitle) { onNavigate("guide") }
             NavRow(S.lizenzenTitel) { onNavigate(LIZENZEN) }
             NavRow(app.tryfolio.i18n.DatenschutzTexte.text(app.tryfolio.i18n.I18n.lang == Lang.DE, "titel")) { onNavigate(DATENSCHUTZ) }
             KeyValueRow(S.version, app.tryfolio.market.Aktualisierung.FASSUNG)
-            KaffeeZeile()
+            CoffeeRow()
             val neu = settings.updateFassung
             if (Plattform.aktualisierbar && settings.updateLink.isNotBlank() &&
-                app.tryfolio.market.Aktualisierung.neuer(neu, app.tryfolio.market.Aktualisierung.FASSUNG)
+                app.tryfolio.market.Aktualisierung.isNewerVersion(neu, app.tryfolio.market.Aktualisierung.FASSUNG)
             ) {
                 val uri = appLinks()
                 NavRow(S.updRowTitle(neu)) { runCatching { uri.openUri(settings.updateLink) } }
             } else {
                 // Old version: even without a response from GitHub and on iOS
-                val monate = app.tryfolio.market.Aktualisierung.alterMonate(app.tryfolio.engine.Uhr.jetzt())
-                if (app.tryfolio.market.Aktualisierung.alterStufe(monate) > 0) {
+                val monate = app.tryfolio.market.Aktualisierung.ageMonthsSince(app.tryfolio.engine.Uhr.nowValue())
+                if (app.tryfolio.market.Aktualisierung.ageLevel(monate) > 0) {
                     val uri = appLinks()
-                    NavRow(S.altZeile(monate)) { runCatching { uri.openUri(app.tryfolio.market.Quellen.link("releases", "https://github.com/regard2462/Tryfolio/releases")) } }
+                    NavRow(S.staleLine(monate)) { runCatching { uri.openUri(app.tryfolio.market.Quellen.link("releases", "https://github.com/regard2462/Tryfolio/releases")) } }
                 }
             }
             // Error report: inconspicuous last row of the About section, also reachable via the settings search
-            FehlerberichtZeile { onNavigate(FEHLERBERICHT) }
+            ErrorReportRow { onNavigate(FEHLERBERICHT) }
             // Reset is set apart in its own group; the dialog asks before deleting
             Spacer(Modifier.height(28.dp))
             SectionHeader(S.reset)
@@ -270,8 +270,8 @@ fun ProfileScreen(
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
             shape = RoundedCornerShape(Radius.card),
             title = { Text(S.resetTitle) },
-            text = { Text(S.resetText(Fmt.euro(Trading.startkapital(account), 0))) },
-            confirmButton = { TextButton(onClick = { state.reset(Trading.startkapital(account)); showReset = false }) { Text(S.reset) } },
+            text = { Text(S.resetText(Fmt.parseEuroAmount(Trading.startingCapital(account), 0))) },
+            confirmButton = { TextButton(onClick = { state.reset(Trading.startingCapital(account)); showReset = false }) { Text(S.reset) } },
             dismissButton = { TextButton(onClick = { showReset = false }) { Text(S.cancel) } },
         )
     }
@@ -290,7 +290,7 @@ fun ProfileScreen(
     }
 
 
-    if (abgleichOffen) AbgleichDialog(state) { abgleichOffen = false }
+    if (abgleichOffen) SyncDialog(state) { abgleichOffen = false }
     exportDone?.let { msg ->
         AlertDialog(
             onDismissRequest = { exportDone = null },
@@ -309,7 +309,7 @@ const val KAFFEE_LINK = "https://buymeacoffee.com/regard2462"
 
 // Row with a drawn coffee cup on a yellow background; opens the page in the browser.
 @Composable
-private fun KaffeeZeile() {
+private fun CoffeeRow() {
     val uri = appLinks()
     Row(
         Modifier.fillMaxWidth().clickable { runCatching { uri.openUri(KAFFEE_LINK) } }.padding(horizontal = 20.dp, vertical = 12.dp),

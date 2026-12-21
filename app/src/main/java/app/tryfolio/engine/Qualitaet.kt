@@ -134,7 +134,7 @@ object Qualitaet {
     )
 
     // The year with the items of the latest quarter, if there is one (Altman Z): balance sheet and retained earnings from the quarter, EBIT and revenue of the last twelve months
-    fun mitQuartal(j: Jahr): Jahr {
+    fun withQuarter(j: Jahr): Jahr {
         val q = j.quartal ?: return j
         return j.copy(
             bilanzsumme = q.bilanzsumme, verbindlichkeiten = q.verbindlichkeiten, umlaufvermoegen = q.umlaufvermoegen, kurzfristSchulden = q.kurzfristSchulden,
@@ -144,7 +144,7 @@ object Qualitaet {
 
     // Reads the response of ws/fundamentals-timeseries: per field a list of annual values with asOfDate and
     // reportedValue.raw (single entries can be null). Result sorted by year end, oldest first.
-    fun lesen(text: String): List<Jahr> {
+    fun readFrom(text: String): List<Jahr> {
         val wurzel = runCatching { Json.parseToJsonElement(text) as? JsonObject }.getOrNull() ?: return emptyList()
         val ergebnis = ((wurzel["timeseries"] as? JsonObject)?.get("result") as? JsonArray).orEmpty()
         val werte = HashMap<String, HashMap<String, Double>>()
@@ -220,20 +220,20 @@ object Qualitaet {
         val tbvQ = laufend["quarterlyTangibleBookValue"]
         val mitTbv = if (mitCf.isNotEmpty() && tbvQ != null && tbvQ.first > mitCf.last().ende && tbvQ.second > 0.0)
             mitCf.dropLast(1) + mitCf.last().copy(sachBuchwertQuartal = tbvQ.second, sachBuchwertQuartalAm = tbvQ.first) else mitCf
-        return einheitBereinigt(if (quartal != null && mitTbv.isNotEmpty()) mitTbv.dropLast(1) + mitTbv.last().copy(quartal = quartal) else mitTbv)
+        return unitCorrected(if (quartal != null && mitTbv.isNotEmpty()) mitTbv.dropLast(1) + mitTbv.last().copy(quartal = quartal) else mitTbv)
     }
 
     // Balance sheet figures in millions or thousands instead of units (SAP: total assets 79.1 thousand instead of 79.1 bn).
-    // Total assets more than 500 times below revenue or market value (Runde20.bilanzFaktor) are brought to the unit of revenue with
+    // Total assets more than 500 times below revenue or market value (Runde20.balanceScaleFactor) are brought to the unit of revenue with
     // 1,000 or 1,000,000, as is every balance sheet item that is in the same unit (at most 1.5 times the wrong
     // total assets). If no factor fits, total assets and liabilities are dropped. Applies on reading and in every calculation (also
     // for remembered years). The income figures of the last twelve months are already in the unit of revenue. boersenwert: in the reporting currency, optional.
-    fun einheitBereinigt(jahre: List<Jahr>, boersenwert: Double? = null): List<Jahr> {
+    fun unitCorrected(jahre: List<Jahr>, boersenwert: Double? = null): List<Jahr> {
         val umsatzFallback = jahre.lastOrNull { (it.umsatz ?: 0.0) > 0.0 }?.umsatz
         var geaendert = false
         val neu = jahre.map { j ->
             val ta = j.bilanzsumme ?: return@map j
-            val f = Runde20.bilanzFaktor(ta, j.umsatz?.takeIf { it > 0.0 } ?: umsatzFallback, boersenwert) ?: run {
+            val f = Runde20.balanceScaleFactor(ta, j.umsatz?.takeIf { it > 0.0 } ?: umsatzFallback, boersenwert) ?: run {
                 geaendert = true
                 return@map j.copy(bilanzsumme = null, verbindlichkeiten = null)
             }
@@ -256,7 +256,7 @@ object Qualitaet {
     }
 
     // Banks, insurers and financial service providers (sector and industry as at Yahoo).
-    fun ausgenommen(sektor: String, branche: String): Boolean {
+    fun isExcludedByTemplate(sektor: String, branche: String): Boolean {
         val s = sektor.lowercase()
         val b = branche.lowercase()
         return s.contains("financial") || listOf("bank", "insurance", "financial", "capital markets", "asset management", "credit services", "mortgage")
@@ -279,39 +279,39 @@ object Qualitaet {
     // employee programs and rounded figures without the company raising capital.
     const val AKTIEN_SPIELRAUM = 0.005
 
-    private fun teil(a: Double?, b: Double?): Double? = if (a != null && b != null && b != 0.0) a / b else null
+    private fun partOf(a: Double?, b: Double?): Double? = if (a != null && b != null && b != 0.0) a / b else null
 
     // Nine checks for the latest year against the previous year. Returns on total assets at the start of the year (i.e.
     // those of the previous year) if available, otherwise at year end. null with fewer than two years.
     fun piotroski(jahreRoh: List<Jahr>): Piotroski? {
-        val jahre = einheitBereinigt(jahreRoh)
+        val jahre = unitCorrected(jahreRoh)
         if (jahre.size < 2) return null
         val j = jahre[jahre.size - 1]
         val v = jahre[jahre.size - 2]
         val vv = jahre.getOrNull(jahre.size - 3)
         val basis = v.bilanzsumme ?: j.bilanzsumme
         val basisVorher = vv?.bilanzsumme ?: v.bilanzsumme
-        val roa = teil(j.nettogewinn, basis)
-        val roaVorher = teil(v.nettogewinn, basisVorher)
-        val cfoQuote = teil(j.cashflow, basis)
+        val roa = partOf(j.nettogewinn, basis)
+        val roaVorher = partOf(v.nettogewinn, basisVorher)
+        val cfoQuote = partOf(j.cashflow, basis)
         // Long-term debt per average total assets (Piotroski), without previous year total at year end
-        fun mittel(a: Double?, b: Double?) = if (a != null && b != null) (a + b) / 2 else a
+        fun meanOf(a: Double?, b: Double?) = if (a != null && b != null) (a + b) / 2 else a
         // [RM-7] A year without a figure for long-term debt does not count as debt-free: total debt without short-term
         // financial debt applies, otherwise the point is not checkable (no free point for a missing year)
-        fun langfrist(x: Jahr): Double? = x.langfristSchulden ?: x.gesamtschulden?.let { g -> (g - (x.kurzfristFinanzschulden ?: 0.0)).coerceAtLeast(0.0) }
-        val langJ = langfrist(j)
-        val langV = langfrist(v)
-        val hebel = langJ?.takeIf { j.bilanzsumme != null }?.let { teil(it, mittel(j.bilanzsumme, v.bilanzsumme)) }
-        val hebelVorher = langV?.takeIf { v.bilanzsumme != null }?.let { teil(it, mittel(v.bilanzsumme, vv?.bilanzsumme)) }
+        fun longTermDebt(x: Jahr): Double? = x.langfristSchulden ?: x.gesamtschulden?.let { g -> (g - (x.kurzfristFinanzschulden ?: 0.0)).coerceAtLeast(0.0) }
+        val langJ = longTermDebt(j)
+        val langV = longTermDebt(v)
+        val hebel = langJ?.takeIf { j.bilanzsumme != null }?.let { partOf(it, meanOf(j.bilanzsumme, v.bilanzsumme)) }
+        val hebelVorher = langV?.takeIf { v.bilanzsumme != null }?.let { partOf(it, meanOf(v.bilanzsumme, vv?.bilanzsumme)) }
         // Without a figure in one of the two years: not checkable
         val hebelPruefbar = langJ != null && langV != null
-        val liq = teil(j.umlaufvermoegen, j.kurzfristSchulden)
-        val liqVorher = teil(v.umlaufvermoegen, v.kurzfristSchulden)
-        val marge = teil(j.bruttogewinn, j.umsatz)
-        val margeVorher = teil(v.bruttogewinn, v.umsatz)
-        val umschlag = teil(j.umsatz, basis)
-        val umschlagVorher = teil(v.umsatz, basisVorher)
-        fun groesser(a: Double?, b: Double?): Boolean? = if (a != null && b != null) a > b else null
+        val liq = partOf(j.umlaufvermoegen, j.kurzfristSchulden)
+        val liqVorher = partOf(v.umlaufvermoegen, v.kurzfristSchulden)
+        val marge = partOf(j.bruttogewinn, j.umsatz)
+        val margeVorher = partOf(v.bruttogewinn, v.umsatz)
+        val umschlag = partOf(j.umsatz, basis)
+        val umschlagVorher = partOf(v.umsatz, basisVorher)
+        fun isGreater(a: Double?, b: Double?): Boolean? = if (a != null && b != null) a > b else null
         // New shares: the issued shares are counted. The shares outstanding also rise when the company hands out
         // treasury shares (employee programs); that is no issuance of new shares. Without the figure in
         // both years the shares outstanding count.
@@ -323,14 +323,14 @@ object Qualitaet {
             listOf(
                 Pruefung(Punkt.RENDITE, roa?.let { it > 0 }, roa),
                 Pruefung(Punkt.CASHFLOW, j.cashflow?.let { it > 0 }, j.cashflow),
-                Pruefung(Punkt.RENDITE_STEIGT, groesser(roa, roaVorher), roa, roaVorher),
-                Pruefung(Punkt.CASHFLOW_UEBER_GEWINN, groesser(cfoQuote, roa), cfoQuote, roa),
+                Pruefung(Punkt.RENDITE_STEIGT, isGreater(roa, roaVorher), roa, roaVorher),
+                Pruefung(Punkt.CASHFLOW_UEBER_GEWINN, isGreater(cfoQuote, roa), cfoQuote, roa),
                 // Debt: decreased (without debt in both years the point counts as passed)
                 Pruefung(Punkt.SCHULDEN_SINKEN, if (hebelPruefbar && hebel != null && hebelVorher != null) hebel < hebelVorher || (hebel == 0.0 && hebelVorher == 0.0) else null, hebel, hebelVorher),
-                Pruefung(Punkt.LIQUIDITAET_STEIGT, groesser(liq, liqVorher), liq, liqVorher),
+                Pruefung(Punkt.LIQUIDITAET_STEIGT, isGreater(liq, liqVorher), liq, liqVorher),
                 Pruefung(Punkt.KEINE_NEUEN_AKTIEN, if (stueck != null && stueckVorher != null) stueck <= stueckVorher * (1 + AKTIEN_SPIELRAUM) else null, stueck, stueckVorher),
-                Pruefung(Punkt.MARGE_STEIGT, groesser(marge, margeVorher), marge, margeVorher),
-                Pruefung(Punkt.UMSCHLAG_STEIGT, groesser(umschlag, umschlagVorher), umschlag, umschlagVorher),
+                Pruefung(Punkt.MARGE_STEIGT, isGreater(marge, margeVorher), marge, margeVorher),
+                Pruefung(Punkt.UMSCHLAG_STEIGT, isGreater(umschlag, umschlagVorher), umschlag, umschlagVorher),
             ),
         )
     }
@@ -338,7 +338,7 @@ object Qualitaet {
     // Classification: 7 to 9 strong, 4 to 6 medium, 0 to 3 weak (measured on the checkable points).
     enum class Stufe { STARK, MITTEL, SCHWACH }
 
-    fun stufe(p: Piotroski): Stufe? {
+    fun levelOf(p: Piotroski): Stufe? {
         if (p.geprueft < 6) return null
         // If checks are missing, the level only applies if it would be the same with every outcome of the missing ones
         fun von(punkte: Int) = when { punkte >= 7 -> Stufe.STARK; punkte >= 4 -> Stufe.MITTEL; else -> Stufe.SCHWACH }
@@ -363,7 +363,7 @@ object Qualitaet {
     // Manual calculation: Toyota debt 43 trillion with total assets of 90 trillion equals 48 %: finance arm. Tesla 7 bn with 120 bn equals 6 %: none.
     const val FINANZSPARTE_SCHULDEN_AB = 0.30
 
-    fun finanzsparte(branche: String, jahre: List<Jahr>): Boolean {
+    fun isFinancialSegment(branche: String, jahre: List<Jahr>): Boolean {
         if (!branche.lowercase().contains("auto manufacturers")) return false
         val l = jahre.maxByOrNull { it.ende } ?: return false
         val s = l.gesamtschulden?.takeIf { it.isFinite() && it > 0.0 } ?: return false
@@ -371,10 +371,10 @@ object Qualitaet {
         return s / b >= FINANZSPARTE_SCHULDEN_AB
     }
 
-    fun fassung(sektor: String, branche: String): Fassung? {
+    fun modelVariant(sektor: String, branche: String): Fassung? {
         val s = sektor.lowercase()
         val b = branche.lowercase()
-        if (s.contains("real estate") || b.contains("reit") || ausgenommen(sektor, branche)) return null
+        if (s.contains("real estate") || b.contains("reit") || isExcludedByTemplate(sektor, branche)) return null
         val herstellerSektor = listOf("industrials", "basic materials", "energy", "consumer cyclical", "consumer defensive", "technology", "healthcare")
             .any { s.contains(it) }
         return if (herstellerSektor && !NICHT_HERSTELLER.containsMatchIn(b)) Fassung.HERSTELLER else Fassung.ANDERE
@@ -386,7 +386,7 @@ object Qualitaet {
     )
 
     // Version by the industries of the stock finder; null for real estate, banks and insurers.
-    fun fassungFinder(branche: String): Fassung? = when (branche) {
+    fun finderVariant(branche: String): Fassung? = when (branche) {
         "IMMOBILIEN", "BANKEN", "VERSICHERUNG" -> null
         in HERSTELLER_BRANCHEN, "" -> Fassung.HERSTELLER
         else -> Fassung.ANDERE
@@ -412,15 +412,15 @@ object Qualitaet {
 
     // [0.85] Buyback blue chips (e.g. McDonald's, Starbucks, Home Depot): negative book equity due to share buybacks
     // with a strong operating business (positive EBIT, positive FCF, interest coverage > 5 or interest-free) is no bankruptcy alarm.
-    fun istBuybackBluechip(j: Jahr): Boolean {
+    fun isBuybackBluechip(j: Jahr): Boolean {
         val ta = j.bilanzsumme?.takeIf { it > 0 && it.isFinite() } ?: return false
         val tl = j.verbindlichkeiten?.takeIf { it > 0 && it.isFinite() } ?: return false
         if (ta >= tl) return false
         val ebit = j.ebit?.takeIf { it.isFinite() && it > 0.0 } ?: return false
-        val fcf = (j.freierCashflowLaufend ?: j.freierCashflow ?: Kapitalkennzahlen.freierCashflow(j))
+        val fcf = (j.freierCashflowLaufend ?: j.freierCashflow ?: Kapitalkennzahlen.unleveredCashFlow(j))
             ?.takeIf { it.isFinite() && it > 0.0 } ?: return false
-        val deckung = Kapitalkennzahlen.zinsdeckung(j)
-        val zinsOk = (deckung != null && deckung.isFinite() && deckung > 5.0) || Kapitalkennzahlen.zinsFrei(j)
+        val deckung = Kapitalkennzahlen.interestCoverage(j)
+        val zinsOk = (deckung != null && deckung.isFinite() && deckung > 5.0) || Kapitalkennzahlen.isInterestFree(j)
         return zinsOk && ebit > 0.0 && fcf > 0.0
     }
 
@@ -428,8 +428,8 @@ object Qualitaet {
     // minus short-term debt applies. null if a building block is missing.
     fun altman(jRohJahr: Jahr, boersenwert: Double?, fassung: Fassung = Fassung.HERSTELLER): Altman? {
         // [0.90] With the balance sheet of the latest quarter if the source has it (the market value is from today, the balance sheet should be close to it too)
-        val jRoh = mitQuartal(jRohJahr)
-        val j = einheitBereinigt(listOf(jRoh), boersenwert).first()
+        val jRoh = withQuarter(jRohJahr)
+        val j = unitCorrected(listOf(jRoh), boersenwert).first()
         val ta = j.bilanzsumme?.takeIf { it > 0 } ?: return null
         val tl = j.verbindlichkeiten?.takeIf { it > 0 } ?: return null
         val wc = j.betriebskapital ?: j.umlaufvermoegen?.let { a -> j.kurzfristSchulden?.let { a - it } } ?: return null
@@ -441,9 +441,9 @@ object Qualitaet {
             val c = 6.72 * ebit / ta
             val d = 1.05 * (ta - tl) / tl
             val z = a + b + c + d
-            if (!Runde20.altmanBrauchbar(z)) return null
+            if (!Runde20.isAltmanUsable(z)) return null
             val zZone = zone(z, fassung)
-            val finaleZone = if (zZone == Zone.GEFAEHRDET && istBuybackBluechip(j)) Zone.GRAU else zZone
+            val finaleZone = if (zZone == Zone.GEFAEHRDET && isBuybackBluechip(j)) Zone.GRAU else zZone
             return Altman(z, finaleZone, a, b, c, d, 0.0, fassung)
         }
         val mv = boersenwert?.takeIf { it > 0 && it.isFinite() } ?: return null
@@ -454,6 +454,6 @@ object Qualitaet {
         val d = 0.6 * mv / tl
         val e = 1.0 * umsatz / ta
         val z = a + b + c + d + e
-        return if (Runde20.altmanBrauchbar(z)) Altman(z, zone(z), a, b, c, d, e) else null
+        return if (Runde20.isAltmanUsable(z)) Altman(z, zone(z), a, b, c, d, e) else null
     }
 }

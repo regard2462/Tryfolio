@@ -8,14 +8,14 @@ internal object IntradayTexte {
     fun text(deutsch: Boolean, key: String, w: List<String> = emptyList()): String {
         var t = (if (deutsch) DE else EN)[key] ?: return ""
         w.forEachIndexed { i, v -> t = t.replace("{$i}", v) }
-        return HinweisTexte.einsetzen(deutsch, t)
+        return HinweisTexte.insertSecrets(deutsch, t)
     }
 
     // Text in the app's language
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, w.toList())
 
     // All keys of one language (the test compares both languages)
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
         "titel" to "Intraday-Rückblick",

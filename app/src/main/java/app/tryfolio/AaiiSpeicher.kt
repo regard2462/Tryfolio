@@ -10,18 +10,18 @@ internal object AaiiSpeicher {
     // Older than this many days the remembered state no longer applies (the survey appears weekly)
     const val HALTBAR_TAGE = 28
 
-    fun schreiben(ordner: File, wochen: List<Fruehwarnung.Umfrage>) {
+    fun writeOut(ordner: File, wochen: List<Fruehwarnung.Umfrage>) {
         if (wochen.isEmpty()) return
         val text = wochen.take(12).joinToString("\n") { "${it.zeit}\t${it.bullisch}\t${it.neutral}\t${it.baerisch}" }
-        runCatching { SichereDatei(File(ordner, "stimmung-aaii.txt")).schreiben(text.toByteArray(Charsets.UTF_8)) }
+        runCatching { SichereDatei(File(ordner, "stimmung-aaii.txt")).writeOut(text.toByteArray(Charsets.UTF_8)) }
     }
 
-    fun lesen(ordner: File, jetzt: Long): List<Fruehwarnung.Umfrage> = runCatching {
-        val roh = SichereDatei(File(ordner, "stimmung-aaii.txt")).lesen().toString(Charsets.UTF_8)
-        parsen(roh).takeIf { l -> l.firstOrNull()?.let { jetzt - it.zeit <= HALTBAR_TAGE * 86_400_000L } == true }.orEmpty()
+    fun readFrom(ordner: File, jetzt: Long): List<Fruehwarnung.Umfrage> = runCatching {
+        val roh = SichereDatei(File(ordner, "stimmung-aaii.txt")).readFrom().toString(Charsets.UTF_8)
+        parseSurveys(roh).takeIf { l -> l.firstOrNull()?.let { jetzt - it.zeit <= HALTBAR_TAGE * 86_400_000L } == true }.orEmpty()
     }.getOrDefault(emptyList())
 
-    fun parsen(text: String): List<Fruehwarnung.Umfrage> = text.lineSequence().mapNotNull { z ->
+    fun parseSurveys(text: String): List<Fruehwarnung.Umfrage> = text.lineSequence().mapNotNull { z ->
         val f = z.split('\t')
         if (f.size < 4) return@mapNotNull null
         val zeit = f[0].toLongOrNull() ?: return@mapNotNull null

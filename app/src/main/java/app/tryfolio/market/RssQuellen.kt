@@ -9,9 +9,9 @@ import app.tryfolio.market.Rss.Quelle
 // and crypto 15, technology 30, central banks and authorities 30 to 60, blogs 60.
 // Only title, short teaser and link to the source. The whole post from the feed (volltext) is only for authorities, central banks
 // and blogs; from newspapers, broadcasters and portals comes the short teaser, the article opens on the original page and the text only on tap
-// (Rss.automatischLesen). SPIEGEL, manager magazin, 11Freunde and FAZ show only headline and link (Rss.nurSchlagzeile).
+// (Rss.isAutoReadable). SPIEGEL, manager magazin, 11Freunde and FAZ show only headline and link (Rss.isHeadlineOnly).
 // Peculiarities: feeds via Google News deliver only titles and redirects and load only with consent to Google News,
-// Bluesky posts have no title (Rss.titelAusText), wallstreet-online puts advertising with id 0 at the start, Markets
+// Bluesky posts have no title (Rss.titleFromText), wallstreet-online puts advertising with id 0 at the start, Markets
 // Insider declares ISO-8859-1 and delivers UTF-8, ESMA and Nikkei have no date, the Bank of Canada carries dates in the
 // future (only speeches here).
 object RssQuellen {
@@ -29,30 +29,30 @@ object RssQuellen {
     ) = Quelle(s, name, url, k, a, kurz = kurz, abstandMs = minuten * MIN, gruppe = gruppe, volltext = volltext && a in VOLLTEXT_ANBIETER,
         google = google, sprache = sprache)
 
-    private fun bluesky(handle: String) = "https://bsky.app/profile/$handle/rss"
+    private fun blueskyWeek(handle: String) = "https://bsky.app/profile/$handle/rss"
 
-    private fun googleSite(abfrage: String) = "https://news.google.com/rss/search?q=$abfrage&hl=en-US&gl=US&ceid=US:en"
+    private fun googleSiteQuery(abfrage: String) = "https://news.google.com/rss/search?q=$abfrage&hl=en-US&gl=US&ceid=US:en"
 
     // Keys of all feeds of this list: they start switched off
-    val SCHLUESSEL: Set<String> by lazy { alle(true).mapTo(HashSet()) { it.schluessel } }
+    val SCHLUESSEL: Set<String> by lazy { allOf(true).mapTo(HashSet()) { it.schluessel } }
 
-    fun alle(deutsch: Boolean): List<Quelle> =
-        agenturen() + presse() + weltpresse() + sender(deutsch) + portale() + krypto() + mitteilungen() + notenbanken() +
-            behoerden() + technik() + blogs() + RssQuellen0812.quellen() + englisch()
+    fun allOf(deutsch: Boolean): List<Quelle> =
+        agencySources() + pressSources() + worldPressSources() + broadcasterSources(deutsch) + portalSources() + cryptoOf() + releaseSources() + centralBankSources() +
+            authorityList() + technologyStatement() + blogSources() + RssQuellen0812.sourcesOf() + inEnglish()
 
-    private fun agenturen(): List<Quelle> {
+    private fun agencySources(): List<Quelle> {
         val a = Anbieter.AGENTUREN
         return listOf(
-            q("reuters-bsky", "Reuters", bluesky("reuters.com"), Kategorie.MAERKTE, a, "reuters", minuten = 10),
-            q("ap-bsky", "AP", bluesky("apnews.com"), Kategorie.KONJUNKTUR, a, "ap", minuten = 10),
-            q("ap-wirtschaft", "AP", googleSite("site:apnews.com+business"), Kategorie.UNTERNEHMEN, a, "ap", minuten = 10, google = true),
-            q("bloomberg-bsky", "Bloomberg", bluesky("bloomberg.com"), Kategorie.MAERKTE, a, "bloomberg", minuten = 10),
+            q("reuters-bsky", "Reuters", blueskyWeek("reuters.com"), Kategorie.MAERKTE, a, "reuters", minuten = 10),
+            q("ap-bsky", "AP", blueskyWeek("apnews.com"), Kategorie.KONJUNKTUR, a, "ap", minuten = 10),
+            q("ap-wirtschaft", "AP", googleSiteQuery("site:apnews.com+business"), Kategorie.UNTERNEHMEN, a, "ap", minuten = 10, google = true),
+            q("bloomberg-bsky", "Bloomberg", blueskyWeek("bloomberg.com"), Kategorie.MAERKTE, a, "bloomberg", minuten = 10),
                     q("financialjuice", "FinancialJuice", "https://www.financialjuice.com/feed.ashx?xy=rss", Kategorie.MAERKTE, a, "financialjuice", minuten = 10),
         )
     }
 
     // German-language press.
-    private fun presse(): List<Quelle> {
+    private fun pressSources(): List<Quelle> {
         val a = Anbieter.PRESSE
         return listOf(
             q("welt-finanzen", "WELT", "https://www.welt.de/feeds/section/finanzen.rss", Kategorie.MAERKTE, a, "welt", sprache = "de"),
@@ -74,7 +74,7 @@ object RssQuellen {
     }
 
     // International press. Paid papers: headline and teaser from the feed.
-    private fun weltpresse(): List<Quelle> {
+    private fun worldPressSources(): List<Quelle> {
         val a = Anbieter.WELTPRESSE
         val ft = "Financial Times"
         val bb = "Bloomberg"
@@ -90,11 +90,11 @@ object RssQuellen {
             q("bloomberg-technik", bb, "https://feeds.bloomberg.com/technology/news.rss", Kategorie.UNTERNEHMEN, a, "bloomberg"),
             q("bloomberg-wirtschaft", bb, "https://feeds.bloomberg.com/economics/news.rss", Kategorie.KONJUNKTUR, a, "bloomberg"),
             q("bloomberg-politik", bb, "https://feeds.bloomberg.com/politics/news.rss", Kategorie.KONJUNKTUR, a, "bloomberg"),
-            q("wsj-bsky", "The Wall Street Journal", bluesky("wsj.com"), Kategorie.MAERKTE, a, "wsj", kurz = "WSJ", minuten = 10),
-            q("barrons", "Barron's", googleSite("site:barrons.com"), Kategorie.MAERKTE, a, "barrons", google = true),
+            q("wsj-bsky", "The Wall Street Journal", blueskyWeek("wsj.com"), Kategorie.MAERKTE, a, "wsj", kurz = "WSJ", minuten = 10),
+            q("barrons", "Barron's", googleSiteQuery("site:barrons.com"), Kategorie.MAERKTE, a, "barrons", google = true),
             q("economist-business", ec, "https://www.economist.com/business/rss.xml", Kategorie.UNTERNEHMEN, a, "economist", kurz = "Economist", minuten = 30),
             q("economist-finanzen", ec, "https://www.economist.com/finance-and-economics/rss.xml", Kategorie.KONJUNKTUR, a, "economist", kurz = "Economist", minuten = 30),
-            q("economist-bsky", ec, bluesky("economist.com"), Kategorie.KONJUNKTUR, a, "economist", kurz = "Economist"),
+            q("economist-bsky", ec, blueskyWeek("economist.com"), Kategorie.KONJUNKTUR, a, "economist", kurz = "Economist"),
             q("presse-guardian", "The Guardian", "https://www.theguardian.com/uk/business/rss", Kategorie.KONJUNKTUR, a, "guardian", kurz = "Guardian"),
             q("nikkei", "Nikkei Asia", "https://asia.nikkei.com/rss/feed/nar", Kategorie.KONJUNKTUR, a, "nikkei", kurz = "Nikkei", minuten = 30),
             q("scmp-business", "South China Morning Post", "https://www.scmp.com/rss/92/feed", Kategorie.UNTERNEHMEN, a, "scmp", kurz = "SCMP"),
@@ -108,7 +108,7 @@ object RssQuellen {
         )
     }
 
-    private fun sender(deutsch: Boolean): List<Quelle> {
+    private fun broadcasterSources(deutsch: Boolean): List<Quelle> {
         val a = Anbieter.SENDER
         return listOf(
             q("dlf-wirtschaft", "Deutschlandfunk", "https://www.deutschlandfunk.de/wirtschaft-106.rss", Kategorie.KONJUNKTUR, a, "dlf", kurz = "DLF", sprache = "de"),
@@ -132,7 +132,7 @@ object RssQuellen {
     }
 
     // Financial portals, plus commodities and currencies.
-    private fun portale(): List<Quelle> {
+    private fun portalSources(): List<Quelle> {
         val a = Anbieter.PORTALE
         return listOf(
             q("onvista", "onvista", "https://www.onvista.de/news/feed/rss.xml", Kategorie.MAERKTE, a, "onvista", minuten = 10, sprache = "de"),
@@ -145,17 +145,17 @@ object RssQuellen {
             q("sa-news", "Seeking Alpha", "https://seekingalpha.com/market_currents.xml", Kategorie.MAERKTE, a, "sa", minuten = 10),
             q("sa-breakfast", "Seeking Alpha", "https://seekingalpha.com/tag/wall-st-breakfast.xml", Kategorie.MAERKTE, a, "sa", minuten = 60),
             q("markets-insider", "Markets Insider", "https://markets.businessinsider.com/rss/news", Kategorie.UNTERNEHMEN, a, "mi", minuten = 10),
-            q("zacks", "Zacks", googleSite("site:zacks.com"), Kategorie.MAERKTE, a, "zacks", google = true),
+            q("zacks", "Zacks", googleSiteQuery("site:zacks.com"), Kategorie.MAERKTE, a, "zacks", google = true),
             q("finextra", "Finextra", "https://www.finextra.com/rss/headlines.aspx", Kategorie.UNTERNEHMEN, a, "finextra"),
             q("fxstreet", "FXStreet", "https://www.fxstreet.com/rss/news", Kategorie.ROHSTOFFE_DEVISEN, a, "fxstreet", minuten = 10),
             q("forexlive", "investingLive", "https://www.forexlive.com/feed/news", Kategorie.ROHSTOFFE_DEVISEN, a, "forexlive", minuten = 10),
             q("oilprice", "OilPrice.com", "https://oilprice.com/rss/main", Kategorie.ROHSTOFFE_DEVISEN, a, "oilprice", kurz = "OilPrice"),
-            q("kitco", "Kitco", googleSite("site:kitco.com"), Kategorie.ROHSTOFFE_DEVISEN, a, "kitco", google = true),
+            q("kitco", "Kitco", googleSiteQuery("site:kitco.com"), Kategorie.ROHSTOFFE_DEVISEN, a, "kitco", google = true),
         )
     }
 
     // Crypto.
-    private fun krypto(): List<Quelle> {
+    private fun cryptoOf(): List<Quelle> {
         val a = Anbieter.KRYPTO
         val k = Kategorie.KRYPTO
         return listOf(
@@ -169,7 +169,7 @@ object RssQuellen {
         )
     }
 
-    private fun mitteilungen(): List<Quelle> {
+    private fun releaseSources(): List<Quelle> {
         val a = Anbieter.MITTEILUNGEN
         return listOf(
             q("businesswire", "Business Wire", "https://feed.businesswire.com/rss/home/?rss=G1QFDERJXkJeEFtRWQ==", Kategorie.UNTERNEHMEN, a, "businesswire"),
@@ -178,7 +178,7 @@ object RssQuellen {
         )
     }
 
-    private fun notenbanken(): List<Quelle> {
+    private fun centralBankSources(): List<Quelle> {
         val a = Anbieter.NOTENBANKEN
         val z = Kategorie.ZENTRALBANKEN
         return listOf(
@@ -190,7 +190,7 @@ object RssQuellen {
         )
     }
 
-    private fun behoerden(): List<Quelle> {
+    private fun authorityList(): List<Quelle> {
         val a = Anbieter.BEHOERDEN
         return listOf(
             q("esma", "ESMA", "https://www.esma.europa.eu/rss.xml", Kategorie.UNTERNEHMEN, a, "esma", minuten = 60, volltext = true),
@@ -200,7 +200,7 @@ object RssQuellen {
         )
     }
 
-    private fun technik(): List<Quelle> {
+    private fun technologyStatement(): List<Quelle> {
         val a = Anbieter.TECHNIK
         val k = Kategorie.UNTERNEHMEN
         return listOf(
@@ -213,7 +213,7 @@ object RssQuellen {
     }
 
     // Further English-language newspapers, broadcasters, authorities and specialist sites.
-    private fun englisch(): List<Quelle> {
+    private fun inEnglish(): List<Quelle> {
         val w = Anbieter.WELTPRESSE
         return listOf(
             q("guardian-us", "The Guardian", "https://www.theguardian.com/us/business/rss", Kategorie.KONJUNKTUR, w, "guardian-rss", kurz = "Guardian US"),
@@ -244,17 +244,17 @@ object RssQuellen {
     }
 
     // Blogs in the tab „Briefe und Blogs“, once per hour.
-    private fun blogs(): List<Quelle> {
-        fun blog(s: String, name: String, url: String, volltext: Boolean = false) =
+    private fun blogSources(): List<Quelle> {
+        fun blogSource(s: String, name: String, url: String, volltext: Boolean = false) =
             Quelle("blog-$s", name, url, Kategorie.BLOGS, Anbieter.BRIEFE, abstandMs = 60 * MIN, volltext = volltext, sprache = "en")
         return listOf(
-            blog("zerohedge", "ZeroHedge", "https://cms.zerohedge.com/fullrss2.xml"),
-            blog("calculatedrisk", "Calculated Risk", "https://calculatedrisk.substack.com/feed", volltext = true),
-            blog("abnormal", "Abnormal Returns", "https://abnormalreturns.com/feed/"),
-            blog("wolfstreet", "Wolf Street", "https://wolfstreet.com/feed/"),
-            blog("libertystreet", "Liberty Street Economics (New York Fed)", "https://libertystreeteconomics.newyorkfed.org/feed/"),
-            blog("atlantafed", "Atlanta Fed", "https://www.atlantafed.org/rss/macroblog"),
-            blog("voxeu", "VoxEU (CEPR)", "https://cepr.org/rss/vox-content"),
+            blogSource("zerohedge", "ZeroHedge", "https://cms.zerohedge.com/fullrss2.xml"),
+            blogSource("calculatedrisk", "Calculated Risk", "https://calculatedrisk.substack.com/feed", volltext = true),
+            blogSource("abnormal", "Abnormal Returns", "https://abnormalreturns.com/feed/"),
+            blogSource("wolfstreet", "Wolf Street", "https://wolfstreet.com/feed/"),
+            blogSource("libertystreet", "Liberty Street Economics (New York Fed)", "https://libertystreeteconomics.newyorkfed.org/feed/"),
+            blogSource("atlantafed", "Atlanta Fed", "https://www.atlantafed.org/rss/macroblog"),
+            blogSource("voxeu", "VoxEU (CEPR)", "https://cepr.org/rss/vox-content"),
         )
     }
 }

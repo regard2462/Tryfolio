@@ -19,10 +19,10 @@ object UkRegister {
     // Wording that the licence prescribes for the attribution
     const val NENNUNG = "Contains Parliamentary information licensed under the Open Parliament Licence v3.0"
 
-    fun adresse(skip: Int) = "$API?CategoryId=$KATEGORIE&Take=$SEITEN_GROESSE&Skip=$skip"
+    fun addressFrom(skip: Int) = "$API?CategoryId=$KATEGORIE&Take=$SEITEN_GROESSE&Skip=$skip"
 
     // Parliament's page with all registered interests of a member.
-    fun personSeite(personId: Long) = "https://members.parliament.uk/member/$personId/registeredinterests"
+    fun personPageUrl(personId: Long) = "https://members.parliament.uk/member/$personId/registeredinterests"
 
     // A declared shareholding. Schwelle: share of capital in % or value in pounds, as the entry states it.
     // Dates as YYYY-MM-DD or empty; ende set: the holding no longer exists.
@@ -37,16 +37,16 @@ object UkRegister {
     data class Seite(val gesamt: Int, val gelesen: Int, val eintraege: List<Beteiligung>)
 
     private fun JsonObject.text(k: String): String? = (this[k] as? JsonPrimitive)?.contentOrNull
-    private fun datum(s: String?): String = s?.trim()?.take(10)?.takeIf { Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(it) }.orEmpty()
+    private fun dateOf(s: String?): String = s?.trim()?.take(10)?.takeIf { Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(it) }.orEmpty()
 
     // Threshold from the wording of the entry: „over 15% of issued share capital“ or „valued at more than £70,000“.
-    fun schwelle(text: String): Pair<Int?, Long?> {
+    fun quantileThreshold(text: String): Pair<Int?, Long?> {
         val prozent = Regex("(\\d{1,3})\\s*%").find(text)?.groupValues?.get(1)?.toIntOrNull()
         val pfund = Regex("£\\s*([\\d,]+)").find(text)?.groupValues?.get(1)?.replace(",", "")?.toLongOrNull()
         return prozent to pfund
     }
 
-    fun seiteLesen(json: String): Seite? = runCatching {
+    fun parseProjectionPage(json: String): Seite? = runCatching {
         val o = Json.parseToJsonElement(json) as? JsonObject ?: return null
         val gesamt = o.text("totalResults")?.toIntOrNull() ?: return null
         val items = o["items"] as? JsonArray ?: return null
@@ -60,13 +60,13 @@ object UkRegister {
             val firma = (felder["OrganisationName"]?.takeIf { it.isNotEmpty() }
                 ?: x.text("summary")?.trim()?.removePrefix("Shares in ")?.trim()?.takeIf { it.isNotEmpty() }
                 ?: return@mapNotNull null).replace(Regex("\\s+"), " ")
-            val (prozent, pfund) = schwelle(felder["ShareholdingThreshold"].orEmpty())
+            val (prozent, pfund) = quantileThreshold(felder["ShareholdingThreshold"].orEmpty())
             Beteiligung(
                 id = x.text("id")?.toLongOrNull() ?: return@mapNotNull null,
                 personId = m.text("id")?.toLongOrNull() ?: 0L, person = person, partei = m.text("party")?.trim().orEmpty(), firma = firma,
                 schwelleProzent = prozent, schwellePfund = pfund,
-                gemeldet = datum(x.text("registrationDate")).ifEmpty { datum(x.text("publishedDate")) },
-                seit = datum(felder["RegistrableDate"]), ende = datum(felder["EndDate"]),
+                gemeldet = dateOf(x.text("registrationDate")).ifEmpty { dateOf(x.text("publishedDate")) },
+                seit = dateOf(felder["RegistrableDate"]), ende = dateOf(felder["EndDate"]),
             )
         }
         Seite(gesamt, items.size, liste)
@@ -83,7 +83,7 @@ object UkRegister {
     }
 
     // Number of persons with at least one existing shareholding.
-    fun personen(liste: List<Beteiligung>): Int = liste.filter { it.aktuell }.map { if (it.personId > 0) it.personId.toString() else it.person }.distinct().size
+    fun personsOf(liste: List<Beteiligung>): Int = liste.filter { it.aktuell }.map { if (it.personId > 0) it.personId.toString() else it.person }.distinct().size
 
     // ------------------------------------------------------------ Assignment to a stock
 
@@ -95,7 +95,7 @@ object UkRegister {
     )
 
     // Core of the name and family of the legal form; null without a legal form at the end or with too short a core.
-    fun firmenSchluessel(name: String): Pair<String, String>? {
+    fun companyKey(name: String): Pair<String, String>? {
         val worte = name.lowercase().replace(".", "").replace("&", " and ").replace(Regex("[^\\p{L}\\p{N}]+"), " ")
             .replace(Regex("\\bpublic limited company\\b"), "plc").trim()
             .split(' ').filter { it.isNotEmpty() }.toMutableList()
@@ -110,8 +110,8 @@ object UkRegister {
 
     // Existing holdings in exactly this company: same name core and same family of the legal form. Without a
     // legal form on one of the two sides there is no assignment (then the search by name remains).
-    fun zuFirma(liste: List<Beteiligung>, firmenname: String): List<Beteiligung> {
-        val ziel = firmenSchluessel(firmenname) ?: return emptyList()
-        return sortiert(liste.filter { it.aktuell && firmenSchluessel(it.firma) == ziel })
+    fun holdingsOfCompany(liste: List<Beteiligung>, firmenname: String): List<Beteiligung> {
+        val ziel = companyKey(firmenname) ?: return emptyList()
+        return sortiert(liste.filter { it.aktuell && companyKey(it.firma) == ziel })
     }
 }

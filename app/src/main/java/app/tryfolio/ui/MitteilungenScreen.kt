@@ -30,9 +30,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.tryfolio.AppState
-import app.tryfolio.wirkungsBestand
-import app.tryfolio.finderAlarmAus
-import app.tryfolio.finderAlarmeLesen
+import app.tryfolio.impactHoldings
+import app.tryfolio.disableFinderAlert
+import app.tryfolio.readFinderAlerts
 import app.tryfolio.data.MITTEILUNG_ALLE
 import app.tryfolio.data.MITTEILUNG_EIGENE
 import app.tryfolio.data.MITTEILUNG_EIGENE_WICHTIGE
@@ -48,7 +48,7 @@ const val MITTEILUNGEN = "mitteilungen"
 
 // Notifications by kind, one switch per kind; a tap on the name shows explanation and sub-items.
 @Composable
-fun MitteilungenScreen(state: AppState, onBack: () -> Unit, zuGlocken: Boolean = false, oeffnen: (String) -> Unit) {
+fun NotificationsScreen(state: AppState, onBack: () -> Unit, zuGlocken: Boolean = false, oeffnen: (String) -> Unit) {
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val dismiss = rememberSwipeDownDismiss(onBack)
@@ -56,14 +56,14 @@ fun MitteilungenScreen(state: AppState, onBack: () -> Unit, zuGlocken: Boolean =
     val account by state.account.collectAsStateWithLifecycle()
     val keinStand = remember { kotlinx.coroutines.flow.MutableStateFlow(app.tryfolio.market.CopyRepository.Stand()) }
     val stand by (state.copy?.stand ?: keinStand).collectAsStateWithLifecycle()
-    val personen = remember(settings.copyGlocke) { state.glocken(settings).sorted() }
+    val personen = remember(settings.copyGlocke) { state.bellKeys(settings).sorted() }
     var wertBlatt by remember { mutableStateOf<Pair<String, String>?>(null) }
     // Alerts of the stock finder (template and market), can be switched off along in the „Glocken“ (bells) list
     var finder by remember { mutableStateOf<List<app.tryfolio.FinderAlarm>>(emptyList()) }
-    LaunchedEffect(Unit) { finder = state.finderAlarmeLesen().filter { finderAlarmAnzeigen(it) } }
-    val arten = remember { Mitteilungsarten.arten(Plattform.aktualisierbar) }
+    LaunchedEffect(Unit) { finder = state.readFinderAlerts().filter { canShowFinderAlert(it) } }
+    val arten = remember { Mitteilungsarten.kindsOf(Plattform.aktualisierbar) }
     // Position of the „Glocken“ heading: header, main switch, the kinds, the row of prices in the bar
-    val glockenStelle = Mitteilungsarten.glockenStelle(arten.size) + 1
+    val glockenStelle = Mitteilungsarten.bellSlot(arten.size) + 1
     LaunchedEffect(zuGlocken) { if (zuGlocken) liste.scrollToItem(glockenStelle) }
 
     LazyColumn(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).sheetDismiss(dismiss) { !liste.canScrollBackward }, state = liste) {
@@ -78,13 +78,13 @@ fun MitteilungenScreen(state: AppState, onBack: () -> Unit, zuGlocken: Boolean =
             )
         }
         arten.forEach { art ->
-            item(key = "art-${art.name}") { ArtZeile(state, art, oeffnen, scope, personen.size) { scope.launch { liste.animateScrollToItem(glockenStelle) } } }
+            item(key = "art-${art.name}") { NotificationKindRow(state, art, oeffnen, scope, personen.size) { scope.launch { liste.animateScrollToItem(glockenStelle) } } }
         }
         // Prices in the notification bar (0.88, Android only)
-        item(key = "kursleiste", contentType = "kursleiste") { KursLeisteAbschnitt(state, settings, scope) }
-        glockenListe(
+        item(key = "kursleiste", contentType = "kursleiste") { PriceBarSection(state, settings, scope) }
+        bellList(
             state, account.alerts, personen, stand, oeffnen, finder,
-            finderAus = { a -> scope.launch { finder = state.finderAlarmAus(a.universum, a.vorlage).filter { finderAlarmAnzeigen(it) } } },
+            finderAus = { a -> scope.launch { finder = state.disableFinderAlert(a.universum, a.vorlage).filter { canShowFinderAlert(it) } } },
         ) { symbol, name -> wertBlatt = symbol to name }
         item { Spacer(Modifier.height(40.dp)) }
     }
@@ -93,7 +93,7 @@ fun MitteilungenScreen(state: AppState, onBack: () -> Unit, zuGlocken: Boolean =
 
 // One kind: name with arrow (tap expands) and switch; below it explanation and sub-items.
 @Composable
-private fun ArtZeile(state: AppState, art: Mitteilungsarten.Art, oeffnen: (String) -> Unit, scope: CoroutineScope, personen: Int, zuGlocken: () -> Unit) {
+private fun NotificationKindRow(state: AppState, art: Mitteilungsarten.Art, oeffnen: (String) -> Unit, scope: CoroutineScope, personen: Int, zuGlocken: () -> Unit) {
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
     var offen by rememberSaveable(art.name) { mutableStateOf(false) }
     val an = Mitteilungsarten.an(settings, art)
@@ -116,14 +116,14 @@ private fun ArtZeile(state: AppState, art: Mitteilungsarten.Art, oeffnen: (Strin
             Modifier.weight(1f).then(if (ohneInhalt) Modifier else Modifier.clickable(role = Role.Button, onClickLabel = if (offen) S.less else S.more) { offen = !offen }),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (!ohneInhalt) { AufklappPfeil(offen); Spacer(Modifier.width(10.dp)) }
+            if (!ohneInhalt) { ExpandArrow(offen); Spacer(Modifier.width(10.dp)) }
             Text(titel, style = MaterialTheme.typography.bodyLarge)
         }
         Spacer(Modifier.width(12.dp))
         Switch(
             checked = an,
-            modifier = Modifier.beschreibung(titel),
-            onCheckedChange = { v -> scope.launch { state.settings.update { Mitteilungsarten.setzen(it, art, v) } } },
+            modifier = Modifier.tradeDescription(titel),
+            onCheckedChange = { v -> scope.launch { state.settings.update { Mitteilungsarten.setTo(it, art, v) } } },
             // Colours like ToggleRow
             colors = SwitchDefaults.colors(
                 checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
@@ -139,48 +139,48 @@ private fun ArtZeile(state: AppState, art: Mitteilungsarten.Art, oeffnen: (Strin
     Column(Modifier.fillMaxWidth()) {
         when (art) {
             Mitteilungsarten.Art.UPDATES -> Unit
-            Mitteilungsarten.Art.DEPOT -> AufklappText(S.mtDepotHinweis, abstand)
-            Mitteilungsarten.Art.ALARME -> { AufklappText(S.mtAlarmeHinweis, abstand); AlarmZusatzAbschnitt(state) }
+            Mitteilungsarten.Art.DEPOT -> ExpandableText(S.mtDepotHinweis, abstand)
+            Mitteilungsarten.Art.ALARME -> { ExpandableText(S.mtAlarmeHinweis, abstand); AlertExtrasSection(state) }
             Mitteilungsarten.Art.RUECKBLICK -> {
                 val rueckblicke by state.rueckblicke.collectAsStateWithLifecycle()
-                LaunchedEffect(Unit) { state.rueckblickeLaden() }
-                AufklappText(S.rbMitteilungHinweis, abstand)
+                LaunchedEffect(Unit) { state.loadDailyReviews() }
+                ExpandableText(S.rbMitteilungHinweis, abstand)
                 // Switch and time are on the review page
-                NavRow(S.rbTitel, rueckblickZeile(rueckblicke?.tage?.size ?: 0, settings)) { oeffnen("rueckblick") }
+                NavRow(S.rbTitel, reviewProfileLine(rueckblicke?.tage?.size ?: 0, settings)) { oeffnen("rueckblick") }
             }
             Mitteilungsarten.Art.NEWS -> {
                 Column(Modifier.padding(horizontal = 8.dp)) {
                     listOf(MITTEILUNG_WICHTIGE, MITTEILUNG_EIGENE_WICHTIGE, MITTEILUNG_EIGENE, MITTEILUNG_ALLE, MITTEILUNG_QUELLEN).forEach { stufe ->
                         val neu = stufe == MITTEILUNG_EIGENE || stufe == MITTEILUNG_EIGENE_WICHTIGE || stufe == MITTEILUNG_QUELLEN
                         OptionRow(
-                            if (neu) S.feedMeldeOption(stufe) else S.newsNotifyOption(stufe),
-                            if (neu) S.feedMeldeOptionHint(stufe) else S.newsNotifyOptionHint(stufe),
+                            if (neu) S.feedNotifyOption(stufe) else S.newsNotifyOption(stufe),
+                            if (neu) S.feedNotifyOptionHint(stufe) else S.newsNotifyOptionHint(stufe),
                             settings.newsMitteilung == stufe,
-                        ) { state.newsMitteilungSetzen(stufe) }
+                        ) { state.setNewsNotification(stufe) }
                     }
                 }
-                NewsMeldeAuswahl(state, settings)
+                NewsNotifySelection(state, settings)
             }
             // The bells for persons and insiders are in the „Glocken“ list further down
             Mitteilungsarten.Art.COPY -> {
-                AufklappText(app.tryfolio.i18n.Runde8aTexte.t("mt.copy"), abstand)
+                ExpandableText(app.tryfolio.i18n.Runde8aTexte.t("mt.copy"), abstand)
                 NavRow(S.glockeListe, S.copyBellsSubtitle(personen)) { zuGlocken() }
             }
             Mitteilungsarten.Art.WELT -> {
-                AufklappText(S.mtWeltHinweis, abstand)
+                ExpandableText(S.mtWeltHinweis, abstand)
                 // [0.75] Securities in the portfolio for which only expired classifications exist: no more notification, this is stated here
                 var alt by remember { mutableStateOf<Pair<Int, Long>?>(null) }
                 LaunchedEffect(Unit) {
                     alt = try {
-                        val depot = state.wirkungsBestand().first
+                        val depot = state.impactHoldings().first
                         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                            app.tryfolio.engine.WeltMeldung.ausgeblendet(
+                            app.tryfolio.engine.WeltMeldung.isHiddenByAge(
                                 app.tryfolio.engine.Einflussverzeichnis.geladen, depot, java.time.LocalDate.now().toEpochDay(),
                             )
                         }
                     } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
                 }
-                alt?.let { (n, bis) -> WeltZeile(S.abhAbgelaufen, n.toString(), listOf(S.abhAbgelaufenHinweis(Fmt.date(bis * 86_400_000L)))) }
+                alt?.let { (n, bis) -> WorldRow(S.abhAbgelaufen, n.toString(), listOf(S.abhExpiredNote(Fmt.date(bis * 86_400_000L)))) }
             }
         }
     }

@@ -58,10 +58,10 @@ object FinderRueckblickMessung {
 
     // ------------------------------------------------------------ Statistics
 
-    fun mittel(x: List<Double>): Double? = if (x.isEmpty()) null else x.sum() / x.size
+    fun meanOf(x: List<Double>): Double? = if (x.isEmpty()) null else x.sum() / x.size
 
     // average ranks (equal values share the rank), from 1.
-    fun raenge(x: List<Double>): DoubleArray {
+    fun percentileRanks(x: List<Double>): DoubleArray {
         val idx = x.indices.sortedBy { x[it] }
         val r = DoubleArray(x.size)
         var i = 0
@@ -78,8 +78,8 @@ object FinderRueckblickMessung {
     // rank correlation per Spearman (Pearson of the ranks); null below MIN_IC pairs or without spread.
     fun spearman(a: List<Double>, b: List<Double>, min: Int = MIN_IC): Double? {
         if (a.size != b.size || a.size < min) return null
-        val ra = raenge(a)
-        val rb = raenge(b)
+        val ra = percentileRanks(a)
+        val rb = percentileRanks(b)
         val ma = ra.average()
         val mb = rb.average()
         var sab = 0.0
@@ -96,13 +96,13 @@ object FinderRueckblickMessung {
 
     // mean and standard error per Newey-West: overlapping periods (twelve months of return, measured anew every
     // month) depend on each other, lag months are taken into account with decreasing weight.
-    fun mittelUndFehler(x: List<Double>, lag: Int): Pair<Double, Double>? {
+    fun meanAndStandardError(x: List<Double>, lag: Int): Pair<Double, Double>? {
         val n = x.size
         if (n < 2) return null
         val m = x.average()
-        fun gamma(k: Int): Double = (k until n).sumOf { (x[it] - m) * (x[it - k] - m) } / n
-        var v = gamma(0)
-        for (k in 1..minOf(lag, n - 1)) v += 2.0 * (1.0 - k / (lag + 1.0)) * gamma(k)
+        fun autocovariance(k: Int): Double = (k until n).sumOf { (x[it] - m) * (x[it - k] - m) } / n
+        var v = autocovariance(0)
+        for (k in 1..minOf(lag, n - 1)) v += 2.0 * (1.0 - k / (lag + 1.0)) * autocovariance(k)
         return m to sqrt(maxOf(v, 0.0) / n)
     }
 
@@ -110,41 +110,41 @@ object FinderRueckblickMessung {
 
     // securities by total score (engine, Aktienfinder.gesamt) descending, on a tie by symbol.
     fun sortiert(s: Stichtag, gewichte: Map<Bereich, Double>): List<Wert> =
-        s.werte.map { it to Aktienfinder.gesamt(it.bereiche, gewichte) }
+        s.werte.map { it to Aktienfinder.overallOf(it.bereiche, gewichte) }
             .sortedWith(compareByDescending<Pair<Wert, Double>> { it.second }.thenBy { it.first.symbol }).map { it.first }
 
     // equally weighted return of the best n; null as long as the horizon is open.
-    fun topRendite(s: Stichtag, gewichte: Map<Bereich, Double>, n: Int, h: Int): Double? =
-        mittel(sortiert(s, gewichte).take(n).mapNotNull { it.rendite[h] })
+    fun topPicksReturn(s: Stichtag, gewichte: Map<Bereich, Double>, n: Int, h: Int): Double? =
+        meanOf(sortiert(s, gewichte).take(n).mapNotNull { it.rendite[h] })
 
     // equally weighted average of all assessed securities.
-    fun universum(s: Stichtag, h: Int): Double? = mittel(s.werte.mapNotNull { it.rendite[h] })
+    fun universeReturn(s: Stichtag, h: Int): Double? = meanOf(s.werte.mapNotNull { it.rendite[h] })
 
     // rank correlation between total score and return.
     fun ic(s: Stichtag, gewichte: Map<Bereich, Double>, h: Int): Double? {
-        val l = s.werte.mapNotNull { w -> w.rendite[h]?.let { Aktienfinder.gesamt(w.bereiche, gewichte) to it } }
+        val l = s.werte.mapNotNull { w -> w.rendite[h]?.let { Aktienfinder.overallOf(w.bereiche, gewichte) to it } }
         return spearman(l.map { it.first }, l.map { it.second })
     }
 
     // rank correlation of an area, only securities with data in this area (at least MIN_BEREICH).
-    fun bereichIc(s: Stichtag, b: Bereich, h: Int): Double? {
+    fun categoryIc(s: Stichtag, b: Bereich, h: Int): Double? {
         val l = s.werte.mapNotNull { w -> val p = w.bereiche[b] ?: return@mapNotNull null; w.rendite[h]?.let { p to it } }
         return spearman(l.map { it.first }, l.map { it.second }, MIN_BEREICH)
     }
 
     // rank correlation of a single metric, only securities with data (at least MIN_BEREICH).
-    fun kennzahlIc(s: Stichtag, k: Aktienfinder.Kennzahl, h: Int): Double? {
+    fun metricIc(s: Stichtag, k: Aktienfinder.Kennzahl, h: Int): Double? {
         val l = s.werte.mapNotNull { w -> val p = w.kennzahlen[k] ?: return@mapNotNull null; w.rendite[h]?.let { p to it } }
         return spearman(l.map { it.first }, l.map { it.second }, MIN_BEREICH)
     }
 
     // best quintile minus worst quintile.
-    fun spanne(s: Stichtag, gewichte: Map<Bereich, Double>, h: Int): Double? {
+    fun spreadOf(s: Stichtag, gewichte: Map<Bereich, Double>, h: Int): Double? {
         val l = sortiert(s, gewichte).filter { it.rendite[h] != null }
         val f = l.size / 5
         if (f < 2) return null
-        val oben = mittel(l.take(f).map { it.rendite[h]!! }) ?: return null
-        val unten = mittel(l.takeLast(f).map { it.rendite[h]!! }) ?: return null
+        val oben = meanOf(l.take(f).map { it.rendite[h]!! }) ?: return null
+        val unten = meanOf(l.takeLast(f).map { it.rendite[h]!! }) ?: return null
         return oben - unten
     }
 
@@ -165,7 +165,7 @@ object FinderRueckblickMessung {
 
     // buy and hold from the first reference date until today (5.93): returns are total returns as a fraction, anzahl is the
     // number of securities bought that have a return. msci and spx are not in the file: the app computes them from the price series of the
-    // indices (mitIndexReihen); null as long as the series are missing.
+    // indices (withIndexSeries); null as long as the series are missing.
     @Serializable
     data class HaltenHeute(
         val von: String, val bis: String, val jahre: Double,
@@ -252,21 +252,21 @@ object FinderRueckblickMessung {
         // crises, volatility and diversification (0.80), null for older files
         val risiko: FinderRisiko.Block? = null,
     ) {
-        fun horizont(monate: Int): Horizont? = horizonte.firstOrNull { it.monate == monate }
+        fun bestHorizon(monate: Int): Horizont? = horizonte.firstOrNull { it.monate == monate }
 
         // mean share of the then members that were measured; null without coverage per reference date.
-        fun abdeckungSchnitt(): Double? = abdeckung.filter { it.mitglieder > 0 }.takeIf { it.isNotEmpty() }?.map { it.anteil }?.average()
+        fun averageCoverage(): Double? = abdeckung.filter { it.mitglieder > 0 }.takeIf { it.isNotEmpty() }?.map { it.anteil }?.average()
 
         // the same per year, ascending by year.
-        fun abdeckungJeJahr(): List<Pair<Int, Double>> =
+        fun coveragePerYear(): List<Pair<Int, Double>> =
             abdeckung.filter { it.mitglieder > 0 }.groupBy { it.tag.take(4).toInt() }.toSortedMap().map { (j, l) -> j to l.map { it.anteil }.average() }
 
         // was the measurement made with these weights? The engine computes weights proportionally, so the ratio counts.
         // A file without weights (older version) counts as measured with an earlier weighting.
-        fun passtZuGewichten(aktuell: Map<String, Double>): Boolean = gewichteGleich(gewichte, aktuell)
+        fun matchesWeights(aktuell: Map<String, Double>): Boolean = areWeightsEqual(gewichte, aktuell)
     }
 
-    fun gewichteGleich(a: Map<String, Double>, b: Map<String, Double>): Boolean {
+    fun areWeightsEqual(a: Map<String, Double>, b: Map<String, Double>): Boolean {
         val x = a.filterValues { it > 0 }
         val y = b.filterValues { it > 0 }
         if (x.isEmpty() || x.keys != y.keys) return false
@@ -277,24 +277,24 @@ object FinderRueckblickMessung {
 
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true; encodeDefaults = true }
 
-    fun lesen(text: String): Datei? = runCatching { json.decodeFromString(Datei.serializer(), text) }.getOrNull()
+    fun readFrom(text: String): Datei? = runCatching { json.decodeFromString(Datei.serializer(), text) }.getOrNull()
 
-    fun schreiben(d: Datei): String = json.encodeToString(Datei.serializer(), d)
+    fun writeOut(d: Datei): String = json.encodeToString(Datei.serializer(), d)
 
     // metrics per horizon over the given reference dates.
-    fun horizont(st: List<Stichtag>, gewichte: Map<Bereich, Double>, h: Int): Horizont? {
+    fun bestHorizon(st: List<Stichtag>, gewichte: Map<Bereich, Double>, h: Int): Horizont? {
         data class Z(val t10: Double, val t20: Double, val msci: Double, val spx: Double, val uni: Double, val ic: Double?, val sp: Double?)
         val z = st.mapNotNull { s ->
             val msci = s.msci[h] ?: return@mapNotNull null
             val spx = s.spx[h] ?: return@mapNotNull null
-            Z(topRendite(s, gewichte, TOP_KLEIN, h) ?: return@mapNotNull null, topRendite(s, gewichte, TOP, h) ?: return@mapNotNull null,
-                msci, spx, universum(s, h) ?: return@mapNotNull null, ic(s, gewichte, h), spanne(s, gewichte, h))
+            Z(topPicksReturn(s, gewichte, TOP_KLEIN, h) ?: return@mapNotNull null, topPicksReturn(s, gewichte, TOP, h) ?: return@mapNotNull null,
+                msci, spx, universeReturn(s, h) ?: return@mapNotNull null, ic(s, gewichte, h), spreadOf(s, gewichte, h))
         }
         if (z.size < 2) return null
         val lag = h
-        val mehr = mittelUndFehler(z.map { it.t20 - it.msci }, lag)!!
-        val ic = mittelUndFehler(z.mapNotNull { it.ic }, lag) ?: (0.0 to 0.0)
-        val sp = mittelUndFehler(z.mapNotNull { it.sp }, lag) ?: (0.0 to 0.0)
+        val mehr = meanAndStandardError(z.map { it.t20 - it.msci }, lag)!!
+        val ic = meanAndStandardError(z.mapNotNull { it.ic }, lag) ?: (0.0 to 0.0)
+        val sp = meanAndStandardError(z.mapNotNull { it.sp }, lag) ?: (0.0 to 0.0)
         return Horizont(
             h, z.size, z.map { it.t10 }.average(), z.map { it.t20 }.average(), z.map { it.msci }.average(), z.map { it.spx }.average(),
             z.map { it.uni }.average(), mehr.first, mehr.second, z.count { it.t20 > it.msci }.toDouble() / z.size,
@@ -303,32 +303,32 @@ object FinderRueckblickMessung {
     }
 
     // rank correlation of an area over the reference dates; ab: first reference date with values.
-    fun bereichWert(st: List<Stichtag>, b: Bereich, h: Int): BereichWert? {
-        val l = st.mapNotNull { s -> bereichIc(s, b, h)?.let { s.tag to it } }
-        val (m, se) = mittelUndFehler(l.map { it.second }, h) ?: return null
-        return BereichWert(b.name, h, m, se, l.size, FinderRueckblick.datum(l.first().first))
+    fun categoryStats(st: List<Stichtag>, b: Bereich, h: Int): BereichWert? {
+        val l = st.mapNotNull { s -> categoryIc(s, b, h)?.let { s.tag to it } }
+        val (m, se) = meanAndStandardError(l.map { it.second }, h) ?: return null
+        return BereichWert(b.name, h, m, se, l.size, FinderRueckblick.dateOf(l.first().first))
     }
 
-    // like bereichWert, for a single metric (bereich carries its name).
-    fun kennzahlWert(st: List<Stichtag>, k: Aktienfinder.Kennzahl, h: Int): BereichWert? {
-        val l = st.mapNotNull { s -> kennzahlIc(s, k, h)?.let { s.tag to it } }
-        val (m, se) = mittelUndFehler(l.map { it.second }, h) ?: return null
-        return BereichWert(k.name, h, m, se, l.size, FinderRueckblick.datum(l.first().first))
+    // like categoryStats, for a single metric (bereich carries its name).
+    fun metricStats(st: List<Stichtag>, k: Aktienfinder.Kennzahl, h: Int): BereichWert? {
+        val l = st.mapNotNull { s -> metricIc(s, k, h)?.let { s.tag to it } }
+        val (m, se) = meanAndStandardError(l.map { it.second }, h) ?: return null
+        return BereichWert(k.name, h, m, se, l.size, FinderRueckblick.dateOf(l.first().first))
     }
 
     // monthly rebalancing into the top 20: returns per month gross, net (spread on the replaced share) and
     // the comparisons. Result per reference date with the return of the following month.
     data class Monat(val tag: Long, val top: Double, val netto: Double, val msci: Double, val spx: Double, val uni: Double, val umschlag: Double)
 
-    fun monate(st: List<Stichtag>, gewichte: Map<Bereich, Double>): List<Monat> {
+    fun monthsOf(st: List<Stichtag>, gewichte: Map<Bereich, Double>): List<Monat> {
         val aus = ArrayList<Monat>()
         var vorher: Set<String>? = null
         for (s in st.sortedBy { it.tag }) {
             val msci = s.msci[MONAT] ?: continue
             val spx = s.spx[MONAT] ?: continue
             val top = sortiert(s, gewichte).take(TOP)
-            val r = mittel(top.mapNotNull { it.rendite[MONAT] }) ?: continue
-            val uni = universum(s, MONAT) ?: continue
+            val r = meanOf(top.mapNotNull { it.rendite[MONAT] }) ?: continue
+            val uni = universeReturn(s, MONAT) ?: continue
             val neu = top.map { it.symbol }.toSet()
             // first month: buy everything (half spread), after that only what is replaced (full spread: sell and buy)
             val umschlag = vorher?.let { v -> neu.count { it !in v }.toDouble() / neu.size } ?: 1.0
@@ -339,18 +339,18 @@ object FinderRueckblickMessung {
         return aus
     }
 
-    // random portfolios: on the same reference dates as monate(), TOP random securities of the date each, before costs.
-    fun zufall(st: List<Stichtag>, gewichte: Map<Bereich, Double>, anzahl: Int = Zufallsdepots.ANZAHL): Zufallsdepots.Verteilung? {
-        val m = monate(st, gewichte)
+    // random portfolios: on the same reference dates as monthsOf(), TOP random securities of the date each, before costs.
+    fun randomValue(st: List<Stichtag>, gewichte: Map<Bereich, Double>, anzahl: Int = Zufallsdepots.ANZAHL): Zufallsdepots.Verteilung? {
+        val m = monthsOf(st, gewichte)
         val jeTag = st.associateBy { it.tag }
         val renditen = m.map { x -> jeTag.getValue(x.tag).werte.mapNotNull { it.rendite[MONAT] } }
-        return Zufallsdepots.verteilung(renditen, m.map { it.top }, TOP, anzahl, nettoMonate = m.map { it.netto })
+        return Zufallsdepots.distributionOf(renditen, m.map { it.top }, TOP, anzahl, nettoMonate = m.map { it.netto })
     }
 
-    private fun jahresrendite(r: List<Double>): Double =
+    private fun annualizedReturn(r: List<Double>): Double =
         if (r.isEmpty()) 0.0 else r.fold(1.0) { a, x -> a * (1 + x) }.pow(12.0 / r.size) - 1.0
 
-    fun strategie(m: List<Monat>): Strategie? {
+    fun strategyOf(m: List<Monat>): Strategie? {
         if (m.size < 12) return null
         // shortfall: lowest level of the ratio top 20 (net) to MSCI World below its previous high
         var rel = 1.0
@@ -374,17 +374,17 @@ object FinderRueckblickMessung {
         }
         val umschlag = m.drop(1).map { it.umschlag }.average()
         return Strategie(
-            MONAT, jahresrendite(m.map { it.top }), jahresrendite(m.map { it.netto }), jahresrendite(m.map { it.msci }),
-            jahresrendite(m.map { it.spx }), jahresrendite(m.map { it.uni }), umschlag, umschlag * 12 * SPREAD_BPS / 10_000.0,
-            tiefst, FinderRueckblick.datum(von), FinderRueckblick.datum(bis), verlust,
+            MONAT, annualizedReturn(m.map { it.top }), annualizedReturn(m.map { it.netto }), annualizedReturn(m.map { it.msci }),
+            annualizedReturn(m.map { it.spx }), annualizedReturn(m.map { it.uni }), umschlag, umschlag * 12 * SPREAD_BPS / 10_000.0,
+            tiefst, FinderRueckblick.dateOf(von), FinderRueckblick.dateOf(bis), verlust,
         )
     }
 
     // year by year: monthly returns chained, a month counts toward the year in which it ends.
-    fun jahre(m: List<Monat>): List<JahrWert> =
+    fun yearsOf(m: List<Monat>): List<JahrWert> =
         m.groupBy { LocalDate.ofEpochDay(it.tag).plusMonths(1).year }.toSortedMap().map { (j, l) ->
-            fun kette(f: (Monat) -> Double) = l.fold(1.0) { a, x -> a * (1 + f(x)) } - 1
-            JahrWert(j, l.size, kette { it.top }, kette { it.netto }, kette { it.msci }, kette { it.spx }, kette { it.uni })
+            fun chainOf(f: (Monat) -> Double) = l.fold(1.0) { a, x -> a * (1 + f(x)) } - 1
+            JahrWert(j, l.size, chainOf { it.top }, chainOf { it.netto }, chainOf { it.msci }, chainOf { it.spx }, chainOf { it.uni })
         }
 
     // ------------------------------------------------------------ Walk-forward
@@ -392,9 +392,9 @@ object FinderRueckblickMessung {
     // learn weights from the past: per checked area the standard weight times (1 + LERN_STAERKE * mean
     // rank correlation), limited to 0 to double. Areas with too few reference dates keep their weight. The
     // sum of the checked weights stays the same, the other areas are left out.
-    fun gelernt(training: List<Stichtag>, standard: Map<Bereich, Double>, h: Int = LERN_MONATE): Map<Bereich, Double> {
+    fun learnedWeights(training: List<Stichtag>, standard: Map<Bereich, Double>, h: Int = LERN_MONATE): Map<Bereich, Double> {
         val roh = FinderRueckblick.IM_TEST.associateWith { b ->
-            val ics = training.mapNotNull { bereichIc(it, b, h) }
+            val ics = training.mapNotNull { categoryIc(it, b, h) }
             val g = standard[b] ?: 0.0
             if (ics.size < MIN_LERN) g else g * (1.0 + LERN_STAERKE * ics.average()).coerceIn(0.0, 2.0)
         }
@@ -416,24 +416,24 @@ object FinderRueckblickMessung {
         for (j in jahre) {
             val beginn = LocalDate.of(j, 1, 1).toEpochDay()
             val training = sortiert.filter { LocalDate.ofEpochDay(it.tag).plusMonths(h.toLong()).toEpochDay() < beginn }
-            val g = gelernt(training, standard, h)
+            val g = learnedWeights(training, standard, h)
             jeJahr[j] = g.filterValues { it > 0 }.mapKeys { it.key.name }
             for (s in sortiert.filter { it.jahr == j }) {
                 val msci = s.msci[h] ?: continue
                 val icS = ic(s, standard, h) ?: continue
                 val icG = ic(s, g, h) ?: continue
-                val mS = (topRendite(s, standard, TOP, h) ?: continue) - msci
-                val mG = (topRendite(s, g, TOP, h) ?: continue) - msci
+                val mS = (topPicksReturn(s, standard, TOP, h) ?: continue) - msci
+                val mG = (topPicksReturn(s, g, TOP, h) ?: continue) - msci
                 punkte += P(j, icS, icG, mS, mG)
             }
         }
         if (punkte.size < 2) return null
-        val icD = mittelUndFehler(punkte.map { it.icG - it.icS }, h)!!
-        val mD = mittelUndFehler(punkte.map { it.mG - it.mS }, h)!!
+        val icD = meanAndStandardError(punkte.map { it.icG - it.icS }, h)!!
+        val mD = meanAndStandardError(punkte.map { it.mG - it.mS }, h)!!
         val besser = punkte.groupBy { it.jahr }.count { (_, l) -> l.sumOf { it.icG - it.icS } > 0 && l.sumOf { it.mG - it.mS } > 0 }
         val anzahlJahre = punkte.map { it.jahr }.distinct().size
         val klar = icD.first > 2 * icD.second && mD.first > 2 * mD.second && besser * 3 >= anzahlJahre * 2
-        val alle = gelernt(sortiert.filter { it.msci[h] != null }, standard, h)
+        val alle = learnedWeights(sortiert.filter { it.msci[h] != null }, standard, h)
         return Lernen(
             h, ab, punkte.size, anzahlJahre,
             punkte.map { it.icS }.average(), punkte.map { it.icG }.average(), icD.first, icD.second,
@@ -443,43 +443,43 @@ object FinderRueckblickMessung {
     }
 
     // share of the reference dates on which an area had data for at least half of the securities.
-    fun datenlage(st: List<Stichtag>, b: Bereich): Double =
+    fun dataAvailability(st: List<Stichtag>, b: Bereich): Double =
         if (st.isEmpty()) 0.0 else st.count { s -> s.werte.isNotEmpty() && s.werte.count { it.bereiche[b] != null } * 2 >= s.werte.size }.toDouble() / st.size
 
     // buy and hold (5.93): top 20 bought equally weighted on the first reference date and held until today, next to it
     // MSCI World, S&P 500 and the average of the universe in the same period. null if one of the values is missing.
-    fun haltenHeute(st: List<Stichtag>, gewichte: Map<Bereich, Double>, heute: Long): HaltenHeute? {
+    fun heldToday(st: List<Stichtag>, gewichte: Map<Bereich, Double>, heute: Long): HaltenHeute? {
         val s = st.minByOrNull { it.tag } ?: return null
         val msci = s.msci[FinderRueckblick.BIS_HEUTE] ?: return null
         val spx = s.spx[FinderRueckblick.BIS_HEUTE] ?: return null
         val top = sortiert(s, gewichte).take(TOP).mapNotNull { it.rendite[FinderRueckblick.BIS_HEUTE] }
         if (top.isEmpty()) return null
-        val uni = universum(s, FinderRueckblick.BIS_HEUTE) ?: return null
+        val uni = universeReturn(s, FinderRueckblick.BIS_HEUTE) ?: return null
         return HaltenHeute(
-            FinderRueckblick.datum(s.tag), FinderRueckblick.datum(heute), (heute - s.tag) / 365.25,
-            mittel(top)!!, msci, spx, uni, top.size,
+            FinderRueckblick.dateOf(s.tag), FinderRueckblick.dateOf(heute), (heute - s.tag) / 365.25,
+            meanOf(top)!!, msci, spx, uni, top.size,
         )
     }
 
     // coverage per reference date: soll is the number of members per list, gemessen that of the assessed securities.
-    fun abdeckung(st: List<Stichtag>): List<Abdeckung> =
-        st.sortedBy { it.tag }.map { Abdeckung(FinderRueckblick.datum(it.tag), it.soll, minOf(it.werte.size, it.soll)) }
+    fun coverageByDate(st: List<Stichtag>): List<Abdeckung> =
+        st.sortedBy { it.tag }.map { Abdeckung(FinderRueckblick.dateOf(it.tag), it.soll, minOf(it.werte.size, it.soll)) }
 
     // all together. stand: date of the run. heute: last day with prices, for buy and hold until today.
     // mitgliederStand: date of the member list from which soll per reference date comes.
-    fun zusammenfassen(
+    fun summarize(
         st: List<Stichtag>, gewichte: Map<Bereich, Double>, stand: String, mitFakten: Boolean, heute: Long? = null, mitgliederStand: String = "",
         universum: String = "", spxTaeglich: List<Pair<Long, Double>> = emptyList(),
     ): Datei {
         val s = st.sortedBy { it.tag }
         if (s.isEmpty()) return Datei(stand = stand)
-        val m = monate(s, gewichte)
+        val m = monthsOf(s, gewichte)
         val pruef = s.filter { it.jahr >= PRUEF_AB }
-        val abdeckung = abdeckung(s)
+        val abdeckung = coverageByDate(s)
         return Datei(
             stand = stand,
-            von = FinderRueckblick.datum(s.first().tag),
-            bis = FinderRueckblick.datum(s.last().tag),
+            von = FinderRueckblick.dateOf(s.first().tag),
+            bis = FinderRueckblick.dateOf(s.last().tag),
             stichtage = s.size,
             werte = Math.round(s.map { it.werte.size }.average()).toInt(),
             fehlend = abdeckung.filter { it.mitglieder > 0 }.map { 1.0 - it.anteil }.takeIf { it.isNotEmpty() }?.average() ?: 0.0,
@@ -487,20 +487,20 @@ object FinderRueckblickMessung {
             mitgliederStand = mitgliederStand,
             bereiche = FinderRueckblick.IM_TEST.map { it.name },
             gewichte = gewichte.filterValues { it > 0 }.mapKeys { it.key.name },
-            datenlage = FinderRueckblick.IM_TEST.associate { it.name to datenlage(s, it) },
+            datenlage = FinderRueckblick.IM_TEST.associate { it.name to dataAvailability(s, it) },
             mitFakten = mitFakten,
-            horizonte = HORIZONTE.mapNotNull { horizont(s, gewichte, it) },
-            pruefzeit = HORIZONTE.mapNotNull { horizont(pruef, gewichte, it) },
-            ics = FinderRueckblick.IM_TEST.flatMap { b -> HORIZONTE.mapNotNull { bereichWert(s, b, it) } },
-            kennzahlen = FinderRueckblick.MESS_KENNZAHLEN.flatMap { k -> HORIZONTE.mapNotNull { kennzahlWert(s, k, it) } },
-            jahre = jahre(m),
-            strategie = strategie(m),
+            horizonte = HORIZONTE.mapNotNull { bestHorizon(s, gewichte, it) },
+            pruefzeit = HORIZONTE.mapNotNull { bestHorizon(pruef, gewichte, it) },
+            ics = FinderRueckblick.IM_TEST.flatMap { b -> HORIZONTE.mapNotNull { categoryStats(s, b, it) } },
+            kennzahlen = FinderRueckblick.MESS_KENNZAHLEN.flatMap { k -> HORIZONTE.mapNotNull { metricStats(s, k, it) } },
+            jahre = yearsOf(m),
+            strategie = strategyOf(m),
             lernen = walkForward(s, gewichte),
-            halten = HALTEN.mapNotNull { horizont(s, gewichte, it) },
-            haltenHeute = heute?.let { haltenHeute(s, gewichte, it) },
-            zufall = zufall(s, gewichte),
+            halten = HALTEN.mapNotNull { bestHorizon(s, gewichte, it) },
+            haltenHeute = heute?.let { heldToday(s, gewichte, it) },
+            zufall = randomValue(s, gewichte),
             universum = universum,
-            risiko = FinderRisiko.berechnen(s, gewichte, m, spxTaeglich),
+            risiko = FinderRisiko.calculate(s, gewichte, m, spxTaeglich),
         )
     }
 
@@ -512,15 +512,15 @@ object FinderRueckblickMessung {
 
     // The file with the comparison values of the indices, computed from their price series: buy and hold from the first reference date
     // to the date of the file and the loss of the indices in the slumps. If a series is missing, the values stay empty (null).
-    fun mitIndexReihen(d: Datei, spx: List<Candle>, msci: List<Candle>): Datei {
+    fun withIndexSeries(d: Datei, spx: List<Candle>, msci: List<Candle>): Datei {
         val halten = d.haltenHeute?.let { h ->
-            val von = FinderRueckblick.tag(h.von)
-            val bis = FinderRueckblick.tag(h.bis)
+            val von = FinderRueckblick.dayOf(h.von)
+            val bis = FinderRueckblick.dayOf(h.bis)
             if (von == null || bis == null) h
-            else h.copy(msci = FinderRueckblick.renditeBis(msci, von, bis), spx = FinderRueckblick.renditeBis(spx, von, bis))
+            else h.copy(msci = FinderRueckblick.returnUntil(msci, von, bis), spx = FinderRueckblick.returnUntil(spx, von, bis))
         }
-        val stichtage = d.abdeckung.mapNotNull { FinderRueckblick.tag(it.tag) }
-        val risiko = d.risiko?.let { FinderRisiko.mitIndexReihen(it, stichtage, spx, msci) }
+        val stichtage = d.abdeckung.mapNotNull { FinderRueckblick.dayOf(it.tag) }
+        val risiko = d.risiko?.let { FinderRisiko.withIndexSeries(it, stichtage, spx, msci) }
         return d.copy(haltenHeute = halten, risiko = risiko)
     }
 }

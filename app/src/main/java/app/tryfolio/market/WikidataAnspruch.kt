@@ -16,21 +16,21 @@ object WikidataAnspruch {
     // Largest response of a single property
     const val MAX_BYTES = 1_500_000
 
-    fun adresse(id: String, prop: String) = "https://www.wikidata.org/w/api.php?action=wbgetclaims&entity=$id&property=$prop&format=json"
+    fun addressFrom(id: String, prop: String) = "https://www.wikidata.org/w/api.php?action=wbgetclaims&entity=$id&property=$prop&format=json"
 
     private val json = Json { ignoreUnknownKeys = true }
 
     // The "claims" of a wbgetclaims response; null if the text is not JSON of this form
-    internal fun claimsAus(text: String?): JsonObject? = runCatching {
+    internal fun claimsFrom(text: String?): JsonObject? = runCatching {
         text?.let { json.parseToJsonElement(it) as? JsonObject }?.get("claims") as? JsonObject
     }.getOrNull()
 
     // Responses of several properties into one claims object; null if no response was readable
-    fun zusammenlegen(antworten: List<String?>): JsonObject? {
+    fun mergeClaimResponses(antworten: List<String?>): JsonObject? {
         val aus = LinkedHashMap<String, JsonElement>()
         var lesbar = false
         for (a in antworten) {
-            val c = claimsAus(a) ?: continue
+            val c = claimsFrom(a) ?: continue
             lesbar = true
             for ((k, v) in c) if (v is JsonArray && v.isNotEmpty()) aus[k] = v
         }
@@ -38,17 +38,17 @@ object WikidataAnspruch {
     }
 
     // The named properties of an entry, fetched one after the other. hole returns the response text or null.
-    suspend fun laden(id: String, props: List<String>, pauseMs: Long = 0L, hole: suspend (String) -> String?): JsonObject? {
+    suspend fun loadFrom(id: String, props: List<String>, pauseMs: Long = 0L, hole: suspend (String) -> String?): JsonObject? {
         val texte = ArrayList<String?>()
         for (p in props) {
-            texte += runCatching { hole(adresse(id, p)) }.getOrNull()
+            texte += runCatching { hole(addressFrom(id, p)) }.getOrNull()
             if (pauseMs > 0) delay(pauseMs)
         }
-        return zusammenlegen(texte)
+        return mergeClaimResponses(texte)
     }
 
     // Does the entry have a statement on prop (e.g. P570, date of death)? null if the response was not readable
-    fun hatAussage(text: String?, prop: String): Boolean? = claimsAus(text)?.let { (it[prop] as? JsonArray)?.isNotEmpty() == true }
+    fun hasClaim(text: String?, prop: String): Boolean? = claimsFrom(text)?.let { (it[prop] as? JsonArray)?.isNotEmpty() == true }
 
     // Only one heavy fetch at a time (entries with all statements of countries, cities, companies)
     val sperre = Mutex()
@@ -57,7 +57,7 @@ object WikidataAnspruch {
 // Responses with a hard limit: read the stream without keeping more than max bytes in memory
 object Antwortgrenze {
     // At most max bytes; no more is read. Returns the bytes read.
-    fun lesenBis(s: InputStream, max: Int): ByteArray {
+    fun readUntil(s: InputStream, max: Int): ByteArray {
         val out = java.io.ByteArrayOutputStream(minOf(max, 32_768).coerceAtLeast(16))
         val buf = ByteArray(16_384)
         while (out.size() < max) {
@@ -68,7 +68,7 @@ object Antwortgrenze {
         return out.toByteArray()
     }
 
-    // Like lesenBis, but null if the stream contains more than max bytes: a truncated response is not valid JSON and
+    // Like readUntil, but null if the stream contains more than max bytes: a truncated response is not valid JSON and
     // is never processed further. At most max + 1 bytes are read.
-    fun lesenOderNull(s: InputStream, max: Int): ByteArray? = lesenBis(s, max + 1).takeIf { it.size <= max }
+    fun readOrNull(s: InputStream, max: Int): ByteArray? = readUntil(s, max + 1).takeIf { it.size <= max }
 }

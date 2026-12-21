@@ -18,50 +18,50 @@ import java.util.concurrent.TimeUnit
 // marginal tax rate, slider, currency, search) via rechner.test.mjs (skipped without Node).
 class Fassung081FinanzwissenTest {
 
-    private fun datei(pfad: String): File = listOf(
+    private fun fileOf(pfad: String): File = listOf(
         File("src/main/assets/finanzwissen/$pfad"), File("app/src/main/assets/finanzwissen/$pfad"), File("../app/src/main/assets/finanzwissen/$pfad"),
     ).first { it.exists() }
 
-    private fun json(pfad: String) = Json.parseToJsonElement(datei(pfad).readText(Charsets.UTF_8))
+    private fun json(pfad: String) = Json.parseToJsonElement(fileOf(pfad).readText(Charsets.UTF_8))
 
-    private fun lektionen(pfad: String): List<JsonObject> =
+    private fun lessons(pfad: String): List<JsonObject> =
         json(pfad).jsonObject["module"]!!.jsonArray.flatMap { it.jsonObject["lektionen"]!!.jsonArray.map { l -> l.jsonObject } }
 
-    @Test fun jedeLektionTraegtDasKennzeichenInBeidenSprachen() {
-        val de = lektionen("data/kurs.json")
-        val en = lektionen("data/en/kurs.json")
+    @Test fun everyLessonCarriesLabelInBothLanguages() {
+        val de = lessons("data/kurs.json")
+        val en = lessons("data/en/kurs.json")
         assertEquals(206, de.size)
         assertEquals(de.map { it["id"]!!.jsonPrimitive.content }, en.map { it["id"]!!.jsonPrimitive.content })
         for (l in de + en) assertEquals("Kennzeichen fehlt an ${l["id"]}", "de", l["land"]?.jsonPrimitive?.content)
         // the lessons with their own US version have the same marker on the German base version
-        val us = datei("data/us/lektionen").listFiles()!!.map { it.name.removeSuffix(".json") }
+        val us = fileOf("data/us/lektionen").listFiles()!!.map { it.name.removeSuffix(".json") }
         assertEquals(43, us.size)
         val ids = de.map { it["id"]!!.jsonPrimitive.content }.toSet()
         assertTrue(ids.containsAll(us))
     }
 
-    @Test fun gemeldeteLektionenSindGekennzeichnet() {
+    @Test fun reportedLessonsAreMarked() {
         // findings 304 and 325 to 339 (topic, lesson)
         val gemeldet = listOf(
             "m01-l01", "m02-l01", "m04-l05", "m04-l08", "m06-l08", "m07-l04", "m08-l06", "m09-l03", "m05-l01", "m05-l06",
             "m11-l03", "m11-l08", "m12-l01", "m12-l07", "m14-l06", "m15-l10", "m15-l02", "m19-l02", "m20-l01", "m20-l10", "m13-l08",
         )
         for (sprache in listOf("data/kurs.json", "data/en/kurs.json")) {
-            val land = lektionen(sprache).associate { it["id"]!!.jsonPrimitive.content to it["land"]?.jsonPrimitive?.content }
+            val land = lessons(sprache).associate { it["id"]!!.jsonPrimitive.content to it["land"]?.jsonPrimitive?.content }
             for (id in gemeldet) assertEquals("$sprache $id", "de", land[id])
         }
     }
 
-    @Test fun fehlerkatalogKennzeichenInBeidenSprachenGleich() {
+    @Test fun mistakeCatalogLabelSameInBothLanguages() {
         val de = json("data/fehler.json").jsonArray
         val en = json("data/en/fehler.json").jsonArray
         assertEquals(29, de.size)
         assertEquals(de.size, en.size)
-        fun marken(a: JsonArray) = a.map { it.jsonObject["land"]?.jsonPrimitive?.content }
-        assertEquals(marken(de), marken(en))
-        val gesetzt = marken(de).count { it == "de" }
+        fun marksOf(a: JsonArray) = a.map { it.jsonObject["land"]?.jsonPrimitive?.content }
+        assertEquals(marksOf(de), marksOf(en))
+        val gesetzt = marksOf(de).count { it == "de" }
         assertTrue("zu wenige gekennzeichnet: $gesetzt", gesetzt >= 10)
-        assertTrue(marken(de).all { it == null || it == "de" })
+        assertTrue(marksOf(de).all { it == null || it == "de" })
         // entries whose text names the German deposit insurance, the Abgeltungsteuer rate or the overdraft (Dispo) carry the marker
         for ((i, e) in de.withIndex()) {
             val text = e.jsonObject["text"]!!.jsonPrimitive.content + e.jsonObject["besser"]!!.jsonPrimitive.content
@@ -71,7 +71,7 @@ class Fassung081FinanzwissenTest {
         }
     }
 
-    @Test fun kopfhinweisZuThema9Lektion3VerweistAufDieUsLektion() {
+    @Test fun headerNoteOfTopic9Lesson3RefersToUsLesson() {
         val us = json("data/regional.json").jsonObject["us"]!!.jsonObject
         val hinweis = us["kopfhinweise"]!!.jsonObject["m09-l03"]!!.jsonObject
         assertEquals("m09-l06", hinweis["verweis"]!!.jsonPrimitive.content)
@@ -87,13 +87,13 @@ class Fassung081FinanzwissenTest {
         assertTrue("m09-l06" in lektionen)
     }
 
-    @Test fun adressteilNenntLandAnzeigeUndHeimatwaehrung() {
-        assertEquals("region=us&waehrung=CHF&heim=USD", Regionen.wissenParameter("CHF", "US"))
-        assertEquals("region=de&waehrung=EUR&heim=EUR", Regionen.wissenParameter("EUR", "DE"))
-        assertEquals("region=ch&waehrung=USD&heim=CHF", Regionen.wissenParameter("USD", "CH"))
+    @Test fun urlPartNamesCountryDisplayAndHomeCurrency() {
+        assertEquals("region=us&waehrung=CHF&heim=USD", Regionen.knowledgeParameter("CHF", "US"))
+        assertEquals("region=de&waehrung=EUR&heim=EUR", Regionen.knowledgeParameter("EUR", "DE"))
+        assertEquals("region=ch&waehrung=USD&heim=CHF", Regionen.knowledgeParameter("USD", "CH"))
         // unusable value: omit, the web app takes euro
-        assertEquals("region=us&heim=USD", Regionen.wissenParameter("€", "US"))
-        assertEquals("region=de&heim=EUR", Regionen.wissenParameter("", "DE"))
+        assertEquals("region=us&heim=USD", Regionen.knowledgeParameter("€", "US"))
+        assertEquals("region=de&heim=EUR", Regionen.knowledgeParameter("", "DE"))
     }
 
     private fun node(): String? = listOf("node", "node.exe").firstOrNull {
@@ -101,7 +101,7 @@ class Fassung081FinanzwissenTest {
     }
 
     // the calculation and operation cases of this version are in rechner.test.mjs with the name prefix "081"
-    @Test fun webRechnerFaelle() {
+    @Test fun webCalculatorCases() {
         val knoten = node()
         assumeTrue("node nicht gefunden", knoten != null)
         val test = listOf(File("src/test/js/rechner.test.mjs"), File("app/src/test/js/rechner.test.mjs"), File("../app/src/test/js/rechner.test.mjs")).first { it.exists() }

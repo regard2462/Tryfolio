@@ -21,17 +21,17 @@ object AnalystenHalter {
         "research", "global", "partners",
     )
 
-    fun kern(name: String): String {
+    fun coreOf(name: String): String {
         var s = name.lowercase().replace(Regex("[.,&'()/-]"), " ").replace(Regex("\\s+"), " ").trim()
         for ((r, ersatz) in KURZ) s = s.replace(r, ersatz)
         return s.split(' ').filter { it.isNotBlank() && it !in FUELL }.joinToString(" ")
     }
 
-    fun passend(haus: String, halter: List<Halter.Eintrag>): Halter.Eintrag? {
-        val a = kern(haus)
+    fun fittingOnes(haus: String, halter: List<Halter.Eintrag>): Halter.Eintrag? {
+        val a = coreOf(haus)
         if (a.length < 3) return null
         return halter.firstOrNull { h ->
-            val b = kern(h.name)
+            val b = coreOf(h.name)
             b.length >= 3 && (a == b || b.startsWith("$a ") || a.startsWith("$b "))
         }
     }

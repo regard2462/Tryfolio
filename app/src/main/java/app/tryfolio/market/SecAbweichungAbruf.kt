@@ -16,12 +16,12 @@ internal object SecAbweichungAbruf {
     private const val GUELTIG_MS = 12 * 3_600_000L
     private const val MAX_BYTES = 16_000_000
 
-    suspend fun laden(cik: String, kennung: String, jetzt: Long = System.currentTimeMillis()): List<QuellenAbweichung.SecWert>? = sperre.withLock {
+    suspend fun loadFrom(cik: String, kennung: String, jetzt: Long = System.currentTimeMillis()): List<QuellenAbweichung.SecWert>? = sperre.withLock {
         speicher[cik]?.takeIf { jetzt - it.first < GUELTIG_MS }?.let { return@withLock it.second }
         // [0.90] One file per company for all readers (FirmaFakten): extract instead of the whole companyfacts
-        val f = FirmaFakten.holen(cik, jetzt) { FirmaSec.anfrage(KapitalAbruf.adresse(cik), kennung, max = MAX_BYTES) }
+        val f = FirmaFakten.fetchOrGet(cik, jetzt) { FirmaSec.buildRequest(KapitalAbruf.addressFrom(cik), kennung, max = MAX_BYTES) }
         if (f.fehler) return@withLock null
-        val liste = f.text?.let { t -> withContext(Dispatchers.Default) { QuellenAbweichung.secLesen(t) } } ?: emptyList()
+        val liste = f.text?.let { t -> withContext(Dispatchers.Default) { QuellenAbweichung.parseSecValues(t) } } ?: emptyList()
         speicher[cik] = jetzt to liste
         liste
     }

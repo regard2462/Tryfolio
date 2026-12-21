@@ -15,7 +15,7 @@ class Fassung084FinanzAnalyseTest {
 
     private fun ms(iso: String): Long = LocalDate.parse(iso).toEpochDay() * 86_400_000L
 
-    private fun jahr(
+    private fun yearFor(
         ende: String,
         umsatz: Double? = 1_000.0,
         nettogewinn: Double? = 150.0,
@@ -43,8 +43,8 @@ class Fassung084FinanzAnalyseTest {
     // ------------------------------------------------------------ 1. DuPont decomposition
 
     @Test
-    fun dupontRechnetKomponentenUndIdentitaetExakt() {
-        val erg = FinanzAnalyse084.dupont(listOf(jahr("2025-12-31")))
+    fun dupontComputesComponentsAndIdentityExactly() {
+        val erg = FinanzAnalyse084.dupontYears(listOf(yearFor("2025-12-31")))
         assertEquals(1, erg.size)
         val d = erg.first()
         // net margin = 150 / 1000 = 15 %, asset turnover = 1000 / 2000 = 0.5,
@@ -58,25 +58,25 @@ class Fassung084FinanzAnalyseTest {
     }
 
     @Test
-    fun dupontBegrenztAufFuenfJahreUndSortiertChronologisch() {
+    fun dupontLimitedToFiveYearsAndSortedChronologically() {
         val jahre = (2019..2025).reversed().map { y ->
-            jahr("$y-12-31", nettogewinn = 100.0 + (y - 2019) * 10.0)
+            yearFor("$y-12-31", nettogewinn = 100.0 + (y - 2019) * 10.0)
         }
-        val erg = FinanzAnalyse084.dupont(jahre)
+        val erg = FinanzAnalyse084.dupontYears(jahre)
         assertEquals(5, erg.size)
         assertEquals(listOf("2021", "2022", "2023", "2024", "2025"), erg.map { it.jahr })
     }
 
     @Test
-    fun dupontSchuetztGegenNullDivisionUndNegativesEigenkapital() {
+    fun dupontGuardsAgainstDivisionByZeroAndNegativeEquity() {
         val jahre = listOf(
-            jahr("2021-12-31", umsatz = 0.0),
-            jahr("2022-12-31", bilanzsumme = 0.0, verbindlichkeiten = 0.0),
-            jahr("2023-12-31", bilanzsumme = 1_000.0, verbindlichkeiten = 1_000.0), // EK = 0
-            jahr("2024-12-31", bilanzsumme = 1_000.0, verbindlichkeiten = 1_200.0), // EK < 0
-            jahr("2025-12-31", nettogewinn = -100.0, umsatz = 1_000.0, bilanzsumme = 2_000.0, verbindlichkeiten = 1_000.0), // loss with positive equity allowed
+            yearFor("2021-12-31", umsatz = 0.0),
+            yearFor("2022-12-31", bilanzsumme = 0.0, verbindlichkeiten = 0.0),
+            yearFor("2023-12-31", bilanzsumme = 1_000.0, verbindlichkeiten = 1_000.0), // EK = 0
+            yearFor("2024-12-31", bilanzsumme = 1_000.0, verbindlichkeiten = 1_200.0), // EK < 0
+            yearFor("2025-12-31", nettogewinn = -100.0, umsatz = 1_000.0, bilanzsumme = 2_000.0, verbindlichkeiten = 1_000.0), // loss with positive equity allowed
         )
-        val erg = FinanzAnalyse084.dupont(jahre)
+        val erg = FinanzAnalyse084.dupontYears(jahre)
         assertEquals(1, erg.size)
         assertEquals("2025", erg.first().jahr)
         assertEquals(-10.0, erg.first().nettomargePct, 1e-9)
@@ -84,13 +84,13 @@ class Fassung084FinanzAnalyseTest {
     }
 
     @Test
-    fun dupontAusProfilAlsRueckfall() {
+    fun dupontFromProfileAsFallback() {
         val p = MarketApi.Profile(
             yearly = listOf(MarketApi.FinPeriod("2025", ms("2025-12-31"), revenue = 500.0, earnings = 50.0)),
             totalAssets = 1_000.0,
             equity = 250.0,
         )
-        val erg = FinanzAnalyse084.dupontAusProfil(p)
+        val erg = FinanzAnalyse084.dupontFromProfile(p)
         assertEquals(1, erg.size)
         assertEquals(10.0, erg.first().nettomargePct, 1e-9)
         assertEquals(0.5, erg.first().kapitalumschlag, 1e-9)
@@ -101,20 +101,20 @@ class Fassung084FinanzAnalyseTest {
     // ------------------------------------------------------------ 2. Common-size and YoY
 
     @Test
-    fun commonSizeUndYoyRechnungUndGrenzfaelle() {
-        assertEquals(25.0, FinanzAnalyse084.commonSizeProzent(250.0, 1_000.0)!!, 1e-9)
-        assertEquals(-10.0, FinanzAnalyse084.commonSizeProzent(-100.0, 1_000.0)!!, 1e-9)
-        assertNull(FinanzAnalyse084.commonSizeProzent(100.0, 0.0))
-        assertNull(FinanzAnalyse084.commonSizeProzent(100.0, -50.0))
+    fun commonSizeAndYoyCalculationAndEdgeCases() {
+        assertEquals(25.0, FinanzAnalyse084.commonSizePercent(250.0, 1_000.0)!!, 1e-9)
+        assertEquals(-10.0, FinanzAnalyse084.commonSizePercent(-100.0, 1_000.0)!!, 1e-9)
+        assertNull(FinanzAnalyse084.commonSizePercent(100.0, 0.0))
+        assertNull(FinanzAnalyse084.commonSizePercent(100.0, -50.0))
 
-        assertEquals(20.0, FinanzAnalyse084.yoyProzent(120.0, 100.0)!!, 1e-9)
-        assertEquals(-25.0, FinanzAnalyse084.yoyProzent(75.0, 100.0)!!, 1e-9)
-        assertNull(FinanzAnalyse084.yoyProzent(100.0, 0.0))
-        assertNull(FinanzAnalyse084.yoyProzent(100.0, -50.0))
+        assertEquals(20.0, FinanzAnalyse084.yoyPercent(120.0, 100.0)!!, 1e-9)
+        assertEquals(-25.0, FinanzAnalyse084.yoyPercent(75.0, 100.0)!!, 1e-9)
+        assertNull(FinanzAnalyse084.yoyPercent(100.0, 0.0))
+        assertNull(FinanzAnalyse084.yoyPercent(100.0, -50.0))
     }
 
     @Test
-    fun vorjahrPeriodeFindetVorjahresquartal() {
+    fun priorYearPeriodFindsPriorYearQuarter() {
         val quartale = listOf(
             MarketApi.FinPeriod("3Q2024", ms("2024-09-30"), 100.0, 10.0),
             MarketApi.FinPeriod("4Q2024", ms("2024-12-31"), 110.0, 11.0),
@@ -122,13 +122,13 @@ class Fassung084FinanzAnalyseTest {
             MarketApi.FinPeriod("2Q2025", ms("2025-06-30"), 130.0, 13.0),
             MarketApi.FinPeriod("3Q2025", ms("2025-09-30"), 140.0, 14.0),
         )
-        assertEquals("3Q2024", FinanzAnalyse084.vorjahrPeriode(quartale, quarterly = true)?.label)
-        assertEquals("2Q2025", FinanzAnalyse084.vorjahrPeriode(quartale, quarterly = false)?.label)
+        assertEquals("3Q2024", FinanzAnalyse084.previousYearPeriod(quartale, quarterly = true)?.label)
+        assertEquals("2Q2025", FinanzAnalyse084.previousYearPeriod(quartale, quarterly = false)?.label)
     }
 
     // ------------------------------------------------------------ 3. valuation against its own history (point-in-time)
 
-    private fun kurseTaeglich(von: LocalDate, bis: LocalDate, schritt: Long, kurs: (Int) -> Double): List<Candle> {
+    private fun dailyPrices(von: LocalDate, bis: LocalDate, schritt: Long, kurs: (Int) -> Double): List<Candle> {
         val l = ArrayList<Candle>()
         var d = von
         var idx = 0
@@ -142,73 +142,73 @@ class Fassung084FinanzAnalyseTest {
     }
 
     @Test
-    fun wochenreiheRespektiertPointInTimeUndBerechnetPerzentile() {
+    fun weeklySeriesRespectsPointInTimeAndComputesPercentiles() {
         // statement 2020-12-31 applies from +60 days (2021-03-01): EPS = 1.5, revenue = 1000, equity = 800, EBITDA = 250, shares = 100
         // the statements 2021 to 2024 name: EPS = 3.0, revenue = 2000, equity = 1600, EBITDA = 500, shares = 100
         val jahre = listOf(
-            jahr("2020-12-31", umsatz = 1_000.0, nettogewinn = 150.0, bilanzsumme = 2_000.0, verbindlichkeiten = 1_200.0, aktien = 100.0, ebit = 200.0, abschreibungen = 50.0, gesamtschulden = 400.0, kasse = 100.0),
+            yearFor("2020-12-31", umsatz = 1_000.0, nettogewinn = 150.0, bilanzsumme = 2_000.0, verbindlichkeiten = 1_200.0, aktien = 100.0, ebit = 200.0, abschreibungen = 50.0, gesamtschulden = 400.0, kasse = 100.0),
         ) + listOf("2021-12-31", "2022-12-31", "2023-12-31", "2024-12-31").map {
-            jahr(it, umsatz = 2_000.0, nettogewinn = 300.0, bilanzsumme = 4_000.0, verbindlichkeiten = 2_400.0, aktien = 100.0, ebit = 400.0, abschreibungen = 100.0, gesamtschulden = 400.0, kasse = 100.0)
+            yearFor(it, umsatz = 2_000.0, nettogewinn = 300.0, bilanzsumme = 4_000.0, verbindlichkeiten = 2_400.0, aktien = 100.0, ebit = 400.0, abschreibungen = 100.0, gesamtschulden = 400.0, kasse = 100.0)
         }
         // daily prices from 2021-01-01 to 2026-01-01 (every 5 days) with steadily rising price
-        val kurse = kurseTaeglich(LocalDate.of(2021, 1, 1), LocalDate.of(2026, 1, 1), 5) { 15.0 + it * 0.15 }
-        val basen = Historie078.basenAusJahren(jahre)
+        val kurse = dailyPrices(LocalDate.of(2021, 1, 1), LocalDate.of(2026, 1, 1), 5) { 15.0 + it * 0.15 }
+        val basen = Historie078.basesFromYears(jahre)
         val letzter = kurse.last().close
 
         for (art in listOf(Historie078.Art.KGV, Historie078.Art.EV_EBITDA, Historie078.Art.KUV, Historie078.Art.KBV)) {
-            val raster = Historie078.raster(art, basen, kurse, 1.0)
+            val raster = Historie078.returnGrid(art, basen, kurse, 1.0)
             assertTrue("$art ohne Punkte", raster.isNotEmpty())
             // no look into the future: no point before 2020-12-31 + 60 days = 2021-03-01
             assertTrue(raster.first().tag >= LocalDate.of(2020, 12, 31).toEpochDay() + 60L)
-            val a = Historie078.bandAnsicht(art, basen, kurse, 1.0, letzter, Historie078.vielfach(art, basen.last(), letzter), Historie078.Spanne(1.0, 2.0, 1.5, 1.5, 0, 0L, 0L, 1.0, 2.0))
+            val a = Historie078.bandView(art, basen, kurse, 1.0, letzter, Historie078.valuationMultiple(art, basen.last(), letzter), Historie078.Spanne(1.0, 2.0, 1.5, 1.5, 0, 0L, 0L, 1.0, 2.0))
             val s = a.spanne
             assertTrue(s.unten <= s.median && s.median <= s.oben)
             assertTrue(a.rang!! in 0.0..100.0)
         }
 
         // around 4.8 years of series: 3Y is offered, 5Y and 10Y not (the whole series is called "Alle")
-        assertEquals(listOf(3), Historie078.fensterAngebot(Historie078.raster(Historie078.Art.KGV, basen, kurse, 1.0).let { it.last().tag - it.first().tag }))
+        assertEquals(listOf(3), Historie078.availableWindows(Historie078.returnGrid(Historie078.Art.KGV, basen, kurse, 1.0).let { it.last().tag - it.first().tag }))
     }
 
     @Test
-    fun zeitraeumeWerdenNurAngebotenWennDieReiheLaenger() {
+    fun periodsOfferedOnlyWhenSeriesIsLonger() {
         // around 2 years of data: no shorter period
-        val kurzBasen = Historie078.basenAusJahren(listOf(jahr("2023-12-31"), jahr("2024-12-31")))
-        val kurz = Historie078.raster(Historie078.Art.KGV, kurzBasen, kurseTaeglich(LocalDate.of(2024, 1, 1), LocalDate.of(2026, 1, 1), 5) { 20.0 }, 1.0)
-        assertTrue(Historie078.fensterAngebot(kurz.last().tag - kurz.first().tag).isEmpty())
+        val kurzBasen = Historie078.basesFromYears(listOf(yearFor("2023-12-31"), yearFor("2024-12-31")))
+        val kurz = Historie078.returnGrid(Historie078.Art.KGV, kurzBasen, dailyPrices(LocalDate.of(2024, 1, 1), LocalDate.of(2026, 1, 1), 5) { 20.0 }, 1.0)
+        assertTrue(Historie078.availableWindows(kurz.last().tag - kurz.first().tag).isEmpty())
 
         // around 7 years of data: 3Y and 5Y, not 10Y
-        val langBasen = Historie078.basenAusJahren((2018..2025).map { jahr("$it-12-31") })
-        val lang = Historie078.raster(Historie078.Art.KGV, langBasen, kurseTaeglich(LocalDate.of(2019, 1, 1), LocalDate.of(2026, 1, 1), 7) { 25.0 }, 1.0)
-        assertEquals(listOf(3, 5), Historie078.fensterAngebot(lang.last().tag - lang.first().tag))
+        val langBasen = Historie078.basesFromYears((2018..2025).map { yearFor("$it-12-31") })
+        val lang = Historie078.returnGrid(Historie078.Art.KGV, langBasen, dailyPrices(LocalDate.of(2019, 1, 1), LocalDate.of(2026, 1, 1), 7) { 25.0 }, 1.0)
+        assertEquals(listOf(3, 5), Historie078.availableWindows(lang.last().tag - lang.first().tag))
     }
 
     @Test
-    fun wochenreiheLeerBeiZuWenigenDaten() {
-        assertTrue(Historie078.basenAusJahren(emptyList()).isEmpty())
-        assertTrue(Historie078.raster(Historie078.Art.KGV, emptyList(), emptyList(), 1.0).isEmpty())
+    fun weeklySeriesEmptyWithTooLittleData() {
+        assertTrue(Historie078.basesFromYears(emptyList()).isEmpty())
+        assertTrue(Historie078.returnGrid(Historie078.Art.KGV, emptyList(), emptyList(), 1.0).isEmpty())
         val kurz = (0 until 5).map { i -> Candle(ms("2025-06-01") + i * 86_400_000L, 10.0, 10.0, 10.0, 10.0) }
-        val basen = Historie078.basenAusJahren(listOf(jahr("2024-12-31")))
-        assertNull(Historie078.spanneRaster(Historie078.raster(Historie078.Art.KGV, basen, kurz, 1.0), 10.0))
+        val basen = Historie078.basesFromYears(listOf(yearFor("2024-12-31")))
+        assertNull(Historie078.gridRange(Historie078.returnGrid(Historie078.Art.KGV, basen, kurz, 1.0), 10.0))
     }
 
     @Test
-    fun rangAussageNenntTeurerAbDerHaelfte() {
-        val hoch = Historie078.rangAussage(92.0)
+    fun rankStatementSaysPricierFromHalf() {
+        val hoch = Historie078.rankStatement(92.0)
         assertTrue(hoch.teurer)
         assertEquals(92.0, hoch.anteil, 1e-9)
-        val tief = Historie078.rangAussage(8.0)
+        val tief = Historie078.rankStatement(8.0)
         assertFalse(tief.teurer)
         assertEquals(92.0, tief.anteil, 1e-9)
-        assertTrue(Historie078.rangAussage(50.0).teurer)
+        assertTrue(Historie078.rankStatement(50.0).teurer)
     }
 
     // ------------------------------------------------------------ 4. language and style check (DE / EN)
 
     @Test
-    fun texteSymmetrischUndStilgerecht() {
-        val deKeys = Finanz084Texte.schluessel(deutsch = true)
-        val enKeys = Finanz084Texte.schluessel(deutsch = false)
+    fun textsSymmetricAndInStyle() {
+        val deKeys = Finanz084Texte.keyOf(deutsch = true)
+        val enKeys = Finanz084Texte.keyOf(deutsch = false)
         assertEquals(deKeys, enKeys)
         assertTrue(deKeys.isNotEmpty())
 

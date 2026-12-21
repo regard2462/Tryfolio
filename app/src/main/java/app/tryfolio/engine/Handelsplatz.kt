@@ -16,5 +16,5 @@ object Handelsplatz {
         "helsinki" to "Nasdaq Helsinki", "oslo" to "Oslo Børs", "toronto" to "Toronto Stock Exchange", "hkse" to "Hong Kong Stock Exchange",
     )
 
-    fun anzeige(yahoo: String): String = NAMEN[yahoo.trim().lowercase()] ?: yahoo
+    fun displayOf(yahoo: String): String = NAMEN[yahoo.trim().lowercase()] ?: yahoo
 }

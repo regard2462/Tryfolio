@@ -30,23 +30,23 @@ import app.tryfolio.engine.PutCallRueckblick
 // A row with the rank, below it the distribution as columns with today's value as a mark. Without an archive (no network)
 // nothing is shown.
 @Composable
-internal fun PutCallRueckblickTeil(state: AppState, heute: Double) {
+internal fun PutCallReviewPart(state: AppState, heute: Double) {
     var archiv by remember { mutableStateOf<PutCallRueckblick.Archiv?>(null) }
-    LaunchedEffect(Unit) { archiv = state.putCallArchiv() }
+    LaunchedEffect(Unit) { archiv = state.putCallArchive() }
     val a = archiv ?: return
-    val rang = remember(a, heute) { PutCallRueckblick.rang(a, heute) }
-    val verteilung = remember(a) { PutCallRueckblick.verteilung(a) }
+    val rang = remember(a, heute) { PutCallRueckblick.rankOf(a, heute) }
+    val verteilung = remember(a) { PutCallRueckblick.distributionOf(a) }
     val akzent = MaterialTheme.colorScheme.primary
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     val bahn = MaterialTheme.colorScheme.surfaceContainerHighest
     val marke = MaterialTheme.colorScheme.onSurface
-    val satz = forschungText("pc.rang", Fmt.pct(rang, 0), a.vonJahr.toString(), a.bisJahr.toString())
+    val satz = researchText("pc.rang", Fmt.pct(rang, 0), a.vonJahr.toString(), a.bisJahr.toString())
     Text(satz, style = MaterialTheme.typography.bodySmall, color = marke, modifier = Modifier.padding(top = 6.dp))
     val messer = rememberTextMeasurer()
     val klein = TextStyle(fontSize = 10.sp, color = grau)
     val max = verteilung.max().takeIf { it > 0 } ?: return
     val heuteText = Fmt.num(heute, 2)
-    val medianText = forschungText("pc.median", Fmt.num(PutCallRueckblick.median(a), 2))
+    val medianText = researchText("pc.median", Fmt.num(PutCallRueckblick.median(a), 2))
     Canvas(Modifier.fillMaxWidth().padding(top = 4.dp).height(84.dp).semantics { contentDescription = satz }) {
         val kopf = 14.dp.toPx()
         val fuss = 14.dp.toPx()
@@ -54,7 +54,7 @@ internal fun PutCallRueckblickTeil(state: AppState, heute: Double) {
         val breite = size.width / n
         val hoehe = size.height - kopf - fuss
         val luecke = 2.dp.toPx()
-        val eigene = PutCallRueckblick.klasse(heute)
+        val eigene = PutCallRueckblick.classFor(heute)
         for (i in 0 until n) {
             val h = (hoehe * (verteilung[i] / max)).toFloat().coerceAtLeast(1.dp.toPx())
             drawRoundRect(

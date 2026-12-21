@@ -98,7 +98,7 @@ object Catalog {
             json.decodeFromString<Data>(Daten.text("katalog.json")).let { d ->
                 // Upcoming IPOs are dropped according to the age of the catalog (Alter.IPO_BEVORSTEHEND)
                 val stand = d.ipos.stand.ifEmpty { d.stand }
-                if (app.tryfolio.engine.Alter.ausgeblendet(stand, app.tryfolio.engine.Alter.IPO_BEVORSTEHEND, app.tryfolio.engine.Uhr.jetzt())) d.copy(ipos = d.ipos.copy(bevorstehend = emptyList())) else d
+                if (app.tryfolio.engine.Alter.isHiddenByAge(stand, app.tryfolio.engine.Alter.IPO_BEVORSTEHEND, app.tryfolio.engine.Uhr.nowValue())) d.copy(ipos = d.ipos.copy(bevorstehend = emptyList())) else d
             }
         }.getOrDefault(Data()).also { d ->
             data = d
@@ -117,7 +117,7 @@ object Catalog {
     // Country of domicile of a stock according to the catalog (empty if the catalog does not carry it or names no country)
     @Volatile private var landIndex: Pair<Data, Map<String, String>>? = null
 
-    fun landVon(symbol: String): String {
+    fun countryOfSymbol(symbol: String): String {
         val d = get()
         val i = landIndex?.takeIf { it.first === d } ?: (d to d.aktien.filter { it.c.isNotBlank() }.associate { it.s to it.c }).also { landIndex = it }
         return i.second[symbol].orEmpty()
@@ -125,7 +125,7 @@ object Catalog {
 
     private fun register(d: Data) {
         val list = ArrayList<Instrument>(d.aktien.size + d.etfs.size + d.basiswerte.size)
-        d.aktien.forEach { list += Instrument(it.s, it.n, AssetType.STOCK, currencyOf(it.w), app.tryfolio.engine.IsinKatalog.fuer(it.s)) }
+        d.aktien.forEach { list += Instrument(it.s, it.n, AssetType.STOCK, currencyOf(it.w), app.tryfolio.engine.IsinKatalog.forItem(it.s)) }
         d.etfs.forEach { list += Instrument(it.s, it.n, AssetType.ETF, "EUR", it.isin) }
         // Further indices, commodities and currency pairs of the search; the catalog takes precedence
         val sg = app.tryfolio.engine.Suchgruppen
@@ -133,7 +133,7 @@ object Catalog {
         sg.ROHSTOFFE.forEach { list += Instrument(it.symbol, it.de, AssetType.COMMODITY, it.waehrung) }
         sg.WAEHRUNGEN.forEach { list += Instrument(it.symbol, it.de, AssetType.CURRENCY, it.waehrung) }
         d.basiswerte.forEach { u -> list += Instrument(u.s, u.nameDe, typeOf(u.k), currencyOf(u.w)) }
-        d.ipos.abgeschlossen.forEach { list += Instrument(it.s, it.name, AssetType.STOCK, currencyOf(it.waehrung), app.tryfolio.engine.IsinKatalog.fuer(it.s)) }
+        d.ipos.abgeschlossen.forEach { list += Instrument(it.s, it.name, AssetType.STOCK, currencyOf(it.waehrung), app.tryfolio.engine.IsinKatalog.forItem(it.s)) }
         // English names: catalog underlyings before the search groups (as with the German names, the catalog takes precedence)
         val englisch = HashMap<String, String>()
         (sg.INDIZES + sg.ROHSTOFFE + sg.WAEHRUNGEN).forEach { englisch[it.symbol] = it.en }

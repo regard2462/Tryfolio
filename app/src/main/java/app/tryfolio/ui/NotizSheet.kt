@@ -42,7 +42,7 @@ import kotlinx.coroutines.launch
 // Own note on a security (since 5.4), e.g. why you bought or are watching it. Saving it empty deletes it.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NotizSheet(state: AppState, symbol: String, name: String, onDismiss: () -> Unit) {
+fun NoteSheet(state: AppState, symbol: String, name: String, onDismiss: () -> Unit) {
     val account by state.account.collectAsStateWithLifecycle()
     val bisher = account.notizen[symbol].orEmpty()
     var text by remember { mutableStateOf(bisher) }
@@ -90,7 +90,7 @@ fun NotizSheet(state: AppState, symbol: String, name: String, onDismiss: () -> U
                 Spacer(Modifier.width(12.dp))
                 Column {
                     Text(S.notiz, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    NamenText(name, style = MaterialTheme.typography.titleMedium)
+                    NameText(name, style = MaterialTheme.typography.titleMedium)
                 }
             }
             Text(
@@ -107,11 +107,11 @@ fun NotizSheet(state: AppState, symbol: String, name: String, onDismiss: () -> U
             Spacer(Modifier.height(16.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (bisher.isNotBlank()) FloatingPill(label = S.notizLoeschen, filled = false, modifier = Modifier.weight(1f)) {
-                    state.notizSetzen(symbol, "")
+                    state.setStockNote(symbol, "")
                     onDismiss()
                 }
                 FloatingPill(label = S.save, enabled = text.trim() != bisher.trim(), modifier = Modifier.weight(1f)) {
-                    state.notizSetzen(symbol, text)
+                    state.setStockNote(symbol, text)
                     onDismiss()
                 }
             }

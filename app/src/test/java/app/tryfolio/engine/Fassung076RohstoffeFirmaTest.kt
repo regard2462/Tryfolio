@@ -16,20 +16,20 @@ import java.time.LocalDate
 
 // [0.76] Commodities per company instead of per sector (commodity profile) with the real files from assets/welt.
 class Fassung076RohstoffeFirmaTest {
-    private fun datei(name: String): String =
+    private fun fileOf(name: String): String =
         listOf("src/main/assets/$name", "../app/src/main/assets/$name").map { File(it) }.first { it.exists() }.readText()
 
-    private val index by lazy { Einflussverzeichnis.aufbauen(datei(WeltDaten.EINFLUSS), datei(WeltDaten.ROHSTOFFE)) }
+    private val index by lazy { Einflussverzeichnis.buildIndex(fileOf(WeltDaten.EINFLUSS), fileOf(WeltDaten.ROHSTOFFE)) }
     private val heute = LocalDate.of(2026, 11, 10).toEpochDay()
 
-    private fun ids(w: Wertbild, sec: Rohstoffprofil.SecAngaben? = null) = Rohstoffprofil.fuer(index, w, sec).ids
-    private fun treffer(w: Wertbild, id: String, sec: Rohstoffprofil.SecAngaben? = null) = Rohstoffprofil.fuer(index, w, sec).treffer.first { it.id == id }
+    private fun ids(w: Wertbild, sec: Rohstoffprofil.SecAngaben? = null) = Rohstoffprofil.forItem(index, w, sec).ids
+    private fun matchFor(w: Wertbild, id: String, sec: Rohstoffprofil.SecAngaben? = null) = Rohstoffprofil.forItem(index, w, sec).treffer.first { it.id == id }
 
     private val nvidia = Wertbild("NVDA", "HALBLEITER", "US", "US")
 
     @Test(timeout = 20_000)
-    fun nvidiaFertigtNichtSelbst() {
-        val e = Rohstoffprofil.fuer(index, nvidia)
+    fun nvidiaDoesNotManufactureItself() {
+        val e = Rohstoffprofil.forItem(index, nvidia)
         assertEquals(listOf("SILIZIUM"), e.ids)
         assertTrue(e.fabless)
         assertEquals(Weg.FERTIGER, e.treffer.single().weg)
@@ -38,20 +38,20 @@ class Fassung076RohstoffeFirmaTest {
     }
 
     @Test(timeout = 20_000)
-    fun fablessAusBeschreibungUndGalliumUeberDenFertiger() {
+    fun fablessFromDescriptionAndGalliumViaFoundry() {
         val w = Wertbild("NAVI", "HALBLEITER", "US", "US", industrie = "Semiconductors",
             beschreibung = "Navitas is a fabless semiconductor company that designs gallium nitride power ICs for chargers.")
-        val e = Rohstoffprofil.fuer(index, w)
+        val e = Rohstoffprofil.forItem(index, w)
         assertTrue(e.fabless)
         assertEquals(setOf("SILIZIUM", "GALLIUM"), e.ids.toSet())
         assertTrue(e.treffer.all { it.weg == Weg.FERTIGER && it.quelle == Quelle.BESCHREIBUNG })
-        assertEquals("GAN", treffer(w, "GALLIUM").verwendung)
+        assertEquals("GAN", matchFor(w, "GALLIUM").verwendung)
     }
 
     @Test(timeout = 20_000)
-    fun eigeneFertigungZeigtWaferGaseUndAetzchemie() {
+    fun ownManufacturingShowsWafersGasesAndEtchChemicals() {
         for (s in listOf("INTC", "TSM", "MU")) {
-            val e = Rohstoffprofil.fuer(index, Wertbild(s, "HALBLEITER", "US"))
+            val e = Rohstoffprofil.forItem(index, Wertbild(s, "HALBLEITER", "US"))
             assertTrue(s, e.ids.containsAll(listOf("SILIZIUM", "HELIUM", "FLUSSSPAT")))
             assertFalse(s, "GALLIUM" in e.ids)
             assertEquals(s, Weg.EIGEN, e.treffer.first { it.id == "HELIUM" }.weg)
@@ -60,31 +60,31 @@ class Fassung076RohstoffeFirmaTest {
     }
 
     @Test(timeout = 20_000)
-    fun leistungshalbleiterBrauchenGallium() {
+    fun powerSemiconductorsNeedGallium() {
         val w = Wertbild("IFX.DE", "HALBLEITER", "DE")
         assertTrue("GALLIUM" in ids(w))
-        assertEquals("GAN", treffer(w, "GALLIUM").verwendung)
-        assertEquals(Weg.EIGEN, treffer(w, "GALLIUM").weg)
+        assertEquals("GAN", matchFor(w, "GALLIUM").verwendung)
+        assertEquals(Weg.EIGEN, matchFor(w, "GALLIUM").weg)
     }
 
     @Test(timeout = 20_000)
-    fun batterieautosUndRohstoffeJeAntrieb() {
+    fun batteryCarsAndCommoditiesPerDrivetrain() {
         val tesla = ids(Wertbild("TSLA", "FAHRZEUGE", "US"))
         assertTrue(tesla.containsAll(listOf("LITHIUM", "NICKEL", "GRAPHIT")))
         // No combustion engine, no catalytic converter
         assertFalse("PLATIN" in tesla)
         val byd = ids(Wertbild("1211.HK", "FAHRZEUGE", "CN"))
         assertTrue(byd.containsAll(listOf("LITHIUM", "GRAPHIT")))
-        assertEquals(Weg.EIGEN, treffer(Wertbild("1211.HK", "FAHRZEUGE", "CN"), "LITHIUM").weg)
+        assertEquals(Weg.EIGEN, matchFor(Wertbild("1211.HK", "FAHRZEUGE", "CN"), "LITHIUM").weg)
         // Manufacturers with combustion engines keep platinum in the catalytic converter
         assertTrue("PLATIN" in ids(Wertbild("VOW3.DE", "FAHRZEUGE", "DE", industrie = "Auto Manufacturers")))
     }
 
     @Test(timeout = 20_000)
-    fun umicoreUndRheinmetall() {
+    fun umicoreAndRheinmetall() {
         val umicore = ids(Wertbild("UMI.BR", "CHEMIE", "BE"))
         assertTrue(umicore.containsAll(listOf("KOBALT", "NICKEL", "LITHIUM", "PLATIN")))
-        assertEquals("KATHODE", treffer(Wertbild("UMI.BR", "CHEMIE", "BE"), "KOBALT").verwendung)
+        assertEquals("KATHODE", matchFor(Wertbild("UMI.BR", "CHEMIE", "BE"), "KOBALT").verwendung)
         val rhm = ids(Wertbild("RHM.DE", "LUFTFAHRT", "DE"))
         assertTrue(rhm.containsAll(listOf("WOLFRAM", "KUPFER", "ANTIMON")))
         // No engine alloys of the aviation sector
@@ -92,25 +92,25 @@ class Fassung076RohstoffeFirmaTest {
     }
 
     @Test(timeout = 20_000)
-    fun appleUndDieKonfliktmineralienDerSec() {
+    fun appleAndSecConflictMinerals() {
         val apple = Wertbild("AAPL", "COMPUTER", "US")
-        val ohne = Rohstoffprofil.fuer(index, apple)
+        val ohne = Rohstoffprofil.forItem(index, apple)
         assertTrue(ohne.ids.containsAll(listOf("ALUMINIUM", "LITHIUM", "SELTENE_ERDEN")))
         assertTrue(ohne.treffer.all { it.quelle == Quelle.FIRMA })
-        val mit = Rohstoffprofil.fuer(index, apple, Rohstoffprofil.SecAngaben("2026-05-30"))
+        val mit = Rohstoffprofil.forItem(index, apple, Rohstoffprofil.SecAngaben("2026-05-30"))
         assertTrue(mit.ids.containsAll(listOf("ZINN", "TANTAL", "WOLFRAM", "GOLD")))
         // Tungsten and gold are only named by the SEC; tin keeps its use from the business model
-        assertEquals("KONFLIKT", treffer(apple, "GOLD", Rohstoffprofil.SecAngaben("2026-05-30")).verwendung)
-        assertEquals("LOT", treffer(apple, "ZINN", Rohstoffprofil.SecAngaben("2026-05-30")).verwendung)
-        assertEquals(Quelle.SEC, treffer(apple, "ZINN", Rohstoffprofil.SecAngaben("2026-05-30")).quelle)
-        assertEquals(Rohstoffprofil.SEC_SD, treffer(apple, "ZINN", Rohstoffprofil.SecAngaben("2026-05-30")).sec)
+        assertEquals("KONFLIKT", matchFor(apple, "GOLD", Rohstoffprofil.SecAngaben("2026-05-30")).verwendung)
+        assertEquals("LOT", matchFor(apple, "ZINN", Rohstoffprofil.SecAngaben("2026-05-30")).verwendung)
+        assertEquals(Quelle.SEC, matchFor(apple, "ZINN", Rohstoffprofil.SecAngaben("2026-05-30")).quelle)
+        assertEquals(Rohstoffprofil.SEC_SD, matchFor(apple, "ZINN", Rohstoffprofil.SecAngaben("2026-05-30")).sec)
         // Producers report payments to governments in Form SD, not conflict minerals in the product
         val miner = Wertbild("FCX", "BERGBAU", "US")
         assertEquals(listOf("KUPFER", "GOLD").toSet(), ids(miner, Rohstoffprofil.SecAngaben("2026-05-30")).toSet())
     }
 
     @Test(timeout = 20_000)
-    fun bankenHabenKeineRohstoffAuchNichtUeberDieBeschreibung() {
+    fun banksHaveNoCommoditiesNotEvenViaDescription() {
         assertTrue(ids(Wertbild("JPM", "BANKEN", "US")).isEmpty())
         val goldhaendler = Wertbild("BANK", "BANKEN", "US", industrie = "Banks - Diversified",
             beschreibung = "The bank offers gold mining finance, precious metals production loans and sells jewelry vouchers.")
@@ -120,10 +120,10 @@ class Fassung076RohstoffeFirmaTest {
     }
 
     @Test(timeout = 20_000)
-    fun versorgerBrauchenLeitungenKeineWafer() {
+    fun utilitiesNeedCablesNotWafers() {
         val nee = Wertbild("ZZUTIL", "VERSORGER", "US", industrie = "Utilities - Regulated Electric")
         assertEquals(listOf("KUPFER", "ALUMINIUM"), ids(nee))
-        assertTrue(Rohstoffprofil.fuer(index, nee).treffer.all { it.quelle == Quelle.INDUSTRIE })
+        assertTrue(Rohstoffprofil.forItem(index, nee).treffer.all { it.quelle == Quelle.INDUSTRIE })
         // Without a fine-grained industry: the sector's core instead of silicon and silver
         assertEquals(listOf("KUPFER", "ALUMINIUM"), ids(Wertbild("UNBEKANNT", "VERSORGER", "DE")))
         // Renewable utilities: wind magnets and solar modules
@@ -133,17 +133,17 @@ class Fassung076RohstoffeFirmaTest {
     }
 
     @Test(timeout = 20_000)
-    fun fluggesellschaftenSindKeinFlugzeugbau() {
+    fun airlinesAreNotAircraftMakers() {
         assertTrue(ids(Wertbild("DAL", "VERKEHR", "US", industrie = "Airlines")).isEmpty())
         assertTrue(ids(Wertbild("BA", "LUFTFAHRT", "US")).containsAll(listOf("TITAN", "ALUMINIUM")))
         assertFalse("WOLFRAM" in ids(Wertbild("BA", "LUFTFAHRT", "US")))
     }
 
     @Test(timeout = 20_000)
-    fun beschreibungLiefertVerwendungFuerUnbekannteFirmen() {
+    fun descriptionProvidesUseForUnknownCompanies() {
         val w = Wertbild("ZELLE", null, "DE", industrie = "Electrical Equipment & Parts",
             beschreibung = "The company manufactures lithium-ion battery cells and sells graphite anode materials and copper foil.")
-        val e = Rohstoffprofil.fuer(index, w)
+        val e = Rohstoffprofil.forItem(index, w)
         assertEquals("AKKU", e.treffer.first { it.id == "LITHIUM" }.verwendung)
         assertEquals("ANODE", e.treffer.first { it.id == "GRAPHIT" }.verwendung)
         assertEquals(Quelle.BESCHREIBUNG, e.treffer.first { it.id == "LITHIUM" }.quelle)
@@ -156,9 +156,9 @@ class Fassung076RohstoffeFirmaTest {
     }
 
     @Test(timeout = 20_000)
-    fun brancheBleibtRueckfallUndIstSoGekennzeichnet() {
-        val maschinen = Rohstoffprofil.fuer(index, Wertbild("UNBEKANNT", "MASCHINEN", "DE"))
-        assertEquals(Einflussverzeichnis.rohstoffeFuerBranche(index, "MASCHINEN").map { it.id }, maschinen.ids)
+    fun industryStaysFallbackAndIsMarkedSo() {
+        val maschinen = Rohstoffprofil.forItem(index, Wertbild("UNBEKANNT", "MASCHINEN", "DE"))
+        assertEquals(Einflussverzeichnis.commoditiesForSector(index, "MASCHINEN").map { it.id }, maschinen.ids)
         assertTrue(maschinen.treffer.all { it.quelle == Quelle.BRANCHE && it.verwendung != null })
         assertFalse(maschinen.firmenbezogen)
         assertEquals(listOf("SILIZIUM"), ids(Wertbild("CHIP", "HALBLEITER", "US")))
@@ -167,41 +167,41 @@ class Fassung076RohstoffeFirmaTest {
     }
 
     @Test(timeout = 20_000)
-    fun rohstoffabschnittImJahresbericht() {
+    fun commoditySectionInAnnualReport() {
         val html = "<html><body><p>Item 1. Business</p><p>Raw materials</p><p>We purchase cobalt, nickel and <b>graphite</b> from suppliers " +
             "in Asia. Supplies of lithium carbonate are limited.</p><p>Seasonality</p><p>None.</p></body></html>"
-        val roh = Rohstoffprofil.ausJahresbericht(html)
+        val roh = Rohstoffprofil.commoditiesFromAnnualReport(html)
         assertTrue(roh.containsAll(listOf("KOBALT", "NICKEL", "GRAPHIT", "LITHIUM")))
         // Commodities named outside the section do not count
         val sonst = "<p>Our founder collected copper coins.</p>" + "<p>filler</p>".repeat(200) + "<p>Raw materials: steel.</p>"
-        assertFalse("KUPFER" in Rohstoffprofil.ausJahresbericht(sonst))
-        assertTrue(Rohstoffprofil.ausJahresbericht("<p>No such section, we buy cobalt.</p>").isEmpty())
+        assertFalse("KUPFER" in Rohstoffprofil.commoditiesFromAnnualReport(sonst))
+        assertTrue(Rohstoffprofil.commoditiesFromAnnualReport("<p>No such section, we buy cobalt.</p>").isEmpty())
     }
 
     @Test(timeout = 20_000)
-    fun listeDerSecLiefertFormSdUndHauptdokument() {
+    fun secListReturnsFormSdAndMainDocument() {
         val json = """{"filings":{"recent":{"form":["10-K","SD","8-K","SD"],"accessionNumber":["0001-26-000010","0001-25-000020","0001-26-000030","0001-24-000040"],
             "filingDate":["2026-02-25","2025-05-30","2026-03-01","2024-05-31"],"primaryDocument":["nvda-20260125.htm","sd.htm","x.htm","y.htm"],"size":[7000000,1000,500,400]}}}"""
-        assertEquals("2025-05-30", SecBericht.sdDatum(json, 2026))
+        assertEquals("2025-05-30", SecBericht.parseFormSdDate(json, 2026))
         // Older than two years does not count
-        assertEquals("", SecBericht.sdDatum(json, 2028))
-        assertEquals("", SecBericht.sdDatum("{}", 2026))
-        val d = SecBericht.hauptdokument(json, "0001-26-000010")
+        assertEquals("", SecBericht.parseFormSdDate(json, 2028))
+        assertEquals("", SecBericht.parseFormSdDate("{}", 2026))
+        val d = SecBericht.mainDocument(json, "0001-26-000010")
         assertNotNull(d)
         assertEquals("nvda-20260125.htm", d!!.datei)
         assertEquals(7_000_000L, d.groesse)
-        assertNull(SecBericht.hauptdokument(json, "gibt-es-nicht"))
+        assertNull(SecBericht.mainDocument(json, "gibt-es-nicht"))
     }
 
     @Test(timeout = 20_000)
-    fun embargoUndBindungNutzenDieUnternehmenszuordnung() {
+    fun embargoAndExposureUseCompanyMapping() {
         val bestand = listOf(
             Bestand(nvidia, "NVIDIA", 0.3),
             Bestand(Wertbild("JPM", "BANKEN", "US"), "JPMorgan", 0.3),
             Bestand(Wertbild("IFX.DE", "HALBLEITER", "DE"), "Infineon", 0.2),
             Bestand(Wertbild("ZZUTIL", "VERSORGER", "US"), "Versorger ohne Kernkraft", 0.2),
         )
-        val z = Szenarien.ereignis(Szenarien.Ereignis.EMBARGO, index, bestand, heute)
+        val z = Szenarien.eventOf(Szenarien.Ereignis.EMBARGO, index, bestand, heute)
         val je = z.betroffen.associateBy { it.symbol }
         // NVIDIA: only silicon (China 85 percent) via the foundry; Infineon additionally gallium (China 99 percent)
         assertEquals(listOf("SILIZIUM"), je.getValue("NVDA").rohstoffe.map { it.id })
@@ -209,31 +209,31 @@ class Fassung076RohstoffeFirmaTest {
         assertFalse("JPM" in je)
         // Utilities: copper and aluminum stay below the threshold
         assertFalse("ZZUTIL" in je)
-        assertEquals(87.5, Einflussverzeichnis.rohstoffBindung(index, nvidia)!!, 1e-9)
-        assertNull(Einflussverzeichnis.rohstoffBindung(index, Wertbild("JPM", "BANKEN", "US")))
+        assertEquals(87.5, Einflussverzeichnis.sectorCommodityLink(index, nvidia)!!, 1e-9)
+        assertNull(Einflussverzeichnis.sectorCommodityLink(index, Wertbild("JPM", "BANKEN", "US")))
         // The sector query remains for callers without a company
-        assertEquals(37.5, Einflussverzeichnis.rohstoffBindung(index, "HALBLEITER")!!, 1e-9)
+        assertEquals(37.5, Einflussverzeichnis.sectorCommodityLink(index, "HALBLEITER")!!, 1e-9)
     }
 
     @Test(timeout = 20_000)
-    fun wirkungsnetzTrifftWerteNachProfilNichtNachBranche() {
-        val nv = Einflussverzeichnis.fuerWert(index, nvidia, heute).map { it.groesse.id }
+    fun impactNetworkHitsStocksByProfileNotIndustry() {
+        val nv = Einflussverzeichnis.referencesFor(index, nvidia, heute).map { it.groesse.id }
         assertTrue("rohstoff:SILIZIUM" in nv)
         assertFalse("rohstoff:GALLIUM" in nv)
         assertFalse("rohstoff:HELIUM" in nv)
-        val ifx = Einflussverzeichnis.fuerWert(index, Wertbild("IFX.DE", "HALBLEITER", "DE"), heute).map { it.groesse.id }
+        val ifx = Einflussverzeichnis.referencesFor(index, Wertbild("IFX.DE", "HALBLEITER", "DE"), heute).map { it.groesse.id }
         assertTrue("rohstoff:GALLIUM" in ifx)
         // Producer without a sector list: copper hits Freeport via the profile
-        val fcx = Einflussverzeichnis.fuerWert(index, Wertbild("FCX", "BERGBAU", "US"), heute).map { it.groesse.id }
+        val fcx = Einflussverzeichnis.referencesFor(index, Wertbild("FCX", "BERGBAU", "US"), heute).map { it.groesse.id }
         assertTrue("rohstoff:KUPFER" in fcx)
         val depot = listOf(Bestand(nvidia, "NVIDIA", 0.5), Bestand(Wertbild("IFX.DE", "HALBLEITER", "DE"), "Infineon", 0.5))
-        assertEquals(listOf("IFX.DE"), Einflussverzeichnis.imDepot(index, "rohstoff:GALLIUM", depot, heute).map { it.bestand.wert.symbol })
-        assertEquals(Einflussverzeichnis.ZielArt.PROFIL, Einflussverzeichnis.imDepot(index, "rohstoff:GALLIUM", depot, heute).first().kante.ziel.art)
+        assertEquals(listOf("IFX.DE"), Einflussverzeichnis.affectsPortfolio(index, "rohstoff:GALLIUM", depot, heute).map { it.bestand.wert.symbol })
+        assertEquals(Einflussverzeichnis.ZielArt.PROFIL, Einflussverzeichnis.affectsPortfolio(index, "rohstoff:GALLIUM", depot, heute).first().kante.ziel.art)
     }
 
     // Sample before (catalog sector) and after (company mapping without description) for the report
     @Test(timeout = 30_000)
-    fun stichprobeVorherNachher() {
+    fun sampleBeforeAfter() {
         class P(val s: String, val b: String, val l: String, val industrie: String? = null)
         val proben = listOf(
             P("NVDA", "HALBLEITER", "US"), P("TSM", "HALBLEITER", "TW"), P("INTC", "HALBLEITER", "US"), P("IFX.DE", "HALBLEITER", "DE"),
@@ -249,16 +249,16 @@ class Fassung076RohstoffeFirmaTest {
         val zeilen = ArrayList<String>()
         zeilen += "| Wert | Land | Branche | vorher (Branche) | nachher (Unternehmen) |"
         zeilen += "|---|---|---|---|---|"
-        fun kurz(i: String) = i.lowercase().replaceFirstChar { it.uppercase() }
+        fun shortForm(i: String) = i.lowercase().replaceFirstChar { it.uppercase() }
         for (p in proben) {
             val w = Wertbild(p.s, p.b, p.l, p.l, industrie = p.industrie)
-            val vor = Einflussverzeichnis.rohstoffeFuerBranche(index, p.b).joinToString(", ") { kurz(it.id) }.ifEmpty { "keine" }
-            val nach = Rohstoffprofil.fuer(index, w).treffer.joinToString(", ") { t ->
-                kurz(t.id) + (t.weg?.let { " (" + when (it) { Weg.EIGEN -> "selbst"; Weg.ZULIEFERER -> "Zulieferer"; Weg.FERTIGER -> "Auftragsfertiger"; Weg.PRODUKT -> "Produkt" } + ")" } ?: "")
+            val vor = Einflussverzeichnis.commoditiesForSector(index, p.b).joinToString(", ") { shortForm(it.id) }.ifEmpty { "keine" }
+            val nach = Rohstoffprofil.forItem(index, w).treffer.joinToString(", ") { t ->
+                shortForm(t.id) + (t.weg?.let { " (" + when (it) { Weg.EIGEN -> "selbst"; Weg.ZULIEFERER -> "Zulieferer"; Weg.FERTIGER -> "Auftragsfertiger"; Weg.PRODUKT -> "Produkt" } + ")" } ?: "")
             }.ifEmpty { "keine" }
             zeilen += "| ${p.s} | ${p.l} | ${p.b} | $vor | $nach |"
             // Every line only names commodities of the file
-            assertTrue(p.s, Rohstoffprofil.fuer(index, w).ids.all { it in index.rohstoffe })
+            assertTrue(p.s, Rohstoffprofil.forItem(index, w).ids.all { it in index.rohstoffe })
         }
         assertTrue(proben.size >= 20)
         File("build").mkdirs()

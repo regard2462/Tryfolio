@@ -27,21 +27,21 @@ object BildVorschauLogik {
     val anfang: BildVorschauZustand = BildVorschauZustand.Vorschau
 
     // ort null means saving failed
-    fun nachSpeichern(dateiname: String, ort: String?): BildVorschauZustand =
+    fun stateAfterSave(dateiname: String, ort: String?): BildVorschauZustand =
         if (ort == null) BildVorschauZustand.Fehler else BildVorschauZustand.Gespeichert(dateiname, ort.trim())
 
     // Sharing only exists once the file is saved
-    fun weiterSichtbar(z: BildVorschauZustand): Boolean = z is BildVorschauZustand.Gespeichert
+    fun isContinueVisible(z: BildVorschauZustand): Boolean = z is BildVorschauZustand.Gespeichert
 
-    fun herunterladenSichtbar(z: BildVorschauZustand): Boolean = z !is BildVorschauZustand.Gespeichert
+    fun isDownloadVisible(z: BildVorschauZustand): Boolean = z !is BildVorschauZustand.Gespeichert
 
-    fun fehlerSichtbar(z: BildVorschauZustand): Boolean = z is BildVorschauZustand.Fehler
+    fun isErrorVisible(z: BildVorschauZustand): Boolean = z is BildVorschauZustand.Fehler
 
     // The line below the image after saving: the location, otherwise the file name
-    fun ablageZeile(z: BildVorschauZustand.Gespeichert): String = z.ort.ifBlank { z.dateiname }
+    fun storageLine(z: BildVorschauZustand.Gespeichert): String = z.ort.ifBlank { z.dateiname }
 
     // File name from base and extension: only characters every file system accepts; the extension appears exactly once at the end
-    fun dateiname(basis: String, endung: String): String {
+    fun fileNameFor(basis: String, endung: String): String {
         val e = endung.trim().trimStart('.').lowercase().filter { it.isLetterOrDigit() }.ifEmpty { "png" }
         var b = basis.trim()
         if (b.lowercase().endsWith(".$e")) b = b.dropLast(e.length + 1)
@@ -52,7 +52,7 @@ object BildVorschauLogik {
 
     // Location from the document id of the Android file dialog: "primary:Download/x.png" becomes "Download/x.png". Other providers
     // ("msf:123", cloud storage) give no readable location, then the file name stays below the image
-    fun ortAusDokumentId(id: String?): String {
+    fun locationFromDocumentId(id: String?): String {
         if (id.isNullOrBlank() || !id.startsWith("primary:")) return ""
         return id.removePrefix("primary:").trim('/')
     }

@@ -13,7 +13,7 @@ internal object SchnellerStandTexte {
 
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, *w)
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
         // After „Stand 14:05“ at the price and the chart, as long as the saved state is still shown and the new one is on its way

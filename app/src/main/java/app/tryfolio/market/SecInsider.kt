@@ -3,7 +3,7 @@ package app.tryfolio.market
 import app.tryfolio.engine.InsiderTrend
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import app.tryfolio.engine.findAllSparsam
+import app.tryfolio.engine.findAllSparingly
 
 // Insider transactions on US exchanges (since 5.6): filings under Form 4 at the SEC. Officers, directors and shareholders
 // over 10 % report purchases and sales of shares of their company. Only purchases (P) and sales (S)
@@ -47,10 +47,10 @@ object SecInsider {
         val pk: String = "",
     ) {
         // Key of the person for counting and grouping: the name, for closely associated persons placeholder with ID.
-        val person: String get() = Nahestehend.person(p, pk)
+        val person: String get() = Nahestehend.personOf(p, pk)
 
         // Name for display, for closely associated persons the role without name.
-        val anzeigeName: String get() = Nahestehend.anzeige(p, e)
+        val anzeigeName: String get() = Nahestehend.displayOf(p, e)
 
         private val nDirekt: Double get() = nd ?: n
 
@@ -100,13 +100,13 @@ object SecInsider {
         // Start of the period that the first load of the quarters is still fetching (YYYY-MM-DD); empty if nothing is open. Only in memory.
         val nachholVon: String = "",
     ) {
-        fun luecke(): app.tryfolio.engine.Luecke.Spanne? = app.tryfolio.engine.Luecke.Spanne(lueckeVon, lueckeBis).takeIf { !it.leer }
+        fun gapIn(): app.tryfolio.engine.Luecke.Spanne? = app.tryfolio.engine.Luecke.Spanne(lueckeVon, lueckeBis).takeIf { !it.leer }
 
         // State and gap that apply to a symbol: if the app has fetched the filings of this security individually, the data of this
         // security reaches up to their date, and the gap of the overall state is closed for it (unless the response was truncated).
-        fun standFuer(symbol: String): Pair<String, app.tryfolio.engine.Luecke.Spanne?> {
-            val q = standJe[symbol.trim().uppercase()] ?: return stand to luecke()
-            if (q.stand <= stand) return stand to luecke()
+        fun spanFor(symbol: String): Pair<String, app.tryfolio.engine.Luecke.Spanne?> {
+            val q = standJe[symbol.trim().uppercase()] ?: return stand to gapIn()
+            if (q.stand <= stand) return stand to gapIn()
             val l = app.tryfolio.engine.Luecke.Spanne(q.lueckeVon, q.lueckeBis).takeIf { !it.leer }
             return q.stand to l
         }
@@ -125,23 +125,23 @@ object SecInsider {
     // Read and write without an intermediate tree: a stored state has tens of thousands of filings (several MB). As a JsonElement tree
     // it occupies a multiple of that in memory and exhausted the memory on devices with a 192 MB heap; read in typed form,
     // only the filings themselves remain. The marker is the last field (schreiben appends it).
-    private fun gekennzeichnet(text: String): Boolean = text.takeLast(64).contains("\"$NAMEN\":1")
+    private fun isFlaggedRelated(text: String): Boolean = text.takeLast(64).contains("\"$NAMEN\":1")
 
-    fun lesen(text: String): Datei? = runCatching {
+    fun readFrom(text: String): Datei? = runCatching {
         val d = json.decodeFromString(Datei.serializer(), text)
-        if (gekennzeichnet(text)) d else d.copy(geschaefte = d.geschaefte.map { it.copy(p = anzeigeName(it.p)) })
+        if (isFlaggedRelated(text)) d else d.copy(geschaefte = d.geschaefte.map { it.copy(p = displayNameOf(it.p)) })
     }.getOrNull()
 
     // Like lesen(text), but without holding the whole file as text: the filings are cut out of the bytes one by one and
     // each read on its own; the rest of the file (state, gap ...) is in a small text without the list. Peak memory
     // demand: the bytes and the read filings. Same result as lesen(bytes.decodeToString()).
-    fun lesen(bytes: ByteArray): Datei? = runCatching {
+    fun readFrom(bytes: ByteArray): Datei? = runCatching {
         val marke = "\"geschaefte\":[".encodeToByteArray()
         var von = -1
         for (k in 0..bytes.size - marke.size) {
             if (marke.indices.all { bytes[k + it] == marke[it] }) { von = k; break }
         }
-        if (von < 0) return@runCatching lesen(bytes.decodeToString())
+        if (von < 0) return@runCatching readFrom(bytes.decodeToString())
         val liste = ArrayList<Geschaeft>()
         var i = von + marke.size
         var tiefe = 0
@@ -162,14 +162,14 @@ object SecInsider {
         }
         val rest = bytes.decodeToString(0, von + marke.size) + "]" + bytes.decodeToString(minOf(i + 1, bytes.size), bytes.size)
         val d = json.decodeFromString(Datei.serializer(), rest).copy(geschaefte = liste)
-        if (gekennzeichnet(bytes.decodeToString(maxOf(0, bytes.size - 64), bytes.size))) d else d.copy(geschaefte = d.geschaefte.map { it.copy(p = anzeigeName(it.p)) })
+        if (isFlaggedRelated(bytes.decodeToString(maxOf(0, bytes.size - 64), bytes.size))) d else d.copy(geschaefte = d.geschaefte.map { it.copy(p = displayNameOf(it.p)) })
     }.getOrNull()
 
-    fun schreiben(d: Datei): String = schreibenBytes(d).decodeToString()
+    fun writeOut(d: Datei): String = encodeFileBytes(d).decodeToString()
 
-    // Like schreiben(d), but without a text of the whole file: each filing is encoded individually and copied into an array of exactly
+    // Like writeOut(d), but without a text of the whole file: each filing is encoded individually and copied into an array of exactly
     // fitting size. Peak demand: the encoded filings and the finished bytes, instead of a text buffer of a multiple of the file.
-    fun schreibenBytes(d: Datei): ByteArray {
+    fun encodeFileBytes(d: Datei): ByteArray {
         val kopf = json.encodeToString(Datei.serializer(), d.copy(geschaefte = emptyList())).trim().removePrefix("{").removeSuffix("}")
         val anfang = "{\"geschaefte\":[".encodeToByteArray()
         val ende = ("]" + (if (kopf.isEmpty()) "" else ",$kopf") + ",\"$NAMEN\":1}").encodeToByteArray()
@@ -194,7 +194,7 @@ object SecInsider {
     private val VIZE = Regex("\\bvice\\b|\\bvp\\b|\\bsvp\\b|\\bevp\\b|deputy|assistant|co-president")
     private val PRAESIDENT = Regex("\\bpresident\\b|\\bchair(man|woman|person)?\\b")
 
-    fun rolle(director: Boolean, officer: Boolean, titel: String): String {
+    fun roleOf(director: Boolean, officer: Boolean, titel: String): String {
         val t = titel.lowercase()
         val spitze = CEO_CFO.containsMatchIn(t) || (!VIZE.containsMatchIn(t) && PRAESIDENT.containsMatchIn(t))
         return when {
@@ -207,7 +207,7 @@ object SecInsider {
 
     // ------------------------------------------------------------ Reading Form 4 (XML)
 
-    private fun wert(xml: String, tag: String): String =
+    private fun valueFor(xml: String, tag: String): String =
         Regex("<$tag>\\s*(?:<value>)?\\s*([^<]*?)\\s*(?:</value>)?\\s*(?:<footnoteId[^>]*/>\\s*)*</$tag>", RegexOption.DOT_MATCHES_ALL)
             .find(xml)?.groupValues?.get(1)?.trim().orEmpty()
 
@@ -219,9 +219,9 @@ object SecInsider {
     private val PLAN_TEXT = Regex("(?i)\\b10b5-1\\b")
     private val PLAN_NEIN = Regex("(?i)\\b(?:not|no|without)\\b[^.]{0,60}\\b10b5-1\\b")
 
-    internal fun planInFussnote(xml: String): Boolean {
+    internal fun hasPlanInFootnote(xml: String): Boolean {
         if (Regex("<aff10b5One>").containsMatchIn(xml)) return false
-        return Regex("<footnote\\b[^>]*>(.*?)</footnote>", RegexOption.DOT_MATCHES_ALL).findAllSparsam(xml).any { f ->
+        return Regex("<footnote\\b[^>]*>(.*?)</footnote>", RegexOption.DOT_MATCHES_ALL).findAllSparingly(xml).any { f ->
             val t = f.groupValues[1]
             PLAN_TEXT.containsMatchIn(t) && !PLAN_NEIN.containsMatchIn(t)
         }
@@ -236,7 +236,7 @@ object SecInsider {
 
     // Form 4 names persons "last first middle" ("Musk Elon"): shown is "first middle last", suffixes like Jr.
     // stay at the end; all caps becomes initial capitals. Companies and single words stay as they are.
-    fun anzeigeName(roh: String): String {
+    fun displayNameOf(roh: String): String {
         val t = roh.trim()
         if (t.isEmpty() || FIRMA.containsMatchIn(t) || t.any { it.isDigit() || it == '&' || it == '/' }) return t
         val teile = (if (',' in t) t.split(',', limit = 2).let { (n, v) -> listOf(n.trim()) + v.trim().split(' ') } else t.split(' '))
@@ -266,23 +266,23 @@ object SecInsider {
 
     // Closely associated private individual: reports only under "Other" (neither director nor officer nor 10 % shareholder), has the name
     // of a natural person (not a company), and the text on the relationship names a family tie.
-    internal fun nahestehend(m: Melder): Boolean =
-        m.andere && !m.director && !m.officer && !m.zehnProzent && Nahestehend.natuerlichName(m.name) && VERWANDT.containsMatchIn(m.andererText)
+    internal fun isRelatedParty(m: Melder): Boolean =
+        m.andere && !m.director && !m.officer && !m.zehnProzent && Nahestehend.isNaturalName(m.name) && VERWANDT.containsMatchIn(m.andererText)
 
     // Purchases and sales of a filing, combined per direction. With several reporting persons the one with the highest
     // role counts, name and title come from them; a closely associated private individual appears only with placeholder and salted ID.
     // ausuebung: per day units and sum of units times exercise price of the options (code M); empty without data.
-    internal fun gruppieren(
+    internal fun groupByTopic(
         accession: String, eingang: String, symbol: String, name: String, cik: String, melder: List<Melder>, plan: Boolean,
         zeilen: List<Zeile>, ausuebung: Map<String, Pair<Double, Double>> = emptyMap(),
     ): List<Geschaeft> {
         if (melder.isEmpty() || zeilen.isEmpty()) return emptyList()
-        val rollen = melder.map { rolle(it.director, it.officer, it.titel) }
+        val rollen = melder.map { roleOf(it.director, it.officer, it.titel) }
         val r = listOf("S", "F", "A", "N").first { it in rollen }
         val erster = melder[rollen.indexOf(r)]
-        val nahe = r == "N" && nahestehend(erster)
+        val nahe = r == "N" && isRelatedParty(erster)
         val person = if (nahe) Nahestehend.PLATZHALTER else erster.name
-        val pk = if (nahe) Nahestehend.schluessel(erster.name, cik.ifBlank { name }) else ""
+        val pk = if (nahe) Nahestehend.keyOf(erster.name, cik.ifBlank { name }) else ""
         val titel = if (nahe) "" else erster.titel
         return zeilen.groupBy { it.kauf }.map { (kauf, g) ->
             val n = g.sumOf { it.stueck }
@@ -299,52 +299,52 @@ object SecInsider {
     }
 
     // Purchases and sales of a Form 4 filing, combined per direction; empty for other transactions.
-    fun form4(xml: String, accession: String, eingang: String = ""): List<Geschaeft> {
+    fun parseForm4(xml: String, accession: String, eingang: String = ""): List<Geschaeft> {
         if (!xml.contains("<ownershipDocument")) return emptyList()
-        val symbol = text(wert(xml, "issuerTradingSymbol")).uppercase()
+        val symbol = text(valueFor(xml, "issuerTradingSymbol")).uppercase()
         if (symbol.isBlank() || symbol == "NONE") return emptyList()
-        val name = text(wert(xml, "issuerName"))
-        val cik = wert(xml, "issuerCik").trimStart('0')
-        val eigner = Regex("<reportingOwner>.*?</reportingOwner>", RegexOption.DOT_MATCHES_ALL).findAllSparsam(xml).map { it.value }.toList()
+        val name = text(valueFor(xml, "issuerName"))
+        val cik = valueFor(xml, "issuerCik").trimStart('0')
+        val eigner = Regex("<reportingOwner>.*?</reportingOwner>", RegexOption.DOT_MATCHES_ALL).findAllSparingly(xml).map { it.value }.toList()
         if (eigner.isEmpty()) return emptyList()
         val melder = eigner.map {
             Melder(
-                ja(wert(it, "isDirector")), ja(wert(it, "isOfficer")), ja(wert(it, "isTenPercentOwner")), ja(wert(it, "isOther")),
-                text(wert(it, "officerTitle")), text(wert(it, "otherText")), anzeigeName(text(wert(it, "rptOwnerName"))),
+                ja(valueFor(it, "isDirector")), ja(valueFor(it, "isOfficer")), ja(valueFor(it, "isTenPercentOwner")), ja(valueFor(it, "isOther")),
+                text(valueFor(it, "officerTitle")), text(valueFor(it, "otherText")), displayNameOf(text(valueFor(it, "rptOwnerName"))),
             )
         }
-        val plan = ja(wert(xml, "aff10b5One")) || planInFussnote(xml)
-        val zeilen = Regex("<nonDerivativeTransaction>.*?</nonDerivativeTransaction>", RegexOption.DOT_MATCHES_ALL).findAllSparsam(xml).mapNotNull { m ->
+        val plan = ja(valueFor(xml, "aff10b5One")) || hasPlanInFootnote(xml)
+        val zeilen = Regex("<nonDerivativeTransaction>.*?</nonDerivativeTransaction>", RegexOption.DOT_MATCHES_ALL).findAllSparingly(xml).mapNotNull { m ->
             val g = m.value
-            val code = wert(g, "transactionCode")
+            val code = valueFor(g, "transactionCode")
             if (code != "P" && code != "S") return@mapNotNull null
-            val stueck = wert(g, "transactionShares").toDoubleOrNull() ?: return@mapNotNull null
-            val preis = wert(g, "transactionPricePerShare").toDoubleOrNull() ?: 0.0
+            val stueck = valueFor(g, "transactionShares").toDoubleOrNull() ?: return@mapNotNull null
+            val preis = valueFor(g, "transactionPricePerShare").toDoubleOrNull() ?: 0.0
             // D direct, I indirect (e.g. via a trust); each row has its own holdings afterwards
-            val direkt = wert(g, "directOrIndirectOwnership") != "I"
-            Zeile(code == "P", wert(g, "transactionDate").take(10), stueck, preis, wert(g, "sharesOwnedFollowingTransaction").toDoubleOrNull(), direkt)
+            val direkt = valueFor(g, "directOrIndirectOwnership") != "I"
+            Zeile(code == "P", valueFor(g, "transactionDate").take(10), stueck, preis, valueFor(g, "sharesOwnedFollowingTransaction").toDoubleOrNull(), direkt)
         }.toList()
         // Exercises of options (code M) per day with the exercise price, weighted by units
         val ausuebung = HashMap<String, Pair<Double, Double>>()
-        Regex("<derivativeTransaction>.*?</derivativeTransaction>", RegexOption.DOT_MATCHES_ALL).findAllSparsam(xml).forEach { m ->
+        Regex("<derivativeTransaction>.*?</derivativeTransaction>", RegexOption.DOT_MATCHES_ALL).findAllSparingly(xml).forEach { m ->
             val g = m.value
-            if (wert(g, "transactionCode") != "M") return@forEach
-            val stueck = wert(g, "transactionShares").toDoubleOrNull() ?: return@forEach
-            val preis = wert(g, "conversionOrExercisePrice").toDoubleOrNull()?.takeIf { it > 0 } ?: return@forEach
-            val tag = wert(g, "transactionDate").take(10)
+            if (valueFor(g, "transactionCode") != "M") return@forEach
+            val stueck = valueFor(g, "transactionShares").toDoubleOrNull() ?: return@forEach
+            val preis = valueFor(g, "conversionOrExercisePrice").toDoubleOrNull()?.takeIf { it > 0 } ?: return@forEach
+            val tag = valueFor(g, "transactionDate").take(10)
             val alt = ausuebung[tag] ?: (0.0 to 0.0)
             ausuebung[tag] = (alt.first + stueck) to (alt.second + stueck * preis)
         }
-        return gruppieren(accession, eingang, symbol, name, cik, melder, plan, zeilen, ausuebung)
+        return groupByTopic(accession, eingang, symbol, name, cik, melder, plan, zeilen, ausuebung)
     }
 
     // ------------------------------------------------------------ Evaluation
 
     // Merge new and known filings (one row per filing and direction), only from abTag, newest first.
-    fun vereinen(alt: List<Geschaeft>, neu: List<Geschaeft>, abTag: String): List<Geschaeft> {
+    fun mergeTrades(alt: List<Geschaeft>, neu: List<Geschaeft>, abTag: String): List<Geschaeft> {
         val m = LinkedHashMap<String, Geschaeft>()
         (alt + neu).forEach { m[it.a + "|" + it.kauf] = it }
-        return bereinigen(m.values.filter { it.d >= abTag }.sortedWith(compareByDescending<Geschaeft> { it.d }.thenByDescending { it.f }.thenByDescending { it.a }))
+        return tidyUp(m.values.filter { it.d >= abTag }.sortedWith(compareByDescending<Geschaeft> { it.d }.thenByDescending { it.f }.thenByDescending { it.a }))
     }
 
     // Compensate two errors of the filings themselves:
@@ -352,19 +352,19 @@ object SecInsider {
     //    a normal price): the value is then the reported amount, not units times amount.
     // 2. The same transaction by several joint filers (same security, day, direction, units, price, holdings afterwards):
     //    it counts once; the filing of the person with an office remains, otherwise the first.
-    internal fun bereinigen(liste: List<Geschaeft>): List<Geschaeft> {
+    internal fun tidyUp(liste: List<Geschaeft>): List<Geschaeft> {
         // Nasdaq rows (ID nq-) give way to an SEC filing for the same person, the same day and the same direction
-        fun person(g: Geschaeft) = Triple(g.k + "|" + NasdaqInsider.personSchluessel(g.p), g.d, g.kauf)
-        val sec = liste.filter { !it.a.startsWith(NasdaqInsider.KENNUNG) }.mapTo(HashSet()) { person(it) }
-        val ohneDoppelte = liste.filter { !it.a.startsWith(NasdaqInsider.KENNUNG) || person(it) !in sec }
+        fun personOf(g: Geschaeft) = Triple(g.k + "|" + NasdaqInsider.personKey(g.p), g.d, g.kauf)
+        val sec = liste.filter { !it.a.startsWith(NasdaqInsider.KENNUNG) }.mapTo(HashSet()) { personOf(it) }
+        val ohneDoppelte = liste.filter { !it.a.startsWith(NasdaqInsider.KENNUNG) || personOf(it) !in sec }
         val gerade = ohneDoppelte.map { g ->
             if (g.preis > 10_000.0 && g.n > 0.0 && g.preis / g.n < 1_000.0 && !g.k.startsWith("BRK")) g.copy(wert = g.preis, preis = g.preis / g.n) else g
         }
-        fun schluessel(g: Geschaeft) = listOf(g.k, g.d, g.kauf, g.n, g.preis, g.nach).joinToString("|")
-        val gruppen = gerade.filter { it.wert > 0 && it.nach != null }.groupBy(::schluessel).filterValues { v -> v.size > 1 && v.map { it.person.trim().lowercase() }.distinct().size > 1 }
+        fun keyOf(g: Geschaeft) = listOf(g.k, g.d, g.kauf, g.n, g.preis, g.nach).joinToString("|")
+        val gruppen = gerade.filter { it.wert > 0 && it.nach != null }.groupBy(::keyOf).filterValues { v -> v.size > 1 && v.map { it.person.trim().lowercase() }.distinct().size > 1 }
         if (gruppen.isEmpty()) return gerade
         val bleibt = gruppen.mapValues { (_, v) -> v.firstOrNull { it.r != "N" } ?: v.first() }
-        return gerade.filter { g -> if (g.wert > 0 && g.nach != null) bleibt[schluessel(g)]?.let { it === g } ?: true else true }
+        return gerade.filter { g -> if (g.wert > 0 && g.nach != null) bleibt[keyOf(g)]?.let { it === g } ?: true else true }
     }
 
     // [0.81] Amount of a single filing from which it is no longer credible (unit count or price entered wrongly, e.g. units times
@@ -375,17 +375,17 @@ object SecInsider {
     // Leadership roles: top, management, supervision
     val LEITUNG: Set<String> = setOf("S", "F", "A")
 
-    fun unplausibel(wert: Double, marktwert: Double?): Boolean =
+    fun isImplausibleValue(wert: Double, marktwert: Double?): Boolean =
         wert > BETRAG_MAX || (marktwert != null && marktwert > 0 && wert > marktwert)
 
     fun trend(liste: List<Geschaeft>, abTag: String): InsiderTrend.Ergebnis? =
-        InsiderTrend.auswerten(liste.filter { it.wert > 0 && !it.unplausibel }.map { InsiderTrend.Geschaeft(it.person, it.rolle, it.kauf, it.wert, it.d, it.plan, it.anteil) }, abTag)
+        InsiderTrend.evaluate(liste.filter { it.wert > 0 && !it.unplausibel }.map { InsiderTrend.Geschaeft(it.person, it.rolle, it.kauf, it.wert, it.d, it.plan, it.anteil) }, abTag)
 
     // Holdings of a person after their latest filing: units (only held directly) and value at the price kurs.
     data class Bestand(val person: String, val rolle: String, val titel: String, val stueck: Double, val tag: String)
 
     // Per person the holdings after the latest transaction with a holdings figure, largest first.
-    fun bestaende(liste: List<Geschaeft>): List<Bestand> =
+    fun holdingsByPerson(liste: List<Geschaeft>): List<Bestand> =
         liste.filter { it.nach != null }.groupBy { it.person.trim().lowercase() }.mapNotNull { (_, g) ->
             val j = g.maxWithOrNull(compareBy<Geschaeft> { it.d }.thenBy { it.f }.thenBy { it.a }) ?: return@mapNotNull null
             Bestand(j.anzeigeName, j.r, j.t, j.nach ?: 0.0, j.d)
@@ -399,57 +399,57 @@ object SecInsider {
     // nurLeitung: only executive board, executives and supervisory board (role S, F, A). Major shareholders and funds (role N, e.g. a
     // group that buys millions of additional shares over weeks) do not belong in a ranking of management: their sums are
     // not purchases of insiders in the sense of the list.
-    fun firmen(liste: List<Geschaeft>, abTag: String, nurLeitung: Boolean = false): List<Firma> =
+    fun companiesOf(liste: List<Geschaeft>, abTag: String, nurLeitung: Boolean = false): List<Firma> =
         liste.filter { it.d >= abTag && it.wert > 0 && !it.unplausibel && (!nurLeitung || it.r in LEITUNG) }.groupBy { it.k }.map { (k, g) ->
             Firma(k, g.first().e, g.filter { it.kauf }.sumOf { it.wert }, g.filter { !it.kauf }.sumOf { it.wert }, g.count { it.kauf }, g.count { !it.kauf })
         }.sortedByDescending { it.netto }
 
     // Is the address the random address generated by the app (twelve characters at example.org)? Then the person has not entered one of their own.
-    fun istZufallsKontakt(kontakt: String): Boolean = Regex("^[a-z0-9]{12}@example\\.org$").matches(kontakt.trim())
+    fun isRandomContact(kontakt: String): Boolean = Regex("^[a-z0-9]{12}@example\\.org$").matches(kontakt.trim())
 
     // Alternative way if the SEC does not deliver the daily index (403): the list of filings per issuer at data.sec.gov
     // (submissions/CIK<cik>.json). At most ERSATZ_CIKS issuers are read, the opened security first, then portfolio and
     // watchlist, then the others with purchases.
     const val ERSATZ_CIKS = 40
 
-    fun ersatzReihenfolge(symbolCik: String?, eigene: Set<String>, gesucht: Set<String>, max: Int = ERSATZ_CIKS): List<String> =
+    fun fallbackOrder(symbolCik: String?, eigene: Set<String>, gesucht: Set<String>, max: Int = ERSATZ_CIKS): List<String> =
         (listOfNotNull(symbolCik?.trimStart('0')) + eigene.map { it.trimStart('0') }.sorted() + gesucht.map { it.trimStart('0') }.sorted())
             .filter { it.isNotBlank() }.distinct().take(max)
 
     // Form 4 filings (only form "4", no 4/A) from the list of an issuer (submissions): Accession Numbers with date received
     // from ab (YYYY-MM-DD), in the order of the list (newest first), at most max.
-    fun form4Nummern(submissions: String, ab: String, max: Int = 10): List<String> {
+    fun form4Accessions(submissions: String, ab: String, max: Int = 10): List<String> {
         val r = runCatching {
             val filings = (Json.parseToJsonElement(submissions) as? kotlinx.serialization.json.JsonObject)?.get("filings") as? kotlinx.serialization.json.JsonObject
             filings?.get("recent") as? kotlinx.serialization.json.JsonObject
         }.getOrNull() ?: return emptyList()
-        fun spalte(n: String) = (r[n] as? kotlinx.serialization.json.JsonArray)?.map { (it as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty() }.orEmpty()
-        val formen = spalte("form")
-        val nummern = spalte("accessionNumber")
-        val tage = spalte("filingDate")
+        fun columnOf(n: String) = (r[n] as? kotlinx.serialization.json.JsonArray)?.map { (it as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty() }.orEmpty()
+        val formen = columnOf("form")
+        val nummern = columnOf("accessionNumber")
+        val tage = columnOf("filingDate")
         return formen.indices.filter { formen[it] == "4" && (tage.getOrNull(it) ?: "") >= ab }.mapNotNull { nummern.getOrNull(it)?.takeIf { n -> n.isNotBlank() } }.take(max)
     }
 
     // Contact information without any link to a person: twelve random characters at a domain reserved for examples. Is
     // generated once per installation and prefilled if the user does not enter their own address.
-    fun zufallsKontakt(): String = buildString { repeat(12) { append("abcdefghijklmnopqrstuvwxyz0123456789".random()) } } + "@example.org"
+    fun randomContact(): String = buildString { repeat(12) { append("abcdefghijklmnopqrstuvwxyz0123456789".random()) } } + "@example.org"
 
     // Identifier for the SEC: app, version and the entered contact address. null without address (then no fetch).
-    fun kennung(kontakt: String): String? = Browserkennung.secKennung(kontakt)
+    fun identifierOf(kontakt: String): String? = Browserkennung.secUserAgent(kontakt)
 
     // SEC daily index with all filings of a day by form (form.JJJJMMTT.idx in the quarter folder).
     // The SEC's robots.txt allows /Archives but blocks /cgi-bin.
-    fun tagesIndex(tag: java.time.LocalDate): String =
+    fun dailyIndexUrl(tag: java.time.LocalDate): String =
         "https://www.sec.gov/Archives/edgar/daily-index/${tag.year}/QTR${(tag.monthValue - 1) / 3 + 1}/form." +
             tag.format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE) + ".idx"
 
     // The last n trading days up to today, newest first; weekends and holidays of the US exchanges are dropped.
-    fun letzteHandelstage(heute: java.time.LocalDate, n: Int = 3): List<java.time.LocalDate> =
-        generateSequence(heute) { it.minusDays(1) }.take(maxOf(15, n * 2 + 7)).filter { app.tryfolio.engine.WeitereQuellen.usHandelstag(it) }.take(n).toList()
+    fun recentTradingDays(heute: java.time.LocalDate, n: Int = 3): List<java.time.LocalDate> =
+        generateSequence(heute) { it.minusDays(1) }.take(maxOf(15, n * 2 + 7)).filter { app.tryfolio.engine.WeitereQuellen.isUsTradingDay(it) }.take(n).toList()
 
     // Form 4 entries of a daily index: Accession Number and CIK from the file name, without 4/A and other
     // forms. Each filing is in the index once per party, it counts only once.
-    fun tagesIndexLesen(idx: String): List<Pair<String, String>> {
+    fun parseDailyIndex(idx: String): List<Pair<String, String>> {
         val datei = Regex("edgar/data/(\\d+)/(\\d{10}-\\d{2}-\\d{6})\\.txt")
         return idx.lineSequence().filter { it.startsWith("4 ") }
             .mapNotNull { z -> datei.find(z)?.let { it.groupValues[2] to it.groupValues[1] } }
@@ -462,7 +462,7 @@ object SecInsider {
     // Issuers (CIK) whose new filings a daily fetch reads: those with a purchase on the exchange in the last 180 days
     // (basis of the buyer lists and clusters), plus the opened security. A daily index carries about 1,700
     // Form 4 rows; reading all of them would be neither necessary nor possible.
-    fun gesuchteCiks(liste: List<Geschaeft>, symbol: String?, heute: String): Set<String> {
+    fun wantedCiks(liste: List<Geschaeft>, symbol: String?, heute: String): Set<String> {
         val ab = runCatching { java.time.LocalDate.parse(heute).minusDays(180).toString() }.getOrDefault("")
         return liste.filter { it.c.isNotBlank() && ((it.kauf && it.d >= ab) || (symbol != null && it.k.equals(symbol, true))) }.mapTo(HashSet()) { it.c.trimStart('0') }
     }
@@ -479,7 +479,7 @@ object SecInsider {
             private set
 
         // false if the day no longer fits into the budget (fetch ends before it)
-        fun tag(tag: String, eintraege: List<Pair<String, String>>, gesucht: Set<String>, bekannt: Set<String>): Boolean {
+        fun dayOf(tag: String, eintraege: List<Pair<String, String>>, gesucht: Set<String>, bekannt: Set<String>): Boolean {
             val noetig = eintraege.filter { (a, cik) -> cik.trimStart('0') in gesucht && a !in bekannt && a !in abrufen }
             if (abrufen.isNotEmpty() && abrufen.size + noetig.size > budget) return false
             noetig.forEach { (a, cik) -> abrufen[a] = cik }
@@ -490,18 +490,18 @@ object SecInsider {
     }
 
     // Archive address of a filing.
-    fun archivAdresse(cik: String, accession: String, datei: String): String =
+    fun filingArchiveUrl(cik: String, accession: String, datei: String): String =
         "https://www.sec.gov/Archives/edgar/data/${cik.trimStart('0')}/${accession.replace("-", "")}/$datei"
 
-    fun verzeichnisAdresse(cik: String, accession: String): String =
+    fun filingDirectoryUrl(cik: String, accession: String): String =
         "https://www.sec.gov/Archives/edgar/data/${cik.trimStart('0')}/${accession.replace("-", "")}/index.json"
 
     // Accession Number and CIK from links to filing pages in the archive.
-    fun neuesteLesen(atom: String): List<Pair<String, String>> =
-        Regex("/Archives/edgar/data/(\\d+)/\\d+/(\\d{10}-\\d{2}-\\d{6})-index\\.htm").findAllSparsam(atom)
+    fun parseLatestAtom(atom: String): List<Pair<String, String>> =
+        Regex("/Archives/edgar/data/(\\d+)/\\d+/(\\d{10}-\\d{2}-\\d{6})-index\\.htm").findAllSparingly(atom)
             .map { it.groupValues[2] to it.groupValues[1] }.distinct().toList()
 
     // XML file of the filing in the directory (index.json): the first .xml except the schema.
-    fun xmlDatei(indexJson: String): String? =
-        Regex("\"name\"\\s*:\\s*\"([^\"]+\\.xml)\"").findAllSparsam(indexJson).map { it.groupValues[1] }.firstOrNull { !it.contains("index", true) }
+    fun xmlFileName(indexJson: String): String? =
+        Regex("\"name\"\\s*:\\s*\"([^\"]+\\.xml)\"").findAllSparingly(indexJson).map { it.groupValues[1] }.firstOrNull { !it.contains("index", true) }
 }

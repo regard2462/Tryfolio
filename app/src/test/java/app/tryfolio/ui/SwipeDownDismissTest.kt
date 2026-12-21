@@ -27,7 +27,7 @@ class SwipeDownDismissTest {
         override suspend fun <R> withFrameNanos(onFrame: (Long) -> R): R = suspendCancellableCoroutine { }
     }
 
-    private fun stapel(): Seitenstapel =
+    private fun pageStack(): Seitenstapel =
         Seitenstapel(CoroutineScope(Dispatchers.Unconfined + Takt()), emptyList()).also { it.hoehe = 2000f }
 
     // Without a stack (fallback)
@@ -79,9 +79,9 @@ class SwipeDownDismissTest {
 
     @Test
     fun pageFollowsTheFingerPixelForPixel() {
-        val s = stapel()
-        s.oeffnen("instrument/AAPL")
-        val e = s.oberste()!!
+        val s = pageStack()
+        s.openResource("instrument/AAPL")
+        val e = s.topEntry()!!
         assertEquals(0f, e.y, 0.01f)
         val geste = SwipeDownDismiss(e) {}
         // Every finger step shifts the page by exactly that amount, without running ahead and without lagging
@@ -98,10 +98,10 @@ class SwipeDownDismissTest {
 
     @Test
     fun releasedFarEnoughTheSheetLeavesTheStack() {
-        val s = stapel()
-        s.oeffnen("search")
-        s.oeffnen("instrument/AAPL")
-        val oben = s.oberste()!!
+        val s = pageStack()
+        s.openResource("search")
+        s.openResource("instrument/AAPL")
+        val oben = s.topEntry()!!
         val geste = SwipeDownDismiss(oben) {}
         geste.drag(600f)
         var fertig = 0
@@ -113,9 +113,9 @@ class SwipeDownDismissTest {
 
     @Test
     fun releasedTooEarlyTheSheetReturns() {
-        val s = stapel()
-        s.oeffnen("tax")
-        val e = s.oberste()!!
+        val s = pageStack()
+        s.openResource("tax")
+        val e = s.topEntry()!!
         val geste = SwipeDownDismiss(e) {}
         geste.drag(200f)
         geste.release(100f)
@@ -127,8 +127,8 @@ class SwipeDownDismissTest {
     fun fingerCatchesAnEnteringSheet() {
         // A finger that grabs the page sliding in stops it and moves it from there
         val s = Seitenstapel(CoroutineScope(Dispatchers.Unconfined + Stillstand()), emptyList()).also { it.hoehe = 2000f }
-        s.oeffnen("orders")
-        val e = s.oberste()!!
+        s.openResource("orders")
+        val e = s.topEntry()!!
         // The fade-in waits for its first frame; the page is still at the bottom
         assertEquals(2000f, e.y, 0.01f)
         val geste = SwipeDownDismiss(e) {}

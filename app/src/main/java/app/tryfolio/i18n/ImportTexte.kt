@@ -15,7 +15,7 @@ object ImportTexte {
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, w.toList())
 
     // Number with the decimal separator of the app language
-    fun zahl(d: Double, stellen: Int): String {
+    fun numberFrom(d: Double, stellen: Int): String {
         var f = 1L
         repeat(stellen) { f *= 10 }
         val r = Math.round(d * f)
@@ -26,7 +26,7 @@ object ImportTexte {
     }
 
     // All keys of one language (the test compares both languages)
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
         "titel" to "Eigene Daten importieren",

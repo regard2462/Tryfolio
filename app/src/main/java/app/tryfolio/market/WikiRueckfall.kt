@@ -28,18 +28,18 @@ object WikiRueckfall {
     }
 
     // Languages in the order of the attempts. German: de, then en. English: en; with gegenrichtung de afterwards.
-    fun reihe(deutsch: Boolean, gegenrichtung: Boolean = false): List<String> =
+    fun seriesOf(deutsch: Boolean, gegenrichtung: Boolean = false): List<String> =
         if (deutsch) listOf("de", "en") else if (gegenrichtung) listOf("en", "de") else listOf("en")
 
     // Title of the language from the sitelinks of a Wikidata entry (keys "dewiki", "enwiki")
     fun sitelink(seiten: Map<String, String>, sprache: String): String? = seiten[sprache + "wiki"]?.takeIf { it.isNotBlank() }
 
     // First language of the sequence with a sitelink: (language, title); null without a sitelink in any language of the sequence
-    fun ausSitelinks(seiten: Map<String, String>, reihe: List<String>): Pair<String, String>? =
+    fun pickFromSitelinks(seiten: Map<String, String>, reihe: List<String>): Pair<String, String>? =
         reihe.firstNotNullOfOrNull { l -> sitelink(seiten, l)?.let { l to it } }
 
     // Tries the languages of the sequence one after the other (at most one fetch per language, never a second one after UNBEKANNT)
-    suspend fun <T : Any> waehle(reihe: List<String>, versuch: suspend (String) -> Versuch<T>): Wahl<T> {
+    suspend fun <T : Any> chooseValue(reihe: List<String>, versuch: suspend (String) -> Versuch<T>): Wahl<T> {
         for ((i, l) in reihe.withIndex()) {
             val v = versuch(l)
             when (v.stand) {
@@ -52,18 +52,18 @@ object WikiRueckfall {
     }
 
     // Title for the address: spaces as underscore, UTF-8 percent-encoded (spaces never as plus)
-    fun kodiert(titel: String): String =
+    fun urlEncoded(titel: String): String =
         java.net.URLEncoder.encode(titel.trim().replace(' ', '_'), "UTF-8").replace("+", "%20")
 
     // Address of the article (the page that the user opens in the browser)
-    fun artikelAdresse(sprache: String, titel: String): String = "https://$sprache.wikipedia.org/wiki/" + kodiert(titel)
+    fun countryArticleUrl(sprache: String, titel: String): String = "https://$sprache.wikipedia.org/wiki/" + urlEncoded(titel)
 
     // Summary via Wikipedia's REST API
-    fun kurzfassungAdresse(sprache: String, titel: String): String =
-        "https://$sprache.wikipedia.org/api/rest_v1/page/summary/" + kodiert(titel)
+    fun summaryUrl(sprache: String, titel: String): String =
+        "https://$sprache.wikipedia.org/api/rest_v1/page/summary/" + urlEncoded(titel)
 
     // State of a summary response by HTTP status: 200 with text DA, 404 and 410 FEHLT, everything else UNBEKANNT
-    fun standVonStatus(code: Int, hatText: Boolean): Stand = when {
+    fun stateFromStatus(code: Int, hatText: Boolean): Stand = when {
         code in 200..299 -> if (hatText) Stand.DA else Stand.UNBEKANNT
         code == 404 || code == 410 -> Stand.FEHLT
         else -> Stand.UNBEKANNT
@@ -73,12 +73,12 @@ object WikiRueckfall {
 
     // Response of the summary: text (without phonetic transcription) and time of the last edit in milliseconds (0 without a statement);
     // null for disambiguation, empty text or unreadable response
-    fun kurzfassung(antwort: String): Pair<String, Long>? {
+    fun parseSummary(antwort: String): Pair<String, Long>? {
         val wurzel = runCatching { json.parseToJsonElement(antwort) as? kotlinx.serialization.json.JsonObject }.getOrNull() ?: return null
-        fun feld(k: String) = (wurzel[k] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content
-        if (feld("type") == "disambiguation") return null
-        val text = feld("extract")?.let { app.tryfolio.engine.Lautschrift.ohne(it) }?.takeIf { it.isNotBlank() } ?: return null
-        val stand = runCatching { java.time.Instant.parse(feld("timestamp").orEmpty()).toEpochMilli() }.getOrDefault(0L)
+        fun fieldOf(k: String) = (wurzel[k] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content
+        if (fieldOf("type") == "disambiguation") return null
+        val text = fieldOf("extract")?.let { app.tryfolio.engine.Lautschrift.withoutFilter(it) }?.takeIf { it.isNotBlank() } ?: return null
+        val stand = runCatching { java.time.Instant.parse(fieldOf("timestamp").orEmpty()).toEpochMilli() }.getOrDefault(0L)
         return text to stand
     }
 }

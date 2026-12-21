@@ -32,8 +32,8 @@ import app.tryfolio.i18n.S
 // and legal form suffixes, finally the ticker.
 private val ZUSATZ_ENDE = Regex("\\s+(Accumulation|Distribution|Accumulating|Distributing|\\(?(Acc|Dist)\\)?)$", RegexOption.IGNORE_CASE)
 
-fun positionsKandidaten(symbol: String, name: String): List<String> {
-    val namen = namensKuerzungen(kurzName(symbol, name)).flatMap { n -> listOf(n, n.replace(ZUSATZ_ENDE, "").trim()) }
+fun positionCandidates(symbol: String, name: String): List<String> {
+    val namen = nameAbbreviations(abbreviatedName(symbol, name)).flatMap { n -> listOf(n, n.replace(ZUSATZ_ENDE, "").trim()) }
         .filter { it.isNotBlank() }.distinct().sortedByDescending { it.length }
     return (namen + symbol.substringBefore('.').substringBefore('-').removePrefix("^")).filter { it.isNotBlank() }.distinct()
 }
@@ -41,7 +41,7 @@ fun positionsKandidaten(symbol: String, name: String): List<String> {
 // Metric row with a name as value (rule: largest position, biggest loser ...): label on the left, on the right
 // short name and number, always on ONE line. The longest version of the name that fits beside the label is used.
 @Composable
-fun NamenWertZeile(label: String, namen: List<String>, wert: String, wertFarbe: Color? = null, onClick: (() -> Unit)? = null) {
+fun NamesValueRow(label: String, namen: List<String>, wert: String, wertFarbe: Color? = null, onClick: (() -> Unit)? = null) {
     val stil = MaterialTheme.typography.bodyMedium
     val messer = rememberTextMeasurer()
     val abstand = with(LocalDensity.current) { 12.dp.roundToPx() }
@@ -71,13 +71,13 @@ fun NamenWertZeile(label: String, namen: List<String>, wert: String, wertFarbe: 
 
 // Metric row with a small info icon after the label; a tap shows the explanation. Value on one line on the right.
 @Composable
-fun InfoWertZeile(label: String, wert: String, titel: String, info: String, wertFarbe: Color? = null, steckbrief: String? = null) {
-    var offen by rememberBlattOffen("ZeilenBausteine:offen#1")
+fun InfoValueRow(label: String, wert: String, titel: String, info: String, wertFarbe: Color? = null, steckbrief: String? = null) {
+    var offen by rememberSheetOpen("ZeilenBausteine:offen#1")
     val stil = MaterialTheme.typography.bodyMedium
     // If label and value do not fit side by side, the value goes below: the label only wraps at word boundaries, the value stays on one line
-    ZeileMitUmbruch(Modifier.fillMaxWidth().clickable { offen = true }.padding(horizontal = 20.dp, vertical = 10.dp), minAbstand = 12.dp) {
-        Text(KlammerUmbruch.fuerAnzeige(label), style = stil, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    WrappingRow(Modifier.fillMaxWidth().clickable { offen = true }.padding(horizontal = 20.dp, vertical = 10.dp), minAbstand = 12.dp) {
+        Text(KlammerUmbruch.rowsForDisplay(label), style = stil, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(wert, style = stil, color = wertFarbe ?: MaterialTheme.colorScheme.onSurface, maxLines = 1, softWrap = false, textAlign = TextAlign.End)
     }
-    if (offen) MarktInfoBlatt(titel, info, steckbrief, steckbriefName = true) { offen = false }
+    if (offen) MarketInfoSheet(titel, info, steckbrief, steckbriefName = true) { offen = false }
 }

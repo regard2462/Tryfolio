@@ -27,7 +27,7 @@ import java.io.File
 class SymbolTest {
     @OptIn(ExperimentalComposeUiApi::class)
     @Test
-    fun symbolAusAndroidVektor() {
+    fun iconFromAndroidVector() {
         val xml = File("../app/src/main/res/drawable/ic_launcher_foreground.xml")
         val vektor = xml.inputStream().use { loadXmlImageVector(InputSource(it), Density(1f)) }
         val ziel = File("build/symbol").apply { mkdirs() }

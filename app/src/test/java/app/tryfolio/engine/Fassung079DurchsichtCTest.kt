@@ -10,9 +10,9 @@ import org.junit.Test
 class Fassung079DurchsichtCTest {
 
     @Test
-    fun texteInBeidenSprachen() {
-        assertEquals(Durchsicht079CTexte.schluessel(true), Durchsicht079CTexte.schluessel(false))
-        for (k in Durchsicht079CTexte.schluessel(true)) for (d in listOf(true, false)) {
+    fun textsInBothLanguages() {
+        assertEquals(Durchsicht079CTexte.keyOf(true), Durchsicht079CTexte.keyOf(false))
+        for (k in Durchsicht079CTexte.keyOf(true)) for (d in listOf(true, false)) {
             val t = Durchsicht079CTexte.text(d, k, listOf("1,2 %"))
             assertTrue(k, t.isNotBlank())
             assertFalse(k, t.contains('{'))

@@ -24,22 +24,22 @@ object Faktorzerlegung {
 
     private const val TAG = 86_400_000L
 
-    fun monat(jahr: Int, monat: Int): Int = jahr * 12 + (monat - 1)
-    fun monat(ms: Long): Int = LocalDate.ofEpochDay(Math.floorDiv(ms, TAG)).let { monat(it.year, it.monthValue) }
-    fun jahrVon(m: Int): Int = m.floorDiv(12)
-    fun monatVon(m: Int): Int = m.mod(12) + 1
+    fun monthOf(jahr: Int, monat: Int): Int = jahr * 12 + (monat - 1)
+    fun monthOf(ms: Long): Int = LocalDate.ofEpochDay(Math.floorDiv(ms, TAG)).let { monthOf(it.year, it.monthValue) }
+    fun yearOfMonthIndex(m: Int): Int = m.floorDiv(12)
+    fun monthOfMonthIndex(m: Int): Int = m.mod(12) + 1
 
     // factor returns per month; zins is the monthly interest rate subtracted from the portfolio return (null: not known).
     class Faktordaten(val faktoren: Map<Faktor, Map<Int, Double>>, val zins: Map<Int, Double>) {
         val bis: Int? get() = faktoren.values.mapNotNull { it.keys.maxOrNull() }.minOrNull()
-        fun vollstaendig(): Boolean = Faktor.entries.all { !faktoren[it].isNullOrEmpty() }
+        fun isFactorDataComplete(): Boolean = Faktor.entries.all { !faktoren[it].isNullOrEmpty() }
     }
 
     // ------------------------------------------------------------ Reading files
 
     // monthly table of the Fama/French files: lines „JJJJMM, Wert, Wert ...“ in percent up to the annual table. Yields per
     // column name (header row, e.g. Mkt-RF, SMB, HML, RMW, CMA, RF, Mom) the returns per month. Missing values (-99.99) are absent.
-    fun frenchLesen(text: String): Map<String, Map<Int, Double>> {
+    fun parseFrenchData(text: String): Map<String, Map<Int, Double>> {
         val aus = LinkedHashMap<String, HashMap<Int, Double>>()
         var kopf: List<String>? = null
         for (roh in text.lineSequence()) {
@@ -54,7 +54,7 @@ object Faktorzerlegung {
             }
             val k = kopf ?: continue
             if (teile[0].length != 6 || !teile[0].all { it.isDigit() }) continue
-            val m = monat(teile[0].take(4).toInt(), teile[0].drop(4).toInt())
+            val m = monthOf(teile[0].take(4).toInt(), teile[0].drop(4).toInt())
             for (i in 1 until teile.size) {
                 val name = k.getOrNull(i - 1)?.takeIf { it.isNotEmpty() } ?: continue
                 val v = teile[i].toDoubleOrNull() ?: continue
@@ -66,9 +66,9 @@ object Faktorzerlegung {
     }
 
     // five factors and momentum from the two Fama/French files; quality there is profitability (RMW).
-    fun ausFrench(fuenf: String, momentum: String): Faktordaten? {
-        val f = frenchLesen(fuenf)
-        val mom = frenchLesen(momentum).entries.firstOrNull { it.key.equals("Mom", ignoreCase = true) }?.value
+    fun factorsFromFrench(fuenf: String, momentum: String): Faktordaten? {
+        val f = parseFrenchData(fuenf)
+        val mom = parseFrenchData(momentum).entries.firstOrNull { it.key.equals("Mom", ignoreCase = true) }?.value
         val d = Faktordaten(
             mapOf(
                 Faktor.MARKT to f["Mkt-RF"].orEmpty(), Faktor.GROESSE to f["SMB"].orEmpty(), Faktor.WERT to f["HML"].orEmpty(),
@@ -76,11 +76,11 @@ object Faktorzerlegung {
             ),
             f["RF"].orEmpty(),
         )
-        return d.takeIf { it.vollstaendig() && it.zins.isNotEmpty() }
+        return d.takeIf { it.isFactorDataComplete() && it.zins.isNotEmpty() }
     }
 
     // files with the columns name, date (YYYY-MM-DD) and ret (fraction): per name the returns per month.
-    fun jkpLesen(text: String): Map<String, Map<Int, Double>> {
+    fun parseJkpData(text: String): Map<String, Map<Int, Double>> {
         val zeilen = text.lineSequence().iterator()
         if (!zeilen.hasNext()) return emptyMap()
         val kopf = zeilen.next().trim().split(',').map { it.trim().lowercase() }
@@ -96,15 +96,15 @@ object Faktorzerlegung {
             val jahr = d.take(4).toIntOrNull() ?: continue
             val mon = d.drop(5).take(2).toIntOrNull()?.takeIf { it in 1..12 } ?: continue
             val v = t[iRet].trim().toDoubleOrNull()?.takeIf { it.isFinite() } ?: continue
-            aus.getOrPut(t[iName].trim().lowercase()) { HashMap() }[monat(jahr, mon)] = v
+            aus.getOrPut(t[iName].trim().lowercase()) { HashMap() }[monthOf(jahr, mon)] = v
         }
         return aus
     }
 
     // market (excess return) and the themes size, value, quality, momentum; the interest rate comes from outside.
-    fun ausJkp(markt: String, themen: String, zins: Map<Int, Double>): Faktordaten? {
-        val m = jkpLesen(markt)["mkt"].orEmpty()
-        val t = jkpLesen(themen)
+    fun factorsFromJkp(markt: String, themen: String, zins: Map<Int, Double>): Faktordaten? {
+        val m = parseJkpData(markt)["mkt"].orEmpty()
+        val t = parseJkpData(themen)
         val d = Faktordaten(
             mapOf(
                 Faktor.MARKT to m, Faktor.GROESSE to t["size"].orEmpty(), Faktor.WERT to t["value"].orEmpty(),
@@ -112,7 +112,7 @@ object Faktorzerlegung {
             ),
             zins,
         )
-        return d.takeIf { it.vollstaendig() && zins.isNotEmpty() }
+        return d.takeIf { it.isFactorDataComplete() && zins.isNotEmpty() }
     }
 
     // ------------------------------------------------------------ Portfolio returns
@@ -120,7 +120,7 @@ object Faktorzerlegung {
     // returns per calendar month from daily prices (last price of the month against that of the previous month). wechsel: rate of the
     // trading currency in the target currency over time; the price is converted with the last exchange rate up to its day.
     // The current, still open month (from jetzt) does not count.
-    fun monatsrenditen(kurse: List<Pair<Long, Double>>, wechsel: List<Pair<Long, Double>>? = null, jetzt: Long = Long.MAX_VALUE): Map<Int, Double> {
+    fun monthlyReturns(kurse: List<Pair<Long, Double>>, wechsel: List<Pair<Long, Double>>? = null, jetzt: Long = Long.MAX_VALUE): Map<Int, Double> {
         val k = kurse.filter { it.second.isFinite() && it.second > 0 }.sortedBy { it.first }
         if (k.size < 2) return emptyMap()
         val w = wechsel?.filter { it.second.isFinite() && it.second > 0 }?.sortedBy { it.first }
@@ -134,9 +134,9 @@ object Faktorzerlegung {
                 if (w[wi].first > t + TAG) continue
                 wert *= w[wi].second
             }
-            schluss[monat(t)] = wert
+            schluss[monthOf(t)] = wert
         }
-        val offen = if (jetzt == Long.MAX_VALUE) null else monat(jetzt)
+        val offen = if (jetzt == Long.MAX_VALUE) null else monthOf(jetzt)
         val aus = LinkedHashMap<Int, Double>()
         for ((m, v) in schluss) {
             if (m == offen) continue
@@ -151,7 +151,7 @@ object Faktorzerlegung {
     // monthly returns of the portfolio in today's composition: weighted sum of the securities with prices in the month, related to their
     // weights. Months in which less than MIN_ABDECKUNG of the portfolio has prices are missing. Result: return and
     // covered share per month.
-    fun depotMonate(bestand: List<Bestand>, mindest: Double = MIN_ABDECKUNG): Map<Int, Pair<Double, Double>> {
+    fun portfolioMonths(bestand: List<Bestand>, mindest: Double = MIN_ABDECKUNG): Map<Int, Pair<Double, Double>> {
         val summe = bestand.sumOf { max(0.0, it.gewicht) }
         if (summe <= 0) return emptyMap()
         val monate = bestand.flatMap { it.renditen.keys }.distinct().sorted()
@@ -182,14 +182,14 @@ object Faktorzerlegung {
         val n = y.size
         val k = x.size + 1
         if (n <= k || x.any { it.size != n }) return null
-        fun spalte(j: Int, i: Int): Double = if (j == 0) 1.0 else x[j - 1][i]
+        fun columnOf(j: Int, i: Int): Double = if (j == 0) 1.0 else x[j - 1][i]
         // normal equations (X'X) b = X'y, solved with Gauss-Jordan including the inverse
         val a = Array(k) { DoubleArray(2 * k) }
         val xty = DoubleArray(k)
         for (p in 0 until k) {
-            for (q in 0 until k) { var s = 0.0; for (i in 0 until n) s += spalte(p, i) * spalte(q, i); a[p][q] = s }
+            for (q in 0 until k) { var s = 0.0; for (i in 0 until n) s += columnOf(p, i) * columnOf(q, i); a[p][q] = s }
             a[p][k + p] = 1.0
-            var s = 0.0; for (i in 0 until n) s += spalte(p, i) * y[i]; xty[p] = s
+            var s = 0.0; for (i in 0 until n) s += columnOf(p, i) * y[i]; xty[p] = s
         }
         val groesse = (0 until k).maxOf { abs(a[it][it]) }
         for (p in 0 until k) {
@@ -212,7 +212,7 @@ object Faktorzerlegung {
         var gesamt = 0.0
         for (i in 0 until n) {
             var schaetzung = 0.0
-            for (p in 0 until k) schaetzung += b[p] * spalte(p, i)
+            for (p in 0 until k) schaetzung += b[p] * columnOf(p, i)
             rest += (y[i] - schaetzung).pow(2)
             gesamt += (y[i] - mittel).pow(2)
         }
@@ -224,7 +224,7 @@ object Faktorzerlegung {
 
     // two-sided 95 % value of the t distribution (approximation via the normal distribution, accurate to two
     // places from five degrees of freedom).
-    fun tWert95(freiheitsgrade: Int): Double {
+    fun tValue95(freiheitsgrade: Int): Double {
         val z = 1.959964
         val d = max(1, freiheitsgrade).toDouble()
         return z + (z.pow(3) + z) / (4 * d) + (5 * z.pow(5) + 16 * z.pow(3) + 3 * z) / (96 * d * d) +
@@ -243,25 +243,25 @@ object Faktorzerlegung {
         val monate: Int, val von: Int, val bis: Int, val zinsJahr: Double, val renditeJahr: Double,
     ) {
         val alphaBelegt: Boolean get() = alphaVon > 0 || alphaBis < 0
-        fun ladung(f: Faktor): Ladung? = ladungen.firstOrNull { it.faktor == f }
+        fun factorLoading(f: Faktor): Ladung? = ladungen.firstOrNull { it.faktor == f }
     }
 
     // regression over the common months of portfolio and factors, at most the last monateMax. depot: return
     // of the portfolio per month (not excess return). null with fewer than MIN_MONATE common months.
-    fun zerlegen(depot: Map<Int, Double>, daten: Faktordaten, monateMax: Int = Int.MAX_VALUE, mindest: Int = MIN_MONATE): Ergebnis? {
-        val gemeinsam = gemeinsameMonate(depot, daten).takeLast(monateMax)
-        return rechnen(depot, daten, gemeinsam, mindest)
+    fun splitApart(depot: Map<Int, Double>, daten: Faktordaten, monateMax: Int = Int.MAX_VALUE, mindest: Int = MIN_MONATE): Ergebnis? {
+        val gemeinsam = commonMonths(depot, daten).takeLast(monateMax)
+        return calculateIt(depot, daten, gemeinsam, mindest)
     }
 
-    fun gemeinsameMonate(depot: Map<Int, Double>, daten: Faktordaten): List<Int> =
+    fun commonMonths(depot: Map<Int, Double>, daten: Faktordaten): List<Int> =
         depot.keys.filter { m -> m in daten.zins && Faktor.entries.all { f -> daten.faktoren[f]?.containsKey(m) == true } }.sorted()
 
-    private fun rechnen(depot: Map<Int, Double>, daten: Faktordaten, monate: List<Int>, mindest: Int): Ergebnis? {
+    private fun calculateIt(depot: Map<Int, Double>, daten: Faktordaten, monate: List<Int>, mindest: Int): Ergebnis? {
         if (monate.size < mindest) return null
         val y = DoubleArray(monate.size) { depot.getValue(monate[it]) - daten.zins.getValue(monate[it]) }
         val x = Faktor.entries.map { f -> DoubleArray(monate.size) { daten.faktoren.getValue(f).getValue(monate[it]) } }
         val r = regression(y, x) ?: return null
-        val t = tWert95(r.freiheitsgrade)
+        val t = tValue95(r.freiheitsgrade)
         val ladungen = Faktor.entries.mapIndexed { i, f ->
             val b = r.koeffizienten[i + 1]
             val se = r.fehler[i + 1]
@@ -276,11 +276,11 @@ object Faktorzerlegung {
     }
 
     // rolling regression: per end month the loadings over the last fenster months. Empty below ROLLEND_AB months.
-    fun rollend(depot: Map<Int, Double>, daten: Faktordaten, monateMax: Int = Int.MAX_VALUE, fenster: Int = FENSTER): List<Pair<Int, Ergebnis>> {
-        val gemeinsam = gemeinsameMonate(depot, daten).takeLast(monateMax)
+    fun rollingLoadings(depot: Map<Int, Double>, daten: Faktordaten, monateMax: Int = Int.MAX_VALUE, fenster: Int = FENSTER): List<Pair<Int, Ergebnis>> {
+        val gemeinsam = commonMonths(depot, daten).takeLast(monateMax)
         if (gemeinsam.size < max(ROLLEND_AB, fenster + 1)) return emptyList()
         return (fenster..gemeinsam.size).mapNotNull { ende ->
-            rechnen(depot, daten, gemeinsam.subList(ende - fenster, ende), fenster)?.let { gemeinsam[ende - 1] to it }
+            calculateIt(depot, daten, gemeinsam.subList(ende - fenster, ende), fenster)?.let { gemeinsam[ende - 1] to it }
         }
     }
 }

@@ -13,7 +13,7 @@ import androidx.compose.ui.unit.dp
 
 // Soft edge at the right end of a bar that scrolls further: shows that more follows instead of cutting an entry off
 // hard. At the end of the bar the edge disappears (the last entry is then shown in full).
-internal fun Modifier.randVerlauf(zustand: ScrollState, breite: Dp = 28.dp): Modifier =
+internal fun Modifier.edgeFade(zustand: ScrollState, breite: Dp = 28.dp): Modifier =
     this.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
         drawContent()
         if (zustand.canScrollForward) {

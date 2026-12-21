@@ -33,15 +33,15 @@ class FlexAbruf(
         return p.coerceAtLeast(0L)
     }
 
-    private suspend fun anfrage(url: String): String? {
-        if (!erlaubt(url)) return null
+    private suspend fun buildRequest(url: String): String? {
+        if (!allowed(url)) return null
         val p = pause(uhr())
         if (p > 0) warten(p)
         gesendet.addLast(uhr())
         return holen(url)
     }
 
-    suspend fun bericht(token: String, abfrage: String): Ergebnis {
+    suspend fun reportOf(token: String, abfrage: String): Ergebnis {
         val t = token.trim()
         val q = abfrage.trim()
         if (!TOKEN.matches(t) || !NUMMER.matches(q)) return Ergebnis.Eingabe
@@ -49,26 +49,26 @@ class FlexAbruf(
         // step 1: request the report
         var auftrag: FlexBericht.Antwort? = null
         for (versuch in 0..SENDEN_WIEDERHOLEN.size) {
-            val text = anfrage("$BASIS/SendRequest?t=$t&q=$q&v=3") ?: return Ergebnis.KeineAntwort
-            val a = FlexBericht.antwort(text) ?: return Ergebnis.KeineAntwort
+            val text = buildRequest("$BASIS/SendRequest?t=$t&q=$q&v=3") ?: return Ergebnis.KeineAntwort
+            val a = FlexBericht.answerFor(text) ?: return Ergebnis.KeineAntwort
             if (a.ok) { auftrag = a; break }
-            val art = FlexBericht.fehlerart(a.fehler)
+            val art = FlexBericht.errorKind(a.fehler)
             if (art != FlexBericht.Fehlerart.WARTEN || versuch == SENDEN_WIEDERHOLEN.size) return Ergebnis.Fehler(art, a.fehler)
             warten(SENDEN_WIEDERHOLEN[versuch])
         }
         val erhalten = auftrag ?: return Ergebnis.KeineAntwort
         val referenz = erhalten.referenz.takeIf { NUMMER.matches(it) } ?: return Ergebnis.KeineAntwort
         // the service names the address for pickup; it is valid only if it is at the broker
-        val abholen = erhalten.adresse.takeIf { erlaubt(it) && '?' !in it && it.endsWith("/GetStatement") } ?: "$BASIS/GetStatement"
+        val abholen = erhalten.adresse.takeIf { allowed(it) && '?' !in it && it.endsWith("/GetStatement") } ?: "$BASIS/GetStatement"
 
         // step 2: pick up, with growing pauses while the report is being generated
         var letzter = 0
         for (pause in ABHOLEN_PAUSEN) {
             warten(pause)
-            val text = anfrage("$abholen?t=$t&q=$referenz&v=3") ?: return Ergebnis.KeineAntwort
-            val a = FlexBericht.antwort(text)
+            val text = buildRequest("$abholen?t=$t&q=$referenz&v=3") ?: return Ergebnis.KeineAntwort
+            val a = FlexBericht.answerFor(text)
             if (a == null) return if ("<FlexQueryResponse" in text || "<FlexStatement " in text) Ergebnis.Ok(text) else Ergebnis.KeineAntwort
-            val art = FlexBericht.fehlerart(a.fehler)
+            val art = FlexBericht.errorKind(a.fehler)
             if (art != FlexBericht.Fehlerart.WARTEN) return Ergebnis.Fehler(art, a.fehler)
             letzter = a.fehler
         }
@@ -90,11 +90,11 @@ class FlexAbruf(
         private val TOKEN = Regex("^[A-Za-z0-9]{6,120}$")
         private val NUMMER = Regex("^[A-Za-z0-9]{1,40}$")
 
-        fun tokenGueltig(s: String): Boolean = TOKEN.matches(s.trim())
-        fun nummerGueltig(s: String): Boolean = NUMMER.matches(s.trim())
+        fun isTokenValid(s: String): Boolean = TOKEN.matches(s.trim())
+        fun isQueryNumberValid(s: String): Boolean = NUMMER.matches(s.trim())
 
         // only https to a host of the broker, without user info part and without port.
-        fun erlaubt(url: String): Boolean {
+        fun allowed(url: String): Boolean {
             if (!url.startsWith("https://")) return false
             val host = url.removePrefix("https://").substringBefore('/').substringBefore('?').substringBefore('#').lowercase()
             if (host.isEmpty() || '@' in host || ':' in host || '\\' in host || host.any { it.isWhitespace() }) return false

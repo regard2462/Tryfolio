@@ -20,16 +20,16 @@ class Fassung592InsiderFilterTest {
     private val land = mapOf("DDD" to "NL")
 
     private fun f(a: InsiderFilter.Auswahl, cluster: Set<String> = emptySet()) =
-        InsiderFilter.filtern(liste, a, "2026-10-28", { branche[it] }, { land[it] }, cluster).map { it.k + it.wert.toLong() }
+        InsiderFilter.filterItems(liste, a, "2026-10-28", { branche[it] }, { land[it] }, cluster).map { it.k + it.wert.toLong() }
 
-    @Test fun richtungRolleGroesse() {
+    @Test fun directionRoleSize() {
         assertEquals(5, f(InsiderFilter.Auswahl()).size)
         assertEquals(listOf("AAA2000000", "AAA150000", "DDD80000"), f(InsiderFilter.Auswahl(richtung = InsiderFilter.Richtung.KAEUFE)))
         assertEquals(listOf("AAA2000000", "DDD80000"), f(InsiderFilter.Auswahl(rollen = setOf(InsiderTrend.Rolle.SPITZE))))
         assertEquals(listOf("AAA2000000", "CCC20000000"), f(InsiderFilter.Auswahl(mindestens = 1_000_000.0)))
     }
 
-    @Test fun zeitraumBrancheLandCluster() {
+    @Test fun periodIndustryCountryCluster() {
         assertEquals(listOf("AAA2000000", "DDD80000"), f(InsiderFilter.Auswahl(tage = 7)))
         assertEquals(listOf("AAA2000000", "AAA150000", "BBB50000", "DDD80000"), f(InsiderFilter.Auswahl(tage = 90)))
         assertEquals(listOf("AAA2000000", "AAA150000", "DDD80000"), f(InsiderFilter.Auswahl(branche = "SOFTWARE")))
@@ -40,9 +40,9 @@ class Fassung592InsiderFilterTest {
         assertEquals(4, f(InsiderFilter.Auswahl(ohnePlan = true)).size)
     }
 
-    @Test fun aktivUndHaeufigste() {
+    @Test fun activeAndMostFrequent() {
         assertEquals(0, InsiderFilter.Auswahl(richtung = InsiderFilter.Richtung.KAEUFE).aktiv)
         assertEquals(3, InsiderFilter.Auswahl(mindestens = 1.0, tage = 7, nurCluster = true).aktiv)
-        assertEquals(listOf("SOFTWARE", "BANKEN"), InsiderFilter.haeufigste(liste) { branche[it] })
+        assertEquals(listOf("SOFTWARE", "BANKEN"), InsiderFilter.mostFrequent(liste) { branche[it] })
     }
 }

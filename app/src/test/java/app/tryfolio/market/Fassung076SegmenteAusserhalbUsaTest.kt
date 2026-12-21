@@ -27,10 +27,10 @@ class Fassung076SegmenteAusserhalbUsaTest {
         "14":{"cik_str":1577552,"ticker":"AI","title":"C3.ai, Inc."},
         "15":{"cik_str":99,"ticker":"SIEGY","title":"SIEMENS AKTIENGESELLSCHAFT"}}"""
 
-    private fun cik(symbol: String, name: String) = SecBericht.cikAusListe(liste, symbol, name)
+    private fun cik(symbol: String, name: String) = SecBericht.cikFromList(liste, symbol, name)
 
     @Test(timeout = 20_000)
-    fun europaischeKuerzelMitVollemNamen() {
+    fun europeanTickersWithFullName() {
         assertEquals("937966", cik("ASML.AS", "ASML Holding N.V."))
         assertEquals("1000184", cik("SAP.DE", "SAP SE"))
         assertEquals("1002047", cik("NOVO-B.CO", "Novo Nordisk A/S"))
@@ -42,7 +42,7 @@ class Fassung076SegmenteAusserhalbUsaTest {
     }
 
     @Test(timeout = 20_000)
-    fun asiatischeKuerzelMitVollemNamen() {
+    fun asianTickersWithFullName() {
         assertEquals("1", cik("7203.T", "Toyota Motor Corporation"))
         assertEquals("1165565", cik("6758.T", "Sony Group Corporation"))
         assertEquals("1046179", cik("2330.TW", "Taiwan Semiconductor Manufacturing Company Limited"))
@@ -51,7 +51,7 @@ class Fassung076SegmenteAusserhalbUsaTest {
     }
 
     @Test(timeout = 20_000)
-    fun gleichesKuerzelEinerAnderenFirmaWirdAbgelehnt() {
+    fun sameTickerOfOtherCompanyIsRejected() {
         // ALV belongs to Autoliv at the SEC, AI to C3.ai: names without common words
         assertNull(cik("ALV.DE", "Allianz SE"))
         assertNull(cik("AI.PA", "L'Air Liquide S.A."))
@@ -61,12 +61,12 @@ class Fassung076SegmenteAusserhalbUsaTest {
     }
 
     @Test(timeout = 20_000)
-    fun nameKernEntferntRechtsformenUndPunkte() {
-        assertEquals("asml", SecBericht.nameKern("ASML Holding N.V."))
-        assertEquals("novo nordisk", SecBericht.nameKern("Novo Nordisk A/S"))
-        assertEquals("novo nordisk", SecBericht.nameKern("NOVO NORDISK A/S"))
-        assertEquals("toyota motor", SecBericht.nameKern("TOYOTA MOTOR CORP/ADR"))
-        assertEquals("lm ericsson", SecBericht.nameKern("Telefonaktiebolaget LM Ericsson (publ)"))
+    fun coreNameRemovesLegalFormsAndDots() {
+        assertEquals("asml", SecBericht.companyNameCore("ASML Holding N.V."))
+        assertEquals("novo nordisk", SecBericht.companyNameCore("Novo Nordisk A/S"))
+        assertEquals("novo nordisk", SecBericht.companyNameCore("NOVO NORDISK A/S"))
+        assertEquals("toyota motor", SecBericht.companyNameCore("TOYOTA MOTOR CORP/ADR"))
+        assertEquals("lm ericsson", SecBericht.companyNameCore("Telefonaktiebolaget LM Ericsson (publ)"))
     }
 
     // ------------------------------------------------------------ Subsidiary via the group parent
@@ -75,14 +75,14 @@ class Fassung076SegmenteAusserhalbUsaTest {
         val texte = HashMap<String, String>()
         val abrufe = ArrayList<String>()
         override suspend fun sec(url: String): String? { abrufe += url; return texte[url] }
-        override suspend fun secStrom(url: String, lesen: (InputStream) -> Xbrl.Gelesen): Xbrl.Gelesen? { abrufe += url; return null }
-        override suspend fun gleif(url: String): String? { abrufe += url; return texte[url] }
+        override suspend fun secStream(url: String, lesen: (InputStream) -> Xbrl.Gelesen): Xbrl.Gelesen? { abrufe += url; return null }
+        override suspend fun fetchGleif(url: String): String? { abrufe += url; return texte[url] }
     }
 
     private class Platte : FirmenSpeicher {
         val dateien = HashMap<String, String>()
-        override fun lesen(name: String): String? = dateien[name]
-        override fun schreiben(name: String, text: String) { dateien[name] = text }
+        override fun readFrom(name: String): String? = dateien[name]
+        override fun writeOut(name: String, text: String) { dateien[name] = text }
     }
 
     private val eigen = """{"data":[{"type":"lei-records","id":"529900QBVWXMWANH7H45","attributes":{"lei":"529900QBVWXMWANH7H45","entity":{"legalName":{"name":"Siemens Healthineers AG","language":"de"},"legalAddress":{"country":"DE"}}},
@@ -90,26 +90,26 @@ class Fassung076SegmenteAusserhalbUsaTest {
         "ultimate-parent":{"links":{"lei-record":"https://api.gleif.org/api/v1/lei-records/529900QBVWXMWANH7H45/ultimate-parent"}}}}]}"""
     private val mutter = """{"data":{"type":"lei-records","id":"W38RGI023J3WT1HWRP32","attributes":{"lei":"W38RGI023J3WT1HWRP32","entity":{"legalName":{"name":"Siemens Aktiengesellschaft","language":"de"},"legalAddress":{"country":"DE"}}}}}"""
 
-    private fun dienst(netz: Netz, platte: Platte = Platte()) = Firmenberichte(netz, platte, { 1_000_000_000_000L }, {})
+    private fun filingService(netz: Netz, platte: Platte = Platte()) = Firmenberichte(netz, platte, { 1_000_000_000_000L }, {})
 
     @Test(timeout = 20_000)
-    fun toechterNutzenDenBerichtDerKonzernmutter() = runBlocking {
+    fun subsidiariesUseParentReport() = runBlocking {
         val netz = Netz()
         netz.texte[SecFormen.KUERZEL] = liste
-        netz.texte[Gleif.leiSuche("DE000SHL1006")] = eigen
+        netz.texte[Gleif.leiSearchUrl("DE000SHL1006")] = eigen
         netz.texte["https://api.gleif.org/api/v1/lei-records/529900QBVWXMWANH7H45/ultimate-parent"] = mutter
-        netz.texte[SecBericht.submissionsAdresse("99")] = """{"filings":{"recent":{"form":["6-K"],"accessionNumber":["x"],"filingDate":["2026-01-01"],"reportDate":[""],"isXBRL":[0]}}}"""
-        val e = dienst(netz).laden("SHL.DE", "Siemens Healthineers AG", true, "DE000SHL1006")
+        netz.texte[SecBericht.submissionsUrl("99")] = """{"filings":{"recent":{"form":["6-K"],"accessionNumber":["x"],"filingDate":["2026-01-01"],"reportDate":[""],"isXBRL":[0]}}}"""
+        val e = filingService(netz).loadFrom("SHL.DE", "Siemens Healthineers AG", true, "DE000SHL1006")
         // The company was found via the parent: its submissions were queried
         assertEquals(Status.KEIN_BERICHT, e.status)
-        assertTrue(netz.abrufe.contains(SecBericht.submissionsAdresse("99")))
+        assertTrue(netz.abrufe.contains(SecBericht.submissionsUrl("99")))
     }
 
     @Test(timeout = 20_000)
-    fun ohneIsinBleibtEsBeiKeinSec() = runBlocking {
+    fun staysNoSecWithoutIsin() = runBlocking {
         val netz = Netz()
         netz.texte[SecFormen.KUERZEL] = liste
-        val e = dienst(netz).laden("SHL.DE", "Siemens Healthineers AG", true)
+        val e = filingService(netz).loadFrom("SHL.DE", "Siemens Healthineers AG", true)
         assertEquals(Status.KEIN_SEC, e.status)
         assertTrue(netz.abrufe.none { it.contains("gleif") })
     }

@@ -27,8 +27,8 @@ class Fassung596VermoegenTest {
     )
 
     @Test
-    fun teilePelosi() {
-        val t = VermoegenAnzeige.teile(e(av = 85_944_060, ab = 412_412_000, sv = 61_250_011, sb = 152_500_000, z = 68))
+    fun partsPelosi() {
+        val t = VermoegenAnzeige.partsOf(e(av = 85_944_060, ab = 412_412_000, sv = 61_250_011, sb = 152_500_000, z = 68))
         assertEquals(Netto.OFFEN, t.fall)
         assertEquals(85_944_060L - 152_500_000L, t.nettoVon)
         assertEquals(412_412_000L - 61_250_011L, t.nettoBis)
@@ -38,80 +38,80 @@ class Fassung596VermoegenTest {
     }
 
     @Test
-    fun teileFaelle() {
-        val plus = VermoegenAnzeige.teile(e(av = 2_000_000, ab = 5_000_000, sv = 100_000, sb = 500_000))
+    fun partCases() {
+        val plus = VermoegenAnzeige.partsOf(e(av = 2_000_000, ab = 5_000_000, sv = 100_000, sb = 500_000))
         assertEquals(Netto.PLUS, plus.fall)
         assertEquals(1_500_000L, plus.nettoVon)
         assertEquals(4_900_000L, plus.nettoBis)
-        val minus = VermoegenAnzeige.teile(e(av = 15_001, ab = 50_000, sv = 100_001, sb = 250_000))
+        val minus = VermoegenAnzeige.partsOf(e(av = 15_001, ab = 50_000, sv = 100_001, sb = 250_000))
         assertEquals(Netto.MINUS, minus.fall)
         assertEquals(-234_999L, minus.nettoVon)
         assertEquals(-50_001L, minus.nettoBis)
-        val ohne = VermoegenAnzeige.teile(e(av = 15_001, ab = 50_000))
+        val ohne = VermoegenAnzeige.partsOf(e(av = 15_001, ab = 50_000))
         assertEquals(Netto.OHNE_SCHULDEN, ohne.fall)
         assertNull(ohne.schulden)
-        val offeneWerte = VermoegenAnzeige.teile(e(av = 2_000_000, ab = 50_000_001, ao = true, sv = 100_000, sb = 500_000))
+        val offeneWerte = VermoegenAnzeige.partsOf(e(av = 2_000_000, ab = 50_000_001, ao = true, sv = 100_000, sb = 500_000))
         assertEquals(Netto.PLUS, offeneWerte.fall)
         assertEquals(1_500_000L, offeneWerte.nettoVon)
         assertNull(offeneWerte.nettoBis)
-        val offeneSchulden = VermoegenAnzeige.teile(e(av = 2_000_000, ab = 5_000_000, sv = 1_000_000, sb = 2_000_000, so = true))
+        val offeneSchulden = VermoegenAnzeige.partsOf(e(av = 2_000_000, ab = 5_000_000, sv = 1_000_000, sb = 2_000_000, so = true))
         assertEquals(Netto.OFFEN, offeneSchulden.fall)
         assertNull(offeneSchulden.nettoVon)
         assertEquals(4_000_000L, offeneSchulden.nettoBis)
     }
 
     @Test
-    fun mitte() {
-        assertEquals((85_944_060.0 + 412_412_000) / 2.0 - (61_250_011.0 + 152_500_000) / 2.0, VermoegenAnzeige.mitte(e(av = 85_944_060, ab = 412_412_000, sv = 61_250_011, sb = 152_500_000)), 0.0)
+    fun middleOf() {
+        assertEquals((85_944_060.0 + 412_412_000) / 2.0 - (61_250_011.0 + 152_500_000) / 2.0, VermoegenAnzeige.middleOf(e(av = 85_944_060, ab = 412_412_000, sv = 61_250_011, sb = 152_500_000)), 0.0)
         // open values count with the lower bound
-        assertEquals(1_000_000.0, VermoegenAnzeige.mitte(e(av = 1_000_000, ab = 50_000_001, ao = true)), 0.0)
+        assertEquals(1_000_000.0, VermoegenAnzeige.middleOf(e(av = 1_000_000, ab = 50_000_001, ao = true)), 0.0)
         // open debts likewise
-        assertEquals(1_500_000.0, VermoegenAnzeige.mitte(e(av = 2_000_000, ab = 3_000_000, sv = 1_000_000, sb = 2_000_000, so = true)), 0.0)
+        assertEquals(1_500_000.0, VermoegenAnzeige.middleOf(e(av = 2_000_000, ab = 3_000_000, sv = 1_000_000, sb = 2_000_000, so = true)), 0.0)
     }
 
     @Test
-    fun leserUndetermined() {
+    fun parserUndetermined() {
         val zeilen = listOf(
             "Filing Type:", "Annual Report", "S", "A", ":",
             "Verlag [BK]", "Undetermined", "Royalties", "$100,001 -", "$1,000,000",
             "S", "B", ":", "None disclosed.",
         )
-        val e = Vermoegen.auswerten(kopf, zeilen)!!
+        val e = Vermoegen.evaluate(kopf, zeilen)!!
         assertEquals(1, e.z)
         assertEquals(0L, e.av)
         assertEquals(0L, e.ab)
     }
 
     @Test
-    fun leserSeitenumbruchOhneEinkommen() {
+    fun parserPageBreakWithoutIncome() {
         val zeilen = listOf(
             "Filing Type:", "Annual Report", "S", "A", ":",
             "Leasing GmbH", "[OL]", "SP", "$100,001 -", "None",
         ) + kopfA + listOf(
             "$250,000", "S", "B", ":", "None disclosed.",
         )
-        val e = Vermoegen.auswerten(kopf, zeilen)!!
+        val e = Vermoegen.evaluate(kopf, zeilen)!!
         assertEquals(1, e.z)
         assertEquals(100_001L, e.av)
         assertEquals(250_000L, e.ab)
     }
 
     @Test
-    fun leserSeitenumbruchMitEinkommen() {
+    fun parserPageBreakWithIncome() {
         val zeilen = listOf(
             "Filing Type:", "Annual Report", "S", "A", ":",
             "Leasing GmbH", "[OL]", "SP", "$100,001 -", "Dividends", "$1,001 - $2,500",
         ) + kopfA + listOf(
             "$250,000", "S", "B", ":", "None disclosed.",
         )
-        val e = Vermoegen.auswerten(kopf, zeilen)!!
+        val e = Vermoegen.evaluate(kopf, zeilen)!!
         assertEquals(1, e.z)
         assertEquals(100_001L, e.av)
         assertEquals(250_000L, e.ab)
     }
 
     @Test
-    fun leserSchuldenMitSeitenumbruch() {
+    fun parserLiabilitiesWithPageBreak() {
         val zeilen = listOf(
             "Filing Type:", "Annual Report", "S", "A", ":",
             "Konto [BA]", "None",
@@ -122,7 +122,7 @@ class Fassung596VermoegenTest {
             "Zweite Linie", "$15,001 - $50,000",
             "S", "E", ":", "Position",
         )
-        val e = Vermoegen.auswerten(kopf, zeilen)!!
+        val e = Vermoegen.evaluate(kopf, zeilen)!!
         assertEquals(1, e.z)
         assertEquals(250_001L + 15_001L, e.sv)
         assertEquals(500_000L + 50_000L, e.sb)

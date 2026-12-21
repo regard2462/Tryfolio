@@ -30,16 +30,16 @@ import app.tryfolio.i18n.S
 
 private class UnsicherheitZeile(val schluessel: String, val reihe: Monatsreihe, val ab: Int, val lage: Gpr.Lage)
 
-private fun stufenFarbe(s: MonatsreiheRechnung.Stufe, warn: Color, ocker: Color, blau: Color): Color = when (s) {
+private fun bucketColor(s: MonatsreiheRechnung.Stufe, warn: Color, ocker: Color, blau: Color): Color = when (s) {
     MonatsreiheRechnung.Stufe.HOCH -> warn
     MonatsreiheRechnung.Stufe.ERHOEHT -> ocker
     else -> blau
 }
 
 @Composable
-internal fun UnsicherheitAbschnitt() {
-    val gpr = LangeLageDaten.gpr.rememberDatei()
-    val epu = LangeLageDaten.epu.rememberDatei()
+internal fun UncertaintySection() {
+    val gpr = LangeLageDaten.gpr.rememberFileData()
+    val epu = LangeLageDaten.epu.rememberFileData()
     if (gpr == null && epu == null) return
     var offen by rememberSaveable("unsicherheit") { mutableStateOf(false) }
     var info by remember { mutableStateOf(false) }
@@ -48,11 +48,11 @@ internal fun UnsicherheitAbschnitt() {
     val blau = Kategorie.blau
     val zeilen = remember(gpr, epu) {
         buildList<UnsicherheitZeile> {
-            gpr?.let { d -> Gpr.lage(d.g)?.let { add(UnsicherheitZeile("gpr", d.g, d.g.von, it)) } }
+            gpr?.let { d -> Gpr.situationOf(d.g)?.let { add(UnsicherheitZeile("gpr", d.g, d.g.von, it)) } }
             epu?.let { d ->
-                Epu.lage(d.us, Epu.AB)?.let { add(UnsicherheitZeile("epu", d.us, Epu.AB, it)) }
-                Epu.lage(d.gl)?.let { add(UnsicherheitZeile("gl", d.gl, d.gl.von, it)) }
-                Epu.lage(d.emv, Epu.AB)?.let { add(UnsicherheitZeile("emv", d.emv, Epu.AB, it)) }
+                Epu.situationOf(d.us, Epu.AB)?.let { add(UnsicherheitZeile("epu", d.us, Epu.AB, it)) }
+                Epu.situationOf(d.gl)?.let { add(UnsicherheitZeile("gl", d.gl, d.gl.von, it)) }
+                Epu.situationOf(d.emv, Epu.AB)?.let { add(UnsicherheitZeile("emv", d.emv, Epu.AB, it)) }
             }
         }
     }
@@ -63,19 +63,19 @@ internal fun UnsicherheitAbschnitt() {
     ) {
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                langeText("u.titel"), style = MaterialTheme.typography.titleSmall,
+                longViewText("u.titel"), style = MaterialTheme.typography.titleSmall,
                 modifier = Modifier.weight(1f, fill = false)
-                    .textKlick(0.dp, role = androidx.compose.ui.semantics.Role.Button) { info = true },
+                    .textClick(0.dp, role = androidx.compose.ui.semantics.Role.Button) { info = true },
             )
         }
-        AufklappPfeil(offen)
+        ExpandArrow(offen)
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
         for (z in zeilen) {
-            LageBalkenZeile(
-                langeText("u.zeile", langeText("u." + z.schluessel), langeText("u.stufe." + z.lage.stufe.name)),
+            SituationBarRow(
+                longViewText("u.zeile", longViewText("u." + z.schluessel), longViewText("u.stufe." + z.lage.stufe.name)),
                 Fmt.num(z.lage.wert, 0), (z.lage.perzentil / 100.0).coerceIn(0.0, 1.0),
-                stufenFarbe(z.lage.stufe, signal.warn, ocker, blau), { offen = !offen }, marke = 0.5,
+                bucketColor(z.lage.stufe, signal.warn, ocker, blau), { offen = !offen }, marke = 0.5,
             )
         }
     }
@@ -83,42 +83,42 @@ internal fun UnsicherheitAbschnitt() {
         val primaer = MaterialTheme.colorScheme.primary
         if (gpr != null) {
             // Since 1900 (three newspapers) as the overall picture, then threats and acts separately since 1985
-            val lang = remember(gpr) { MonatsreiheRechnung.punkte(gpr.h) }
-            UnsicherheitVerlauf(langeText("u.c.gpr"), listOf(HistLinie(langeText("u.n.gpr"), lang, primaer)))
-            val droh = remember(gpr) { MonatsreiheRechnung.punkte(gpr.t) }
-            val hand = remember(gpr) { MonatsreiheRechnung.punkte(gpr.d) }
-            UnsicherheitVerlauf(langeText("u.c.td"), listOf(HistLinie(langeText("u.n.droh"), droh, primaer), HistLinie(langeText("u.n.hand"), hand, ocker)))
-            zeilen.firstOrNull { it.schluessel == "gpr" }?.let { UnsicherheitHoechster(it) }
+            val lang = remember(gpr) { MonatsreiheRechnung.pointsOf(gpr.h) }
+            UncertaintyHistory(longViewText("u.c.gpr"), listOf(HistLinie(longViewText("u.n.gpr"), lang, primaer)))
+            val droh = remember(gpr) { MonatsreiheRechnung.pointsOf(gpr.t) }
+            val hand = remember(gpr) { MonatsreiheRechnung.pointsOf(gpr.d) }
+            UncertaintyHistory(longViewText("u.c.td"), listOf(HistLinie(longViewText("u.n.droh"), droh, primaer), HistLinie(longViewText("u.n.hand"), hand, ocker)))
+            zeilen.firstOrNull { it.schluessel == "gpr" }?.let { UncertaintyPeak(it) }
         }
         if (epu != null) {
-            val us = remember(epu) { MonatsreiheRechnung.punkte(epu.us, Epu.AB) }
-            UnsicherheitVerlauf(langeText("u.c.epu"), listOf(HistLinie(langeText("u.n.epu"), us, primaer)))
-            zeilen.firstOrNull { it.schluessel == "epu" }?.let { UnsicherheitHoechster(it) }
-            val gl = remember(epu) { MonatsreiheRechnung.punkte(epu.gl) }
-            UnsicherheitVerlauf(langeText("u.c.gl"), listOf(HistLinie(langeText("u.n.gl"), gl, primaer)))
-            zeilen.firstOrNull { it.schluessel == "gl" }?.let { UnsicherheitHoechster(it) }
-            val emv = remember(epu) { MonatsreiheRechnung.punkte(epu.emv, Epu.AB) }
-            UnsicherheitVerlauf(langeText("u.c.emv"), listOf(HistLinie(langeText("u.n.emv"), emv, primaer)))
-            zeilen.firstOrNull { it.schluessel == "emv" }?.let { UnsicherheitHoechster(it) }
+            val us = remember(epu) { MonatsreiheRechnung.pointsOf(epu.us, Epu.AB) }
+            UncertaintyHistory(longViewText("u.c.epu"), listOf(HistLinie(longViewText("u.n.epu"), us, primaer)))
+            zeilen.firstOrNull { it.schluessel == "epu" }?.let { UncertaintyPeak(it) }
+            val gl = remember(epu) { MonatsreiheRechnung.pointsOf(epu.gl) }
+            UncertaintyHistory(longViewText("u.c.gl"), listOf(HistLinie(longViewText("u.n.gl"), gl, primaer)))
+            zeilen.firstOrNull { it.schluessel == "gl" }?.let { UncertaintyPeak(it) }
+            val emv = remember(epu) { MonatsreiheRechnung.pointsOf(epu.emv, Epu.AB) }
+            UncertaintyHistory(longViewText("u.c.emv"), listOf(HistLinie(longViewText("u.n.emv"), emv, primaer)))
+            zeilen.firstOrNull { it.schluessel == "emv" }?.let { UncertaintyPeak(it) }
         }
     }
     if (info) {
         val quellen = listOfNotNull(gpr?.zitat) + epu?.zitat.orEmpty()
-        val abruf = listOfNotNull(gpr?.stand, epu?.stand).maxOrNull()?.let { S.histAbruf(tagDatum(it)) }.orEmpty()
-        MarktInfoBlatt(
-            langeText("u.titel"),
-            langeText("u.info") + "\n\n" + langeText("u.quellen", quellen.joinToString("\n")) + "\n\n" + abruf,
+        val abruf = listOfNotNull(gpr?.stand, epu?.stand).maxOrNull()?.let { S.histFetched(dayToDateText(it)) }.orEmpty()
+        MarketInfoSheet(
+            longViewText("u.titel"),
+            longViewText("u.info") + "\n\n" + longViewText("u.quellen", quellen.joinToString("\n")) + "\n\n" + abruf,
         ) { info = false }
     }
 }
 
 // History of one or two series across the full width, names and last values at the end of the lines
 @Composable
-private fun UnsicherheitVerlauf(titel: String, linien: List<HistLinie>) {
+private fun UncertaintyHistory(titel: String, linien: List<HistLinie>) {
     val von = linien.minOf { it.punkte.first().first }
     val bis = linien.maxOf { it.punkte.last().first }
-    LbUnterkopf(titel)
-    HistDiagramm(
+    LbSubHeader(titel)
+    HistChart(
         linien, von, bis, log = false, marken = emptyList(),
         achsenText = { Fmt.num(it, 0) }, endeText = { Fmt.num(it, 0) }, beschreibung = titel, hoehe = 150.dp,
     )
@@ -126,38 +126,38 @@ private fun UnsicherheitVerlauf(titel: String, linien: List<HistLinie>) {
 
 // Line below the history: when the index last stood this high, with the month of the latest value below it
 @Composable
-private fun UnsicherheitHoechster(z: UnsicherheitZeile) {
+private fun UncertaintyPeak(z: UnsicherheitZeile) {
     val seit = z.lage.hoechsterSeit
     KeyValueRow(
-        langeText("u.seit"),
-        if (seit != null) Monatsreihe.marke(seit) else langeText("u.rekord", Monatsreihe.jahr(maxOf(z.ab, z.reihe.von)).toString()),
-        hint = langeText("u.stand", Monatsreihe.marke(z.lage.monat)),
+        longViewText("u.seit"),
+        if (seit != null) Monatsreihe.markOf(seit) else longViewText("u.rekord", Monatsreihe.yearFor(maxOf(z.ab, z.reihe.von)).toString()),
+        hint = longViewText("u.stand", Monatsreihe.markOf(z.lage.monat)),
     )
 }
 
 // [Lange Lage] Tension sheet: geopolitical risk of the countries involved (monthly values since 1985). Shows the two
 // countries of the region with the highest rank. Returns whether something was shown (for the source attribution).
 @Composable
-internal fun GprLaender(laender: List<String>, karte: GlobusKarte?, deutsch: Boolean): Boolean {
-    val d = LangeLageDaten.gpr.rememberDatei() ?: return false
-    val lagen = remember(d, laender) { Gpr.laenderLage(d, laender, 2) }
+internal fun GprCountries(laender: List<String>, karte: GlobusKarte?, deutsch: Boolean): Boolean {
+    val d = LangeLageDaten.gpr.rememberFileData() ?: return false
+    val lagen = remember(d, laender) { Gpr.countrySituations(d, laender, 2) }
     if (lagen.isEmpty()) return false
     var info by remember { mutableStateOf<Pair<String, String>?>(null) }
     val farben = listOf(MaterialTheme.colorScheme.primary, Kategorie.ocker)
-    val namen = lagen.map { (iso, _) -> karte?.nachA3(iso)?.name(deutsch) ?: iso }
-    val linien = lagen.mapIndexed { i, (iso, _) -> HistLinie(namen[i], MonatsreiheRechnung.punkte(d.lm.getValue(iso)), farben[i % farben.size]) }
-    AbschnittKopf(langeText("g.sp"))
+    val namen = lagen.map { (iso, _) -> karte?.landByA3(iso)?.name(deutsch) ?: iso }
+    val linien = lagen.mapIndexed { i, (iso, _) -> HistLinie(namen[i], MonatsreiheRechnung.pointsOf(d.lm.getValue(iso)), farben[i % farben.size]) }
+    DependencySectionHeader(longViewText("g.sp"))
     lagen.forEachIndexed { i, (_, lage) ->
-        val stufe = langeText("u.stufe." + lage.stufe.name)
+        val stufe = longViewText("u.stufe." + lage.stufe.name)
         KeyValueRow(
             namen[i], stufe,
-            onClick = { info = namen[i] to (langeText("g.sp.zeile", namen[i], stufe, Fmt.num(lage.perzentil, 0)) + "\n\n" + langeText("g.sp.info") + "\n\n" + d.zitat + "\n" + S.histAbruf(tagDatum(d.stand))) },
+            onClick = { info = namen[i] to (longViewText("g.sp.zeile", namen[i], stufe, Fmt.num(lage.perzentil, 0)) + "\n\n" + longViewText("g.sp.info") + "\n\n" + d.zitat + "\n" + S.histFetched(dayToDateText(d.stand))) },
         )
     }
-    HistDiagramm(
+    HistChart(
         linien, linien.minOf { it.punkte.first().first }, linien.maxOf { it.punkte.last().first }, log = false, marken = emptyList(),
-        achsenText = { Fmt.num(it, 1) }, endeText = { Fmt.num(it, 1) }, beschreibung = langeText("g.sp"), hoehe = 150.dp,
+        achsenText = { Fmt.num(it, 1) }, endeText = { Fmt.num(it, 1) }, beschreibung = longViewText("g.sp"), hoehe = 150.dp,
     )
-    info?.let { (titel, text) -> MarktInfoBlatt(titel, text) { info = null } }
+    info?.let { (titel, text) -> MarketInfoSheet(titel, text) { info = null } }
     return true
 }

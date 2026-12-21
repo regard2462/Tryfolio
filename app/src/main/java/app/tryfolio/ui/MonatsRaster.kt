@@ -30,10 +30,10 @@ import app.tryfolio.engine.Monatsraster
 import app.tryfolio.i18n.I18n
 import app.tryfolio.i18n.RasterTexte
 import app.tryfolio.i18n.S
-import app.tryfolio.plattform.horizontalScrollMaus
+import app.tryfolio.plattform.horizontalMouseScroll
 import kotlin.math.abs
 
-internal fun rasterText(key: String, vararg w: String): String = RasterTexte.text(I18n.lang == Lang.DE, key, w.toList())
+internal fun monthGridText(key: String, vararg w: String): String = RasterTexte.text(I18n.lang == Lang.DE, key, w.toList())
 
 // Years the grid shows first; the older ones are behind the arrow
 private const val RASTER_ZEILEN = 8
@@ -43,14 +43,14 @@ private val RENDITE_BREITE = 72.dp
 private val ZEILE_HOEHE = 32.dp
 
 // Core line of the collapsed section: return of the latest year with annual return
-internal fun rasterKern(r: Monatsraster.Raster): Pair<Int, Double>? =
+internal fun monthGridSummary(r: Monatsraster.Raster): Pair<Int, Double>? =
     r.zeilen.firstOrNull { it.rendite != null }?.let { it.jahr to it.rendite!! }
 
 // Years as rows (latest at top), twelve months as columns, cell coloured by monthly return, on the right the annual return.
 // Values stay on one line and in full type: the year on the left and annual return on the right are fixed, the months in the middle
 // scroll horizontally on a narrow screen.
 @Composable
-internal fun RasterTabelle(r: Monatsraster.Raster) {
+internal fun GridTable(r: Monatsraster.Raster) {
     val signal = LocalSignal.current
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     val scroll = rememberScrollState()
@@ -73,11 +73,11 @@ internal fun RasterTabelle(r: Monatsraster.Raster) {
                 }
             }
         }
-        Column(Modifier.weight(1f).horizontalScrollMaus(scroll)) {
+        Column(Modifier.weight(1f).horizontalMouseScroll(scroll)) {
             Row {
                 for (m in 1..12) {
                     Box(Modifier.width(MONAT_BREITE).height(ZEILE_HOEHE), contentAlignment = Alignment.Center) {
-                        Text(S.vmMonat(m).take(3), style = kopf, color = grau, maxLines = 1, softWrap = false)
+                        Text(S.vmMonth(m).take(3), style = kopf, color = grau, maxLines = 1, softWrap = false)
                     }
                 }
             }
@@ -99,7 +99,7 @@ internal fun RasterTabelle(r: Monatsraster.Raster) {
         }
         Column(Modifier.width(RENDITE_BREITE)) {
             Box(Modifier.height(ZEILE_HOEHE), contentAlignment = Alignment.CenterEnd) {
-                Text(rasterText("jahr"), style = kopf, color = grau, maxLines = 1, softWrap = false)
+                Text(monthGridText("jahr"), style = kopf, color = grau, maxLines = 1, softWrap = false)
             }
             zeilen.forEach { z ->
                 Box(Modifier.fillMaxWidth().height(ZEILE_HOEHE), contentAlignment = Alignment.CenterEnd) {
@@ -112,5 +112,5 @@ internal fun RasterTabelle(r: Monatsraster.Raster) {
             }
         }
     }
-    if (r.zeilen.size > RASTER_ZEILEN) ListenPfeil(alle) { alle = !alle }
+    if (r.zeilen.size > RASTER_ZEILEN) ListArrow(alle) { alle = !alle }
 }

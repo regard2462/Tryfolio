@@ -101,7 +101,7 @@ object Wichtig {
     )
 
     // Whether the headline is celebrity, culture, sport or miscellaneous without a market, economic or geopolitical connection.
-    fun unterhaltung(t: String): Boolean {
+    fun isShowBusiness(t: String): Boolean {
         val tod = TODESMELDUNG.containsMatchIn(t)
         if (RUECKRUF.containsMatchIn(t) && (GROSSFIRMA_RX.containsMatchIn(t) || KONZERN.containsMatchIn(t)) && !SPORT.containsMatchIn(t) && !KULTUR.containsMatchIn(t)) return false
         val thema = SPORT.containsMatchIn(t) || KULTUR.containsMatchIn(t) || tod || VERMISCHT.containsMatchIn(t) || KLICKKOEDER.containsMatchIn(t)
@@ -233,35 +233,35 @@ object Wichtig {
     private val AMTLICH = setOf("ezb", "fed", "boe", "snb", "bbk", "destatis", "eu-kommission", "bea")
 
     // If a statement comes first and a question only at the end, the statement counts with a deduction, otherwise null.
-    private fun ohneFrage(t: String): Pair<String, Int>? {
+    private fun stripQuestion(t: String): Pair<String, Int>? {
         if ('?' !in t) return t to 0
         val teile = t.split(Regex("(?<=[.:!])\\s+"))
         return if (teile.size >= 2 && '?' !in teile[0] && teile[0].trim().split(Regex("\\s+")).size >= 4) teile[0] to -1 else null
     }
 
     // Reason why a headline is never important, otherwise null.
-    fun ausgeschlossen(e: Rss.Eintrag): String? {
+    fun isExcludedTerm(e: Rss.Eintrag): String? {
         val t = e.titel.replace('’', '\'')
         val her = e.herausgeber.lowercase()
         if (SCHWACHE_HERAUSGEBER.any { her.endsWith(it) }) return "Herausgeber"
-        if (ohneFrage(t) == null) return "Frage"
+        if (stripQuestion(t) == null) return "Frage"
         val buchstaben = t.filter { it.isLetter() }
         if (buchstaben.length > 25 && buchstaben.count { it.isUpperCase() } > 0.6 * buchstaben.length) return "Pressemitteilung"
         if (PRESSEMITTEILUNG.containsMatchIn(t)) return "Pressemitteilung"
         if (RAMSCH.containsMatchIn(t)) return "Ratgeber"
-        if (PromoMuster.treffer(t, e.herausgeber) != null) return "Ratgeber"
-        if (unterhaltung(t)) return "Unterhaltung"
+        if (PromoMuster.matchFor(t, e.herausgeber) != null) return "Ratgeber"
+        if (isShowBusiness(t)) return "Unterhaltung"
         return null
     }
 
     // Whether the headline is advertising (switch „Promo ausblenden“): weak publisher, guide, buy list, question in the title or
     // press release. Sport and entertainment are not included.
-    fun promo(e: Rss.Eintrag): Boolean = ausgeschlossen(e).let { it == "Herausgeber" || it == "Ratgeber" || it == "Frage" || it == "Pressemitteilung" }
+    fun isPromoNews(e: Rss.Eintrag): Boolean = isExcludedTerm(e).let { it == "Herausgeber" || it == "Ratgeber" || it == "Frage" || it == "Pressemitteilung" }
 
-    private fun prozente(t: String): List<Double> = PROZENT.findAll(t).mapNotNull { it.groupValues[1].replace(',', '.').toDoubleOrNull() }.toList()
+    private fun percentagesOf(t: String): List<Double> = PROZENT.findAll(t).mapNotNull { it.groupValues[1].replace(',', '.').toDoubleOrNull() }.toList()
 
-    private fun imDepot(t: String, depot: List<String>): Boolean =
-        depot.any { d -> trifft(t, d) }
+    private fun affectsPortfolio(t: String, depot: List<String>): Boolean =
+        depot.any { d -> isWordMatch(t, d) }
 
     // Tickers that are an everyday word (NOW, ALL, CAT, KEY, LOW, WELL, BIG ...): they count only with a price marker
     // ($NOW, (NOW), NYSE: NOW), never as an ordinary word.
@@ -288,55 +288,55 @@ object Wichtig {
         "whirlpool", "carnival",
     )
 
-    // Whether a term from depotBegriffe is an everyday word (then a news item counts only with a reference to the company)
-    fun istAlltagsname(begriff: String): Boolean = !begriff.startsWith("$") && begriff.lowercase() in ALLTAGSNAMEN
+    // Whether a term from portfolioSearchTerms is an everyday word (then a news item counts only with a reference to the company)
+    fun isEverydayName(begriff: String): Boolean = !begriff.startsWith("$") && begriff.lowercase() in ALLTAGSNAMEN
     private val UNTERNEHMENSHINWEIS = Regex(
         "(\\b(corp|corporation|inc|co|ltd|plc|group|gruppe|ag|se|stock|shares?|aktie|aktien|earnings|ceo|cfo|quarter|quartal|results|ergebnis|gewinn|umsatz|revenue|sales|" +
             "layoffs|stellenabbau|prognose|outlook|guidance|ipo|dividend|dividende|upgrade|downgrade|kursziel)\\b|\\$\\s?\\d)", I,
     )
 
-    private fun kurszeichen(t: String, k: String): Boolean {
+    private fun containsTickerSign(t: String, k: String): Boolean {
         val e = Regex.escape(k)
         return Regex("[\$]" + e + "\\b|\\(" + e + "\\)|\\b(?:NYSE|Nyse|NASDAQ|Nasdaq|AMEX|XETRA|Xetra)\\s?:\\s?" + e + "\\b").containsMatchIn(t)
     }
 
-    // Whether a term from depotBegriffe is in the headline. A leading „$“ marks a ticker: it counts only
+    // Whether a term from portfolioSearchTerms is in the headline. A leading „$“ marks a ticker: it counts only
     // in capital letters as a whole word, for everyday words only with a price marker. Names count regardless of
     // upper and lower case, unless they are themselves an everyday word.
-    fun trifft(t: String, begriff: String): Boolean {
+    fun isWordMatch(t: String, begriff: String): Boolean {
         if (begriff.isBlank()) return false
         if (begriff.startsWith("$")) {
             val k = begriff.substring(1)
             if (k.isBlank()) return false
-            return if (k.lowercase() in ALLTAGSKUERZEL) kurszeichen(t, k) else alsGanzesWort(t, k, ignoreCase = false)
+            return if (k.lowercase() in ALLTAGSKUERZEL) containsTickerSign(t, k) else containsWholeWord(t, k, ignoreCase = false)
         }
         // Part of a product word ("Topseller-Whirlpool") is not the company; a euro amount alone is no reference to the company (round 13, 2056)
-        if (begriff.lowercase() in ALLTAGSNAMEN) return alsGanzesWort(t, begriff, ignoreCase = false) && !Regex("[\\p{L}]-" + Regex.escape(begriff)).containsMatchIn(t) && UNTERNEHMENSHINWEIS.containsMatchIn(t)
-        return alsGanzesWort(t, begriff) && app.tryfolio.engine.NewsZuordnung.begriffVertraeglich(t, begriff)
+        if (begriff.lowercase() in ALLTAGSNAMEN) return containsWholeWord(t, begriff, ignoreCase = false) && !Regex("[\\p{L}]-" + Regex.escape(begriff)).containsMatchIn(t) && UNTERNEHMENSHINWEIS.containsMatchIn(t)
+        return containsWholeWord(t, begriff) && app.tryfolio.engine.NewsZuordnung.isTermCompatible(t, begriff)
     }
 
     // The President's posts on Truth Social: important only with a market connection. TruthNews.themen determines the market connection; without
     // topics there are zero points, even if other publishers report widely on the same occasion (dispute over the name of an
     // airport). The rules for headlines do not fit his posts (first person counts as a guide there, capitals
     // as a press release), hence a scoring of their own.
-    private fun bewertenTrump(e: Rss.Eintrag, depot: List<String>): Bewertung {
+    private fun scoreTrumpNews(e: Rss.Eintrag, depot: List<String>): Bewertung {
         if (e.themen.isEmpty()) return Bewertung(0, listOf("kein Marktbezug"))
         var p = SCHWELLE + if (e.themen.size >= 2) 1 else 0
         val gruende = mutableListOf("Marktbezug")
-        if (imDepot(e.titel + " " + e.zusammenfassung, depot)) { p += 2; gruende += "im Depot" }
+        if (affectsPortfolio(e.titel + " " + e.zusammenfassung, depot)) { p += 2; gruende += "im Depot" }
         return Bewertung(p, gruende)
     }
 
     // Points of a headline without the coverage of other publishers.
-    fun bewerten(e: Rss.Eintrag, depot: List<String> = emptyList()): Bewertung {
-        if (Rss.Kategorie.TRUMP in e.kategorien) return bewertenTrump(e, depot)
-        ausgeschlossen(e)?.let { return Bewertung(0, listOf(it)) }
-        val (t, abzug) = ohneFrage(e.titel.replace('’', '\''))!!
-        val depotTreffer = imDepot(t, depot)
+    fun assess(e: Rss.Eintrag, depot: List<String> = emptyList()): Bewertung {
+        if (Rss.Kategorie.TRUMP in e.kategorien) return scoreTrumpNews(e, depot)
+        isExcludedTerm(e)?.let { return Bewertung(0, listOf(it)) }
+        val (t, abzug) = stripQuestion(e.titel.replace('’', '\''))!!
+        val depotTreffer = affectsPortfolio(t, depot)
         val gross = Regex(GROSSFIRMA, I).containsMatchIn(t)
         val markt = Regex(MARKT, I).containsMatchIn(t)
         val treffer = EREIGNISSE.filter { it.rx.containsMatchIn(t) }.map { it.punkte to it.name }.toMutableList()
-        val pz = prozente(t)
+        val pz = percentagesOf(t)
         if (STARKE_BEWEGUNG.containsMatchIn(t) && (markt || gross || depotTreffer)) treffer += 5 to "Marktbewegung"
         else if (BEWEGUNG.containsMatchIn(t) && pz.isNotEmpty() && (markt && pz.max() >= 2 || (gross || depotTreffer) && pz.max() >= 7)) treffer += 5 to "Marktbewegung"
         if (UNTERNEHMEN.containsMatchIn(t)) treffer += (if (gross || depotTreffer || BETRAG.containsMatchIn(t)) 5 else 2) to "Unternehmen"
@@ -384,21 +384,21 @@ object Wichtig {
 
     private class Merkmal(val woerter: Set<String>, val themen: Set<String>)
 
-    private fun stamm(w: String): String {
+    private fun stemOf(w: String): String {
         for (s in listOf("ungen", "ung", "en", "es", "er", "s", "e")) if (w.length > 5 && w.endsWith(s)) return w.dropLast(s.length)
         return w
     }
 
-    private fun merkmal(t: String): Merkmal = Merkmal(
-        wortfolgen(t.lowercase()).filter { it.length >= 4 && it !in STOPP }.map { stamm(it) }.toSet(),
+    private fun newsFeature(t: String): Merkmal = Merkmal(
+        wordSequences(t.lowercase()).filter { it.length >= 4 && it !in STOPP }.map { stemOf(it) }.toSet(),
         KANON.filter { it.second.containsMatchIn(t) }.map { it.first }.toSet() + FIRMEN.findAll(t).map { "firma:" + it.value.lowercase() },
     )
 
     // Two headlines tell the same story (for the notifications, 5.94).
-    fun gleicheGeschichte(a: String, b: String): Boolean = gleich(merkmal(a), merkmal(b))
+    fun isSameStory(a: String, b: String): Boolean = isSameAs(newsFeature(a), newsFeature(b))
 
     // Same story: three common words (half of the shorter title) or common topics, one of them a company.
-    private fun gleich(a: Merkmal, b: Merkmal): Boolean {
+    private fun isSameAs(a: Merkmal, b: Merkmal): Boolean {
         val g = a.woerter.count { it in b.woerter }
         if (g >= 3 && g >= 0.5 * minOf(a.woerter.size, b.woerter.size)) return true
         val gk = a.themen.intersect(b.themen)
@@ -406,14 +406,14 @@ object Wichtig {
         return gk.size >= 3 || (gk.size >= 2 && g >= 1)
     }
 
-    private fun herkunft(e: Rss.Eintrag): String = e.herausgeber.ifBlank { e.quelle }.lowercase()
+    private fun originOf(e: Rss.Eintrag): String = e.herausgeber.ifBlank { e.quelle }.lowercase()
 
     // Including the coverage of other publishers within 24 hours.
-    fun punkte(liste: List<Rss.Eintrag>, depot: List<String> = emptyList()): List<Bewertung> =
-        punkte(liste, depot, liste.map { merkmal(it.titel) })
+    fun pointsOf(liste: List<Rss.Eintrag>, depot: List<String> = emptyList()): List<Bewertung> =
+        pointsOf(liste, depot, liste.map { newsFeature(it.titel) })
 
-    private fun punkte(liste: List<Rss.Eintrag>, depot: List<String>, merk: List<Merkmal>): List<Bewertung> {
-        val basis = liste.map { bewerten(it, depot) }
+    private fun pointsOf(liste: List<Rss.Eintrag>, depot: List<String>, merk: List<Merkmal>): List<Bewertung> {
+        val basis = liste.map { assess(it, depot) }
         // Identical stories have at least two common features (words and topics together). Via an
         // index per feature the app counts only pairs that share anything at all; with thousands of
         // headlines, comparing each with each would be too slow (0.68).
@@ -428,7 +428,7 @@ object Wichtig {
         return liste.indices.map { i ->
             val b = basis[i]
             if (b.punkte <= 0 && b.gruende.firstOrNull() != "kein Ereignis") return@map b
-            val her = hashSetOf(herkunft(liste[i]))
+            val her = hashSetOf(originOf(liste[i]))
             beruehrt.clear()
             val schluessel = merk[i].woerter.asSequence() + merk[i].themen.asSequence().map { "#" + it }
             for (s in schluessel) for (j in verzeichnis[s].orEmpty()) {
@@ -439,7 +439,7 @@ object Wichtig {
                 val gemeinsam = zaehler[j]
                 zaehler[j] = 0
                 if (gemeinsam < 2 || i == j || abs(liste[i].zeit - liste[j].zeit) > 86_400_000L) continue
-                if (gleich(merk[i], merk[j])) her += herkunft(liste[j])
+                if (isSameAs(merk[i], merk[j])) her += originOf(liste[j])
             }
             val n = her.size
             when {
@@ -456,26 +456,26 @@ object Wichtig {
 
     // depot: names and tickers from portfolio and watchlist.
     // nurEnglisch: only English headlines are selected, the scoring still reads all.
-    fun wichtige(liste: List<Rss.Eintrag>, depot: List<String> = emptyList(), nurEnglisch: Boolean = false): Set<String> =
-        gruppen(liste, depot, nurEnglisch).mapTo(HashSet()) { it.kopf }
+    fun selectImportantNews(liste: List<Rss.Eintrag>, depot: List<String> = emptyList(), nurEnglisch: Boolean = false): Set<String> =
+        groupsOf(liste, depot, nurEnglisch).mapTo(HashSet()) { it.kopf }
 
     // The selected stories, strongest first (points, then newest). Each names its strongest headline; the
     // other headlines from SCHWELLE that tell the same story are listed as further ones.
-    fun gruppen(liste: List<Rss.Eintrag>, depot: List<String> = emptyList(), nurEnglisch: Boolean = false): List<Gruppe> {
+    fun groupsOf(liste: List<Rss.Eintrag>, depot: List<String> = emptyList(), nurEnglisch: Boolean = false): List<Gruppe> {
         if (liste.isEmpty()) return emptyList()
         // The same headlines as last time (e.g. only new teasers): selection from the memo
         val schluessel = Letzte(liste.map { Zeile(it.id, it.titel, it.zeit, it.herausgeber, it.quelle, it.quellen) }, depot, nurEnglisch)
         letzte?.let { (k, w) -> if (k == schluessel) return w }
-        val merk = liste.map { merkmal(it.titel) }
-        val p = punkte(liste, depot, merk)
-        val erlaubt = if (nurEnglisch) liste.map { englisch(it) } else null
+        val merk = liste.map { newsFeature(it.titel) }
+        val p = pointsOf(liste, depot, merk)
+        val erlaubt = if (nurEnglisch) liste.map { inEnglish(it) } else null
         val kandidaten = liste.indices.filter { p[it].punkte >= SCHWELLE && (erlaubt == null || erlaubt[it]) }
             .sortedWith(compareByDescending<Int> { p[it].punkte }.thenByDescending { liste[it].zeit })
         val grenze = maxOf(1, floor(ANTEIL * (erlaubt?.count { it } ?: liste.size)).toInt())
         val koepfe = ArrayList<Int>()
         val weitere = ArrayList<MutableList<Int>>()
         for (i in kandidaten) {
-            val k = koepfe.indexOfFirst { gleich(merk[i], merk[it]) }
+            val k = koepfe.indexOfFirst { isSameAs(merk[i], merk[it]) }
             if (k >= 0) { weitere[k] += i; continue }
             if (koepfe.size >= grenze) continue
             koepfe += i
@@ -489,7 +489,7 @@ object Wichtig {
     }
 
     // Whether the headline names a large company (for the classification into topics).
-    fun nenntGrossfirma(t: String): Boolean = GROSSFIRMEN.containsMatchIn(t)
+    fun mentionsMajorCompany(t: String): Boolean = GROSSFIRMEN.containsMatchIn(t)
     private val GROSSFIRMEN = Regex(GROSSFIRMA, I)
 
     // Input of the last selection: what the scoring reads per headline, as well as the terms from the portfolio
@@ -499,7 +499,7 @@ object Wichtig {
 
     // Language of a headline: umlauts or more German than English filler words mean German, more English ones
     // English. Without filler words the address decides (.de, .at, .ch, de.… or /de/ counts as German).
-    fun englisch(e: Rss.Eintrag): Boolean {
+    fun inEnglish(e: Rss.Eintrag): Boolean {
         val text = e.titel + " " + e.zusammenfassung.take(300)
         if (text.any { it in "äöüßÄÖÜ" }) return false
         var de = 0
@@ -527,7 +527,7 @@ object Wichtig {
     )
 
     // Names without legal form and tickers of three letters or more without the exchange suffix; tickers have a leading „$“ (see trifft).
-    fun depotBegriffe(namen: List<String>, kuerzel: List<String>): List<String> {
+    fun portfolioSearchTerms(namen: List<String>, kuerzel: List<String>): List<String> {
         val rechtsform = Regex("(?i)[,.]?\\s+(inc|corp|corporation|co|company|ag|se|plc|ltd|limited|n\\.?v|s\\.?a|holding|holdings|group|gruppe|class [a-c]|cl [a-c]|adr|etf|ucits)\\.?\\b.*$")
         val n = namen.map { it.replace(rechtsform, "").trim() }.filter { it.length >= 3 }
         val k = kuerzel.filter { '=' !in it && '^' !in it }.map { it.substringBefore('.').substringBefore('-').substringBefore('=').uppercase() }

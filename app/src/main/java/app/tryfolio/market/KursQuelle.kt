@@ -16,23 +16,23 @@ interface KursQuelle {
     val waehrung: String
 
     // Prices for identifiers (without prefix); the key of the response is the full ticker with prefix. Prices in trading currency.
-    suspend fun kurse(kennungen: List<String>): Map<String, Quote>
+    suspend fun pricesOf(kennungen: List<String>): Map<String, Quote>
 
     // Candles in the format of the app's Yahoo queries (range like "1d", "5d", "1mo", "1y", "10y"; interval like "2m", "15m", "1d", "1wk")
-    suspend fun kerzen(kennung: String, range: String, interval: String): Series
+    suspend fun candlesFor(kennung: String, range: String, interval: String): Series
 
     // Candles between two times in milliseconds
-    suspend fun kerzenZwischen(kennung: String, vonMs: Long, bisMs: Long, interval: String): Series
+    suspend fun candlesInRange(kennung: String, vonMs: Long, bisMs: Long, interval: String): Series
 
     // Paid dividends (ex date in milliseconds, amount per share in trading currency); empty if there are none
-    suspend fun dividenden(kennung: String): List<MarketApi.DividendEvent>
+    suspend fun dividendsOf(kennung: String): List<MarketApi.DividendEvent>
 
     suspend fun splits(kennung: String): List<Splits.Split>
 
     suspend fun suche(text: String): List<MarketApi.SearchHit>
 
     // Units of the trading currency per euro, empty without response
-    suspend fun wechselkurse(): Map<String, Double>
+    suspend fun exchangeRates(): Map<String, Double>
 
     // true if the source has not answered several times in a row (network filter, VPN, outage); a response resets it
     val antwortetNicht: Boolean get() = false
@@ -44,10 +44,10 @@ object KursQuellen {
     // Prefixes of known further price sources
     val PRAEFIXE: Set<String> = setOf(MOEX)
 
-    fun symbol(praefix: String, kennung: String): String = "$praefix:$kennung"
+    fun symbolFor(praefix: String, kennung: String): String = "$praefix:$kennung"
 
     // Prefix and identifier of a ticker of this kind; null for any other ticker (also for an unknown prefix)
-    fun teile(symbol: String): Pair<String, String>? {
+    fun partsOf(symbol: String): Pair<String, String>? {
         val i = symbol.indexOf(':')
         if (i <= 0) return null
         val p = symbol.substring(0, i)
@@ -56,12 +56,12 @@ object KursQuellen {
         return p to k
     }
 
-    fun istExtern(symbol: String): Boolean = teile(symbol) != null
+    fun isExternalSymbol(symbol: String): Boolean = partsOf(symbol) != null
 
     // Ticker for a company of the country list: only countries with a price source, otherwise null
-    fun symbolFuerLand(a2: String, kennung: String): String? = when {
+    fun symbolForCountry(a2: String, kennung: String): String? = when {
         kennung.isBlank() -> null
-        a2 == "RU" -> teile(symbol(MOEX, kennung))?.let { symbol(MOEX, kennung) }
+        a2 == "RU" -> partsOf(symbolFor(MOEX, kennung))?.let { symbolFor(MOEX, kennung) }
         else -> null
     }
 }

@@ -27,10 +27,10 @@ object BtcFrueh {
         val bis: Long get() = von + kurse.size - 1
     }
 
-    fun lesen(text: String): Datei? = runCatching {
+    fun readFrom(text: String): Datei? = runCatching {
         val w = Json.parseToJsonElement(text).jsonObject
-        val stand = (w["stand"] as? JsonPrimitive)?.content?.takeIf { Alter.tag(it) != null } ?: return null
-        val von = (w["von"] as? JsonPrimitive)?.content?.let { Alter.tag(it) } ?: return null
+        val stand = (w["stand"] as? JsonPrimitive)?.content?.takeIf { Alter.dayOf(it) != null } ?: return null
+        val von = (w["von"] as? JsonPrimitive)?.content?.let { Alter.dayOf(it) } ?: return null
         val lizenz = (w["lizenz"] as? JsonPrimitive)?.content.orEmpty()
         val kurse = (w["w"] as? JsonArray)?.map { e ->
             if (e is JsonNull) null else ((e as? JsonPrimitive)?.longOrNull ?: return null).takeIf { it > 0 }?.let { it / 10000.0 }
@@ -44,7 +44,7 @@ object BtcFrueh {
     // Puts the early days in front of the BTC-USD candles. faktor converts US dollars into the currency of the candles
     // (1 for candles in US dollars; for euro at today's rate, the same fixed factor as for the other candles).
     // Other symbols, empty series and series that already start before the file remain unchanged.
-    fun verlaengern(symbol: String, kerzen: List<Candle>, datei: Datei?, faktor: Double = 1.0): Reihe {
+    fun extendHistory(symbol: String, kerzen: List<Candle>, datei: Datei?, faktor: Double = 1.0): Reihe {
         if (symbol != SYMBOL || datei == null || kerzen.isEmpty() || !faktor.isFinite() || faktor <= 0) return Reihe(kerzen, null, 0)
         val erster = Math.floorDiv(kerzen.first().t, TAG_MS)
         if (erster <= datei.von) return Reihe(kerzen, null, 0)
@@ -61,7 +61,7 @@ object BtcFrueh {
 
     // Factor from US dollars into the currency of a converted series: ratio of the closing prices on the same day (the first
     // common one). null if no day is in both series.
-    fun faktor(inDollar: List<Candle>, umgerechnet: List<Candle>): Double? {
+    fun factorOf(inDollar: List<Candle>, umgerechnet: List<Candle>): Double? {
         val u = umgerechnet.firstOrNull() ?: return null
         val tag = Math.floorDiv(u.t, TAG_MS)
         val d = inDollar.firstOrNull { Math.floorDiv(it.t, TAG_MS) == tag } ?: return null

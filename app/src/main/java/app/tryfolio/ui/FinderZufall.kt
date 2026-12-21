@@ -45,68 +45,68 @@ import kotlin.math.min
 // bundled summary; the share after costs is, as long as the file does not have it, filled in from the steps of the
 // distribution (Zufallsdepots.anteilUnter).
 
-private fun zfText(key: String, vararg w: String): String = FinderZufallTexte.text(I18n.lang == Lang.DE, key, w.toList())
+private fun randomTestText(key: String, vararg w: String): String = FinderZufallTexte.text(I18n.lang == Lang.DE, key, w.toList())
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-internal fun FinderZufallAbschnitt(r: FinderRueckblickMessung.Datei) {
+internal fun FinderRandomSection(r: FinderRueckblickMessung.Datei) {
     val v = r.zufall
     if (v == null || v.quantile.size < 3) return
     // Finder after costs: from the distribution, otherwise from the monthly reshuffling of the file
     val netto = v.auswahlNetto ?: r.strategie?.top20Netto ?: return
-    val anteil = v.nettoAnteil(netto) ?: return
+    val anteil = v.netPercentile(netto) ?: return
     val genaehert = v.besserAlsNetto == null
     // Comparison: S&P 500; with a different universe the average of its securities that the file has
-    val vergleich = r.strategie?.let { s -> if (r.universum.isEmpty()) "S&P 500" to s.spx else zfText("uniNdx") to s.universum }
+    val vergleich = r.strategie?.let { s -> if (r.universum.isEmpty()) "S&P 500" to s.spx else randomTestText("uniNdx") to s.universum }
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     val normal = MaterialTheme.colorScheme.onSurface
-    var info by rememberBlattOffen("FinderZufall:info#1")
+    var info by rememberSheetOpen("FinderZufall:info#1")
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 10.dp, bottom = 4.dp)) {
         Row(Modifier.fillMaxWidth().clickable(role = androidx.compose.ui.semantics.Role.Button) { info = true }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(zfText("kopf", r.von.take(4), r.bis.take(4)), style = MaterialTheme.typography.titleMedium, color = normal, modifier = Modifier.weight(1f))
+            Text(randomTestText("kopf", r.von.take(4), r.bis.take(4)), style = MaterialTheme.typography.titleMedium, color = normal, modifier = Modifier.weight(1f))
         }
         // Core line: each item as a whole, moving to the next line when space is short
         FlowRow(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            ZfWert(zfText("finderNetto"), Fmt.signedPct(netto * 100, 1), normal)
-            if (vergleich != null) ZfWert(vergleich.first, Fmt.signedPct(vergleich.second * 100, 1), normal)
+            RandomTestValue(randomTestText("finderNetto"), Fmt.signedPct(netto * 100, 1), normal)
+            if (vergleich != null) RandomTestValue(vergleich.first, Fmt.signedPct(vergleich.second * 100, 1), normal)
         }
         Text(
-            zfText("kern", Fmt.pct(anteil * 100, 0), Fmt.num(v.anzahl.toDouble(), 0), v.groesse.toString()),
+            randomTestText("kern", Fmt.pct(anteil * 100, 0), Fmt.num(v.anzahl.toDouble(), 0), v.groesse.toString()),
             style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(top = 8.dp),
         )
         // The comparison with the index is in plain text next to the share: ahead of most random portfolios, but behind the index
         if (vergleich != null) {
             val diff = (netto - vergleich.second) * 100.0
             Text(
-                zfText(if (diff >= 0) "gegenUeber" else "gegenUnter", vergleich.first, Fmt.num(kotlin.math.abs(diff), 1)),
+                randomTestText(if (diff >= 0) "gegenUeber" else "gegenUnter", vergleich.first, Fmt.num(kotlin.math.abs(diff), 1)),
                 style = MaterialTheme.typography.bodySmall, color = if (diff >= 0) LocalSignal.current.up else LocalSignal.current.down,
                 modifier = Modifier.padding(top = 4.dp),
             )
         }
-        ZufallVerteilung(v, netto, normal, vergleich?.let { zfText("indexMarke", it.first, Fmt.signedPct(it.second * 100, 1)) to it.second })
+        RandomDistribution(v, netto, normal, vergleich?.let { randomTestText("indexMarke", it.first, Fmt.signedPct(it.second * 100, 1)) to it.second })
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
             val klein = MaterialTheme.typography.labelSmall
             Text(Fmt.signedPct(v.quantile.first() * 100, 1), style = klein, color = grau, maxLines = 1, softWrap = false)
-            Text(zfText("mitte", Fmt.signedPct(v.median * 100, 1)), style = klein, color = grau, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+            Text(randomTestText("mitte", Fmt.signedPct(v.median * 100, 1)), style = klein, color = grau, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
             Text(Fmt.signedPct(v.quantile.last() * 100, 1), style = klein, color = grau, maxLines = 1, softWrap = false)
         }
     }
-    if (info) MarktInfoBlatt(
-        zfText("titel"),
-        zfText("info", Fmt.num(v.anzahl.toDouble(), 0), v.groesse.toString(), v.monate.toString(), Fmt.signedPct(v.quantil(0.05) * 100, 1), Fmt.signedPct(v.quantil(0.95) * 100, 1)) +
-            if (genaehert) "\n\n" + zfText("infoNaeherung") else "",
+    if (info) MarketInfoSheet(
+        randomTestText("titel"),
+        randomTestText("info", Fmt.num(v.anzahl.toDouble(), 0), v.groesse.toString(), v.monate.toString(), Fmt.signedPct(v.quantileOfSorted(0.05) * 100, 1), Fmt.signedPct(v.quantileOfSorted(0.95) * 100, 1)) +
+            if (genaehert) "\n\n" + randomTestText("infoNaeherung") else "",
     ) { info = false }
 }
 
 // One value of the core line: label small above, number with "pro Jahr" (per year) on one line.
 @Composable
-private fun ZfWert(bezeichnung: String, wert: String, farbe: androidx.compose.ui.graphics.Color) {
+private fun RandomTestValue(bezeichnung: String, wert: String, farbe: androidx.compose.ui.graphics.Color) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     Column {
         Text(bezeichnung, style = MaterialTheme.typography.labelSmall, color = grau)
         Row(verticalAlignment = Alignment.Bottom) {
             Text(wert, style = MaterialTheme.typography.titleMedium, color = farbe, maxLines = 1, softWrap = false)
-            Text(" " + zfText("proJahr"), style = MaterialTheme.typography.labelSmall, color = grau, maxLines = 1, softWrap = false, modifier = Modifier.padding(bottom = 2.dp))
+            Text(" " + randomTestText("proJahr"), style = MaterialTheme.typography.labelSmall, color = grau, maxLines = 1, softWrap = false, modifier = Modifier.padding(bottom = 2.dp))
         }
     }
 }
@@ -114,12 +114,12 @@ private fun ZfWert(bezeichnung: String, wert: String, farbe: androidx.compose.ui
 // Distribution from the steps: the same number of random portfolios per step, narrow steps are high (dense). The finder after
 // costs as a vertical mark with label.
 @Composable
-private fun ZufallVerteilung(v: Zufallsdepots.Verteilung, auswahl: Double, farbe: androidx.compose.ui.graphics.Color, index: Pair<String, Double>? = null) {
+private fun RandomDistribution(v: Zufallsdepots.Verteilung, auswahl: Double, farbe: androidx.compose.ui.graphics.Color, index: Pair<String, Double>? = null) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     val saeule = Kategorie.blau.copy(alpha = 0.55f)
     val messer = rememberTextMeasurer()
     val stil = MaterialTheme.typography.labelSmall.copy(color = farbe)
-    val marke = zfText("finder", Fmt.signedPct(auswahl * 100, 1))
+    val marke = randomTestText("finder", Fmt.signedPct(auswahl * 100, 1))
     val indexFarbe = Kategorie.ocker
     // Second mark for the comparison index: its own line above the columns so that the labels do not overlap
     Canvas(Modifier.fillMaxWidth().height(if (index != null) 102.dp else 86.dp).padding(top = 6.dp)) {

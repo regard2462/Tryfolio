@@ -19,14 +19,14 @@ object BerichtKorrektur {
     const val LESE_BYTES = 12_000_000
 
     // Whether the text carries the check boxes at all (also unchecked); if they are missing in a truncated read, nothing has been read
-    fun getaggt(html: String): Boolean = html.contains("DocumentFinStmtErrorCorrectionFlag")
+    fun isTagged(html: String): Boolean = html.contains("DocumentFinStmtErrorCorrectionFlag")
 
     private val TAG = Regex("<ix:nonNumeric\\b[^>]*>", RegexOption.IGNORE_CASE)
     private val NAME = Regex("\\bname\\s*=\\s*[\"']([^\"']+)[\"']", RegexOption.IGNORE_CASE)
     private val FORMAT = Regex("\\bformat\\s*=\\s*[\"']([^\"']+)[\"']", RegexOption.IGNORE_CASE)
     private val GESETZT = listOf("\u2612", "\u2611", "\u2713", "\u2714", "&#9746;", "&#9745;", "&#x2612;", "&#x2611;", "&#253;", "&#xfd;", "\u00fd", "&#254;", "&#xfe;", "\u00fe")
 
-    private fun wahr(tag: String, text: String, ende: Int): Boolean {
+    private fun isTrueValue(tag: String, text: String, ende: Int): Boolean {
         val f = FORMAT.find(tag)?.groupValues?.get(1)?.lowercase().orEmpty()
         return when {
             f.endsWith("true") -> true
@@ -41,16 +41,16 @@ object BerichtKorrektur {
     }
 
     // Checked boxes of the cover page as a bit mask; 0 if none is checked or not tagged
-    fun lesen(html: String): Int {
+    fun readFrom(html: String): Int {
         var m = 0
-        for (t in TAG.findAllSparsam(html)) {
+        for (t in TAG.findAllSparingly(html)) {
             val name = NAME.find(t.value)?.groupValues?.get(1) ?: continue
             val bit = when {
                 name.equals("dei:DocumentFinStmtErrorCorrectionFlag", true) -> KORREKTUR
                 name.equals("dei:DocumentFinStmtRestatementRecoveryAnalysisFlag", true) -> RUECKFORDERUNG
                 else -> continue
             }
-            if (wahr(t.value, html, t.range.last + 1)) m = m or bit
+            if (isTrueValue(t.value, html, t.range.last + 1)) m = m or bit
         }
         // Recovery analysis presupposes a correction
         return if (m and RUECKFORDERUNG != 0) m or KORREKTUR else m

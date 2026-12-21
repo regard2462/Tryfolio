@@ -68,16 +68,16 @@ object EtfRueckwaertsAbruf {
     private val bereich = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     // Once per process: read the stored state and mirror it into the state right away (also after a restart with an active block).
-    fun starten(ordner: File, jetzt: () -> Long = Uhr::jetzt) {
+    fun startUp(ordner: File, jetzt: () -> Long = Uhr::nowValue) {
         val d = SichereDatei(File(ordner, DATEI))
         ablage = d
-        val gelesen = runCatching { json.decodeFromString(Datei.serializer(), d.lesen().decodeToString()) }.getOrNull()
+        val gelesen = runCatching { json.decodeFromString(Datei.serializer(), d.readFrom().decodeToString()) }.getOrNull()
         if (gelesen != null) {
             eintraege = gelesen.etfs
             gesperrtBis = gelesen.gesperrtBis
-            val etfs = runCatching { katalogEtfs() }.getOrDefault(emptyList())
+            val etfs = runCatching { catalogEtfs() }.getOrDefault(emptyList())
             val t = jetzt()
-            val fertig = if (etfs.isNotEmpty()) etfs.size - faellig(etfs, eintraege, t).size else eintraege.size
+            val fertig = if (etfs.isNotEmpty()) etfs.size - dueOnes(etfs, eintraege, t).size else eintraege.size
             val gesamt = if (etfs.isNotEmpty()) etfs.size else eintraege.size
             _zustand.value = Zustand(laeuft = false, fertig = fertig, gesamt = gesamt, gesperrt = t < gesperrtBis)
             _version.update { it + 1 }
@@ -85,7 +85,7 @@ object EtfRueckwaertsAbruf {
     }
 
     // The ETFs of the catalog with names as in the card (provider and name).
-    internal fun katalogEtfs(): List<Pair<String, String>> =
+    internal fun catalogEtfs(): List<Pair<String, String>> =
         Catalog.get().etfs.map { it.s to (it.a + " " + it.n).trim() }
 
     // Data from memory; null as long as nothing is loaded.
@@ -102,32 +102,32 @@ object EtfRueckwaertsAbruf {
     }
 
     // Days since 1970 according to the app clock
-    private fun tag(jetzt: Long): Long = Math.floorDiv(jetzt, 86_400_000L)
+    private fun dayOf(jetzt: Long): Long = Math.floorDiv(jetzt, 86_400_000L)
 
     // ETFs whose state is missing or older than ERNEUERUNG_TAGE.
-    internal fun faellig(etfs: List<Pair<String, String>>, vorhanden: Map<String, Eintrag>, jetzt: Long): List<Pair<String, String>> =
-        etfs.filter { (s, _) -> vorhanden[s]?.let { tag(jetzt) - it.t >= ERNEUERUNG_TAGE } ?: true }
+    internal fun dueOnes(etfs: List<Pair<String, String>>, vorhanden: Map<String, Eintrag>, jetzt: Long): List<Pair<String, String>> =
+        etfs.filter { (s, _) -> vorhanden[s]?.let { dayOf(jetzt) - it.t >= ERNEUERUNG_TAGE } ?: true }
 
     // Triggers a run in the background if Yahoo is switched on and ETFs are missing or outdated.
-    fun anstossen(market: MarketRepository) {
-        if (!Quellenwahl.erlaubt(Q.YAHOO)) return
-        bereich.launch { laden({ market.etfTop(it) }) }
+    fun triggerRefresh(market: MarketRepository) {
+        if (!Quellenwahl.allowed(Q.YAHOO)) return
+        bereich.launch { loadFrom({ market.etfTop(it) }) }
     }
 
     // The run itself; abruf fetches the positions of an ETF. Returns the number of newly fetched ETFs. Only one run at a time.
-    suspend fun laden(
+    suspend fun loadFrom(
         abruf: suspend (String) -> MarketApi.EtfTop,
-        etfs: List<Pair<String, String>> = katalogEtfs(),
-        erlaubt: () -> Boolean = { Quellenwahl.erlaubt(Q.YAHOO) },
+        etfs: List<Pair<String, String>> = catalogEtfs(),
+        erlaubt: () -> Boolean = { Quellenwahl.allowed(Q.YAHOO) },
         pause: Long = PAUSE_MS,
-        jetzt: () -> Long = Uhr::jetzt,
+        jetzt: () -> Long = Uhr::nowValue,
     ): Int {
         if (!erlaubt() || etfs.isEmpty()) return 0
         val tJetzt = jetzt()
         if (tJetzt < gesperrtBis) {
             _zustand.value = Zustand(
                 laeuft = false,
-                fertig = etfs.size - faellig(etfs, eintraege, tJetzt).size,
+                fertig = etfs.size - dueOnes(etfs, eintraege, tJetzt).size,
                 gesamt = etfs.size,
                 gesperrt = true,
             )
@@ -136,9 +136,9 @@ object EtfRueckwaertsAbruf {
         if (!laeuft.compareAndSet(false, true)) return 0
         var neu = 0
         try {
-            val offen = faellig(etfs, eintraege, jetzt())
-            fun aktuell() = etfs.size - faellig(etfs, eintraege, jetzt()).size
-            _zustand.value = Zustand(laeuft = offen.isNotEmpty(), fertig = aktuell(), gesamt = etfs.size)
+            val offen = dueOnes(etfs, eintraege, jetzt())
+            fun currentOne() = etfs.size - dueOnes(etfs, eintraege, jetzt()).size
+            _zustand.value = Zustand(laeuft = offen.isNotEmpty(), fertig = currentOne(), gesamt = etfs.size)
             var ohneAntwort = 0
             for ((symbol, name) in offen) {
                 currentCoroutineContext().ensureActive()
@@ -147,36 +147,36 @@ object EtfRueckwaertsAbruf {
                 if (a.code == 403 || a.code == 429) {
                     gesperrtBis = jetzt() + SPERRE_MS
                     _zustand.update { it.copy(gesperrt = true) }
-                    speichern()
+                    persist()
                     break
                 }
                 // Final answers (positions or: Yahoo knows none) are recorded with the day, so that the ETF is not asked again on every
                 // run; everything else (no network, expired crumb, server error) is retried on the next run
                 if (a.code == 200 || a.code == 404) {
                     ohneAntwort = 0
-                    eintraege = eintraege + (symbol to Eintrag(tag(jetzt()), name, a.positionen.map { Position(it.first, it.second) }))
+                    eintraege = eintraege + (symbol to Eintrag(dayOf(jetzt()), name, a.positionen.map { Position(it.first, it.second) }))
                     neu++
                     _version.update { it + 1 }
-                    _zustand.update { it.copy(fertig = aktuell()) }
-                    if (neu % SPEICHERN_ALLE == 0) speichern()
+                    _zustand.update { it.copy(fertig = currentOne()) }
+                    if (neu % SPEICHERN_ALLE == 0) persist()
                 } else if (++ohneAntwort >= MAX_OHNE_ANTWORT) break
                 delay(pause)
             }
-            if (neu > 0) speichern()
+            if (neu > 0) persist()
         } finally {
-            _zustand.update { it.copy(laeuft = false, fertig = etfs.size - faellig(etfs, eintraege, jetzt()).size) }
+            _zustand.update { it.copy(laeuft = false, fertig = etfs.size - dueOnes(etfs, eintraege, jetzt()).size) }
             laeuft.set(false)
         }
         return neu
     }
 
-    private fun speichern() {
+    private fun persist() {
         val d = ablage ?: return
-        runCatching { d.schreiben(json.encodeToString(Datei.serializer(), Datei(1, eintraege, gesperrtBis)).toByteArray(Charsets.UTF_8)) }
+        runCatching { d.writeOut(json.encodeToString(Datei.serializer(), Datei(1, eintraege, gesperrtBis)).toByteArray(Charsets.UTF_8)) }
     }
 
     // Only for tests: empty the memory, read the file anew
-    internal fun zuruecksetzen() {
+    internal fun resetState() {
         eintraege = emptyMap()
         gesperrtBis = 0L
         ablage = null
@@ -187,5 +187,5 @@ object EtfRueckwaertsAbruf {
     }
 
     // Is the run still needed? The card shows the loading state as long as it runs or ETFs are still missing and Yahoo is on.
-    fun laedt(z: Zustand = _zustand.value): Boolean = z.laeuft
+    fun isRefreshRunning(z: Zustand = _zustand.value): Boolean = z.laeuft
 }

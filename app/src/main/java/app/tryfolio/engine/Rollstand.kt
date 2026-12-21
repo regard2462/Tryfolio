@@ -12,26 +12,26 @@ object Rollstand {
 
     // Height with which the content is laid out: the real one, but while held at least ziel plus viewport,
     // so that the position ziel remains reachable. sicht: height of the viewport, if it is still unknown (0), ersatz.
-    fun hoehe(inhalt: Int, ziel: Int, sicht: Int, ersatz: Int, halten: Boolean): Int {
+    fun heightOf(inhalt: Int, ziel: Int, sicht: Int, ersatz: Int, halten: Boolean): Int {
         if (!halten || ziel <= 0) return inhalt
         return maxOf(inhalt, ziel + (if (sicht > 0) sicht else ersatz))
     }
 
     // The real content carries the position: the support can go without anything moving.
-    fun traegt(inhalt: Int, ziel: Int, sicht: Int): Boolean = ziel <= 0 || (sicht > 0 && inhalt >= ziel + sicht)
+    fun isContentTallEnough(inhalt: Int, ziel: Int, sicht: Int): Boolean = ziel <= 0 || (sicht > 0 && inhalt >= ziel + sicht)
 
     // The support ends as soon as the content carries or the person scrolls themselves.
-    fun stuetzeEnde(inhalt: Int, ziel: Int, sicht: Int, rolltSelbst: Boolean): Boolean = rolltSelbst || traegt(inhalt, ziel, sicht)
+    fun shouldPadEnd(inhalt: Int, ziel: Int, sicht: Int, rolltSelbst: Boolean): Boolean = rolltSelbst || isContentTallEnough(inhalt, ziel, sicht)
 
     // After the support: set the position once more if the content carries by now, the person has not scrolled and the
     // page is not already there.
-    fun nachholen(inhalt: Int, ziel: Int, sicht: Int, stand: Int, gerollt: Boolean): Boolean =
-        ziel > 0 && !gerollt && stand < ziel && traegt(inhalt, ziel, sicht)
+    fun shouldRestoreScroll(inhalt: Int, ziel: Int, sicht: Int, stand: Int, gerollt: Boolean): Boolean =
+        ziel > 0 && !gerollt && stand < ziel && isContentTallEnough(inhalt, ziel, sicht)
 
     // List with individual entries: the remembered entry is reachable as soon as the list has it (and one more).
-    fun eintragErreichbar(index: Int, anzahl: Int): Boolean = index >= 0 && anzahl > index + 1
+    fun isEntryReachable(index: Int, anzahl: Int): Boolean = index >= 0 && anzahl > index + 1
 
     // Set a list's position once more: entry reachable, not scrolled by the user, and the list is elsewhere.
-    fun listeNachholen(zielIndex: Int, zielVersatz: Int, index: Int, versatz: Int, anzahl: Int, gerollt: Boolean): Boolean =
-        (zielIndex > 0 || zielVersatz > 0) && !gerollt && eintragErreichbar(zielIndex, anzahl) && (index != zielIndex || versatz != zielVersatz)
+    fun shouldRestoreList(zielIndex: Int, zielVersatz: Int, index: Int, versatz: Int, anzahl: Int, gerollt: Boolean): Boolean =
+        (zielIndex > 0 || zielVersatz > 0) && !gerollt && isEntryReachable(zielIndex, anzahl) && (index != zielIndex || versatz != zielVersatz)
 }

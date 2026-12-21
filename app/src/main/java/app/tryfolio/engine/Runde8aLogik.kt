@@ -5,7 +5,7 @@ object Runde8aLogik {
 
     // Catalog text of an IPO without the clause about the date when the calendar already knows a date (874):
     // "Anthropic hat ...; laut Zeitung vom 18. September ist der Börsengang für November geplant, ..." becomes the sentence before the semicolon.
-    fun ohneTerminsatz(text: String): String {
+    fun withoutDateSentence(text: String): String {
         val i = text.indexOf("; ")
         if (i < 0) return text
         val rest = text.substring(i + 2).lowercase()
@@ -15,7 +15,7 @@ object Runde8aLogik {
     }
 
     // Number from the source's text ("0.5%", "-0.4%", "3.6%"); null without a number
-    fun zahlAusText(s: String?): Double? {
+    fun numberFromText(s: String?): Double? {
         if (s.isNullOrBlank()) return null
         val t = s.filter { it.isDigit() || it == '.' || it == '-' || it == '−' }.replace('−', '-')
         return t.toDoubleOrNull()?.takeIf { it.isFinite() }
@@ -23,7 +23,7 @@ object Runde8aLogik {
 
     // Two price metrics with the same name, country and time on the same day (consumer prices against the previous period and against the
     // previous year, 877): the smaller number counts as monthly value, the larger as annual value. Per entry "MONAT", "JAHR" or null.
-    fun periodenZusatz(namen: List<String>, laender: List<String>, minuten: List<Int?>, werte: List<Double?>): List<String?> {
+    fun periodSuffixes(namen: List<String>, laender: List<String>, minuten: List<Int?>, werte: List<Double?>): List<String?> {
         val preis = Regex("(?i)\\b(cpi|ppi|prices?|inflation|preise)\\b|verbraucherpreise|erzeugerpreise")
         val aus = arrayOfNulls<String>(namen.size)
         val gruppen = namen.indices.groupBy { Triple(namen[it], laender[it], minuten[it]) }
@@ -41,7 +41,7 @@ object Runde8aLogik {
     }
 
     // Deposits of a savings plan per year (882)
-    fun einzahlungenJeJahr(i: app.tryfolio.data.PlanInterval): Int = when (i) {
+    fun depositsPerYear(i: app.tryfolio.data.PlanInterval): Int = when (i) {
         app.tryfolio.data.PlanInterval.WEEKLY -> 52
         app.tryfolio.data.PlanInterval.BIWEEKLY -> 26
         app.tryfolio.data.PlanInterval.MONTHLY -> 12
@@ -49,7 +49,7 @@ object Runde8aLogik {
     }
 
     // Input field with a default: whole number without decimals, otherwise up to two places with comma (883, 894, 914)
-    fun eingabeVorgabe(v: Double): String {
+    fun inputDefault(v: Double): String {
         if (!v.isFinite() || v <= 0.0) return ""
         val ganz = Math.round(v * 100.0) / 100.0
         if (ganz == Math.floor(ganz)) return ganz.toLong().toString()
@@ -57,11 +57,11 @@ object Runde8aLogik {
     }
 
     // Names of the lists a security was added to (dazu) or removed from (weg), each in the order of the lists (885)
-    fun listenAenderung(namen: List<String>, vorher: Set<Int>, nachher: Set<Int>): Pair<List<String>, List<String>> =
+    fun listMembershipChange(namen: List<String>, vorher: Set<Int>, nachher: Set<Int>): Pair<List<String>, List<String>> =
         namen.indices.filter { it in nachher && it !in vorher }.map { namen[it] } to namen.indices.filter { it in vorher && it !in nachher }.map { namen[it] }
 
     // Message about the change; null if nothing has changed. Texts: Runde8aTexte wl.dazu and wl.weg.
-    fun watchMeldung(dazu: List<String>, weg: List<String>): String? {
+    fun watchChangeMessage(dazu: List<String>, weg: List<String>): String? {
         val teile = ArrayList<String>()
         if (dazu.isNotEmpty()) teile += app.tryfolio.i18n.Runde8aTexte.t("wl.dazu", dazu.joinToString(", "))
         if (weg.isNotEmpty()) teile += app.tryfolio.i18n.Runde8aTexte.t("wl.weg", weg.joinToString(", "))
@@ -69,10 +69,10 @@ object Runde8aLogik {
     }
 
     // Popular securities for the country: no Xetra securities in the USA (886)
-    fun beliebtFuerLand(symbol: String, land: String): Boolean = !(land == "US" && symbol.endsWith(".DE"))
+    fun isPopularForCountry(symbol: String, land: String): Boolean = !(land == "US" && symbol.endsWith(".DE"))
 
     // "Konjunkturdaten: Konjunkturdaten schwächer als erwartet" becomes "Konjunkturdaten schwächer als erwartet" (903)
-    fun ohneDoppelAnfang(s: String): String {
+    fun withoutDoubledStart(s: String): String {
         val i = s.indexOf(": ")
         if (i <= 0) return s
         val kopf = s.substring(0, i)
@@ -81,5 +81,5 @@ object Runde8aLogik {
     }
 
     // Name of a bond without internal key for rows: an ID "BOND:..." is not a subline (860, 893).
-    fun lesbareKennung(kennung: String): String? = if (kennung.startsWith("BOND:")) null else kennung
+    fun readableIdentifier(kennung: String): String? = if (kennung.startsWith("BOND:")) null else kennung
 }

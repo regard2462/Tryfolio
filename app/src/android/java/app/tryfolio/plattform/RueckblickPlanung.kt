@@ -19,10 +19,10 @@ class RueckblickPlanung(context: Context, params: WorkerParameters) : CoroutineW
 
     override suspend fun doWork(): Result {
         val app = applicationContext as? TryfolioApp ?: return Result.success()
-        runCatching { app.container.state.rueckblickPruefen() }
+        runCatching { app.container.state.checkReview() }
         // Schedule the next execution; the running job does not cancel itself
         val s = runCatching { app.container.settings.flow.first() }.getOrNull()
-        if (s != null && s.tagesrueckblick) einreihen(applicationContext, s.rueckblickMinute, ExistingWorkPolicy.APPEND_OR_REPLACE)
+        if (s != null && s.tagesrueckblick) enqueueReview(applicationContext, s.rueckblickMinute, ExistingWorkPolicy.APPEND_OR_REPLACE)
         return Result.success()
     }
 
@@ -31,15 +31,15 @@ class RueckblickPlanung(context: Context, params: WorkerParameters) : CoroutineW
 
         // Schedule; aus means: delete the job. ersetzen only on a change, at startup a scheduled
         // (or currently running) job stays.
-        fun planen(context: Context, an: Boolean, ab: Int, ersetzen: Boolean = true) {
-            if (an) einreihen(context, ab, if (ersetzen) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP)
+        fun scheduleRun(context: Context, an: Boolean, ab: Int, ersetzen: Boolean = true) {
+            if (an) enqueueReview(context, ab, if (ersetzen) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP)
             else WorkManager.getInstance(context).cancelUniqueWork(NAME)
         }
 
-        private fun einreihen(context: Context, ab: Int, policy: ExistingWorkPolicy) {
+        private fun enqueueReview(context: Context, ab: Int, policy: ExistingWorkPolicy) {
             val jetzt = System.currentTimeMillis()
             val auftrag = OneTimeWorkRequestBuilder<RueckblickPlanung>()
-                .setInitialDelay(maxOf(0L, Tagesrueckblick.naechsteAusfuehrung(jetzt, ab) - jetzt), TimeUnit.MILLISECONDS)
+                .setInitialDelay(maxOf(0L, Tagesrueckblick.nextReviewRun(jetzt, ab) - jetzt), TimeUnit.MILLISECONDS)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .build()
             WorkManager.getInstance(context).enqueueUniqueWork(NAME, policy, auftrag)

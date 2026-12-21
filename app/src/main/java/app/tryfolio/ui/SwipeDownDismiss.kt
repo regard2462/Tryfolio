@@ -38,7 +38,7 @@ class SwipeDownDismiss internal constructor(
         if (consumed == 0f) return 0f
         if (s != null) {
             // A finger catches the page again while it is sliding in or back.
-            s.halten()
+            s.buyAndHold()
             s.y = next
         } else ohneStapel = next
         started = true
@@ -58,7 +58,7 @@ class SwipeDownDismiss internal constructor(
             fertig()
             return
         }
-        if (close) s.schliessen(velocityY, fertig) else s.zurueck(velocityY, fertig)
+        if (close) s.closeIt(velocityY, fertig) else s.navigateBack(velocityY, fertig)
     }
 
     private companion object {
@@ -69,7 +69,7 @@ class SwipeDownDismiss internal constructor(
 }
 
 // Pure decision: does a swipe from touchdown (gesamt in pixels) belong to the page? Downwards, clearly vertical, content at the top, not consumed.
-internal fun wischGehoertSeite(gesamtX: Float, gesamtY: Float, oben: Boolean, verbraucht: Boolean): Boolean =
+internal fun swipeBelongsToPage(gesamtX: Float, gesamtY: Float, oben: Boolean, verbraucht: Boolean): Boolean =
     gesamtY > 0 && gesamtY > abs(gesamtX) * 1.2f && oben && !verbraucht
 
 @Composable
@@ -93,11 +93,11 @@ fun Modifier.sheetDismiss(dismiss: SwipeDownDismiss, amOberenRand: () -> Boolean
             awaitEachGesture {
                 val first = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                 val id = first.id
-                fun fenster(p: Offset): Offset = lage[0]?.takeIf { it.isAttached }?.localToWindow(p) ?: p
+                fun windowOf(p: Offset): Offset = lage[0]?.takeIf { it.isAttached }?.localToWindow(p) ?: p
                 val tracker = VelocityTracker()
-                val start = fenster(first.position)
+                val start = windowOf(first.position)
                 // [Globus Gesten 0.73] Globe and zoomed heatmap of this page: dragging them never closes the page
-                if (WischSperre.enthaelt(start, dismiss.seite)) return@awaitEachGesture
+                if (WischSperre.containsAny(start, dismiss.seite)) return@awaitEachGesture
                 var letzte = start
                 // If the content is not at the top on touchdown, the swipe only rolls it upwards and never closes the page:
                 // a quick swipe down to the top of the page otherwise carried the rest of the movement into the page and closed it
@@ -108,7 +108,7 @@ fun Modifier.sheetDismiss(dismiss: SwipeDownDismiss, amOberenRand: () -> Boolean
                 while (true) {
                     val ev = awaitPointerEvent(PointerEventPass.Initial)
                     val ch = ev.changes.firstOrNull { it.id == id } ?: break
-                    val pos = fenster(ch.position)
+                    val pos = windowOf(ch.position)
                     tracker.addPosition(ch.uptimeMillis, pos)
                     if (!ch.pressed) {
                         if (modus == 1) {
@@ -128,7 +128,7 @@ fun Modifier.sheetDismiss(dismiss: SwipeDownDismiss, amOberenRand: () -> Boolean
                         0 -> {
                             val gesamt = pos - start
                             if (abs(gesamt.x) > slop || abs(gesamt.y) > slop) {
-                                modus = if (wischGehoertSeite(gesamt.x, gesamt.y, oben(), ch.isConsumed)) 1 else -1
+                                modus = if (swipeBelongsToPage(gesamt.x, gesamt.y, oben(), ch.isConsumed)) 1 else -1
                                 if (modus == 1) { ch.consume(); dismiss.drag(gesamt.y - slop) }
                                 else if (abs(gesamt.x) > abs(gesamt.y)) break // horizontal: belongs to the content
                             }

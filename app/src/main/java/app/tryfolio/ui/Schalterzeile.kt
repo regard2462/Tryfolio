@@ -20,7 +20,7 @@ import androidx.compose.ui.unit.dp
 
 // Row with switch; the label is shown in full and wraps if space is short. Colors like ToggleRow.
 @Composable
-fun SchalterZeile(label: String, an: Boolean, onChange: (Boolean) -> Unit) {
+fun LabeledSwitchRow(label: String, an: Boolean, onChange: (Boolean) -> Unit) {
     Row(
         Modifier.fillMaxWidth().androidx_toggleable(an, onChange).padding(horizontal = 20.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

@@ -26,7 +26,7 @@ import kotlinx.coroutines.delay
 // New upgrades and downgrades of the last seven days for securities in the portfolio, at the top of the news page's „Depot“ (portfolio) tab.
 // Ratings as in the „Stufen“ (ratings) tool (same cache); without matches nothing appears.
 @Composable
-internal fun DepotStufen(state: AppState, symbole: List<String>, onOpen: (String) -> Unit) {
+internal fun PortfolioTiers(state: AppState, symbole: List<String>, onOpen: (String) -> Unit) {
     var eintraege by remember(symbole) { mutableStateOf<List<AnalystenStufen.Eintrag>>(emptyList()) }
     LaunchedEffect(symbole) {
         eintraege = emptyList()
@@ -34,23 +34,23 @@ internal fun DepotStufen(state: AppState, symbole: List<String>, onOpen: (String
             val jetzt = System.currentTimeMillis()
             val urteile = StufenUrteile.karte[s]?.takeIf { jetzt - it.first < StufenUrteile.FRIST_MS }?.second ?: run {
                 delay(300)
-                runCatching { state.market.analysten(s) }.getOrNull()?.urteile?.also { StufenUrteile.karte[s] = System.currentTimeMillis() to it }
+                runCatching { state.market.analystSituation(s) }.getOrNull()?.urteile?.also { StufenUrteile.karte[s] = System.currentTimeMillis() to it }
             }
-            if (urteile != null) eintraege = AnalystenStufen.ordnen(eintraege + AnalystenStufen.neue(s, urteile, System.currentTimeMillis()))
+            if (urteile != null) eintraege = AnalystenStufen.putInOrder(eintraege + AnalystenStufen.newEntries(s, urteile, System.currentTimeMillis()))
         }
     }
     if (eintraege.isEmpty()) return
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     val signal = LocalSignal.current
-    fun note(g: String) = Analystenbilanz.stufe(g)?.let { S.anStufe(it) } ?: g.ifBlank { "–" }
+    fun note(g: String) = Analystenbilanz.levelOf(g)?.let { S.anLevel(it) } ?: g.ifBlank { "–" }
     // More than three ratings: collapsed to one row with the number of upgrades and downgrades
     val hoch = eintraege.count { it.richtung > 0 }
     val ab = eintraege.count { it.richtung < 0 }
     val kern = KernZeile(listOf(KernTeil(hoch.toString(), if (hoch > 0) 1.0 else 0.0), KernTeil(ab.toString(), if (ab > 0) -1.0 else 0.0)))
     var alle by remember { mutableStateOf(false) }
-    KernAbschnitt(S.newsDepotStufen, kern, null, "depot-stufen", gross = false, lohnt = eintraege.size > 3) {
+    KeySection(S.newsDepotStufen, kern, null, "depot-stufen", gross = false, lohnt = eintraege.size > 3) {
         (if (alle) eintraege else eintraege.take(15)).forEachIndexed { i, e ->
-            if (i > 0) Trennlinie()
+            if (i > 0) SeparatorLine()
             val farbe = if (e.richtung > 0) signal.up else signal.down
             Column(Modifier.fillMaxWidth().clickable { onOpen(e.symbol) }.padding(horizontal = 20.dp, vertical = 8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -68,12 +68,12 @@ internal fun DepotStufen(state: AppState, symbole: List<String>, onOpen: (String
                 Text(stufen, style = MaterialTheme.typography.bodyMedium)
             }
         }
-        if (eintraege.size > 15) ListenPfeil(alle, label = if (alle) S.less else "${S.more} (${eintraege.size - 15})") { alle = !alle }
-        PunktText(
+        if (eintraege.size > 15) ListArrow(alle, label = if (alle) S.less else "${S.more} (${eintraege.size - 15})") { alle = !alle }
+        DotSeparatedText(
             app.tryfolio.engine.AnalystenNennung.zeile(app.tryfolio.i18n.I18n.lang == app.tryfolio.data.Lang.DE, 0, false, 0L) { Fmt.date(it) },
             Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
         )
-        OffenlegungZeile(0L)
-        Trennlinie()
+        DisclosureRow(0L)
+        SeparatorLine()
     }
 }

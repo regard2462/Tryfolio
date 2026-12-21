@@ -24,13 +24,13 @@ object RedditVorstand {
     private const val SPAETESTENS = 28 * STUNDE
     private const val ZIEL = 24 * STUNDE
 
-    fun merken(v: Vorstand, jetzt: Long, zahlen: Map<String, Int>): Vorstand {
+    fun rememberIt(v: Vorstand, jetzt: Long, zahlen: Map<String, Int>): Vorstand {
         val behalten = v.staende.filter { jetzt - it.zeit in 0 until BEHALTEN }
         if (behalten.any { jetzt - it.zeit < ABSTAND }) return Vorstand(behalten)
         return Vorstand(behalten + Stand(jetzt, zahlen))
     }
 
     // Figures of the state from about 24 hours ago; null if none is that old.
-    fun vorher(v: Vorstand, jetzt: Long): Map<String, Int>? =
+    fun beforeState(v: Vorstand, jetzt: Long): Map<String, Int>? =
         v.staende.filter { jetzt - it.zeit in FRUEHESTENS..SPAETESTENS }.minByOrNull { kotlin.math.abs(jetzt - it.zeit - ZIEL) }?.zahlen
 }

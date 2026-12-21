@@ -49,11 +49,11 @@ object Eingepreist {
         val xMin: Double = Double.NEGATIVE_INFINITY,
         val xMax: Double = Double.POSITIVE_INFINITY,
     ) {
-        fun erwartet(x: Double, monat: Int): Double =
+        fun expectedOnes(x: Double, monat: Int): Double =
             (achse[if (saison) monat else 0] ?: achse.values.average()) + steigung * x.coerceIn(xMin, xMax)
     }
 
-    fun staerke(r2: Double, steigung: Double, vorzeichen: Int): Staerke = when {
+    fun strengthOf(r2: Double, steigung: Double, vorzeichen: Int): Staerke = when {
         vorzeichen != 0 && steigung * vorzeichen <= 0 -> Staerke.KEINE
         r2 < R2_SCHWACH -> Staerke.KEINE
         r2 < R2_MITTEL -> Staerke.SCHWACH
@@ -61,10 +61,10 @@ object Eingepreist {
         else -> Staerke.DEUTLICH
     }
 
-    private fun monat(tag: Long): Int = LocalDate.ofEpochDay(tag).monthValue
+    private fun monthOf(tag: Long): Int = LocalDate.ofEpochDay(tag).monthValue
 
     // Value at position p (0 to 1) of an ascending sorted list.
-    internal fun quantil(sortiert: DoubleArray, p: Double): Double {
+    internal fun quantileOfSorted(sortiert: DoubleArray, p: Double): Double {
         if (sortiert.isEmpty()) return Double.NaN
         val i = (p * (sortiert.size - 1)).coerceIn(0.0, (sortiert.size - 1).toDouble())
         val lo = i.toInt()
@@ -74,25 +74,25 @@ object Eingepreist {
 
     // Limits for clipping: the narrower of 1st to 99th percentile and quartiles plus three times the interquartile range.
     // The percentiles alone are not enough if an exceptional year accounts for more than one percent of the weeks.
-    internal fun grenzen(sortiert: DoubleArray): Pair<Double, Double> {
-        val q1 = quantil(sortiert, 0.25)
-        val q3 = quantil(sortiert, 0.75)
+    internal fun boundsOf(sortiert: DoubleArray): Pair<Double, Double> {
+        val q1 = quantileOfSorted(sortiert, 0.25)
+        val q3 = quantileOfSorted(sortiert, 0.75)
         val iqr = q3 - q1
-        return maxOf(quantil(sortiert, 0.01), q1 - 3 * iqr) to minOf(quantil(sortiert, 0.99), q3 + 3 * iqr)
+        return maxOf(quantileOfSorted(sortiert, 0.01), q1 - 3 * iqr) to minOf(quantileOfSorted(sortiert, 0.99), q3 + 3 * iqr)
     }
 
     // Linear regression of y on x, with saison a separate intercept per month (common slope). vorzeichen:
     // expected direction of the relationship (+1, -1 or 0 for either); the wrong direction counts as no relationship.
-    fun schaetzen(punkte: List<Punkt>, saison: Boolean, vorzeichen: Int, minPunkte: Int = MIN_PUNKTE): Schaetzung? {
+    fun estimateFromPoints(punkte: List<Punkt>, saison: Boolean, vorzeichen: Int, minPunkte: Int = MIN_PUNKTE): Schaetzung? {
         val p = punkte.filter { it.x.isFinite() && it.y.isFinite() }.sortedBy { it.tag }
         if (p.size < minPunkte) return null
         val ys = p.map { it.y }.sorted().toDoubleArray()
-        val (lo, hi) = grenzen(ys)
+        val (lo, hi) = boundsOf(ys)
         val y = DoubleArray(p.size) { p[it].y.coerceIn(lo, hi) }
         val xs = p.map { it.x }.sorted().toDoubleArray()
-        val (xLo, xHi) = grenzen(xs)
+        val (xLo, xHi) = boundsOf(xs)
         val x = DoubleArray(p.size) { p[it].x.coerceIn(xLo, xHi) }
-        val gruppe = IntArray(p.size) { if (saison) monat(p[it].tag) else 0 }
+        val gruppe = IntArray(p.size) { if (saison) monthOf(p[it].tag) else 0 }
         val mx = HashMap<Int, Double>()
         val my = HashMap<Int, Double>()
         val zahl = HashMap<Int, Int>()
@@ -117,7 +117,7 @@ object Eingepreist {
         val reste = DoubleArray(p.size) { y[it] - (achse[gruppe[it]]!! + b * x[it]) }
         val r2 = (1 - reste.sumOf { it * it } / syy).coerceIn(0.0, 1.0)
         reste.sort()
-        return Schaetzung(b, achse, r2, p.size, p.first().tag, p.last().tag, reste, staerke(r2, b, vorzeichen), saison, xLo, xHi)
+        return Schaetzung(b, achse, r2, p.size, p.first().tag, p.last().tag, reste, strengthOf(r2, b, vorzeichen), saison, xLo, xHi)
     }
 
     // ------------------------------------------------------------ Assessment today
@@ -140,8 +140,8 @@ object Eingepreist {
     )
 
     // Limits for the verdict: between the 20th and 80th percentile it matches, outside 5 to 95 it is unusual (red).
-    fun einordnen(s: Schaetzung, x: Double, y: Double, tag: Long): Einordnung {
-        val erwartet = s.erwartet(x, monat(tag))
+    fun classify(s: Schaetzung, x: Double, y: Double, tag: Long): Einordnung {
+        val erwartet = s.expectedOnes(x, monthOf(tag))
         val rest = y - erwartet
         val unter = s.reste.count { it < rest }
         val gleich = s.reste.count { it == rest }
@@ -164,7 +164,7 @@ object Eingepreist {
     // Tendency: in which direction the market would have to move so that it matches the signal again. +1 rather long,
     // -1 rather short, 0 no clear direction. If the market is higher than usual, it is rather too expensive (short).
     // umgekehrt: for rates a yield that is too high means rising bond prices, so long for bonds.
-    fun tendenz(e: Einordnung, umgekehrt: Boolean = false): Int {
+    fun tendencyOf(e: Einordnung, umgekehrt: Boolean = false): Int {
         val r = when (e.urteil) {
             Urteil.HOEHER -> -1
             Urteil.TIEFER -> 1
@@ -176,7 +176,7 @@ object Eingepreist {
     // ------------------------------------------------------------ Series for the estimation
 
     // Index of the last point on day t or before, at most toleranz days earlier; -1 if none.
-    private fun bis(reihe: List<Pair<Long, Double>>, t: Long, toleranz: Int): Int {
+    private fun untilFor(reihe: List<Pair<Long, Double>>, t: Long, toleranz: Int): Int {
         var lo = 0
         var hi = reihe.size
         while (lo < hi) {
@@ -188,10 +188,10 @@ object Eingepreist {
     }
 
     // Value on day t or up to toleranz days before.
-    fun am(reihe: List<Pair<Long, Double>>, t: Long, toleranz: Int = 6): Double? = bis(reihe, t, toleranz).takeIf { it >= 0 }?.let { reihe[it].second }
+    fun am(reihe: List<Pair<Long, Double>>, t: Long, toleranz: Int = 6): Double? = untilFor(reihe, t, toleranz).takeIf { it >= 0 }?.let { reihe[it].second }
 
     // Points from two series: for each x day the y value on the same day or up to toleranz days before.
-    fun paaren(x: List<Pair<Long, Double>>, y: List<Pair<Long, Double>>, toleranz: Int = 6): List<Punkt> {
+    fun pairSeries(x: List<Pair<Long, Double>>, y: List<Pair<Long, Double>>, toleranz: Int = 6): List<Punkt> {
         val ys = y.sortedBy { it.first }
         return x.mapNotNull { (t, a) -> am(ys, t, toleranz)?.let { Punkt(t, a, it) } }
     }
@@ -199,21 +199,21 @@ object Eingepreist {
     // Deviation of each state from the average of the same season of the five previous years, exactly like Fruehindikatoren.lager
     // (per previous year the nearest point at most toleranz days away, at least three years). punkte: in points,
     // otherwise in percent.
-    // nachWoche: per previous year the state of the same calendar week (Fruehindikatoren.bandWoche), like the signal of the EIA stocks.
-    fun abweichungen(reihe: List<Pair<Long, Double>>, punkte: Boolean = false, jahre: Int = 5, toleranz: Int = 4, nachWoche: Boolean = false): List<Pair<Long, Double>> {
+    // nachWoche: per previous year the state of the same calendar week (Fruehindikatoren.weeklyBand), like the signal of the EIA stocks.
+    fun deviationsFromAverage(reihe: List<Pair<Long, Double>>, punkte: Boolean = false, jahre: Int = 5, toleranz: Int = 4, nachWoche: Boolean = false): List<Pair<Long, Double>> {
         val r = reihe.filter { it.second.isFinite() }.sortedBy { it.first }
         if (nachWoche) {
-            val je = Fruehindikatoren.jeWoche(r)
+            val je = Fruehindikatoren.valuesPerWeek(r)
             return r.mapNotNull { (t, v) ->
-                val w = Fruehindikatoren.woche(t)
-                val werte = (1..jahre).mapNotNull { j -> je[Fruehindikatoren.vorjahrWoche(w, j)] }
+                val w = Fruehindikatoren.weekOf(t)
+                val werte = (1..jahre).mapNotNull { j -> je[Fruehindikatoren.previousYearWeek(w, j)] }
                 if (werte.size < 3) return@mapNotNull null
                 val s = werte.average()
                 if (punkte) t to v - s else if (s > 0) t to (v / s - 1) * 100 else null
             }
         }
         val tage = LongArray(r.size) { r[it].first }
-        fun naechster(ziel: Long): Double? {
+        fun nextOne(ziel: Long): Double? {
             var i = java.util.Arrays.binarySearch(tage, ziel)
             if (i < 0) i = -i - 1
             var best = -1
@@ -226,7 +226,7 @@ object Eingepreist {
         }
         return r.mapNotNull { (t, v) ->
             val d = LocalDate.ofEpochDay(t)
-            val werte = (1..jahre).mapNotNull { j -> naechster(d.minusYears(j.toLong()).toEpochDay()) }
+            val werte = (1..jahre).mapNotNull { j -> nextOne(d.minusYears(j.toLong()).toEpochDay()) }
             if (werte.size < 3) return@mapNotNull null
             val s = werte.average()
             if (punkte) t to v - s else if (s > 0) t to (v / s - 1) * 100 else null
@@ -234,7 +234,7 @@ object Eingepreist {
     }
 
     // State against the average of the last tage days in percent (e.g. the price against its annual average).
-    fun gegenSchnitt(reihe: List<Pair<Long, Double>>, tage: Int = 364, mindestens: Int = 30): List<Pair<Long, Double>> {
+    fun versusAverage(reihe: List<Pair<Long, Double>>, tage: Int = 364, mindestens: Int = 30): List<Pair<Long, Double>> {
         val r = reihe.filter { it.second.isFinite() && it.second > 0 }.sortedBy { it.first }
         var anfang = 0
         var summe = 0.0
@@ -249,7 +249,7 @@ object Eingepreist {
     }
 
     // State minus the maximum of the last tage days (for yields in percentage points).
-    fun unterHoch(reihe: List<Pair<Long, Double>>, tage: Int = 364): List<Pair<Long, Double>> {
+    fun belowHigh(reihe: List<Pair<Long, Double>>, tage: Int = 364): List<Pair<Long, Double>> {
         val r = reihe.filter { it.second.isFinite() }.sortedBy { it.first }
         val fenster = java.util.ArrayDeque<Int>()
         val aus = ArrayList<Pair<Long, Double>>()
@@ -263,7 +263,7 @@ object Eingepreist {
     }
 
     // Performance of a against b over tage days in percent, per point of a.
-    fun relativ(a: List<Pair<Long, Double>>, b: List<Pair<Long, Double>>, tage: Int, toleranz: Int = 7): List<Pair<Long, Double>> {
+    fun relativeToMean(a: List<Pair<Long, Double>>, b: List<Pair<Long, Double>>, tage: Int, toleranz: Int = 7): List<Pair<Long, Double>> {
         val ra = a.filter { it.second > 0 }.sortedBy { it.first }
         val rb = b.filter { it.second > 0 }.sortedBy { it.first }
         return ra.mapNotNull { (t, v) ->
@@ -276,7 +276,7 @@ object Eingepreist {
 
     // Monthly series against the same month of the previous year in percent, per month with a previous-year value (like
     // Ersatzquellen.jahresvergleich).
-    fun monatsVorjahr(reihe: List<Pair<Long, Double>>): List<Pair<Long, Double>> {
+    fun monthlyYearOnYear(reihe: List<Pair<Long, Double>>): List<Pair<Long, Double>> {
         val r = reihe.filter { it.second.isFinite() && it.second > 0 }.sortedBy { it.first }
         val je = r.associate { java.time.YearMonth.from(LocalDate.ofEpochDay(it.first)) to it.second }
         return r.mapNotNull { (t, v) ->
@@ -286,7 +286,7 @@ object Eingepreist {
 
     // Initial claims like Fruehindikatoren.erstantraege for every week: four-week average against its low of the last
     // 52 weeks in percent.
-    fun anstiege(reihe: List<Pair<Long, Double>>): List<Pair<Long, Double>> {
+    fun increases(reihe: List<Pair<Long, Double>>): List<Pair<Long, Double>> {
         val r = reihe.filter { it.second > 0 }.sortedBy { it.first }
         if (r.size < 56) return emptyList()
         val schnitte = (3 until r.size).map { i -> r[i].first to (i - 3..i).sumOf { r[it].second } / 4 }
@@ -298,7 +298,7 @@ object Eingepreist {
 
     // Air passengers like Fruehindikatoren.fluggaeste for every seventh day backwards from the last: sum of 28 days
     // against the same weekdays a year earlier in percent.
-    fun jahresvergleiche(tage: List<Pair<Long, Double>>): List<Pair<Long, Double>> {
+    fun yearOverYearChanges(tage: List<Pair<Long, Double>>): List<Pair<Long, Double>> {
         val k = tage.filter { it.second > 0 }.associate { it.first to it.second }
         val letzter = k.keys.maxOrNull() ?: return emptyList()
         val erster = k.keys.min()
@@ -316,7 +316,7 @@ object Eingepreist {
 
     // Spread between the nearest and a later contract annualized in percent (log): positive means the
     // near contract is more expensive (backwardation, typical with low stocks), negative means contango.
-    fun spanne(nah: Double, fern: Double, monate: Int): Double? =
+    fun spreadOf(nah: Double, fern: Double, monate: Int): Double? =
         if (nah > 0 && fern > 0 && monate > 0) ln(nah / fern) * 1200.0 / monate else null
 
     // Month code letters of the futures exchanges, January to December.
@@ -328,7 +328,7 @@ object Eingepreist {
     }
 
     // Candidates from the current month on; the expired ones drop out later because Yahoo has no fresh prices.
-    fun kontrakte(wurzel: String, boerse: String, jahr: Int, monat: Int, anzahl: Int = 7): List<Kontrakt> = (0 until anzahl).map { i ->
+    fun futuresContracts(wurzel: String, boerse: String, jahr: Int, monat: Int, anzahl: Int = 7): List<Kontrakt> = (0 until anzahl).map { i ->
         val m0 = monat - 1 + i
         val j = jahr + m0 / 12
         val m = m0 % 12 + 1
@@ -337,21 +337,21 @@ object Eingepreist {
 
     // The four nearest tradable contracts with their last closing price. A contract only counts if its
     // last price is at most four days behind the most recent of all candidates (otherwise it has expired).
-    fun kurve(kandidaten: List<Kontrakt>, kerzen: Map<String, List<Candle>>, anzahl: Int = 4): List<Pair<Kontrakt, Double>> {
+    fun curveFor(kandidaten: List<Kontrakt>, kerzen: Map<String, List<Candle>>, anzahl: Int = 4): List<Pair<Kontrakt, Double>> {
         val letzte = kandidaten.mapNotNull { k -> kerzen[k.symbol]?.lastOrNull { it.close.isFinite() && it.close > 0 }?.let { k to it } }
         val neueste = letzte.maxOfOrNull { it.second.t } ?: return emptyList()
         return letzte.filter { neueste - it.second.t <= 4 * 86_400_000L }.sortedBy { it.first.nummer }.take(anzahl).map { it.first to it.second.close }
     }
 
     // Spread of today's curve from the first to the last contract; null with fewer than four contracts.
-    fun kurvenSpanne(k: List<Pair<Kontrakt, Double>>): Double? {
+    fun curveSpread(k: List<Pair<Kontrakt, Double>>): Double? {
         if (k.size < 4) return null
-        return spanne(k.first().second, k.last().second, k.last().first.nummer - k.first().first.nummer)
+        return spreadOf(k.first().second, k.last().second, k.last().first.nummer - k.first().first.nummer)
     }
 
     // Spreads from an EIA table (day, contracts 1 to 4): contract 1 against 4, three months apart.
-    fun spannen(tabelle: List<Pair<Long, DoubleArray>>): List<Pair<Long, Double>> =
-        tabelle.mapNotNull { (t, k) -> if (k.size < 4) null else spanne(k[0], k[3], 3)?.let { t to it } }
+    fun spreadSeries(tabelle: List<Pair<Long, DoubleArray>>): List<Pair<Long, Double>> =
+        tabelle.mapNotNull { (t, k) -> if (k.size < 4) null else spreadOf(k[0], k[3], 3)?.let { t to it } }
 
     // ------------------------------------------------------------ Dated signals
 
@@ -367,28 +367,28 @@ object Eingepreist {
     // Benchmark without own comparison cases: this much lead counts as „Grossteil eingepreist“ (fraction).
     const val RICHTWERT = 0.10
 
-    private fun tagVon(ms: Long) = Math.floorDiv(ms, 86_400_000L)
+    private fun dayFrom(ms: Long) = Math.floorDiv(ms, 86_400_000L)
 
     // Index of the first candle on the day of ms or after; -1 if none.
-    private fun abTag(k: List<Candle>, ms: Long): Int {
-        val d = tagVon(ms)
+    private fun fromDay(k: List<Candle>, ms: Long): Int {
+        val d = dayFrom(ms)
         var lo = 0
         var hi = k.size
         while (lo < hi) {
             val m = (lo + hi) ushr 1
-            if (tagVon(k[m].t) < d) lo = m + 1 else hi = m
+            if (dayFrom(k[m].t) < d) lo = m + 1 else hi = m
         }
         return if (lo < k.size) lo else -1
     }
 
     // Index of the last candle on the day of ms or before; -1 if none.
-    private fun bisTag(k: List<Candle>, ms: Long): Int {
-        val d = tagVon(ms)
+    private fun untilDayOf(k: List<Candle>, ms: Long): Int {
+        val d = dayFrom(ms)
         var lo = 0
         var hi = k.size
         while (lo < hi) {
             val m = (lo + hi) ushr 1
-            if (tagVon(k[m].t) <= d) lo = m + 1 else hi = m
+            if (dayFrom(k[m].t) <= d) lo = m + 1 else hi = m
         }
         return lo - 1
     }
@@ -396,15 +396,15 @@ object Eingepreist {
     // Return against the index from the close on the signal day (or the next trading day) to the last price; without an index
     // the simple return. Plus the number of trading days.
     fun seit(kurse: List<Candle>, index: List<Candle>?, zeit: Long): Pair<Double, Int>? {
-        val i = abTag(kurse, zeit)
+        val i = fromDay(kurse, zeit)
         if (i < 0) return null
         val j = kurse.size - 1
         val a = kurse[i].close
         val b = kurse[j].close
         if (!(a > 0) || !(b > 0)) return null
         if (index.isNullOrEmpty()) return (b / a - 1) to (j - i)
-        val ia = bisTag(index, kurse[i].t)
-        val ib = bisTag(index, kurse[j].t)
+        val ia = untilDayOf(index, kurse[i].t)
+        val ib = untilDayOf(index, kurse[j].t)
         if (ia < 0 || ib < 0 || ib < ia) return null
         val x = index[ia].close
         val y = index[ib].close
@@ -414,13 +414,13 @@ object Eingepreist {
 
     // What earlier signals for this security brought after tage trading days against the index (one value per signal, only
     // elapsed ones). Signals on the same day count once.
-    fun frueher(kurse: List<Candle>, index: List<Candle>?, zeiten: List<Long>, tage: Int = 126): List<Double> =
-        zeiten.distinctBy { tagVon(it) }.mapNotNull { Analystenbilanz.mehrRendite(kurse, index, it, tage) }
+    fun previousMoves(kurse: List<Candle>, index: List<Candle>?, zeiten: List<Long>, tage: Int = 126): List<Double> =
+        zeiten.distinctBy { dayFrom(it) }.mapNotNull { Analystenbilanz.excessReturnOver(kurse, index, it, tage) }
 
     // Assessment of a dated signal. richtung +1 for purchase and upgrade, -1 for downgrade and sale.
     // frueher: returns against the index after earlier signals of the same kind (without direction). richtwert applies if there
     // are fewer than MIN_FAELLE earlier cases.
-    fun gelaufen(kurse: List<Candle>, index: List<Candle>?, zeit: Long, richtung: Int, frueher: List<Double> = emptyList(), richtwert: Double = RICHTWERT): Gelaufen? {
+    fun priorRun(kurse: List<Candle>, index: List<Candle>?, zeit: Long, richtung: Int, frueher: List<Double> = emptyList(), richtwert: Double = RICHTWERT): Gelaufen? {
         val (mehr, tage) = seit(kurse, index, zeit) ?: return null
         val r = if (richtung < 0) -1 else 1
         val m = mehr * r
@@ -447,7 +447,7 @@ object Eingepreist {
     }
 
     // Tendency for dated signals: direction of the signal as long as only a part has run.
-    fun tendenz(g: Gelaufen): Int = when (g.lauf) {
+    fun tendencyOf(g: Gelaufen): Int = when (g.lauf) {
         Lauf.TEIL, Lauf.WENIG -> g.richtung
         else -> 0
     }

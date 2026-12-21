@@ -15,31 +15,31 @@ import java.time.LocalDate
 class Fassung081WeisheitenTest {
     private fun asset(name: String) = listOf("src/main/assets/$name", "../app/src/main/assets/$name").map { File(it) }.first { it.exists() }
 
-    private fun tage(n: Int, von: LocalDate = LocalDate.of(2000, 1, 3)): LongArray = LongArray(n) { von.toEpochDay() + it }
+    private fun daysOf(n: Int, von: LocalDate = LocalDate.of(2000, 1, 3)): LongArray = LongArray(n) { von.toEpochDay() + it }
 
     @Test
-    fun ersterAbUndVorwaerts() {
+    fun firstFromAndForward() {
         val t = longArrayOf(10, 11, 15, 20)
-        assertEquals(0, Weisheiten.ersterAb(t, 5))
-        assertEquals(2, Weisheiten.ersterAb(t, 12))
-        assertEquals(4, Weisheiten.ersterAb(t, 21))
+        assertEquals(0, Weisheiten.firstIndexFrom(t, 5))
+        assertEquals(2, Weisheiten.firstIndexFrom(t, 12))
+        assertEquals(4, Weisheiten.firstIndexFrom(t, 21))
         val k = doubleArrayOf(100.0, 110.0, 120.0, 150.0)
-        assertEquals(20.0, Weisheiten.vorwaerts(t, k, 0, 5)!!, 1e-9)
-        assertNull(Weisheiten.vorwaerts(t, k, 2, 10))
+        assertEquals(20.0, Weisheiten.forwardReturn(t, k, 0, 5)!!, 1e-9)
+        assertNull(Weisheiten.forwardReturn(t, k, 2, 10))
     }
 
     @Test
-    fun spitzenUndRueckgang() {
+    fun peaksAndDrawdown() {
         val k = doubleArrayOf(100.0, 120.0, 90.0, 130.0, 65.0)
-        assertEquals(listOf(100.0, 120.0, 120.0, 130.0, 130.0), Weisheiten.spitzen(k).toList())
-        assertEquals(-50.0, Weisheiten.groessterRueckgang(k), 1e-9)
+        assertEquals(listOf(100.0, 120.0, 120.0, 130.0, 130.0), Weisheiten.topDailyMovers(k).toList())
+        assertEquals(-50.0, Weisheiten.largestDrawdown(k), 1e-9)
     }
 
     @Test
-    fun hausseUndBaisseNachDerZwanzigProzentRegel() {
+    fun bullAndBearByTwentyPercentRule() {
         // rise to 200, fall confirmed at 159 (below 160), further to 120, rise confirmed at 146 (above 144), then high 160
         val k = doubleArrayOf(100.0, 150.0, 200.0, 170.0, 159.0, 140.0, 120.0, 130.0, 146.0, 150.0, 160.0)
-        val p = Weisheiten.phasen(k)
+        val p = Weisheiten.phasesOf(k)
         assertEquals(1, p.baissen.size)
         val b = p.baissen[0]
         assertEquals(2, b.hoch)
@@ -52,42 +52,42 @@ class Fassung081WeisheitenTest {
     }
 
     @Test
-    fun urteilVonStandardfehlern() {
-        assertEquals(Urteil.STIMMT, Weisheiten.urteilVonT(2.0))
-        assertEquals(Urteil.HAENGT_AB, Weisheiten.urteilVonT(1.5))
-        assertEquals(Urteil.STIMMT_NICHT, Weisheiten.urteilVonT(0.5))
-        assertEquals(Urteil.STIMMT_NICHT, Weisheiten.urteilVonT(-3.0))
+    fun verdictFromStandardErrors() {
+        assertEquals(Urteil.STIMMT, Weisheiten.verdictFromT(2.0))
+        assertEquals(Urteil.HAENGT_AB, Weisheiten.verdictFromT(1.5))
+        assertEquals(Urteil.STIMMT_NICHT, Weisheiten.verdictFromT(0.5))
+        assertEquals(Urteil.STIMMT_NICHT, Weisheiten.verdictFromT(-3.0))
         // single mean against fixed value: mean 2, spread 1, n 4, distance 1 standard error at comparison 1.5
         val werte = listOf(1.0, 2.0, 2.0, 3.0)
-        assertEquals(Math.sqrt(2.0 / 3.0), Weisheiten.abweichung(werte), 1e-9)
-        assertEquals((2.0 - 1.5) / (Weisheiten.abweichung(werte) / 2.0), Weisheiten.tEinzel(werte, 1.5), 1e-9)
-        assertEquals(0.0, Weisheiten.tEinzel(listOf(1.0), 0.0), 0.0)
-        assertTrue(Weisheiten.tZwei(listOf(10.0, 11.0, 12.0), listOf(1.0, 2.0, 3.0)) > 2.0)
+        assertEquals(Math.sqrt(2.0 / 3.0), Weisheiten.deviationFromEstimate(werte), 1e-9)
+        assertEquals((2.0 - 1.5) / (Weisheiten.deviationFromEstimate(werte) / 2.0), Weisheiten.tStatisticOneSample(werte, 1.5), 1e-9)
+        assertEquals(0.0, Weisheiten.tStatisticOneSample(listOf(1.0), 0.0), 0.0)
+        assertTrue(Weisheiten.tStatisticTwoSample(listOf(10.0, 11.0, 12.0), listOf(1.0, 2.0, 3.0)) > 2.0)
     }
 
     @Test
-    fun trendregelAnSteigenderUndFallenderReihe() {
+    fun trendRuleOnRisingAndFallingSeries() {
         val n = 800
         val steigt = DoubleArray(n) { 100.0 * Math.pow(1.001, it.toDouble()) }
-        val l = Weisheiten.trend(tage(n), steigt)!!
+        val l = Weisheiten.trend(daysOf(n), steigt)!!
         // always invested from the first signal: one switch, return like holding
         assertEquals(l.halten, l.rendite, 0.5)
         assertEquals(0.0, l.rueckgang, 1e-9)
         val faellt = DoubleArray(n) { 100.0 * Math.pow(0.999, it.toDouble()) }
-        val f = Weisheiten.trend(tage(n), faellt)!!
+        val f = Weisheiten.trend(daysOf(n), faellt)!!
         // never above the line: never invested, nothing lost
         assertEquals(0.0, f.rendite, 1e-9)
         assertEquals(0.0, f.rueckgang, 1e-9)
         assertTrue(f.haltenRueckgang < -20.0)
-        assertNull(Weisheiten.trend(tage(100), DoubleArray(100) { 100.0 }))
+        assertNull(Weisheiten.trend(daysOf(100), DoubleArray(100) { 100.0 }))
     }
 
     @Test
-    fun stoppVerkauftNachZehnProzentUndKaufWiederNachAnstieg() {
+    fun stopSellsAfterTenPercentAndRebuysAfterRise() {
         // 100 -> 120 -> 107 (stop, more than 10 % below 120) -> 90 -> 100 (re-entry above 99) -> 110
         val teile = doubleArrayOf(100.0, 120.0, 107.0, 90.0, 100.0, 110.0)
         val k = DoubleArray(600) { teile[minOf(it / 100, teile.size - 1)] }
-        val l = Weisheiten.stopp(tage(600), k)!!
+        val l = Weisheiten.suggestedStop(daysOf(600), k)!!
         // invested from 100 to 107 (factor 1.07), then out until 100, then to 110 (factor 1.10)
         val faktor = 1.07 * 1.10
         val jahre = 599 / 365.25
@@ -98,33 +98,33 @@ class Fassung081WeisheitenTest {
     }
 
     @Test
-    fun regelUrteil() {
-        fun lauf(r: Double, d: Double, h: Double, hd: Double) = Weisheiten.Lauf(r, d, 1.0, h, hd, 2000)
-        assertEquals(Urteil.STIMMT, Weisheiten.urteilRegel(lauf(7.0, -50.0, 6.0, -80.0)))
-        assertEquals(Urteil.HAENGT_AB, Weisheiten.urteilRegel(lauf(6.0, -50.0, 6.5, -80.0)))
-        assertEquals(Urteil.STIMMT_NICHT, Weisheiten.urteilRegel(lauf(5.0, -75.0, 6.5, -80.0)))
+    fun verdictOfRule() {
+        fun runOnce(r: Double, d: Double, h: Double, hd: Double) = Weisheiten.Lauf(r, d, 1.0, h, hd, 2000)
+        assertEquals(Urteil.STIMMT, Weisheiten.verdictByRule(runOnce(7.0, -50.0, 6.0, -80.0)))
+        assertEquals(Urteil.HAENGT_AB, Weisheiten.verdictByRule(runOnce(6.0, -50.0, 6.5, -80.0)))
+        assertEquals(Urteil.STIMMT_NICHT, Weisheiten.verdictByRule(runOnce(5.0, -75.0, 6.5, -80.0)))
     }
 
     @Test
-    fun kostenNachWechseln() {
-        assertEquals(6.0, Weisheiten.nachKosten(6.0, 0.25, 0), 1e-9)
-        assertEquals(((1.06 * Math.pow(0.9975, 12.0)) - 1.0) * 100.0, Weisheiten.nachKosten(6.0, 0.25, 12), 1e-9)
-        assertTrue(Weisheiten.nachKosten(6.0, 0.25, 12) < 3.2)
+    fun costsByNumberOfSwitches() {
+        assertEquals(6.0, Weisheiten.afterCosts(6.0, 0.25, 0), 1e-9)
+        assertEquals(((1.06 * Math.pow(0.9975, 12.0)) - 1.0) * 100.0, Weisheiten.afterCosts(6.0, 0.25, 12), 1e-9)
+        assertTrue(Weisheiten.afterCosts(6.0, 0.25, 12) < 3.2)
     }
 
     @Test
-    fun diversifikationUrteil() {
-        assertEquals(Urteil.STIMMT, Weisheiten.urteilDiversifikation(6.5, -60.0, 5.0, -40.0))
-        assertEquals(Urteil.HAENGT_AB, Weisheiten.urteilDiversifikation(6.5, -60.0, 3.0, -40.0))
-        assertEquals(Urteil.STIMMT_NICHT, Weisheiten.urteilDiversifikation(6.5, -60.0, 6.0, -62.0))
+    fun diversificationResult() {
+        assertEquals(Urteil.STIMMT, Weisheiten.verdictOnDiversification(6.5, -60.0, 5.0, -40.0))
+        assertEquals(Urteil.HAENGT_AB, Weisheiten.verdictOnDiversification(6.5, -60.0, 3.0, -40.0))
+        assertEquals(Urteil.STIMMT_NICHT, Weisheiten.verdictOnDiversification(6.5, -60.0, 6.0, -62.0))
     }
 
     @Test
-    fun diversifikationAusJahresreihen() {
+    fun diversificationFromAnnualSeries() {
         // stocks fluctuate strongly, bonds hardly: 60/40 has the smaller drawdown
         val aktien = LangeReihen.Jahre(1900, listOf(0.30, -0.40, 0.25, 0.20, -0.30, 0.35, 0.10, 0.15, -0.10, 0.20))
         val anleihen = LangeReihen.Jahre(1900, List(10) { 0.03 })
-        val karte = Weisheiten.diversifikation(mapOf(LangeReihen.Anlage.AKTIEN_USA to aktien, LangeReihen.Anlage.ANLEIHEN to anleihen))
+        val karte = Weisheiten.diversificationCard(mapOf(LangeReihen.Anlage.AKTIEN_USA to aktien, LangeReihen.Anlage.ANLEIHEN to anleihen))
         assertNotNull(karte)
         assertEquals("DIVERS", karte!!.id)
         assertEquals(6, karte.z.size)
@@ -133,11 +133,11 @@ class Fassung081WeisheitenTest {
         assertTrue(karte.z[3] > karte.z[1])
         assertEquals(1900, karte.von)
         assertEquals(1909, karte.bis)
-        assertNull(Weisheiten.diversifikation(mapOf(LangeReihen.Anlage.AKTIEN_USA to aktien)))
+        assertNull(Weisheiten.diversificationCard(mapOf(LangeReihen.Anlage.AKTIEN_USA to aktien)))
     }
 
     // series with waves and trend, long enough for all cards
-    private fun kunstReihe(): Pair<LongArray, DoubleArray> {
+    private fun artificialSeries(): Pair<LongArray, DoubleArray> {
         val von = LocalDate.of(1927, 12, 30)
         val tage = ArrayList<Long>()
         val kurs = ArrayList<Double>()
@@ -158,9 +158,9 @@ class Fassung081WeisheitenTest {
     }
 
     @Test
-    fun karteAusKuenstlicherReihe() {
-        val (t, k) = kunstReihe()
-        val karten = Weisheiten.rechnen(t, k)
+    fun cardFromArtificialSeries() {
+        val (t, k) = artificialSeries()
+        val karten = Weisheiten.calculateIt(t, k)
         // every card except diversification, order as in the groups
         assertTrue(karten.size >= 15)
         assertEquals(karten.map { it.id }, Weisheiten.IDS.filter { id -> karten.any { it.id == id } })
@@ -176,32 +176,32 @@ class Fassung081WeisheitenTest {
         // shares in percent
         karten.firstOrNull { it.id == "ZEITHEILT" }?.let { z -> assertTrue(z.z.all { it in 0.0..100.0 }) }
         // writing and reading give the same cards
-        val datei = Weisheiten.Datei(Weisheiten.stand(t, k), karten)
+        val datei = Weisheiten.Datei(Weisheiten.stateOf(t, k), karten)
         assertEquals("2026-10", datei.stand)
-        assertEquals(datei, Weisheiten.lesen(Weisheiten.schreiben(datei)))
+        assertEquals(datei, Weisheiten.readFrom(Weisheiten.writeOut(datei)))
     }
 
     @Test
-    fun zuKurzeReiheGibtKeineKarten() {
-        assertTrue(Weisheiten.rechnen(tage(500), DoubleArray(500) { 100.0 + it }).isEmpty())
+    fun tooShortSeriesGivesNoCards() {
+        assertTrue(Weisheiten.calculateIt(daysOf(500), DoubleArray(500) { 100.0 + it }).isEmpty())
     }
 
     @Test
-    fun leserLehntUnpassendeDateienAb() {
-        assertNull(Weisheiten.lesen("kein json"))
-        assertNull(Weisheiten.lesen("""{"stand":"2026-10","karten":[]}"""))
+    fun parserRejectsUnsuitableFiles() {
+        assertNull(Weisheiten.readFrom("kein json"))
+        assertNull(Weisheiten.readFrom("""{"stand":"2026-10","karten":[]}"""))
         // unknown card
-        assertNull(Weisheiten.lesen("""{"stand":"2026-10","karten":[{"id":"X","urteil":"STIMMT","art":"RENDITE","z":[1.0],"f":"n0","balken":[{"k":"b0","w":1.0}]}]}"""))
+        assertNull(Weisheiten.readFrom("""{"stand":"2026-10","karten":[{"id":"X","urteil":"STIMMT","art":"RENDITE","z":[1.0],"f":"n0","balken":[{"k":"b0","w":1.0}]}]}"""))
         // metrics and formats of different length
-        assertNull(Weisheiten.lesen("""{"stand":"2026-10","karten":[{"id":"SANTA","urteil":"STIMMT","art":"RENDITE","z":[1.0,2.0],"f":"n0","balken":[{"k":"b0","w":1.0}]}]}"""))
+        assertNull(Weisheiten.readFrom("""{"stand":"2026-10","karten":[{"id":"SANTA","urteil":"STIMMT","art":"RENDITE","z":[1.0,2.0],"f":"n0","balken":[{"k":"b0","w":1.0}]}]}"""))
         // chart without bars
-        assertNull(Weisheiten.lesen("""{"stand":"2026-10","karten":[{"id":"SANTA","urteil":"STIMMT","art":"RENDITE","z":[1.0],"f":"n0"}]}"""))
-        assertNotNull(Weisheiten.lesen("""{"stand":"2026-10","karten":[{"id":"SANTA","urteil":"STIMMT","art":"RENDITE","z":[1.0],"f":"n0","balken":[{"k":"b0","w":1.0}]}]}"""))
+        assertNull(Weisheiten.readFrom("""{"stand":"2026-10","karten":[{"id":"SANTA","urteil":"STIMMT","art":"RENDITE","z":[1.0],"f":"n0"}]}"""))
+        assertNotNull(Weisheiten.readFrom("""{"stand":"2026-10","karten":[{"id":"SANTA","urteil":"STIMMT","art":"RENDITE","z":[1.0],"f":"n0","balken":[{"k":"b0","w":1.0}]}]}"""))
     }
 
     @Test
-    fun mitgelieferteDateiIstLesbarUndVollstaendig() {
-        val d = Weisheiten.lesen(asset(Weisheiten.DATEI).readText(Charsets.UTF_8))
+    fun bundledFileIsReadableAndComplete() {
+        val d = Weisheiten.readFrom(asset(Weisheiten.DATEI).readText(Charsets.UTF_8))
         assertNotNull(d)
         // all cards except diversification (the app computes it)
         assertEquals(Weisheiten.IDS.filter { it !in Weisheiten.LAUFZEIT_IDS }, d!!.karten.map { it.id })
@@ -209,36 +209,36 @@ class Fassung081WeisheitenTest {
     }
 
     @Test
-    fun hilfenDerFaustregeln() {
-        assertEquals(100.0, Weisheiten.noetigerGewinn(50.0), 1e-9)
-        assertEquals(300.0, Weisheiten.noetigerGewinn(75.0), 1e-9)
+    fun helpersOfRulesOfThumb() {
+        assertEquals(100.0, Weisheiten.requiredRecoveryGain(50.0), 1e-9)
+        assertEquals(300.0, Weisheiten.requiredRecoveryGain(75.0), 1e-9)
         assertEquals(5.0, Weisheiten.median(listOf(9.0, 1.0, 5.0)), 0.0)
         assertEquals(2.5, Weisheiten.median(listOf(1.0, 2.0, 3.0, 4.0)), 0.0)
         // streak of at least one loss in one trial: the loss probability itself
-        assertEquals(0.5, Weisheiten.serieWahrscheinlichkeit(1, 0.5, 1), 1e-12)
+        assertEquals(0.5, Weisheiten.streakProbability(1, 0.5, 1), 1e-12)
         // two trials, streak of two: only loss, loss
-        assertEquals(0.25, Weisheiten.serieWahrscheinlichkeit(2, 0.5, 2), 1e-12)
+        assertEquals(0.25, Weisheiten.streakProbability(2, 0.5, 2), 1e-12)
         val a = listOf(10.0, 11.0, 12.0, 13.0)
         val b = listOf(1.0, 2.0, 3.0, 4.0)
-        assertEquals(Weisheiten.tZwei(a, b) / 2.0, Weisheiten.tZweiU(a, b, 4), 1e-12)
+        assertEquals(Weisheiten.tStatisticTwoSample(a, b) / 2.0, Weisheiten.tStatisticOverlapAdjusted(a, b, 4), 1e-12)
     }
 
     @Test
-    fun gewinnmitnahmeAnSteigenderReihe() {
+    fun profitTakingOnRisingSeries() {
         val n = 1200
         val steigt = DoubleArray(n) { 100.0 * Math.pow(1.001, it.toDouble()) }
-        val l = Weisheiten.gewinne(tage(n), steigt)!!
+        val l = Weisheiten.profitTakingCard(daysOf(n), steigt)!!
         // the year is permanently above 25 %: after every pause a new exit follows, the rule yields less than holding
         assertTrue(l.rendite < l.halten)
         assertTrue(l.wechsel > 0.0)
-        assertNull(Weisheiten.gewinne(tage(100), DoubleArray(100) { 100.0 }))
+        assertNull(Weisheiten.profitTakingCard(daysOf(100), DoubleArray(100) { 100.0 }))
     }
 
     @Test
-    fun laufzeitKartenAusJahresreihen() {
+    fun holdingTermCardsFromAnnualSeries() {
         val aktien = LangeReihen.Jahre(1900, List(80) { if (it % 7 == 3) -0.25 else 0.12 })
         val anleihen = LangeReihen.Jahre(1900, List(80) { 0.02 })
-        val karten = Weisheiten.laufzeit(mapOf(LangeReihen.Anlage.AKTIEN_USA to aktien, LangeReihen.Anlage.ANLEIHEN to anleihen), null)
+        val karten = Weisheiten.durationOf(mapOf(LangeReihen.Anlage.AKTIEN_USA to aktien, LangeReihen.Anlage.ANLEIHEN to anleihen), null)
         val ids = karten.map { it.id }
         assertTrue(ids.containsAll(listOf("DIVERS", "FALTER", "F6040", "FREBAL")))
         assertFalse("F4PROZENT" in ids)
@@ -254,22 +254,22 @@ class Fassung081WeisheitenTest {
     }
 
     @Test
-    fun nichtPruefbareKartenHabenKeineZahlen() {
-        val d = Weisheiten.lesen(asset(Weisheiten.DATEI).readText(Charsets.UTF_8))!!
+    fun uncheckableCardsHaveNoNumbers() {
+        val d = Weisheiten.readFrom(asset(Weisheiten.DATEI).readText(Charsets.UTF_8))!!
         for (id in Weisheiten.OFFEN_IDS) {
             val k = d.karten.first { it.id == id }
             assertEquals(Urteil.OFFEN, k.urteil)
             assertEquals(Weisheiten.Art.KEINE, k.art)
             assertTrue(k.z.isEmpty() && k.balken.isEmpty())
         }
-        assertNotNull(Weisheiten.lesen("""{"stand":"2026-10","karten":[{"id":"PEG","urteil":"OFFEN","art":"KEINE","z":[],"f":""}]}"""))
+        assertNotNull(Weisheiten.readFrom("""{"stand":"2026-10","karten":[{"id":"PEG","urteil":"OFFEN","art":"KEINE","z":[],"f":""}]}"""))
     }
 
     @Test
-    fun textenFuerJedeKarteInBeidenSprachen() {
-        assertEquals(WeisheitenTexte.schluessel(true), WeisheitenTexte.schluessel(false))
+    fun textsForEveryCardInBothLanguages() {
+        assertEquals(WeisheitenTexte.keyOf(true), WeisheitenTexte.keyOf(false))
         for (deutsch in listOf(true, false)) {
-            val s = WeisheitenTexte.schluessel(deutsch)
+            val s = WeisheitenTexte.keyOf(deutsch)
             for (id in Weisheiten.IDS) for (k in listOf("spruch", "herkunft", "kern", "satz")) assertTrue("$id.$k", "$id.$k" in s)
             for (g in Weisheiten.Gruppe.entries) assertTrue("gruppe.${g.name}", "gruppe.${g.name}" in s)
             for (u in Urteil.entries) assertTrue(WeisheitenTexte.text(deutsch, "urteil." + u.name).isNotBlank())
@@ -283,8 +283,8 @@ class Fassung081WeisheitenTest {
     }
 
     @Test
-    fun platzhalterDerTexteHabenKennzahlen() {
-        val d = Weisheiten.lesen(asset(Weisheiten.DATEI).readText(Charsets.UTF_8))!!
+    fun textPlaceholdersHaveMetrics() {
+        val d = Weisheiten.readFrom(asset(Weisheiten.DATEI).readText(Charsets.UTF_8))!!
         val platzhalter = Regex("\\{(\\d+)}")
         for (k in d.karten) for (deutsch in listOf(true, false)) {
             val labels = k.balken.map { it.k }

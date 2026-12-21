@@ -10,12 +10,12 @@ import java.io.File
 // of trades and the trades themselves to build/kongress-massen.tsv; without a folder nothing is done.
 class KongressMassenTest {
     @Test
-    fun alleMeldungen() {
+    fun allFilings() {
         val ordner = System.getProperty("kongress.ordner")?.let { File(it) }
         assumeTrue(ordner != null && ordner.isDirectory)
         val aus = StringBuilder()
         ordner!!.listFiles { f -> f.name.endsWith(".pdf") }!!.sortedBy { it.name }.forEach { f ->
-            val g = Kongress.geschaefte(PdfText.zeilen(f.readBytes()))
+            val g = Kongress.tradesOf(PdfText.linesFor(f.readBytes()))
             aus.append(f.nameWithoutExtension).append('\t').append(g.size).append('\n')
             g.forEach { aus.append("\t").append(listOf(it.inhaber, it.kuerzel ?: "-", it.typ, it.art, it.datum, it.von, it.bis ?: "-", it.wert).joinToString("|")).append('\n') }
         }

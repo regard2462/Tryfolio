@@ -47,7 +47,7 @@ object LogoSeite {
     )
 
     // Provider by catalogue entry (first) or beginning of the fund name; null for all others
-    fun anbieter(fondsName: String, katalog: String = ""): Anbieter? {
+    fun fundProvider(fondsName: String, katalog: String = ""): Anbieter? {
         fun nach(t: String): Anbieter? {
             val s = t.trim().lowercase()
             if (s.isEmpty()) return null
@@ -72,10 +72,10 @@ object LogoSeite {
     // Logo in the page header as an image (<img> with "logo" in the file name or in the description) if no icon is usable. Only from the
     // own domain, only https, only the first image; white, footer and partner images do not count. erwartet: name parts (lowercase),
     // one of which must be in the image, so that a partner's logo is not taken (empty: any).
-    fun kopfLogo(html: String, seite: String, erwartet: List<String> = emptyList()): Ikone? {
-        val eigen = stammDomain(host(seite))
+    fun headerLogo(html: String, seite: String, erwartet: List<String> = emptyList()): Ikone? {
+        val eigen = rootDomain(host(seite))
         val kopf = html.take(MAX_HTML)
-        for (m in Regex("<img\\b[^>]*>", RegexOption.IGNORE_CASE).findAllSparsam(kopf)) {
+        for (m in Regex("<img\\b[^>]*>", RegexOption.IGNORE_CASE).findAllSparingly(kopf)) {
             val tag = m.value
             val src = attr(tag, "src") ?: continue
             val alt = (attr(tag, "alt") ?: "").lowercase()
@@ -85,15 +85,15 @@ object LogoSeite {
             if (listOf("white", "weiss", "footer", "partner", "client", "invert", "mono", "sprite").any { it in datei || it in alt }) continue
             if (erwartet.isNotEmpty() && erwartet.none { it in datei || it in alt }) continue
             if (!(pfad.endsWith(".svg") || pfad.endsWith(".png") || pfad.endsWith(".webp"))) continue
-            val url = aufloesen(src, seite) ?: continue
-            if (stammDomain(host(url)) != eigen) continue
+            val url = resolveUrl(src, seite) ?: continue
+            if (rootDomain(host(url)) != eigen) continue
             return Ikone(url, if (pfad.endsWith(".svg")) 256 else 128)
         }
         return null
     }
 
     // Main domain (the last two name parts, three for three-part endings like co.uk)
-    internal fun stammDomain(host: String): String {
+    internal fun rootDomain(host: String): String {
         val teile = host.lowercase().removePrefix("www.").split('.')
         if (teile.size <= 2) return teile.joinToString(".")
         val zweiteEbene = setOf("co", "com", "org", "net", "gov", "ac")
@@ -104,7 +104,7 @@ object LogoSeite {
     private fun host(url: String) = url.substringAfter("://", "").substringBefore('/').substringBefore('?').substringBefore(':')
 
     // Address of an href resolved against the page; https only
-    internal fun aufloesen(href: String, seite: String): String? {
+    internal fun resolveUrl(href: String, seite: String): String? {
         val h = href.trim().replace("&amp;", "&")
         val url = when {
             h.startsWith("https://") -> h
@@ -121,15 +121,15 @@ object LogoSeite {
 
     // Icons in the page head, only from the own domain, largest first. Without a size an apple-touch-icon
     // counts as 180 pixels, another icon as too small. SVG and images in Base64 are left out.
-    fun ikonen(html: String, seite: String): List<Ikone> {
-        val eigen = stammDomain(host(seite))
+    fun pageIcons(html: String, seite: String): List<Ikone> {
+        val eigen = rootDomain(host(seite))
         val aus = ArrayList<Ikone>()
-        for (m in LINK.findAllSparsam(html.take(MAX_HTML))) {
+        for (m in LINK.findAllSparingly(html.take(MAX_HTML))) {
             val tag = m.value
             val rel = attr(tag, "rel")?.lowercase() ?: continue
             if ("mask-icon" in rel || !rel.split(Regex("\\s+")).any { it == "icon" || it == "apple-touch-icon" || it == "apple-touch-icon-precomposed" }) continue
-            val url = aufloesen(attr(tag, "href") ?: continue, seite) ?: continue
-            if (stammDomain(host(url)) != eigen) continue
+            val url = resolveUrl(attr(tag, "href") ?: continue, seite) ?: continue
+            if (rootDomain(host(url)) != eigen) continue
             val pfad = url.substringBefore('?').lowercase()
             if (pfad.endsWith(".svg") || (attr(tag, "type") ?: "").contains("svg", true)) continue
             val apple = "apple-touch-icon" in rel

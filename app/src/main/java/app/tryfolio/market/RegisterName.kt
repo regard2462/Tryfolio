@@ -6,7 +6,7 @@ object RegisterName {
 
     // Name of the company and known subsidiaries, normalized. The list per register maps normalized company names (or
     // their first one or two words) to further names.
-    fun namen(firma: String, alias: Map<String, List<String>>): List<String> {
+    fun namesOf(firma: String, alias: Map<String, List<String>>): List<String> {
         val n = Fda.normal(firma)
         if (n.isBlank()) return emptyList()
         val kurz = n.split(' ').take(2).joinToString(" ")
@@ -21,14 +21,14 @@ object RegisterName {
     }
 
     // Search term for the register: the first two words of a name.
-    fun suchbegriffe(namen: List<String>): List<String> = namen.map { it.split(' ').take(2).joinToString(" ") }.distinct()
+    fun searchTerms(namen: List<String>): List<String> = namen.map { it.split(' ').take(2).joinToString(" ") }.distinct()
 
     private val TOCHTER = listOf(" SUBSIDIARY ", " AFFILIATE ", " DIVISION ", " BRAND ", " COMPANY OF ", " UNIT ")
 
     // Whether a register name matches one of the names. Equal or with the name as start of the words always counts, likewise
     // „... a subsidiary of <NAME>“. With enthaelt the name also counts in the middle of the register name („AMERICAN HONDA MOTOR“).
     // A company with „KGaA“ in the register name does not belong to a name without „KGaA“ („Merck“ versus „Merck KGaA“).
-    fun passt(registerName: String, namen: List<String>, enthaelt: Boolean = false): Boolean {
+    fun fitsTo(registerName: String, namen: List<String>, enthaelt: Boolean = false): Boolean {
         val t = text(registerName)
         if (t.isBlank()) return false
         val f = Fda.normal(registerName)

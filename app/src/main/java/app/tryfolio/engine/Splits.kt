@@ -20,17 +20,17 @@ object Splits {
     // t start of the split day; zaehler:nenner as at Yahoo, 10:1 means one share becomes ten.
     data class Split(val t: Long, val zaehler: Double, val nenner: Double) {
         val verhaeltnis: Double get() = zaehler / nenner
-        val text: String get() = "${zahl(zaehler)}:${zahl(nenner)}"
+        val text: String get() = "${numberFrom(zaehler)}:${numberFrom(nenner)}"
 
-        private fun zahl(x: Double) = if (x == Math.rint(x)) x.toLong().toString() else x.toString()
+        private fun numberFrom(x: Double) = if (x == Math.rint(x)) x.toLong().toString() else x.toString()
     }
 
-    fun gebucht(account: Account, symbol: String, s: Split): Boolean =
+    fun isSplitBooked(account: Account, symbol: String, s: Split): Boolean =
         account.transactions.any { it.type == TxType.SPLIT && it.symbol == symbol && it.ts / TAG == s.t / TAG }
 
-    fun anwenden(account: Account, symbol: String, name: String, s: Split, txId: String): Account {
+    fun applyTo(account: Account, symbol: String, name: String, s: Split, txId: String): Account {
         val r = s.verhaeltnis
-        if (!r.isFinite() || r <= 0.0 || abs(r - 1.0) < 1e-9 || gebucht(account, symbol, s)) return account
+        if (!r.isFinite() || r <= 0.0 || abs(r - 1.0) < 1e-9 || isSplitBooked(account, symbol, s)) return account
         var betroffen = false
 
         val positionen = account.positions.map { p ->
@@ -50,7 +50,7 @@ object Splits {
                     val posten = if (p.lots.isEmpty() || nachSplitUebernommen > 0) emptyList() else Posten.split(p.lots, r, s.t)
                     if (qty > 0) p.copy(qty = qty, avgPrice = p.invested / qty, lots = posten) else p
                 }
-                d != null && d.underlying == symbol && d.createdAt < s.t -> { betroffen = true; p.copy(derivative = derivat(d, r)) }
+                d != null && d.underlying == symbol && d.createdAt < s.t -> { betroffen = true; p.copy(derivative = derivativeOf(d, r)) }
                 else -> p
             }
         }
@@ -59,7 +59,7 @@ object Splits {
             when {
                 o.status != OrderStatus.OPEN || o.createdAt >= s.t -> o
                 d == null && o.key == symbol -> { betroffen = true; o.copy(qty = o.qty * r, limitPrice = o.limitPrice / r, trailRef = o.trailRef / r) }
-                d != null && d.underlying == symbol -> { betroffen = true; o.copy(derivative = derivat(d, r)) }
+                d != null && d.underlying == symbol -> { betroffen = true; o.copy(derivative = derivativeOf(d, r)) }
                 else -> o
             }
         }
@@ -75,7 +75,7 @@ object Splits {
             if (neu != m) betroffen = true
             account.watchMeta + (symbol to neu)
         } ?: account.watchMeta
-        val hebelWatch = Watchlisten.hebelSplit(account, symbol, r, s.t)
+        val hebelWatch = Watchlisten.splitLeverageProducts(account, symbol, r, s.t)
         if (hebelWatch !== account) betroffen = true
         if (!betroffen) return account
 
@@ -92,6 +92,6 @@ object Splits {
 
     // The value of a derivative stays the same: strike and threshold divided by r, subscription ratio divided by r (a certificate
     // then refers to r times as many new shares), reference price of factor certificates divided by r.
-    private fun derivat(d: Derivative, r: Double): Derivative =
+    private fun derivativeOf(d: Derivative, r: Double): Derivative =
         d.copy(strike = d.strike / r, barrier = d.barrier / r, ratio = d.ratio / r, factorRef = d.factorRef / r)
 }

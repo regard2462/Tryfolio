@@ -15,7 +15,7 @@ import app.tryfolio.engine.LaenderMarkt
 import app.tryfolio.engine.LaenderZusatz
 import app.tryfolio.engine.Weltbank
 import app.tryfolio.i18n.I18n
-import app.tryfolio.market.ohneAbbruch
+import app.tryfolio.market.rethrowCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -49,7 +49,7 @@ internal class LaenderGeladen {
     // Exports by goods and buyers (UN Comtrade): first the stored state, then the freshly fetched one; null without a report
     var handel by mutableStateOf<LaenderZusatz.Handel?>(null)
 
-    fun ladeStand(): LaenderLaden090.Stand = LaenderLaden090.stand(if (fristUm) LaenderLaden090.FRIST_MS else 0L, wbOffen, wbAus)
+    fun countryLoadState(): LaenderLaden090.Stand = LaenderLaden090.stateOf(if (fristUm) LaenderLaden090.FRIST_MS else 0L, wbOffen, wbAus)
 }
 
 private fun MehrDaten.mit(
@@ -60,20 +60,20 @@ private fun MehrDaten.mit(
 
 // [0.90] Everything at once, each partial result into the sheet immediately: fact sheet and map come from bundled files, holidays and
 // headlines are one fetch each, the 23 World Bank series run individually (a hanging series does not hold up the others).
-private suspend fun ladenMehr(state: AppState, land: GlobusLand, deutsch: Boolean, g: LaenderGeladen) {
-    val steck = ohneAbbruch { state.globusSteckbrief() }.getOrNull()?.get(land.a2)
-    val karte = ohneAbbruch { state.globusKarte() }.getOrNull()
+private suspend fun loadMoreCountryData(state: AppState, land: GlobusLand, deutsch: Boolean, g: LaenderGeladen) {
+    val steck = rethrowCancellation { state.globeFactSheets() }.getOrNull()?.get(land.a2)
+    val karte = rethrowCancellation { state.globeMap() }.getOrNull()
     g.mehr = MehrDaten(steck, emptyMap(), karte, emptyList(), emptyList())
     g.teilFertig = true
     val kennungen = LaenderZusatz.KENNUNGEN.distinct()
     g.wbGesamt = kennungen.size
     g.wbOffen = kennungen.size
     val quellen = ArrayList<Pair<String, suspend () -> Any?>>()
-    quellen.add("feiertage" to suspend { ohneAbbruch { state.globusFeiertage(land.a2) }.getOrDefault(emptyList()) })
-    quellen.add("meldungen" to suspend { ohneAbbruch { state.globusMeldungen(land.a2, land.name(deutsch)) }.getOrDefault(emptyList()) })
-    for (k in kennungen) quellen.add("wb:$k" to suspend { state.weltbank(k) })
-    LaenderLaden090.sammeln(quellen) { name, r ->
-        val m = g.mehr ?: return@sammeln
+    quellen.add("feiertage" to suspend { rethrowCancellation { state.globeHolidays(land.a2) }.getOrDefault(emptyList()) })
+    quellen.add("meldungen" to suspend { rethrowCancellation { state.globeNewsItems(land.a2, land.name(deutsch)) }.getOrDefault(emptyList()) })
+    for (k in kennungen) quellen.add("wb:$k" to suspend { state.worldBankSeries(k) })
+    LaenderLaden090.collectAll(quellen) { name, r ->
+        val m = g.mehr ?: return@collectAll
         if (name == "feiertage") {
             @Suppress("UNCHECKED_CAST") val liste = r as? List<LaenderZusatz.Feiertag>
             g.mehr = m.mit(feiertage = liste.orEmpty())
@@ -89,28 +89,28 @@ private suspend fun ladenMehr(state: AppState, land: GlobusLand, deutsch: Boolea
 }
 
 @Composable
-internal fun rememberLaenderGeladen(state: AppState, land: GlobusLand): LaenderGeladen {
+internal fun rememberCountryData(state: AppState, land: GlobusLand): LaenderGeladen {
     val g = remember(land) { LaenderGeladen() }
     val deutsch = I18n.locale.language == "de"
     LaunchedEffect(land) {
         coroutineScope {
-            launch { g.struktur = ohneAbbruch { state.globusStruktur(land.a3) }.getOrNull(); g.struktGeladen = true }
-            launch { g.markt = ohneAbbruch { state.globusMarkt(land.a2) }.getOrNull(); g.marktGeladen = true }
+            launch { g.struktur = rethrowCancellation { state.globeStructure(land.a3) }.getOrNull(); g.struktGeladen = true }
+            launch { g.markt = rethrowCancellation { state.globeMarket(land.a2) }.getOrNull(); g.marktGeladen = true }
             launch { delay(LaenderLaden090.FRIST_MS); g.fristUm = true }
-            launch { ohneAbbruch { ladenMehr(state, land, deutsch, g) }; g.mehrFertig = true; if (g.mehr == null) g.teilFertig = true }
+            launch { rethrowCancellation { loadMoreCountryData(state, land, deutsch, g) }; g.mehrFertig = true; if (g.mehr == null) g.teilFertig = true }
             launch {
-                g.handel = ohneAbbruch { state.globusHandel(land.a3, false) }.getOrNull()
-                ohneAbbruch { state.globusHandel(land.a3, true) }.getOrNull()?.let { g.handel = it }
+                g.handel = rethrowCancellation { state.globeTrade(land.a3, false) }.getOrNull()
+                rethrowCancellation { state.globeTrade(land.a3, true) }.getOrNull()?.let { g.handel = it }
             }
         }
     }
     // If the user only now consents to Google News, the headlines are fetched right away (0.89)
     val ausWahl by app.tryfolio.engine.Quellenwahl.ausFlow.collectAsState()
-    val googleAus = app.tryfolio.engine.QuelleLeer.googleNewsAus().also { ausWahl.size }
+    val googleAus = app.tryfolio.engine.QuelleLeer.isGoogleNewsOff().also { ausWahl.size }
     LaunchedEffect(land, googleAus, g.mehrFertig) {
         val m = g.mehr ?: return@LaunchedEffect
         if (!g.mehrFertig || googleAus || m.meldungen.isNotEmpty()) return@LaunchedEffect
-        val neu = ohneAbbruch { state.globusMeldungen(land.a2, land.name(deutsch)) }.getOrDefault(emptyList())
+        val neu = rethrowCancellation { state.globeNewsItems(land.a2, land.name(deutsch)) }.getOrDefault(emptyList())
         if (neu.isNotEmpty()) g.mehr = m.mit(meldungen = neu)
     }
     return g

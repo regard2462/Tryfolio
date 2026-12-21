@@ -29,15 +29,15 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.tryfolio.AppState
-import app.tryfolio.depotDurchschau085
+import app.tryfolio.portfolioLookThrough085
 import app.tryfolio.engine.DepotDurchschau085
-import app.tryfolio.grosserAbrufErlaubt
+import app.tryfolio.isLargeFetchAllowed
 import app.tryfolio.i18n.Ausbau085Texte
 import kotlinx.coroutines.CancellationException
 
 // Whole-portfolio look-through (X-ray) over all individual stocks and all ETFs with full holdings.
 @Composable
-internal fun DepotDurchschauAnsicht(
+internal fun PortfolioLookThroughView(
     state: AppState,
     onOpen: ((String) -> Unit)? = null,
 ) {
@@ -58,7 +58,7 @@ internal fun DepotDurchschauAnsicht(
     LaunchedEffect(posKey, settings.nurWlan, depotVerz.aktiv) {
         laedt = true
         try {
-            ergebnis = state.depotDurchschau085(valuation.positions)
+            ergebnis = state.portfolioLookThrough085(valuation.positions)
             fehler = false
         } catch (e: CancellationException) {
             throw e
@@ -91,12 +91,12 @@ internal fun DepotDurchschauAnsicht(
     }
 
     val signal = LocalSignal.current
-    val direktFarbe = AnteilsFarben.folge(0)
-    val etfFarbe = AnteilsFarben.folge(1)
+    val direktFarbe = AnteilsFarben.sequenceOf(0)
+    val etfFarbe = AnteilsFarben.sequenceOf(1)
     val spur = MaterialTheme.colorScheme.surfaceContainerHigh
 
     Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
-        if (!state.grosserAbrufErlaubt() && erg.etfGesamt > erg.etfAufgeloest) {
+        if (!state.isLargeFetchAllowed() && erg.etfGesamt > erg.etfAufgeloest) {
             Text(
                 Ausbau085Texte.t("speicher.wlanAktiv"),
                 style = MaterialTheme.typography.bodySmall,
@@ -120,9 +120,9 @@ internal fun DepotDurchschauAnsicht(
             )
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                KennzahlKlein(Ausbau085Texte.t("xray.top5"), Fmt.pct(erg.top5Pct, 1))
-                KennzahlKlein(Ausbau085Texte.t("xray.top10"), Fmt.pct(erg.top10Pct, 1))
-                KennzahlKlein(Ausbau085Texte.t("xray.effektiv"), if (erg.effektiveTitelzahl > 0.0) Fmt.num(erg.effektiveTitelzahl, 1) else "–")
+                SmallMetric(Ausbau085Texte.t("xray.top5"), Fmt.pct(erg.top5Pct, 1))
+                SmallMetric(Ausbau085Texte.t("xray.top10"), Fmt.pct(erg.top10Pct, 1))
+                SmallMetric(Ausbau085Texte.t("xray.effektiv"), if (erg.effektiveTitelzahl > 0.0) Fmt.num(erg.effektiveTitelzahl, 1) else "–")
             }
         }
 
@@ -229,7 +229,7 @@ internal fun DepotDurchschauAnsicht(
 }
 
 @Composable
-private fun KennzahlKlein(titel: String, wert: String) {
+private fun SmallMetric(titel: String, wert: String) {
     Column {
         Text(titel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(wert, style = MaterialTheme.typography.titleSmall)

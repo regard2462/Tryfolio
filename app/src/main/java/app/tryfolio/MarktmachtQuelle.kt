@@ -17,7 +17,7 @@ internal object MarktmachtQuelle {
 
     @Volatile private var stand: Stand? = null
 
-    fun ergebnisse(fx: Map<String, Double>): Map<String, Marktmacht.Ergebnis> {
+    fun resultsOf(fx: Map<String, Double>): Map<String, Marktmacht.Ergebnis> {
         val sp = FinderBilanzSpeicher
         val version = sp.version.get()
         val kurse = fx.hashCode()
@@ -27,20 +27,20 @@ internal object MarktmachtQuelle {
         val jetzt = System.currentTimeMillis()
         val eingaben = aktien.mapNotNull { a ->
             if (a.i.isBlank()) return@mapNotNull null
-            val e = sp.eintraege[a.s]?.takeIf { FinderBilanz.gueltig(it, jetzt) && it.j.isNotEmpty() } ?: return@mapNotNull null
+            val e = sp.eintraege[a.s]?.takeIf { FinderBilanz.validated(it, jetzt) && it.j.isNotEmpty() } ?: return@mapNotNull null
             val waehrung = e.j.lastOrNull()?.waehrung?.ifBlank { null } ?: a.w
-            Marktmacht.eingabe(a.s, a.i, e.j, waehrung.takeIf { it.isNotBlank() }?.let { ExchangeRates.rateHaupt(it, fx) })
+            Marktmacht.inputFor(a.s, a.i, e.j, waehrung.takeIf { it.isNotBlank() }?.let { ExchangeRates.majorRate(it, fx) })
         }
-        val ergebnis = Marktmacht.auswerten(eingaben, aktien.filter { it.i.isNotBlank() }.groupingBy { it.i }.eachCount())
+        val ergebnis = Marktmacht.evaluate(eingaben, aktien.filter { it.i.isNotBlank() }.groupingBy { it.i }.eachCount())
         stand = Stand(version, kurse, katalog.size, ergebnis)
         return ergebnis
     }
 
-    fun fuer(symbol: String, fx: Map<String, Double>): Marktmacht.Ergebnis? = ergebnisse(fx)[symbol]
+    fun forItem(symbol: String, fx: Map<String, Double>): Marktmacht.Ergebnis? = resultsOf(fx)[symbol]
 }
 
 // Market power of a security for the security page, from the stock finder's storage; null without a basis.
-suspend fun AppState.marktmachtFuer(symbol: String): Marktmacht.Ergebnis? {
-    finderBilanzVorbereiten()
-    return withContext(Dispatchers.Default) { MarktmachtQuelle.fuer(symbol, market.fxKurse.value) }
+suspend fun AppState.marketPowerFor(symbol: String): Marktmacht.Ergebnis? {
+    prepareFinderFinancials()
+    return withContext(Dispatchers.Default) { MarktmachtQuelle.forItem(symbol, market.fxKurse.value) }
 }

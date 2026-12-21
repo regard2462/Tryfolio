@@ -3,7 +3,7 @@ package app.tryfolio
 import app.tryfolio.engine.Aktienfinder
 import app.tryfolio.engine.Faktornoten
 import app.tryfolio.market.Catalog
-import app.tryfolio.market.ohneAbbruch
+import app.tryfolio.market.rethrowCancellation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -46,11 +46,11 @@ internal object FaktorSpeicher {
     val dividenden = ConcurrentHashMap<String, Pair<Long, Faktornoten.Statistik?>>()
     val stand = ConcurrentHashMap<String, Pair<Long, FaktorStand>>()
 
-    fun frisch(jetzt: Long): Boolean = universum.isNotEmpty() && jetzt - zeit < GUELTIG_MS
+    fun freshOne(jetzt: Long): Boolean = universum.isNotEmpty() && jetzt - zeit < GUELTIG_MS
 
-    fun dividendeFrisch(symbol: String, jetzt: Long): Boolean = dividenden[symbol]?.let { jetzt - it.first < DIVIDENDE_MS } == true
+    fun freshDividend(symbol: String, jetzt: Long): Boolean = dividenden[symbol]?.let { jetzt - it.first < DIVIDENDE_MS } == true
 
-    fun standFrisch(symbol: String, jetzt: Long): FaktorStand? =
+    fun freshFactorState(symbol: String, jetzt: Long): FaktorStand? =
         stand[symbol]?.takeIf { jetzt - it.first < (if (it.second.luecken) LUECKE_MS else GUELTIG_MS) && it.second.fertig }?.second
 }
 
@@ -63,78 +63,78 @@ internal class FaktorStand(
 )
 
 // Grades of the stock ziel against the list. stat: dividend statistics per security (only for the loaded ones).
-internal fun faktorRechnen(ziel: Aktienfinder.Daten, liste: List<Aktienfinder.Daten>, stat: Map<String, Faktornoten.Statistik?>): Faktornoten.Gesamt {
-    fun z(d: Aktienfinder.Daten) = Faktornoten.zeile(d, d.faktorWerte + stat[d.symbol]?.werte().orEmpty())
+internal fun computeFactors(ziel: Aktienfinder.Daten, liste: List<Aktienfinder.Daten>, stat: Map<String, Faktornoten.Statistik?>): Faktornoten.Gesamt {
+    fun z(d: Aktienfinder.Daten) = Faktornoten.zeile(d, d.faktorWerte + stat[d.symbol]?.valuesOf().orEmpty())
     val zeilen = liste.filter { it.symbol != ziel.symbol }.map { z(it) } + z(ziel)
-    return Faktornoten.alle(z(ziel), zeilen)
+    return Faktornoten.allOf(z(ziel), zeilen)
 }
 
 // Peers of the stock: securities of the same industry in the catalog, largest first; if there are fewer than twelve, securities of the same sector are added.
-internal fun faktorVergleicher(ziel: Aktienfinder.Daten, liste: List<Aktienfinder.Daten>, hoechstens: Int = FAKTOR_VERGLEICHER): List<Aktienfinder.Daten> {
+internal fun factorPeers(ziel: Aktienfinder.Daten, liste: List<Aktienfinder.Daten>, hoechstens: Int = FAKTOR_VERGLEICHER): List<Aktienfinder.Daten> {
     val andere = liste.filter { it.symbol != ziel.symbol }
     val branche = if (ziel.branche.isBlank()) emptyList() else andere.filter { it.branche == ziel.branche }
-    val sektor = Faktornoten.sektorVon(ziel.branche, ziel.sektor)
+    val sektor = Faktornoten.sectorFor(ziel.branche, ziel.sektor)
     val erg = if (branche.size >= 12 || sektor.isBlank()) branche
-    else branche + andere.filter { it.branche != ziel.branche && Faktornoten.sektorVon(it.branche, it.sektor) == sektor }
+    else branche + andere.filter { it.branche != ziel.branche && Faktornoten.sectorFor(it.branche, it.sektor) == sektor }
     return erg.sortedByDescending { it.boersenwert ?: 0.0 }.take(hoechstens)
 }
 
 // Fetches comparison securities and computes the grades. zwischen reports the state after each stage (fertig = false), fortschritt 0 to 1.
 // null if no metrics come for the stock.
-internal suspend fun AppState.faktorNotenHolen(symbol: String, name: String, fortschritt: (Float) -> Unit, zwischen: (FaktorStand) -> Unit): FaktorStand? {
+internal suspend fun AppState.fetchFactorGrades(symbol: String, name: String, fortschritt: (Float) -> Unit, zwischen: (FaktorStand) -> Unit): FaktorStand? {
     val jetzt0 = System.currentTimeMillis()
-    FaktorSpeicher.standFrisch(symbol, jetzt0)?.let { return it }
+    FaktorSpeicher.freshFactorState(symbol, jetzt0)?.let { return it }
     val katalog = Catalog.loaded()
     val stock = katalog?.aktien?.firstOrNull { it.s == symbol } ?: Catalog.Stock(symbol, name)
 
     // Stage 1: the catalog as comparison, momentum, valuation by price figures
-    var basis = FaktorSpeicher.universum.takeIf { FaktorSpeicher.frisch(jetzt0) }
+    var basis = FaktorSpeicher.universum.takeIf { FaktorSpeicher.freshOne(jetzt0) }
     if (basis == null && katalog != null) {
         basis = try {
-            aktienfinderLaden("ALLE", finderAktienIm("ALLE", katalog), speichern = false) { fortschritt(it * 0.5f) }
+            loadStockFinder("ALLE", finderStocksIn("ALLE", katalog), speichern = false) { fortschritt(it * 0.5f) }
         } catch (e: FinderOhneAntwort) { e.daten } catch (e: CancellationException) { throw e }
         if (basis.isNotEmpty()) { FaktorSpeicher.universum = basis; FaktorSpeicher.zeit = System.currentTimeMillis() }
     }
     val roh = basis.orEmpty()
-    val ziel = ohneAbbruch { finderEinzel(stock, mitBewertung = false) }.getOrNull() ?: return null
+    val ziel = rethrowCancellation { finderSingleStock(stock, mitBewertung = false) }.getOrNull() ?: return null
     fortschritt(0.55f)
-    var liste = withContext(Dispatchers.Default) { aktienfinderAuffrischen(roh.filter { it.symbol != symbol }, speichern = false) + ziel }
+    var liste = withContext(Dispatchers.Default) { refreshStockFinder(roh.filter { it.symbol != symbol }, speichern = false) + ziel }
     val statistik = HashMap<String, Faktornoten.Statistik?>()
-    suspend fun berechne(fertig: Boolean, stufe: Int = if (fertig) 3 else 1): FaktorStand {
+    suspend fun computeFrom(fertig: Boolean, stufe: Int = if (fertig) 3 else 1): FaktorStand {
         val zd = liste.first { it.symbol == symbol }
-        val g = withContext(Dispatchers.Default) { faktorRechnen(zd, liste, statistik) }
+        val g = withContext(Dispatchers.Default) { computeFactors(zd, liste, statistik) }
         return FaktorStand(zd, g, liste.size, fertig, stufe)
     }
-    zwischen(berechne(false))
+    zwischen(computeFrom(false))
 
     // Stage 2: profiles and annual statements of the comparison securities from the sector and of the dividend payers that are missing for the group of
     // dividend grades (the safety grades need their metrics). Profiles and statements run side by side,
     // together at most FAKTOR_STUFE2_MS.
     var luecken = false
-    val vergleicher = faktorVergleicher(ziel, liste)
+    val vergleicher = factorPeers(ziel, liste)
     val branchenZahler = (listOf(symbol) + vergleicher.filter { (it.dividende ?: 0.0) > 0.0 }.map { it.symbol }).distinct()
-    val zielSektor = Faktornoten.sektorVon(ziel.branche, ziel.sektor)
+    val zielSektor = Faktornoten.sectorFor(ziel.branche, ziel.sektor)
     val mehrZahler = if (branchenZahler.size >= FAKTOR_MIN_ZAHLER) emptyList() else liste
         .filter { it.symbol != symbol && it.symbol !in branchenZahler && (it.dividende ?: 0.0) > 0.0 }
-        .sortedWith(compareByDescending<Aktienfinder.Daten> { zielSektor.isNotBlank() && Faktornoten.sektorVon(it.branche, it.sektor) == zielSektor }
+        .sortedWith(compareByDescending<Aktienfinder.Daten> { zielSektor.isNotBlank() && Faktornoten.sectorFor(it.branche, it.sektor) == zielSektor }
             .thenByDescending { it.boersenwert ?: 0.0 })
         .take(FAKTOR_MIN_ZAHLER - branchenZahler.size)
     val zuLaden = (vergleicher + mehrZahler).distinctBy { it.symbol }
     val ohneProfil = zuLaden.filter { !it.mitDetails }.map { it.symbol }
-    val ohneAbschluss = zuLaden.filter { Aktienfinder.mitBilanz(it.branche) && !FinderBilanzSpeicher.vorhanden(it.symbol) }.map { it.symbol }
+    val ohneAbschluss = zuLaden.filter { Aktienfinder.withFinancials(it.branche) && !FinderBilanzSpeicher.isAvailableNow(it.symbol) }.map { it.symbol }
     if (ohneProfil.isNotEmpty() || ohneAbschluss.isNotEmpty()) {
         val ok = withTimeoutOrNull(FAKTOR_STUFE2_MS) {
             coroutineScope {
-                launch { if (ohneProfil.isNotEmpty()) aktienfinderDetails(ohneProfil, emptyMap()) { fortschritt(0.55f + 0.25f * it) } }
-                launch { if (ohneAbschluss.isNotEmpty()) finderBilanzHolen(ohneAbschluss) { } }
+                launch { if (ohneProfil.isNotEmpty()) loadFinderDetails(ohneProfil, emptyMap()) { fortschritt(0.55f + 0.25f * it) } }
+                launch { if (ohneAbschluss.isNotEmpty()) fetchFinderFinancials(ohneAbschluss) { } }
             }
             true
         }
         if (ok == null) luecken = true
     }
     fortschritt(0.85f)
-    liste = withContext(Dispatchers.Default) { aktienfinderAuffrischen(liste, speichern = false) }
-    zwischen(berechne(false, 2))
+    liste = withContext(Dispatchers.Default) { refreshStockFinder(liste, speichern = false) }
+    zwischen(computeFrom(false, 2))
 
     // Stage 3: dividend series of the stock and the paying comparison securities, limited concurrency, each fetch with a time limit and
     // in total at most FAKTOR_STUFE3_MS. A series without a response is not remembered (otherwise the gap would stay for twelve hours).
@@ -142,14 +142,14 @@ internal suspend fun AppState.faktorNotenHolen(symbol: String, name: String, for
     if ((liste.first { it.symbol == symbol }.dividende ?: 0.0) > 0.0) {
         val jetzt = System.currentTimeMillis()
         val platz = Semaphore(FAKTOR_PARALLEL)
-        val offen = zahler.filter { !FaktorSpeicher.dividendeFrisch(it, jetzt) }
+        val offen = zahler.filter { !FaktorSpeicher.freshDividend(it, jetzt) }
         val ok = withTimeoutOrNull(FAKTOR_STUFE3_MS) {
             coroutineScope {
                 offen.map { s ->
                     async {
                         platz.withPermit {
-                            val z = withTimeoutOrNull(FAKTOR_ABRUF_MS) { ohneAbbruch { faktorZahlungen(s) }.getOrNull() }
-                            if (!z.isNullOrEmpty()) FaktorSpeicher.dividenden[s] = jetzt to Faktornoten.statistik(z, jetzt)
+                            val z = withTimeoutOrNull(FAKTOR_ABRUF_MS) { rethrowCancellation { factorPayments(s) }.getOrNull() }
+                            if (!z.isNullOrEmpty()) FaktorSpeicher.dividenden[s] = jetzt to Faktornoten.paymentStatistics(z, jetzt)
                         }
                     }
                 }.awaitAll()
@@ -159,7 +159,7 @@ internal suspend fun AppState.faktorNotenHolen(symbol: String, name: String, for
         if (ok == null || offen.any { !FaktorSpeicher.dividenden.containsKey(it) }) luecken = true
     }
     zahler.forEach { s -> FaktorSpeicher.dividenden[s]?.let { statistik[s] = it.second } }
-    val ende = berechne(true).let { FaktorStand(it.ziel, it.gesamt, it.vergleich, true, 3, luecken) }
+    val ende = computeFrom(true).let { FaktorStand(it.ziel, it.gesamt, it.vergleich, true, 3, luecken) }
     FaktorSpeicher.stand[symbol] = System.currentTimeMillis() to ende
     fortschritt(1f)
     return ende

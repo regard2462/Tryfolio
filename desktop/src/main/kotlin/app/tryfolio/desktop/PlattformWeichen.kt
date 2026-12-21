@@ -17,7 +17,7 @@ enum class Os {
     WINDOWS, MAC, LINUX;
 
     companion object {
-        fun erkennen(name: String?): Os {
+        fun recognize(name: String?): Os {
             val n = name.orEmpty()
             return when {
                 n.startsWith("Windows", ignoreCase = true) -> WINDOWS
@@ -26,22 +26,22 @@ enum class Os {
             }
         }
 
-        val aktuell: Os by lazy { erkennen(System.getProperty("os.name")) }
+        val aktuell: Os by lazy { recognize(System.getProperty("os.name")) }
     }
 }
 
 // Keyboard shortcuts: on the Mac Cmd applies, otherwise Strg. The Super key (Windows key) is left to the system.
 object Kuerzel {
-    fun hauptTaste(os: Os, ctrl: Boolean, meta: Boolean): Boolean = if (os == Os.MAC) meta else ctrl
+    fun primaryModifierPressed(os: Os, ctrl: Boolean, meta: Boolean): Boolean = if (os == Os.MAC) meta else ctrl
 
     // Cmd+W closes the window on the Mac; elsewhere that is not customary.
-    fun fensterSchliessen(os: Os, meta: Boolean): Boolean = os == Os.MAC && meta
+    fun closesWindow(os: Os, meta: Boolean): Boolean = os == Os.MAC && meta
 
     // Settings: Cmd+comma, only on the Mac.
-    fun einstellungen(os: Os, meta: Boolean): Boolean = os == Os.MAC && meta
+    fun opensSettings(os: Os, meta: Boolean): Boolean = os == Os.MAC && meta
 
     // „Strg+K“ or „Ctrl+K“ in the app's texts becomes „Cmd+K“ on the Mac.
-    fun anzeigen(os: Os, text: String): String =
+    fun shortcutLabel(os: Os, text: String): String =
         if (os == Os.MAC) text.replace("Strg+", "Cmd+").replace("Ctrl+", "Cmd+") else text
 }
 
@@ -57,39 +57,39 @@ object FensterMerker {
     const val STANDARD_HOEHE = 900
 
     // Initial size without a remembered position: phone shape, but at most 90 % of the screen height (laptop with 768 lines).
-    fun anfangsgroesse(bildschirm: Rectangle?): Pair<Int, Int> {
+    fun initialWindowSize(bildschirm: Rectangle?): Pair<Int, Int> {
         val h = bildschirm?.let { minOf(STANDARD_HOEHE, (it.height * 0.9).toInt()).coerceAtLeast(MIN_HOEHE) } ?: STANDARD_HOEHE
         val b = bildschirm?.let { minOf(STANDARD_BREITE, it.width) } ?: STANDARD_BREITE
         return b to h
     }
 
     // Part of the title bar must lie on a screen, otherwise the window cannot be grabbed.
-    fun sichtbar(x: Int, y: Int, breite: Int, bildschirme: List<Rectangle>): Boolean {
+    fun isShown(x: Int, y: Int, breite: Int, bildschirme: List<Rectangle>): Boolean {
         val titel = Rectangle(x, y, breite, 40)
         return bildschirme.any { b -> titel.intersection(b).let { it.width >= 100 && it.height >= 20 } }
     }
 
-    fun begrenzen(lage: FensterLage, bildschirme: List<Rectangle>): FensterLage {
+    fun clampValue(lage: FensterLage, bildschirme: List<Rectangle>): FensterLage {
         if (bildschirme.isEmpty()) return lage
         val gross = bildschirme.maxBy { it.width.toLong() * it.height }
         val b = lage.breite.coerceIn(MIN_BREITE, maxOf(MIN_BREITE, gross.width))
         val h = lage.hoehe.coerceIn(MIN_HOEHE, maxOf(MIN_HOEHE, gross.height))
-        val ok = lage.x != null && lage.y != null && sichtbar(lage.x, lage.y, b, bildschirme)
+        val ok = lage.x != null && lage.y != null && isShown(lage.x, lage.y, b, bildschirme)
         return FensterLage(b, h, if (ok) lage.x else null, if (ok) lage.y else null, lage.maximiert)
     }
 
-    fun laden(datei: File, bildschirme: List<Rectangle>): FensterLage? = runCatching {
+    fun loadFrom(datei: File, bildschirme: List<Rectangle>): FensterLage? = runCatching {
         if (!datei.isFile) return null
         val p = Properties().apply { datei.inputStream().use { load(it) } }
         val b = p.getProperty("breite")?.toIntOrNull() ?: return null
         val h = p.getProperty("hoehe")?.toIntOrNull() ?: return null
-        begrenzen(
+        clampValue(
             FensterLage(b, h, p.getProperty("x")?.toIntOrNull(), p.getProperty("y")?.toIntOrNull(), p.getProperty("maximiert") == "true"),
             bildschirme,
         )
     }.getOrNull()
 
-    fun speichern(datei: File, lage: FensterLage) {
+    fun persist(datei: File, lage: FensterLage) {
         runCatching {
             val p = Properties()
             p.setProperty("breite", lage.breite.toString())
@@ -113,7 +113,7 @@ class EinzelInstanzSperre(private val datei: File) {
 
     // true: this instance is the only one (or the lock could not be created, then the app starts anyway).
     @Synchronized
-    fun sperren(): Boolean {
+    fun shouldBlock(): Boolean {
         if (sperre != null) return true
         return try {
             datei.parentFile?.mkdirs()
@@ -133,7 +133,7 @@ class EinzelInstanzSperre(private val datei: File) {
     }
 
     @Synchronized
-    fun freigeben() {
+    fun removeProtection() {
         runCatching { sperre?.release() }
         runCatching { kanal?.close() }
         sperre = null
@@ -151,7 +151,7 @@ object SystemBefehle {
     }
 
     // Notification on Mac via AppleScript. Title and text go in as arguments, never into the script text.
-    fun macMitteilung(titel: String, text: String): List<String> = listOf(
+    fun macNotificationCommand(titel: String, text: String): List<String> = listOf(
         "osascript",
         "-e", "on run argv",
         "-e", "display notification (item 1 of argv) with title (item 2 of argv)",
@@ -163,7 +163,7 @@ object SystemBefehle {
 // Parts that touch AWT. Call only from main, never in tests (they run without a screen).
 object DesktopIntegration {
     // Before the first AWT call: menu bar at the top of the screen and name in the Dock, light or dark following the system.
-    fun vorAwt(os: Os, anzeigename: String) {
+    fun beforeAwtStart(os: Os, anzeigename: String) {
         if (os == Os.MAC) {
             System.setProperty("apple.laf.useScreenMenuBar", "true")
             System.setProperty("apple.awt.application.name", anzeigename)
@@ -173,7 +173,7 @@ object DesktopIntegration {
 
     // Window class under X11 and XWayland. The taskbar uses it to match the window to the launcher
     // (StartupWMClass in the .desktop file). Without access to sun.awt.X11 the default value remains, nothing breaks.
-    fun linuxFensterklasse(os: Os, klasse: String) {
+    fun setLinuxWindowClass(os: Os, klasse: String) {
         if (os != Os.LINUX || java.awt.GraphicsEnvironment.isHeadless()) return
         runCatching {
             val t = java.awt.Toolkit.getDefaultToolkit()
@@ -184,7 +184,7 @@ object DesktopIntegration {
     }
 
     // Dock and taskbar icon (takes effect where the system allows it) and the entries of the Mac application menu.
-    fun nachAwt(
+    fun afterAwtStart(
         os: Os,
         anzeigename: String,
         symbol: java.awt.Image?,
@@ -214,13 +214,13 @@ object DesktopIntegration {
     }
 
     // Screens in AWT units; empty without a screen (tests, server).
-    fun bildschirme(): List<Rectangle> = runCatching {
+    fun screenBounds(): List<Rectangle> = runCatching {
         if (java.awt.GraphicsEnvironment.isHeadless()) emptyList()
         else java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().screenDevices.map { it.defaultConfiguration.bounds }
     }.getOrDefault(emptyList())
 
     // Usable area of the main screen without taskbar and Dock.
-    fun hauptBildschirm(): Rectangle? = runCatching {
+    fun primaryScreenBounds(): Rectangle? = runCatching {
         if (java.awt.GraphicsEnvironment.isHeadless()) return null
         val gc = java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice.defaultConfiguration
         val rand = java.awt.Toolkit.getDefaultToolkit().getScreenInsets(gc)

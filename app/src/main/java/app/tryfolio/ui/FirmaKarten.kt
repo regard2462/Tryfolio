@@ -50,55 +50,55 @@ import java.time.ZoneOffset
 
 // Three blocks in the „Unternehmen“ block of a US stock: order backlog, auditor, litigation and penalties. Each
 // block is its own loading item directly before its lines (UnternehmenBlock.kt) and appears only with data. The fetches
-// run in the page's scope (SeitenMerker.abrufBisFertig), the models are in the memo.
+// run in the page's scope (SeitenMerker.fetchUntilDone), the models are in the memo.
 
-private fun tagText(iso: String): String = Politik.tag(iso).takeIf { it > 0 }?.let { Fmt.date(it) } ?: iso
+private fun dayText(iso: String): String = Politik.dayOf(iso).takeIf { it > 0 }?.let { Fmt.date(it) } ?: iso
 
 private fun heute(): LocalDate = LocalDate.now(ZoneOffset.UTC)
 
-private fun datei(state: AppState, name: String): SichereDatei? = runCatching { SichereDatei(java.io.File(state.store.ordner, name)) }.getOrNull()
+private fun fileOf(state: AppState, name: String): SichereDatei? = runCatching { SichereDatei(java.io.File(state.store.ordner, name)) }.getOrNull()
 
 // ------------------------------------------------------------ Order backlog
 
 @Composable
-internal fun AuftragsbestandKarte(state: AppState, symbol: String, merker: SeitenMerker?) {
+internal fun BacklogCard(state: AppState, symbol: String, merker: SeitenMerker?) {
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
-    var erg by gemerkt<Auftragsbestand.Ergebnis?>(merker, "fa-ab/$symbol") { null }
-    var geladen by gemerkt(merker, "fa-ab/$symbol/geladen") { false }
+    var erg by remembered<Auftragsbestand.Ergebnis?>(merker, "fa-ab/$symbol") { null }
+    var geladen by remembered(merker, "fa-ab/$symbol/geladen") { false }
     LaunchedEffect(symbol, settings.secKontakt) {
         val lade: suspend CoroutineScope.() -> Unit = lade@{
-            val kennung = SecInsider.kennung(settings.secKontakt) ?: return@lade
+            val kennung = SecInsider.identifierOf(settings.secKontakt) ?: return@lade
             val cik = runCatching { state.ipoCik(symbol) }.getOrNull() ?: return@lade
-            erg = runCatching { AuftragsbestandAbruf.laden(cik, kennung) }.getOrNull()
+            erg = runCatching { AuftragsbestandAbruf.loadFrom(cik, kennung) }.getOrNull()
             geladen = true
         }
         if (geladen) return@LaunchedEffect
-        if (merker != null) merker.abrufBisFertig("fa-ab/$symbol", { geladen }, lade) else lade()
+        if (merker != null) merker.fetchUntilDone("fa-ab/$symbol", { geladen }, lade) else lade()
     }
-    val modell = remember(erg) { erg?.let { auftragsModell(it) } }
-    ModellAusgabe(merker, "fa-auftrag", modell)
+    val modell = remember(erg) { erg?.let { backlogModel(it) } }
+    ModelOutput(merker, "fa-auftrag", modell)
 }
 
-internal fun auftragsModell(e: Auftragsbestand.Ergebnis): ListenModell {
+internal fun backlogModel(e: Auftragsbestand.Ergebnis): ListenModell {
     val zeilen = ArrayList<ZeilenDaten>()
-    zeilen.add(ZeilenDaten("kern") { AuftragsKern(e) })
-    if (e.verlauf.size >= 2) zeilen.add(ZeilenDaten("verlauf") { AuftragsLinie(e.verlauf) })
-    zeilen.add(ZeilenDaten("stand") { KeyValueRow(FirmaTexte.t("ab.stand"), tagText(e.aktuell.ende)) })
-    e.vorjahr?.let { v -> zeilen.add(ZeilenDaten("vorjahr") { KeyValueRow(FirmaTexte.t("ab.vorjahr"), Fmt.dollarKompakt(v.wert)) }) }
-    e.umsatz?.let { u -> zeilen.add(ZeilenDaten("umsatz") { KeyValueRow(FirmaTexte.t("ab.umsatz", e.umsatzJahr?.toString().orEmpty()).trim(), Fmt.dollarKompakt(u)) }) }
+    zeilen.add(ZeilenDaten("kern") { BacklogSummary(e) })
+    if (e.verlauf.size >= 2) zeilen.add(ZeilenDaten("verlauf") { BacklogLine(e.verlauf) })
+    zeilen.add(ZeilenDaten("stand") { KeyValueRow(FirmaTexte.t("ab.stand"), dayText(e.aktuell.ende)) })
+    e.vorjahr?.let { v -> zeilen.add(ZeilenDaten("vorjahr") { KeyValueRow(FirmaTexte.t("ab.vorjahr"), Fmt.compactDollar(v.wert)) }) }
+    e.umsatz?.let { u -> zeilen.add(ZeilenDaten("umsatz") { KeyValueRow(FirmaTexte.t("ab.umsatz", e.umsatzJahr?.toString().orEmpty()).trim(), Fmt.compactDollar(u)) }) }
     return ListenModell(titel = FirmaTexte.t("ab.titel"), gross = true, kern = null, zeilen = zeilen, immerOffen = true, info = FirmaTexte.t("ab.info"))
 }
 
 // Core line as text: „38,6 Mrd. $, das 1,6-Fache des Jahresumsatzes“ (38.6 bn $, 1.6 times annual revenue)
-internal fun auftragsKernText(e: Auftragsbestand.Ergebnis): String =
-    listOfNotNull(Fmt.dollarKompakt(e.aktuell.wert), e.faktor?.let { FirmaTexte.t("ab.faktor", Fmt.num(it, 1)) }).joinToString(", ")
+internal fun backlogSummaryText(e: Auftragsbestand.Ergebnis): String =
+    listOfNotNull(Fmt.compactDollar(e.aktuell.wert), e.faktor?.let { FirmaTexte.t("ab.faktor", Fmt.num(it, 1)) }).joinToString(", ")
 
 // Core line: amount, on the right the change versus the previous year with triangle, below it the multiple of annual revenue
 @Composable
-private fun AuftragsKern(e: Auftragsbestand.Ergebnis) {
+private fun BacklogSummary(e: Auftragsbestand.Ergebnis) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(Fmt.dollarKompakt(e.aktuell.wert), style = MaterialTheme.typography.titleLarge, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))
+            Text(Fmt.compactDollar(e.aktuell.wert), style = MaterialTheme.typography.titleLarge, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))
             e.aenderung?.let { a -> ChangeValue(a, Fmt.signedPct(a, 1), style = MaterialTheme.typography.titleSmall) }
         }
         e.faktor?.let { f -> Text(FirmaTexte.t("ab.faktor", Fmt.num(f, 1)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -107,7 +107,7 @@ private fun AuftragsKern(e: Auftragsbestand.Ergebnis) {
 
 // History of the quarterly snapshots as a line across the full width, start and end labeled with date and value
 @Composable
-private fun AuftragsLinie(punkte: List<Auftragsbestand.Punkt>) {
+private fun BacklogLine(punkte: List<Auftragsbestand.Punkt>) {
     val farbe = MaterialTheme.colorScheme.primary
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     val werte = remember(punkte) { punkte.map { it.wert } }
@@ -127,8 +127,8 @@ private fun AuftragsLinie(punkte: List<Auftragsbestand.Punkt>) {
             drawCircle(farbe, 3.5.dp.toPx(), xy.last())
         }
         Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(tagText(punkte.first().ende) + PUNKT + Fmt.dollarKompakt(punkte.first().wert), style = MaterialTheme.typography.labelSmall, color = grau, maxLines = 1, softWrap = false)
-            Text(tagText(punkte.last().ende) + PUNKT + Fmt.dollarKompakt(punkte.last().wert), style = MaterialTheme.typography.labelSmall, color = grau, maxLines = 1, softWrap = false)
+            Text(dayText(punkte.first().ende) + PUNKT + Fmt.compactDollar(punkte.first().wert), style = MaterialTheme.typography.labelSmall, color = grau, maxLines = 1, softWrap = false)
+            Text(dayText(punkte.last().ende) + PUNKT + Fmt.compactDollar(punkte.last().wert), style = MaterialTheme.typography.labelSmall, color = grau, maxLines = 1, softWrap = false)
         }
     }
 }
@@ -136,50 +136,50 @@ private fun AuftragsLinie(punkte: List<Auftragsbestand.Punkt>) {
 // ------------------------------------------------------------ Auditor
 
 @Composable
-internal fun PrueferKarte(state: AppState, symbol: String, merker: SeitenMerker?) {
+internal fun AuditorCard(state: AppState, symbol: String, merker: SeitenMerker?) {
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
-    var bericht by gemerkt<JahresberichtAbruf.Ergebnis?>(merker, "fa-pr/$symbol") { null }
-    var cik by gemerkt(merker, "fa-pr/$symbol/cik") { "" }
-    var geladen by gemerkt(merker, "fa-pr/$symbol/geladen") { false }
+    var bericht by remembered<JahresberichtAbruf.Ergebnis?>(merker, "fa-pr/$symbol") { null }
+    var cik by remembered(merker, "fa-pr/$symbol/cik") { "" }
+    var geladen by remembered(merker, "fa-pr/$symbol/geladen") { false }
     val indexStand by PcaobAbruf.stand.collectAsStateWithLifecycle()
     val laeuft by PcaobAbruf.laeuft.collectAsStateWithLifecycle()
-    val pdatei = remember(state) { datei(state, "pcaob_index.txt") }
+    val pdatei = remember(state) { fileOf(state, "pcaob_index.txt") }
     LaunchedEffect(symbol, settings.secKontakt) {
         val lade: suspend CoroutineScope.() -> Unit = lade@{
-            val kennung = SecInsider.kennung(settings.secKontakt) ?: return@lade
+            val kennung = SecInsider.identifierOf(settings.secKontakt) ?: return@lade
             val c = runCatching { state.ipoCik(symbol) }.getOrNull() ?: return@lade
-            withContext(Dispatchers.Default) { PcaobAbruf.vorhanden(pdatei) }
+            withContext(Dispatchers.Default) { PcaobAbruf.isAvailableNow(pdatei) }
             cik = c
             bericht = runCatching {
-                JahresberichtAbruf.laden(c, kennung, heute().year, datei = datei(state, "jahresbericht_befund.json"))
+                JahresberichtAbruf.loadFrom(c, kennung, heute().year, datei = fileOf(state, "jahresbericht_befund.json"))
             }.getOrNull()
             geladen = true
         }
         if (geladen) return@LaunchedEffect
-        if (merker != null) merker.abrufBisFertig("fa-pr/$symbol", { geladen }, lade) else lade()
+        if (merker != null) merker.fetchUntilDone("fa-pr/$symbol", { geladen }, lade) else lade()
     }
-    val partner = remember(cik, indexStand) { if (cik.isEmpty()) null else PcaobAbruf.vorhanden(pdatei)?.fuer(cik) }
-    val kannLaden = remember(cik, indexStand, laeuft) { cik.isNotEmpty() && PcaobAbruf.veraltet(pdatei, heute()) }
+    val partner = remember(cik, indexStand) { if (cik.isEmpty()) null else PcaobAbruf.isAvailableNow(pdatei)?.forItem(cik) }
+    val kannLaden = remember(cik, indexStand, laeuft) { cik.isNotEmpty() && PcaobAbruf.isOutdated(pdatei, heute()) }
     val uri = LocalUriHandler.current
     val modell = remember(bericht, partner, kannLaden, laeuft) {
-        pruefModell(bericht, partner, if (kannLaden) laeuft else null, uri, { PcaobAbruf.starten(pdatei, heute()) })
+        auditorModel(bericht, partner, if (kannLaden) laeuft else null, uri, { PcaobAbruf.startUp(pdatei, heute()) })
     }
-    if (partner != null) QuellenMelden(QuelleLink(Pcaob.QUELLE, Pcaob.QUELLE_ADRESSE))
-    ModellAusgabe(merker, "fa-pruefer", modell)
+    if (partner != null) ReportSources(QuelleLink(Pcaob.QUELLE, Pcaob.QUELLE_ADRESSE))
+    ModelOutput(merker, "fa-pruefer", modell)
 }
 
 private const val PCAOB_MB = "13"
 
 // Auditor change (8-K Item 4.01) is already shown by the topic „Warnzeichen“ (Warning signs) and is not repeated here.
 // laeuft: null if there is nothing to load; otherwise whether the fetch is currently running
-internal fun pruefModell(
+internal fun auditorModel(
     jb: JahresberichtAbruf.Ergebnis?, partner: Pcaob.Ergebnis?, laeuft: Boolean?,
     uri: androidx.compose.ui.platform.UriHandler, laden: () -> Unit,
 ): ListenModell? {
     val b = jb?.befund
     val name = b?.pruefer?.takeIf { it.isNotBlank() } ?: partner?.aktuell?.firma.orEmpty()
     val warn = listOf(b?.zweifel == true, b?.schwaeche == true).count { it }
-    val camListe = b?.cams?.let { app.tryfolio.market.Jahresbericht.camTitel(it) }.orEmpty()
+    val camListe = b?.cams?.let { app.tryfolio.market.Jahresbericht.camTitles(it) }.orEmpty()
     if (name.isBlank() && warn == 0 && camListe.isEmpty()) return null
     val jahre = b?.seit?.takeIf { it > 0 }?.let { heute().year - it }
     val unten = when {
@@ -210,7 +210,7 @@ internal fun pruefModell(
     }
     if (b?.zweifel == true) zeilen.add(ZeilenDaten("zweifel") { KeyValueRow(FirmaTexte.t("pr.zweifel"), FirmaTexte.t("pr.zweifelJa"), valueColor = LocalSignal.current.warn) })
     if (b?.schwaeche == true) zeilen.add(ZeilenDaten("schwaeche") { KeyValueRow(FirmaTexte.t("pr.schwaeche"), FirmaTexte.t("pr.schwaecheJa"), valueColor = LocalSignal.current.warn) })
-    if (camListe.isNotEmpty()) zeilen.add(ZeilenDaten("cams") { TitelListe(FirmaTexte.t("pr.cams"), camListe) })
+    if (camListe.isNotEmpty()) zeilen.add(ZeilenDaten("cams") { TitledList(FirmaTexte.t("pr.cams"), camListe) })
     if (jb != null && b != null) zeilen.add(ZeilenDaten("bericht") {
         KeyValueRow(FirmaTexte.t("pr.bericht"), FirmaTexte.t("pr.berichtWert", jb.stichtag.take(4)), onClick = { runCatching { uri.openUri(jb.adresse) } })
     })
@@ -224,7 +224,7 @@ internal fun pruefModell(
 
 // Label with a list of titles below it; the titles wrap and stay complete
 @Composable
-private fun TitelListe(label: String, titel: List<String>) {
+private fun TitledList(label: String, titel: List<String>) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
         Text(label, style = MaterialTheme.typography.bodyMedium)
         titel.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp)) }
@@ -234,83 +234,83 @@ private fun TitelListe(label: String, titel: List<String>) {
 // ------------------------------------------------------------ Litigation and penalties
 
 @Composable
-internal fun RechtsstreitKarte(state: AppState, symbol: String, firma: String, merker: SeitenMerker?) {
+internal fun LitigationCard(state: AppState, symbol: String, firma: String, merker: SeitenMerker?) {
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
-    var erg by gemerkt<Verfahren.Ergebnis?>(merker, "fa-rs/$symbol") { null }
-    var geladen by gemerkt(merker, "fa-rs/$symbol/geladen") { false }
-    var secFertig by gemerkt(merker, "fa-rs/$symbol/sec") { false }
+    var erg by remembered<Verfahren.Ergebnis?>(merker, "fa-rs/$symbol") { null }
+    var geladen by remembered(merker, "fa-rs/$symbol/geladen") { false }
+    var secFertig by remembered(merker, "fa-rs/$symbol/sec") { false }
     // OSHA penalties (Department of Labor), only with a key under Zugaenge; dolFertig: queried for this key
-    var osha by gemerkt<Arbeitsschutz.Ergebnis?>(merker, "fa-rs/$symbol/osha") { null }
-    var dolFertig by gemerkt(merker, "fa-rs/$symbol/dol") { "" }
+    var osha by remembered<Arbeitsschutz.Ergebnis?>(merker, "fa-rs/$symbol/osha") { null }
+    var dolFertig by remembered(merker, "fa-rs/$symbol/dol") { "" }
     // [0.88] Correspondence with the SEC (CORRESP and UPLOAD) from the list of filings: the same fetch as in the 8-K card
-    var achtk by gemerkt<app.tryfolio.market.AchtKAbruf.Ergebnis?>(merker, "fa-rs/$symbol/achtk") { app.tryfolio.market.AchtKAbruf.gemerkt(symbol) }
+    var achtk by remembered<app.tryfolio.market.AchtKAbruf.Ergebnis?>(merker, "fa-rs/$symbol/achtk") { app.tryfolio.market.AchtKAbruf.remembered(symbol) }
     // Lawsuits and rulings: free (EU courts, CMA, Department of Justice) and with token (CourtListener, federal courts)
-    var frei by gemerkt<Klagen.Ergebnis?>(merker, "fa-rs/$symbol/kl") { null }
-    var freiFertig by gemerkt(merker, "fa-rs/$symbol/klf") { false }
-    var gericht by gemerkt<Klagen.Ergebnis?>(merker, "fa-rs/$symbol/cl") { null }
-    var clFertig by gemerkt(merker, "fa-rs/$symbol/clt") { "" }
+    var frei by remembered<Klagen.Ergebnis?>(merker, "fa-rs/$symbol/kl") { null }
+    var freiFertig by remembered(merker, "fa-rs/$symbol/klf") { false }
+    var gericht by remembered<Klagen.Ergebnis?>(merker, "fa-rs/$symbol/cl") { null }
+    var clFertig by remembered(merker, "fa-rs/$symbol/clt") { "" }
     LaunchedEffect(symbol, settings.secKontakt, settings.keyDol, settings.keyCourtListener) {
         val dol = settings.keyDol.trim()
         val cl = settings.keyCourtListener.trim()
-        val kennung = SecInsider.kennung(settings.secKontakt)
+        val kennung = SecInsider.identifierOf(settings.secKontakt)
         val fertig: () -> Boolean = { geladen && (kennung == null || secFertig) && (dol.isEmpty() || dolFertig == dol) && (cl.isEmpty() || clFertig == cl) }
         val lade: suspend CoroutineScope.() -> Unit = lade@{ kotlinx.coroutines.coroutineScope {
             // Lawsuits and rulings run alongside the SEC part; hits from CMA and DOJ appear before the slow EU query
             val freiAbruf = if (freiFertig) null else async {
-                frei = runCatching { KlagenAbruf.laden(firma) { t -> frei = t.takeIf { !it.leer } } }.getOrNull()?.takeIf { !it.leer } ?: frei
+                frei = runCatching { KlagenAbruf.loadFrom(firma) { t -> frei = t.takeIf { !it.leer } } }.getOrNull()?.takeIf { !it.leer } ?: frei
                 freiFertig = true
             }
             if (kennung != null && !secFertig) {
                 val cik = runCatching { state.ipoCik(symbol) }.getOrNull()
                 if (cik != null) {
                     val jb = runCatching {
-                        JahresberichtAbruf.laden(cik, kennung, heute().year, datei = datei(state, "jahresbericht_befund.json"))
+                        JahresberichtAbruf.loadFrom(cik, kennung, heute().year, datei = fileOf(state, "jahresbericht_befund.json"))
                     }.getOrNull()
                     erg = runCatching {
-                        VerfahrenAbruf.laden(cik, firma, kennung, jb?.befund?.verfahren.orEmpty(), jb?.adresse.orEmpty())
+                        VerfahrenAbruf.loadFrom(cik, firma, kennung, jb?.befund?.verfahren.orEmpty(), jb?.adresse.orEmpty())
                     }.getOrNull()?.takeIf { !it.leer }
                     if (app.tryfolio.market.SecRueckfall.US_KUERZEL.matches(symbol)) {
-                        achtk = runCatching { app.tryfolio.market.AchtKAbruf.laden(symbol, kennung, cik, heute(), datei(state, "achtk_gelesen.json")) }.getOrNull() ?: achtk
+                        achtk = runCatching { app.tryfolio.market.AchtKAbruf.loadFrom(symbol, kennung, cik, heute(), fileOf(state, "achtk_gelesen.json")) }.getOrNull() ?: achtk
                     }
                 }
                 secFertig = true
             }
             if (dol.isNotEmpty() && dolFertig != dol) {
-                osha = runCatching { ArbeitsschutzAbruf.laden(firma, dol, state.kontingent) }.getOrNull()
+                osha = runCatching { ArbeitsschutzAbruf.loadFrom(firma, dol, state.kontingent) }.getOrNull()
                 dolFertig = dol
             }
             if (cl.isNotEmpty() && clFertig != cl) {
-                gericht = runCatching { KlagenAbruf.gericht(firma, cl, holen = { u -> state.weitere.gerichtsakten(u, cl) }) }.getOrNull()?.takeIf { !it.leer }
+                gericht = runCatching { KlagenAbruf.germanCourtName(firma, cl, holen = { u -> state.weitere.fetchCourtDockets(u, cl) }) }.getOrNull()?.takeIf { !it.leer }
                 clFertig = cl
             }
             freiAbruf?.await()
             geladen = true
         } }
         if (fertig()) return@LaunchedEffect
-        if (merker != null) merker.abrufBisFertig("fa-rs/$symbol", fertig, lade) else lade()
+        if (merker != null) merker.fetchUntilDone("fa-rs/$symbol", fertig, lade) else lade()
     }
     val uri = LocalUriHandler.current
-    if (osha != null) QuellenMelden(NennQuellen.OSHA)
-    val klagen = remember(frei, gericht) { Klagen.zusammen(frei, gericht) }
-    val quellen = remember(klagen) { klagen?.faelle.orEmpty().map { it.quelle }.distinct().map { klagenQuelle(it) } }
-    if (quellen.isNotEmpty()) QuellenMelden(*quellen.toTypedArray())
+    if (osha != null) ReportSources(NennQuellen.OSHA)
+    val klagen = remember(frei, gericht) { Klagen.joinTogether(frei, gericht) }
+    val quellen = remember(klagen) { klagen?.faelle.orEmpty().map { it.quelle }.distinct().map { lawsuitSource(it) } }
+    if (quellen.isNotEmpty()) ReportSources(*quellen.toTypedArray())
     val briefe = achtk?.zusatz?.takeIf { it.briefe > 0 && it.brief != null }
-    val briefLink = briefe?.brief?.let { b -> SecInsider.archivAdresse(achtk?.cik.orEmpty(), b.accession, b.datei) }.orEmpty()
+    val briefLink = briefe?.brief?.let { b -> SecInsider.filingArchiveUrl(achtk?.cik.orEmpty(), b.accession, b.datei) }.orEmpty()
     val modell = remember(erg, osha, klagen, briefe) {
         if (erg == null && osha == null && klagen == null && briefe == null) null
-        else rechtsModell(
+        else litigationModel(
             (erg ?: Verfahren.Ergebnis(emptyList(), null, null, null)).copy(arbeitsschutz = osha), firma, uri, klagen, erg != null,
             briefe = briefe, briefLink = briefLink,
         )
     }
-    ModellAusgabe(merker, "fa-recht", modell)
+    ModelOutput(merker, "fa-recht", modell)
 }
 
 // Keyword search of the news page (the former search /search?keys= no longer exists)
-private fun dojAdresse(firma: String): String = "https://www.justice.gov/news?search_api_fulltext=" +java.net.URLEncoder.encode(Verfahren.kurzname(firma), "UTF-8")
+private fun dojUrl(firma: String): String = "https://www.justice.gov/news?search_api_fulltext=" +java.net.URLEncoder.encode(Verfahren.shortSecurityName(firma), "UTF-8")
 
 // klagen: lawsuits, rulings and authority decisions (market/FirmaKlagen.kt); us: result from the SEC sources is available
-internal fun rechtsModell(
+internal fun litigationModel(
     e: Verfahren.Ergebnis, firma: String, uri: androidx.compose.ui.platform.UriHandler,
     klagen: Klagen.Ergebnis? = null, us: Boolean = false, stichtag: LocalDate = heute(),
     briefe: app.tryfolio.market.AchtK.Zusatz? = null, briefLink: String = "",
@@ -321,32 +321,32 @@ internal fun rechtsModell(
         teile.add(KernTeil(FirmaTexte.t(if (klagen.mehr) "rs.offenBundMind" else "rs.offenBund", klagen.offeneBund.toString())))
     }
     if (anzahl > 0) teile.add(KernTeil(FirmaTexte.t("rs.verfahren", anzahl.toString())))
-    e.rueckstellung?.let { teile.add(KernTeil(FirmaTexte.t("rs.rueck", Fmt.dollarKompakt(it)))) }
+    e.rueckstellung?.let { teile.add(KernTeil(FirmaTexte.t("rs.rueck", Fmt.compactDollar(it)))) }
     val osha = e.arbeitsschutz
-    if (osha != null) teile.add(KernTeil(FirmaTexte.t(if (osha.mindestens) "rs.oshaMind" else "rs.osha", Fmt.dollarKompakt(osha.summe))))
+    if (osha != null) teile.add(KernTeil(FirmaTexte.t(if (osha.mindestens) "rs.oshaMind" else "rs.osha", Fmt.compactDollar(osha.summe))))
     val rest = ArrayList<String>()
-    e.umwelt?.let { rest.add(FirmaTexte.t("rs.bussgeld", Fmt.dollarKompakt(it))) }
-    val vergleiche = klagen?.strafen(stichtag) ?: 0.0
-    if (vergleiche > 0) rest.add(FirmaTexte.t("rs.vergleiche", Fmt.dollarKompakt(vergleiche)))
+    e.umwelt?.let { rest.add(FirmaTexte.t("rs.bussgeld", Fmt.compactDollar(it))) }
+    val vergleiche = klagen?.penaltyTotal(stichtag) ?: 0.0
+    if (vergleiche > 0) rest.add(FirmaTexte.t("rs.vergleiche", Fmt.compactDollar(vergleiche)))
     if (teile.isEmpty() && rest.isNotEmpty()) teile.add(KernTeil(rest.removeAt(0)))
     if (teile.isEmpty() && klagen != null && !klagen.leer) teile.add(KernTeil(FirmaTexte.t("rs.verfahren", klagen.faelle.size.toString())))
     val unten = if (rest.isEmpty()) null else KernTeil(rest.joinToString(PUNKT))
     val zeilen = ArrayList<ZeilenDaten>()
-    e.rueckstellung?.let { r -> zeilen.add(ZeilenDaten("rueck") { KeyValueRow(FirmaTexte.t("rs.rueckZeile"), Fmt.dollarKompakt(r)) }) }
-    e.moeglich?.let { m -> zeilen.add(ZeilenDaten("moeglich") { KeyValueRow(FirmaTexte.t("rs.moeglich"), Fmt.dollarKompakt(m)) }) }
+    e.rueckstellung?.let { r -> zeilen.add(ZeilenDaten("rueck") { KeyValueRow(FirmaTexte.t("rs.rueckZeile"), Fmt.compactDollar(r)) }) }
+    e.moeglich?.let { m -> zeilen.add(ZeilenDaten("moeglich") { KeyValueRow(FirmaTexte.t("rs.moeglich"), Fmt.compactDollar(m)) }) }
     // Charts and cases: SEC filings count in the proceedings per year, OSHA penalties in the penalties per year
     if (klagen != null) {
         val sec = e.eintraege.filter { it.art == Verfahren.Art.SEC_URTEIL || it.art == Verfahren.Art.SEC_VERFAHREN }.map { it.jahr }.filter { it > 0 }
         val osStrafen = osha?.faelle.orEmpty().mapNotNull { f -> f.datum.take(4).toIntOrNull()?.let { it to f.strafe } }
-        zeilen.addAll(klagenZeilen(klagen, sec, osStrafen, stichtag, uri))
+        zeilen.addAll(lawsuitRows(klagen, sec, osStrafen, stichtag, uri))
     }
-    e.sortiert.forEachIndexed { i, v -> zeilen.add(ZeilenDaten("v$i-" + v.titel) { MitTrenner(i > 0) { VerfahrenZeile(v, uri) } }) }
+    e.sortiert.forEachIndexed { i, v -> zeilen.add(ZeilenDaten("v$i-" + v.titel) { WithDivider(i > 0) { ProceedingRow(v, uri) } }) }
     if (osha != null) {
         zeilen.add(ZeilenDaten("osha-zahl") { KeyValueRow(FirmaTexte.t("rs.oshaInsp"), osha.inspektionen.toString()) })
-        osha.faelle.forEachIndexed { i, f -> zeilen.add(ZeilenDaten("osha-" + f.nummer) { MitTrenner(i > 0) { VerfahrenZeile(oshaEintrag(f), uri) } }) }
+        osha.faelle.forEachIndexed { i, f -> zeilen.add(ZeilenDaten("osha-" + f.nummer) { WithDivider(i > 0) { ProceedingRow(oshaEntry(f), uri) } }) }
     }
-    if (us && Klagen.eindeutig(firma)) {
-        zeilen.add(ZeilenDaten("cl-web") { KeyValueRow(FirmaTexte.t("rs.cl"), FirmaTexte.t("rs.clWert"), valueColor = MaterialTheme.colorScheme.primary, onClick = { runCatching { uri.openUri(Klagen.clWeb(firma)) } }) })
+    if (us && Klagen.makeUnique(firma)) {
+        zeilen.add(ZeilenDaten("cl-web") { KeyValueRow(FirmaTexte.t("rs.cl"), FirmaTexte.t("rs.clWert"), valueColor = MaterialTheme.colorScheme.primary, onClick = { runCatching { uri.openUri(Klagen.courtListenerWebUrl(firma)) } }) })
     }
     // [0.88] Correspondence with the SEC: number of letters (CORRESP and UPLOAD, 24 months), last date, tap opens the last letter
     briefe?.takeIf { it.briefe > 0 && it.brief != null }?.let { b ->
@@ -354,12 +354,12 @@ internal fun rechtsModell(
         zeilen.add(ZeilenDaten("briefe") {
             KeyValueRow(
                 z.t("brief.label"), b.briefe.toString(),
-                hint = z.t(if (b.briefe == 1) "brief.hint.1" else "brief.hint.n", b.briefe.toString(), tagText(b.brief!!.eingang)),
+                hint = z.t(if (b.briefe == 1) "brief.hint.1" else "brief.hint.n", b.briefe.toString(), dayText(b.brief!!.eingang)),
                 onClick = if (briefLink.isBlank()) null else ({ runCatching { uri.openUri(briefLink) } }),
             )
         })
     }
-    zeilen.add(ZeilenDaten("doj") { KeyValueRow(FirmaTexte.t("rs.doj"), FirmaTexte.t("rs.dojWert"), valueColor = MaterialTheme.colorScheme.primary, onClick = { runCatching { uri.openUri(dojAdresse(firma)) } }) })
+    zeilen.add(ZeilenDaten("doj") { KeyValueRow(FirmaTexte.t("rs.doj"), FirmaTexte.t("rs.dojWert"), valueColor = MaterialTheme.colorScheme.primary, onClick = { runCatching { uri.openUri(dojUrl(firma)) } }) })
     return ListenModell(
         titel = FirmaTexte.t("rs.titel"), gross = true,
         kern = if (teile.isEmpty()) null else KernZeile(teile, unten),
@@ -371,7 +371,7 @@ internal fun rechtsModell(
 }
 
 // A case from the OSHA data as a line: establishment, penalty on the right, below it place, type of violation with regulation and date
-private fun oshaEintrag(f: Arbeitsschutz.Fall): Verfahren.Eintrag {
+private fun oshaEntry(f: Arbeitsschutz.Fall): Verfahren.Eintrag {
     val art = when (f.art) {
         "W" -> FirmaTexte.t("rs.vW")
         "R" -> FirmaTexte.t("rs.vR")
@@ -381,13 +381,13 @@ private fun oshaEintrag(f: Arbeitsschutz.Fall): Verfahren.Eintrag {
     }
     val menge = if (f.verstoesse == 1) FirmaTexte.t("rs.verstoss1") else FirmaTexte.t("rs.verstoss", f.verstoesse.toString())
     return Verfahren.Eintrag(
-        Verfahren.Art.ARBEITSSCHUTZ, Arbeitsschutz.lesbar(f.betrieb), listOf(f.ort.lowercase().split(' ').joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }, f.staat)
+        Verfahren.Art.ARBEITSSCHUTZ, Arbeitsschutz.isReadable(f.betrieb), listOf(f.ort.lowercase().split(' ').joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }, f.staat)
             .filter { it.isNotBlank() }.joinToString(", "),
         f.datum.take(4).toIntOrNull() ?: 0, f.strafe, f.link, f.datum, listOf(art, menge, f.norm).filter { it.isNotBlank() }.joinToString(", "),
     )
 }
 
-private fun artText(a: Verfahren.Art): String = FirmaTexte.t(
+private fun kindText(a: Verfahren.Art): String = FirmaTexte.t(
     when (a) {
         Verfahren.Art.BERICHT -> "rs.bericht"
         Verfahren.Art.SEC_URTEIL -> "rs.secUrteil"
@@ -401,7 +401,7 @@ private fun artText(a: Verfahren.Art): String = FirmaTexte.t(
 
 // Title (wraps) with amount on the right on one line, below it source, court or authority and year
 @Composable
-private fun VerfahrenZeile(v: Verfahren.Eintrag, uri: androidx.compose.ui.platform.UriHandler) {
+private fun ProceedingRow(v: Verfahren.Eintrag, uri: androidx.compose.ui.platform.UriHandler) {
     Column(
         Modifier.fillMaxWidth()
             .then(if (v.link.isNotBlank()) Modifier.clickable { runCatching { uri.openUri(v.link) } } else Modifier)
@@ -410,7 +410,7 @@ private fun VerfahrenZeile(v: Verfahren.Eintrag, uri: androidx.compose.ui.platfo
         Row(verticalAlignment = Alignment.Top) {
             Text(v.titel, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
             v.betrag?.let { b ->
-                Text(Fmt.dollarKompakt(b), style = MaterialTheme.typography.titleSmall, color = LocalSignal.current.warn, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 12.dp))
+                Text(Fmt.compactDollar(b), style = MaterialTheme.typography.titleSmall, color = LocalSignal.current.warn, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 12.dp))
             }
         }
         // Subject as a quote of the English original (SEC), written out in full
@@ -421,8 +421,8 @@ private fun VerfahrenZeile(v: Verfahren.Eintrag, uri: androidx.compose.ui.platfo
                 modifier = Modifier.padding(top = 2.dp),
             )
         }
-        PunktZeile(
-            listOf(artText(v.art), v.stelle, v.zusatz, if (v.datum.isNotBlank()) tagText(v.datum) else if (v.jahr > 0) v.jahr.toString() else ""),
+        DotSeparatedRow(
+            listOf(kindText(v.art), v.stelle, v.zusatz, if (v.datum.isNotBlank()) dayText(v.datum) else if (v.jahr > 0) v.jahr.toString() else ""),
             style = MaterialTheme.typography.bodySmall,
         )
     }

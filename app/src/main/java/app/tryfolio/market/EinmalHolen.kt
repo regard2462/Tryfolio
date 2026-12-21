@@ -14,7 +14,7 @@ internal class EinmalHolen<T : Any>(private val holen: suspend () -> T?) {
     // Counts completed attempts (with or without a result), not cancelled ones
     @Volatile private var versuche = 0
 
-    suspend fun hole(): T? {
+    suspend fun getOrFetch(): T? {
         wert?.let { return it }
         val vorher = versuche
         return sperre.withLock {
@@ -29,7 +29,7 @@ internal class EinmalHolen<T : Any>(private val holen: suspend () -> T?) {
     }
 
     // Forget the value, but only if it is still the one that did not work; one fetched anew in the meantime stays.
-    fun verwerfen(gesehen: T?) {
+    fun discardStore(gesehen: T?) {
         if (wert == gesehen) wert = null
     }
 }

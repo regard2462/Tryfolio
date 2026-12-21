@@ -22,23 +22,23 @@ object FirmaName {
     )
 
     // Words of the name without legal form and additions at the end, without periods, in lower case
-    fun woerter(name: String): List<String> {
-        val w = Firmenname.worte(name).map { it.replace(Regex("\\.com$"), "").replace(".", "").replace("'", "") }.filter { it.isNotEmpty() }.toMutableList()
+    fun wordList(name: String): List<String> {
+        val w = Firmenname.wordTokens(name).map { it.replace(Regex("\\.com$"), "").replace(".", "").replace("'", "") }.filter { it.isNotEmpty() }.toMutableList()
         if (w.size > 1 && w.first() == "the") w.removeAt(0)
         while (w.size > 1 && w.last() in ENDE) w.removeAt(w.size - 1)
         return w
     }
 
     // Key written together ("ExxonMobil" and "Exxon Mobil" equal); empty for a name that is too short
-    fun schluessel(name: String): String = woerter(name).joinToString("").takeIf { it.length >= 4 }.orEmpty()
+    fun keyOf(name: String): String = wordList(name).joinToString("").takeIf { it.length >= 4 }.orEmpty()
 
     // Keys of the company from all known names (catalog name, name of the page, long name), without duplicates
-    fun schluessel(namen: List<String>): List<String> = namen.map { schluessel(it) }.filter { it.isNotEmpty() }.distinct()
+    fun keyOf(namen: List<String>): List<String> = namen.map { keyOf(it) }.filter { it.isNotEmpty() }.distinct()
 
     // Does the name from the source match one of the company keys?
-    fun passt(quellenName: String, firma: List<String>): Boolean {
+    fun fitsTo(quellenName: String, firma: List<String>): Boolean {
         if (firma.isEmpty()) return false
-        val w = woerter(quellenName)
+        val w = wordList(quellenName)
         if (w.isEmpty()) return false
         if (w.joinToString("") in firma) return true
         // Starts with the company name, followed only by additions
@@ -49,9 +49,9 @@ object FirmaName {
     }
 
     // All names under which the page knows the company: catalog name, long name and name of the page
-    fun namenDerSeite(symbol: String, name: String, langerName: String?): List<String> {
+    fun pageCompanyNames(symbol: String, name: String, langerName: String?): List<String> {
         val katalog = Catalog.loaded()?.aktien?.firstOrNull { it.s == symbol }?.n
         val eigene = listOfNotNull(katalog, langerName?.takeIf { it.isNotBlank() }, name.takeIf { it.isNotBlank() }).distinct()
-        return (eigene + eigene.flatMap { MARKEN[schluessel(it)].orEmpty() }).distinct()
+        return (eigene + eigene.flatMap { MARKEN[keyOf(it)].orEmpty() }).distinct()
     }
 }

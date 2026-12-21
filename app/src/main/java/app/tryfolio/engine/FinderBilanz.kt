@@ -28,7 +28,7 @@ object FinderBilanz {
     // Mohanram G). Older entries stay valid for everything else; the new scores are missing there until the next fetch.
     const val SCORE_STAND = 2
 
-    fun aktuell(e: Eintrag, jetzt: Long): Boolean = gueltig(e, jetzt) && (e.j.isEmpty() || e.f >= FELDSTAND)
+    fun currentOne(e: Eintrag, jetzt: Long): Boolean = validated(e, jetzt) && (e.j.isEmpty() || e.f >= FELDSTAND)
 
     @Serializable
     data class Datei(val eintraege: Map<String, Eintrag> = emptyMap())
@@ -36,31 +36,31 @@ object FinderBilanz {
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
 
     // valid as long as younger than 30 days (without years 7 days); a time in the future (misset clock) is not valid.
-    fun gueltig(e: Eintrag, jetzt: Long): Boolean {
+    fun validated(e: Eintrag, jetzt: Long): Boolean {
         val alter = jetzt - e.t
         return alter >= 0 && alter < if (e.j.isEmpty()) LEER_MS else GUELTIG_MS
     }
 
-    fun eintrag(jahre: List<Qualitaet.Jahr>, jetzt: Long): Eintrag = Eintrag(jetzt, jahre.takeLast(JAHRE), SCORE_STAND)
+    fun entryFor(jahre: List<Qualitaet.Jahr>, jetzt: Long): Eintrag = Eintrag(jetzt, jahre.takeLast(JAHRE), SCORE_STAND)
 
-    fun lesen(text: String): Map<String, Eintrag> =
+    fun readFrom(text: String): Map<String, Eintrag> =
         runCatching { json.decodeFromString(Datei.serializer(), text).eintraege }.getOrDefault(emptyMap())
 
     // only valid entries go into the file so that it does not grow over time.
-    fun schreiben(eintraege: Map<String, Eintrag>, jetzt: Long): String =
-        json.encodeToString(Datei.serializer(), Datei(eintraege.filterValues { gueltig(it, jetzt) }))
+    fun writeOut(eintraege: Map<String, Eintrag>, jetzt: Long): String =
+        json.encodeToString(Datei.serializer(), Datei(eintraege.filterValues { validated(it, jetzt) }))
 
     // result per security: F-score extrapolated to nine checks (null with fewer than six checkable ones), Altman zone
     // and the balance sheet traffic light with its reasons.
     data class Werte(val fScore: Double?, val zone: Qualitaet.Zone?, val bilanz: Bewertungsblick.Bilanz?, val altmanZ: Double? = null)
 
     // boersenwert in the reporting currency; without it only Altman is missing for manufacturers. fassung null: without Altman.
-    fun werte(jahre: List<Qualitaet.Jahr>, boersenwert: Double?, fassung: Qualitaet.Fassung? = Qualitaet.Fassung.HERSTELLER): Werte? {
+    fun valuesOf(jahre: List<Qualitaet.Jahr>, boersenwert: Double?, fassung: Qualitaet.Fassung? = Qualitaet.Fassung.HERSTELLER): Werte? {
         if (jahre.isEmpty()) return null
         val f = Qualitaet.piotroski(jahre)
-        val fScore = f?.takeIf { Qualitaet.stufe(it) != null }?.let { it.score * 9.0 / it.geprueft }
+        val fScore = f?.takeIf { Qualitaet.levelOf(it) != null }?.let { it.score * 9.0 / it.geprueft }
         val z = fassung?.let { Qualitaet.altman(jahre.last(), boersenwert, it) }
-        val bilanz = Bewertungsblick.bilanz(f, z)
+        val bilanz = Bewertungsblick.balanceOf(f, z)
         if (fScore == null && z == null) return null
         return Werte(fScore, z?.zone, bilanz, z?.z)
     }

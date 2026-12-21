@@ -66,7 +66,7 @@ internal data class BefehlEintrag(
 
 // Compact desktop quick search (Strg+K / Cmd+K) for securities and app areas.
 @Composable
-internal fun DesktopSchnellsuche(
+internal fun DesktopQuickSearch(
     state: AppState,
     onClose: () -> Unit,
 ) {
@@ -180,9 +180,9 @@ internal fun DesktopSchnellsuche(
         if (aktivIndex >= treffer.size) aktivIndex = (treffer.size - 1).coerceAtLeast(0)
     }
 
-    fun ausfuehren(eintrag: BefehlEintrag) {
+    fun executePlan(eintrag: BefehlEintrag) {
         onClose()
-        state.springeDirekt(eintrag.route)
+        state.jumpToRoute(eintrag.route)
     }
 
     Box(
@@ -211,7 +211,7 @@ internal fun DesktopSchnellsuche(
                             true
                         }
                         Key.Enter -> {
-                            treffer.getOrNull(aktivIndex)?.let { ausfuehren(it) }
+                            treffer.getOrNull(aktivIndex)?.let { executePlan(it) }
                             true
                         }
                         else -> false
@@ -280,7 +280,7 @@ internal fun DesktopSchnellsuche(
                                         if (aktiv) MaterialTheme.colorScheme.surfaceContainerHighest
                                         else Color.Transparent,
                                     )
-                                    .clickable { ausfuehren(item) }
+                                    .clickable { executePlan(item) }
                                     .padding(horizontal = 14.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {

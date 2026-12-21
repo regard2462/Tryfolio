@@ -18,12 +18,12 @@ import java.io.IOException
 object AbgleichPlattform {
     val verfuegbar: Boolean = true
 
-    fun oeffnen(verweis: String): AbgleichOrdner? = runCatching { DokumentOrdner(Plattform.kontext, Uri.parse(verweis)) }.getOrNull()
+    fun openResource(verweis: String): AbgleichOrdner? = runCatching { DokumentOrdner(Plattform.kontext, Uri.parse(verweis)) }.getOrNull()
 }
 
 // Choose folder: fertig receives the reference and a label; a cancel reports nothing.
 @Composable
-fun rememberAbgleichOrdnerWahl(fertig: (verweis: String, anzeige: String) -> Unit): () -> Unit {
+fun rememberSyncFolderPicker(fertig: (verweis: String, anzeige: String) -> Unit): () -> Unit {
     val context = LocalContext.current
     val ende by rememberUpdatedState(fertig)
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
@@ -47,7 +47,7 @@ private class DokumentOrdner(private val context: Context, private val baum: Uri
 
     private class Eintrag(val id: String, val name: String, val geaendert: Long, val ordner: Boolean)
 
-    private fun eintraege(): List<Eintrag> {
+    private fun listEntries(): List<Eintrag> {
         val kinder = DocumentsContract.buildChildDocumentsUriUsingTree(baum, wurzelId)
         val spalten = arrayOf(
             DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME,
@@ -65,17 +65,17 @@ private class DokumentOrdner(private val context: Context, private val baum: Uri
 
     private fun uri(e: Eintrag): Uri = DocumentsContract.buildDocumentUriUsingTree(baum, e.id)
 
-    override fun dateien(): List<AbgleichOrdner.Datei> = eintraege().filter { !it.ordner }.map { AbgleichOrdner.Datei(it.name, it.geaendert) }
+    override fun listedFiles(): List<AbgleichOrdner.Datei> = listEntries().filter { !it.ordner }.map { AbgleichOrdner.Datei(it.name, it.geaendert) }
 
-    override fun lesen(name: String): ByteArray? {
-        val e = eintraege().firstOrNull { !it.ordner && it.name == name } ?: return null
+    override fun readFrom(name: String): ByteArray? {
+        val e = listEntries().firstOrNull { !it.ordner && it.name == name } ?: return null
         return aufl.openInputStream(uri(e))?.use { it.readBytes() } ?: throw IOException("read failed")
     }
 
-    override fun schreiben(name: String, bytes: ByteArray) {
+    override fun writeOut(name: String, bytes: ByteArray) {
         val neuName = "$name.neu"
         val altName = "$name.alt"
-        val alle = eintraege()
+        val alle = listEntries()
         // Remove leftovers of an aborted write (the backup .alt only if the own file is back)
         alle.filter { it.name == neuName }.forEach { runCatching { DocumentsContract.deleteDocument(aufl, uri(it)) } }
         if (alle.any { it.name == name && !it.ordner }) alle.filter { it.name == altName }.forEach { runCatching { DocumentsContract.deleteDocument(aufl, uri(it)) } }

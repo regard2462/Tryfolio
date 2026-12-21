@@ -25,29 +25,29 @@ import app.tryfolio.ui.umbruch.Text
 // reference dates as for the valuation against own history.
 
 // EPS per reference date in the currency of the candles and median of the own P/E. Without data the reason is in the result.
-internal suspend fun gewinnDatenLaden(state: AppState, symbol: String, kontakt: String): Gewinnlinie.Daten {
-    val quote = state.quotes.value[symbol] ?: return Gewinnlinie.leer(Gewinnlinie.Grund.KEINE_DATEN)
+internal suspend fun loadEarningsLineData(state: AppState, symbol: String, kontakt: String): Gewinnlinie.Daten {
+    val quote = state.quotes.value[symbol] ?: return Gewinnlinie.emptyOne(Gewinnlinie.Grund.KEINE_DATEN)
     val profil = runCatching { state.profileFor(symbol) }.getOrNull()
     val handel = quote.nativeCurrency
     val bericht = profil?.financialCurrency.orEmpty()
-    val faktor = Historie078.waehrungsFaktor(handel, bericht)
+    val faktor = Historie078.currencyFactor(handel, bericht)
     val euroJeEinheit = ExchangeRates.rate(handel, state.market.fxKurse.value)?.let { 1.0 / it }
     val quellen = ArrayList<List<Historie078.Basis>>()
-    Historie078Abruf.yahooBasen(symbol)?.let { quellen += it }
+    Historie078Abruf.basesFromYahoo(symbol)?.let { quellen += it }
     // US companies in dollars: the SEC series reach further back
-    val kennung = SecInsider.kennung(kontakt)
+    val kennung = SecInsider.identifierOf(kontakt)
     if (kennung != null && handel == "USD" && (bericht.isBlank() || bericht == "USD") && !symbol.contains('.')) {
         val splits = runCatching { state.market.splits(symbol) }.getOrNull().orEmpty()
-        Historie078Abruf.secReihen(symbol, kennung, splits)?.let { quellen += it.basen }
+        Historie078Abruf.secSeries(symbol, kennung, splits)?.let { quellen += it.basen }
     }
     val basen = quellen.maxByOrNull { q -> q.count { it.eps != null } }.orEmpty()
-    val kurse = runCatching { state.gesamtHistorie(symbol) }.getOrDefault(emptyList())
+    val kurse = runCatching { state.totalReturnHistory(symbol) }.getOrDefault(emptyList())
     return Gewinnlinie.daten(basen, kurse, faktor, euroJeEinheit)
 }
 
 // Line below the indicators in the price chart: switch, with the line on the choice of P/E. Without data greyed out with reason.
 @Composable
-internal fun GewinnlinieZeile(modus: Gewinnlinie.Modus?, daten: Gewinnlinie.Daten?, onWahl: (Gewinnlinie.Modus?) -> Unit) {
+internal fun EarningsLineRow(modus: Gewinnlinie.Modus?, daten: Gewinnlinie.Daten?, onWahl: (Gewinnlinie.Modus?) -> Unit) {
     val ok = daten != null && daten.verfuegbar
     val unter = when {
         daten == null -> ChartZusatzTexte.t("gl.laedt")
@@ -68,14 +68,14 @@ internal fun GewinnlinieZeile(modus: Gewinnlinie.Modus?, daten: Gewinnlinie.Date
             Modifier.fillMaxWidth().then(if (ok) Modifier.clickable { umschalten() } else Modifier).padding(horizontal = 12.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Checkbox(checked = an, onCheckedChange = { umschalten() }, enabled = ok, modifier = Modifier.beschreibung(name))
+            Checkbox(checked = an, onCheckedChange = { umschalten() }, enabled = ok, modifier = Modifier.tradeDescription(name))
             Column(Modifier.weight(1f).padding(end = 12.dp)) {
                 Text(name, style = MaterialTheme.typography.bodyMedium)
                 Text(unter, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         if (an && daten != null) {
-            ChipFluss(Modifier.padding(start = 40.dp), vertical = 2.dp) {
+            ChipFlow(Modifier.padding(start = 40.dp), vertical = 2.dp) {
                 Chip(ChartZusatzTexte.t("gl.fest", Fmt.num(Gewinnlinie.KGV_FEST, 0)), modus == Gewinnlinie.Modus.FEST) { onWahl(Gewinnlinie.Modus.FEST) }
                 val median = daten.medianKgv
                 if (median != null) Chip(ChartZusatzTexte.t("gl.median") + " " + Fmt.num(median, 1), modus == Gewinnlinie.Modus.MEDIAN) { onWahl(Gewinnlinie.Modus.MEDIAN) }

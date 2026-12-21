@@ -14,7 +14,7 @@ class Fassung078SaisonTest {
 
     // Three years, one close on the last day of each month: January +10 %, February -5 %, all other months unchanged;
     // in the third year January falls too (-10 %)
-    private fun reihe(): Pair<LongArray, DoubleArray> {
+    private fun seriesOf(): Pair<LongArray, DoubleArray> {
         val tage = ArrayList<Long>()
         val kurs = ArrayList<Double>()
         var v = 100.0
@@ -34,11 +34,11 @@ class Fassung078SaisonTest {
         return tage.toLongArray() to kurs.toDoubleArray()
     }
 
-    @Test fun mittelUndPositiveMonate() {
-        val (t, k) = reihe()
-        val monate = Kursmuster.monatsRenditen(Kursmuster.monatsEnden(t, k))
+    @Test fun meanAndPositiveMonths() {
+        val (t, k) = seriesOf()
+        val monate = Kursmuster.monthReturns(Kursmuster.monthEndValues(t, k))
         assertEquals(36, monate.size)
-        val s = Kursmuster.saison(monate)
+        val s = Kursmuster.seasonalStats(monate)
         assertEquals(12, s.size)
         // January: +10, +10, -10
         assertEquals(Kursmuster.Wert(3.33, 2, 3), s[0])
@@ -47,16 +47,16 @@ class Fassung078SaisonTest {
         for (m in 2..11) assertEquals(Kursmuster.Wert(0.0, 0, 3), s[m])
     }
 
-    @Test fun lueckeImMonatsverlaufZaehltNicht() {
+    @Test fun gapInMonthlyHistoryDoesNotCount() {
         // April is missing after March: May has no previous month
         val enden = listOf(2020 * 12 + 1 to 100.0, 2020 * 12 + 2 to 110.0, 2020 * 12 + 4 to 121.0, 2020 * 12 + 5 to 121.0)
-        val m = Kursmuster.monatsRenditen(enden)
+        val m = Kursmuster.monthReturns(enden)
         assertEquals(listOf(2020 * 12 + 2, 2020 * 12 + 5), m.map { it.first })
         assertEquals(10.0, m[0].second, 1e-9)
     }
 
-    @Test fun mitgelieferteDatei() {
-        val d = Kursmuster.lesen(asset(Kursmuster.DATEI).readText())!!
+    @Test fun bundledFile() {
+        val d = Kursmuster.readFrom(asset(Kursmuster.DATEI).readText())!!
         val sp = Kursmuster.index(d, "sp500")!!
         val dax = Kursmuster.index(d, "dax")!!
         assertEquals("1928-01", sp.monatVon)

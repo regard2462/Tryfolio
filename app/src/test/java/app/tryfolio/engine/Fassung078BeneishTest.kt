@@ -24,7 +24,7 @@ class Fassung078BeneishTest {
     )
 
     @Test
-    fun gewichteUndSchwelle() {
+    fun weightsAndThreshold() {
         assertEquals(8, Kennzahl.entries.size)
         assertEquals(-4.840, Beneish.KONSTANTE, 0.0)
         assertEquals(-1.78, Beneish.SCHWELLE, 0.0)
@@ -33,8 +33,8 @@ class Fassung078BeneishTest {
     }
 
     @Test
-    fun kennzahlen() {
-        val k = Beneish.kennzahlen(jahr, vorjahr)!!
+    fun metricsFor() {
+        val k = Beneish.metricsFor(jahr, vorjahr)!!
         assertEquals(1.25, k.getValue(Kennzahl.DSRI), 1e-9)
         assertEquals(0.4 / 0.375, k.getValue(Kennzahl.GMI), 1e-9)
         assertEquals(1.0, k.getValue(Kennzahl.AQI), 1e-9)
@@ -43,9 +43,9 @@ class Fassung078BeneishTest {
         assertEquals((230.0 / 1200.0) / 0.2, k.getValue(Kennzahl.SGAI), 1e-9)
         assertEquals(1.0, k.getValue(Kennzahl.LVGI), 1e-9)
         // Current assets +100, cash +10, liabilities +40 without financial debt +10 and taxes +2, depreciation 52
-        assertEquals(10.0, Beneish.abgrenzungen(jahr, vorjahr)!!, 1e-9)
+        assertEquals(10.0, Beneish.accrualRatio(jahr, vorjahr)!!, 1e-9)
         assertEquals(10.0 / 1150.0, k.getValue(Kennzahl.TATA), 1e-9)
-        val e = Beneish.berechne(listOf(vorjahr, jahr))!!
+        val e = Beneish.computeFrom(listOf(vorjahr, jahr))!!
         val erwartet = -4.840 + 0.920 * 1.25 + 0.528 * (0.4 / 0.375) + 0.404 + 0.892 * 1.2 + 0.115 * (50.0 / 350.0) / (52.0 / 372.0) -
             0.172 * (230.0 / 1200.0) / 0.2 + 4.679 * 10.0 / 1150.0 - 0.327
         assertEquals(erwartet, e.m, 1e-9)
@@ -57,49 +57,49 @@ class Fassung078BeneishTest {
     }
 
     @Test
-    fun unveraendertesJahr() {
+    fun unchangedYear() {
         // All indices 1, accruals only the depreciation
-        val e = Beneish.berechne(listOf(vorjahr, vorjahr.copy(ende = "2025-12-31")))!!
+        val e = Beneish.computeFrom(listOf(vorjahr, vorjahr.copy(ende = "2025-12-31")))!!
         assertEquals(-4.840 + 2.360 + 4.679 * (-50.0 / 1000.0), e.m, 1e-9)
         assertFalse(e.auffaellig)
     }
 
     @Test
-    fun auffaellig() {
+    fun isNotable() {
         // Receivables tripled, revenue doubled, current assets increased without cash inflow
         val j = jahr.copy(umsatz = 2000.0, forderungen = 600.0, bruttogewinn = 700.0, umlaufvermoegen = 900.0, bilanzsumme = 1500.0, vertriebVerwaltung = 380.0)
-        val e = Beneish.berechne(listOf(vorjahr, j))!!
+        val e = Beneish.computeFrom(listOf(vorjahr, j))!!
         assertTrue(e.m > Beneish.SCHWELLE)
         assertTrue(e.auffaellig)
         assertTrue(e.teile.first { it.kennzahl == Kennzahl.DSRI }.wert > 1)
     }
 
     @Test
-    fun nurMitAllenAngaben() {
-        assertNull(Beneish.berechne(listOf(jahr)))
-        assertNull(Beneish.berechne(emptyList()))
+    fun onlyWithAllData() {
+        assertNull(Beneish.computeFrom(listOf(jahr)))
+        assertNull(Beneish.computeFrom(emptyList()))
         val luecken = listOf<(Qualitaet.Jahr) -> Qualitaet.Jahr>(
             { it.copy(umsatz = null) }, { it.copy(forderungen = null) }, { it.copy(bruttogewinn = null) }, { it.copy(umlaufvermoegen = null) },
             { it.copy(sachanlagen = null) }, { it.copy(bilanzsumme = null) }, { it.copy(abschreibungen = null) }, { it.copy(vertriebVerwaltung = null) },
             { it.copy(kurzfristSchulden = null) }, { it.copy(kasse = null) },
         )
         for ((i, l) in luecken.withIndex()) {
-            assertNull("Jahr $i", Beneish.berechne(listOf(vorjahr, l(jahr))))
-            assertNull("Vorjahr $i", Beneish.berechne(listOf(l(vorjahr), jahr)))
+            assertNull("Jahr $i", Beneish.computeFrom(listOf(vorjahr, l(jahr))))
+            assertNull("Vorjahr $i", Beneish.computeFrom(listOf(l(vorjahr), jahr)))
         }
         // Denominator zero or negative
-        assertNull(Beneish.berechne(listOf(vorjahr.copy(forderungen = 0.0), jahr)))
-        assertNull(Beneish.berechne(listOf(vorjahr, jahr.copy(bruttogewinn = -10.0))))
-        assertNull(Beneish.berechne(listOf(vorjahr.copy(umsatz = 0.0), jahr)))
+        assertNull(Beneish.computeFrom(listOf(vorjahr.copy(forderungen = 0.0), jahr)))
+        assertNull(Beneish.computeFrom(listOf(vorjahr, jahr.copy(bruttogewinn = -10.0))))
+        assertNull(Beneish.computeFrom(listOf(vorjahr.copy(umsatz = 0.0), jahr)))
         // Without long-term debt, short-term financial debt and tax liabilities, these count as zero
-        assertNotNull(Beneish.berechne(listOf(vorjahr.copy(langfristSchulden = null, kurzfristFinanzschulden = null, steuerschuld = null), jahr.copy(langfristSchulden = null, kurzfristFinanzschulden = null, steuerschuld = null))))
+        assertNotNull(Beneish.computeFrom(listOf(vorjahr.copy(langfristSchulden = null, kurzfristFinanzschulden = null, steuerschuld = null), jahr.copy(langfristSchulden = null, kurzfristFinanzschulden = null, steuerschuld = null))))
     }
 
     @Test
-    fun skalaUndFelder() {
-        assertEquals(0.0, Beneish.lage(-9.0), 0.0)
-        assertEquals(1.0, Beneish.lage(3.0), 0.0)
-        assertEquals(0.555, Beneish.lage(Beneish.SCHWELLE), 1e-9)
+    fun scaleAndFields() {
+        assertEquals(0.0, Beneish.situationOf(-9.0), 0.0)
+        assertEquals(1.0, Beneish.situationOf(3.0), 0.0)
+        assertEquals(0.555, Beneish.situationOf(Beneish.SCHWELLE), 1e-9)
         for (f in listOf("annualAccountsReceivable", "annualDepreciationAndAmortization", "annualSellingGeneralAndAdministration", "annualCurrentDebt", "annualIncomeTaxPayable")) {
             assertTrue(f, f in Qualitaet.FELDER)
         }
@@ -111,7 +111,7 @@ class Fassung078BeneishTest {
             {"meta":{"type":["annualCurrentDebt"]},"annualCurrentDebt":[{"asOfDate":"2025-12-31","currencyCode":"USD","reportedValue":{"raw":50.0}}]},
             {"meta":{"type":["annualIncomeTaxPayable"]},"annualIncomeTaxPayable":[{"asOfDate":"2025-12-31","currencyCode":"USD","reportedValue":{"raw":10.0}}]}
         ]}}"""
-        val j = Qualitaet.lesen(text)
+        val j = Qualitaet.readFrom(text)
         assertEquals(2, j.size)
         // Trade receivables, otherwise all receivables
         assertEquals(120.0, j[0].forderungen!!, 0.0)
@@ -123,14 +123,14 @@ class Fassung078BeneishTest {
     }
 
     @Test
-    fun texteInBeidenSprachen() {
-        assertEquals(BeneishTexte.schluessel(true), BeneishTexte.schluessel(false))
-        for (k in BeneishTexte.schluessel(true)) for (de in listOf(true, false)) {
+    fun textsInBothLanguages() {
+        assertEquals(BeneishTexte.keyOf(true), BeneishTexte.keyOf(false))
+        for (k in BeneishTexte.keyOf(true)) for (de in listOf(true, false)) {
             val t = BeneishTexte.text(de, k, listOf("1", "2"))
             assertTrue(k, t.isNotBlank())
             assertFalse(k, t.contains('{') || t.contains('–') || t.contains('—') || t.contains('…') || t.contains('?'))
         }
-        for (k in Kennzahl.entries) assertTrue(k.name, k.name in BeneishTexte.schluessel(true))
+        for (k in Kennzahl.entries) assertTrue(k.name, k.name in BeneishTexte.keyOf(true))
         for (de in listOf(true, false)) assertTrue(BeneishTexte.text(de, "satz", listOf("31.12.2025", "x")).let { it.contains("Hinweis") || it.contains("hint") })
     }
 }

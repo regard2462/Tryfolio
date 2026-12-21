@@ -37,75 +37,75 @@ object EigeneImporte {
 
     private fun key(art: String, id: String) = "$art/$id"
 
-    private fun dateiname(id: String) = id.map { c -> if (c.isLetterOrDigit() || c == '-' || c == '_') c.toString() else "~" + c.code.toString(16) }.joinToString("") + ".dat"
+    private fun fileNameFor(id: String) = id.map { c -> if (c.isLetterOrDigit() || c == '-' || c == '_') c.toString() else "~" + c.code.toString(16) }.joinToString("") + ".dat"
 
-    private fun datei(dir: File, art: String, id: String) = File(File(dir, art), dateiname(id))
+    private fun fileOf(dir: File, art: String, id: String) = File(File(dir, art), fileNameFor(id))
 
-    fun einrichten(dir: File?) {
+    fun setUp(dir: File?) {
         synchronized(sperre) {
             ordner = dir
             liste.clear()
             if (dir != null) runCatching {
-                val text = SichereDatei(File(dir, INDEX)).lesen().decodeToString()
+                val text = SichereDatei(File(dir, INDEX)).readFrom().decodeToString()
                 for (z in text.split('\n')) {
                     val p = z.split('\t')
                     if (p.size < 6) continue
                     val a = p[0]
                     if (a !in Art.alle) continue
                     val n = p[4].toIntOrNull() ?: continue
-                    if (datei(dir, a, p[1]).exists()) liste[key(a, p[1])] = Eintrag(a, p[1], p[2], p[3], n, p[5])
+                    if (fileOf(dir, a, p[1]).exists()) liste[key(a, p[1])] = Eintrag(a, p[1], p[2], p[3], n, p[5])
                 }
             }
-            melden()
+            reportIt()
         }
     }
 
-    private fun melden() {
+    private fun reportIt() {
         _eintraege.value = liste.values.sortedWith(compareBy({ Art.alle.indexOf(it.art) }, { it.name.lowercase() }))
         _stand.value = _stand.value + 1
     }
 
-    private fun indexSchreiben(dir: File) {
+    private fun writeImportIndex(dir: File) {
         val b = StringBuilder()
-        for (e in liste.values) b.append(e.art).append('\t').append(e.id).append('\t').append(sauber(e.name)).append('\t')
-            .append(sauber(e.kennung)).append('\t').append(e.anzahl).append('\t').append(sauber(e.zeitraum)).append('\n')
-        SichereDatei(File(dir, INDEX)).schreiben(b.toString().encodeToByteArray())
+        for (e in liste.values) b.append(e.art).append('\t').append(e.id).append('\t').append(sanitized(e.name)).append('\t')
+            .append(sanitized(e.kennung)).append('\t').append(e.anzahl).append('\t').append(sanitized(e.zeitraum)).append('\n')
+        SichereDatei(File(dir, INDEX)).writeOut(b.toString().encodeToByteArray())
     }
 
-    private fun sauber(s: String) = s.replace('\t', ' ').replace('\n', ' ').replace('\r', ' ')
+    private fun sanitized(s: String) = s.replace('\t', ' ').replace('\n', ' ').replace('\r', ' ')
 
     // Saves or replaces an import; false if there is no folder or writing fails
-    fun speichern(art: String, id: String, name: String, kennung: String, anzahl: Int, zeitraum: String, nutzlast: String): Boolean {
+    fun persist(art: String, id: String, name: String, kennung: String, anzahl: Int, zeitraum: String, nutzlast: String): Boolean {
         synchronized(sperre) {
             val dir = ordner ?: return false
             if (art !in Art.alle || id.isBlank()) return false
-            if (runCatching { SichereDatei(datei(dir, art, id)).schreiben(nutzlast.encodeToByteArray()) }.isFailure) return false
+            if (runCatching { SichereDatei(fileOf(dir, art, id)).writeOut(nutzlast.encodeToByteArray()) }.isFailure) return false
             liste[key(art, id)] = Eintrag(art, id, name, kennung, anzahl, zeitraum)
-            runCatching { indexSchreiben(dir) }
-            melden()
+            runCatching { writeImportIndex(dir) }
+            reportIt()
             return true
         }
     }
 
-    fun lesen(art: String, id: String): String? = synchronized(sperre) {
+    fun readFrom(art: String, id: String): String? = synchronized(sperre) {
         val dir = ordner ?: return null
         if (key(art, id) !in liste) return null
-        runCatching { SichereDatei(datei(dir, art, id)).lesen().decodeToString() }.getOrNull()
+        runCatching { SichereDatei(fileOf(dir, art, id)).readFrom().decodeToString() }.getOrNull()
     }
 
-    fun eintraegeDer(art: String): List<Eintrag> = _eintraege.value.filter { it.art == art }
+    fun entriesOfKind(art: String): List<Eintrag> = _eintraege.value.filter { it.art == art }
 
-    fun loeschen(art: String, id: String) {
+    fun deleteItem(art: String, id: String) {
         synchronized(sperre) {
             val dir = ordner ?: return
             if (liste.remove(key(art, id)) == null) return
-            runCatching { datei(dir, art, id).delete() }
-            runCatching { indexSchreiben(dir) }
-            melden()
+            runCatching { fileOf(dir, art, id).delete() }
+            runCatching { writeImportIndex(dir) }
+            reportIt()
         }
     }
 
-    fun alleLoeschen(art: String) {
-        eintraegeDer(art).forEach { loeschen(it.art, it.id) }
+    fun deleteAllOfKind(art: String) {
+        entriesOfKind(art).forEach { deleteItem(it.art, it.id) }
     }
 }

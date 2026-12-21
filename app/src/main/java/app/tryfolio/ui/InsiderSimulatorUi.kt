@@ -22,7 +22,7 @@ import app.tryfolio.engine.InsiderSimulator.Je
 import app.tryfolio.engine.InsiderSimulator.Regeln
 import app.tryfolio.engine.WirktDas
 import app.tryfolio.i18n.S
-import app.tryfolio.plattform.horizontalScrollMaus
+import app.tryfolio.plattform.horizontalMouseScroll
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -55,7 +55,7 @@ internal fun rememberInsiderSimulator(state: AppState): SimZustand {
         if (regeln.standard) { laedt = null; return@LaunchedEffect }
         laedt = 0f
         val e = withContext(Dispatchers.Default) {
-            runCatching { SimulatorLauf.rechnen(state, regeln) { laedt = it } }.getOrNull()
+            runCatching { SimulatorLauf.calculateIt(state, regeln) { laedt = it } }.getOrNull()
         }
         beginn = e?.second.orEmpty()
         fertig = regeln to e?.first
@@ -67,54 +67,54 @@ internal fun rememberInsiderSimulator(state: AppState): SimZustand {
 // The computation with the app's data: purchases from the state of the insider transactions, prices from CopyKurse.
 internal object SimulatorLauf {
     // Result and first day of the filings; null without filings or prices of the index
-    suspend fun rechnen(state: AppState, r: Regeln, fortschritt: (Float) -> Unit): Pair<WirktDas.Cluster?, String>? {
-        val d = state.sec.value ?: run { state.secOhneNetz(); state.sec.value } ?: return null
-        val beginn = InsiderSeltenheit.beginn(d.geschaefte) ?: return null
+    suspend fun calculateIt(state: AppState, r: Regeln, fortschritt: (Float) -> Unit): Pair<WirktDas.Cluster?, String>? {
+        val d = state.sec.value ?: run { state.secWithoutNetwork(); state.sec.value } ?: return null
+        val beginn = InsiderSeltenheit.startOf(d.geschaefte) ?: return null
         val cl = InsiderSimulator.cluster(d.geschaefte, r)
         if (cl.isEmpty()) return null to beginn
         val tag = 86_400_000L
         val bedarf = HashMap<String, Long>()
-        for (c in cl) bedarf.merge(CopyRouten.symbol(c.symbol), java.time.LocalDate.parse(c.tag).toEpochDay() * tag) { a, b -> minOf(a, b) }
+        for (c in cl) bedarf.merge(CopyRouten.symbolFor(c.symbol), java.time.LocalDate.parse(c.tag).toEpochDay() * tag) { a, b -> minOf(a, b) }
         bedarf["^GSPC"] = bedarf.values.min()
-        val k = CopyKurse.laden(state, bedarf, fortschritt).kurse
+        val k = CopyKurse.loadFrom(state, bedarf, fortschritt).kurse
         val stand = d.stand.ifBlank { beginn }
-        return InsiderSimulator.rechnen(cl, { s -> k[CopyRouten.symbol(s)] }, k["^GSPC"], r, stand, beginn) to beginn
+        return InsiderSimulator.calculateIt(cl, { s -> k[CopyRouten.symbolFor(s)] }, k["^GSPC"], r, stand, beginn) to beginn
     }
 }
 
-private fun dollarText(v: Double): String = Fmt.mitSymbol(Fmt.num(v, 0), "$")
+private fun dollarText(v: Double): String = Fmt.textWithSymbol(Fmt.num(v, 0), "$")
 
-private fun betragText(b: InsiderSimulator.Betrag): String = S.wsBetrag(if (b.keiner) 0 else b.je.ordinal + 1, dollarText(b.dollar))
+private fun amountInputText(b: InsiderSimulator.Betrag): String = S.wsAmount(if (b.keiner) 0 else b.je.ordinal + 1, dollarText(b.dollar))
 
-private fun simKostenText(x: Double): String = Fmt.num(x, if (x % 1.0 == 0.0) 0 else if ((x * 10) % 1.0 == 0.0) 1 else 2)
+private fun simCostText(x: Double): String = Fmt.num(x, if (x % 1.0 == 0.0) 0 else if ((x * 10) % 1.0 == 0.0) 1 else 2)
 
 // A line of selection boxes, swipeable to the right; a changed rule colors its box, „Standardregel“ (Standard rule) resets.
 @Composable
-internal fun SimulatorZeile(z: SimZustand) {
+internal fun SimulatorRow(z: SimZustand) {
     val r = z.regeln
     val s = InsiderSimulator.STANDARD
     Row(
-        Modifier.fillMaxWidth().horizontalScrollMaus(rememberScrollState()).padding(horizontal = 20.dp, vertical = 6.dp),
+        Modifier.fillMaxWidth().horizontalMouseScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        MenuePille(
-            S.wsMindest(r.mindest), r.mindest != s.mindest, InsiderSimulator.MINDEST.map { S.wsMindest(it) }, InsiderSimulator.MINDEST.indexOf(r.mindest),
+        MenuPill(
+            S.wsMinimum(r.mindest), r.mindest != s.mindest, InsiderSimulator.MINDEST.map { S.wsMinimum(it) }, InsiderSimulator.MINDEST.indexOf(r.mindest),
         ) { z.setzen(r.copy(mindest = InsiderSimulator.MINDEST[it])) }
-        MenuePille(
-            S.wsFenster(r.fenster), r.fenster != s.fenster, InsiderSimulator.FENSTER.map { S.wsFenster(it) }, InsiderSimulator.FENSTER.indexOf(r.fenster),
+        MenuPill(
+            S.wsWindow(r.fenster), r.fenster != s.fenster, InsiderSimulator.FENSTER.map { S.wsWindow(it) }, InsiderSimulator.FENSTER.indexOf(r.fenster),
         ) { z.setzen(r.copy(fenster = InsiderSimulator.FENSTER[it])) }
-        MenuePille(
-            betragText(r.betrag), r.betrag != s.betrag, InsiderSimulator.BETRAEGE.map { betragText(it) },
+        MenuPill(
+            amountInputText(r.betrag), r.betrag != s.betrag, InsiderSimulator.BETRAEGE.map { amountInputText(it) },
             InsiderSimulator.BETRAEGE.indexOf(r.betrag),
         ) { z.setzen(r.copy(betrag = InsiderSimulator.BETRAEGE[it])) }
-        MenuePille(
-            S.wsRolle(r.nurFuehrung), r.nurFuehrung != s.nurFuehrung, listOf(S.wsRolle(false), S.wsRolle(true)), if (r.nurFuehrung) 1 else 0,
+        MenuPill(
+            S.wsRole(r.nurFuehrung), r.nurFuehrung != s.nurFuehrung, listOf(S.wsRole(false), S.wsRole(true)), if (r.nurFuehrung) 1 else 0,
         ) { z.setzen(r.copy(nurFuehrung = it == 1)) }
-        MenuePille(
-            S.wsHalten(r.halten), r.halten != s.halten, InsiderSimulator.HALTEN.map { S.wsHalten(it) }, InsiderSimulator.HALTEN.indexOf(r.halten),
+        MenuPill(
+            S.wsHolding(r.halten), r.halten != s.halten, InsiderSimulator.HALTEN.map { S.wsHolding(it) }, InsiderSimulator.HALTEN.indexOf(r.halten),
         ) { z.setzen(r.copy(halten = InsiderSimulator.HALTEN[it])) }
-        MenuePille(
-            S.wsKosten(simKostenText(r.kosten)), r.kosten != s.kosten, InsiderSimulator.KOSTEN.map { S.wsKosten(simKostenText(it)) }, InsiderSimulator.KOSTEN.indexOf(r.kosten),
+        MenuPill(
+            S.wsCosts(simCostText(r.kosten)), r.kosten != s.kosten, InsiderSimulator.KOSTEN.map { S.wsCosts(simCostText(it)) }, InsiderSimulator.KOSTEN.indexOf(r.kosten),
         ) { z.setzen(r.copy(kosten = InsiderSimulator.KOSTEN[it])) }
         if (!r.standard) FilterPill(S.wsStandard) { z.setzen(s) }
     }

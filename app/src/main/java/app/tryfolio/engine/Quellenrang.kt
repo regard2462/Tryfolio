@@ -43,7 +43,7 @@ object Quellenrang {
         // [Legal] Type of the note in the consent dialog: unofficial API or open API with terms
         val hinweis: Hinweis = Hinweis.INOFFIZIELL,
     ) {
-        fun anzeige(deutsch: Boolean) = if (deutsch) name else nameEn
+        fun displayOf(deutsch: Boolean) = if (deutsch) name else nameEn
     }
 
     object Q {
@@ -109,36 +109,36 @@ object Quellenrang {
     )
 
     // All sources including optional additional sources
-    val QUELLEN: List<Quelle> get() = alle()
+    val QUELLEN: List<Quelle> get() = allOf()
 
     private val BASIS_INDEX: Map<String, Quelle> = BASIS_QUELLEN.associateBy { it.schluessel }
 
     // Without additional sources (normal case) without a new list: every fetch asks here
-    internal fun alleQuellen(): List<Quelle> = alle()
+    internal fun allSources(): List<Quelle> = allOf()
 
-    private fun alle(): List<Quelle> = QuellenrangZusatz.quellen().let { z -> if (z.isEmpty()) BASIS_QUELLEN else BASIS_QUELLEN + z }
+    private fun allOf(): List<Quelle> = QuellenrangZusatz.sourcesOf().let { z -> if (z.isEmpty()) BASIS_QUELLEN else BASIS_QUELLEN + z }
 
-    fun quelle(schluessel: String): Quelle? = BASIS_INDEX[schluessel] ?: QuellenrangZusatz.quellen().firstOrNull { it.schluessel == schluessel }
+    fun quelle(schluessel: String): Quelle? = BASIS_INDEX[schluessel] ?: QuellenrangZusatz.sourcesOf().firstOrNull { it.schluessel == schluessel }
 
-    fun name(schluessel: String, deutsch: Boolean): String = quelle(schluessel)?.anzeige(deutsch) ?: schluessel
+    fun name(schluessel: String, deutsch: Boolean): String = quelle(schluessel)?.displayOf(deutsch) ?: schluessel
 
     // Source for the identifier a price carries in Quote.exchange (Kraken, Finnhub, Massive ...); null for any other name
-    fun quelleZuAnzeige(name: String?): Quelle? =
+    fun sourceByDisplayName(name: String?): Quelle? =
         name?.takeIf { it.isNotBlank() }?.let { n ->
             // The own price file is in Quote.exchange as "Eigene Datei"
             if (n.equals("Eigene Datei", true)) quelle(Q.EIGENE) else QUELLEN.firstOrNull { it.name.equals(n, true) || it.nameEn.equals(n, true) }
         }
 
     // Levels a source gets without an addition: from its access
-    private fun bedingung(schluessel: String): Bedingung = when (quelle(schluessel)?.zugang) {
+    private fun sourceCondition(schluessel: String): Bedingung = when (quelle(schluessel)?.zugang) {
         Zugang.SCHLUESSEL -> Bedingung.MIT_SCHLUESSEL
         Zugang.KONTAKT -> Bedingung.MIT_KONTAKT
         else -> Bedingung.IMMER
     }
 
-    private fun s(vararg k: String): List<Stufe> = k.map { Stufe(it, bedingung(it)) }
+    private fun s(vararg k: String): List<Stufe> = k.map { Stufe(it, sourceCondition(it)) }
 
-    private fun sonder(k: String, b: Bedingung = Bedingung.SONDERQUELLE) = Stufe(k, b)
+    private fun specialStage(k: String, b: Bedingung = Bedingung.SONDERQUELLE) = Stufe(k, b)
 
     private val US_KURS = s(Q.YAHOO, Q.FINNHUB, Q.MASSIVE, Q.TIINGO, Q.TWELVE, Q.EIGENE)
     private val NUR_YAHOO_EIGENE = s(Q.YAHOO, Q.EIGENE)
@@ -153,19 +153,19 @@ object Quellenrang {
             Klasse.US_AKTIE to US_KURS,
             Klasse.ETF_USA to US_KURS,
             Klasse.EU_AKTIE to NUR_YAHOO_EIGENE,
-            Klasse.WELT_AKTIE to listOf(sonder(Q.MOEX), Stufe(Q.YAHOO), Stufe(Q.EIGENE)),
+            Klasse.WELT_AKTIE to listOf(specialStage(Q.MOEX), Stufe(Q.YAHOO), Stufe(Q.EIGENE)),
             Klasse.ETF_EUROPA to NUR_YAHOO_EIGENE,
             Klasse.INDEX to NUR_YAHOO_EIGENE,
             Klasse.KRYPTO to KRYPTO_KURS,
             Klasse.DEVISEN to s(Q.YAHOO, Q.EZB, Q.FRANKFURTER, Q.EIGENE),
             Klasse.ROHSTOFF to ROHSTOFF_KURS,
-            Klasse.ANLEIHE to listOf(sonder(Q.TREASURY), sonder(Q.EZB), sonder(Q.BUNDESBANK)),
+            Klasse.ANLEIHE to listOf(specialStage(Q.TREASURY), specialStage(Q.EZB), specialStage(Q.BUNDESBANK)),
         ),
         Datenart.HISTORIE_TAGE to mapOf(
             Klasse.US_AKTIE to US_KURS,
             Klasse.ETF_USA to US_KURS,
             Klasse.EU_AKTIE to NUR_YAHOO_EIGENE,
-            Klasse.WELT_AKTIE to listOf(sonder(Q.MOEX), Stufe(Q.YAHOO), Stufe(Q.EIGENE)),
+            Klasse.WELT_AKTIE to listOf(specialStage(Q.MOEX), Stufe(Q.YAHOO), Stufe(Q.EIGENE)),
             Klasse.ETF_EUROPA to NUR_YAHOO_EIGENE,
             Klasse.INDEX to NUR_YAHOO_EIGENE,
             Klasse.KRYPTO to s(Q.YAHOO, Q.KRAKEN, Q.BINANCE, Q.EIGENE),
@@ -182,7 +182,7 @@ object Quellenrang {
             Klasse.US_AKTIE to listOf(Stufe(Q.LOKAL), Stufe(Q.YAHOO), Stufe(Q.OPENFIGI, Bedingung.KENNNUMMER), Stufe(Q.FINNHUB, Bedingung.MIT_SCHLUESSEL), Stufe(Q.SEC, Bedingung.MIT_KONTAKT)),
             Klasse.ETF_USA to listOf(Stufe(Q.LOKAL), Stufe(Q.YAHOO), Stufe(Q.OPENFIGI, Bedingung.KENNNUMMER), Stufe(Q.FINNHUB, Bedingung.MIT_SCHLUESSEL)),
             Klasse.EU_AKTIE to listOf(Stufe(Q.LOKAL), Stufe(Q.YAHOO), Stufe(Q.OPENFIGI, Bedingung.KENNNUMMER)),
-            Klasse.WELT_AKTIE to listOf(Stufe(Q.LOKAL), sonder(Q.MOEX), Stufe(Q.YAHOO), Stufe(Q.OPENFIGI, Bedingung.KENNNUMMER)),
+            Klasse.WELT_AKTIE to listOf(Stufe(Q.LOKAL), specialStage(Q.MOEX), Stufe(Q.YAHOO), Stufe(Q.OPENFIGI, Bedingung.KENNNUMMER)),
             Klasse.ETF_EUROPA to listOf(Stufe(Q.LOKAL), Stufe(Q.YAHOO), Stufe(Q.OPENFIGI, Bedingung.KENNNUMMER)),
             Klasse.INDEX to listOf(Stufe(Q.LOKAL), Stufe(Q.YAHOO)),
             Klasse.KRYPTO to listOf(Stufe(Q.LOKAL), Stufe(Q.YAHOO), Stufe(Q.COINGECKO)),
@@ -229,9 +229,9 @@ object Quellenrang {
 
     // Ranking of a data type for a class, including optional additional levels. Empty if the data type
     // does not apply to the class.
-    fun rangfolge(art: Datenart, klasse: Klasse): List<Stufe> {
+    fun sourcePriority(art: Datenart, klasse: Klasse): List<Stufe> {
         val liste = (BASIS[art]?.get(klasse) ?: emptyList()).toMutableList()
-        for (e in QuellenrangZusatz.einhaenge()) {
+        for (e in QuellenrangZusatz.sourceHooks()) {
             if (e.art != art || klasse !in e.klassen || liste.any { it.quelle == e.stufe.quelle }) continue
             val i = e.hinter?.let { h -> liste.indexOfFirst { it.quelle == h } }?.takeIf { it >= 0 }?.plus(1)
                 ?: liste.indexOfFirst { it.quelle == Q.EIGENE }.takeIf { it >= 0 } ?: liste.size
@@ -240,13 +240,13 @@ object Quellenrang {
         return liste
     }
 
-    fun gilt(art: Datenart, klasse: Klasse): Boolean = rangfolge(art, klasse).isNotEmpty()
+    fun appliesTo(art: Datenart, klasse: Klasse): Boolean = sourcePriority(art, klasse).isNotEmpty()
 
     // Common order of a data type for all classes: the order of each class is preserved. From it arises the
     // chain in the code that asks all sources in turn for every security, each of which stays silent for foreign securities.
     // strikt: report an error (test) for contradictory lists instead of choosing an order.
-    fun kette(art: Datenart, strikt: Boolean = false): List<String> {
-        val listen = Klasse.values().map { k -> rangfolge(art, k).filter { it.bedingung.inKette }.map { it.quelle } }.filter { it.isNotEmpty() }
+    fun chainOf(art: Datenart, strikt: Boolean = false): List<String> {
+        val listen = Klasse.values().map { k -> sourcePriority(art, k).filter { it.bedingung.inKette }.map { it.quelle } }.filter { it.isNotEmpty() }
         val aus = ArrayList<String>()
         while (true) {
             val rest = listen.map { l -> l.filter { it !in aus } }.filter { it.isNotEmpty() }
@@ -259,16 +259,16 @@ object Quellenrang {
     }
 
     // All sources a data type uses in any class (also outside the chain), in the order of appearance
-    fun quellenVon(art: Datenart): List<String> = Klasse.values().flatMap { k -> rangfolge(art, k).map { it.quelle } }.distinct()
+    fun sourcesFor(art: Datenart): List<String> = Klasse.values().flatMap { k -> sourcePriority(art, k).map { it.quelle } }.distinct()
 
     // Sources behind Yahoo that prices fall back to, for the display at Yahoo
-    fun ersatzFuerKurse(): List<Quelle> = kette(Datenart.KURS).filter { it != Q.YAHOO }.mapNotNull { quelle(it) }
+    fun priceFallbackSources(): List<Quelle> = chainOf(Datenart.KURS).filter { it != Q.YAHOO }.mapNotNull { quelle(it) }
 
     // Sources that only deliver the close of a day: a buy or sale at this price gets a note in the ticket
     val NUR_SCHLUSS = setOf(Q.MASSIVE, Q.TIINGO, Q.TWELVE, Q.EIGENE, Q.EZB, Q.FRANKFURTER, Q.EIA)
 
     // Source of a price if it only delivers the closing price (Quote.exchange names it); otherwise null
-    fun schlusskursQuelle(exchange: String?): Quelle? = quelleZuAnzeige(exchange)?.takeIf { it.schluessel in NUR_SCHLUSS }
+    fun closingPriceSource(exchange: String?): Quelle? = sourceByDisplayName(exchange)?.takeIf { it.schluessel in NUR_SCHLUSS }
 
     // ------------------------------------------------------------ Class of a security
 
@@ -279,9 +279,9 @@ object Quellenrang {
         "DU", "HM", "MU", "SG", "VX", "BD", "RO", "IC", "TL", "RG", "VS",
     )
 
-    fun istUsKuerzel(symbol: String): Boolean = US_KUERZEL.matches(symbol)
+    fun isUsTicker(symbol: String): Boolean = US_KUERZEL.matches(symbol)
 
-    fun klasse(symbol: String, typ: AssetType): Klasse {
+    fun classFor(symbol: String, typ: AssetType): Klasse {
         val endung = symbol.substringAfterLast('.', "").uppercase()
         val europaeisch = ':' !in symbol && endung in EUROPA_ENDUNGEN
         return when (typ) {
@@ -290,8 +290,8 @@ object Quellenrang {
             AssetType.CURRENCY -> Klasse.DEVISEN
             AssetType.COMMODITY -> Klasse.ROHSTOFF
             AssetType.INDEX -> Klasse.INDEX
-            AssetType.ETF -> if (istUsKuerzel(symbol)) Klasse.ETF_USA else Klasse.ETF_EUROPA
-            AssetType.STOCK -> if (istUsKuerzel(symbol)) Klasse.US_AKTIE else if (europaeisch) Klasse.EU_AKTIE else Klasse.WELT_AKTIE
+            AssetType.ETF -> if (isUsTicker(symbol)) Klasse.ETF_USA else Klasse.ETF_EUROPA
+            AssetType.STOCK -> if (isUsTicker(symbol)) Klasse.US_AKTIE else if (europaeisch) Klasse.EU_AKTIE else Klasse.WELT_AKTIE
         }
     }
 
@@ -330,74 +330,74 @@ object Quellenwahl {
     val zugestimmtFlow: kotlinx.coroutines.flow.StateFlow<Set<String>> get() = _zugestimmt
 
     // For the UI: changes with every switch. Contains the switched-off sources and those lacking consent.
-    private val _wirksamAus = kotlinx.coroutines.flow.MutableStateFlow<Set<String>>(wirksam(emptySet(), emptySet()))
+    private val _wirksamAus = kotlinx.coroutines.flow.MutableStateFlow<Set<String>>(effectiveDisabled(emptySet(), emptySet()))
     val ausFlow: kotlinx.coroutines.flow.StateFlow<Set<String>> get() = _wirksamAus
     private val aus: Set<String> get() = _aus.value
 
-    private fun wirksam(nutzer: Set<String>, zugestimmt: Set<String>): Set<String> =
-        nutzer + Quellenrang.alleQuellen().filter { it.zustimmung && it.schluessel !in zugestimmt }.map { it.schluessel }
+    private fun effectiveDisabled(nutzer: Set<String>, zugestimmt: Set<String>): Set<String> =
+        nutzer + Quellenrang.allSources().filter { it.zustimmung && it.schluessel !in zugestimmt }.map { it.schluessel }
 
     // Is there a kill switch for the entry (artId) in the bundle? Set by the runtime (market.Quellen); default: no.
     @Volatile var buendelAus: (String) -> Boolean = { id -> app.tryfolio.market.Quellen.aktiv.quelle(id).aus }
 
-    fun setzen(schluessel: Set<String>) { _aus.value = schluessel; _wirksamAus.value = wirksam(schluessel, _zugestimmt.value) }
+    fun setTo(schluessel: Set<String>) { _aus.value = schluessel; _wirksamAus.value = effectiveDisabled(schluessel, _zugestimmt.value) }
 
     // Saves a new consent list in the settings; the app sets this at start
-    @Volatile var zustimmungSpeichern: (Set<String>) -> Unit = { zustimmungSetzen(it) }
+    @Volatile var zustimmungSpeichern: (Set<String>) -> Unit = { setConsents(it) }
 
     // Switches a source like the Datenquellen page (saves, refetches prices and news); the app sets this at start
-    @Volatile var nutzerSchalten: (String, Boolean) -> Unit = { k, an -> setzen(umgeschaltet(_aus.value, k, an)) }
+    @Volatile var nutzerSchalten: (String, Boolean) -> Unit = { k, an -> setTo(toggledSet(_aus.value, k, an)) }
 
-    fun zustimmungSetzen(schluessel: Set<String>) { _zugestimmt.value = schluessel; _wirksamAus.value = wirksam(_aus.value, schluessel) }
+    fun setConsents(schluessel: Set<String>) { _zugestimmt.value = schluessel; _wirksamAus.value = effectiveDisabled(_aus.value, schluessel) }
 
-    fun zustimmungNoetig(schluessel: String): Boolean = Quellenrang.quelle(schluessel)?.zustimmung == true
+    fun needsConsent(schluessel: String): Boolean = Quellenrang.quelle(schluessel)?.zustimmung == true
 
     // All sources requiring consent in the order of the list
-    fun zustimmungsQuellen(): List<Quellenrang.Quelle> = Quellenrang.alleQuellen().filter { it.zustimmung }
+    fun consentSources(): List<Quellenrang.Quelle> = Quellenrang.allSources().filter { it.zustimmung }
 
     // Is consent missing for a source that needs it?
-    fun ohneZustimmung(schluessel: String): Boolean = zustimmungNoetig(schluessel) && schluessel !in _zugestimmt.value
+    fun lacksConsent(schluessel: String): Boolean = needsConsent(schluessel) && schluessel !in _zugestimmt.value
 
     // Give or withdraw consent
-    fun zustimmen(schluessel: String, an: Boolean) {
-        if (!zustimmungNoetig(schluessel)) return
+    fun recordConsent(schluessel: String, an: Boolean) {
+        if (!needsConsent(schluessel)) return
         zustimmungSpeichern(if (an) _zugestimmt.value + schluessel else _zugestimmt.value - schluessel)
     }
 
-    fun nutzerAus(schluessel: String): Boolean = schluessel in aus || ohneZustimmung(schluessel)
+    fun isDisabledByUser(schluessel: String): Boolean = schluessel in aus || lacksConsent(schluessel)
 
-    fun vomBuendelGesperrt(schluessel: String): Boolean {
+    fun isBlockedByBundle(schluessel: String): Boolean {
         val id = Quellenrang.quelle(schluessel)?.artId ?: return false
         return buendelAus(id)
     }
 
     // Is the source asked? Only if neither the user nor the bundle has switched it off.
-    fun erlaubt(schluessel: String): Boolean {
+    fun allowed(schluessel: String): Boolean {
         val q = Quellenrang.quelle(schluessel)
         if (q != null && !q.schaltbar) return true
-        return schluessel !in aus && !ohneZustimmung(schluessel) && !vomBuendelGesperrt(schluessel)
+        return schluessel !in aus && !lacksConsent(schluessel) && !isBlockedByBundle(schluessel)
     }
 
     // Can the user switch the source on? No if the bundle blocks it.
-    fun einschaltbar(schluessel: String): Boolean = !vomBuendelGesperrt(schluessel)
+    fun canEnable(schluessel: String): Boolean = !isBlockedByBundle(schluessel)
 
     // New state of the kill switches after a switch; switching on against a bundle block changes nothing about the user's choice.
-    fun umgeschaltet(alt: Set<String>, schluessel: String, an: Boolean): Set<String> =
+    fun toggledSet(alt: Set<String>, schluessel: String, an: Boolean): Set<String> =
         if (Quellenrang.quelle(schluessel)?.schaltbar == false) alt else if (an) alt - schluessel else alt + schluessel
 
     // Setting as text (keys with comma) and back
     fun text(m: Set<String>): String = m.sorted().joinToString(",")
 
-    fun lesen(text: String): Set<String> = text.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+    fun readFrom(text: String): Set<String> = text.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
 
     // Main source switched off? Then the page shows a clear note.
-    fun hauptquelleAus(): Boolean = !erlaubt(Quellenrang.Q.YAHOO)
+    fun isMainSourceOff(): Boolean = !allowed(Quellenrang.Q.YAHOO)
 
     // Source whose hosts are blocked when it is off (key) for a host; null if the host belongs to no switchable
     // source
-    fun quelleZuHost(host: String): String? {
+    fun sourceKeyForHost(host: String): String? {
         val h = host.lowercase().trimEnd('.')
-        return Quellenrang.alleQuellen().firstOrNull { q -> q.hosts.any { h == it || h.endsWith(".$it") } }?.schluessel
+        return Quellenrang.allSources().firstOrNull { q -> q.hosts.any { h == it || h.endsWith(".$it") } }?.schluessel
     }
 }
 
@@ -405,12 +405,12 @@ object Quellenwahl {
 object Quellenstand {
     private val zuletzt = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
-    fun geantwortet(art: Quellenrang.Datenart, schluessel: String, jetzt: Long = Uhr.jetzt()) { zuletzt["${art.name}|$schluessel"] = jetzt }
+    fun recordAnswer(art: Quellenrang.Datenart, schluessel: String, jetzt: Long = Uhr.nowValue()) { zuletzt["${art.name}|$schluessel"] = jetzt }
 
     fun zuletzt(art: Quellenrang.Datenart, schluessel: String): Long = zuletzt["${art.name}|$schluessel"] ?: 0L
 
     // Last response of the source in any data type
-    fun zuletztIrgendwo(schluessel: String): Long = Quellenrang.Datenart.values().maxOf { zuletzt(it, schluessel) }
+    fun lastAnswerAnywhere(schluessel: String): Long = Quellenrang.Datenart.values().maxOf { zuletzt(it, schluessel) }
 
-    fun zuruecksetzen() = zuletzt.clear()
+    fun resetState() = zuletzt.clear()
 }

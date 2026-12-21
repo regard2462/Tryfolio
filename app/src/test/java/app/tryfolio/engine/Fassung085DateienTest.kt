@@ -23,7 +23,7 @@ class Fassung085DateienTest {
 
     private fun json(name: String): JsonObject = Json.parseToJsonElement(asset(name).readText(Charsets.UTF_8)).jsonObject
 
-    @Test fun warnRueckblickTraegtKeineNormierteIndexreihe() {
+    @Test fun warningReviewCarriesNoNormalizedIndexSeries() {
         val d = json("indikatoren/warnzeichen_rueckblick.json")
         val indizes = d["indizes"]!!.jsonArray.map { it.jsonObject }
         assertEquals(3, indizes.size)
@@ -44,10 +44,10 @@ class Fassung085DateienTest {
                 assertTrue(e["tief"]!!.jsonPrimitive.content.toLong() in -16000L..30000L)
             }
         }
-        assertNotNull(WarnRueckblick.lesen(asset("indikatoren/warnzeichen_rueckblick.json").readText(Charsets.UTF_8)))
+        assertNotNull(WarnRueckblick.readFrom(asset("indikatoren/warnzeichen_rueckblick.json").readText(Charsets.UTF_8)))
     }
 
-    @Test fun finderRueckblickTraegtKeineWerteDerIndizes() {
+    @Test fun finderReviewCarriesNoIndexValues() {
         val d = json("indikatoren/finder_rueckblick.json")
         for (j in d["jahre"]!!.jsonArray.map { it.jsonObject }) assertTrue(!j.containsKey("spx") && !j.containsKey("msci"))
         val halten = d["haltenHeute"]!!.jsonObject
@@ -58,33 +58,33 @@ class Fassung085DateienTest {
             assertTrue(k.containsKey("top20"))
         }
         // the file stays readable; the values of the indices are missing until the app computes them
-        val g = FinderRueckblickMessung.lesen(asset("indikatoren/finder_rueckblick.json").readText(Charsets.UTF_8))!!
+        val g = FinderRueckblickMessung.readFrom(asset("indikatoren/finder_rueckblick.json").readText(Charsets.UTF_8))!!
         assertNull(g.haltenHeute!!.spx)
         assertTrue(g.risiko!!.krisen.isNotEmpty() && g.risiko!!.krisen.all { it.spx == null && it.msci == null })
         // the builder does not write the fields: writing and reading loses them
         val mit = g.copy(haltenHeute = g.haltenHeute!!.copy(spx = 1.0, msci = 2.0))
-        val text = FinderRueckblickMessung.schreiben(mit)
+        val text = FinderRueckblickMessung.writeOut(mit)
         assertTrue(!text.contains("\"spx\": 1.0") && !text.contains("\"msci\": 2.0"))
     }
 
-    private fun kerzen(start: java.time.LocalDate, tage: Int, kurs: (Int) -> Double): List<app.tryfolio.data.Candle> =
+    private fun candlesFor(start: java.time.LocalDate, tage: Int, kurs: (Int) -> Double): List<app.tryfolio.data.Candle> =
         (0 until tage).map { i -> kurs(i).let { app.tryfolio.data.Candle(start.plusDays(i.toLong()).toEpochDay() * 86_400_000L, it, it, it, it) } }
 
-    @Test fun finderIndexWerteWerdenAusDenKursreihenGerechnet() {
+    @Test fun finderIndexValuesAreComputedFromPriceSeries() {
         val start = java.time.LocalDate.of(2019, 12, 1)
         // S&P 500: flat, slump of 30 % from mid-February to end of March 2020, then recovery; MSCI World rises evenly
         val einbruch = java.time.LocalDate.of(2020, 2, 19).toEpochDay() - start.toEpochDay()
         val tief = java.time.LocalDate.of(2020, 3, 23).toEpochDay() - start.toEpochDay()
-        val spx = kerzen(start, 500) { i -> if (i < einbruch) 100.0 else if (i <= tief) 100.0 - 30.0 * (i - einbruch) / (tief - einbruch) else minOf(110.0, 70.0 + (i - tief) * 0.5) }
-        val msci = kerzen(start, 500) { i -> 100.0 + i * 0.1 }
+        val spx = candlesFor(start, 500) { i -> if (i < einbruch) 100.0 else if (i <= tief) 100.0 - 30.0 * (i - einbruch) / (tief - einbruch) else minOf(110.0, 70.0 + (i - tief) * 0.5) }
+        val msci = candlesFor(start, 500) { i -> 100.0 + i * 0.1 }
         val stichtage = (0 until 8).map { java.time.LocalDate.of(2019, 12, 31).plusMonths(it.toLong()).let { d -> d.withDayOfMonth(d.lengthOfMonth()).toEpochDay() } }
-        val abdeckung = stichtage.map { FinderRueckblickMessung.Abdeckung(FinderRueckblick.datum(it), 500, 400) }
+        val abdeckung = stichtage.map { FinderRueckblickMessung.Abdeckung(FinderRueckblick.dateOf(it), 500, 400) }
         val krise = FinderRisiko.Krise("2020-02-19", "2020-03-23", FinderRisiko.Phase(0.25, 3))
         val datei = FinderRueckblickMessung.Datei(
             stichtage = 8, abdeckung = abdeckung, risiko = FinderRisiko.Block(krisen = listOf(krise)),
             haltenHeute = FinderRueckblickMessung.HaltenHeute("2019-12-31", "2020-06-30", 0.5, 0.3, null, null, 0.2, 20),
         )
-        val m = FinderRueckblickMessung.mitIndexReihen(datei, spx, msci)
+        val m = FinderRueckblickMessung.withIndexSeries(datei, spx, msci)
         val k = m.risiko!!.krisen.single()
         // month ends: the loss of the S&P 500 is the largest drawdown of the chained month levels, the MSCI World never falls
         assertTrue(k.spx!!.verlust in 0.15..0.35)
@@ -98,66 +98,66 @@ class Fassung085DateienTest {
         assertEquals(kursAm(bis, msci) / kursAm(von, msci) - 1, m.haltenHeute!!.msci!!, 1e-12)
         assertEquals(kursAm(bis, spx) / kursAm(von, spx) - 1, m.haltenHeute!!.spx!!, 1e-12)
         // without price series everything stays empty
-        val leer = FinderRueckblickMessung.mitIndexReihen(datei, emptyList(), emptyList())
+        val leer = FinderRueckblickMessung.withIndexSeries(datei, emptyList(), emptyList())
         assertNull(leer.haltenHeute!!.spx)
         assertNull(leer.risiko!!.krisen.single().spx)
     }
 
-    @Test fun weisheitenTragenKeineJahresrenditenEinesIndex() {
+    @Test fun wisdomsCarryNoAnnualIndexReturns() {
         val karten = json("indikatoren/weisheiten.json")["karten"]!!.jsonArray.map { it.jsonObject }
         assertTrue(karten.none { it["id"]!!.jsonPrimitive.content == "EINBAHN" })
         assertTrue("EINBAHN" in Weisheiten.LAUFZEIT_IDS)
-        assertNotNull(Weisheiten.lesen(asset(Weisheiten.DATEI).readText(Charsets.UTF_8)))
+        assertNotNull(Weisheiten.readFrom(asset(Weisheiten.DATEI).readText(Charsets.UTF_8)))
     }
 
     // holding line: price series of the index plus a uniform surcharge so that the end matches the return per year of the file
-    @Test fun haltenKurveStartetBeiHundertUndTrifftDieRendite() {
+    @Test fun holdCurveStartsAtHundredAndMatchesReturn() {
         val start = java.time.LocalDate.of(2000, 1, 3).toEpochDay()
         val serieTage = LongArray(5000) { start + it }
         val serieKurs = DoubleArray(5000) { 50.0 * Math.pow(1.05, it / 365.25) }
         val punkte = (0 until 5000 step 63).map { (start + it).toInt() } + (start + 4999).toInt()
-        val kurve = WarnRueckblick.haltenKurve(punkte, serieTage, serieKurs, 8.0)!!
+        val kurve = WarnRueckblick.holdCurve(punkte, serieTage, serieKurs, 8.0)!!
         assertEquals(punkte.size, kurve.size)
         assertEquals(100.0, kurve.first(), 1e-9)
         val jahre = (punkte.last() - punkte.first()) / 365.25
         assertEquals(100.0 * Math.pow(1.08, jahre), kurve.last(), 1e-6)
         assertTrue(kurve.zipWithNext().all { it.second > it.first })
         // without dividends (return like the price): the line follows the price
-        val rein = WarnRueckblick.haltenKurve(punkte, serieTage, serieKurs, 5.0)!!
+        val rein = WarnRueckblick.holdCurve(punkte, serieTage, serieKurs, 5.0)!!
         assertEquals(100.0 * Math.pow(1.05, jahre), rein.last(), 1e-6)
     }
 
     // the stored insider state is read without intermediate tree and without the whole text: same result as reading from the text
-    @Test fun secInsiderLiestAusDenBytesWieAusDemText() {
+    @Test fun secInsiderParsesBytesLikeText() {
         val g = { p: String, a: String -> app.tryfolio.market.SecInsider.Geschaeft(a = a, k = "XYZ", e = "Firma {Test} ]", p = p, kauf = true, d = "2026-11-20") }
         val d = app.tryfolio.market.SecInsider.Datei(
             stand = "2026-11-20", geschaefte = listOf(g("Muster \"Max\" } ] { \\ Ä é", "1"), g("Weeks Brad", "2"), g("Leer", "3")),
             lueckeVon = "2026-11-01", lueckeBis = "2026-11-10",
         )
-        val text = app.tryfolio.market.SecInsider.schreiben(d)
-        assertEquals(app.tryfolio.market.SecInsider.lesen(text), app.tryfolio.market.SecInsider.lesen(text.encodeToByteArray()))
-        assertEquals(d, app.tryfolio.market.SecInsider.lesen(text.encodeToByteArray()))
+        val text = app.tryfolio.market.SecInsider.writeOut(d)
+        assertEquals(app.tryfolio.market.SecInsider.readFrom(text), app.tryfolio.market.SecInsider.readFrom(text.encodeToByteArray()))
+        assertEquals(d, app.tryfolio.market.SecInsider.readFrom(text.encodeToByteArray()))
         // without marker (older states): names are brought into display form on reading, the same on both paths
         val roh = kotlinx.serialization.json.Json.encodeToString(app.tryfolio.market.SecInsider.Datei.serializer(), d)
-        val ausBytes = app.tryfolio.market.SecInsider.lesen(roh.encodeToByteArray())!!
-        assertEquals(app.tryfolio.market.SecInsider.lesen(roh), ausBytes)
+        val ausBytes = app.tryfolio.market.SecInsider.readFrom(roh.encodeToByteArray())!!
+        assertEquals(app.tryfolio.market.SecInsider.readFrom(roh), ausBytes)
         assertEquals("Brad Weeks", ausBytes.geschaefte[1].p)
         // empty list and text without list
-        assertEquals(0, app.tryfolio.market.SecInsider.lesen(app.tryfolio.market.SecInsider.schreiben(d.copy(geschaefte = emptyList())).encodeToByteArray())!!.geschaefte.size)
-        assertNull(app.tryfolio.market.SecInsider.lesen("kein json".encodeToByteArray()))
+        assertEquals(0, app.tryfolio.market.SecInsider.readFrom(app.tryfolio.market.SecInsider.writeOut(d.copy(geschaefte = emptyList())).encodeToByteArray())!!.geschaefte.size)
+        assertNull(app.tryfolio.market.SecInsider.readFrom("kein json".encodeToByteArray()))
         // a state with many filings
-        val a = app.tryfolio.market.SecInsider.lesen(
-            app.tryfolio.market.SecInsider.schreibenBytes(d.copy(geschaefte = List(2_000) { i -> d.geschaefte[i % d.geschaefte.size].copy(a = "0001-26-%06d".format(i)) })),
+        val a = app.tryfolio.market.SecInsider.readFrom(
+            app.tryfolio.market.SecInsider.encodeFileBytes(d.copy(geschaefte = List(2_000) { i -> d.geschaefte[i % d.geschaefte.size].copy(a = "0001-26-%06d".format(i)) })),
         )!!
         assertEquals(2_000, a.geschaefte.size)
         // writing without text buffer: the same bytes as the text, and read back the same state
-        val geschrieben = app.tryfolio.market.SecInsider.schreibenBytes(a)
-        assertEquals(app.tryfolio.market.SecInsider.schreiben(a), geschrieben.decodeToString())
-        assertEquals(a, app.tryfolio.market.SecInsider.lesen(geschrieben))
+        val geschrieben = app.tryfolio.market.SecInsider.encodeFileBytes(a)
+        assertEquals(app.tryfolio.market.SecInsider.writeOut(a), geschrieben.decodeToString())
+        assertEquals(a, app.tryfolio.market.SecInsider.readFrom(geschrieben))
     }
 
     // follow-the-warning line: same calculation as lauf(), but from price series, interest series and the switches of the file
-    @Test fun strategieKurveFolgtDemLaufDerDatei() {
+    @Test fun strategyCurveFollowsTheRunOfTheFile() {
         val start = java.time.LocalDate.of(2000, 1, 3).toEpochDay()
         val n = 3000
         val tage = LongArray(n) { start + it }
@@ -166,11 +166,11 @@ class Fassung085DateienTest {
         // state with a long warning and afterwards short ones that switch often
         val zustand = IntArray(n) { if ((it in 700..1200) || (it % 97 < 5 && it > 1500)) 3 else 1 }
         val ab = 126
-        val l = WarnRueckblick.lauf(tage, kurs, zins, null, zustand, 3, ab)
+        val l = WarnRueckblick.runOnce(tage, kurs, zins, null, zustand, 3, ab)
         assertTrue(l.wechselTage.size == l.wechsel && l.wechsel > 10)
         val punkte = (ab until n step 63).map { tage[it].toInt() } + tage[n - 1].toInt()
         val rendite = (Math.pow(kurs.last() / kurs[ab], 365.25 / (tage[n - 1] - tage[ab])) - 1) * 100
-        val k = WarnRueckblick.strategieKurve(punkte, tage, kurs, tage, zins, l.wechselTage, rendite)!!
+        val k = WarnRueckblick.strategyCurve(punkte, tage, kurs, tage, zins, l.wechselTage, rendite)!!
         assertEquals(punkte.size, k.size)
         assertEquals(100.0, k.first(), 1e-9)
         for ((i, p) in punkte.withIndex()) {
@@ -178,19 +178,19 @@ class Fassung085DateienTest {
             assertEquals("Punkt $i", soll, k[i], 1e-6 * soll)
         }
         // without switches (never warned) the line follows the index, with switches it deviates
-        val halten = WarnRueckblick.haltenKurve(punkte, tage, kurs, rendite)!!
-        val ohne = WarnRueckblick.strategieKurve(punkte, tage, kurs, tage, zins, emptyList(), rendite)!!
+        val halten = WarnRueckblick.holdCurve(punkte, tage, kurs, rendite)!!
+        val ohne = WarnRueckblick.strategyCurve(punkte, tage, kurs, tage, zins, emptyList(), rendite)!!
         for (i in punkte.indices) assertEquals(halten[i], ohne[i], 1e-6 * halten[i])
         assertTrue(Math.abs(k.last() - halten.last()) > 1e-3)
         // without interest series, without coverage of the interest series or too few points: null
-        assertNull(WarnRueckblick.strategieKurve(punkte, tage, kurs, LongArray(0), DoubleArray(0), l.wechselTage, rendite))
-        assertNull(WarnRueckblick.strategieKurve(punkte, tage, kurs, LongArray(1) { tage[0] + 3000 }, DoubleArray(1) { 3.0 }, l.wechselTage, rendite))
-        assertNull(WarnRueckblick.strategieKurve(listOf(1, 2, 3), LongArray(0), DoubleArray(0), tage, zins, emptyList(), 5.0))
-        assertNull(WarnRueckblick.strategieKurve(punkte.take(2), tage, kurs, tage, zins, l.wechselTage, rendite))
+        assertNull(WarnRueckblick.strategyCurve(punkte, tage, kurs, LongArray(0), DoubleArray(0), l.wechselTage, rendite))
+        assertNull(WarnRueckblick.strategyCurve(punkte, tage, kurs, LongArray(1) { tage[0] + 3000 }, DoubleArray(1) { 3.0 }, l.wechselTage, rendite))
+        assertNull(WarnRueckblick.strategyCurve(listOf(1, 2, 3), LongArray(0), DoubleArray(0), tage, zins, emptyList(), 5.0))
+        assertNull(WarnRueckblick.strategyCurve(punkte.take(2), tage, kurs, tage, zins, l.wechselTage, rendite))
     }
 
     // with dividends (fluctuating return): at the end the line hits the strategy's return per year from the file and stays close to the real run
-    @Test fun strategieKurveTrifftDieRenditeDerStrategie() {
+    @Test fun strategyCurveMatchesStrategyReturn() {
         val start = java.time.LocalDate.of(2000, 1, 3).toEpochDay()
         val n = 3000
         val tage = LongArray(n) { start + it }
@@ -199,38 +199,38 @@ class Fassung085DateienTest {
         val dividende = DoubleArray(n) { if (it < 1500) 4.0 else 1.0 }
         val zustand = IntArray(n) { if ((it in 700..1200) || (it % 97 < 5 && it > 1500)) 3 else 1 }
         val ab = 126
-        val l = WarnRueckblick.lauf(tage, kurs, zins, dividende, zustand, 3, ab)
-        val h = WarnRueckblick.lauf(tage, kurs, zins, dividende, null, 3, ab)
-        val rl = WarnRueckblick.rechnung(l, tage, ab)
-        val rh = WarnRueckblick.rechnung(h, tage, ab)
+        val l = WarnRueckblick.runOnce(tage, kurs, zins, dividende, zustand, 3, ab)
+        val h = WarnRueckblick.runOnce(tage, kurs, zins, dividende, null, 3, ab)
+        val rl = WarnRueckblick.signalTally(l, tage, ab)
+        val rh = WarnRueckblick.signalTally(h, tage, ab)
         val punkte = (ab until n step 63).map { tage[it].toInt() } + tage[n - 1].toInt()
         val jahre = (punkte.last() - punkte.first()) / 365.25
-        val k = WarnRueckblick.strategieKurve(punkte, tage, kurs, tage, zins, l.wechselTage, rh.rendite, folgenProzent = rl.rendite)!!
+        val k = WarnRueckblick.strategyCurve(punkte, tage, kurs, tage, zins, l.wechselTage, rh.rendite, folgenProzent = rl.rendite)!!
         assertEquals(100.0 * Math.pow(1 + rl.rendite / 100, jahre), k.last(), 2e-3 * k.last())
         for ((i, p) in punkte.withIndex()) {
             val soll = l.kurve[(p - tage[ab]).toInt()]
             assertEquals("Punkt $i", soll, k[i], 0.06 * soll)
         }
         // without data on the strategy the surcharge of the holding line applies
-        val ohne = WarnRueckblick.strategieKurve(punkte, tage, kurs, tage, zins, l.wechselTage, rh.rendite)!!
+        val ohne = WarnRueckblick.strategyCurve(punkte, tage, kurs, tage, zins, l.wechselTage, rh.rendite)!!
         assertTrue(ohne.last() != k.last())
     }
 
-    @Test fun haltenKurveOhneDeckungGibtNull() {
+    @Test fun holdCurveWithoutCoverageIsNull() {
         val start = java.time.LocalDate.of(2010, 1, 4).toEpochDay()
         val serieTage = LongArray(1000) { start + it }
         val serieKurs = DoubleArray(1000) { 100.0 + it }
         // curve begins before the series
-        assertNull(WarnRueckblick.haltenKurve(listOf((start - 400).toInt(), (start + 100).toInt(), (start + 900).toInt()), serieTage, serieKurs, 5.0))
+        assertNull(WarnRueckblick.holdCurve(listOf((start - 400).toInt(), (start + 100).toInt(), (start + 900).toInt()), serieTage, serieKurs, 5.0))
         // curve ends after the series
-        assertNull(WarnRueckblick.haltenKurve(listOf(start.toInt(), (start + 500).toInt(), (start + 1500).toInt()), serieTage, serieKurs, 5.0))
+        assertNull(WarnRueckblick.holdCurve(listOf(start.toInt(), (start + 500).toInt(), (start + 1500).toInt()), serieTage, serieKurs, 5.0))
         // empty series, too few points
-        assertNull(WarnRueckblick.haltenKurve(listOf(1, 2, 3), LongArray(0), DoubleArray(0), 5.0))
-        assertNull(WarnRueckblick.haltenKurve(listOf(start.toInt()), serieTage, serieKurs, 5.0))
+        assertNull(WarnRueckblick.holdCurve(listOf(1, 2, 3), LongArray(0), DoubleArray(0), 5.0))
+        assertNull(WarnRueckblick.holdCurve(listOf(start.toInt()), serieTage, serieKurs, 5.0))
     }
 
-    @Test fun indexSymboleDeckenDieIndizesDerDatei() {
-        val d = WarnRueckblick.lesen(asset("indikatoren/warnzeichen_rueckblick.json").readText(Charsets.UTF_8))!!
+    @Test fun indexSymbolsCoverTheIndicesOfTheFile() {
+        val d = WarnRueckblick.readFrom(asset("indikatoren/warnzeichen_rueckblick.json").readText(Charsets.UTF_8))!!
         for (ix in d.indizes) assertNotNull(ix.id, WarnRueckblick.INDEX_SYMBOLE[ix.id])
     }
 }

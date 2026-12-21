@@ -27,39 +27,39 @@ class Fassung084UxF9Test {
     )
 
     @Test
-    fun kostenbasis_fifo_lifo_hifo_durchschnitt_identische_tranchen() {
-        val fifo = Posten.abgang(identischeTranchen, 15.0, KostenbasisMethode.FIFO)
-        val lifo = Posten.abgang(identischeTranchen, 15.0, KostenbasisMethode.LIFO)
-        val hifo = Posten.abgang(identischeTranchen, 15.0, KostenbasisMethode.HIFO)
-        val avg = Posten.abgang(identischeTranchen, 15.0, KostenbasisMethode.DURCHSCHNITT)
+    fun cost_basis_fifo_lifo_hifo_average_identical_tranches() {
+        val fifo = Posten.lotRemoval(identischeTranchen, 15.0, KostenbasisMethode.FIFO)
+        val lifo = Posten.lotRemoval(identischeTranchen, 15.0, KostenbasisMethode.LIFO)
+        val hifo = Posten.lotRemoval(identischeTranchen, 15.0, KostenbasisMethode.HIFO)
+        val avg = Posten.lotRemoval(identischeTranchen, 15.0, KostenbasisMethode.DURCHSCHNITT)
 
         // FIFO: 10*100 + 5*150 = 1750, fees: 2 + 1.5 = 3.5, remaining average: (5*150 + 10*120)/15 = 130
         assertEquals(1750.0, fifo.kosten, 1e-6)
         assertEquals(3.5, fifo.gebuehren, 1e-6)
-        assertEquals(130.0, Posten.einstand(fifo.rest), 1e-6)
+        assertEquals(130.0, Posten.lotCostBasis(fifo.rest), 1e-6)
         assertEquals(15.0, fifo.rest.sumOf { it.qty }, 1e-6)
 
         // LIFO: 10*120 + 5*150 = 1950, fees: 1 + 1.5 = 2.5, remaining average: (10*100 + 5*150)/15 = 116.6667
         assertEquals(1950.0, lifo.kosten, 1e-6)
         assertEquals(2.5, lifo.gebuehren, 1e-6)
-        assertEquals(1750.0 / 15.0, Posten.einstand(lifo.rest), 1e-6)
+        assertEquals(1750.0 / 15.0, Posten.lotCostBasis(lifo.rest), 1e-6)
         assertEquals(15.0, lifo.rest.sumOf { it.qty }, 1e-6)
 
         // HIFO: 10*150 + 5*120 = 2100, fees: 3 + 0.5 = 3.5, remaining average: (10*100 + 5*120)/15 = 106.6667
         assertEquals(2100.0, hifo.kosten, 1e-6)
         assertEquals(3.5, hifo.gebuehren, 1e-6)
-        assertEquals(1600.0 / 15.0, Posten.einstand(hifo.rest), 1e-6)
+        assertEquals(1600.0 / 15.0, Posten.lotCostBasis(hifo.rest), 1e-6)
         assertEquals(15.0, hifo.rest.sumOf { it.qty }, 1e-6)
 
         // average: mean = (1000+1500+1200)/30 = 123.3333, cost = 15 * 123.3333 = 1850, fee = 3.0
         assertEquals(1850.0, avg.kosten, 1e-6)
         assertEquals(3.0, avg.gebuehren, 1e-6)
-        assertEquals(3700.0 / 30.0, Posten.einstand(avg.rest), 1e-6)
+        assertEquals(3700.0 / 30.0, Posten.lotCostBasis(avg.rest), 1e-6)
         assertEquals(15.0, avg.rest.sumOf { it.qty }, 1e-6)
     }
 
     @Test
-    fun trading_sell_nutzt_kostenbasis_und_default_ist_fifo() {
+    fun trading_sell_uses_cost_basis_and_default_is_fifo() {
         val pos = Position(
             key = "AAPL",
             symbol = "AAPL",
@@ -103,7 +103,7 @@ class Fassung084UxF9Test {
 
     // ------------------------------------------------------------ 2. local PDF import (5 German brokers)
 
-    private fun bauePdf(zeilen: List<String>, komprimiert: Boolean = true): ByteArray {
+    private fun buildTestPdf(zeilen: List<String>, komprimiert: Boolean = true): ByteArray {
         val streamText = buildString {
             append("BT\n/F1 10 Tf\n")
             for (z in zeilen) {
@@ -139,13 +139,13 @@ class Fassung084UxF9Test {
     }
 
     @Test
-    fun pdf_extraktion_flatedecode_und_unkomprimiert() {
+    fun pdf_extraction_flatedecode_and_uncompressed() {
         val zeilen = listOf("Trade Republic Bank GmbH", "Wertpapierabrechnung Kauf", "ISIN: US0378331005 (Apple Inc.)")
-        val flatePdf = bauePdf(zeilen, komprimiert = true)
-        val plainPdf = bauePdf(zeilen, komprimiert = false)
+        val flatePdf = buildTestPdf(zeilen, komprimiert = true)
+        val plainPdf = buildTestPdf(zeilen, komprimiert = false)
 
-        val textFlate = BrokerPdfImport.extrahiereText(flatePdf)
-        val textPlain = BrokerPdfImport.extrahiereText(plainPdf)
+        val textFlate = BrokerPdfImport.extractPdfText(flatePdf)
+        val textPlain = BrokerPdfImport.extractPdfText(plainPdf)
 
         assertTrue(textFlate.contains("Trade Republic Bank GmbH"))
         assertTrue(textFlate.contains("US0378331005 (Apple Inc.)"))
@@ -154,7 +154,7 @@ class Fassung084UxF9Test {
 
     @Test
     fun pdf_parser_trade_republic() {
-        val pdf = bauePdf(
+        val pdf = buildTestPdf(
             listOf(
                 "Trade Republic Bank GmbH",
                 "Wertpapierabrechnung Kauf",
@@ -179,7 +179,7 @@ class Fassung084UxF9Test {
         assertEquals(LocalDate.of(2026, 3, 14), a.datum)
         assertEquals("EUR", a.waehrung)
 
-        val zeile = BrokerPdfImport.zuZeile(a)
+        val zeile = BrokerPdfImport.toImportRow(a)
         assertEquals("BUY", zeile.typ)
         assertEquals(12.5, zeile.stueck!!, 1e-6)
         assertEquals(-1.0, zeile.gebuehr, 1e-6)
@@ -187,7 +187,7 @@ class Fassung084UxF9Test {
 
     @Test
     fun pdf_parser_scalable_capital() {
-        val pdf = bauePdf(
+        val pdf = buildTestPdf(
             listOf(
                 "Scalable Capital Vermoegensverwaltung GmbH",
                 "Baader Bank AG",
@@ -211,14 +211,14 @@ class Fassung084UxF9Test {
         assertEquals(0.99, a.gebuehr, 1e-6)
         assertEquals(LocalDate.of(2026, 4, 2), a.datum)
 
-        val zeile = BrokerPdfImport.zuZeile(a)
+        val zeile = BrokerPdfImport.toImportRow(a)
         assertEquals("SELL", zeile.typ)
         assertEquals(-25.0, zeile.stueck!!, 1e-6)
     }
 
     @Test
     fun pdf_parser_ing() {
-        val pdf = bauePdf(
+        val pdf = buildTestPdf(
             listOf(
                 "ING-DiBa AG",
                 "Wertpapierabrechnung Kauf",
@@ -244,7 +244,7 @@ class Fassung084UxF9Test {
 
     @Test
     fun pdf_parser_dkb() {
-        val pdf = bauePdf(
+        val pdf = buildTestPdf(
             listOf(
                 "Deutsche Kreditbank AG",
                 "Wertpapierabrechnung Verkauf",
@@ -271,7 +271,7 @@ class Fassung084UxF9Test {
 
     @Test
     fun pdf_parser_comdirect() {
-        val pdf = bauePdf(
+        val pdf = buildTestPdf(
             listOf(
                 "comdirect bank AG",
                 "Wertpapierabrechnung Kauf",
@@ -297,14 +297,14 @@ class Fassung084UxF9Test {
     }
 
     @Test
-    fun pdf_parser_unbekannter_inhalt_liefert_null() {
-        val pdf = bauePdf(listOf("Rechnung Stromanbieter", "Betrag 45,00 EUR"))
+    fun pdf_parser_unknown_content_yields_null() {
+        val pdf = buildTestPdf(listOf("Rechnung Stromanbieter", "Betrag 45,00 EUR"))
         assertNull(BrokerPdfImport.parsePdf(pdf))
     }
 
     // ------------------------------------------------------------ 3. stock finder quadrant
 
-    private fun testErgebnis(
+    private fun fakeTestResult(
         symbol: String,
         gesamt: Double,
         kgv: Double? = null,
@@ -338,36 +338,36 @@ class Fassung084UxF9Test {
     }
 
     @Test
-    fun quadrant_median_und_achsen_berechnung() {
+    fun quadrant_median_and_axes_calculation() {
         assertEquals(0.0, AktienfinderQuadrant.median(emptyList()), 1e-6)
         assertEquals(42.0, AktienfinderQuadrant.median(listOf(42.0)), 1e-6)
         assertEquals(20.0, AktienfinderQuadrant.median(listOf(30.0, 10.0, 20.0)), 1e-6)
         assertEquals(25.0, AktienfinderQuadrant.median(listOf(40.0, 10.0, 30.0, 20.0)), 1e-6)
 
         val liste = listOf(
-            testErgebnis("AAA", gesamt = 80.0, kgv = 12.0, marge = 22.0, roe = 18.0, dividende = 3.2, umsatzWachstum = 14.0, jahr = 25.0),
-            testErgebnis("BBB", gesamt = 60.0, kgv = 20.0, marge = 15.0, roe = 12.0, dividende = 1.5, umsatzWachstum = 8.0, jahr = 10.0),
-            testErgebnis("CCC", gesamt = 40.0, kgv = 35.0, marge = 10.0, roe = 9.0, dividende = 0.0, umsatzWachstum = 4.0, jahr = -5.0),
+            fakeTestResult("AAA", gesamt = 80.0, kgv = 12.0, marge = 22.0, roe = 18.0, dividende = 3.2, umsatzWachstum = 14.0, jahr = 25.0),
+            fakeTestResult("BBB", gesamt = 60.0, kgv = 20.0, marge = 15.0, roe = 12.0, dividende = 1.5, umsatzWachstum = 8.0, jahr = 10.0),
+            fakeTestResult("CCC", gesamt = 40.0, kgv = 35.0, marge = 10.0, roe = 9.0, dividende = 0.0, umsatzWachstum = 4.0, jahr = -5.0),
             // negative P/E is filtered out in the P/E axis plot
-            testErgebnis("NEG", gesamt = 50.0, kgv = -5.0, marge = 5.0),
+            fakeTestResult("NEG", gesamt = 50.0, kgv = -5.0, marge = 5.0),
         )
 
-        val dKgv = AktienfinderQuadrant.aufbereiten(liste, QuadrantAchse.KGV, QuadrantAchse.PUNKTE)
+        val dKgv = AktienfinderQuadrant.prepareSparkline(liste, QuadrantAchse.KGV, QuadrantAchse.PUNKTE)
         assertEquals(3, dKgv.punkte.size)
         assertEquals(20.0, dKgv.medianX, 1e-6)
         assertEquals(60.0, dKgv.medianY, 1e-6)
         assertTrue(dKgv.minX < 12.0 && dKgv.maxX > 35.0)
         assertTrue(dKgv.minY < 40.0 && dKgv.maxY > 80.0)
 
-        val dWachstum = AktienfinderQuadrant.aufbereiten(liste, QuadrantAchse.UMSATZWACHSTUM, QuadrantAchse.MARGE)
+        val dWachstum = AktienfinderQuadrant.prepareSparkline(liste, QuadrantAchse.UMSATZWACHSTUM, QuadrantAchse.MARGE)
         assertEquals(3, dWachstum.punkte.size)
         assertEquals(8.0, dWachstum.medianX, 1e-6)
         assertEquals(15.0, dWachstum.medianY, 1e-6)
 
         // bilingual axis labels without dashes and without semicolons
         for (a in QuadrantAchse.entries) {
-            val de = AktienfinderQuadrant.achseName(a, deutsch = true)
-            val en = AktienfinderQuadrant.achseName(a, deutsch = false)
+            val de = AktienfinderQuadrant.axisName(a, deutsch = true)
+            val en = AktienfinderQuadrant.axisName(a, deutsch = false)
             assertTrue(de.isNotBlank() && en.isNotBlank())
             assertFalse("—" in de || "–" in de || ";" in de)
             assertFalse("—" in en || "–" in en || ";" in en)

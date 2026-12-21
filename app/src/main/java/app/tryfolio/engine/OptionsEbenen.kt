@@ -37,7 +37,7 @@ object OptionsEbenen {
 
     // Only strikes from 70 to 130 % of the price; expiries more than one day past do not count.
     // nasdaq: gamma per contract from Nasdaq (NasdaqGriechen); where missing, Black-Scholes computes it with the implied volatility.
-    fun berechnen(
+    fun calculate(
         kurs: Double, kontrakte: List<Kontrakt>, jetztS: Long, maxPain: Double?,
         nasdaq: Map<NasdaqGriechen.Schluessel, Double> = emptyMap(),
     ): Ergebnis? {
@@ -49,7 +49,7 @@ object OptionsEbenen {
             var echt = 0
             var schaetz = 0
             fun gex(call: Boolean) = am.filter { it.call == call && it.offen > 0 }.sumOf { k ->
-                val n = nasdaq[NasdaqGriechen.schluessel(k.verfall, k.strike, k.call)]
+                val n = nasdaq[NasdaqGriechen.keyOf(k.verfall, k.strike, k.call)]
                 val g = if (n != null) { echt++; n } else if (k.iv in 0.01..5.0) {
                     schaetz++
                     val t = ((k.verfall - jetztS) / JAHR_S).coerceAtLeast(0.5 / 365.0)
@@ -66,13 +66,13 @@ object OptionsEbenen {
         strikes.forEach { summe += it.gexNetto; kum += summe }
         val callWand = (strikes.filter { it.strike >= kurs }.ifEmpty { strikes }).maxByOrNull { it.calls }?.takeIf { it.calls > 0 }?.strike
         val putWand = (strikes.filter { it.strike <= kurs }.ifEmpty { strikes }).maxByOrNull { it.puts }?.takeIf { it.puts > 0 }?.strike
-        return Ergebnis(strikes, kum, callWand, putWand, maxPain, summe, nullpunkt(strikes.map { it.strike }, kum, kurs))
+        return Ergebnis(strikes, kum, callWand, putWand, maxPain, summe, zeroCrossing(strikes.map { it.strike }, kum, kurs))
     }
 
     // Sign changes of the cumulative line, linear between two strikes. Changes where the line barely deviates from
     // zero (below 5 % of its largest magnitude, noise at the edges) do not count; of several the one closest to
     // the price applies (without a price the first).
-    fun nullpunkt(strikes: List<Double>, kum: List<Double>, kurs: Double? = null): Double? {
+    fun zeroCrossing(strikes: List<Double>, kum: List<Double>, kurs: Double? = null): Double? {
         val schwelle = (kum.maxOfOrNull { kotlin.math.abs(it) } ?: 0.0) * 0.05
         val punkte = ArrayList<Double>()
         for (i in 1 until kum.size) {
@@ -88,7 +88,7 @@ object OptionsEbenen {
 
     // The rows for the chart: at most maxZeilen strikes, those with the most open interest, ordered by
     // strike. The strike closest to the price always stays.
-    fun fuerAnzeige(e: Ergebnis, kurs: Double, maxZeilen: Int = 21): List<Strike> {
+    fun rowsForDisplay(e: Ergebnis, kurs: Double, maxZeilen: Int = 21): List<Strike> {
         val nah = e.strikes.filter { it.strike in kurs * 0.85..kurs * 1.15 }
         if (nah.size <= maxZeilen) return nah
         val naechster = nah.minByOrNull { kotlin.math.abs(it.strike - kurs) }

@@ -57,7 +57,7 @@ class Fassung081SchnellerStandTest {
         @Volatile var haken: (String) -> Unit = {}
         val t0 = System.nanoTime()
 
-        fun zahl(art: String) = protokoll.count { it.art == art }
+        fun numberFrom(art: String) = protokoll.count { it.art == art }
 
         override fun intercept(chain: Interceptor.Chain): Response {
             val r = chain.request()
@@ -84,23 +84,23 @@ class Fassung081SchnellerStandTest {
                 if (verzoegerungMs > 0) Thread.sleep(verzoegerungMs)
                 val text = when {
                     art == "crumb" -> "abcdefgh"
-                    art == "kurs" -> kursText((url.queryParameter("symbols") ?: "").split(",").filter { it.isNotBlank() && it !in ohneSammel })
-                    art == "neben" -> chartText(pfad.substringAfterLast('/'))
-                    art.startsWith("chart:") -> chartText(pfad.substringAfterLast('/'))
+                    art == "kurs" -> widgetPriceText((url.queryParameter("symbols") ?: "").split(",").filter { it.isNotBlank() && it !in ohneSammel })
+                    art == "neben" -> chartStub(pfad.substringAfterLast('/'))
+                    art.startsWith("chart:") -> chartStub(pfad.substringAfterLast('/'))
                     else -> "<html></html>"
                 }
-                return antwort(r, text)
+                return answerFor(r, text)
             } finally {
                 e.ende = System.nanoTime() - t0
                 gleichzeitig.decrementAndGet()
             }
         }
 
-        private fun antwort(r: okhttp3.Request, text: String): Response =
+        private fun answerFor(r: okhttp3.Request, text: String): Response =
             Response.Builder().request(r).protocol(Protocol.HTTP_1_1).code(200).message("OK")
                 .body(text.toResponseBody("application/json".toMediaType())).build()
 
-        private fun kursText(symbole: List<String>): String {
+        private fun widgetPriceText(symbole: List<String>): String {
             val jetzt = System.currentTimeMillis() / 1000L
             val liste = symbole.joinToString(",") {
                 """{"symbol":"$it","shortName":"$it","currency":"EUR","exchange":"X","marketState":"REGULAR","quoteType":"${if (it.endsWith("=X")) "CURRENCY" else "EQUITY"}","regularMarketPrice":100.0,"regularMarketPreviousClose":99.0,"regularMarketTime":$jetzt}"""
@@ -108,7 +108,7 @@ class Fassung081SchnellerStandTest {
             return """{"quoteResponse":{"result":[$liste]}}"""
         }
 
-        private fun chartText(symbol: String): String {
+        private fun chartStub(symbol: String): String {
             val jetzt = System.currentTimeMillis() / 1000L
             val ts = (0 until 5).map { jetzt - (5 - it) * 60L }
             val zahlen = ts.indices.joinToString(",") { (100 + it).toString() }
@@ -120,30 +120,30 @@ class Fassung081SchnellerStandTest {
     private val aufgeraeumt = mutableListOf<() -> Unit>()
 
     // sources requiring consent are consented here, otherwise no fetch reaches the fake network
-    @Before fun davor() { Quellenwahl.zustimmungSetzen(Quellenwahl.zustimmungsQuellen().map { it.schluessel }.toSet()) }
+    @Before fun previousQuarter() { Quellenwahl.setConsents(Quellenwahl.consentSources().map { it.schluessel }.toSet()) }
 
-    @After fun danach() {
+    @After fun returnAfter() {
         aufgeraeumt.forEach { runCatching { it() } }
         aufgeraeumt.clear()
-        AbrufAblage.zuruecksetzen()
+        AbrufAblage.resetState()
     }
 
-    private fun repo(netz: FakeNetz, zweitDatei: File? = null): Pair<MarketRepository, MarketApi> {
+    private fun homeVenueTestRepository(netz: FakeNetz, zweitDatei: File? = null): Pair<MarketRepository, MarketApi> {
         val api = MarketApi(netz)
         val job = Job()
         aufgeraeumt += { job.cancel() }
         return MarketRepository(api, CoroutineScope(job + Dispatchers.Default), zweitDatei, null) to api
     }
 
-    private fun <T> warte(sekunden: Long = 20, block: suspend CoroutineScope.() -> T): T? = runBlocking { withTimeoutOrNull(sekunden * 1000) { block() } }
+    private fun <T> sleepMillis(sekunden: Long = 20, block: suspend CoroutineScope.() -> T): T? = runBlocking { withTimeoutOrNull(sekunden * 1000) { block() } }
 
     // ---------------------------------------------------------------- priority
 
     // twelve secondary fetches are already running and hanging: price and chart still get through, because of the five slots per host never more
     // than three are occupied by secondary fetches.
-    @Test fun kursUndChartKommenVorHaengendenNebenabrufen() {
+    @Test fun priceAndChartArriveBeforeHangingSideFetches() {
         val netz = FakeNetz().apply { nebenTor = CountDownLatch(1) }
-        val (rep, api) = repo(netz)
+        val (rep, api) = homeVenueTestRepository(netz)
         aufgeraeumt += { netz.nebenTor?.countDown() }
         runBlocking {
             val neben = (1..12).map { i -> async(Dispatchers.Default) { api.dividends("N$i") } }
@@ -163,16 +163,16 @@ class Fassung081SchnellerStandTest {
             assertTrue(ergebnis.second.candles.isNotEmpty())
             // the secondary fetches still hang, never more than three at once
             assertEquals(HostSchleuse.NEBEN, netz.nebenImFlug.get())
-            assertTrue(api.schleuse.spitze("query1.finance.yahoo.com") <= HostSchleuse.NEBEN)
+            assertTrue(api.schleuse.topOf("query1.finance.yahoo.com") <= HostSchleuse.NEBEN)
             netz.nebenTor!!.countDown()
             neben.awaitAll()
         }
     }
 
     // previous state as a model: without the gate, five hanging secondary fetches occupy all OkHttp slots, the price waits in the queue.
-    @Test fun ohneSchleuseStehtDerKursHinterNebenabrufen() {
+    @Test fun withoutGatePriceQueuesBehindSideFetches() {
         val netz = FakeNetz().apply { nebenTor = CountDownLatch(1) }
-        val (rep, api) = repo(netz)
+        val (rep, api) = homeVenueTestRepository(netz)
         api.schleuse = HostSchleuse(1000)
         aufgeraeumt += { netz.nebenTor?.countDown() }
         runBlocking {
@@ -188,14 +188,14 @@ class Fassung081SchnellerStandTest {
         }
     }
 
-    @Test fun nebenabrufeJeHostBleibenBegrenzt() {
+    @Test fun sideFetchesPerHostStayLimited() {
         val schleuse = HostSchleuse()
         val jetzt = AtomicInteger()
         val spitze = AtomicInteger()
         runBlocking {
             (1..20).map {
                 async(Dispatchers.IO) {
-                    schleuse.durch("h") {
+                    schleuse.withHostPriority("h") {
                         val n = jetzt.incrementAndGet()
                         spitze.updateAndGet { s -> maxOf(s, n) }
                         Thread.sleep(5)
@@ -206,7 +206,7 @@ class Fassung081SchnellerStandTest {
             // with priority all twenty run freely
             val frei = AtomicInteger()
             val tor = CountDownLatch(20)
-            (1..20).map { async(Dispatchers.IO + AbrufVorrangMarke) { schleuse.durch("h") { frei.incrementAndGet(); tor.countDown(); tor.await(5, TimeUnit.SECONDS) } } }.awaitAll()
+            (1..20).map { async(Dispatchers.IO + AbrufVorrangMarke) { schleuse.withHostPriority("h") { frei.incrementAndGet(); tor.countDown(); tor.await(5, TimeUnit.SECONDS) } } }.awaitAll()
             assertEquals(20, frei.get())
         }
         assertTrue(spitze.get() <= HostSchleuse.NEBEN)
@@ -215,7 +215,7 @@ class Fassung081SchnellerStandTest {
 
     // ---------------------------------------------------------------- concurrently instead of one after another
 
-    @Test fun zweitnotizUndHauptreiheLaufenGleichzeitig() {
+    @Test fun secondListingAndMainSeriesRunConcurrently() {
         val zeit = System.currentTimeMillis()
         val datei = File.createTempFile("zweit", ".json").also { it.writeText("""{"ZQA":{"z":"ZQA.F","t":$zeit}}""") }
         aufgeraeumt += { datei.delete() }
@@ -228,16 +228,16 @@ class Fassung081SchnellerStandTest {
             // the main series (day chart) answers only when the second listing is already under way; one after another that would lead nowhere
             if (s.contains("range=1d") && pfad.endsWith("/ZQA")) gleichzeitigErkannt.set(zweitGestartet.await(5, TimeUnit.SECONDS))
         }
-        val (rep, _) = repo(netz, datei)
-        val serie = warte { withContext(AbrufVorrangMarke) { rep.series("ZQA", Range.D1) } }
+        val (rep, _) = homeVenueTestRepository(netz, datei)
+        val serie = sleepMillis { withContext(AbrufVorrangMarke) { rep.series("ZQA", Range.D1) } }
         assertNotNull(serie)
         assertTrue("Zweitnotiz wurde erst nach der Hauptreihe abgerufen", gleichzeitigErkannt.get())
         assertTrue(serie!!.candles.isNotEmpty())
     }
 
-    @Test fun fehlendeWerteDerSammelabfrageLaufenGleichzeitigAberHoechstensDreiZugleich() {
+    @Test fun missingBatchValuesRunConcurrentlyButAtMostThree() {
         val netz = FakeNetz(verzoegerungMs = 30)
-        val (_, api) = repo(netz)
+        val (_, api) = homeVenueTestRepository(netz)
         netz.ohneSammel.addAll(listOf("M1", "M2", "M3", "M4", "M5", "M6"))
         val zugleich = AtomicInteger()
         val spitze = AtomicInteger()
@@ -249,7 +249,7 @@ class Fassung081SchnellerStandTest {
                 zugleich.decrementAndGet()
             }
         }
-        val res = warte { api.quotes(listOf("AAA", "M1", "M2", "M3", "M4", "M5", "M6")) }
+        val res = sleepMillis { api.quotes(listOf("AAA", "M1", "M2", "M3", "M4", "M5", "M6")) }
         assertNotNull(res)
         assertEquals(7, res!!.size)
         assertTrue("Einzelabrufe liefen nacheinander", spitze.get() >= 2)
@@ -258,53 +258,53 @@ class Fassung081SchnellerStandTest {
 
     // ---------------------------------------------------------------- nothing twice
 
-    @Test fun kursBeimWiederoeffnenInnerhalbWenigerSekundenNurEinmal() {
+    @Test fun priceOnReopenWithinSecondsOnlyOnce() {
         val netz = FakeNetz()
-        val (rep, _) = repo(netz)
-        val erster = warte { rep.refreshOne("AAA", 5_000L) }
+        val (rep, _) = homeVenueTestRepository(netz)
+        val erster = sleepMillis { rep.refreshOne("AAA", 5_000L) }
         assertNotNull(erster)
         val sammelNach1 = netz.protokoll.count { it.art == "kurs" && it.url.contains("AAA") }
-        val zweiter = warte { rep.refreshOne("AAA", 5_000L) }
+        val zweiter = sleepMillis { rep.refreshOne("AAA", 5_000L) }
         assertNotNull(zweiter)
         assertEquals("Wiederoeffnen holte den Kurs noch einmal", sammelNach1, netz.protokoll.count { it.art == "kurs" && it.url.contains("AAA") })
         // without age limit (order, price file) it is always fetched anew
-        assertNotNull(warte { rep.refreshOne("AAA") })
+        assertNotNull(sleepMillis { rep.refreshOne("AAA") })
         assertEquals(sammelNach1 + 1, netz.protokoll.count { it.art == "kurs" && it.url.contains("AAA") })
     }
 
-    @Test fun gleichzeitigeKursabrufeDesselbenWertsTeilenEinenAbruf() {
+    @Test fun concurrentPriceFetchesOfSameStockShareOne() {
         val netz = FakeNetz(verzoegerungMs = 50)
-        val (rep, _) = repo(netz)
-        warte { rep.refreshOne("WARM") }
+        val (rep, _) = homeVenueTestRepository(netz)
+        sleepMillis { rep.refreshOne("WARM") }
         val vorher = netz.protokoll.count { it.art == "kurs" && it.url.contains("BBB") }
-        warte { (1..5).map { async(Dispatchers.Default) { rep.refreshOne("BBB") } }.awaitAll() }
+        sleepMillis { (1..5).map { async(Dispatchers.Default) { rep.refreshOne("BBB") } }.awaitAll() }
         assertEquals(vorher + 1, netz.protokoll.count { it.art == "kurs" && it.url.contains("BBB") })
     }
 
-    @Test fun jahresreiheFuerSchwankungUndHistorischeSchwankungNurEinmal() {
+    @Test fun yearSeriesForVolatilityFetchedOnlyOnce() {
         val netz = FakeNetz(verzoegerungMs = 50)
-        val (rep, _) = repo(netz)
-        warte { rep.refreshOne("CCC") }
-        val vorher = netz.zahl("chart:CCC|1y")
-        warte { (1..2).map { async(Dispatchers.Default) { rep.candles("CCC", Range.Y1) } }.awaitAll() }
-        assertEquals(vorher + 1, netz.zahl("chart:CCC|1y"))
+        val (rep, _) = homeVenueTestRepository(netz)
+        sleepMillis { rep.refreshOne("CCC") }
+        val vorher = netz.numberFrom("chart:CCC|1y")
+        sleepMillis { (1..2).map { async(Dispatchers.Default) { rep.candles("CCC", Range.Y1) } }.awaitAll() }
+        assertEquals(vorher + 1, netz.numberFrom("chart:CCC|1y"))
     }
 
-    @Test fun geteilterAbrufLaeuftWeiterWennEinWartenderAbbricht() {
+    @Test fun sharedFetchContinuesWhenAWaiterCancels() {
         runBlocking {
             val g = GeteilteAbrufe<String, Int>(CoroutineScope(Job() + Dispatchers.Default))
             val tor = CountDownLatch(1)
-            val a = async(Dispatchers.Default) { g.holen("k") { tor.await(5, TimeUnit.SECONDS); 7 } }
+            val a = async(Dispatchers.Default) { g.fetchOrGet("k") { tor.await(5, TimeUnit.SECONDS); 7 } }
             // only once the fetch of a is running does b start; otherwise under load b can come first and start its own fetch (8)
             while (g.gestartet < 1) Thread.sleep(5)
-            val b = async(Dispatchers.Default) { g.holen("k") { 8 } }
+            val b = async(Dispatchers.Default) { g.fetchOrGet("k") { 8 } }
             Thread.sleep(50)
             a.cancel()
             tor.countDown()
             assertEquals(7, b.await())
             assertEquals(1, g.gestartet)
             // after the end a new fetch applies again
-            assertEquals(9, g.holen("k") { 9 })
+            assertEquals(9, g.fetchOrGet("k") { 9 })
             assertEquals(2, g.gestartet)
         }
     }
@@ -312,7 +312,7 @@ class Fassung081SchnellerStandTest {
     // ---------------------------------------------------------------- pauses per source stay
 
     // if the source answers with 429, it stays silent: the next fetch does not reach the network, not even with priority.
-    @Test fun pauseNachSperreGiltAuchMitVorrang() {
+    @Test fun pauseAfterBlockAppliesEvenWithPriority() {
         val netz = FakeNetz()
         val gesperrt = java.util.concurrent.atomic.AtomicBoolean(true)
         val api = MarketApi(Interceptor { chain ->
@@ -331,15 +331,15 @@ class Fassung081SchnellerStandTest {
     // ---------------------------------------------------------------- timeline as a model (output only)
 
     // model with 120 ms per response, twelve secondary fetches and day layer with second listing. Writes the sequence to the output of the test run.
-    @Test fun ablaufImModell() {
+    @Test fun flowInTheModel() {
         val zeit = System.currentTimeMillis()
         val datei = File.createTempFile("zweit", ".json").also { it.writeText("""{"ZQB":{"z":"ZQB.F","t":$zeit}}""") }
         aufgeraeumt += { datei.delete() }
         val netz = FakeNetz(verzoegerungMs = 120)
-        val (rep, api) = repo(netz, datei)
+        val (rep, api) = homeVenueTestRepository(netz, datei)
         val ms = { (System.nanoTime() - netz.t0) / 1_000_000 }
         runBlocking {
-            warte { rep.refreshOne("WARM") }
+            sleepMillis { rep.refreshOne("WARM") }
             val start = ms()
             val neben = (1..12).map { async(Dispatchers.Default) { api.dividends("N$it") } }
             Thread.sleep(40)
@@ -355,9 +355,9 @@ class Fassung081SchnellerStandTest {
 
     // ---------------------------------------------------------------- Texts
 
-    @Test fun texteInBeidenSprachen() {
-        assertEquals(SchnellerStandTexte.schluessel(true), SchnellerStandTexte.schluessel(false))
-        for (de in listOf(true, false)) for (k in SchnellerStandTexte.schluessel(de)) {
+    @Test fun textsInBothLanguages() {
+        assertEquals(SchnellerStandTexte.keyOf(true), SchnellerStandTexte.keyOf(false))
+        for (de in listOf(true, false)) for (k in SchnellerStandTexte.keyOf(de)) {
             val t = SchnellerStandTexte.text(de, k)
             assertTrue(t.isNotBlank())
             assertFalse("Gedankenstrich im Text", t.contains('—') || t.contains('–'))

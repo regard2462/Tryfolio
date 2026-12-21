@@ -10,23 +10,23 @@ import java.io.File
 class LaenderStrukturenTest {
     private fun asset(name: String) = listOf("src/main/assets/globus/$name", "../app/src/main/assets/globus/$name").map { File(it) }.first { it.exists() }
 
-    private val stand = LaenderStrukturen.lesen(asset("strukturen.json").readText())
+    private val stand = LaenderStrukturen.readFrom(asset("strukturen.json").readText())
 
     @Test
-    fun dateiLaedt() {
+    fun fileLoads() {
         assertNotNull(stand)
         assertTrue(stand!!.l.size >= 150)
     }
 
     @Test
-    fun codesSindGueltig() {
+    fun codesAreValid() {
         val roh = Laenderrisiken.json.parseToJsonElement(asset("laender.json").readText())
         val codes = (roh as kotlinx.serialization.json.JsonObject)["c"]!!.let { c -> (c as kotlinx.serialization.json.JsonArray).map { (it as kotlinx.serialization.json.JsonArray)[1].toString().trim('"') } }.toSet()
         for (k in stand!!.l.keys) assertTrue(k, k in codes)
     }
 
     @Test
-    fun jedeQuelleHatUrl() {
+    fun everySourceHasUrl() {
         for ((k, ps) in stand!!.l) for (p in ps) {
             assertTrue(k, p.q.isNotEmpty())
             for (q in p.q) assertTrue("$k ${q.u}", q.u.startsWith("https://") && q.u.length > 12)
@@ -34,7 +34,7 @@ class LaenderStrukturenTest {
     }
 
     @Test
-    fun deutschUndEnglischVollstaendig() {
+    fun germanAndEnglishComplete() {
         for ((k, ps) in stand!!.l) {
             assertTrue(k, ps.isNotEmpty())
             for (p in ps) {
@@ -63,13 +63,13 @@ class LaenderStrukturenTest {
     private val neu = setOf("AFG", "AGO", "ALB", "AND", "ARE", "ARG", "ARM", "ATG", "AUS", "AUT", "AZE", "BDI", "BEL", "BEN", "BFA", "BGD", "BGR", "BHR", "BHS", "BIH", "BLR", "BLZ", "BOL", "BRA", "BRB", "BRN", "BTN", "BWA", "CAF", "CAN", "CHE", "CHL", "CHN", "CIV", "CMR", "COD", "COG", "COL", "COM", "CPV", "CRI", "CUB", "CYP", "CZE", "DEU", "DJI", "DMA", "DNK", "DOM", "DZA", "ECU", "EGY", "ERI", "ESP", "EST", "ETH", "FIN", "FJI", "FRA", "FSM", "GAB", "GBR", "GEO", "GHA", "GIN", "GMB", "GNB", "GNQ", "GRC", "GRD", "GRL", "GTM", "GUY", "HKG", "HND", "HRV", "HTI", "HUN", "IDN", "IND", "IRL", "IRN", "IRQ", "ISL", "ISR", "ITA", "JAM", "JOR", "JPN", "KAZ", "KEN", "KGZ", "KHM", "KIR", "KNA", "KOR", "KOS", "KWT", "LAO", "LBN", "LBR", "LBY", "LCA", "LIE", "LKA", "LSO", "LTU", "LUX", "LVA", "MAC", "MAR", "MCO", "MDA", "MDG", "MDV", "MEX", "MHL", "MKD", "MLI", "MLT", "MMR", "MNE", "MNG", "MOZ", "MRT", "MUS", "MWI", "MYS", "NAM", "NCL", "NER", "NGA", "NIC", "NLD", "NOR", "NPL", "NRU", "NZL", "OMN", "PAK", "PAN", "PER", "PHL", "PLW", "PNG", "POL", "PRI", "PRK", "PRT", "PRY", "PSE", "PYF", "QAT", "ROU", "RUS", "RWA", "SAU", "SDN", "SEN", "SGP", "SLB", "SLE", "SLV", "SMR", "SOM", "SRB", "SSD", "STP", "SUR", "SVK", "SVN", "SWE", "SWZ", "SYC", "SYR", "TCD", "TGO", "THA", "TJK", "TKM", "TLS", "TON", "TTO", "TUN", "TUR", "TUV", "TWN", "TZA", "UGA", "UKR", "URY", "USA", "UZB", "VCT", "VEN", "VNM", "VUT", "WSM", "YEM", "ZAF", "ZMB", "ZWE")
 
     @Test
-    fun karteAbgedeckt() {
+    fun mapCovered() {
         for (c in karte) if (c !in ausnahmen && c !in offen) assertTrue("Eintrag fehlt: $c", stand!!.l.containsKey(c))
         for (c in offen) assertTrue("offen, aber vorhanden: $c", !stand!!.l.containsKey(c))
     }
 
     @Test
-    fun neueEintraegeVollstaendig() {
+    fun newEntriesComplete() {
         for (k in neu) {
             val ps = stand!!.l[k].orEmpty()
             assertTrue(k, ps.size in 2..5)
@@ -82,7 +82,7 @@ class LaenderStrukturenTest {
     }
 
     @Test
-    fun stilUndEindeutigkeit() {
+    fun styleAndUniqueness() {
         val strich = Regex("[–—]| - ")
         for ((k, ps) in stand!!.l) {
             assertEquals("doppelte Bezeichnung $k", ps.size, ps.map { it.t.de }.toSet().size)
@@ -96,7 +96,7 @@ class LaenderStrukturenTest {
     }
 
     @Test
-    fun beispieleVorhanden() {
+    fun examplesPresent() {
         val chn = stand!!.l["CHN"].orEmpty()
         assertTrue(chn.size >= 2)
         assertEquals(true, stand!!.l.containsKey("DEU"))

@@ -48,7 +48,7 @@ object Themenkoerbe {
         return if (s.size % 2 == 1) s[m] else (s[m - 1] + s[m]) / 2.0
     }
 
-    fun auswerten(korb: Korb, aenderung: Map<String, Double>): Ergebnis {
+    fun evaluate(korb: Korb, aenderung: Map<String, Double>): Ergebnis {
         val werte = korb.symbole.distinct().mapNotNull { s -> aenderung[s]?.takeIf { it.isFinite() }?.let { s to it } }
         val steigt = werte.count { it.second > 0 }
         return Ergebnis(
@@ -68,7 +68,7 @@ object IndexBeitrag {
     class Beitrag(val symbol: String, val name: String, val punkte: Double, val aenderung: Double)
     class Ergebnis(val gesamt: Double, val hoch: List<Beitrag>, val runter: List<Beitrag>)
 
-    fun berechnen(werte: List<Eingabe>, anzahl: Int = 3): Ergebnis? {
+    fun calculate(werte: List<Eingabe>, anzahl: Int = 3): Ergebnis? {
         val mit = werte.filter { it.gewicht > 0 && it.gewicht.isFinite() && it.aenderung != null && it.aenderung.isFinite() }
         val summe = mit.sumOf { it.gewicht }
         if (mit.size < 2 || summe <= 0) return null
@@ -88,10 +88,10 @@ object MoverGrund {
 
     const val RVOL_FILTER = 2.0
 
-    fun rvol(q: Quote): Double? = RelativesVolumen.wert(q.volume, q.avgVolume10)
+    fun rvol(q: Quote): Double? = RelativesVolumen.valueFor(q.volume, q.avgVolume10)
 
     // Near the 52-week high or low: within one percent
-    fun grund(q: Quote, zahlen: Boolean, analyst: Boolean): Grund? = when {
+    fun groundFor(q: Quote, zahlen: Boolean, analyst: Boolean): Grund? = when {
         zahlen -> Grund.ZAHLEN
         analyst -> Grund.ANALYST
         q.weekHigh52 > 0 && q.price >= q.weekHigh52 * 0.99 -> Grund.HOCH
@@ -117,7 +117,7 @@ object NachrichtArt {
         Art.SEKTOR to r("\\b(sector|industry|industries|chip\\s+stocks|chipmakers|semiconductor\\s+stocks|tech\\s+stocks|bank\\s+stocks|banks\\s+(fall|rise|rally|slide|gain|drop)|energy\\s+stocks|oil\\s+stocks|pharma\\s+stocks|auto\\s+stocks|carmakers|automakers|airlines|miners|defense\\s+stocks|retailers|utilities|homebuilders)\\b|\\bsektor\\b|branche|chipwerte|halbleiterwerte|technologiewerte|techwerte|bankenwerte|bankaktien|energiewerte|ölwerte|oelwerte|pharmawerte|autowerte|autobauer|r(ü|ue)stungswerte|r(ü|ue)stungsaktien|fluggesellschaften|minenwerte|einzelhandelswerte|versorger"),
     )
 
-    fun arten(titel: String): List<Art> = REGELN.filter { it.second.containsMatchIn(titel) }.map { it.first }
+    fun kindsOf(titel: String): List<Art> = REGELN.filter { it.second.containsMatchIn(titel) }.map { it.first }
 }
 
 // Sector table from the industry ETFs: metrics per ETF from the query, with Yahoo's fallback fields.
@@ -139,11 +139,11 @@ object Sektortabelle {
 // Change of the mentions against the previous period of the same length in percent. Null if the previous period does not lie
 // entirely in the history or nothing was mentioned there.
 object RedditVorperiode {
-    fun aenderung(a: Trendverlauf.Archiv, quelle: String, kuerzel: String, tage: Int, heute: Long): Double? {
+    fun changeOf(a: Trendverlauf.Archiv, quelle: String, kuerzel: String, tage: Int, heute: Long): Double? {
         val seit = Trendverlauf.seit(a, quelle) ?: return null
         if (seit > heute - 2L * tage + 1) return null
-        val jetzt = Trendverlauf.reihe(a, quelle, kuerzel, tage, heute).sum()
-        val davor = Trendverlauf.reihe(a, quelle, kuerzel, tage, heute - tage).sum()
+        val jetzt = Trendverlauf.seriesOf(a, quelle, kuerzel, tage, heute).sum()
+        val davor = Trendverlauf.seriesOf(a, quelle, kuerzel, tage, heute - tage).sum()
         if (davor <= 0) return null
         return (jetzt.toDouble() / davor - 1) * 100.0
     }
@@ -155,7 +155,7 @@ object ErsterTag {
 
     // tag: day trading starts (days since 1970). The first price must lie within the first four days after it, otherwise
     // the day is missing from the prices.
-    fun ergebnis(kerzen: List<Candle>, tag: Long, preis: Double?): Double? {
+    fun resultOf(kerzen: List<Candle>, tag: Long, preis: Double?): Double? {
         if (preis == null || preis <= 0) return null
         val erste = kerzen.filter { it.close.isFinite() && it.close > 0 }.sortedBy { it.t }.firstOrNull { it.t >= tag * TAG_MS } ?: return null
         if (erste.t >= (tag + 4) * TAG_MS) return null

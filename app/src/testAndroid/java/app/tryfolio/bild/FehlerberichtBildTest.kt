@@ -7,7 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.tryfolio.engine.Fehlerbericht
 import app.tryfolio.engine.Fehlerprotokoll
-import app.tryfolio.ui.FehlerberichtScreen
+import app.tryfolio.ui.ErrorReportScreen
 import org.junit.Test
 
 /*
@@ -18,7 +18,7 @@ import org.junit.Test
 class FehlerberichtBildTest : BildTestBasis() {
 
     private val bericht: String by lazy {
-        Fehlerbericht.bauen(
+        Fehlerbericht.buildFrom(
             Fehlerbericht.Eingabe(
                 1_764_504_000_000L,
                 listOf(
@@ -43,20 +43,20 @@ class FehlerberichtBildTest : BildTestBasis() {
         )
     }
 
-    private fun seite(szene: String, hoeheDp: Int, inhalt: @Composable (TestApp) -> Unit) {
-        val app = AppSzenen.erzeugen()
+    private fun pageFor(szene: String, hoeheDp: Int, inhalt: @Composable (TestApp) -> Unit) {
+        val app = AppSzenen.createExport()
         try {
             val befunde = ArrayList<String>()
-            aufnehmen(
+            capture(
                 szene, Varianten.seiten, befunde = befunde, bild = true, bildFuer = { it in Varianten.seitenMitBild },
                 toleranz = 0.003f, stabil = true, stabilMs = 4_000,
             ) { Box(Modifier.height(hoeheDp.dp)) { inhalt(app) } }
-            barrierefreiAbschliessen("Seite_$szene", listOf(szene), befunde, true)
+            finishAccessibilityRun("Seite_$szene", listOf(szene), befunde, true)
         } finally {
-            app.schliessen()
+            app.closeIt()
         }
     }
 
     @Test
-    fun fehlerbericht() = seite("seite_fehlerbericht", 1300) { FehlerberichtScreen(it.state, {}, bericht = bericht) }
+    fun errorReportScene() = pageFor("seite_fehlerbericht", 1300) { ErrorReportScreen(it.state, {}, bericht = bericht) }
 }

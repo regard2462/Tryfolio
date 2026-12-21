@@ -4,10 +4,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Direction triangles are drawn (DirectionTriangle, ChangeValue, richtungsDreieck), never as text characters.
+// Direction triangles are drawn (DirectionTriangle, ChangeValue, drawDirectionTriangle), never as text characters.
 // The test reads the sources and fails as soon as a triangle or arrow appears as a character in the UI again.
 class Fassung077RichtungsDreieckeTest {
-    private fun quellen(): File =
+    private fun sourcesOf(): File =
         listOf("src/main/java/app/tryfolio", "../app/src/main/java/app/tryfolio").map { File(it) }.first { it.isDirectory }
 
     // Triangles and pointer characters
@@ -18,14 +18,14 @@ class Fassung077RichtungsDreieckeTest {
     // Files in which a character from external source texts is read (not display text)
     private val ausnahmen = setOf("market/BoersenDirekt.kt")
 
-    private fun dateien(unter: String) =
-        File(quellen(), unter).walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
+    private fun listedFiles(unter: String) =
+        File(sourcesOf(), unter).walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
 
-    private fun treffer(dateien: List<File>, zeichen: String): List<String> {
+    private fun matchFor(dateien: List<File>, zeichen: String): List<String> {
         val escape = Regex("\\\\u(?i:" + zeichen.map { "%04x".format(it.code) }.joinToString("|") + ")")
         val gefunden = ArrayList<String>()
         for (d in dateien) {
-            val rel = runCatching { d.relativeTo(quellen()).path.replace('\\', '/') }.getOrDefault(d.name)
+            val rel = runCatching { d.relativeTo(sourcesOf()).path.replace('\\', '/') }.getOrDefault(d.name)
             if (rel in ausnahmen) continue
             d.readLines().forEachIndexed { i, z ->
                 if (z.any { it in zeichen } || escape.containsMatchIn(z)) gefunden += "$rel:${i + 1}"
@@ -35,24 +35,24 @@ class Fassung077RichtungsDreieckeTest {
     }
 
     @Test
-    fun keinDreieckAlsTextzeichen() {
-        val alle = dateien("")
-        val t = treffer(alle, dreiecke)
+    fun noTriangleAsTextCharacter() {
+        val alle = listedFiles("")
+        val t = matchFor(alle, dreiecke)
         assertTrue("Dreieck als Textzeichen, stattdessen DirectionTriangle oder ChangeValue benutzen: $t", t.isEmpty())
     }
 
     @Test
-    fun keinPfeilAlsTextzeichenInOberflaecheUndTexten() {
-        val t = treffer(dateien("ui") + dateien("i18n"), pfeile)
+    fun noArrowAsTextCharacterInUiAndTexts() {
+        val t = matchFor(listedFiles("ui") + listedFiles("i18n"), pfeile)
         assertTrue("Richtungspfeil als Textzeichen in ui oder i18n, stattdessen das gezeichnete Dreieck benutzen: $t", t.isEmpty())
     }
 
     @Test
-    fun suchtestErkenntEinDreieck() {
+    fun scannerDetectsTriangle() {
         val probe = File.createTempFile("probe", ".kt")
         try {
             probe.writeText("val x = \"" + '\u25B2' + " 1\"\nval y = \"\\u25BC\"\n")
-            val t = treffer(listOf(probe), dreiecke)
+            val t = matchFor(listOf(probe), dreiecke)
             assertTrue(t.size == 2)
         } finally {
             probe.delete()

@@ -26,21 +26,21 @@ import java.time.YearMonth
 // Prefix with which sheets jump via their icon opener (onOpen) to the impact network of a quantity
 internal const val WIRKUNG_PRAEFIX = "wirkung:"
 
-internal fun istDeutsch(): Boolean = I18n.lang == Lang.DE
+internal fun isGermanUi(): Boolean = I18n.lang == Lang.DE
 
 // Name of an influencing quantity: bottlenecks, tension areas and ENSO carry their names in the texts of the pages
-internal fun groesseName(g: Einflussverzeichnis.Groesse): String = when (g.typ) {
+internal fun influenceMagnitudeName(g: Einflussverzeichnis.Groesse): String = when (g.typ) {
     Einflussverzeichnis.Typ.ENGPASS -> S.engName(g.kurz)
     Einflussverzeichnis.Typ.SPANNUNG -> S.spName(g.kurz)
     Einflussverzeichnis.Typ.KLIMA -> S.ensoTitel
-    else -> g.name(istDeutsch()).ifBlank { g.id }
+    else -> g.name(isGermanUi()).ifBlank { g.id }
 }
 
-internal fun groesseName(i: Einflussverzeichnis.Index, id: String): String = i.groessen[id]?.let { groesseName(it) } ?: id
+internal fun influenceMagnitudeName(i: Einflussverzeichnis.Index, id: String): String = i.groessen[id]?.let { influenceMagnitudeName(it) } ?: id
 
 // Name of a country (alpha-2) in the app language; without an entry the code
-internal fun landName(namen: Map<String, Pair<String, String>>, a2: String): String =
-    namen[a2]?.let { if (istDeutsch()) it.first else it.second } ?: a2
+internal fun countryNameOf(namen: Map<String, Pair<String, String>>, a2: String): String =
+    namen[a2]?.let { if (isGermanUi()) it.first else it.second } ?: a2
 
 // [0.77] Short country name for values in rows and for table columns, so that the name does not wrap
 private val LAND_KURZ = mapOf(
@@ -54,19 +54,19 @@ private val LAND_KURZ = mapOf(
     "Republik Korea" to "Südkorea", "Republic of Korea" to "South Korea",
 )
 
-internal fun landKurz(name: String): String = LAND_KURZ[name] ?: name
+internal fun shortCountryName(name: String): String = LAND_KURZ[name] ?: name
 
 // Month and year of a day since 1970
-internal fun monatJahr(tag: Long): String = Fmt.monthYear(YearMonth.from(LocalDate.ofEpochDay(tag)))
+internal fun monthAndYear(tag: Long): String = Fmt.monthYear(YearMonth.from(LocalDate.ofEpochDay(tag)))
 
 // Marking below a row: kind (reported, measured, derived) and date, subtle
-internal fun artStand(art: Einflussverzeichnis.Art?, stand: Long?): String? =
-    listOfNotNull(art?.let { S.abhArt(it.name) }, stand?.takeIf { it > 0 }?.let { S.abhStand(monatJahr(it)) }).joinToString("  ").ifEmpty { null }
+internal fun kindAsOfText(art: Einflussverzeichnis.Art?, stand: Long?): String? =
+    listOfNotNull(art?.let { S.abhKind(it.name) }, stand?.takeIf { it > 0 }?.let { S.abhAsOf(monthAndYear(it)) }).joinToString("  ").ifEmpty { null }
 
 // One row with label on the left and value on the right (the value never wraps, long labels run onto the next
 // line), below it details and the subtle marking. grau: outdated state. With onClick an arrow on the right.
 @Composable
-internal fun WeltZeile(
+internal fun WorldRow(
     label: String, wert: String, einzelheiten: List<String> = emptyList(), kennzeichnung: String? = null,
     grau: Boolean = false, onClick: (() -> Unit)? = null,
 ) {
@@ -82,7 +82,7 @@ internal fun WeltZeile(
                 ChevronRight(Modifier.padding(top = 5.dp))
             }
         }
-        einzelheiten.filter { it.isNotBlank() }.forEach { PunktText(it, style = MaterialTheme.typography.bodySmall, color = sv) }
+        einzelheiten.filter { it.isNotBlank() }.forEach { DotSeparatedText(it, style = MaterialTheme.typography.bodySmall, color = sv) }
         kennzeichnung?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = sv.copy(alpha = 0.75f)) }
     }
 }

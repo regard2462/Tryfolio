@@ -38,8 +38,8 @@ class Fassung081Runde7Test {
         <valUSD>0.0</valUSD><pctVal>0.0</pctVal><payoffProfile>Long</payoffProfile><assetCat>STIV</assetCat></invstOrSec>
       </invstOrSecs></formData></edgarSubmission>"""
 
-    @Test fun meldungEinesKleinenFondsWirdGelesen() {
-        val e = NportBestand.lesen(copj)
+    @Test fun smallFundFilingIsParsed() {
+        val e = NportBestand.readFrom(copj)
         assertNotNull(e)
         assertEquals("Sprott Junior Copper Miners ETF", e!!.fonds)
         assertEquals("S000078981", e.serie)
@@ -49,138 +49,138 @@ class Fassung081Runde7Test {
         assertEquals("CA3073571034", e.positionen[0].isin)
         assertEquals("N/A", e.positionen[1].cusip)
         // only stocks with positive weight get a tile, derivative and money market do not
-        assertEquals(listOf("Faraday Copper Corp", "Atalaya Mining Copper Sa", "Ivanhoe Electric Inc / Us"), NportBestand.aktien(e).map { it.name })
+        assertEquals(listOf("Faraday Copper Corp", "Atalaya Mining Copper Sa", "Ivanhoe Electric Inc / Us"), NportBestand.stocksOf(e).map { it.name })
     }
 
-    @Test fun volltextsucheFindetDieNeuesteMeldungDerSerie() {
+    @Test fun fullTextSearchFindsLatestFilingOfSeries() {
         val antwort = """{"hits":{"total":{"value":4},"hits":[
           {"_id":"0001049169-25-000953:primary_doc.xml","_source":{"ciks":["0001728683"],"adsh":"0001049169-25-000953","file_date":"2025-11-28","period_ending":"2025-09-30"}},
           {"_id":"0001049169-26-001631:fp0099265-1_nportex.htm","_source":{"ciks":["0001728683"],"adsh":"0001049169-26-001631","file_date":"2026-06-02","period_ending":"2026-03-31"}},
           {"_id":"0001049169-26-001965:primary_doc.xml","_source":{"ciks":["0001728683"],"adsh":"0001049169-26-001965","file_date":"2026-08-20","period_ending":"2026-06-30"}},
           {"_id":"0001049169-26-001612:primary_doc.xml","_source":{"ciks":["0001728683"],"adsh":"0001049169-26-001612","file_date":"2026-06-01","period_ending":"2026-03-31"}}]}}"""
-        val f = NportBestand.fundstellen(antwort)
+        val f = NportBestand.searchMatches(antwort)
         // exhibits (nportex.htm) do not count, the latest submission is first
         assertEquals(listOf("0001049169-26-001965", "0001049169-26-001612", "0001049169-25-000953"), f.map { it.nummer })
         assertEquals("1728683", f[0].cik)
-        assertEquals("https://www.sec.gov/Archives/edgar/data/1728683/000104916926001965/primary_doc.xml", NportBestand.dokumentAdresse(f[0].cik, f[0].nummer))
-        assertTrue(NportBestand.fundstellen("kein JSON").isEmpty())
-        assertTrue(NportBestand.fundstellen("""{"hits":{"hits":[]}}""").isEmpty())
+        assertEquals("https://www.sec.gov/Archives/edgar/data/1728683/000104916926001965/primary_doc.xml", NportBestand.secDocumentUrl(f[0].cik, f[0].nummer))
+        assertTrue(NportBestand.searchMatches("kein JSON").isEmpty())
+        assertTrue(NportBestand.searchMatches("""{"hits":{"hits":[]}}""").isEmpty())
     }
 
-    @Test fun suchadresseNenntDenNamenAlsPhraseUndNurFormNportP() {
+    @Test fun searchUrlQuotesTheNameAndOnlyFormNportP() {
         assertEquals(
             "https://efts.sec.gov/LATEST/search-index?q=%22Sprott%20Junior%20Copper%20Miners%20ETF%22&forms=NPORT-P",
-            NportBestand.volltextAdresse("Sprott Junior Copper Miners ETF"),
+            NportBestand.fullTextSearchUrl("Sprott Junior Copper Miners ETF"),
         )
-        assertEquals(listOf("Sprott Uranium Miners ETF", "Sprott Uranium Miners"), NportBestand.suchnamen("Sprott Uranium Miners ETF"))
-        assertEquals(listOf("Global X Uranium"), NportBestand.suchnamen("Global X Uranium"))
-        assertTrue(NportBestand.suchnamen(" ").isEmpty())
+        assertEquals(listOf("Sprott Uranium Miners ETF", "Sprott Uranium Miners"), NportBestand.searchNames("Sprott Uranium Miners ETF"))
+        assertEquals(listOf("Global X Uranium"), NportBestand.searchNames("Global X Uranium"))
+        assertTrue(NportBestand.searchNames(" ").isEmpty())
     }
 
-    @Test fun nurDieSerieMitGleichemNamenZaehlt() {
-        assertTrue(NportBestand.namePasst("Sprott Junior Copper Miners ETF", "Sprott Junior Copper Miners ETF"))
-        assertTrue(NportBestand.namePasst("iShares Core S&P 500 ETF", "iShares Core S&P 500 ETF"))
-        assertTrue(NportBestand.namePasst("Invesco QQQ Trust, Series 1", "Invesco QQQ Trust Series 1"))
+    @Test fun onlySeriesWithSameNameCounts() {
+        assertTrue(NportBestand.isSeriesNameMatch("Sprott Junior Copper Miners ETF", "Sprott Junior Copper Miners ETF"))
+        assertTrue(NportBestand.isSeriesNameMatch("iShares Core S&P 500 ETF", "iShares Core S&P 500 ETF"))
+        assertTrue(NportBestand.isSeriesNameMatch("Invesco QQQ Trust, Series 1", "Invesco QQQ Trust Series 1"))
         // the fund without "Junior" is a different fund
-        assertFalse(NportBestand.namePasst("Sprott Copper Miners ETF", "Sprott Junior Copper Miners ETF"))
-        assertFalse(NportBestand.namePasst("Sprott Uranium Miners ETF", "Sprott Junior Copper Miners ETF"))
-        assertFalse(NportBestand.namePasst("", "Sprott Junior Copper Miners ETF"))
-        assertTrue(NportBestand.usKuerzel("COPJ"))
-        assertTrue(NportBestand.usKuerzel("BRK-B"))
-        assertFalse(NportBestand.usKuerzel("EUNL.DE"))
-        assertFalse(NportBestand.usKuerzel("^GSPC"))
+        assertFalse(NportBestand.isSeriesNameMatch("Sprott Copper Miners ETF", "Sprott Junior Copper Miners ETF"))
+        assertFalse(NportBestand.isSeriesNameMatch("Sprott Uranium Miners ETF", "Sprott Junior Copper Miners ETF"))
+        assertFalse(NportBestand.isSeriesNameMatch("", "Sprott Junior Copper Miners ETF"))
+        assertTrue(NportBestand.usTicker("COPJ"))
+        assertTrue(NportBestand.usTicker("BRK-B"))
+        assertFalse(NportBestand.usTicker("EUNL.DE"))
+        assertFalse(NportBestand.usTicker("^GSPC"))
     }
 
-    @Test fun kurznamenOhneRechtsform() {
-        assertEquals("Micron Technology", NportBestand.kurzname("Micron Technology, Inc."))
-        assertEquals("Eli Lilly", NportBestand.kurzname("Eli Lilly & Co"))
-        assertEquals("Brown & Brown", NportBestand.kurzname("Brown & Brown, Inc."))
-        assertEquals("Amazon.com", NportBestand.kurzname("Amazon.com, Inc."))
-        assertEquals("Faraday Copper", NportBestand.kurzname("Faraday Copper Corp"))
-        assertEquals("Atalaya Mining Copper", NportBestand.kurzname("Atalaya Mining Copper Sa"))
-        assertEquals("Minsur", NportBestand.kurzname("Minsur SA Class I"))
-        assertEquals("Ivanhoe Electric", NportBestand.kurzname("Ivanhoe Electric Inc / Us"))
-        assertEquals("Kgl Resources", NportBestand.kurzname("Kgl Resources Ltd/australia"))
-        assertEquals("NVIDIA", NportBestand.kurzname("NVIDIA Corp"))
+    @Test fun shortNamesWithoutLegalForm() {
+        assertEquals("Micron Technology", NportBestand.shortSecurityName("Micron Technology, Inc."))
+        assertEquals("Eli Lilly", NportBestand.shortSecurityName("Eli Lilly & Co"))
+        assertEquals("Brown & Brown", NportBestand.shortSecurityName("Brown & Brown, Inc."))
+        assertEquals("Amazon.com", NportBestand.shortSecurityName("Amazon.com, Inc."))
+        assertEquals("Faraday Copper", NportBestand.shortSecurityName("Faraday Copper Corp"))
+        assertEquals("Atalaya Mining Copper", NportBestand.shortSecurityName("Atalaya Mining Copper Sa"))
+        assertEquals("Minsur", NportBestand.shortSecurityName("Minsur SA Class I"))
+        assertEquals("Ivanhoe Electric", NportBestand.shortSecurityName("Ivanhoe Electric Inc / Us"))
+        assertEquals("Kgl Resources", NportBestand.shortSecurityName("Kgl Resources Ltd/australia"))
+        assertEquals("NVIDIA", NportBestand.shortSecurityName("NVIDIA Corp"))
         // a name consisting only of the legal form stays
-        assertEquals("Inc", NportBestand.kurzname("Inc"))
+        assertEquals("Inc", NportBestand.shortSecurityName("Inc"))
     }
 
-    @Test fun gattungenGleicherFirmenBleibenUnterscheidbar() {
-        fun pos(titel: String, isin: String) = NportBestand.Position("Alphabet, Inc.", titel, isin, "", 3.0, "EC", 1.0)
-        val ps = listOf(pos("Alphabet, Inc., Class A", "US02079K3059"), pos("Alphabet, Inc., Class C", "US02079K1079"), NportBestand.Position("Apple, Inc.", "Apple, Inc.", "US0378331005", "", 5.0, "EC", 1.0))
-        assertEquals(listOf("Alphabet A", "Alphabet C", "Apple"), NportBestand.anzeigeNamen(ps))
+    @Test fun shareClassesOfSameCompanyStayDistinct() {
+        fun positionOrValue(titel: String, isin: String) = NportBestand.Position("Alphabet, Inc.", titel, isin, "", 3.0, "EC", 1.0)
+        val ps = listOf(positionOrValue("Alphabet, Inc., Class A", "US02079K3059"), positionOrValue("Alphabet, Inc., Class C", "US02079K1079"), NportBestand.Position("Apple, Inc.", "Apple, Inc.", "US0378331005", "", 5.0, "EC", 1.0))
+        assertEquals(listOf("Alphabet A", "Alphabet C", "Apple"), NportBestand.displayNames(ps))
         val e = NportBestand.Ergebnis("Fonds", "S1", "2026-06-30", ps)
         // the mapping via the ISIN separates the share classes; without an ISIN match the name applies
-        val k = NportBestand.komponenten(e, mapOf("US02079K3059" to "GOOGL", "US02079K1079" to "GOOG", "Apple, Inc." to "AAPL"), mapOf("GOOGL" to 1.0, "GOOG" to 1.2, "AAPL" to -0.5))
+        val k = NportBestand.holdingComponents(e, mapOf("US02079K3059" to "GOOGL", "US02079K1079" to "GOOG", "Apple, Inc." to "AAPL"), mapOf("GOOGL" to 1.0, "GOOG" to 1.2, "AAPL" to -0.5))
         assertEquals(listOf("AAPL", "GOOGL", "GOOG"), k.map { it.symbol })
         assertEquals(listOf("Apple", "Alphabet A", "Alphabet C"), k.map { it.name })
         assertEquals(1.2, k[2].aenderung!!, 1e-9)
         assertEquals("US02079K1079", k[2].isin)
         // without ticker no change, the ISIN stays for the search on tapping. The share classes of Alphabet already carry their fixed ticker
         // from the ISIN (round 15), Apple stays without.
-        val ohne = NportBestand.komponenten(e, emptyMap(), emptyMap())
+        val ohne = NportBestand.holdingComponents(e, emptyMap(), emptyMap())
         assertEquals(listOf("", "GOOGL", "GOOG"), ohne.map { it.symbol })
         assertTrue(ohne.all { it.aenderung == null })
         assertEquals(listOf("US0378331005", "US02079K3059", "US02079K1079"), ohne.map { it.isin })
     }
 
-    @Test fun kachelnTragenDieIsinFuerDieSuche() {
+    @Test fun tilesCarryIsinForSearch() {
         val liste = (1..5).map { Komponenten.Komponente("", "Firma $it", 0.1, null, "ISIN$it") }
-        val k = Komponenten.kacheln(liste, true, "Sonstige", hoechstens = 3)
+        val k = Komponenten.tilesOf(liste, true, "Sonstige", hoechstens = 3)
         assertEquals(listOf("ISIN1", "ISIN2", "ISIN3", ""), k.map { it.isin })
         assertTrue(k.last().rest)
         // what the card does not show individually stands in the list behind "other", by weight
         assertEquals(listOf("Firma 4", "Firma 5"), Komponenten.sortiert(liste).drop(3).map { it.name })
-        assertEquals(0.5, Komponenten.restAnteil(liste.sumOf { it.anteil }), 1e-9)
+        assertEquals(0.5, Komponenten.remainingShare(liste.sumOf { it.anteil }), 1e-9)
     }
 
     // ------------------------------------------------------------ reference price (EUNL showed 0.00 %)
 
-    @Test fun bezugskursNachHandelsschlussDesselbenTags() {
+    @Test fun referencePriceAfterCloseOfSameDay() {
         // Xetra, 17.11.2026: last price 16:36 UTC, Yahoo reports PREPRE in the evening; close before 129.975, last price 127.08
         val letzter = 1_794_933_369_000L
         val versatz = 3_600_000L
         val abend = letzter + 16_920_000L
-        assertEquals(129.975, Runde7Logik.bezugskurs(true, 127.08, 129.975, letzter, versatz, abend), 1e-9)
+        assertEquals(129.975, Runde7Logik.changeReferencePrice(true, 127.08, 129.975, letzter, versatz, abend), 1e-9)
         // after midnight local time it is a new day: no movement today yet, the reference is the last close
         val nachts = letzter + 7 * 3_600_000L + 8 * 60_000L
-        assertEquals(127.08, Runde7Logik.bezugskurs(true, 127.08, 129.975, letzter, versatz, nachts), 1e-9)
+        assertEquals(127.08, Runde7Logik.changeReferencePrice(true, 127.08, 129.975, letzter, versatz, nachts), 1e-9)
         // US pre-market in the morning: yesterday's close is the reference
-        assertEquals(735.7, Runde7Logik.bezugskurs(true, 735.7, 743.33, letzter, -18_000_000L, letzter + 3_600_000L * 14), 1e-9)
+        assertEquals(735.7, Runde7Logik.changeReferencePrice(true, 735.7, 743.33, letzter, -18_000_000L, letzter + 3_600_000L * 14), 1e-9)
         // during and after trading the previous close applies; if it is missing, the last price
-        assertEquals(743.33, Runde7Logik.bezugskurs(false, 735.7, 743.33, letzter, versatz, abend), 1e-9)
-        assertEquals(735.7, Runde7Logik.bezugskurs(false, 735.7, null, letzter, versatz, abend), 1e-9)
-        assertEquals(735.7, Runde7Logik.bezugskurs(false, 735.7, 0.0, letzter, versatz, abend), 1e-9)
+        assertEquals(743.33, Runde7Logik.changeReferencePrice(false, 735.7, 743.33, letzter, versatz, abend), 1e-9)
+        assertEquals(735.7, Runde7Logik.changeReferencePrice(false, 735.7, null, letzter, versatz, abend), 1e-9)
+        assertEquals(735.7, Runde7Logik.changeReferencePrice(false, 735.7, 0.0, letzter, versatz, abend), 1e-9)
         // without time data the old behavior stays
-        assertEquals(127.08, Runde7Logik.bezugskurs(true, 127.08, 129.975, null, null, abend), 1e-9)
+        assertEquals(127.08, Runde7Logik.changeReferencePrice(true, 127.08, 129.975, null, null, abend), 1e-9)
     }
 
     // ------------------------------------------------------------ comparison in the advanced chart
 
-    @Test fun vergleichWirdJeWertGemerkt() {
+    @Test fun comparisonIsRememberedPerStock() {
         var t = ""
-        t = ChartVergleich.schreiben(t, "NVDA", listOf("^GSPC", "^NDX"))
-        t = ChartVergleich.schreiben(t, "AAPL", listOf("MSFT"))
+        t = ChartVergleich.writeOut(t, "NVDA", listOf("^GSPC", "^NDX"))
+        t = ChartVergleich.writeOut(t, "AAPL", listOf("MSFT"))
         assertEquals("NVDA|^GSPC,^NDX;AAPL|MSFT", t)
-        assertEquals(listOf("^GSPC", "^NDX"), ChartVergleich.lesen(t, "NVDA"))
-        assertEquals(listOf("MSFT"), ChartVergleich.lesen(t, "AAPL"))
-        assertTrue(ChartVergleich.lesen(t, "TSLA").isEmpty())
+        assertEquals(listOf("^GSPC", "^NDX"), ChartVergleich.readFrom(t, "NVDA"))
+        assertEquals(listOf("MSFT"), ChartVergleich.readFrom(t, "AAPL"))
+        assertTrue(ChartVergleich.readFrom(t, "TSLA").isEmpty())
         // removing: empty list deletes the entry; symbols with "=" stay intact
-        t = ChartVergleich.schreiben(t, "NVDA", emptyList())
+        t = ChartVergleich.writeOut(t, "NVDA", emptyList())
         assertEquals("AAPL|MSFT", t)
-        t = ChartVergleich.schreiben(t, "EURUSD=X", listOf("GC=F", "EURUSD=X", "GC=F"))
-        assertEquals(listOf("GC=F"), ChartVergleich.lesen(t, "EURUSD=X"))
-        assertTrue(ChartVergleich.lesen("kaputt;|;x|", "x").isEmpty())
+        t = ChartVergleich.writeOut(t, "EURUSD=X", listOf("GC=F", "EURUSD=X", "GC=F"))
+        assertEquals(listOf("GC=F"), ChartVergleich.readFrom(t, "EURUSD=X"))
+        assertTrue(ChartVergleich.readFrom("kaputt;|;x|", "x").isEmpty())
     }
 
-    @Test fun zeichnungenBleibenImVergleichUndStehenInProzent() {
+    @Test fun drawingsStayInComparisonAsPercent() {
         val zs = listOf(
             Zeichnung(ChartZeichnungen.WAAGERECHT, 1L, 110.0),
             Zeichnung(ChartZeichnungen.LINIE, 1L, 100.0, 2L, 120.0),
             Zeichnung(ChartZeichnungen.NOTIZ, 1L, 90.0, text = "Hier verkauft"),
         )
-        val p = ChartVergleich.inProzent(zs, 100.0)
+        val p = ChartVergleich.drawingsToPercent(zs, 100.0)
         assertEquals(3, p.size)
         assertEquals(10.0, p[0].p1, 1e-9)
         assertEquals(0.0, p[1].p1, 1e-9)
@@ -190,41 +190,41 @@ class Fassung081Runde7Test {
         assertEquals("Hier verkauft", p[2].text)
         assertEquals(0.0, p[2].p2, 1e-9)
         // without base everything stays as it is
-        assertEquals(zs, ChartVergleich.inProzent(zs, 0.0))
+        assertEquals(zs, ChartVergleich.drawingsToPercent(zs, 0.0))
     }
 
-    @Test fun wischNachUntenSchliesstNichtBeiAktivemWerkzeug() {
-        assertTrue(ChartVergleich.seiteDarfSchliessen(false, false, false))
-        assertFalse(ChartVergleich.seiteDarfSchliessen(true, false, false))
-        assertFalse(ChartVergleich.seiteDarfSchliessen(false, true, false))
-        assertFalse(ChartVergleich.seiteDarfSchliessen(false, false, true))
+    @Test fun swipeDownDoesNotCloseWithActiveTool() {
+        assertTrue(ChartVergleich.canPageClose(false, false, false))
+        assertFalse(ChartVergleich.canPageClose(true, false, false))
+        assertFalse(ChartVergleich.canPageClose(false, true, false))
+        assertFalse(ChartVergleich.canPageClose(false, false, true))
     }
 
     // ------------------------------------------------------------ Search
 
-    @Test fun vorschlagNurOhneGenauenTreffer() {
+    @Test fun suggestionOnlyWithoutExactMatch() {
         val aecom = listOf("ACM" to "AECOM", "ACM.L" to "AECOM")
-        assertTrue(Runde7Logik.genauerTreffer("AECOM", aecom))
-        assertTrue(Runde7Logik.genauerTreffer("aecom", aecom))
-        assertTrue(Runde7Logik.genauerTreffer("Tesla", listOf("TSLA" to "Tesla, Inc.")))
-        assertTrue(Runde7Logik.genauerTreffer("TSLA", listOf("TSLA" to "Tesla, Inc.")))
-        assertFalse(Runde7Logik.genauerTreffer("Teslla", listOf("TSLA" to "Tesla, Inc.")))
-        assertFalse(Runde7Logik.genauerTreffer("AE", aecom))
+        assertTrue(Runde7Logik.hasExactHit("AECOM", aecom))
+        assertTrue(Runde7Logik.hasExactHit("aecom", aecom))
+        assertTrue(Runde7Logik.hasExactHit("Tesla", listOf("TSLA" to "Tesla, Inc.")))
+        assertTrue(Runde7Logik.hasExactHit("TSLA", listOf("TSLA" to "Tesla, Inc.")))
+        assertFalse(Runde7Logik.hasExactHit("Teslla", listOf("TSLA" to "Tesla, Inc.")))
+        assertFalse(Runde7Logik.hasExactHit("AE", aecom))
         // AECOM: the stock exists, so no "Meintest du Secom"
-        assertFalse(Runde7Logik.vorschlagZeigen("AECOM", true, aecom, false))
+        assertFalse(Runde7Logik.shouldShowSuggestion("AECOM", true, aecom, false))
         // typo without match after the search has finished: suggestion
-        assertTrue(Runde7Logik.vorschlagZeigen("Teslla", true, emptyList(), false))
+        assertTrue(Runde7Logik.shouldShowSuggestion("Teslla", true, emptyList(), false))
         // while the search is running, there is no suggestion (it would disappear again with the first match)
-        assertFalse(Runde7Logik.vorschlagZeigen("Teslla", true, emptyList(), true))
+        assertFalse(Runde7Logik.shouldShowSuggestion("Teslla", true, emptyList(), true))
         // with catalog matches there is no suggestion
-        assertFalse(Runde7Logik.vorschlagZeigen("Teslla", false, emptyList(), false))
+        assertFalse(Runde7Logik.shouldShowSuggestion("Teslla", false, emptyList(), false))
     }
 
     // ------------------------------------------------------------ Texts
 
-    @Test fun texteInBeidenSprachen() {
-        assertEquals(Runde7Texte.schluessel(true), Runde7Texte.schluessel(false))
-        for (k in Runde7Texte.schluessel(true)) for (d in listOf(true, false)) {
+    @Test fun textsInBothLanguages() {
+        assertEquals(Runde7Texte.keyOf(true), Runde7Texte.keyOf(false))
+        for (k in Runde7Texte.keyOf(true)) for (d in listOf(true, false)) {
             val text = Runde7Texte.text(d, k, "1", "2", "3")
             assertTrue(k, text.isNotBlank())
             assertFalse(k, text.contains("{"))

@@ -52,14 +52,14 @@ object Quartalsblick {
 
     // Number from {"raw":1.23,"fmt":..} or from a bare number; empty object, missing key, null and
     // NaN yield null.
-    private fun zahl(e: JsonElement?): Double? = when (e) {
+    private fun numberFrom(e: JsonElement?): Double? = when (e) {
         null, is JsonNull -> null
         is JsonObject -> (e["raw"] as? JsonPrimitive)?.content?.toDoubleOrNull()
         is JsonPrimitive -> e.content.toDoubleOrNull()
         else -> null
     }?.takeIf { it.isFinite() }
 
-    private fun ganze(e: JsonElement?): Int? = zahl(e)?.toInt()
+    private fun integerFrom(e: JsonElement?): Int? = numberFrom(e)?.toInt()
 
     // Text or null; if it is an object, fmt counts.
     private fun text(e: JsonElement?): String? = when (e) {
@@ -69,37 +69,37 @@ object Quartalsblick {
     }?.takeIf { it.isNotEmpty() }
 
     // true/false or null.
-    private fun schalter(e: JsonElement?): Boolean? = when (text(e)?.lowercase()) {
+    private fun parseBooleanFlag(e: JsonElement?): Boolean? = when (text(e)?.lowercase()) {
         "true" -> true
         "false" -> false
         else -> null
     }
 
     // Yahoo states dates in seconds, the app in milliseconds.
-    private fun ms(e: JsonElement?): Long? = zahl(e)?.let { (it * 1000.0).toLong() }
+    private fun ms(e: JsonElement?): Long? = numberFrom(e)?.let { (it * 1000.0).toLong() }
 
     // Quarter end "yyyy-MM-dd" from quarter: fmt, otherwise raw in seconds as UTC date.
-    private fun quartalsende(e: JsonElement?): String? =
-        (e as? JsonObject)?.get("fmt")?.let { text(it) } ?: zahl(e)?.let {
+    private fun quarterEnd(e: JsonElement?): String? =
+        (e as? JsonObject)?.get("fmt")?.let { text(it) } ?: numberFrom(e)?.let {
             Instant.ofEpochMilli((it * 1000.0).toLong()).atZone(ZoneOffset.UTC).toLocalDate().toString()
         }
 
     // Estimates of a security (avg, low, high, numberOfAnalysts, growth); only vorjahr differs
     // (yearAgoEps, yearAgoRevenue). Null if all fields are missing.
-    private fun spanne(o: JsonObject?, vorjahr: String): Spanne? {
+    private fun spreadOf(o: JsonObject?, vorjahr: String): Spanne? {
         val s = Spanne(
-            zahl(o?.get("avg")),
-            zahl(o?.get("low")),
-            zahl(o?.get("high")),
-            ganze(o?.get("numberOfAnalysts")),
-            zahl(o?.get(vorjahr)),
-            zahl(o?.get("growth"))?.times(100.0),
+            numberFrom(o?.get("avg")),
+            numberFrom(o?.get("low")),
+            numberFrom(o?.get("high")),
+            integerFrom(o?.get("numberOfAnalysts")),
+            numberFrom(o?.get(vorjahr)),
+            numberFrom(o?.get("growth"))?.times(100.0),
         )
         return if (s.mittel == null && s.tief == null && s.hoch == null && s.analysten == null && s.vorjahr == null && s.wachstum == null) null else s
     }
 
     // r is quoteSummary.result[0]; null if it contains nothing usable.
-    fun lesen(r: JsonObject): Daten? = runCatching {
+    fun readFrom(r: JsonObject): Daten? = runCatching {
         val q0 = ((r["earningsTrend"] as? JsonObject)?.get("trend") as? JsonArray)
             ?.mapNotNull { it as? JsonObject }?.firstOrNull { text(it["period"]) == "0q" }
         val gewinnSch = q0?.get("earningsEstimate") as? JsonObject
@@ -109,13 +109,13 @@ object Quartalsblick {
         val verlauf = ((r["earningsHistory"] as? JsonObject)?.get("history") as? JsonArray).orEmpty()
             .mapNotNull { it as? JsonObject }
             .mapNotNull { h ->
-                val ende = quartalsende(h["quarter"]) ?: return@mapNotNull null
-                val ist = zahl(h["epsActual"])
-                val erwartet = zahl(h["epsEstimate"])
+                val ende = quarterEnd(h["quarter"]) ?: return@mapNotNull null
+                val ist = numberFrom(h["epsActual"])
+                val erwartet = numberFrom(h["epsEstimate"])
                 if (ist == null && erwartet == null) return@mapNotNull null
                 // Computed as everywhere in the app; the source's ready-made value only if nothing can be computed
-                val abweichung = app.tryfolio.engine.Gewinnueberraschung.abweichung(ist, erwartet)
-                    ?: zahl(h["surprisePercent"])?.times(100.0)
+                val abweichung = app.tryfolio.engine.Gewinnueberraschung.deviationFromEstimate(ist, erwartet)
+                    ?: numberFrom(h["surprisePercent"])?.times(100.0)
                 Quartal(ende, ist, erwartet, abweichung)
             }
             .sortedBy { it.ende }
@@ -123,40 +123,40 @@ object Quartalsblick {
         val termine = (cal?.get("earningsDate") as? JsonArray).orEmpty()
         val d = Daten(
             quartalsende = q0?.let { text(it["endDate"]) },
-            gewinn = spanne(gewinnSch, "yearAgoEps"),
-            umsatz = spanne(umsatzSch, "yearAgoRevenue"),
+            gewinn = spreadOf(gewinnSch, "yearAgoEps"),
+            umsatz = spreadOf(umsatzSch, "yearAgoRevenue"),
             gewinnWaehrung = text(gewinnSch?.get("earningsCurrency")),
             umsatzWaehrung = text(umsatzSch?.get("revenueCurrency")),
-            gewinnJetzt = zahl(epsTrend?.get("current")),
-            gewinnVor7 = zahl(epsTrend?.get("7daysAgo")),
-            gewinnVor30 = zahl(epsTrend?.get("30daysAgo")),
-            gewinnVor90 = zahl(epsTrend?.get("90daysAgo")),
-            hoch30 = ganze(epsRevision?.get("upLast30days")),
-            runter30 = ganze(epsRevision?.get("downLast30days")),
+            gewinnJetzt = numberFrom(epsTrend?.get("current")),
+            gewinnVor7 = numberFrom(epsTrend?.get("7daysAgo")),
+            gewinnVor30 = numberFrom(epsTrend?.get("30daysAgo")),
+            gewinnVor90 = numberFrom(epsTrend?.get("90daysAgo")),
+            hoch30 = integerFrom(epsRevision?.get("upLast30days")),
+            runter30 = integerFrom(epsRevision?.get("downLast30days")),
             verlauf = verlauf,
             termin = termine.firstOrNull()?.let(::ms),
             terminBis = termine.getOrNull(1)?.let(::ms),
-            geschaetzt = schalter(cal?.get("isEarningsDateEstimate")),
+            geschaetzt = parseBooleanFlag(cal?.get("isEarningsDateEstimate")),
             konferenz = (cal?.get("earningsCallDate") as? JsonArray).orEmpty().firstOrNull()?.let(::ms),
-            umsatzTief = zahl(cal?.get("revenueLow")),
-            umsatzHoch = zahl(cal?.get("revenueHigh")),
-            umsatzMittel = zahl(cal?.get("revenueAverage")),
-            gewinnTief = zahl(cal?.get("earningsLow")),
-            gewinnHoch = zahl(cal?.get("earningsHigh")),
-            gewinnMittel = zahl(cal?.get("earningsAverage")),
+            umsatzTief = numberFrom(cal?.get("revenueLow")),
+            umsatzHoch = numberFrom(cal?.get("revenueHigh")),
+            umsatzMittel = numberFrom(cal?.get("revenueAverage")),
+            gewinnTief = numberFrom(cal?.get("earningsLow")),
+            gewinnHoch = numberFrom(cal?.get("earningsHigh")),
+            gewinnMittel = numberFrom(cal?.get("earningsAverage")),
         )
-        if (leer(d)) null else d
+        if (emptyOne(d)) null else d
     }.getOrNull()
 
     // Whole response {"quoteSummary":{"result":[r],...}}; null on error.
-    fun lesenText(body: String): Daten? = runCatching {
+    fun parseQuarterOverviewText(body: String): Daten? = runCatching {
         val o = json.parseToJsonElement(body) as? JsonObject ?: return null
         val r = ((o["quoteSummary"] as? JsonObject)?.get("result") as? JsonArray)?.firstOrNull() as? JsonObject ?: return null
-        lesen(r)
+        readFrom(r)
     }.getOrNull()
 
     // Nothing usable: all fields null and the history empty.
-    private fun leer(d: Daten): Boolean = d.quartalsende == null && d.gewinn == null && d.umsatz == null &&
+    private fun emptyOne(d: Daten): Boolean = d.quartalsende == null && d.gewinn == null && d.umsatz == null &&
         d.gewinnWaehrung == null && d.umsatzWaehrung == null && d.gewinnJetzt == null && d.gewinnVor7 == null &&
         d.gewinnVor30 == null && d.gewinnVor90 == null && d.hoch30 == null && d.runter30 == null &&
         d.verlauf.isEmpty() && d.termin == null && d.terminBis == null && d.geschaetzt == null && d.konferenz == null &&

@@ -27,8 +27,8 @@ internal object Netz {
 
     // null on error, at most max bytes.
     fun bytes(url: String, max: Int = 4 * 1024 * 1024, kennung: String = app.tryfolio.market.Ersatzabrufe.KENNUNG): ByteArray? = runCatching {
-        // Wikimedia and SEC get the open app identifier (Browserkennung.kennungFuer), the SEC no fetch without a contact.
-        val k = app.tryfolio.market.Browserkennung.kennungFuerAdresse(url, kennung) ?: return@runCatching null
+        // Wikimedia and SEC get the open app identifier (Browserkennung.userAgentFor), the SEC no fetch without a contact.
+        val k = app.tryfolio.market.Browserkennung.userAgentForUrl(url, kennung) ?: return@runCatching null
         val req = Request.Builder().url(url)
             .header("User-Agent", k)
             .header("Accept-Language", if (I18n.lang.code == "de") "de-DE,de;q=0.9,en;q=0.6" else "en-GB,en;q=0.9")

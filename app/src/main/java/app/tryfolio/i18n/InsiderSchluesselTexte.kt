@@ -11,7 +11,7 @@ object InsiderSchluesselTexte {
     fun t(key: String): String = text(I18n.lang == Lang.DE, key)
 
     // All keys of one language (the test compares both languages)
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
         "dart.name" to "OpenDART (Südkorea)",

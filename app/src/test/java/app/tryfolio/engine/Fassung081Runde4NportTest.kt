@@ -1,7 +1,7 @@
 package app.tryfolio.engine
 
 import app.tryfolio.market.Catalog
-import app.tryfolio.namenZuSymbolen
+import app.tryfolio.mapNamesToSymbols
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -32,8 +32,8 @@ class Fassung081Runde4NportTest {
         <valUSD>-5.0</valUSD><pctVal>-0.01</pctVal><payoffProfile>Long</payoffProfile><assetCat>DE</assetCat></invstOrSec>
       </invstOrSecs></formData></edgarSubmission>"""
 
-    @Test fun positionenUndStandWerdenGelesen() {
-        val e = NportBestand.lesen(xml)
+    @Test fun positionsAndDateAreParsed() {
+        val e = NportBestand.readFrom(xml)
         assertNotNull(e)
         assertEquals("iShares Core S&P 500 ETF", e!!.fonds)
         assertEquals("S000004310", e.serie)
@@ -48,21 +48,21 @@ class Fassung081Runde4NportTest {
         assertEquals("Brown & Brown, Inc.", e.positionen[1].name)
     }
 
-    @Test fun nurAktienMitPositivemGewichtBekommenEineKachel() {
-        val e = NportBestand.lesen(xml)!!
-        assertEquals(listOf("CBRE Group, Inc.", "Brown & Brown, Inc."), NportBestand.aktien(e).map { it.name })
+    @Test fun onlyStocksWithPositiveWeightGetATile() {
+        val e = NportBestand.readFrom(xml)!!
+        assertEquals(listOf("CBRE Group, Inc.", "Brown & Brown, Inc."), NportBestand.stocksOf(e).map { it.name })
         // the rest: 100 percent minus the stocks (here 0.09 percent), so almost everything
-        assertEquals(1.0 - (0.061079735228 + 0.028957432620) / 100.0, NportBestand.restAnteil(e), 1e-12)
+        assertEquals(1.0 - (0.061079735228 + 0.028957432620) / 100.0, NportBestand.remainingShare(e), 1e-12)
     }
 
-    @Test fun keineMeldungOhnePositionen() {
-        assertNull(NportBestand.lesen("<html>Fehler</html>"))
-        assertNull(NportBestand.lesen("<edgarSubmission><seriesName>X</seriesName></edgarSubmission>"))
+    @Test fun noFilingWithoutPositions() {
+        assertNull(NportBestand.readFrom("<html>Fehler</html>"))
+        assertNull(NportBestand.readFrom("<edgarSubmission><seriesName>X</seriesName></edgarSubmission>"))
     }
 
-    @Test fun komponentenMitSymbolOderOhne() {
-        val e = NportBestand.lesen(xml)!!
-        val k = NportBestand.komponenten(e, mapOf("CBRE Group, Inc." to "CBRE"), mapOf("CBRE" to 1.5))
+    @Test fun componentsWithOrWithoutSymbol() {
+        val e = NportBestand.readFrom(xml)!!
+        val k = NportBestand.holdingComponents(e, mapOf("CBRE Group, Inc." to "CBRE"), mapOf("CBRE" to 1.5))
         assertEquals(2, k.size)
         assertEquals("CBRE", k[0].symbol)
         assertEquals(1.5, k[0].aenderung!!, 1e-9)
@@ -73,55 +73,55 @@ class Fassung081Runde4NportTest {
         assertEquals("Brown & Brown", k[1].name)
     }
 
-    @Test fun kachelnMitSonstigemNurFuerDenWirklichenRest() {
+    @Test fun otherTileOnlyForTheRealRemainder() {
         val liste = (1..5).map { Komponenten.Komponente("S$it", "Firma $it", 0.1, null) }
         // five stocks of 10 percent each: with three tiles two of them and the unknown rest of 50 percent are missing
-        val klein = Komponenten.kacheln(liste, true, "Sonstige", hoechstens = 3)
+        val klein = Komponenten.tilesOf(liste, true, "Sonstige", hoechstens = 3)
         assertEquals(4, klein.size)
         assertTrue(klein.last().rest)
         assertEquals(0.7, klein.last().gewicht, 1e-9)
         // in the large view all five stand individually, "other" only for the missing 50 percent
-        val gross = Komponenten.kacheln(liste, true, "Sonstige", hoechstens = 60)
+        val gross = Komponenten.tilesOf(liste, true, "Sonstige", hoechstens = 60)
         assertEquals(6, gross.size)
         assertEquals(0.5, gross.last().gewicht, 1e-9)
         // if the sum is full, there is no rest tile
-        val voll = Komponenten.kacheln((1..4).map { Komponenten.Komponente("S$it", "F$it", 0.25, null) }, true, "Sonstige")
+        val voll = Komponenten.tilesOf((1..4).map { Komponenten.Komponente("S$it", "F$it", 0.25, null) }, true, "Sonstige")
         assertFalse(voll.any { it.rest })
     }
 
-    @Test fun zuordnungBestandteilZuSymbol() {
+    @Test fun mappingConstituentToSymbol() {
         val aktien = listOf(
             Catalog.Stock("CBRE", "CBRE Group, Inc.", "US"), Catalog.Stock("BRO", "Brown & Brown, Inc.", "US"),
             Catalog.Stock("AAA", "Alpha Corp", "US"), Catalog.Stock("AAB", "Alpha Corp.", "US"),
         )
-        val m = namenZuSymbolen(listOf("CBRE Group, Inc.", "Brown & Brown, Inc.", "Alpha Corp", "Unbekannt Firma"), aktien)
+        val m = mapNamesToSymbols(listOf("CBRE Group, Inc.", "Brown & Brown, Inc.", "Alpha Corp", "Unbekannt Firma"), aktien)
         assertEquals("CBRE", m["CBRE Group, Inc."])
         assertEquals("BRO", m["Brown & Brown, Inc."])
         // ambiguous or unknown: no symbol, the tile stays without tap
         assertNull(m["Alpha Corp"])
         assertNull(m["Unbekannt Firma"])
         // the mapping becomes the components of the heatmap: resolvable ones with symbol, the rest without
-        val e = NportBestand.lesen(xml)!!
-        val k = NportBestand.komponenten(e, m, emptyMap())
+        val e = NportBestand.readFrom(xml)!!
+        val k = NportBestand.holdingComponents(e, m, emptyMap())
         assertEquals(listOf("CBRE", "BRO"), k.map { it.symbol })
     }
 
-    @Test fun fondslisteUndMeldungssuche() {
+    @Test fun fundListAndFilingSearch() {
         val json = """{"fields":["cik","seriesId","classId","symbol"],"data":[[36405,"S000002839","C000092055","VOO"],[1100663,"S000004310","C000012040","IVV"]]}"""
-        val serien = NportBestand.serien(json)
+        val serien = NportBestand.fundSeries(json)
         assertEquals("S000004310", serien["IVV"]!!.serieId)
         assertEquals("1100663", serien["IVV"]!!.cik)
-        assertEquals("S000002839", NportBestand.serieZu(serien, "voo")!!.serieId)
+        assertEquals("S000002839", NportBestand.seriesForSymbol(serien, "voo")!!.serieId)
         // European and other tickers have no series
-        assertNull(NportBestand.serieZu(serien, "EUNL.DE"))
-        assertNull(NportBestand.serieZu(serien, "EURUSD=X"))
+        assertNull(NportBestand.seriesForSymbol(serien, "EUNL.DE"))
+        assertNull(NportBestand.seriesForSymbol(serien, "EURUSD=X"))
         val atom = """<feed><entry><content><accession-number>0002071691-26-015790</accession-number><filing-date>2026-07-13</filing-date><filing-type>NPORT-P/A</filing-type></content></entry>
             <entry><content><accession-number>0002071691-26-019760</accession-number><filing-date>2026-08-25</filing-date><filing-type>NPORT-P</filing-type></content></entry>
             <entry><content><accession-number>0002071691-26-011111</accession-number><filing-date>2026-05-20</filing-date><filing-type>NPORT-P</filing-type></content></entry></feed>"""
-        val m = NportBestand.neuesteMeldung(atom)!!
+        val m = NportBestand.latestNportFiling(atom)!!
         assertEquals("0002071691-26-019760", m.nummer)
         assertEquals("2026-08-25", m.tag)
-        assertEquals("https://www.sec.gov/Archives/edgar/data/1100663/000207169126019760/primary_doc.xml", NportBestand.dokumentAdresse("0001100663", m.nummer))
-        assertNull(NportBestand.neuesteMeldung("<feed></feed>"))
+        assertEquals("https://www.sec.gov/Archives/edgar/data/1100663/000207169126019760/primary_doc.xml", NportBestand.secDocumentUrl("0001100663", m.nummer))
+        assertNull(NportBestand.latestNportFiling("<feed></feed>"))
     }
 }

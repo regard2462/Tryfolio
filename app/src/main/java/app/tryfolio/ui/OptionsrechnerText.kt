@@ -13,57 +13,57 @@ import kotlin.math.abs
 // Currency symbols instead of codes: „222 $“ as everywhere in the app (round 9a, 2013)
 private const val USD = "$"
 
-private fun fest(t: String) = t.replace(' ', ' ')
-private fun kurs(v: Double) = fest(Fmt.price(v, USD))
-private fun geld(v: Double) = fest(Fmt.moneyIn(abs(v), USD, 0))
+private fun asFixed(t: String) = t.replace(' ', ' ')
+private fun priceQuoteOf(v: Double) = asFixed(Fmt.price(v, USD))
+private fun moneyText(v: Double) = asFixed(Fmt.moneyIn(abs(v), USD, 0))
 
 // One sentence: stake or proceeds, profit range at expiry, maximum profit, maximum loss.
-internal fun kernSatz(name: String, tag: String, kurs: Double, e: Optionsrechner.Ergebnis, beine: List<Bein>): String {
-    val t = fest(tag)
-    val n = fest(name)
-    fun pct(a: Double) = fest(Fmt.signedPct((a / kurs - 1) * 100, 1))
+internal fun strategySummarySentence(name: String, tag: String, kurs: Double, e: Optionsrechner.Ergebnis, beine: List<Bein>): String {
+    val t = asFixed(tag)
+    val n = asFixed(name)
+    fun pct(a: Double) = asFixed(Fmt.signedPct((a / kurs - 1) * 100, 1))
     val teile = ArrayList<String>()
-    teile += if (e.einsatz >= 0) S.orKernKosten(geld(e.einsatz)) else S.orKernEinnahme(geld(e.einsatz))
-    teile += when (val g = OptionsrechnerPlan.gewinnbereich(beine, e.breakEven)) {
-        is Gewinn.Ueber -> S.orKernGewinnUeber(n, t, kurs(g.a), pct(g.a))
-        is Gewinn.Unter -> S.orKernGewinnUnter(n, t, kurs(g.a), pct(g.a))
-        is Gewinn.Zwischen -> S.orKernGewinnZwischen(n, t, kurs(g.a), kurs(g.b))
-        is Gewinn.Ausserhalb -> S.orKernGewinnAusserhalb(n, t, kurs(g.a), kurs(g.b))
+    teile += if (e.einsatz >= 0) S.orCoreCost(moneyText(e.einsatz)) else S.orCoreIncome(moneyText(e.einsatz))
+    teile += when (val g = OptionsrechnerPlan.profitRange(beine, e.breakEven)) {
+        is Gewinn.Ueber -> S.orCoreProfitAbove(n, t, priceQuoteOf(g.a), pct(g.a))
+        is Gewinn.Unter -> S.orCoreProfitBelow(n, t, priceQuoteOf(g.a), pct(g.a))
+        is Gewinn.Zwischen -> S.orCoreProfitBetween(n, t, priceQuoteOf(g.a), priceQuoteOf(g.b))
+        is Gewinn.Ausserhalb -> S.orCoreProfitOutside(n, t, priceQuoteOf(g.a), priceQuoteOf(g.b))
         Gewinn.Immer -> S.orKernGewinnImmer
         Gewinn.Nie -> S.orKernGewinnNie
     }
-    e.maxGewinn.wert?.takeIf { it > 0.5 }?.let { teile += S.orKernMaxGewinn(geld(it)) }
+    e.maxGewinn.wert?.takeIf { it > 0.5 }?.let { teile += S.orCoreMaxProfit(moneyText(it)) }
     val v = e.maxVerlust.wert
-    if (v == null) teile += S.orKernVerlustUnbegrenzt else if (v < -0.5) teile += S.orKernMaxVerlust(geld(v))
+    if (v == null) teile += S.orKernVerlustUnbegrenzt else if (v < -0.5) teile += S.orCoreMaxLoss(moneyText(v))
     return teile.joinToString(" ")
 }
 
 // One line on the selected template, null for own options or missing numbers.
-internal fun klarText(v: Vorlage, e: Optionsrechner.Ergebnis, beine: List<Bein>): String? {
+internal fun plainStrategyText(v: Vorlage, e: Optionsrechner.Ergebnis, beine: List<Bein>): String? {
     val be = e.breakEven
-    val einnahme = geld(e.einsatz)
-    val gewinn = e.maxGewinn.wert?.let { geld(it) }
+    val einnahme = moneyText(e.einsatz)
+    val gewinn = e.maxGewinn.wert?.let { moneyText(it) }
     val s = when (v) {
-        Vorlage.LONG_CALL, Vorlage.LONG_PUT -> be.firstOrNull()?.let { listOf(kurs(it), "", "") }
-        Vorlage.COVERED_CALL -> beine.firstOrNull { it.art == Optionsrechner.Art.CALL }?.let { listOf(einnahme, kurs(it.strike), "") }
-        Vorlage.CASH_SECURED_PUT -> be.firstOrNull()?.let { listOf(einnahme, kurs(it), "") }
-        Vorlage.BULL_CALL_SPREAD, Vorlage.BEAR_PUT_SPREAD -> if (be.isNotEmpty() && gewinn != null) listOf(kurs(be.first()), gewinn, "") else null
-        Vorlage.STRADDLE, Vorlage.STRANGLE -> if (be.size >= 2) listOf(kurs(be.last()), kurs(be.first()), "") else null
-        Vorlage.IRON_CONDOR -> if (be.size >= 2) listOf(einnahme, kurs(be.first()), kurs(be.last())) else null
-        Vorlage.BUTTERFLY -> if (be.size >= 2 && gewinn != null) listOf(kurs(be.first()), kurs(be.last()), gewinn) else null
+        Vorlage.LONG_CALL, Vorlage.LONG_PUT -> be.firstOrNull()?.let { listOf(priceQuoteOf(it), "", "") }
+        Vorlage.COVERED_CALL -> beine.firstOrNull { it.art == Optionsrechner.Art.CALL }?.let { listOf(einnahme, priceQuoteOf(it.strike), "") }
+        Vorlage.CASH_SECURED_PUT -> be.firstOrNull()?.let { listOf(einnahme, priceQuoteOf(it), "") }
+        Vorlage.BULL_CALL_SPREAD, Vorlage.BEAR_PUT_SPREAD -> if (be.isNotEmpty() && gewinn != null) listOf(priceQuoteOf(be.first()), gewinn, "") else null
+        Vorlage.STRADDLE, Vorlage.STRANGLE -> if (be.size >= 2) listOf(priceQuoteOf(be.last()), priceQuoteOf(be.first()), "") else null
+        Vorlage.IRON_CONDOR -> if (be.size >= 2) listOf(einnahme, priceQuoteOf(be.first()), priceQuoteOf(be.last())) else null
+        Vorlage.BUTTERFLY -> if (be.size >= 2 && gewinn != null) listOf(priceQuoteOf(be.first()), priceQuoteOf(be.last()), gewinn) else null
         Vorlage.COLLAR -> {
             val put = beine.firstOrNull { it.art == Optionsrechner.Art.PUT }
             val call = beine.firstOrNull { it.art == Optionsrechner.Art.CALL }
-            if (put != null && call != null) listOf(kurs(put.strike), kurs(call.strike), "") else null
+            if (put != null && call != null) listOf(priceQuoteOf(put.strike), priceQuoteOf(call.strike), "") else null
         }
-        Vorlage.SCHUTZ_PUT -> beine.firstOrNull { it.art == Optionsrechner.Art.PUT }?.let { listOf(kurs(it.strike), einnahme, "") }
+        Vorlage.SCHUTZ_PUT -> beine.firstOrNull { it.art == Optionsrechner.Art.PUT }?.let { listOf(priceQuoteOf(it.strike), einnahme, "") }
         Vorlage.EIGENE -> null
     } ?: return null
-    return S.orKlar(v.name, s[0], s[1], s[2]).takeIf { it.isNotBlank() }
+    return S.orPlain(v.name, s[0], s[1], s[2]).takeIf { it.isNotBlank() }
 }
 
 // Expiry in the selection: day and month, in another year with the year, e.g. „15. Jan. 27“.
-internal fun terminText(verfallS: Long): String {
+internal fun expiryDateText(verfallS: Long): String {
     val ms = verfallS * 1000
     val jahr = java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneOffset.UTC).year
     val jetzt = java.time.LocalDate.now().year

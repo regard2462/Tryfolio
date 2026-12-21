@@ -53,9 +53,9 @@ object Statistics {
     // EXPENSES: FEES, TAXES, WITHDRAWALS
     // INVESTMENTS: PURCHASES and PLANS per security
     fun tree(transactions: List<Transaction>, period: Period, zone: ZoneId = ZoneId.systemDefault()): Node {
-        // [0.90] In a foreign currency every booking counts at the rate of its day (VerkaufTagKurs.faktorAm); euro display unchanged.
+        // [0.90] In a foreign currency every booking counts at the rate of its day (VerkaufTagKurs.factorOn); euro display unchanged.
         val txs = transactions.filter { inPeriod(it.ts, period, zone) }.map { t ->
-            val k = VerkaufTagKurs.faktorAm(t.ts)
+            val k = VerkaufTagKurs.factorOn(t.ts)
             if (k == 1.0) t else t.copy(amount = t.amount * k, tax = t.tax * k)
         }
 
@@ -153,7 +153,7 @@ object Statistics {
 
     // Period change by swiping: richtung +1 = next, -1 = previous period. At the edges the index stays.
     // Since 0.84 several steps are possible (long swipe), the index stays between the first and last period.
-    fun wechsel(index: Int, richtung: Int, anzahl: Int): Int =
+    fun changeOver(index: Int, richtung: Int, anzahl: Int): Int =
         if (anzahl <= 0) 0 else (index + richtung).coerceIn(0, anzahl - 1)
 
     // State of the swipe gesture: shown period and remainder of the offset (between -1 and 1).
@@ -162,7 +162,7 @@ object Statistics {
     // Swiping over several periods (0.84): when the offset reaches 1 (or -1), the period moves on by one in the middle of the
     // gesture and the remainder of the offset stays. At the first and last period the offset toward
     // the edge stays at zero.
-    fun ziehen(index: Int, versatz: Double, anzahl: Int): Zug {
+    fun dragTarget(index: Int, versatz: Double, anzahl: Int): Zug {
         if (anzahl <= 0) return Zug(0, 0.0)
         var i = index.coerceIn(0, anzahl - 1)
         var v = versatz
@@ -175,14 +175,14 @@ object Statistics {
 
     // On release: number of periods that distance and momentum still add (positive = forward), so
     // that the movement snaps into the next period. From 0.3 of the next distance it counts, capped at the edge.
-    fun wischSchritte(versatz: Double, tempo: Double, index: Int, anzahl: Int): Int {
+    fun swipeSteps(versatz: Double, tempo: Double, index: Int, anzahl: Int): Int {
         if (anzahl <= 0) return 0
         val p = versatz + tempo * 0.12
         val a = Math.abs(p)
         val ganz = Math.floor(a).toInt()
         val n = ganz + if (a - ganz >= 0.3) 1 else 0
         val s = if (p >= 0) n else -n
-        return wechsel(index, s, anzahl) - index
+        return changeOver(index, s, anzahl) - index
     }
 
     // Enclosing rectangle of a packing in packing units
@@ -193,10 +193,10 @@ object Statistics {
         val mitteY: Double get() = (minY + maxY) / 2
     }
 
-    fun huelle(b: List<Bubble>): Huelle? =
+    fun bubbleBounds(b: List<Bubble>): Huelle? =
         if (b.isEmpty()) null else Huelle(b.minOf { it.x - it.r }, b.maxOf { it.x + it.r }, b.minOf { it.y - it.r }, b.maxOf { it.y + it.r })
 
-    fun mische(a: Huelle, b: Huelle, t: Double) = Huelle(
+    fun interpolateBounds(a: Huelle, b: Huelle, t: Double) = Huelle(
         a.minX + (b.minX - a.minX) * t, a.maxX + (b.maxX - a.maxX) * t,
         a.minY + (b.minY - a.minY) * t, a.maxY + (b.maxY - a.maxY) * t,
     )
@@ -218,7 +218,7 @@ object Statistics {
     // Intermediate state while swiping (0.81): basis is the circle in the shown period, ziel the same circle in the
     // neighboring period, s the fraction of the swipe distance (0 to 1). Both there: position and radius blend into each other.
     // Only ziel: grows from zero. Only basis: shrinks to zero. Neither of the two: null.
-    fun versetzt(basis: Bubble?, ziel: Bubble?, s: Double): Bubble? {
+    fun shiftedSeries(basis: Bubble?, ziel: Bubble?, s: Double): Bubble? {
         val k = s.coerceIn(0.0, 1.0)
         return when {
             basis != null && ziel != null ->
@@ -231,7 +231,7 @@ object Statistics {
 
     // Offset of the swipe gesture as a fraction of the width: positive = toward the next period, negative = previous.
     // Without a neighbor on this side the offset stays at zero.
-    fun begrenzt(versatz: Double, hatVorigen: Boolean, hatNaechsten: Boolean): Double = when {
+    fun limited(versatz: Double, hatVorigen: Boolean, hatNaechsten: Boolean): Double = when {
         versatz > 0 -> if (hatNaechsten) versatz.coerceAtMost(1.0) else 0.0
         versatz < 0 -> if (hatVorigen) versatz.coerceAtLeast(-1.0) else 0.0
         else -> 0.0
@@ -240,7 +240,7 @@ object Statistics {
     // Where the movement goes on release: +1 next, -1 previous period, 0 back. As with a pager,
     // distance plus some momentum counts (tempo in widths per second, positive = toward next); from a
     // third of the way it switches.
-    fun wischZiel(versatz: Double, tempo: Double, hatVorigen: Boolean, hatNaechsten: Boolean): Int {
+    fun swipeDestination(versatz: Double, tempo: Double, hatVorigen: Boolean, hatNaechsten: Boolean): Int {
         val projiziert = versatz + tempo * 0.12
         return when {
             projiziert >= 0.3 && hatNaechsten -> 1
@@ -249,7 +249,7 @@ object Statistics {
         }
     }
 
-    fun uebergang(alt: List<Bubble>, neu: List<Bubble>): List<Uebergang> {
+    fun isTickerTransition(alt: List<Bubble>, neu: List<Bubble>): List<Uebergang> {
         val altNachId = alt.associateBy { it.node.id }
         val neuIds = neu.mapTo(HashSet()) { it.node.id }
         return neu.map { Uebergang(it.node.id, altNachId[it.node.id], it) } +

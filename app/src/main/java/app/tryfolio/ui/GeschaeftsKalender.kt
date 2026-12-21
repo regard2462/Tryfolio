@@ -55,22 +55,22 @@ import java.time.ZoneId
 // Calendar of a person's reported transactions: green with more purchases, red with more sales, stronger
 // for larger amounts, inside it the number of transactions. A tap on a day shows each transaction.
 @Composable
-fun GeschaeftsKalender(state: AppState, geschaefte: List<Kongress.Geschaeft>, onOpen: (String) -> Unit) {
+fun TradesCalendar(state: AppState, geschaefte: List<Kongress.Geschaeft>, onOpen: (String) -> Unit) {
     val signal = LocalSignal.current
-    val tage = remember(geschaefte) { Handelstage.tage(geschaefte) }
+    val tage = remember(geschaefte) { Handelstage.daysOf(geschaefte) }
     val heute = remember { LocalDate.now(ZoneId.systemDefault()) }
-    val spanne = remember(tage) { Handelstage.spanne(tage, YearMonth.from(heute)) }
+    val spanne = remember(tage) { Handelstage.spreadOf(tage, YearMonth.from(heute)) }
     // Starts in the last month with transactions; that is where the newest is
     var monatText by rememberSaveable(spanne.endInclusive.toString()) { mutableStateOf(spanne.endInclusive.toString()) }
     val monat = runCatching { YearMonth.parse(monatText) }.getOrDefault(spanne.endInclusive).let { minOf(maxOf(it, spanne.start), spanne.endInclusive) }
     var offen by remember { mutableStateOf<LocalDate?>(null) }
-    val summe = remember(tage, monat) { Handelstage.monat(tage, monat) }
+    val summe = remember(tage, monat) { Handelstage.monthOf(tage, monat) }
 
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
         Row(Modifier.fillMaxWidth().padding(start = 8.dp, top = 6.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(monatUndJahr(monat), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-            MonatsKnopf(Icons.AutoMirrored.Filled.KeyboardArrowLeft, S.calPrevMonth, enabled = monat > spanne.start) { monatText = monat.minusMonths(1).toString() }
-            MonatsKnopf(Icons.AutoMirrored.Filled.KeyboardArrowRight, S.calNextMonth, enabled = monat < spanne.endInclusive) { monatText = monat.plusMonths(1).toString() }
+            Text(monthWithYear(monat), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            MonthButton(Icons.AutoMirrored.Filled.KeyboardArrowLeft, S.calPrevMonth, enabled = monat > spanne.start) { monatText = monat.minusMonths(1).toString() }
+            MonthButton(Icons.AutoMirrored.Filled.KeyboardArrowRight, S.calNextMonth, enabled = monat < spanne.endInclusive) { monatText = monat.plusMonths(1).toString() }
         }
         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
             S.calWeekdays.forEachIndexed { i, w ->
@@ -80,7 +80,7 @@ fun GeschaeftsKalender(state: AppState, geschaefte: List<Kongress.Geschaeft>, on
                 )
             }
         }
-        Box(Modifier.monatWischen(
+        Box(Modifier.swipeMonths(
             vor = if (monat < spanne.endInclusive) ({ monatText = monat.plusMonths(1).toString() }) else null,
             zurueck = if (monat > spanne.start) ({ monatText = monat.minusMonths(1).toString() }) else null,
         )) {
@@ -93,37 +93,37 @@ fun GeschaeftsKalender(state: AppState, geschaefte: List<Kongress.Geschaeft>, on
             },
             label = "geschaeftsmonat",
         ) { ym ->
-            GeschaeftsRaster(ym, tage, heute, signal) { offen = it }
+            TradesGrid(ym, tage, heute, signal) { offen = it }
         }
         }
         Row(Modifier.fillMaxWidth().padding(top = 14.dp, start = 8.dp, end = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Summe(
                 S.ptBuys, Fmt.num(summe.kaeufe.toDouble(), 0),
                 if (summe.kaeufe > 0) signal.up else MaterialTheme.colorScheme.onSurface,
-                if (summe.kaeufe > 0) S.ctcApprox(Fmt.dollarKompakt(summe.kaufSumme)) else null, Modifier.weight(1f),
+                if (summe.kaeufe > 0) S.ctcApprox(Fmt.compactDollar(summe.kaufSumme)) else null, Modifier.weight(1f),
             )
             Summe(
                 S.ptSells, Fmt.num(summe.verkaeufe.toDouble(), 0),
                 if (summe.verkaeufe > 0) signal.down else MaterialTheme.colorScheme.onSurface,
-                if (summe.verkaeufe > 0) S.ctcApprox(Fmt.dollarKompakt(summe.verkaufSumme)) else null, Modifier.weight(1f),
+                if (summe.verkaeufe > 0) S.ctcApprox(Fmt.compactDollar(summe.verkaufSumme)) else null, Modifier.weight(1f),
             )
             Summe(S.ctcDays, Fmt.num(summe.tage.toDouble(), 0), MaterialTheme.colorScheme.onSurface, S.copyTradesCount(summe.geschaefte), Modifier.weight(1f))
         }
-        InfoZeile(if (summe.geschaefte == 0) S.ctcEmpty else null, S.infoErklaerung, S.ctcHint, Modifier.padding(top = 8.dp))
+        InfoRow(if (summe.geschaefte == 0) S.ctcEmpty else null, S.infoErklaerung, S.ctcHint, Modifier.padding(top = 8.dp))
     }
 
     // After returning from an opened security the day is open again
-    val rueck = rememberWiederkehr()
+    val rueck = rememberReturnState()
     offen?.let { d ->
         tage[d]?.let { tag ->
-            WiederkehrBlatt("geschaeftstag", rueck) { TagesGeschaefte(state, tag, onDismiss = { offen = null; rueck.vergessen() }, onOpen = { rueck.verlassen(); onOpen(it) }, sofort = rueck.sofort) }
-            BlattBild(rueck, "geschaeftstag") { TagesGeschaefteInhalt(state, tag, onOpen = {}) }
+            ReturnableSheet("geschaeftstag", rueck) { DayTrades(state, tag, onDismiss = { offen = null; rueck.forgetAll() }, onOpen = { rueck.leave(); onOpen(it) }, sofort = rueck.sofort) }
+            SheetSnapshot(rueck, "geschaeftstag") { DayTradesContent(state, tag, onOpen = {}) }
         }
     }
 }
 
 @Composable
-private fun GeschaeftsRaster(ym: YearMonth, tage: Map<LocalDate, Handelstage.Tag>, heute: LocalDate, signal: Signal, onTag: (LocalDate) -> Unit) {
+private fun TradesGrid(ym: YearMonth, tage: Map<LocalDate, Handelstage.Tag>, heute: LocalDate, signal: Signal, onTag: (LocalDate) -> Unit) {
     val erster = ym.atDay(1)
     val start = erster.minusDays((erster.dayOfWeek.value - DayOfWeek.MONDAY.value).toLong())
     val wochen = ((erster.dayOfWeek.value - 1) + ym.lengthOfMonth() + 6) / 7
@@ -144,7 +144,7 @@ private fun GeschaeftsRaster(ym: YearMonth, tage: Map<LocalDate, Handelstage.Tag
                             else -> MaterialTheme.colorScheme.onSurfaceVariant
                         }
                     }
-                    val staerke = if (tag != null) TradeCalendar.staerke(tag.volumen, groesster) else 0f
+                    val staerke = if (tag != null) TradeCalendar.strengthOf(tag.volumen, groesster) else 0f
                     val istHeute = d == heute
                     val wochenende = d.dayOfWeek == DayOfWeek.SATURDAY || d.dayOfWeek == DayOfWeek.SUNDAY
                     Box(
@@ -200,38 +200,38 @@ private fun GeschaeftsRaster(ym: YearMonth, tage: Map<LocalDate, Handelstage.Tag
 // All transactions of a day: number, purchases and sales with estimated amounts, below each individual one.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun TagesGeschaefte(state: AppState, tag: Handelstage.Tag, onDismiss: () -> Unit, onOpen: (String) -> Unit, sofort: Boolean = false) {
+private fun DayTrades(state: AppState, tag: Handelstage.Tag, onDismiss: () -> Unit, onOpen: (String) -> Unit, sofort: Boolean = false) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = blattZustand(sofort),
+        sheetState = sheetStateFor(sofort),
         containerColor = MaterialTheme.colorScheme.background,
         shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet),
     ) {
-        TagesGeschaefteInhalt(state, tag, onOpen)
+        DayTradesContent(state, tag, onOpen)
     }
 }
 
 @Composable
-private fun TagesGeschaefteInhalt(state: AppState, tag: Handelstage.Tag, onOpen: (String) -> Unit) {
+private fun DayTradesContent(state: AppState, tag: Handelstage.Tag, onOpen: (String) -> Unit) {
     val signal = LocalSignal.current
     run {
         LazyColumn(Modifier.fillMaxWidth()) {
             item {
-                Text(tagTitel(tag.datum), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(horizontal = 20.dp))
+                Text(dayTitle(tag.datum), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(horizontal = 20.dp))
                 Spacer(Modifier.height(14.dp))
                 Column(
                     Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(Radius.card))
                         .background(MaterialTheme.colorScheme.surfaceContainer).padding(vertical = 6.dp),
                 ) {
                     KeyValueRow(S.calTrades, Fmt.num(tag.geschaefte.size.toDouble(), 0))
-                    if (tag.kaeufe > 0) KeyValueRow(S.ptBuys, S.ctcCountApprox(Fmt.num(tag.kaeufe.toDouble(), 0), Fmt.dollarKompakt(tag.kaufSumme)), valueColor = signal.up)
-                    if (tag.verkaeufe > 0) KeyValueRow(S.ptSells, S.ctcCountApprox(Fmt.num(tag.verkaeufe.toDouble(), 0), Fmt.dollarKompakt(tag.verkaufSumme)), valueColor = signal.down)
+                    if (tag.kaeufe > 0) KeyValueRow(S.ptBuys, S.ctcCountApprox(Fmt.num(tag.kaeufe.toDouble(), 0), Fmt.compactDollar(tag.kaufSumme)), valueColor = signal.up)
+                    if (tag.verkaeufe > 0) KeyValueRow(S.ptSells, S.ctcCountApprox(Fmt.num(tag.verkaeufe.toDouble(), 0), Fmt.compactDollar(tag.verkaufSumme)), valueColor = signal.down)
                 }
                 Spacer(Modifier.height(8.dp))
             }
             itemsIndexed(tag.geschaefte, key = { i, _ -> "tg-$i" }) { zi, g ->
-                MitTrenner(zi > 0) {
-                    GeschaeftZeile(state, g, untertitel = S.ctcReported(Fmt.date(g.oeffentlich))) { g.kuerzel?.let { onOpen(CopyRouten.symbol(it)) } }
+                WithDivider(zi > 0) {
+                    CongressTradeRow(state, g, untertitel = S.ctcReported(Fmt.date(g.oeffentlich))) { g.kuerzel?.let { onOpen(CopyRouten.symbolFor(it)) } }
                 }
             }
             item { Spacer(Modifier.height(24.dp)) }

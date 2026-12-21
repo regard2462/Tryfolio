@@ -27,7 +27,7 @@ object Gesamtrichtung {
     // every trading day) and volume (no direction) are missing because they say nothing meaningful from daily candles.
     val ZUSATZ = listOf("sma20", "ema20", "ema50", "keltner", "donchian", "cci", "williams", "mfi", "adx", "roc", "aroon", "cmf", "squeeze")
 
-    fun familie(art: String): String = FAMILIEN[art] ?: art
+    fun indicatorFamily(art: String): String = FAMILIEN[art] ?: art
 
     // trend from highs and lows (market technique) as its own signal of the count.
     const val TREND = "markttechnik"
@@ -37,7 +37,7 @@ object Gesamtrichtung {
     fun trend(hoch: List<Double>, tief: List<Double>, werte: List<Double>): Deutung? {
         val n = werte.size
         if (n < 30 || hoch.size != n || tief.size != n) return null
-        val zustand = Markttechnik.lage(hoch, tief, werte).zustand
+        val zustand = Markttechnik.situationOf(hoch, tief, werte).zustand
         if (zustand == Markttechnik.Zustand.KEINER) return null
         val stufe = when (zustand) {
             Markttechnik.Zustand.AUF -> 1
@@ -54,8 +54,8 @@ object Gesamtrichtung {
 
     class Ergebnis(val einheiten: List<Einheit>, val steigend: Int, val fallend: Int, val neutral: Int, val wort: Wort)
 
-    private fun einheit(schluessel: String, m: List<Deutung>): Einheit {
-        val t = m.map { Indikatoren.tendenz(it) }
+    private fun unitLabel(schluessel: String, m: List<Deutung>): Einheit {
+        val t = m.map { Indikatoren.tendencyOf(it) }
         val n = t.size
         val tendenz = when {
             t.count { it == Tendenz.POSITIV } * 2 > n -> Tendenz.POSITIV
@@ -70,13 +70,13 @@ object Gesamtrichtung {
     private const val STARK = 0.5
     private const val LEICHT = 0.2
 
-    fun berechnen(deutungen: List<Deutung>): Ergebnis? {
+    fun calculate(deutungen: List<Deutung>): Ergebnis? {
         val d = deutungen.distinctBy { it.art }
         if (d.isEmpty()) return null
         // the order of first mention is kept so that the breakdown stays stable
         val gruppen = LinkedHashMap<String, MutableList<Deutung>>()
-        d.forEach { gruppen.getOrPut(familie(it.art)) { ArrayList() } += it }
-        val einheiten = gruppen.map { (k, m) -> einheit(k, m) }
+        d.forEach { gruppen.getOrPut(indicatorFamily(it.art)) { ArrayList() } += it }
+        val einheiten = gruppen.map { (k, m) -> unitLabel(k, m) }
         val s = einheiten.count { it.tendenz == Tendenz.POSITIV }
         val f = einheiten.count { it.tendenz == Tendenz.NEGATIV }
         val n = einheiten.size - s - f
@@ -94,29 +94,29 @@ object Gesamtrichtung {
 
     // interpretations of the indicators that only the advanced chart knows, from the adjusted daily candles (ascending).
     // Volume indicators (MFI, CMF) only if volume is available on most of the last 60 days.
-    fun zusatz(werte: List<Double>, hoch: List<Double>, tief: List<Double>, umsatz: List<Double>): List<Deutung> {
+    fun extrasOf(werte: List<Double>, hoch: List<Double>, tief: List<Double>, umsatz: List<Double>): List<Deutung> {
         val n = werte.size
         if (n < 30 || hoch.size != n || tief.size != n) return emptyList()
         val kurs = werte.last()
         val aus = ArrayList<Deutung>()
-        fun durchschnitt(art: String, m: Double?) {
+        fun movingAverageVote(art: String, m: Double?) {
             if (m == null || m <= 0) return
             val ab = (kurs / m - 1) * 100
             aus += Deutung(art, if (ab >= 0) 1 else -1, if (ab >= 0) "ueber" else "unter", ab)
         }
-        durchschnitt("sma20", Indikatoren.sma(werte, 20).last())
-        durchschnitt("ema20", Indikatoren.ema(werte, 20).last())
-        durchschnitt("ema50", Indikatoren.ema(werte, 50).last())
+        movingAverageVote("sma20", Indikatoren.sma(werte, 20).last())
+        movingAverageVote("ema20", Indikatoren.ema(werte, 20).last())
+        movingAverageVote("ema50", Indikatoren.ema(werte, 50).last())
         // position in the channel as with Bollinger Bands: top and bottom direction, outside far run
-        fun kanal(art: String, b: Indikatoren.Baender) {
+        fun bandVote(art: String, b: Indikatoren.Baender) {
             val o = b.oben.last(); val u = b.unten.last()
             if (o == null || u == null || o <= u) return
             val lage = (kurs - u) / (o - u)
             val stufe = when { lage > 1.0 || lage < 0.0 -> 2; lage >= 0.8 -> 1; lage <= 0.2 -> -1; else -> 0 }
             aus += Deutung(art, stufe, "kanal", lage)
         }
-        kanal("keltner", Indikatoren.keltner(hoch, tief, werte))
-        kanal("donchian", Indikatoren.donchian(hoch, tief))
+        bandVote("keltner", Indikatoren.keltner(hoch, tief, werte))
+        bandVote("donchian", Indikatoren.donchian(hoch, tief))
         // zones: far run means mixed, otherwise no direction
         fun zone(art: String, v: Double?, oben: Double, unten: Double) {
             if (v == null) return
@@ -148,7 +148,7 @@ object Gesamtrichtung {
             aus += Deutung("cmf", if (c > 0.05) 1 else if (c < -0.05) -1 else 0, if (c > 0.05) "kauf" else if (c < -0.05) "verkauf" else "ausgeglichen", c)
         }
         // squeeze: only the exit from the tight phase gives a direction; without an exit it does not count
-        Squeeze.deutung(Squeeze.rechnen(hoch, tief, werte))?.takeIf { it.stufe != 0 }?.let { aus += it }
+        Squeeze.patternReading(Squeeze.calculateIt(hoch, tief, werte))?.takeIf { it.stufe != 0 }?.let { aus += it }
         return aus
     }
 }

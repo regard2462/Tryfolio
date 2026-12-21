@@ -24,29 +24,29 @@ enum class ChronoUnit(private val anzeige: String) : TemporalUnit {
 
     /** Whole units from [temporal1Inclusive] to [temporal2Exclusive], as in the JDK for date values. */
     fun between(temporal1Inclusive: Temporal, temporal2Exclusive: Temporal): Long {
-        val a = datumVon(temporal1Inclusive)
-        val b = datumVon(temporal2Exclusive)
+        val a = dateOfTemporal(temporal1Inclusive)
+        val b = dateOfTemporal(temporal2Exclusive)
         return when (this) {
             DAYS -> b.toEpochDay() - a.toEpochDay()
             WEEKS -> (b.toEpochDay() - a.toEpochDay()) / 7
-            MONTHS -> monate(a, b)
-            YEARS -> monate(a, b) / 12
-            DECADES -> monate(a, b) / 120
-            CENTURIES -> monate(a, b) / 1200
+            MONTHS -> monthsOf(a, b)
+            YEARS -> monthsOf(a, b) / 12
+            DECADES -> monthsOf(a, b) / 120
+            CENTURIES -> monthsOf(a, b) / 1200
         }
     }
 
     override fun toString(): String = anzeige
 
     private companion object {
-        fun datumVon(t: Temporal): LocalDate = when (t) {
+        fun dateOfTemporal(t: Temporal): LocalDate = when (t) {
             is LocalDate -> t
             is LocalDateTime -> t.toLocalDate()
             is ZonedDateTime -> t.toLocalDate()
             else -> throw UnsupportedTemporalTypeException("Unsupported temporal: $t")
         }
 
-        fun monate(a: LocalDate, b: LocalDate): Long {
+        fun monthsOf(a: LocalDate, b: LocalDate): Long {
             val start = a.year * 12L + a.monthValue - 1
             val ende = b.year * 12L + b.monthValue - 1
             var n = ende - start

@@ -28,17 +28,17 @@ private val analystenSpeicher = ConcurrentHashMap<String, Pair<Long, AnalystenDa
 private val verlaufSpeicher = ConcurrentHashMap<String, Pair<Long, Pair<String, MarketApi.Analystenverlauf>>>()
 private val verlaufSperre = kotlinx.coroutines.sync.Mutex()
 
-suspend fun AppState.analystenVerlauf(symbol: String): Pair<String, MarketApi.Analystenverlauf>? {
-    fun frisch() = verlaufSpeicher[symbol]?.takeIf { System.currentTimeMillis() - it.first < 12 * 3_600_000L }?.second
+suspend fun AppState.analystHistory(symbol: String): Pair<String, MarketApi.Analystenverlauf>? {
+    fun freshOne() = verlaufSpeicher[symbol]?.takeIf { System.currentTimeMillis() - it.first < 12 * 3_600_000L }?.second
     analystenSpeicher[symbol]?.takeIf { System.currentTimeMillis() - it.first < 12 * 3_600_000L }?.second?.let { return it.quelle to it.verlauf }
-    frisch()?.let { return it }
+    freshOne()?.let { return it }
     return verlaufSperre.withLock {
-        frisch()?.let { return@withLock it }
+        freshOne()?.let { return@withLock it }
         val kandidaten = listOf(symbol) + (Gleichwerte.familien.value[symbol].orEmpty() - symbol).take(3)
         var bestes: Pair<String, MarketApi.Analystenverlauf>? = null
         for (s in kandidaten) {
             // rang:analysten:yahoo
-            val v = runCatching { market.analysten(s) }.getOrNull() ?: continue
+            val v = runCatching { market.analystSituation(s) }.getOrNull() ?: continue
             if (bestes == null || v.urteile.size > bestes.second.urteile.size) bestes = s to v
             if (v.urteile.isNotEmpty()) break
         }
@@ -47,14 +47,14 @@ suspend fun AppState.analystenVerlauf(symbol: String): Pair<String, MarketApi.An
 }
 
 // Already fetched analyst data without a new fetch, e.g. for the stock finder; null as long as there is none.
-fun analystenGemerkt(symbol: String): AnalystenDaten? = analystenSpeicher[symbol]?.second
+fun cachedAnalysts(symbol: String): AnalystenDaten? = analystenSpeicher[symbol]?.second
 
 // Cached for twelve hours. If Yahoo keeps the history only for another listing of the same stock (mostly
 // at the home exchange), ratings and prices come from there. land: country of headquarters according to the profile for the benchmark index.
-suspend fun AppState.analystenDaten(symbol: String, land: String?): AnalystenDaten? {
+suspend fun AppState.analystData(symbol: String, land: String?): AnalystenDaten? {
     val jetzt = System.currentTimeMillis()
     analystenSpeicher[symbol]?.takeIf { jetzt - it.first < 12 * 3_600_000L }?.let { return it.second }
-    val (quelle, verlauf) = analystenVerlauf(symbol) ?: return analystenSpeicher[symbol]?.second
+    val (quelle, verlauf) = analystHistory(symbol) ?: return analystenSpeicher[symbol]?.second
     var indexName: String? = null
     val bilanz = if (verlauf.urteile.isEmpty()) null else {
         val kurse = dailyCloses(quelle)
@@ -63,7 +63,7 @@ suspend fun AppState.analystenDaten(symbol: String, land: String?): AnalystenDat
         if (index != null) indexName = idx.second
         val kurs = quotes.value[quelle]?.nativePrice ?: 0.0
         if (kurse.size < 60) null
-        else withContext(Dispatchers.Default) { Analystenbilanz.auswerten(verlauf.urteile, kurse, index, kurs, jetzt) }
+        else withContext(Dispatchers.Default) { Analystenbilanz.evaluate(verlauf.urteile, kurse, index, kurs, jetzt) }
     }
     val aus = AnalystenDaten(verlauf, bilanz, indexName, quelle)
     // If only the prices for the record are missing (fetch failed), the result is not remembered: the next call fetches them again

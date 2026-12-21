@@ -63,10 +63,10 @@ private class FirmenText(val titel: TextLayoutResult?, val prozent: TextLayoutRe
 // change and the P/E, each only complete. Two fingers zoom and pan (on a computer the mouse wheel with Ctrl), a
 // double tap resets, a tap opens the security. One finger at zoom 1 keeps scrolling the page.
 @Composable
-internal fun FirmenTreemap(kacheln: List<FirmaKachel>, hoehe: Dp = 220.dp, flaecheText: String? = null) {
+internal fun CompanyTreemap(kacheln: List<FirmaKachel>, hoehe: Dp = 220.dp, flaecheText: String? = null) {
     if (kacheln.size < 2) return
     val signal = LocalSignal.current
-    val heat = heatFarben()
+    val heat = heatColors()
     val messer = rememberTextMeasurer()
     val dichte = LocalDensity.current
     val beschreibung = kacheln.joinToString(", ") { it.name }
@@ -76,16 +76,16 @@ internal fun FirmenTreemap(kacheln: List<FirmaKachel>, hoehe: Dp = 220.dp, flaec
     androidx.compose.foundation.layout.Column {
     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(hoehe).clip(RoundedCornerShape(10.dp)).semantics { contentDescription = beschreibung }) {
         val w = constraints.maxWidth.toFloat(); val h = constraints.maxHeight.toFloat()
-        val rechtecke = remember(schluessel, kacheln.map { it.wert }, w, h) { Treemap.anordnen(kacheln.map { it.wert }, w, h) }
+        val rechtecke = remember(schluessel, kacheln.map { it.wert }, w, h) { Treemap.arrange(kacheln.map { it.wert }, w, h) }
         val titelStil = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         val namensBlock = titelStil.copy(textAlign = TextAlign.Center, lineHeight = 14.sp, hyphens = Hyphens.None)
         val prozentStil = TextStyle(fontSize = 11.sp)
-        val stufe = HeatmapZoomLage.stufe(kz.zoom, FIRMEN_STUFEN)
+        val stufe = HeatmapZoomLage.levelOf(kz.zoom, FIRMEN_STUFEN)
         val innen = with(dichte) { 8.dp.toPx() }
         // Labels per zoom level: when zooming in, small tiles get their lines as soon as they fit completely
         val texte = remember(kacheln, rechtecke, stufe, dichte) {
             fun zeile(stil: TextStyle, t: String) = messer.measure(t, stil, maxLines = 1, softWrap = false)
-            fun masz(l: TextLayoutResult) = HeatmapBeschriftung.Text(l.size.width.toFloat(), l.size.height.toFloat())
+            fun measureLabel(l: TextLayoutResult) = HeatmapBeschriftung.Text(l.size.width.toFloat(), l.size.height.toFloat())
             // [0.84] If nothing fits in normal font, the font is reduced in two steps so that more tiles carry a name (request 29.11.)
             val skalen = listOf(1f, 0.82f, 0.68f)
             val bezuege = skalen.map { s ->
@@ -107,9 +107,9 @@ internal fun FirmenTreemap(kacheln: List<FirmaKachel>, hoehe: Dp = 220.dp, flaec
                         .takeIf { l -> !l.hasVisualOverflow && k.name.split(' ').filter { it.isNotBlank() }.all { zeile(ts, it).size.width <= platz } }
                     val kuerzel = k.kuerzel?.takeIf { it.isNotBlank() }?.let { zeile(ts, it) }
                     val prozent = k.aenderung?.let { zeile(ps, Fmt.signedPct(it, 1)) }
-                    val kgv = HeatmapBeschriftung.kgvWert(k.kgv)?.let { zeile(ps, S.heatmapKgv(Fmt.num(it, 1))) }
+                    val kgv = HeatmapBeschriftung.validPe(k.kgv)?.let { zeile(ps, S.heatmapPe(Fmt.num(it, 1))) }
                     val (bk, bp) = bezuege[si]
-                    val z = HeatmapBeschriftung.firmenZeilen(bw, bh, innen, name?.let { masz(it) }, kuerzel?.let { masz(it) }, prozent?.let { masz(it) }, kgv?.let { masz(it) }, bk, bp)
+                    val z = HeatmapBeschriftung.companyTileLines(bw, bh, innen, name?.let { measureLabel(it) }, kuerzel?.let { measureLabel(it) }, prozent?.let { measureLabel(it) }, kgv?.let { measureLabel(it) }, bk, bp)
                     val titel = when (z.titel) {
                         HeatmapBeschriftung.Titel.NAME -> name
                         HeatmapBeschriftung.Titel.KUERZEL -> kuerzel
@@ -120,29 +120,29 @@ internal fun FirmenTreemap(kacheln: List<FirmaKachel>, hoehe: Dp = 220.dp, flaec
                 ergebnis
             }
         }
-        fun lage(r: Treemap.Rechteck) = Treemap.Rechteck(r.x * kz.zoom + kz.versatz.x, r.y * kz.zoom + kz.versatz.y, r.w * kz.zoom, r.h * kz.zoom)
+        fun situationOf(r: Treemap.Rechteck) = Treemap.Rechteck(r.x * kz.zoom + kz.versatz.x, r.y * kz.zoom + kz.versatz.y, r.w * kz.zoom, r.h * kz.zoom)
         val vergroessert = kz.vergroessert
         val aktuell by rememberUpdatedState(kacheln)
         Canvas(
-            Modifier.fillMaxSize().kartenZoom(kz, FIRMEN_MAX_ZOOM)
+            Modifier.fillMaxSize().mapZoom(kz, FIRMEN_MAX_ZOOM)
                 // The double tap only counts when zoomed in; otherwise the tap opens without delay
                 .pointerInput(rechtecke, vergroessert) {
-                    detectTapGestures(onDoubleTap = if (vergroessert) ({ kz.zurueck() }) else null) { p ->
-                        val i = rechtecke.indexOfFirst { r -> r.w > 0f && (p.x to p.y) in lage(r) }
+                    detectTapGestures(onDoubleTap = if (vergroessert) ({ kz.navigateBack() }) else null) { p ->
+                        val i = rechtecke.indexOfFirst { r -> r.w > 0f && (p.x to p.y) in situationOf(r) }
                         if (i >= 0) aktuell.getOrNull(i)?.onClick?.invoke()
                     }
                 },
         ) {
             val luecke = 1f * density
             rechtecke.forEachIndexed { i, basis ->
-                val r = lage(basis)
+                val r = situationOf(basis)
                 if (r.w <= 2 * luecke || r.h <= 2 * luecke) return@forEachIndexed
                 if (r.x > size.width || r.y > size.height || r.x + r.w < 0 || r.y + r.h < 0) return@forEachIndexed
-                val farbe = Color(HeatmapBeschriftung.farbe(kacheln[i].aenderung, FIRMEN_VOLL, heat.hoch.toArgb(), heat.runter.toArgb(), heat.neutral.toArgb()))
+                val farbe = Color(HeatmapBeschriftung.colorFor(kacheln[i].aenderung, FIRMEN_VOLL, heat.hoch.toArgb(), heat.runter.toArgb(), heat.neutral.toArgb()))
                 drawRoundRect(farbe, Offset(r.x + luecke, r.y + luecke), Size(r.w - 2 * luecke, r.h - 2 * luecke), CornerRadius(3f * density))
                 val t = texte.getOrNull(i) ?: return@forEachIndexed
                 val titel = t.titel ?: return@forEachIndexed
-                val schrift = aufFarbe(farbe)
+                val schrift = contentColorOn(farbe)
                 val gesamt = titel.size.height + (t.prozent?.size?.height ?: 0) + (t.kgv?.size?.height ?: 0)
                 var y = r.y + (r.h - gesamt) / 2
                 drawText(titel, color = schrift, topLeft = Offset(r.x + (r.w - titel.size.width) / 2, y))
@@ -155,13 +155,13 @@ internal fun FirmenTreemap(kacheln: List<FirmaKachel>, hoehe: Dp = 220.dp, flaec
             Box(
                 Modifier.align(Alignment.TopEnd).padding(6.dp).clip(RoundedCornerShape(Radius.chip))
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f))
-                    .clickable(role = Role.Button) { kz.zurueck() }.padding(horizontal = 12.dp, vertical = 6.dp),
+                    .clickable(role = Role.Button) { kz.navigateBack() }.padding(horizontal = 12.dp, vertical = 6.dp),
             ) { Text(S.heatmapZoomZurueck, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false) }
         }
     }
     // Legend (since 0.81, for every heatmap of this kind): area, color with scale and reference to today
     val prozent = Fmt.num(FIRMEN_VOLL, 0) + " %"
-    LegendeLeiste(
+    LegendBar(
         listOf(
             LegendeEintrag(flaecheText ?: DiagrammTexte.t("tm.flaeche"), MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f), LegendeForm.FLAECHE),
             LegendeEintrag(DiagrammTexte.t("tm.heute", "\u2212$prozent"), heat.runter, LegendeForm.FLAECHE),

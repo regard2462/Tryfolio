@@ -32,8 +32,8 @@ import app.tryfolio.engine.Uhr
 import app.tryfolio.i18n.FehlerberichtTexte as T
 import app.tryfolio.i18n.S
 import app.tryfolio.plattform.Plattform
-import app.tryfolio.plattform.rememberBerichtTeilen
-import app.tryfolio.plattform.rememberSpeichern
+import app.tryfolio.plattform.rememberReportSharer
+import app.tryfolio.plattform.rememberTextSaver
 import app.tryfolio.ui.umbruch.Text
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -44,7 +44,7 @@ const val FEHLERBERICHT = "fehlerbericht"
 // Share (Android) or Save (desktop and iOS), Copy and Clear log. The report is created on the device when opened,
 // nothing is sent. bericht: only for image tests, a fixed text instead of the real report.
 @Composable
-fun FehlerberichtScreen(state: AppState, onBack: () -> Unit, bericht: String? = null) {
+fun ErrorReportScreen(state: AppState, onBack: () -> Unit, bericht: String? = null) {
     val dismiss = rememberSwipeDownDismiss(onBack)
     val einstellungen by state.settingsFlow.collectAsStateWithLifecycle()
     val dichte = LocalDensity.current
@@ -53,18 +53,18 @@ fun FehlerberichtScreen(state: AppState, onBack: () -> Unit, bericht: String? = 
     val liste = rememberLazyListState()
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         val anzeige = "${maxWidth.value.toInt()} x ${maxHeight.value.toInt()} dp, density ${(dichte.density * 100).toInt() / 100.0}, font scale ${(dichte.fontScale * 100).toInt() / 100.0}"
-        val jetzt = remember { Uhr.jetzt() }
+        val jetzt = remember { Uhr.nowValue() }
         val text by produceState(bericht ?: "", einstellungen, anzeige, stand) {
             if (bericht != null) return@produceState
             val namen = state.store.depotVerzeichnis.value.eintraege.map { it.name }
-            value = withContext(Dispatchers.Default) { Fehlerbericht.aktuell(einstellungen, anzeige, namen, jetzt) }
+            value = withContext(Dispatchers.Default) { Fehlerbericht.currentOne(einstellungen, anzeige, namen, jetzt) }
         }
-        val name = remember(jetzt) { Fehlerbericht.dateiname(jetzt) }
+        val name = remember(jetzt) { Fehlerbericht.fileNameFor(jetzt) }
         val zeilen = remember(text) { text.lines().dropLastWhile { it.isEmpty() } }
         val gespeichert: (Boolean) -> Unit = { ok -> state.showToast(if (ok) T.t("gespeichert") else S.exportFailed) }
-        val weitergeben = rememberBerichtTeilen(gespeichert)
+        val weitergeben = rememberReportSharer(gespeichert)
         // iOS without its own dialog: save via the platform's file dialog
-        val speichern = rememberSpeichern(inhalt = { text }, mime = "text/plain") { _, ok -> gespeichert(ok) }
+        val speichern = rememberTextSaver(inhalt = { text }, mime = "text/plain") { _, ok -> gespeichert(ok) }
         val teilenBeschriftung = if (weitergeben != null && !Plattform.desktop) T.t("teilen") else T.t("speichern")
         LazyColumn(Modifier.fillMaxSize().sheetDismiss(dismiss) { !liste.canScrollBackward }, state = liste) {
             item(key = "kopf", contentType = "kopf") { ScreenHeader(T.t("titel"), null, onBack) }
@@ -80,7 +80,7 @@ fun FehlerberichtScreen(state: AppState, onBack: () -> Unit, bericht: String? = 
                 val kopfzeile = i == 0 || (zeilen[i - 1].isEmpty() && !z.contains(": "))
                 if (z.isEmpty()) Spacer(Modifier.height(12.dp))
                 else Text(
-                    umbruchbar(z),
+                    makeWrappable(z),
                     style = if (kopfzeile) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodySmall,
                     color = if (kopfzeile) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 1.dp),
@@ -90,7 +90,7 @@ fun FehlerberichtScreen(state: AppState, onBack: () -> Unit, bericht: String? = 
                 Spacer(Modifier.height(16.dp))
                 ActionLineWide(teilenBeschriftung) { if (weitergeben != null) weitergeben(name, text) else speichern(name) }
                 ActionLineWide(T.t("kopieren")) { zwischenablage.setText(AnnotatedString(text)); state.showToast(T.t("kopiert")) }
-                ActionLineWide(T.t("leeren"), danger = true) { Fehlerprotokoll.leeren(); stand++; state.showToast(T.t("geleert")) }
+                ActionLineWide(T.t("leeren"), danger = true) { Fehlerprotokoll.clearAll(); stand++; state.showToast(T.t("geleert")) }
                 Spacer(Modifier.height(40.dp))
             }
         }
@@ -101,12 +101,12 @@ fun FehlerberichtScreen(state: AppState, onBack: () -> Unit, bericht: String? = 
 // break points that the copied text does not contain
 private val UMBRUCHSTELLE = 8203.toChar().toString()
 
-private fun umbruchbar(z: String): String = z.replace(".", "." + UMBRUCHSTELLE).replace("(", UMBRUCHSTELLE + "(").replace("/", "/" + UMBRUCHSTELLE)
+private fun makeWrappable(z: String): String = z.replace(".", "." + UMBRUCHSTELLE).replace("(", UMBRUCHSTELLE + "(").replace("/", "/" + UMBRUCHSTELLE)
 
 // The very last line at the bottom of About: small, subtle line of text like the version line, without icon and without its own section.
 // Touch target at least 48 dp high.
 @Composable
-fun FehlerberichtZeile(onClick: () -> Unit) {
+fun ErrorReportRow(onClick: () -> Unit) {
     Box(Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).clickable(onClick = onClick).padding(horizontal = 20.dp), contentAlignment = androidx.compose.ui.Alignment.CenterStart) {
         Text(T.t("titel"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }

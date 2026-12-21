@@ -10,10 +10,10 @@ import kotlin.time.Duration.Companion.minutes
 @OptIn(ExperimentalTestApi::class)
 class PrognoseOberflaecheTest : RundgangBasis("prognose.txt") {
     @Test
-    fun prognose() = runDesktopComposeUiTest(width = 840, height = 1800, testTimeout = 30.minutes) {
-        val c = starteMitDepot("prognose")
-        prognoseSchritte(c)
-        notiere("fertig")
-        c.beenden()
+    fun forecastOf() = runDesktopComposeUiTest(width = 840, height = 1800, testTimeout = 30.minutes) {
+        val c = launchWithPortfolio("prognose")
+        forecastSteps(c)
+        jotDown("fertig")
+        c.endIt()
     }
 }

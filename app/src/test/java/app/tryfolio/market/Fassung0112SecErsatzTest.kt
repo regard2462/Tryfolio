@@ -18,34 +18,34 @@ class Fassung0112SecErsatzTest {
         }}}
     """.trimIndent()
 
-    @Test fun form4NummernNurFormular4AbTag() {
-        assertEquals(listOf("0001234567-26-000011", "0001234567-26-000009"), SecInsider.form4Nummern(liste, "2026-11-10"))
-        assertEquals(listOf("0001234567-26-000011"), SecInsider.form4Nummern(liste, "2026-11-10", max = 1))
-        assertEquals(3, SecInsider.form4Nummern(liste, "2026-01-01").size)
+    @Test fun form4NumbersOnlyForm4FromDay() {
+        assertEquals(listOf("0001234567-26-000011", "0001234567-26-000009"), SecInsider.form4Accessions(liste, "2026-11-10"))
+        assertEquals(listOf("0001234567-26-000011"), SecInsider.form4Accessions(liste, "2026-11-10", max = 1))
+        assertEquals(3, SecInsider.form4Accessions(liste, "2026-01-01").size)
     }
 
-    @Test fun form4NummernOhneLesbareListe() {
-        assertTrue(SecInsider.form4Nummern("", "2026-01-01").isEmpty())
-        assertTrue(SecInsider.form4Nummern("<html>Forbidden</html>", "2026-01-01").isEmpty())
-        assertTrue(SecInsider.form4Nummern("{\"filings\":{}}", "2026-01-01").isEmpty())
+    @Test fun form4NumbersWithoutReadableList() {
+        assertTrue(SecInsider.form4Accessions("", "2026-01-01").isEmpty())
+        assertTrue(SecInsider.form4Accessions("<html>Forbidden</html>", "2026-01-01").isEmpty())
+        assertTrue(SecInsider.form4Accessions("{\"filings\":{}}", "2026-01-01").isEmpty())
     }
 
-    @Test fun reihenfolgeGeoeffneterWertZuerstDannDepotDannKaeufer() {
-        val r = SecInsider.ersatzReihenfolge("0000555", setOf("200", "0000100"), setOf("900", "100", "300"))
+    @Test fun orderOpenedStockThenPortfolioThenBuyers() {
+        val r = SecInsider.fallbackOrder("0000555", setOf("200", "0000100"), setOf("900", "100", "300"))
         assertEquals(listOf("555", "100", "200", "300", "900"), r)
         // Maximum number
-        assertEquals(40, SecInsider.ersatzReihenfolge(null, emptySet(), (1..200).map { it.toString() }.toSet()).size)
-        assertEquals(2, SecInsider.ersatzReihenfolge("1", setOf("2", "3"), emptySet(), max = 2).size)
+        assertEquals(40, SecInsider.fallbackOrder(null, emptySet(), (1..200).map { it.toString() }.toSet()).size)
+        assertEquals(2, SecInsider.fallbackOrder("1", setOf("2", "3"), emptySet(), max = 2).size)
     }
 
-    @Test fun zufallsadresseErkennen() {
-        assertTrue(SecInsider.istZufallsKontakt(SecInsider.zufallsKontakt()))
-        assertFalse(SecInsider.istZufallsKontakt("name@example.org"))
-        assertFalse(SecInsider.istZufallsKontakt("abcdefghij12@example.com"))
-        assertFalse(SecInsider.istZufallsKontakt(""))
+    @Test fun detectRandomUrl() {
+        assertTrue(SecInsider.isRandomContact(SecInsider.randomContact()))
+        assertFalse(SecInsider.isRandomContact("name@example.org"))
+        assertFalse(SecInsider.isRandomContact("abcdefghij12@example.com"))
+        assertFalse(SecInsider.isRandomContact(""))
     }
 
-    @Test fun hinweisTextZweisprachig() {
+    @Test fun noteTextBilingual() {
         val de = QuellenGruppenTexte.text(true, "sec403")
         val en = QuellenGruppenTexte.text(false, "sec403")
         assertTrue(de.contains("403") && de.contains("Kontaktadresse"))

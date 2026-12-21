@@ -14,28 +14,28 @@ class Fassung592RadarTest {
 
     private val heute = 20_000L
 
-    @Test fun neuheitHalbiertNachHalbwertszeit() {
-        assertEquals(1.0, Radar.neuheit(0, 3.0), 1e-9)
-        assertEquals(0.5, Radar.neuheit(3, 3.0), 1e-9)
-        assertEquals(0.25, Radar.neuheit(42, 21.0), 1e-9)
+    @Test fun noveltyHalvesAfterHalfLife() {
+        assertEquals(1.0, Radar.novelty(0, 3.0), 1e-9)
+        assertEquals(0.5, Radar.novelty(3, 3.0), 1e-9)
+        assertEquals(0.25, Radar.novelty(42, 21.0), 1e-9)
         // Future (time zones) counts as today
-        assertEquals(1.0, Radar.neuheit(-1, 3.0), 1e-9)
+        assertEquals(1.0, Radar.novelty(-1, 3.0), 1e-9)
     }
 
-    @Test fun mehrereArtenZaehlenMehr() {
-        val eine = Radar.bewerten(listOf(Signal("A", Art.VOLUMEN, heute, 0.6)), heute).single()
-        val zwei = Radar.bewerten(listOf(Signal("A", Art.VOLUMEN, heute, 0.6), Signal("A", Art.ERWAEHNUNGEN, heute, 0.6)), heute).single()
+    @Test fun severalKindsCountMore() {
+        val eine = Radar.assess(listOf(Signal("A", Art.VOLUMEN, heute, 0.6)), heute).single()
+        val zwei = Radar.assess(listOf(Signal("A", Art.VOLUMEN, heute, 0.6), Signal("A", Art.ERWAEHNUNGEN, heute, 0.6)), heute).single()
         assertEquals(2, zwei.arten)
         assertTrue(zwei.punkte > eine.punkte * 1.5)
         // Further signals of the same type count only a third
-        val doppelt = Radar.bewerten(listOf(Signal("A", Art.VOLUMEN, heute, 0.6), Signal("A", Art.VOLUMEN, heute - 1, 0.6)), heute).single()
+        val doppelt = Radar.assess(listOf(Signal("A", Art.VOLUMEN, heute, 0.6), Signal("A", Art.VOLUMEN, heute - 1, 0.6)), heute).single()
         assertTrue(doppelt.punkte < zwei.punkte)
         assertTrue(doppelt.punkte > eine.punkte)
         assertTrue(zwei.punkte in 0.0..100.0)
     }
 
-    @Test fun altesFaelltWegUndNeuesGehtVor() {
-        val l = Radar.bewerten(
+    @Test fun oldDroppedAndNewTakesPrecedence() {
+        val l = Radar.assess(
             listOf(
                 Signal("ALT", Art.INSIDER_GRUPPE, heute - 60, 1.0),
                 Signal("NEU", Art.INSIDER_GRUPPE, heute - 2, 1.0),
@@ -48,39 +48,39 @@ class Fassung592RadarTest {
         assertEquals(heute - 2, l.first().neuester)
     }
 
-    @Test fun bekannteWerteGedaempft() {
+    @Test fun knownStocksDamped() {
         val s = listOf(Signal("GME", Art.ERWAEHNUNGEN, heute, 1.0), Signal("XYZ", Art.ERWAEHNUNGEN, heute, 1.0))
-        val l = Radar.bewerten(s, heute, bekannt = setOf("GME"))
+        val l = Radar.assess(s, heute, bekannt = setOf("GME"))
         assertEquals("XYZ", l.first().symbol)
         assertTrue(l.last().bekannt)
         assertFalse(l.first().bekannt)
     }
 
-    @Test fun erwaehnungen() {
+    @Test fun mentionScore() {
         // Too few mentions or no increase
-        assertNull(Radar.erwaehnungen(10, 2))
-        assertNull(Radar.erwaehnungen(40, 35))
-        assertNull(Radar.erwaehnungen(40, null))
-        val stark = Radar.erwaehnungen(200, 20)!!
-        val maessig = Radar.erwaehnungen(40, 20)!!
+        assertNull(Radar.mentionScore(10, 2))
+        assertNull(Radar.mentionScore(40, 35))
+        assertNull(Radar.mentionScore(40, null))
+        val stark = Radar.mentionScore(200, 20)!!
+        val maessig = Radar.mentionScore(40, 20)!!
         assertTrue(stark > maessig)
         assertTrue(stark <= 1.0 && maessig >= 0.15)
         // With history the average of the week before counts instead of the previous day
-        assertNull(Radar.erwaehnungen(60, 10, listOf(50, 55, 60, 58, 52, 60)))
-        assertNotNull(Radar.erwaehnungen(60, 50, listOf(5, 6, 4, 5, 6, 60)))
+        assertNull(Radar.mentionScore(60, 10, listOf(50, 55, 60, 58, 52, 60)))
+        assertNotNull(Radar.mentionScore(60, 50, listOf(5, 6, 4, 5, 6, 60)))
     }
 
-    @Test fun volumenUndWikipedia() {
-        assertNull(Radar.volumen(200.0, 100.0))
-        assertNull(Radar.volumen(500.0, 0.0))
-        assertEquals(0.1, Radar.volumen(250.0, 100.0)!!, 1e-9)
-        assertEquals(1.0, Radar.volumen(900.0, 100.0)!!, 1e-9)
-        assertNull(Radar.wikipedia(30.0))
-        assertEquals(0.5, Radar.wikipedia(150.0)!!, 1e-9)
-        assertEquals(1.0, Radar.wikipedia(900.0)!!, 1e-9)
+    @Test fun volumeAndWikipedia() {
+        assertNull(Radar.volumeScore(200.0, 100.0))
+        assertNull(Radar.volumeScore(500.0, 0.0))
+        assertEquals(0.1, Radar.volumeScore(250.0, 100.0)!!, 1e-9)
+        assertEquals(1.0, Radar.volumeScore(900.0, 100.0)!!, 1e-9)
+        assertNull(Radar.wikipediaOf(30.0))
+        assertEquals(0.5, Radar.wikipediaOf(150.0)!!, 1e-9)
+        assertEquals(1.0, Radar.wikipediaOf(900.0)!!, 1e-9)
     }
 
-    @Test fun insiderGruppeUndEinzelkauf() {
+    @Test fun insiderGroupAndSinglePurchase() {
         val r = InsiderTrend.Rolle.AUFSICHT
         val gruppe = Radar.insider(
             "A",
@@ -110,36 +110,36 @@ class Fassung592RadarTest {
         assertTrue(Radar.insider("C", listOf(Radar.InsiderKauf("Eins", r, 500_000.0, heute))).isEmpty())
     }
 
-    @Test fun politikGrossaktionaerOptionenPrognose() {
-        val p = Radar.politik("NVDA", Art.KONGRESS, listOf(Triple("Anna", 8_000.0, heute - 3), Triple("Ben", 32_500.0, heute - 1), Triple("Anna", 8_000.0, heute - 2)))!!
+    @Test fun politicsShareholderOptionsForecast() {
+        val p = Radar.politicsSignal("NVDA", Art.KONGRESS, listOf(Triple("Anna", 8_000.0, heute - 3), Triple("Ben", 32_500.0, heute - 1), Triple("Anna", 8_000.0, heute - 2)))!!
         assertEquals(2.0, p.zahl, 1e-9)
         assertEquals(48_500.0, p.zahl2, 1e-9)
         assertEquals(heute - 1, p.tag)
         assertEquals("", p.text)
-        assertEquals("Ben", Radar.politik("X", Art.REGIERUNG, listOf(Triple("Ben", 1_000.0, heute)))!!.text)
-        assertNull(Radar.politik("X", Art.KONGRESS, emptyList()))
+        assertEquals("Ben", Radar.politicsSignal("X", Art.REGIERUNG, listOf(Triple("Ben", 1_000.0, heute)))!!.text)
+        assertNull(Radar.politicsSignal("X", Art.KONGRESS, emptyList()))
 
-        assertTrue(Radar.grossaktionaer("A", heute, 9.8, "Fonds").staerke > Radar.grossaktionaer("A", heute, null, "Fonds").staerke)
+        assertTrue(Radar.majorHolderSignal("A", heute, 9.8, "Fonds").staerke > Radar.majorHolderSignal("A", heute, null, "Fonds").staerke)
 
         val k = Optionsanalyse.Kontrakt(true, 100.0, 0L, 2.0, 1.9, 2.0, 5_000, 1_000, 0.5)
         val call = Optionsanalyse.Auffaellig(k, 1_000_000.0, 5.0, Optionsanalyse.Seite.KAUF, 30.0)
         val put = call.copy(kontrakt = k.copy(call = false))
         val verkauft = call.copy(seite = Optionsanalyse.Seite.VERKAUF)
-        assertNotNull(Radar.optionen("A", heute, listOf(call, put)))
-        assertNull(Radar.optionen("A", heute, listOf(put, verkauft)))
-        assertEquals(1.0, Radar.optionen("A", heute, listOf(call))!!.zahl, 1e-9)
+        assertNotNull(Radar.optionsOf("A", heute, listOf(call, put)))
+        assertNull(Radar.optionsOf("A", heute, listOf(put, verkauft)))
+        assertEquals(1.0, Radar.optionsOf("A", heute, listOf(call))!!.zahl, 1e-9)
 
-        assertNull(Radar.prognose("A", heute, 5_000.0, "x"))
-        assertTrue(Radar.prognose("A", heute, 1_000_000.0, "x")!!.staerke > Radar.prognose("A", heute, 20_000.0, "x")!!.staerke)
+        assertNull(Radar.forecastOf("A", heute, 5_000.0, "x"))
+        assertTrue(Radar.forecastOf("A", heute, 1_000_000.0, "x")!!.staerke > Radar.forecastOf("A", heute, 20_000.0, "x")!!.staerke)
     }
 
-    @Test fun titelNenntUnternehmen() {
-        assertTrue(Radar.nennt("Will Nvidia be the largest company by end of 2026?", "NVIDIA"))
-        assertTrue(Radar.nennt("Tesla deliveries above 500k in Q4?", "Tesla Inc."))
-        assertFalse(Radar.nennt("Will Nvidia...?", "Intel"))
+    @Test fun titleNamesCompany() {
+        assertTrue(Radar.mentions("Will Nvidia be the largest company by end of 2026?", "NVIDIA"))
+        assertTrue(Radar.mentions("Tesla deliveries above 500k in Q4?", "Tesla Inc."))
+        assertFalse(Radar.mentions("Will Nvidia...?", "Intel"))
         // Short names and parts of other words do not count
-        assertFalse(Radar.nennt("Will SAP...", "SAP"))
-        assertFalse(Radar.nennt("Applebee's closes stores", "Apple"))
-        assertTrue(Radar.nennt("Apple announces...", "Apple"))
+        assertFalse(Radar.mentions("Will SAP...", "SAP"))
+        assertFalse(Radar.mentions("Applebee's closes stores", "Apple"))
+        assertTrue(Radar.mentions("Apple announces...", "Apple"))
     }
 }

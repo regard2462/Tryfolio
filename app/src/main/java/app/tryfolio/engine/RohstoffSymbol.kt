@@ -48,14 +48,14 @@ object RohstoffSymbol {
     }
 
     // Kind of the symbol, null for everything without a commodity sign (stock, crypto, funds without commodity key)
-    fun art(symbol: String): Art? {
+    fun kindFor(symbol: String): Art? {
         val s = symbol.uppercase()
         if (s.endsWith("=F")) return TERMIN[s.removeSuffix("=F")]
-        return Rohstoffe.schluessel(s)?.let { SCHLUESSEL[it] } ?: PHYSISCH[s]
+        return Rohstoffe.keyOf(s)?.let { SCHLUESSEL[it] } ?: PHYSISCH[s]
     }
 
     // Element symbol on the bar, null for kinds without a bar (copper has its own tile with Cu in the picture)
-    fun element(art: Art): String? = when (art) {
+    fun elementSymbol(art: Art): String? = when (art) {
         Art.GOLD -> "Au"
         Art.SILBER -> "Ag"
         Art.PLATIN -> "Pt"
@@ -64,14 +64,14 @@ object RohstoffSymbol {
         else -> null
     }
 
-    // Background color (ARGB) in color mode, fitting the subject and subtle. Text and symbol follow via aufFarbe().
+    // Background color (ARGB) in color mode, fitting the subject and subtle. Text and symbol follow via contentColorOn().
     // No pure traffic-light green or red: those stand for price direction.
     // dunkel: in the dark theme the almost black energy colors become medium slate gray, otherwise the circle disappears on the card.
-    fun farbe(art: Art, dunkel: Boolean = false): Long = if (dunkel) when (art) {
+    fun colorFor(art: Art, dunkel: Boolean = false): Long = if (dunkel) when (art) {
         Art.OEL -> 0xFF5A6474
         Art.HEIZOEL -> 0xFF667080
         Art.BENZIN -> 0xFF707A8A
-        else -> farbe(art, false)
+        else -> colorFor(art, false)
     } else when (art) {
         Art.GOLD -> 0xFFC9A227
         Art.SILBER -> 0xFF9AA3AB

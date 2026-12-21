@@ -38,7 +38,7 @@ abstract class InputStream : Closeable {
     open fun read(b: ByteArray): Int = read(b, 0, b.size)
 
     open fun read(b: ByteArray, off: Int, len: Int): Int {
-        pruefeBereich(b.size, off, len)
+        checkBounds(b.size, off, len)
         if (len == 0) return 0
         var c = read()
         if (c == -1) return -1
@@ -70,7 +70,7 @@ abstract class InputStream : Closeable {
     }
 
     open fun readNBytes(b: ByteArray, off: Int, len: Int): Int {
-        pruefeBereich(b.size, off, len)
+        checkBounds(b.size, off, len)
         var n = 0
         while (n < len) {
             val r = read(b, off + n, len - n)
@@ -146,7 +146,7 @@ abstract class OutputStream : Closeable, Flushable {
     open fun write(b: ByteArray) = write(b, 0, b.size)
 
     open fun write(b: ByteArray, off: Int, len: Int) {
-        pruefeBereich(b.size, off, len)
+        checkBounds(b.size, off, len)
         for (i in off until off + len) write(b[i].toInt())
     }
 
@@ -170,7 +170,7 @@ open class ByteArrayInputStream(buf: ByteArray, offset: Int = 0, length: Int = b
     override fun read(): Int = if (pos < count) buf[pos++].toInt() and 0xFF else -1
 
     override fun read(b: ByteArray, off: Int, len: Int): Int {
-        pruefeBereich(b.size, off, len)
+        checkBounds(b.size, off, len)
         if (pos >= count) return -1
         val n = minOf(len, count - pos)
         if (n <= 0) return 0
@@ -216,19 +216,19 @@ open class ByteArrayOutputStream(size: Int = 32) : OutputStream() {
         buf = ByteArray(size)
     }
 
-    private fun platz(n: Int) {
+    private fun placeFor(n: Int) {
         val noetig = count + n
         if (noetig > buf.size) buf = buf.copyOf(maxOf(noetig, buf.size * 2, 32))
     }
 
     override fun write(b: Int) {
-        platz(1)
+        placeFor(1)
         buf[count++] = b.toByte()
     }
 
     override fun write(b: ByteArray, off: Int, len: Int) {
-        pruefeBereich(b.size, off, len)
-        platz(len)
+        checkBounds(b.size, off, len)
+        placeFor(len)
         b.copyInto(buf, count, off, off + len)
         count += len
     }
@@ -248,9 +248,9 @@ open class ByteArrayOutputStream(size: Int = 32) : OutputStream() {
 
     /** Content in the named character set. */
     fun toString(charsetName: String): String =
-        java.net.bytesText(toByteArray(), java.nio.charset.Charset.forName(charsetName))
+        java.net.decodeWithCharset(toByteArray(), java.nio.charset.Charset.forName(charsetName))
 }
 
-private fun pruefeBereich(groesse: Int, off: Int, len: Int) {
+private fun checkBounds(groesse: Int, off: Int, len: Int) {
     if (off < 0 || len < 0 || len > groesse - off) throw IndexOutOfBoundsException("Range [$off, $off + $len) out of bounds for length $groesse")
 }

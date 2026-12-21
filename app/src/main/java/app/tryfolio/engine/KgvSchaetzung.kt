@@ -39,9 +39,9 @@ object KgvSchaetzung {
         val umsatz: Double? = null, val marge: Double? = null, val aktien: Double? = null,
     )
 
-    private fun deckeln(g: Double): Pair<Double, Boolean> = g.coerceIn(-DECKEL, DECKEL).let { it to (it != g) }
+    private fun capGrowth(g: Double): Pair<Double, Boolean> = g.coerceIn(-DECKEL, DECKEL).let { it to (it != g) }
 
-    private fun fertig(weg: Weg, kurs: Double, eps: Double, bau: (Double) -> Ergebnis): Ergebnis? {
+    private fun finishedState(weg: Weg, kurs: Double, eps: Double, bau: (Double) -> Ergebnis): Ergebnis? {
         if (!(eps > 0.0) || !eps.isFinite()) return null
         val kgv = kurs / eps
         if (!kgv.isFinite() || kgv <= 0.0 || kgv > MAX_KGV) return null
@@ -56,38 +56,38 @@ object KgvSchaetzung {
     }
 
     // Growth rates in percent between consecutive years; only pairs with a positive previous year
-    internal fun wachstumsraten(gewinne: List<Double>): List<Double> =
+    internal fun growthRates(gewinne: List<Double>): List<Double> =
         gewinne.zipWithNext().filter { it.first > 0.0 && it.second.isFinite() }.map { (a, b) -> (b / a - 1.0) * 100.0 }
 
-    fun schaetzen(e: Eingabe): Ergebnis? {
+    fun estimateFromPoints(e: Eingabe): Ergebnis? {
         if (!(e.kurs > 0.0) || !e.kurs.isFinite()) return null
         val eps = e.gewinnJeAktie.takeIf { it > 0.0 }
 
         // 1. EPS according to analysts
         if (e.gewinnErwartet > 0.0) {
-            fertig(Weg.ANALYSTENGEWINN, e.kurs, e.gewinnErwartet) { Ergebnis(Weg.ANALYSTENGEWINN, it, e.kurs, eps, e.gewinnErwartet) }?.let { return it }
+            finishedState(Weg.ANALYSTENGEWINN, e.kurs, e.gewinnErwartet) { Ergebnis(Weg.ANALYSTENGEWINN, it, e.kurs, eps, e.gewinnErwartet) }?.let { return it }
         }
         // 2. Analysts' earnings growth: mean of the current and the next fiscal year, as far as stated
         val erwartungen = listOf(e.wachstumJahr, e.wachstumFolgejahr).filter { it != 0.0 && it.isFinite() }
         if (eps != null && erwartungen.isNotEmpty()) {
-            val (g, d) = deckeln(erwartungen.average())
+            val (g, d) = capGrowth(erwartungen.average())
             val neu = eps * (1.0 + g / 100.0)
-            fertig(Weg.ANALYSTENWACHSTUM, e.kurs, neu) { Ergebnis(Weg.ANALYSTENWACHSTUM, it, e.kurs, eps, neu, g, d) }?.let { return it }
+            finishedState(Weg.ANALYSTENWACHSTUM, e.kurs, neu) { Ergebnis(Weg.ANALYSTENWACHSTUM, it, e.kurs, eps, neu, g, d) }?.let { return it }
         }
         // 3. Own trend: median of the growth rates of the annual earnings, at least two rates from three years
         if (eps != null) {
-            val raten = wachstumsraten(e.jahresGewinne)
+            val raten = growthRates(e.jahresGewinne)
             if (raten.size >= 2) {
-                val (g, d) = deckeln(median(raten))
+                val (g, d) = capGrowth(median(raten))
                 val neu = eps * (1.0 + g / 100.0)
-                fertig(Weg.EIGENER_TREND, e.kurs, neu) { Ergebnis(Weg.EIGENER_TREND, it, e.kurs, eps, neu, g, d, raten.size) }?.let { return it }
+                finishedState(Weg.EIGENER_TREND, e.kurs, neu) { Ergebnis(Weg.EIGENER_TREND, it, e.kurs, eps, neu, g, d, raten.size) }?.let { return it }
             }
         }
         // 4. Revenue times margin: only with expected revenue growth, otherwise it would be today's earnings
         if (e.umsatz > 0.0 && e.nettomarge > 0.0 && e.aktien > 0.0 && e.umsatzWachstum != 0.0) {
-            val (g, d) = deckeln(e.umsatzWachstum)
+            val (g, d) = capGrowth(e.umsatzWachstum)
             val neu = e.umsatz * (1.0 + g / 100.0) * e.nettomarge / 100.0 / e.aktien
-            fertig(Weg.UMSATZ_MARGE, e.kurs, neu) { Ergebnis(Weg.UMSATZ_MARGE, it, e.kurs, eps, neu, g, d, 0, e.umsatz, e.nettomarge, e.aktien) }?.let { return it }
+            finishedState(Weg.UMSATZ_MARGE, e.kurs, neu) { Ergebnis(Weg.UMSATZ_MARGE, it, e.kurs, eps, neu, g, d, 0, e.umsatz, e.nettomarge, e.aktien) }?.let { return it }
         }
         return null
     }

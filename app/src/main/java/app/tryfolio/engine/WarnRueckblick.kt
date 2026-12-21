@@ -128,7 +128,7 @@ object WarnRueckblick {
         init { require(tage.size == werte.size) }
 
         // Number of values that were already known on day t
-        fun anzahl(t: Long): Int {
+        fun countOf(t: Long): Int {
             var lo = 0
             var hi = tage.size
             while (lo < hi) {
@@ -139,19 +139,19 @@ object WarnRueckblick {
         }
 
         // Count of the known values, null if none or the last one is too old
-        fun aktuell(t: Long): Int? {
-            val n = anzahl(t)
+        fun currentOne(t: Long): Int? {
+            val n = countOf(t)
             return if (n == 0 || t - (tage[n - 1] + verzug) > maxAlter) null else n
         }
 
         // The last k known values as (time in ms, value) for the app's rules
-        fun paare(n: Int, k: Int): List<Pair<Long, Double>> = (max(0, n - k) until n).map { tage[it] * TAG_MS to werte[it] }
+        fun pairsOf(n: Int, k: Int): List<Pair<Long, Double>> = (max(0, n - k) until n).map { tage[it] * TAG_MS to werte[it] }
     }
 
     class Quellen(val reihen: Map<String, Reihe>)
 
     // Difference of two series on days on which both have a value.
-    fun differenz(a: Reihe, b: Reihe, verzug: Int = 0, maxAlter: Int = 10): Reihe {
+    fun benchmarkDifference(a: Reihe, b: Reihe, verzug: Int = 0, maxAlter: Int = 10): Reihe {
         val bm = HashMap<Long, Double>()
         for (i in b.tage.indices) bm[b.tage[i]] = b.werte[i]
         val t = ArrayList<Long>()
@@ -170,14 +170,14 @@ object WarnRueckblick {
         val revidiert: Boolean = false, val eigeneRegel: Boolean = false, val regel: (Quellen, Long) -> Int,
     )
 
-    internal fun einfach(q: Quellen, name: String, t: Long): Pair<Reihe, Int>? {
+    internal fun simpleStatement(q: Quellen, name: String, t: Long): Pair<Reihe, Int>? {
         val r = q.reihen[name] ?: return null
-        val n = r.aktuell(t) ?: return null
+        val n = r.currentOne(t) ?: return null
         return r to n
     }
 
     // Mean of the last 200 closing prices up to day t: distance of the price in percent, null with fewer than 200 prices
-    internal fun abstand200(r: Reihe, n: Int): Double? {
+    internal fun distanceTo200Day(r: Reihe, n: Int): Double? {
         if (n < 200) return null
         var s = 0.0
         for (i in n - 200 until n) s += r.werte[i]
@@ -185,23 +185,23 @@ object WarnRueckblick {
     }
 
     // Last value of r on day t or before, at most `alter` days old (after publication)
-    internal fun letzterWert(r: Reihe?, t: Long, alter: Int = r?.maxAlter ?: 0): Double? {
+    internal fun latestValueAt(r: Reihe?, t: Long, alter: Int = r?.maxAlter ?: 0): Double? {
         val x = r ?: return null
-        val n = x.anzahl(t)
+        val n = x.countOf(t)
         if (n == 0 || t - (x.tage[n - 1] + x.verzug) > alter) return null
         return x.werte[n - 1]
     }
 
     // Price-earnings ratio: price of the S&P 500 on day t divided by the last known earnings (Shiller)
-    internal fun kgvWert(q: Quellen, t: Long): Double? {
-        val kurs = letzterWert(q.reihen[R_SP], t) ?: return null
-        val gewinn = letzterWert(q.reihen[R_GEWINN], t) ?: return null
+    internal fun validPe(q: Quellen, t: Long): Double? {
+        val kurs = latestValueAt(q.reihen[R_SP], t) ?: return null
+        val gewinn = latestValueAt(q.reihen[R_GEWINN], t) ?: return null
         return if (gewinn > 0) kurs / gewinn else null
     }
 
     // Margin loans: growth of the last known quarter against the quarter a year before, in percent
-    internal fun marginWachstum(q: Quellen, t: Long): Double? {
-        val (r, n) = einfach(q, R_MARGIN, t) ?: return null
+    internal fun marginDebtGrowth(q: Quellen, t: Long): Double? {
+        val (r, n) = simpleStatement(q, R_MARGIN, t) ?: return null
         val vor = lowerBound(r.tage, r.tage[n - 1] - 370)
         if (vor >= n - 1 || r.tage[vor] > r.tage[n - 1] - 360 || r.werte[vor] <= 0) return null
         return (r.werte[n - 1] / r.werte[vor] - 1) * 100
@@ -210,7 +210,7 @@ object WarnRueckblick {
     // Ratio of Wilshire 5000 (points) to the market value of the financial accounts (millions of dollars, here in billions) at
     // the first ANSCHLUSS_QUARTALE quarter ends at which both series have a value: the median. Null with fewer
     // common quarters.
-    fun anschlussFaktor(z1: Reihe, wilshire: Reihe): Double? {
+    fun spliceFactor(z1: Reihe, wilshire: Reihe): Double? {
         val v = ArrayList<Double>()
         for (i in z1.tage.indices) {
             if (v.size >= ANSCHLUSS_QUARTALE) break
@@ -224,21 +224,21 @@ object WarnRueckblick {
     }
 
     // Market value of the financial accounts at the level of the Wilshire 5000; unchanged without common quarters
-    fun angeschlossen(z1: Reihe, wilshire: Reihe?): Reihe {
-        val f = wilshire?.let { anschlussFaktor(z1, it) } ?: return z1
+    fun splicedSeries(z1: Reihe, wilshire: Reihe?): Reihe {
+        val f = wilshire?.let { spliceFactor(z1, it) } ?: return z1
         return Reihe(z1.tage, DoubleArray(z1.werte.size) { z1.werte[it] * f }, z1.verzug, z1.maxAlter)
     }
 
     // Buffett indicator on day t as in the app: Wilshire 5000 of the day divided by the last known GDP. Before the
     // start of the Wilshire series the market value of US companies at the last known quarter end (spliced, see
     // above), rolled forward with the S&P 500 up to day t. Returns: (value in billions of dollars, GDP in dollars).
-    internal fun buffettWerte(q: Quellen, t: Long): Pair<Double, Double>? {
-        val bip = letzterWert(q.reihen[R_BIP], t) ?: return null
-        letzterWert(q.reihen[R_WILSHIRE], t)?.let { return it to bip * 1e6 }
-        val (a, na) = einfach(q, R_AKTIEN_WERT, t) ?: return null
+    internal fun buffettValues(q: Quellen, t: Long): Pair<Double, Double>? {
+        val bip = latestValueAt(q.reihen[R_BIP], t) ?: return null
+        latestValueAt(q.reihen[R_WILSHIRE], t)?.let { return it to bip * 1e6 }
+        val (a, na) = simpleStatement(q, R_AKTIEN_WERT, t) ?: return null
         val sp = q.reihen[R_SP] ?: return null
-        val heute = letzterWert(sp, t) ?: return null
-        val nq = sp.anzahl(a.tage[na - 1])
+        val heute = latestValueAt(sp, t) ?: return null
+        val nq = sp.countOf(a.tage[na - 1])
         if (nq == 0 || a.tage[na - 1] - sp.tage[nq - 1] > 10) return null
         val wert = a.werte[na - 1] * heute / sp.werte[nq - 1]
         // Z.1 and BEA in millions of dollars
@@ -246,7 +246,7 @@ object WarnRueckblick {
     }
 
     // Rank as Stimmungsbarometer.vixBarometer: share of the days of the last 260 on which the VIX was at least as high
-    private fun vixRang(r: Reihe, n: Int): Double? {
+    private fun vixRank(r: Reihe, n: Int): Double? {
         if (n < 100) return null
         val x = r.werte[n - 1]
         val von = max(0, n - 260)
@@ -255,13 +255,13 @@ object WarnRueckblick {
         return 100.0 * c / (n - von)
     }
 
-    // Rank as Stimmungsbarometer.sicherBarometer: stocks minus bonds over 20 days against the last 260 days
-    private fun sicherRang(q: Quellen, t: Long): Double? {
+    // Rank as Stimmungsbarometer.safeHavenBarometer: stocks minus bonds over 20 days against the last 260 days
+    private fun safeHavenRank(q: Quellen, t: Long): Double? {
         val a = q.reihen[R_SP] ?: return null
         val b = q.reihen[R_ANLEIHEN] ?: return null
         val bm = HashMap<Long, Double>()
         for (i in b.tage.indices) if (b.tage[i] + b.verzug <= t) bm[b.tage[i]] = b.werte[i]
-        val na = a.anzahl(t)
+        val na = a.countOf(t)
         // common days, the last 260 + 20 + 1 are enough
         val tg = ArrayList<Long>()
         val ka = ArrayList<Double>()
@@ -280,53 +280,53 @@ object WarnRueckblick {
         return 100.0 * (von until d.size).count { d[it] <= x } / (d.size - von)
     }
 
-    fun zeichenListe(trendSchluessel: String = "trend_sp500"): List<Zeichen> = listOf(
+    fun signalList(trendSchluessel: String = "trend_sp500"): List<Zeichen> = listOf(
         Zeichen(ZINSKURVE, "kurve", 2, 0) { q, t ->
-            val (r, n) = einfach(q, R_KURVE, t) ?: return@Zeichen 0
+            val (r, n) = simpleStatement(q, R_KURVE, t) ?: return@Zeichen 0
             val von = lowerBound(r.tage, r.tage[n - 1] - 549)
-            code(Fruehwarnung.zinskurve(r.paare(n, n - von))?.ampel)
+            code(Fruehwarnung.yieldCurveSignal(r.pairsOf(n, n - von))?.ampel)
         },
         Zeichen(ZINSKURVE_2J, "kurve", 2, 0) { q, t ->
-            val (r, n) = einfach(q, R_KURVE_2J, t) ?: return@Zeichen 0
+            val (r, n) = simpleStatement(q, R_KURVE_2J, t) ?: return@Zeichen 0
             val von = lowerBound(r.tage, r.tage[n - 1] - 549)
-            code(Fruehwarnung.zinskurve(r.paare(n, n - von))?.ampel)
+            code(Fruehwarnung.yieldCurveSignal(r.pairsOf(n, n - von))?.ampel)
         },
         Zeichen(SAHM, "arbeit", 3, VERZUG_ARBEIT, revidiert = true) { q, t ->
-            val (r, n) = einfach(q, R_ARBEIT, t) ?: return@Zeichen 0
-            code(Fruehwarnung.sahm(r.paare(n, 30))?.ampel)
+            val (r, n) = simpleStatement(q, R_ARBEIT, t) ?: return@Zeichen 0
+            code(Fruehwarnung.sahmSignal(r.pairsOf(n, 30))?.ampel)
         },
         Zeichen(VIX, "schwankung", 3, 0) { q, t ->
-            val (r, n) = einfach(q, R_VIX, t) ?: return@Zeichen 0
-            code(Fruehwarnung.vix(r.paare(n, 1))?.ampel)
+            val (r, n) = simpleStatement(q, R_VIX, t) ?: return@Zeichen 0
+            code(Fruehwarnung.vixSignal(r.pairsOf(n, 1))?.ampel)
         },
         Zeichen(VIX_STRUKTUR, "schwankung", 3, 0) { q, t ->
-            val (a, na) = einfach(q, R_VIX, t) ?: return@Zeichen 0
-            val (b, nb) = einfach(q, R_VIX3M, t) ?: return@Zeichen 0
-            val z = Fruehwarnung.vixStruktur(a.paare(na, 8), b.paare(nb, 8)) ?: return@Zeichen 0
+            val (a, na) = simpleStatement(q, R_VIX, t) ?: return@Zeichen 0
+            val (b, nb) = simpleStatement(q, R_VIX3M, t) ?: return@Zeichen 0
+            val z = Fruehwarnung.vixStructureSignal(a.pairsOf(na, 8), b.pairsOf(nb, 8)) ?: return@Zeichen 0
             if (t - z.verlauf.last().first / TAG_MS > 7) 0 else code(z.ampel)
         },
         Zeichen(TREND, "trend", 3, 0) { q, t ->
-            val (r, n) = einfach(q, R_INDEX, t) ?: return@Zeichen 0
-            if (n < 200) 0 else code(Fruehwarnung.trend(trendSchluessel, r.paare(n, 200))?.ampel)
+            val (r, n) = simpleStatement(q, R_INDEX, t) ?: return@Zeichen 0
+            if (n < 200) 0 else code(Fruehwarnung.trend(trendSchluessel, r.pairsOf(n, 200))?.ampel)
         },
         Zeichen(STRESS, "stress", 3, VERZUG_NFCI, ersatz = true, revidiert = true) { q, t ->
-            val (r, n) = einfach(q, R_NFCI, t) ?: return@Zeichen 0
-            code(Fruehwarnung.stress(r.paare(n, 1))?.ampel)
+            val (r, n) = simpleStatement(q, R_NFCI, t) ?: return@Zeichen 0
+            code(Fruehwarnung.financialStressSignal(r.pairsOf(n, 1))?.ampel)
         },
         Zeichen(CAPE, "bewertung", 3, VERZUG_CAPE, revidiert = true) { q, t ->
-            val (r, n) = einfach(q, R_CAPE, t) ?: return@Zeichen 0
+            val (r, n) = simpleStatement(q, R_CAPE, t) ?: return@Zeichen 0
             code(Blasen.cape(Ersatzquellen.Cape(r.werte[n - 1], 2000, 1, 0.0, 0.0))?.ampel)
         },
-        Zeichen(KGV, "bewertung", 3, VERZUG_GEWINN, revidiert = true) { q, t -> code(Blasen.kgv(kgvWert(q, t))?.ampel) },
+        Zeichen(KGV, "bewertung", 3, VERZUG_GEWINN, revidiert = true) { q, t -> code(Blasen.priceEarningsOrNull(validPe(q, t))?.ampel) },
         Zeichen(PRAEMIE, "bewertung", 3, VERZUG_GEWINN, revidiert = true) { q, t ->
-            code(Blasen.praemie(kgvWert(q, t), letzterWert(q.reihen[R_ZINS10], t))?.ampel)
+            code(Blasen.premiumOf(validPe(q, t), latestValueAt(q.reihen[R_ZINS10], t))?.ampel)
         },
         Zeichen(HITZE, "trend", 3, 0) { q, t ->
-            val (r, n) = einfach(q, R_SP, t) ?: return@Zeichen 0
-            code(Blasen.trend(abstand200(r, n))?.ampel)
+            val (r, n) = simpleStatement(q, R_SP, t) ?: return@Zeichen 0
+            code(Blasen.trend(distanceTo200Day(r, n))?.ampel)
         },
         Zeichen(FRUEHINDIKATOR, "konjunktur", 3, VERZUG_CLI, revidiert = true) { q, t ->
-            val (r, n) = einfach(q, R_CLI, t) ?: return@Zeichen 0
+            val (r, n) = simpleStatement(q, R_CLI, t) ?: return@Zeichen 0
             if (n < 2) 0 else when (Fruehindikator.phase(r.werte[n - 1], r.werte[n - 2])) {
                 Fruehindikator.Phase.ABSCHWUNG -> 3
                 Fruehindikator.Phase.ABSCHWAECHUNG -> 2
@@ -336,34 +336,34 @@ object WarnRueckblick {
         // Own rule (the app has no sign for the oil price): crude oil price against the price a year ago, from +50 %
         // red, from +30 % yellow.
         Zeichen(OEL, "oel", 3, VERZUG_OEL, eigeneRegel = true) { q, t ->
-            val (r, n) = einfach(q, R_OEL, t) ?: return@Zeichen 0
+            val (r, n) = simpleStatement(q, R_OEL, t) ?: return@Zeichen 0
             val vor = lowerBound(r.tage, r.tage[n - 1] - 365)
             if (vor >= n - 1 || r.tage[vor] < r.tage[n - 1] - 380 || r.werte[vor] <= 0) 0
             else (r.werte[n - 1] / r.werte[vor] - 1).let { if (it >= 0.5) 3 else if (it >= 0.3) 2 else 1 }
         },
         Zeichen(STIMMUNG_VIX, "stimmung", 3, 0) { q, t ->
-            val (r, n) = einfach(q, R_VIX, t) ?: return@Zeichen 0
-            code(Blasen.stimmung(vixRang(r, n))?.ampel)
+            val (r, n) = simpleStatement(q, R_VIX, t) ?: return@Zeichen 0
+            code(Blasen.moodOf(vixRank(r, n))?.ampel)
         },
-        Zeichen(STIMMUNG_SICHER, "stimmung", 3, 0) { q, t -> code(Blasen.stimmung(sicherRang(q, t))?.ampel) },
+        Zeichen(STIMMUNG_SICHER, "stimmung", 3, 0) { q, t -> code(Blasen.moodOf(safeHavenRank(q, t))?.ampel) },
         // Rule of the app (Fruehwarnung.hochzins) on the converted credit spread: value and low of the last 52 weeks
         Zeichen(HOCHZINS, "kredit", 3, VERZUG_KREDIT, ersatz = true, revidiert = true) { q, t ->
-            val (r, n) = einfach(q, R_KREDIT, t) ?: return@Zeichen 0
+            val (r, n) = simpleStatement(q, R_KREDIT, t) ?: return@Zeichen 0
             val von = lowerBound(r.tage, r.tage[n - 1] - 364)
-            code(Fruehwarnung.hochzins(r.paare(n, n - von).map { it.first to it.second * KREDIT_FAKTOR })?.ampel)
+            code(Fruehwarnung.highYieldSignal(r.pairsOf(n, n - von).map { it.first to it.second * KREDIT_FAKTOR })?.ampel)
         },
         Zeichen(MARGIN, "hebel", 3, VERZUG_Z1, revidiert = true) { q, t ->
-            val w = marginWachstum(q, t) ?: return@Zeichen 0
+            val w = marginDebtGrowth(q, t) ?: return@Zeichen 0
             code(Blasen.margin(Ersatzquellen.Margin(t, 0.0, w))?.ampel)
         },
         Zeichen(BUFFETT, "bewertung", 3, VERZUG_Z1, ersatz = true, revidiert = true) { q, t ->
-            val (wert, bip) = buffettWerte(q, t) ?: return@Zeichen 0
+            val (wert, bip) = buffettValues(q, t) ?: return@Zeichen 0
             code(Blasen.buffett(wert, bip)?.ampel)
         },
         // Rule of the app (Fruehindikatoren.erstantraege): four-week average against its low of the last 52 weeks
         Zeichen(ERSTANTRAEGE, "arbeit", 3, VERZUG_ANTRAEGE, revidiert = true) { q, t ->
-            val (r, n) = einfach(q, R_ANTRAEGE, t) ?: return@Zeichen 0
-            code(Fruehindikatoren.erstantraege(r.paare(n, 60))?.ampel)
+            val (r, n) = simpleStatement(q, R_ANTRAEGE, t) ?: return@Zeichen 0
+            code(Fruehindikatoren.initialClaimsSignal(r.pairsOf(n, 60))?.ampel)
         },
     )
 
@@ -394,22 +394,22 @@ object WarnRueckblick {
 
     // Declines from the high: per high one event if the lowest level until the next high was at least `min` percent
     // below it. An event with depth from EINBRUCH has stufe 20, with depth from RUECKGANG to below that stufe 10.
-    fun ereignisse(tage: LongArray, kurs: DoubleArray): List<Ereignis> {
+    fun eventList(tage: LongArray, kurs: DoubleArray): List<Ereignis> {
         if (tage.isEmpty()) return emptyList()
         val aus = ArrayList<Ereignis>()
         var hoch = 0
         var tief = 0
-        fun abschliessen(erholt: Int?) {
+        fun finishUp(erholt: Int?) {
             val tiefe = (1 - kurs[tief] / kurs[hoch]) * 100
             if (tiefe >= RUECKGANG) aus += Ereignis(if (tiefe >= EINBRUCH) 20 else 10, tage[hoch].toInt(), tage[tief].toInt(), tiefe, erholt)
         }
         for (i in 1 until tage.size) {
             if (kurs[i] >= kurs[hoch]) {
-                abschliessen(tage[i].toInt())
+                finishUp(tage[i].toInt())
                 hoch = i; tief = i
             } else if (kurs[i] < kurs[tief]) tief = i
         }
-        abschliessen(null)
+        finishUp(null)
         return aus
     }
 
@@ -428,7 +428,7 @@ object WarnRueckblick {
         val vorlaufMittel: Double? = null, val vorlaufMin: Double? = null, val vorlaufMax: Double? = null,
         val zeitAnteil: Double = 0.0,
         val folgen: Rechnung? = null, val halten: Rechnung? = null,
-        // Start of the curve as a position in kurvenTage; the curve itself is computed by the app from the price series (strategieKurve)
+        // Start of the curve as a position in kurvenTage; the curve itself is computed by the app from the price series (strategyCurve)
         val kurveAb: Int = 0,
         // Days on which the strategy switches between index and cash (first switch: out), from the warnings of the sign
         val lagen: List<Int> = emptyList(),
@@ -448,7 +448,7 @@ object WarnRueckblick {
     }
 
     // State on the reference date: last trading day up to then; null before the first
-    private fun platzBis(tage: LongArray, tag: Long): Int {
+    private fun indexUpToDay(tage: LongArray, tag: Long): Int {
         var lo = 0
         var hi = tage.size
         while (lo < hi) {
@@ -458,18 +458,18 @@ object WarnRueckblick {
         return lo - 1
     }
 
-    fun stichtag(hoch: Int, monate: Int): Long = LocalDate.ofEpochDay(hoch.toLong()).minusMonths(monate.toLong()).toEpochDay()
+    fun referenceDay(hoch: Int, monate: Int): Long = LocalDate.ofEpochDay(hoch.toLong()).minusMonths(monate.toLong()).toEpochDay()
 
     // w warning, r no warning, - no data, one character for every reference date
-    fun stand(tage: LongArray, zustand: IntArray, warnAb: Int, hoch: Int): String = STICHTAGE.joinToString("") { m ->
-        val i = platzBis(tage, stichtag(hoch, m))
+    fun stateOf(tage: LongArray, zustand: IntArray, warnAb: Int, hoch: Int): String = STICHTAGE.joinToString("") { m ->
+        val i = indexUpToDay(tage, referenceDay(hoch, m))
         val s = if (i < 0) 0 else zustand[i]
         if (s == 0) "-" else if (s >= warnAb) "w" else "r"
     }
 
     // Phases from days with the flag set: pairs start, end; pauses up to `ruhe` days count. Days before 1970 are
     // negative, therefore a separate flag records whether a phase is running (no sign used as "set").
-    fun phasen(tage: LongArray, an: BooleanArray, ruhe: Int = RUHE): List<LongArray> {
+    fun phasesOf(tage: LongArray, an: BooleanArray, ruhe: Int = RUHE): List<LongArray> {
         val aus = ArrayList<LongArray>()
         var laeuft = false
         var start = 0L
@@ -486,27 +486,27 @@ object WarnRueckblick {
     }
 
     // First day with data
-    private fun ersterMitDaten(zustand: IntArray): Int = zustand.indexOfFirst { it != 0 }
+    private fun firstWithData(zustand: IntArray): Int = zustand.indexOfFirst { it != 0 }
 
     // Hit counts, warning phases, lead time and time share of a sign. ereignisse: all from 10 %.
-    fun bilanz(id: String, tage: LongArray, zustand: IntArray, warnAb: Int, ereignisse: List<Ereignis>): Bilanz {
-        val i0 = ersterMitDaten(zustand)
+    fun balanceOf(id: String, tage: LongArray, zustand: IntArray, warnAb: Int, ereignisse: List<Ereignis>): Bilanz {
+        val i0 = firstWithData(zustand)
         if (i0 < 0) return Bilanz(id, 0)
         val ab = tage[i0]
         val letzter = tage.last()
         val warn = BooleanArray(tage.size) { zustand[it] >= warnAb }
         // Warning phases: interruptions up to RUHE days count
-        val phasen = phasen(tage, warn)
-        fun warntImFenster(hoch: Int): Long? {
+        val phasen = phasesOf(tage, warn)
+        fun warnsInWindow(hoch: Int): Long? {
             val von = lowerBound(tage, hoch - FENSTER.toLong())
-            val bis = platzBis(tage, hoch.toLong())
+            val bis = indexUpToDay(tage, hoch.toLong())
             for (i in max(von, i0)..bis) if (i >= 0 && warn[i]) return tage[i]
             return null
         }
         val e20 = ereignisse.filter { it.stufe == 20 && it.hoch - FENSTER >= ab }
         val e10 = ereignisse.filter { it.hoch - FENSTER >= ab }
-        val erste = e20.mapNotNull { e -> warntImFenster(e.hoch)?.let { e.hoch - it } }
-        val treffer10 = e10.count { warntImFenster(it.hoch) != null }
+        val erste = e20.mapNotNull { e -> warnsInWindow(e.hoch)?.let { e.hoch - it } }
+        val treffer10 = e10.count { warnsInWindow(it.hoch) != null }
         // For the phases all crashes count, also those without a full window of data
         val alle20 = ereignisse.filter { it.stufe == 20 }
         val phasenTr = phasen.count { p -> alle20.any { it.hoch >= p[0] && it.hoch <= p[1] + FENSTER } }
@@ -529,7 +529,7 @@ object WarnRueckblick {
 
     // Daily return: index (with dividend yield in percent per year, if available); cash at the interest rate in percent per
     // year. The sign at the close of day i-1 determines the position for day i (one day of delay). Costs per switch.
-    fun lauf(
+    fun runOnce(
         tage: LongArray, kurs: DoubleArray, zins: DoubleArray, dividende: DoubleArray?, zustand: IntArray?, warnAb: Int, ab: Int,
         kosten: Double = KOSTEN_WECHSEL,
     ): Lauf {
@@ -559,13 +559,13 @@ object WarnRueckblick {
         return Lauf(wert, tiefster, wechsel, kurve, wechselTage)
     }
 
-    fun rechnung(l: Lauf, tage: LongArray, ab: Int): Rechnung {
+    fun signalTally(l: Lauf, tage: LongArray, ab: Int): Rechnung {
         val jahre = (tage.last() - tage[ab]) / 365.25
         val rendite = if (jahre > 0 && l.ende > 0) (l.ende / 100).pow(1 / jahre) - 1 else 0.0
-        return Rechnung(runden(rendite * 100, 2), runden(-l.maxRueck * 100, 1), l.wechsel, runden(l.ende, 1))
+        return Rechnung(roundValue(rendite * 100, 2), roundValue(-l.maxRueck * 100, 1), l.wechsel, roundValue(l.ende, 1))
     }
 
-    fun runden(x: Double, stellen: Int): Double {
+    fun roundValue(x: Double, stellen: Int): Double {
         val f = 10.0.pow(stellen)
         return Math.round(x * f) / f
     }
@@ -605,7 +605,7 @@ object WarnRueckblick {
     )
 
     // All state series of an index: the app's signs and the combined view. Returns: sign -> (warnAb, state).
-    fun zustaende(e: IndexEingabe, liste: List<Zeichen>): Map<String, Pair<Int, IntArray>> {
+    fun signalStates(e: IndexEingabe, liste: List<Zeichen>): Map<String, Pair<Int, IntArray>> {
         val q = Quellen(e.reihen)
         val aus = LinkedHashMap<String, Pair<Int, IntArray>>()
         for (z in liste) aus[z.id] = z.warnAb to zustand(z, q, e.tage)
@@ -619,28 +619,28 @@ object WarnRueckblick {
         return aus
     }
 
-    fun indexErgebnis(e: IndexEingabe, liste: List<Zeichen> = zeichenListe(e.trendSchluessel)): IndexErgebnis {
-        val z = zustaende(e, liste)
-        val ev = ereignisse(e.tage, e.kurs)
+    fun indexResult(e: IndexEingabe, liste: List<Zeichen> = signalList(e.trendSchluessel)): IndexErgebnis {
+        val z = signalStates(e, liste)
+        val ev = eventList(e.tage, e.kurs)
         // Interest rate series starts later than the prices: calculation only from the first day with a rate
         val zinsAb = e.zins.indexOfFirst { it.isFinite() && !it.isNaN() && it > -100 }.let { if (it < 0) 0 else it }
         val schritt = 63
         val kurvenIdx = (0 until e.tage.size step schritt).toMutableList().also { if (it.last() != e.tage.size - 1) it += e.tage.size - 1 }
         val bilanzen = z.map { (id, p) ->
             val (warnAb, zu) = p
-            val b = bilanz(id, e.tage, zu, warnAb, ev)
-            val i0 = ersterMitDaten(zu)
+            val b = balanceOf(id, e.tage, zu, warnAb, ev)
+            val i0 = firstWithData(zu)
             if (i0 < 0) b else {
                 val ab = max(i0, zinsAb)
-                val l = lauf(e.tage, e.kurs, e.zins, e.dividende, zu, warnAb, ab)
-                val h = lauf(e.tage, e.kurs, e.zins, e.dividende, null, warnAb, ab)
+                val l = runOnce(e.tage, e.kurs, e.zins, e.dividende, zu, warnAb, ab)
+                val h = runOnce(e.tage, e.kurs, e.zins, e.dividende, null, warnAb, ab)
                 val platz = kurvenIdx.indexOfFirst { it >= ab }
                 b.copy(
-                    folgen = rechnung(l, e.tage, ab), halten = rechnung(h, e.tage, ab), kurveAb = platz.coerceAtLeast(0), lagen = l.wechselTage,
+                    folgen = signalTally(l, e.tage, ab), halten = signalTally(h, e.tage, ab), kurveAb = platz.coerceAtLeast(0), lagen = l.wechselTage,
                 )
             }
         }
-        val mitStand = ev.map { v -> v.copy(stand = z.mapValues { (_, p) -> stand(e.tage, p.second, p.first, v.hoch) }) }
+        val mitStand = ev.map { v -> v.copy(stand = z.mapValues { (_, p) -> stateOf(e.tage, p.second, p.first, v.hoch) }) }
         return IndexErgebnis(e.id, e.tage.first().toInt(), e.tage.last().toInt(), mitStand, bilanzen, kurvenIdx.map { e.tage[it].toInt() })
     }
 
@@ -653,19 +653,19 @@ object WarnRueckblick {
     const val ZINS_SYMBOL = "^IRX"
 
     // Last index (position) with tage[i] <= tag, -1 before it
-    private fun letzterBis(tage: LongArray, tag: Long): Int = lowerBound(tage, tag + 1) - 1
+    private fun lastIndexUntil(tage: LongArray, tag: Long): Int = lowerBound(tage, tag + 1) - 1
 
     // Price of the index at each point of the curve (last trading day up to then); null if the series does not cover the period.
-    private fun preiseAn(tage: List<Int>, serieTage: LongArray, serieKurs: DoubleArray): List<Double>? {
+    private fun pricesOn(tage: List<Int>, serieTage: LongArray, serieKurs: DoubleArray): List<Double>? {
         if (tage.size < 3 || serieTage.isEmpty() || serieTage.size != serieKurs.size) return null
         if (serieTage.first() > tage.first() + 7L || serieTage.last() < tage.last() - 7L) return null
-        val preise = tage.map { t -> letzterBis(serieTage, t.toLong()).let { if (it < 0) return null else serieKurs[it] } }
+        val preise = tage.map { t -> lastIndexUntil(serieTage, t.toLong()).let { if (it < 0) return null else serieKurs[it] } }
         if (preise.any { !it.isFinite() || it <= 0.0 }) return null
         return preise
     }
 
     // Uniform surcharge per year (continuous) that lifts the price to the file's return per year (dividends reinvested).
-    private fun zuschlag(tage: List<Int>, preise: List<Double>, renditeProzent: Double): Double? {
+    private fun dividendMarkup(tage: List<Int>, preise: List<Double>, renditeProzent: Double): Double? {
         val jahre = (tage.last() - tage.first()) / 365.25
         if (jahre <= 0.0) return null
         return ln(1 + renditeProzent / 100) - ln(preise.last() / preise.first()) / jahre
@@ -675,14 +675,14 @@ object WarnRueckblick {
     // dividends; the file's return per year (with reinvested dividends, if the index pays them) determines how
     // much additionally grows: a uniform surcharge per year, so that the line matches the numbers of the table.
     // null if the series does not cover the period of the curve.
-    fun haltenKurve(tage: List<Int>, serieTage: LongArray, serieKurs: DoubleArray, renditeProzent: Double): List<Double>? {
-        val preise = preiseAn(tage, serieTage, serieKurs) ?: return null
-        val z = zuschlag(tage, preise, renditeProzent) ?: return null
+    fun holdCurve(tage: List<Int>, serieTage: LongArray, serieKurs: DoubleArray, renditeProzent: Double): List<Double>? {
+        val preise = pricesOn(tage, serieTage, serieKurs) ?: return null
+        val z = dividendMarkup(tage, preise, renditeProzent) ?: return null
         return tage.indices.map { i -> 100.0 * preise[i] / preise.first() * exp(z * (tage[i] - tage.first()) / 365.25) }
     }
 
     // Last interest rate (percent per year) on the day or before; before the start of the series the first value.
-    private fun zinsAm(zinsTage: LongArray, zins: DoubleArray, tag: Long): Double = zins[letzterBis(zinsTage, tag).coerceAtLeast(0)]
+    private fun interestRateOn(zinsTage: LongArray, zins: DoubleArray, tag: Long): Double = zins[lastIndexUntil(zinsTage, tag).coerceAtLeast(0)]
 
     // Line „Warnung befolgen“ (follow the warning) of the capital curve, start 100 at the first curve point: in the index like the price series (with a surcharge
     // for dividends), in cash at the series' interest rate, at every switch (lagen: days of the switches, first switch out of the
@@ -690,34 +690,34 @@ object WarnRueckblick {
     // The surcharge per year is that of the Halten line (renditeProzent); with folgenProzent (return per year of the strategy in the
     // file) it is chosen so that the line matches this number at the end: the dividends are missing in cash, and they were
     // higher in earlier decades than on average. null if price or interest rate series do not cover the period.
-    fun strategieKurve(
+    fun strategyCurve(
         tage: List<Int>, serieTage: LongArray, serieKurs: DoubleArray, zinsTage: LongArray, zins: DoubleArray, lagen: List<Int>,
         renditeProzent: Double, kosten: Double = KOSTEN_WECHSEL, folgenProzent: Double? = null,
     ): List<Double>? {
-        val preise = preiseAn(tage, serieTage, serieKurs) ?: return null
+        val preise = pricesOn(tage, serieTage, serieKurs) ?: return null
         if (zinsTage.isEmpty() || zinsTage.size != zins.size || zinsTage.first() > tage.first() + 10L) return null
-        val z0 = zuschlag(tage, preise, renditeProzent) ?: return null
-        fun lauf(z: Double): List<Double>? = strategieLauf(tage, serieTage, serieKurs, zinsTage, zins, lagen, z, kosten)
-        val grund = lauf(z0) ?: return null
+        val z0 = dividendMarkup(tage, preise, renditeProzent) ?: return null
+        fun runOnce(z: Double): List<Double>? = strategyRun(tage, serieTage, serieKurs, zinsTage, zins, lagen, z, kosten)
+        val grund = runOnce(z0) ?: return null
         if (folgenProzent == null || folgenProzent <= -100.0) return grund
         val ziel = 100.0 * (1 + folgenProzent / 100).pow((tage.last() - tage.first()) / 365.25)
         // The end grows with the surcharge: find the surcharge at which it hits the target (bisection, at most 1.5 points per year apart)
         var lo = z0 - 0.015
         var hi = z0 + 0.015
-        val ende = { z: Double -> lauf(z)?.last() ?: Double.NaN }
+        val ende = { z: Double -> runOnce(z)?.last() ?: Double.NaN }
         if (!(ende(lo) <= ziel && ende(hi) >= ziel)) return grund
         repeat(40) {
             val m = (lo + hi) / 2
             if (ende(m) < ziel) lo = m else hi = m
         }
-        return lauf((lo + hi) / 2) ?: grund
+        return runOnce((lo + hi) / 2) ?: grund
     }
 
-    private fun strategieLauf(
+    private fun strategyRun(
         tage: List<Int>, serieTage: LongArray, serieKurs: DoubleArray, zinsTage: LongArray, zins: DoubleArray, lagen: List<Int>,
         z: Double, kosten: Double,
     ): List<Double>? {
-        val platz = IntArray(tage.size) { letzterBis(serieTage, tage[it].toLong()) }
+        val platz = IntArray(tage.size) { lastIndexUntil(serieTage, tage[it].toLong()) }
         val start = platz.first()
         var letzterKurs = serieKurs[start]
         if (!letzterKurs.isFinite() || letzterKurs <= 0.0) return null
@@ -741,7 +741,7 @@ object WarnRueckblick {
                     letzterTag = t
                 }
             } else {
-                val zinsWert = zinsAm(zinsTage, zins, letzterTag).takeIf { it.isFinite() } ?: 0.0
+                val zinsWert = interestRateOn(zinsTage, zins, letzterTag).takeIf { it.isFinite() } ?: 0.0
                 wert *= 1 + zinsWert / 100 * dt
                 if (kursOk) letzterKurs = kursJ
                 letzterTag = t
@@ -754,25 +754,25 @@ object WarnRueckblick {
     // ------------------------------------------------------------ Reading the file
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
-    fun lesen(text: String): Datei? = runCatching { json.decodeFromString(Datei.serializer(), text) }.getOrNull()?.takeIf { it.indizes.isNotEmpty() }
-    fun schreiben(d: Datei): String = json.encodeToString(Datei.serializer(), d)
+    fun readFrom(text: String): Datei? = runCatching { json.decodeFromString(Datei.serializer(), text) }.getOrNull()?.takeIf { it.indizes.isNotEmpty() }
+    fun writeOut(d: Datei): String = json.encodeToString(Datei.serializer(), d)
 
     // Only access point to the shipped file; later renewable via the signed data bundle.
     val datei: Datei? by lazy {
-        runCatching { lesen(app.tryfolio.market.Daten.text("indikatoren/warnzeichen_rueckblick.json")) }.getOrNull()
+        runCatching { readFrom(app.tryfolio.market.Daten.text("indikatoren/warnzeichen_rueckblick.json")) }.getOrNull()
     }
 
     // ------------------------------------------------------------ Display helpers
 
     // Index with the record for a sign (in a file without index null)
-    fun bilanz(d: Datei?, index: String, zeichen: String): Bilanz? =
+    fun balanceOf(d: Datei?, index: String, zeichen: String): Bilanz? =
         d?.indizes?.firstOrNull { it.id == index }?.zeichen?.firstOrNull { it.id == zeichen }?.takeIf { it.auswertbar > 0 }
 
     // How many of the crashes with data the sign showed beforehand, and how many warning phases remained without a crash
     data class Kurz(val treffer: Int, val von: Int, val fehlalarme: Int)
 
-    fun kurz(b: Bilanz): Kurz = Kurz(b.treffer, b.auswertbar, b.fehlalarme)
+    fun shortForm(b: Bilanz): Kurz = Kurz(b.treffer, b.auswertbar, b.fehlalarme)
 
     // Does the state (traffic light as ordinal 0 green, 1 yellow, 2 red) warn according to the sign's threshold?
-    fun warnt(zeichen: ZeichenInfo, ampelOrdinal: Int): Boolean = ampelOrdinal + 1 >= zeichen.warnAb
+    fun isWarning(zeichen: ZeichenInfo, ampelOrdinal: Int): Boolean = ampelOrdinal + 1 >= zeichen.warnAb
 }

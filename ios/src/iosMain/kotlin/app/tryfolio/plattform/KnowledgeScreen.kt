@@ -15,7 +15,7 @@ import androidx.compose.ui.viewinterop.UIKitView
 import app.tryfolio.i18n.I18n
 import app.tryfolio.i18n.S
 import app.tryfolio.ios.Dateien
-import app.tryfolio.ios.alsNSData
+import app.tryfolio.ios.toNSData
 import app.tryfolio.ui.LocalSignal
 import app.tryfolio.ui.ScreenHeader
 import kotlinx.cinterop.ObjCSignatureOverride
@@ -48,7 +48,7 @@ fun KnowledgeScreen(onBack: () -> Unit) {
     val sepia = LocalSignal.current.sepia
     val back by rememberUpdatedState(onBack)
     val theme = if (dark) "dunkel" else if (sepia) "sepia" else "hell"
-    val ansicht = remember { Finanzwissen.ansicht(theme) { back() } }
+    val ansicht = remember { Finanzwissen.viewFor(theme) { back() } }
 
     LaunchedEffect(theme) {
         ansicht.web.backgroundColor = if (dark) UIColor.blackColor else if (sepia) UIColor(red = 0.957, green = 0.925, blue = 0.847, alpha = 1.0) else UIColor.whiteColor
@@ -64,7 +64,7 @@ fun KnowledgeScreen(onBack: () -> Unit) {
         })
         UIKitView(factory = { ansicht.web }, modifier = Modifier.fillMaxWidth().weight(1f))
     }
-    ZurueckTaste { back() }
+    BackButtonHandler { back() }
 }
 
 internal object Finanzwissen {
@@ -86,9 +86,9 @@ internal object Finanzwissen {
             val wurzel = NSBundle.mainBundle.resourcePath
             val bytes = if (url == null || wurzel == null || pfad.contains("..")) null
                 // Tax values from the data bundle (checked by the device, otherwise built in)
-                else if (pfad == app.tryfolio.engine.Steuerwerte.WEB_PFAD) app.tryfolio.engine.Steuerwerte.fuerWebansicht()
-                else if (pfad == app.tryfolio.engine.Lernbeispiele.WEB_PFAD) app.tryfolio.engine.Lernbeispiele.fuerWebansicht()
-                else Dateien.lesen("$wurzel/assets/$pfad")
+                else if (pfad == app.tryfolio.engine.Steuerwerte.WEB_PFAD) app.tryfolio.engine.Steuerwerte.bytesForWebView()
+                else if (pfad == app.tryfolio.engine.Lernbeispiele.WEB_PFAD) app.tryfolio.engine.Lernbeispiele.bytesForWebView()
+                else Dateien.readFrom("$wurzel/assets/$pfad")
             val typ = typen[pfad.substringAfterLast('.', "").lowercase()] ?: "application/octet-stream"
             val antwort = NSHTTPURLResponse(
                 uRL = url ?: NSURL.URLWithString("$SCHEMA://app/")!!,
@@ -97,7 +97,7 @@ internal object Finanzwissen {
                 headerFields = mapOf<Any?, Any?>("Content-Type" to typ, "Cache-Control" to "no-cache"),
             )
             startURLSchemeTask.didReceiveResponse(antwort!!)
-            if (bytes != null) startURLSchemeTask.didReceiveData(bytes.alsNSData())
+            if (bytes != null) startURLSchemeTask.didReceiveData(bytes.toNSData())
             startURLSchemeTask.didFinish()
         }
 
@@ -121,12 +121,12 @@ internal object Finanzwissen {
                 decisionHandler(WKNavigationActionPolicy.WKNavigationActionPolicyAllow)
                 return
             }
-            if (schema == "https" || schema == "http") u?.absoluteString?.let { Browser.oeffnen(it) }
+            if (schema == "https" || schema == "http") u?.absoluteString?.let { Browser.openResource(it) }
             decisionHandler(WKNavigationActionPolicy.WKNavigationActionPolicyCancel)
         }
     }
 
-    fun ansicht(theme: String, schliessen: () -> Unit): Ansicht {
+    fun viewFor(theme: String, schliessen: () -> Unit): Ansicht {
         val lieferant = Lieferant()
         val bruecke = Bruecke(schliessen)
         val wegweiser = Wegweiser()
@@ -144,7 +144,7 @@ internal object Finanzwissen {
         val web = WKWebView(frame = CGRectMake(0.0, 0.0, 0.0, 0.0), configuration = konfiguration)
         web.navigationDelegate = wegweiser
         web.opaque = false
-        val region = app.tryfolio.engine.Regionen.wissenParameter(app.tryfolio.ui.Fmt.anzeigeWaehrung)
+        val region = app.tryfolio.engine.Regionen.knowledgeParameter(app.tryfolio.ui.Fmt.anzeigeWaehrung)
         NSURL.URLWithString("$SCHEMA://app/finanzwissen/index.html?theme=$theme&lang=${I18n.lang.code}&$region")?.let {
             web.loadRequest(NSURLRequest.requestWithURL(it))
         }

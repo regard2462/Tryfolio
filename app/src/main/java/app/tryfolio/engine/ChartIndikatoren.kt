@@ -55,7 +55,7 @@ object ChartIndikatoren {
     }
 
     // tagVon maps a point in time to its trading day, needed for VWAP.
-    fun rechnen(i: Indikator, k: List<Candle>, tagVon: (Long) -> Long): Ergebnis {
+    fun calculateIt(i: Indikator, k: List<Candle>, tagVon: (Long) -> Long): Ergebnis {
         val h = k.map { it.high }
         val l = k.map { it.low }
         val c = k.map { it.close }
@@ -75,8 +75,8 @@ object ChartIndikatoren {
             }
             Indikator.SAR -> Ergebnis(listOf(Linie(I.sar(h, l).wert, 0, Art.PUNKTE)))
             // Course from high to low, the points and the break mark in the color of their side (below the price falling)
-            Indikator.TREND -> Markttechnik.lage(h, l, c).let { la ->
-                val li = Markttechnik.linien(la, c.size)
+            Indikator.TREND -> Markttechnik.situationOf(h, l, c).let { la ->
+                val li = Markttechnik.lineSet(la, c.size)
                 val unten = la.zustand == Markttechnik.Zustand.AUF || la.zustand == Markttechnik.Zustand.AUF_GEBROCHEN
                 Ergebnis(listOf(Linie(li.verlauf, 1), Linie(li.punkte, 0, Art.PUNKTE), Linie(li.marke, if (unten) 10 else 9)))
             }
@@ -86,7 +86,7 @@ object ChartIndikatoren {
             Indikator.MACD -> I.macd(c).let { m ->
                 Ergebnis(listOf(Linie(m.histogramm, FARBE_VORZEICHEN, Art.BALKEN), Linie(m.linie, 1), Linie(m.signal, 0)), listOf(0.0))
             }
-            Indikator.STOCH -> I.stochastik(h, l, c).let { s -> Ergebnis(listOf(Linie(s.k, 1), Linie(s.d, 0)), listOf(20.0, 80.0), 0.0, 100.0) }
+            Indikator.STOCH -> I.stochastics(h, l, c).let { s -> Ergebnis(listOf(Linie(s.k, 1), Linie(s.d, 0)), listOf(20.0, 80.0), 0.0, 100.0) }
             // In percent of the price as on the security page (same computation and unit in both places)
             Indikator.ATR -> Ergebnis(listOf(Linie(I.atr(h, l, c).mapIndexed { i, a -> a?.let { it / c[i] * 100.0 } }, 2)))
             Indikator.OBV -> Ergebnis(listOf(Linie(I.obv(c, v), 1)))
@@ -100,8 +100,8 @@ object ChartIndikatoren {
             Indikator.AROON -> I.aroon(h, l).let { a -> Ergebnis(listOf(Linie(a.auf, 9), Linie(a.ab, 10)), listOf(30.0, 70.0), 0.0, 100.0) }
             Indikator.CMF -> Ergebnis(listOf(Linie(I.cmf(h, l, c, v), 7)), listOf(0.0))
             // Momentum as bars, plus a dot on the zero line for each candle where the bands are inside the channel
-            Indikator.SQUEEZE -> Squeeze.rechnen(h, l, c).let { s ->
-                Ergebnis(listOf(Linie(s.momentum, FARBE_VORZEICHEN, Art.BALKEN), Linie(Squeeze.punkte(s), 8, Art.PUNKTE)), listOf(0.0))
+            Indikator.SQUEEZE -> Squeeze.calculateIt(h, l, c).let { s ->
+                Ergebnis(listOf(Linie(s.momentum, FARBE_VORZEICHEN, Art.BALKEN), Linie(Squeeze.pointsOf(s), 8, Art.PUNKTE)), listOf(0.0))
             }
         }
     }

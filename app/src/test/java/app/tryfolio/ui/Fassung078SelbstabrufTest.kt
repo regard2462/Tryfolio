@@ -10,7 +10,7 @@ import org.junit.Test
 class Fassung078SelbstabrufTest {
 
     // The browser pages from „Selbst anstoßen“ (trigger yourself) are under „Nur zum Ansehen“ (view only), with name and content in both languages.
-    @Test fun browserSeitenStehenUnterNurAnsehen() {
+    @Test fun browserPagesListedUnderViewOnly() {
         val neu = listOf("lme", "comex", "fbx", "baltic", "finra")
         val liste = NUR_ANSEHEN.associateBy { it.id }
         // Trinidad and Tobago is an index source (912), no longer twice under Nur zum Ansehen
@@ -26,15 +26,15 @@ class Fassung078SelbstabrufTest {
         for (sprache in listOf(Lang.DE, Lang.EN)) {
             I18n.lang = sprache
             for (q in NUR_ANSEHEN) {
-                assertTrue(q.id, S.saAnsehenName(q.id) != q.id)
-                assertTrue(q.id, S.saAnsehenInhalt(q.id).isNotBlank())
+                assertTrue(q.id, S.saViewName(q.id) != q.id)
+                assertTrue(q.id, S.saViewContent(q.id).isNotBlank())
             }
         }
         I18n.lang = Lang.DE
     }
 
     // In „Selbst anstoßen“ the one row for self-fetch remains in the group browser.
-    @Test fun selbstAnstossenBehaeltEineZeile() {
-        assertEquals(listOf(Anstossen.Eintrag.SELBSTABRUF), Anstossen.eintraege(Anstossen.Gruppe.BROWSER))
+    @Test fun selfTriggerKeepsOneRow() {
+        assertEquals(listOf(Anstossen.Eintrag.SELBSTABRUF), Anstossen.listEntries(Anstossen.Gruppe.BROWSER))
     }
 }

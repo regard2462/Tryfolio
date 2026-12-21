@@ -9,8 +9,8 @@ import kotlin.math.withSign
 import kotlin.native.identityHashCode
 
 internal object System {
-    fun currentTimeMillis(): Long = app.tryfolio.ios.jetztMs()
-    fun nanoTime(): Long = app.tryfolio.ios.uhrNs()
+    fun currentTimeMillis(): Long = app.tryfolio.ios.nowMillis()
+    fun nanoTime(): Long = app.tryfolio.ios.uptimeNanos()
     fun getProperty(name: String): String? = null
     fun getProperty(name: String, standard: String): String = standard
     fun getenv(name: String): String? = null
@@ -115,24 +115,24 @@ internal object Charsets {
     val UTF_16LE: java.nio.charset.Charset = java.nio.charset.Charset.forName("UTF-16LE")
 }
 
-internal fun String.format(vararg args: Any?): String = app.tryfolio.ios.jvm.formatieren(null, this, args)
-internal fun String.format(locale: java.util.Locale?, vararg args: Any?): String = app.tryfolio.ios.jvm.formatieren(locale, this, args)
+internal fun String.format(vararg args: Any?): String = app.tryfolio.ios.jvm.formatJavaStyle(null, this, args)
+internal fun String.format(locale: java.util.Locale?, vararg args: Any?): String = app.tryfolio.ios.jvm.formatJavaStyle(locale, this, args)
 // Like the JVM extensions kotlin.text.lowercase(Locale) and uppercase(Locale); Kotlin/Native always computes without a language (Locale.ROOT)
 internal fun String.lowercase(locale: java.util.Locale): String = lowercase()
 internal fun String.uppercase(locale: java.util.Locale): String = uppercase()
 
-internal fun String.Companion.format(format: String, vararg args: Any?): String = app.tryfolio.ios.jvm.formatieren(null, format, args)
+internal fun String.Companion.format(format: String, vararg args: Any?): String = app.tryfolio.ios.jvm.formatJavaStyle(null, format, args)
 internal fun String.Companion.format(locale: java.util.Locale?, format: String, vararg args: Any?): String =
-    app.tryfolio.ios.jvm.formatieren(locale, format, args)
+    app.tryfolio.ios.jvm.formatJavaStyle(locale, format, args)
 
-internal fun String(bytes: ByteArray, charset: java.nio.charset.Charset): String = app.tryfolio.ios.jvm.dekodieren(bytes, charset)
+internal fun String(bytes: ByteArray, charset: java.nio.charset.Charset): String = app.tryfolio.ios.jvm.decodeText(bytes, charset)
 internal fun String(bytes: ByteArray, offset: Int, length: Int, charset: java.nio.charset.Charset): String =
-    app.tryfolio.ios.jvm.dekodieren(bytes.copyOfRange(offset, offset + length), charset)
+    app.tryfolio.ios.jvm.decodeText(bytes.copyOfRange(offset, offset + length), charset)
 internal fun String(bytes: ByteArray): String = bytes.decodeToString()
 internal fun String(chars: CharArray): String = chars.concatToString()
 internal fun String(chars: CharArray, offset: Int, length: Int): String = chars.concatToString(offset, offset + length)
-internal fun String.toByteArray(charset: java.nio.charset.Charset = Charsets.UTF_8): ByteArray = app.tryfolio.ios.jvm.kodieren(this, charset)
-internal fun ByteArray.toString(charset: java.nio.charset.Charset): String = app.tryfolio.ios.jvm.dekodieren(this, charset)
+internal fun String.toByteArray(charset: java.nio.charset.Charset = Charsets.UTF_8): ByteArray = app.tryfolio.ios.jvm.encodeText(this, charset)
+internal fun ByteArray.toString(charset: java.nio.charset.Charset): String = app.tryfolio.ios.jvm.decodeText(this, charset)
 
 internal val kotlinx.coroutines.Dispatchers.IO: kotlinx.coroutines.CoroutineDispatcher get() = app.tryfolio.ios.ioDispatcher
 

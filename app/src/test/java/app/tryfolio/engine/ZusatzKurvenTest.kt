@@ -10,18 +10,18 @@ import java.time.LocalDate
 class ZusatzKurvenTest {
 
     @Test
-    fun riksbankReihenZuKurven() {
-        val zehn = ZusatzKurven.riksbankLesen("""[{"date":"2026-11-30","value":2.974},{"date":"2026-12-01","value":3.03},{"date":"2026-12-02","value":null}]""")
+    fun riksbankSeriesToCurves() {
+        val zehn = ZusatzKurven.parseRiksbank("""[{"date":"2026-11-30","value":2.974},{"date":"2026-12-01","value":3.03},{"date":"2026-12-02","value":null}]""")
         assertEquals(setOf(LocalDate.of(2026, 11, 30).toEpochDay(), LocalDate.of(2026, 12, 1).toEpochDay()), zehn.keys)
-        val zwei = ZusatzKurven.riksbankLesen("""[{"date":"2026-12-01","value":2.1}]""")
-        val k = ZusatzKurven.riksbankKurven(mapOf("SEGVB10YC" to zehn, "SEGVB2YC" to zwei))
+        val zwei = ZusatzKurven.parseRiksbank("""[{"date":"2026-12-01","value":2.1}]""")
+        val k = ZusatzKurven.riksbankCurves(mapOf("SEGVB10YC" to zehn, "SEGVB2YC" to zwei))
         // only the day with two maturities gives a curve
         assertEquals(1, k.size)
-        assertEquals(2.1, k[0].wert(730)!!, 1e-9)
-        assertEquals(3.03, k[0].wert(Marktkurven.ZEHN_JAHRE)!!, 1e-9)
-        assertTrue(ZusatzKurven.riksbankLesen("kaputt").isEmpty())
+        assertEquals(2.1, k[0].valueFor(730)!!, 1e-9)
+        assertEquals(3.03, k[0].valueFor(Marktkurven.ZEHN_JAHRE)!!, 1e-9)
+        assertTrue(ZusatzKurven.parseRiksbank("kaputt").isEmpty())
         assertEquals("https://api.riksbank.se/swea/v1/Observations/SEGVB10YC/2026-11-01/2026-12-07",
-            ZusatzKurven.riksbankAdresse("SEGVB10YC", LocalDate.of(2026, 11, 1), LocalDate.of(2026, 12, 7)))
+            ZusatzKurven.riksbankUrl("SEGVB10YC", LocalDate.of(2026, 11, 1), LocalDate.of(2026, 12, 7)))
     }
 
     private val kopf = "Tipo Titulo;Data Vencimento;Data Base;Taxa Compra Manha;Taxa Venda Manha;PU Compra Manha;PU Venda Manha;PU Base Manha"
@@ -42,23 +42,23 @@ class ZusatzKurvenTest {
     private val alt = listOf("Tesouro Prefixado;01/01/2027;01/01/2025;12,00;12,10;1;1;1", "Tesouro Prefixado;01/01/2028;01/01/2025;12,50;12,60;1;1;1")
 
     @Test
-    fun brasilienKurveAufVolleJahre() {
+    fun brazilCurveOnFullYears() {
         val ab = LocalDate.of(2026, 1, 1).toEpochDay()
-        val k = ZusatzKurven.brasilienKurven((listOf(kopf) + tagA + tagB + alt).asSequence(), ab)
+        val k = ZusatzKurven.brazilCurves((listOf(kopf) + tagA + tagB + alt).asSequence(), ab)
         // Selic does not count, the rows before ab are not read, oldest curve first
         assertEquals(listOf(LocalDate.of(2026, 12, 3).toEpochDay(), LocalDate.of(2026, 12, 4).toEpochDay()), k.map { it.tag })
         val heute = k.last()
-        assertEquals(13.7516, heute.wert(365)!!, 1e-3)
-        assertEquals(14.5113, heute.wert(1825)!!, 1e-3)
-        assertEquals(14.6085, heute.wert(3650)!!, 1e-3)
+        assertEquals(13.7516, heute.valueFor(365)!!, 1e-3)
+        assertEquals(14.5113, heute.valueFor(1825)!!, 1e-3)
+        assertEquals(14.6085, heute.valueFor(3650)!!, 1e-3)
         // the previous day only reaches to 2029 (about 759 days): one and two years, no third
         assertEquals(listOf(365, 730), k.first().punkte.map { it.tage })
-        assertNull(k.first().wert(1095))
+        assertNull(k.first().valueFor(1095))
     }
 
     @Test
-    fun brasilienZuWenigPunkte() {
-        assertNull(ZusatzKurven.brasilienKurve(1, mapOf(100 to 10.0)))
-        assertTrue(ZusatzKurven.brasilienKurven(sequenceOf(kopf, "Tesouro Selic;01/03/2031;04/12/2026;0,12;0,13;1;1;1"), 0).isEmpty())
+    fun brazilTooFewPoints() {
+        assertNull(ZusatzKurven.brazilCurve(1, mapOf(100 to 10.0)))
+        assertTrue(ZusatzKurven.brazilCurves(sequenceOf(kopf, "Tesouro Selic;01/03/2031;04/12/2026;0,12;0,13;1;1;1"), 0).isEmpty())
     }
 }

@@ -25,7 +25,7 @@ import app.tryfolio.engine.GlobusLand
 import app.tryfolio.engine.Leitzins
 import app.tryfolio.i18n.I18n
 import app.tryfolio.i18n.LeitzinsTexte
-import app.tryfolio.market.ohneAbbruch
+import app.tryfolio.market.rethrowCancellation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
@@ -49,12 +49,12 @@ internal object LeitzinsLader {
     @Volatile private var stand: Leitzins.Datei? = null
     @Volatile private var versucht = false
 
-    fun gespeichert(): Leitzins.Datei? = stand
+    fun storedValue(): Leitzins.Datei? = stand
 
-    suspend fun laden(): Leitzins.Datei? {
+    suspend fun loadFrom(): Leitzins.Datei? {
         if (versucht) return stand
         val d = withContext(Dispatchers.Default) {
-            runCatching { Leitzins.lesen(app.tryfolio.market.Daten.text(Leitzins.DATEI)) }.getOrNull()
+            runCatching { Leitzins.readFrom(app.tryfolio.market.Daten.text(Leitzins.DATEI)) }.getOrNull()
         }
         stand = d
         versucht = true
@@ -62,54 +62,54 @@ internal object LeitzinsLader {
     }
 }
 
-private fun datum(tag: LocalDate): String = Fmt.date(tag.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli())
+private fun dateOf(tag: LocalDate): String = Fmt.date(tag.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli())
 
 @Composable
-internal fun LaenderLeitzins(state: AppState, land: GlobusLand) {
-    var datei by remember { mutableStateOf(LeitzinsLader.gespeichert()) }
-    LaunchedEffect(Unit) { if (datei == null) datei = LeitzinsLader.laden() }
+internal fun CountryPolicyRate(state: AppState, land: GlobusLand) {
+    var datei by remember { mutableStateOf(LeitzinsLader.storedValue()) }
+    LaunchedEffect(Unit) { if (datei == null) datei = LeitzinsLader.loadFrom() }
     val d = datei ?: return
-    val gebuendelt = remember(d, land) { Leitzins.fuer(d, land.a2) } ?: return
+    val gebuendelt = remember(d, land) { Leitzins.forItem(d, land.a2) } ?: return
     // Newer daily values of the BIS (stored for one day); without network the bundled state remains
     var reihe by remember(gebuendelt) { mutableStateOf(gebuendelt) }
     LaunchedEffect(gebuendelt) {
-        ohneAbbruch { state.globusLeitzinsTage(Leitzins.gebiet(land.a2), gebuendelt) }.getOrNull()?.let { reihe = Leitzins.ergaenzen(gebuendelt, it) }
+        rethrowCancellation { state.globePolicyRateDays(Leitzins.rateArea(land.a2), gebuendelt) }.getOrNull()?.let { reihe = Leitzins.supplement(gebuendelt, it) }
     }
-    val kern = remember(reihe) { Leitzins.kern(reihe) } ?: return
+    val kern = remember(reihe) { Leitzins.coreOf(reihe) } ?: return
     // If the series ends more than two years ago (country without ongoing reporting), the section is omitted
     val heute = remember { LocalDate.now() }
     if (reihe.bis < heute.year * 12 + heute.monthValue - 1 - 24) return
     var offen by rememberSaveable("leitzins") { mutableStateOf(false) }
     var info by remember { mutableStateOf(false) }
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
-    QuellenLeiste(listOf(LaenderQuellen.bis()))
+    SourceBar(listOf(LaenderQuellen.untilFor()))
 
-    HistorieKopf(lt("titel"), offen) { offen = !offen }
+    CountryHistoryHeader(lt("titel"), offen) { offen = !offen }
     Row(Modifier.fillMaxWidth().clickable { info = true }.padding(horizontal = 20.dp, vertical = 4.dp)) {
         Text(Fmt.pct(kern.satz, 2), style = MaterialTheme.typography.headlineSmall, maxLines = 1, softWrap = false, modifier = Modifier.alignByBaseline())
         Spacer(Modifier.width(10.dp))
-        val seit = if (kern.nurMonat) Fmt.monthShortYear(YearMonth.of(kern.seit.year, kern.seit.monthValue)) else datum(kern.seit)
+        val seit = if (kern.nurMonat) Fmt.monthShortYear(YearMonth.of(kern.seit.year, kern.seit.monthValue)) else dateOf(kern.seit)
         Text(lt("seit", seit), style = MaterialTheme.typography.bodyMedium, color = grau, maxLines = 1, softWrap = false, modifier = Modifier.alignByBaseline())
     }
     if (offen) {
-        val ab = remember(reihe) { Leitzins.verlaufAb(reihe, VERLAUF_JAHRE) }
-        val punkte = remember(reihe, ab) { Leitzins.treppe(reihe, ab) }
+        val ab = remember(reihe) { Leitzins.historyFrom(reihe, VERLAUF_JAHRE) }
+        val punkte = remember(reihe, ab) { Leitzins.stepLine(reihe, ab) }
         val abJahr = (ab / 12).toString()
         if (punkte.size >= 2) {
-            LbUnterkopf(lt("verlauf", abJahr))
-            HistDiagramm(
+            LbSubHeader(lt("verlauf", abJahr))
+            HistChart(
                 listOf(HistLinie("", punkte, MaterialTheme.colorScheme.primary)), punkte.first().first, punkte.last().first, log = false, marken = emptyList(),
                 achsenText = { Fmt.pct(it, if (abs(it - Math.round(it)) < 1e-9) 0 else 1) }, endeText = { Fmt.pct(it, 2) },
                 beschreibung = lt("verlauf", abJahr), hoehe = 170.dp,
             )
-            Leitzins.spanne(reihe, ab)?.let { (tief, hoch) -> LbZeile(lt("spanne", abJahr), lt("spanne.wert", Fmt.pct(tief, 2), Fmt.pct(hoch, 2))) }
+            Leitzins.spreadOf(reihe, ab)?.let { (tief, hoch) -> LbRow(lt("spanne", abJahr), lt("spanne.wert", Fmt.pct(tief, 2), Fmt.pct(hoch, 2))) }
         }
         val schritte = reihe.schritte.takeLast(SCHRITTE_GEZEIGT).reversed()
         if (schritte.isNotEmpty()) {
-            LbUnterkopf(lt("schritte"))
+            LbSubHeader(lt("schritte"))
             for (s in schritte) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(datum(s.tag), style = MaterialTheme.typography.bodyMedium, color = grau, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))
+                    Text(dateOf(s.tag), style = MaterialTheme.typography.bodyMedium, color = grau, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))
                     ChangeValue(
                         s.aenderung, lt("schritt", Fmt.num(abs(s.aenderung), 2), Fmt.pct(s.nachher, 2)), style = MaterialTheme.typography.bodyMedium,
                         colored = false, nullAusText = false,
@@ -119,7 +119,7 @@ internal fun LaenderLeitzins(state: AppState, land: GlobusLand) {
         }
     }
     if (info) {
-        val stand = Alter.tag(d.stand)?.let { Fmt.date(it * 86_400_000L) } ?: d.stand
-        MarktInfoBlatt(lt("titel"), lt("info", stand)) { info = false }
+        val stand = Alter.dayOf(d.stand)?.let { Fmt.date(it * 86_400_000L) } ?: d.stand
+        MarketInfoSheet(lt("titel"), lt("info", stand)) { info = false }
     }
 }

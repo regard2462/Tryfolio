@@ -76,7 +76,7 @@ object WichtigThemen {
 
     // Post of the president by main topic (TruthNews.themen): central bank, crypto, named company, energy, stock market, then
     // economy (only without a political topic), dollar; otherwise politics (tariffs, trade, laws, taxes, geopolitics).
-    internal fun trumpKategorie(themen: List<String>): Kat {
+    internal fun trumpCategory(themen: List<String>): Kat {
         val politisch = themen.any { it == "zoelle" || it == "handel" || it == "geopolitik" || it == "gesetze" || it == "steuern" }
         return when {
             "notenbank" in themen -> Kat.ZENTRALBANKEN
@@ -92,13 +92,13 @@ object WichtigThemen {
 
     // Category of a headline: event type from the rating (war, rate decision) first, otherwise the keyword
     // that is furthest forward counts („Gold steigt, weil die Fed ...“ is a commodity item). Without a keyword the feed.
-    fun kategorie(e: Rss.Eintrag, gruende: List<String>): Kat {
+    fun categoryOfNews(e: Rss.Eintrag, gruende: List<String>): Kat {
         val t = e.titel
-        if (Rss.Kategorie.TRUMP in e.kategorien) return trumpKategorie(e.themen)
+        if (Rss.Kategorie.TRUMP in e.kategorien) return trumpCategory(e.themen)
         if (Rss.Kategorie.KRIEG in e.kategorien) return Kat.KRIEG
         if ("Zinsentscheid" in gruende) return Kat.ZENTRALBANKEN
         // War (0.88): own category; if the headline is about commodity or market prices, it stays politics
-        if (KriegStichwoerter.ist(t) && !ROHSTOFFE.containsMatchIn(t) && !MARKT.containsMatchIn(t)) return Kat.KRIEG
+        if (KriegStichwoerter.isWarHeadline(t) && !ROHSTOFFE.containsMatchIn(t) && !MARKT.containsMatchIn(t)) return Kat.KRIEG
         if ("Krieg und Konflikt" in gruende) return Kat.POLITIK
         val vorn = listOf(Kat.KRYPTO to KRYPTO, Kat.ZENTRALBANKEN to ZENTRALBANK, Kat.POLITIK to POLITIK, Kat.KONJUNKTUR to KONJ_KERN, Kat.ROHSTOFFE to ROHSTOFFE, Kat.MAERKTE to MARKT)
             .mapNotNull { (k, rx) -> rx.find(t)?.let { k to it.range.first } }
@@ -107,7 +107,7 @@ object WichtigThemen {
         if (e.quellen.any { it in ZB_QUELLEN }) return Kat.ZENTRALBANKEN
         if ("Handelspolitik" in gruende) return Kat.POLITIK
         if ("Konjunkturdaten" in gruende || KONJUNKTUR.containsMatchIn(t) || e.quellen.any { it in AMT_QUELLEN }) return Kat.KONJUNKTUR
-        if ("Unternehmen" in gruende || Wichtig.nenntGrossfirma(t) || UNTERNEHMEN.containsMatchIn(t)) return Kat.UNTERNEHMEN
+        if ("Unternehmen" in gruende || Wichtig.mentionsMajorCompany(t) || UNTERNEHMEN.containsMatchIn(t)) return Kat.UNTERNEHMEN
         return when {
             Rss.Kategorie.KRYPTO in e.kategorien -> Kat.KRYPTO
             e.quellen.any { it in UNT_QUELLEN } -> Kat.UNTERNEHMEN
@@ -123,18 +123,18 @@ object WichtigThemen {
     }
 
     // null without an item: then the subcategory is not shown
-    fun durchbrueche(meldungen: List<Durchbrueche.Meldung>?, jetzt: Long): DurchbruchTeil? =
-        Durchbrueche.gruppieren(meldungen.orEmpty(), jetzt).takeIf { it.isNotEmpty() }?.let { DurchbruchTeil(it) }
+    fun breakthroughsOf(meldungen: List<Durchbrueche.Meldung>?, jetzt: Long): DurchbruchTeil? =
+        Durchbrueche.groupByTopic(meldungen.orEmpty(), jetzt).takeIf { it.isNotEmpty() }?.let { DurchbruchTeil(it) }
 
     // The item as a headline, so that a tap opens the article in the news sheet
-    fun alsEintrag(m: Durchbrueche.Meldung): Rss.Eintrag = Rss.Eintrag(titel = m.titel, link = m.link, zeit = m.zeit, herausgeber = m.quelle, quelle = m.quelle)
+    fun toFeedEntry(m: Durchbrueche.Meldung): Rss.Eintrag = Rss.Eintrag(titel = m.titel, link = m.link, zeit = m.zeit, herausgeber = m.quelle, quelle = m.quelle)
 
     // Path to the topic's row in Maerkte, Trends
-    fun wegZumThema(thema: String): String = "maerkte/trends/durchbrueche:$thema"
+    fun topicRoute(thema: String): String = "maerkte/trends/durchbrueche:$thema"
 
     // The topics alternating between categories. Round 1: the most important topic of each category, ordered by points
     // (on a tie the newer one), round 2: the second most important of each category, and so on.
-    fun abwechselnd(themen: List<Thema>): List<Thema> {
+    fun interleaveTopics(themen: List<Thema>): List<Thema> {
         val vergleich = compareByDescending<Thema> { it.punkte }.thenByDescending { it.kopf.zeit }.thenBy { it.kat.ordinal }
         val jeKat = themen.groupBy { it.kat }.mapValues { (_, l) -> l.sortedWith(vergleich) }
         val runden = jeKat.values.maxOfOrNull { it.size } ?: 0
@@ -144,17 +144,17 @@ object WichtigThemen {
     }
 
     // Topics from the headlines: the same selection as Wichtig.wichtige, one topic per story, in the order of
-    // abwechselnd(). depot: terms from portfolio and watchlist (Wichtig.depotBegriffe).
-    fun themen(liste: List<Rss.Eintrag>, depot: List<String> = emptyList(), nurEnglisch: Boolean = false): List<Thema> {
-        val gruppen = Wichtig.gruppen(liste, depot, nurEnglisch)
+    // interleaveTopics(). depot: terms from portfolio and watchlist (Wichtig.portfolioSearchTerms).
+    fun topicsOf(liste: List<Rss.Eintrag>, depot: List<String> = emptyList(), nurEnglisch: Boolean = false): List<Thema> {
+        val gruppen = Wichtig.groupsOf(liste, depot, nurEnglisch)
         if (gruppen.isEmpty()) return emptyList()
         val nachId = HashMap<String, Rss.Eintrag>(liste.size * 2)
         for (e in liste) nachId.putIfAbsent(e.id, e)
         val themen = gruppen.mapNotNull { g ->
             val kopf = nachId[g.kopf] ?: return@mapNotNull null
             val weitere = g.weitere.mapNotNull { nachId[it] }.sortedByDescending { it.zeit }
-            Thema(kopf, weitere, kategorie(kopf, Wichtig.bewerten(kopf, depot).gruende), g.punkte)
+            Thema(kopf, weitere, categoryOfNews(kopf, Wichtig.assess(kopf, depot).gruende), g.punkte)
         }
-        return abwechselnd(themen)
+        return interleaveTopics(themen)
     }
 }

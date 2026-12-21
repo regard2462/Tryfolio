@@ -13,131 +13,131 @@ import java.nio.file.Files
 
 // Switches for Windows, macOS and Linux: testable without a window and without the respective operating system.
 class PlattformWeichenTest {
-    private fun tmp() = Files.createTempDirectory("tryfolio-weichen").toFile().also { it.deleteOnExit() }
+    private fun syncTempFolder() = Files.createTempDirectory("tryfolio-weichen").toFile().also { it.deleteOnExit() }
     private val schirm = listOf(Rectangle(0, 0, 1920, 1080))
 
-    @Test fun betriebssystemErkennen() {
-        assertEquals(Os.WINDOWS, Os.erkennen("Windows 11"))
-        assertEquals(Os.MAC, Os.erkennen("Mac OS X"))
-        assertEquals(Os.MAC, Os.erkennen("Darwin"))
-        assertEquals(Os.LINUX, Os.erkennen("Linux"))
-        assertEquals(Os.LINUX, Os.erkennen(null))
-        assertEquals(Os.LINUX, Os.erkennen("FreeBSD"))
+    @Test fun detectOperatingSystem() {
+        assertEquals(Os.WINDOWS, Os.recognize("Windows 11"))
+        assertEquals(Os.MAC, Os.recognize("Mac OS X"))
+        assertEquals(Os.MAC, Os.recognize("Darwin"))
+        assertEquals(Os.LINUX, Os.recognize("Linux"))
+        assertEquals(Os.LINUX, Os.recognize(null))
+        assertEquals(Os.LINUX, Os.recognize("FreeBSD"))
     }
 
-    @Test fun kuerzelStrgUndCmd() {
+    @Test fun shortcutCtrlAndCmd() {
         // Mac: only Cmd, Strg belongs to Emacs keys in the text field
-        assertTrue(Kuerzel.hauptTaste(Os.MAC, ctrl = false, meta = true))
-        assertFalse(Kuerzel.hauptTaste(Os.MAC, ctrl = true, meta = false))
+        assertTrue(Kuerzel.primaryModifierPressed(Os.MAC, ctrl = false, meta = true))
+        assertFalse(Kuerzel.primaryModifierPressed(Os.MAC, ctrl = true, meta = false))
         // Windows and Linux: only Strg, the Super key is left to the system
-        assertTrue(Kuerzel.hauptTaste(Os.WINDOWS, ctrl = true, meta = false))
-        assertTrue(Kuerzel.hauptTaste(Os.LINUX, ctrl = true, meta = false))
-        assertFalse(Kuerzel.hauptTaste(Os.LINUX, ctrl = false, meta = true))
-        assertTrue(Kuerzel.fensterSchliessen(Os.MAC, meta = true))
-        assertFalse(Kuerzel.fensterSchliessen(Os.LINUX, meta = true))
-        assertTrue(Kuerzel.einstellungen(Os.MAC, meta = true))
-        assertFalse(Kuerzel.einstellungen(Os.WINDOWS, meta = true))
+        assertTrue(Kuerzel.primaryModifierPressed(Os.WINDOWS, ctrl = true, meta = false))
+        assertTrue(Kuerzel.primaryModifierPressed(Os.LINUX, ctrl = true, meta = false))
+        assertFalse(Kuerzel.primaryModifierPressed(Os.LINUX, ctrl = false, meta = true))
+        assertTrue(Kuerzel.closesWindow(Os.MAC, meta = true))
+        assertFalse(Kuerzel.closesWindow(Os.LINUX, meta = true))
+        assertTrue(Kuerzel.opensSettings(Os.MAC, meta = true))
+        assertFalse(Kuerzel.opensSettings(Os.WINDOWS, meta = true))
     }
 
-    @Test fun kuerzelAnzeige() {
-        assertEquals("Suchen (Cmd+K)", Kuerzel.anzeigen(Os.MAC, "Suchen (Strg+K)"))
-        assertEquals("Search (Cmd+K)", Kuerzel.anzeigen(Os.MAC, "Search (Ctrl+K)"))
-        assertEquals("Suchen (Strg+K)", Kuerzel.anzeigen(Os.LINUX, "Suchen (Strg+K)"))
-        assertEquals("Search (Ctrl+K)", Kuerzel.anzeigen(Os.WINDOWS, "Search (Ctrl+K)"))
+    @Test fun shortcutDisplay() {
+        assertEquals("Suchen (Cmd+K)", Kuerzel.shortcutLabel(Os.MAC, "Suchen (Strg+K)"))
+        assertEquals("Search (Cmd+K)", Kuerzel.shortcutLabel(Os.MAC, "Search (Ctrl+K)"))
+        assertEquals("Suchen (Strg+K)", Kuerzel.shortcutLabel(Os.LINUX, "Suchen (Strg+K)"))
+        assertEquals("Search (Ctrl+K)", Kuerzel.shortcutLabel(Os.WINDOWS, "Search (Ctrl+K)"))
     }
 
-    @Test fun datenordnerJeSystem() {
-        val home = tmp().path
-        val win = Plattform.ordnerFuer("Windows 11", home, File(home, "Roaming").path, null)
+    @Test fun dataFolderPerSystem() {
+        val home = syncTempFolder().path
+        val win = Plattform.dataDirFor("Windows 11", home, File(home, "Roaming").path, null)
         assertEquals(File(home, "Roaming").path, win.parent)
         assertTrue(win.name.startsWith("Tryfolio"))
-        val winOhne = Plattform.ordnerFuer("Windows 10", home, null, null)
+        val winOhne = Plattform.dataDirFor("Windows 10", home, null, null)
         // The Windows path carries the backslash on other systems too
         assertEquals("$home\\AppData\\Roaming", winOhne.parent)
-        val mac = Plattform.ordnerFuer("Mac OS X", home, null, null)
+        val mac = Plattform.dataDirFor("Mac OS X", home, null, null)
         assertEquals(File(File(home, "Library"), "Application Support").path, mac.parent)
         assertTrue(mac.name.startsWith("Tryfolio"))
         val xdg = File(home, "daten").path
-        val linuxXdg = Plattform.ordnerFuer("Linux", home, null, xdg)
+        val linuxXdg = Plattform.dataDirFor("Linux", home, null, xdg)
         assertEquals(xdg, linuxXdg.parent)
         assertTrue(linuxXdg.name.startsWith("tryfolio"))
-        val linux = Plattform.ordnerFuer("Linux", home, null, "  ")
+        val linux = Plattform.dataDirFor("Linux", home, null, "  ")
         assertEquals(File(File(home, ".local"), "share").path, linux.parent)
     }
 
-    @Test fun fensterLageSpeichernUndLaden() {
-        val datei = File(tmp(), FensterMerker.DATEI)
-        assertNull(FensterMerker.laden(datei, schirm))
-        FensterMerker.speichern(datei, FensterLage(500, 800, 120, 60, false))
-        val l = FensterMerker.laden(datei, schirm)!!
+    @Test fun saveAndLoadWindowPlacement() {
+        val datei = File(syncTempFolder(), FensterMerker.DATEI)
+        assertNull(FensterMerker.loadFrom(datei, schirm))
+        FensterMerker.persist(datei, FensterLage(500, 800, 120, 60, false))
+        val l = FensterMerker.loadFrom(datei, schirm)!!
         assertEquals(500, l.breite); assertEquals(800, l.hoehe)
         assertEquals(120, l.x); assertEquals(60, l.y)
         assertFalse(l.maximiert)
-        FensterMerker.speichern(datei, FensterLage(500, 800, 120, 60, true))
-        assertTrue(FensterMerker.laden(datei, schirm)!!.maximiert)
+        FensterMerker.persist(datei, FensterLage(500, 800, 120, 60, true))
+        assertTrue(FensterMerker.loadFrom(datei, schirm)!!.maximiert)
         // Without a screen list (no window system) the position stays unchanged
-        assertEquals(120, FensterMerker.laden(datei, emptyList())!!.x)
+        assertEquals(120, FensterMerker.loadFrom(datei, emptyList())!!.x)
     }
 
-    @Test fun fensterAusserhalbDerBildschirme() {
-        val datei = File(tmp(), FensterMerker.DATEI)
+    @Test fun windowOutsideScreens() {
+        val datei = File(syncTempFolder(), FensterMerker.DATEI)
         // Second screen unplugged: position gone, size stays
-        FensterMerker.speichern(datei, FensterLage(500, 800, 2500, 100, false))
-        val l = FensterMerker.laden(datei, schirm)!!
+        FensterMerker.persist(datei, FensterLage(500, 800, 2500, 100, false))
+        val l = FensterMerker.loadFrom(datei, schirm)!!
         assertNull(l.x); assertNull(l.y)
         assertEquals(500, l.breite)
         // With the second screen the position stays
         val zwei = listOf(Rectangle(0, 0, 1920, 1080), Rectangle(1920, 0, 1920, 1080))
-        assertEquals(2500, FensterMerker.laden(datei, zwei)!!.x)
+        assertEquals(2500, FensterMerker.loadFrom(datei, zwei)!!.x)
         // Title bar just outside: cannot be grabbed
-        assertFalse(FensterMerker.sichtbar(1900, 10, 420, schirm))
-        assertTrue(FensterMerker.sichtbar(1800, 10, 420, schirm))
-        assertFalse(FensterMerker.sichtbar(100, -200, 420, schirm))
+        assertFalse(FensterMerker.isShown(1900, 10, 420, schirm))
+        assertTrue(FensterMerker.isShown(1800, 10, 420, schirm))
+        assertFalse(FensterMerker.isShown(100, -200, 420, schirm))
     }
 
-    @Test fun fensterGroesseBegrenzt() {
+    @Test fun windowSizeIsBounded() {
         val klein = listOf(Rectangle(0, 0, 1366, 728))
-        val l = FensterMerker.begrenzen(FensterLage(3000, 3000, 0, 0, false), klein)
+        val l = FensterMerker.clampValue(FensterLage(3000, 3000, 0, 0, false), klein)
         assertEquals(1366, l.breite); assertEquals(728, l.hoehe)
-        val zuKlein = FensterMerker.begrenzen(FensterLage(100, 100, 0, 0, false), schirm)
+        val zuKlein = FensterMerker.clampValue(FensterLage(100, 100, 0, 0, false), schirm)
         assertEquals(FensterMerker.MIN_BREITE, zuKlein.breite); assertEquals(FensterMerker.MIN_HOEHE, zuKlein.hoehe)
     }
 
-    @Test fun beschaedigteDateiStartetMitStandard() {
-        val datei = File(tmp(), FensterMerker.DATEI)
+    @Test fun damagedFileStartsWithDefaults() {
+        val datei = File(syncTempFolder(), FensterMerker.DATEI)
         datei.writeText("breite=abc\nhoehe=\n")
-        assertNull(FensterMerker.laden(datei, schirm))
+        assertNull(FensterMerker.loadFrom(datei, schirm))
         datei.writeBytes(byteArrayOf(0, 1, 2, -1, -2))
-        assertNull(FensterMerker.laden(datei, schirm))
+        assertNull(FensterMerker.loadFrom(datei, schirm))
     }
 
-    @Test fun anfangsgroesse() {
-        assertEquals(420 to 900, FensterMerker.anfangsgroesse(null))
-        assertEquals(420 to 900, FensterMerker.anfangsgroesse(Rectangle(0, 0, 2560, 1400)))
+    @Test fun initialWindowSize() {
+        assertEquals(420 to 900, FensterMerker.initialWindowSize(null))
+        assertEquals(420 to 900, FensterMerker.initialWindowSize(Rectangle(0, 0, 2560, 1400)))
         // Laptop with 768 lines minus the bar: 90 % of the height
-        val h = FensterMerker.anfangsgroesse(Rectangle(0, 0, 1366, 728)).second
+        val h = FensterMerker.initialWindowSize(Rectangle(0, 0, 1366, 728)).second
         assertEquals((728 * 0.9).toInt(), h)
         assertNotNull(h)
     }
 
-    @Test fun einzelInstanz() {
-        val datei = File(tmp(), "tryfolio.lock")
+    @Test fun singleInstance() {
+        val datei = File(syncTempFolder(), "tryfolio.lock")
         val a = EinzelInstanzSperre(datei)
         val b = EinzelInstanzSperre(datei)
-        assertTrue(a.sperren())
-        assertTrue("zweimal sperren ist unschaedlich", a.sperren())
-        assertFalse("zweite Instanz muss scheitern", b.sperren())
-        a.freigeben()
-        assertTrue("nach dem Freigeben geht es wieder", b.sperren())
-        b.freigeben()
+        assertTrue(a.shouldBlock())
+        assertTrue("zweimal sperren ist unschaedlich", a.shouldBlock())
+        assertFalse("zweite Instanz muss scheitern", b.shouldBlock())
+        a.removeProtection()
+        assertTrue("nach dem Freigeben geht es wieder", b.shouldBlock())
+        b.removeProtection()
     }
 
-    @Test fun systemBefehle() {
+    @Test fun systemCommands() {
         assertEquals(listOf(listOf("open", "https://a.b")), SystemBefehle.browser(Os.MAC, "https://a.b"))
         assertEquals("xdg-open", SystemBefehle.browser(Os.LINUX, "https://a.b").first().first())
         assertEquals("rundll32", SystemBefehle.browser(Os.WINDOWS, "https://a.b").first().first())
         // Title and text with quotation marks go in only as arguments, never into the script text
-        val b = SystemBefehle.macMitteilung("Titel \"x\"", "Text \" & do shell script \"id\"")
+        val b = SystemBefehle.macNotificationCommand("Titel \"x\"", "Text \" & do shell script \"id\"")
         assertEquals("osascript", b.first())
         assertEquals("Text \" & do shell script \"id\"", b[b.size - 2])
         assertEquals("Titel \"x\"", b.last())

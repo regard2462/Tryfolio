@@ -28,17 +28,17 @@ object Kategorien {
     private val json = Json { ignoreUnknownKeys = true }
 
     // An unreadable state counts as empty.
-    fun lesen(text: String): KategorienStand =
+    fun readFrom(text: String): KategorienStand =
         if (text.isBlank()) KategorienStand() else runCatching { json.decodeFromString<KategorienStand>(text) }.getOrDefault(KategorienStand())
 
-    fun schreiben(stand: KategorienStand): String =
+    fun writeOut(stand: KategorienStand): String =
         if (stand == KategorienStand()) "" else json.encodeToString(stand)
 
     // A position with value and class (name of the asset class) for the initial proposal.
     class Wert(val key: String, val wert: Double, val klasse: String)
 
     // Initial proposal: one category per asset class with today's share in percent (one decimal place, sum 100).
-    fun vorschlag(werte: List<Wert>): KategorienStand {
+    fun suggestionFor(werte: List<Wert>): KategorienStand {
         val w = werte.filter { it.wert > 0 && it.wert.isFinite() }
         if (w.isEmpty()) return KategorienStand(vorgeschlagen = true)
         val summe = w.sumOf { it.wert }
@@ -51,26 +51,26 @@ object Kategorien {
         return KategorienStand(kats, zu, vorgeschlagen = true)
     }
 
-    fun neu(stand: KategorienStand, name: String, ziel: Double): KategorienStand {
+    fun createNew(stand: KategorienStand, name: String, ziel: Double): KategorienStand {
         val nr = (stand.kategorien.mapNotNull { it.id.removePrefix("k").toIntOrNull() }.maxOrNull() ?: 0) + 1
-        return stand.copy(kategorien = stand.kategorien + Kategorie("k$nr", name.trim(), sauber(ziel)), vorgeschlagen = true)
+        return stand.copy(kategorien = stand.kategorien + Kategorie("k$nr", name.trim(), sanitized(ziel)), vorgeschlagen = true)
     }
 
-    fun umbenennen(stand: KategorienStand, id: String, name: String): KategorienStand =
+    fun renameEntry(stand: KategorienStand, id: String, name: String): KategorienStand =
         stand.copy(kategorien = stand.kategorien.map { if (it.id == id) it.copy(name = name) else it })
 
-    fun zielSetzen(stand: KategorienStand, id: String, ziel: Double): KategorienStand =
-        stand.copy(kategorien = stand.kategorien.map { if (it.id == id) it.copy(ziel = sauber(ziel)) else it }, zieleGesetzt = true)
+    fun setCategoryTarget(stand: KategorienStand, id: String, ziel: Double): KategorienStand =
+        stand.copy(kategorien = stand.kategorien.map { if (it.id == id) it.copy(ziel = sanitized(ziel)) else it }, zieleGesetzt = true)
 
     // Sets the target of a category and scales the others in their previous ratio so that the sum stays 100.
-    fun zielVerteilen(stand: KategorienStand, id: String, ziel: Double): KategorienStand {
-        val neu = verteilen(stand.kategorien.associate { it.id to it.ziel }, id, ziel)
+    fun distributeTarget(stand: KategorienStand, id: String, ziel: Double): KategorienStand {
+        val neu = distributeByDay(stand.kategorien.associate { it.id to it.ziel }, id, ziel)
         return stand.copy(kategorien = stand.kategorien.map { it.copy(ziel = neu[it.id] ?: it.ziel) }, zieleGesetzt = true)
     }
 
     // Sets a value (percent) and distributes the rest up to 100 to the others in their previous ratio; if all
     // others are zero, in equal parts. With only one entry the value applies as it is.
-    fun verteilen(ziele: Map<String, Double>, key: String, wert: Double): Map<String, Double> {
+    fun distributeByDay(ziele: Map<String, Double>, key: String, wert: Double): Map<String, Double> {
         val v = if (wert.isFinite()) wert.coerceIn(0.0, 100.0) else 0.0
         val rest = ziele.filterKeys { it != key }
         if (rest.isEmpty()) return mapOf(key to v)
@@ -80,19 +80,19 @@ object Kategorien {
     }
 
     // On deletion the positions of the category fall to Ohne Kategorie (without category).
-    fun loeschen(stand: KategorienStand, id: String): KategorienStand =
+    fun deleteItem(stand: KategorienStand, id: String): KategorienStand =
         stand.copy(kategorien = stand.kategorien.filter { it.id != id }, zuordnung = stand.zuordnung.filterValues { it != id })
 
     // id = null: without category.
-    fun zuordnen(stand: KategorienStand, key: String, id: String?): KategorienStand =
+    fun assignSymbols(stand: KategorienStand, key: String, id: String?): KategorienStand =
         stand.copy(zuordnung = if (id == null || stand.kategorien.none { it.id == id }) stand.zuordnung - key else stand.zuordnung + (key to id))
 
-    fun zieleSpeichern(stand: KategorienStand, ziele: Map<String, Double>): KategorienStand =
+    fun saveTargets(stand: KategorienStand, ziele: Map<String, Double>): KategorienStand =
         stand.copy(positionsziele = ziele.filterValues { it.isFinite() && it >= 0 })
 
-    fun summeZiele(stand: KategorienStand): Double = stand.kategorien.sumOf { it.ziel }
+    fun targetSum(stand: KategorienStand): Double = stand.kategorien.sumOf { it.ziel }
 
-    private fun sauber(z: Double): Double = if (z.isFinite()) max(0.0, z) else 0.0
+    private fun sanitized(z: Double): Double = if (z.isFinite()) max(0.0, z) else 0.0
 
     // One row per category with positions (id null = positions without category): shares of the portfolio (0 to 1),
     // values in euros. abweichung = actual minus target.
@@ -107,26 +107,26 @@ object Kategorien {
     // category, target and order are distributed in today's ratio of the positions. Categories without a position do not
     // count. Positions without a category stay unchanged. With sell it is rebalanced; without it only
     // neuesGeld is used to buy, where the most is missing (if the money is not enough, proportionally).
-    fun plan(stand: KategorienStand, werte: List<Pair<String, Double>>, neuesGeld: Double, sell: Boolean, ohneName: String = ""): Plan {
+    fun planOf(stand: KategorienStand, werte: List<Pair<String, Double>>, neuesGeld: Double, sell: Boolean, ohneName: String = ""): Plan {
         val ids = stand.kategorien.map { it.id }.toSet()
-        fun kat(key: String): String? = stand.zuordnung[key]?.takeIf { it in ids }
+        fun categoryOf(key: String): String? = stand.zuordnung[key]?.takeIf { it in ids }
         val geld = if (sell) 0.0 else max(0.0, if (neuesGeld.isFinite()) neuesGeld else 0.0)
         val summe = werte.sumOf { it.second }
         val gesamt = summe + geld
-        val aktiv = stand.kategorien.filter { k -> werte.any { kat(it.first) == k.id } }
+        val aktiv = stand.kategorien.filter { k -> werte.any { categoryOf(it.first) == k.id } }
         val sumZiel = aktiv.sumOf { it.ziel }
-        val fest = werte.filter { kat(it.first) == null }.sumOf { it.second }
+        val fest = werte.filter { categoryOf(it.first) == null }.sumOf { it.second }
         val pool = summe - fest + geld
         if (werte.isEmpty() || sumZiel <= 0 || gesamt <= 0) {
-            return Plan(zeilenOhneZiel(stand, werte, ::kat, gesamt, ohneName), werte.map { (k, v) -> PortfolioTools.Trade(k, v, v, 0.0) })
+            return Plan(rowsWithoutTarget(stand, werte, ::categoryOf, gesamt, ohneName), werte.map { (k, v) -> PortfolioTools.Trade(k, v, v, 0.0) })
         }
         val zielJe = aktiv.associate { it.id to it.ziel / sumZiel * pool }
-        val istJe = aktiv.associate { k -> k.id to werte.filter { kat(it.first) == k.id }.sumOf { it.second } }
+        val istJe = aktiv.associate { k -> k.id to werte.filter { categoryOf(it.first) == k.id }.sumOf { it.second } }
         val bedarf = aktiv.associate { k -> k.id to max(0.0, zielJe.getValue(k.id) - istJe.getValue(k.id)) }
         val sumBedarf = bedarf.values.sum()
         val skala = if (sumBedarf > geld && sumBedarf > 0) geld / sumBedarf else 1.0
         val orders = werte.map { (key, v) ->
-            val id = kat(key) ?: return@map PortfolioTools.Trade(key, v, v, 0.0)
+            val id = categoryOf(key) ?: return@map PortfolioTools.Trade(key, v, v, 0.0)
             val anteil = if (istJe.getValue(id) > 0) v / istJe.getValue(id) else 0.0
             val ziel = zielJe.getValue(id) * anteil
             val betrag = if (sell) ziel - v else bedarf.getValue(id) * skala * anteil
@@ -137,7 +137,7 @@ object Kategorien {
         return Plan(zeilen, orders)
     }
 
-    private fun zeilenOhneZiel(stand: KategorienStand, werte: List<Pair<String, Double>>, kat: (String) -> String?, gesamt: Double, ohneName: String): List<Zeile> {
+    private fun rowsWithoutTarget(stand: KategorienStand, werte: List<Pair<String, Double>>, kat: (String) -> String?, gesamt: Double, ohneName: String): List<Zeile> {
         if (gesamt <= 0) return emptyList()
         val z = stand.kategorien.mapNotNull { k ->
             val v = werte.filter { kat(it.first) == k.id }.sumOf { it.second }
@@ -148,7 +148,7 @@ object Kategorien {
     }
 
     // Initial weights of the sliders per position: stored target, otherwise today's share in percent.
-    fun startGewichte(stand: KategorienStand, werte: List<Pair<String, Double>>): Map<String, Double> {
+    fun initialWeights(stand: KategorienStand, werte: List<Pair<String, Double>>): Map<String, Double> {
         val summe = werte.sumOf { it.second }
         return werte.associate { (k, v) -> k to (stand.positionsziele[k] ?: if (summe > 0) v / summe * 100.0 else 0.0) }
     }

@@ -44,7 +44,7 @@ import app.tryfolio.engine.Widerspruch
 import app.tryfolio.market.MarketApi
 
 // Year end (2025-09-30) as the app's date.
-private fun jahresende(ende: String): String =
+private fun yearEndLabel(ende: String): String =
     runCatching { Fmt.date(java.time.LocalDate.parse(ende).atTime(12, 0).toInstant(java.time.ZoneOffset.UTC).toEpochMilli()) }.getOrDefault(ende)
 
 // Values of a check for the justification: returns and ratios in percent, cash flow as an amount, shares as a count.
@@ -52,7 +52,7 @@ private fun jahresende(ende: String): String =
 // that the difference is visible
 private const val NBSP = '\u00A0'
 
-internal fun aktienText(v: Double, anderer: Double?): String {
+internal fun shareCountText(v: Double, anderer: Double?): String {
     val grob = Fmt.compact(v)
     if (anderer == null || anderer == v || Fmt.compact(anderer) != grob || kotlin.math.abs(v) < 1e6) return grob
     val stellen = if (kotlin.math.abs(v - anderer) >= 5e4) 1 else 3
@@ -61,10 +61,10 @@ internal fun aktienText(v: Double, anderer: Double?): String {
     return Fmt.num(v / 1e6, stellen) + NBSP + einheit
 }
 
-private fun pruefWert(punkt: Punkt, v: Double?, waehrung: String, anderer: Double? = null): String? = v?.let {
+private fun checkValueText(punkt: Punkt, v: Double?, waehrung: String, anderer: Double? = null): String? = v?.let {
     when (punkt) {
-        Punkt.CASHFLOW -> Fmt.mitSymbol(Fmt.compact(it), Derivatives.currencySymbol(waehrung))
-        Punkt.KEINE_NEUEN_AKTIEN -> aktienText(it, anderer)
+        Punkt.CASHFLOW -> Fmt.textWithSymbol(Fmt.compact(it), Derivatives.currencySymbol(waehrung))
+        Punkt.KEINE_NEUEN_AKTIEN -> shareCountText(it, anderer)
         Punkt.LIQUIDITAET_STEIGT, Punkt.UMSCHLAG_STEIGT -> Fmt.num(it, 2)
         else -> Fmt.pct(it * 100, 1)
     }
@@ -73,21 +73,21 @@ private fun pruefWert(punkt: Punkt, v: Double?, waehrung: String, anderer: Doubl
 // Piotroski F-score and Altman Z-score on the security page of a stock, without banks, insurers and
 // financials. The market value for Altman comes from the price (converted to the reporting currency).
 @Composable
-fun QualitaetKarte(state: AppState, symbol: String, quote: Quote?, profile: MarketApi.Profile?, kopf: Boolean = true) {
+fun QualityCard(state: AppState, symbol: String, quote: Quote?, profile: MarketApi.Profile?, kopf: Boolean = true) {
     val p = profile ?: return
-    if (Qualitaet.ausgenommen(p.sector, p.industry)) return
+    if (Qualitaet.isExcludedByTemplate(p.sector, p.industry)) return
     val signal = LocalSignal.current
     val fx by state.market.fxKurse.collectAsStateWithLifecycle()
     var jahre by remember(symbol) { mutableStateOf<List<Qualitaet.Jahr>?>(null) }
-    LaunchedEffect(symbol) { jahre = state.jahresabschluesse(symbol) }
+    LaunchedEffect(symbol) { jahre = state.annualStatements(symbol) }
     if (kopf) SectionHeader(S.qsTitel) else Spacer(Modifier.height(8.dp))
     val j = jahre ?: run { ToolNote(S.qsLaden); return }
-    val (f, z) = remember(j, p, quote?.marketCap, fx) { qualitaetAus(j, p, quote, fx) }
+    val (f, z) = remember(j, p, quote?.marketCap, fx) { qualityFrom(j, p, quote, fx) }
     val letztes = j.lastOrNull()
     val waehrung = letztes?.waehrung?.ifBlank { null } ?: p.financialCurrency.ifBlank { quote?.nativeCurrency.orEmpty() }
-    val m = remember(j) { Beneish.berechne(j) }
+    val m = remember(j) { Beneish.computeFrom(j) }
     // [0.83] Earnings quality: cash conversion and accruals (banks and insurers are already excluded above)
-    val eq = remember(j) { SegmentQualitaet.ertragsqualitaet(j) }
+    val eq = remember(j) { SegmentQualitaet.earningsQuality(j) }
     if (f == null && z == null && m == null && eq == null) { ToolNote(S.qsKeineDaten); return }
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
 
@@ -96,42 +96,42 @@ fun QualitaetKarte(state: AppState, symbol: String, quote: Quote?, profile: Mark
             .background(MaterialTheme.colorScheme.surfaceContainer).padding(vertical = 16.dp),
     ) {
         f?.let { pi ->
-            val stufe = Qualitaet.stufe(pi)
+            val stufe = Qualitaet.levelOf(pi)
             // Collapsed like Altman and Beneish: key number and arrow, the check items only on expanding
             var pruefOffen by rememberSaveable(symbol) { mutableStateOf(false) }
             Column(Modifier.fillMaxWidth().clickable { pruefOffen = !pruefOffen }.padding(horizontal = 16.dp, vertical = 4.dp)) {
                 Text(S.qsPiotroski, style = MaterialTheme.typography.titleSmall, color = grau)
                 Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    PunktText(
-                        S.qsScore(pi.score, pi.geprueft) + (stufe?.let { "  " + S.qsStufe(it.name) } ?: ""),
+                    DotSeparatedText(
+                        S.qsScore(pi.score, pi.geprueft) + (stufe?.let { "  " + S.qsLevel(it.name) } ?: ""),
                         style = MaterialTheme.typography.titleLarge,
                         color = when (stufe) { Qualitaet.Stufe.STARK -> signal.up; Qualitaet.Stufe.SCHWACH -> signal.down; else -> MaterialTheme.colorScheme.onSurface },
                         modifier = Modifier.weight(1f),
                     )
-                    AufklappPfeil(pruefOffen)
+                    ExpandArrow(pruefOffen)
                 }
                 Text(
                     Verstaendnis081Texte.t("v.pio") + if (pi.geprueft < pi.pruefungen.size) " " + Verstaendnis081Texte.t("v.pio.fehlt", pi.geprueft.toString(), (pi.pruefungen.size - pi.geprueft).toString()) else "",
                     style = MaterialTheme.typography.bodySmall, color = grau,
                 )
-                Text(S.qsJahre(jahresende(pi.jahr), jahresende(pi.vorjahr)), style = MaterialTheme.typography.bodySmall, color = grau)
+                Text(S.qsYears(yearEndLabel(pi.jahr), yearEndLabel(pi.vorjahr)), style = MaterialTheme.typography.bodySmall, color = grau)
             }
-            if (pruefOffen) SteckbriefMitTrenner("piotroski", mitName = false)
+            if (pruefOffen) ProfileSheetWithDivider("piotroski", mitName = false)
             if (pruefOffen) pi.pruefungen.forEach { pr ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp), verticalAlignment = Alignment.Top) {
                     Box(Modifier.width(24.dp).padding(top = 2.dp)) {
                         when (pr.erfuellt) {
                             true -> CheckMark(size = 14.dp, color = signal.up)
-                            false -> KreuzMark(size = 14.dp, color = signal.down)
-                            null -> PunktMark(size = 14.dp, color = grau)
+                            false -> CrossMark(size = 14.dp, color = signal.down)
+                            null -> DotMark(size = 14.dp, color = grau)
                         }
                     }
                     Column(Modifier.weight(1f)) {
-                        Text(S.qsPunkt(pr.punkt.name), style = MaterialTheme.typography.bodyMedium)
-                        val jetzt = pruefWert(pr.punkt, pr.jetzt, waehrung, pr.vorher)
+                        Text(S.qsPoint(pr.punkt.name), style = MaterialTheme.typography.bodyMedium)
+                        val jetzt = checkValueText(pr.punkt, pr.jetzt, waehrung, pr.vorher)
                         Text(
                             if (pr.erfuellt == null || jetzt == null) S.qsNichtPruefbar
-                            else begruendungFest(pr.punkt.name, jetzt, pruefWert(pr.punkt, pr.vorher, waehrung, pr.jetzt)) +
+                            else fixedRationale(pr.punkt.name, jetzt, checkValueText(pr.punkt, pr.vorher, waehrung, pr.jetzt)) +
                                 (if (pr.punkt == Punkt.KEINE_NEUEN_AKTIEN && pr.erfuellt == true && pr.jetzt != null && pr.vorher != null && pr.jetzt > pr.vorher) "\n" + S.qsAktienSpielraum else ""),
                             style = MaterialTheme.typography.bodySmall, color = grau,
                         )
@@ -145,30 +145,30 @@ fun QualitaetKarte(state: AppState, symbol: String, quote: Quote?, profile: Mark
             Column(Modifier.fillMaxWidth().clickable { teile = !teile }.padding(horizontal = 16.dp, vertical = 4.dp)) {
                 Text(S.qsAltman, style = MaterialTheme.typography.titleSmall, color = grau)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    PunktText(
+                    DotSeparatedText(
                         Fmt.num(a.z, 2) + "  " + S.qsZone(a.zone.name), style = MaterialTheme.typography.titleLarge,
                         color = when (a.zone) { Qualitaet.Zone.SICHER -> signal.up; Qualitaet.Zone.GEFAEHRDET -> signal.down; else -> MaterialTheme.colorScheme.onSurface },
                         modifier = Modifier.weight(1f),
                     )
-                    AufklappPfeil(teile)
+                    ExpandArrow(teile)
                 }
                 Text(Verstaendnis081Texte.t("v.alt"), style = MaterialTheme.typography.bodySmall, color = grau)
-                if (a.fassung == Qualitaet.Fassung.HERSTELLER) Text(S.qsAltmanJahr(jahresende(letztes?.quartal?.ende ?: letztes?.ende.orEmpty())) + ". " + S.qsZonen, style = MaterialTheme.typography.bodySmall, color = grau)
-                else Text(S.qsAltmanJahrAndere(jahresende(letztes?.quartal?.ende ?: letztes?.ende.orEmpty())) + ". " + S.qsZonenAndere, style = MaterialTheme.typography.bodySmall, color = grau)
+                if (a.fassung == Qualitaet.Fassung.HERSTELLER) Text(S.qsAltmanYear(yearEndLabel(letztes?.quartal?.ende ?: letztes?.ende.orEmpty())) + ". " + S.qsZonen, style = MaterialTheme.typography.bodySmall, color = grau)
+                else Text(S.qsAltmanYearOther(yearEndLabel(letztes?.quartal?.ende ?: letztes?.ende.orEmpty())) + ". " + S.qsZonenAndere, style = MaterialTheme.typography.bodySmall, color = grau)
             }
-            if (teile) SteckbriefMitTrenner("altman", variante = if (a.fassung == Qualitaet.Fassung.HERSTELLER) 0 else 1, mitName = false)
+            if (teile) ProfileSheetWithDivider("altman", variante = if (a.fassung == Qualitaet.Fassung.HERSTELLER) 0 else 1, mitName = false)
             if (teile) {
                 (if (a.fassung == Qualitaet.Fassung.HERSTELLER) listOf("WC" to a.betriebskapital, "RE" to a.ruecklagen, "EBIT" to a.ebit, "MV" to a.boersenwert, "UMSATZ" to a.umsatz)
                 else listOf("WC" to a.betriebskapital, "RE" to a.ruecklagen, "EBIT" to a.ebit, "BW" to a.boersenwert)).forEach { (k, v) ->
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 3.dp)) {
-                        Text(S.qsBaustein(k), style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.weight(1f))
+                        Text(S.qsBuildingBlock(k), style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.weight(1f))
                         Text(Fmt.num(v, 2), style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
         }
         // Real estate firms: Altman Z does not fit their balance sheet, the card says so instead of silently leaving it out
-        if (z == null && f != null && Widerspruch.altmanGeltung(p.sector, p.industry) == Widerspruch.AltmanGeltung.NICHT_ANWENDBAR) {
+        if (z == null && f != null && Widerspruch.altmanApplicability(p.sector, p.industry) == Widerspruch.AltmanGeltung.NICHT_ANWENDBAR) {
             Text(
                 Widerspruch081Texte.t("a.nichtAnw"), style = MaterialTheme.typography.bodySmall, color = grau,
                 modifier = Modifier.padding(horizontal = 16.dp).padding(top = 10.dp),
@@ -180,18 +180,18 @@ fun QualitaetKarte(state: AppState, symbol: String, quote: Quote?, profile: Mark
         }
         eq?.let { e ->
             if (f != null || z != null || m != null) Spacer(Modifier.height(10.dp))
-            ErtragsqualitaetZeile(symbol, e)
+            EarningsQualityRow(symbol, e)
         }
         // [0.90] Gross profitability, Altman EM (outside the USA), Montier C-score
-        Scores090Zeilen(symbol, j, p)
+        Scores090Rows(symbol, j, p)
     }
-    ErklaerungAufklappen(S.qsHinweis + (if (m != null) "\n\n" + beneishText("info", mWert(Beneish.SCHWELLE)) else ""), Modifier.padding(top = 4.dp))
+    ExpandableExplanation(S.qsHinweis + (if (m != null) "\n\n" + beneishText("info", beneishScoreText(Beneish.SCHWELLE)) else ""), Modifier.padding(top = 4.dp))
 }
 
 // [0.83] One row: cash conversion over the last years, below it the accruals ratio of the latest year. A tap shows
 // the years and the explanation.
 @Composable
-private fun ErtragsqualitaetZeile(symbol: String, e: SegmentQualitaet.Ertragsqualitaet) {
+private fun EarningsQualityRow(symbol: String, e: SegmentQualitaet.Ertragsqualitaet) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     var offen by rememberSaveable(symbol, "eq083") { mutableStateOf(false) }
     fun t(key: String, vararg w: String) = Qualitaet083Texte.t(key, *w)
@@ -205,7 +205,7 @@ private fun ErtragsqualitaetZeile(symbol: String, e: SegmentQualitaet.Ertragsqua
         else -> null
     }
     KeyValueRow(label, wert, onClick = { offen = !offen }, hint = hint, titel = true)
-    if (offen) SteckbriefMitTrenner("accruals", rand = 20.dp)
+    if (offen) ProfileSheetWithDivider("accruals", rand = 20.dp)
     if (offen) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 2.dp)) {
             Spacer(Modifier.weight(1f))
@@ -232,7 +232,7 @@ private fun ErtragsqualitaetZeile(symbol: String, e: SegmentQualitaet.Ertragsqua
 internal fun beneishText(key: String, vararg w: String): String = BeneishTexte.text(I18n.lang == Lang.DE, key, w.toList())
 
 // M-score with two decimals and the app's minus sign
-internal fun mWert(v: Double): String = (if (v < 0) "−" else "") + Fmt.num(kotlin.math.abs(v), 2)
+internal fun beneishScoreText(v: Double): String = (if (v < 0) "−" else "") + Fmt.num(kotlin.math.abs(v), 2)
 
 // Beneish M-score: value and classification, below it the position on the scale with the threshold as a mark; a tap shows the
 // eight metrics (calculation in engine/Beneish.kt).
@@ -245,20 +245,20 @@ private fun BeneishBlock(symbol: String, b: Beneish.Ergebnis) {
     Column(Modifier.fillMaxWidth().clickable { teile = !teile }.padding(horizontal = 16.dp, vertical = 4.dp)) {
         Text(beneishText("titel"), style = MaterialTheme.typography.titleSmall, color = grau)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            PunktText(
-                mWert(b.m) + "  " + beneishText(if (b.auffaellig) "auffaellig" else "unauffaellig"), style = MaterialTheme.typography.titleLarge,
+            DotSeparatedText(
+                beneishScoreText(b.m) + "  " + beneishText(if (b.auffaellig) "auffaellig" else "unauffaellig"), style = MaterialTheme.typography.titleLarge,
                 color = farbe, modifier = Modifier.weight(1f),
             )
-            AufklappPfeil(teile)
+            ExpandArrow(teile)
         }
         // What the level means, right below the value (the warning color never appears without the note next to it)
         Text(Verstaendnis081Texte.t(if (b.auffaellig) "v.ben.auf" else "v.ben.un"), style = MaterialTheme.typography.bodySmall, color = grau)
         Spacer(Modifier.height(6.dp))
-        LageBalken(Beneish.lage(b.m), if (b.auffaellig) signal.down else Kategorie.blau, marke = Beneish.lage(Beneish.SCHWELLE))
+        SituationBar(Beneish.situationOf(b.m), if (b.auffaellig) signal.down else Kategorie.blau, marke = Beneish.situationOf(Beneish.SCHWELLE))
         Spacer(Modifier.height(6.dp))
-        Text(beneishText("satz", jahresende(b.jahr), mWert(Beneish.SCHWELLE)), style = MaterialTheme.typography.bodySmall, color = grau)
+        Text(beneishText("satz", yearEndLabel(b.jahr), beneishScoreText(Beneish.SCHWELLE)), style = MaterialTheme.typography.bodySmall, color = grau)
     }
-    if (teile) SteckbriefMitTrenner("beneish", mitName = false)
+    if (teile) ProfileSheetWithDivider("beneish", mitName = false)
     if (teile) {
         Text(
             beneishText("teile"), style = MaterialTheme.typography.labelSmall, color = grau,
@@ -279,15 +279,15 @@ private fun BeneishBlock(symbol: String, b: Beneish.Ergebnis) {
 
 // Justification of a point: values stay together, wrapping only after the label and at the comma before the
 // comparison value.
-private fun begruendungFest(punkt: String, jetzt: String, vorher: String?): String {
-    val t = S.qsBegruendung(punkt, jetzt.replace(' ', '\u00A0'), vorher)
+private fun fixedRationale(punkt: String, jetzt: String, vorher: String?): String {
+    val t = S.qsReason(punkt, jetzt.replace(' ', '\u00A0'), vorher)
     val i = t.lastIndexOf(", ")
     return if (i < 0) t else t.substring(0, i + 2) + t.substring(i + 2).replace(' ', '\u00A0')
 }
 
 // Drawn cross in the style of the check mark (CheckMark): same stroke width, round ends.
 @Composable
-private fun KreuzMark(modifier: Modifier = Modifier, size: androidx.compose.ui.unit.Dp = 14.dp, color: androidx.compose.ui.graphics.Color, stroke: androidx.compose.ui.unit.Dp = 2.dp) {
+private fun CrossMark(modifier: Modifier = Modifier, size: androidx.compose.ui.unit.Dp = 14.dp, color: androidx.compose.ui.graphics.Color, stroke: androidx.compose.ui.unit.Dp = 2.dp) {
     androidx.compose.foundation.Canvas(modifier.size(size)) {
         val w = this.size.width
         val h = this.size.height
@@ -299,6 +299,6 @@ private fun KreuzMark(modifier: Modifier = Modifier, size: androidx.compose.ui.u
 
 // Gray dot for a point that cannot be checked.
 @Composable
-private fun PunktMark(modifier: Modifier = Modifier, size: androidx.compose.ui.unit.Dp = 14.dp, color: androidx.compose.ui.graphics.Color) {
+private fun DotMark(modifier: Modifier = Modifier, size: androidx.compose.ui.unit.Dp = 14.dp, color: androidx.compose.ui.graphics.Color) {
     androidx.compose.foundation.Canvas(modifier.size(size)) { drawCircle(color, radius = this.size.minDimension * 0.22f) }
 }

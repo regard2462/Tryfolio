@@ -38,7 +38,7 @@ object HistorieRechner {
     }
 
     // World: per year the mean of the returns of all countries with a value, from MIN_LAENDER countries on. null below MIN_JAHRE years.
-    fun welt(d: HistorieJst.Datei, art: Art = Art.AKTIEN): Basis? {
+    fun worldBasis(d: HistorieJst.Datei, art: Art = Art.AKTIEN): Basis? {
         val jahre = ArrayList<Int>()
         val werte = ArrayList<Double>()
         var meiste = 0
@@ -60,7 +60,7 @@ object HistorieRechner {
     }
 
     // One country (A3 of the source). null without a series or below MIN_JAHRE years with a value.
-    fun land(d: HistorieJst.Datei, a3: String, art: Art = Art.AKTIEN): Basis? {
+    fun countryOf(d: HistorieJst.Datei, a3: String, art: Art = Art.AKTIEN): Basis? {
         val l = d.laender[a3] ?: return null
         val r = l.reihen[art] ?: return null
         val jahre = ArrayList<Int>()
@@ -78,7 +78,7 @@ object HistorieRechner {
     // (matches the lognormal monthly steps of the calculators).
     class Kennzahlen(val rendite: Double, val schwankung: Double, val erstes: Int, val letztes: Int, val jahre: Int)
 
-    fun kennzahlen(b: Basis): Kennzahlen {
+    fun metricsFor(b: Basis): Kennzahlen {
         val l = DoubleArray(b.renditen.size) { ln(1.0 + b.renditen[it]) }
         val mittel = l.average()
         val varianz = if (l.size > 1) l.sumOf { (it - mittel) * (it - mittel) } / (l.size - 1) else 0.0
@@ -99,22 +99,22 @@ object HistorieRechner {
     // Worst and best period of n years without a gap and the number of such periods (overlapping)
     class Bandbreite(val jahre: Int, val schlecht: Zeitraum, val best: Zeitraum, val faelle: Int)
 
-    fun bandbreite(b: Basis, n: Int): Bandbreite? {
+    fun outcomeRange(b: Basis, n: Int): Bandbreite? {
         val s = starts(b, n)
         if (s.isEmpty()) return null
-        fun zeitraum(i: Int): Zeitraum {
+        fun periodFor(i: Int): Zeitraum {
             var w = 1.0
             for (k in i until i + n) w *= 1.0 + b.renditen[k]
             return Zeitraum(b.jahre[i], b.jahre[i + n - 1], (w.pow(1.0 / n) - 1.0) * 100.0)
         }
-        val alle = s.map { zeitraum(it) }
+        val alle = s.map { periodFor(it) }
         return Bandbreite(n, alle.minByOrNull { it.rendite }!!, alle.maxByOrNull { it.rendite }!!, alle.size)
     }
 
     // Nominal return in percent which, with inflation, gives the same real return
-    fun nominal(realPct: Double, inflationPct: Double): Double = ((1.0 + realPct / 100.0) * (1.0 + inflationPct / 100.0) - 1.0) * 100.0
+    fun nominalPercent(realPct: Double, inflationPct: Double): Double = ((1.0 + realPct / 100.0) * (1.0 + inflationPct / 100.0) - 1.0) * 100.0
 
-    private fun perzentil(sortiert: DoubleArray, q: Double): Double {
+    private fun percentileOf(sortiert: DoubleArray, q: Double): Double {
         if (sortiert.isEmpty()) return 0.0
         val pos = q * (sortiert.size - 1)
         val i = floor(pos).toInt().coerceIn(0, sortiert.size - 1)
@@ -123,7 +123,7 @@ object HistorieRechner {
     }
 
     // Monthly growth in the year with the real return r
-    private fun monat(r: Double): Double = (1.0 + r).pow(1.0 / 12.0)
+    private fun monthOf(r: Double): Double = (1.0 + r).pow(1.0 / 12.0)
 
     // Wealth accumulation over all historical sequences: one path per start year. The instalment flows in at the end of the month and
     // rises yearly by raisePct; with inflationPct it loses purchasing power as in PortfolioTools.project. All values real.
@@ -134,7 +134,7 @@ object HistorieRechner {
         val schlechtStart: Int, val schlechtEnde: Double, val bestStart: Int, val bestEnde: Double,
     )
 
-    fun aufbau(
+    fun buildUpPhase(
         b: Basis, start: Double, monthly: Double, years: Int, raisePct: Double = 0.0, inflationPct: Double = 0.0, target: Double = 0.0,
     ): Aufbau? {
         val y = years.coerceIn(1, 60)
@@ -150,7 +150,7 @@ object HistorieRechner {
             jeJahr[0][p] = v
             var treffer = if (target > 0 && v >= target) 0.0 else Double.NaN
             for (k in 0 until y) {
-                val g = monat(b.renditen[s[p] + k])
+                val g = monthOf(b.renditen[s[p] + k])
                 for (i in 1..12) {
                     val m = k * 12 + i
                     v = v * g + rate * exp(-inflation * m)
@@ -175,8 +175,8 @@ object HistorieRechner {
         val p75 = DoubleArray(y + 1); val p90 = DoubleArray(y + 1)
         for (k in 0..y) {
             val sortiert = jeJahr[k].sortedArray()
-            p10[k] = perzentil(sortiert, 0.10); p25[k] = perzentil(sortiert, 0.25); p50[k] = perzentil(sortiert, 0.50)
-            p75[k] = perzentil(sortiert, 0.75); p90[k] = perzentil(sortiert, 0.90)
+            p10[k] = percentileOf(sortiert, 0.10); p25[k] = percentileOf(sortiert, 0.25); p50[k] = percentileOf(sortiert, 0.50)
+            p75[k] = percentileOf(sortiert, 0.75); p90[k] = percentileOf(sortiert, 0.90)
         }
         val ende = jeJahr[y]
         val erreicht = if (target > 0) ende.count { it >= target } else 0
@@ -201,7 +201,7 @@ object HistorieRechner {
         val schlechtStart: Int, val schlechtLeerNach: Double?, val schlechtEnde: Double,
     )
 
-    fun entnahme(b: Basis, start: Double, monthly: Double, years: Int, inflationPct: Double, indexed: Boolean): Entnahme? {
+    fun withdrawalPhase(b: Basis, start: Double, monthly: Double, years: Int, inflationPct: Double, indexed: Boolean): Entnahme? {
         val y = years.coerceIn(1, 60)
         val s = starts(b, y)
         if (s.size < MIN_FAELLE) return null
@@ -210,9 +210,9 @@ object HistorieRechner {
         val inflation = ln(1.0 + inflationPct / 100.0) / 12.0
         // Purchasing power of the withdrawal in month m (0 = first): with adjustment it jumps back to the initial value every year
         val raten = DoubleArray(monate) { m -> exp(-inflation * m) * (if (indexed) exp(inflation * 12.0 * (m / 12)) else 1.0) }
-        val wachstum = Array(n) { p -> DoubleArray(y) { k -> monat(b.renditen[s[p] + k]) } }
+        val wachstum = Array(n) { p -> DoubleArray(y) { k -> monthOf(b.renditen[s[p] + k]) } }
 
-        fun anteil(w: Double): Double {
+        fun shareOf(w: Double): Double {
             var ok = 0
             for (p in 0 until n) {
                 var v = start
@@ -243,7 +243,7 @@ object HistorieRechner {
         val p10 = DoubleArray(y + 1); val p50 = DoubleArray(y + 1); val p90 = DoubleArray(y + 1)
         for (k in 0..y) {
             val sortiert = jeJahr[k].sortedArray()
-            p10[k] = perzentil(sortiert, 0.10); p50[k] = perzentil(sortiert, 0.50); p90[k] = perzentil(sortiert, 0.90)
+            p10[k] = percentileOf(sortiert, 0.10); p50[k] = percentileOf(sortiert, 0.50); p90[k] = percentileOf(sortiert, 0.90)
         }
         val leer = leerNach.filter { !it.isNaN() }
         val reicht = n - leer.size
@@ -254,7 +254,7 @@ object HistorieRechner {
         var schritte = 0
         while (start > 0 && hi - lo > 0.5 && schritte++ < 40) {
             val mid = (lo + hi) / 2
-            if (anteil(mid) >= 0.9) lo = mid else hi = mid
+            if (shareOf(mid) >= 0.9) lo = mid else hi = mid
         }
         val ende = jeJahr[y]
         val schlecht = (0 until n).minWithOrNull(compareBy<Int> { if (leerNach[it].isNaN()) Double.MAX_VALUE else leerNach[it] }.thenBy { ende[it] })!!

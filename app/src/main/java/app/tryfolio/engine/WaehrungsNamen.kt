@@ -168,8 +168,8 @@ ZWG Simbabwe-Gold|Zimbabwe Gold"""
     fun name(code: String, deutsch: Boolean): String? = NAMEN[code]?.let { if (deutsch) it.first else it.second }
 
     // Display in the profile: "Namibia-Dollar (NAD)"; without a table entry the name from the source remains
-    fun anzeige(a2: String, quelle: String?, deutsch: Boolean): String? {
-        val code = LaenderMarkt.waehrungsCode(a2) ?: return quelle
+    fun displayOf(a2: String, quelle: String?, deutsch: Boolean): String? {
+        val code = LaenderMarkt.currencyCodeFor(a2) ?: return quelle
         val n = name(code, deutsch) ?: return quelle
         return if (code == "EUR") n else "$n ($code)"
     }

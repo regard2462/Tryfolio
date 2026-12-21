@@ -42,12 +42,12 @@ object HeatmapBeschriftung {
     data class Wahl(val stufe: Stufe, val prozent: Int = -1)
 
     // Symbol without exchange suffix: SAP.DE becomes SAP, BTC-EUR becomes BTC.
-    fun kuerzel(symbol: String): String = symbol.substringBefore('.').substringBefore('-').ifBlank { symbol }
+    fun tickerOf(symbol: String): String = symbol.substringBefore('.').substringBefore('-').ifBlank { symbol }
 
     // Exchange symbols consisting only of digits (Korea 000660.KS, Japan 7203.T, Hong Kong 0700.HK, Taiwan 2330.TW,
     // China 600519.SS) say nothing; there the name is shown.
     // This includes the new Japanese symbols of three digits and one letter (285A.T).
-    fun nurZiffern(symbol: String): Boolean = kuerzel(symbol).let { k ->
+    fun isDigitsOnly(symbol: String): Boolean = tickerOf(symbol).let { k ->
         k.isNotEmpty() && (k.all { c -> c in '0'..'9' } || (k.length == 4 && k.take(3).all { c -> c in '0'..'9' } && k[3] in 'A'..'Z'))
     }
 
@@ -55,10 +55,10 @@ object HeatmapBeschriftung {
     // a purely numeric symbol the name (unchanged, never shortened). Null if a numeric symbol has no name: then
     // the spot stays without a label.
     // Raw identifiers (EURUSD=X, BOND:US:2:20261118:4875) are not a symbol: there the name is shown.
-    fun rohKennung(symbol: String): Boolean = symbol.contains('=') || symbol.contains(':')
+    fun isRawIdentifier(symbol: String): Boolean = symbol.contains('=') || symbol.contains(':')
 
-    fun bezeichnung(symbol: String, name: String?, ohneEndung: Boolean = true): String? =
-        if (nurZiffern(symbol) || rohKennung(symbol)) name?.trim()?.takeIf { it.isNotEmpty() && !rohKennung(it) } else if (ohneEndung) kuerzel(symbol) else symbol
+    fun displayLabel(symbol: String, name: String?, ohneEndung: Boolean = true): String? =
+        if (isDigitsOnly(symbol) || isRawIdentifier(symbol)) name?.trim()?.takeIf { it.isNotEmpty() && !isRawIdentifier(it) } else if (ohneEndung) tickerOf(symbol) else symbol
 
     // Labels of a security in order of choice: the symbol; for a purely numeric symbol the name and, if it
     // consists of several words, its first word (Samsung, Toyota), provided it has at least three characters. Empty if
@@ -71,9 +71,9 @@ object HeatmapBeschriftung {
         "electric", "electronics", "plc", "sa", "ag", "nv", "kk", "international", "&",
     )
 
-    fun kandidaten(symbol: String, name: String?, mehrdeutig: Set<String> = emptySet()): List<String> {
-        val b = bezeichnung(symbol, name) ?: return emptyList()
-        if (!nurZiffern(symbol)) return listOf(b)
+    fun candidatesFor(symbol: String, name: String?, mehrdeutig: Set<String> = emptySet()): List<String> {
+        val b = displayLabel(symbol, name) ?: return emptyList()
+        if (!isDigitsOnly(symbol)) return listOf(b)
         val woerter = b.split(' ').filter { it.isNotBlank() }
         val erstes = woerter.first()
         val rest = woerter.drop(1).all { it.lowercase().trim('.', ',') in ALLERWELT }
@@ -81,14 +81,14 @@ object HeatmapBeschriftung {
     }
 
     // First words that occur in several securities of the list
-    fun mehrdeutigeErste(namen: List<String?>): Set<String> =
+    fun ambiguousFirstWords(namen: List<String?>): Set<String> =
         namen.mapNotNull { it?.trim()?.substringBefore(' ')?.lowercase()?.takeIf { w -> w.isNotEmpty() } }.groupingBy { it }.eachCount().filter { it.value > 1 }.keys
 
     // What fits into a tile of breite x hoehe; innen is the margin per axis combined. The full name is only shown
     // on a zoomed map, otherwise symbol with percent, then the small symbol alone, otherwise nothing. No text is
     // shortened or set smaller. Whether it is labelled depends solely on the size of the tile: symbol and percent
     // need at least the width of the usual symbol and of the usual percentage (Masse.bezug...).
-    fun waehlen(breite: Float, hoehe: Float, innen: Float, m: Masse, gezoomt: Boolean): Wahl {
+    fun pickFrom(breite: Float, hoehe: Float, innen: Float, m: Masse, gezoomt: Boolean): Wahl {
         val pb = breite - innen
         val ph = hoehe - innen
         if (pb <= 0f || ph <= 0f) return Wahl(Stufe.NICHTS)
@@ -117,7 +117,7 @@ object HeatmapBeschriftung {
     // Order when space is short: name, otherwise symbol, otherwise nothing; then the change, then the P/E. A line is shown
     // completely or omitted, nothing is shortened or set smaller. Without a title the tile stays empty.
     // bezugKuerzel and bezugProzent: minimum widths so that tiles of equal size are labelled the same way.
-    fun firmenZeilen(
+    fun companyTileLines(
         breite: Float, hoehe: Float, innen: Float, name: Text?, kuerzel: Text?, prozent: Text?, kgv: Text?,
         bezugKuerzel: Float = 0f, bezugProzent: Float = 0f,
     ): Zeilen {
@@ -133,28 +133,28 @@ object HeatmapBeschriftung {
         val mitProzent = prozent != null && maxOf(prozent.breite, bezugProzent) <= pb && belegt + prozent.hoehe <= ph
         if (mitProzent && prozent != null) belegt += prozent.hoehe
         // The P/E stands below the change; if the change is missing (no price today), directly below the title
-        val mitKgv = kgv != null && (mitProzent || prozent == null) && zusatzPasst(breite, hoehe, innen, belegt, kgv)
+        val mitKgv = kgv != null && (mitProzent || prozent == null) && extraLineFits(breite, hoehe, innen, belegt, kgv)
         return Zeilen(titel, mitProzent, mitKgv)
     }
 
     // Another line (the P/E) below the already set labelling, which occupies belegt of the height: only completely or not at all.
-    fun zusatzPasst(breite: Float, hoehe: Float, innen: Float, belegt: Float, zeile: Text): Boolean =
+    fun extraLineFits(breite: Float, hoehe: Float, innen: Float, belegt: Float, zeile: Text): Boolean =
         belegt > 0f && zeile.breite <= breite - innen && belegt + zeile.hoehe <= hoehe - innen
 
     // P/E that a tile states: only a known, positive value (no line for a loss or if not stated).
-    fun kgvWert(kgv: Double?): Double? = kgv?.takeIf { it.isFinite() && it > 0.0 && it < 10_000.0 }
+    fun validPe(kgv: Double?): Double? = kgv?.takeIf { it.isFinite() && it > 0.0 && it < 10_000.0 }
 
     // Symbol of a company tile: the exchange symbol without suffix, otherwise the identifier of the home exchange; null for a purely
     // numeric symbol (says nothing) or without both.
-    fun firmenKuerzel(symbol: String, kennung: String = ""): String? = when {
-        symbol.isNotBlank() && !nurZiffern(symbol.substringAfter(':')) -> kuerzel(symbol.substringAfter(':'))
-        symbol.isBlank() && kennung.isNotBlank() && !kennung.contains(':') && !nurZiffern(kennung) -> kennung
+    fun companyTicker(symbol: String, kennung: String = ""): String? = when {
+        symbol.isNotBlank() && !isDigitsOnly(symbol.substringAfter(':')) -> tickerOf(symbol.substringAfter(':'))
+        symbol.isBlank() && kennung.isNotBlank() && !kennung.contains(':') && !isDigitsOnly(kennung) -> kennung
         else -> null
     }
 
     // How strongly a tile is coloured: 0 neutral (without a price or below 0.05 %), otherwise 0.3 to 1, positive for
     // risen, negative for fallen; fully from voll percent on.
-    fun anteil(aenderung: Double?, voll: Double): Float {
+    fun shareOf(aenderung: Double?, voll: Double): Float {
         if (aenderung == null || !aenderung.isFinite() || abs(aenderung) < 0.05) return 0f
         val v = if (voll <= 0.0) 3.0 else voll
         val staerke = (abs(aenderung) / v).coerceIn(0.0, 1.0)
@@ -163,23 +163,23 @@ object HeatmapBeschriftung {
     }
 
     // Channel 0..255 as linear value 0..1.
-    private fun linear(c: Int): Double {
+    private fun linearChannel(c: Int): Double {
         val x = c / 255.0
         return if (x <= 0.04045) x / 12.92 else ((x + 0.055) / 1.055).pow(2.4)
     }
 
     // Linear value back to channel 0..255.
-    private fun gamma(c: Double): Int {
+    private fun autocovariance(c: Double): Int {
         val x = c.coerceIn(0.0, 1.0)
         val g = if (x <= 0.0031308) 12.92 * x else 1.055 * x.pow(1.0 / 2.4) - 0.055
         return (g.coerceIn(0.0, 1.0) * 255.0).roundToInt()
     }
 
     // ARGB to Oklab (L, A, B).
-    private fun zuOklab(argb: Int): DoubleArray {
-        val r = linear((argb shr 16) and 255)
-        val g = linear((argb shr 8) and 255)
-        val b = linear(argb and 255)
+    private fun toOklab(argb: Int): DoubleArray {
+        val r = linearChannel((argb shr 16) and 255)
+        val g = linearChannel((argb shr 8) and 255)
+        val b = linearChannel(argb and 255)
         val l = cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
         val m = cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
         val s = cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
@@ -191,11 +191,11 @@ object HeatmapBeschriftung {
     }
 
     // Mix two colours (ARGB) like lerp in Compose: in the Oklab colour space, alpha linear. t is clamped to 0..1.
-    fun mischen(von: Int, nach: Int, t: Float): Int {
+    fun blendColors(von: Int, nach: Int, t: Float): Int {
         if (t <= 0f) return von
         if (t >= 1f) return nach
-        val a = zuOklab(von)
-        val b = zuOklab(nach)
+        val a = toOklab(von)
+        val b = toOklab(nach)
         val u = t.toDouble()
         val gl = a[0] + (b[0] - a[0]) * u
         val ga = a[1] + (b[1] - a[1]) * u
@@ -209,24 +209,24 @@ object HeatmapBeschriftung {
         val a0 = (von ushr 24) and 255
         val a1 = (nach ushr 24) and 255
         val alpha = (a0 + (a1 - a0) * u).roundToInt().coerceIn(0, 255)
-        return (alpha shl 24) or (gamma(r) shl 16) or (gamma(g) shl 8) or gamma(bl)
+        return (alpha shl 24) or (autocovariance(r) shl 16) or (autocovariance(g) shl 8) or autocovariance(bl)
     }
 
     // Colour of a tile (ARGB): neutral around zero, then increasingly up or down.
-    fun farbe(aenderung: Double?, voll: Double, hoch: Int, runter: Int, neutral: Int): Int {
-        val a = anteil(aenderung, voll)
+    fun colorFor(aenderung: Double?, voll: Double, hoch: Int, runter: Int, neutral: Int): Int {
+        val a = shareOf(aenderung, voll)
         if (a == 0f) return neutral
-        return mischen(neutral, if (a > 0) hoch else runter, abs(a))
+        return blendColors(neutral, if (a > 0) hoch else runter, abs(a))
     }
 
     // Relative luminance 0 to 1 (like luminance in Compose), for light or dark text on the tile.
-    fun helligkeit(argb: Int): Double {
-        val r = linear((argb shr 16) and 255)
-        val g = linear((argb shr 8) and 255)
-        val b = linear(argb and 255)
+    fun brightness(argb: Int): Double {
+        val r = linearChannel((argb shr 16) and 255)
+        val g = linearChannel((argb shr 8) and 255)
+        val b = linearChannel(argb and 255)
         return 0.2126 * r + 0.7152 * g + 0.0722 * b
     }
 
-    // Dark text on light tiles, like aufFarbe in the app.
-    fun dunkleSchrift(argb: Int): Boolean = helligkeit(argb) > 0.18
+    // Dark text on light tiles, like contentColorOn in the app.
+    fun usesDarkText(argb: Int): Boolean = brightness(argb) > 0.18
 }

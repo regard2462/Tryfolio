@@ -38,7 +38,7 @@ import app.tryfolio.market.Politik
 import androidx.compose.foundation.lazy.LazyListScope
 
 // US stock according to the catalogue or, if the catalogue does not know it, a ticker without an exchange suffix with a dollar price.
-internal fun istUsAktie(symbol: String, waehrung: String?): Boolean {
+internal fun isUsStock(symbol: String, waehrung: String?): Boolean {
     Catalog.loaded()?.aktien?.firstOrNull { it.s == symbol }?.let { return it.c == "US" }
     return !symbol.contains('.') && !symbol.startsWith("^") && waehrung == "USD"
 }
@@ -48,7 +48,7 @@ internal fun istUsAktie(symbol: String, waehrung: String?): Boolean {
 // (FirmaEntlassungenKarte, FirmaPatenteKarte, FirmaEmissionenKarte). Who from Congress
 // trades the security is under „Wer handelt den Wert“, short sales in a separate card (5.91).
 @Composable
-internal fun BehoerdenKarte(state: AppState, symbol: String, name: String, oeffnen: (String) -> Unit, merker: SeitenMerker? = null, industrie: String = "") {
+internal fun AgenciesCard(state: AppState, symbol: String, name: String, oeffnen: (String) -> Unit, merker: SeitenMerker? = null, industrie: String = "") {
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
     val repo = state.behoerden
     val uri = appLinks()
@@ -56,9 +56,9 @@ internal fun BehoerdenKarte(state: AppState, symbol: String, name: String, oeffn
     // Read the bundled files (lobbying, all congressional filings) in the background: the first
     // time that is a few megabytes, on the main thread the page stuttered
     // Everything in the page's memo: when scrolling back nothing is read or fetched again
-    var lobbyingGeladen by gemerkt<Behoerden.Lobbying?>(merker, "beh/lobbying") { null }
-    var lobbyStand by gemerkt(merker, "beh/lobbyStand") { "" }
-    var dateienGelesen by gemerkt(merker, "beh/dateien") { false }
+    var lobbyingGeladen by remembered<Behoerden.Lobbying?>(merker, "beh/lobbying") { null }
+    var lobbyStand by remembered(merker, "beh/lobbyStand") { "" }
+    var dateienGelesen by remembered(merker, "beh/dateien") { false }
     LaunchedEffect(symbol) {
         if (dateienGelesen) return@LaunchedEffect
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
@@ -67,17 +67,17 @@ internal fun BehoerdenKarte(state: AppState, symbol: String, name: String, oeffn
         }
         dateienGelesen = true
     }
-    var spenden by gemerkt<BehoerdenRepository.Spenden?>(merker, "beh/spenden") { null }
-    var spendenGeladen by gemerkt(merker, "beh/spendenGeladen") { false }
-    val offenZustand = gemerkt(merker, "beh/offen") { emptySet<String>() }
+    var spenden by remembered<BehoerdenRepository.Spenden?>(merker, "beh/spenden") { null }
+    var spendenGeladen by remembered(merker, "beh/spendenGeladen") { false }
+    val offenZustand = remembered(merker, "beh/offen") { emptySet<String>() }
     val offen by offenZustand
     val katalogName = remember(symbol, name) { Catalog.loaded()?.aktien?.firstOrNull { it.s == symbol }?.n ?: name }
-    val suchname = remember(katalogName) { Behoerden.stamm(katalogName) }
+    val suchname = remember(katalogName) { Behoerden.stemOf(katalogName) }
     // With an own key immediately, with the shared test key only on expanding
     val spendenLaden = settings.keyFec.isNotBlank() || "spenden" in offen
     LaunchedEffect(symbol, spendenLaden) {
         if (!spendenLaden || spendenGeladen) return@LaunchedEffect
-        spenden = repo.spenden(suchname, settings.keyFec)
+        spenden = repo.donationsFor(suchname, settings.keyFec)
         spendenGeladen = true
     }
 
@@ -89,31 +89,31 @@ internal fun BehoerdenKarte(state: AppState, symbol: String, name: String, oeffn
                 Text(titel, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                 Text(wert, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
                 Spacer(Modifier.width(6.dp))
-                AufklappPfeil(auf)
+                ExpandArrow(auf)
             }
             if (auf) Column(Modifier.padding(top = 4.dp)) { inhalt() }
         }
     }
 
     @Composable
-    fun Klein(text: String, link: String? = null, onClick: (() -> Unit)? = null) {
+    fun SmallText(text: String, link: String? = null, onClick: (() -> Unit)? = null) {
         val m = when {
-            link != null -> Modifier.textKlick(0.dp) { runCatching { uri.openUri(link) } }
-            onClick != null -> Modifier.textKlick(0.dp, onClick = onClick)
+            link != null -> Modifier.textClick(0.dp) { runCatching { uri.openUri(link) } }
+            onClick != null -> Modifier.textClick(0.dp, onClick = onClick)
             else -> Modifier
         }
-        PunktText(
+        DotSeparatedText(
             text, style = MaterialTheme.typography.bodySmall,
             color = if (link != null || onClick != null) LocalSignal.current.link else grau,
             modifier = m.padding(vertical = 2.dp),
         )
     }
 
-    val praesidial = praesidialFuerWert(symbol, name, industrie, merker)
+    val praesidial = presidentialForSecurity(symbol, name, industrie, merker)
     val lobbying = lobbyingGeladen
     val hatEtwas = lobbying != null
     if (!hatEtwas && praesidial.isEmpty() && settings.keyFec.isBlank()) {
-        ModellAusgabe(merker, "beh", null)
+        ModelOutput(merker, "beh", null)
         return
     }
     val rows = ArrayList<ZeilenDaten>()
@@ -122,63 +122,63 @@ internal fun BehoerdenKarte(state: AppState, symbol: String, name: String, oeffn
 
     if (lobbying != null && lobbying.quartale.isNotEmpty()) {
         val letztes = lobbying.quartale.last()
-        hinweise.add(S.bhLobbyingHinweis(Politik.tag(lobbyStand).takeIf { it > 0 }?.let { Fmt.date(it) } ?: lobbyStand))
-        rows.add(ZeilenDaten("lobbying") { Zeile("lobbying", S.bhLobbying, S.bhJeQuartal(Fmt.dollarKompakt(letztes.b.toDouble()))) {
+        hinweise.add(S.bhLobbyingNote(Politik.dayOf(lobbyStand).takeIf { it > 0 }?.let { Fmt.date(it) } ?: lobbyStand))
+        rows.add(ZeilenDaten("lobbying") { Zeile("lobbying", S.bhLobbying, S.bhPerQuarter(Fmt.compactDollar(letztes.b.toDouble()))) {
             lobbying.quartale.takeLast(6).reversed().forEach { q ->
-                Klein(S.bhQuartal(q.q, q.j, Fmt.dollarKompakt(q.b.toDouble()), q.f))
+                SmallText(S.bhQuarter(q.q, q.j, Fmt.compactDollar(q.b.toDouble()), q.f))
             }
-            if (lobbying.themen.isNotEmpty()) Klein(S.bhThemen(lobbying.themen.take(6).joinToString(", ") { S.bhThema(it.c) }))
-            lobbying.beispiele.firstOrNull()?.let { AufklappText(S.bhZitat(it), Modifier.padding(vertical = 2.dp)) }
+            if (lobbying.themen.isNotEmpty()) SmallText(S.bhTopics(lobbying.themen.take(6).joinToString(", ") { S.bhTopic(it.c) }))
+            lobbying.beispiele.firstOrNull()?.let { ExpandableText(S.bhQuote(it), Modifier.padding(vertical = 2.dp)) }
         } })
     }
 
     if (lobbying?.gesetze?.isNotEmpty() == true) {
-        rows.add(ZeilenDaten("gesetze") { Zeile("gesetze", S.bwGesetze, S.bhGesetzeWert(lobbying.gesetze.size, 0)) {
+        rows.add(ZeilenDaten("gesetze") { Zeile("gesetze", S.bwGesetze, S.bhBillsValue(lobbying.gesetze.size, 0)) {
             val jahr = lobbying.quartale.lastOrNull()?.j ?: app.tryfolio.engine.Uhr.heute().year
-            lobbying.gesetze.forEach { g -> Klein(S.bhGesetz(g.c, g.n), link = Behoerden.gesetzAdresse(g.c, jahr)) }
+            lobbying.gesetze.forEach { g -> SmallText(S.bhBill(g.c, g.n), link = Behoerden.billUrl(g.c, jahr)) }
         } })
     }
 
     if (settings.keyFec.isNotBlank() || hatEtwas) {
         val s = spenden
         val wert = when {
-            s?.summen != null -> S.bhSpendenWert(Fmt.dollarKompakt(s.summen.anKandidaten), s.zyklus)
+            s?.summen != null -> S.bhDonationsValue(Fmt.compactDollar(s.summen.anKandidaten), s.zyklus)
             spendenGeladen -> "–"
             else -> ""
         }
         val gesperrt = spendenGeladen && s == null && repo.fecGesperrt
-        hinweise.add(S.bhSpendenHinweis(settings.keyFec.isBlank()))
+        hinweise.add(S.bhDonationsNote(settings.keyFec.isBlank()))
         if (!(spendenGeladen && s == null) || gesperrt) rows.add(ZeilenDaten("spenden") { Zeile("spenden", S.bhSpenden, wert) {
             when {
-                s == null && !spendenGeladen -> Klein(S.loading)
-                gesperrt -> Klein(S.bhSpendenLimit)
-                s == null -> Klein(S.bhKeinPac)
+                s == null && !spendenGeladen -> SmallText(S.loading)
+                gesperrt -> SmallText(S.bhSpendenLimit)
+                s == null -> SmallText(S.bhKeinPac)
                 else -> {
-                    Klein(s.pac.name)
-                    s.summen?.let { Klein(S.bhPacSummen(s.zyklus, Fmt.dollarKompakt(it.einnahmen), Fmt.dollarKompakt(it.anKandidaten))) }
-                    s.empfaenger.forEach { (n, b) -> Klein("$n  ${Fmt.dollarKompakt(b)}") }
+                    SmallText(s.pac.name)
+                    s.summen?.let { SmallText(S.bhPacTotals(s.zyklus, Fmt.compactDollar(it.einnahmen), Fmt.compactDollar(it.anKandidaten))) }
+                    s.empfaenger.forEach { (n, b) -> SmallText("$n  ${Fmt.compactDollar(b)}") }
                 }
             }
         } })
     }
 
     if (praesidial.isNotEmpty()) {
-        rows.add(ZeilenDaten("praesidial") { Zeile("praesidial", S.pdTitel, S.pdAnzahl(praesidial.size)) {
+        rows.add(ZeilenDaten("praesidial") { Zeile("praesidial", S.pdTitel, S.pdCount(praesidial.size)) {
             praesidial.forEach { (d, genannt) ->
-                Klein(praesidialMeta(d, genannt))
-                Klein(d.titel, link = d.adresse)
+                SmallText(presidentialMeta(d, genannt))
+                SmallText(d.titel, link = d.adresse)
             }
         } })
     }
-    ModellAusgabe(merker, "beh", ListenModell(titel = "", gross = true, kern = null, zeilen = rows, immerOffen = true, kopf = { BehoerdenKopf(hinweise) }))
+    ModelOutput(merker, "beh", ListenModell(titel = "", gross = true, kern = null, zeilen = rows, immerOffen = true, kopf = { AgenciesHeader(hinweise) }))
 }
 
-internal fun LazyListScope.behoerdenAbschnitt(merker: SeitenMerker) {
-    listenAbschnitt(merker, "beh")
+internal fun LazyListScope.agenciesSection(merker: SeitenMerker) {
+    listSection(merker, "beh")
 }
 
 // Header of the section; the notes on the source and limits of the data are behind the info icon
 @Composable
-private fun BehoerdenKopf(hinweise: List<String>) {
-    if (hinweise.isEmpty()) SectionHeader(S.bhTitel) else SectionHeaderMitInfo(S.bhTitel, S.bhTitel, hinweise.joinToString("\n\n"))
+private fun AgenciesHeader(hinweise: List<String>) {
+    if (hinweise.isEmpty()) SectionHeader(S.bhTitel) else SectionHeaderWithInfo(S.bhTitel, S.bhTitel, hinweise.joinToString("\n\n"))
 }

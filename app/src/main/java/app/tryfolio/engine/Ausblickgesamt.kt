@@ -86,10 +86,10 @@ object Ausblickgesamt {
     fun quelle(schluessel: String): Quelle = QUELLEN[schluessel] ?: STANDARD
 
     // All set sources with weight and cadence, for the table in the info text.
-    fun tabelle(): List<Pair<String, Quelle>> = QUELLEN.entries.map { it.key to it.value }
+    fun tableOf(): List<Pair<String, Quelle>> = QUELLEN.entries.map { it.key to it.value }
 
     // Section in the tab to which an entry belongs (keys of the list entries in ui/Ausblick.kt)
-    fun abschnitt(schluessel: String): String = when (schluessel) {
+    fun sectionOf(schluessel: String): String = when (schluessel) {
         "zins" -> "zins"
         "fed", "fed_jahr", "ezb", "rezession", "inflation", "oel", "hormus", "iran" -> "e-$schluessel"
         Fruehindikatoren.ROHOEL, Fruehindikatoren.GAS_US, Fruehindikatoren.GAS_EU, Fruehindikatoren.ERSTANTRAEGE,
@@ -99,7 +99,7 @@ object Ausblickgesamt {
     }
 
     // Market of a trend target. Industries and regions count towards the stock market (contributions with a small base weight).
-    fun markt(ziel: String): Markt? = when (ziel) {
+    fun marketOf(ziel: String): Markt? = when (ziel) {
         Tendenz.AKTIEN, Tendenz.AKTIEN_EU, Tendenz.CHIPS, Tendenz.TRANSPORT, Tendenz.REEDEREIEN, Tendenz.FLUGLINIEN -> Markt.AKTIEN
         Tendenz.OEL, Tendenz.BENZIN, Tendenz.DIESEL -> Markt.OEL
         Tendenz.GAS_US, Tendenz.GAS_EU -> Markt.GAS
@@ -110,7 +110,7 @@ object Ausblickgesamt {
     }
 
     // Freshness: full up to one and a half cadences after publication, then linearly down to 0.4 after four cadences.
-    fun frische(alter: Long, takt: Int): Double {
+    fun freshness(alter: Long, takt: Int): Double {
         val t = takt.coerceAtLeast(1).toDouble()
         val a = alter.coerceAtLeast(0).toDouble()
         return when {
@@ -120,14 +120,14 @@ object Ausblickgesamt {
         }
     }
 
-    fun gewicht(b: Beitrag): Double = quelle(b.schluessel).basis * frische(b.alter, quelle(b.schluessel).takt)
+    fun weightOf(b: Beitrag): Double = quelle(b.schluessel).basis * freshness(b.alter, quelle(b.schluessel).takt)
 
-    fun wert(r: Richtung): Double = when (r) { Richtung.BULLISH -> 1.0; Richtung.NEUTRAL -> 0.0; Richtung.BEARISH -> -1.0 }
+    fun valueFor(r: Richtung): Double = when (r) { Richtung.BULLISH -> 1.0; Richtung.NEUTRAL -> 0.0; Richtung.BEARISH -> -1.0 }
 
     // Entries without a market (such as elections) and without weight are dropped. One unit per group and market: value as the direction
     // averaged by weight, weight the largest of the group, name and section from the heaviest member.
-    fun einheiten(beitraege: List<Beitrag>): List<Einheit> {
-        val liste = beitraege.mapNotNull { b -> markt(b.ziel)?.let { m -> Triple(b, m, gewicht(b)) } }.filter { it.third > 0 }
+    fun groupUnits(beitraege: List<Beitrag>): List<Einheit> {
+        val liste = beitraege.mapNotNull { b -> marketOf(b.ziel)?.let { m -> Triple(b, m, weightOf(b)) } }.filter { it.third > 0 }
         val gruppiert = liste.groupBy { (b, m, _) -> (quelle(b.schluessel).gruppe ?: b.schluessel) + "|" + m.name }
         return gruppiert.values.map { g ->
             val summe = g.sumOf { it.third }
@@ -135,9 +135,9 @@ object Ausblickgesamt {
             val q = quelle(schwer.first.schluessel)
             Einheit(
                 schluessel = schwer.first.schluessel, name = schwer.first.name, markt = schwer.second,
-                wert = g.sumOf { wert(it.first.richtung) * it.third } / summe,
+                wert = g.sumOf { valueFor(it.first.richtung) * it.third } / summe,
                 gewicht = schwer.third, horizonte = g.flatMap { quelle(it.first.schluessel).horizonte }.toSet().ifEmpty { q.horizonte },
-                abschnitt = abschnitt(schwer.first.schluessel), mitglieder = g.size,
+                abschnitt = sectionOf(schwer.first.schluessel), mitglieder = g.size,
                 zustand = schwer.first.zustand, wertText = schwer.first.wert,
             )
         }
@@ -152,19 +152,19 @@ object Ausblickgesamt {
     const val PUNKTZAHL_UNEINHEITLICH = 0.35
 
     // Minimum amount for a statement: stocks from many sources, other markets have only a few signals.
-    private fun mindestEinheiten(m: Markt) = if (m == Markt.AKTIEN) 4 else 2
-    private fun mindestGewicht(m: Markt) = if (m == Markt.AKTIEN) 2.5 else 1.0
+    private fun minUnits(m: Markt) = if (m == Markt.AKTIEN) 4 else 2
+    private fun minWeight(m: Markt) = if (m == Markt.AKTIEN) 2.5 else 1.0
 
-    fun staerke(punktzahl: Double): Staerke = when {
+    fun strengthOf(punktzahl: Double): Staerke = when {
         kotlin.math.abs(punktzahl) < 0.35 -> Staerke.SCHWACH
         kotlin.math.abs(punktzahl) < 0.6 -> Staerke.MAESSIG
         else -> Staerke.DEUTLICH
     }
 
-    fun berechnen(beitraege: List<Beitrag>, markt: Markt, horizont: Horizont? = null): Ergebnis =
-        auswerten(einheiten(beitraege), markt, horizont)
+    fun calculate(beitraege: List<Beitrag>, markt: Markt, horizont: Horizont? = null): Ergebnis =
+        evaluate(groupUnits(beitraege), markt, horizont)
 
-    fun auswerten(alle: List<Einheit>, markt: Markt, horizont: Horizont? = null): Ergebnis {
+    fun evaluate(alle: List<Einheit>, markt: Markt, horizont: Horizont? = null): Ergebnis {
         val e = alle.filter { it.markt == markt && (horizont == null || horizont in it.horizonte) }
         val pos = e.filter { it.richtung == Richtung.BULLISH }
         val neg = e.filter { it.richtung == Richtung.BEARISH }
@@ -178,7 +178,7 @@ object Ausblickgesamt {
         // the sentence with the weight shares never contradicts the direction above it.
         val beideSeiten = gesamt > 0 && gp / gesamt >= ANTEIL_GEGENSEITE && gn / gesamt >= ANTEIL_GEGENSEITE
         val urteil = when {
-            e.size < mindestEinheiten(markt) || gesamt < mindestGewicht(markt) -> Urteil.ZU_WENIG
+            e.size < minUnits(markt) || gesamt < minWeight(markt) -> Urteil.ZU_WENIG
             beideSeiten && kotlin.math.abs(punkt) < PUNKTZAHL_UNEINHEITLICH -> Urteil.UNEINHEITLICH
             punkt >= SCHWELLE_RICHTUNG && gp > gn -> Urteil.AUFWAERTS
             punkt <= -SCHWELLE_RICHTUNG && gn > gp -> Urteil.ABWAERTS
@@ -186,7 +186,7 @@ object Ausblickgesamt {
             else -> Urteil.SEITWAERTS
         }
         return Ergebnis(
-            markt, horizont, urteil, staerke(punkt), punkt, pos.size, neu.size, neg.size, gp, gz, gn,
+            markt, horizont, urteil, strengthOf(punkt), punkt, pos.size, neu.size, neg.size, gp, gz, gn,
             pos.sortedByDescending { it.gewicht * it.wert }.take(3), neg.sortedByDescending { it.gewicht * -it.wert }.take(3),
         )
     }

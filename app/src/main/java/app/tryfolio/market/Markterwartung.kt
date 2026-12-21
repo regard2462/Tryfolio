@@ -25,7 +25,7 @@ object Markterwartung {
     )
 
     // The event for the topic: title matches, still open, with markets.
-    fun waehlen(t: Thema, liste: List<Prognose.Ereignis>, jetzt: Long): Prognose.Ereignis? {
+    fun pickFrom(t: Thema, liste: List<Prognose.Ereignis>, jetzt: Long): Prognose.Ereignis? {
         val passend = liste.filter { t.muster.containsMatchIn(it.titel) && it.maerkte.isNotEmpty() && (it.ende <= 0 || it.ende > jetzt) }
         return when (t.wahl) {
             Wahl.NAECHSTES -> passend.filter { it.ende > 0 }.minByOrNull { it.ende } ?: passend.maxByOrNull { it.volumen }
@@ -38,7 +38,7 @@ object Markterwartung {
     // „above 90 dollars“, and those close to 50 % say the most, sorted by title.
     // From more than five outcomes (evaluation instead of display), thresholds already reached count with
     // probability 1; the display names them separately (Ereignis.erreicht).
-    fun ausgaenge(e: Prognose.Ereignis, n: Int = 3, mitErreicht: Boolean = n > 5): List<Pair<String, Double>> {
+    fun topOutcomes(e: Prognose.Ereignis, n: Int = 3, mitErreicht: Boolean = n > 5): List<Pair<String, Double>> {
         // A threshold that has already been reached is not listed again among the open ones with its residual probability
         val erreichtTitel = e.erreicht.map { it.titel.trim() }.toSet()
         val m = e.maerkte.filter { it.offen && it.chance.isFinite() && it.titel.trim() !in erreichtTitel }

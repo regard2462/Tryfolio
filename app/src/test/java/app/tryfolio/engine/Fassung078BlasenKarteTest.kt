@@ -3,8 +3,8 @@ package app.tryfolio.engine
 import app.tryfolio.engine.Fruehwarnung.Ampel
 import app.tryfolio.i18n.De
 import app.tryfolio.i18n.En
-import app.tryfolio.ui.blkGlossarLesen
-import app.tryfolio.ui.blkSpuren
+import app.tryfolio.ui.parseBubbleGlossary
+import app.tryfolio.ui.bubbleLabelTracks
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -23,53 +23,53 @@ class Fassung078BlasenKarteTest {
     private fun ms(s: String) = LocalDate.parse(s).toEpochDay() * tagMs
 
     // Traffic light of a measure via its own calculation function, as far as it takes the value directly.
-    private fun ueberFunktion(k: String, v: Double): Ampel? = when (k) {
+    private fun viaFunction(k: String, v: Double): Ampel? = when (k) {
         Blasen.CAPE -> Blasen.cape(Ersatzquellen.Cape(v, 2026, 10, 50.0, 17.0))?.ampel
         Blasen.MARGIN -> Blasen.margin(Ersatzquellen.Margin(0L, 500.0, v))?.ampel
-        Blasen.KGV -> Blasen.kgv(v)?.ampel
+        Blasen.KGV -> Blasen.priceEarningsOrNull(v)?.ampel
         Blasen.BUFFETT -> Blasen.buffett(v * 300.0, 30e12)?.ampel
         Blasen.TREND -> Blasen.trend(v)?.ampel
         Blasen.IPO -> Blasen.ipo(v)?.ampel
-        Blasen.STIMMUNG -> Blasen.stimmung(v)?.ampel
-        Blasen.GEWINN -> Blasen.gewinn(v)?.ampel
-        Blasen.PRAEMIE -> Blasen.praemie(20.0, 5.0 - v)?.ampel
-        Blasen.BREITE -> Blasen.breite(v, 0.0)?.ampel
+        Blasen.STIMMUNG -> Blasen.moodOf(v)?.ampel
+        Blasen.GEWINN -> Blasen.profitOf(v)?.ampel
+        Blasen.PRAEMIE -> Blasen.premiumOf(20.0, 5.0 - v)?.ampel
+        Blasen.BREITE -> Blasen.breadthOf(v, 0.0)?.ampel
         else -> null
     }
 
-    @Test fun schwellenWieVorher() {
+    @Test fun thresholdsAsBefore() {
         // The limits that were in the calculation functions before the change
-        assertEquals(Ampel.GRUEN, Blasen.kgv(19.99)!!.ampel)
-        assertEquals(Ampel.GELB, Blasen.kgv(20.0)!!.ampel)
-        assertEquals(Ampel.ROT, Blasen.kgv(25.0)!!.ampel)
+        assertEquals(Ampel.GRUEN, Blasen.priceEarningsOrNull(19.99)!!.ampel)
+        assertEquals(Ampel.GELB, Blasen.priceEarningsOrNull(20.0)!!.ampel)
+        assertEquals(Ampel.ROT, Blasen.priceEarningsOrNull(25.0)!!.ampel)
         assertEquals(Ampel.GELB, Blasen.cape(Ersatzquellen.Cape(22.0, 2026, 10, 0.0, 17.0))!!.ampel)
         assertEquals(Ampel.ROT, Blasen.cape(Ersatzquellen.Cape(30.0, 2026, 10, 0.0, 17.0))!!.ampel)
-        assertEquals(Ampel.GELB, Blasen.stimmung(75.0)!!.ampel)
-        assertEquals(Ampel.ROT, Blasen.stimmung(75.01)!!.ampel)
-        assertEquals(Ampel.GELB, Blasen.stimmung(60.0)!!.ampel)
-        assertEquals(Ampel.GRUEN, Blasen.gewinn(10.0)!!.ampel)
-        assertEquals(Ampel.GELB, Blasen.gewinn(9.99)!!.ampel)
-        assertEquals(Ampel.GELB, Blasen.gewinn(3.0)!!.ampel)
-        assertEquals(Ampel.ROT, Blasen.gewinn(2.99)!!.ampel)
-        assertEquals(Ampel.GRUEN, Blasen.praemie(20.0, 3.0)!!.ampel) // 5 - 3 = 2
-        assertEquals(Ampel.GELB, Blasen.praemie(20.0, 5.0)!!.ampel) // 0
-        assertEquals(Ampel.ROT, Blasen.praemie(20.0, 5.01)!!.ampel)
+        assertEquals(Ampel.GELB, Blasen.moodOf(75.0)!!.ampel)
+        assertEquals(Ampel.ROT, Blasen.moodOf(75.01)!!.ampel)
+        assertEquals(Ampel.GELB, Blasen.moodOf(60.0)!!.ampel)
+        assertEquals(Ampel.GRUEN, Blasen.profitOf(10.0)!!.ampel)
+        assertEquals(Ampel.GELB, Blasen.profitOf(9.99)!!.ampel)
+        assertEquals(Ampel.GELB, Blasen.profitOf(3.0)!!.ampel)
+        assertEquals(Ampel.ROT, Blasen.profitOf(2.99)!!.ampel)
+        assertEquals(Ampel.GRUEN, Blasen.premiumOf(20.0, 3.0)!!.ampel) // 5 - 3 = 2
+        assertEquals(Ampel.GELB, Blasen.premiumOf(20.0, 5.0)!!.ampel) // 0
+        assertEquals(Ampel.ROT, Blasen.premiumOf(20.0, 5.01)!!.ampel)
         assertEquals(Ampel.ROT, Blasen.buffett(45_000.0, 30e12)!!.ampel) // 150 %
         assertEquals(Ampel.GELB, Blasen.buffett(33_000.0, 30e12)!!.ampel) // 110 %
         assertEquals(Ampel.GRUEN, Blasen.buffett(32_000.0, 30e12)!!.ampel)
-        assertEquals(Ampel.ROT, Blasen.erwaehnung(List(59) { 10 } + List(10) { 100 })!!.ampel)
+        assertEquals(Ampel.ROT, Blasen.mentionIndicator(List(59) { 10 } + List(10) { 100 })!!.ampel)
         val werte = List(40) { 1.0 } + List(10) { 2.0 }
-        assertEquals(Ampel.GELB, Blasen.konzentration(werte)!!.ampel) // 20 of 60 = 33 %
-        assertEquals(Ampel.ROT, Blasen.ampel(Blasen.KONZENTRATION, 35.0))
-        assertEquals(Ampel.GELB, Blasen.ampel(Blasen.KONZENTRATION, 27.0))
+        assertEquals(Ampel.GELB, Blasen.concentrationIndicator(werte)!!.ampel) // 20 of 60 = 33 %
+        assertEquals(Ampel.ROT, Blasen.trafficLightOf(Blasen.KONZENTRATION, 35.0))
+        assertEquals(Ampel.GELB, Blasen.trafficLightOf(Blasen.KONZENTRATION, 27.0))
     }
 
-    @Test fun ampelUndSkalaMitDenselbenSchwellen() {
+    @Test fun trafficLightAndScaleWithSameThresholds() {
         for (k in alle) {
             val s = Blasen.SCHWELLEN[k]
             assertNotNull("Schwellen fehlen: $k", s)
-            val (lo, hi) = Blasen.skala(k, (s!!.von + s.bis) / 2)
-            val zonen = Blasen.zonen(k, lo, hi)
+            val (lo, hi) = Blasen.scaleFor(k, (s!!.von + s.bis) / 2)
+            val zonen = Blasen.indicatorZones(k, lo, hi)
             assertEquals(3, zonen.size)
             // The zones adjoin each other at the thresholds
             val grenzen = zonen.zipWithNext().map { (a, b) -> assertEquals(a.bis, b.von, 1e-12); a.bis }.toSet()
@@ -79,72 +79,72 @@ class Fassung078BlasenKarteTest {
             while (v < hi) {
                 if (abs(v - s.gelb) > 1e-6 && abs(v - s.rot) > 1e-6) {
                     val zone = zonen.first { v >= it.von && v < it.bis || (it === zonen.last() && v >= it.von) }
-                    assertEquals("$k bei $v", Blasen.ampel(k, v), zone.ampel)
-                    ueberFunktion(k, v)?.let { assertEquals("$k Funktion bei $v", zone.ampel, it) }
+                    assertEquals("$k bei $v", Blasen.trafficLightOf(k, v), zone.ampel)
+                    viaFunction(k, v)?.let { assertEquals("$k Funktion bei $v", zone.ampel, it) }
                 }
                 v += (hi - lo) / 97
             }
         }
     }
 
-    @Test fun skalaUmfasstWertUndPunkte() {
-        val (lo, hi) = Blasen.skala(Blasen.CAPE, 61.0, listOf(2.0))
+    @Test fun scaleCoversValueAndPoints() {
+        val (lo, hi) = Blasen.scaleFor(Blasen.CAPE, 61.0, listOf(2.0))
         assertTrue(lo < 2.0 && hi > 61.0)
-        val (lo2, hi2) = Blasen.skala(Blasen.STIMMUNG, 50.0)
+        val (lo2, hi2) = Blasen.scaleFor(Blasen.STIMMUNG, 50.0)
         assertEquals(0.0, lo2, 1e-9)
         assertEquals(100.0, hi2, 1e-9)
         // Without thresholds (future sign): a range around the value, no zones
-        val (lo3, hi3) = Blasen.skala("neu", 5.0)
+        val (lo3, hi3) = Blasen.scaleFor("neu", 5.0)
         assertTrue(lo3 < 5.0 && hi3 > 5.0)
-        assertTrue(Blasen.zonen("neu", lo3, hi3).isEmpty())
-        assertEquals(Ampel.GRUEN, Blasen.ampel("neu", 1e9))
+        assertTrue(Blasen.indicatorZones("neu", lo3, hi3).isEmpty())
+        assertEquals(Ampel.GRUEN, Blasen.trafficLightOf("neu", 1e9))
     }
 
-    @Test fun textJedesZeichensDeutschUndEnglisch() {
+    @Test fun textOfEverySignGermanAndEnglish() {
         for (k in alle) for (s in listOf(De, En)) {
-            assertTrue("Kern $k", s.blkKern(k).isNotBlank())
-            assertTrue("Warum $k", s.blkWarum(k).isNotBlank())
-            assertTrue("Schwaeche $k", s.blkSchwaeche(k).isNotBlank())
+            assertTrue("Kern $k", s.blkCore(k).isNotBlank())
+            assertTrue("Warum $k", s.blkWhy(k).isNotBlank())
+            assertTrue("Schwaeche $k", s.blkWeakness(k).isNotBlank())
             assertFalse("Name $k", (s.ersBlName(k) ?: s.blName(k)) == k)
-            for (t in listOf(s.blkKern(k), s.blkWarum(k), s.blkSchwaeche(k))) {
+            for (t in listOf(s.blkCore(k), s.blkWhy(k), s.blkWeakness(k))) {
                 assertFalse("Gedankenstrich in $t", t.contains(" – ") || t.contains(" — "))
                 assertFalse("Frage in $t", t.contains("?"))
             }
         }
         // Future signs without text: empty, no crash
-        assertEquals("", De.blkKern("neu"))
-        assertEquals("", En.blkSchwaeche("neu"))
-        assertNull(De.blkBegriff("neu"))
-        assertEquals("Richtwerte der App: Gelb ab 22, Rot ab 30", De.blkSchwellen("22", "30", faellt = false, rotUeber = false))
-        assertEquals("Richtwerte der App: Gelb ab 60, Rot über 75", De.blkSchwellen("60", "75", faellt = false, rotUeber = true))
-        assertEquals("Rules of thumb of the app: Yellow below 2 pts, red below 0 pts", En.blkSchwellen("2 pts", "0 pts", faellt = true, rotUeber = false))
+        assertEquals("", De.blkCore("neu"))
+        assertEquals("", En.blkWeakness("neu"))
+        assertNull(De.blkTerm("neu"))
+        assertEquals("Richtwerte der App: Gelb ab 22, Rot ab 30", De.blkThresholds("22", "30", faellt = false, rotUeber = false))
+        assertEquals("Richtwerte der App: Gelb ab 60, Rot über 75", De.blkThresholds("60", "75", faellt = false, rotUeber = true))
+        assertEquals("Rules of thumb of the app: Yellow below 2 pts, red below 0 pts", En.blkThresholds("2 pts", "0 pts", faellt = true, rotUeber = false))
     }
 
-    @Test fun begriffeStehenImGlossar() {
+    @Test fun termsAreInGlossary() {
         val assets = listOf("src/main/assets", "../app/src/main/assets").map { File(it) }.first { File(it, "finanzwissen").isDirectory }
-        val de = blkGlossarLesen(File(assets, "finanzwissen/data/glossar.json").readText())
-        val en = blkGlossarLesen(File(assets, "finanzwissen/data/en/glossar.json").readText())
+        val de = parseBubbleGlossary(File(assets, "finanzwissen/data/glossar.json").readText())
+        val en = parseBubbleGlossary(File(assets, "finanzwissen/data/en/glossar.json").readText())
         assertTrue(de.size > 500 && en.size > 500)
         for (k in alle) {
-            De.blkBegriff(k)?.let { assertTrue("Glossar de: $it", de[it]?.isNotBlank() == true) }
-            En.blkBegriff(k)?.let { assertTrue("Glossar en: $it", en[it]?.isNotBlank() == true) }
-            assertEquals("Begriff in beiden Sprachen oder in keiner: $k", De.blkBegriff(k) == null, En.blkBegriff(k) == null)
+            De.blkTerm(k)?.let { assertTrue("Glossar de: $it", de[it]?.isNotBlank() == true) }
+            En.blkTerm(k)?.let { assertTrue("Glossar en: $it", en[it]?.isNotBlank() == true) }
+            assertEquals("Begriff in beiden Sprachen oder in keiner: $k", De.blkTerm(k) == null, En.blkTerm(k) == null)
         }
         // References in the text become plain text
-        val m = blkGlossarLesen("""[{"begriff":"A","text":"Siehe [[KGV]] und [[Shiller-CAPE|CAPE]], **fett**."}]""")
+        val m = parseBubbleGlossary("""[{"begriff":"A","text":"Siehe [[KGV]] und [[Shiller-CAPE|CAPE]], **fett**."}]""")
         assertEquals("Siehe KGV und CAPE, fett.", m["A"])
-        assertTrue(blkGlossarLesen("kein json").isEmpty())
+        assertTrue(parseBubbleGlossary("kein json").isEmpty())
     }
 
-    @Test fun vergleichspunkteOhneUndMitReihe() {
+    @Test fun comparisonPointsWithoutAndWithSeries() {
         // Without a series: the historical values, points without a value are missing
-        val ohne = Blasen.vergleiche(Blasen.CAPE)
+        val ohne = Blasen.comparisonPoints(Blasen.CAPE)
         assertEquals(listOf(Blasen.SCHNITT, "1929", "1999"), ohne.map { it.marke })
         assertEquals(44.2, ohne.last().wert, 1e-9)
         assertTrue(ohne.none { it.ausReihe })
-        assertTrue(Blasen.vergleiche(Blasen.MARGIN).isEmpty())
-        assertTrue(Blasen.vergleiche(Blasen.STIMMUNG).isEmpty())
-        assertEquals(listOf(Blasen.SCHNITT, "2000"), Blasen.vergleiche(Blasen.BUFFETT).map { it.marke })
+        assertTrue(Blasen.comparisonPoints(Blasen.MARGIN).isEmpty())
+        assertTrue(Blasen.comparisonPoints(Blasen.STIMMUNG).isEmpty())
+        assertEquals(listOf(Blasen.SCHNITT, "2000"), Blasen.comparisonPoints(Blasen.BUFFETT).map { it.marke })
 
         // With a series: months 1925 to 2026, peaks in September 1929, December 1999 and November 2021
         val reihe = ArrayList<Pair<Long, Double>>()
@@ -153,7 +153,7 @@ class Fassung078BlasenKarteTest {
             val w = when (d.toString()) { "1929-09-01" -> 32.56; "1999-12-01" -> 44.2; "2021-11-01" -> 38.58; else -> 15.0 + (j % 7) }
             reihe += d.toEpochDay() * tagMs to w
         }
-        val mit = Blasen.vergleiche(Blasen.CAPE, reihe)
+        val mit = Blasen.comparisonPoints(Blasen.CAPE, reihe)
         assertEquals(listOf(Blasen.SCHNITT, "1929", "1999", "2021"), mit.map { it.marke })
         assertTrue(mit.all { it.ausReihe })
         assertEquals(32.56, mit[1].wert, 1e-9)
@@ -170,19 +170,19 @@ class Fassung078BlasenKarteTest {
         assertEquals((210_000.0 / 230_000 - 1) * 100, mg.wachstum, 1e-9)
         assertEquals(8, mg.verlauf.size)
         assertEquals(LocalDate.parse("1999-01-01").toEpochDay(), mg.verlauf.first().first)
-        val punkte = Blasen.vergleiche(Blasen.MARGIN, mg.verlauf.map { it.first * tagMs to it.second })
+        val punkte = Blasen.comparisonPoints(Blasen.MARGIN, mg.verlauf.map { it.first * tagMs to it.second })
         assertEquals("2000", punkte.single().marke)
         assertEquals((280_000.0 / 175_000 - 1) * 100, punkte.single().wert, 1e-9)
     }
 
-    @Test fun capeReiheAusShillerDaten() {
+    @Test fun capeSeriesFromShillerData() {
         val zeilen = HashMap<Int, Map<Int, Double>>()
         var z = 8
         for (j in 2000..2026) for (m in 1..12) {
             if (j == 2026 && m > 10) break
             zeilen[z++] = mapOf(0 to j + m / 100.0, 12 to 20.0 + z * 0.01)
         }
-        val c = Ersatzquellen.capeAusZahlen(listOf(zeilen))!!
+        val c = Ersatzquellen.capeFromSheets(listOf(zeilen))!!
         assertEquals(zeilen.size, c.reihe.size)
         assertEquals(LocalDate.of(2000, 1, 1).toEpochDay(), c.reihe.first().first)
         assertEquals(LocalDate.of(2026, 10, 1).toEpochDay(), c.reihe.last().first)
@@ -190,7 +190,7 @@ class Fassung078BlasenKarteTest {
         assertTrue(c.reihe.zipWithNext().all { (a, b) -> b.first > a.first })
     }
 
-    @Test fun staerksteUnveraendert() {
+    @Test fun strongestUnchanged() {
         // Order of the red ones by distance to the threshold as before the change
         val l = listOf(
             Blasen.Indikator(Blasen.CAPE, 39.0, Ampel.ROT), Blasen.Indikator(Blasen.KGV, 26.0, Ampel.ROT),
@@ -198,15 +198,15 @@ class Fassung078BlasenKarteTest {
             Blasen.Indikator(Blasen.TREND, 9.0, Ampel.GELB),
         )
         // CAPE 1.3; GEWINN 1.2; PRAEMIE 1.5; KGV 1.04
-        assertEquals(listOf(Blasen.PRAEMIE, Blasen.CAPE, Blasen.GEWINN, Blasen.KGV, Blasen.TREND), Blasen.staerkste(l, 5).map { it.schluessel })
+        assertEquals(listOf(Blasen.PRAEMIE, Blasen.CAPE, Blasen.GEWINN, Blasen.KGV, Blasen.TREND), Blasen.strongestIndicators(l, 5).map { it.schluessel })
     }
 
-    @Test fun beschriftungenOhneUeberlappung() {
+    @Test fun labelsWithoutOverlap() {
         // Two thresholds close together, one point in between: the second and third slide into their own rows
-        val spuren = blkSpuren(listOf(0f to 30f, 32f to 60f, 20f to 40f, 100f to 120f), 3, 6f)
+        val spuren = bubbleLabelTracks(listOf(0f to 30f, 32f to 60f, 20f to 40f, 100f to 120f), 3, 6f)
         assertEquals(listOf(0, 1, 2, 0), spuren)
         // No more room: null (only in the list)
-        assertNull(blkSpuren(listOf(0f to 50f, 0f to 50f, 0f to 50f), 2, 0f)[2])
+        assertNull(bubbleLabelTracks(listOf(0f to 50f, 0f to 50f, 0f to 50f), 2, 0f)[2])
     }
 
     private fun abs(x: Double) = kotlin.math.abs(x)

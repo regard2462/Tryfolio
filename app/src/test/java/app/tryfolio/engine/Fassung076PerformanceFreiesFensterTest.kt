@@ -30,23 +30,23 @@ class Fassung076PerformanceFreiesFensterTest {
     private val jetzt = 16 * tag - 1
 
     @Test
-    fun freiesFensterGleichFestemFenster() {
-        val frei = Performanceanalyse.berechnenTage(reihe, buchungen, cash, 12, 20, jetzt, ZoneOffset.UTC)!!
-        val fest = Performanceanalyse.berechnen(reihe, buchungen, cash, 12 * tag, jetzt, ZoneOffset.UTC)!!
+    fun freeWindowEqualsFixedWindow() {
+        val frei = Performanceanalyse.computeDays(reihe, buchungen, cash, 12, 20, jetzt, ZoneOffset.UTC)!!
+        val fest = Performanceanalyse.calculate(reihe, buchungen, cash, 12 * tag, jetzt, ZoneOffset.UTC)!!
         assertEquals(fest, frei)
     }
 
     @Test
-    fun bisTagInDerVergangenheitEndetAmTagesschluss() {
-        val frei = Performanceanalyse.berechnenTage(reihe, buchungen, cash, 11, 13, jetzt, ZoneOffset.UTC)!!
-        val fest = Performanceanalyse.berechnen(reihe, buchungen, cash, 11 * tag, 14 * tag, ZoneOffset.UTC)!!
+    fun endDayInPastEndsAtDayClose() {
+        val frei = Performanceanalyse.computeDays(reihe, buchungen, cash, 11, 13, jetzt, ZoneOffset.UTC)!!
+        val fest = Performanceanalyse.calculate(reihe, buchungen, cash, 11 * tag, 14 * tag, ZoneOffset.UTC)!!
         assertEquals(fest, frei)
         assertEquals(14 * tag, frei.bis)
     }
 
     @Test
-    fun anfangsbestandAmVonTagIstStartwert() {
-        val e = Performanceanalyse.berechnenTage(reihe, buchungen, cash, 13, 15, jetzt, ZoneOffset.UTC)!!
+    fun openingHoldingOnStartDayIsInitialValue() {
+        val e = Performanceanalyse.computeDays(reihe, buchungen, cash, 13, 15, jetzt, ZoneOffset.UTC)!!
         // On the 13th at 0 o'clock: 500 cash plus securities of the 12th (550)
         assertEquals(500.0 + 550.0, e.bilanz.anfang, 1e-9)
         assertEquals(100.0, e.bilanz.einlagen, 1e-9)
@@ -54,11 +54,11 @@ class Fassung076PerformanceFreiesFensterTest {
     }
 
     @Test
-    fun vertauschteTageUndLeeresFenster() {
-        val a = Performanceanalyse.berechnenTage(reihe, buchungen, cash, 12, 14, jetzt, ZoneOffset.UTC)
-        val b = Performanceanalyse.berechnenTage(reihe, buchungen, cash, 14, 12, jetzt, ZoneOffset.UTC)
+    fun swappedDaysAndEmptyWindow() {
+        val a = Performanceanalyse.computeDays(reihe, buchungen, cash, 12, 14, jetzt, ZoneOffset.UTC)
+        val b = Performanceanalyse.computeDays(reihe, buchungen, cash, 14, 12, jetzt, ZoneOffset.UTC)
         assertNotNull(a)
         assertEquals(a, b)
-        assertNull(Performanceanalyse.berechnenTage(emptyList(), buchungen, cash, 12, 14, jetzt, ZoneOffset.UTC))
+        assertNull(Performanceanalyse.computeDays(emptyList(), buchungen, cash, 12, 14, jetzt, ZoneOffset.UTC))
     }
 }

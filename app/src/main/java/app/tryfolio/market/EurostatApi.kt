@@ -75,10 +75,10 @@ object EurostatApi {
         return mapped.takeIf { it in EUROPA_GEO }
     }
 
-    fun hvpiAdresse(geo: String = "EA20", lastTimePeriod: Int = 12): String =
+    fun hicpUrl(geo: String = "EA20", lastTimePeriod: Int = 12): String =
         "$BASIS/prc_hicp_minr?geo=${geo.trim().uppercase()}&coicop18=TOTAL&unit=RCH_A&lastTimePeriod=$lastTimePeriod"
 
-    fun arbeitslosigkeitAdresse(geo: String = "EA20", lastTimePeriod: Int = 12): String =
+    fun unemploymentUrl(geo: String = "EA20", lastTimePeriod: Int = 12): String =
         "$BASIS/une_rt_m?geo=${geo.trim().uppercase()}&s_adj=SA&age=TOTAL&sex=T&unit=PC_ACT&lastTimePeriod=$lastTimePeriod"
 
     // Clean JSON-stat 2.0 parser for Eurostat answers.
@@ -152,7 +152,7 @@ object EurostatApi {
         return if (punkte.isEmpty()) null else Reihe(geo = geo.trim().uppercase(), punkte = punkte)
     }
 
-    fun parseArbeitslosigkeit(text: String, geo: String = "EA20"): Reihe? {
+    fun parseUnemployment(text: String, geo: String = "EA20"): Reihe? {
         val punkte = parseJsonStat(
             text = text,
             zielGeo = geo,
@@ -162,7 +162,7 @@ object EurostatApi {
     }
 
     // Loads HICP and unemployment for a European country (or EA20 as a euro area overview).
-    suspend fun ladeLand(iso2: String, fallbackEuroraum: Boolean = true): LandStand? {
+    suspend fun loadCountryStats(iso2: String, fallbackEuroraum: Boolean = true): LandStand? {
         val direkt = eurostatGeo(iso2)
         val geo = direkt ?: if (fallbackEuroraum) "EA20" else return null
         val istFallback = direkt == null
@@ -173,8 +173,8 @@ object EurostatApi {
 
         val ergebnis = runCatching {
             coroutineScope {
-                val hvpiJob = async { holeText(hvpiAdresse(geo))?.let { parseHvpi(it, geo) } }
-                val uneJob = async { holeText(arbeitslosigkeitAdresse(geo))?.let { parseArbeitslosigkeit(it, geo) } }
+                val hvpiJob = async { fetchTextOrNull(hicpUrl(geo))?.let { parseHvpi(it, geo) } }
+                val uneJob = async { fetchTextOrNull(unemploymentUrl(geo))?.let { parseUnemployment(it, geo) } }
                 LandStand(
                     geo = geo,
                     istEuroraumFallback = istFallback,
@@ -193,8 +193,8 @@ object EurostatApi {
         }
     }
 
-    private suspend fun holeText(url: String): String? = runCatching {
-        api.anfrage(url, kopf, max = 512_000).takeIf { it.ok }?.text
+    private suspend fun fetchTextOrNull(url: String): String? = runCatching {
+        api.buildRequest(url, kopf, max = 512_000).takeIf { it.ok }?.text
     }.getOrNull()
 
     private fun categoryIndexMap(dimObj: JsonObject?): Map<String, Int> {

@@ -16,7 +16,7 @@ object FdaAnzeige {
 
     // capitalized FDA brands into normal spelling: „AWIQLI FLEXTOUCH“ becomes „Awiqli FlexTouch“. Short words
     // (XR, ER) stay capitalized; names with lowercase letters stay unchanged.
-    fun markenName(marke: String): String {
+    fun brandName(marke: String): String {
         val roh = marke.replace(Regex("\\s+"), " ").trim()
         if (roh.isEmpty() || roh.any { it.isLowerCase() }) return roh
         return roh.split(' ').joinToString(" ") { wort ->
@@ -27,12 +27,12 @@ object FdaAnzeige {
     }
 
     // active ingredient in lowercase, only the first letter capital: „SEMAGLUTIDE“ becomes „Semaglutide“.
-    fun wirkstoffName(wirkstoff: String): String =
+    fun ingredientName(wirkstoff: String): String =
         wirkstoff.replace(Regex("\\s+"), " ").trim().lowercase().replaceFirstChar { it.uppercase() }
 
     // shortens at a word boundary to at most max characters, without ellipsis. If the remainder ends on a filler word or
     // punctuation mark, that is dropped too.
-    fun kuerzen(text: String, max: Int): String {
+    fun trimDown(text: String, max: Int): String {
         val t = text.replace(Regex("\\s+"), " ").trim()
         if (t.length <= max) return t.trimEnd('.', ',', ';', ':', '-')
         var s = t.substring(0, max + 1).substringBeforeLast(' ', t.substring(0, max))
@@ -58,16 +58,16 @@ object FdaAnzeige {
         "patch", "spray", "powder", "kit", "oral", "usp", "for", "and", "pens", "pen", "syringe", "syringes", "vial", "vials",
     )
 
-    private fun glatt(s: String) = s.replace(Regex("\\s+"), " ").trim()
+    private fun smoothed(s: String) = s.replace(Regex("\\s+"), " ").trim()
 
     // strength from the product description („1 mg/0.5 mL“), otherwise null.
-    fun staerke(beschreibung: String): String? = STAERKE.find(glatt(beschreibung))?.value?.trim()
+    fun strengthOf(beschreibung: String): String? = STAERKE.find(smoothed(beschreibung))?.value?.trim()
 
     // short product name: text up to the first comma, without parenthesized addition (active ingredient), without dosage form at the end and without
     // strength; at most 40 characters, at a word boundary.
     // For medical devices (geraet) the strength is not removed: model names such as „780G“ are not a dosage.
-    fun produktName(beschreibung: String, geraet: Boolean = false): String {
-        val roh = glatt(beschreibung)
+    fun fdaProductName(beschreibung: String, geraet: Boolean = false): String {
+        val roh = smoothed(beschreibung)
         var name = roh.substringBefore(',').replace(Regex("\\s*\\([^)]*\\)"), "").trim()
         val st = if (geraet) null else STAERKE.find(roh)
         if (st != null) {
@@ -76,18 +76,18 @@ object FdaAnzeige {
         }
         val worte = name.split(' ').filter { it.isNotBlank() }.toMutableList()
         while (worte.size > 1 && worte.last().trimEnd('.').lowercase() in FORMEN) worte.removeAt(worte.lastIndex)
-        name = markenName(worte.joinToString(" "))
+        name = brandName(worte.joinToString(" "))
         if (name.isBlank()) name = roh
-        return kuerzen(name, 40)
+        return trimDown(name, 40)
     }
 
     // short reason: the original reason up to the first colon, otherwise the first sentence; to 70 characters at a word boundary.
-    fun grundKurz(grund: String): String {
-        val roh = glatt(grund)
+    fun shortRecallReason(grund: String): String {
+        val roh = smoothed(grund)
         val vorDoppelpunkt = roh.substringBefore(':').trim()
         val erste = if (roh.contains(':') && vorDoppelpunkt.length >= 4) vorDoppelpunkt
         else roh.split(Regex("\\.\\s+(?=[A-Z])")).first()
-        return kuerzen(erste, 70)
+        return trimDown(erste, 70)
     }
 
     // one row of the recall list: one or more recalls with the same product, reason, date and same class.
@@ -107,17 +107,17 @@ object FdaAnzeige {
 
     // identical products with identical reason on the same day (Wegovy 1 mg and 0.5 mg) become one row. Sorted by class
     // (I first, unknown last), then newest first.
-    fun rueckrufZeilen(liste: List<Fda.Rueckruf>): List<RueckrufZeile> {
+    fun recallRows(liste: List<Fda.Rueckruf>): List<RueckrufZeile> {
         class Schluessel(val name: String, val grund: String, val tag: String, val klasse: Int, val geraet: Boolean)
         val gruppen = LinkedHashMap<String, MutableList<Pair<Fda.Rueckruf, Schluessel>>>()
         for (r in liste) {
-            val k = Schluessel(produktName(r.produkt, r.geraet), grundKurz(r.grund), r.tag, r.klasse, r.geraet)
+            val k = Schluessel(fdaProductName(r.produkt, r.geraet), shortRecallReason(r.grund), r.tag, r.klasse, r.geraet)
             val id = listOf(k.name.lowercase(), k.grund.lowercase(), k.tag, k.klasse, k.geraet).joinToString("|")
             gruppen.getOrPut(id) { ArrayList() }.add(r to k)
         }
         return gruppen.values.map { g ->
             val (erster, k) = g.first()
-            val staerken = if (g.first().first.geraet) emptyList() else g.mapNotNull { staerke(it.first.produkt) }.distinct()
+            val staerken = if (g.first().first.geraet) emptyList() else g.mapNotNull { strengthOf(it.first.produkt) }.distinct()
             RueckrufZeile(
                 name = k.name,
                 staerke = if (g.size == 1) staerken.firstOrNull() else null,
@@ -147,16 +147,16 @@ object FdaAnzeige {
         val tage: List<String>,
     )
 
-    fun zulassungsZeilen(liste: List<Fda.Zulassung>): List<ZulassungsZeile> {
+    fun approvalRows(liste: List<Fda.Zulassung>): List<ZulassungsZeile> {
         val gruppen = LinkedHashMap<String, MutableList<Fda.Zulassung>>()
         for (z in liste) {
-            val name = markenName(z.marke).ifBlank { wirkstoffName(z.wirkstoff) }.ifBlank { z.nummer }
+            val name = brandName(z.marke).ifBlank { ingredientName(z.wirkstoff) }.ifBlank { z.nummer }
             gruppen.getOrPut(name.lowercase()) { ArrayList() }.add(z)
         }
         return gruppen.values.map { g ->
             val erste = g.first()
-            val name = markenName(erste.marke).ifBlank { wirkstoffName(erste.wirkstoff) }.ifBlank { erste.nummer }
-            val wirkstoff = wirkstoffName(g.firstOrNull { it.wirkstoff.isNotBlank() }?.wirkstoff.orEmpty())
+            val name = brandName(erste.marke).ifBlank { ingredientName(erste.wirkstoff) }.ifBlank { erste.nummer }
+            val wirkstoff = ingredientName(g.firstOrNull { it.wirkstoff.isNotBlank() }?.wirkstoff.orEmpty())
             ZulassungsZeile(
                 marke = name,
                 wirkstoff = if (wirkstoff.equals(name, ignoreCase = true)) "" else wirkstoff,
@@ -173,10 +173,10 @@ object FdaAnzeige {
 
     // twelve calendar months, the last is the month of bis.
     class Achse(val von: LocalDate, val tage: Int) {
-        fun monat(i: Int): LocalDate = von.plusMonths(i.toLong())
+        fun monthOf(i: Int): LocalDate = von.plusMonths(i.toLong())
     }
 
-    fun achse(bis: LocalDate): Achse {
+    fun axisFor(bis: LocalDate): Achse {
         val von = bis.withDayOfMonth(1).minusMonths(11)
         val ende = bis.withDayOfMonth(1).plusMonths(1)
         return Achse(von, (ende.toEpochDay() - von.toEpochDay()).toInt())

@@ -54,12 +54,12 @@ object TechSicherheitApi {
     }.getOrDefault(emptyList())
 
     // Total number of entries in the catalogue (field count, otherwise the length of the list).
-    fun anzahlKev(text: String): Int? = runCatching {
+    fun kevCount(text: String): Int? = runCatching {
         val o = json.parseToJsonElement(text).jsonObject
         o["count"]?.jsonPrimitive?.intOrNull ?: (o["vulnerabilities"] as? JsonArray)?.size
     }.getOrNull()
 
-    fun parseNvdAnzahl(text: String): Int? = runCatching {
+    fun parseNvdCount(text: String): Int? = runCatching {
         json.parseToJsonElement(text).jsonObject["totalResults"]?.jsonPrimitive?.intOrNull
     }.getOrNull()
 
@@ -79,61 +79,61 @@ object TechSicherheitApi {
 
     // PeeringDB: {"data":[{"id":58,...}, ...],"meta":{}}; the number of entries is the number of data centres. Without
     // limit PeeringDB returns all of them; the app asks only for the field id.
-    fun parsePeeringAnzahl(text: String): Int? = runCatching {
+    fun parsePeeringCount(text: String): Int? = runCatching {
         (json.parseToJsonElement(text).jsonObject["data"] as? JsonArray)?.size
     }.getOrNull()
 
     // Package names: npm allows scopes („@aws-sdk/client-s3“); anything other than letters, digits and . _ - @ / is rejected,
     // so that no path from the input gets into the address.
     private val PAKET = Regex("^(@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*$")
-    fun paketGueltig(name: String): Boolean = name.length in 1..214 && PAKET.matches(name.trim().lowercase())
+    fun isValidPackageName(name: String): Boolean = name.length in 1..214 && PAKET.matches(name.trim().lowercase())
 
-    fun npmAdresse(paket: String): String? =
-        paket.trim().lowercase().takeIf { paketGueltig(it) }?.let { "https://api.npmjs.org/downloads/point/last-month/" + it.replace("/", "%2F") }
+    fun npmStatsUrl(paket: String): String? =
+        paket.trim().lowercase().takeIf { isValidPackageName(it) }?.let { "https://api.npmjs.org/downloads/point/last-month/" + it.replace("/", "%2F") }
 
-    fun pypiAdresse(paket: String): String? =
-        paket.trim().lowercase().takeIf { paketGueltig(it) && !it.startsWith("@") && '/' !in it }?.let { "https://pypistats.org/api/packages/$it/recent" }
+    fun pypiStatsUrl(paket: String): String? =
+        paket.trim().lowercase().takeIf { isValidPackageName(it) && !it.startsWith("@") && '/' !in it }?.let { "https://pypistats.org/api/packages/$it/recent" }
 
-    fun nvdAdresse(stichwort: String): String? =
+    fun nvdSearchUrl(stichwort: String): String? =
         stichwort.trim().takeIf { it.length >= 3 }?.let { "https://services.nvd.nist.gov/rest/json/cves/2.0?keywordSearch=" + java.net.URLEncoder.encode(it, "UTF-8") + "&resultsPerPage=1" }
 
-    fun peeringAdresse(iso2: String): String? =
+    fun peeringDbUrl(iso2: String): String? =
         iso2.trim().uppercase().takeIf { it.matches(Regex("[A-Z]{2}")) }?.let { "https://www.peeringdb.com/api/fac?country=$it&fields=id" }
 
     private class Eintrag<T>(val zeit: Long, val wert: T)
     @Volatile private var kevCache: Eintrag<String>? = null
     private val zahlCache = java.util.concurrent.ConcurrentHashMap<String, Eintrag<Long>>()
 
-    private suspend fun holen(url: String, max: Int): String? = runCatching { api.anfrage(url, kopf, max = max).takeIf { it.ok }?.text }.getOrNull()
+    private suspend fun fetchOrGet(url: String, max: Int): String? = runCatching { api.buildRequest(url, kopf, max = max).takeIf { it.ok }?.text }.getOrNull()
 
     // The catalogue has around 1,800 entries (around 1.3 MB); it is kept in memory for six hours.
-    suspend fun kevFuer(suche: String): List<Luecke> {
+    suspend fun kevFor(suche: String): List<Luecke> {
         val jetzt = System.currentTimeMillis()
         val text = kevCache?.takeIf { jetzt - it.zeit < KEV_CACHE_MS }?.wert
-            ?: holen(KEV_ADRESSE, 4_000_000)?.also { kevCache = Eintrag(jetzt, it) }
+            ?: fetchOrGet(KEV_ADRESSE, 4_000_000)?.also { kevCache = Eintrag(jetzt, it) }
             ?: kevCache?.wert
             ?: return emptyList()
         return filterKev(text, suche)
     }
 
-    private suspend fun zahl(schluessel: String, url: String?, lesen: (String) -> Long?): Long? {
+    private suspend fun numberFrom(schluessel: String, url: String?, lesen: (String) -> Long?): Long? {
         if (url == null) return null
         val jetzt = System.currentTimeMillis()
         zahlCache[schluessel]?.takeIf { jetzt - it.zeit < ZAHL_CACHE_MS }?.let { return it.wert }
-        val w = holen(url, 400_000)?.let(lesen)
+        val w = fetchOrGet(url, 400_000)?.let(lesen)
         if (w != null) zahlCache[schluessel] = Eintrag(jetzt, w)
         return w ?: zahlCache[schluessel]?.wert
     }
 
-    suspend fun npmLaden(paket: String): Downloads? =
-        zahl("npm:" + paket.lowercase(), npmAdresse(paket)) { parseNpm(it)?.letzte30Tage }?.let { Downloads("npm", paket, it) }
+    suspend fun loadNpmDownloads(paket: String): Downloads? =
+        numberFrom("npm:" + paket.lowercase(), npmStatsUrl(paket)) { parseNpm(it)?.letzte30Tage }?.let { Downloads("npm", paket, it) }
 
-    suspend fun pypiLaden(paket: String): Downloads? =
-        zahl("pypi:" + paket.lowercase(), pypiAdresse(paket)) { parsePypi(it)?.letzte30Tage }?.let { Downloads("PyPI", paket, it) }
+    suspend fun loadPypiDownloads(paket: String): Downloads? =
+        numberFrom("pypi:" + paket.lowercase(), pypiStatsUrl(paket)) { parsePypi(it)?.letzte30Tage }?.let { Downloads("PyPI", paket, it) }
 
-    suspend fun nvdAnzahl(stichwort: String): Int? =
-        zahl("nvd:" + stichwort.lowercase(), nvdAdresse(stichwort)) { parseNvdAnzahl(it)?.toLong() }?.toInt()
+    suspend fun nvdCount(stichwort: String): Int? =
+        numberFrom("nvd:" + stichwort.lowercase(), nvdSearchUrl(stichwort)) { parseNvdCount(it)?.toLong() }?.toInt()
 
-    suspend fun rechenzentren(iso2: String): Int? =
-        zahl("peering:" + iso2.uppercase(), peeringAdresse(iso2)) { parsePeeringAnzahl(it)?.toLong() }?.toInt()
+    suspend fun dataCenterCount(iso2: String): Int? =
+        numberFrom("peering:" + iso2.uppercase(), peeringDbUrl(iso2)) { parsePeeringCount(it)?.toLong() }?.toInt()
 }

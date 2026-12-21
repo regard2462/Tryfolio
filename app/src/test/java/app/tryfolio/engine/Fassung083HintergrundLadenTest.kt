@@ -9,7 +9,7 @@ import java.io.File
 // loaders run via SeitenMerker.starte with a time limit so that scrolling does not abort the fetch.
 class Fassung083HintergrundLadenTest {
 
-    private fun uiDatei(name: String): String {
+    private fun uiSourceFile(name: String): String {
         val f = listOf(
             File("src/main/java/app/tryfolio/ui/$name"),
             File("app/src/main/java/app/tryfolio/ui/$name"),
@@ -19,27 +19,27 @@ class Fassung083HintergrundLadenTest {
     }
 
     @Test
-    fun hintergrundBlockiertNachTorNichtDurchPraefixFreigabe() {
-        val text = uiDatei("InstrumentScreen.kt")
-        assertTrue(text.contains("if (merker.torOffen(\"hintergrund\"))"))
+    fun backgroundBlockedAfterGateNotByPrefixRelease() {
+        val text = uiSourceFile("InstrumentScreen.kt")
+        assertTrue(text.contains("if (merker.isGateOpen(\"hintergrund\"))"))
         assertFalse(
             "Praefix-Freigabe hinter dem Tor sperrt alle Folgeabschnitte bei einer langsamen Quelle",
-            text.contains("HintergrundReihenfolge.freigegeben("),
+            text.contains("HintergrundReihenfolge.releasedCards("),
         )
     }
 
     @Test
-    fun hintergrundLaderUeberdauernScrollenMitStarteUndTimeout() {
+    fun backgroundLoadersSurviveScrollWithStartAndTimeout() {
         for (name in listOf("WertTrends.kt", "HalterKarte.kt", "SecSeiten.kt")) {
-            val text = uiDatei(name)
-            assertTrue("$name muss merker.starte nutzen", text.contains("merker.starte("))
+            val text = uiSourceFile(name)
+            assertTrue("$name muss merker.startOnce nutzen", text.contains("merker.startOnce("))
             assertTrue("$name braucht Zeitgrenze", text.contains("withTimeoutOrNull("))
         }
     }
 
     @Test
-    fun keinRiesenAbstandUnterQuellenBeiOffenemHintergrund() {
-        val text = uiDatei("InstrumentScreen.kt")
-        assertFalse("Kein 60%-Viewport-Spacer unter dem QuellenAnhang", text.contains("hoehe * 0.6f"))
+    fun noHugeGapBelowSourcesWithOpenBackground() {
+        val text = uiSourceFile("InstrumentScreen.kt")
+        assertFalse("Kein 60%-Viewport-Spacer unter dem SourcesAppendix", text.contains("hoehe * 0.6f"))
     }
 }

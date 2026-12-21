@@ -22,18 +22,18 @@ class Fassung595Tr1Test {
     private val ssp = """<html><body><p>TR-1: Standard form for notification of major holdings </p><div><p>1. Issuer Details </p></div><div><p>ISIN </p></div><div><p>GB00BGBN7C04 </p></div><div><p>Issuer Name </p></div><div><p>SSP GROUP PLC </p></div><div><p>UK or Non-UK Issuer </p></div><div><p>UK </p></div><div><p>2. Reason for Notification </p></div><div><p>An acquisition or disposal of voting rights; Other </p></div><div><p>Comments </p></div><div><p>HSBC Bank plc's shareholding has fallen below 9% (HSBC Group's holding remains above 9%). </p></div><div><p>3. Details of person subject to the notification obligation </p></div><div><p>Name </p></div><div><p>HSBC Holdings plc </p></div><div><p>City of registered office (if applicable) </p></div><div><p>London </p></div><div><p>Country of registered office (if applicable) </p></div><div><p>United Kingdom </p></div><div><p>4. Details of the shareholder </p></div><div><table><tbody><tr><td><p>Name </p></td><td><p>City of registered office </p></td><td><p>Country of registered office </p></td></tr><tr><td><p>HSBC Bank plc </p></td><td><p>London </p></td><td><p>United Kingdom </p></td></tr><tr><td><p>HSBC Global Asset Management (UK) Limited </p></td><td><p>London </p></td><td><p>United Kingdom </p></td></tr></tbody></table></div><div><p>5. Date on which the threshold was crossed or reached </p></div><div><p>30-Oct-2026 </p></div><div><p>6. Date on which Issuer notified </p></div><div><p>03-Nov-2026 </p></div><div><p>7. Total positions of person(s) subject to the notification obligation </p></div><table><tbody><tr><td><p>&nbsp;</p></td><td><p>% of voting rights attached to shares (total of 8.A) </p></td><td><p>% of voting rights through financial instruments (total of 8.B 1 + 8.B 2) </p></td><td><p>Total of both in % (8.A + 8.B) </p></td><td><p>Total number of voting rights held in issuer </p></td></tr><tr><td><p>Resulting situation on the date on which threshold was crossed or reached </p></td><td><p>9.526000 </p></td><td><p>0.044000 </p></td><td><p>9.570000 </p></td><td><p>71585553 </p></td></tr><tr><td><p>Position of previous notification (if applicable) </p></td><td><p>9.674000 </p></td><td><p>0.044000 </p></td><td><p>9.718000 </p></td><td><p>&nbsp;</p></td></tr></tbody></table><div><p></body></html>"""
 
     // Noon UTC of a day in ms
-    private fun mittag(jahr: Int, monat: Int, tag: Int): Long =
+    private fun noonMillis(jahr: Int, monat: Int, tag: Int): Long =
         LocalDate.of(jahr, monat, tag).toEpochDay() * 86_400_000L + 43_200_000L
 
     // lg: div layout in the template, threshold 10 rising
     @Test
-    fun lgFormular() {
-        val m = Tr1.lesen(lg)!!
+    fun lgForm() {
+        val m = Tr1.readFrom(lg)!!
         assertEquals("BlackRock, Inc.", m.halter)
         assertEquals("Wilmington, USA", m.sitz)
         assertEquals(setOf(Tr1.Grund.STIMMRECHTE, Tr1.Grund.INSTRUMENTE), m.gruende)
-        assertEquals(mittag(2026, 8, 26), m.stichtag)
-        assertEquals(mittag(2026, 8, 27), m.gemeldet)
+        assertEquals(noonMillis(2026, 8, 26), m.stichtag)
+        assertEquals(noonMillis(2026, 8, 27), m.gemeldet)
         assertEquals(8.08, m.nachher.aktien!!, 1e-9)
         assertEquals(1.95, m.nachher.instrumente!!, 1e-9)
         assertEquals(10.03, m.nachher.gesamt!!, 1e-9)
@@ -47,13 +47,13 @@ class Fassung595Tr1Test {
 
     // itv: Word layout with checkboxes, threshold 6 rising
     @Test
-    fun itvFormular() {
-        val m = Tr1.lesen(itv)!!
+    fun itvForm() {
+        val m = Tr1.readFrom(itv)!!
         assertEquals("Artemis Investment Management LLP", m.halter)
         assertEquals("London, United Kingdom", m.sitz)
         assertEquals(setOf(Tr1.Grund.AUFTEILUNG), m.gruende)
-        assertEquals(mittag(2026, 10, 26), m.stichtag)
-        assertEquals(mittag(2026, 10, 27), m.gemeldet)
+        assertEquals(noonMillis(2026, 10, 26), m.stichtag)
+        assertEquals(noonMillis(2026, 10, 27), m.gemeldet)
         assertEquals(6.73668, m.nachher.aktien!!, 1e-9)
         assertNull(m.nachher.instrumente)
         assertEquals(6.73668, m.nachher.gesamt!!, 1e-9)
@@ -67,13 +67,13 @@ class Fassung595Tr1Test {
 
     // mob: NSM storage with table in section 4, threshold 7 rising
     @Test
-    fun mobFormular() {
-        val m = Tr1.lesen(mob)!!
+    fun mobForm() {
+        val m = Tr1.readFrom(mob)!!
         assertEquals("Barclays PLC", m.halter)
         assertEquals("London, United Kingdom", m.sitz)
         assertEquals(setOf(Tr1.Grund.INSTRUMENTE), m.gruende)
-        assertEquals(mittag(2026, 10, 30), m.stichtag)
-        assertEquals(mittag(2026, 11, 3), m.gemeldet)
+        assertEquals(noonMillis(2026, 10, 30), m.stichtag)
+        assertEquals(noonMillis(2026, 11, 3), m.gemeldet)
         assertEquals(2.12, m.nachher.aktien!!, 1e-9)
         assertEquals(4.99, m.nachher.instrumente!!, 1e-9)
         assertEquals(7.11, m.nachher.gesamt!!, 1e-9)
@@ -87,8 +87,8 @@ class Fassung595Tr1Test {
 
     // ssp: comment instead of threshold, no level between 9.526 and 9.718
     @Test
-    fun sspFormular() {
-        val m = Tr1.lesen(ssp)!!
+    fun sspForm() {
+        val m = Tr1.readFrom(ssp)!!
         assertEquals("HSBC Holdings plc", m.halter)
         assertEquals(setOf(Tr1.Grund.STIMMRECHTE, Tr1.Grund.ANDERES), m.gruende)
         assertTrue(m.hinweis.startsWith("HSBC Bank plc's shareholding has fallen below 9%"))
@@ -104,45 +104,45 @@ class Fassung595Tr1Test {
 
     // Threshold derivation: initial filing, falling below, non-UK levels, "below" statement, no level
     @Test
-    fun schwellenAbleitung() {
-        assertEquals(Tr1.Schwelle(3, true), Tr1.schwelle(null, Tr1.Stand(null, null, 3.2), false))
-        assertEquals(Tr1.Schwelle(3, false), Tr1.schwelle(Tr1.Stand(null, null, 3.4), Tr1.Stand(null, null, 2.9), false))
-        assertEquals(Tr1.Schwelle(5, true), Tr1.schwelle(Tr1.Stand(null, null, 4.98), Tr1.Stand(null, null, 5.01), false))
-        assertEquals(Tr1.Schwelle(10, true), Tr1.schwelle(Tr1.Stand(null, null, 9.0), Tr1.Stand(null, null, 11.2), true))
-        assertEquals(Tr1.Schwelle(3, false), Tr1.schwelle(null, Tr1.Stand(null, null, null, 3.0), false))
-        assertNull(Tr1.schwelle(Tr1.Stand(null, null, 5.2), Tr1.Stand(null, null, 5.4), false))
+    fun thresholdDerivation() {
+        assertEquals(Tr1.Schwelle(3, true), Tr1.quantileThreshold(null, Tr1.Stand(null, null, 3.2), false))
+        assertEquals(Tr1.Schwelle(3, false), Tr1.quantileThreshold(Tr1.Stand(null, null, 3.4), Tr1.Stand(null, null, 2.9), false))
+        assertEquals(Tr1.Schwelle(5, true), Tr1.quantileThreshold(Tr1.Stand(null, null, 4.98), Tr1.Stand(null, null, 5.01), false))
+        assertEquals(Tr1.Schwelle(10, true), Tr1.quantileThreshold(Tr1.Stand(null, null, 9.0), Tr1.Stand(null, null, 11.2), true))
+        assertEquals(Tr1.Schwelle(3, false), Tr1.quantileThreshold(null, Tr1.Stand(null, null, null, 3.0), false))
+        assertNull(Tr1.quantileThreshold(Tr1.Stand(null, null, 5.2), Tr1.Stand(null, null, 5.4), false))
     }
 
     // Percent, "below", number and date readers
     @Test
-    fun werteLeser() {
-        assertEquals(8.08, Tr1.prozent("8.080000")!!, 1e-9)
-        assertEquals(6.73668, Tr1.prozent("6.73668%")!!, 1e-9)
-        assertNull(Tr1.prozent("N/A"))
-        assertNull(Tr1.prozent("Below 3%"))
-        assertEquals(3.0, Tr1.unterWert("Below 3%")!!, 1e-9)
-        assertEquals(247828577L, Tr1.anzahl("247,828,577.00"))
-        assertEquals(mittag(2026, 8, 26), Tr1.tag("26-Aug-2026"))
-        assertEquals(mittag(2026, 8, 27), Tr1.tag("27th August 2026"))
-        assertEquals(mittag(2026, 10, 26), Tr1.tag("26/10/2026"))
-        assertEquals(mittag(2026, 8, 26), Tr1.tag("August 26, 2026"))
-        assertNull(Tr1.tag("31/02/2026"))
+    fun valuesParser() {
+        assertEquals(8.08, Tr1.percentOf("8.080000")!!, 1e-9)
+        assertEquals(6.73668, Tr1.percentOf("6.73668%")!!, 1e-9)
+        assertNull(Tr1.percentOf("N/A"))
+        assertNull(Tr1.percentOf("Below 3%"))
+        assertEquals(3.0, Tr1.parseCellNumber("Below 3%")!!, 1e-9)
+        assertEquals(247828577L, Tr1.countOf("247,828,577.00"))
+        assertEquals(noonMillis(2026, 8, 26), Tr1.dayOf("26-Aug-2026"))
+        assertEquals(noonMillis(2026, 8, 27), Tr1.dayOf("27th August 2026"))
+        assertEquals(noonMillis(2026, 10, 26), Tr1.dayOf("26/10/2026"))
+        assertEquals(noonMillis(2026, 8, 26), Tr1.dayOf("August 26, 2026"))
+        assertNull(Tr1.dayOf("31/02/2026"))
     }
 
     // Titles: only voting rights filings, not own dealings or voting rights totals
     @Test
-    fun titelErkennen() {
-        assertTrue(Tr1.istStimmrechte("Holding(s) in Company"))
-        assertTrue(Tr1.istStimmrechte("TR1 Notification of major interest in shares"))
-        assertTrue(Tr1.istStimmrechte("Notification of Major Holdings"))
-        assertFalse(Tr1.istStimmrechte("Total Voting Rights"))
-        assertFalse(Tr1.istStimmrechte("Director/PDMR Shareholding"))
-        assertFalse(Tr1.istStimmrechte("Transaction in Own Shares"))
+    fun detectsTitles() {
+        assertTrue(Tr1.isVotingRightsNotice("Holding(s) in Company"))
+        assertTrue(Tr1.isVotingRightsNotice("TR1 Notification of major interest in shares"))
+        assertTrue(Tr1.isVotingRightsNotice("Notification of Major Holdings"))
+        assertFalse(Tr1.isVotingRightsNotice("Total Voting Rights"))
+        assertFalse(Tr1.isVotingRightsNotice("Director/PDMR Shareholding"))
+        assertFalse(Tr1.isVotingRightsNotice("Transaction in Own Shares"))
     }
 
     // Company page: all filings, dealing filter and voting rights filter
     @Test
-    fun firmenseiteLesen() {
+    fun readCompanyPage() {
         val html = """
             <html><body><h1>ITV PLC News</h1><table><tbody>
             <tr>
@@ -165,17 +165,17 @@ class Fassung595Tr1Test {
             </tr>
             </tbody></table></body></html>
         """.trimIndent()
-        val alle = Investegate.firmaAlleLesen(html, "ITV")
+        val alle = Investegate.parseAllCompanyFilings(html, "ITV")
         assertEquals(3, alle.size)
-        val dealing = Investegate.firmaLesen(html, "ITV")
+        val dealing = Investegate.parseCompanyDealings(html, "ITV")
         assertEquals(1, dealing.size)
         assertEquals("Director/PDMR Shareholding", dealing[0].titel)
-        assertEquals(listOf("Holding(s) in Company"), alle.filter { Tr1.istStimmrechte(it.titel) }.map { it.titel })
+        assertEquals(listOf("Holding(s) in Company"), alle.filter { Tr1.isVotingRightsNotice(it.titel) }.map { it.titel })
     }
 
     // Altered forms: checkbox table without X, section 7 without table with N/A, previously below 3 %, non-UK
     @Test
-    fun abgewandelteFormulare() {
+    fun modifiedForms() {
         val ohneKreuz = """<html><body><table><tbody>
 <tr><td>2. Reason for the notification</td></tr>
 <tr><td>An acquisition or disposal of voting rights</td><td>&#160;</td></tr>
@@ -183,7 +183,7 @@ class Fassung595Tr1Test {
 <tr><td>3. Details of person subject to the notification obligation</td></tr>
 <tr><td>Name</td><td>Example Capital LLP</td></tr>
 </tbody></table></body></html>"""
-        val a = Tr1.lesen(ohneKreuz)!!
+        val a = Tr1.readFrom(ohneKreuz)!!
         assertEquals("Example Capital LLP", a.halter)
         assertTrue(a.gruende.isEmpty())
 
@@ -196,10 +196,10 @@ class Fassung595Tr1Test {
 <div><p>5.200000</p></div><div><p>N/A</p></div><div><p>5.200000</p></div>
 <div><p>8. Notified details of the resulting situation</p></div>
 </body></html>"""
-        val b = Tr1.lesen(ohneTabelle)!!
+        val b = Tr1.readFrom(ohneTabelle)!!
         assertEquals("Example Fund SA", b.halter)
         assertTrue(b.nichtUk)
-        assertEquals(mittag(2026, 6, 5), b.stichtag)
+        assertEquals(noonMillis(2026, 6, 5), b.stichtag)
         assertEquals(5.2, b.nachher.aktien!!, 1e-9)
         assertNull(b.nachher.instrumente)
         assertEquals(5.2, b.nachher.gesamt!!, 1e-9)
@@ -213,7 +213,7 @@ class Fassung595Tr1Test {
 <tr><td>Resulting situation on the date on which threshold was crossed or reached</td><td>3.100000</td><td></td><td>3.100000</td><td>1,000,000</td></tr>
 <tr><td>Position of previous notification (if applicable)</td><td>Below 3%</td><td></td><td>Below 3%</td><td></td></tr>
 </tbody></table></body></html>"""
-        val c = Tr1.lesen(vorherUnter)!!
+        val c = Tr1.readFrom(vorherUnter)!!
         assertEquals(3.0, c.vorher!!.unter!!, 1e-9)
         assertNull(c.vorher!!.gesamt)
         assertEquals(1_000_000L, c.stimmrechte)

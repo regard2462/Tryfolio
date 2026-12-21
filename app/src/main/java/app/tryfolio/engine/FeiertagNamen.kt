@@ -7,7 +7,7 @@ import java.time.LocalDate
 // only for countries with a German name (DE, AT, CH, LI) is the local name already in German. Unknown names stay English.
 object FeiertagNamen {
 
-    private fun schluessel(n: String) = n.lowercase().replace('’', '\'').replace("'", "").replace(".", "").replace(",", "").replace("-", " ").replace("  ", " ").trim()
+    private fun keyOf(n: String) = n.lowercase().replace('’', '\'').replace("'", "").replace(".", "").replace(",", "").replace("-", " ").replace("  ", " ").trim()
 
     private val DE: Map<String, String> = listOf(
         "New Year's Day" to "Neujahr",
@@ -145,14 +145,14 @@ object FeiertagNamen {
         "Saint Patrick's Day" to "Sankt-Patrick-Tag",
         "Saint George's Day" to "Georgstag",
         "Saint Nicholas Day" to "Nikolaustag",
-    ).associate { (en, de) -> schluessel(en) to de }
+    ).associate { (en, de) -> keyOf(en) to de }
 
     // German name for an English one; null if none is known
-    fun deutsch(englisch: String): String? {
-        DE[schluessel(englisch)]?.let { return it }
+    fun inGerman(englisch: String): String? {
+        DE[keyOf(englisch)]?.let { return it }
         // "Eid al-Fitr First Day (Tentative Date)": name, day of the festival and the note on a date not yet fixed
         val m = TAG.matchEntire(englisch.trim()) ?: return null
-        val basis = DE[schluessel(m.groupValues[1])] ?: return null
+        val basis = DE[keyOf(m.groupValues[1])] ?: return null
         val tag = m.groupValues[2].takeIf { it.isNotEmpty() }?.let { ORDINAL[it.lowercase()] }
         val zusatz = listOfNotNull(tag, if (m.groupValues[3].isNotEmpty()) "voraussichtlich" else null)
         return if (zusatz.isEmpty()) basis else basis + " (" + zusatz.joinToString(", ") + ")"
@@ -175,7 +175,7 @@ object FeiertagNamen {
         ),
     )
 
-    fun hatFeste(a2: String) = a2 in FEST
+    fun hasFestivals(a2: String) = a2 in FEST
 
     // [0.90] Official lists with movable holidays per year: (month, day, English name, German name).
     // India 2027: Ministry of Personnel, notice F.No.12/2/2023-JCA of 16.07.2026, Annex I (central government Delhi).
@@ -226,7 +226,7 @@ object FeiertagNamen {
 
     // the next n holidays from heute (today included); empty for countries without a list. For years with an official list that one
     // applies (amtlich = true), otherwise only the fixed dates (fest = true).
-    fun naechsteFeste(a2: String, heute: LocalDate, n: Int = 3): List<LaenderZusatz.Feiertag> {
+    fun nextFestivals(a2: String, heute: LocalDate, n: Int = 3): List<LaenderZusatz.Feiertag> {
         val liste = FEST[a2] ?: return emptyList()
         val alle = (heute.year..heute.year + 1).flatMap { jahr ->
             val amtlich = AMTLICH[a2]?.get(jahr)
@@ -236,5 +236,5 @@ object FeiertagNamen {
         return alle.filter { !it.datum.isBefore(heute) }.sortedBy { it.datum }.take(n)
     }
 
-    fun hatAmtlicheListe(a2: String, jahr: Int) = AMTLICH[a2]?.containsKey(jahr) == true
+    fun hasOfficialList(a2: String, jahr: Int) = AMTLICH[a2]?.containsKey(jahr) == true
 }

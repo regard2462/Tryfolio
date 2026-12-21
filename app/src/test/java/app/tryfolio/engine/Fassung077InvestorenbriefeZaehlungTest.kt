@@ -12,8 +12,8 @@ class Fassung077InvestorenbriefeZaehlungTest {
     private val liste = listOf(f("A", 1), f("B", -1), f("C", 0), f("D", 1), f("E", 1), f("F", -1))
 
     @Test
-    fun zaehltJeRichtung() {
-        val z = Investorenbriefe.richtungen(liste)
+    fun countsPerDirection() {
+        val z = Investorenbriefe.directionCounts(liste)
         assertEquals(3, z.positiv)
         assertEquals(1, z.neutral)
         assertEquals(2, z.negativ)
@@ -24,26 +24,26 @@ class Fassung077InvestorenbriefeZaehlungTest {
     }
 
     @Test
-    fun leereListeZaehltNull() {
-        val z = Investorenbriefe.richtungen(emptyList())
+    fun emptyListCountsZero() {
+        val z = Investorenbriefe.directionCounts(emptyList())
         assertEquals(0, z.summe)
     }
 
     @Test
-    fun auswahlFiltertUndBehaeltReihenfolge() {
-        assertEquals(listOf("A", "D", "E"), Investorenbriefe.auswahl(liste, 1) { it.richtung }.map { it.name })
-        assertEquals(listOf("B", "F"), Investorenbriefe.auswahl(liste, -1) { it.richtung }.map { it.name })
-        assertEquals(listOf("C"), Investorenbriefe.auswahl(liste, 0) { it.richtung }.map { it.name })
+    fun selectionFiltersAndKeepsOrder() {
+        assertEquals(listOf("A", "D", "E"), Investorenbriefe.selectionOf(liste, 1) { it.richtung }.map { it.name })
+        assertEquals(listOf("B", "F"), Investorenbriefe.selectionOf(liste, -1) { it.richtung }.map { it.name })
+        assertEquals(listOf("C"), Investorenbriefe.selectionOf(liste, 0) { it.richtung }.map { it.name })
     }
 
     @Test
-    fun ohneAuswahlBleibtAlles() {
-        assertEquals(liste, Investorenbriefe.auswahl(liste, null) { it.richtung })
+    fun withoutSelectionEverythingStays() {
+        assertEquals(liste, Investorenbriefe.selectionOf(liste, null) { it.richtung })
     }
 
     @Test
-    fun auswahlPasstZurAnzahl() {
-        val z = Investorenbriefe.richtungen(liste)
-        for (r in listOf(1, 0, -1)) assertEquals(z.von(r), Investorenbriefe.auswahl(liste, r) { it.richtung }.size)
+    fun selectionMatchesCount() {
+        val z = Investorenbriefe.directionCounts(liste)
+        for (r in listOf(1, 0, -1)) assertEquals(z.von(r), Investorenbriefe.selectionOf(liste, r) { it.richtung }.size)
     }
 }

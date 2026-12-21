@@ -26,30 +26,30 @@ import java.io.File
 interface AbgleichOrdner {
     class Datei(val name: String, val geaendert: Long)
 
-    fun dateien(): List<Datei>
+    fun listedFiles(): List<Datei>
 
     // null if the file is missing
-    fun lesen(name: String): ByteArray?
+    fun readFrom(name: String): ByteArray?
 
     // Replaces the file in one step, as far as the folder allows; no half file is left behind
-    fun schreiben(name: String, bytes: ByteArray)
+    fun writeOut(name: String, bytes: ByteArray)
 }
 
 // Folder in the file system (desktop and tests). Writing goes through SichereDatei: first a neighboring file, then renamed.
 class DateiOrdner(private val ordner: File) : AbgleichOrdner {
-    override fun dateien(): List<AbgleichOrdner.Datei> {
+    override fun listedFiles(): List<AbgleichOrdner.Datei> {
         val liste = ordner.listFiles() ?: throw java.io.IOException("folder not readable")
         return liste.filter { it.isFile }.map { AbgleichOrdner.Datei(it.name, it.lastModified()) }
     }
 
-    override fun lesen(name: String): ByteArray? {
+    override fun readFrom(name: String): ByteArray? {
         val f = File(ordner, name)
         return if (f.exists()) f.readBytes() else null
     }
 
-    override fun schreiben(name: String, bytes: ByteArray) {
+    override fun writeOut(name: String, bytes: ByteArray) {
         ordner.mkdirs()
-        SichereDatei(File(ordner, name)).schreiben(bytes)
+        SichereDatei(File(ordner, name)).writeOut(bytes)
     }
 }
 
@@ -59,14 +59,14 @@ interface AbgleichGeraet {
     val gesperrt: Boolean
 
     // Own state with identifier and name of the device
-    suspend fun stand(geraetId: String, geraetName: String): Backup.Payload
+    suspend fun stateOf(geraetId: String, geraetName: String): Backup.Payload
 
     // Merge in the state of another device. einstellungen: also adopt its settings (they have changed there);
     // erstmals: first file of this device (replace own settings only if nothing is set up here yet).
-    suspend fun einarbeiten(fremd: Backup.Payload, einstellungen: Boolean, erstmals: Boolean): Einarbeitung
+    suspend fun mergeForeignPayload(fremd: Backup.Payload, einstellungen: Boolean, erstmals: Boolean): Einarbeitung
 
     // Metric of the settings of a state (changes when something about the settings was changed there)
-    fun einstellungsKennzahl(p: Backup.Payload): Int
+    fun settingsHash(p: Backup.Payload): Int
 }
 
 // geaendert: number of portfolios in which something changed; konflikte: names of the portfolios without a common booking
@@ -101,16 +101,16 @@ class AbgleichLauf(
         const val PASSWORT_MIN = 8
         private const val MAX_BYTES = 256L * 1024 * 1024
 
-        fun dateiname(geraetId: String) = VORSILBE + geraetId + ENDUNG
+        fun fileNameFor(geraetId: String) = VORSILBE + geraetId + ENDUNG
 
         // Identifier from a file name; null if the name does not belong to the sync
-        fun geraetIdVon(name: String): String? {
+        fun deviceIdFrom(name: String): String? {
             if (!name.startsWith(VORSILBE) || !name.endsWith(ENDUNG)) return null
             val id = name.substring(VORSILBE.length, name.length - ENDUNG.length)
             return id.takeIf { it.length in 4..32 && it.all { c -> c in 'a'..'z' || c in '0'..'9' } }
         }
 
-        fun neueKennung(): String = Krypto.zufall(5).joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
+        fun newDeviceId(): String = Krypto.randomValue(5).joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
     }
 
     @Serializable
@@ -130,90 +130,90 @@ class AbgleichLauf(
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val sperre = Mutex()
-    private var konfig: Konfig = lesenKonfig()
+    private var konfig: Konfig = readSyncConfig()
     // Content of the last written file (without timestamp), so that an unchanged state does not produce a new file
     private var geschrieben: Int? = null
 
-    private val _stand = MutableStateFlow(zeigen(null, false))
+    private val _stand = MutableStateFlow(showIt(null, false))
     val stand: StateFlow<AbgleichStand> = _stand.asStateFlow()
 
     val eingerichtet: Boolean get() = konfig.verweis.isNotBlank()
 
-    private fun lesenKonfig(): Konfig =
-        runCatching { json.decodeFromString(Konfig.serializer(), konfigDatei.lesen().decodeToString()) }.getOrDefault(Konfig())
+    private fun readSyncConfig(): Konfig =
+        runCatching { json.decodeFromString(Konfig.serializer(), konfigDatei.readFrom().decodeToString()) }.getOrDefault(Konfig())
 
-    private fun speichernKonfig() {
-        runCatching { konfigDatei.schreiben(json.encodeToString(Konfig.serializer(), konfig).encodeToByteArray()) }
+    private fun saveSyncConfig() {
+        runCatching { konfigDatei.writeOut(json.encodeToString(Konfig.serializer(), konfig).encodeToByteArray()) }
     }
 
-    private fun zeigen(fehler: AbgleichFehler?, laeuft: Boolean) = AbgleichStand(
+    private fun showIt(fehler: AbgleichFehler?, laeuft: Boolean) = AbgleichStand(
         eingerichtet = konfig.verweis.isNotBlank(), anzeige = konfig.anzeige, geraetName = konfig.geraetName,
         letzter = konfig.letzter, letztesGeraet = konfig.letztesGeraet, andere = konfig.andere, fehler = fehler, laeuft = laeuft,
     )
 
-    private fun melden(fehler: AbgleichFehler?, laeuft: Boolean = false) { _stand.value = zeigen(fehler, laeuft) }
+    private fun reportIt(fehler: AbgleichFehler?, laeuft: Boolean = false) { _stand.value = showIt(fehler, laeuft) }
 
     // Set folder and password and sync right away. false if the password did not get into the vault.
-    suspend fun einrichten(verweis: String, anzeige: String, passwort: String, geraetName: String): Boolean = sperre.withLock {
+    suspend fun setUp(verweis: String, anzeige: String, passwort: String, geraetName: String): Boolean = sperre.withLock {
         if (passwort.length < PASSWORT_MIN || verweis.isBlank()) return@withLock false
-        val altesPasswort = runCatching { tresor.lesen(TRESOR_NAME) }.getOrNull()
-        val ok = runCatching { tresor.schreiben(TRESOR_NAME, passwort) }.isSuccess &&
-            runCatching { tresor.lesen(TRESOR_NAME) }.getOrNull() == TresorLesen.Wert(passwort)
-        if (!ok) { melden(AbgleichFehler(AbgleichFehler.Art.TRESOR)); return@withLock false }
-        BackupHuelle.vergessen()
+        val altesPasswort = runCatching { tresor.readFrom(TRESOR_NAME) }.getOrNull()
+        val ok = runCatching { tresor.writeOut(TRESOR_NAME, passwort) }.isSuccess &&
+            runCatching { tresor.readFrom(TRESOR_NAME) }.getOrNull() == TresorLesen.Wert(passwort)
+        if (!ok) { reportIt(AbgleichFehler(AbgleichFehler.Art.TRESOR)); return@withLock false }
+        BackupHuelle.forgetAll()
         konfig = konfig.copy(
             verweis = verweis, anzeige = anzeige, geraetName = geraetName.trim().take(40),
-            geraetId = konfig.geraetId.ifBlank { neueKennung() },
+            geraetId = konfig.geraetId.ifBlank { newDeviceId() },
             // A different folder or a new password starts from scratch: all files are read anew
             gesehen = if (verweis == konfig.verweis && altesPasswort == TresorLesen.Wert(passwort)) konfig.gesehen else emptyMap(),
         )
         geschrieben = null
-        speichernKonfig()
-        melden(null)
+        saveSyncConfig()
+        reportIt(null)
         true
     }
 
     // End the sync: password and setting removed. The files in the folder stay, they belong to the person.
-    suspend fun beenden() = sperre.withLock {
-        runCatching { tresor.schreiben(TRESOR_NAME, null) }
-        BackupHuelle.vergessen()
+    suspend fun endIt() = sperre.withLock {
+        runCatching { tresor.writeOut(TRESOR_NAME, null) }
+        BackupHuelle.forgetAll()
         konfig = Konfig(geraetId = konfig.geraetId)
         geschrieben = null
-        speichernKonfig()
-        melden(null)
+        saveSyncConfig()
+        reportIt(null)
     }
 
     // Name and identifier of the own device (for display)
     val geraetKennung: String get() = konfig.geraetId
 
     // Read and merge the files of the other devices, then write the own state.
-    suspend fun abgleichen() = laufen(lesen = true, schreiben = true)
+    suspend fun reconcile() = runSync(lesen = true, schreiben = true)
 
     // Write only the own state (after a change, when leaving the app).
-    suspend fun schreiben() = laufen(lesen = false, schreiben = true)
+    suspend fun writeOut() = runSync(lesen = false, schreiben = true)
 
-    private suspend fun laufen(lesen: Boolean, schreiben: Boolean) {
+    private suspend fun runSync(lesen: Boolean, schreiben: Boolean) {
         if (!eingerichtet) return
         sperre.withLock {
             if (!eingerichtet) return@withLock
-            if (geraet.gesperrt) { melden(AbgleichFehler(AbgleichFehler.Art.GESPERRT)); return@withLock }
+            if (geraet.gesperrt) { reportIt(AbgleichFehler(AbgleichFehler.Art.GESPERRT)); return@withLock }
             // When only writing, a message from reading stays (wrong password, conflict) until a read resolves it
             val vorher = _stand.value.fehler?.takeIf { !lesen }
-            melden(vorher, laeuft = true)
+            reportIt(vorher, laeuft = true)
             val fehler = try {
-                withContext(Dispatchers.IO) { ablauf(lesen, schreiben) }
+                withContext(Dispatchers.IO) { syncProcedure(lesen, schreiben) }
             } catch (e: kotlinx.coroutines.CancellationException) {
-                melden(vorher)
+                reportIt(vorher)
                 throw e
             } catch (e: Exception) {
                 AbgleichFehler(AbgleichFehler.Art.FEHLER)
             }
-            melden(fehler ?: vorher)
+            reportIt(fehler ?: vorher)
         }
     }
 
-    private suspend fun ablauf(lesen: Boolean, schreiben: Boolean): AbgleichFehler? {
-        val passwort = when (val t = runCatching { tresor.lesen(TRESOR_NAME) }.getOrDefault(TresorLesen.Fehler)) {
+    private suspend fun syncProcedure(lesen: Boolean, schreiben: Boolean): AbgleichFehler? {
+        val passwort = when (val t = runCatching { tresor.readFrom(TRESOR_NAME) }.getOrDefault(TresorLesen.Fehler)) {
             is TresorLesen.Wert -> t.text
             else -> return AbgleichFehler(AbgleichFehler.Art.TRESOR)
         }
@@ -221,15 +221,15 @@ class AbgleichLauf(
         val eigene = konfig.geraetId
         var fehler: AbgleichFehler? = null
         if (lesen) {
-            val dateien = try { ordner.dateien() } catch (e: Exception) { return AbgleichFehler(AbgleichFehler.Art.ORDNER) }
-            val fremde = dateien.mapNotNull { d -> geraetIdVon(d.name)?.takeIf { it != eigene }?.let { it to d } }
+            val dateien = try { ordner.listedFiles() } catch (e: Exception) { return AbgleichFehler(AbgleichFehler.Art.ORDNER) }
+            val fremde = dateien.mapNotNull { d -> deviceIdFrom(d.name)?.takeIf { it != eigene }?.let { it to d } }
             var unvollstaendig = 0
             for ((id, d) in fremde) {
                 val bekannt = konfig.gesehen[id]
-                val bytes = runCatching { ordner.lesen(d.name) }.getOrNull()
+                val bytes = runCatching { ordner.readFrom(d.name) }.getOrNull()
                 if (bytes == null || bytes.size > MAX_BYTES) { unvollstaendig++; continue }
                 val text = bytes.decodeToString()
-                val klar = when (val e = BackupHuelle.oeffnen(text, passwort)) {
+                val klar = when (val e = BackupHuelle.openResource(text, passwort)) {
                     is BackupHuelle.Ergebnis.Klartext -> e.text
                     // Wrong password: this file stays unread and the message stands; the other files are still read
                     BackupHuelle.Ergebnis.FalschesPasswort -> { fehler = AbgleichFehler(AbgleichFehler.Art.PASSWORT, id); continue }
@@ -238,8 +238,8 @@ class AbgleichLauf(
                 }
                 val p = (Backup.parse(klar) as? Backup.Outcome.Ok)?.payload ?: run { unvollstaendig++; null } ?: continue
                 if (bekannt != null && p.exportedAt <= bekannt.exportedAt) continue
-                val kennzahl = geraet.einstellungsKennzahl(p)
-                val erg = geraet.einarbeiten(p, einstellungen = bekannt == null || bekannt.einstellungen != kennzahl, erstmals = bekannt == null)
+                val kennzahl = geraet.settingsHash(p)
+                val erg = geraet.mergeForeignPayload(p, einstellungen = bekannt == null || bekannt.einstellungen != kennzahl, erstmals = bekannt == null)
                 val name = p.geraetName.ifBlank { id }
                 if (erg.konflikte.isNotEmpty()) {
                     // Do not remember as seen: the message stays until the conflict is resolved
@@ -252,19 +252,19 @@ class AbgleichLauf(
             if (fehler == null && unvollstaendig > 0) fehler = AbgleichFehler(AbgleichFehler.Art.UNVOLLSTAENDIG, unvollstaendig.toString())
             konfig = konfig.copy(andere = fremde.size)
             if (fehler?.art != AbgleichFehler.Art.PASSWORT) konfig = konfig.copy(letzter = jetzt())
-            speichernKonfig()
+            saveSyncConfig()
         }
         if (schreiben) {
-            val name = dateiname(eigene)
-            val p = geraet.stand(eigene, konfig.geraetName)
+            val name = fileNameFor(eigene)
+            val p = geraet.stateOf(eigene, konfig.geraetName)
             // Timestamp not included: only changed content is written
-            val inhalt = Backup.hashOhneZeit(p)
-            val fehlt = runCatching { ordner.dateien().none { it.name == name } }.getOrDefault(true)
+            val inhalt = Backup.hashWithoutTime(p)
+            val fehlt = runCatching { ordner.listedFiles().none { it.name == name } }.getOrDefault(true)
             if (geschrieben != inhalt || fehlt) {
-                val text = Backup.alsText(p)
-                val verpackt = BackupHuelle.verschluesseln(text, passwort, festesSalz = true)
+                val text = Backup.payloadToText(p)
+                val verpackt = BackupHuelle.encrypt(text, passwort, festesSalz = true)
                     ?: return AbgleichFehler(AbgleichFehler.Art.FEHLER)
-                try { ordner.schreiben(name, verpackt.encodeToByteArray()) } catch (e: Exception) { return AbgleichFehler(AbgleichFehler.Art.ORDNER) }
+                try { ordner.writeOut(name, verpackt.encodeToByteArray()) } catch (e: Exception) { return AbgleichFehler(AbgleichFehler.Art.ORDNER) }
                 geschrieben = inhalt
             }
         }

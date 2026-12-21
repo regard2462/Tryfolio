@@ -30,66 +30,66 @@ internal object RohstoffSpeicher {
 
 // FRED daily series over two years as (day since 1970, value); empty without a response. FRED forbids
 // caching: no storage, concurrent requests share the fetch.
-internal suspend fun fredTagesreihe(id: String): List<Pair<Long, Double>> {
+internal suspend fun fredDailySeries(id: String): List<Pair<Long, Double>> {
     val von = LocalDate.now(ZoneOffset.UTC).minusYears(2)
     return runCatching {
         FredAbruf.geteilt("fred2:$id") {
-            HistorieSpeicher.netz.anfrage(
-                Fruehindikatoren.fredAdresse(von, id), mapOf("Accept" to "text/csv", "User-Agent" to Ersatzabrufe.KENNUNG), max = 1_000_000,
-            ).takeIf { it.ok }?.text?.let(Fruehindikatoren::fredLesen)
+            HistorieSpeicher.netz.buildRequest(
+                Fruehindikatoren.fredUrl(von, id), mapOf("Accept" to "text/csv", "User-Agent" to Ersatzabrufe.KENNUNG), max = 1_000_000,
+            ).takeIf { it.ok }?.text?.let(Fruehindikatoren::parseFredSeries)
         }
     }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull().orEmpty()
 }
 
 // Traded futures contracts with last closing price, nearest first, stored for twelve hours.
-internal suspend fun AppState.terminkurve(t: RohstoffHandel.Termin, anzahl: Int = 4): List<Pair<Eingepreist.Kontrakt, Double>> {
+internal suspend fun AppState.futuresCurve(t: RohstoffHandel.Termin, anzahl: Int = 4): List<Pair<Eingepreist.Kontrakt, Double>> {
     val sp = RohstoffSpeicher
     val name = t.wurzel + "." + t.boerse + "/" + anzahl
     val jetzt = System.currentTimeMillis()
     sp.kurven[name]?.takeIf { jetzt - it.first < sp.ZWOELF_STUNDEN }?.let { return it.second }
     val h = LocalDate.now(ZoneOffset.UTC)
-    val kandidaten = Eingepreist.kontrakte(t.wurzel, t.boerse, h.year, h.monthValue, RohstoffHandel.KANDIDATEN)
-    val k = Eingepreist.kurve(kandidaten, schlusskurse(kandidaten.map { it.symbol }, "5d"), anzahl)
+    val kandidaten = Eingepreist.futuresContracts(t.wurzel, t.boerse, h.year, h.monthValue, RohstoffHandel.KANDIDATEN)
+    val k = Eingepreist.curveFor(kandidaten, closingPrices(kandidaten.map { it.symbol }, "5d"), anzahl)
     if (k.isNotEmpty()) sp.kurven[name] = jetzt to k
     return k.ifEmpty { sp.kurven[name]?.second.orEmpty() }
 }
 
 // All measurements for the scale of a commodity. symbol: symbol of the page (for the own prices).
-internal suspend fun AppState.rohstoffEingaben(symbol: String, schluessel: String): RohstoffWaage.Eingaben = coroutineScope {
-    val treiber = RohstoffWaage.treiber(schluessel)
-    fun <T> wenn(t: Treiber, laden: suspend () -> T?) = if (t in treiber) async { runCatching { laden() }.getOrNull() } else null
+internal suspend fun AppState.commodityInputs(symbol: String, schluessel: String): RohstoffWaage.Eingaben = coroutineScope {
+    val treiber = RohstoffWaage.widgetDrivers(schluessel)
+    fun <T> asyncIfDriver(t: Treiber, laden: suspend () -> T?) = if (t in treiber) async { runCatching { laden() }.getOrNull() } else null
 
-    val realzins = wenn(Treiber.REALZINS) { fredTagesreihe(RohstoffSpeicher.REALZINS) }
-    val inflation = wenn(Treiber.INFLATION) { fredTagesreihe(RohstoffSpeicher.INFLATION) }
-    val dollar = wenn(Treiber.DOLLAR) {
-        schlusskurse(listOf(RohstoffSpeicher.DOLLAR), "6mo")[RohstoffSpeicher.DOLLAR].orEmpty()
+    val realzins = asyncIfDriver(Treiber.REALZINS) { fredDailySeries(RohstoffSpeicher.REALZINS) }
+    val inflation = asyncIfDriver(Treiber.INFLATION) { fredDailySeries(RohstoffSpeicher.INFLATION) }
+    val dollar = asyncIfDriver(Treiber.DOLLAR) {
+        closingPrices(listOf(RohstoffSpeicher.DOLLAR), "6mo")[RohstoffSpeicher.DOLLAR].orEmpty()
             .filter { it.close.isFinite() && it.close > 0 }.map { Math.floorDiv(it.t, 86_400_000L) to it.close }
     }
     val kurse = if (Treiber.TREND in treiber || Treiber.SAISON in treiber) async {
-        runCatching { gesamtHistorie(symbol).map { Math.floorDiv(it.t, 86_400_000L) to it.close } }.getOrNull()
+        runCatching { totalReturnHistory(symbol).map { Math.floorDiv(it.t, 86_400_000L) to it.close } }.getOrNull()
     } else null
-    val position = wenn(Treiber.POSITIONIERUNG) {
-        RohstoffWaage.cotMarkt(schluessel)?.let { m -> positionierung(nur = setOf(m)).firstOrNull { it.schluessel == m } }
+    val position = asyncIfDriver(Treiber.POSITIONIERUNG) {
+        RohstoffWaage.cotMarket(schluessel)?.let { m -> positioningData(nur = setOf(m)).firstOrNull { it.schluessel == m } }
     }
-    val lager = wenn(Treiber.LAGER) {
+    val lager = asyncIfDriver(Treiber.LAGER) {
         val k = if (schluessel == "GAS") Fruehindikatoren.GAS_US else Fruehindikatoren.ROHOEL
-        fruehSignale(listOf(k))[k]
+        earlySignals(listOf(k))[k]
     }
-    val boersenlager = wenn(Treiber.BOERSENLAGER) { kupferLager() }
-    val kurve = wenn(Treiber.TERMINKURVE) { RohstoffHandel.terminFuer(schluessel)?.let { terminkurve(it) } }
-    val enso = wenn(Treiber.ENSO) { ensoStatus() }
-    val ensoIndex = wenn(Treiber.ENSO) { ensoIndex() }
-    val rezession = wenn(Treiber.KONJUNKTUR) { nyFedRezession() ?: nyFedRezessionBekannt() }
+    val boersenlager = asyncIfDriver(Treiber.BOERSENLAGER) { copperStocks() }
+    val kurve = asyncIfDriver(Treiber.TERMINKURVE) { RohstoffHandel.futureFor(schluessel)?.let { futuresCurve(it) } }
+    val enso = asyncIfDriver(Treiber.ENSO) { ensoStatus() }
+    val ensoIndex = asyncIfDriver(Treiber.ENSO) { ensoIndex() }
+    val rezession = asyncIfDriver(Treiber.KONJUNKTUR) { nyFedRecession() ?: knownNyFedRecession() }
 
     val pos = position?.await()
     val lag = lager?.await()
     val bl = boersenlager?.await()
     val kv = kurve?.await().orEmpty()
     val en = enso?.await()
-    val rez = rezession?.await()?.let { r -> RezessionNyFed.aktuell(r) }
+    val rez = rezession?.await()?.let { r -> RezessionNyFed.currentOne(r) }
     val oel = if (Treiber.OPEC in treiber || Treiber.WELTLAGER in treiber) OelWelt.datei else null
-    fun messung(reihe: List<Double?>, d: OelWelt.Datei): RohstoffWaage.Messung? {
-        val w = OelWelt.wert(reihe) ?: return null
+    fun measurementOf(reihe: List<Double?>, d: OelWelt.Datei): RohstoffWaage.Messung? {
+        val w = OelWelt.valueFor(reihe) ?: return null
         return RohstoffWaage.Messung(w.jetzt, w.aenderung ?: return null, OelWelt.ms(d.abMonat + w.platz))
     }
     RohstoffWaage.Eingaben(
@@ -98,22 +98,22 @@ internal suspend fun AppState.rohstoffEingaben(symbol: String, schluessel: Strin
         positionRang = pos?.index, positionAnteil = pos?.anteil, positionStand = pos?.stand ?: 0L,
         lagerAbweichung = lag?.abweichung, lagerTag = lag?.stand ?: 0L,
         boersenlagerAenderung = bl?.second, boersenlager = bl?.first ?: 0.0, boersenlagerTag = bl?.third ?: 0L,
-        kurvenSpanne = RohstoffHandel.spanne(kv), kurveStand = System.currentTimeMillis(),
+        kurvenSpanne = RohstoffHandel.spreadOf(kv), kurveStand = System.currentTimeMillis(),
         ensoPhase = en?.let { Enso.phase(it.zustand) }, ensoIndex = ensoIndex?.await()?.punkte?.lastOrNull()?.wert, ensoStand = en?.abgerufen ?: 0L,
         rezession = rez?.second, rezessionStand = rez?.let { RezessionNyFed.ms(it.first - RezessionNyFed.VORLAUF) } ?: 0L,
-        opecPlus = oel?.let { messung(it.rohoel.opecplus, it) }, oecdLager = oel?.let { messung(it.lager.oecd, it) },
+        opecPlus = oel?.let { measurementOf(it.rohoel.opecplus, it) }, oecdLager = oel?.let { measurementOf(it.lager.oecd, it) },
         heute = LocalDate.now(ZoneOffset.UTC).toEpochDay(),
     )
 }
 
 // Copper stocks of the metal exchanges: stock, change against the previous month in percent, day. First the LME (only where its files
 // are on the device), otherwise the COMEX from self-loaded reports.
-private suspend fun AppState.kupferLager(): Triple<Double, Double, Long>? {
-    lmeLagerStand()?.tage?.let { app.tryfolio.engine.LmeLager.auswerten(it) }?.metalle?.firstOrNull { it.kuerzel == "CA" }?.let { m ->
-        OelWelt.gegenVormonat(m.verlauf)?.let { a -> return Triple(m.tonnen, a, m.verlauf.last().first) }
+private suspend fun AppState.copperStocks(): Triple<Double, Double, Long>? {
+    lmeStockState()?.tage?.let { app.tryfolio.engine.LmeLager.evaluate(it) }?.metalle?.firstOrNull { it.kuerzel == "CA" }?.let { m ->
+        OelWelt.versusPreviousMonth(m.verlauf)?.let { a -> return Triple(m.tonnen, a, m.verlauf.last().first) }
     }
-    comexLagerStand()?.metalle?.firstOrNull { it.schluessel == "KUPFER" }?.let { m ->
-        OelWelt.gegenVormonat(m.verlauf)?.let { a -> return Triple(m.letzter.gesamt, a, m.letzter.tag) }
+    comexStockState()?.metalle?.firstOrNull { it.schluessel == "KUPFER" }?.let { m ->
+        OelWelt.versusPreviousMonth(m.verlauf)?.let { a -> return Triple(m.letzter.gesamt, a, m.letzter.tag) }
     }
     return null
 }

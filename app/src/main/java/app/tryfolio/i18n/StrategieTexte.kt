@@ -13,16 +13,16 @@ internal object StrategieTexte {
     }
 
     // All keys of one language (the test compares both languages)
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     // Name of a bell on a rule of the strategy test; null if art is no such bell.
-    fun glocke(s: Strings, deutsch: Boolean, art: String): String? =
-        RegelGlocke.teile(art)?.let { text(deutsch, "rg.art", listOf(s.slRegelKurz(it.art, it.a, it.b, it.n))) }
-            ?: app.tryfolio.market.Volltextwecker.wort(art)?.let { Sec0712Texte.text(deutsch, "ft.art", it) }
+    fun setBell(s: Strings, deutsch: Boolean, art: String): String? =
+        RegelGlocke.partsOf(art)?.let { text(deutsch, "rg.art", listOf(s.slRuleShort(it.art, it.a, it.b, it.n))) }
+            ?: app.tryfolio.market.Volltextwecker.wordFor(art)?.let { Sec0712Texte.text(deutsch, "ft.art", it) }
 
     // Text of the notification and the booking for a signal; art: the type of the bell from the booking.
     fun signal(s: Strings, deutsch: Boolean, tag: String, art: String, kurs: String): String {
-        val regel = RegelGlocke.teile(art)?.let { s.slRegelKurz(it.art, it.a, it.b, it.n) } ?: art
+        val regel = RegelGlocke.partsOf(art)?.let { s.slRuleShort(it.art, it.a, it.b, it.n) } ?: art
         return text(deutsch, if (tag == RegelGlocke.TAG_KAUF) "rg.kauf" else "rg.verkauf", listOf(regel, kurs))
     }
 

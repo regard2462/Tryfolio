@@ -15,23 +15,23 @@ object SammelMitteilung {
 
     private val MARKE = Regex("s[0-9a-z]{1,13}")
 
-    fun markeGueltig(marke: String): Boolean = MARKE.matches(marke)
+    fun isMarkerValid(marke: String): Boolean = MARKE.matches(marke)
 
     // New tag from the time; if it already exists in storage (two notifications in the same millisecond), a counter is added
-    fun marke(jetztMs: Long, text: String = ""): String {
-        val vorhanden = markenIn(text)
+    fun markOf(jetztMs: Long, text: String = ""): String {
+        val vorhanden = markersIn(text)
         var m = "s" + jetztMs.toString(36)
         var n = 0
         while (m in vorhanden) { n++; m = "s" + jetztMs.toString(36) + n.toString(36) }
         return m
     }
 
-    private fun markenIn(text: String): Set<String> = text.lines().mapNotNull { it.split('\t', limit = 3).takeIf { t -> t.size >= 3 }?.get(0) }.toSet()
+    private fun markersIn(text: String): Set<String> = text.lines().mapNotNull { it.split('\t', limit = 3).takeIf { t -> t.size >= 3 }?.get(0) }.toSet()
 
-    private fun ohneTrenner(s: String) = s.replace('\t', ' ').replace('\n', ' ').replace('\r', ' ')
+    private fun withoutSeparators(s: String) = s.replace('\t', ' ').replace('\n', ' ').replace('\r', ' ')
 
     // Lines "marke, angelegt, zeit, link, titel, quelle"; older and surplus notifications are dropped
-    fun hinzufuegen(text: String, marke: String, liste: List<Rss.Eintrag>, jetztMs: Long): String {
+    fun addLogEntry(text: String, marke: String, liste: List<Rss.Eintrag>, jetztMs: Long): String {
         val alt = text.lines().filter { it.isNotBlank() }.mapNotNull { z ->
             val t = z.split('\t')
             val angelegt = t.getOrNull(1)?.toLongOrNull() ?: return@mapNotNull null
@@ -39,13 +39,13 @@ object SammelMitteilung {
         }
         val marken = (alt.map { it.first }.distinct() + marke).takeLast(MAX_MITTEILUNGEN).toSet()
         val neu = liste.take(MAX_JE_MITTEILUNG).map { e ->
-            listOf(marke, jetztMs.toString(), e.zeit.toString(), e.link, e.titel, e.quellenText).joinToString("\t") { ohneTrenner(it) }
+            listOf(marke, jetztMs.toString(), e.zeit.toString(), e.link, e.titel, e.quellenText).joinToString("\t") { withoutSeparators(it) }
         }
         return (alt.filter { it.first in marken && it.first != marke }.map { it.second } + neu).joinToString("\n")
     }
 
     // All headlines of the notification in the order in which they were stored (newest first as in the report)
-    fun lesen(text: String, marke: String): List<Rss.Eintrag> = text.lines().mapNotNull { z ->
+    fun readFrom(text: String, marke: String): List<Rss.Eintrag> = text.lines().mapNotNull { z ->
         val t = z.split('\t')
         if (t.size < 6 || t[0] != marke || t[4].isBlank()) return@mapNotNull null
         Rss.Eintrag(titel = t[4], link = t[3], zeit = t[2].toLongOrNull() ?: 0L, quelle = t[5])

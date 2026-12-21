@@ -8,10 +8,10 @@ import org.junit.Test
 
 // The texts of the company modules exist in both languages with the same placeholders.
 class FirmaTexteTest {
-    @Test fun gleicheSchluesselUndPlatzhalter() {
-        assertEquals(FirmaTexte.schluessel(true), FirmaTexte.schluessel(false))
+    @Test fun sameKeysAndPlaceholders() {
+        assertEquals(FirmaTexte.keyOf(true), FirmaTexte.keyOf(false))
         val platzhalter = Regex("\\{\\d\\}")
-        for (k in FirmaTexte.schluessel(true)) {
+        for (k in FirmaTexte.keyOf(true)) {
             val de = FirmaTexte.text(true, k)
             val en = FirmaTexte.text(false, k)
             assertTrue(k, de.isNotBlank() && en.isNotBlank())

@@ -35,11 +35,11 @@ object Halbjahr {
     data class Jahr(val jahr: Int, val winter: Double, val sommer: Double)
 
     // Is the month (1 to 12) in the winter half-year?
-    fun imWinter(monat: Int): Boolean = monat >= 11 || monat <= 4
+    fun isInWinter(monat: Int): Boolean = monat >= 11 || monat <= 4
 
     // Years from month ends (year times 12 plus month minus 1, price), oldest first: each year needs the end of
     // October, that of the following April and that of the following October.
-    fun jahre(enden: List<Pair<Int, Double>>): List<Jahr> {
+    fun yearsOf(enden: List<Pair<Int, Double>>): List<Jahr> {
         val kurs = enden.toMap()
         return enden.filter { it.first % 12 == OKTOBER }.mapNotNull { (m, start) ->
             val april = kurs[m + (12 - OKTOBER) + APRIL] ?: return@mapNotNull null
@@ -49,39 +49,39 @@ object Halbjahr {
         }
     }
 
-    private fun runden(v: Double): Double = Math.round(v * 100) / 100.0
+    private fun roundValue(v: Double): Double = Math.round(v * 100) / 100.0
 
-    private fun wert(r: List<Double>): Kursmuster.Wert = Kursmuster.Wert(runden(r.average()), r.count { it > 0 }, r.size)
+    private fun valueFor(r: List<Double>): Kursmuster.Wert = Kursmuster.Wert(roundValue(r.average()), r.count { it > 0 }, r.size)
 
     // Return per year in percent from the returns (percent) of consecutive periods over jahre years
-    fun proJahr(renditen: List<Double>, jahre: Int): Double {
+    fun perYear(renditen: List<Double>, jahre: Int): Double {
         if (jahre <= 0) return 0.0
         val faktor = renditen.fold(1.0) { f, r -> f * (1 + r / 100) }
         return if (faktor <= 0) -100.0 else (faktor.pow(1.0 / jahre) - 1) * 100
     }
 
     // Analysis of the years; null without one full year
-    fun auswerten(id: String, jahre: List<Jahr>): Index? {
+    fun evaluate(id: String, jahre: List<Jahr>): Index? {
         if (jahre.isEmpty()) return null
         return Index(
-            id, jahre.first().jahr, jahre.last().jahr + 1, wert(jahre.map { it.winter }), wert(jahre.map { it.sommer }),
+            id, jahre.first().jahr, jahre.last().jahr + 1, valueFor(jahre.map { it.winter }), valueFor(jahre.map { it.sommer }),
             jahre.count { it.winter > it.sommer }, jahre.size,
-            runden(proJahr(jahre.map { it.winter }, jahre.size)),
-            runden(proJahr(jahre.flatMap { listOf(it.winter, it.sommer) }, jahre.size)),
+            roundValue(perYear(jahre.map { it.winter }, jahre.size)),
+            roundValue(perYear(jahre.flatMap { listOf(it.winter, it.sommer) }, jahre.size)),
         )
     }
 
     // Analysis of a daily series (tage: days since 1970)
-    fun rechnen(id: String, tage: LongArray, kurs: DoubleArray): Index? = auswerten(id, jahre(Kursmuster.monatsEnden(tage, kurs)))
+    fun calculateIt(id: String, tage: LongArray, kurs: DoubleArray): Index? = evaluate(id, yearsOf(Kursmuster.monthEndValues(tage, kurs)))
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
-    fun lesen(text: String): Datei? = runCatching { json.decodeFromString(Datei.serializer(), text) }.getOrNull()
+    fun readFrom(text: String): Datei? = runCatching { json.decodeFromString(Datei.serializer(), text) }.getOrNull()
         ?.takeIf { d -> d.indizes.isNotEmpty() && d.indizes.all { it.jahre > 0 && it.winter.anzahl == it.jahre && it.sommer.anzahl == it.jahre } }
 
-    fun schreiben(d: Datei): String = json.encodeToString(Datei.serializer(), d)
+    fun writeOut(d: Datei): String = json.encodeToString(Datei.serializer(), d)
 
-    val datei: Datei? by lazy { runCatching { lesen(app.tryfolio.market.Daten.text(DATEI)) }.getOrNull() }
+    val datei: Datei? by lazy { runCatching { readFrom(app.tryfolio.market.Daten.text(DATEI)) }.getOrNull() }
 
     fun index(d: Datei?, id: String): Index? = d?.indizes?.firstOrNull { it.id == id }
 }

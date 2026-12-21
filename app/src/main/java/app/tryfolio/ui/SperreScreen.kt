@@ -51,7 +51,7 @@ import kotlinx.coroutines.launch
 // Lock screen of the app lock: lies on top of everything and intercepts every touch. PIN via the number pad,
 // password via the keyboard. Whoever has forgotten the PIN or password can only start over.
 @Composable
-fun SperrBildschirm(state: AppState) {
+fun LockOverlay(state: AppState) {
     val art by state.sperrArt.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val pin = art != Sperre.PASSWORT
@@ -60,15 +60,15 @@ fun SperrBildschirm(state: AppState) {
     var laeuft by remember { mutableStateOf(false) }
     var zuruecksetzen by remember { mutableStateOf(false) }
     // Visibly count down the waiting time after failed attempts
-    var warten by remember { mutableStateOf(state.sperrWartezeit()) }
-    LaunchedEffect(meldung) { while (true) { warten = state.sperrWartezeit(); if (warten <= 0) break; delay(500) } }
+    var warten by remember { mutableStateOf(state.lockWaitTime()) }
+    LaunchedEffect(meldung) { while (true) { warten = state.lockWaitTime(); if (warten <= 0) break; delay(500) } }
 
-    fun pruefen() {
+    fun verify() {
         if (laeuft || eingabe.isEmpty()) return
         laeuft = true
         val e = eingabe
         scope.launch {
-            meldung = state.entsperren(e)
+            meldung = state.unlockApp(e)
             eingabe = ""
             laeuft = false
         }
@@ -107,23 +107,23 @@ fun SperrBildschirm(state: AppState) {
                     value = eingabe, onValueChange = { eingabe = it.take(200); meldung = null }, singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false, imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { pruefen() }),
+                    keyboardActions = KeyboardActions(onDone = { verify() }),
                     shape = RoundedCornerShape(Radius.field), modifier = Modifier.fillMaxWidth(),
                 )
             }
             Spacer(Modifier.height(14.dp))
-            (if (warten > 0) S.sperreWarten((warten + 999) / 1000) else meldung)?.let {
+            (if (warten > 0) S.lockWait((warten + 999) / 1000) else meldung)?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(10.dp))
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (laeuft) CircularProgressIndicator(Modifier.size(24.dp).padding(end = 4.dp), strokeWidth = 2.dp)
-                FloatingPill(S.sperreEntsperren, enabled = !laeuft && eingabe.isNotEmpty() && warten <= 0, modifier = Modifier.padding(start = 8.dp)) { pruefen() }
+                FloatingPill(S.sperreEntsperren, enabled = !laeuft && eingabe.isNotEmpty() && warten <= 0, modifier = Modifier.padding(start = 8.dp)) { verify() }
             }
             Spacer(Modifier.height(18.dp))
             Text(
                 S.sperreVergessen, style = MaterialTheme.typography.labelMedium, color = LocalSignal.current.link,
-                modifier = Modifier.textKlick(8.dp) { zuruecksetzen = true }.padding(8.dp),
+                modifier = Modifier.textClick(8.dp) { zuruecksetzen = true }.padding(8.dp),
             )
         }
     }
@@ -139,7 +139,7 @@ fun SperrBildschirm(state: AppState) {
             )
         },
         confirmButton = {
-            TextButton(onClick = { zuruecksetzen = false; scope.launch { state.sperreZuruecksetzen() } }) {
+            TextButton(onClick = { zuruecksetzen = false; scope.launch { state.resetLock() } }) {
                 Text(S.sperreZuruecksetzen, color = MaterialTheme.colorScheme.error)
             }
         },
@@ -149,7 +149,7 @@ fun SperrBildschirm(state: AppState) {
 
 // Settings of the app lock: switch on with PIN or password, change, switch off.
 @Composable
-fun SperreScreen(state: AppState, onBack: () -> Unit) {
+fun LockSettingsScreen(state: AppState, onBack: () -> Unit) {
     val art by state.sperrArt.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val dismiss = rememberSwipeDownDismiss(onBack)
@@ -162,14 +162,14 @@ fun SperreScreen(state: AppState, onBack: () -> Unit) {
     var meldung by remember { mutableStateOf<String?>(null) }
     var laeuft by remember { mutableStateOf(false) }
 
-    fun zuruecksetzenFelder() { alt = ""; neu = ""; nochmal = ""; meldung = null }
+    fun resetFields() { alt = ""; neu = ""; nochmal = ""; meldung = null }
 
     Column(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).sheetDismiss(dismiss) { liste.value == 0 }.verticalScroll(liste),
     ) {
-        ScreenHeader(S.sperreTitel, S.sperreStatus(art), onBack)
+        ScreenHeader(S.sperreTitel, S.lockStatus(art), onBack)
         // One sentence, the rest (encryption, PIN versus password) behind Mehr; the warning about forgetting stays visible
-        AufklappText(S.sperreText + " " + S.sperreHinweisPin, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
+        ExpandableText(S.sperreText + " " + S.sperreHinweisPin, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
         if (!Krypto.verfuegbar) {
             Text(S.sperreNurApp, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(20.dp))
             return@Column
@@ -178,11 +178,11 @@ fun SperreScreen(state: AppState, onBack: () -> Unit) {
         Spacer(Modifier.height(8.dp))
         if (modus == null) {
             if (art == null) {
-                NavRow(S.sperrePinFestlegen, "") { zuruecksetzenFelder(); modus = Sperre.PIN }
-                NavRow(S.sperrePasswortFestlegen, "") { zuruecksetzenFelder(); modus = Sperre.PASSWORT }
+                NavRow(S.sperrePinFestlegen, "") { resetFields(); modus = Sperre.PIN }
+                NavRow(S.sperrePasswortFestlegen, "") { resetFields(); modus = Sperre.PASSWORT }
             } else {
-                NavRow(S.sperreAendern, S.sperrePinFestlegen + " / " + S.sperrePasswortFestlegen) { zuruecksetzenFelder(); modus = art }
-                NavRow(S.sperreAusschalten, "") { zuruecksetzenFelder(); modus = "aus" }
+                NavRow(S.sperreAendern, S.sperrePinFestlegen + " / " + S.sperrePasswortFestlegen) { resetFields(); modus = art }
+                NavRow(S.sperreAusschalten, "") { resetFields(); modus = "aus" }
             }
         } else {
             val ausschalten = modus == "aus"
@@ -195,30 +195,30 @@ fun SperreScreen(state: AppState, onBack: () -> Unit) {
                     FilterPill(S.sperrePinFestlegen, active = neuPin) { modus = Sperre.PIN; neu = ""; nochmal = "" }
                     FilterPill(S.sperrePasswortFestlegen, active = !neuPin) { modus = Sperre.PASSWORT; neu = ""; nochmal = "" }
                 }
-                Feld(S.sperreNeu(neuPin), neu, neuPin) { neu = it; meldung = null }
+                Feld(S.lockNew(neuPin), neu, neuPin) { neu = it; meldung = null }
                 Feld(S.sperreWiederholen, nochmal, neuPin) { nochmal = it; meldung = null }
             }
             meldung?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) }
             Row(Modifier.fillMaxWidth().padding(20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
                 if (laeuft) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-                FloatingPill(S.cancel, filled = false) { modus = null; zuruecksetzenFelder() }
+                FloatingPill(S.cancel, filled = false) { modus = null; resetFields() }
                 FloatingPill(if (ausschalten) S.sperreAusschalten else S.sperreSpeichern, enabled = !laeuft) {
                     val gueltig = if (neuPin) neu.length in 4..8 && neu.all { it.isDigit() } else neu.length >= 8
                     when {
-                        !ausschalten && !gueltig -> meldung = S.sperreZuKurz(neuPin)
+                        !ausschalten && !gueltig -> meldung = S.lockTooShort(neuPin)
                         !ausschalten && neu != nochmal -> meldung = S.sperreUngleich
-                        art != null && alt.isEmpty() -> meldung = S.sperreFalsch(0)
+                        art != null && alt.isEmpty() -> meldung = S.lockWrong(0)
                         else -> {
                             laeuft = true
                             val m = modus!!
                             scope.launch {
                                 meldung = when {
-                                    m == "aus" -> state.sperreAusschalten(alt)
-                                    art == null -> state.sperreEinrichten(neu, m)
-                                    else -> state.sperreAendern(alt, neu, m)
+                                    m == "aus" -> state.disableLock(alt)
+                                    art == null -> state.setUpLock(neu, m)
+                                    else -> state.changeLock(alt, neu, m)
                                 }
                                 laeuft = false
-                                if (meldung == null) { modus = null; zuruecksetzenFelder() }
+                                if (meldung == null) { modus = null; resetFields() }
                             }
                         }
                     }
@@ -250,7 +250,7 @@ fun ScreenshotsScreen(state: AppState, onBack: () -> Unit) {
         ScreenHeader(S.screenshotsTitel, S.screenshotsOption(settings.screenshots), onBack)
         Column(Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) {
             app.tryfolio.data.Bildschirmfotos.ALLE.forEach { m ->
-                OptionRow(S.screenshotsOption(m), S.screenshotsHinweis(m), settings.screenshots == m) {
+                OptionRow(S.screenshotsOption(m), S.screenshotsNote(m), settings.screenshots == m) {
                     scope.launch { state.settings.update { it.copy(screenshots = m) } }
                 }
             }

@@ -34,7 +34,7 @@ fun main(args: Array<String>) {
             val kerzen = runCatching { api.candlesBetween(s, 0L, System.currentTimeMillis() / 1000).candles }.getOrDefault(emptyList())
             delay(400)
             if (kerzen.size < 500) continue
-            val b = IndikatorTreffer.alle(kerzen, ARTEN)
+            val b = IndikatorTreffer.allOf(kerzen, ARTEN)
             if (b.isEmpty()) continue
             werte++
             b.forEach { (art, bilanz) -> je.getOrPut(art) { mutableListOf() }.add(bilanz) }
@@ -42,9 +42,9 @@ fun main(args: Array<String>) {
             System.err.println("$s: ${kerzen.size} Tage")
         }
     }
-    val arten = je.mapNotNull { (art, l) -> IndikatorAllgemein.zusammenfassen(l)?.let { art to it } }.toMap()
+    val arten = je.mapNotNull { (art, l) -> IndikatorAllgemein.summarize(l)?.let { art to it } }.toMap()
     val d = IndikatorAllgemein.Datei(LocalDate.now().toString(), werte, if (ab == Int.MAX_VALUE) 0 else ab, IndikatorTreffer.TAGE, arten)
     ziel.parentFile?.mkdirs()
-    ziel.writeText(IndikatorAllgemein.schreiben(d))
+    ziel.writeText(IndikatorAllgemein.writeOut(d))
     System.err.println("fertig: $werte Werte, ${arten.size} Indikatoren")
 }

@@ -30,17 +30,17 @@ object Halter {
     // [0.81] Holders from the filings under 13D and 13G (structure result of the SEC fetches) if Yahoo delivers no holders. Only
     // filers with a document from the SEC count (not Wikidata), share of capital, otherwise of the share class; the reference date is the
     // filing date. One entry per name, largest share first, at most ten. null without a hit.
-    fun ausMeldungen(roh: app.tryfolio.engine.Struktur.Ergebnis): Daten? {
+    fun holdersFromFilings(roh: app.tryfolio.engine.Struktur.Ergebnis): Daten? {
         // Duplicate filings under another spelling (The Vanguard Group, VANGUARD GROUP INC) count once, the latest one
-        val e = app.tryfolio.engine.StrukturRegeln.bereinigt(roh)
-        val v = app.tryfolio.engine.StrukturRegeln.verteilung(e.gattungen)
+        val e = app.tryfolio.engine.StrukturRegeln.cleaned(roh)
+        val v = app.tryfolio.engine.StrukturRegeln.distributionOf(e.gattungen)
         val liste = e.halter.mapNotNull { h ->
             if (h.art == app.tryfolio.engine.Struktur.Art.STREUBESITZ || h.art == app.tryfolio.engine.Struktur.Art.INSTITUTIONEN || h.art == app.tryfolio.engine.Struktur.Art.GRUPPE) return@mapNotNull null
             val b = e.belege.getOrNull(h.beleg) ?: return@mapNotNull null
             if (!b.name.contains("13G") && !b.name.contains("13D")) return@mapNotNull null
-            val anteil = app.tryfolio.engine.StrukturRegeln.halterAnteile(h, v).first ?: h.klasse ?: return@mapNotNull null
+            val anteil = app.tryfolio.engine.StrukturRegeln.holderShares(h, v).first ?: h.klasse ?: return@mapNotNull null
             if (anteil <= 0.0) return@mapNotNull null
-            Eintrag(h.name, anteil, 0.0, 0.0, (MassiveKurse.tagAus(b.stand.take(10)) ?: 0L) * 86_400_000L, null)
+            Eintrag(h.name, anteil, 0.0, 0.0, (MassiveKurse.dayFromIso(b.stand.take(10)) ?: 0L) * 86_400_000L, null)
         }
         val ohneDoppelte = liste.groupBy { it.name.lowercase() }.map { (_, l) -> l.maxByOrNull { it.stichtag }!! }
             .sortedByDescending { it.anteil }.take(10)
@@ -49,9 +49,9 @@ object Halter {
 
     // Reads the quoteSummary answer; null without a result, without usable information or for broken JSON.
     fun parse(body: String): Daten? {
-        val r = runCatching { wurzel(body) }.getOrNull() ?: return null
-        val halter = eintraege(r, "institutionOwnership")
-        val fonds = eintraege(r, "fundOwnership")
+        val r = runCatching { rootOf(body) }.getOrNull() ?: return null
+        val halter = listEntries(r, "institutionOwnership")
+        val fonds = listEntries(r, "fundOwnership")
         val mhb = r["majorHoldersBreakdown"] as? JsonObject
         val insider = raw(mhb, "insidersPercentHeld")?.times(100)
         val institutionen = raw(mhb, "institutionsPercentHeld")?.times(100)
@@ -62,7 +62,7 @@ object Halter {
     }
 
     // First result of the quoteSummary as an object; null for broken JSON or without a result.
-    private fun wurzel(body: String): JsonObject? {
+    private fun rootOf(body: String): JsonObject? {
         val ganz = Json.parseToJsonElement(body) as? JsonObject ?: return null
         val summary = ganz["quoteSummary"] as? JsonObject ?: return null
         val result = summary["result"] as? JsonArray ?: return null
@@ -72,7 +72,7 @@ object Halter {
     // The holders of a module with name and holdings, largest position first (on a tie the more valuable one),
     // limited to ten. An entry without a name or without any information is dropped; names reported several times count with
     // the newest filing, on a tie with more shares.
-    private fun eintraege(r: JsonObject, modul: String): List<Eintrag> {
+    private fun listEntries(r: JsonObject, modul: String): List<Eintrag> {
         val besitz = r[modul] as? JsonObject
         val feld = besitz?.get("ownershipList") as? JsonArray
         val alle = feld.orEmpty().mapNotNull { e ->

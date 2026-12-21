@@ -4,9 +4,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
 import androidx.compose.ui.unit.dp
 import app.tryfolio.engine.SignalUeberblick.Quelle
-import app.tryfolio.ui.LadeGeruest
-import app.tryfolio.ui.PlatzhalterZeile
-import app.tryfolio.ui.SignaleAnzeige
+import app.tryfolio.ui.LoadingSkeleton
+import app.tryfolio.ui.PlaceholderRow
+import app.tryfolio.ui.SignalsDisplay
 import org.junit.Test
 
 /*
@@ -17,14 +17,14 @@ import org.junit.Test
 class Fassung0112LaedtBildTest : BildTestBasis() {
 
     @Test
-    fun wertpapierseiteLaedt() {
-        aufnehmen("seite_laedt", Varianten.alle) {
+    fun securityPageLoading() {
+        capture("seite_laedt", Varianten.alle) {
             Column {
-                SignaleAnzeige(emptyList(), null, null, Quelle.values().toList())
-                LadeGeruest("a", "Bewertung nach Modellen", 120.dp, frist = Long.MAX_VALUE) { }
-                LadeGeruest("b", "Ereignisse", 150.dp, frist = Long.MAX_VALUE) { }
+                SignalsDisplay(emptyList(), null, null, Quelle.values().toList())
+                LoadingSkeleton("a", "Bewertung nach Modellen", 120.dp, frist = Long.MAX_VALUE) { }
+                LoadingSkeleton("b", "Ereignisse", 150.dp, frist = Long.MAX_VALUE) { }
                 Text("Größte Bewegungen")
-                repeat(3) { PlatzhalterZeile(trenner = it > 0, mitUnterzeile = false) }
+                repeat(3) { PlaceholderRow(trenner = it > 0, mitUnterzeile = false) }
             }
         }
     }

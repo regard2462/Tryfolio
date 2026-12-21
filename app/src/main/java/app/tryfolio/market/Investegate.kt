@@ -2,7 +2,7 @@ package app.tryfolio.market
 
 import java.time.LocalDateTime
 import java.time.ZoneId
-import app.tryfolio.engine.findAllSparsam
+import app.tryfolio.engine.findAllSparingly
 
 // Investegate (www.investegate.co.uk, since 5.95): regulatory announcements of British companies, here the Director
 // Dealings. Only addresses and pure readers, the fetches run later via MarketApi.anfrage. Times are
@@ -12,9 +12,9 @@ object Investegate {
     const val BASIS = "https://www.investegate.co.uk"
     const val SEITE_LISTE = BASIS + "/category/directors-dealings"
 
-    fun listeAdresse(seite: Int): String = if (seite <= 1) SEITE_LISTE else "$SEITE_LISTE?page=$seite"
+    fun listingsUrl(seite: Int): String = if (seite <= 1) SEITE_LISTE else "$SEITE_LISTE?page=$seite"
 
-    fun firmaAdresse(kuerzel: String): String = "$BASIS/company/$kuerzel"
+    fun companyPageUrl(kuerzel: String): String = "$BASIS/company/$kuerzel"
 
     // Yahoo symbol to Investegate ticker: only .L and .IL, hyphen becomes dot, otherwise null.
     fun ticker(symbol: String): String? {
@@ -42,13 +42,13 @@ object Investegate {
     private class Verweis(val klasse: String, val ziel: String, val text: String)
 
     // Visible text: tags removed, entities resolved, non-breaking spaces to spaces, whitespace collapsed.
-    private fun klartext(html: String): String =
-        InsiderQuellen.entitaeten(html.replace(Regex("<[^>]+>"), " "))
+    private fun toPlainText(html: String): String =
+        InsiderQuellen.entitiesOf(html.replace(Regex("<[^>]+>"), " "))
             .replace('\u00A0', ' ').replace(Regex("\\s+"), " ").trim()
 
-    private fun verweise(html: String): List<Verweis> = ANKER.findAllSparsam(html).map {
+    private fun anchorLinks(html: String): List<Verweis> = ANKER.findAllSparingly(html).map {
         val merkmale = MERKMAL.findAll(it.groupValues[1]).associate { m -> m.groupValues[1].lowercase() to m.groupValues[2] }
-        Verweis(merkmale["class"].orEmpty(), merkmale["href"].orEmpty(), klartext(it.groupValues[2]))
+        Verweis(merkmale["class"].orEmpty(), merkmale["href"].orEmpty(), toPlainText(it.groupValues[2]))
     }.toList()
 
     // Only links to its own announcement pages; relative links are completed, everything else discarded.
@@ -58,7 +58,7 @@ object Investegate {
     }
 
     // "03 Nov 2026 03:31 PM" in Europe/London as milliseconds; 12:xx AM is 0 o'clock, 12:xx PM 12 o'clock.
-    private fun zeit(text: String): Long? {
+    private fun timeOf(text: String): Long? {
         val m = Regex("""(\d{1,2}) ([A-Za-z]{3}) (\d{4}) (\d{1,2}):(\d{2}) (AM|PM)""", RegexOption.IGNORE_CASE).matchEntire(text.trim()) ?: return null
         val monat = MONATE[m.groupValues[2].lowercase()] ?: return null
         val stunde = m.groupValues[4].toIntOrNull() ?: return null
@@ -80,12 +80,12 @@ object Investegate {
     // Category page Director Dealings: per row date with time, source, company with ticker
     // (company link with text; a link with only an image is skipped), title and link. No dealing filter, the
     // page only shows Director Dealings. Duplicate links are dropped.
-    fun listeLesen(html: String): List<Meldung> {
+    fun parseSanctionList(html: String): List<Meldung> {
         val aus = LinkedHashMap<String, Meldung>()
-        for (z in ZEILEN.findAllSparsam(html)) {
+        for (z in ZEILEN.findAllSparingly(html)) {
             val zeile = z.groupValues[1]
-            val zeitWert = zeit(klartext(ZELLE.find(zeile)?.groupValues?.get(1).orEmpty())) ?: continue
-            val menue = verweise(zeile)
+            val zeitWert = timeOf(toPlainText(ZELLE.find(zeile)?.groupValues?.get(1).orEmpty())) ?: continue
+            val menue = anchorLinks(zeile)
             val quelle = menue.firstOrNull { it.klasse.contains("regulatory") }?.text.orEmpty()
             val firma = menue.firstOrNull { FIRMA.containsMatchIn(it.ziel) && it.text.isNotBlank() } ?: continue
             val kuerzel = FIRMA.find(firma.ziel)!!.groupValues[1].uppercase()
@@ -100,34 +100,34 @@ object Investegate {
 
     // Company page: columns date, time, source, title link. All announcements without filtering by type. Company from h1
     // or page title if easily available, otherwise the ticker. Duplicate links are dropped.
-    fun firmaAlleLesen(html: String, kuerzel: String): List<Meldung> {
+    fun parseAllCompanyFilings(html: String, kuerzel: String): List<Meldung> {
         val name = Regex("<h1\\b[^>]*>(.*?)</h1>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)).find(html)
-            ?.let { klartext(it.groupValues[1]) }?.takeIf { it.isNotBlank() }
+            ?.let { toPlainText(it.groupValues[1]) }?.takeIf { it.isNotBlank() }
             ?: Regex("<title\\b[^>]*>(.*?)</title>", setOf(RegexOption.DOT_MATCHES_ALL)).find(html)
-                ?.let { klartext(it.groupValues[1]) }?.takeIf { it.isNotBlank() }
+                ?.let { toPlainText(it.groupValues[1]) }?.takeIf { it.isNotBlank() }
             ?: kuerzel
         val aus = LinkedHashMap<String, Meldung>()
-        for (z in ZEILEN.findAllSparsam(html)) {
+        for (z in ZEILEN.findAllSparingly(html)) {
             val zeile = z.groupValues[1]
-            val zellen = ZELLE.findAll(zeile).map { klartext(it.groupValues[1]) }.toList()
-            val menue = verweise(zeile)
+            val zellen = ZELLE.findAll(zeile).map { toPlainText(it.groupValues[1]) }.toList()
+            val menue = anchorLinks(zeile)
             val quelle = menue.firstOrNull { it.klasse.contains("regulatory") }?.text.orEmpty()
             val meldung = menue.firstOrNull { it.klasse.contains("announcement-link") } ?: continue
             val l = link(meldung.ziel)
             if (l.isEmpty() || l in aus || zellen.size < 2) continue
-            val zeitWert = zeit(zellen[0] + " " + zellen[1]) ?: continue
+            val zeitWert = timeOf(zellen[0] + " " + zellen[1]) ?: continue
             aus[l] = Meldung(zeitWert, name, kuerzel, meldung.text, quelle, l)
         }
         return aus.values.toList()
     }
 
     // Only the announcements with a dealing title from the company page
-    fun firmaLesen(html: String, kuerzel: String): List<Meldung> = firmaAlleLesen(html, kuerzel).filter { istDealing(it.titel) }
+    fun parseCompanyDealings(html: String, kuerzel: String): List<Meldung> = parseAllCompanyFilings(html, kuerzel).filter { isDealing(it.titel) }
 
     // Title of an announcement about managers' own transactions: PDMR, managerial responsibility or
     // Director together with Shareholding, Dealing, purchase or sale. Director Declaration, Directorate change,
     // Transaction in Own Shares, Total Voting Rights and Director appointments are excluded.
-    fun istDealing(titel: String): Boolean {
+    fun isDealing(titel: String): Boolean {
         val t = titel.lowercase()
         if (t.contains("pdmr") || t.contains("managerial responsib") || t.contains("dealings in securities")) return true
         if (!t.contains("director")) return false
@@ -149,9 +149,9 @@ object Investegate {
     // div, h1 to h6 and li end a text line; tables become rows of cells, if a table starts inside
     // a cell, the outer row already begun comes first. The text stays unchanged, only markup
     // is dropped.
-    fun meldungLesen(html: String): Bogen? {
+    fun parseDealingForm(html: String): Bogen? {
         val titel = Regex("<h1\\b[^>]*id=\"main-title\"[^>]*>(.*?)</h1>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
-            .find(html)?.groupValues?.get(1)?.let { klartext(it) }.orEmpty()
+            .find(html)?.groupValues?.get(1)?.let { toPlainText(it) }.orEmpty()
         val koerper = Regex("<template\\b[^>]*shadowrootmode=\"open\"[^>]*>(.*?)</template>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
             .find(html)?.groupValues?.get(1) ?: return null
         val inhalt = koerper
@@ -160,28 +160,28 @@ object Investegate {
             .replace(Regex("(?i)<![^>]*>"), " ")
             .replace(Regex("(?i)<img\\b[^>]*>"), " ")
 
-        fun reinigen(roh: String): String =
-            InsiderQuellen.entitaeten(roh).replace('\u00A0', ' ').replace(Regex("\\s+"), " ").trim()
+        fun cleanCompanyName(roh: String): String =
+            InsiderQuellen.entitiesOf(roh).replace('\u00A0', ' ').replace(Regex("\\s+"), " ").trim()
 
         val zeilen = ArrayList<List<String>>()
         val zeile = StringBuilder()
         val rahmen = ArrayList<Rahmen>()
         val tag = Regex("<(/?)([a-zA-Z][a-zA-Z0-9]*)\\b[^>]*>")
 
-        fun zeileAusgeben() {
-            val s = reinigen(zeile.toString())
+        fun emitLine() {
+            val s = cleanCompanyName(zeile.toString())
             if (s.isNotEmpty()) zeilen.add(listOf(s))
             zeile.setLength(0)
         }
 
-        fun zellenDesRahmens(r: Rahmen): List<String> {
+        fun frameCells(r: Rahmen): List<String> {
             val rohe = ArrayList(r.zellen)
             r.zelle?.let { rohe.add(it.toString()) }
-            return rohe.map { reinigen(it) }.filter { it.isNotEmpty() }
+            return rohe.map { cleanCompanyName(it) }.filter { it.isNotEmpty() }
         }
 
         var pos = 0
-        val tagTreffer = tag.findAllSparsam(inhalt).iterator()
+        val tagTreffer = tag.findAllSparingly(inhalt).iterator()
         while (true) {
             val naechster = if (tagTreffer.hasNext()) tagTreffer.next() else null
             val text = if (naechster == null) inhalt.substring(pos) else inhalt.substring(pos, naechster.range.first)
@@ -195,7 +195,7 @@ object Investegate {
                 "table" -> {
                     if (!schliessend) {
                         rahmen.lastOrNull()?.let { aeusserer ->
-                            val angefangen = zellenDesRahmens(aeusserer)
+                            val angefangen = frameCells(aeusserer)
                             if (angefangen.isNotEmpty()) zeilen.add(angefangen)
                             aeusserer.zellen.clear()
                             aeusserer.zelle = StringBuilder()
@@ -203,7 +203,7 @@ object Investegate {
                         rahmen.add(Rahmen())
                     } else if (rahmen.isNotEmpty()) {
                         val r = rahmen.removeAt(rahmen.size - 1)
-                        val rest = zellenDesRahmens(r)
+                        val rest = frameCells(r)
                         if (rest.isNotEmpty()) zeilen.add(rest)
                     }
                 }
@@ -224,7 +224,7 @@ object Investegate {
                     if (r != null && schliessend) {
                         r.zelle?.let { r.zellen.add(it.toString()) }
                         r.zelle = null
-                        val voll = zellenDesRahmens(r)
+                        val voll = frameCells(r)
                         if (voll.isNotEmpty()) zeilen.add(voll)
                         r.zellen.clear()
                     }
@@ -233,7 +233,7 @@ object Investegate {
                     if (rahmen.isEmpty()) {
                         val ende = name == "br" || (schliessend && (name == "p" || name == "div" || name == "li" ||
                             (name.length == 2 && name[0] == 'h' && name[1] in '1'..'6')))
-                        if (ende) zeileAusgeben()
+                        if (ende) emitLine()
                     } else if (name == "br" || (schliessend && (name == "p" || name == "div"))) {
                         rahmen.last().zelle?.append(' ')
                     }
@@ -241,7 +241,7 @@ object Investegate {
             }
             pos = naechster.range.last + 1
         }
-        zeileAusgeben()
+        emitLine()
         return Bogen(titel, zeilen)
     }
 }

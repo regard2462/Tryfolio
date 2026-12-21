@@ -47,11 +47,11 @@ Noch ein Verweis
 Das Unternehmen blickt auf ein langes Jahrhundert zurück und plant weitere Werke im Ausland.
 """.trimIndent()
 
-    private fun antwort(extract: String, titel: String = "Beispiel AG") =
+    private fun answerFor(extract: String, titel: String = "Beispiel AG") =
         """{"batchcomplete":true,"query":{"pages":[{"pageid":1,"ns":0,"title":${JsonPrimitive(titel)},"extract":${JsonPrimitive(extract)}}]}}"""
 
-    @Test fun abschnitteUndUeberschriften() {
-        val a = WikiArtikel.aufbereiten(text)
+    @Test fun sectionsAndHeadings() {
+        val a = WikiArtikel.prepareSparkline(text)
         assertEquals(listOf("", "Geschichte", "Nachkriegszeit", "Produkte", "Werkzeuge", "Rückblick"), a.map { it.titel })
         assertEquals(listOf(0, 1, 2, 1, 2, 1), a.map { it.ebene })
         // Introduction: two paragraphs, empty parentheses and phonetic spelling are dropped
@@ -60,96 +60,96 @@ Das Unternehmen blickt auf ein langes Jahrhundert zurück und plant weitere Werk
         assertEquals("Zweiter Absatz der Einleitung mit als Lautschrift im Text.", a[0].absaetze[1])
     }
 
-    @Test fun belegAbschnitteMitUnterabschnittenFallenWeg() {
-        val titel = WikiArtikel.aufbereiten(text).map { it.titel }
+    @Test fun referenceSectionsWithSubsectionsAreDropped() {
+        val titel = WikiArtikel.prepareSparkline(text).map { it.titel }
         assertFalse("Weblinks" in titel)
         assertFalse("Unterpunkt der Weblinks" in titel)
         assertFalse("Einzelnachweise" in titel)
         // A heading without text and without a deeper section is dropped, a parent section without text but with a child stays
         assertFalse("Leer" in titel)
         assertTrue("Produkte" in titel)
-        assertEquals(listOf("Hämmer", "Zangen", "Schraubenzieher"), WikiArtikel.aufbereiten(text).first { it.titel == "Werkzeuge" }.absaetze)
+        assertEquals(listOf("Hämmer", "Zangen", "Schraubenzieher"), WikiArtikel.prepareSparkline(text).first { it.titel == "Werkzeuge" }.absaetze)
     }
 
-    @Test fun englischeBelegabschnitte() {
+    @Test fun englishReferenceSections() {
         val en = "Lead paragraph of a made up article.\n\n== History ==\nSome history text.\n\n== References ==\nRef one\n\n=== Notes ===\nNote\n\n== External links ==\nLink"
-        assertEquals(listOf("", "History"), WikiArtikel.aufbereiten(en).map { it.titel })
+        assertEquals(listOf("", "History"), WikiArtikel.prepareSparkline(en).map { it.titel })
         // Reference lists with own title and titles with addition
         val de = "Einleitung eines erfundenen Artikels.\n\n== Auszeichnungen ==\nPreis 2001\n\n== Dokumentation und Rundfunkberichte ==\nBericht (Video, 8 min)\n\n== Literatur und Quellen ==\nBuch\n\n== Weblinks und mehr ==\nLink"
-        assertEquals(listOf("", "Auszeichnungen"), WikiArtikel.aufbereiten(de).map { it.titel })
+        assertEquals(listOf("", "Auszeichnungen"), WikiArtikel.prepareSparkline(de).map { it.titel })
     }
 
-    @Test fun antwortLesen() {
-        val a = WikiArtikel.lesen(antwort(text), "de")
+    @Test fun parseResponse() {
+        val a = WikiArtikel.readFrom(answerFor(text), "de")
         assertNotNull(a)
         assertEquals("Beispiel AG", a!!.titel)
         assertEquals("de", a.sprache)
         assertEquals(6, a.abschnitte.size)
     }
 
-    @Test fun unbrauchbareAntworten() {
+    @Test fun unusableResponses() {
         // Page missing, disambiguation with too little text, no JSON, no pages
-        assertNull(WikiArtikel.lesen("""{"query":{"pages":[{"title":"X","missing":true}]}}""", "de"))
-        assertNull(WikiArtikel.lesen(antwort("Kurz.\n\n== A ==\nNur wenig."), "de"))
-        assertNull(WikiArtikel.lesen("<html>Fehler</html>", "de"))
-        assertNull(WikiArtikel.lesen("""{"query":{"pages":[]}}""", "de"))
+        assertNull(WikiArtikel.readFrom("""{"query":{"pages":[{"title":"X","missing":true}]}}""", "de"))
+        assertNull(WikiArtikel.readFrom(answerFor("Kurz.\n\n== A ==\nNur wenig."), "de"))
+        assertNull(WikiArtikel.readFrom("<html>Fehler</html>", "de"))
+        assertNull(WikiArtikel.readFrom("""{"query":{"pages":[]}}""", "de"))
     }
 
-    @Test fun adressenUndSprache() {
-        assertEquals("de", WikiArtikel.sprache("https://de.wikipedia.org/wiki/Nvidia"))
-        assertEquals("en", WikiArtikel.sprache("https://en.m.wikipedia.org/wiki/Nvidia"))
-        assertNull(WikiArtikel.sprache("https://example.org/wiki/Nvidia"))
-        assertNull(WikiArtikel.sprache("https://evil.com/https://de.wikipedia.org/"))
+    @Test fun urlsAndLanguage() {
+        assertEquals("de", WikiArtikel.detectLanguage("https://de.wikipedia.org/wiki/Nvidia"))
+        assertEquals("en", WikiArtikel.detectLanguage("https://en.m.wikipedia.org/wiki/Nvidia"))
+        assertNull(WikiArtikel.detectLanguage("https://example.org/wiki/Nvidia"))
+        assertNull(WikiArtikel.detectLanguage("https://evil.com/https://de.wikipedia.org/"))
         val enc = { s: String -> java.net.URLEncoder.encode(s, "UTF-8") }
-        val u = WikiArtikel.adresse("de", "Müller & Söhne", enc)
+        val u = WikiArtikel.addressFrom("de", "Müller & Söhne", enc)
         assertTrue(u.startsWith("https://de.wikipedia.org/w/api.php?"))
         assertTrue(u.contains("explaintext=1"))
         assertTrue(u.endsWith("titles=M%C3%BCller+%26+S%C3%B6hne"))
-        assertTrue(WikiArtikel.verlauf("en", "Foo Bar", enc).endsWith("title=Foo_Bar&action=history"))
+        assertTrue(WikiArtikel.historyOf("en", "Foo Bar", enc).endsWith("title=Foo_Bar&action=history"))
     }
 
-    @Test fun ladenMerktUndMeldetFehler() = runBlocking {
+    @Test fun loadingCachesAndReportsError() = runBlocking {
         val enc = { s: String -> java.net.URLEncoder.encode(s, "UTF-8") }
         var abrufe = 0
-        val gut: suspend (String) -> MarketApi.Antwort = { abrufe++; MarketApi.Antwort(200, antwort(text)) }
-        val r1 = WikiArtikel.laden("de", "Beispiel AG", enc, { false }, gut)
+        val gut: suspend (String) -> MarketApi.Antwort = { abrufe++; MarketApi.Antwort(200, answerFor(text)) }
+        val r1 = WikiArtikel.loadFrom("de", "Beispiel AG", enc, { false }, gut)
         assertEquals(WikiArtikel.Fehler.KEINER, r1.fehler)
         assertNotNull(r1.artikel)
         // Second call comes from storage
-        WikiArtikel.laden("de", "Beispiel AG", enc, { false }, gut)
+        WikiArtikel.loadFrom("de", "Beispiel AG", enc, { false }, gut)
         assertEquals(1, abrufe)
         // Blocked: no fetch
-        val g = WikiArtikel.laden("de", "Andere AG", enc, { true }, gut)
+        val g = WikiArtikel.loadFrom("de", "Andere AG", enc, { true }, gut)
         assertEquals(WikiArtikel.Fehler.GESPERRT, g.fehler)
         assertEquals(1, abrufe)
         // 429, no network, unreadable, invalid language
-        assertEquals(WikiArtikel.Fehler.GESPERRT, WikiArtikel.laden("de", "A1", enc, { false }, { MarketApi.Antwort(429, null) }).fehler)
-        assertEquals(WikiArtikel.Fehler.NETZ, WikiArtikel.laden("de", "A2", enc, { false }, { MarketApi.Antwort(0, null) }).fehler)
-        assertEquals(WikiArtikel.Fehler.LEER, WikiArtikel.laden("de", "A3", enc, { false }, { MarketApi.Antwort(200, "<html/>") }).fehler)
-        assertEquals(WikiArtikel.Fehler.LEER, WikiArtikel.laden("../x", "A4", enc, { false }, gut).fehler)
+        assertEquals(WikiArtikel.Fehler.GESPERRT, WikiArtikel.loadFrom("de", "A1", enc, { false }, { MarketApi.Antwort(429, null) }).fehler)
+        assertEquals(WikiArtikel.Fehler.NETZ, WikiArtikel.loadFrom("de", "A2", enc, { false }, { MarketApi.Antwort(0, null) }).fehler)
+        assertEquals(WikiArtikel.Fehler.LEER, WikiArtikel.loadFrom("de", "A3", enc, { false }, { MarketApi.Antwort(200, "<html/>") }).fehler)
+        assertEquals(WikiArtikel.Fehler.LEER, WikiArtikel.loadFrom("../x", "A4", enc, { false }, gut).fehler)
         Unit
     }
 
-    @Test fun aussprachKlammerImArtikelkopfFaelltWeg() {
+    @Test fun pronunciationParenthesisInLeadIsDropped() {
         val roh = "Beispiel AG [ˈbaɪʃpiːl] (kurz Beispiel, deutsche Aussprache, englisch) ist ein erfundenes Unternehmen aus Musterstadt. " +
             "Die Firma (englisch Example Inc.) baut Werkzeuge. Der Gründer (auch: Erika [ˈɛʁɪka]) kam 1901 (anhören)."
-        val a = WikiArtikel.aufbereiten(roh).first().absaetze.first()
+        val a = WikiArtikel.prepareSparkline(roh).first().absaetze.first()
         // Pronunciation and language parentheses removed, other parentheses stay, no double spaces and no space before punctuation
         assertEquals("Beispiel AG ist ein erfundenes Unternehmen aus Musterstadt. Die Firma (englisch Example Inc.) baut Werkzeuge. Der Gründer (auch: Erika) kam 1901.", a)
         assertFalse(a.contains("  "))
-        assertEquals("Beispiel AG ist ein Unternehmen.", WikiArtikel.aufbereiten("Beispiel AG (englisch, deutsch) ist ein Unternehmen.").first().absaetze.first())
+        assertEquals("Beispiel AG ist ein Unternehmen.", WikiArtikel.prepareSparkline("Beispiel AG (englisch, deutsch) ist ein Unternehmen.").first().absaetze.first())
     }
 
-    @Test fun filmUndDokumentationslistenWieBelege() {
+    @Test fun filmAndDocumentaryListsLikeReferences() {
         val t = "Einleitung eines erfundenen Artikels.\n\n== Geschichte ==\nText der Geschichte.\n\n" +
             "== Filme und Dokumentationen ==\nEin Film (Deutschland 2017, 45 Minuten)\n\n=== Dokumentarfilme ===\nNoch ein Film\n\n" +
             "== Künstlerische Rezeption ==\nRoman und Spielfilm\n\n== Kritik ==\nText der Kritik."
-        assertEquals(listOf("", "Geschichte", "Kritik"), WikiArtikel.aufbereiten(t).map { it.titel })
+        assertEquals(listOf("", "Geschichte", "Kritik"), WikiArtikel.prepareSparkline(t).map { it.titel })
     }
 
-    @Test fun textschluesselInBeidenSprachenGleich() {
-        assertEquals(WikiArtikelTexte.schluessel(true), WikiArtikelTexte.schluessel(false))
-        for (k in WikiArtikelTexte.schluessel(true)) {
+    @Test fun textKeysEqualInBothLanguages() {
+        assertEquals(WikiArtikelTexte.keyOf(true), WikiArtikelTexte.keyOf(false))
+        for (k in WikiArtikelTexte.keyOf(true)) {
             assertTrue(k, WikiArtikelTexte.text(true, k, "x").isNotBlank() && WikiArtikelTexte.text(false, k, "x").isNotBlank())
         }
     }

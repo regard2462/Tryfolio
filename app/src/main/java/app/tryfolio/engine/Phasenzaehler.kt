@@ -38,29 +38,29 @@ object Phasenzaehler {
     const val MINDEST_KORB = 4
 
     // Nearest point on or before the day, otherwise shortly after; null outside the tolerance.
-    fun wertAm(reihe: List<Pair<Long, Double>>, tag: Long): Pair<Long, Double>? {
+    fun priceAtDay(reihe: List<Pair<Long, Double>>, tag: Long): Pair<Long, Double>? {
         val davor = reihe.lastOrNull { it.first <= tag }?.takeIf { tag - it.first <= TOLERANZ }
         return davor ?: reihe.firstOrNull { it.first > tag }?.takeIf { it.first - tag <= TOLERANZ }
     }
 
     // Latest point up to today; null if it is too old.
-    fun letzter(reihe: List<Pair<Long, Double>>, heute: Long): Pair<Long, Double>? =
+    fun lastValueOf(reihe: List<Pair<Long, Double>>, heute: Long): Pair<Long, Double>? =
         reihe.lastOrNull { it.first <= heute }?.takeIf { heute - it.first <= FRISCH }
 
     // Change in percent against the value one year before the day.
-    fun jahresaenderung(reihe: List<Pair<Long, Double>>, tag: Long): Double? {
-        val jetzt = wertAm(reihe, tag)?.second ?: return null
-        val vor = wertAm(reihe, tag - JAHR)?.second?.takeIf { it > 0 } ?: return null
+    fun yearlyChange(reihe: List<Pair<Long, Double>>, tag: Long): Double? {
+        val jetzt = priceAtDay(reihe, tag)?.second ?: return null
+        val vor = priceAtDay(reihe, tag - JAHR)?.second?.takeIf { it > 0 } ?: return null
         return (jetzt / vor - 1) * 100
     }
 
     // Mean of the yearly changes of the basket; null with too few commodities.
-    fun korbAenderung(korb: List<List<Pair<Long, Double>>>, tag: Long): Double? {
-        val a = korb.mapNotNull { jahresaenderung(it, tag) }
+    fun basketChange(korb: List<List<Pair<Long, Double>>>, tag: Long): Double? {
+        val a = korb.mapNotNull { yearlyChange(it, tag) }
         return if (a.size < MINDEST_KORB) null else a.average()
     }
 
-    fun lage(positiv: Int, gesamt: Int): Lage {
+    fun situationOf(positiv: Int, gesamt: Int): Lage {
         val negativ = gesamt - positiv
         return when {
             positiv * 3 > gesamt * 2 -> Lage.VOLL
@@ -71,47 +71,47 @@ object Phasenzaehler {
     }
 
     // Month (1 to 12) of a day since 1970.
-    fun monat(tag: Long): Int = java.time.LocalDate.ofEpochDay(tag).monthValue
+    fun monthOf(tag: Long): Int = java.time.LocalDate.ofEpochDay(tag).monthValue
 
-    fun saisonPositiv(monat: Int): Boolean = monat >= 11 || monat <= 4
+    fun isSeasonPositive(monat: Int): Boolean = monat >= 11 || monat <= 4
 
     // All indicators for which data exists; null with fewer than MINDEST.
-    fun auswerten(e: Eingaben): Ergebnis? {
+    fun evaluate(e: Eingaben): Ergebnis? {
         val z = ArrayList<Zeile>()
-        val r10 = letzter(e.rendite10, e.heute)
-        val r10Vor = r10?.let { wertAm(e.rendite10, it.first - JAHR) }
-        val korbTag = e.rohstoffe.mapNotNull { letzter(it, e.heute)?.first }.maxOrNull()
-        val korb = korbTag?.let { korbAenderung(e.rohstoffe, it) }
+        val r10 = lastValueOf(e.rendite10, e.heute)
+        val r10Vor = r10?.let { priceAtDay(e.rendite10, it.first - JAHR) }
+        val korbTag = e.rohstoffe.mapNotNull { lastValueOf(it, e.heute)?.first }.maxOrNull()
+        val korb = korbTag?.let { basketChange(e.rohstoffe, it) }
         if (r10 != null && r10Vor != null && korbTag != null && korb != null) {
-            korbAenderung(e.rohstoffe, korbTag - JAHR)?.let { korbVor ->
+            basketChange(e.rohstoffe, korbTag - JAHR)?.let { korbVor ->
                 val jetzt = r10.second - korb
                 val vor = r10Vor.second - korbVor
                 z += Zeile(Groesse.RELATIVZINS, jetzt > vor, jetzt, vor, minOf(r10.first, korbTag))
             }
         }
         if (r10 != null) {
-            wertAm(e.rendite1, r10.first)?.let { r1 ->
-                val vor = r10Vor?.let { a -> wertAm(e.rendite1, a.first)?.let { a.second - it.second } }
+            priceAtDay(e.rendite1, r10.first)?.let { r1 ->
+                val vor = r10Vor?.let { a -> priceAtDay(e.rendite1, a.first)?.let { a.second - it.second } }
                 val jetzt = r10.second - r1.second
                 z += Zeile(Groesse.ZINSSTRUKTUR, jetzt > 0, jetzt, vor, r10.first)
             }
             if (r10Vor != null) z += Zeile(Groesse.RENDITE, r10.second < r10Vor.second, r10.second, r10Vor.second, r10.first)
         }
-        letzter(e.euroDollar, e.heute)?.let { k ->
-            val vor = wertAm(e.euroDollar, k.first - JAHR)?.second ?: return@let
+        lastValueOf(e.euroDollar, e.heute)?.let { k ->
+            val vor = priceAtDay(e.euroDollar, k.first - JAHR)?.second ?: return@let
             if (k.second <= 0) return@let
             // Value of the dollar in euros against the previous year
             val a = (vor / k.second - 1) * 100
             z += Zeile(Groesse.DOLLAR, a > 0, a, null, k.first)
         }
         if (korbTag != null && korb != null) z += Zeile(Groesse.ROHSTOFFE, korb < 0, korb, null, korbTag)
-        letzter(e.oel, e.heute)?.let { k ->
-            jahresaenderung(e.oel, k.first)?.let { a -> z += Zeile(Groesse.OEL, a < 0, a, null, k.first) }
+        lastValueOf(e.oel, e.heute)?.let { k ->
+            yearlyChange(e.oel, k.first)?.let { a -> z += Zeile(Groesse.OEL, a < 0, a, null, k.first) }
         }
-        val m = monat(e.heute)
-        z += Zeile(Groesse.SAISON, saisonPositiv(m), m.toDouble(), null, e.heute)
+        val m = monthOf(e.heute)
+        z += Zeile(Groesse.SAISON, isSeasonPositive(m), m.toDouble(), null, e.heute)
         if (z.size < MINDEST) return null
         val positiv = z.count { it.positiv }
-        return Ergebnis(lage(positiv, z.size), positiv, z)
+        return Ergebnis(situationOf(positiv, z.size), positiv, z)
     }
 }

@@ -38,11 +38,11 @@ object Anomalien {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    fun lesen(text: String): Datei? = runCatching { json.decodeFromString(Datei.serializer(), text) }.getOrNull()
+    fun readFrom(text: String): Datei? = runCatching { json.decodeFromString(Datei.serializer(), text) }.getOrNull()
         ?.takeIf { d -> d.signale.isNotEmpty() && d.signale.all { it.studie.isFinite() && it.danach.isFinite() && (it.zwischen?.isFinite() ?: true) } }
 
     // null without signals or if the average of the studies is not above zero (a decline cannot then be stated)
-    fun auswerten(signale: List<Signal>): Auswertung? {
+    fun evaluate(signale: List<Signal>): Auswertung? {
         if (signale.isEmpty()) return null
         val studie = signale.map { it.studie }.average()
         val danach = signale.map { it.danach }.average()
@@ -59,7 +59,7 @@ object Anomalien {
     }
 
     // Smallest and largest value of both axes of the scatter plot (study and afterwards), zero included
-    fun spanne(signale: List<Signal>): Pair<Double, Double> {
+    fun spreadOf(signale: List<Signal>): Pair<Double, Double> {
         val lo = minOf(0.0, signale.minOfOrNull { minOf(it.studie, it.danach) } ?: 0.0)
         val hi = maxOf(0.0, signale.maxOfOrNull { maxOf(it.studie, it.danach) } ?: 0.0)
         return lo to if (hi - lo < 1e-9) lo + 1 else hi
@@ -67,8 +67,8 @@ object Anomalien {
 
     // The signal whose point (studie, danach) is closest to the location (x, y) in axis units. breiteZuHoehe:
     // aspect ratio of the drawing area, so that the distance counts as it looks on the screen.
-    fun naechstes(signale: List<Signal>, x: Double, y: Double, breiteZuHoehe: Double = 1.0): Signal? =
+    fun nearestSignal(signale: List<Signal>, x: Double, y: Double, breiteZuHoehe: Double = 1.0): Signal? =
         signale.minByOrNull { ((it.studie - x) * breiteZuHoehe).let { dx -> dx * dx } + (it.danach - y) * (it.danach - y) }
 
-    val datei: Datei? by lazy { runCatching { lesen(app.tryfolio.market.Daten.text(DATEI)) }.getOrNull() }
+    val datei: Datei? by lazy { runCatching { readFrom(app.tryfolio.market.Daten.text(DATEI)) }.getOrNull() }
 }

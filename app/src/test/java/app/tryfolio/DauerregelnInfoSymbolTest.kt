@@ -28,7 +28,7 @@ class DauerregelnInfoSymbolTest {
     private val einfuhr = Regex("""(?m)^\s*import\s+androidx\.compose\.material\.icons\.[\w.]*\.Info\w*\s*$""")
     private val nacktesInfo = Regex("""(?<![\w.])Info\b""")
 
-    private fun verwendungen(datei: String): List<Int> {
+    private fun infoSymbolUsages(datei: String): List<Int> {
         val q = DauerregelnHilfe.quelle(datei)
         val zeilen = verwendung.findAll(q.lex.code).map { q.lex.zeilenNr[it.range.first] }.toMutableList()
         // Used with an import as Info: bare name outside the import lines
@@ -40,12 +40,12 @@ class DauerregelnInfoSymbolTest {
     }
 
     @Test
-    fun keinInfoSymbolAusserInDerAusnahmeliste() {
-        val dateien = DauerregelnHilfe.uiDateien()
-        DauerregelnHilfe.pruefeAnzahl("ui-Dateien", dateien.size, 300)
+    fun noInfoIconOutsideExceptionList() {
+        val dateien = DauerregelnHilfe.uiSourceFiles()
+        DauerregelnHilfe.checkFindingCount("ui-Dateien", dateien.size, 300)
         val zuViele = ArrayList<String>()
         for (d in dateien) {
-            val z = verwendungen(d)
+            val z = infoSymbolUsages(d)
             val erlaubt = ausnahmen[d] ?: 0
             if (z.size > erlaubt) zuViele += "$d Zeilen $z (erlaubt $erlaubt)"
         }
@@ -58,23 +58,23 @@ class DauerregelnInfoSymbolTest {
     }
 
     @Test
-    fun keinInfoZeichenInTexten() {
-        val funde = DauerregelnHilfe.fundeIn(DauerregelnHilfe.anzeigeLiterale()) { DauerregelnHilfe.hatInfoZeichen(it.text) }
+    fun noInfoCharacterInTexts() {
+        val funde = DauerregelnHilfe.findingsIn(DauerregelnHilfe.displayLiterals()) { DauerregelnHilfe.hasInfoCharacter(it.text) }
         assertTrue("Dauerregel verletzt [info-zeichen]: Info-Zeichen (i) als Textzeichen in einem Text: $funde", funde.isEmpty())
     }
 
     @Test
-    fun ausnahmelisteHatNurExistierendeDateien() {
-        for (d in ausnahmen.keys) assertTrue("Ausnahme ohne Datei: $d, bitte aus der Liste nehmen", java.io.File(DauerregelnHilfe.quellen(), d).isFile)
+    fun exceptionListHasOnlyExistingFiles() {
+        for (d in ausnahmen.keys) assertTrue("Ausnahme ohne Datei: $d, bitte aus der Liste nehmen", java.io.File(DauerregelnHilfe.sourcesOf(), d).isFile)
     }
 
     @Test
-    fun suchtestErkenntVerwendungUndLaesstKommentareUndTexteAus() {
+    fun scannerDetectsUsageAndSkipsCommentsAndTexts() {
         val probe = "// Icons.Outlined.Info im Kommentar\nval t = \"Icons.Outlined.Info im Text\"\nval a = Icons.Outlined.Info\nval b = androidx.compose.material.icons.Icons.Filled.Info\n"
         val l = DauerregelnHilfe.lex(probe, "probe.kt")
         val n = verwendung.findAll(l.code).count()
         assertEquals(2, n)
-        assertTrue(DauerregelnHilfe.hatInfoZeichen("a ⓘ b"))
-        assertTrue(!DauerregelnHilfe.hatInfoZeichen("Info"))
+        assertTrue(DauerregelnHilfe.hasInfoCharacter("a ⓘ b"))
+        assertTrue(!DauerregelnHilfe.hasInfoCharacter("Info"))
     }
 }

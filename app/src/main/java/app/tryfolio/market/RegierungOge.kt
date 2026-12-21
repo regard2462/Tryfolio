@@ -6,7 +6,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import app.tryfolio.engine.findAllSparsam
+import app.tryfolio.engine.findAllSparingly
 
 // Securities transactions of further members of the US government (since 5.91): secretaries, Fed governors and
 // top officials report purchases and sales on form OGE 278-T. The OGE links the filings of the offices confirmed
@@ -32,12 +32,12 @@ object RegierungOge {
         val seitJahr: Int get() = seit.take(4).toIntOrNull() ?: 2025
 
         // Is the term over (today as YYYY-MM-DD)?
-        fun vorbei(heute: String): Boolean = bis.isNotEmpty() && heute >= bis
+        fun isOver(heute: String): Boolean = bis.isNotEmpty() && heute >= bis
     }
 
     const val AMT_DATEI = "copytrading/amt.json"
 
-    fun amtLesen(text: String): Amt? = runCatching {
+    fun parseOfficeTerm(text: String): Amt? = runCatching {
         val a = json.decodeFromString(Amt.serializer(), text)
         val tag = Regex("^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
         // Names of letters only, they end up in patterns for file names
@@ -50,16 +50,16 @@ object RegierungOge {
 
     @Volatile private var amtGesetzt: Amt? = null
     private val amtGeladen: Amt by lazy {
-        runCatching { amtLesen(Daten.text(AMT_DATEI)) }.getOrNull() ?: Amt()
+        runCatching { parseOfficeTerm(Daten.text(AMT_DATEI)) }.getOrNull() ?: Amt()
     }
 
-    // Current term; tests set it with amtSetzen.
+    // Current term; tests set it with applyOfficeTerm.
     val amt: Amt get() = amtGesetzt ?: amtGeladen
 
-    internal fun amtSetzen(a: Amt?) { amtGesetzt = a }
+    internal fun applyOfficeTerm(a: Amt?) { amtGesetzt = a }
 
     // OGE search for linked 278-T („Transaction</a>“ matches only entries with PDF); at most 100 per page.
-    fun ogeListe(start: Int) =
+    fun ogeListUrl(start: Int) =
         "https://extapps2.oge.gov/201/Presiden.nsf/API.xsp/v3/rest?draw=1&start=$start&length=100&search%5Bvalue%5D=Transaction%3C%2Fa%3E"
 
     const val WEISSES_HAUS = Politik.WEISSES_HAUS
@@ -70,7 +70,7 @@ object RegierungOge {
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
 
     // Page of the OGE list: total number of hits and the linked 278-T since the start of the term, without the President.
-    fun ogeListeLesen(text: String): Pair<Int, List<Eintrag>> = runCatching {
+    fun parseOgeList(text: String): Pair<Int, List<Eintrag>> = runCatching {
         val o = json.parseToJsonElement(text).jsonObject
         val gesamt = o["recordsFiltered"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 0
         val liste = o["data"]?.jsonArray.orEmpty().mapNotNull { e ->
@@ -81,18 +81,18 @@ object RegierungOge {
             if (!typ.replace(Regex("<[^>]+>"), "").contains("Transaction", true)) return@mapNotNull null
             val name = s("name").trim()
             val tag = s("docDate").take(10)
-            if (tag < amt.seit || praesident(name)) return@mapNotNull null
+            if (tag < amt.seit || presidentCycleCard(name)) return@mapNotNull null
             Eintrag(name, s("agency").trim(), s("title").trim(), tag, pdf, "OGE")
         }
         gesamt to liste
     }.getOrDefault(0 to emptyList())
 
-    private fun praesident(name: String) = name.startsWith(amt.nachname + ", " + amt.vorname, true)
+    private fun presidentCycleCard(name: String) = name.startsWith(amt.nachname + ", " + amt.vorname, true)
 
     // Transaction reports of staff on whitehouse.gov („Borg-Jared-Periodic-Transaction-Report-05.08.25.pdf“),
     // without the President's scanned filings. Name and day from the file name; the PDF states them more precisely.
-    fun weissesHausLesen(html: String): List<Eintrag> =
-        Regex("href=\"([^\"]+\\.pdf)\"", RegexOption.IGNORE_CASE).findAllSparsam(html).map { InsiderQuellen.entitaeten(it.groupValues[1]) }
+    fun parseWhiteHouseFilings(html: String): List<Eintrag> =
+        Regex("href=\"([^\"]+\\.pdf)\"", RegexOption.IGNORE_CASE).findAllSparingly(html).map { InsiderQuellen.entitiesOf(it.groupValues[1]) }
             .filter { it.contains("Periodic-Transaction-Report", true) && !it.contains("President", true) && !it.contains(amt.nachname, true) }
             .distinct().mapNotNull { url ->
                 val datei = java.net.URLDecoder.decode(url.substringAfterLast('/').replace("+", "%2B"), "UTF-8")
@@ -138,19 +138,19 @@ object RegierungOge {
     @Serializable
     data class Datei(val abgerufen: Long = 0L, val personen: List<Person> = emptyList(), val vAbgerufen: Long = 0L)
 
-    fun lesen(text: String): Datei? = runCatching { json.decodeFromString(Datei.serializer(), text) }.getOrNull()
+    fun readFrom(text: String): Datei? = runCatching { json.decodeFromString(Datei.serializer(), text) }.getOrNull()
 
-    fun schreiben(d: Datei): String = json.encodeToString(Datei.serializer(), d)
+    fun writeOut(d: Datei): String = json.encodeToString(Datei.serializer(), d)
 
     // ID of a person from last and first name („kupor-scott“), the same for OGE and White House.
-    fun kennung(name: String): String {
+    fun identifierOf(name: String): String {
         val nach = name.substringBefore(',').trim()
         val vor = name.substringAfter(',', "").trim().split(' ').firstOrNull().orEmpty()
         return listOf(nach, vor).filter { it.isNotBlank() }.joinToString("-") { it.lowercase().replace(Regex("[^a-z0-9]"), "") }
     }
 
     // „Kupor, Scott A“ as „Scott Kupor“; single letters (middle names) are dropped.
-    fun anzeige(name: String): String {
+    fun displayOf(name: String): String {
         if (!name.contains(',')) return name.trim()
         val vor = name.substringAfter(',').trim().split(' ').filter { it.length > 1 || !it[0].isLetter() }.joinToString(" ").trimEnd('.')
         return (vor + " " + name.substringBefore(',').trim()).trim()
@@ -158,13 +158,13 @@ object RegierungOge {
 
     // Incorporate new list entries: each PDF once, read filings stay; office and agency according to the
     // newest OGE entry.
-    fun einarbeiten(alt: Datei, eintraege: List<Eintrag>, jetzt: Long): Datei {
+    fun mergeForeignPayload(alt: Datei, eintraege: List<Eintrag>, jetzt: Long): Datei {
         val personen = LinkedHashMap<String, Person>()
         alt.personen.forEach { personen[it.id] = it }
         for (e in eintraege.sortedBy { it.tag }) {
-            val id = kennung(e.name)
+            val id = identifierOf(e.name)
             if (id.isBlank()) continue
-            val p = personen[id] ?: Person(id, anzeige(e.name))
+            val p = personen[id] ?: Person(id, displayOf(e.name))
             val bekannt = p.meldungen.any { it.pdf == e.pdf }
             val neu = p.copy(
                 amt = if (e.quelle == "OGE" || p.amt.isBlank()) e.amt.ifBlank { p.amt } else p.amt,
@@ -177,7 +177,7 @@ object RegierungOge {
     }
 
     // Enter a read filing; from the PDF also office (White House) and signature.
-    fun eintragen(d: Datei, id: String, pdf: String, b: Bericht?): Datei = d.copy(
+    fun enterInto(d: Datei, id: String, pdf: String, b: Bericht?): Datei = d.copy(
         personen = d.personen.map { p ->
             if (p.id != id) p else p.copy(
                 amt = p.amt.ifBlank { b?.amt.orEmpty() },
@@ -202,10 +202,10 @@ object RegierungOge {
     private fun iso(t: String) = DATUM.find(t)?.destructured?.let { (m, d, j) -> "$j-$m-$d" }.orEmpty()
 
     // Amount range of the OGE („$1,001 - $15,000“, „Over $50,000,000“); null if no range is recognizable.
-    fun spanne(text: String): Pair<Long, Long?>? {
+    fun spreadOf(text: String): Pair<Long, Long?>? {
         val t = text.replace(Regex("\\s+"), " ")
         Regex("(?i)over\\s*\\$\\s?([\\d,]+)").find(t)?.let { m -> return (m.groupValues[1].replace(",", "").toLong() + 1) to null }
-        val z = Regex("\\$\\s?([\\d,]+)").findAllSparsam(t).mapNotNull { it.groupValues[1].replace(",", "").toLongOrNull() }.toList()
+        val z = Regex("\\$\\s?([\\d,]+)").findAllSparingly(t).mapNotNull { it.groupValues[1].replace(",", "").toLongOrNull() }.toList()
         return when {
             z.size >= 2 -> z[0] to z[1]
             z.size == 1 && Regex("-\\s*$").containsMatchIn(t.trim()) -> z[0] to null
@@ -215,7 +215,7 @@ object RegierungOge {
     }
 
     // Ticker symbol from the description: in parentheses at the end („Okta, Inc. (OKTA)“) or in front („SPY (S&P 500 ETF)“).
-    fun kuerzel(beschreibung: String): String? {
+    fun tickerOf(beschreibung: String): String? {
         val b = beschreibung.trim()
         Regex("\\(([A-Z][A-Z0-9]{0,5}(?:[.\\-][A-Z])?)\\)\\s*$").find(b)?.groupValues?.get(1)?.takeIf { it !in KEIN_KUERZEL }?.let { return it }
         Regex("^([A-Z]{1,5})\\s+\\(").find(b)?.groupValues?.get(1)?.takeIf { it !in KEIN_KUERZEL }?.let { return it }
@@ -223,7 +223,7 @@ object RegierungOge {
     }
 
     // Type of asset as abbreviation as for the House of Representatives: funds and ETFs EF, bonds GS or CS, with symbol ST.
-    private fun typ(beschreibung: String, kuerzel: String?): String {
+    private fun companyType(beschreibung: String, kuerzel: String?): String {
         val b = beschreibung.lowercase()
         return when {
             Regex("\\betf\\b|\\bfund\\b|index|spdr|ishares|vanguard").containsMatchIn(b) -> "EF"
@@ -237,7 +237,7 @@ object RegierungOge {
     // Table „Transactions“ of a 278-T from Integrity.gov: per row number, description, type, day, note on late
     // notification and range. Depending on the PDF the cells come individually or partly together („04/10/2025 No“); a
     // row begins with its sequence number, header and footer lines separate the pages.
-    fun berichtLesen(zeilen: List<String>): Bericht? {
+    fun parseTradeReport(zeilen: List<String>): Bericht? {
         val z = zeilen.map { it.replace(Char(0xA0), ' ').replace(Regex("\\s+"), " ").trim() }.filter { it.isNotEmpty() }
         if (z.none { it.contains("278-T") || it.contains("Periodic Transaction Report", true) }) return null
         val info = z.indexOfFirst { it.startsWith("Filer's Information", true) || it.startsWith("Filer’s Information", true) }
@@ -294,10 +294,10 @@ object RegierungOge {
                 }
             }
             val b = beschreibung.filter { it.isNotBlank() }.joinToString(" ").trim()
-            val (von, bis) = spanne(betrag.joinToString(" ")) ?: return@mapNotNull null
+            val (von, bis) = spreadOf(betrag.joinToString(" ")) ?: return@mapNotNull null
             if (art == null || tag.isEmpty() || b.isEmpty()) return@mapNotNull null
-            val k = kuerzel(b)
-            Politik.G(d = tag, k = k, n = b, t = typ(b, k), a = art!!, von = von, bis = bis)
+            val k = tickerOf(b)
+            Politik.G(d = tag, k = k, n = b, t = companyType(b, k), a = art!!, von = von, bis = bis)
         }
         return Bericht(name, amt, unterschrieben, geschaefte)
     }
@@ -335,13 +335,13 @@ object RegierungOge {
     data class VEintrag(val name: String, val tag: String, val pdf: String, val art: String, val quelle: String)
 
     // OGE search terms for linked wealth disclosures: annual filings since the start of the term, entry and departure.
-    fun ogeVermoegenSuchen(jahr: Int): List<String> = (amt.seitJahr..maxOf(jahr, amt.seitJahr) + 1).map { "Annual ($it)</a>" } + listOf("Nominee 278</a>", "Termination</a>")
+    fun findOgeAssetReports(jahr: Int): List<String> = (amt.seitJahr..maxOf(jahr, amt.seitJahr) + 1).map { "Annual ($it)</a>" } + listOf("Nominee 278</a>", "Termination</a>")
 
-    fun ogeSuche(begriff: String, start: Int) =
+    fun ogeSearchUrl(begriff: String, start: Int) =
         "https://extapps2.oge.gov/201/Presiden.nsf/API.xsp/v3/rest?draw=1&start=$start&length=100&search%5Bvalue%5D=" +
             java.net.URLEncoder.encode(begriff, "UTF-8").replace("+", "%20")
 
-    private fun artAus(text: String): String? = when {
+    private fun kindFrom(text: String): String? = when {
         text.contains("Termination", true) -> "E"
         text.contains("Annual", true) -> "J"
         text.contains("Nominee", true) || text.contains("New Entrant", true) -> "A"
@@ -349,7 +349,7 @@ object RegierungOge {
     }
 
     // Page of a search for wealth disclosures: total number and the linked filings since the start of the term, without the President.
-    fun ogeVermoegenLesen(text: String): Pair<Int, List<VEintrag>> = runCatching {
+    fun parseOgeAssetList(text: String): Pair<Int, List<VEintrag>> = runCatching {
         val o = json.parseToJsonElement(text).jsonObject
         val gesamt = o["recordsFiltered"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 0
         val liste = o["data"]?.jsonArray.orEmpty().mapNotNull { e ->
@@ -358,27 +358,27 @@ object RegierungOge {
             val typ = s("type")
             val pdf = Regex("href='([^']+\\.pdf)'", RegexOption.IGNORE_CASE).find(typ)?.groupValues?.get(1) ?: return@mapNotNull null
             // Only the linked label counts („Annual (2026)</a> (Amended …)“)
-            val art = artAus(Regex(">([^<]*)</a>").find(typ)?.groupValues?.get(1).orEmpty()) ?: return@mapNotNull null
+            val art = kindFrom(Regex(">([^<]*)</a>").find(typ)?.groupValues?.get(1).orEmpty()) ?: return@mapNotNull null
             val name = s("name").trim()
             val tag = s("docDate").take(10)
-            if (tag < amt.seit || praesident(name)) return@mapNotNull null
+            if (tag < amt.seit || presidentCycleCard(name)) return@mapNotNull null
             VEintrag(name, tag, pdf, art, "OGE")
         }
         gesamt to liste
     }.getOrDefault(0 to emptyList())
 
     private val WH_PFAD = Regex("/uploads/(\\d{4})/(\\d{2})/")
-    private fun whKeinName() = Regex("(?i)President|" + amt.nachname + "|" + amt.vize + "|Memo|Waiver|Agreement|Certif|Letter|Report-to-Congress|Periodic")
+    private fun whExcludedNamePattern() = Regex("(?i)President|" + amt.nachname + "|" + amt.vize + "|Memo|Waiver|Agreement|Certif|Letter|Report-to-Congress|Periodic")
 
     // Wealth disclosures of staff on whitehouse.gov: „Borg-Jared-2026-Annual.pdf“ (annual filing),
     // „Boyle-Daniel-Termination.pdf“ (departure) and „Adams-Patrick.pdf“ (entry). The day is the month of upload;
     // the type is stated more precisely in the PDF.
-    fun weissesHausVermoegen(html: String): List<VEintrag> =
-        Regex("href=\"([^\"]+\\.pdf)\"", RegexOption.IGNORE_CASE).findAllSparsam(html).map { InsiderQuellen.entitaeten(it.groupValues[1]) }
+    fun parseWhiteHouseAssets(html: String): List<VEintrag> =
+        Regex("href=\"([^\"]+\\.pdf)\"", RegexOption.IGNORE_CASE).findAllSparingly(html).map { InsiderQuellen.entitiesOf(it.groupValues[1]) }
             .distinct().mapNotNull { url ->
                 val datei = runCatching { java.net.URLDecoder.decode(url.substringAfterLast('/').replace("+", "%2B"), "UTF-8") }.getOrNull()
                     ?.removeSuffix(".pdf")?.removeSuffix(".PDF") ?: return@mapNotNull null
-                if (whKeinName().containsMatchIn(datei)) return@mapNotNull null
+                if (whExcludedNamePattern().containsMatchIn(datei)) return@mapNotNull null
                 val art = when {
                     datei.contains("Termination", true) -> "E"
                     datei.contains("Annual", true) -> "J"
@@ -395,8 +395,8 @@ object RegierungOge {
 
     // Assign wealth disclosures to the persons of the list (same ID); read ones stay, newest first.
     // Persons without 278-T do not get an entry of their own.
-    fun vermoegenEinarbeiten(d: Datei, eintraege: List<VEintrag>): Datei {
-        val nachPerson = eintraege.groupBy { kennung(it.name) }
+    fun mergeAssetEntries(d: Datei, eintraege: List<VEintrag>): Datei {
+        val nachPerson = eintraege.groupBy { identifierOf(it.name) }
         return d.copy(
             personen = d.personen.map { p ->
                 val neu = nachPerson[p.id].orEmpty().filter { e -> p.vermoegen.none { it.pdf == e.pdf } }
@@ -408,13 +408,13 @@ object RegierungOge {
 
     // Next wealth disclosure of a person to read: the newest unread one before the first with values. A
     // scanned or empty PDF is thus skipped to the next older one.
-    fun vermoegenOffen(p: Person): VMeldung? = p.vermoegen.sortedByDescending { it.tag }.takeWhile { !it.hatWerte }.firstOrNull { !it.gelesen }
+    fun pendingAssetFiling(p: Person): VMeldung? = p.vermoegen.sortedByDescending { it.tag }.takeWhile { !it.hatWerte }.firstOrNull { !it.gelesen }
 
     // Newest read wealth disclosure with values; null without a public filing.
-    fun vermoegenAktuell(p: Person): VMeldung? = p.vermoegen.sortedByDescending { it.tag }.firstOrNull { it.hatWerte }
+    fun currentAssetFiling(p: Person): VMeldung? = p.vermoegen.sortedByDescending { it.tag }.firstOrNull { it.hatWerte }
 
     // Enter a read wealth disclosure; without a report (no 278e, no text) it stays read without values.
-    fun vermoegenEintragen(d: Datei, id: String, pdf: String, b: VBericht?): Datei = d.copy(
+    fun recordAssetReport(d: Datei, id: String, pdf: String, b: VBericht?): Datei = d.copy(
         personen = d.personen.map { p ->
             if (p.id != id) p else p.copy(
                 vermoegen = p.vermoegen.map { m ->
@@ -428,7 +428,7 @@ object RegierungOge {
     )
 
     // Range of a read filing in the format of the annual filings (Vermoegen.E), for the shared display.
-    fun alsSpanne(p: Person, m: VMeldung): Vermoegen.E =
+    fun toAssetRange(p: Person, m: VMeldung): Vermoegen.E =
         Vermoegen.E(m.pdf, p.name, "", "", m.jahr, m.av, m.ab, m.ao, m.sv, m.sb, m.so, m.z)
 
     data class VBericht(
@@ -445,7 +445,7 @@ object RegierungOge {
     private val EIGENHEIM = Regex("(?i)(personal|primary) residence")
 
     // Possible next row number of a table after akt („1.4“ -> 1.4.1, 1.5, 2).
-    private fun naechste(akt: String?): Set<String> {
+    private fun nextAfter(akt: String?): Set<String> {
         if (akt == null) return setOf("1")
         val t = akt.split('.').map { it.toInt() }
         val aus = hashSetOf("$akt.1")
@@ -459,10 +459,10 @@ object RegierungOge {
     // its number (1, 1.1, 2 …), a header on the next page continues the table. Per asset the
     // range directly after the column EIF counts; values without range („value not readily ascertainable“) are missing. Paid-off
     // loans and mortgages on one's own home do not count. null if the PDF is not a 278e.
-    fun vermoegenLesen(zeilen: List<String>): VBericht? {
+    fun parseAssetReport(zeilen: List<String>): VBericht? {
         val z = zeilen.map { it.replace(Char(0xA0), ' ').replace(Regex("\\s+"), " ").trim() }.filter { it.isNotEmpty() }
         if (z.none { it.contains("278e") }) return null
-        val art = z.firstOrNull { it.startsWith("Report Type:", true) }?.let { artAus(it) }.orEmpty()
+        val art = z.firstOrNull { it.startsWith("Report Type:", true) }?.let { kindFrom(it) }.orEmpty()
         val unterschrieben = z.firstOrNull { it.contains("electronically signed on", true) }?.let { iso(it) }.orEmpty()
         val jahr = z.firstNotNullOfOrNull { Regex("^(?:Report Year|Year \\(Annual Report only\\)):\\s*(\\d{4})").find(it)?.groupValues?.get(1)?.toInt() }
             ?: unterschrieben.take(4).toIntOrNull() ?: 0
@@ -477,7 +477,7 @@ object RegierungOge {
             if (s == "#" || s.startsWith("# ")) { kopf = StringBuilder(s.drop(1)); tabelle = null; continue }
             val m = REIHE.find(s)
             if (kopf != null) {
-                if (m == null || (m.groupValues[1] != "1" && m.groupValues[1] !in naechste(akt))) { kopf.append(' ').append(s); continue }
+                if (m == null || (m.groupValues[1] != "1" && m.groupValues[1] !in nextAfter(akt))) { kopf.append(' ').append(s); continue }
                 val k = kopf.toString().uppercase()
                 tabelle = when {
                     k.contains("EIF") && k.contains("VALUE") -> 'A'
@@ -486,10 +486,10 @@ object RegierungOge {
                 }
                 kopf = null
                 // „1“ begins a new table, otherwise the previous one continues on the new page
-                if (m.groupValues[1] !in naechste(akt)) akt = null
+                if (m.groupValues[1] !in nextAfter(akt)) akt = null
             }
             val t = tabelle ?: continue
-            if (m != null && m.groupValues[1] in naechste(akt)) {
+            if (m != null && m.groupValues[1] in nextAfter(akt)) {
                 akt = m.groupValues[1]
                 reihen += Triple(t, akt, StringBuilder(m.groupValues[2]))
             } else reihen.lastOrNull()?.third?.append(' ')?.append(s)
@@ -501,13 +501,13 @@ object RegierungOge {
             when (t) {
                 'A' -> {
                     val w = WERT.find(zeile) ?: continue
-                    val (von, bis) = spanne(w.groupValues[1]) ?: continue
+                    val (von, bis) = spreadOf(w.groupValues[1]) ?: continue
                     av += von; ab += bis ?: von; ao = ao || bis == null; anzahl++
                 }
                 'S' -> {
                     if (zeile.contains("paid off", true) || EIGENHEIM.containsMatchIn(zeile)) continue
                     val w = SCHULD.find(zeile) ?: continue
-                    val (von, bis) = spanne(w.groupValues[1]) ?: continue
+                    val (von, bis) = spreadOf(w.groupValues[1]) ?: continue
                     sv += von; sb += bis ?: von; so = so || bis == null; schulden++
                 }
             }
@@ -520,11 +520,11 @@ object RegierungOge {
     // Filings of a person in the format of the pages of Congress; unread ones have no transactions yet (null).
     fun daten(p: Person): List<Pair<Kongress.Meldung, List<Kongress.Geschaeft>?>> =
         p.meldungen.mapIndexed { i, m ->
-            val datum = Politik.tag(m.tag)
+            val datum = Politik.dayOf(m.tag)
             Kongress.Meldung("o-${p.id}-$i", p.name, "", "", "", datum, m.tag.take(4).toIntOrNull() ?: 0) to
-                if (m.gelesen) m.geschaefte.map { Politik.geschaeft(it, datum) } else null
+                if (m.gelesen) m.geschaefte.map { Politik.businessOf(it, datum) } else null
         }.sortedByDescending { it.first.datum }
 
     // All read transactions of a person.
-    fun geschaefte(p: Person): List<Kongress.Geschaeft> = daten(p).flatMap { it.second.orEmpty() }
+    fun tradesOf(p: Person): List<Kongress.Geschaeft> = daten(p).flatMap { it.second.orEmpty() }
 }

@@ -71,14 +71,14 @@ object MempoolSpaceApi {
     private var cache: CacheEintrag? = null
 
     // Checks whether a symbol belongs to Bitcoin (BTC, BTC-USD, BTC-EUR, XBT etc.).
-    fun istBitcoin(symbol: String): Boolean {
+    fun isBitcoin(symbol: String): Boolean {
         val s = symbol.trim().uppercase()
         if (s.isEmpty()) return false
         val basis = s.substringBefore('-').substringBefore('/').substringBefore('.')
         return basis == "BTC" || basis == "XBT" || basis == "BTCUSD" || basis == "BTCEUR"
     }
 
-    fun parseGebuehren(text: String): Gebuehren? = runCatching {
+    fun parseFees(text: String): Gebuehren? = runCatching {
         val o = json.parseToJsonElement(text).jsonObject
         val fastest = o.intVal("fastestFee") ?: return null
         val halfHour = o.intVal("halfHourFee") ?: return null
@@ -120,15 +120,15 @@ object MempoolSpaceApi {
         )
     }.getOrNull()
 
-    suspend fun laden(): BitcoinOnChain? {
+    suspend fun loadFrom(): BitcoinOnChain? {
         val jetzt = System.currentTimeMillis()
         cache?.takeIf { jetzt - it.zeit < CACHE_MS }?.let { return it.wert }
 
         val ergebnis = runCatching {
             coroutineScope {
-                val fJob = async { holeText(FEES_URL, 64_000)?.let(::parseGebuehren) }
-                val mJob = async { holeText(MEMPOOL_URL, 256_000)?.let(::parseMempool) }
-                val hJob = async { holeText(HASHRATE_1M_URL, 512_000)?.let(::parseMining) }
+                val fJob = async { fetchTextOrNull(FEES_URL, 64_000)?.let(::parseFees) }
+                val mJob = async { fetchTextOrNull(MEMPOOL_URL, 256_000)?.let(::parseMempool) }
+                val hJob = async { fetchTextOrNull(HASHRATE_1M_URL, 512_000)?.let(::parseMining) }
                 BitcoinOnChain(
                     gebuehren = fJob.await(),
                     mempool = mJob.await(),
@@ -146,8 +146,8 @@ object MempoolSpaceApi {
         }
     }
 
-    private suspend fun holeText(url: String, max: Int): String? = runCatching {
-        api.anfrage(url, kopf, max = max).takeIf { it.ok }?.text
+    private suspend fun fetchTextOrNull(url: String, max: Int): String? = runCatching {
+        api.buildRequest(url, kopf, max = max).takeIf { it.ok }?.text
     }.getOrNull()
 
     private fun JsonObject.intVal(key: String): Int? =

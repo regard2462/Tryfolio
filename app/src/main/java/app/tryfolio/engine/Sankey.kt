@@ -25,7 +25,7 @@ object Sankey {
     // centered, with luecke in between. One scale for all columns so that equal amounts are equally
     // tall. Empty without a positive flow.
     // spaltenX: distance of the columns from the left (per column in the order of the columns); without it evenly.
-    fun anordnen(d: Diagramm, breite: Float, hoehe: Float, knotenBreite: Float, luecke: Float, spaltenX: List<Float>? = null): Lage {
+    fun arrange(d: Diagramm, breite: Float, hoehe: Float, knotenBreite: Float, luecke: Float, spaltenX: List<Float>? = null): Lage {
         val fluesse = d.fluesse.filter { it.wert > 0 && it.wert.isFinite() }
         if (fluesse.isEmpty()) return Lage(emptyList(), emptyList())
         val ein = HashMap<String, Double>()
@@ -92,7 +92,7 @@ object Sankey {
     // Money flow in the period from the capital balance: on the left starting value, deposits, price gains, dividends and interest,
     // on the right ending value, withdrawals, price losses, fees and taxes. Refunded taxes and fees are on the left,
     // reversed dividends and interest on the right, so both sides stay the same size.
-    fun depot(b: Performanceanalyse.Bilanz): Diagramm {
+    fun portfolioOf(b: Performanceanalyse.Bilanz): Diagramm {
         val links = listOf(
             ANFANG to b.anfang, EINLAGEN to b.einlagen, KURSGEWINNE to maxOf(b.kursgewinne, 0.0), DIVIDENDEN to maxOf(b.dividenden, 0.0),
             ZINSEN to maxOf(b.zinsen, 0.0), ERSTATTUNGEN to maxOf(-b.steuern, 0.0) + maxOf(-b.gebuehren, 0.0),
@@ -119,14 +119,14 @@ object Sankey {
     // Realized results per security in the period (von exclusive, bis inclusive): on the left the securities with
     // a gain, on the right those with a loss, the result in between; the balance evens out the sides. Per side the
     // largest (at most je), the rest as „weitere“ (others). Nodes of securities are named like their symbol.
-    fun verkaeufe(txs: List<Transaction>, von: Long, bis: Long, je: Int = 6): Diagramm {
+    fun salesOf(txs: List<Transaction>, von: Long, bis: Long, je: Int = 6): Diagramm {
         val proWert = txs.filter { it.ts > von && it.ts <= bis && it.schliesst && it.symbol.isNotBlank() }
-            .groupBy { it.symbol }.mapValues { (_, l) -> l.sumOf { VerkaufTagKurs.realisiert(it) } }.filterValues { it != 0.0 && it.isFinite() }
+            .groupBy { it.symbol }.mapValues { (_, l) -> l.sumOf { VerkaufTagKurs.realizedVolatility(it) } }.filterValues { it != 0.0 && it.isFinite() }
         if (proWert.isEmpty()) return Diagramm(emptyList(), emptyList())
-        fun teil(l: List<Pair<String, Double>>, weitere: String): List<Pair<String, Double>> =
+        fun partOf(l: List<Pair<String, Double>>, weitere: String): List<Pair<String, Double>> =
             if (l.size <= je) l else l.take(je - 1) + (weitere to l.drop(je - 1).sumOf { it.second })
-        val gewinne = teil(proWert.filterValues { it > 0 }.toList().sortedByDescending { it.second }, WEITERE_PLUS)
-        val verluste = teil(proWert.filterValues { it < 0 }.map { it.key to -it.value }.sortedByDescending { it.second }, WEITERE_MINUS)
+        val gewinne = partOf(proWert.filterValues { it > 0 }.toList().sortedByDescending { it.second }, WEITERE_PLUS)
+        val verluste = partOf(proWert.filterValues { it < 0 }.map { it.key to -it.value }.sortedByDescending { it.second }, WEITERE_MINUS)
         val saldo = gewinne.sumOf { it.second } - verluste.sumOf { it.second }
         val knoten = gewinne.map { Knoten(it.first, 0, Art.PLUS) } +
             (if (saldo < 0) listOf(Knoten(NETTO_MINUS, 0, Art.MINUS)) else emptyList()) +
@@ -141,7 +141,7 @@ object Sankey {
     }
 
     // Symbol of a security node (on the right with an end marker so that a security with gain and loss does not collide).
-    fun symbol(id: String): String = id.trimEnd('\u0000')
+    fun symbolFor(id: String): String = id.trimEnd('\u0000')
 
     // ------------------------------------------------------------ Income statement of a stock
 
@@ -172,7 +172,7 @@ object Sankey {
     )
 
     // Latest fiscal year with revenue from the response (structure as in Qualitaet.lesen).
-    fun guvLesen(text: String): Guv? = runCatching {
+    fun parseIncomeStatement(text: String): Guv? = runCatching {
         val wurzel = kotlinx.serialization.json.Json.parseToJsonElement(text) as? kotlinx.serialization.json.JsonObject ?: return null
         val ergebnis = ((wurzel["timeseries"] as? kotlinx.serialization.json.JsonObject)?.get("result") as? kotlinx.serialization.json.JsonArray).orEmpty()
         val werte = HashMap<String, HashMap<String, Double>>()
@@ -191,11 +191,11 @@ object Sankey {
             }
         }
         // [08.12.] For some securities (Apple, Nvidia) Yahoo leaves total revenue empty and fills operating revenue
-        fun umsatzVon(m: Map<String, Double>): Double? = m["annualTotalRevenue"] ?: m["annualOperatingRevenue"]
-        val d = werte.keys.filter { (umsatzVon(werte.getValue(it)) ?: 0.0) > 0 }.maxOrNull() ?: return null
+        fun revenueFrom(m: Map<String, Double>): Double? = m["annualTotalRevenue"] ?: m["annualOperatingRevenue"]
+        val d = werte.keys.filter { (revenueFrom(werte.getValue(it)) ?: 0.0) > 0 }.maxOrNull() ?: return null
         val f = werte.getValue(d)
         Guv(
-            d, waehrung[d].orEmpty(), umsatzVon(f), f["annualCostOfRevenue"], f["annualGrossProfit"], f["annualResearchAndDevelopment"],
+            d, waehrung[d].orEmpty(), revenueFrom(f), f["annualCostOfRevenue"], f["annualGrossProfit"], f["annualResearchAndDevelopment"],
             f["annualSellingGeneralAndAdministration"], f["annualOperatingExpense"], f["annualOperatingIncome"], f["annualTaxProvision"], f["annualNetIncome"],
         )
     }.getOrNull()
@@ -205,7 +205,7 @@ object Sankey {
     // other items and net income. If after taxes more remains than operating income provides (interest and other
     // income), the surplus is added as an inflow of its own, so that taxes and net income keep their real values.
     // Missing items result as the remainder; a loss ends the chain at that point.
-    fun guv(g: Guv): Diagramm {
+    fun incomeStatementFlow(g: Guv): Diagramm {
         val umsatz = g.umsatz?.takeIf { it > 0 } ?: return Diagramm(emptyList(), emptyList())
         val brutto = (g.brutto ?: g.herstellkosten?.let { umsatz - it })?.coerceIn(0.0, umsatz) ?: umsatz
         val herstell = umsatz - brutto

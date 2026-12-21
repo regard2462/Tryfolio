@@ -39,12 +39,12 @@ import app.tryfolio.data.Candle
 import app.tryfolio.data.Lang
 import app.tryfolio.data.Quote
 import app.tryfolio.KapitalUmfeld
-import app.tryfolio.bazinZiel
-import app.tryfolio.sbcModus
-import app.tryfolio.erpWahl
-import app.tryfolio.kapitalUmfeld
-import app.tryfolio.residualBleibt
-import app.tryfolio.sichererZinsFuer
+import app.tryfolio.bazinTarget
+import app.tryfolio.sbcMode
+import app.tryfolio.chosenErp
+import app.tryfolio.capitalEnvironment
+import app.tryfolio.residualPersistence
+import app.tryfolio.riskFreeRateFor
 import app.tryfolio.engine.Bewertungsmodelle
 import app.tryfolio.engine.Bewertungsmodelle.Art
 import app.tryfolio.engine.Bewertungsmodelle.Einheit
@@ -67,7 +67,7 @@ import app.tryfolio.i18n.S
 import app.tryfolio.i18n.Verstaendnis081Texte
 import app.tryfolio.i18n.Widerspruch081Texte
 import app.tryfolio.market.MarketApi
-import app.tryfolio.market.ohneAbbruch
+import app.tryfolio.market.rethrowCancellation
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -75,7 +75,7 @@ import kotlin.math.min
 // Valuation by models on the stock page (0.81): collapsed, one core line (assessment, rating by fixed rules,
 // price target, below it "Keine Anlageberatung"), expanded the range bar with the price marker and one row per model with value, distance and
 // the assumptions. A tap on a model shows the explanation, the calculation and the source. The calculation is in
-// engine/Bewertungsmodelle.kt, here the gathering of the data (modellEingabe) and the display.
+// engine/Bewertungsmodelle.kt, here the gathering of the data (modelInput) and the display.
 
 // [0.90] The texts of the models from engine/Bewertungsmodelle090 are in Bewertung090Texte; without an own key this fallback applies
 internal fun bmText(key: String, vararg w: String): String =
@@ -84,14 +84,14 @@ internal fun bm085Text(key: String, vararg w: String): String =
     Bewertungsmodelle085Texte.text(I18n.lang == Lang.DE, key, w.toList()).ifBlank { Bewertung090Texte.t(key, *w) }
 internal fun bm090Text(key: String, vararg w: String): String = Bewertung090Texte.t(key, *w)
 
-// Key of the balance (Waage) in the security page's memo (ChancenUndRisiken writes, Bewertung and Export read)
+// Key of the balance (Waage) in the security page's memo (OpportunitiesAndRisks writes, Bewertung and Export read)
 internal const val WAAGE_SCHLUESSEL = "chancen/waage"
 // [0.90] true as soon as the balance has its inputs from the network (or the deadline expired): before that the balance and balance row show their placeholder
 internal const val WAAGE_BEREIT_SCHLUESSEL = "chancen/waageBereit"
 
 // What the models need besides profile and statements: yield of ten-year US government bonds in percent, daily prices
 // in the trading currency and the splits (only fetched if a split is suspected).
-// [0.90] zins: risk-free rate by trading currency with source (AppStateKapital.sichererZinsFuer), erp: equity risk premium, residualBleibt: share of the
+// [0.90] zins: risk-free rate by trading currency with source (AppStateKapital.riskFreeRateFor), erp: equity risk premium, residualBleibt: share of the
 // excess return in residual income. anleihezins is the old US yield value and applies only without zins.
 internal class ModellDaten(
     val anleihezins: Double?, val kurse: List<Candle>, val splits: List<Splits.Split>,
@@ -123,14 +123,14 @@ internal object SpannenSpeicher {
     private const val GUELTIG_MS = 12 * 3_600_000L
     private val eintraege = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Map<Historie078.Art, Historie078.Spanne>>>()
 
-    fun merken(symbol: String, spannen: Map<Historie078.Art, Historie078.Spanne>, jetzt: Long = System.currentTimeMillis()) {
+    fun rememberIt(symbol: String, spannen: Map<Historie078.Art, Historie078.Spanne>, jetzt: Long = System.currentTimeMillis()) {
         if (spannen.isNotEmpty()) eintraege[symbol] = jetzt to spannen
     }
 
-    fun holen(symbol: String, jetzt: Long = System.currentTimeMillis()): Map<Historie078.Art, Historie078.Spanne>? =
+    fun fetchOrGet(symbol: String, jetzt: Long = System.currentTimeMillis()): Map<Historie078.Art, Historie078.Spanne>? =
         eintraege[symbol]?.takeIf { jetzt - it.first < GUELTIG_MS }?.second
 
-    internal fun leeren() = eintraege.clear()
+    internal fun clearAll() = eintraege.clear()
 }
 
 // Four values from parallel fetches (Triple is not enough for four)
@@ -154,23 +154,23 @@ internal object ModellRohSpeicher {
     // Last complete state per security: the page shows it immediately and keeps it if a source fails on the new fetch
     private val volle = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, ModellRoh>>()
 
-    internal fun merken(symbol: String, roh: Any, jetzt: Long = System.currentTimeMillis()) {
+    internal fun rememberIt(symbol: String, roh: Any, jetzt: Long = System.currentTimeMillis()) {
         eintraege[symbol] = jetzt to roh
         if (roh is ModellRoh && roh.vollstaendig && roh.baender.isNotEmpty()) volle[symbol] = jetzt to roh
     }
 
-    internal fun letzterVoller(symbol: String, jetzt: Long = System.currentTimeMillis()): ModellRoh? =
+    internal fun lastCompleteModelData(symbol: String, jetzt: Long = System.currentTimeMillis()): ModellRoh? =
         volle[symbol]?.takeIf { jetzt - it.first < LETZTER_VOLLER_MS }?.second
 
-    private fun holenRoh(symbol: String, jetzt: Long): ModellRoh? = eintraege[symbol]?.takeIf {
+    private fun cachedModelData(symbol: String, jetzt: Long): ModellRoh? = eintraege[symbol]?.takeIf {
         val r = it.second as ModellRoh
         jetzt - it.first < (if (r.baender.isNotEmpty() && r.vollstaendig) GUELTIG_MS else GUELTIG_OHNE_BAENDER_MS)
     }?.second as? ModellRoh
 
     // Is the full state (with history bands) in memory? Then the page needs no second stage.
-    fun liegtVor(symbol: String, jetzt: Long = System.currentTimeMillis()): Boolean = holenRoh(symbol, jetzt)?.let { it.vollstaendig && it.baender.isNotEmpty() } == true
-    internal fun holen(symbol: String, jetzt: Long = System.currentTimeMillis()): Any? = holenRoh(symbol, jetzt)
-    internal fun leeren() { eintraege.clear(); volle.clear() }
+    fun hasModelData(symbol: String, jetzt: Long = System.currentTimeMillis()): Boolean = cachedModelData(symbol, jetzt)?.let { it.vollstaendig && it.baender.isNotEmpty() } == true
+    internal fun fetchOrGet(symbol: String, jetzt: Long = System.currentTimeMillis()): Any? = cachedModelData(symbol, jetzt)
+    internal fun clearAll() { eintraege.clear(); volle.clear() }
 }
 
 // [0.90] How long the page waits for the history bands before it shows the models once, stably, with the first state (as with balance and insiders)
@@ -179,43 +179,43 @@ internal const val MODELL_FRIST_MS = 10_000L
 // true as soon as the models have their stable state: the bands are there or the deadline expired. Before that the models' row and section show their placeholder
 // instead of jumping from "6 Modelle, Median 130,16" to "10 Modelle, Median 144,25".
 @Composable
-internal fun rememberModelleStabil(merker: SeitenMerker?, symbol: String): Boolean {
-    val stabil by gemerkt(merker, "mod/stabil") { false }
-    val frist = rememberFristAbgelaufen("modelle" to symbol, MODELL_FRIST_MS)
+internal fun rememberModelsStable(merker: SeitenMerker?, symbol: String): Boolean {
+    val stabil by remembered(merker, "mod/stabil") { false }
+    val frist = rememberDeadlineExpired("modelle" to symbol, MODELL_FRIST_MS)
     return stabil || frist
 }
 
 internal class ModellLage(val eingabe: Bewertungsmodelle.Eingabe, val bericht: String)
 
 // The page's metrics are missing (EPS, market capitalization, P/E): a median far from the price is then no verdict
-internal fun kennzahlenFehlen(p: MarketApi.Profile, quote: Quote?): Boolean =
-    app.tryfolio.engine.Runde20.kennzahlenFehlen(p.eps, quote?.marketCap, seitenKgv(p, quote), p.jeAktieGesperrt)
+internal fun areMetricsMissing(p: MarketApi.Profile, quote: Quote?): Boolean =
+    app.tryfolio.engine.Runde20.areMetricsMissing(p.eps, quote?.marketCap, pagePeRatio(p, quote), p.jeAktieGesperrt)
 
 // [RM-12] The source's metrics (revenue, operating margin) are in the currency of the statements or unlabeled
-private fun ttmWaehrungOk(p: MarketApi.Profile, jahre: List<Qualitaet.Jahr>): Boolean {
+private fun isTtmCurrencyOk(p: MarketApi.Profile, jahre: List<Qualitaet.Jahr>): Boolean {
     val j = jahre.lastOrNull()?.waehrung.orEmpty()
     return p.financialCurrency.isBlank() || j.isBlank() || p.financialCurrency == j
 }
 
 // Model input from profile, quote and statements, everything in the reporting currency of the statements. risikofrei in percent
 // (on the page the deposit rate of the settings). The report calls it too.
-internal fun modellEingabe(
+internal fun modelInput(
     p: MarketApi.Profile, quote: Quote?, jahre: List<Qualitaet.Jahr>, seite: SeitenWaehrung, risikofrei: Double,
     daten: ModellDaten?, brancheKgv: Double?, laenderPraemie: Double = 0.0,
 ): ModellLage {
     val handel = quote?.nativeCurrency.orEmpty()
     val bericht = jahre.lastOrNull()?.waehrung?.ifBlank { null } ?: p.financialCurrency.ifBlank { handel }
-    val kurs = berichtsKurs(quote?.nativePrice ?: 0.0, handel, bericht, seite)
+    val kurs = priceInReportCurrency(quote?.nativePrice ?: 0.0, handel, bericht, seite)
     // Price history only if trading and reporting currency mean the same currency: today's exchange rate would distort the reference dates
-    val faktor = Historie078.waehrungsFaktor(handel, bericht)
+    val faktor = Historie078.currencyFactor(handel, bericht)
     val kurse = if (faktor == null || daten == null) emptyList() else daten.kurse.map { if (faktor == 1.0) it else it.copy(close = it.close * faktor) }
     val aktien = p.mehr.aktien.takeIf { it > 0 } ?: jahre.lastOrNull()?.aktien
     val eingabe = Bewertungsmodelle.Eingabe(
-        gattung = Bewertungsmodelle.gattung(p.sector, p.industry),
+        gattung = Bewertungsmodelle.stockCategory(p.sector, p.industry),
         kurs = kurs,
         // [0.90] EPS with a fixed order of precedence: the profile's value (statement, diluted) before the P/E of the quote query, which can mean a different
         // period (Apple 8,98 vs. 8,82 depending on the fetch); only if price and earnings have the same currency
-        kgv = seitenKgv(p, quote),
+        kgv = pagePeRatio(p, quote),
         verlust = p.eps < 0,
         jahre = jahre,
         aktien = aktien,
@@ -225,11 +225,11 @@ internal fun modellEingabe(
         // A book value per share that does not match the equity (factor 2) is no good for the model
         buchwertJeAktie = p.mehr.buchwertJeAktie.takeIf {
             it > 0 && (handel == bericht || handel.isBlank()) &&
-                app.tryfolio.engine.Runde17x.buchwertOk(it, aktien, app.tryfolio.engine.Runde17x.eigenkapital(jahre))
+                app.tryfolio.engine.Runde17x.isBookValuePlausible(it, aktien, app.tryfolio.engine.Runde17x.equityOf(jahre))
         },
         // [0.90] Dividend and yield from the sum of the ex-dates of the last twelve months (as in the Finanzen sheet); without them the source's values
         dividendenrendite = daten?.dividendeTtm?.let { t -> (quote?.nativePrice ?: 0.0).takeIf { it > 0 }?.let { np -> t / np * 100.0 } } ?: p.dividendYield,
-        ausschuettung = Bewertungsmodelle.ausschuettungStabil(p.payoutRatio, jahre),
+        ausschuettung = Bewertungsmodelle.stablePayout(p.payoutRatio, jahre),
         dividendenrendite5J = p.mehr.dividendeFuenfJahre,
         beta = p.beta.takeIf { it != 0.0 },
         // [0.90] The risk-free rate by trading currency (central); without it the deposit rate of the settings. The Graham formula takes the long
@@ -248,14 +248,14 @@ internal fun modellEingabe(
         dividendenJahre = daten?.dividendenJahre,
         dividendenWachstumSeite = daten?.dividendenWachstum,
         historie = daten?.historie.orEmpty(),
-        berichtInDollar = seite.nach("USD").umrechnen(1.0, bericht).takeIf { it.second == "USD" }?.first,
+        berichtInDollar = seite.nach("USD").convertAmount(1.0, bericht).takeIf { it.second == "USD" }?.first,
         anleihezins = if (daten?.zins != null) daten.zins.takeIf { it.quelle != app.tryfolio.engine.Kapitalkosten.ZinsQuelle.EINSTELLUNG }?.wert else daten?.anleihezins,
-        lynch = LynchTyp.berechne(lynchEingabe(p)),
+        lynch = LynchTyp.computeFrom(lynchInput(p)),
         kursHistorie = kurse,
         splits = daten?.splits.orEmpty(),
         // An industry P/E outside 3 to 60 (distorted average) does not count
         // [0.90] The US industry P/E counts only where the card "KGV gegen die Branche" supports a verdict: not for companies outside the USA and not for outlier values
-        brancheKgv = app.tryfolio.engine.Runde17x.brancheKgvOk(brancheKgv?.takeIf { app.tryfolio.engine.Damodaran.ohneUrteil(it, p.country) == null }),
+        brancheKgv = app.tryfolio.engine.Runde17x.validSectorPe(brancheKgv?.takeIf { app.tryfolio.engine.Damodaran.noVerdictReason(it, p.country) == null }),
         jeAktieGesperrt = p.jeAktieGesperrt,
         // [Gemini review] Source's dividend per share in the reporting currency (converted via the ratio of the prices), only if it matches the yield
         dividendeJeAktie = run {
@@ -269,68 +269,68 @@ internal fun modellEingabe(
         branche = p.industry,
         laenderPraemie = laenderPraemie,
         // [RM-12] Revenue and EBIT of the last twelve months (source: page metrics), only in the same currency as the statements
-        umsatzTtm = p.revenue.takeIf { it > 0 && ttmWaehrungOk(p, jahre) },
-        ebitTtm = if (p.revenue > 0 && p.operatingMargin != 0.0 && ttmWaehrungOk(p, jahre)) p.revenue * p.operatingMargin / 100.0 else null,
+        umsatzTtm = p.revenue.takeIf { it > 0 && isTtmCurrencyOk(p, jahre) },
+        ebitTtm = if (p.revenue > 0 && p.operatingMargin != 0.0 && isTtmCurrencyOk(p, jahre)) p.revenue * p.operatingMargin / 100.0 else null,
     )
     return ModellLage(eingabe, bericht)
 }
 
-private fun zinsQuelleVon(w: Double): app.tryfolio.engine.Kapitalkosten.ZinsQuelle =
+private fun rateSourceOf(w: Double): app.tryfolio.engine.Kapitalkosten.ZinsQuelle =
     app.tryfolio.engine.Kapitalkosten.ZinsQuelle.entries.getOrElse(w.toInt()) { app.tryfolio.engine.Kapitalkosten.ZinsQuelle.EINSTELLUNG }
 
-private fun annahmeWert085(a: Bewertungsmodelle085.Annahme, bericht: String, seite: SeitenWaehrung): String = when (a.art.einheit) {
+private fun assumptionValue085(a: Bewertungsmodelle085.Annahme, bericht: String, seite: SeitenWaehrung): String = when (a.art.einheit) {
     // [0.90] Small yields with two decimals (Weiss: 0,46 % instead of 0,5 %) so that the calculation stays traceable
     Einheit.PROZENT -> Fmt.pct(a.wert, if (kotlin.math.abs(a.wert) < 1.0) 2 else 1)
-    Einheit.GELD -> seite.betrag(a.wert, bericht)
+    Einheit.GELD -> seite.amountFor(a.wert, bericht)
     Einheit.FAKTOR -> Fmt.num(a.wert, 1) + "×"
     Einheit.ZAHL -> if (a.art == Bewertungsmodelle085.Art.JAHRE || a.art == Bewertungsmodelle085.Art.HALBWERTSZEIT) {
         bmText("jahre", Fmt.num(a.wert, 0))
-    } else if (a.art == Bewertungsmodelle085.Art.LEASING) bm090Text(if (a.wert > 0.5) "leasing.1" else "leasing.0") else if (a.art == Bewertungsmodelle085.Art.ZINS_QUELLE) bmText("zq." + zinsQuelleVon(a.wert).name) else Fmt.num(a.wert, 2)
+    } else if (a.art == Bewertungsmodelle085.Art.LEASING) bm090Text(if (a.wert > 0.5) "leasing.1" else "leasing.0") else if (a.art == Bewertungsmodelle085.Art.ZINS_QUELLE) bmText("zq." + rateSourceOf(a.wert).name) else Fmt.num(a.wert, 2)
 }
 
-private fun modellInfo085(e: Bewertungsmodelle085.Ergebnis, bericht: String, seite: SeitenWaehrung, kurs: Double?): String = buildString {
+private fun modelInfo085(e: Bewertungsmodelle085.Ergebnis, bericht: String, seite: SeitenWaehrung, kurs: Double?): String = buildString {
     val n = e.modell.name
     append(bm085Text("e.$n")).append("\n\n")
     append(bmText("rechnung")).append(": ").append(bm085Text("r.$n"))
     if (!e.zaehlt) append("\n\n").append(
-        if (e.nebenwert && kurzeReihe(e.annahmen.firstOrNull { it.art == Bewertungsmodelle085.Art.JAHRE }?.wert, e.modell.name in app.tryfolio.engine.Bewertungsrouter.HISTORIE_MODELLE)) kurzeReiheText(e.annahmen.first { it.art == Bewertungsmodelle085.Art.JAHRE }.wert)
+        if (e.nebenwert && isShortHistory(e.annahmen.firstOrNull { it.art == Bewertungsmodelle085.Art.JAHRE }?.wert, e.modell.name in app.tryfolio.engine.Bewertungsrouter.HISTORIE_MODELLE)) shortHistoryText(e.annahmen.first { it.art == Bewertungsmodelle085.Art.JAHRE }.wert)
         // [0.90] The default text "same dividend as Gordon" applies only to the H-model; every other model without its own text gets the neutral one (Rule of 40, EV models with a finance arm)
         else if (e.nebenwert) bm085Text("ni.$n").ifBlank { if (e.modell == Bewertungsmodelle085.Modell.DIVIDEND_H_MODEL) bm085Text("nebenwertInfo") else bm090Text("nebenwertNeutral") } else bm085Text("orientierungInfo"),
     )
-    else e.wertJeAktie?.let { v -> Bewertungsmodelle.margeJeModell(v, kurs) }?.let { m ->
+    else e.wertJeAktie?.let { v -> Bewertungsmodelle.safetyMarginPerModel(v, kurs) }?.let { m ->
         append("\n\n").append(bmText("marge", Fmt.signedPct(m, 0), Fmt.signedPct(Bewertungsmodelle.KAUFEN_AB, 0), Fmt.signedPct(Bewertungsmodelle.VERKAUFEN_UNTER, 0)))
     }
     if (e.annahmen.isNotEmpty()) {
         append("\n\n").append(bmText("annahmen"))
-        e.annahmen.forEach { append("\n• ").append(bm085Text("a." + it.art.name)).append(": ").append(annahmeWert085(it, bericht, seite)) }
+        e.annahmen.forEach { append("\n• ").append(bm085Text("a." + it.art.name)).append(": ").append(assumptionValue085(it, bericht, seite)) }
     }
     bm085Text("q.$n").takeIf { it.isNotBlank() }?.let { append("\n\n").append(bmText("quelle", it)) }
 }
 
 // [0.90] History model with too short a series: text with the years of the series and the minimum
-private fun kurzeReihe(jahre: Double?, historie: Boolean): Boolean = historie && app.tryfolio.engine.Bewertungsrouter.historieZuKurz(jahre)
+private fun isShortHistory(jahre: Double?, historie: Boolean): Boolean = historie && app.tryfolio.engine.Bewertungsrouter.isHistoryTooShort(jahre)
 
-private fun kurzeReiheText(jahre: Double): String =
+private fun shortHistoryText(jahre: Double): String =
     bm090Text("kurz.historie", Fmt.num(jahre, 0), Fmt.num(app.tryfolio.engine.Bewertungsrouter.HISTORIE_JAHRE_MIN, 0))
 
 // [0.90] History models with a value but too short a series (row name and years): without them companies with few reports (Deutsche Bank) end up with fewer than four models
-internal fun kurzeReihen(stand: ModellStand): List<Pair<String, Double>> =
+internal fun shortSeries(stand: ModellStand): List<Pair<String, Double>> =
     stand.erweitert.kurzeHistorie.mapNotNull { m ->
         stand.ergebnisse.firstOrNull { it.modell == m && it.anwendbar }?.annahmen?.firstOrNull { it.art == Art.JAHRE }?.wert?.let { bmText("m." + m.name) to it }
     } + stand.erweitert.modelle.filter { it.anwendbar && it.nebenwert && it.modell.name in app.tryfolio.engine.Bewertungsrouter.HISTORIE_MODELLE }.mapNotNull { e ->
-        e.annahmen.firstOrNull { it.art == Bewertungsmodelle085.Art.JAHRE }?.wert?.takeIf { app.tryfolio.engine.Bewertungsrouter.historieZuKurz(it) }?.let { bm085Text("m." + e.modell.name) to it }
+        e.annahmen.firstOrNull { it.art == Bewertungsmodelle085.Art.JAHRE }?.wert?.takeIf { app.tryfolio.engine.Bewertungsrouter.isHistoryTooShort(it) }?.let { bm085Text("m." + e.modell.name) to it }
     }
 
 // Value of an assumption with unit.
-private fun annahmeWert(a: Bewertungsmodelle.Annahme, bericht: String, seite: SeitenWaehrung): String = when (a.art.einheit) {
+private fun assumptionValue(a: Bewertungsmodelle.Annahme, bericht: String, seite: SeitenWaehrung): String = when (a.art.einheit) {
     Einheit.PROZENT -> Fmt.pct(a.wert, 1)
-    Einheit.GELD -> seite.betrag(a.wert, bericht)
+    Einheit.GELD -> seite.amountFor(a.wert, bericht)
     Einheit.FAKTOR -> Fmt.num(a.wert, 1) + "×"
-    Einheit.ZAHL -> if (a.art == Art.JAHRE) bmText("jahre", Fmt.num(a.wert, 0)) else if (a.art == Art.ABSCHLUSS_STATT_TTM) app.tryfolio.i18n.Offene3011Texte.t("bm.abschlussStatt") else if (a.art == Art.ZINS_QUELLE) bmText("zq." + zinsQuelleVon(a.wert).name) else if (a.art == Art.LEASING) bm090Text(if (a.wert > 0.5) "leasing.1" else "leasing.0") else Fmt.num(a.wert, 2)
+    Einheit.ZAHL -> if (a.art == Art.JAHRE) bmText("jahre", Fmt.num(a.wert, 0)) else if (a.art == Art.ABSCHLUSS_STATT_TTM) app.tryfolio.i18n.Offene3011Texte.t("bm.abschlussStatt") else if (a.art == Art.ZINS_QUELLE) bmText("zq." + rateSourceOf(a.wert).name) else if (a.art == Art.LEASING) bm090Text(if (a.wert > 0.5) "leasing.1" else "leasing.0") else Fmt.num(a.wert, 2)
 }
 
 // Profile card (engine/Steckbriefe) for a model: the history and industry rows share that of the own valuation.
-internal fun modellSteckbrief(m: Bewertungsmodelle.Modell): String = when (m) {
+internal fun modelProfile(m: Bewertungsmodelle.Modell): String = when (m) {
     Bewertungsmodelle.Modell.DCF -> "dcf"
     Bewertungsmodelle.Modell.GRAHAM_ZAHL -> "graham_zahl"
     Bewertungsmodelle.Modell.GRAHAM_FORMEL -> "graham_formel"
@@ -344,22 +344,22 @@ internal fun modellSteckbrief(m: Bewertungsmodelle.Modell): String = when (m) {
 }
 
 // Explanation, calculation, assumptions and source of a model for the sheet.
-private fun modellInfo(e: Bewertungsmodelle.Ergebnis, bericht: String, seite: SeitenWaehrung, kurs: Double?, ersetzt: Boolean = false): String = buildString {
+private fun modelInfo(e: Bewertungsmodelle.Ergebnis, bericht: String, seite: SeitenWaehrung, kurs: Double?, ersetzt: Boolean = false): String = buildString {
     val n = e.modell.name
     // [0.83] The purpose is in the model's profile card, only the rows on own history and industry keep their sentence
-    if (modellSteckbrief(e.modell) == "bewertung_eigen") append(bmText("e.$n")).append("\n\n")
+    if (modelProfile(e.modell) == "bewertung_eigen") append(bmText("e.$n")).append("\n\n")
     append(bmText("rechnung")).append(": ").append(bmText("r.$n"))
     // Rating of this model: margin and thresholds; net-net only names a lower bound
     val reiheJahre = e.annahmen.firstOrNull { it.art == Art.JAHRE }?.wert
-    if (ersetzt && kurzeReihe(reiheJahre, e.modell.name in app.tryfolio.engine.Bewertungsrouter.HISTORIE_MODELLE)) append("\n\n").append(kurzeReiheText(reiheJahre!!))
+    if (ersetzt && isShortHistory(reiheJahre, e.modell.name in app.tryfolio.engine.Bewertungsrouter.HISTORIE_MODELLE)) append("\n\n").append(shortHistoryText(reiheJahre!!))
     else if (ersetzt) append("\n\n").append(bm090Text("ersetzt." + e.modell.name))
     else if (!e.modell.gesamt) append("\n\n").append(bmText(if (e.modell == Bewertungsmodelle.Modell.NETNET) "untergrenzeInfo" else "nebenwertInfo"))
-    else e.wertJeAktie?.let { v -> Bewertungsmodelle.margeJeModell(v, kurs) }?.let { m ->
+    else e.wertJeAktie?.let { v -> Bewertungsmodelle.safetyMarginPerModel(v, kurs) }?.let { m ->
         append("\n\n").append(bmText("marge", Fmt.signedPct(m, 0), Fmt.signedPct(Bewertungsmodelle.KAUFEN_AB, 0), Fmt.signedPct(Bewertungsmodelle.VERKAUFEN_UNTER, 0)))
     }
     if (e.annahmen.isNotEmpty()) {
         append("\n\n").append(bmText("annahmen"))
-        e.annahmen.forEach { append("\n• ").append(bmText("a." + it.art.name)).append(": ").append(annahmeWert(it, bericht, seite)) }
+        e.annahmen.forEach { append("\n• ").append(bmText("a." + it.art.name)).append(": ").append(assumptionValue(it, bericht, seite)) }
     }
     bmText("q.$n").takeIf { it.isNotBlank() }?.let { append("\n\n").append(bmText("quelle", it)) }
 }
@@ -387,13 +387,13 @@ private fun ModellZeile(
         untergrenze -> bmText("untergrenze")
         else -> null
     }
-    Column(Modifier.fillMaxWidth().zeilenKlick(onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 20.dp, vertical = 10.dp)) {
+    Column(Modifier.fillMaxWidth().rowClick(onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 20.dp, vertical = 10.dp)) {
         // If the name plus pill does not fit on one line without splitting a word in the middle, the pill goes below the name
         if (pille != null) {
-            TitelMitPille(
+            TitleWithPill(
                 Modifier.fillMaxWidth(), titelEinzeilig = false, mitte = false, hatZusatz = false,
                 titel = { Text(name, style = MaterialTheme.typography.bodyMedium) }, zusatz = {},
-                pille = { EinstufungsPille(pille, farbe) },
+                pille = { RatingPill(pille, farbe) },
                 titelText = name, titelStil = MaterialTheme.typography.bodyMedium,
             )
         } else {
@@ -401,7 +401,7 @@ private fun ModellZeile(
         }
         if (kurs != null && kursText != null) {
             Spacer(Modifier.height(6.dp))
-            ModellBalken(v, kurs, farbe)
+            ModelBar(v, kurs, farbe)
             Spacer(Modifier.height(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
@@ -426,7 +426,7 @@ private fun ModellZeile(
 
 // Rating as a pill: text in the signal color on a light background of the same color, single line.
 @Composable
-internal fun EinstufungsPille(text: String, farbe: androidx.compose.ui.graphics.Color) {
+internal fun RatingPill(text: String, farbe: androidx.compose.ui.graphics.Color) {
     Text(
         text, style = MaterialTheme.typography.labelMedium, color = farbe, maxLines = 1, softWrap = false,
         modifier = Modifier.clip(RoundedCornerShape(50)).background(farbe.copy(alpha = 0.16f)).padding(horizontal = 10.dp, vertical = 3.dp),
@@ -436,16 +436,16 @@ internal fun EinstufungsPille(text: String, farbe: androidx.compose.ui.graphics.
 // Bar of a model: filled up to the value, a mark at the price; the scale reaches to the larger of the two. If the
 // mark lies before the end of the bar, the value is higher than the price.
 @Composable
-private fun ModellBalken(wert: Double, kurs: Double, farbe: androidx.compose.ui.graphics.Color) {
+private fun ModelBar(wert: Double, kurs: Double, farbe: androidx.compose.ui.graphics.Color) {
     val bahn = MaterialTheme.colorScheme.surfaceContainerHighest
     val tinte = MaterialTheme.colorScheme.onSurface
     Canvas(Modifier.fillMaxWidth().height(14.dp)) {
         val h = 8.dp.toPx()
         val oben = (size.height - h) / 2f
         val hoechste = max(max(wert, kurs), 1e-9)
-        balkenRect(bahn, Offset(0f, oben), Size(size.width, h))
+        barRect(bahn, Offset(0f, oben), Size(size.width, h))
         val w = (size.width * (max(wert, 0.0) / hoechste)).toFloat()
-        if (w > 0f) balkenRect(farbe, Offset(0f, oben), Size(max(w, h), h))
+        if (w > 0f) barRect(farbe, Offset(0f, oben), Size(max(w, h), h))
         val mx = (size.width * (kurs / hoechste)).toFloat().coerceIn(1.dp.toPx(), size.width - 1.dp.toPx())
         drawLine(tinte, Offset(mx, 0f), Offset(mx, size.height), strokeWidth = 2.dp.toPx())
     }
@@ -453,7 +453,7 @@ private fun ModellBalken(wert: Double, kurs: Double, farbe: androidx.compose.ui.
 
 // Note below assessment and median while additional model data is missing
 @Composable
-private fun VorlaeufigHinweis(stand: ModellStand) {
+private fun PreliminaryNote(stand: ModellStand) {
     if (stand.vorlaeufig) Text(
         bm090Text("vorlaeufig.satz"), style = MaterialTheme.typography.bodySmall, color = LocalSignal.current.warn,
         modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 6.dp),
@@ -463,7 +463,7 @@ private fun VorlaeufigHinweis(stand: ModellStand) {
 // Range bar: line from the smallest to the largest model value, on it the middle half as a band, the median as a mark
 // (name above) and the price as a mark (name below).
 @Composable
-private fun SpannenBalken(g: Bewertungsmodelle.Gesamt, kurs: Double?, werte: List<Double>, kursText: String?) {
+private fun ValuationRangeBar(g: Bewertungsmodelle.Gesamt, kurs: Double?, werte: List<Double>, kursText: String?) {
     val bahn = MaterialTheme.colorScheme.surfaceContainerHighest
     val primaer = MaterialTheme.colorScheme.primary
     val band = primaer.copy(alpha = 0.35f)
@@ -489,14 +489,14 @@ private fun SpannenBalken(g: Bewertungsmodelle.Gesamt, kurs: Double?, werte: Lis
         val bx = x(g.unten)
         drawRoundRect(band, Offset(bx, mitte - h / 2), Size(max(x(g.oben) - bx, h), h), CornerRadius(h / 2))
         drawLine(primaer, Offset(x(g.median), mitte - 9.dp.toPx()), Offset(x(g.median), mitte + 9.dp.toPx()), strokeWidth = 2.dp.toPx())
-        fun beschriften(t: String, mx: Float, oben: Float, farbe: androidx.compose.ui.graphics.Color) {
+        fun drawRangeLabel(t: String, mx: Float, oben: Float, farbe: androidx.compose.ui.graphics.Color) {
             val l = messer.measure(t, klein.copy(color = farbe))
             drawText(l, topLeft = Offset((mx - l.size.width / 2).coerceIn(0f, size.width - l.size.width), oben))
         }
-        beschriften(textMedian, x(g.median), 0f, primaer)
+        drawRangeLabel(textMedian, x(g.median), 0f, primaer)
         if (kurs != null) {
             drawLine(tinte, Offset(x(kurs), mitte - 12.dp.toPx()), Offset(x(kurs), mitte + 12.dp.toPx()), strokeWidth = 2.5.dp.toPx())
-            beschriften(textKurs, x(kurs), mitte + 14.dp.toPx(), tinte)
+            drawRangeLabel(textKurs, x(kurs), mitte + 14.dp.toPx(), tinte)
         }
     }
 }
@@ -509,15 +509,15 @@ private fun DcfDetail(
 ) {
     var offen by rememberSaveable("dcf090-offen-$symbol") { mutableStateOf(false) }
     val unter = if (t.exitKgv != null) bm090Text("dcf.unter.kgv", Fmt.num(t.endwertAnteil, 0), Fmt.num(t.exitKgv, 1)) else bm090Text("dcf.unter", Fmt.num(t.endwertAnteil, 0))
-    AufklappZeile(bm090Text("dcf.titel"), unter, offen) { offen = !offen }
+    ExpandRow(bm090Text("dcf.titel"), unter, offen) { offen = !offen }
     if (!offen) return
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     KeyValueRow(bm090Text("dcf.endwert"), Fmt.pct(t.endwertAnteil, 0), hint = bm090Text("dcf.endwert.hint"), titel = true)
-    t.exitKgv?.let { Trennlinie(); KeyValueRow(bm090Text("dcf.exitKgv"), Fmt.num(it, 1) + "×", titel = true) }
-    t.exitEvEbitda?.let { Trennlinie(); KeyValueRow(bm090Text("dcf.exitEv"), Fmt.num(it, 1) + "×", titel = true) }
-    Trennlinie()
+    t.exitKgv?.let { SeparatorLine(); KeyValueRow(bm090Text("dcf.exitKgv"), Fmt.num(it, 1) + "×", titel = true) }
+    t.exitEvEbitda?.let { SeparatorLine(); KeyValueRow(bm090Text("dcf.exitEv"), Fmt.num(it, 1) + "×", titel = true) }
+    SeparatorLine()
     KeyValueRow(bm090Text("dcf.exitFcf"), Fmt.num(t.exitFcf, 1) + "×", hint = bm090Text("dcf.exit.hint"), titel = true)
-    Trennlinie()
+    SeparatorLine()
     KeyValueRow(bm090Text("dcf.abstand"), bm090Text("dcf.abstand.wert", Fmt.num(t.abstand, 1)), titel = true)
     if (t.abstandWarnung) {
         Text(
@@ -527,7 +527,7 @@ private fun DcfDetail(
     }
     DcfMatrix(t, kurs, bericht, seite)
     t.reinvest?.let { r ->
-        Trennlinie()
+        SeparatorLine()
         val wert = when {
             r.rone != null -> bm090Text("dcf.reinv.wert", Fmt.num(r.rate * 100.0, 0), Fmt.num(r.rone, 1))
             r.rate <= 0.0 -> bm090Text("dcf.reinv.keine")
@@ -571,7 +571,7 @@ private fun DcfMatrix(t: Bewertungsmodelle090.DcfTransparenz, kurs: Double?, ber
                         else -> signal.down
                     }
                     Text(
-                        v?.let { seite.betrag(it, bericht) } ?: "–", style = MaterialTheme.typography.bodySmall, color = farbe, textAlign = TextAlign.End,
+                        v?.let { seite.amountFor(it, bericht) } ?: "–", style = MaterialTheme.typography.bodySmall, color = farbe, textAlign = TextAlign.End,
                         fontWeight = if (i == 1 && j == 1) androidx.compose.ui.text.font.FontWeight.Bold else null,
                         maxLines = 1, softWrap = false, modifier = Modifier.weight(1f),
                     )
@@ -582,9 +582,9 @@ private fun DcfMatrix(t: Bewertungsmodelle090.DcfTransparenz, kurs: Double?, ber
 }
 
 // Core line, sentence on where the price stands against the median.
-private fun medianSatz(g: Bewertungsmodelle.Gesamt, bericht: String, seite: SeitenWaehrung): String? {
+private fun medianSentence(g: Bewertungsmodelle.Gesamt, bericht: String, seite: SeitenWaehrung): String? {
     val a = g.abstandMedian ?: return null
-    val med = seite.betrag(g.median, bericht)
+    val med = seite.amountFor(g.median, bericht)
     return when {
         abs(a) < 0.5 -> bmText("median.gleich", med)
         a < 0 -> bmText("median.unter", Fmt.pct(abs(a), 0), med)
@@ -603,37 +603,37 @@ internal class ModellStand(
 ) {
     // Dispersion and "Uneinheitlich" (inconsistent) from the same values as median and range (Bewertungsmodelle085.auswerten), also in the report
     val streuFaktor: Double? by lazy {
-        Bewertungsmodelle085.spreadOf(gesamt, Bewertungsmodelle085.kombinierteWerte(ergebnisse, erweitert, lage.eingabe.gattung))
+        Bewertungsmodelle085.spreadOf(gesamt, Bewertungsmodelle085.combinedValues(ergebnisse, erweitert, lage.eingabe.gattung))
     }
-    val uneinheitlich: Boolean get() = Bewertungsmodelle085.uneinheitlich(gesamt, streuFaktor)
+    val uneinheitlich: Boolean get() = Bewertungsmodelle085.isInconsistent(gesamt, streuFaktor)
 }
 
 // [0.90] Rate and premium of the central cost rate for a stock, loaded in the background; null until the response
 @Composable
-internal fun rememberKapitalUmfeld(state: AppState, handelsWaehrung: String): KapitalUmfeld? {
-    val u by androidx.compose.runtime.produceState<KapitalUmfeld?>(null, handelsWaehrung) { value = ohneAbbruch { state.kapitalUmfeld(handelsWaehrung) }.getOrNull() }
+internal fun rememberCapitalEnvironment(state: AppState, handelsWaehrung: String): KapitalUmfeld? {
+    val u by androidx.compose.runtime.produceState<KapitalUmfeld?>(null, handelsWaehrung) { value = rethrowCancellation { state.capitalEnvironment(handelsWaehrung) }.getOrNull() }
     return u
 }
 
 private val laenderPraemieDatei: LaenderPraemie.Datei? by lazy {
-    runCatching { LaenderPraemie.lesen(app.tryfolio.market.Daten.text(LaenderPraemie.DATEI)) }.getOrNull()
+    runCatching { LaenderPraemie.readFrom(app.tryfolio.market.Daten.text(LaenderPraemie.DATEI)) }.getOrNull()
 }
 
-internal fun laenderPraemieFuer(land: String): Double {
-    val iso3 = Bewertungsmodelle085.landZuIso3(land) ?: return 0.0
-    return laenderPraemieDatei?.let { LaenderPraemie.fuer(it, iso3)?.laenderPraemie } ?: 0.0
+internal fun countryPremiumFor(land: String): Double {
+    val iso3 = Bewertungsmodelle085.countryToIso3(land) ?: return 0.0
+    return laenderPraemieDatei?.let { LaenderPraemie.forItem(it, iso3)?.laenderPraemie } ?: 0.0
 }
 
 // [0.90] SEC reference dates (only US companies in dollars with a contact identifier) for the model's EV/EBITDA history; null without
 // identifier, without SEC reports or outside the USA. The series are already in the cache of the card "Bewertung gegen die eigene
 // Geschichte".
-private suspend fun secBasenFuer(state: AppState, symbol: String, quote: Quote?, p: MarketApi.Profile, jahre: List<Qualitaet.Jahr>): List<Historie078.Basis>? {
-    val kennung = app.tryfolio.market.SecInsider.kennung(state.settingsFlow.value.secKontakt) ?: return null
+private suspend fun secBasesFor(state: AppState, symbol: String, quote: Quote?, p: MarketApi.Profile, jahre: List<Qualitaet.Jahr>): List<Historie078.Basis>? {
+    val kennung = app.tryfolio.market.SecInsider.identifierOf(state.settingsFlow.value.secKontakt) ?: return null
     if (quote?.nativeCurrency != "USD" || symbol.contains('.')) return null
     val bericht = p.financialCurrency.ifBlank { jahre.lastOrNull()?.waehrung.orEmpty() }.ifBlank { "USD" }
     if (bericht != "USD") return null
     val splits = runCatching { state.market.splits(symbol) }.getOrNull().orEmpty()
-    return app.tryfolio.market.Historie078Abruf.secReihen(symbol, kennung, splits, "USD")?.basen?.takeIf { it.isNotEmpty() }
+    return app.tryfolio.market.Historie078Abruf.secSeries(symbol, kennung, splits, "USD")?.basen?.takeIf { it.isNotEmpty() }
 }
 
 // [0.90] The one place that loads the models' additional data: page, report (dossier) and finder call it so that all calculate the same
@@ -641,23 +641,23 @@ private suspend fun secBasenFuer(state: AppState, symbol: String, quote: Quote?,
 // seconds). schlank: without history bands and without SEC reference dates (finder list: hundreds of securities, no heavy fetch per
 // security; their median then follows the annual statements) neu: a preliminary state in memory does not count, the sources are asked once
 // more (reloading of the open page)
-internal suspend fun modellDatenLaden(
+internal suspend fun loadModelData(
     state: AppState, symbol: String, quote: Quote?, p: MarketApi.Profile, j: List<Qualitaet.Jahr>, schlank: Boolean = false, neu: Boolean = false,
 ): ModellDaten {
-    val roh = if (schlank) modellRohLaden(state, symbol, quote, p, j, schlank = true)
-    else (ModellRohSpeicher.holen(symbol) as? ModellRoh)?.takeIf { it.vollstaendig || !neu } ?: modellRohGemeinsam(state, symbol, quote, p, j)
-    return modellDatenAus(state, symbol, p, j, roh, vereinfacht = schlank && roh.baender.isEmpty())
+    val roh = if (schlank) loadModelRawData(state, symbol, quote, p, j, schlank = true)
+    else (ModellRohSpeicher.fetchOrGet(symbol) as? ModellRoh)?.takeIf { it.vollstaendig || !neu } ?: sharedModelRawData(state, symbol, quote, p, j)
+    return modelDataFrom(state, symbol, p, j, roh, vereinfacht = schlank && roh.baender.isEmpty())
 }
 
 // The last complete state of the security (at most one day old), without fetching the sources; null without it
-internal suspend fun modellDatenVomLetztenStand(state: AppState, symbol: String, p: MarketApi.Profile, j: List<Qualitaet.Jahr>): ModellDaten? =
-    ModellRohSpeicher.letzterVoller(symbol)?.let { modellDatenAus(state, symbol, p, j, it, vereinfacht = false) }
+internal suspend fun modelDataFromLastState(state: AppState, symbol: String, p: MarketApi.Profile, j: List<Qualitaet.Jahr>): ModellDaten? =
+    ModellRohSpeicher.lastCompleteModelData(symbol)?.let { modelDataFrom(state, symbol, p, j, it, vereinfacht = false) }
 
-private suspend fun modellDatenAus(state: AppState, symbol: String, p: MarketApi.Profile, j: List<Qualitaet.Jahr>, roh: ModellRoh, vereinfacht: Boolean): ModellDaten {
+private suspend fun modelDataFrom(state: AppState, symbol: String, p: MarketApi.Profile, j: List<Qualitaet.Jahr>, roh: ModellRoh, vereinfacht: Boolean): ModellDaten {
     val aktien = p.mehr.aktien.takeIf { it > 0 } ?: j.lastOrNull()?.aktien
-    val splits = if (GewinnSchnitt.splitVerdacht(j, aktien)) ohneAbbruch { state.market.splits(symbol) }.getOrNull().orEmpty() else emptyList()
+    val splits = if (GewinnSchnitt.isSplitSuspected(j, aktien)) rethrowCancellation { state.market.splits(symbol) }.getOrNull().orEmpty() else emptyList()
     return ModellDaten(
-        null, roh.kurse, splits, roh.zins, state.erpWahl(), state.residualBleibt(), state.bazinZiel(), roh.sec.orEmpty(), roh.sec != null, state.sbcModus(),
+        null, roh.kurse, splits, roh.zins, state.chosenErp(), state.residualPersistence(), state.bazinTarget(), roh.sec.orEmpty(), roh.sec != null, state.sbcMode(),
         roh.div?.first, roh.div?.second, roh.div?.third, roh.baender, vereinfacht = vereinfacht, vorlaeufig = !roh.vollstaendig,
     )
 }
@@ -666,13 +666,13 @@ private suspend fun modellDatenAus(state: AppState, symbol: String, p: MarketApi
 // left beforehand; otherwise the many requests to the SEC would start over at the next opening.
 private val modellFlug = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Deferred<ModellRoh>>()
 
-private suspend fun modellRohGemeinsam(state: AppState, symbol: String, quote: Quote?, p: MarketApi.Profile, j: List<Qualitaet.Jahr>): ModellRoh {
-    val neu = state.imAppBereich {
+private suspend fun sharedModelRawData(state: AppState, symbol: String, quote: Quote?, p: MarketApi.Profile, j: List<Qualitaet.Jahr>): ModellRoh {
+    val neu = state.inAppScope {
         try {
-            val geladen = modellRohLaden(state, symbol, quote, p, j, schlank = false)
+            val geladen = loadModelRawData(state, symbol, quote, p, j, schlank = false)
             // If a source failed, the last complete state continues to apply instead of models disappearing
-            (if (geladen.vollstaendig) geladen else ModellRohSpeicher.letzterVoller(symbol) ?: geladen).also {
-                if (it === geladen) ModellRohSpeicher.merken(symbol, it)
+            (if (geladen.vollstaendig) geladen else ModellRohSpeicher.lastCompleteModelData(symbol) ?: geladen).also {
+                if (it === geladen) ModellRohSpeicher.rememberIt(symbol, it)
             }
         } finally { modellFlug.remove(symbol) }
     }
@@ -681,38 +681,38 @@ private suspend fun modellRohGemeinsam(state: AppState, symbol: String, quote: Q
     return (laufend ?: neu).await()
 }
 
-private suspend fun modellRohLaden(
+private suspend fun loadModelRawData(
     state: AppState, symbol: String, quote: Quote?, p: MarketApi.Profile, j: List<Qualitaet.Jahr>, schlank: Boolean,
 ): ModellRoh = kotlinx.coroutines.coroutineScope {
-    // Bands of own history: the same function as the card in the Finanzen sheet (spannenLaden), so that model and page state one median
+    // Bands of own history: the same function as the card in the Finanzen sheet (loadRanges), so that model and page state one median
     val bj = async<Map<Historie078.Art, Historie078.Spanne>> {
-        if (schlank) SpannenSpeicher.holen(symbol).orEmpty() else kotlinx.coroutines.withTimeoutOrNull(90_000L) {
+        if (schlank) SpannenSpeicher.fetchOrGet(symbol).orEmpty() else kotlinx.coroutines.withTimeoutOrNull(90_000L) {
             val q = quote ?: return@withTimeoutOrNull null
-            ohneAbbruch { spannenLaden(state, symbol, q, p, state.settingsFlow.value.secKontakt, j) }.getOrNull()
-        }.also { if (it == null) SpannenAusfall.melden(symbol, true) }?.associate { it.art to it.spanne }.orEmpty()
+            rethrowCancellation { loadRanges(state, symbol, q, p, state.settingsFlow.value.secKontakt, j) }.getOrNull()
+        }.also { if (it == null) SpannenAusfall.reportIt(symbol, true) }?.associate { it.art to it.spanne }.orEmpty()
     }
-    val z = async { kotlinx.coroutines.withTimeoutOrNull(20_000L) { ohneAbbruch { state.sichererZinsFuer(quote?.nativeCurrency.orEmpty()) }.getOrNull() } }
-    val k0 = async { kotlinx.coroutines.withTimeoutOrNull(20_000L) { ohneAbbruch { state.kurseNativ(symbol) }.getOrNull().orEmpty() }.orEmpty() }
+    val z = async { kotlinx.coroutines.withTimeoutOrNull(20_000L) { rethrowCancellation { state.riskFreeRateFor(quote?.nativeCurrency.orEmpty()) }.getOrNull() } }
+    val k0 = async { kotlinx.coroutines.withTimeoutOrNull(20_000L) { rethrowCancellation { state.nativePrices(symbol) }.getOrNull().orEmpty() }.orEmpty() }
     // Response of the SEC reference dates; false if the time limit kicked in
     var secFertig = schlank
     val s = async {
-        if (schlank) null else kotlinx.coroutines.withTimeoutOrNull(90_000L) { ohneAbbruch { secBasenFuer(state, symbol, quote, p, j) }.getOrNull().also { secFertig = true } }
+        if (schlank) null else kotlinx.coroutines.withTimeoutOrNull(90_000L) { rethrowCancellation { secBasesFor(state, symbol, quote, p, j) }.getOrNull().also { secFertig = true } }
     }
-    // [0.90] The SEC reference dates go back to 2009, the daily prices (kurseNativ) only six years: EV/EBIT, EV/FCF and P/FFO thus only got
+    // [0.90] The SEC reference dates go back to 2009, the daily prices (nativePrices) only six years: EV/EBIT, EV/FCF and P/FFO thus only got
     // reference dates of the last six years, for Exxon (loss year 2020) 5.75 years, and counted as too short (secondary value). With an SEC
     // series the whole price series applies (the same as in the page's band).
     val k = async {
         val kurz = k0.await()
         if (s.await() == null) kurz
-        else kotlinx.coroutines.withTimeoutOrNull(20_000L) { ohneAbbruch { state.gesamtHistorie(symbol) }.getOrNull().orEmpty() }?.takeIf { it.size > kurz.size } ?: kurz
+        else kotlinx.coroutines.withTimeoutOrNull(20_000L) { rethrowCancellation { state.totalReturnHistory(symbol) }.getOrNull().orEmpty() }?.takeIf { it.size > kurz.size } ?: kurz
     }
     // Dividend ex-dates (whole history): consecutive calendar years for Weiss and the sum of the last twelve months
     val d = async {
         if (p.dividendYield <= 0.0 && p.dividendRate <= 0.0) null else kotlinx.coroutines.withTimeoutOrNull(20_000L) {
-            ohneAbbruch { state.market.gesamtDividendenNativ(symbol, "1mo") }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { l ->
+            rethrowCancellation { state.market.fullDividendsNative(symbol, "1mo") }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { l ->
                 val jetzt = System.currentTimeMillis()
                 Triple(
-                    app.tryfolio.engine.Bewertungsmodelle090Paket4.jahreInFolge(l.map { it.exDate }, jetzt),
+                    app.tryfolio.engine.Bewertungsmodelle090Paket4.consecutiveYears(l.map { it.exDate }, jetzt),
                     l.filter { it.exDate > jetzt - 365L * 86_400_000L && it.exDate <= jetzt }.sumOf { it.amount }.takeIf { it > 0.0 },
                     app.tryfolio.engine.Analysis.dividends(l).growth,
                 )
@@ -721,31 +721,31 @@ private suspend fun modellRohLaden(
     }
     val (zins, kurse, sec, div) = Quad(z.await(), k.await(), s.await(), d.await())
     val baender = bj.await()
-    val fehlt = app.tryfolio.engine.Modelldatenlage.ausgefallen(
+    val fehlt = app.tryfolio.engine.Modelldatenlage.failedSources(
         zinsAusgefallen = zins == null,
         kurseLeer = kurse.isEmpty(),
-        geschichteAusgefallen = schlank || SpannenAusfall.war(symbol),
-        secAusgefallen = schlank || !secFertig || (sec == null && app.tryfolio.market.Historie078Abruf.secAusgefallen(symbol)),
+        geschichteAusgefallen = schlank || SpannenAusfall.wasRangeLoaded(symbol),
+        secAusgefallen = schlank || !secFertig || (sec == null && app.tryfolio.market.Historie078Abruf.hasSecFailed(symbol)),
         dividendenAusgefallen = div == null && (p.dividendYield > 0.0 || p.dividendRate > 0.0),
     )
     // A state with failed history does not replace good bands
-    if (!schlank && (fehlt.isEmpty() || SpannenSpeicher.holen(symbol) == null)) SpannenSpeicher.merken(symbol, baender)
+    if (!schlank && (fehlt.isEmpty() || SpannenSpeicher.fetchOrGet(symbol) == null)) SpannenSpeicher.rememberIt(symbol, baender)
     ModellRoh(zins, kurse, sec, div, baender, vollstaendig = fehlt.isEmpty())
 }
 
 @Composable
-internal fun rememberModellStand(
+internal fun rememberModelState(
     state: AppState, symbol: String, quote: Quote?, profile: MarketApi.Profile?, seite: SeitenWaehrung, merker: SeitenMerker?,
 ): ModellStand? {
     val p = profile ?: return null
-    var jahre by gemerkt<List<Qualitaet.Jahr>?>(merker, "kz/jahre") { null }
-    var keineAbschluesse by gemerkt(merker, "mod/keineAbschluesse") { false }
+    var jahre by remembered<List<Qualitaet.Jahr>?>(merker, "kz/jahre") { null }
+    var keineAbschluesse by remembered(merker, "mod/keineAbschluesse") { false }
     // If the source does not respond, that is not an empty list: try again, otherwise the models would stay away until the page is left
     LaunchedEffect(symbol) {
         for (pause in longArrayOf(0L) + Modelldatenlage.ABSCHLUESSE_MS) {
             if (!jahre.isNullOrEmpty()) break
             kotlinx.coroutines.delay(pause)
-            val antwort = ohneAbbruch { state.jahresabschluesseOderNull(symbol) }.getOrNull()
+            val antwort = rethrowCancellation { state.annualStatementsOrNull(symbol) }.getOrNull()
             if (antwort != null) {
                 if (jahre.isNullOrEmpty()) jahre = antwort
                 keineAbschluesse = antwort.isEmpty()
@@ -753,13 +753,13 @@ internal fun rememberModellStand(
             }
         }
     }
-    var daten by gemerkt<ModellDaten?>(merker, "mod/daten") { null }
-    var stabil by gemerkt(merker, "mod/stabil") { false }
-    val bereit = rememberModelleStabil(merker, symbol)
+    var daten by remembered<ModellDaten?>(merker, "mod/daten") { null }
+    var stabil by remembered(merker, "mod/stabil") { false }
+    val bereit = rememberModelsStable(merker, symbol)
     // [0.90] The industry P/E (industries file) belongs to the stable state: if the file only loaded after the additional data, one model (P/E against the industry) arrived a second later
     // and the median jumped (5 to 6 models); wait at most three seconds from calling the page, without the file it calculates without it
-    val damodaran = LangeLageDaten.damodaran.rememberDatei()
-    val damodaranFrist = rememberFristAbgelaufen("damodaran" to symbol, 3_000L)
+    val damodaran = LangeLageDaten.damodaran.rememberFileData()
+    val damodaranFrist = rememberDeadlineExpired("damodaran" to symbol, 3_000L)
     val seitenStart = remember(symbol) { System.currentTimeMillis() }
     val j = jahre
     LaunchedEffect(symbol, keineAbschluesse) { if (keineAbschluesse) stabil = true }
@@ -770,16 +770,16 @@ internal fun rememberModellStand(
         // MODELL_FRIST_MS; after that the first one, and if the full state arrives later, the display is updated to it exactly once (stable afterwards). If it is already in memory
         // (also filled by the dossier), it is there immediately. The dossier always takes the full state; the page follows. Before that row and section show their placeholder.
         val laden: suspend () -> Unit = {
-            if (ModellRohSpeicher.liegtVor(symbol)) {
-                daten = modellDatenLaden(state, symbol, quote, p, j)
+            if (ModellRohSpeicher.hasModelData(symbol)) {
+                daten = loadModelData(state, symbol, quote, p, j)
                 stabil = true
             } else {
                 val start = seitenStart
-                val letzter = modellDatenVomLetztenStand(state, symbol, p, j)
-                daten = letzter ?: modellDatenLaden(state, symbol, quote, p, j, schlank = true)
+                val letzter = modelDataFromLastState(state, symbol, p, j)
+                daten = letzter ?: loadModelData(state, symbol, quote, p, j, schlank = true)
                 if (letzter != null) stabil = true
                 kotlinx.coroutines.coroutineScope {
-                    val voll = async { ohneAbbruch { modellDatenLaden(state, symbol, quote, p, j) }.getOrNull() }
+                    val voll = async { rethrowCancellation { loadModelData(state, symbol, quote, p, j) }.getOrNull() }
                     val rest = (MODELL_FRIST_MS - (System.currentTimeMillis() - start)).coerceAtLeast(0L)
                     kotlinx.coroutines.withTimeoutOrNull(rest) { voll.await() }?.let { daten = it }
                     stabil = true
@@ -790,49 +790,49 @@ internal fun rememberModellStand(
                 for (pause in Modelldatenlage.NACHLADEN_MS) {
                     if (daten?.vorlaeufig != true) break
                     kotlinx.coroutines.delay(pause)
-                    ohneAbbruch { modellDatenLaden(state, symbol, quote, p, j, neu = true) }.getOrNull()?.let { daten = it }
+                    rethrowCancellation { loadModelData(state, symbol, quote, p, j, neu = true) }.getOrNull()?.let { daten = it }
                 }
             }
         }
-        if (merker != null) merker.starte("mod/daten/laden/$symbol") { laden() } else laden()
+        if (merker != null) merker.startOnce("mod/daten/laden/$symbol") { laden() } else laden()
     }
     // Before the stable state it calculates and shows nothing (placeholder in the signal row, no section)
     if (!bereit || (damodaran == null && !damodaranFrist)) return null
-    val brancheKgv = remember(damodaran, p.industry) { damodaran?.let { d -> Damodaran.branche(d, p.industry)?.werte?.lastOrNull() } }
+    val brancheKgv = remember(damodaran, p.industry) { damodaran?.let { d -> Damodaran.sectorOf(d, p.industry)?.werte?.lastOrNull() } }
     val abschluesse = j?.takeIf { it.isNotEmpty() } ?: return null
     val d = daten ?: return null
     val risikofrei = state.riskFree * 100.0
-    // Balance from the pros and cons of the same page (ChancenUndRisiken stores it in the memo); without a balance the basic thresholds
+    // Balance from the pros and cons of the same page (OpportunitiesAndRisks stores it in the memo); without a balance the basic thresholds
     val waage = merker?.zustand<BullBear.Waage?>(WAAGE_SCHLUESSEL) { null }?.value
     // [0.81] Signals at the top and section at the bottom need the same models: calculation happens once per input (in the page memo), not
     // on each of the two calls and not on every composition of the page
-    val laenderPraemie = remember(p.country) { laenderPraemieFuer(p.country) }
+    val laenderPraemie = remember(p.country) { countryPremiumFor(p.country) }
     val eingaben = listOf(p, quote?.nativePrice, quote?.peRatio, quote?.nativeCurrency, abschluesse, d, seite, risikofrei, brancheKgv, waage?.wert, laenderPraemie, d.zins?.wert, d.erp, d.residualBleibt)
     val rechne = {
-        val l = modellEingabe(p, quote, abschluesse, seite, risikofrei, d, brancheKgv, laenderPraemie)
+        val l = modelInput(p, quote, abschluesse, seite, risikofrei, d, brancheKgv, laenderPraemie)
         // One source for set of models, median and verdict: the same function as in the report and in the finder
-        val aus = Bewertungsmodelle085.auswerten(l.eingabe, waage?.wert, kennzahlenFehlen(p, quote))
+        val aus = Bewertungsmodelle085.evaluate(l.eingabe, waage?.wert, areMetricsMissing(p, quote))
         ModellStand(l, aus.basis, aus.gesamt, waage, abschluesse, aus.erweitert, vorlaeufig = d.vorlaeufig)
     }
-    val stand = if (merker != null) merker.gerechnet("mod/stand", eingaben, rechne) else remember(*eingaben.toTypedArray()) { rechne() }
+    val stand = if (merker != null) merker.computed("mod/stand", eingaben, rechne) else remember(*eingaben.toTypedArray()) { rechne() }
     val gesamt = stand.gesamt
     // [0.81] Without an overall value the section is omitted, unless models were dropped as implausible (then the reason is shown) or there are models
     // with a value that are not enough for a verdict (fewer than four, [0.90]): then their values and secondary values are shown without assessment
     if (gesamt == null && stand.ergebnisse.none { it.grund == Bewertungsmodelle.Grund.UNPLAUSIBEL } &&
-        stand.erweitert.modelle.none { it.grund == Bewertungsmodelle085.Grund.UNPLAUSIBEL } && kurzeReihen(stand).isEmpty() &&
+        stand.erweitert.modelle.none { it.grund == Bewertungsmodelle085.Grund.UNPLAUSIBEL } && shortSeries(stand).isEmpty() &&
         stand.ergebnisse.none { it.anwendbar && (it.wertJeAktie ?: 0.0) > 0.0 } && stand.erweitert.modelle.none { it.anwendbar && (it.wertJeAktie ?: 0.0) > 0.0 }
     ) return null
     return stand
 }
 
 @Composable
-internal fun BewertungModelleAbschnitt(
+internal fun ValuationModelsSection(
     state: AppState, symbol: String, name: String, quote: Quote?, profile: MarketApi.Profile?, seite: SeitenWaehrung, merker: SeitenMerker?,
 ) {
     val p = profile ?: return
     val fx by state.market.fxKurse.collectAsStateWithLifecycle()
-    val stand = rememberModellStand(state, symbol, quote, profile, seite, merker) ?: return
-    BewertungModelleAnzeige(stand, symbol, quote, p, seite, merker, fx) { zu -> BilanzBlatt(state, symbol, name, quote, profile, zu) }
+    val stand = rememberModelState(state, symbol, quote, profile, seite, merker) ?: return
+    ValuationModelsView(stand, symbol, quote, p, seite, merker, fx) { zu -> BalanceSheetSheet(state, symbol, name, quote, profile, zu) }
 }
 
 // [0.90] A list row without assessment (too few models): name, value, note and the sheet with the assumptions
@@ -841,7 +841,7 @@ private class NullZeile(val name: String, val wert: String, val hint: String, va
 // Rendering of the section from the finished state of the models. Separated from loading the numbers so that the screenshot tests show it without
 // AppState with fixed data; bilanzBlatt is the sheet of the balance sheet check (needs the AppState).
 @Composable
-internal fun BewertungModelleAnzeige(
+internal fun ValuationModelsView(
     stand: ModellStand, symbol: String, quote: Quote?, p: MarketApi.Profile, seite: SeitenWaehrung, merker: SeitenMerker?,
     fx: Map<String, Double>, jetzt: Long = 0L, bilanzBlatt: @Composable (zu: () -> Unit) -> Unit,
 ) {
@@ -855,16 +855,16 @@ internal fun BewertungModelleAnzeige(
         // No assessment: too few counting models (below Bewertungsmodelle.SPANNE_MIN_MODELLE) or values that do not match the price.
         // The models and secondary values are shown with their values; a median exists only as information (infoMedian), never as a verdict.
         val unplausibel = ergebnisse.any { it.grund == Bewertungsmodelle.Grund.UNPLAUSIBEL } || stand.erweitert.modelle.any { it.grund == Bewertungsmodelle085.Grund.UNPLAUSIBEL }
-        val zaehlWerte = remember(ergebnisse, stand.erweitert, lage.eingabe.gattung) { Bewertungsmodelle085.kombinierteWerte(ergebnisse, stand.erweitert, lage.eingabe.gattung) }
+        val zaehlWerte = remember(ergebnisse, stand.erweitert, lage.eingabe.gattung) { Bewertungsmodelle085.combinedValues(ergebnisse, stand.erweitert, lage.eingabe.gattung) }
         val zuWenig = !unplausibel && zaehlWerte.size < Bewertungsmodelle.SPANNE_MIN_MODELLE
-        val ersetztNull = remember(stand.erweitert, lage.eingabe.gattung) { Bewertungsmodelle085.ersetzt(stand.erweitert, lage.eingabe.gattung) }
+        val ersetztNull = remember(stand.erweitert, lage.eingabe.gattung) { Bewertungsmodelle085.replacedModels(stand.erweitert, lage.eingabe.gattung) }
         var infoNull by remember(symbol) { mutableStateOf<Bewertungsmodelle.Ergebnis?>(null) }
         var infoNull085 by remember(symbol) { mutableStateOf<Bewertungsmodelle085.Ergebnis?>(null) }
-        FirmaAbschnitt(
-            bmText("titel"), KernZeile(listOf(KernTeil(if (zuWenig) bm090Text("zuwenig.kern") else bmText("ohneGesamt.kern"))), KernTeil(bmText("keineBeratung"))), bmText("info"), firmaOffen(merker, "modelle"), titelGross = true,
+        CompanySection(
+            bmText("titel"), KernZeile(listOf(KernTeil(if (zuWenig) bm090Text("zuwenig.kern") else bmText("ohneGesamt.kern"))), KernTeil(bmText("keineBeratung"))), bmText("info"), companySectionOpenState(merker, "modelle"), titelGross = true,
         ) {
-            VorlaeufigHinweis(stand)
-            val kurzeZeilen = kurzeReihen(stand)
+            PreliminaryNote(stand)
+            val kurzeZeilen = shortSeries(stand)
             // [0.90] Too few counting models: the sentence names the number, the minimum and, if short series are the reason, this reason
             Text(
                 when {
@@ -877,7 +877,7 @@ internal fun BewertungModelleAnzeige(
             // Median for information only, with the number of models; without assessment, range and price target
             Bewertungsmodelle.infoMedian(zaehlWerte)?.takeIf { zuWenig }?.let { m ->
                 Text(
-                    bm090Text("zuwenig.median", Fmt.num(zaehlWerte.size.toDouble(), 0), seite.betrag(m, bericht)),
+                    bm090Text("zuwenig.median", Fmt.num(zaehlWerte.size.toDouble(), 0), seite.amountFor(m, bericht)),
                     style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 6.dp),
                 )
             }
@@ -886,52 +886,52 @@ internal fun BewertungModelleAnzeige(
             val mitWertZeilen = if (unplausibel) emptyList() else {
                 ergebnisse.filter { it.anwendbar && (it.wertJeAktie ?: 0.0) > 0.0 && bmText("m." + it.modell.name) !in kurzeNamen }.map { e ->
                     val zaehlt = e.modell.gesamt && e.modell !in ersetztNull
-                    NullZeile(bmText("m." + e.modell.name), seite.betrag(e.wertJeAktie!!, bericht), bm090Text(if (zaehlt) "kurz.zaehlt" else "zuwenig.nebenwert")) { infoNull = e }
+                    NullZeile(bmText("m." + e.modell.name), seite.amountFor(e.wertJeAktie!!, bericht), bm090Text(if (zaehlt) "kurz.zaehlt" else "zuwenig.nebenwert")) { infoNull = e }
                 } + stand.erweitert.modelle.filter { it.anwendbar && (it.wertJeAktie ?: 0.0) > 0.0 && bm085Text("m." + it.modell.name) !in kurzeNamen }.map { e ->
-                    NullZeile(bm085Text("m." + e.modell.name), seite.betrag(e.wertJeAktie!!, bericht), bm090Text(if (e.zaehlt) "kurz.zaehlt" else "zuwenig.nebenwert")) { infoNull085 = e }
+                    NullZeile(bm085Text("m." + e.modell.name), seite.amountFor(e.wertJeAktie!!, bericht), bm090Text(if (e.zaehlt) "kurz.zaehlt" else "zuwenig.nebenwert")) { infoNull085 = e }
                 }
             }
             val ohneWert = ergebnisse.filter { !it.anwendbar && it.grund != Bewertungsmodelle.Grund.BANK && it.grund != Bewertungsmodelle.Grund.REIT }
             var zeile = 0
             ohneWert.forEach { e ->
-                if (zeile++ > 0) Trennlinie()
+                if (zeile++ > 0) SeparatorLine()
                 KeyValueRow(bmText("m." + e.modell.name), "–", hint = e.grund?.let { bmText("g." + it.name) }, titel = true)
             }
             mitWertZeilen.forEach { z ->
-                if (zeile++ > 0) Trennlinie()
+                if (zeile++ > 0) SeparatorLine()
                 KeyValueRow(z.name, z.wert, hint = z.hint, titel = true, onClick = z.klick)
             }
             kurzeZeilen.forEach { (name, jahre) ->
-                if (zeile++ > 0) Trennlinie()
+                if (zeile++ > 0) SeparatorLine()
                 KeyValueRow(name, "–", hint = bm090Text("kurz.hint", Fmt.num(jahre, 0), Fmt.num(app.tryfolio.engine.Bewertungsrouter.HISTORIE_JAHRE_MIN, 0)), titel = true)
             }
         }
         infoNull?.let { e ->
-            val sb = modellSteckbrief(e.modell)
-            MarktInfoBlatt(bmText("m." + e.modell.name), modellInfo(e, bericht, seite, lage.eingabe.kurs, e.modell in ersetztNull), sb, steckbriefName = sb == "bewertung_eigen") { infoNull = null }
+            val sb = modelProfile(e.modell)
+            MarketInfoSheet(bmText("m." + e.modell.name), modelInfo(e, bericht, seite, lage.eingabe.kurs, e.modell in ersetztNull), sb, steckbriefName = sb == "bewertung_eigen") { infoNull = null }
         }
         infoNull085?.let { e ->
-            MarktInfoBlatt(bm085Text("m." + e.modell.name), modellInfo085(e, bericht, seite, lage.eingabe.kurs)) { infoNull085 = null }
+            MarketInfoSheet(bm085Text("m." + e.modell.name), modelInfo085(e, bericht, seite, lage.eingabe.kurs)) { infoNull085 = null }
         }
         return
     }
     val kurs = lage.eingabe.kurs
     val erweitert = stand.erweitert
     // [0.90] Base models that a counting additional model replaces in the range (bank: excess return instead of residual income): they stay visible as secondary values
-    val ersetzt = remember(erweitert, lage.eingabe.gattung) { Bewertungsmodelle085.ersetzt(erweitert, lage.eingabe.gattung) }
+    val ersetzt = remember(erweitert, lage.eingabe.gattung) { Bewertungsmodelle085.replacedModels(erweitert, lage.eingabe.gattung) }
     var zusatzInfo by remember(symbol) { mutableStateOf<String?>(null) }
     val werte = remember(ergebnisse, erweitert, lage.eingabe.gattung) {
-        Bewertungsmodelle085.kombinierteWerte(ergebnisse, erweitert, lage.eingabe.gattung)
+        Bewertungsmodelle085.combinedValues(ergebnisse, erweitert, lage.eingabe.gattung)
     }
     val pruefung = remember(abschluesse, p, quote?.marketCap, fx, bericht) {
-        Bewertungsmodelle.pruefung(abschluesse, boersenwertBericht(bericht, p, quote, fx), p.sector, p.industry, seite.nach("USD").umrechnen(1.0, bericht).takeIf { it.second == "USD" }?.first)
+        Bewertungsmodelle.qualityCheck(abschluesse, marketCapInReportCurrency(bericht, p, quote, fx), p.sector, p.industry, seite.nach("USD").convertAmount(1.0, bericht).takeIf { it.second == "USD" }?.first)
     }
 
     // Core statement: assessment, rating by the fixed rules and price target, below it the notice clearly visible
     // Own calculation and analyst consensus are shown separately and with source: „Fair bewertet“ is the verdict of the models,
     // „Raten zum Kauf“ the analysts' opinion. The rating by rules and balance is in the row below.
-    val analystenRichtung = app.tryfolio.engine.AnalystenAnzeige.richtung(p.recommendation)
-    val analystenLage = app.tryfolio.engine.SignalUeberblick.analysten(analystenRichtung, p.analystCount)
+    val analystenRichtung = app.tryfolio.engine.AnalystenAnzeige.directionOf(p.recommendation)
+    val analystenLage = app.tryfolio.engine.SignalUeberblick.analystSituation(analystenRichtung, p.analystCount)
     val kern = KernZeile(
         listOfNotNull(
             gesamt.einordnung?.let { KernTeil(Widerspruch081Texte.t("w.kern.modelle", if (stand.uneinheitlich) app.tryfolio.i18n.Bewertung086Texte.t("ein.uneinheitlich") else bmText("ein." + it.name))) },
@@ -941,7 +941,7 @@ internal fun BewertungModelleAnzeige(
                     Verstaendnis081Texte.t(when (analystenRichtung) { 1 -> "sb.an.kaufen"; 0 -> "sb.an.halten"; else -> "sb.an.verkaufen" }),
                 ),
             ) else null,
-            KernTeil(bmText("kursziel", seite.betrag(gesamt.kursziel, bericht))),
+            KernTeil(bmText("kursziel", seite.amountFor(gesamt.kursziel, bericht))),
         ),
         KernTeil(bmText("keineBeratung")),
     )
@@ -951,15 +951,15 @@ internal fun BewertungModelleAnzeige(
     var herleitungBlatt by remember(symbol) { mutableStateOf(false) }
     var grenzenBlatt by remember(symbol) { mutableStateOf(false) }
     val de = I18n.lang == Lang.DE
-    FirmaAbschnitt(bmText("titel"), kern, bmText("info"), firmaOffen(merker, "modelle"), titelGross = true) {
-        VorlaeufigHinweis(stand)
+    CompanySection(bmText("titel"), kern, bmText("info"), companySectionOpenState(merker, "modelle"), titelGross = true) {
+        PreliminaryNote(stand)
         // Rating: a tap explains the rules with their thresholds and the balance
         gesamt.einstufung?.let { st ->
-            InfoWertZeile(
+            InfoValueRow(
                 Widerspruch081Texte.t("w.stufe"), if (stand.uneinheitlich) app.tryfolio.i18n.Bewertung086Texte.t("ein.uneinheitlich") else bmText("stufe." + st.name), bmText("stufeZeile"),
                 bmText(
                     "regel", Fmt.signedPct(Bewertungsmodelle.KAUFEN_AB, 0), Fmt.signedPct(Bewertungsmodelle.VERKAUFEN_UNTER, 0),
-                    Fmt.num(Bewertungsmodelle.WAAGE_SCHIEBT, 0), BewertungsmodelleTexte.waageZahl(Bewertungsmodelle.WAAGE_FALLE),
+                    Fmt.num(Bewertungsmodelle.WAAGE_SCHIEBT, 0), BewertungsmodelleTexte.balanceNumber(Bewertungsmodelle.WAAGE_FALLE),
                 ) + "\n\n" + app.tryfolio.i18n.Bewertung086Texte.t("regel.spanne", Fmt.pct(Bewertungsmodelle.SPANNE_MARGE_MIN, 0)) +
                     "\n\n" + app.tryfolio.i18n.Bewertung086Texte.t("regel.uneinheitlich", Fmt.num(Bewertungsmodelle085.STREUUNG_UNEINHEITLICH, 0), Fmt.num(app.tryfolio.engine.Runde17x.QUARTIL_UNEINHEITLICH, 0)),
             )
@@ -977,57 +977,57 @@ internal fun BewertungModelleAnzeige(
         )
         // Calculation path with this stock's numbers and the limits of the method, both as a sheet
         if (gesamt.herleitung != null) {
-            AmpelZeile(bmText("herl.titel"), null, BewertungsmodelleTexte.herleitungKurz(de, gesamt) { Fmt.signedPct(it, 0) }.orEmpty()) { herleitungBlatt = true }
+            TrafficLightRow(bmText("herl.titel"), null, BewertungsmodelleTexte.shortDerivation(de, gesamt) { Fmt.signedPct(it, 0) }.orEmpty()) { herleitungBlatt = true }
         }
-        AmpelZeile(bmText("grenzen.titel"), null, if (stand.uneinheitlich) app.tryfolio.i18n.Bewertung086Texte.t("grenze.uneinheitlich") else BewertungsmodelleTexte.grenzeKurz(de, gesamt.einordnung)) { grenzenBlatt = true }
-        medianSatz(gesamt, bericht, seite)?.let { Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 6.dp)) }
-        SpannenBalken(gesamt, kurs, werte, kurs?.let { seite.betrag(it, bericht) })
+        TrafficLightRow(bmText("grenzen.titel"), null, if (stand.uneinheitlich) app.tryfolio.i18n.Bewertung086Texte.t("grenze.uneinheitlich") else BewertungsmodelleTexte.shortLimitText(de, gesamt.einordnung)) { grenzenBlatt = true }
+        medianSentence(gesamt, bericht, seite)?.let { Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 6.dp)) }
+        ValuationRangeBar(gesamt, kurs, werte, kurs?.let { seite.amountFor(it, bericht) })
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(app.tryfolio.i18n.Bewertung086Texte.t("bal.tief", seite.betrag(werte.first(), bericht)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
-            Text(app.tryfolio.i18n.Bewertung086Texte.t("bal.hoch", seite.betrag(werte.last(), bericht)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
+            Text(app.tryfolio.i18n.Bewertung086Texte.t("bal.tief", seite.amountFor(werte.first(), bericht)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
+            Text(app.tryfolio.i18n.Bewertung086Texte.t("bal.hoch", seite.amountFor(werte.last(), bericht)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
         }
         val unter = listOfNotNull(
             gesamt.ueberKurs?.let { bmText("kern.ueber", it.toString(), gesamt.anzahl.toString()) } ?: bmText("kern.ohneKurs", gesamt.anzahl.toString()),
-            if (gesamt.anzahl >= Bewertungsmodelle.VIERTEL_AB) app.tryfolio.i18n.Bewertung086Texte.t("kern.haelfte", seite.betrag(gesamt.unten, bericht), seite.betrag(gesamt.oben, bericht))
-                else bmText("kern.spanne", seite.betrag(gesamt.unten, bericht), seite.betrag(gesamt.oben, bericht)),
+            if (gesamt.anzahl >= Bewertungsmodelle.VIERTEL_AB) app.tryfolio.i18n.Bewertung086Texte.t("kern.haelfte", seite.amountFor(gesamt.unten, bericht), seite.amountFor(gesamt.oben, bericht))
+                else bmText("kern.spanne", seite.amountFor(gesamt.unten, bericht), seite.amountFor(gesamt.oben, bericht)),
             gesamt.lage?.let { if (gesamt.anzahl >= Bewertungsmodelle.VIERTEL_AB) app.tryfolio.i18n.Bewertung086Texte.t("lage." + it.name) else bmText("lage." + it.name) },
             bmText("streuung", Fmt.pct(gesamt.streuung, 0)),
             bmText("gattung." + lage.eingabe.gattung.name).takeIf { lage.eingabe.gattung != Bewertungsmodelle.Gattung.NORMAL },
         ).joinToString(PUNKT)
-        PunktText(unter, Modifier.padding(horizontal = 20.dp).padding(top = 6.dp))
+        DotSeparatedText(unter, Modifier.padding(horizontal = 20.dp).padding(top = 6.dp))
 
         val mitWert = ergebnisse.filter { it.anwendbar && it.wertJeAktie != null }
         val fehlt = ergebnisse.filter { !it.anwendbar && it.grund != Bewertungsmodelle.Grund.BANK && it.grund != Bewertungsmodelle.Grund.REIT }
         // The ratings of the rows are verdicts: the notice is right next to them
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-            Box(Modifier.weight(1f)) { Zwischenkopf(bmText("kopf.modelle")) }
+            Box(Modifier.weight(1f)) { IntermediateHeading(bmText("kopf.modelle")) }
             Text(
                 bmText("keineBeratung"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1, softWrap = false, modifier = Modifier.padding(end = 20.dp, bottom = 4.dp),
             )
         }
-        val kursText = kurs?.let { seite.betrag(it, bericht) }
+        val kursText = kurs?.let { seite.amountFor(it, bericht) }
         mitWert.forEachIndexed { i, e ->
-            if (i > 0) Trennlinie()
+            if (i > 0) SeparatorLine()
             val v = e.wertJeAktie ?: return@forEachIndexed
             val istErsetzt = e.modell in ersetzt
             ModellZeile(
                 // The percentage next to the arrow is the same margin of safety as in the sheet and in the rating (round 8b, 972)
-                bmText("m." + e.modell.name), seite.betrag(v, bericht), v, kurs, kursText, Bewertungsmodelle.margeJeModell(v, kurs),
-                if (istErsetzt) null else Bewertungsmodelle.ordnungJeModell(e.modell, v, kurs), !e.modell.gesamt && !istErsetzt,
+                bmText("m." + e.modell.name), seite.amountFor(v, bericht), v, kurs, kursText, Bewertungsmodelle.safetyMarginPerModel(v, kurs),
+                if (istErsetzt) null else Bewertungsmodelle.classificationPerModel(e.modell, v, kurs), !e.modell.gesamt && !istErsetzt,
                 if (e.modell == Bewertungsmodelle.Modell.GRAHAM_FORMEL || istErsetzt) bmText("nebenwert") else null,
             ) { infoBlatt = e }
             // [0.90] How the DCF comes about: terminal value share, matrix, exit multiples, reinvestment (expandable, remembered per security)
             if (e.modell == Bewertungsmodelle.Modell.DCF && !istErsetzt) erweitert.zusatz.dcf?.let { t ->
-                Trennlinie()
+                SeparatorLine()
                 DcfDetail(t, symbol, kurs, bericht, seite, lage.eingabe.erp)
             }
             // [0.90] Franchise value (earnings power value minus rough replacement cost) as an explanatory line below the earnings power value
             if (e.modell == Bewertungsmodelle.Modell.EPV) erweitert.zusatz.franchise?.let { f ->
-                Trennlinie()
+                SeparatorLine()
                 KeyValueRow(
-                    bm090Text("fv.titel"), if (f.franchise > 0.0) bm090Text("fv.wert", seite.betrag(f.franchise, bericht)) else bm090Text("fv.keine"),
-                    hint = bm090Text("fv.hint", seite.betrag(f.epv, bericht), seite.betrag(f.arv, bericht)), titel = true, onClick = { zusatzInfo = "fv" },
+                    bm090Text("fv.titel"), if (f.franchise > 0.0) bm090Text("fv.wert", seite.amountFor(f.franchise, bericht)) else bm090Text("fv.keine"),
+                    hint = bm090Text("fv.hint", seite.amountFor(f.epv, bericht), seite.amountFor(f.arv, bericht)), titel = true, onClick = { zusatzInfo = "fv" },
                 )
             }
         }
@@ -1038,13 +1038,13 @@ internal fun BewertungModelleAnzeige(
                 it.modell !in Bewertungsmodelle090.OHNE_FEHLZEILE
         }
         if (mitWert085.isNotEmpty()) {
-            Zwischenkopf(bm085Text("kopf.neu"))
+            IntermediateHeading(bm085Text("kopf.neu"))
             mitWert085.forEachIndexed { i, e ->
-                if (i > 0) Trennlinie()
+                if (i > 0) SeparatorLine()
                 val v = e.wertJeAktie ?: return@forEachIndexed
-                val stufe = if (!e.zaehlt) null else Bewertungsmodelle.margeJeModell(v, kurs)?.let { Bewertungsmodelle.ordnungFuer(Bewertungsmodelle.stufeFuer(it)) }
+                val stufe = if (!e.zaehlt) null else Bewertungsmodelle.safetyMarginPerModel(v, kurs)?.let { Bewertungsmodelle.classificationFor(Bewertungsmodelle.ratingFor(it)) }
                 ModellZeile(
-                    bm085Text("m." + e.modell.name), seite.betrag(v, bericht), v, kurs, kursText, Bewertungsmodelle.margeJeModell(v, kurs),
+                    bm085Text("m." + e.modell.name), seite.amountFor(v, bericht), v, kurs, kursText, Bewertungsmodelle.safetyMarginPerModel(v, kurs),
                     stufe, !e.zaehlt, if (!e.zaehlt) bm085Text(if (e.nebenwert) "nebenwert" else "orientierung") else null,
                 ) { infoBlatt085 = e }
             }
@@ -1053,10 +1053,10 @@ internal fun BewertungModelleAnzeige(
         val hatVertiefung = erweitert.fcfReverseDcf != null || erweitert.evaAnalyse != null || erweitert.shareholderYield != null || erweitert.ruleOf40 != null ||
             zu.szenario != null || zu.bank != null || zu.kiyohara != null || zu.capex != null || zu.rendite != null || zu.ruleOfX != null
         if (hatVertiefung) {
-            Zwischenkopf(bm085Text("kopf.kennzahlen"))
+            IntermediateHeading(bm085Text("kopf.kennzahlen"))
             var zIdx = 0
             erweitert.fcfReverseDcf?.let { f ->
-                if (zIdx++ > 0) Trennlinie()
+                if (zIdx++ > 0) SeparatorLine()
                 KeyValueRow(
                     bm085Text("d.fcfRev.titel"),
                     bm085Text("d.fcfRev.wert", Fmt.signedPct(f.implizitesWachstum, 1)),
@@ -1065,7 +1065,7 @@ internal fun BewertungModelleAnzeige(
                 )
             }
             erweitert.evaAnalyse?.let { ev ->
-                if (zIdx++ > 0) Trennlinie()
+                if (zIdx++ > 0) SeparatorLine()
                 val lageText = bm085Text(if (ev.wertschaffend) "d.eva.wertschaffend" else "d.eva.vernichtend")
                 KeyValueRow(
                     bm085Text("d.eva.titel"),
@@ -1075,7 +1075,7 @@ internal fun BewertungModelleAnzeige(
                 )
             }
             erweitert.shareholderYield?.let { sy ->
-                if (zIdx++ > 0) Trennlinie()
+                if (zIdx++ > 0) SeparatorLine()
                 val chowder = sy.chowder?.let { PUNKT + bm085Text("d.tsy.chowder", Fmt.pct(it, 1)) }.orEmpty()
                 KeyValueRow(
                     bm085Text("d.tsy.titel"),
@@ -1085,7 +1085,7 @@ internal fun BewertungModelleAnzeige(
                 )
             }
             erweitert.ruleOf40?.let { r40 ->
-                if (zIdx++ > 0) Trennlinie()
+                if (zIdx++ > 0) SeparatorLine()
                 KeyValueRow(
                     bm085Text("d.r40.titel"),
                     bm085Text("d.r40.wert", Fmt.pct(r40.punktzahl, 0)),
@@ -1095,16 +1095,16 @@ internal fun BewertungModelleAnzeige(
             }
             // [0.90] Rows without a range value: scenario DCF, P/TBV against ROTCE, P/PPNR, net cash after Kiyohara, EV/(EBITDA minus capex)
             zu.szenario?.let { s ->
-                if (zIdx++ > 0) Trennlinie()
+                if (zIdx++ > 0) SeparatorLine()
                 KeyValueRow(
-                    bm090Text("sz.titel"), bm090Text("sz.wert", seite.betrag(s.baer, bericht), seite.betrag(s.bulle, bericht)),
-                    hint = bm090Text("sz.hint", seite.betrag(s.baer, bericht), seite.betrag(s.basis, bericht), seite.betrag(s.bulle, bericht), Fmt.num(s.streuung, 0)),
+                    bm090Text("sz.titel"), bm090Text("sz.wert", seite.amountFor(s.baer, bericht), seite.amountFor(s.bulle, bericht)),
+                    hint = bm090Text("sz.hint", seite.amountFor(s.baer, bericht), seite.amountFor(s.basis, bericht), seite.amountFor(s.bulle, bericht), Fmt.num(s.streuung, 0)),
                     titel = true, onClick = { zusatzInfo = "sz" },
                 )
             }
             zu.bank?.let { b ->
                 if (b.ptbv != null || b.rotce != null) {
-                    if (zIdx++ > 0) Trennlinie()
+                    if (zIdx++ > 0) SeparatorLine()
                     val wert = when {
                         b.ptbv != null && b.rotce != null -> bm090Text("bk.ptbv.wert", Fmt.num(b.ptbv, 1), Fmt.num(b.rotce, 1))
                         b.ptbv != null -> bm090Text("bk.ptbv.nurptbv", Fmt.num(b.ptbv, 1))
@@ -1113,12 +1113,12 @@ internal fun BewertungModelleAnzeige(
                     KeyValueRow(bm090Text("bk.ptbv.titel"), wert, hint = bm090Text("bk.ptbv.hint", Fmt.num(b.kapitalkosten, 1)), titel = true, onClick = { zusatzInfo = "bk.ptbv" })
                 }
                 b.pPpnr?.let { p2 ->
-                    if (zIdx++ > 0) Trennlinie()
+                    if (zIdx++ > 0) SeparatorLine()
                     KeyValueRow(bm090Text("bk.ppnr.titel"), bm090Text("bk.ppnr.wert", Fmt.num(p2, 1)), hint = bm090Text("bk.ppnr.hint"), titel = true, onClick = { zusatzInfo = "bk.ppnr" })
                 }
             }
             zu.kiyohara?.let { k ->
-                if (zIdx++ > 0) Trennlinie()
+                if (zIdx++ > 0) SeparatorLine()
                 KeyValueRow(
                     bm090Text("ki.titel"), bm090Text("ki.wert", Fmt.num(k.quote * 100.0, 0)),
                     hint = bm090Text("ki.hint") + (if (k.finanzsparte) PUNKT + bm090Text("ki.finanz") else "") + (k.cnper?.let { PUNKT + bm090Text("ki.cnper", Fmt.num(it, 1)) }.orEmpty()) + (if (k.mitWertpapieren) "" else PUNKT + bm090Text("ki.ohneWp")),
@@ -1126,7 +1126,7 @@ internal fun BewertungModelleAnzeige(
                 )
             }
             zu.capex?.let { c ->
-                if (zIdx++ > 0) Trennlinie()
+                if (zIdx++ > 0) SeparatorLine()
                 KeyValueRow(
                     bm090Text("cx.titel"), bm090Text("cx.wert", Fmt.num(c.evEbitdaCapex, 1)),
                     hint = bm090Text("cx.hint", Fmt.num(c.evEbitda, 1), Fmt.num(c.capexAnteil, 0)), titel = true, onClick = { zusatzInfo = "cx" },
@@ -1134,7 +1134,7 @@ internal fun BewertungModelleAnzeige(
             }
             // [0.90] Package 4: expected annual return (calculation of the fair value calculator) and Rule of X next to the Rule of 40, both without a range value
             zu.rendite?.let { r ->
-                if (zIdx++ > 0) Trennlinie()
+                if (zIdx++ > 0) SeparatorLine()
                 KeyValueRow(
                     bm090Text("re.titel"), bm090Text("re.wert", Fmt.num(r.rendite, 1)),
                     hint = bm090Text("re.hint", Fmt.num(r.wachstum, 1), bm090Text(if (r.analysten) "re.quelle.analysten" else "re.quelle.bisher"), Fmt.num(r.exitKgv, 1) + "×"),
@@ -1142,7 +1142,7 @@ internal fun BewertungModelleAnzeige(
                 )
             }
             zu.ruleOfX?.let { x ->
-                if (zIdx++ > 0) Trennlinie()
+                if (zIdx++ > 0) SeparatorLine()
                 KeyValueRow(
                     bm090Text("rx.titel"), bm090Text("rx.wert", Fmt.num(x.punktzahl, 0)),
                     hint = bm090Text("rx.hint", Fmt.num(x.wachstum, 0), Fmt.num(x.marge, 0)), titel = true, onClick = { zusatzInfo = "rx" },
@@ -1150,19 +1150,19 @@ internal fun BewertungModelleAnzeige(
             }
         }
         if (fehlt.isNotEmpty() || fehlt085.isNotEmpty()) {
-            Zwischenkopf(bmText("kopf.fehlt"))
+            IntermediateHeading(bmText("kopf.fehlt"))
             var fIdx = 0
             fehlt.forEach { e ->
-                if (fIdx++ > 0) Trennlinie()
+                if (fIdx++ > 0) SeparatorLine()
                 KeyValueRow(bmText("m." + e.modell.name), "–", hint = e.grund?.let { bmText("g." + it.name) }, titel = true)
             }
             fehlt085.forEach { e ->
-                if (fIdx++ > 0) Trennlinie()
+                if (fIdx++ > 0) SeparatorLine()
                 KeyValueRow(bm085Text("m." + e.modell.name), "–", hint = e.grund?.let { bm085Text("g." + it.name) }, titel = true)
             }
         }
         // Quality check next to the values: Piotroski, Altman, Beneish, Ohlson O-score; a tap opens the balance sheet sheet
-        val teile = bilanzMessungen(pruefung.piotroski, pruefung.altman, false) +
+        val teile = balanceSheetChecks(pruefung.piotroski, pruefung.altman, false) +
             listOfNotNull(
                 pruefung.beneish?.let { bmText(if (it.auffaellig) "q.m.auffaellig" else "q.m.unauffaellig") },
                 pruefung.ohlson?.let { bm085Text("d.ohlson." + it.zone.name, Fmt.pct(it.wahrscheinlichkeit * 100.0, 0)) },
@@ -1170,19 +1170,19 @@ internal fun BewertungModelleAnzeige(
                 bm090Text("q.altmanFinanz").takeIf { pruefung.finanzsparte },
             )
         if (teile.isNotEmpty()) {
-            AmpelZeile(bmText("q.titel"), null, teile.first(), teile.drop(1).joinToString(PUNKT).ifEmpty { null }) { bilanz = true }
+            TrafficLightRow(bmText("q.titel"), null, teile.first(), teile.drop(1).joinToString(PUNKT).ifEmpty { null }) { bilanz = true }
         }
-        OffenlegungZeile(
+        DisclosureRow(
             quote?.let { it.marketTime.takeIf { m -> m > 0L } ?: it.updatedAt } ?: 0L,
-            app.tryfolio.ui.ExportBauer.anzeigeZone(symbol, quote), jetzt,
+            app.tryfolio.ui.ExportBauer.displayZone(symbol, quote), jetzt,
         )
     }
     infoBlatt?.let { e ->
-        val sb = modellSteckbrief(e.modell)
-        MarktInfoBlatt(bmText("m." + e.modell.name), modellInfo(e, bericht, seite, kurs, e.modell in ersetzt), sb, steckbriefName = sb == "bewertung_eigen") { infoBlatt = null }
+        val sb = modelProfile(e.modell)
+        MarketInfoSheet(bmText("m." + e.modell.name), modelInfo(e, bericht, seite, kurs, e.modell in ersetzt), sb, steckbriefName = sb == "bewertung_eigen") { infoBlatt = null }
     }
     infoBlatt085?.let { e ->
-        MarktInfoBlatt(bm085Text("m." + e.modell.name), modellInfo085(e, bericht, seite, kurs)) { infoBlatt085 = null }
+        MarketInfoSheet(bm085Text("m." + e.modell.name), modelInfo085(e, bericht, seite, kurs)) { infoBlatt085 = null }
     }
     zusatzInfo?.let { k ->
         val text = when (k) {
@@ -1190,21 +1190,21 @@ internal fun BewertungModelleAnzeige(
             "ki" -> bm090Text("ki.info") + "\n\n" + bmText("quelle", bm090Text("ki.quelle"))
             else -> bm090Text("$k.info")
         }
-        MarktInfoBlatt(bm090Text("$k.titel"), text) { zusatzInfo = null }
+        MarketInfoSheet(bm090Text("$k.titel"), text) { zusatzInfo = null }
     }
     if (herleitungBlatt) {
-        val zeilen = BewertungsmodelleTexte.herleitung(
-            de, gesamt, seite.betrag(gesamt.median, bericht), kurs?.let { seite.betrag(it, bericht) } ?: "–", waage?.let { S.bbStufe(it.stufe.ordinal) },
+        val zeilen = BewertungsmodelleTexte.ratingDerivation(
+            de, gesamt, seite.amountFor(gesamt.median, bericht), kurs?.let { seite.amountFor(it, bericht) } ?: "–", waage?.let { S.bbLevel(it.stufe.ordinal) },
             { Fmt.pct(it, 0) }, { Fmt.signedPct(it, 0) }, { Fmt.num(it, 1) },
             uneinheitlich = if (stand.uneinheitlich) (stand.streuFaktor ?: 0.0) to (gesamt.einstufung?.let { s -> bmText("stufe." + s.name) }.orEmpty()) else null,
         )
-        MarktInfoBlatt(bmText("herl.titel"), zeilen.joinToString("\n") { "• $it" } + "\n\n" + bmText("keineBeratung")) { herleitungBlatt = false }
+        MarketInfoSheet(bmText("herl.titel"), zeilen.joinToString("\n") { "• $it" } + "\n\n" + bmText("keineBeratung")) { herleitungBlatt = false }
     }
     if (grenzenBlatt) {
-        MarktInfoBlatt(bmText("grenzen.titel"), BewertungsmodelleTexte.grenzen(de) { Fmt.pct(it, 0) }.joinToString("\n") { "• $it" }) { grenzenBlatt = false }
+        MarketInfoSheet(bmText("grenzen.titel"), BewertungsmodelleTexte.boundsOf(de) { Fmt.pct(it, 0) }.joinToString("\n") { "• $it" }) { grenzenBlatt = false }
     }
     if (bilanz) bilanzBlatt { bilanz = false }
     if (ergebnisse.any { it.modell == Bewertungsmodelle.Modell.KGV_BRANCHE && it.anwendbar }) {
-        QuellenMelden(QuelleLink("Aswath Damodaran, NYU Stern", Damodaran.SEITE))
+        ReportSources(QuelleLink("Aswath Damodaran, NYU Stern", Damodaran.SEITE))
     }
 }

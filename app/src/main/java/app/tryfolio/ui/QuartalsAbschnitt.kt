@@ -25,7 +25,7 @@ import app.tryfolio.engine.Derivatives
 import app.tryfolio.engine.Einflussverzeichnis
 import app.tryfolio.i18n.Betrieb0812Texte
 import app.tryfolio.market.QuartalsXbrl
-import app.tryfolio.quartalsZahlen
+import app.tryfolio.quarterlyResults
 import app.tryfolio.ui.umbruch.Text
 import java.time.LocalDate
 import java.time.ZoneId
@@ -34,32 +34,32 @@ import java.time.ZoneId
 // operating metrics (stores, subscribers ...), as far as the company reports them in the XBRL part of the 10-Q. The rows load when the section
 // is opened; without segments and without metrics nothing is shown.
 
-private fun betragText(v: Double, waehrung: String): String {
+private fun amountInputText(v: Double, waehrung: String): String {
     val k = Fmt.compact(v).replace(' ', ' ')
-    return if (waehrung.isBlank()) k else Fmt.mitSymbol(k, Derivatives.currencySymbol(waehrung)).replace(' ', ' ')
+    return if (waehrung.isBlank()) k else Fmt.textWithSymbol(k, Derivatives.currencySymbol(waehrung)).replace(' ', ' ')
 }
 
-private fun veraenderung(jetzt: Double, vorher: Double?): Double? = vorher?.takeIf { it > 0.0 }?.let { jetzt / it - 1.0 }
+private fun changeBetween(jetzt: Double, vorher: Double?): Double? = vorher?.takeIf { it > 0.0 }?.let { jetzt / it - 1.0 }
 
-private fun kennzahlName(n: String): String =
+private fun quarterlyMetricName(n: String): String =
     Betrieb0812Texte.t("bk." + n.lowercase().replace(" ", "")).ifBlank { n }
 
-private fun periodeText(a: QuartalsXbrl.Auswertung): String {
+private fun quarterPeriodText(a: QuartalsXbrl.Auswertung): String {
     val ms = runCatching { LocalDate.parse(a.stichtag).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() }.getOrNull()
     return if (a.periode.startsWith("Q") && a.jahr > 0) "${a.periode} ${a.jahr}" else ms?.let { Fmt.date(it) } ?: a.stichtag
 }
 
 @Composable
-internal fun QuartalsAbschnitt(state: AppState, symbol: String) {
+internal fun QuarterlySection(state: AppState, symbol: String) {
     var erg by remember(symbol) { mutableStateOf<QuartalsXbrl.Auswertung?>(null) }
     var fertig by remember(symbol) { mutableStateOf(false) }
     // Load once more after the SEC pause has expired: if the section was empty because of the pause, it fills now
-    val pausenTakt = secPauseTakt()
-    LaunchedEffect(symbol, pausenTakt) { erg = state.quartalsZahlen(symbol)?.auswertung ?: erg; fertig = true }
+    val pausenTakt = secPauseTick()
+    LaunchedEffect(symbol, pausenTakt) { erg = state.quarterlyResults(symbol)?.auswertung ?: erg; fertig = true }
     val a = erg
     if (a == null) {
         // If the SEC is paused and nothing is stored, the reason is shown where the rows would be
-        if (fertig) secHinweisText(symbol)?.let { SecHinweisZeile(it) }
+        if (fertig) secNoticeText(symbol)?.let { SecNoticeRow(it) }
         return
     }
     if (a.segmente.isEmpty() && a.kennzahlen.isEmpty()) return
@@ -67,12 +67,12 @@ internal fun QuartalsAbschnitt(state: AppState, symbol: String) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     val stichtagMs = runCatching { LocalDate.parse(a.stichtag).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() }.getOrNull()
     Row(
-        Modifier.fillMaxWidth().zeilenKlick(role = Role.Button) { info = true }.padding(horizontal = 20.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().rowClick(role = Role.Button) { info = true }.padding(horizontal = 20.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ArtMarke(Einflussverzeichnis.Art.GEMELDET)
+        KindBadge(Einflussverzeichnis.Art.GEMELDET)
         Spacer(Modifier.width(10.dp))
-        Text(Betrieb0812Texte.t("kopf", periodeText(a)), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+        Text(Betrieb0812Texte.t("kopf", quarterPeriodText(a)), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
         Spacer(Modifier.weight(1f))
         stichtagMs?.let { Text(Fmt.date(it), style = MaterialTheme.typography.labelSmall, color = grau.copy(alpha = 0.75f), softWrap = false) }
     }
@@ -83,12 +83,12 @@ internal fun QuartalsAbschnitt(state: AppState, symbol: String) {
         )
         val basis = a.umsatz?.takeIf { it > 0.0 } ?: a.segmente.sumOf { it.w }
         a.segmente.forEachIndexed { i, s ->
-            val yoy = veraenderung(s.w, s.v)
+            val yoy = changeBetween(s.w, s.v)
             val teile = buildList {
-                add(GewinnTeil(betragText(s.w, a.waehrung), false))
+                add(GewinnTeil(amountInputText(s.w, a.waehrung), false))
                 yoy?.let { add(GewinnTeil(Betrieb0812Texte.t("vorjahr", Fmt.signedPct(it * 100.0, 1).replace(' ', ' ')), it < 0.0)) }
             }
-            BalkenZeile(app.tryfolio.engine.QuartalsNamen.segment(s.n, app.tryfolio.i18n.I18n.lang == app.tryfolio.data.Lang.DE), (s.w / basis).coerceIn(0.0, 1.0), AnteilsFarben.folge(i), teile) { info = true }
+            BalkenZeile(app.tryfolio.engine.QuartalsNamen.segmentInsight(s.n, app.tryfolio.i18n.I18n.lang == app.tryfolio.data.Lang.DE), (s.w / basis).coerceIn(0.0, 1.0), AnteilsFarben.sequenceOf(i), teile) { info = true }
         }
     }
     if (a.kennzahlen.isNotEmpty()) {
@@ -98,13 +98,13 @@ internal fun QuartalsAbschnitt(state: AppState, symbol: String) {
         )
         a.kennzahlen.forEach { k ->
             val wert = if (k.w >= 1e6) Fmt.compact(k.w) else Fmt.num(k.w, 0)
-            KeyValueRow(kennzahlName(k.n), wert, onClick = { info = true }, hint = k.v?.let { Betrieb0812Texte.t("vorjahrWert", if (it >= 1e6) Fmt.compact(it) else Fmt.num(it, 0)) })
+            KeyValueRow(quarterlyMetricName(k.n), wert, onClick = { info = true }, hint = k.v?.let { Betrieb0812Texte.t("vorjahrWert", if (it >= 1e6) Fmt.compact(it) else Fmt.num(it, 0)) })
         }
     }
     if (info) {
         val konzern = a.umsatz?.let { u ->
-            Betrieb0812Texte.t("info.konzern", betragText(u, a.waehrung), veraenderung(u, a.umsatzVorjahr)?.let { Fmt.signedPct(it * 100.0, 1) } ?: "–")
+            Betrieb0812Texte.t("info.konzern", amountInputText(u, a.waehrung), changeBetween(u, a.umsatzVorjahr)?.let { Fmt.signedPct(it * 100.0, 1) } ?: "–")
         }.orEmpty()
-        MarktInfoBlatt(Betrieb0812Texte.t("info.titel"), Betrieb0812Texte.t("info.text") + if (konzern.isNotBlank()) "\n\n$konzern" else "") { info = false }
+        MarketInfoSheet(Betrieb0812Texte.t("info.titel"), Betrieb0812Texte.t("info.text") + if (konzern.isNotBlank()) "\n\n$konzern" else "") { info = false }
     }
 }

@@ -18,12 +18,12 @@ class Fassung080NetzSvgTest {
     private fun parse(svg: String): Document =
         DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }.newDocumentBuilder().parse(ByteArrayInputStream(svg.encodeToByteArray()))
 
-    private fun mitKlasse(d: Document, tag: String, klasse: String): List<Element> {
+    private fun withClass(d: Document, tag: String, klasse: String): List<Element> {
         val l = d.getElementsByTagName(tag)
         return (0 until l.length).map { l.item(it) as Element }.filter { it.getAttribute("class") == klasse }
     }
 
-    private fun netz(logo: String? = null): SvgNetz {
+    private fun networkOf(logo: String? = null): SvgNetz {
         val rot = Color(0xFFD9648A)
         val formen = listOf(
             SvgLinie(100f, 50f, 300f, 50f, Color(0xFF5B95FF), 3.2f, null, "kante"),
@@ -44,19 +44,19 @@ class Fassung080NetzSvgTest {
     }
 
     @Test
-    fun gueltigesXmlMitKastenUndKanten() {
-        val svg = svgSchreiben(netz())
+    fun validXmlWithBoxesAndEdges() {
+        val svg = writeSvg(networkOf())
         val d = parse(svg)
         assertEquals("svg", d.documentElement.tagName)
-        assertEquals(2, mitKlasse(d, "rect", "kasten").size)
-        assertEquals(2, mitKlasse(d, "line", "kante").size)
-        assertEquals(1, mitKlasse(d, "rect", "marke").size)
-        assertEquals(1, mitKlasse(d, "polygon", "pfeil").size)
+        assertEquals(2, withClass(d, "rect", "kasten").size)
+        assertEquals(2, withClass(d, "line", "kante").size)
+        assertEquals(1, withClass(d, "rect", "marke").size)
+        assertEquals(1, withClass(d, "polygon", "pfeil").size)
     }
 
     @Test
-    fun viewBoxUmfasstNetzMitRand() {
-        val d = parse(svgSchreiben(netz()))
+    fun viewBoxCoversNetworkWithMargin() {
+        val d = parse(writeSvg(networkOf()))
         // Margin 24 * density 2 = 48
         assertEquals("-18 -28 456 226", d.documentElement.getAttribute("viewBox"))
         assertEquals("228", d.documentElement.getAttribute("width"))
@@ -64,39 +64,39 @@ class Fassung080NetzSvgTest {
     }
 
     @Test
-    fun sonderzeichenSindMaskiert() {
-        val svg = svgSchreiben(netz())
+    fun specialCharactersAreEscaped() {
+        val svg = writeSvg(networkOf())
         assertTrue(svg.contains("Tom &amp; Jerry &lt;Holding&gt; &quot;A&quot;"))
         assertTrue(svg.contains("Zeile 2 &apos;x&apos;"))
         val d = parse(svg)
-        val t = mitKlasse(d, "text", "name").single()
+        val t = withClass(d, "text", "name").single()
         assertEquals("Tom & Jerry <Holding> \"A\"", t.getElementsByTagName("tspan").item(0).textContent)
         assertEquals(2, t.getElementsByTagName("tspan").length)
     }
 
     @Test
-    fun steuerzeichenFallenWeg() {
+    fun controlCharactersAreDropped() {
         val n = SvgNetz(0f, 0f, 10f, 10f, 1f, Color.White, listOf(SvgText(listOf(SvgZeile("a\u0001b\u0000c", 0f, 5f)), 12f, 400, Color.Black)))
-        val d = parse(svgSchreiben(n))
+        val d = parse(writeSvg(n))
         assertEquals("abc", d.getElementsByTagName("tspan").item(0).textContent)
     }
 
     @Test
-    fun strichelungNurBeiAbsicht() {
-        val d = parse(svgSchreiben(netz()))
-        val kanten = mitKlasse(d, "line", "kante")
+    fun dashingOnlyForIntent() {
+        val d = parse(writeSvg(networkOf()))
+        val kanten = withClass(d, "line", "kante")
         assertEquals("", kanten[0].getAttribute("stroke-dasharray"))
         assertEquals("20 14", kanten[1].getAttribute("stroke-dasharray"))
         assertEquals(0.35, kanten[1].getAttribute("stroke-opacity").toDouble(), 0.01)
-        val kaesten = mitKlasse(d, "rect", "kasten")
+        val kaesten = withClass(d, "rect", "kasten")
         assertEquals("", kaesten[0].getAttribute("stroke-dasharray"))
         assertEquals("10 8", kaesten[1].getAttribute("stroke-dasharray"))
         assertEquals(0.7, kaesten[1].getAttribute("stroke-opacity").toDouble(), 0.01)
     }
 
     @Test
-    fun farbenUndZahlen() {
-        val svg = svgSchreiben(netz())
+    fun colorsAndNumbers() {
+        val svg = writeSvg(networkOf())
         assertTrue(svg.contains("stroke=\"#5b95ff\""))
         assertTrue(svg.contains("points=\"300,50 278,59.9 278,40.1\""))
         assertFalse(svg.contains("E-"))
@@ -104,11 +104,11 @@ class Fassung080NetzSvgTest {
     }
 
     @Test
-    fun dateiname() {
-        assertEquals("tryfolio-netz-nvidia-2026-11-13.svg", netzSvgDateiname("Nvidia", "2026-11-13"))
-        assertEquals("tryfolio-netz-ki-kreislaeufe-2026-11-13.svg", netzSvgDateiname("KI-Kreisläufe", "2026-11-13"))
-        assertEquals("tryfolio-netz-novo-nordisk-a-s-2026-11-13.svg", netzSvgDateiname("Novo Nordisk A/S", "2026-11-13"))
-        assertEquals("tryfolio-netz-netz-2026-11-13.svg", netzSvgDateiname("///", "2026-11-13"))
+    fun fileNameFor() {
+        assertEquals("tryfolio-netz-nvidia-2026-11-13.svg", netSvgFileName("Nvidia", "2026-11-13"))
+        assertEquals("tryfolio-netz-ki-kreislaeufe-2026-11-13.svg", netSvgFileName("KI-Kreisläufe", "2026-11-13"))
+        assertEquals("tryfolio-netz-novo-nordisk-a-s-2026-11-13.svg", netSvgFileName("Novo Nordisk A/S", "2026-11-13"))
+        assertEquals("tryfolio-netz-netz-2026-11-13.svg", netSvgFileName("///", "2026-11-13"))
     }
 
     // Small PNG reader for the test (javax.imageio is missing in the Android unit tests): color type 2/6, 8 bit, filter 0
@@ -142,9 +142,9 @@ class Fassung080NetzSvgTest {
     }
 
     @Test
-    fun logoAlsPngImKreis() {
+    fun logoAsPngInCircle() {
         val px = IntArray(4 * 3) { if (it % 2 == 0) 0xFFFF0000.toInt() else 0x8000FF00.toInt() }
-        val adresse = logoDatenAdresse(LogoFeld(4, 3, px))
+        val adresse = logoDataUrl(LogoFeld(4, 3, px))
         assertTrue(adresse.startsWith("data:image/png;base64,"))
         val bild = png(adresse)
         assertNotNull(bild)
@@ -154,11 +154,11 @@ class Fassung080NetzSvgTest {
         assertEquals(0x8000FF00.toInt(), bild.getRGB(1, 0))
 
         // Opaque pixels as RGB
-        val rgb = logoDatenAdresse(LogoFeld(2, 2, IntArray(4) { 0xFF0000FF.toInt() }))
+        val rgb = logoDataUrl(LogoFeld(2, 2, IntArray(4) { 0xFF0000FF.toInt() }))
         val b2 = png(rgb)
         assertEquals(0xFF0000FF.toInt(), b2.getRGB(1, 1))
 
-        val d = parse(svgSchreiben(netz(adresse)))
+        val d = parse(writeSvg(networkOf(adresse)))
         assertEquals(1, d.getElementsByTagName("clipPath").length)
         val img = d.getElementsByTagName("image").item(0) as Element
         assertEquals(adresse, img.getAttributeNS("http://www.w3.org/1999/xlink", "href"))
@@ -166,10 +166,10 @@ class Fassung080NetzSvgTest {
     }
 
     @Test
-    fun grossesLogoUeberMehrereDeflateBloecke() {
+    fun largeLogoAcrossSeveralDeflateBlocks() {
         val breite = 300; val hoehe = 100
         val px = IntArray(breite * hoehe) { (it * 2654435761L).toInt() or 0xFF000000.toInt() }
-        val adresse = logoDatenAdresse(LogoFeld(breite, hoehe, px))
+        val adresse = logoDataUrl(LogoFeld(breite, hoehe, px))
         val bild = png(adresse)
         assertEquals(breite, bild.width)
         assertEquals(px[12345], bild.getRGB(12345 % breite, 12345 / breite))

@@ -55,7 +55,7 @@ object RohstoffWaage {
 
     // Group per commodity key from Rohstoffe.schluessel; null if the security is not a commodity with its own price
     // (funds of mining stocks).
-    fun gruppe(schluessel: String): Gruppe? = when (schluessel) {
+    fun groupFor(schluessel: String): Gruppe? = when (schluessel) {
         "GOLD", "SILBER", "PLATIN", "PALLADIUM" -> Gruppe.EDELMETALL
         "OEL", "GAS" -> Gruppe.ENERGIE
         "KUPFER" -> Gruppe.INDUSTRIEMETALL
@@ -66,7 +66,7 @@ object RohstoffWaage {
 
     // Drivers per group in display order. Silver, platinum and palladium are also industrial metals: for them
     // the economy counts additionally.
-    fun treiber(schluessel: String): List<Treiber> = when (gruppe(schluessel)) {
+    fun widgetDrivers(schluessel: String): List<Treiber> = when (groupFor(schluessel)) {
         Gruppe.EDELMETALL -> listOf(Treiber.REALZINS, Treiber.DOLLAR, Treiber.INFLATION, Treiber.POSITIONIERUNG, Treiber.TREND, Treiber.SAISON) +
             if (schluessel == "GOLD") emptyList() else listOf(Treiber.KONJUNKTUR)
         Gruppe.ENERGIE -> listOf(Treiber.LAGER, Treiber.TERMINKURVE) +
@@ -79,30 +79,30 @@ object RohstoffWaage {
     }
 
     // Weight on the scale: 3 for the group's main driver, 2 for strong, 1 for weak drivers
-    fun gewicht(schluessel: String, t: Treiber): Int = when (t) {
+    fun weightOf(schluessel: String, t: Treiber): Int = when (t) {
         Treiber.REALZINS -> if (schluessel == "GOLD") 3 else 2
         Treiber.LAGER, Treiber.BOERSENLAGER -> 3
         Treiber.DOLLAR, Treiber.POSITIONIERUNG, Treiber.TREND, Treiber.TERMINKURVE, Treiber.OPEC -> 2
-        Treiber.ENSO -> if (gruppe(schluessel) == Gruppe.AGRAR) 2 else 1
+        Treiber.ENSO -> if (groupFor(schluessel) == Gruppe.AGRAR) 2 else 1
         Treiber.INFLATION, Treiber.SAISON, Treiber.KONJUNKTUR, Treiber.WELTLAGER -> 1
     }
 
     // Key of the market in Positionierung.MAERKTE
-    fun cotMarkt(schluessel: String): String? = when (schluessel) {
+    fun cotMarket(schluessel: String): String? = when (schluessel) {
         "GOLD" -> "gold"; "SILBER" -> "silber"; "PLATIN" -> "platin"; "PALLADIUM" -> "palladium"; "KUPFER" -> "kupfer"
         "OEL" -> "oel"; "GAS" -> "gas"; "WEIZEN" -> "weizen"; "MAIS" -> "mais"; "KAFFEE" -> "kaffee"; "KAKAO" -> "kakao"; "ZUCKER" -> "zucker"
         else -> null
     }
 
     // Key of the commodity in Enso.WIRKUNG_NINO and WIRKUNG_NINA
-    fun ensoSchluessel(schluessel: String): String? = when (schluessel) {
+    fun ensoKey(schluessel: String): String? = when (schluessel) {
         "GAS" -> "erdgas"; "WEIZEN" -> "weizen"; "MAIS" -> "mais"; "KAFFEE" -> "kaffee"; "KAKAO" -> "kakao"; "ZUCKER" -> "zucker"
         else -> null
     }
 
     // Price effect of the current ENSO phase on the commodity: +1 rather higher, -1 rather lower, null without a known effect
-    fun ensoWirkung(schluessel: String, phase: Int): Int? {
-        val k = ensoSchluessel(schluessel) ?: return null
+    fun ensoEffect(schluessel: String, phase: Int): Int? {
+        val k = ensoKey(schluessel) ?: return null
         val liste = if (phase > 0) Enso.WIRKUNG_NINO else if (phase < 0) Enso.WIRKUNG_NINA else return null
         return liste.firstOrNull { it.schluessel == k }?.richtung
     }
@@ -142,9 +142,9 @@ object RohstoffWaage {
     private const val TAG_MS = 86_400_000L
 
     // The value is rounded to six decimals so that calculation residue at the threshold decides nothing.
-    private fun richtung(wert: Double, stuetztAb: Double, belastetAb: Double, steigendStuetzt: Boolean): Richtung = richtungGerundet(Math.round(wert * 1e6) / 1e6, stuetztAb, belastetAb, steigendStuetzt)
+    private fun directionOf(wert: Double, stuetztAb: Double, belastetAb: Double, steigendStuetzt: Boolean): Richtung = roundedDirection(Math.round(wert * 1e6) / 1e6, stuetztAb, belastetAb, steigendStuetzt)
 
-    private fun richtungGerundet(v: Double, stuetztAb: Double, belastetAb: Double, steigendStuetzt: Boolean): Richtung = when {
+    private fun roundedDirection(v: Double, stuetztAb: Double, belastetAb: Double, steigendStuetzt: Boolean): Richtung = when {
         steigendStuetzt && v >= stuetztAb -> Richtung.STUETZT
         steigendStuetzt && v <= belastetAb -> Richtung.BELASTET
         !steigendStuetzt && v <= stuetztAb -> Richtung.STUETZT
@@ -153,14 +153,14 @@ object RohstoffWaage {
     }
 
     // Last value and the value tage entries before; null if the series is too short.
-    internal fun gegenFrueher(reihe: List<Pair<Long, Double>>, tage: Int = FENSTER_TAGE): Triple<Double, Double, Long>? {
+    internal fun versusEarlier(reihe: List<Pair<Long, Double>>, tage: Int = FENSTER_TAGE): Triple<Double, Double, Long>? {
         val r = reihe.filter { it.second.isFinite() }
         if (r.size <= tage) return null
         return Triple(r.last().second, r[r.size - 1 - tage].second, r.last().first)
     }
 
     // Distance of the last price to the average of the last 200 closing prices in percent; null with fewer prices.
-    fun trendAbstand(kurse: List<Pair<Long, Double>>): Triple<Double, Double, Long>? {
+    fun trendDistance(kurse: List<Pair<Long, Double>>): Triple<Double, Double, Long>? {
         val r = kurse.filter { it.second.isFinite() && it.second > 0 }
         if (r.size < TREND_TAGE) return null
         val schnitt = r.takeLast(TREND_TAGE).sumOf { it.second } / TREND_TAGE
@@ -169,36 +169,36 @@ object RohstoffWaage {
 
     // Calendar month of day heute in the price history: mean monthly return in percent, share of positive years,
     // number of years; null with fewer than SAISON_JAHRE.
-    fun saison(kurse: List<Pair<Long, Double>>, heute: Long): Kursmuster.Wert? {
+    fun seasonalStats(kurse: List<Pair<Long, Double>>, heute: Long): Kursmuster.Wert? {
         val r = kurse.filter { it.second.isFinite() && it.second > 0 }
         if (r.size < 250) return null
-        val enden = Kursmuster.monatsEnden(LongArray(r.size) { r[it].first }, DoubleArray(r.size) { r[it].second })
-        val w = Kursmuster.saison(Kursmuster.monatsRenditen(enden))[java.time.LocalDate.ofEpochDay(heute).monthValue - 1]
+        val enden = Kursmuster.monthEndValues(LongArray(r.size) { r[it].first }, DoubleArray(r.size) { r[it].second })
+        val w = Kursmuster.seasonalStats(Kursmuster.monthReturns(enden))[java.time.LocalDate.ofEpochDay(heute).monthValue - 1]
         return w.takeIf { it.anzahl >= SAISON_JAHRE }
     }
 
-    // The commodity's points in the order of treiber(); drivers without a measurement are missing.
-    fun auswerten(schluessel: String, e: Eingaben): List<Punkt> = treiber(schluessel).mapNotNull { t ->
-        val g = gewicht(schluessel, t)
+    // The commodity's points in the order of widgetDrivers(); drivers without a measurement are missing.
+    fun evaluate(schluessel: String, e: Eingaben): List<Punkt> = widgetDrivers(schluessel).mapNotNull { t ->
+        val g = weightOf(schluessel, t)
         when (t) {
-            Treiber.REALZINS -> gegenFrueher(e.realzins)?.let { (jetzt, vor, tag) ->
-                Punkt(t, richtung(jetzt - vor, -REALZINS_PUNKTE, REALZINS_PUNKTE, steigendStuetzt = false), jetzt, jetzt - vor, tag * TAG_MS, g)
+            Treiber.REALZINS -> versusEarlier(e.realzins)?.let { (jetzt, vor, tag) ->
+                Punkt(t, directionOf(jetzt - vor, -REALZINS_PUNKTE, REALZINS_PUNKTE, steigendStuetzt = false), jetzt, jetzt - vor, tag * TAG_MS, g)
             }
-            Treiber.INFLATION -> gegenFrueher(e.inflation)?.let { (jetzt, vor, tag) ->
-                Punkt(t, richtung(jetzt - vor, INFLATION_PUNKTE, -INFLATION_PUNKTE, steigendStuetzt = true), jetzt, jetzt - vor, tag * TAG_MS, g)
+            Treiber.INFLATION -> versusEarlier(e.inflation)?.let { (jetzt, vor, tag) ->
+                Punkt(t, directionOf(jetzt - vor, INFLATION_PUNKTE, -INFLATION_PUNKTE, steigendStuetzt = true), jetzt, jetzt - vor, tag * TAG_MS, g)
             }
-            Treiber.DOLLAR -> gegenFrueher(e.dollar)?.takeIf { it.second > 0 }?.let { (jetzt, vor, tag) ->
+            Treiber.DOLLAR -> versusEarlier(e.dollar)?.takeIf { it.second > 0 }?.let { (jetzt, vor, tag) ->
                 val p = (jetzt / vor - 1) * 100
-                Punkt(t, richtung(p, -DOLLAR_PROZENT, DOLLAR_PROZENT, steigendStuetzt = false), jetzt, p, tag * TAG_MS, g)
+                Punkt(t, directionOf(p, -DOLLAR_PROZENT, DOLLAR_PROZENT, steigendStuetzt = false), jetzt, p, tag * TAG_MS, g)
             }
             Treiber.POSITIONIERUNG -> e.positionRang?.let { rang ->
                 val r = if (rang >= POSITION_HOCH) Richtung.BELASTET else if (rang <= POSITION_TIEF) Richtung.STUETZT else Richtung.NEUTRAL
                 Punkt(t, r, e.positionAnteil ?: 0.0, rang.toDouble(), e.positionStand, g)
             }
-            Treiber.TREND -> trendAbstand(e.kurse)?.let { (kurs, abstand, tag) ->
-                Punkt(t, richtung(abstand, TREND_PROZENT, -TREND_PROZENT, steigendStuetzt = true), kurs, abstand, tag * TAG_MS, g)
+            Treiber.TREND -> trendDistance(e.kurse)?.let { (kurs, abstand, tag) ->
+                Punkt(t, directionOf(abstand, TREND_PROZENT, -TREND_PROZENT, steigendStuetzt = true), kurs, abstand, tag * TAG_MS, g)
             }
-            Treiber.SAISON -> saison(e.kurse, e.heute)?.let { w ->
+            Treiber.SAISON -> seasonalStats(e.kurse, e.heute)?.let { w ->
                 val anteil = w.positiv.toDouble() / w.anzahl
                 val r = when {
                     anteil >= SAISON_STARK && w.mittel > 0 -> Richtung.STUETZT
@@ -208,33 +208,33 @@ object RohstoffWaage {
                 Punkt(t, r, w.mittel, w.positiv.toDouble(), e.heute * TAG_MS, g, zusatz = w.anzahl.toDouble())
             }
             Treiber.LAGER -> e.lagerAbweichung?.let { a ->
-                Punkt(t, richtung(a, -LAGER_PROZENT, LAGER_PROZENT, steigendStuetzt = false), a, a, e.lagerTag * TAG_MS, g)
+                Punkt(t, directionOf(a, -LAGER_PROZENT, LAGER_PROZENT, steigendStuetzt = false), a, a, e.lagerTag * TAG_MS, g)
             }
             Treiber.BOERSENLAGER -> e.boersenlagerAenderung?.let { a ->
-                Punkt(t, richtung(a, -BOERSENLAGER_PROZENT, BOERSENLAGER_PROZENT, steigendStuetzt = false), e.boersenlager, a, e.boersenlagerTag * TAG_MS, g)
+                Punkt(t, directionOf(a, -BOERSENLAGER_PROZENT, BOERSENLAGER_PROZENT, steigendStuetzt = false), e.boersenlager, a, e.boersenlagerTag * TAG_MS, g)
             }
             Treiber.TERMINKURVE -> e.kurvenSpanne?.let { s ->
-                Punkt(t, richtung(s, KURVE_BACKWARDATION, KURVE_CONTANGO, steigendStuetzt = true), s, s, e.kurveStand, g)
+                Punkt(t, directionOf(s, KURVE_BACKWARDATION, KURVE_CONTANGO, steigendStuetzt = true), s, s, e.kurveStand, g)
             }
             Treiber.ENSO -> e.ensoPhase?.let { phase ->
-                val w = ensoWirkung(schluessel, phase) ?: return@let null
+                val w = ensoEffect(schluessel, phase) ?: return@let null
                 Punkt(t, if (w > 0) Richtung.STUETZT else Richtung.BELASTET, e.ensoIndex ?: 0.0, phase.toDouble(), e.ensoStand, g)
             }
             Treiber.KONJUNKTUR -> e.rezession?.let { p ->
-                Punkt(t, richtung(p, REZESSION_TIEF, REZESSION_HOCH, steigendStuetzt = false), p, p, e.rezessionStand, g)
+                Punkt(t, directionOf(p, REZESSION_TIEF, REZESSION_HOCH, steigendStuetzt = false), p, p, e.rezessionStand, g)
             }
             Treiber.OPEC -> e.opecPlus?.let { m ->
-                Punkt(t, richtung(m.vergleich, -FOERDERUNG_PROZENT, FOERDERUNG_PROZENT, steigendStuetzt = false), m.wert, m.vergleich, m.stand, g)
+                Punkt(t, directionOf(m.vergleich, -FOERDERUNG_PROZENT, FOERDERUNG_PROZENT, steigendStuetzt = false), m.wert, m.vergleich, m.stand, g)
             }
             Treiber.WELTLAGER -> e.oecdLager?.let { m ->
-                Punkt(t, richtung(m.vergleich, -FOERDERUNG_PROZENT, FOERDERUNG_PROZENT, steigendStuetzt = false), m.wert, m.vergleich, m.stand, g)
+                Punkt(t, directionOf(m.vergleich, -FOERDERUNG_PROZENT, FOERDERUNG_PROZENT, steigendStuetzt = false), m.wert, m.vergleich, m.stand, g)
             }
         }
     }
 
     // Scale from the weights: +100 only supporting, -100 only weighing; null without a supporting or weighing point.
     // The levels are those of BullBear.
-    fun waage(punkte: List<Punkt>): BullBear.Waage? {
+    fun balanceScale(punkte: List<Punkt>): BullBear.Waage? {
         val plus = punkte.filter { it.richtung == Richtung.STUETZT }.sumOf { it.gewicht }.toDouble()
         val minus = punkte.filter { it.richtung == Richtung.BELASTET }.sumOf { it.gewicht }.toDouble()
         if (plus + minus <= 0.0) return null
@@ -261,7 +261,7 @@ object RohstoffWaage {
     const val JAHR_TAGE = 252
     const val DURCHBRUCH_TAGE = 20
 
-    private fun schwankung(kurse: List<Double>): Double? {
+    private fun fluctuationOf(kurse: List<Double>): Double? {
         if (kurse.size < 3) return null
         val r = kurse.zipWithNext().mapNotNull { (a, b) -> if (a > 0 && b > 0) kotlin.math.ln(b / a) else null }
         if (r.size < 2) return null
@@ -270,7 +270,7 @@ object RohstoffWaage {
         return kotlin.math.sqrt(v) * kotlin.math.sqrt(JAHR_TAGE.toDouble()) * 100
     }
 
-    fun kurssignale(kurse: List<Pair<Long, Double>>): Kurssignale? {
+    fun priceSignals(kurse: List<Pair<Long, Double>>): Kurssignale? {
         val r = kurse.filter { it.second.isFinite() && it.second > 0 }
         if (r.size < DURCHBRUCH_TAGE + 2) return null
         val letzter = r.last().second
@@ -278,14 +278,14 @@ object RohstoffWaage {
         val davor = r.dropLast(1).takeLast(DURCHBRUCH_TAGE).map { it.second }
         val durchbruch = if (letzter > davor.max()) 1 else if (letzter < davor.min()) -1 else 0
         return Kurssignale(
-            trend = trendAbstand(r)?.second, hoch = (letzter / jahr.max() - 1) * 100, tief = (letzter / jahr.min() - 1) * 100,
-            durchbruch = durchbruch, vola = schwankung(r.takeLast(DURCHBRUCH_TAGE + 1).map { it.second }),
-            volaJahr = if (r.size > JAHR_TAGE) schwankung(jahr) else null, stand = r.last().first * TAG_MS,
+            trend = trendDistance(r)?.second, hoch = (letzter / jahr.max() - 1) * 100, tief = (letzter / jahr.min() - 1) * 100,
+            durchbruch = durchbruch, vola = fluctuationOf(r.takeLast(DURCHBRUCH_TAGE + 1).map { it.second }),
+            volaJahr = if (r.size > JAHR_TAGE) fluctuationOf(jahr) else null, stand = r.last().first * TAG_MS,
         )
     }
 
     // Volatility recently clearly above (+1) or below (-1) that of the year, otherwise 0
-    fun volaLage(s: Kurssignale): Int {
+    fun volatilityLevel(s: Kurssignale): Int {
         val kurz = s.vola ?: return 0
         val lang = s.volaJahr ?: return 0
         if (lang <= 0) return 0
@@ -293,6 +293,6 @@ object RohstoffWaage {
     }
 
     // Is the distance to the yearly high (or low) small enough to count as "at the high" (at most 2 %)?
-    fun amHoch(s: Kurssignale): Boolean = abs(s.hoch) <= 2.0
-    fun amTief(s: Kurssignale): Boolean = abs(s.tief) <= 2.0
+    fun isAtHigh(s: Kurssignale): Boolean = abs(s.hoch) <= 2.0
+    fun isAtLow(s: Kurssignale): Boolean = abs(s.tief) <= 2.0
 }

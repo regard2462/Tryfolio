@@ -69,10 +69,10 @@ object PolitikWirkung0912 {
         Regex("(?i)\\b(aircraft|aviation|airlines?|boeing)\\b") to listOf("LUFTFAHRT"),
     )
 
-    fun istZoll(text: String) = ZOLL_RX.containsMatchIn(text)
+    fun isTariffText(text: String) = ZOLL_RX.containsMatchIn(text)
 
     // Countries the text names (alpha-2). EU and European Union name all member states.
-    fun laenderIn(text: String, namen: Map<String, String>, regex: Regex = laenderRegex(namen)): Set<String> {
+    fun countriesIn(text: String, namen: Map<String, String>, regex: Regex = countryRegex(namen)): Set<String> {
         val aus = LinkedHashSet<String>()
         regex.findAll(text).forEach { m -> namen[m.value.lowercase()]?.let { aus += it } }
         if (Regex("\\bEuropean Union\\b|\\bthe EU\\b|\\bEU\\b").containsMatchIn(text)) aus += Einflussverzeichnis.EU
@@ -80,27 +80,27 @@ object PolitikWirkung0912 {
         return aus
     }
 
-    fun laenderRegex(namen: Map<String, String>): Regex {
+    fun countryRegex(namen: Map<String, String>): Regex {
         val n = namen.keys.filter { it.length >= 4 && it !in KEIN_LAND }.sortedByDescending { it.length }
         if (n.isEmpty()) return Regex("(?!)")
         return Regex("(?i)(?<![\\p{L}])(" + n.joinToString("|") { Regex.escape(it) } + ")(?![\\p{L}])")
     }
 
-    fun branchenIn(text: String): List<String> = BRANCHEN.filter { it.first.containsMatchIn(text) }.flatMap { it.second }.distinct()
+    fun sectorsIn(text: String): List<String> = BRANCHEN.filter { it.first.containsMatchIn(text) }.flatMap { it.second }.distinct()
 
     // Construction of the two factors from the posts
-    fun aufbauen(e: Eingabe): Ergebnis {
+    fun buildIndex(e: Eingabe): Ergebnis {
         val frisch = e.posts.filter { e.heute - it.tag <= TAGE && it.text.isNotBlank() }.sortedByDescending { it.tag }
-        val zoll = frisch.filter { istZoll(it.text) }
+        val zoll = frisch.filter { isTariffText(it.text) }
         val zollTage = zoll.map { it.link }.toSet()
-        val trump = frisch.filter { it.link !in zollTage && TruthNews.themen(it.text, e.firmenListe).isNotEmpty() }
+        val trump = frisch.filter { it.link !in zollTage && TruthNews.topicsOf(it.text, e.firmenListe).isNotEmpty() }
         val gruppen = listOf(
             Triple(ZOLL, zoll, "zoll"),
             Triple(TRUMP, trump, "trump"),
         ).filter { it.second.isNotEmpty() }
         val groessen = ArrayList<Groesse>()
         val kanten = ArrayList<Kante>()
-        val regex = laenderRegex(e.laenderNamen)
+        val regex = countryRegex(e.laenderNamen)
         for ((id, posts, schluessel) in gruppen) {
             val letzter = posts.maxOf { it.tag }
             val ablauf = letzter + GUELTIG
@@ -114,20 +114,20 @@ object PolitikWirkung0912 {
             val branche = LinkedHashMap<String, Post>()
             val firma = LinkedHashMap<String, Post>()
             for (p in posts) {
-                laenderIn(p.text, e.laenderNamen, regex).forEach { land.putIfAbsent(it, p) }
-                branchenIn(p.text).forEach { branche.putIfAbsent(it, p) }
-                TruthNews.themen(p.text, e.firmenListe).filter { it.startsWith("firma:") }.map { it.removePrefix("firma:") }.forEach { firma.putIfAbsent(it, p) }
+                countriesIn(p.text, e.laenderNamen, regex).forEach { land.putIfAbsent(it, p) }
+                sectorsIn(p.text).forEach { branche.putIfAbsent(it, p) }
+                TruthNews.topicsOf(p.text, e.firmenListe).filter { it.startsWith("firma:") }.map { it.removePrefix("firma:") }.forEach { firma.putIfAbsent(it, p) }
             }
             // Company: date and first sentence of the post. Country and industry: only the date, the post mentions them only in passing.
-            fun beleg(p: Post, deutsch: Boolean, firma: Boolean) =
-                if (firma) Politik0912Texte.text(deutsch, "beleg.post", e.datum(p.tag, deutsch), TruthNews.ueberschrift(p.text))
+            fun evidenceOf(p: Post, deutsch: Boolean, firma: Boolean) =
+                if (firma) Politik0912Texte.text(deutsch, "beleg.post", e.datum(p.tag, deutsch), TruthNews.deriveHeadline(p.text))
                 else Politik0912Texte.text(deutsch, "beleg.branche", e.datum(p.tag, deutsch))
-            fun kante(ziel: Ziel, p: Post, firma: Boolean = false) = Kante(id, ziel, Art.ABGELEITET, 0, beleg(p, true, firma), p.tag, ablauf, belegEn = beleg(p, false, firma))
-            land.forEach { (a2, p) -> kanten += kante(Ziel(ZielArt.LAND, a2), p) }
-            branche.forEach { (b, p) -> kanten += kante(Ziel(ZielArt.BRANCHE, b), p) }
+            fun edgeOf(ziel: Ziel, p: Post, firma: Boolean = false) = Kante(id, ziel, Art.ABGELEITET, 0, evidenceOf(p, true, firma), p.tag, ablauf, belegEn = evidenceOf(p, false, firma))
+            land.forEach { (a2, p) -> kanten += edgeOf(Ziel(ZielArt.LAND, a2), p) }
+            branche.forEach { (b, p) -> kanten += edgeOf(Ziel(ZielArt.BRANCHE, b), p) }
             val genannt = HashSet<String>()
             firma.forEach { (name, p) ->
-                e.firmen[name].orEmpty().forEach { s -> if (genannt.add(s.uppercase())) kanten += kante(Ziel(ZielArt.WERT, s), p, firma = true) }
+                e.firmen[name].orEmpty().forEach { s -> if (genannt.add(s.uppercase())) kanten += edgeOf(Ziel(ZielArt.WERT, s), p, firma = true) }
             }
             // Companies with revenue in the named countries that are not already named
             if (land.isNotEmpty()) {
@@ -135,13 +135,13 @@ object PolitikWirkung0912 {
                 for ((s, jahrUndAnteile) in e.umsatz) {
                     if (!genannt.add(s.uppercase())) continue
                     val (jahr, anteile) = jahrUndAnteile
-                    val summe = UmsatzLaender0912.anteilIn(anteile, laender)
+                    val summe = UmsatzLaender0912.shareInCountries(anteile, laender)
                     if (summe < MIN_UMSATZ) { genannt.remove(s.uppercase()); continue }
                     val neuester = laender.filter { (anteile[it] ?: 0.0) > 0.0 }.mapNotNull { land[it] }.maxByOrNull { it.tag } ?: posts.first()
                     fun b(deutsch: Boolean): String {
                         val teile = laender.filter { (anteile[it] ?: 0.0) >= MIN_UMSATZ / 2 }.sortedByDescending { anteile[it] }.take(3)
-                            .joinToString(", ") { e.landName(it, deutsch) + " " + prozent(anteile.getValue(it)) + " %" }
-                        return Politik0912Texte.text(deutsch, "beleg.umsatz", prozent(summe), teile, jahr.toString())
+                            .joinToString(", ") { e.landName(it, deutsch) + " " + percentOf(anteile.getValue(it)) + " %" }
+                        return Politik0912Texte.text(deutsch, "beleg.umsatz", percentOf(summe), teile, jahr.toString())
                     }
                     kanten += Kante(id, Ziel(ZielArt.WERT, s), Art.ABGELEITET, 0, b(true), neuester.tag, ablauf, belegEn = b(false))
                 }
@@ -150,10 +150,10 @@ object PolitikWirkung0912 {
         return Ergebnis(groessen, kanten)
     }
 
-    fun prozent(x: Double): String = Math.round(x * 100.0).toString()
+    fun percentOf(x: Double): String = Math.round(x * 100.0).toString()
 
     // The directory with the new factors and links
-    fun erweitern(i: Einflussverzeichnis.Index, e: Ergebnis): Einflussverzeichnis.Index =
+    fun expandGraph(i: Einflussverzeichnis.Index, e: Ergebnis): Einflussverzeichnis.Index =
         if (e.leer) i else Einflussverzeichnis.Index(
             groessen = i.groessen + e.groessen.associateBy { it.id }, kanten = i.kanten + e.kanten, rohstoffe = i.rohstoffe,
             branchenRohstoffe = i.branchenRohstoffe, rohstoffStand = i.rohstoffStand, rohstoffQuelle = i.rohstoffQuelle,

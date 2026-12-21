@@ -15,13 +15,13 @@ class Fassung079WidgetDurchbruecheTest {
     private val jetzt = 1_794_000_000_000L
     private val tag = 86_400_000L
 
-    private fun meldung(thema: String, titel: String, zeit: Long, link: String = "https://x/$thema/$titel") =
+    private fun messageOf(thema: String, titel: String, zeit: Long, link: String = "https://x/$thema/$titel") =
         Durchbrueche.Meldung(thema, titel, link, zeit, "Quelle")
 
     // 1. Widgets: breakthroughs right after the sentiment
 
     @Test
-    fun durchbruecheStehenObenInDerWidgetListe() {
+    fun breakthroughsAreTopOfWidgetList() {
         val i = WidgetKarten.ANLEGBAR.indexOf(WidgetKarten.DURCHBRUECHE)
         assertTrue("Platz $i", i in 0..2)
         assertEquals(WidgetKarten.STIMMUNG, WidgetKarten.ANLEGBAR.first())
@@ -32,68 +32,68 @@ class Fassung079WidgetDurchbruecheTest {
     // 2. Every row of the trend list has themes with sources
 
     @Test
-    fun jedeZeileHatEinThemaMitSuchbegriffenInBeidenSprachen() {
+    fun everyRowHasTopicWithSearchTermsInBothLanguages() {
         val ids = Durchbrueche.THEMEN.map { it.id }
         assertEquals(ids.size, ids.toSet().size)
         TrendListe.EINTRAEGE.forEach { e ->
             assertTrue("${e.id} ohne Thema", e.durchbrueche.isNotEmpty())
-            e.durchbrueche.forEach { assertNotNull("${e.id}: $it", Durchbrueche.thema(it)) }
+            e.durchbrueche.forEach { assertNotNull("${e.id}: $it", Durchbrueche.topicOf(it)) }
         }
         Durchbrueche.THEMEN.forEach { t ->
             assertTrue("${t.id} Name", t.de.isNotBlank() && t.en.isNotBlank())
             assertTrue("${t.id} Stichwoerter", t.stichwoerter.isNotEmpty())
             assertTrue("${t.id} Fonds", t.etfs.isNotEmpty())
-            assertTrue("${t.id} Suche en", Durchbrueche.suchbegriff(t, false).let { it.contains("breakthrough") && it.endsWith("when:14d") })
-            assertTrue("${t.id} Suche de", Durchbrueche.suchbegriff(t, true).let { it.contains("Durchbruch") && it.endsWith("when:14d") })
+            assertTrue("${t.id} Suche en", Durchbrueche.searchTerm(t, false).let { it.contains("breakthrough") && it.endsWith("when:14d") })
+            assertTrue("${t.id} Suche de", Durchbrueche.searchTerm(t, true).let { it.contains("Durchbruch") && it.endsWith("when:14d") })
         }
         // Every theme of the list is in exactly one row
         assertEquals(ids.sorted(), TrendListe.EINTRAEGE.flatMap { it.durchbrueche }.sorted())
     }
 
     @Test
-    fun trendBloeckeGebenJedemThemaEinenBlock() {
-        val leer = Durchbrueche.trendBloecke(null, emptyList(), jetzt)
+    fun trendBlocksGiveEveryTopicABlock() {
+        val leer = Durchbrueche.trendBlocks(null, emptyList(), jetzt)
         assertEquals(Durchbrueche.THEMEN.map { it.id }.toSet(), leer.map { it.thema.id }.toSet())
         assertTrue(leer.all { it.neu.isEmpty() })
-        val z = TrendListe.zeilen(emptyMap(), emptyMap(), leer)
+        val z = TrendListe.linesFor(emptyMap(), emptyMap(), leer)
         assertEquals(TrendListe.EINTRAEGE.size, z.size)
         assertTrue(z.all { it.bloecke.isNotEmpty() })
         // A theme with a news item is listed only once, with its news item
-        val m = listOf(meldung("solar", "Solar zeigt Rekord", jetzt - 1000))
-        val mit = Durchbrueche.trendBloecke(null, m, jetzt)
+        val m = listOf(messageOf("solar", "Solar zeigt Rekord", jetzt - 1000))
+        val mit = Durchbrueche.trendBlocks(null, m, jetzt)
         assertEquals(1, mit.count { it.thema.id == "solar" })
         assertEquals(1, mit.first { it.thema.id == "solar" }.neu.size)
     }
 
     @Test
-    fun feedmeldungenFindenDieNeuenThemen() {
-        assertEquals("wasserstoff", Durchbrueche.zuordnen("New fuel cell design sets efficiency record")?.id)
-        assertEquals("industrie", Durchbrueche.zuordnen("Scientists unveil a new 3D printing method for steel parts")?.id)
-        assertEquals("krypto", Durchbrueche.zuordnen("Bitcoin network hash rate reaches record")?.id)
+    fun feedItemsFindTheNewTopics() {
+        assertEquals("wasserstoff", Durchbrueche.assignSymbols("New fuel cell design sets efficiency record")?.id)
+        assertEquals("industrie", Durchbrueche.assignSymbols("Scientists unveil a new 3D printing method for steel parts")?.id)
+        assertEquals("krypto", Durchbrueche.assignSymbols("Bitcoin network hash rate reaches record")?.id)
         // Previous assignment stays
-        assertEquals("raumfahrt", Durchbrueche.zuordnen("Starship reaches orbit again")?.id)
-        assertNull(Durchbrueche.zuordnen("Don't miss: Meteor showers light up the night sky"))
+        assertEquals("raumfahrt", Durchbrueche.assignSymbols("Starship reaches orbit again")?.id)
+        assertNull(Durchbrueche.assignSymbols("Don't miss: Meteor showers light up the night sky"))
     }
 
     @Test
-    fun spieleDurfenDasWortSpielNennen() {
+    fun gamesMayUseTheWordGame() {
         val titel = "World's first fully playable video game runs on a quantum computer"
         // Without an exception „game“ counts as a product announcement
-        assertFalse(Durchbrueche.durchbruch(titel, "Heise"))
+        assertFalse(Durchbrueche.isBreakthrough(titel, "Heise"))
         val r = Durchbrueche.Roh("spiele", titel, "https://x/spiel", jetzt - tag, "Heise")
-        assertEquals(1, Durchbrueche.filtern(listOf(r), jetzt).size)
+        assertEquals(1, Durchbrueche.filterItems(listOf(r), jetzt).size)
         // Sports news stay out
         val sport = Durchbrueche.Roh("spiele", "Team sets world record in esports league final", "https://x/sport", jetzt - tag, "Heise")
-        assertTrue(Durchbrueche.filtern(listOf(sport), jetzt).isEmpty())
+        assertTrue(Durchbrueche.filterItems(listOf(sport), jetzt).isEmpty())
     }
 
     @Test
-    fun dublettenZaehlenJeZeile() {
+    fun duplicatesCountPerRow() {
         val titel = "Researchers set world record for perovskite solar cell efficiency"
         val a = Durchbrueche.Roh("energie", titel, "https://x/1", jetzt - tag, "Phys.org")
         val b = Durchbrueche.Roh("solar", titel, "https://x/1", jetzt - tag, "Phys.org")
         val c = Durchbrueche.Roh("solar", titel.replace("Researchers", "Scientists"), "https://x/2", jetzt - tag + 1000, "Phys.org")
-        val liste = Durchbrueche.filtern(listOf(a, b, c), jetzt)
+        val liste = Durchbrueche.filterItems(listOf(a, b, c), jetzt)
         // Energy and solar are two rows, in solar the story stays once
         assertEquals(1, liste.count { it.thema == "energie" })
         assertEquals(1, liste.count { it.thema == "solar" })
@@ -102,14 +102,14 @@ class Fassung079WidgetDurchbruecheTest {
     // 5. Breakthroughs in Wichtigste
 
     @Test
-    fun wichtigsteGruppiertNachThemenMitFrischestemZuerst() {
+    fun topItemsGroupedByTopicFreshestFirst() {
         val m = listOf(
-            meldung("ki", "KI a", jetzt - 3 * tag),
-            meldung("krebs", "Krebs a", jetzt - 1 * tag),
-            meldung("ki", "KI b", jetzt - 2 * tag),
-            meldung("fusion", "Fusion alt", jetzt - 20 * tag),
-        ) + List(7) { meldung("solar", "Solar $it", jetzt - 5 * tag - it * 1000L) }
-        val teil = WichtigThemen.durchbrueche(m, jetzt)!!
+            messageOf("ki", "KI a", jetzt - 3 * tag),
+            messageOf("krebs", "Krebs a", jetzt - 1 * tag),
+            messageOf("ki", "KI b", jetzt - 2 * tag),
+            messageOf("fusion", "Fusion alt", jetzt - 20 * tag),
+        ) + List(7) { messageOf("solar", "Solar $it", jetzt - 5 * tag - it * 1000L) }
+        val teil = WichtigThemen.breakthroughsOf(m, jetzt)!!
         assertEquals(listOf("krebs", "ki", "solar"), teil.gruppen.map { it.thema.id })
         assertEquals(3, teil.themen)
         // At most five per theme, older than 14 days are missing
@@ -119,32 +119,32 @@ class Fassung079WidgetDurchbruecheTest {
     }
 
     @Test
-    fun wichtigsteOhneMeldungenHatKeineUnterkategorie() {
-        assertNull(WichtigThemen.durchbrueche(null, jetzt))
-        assertNull(WichtigThemen.durchbrueche(emptyList(), jetzt))
-        assertNull(WichtigThemen.durchbrueche(listOf(meldung("ki", "alt", jetzt - 30 * tag)), jetzt))
+    fun topItemsWithoutNewsHaveNoSubcategory() {
+        assertNull(WichtigThemen.breakthroughsOf(null, jetzt))
+        assertNull(WichtigThemen.breakthroughsOf(emptyList(), jetzt))
+        assertNull(WichtigThemen.breakthroughsOf(listOf(messageOf("ki", "alt", jetzt - 30 * tag)), jetzt))
     }
 
     @Test
-    fun tippOeffnetArtikelOderThema() {
-        val m = meldung("quanten", "Quanten Rekord", jetzt - tag, link = "https://x/quanten-rekord")
-        val e = WichtigThemen.alsEintrag(m)
+    fun tapOpensArticleOrTopic() {
+        val m = messageOf("quanten", "Quanten Rekord", jetzt - tag, link = "https://x/quanten-rekord")
+        val e = WichtigThemen.toFeedEntry(m)
         assertEquals("https://x/quanten-rekord", e.link)
         assertEquals("https://x/quanten-rekord", e.id)
         assertEquals("Quanten Rekord", e.titel)
         assertEquals(m.zeit, e.zeit)
-        assertEquals("maerkte/trends/durchbrueche:quanten", WichtigThemen.wegZumThema("quanten"))
+        assertEquals("maerkte/trends/durchbrueche:quanten", WichtigThemen.topicRoute("quanten"))
         // The theme is in the trend list, the path leads there
-        assertNotNull(TrendListe.zuDurchbruch("quanten"))
+        assertNotNull(TrendListe.entryForBreakthrough("quanten"))
     }
 
     @Test
-    fun zusammenfassungszeile() {
-        assertEquals("12 neu in 5 Themen", WichtigTexte.durchbrueche(true, 12, 5))
-        assertEquals("1 neu in 1 Thema", WichtigTexte.durchbrueche(true, 1, 1))
-        assertEquals("12 new in 5 topics", WichtigTexte.durchbrueche(false, 12, 5))
-        assertEquals("3 new in 1 topic", WichtigTexte.durchbrueche(false, 3, 1))
-        assertEquals("Zum Thema", WichtigTexte.zumThema(true))
-        assertEquals("Open topic", WichtigTexte.zumThema(false))
+    fun summaryLine() {
+        assertEquals("12 neu in 5 Themen", WichtigTexte.breakthroughsOf(true, 12, 5))
+        assertEquals("1 neu in 1 Thema", WichtigTexte.breakthroughsOf(true, 1, 1))
+        assertEquals("12 new in 5 topics", WichtigTexte.breakthroughsOf(false, 12, 5))
+        assertEquals("3 new in 1 topic", WichtigTexte.breakthroughsOf(false, 3, 1))
+        assertEquals("Zum Thema", WichtigTexte.onTopicText(true))
+        assertEquals("Open topic", WichtigTexte.onTopicText(false))
     }
 }

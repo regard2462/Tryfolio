@@ -53,7 +53,7 @@ object DepotProfil {
     const val ERHOEHT_JAHRE = 3
     const val RUECKGANG_MAX = 0.5             // Fraction, like the deep losses in the portfolio check (50 percent)
     const val UNTER_HOCH_MAX_TAGE = 3 * 365L
-    const val PEG_FAIR_PUNKTE = 50.0          // Aktienfinder.pegPunkte: PEG 1 gives 50 points
+    const val PEG_FAIR_PUNKTE = 50.0          // Aktienfinder.pegPoints: PEG 1 gives 50 points
     const val EFFEKTIV_LAENDER_MIN = 2.0      // like DepotStreuung.konzentration: below it highly concentrated
 
     // Data of a position for the individual checks; null means unknown. Percentages as percent (5,0 = 5 %),
@@ -78,15 +78,15 @@ object DepotProfil {
     )
 
     // Individual checks of a position without diversification. What is missing is not in the map.
-    fun pruefungen(e: Eingabe): Map<Pruefung, Boolean> {
+    fun profileChecks(e: Eingabe): Map<Pruefung, Boolean> {
         val m = LinkedHashMap<Pruefung, Boolean>()
         fun s(p: Pruefung, v: Boolean?) { if (v != null) m[p] = v }
 
         // Valuation
-        s(Pruefung.KGV, Levermann.kgvPunkte(e.kgv)?.let { it >= 0 })
-        s(Pruefung.FAIRES_KGV, FairesKgv.ampel(e.fairAbstand)?.let { it == Bewertungsblick.Ampel.GRUEN })
+        s(Pruefung.KGV, Levermann.pePoints(e.kgv)?.let { it >= 0 })
+        s(Pruefung.FAIRES_KGV, FairesKgv.trafficLightOf(e.fairAbstand)?.let { it == Bewertungsblick.Ampel.GRUEN })
         s(Pruefung.EINGEPREIST, e.eingepreist?.let { it == Bewertungsblick.Ampel.GRUEN })
-        s(Pruefung.PEG, e.peg?.takeIf { it > 0 && it.isFinite() }?.let { Aktienfinder.pegPunkte(it) >= PEG_FAIR_PUNKTE })
+        s(Pruefung.PEG, e.peg?.takeIf { it > 0 && it.isFinite() }?.let { Aktienfinder.pegPoints(it) >= PEG_FAIR_PUNKTE })
         s(Pruefung.OWNER_RENDITE, e.ownerRendite?.takeIf { it.isFinite() }?.let { it >= OWNER_RENDITE_MIN })
         s(Pruefung.KURSZIEL, e.kurszielPotenzial?.takeIf { it.isFinite() }?.let { it > 0.0 })
 
@@ -142,34 +142,34 @@ object DepotProfil {
 
     // The six diversification checks from the findings of the portfolio check (DepotCheck.pruefen) and the effective
     // number of countries (DepotStreuung.bilanz, null without country data). Broadly diversified ETFs count as diversified.
-    fun streuung(werte: List<DepotCheck.Wert>, befunde: List<DepotCheck.Befund>, effektiveLaender: Double?): Map<Pruefung, Depotweit> {
+    fun dispersionOf(werte: List<DepotCheck.Wert>, befunde: List<DepotCheck.Befund>, effektiveLaender: Double?): Map<Pruefung, Depotweit> {
         val depot = werte.filter { it.wert > 0 && it.wert.isFinite() }
         val summe = depot.sumOf { it.wert }
         if (summe <= 0) return emptyMap()
         val aus = LinkedHashMap<Pruefung, Depotweit>()
-        fun befund(r: DepotCheck.Regel) = befunde.firstOrNull { it.regel == r }
-        fun schwach(l: List<DepotCheck.Wert>) = l.sortedByDescending { it.wert }.map { Schwach(it.name, it.symbol, it.wert / summe) }
+        fun findingFor(r: DepotCheck.Regel) = befunde.firstOrNull { it.regel == r }
+        fun weakestHoldings(l: List<DepotCheck.Wert>) = l.sortedByDescending { it.wert }.map { Schwach(it.name, it.symbol, it.wert / summe) }
 
         // Largest single position: good up to 10 percent (level GUT or HINWEIS)
         val gross = depot.filter { it.art != DepotCheck.Art.ETF && it.wert / summe > DepotCheck.POSITION_DEUTLICH }
-        val g = befund(DepotCheck.Regel.GROESSTE)
+        val g = findingFor(DepotCheck.Regel.GROESSTE)
         aus[Pruefung.GROESSTE] = Depotweit(
             bestanden = g == null || g.stufe == DepotCheck.Stufe.GUT || g.stufe == DepotCheck.Stufe.HINWEIS,
             erfuellt = (1.0 - gross.sumOf { it.wert } / summe).coerceIn(0.0, 1.0),
-            wert = g?.anteil, name = g?.name.orEmpty(), schwach = schwach(gross),
+            wert = g?.anteil, name = g?.name.orEmpty(), schwach = weakestHoldings(gross),
         )
 
         // Number of single stocks or at least half in ETFs
-        befund(DepotCheck.Regel.ANZAHL)?.let { b ->
+        findingFor(DepotCheck.Regel.ANZAHL)?.let { b ->
             val ok = b.stufe == DepotCheck.Stufe.GUT
             aus[Pruefung.ANZAHL] = Depotweit(ok, if (ok) 1.0 else 0.0, b.anzahl.toDouble(), b.anteil)
         }
 
         // Largest industry among the stocks, measured against the whole portfolio
-        befund(DepotCheck.Regel.BRANCHE)?.let { b ->
+        findingFor(DepotCheck.Regel.BRANCHE)?.let { b ->
             val ok = b.stufe == DepotCheck.Stufe.GUT
             val in_ = depot.filter { it.art == DepotCheck.Art.AKTIE && it.branche == b.name }
-            aus[Pruefung.BRANCHE] = Depotweit(ok, if (ok) 1.0 else 0.0, b.anteil, name = b.name, schwach = if (ok) emptyList() else schwach(in_))
+            aus[Pruefung.BRANCHE] = Depotweit(ok, if (ok) 1.0 else 0.0, b.anteil, name = b.name, schwach = if (ok) emptyList() else weakestHoldings(in_))
         }
 
         // Countries: effective number of countries
@@ -179,19 +179,19 @@ object DepotProfil {
         }
 
         // Currency
-        befund(DepotCheck.Regel.WAEHRUNG)?.let { b ->
+        findingFor(DepotCheck.Regel.WAEHRUNG)?.let { b ->
             val ok = b.stufe == DepotCheck.Stufe.GUT
             aus[Pruefung.WAEHRUNG] = Depotweit(ok, if (ok) 1.0 else 0.0, b.anteil)
         }
 
         // Leveraged products and crypto at most 10 percent each
-        val hebel = befund(DepotCheck.Regel.HEBEL)
-        val krypto = befund(DepotCheck.Regel.KRYPTO)
+        val hebel = findingFor(DepotCheck.Regel.HEBEL)
+        val krypto = findingFor(DepotCheck.Regel.KRYPTO)
         val ok = (hebel?.stufe ?: DepotCheck.Stufe.GUT) == DepotCheck.Stufe.GUT && (krypto?.stufe ?: DepotCheck.Stufe.GUT) == DepotCheck.Stufe.GUT
         val anteil = (hebel?.anteil ?: 0.0) + (krypto?.anteil ?: 0.0)
         aus[Pruefung.RISIKOANTEIL] = Depotweit(
             ok, (1.0 - anteil).coerceIn(0.0, 1.0), anteil,
-            schwach = if (ok) emptyList() else schwach(depot.filter { it.art == DepotCheck.Art.DERIVAT || it.art == DepotCheck.Art.KRYPTO }),
+            schwach = if (ok) emptyList() else weakestHoldings(depot.filter { it.art == DepotCheck.Art.DERIVAT || it.art == DepotCheck.Art.KRYPTO }),
         )
         return aus
     }
@@ -234,20 +234,20 @@ object DepotProfil {
         val punkte: Int get() = achsen.sumOf { it.punkte }
         val geprueftZahl: Int get() = achsen.sumOf { it.geprueftZahl }
         val moeglich: Int get() = achsen.sumOf { it.pruefungen.size }
-        fun achse(a: Achse): AchsenErgebnis = achsen.first { it.achse == a }
+        fun axisFor(a: Achse): AchsenErgebnis = achsen.first { it.achse == a }
     }
 
     // Evaluates all checks. depotweit: results concerning the whole portfolio (streuung). If a check is missing there
     // and for all positions, it is not checked.
-    fun auswerten(posten: List<Posten>, depotweit: Map<Pruefung, Depotweit> = emptyMap()): Profil {
+    fun evaluate(posten: List<Posten>, depotweit: Map<Pruefung, Depotweit> = emptyMap()): Profil {
         val gesamt = posten.sumOf { it.gewicht.coerceAtLeast(0.0) }
         val achsen = Achse.entries.map { a ->
-            AchsenErgebnis(a, Pruefung.entries.filter { it.achse == a }.map { p -> eine(p, posten, gesamt, depotweit[p]) })
+            AchsenErgebnis(a, Pruefung.entries.filter { it.achse == a }.map { p -> evaluateCheck(p, posten, gesamt, depotweit[p]) })
         }
         return Profil(achsen)
     }
 
-    private fun eine(p: Pruefung, posten: List<Posten>, gesamt: Double, dw: Depotweit?): PruefErgebnis {
+    private fun evaluateCheck(p: Pruefung, posten: List<Posten>, gesamt: Double, dw: Depotweit?): PruefErgebnis {
         if (dw != null) return PruefErgebnis(p, dw.bestanden, dw.erfuellt, 1.0, dw.schwach, dw)
         if (p.achse == Achse.STREUUNG || gesamt <= 0) return PruefErgebnis(p, null, 0.0, 0.0, emptyList())
         val gepr = posten.filter { it.ergebnis.containsKey(p) && it.gewicht > 0 }
@@ -266,11 +266,11 @@ object DepotProfil {
 
     class Kern(val stark: List<Achse>, val schwach: List<Achse>)
 
-    fun kern(p: Profil, maxStark: Int = 2, maxSchwach: Int = 2): Kern {
+    fun coreOf(p: Profil, maxStark: Int = 2, maxSchwach: Int = 2): Kern {
         val achsen = p.achsen.filter { it.geprueftZahl >= KERN_MIN_GEPRUEFT }
-        fun anteil(a: AchsenErgebnis) = a.punkte.toDouble() / a.geprueftZahl
-        val stark = achsen.filter { anteil(it) >= 2.0 / 3.0 - 1e-9 }.sortedByDescending { anteil(it) }.take(maxStark).map { it.achse }
-        val schwach = achsen.filter { anteil(it) <= 1.0 / 3.0 + 1e-9 }.sortedBy { anteil(it) }.take(maxSchwach).map { it.achse }
+        fun shareOf(a: AchsenErgebnis) = a.punkte.toDouble() / a.geprueftZahl
+        val stark = achsen.filter { shareOf(it) >= 2.0 / 3.0 - 1e-9 }.sortedByDescending { shareOf(it) }.take(maxStark).map { it.achse }
+        val schwach = achsen.filter { shareOf(it) <= 1.0 / 3.0 + 1e-9 }.sortedBy { shareOf(it) }.take(maxSchwach).map { it.achse }
         return Kern(stark, schwach)
     }
 
@@ -289,14 +289,14 @@ object DepotProfil {
     // threshold of the significant weighting of the portfolio check (10 percent).
     class StreuKachel(val punkte: Int, val stufe: StreuStufe, val auffaellig: Int)
 
-    fun streuStufe(punkte: Int): StreuStufe = when {
+    fun spreadLevel(punkte: Int): StreuStufe = when {
         punkte >= STREU_BREIT -> StreuStufe.BREIT
         punkte >= STREU_AUSGEWOGEN -> StreuStufe.AUSGEWOGEN
         punkte >= STREU_SEHR -> StreuStufe.KONZENTRIERT
         else -> StreuStufe.SEHR_KONZENTRIERT
     }
 
-    fun streuKachel(werte: List<DepotCheck.Wert>): StreuKachel? {
+    fun spreadTile(werte: List<DepotCheck.Wert>): StreuKachel? {
         val depot = werte.filter { it.wert > 0 && it.wert.isFinite() }
         val summe = depot.sumOf { it.wert }
         if (summe <= 0) return null
@@ -304,10 +304,10 @@ object DepotProfil {
         val hhi = einzeln.sumOf { (it.wert / summe) * (it.wert / summe) }
         val punkte = ((1.0 - hhi) * 100.0).roundToInt().coerceIn(0, 100)
         val auffaellig = einzeln.count {
-            val s = DepotCheck.positionStufe(it.wert / summe)
+            val s = DepotCheck.positionLevel(it.wert / summe)
             s == DepotCheck.Stufe.ACHTUNG || s == DepotCheck.Stufe.KRITISCH
         }
-        return StreuKachel(punkte, streuStufe(punkte), auffaellig)
+        return StreuKachel(punkte, spreadLevel(punkte), auffaellig)
     }
 
     // ---------------------------------------------------------------------------------------------- Risk tile
@@ -319,7 +319,7 @@ object DepotProfil {
     const val SCHWANKUNG_MITTEL = 20.0
     const val SCHWANKUNG_HOCH = 30.0
 
-    fun risikoStufe(prozent: Double): RisikoStufe = when {
+    fun riskLevel(prozent: Double): RisikoStufe = when {
         prozent < SCHWANKUNG_NIEDRIG -> RisikoStufe.NIEDRIG
         prozent < SCHWANKUNG_MITTEL -> RisikoStufe.MITTEL
         prozent < SCHWANKUNG_HOCH -> RisikoStufe.HOCH
@@ -332,16 +332,16 @@ object DepotProfil {
 
     // jahr: portfolio curve of the last twelve months adjusted for cash flows (time, value), gesamt: the whole curve for the
     // all-time high. null for too short a series (Risiko.kennzahlen requires a good month of daily data).
-    fun risikoKachel(jahr: List<Pair<Long, Double>>, gesamt: List<Pair<Long, Double>> = jahr): RisikoKachel? {
-        val k = Risiko.kennzahlen(jahr) ?: return null
-        val r = Risiko.tagesrenditen(jahr)
+    fun riskTile(jahr: List<Pair<Long, Double>>, gesamt: List<Pair<Long, Double>> = jahr): RisikoKachel? {
+        val k = Risiko.metricsFor(jahr) ?: return null
+        val r = Risiko.dailyReturns(jahr)
         if (r.size < 20) return null
         val m = r.average()
         val sd = sqrt(r.sumOf { (it - m) * (it - m) } / (r.size - 1))
         val schwankung = sd * sqrt(k.proJahr) * 100.0
         if (!schwankung.isFinite()) return null
-        val abstand = RisikoDiagramme.unterwasser(gesamt).lastOrNull()?.second ?: 0.0
-        return RisikoKachel(schwankung, risikoStufe(schwankung), minOf(0.0, abstand))
+        val abstand = RisikoDiagramme.underwaterSeries(gesamt).lastOrNull()?.second ?: 0.0
+        return RisikoKachel(schwankung, riskLevel(schwankung), minOf(0.0, abstand))
     }
 
     // ---------------------------------------------------------------------------------------------- Dividends tile
@@ -352,7 +352,7 @@ object DepotProfil {
     // aenderung: expected sum against the received one of the last twelve months in percent; null without comparison.
     class DivKachel(val naechste: Double, val letzte: Double?, val aenderung: Double?, val segmente: List<DivSegment>)
 
-    fun divKachel(erwartet: List<PortfolioTools.ExpectedDividend>, erhalten: Double?, maxSegmente: Int = 6): DivKachel? {
+    fun dividendTile(erwartet: List<PortfolioTools.ExpectedDividend>, erhalten: Double?, maxSegmente: Int = 6): DivKachel? {
         val summe = erwartet.sumOf { it.amount }
         if (!(summe >= 0.01) || !summe.isFinite()) return null
         val je = erwartet.groupBy { it.key }.map { (k, l) -> DivSegment(k, l.first().name, l.sumOf { it.amount }) }.sortedByDescending { it.betrag }

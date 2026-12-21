@@ -40,7 +40,7 @@ import app.tryfolio.i18n.FinderEtfTexte
 import app.tryfolio.i18n.Runde4Texte
 import app.tryfolio.market.Catalog
 import app.tryfolio.market.Symbols
-import app.tryfolio.market.ohneAbbruch
+import app.tryfolio.market.rethrowCancellation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -48,11 +48,11 @@ import kotlinx.coroutines.withContext
 // Universe of the stock finder: the catalog (market as tabs) or the holdings of an ETF. With an ETF there is a chip
 // "ETF: Name" instead of the market tabs; tapping the name selects another ETF, the X leads back to the catalog.
 @Composable
-internal fun FinderGrundmenge(
+internal fun FinderBaseSet(
     state: AppState, etf: FinderEtf.Etf?, onWahl: (String, String) -> Unit, onEntfernen: () -> Unit,
     produkte: Boolean = false, onProdukte: (Boolean) -> Unit = {},
 ) {
-    var blatt by rememberBlattOffen("FinderEtfUi:blatt#1")
+    var blatt by rememberSheetOpen("FinderEtfUi:blatt#1")
     Text(FinderEtfTexte.t("grund"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = 20.dp).padding(top = 12.dp, bottom = 6.dp))
     @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
     androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
@@ -62,9 +62,9 @@ internal fun FinderGrundmenge(
             Chip(app.tryfolio.i18n.EtfProdukteTexte.t("chip"), active = produkte) { onProdukte(true) }
         } else {
             Chip(FinderEtfTexte.t("katalog"), active = false) { onProdukte(false); onEntfernen() }
-            val schrift = auswahlChipSchrift(true)
+            val schrift = selectionChipTextColor(true)
             Row(
-                Modifier.weight(1f, fill = false).auswahlChip(true, horizontal = 16.dp) { blatt = true },
+                Modifier.weight(1f, fill = false).selectionChip(true, horizontal = 16.dp) { blatt = true },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(FinderEtfTexte.t("chip", etf.name), style = MaterialTheme.typography.labelLarge, color = schrift, modifier = Modifier.weight(1f, fill = false))
@@ -77,13 +77,13 @@ internal fun FinderGrundmenge(
             Chip(app.tryfolio.i18n.EtfProdukteTexte.t("chip"), active = false) { onProdukte(true) }
         }
     }
-    if (blatt) FinderEtfWahlBlatt(state, onDismiss = { blatt = false }) { s, n -> blatt = false; onWahl(s, n) }
+    if (blatt) FinderEtfChoiceSheet(state, onDismiss = { blatt = false }) { s, n -> blatt = false; onWahl(s, n) }
 }
 
 // Choice of the ETF: ETFs from portfolio and watchlist, search in the catalog and at Yahoo, a typed ticker directly.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun FinderEtfWahlBlatt(state: AppState, onDismiss: () -> Unit, onWahl: (String, String) -> Unit) {
+private fun FinderEtfChoiceSheet(state: AppState, onDismiss: () -> Unit, onWahl: (String, String) -> Unit) {
     var suche by remember { mutableStateOf("") }
     var katalog by remember { mutableStateOf<List<Catalog.Etf>>(emptyList()) }
     var gefunden by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
@@ -93,7 +93,7 @@ private fun FinderEtfWahlBlatt(state: AppState, onDismiss: () -> Unit, onWahl: (
         val q = suche.trim()
         if (q.length < 2) return@LaunchedEffect
         delay(450)
-        gefunden = ohneAbbruch { state.market.search(q) }.getOrNull().orEmpty()
+        gefunden = rethrowCancellation { state.market.search(q) }.getOrNull().orEmpty()
             .filter { it.type.equals("ETF", ignoreCase = true) }.map { it.symbol to it.name }.take(10)
     }
     val depot = remember {
@@ -132,23 +132,23 @@ private fun FinderEtfWahlBlatt(state: AppState, onDismiss: () -> Unit, onWahl: (
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
             )
             @Composable
-            fun abschnitt(titel: String, liste: List<Pair<String, String>>) {
+            fun sectionOf(titel: String, liste: List<Pair<String, String>>) {
                 if (liste.isEmpty()) return
                 Text(titel, style = MaterialTheme.typography.labelLarge, color = grau, modifier = Modifier.padding(horizontal = 20.dp).padding(top = 14.dp, bottom = 4.dp))
                 liste.forEachIndexed { i, (s, n) ->
-                    if (i > 0) Trennlinie(Modifier.padding(horizontal = 20.dp))
+                    if (i > 0) SeparatorLine(Modifier.padding(horizontal = 20.dp))
                     Column(Modifier.fillMaxWidth().clickable { onWahl(s, n) }.padding(horizontal = 20.dp, vertical = 10.dp)) {
-                        NamenText(n, style = MaterialTheme.typography.bodyMedium)
+                        NameText(n, style = MaterialTheme.typography.bodyMedium)
                         Text(s, style = MaterialTheme.typography.labelSmall, color = grau)
                     }
                 }
             }
             if (q.isEmpty()) {
-                abschnitt(FinderEtfTexte.t("blatt.depot"), depot)
-                abschnitt(FinderEtfTexte.t("blatt.watch"), watch)
-                abschnitt(FinderEtfTexte.t("blatt.katalog"), treffer)
+                sectionOf(FinderEtfTexte.t("blatt.depot"), depot)
+                sectionOf(FinderEtfTexte.t("blatt.watch"), watch)
+                sectionOf(FinderEtfTexte.t("blatt.katalog"), treffer)
             } else {
-                abschnitt(FinderEtfTexte.t("blatt.treffer"), treffer)
+                sectionOf(FinderEtfTexte.t("blatt.treffer"), treffer)
                 if (direkt != null) {
                     Text(
                         FinderEtfTexte.t("blatt.direkt", direkt), style = MaterialTheme.typography.bodyMedium, color = LocalSignal.current.link, fontWeight = FontWeight.Medium,
@@ -162,18 +162,18 @@ private fun FinderEtfWahlBlatt(state: AppState, onDismiss: () -> Unit, onWahl: (
     }
 }
 
-private fun etfAnteilProzent(x: Double): String = Fmt.pct(x, if (x < 1.0) 2 else 1)
+private fun etfWeightPercent(x: Double): String = Fmt.pct(x, if (x < 1.0) 2 else 1)
 
-private fun standTag(iso: String): String = runCatching {
+private fun asOfDay(iso: String): String = runCatching {
     Fmt.date(java.time.LocalDate.parse(iso.take(10)).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli())
 }.getOrDefault(iso)
 
 // Share of a security in the ETF for the finder's result row.
-internal fun finderEtfAnteilText(anteil: Double): String = FinderEtfTexte.t("anteil", etfAnteilProzent(anteil))
+internal fun finderEtfShareText(anteil: Double): String = FinderEtfTexte.t("anteil", etfWeightPercent(anteil))
 
 // Loading state of the holdings list: progress of the mapping or the note that there is no list. true while something is loading.
 @Composable
-internal fun FinderEtfLadeStand(stand: FinderEtfLauf.Stand?, onNeu: () -> Unit) {
+internal fun FinderEtfLoadState(stand: FinderEtfLauf.Stand?, onNeu: () -> Unit) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     when (stand?.phase) {
         FinderEtfLauf.Phase.KEINER -> EmptyHint(FinderEtfTexte.t("keiner"), app.tryfolio.i18n.S.erneutVersuchen to onNeu)
@@ -192,10 +192,10 @@ internal fun FinderEtfLadeStand(stand: FinderEtfLauf.Stand?, onNeu: () -> Unit) 
 
 // Head of the list: how many stocks can be rated, source and as-of date of the holdings list.
 @Composable
-internal fun FinderEtfKopf(stand: FinderEtfLauf.Stand, onWeitere: () -> Unit = {}) {
+internal fun FinderEtfHeader(stand: FinderEtfLauf.Stand, onWeitere: () -> Unit = {}) {
     val a = stand.abbildung ?: return
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
-    val tag = stand.stand?.let { standTag(it) }
+    val tag = stand.stand?.let { asOfDay(it) }
     val anbieter = stand.herkunft?.anbieter
     val zwilling = stand.herkunft?.zwilling
     val quelle = when {
@@ -209,7 +209,7 @@ internal fun FinderEtfKopf(stand: FinderEtfLauf.Stand, onWeitere: () -> Unit = {
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 12.dp)) {
         Text(
             if (a.fehlend.isEmpty()) FinderEtfTexte.t("kopf.alle", a.aktien.size.toString())
-            else FinderEtfTexte.t("kopf", a.aktien.size.toString(), a.gesamt.toString(), a.fehlend.size.toString(), etfAnteilProzent(a.fehlAnteil)),
+            else FinderEtfTexte.t("kopf", a.aktien.size.toString(), a.gesamt.toString(), a.fehlend.size.toString(), etfWeightPercent(a.fehlAnteil)),
             style = MaterialTheme.typography.bodySmall,
         )
         if (quelle != null) Text(quelle, style = MaterialTheme.typography.labelSmall, color = grau)
@@ -224,27 +224,27 @@ internal fun FinderEtfKopf(stand: FinderEtfLauf.Stand, onWeitere: () -> Unit = {
 
 // Securities without a ticker with metrics: not in the list, but with share at the end (nothing is silently omitted).
 @Composable
-internal fun FinderEtfFehlt(a: FinderEtf.Abbildung) {
+internal fun FinderEtfMissing(a: FinderEtf.Abbildung) {
     if (a.fehlend.isEmpty()) return
     var offen by rememberSaveable { mutableStateOf(false) }
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     Row(Modifier.fillMaxWidth().clickable { offen = !offen }.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(FinderEtfTexte.t("fehlt.titel", a.fehlend.size.toString(), etfAnteilProzent(a.fehlAnteil)), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-        AufklappPfeil(offen)
+        Text(FinderEtfTexte.t("fehlt.titel", a.fehlend.size.toString(), etfWeightPercent(a.fehlAnteil)), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+        ExpandArrow(offen)
     }
     if (!offen) return
     Text(FinderEtfTexte.t("fehlt.grund"), style = MaterialTheme.typography.labelSmall, color = grau, modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp))
     val gezeigt = a.fehlend.take(MAX_FEHLT)
     gezeigt.forEach { f ->
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.Top) {
-            NamenText(f.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            NameText(f.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.width(12.dp))
-            Text(etfAnteilProzent(f.anteil), style = MaterialTheme.typography.bodyMedium, color = grau, maxLines = 1, softWrap = false)
+            Text(etfWeightPercent(f.anteil), style = MaterialTheme.typography.bodyMedium, color = grau, maxLines = 1, softWrap = false)
         }
     }
     val rest = a.fehlend.drop(MAX_FEHLT)
     if (rest.isNotEmpty()) Text(
-        FinderEtfTexte.t("fehlt.rest", rest.size.toString(), etfAnteilProzent(rest.sumOf { it.anteil })), style = MaterialTheme.typography.labelSmall, color = grau,
+        FinderEtfTexte.t("fehlt.rest", rest.size.toString(), etfWeightPercent(rest.sumOf { it.anteil })), style = MaterialTheme.typography.labelSmall, color = grau,
         modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
     )
     Spacer(Modifier.height(4.dp))

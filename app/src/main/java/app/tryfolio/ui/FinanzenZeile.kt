@@ -25,7 +25,7 @@ import app.tryfolio.i18n.r2
 // one line each. Label on the left, on the right the amount and in a fixed column the change versus the previous year as a colored
 // triangle with percent (or, on a sign change, in words). A tap opens the financials.
 @Composable
-internal fun FinanzenZeile(
+internal fun FinancialsRow(
     ampel: Bewertungsblick.Ampel?,
     umsatz: String, umsatzPct: Double?,
     gewinn: String?, gewinnPct: Double?, gewinnWechsel: String?, gewinnWechselRichtung: Double?,
@@ -39,9 +39,9 @@ internal fun FinanzenZeile(
         Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 20.dp, vertical = 10.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        AmpelPunkt(ampelZeichen(ampel), ampelFarbe(ampel), Modifier.padding(end = 12.dp, top = 2.dp))
+        TrafficLightDot(trafficLightSymbol(ampel), trafficLightColor(ampel), Modifier.padding(end = 12.dp, top = 2.dp))
         Column(Modifier.weight(1f)) {
-            ZeilenTitel(titel)
+            RowTitle(titel)
             // [0.84] Both lines with the same column width for the change, so that amounts and percentages line up.
             // With a loss in both years the column only has the percentage, the sentence („Verlust 124 % größer“, Loss 124 % larger) below (request 29.11.)
             val umsatzText = umsatzPct?.let { Fmt.signedPct(it, 0) }
@@ -57,10 +57,10 @@ internal fun FinanzenZeile(
             val spalte = with(dichte) {
                 listOfNotNull(umsatzText, gewinnText).maxOfOrNull { messer.measure(it, stil, maxLines = 1, softWrap = false).size.width }?.toDp()
             }?.let { it + 22.dp } ?: 0.dp
-            FinanzenWert(S.revenue, umsatz, umsatzText, umsatzPct, spalte)
-            if (gewinn != null) FinanzenWert(S.bkGewinn, gewinn, gewinnText, gewinnRichtung, spalte)
+            FinancialsValue(S.revenue, umsatz, umsatzText, umsatzPct, spalte)
+            if (gewinn != null) FinancialsValue(S.bkGewinn, gewinn, gewinnText, gewinnRichtung, spalte)
             val satz = listOfNotNull(gewinnVerlust?.takeIf { v -> unter?.contains(v) != true }, unter?.takeIf { it.isNotBlank() }).joinToString("  ")
-            if (satz.isNotBlank()) PunktText(satz, modifier = Modifier.padding(top = 2.dp), maxZeilen = 3)
+            if (satz.isNotBlank()) DotSeparatedText(satz, modifier = Modifier.padding(top = 2.dp), maxZeilen = 3)
         }
         Spacer(Modifier.width(8.dp))
         Box(Modifier.padding(top = 2.dp)) { ChevronRight() }
@@ -70,7 +70,7 @@ internal fun FinanzenZeile(
 // One line: label on the left, amount, then the change in a column of equal minimum width. A sign change
 // is short („Aus Verlust“, From loss) with a triangle in the same column.
 @Composable
-private fun FinanzenWert(name: String, betrag: String, text: String?, richtung: Double?, spalte: androidx.compose.ui.unit.Dp) {
+private fun FinancialsValue(name: String, betrag: String, text: String?, richtung: Double?, spalte: androidx.compose.ui.unit.Dp) {
     Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         // The label is measured first and never wraps (long change texts must not squeeze it)
         Text(name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)

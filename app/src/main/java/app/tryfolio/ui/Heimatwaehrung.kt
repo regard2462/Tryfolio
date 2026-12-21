@@ -12,7 +12,7 @@ object Heimatwaehrung {
 
     // Currency of the home exchange, if it is neither the chosen nor the second currency of the display and the app has an
     // exchange rate for it; otherwise null. Pence and US cent (Yahoo: GBp, GBX, USd, USX) count as pound and dollar.
-    fun waehrung(heimat: String?, kurse: Map<String, Double>): String? {
+    fun currencyOf(heimat: String?, kurse: Map<String, Double>): String? {
         val w = when (heimat) {
             null, "" -> return null
             "GBp", "GBX" -> "GBP"
@@ -25,7 +25,7 @@ object Heimatwaehrung {
 
     // Next display after stufe of stufen currencies of the app: the next level; if the home currency (if there is
     // one) is after nach levels, it comes in between. Result: level and whether the home currency applies.
-    fun naechste(stufe: Int, stufen: Int, heimatMoeglich: Boolean, inHeimat: Boolean, nach: Int = Fmt.originalNach): Pair<Int, Boolean> {
+    fun nextAfter(stufe: Int, stufen: Int, heimatMoeglich: Boolean, inHeimat: Boolean, nach: Int = Fmt.originalNach): Pair<Int, Boolean> {
         val n = stufen.coerceAtLeast(1)
         return when {
             inHeimat -> Math.floorMod(nach, n) to false
@@ -64,14 +64,14 @@ class KursFormat(
     // Index: the level is a number of points, not a money amount (factor computes from the app's euro value back to the source's level)
     val punkte: Boolean get() = punkteFaktor > 0 && punkteFaktor.isFinite()
 
-    fun preis(euro: Double): String = if (paar) Fmt.paarKurs(euro * paarFaktor) else if (punkte) Fmt.paarKurs(euro * punkteFaktor) else if (inHeimat) Fmt.price(euro * jeEuro!!, zeichen) else if (nativ) Fmt.price(euro * nativFaktor, nativZeichen) else Fmt.price(euro)
+    fun priceFor(euro: Double): String = if (paar) Fmt.pairRateText(euro * paarFaktor) else if (punkte) Fmt.pairRateText(euro * punkteFaktor) else if (inHeimat) Fmt.price(euro * jeEuro!!, zeichen) else if (nativ) Fmt.price(euro * nativFaktor, nativZeichen) else Fmt.price(euro)
 
-    fun geld(euro: Double): String = if (inHeimat) Fmt.moneyIn(euro * jeEuro!!, zeichen) else if (nativ) Fmt.moneyIn(euro * nativFaktor, nativZeichen) else Fmt.money(euro)
+    fun moneyText(euro: Double): String = if (inHeimat) Fmt.moneyIn(euro * jeEuro!!, zeichen) else if (nativ) Fmt.moneyIn(euro * nativFaktor, nativZeichen) else Fmt.money(euro)
 
     // Change of a price: for the pair in price points, otherwise as amount
-    fun aenderung(euro: Double): String = if (paar) Fmt.paarKurs(euro * paarFaktor) else if (punkte) Fmt.paarKurs(euro * punkteFaktor) else geld(euro)
+    fun changeOf(euro: Double): String = if (paar) Fmt.pairRateText(euro * paarFaktor) else if (punkte) Fmt.pairRateText(euro * punkteFaktor) else moneyText(euro)
 
-    fun geldMitVorzeichen(euro: Double): String = (if (euro > 0) "+" else "") + geld(euro)
+    fun moneyWithSign(euro: Double): String = (if (euro > 0) "+" else "") + moneyText(euro)
 
-    fun kompakt(euro: Double): String = if (inHeimat) Fmt.compact(euro * jeEuro!!) + " " + waehrung else if (nativ) Fmt.mitSymbol(Fmt.compact(euro * nativFaktor), nativZeichen) else Fmt.compactMoney(euro)
+    fun compacted(euro: Double): String = if (inHeimat) Fmt.compact(euro * jeEuro!!) + " " + waehrung else if (nativ) Fmt.textWithSymbol(Fmt.compact(euro * nativFaktor), nativZeichen) else Fmt.compactMoney(euro)
 }

@@ -15,68 +15,68 @@ class Fassung080FdaAnzeigeTest {
     private val wegovy05 = "Wegovy (semaglutide) Injection, 0.5 mg/0.5 mL, 4 Single-Dose Prefilled Pens, Manufactured by: Novo Nordisk A/S, NDC 0169-4505-14"
     private val grund = "Presence of Particulate Matter: visible particles were found in a small number of prefilled pens during routine inspection."
 
-    private fun rueckruf(nr: String, produkt: String, g: String = grund, tag: String = "2026-09-30", klasse: Int = 2, geraet: Boolean = false) =
+    private fun productRecall(nr: String, produkt: String, g: String = grund, tag: String = "2026-09-30", klasse: Int = 2, geraet: Boolean = false) =
         Fda.Rueckruf(nr, klasse, produkt, g, tag, true, geraet)
 
-    @Test fun markeInNormalerSchreibweise() {
-        assertEquals("Awiqli FlexTouch", FdaAnzeige.markenName("AWIQLI FLEXTOUCH"))
-        assertEquals("Wegovy", FdaAnzeige.markenName("WEGOVY"))
-        assertEquals("Mounjaro KwikPen", FdaAnzeige.markenName("MOUNJARO KWIKPEN"))
-        assertEquals("Zepbound XR", FdaAnzeige.markenName("ZEPBOUND XR"))
+    @Test fun brandInNormalSpelling() {
+        assertEquals("Awiqli FlexTouch", FdaAnzeige.brandName("AWIQLI FLEXTOUCH"))
+        assertEquals("Wegovy", FdaAnzeige.brandName("WEGOVY"))
+        assertEquals("Mounjaro KwikPen", FdaAnzeige.brandName("MOUNJARO KWIKPEN"))
+        assertEquals("Zepbound XR", FdaAnzeige.brandName("ZEPBOUND XR"))
         // Mixed case stays
-        assertEquals("iPhone Pen", FdaAnzeige.markenName("iPhone Pen"))
+        assertEquals("iPhone Pen", FdaAnzeige.brandName("iPhone Pen"))
     }
 
-    @Test fun wirkstoffNurAnfangGross() {
-        assertEquals("Insulin degludec", FdaAnzeige.wirkstoffName("INSULIN DEGLUDEC"))
+    @Test fun activeIngredientOnlyCapitalized() {
+        assertEquals("Insulin degludec", FdaAnzeige.ingredientName("INSULIN DEGLUDEC"))
     }
 
-    @Test fun produktNameBisZumKommaMitStaerke() {
-        assertEquals("Wegovy", FdaAnzeige.produktName(wegovy1))
-        assertEquals("1 mg/0.5 mL", FdaAnzeige.staerke(wegovy1))
-        assertEquals("0.5 mg/0.5 mL", FdaAnzeige.staerke(wegovy05))
+    @Test fun productNameUpToCommaWithStrength() {
+        assertEquals("Wegovy", FdaAnzeige.fdaProductName(wegovy1))
+        assertEquals("1 mg/0.5 mL", FdaAnzeige.strengthOf(wegovy1))
+        assertEquals("0.5 mg/0.5 mL", FdaAnzeige.strengthOf(wegovy05))
     }
 
-    @Test fun produktNameOhneStaerkeUndDarreichungsform() {
-        assertEquals("Insulin Aspart", FdaAnzeige.produktName("Insulin Aspart Injection 100 units/mL"))
-        assertEquals("Metformin", FdaAnzeige.produktName("Metformin Hydrochloride Tablets USP, 500 mg, 100 count").substringBefore(' '))
-        assertNull(FdaAnzeige.staerke("Blutzuckermessgeraet, Modell 5"))
+    @Test fun productNameWithoutStrengthAndDosageForm() {
+        assertEquals("Insulin Aspart", FdaAnzeige.fdaProductName("Insulin Aspart Injection 100 units/mL"))
+        assertEquals("Metformin", FdaAnzeige.fdaProductName("Metformin Hydrochloride Tablets USP, 500 mg, 100 count").substringBefore(' '))
+        assertNull(FdaAnzeige.strengthOf("Blutzuckermessgeraet, Modell 5"))
     }
 
-    @Test fun geraeteBehaltTypenbezeichnung() {
-        assertEquals("Medtronic 780G Insulin Pump", FdaAnzeige.produktName("Medtronic 780G Insulin Pump, Model MMT-1895", geraet = true))
+    @Test fun devicesKeepModelDesignation() {
+        assertEquals("Medtronic 780G Insulin Pump", FdaAnzeige.fdaProductName("Medtronic 780G Insulin Pump, Model MMT-1895", geraet = true))
     }
 
-    @Test fun langerNameBrichtAnWortgrenzeOhneAuslassung() {
-        val n = FdaAnzeige.produktName("Extended Release Combination Antiretroviral Therapy Kit Version, extra")
+    @Test fun longNameBreaksAtWordBoundaryWithoutEllipsis() {
+        val n = FdaAnzeige.fdaProductName("Extended Release Combination Antiretroviral Therapy Kit Version, extra")
         assertTrue(n.length <= 40)
         assertFalse(n.contains("…") || n.contains("..."))
         assertTrue("Extended Release Combination Antiretroviral Therapy Kit Version".startsWith(n))
     }
 
-    @Test fun grundBisZumDoppelpunkt() {
-        assertEquals("Presence of Particulate Matter", FdaAnzeige.grundKurz(grund))
+    @Test fun reasonUpToTheColon() {
+        assertEquals("Presence of Particulate Matter", FdaAnzeige.shortRecallReason(grund))
     }
 
-    @Test fun grundOhneDoppelpunktErsterSatzGekuerzt() {
+    @Test fun reasonWithoutColonFirstSentenceShortened() {
         val g = "Product was mislabeled with the wrong strength on the carton. Other text follows here."
-        assertEquals("Product was mislabeled with the wrong strength on the carton", FdaAnzeige.grundKurz(g))
+        assertEquals("Product was mislabeled with the wrong strength on the carton", FdaAnzeige.shortRecallReason(g))
         val lang = "Lack of assurance of sterility because the manufacturer failed to validate the sterilization cycle of the filling line used for several batches"
-        val k = FdaAnzeige.grundKurz(lang)
+        val k = FdaAnzeige.shortRecallReason(lang)
         assertTrue(k.length <= 70)
         assertTrue(lang.startsWith(k))
         assertFalse(k.endsWith(" ") || k.endsWith(","))
         assertFalse(k.contains("…"))
     }
 
-    @Test fun kuerzenLaesstKurzesUndEntferntFuellwortAmEnde() {
-        assertEquals("Kurzer Text", FdaAnzeige.kuerzen("Kurzer Text", 20))
-        assertEquals("Kontamination", FdaAnzeige.kuerzen("Kontamination der Fertigspritze", 20))
-        assertEquals("Lack of sterility", FdaAnzeige.kuerzen("Lack of sterility and the rest", 22))
+    @Test fun shorteningKeepsShortTextAndRemovesTrailingFiller() {
+        assertEquals("Kurzer Text", FdaAnzeige.trimDown("Kurzer Text", 20))
+        assertEquals("Kontamination", FdaAnzeige.trimDown("Kontamination der Fertigspritze", 20))
+        assertEquals("Lack of sterility", FdaAnzeige.trimDown("Lack of sterility and the rest", 22))
     }
 
-    @Test fun gleicheRueckrufeWerdenEineZeile() {
-        val z = FdaAnzeige.rueckrufZeilen(listOf(rueckruf("D-1", wegovy1), rueckruf("D-2", wegovy05)))
+    @Test fun identicalRecallsBecomeOneRow() {
+        val z = FdaAnzeige.recallRows(listOf(productRecall("D-1", wegovy1), productRecall("D-2", wegovy05)))
         assertEquals(1, z.size)
         assertEquals("Wegovy", z[0].name)
         assertEquals(2, z[0].packungen)
@@ -85,39 +85,39 @@ class Fassung080FdaAnzeigeTest {
         assertEquals(2, z[0].beschreibungen.size)
     }
 
-    @Test fun einzelnerRueckrufBehaeltStaerke() {
-        val z = FdaAnzeige.rueckrufZeilen(listOf(rueckruf("D-1", wegovy1)))
+    @Test fun singleRecallKeepsStrength() {
+        val z = FdaAnzeige.recallRows(listOf(productRecall("D-1", wegovy1)))
         assertEquals("1 mg/0.5 mL", z.single().staerke)
         assertEquals(1, z.single().packungen)
     }
 
-    @Test fun andererTagOderGrundBleibtGetrennt() {
-        val z = FdaAnzeige.rueckrufZeilen(listOf(
-            rueckruf("D-1", wegovy1),
-            rueckruf("D-2", wegovy05, tag = "2026-10-05"),
-            rueckruf("D-3", wegovy05, g = "CGMP Deviations: records missing"),
+    @Test fun differentDayOrReasonStaysSeparate() {
+        val z = FdaAnzeige.recallRows(listOf(
+            productRecall("D-1", wegovy1),
+            productRecall("D-2", wegovy05, tag = "2026-10-05"),
+            productRecall("D-3", wegovy05, g = "CGMP Deviations: records missing"),
         ))
         assertEquals(3, z.size)
     }
 
-    @Test fun sortiertNachKlasseDannNeuesteZuerst() {
-        val z = FdaAnzeige.rueckrufZeilen(listOf(
-            rueckruf("D-1", "Alpha, 1 mg", klasse = 3, tag = "2026-10-01"),
-            rueckruf("D-2", "Beta, 1 mg", klasse = 1, tag = "2026-01-01"),
-            rueckruf("D-3", "Gamma, 1 mg", klasse = 2, tag = "2026-02-01"),
-            rueckruf("D-4", "Delta, 1 mg", klasse = 2, tag = "2026-05-01"),
-            rueckruf("D-5", "Eta, 1 mg", klasse = 0, tag = "2026-11-01"),
+    @Test fun sortedByClassThenNewestFirst() {
+        val z = FdaAnzeige.recallRows(listOf(
+            productRecall("D-1", "Alpha, 1 mg", klasse = 3, tag = "2026-10-01"),
+            productRecall("D-2", "Beta, 1 mg", klasse = 1, tag = "2026-01-01"),
+            productRecall("D-3", "Gamma, 1 mg", klasse = 2, tag = "2026-02-01"),
+            productRecall("D-4", "Delta, 1 mg", klasse = 2, tag = "2026-05-01"),
+            productRecall("D-5", "Eta, 1 mg", klasse = 0, tag = "2026-11-01"),
         ))
         assertEquals(listOf("Beta", "Delta", "Gamma", "Alpha", "Eta"), z.map { it.name })
     }
 
-    @Test fun zulassungenGleicherMarkeEineZeile() {
+    @Test fun approvalsOfSameBrandInOneRow() {
         val l = listOf(
             Fda.Zulassung("BLA1", "AWIQLI FLEXTOUCH", "INSULIN ICODEC", Fda.Art.NEU, "2026-03-10", true),
             Fda.Zulassung("BLA1", "AWIQLI FLEXTOUCH", "INSULIN ICODEC", Fda.Art.ANWENDUNG, "2026-08-02", false),
             Fda.Zulassung("NDA2", "OZEMPIC", "SEMAGLUTIDE", Fda.Art.ANWENDUNG, "2026-06-01", false),
         )
-        val z = FdaAnzeige.zulassungsZeilen(l)
+        val z = FdaAnzeige.approvalRows(l)
         assertEquals(2, z.size)
         assertEquals("Awiqli FlexTouch", z[0].marke)
         assertEquals(2, z[0].anzahl)
@@ -128,21 +128,21 @@ class Fassung080FdaAnzeigeTest {
         assertEquals("Ozempic", z[1].marke)
     }
 
-    @Test fun zulassungOhneMarkeNimmtWirkstoff() {
-        val z = FdaAnzeige.zulassungsZeilen(listOf(Fda.Zulassung("NDA9", "", "SEMAGLUTIDE", Fda.Art.ORIGINAL, "2026-04-01", false)))
+    @Test fun approvalWithoutBrandUsesActiveIngredient() {
+        val z = FdaAnzeige.approvalRows(listOf(Fda.Zulassung("NDA9", "", "SEMAGLUTIDE", Fda.Art.ORIGINAL, "2026-04-01", false)))
         assertEquals("Semaglutide", z.single().marke)
         assertEquals("", z.single().wirkstoff)
     }
 
-    @Test fun achseZwoelfKalendermonate() {
-        val a = FdaAnzeige.achse(LocalDate.of(2026, 11, 14))
+    @Test fun axisTwelveCalendarMonths() {
+        val a = FdaAnzeige.axisFor(LocalDate.of(2026, 11, 14))
         assertEquals(LocalDate.of(2025, 12, 1), a.von)
         assertEquals(365, a.tage)
-        assertEquals(LocalDate.of(2026, 3, 1), a.monat(3))
+        assertEquals(LocalDate.of(2026, 3, 1), a.monthOf(3))
     }
 
-    @Test fun positionAufDerAchse() {
-        val a = FdaAnzeige.achse(LocalDate.of(2026, 11, 14))
+    @Test fun positionOnTheAxis() {
+        val a = FdaAnzeige.axisFor(LocalDate.of(2026, 11, 14))
         val anfang = FdaAnzeige.position("2025-12-01", a)
         val ende = FdaAnzeige.position("2026-11-30", a)
         assertNotNull(anfang); assertNotNull(ende)

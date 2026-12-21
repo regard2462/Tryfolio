@@ -24,35 +24,35 @@ ASO  2026  1.97
 
     @Test
     fun statusElNinoAdvisory() {
-        assertEquals("EL_NINO_ADVISORY", Enso.statusLesen(seite, 1L)!!.zustand)
+        assertEquals("EL_NINO_ADVISORY", Enso.parseEnsoStatus(seite, 1L)!!.zustand)
     }
 
     @Test
-    fun statusAusAnderenStufen() {
-        fun s(t: String) = Enso.statusLesen("<strong>ENSO Alert System Status: </strong><span>$t</span> Synopsis: El Ni&ntilde;o", 1L)?.zustand
+    fun statusFromOtherLevels() {
+        fun s(t: String) = Enso.parseEnsoStatus("<strong>ENSO Alert System Status: </strong><span>$t</span> Synopsis: El Ni&ntilde;o", 1L)?.zustand
         assertEquals("LA_NINA_WATCH", s("La Ni&ntilde;a Watch"))
         assertEquals("EL_NINO_WATCH", s("El Ni&ntilde;o Watch"))
         assertEquals("NEUTRAL", s("Not Active"))
-        assertNull(Enso.statusLesen("<html>nichts</html>", 1L))
+        assertNull(Enso.parseEnsoStatus("<html>nichts</html>", 1L))
     }
 
     @Test
-    fun indexLesen() {
-        val i = Enso.indexLesen(roni, 1L)!!
+    fun parseEnsoIndex() {
+        val i = Enso.parseEnsoIndex(roni, 1L)!!
         assertEquals(6, i.punkte.size)
         assertEquals("ASO", i.punkte.last().saison)
         assertEquals(2026, i.punkte.last().jahr)
         assertEquals(1.97, i.punkte.last().wert, 1e-9)
-        assertNull(Enso.indexLesen("nur Kopf", 1L))
+        assertNull(Enso.parseEnsoIndex("nur Kopf", 1L))
     }
 
     @Test
-    fun staerkeStufen() {
-        assertEquals(4, Enso.staerke(1.97 + 0.03))
-        assertEquals(3, Enso.staerke(1.5))
-        assertEquals(2, Enso.staerke(1.0))
-        assertEquals(1, Enso.staerke(0.5))
-        assertEquals(0, Enso.staerke(0.49))
-        assertEquals(-3, Enso.staerke(-1.6))
+    fun strengthLevels() {
+        assertEquals(4, Enso.strengthOf(1.97 + 0.03))
+        assertEquals(3, Enso.strengthOf(1.5))
+        assertEquals(2, Enso.strengthOf(1.0))
+        assertEquals(1, Enso.strengthOf(0.5))
+        assertEquals(0, Enso.strengthOf(0.49))
+        assertEquals(-3, Enso.strengthOf(-1.6))
     }
 }

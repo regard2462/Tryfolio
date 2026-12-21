@@ -13,8 +13,8 @@ import org.junit.Test
 class Fassung084KlimaLaenderTest {
 
     @Test
-    fun cckpAdresseHatElfFelderUndKorrekteParameter() {
-        val url = KlimaLaenderApi.cckpAdresse(
+    fun cckpUrlHasElevenFieldsAndCorrectParameters() {
+        val url = KlimaLaenderApi.cckpUrl(
             iso3Liste = "deu",
             variable = "tas",
             zeitraum = KlimaLaenderApi.Zeitraum.ENDE,
@@ -30,7 +30,7 @@ class Fassung084KlimaLaenderTest {
     }
 
     @Test
-    fun cckpParserLiestAnomalienUndIgnoriertLueckenOderFehler() {
+    fun cckpParserReadsAnomaliesAndIgnoresGapsOrErrors() {
         val fixture = """
             {
               "metadata": { "status": "success" },
@@ -60,7 +60,7 @@ class Fassung084KlimaLaenderTest {
     }
 
     @Test
-    fun cckpParserUnterstuetztMehrvariablenEbene() {
+    fun cckpParserSupportsMultiVariableLevel() {
         val multiFixture = """
             {
               "metadata": { "status": "success" },
@@ -79,7 +79,7 @@ class Fassung084KlimaLaenderTest {
     }
 
     @Test
-    fun weltbankParserLiestIndikatorenUndVerwirftNullUndLeereCodes() {
+    fun worldBankParserReadsIndicatorsDropsNullAndEmpty() {
         val wbFixture = """
             [
               { "page": 1, "pages": 1, "per_page": 400, "total": 5, "lastupdated": "2026-11-11" },
@@ -93,17 +93,17 @@ class Fassung084KlimaLaenderTest {
             ]
         """.trimIndent()
 
-        val werte = KlimaLaenderApi.parseWeltbankIndikator(wbFixture)
+        val werte = KlimaLaenderApi.parseWorldBankIndicator(wbFixture)
         assertEquals(2, werte.size)
         assertEquals(7.12, werte["DEU"]!!.wert, 0.001)
         assertEquals(2024, werte["DEU"]!!.jahr)
         assertEquals(0.283, werte["AFG"]!!.wert, 0.001)
         assertNull(werte["XKX"])
-        assertTrue(KlimaLaenderApi.parseWeltbankIndikator("[]").isEmpty())
+        assertTrue(KlimaLaenderApi.parseWorldBankIndicator("[]").isEmpty())
     }
 
     @Test
-    fun expositionsIndexBerechnetNiedrigHochUndNormiertOhneNullsetzung() {
+    fun exposureIndexComputesLowHighNormalizedWithoutZeroing() {
         val niedrigCckp = KlimaLaenderApi.CckpLandStand(
             iso3 = "NOR",
             szenario = KlimaLaenderApi.Szenario.SSP126,
@@ -119,7 +119,7 @@ class Fassung084KlimaLaenderTest {
             co2IntensitaetBip = KlimaLaenderApi.WbWert(0.11, 2024),
             rohstoffrentenPct = KlimaLaenderApi.WbWert(5.0, 2021),
         )
-        val expNiedrig = KlimaLaenderApi.berechneExpositionsIndex(niedrigCckp, niedrigWb)
+        val expNiedrig = KlimaLaenderApi.computeExposureIndex(niedrigCckp, niedrigWb)
         assertNotNull(expNiedrig)
         assertEquals(KlimaLaenderApi.ExpositionsStufe.NIEDRIG, expNiedrig!!.stufe)
         assertEquals(7, expNiedrig.genutzteFaktoren)
@@ -140,20 +140,20 @@ class Fassung084KlimaLaenderTest {
             co2IntensitaetBip = KlimaLaenderApi.WbWert(1.05, 2024),
             rohstoffrentenPct = KlimaLaenderApi.WbWert(18.0, 2021),
         )
-        val expHoch = KlimaLaenderApi.berechneExpositionsIndex(hochCckp, hochWb)
+        val expHoch = KlimaLaenderApi.computeExposureIndex(hochCckp, hochWb)
         assertNotNull(expHoch)
         assertEquals(KlimaLaenderApi.ExpositionsStufe.HOCH, expHoch!!.stufe)
         assertTrue(expHoch.punktzahl >= 70.0)
 
         // Missing factors must never be counted as 0: only 2 high factors -> still high
-        val teilExp = KlimaLaenderApi.berechneExpositionsIndex(hochCckp, null)
+        val teilExp = KlimaLaenderApi.computeExposureIndex(hochCckp, null)
         assertNotNull(teilExp)
         assertEquals(2, teilExp!!.genutzteFaktoren)
         assertEquals(KlimaLaenderApi.ExpositionsStufe.HOCH, teilExp.stufe)
         assertNull(teilExp.uebergang)
 
         // Only 1 factor -> too few for an index
-        val zuWenig = KlimaLaenderApi.berechneExpositionsIndex(
+        val zuWenig = KlimaLaenderApi.computeExposureIndex(
             KlimaLaenderApi.CckpLandStand(
                 iso3 = "DEU",
                 szenario = KlimaLaenderApi.Szenario.SSP245,
@@ -166,9 +166,9 @@ class Fassung084KlimaLaenderTest {
     }
 
     @Test
-    fun texteSindZweisprachigVollstaendigUndOhneGesperrteQuellen() {
-        val deKeys = KlimaLaender084Texte.schluessel(deutsch = true)
-        val enKeys = KlimaLaender084Texte.schluessel(deutsch = false)
+    fun textsBilingualCompleteWithoutBlockedSources() {
+        val deKeys = KlimaLaender084Texte.keyOf(deutsch = true)
+        val enKeys = KlimaLaender084Texte.keyOf(deutsch = false)
         assertEquals(deKeys, enKeys)
         assertTrue(deKeys.size >= 25)
 

@@ -25,19 +25,19 @@ import app.tryfolio.AppState
 import app.tryfolio.i18n.S
 import app.tryfolio.market.Politik
 import app.tryfolio.market.TranskriptPaket
-import app.tryfolio.plattform.rememberOeffnenQuelle
+import app.tryfolio.plattform.rememberSourceOpener
 
 // Card on the transcripts with one setting for the whole app: instructions and a quarter's sheet show the same card and
 // the same state (TranskriptPaket.zustand). The app fetches nothing itself: the link opens the file page at Hugging Face in the browser, the
 // downloaded file is chosen with "Datei importieren". Missing: link and import. Reading: progress and cancel. Present: status and
 // delete. Error: text, link and import for a new attempt.
 @Composable
-internal fun TranskriptPaketKarte(state: AppState, modifier: Modifier = Modifier) {
+internal fun TranscriptPackCard(state: AppState, modifier: Modifier = Modifier) {
     val zustand by TranskriptPaket.zustand.collectAsStateWithLifecycle()
     val uri = LocalUriHandler.current
-    val wahl = rememberOeffnenQuelle { _, quelle ->
+    val wahl = rememberSourceOpener { _, quelle ->
         if (quelle == null) state.showToast(S.transkriptFehlerPaket)
-        else state.transkriptDateiImport(quelle) { q -> q.schliessen(); state.showToast(S.transkriptFalscheDatei) }
+        else state.importTranscriptFile(quelle) { q -> q.closeIt(); state.showToast(S.transkriptFalscheDatei) }
     }
     val aktionen: @Composable () -> Unit = {
         FloatingPill(S.transkriptLink, modifier = Modifier.fillMaxWidth(), filled = false) { runCatching { uri.openUri(TranskriptPaket.DATEISEITE) } }
@@ -55,17 +55,17 @@ internal fun TranskriptPaketKarte(state: AppState, modifier: Modifier = Modifier
         when (val z = zustand) {
             is TranskriptPaket.Zustand.Fehlt -> aktionen()
             is TranskriptPaket.Zustand.Laedt -> {
-                Text(S.transkriptLaedt(megabyte(z.gelesen), megabyte(z.gesamt)), style = MaterialTheme.typography.bodyMedium)
+                Text(S.transcriptLoading(megabyte(z.gelesen), megabyte(z.gesamt)), style = MaterialTheme.typography.bodyMedium)
                 LinearProgressIndicator(
                     progress = { if (z.gesamt > 0) (z.gelesen.toFloat() / z.gesamt).coerceIn(0f, 1f) else 0f },
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 )
-                TextButton(onClick = { state.transkriptImportAbbrechen() }) { Text(S.transkriptAbbrechen) }
+                TextButton(onClick = { state.cancelTranscriptImport() }) { Text(S.transkriptAbbrechen) }
             }
             is TranskriptPaket.Zustand.Da -> Column {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(S.transkriptDa(standText(z.stand), megabyte(z.bytes)), style = MaterialTheme.typography.bodyMedium)
-                    TextButton(onClick = { state.transkriptPaketLoeschen() }) { Text(S.transkriptLoeschen) }
+                    Text(S.transcriptAvailable(dataStateText(z.stand), megabyte(z.bytes)), style = MaterialTheme.typography.bodyMedium)
+                    TextButton(onClick = { state.deleteTranscriptPack() }) { Text(S.transkriptLoeschen) }
                 }
                 Text(S.transkriptDateiLoeschbar, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -87,4 +87,4 @@ internal fun TranskriptPaketKarte(state: AppState, modifier: Modifier = Modifier
 
 internal fun megabyte(bytes: Long): String = Fmt.num(bytes / 1_000_000.0, 1) + " MB"
 
-private fun standText(stand: String): String = Politik.tag(stand).takeIf { it > 0 }?.let { Fmt.date(it) } ?: stand
+private fun dataStateText(stand: String): String = Politik.dayOf(stand).takeIf { it > 0 }?.let { Fmt.date(it) } ?: stand

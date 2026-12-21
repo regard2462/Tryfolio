@@ -9,23 +9,23 @@ import org.junit.Test
 // Version 0.77: link to the CFPB complaint database.
 class Fassung077BeschwerdenTest {
 
-    @Test fun adresseMitGeglaettetemNamen() {
+    @Test fun urlWithCleanedName() {
         assertEquals(
             "https://www.consumerfinance.gov/data-research/consumer-complaints/search/?searchField=company&searchText=JPMORGAN+CHASE&from=0&size=25",
-            Verbraucherbeschwerden.adresse("JPMorgan Chase & Co."),
+            Verbraucherbeschwerden.addressFrom("JPMorgan Chase & Co."),
         )
         assertEquals(
             "https://www.consumerfinance.gov/data-research/consumer-complaints/search/?searchField=company&searchText=WELLS+FARGO&from=0&size=25",
-            Verbraucherbeschwerden.adresse("Wells Fargo & Company"),
+            Verbraucherbeschwerden.addressFrom("Wells Fargo & Company"),
         )
-        assertNull(Verbraucherbeschwerden.adresse("  "))
+        assertNull(Verbraucherbeschwerden.addressFrom("  "))
     }
 
-    @Test fun nurPassendeBranchen() {
-        assertTrue(Verbraucherbeschwerden.betroffen("Banks - Diversified"))
-        assertTrue(Verbraucherbeschwerden.betroffen("Credit Services"))
-        assertTrue(Verbraucherbeschwerden.betroffen("Mortgage Finance"))
-        assertFalse(Verbraucherbeschwerden.betroffen("Auto Manufacturers"))
-        assertFalse(Verbraucherbeschwerden.betroffen("Insurance - Life"))
+    @Test fun onlyMatchingIndustries() {
+        assertTrue(Verbraucherbeschwerden.affectedOnes("Banks - Diversified"))
+        assertTrue(Verbraucherbeschwerden.affectedOnes("Credit Services"))
+        assertTrue(Verbraucherbeschwerden.affectedOnes("Mortgage Finance"))
+        assertFalse(Verbraucherbeschwerden.affectedOnes("Auto Manufacturers"))
+        assertFalse(Verbraucherbeschwerden.affectedOnes("Insurance - Life"))
     }
 }

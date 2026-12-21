@@ -13,14 +13,14 @@ class Fassung080WerkzeugBuendelTest {
     private val buendel = WERKZEUG_GRUPPEN.flatMap { it.second }
 
     @Test
-    fun zehnZeilenInDreiGruppen() {
+    fun tenRowsInThreeGroups() {
         assertEquals(3, WERKZEUG_GRUPPEN.size)
         assertEquals(10, buendel.size)
         assertEquals(10, buendel.map { it.schluessel }.toSet().size)
     }
 
     @Test
-    fun jedesWerkzeugStehtInGenauEinemBuendel() {
+    fun everyToolIsInExactlyOneBundle() {
         val alle = buendel.flatMap { it.werkzeuge }
         // Nothing twice
         assertEquals(alle.size, alle.toSet().size)
@@ -31,27 +31,27 @@ class Fassung080WerkzeugBuendelTest {
     }
 
     @Test
-    fun startseiteJeWerkzeug() {
+    fun startPagePerTool() {
         PortfolioTool.entries.forEach { t ->
-            val b = buendelVon(t)
+            val b = bundleOf(t)
             assertNotNull("ohne Buendel: $t", b)
             // The tool's page in the sheet is its position in the bundle
             assertTrue(b!!.tools.indexOf(t) >= 0)
         }
-        assertEquals(CHECK_SEITEN, buendelVon(PortfolioTool.SCENARIO)!!.tools)
-        assertEquals(listOf(PortfolioTool.STUFEN, PortfolioTool.HAEUSER), buendelVon(PortfolioTool.HAEUSER)!!.tools)
-        assertEquals(1, buendelVon(PortfolioTool.FINDER)!!.tools.size)
+        assertEquals(CHECK_SEITEN, bundleOf(PortfolioTool.SCENARIO)!!.tools)
+        assertEquals(listOf(PortfolioTool.STUFEN, PortfolioTool.HAEUSER), bundleOf(PortfolioTool.HAEUSER)!!.tools)
+        assertEquals(1, bundleOf(PortfolioTool.FINDER)!!.tools.size)
     }
 
     @Test
-    fun nurDepotverlaufUndFinderStehenAllein() {
+    fun onlyPortfolioHistoryAndFinderStandAlone() {
         val allein = buendel.filter { it.werkzeuge.size == 1 }.map { it.schluessel }.toSet()
         assertEquals(setOf(WZ_VERLAUF, PortfolioTool.FINDER.name), allein)
         assertTrue(buendel.first { it.schluessel == WZ_VERLAUF }.verlauf)
     }
 
     @Test
-    fun titelUndUnterzeilenNichtLeerInDeUndEn() {
+    fun titlesAndSubtitlesNotEmptyInDeAndEn() {
         for ((deutsch, s) in listOf(true to De, false to En)) {
             buendel.filter { it.werkzeuge.size > 1 }.forEach { b ->
                 assertTrue("Titel ${b.schluessel}", s.dp("wb.${b.schluessel}").isNotBlank())
@@ -74,9 +74,9 @@ class Fassung080WerkzeugBuendelTest {
     }
 
     @Test
-    fun jedeZeileHatEinSymbolUndKeinSymbolDoppelt() {
+    fun everyRowHasIconAndNoIconTwice() {
         buendel.forEach { b ->
-            assertTrue("ohne Symbol: ${b.schluessel}", b.symbol in WERKZEUG_SYMBOLE.keys && werkzeugFormen(b.symbol).isNotEmpty())
+            assertTrue("ohne Symbol: ${b.schluessel}", b.symbol in WERKZEUG_SYMBOLE.keys && toolShapes(b.symbol).isNotEmpty())
             // The icon belongs to a tool of the bundle
             assertTrue(b.symbol in b.werkzeuge)
         }
@@ -84,28 +84,28 @@ class Fassung080WerkzeugBuendelTest {
     }
 
     @Test
-    fun neuOeffnenVergisstDieGemerkteSeite() {
+    fun reopeningForgetsRememberedPage() {
         letzteBuendelSeite.clear()
         letzteBuendelSeite["DEPOTCHECK"] = 3
         letzteBuendelSeite["RENDITE"] = 1
-        buendelNeuOeffnen(PortfolioTool.CRASH.name)
+        reopenBundle(PortfolioTool.CRASH.name)
         assertFalse("DEPOTCHECK" in letzteBuendelSeite)
         assertEquals(1, letzteBuendelSeite["RENDITE"])
         // Unknown names and the portfolio history leave everything in place
-        buendelNeuOeffnen(WZ_VERLAUF)
-        buendelNeuOeffnen(null)
+        reopenBundle(WZ_VERLAUF)
+        reopenBundle(null)
         assertEquals(1, letzteBuendelSeite["RENDITE"])
         letzteBuendelSeite.clear()
     }
 
     @Test
-    fun personenRechnenNurMitDenSeitenDieSieKoennen() {
+    fun personsComputeOnlyWithPagesTheyCan() {
         assertTrue(PERSONEN_ERLAUBT.containsAll(PERSONEN_WERKZEUGE))
         assertTrue(PERSONEN_ERLAUBT.containsAll(CHECK_SEITEN))
         // Return and savings plan review need the own account
         assertFalse(PortfolioTool.PERFORMANCE in PERSONEN_ERLAUBT)
         assertFalse(PortfolioTool.SPARPLAN in PERSONEN_ERLAUBT)
         // Every person tool has a bundle with at least its own page
-        PERSONEN_WERKZEUGE.forEach { t -> assertTrue(buendelVon(t)!!.tools.any { it in PERSONEN_ERLAUBT }) }
+        PERSONEN_WERKZEUGE.forEach { t -> assertTrue(bundleOf(t)!!.tools.any { it in PERSONEN_ERLAUBT }) }
     }
 }

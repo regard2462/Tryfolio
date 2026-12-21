@@ -14,7 +14,7 @@ class Fassung084QuellenF9Test {
     // ------------------------------------------------------------ 1. mempool.space
 
     @Test
-    fun mempoolGebuehrenMempoolUndMiningParsen() {
+    fun parseMempoolFeesBacklogAndMining() {
         val feesJson = """
             {
               "fastestFee": 24,
@@ -24,7 +24,7 @@ class Fassung084QuellenF9Test {
               "minimumFee": 3
             }
         """.trimIndent()
-        val fees = MempoolSpaceApi.parseGebuehren(feesJson)
+        val fees = MempoolSpaceApi.parseFees(feesJson)
         assertNotNull(fees)
         assertEquals(24, fees!!.fastestFee)
         assertEquals(18, fees.halfHourFee)
@@ -64,15 +64,15 @@ class Fassung084QuellenF9Test {
         assertEquals(102.29, mining.difficultyTrillion!!, 0.02)
         assertEquals(1732492800000L, mining.zeitpunktMs)
 
-        assertTrue(MempoolSpaceApi.istBitcoin("BTC-USD"))
-        assertTrue(MempoolSpaceApi.istBitcoin("BTC"))
-        assertFalse(MempoolSpaceApi.istBitcoin("ETH-USD"))
-        assertNull(MempoolSpaceApi.parseGebuehren("kein json"))
+        assertTrue(MempoolSpaceApi.isBitcoin("BTC-USD"))
+        assertTrue(MempoolSpaceApi.isBitcoin("BTC"))
+        assertFalse(MempoolSpaceApi.isBitcoin("ETH-USD"))
+        assertNull(MempoolSpaceApi.parseFees("kein json"))
         assertNull(MempoolSpaceApi.parseMempool("{}"))
     }
 
     @Test
-    fun mempoolMiningFallbackAufVerlaufsArrays() {
+    fun mempoolMiningFallsBackToHistoryArrays() {
         val miningFallbackJson = """
             {
               "hashrates": [
@@ -92,7 +92,7 @@ class Fassung084QuellenF9Test {
     // ------------------------------------------------------------ 2. SEC EDGAR Form N-PX
 
     @Test
-    fun secFormNpxAusSubmissionsJson() {
+    fun secFormNpxFromSubmissionsJson() {
         val submissionsJson = """
             {
               "cik": "0000036405",
@@ -134,7 +134,7 @@ class Fassung084QuellenF9Test {
             }
         """.trimIndent()
 
-        val npx = SecFormen.npxAusSubmissions(submissionsJson)
+        val npx = SecFormen.npxFromSubmissions(submissionsJson)
         assertNotNull(npx)
         assertEquals("36405", npx!!.cik)
         assertEquals(2, npx.anzahl)
@@ -154,13 +154,13 @@ class Fassung084QuellenF9Test {
 
         // Without N-PX filings null is returned cleanly
         val ohneNpx = """{"cik":"0000320193","filings":{"recent":{"accessionNumber":["0000320193-25-000010"],"filingDate":["2025-11-01"],"form":["10-K"],"primaryDocument":["aapl.htm"]}}}"""
-        assertNull(SecFormen.npxAusSubmissions(ohneNpx))
+        assertNull(SecFormen.npxFromSubmissions(ohneNpx))
     }
 
     // ------------------------------------------------------------ 3. Eurostat JSON-stat 2.0
 
     @Test
-    fun eurostatJsonStatHvpiUndArbeitslosigkeit() {
+    fun eurostatJsonStatHicpAndUnemployment() {
         val hvpiJsonStat = """
             {
               "version": "2.0",
@@ -212,7 +212,7 @@ class Fassung084QuellenF9Test {
             }
         """.trimIndent()
 
-        val une = EurostatApi.parseArbeitslosigkeit(uneJsonStat, "EA20")
+        val une = EurostatApi.parseUnemployment(uneJsonStat, "EA20")
         assertNotNull(une)
         assertEquals("2025-09", une!!.aktuell?.periode)
         assertEquals(6.2, une.aktuell!!.wert, 0.001)
@@ -225,7 +225,7 @@ class Fassung084QuellenF9Test {
     // ------------------------------------------------------------ 4. Ember Energy CSV
 
     @Test
-    fun emberEnergyCsvStrommixUndCo2Intensitaet() {
+    fun emberEnergyCsvPowerMixAndCo2Intensity() {
         val emberCsv = """
             Area,Country code,Year,Area type,Continent,Ember region,EU,OECD,G20,G7,ASEAN,Category,Subcategory,Variable,Unit,Value,YoY absolute change,YoY % change
             Germany,DEU,2023,Country,Europe,Europe,1,1,1,1,0,Electricity generation,Fuel,Solar,%,12.1,,
@@ -261,7 +261,7 @@ class Fassung084QuellenF9Test {
     // ------------------------------------------------------------ 5. FAO Food Price Index CSV
 
     @Test
-    fun faoFoodPriceIndexCsvUndVorjahresvergleich() {
+    fun faoFoodPriceIndexCsvAndYearOnYear() {
         val faoCsv = """
             FAO Food Price Index,,,,,,
             2014-2016=100,,,,,,

@@ -18,54 +18,54 @@ object NyFedMessung {
 
     // Was the observed value above the threshold at least once in the FENSTER months before month k? null if values
     // are missing from the window.
-    fun zeigte(r: Reihe, k: Int, schwelle: Double): Boolean? {
+    fun didSignal(r: Reihe, k: Int, schwelle: Double): Boolean? {
         var ueber = false
         for (i in k - FENSTER until k) {
-            val v = r.wert(i + VORLAUF) ?: return null
+            val v = r.valueFor(i + VORLAUF) ?: return null
             if (v > schwelle) ueber = true
         }
         return ueber
     }
 
     // Share of the months with a full window before which the value was above the threshold; null without such a month.
-    fun grundquote(r: Reihe, schwelle: Double): Double? {
+    fun baseRate(r: Reihe, schwelle: Double): Double? {
         var n = 0
         var ja = 0
         for (k in r.von..r.bis - VORLAUF + 1) {
-            val z = zeigte(r, k, schwelle) ?: continue
+            val z = didSignal(r, k, schwelle) ?: continue
             n++
             if (z) ja++
         }
         return if (n == 0) null else ja.toDouble() / n
     }
 
-    private fun messen(r: Reihe, monate: List<Int>, schwelle: Double): Messung? {
-        val grund = grundquote(r, schwelle) ?: return null
+    private fun measureUp(r: Reihe, monate: List<Int>, schwelle: Double): Messung? {
+        val grund = baseRate(r, schwelle) ?: return null
         var treffer = 0
         var von = 0
         var erstes = Int.MAX_VALUE
         for (k in monate) {
-            val z = zeigte(r, k, schwelle) ?: continue
+            val z = didSignal(r, k, schwelle) ?: continue
             von++
             erstes = minOf(erstes, k)
             if (z) treffer++
         }
-        return if (von == 0) null else Messung(schwelle, treffer, von, grund, RezessionNyFed.jahr(erstes))
+        return if (von == 0) null else Messung(schwelle, treffer, von, grund, RezessionNyFed.yearFor(erstes))
     }
 
     // Against slumps of an index: hochs are the days of the highs (days since 1970).
-    fun einbrueche(r: Reihe, hochs: List<Int>, schwelle: Double = RezessionNyFed.SCHWELLE): Messung? =
-        messen(r, hochs.map { val d = java.time.LocalDate.ofEpochDay(it.toLong()); RezessionNyFed.monat(d.year, d.monthValue) }, schwelle)
+    fun marketDrawdowns(r: Reihe, hochs: List<Int>, schwelle: Double = RezessionNyFed.SCHWELLE): Messung? =
+        measureUp(r, hochs.map { val d = java.time.LocalDate.ofEpochDay(it.toLong()); RezessionNyFed.monthOf(d.year, d.monthValue) }, schwelle)
 
     // Against the recessions of the NBER (month of the start)
-    fun rezessionen(r: Reihe, schwelle: Double = RezessionNyFed.SCHWELLE): Messung? = messen(r, r.nber.map { it.first }, schwelle)
+    fun measureRecessions(r: Reihe, schwelle: Double = RezessionNyFed.SCHWELLE): Messung? = measureUp(r, r.nber.map { it.first }, schwelle)
 
     // Highs of the slumps from 20 % of an index in the warning review
-    fun hochs(warn: WarnRueckblick.Datei?, index: String = "sp500"): List<Int> =
+    fun runningHighs(warn: WarnRueckblick.Datei?, index: String = "sp500"): List<Int> =
         warn?.indizes?.firstOrNull { it.id == index }?.ereignisse.orEmpty().filter { it.stufe == 20 }.map { it.hoch }
 
     // Direction for stocks: above the threshold of the measurement the value speaks against stocks. Below it stays neutral, because
     // only the warning is measured.
-    fun lage(wert: Double, schwelle: Double = RezessionNyFed.SCHWELLE): Tendenz.Lage =
+    fun situationOf(wert: Double, schwelle: Double = RezessionNyFed.SCHWELLE): Tendenz.Lage =
         Tendenz.Lage(if (wert > schwelle) Tendenz.Richtung.BEARISH else Tendenz.Richtung.NEUTRAL, Tendenz.AKTIEN)
 }

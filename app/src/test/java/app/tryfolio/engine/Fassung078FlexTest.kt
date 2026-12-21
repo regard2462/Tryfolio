@@ -15,10 +15,10 @@ import org.junit.Test
 // Flex report: invented excerpts following the description of the service, without real accounts, names or securities.
 class Fassung078FlexTest {
 
-    private val jetzt = BrokerExport.zeit("2025-03-01")
+    private val jetzt = BrokerExport.timeOf("2025-03-01")
     private val kuerzel = mapOf("DE0000000001" to "BSP.DE", "US0000000002" to "USB", "IE0000000003" to "FND.DE")
 
-    private fun bericht(inhalt: String, basis: String = "EUR") = """
+    private fun reportOf(inhalt: String, basis: String = "EUR") = """
         <FlexQueryResponse queryName="Abgleich" type="AF">
         <FlexStatements count="1">
         <FlexStatement accountId="X0000000" fromDate="20250101" toDate="20250131" period="LastMonth" whenGenerated="20250201;061500">
@@ -63,54 +63,54 @@ class Fassung078FlexTest {
     """.trimIndent()
 
     @Test
-    fun antwortenDesDienstes() {
-        val ok = FlexBericht.antwort("<FlexStatementResponse timestamp=\"01 February, 2025 06:15 AM EST\"><Status>Success</Status><ReferenceCode>1234567890</ReferenceCode><Url>https://gdcdyn.interactivebrokers.com/AccountManagement/FlexWebService/GetStatement</Url></FlexStatementResponse>")!!
+    fun serviceResponses() {
+        val ok = FlexBericht.answerFor("<FlexStatementResponse timestamp=\"01 February, 2025 06:15 AM EST\"><Status>Success</Status><ReferenceCode>1234567890</ReferenceCode><Url>https://gdcdyn.interactivebrokers.com/AccountManagement/FlexWebService/GetStatement</Url></FlexStatementResponse>")!!
         assertTrue(ok.ok)
         assertEquals("1234567890", ok.referenz)
-        val fehler = FlexBericht.antwort("<FlexStatementResponse timestamp=\"x\">\n<Status>Fail</Status>\n<ErrorCode>1012</ErrorCode>\n<ErrorMessage>Token has expired.</ErrorMessage>\n</FlexStatementResponse>")!!
+        val fehler = FlexBericht.answerFor("<FlexStatementResponse timestamp=\"x\">\n<Status>Fail</Status>\n<ErrorCode>1012</ErrorCode>\n<ErrorMessage>Token has expired.</ErrorMessage>\n</FlexStatementResponse>")!!
         assertFalse(fehler.ok)
         assertEquals(1012, fehler.fehler)
-        assertEquals(FlexBericht.Fehlerart.TOKEN_ABGELAUFEN, FlexBericht.fehlerart(1012))
-        assertEquals(FlexBericht.Fehlerart.TOKEN_UNGUELTIG, FlexBericht.fehlerart(1015))
-        assertEquals(FlexBericht.Fehlerart.ABFRAGE, FlexBericht.fehlerart(1014))
-        assertEquals(FlexBericht.Fehlerart.ADRESSE_GESPERRT, FlexBericht.fehlerart(1013))
-        assertEquals(FlexBericht.Fehlerart.ZU_VIELE, FlexBericht.fehlerart(1018))
-        listOf(1001, 1004, 1005, 1006, 1007, 1008, 1009, 1019, 1021).forEach { assertEquals(FlexBericht.Fehlerart.WARTEN, FlexBericht.fehlerart(it)) }
-        assertEquals(FlexBericht.Fehlerart.SONST, FlexBericht.fehlerart(1020))
-        assertNull(FlexBericht.antwort(bericht("")))
+        assertEquals(FlexBericht.Fehlerart.TOKEN_ABGELAUFEN, FlexBericht.errorKind(1012))
+        assertEquals(FlexBericht.Fehlerart.TOKEN_UNGUELTIG, FlexBericht.errorKind(1015))
+        assertEquals(FlexBericht.Fehlerart.ABFRAGE, FlexBericht.errorKind(1014))
+        assertEquals(FlexBericht.Fehlerart.ADRESSE_GESPERRT, FlexBericht.errorKind(1013))
+        assertEquals(FlexBericht.Fehlerart.ZU_VIELE, FlexBericht.errorKind(1018))
+        listOf(1001, 1004, 1005, 1006, 1007, 1008, 1009, 1019, 1021).forEach { assertEquals(FlexBericht.Fehlerart.WARTEN, FlexBericht.errorKind(it)) }
+        assertEquals(FlexBericht.Fehlerart.SONST, FlexBericht.errorKind(1020))
+        assertNull(FlexBericht.answerFor(reportOf("")))
     }
 
     @Test
-    fun liestAbschnitte() {
-        val b = FlexBericht.lesen(bericht(positionen + geschaefte + geld))!!
+    fun parsesSections() {
+        val b = FlexBericht.readFrom(reportOf(positionen + geschaefte + geld))!!
         assertEquals("EUR", b.basis)
-        assertEquals(BrokerExport.zeit("2025-01-01"), b.von)
-        assertEquals(BrokerExport.zeit("2025-01-31"), b.bis)
-        assertEquals(BrokerExport.zeit("2025-02-01", "06:15:00"), b.erzeugt)
+        assertEquals(BrokerExport.timeOf("2025-01-01"), b.von)
+        assertEquals(BrokerExport.timeOf("2025-01-31"), b.bis)
+        assertEquals(BrokerExport.timeOf("2025-02-01", "06:15:00"), b.erzeugt)
         val p = b.positionen!!
         assertEquals(4, p.size)
         assertEquals("US BEISPIEL & CO", p[1].papier.name)
         assertEquals(4.0, p[1].stueck, 1e-9)
-        assertEquals(0.9, b.inEuro("USD", p[1].fx)!!, 1e-9)
+        assertEquals(0.9, b.amountInEuro("USD", p[1].fx)!!, 1e-9)
         val option = p[2].papier
         assertTrue(option.option)
         assertEquals(100.0, option.multiplikator, 1e-9)
         assertEquals(120.0, option.basispreis!!, 1e-9)
         assertEquals("C", option.putCall)
         assertEquals("USB", option.basiswert)
-        assertEquals(BrokerExport.zeit("2025-06-20"), option.verfall)
+        assertEquals(BrokerExport.timeOf("2025-06-20"), option.verfall)
         assertEquals(-1.0, p[2].stueck, 1e-9)
         // Only executions, the row with the closed lots does not count
         assertEquals(4, b.geschaefte!!.size)
         // The summary row of the cash movements does not count
         assertEquals(4, b.geld!!.size)
         assertEquals(1141.03, b.bargeldEuro!!, 1e-9)
-        assertNull(FlexBericht.lesen("<html><body>Wartung</body></html>"))
+        assertNull(FlexBericht.readFrom("<html><body>Wartung</body></html>"))
     }
 
     @Test
-    fun fehlendeAbschnitteSindNull() {
-        val b = FlexBericht.lesen(bericht("<OpenPositions />"))!!
+    fun missingSectionsAreNull() {
+        val b = FlexBericht.readFrom(reportOf("<OpenPositions />"))!!
         assertNotNull(b.positionen)
         assertTrue(b.positionen!!.isEmpty())
         assertNull(b.geschaefte)
@@ -120,8 +120,8 @@ class Fassung078FlexTest {
     }
 
     @Test
-    fun kaufpostenWerdenSummiert() {
-        val b = FlexBericht.lesen(bericht("""
+    fun buyLotsAreSummed() {
+        val b = FlexBericht.readFrom(reportOf("""
             <OpenPositions>
             <OpenPosition currency="EUR" fxRateToBase="1" assetCategory="STK" symbol="BSP" description="BEISPIEL AG" conid="11" isin="DE0000000001" position="6" costBasisPrice="40" costBasisMoney="240" levelOfDetail="LOT" openDateTime="20240105;100000" />
             <OpenPosition currency="EUR" fxRateToBase="1" assetCategory="STK" symbol="BSP" description="BEISPIEL AG" conid="11" isin="DE0000000001" position="4" costBasisPrice="60" costBasisMoney="240" levelOfDetail="LOT" openDateTime="20240305;100000" />
@@ -131,15 +131,15 @@ class Fassung078FlexTest {
         assertEquals(10.0, p.stueck, 1e-9)
         assertEquals(480.0, p.einstand!!, 1e-9)
         assertEquals(48.0, p.einstandJeStueck!!, 1e-9)
-        assertEquals(BrokerExport.zeit("2024-01-05", "10:00:00"), p.eroeffnet)
+        assertEquals(BrokerExport.timeOf("2024-01-05", "10:00:00"), p.eroeffnet)
     }
 
     @Test
-    fun zeilenInEuro() {
-        val b = FlexBericht.lesen(bericht(geschaefte + geld))!!
+    fun linesInEuro() {
+        val b = FlexBericht.readFrom(reportOf(geschaefte + geld))!!
         val lese = BrokerExport.Bericht()
         val nicht = ArrayList<FlexBericht.Offen>()
-        val z = FlexBericht.zeilen(b, lese, nicht)
+        val z = FlexBericht.linesFor(b, lese, nicht)
         assertEquals(0, lese.ungelesen)
         assertEquals(0, lese.ohneWechselkurs)
         // The option is listed under excluded, the foreign exchange trade is dropped
@@ -157,24 +157,24 @@ class Fassung078FlexTest {
     }
 
     @Test
-    fun andereBasiswaehrungBrauchtKurse() {
+    fun otherBaseCurrencyNeedsRates() {
         val trade = """<Trades><Trade currency="USD" fxRateToBase="1" assetCategory="STK" symbol="USB" description="US BEISPIEL" isin="US0000000002" tradeID="1" dateTime="20250115;153000" quantity="2" tradePrice="100" proceeds="-200" buySell="BUY" /></Trades>"""
-        val ohne = FlexBericht.lesen(bericht(trade, basis = "USD"))!!
+        val ohne = FlexBericht.readFrom(reportOf(trade, basis = "USD"))!!
         val lese = BrokerExport.Bericht()
-        FlexBericht.zeilen(ohne, lese)
+        FlexBericht.linesFor(ohne, lese)
         assertEquals(1, lese.ohneWechselkurs)
-        val mit = FlexBericht.lesen(bericht(trade + """<ConversionRates><ConversionRate reportDate="20250131" fromCurrency="EUR" toCurrency="USD" rate="1.25" /></ConversionRates>""", basis = "USD"))!!
+        val mit = FlexBericht.readFrom(reportOf(trade + """<ConversionRates><ConversionRate reportDate="20250131" fromCurrency="EUR" toCurrency="USD" rate="1.25" /></ConversionRates>""", basis = "USD"))!!
         val lese2 = BrokerExport.Bericht()
-        val z = FlexBericht.zeilen(mit, lese2)
+        val z = FlexBericht.linesFor(mit, lese2)
         assertEquals(0, lese2.ohneWechselkurs)
         assertEquals(-160.0, z.single().betrag, 1e-9)
     }
 
     @Test
-    fun abgleichMitLeeremDepot() {
-        val b = FlexBericht.lesen(bericht(positionen + geschaefte + geld))!!
-        assertEquals(setOf("DE0000000001", "US0000000002", "OHN"), FlexAbgleich.gesucht(b).map { it.schluessel }.toSet())
-        val p = FlexAbgleich.plan(b, kuerzel, Account(), jetzt)
+    fun syncWithEmptyPortfolio() {
+        val b = FlexBericht.readFrom(reportOf(positionen + geschaefte + geld))!!
+        assertEquals(setOf("DE0000000001", "US0000000002", "OHN"), FlexAbgleich.wantedInstruments(b).map { it.schluessel }.toSet())
+        val p = FlexAbgleich.planOf(b, kuerzel, Account(), jetzt)
         assertEquals(listOf(Art.NEU, Art.NEU), p.unterschiede.map { it.art })
         assertEquals(setOf("BSP.DE", "USB"), p.unterschiede.map { it.key }.toSet())
         assertEquals(10.0, p.konto.positions.first { it.key == "BSP.DE" }.qty, 1e-9)
@@ -193,10 +193,10 @@ class Fassung078FlexTest {
     }
 
     @Test
-    fun zweiterAbgleichAendertNichts() {
-        val b = FlexBericht.lesen(bericht(positionen + geschaefte + geld))!!
-        val erster = FlexAbgleich.plan(b, kuerzel, Account(), jetzt)
-        val zweiter = FlexAbgleich.plan(b, kuerzel, erster.konto, jetzt + 60_000L)
+    fun secondSyncChangesNothing() {
+        val b = FlexBericht.readFrom(reportOf(positionen + geschaefte + geld))!!
+        val erster = FlexAbgleich.planOf(b, kuerzel, Account(), jetzt)
+        val zweiter = FlexAbgleich.planOf(b, kuerzel, erster.konto, jetzt + 60_000L)
         assertTrue(zweiter.unterschiede.isEmpty())
         assertEquals(0, zweiter.buchungen)
         assertEquals(6, zweiter.bekannt)
@@ -205,9 +205,9 @@ class Fassung078FlexTest {
     }
 
     @Test
-    fun bestandOhneGeschaefteKommtAlsUebertrag() {
-        val b = FlexBericht.lesen(bericht(positionen))!!
-        val p = FlexAbgleich.plan(b, kuerzel, Account(cash = 100.0), jetzt)
+    fun holdingWithoutTradesArrivesAsTransfer() {
+        val b = FlexBericht.readFrom(reportOf(positionen))!!
+        val p = FlexAbgleich.planOf(b, kuerzel, Account(cash = 100.0), jetzt)
         val de = p.konto.positions.first { it.key == "BSP.DE" }
         assertEquals(10.0, de.qty, 1e-9)
         assertEquals(50.1, de.avgPrice, 1e-9)
@@ -220,17 +220,17 @@ class Fassung078FlexTest {
     }
 
     @Test
-    fun geaendertUndEntfaellt() {
-        val b = FlexBericht.lesen(bericht(positionen))!!
-        val start = FlexAbgleich.plan(b, kuerzel, Account(), jetzt).konto
+    fun changedAndDropped() {
+        val b = FlexBericht.readFrom(reportOf(positionen))!!
+        val start = FlexAbgleich.planOf(b, kuerzel, Account(), jetzt).konto
         // Own position from another source that the report does not know
         val depot = Trading.importPosition(start, "FND.DE", "Beispielfonds", 3.0, 20.0, jetzt - 86_400_000L, jetzt).account
-        val spaeter = FlexBericht.lesen(bericht("""
+        val spaeter = FlexBericht.readFrom(reportOf("""
             <OpenPositions>
             <OpenPosition currency="EUR" fxRateToBase="1" assetCategory="STK" symbol="BSP" description="BEISPIEL AG" conid="11" isin="DE0000000001" position="6" markPrice="55" costBasisPrice="50.1" costBasisMoney="300.6" levelOfDetail="SUMMARY" />
             </OpenPositions>
         """.trimIndent()))!!
-        val p = FlexAbgleich.plan(spaeter, kuerzel, depot, jetzt + 1000L)
+        val p = FlexAbgleich.planOf(spaeter, kuerzel, depot, jetzt + 1000L)
         assertEquals(listOf(Art.GEAENDERT, Art.ENTFAELLT), p.unterschiede.map { it.art })
         val g = p.unterschiede[0]
         assertEquals("BSP.DE", g.key)
@@ -246,20 +246,20 @@ class Fassung078FlexTest {
     }
 
     @Test
-    fun ohneAbschnittKeinBestandsabgleich() {
-        val b = FlexBericht.lesen(bericht(positionen))!!
-        val depot = FlexAbgleich.plan(b, kuerzel, Account(), jetzt).konto
-        val nurGeld = FlexBericht.lesen(bericht(geld))!!
-        val p = FlexAbgleich.plan(nurGeld, kuerzel, depot, jetzt + 1000L)
+    fun noSectionNoHoldingsSync() {
+        val b = FlexBericht.readFrom(reportOf(positionen))!!
+        val depot = FlexAbgleich.planOf(b, kuerzel, Account(), jetzt).konto
+        val nurGeld = FlexBericht.readFrom(reportOf(geld))!!
+        val p = FlexAbgleich.planOf(nurGeld, kuerzel, depot, jetzt + 1000L)
         assertTrue(p.ohnePositionen)
         assertTrue(p.unterschiede.isEmpty())
         assertEquals(4, p.buchungen)
     }
 
     @Test
-    fun errechneteEinzahlungStattMinus() {
-        val b = FlexBericht.lesen(bericht(positionen + geschaefte))!!
-        val p = FlexAbgleich.plan(b, kuerzel, Account(), jetzt)
+    fun derivedDepositInsteadOfNegative() {
+        val b = FlexBericht.readFrom(reportOf(positionen + geschaefte))!!
+        val p = FlexAbgleich.planOf(b, kuerzel, Account(), jetzt)
         // 500 + 1 + 360 + 0,9
         assertEquals(861.9, p.einzahlung, 1e-6)
         assertEquals(0.0, p.konto.cash, 1e-6)
@@ -274,74 +274,74 @@ class Fassung078FlexTest {
     }
 
     private fun fehler(code: Int) = "<FlexStatementResponse timestamp=\"x\"><Status>Fail</Status><ErrorCode>$code</ErrorCode><ErrorMessage>x</ErrorMessage></FlexStatementResponse>"
-    private fun erfolg(url: String) = "<FlexStatementResponse timestamp=\"x\"><Status>Success</Status><ReferenceCode>555</ReferenceCode><Url>$url</Url></FlexStatementResponse>"
+    private fun markSuccess(url: String) = "<FlexStatementResponse timestamp=\"x\"><Status>Success</Status><ReferenceCode>555</ReferenceCode><Url>$url</Url></FlexStatementResponse>"
 
     @Test
-    fun abrufWartetAufDenBericht() = runBlocking {
-        val d = Dienst(mutableListOf(erfolg("https://gdcdyn.interactivebrokers.com/AccountManagement/FlexWebService/GetStatement"), fehler(1019), fehler(1019), bericht(positionen)))
-        val e = d.abruf.bericht("0123456789abc", "424242")
+    fun fetchWaitsForTheReport() = runBlocking {
+        val d = Dienst(mutableListOf(markSuccess("https://gdcdyn.interactivebrokers.com/AccountManagement/FlexWebService/GetStatement"), fehler(1019), fehler(1019), reportOf(positionen)))
+        val e = d.abruf.reportOf("0123456789abc", "424242")
         assertTrue(e is FlexAbruf.Ergebnis.Ok)
         assertEquals(4, d.adressen.size)
         assertEquals("https://ndcdyn.interactivebrokers.com/AccountManagement/FlexWebService/SendRequest?t=0123456789abc&q=424242&v=3", d.adressen[0])
         assertEquals("https://gdcdyn.interactivebrokers.com/AccountManagement/FlexWebService/GetStatement?t=0123456789abc&q=555&v=3", d.adressen[1])
-        assertTrue(d.adressen.all { FlexAbruf.erlaubt(it) })
+        assertTrue(d.adressen.all { FlexAbruf.allowed(it) })
         // A pause before every collection, getting longer
         assertEquals(listOf(3_000L, 5_000L, 8_000L), d.pausen)
     }
 
     @Test
-    fun abrufHaeltGrenzenEin() = runBlocking {
+    fun fetchRespectsLimits() = runBlocking {
         // The report is never finished: the fetch gives up after a few attempts
-        val d = Dienst(MutableList<String?>(20) { if (it == 0) erfolg("") else fehler(1019) })
-        val e = d.abruf.bericht("0123456789abc", "424242")
+        val d = Dienst(MutableList<String?>(20) { if (it == 0) markSuccess("") else fehler(1019) })
+        val e = d.abruf.reportOf("0123456789abc", "424242")
         assertEquals(FlexAbruf.Ergebnis.Fehler(FlexBericht.Fehlerart.WARTEN, 1019), e)
         assertTrue(d.adressen.size <= 8)
         // Too many requests: stop immediately, no retry
         val voll = Dienst(mutableListOf(fehler(1018), fehler(1018)))
-        assertEquals(FlexAbruf.Ergebnis.Fehler(FlexBericht.Fehlerart.ZU_VIELE, 1018), voll.abruf.bericht("0123456789abc", "424242"))
+        assertEquals(FlexAbruf.Ergebnis.Fehler(FlexBericht.Fehlerart.ZU_VIELE, 1018), voll.abruf.reportOf("0123456789abc", "424242"))
         assertEquals(1, voll.adressen.size)
         // Rate: never two requests in the same second, at most eight per minute
         val zeiten = ArrayList<Long>()
         var t = 0L
         val schnell = FlexAbruf(holen = { zeiten += t; fehler(1015) }, uhr = { t }, warten = { t += it })
-        repeat(12) { schnell.bericht("0123456789abc", "424242") }
+        repeat(12) { schnell.reportOf("0123456789abc", "424242") }
         assertTrue(zeiten.zipWithNext().all { (a, b) -> b - a >= 1_000L })
         assertTrue(zeiten.indices.all { i -> zeiten.count { it >= zeiten[i] && it < zeiten[i] + 60_000L } <= 8 })
     }
 
     @Test
-    fun tokenGehtNurAnDenBroker() = runBlocking {
+    fun tokenGoesOnlyToTheBroker() = runBlocking {
         // Foreign address for collection in the response: the fetch stays with the fixed host
-        val d = Dienst(mutableListOf(erfolg("https://beispiel.invalid/AccountManagement/FlexWebService/GetStatement"), bericht(positionen)))
-        d.abruf.bericht("0123456789abc", "424242")
+        val d = Dienst(mutableListOf(markSuccess("https://beispiel.invalid/AccountManagement/FlexWebService/GetStatement"), reportOf(positionen)))
+        d.abruf.reportOf("0123456789abc", "424242")
         assertTrue(d.adressen[1].startsWith("https://ndcdyn.interactivebrokers.com/"))
-        assertFalse(FlexAbruf.erlaubt("http://ndcdyn.interactivebrokers.com/x"))
-        assertFalse(FlexAbruf.erlaubt("https://interactivebrokers.com.beispiel.invalid/x"))
-        assertFalse(FlexAbruf.erlaubt("https://ndcdyn.interactivebrokers.com@beispiel.invalid/x"))
-        assertFalse(FlexAbruf.erlaubt("https://beispiel.invalid/?x=.interactivebrokers.com"))
-        assertTrue(FlexAbruf.erlaubt("https://gdcdyn.interactivebrokers.com/AccountManagement/FlexWebService/GetStatement"))
+        assertFalse(FlexAbruf.allowed("http://ndcdyn.interactivebrokers.com/x"))
+        assertFalse(FlexAbruf.allowed("https://interactivebrokers.com.beispiel.invalid/x"))
+        assertFalse(FlexAbruf.allowed("https://ndcdyn.interactivebrokers.com@beispiel.invalid/x"))
+        assertFalse(FlexAbruf.allowed("https://beispiel.invalid/?x=.interactivebrokers.com"))
+        assertTrue(FlexAbruf.allowed("https://gdcdyn.interactivebrokers.com/AccountManagement/FlexWebService/GetStatement"))
         // Inputs that could alter the address do not go out
         val leer = Dienst(mutableListOf())
-        assertEquals(FlexAbruf.Ergebnis.Eingabe, leer.abruf.bericht("abc&q=1", "424242"))
-        assertEquals(FlexAbruf.Ergebnis.Eingabe, leer.abruf.bericht("0123456789abc", "42/../x"))
+        assertEquals(FlexAbruf.Ergebnis.Eingabe, leer.abruf.reportOf("abc&q=1", "424242"))
+        assertEquals(FlexAbruf.Ergebnis.Eingabe, leer.abruf.reportOf("0123456789abc", "42/../x"))
         assertTrue(leer.adressen.isEmpty())
         // Without a response
         val stumm = Dienst(mutableListOf(null))
-        assertEquals(FlexAbruf.Ergebnis.KeineAntwort, stumm.abruf.bericht("0123456789abc", "424242"))
+        assertEquals(FlexAbruf.Ergebnis.KeineAntwort, stumm.abruf.reportOf("0123456789abc", "424242"))
     }
 
     @Test
-    fun tresorNamenKollidierenNichtMitDerBereinigung() {
+    fun vaultNamesDoNotCollideWithCleanup() {
         // The cleanup at startup deletes all names with broker_; the Flex access is stored under schluessel_flex_
-        assertTrue(TresorBereinigung.alleTresorNamen().none { "flex" in it })
+        assertTrue(TresorBereinigung.allVaultNames().none { "flex" in it })
     }
 
     @Test
-    fun texteInBeidenSprachen() {
-        assertEquals(FlexTexte.schluessel(true), FlexTexte.schluessel(false))
+    fun textsInBothLanguages() {
+        assertEquals(FlexTexte.keyOf(true), FlexTexte.keyOf(false))
         FlexBericht.Fehlerart.entries.forEach { assertTrue(FlexTexte.text(true, "f." + it.name).isNotBlank()) }
         Art.entries.forEach { assertTrue(FlexTexte.text(false, "art." + it.name).isNotBlank()); assertTrue(FlexTexte.text(true, "n." + it.name).isNotBlank()) }
         // No dashes and no triangles as text characters
-        listOf(true, false).forEach { de -> FlexTexte.schluessel(de).forEach { k -> assertFalse(k, FlexTexte.text(de, k).any { it in "–—▲▼▶△▽" }) } }
+        listOf(true, false).forEach { de -> FlexTexte.keyOf(de).forEach { k -> assertFalse(k, FlexTexte.text(de, k).any { it in "–—▲▼▶△▽" }) } }
     }
 }

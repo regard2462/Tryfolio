@@ -30,39 +30,39 @@ object BrokerExport {
     val namen: List<String> get() = Format.entries.map { it.anzeige }.distinct()
 
     // Header row in lowercase, without byte order mark and quotation marks.
-    internal fun kopf(text: String): String =
+    internal fun headerOf(text: String): String =
         text.trimStart('\uFEFF').lineSequence().firstOrNull { it.isNotBlank() }.orEmpty().lowercase().replace("\"", "")
 
     // Some exports have a few lines of preamble before the header row.
-    private fun anfang(text: String): List<String> =
+    private fun beginningOf(text: String): List<String> =
         text.trimStart('\uFEFF').lineSequence().take(20).map { it.lowercase().replace("\"", "") }.toList()
 
     // null if the format is unknown.
-    fun erkennen(text: String): Format? {
-        if (TradeRepublicImport.erkennen(text)) return Format.TRADE_REPUBLIC
-        val k = kopf(text)
-        fun hat(vararg w: String) = w.all { it in k }
-        val a = anfang(text)
+    fun recognize(text: String): Format? {
+        if (TradeRepublicImport.recognize(text)) return Format.TRADE_REPUBLIC
+        val k = headerOf(text)
+        fun hasEntry(vararg w: String) = w.all { it in k }
+        val a = beginningOf(text)
         fun zeile(vararg w: String) = a.any { z -> w.all { it in z } }
         return when {
-            hat("status", "reference", "assettype", "isin", "shares", "amount") -> Format.SCALABLE
-            k.startsWith("action,") && hat("no. of shares", "isin") -> Format.TRADING212
-            hat("isin") && (hat("order id") || hat("order-id")) && (hat("local value") || hat("lokal") || hat("lokale waarde")) -> Format.DEGIRO
-            (hat("value date") || hat("valutadatum")) && (hat("description") || hat("beschreibung") || hat("omschrijving")) && (hat("change") || hat("änderung") || hat("mutatie")) -> Format.DEGIRO_KONTO
+            hasEntry("status", "reference", "assettype", "isin", "shares", "amount") -> Format.SCALABLE
+            k.startsWith("action,") && hasEntry("no. of shares", "isin") -> Format.TRADING212
+            hasEntry("isin") && (hasEntry("order id") || hasEntry("order-id")) && (hasEntry("local value") || hasEntry("lokal") || hasEntry("lokale waarde")) -> Format.DEGIRO
+            (hasEntry("value date") || hasEntry("valutadatum")) && (hasEntry("description") || hasEntry("beschreibung") || hasEntry("omschrijving")) && (hasEntry("change") || hasEntry("änderung") || hasEntry("mutatie")) -> Format.DEGIRO_KONTO
             zeile("currencyprimary") || zeile("clientaccountid") || zeile("buy/sell", "tradeprice") -> Format.IBKR
-            hat("ticker", "type", "quantity", "price per share", "total amount") -> Format.REVOLUT
+            hasEntry("ticker", "type", "quantity", "price per share", "total amount") -> Format.REVOLUT
             zeile("orderart", "isin", "ausführungskurs") -> Format.ING
             zeile("buchtag", "isin", "nominal", "buchungsinformationen") -> Format.FLATEX
             zeile("transaction id", "transaction type", "amount fiat", "amount asset") -> Format.BITPANDA
-            hat("txid", "ordertxid", "pair", "vol", "cost") -> Format.KRAKEN
+            hasEntry("txid", "ordertxid", "pair", "vol", "cost") -> Format.KRAKEN
             // CSV formats with column names (order irrelevant), checked after the others so they do not displace them
-            else -> erkennenSpalten(text)
+            else -> detectByColumns(text)
         }
     }
 
     // Number in German (1.234,56) or English (1,234.56) notation, also with currency or percent.
     // If only one separator occurs, deutsch decides whether it is the decimal comma.
-    internal fun zahl(roh: String, deutsch: Boolean): Double? {
+    internal fun numberFrom(roh: String, deutsch: Boolean): Double? {
         var s = roh.trim().replace("\u00A0", "").replace(" ", "").replace("'", "")
         if (s.isEmpty()) return null
         val minus = s.startsWith("-") || s.startsWith("(") && s.endsWith(")") || s.endsWith("-")
@@ -80,7 +80,7 @@ object BrokerExport {
     }
 
     // Days since 1.1.1970 (proleptic Gregorian calendar).
-    private fun tage(j: Int, m: Int, t: Int): Long {
+    private fun daysOf(j: Int, m: Int, t: Int): Long {
         val y = if (m <= 2) j - 1 else j
         val era = (if (y >= 0) y else y - 399) / 400
         val yoe = y - era * 400
@@ -97,7 +97,7 @@ object BrokerExport {
     private val ZEIT_UHR = Regex("""(\d{1,2}):(\d{2})(?::(\d{2}))?""")
     private val ZEIT_VERSATZ = Regex("""^[0-9.,]*\s*([+-])(\d{2}):?(\d{2})""")
 
-    internal fun zeit(datum: String, uhrzeit: String = ""): Long {
+    internal fun timeOf(datum: String, uhrzeit: String = ""): Long {
         val s = datum.trim()
         val iso = ZEIT_ISO.find(s)
         val eu = ZEIT_EU.find(s)
@@ -114,20 +114,20 @@ object BrokerExport {
         // Time zone offset after the time (2022-07-02T08:53:13+02:00): convert to UTC
         val versatz = if (u == null) null else ZEIT_VERSATZ.find(rest.substring(u.range.last + 1))
         val vms = versatz?.let { v -> (v.groupValues[2].toLong() * 60 + v.groupValues[3].toLong()) * 60_000L * (if (v.groupValues[1] == "-") -1 else 1) } ?: 0L
-        return tage(j, m, t) * 86_400_000L + ms - vms
+        return daysOf(j, m, t) * 86_400_000L + ms - vms
     }
 
     // Index of the first column whose header equals one of namen, ignoring upper and lower case.
     internal class Spalten(kopf: List<String>) {
         private val k = kopf.map { it.trim().trimStart('\uFEFF').lowercase() }
         fun idx(vararg namen: String): Int = namen.firstNotNullOfOrNull { n -> k.indexOf(n.lowercase()).takeIf { it >= 0 } } ?: -1
-        fun enthaelt(vararg namen: String): Int = namen.firstNotNullOfOrNull { n -> k.indexOfFirst { n.lowercase() in it }.takeIf { it >= 0 } } ?: -1
+        fun containsAny(vararg namen: String): Int = namen.firstNotNullOfOrNull { n -> k.indexOfFirst { n.lowercase() in it }.takeIf { it >= 0 } } ?: -1
     }
 
-    internal fun List<String>.feld(i: Int): String = if (i in indices) this[i].trim() else ""
+    internal fun List<String>.fieldOf(i: Int): String = if (i in indices) this[i].trim() else ""
 
     // Semicolon, tab or comma, depending on which occurs most often in the header row.
-    internal fun trenner(text: String): Char {
+    internal fun detectDelimiter(text: String): Char {
         val k = text.trimStart('\uFEFF').lineSequence().firstOrNull { it.isNotBlank() }.orEmpty()
         return listOf(';', '\t', ',').maxBy { c -> k.count { it == c } }
     }
@@ -148,25 +148,25 @@ object BrokerExport {
     }
 
     // Oldest row first.
-    fun lesen(format: Format, text: String): List<Zeile> = lesenMitBericht(format, text).first
+    fun readFrom(format: Format, text: String): List<Zeile> = parseWithReport(format, text).first
 
-    fun lesenMitBericht(format: Format, text: String): Pair<List<Zeile>, Bericht> {
+    fun parseWithReport(format: Format, text: String): Pair<List<Zeile>, Bericht> {
         val b = Bericht()
         val z = when (format) {
-            Format.TRADE_REPUBLIC -> TradeRepublicImport.lesen(text)
+            Format.TRADE_REPUBLIC -> TradeRepublicImport.readFrom(text)
             Format.SCALABLE -> scalable(text, b)
             Format.TRADING212 -> trading212(text, b)
             Format.DEGIRO -> degiro(text, b)
-            Format.DEGIRO_KONTO -> degiroKonto(text, b)
+            Format.DEGIRO_KONTO -> degiroAccount(text, b)
             Format.IBKR -> ibkr(text, b)
             Format.REVOLUT -> revolut(text, b)
-            Format.ING -> mitEinzahlung(ing(text, b))
-            Format.FLATEX -> mitEinzahlung(flatex(text, b))
+            Format.ING -> withDeposits(ing(text, b))
+            Format.FLATEX -> withDeposits(flatex(text, b))
             Format.BITPANDA -> bitpanda(text, b)
-            Format.KRAKEN -> mitEinzahlung(kraken(text, b))
-            Format.PORTFOLIO_PERFORMANCE -> mitEinzahlung(portfolioPerformance(text, b))
-            Format.PARQET -> mitEinzahlung(parqet(text, b))
-            Format.VORLAGE -> mitEinzahlung(vorlage(text, b))
+            Format.KRAKEN -> withDeposits(kraken(text, b))
+            Format.PORTFOLIO_PERFORMANCE -> withDeposits(portfolioPerformance(text, b))
+            Format.PARQET -> withDeposits(parqet(text, b))
+            Format.VORLAGE -> withDeposits(templateOf(text, b))
         }.sortedBy { it.zeit }
         // Id from the content of the booking instead of from the raw line: the same transaction keeps its id when a later
         // export reorders columns or adds new ones. Trade Republic and Bitpanda supply their own ids.
@@ -191,7 +191,7 @@ object BrokerExport {
 
     private val ISIN = Regex("^[A-Z]{2}[A-Z0-9]{9}[0-9]$")
 
-    fun istIsin(s: String): Boolean = ISIN.matches(s.trim().uppercase())
+    fun looksLikeIsin(s: String): Boolean = ISIN.matches(s.trim().uppercase())
 
     private fun zeile(
         zeit: Long, typ: String, name: String = "", symbol: String = "", stueck: Double? = null, preis: Double? = null,
@@ -200,7 +200,7 @@ object BrokerExport {
     ) = Zeile(zeit, if (stueck != null) "TRADING" else "CASH", typ, klasse, name, symbol.trim(), stueck, preis, betrag, gebuehr, steuer, text, id)
 
     // The first row that istKopf matches, and everything below it.
-    private fun tabelle(text: String, trenner: Char = trenner(text), istKopf: (List<String>) -> Boolean = { true }): Pair<Spalten, List<List<String>>>? {
+    private fun tableOf(text: String, trenner: Char = detectDelimiter(text), istKopf: (List<String>) -> Boolean = { true }): Pair<Spalten, List<List<String>>>? {
         val alle = TradeRepublicImport.csv(text, trenner)
         val i = alle.indexOfFirst { r -> istKopf(r.map { it.trim().lowercase() }) }
         if (i < 0) return null
@@ -209,7 +209,7 @@ object BrokerExport {
 
     // Exports with orders only: a computed deposit equal to the lowest balance is added at the front,
     // so that the balance does not fall below zero.
-    private fun mitEinzahlung(z: List<Zeile>): List<Zeile> {
+    private fun withDeposits(z: List<Zeile>): List<Zeile> {
         if (z.isEmpty()) return z
         var geld = 0.0
         var tiefst = 0.0
@@ -224,27 +224,27 @@ object BrokerExport {
     // Broker > Transaktionen > Export:
     // date;time;status;reference;description;assetType;type;isin;shares;price;amount;fee;tax;currency.
     private fun scalable(text: String, b: Bericht): List<Zeile> {
-        val (s, daten) = tabelle(text, ';') { "assettype" in it } ?: return emptyList()
+        val (s, daten) = tableOf(text, ';') { "assettype" in it } ?: return emptyList()
         val kennung = Kennungen()
         val iDat = s.idx("date"); val iZeit = s.idx("time"); val iStatus = s.idx("status"); val iRef = s.idx("reference")
         val iName = s.idx("description"); val iTyp = s.idx("type"); val iIsin = s.idx("isin"); val iStueck = s.idx("shares")
         val iPreis = s.idx("price"); val iBetrag = s.idx("amount"); val iGeb = s.idx("fee"); val iSteuer = s.idx("tax")
         return daten.mapIndexedNotNull { n, r ->
-            if (!r.feld(iStatus).equals("executed", true)) return@mapIndexedNotNull null
-            val zeit = zeit(r.feld(iDat), r.feld(iZeit))
+            if (!r.fieldOf(iStatus).equals("executed", true)) return@mapIndexedNotNull null
+            val zeit = timeOf(r.fieldOf(iDat), r.fieldOf(iZeit))
             if (zeit == 0L) return@mapIndexedNotNull b.nicht(r)
-            val typ = r.feld(iTyp).lowercase()
-            val stueck = zahl(r.feld(iStueck), true) ?: 0.0
-            val betrag = zahl(r.feld(iBetrag), true) ?: 0.0
-            val gebuehr = -kotlin.math.abs(zahl(r.feld(iGeb), true) ?: 0.0)
-            val steuer = -(zahl(r.feld(iSteuer), true) ?: 0.0)
+            val typ = r.fieldOf(iTyp).lowercase()
+            val stueck = numberFrom(r.fieldOf(iStueck), true) ?: 0.0
+            val betrag = numberFrom(r.fieldOf(iBetrag), true) ?: 0.0
+            val gebuehr = -kotlin.math.abs(numberFrom(r.fieldOf(iGeb), true) ?: 0.0)
+            val steuer = -(numberFrom(r.fieldOf(iSteuer), true) ?: 0.0)
             val id = kennung(r)
-            val name = r.feld(iName); val isin = r.feld(iIsin)
+            val name = r.fieldOf(iName); val isin = r.fieldOf(iIsin)
             when {
                 typ == "buy" || typ == "savings plan" -> if (stueck == 0.0) b.nicht(r) else
-                    zeile(zeit, "BUY", name, isin, kotlin.math.abs(stueck), zahl(r.feld(iPreis), true), -kotlin.math.abs(betrag), gebuehr, steuer, id)
+                    zeile(zeit, "BUY", name, isin, kotlin.math.abs(stueck), numberFrom(r.fieldOf(iPreis), true), -kotlin.math.abs(betrag), gebuehr, steuer, id)
                 typ == "sell" -> if (stueck == 0.0) b.nicht(r) else
-                    zeile(zeit, "SELL", name, isin, -kotlin.math.abs(stueck), zahl(r.feld(iPreis), true), kotlin.math.abs(betrag), gebuehr, steuer, id)
+                    zeile(zeit, "SELL", name, isin, -kotlin.math.abs(stueck), numberFrom(r.fieldOf(iPreis), true), kotlin.math.abs(betrag), gebuehr, steuer, id)
                 typ == "distribution" -> zeile(zeit, "DIVIDEND", name, isin, betrag = betrag, gebuehr = gebuehr, steuer = steuer, id = id)
                 typ == "interest" -> zeile(zeit, "INTEREST", name, betrag = betrag, steuer = steuer, id = id)
                 typ == "deposit" -> zeile(zeit, "DEPOSIT", betrag = kotlin.math.abs(betrag), id = id)
@@ -262,27 +262,27 @@ object BrokerExport {
     // No. of shares, Price / share, Total (in account currency, without sign on buy and sell, with fees),
     // plus fee columns with their own currency column. Dividends net.
     private fun trading212(text: String, b: Bericht): List<Zeile> {
-        val (s, daten) = tabelle(text, ',') { it.firstOrNull() == "action" } ?: return emptyList()
+        val (s, daten) = tableOf(text, ',') { it.firstOrNull() == "action" } ?: return emptyList()
         val kennung = Kennungen()
         val kopf = TradeRepublicImport.csv(text, ',').first().map { it.trim().lowercase() }
-        val iAkt = s.idx("action"); val iZeit = s.enthaelt("time"); val iIsin = s.idx("isin"); val iTicker = s.idx("ticker")
+        val iAkt = s.idx("action"); val iZeit = s.containsAny("time"); val iIsin = s.idx("isin"); val iTicker = s.idx("ticker")
         val iName = s.idx("name"); val iStueck = s.idx("no. of shares"); val iTotal = s.idx("total").takeIf { it >= 0 } ?: kopf.indexOfFirst { it.startsWith("total (") }
         val iTotalW = s.idx("currency (total)")
         val gebuehren = listOf("transaction fee", "finra fee", "stamp duty", "stamp duty reserve tax", "french transaction tax", "currency conversion fee", "deposit fee", "charge amount")
         val gebSpalten = kopf.indices.filter { i -> val h = kopf[i]; gebuehren.any { h == it || h.startsWith("$it (") } }
         return daten.mapIndexedNotNull { n, r ->
-            val akt = r.feld(iAkt).lowercase()
-            val zeit = zeit(r.feld(iZeit))
+            val akt = r.fieldOf(iAkt).lowercase()
+            val zeit = timeOf(r.fieldOf(iZeit))
             if (zeit == 0L) return@mapIndexedNotNull b.nicht(r)
-            val total = zahl(r.feld(iTotal), false) ?: 0.0
-            val waehrung = r.feld(iTotalW)
+            val total = numberFrom(r.fieldOf(iTotal), false) ?: 0.0
+            val waehrung = r.fieldOf(iTotalW)
             val geb = gebSpalten.sumOf { i ->
-                val w = kopf.indexOf("currency (${kopf[i]})").let { r.feld(it) }
-                if (w.isBlank() || waehrung.isBlank() || w.equals(waehrung, true)) zahl(r.feld(i), false)?.let { kotlin.math.abs(it) } ?: 0.0 else 0.0
+                val w = kopf.indexOf("currency (${kopf[i]})").let { r.fieldOf(it) }
+                if (w.isBlank() || waehrung.isBlank() || w.equals(waehrung, true)) numberFrom(r.fieldOf(i), false)?.let { kotlin.math.abs(it) } ?: 0.0 else 0.0
             }
-            val isin = r.feld(iIsin).ifBlank { r.feld(iTicker) }
-            val name = r.feld(iName)
-            val stueck = zahl(r.feld(iStueck), false)?.let { kotlin.math.abs(it) } ?: 0.0
+            val isin = r.fieldOf(iIsin).ifBlank { r.fieldOf(iTicker) }
+            val name = r.fieldOf(iName)
+            val stueck = numberFrom(r.fieldOf(iStueck), false)?.let { kotlin.math.abs(it) } ?: 0.0
             val id = kennung(r)
             when {
                 akt.endsWith(" buy") || akt == "buy" -> if (stueck == 0.0) b.nicht(r) else {
@@ -296,8 +296,8 @@ object BrokerExport {
                 akt.startsWith("dividend") -> {
                     // „Total“ is the amount after withholding tax; if that is in the same currency, it belongs to the booking.
                     val qs = kopf.indexOf("withholding tax").takeIf { it >= 0 }?.let { i ->
-                        val w = r.feld(kopf.indexOf("currency (withholding tax)"))
-                        if (w.isNotBlank() && w.equals(waehrung, true)) zahl(r.feld(i), false)?.let { kotlin.math.abs(it) } else null
+                        val w = r.fieldOf(kopf.indexOf("currency (withholding tax)"))
+                        if (w.isNotBlank() && w.equals(waehrung, true)) numberFrom(r.fieldOf(i), false)?.let { kotlin.math.abs(it) } else null
                     } ?: 0.0
                     zeile(zeit, "DIVIDEND", name, isin, betrag = total + qs, steuer = -qs, id = id)
                 }
@@ -328,27 +328,27 @@ object BrokerExport {
     // Posteingang > Transaktionen (Transactions.csv): Datum, Uhrzeit, Produkt, ISIN, Anzahl (sale negative),
     // Kurs, Wert EUR, Gebuehren, Gesamt.
     private fun degiro(text: String, b: Bericht): List<Zeile> {
-        val (s, daten) = tabelle(text, ',') ?: return emptyList()
+        val (s, daten) = tableOf(text, ',') ?: return emptyList()
         val kennung = Kennungen()
         val iDat = s.idx("date", "datum"); val iZeit = s.idx("time", "uhrzeit", "tijd"); val iName = s.idx("product", "produkt")
         val iIsin = s.idx("isin"); val iStueck = s.idx("quantity", "anzahl", "aantal")
         val iWert = s.idx("value eur", "wert eur", "wert in eur", "waarde eur", "value", "wert", "waarde")
-        val iGeb = s.enthaelt("transaction and/or", "transaktionsgebühren", "transaktionskosten", "transaktionsgebuhren", "transactiekosten", "transaction costs")
-        val iFx = s.enthaelt("autofx")
+        val iGeb = s.containsAny("transaction and/or", "transaktionsgebühren", "transaktionskosten", "transaktionsgebuhren", "transactiekosten", "transaction costs")
+        val iFx = s.containsAny("autofx")
         val iGesamt = s.idx("total eur", "gesamt eur", "gesamt in eur", "totaal eur", "total", "gesamt", "totaal")
         val iOrder = s.idx("order id", "order-id")
         val englisch = s.idx("date") >= 0
         return daten.mapIndexedNotNull { n, r ->
-            val zeit = zeit(r.feld(iDat), r.feld(iZeit))
+            val zeit = timeOf(r.fieldOf(iDat), r.fieldOf(iZeit))
             // Long product names wrap into a continuation line without a date
             if (zeit == 0L) return@mapIndexedNotNull if (r.count { it.isNotBlank() } >= 4) b.nicht(r) else null
-            fun z(i: Int) = zahl(r.feld(i), !englisch)
+            fun z(i: Int) = numberFrom(r.fieldOf(i), !englisch)
             val stueck = z(iStueck) ?: return@mapIndexedNotNull b.nicht(r)
             if (stueck == 0.0) return@mapIndexedNotNull b.nicht(r)
             val geb = -(kotlin.math.abs(z(iGeb) ?: 0.0) + kotlin.math.abs(z(iFx) ?: 0.0))
             val wert = z(iWert) ?: z(iGesamt)?.let { it - geb } ?: return@mapIndexedNotNull b.nicht(r)
-            val order = r.feld(iOrder).ifBlank { r.lastOrNull { Regex("^[0-9a-f]{8}-[0-9a-f-]{27}$").matches(it.trim()) }.orEmpty().trim() }
-            zeile(zeit, if (stueck > 0) "BUY" else "SELL", r.feld(iName), r.feld(iIsin), stueck, kotlin.math.abs(wert / stueck),
+            val order = r.fieldOf(iOrder).ifBlank { r.lastOrNull { Regex("^[0-9a-f]{8}-[0-9a-f-]{27}$").matches(it.trim()) }.orEmpty().trim() }
+            zeile(zeit, if (stueck > 0) "BUY" else "SELL", r.fieldOf(iName), r.fieldOf(iIsin), stueck, kotlin.math.abs(wert / stueck),
                 if (stueck > 0) -kotlin.math.abs(wert) else kotlin.math.abs(wert), geb, id = kennung(r))
         }
     }
@@ -356,8 +356,8 @@ object BrokerExport {
     // Posteingang > Kontoauszug (Account.csv): dividends, taxes, interest, deposits and withdrawals, fees in euro.
     // Buys and sells are in the transaction export. A dividend in foreign currency counts with the
     // euro amount of the following currency exchange.
-    private fun degiroKonto(text: String, b: Bericht): List<Zeile> {
-        val (s, daten) = tabelle(text, ',') ?: return emptyList()
+    private fun degiroAccount(text: String, b: Bericht): List<Zeile> {
+        val (s, daten) = tableOf(text, ',') ?: return emptyList()
         val kennung = Kennungen()
         val iDat = s.idx("date", "datum"); val iZeit = s.idx("time", "uhrzeit", "tijd"); val iName = s.idx("product", "produkt")
         val iIsin = s.idx("isin"); val iText = s.idx("description", "beschreibung", "omschrijving")
@@ -367,17 +367,17 @@ object BrokerExport {
         val offen = ArrayList<Triple<String, String, Long>>()
         val aus = ArrayList<Zeile>()
         daten.forEachIndexed { n, r ->
-            val zeit = zeit(r.feld(iDat), r.feld(iZeit))
+            val zeit = timeOf(r.fieldOf(iDat), r.fieldOf(iZeit))
             if (zeit == 0L) { if (r.count { it.isNotBlank() } >= 4) b.nicht(r); return@forEachIndexed }
-            val t = r.feld(iText).lowercase()
-            val waehrung = r.feld(iW).uppercase()
-            val betrag = zahl(r.feld(iBetrag), !englisch) ?: return@forEachIndexed
-            val name = r.feld(iName); val isin = r.feld(iIsin)
+            val t = r.fieldOf(iText).lowercase()
+            val waehrung = r.fieldOf(iW).uppercase()
+            val betrag = numberFrom(r.fieldOf(iBetrag), !englisch) ?: return@forEachIndexed
+            val name = r.fieldOf(iName); val isin = r.fieldOf(iIsin)
             val id = kennung(r)
-            fun hat(vararg w: String) = w.any { it in t }
-            val steuer = hat("dividend tax", "dividendensteuer", "dividendbelasting", "quellensteuer", "impôts sur dividende", "impuesto", "imposto", "imposte")
-            val dividende = !steuer && hat("dividend", "ausschüttung", "ausschuttung", "distribution", "uitkering")
-            val wechsel = hat("fx credit", "fx debit", "fx-gutschrift", "fx-belastung", "währungswechsel", "wahrungswechsel", "valuta creditering", "valuta debitering", "cambio de divisa", "de divisa", "de devise", "cambio valuta")
+            fun hasEntry(vararg w: String) = w.any { it in t }
+            val steuer = hasEntry("dividend tax", "dividendensteuer", "dividendbelasting", "quellensteuer", "impôts sur dividende", "impuesto", "imposto", "imposte")
+            val dividende = !steuer && hasEntry("dividend", "ausschüttung", "ausschuttung", "distribution", "uitkering")
+            val wechsel = hasEntry("fx credit", "fx debit", "fx-gutschrift", "fx-belastung", "währungswechsel", "wahrungswechsel", "valuta creditering", "valuta debitering", "cambio de divisa", "de divisa", "de devise", "cambio valuta")
             if (waehrung != "EUR") {
                 if (dividende || steuer) {
                     val tag = zeit / 86_400_000L
@@ -395,15 +395,15 @@ object BrokerExport {
                         aus += zeile(zeit, "DIVIDEND", d.first, d.second, betrag = betrag, id = id)
                     }
                 }
-                hat("buy ", "sell ", "kauf ", "verkauf ", "koop ", "verkoop ", "transaction and/or", "transaktionsgebühr", "transaktionsgebuhr", "transactiekosten",
+                hasEntry("buy ", "sell ", "kauf ", "verkauf ", "koop ", "verkoop ", "transaction and/or", "transaktionsgebühr", "transaktionsgebuhr", "transactiekosten",
                     "cash sweep", "geldmarktfonds", "money market", "fonds mon", "fondos monet", "fundos monet", "reservation", "reservierung", "interne", "internal", "aktiensplit", "split",
                     "compra ", "venta ", "venda ", "achat ", "vente ", "acquisto ", "vendita ", "comiss", "comision", "courtage", "frais de transaction", "commissioni", "courtesy") -> Unit
                 steuer -> aus += zeile(zeit, "TAX", name, isin, betrag = betrag, id = id)
                 dividende -> aus += zeile(zeit, "DIVIDEND", name, isin, betrag = betrag, id = id)
-                hat("interest", "zinsen", "rente", "juros", "intereses", "intérêts", "interessi") -> aus += zeile(zeit, "INTEREST", r.feld(iText), betrag = betrag, id = id)
-                hat("withdrawal", "auszahlung", "terugstorting", "opname", "retirada", "retrait", "prelievo") -> aus += zeile(zeit, "WITHDRAWAL", betrag = -kotlin.math.abs(betrag), id = id)
-                hat("deposit", "einzahlung", "storting", "depósito", "dépôt", "deposito", "ingreso") -> aus += zeile(zeit, "DEPOSIT", betrag = kotlin.math.abs(betrag), id = id)
-                hat("fee", "gebühr", "gebuhr", "kosten", "einrichtung", "connection") && betrag != 0.0 -> aus += zeile(zeit, "FEE", r.feld(iText), betrag = betrag, id = id)
+                hasEntry("interest", "zinsen", "rente", "juros", "intereses", "intérêts", "interessi") -> aus += zeile(zeit, "INTEREST", r.fieldOf(iText), betrag = betrag, id = id)
+                hasEntry("withdrawal", "auszahlung", "terugstorting", "opname", "retirada", "retrait", "prelievo") -> aus += zeile(zeit, "WITHDRAWAL", betrag = -kotlin.math.abs(betrag), id = id)
+                hasEntry("deposit", "einzahlung", "storting", "depósito", "dépôt", "deposito", "ingreso") -> aus += zeile(zeit, "DEPOSIT", betrag = kotlin.math.abs(betrag), id = id)
+                hasEntry("fee", "gebühr", "gebuhr", "kosten", "einrichtung", "connection") && betrag != 0.0 -> aus += zeile(zeit, "FEE", r.fieldOf(iText), betrag = betrag, id = id)
                 // Everything else with an amount in euro (transfers, special texts) is unknown and is reported
                 betrag != 0.0 && t.isNotBlank() -> b.nicht(r)
             }
@@ -430,11 +430,11 @@ object BrokerExport {
                 kopf = Spalten(r); namen = klein; return@forEachIndexed
             }
             val s = kopf ?: return@forEachIndexed
-            fun f(vararg k: String) = r.feld(s.idx(*k))
-            fun z(vararg k: String) = zahl(f(*k), false)
+            fun f(vararg k: String) = r.fieldOf(s.idx(*k))
+            fun z(vararg k: String) = numberFrom(f(*k), false)
             val fxZeile = z("fxratetobase")?.takeIf { it > 0 }
             val fx = fxZeile ?: 1.0
-            val zeit = zeit(f("datetime", "tradedate", "settledate", "date", "reportdate").let(::ibDatum))
+            val zeit = timeOf(f("datetime", "tradedate", "settledate", "date", "reportdate").let(::ibDate))
             if (zeit == 0L) { b.nicht(r); return@forEachIndexed }
             val waehrung = f("currencyprimary", "currency").uppercase()
             if (fxZeile == null && waehrung.isNotBlank() && waehrung != "EUR") b.ohneWechselkurs++
@@ -474,7 +474,7 @@ object BrokerExport {
     }
 
     // IBKR also writes dates as 20240201 and 20240201;041431.
-    private fun ibDatum(s: String): String {
+    private fun ibDate(s: String): String {
         val m = Regex("""^(\d{4})(\d{2})(\d{2})(?:[;, T]+(\d{2}):?(\d{2}):?(\d{2}))?""").find(s.trim()) ?: return s
         val g = m.groupValues
         return "${g[1]}-${g[2]}-${g[3]}" + if (g[4].isNotEmpty()) " ${g[4]}:${g[5]}:${g[6]}" else ""
@@ -485,22 +485,22 @@ object BrokerExport {
     // Invest > Dokumente > Kontoauszug (CSV): Date, Ticker, Type, Quantity, Price per share, Total Amount, Currency,
     // FX Rate. Without ISIN, amounts with currency signs, converted with the row's rate in units per euro.
     private fun revolut(text: String, b: Bericht): List<Zeile> {
-        val (s, daten) = tabelle(text, ',') ?: return emptyList()
+        val (s, daten) = tableOf(text, ',') ?: return emptyList()
         val kennung = Kennungen()
         val iDat = s.idx("date"); val iTicker = s.idx("ticker"); val iTyp = s.idx("type"); val iStueck = s.idx("quantity")
         val iPreis = s.idx("price per share"); val iTotal = s.idx("total amount"); val iW = s.idx("currency"); val iFx = s.idx("fx rate")
         return daten.mapIndexedNotNull { n, r ->
-            val datum = r.feld(iDat)
+            val datum = r.fieldOf(iDat)
             // Old files: 31/01/2023 12:00:00
-            val zeit = zeit(datum)
+            val zeit = timeOf(datum)
             if (zeit == 0L) return@mapIndexedNotNull b.nicht(r)
-            val w = r.feld(iW).uppercase()
-            val fx = zahl(r.feld(iFx), false)?.takeIf { it > 0 && w != "EUR" } ?: 1.0
-            if (w.isNotBlank() && w != "EUR" && zahl(r.feld(iFx), false)?.takeIf { it > 0 } == null && r.feld(iTyp).uppercase().let { it.startsWith("BUY") || it.startsWith("SELL") }) b.ohneWechselkurs++
-            fun eur(i: Int) = zahl(r.feld(i), false)?.let { it / fx }
-            val typ = r.feld(iTyp).uppercase()
-            val ticker = r.feld(iTicker)
-            val stueck = zahl(r.feld(iStueck), false)?.let { kotlin.math.abs(it) } ?: 0.0
+            val w = r.fieldOf(iW).uppercase()
+            val fx = numberFrom(r.fieldOf(iFx), false)?.takeIf { it > 0 && w != "EUR" } ?: 1.0
+            if (w.isNotBlank() && w != "EUR" && numberFrom(r.fieldOf(iFx), false)?.takeIf { it > 0 } == null && r.fieldOf(iTyp).uppercase().let { it.startsWith("BUY") || it.startsWith("SELL") }) b.ohneWechselkurs++
+            fun eur(i: Int) = numberFrom(r.fieldOf(i), false)?.let { it / fx }
+            val typ = r.fieldOf(iTyp).uppercase()
+            val ticker = r.fieldOf(iTicker)
+            val stueck = numberFrom(r.fieldOf(iStueck), false)?.let { kotlin.math.abs(it) } ?: 0.0
             val total = eur(iTotal) ?: 0.0
             val id = kennung(r)
             when {
@@ -511,7 +511,7 @@ object BrokerExport {
                 typ == "CASH TOP-UP" -> zeile(zeit, "DEPOSIT", betrag = kotlin.math.abs(total), id = id)
                 typ == "CASH WITHDRAWAL" -> zeile(zeit, "WITHDRAWAL", betrag = -kotlin.math.abs(total), id = id)
                 typ.startsWith("CUSTODY") -> zeile(zeit, "FEE", "Verwahrentgelt", betrag = if ("REVERSAL" in typ) kotlin.math.abs(total) else -kotlin.math.abs(total), id = id)
-                typ == "STOCK SPLIT" -> if (stueck == 0.0) b.nicht(r) else zeile(zeit, "SPLIT", ticker, ticker, zahl(r.feld(iStueck), false), 0.0, id = id)
+                typ == "STOCK SPLIT" -> if (stueck == 0.0) b.nicht(r) else zeile(zeit, "SPLIT", ticker, ticker, numberFrom(r.fieldOf(iStueck), false), 0.0, id = id)
                 else -> b.nicht(r)
             }
         }
@@ -522,20 +522,20 @@ object BrokerExport {
     // Ordermanager > Ausgefuehrte Orders (executed orders, CSV): Orderart (Kauf, Verkauf), Ausfuehrungsdatum, ISIN, Wertpapiername,
     // Stueck, Ausfuehrungskurs, Status. Without fees.
     private fun ing(text: String, b: Bericht): List<Zeile> {
-        val (s, daten) = tabelle(text, ';') { "orderart" in it && "isin" in it } ?: return emptyList()
+        val (s, daten) = tableOf(text, ';') { "orderart" in it && "isin" in it } ?: return emptyList()
         val kennung = Kennungen()
         val iArt = s.idx("orderart"); val iDat = s.idx("ausführungsdatum", "ausfuhrungsdatum"); val iNr = s.idx("ordernummer")
         val iIsin = s.idx("isin"); val iName = s.idx("wertpapiername"); val iStueck = s.idx("stück/nominale", "stuck/nominale", "stück", "stueck")
         val iKurs = s.idx("ausführungskurs", "ausfuhrungskurs"); val iStatus = s.idx("status")
         return daten.mapIndexedNotNull { n, r ->
-            if (iStatus >= 0 && !r.feld(iStatus).lowercase().startsWith("ausgef")) return@mapIndexedNotNull null
-            val zeit = zeit(r.feld(iDat)).takeIf { it > 0 } ?: return@mapIndexedNotNull b.nicht(r)
-            val stueck = zahl(r.feld(iStueck), true)?.let { kotlin.math.abs(it) } ?: return@mapIndexedNotNull b.nicht(r)
-            val kurs = zahl(r.feld(iKurs), true) ?: return@mapIndexedNotNull b.nicht(r)
+            if (iStatus >= 0 && !r.fieldOf(iStatus).lowercase().startsWith("ausgef")) return@mapIndexedNotNull null
+            val zeit = timeOf(r.fieldOf(iDat)).takeIf { it > 0 } ?: return@mapIndexedNotNull b.nicht(r)
+            val stueck = numberFrom(r.fieldOf(iStueck), true)?.let { kotlin.math.abs(it) } ?: return@mapIndexedNotNull b.nicht(r)
+            val kurs = numberFrom(r.fieldOf(iKurs), true) ?: return@mapIndexedNotNull b.nicht(r)
             val id = kennung(r)
-            when (r.feld(iArt).lowercase()) {
-                "kauf" -> zeile(zeit, "BUY", r.feld(iName), r.feld(iIsin), stueck, kurs, -stueck * kurs, id = id)
-                "verkauf" -> zeile(zeit, "SELL", r.feld(iName), r.feld(iIsin), -stueck, kurs, stueck * kurs, id = id)
+            when (r.fieldOf(iArt).lowercase()) {
+                "kauf" -> zeile(zeit, "BUY", r.fieldOf(iName), r.fieldOf(iIsin), stueck, kurs, -stueck * kurs, id = id)
+                "verkauf" -> zeile(zeit, "SELL", r.fieldOf(iName), r.fieldOf(iIsin), -stueck, kurs, stueck * kurs, id = id)
                 else -> b.nicht(r)
             }
         }
@@ -546,18 +546,18 @@ object BrokerExport {
     // Depotumsaetze (CSV): Buchtag, ISIN, Bezeichnung, Nominal (sale negative), Buchungsinformationen, Kurs.
     // Without fees.
     private fun flatex(text: String, b: Bericht): List<Zeile> {
-        val (s, daten) = tabelle(text, ';') { "buchtag" in it && "isin" in it } ?: return emptyList()
+        val (s, daten) = tableOf(text, ';') { "buchtag" in it && "isin" in it } ?: return emptyList()
         val kennung = Kennungen()
         val iDat = s.idx("buchtag"); val iIsin = s.idx("isin"); val iName = s.idx("bezeichnung"); val iNom = s.idx("nominal", "nominale")
         val iText = s.idx("buchungsinformationen"); val iNr = s.idx("ta-nr.", "ta-nr"); val iKurs = s.idx("kurs")
         return daten.mapIndexedNotNull { n, r ->
-            val zeit = zeit(r.feld(iDat)).takeIf { it > 0 } ?: return@mapIndexedNotNull b.nicht(r)
-            val stueck = zahl(r.feld(iNom), true) ?: return@mapIndexedNotNull b.nicht(r)
+            val zeit = timeOf(r.fieldOf(iDat)).takeIf { it > 0 } ?: return@mapIndexedNotNull b.nicht(r)
+            val stueck = numberFrom(r.fieldOf(iNom), true) ?: return@mapIndexedNotNull b.nicht(r)
             if (stueck == 0.0) return@mapIndexedNotNull b.nicht(r)
-            val kurs = zahl(r.feld(iKurs), true) ?: 0.0
-            val t = r.feld(iText).lowercase()
+            val kurs = numberFrom(r.fieldOf(iKurs), true) ?: 0.0
+            val t = r.fieldOf(iText).lowercase()
             val id = kennung(r)
-            val name = r.feld(iName); val isin = r.feld(iIsin)
+            val name = r.fieldOf(iName); val isin = r.fieldOf(iIsin)
             when {
                 "kauf" in t && "verkauf" !in t -> zeile(zeit, "BUY", name, isin, kotlin.math.abs(stueck), kurs, -kotlin.math.abs(stueck) * kurs, id = id)
                 "verkauf" in t -> zeile(zeit, "SELL", name, isin, -kotlin.math.abs(stueck), kurs, kotlin.math.abs(stueck) * kurs, id = id)
@@ -572,24 +572,24 @@ object BrokerExport {
     // Verlauf > Export (CSV, a few lines of preamble): Transaction ID, Timestamp, Transaction Type, Amount Fiat, Fiat,
     // Amount Asset, Asset, Asset class, Fee, Fee asset. Read are crypto, deposits and withdrawals in euro.
     private fun bitpanda(text: String, b: Bericht): List<Zeile> {
-        val (s, daten) = tabelle(text, ',') { "transaction id" in it && "amount fiat" in it } ?: return emptyList()
+        val (s, daten) = tableOf(text, ',') { "transaction id" in it && "amount fiat" in it } ?: return emptyList()
         val kennung = Kennungen()
         val iId = s.idx("transaction id"); val iZeit = s.idx("timestamp"); val iTyp = s.idx("transaction type")
         val iFiat = s.idx("amount fiat"); val iFiatW = s.idx("fiat"); val iMenge = s.idx("amount asset"); val iAsset = s.idx("asset")
         val iKlasse = s.idx("asset class"); val iGeb = s.idx("fee"); val iGebW = s.idx("fee asset")
         return daten.mapIndexedNotNull { n, r ->
-            val zeit = zeit(r.feld(iZeit)).takeIf { it > 0 } ?: return@mapIndexedNotNull b.nicht(r)
-            if (!r.feld(iFiatW).equals("EUR", true)) return@mapIndexedNotNull b.nicht(r)
-            val typ = r.feld(iTyp).lowercase()
-            val fiat = zahl(r.feld(iFiat), false)?.let { kotlin.math.abs(it) } ?: 0.0
-            val menge = zahl(r.feld(iMenge), false)?.let { kotlin.math.abs(it) } ?: 0.0
-            val asset = r.feld(iAsset).uppercase()
-            val krypto = r.feld(iKlasse).lowercase().startsWith("crypto")
-            val geb = if (r.feld(iGebW).equals("EUR", true)) -kotlin.math.abs(zahl(r.feld(iGeb), false) ?: 0.0) else 0.0
-            val id = r.feld(iId).ifBlank { kennung(r) }
+            val zeit = timeOf(r.fieldOf(iZeit)).takeIf { it > 0 } ?: return@mapIndexedNotNull b.nicht(r)
+            if (!r.fieldOf(iFiatW).equals("EUR", true)) return@mapIndexedNotNull b.nicht(r)
+            val typ = r.fieldOf(iTyp).lowercase()
+            val fiat = numberFrom(r.fieldOf(iFiat), false)?.let { kotlin.math.abs(it) } ?: 0.0
+            val menge = numberFrom(r.fieldOf(iMenge), false)?.let { kotlin.math.abs(it) } ?: 0.0
+            val asset = r.fieldOf(iAsset).uppercase()
+            val krypto = r.fieldOf(iKlasse).lowercase().startsWith("crypto")
+            val geb = if (r.fieldOf(iGebW).equals("EUR", true)) -kotlin.math.abs(numberFrom(r.fieldOf(iGeb), false) ?: 0.0) else 0.0
+            val id = r.fieldOf(iId).ifBlank { kennung(r) }
             when {
-                typ == "deposit" && (asset == "EUR" || !krypto) && r.feld(iKlasse).equals("fiat", true) -> zeile(zeit, "DEPOSIT", betrag = fiat, gebuehr = geb, id = id)
-                typ == "withdrawal" && r.feld(iKlasse).equals("fiat", true) -> zeile(zeit, "WITHDRAWAL", betrag = -fiat, gebuehr = geb, id = id)
+                typ == "deposit" && (asset == "EUR" || !krypto) && r.fieldOf(iKlasse).equals("fiat", true) -> zeile(zeit, "DEPOSIT", betrag = fiat, gebuehr = geb, id = id)
+                typ == "withdrawal" && r.fieldOf(iKlasse).equals("fiat", true) -> zeile(zeit, "WITHDRAWAL", betrag = -fiat, gebuehr = geb, id = id)
                 !krypto || menge == 0.0 -> b.nicht(r)
                 typ == "buy" -> zeile(zeit, "BUY", asset, asset, menge, fiat / menge, -fiat, geb, id = id, klasse = "CRYPTO")
                 typ == "sell" -> zeile(zeit, "SELL", asset, asset, -menge, fiat / menge, fiat, geb, id = id, klasse = "CRYPTO")
@@ -606,19 +606,19 @@ object BrokerExport {
     // quote currency, vol in the base currency, cost is price times quantity without fee. Only pairs against euro are read
     // (XBTEUR, XXBTZEUR); other quotes and margin trades count as not read. No real export was available.
     private fun kraken(text: String, b: Bericht): List<Zeile> {
-        val (s, daten) = tabelle(text, ',') { "txid" in it && "pair" in it && "vol" in it } ?: return emptyList()
+        val (s, daten) = tableOf(text, ',') { "txid" in it && "pair" in it && "vol" in it } ?: return emptyList()
         val iId = s.idx("txid"); val iPaar = s.idx("pair"); val iZeit = s.idx("time"); val iTyp = s.idx("type")
         val iKurs = s.idx("price"); val iKosten = s.idx("cost"); val iGeb = s.idx("fee"); val iMenge = s.idx("vol"); val iMargin = s.idx("margin")
         return daten.mapNotNull { r ->
-            val zeit = zeit(r.feld(iZeit)).takeIf { it > 0 } ?: return@mapNotNull b.nicht(r)
-            val paar = r.feld(iPaar).uppercase()
-            val basis = krakenBasis(paar) ?: return@mapNotNull b.nicht(r)
-            if ((zahl(r.feld(iMargin), false) ?: 0.0) != 0.0) return@mapNotNull b.nicht(r)
-            val menge = zahl(r.feld(iMenge), false)?.let { kotlin.math.abs(it) }?.takeIf { it > 0.0 } ?: return@mapNotNull b.nicht(r)
-            val kosten = zahl(r.feld(iKosten), false)?.let { kotlin.math.abs(it) }?.takeIf { it > 0.0 } ?: return@mapNotNull b.nicht(r)
-            val geb = -kotlin.math.abs(zahl(r.feld(iGeb), false) ?: 0.0)
-            val id = r.feld(iId).ifBlank { return@mapNotNull b.nicht(r) }
-            when (r.feld(iTyp).lowercase()) {
+            val zeit = timeOf(r.fieldOf(iZeit)).takeIf { it > 0 } ?: return@mapNotNull b.nicht(r)
+            val paar = r.fieldOf(iPaar).uppercase()
+            val basis = krakenBase(paar) ?: return@mapNotNull b.nicht(r)
+            if ((numberFrom(r.fieldOf(iMargin), false) ?: 0.0) != 0.0) return@mapNotNull b.nicht(r)
+            val menge = numberFrom(r.fieldOf(iMenge), false)?.let { kotlin.math.abs(it) }?.takeIf { it > 0.0 } ?: return@mapNotNull b.nicht(r)
+            val kosten = numberFrom(r.fieldOf(iKosten), false)?.let { kotlin.math.abs(it) }?.takeIf { it > 0.0 } ?: return@mapNotNull b.nicht(r)
+            val geb = -kotlin.math.abs(numberFrom(r.fieldOf(iGeb), false) ?: 0.0)
+            val id = r.fieldOf(iId).ifBlank { return@mapNotNull b.nicht(r) }
+            when (r.fieldOf(iTyp).lowercase()) {
                 "buy" -> zeile(zeit, "BUY", basis, basis, menge, kosten / menge, -kosten, geb, id = id, klasse = "CRYPTO")
                 "sell" -> zeile(zeit, "SELL", basis, basis, -menge, kosten / menge, kosten, geb, id = id, klasse = "CRYPTO")
                 else -> b.nicht(r)
@@ -627,7 +627,7 @@ object BrokerExport {
     }
 
     // Code of the base currency of a euro pair (XXBTZEUR, XBTEUR, ETHEUR), otherwise null
-    internal fun krakenBasis(paar: String): String? {
+    internal fun krakenBase(paar: String): String? {
         val p = paar.trim().uppercase()
         val b = when {
             p.endsWith("ZEUR") && p.length == 8 -> p.dropLast(4)
@@ -659,63 +659,63 @@ object BrokerExport {
     //   (Portfolio Performance is under the EPL).
 
     // Column names of the header row, lowercase, without quotation marks and byte order mark.
-    private fun kopfFelder(text: String): List<String> {
+    private fun csvHeaderFields(text: String): List<String> {
         val zeile = text.trimStart('\uFEFF').lineSequence().firstOrNull { it.isNotBlank() }.orEmpty()
-        return TradeRepublicImport.csv(zeile, trenner(text)).firstOrNull().orEmpty().map { it.trim().trimStart('\uFEFF').lowercase() }
+        return TradeRepublicImport.csv(zeile, detectDelimiter(text)).firstOrNull().orEmpty().map { it.trim().trimStart('\uFEFF').lowercase() }
     }
 
-    private fun erkennenSpalten(text: String): Format? {
-        val f = kopfFelder(text).toSet()
-        fun alle(vararg w: String) = w.all { it in f }
-        fun eins(vararg w: String) = w.any { it in f }
+    private fun detectByColumns(text: String): Format? {
+        val f = csvHeaderFields(text).toSet()
+        fun allOf(vararg w: String) = w.all { it in f }
+        fun hasAnyColumn(vararg w: String) = w.any { it in f }
         return when {
-            (alle("datum", "typ", "wert", "steuern", "isin") && eins("stück", "stueck", "stuck")) ||
-                alle("date", "type", "value", "taxes", "shares", "isin") -> Format.PORTFOLIO_PERFORMANCE
-            eins("datetime", "date") && alle("type", "tax", "fee") && eins("isin", "identifier", "wkn", "holding") &&
-                (alle("price", "shares") || alle("amount", "holding")) -> Format.PARQET
-            alle("datum", "isin", "transaktion", "preis", "anzahl") -> Format.VORLAGE
+            (allOf("datum", "typ", "wert", "steuern", "isin") && hasAnyColumn("stück", "stueck", "stuck")) ||
+                allOf("date", "type", "value", "taxes", "shares", "isin") -> Format.PORTFOLIO_PERFORMANCE
+            hasAnyColumn("datetime", "date") && allOf("type", "tax", "fee") && hasAnyColumn("isin", "identifier", "wkn", "holding") &&
+                (allOf("price", "shares") || allOf("amount", "holding")) -> Format.PARQET
+            allOf("datum", "isin", "transaktion", "preis", "anzahl") -> Format.VORLAGE
             else -> null
         }
     }
 
     // Number with comma or dot as decimal separator; a single dot before exactly three digits counts as a thousands dot
     // if tausender is set (Portfolio Performance writes 1.000 for a thousand shares).
-    private fun zahlDe(roh: String, tausender: Boolean = false): Double? {
+    private fun parseGermanNumber(roh: String, tausender: Boolean = false): Double? {
         val t = roh.trim()
-        return zahl(if (tausender && Regex("""^-?\d{1,3}(\.\d{3})+$""").matches(t)) t.replace(".", "") else t, true)
+        return numberFrom(if (tausender && Regex("""^-?\d{1,3}(\.\d{3})+$""").matches(t)) t.replace(".", "") else t, true)
     }
 
     // Finanzfluss/extraETF template: Datum, ISIN, Name, Typ, Transaktion, Preis (per share), Anzahl, Gebuehren, Steuern
     // (both positive), Waehrung, Wechselkurs. For dividends, Preis holds the amount per share. Currencies other than euro:
     // assumption units per euro, as in the other formats; the source does not state the meaning of the exchange rate.
-    private fun vorlage(text: String, b: Bericht): List<Zeile> {
-        val (s, daten) = tabelle(text) { "transaktion" in it && "isin" in it } ?: return emptyList()
+    private fun templateOf(text: String, b: Bericht): List<Zeile> {
+        val (s, daten) = tableOf(text) { "transaktion" in it && "isin" in it } ?: return emptyList()
         val kennung = Kennungen()
         val iDat = s.idx("datum"); val iIsin = s.idx("isin"); val iName = s.idx("name"); val iTyp = s.idx("typ")
         val iArt = s.idx("transaktion"); val iPreis = s.idx("preis"); val iAnz = s.idx("anzahl")
         val iGeb = s.idx("gebühren", "gebuehren", "gebuhren"); val iSt = s.idx("steuern")
         val iW = s.idx("währung", "waehrung", "wahrung"); val iFx = s.idx("wechselkurs")
         return daten.mapNotNull { r ->
-            val zeit = zeit(r.feld(iDat))
+            val zeit = timeOf(r.fieldOf(iDat))
             if (zeit == 0L) return@mapNotNull b.nicht(r)
-            val isin = r.feld(iIsin); val name = r.feld(iName)
+            val isin = r.fieldOf(iIsin); val name = r.fieldOf(iName)
             if (isin.isBlank() && name.isBlank()) return@mapNotNull b.nicht(r)
-            val w = r.feld(iW).uppercase()
-            val kurs = zahlDe(r.feld(iFx))?.takeIf { it > 0 }
+            val w = r.fieldOf(iW).uppercase()
+            val kurs = parseGermanNumber(r.fieldOf(iFx))?.takeIf { it > 0 }
             val fremd = w.isNotBlank() && w != "EUR"
             val f = if (fremd && kurs != null) 1.0 / kurs else 1.0
-            val preis = zahlDe(r.feld(iPreis))?.let { kotlin.math.abs(it) * f }
-            val anz = zahlDe(r.feld(iAnz))?.let { kotlin.math.abs(it) }
-            val geb = -kotlin.math.abs(zahlDe(r.feld(iGeb)) ?: 0.0) * f
-            val steuer = -kotlin.math.abs(zahlDe(r.feld(iSt)) ?: 0.0) * f
-            val typ = r.feld(iTyp).lowercase()
+            val preis = parseGermanNumber(r.fieldOf(iPreis))?.let { kotlin.math.abs(it) * f }
+            val anz = parseGermanNumber(r.fieldOf(iAnz))?.let { kotlin.math.abs(it) }
+            val geb = -kotlin.math.abs(parseGermanNumber(r.fieldOf(iGeb)) ?: 0.0) * f
+            val steuer = -kotlin.math.abs(parseGermanNumber(r.fieldOf(iSt)) ?: 0.0) * f
+            val typ = r.fieldOf(iTyp).lowercase()
             val klasse = when {
                 "krypto" in typ || "crypto" in typ -> "CRYPTO"
                 "etf" in typ || "fonds" in typ || "fund" in typ -> "FUND"
                 else -> "STOCK"
             }
             val id = kennung(r)
-            val z: Zeile? = when (r.feld(iArt).lowercase()) {
+            val z: Zeile? = when (r.fieldOf(iArt).lowercase()) {
                 "kauf", "buy", "sparplan" ->
                     if (preis == null || anz == null || anz == 0.0) b.nicht(r) else zeile(zeit, "BUY", name, isin, anz, preis, -preis * anz, geb, steuer, id, klasse)
                 "verkauf", "sell" ->
@@ -739,29 +739,29 @@ object BrokerExport {
     // Cash holdings (assetType Cash): Buy as deposit, Sell as withdrawal, Cost as fee; the mapping is derived from the
     // instructions, not verified against a file.
     private fun parqet(text: String, b: Bericht): List<Zeile> {
-        val (s, daten) = tabelle(text) { "type" in it && "tax" in it && "fee" in it } ?: return emptyList()
+        val (s, daten) = tableOf(text) { "type" in it && "tax" in it && "fee" in it } ?: return emptyList()
         val kennung = Kennungen()
         val iDt = s.idx("datetime"); val iDat = s.idx("date"); val iUhr = s.idx("time"); val iPreis = s.idx("price"); val iAnz = s.idx("shares")
         val iBetrag = s.idx("amount"); val iSt = s.idx("tax"); val iGeb = s.idx("fee"); val iTyp = s.idx("type")
         val iIsin = s.idx("isin"); val iKenn = s.idx("identifier"); val iWkn = s.idx("wkn"); val iName = s.idx("holdingname", "holdingnickname")
         val iW = s.idx("currency"); val iFx = s.idx("fxrate"); val iArt = s.idx("assettype")
         return daten.mapNotNull { r ->
-            val zeit = zeit(r.feld(iDt).ifBlank { r.feld(iDat) }, r.feld(iUhr))
+            val zeit = timeOf(r.fieldOf(iDt).ifBlank { r.fieldOf(iDat) }, r.fieldOf(iUhr))
             if (zeit == 0L) return@mapNotNull b.nicht(r)
-            val kenn = r.feld(iIsin).ifBlank { r.feld(iKenn) }.ifBlank { r.feld(iWkn) }
-            val name = r.feld(iName).ifBlank { kenn }
-            val w = r.feld(iW).uppercase()
-            val kurs = zahlDe(r.feld(iFx))?.takeIf { it > 0 }
+            val kenn = r.fieldOf(iIsin).ifBlank { r.fieldOf(iKenn) }.ifBlank { r.fieldOf(iWkn) }
+            val name = r.fieldOf(iName).ifBlank { kenn }
+            val w = r.fieldOf(iW).uppercase()
+            val kurs = parseGermanNumber(r.fieldOf(iFx))?.takeIf { it > 0 }
             val fremd = w.isNotBlank() && w != "EUR"
             val f = if (fremd && kurs != null) 1.0 / kurs else 1.0
-            val preis = zahlDe(r.feld(iPreis))?.let { kotlin.math.abs(it) * f }
-            val anz = zahlDe(r.feld(iAnz))?.let { kotlin.math.abs(it) }
+            val preis = parseGermanNumber(r.fieldOf(iPreis))?.let { kotlin.math.abs(it) * f }
+            val anz = parseGermanNumber(r.fieldOf(iAnz))?.let { kotlin.math.abs(it) }
             // Total amount: price times shares, otherwise the column amount
-            val wert = (if (preis != null && anz != null) preis * anz else zahlDe(r.feld(iBetrag))?.let { kotlin.math.abs(it) * f })
-            val geb = -kotlin.math.abs(zahlDe(r.feld(iGeb)) ?: 0.0) * f
-            val steuer = -kotlin.math.abs(zahlDe(r.feld(iSt)) ?: 0.0) * f
-            val typ = r.feld(iTyp).lowercase()
-            val art = r.feld(iArt).lowercase()
+            val wert = (if (preis != null && anz != null) preis * anz else parseGermanNumber(r.fieldOf(iBetrag))?.let { kotlin.math.abs(it) * f })
+            val geb = -kotlin.math.abs(parseGermanNumber(r.fieldOf(iGeb)) ?: 0.0) * f
+            val steuer = -kotlin.math.abs(parseGermanNumber(r.fieldOf(iSt)) ?: 0.0) * f
+            val typ = r.fieldOf(iTyp).lowercase()
+            val art = r.fieldOf(iArt).lowercase()
             val bar = art == "cash" || (art.isBlank() && kenn.isBlank() && wert != null)
             val krypto = art == "crypto"
             val id = kennung(r)
@@ -800,7 +800,7 @@ object BrokerExport {
     // sample files (interest, fees, taxes and their refunds) are known from the UI of Portfolio Performance,
     // but not verified in the local sources.
     private fun portfolioPerformance(text: String, b: Bericht): List<Zeile> {
-        val (s, daten) = tabelle(text) { ("datum" in it || "date" in it) && ("typ" in it || "type" in it) && ("wert" in it || "value" in it) } ?: return emptyList()
+        val (s, daten) = tableOf(text) { ("datum" in it || "date" in it) && ("typ" in it || "type" in it) && ("wert" in it || "value" in it) } ?: return emptyList()
         val kennung = Kennungen()
         val iDat = s.idx("datum", "date"); val iTyp = s.idx("typ", "type"); val iWert = s.idx("wert", "value")
         val iW = s.idx("buchungswährung", "buchungswaehrung", "transaction currency"); val iGeb = s.idx("gebühren", "gebuehren", "fees")
@@ -808,16 +808,16 @@ object BrokerExport {
         val iIsin = s.idx("isin"); val iWkn = s.idx("wkn"); val iTicker = s.idx("ticker-symbol", "ticker symbol")
         val iName = s.idx("wertpapiername", "security name")
         return daten.mapNotNull { r ->
-            val zeit = zeit(r.feld(iDat))
+            val zeit = timeOf(r.fieldOf(iDat))
             if (zeit == 0L) return@mapNotNull b.nicht(r)
-            val typ = r.feld(iTyp).lowercase()
-            val wert = zahlDe(r.feld(iWert), true)?.let { kotlin.math.abs(it) } ?: return@mapNotNull b.nicht(r)
-            val geb = kotlin.math.abs(zahlDe(r.feld(iGeb), true) ?: 0.0)
-            val st = kotlin.math.abs(zahlDe(r.feld(iSt), true) ?: 0.0)
-            val anz = zahlDe(r.feld(iAnz), true)?.let { kotlin.math.abs(it) }?.takeIf { it > 0 }
-            val symbol = r.feld(iIsin).ifBlank { r.feld(iWkn) }.ifBlank { r.feld(iTicker) }
-            val name = r.feld(iName).ifBlank { symbol }
-            val w = r.feld(iW).uppercase()
+            val typ = r.fieldOf(iTyp).lowercase()
+            val wert = parseGermanNumber(r.fieldOf(iWert), true)?.let { kotlin.math.abs(it) } ?: return@mapNotNull b.nicht(r)
+            val geb = kotlin.math.abs(parseGermanNumber(r.fieldOf(iGeb), true) ?: 0.0)
+            val st = kotlin.math.abs(parseGermanNumber(r.fieldOf(iSt), true) ?: 0.0)
+            val anz = parseGermanNumber(r.fieldOf(iAnz), true)?.let { kotlin.math.abs(it) }?.takeIf { it > 0 }
+            val symbol = r.fieldOf(iIsin).ifBlank { r.fieldOf(iWkn) }.ifBlank { r.fieldOf(iTicker) }
+            val name = r.fieldOf(iName).ifBlank { symbol }
+            val w = r.fieldOf(iW).uppercase()
             val id = kennung(r)
             val z: Zeile? = when (typ) {
                 "kauf", "buy" -> if (anz == null) null else {

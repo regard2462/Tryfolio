@@ -37,13 +37,13 @@ object TiingoKurse {
     // a hyphen like the app (BRK-B).
     fun ticker(symbol: String): String? = symbol.takeIf { US.matches(it) }
 
-    fun kopf(schluessel: String): Map<String, String> = mapOf("Authorization" to "Token $schluessel")
+    fun headerOf(schluessel: String): Map<String, String> = mapOf("Authorization" to "Token $schluessel")
 
-    private fun tag(epochTag: Long): String = java.time.LocalDate.ofEpochDay(epochTag).toString()
+    private fun dayOf(epochTag: Long): String = java.time.LocalDate.ofEpochDay(epochTag).toString()
 
     // Daily candles with splits and dividends between two days (days since 1970), oldest first
-    fun kerzenAdresse(ticker: String, vonTag: Long, bisTag: Long): String =
-        "$BASIS/tiingo/daily/$ticker/prices?startDate=${tag(vonTag)}&endDate=${tag(bisTag)}"
+    fun candleUrl(ticker: String, vonTag: Long, bisTag: Long): String =
+        "$BASIS/tiingo/daily/$ticker/prices?startDate=${dayOf(vonTag)}&endDate=${dayOf(bisTag)}"
 
     // One row of the response
     class Zeile(val tag: Long, val open: Double, val high: Double, val low: Double, val close: Double, val volume: Double, val dividende: Double, val split: Double)
@@ -52,20 +52,20 @@ object TiingoKurse {
     // multiplied), distributions calculated to today's share count, splits with numerator and denominator
     class Reihe(val kerzen: List<Candle>, val dividenden: List<MarketApi.DividendEvent>, val splits: List<Splits.Split>)
 
-    private fun JsonObject.zahl(k: String): Double? = (this[k] as? JsonPrimitive)?.content?.toDoubleOrNull()?.takeIf { it.isFinite() }
+    private fun JsonObject.numberFrom(k: String): Double? = (this[k] as? JsonPrimitive)?.content?.toDoubleOrNull()?.takeIf { it.isFinite() }
     private fun JsonObject.text(k: String): String? = (this[k] as? JsonPrimitive)?.takeIf { it.isString }?.content
 
     // null if the response is not a list (error message as an object, page); empty series if the provider knows the
     // security but delivers nothing
-    fun lesen(text: String): Reihe? {
+    fun readFrom(text: String): Reihe? {
         val a = runCatching { json.parseToJsonElement(text) as? JsonArray }.getOrNull() ?: return null
         val zeilen = a.mapNotNull { e ->
             val o = e as? JsonObject ?: return@mapNotNull null
-            val t = o.text("date")?.take(10)?.let(MassiveKurse::tagAus) ?: return@mapNotNull null
-            val c = o.zahl("close")?.takeIf { it > 0 } ?: return@mapNotNull null
+            val t = o.text("date")?.take(10)?.let(MassiveKurse::dayFromIso) ?: return@mapNotNull null
+            val c = o.numberFrom("close")?.takeIf { it > 0 } ?: return@mapNotNull null
             Zeile(
-                t, o.zahl("open") ?: c, o.zahl("high") ?: c, o.zahl("low") ?: c, c, o.zahl("volume") ?: 0.0,
-                o.zahl("divCash")?.takeIf { it > 0 } ?: 0.0, o.zahl("splitFactor")?.takeIf { it > 0 } ?: 1.0,
+                t, o.numberFrom("open") ?: c, o.numberFrom("high") ?: c, o.numberFrom("low") ?: c, c, o.numberFrom("volume") ?: 0.0,
+                o.numberFrom("divCash")?.takeIf { it > 0 } ?: 0.0, o.numberFrom("splitFactor")?.takeIf { it > 0 } ?: 1.0,
             )
         }.sortedBy { it.tag }
         // Factor of all splits after the day of the row: Tiingo delivers unadjusted prices
@@ -91,14 +91,14 @@ object TiingoKurse {
     }
 
     // Price from the daily candles as with Massive (close of the last trading day), origin Tiingo
-    fun kursAus(symbol: String, kerzen: List<Candle>, jetzt: Long): Quote? =
-        MassiveKurse.kursAus(symbol, kerzen, jetzt)?.copy(exchange = NAME)
+    fun quoteFromCandles(symbol: String, kerzen: List<Candle>, jetzt: Long): Quote? =
+        MassiveKurse.quoteFromCandles(symbol, kerzen, jetzt)?.copy(exchange = NAME)
 
     // Days that a period of the app reaches back if the source covers it completely; null for the day and week charts
     // and for everything beyond the history of one fetch
-    fun zeitraumTage(range: String): Long? = when (range) {
+    fun rangeInDays(range: String): Long? = when (range) {
         "5y" -> 1_830L; "10y" -> 3_660L
-        else -> MassiveKurse.zeitraumTage(range)
+        else -> MassiveKurse.rangeInDays(range)
     }
 }
 
@@ -113,47 +113,47 @@ class TiingoQuelle(
     override val praefix: String = ""
     override val waehrung: String = TiingoKurse.WAEHRUNG
 
-    override fun kopf(schluessel: String): Map<String, String> = TiingoKurse.kopf(schluessel)
+    override fun headerOf(schluessel: String): Map<String, String> = TiingoKurse.headerOf(schluessel)
 
     // Series of the last twenty years; null without a key, without an equivalent, without quota or without a response.
     // Empty series: the provider does not know the security.
-    private suspend fun reihe(symbol: String): TiingoKurse.Reihe? {
+    private suspend fun seriesOf(symbol: String): TiingoKurse.Reihe? {
         val t = TiingoKurse.ticker(symbol) ?: return null
         return daten(t) { s ->
             val heute = Math.floorDiv(uhr(), TAG)
-            val e = holen(TiingoKurse.kerzenAdresse(t, heute - TiingoKurse.VERLAUF_TAGE, heute), s)
-            if (e.fest) TiingoKurse.Reihe(emptyList(), emptyList(), emptyList()) else e.text?.let(TiingoKurse::lesen)
+            val e = fetchOrGet(TiingoKurse.candleUrl(t, heute - TiingoKurse.VERLAUF_TAGE, heute), s)
+            if (e.fest) TiingoKurse.Reihe(emptyList(), emptyList(), emptyList()) else e.text?.let(TiingoKurse::readFrom)
         }
     }
 
-    override suspend fun kurse(kennungen: List<String>): Map<String, Quote> {
+    override suspend fun pricesOf(kennungen: List<String>): Map<String, Quote> {
         val aus = HashMap<String, Quote>()
-        for (k in kennungen) reihe(k)?.let { TiingoKurse.kursAus(k, it.kerzen, uhr()) }?.let { aus[k] = it }
+        for (k in kennungen) seriesOf(k)?.let { TiingoKurse.quoteFromCandles(k, it.kerzen, uhr()) }?.let { aus[k] = it }
         return aus
     }
 
-    override suspend fun kerzen(kennung: String, range: String, interval: String): Series {
-        val tage = TiingoKurse.zeitraumTage(range)?.takeIf { interval in TiingoKurse.ABSTAENDE } ?: return Series(emptyList())
-        val reihe = reihe(kennung)?.kerzen.orEmpty()
+    override suspend fun candlesFor(kennung: String, range: String, interval: String): Series {
+        val tage = TiingoKurse.rangeInDays(range)?.takeIf { interval in TiingoKurse.ABSTAENDE } ?: return Series(emptyList())
+        val reihe = seriesOf(kennung)?.kerzen.orEmpty()
         val ab = uhr() - tage * TAG
-        return Series(MassiveKurse.verdichten(reihe.filter { it.t >= ab }, interval))
+        return Series(MassiveKurse.densify(reihe.filter { it.t >= ab }, interval))
     }
 
     // Only windows that lie entirely within the history of one fetch
-    override suspend fun kerzenZwischen(kennung: String, vonMs: Long, bisMs: Long, interval: String): Series {
+    override suspend fun candlesInRange(kennung: String, vonMs: Long, bisMs: Long, interval: String): Series {
         if (interval !in TiingoKurse.ABSTAENDE || vonMs < uhr() - TiingoKurse.VERLAUF_TAGE * TAG || bisMs < vonMs) return Series(emptyList())
-        return Series(MassiveKurse.verdichten(reihe(kennung)?.kerzen.orEmpty().filter { it.t in vonMs..bisMs }, interval))
+        return Series(MassiveKurse.densify(seriesOf(kennung)?.kerzen.orEmpty().filter { it.t in vonMs..bisMs }, interval))
     }
 
-    override suspend fun dividenden(kennung: String): List<MarketApi.DividendEvent> = reihe(kennung)?.dividenden.orEmpty()
+    override suspend fun dividendsOf(kennung: String): List<MarketApi.DividendEvent> = seriesOf(kennung)?.dividenden.orEmpty()
 
-    override suspend fun splits(kennung: String): List<Splits.Split> = reihe(kennung)?.splits.orEmpty()
+    override suspend fun splits(kennung: String): List<Splits.Split> = seriesOf(kennung)?.splits.orEmpty()
 
     // Like splits, but null without a key or response (for the fallback when the main source delivers nothing)
-    suspend fun splitsOderNull(kennung: String): List<Splits.Split>? = reihe(kennung)?.splits
+    suspend fun splitsOrNull(kennung: String): List<Splits.Split>? = seriesOf(kennung)?.splits
 
     // Search stays with the main source, it would use up the price quota
     override suspend fun suche(text: String): List<MarketApi.SearchHit> = emptyList()
 
-    override suspend fun wechselkurse(): Map<String, Double> = emptyMap()
+    override suspend fun exchangeRates(): Map<String, Double> = emptyMap()
 }

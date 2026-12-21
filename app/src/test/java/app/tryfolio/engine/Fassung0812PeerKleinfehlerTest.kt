@@ -11,21 +11,21 @@ import org.junit.Test
 // [08.12. 0.88] peer band: absurd distances as "far above", direction of the rank, bundled SIC mapping instead of the SEC's industry list.
 class Fassung0812PeerKleinfehlerTest {
 
-    @Test fun abstandUnterGrenzeBleibtZahl() {
-        assertEquals(BranchenPeer.Lage.UEBER, BranchenPeer.lage(299.0))
-        assertEquals(BranchenPeer.Lage.UEBER, BranchenPeer.lage(300.0))
-        assertEquals(BranchenPeer.Lage.UNTER, BranchenPeer.lage(-80.0))
-        assertEquals(BranchenPeer.Lage.GLEICH, BranchenPeer.lage(0.2))
+    @Test fun gapBelowLimitStaysNumber() {
+        assertEquals(BranchenPeer.Lage.UEBER, BranchenPeer.situationOf(299.0))
+        assertEquals(BranchenPeer.Lage.UEBER, BranchenPeer.situationOf(300.0))
+        assertEquals(BranchenPeer.Lage.UNTER, BranchenPeer.situationOf(-80.0))
+        assertEquals(BranchenPeer.Lage.GLEICH, BranchenPeer.situationOf(0.2))
     }
 
-    @Test fun abstandUeberGrenzeIstWeit() {
-        assertEquals(BranchenPeer.Lage.WEIT_UEBER, BranchenPeer.lage(2520.0))
-        assertEquals(BranchenPeer.Lage.WEIT_UEBER, BranchenPeer.lage(300.1))
-        assertEquals(BranchenPeer.Lage.WEIT_UNTER, BranchenPeer.lage(-700.0))
+    @Test fun gapAboveLimitIsFar() {
+        assertEquals(BranchenPeer.Lage.WEIT_UEBER, BranchenPeer.situationOf(2520.0))
+        assertEquals(BranchenPeer.Lage.WEIT_UEBER, BranchenPeer.situationOf(300.1))
+        assertEquals(BranchenPeer.Lage.WEIT_UNTER, BranchenPeer.situationOf(-700.0))
     }
 
-    @Test fun neueTexteInBeidenSprachenMitGleichenSchluesseln() {
-        assertEquals(BranchenPeerTexte.schluessel(true), BranchenPeerTexte.schluessel(false))
+    @Test fun newTextsInBothLanguagesWithSameKeys() {
+        assertEquals(BranchenPeerTexte.keyOf(true), BranchenPeerTexte.keyOf(false))
         for (k in listOf("peer.lage.weit.ueber", "peer.lage.weit.unter", "rang.richtung.niedrig", "rang.richtung.hoch")) {
             assertTrue(k, BranchenPeerTexte.text(true, k).isNotBlank())
             assertTrue(k, BranchenPeerTexte.text(false, k).isNotBlank())
@@ -47,21 +47,21 @@ class Fassung0812PeerKleinfehlerTest {
         5,12
     """.trimIndent()
 
-    @Test fun zuordnungLesenNurMitVollstaendigKennzeichen() {
-        val z = BranchenPeer.sicZuordnungLesen(datei)
+    @Test fun parsingAssignmentOnlyWithCompleteFlag() {
+        val z = BranchenPeer.parseSicMapping(datei)
         assertNotNull(z)
         assertEquals(4, z!!.sic.size)
         assertEquals("3571", z.sic[320193L])
-        assertNull(BranchenPeer.sicZuordnungLesen(datei.replace("ja", "nein")))
-        assertNull(BranchenPeer.sicZuordnungLesen(""))
+        assertNull(BranchenPeer.parseSicMapping(datei.replace("ja", "nein")))
+        assertNull(BranchenPeer.parseSicMapping(""))
     }
 
-    @Test fun zuordnungNachSicAnfang() {
-        val z = BranchenPeer.sicZuordnungLesen(datei)!!
-        assertEquals(listOf(320193L), BranchenPeer.ciksAusZuordnung(z, "3571"))
-        assertEquals(listOf(70858L, 1067983L), BranchenPeer.ciksAusZuordnung(z, "602"))
-        assertEquals(listOf(70858L, 1067983L), BranchenPeer.ciksAusZuordnung(z, "60"))
-        assertEquals(emptyList<Long>(), BranchenPeer.ciksAusZuordnung(z, "9999"))
-        assertEquals(emptyList<Long>(), BranchenPeer.ciksAusZuordnung(z, ""))
+    @Test fun assignmentBySicPrefix() {
+        val z = BranchenPeer.parseSicMapping(datei)!!
+        assertEquals(listOf(320193L), BranchenPeer.ciksFromMapping(z, "3571"))
+        assertEquals(listOf(70858L, 1067983L), BranchenPeer.ciksFromMapping(z, "602"))
+        assertEquals(listOf(70858L, 1067983L), BranchenPeer.ciksFromMapping(z, "60"))
+        assertEquals(emptyList<Long>(), BranchenPeer.ciksFromMapping(z, "9999"))
+        assertEquals(emptyList<Long>(), BranchenPeer.ciksFromMapping(z, ""))
     }
 }

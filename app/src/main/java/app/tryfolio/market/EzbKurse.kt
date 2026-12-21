@@ -38,7 +38,7 @@ object EzbKurse {
     }
 
     // Fields of a CSV line; fields in quotation marks may contain commas ("" is a quotation mark)
-    internal fun felder(zeile: String): List<String> {
+    internal fun fieldsOf(zeile: String): List<String> {
         val aus = ArrayList<String>()
         val f = StringBuilder()
         var innen = false
@@ -58,14 +58,14 @@ object EzbKurse {
     }
 
     // Days since 1970 from YYYY-MM-DD; null for another form (monthly or annual values)
-    private fun tagAus(s: String): Long? = MassiveKurse.tagAus(s.trim())
+    private fun dayFromIso(s: String): Long? = MassiveKurse.dayFromIso(s.trim())
 
     // CSV of the series EXR (header with CURRENCY, CURRENCY_DENOM, TIME_PERIOD, OBS_VALUE) into states: per currency the last
     // two fixings. null without a matching header or without a single rate.
-    fun csvLesen(text: String): Staende? {
+    fun parseEcbCsv(text: String): Staende? {
         val zeilen = text.lineSequence().map { it.trimEnd('\r') }.filter { it.isNotBlank() }.iterator()
         if (!zeilen.hasNext()) return null
-        val kopf = felder(zeilen.next()).map { it.trim() }
+        val kopf = fieldsOf(zeilen.next()).map { it.trim() }
         val iWaehrung = kopf.indexOf("CURRENCY")
         val iNenner = kopf.indexOf("CURRENCY_DENOM")
         val iTag = kopf.indexOf("TIME_PERIOD")
@@ -73,10 +73,10 @@ object EzbKurse {
         if (iWaehrung < 0 || iTag < 0 || iWert < 0) return null
         val reihen = HashMap<String, MutableList<Pair<Long, Double>>>()
         for (z in zeilen) {
-            val f = felder(z)
+            val f = fieldsOf(z)
             val w = f.getOrNull(iWaehrung)?.trim()?.takeIf { it.length == 3 && it.all { c -> c in 'A'..'Z' } && it != "EUR" } ?: continue
             if (iNenner >= 0 && f.getOrNull(iNenner)?.trim() != "EUR") continue
-            val tag = f.getOrNull(iTag)?.let(::tagAus) ?: continue
+            val tag = f.getOrNull(iTag)?.let(::dayFromIso) ?: continue
             val v = f.getOrNull(iWert)?.trim()?.toDoubleOrNull()?.takeIf { it > 0 && it.isFinite() } ?: continue
             reihen.getOrPut(w) { ArrayList() } += tag to v
         }
@@ -93,10 +93,10 @@ object EzbKurse {
     }
 
     // Single-line form for the stored state: WAEHRUNG:WERT:TAG:DAVOR (DAVOR empty if unknown), separated by commas
-    fun kodieren(s: Staende): String =
+    fun encodeText(s: Staende): String =
         s.saetze.entries.sortedBy { it.key }.joinToString(",") { (w, x) -> "$w:${x.wert}:${x.tag}:${x.davor ?: ""}" }
 
-    fun dekodieren(text: String): Staende? {
+    fun decodeText(text: String): Staende? {
         val saetze = HashMap<String, Satz>()
         for (teil in text.split(',')) {
             val f = teil.split(':')
@@ -110,10 +110,10 @@ object EzbKurse {
     }
 
     // Ticker of the form EURUSD=X; base and counter currency, otherwise null
-    fun paar(symbol: String): Pair<String, String>? = PAAR.matchEntire(symbol)?.let { it.groupValues[1] to it.groupValues[2] }
+    fun pairOf(symbol: String): Pair<String, String>? = PAAR.matchEntire(symbol)?.let { it.groupValues[1] to it.groupValues[2] }
 
     // Price of one unit of the base in the counter currency at a fixing (cross rate via the euro); null if a currency is missing
-    private fun kurs(basis: Satz?, gegen: Satz?, davor: Boolean): Double? {
+    private fun priceQuoteOf(basis: Satz?, gegen: Satz?, davor: Boolean): Double? {
         val b = (if (davor) basis?.davor else basis?.wert) ?: return null
         val g = (if (davor) gegen?.davor else gegen?.wert) ?: return null
         return (g / b).takeIf { it > 0 && it.isFinite() }
@@ -122,12 +122,12 @@ object EzbKurse {
     // Price for the ticker (EURUSD=X: dollars per euro); null for other tickers or missing currencies. If the previous day is
     // unknown, the price itself counts as the previous day (no daily change).
     fun quote(symbol: String, s: Staende, jetzt: Long): Quote? {
-        val (basis, gegen) = paar(symbol) ?: return null
+        val (basis, gegen) = pairOf(symbol) ?: return null
         if (basis == gegen) return null
         val b = s.je(basis)
         val g = s.je(gegen)
-        val preis = kurs(b, g, davor = false) ?: return null
-        val vor = kurs(b, g, davor = true)
+        val preis = priceQuoteOf(b, g, davor = false) ?: return null
+        val vor = priceQuoteOf(b, g, davor = true)
         val tag = maxOf(b?.tag ?: 0L, g?.tag ?: 0L)
         return Quote(
             symbol = symbol, name = symbol.removeSuffix("=X"), price = preis, prevClose = vor ?: preis, open = preis, dayHigh = preis,
@@ -167,49 +167,49 @@ class EzbQuelle(
     @Volatile private var pauseBis = 0L
 
     // Network back: the pause after a failed fetch (30 minutes) was due to the outage, not the source
-    fun netzPauseAufheben() { pauseBis = 0L }
+    fun clearNetworkPause() { pauseBis = 0L }
 
     // The table: from memory, otherwise from the device, reloaded if needed; null if there is no state
-    private suspend fun tabelle(bestaetigen: Boolean = false): EzbKurse.Staende? = sperre.withLock {
+    private suspend fun tableOf(bestaetigen: Boolean = false): EzbKurse.Staende? = sperre.withLock {
         if (!gelesen) {
             gelesen = true
-            runCatching { lesen() }.getOrNull()?.let { e -> EzbKurse.dekodieren(e.wert)?.let { staende = it; geladenAm = e.t } }
+            runCatching { lesen() }.getOrNull()?.let { e -> EzbKurse.decodeText(e.wert)?.let { staende = it; geladenAm = e.t } }
         }
         val jetzt = uhr()
         val faellig = staende == null || jetzt - geladenAm >= ERNEUERN_MS || (bestaetigen && jetzt - bestaetigtAm >= BESTAETIGEN_MS)
         if (jetzt >= pauseBis && faellig) {
             val a = try { abruf(EzbKurse.ADRESSE, mapOf("Accept" to "text/csv")) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
-            val neu = if (a != null && a.ok) a.text?.let(EzbKurse::csvLesen) else null
+            val neu = if (a != null && a.ok) a.text?.let(EzbKurse::parseEcbCsv) else null
             if (neu != null) {
                 staende = neu; geladenAm = jetzt; bestaetigtAm = jetzt
-                runCatching { schreiben(EzbKurse.kodieren(neu)) }
+                runCatching { schreiben(EzbKurse.encodeText(neu)) }
             } else pauseBis = jetzt + FEHLER_PAUSE_MS
         }
         staende
     }
 
     // Units of the currency per euro from the table, e.g. USD (null without a state or currency)
-    suspend fun jeEuro(waehrung: String): Double? = tabelle()?.je(waehrung)?.wert
+    suspend fun perEuro(waehrung: String): Double? = tableOf()?.je(waehrung)?.wert
 
-    override suspend fun kurse(kennungen: List<String>): Map<String, Quote> {
-        val gesucht = kennungen.filter { EzbKurse.paar(it) != null }
+    override suspend fun pricesOf(kennungen: List<String>): Map<String, Quote> {
+        val gesucht = kennungen.filter { EzbKurse.pairOf(it) != null }
         if (gesucht.isEmpty()) return emptyMap()
-        val t = tabelle(bestaetigen = true) ?: return emptyMap()
+        val t = tableOf(bestaetigen = true) ?: return emptyMap()
         // Fetch time instead of access time: a rate from the remembered state without a fetch in this session is old and not tradable
         val zeit = if (bestaetigtAm > 0) bestaetigtAm else geladenAm
         return gesucht.mapNotNull { k -> EzbKurse.quote(k, t, zeit)?.let { k to it } }.toMap()
     }
 
-    override suspend fun kerzen(kennung: String, range: String, interval: String): Series = Series(emptyList())
+    override suspend fun candlesFor(kennung: String, range: String, interval: String): Series = Series(emptyList())
 
-    override suspend fun kerzenZwischen(kennung: String, vonMs: Long, bisMs: Long, interval: String): Series = Series(emptyList())
+    override suspend fun candlesInRange(kennung: String, vonMs: Long, bisMs: Long, interval: String): Series = Series(emptyList())
 
-    override suspend fun dividenden(kennung: String): List<MarketApi.DividendEvent> = emptyList()
+    override suspend fun dividendsOf(kennung: String): List<MarketApi.DividendEvent> = emptyList()
 
     override suspend fun splits(kennung: String): List<Splits.Split> = emptyList()
 
     override suspend fun suche(text: String): List<MarketApi.SearchHit> = emptyList()
 
     // Units per euro of all currencies of the table
-    override suspend fun wechselkurse(): Map<String, Double> = tabelle()?.saetze?.mapValues { it.value.wert }.orEmpty()
+    override suspend fun exchangeRates(): Map<String, Double> = tableOf()?.saetze?.mapValues { it.value.wert }.orEmpty()
 }

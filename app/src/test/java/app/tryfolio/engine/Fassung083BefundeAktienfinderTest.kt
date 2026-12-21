@@ -31,8 +31,8 @@ class Fassung083BefundeAktienfinderTest {
 
     // finding 1: with an active preset/limit, OFFEN stocks do not appear in treffer, only in offen.
     @Test
-    fun vorlagenfilterTrenntSichereTrefferVonOffenenWerten() {
-        val bewertet = Aktienfinder.bewerten(
+    fun templateFilterSeparatesSureHitsFromOpenStocks() {
+        val bewertet = Aktienfinder.assess(
             listOf(
                 daten("OFFEN_A", kurs = 50.0, mitDetails = false),
                 daten("JA_A", kurs = 15.0, mitDetails = true, leer = 25.0),
@@ -41,7 +41,7 @@ class Fassung083BefundeAktienfinderTest {
             ),
         )
         val filter = Aktienfinder.Filter(grenzen = listOf(Grenze(Feld.KURS, 5.0), Grenze(Feld.LEER, 20.0)), vorlage = "LEER_TEST")
-        val auswahl = Aktienfinder.auswahlGeprueft(bewertet, filter, Aktienfinder.Sortierung.NachFeld(Feld.KURS))
+        val auswahl = Aktienfinder.filterAndSortChecked(bewertet, filter, Aktienfinder.Sortierung.NachFeld(Feld.KURS))
 
         assertEquals(listOf("JA_A"), auswahl.treffer.map { it.symbol })
         assertEquals(listOf("OFFEN_A", "OFFEN_B"), auswahl.offen.map { it.symbol })
@@ -54,16 +54,16 @@ class Fassung083BefundeAktienfinderTest {
 
     // finding 1 (edge case): without preset/limits treffer contains all stocks, offen is empty.
     @Test
-    fun ohneGrenzenSindAlleWerteTreffer() {
-        val bewertet = Aktienfinder.bewerten(listOf(daten("A"), daten("B")))
-        val auswahl = Aktienfinder.auswahlGeprueft(bewertet, Aktienfinder.Filter(), Aktienfinder.Sortierung.Gesamt)
+    fun withoutLimitsAllStocksMatch() {
+        val bewertet = Aktienfinder.assess(listOf(daten("A"), daten("B")))
+        val auswahl = Aktienfinder.filterAndSortChecked(bewertet, Aktienfinder.Filter(), Aktienfinder.Sortierung.Gesamt)
         assertEquals(auswahl.liste.map { it.symbol }, auswahl.treffer.map { it.symbol })
         assertTrue(auswahl.offen.isEmpty())
     }
 
     // finding 3: FinderLauf.uebernehmen resets ohneAntwort as soon as data is taken over.
     @Test
-    fun uebernehmenSetztOhneAntwortZurueck() {
+    fun applyingResetsWithoutAnswer() {
         val altZustand = FinderLauf.zustand.value
         val altU = AktienfinderSpeicher.universum
         val altD = AktienfinderSpeicher.daten
@@ -76,7 +76,7 @@ class Fassung083BefundeAktienfinderTest {
             AktienfinderSpeicher.daten = probe
             AktienfinderSpeicher.zeit = 100L
 
-            FinderLauf.uebernehmen("SP500")
+            FinderLauf.takeOver("SP500")
             assertEquals("SP500", FinderLauf.zustand.value.universum)
             assertEquals(100L, FinderLauf.zustand.value.stand)
             assertFalse(FinderLauf.zustand.value.ohneAntwort)
@@ -84,7 +84,7 @@ class Fassung083BefundeAktienfinderTest {
             // case B: same market got a newer status in memory
             FinderLauf.zustand.value = FinderLauf.Zustand(universum = "SP500", daten = probe, stand = 100L, ohneAntwort = true)
             AktienfinderSpeicher.zeit = 200L
-            FinderLauf.uebernehmen("SP500")
+            FinderLauf.takeOver("SP500")
             assertEquals(200L, FinderLauf.zustand.value.stand)
             assertFalse(FinderLauf.zustand.value.ohneAntwort)
         } finally {
@@ -97,19 +97,19 @@ class Fassung083BefundeAktienfinderTest {
 
     // finding 4: review text refers to the card below (DE and EN).
     @Test
-    fun rueckblickTextVerweistAufKarteDarunter() {
-        val de = De.afRueckblickText("2012", "2025", 500, "+12,0 %", "+10,0 %", "+11,0 %", "60 %")
+    fun reviewTextRefersToCardBelow() {
+        val de = De.afReviewText("2012", "2025", 500, "+12,0 %", "+10,0 %", "+11,0 %", "60 %")
         assertTrue(de.contains("die Karte darunter"))
         assertFalse(de.contains("die Karte darüber"))
 
-        val en = En.afRueckblickText("2012", "2025", 500, "+12.0%", "+10.0%", "+11.0%", "60%")
+        val en = En.afReviewText("2012", "2025", 500, "+12.0%", "+10.0%", "+11.0%", "60%")
         assertTrue(en.contains("the card below"))
         assertFalse(en.contains("the card above"))
     }
 
     // finding 5: watchlist button and name state the actual number when there are fewer than 20 hits.
     @Test
-    fun watchlistKnopfNenntTatsaechlicheTrefferzahl() {
+    fun watchlistButtonStatesActualHitCount() {
         val knopfDe = Runde24Texte.text(deutsch = true, "tw.knopf")
         val knopfEn = Runde24Texte.text(deutsch = false, "tw.knopf")
         assertEquals("Top 7 als Watchlist anlegen", finderWatchlistText(knopfDe, 7))

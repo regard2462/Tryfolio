@@ -20,26 +20,26 @@ object IpoBlatt {
     // of the range or the one stated price.
     data class Kopfwert(val art: WertArt, val wert: Double, val seit: Double? = null)
 
-    fun kopfwert(a: IpoKalender.Angebot, kurs: Double?): Kopfwert? {
+    fun headlineValue(a: IpoKalender.Angebot, kurs: Double?): Kopfwert? {
         val preis = a.preisZahl?.takeIf { it.isFinite() && it > 0 }
         if (a.status == Status.PREIS) {
-            if (kurs != null && kurs.isFinite() && kurs > 0) return Kopfwert(WertArt.KURS, kurs, IpoBewertung.seitAusgabe(preis, kurs))
+            if (kurs != null && kurs.isFinite() && kurs > 0) return Kopfwert(WertArt.KURS, kurs, IpoBewertung.changeSinceIssue(preis, kurs))
             return preis?.let { Kopfwert(WertArt.AUSGABE, it) }
         }
         if (preis == null) return null
-        val spanne = IpoBewertung.spanne(a.preis)
+        val spanne = IpoBewertung.spreadOf(a.preis)
         return if (spanne != null && spanne.first < spanne.second) Kopfwert(WertArt.MITTE, preis) else Kopfwert(WertArt.PREIS, preis)
     }
 
     // Days from today to the day of the offering: positive in the future, negative in the past.
-    fun tageBis(tag: Long?, heute: Long): Long? = tag?.let { it - heute }
+    fun daysUntil(tag: Long?, heute: Long): Long? = tag?.let { it - heute }
 
     // Same type: shell companies only against shell companies, all others among each other.
-    private fun gleicheArt(a: IpoKalender.Angebot, b: IpoKalender.Angebot) = a.spac == b.spac
+    private fun isSameDealType(a: IpoKalender.Angebot, b: IpoKalender.Angebot) = a.spac == b.spac
 
     // Volume that is an offering volume (not a placeholder of the prospectus).
-    private fun echtesVolumen(a: IpoKalender.Angebot): Double? =
-        a.volumen?.takeIf { it.isFinite() && it > 0 && !IpoUebersicht.platzhalter(a) }
+    private fun actualDealVolume(a: IpoKalender.Angebot): Double? =
+        a.volumen?.takeIf { it.isFinite() && it > 0 && !IpoUebersicht.placeholderFiling(a) }
 
     // rang: place of this offering by volume among all compared ones (1 = largest), anzahl including this offering.
     const val AUSSER_SKALA_AB = 20.0
@@ -59,10 +59,10 @@ object IpoBlatt {
 
     // Volume of this offering against the other upcoming, filed and started ones of the same type. null without an
     // own volume or with fewer than MIN_VERGLEICH others.
-    fun groesse(a: IpoKalender.Angebot, alle: List<IpoKalender.Angebot>): Groesse? {
-        val eigen = echtesVolumen(a) ?: return null
-        val andere = alle.filter { it.deal != a.deal && it.status != Status.ZURUECK && gleicheArt(a, it) }
-            .mapNotNull { b -> echtesVolumen(b)?.let { b to it } }
+    fun sizeFor(a: IpoKalender.Angebot, alle: List<IpoKalender.Angebot>): Groesse? {
+        val eigen = actualDealVolume(a) ?: return null
+        val andere = alle.filter { it.deal != a.deal && it.status != Status.ZURUECK && isSameDealType(a, it) }
+            .mapNotNull { b -> actualDealVolume(b)?.let { b to it } }
         if (andere.size < MIN_VERGLEICH) return null
         val gross = andere.maxWith(compareBy<Pair<IpoKalender.Angebot, Double>> { it.second }.thenByDescending { it.first.name })
         return Groesse(
@@ -85,8 +85,8 @@ object IpoBlatt {
 
     // First trading day of the started offerings of the same type. ersterTag: result per offering (key deal), as
     // the list has already computed it. null with fewer than MIN_VERGLEICH values.
-    fun ersteTage(a: IpoKalender.Angebot, alle: List<IpoKalender.Angebot>, ersterTag: Map<String, Double>): ErsteTage? {
-        val paare = alle.filter { it.status == Status.PREIS && gleicheArt(a, it) }.distinctBy { it.deal }
+    fun firstDayStats(a: IpoKalender.Angebot, alle: List<IpoKalender.Angebot>, ersterTag: Map<String, Double>): ErsteTage? {
+        val paare = alle.filter { it.status == Status.PREIS && isSameDealType(a, it) }.distinctBy { it.deal }
             .mapNotNull { b -> ersterTag[b.deal]?.takeIf { it.isFinite() }?.let { b.deal to it } }
             .sortedWith(compareBy<Pair<String, Double>> { it.second }.thenBy { it.first })
         if (paare.size < MIN_VERGLEICH) return null
@@ -111,7 +111,7 @@ object IpoBlatt {
     // Price against the issue price in percent, tage after the start. null if the period is not yet over, the first
     // trading day is missing from the prices (a different security under the symbol) or the first price does not match the issue price
     // (the price series has been adjusted after a reverse stock split, the issue price has not).
-    fun nachStart(g: Gestartet, tage: Int, heute: Long): Double? {
+    fun returnAfterListing(g: Gestartet, tage: Int, heute: Long): Double? {
         if (!g.preis.isFinite() || g.preis <= 0 || heute < g.tag + tage) return null
         val kerzen = g.kerzen.filter { it.close.isFinite() && it.close > 0 }.sortedBy { it.t }
         val erste = kerzen.firstOrNull { it.t >= g.tag * TAG_MS } ?: return null
@@ -129,13 +129,13 @@ object IpoBlatt {
     }
 
     // Per period the IPOs whose price is known there; periods with too few are missing.
-    fun verlauf(liste: List<Gestartet>, heute: Long): List<Frist> = FRISTEN.mapNotNull { f ->
-        val w = liste.mapNotNull { nachStart(it, f, heute) }
+    fun historyOf(liste: List<Gestartet>, heute: Long): List<Frist> = FRISTEN.mapNotNull { f ->
+        val w = liste.mapNotNull { returnAfterListing(it, f, heute) }
         if (w.size < MIN_VERLAUF) null else Frist(f, w.size, w.count { it < 0 }, median(w))
     }
 
     // Daily prices from the day of the first listing (days since 1970), sorted by time.
-    fun kerzenAb(kerzen: List<Candle>, abTag: Long?): List<Candle> {
+    fun candlesFrom(kerzen: List<Candle>, abTag: Long?): List<Candle> {
         if (abTag == null) return emptyList()
         return kerzen.filter { it.close.isFinite() && it.close > 0 && it.t / TAG_MS >= abTag }.sortedBy { it.t }
     }

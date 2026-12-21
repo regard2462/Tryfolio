@@ -20,8 +20,8 @@ class Fassung594IpoTest {
     ]}"""
 
     @Test
-    fun kalenderLesen() {
-        val l = IpoKalender.finnhubLesen(kalender)!!
+    fun parsesCalendar() {
+        val l = IpoKalender.parseFinnhubIpos(kalender)!!
         // Filed and later announced: one offering with the newer state
         assertEquals(4, l.size)
         val p = l.first { it.symbol == "BBTX" }
@@ -36,28 +36,28 @@ class Fassung594IpoTest {
         assertTrue(l.first { it.name.startsWith("UCSB") }.spac)
         assertFalse(p.spac)
         assertNull(l.first { it.status == IpoKalender.Status.ZURUECK }.symbol)
-        assertEquals(emptyList<IpoKalender.Angebot>(), IpoKalender.finnhubLesen("""{"ipoCalendar":[]}"""))
-        assertNull(IpoKalender.finnhubLesen("""{"error":"Invalid API key"}"""))
-        assertTrue(IpoKalender.edgarSuche("Acme, PBC").contains("q=%22Acme%2C%20PBC%22"))
+        assertEquals(emptyList<IpoKalender.Angebot>(), IpoKalender.parseFinnhubIpos("""{"ipoCalendar":[]}"""))
+        assertNull(IpoKalender.parseFinnhubIpos("""{"error":"Invalid API key"}"""))
+        assertTrue(IpoKalender.edgarSearchUrl("Acme, PBC").contains("q=%22Acme%2C%20PBC%22"))
     }
 
     @Test
-    fun einschaetzung() {
+    fun assessment() {
         val a = IpoKalender.Angebot("small bio", "SMOL", "Small Bio Therapeutics", null, "5.00", 2_000_000, 10_000_000.0, 1L, IpoKalender.Status.PREIS)
-        val p = IpoBewertung.punkte(a).associateBy { it.merkmal }
+        val p = IpoBewertung.pointsOf(a).associateBy { it.merkmal }
         assertEquals(Fruehwarnung.Ampel.GELB, p.getValue(IpoBewertung.Merkmal.GROESSE).ampel)
         assertFalse(IpoBewertung.Merkmal.SPAC in p)
-        assertEquals(IpoBewertung.Branche.BIOTECH, IpoBewertung.branche(a.name, null))
-        assertEquals(IpoBewertung.Branche.KI, IpoBewertung.branche("Acme, PBC", "Our frontier AI, Atlas, is delivered through our models."))
-        assertEquals(IpoBewertung.Branche.SPAC, IpoBewertung.branche("UCSB Acquisition Corp.", null))
-        assertEquals(IpoBewertung.Branche.BANK, IpoBewertung.branche("GEORGIA BANKING CO INC", null))
+        assertEquals(IpoBewertung.Branche.BIOTECH, IpoBewertung.sectorOf(a.name, null))
+        assertEquals(IpoBewertung.Branche.KI, IpoBewertung.sectorOf("Acme, PBC", "Our frontier AI, Atlas, is delivered through our models."))
+        assertEquals(IpoBewertung.Branche.SPAC, IpoBewertung.sectorOf("UCSB Acquisition Corp.", null))
+        assertEquals(IpoBewertung.Branche.BANK, IpoBewertung.sectorOf("GEORGIA BANKING CO INC", null))
     }
 
     @Test
-    fun dokumente() {
+    fun presidentialDocumentFixtures() {
         val j = """{"filings":{"recent":{"form":["S-1","4","S-1/A","424B4"],"filingDate":["2026-10-26","2026-10-27","2026-10-29","2026-11-01"],
             "accessionNumber":["0001-26-000001","0001-26-000002","0001-26-000003","0001-26-000004"],"primaryDocument":["s1.htm","f4.xml","s1a.htm",""]}}}"""
-        val d = IpoKalender.dokumenteLesen("2130357", j)
+        val d = IpoKalender.parseIpoDocuments("2130357", j)
         assertEquals(listOf("424B4", "S-1/A", "S-1"), d.map { it.formular })
         assertEquals("https://www.sec.gov/Archives/edgar/data/2130357/000126000003/s1a.htm", d[1].link)
         assertEquals("https://www.sec.gov/Archives/edgar/data/2130357/000126000004/", d[0].link)

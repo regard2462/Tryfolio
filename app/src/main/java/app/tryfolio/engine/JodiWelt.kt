@@ -23,19 +23,19 @@ object JodiWelt {
 
     @Serializable
     class Datei(val stand: String, val quelle: String = "", val ab: String, val ist: String, val oel: Block? = null, val gas: Block? = null) {
-        val abMonat: Int get() = OelWelt.monat(ab) ?: 0
-        val istMonat: Int get() = OelWelt.monat(ist) ?: 0
+        val abMonat: Int get() = OelWelt.monthOf(ab) ?: 0
+        val istMonat: Int get() = OelWelt.monthOf(ist) ?: 0
         val monate: Int get() = istMonat - abMonat + 1
     }
 
     private val json = Json { ignoreUnknownKeys = true }
 
     // Read the file; null if it does not fit (months missing, series of a different length than the months)
-    fun lesen(text: String): Datei? = runCatching {
+    fun readFrom(text: String): Datei? = runCatching {
         val d = json.decodeFromString(Datei.serializer(), text)
-        if (Alter.tag(d.stand) == null) return null
-        val ab = OelWelt.monat(d.ab) ?: return null
-        val ist = OelWelt.monat(d.ist) ?: return null
+        if (Alter.dayOf(d.stand) == null) return null
+        val ab = OelWelt.monthOf(d.ab) ?: return null
+        val ist = OelWelt.monthOf(d.ist) ?: return null
         val n = ist - ab + 1
         if (n < 1) return null
         listOfNotNull(d.oel, d.gas).forEach { b ->
@@ -44,9 +44,9 @@ object JodiWelt {
         d
     }.getOrNull()
 
-    fun schreiben(d: Datei): String = json.encodeToString(Datei.serializer(), d)
+    fun writeOut(d: Datei): String = json.encodeToString(Datei.serializer(), d)
 
-    fun hat(b: Block?, lager: Boolean): Boolean = b != null && b.laender.any { l -> (if (lager) l.l else l.f).any { it != null } }
+    fun hasEntry(b: Block?, lager: Boolean): Boolean = b != null && b.laender.any { l -> (if (lager) l.l else l.f).any { it != null } }
 
     class Eintrag(val land: Land, val wert: Double, val vorjahr: Double?, val anteil: Double) {
         val aenderung: Double? get() = vorjahr?.takeIf { it > 0 }?.let { (wert / it - 1) * 100 }
@@ -55,20 +55,20 @@ object JodiWelt {
     // Ranking in the most recent month in which at least "mindestens" countries have a value (or all, if there are fewer).
     // monat: month as a number (year * 12 + month - 1); summe: sum of all countries in this month.
     class Rang(val monat: Int, val summe: Double, val eintraege: List<Eintrag>) {
-        fun spitze(n: Int): Double = eintraege.take(n).sumOf { it.anteil }
+        fun topOf(n: Int): Double = eintraege.take(n).sumOf { it.anteil }
 
-        // Countries after the first n: header count (all entries) = n + weitere(n).size, the row "Weitere" (more) names only these
-        fun weitere(n: Int): List<Eintrag> = eintraege.drop(n)
+        // Countries after the first n: header count (all entries) = n + remainingEntries(n).size, the row "Weitere" (more) names only these
+        fun remainingEntries(n: Int): List<Eintrag> = eintraege.drop(n)
     }
 
-    fun rang(d: Datei, b: Block, lager: Boolean, mindestens: Int = 15): Rang? {
-        fun reihe(l: Land) = if (lager) l.l else l.f
-        val i = (d.monate - 1 downTo 0).firstOrNull { k -> b.laender.count { reihe(it).getOrNull(k) != null } >= minOf(mindestens, b.laender.size).coerceAtLeast(1) } ?: return null
-        val summe = b.laender.sumOf { reihe(it).getOrNull(i) ?: 0.0 }
+    fun rankOf(d: Datei, b: Block, lager: Boolean, mindestens: Int = 15): Rang? {
+        fun seriesOf(l: Land) = if (lager) l.l else l.f
+        val i = (d.monate - 1 downTo 0).firstOrNull { k -> b.laender.count { seriesOf(it).getOrNull(k) != null } >= minOf(mindestens, b.laender.size).coerceAtLeast(1) } ?: return null
+        val summe = b.laender.sumOf { seriesOf(it).getOrNull(i) ?: 0.0 }
         if (summe <= 0) return null
         val liste = b.laender.mapNotNull { l ->
-            val w = reihe(l).getOrNull(i)?.takeIf { it > 0 } ?: return@mapNotNull null
-            Eintrag(l, w, reihe(l).getOrNull(i - 12), w / summe * 100)
+            val w = seriesOf(l).getOrNull(i)?.takeIf { it > 0 } ?: return@mapNotNull null
+            Eintrag(l, w, seriesOf(l).getOrNull(i - 12), w / summe * 100)
         }.sortedByDescending { it.wert }
         return Rang(d.abMonat + i, summe, liste)
     }
@@ -79,7 +79,7 @@ object JodiWelt {
         val aenderung: Double get() = (jetzt / vorjahr - 1) * 100
     }
 
-    fun summeGegenVorjahr(d: Datei, b: Block, lager: Boolean, monat: Int): Summe? {
+    fun sumVersusPreviousYear(d: Datei, b: Block, lager: Boolean, monat: Int): Summe? {
         val i = monat - d.abMonat
         if (i < 12) return null
         var jetzt = 0.0

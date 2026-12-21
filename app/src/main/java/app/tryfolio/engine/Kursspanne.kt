@@ -23,7 +23,7 @@ object Kursspanne {
 
     // Annual fluctuation from the last tage daily returns (logarithmic, 252 trading days per year, for
     // crypto assets 365); null with fewer than 20 returns.
-    fun sigmaHistorisch(schluss: List<Double>, tage: Int = 60, tageProJahr: Double = 252.0): Double? {
+    fun historicalSigma(schluss: List<Double>, tage: Int = 60, tageProJahr: Double = 252.0): Double? {
         val r = schluss.takeLast(tage + 1).zipWithNext { a, b -> if (a > 0 && b > 0) ln(b / a) else null }.filterNotNull()
         if (r.size < 20) return null
         val m = r.average()
@@ -32,17 +32,17 @@ object Kursspanne {
     }
 
     // Trading days per year: crypto assets trade every day, all others on about 252.
-    fun tageProJahr(krypto: Boolean): Double = if (krypto) 365.0 else 252.0
+    fun tradingDaysPerYear(krypto: Boolean): Double = if (krypto) 365.0 else 252.0
 
     // Implied volatility if it exists at a usable level, otherwise the historical one.
-    fun sigmaWahl(implizit: Double?, historisch: Double?): Pair<Double, Quelle>? = when {
+    fun chooseSigma(implizit: Double?, historisch: Double?): Pair<Double, Quelle>? = when {
         implizit != null && implizit in 0.01..5.0 -> implizit to Quelle.IMPLIZIT
         historisch != null && historisch > 0 -> historisch to Quelle.HISTORISCH
         else -> null
     }
 
     // Range for every calendar day from 0 to tage.
-    fun spanne(kurs: Double, sigma: Double, quelle: Quelle, tage: Int = 30): Spanne? {
+    fun spreadOf(kurs: Double, sigma: Double, quelle: Quelle, tage: Int = 30): Spanne? {
         if (!(kurs > 0) || !(sigma > 0) || tage < 1) return null
         val punkte = (0..tage).map { t ->
             val s = sigma * sqrt(t / 365.0)

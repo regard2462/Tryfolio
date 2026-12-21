@@ -8,7 +8,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 // Show digits with a thousands separator, the field still holds only the digit string ("10000" appears as "10.000").
 
 // Digit string with trenner before every group of three from the right
-internal fun tausenderGruppiert(ziffern: String, trenner: Char): String {
+internal fun groupThousands(ziffern: String, trenner: Char): String {
     val n = ziffern.length
     val sb = StringBuilder(n + n / 3)
     ziffern.forEachIndexed { i, c ->
@@ -36,10 +36,10 @@ internal class TausenderAbbildung(private val n: Int, private val angezeigt: Str
 internal class TausenderTransformation(private val trenner: Char) : VisualTransformation {
     override fun filter(text: AnnotatedString): TransformedText {
         val ziffern = text.text
-        val angezeigt = tausenderGruppiert(ziffern, trenner)
+        val angezeigt = groupThousands(ziffern, trenner)
         return TransformedText(AnnotatedString(angezeigt), TausenderAbbildung(ziffern.length, angezeigt, trenner))
     }
 }
 
 // Separator of the selected language, as Fmt.num sets it
-internal fun tausenderTrenner(): Char = Fmt.num(1000.0, 0).first { !it.isDigit() }
+internal fun thousandsSeparator(): Char = Fmt.num(1000.0, 0).first { !it.isDigit() }

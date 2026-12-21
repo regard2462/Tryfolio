@@ -17,13 +17,13 @@ import java.io.File
 private class QuartalsNetz(private val api: MarketApi, private val kennung: () -> String?) : QuartalsAbruf.Netz {
     override suspend fun text(url: String): String? {
         val k = kennung() ?: return null
-        return runCatching { api.anfrage(url, mapOf("User-Agent" to k, "Accept" to "application/json"), max = 6_000_000).takeIf { it.ok }?.text }.getOrNull()
+        return runCatching { api.buildRequest(url, mapOf("User-Agent" to k, "Accept" to "application/json"), max = 6_000_000).takeIf { it.ok }?.text }.getOrNull()
     }
 
-    override suspend fun instanz(url: String): String? {
+    override suspend fun fetchInstance(url: String): String? {
         val k = kennung() ?: return null
         return runCatching {
-            api.strom(url, mapOf("User-Agent" to k, "Accept" to "application/xml, text/xml, */*")) { ein ->
+            api.streamOf(url, mapOf("User-Agent" to k, "Accept" to "application/xml, text/xml, */*")) { ein ->
                 val aus = ByteArrayOutputStream()
                 val puffer = ByteArray(65_536)
                 var ok = true
@@ -40,24 +40,24 @@ private class QuartalsNetz(private val api: MarketApi, private val kennung: () -
 }
 
 private class QuartalsSpeicher(private val ordner: File) : FirmenSpeicher {
-    override fun lesen(name: String): String? = runCatching { SichereDatei(File(ordner, name)).lesen().toString(Charsets.UTF_8) }.getOrNull()
+    override fun readFrom(name: String): String? = runCatching { SichereDatei(File(ordner, name)).readFrom().toString(Charsets.UTF_8) }.getOrNull()
 
-    override fun schreiben(name: String, text: String) {
-        SichereDatei(File(ordner, name)).schreiben(text.toByteArray(Charsets.UTF_8))
+    override fun writeOut(name: String, text: String) {
+        SichereDatei(File(ordner, name)).writeOut(text.toByteArray(Charsets.UTF_8))
     }
 }
 
 private var quartalsAbruf: QuartalsAbruf? = null
 
-private fun AppState.quartalsAbruf(): QuartalsAbruf = synchronized(AppState::class.java) {
+private fun AppState.quarterlyFetcher(): QuartalsAbruf = synchronized(AppState::class.java) {
     quartalsAbruf ?: QuartalsAbruf(
-        QuartalsNetz(MarketApi()) { SecInsider.kennung(settingsFlow.value.secKontakt) }, QuartalsSpeicher(store.ordner), { System.currentTimeMillis() },
+        QuartalsNetz(MarketApi()) { SecInsider.identifierOf(settingsFlow.value.secKontakt) }, QuartalsSpeicher(store.ordner), { System.currentTimeMillis() },
     ).also { quartalsAbruf = it }
 }
 
 // Quarterly figures of the security; null without a stored annual report (no CIK) or without a contact address
-suspend fun AppState.quartalsZahlen(symbol: String): QuartalsAbruf.Ergebnis? = withContext(Dispatchers.IO) {
-    if (SecInsider.kennung(settingsFlow.value.secKontakt) == null) return@withContext quartalsAbruf().gespeichert(symbol)
-    val cik = runCatching { firmenberichte.einreichung(symbol)?.first }.getOrNull() ?: return@withContext quartalsAbruf().gespeichert(symbol)
-    runCatching { quartalsAbruf().laden(symbol, cik) }.getOrNull()
+suspend fun AppState.quarterlyResults(symbol: String): QuartalsAbruf.Ergebnis? = withContext(Dispatchers.IO) {
+    if (SecInsider.identifierOf(settingsFlow.value.secKontakt) == null) return@withContext quarterlyFetcher().storedValue(symbol)
+    val cik = runCatching { firmenberichte.filingSourceText(symbol)?.first }.getOrNull() ?: return@withContext quarterlyFetcher().storedValue(symbol)
+    runCatching { quarterlyFetcher().loadFrom(symbol, cik) }.getOrNull()
 }

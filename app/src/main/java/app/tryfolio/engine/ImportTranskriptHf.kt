@@ -48,35 +48,35 @@ object ImportTranskriptHf {
 
     // Reads the footer and checks whether the file has the columns of the dataset. null: not a Parquet file or a different file.
     // ParquetFehler for a Parquet file with the schema of the dataset that cannot be read.
-    fun erkennen(q: ParquetQuelle): Datei? {
+    fun recognize(q: ParquetQuelle): Datei? {
         if (q.laenge < 16) return null
-        val kopf = q.lesen(0, 4)
+        val kopf = q.readFrom(0, 4)
         if (String(kopf, Charsets.ISO_8859_1) != "PAR1") return null
-        val ende = q.lesen(q.laenge - 8, 8)
+        val ende = q.readFrom(q.laenge - 8, 8)
         if (String(ende, 4, 4, Charsets.ISO_8859_1) != "PAR1") return null
         val fl = ImportParquet.le32(ende, 0).toLong() and 0xFFFFFFFFL
         if (fl <= 0 || fl > MAX_FUSS || fl > q.laenge - 12) return null
-        val fuss = q.lesen(q.laenge - 8 - fl, fl.toInt())
+        val fuss = q.readFrom(q.laenge - 8 - fl, fl.toInt())
         val meta = runCatching { ImportParquet.Thrift(fuss, 0).struct() }.getOrNull() ?: return null
-        val blaetter = runCatching { blaetter(meta.ll(2).map { @Suppress("UNCHECKED_CAST") (it as Map<Int, Any?>) }) }.getOrNull() ?: return null
-        fun flach(n: String) = blaetter.firstOrNull { it.pfad.size == 1 && it.pfad[0] == n }
-        fun tief(n: String) = blaetter.firstOrNull { it.pfad.size > 1 && it.pfad[0] == "transcripts" && it.pfad.last() == n }
-        val symbol = flach("symbol") ?: return null
-        val tag = flach("report_date") ?: return null
-        val nummer = tief("paragraph_number") ?: return null
-        val sprecher = tief("speaker") ?: return null
-        val text = tief("content") ?: return null
+        val blaetter = runCatching { schemaLeaves(meta.ll(2).map { @Suppress("UNCHECKED_CAST") (it as Map<Int, Any?>) }) }.getOrNull() ?: return null
+        fun flatLeaf(n: String) = blaetter.firstOrNull { it.pfad.size == 1 && it.pfad[0] == n }
+        fun nestedLeaf(n: String) = blaetter.firstOrNull { it.pfad.size > 1 && it.pfad[0] == "transcripts" && it.pfad.last() == n }
+        val symbol = flatLeaf("symbol") ?: return null
+        val tag = flatLeaf("report_date") ?: return null
+        val nummer = nestedLeaf("paragraph_number") ?: return null
+        val sprecher = nestedLeaf("speaker") ?: return null
+        val text = nestedLeaf("content") ?: return null
         val gruppen = meta.ll(4).map { @Suppress("UNCHECKED_CAST") (it as Map<Int, Any?>) }
         if (gruppen.isEmpty()) return null
         for (g in gruppen) if (g.ll(1).size != blaetter.size) throw ParquetFehler("format", "spaltenzahl")
-        return Datei(q, gruppen, symbol, flach("fiscal_year"), flach("fiscal_quarter"), tag, nummer, sprecher, text)
+        return Datei(q, gruppen, symbol, flatLeaf("fiscal_year"), flatLeaf("fiscal_quarter"), tag, nummer, sprecher, text)
     }
 
     // Leaves of the schema with definition and repetition levels (optional and repeated count as a level, repeated also as repetition)
-    private fun blaetter(schema: List<Map<Int, Any?>>): List<Blatt> {
+    private fun schemaLeaves(schema: List<Map<Int, Any?>>): List<Blatt> {
         val aus = ArrayList<Blatt>()
         var idx = 1
-        fun gehe(n: Int, pfad: List<String>, def: Int, rep: Int) {
+        fun walkSchema(n: Int, pfad: List<String>, def: Int, rep: Int) {
             repeat(n) {
                 if (idx >= schema.size) throw ParquetFehler("format", "schema")
                 val e = schema[idx++]
@@ -85,12 +85,12 @@ object ImportTranskriptHf {
                 val r = rep + if (art == 2L) 1 else 0
                 val name = e.ss(4)
                 val kinder = e.ii(5).toInt()
-                if (kinder > 0) gehe(kinder, pfad + name, d, r)
+                if (kinder > 0) walkSchema(kinder, pfad + name, d, r)
                 else aus.add(Blatt(aus.size, pfad + name, ImportParquet.Spalte(name, e.ii(1).toInt(), art == 1L, e.ii(2).toInt(), "", 0), d, r))
             }
         }
         if (schema.isEmpty()) throw ParquetFehler("format", "schema")
-        gehe(schema[0].ii(5).toInt(), emptyList(), 0, 0)
+        walkSchema(schema[0].ii(5).toInt(), emptyList(), 0, 0)
         return aus
     }
 
@@ -99,12 +99,12 @@ object ImportTranskriptHf {
     private class Zeile(val gruppe: Int, val nr: Int, val symbol: String, val jahr: Int?, val quartal: Int?, val tag: String)
 
     // File name for the symbol: capital letters and digits
-    internal fun schluessel(s: String): String = s.uppercase().filter { it in 'A'..'Z' || it in '0'..'9' }
+    internal fun keyOf(s: String): String = s.uppercase().filter { it in 'A'..'Z' || it in '0'..'9' }
 
-    private fun kandidaten(s: String): List<String> = listOf(s, s.replace('.', '-'), s.replace('-', '.'), schluessel(s))
+    private fun candidatesFor(s: String): List<String> = listOf(s, s.replace('.', '-'), s.replace('-', '.'), keyOf(s))
 
     // Securities the app knows: S&P 500 and Nasdaq 100 today (entries with only one joining day), plus the US stocks of the catalogue
-    fun universum(asset: (String) -> ByteArray = { app.tryfolio.plattform.Plattform.asset(it) }): Set<String> {
+    fun universeReturn(asset: (String) -> ByteArray = { app.tryfolio.plattform.Plattform.asset(it) }): Set<String> {
         val u = HashSet<String>()
         for (name in listOf("indizes/sp500_mitglieder.json", "indizes/ndx100_mitglieder.json")) runCatching {
             val a = ImportKern.json.parseToJsonElement(asset(name).decodeToString()).jsonObject["a"] as? JsonArray ?: return@runCatching
@@ -129,7 +129,7 @@ object ImportTranskriptHf {
         val start = blockStart(cm)
         val laenge = cm.ii(7)
         if (laenge <= 0 || laenge > MAX_CHUNK || start < 0 || start + laenge > d.quelle.laenge) throw ParquetFehler("format", "spaltenblock")
-        return d.quelle.lesen(start, laenge.toInt()) to cm
+        return d.quelle.readFrom(start, laenge.toInt()) to cm
     }
 
     private fun blockStart(cm: Map<Int, Any?>): Long = if (cm.ii(11) > 0) cm.ii(11) else cm.ii(9)
@@ -140,7 +140,7 @@ object ImportTranskriptHf {
     }
 
     // Small columns of all row groups: only rows that belong to a candidate (erlaubt null: all); a missing day stays empty
-    private fun zeilenLesen(d: Datei, erlaubt: Set<String>?, fortschritt: (Long, Long) -> Unit): List<Zeile> {
+    private fun readTranscriptRows(d: Datei, erlaubt: Set<String>?, fortschritt: (Long, Long) -> Unit): List<Zeile> {
         val klein = listOfNotNull(d.symbol, d.jahr, d.quartal, d.tag)
         val aus = ArrayList<Zeile>()
         for (g in d.gruppen.indices) {
@@ -149,16 +149,16 @@ object ImportTranskriptHf {
             val von = metas.minOf { blockStart(it) }
             val bis = metas.maxOf { blockStart(it) + it.ii(7) }
             if (bis - von <= 0 || bis - von > MAX_CHUNK || von < 0 || bis > d.quelle.laenge) throw ParquetFehler("format", "kleine spalten")
-            val b = d.quelle.lesen(von, (bis - von).toInt())
-            fun spalte(bl: Blatt?): List<Any?>? {
+            val b = d.quelle.readFrom(von, (bis - von).toInt())
+            fun columnOf(bl: Blatt?): List<Any?>? {
                 if (bl == null) return null
                 val cm = metas[klein.indexOf(bl)]
-                return ImportParquet.spalteLesen(b, bl.spalte, cm, n, (blockStart(cm) - von).toInt())
+                return ImportParquet.readColumn(b, bl.spalte, cm, n, (blockStart(cm) - von).toInt())
             }
-            val sy = spalte(d.symbol)!!
-            val ja = spalte(d.jahr)
-            val qu = spalte(d.quartal)
-            val ta = spalte(d.tag)!!
+            val sy = columnOf(d.symbol)!!
+            val ja = columnOf(d.jahr)
+            val qu = columnOf(d.quartal)
+            val ta = columnOf(d.tag)!!
             for (r in 0 until n) {
                 val s = (sy.getOrNull(r) as? ByteArray)?.decodeToString() ?: continue
                 if (erlaubt != null && s !in erlaubt) continue
@@ -176,7 +176,7 @@ object ImportTranskriptHf {
 
     // A column of the list in a row group. The entry per position (slot) is a level pair, a value belongs to the positions with the full
     // definition level. gebraucht null: read all pages. Otherwise pages without a needed position are not decompressed (levels and values empty there).
-    private fun blattLesen(chunk: ByteArray, bl: Blatt, cm: Map<Int, Any?>, gebraucht: BooleanArray?): Stufen {
+    private fun readLeafChunk(chunk: ByteArray, bl: Blatt, cm: Map<Int, Any?>, gebraucht: BooleanArray?): Stufen {
         val codec = cm.ii(4).toInt()
         val stellen = cm.ii(5).toInt()
         val rep = IntArray(stellen)
@@ -218,32 +218,32 @@ object ImportTranskriptHf {
                         val defs: IntArray
                         var p = 0
                         if (!v2) {
-                            inhalt = ImportParquet.entpacken(codec, roh, unkomp)
+                            inhalt = ImportParquet.unwrapData(codec, roh, unkomp)
                             if (bl.maxRep > 0) {
                                 val l = ImportParquet.le32(inhalt, p)
-                                reps = ImportParquet.rleHybrid(ImportParquet.Bytes(inhalt, p + 4, p + 4 + l), ImportParquet.bitsFuer(bl.maxRep), nv); p += 4 + l
+                                reps = ImportParquet.rleHybrid(ImportParquet.Bytes(inhalt, p + 4, p + 4 + l), ImportParquet.bitsFor(bl.maxRep), nv); p += 4 + l
                             } else reps = IntArray(nv)
                             if (bl.maxDef > 0) {
                                 val l = ImportParquet.le32(inhalt, p)
-                                defs = ImportParquet.rleHybrid(ImportParquet.Bytes(inhalt, p + 4, p + 4 + l), ImportParquet.bitsFuer(bl.maxDef), nv); p += 4 + l
+                                defs = ImportParquet.rleHybrid(ImportParquet.Bytes(inhalt, p + 4, p + 4 + l), ImportParquet.bitsFor(bl.maxDef), nv); p += 4 + l
                             } else defs = IntArray(nv)
                         } else {
                             val defLen = dh.ii(5).toInt()
                             val repLen = dh.ii(6).toInt()
                             val komprimiert = (dh[7] as? Boolean) ?: true
-                            reps = if (bl.maxRep > 0) ImportParquet.rleHybrid(ImportParquet.Bytes(roh, 0, repLen), ImportParquet.bitsFuer(bl.maxRep), nv) else IntArray(nv)
-                            defs = if (bl.maxDef > 0) ImportParquet.rleHybrid(ImportParquet.Bytes(roh, repLen, repLen + defLen), ImportParquet.bitsFuer(bl.maxDef), nv) else IntArray(nv)
+                            reps = if (bl.maxRep > 0) ImportParquet.rleHybrid(ImportParquet.Bytes(roh, 0, repLen), ImportParquet.bitsFor(bl.maxRep), nv) else IntArray(nv)
+                            defs = if (bl.maxDef > 0) ImportParquet.rleHybrid(ImportParquet.Bytes(roh, repLen, repLen + defLen), ImportParquet.bitsFor(bl.maxDef), nv) else IntArray(nv)
                             val rest = roh.copyOfRange(repLen + defLen, roh.size)
-                            inhalt = if (komprimiert && codec != 0) ImportParquet.entpacken(codec, rest, unkomp - repLen - defLen) else rest
+                            inhalt = if (komprimiert && codec != 0) ImportParquet.unwrapData(codec, rest, unkomp - repLen - defLen) else rest
                         }
                         var voll = 0
                         for (x in defs) if (x == bl.maxDef) voll++
                         val kod = dh.ii(if (v2) 4 else 2).toInt()
                         if (dict == null && dictRoh != null) {
-                            val inh = ImportParquet.entpacken(codec, dictRoh, dictUnkomp)
+                            val inh = ImportParquet.unwrapData(codec, dictRoh, dictUnkomp)
                             dict = ImportParquet.plain(c.typ, c.laenge, inh, 0, inh.size, dictN)
                         }
-                        val w = ImportParquet.werte(kod, c, inhalt, p, inhalt.size, voll, dict)
+                        val w = ImportParquet.valuesOf(kod, c, inhalt, p, inhalt.size, voll, dict)
                         var k = 0
                         for (i in 0 until nv) {
                             rep[stelle + i] = reps[i]
@@ -265,7 +265,7 @@ object ImportTranskriptHf {
     // ------------------------------------------------------------ Cleaning as in hf_bauen.py
 
     // Replacement character U+FFFD between two Latin letters becomes an apostrophe, otherwise it is dropped; counts the characters
-    internal fun bereinigen(t: String): Pair<String, Int> {
+    internal fun tidyUp(t: String): Pair<String, Int> {
         var n = 0
         val b = StringBuilder(t.length)
         for (i in t.indices) {
@@ -285,11 +285,11 @@ object ImportTranskriptHf {
 
     private class Roh(val nummer: Int?, val sprecher: ByteArray?, val text: ByteArray?)
 
-    private fun absaetze(roh: List<Roh>, defekt: IntArray): List<Absatz> {
+    private fun paragraphsOf(roh: List<Roh>, defekt: IntArray): List<Absatz> {
         val aus = ArrayList<Absatz>()
         for (p in roh.sortedBy { it.nummer ?: Int.MAX_VALUE }) {
             var sp = (p.sprecher?.decodeToString() ?: "").trim()
-            val (text, n) = bereinigen(p.text?.decodeToString() ?: "")
+            val (text, n) = tidyUp(p.text?.decodeToString() ?: "")
             defekt[0] += n
             if (text.isEmpty()) continue
             if (p.nummer == 1 && '(' in sp && ')' !in sp) continue
@@ -307,7 +307,7 @@ object ImportTranskriptHf {
 
     // ------------------------------------------------------------ Output
 
-    private fun jsonText(s: String, b: StringBuilder) {
+    private fun appendJsonText(s: String, b: StringBuilder) {
         b.append('"')
         for (ch in s) when {
             ch == '"' -> b.append("\\\"")
@@ -332,16 +332,16 @@ object ImportTranskriptHf {
     private fun gunzip(b: ByteArray): ByteArray = GZIPInputStream(ByteArrayInputStream(b)).use { it.readBytes() }
 
     // Entry of a quarter as JSON, same as hf_bauen.py: {"d":Tag,"j":Jahr,"q":Quartal,"p":[[Sprecher,Text,Rolle],...]}
-    private fun eintrag(z: Zeile, ap: List<Absatz>): ByteArray {
+    private fun entryFor(z: Zeile, ap: List<Absatz>): ByteArray {
         val b = StringBuilder(ap.sumOf { it.text.length + it.sprecher.length + it.rolle.length + 16 } + 64)
-        b.append("{\"d\":"); jsonText(z.tag, b)
+        b.append("{\"d\":"); appendJsonText(z.tag, b)
         b.append(",\"j\":").append(z.jahr?.toString() ?: "null")
         b.append(",\"q\":").append(z.quartal?.toString() ?: "null")
         b.append(",\"p\":[")
         for ((i, a) in ap.withIndex()) {
             if (i > 0) b.append(',')
-            b.append('['); jsonText(a.sprecher, b); b.append(','); jsonText(a.text, b)
-            if (a.rolle.isNotEmpty()) { b.append(','); jsonText(a.rolle, b) }
+            b.append('['); appendJsonText(a.sprecher, b); b.append(','); appendJsonText(a.text, b)
+            if (a.rolle.isNotEmpty()) { b.append(','); appendJsonText(a.rolle, b) }
             b.append(']')
         }
         b.append("]}")
@@ -353,7 +353,7 @@ object ImportTranskriptHf {
     // ------------------------------------------------------------ Run
 
     // Reads the file group by group and writes the files to ziel (empty or new folder). heute: last permitted conference day.
-    // erlaubt: the app's securities (universum()); null picks at most maxWerte securities with the newest conferences. fortschritt(gelesen, gesamt)
+    // erlaubt: the app's securities (universeReturn()); null picks at most maxWerte securities with the newest conferences. fortschritt(gelesen, gesamt)
     // in bytes of the file. Aborts when the coroutine is cancelled; then half-finished files lie in ziel (the caller cleans up).
     suspend fun importieren(
         d: Datei, ziel: File, heute: String, erlaubt: Set<String>?, quartale: Int = QUARTALE, maxWerte: Int = 600,
@@ -361,13 +361,13 @@ object ImportTranskriptHf {
     ): Ergebnis {
         val gesamt = d.quelle.laenge
         fortschritt(0, gesamt)
-        val kand = erlaubt?.flatMapTo(HashSet()) { kandidaten(it) }
-        val zeilen = zeilenLesen(d, kand) { g, n -> fortschritt(gesamt * g / n / 20, gesamt) }
+        val kand = erlaubt?.flatMapTo(HashSet()) { candidatesFor(it) }
+        val zeilen = readTranscriptRows(d, kand) { g, n -> fortschritt(gesamt * g / n / 20, gesamt) }
         coroutineContext.ensureActive()
         val nach = HashMap<String, MutableList<Zeile>>()
         for (z in zeilen) nach.getOrPut(z.symbol) { ArrayList() }.add(z)
         // Per security the most recent conference days (one entry per day, for the same day the first one of the file)
-        fun juengste(l: List<Zeile>): List<Zeile> {
+        fun newestRows(l: List<Zeile>): List<Zeile> {
             val tage = HashSet<String>()
             val aus = ArrayList<Zeile>()
             for (r in l.filter { it.tag.isNotEmpty() && it.tag <= heute }.sortedByDescending { it.tag }) {
@@ -381,13 +381,13 @@ object ImportTranskriptHf {
         val fehlt = ArrayList<String>()
         if (erlaubt != null) {
             for (s in erlaubt.sorted()) {
-                val l = kandidaten(s).firstNotNullOfOrNull { nach[it] }
+                val l = candidatesFor(s).firstNotNullOfOrNull { nach[it] }
                 if (l == null) { fehlt.add(s); continue }
-                val j = juengste(l)
+                val j = newestRows(l)
                 if (j.isNotEmpty()) ziele[s] = j
             }
         } else {
-            val sortiert = nach.entries.map { it.key to juengste(it.value) }.filter { it.second.isNotEmpty() }.sortedWith(compareByDescending<Pair<String, List<Zeile>>> { it.second[0].tag }.thenBy { it.first })
+            val sortiert = nach.entries.map { it.key to newestRows(it.value) }.filter { it.second.isNotEmpty() }.sortedWith(compareByDescending<Pair<String, List<Zeile>>> { it.second[0].tag }.thenBy { it.first })
             for ((s, j) in sortiert.take(maxWerte)) ziele[s] = j
         }
         // Row (group, number) -> security; for two securities with the same rows (BRK.B and BRK-B) the last one applies, as in hf_bauen.py
@@ -404,7 +404,7 @@ object ImportTranskriptHf {
             val gewaehlt = nachGruppe[g]!!
             val n = d.gruppen[g].ii(3).toInt()
             val (bn, cmn) = block(d, g, d.nummer)
-            val num = blattLesen(bn, d.nummer, cmn, null)
+            val num = readLeafChunk(bn, d.nummer, cmn, null)
             if (num.rep.size != num.def.size) throw ParquetFehler("format", "stufen")
             // Row starts: positions with repetition level 0
             val anfang = IntArray(n + 1)
@@ -415,9 +415,9 @@ object ImportTranskriptHf {
             val gebraucht = BooleanArray(num.rep.size)
             for ((_, z) in gewaehlt) for (i in anfang[z.nr] until anfang[z.nr + 1]) gebraucht[i] = true
             val (bs, cms) = block(d, g, d.sprecher)
-            val sp = blattLesen(bs, d.sprecher, cms, gebraucht)
+            val sp = readLeafChunk(bs, d.sprecher, cms, gebraucht)
             val (bt, cmt) = block(d, g, d.text)
-            val tx = blattLesen(bt, d.text, cmt, gebraucht)
+            val tx = readLeafChunk(bt, d.text, cmt, gebraucht)
             val elementDef = if (d.nummer.spalte.optional) d.nummer.maxDef - 1 else d.nummer.maxDef
             for ((s, z) in gewaehlt) {
                 val roh = ArrayList<Roh>()
@@ -425,8 +425,8 @@ object ImportTranskriptHf {
                     if (num.def[i] < elementDef) continue
                     roh.add(Roh(num.wert[i] as? Int, sp.wert[i] as? ByteArray, tx.wert[i] as? ByteArray))
                 }
-                val ap = absaetze(roh, defekt)
-                if (ap.isNotEmpty()) teile.getOrPut(s) { ArrayList() }.add(Teil(z.tag, gzip(eintrag(z, ap))))
+                val ap = paragraphsOf(roh, defekt)
+                if (ap.isNotEmpty()) teile.getOrPut(s) { ArrayList() }.add(Teil(z.tag, gzip(entryFor(z, ap))))
             }
             val ende = if (g + 1 < d.gruppen.size) blockStart(meta(d, g + 1, d.symbol)) else gesamt
             fortschritt(maxOf(ende, gesamt / 20).coerceAtMost(gesamt), gesamt)
@@ -440,11 +440,11 @@ object ImportTranskriptHf {
         val benutzt = HashSet<String>()
         for (s in teile.keys.sorted()) {
             coroutineContext.ensureActive()
-            val k = schluessel(s)
+            val k = keyOf(s)
             if (k.isEmpty() || !benutzt.add(k)) continue
             val es = teile[s]!!.sortedByDescending { it.tag }.take(quartale)
             val roh = ByteArrayOutputStream()
-            val kopf = StringBuilder("{\"s\":"); jsonText(s, kopf); kopf.append(",\"t\":[")
+            val kopf = StringBuilder("{\"s\":"); appendJsonText(s, kopf); kopf.append(",\"t\":[")
             roh.write(kopf.toString().encodeToByteArray())
             for ((i, e) in es.withIndex()) { if (i > 0) roh.write(','.code); roh.write(gunzip(e.daten)) }
             roh.write("]}".encodeToByteArray())

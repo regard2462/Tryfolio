@@ -24,14 +24,14 @@ object Abrufgedaechtnis {
     // Access for readers that want to store their pause (the device provides the store, tests a dummy)
     interface Dienst {
         // Point in time until which nothing is asked; 0 without a block
-        fun gesperrtBis(schluessel: String): Long
+        fun blockedUntil(schluessel: String): Long
         // Records a rejection and returns the end of the block
-        fun ablehnung(schluessel: String, code: Int, retryAfter: String? = null, mindestMs: Long = 0L): Long
-        fun erfolg(schluessel: String)
+        fun rejectionOf(schluessel: String, code: Int, retryAfter: String? = null, mindestMs: Long = 0L): Long
+        fun markSuccess(schluessel: String)
     }
 
     // Does the server reject? 0 (no connection) does not count here: without a network the source is not to blame.
-    fun abgelehnt(code: Int): Boolean = code == 429 || code == 403 || code == 408 || code in 500..599
+    fun isRejected(code: Int): Boolean = code == 429 || code == 403 || code == 408 || code in 500..599
 
     // Retry-After in seconds; a date or something unreadable counts as not stated. Between one second and twelve hours.
     fun retryAfterMs(kopf: String?): Long? {
@@ -39,10 +39,10 @@ object Abrufgedaechtnis {
         return (s * 1000L).coerceIn(1_000L, HOECHSTENS_MS)
     }
 
-    fun staffelMs(stufe: Int): Long = STAFFEL[(stufe - 1).coerceIn(0, STAFFEL.size - 1)]
+    fun backoffMs(stufe: Int): Long = STAFFEL[(stufe - 1).coerceIn(0, STAFFEL.size - 1)]
 
     // A response with status 200 that is an error page instead of data (block page, maintenance page, login)
-    fun htmlStattDaten(text: String?): Boolean {
+    fun isHtmlInsteadOfData(text: String?): Boolean {
         if (text == null) return false
         val kopf = text.trimStart('\uFEFF', ' ', '\n', '\r', '\t').take(400).lowercase()
         return kopf.startsWith("<!doctype html") || kopf.startsWith("<html") || (kopf.startsWith("<") && "<html" in kopf)
@@ -50,7 +50,7 @@ object Abrufgedaechtnis {
 
     // Description and master data: a new fetch replaces existing data only with something better. Without a find (missing), an
     // earlier hit stays; missing fields of a new hit come from the earlier one.
-    fun firmaBehalten(neu: CompanyInfo, alt: CompanyInfo?): CompanyInfo {
+    fun keepCompanyInfo(neu: CompanyInfo, alt: CompanyInfo?): CompanyInfo {
         if (alt == null || alt.missing) return neu
         if (neu.missing) return alt.copy(fetchedAt = neu.fetchedAt)
         return neu.copy(
@@ -70,55 +70,55 @@ object Abrufgedaechtnis {
     class Speicher(private val maxEintraege: Int = MAX_EINTRAEGE) {
         private val karte = LinkedHashMap<String, Sperre>()
 
-        private fun schluessel(s: String) = s.replace('\t', ' ').replace('\n', ' ').replace('\r', ' ')
+        private fun keyOf(s: String) = s.replace('\t', ' ').replace('\n', ' ').replace('\r', ' ')
 
         @Synchronized
-        fun sperre(schluessel: String): Sperre? = karte[schluessel(schluessel)]
+        fun blockEntry(schluessel: String): Sperre? = karte[keyOf(schluessel)]
 
         // End of the block, 0 if none applies
         @Synchronized
-        fun bis(schluessel: String, jetzt: Long): Long = karte[schluessel(schluessel)]?.bis?.takeIf { it > jetzt } ?: 0L
+        fun untilFor(schluessel: String, jetzt: Long): Long = karte[keyOf(schluessel)]?.bis?.takeIf { it > jetzt } ?: 0L
 
         @Synchronized
-        fun gesperrt(schluessel: String, jetzt: Long): Boolean = bis(schluessel, jetzt) > jetzt
+        fun isBlocked(schluessel: String, jetzt: Long): Boolean = untilFor(schluessel, jetzt) > jetzt
 
         // A rejection: next level, waiting time from Retry-After or the sequence (at least mindestMs). During a
         // running block nothing changes (a second fetch by another path does not raise the level).
         @Synchronized
-        fun ablehnung(schluessel: String, code: Int, retryAfter: String?, jetzt: Long, mindestMs: Long = 0L): Sperre {
-            val k = schluessel(schluessel)
+        fun rejectionOf(schluessel: String, code: Int, retryAfter: String?, jetzt: Long, mindestMs: Long = 0L): Sperre {
+            val k = keyOf(schluessel)
             val alt = karte[k]?.takeIf { jetzt - it.bis < VERGESSEN_MS }
             if (alt != null && alt.bis > jetzt) return alt
             val obergrenze = if (code == 403) STUFEN_403 else STAFFEL.size
             val stufe = maxOf(minOf((alt?.stufe ?: 0) + 1, obergrenze), alt?.stufe ?: 0)
-            val ms = (retryAfterMs(retryAfter) ?: maxOf(staffelMs(stufe), mindestMs)).coerceAtMost(HOECHSTENS_MS)
+            val ms = (retryAfterMs(retryAfter) ?: maxOf(backoffMs(stufe), mindestMs)).coerceAtMost(HOECHSTENS_MS)
             val neu = Sperre(jetzt + ms, stufe)
             karte.remove(k)
             karte[k] = neu
-            kuerzen(jetzt)
+            trimDown(jetzt)
             return neu
         }
 
         // A fetch arrived: block and level are dropped. true if there was an entry.
         @Synchronized
-        fun erfolg(schluessel: String): Boolean = karte.remove(schluessel(schluessel)) != null
+        fun markSuccess(schluessel: String): Boolean = karte.remove(keyOf(schluessel)) != null
 
         @Synchronized
-        fun zuruecksetzen() = karte.clear()
+        fun resetState() = karte.clear()
 
         @Synchronized
-        fun anzahl(): Int = karte.size
+        fun countOf(): Int = karte.size
 
         // Removes all blocks whose key matches; number of removed ones
         @Synchronized
-        fun entfernen(passt: (String) -> Boolean): Int {
+        fun removeEntry(passt: (String) -> Boolean): Int {
             val weg = karte.keys.filter(passt)
             weg.forEach { karte.remove(it) }
             return weg.size
         }
 
         // Remove expired and forgotten entries, then the oldest ones until the limit is met
-        private fun kuerzen(jetzt: Long) {
+        private fun trimDown(jetzt: Long) {
             karte.entries.removeAll { jetzt - it.value.bis >= VERGESSEN_MS }
             if (karte.size <= maxEintraege) return
             val nachAlter = karte.entries.sortedBy { it.value.bis }.map { it.key }
@@ -129,14 +129,14 @@ object Abrufgedaechtnis {
         // One line per entry: key, end of the block, level, separated by tabs
         @Synchronized
         fun text(jetzt: Long): String {
-            kuerzen(jetzt)
+            trimDown(jetzt)
             return karte.entries.joinToString("\n") { "${it.key}\t${it.value.bis}\t${it.value.stufe}" }
         }
 
         // Reads a stored text and adds it to the stock; damaged lines and forgotten entries are dropped.
         // What exists (more recent block) takes precedence.
         @Synchronized
-        fun laden(text: String?, jetzt: Long) {
+        fun loadFrom(text: String?, jetzt: Long) {
             if (text.isNullOrEmpty()) return
             for (zeile in text.split('\n')) {
                 val t = zeile.split('\t')
@@ -147,7 +147,7 @@ object Abrufgedaechtnis {
                 val da = karte[t[0]]
                 if (da == null || da.bis < bis) karte[t[0]] = Sperre(bis, stufe)
             }
-            kuerzen(jetzt)
+            trimDown(jetzt)
         }
     }
 }

@@ -25,8 +25,8 @@ class Fassung079InsiderStandTest {
     """.trimIndent()
 
     @Test
-    fun nurKaeufeUndVerkaeufeAnDerBoerseMitPreis() {
-        val a = NasdaqInsider.lesen(antwort)!!
+    fun onlyOnMarketBuysAndSalesWithPrice() {
+        val a = NasdaqInsider.readFrom(antwort)!!
         // Off-market grant and row without price are dropped
         assertEquals(listOf("MUSTER E", "MUSTER A", "MUSTER B", "MUSTER B"), a.zeilen.map { it.person })
         assertEquals(6, a.gelesen)
@@ -36,14 +36,14 @@ class Fassung079InsiderStandTest {
         assertTrue(a.zeilen[1].automatisch)
         assertEquals(30_460.0, a.zeilen[1].stueck, 0.0)
         assertEquals(222.19, a.zeilen[1].preis, 1e-9)
-        assertNull(NasdaqInsider.lesen("{\"data\":null}"))
-        assertNull(NasdaqInsider.lesen("kein json"))
+        assertNull(NasdaqInsider.readFrom("{\"data\":null}"))
+        assertNull(NasdaqInsider.readFrom("kein json"))
     }
 
     @Test
-    fun zeilenWerdenJePersonTagUndRichtungZusammengefasst() {
-        val a = NasdaqInsider.lesen(antwort)!!
-        val e = NasdaqInsider.auswerten(a, "mstr", "Muster AG", "123", "2026-09-01")
+    fun rowsAreGroupedByPersonDayAndDirection() {
+        val a = NasdaqInsider.readFrom(antwort)!!
+        val e = NasdaqInsider.evaluate(a, "mstr", "Muster AG", "123", "2026-09-01")
         assertEquals(listOf("2026-11-02", "2026-09-21", "2026-09-18"), e.geschaefte.map { it.d })
         val b = e.geschaefte.last()
         assertEquals("B Muster", b.p)
@@ -70,9 +70,9 @@ class Fassung079InsiderStandTest {
     }
 
     @Test
-    fun nurTageNachDemStandUndKeineLueckeBeiVollerAntwort() {
-        val a = NasdaqInsider.lesen(antwort)!!
-        val e = NasdaqInsider.auswerten(a, "MSTR", "", "", "2026-09-30")
+    fun onlyDaysAfterStateAndNoGapOnFullResponse() {
+        val a = NasdaqInsider.readFrom(antwort)!!
+        val e = NasdaqInsider.evaluate(a, "MSTR", "", "", "2026-09-30")
         assertEquals(listOf("2026-11-02"), e.geschaefte.map { it.d })
         // Company without name: the ticker
         assertEquals("MSTR", e.geschaefte.single().e)
@@ -81,77 +81,77 @@ class Fassung079InsiderStandTest {
     }
 
     @Test
-    fun abTagLiegtDreiTageVorDemStand() {
-        assertEquals("2026-09-27", NasdaqInsider.abTag("2026-09-30", null))
-        assertEquals("2026-09-27", NasdaqInsider.abTag("2026-11-10", Luecke.Spanne("2026-09-30", "2026-11-10")))
-        assertEquals("", NasdaqInsider.abTag("", null))
+    fun fromDayIsThreeDaysBeforeState() {
+        assertEquals("2026-09-27", NasdaqInsider.fromDay("2026-09-30", null))
+        assertEquals("2026-09-27", NasdaqInsider.fromDay("2026-11-10", Luecke.Spanne("2026-09-30", "2026-11-10")))
+        assertEquals("", NasdaqInsider.fromDay("", null))
         assertEquals(
             "https://api.nasdaq.com/api/company/nvda/insider-trades?limit=100&type=ALL&sortColumn=lastDate&sortOrder=DESC",
-            NasdaqInsider.adresse("NVDA"),
+            NasdaqInsider.addressFrom("NVDA"),
         )
-        assertTrue(NasdaqInsider.abrufbar("NVDA"))
-        assertFalse(NasdaqInsider.abrufbar("BRK-B"))
-        assertFalse(NasdaqInsider.abrufbar("SAP.DE"))
+        assertTrue(NasdaqInsider.isFetchable("NVDA"))
+        assertFalse(NasdaqInsider.isFetchable("BRK-B"))
+        assertFalse(NasdaqInsider.isFetchable("SAP.DE"))
     }
 
     private fun sec(a: String, p: String, d: String, kauf: Boolean) =
         SecInsider.Geschaeft(a = a, k = "MSTR", e = "Muster AG", p = p, kauf = kauf, d = d, f = d, n = 1_500_000.0, preis = 216.3, wert = 324_450_000.0, nach = 100.0)
 
     @Test
-    fun meldungDerSecErsetztDieZeileDerNasdaq() {
-        val nq = NasdaqInsider.auswerten(NasdaqInsider.lesen(antwort)!!, "MSTR", "Muster AG", "", "2026-09-01").geschaefte
+    fun secFilingReplacesNasdaqRow() {
+        val nq = NasdaqInsider.evaluate(NasdaqInsider.readFrom(antwort)!!, "MSTR", "Muster AG", "", "2026-09-01").geschaefte
         // same person, same day, same direction (share count differs, the SEC aggregates differently)
-        val vereint = SecInsider.vereinen(listOf(sec("0001-26-000001", "B Muster", "2026-09-18", false)), nq, "2026-01-01")
+        val vereint = SecInsider.mergeTrades(listOf(sec("0001-26-000001", "B Muster", "2026-09-18", false)), nq, "2026-01-01")
         assertEquals(1, vereint.count { it.p == "B Muster" })
         assertEquals("0001-26-000001", vereint.single { it.p == "B Muster" }.a)
         // other days and directions stay
         assertEquals(3, vereint.size)
         // Key regardless of upper and lower case and punctuation
-        val punkt = SecInsider.vereinen(listOf(sec("0001-26-000002", "b. MUSTER", "2026-09-18", false)), nq, "2026-01-01")
+        val punkt = SecInsider.mergeTrades(listOf(sec("0001-26-000002", "b. MUSTER", "2026-09-18", false)), nq, "2026-01-01")
         assertEquals(1, punkt.count { it.p.lowercase().replace(".", "").let { n -> n == "b muster" } })
         // second fetch replaces the own row instead of duplicating it
-        assertEquals(nq.size, SecInsider.vereinen(nq, nq, "2026-01-01").size)
+        assertEquals(nq.size, SecInsider.mergeTrades(nq, nq, "2026-01-01").size)
     }
 
     @Test
-    fun standJeWertGiltNurFuerDiesenWert() {
+    fun stateIsPerStockOnly() {
         val d = SecInsider.Datei(
             stand = "2026-09-30", lueckeVon = "2026-09-30", lueckeBis = "2026-10-20",
             standJe = mapOf("MSTR" to SecInsider.Nq("2026-11-13"), "LUCK" to SecInsider.Nq("2026-11-13", "2026-09-27", "2026-10-05")),
         )
-        val (stand, luecke) = d.standFuer("mstr")
+        val (stand, luecke) = d.spanFor("mstr")
         assertEquals("2026-11-13", stand)
         assertNull(luecke)
         // shortened response: gap stays visible
-        assertEquals(Luecke.Spanne("2026-09-27", "2026-10-05"), d.standFuer("LUCK").second)
+        assertEquals(Luecke.Spanne("2026-09-27", "2026-10-05"), d.spanFor("LUCK").second)
         // other security: overall state including gap
-        val (s2, l2) = d.standFuer("ANDR")
+        val (s2, l2) = d.spanFor("ANDR")
         assertEquals("2026-09-30", s2)
         assertEquals(Luecke.Spanne("2026-09-30", "2026-10-20"), l2)
         // State per security older than the overall state does not count
-        assertEquals("2026-09-30", SecInsider.Datei(stand = "2026-09-30", standJe = mapOf("X" to SecInsider.Nq("2026-08-01"))).standFuer("X").first)
+        assertEquals("2026-09-30", SecInsider.Datei(stand = "2026-09-30", standJe = mapOf("X" to SecInsider.Nq("2026-08-01"))).spanFor("X").first)
         // Saving and reading keeps the state per security
-        val zurueck = SecInsider.lesen(SecInsider.schreiben(d))!!
+        val zurueck = SecInsider.readFrom(SecInsider.writeOut(d))!!
         assertEquals(d.standJe, zurueck.standJe)
     }
 
-    private fun tagesIndex(tag: String, zeilen: Int, gesucht: Int): List<Pair<String, String>> {
+    private fun dailyIndexUrl(tag: String, zeilen: Int, gesucht: Int): List<Pair<String, String>> {
         val text = (0 until zeilen).joinToString("\n") { i ->
             val cik = if (i < gesucht) "1045810" else (2_000_000 + i).toString()
             val acc = "0001045810-26-" + (tag.takeLast(2) + i.toString().padStart(4, '0')).padStart(6, '0')
             "4                   Muster AG $i   $cik   2026-11-12   edgar/data/$cik/$acc.txt"
         }
-        return SecInsider.tagesIndexLesen(text)
+        return SecInsider.parseDailyIndex(text)
     }
 
     @Test
-    fun tagesindexMitVielenZeilenBlockiertDenStandNicht() {
+    fun largeDailyIndexDoesNotBlockState() {
         val gesucht = setOf("1045810")
         val lauf = SecInsider.Vorlauf()
         // three days with 1,722 rows each, of which five of the issuer sought
         for (tag in listOf("2026-11-10", "2026-11-11", "2026-11-12")) {
-            assertEquals(1_722, tagesIndex(tag, 1_722, 5).size)
-            assertTrue(lauf.tag(tag, tagesIndex(tag, 1_722, 5), gesucht, emptySet()))
+            assertEquals(1_722, dailyIndexUrl(tag, 1_722, 5).size)
+            assertTrue(lauf.dayOf(tag, dailyIndexUrl(tag, 1_722, 5), gesucht, emptySet()))
         }
         assertEquals(15, lauf.abrufen.size)
         assertEquals("2026-11-10", lauf.ab)
@@ -160,38 +160,38 @@ class Fassung079InsiderStandTest {
     }
 
     @Test
-    fun abdeckungRuecktTageweiseVorUndHaeltAnDerGrenze() {
+    fun coverageAdvancesDayByDayAndStopsAtLimit() {
         // 100 sought filings per day, budget 150: the first day fits, the second no longer
         val lauf = SecInsider.Vorlauf(150)
         val gesucht = setOf("1045810")
-        assertTrue(lauf.tag("2026-10-01", tagesIndex("2026-10-01", 1_722, 100), gesucht, emptySet()))
-        assertFalse(lauf.tag("2026-10-02", tagesIndex("2026-10-02", 1_722, 100), gesucht, emptySet()))
+        assertTrue(lauf.dayOf("2026-10-01", dailyIndexUrl("2026-10-01", 1_722, 100), gesucht, emptySet()))
+        assertFalse(lauf.dayOf("2026-10-02", dailyIndexUrl("2026-10-02", 1_722, 100), gesucht, emptySet()))
         assertEquals("2026-10-01", lauf.ab)
         assertEquals("2026-10-01", lauf.bis)
         assertEquals(100, lauf.abrufen.size)
         // Even a single day over budget advances (otherwise the state would be stuck forever)
         val gross = SecInsider.Vorlauf(50)
-        assertTrue(gross.tag("2026-10-01", tagesIndex("2026-10-01", 1_722, 100), gesucht, emptySet()))
+        assertTrue(gross.dayOf("2026-10-01", dailyIndexUrl("2026-10-01", 1_722, 100), gesucht, emptySet()))
         assertEquals("2026-10-01", gross.bis)
         // known filings do not count
-        val bekannt = tagesIndex("2026-10-01", 1_722, 100).map { it.first }.toSet()
+        val bekannt = dailyIndexUrl("2026-10-01", 1_722, 100).map { it.first }.toSet()
         val leer = SecInsider.Vorlauf(150)
-        assertTrue(leer.tag("2026-10-01", tagesIndex("2026-10-01", 1_722, 100), gesucht, bekannt))
+        assertTrue(leer.dayOf("2026-10-01", dailyIndexUrl("2026-10-01", 1_722, 100), gesucht, bekannt))
         assertTrue(leer.abrufen.isEmpty())
     }
 
     @Test
-    fun gesuchtSindKaeuferDerLetztenMonateUndDerGeoeffneteWert() {
+    fun wantedAreRecentBuyersAndOpenedStock() {
         fun g(k: String, c: String, kauf: Boolean, d: String) = SecInsider.Geschaeft(a = k + d, k = k, e = k, c = c, p = "P", kauf = kauf, d = d, n = 1.0, preis = 1.0, wert = 1.0)
         val liste = listOf(
             g("AAA", "0000111", true, "2026-10-01"), g("BBB", "222", false, "2026-10-01"), g("CCC", "333", true, "2025-01-01"),
             g("DDD", "444", false, "2026-10-01"), g("EEE", "", true, "2026-10-01"),
         )
-        assertEquals(setOf("111"), SecInsider.gesuchteCiks(liste, null, "2026-11-13"))
-        assertEquals(setOf("111", "444"), SecInsider.gesuchteCiks(liste, "ddd", "2026-11-13"))
+        assertEquals(setOf("111"), SecInsider.wantedCiks(liste, null, "2026-11-13"))
+        assertEquals(setOf("111", "444"), SecInsider.wantedCiks(liste, "ddd", "2026-11-13"))
     }
 
-    private fun form4(verkaufTag: String, ausuebungTag: String) = """
+    private fun parseForm4(verkaufTag: String, ausuebungTag: String) = """
         <ownershipDocument><issuer><issuerCik>0000111</issuerCik><issuerName>Muster AG</issuerName><issuerTradingSymbol>MSTR</issuerTradingSymbol></issuer>
         <reportingOwner><reportingOwnerId><rptOwnerName>Muster A</rptOwnerName></reportingOwnerId>
         <reportingOwnerRelationship><isDirector>0</isDirector><isOfficer>1</isOfficer><officerTitle>Chief Financial Officer</officerTitle></reportingOwnerRelationship></reportingOwner>
@@ -206,15 +206,15 @@ class Fassung079InsiderStandTest {
     """.trimIndent()
 
     @Test
-    fun ausuebungspreisAmTagDesVerkaufsWirdGelesen() {
-        val g = SecInsider.form4(form4("2026-09-18", "2026-09-18"), "0001-26-000009").single()
+    fun exercisePriceOnSaleDayIsRead() {
+        val g = SecInsider.parseForm4(parseForm4("2026-09-18", "2026-09-18"), "0001-26-000009").single()
         assertEquals(20.0, g.ap!!, 1e-9)
         assertEquals(50.0, g.preis, 1e-9)
         assertEquals(4_000.0, g.nach!!, 0.0)
         // Exercise on another day does not count as evidence for this sale
-        assertNull(SecInsider.form4(form4("2026-09-18", "2026-09-10"), "0001-26-000010").single().ap)
+        assertNull(SecInsider.parseForm4(parseForm4("2026-09-18", "2026-09-10"), "0001-26-000010").single().ap)
         // Saving and reading
-        val zurueck = SecInsider.lesen(SecInsider.schreiben(SecInsider.Datei(geschaefte = listOf(g))))!!
+        val zurueck = SecInsider.readFrom(SecInsider.writeOut(SecInsider.Datei(geschaefte = listOf(g))))!!
         assertNotNull(zurueck.geschaefte.single().ap)
     }
 }

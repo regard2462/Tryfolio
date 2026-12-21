@@ -23,33 +23,33 @@ class Fassung084B32PerformanceTest {
         Transaction(id, ts, type, id, amount = amount, qty = qty, price = price, symbol = "AAA", key = "AAA", tag = tag)
 
     @Test
-    fun uebernahmeZumEinstandIstKeineRendite() {
+    fun transferAtCostIsNoReturn() {
         // 100 shares with cost basis 10 euros at market price 100 euros, prices constant: the return is 0
         val buchungen = listOf(tx("i", d(0) + h, TxType.BUY, 0.0, qty = 100.0, price = 10.0, tag = "TRANSFER_IN"))
         val reihe = listOf(d(0) + 12 * h to 10_000.0, d(1) + 12 * h to 10_000.0, d(2) + 12 * h to 10_000.0)
-        val markt = Performanceanalyse.berechnen(reihe, buchungen, 0.0, 0L, d(2) + 12 * h, zone) { _ -> 100.0 }
+        val markt = Performanceanalyse.calculate(reihe, buchungen, 0.0, 0L, d(2) + 12 * h, zone) { _ -> 100.0 }
         assertNotNull(markt)
         assertEquals(0.0, markt!!.ttwror, 1e-9)
         assertFalse(markt.unsicher)
         assertTrue(markt.risikoZahlenSichtbar)
         // without market price the cost basis applies as before: +900 %, detected as unreliable by the self-check
-        val alt = Performanceanalyse.berechnen(reihe, buchungen, 0.0, 0L, d(2) + 12 * h, zone)!!
+        val alt = Performanceanalyse.calculate(reihe, buchungen, 0.0, 0L, d(2) + 12 * h, zone)!!
         assertEquals(9.0, alt.ttwror, 1e-9)
         assertTrue(alt.unsicher)
         assertFalse(alt.risikoZahlenSichtbar)
         // cost basis equals market: unchanged, also with market price
         val gleich = listOf(tx("i", d(0) + h, TxType.BUY, 0.0, qty = 100.0, price = 100.0, tag = "TRANSFER_IN"))
-        val a = Performanceanalyse.berechnen(reihe, gleich, 0.0, 0L, d(2) + 12 * h, zone)!!
-        val b = Performanceanalyse.berechnen(reihe, gleich, 0.0, 0L, d(2) + 12 * h, zone) { _ -> 100.0 }!!
+        val a = Performanceanalyse.calculate(reihe, gleich, 0.0, 0L, d(2) + 12 * h, zone)!!
+        val b = Performanceanalyse.calculate(reihe, gleich, 0.0, 0L, d(2) + 12 * h, zone) { _ -> 100.0 }!!
         assertEquals(a.ttwror, b.ttwror, 1e-12)
         assertEquals(0.0, a.ttwror, 1e-9)
         assertFalse(a.unsicher)
-        // capital balance and internal rate stay with the cost basis (vonAussen)
+        // capital balance and internal rate stay with the cost basis (externalFlow)
         assertEquals(1_000.0, markt.bilanz.einlagen, 1e-9)
     }
 
     // prices as in b32_beweis.py: random walk with a slightly negative trend
-    private fun kurse(n: Int): DoubleArray {
+    private fun pricesOf(n: Int): DoubleArray {
         val r = PortfolioTools.Rng(7)
         val p = DoubleArray(n + 1)
         p[0] = 100.0
@@ -60,8 +60,8 @@ class Fassung084B32PerformanceTest {
     private class Szenario(val buchungen: List<Transaction>, val reihe: List<Pair<Long, Double>>, val kurs0: Double)
 
     // 450 shares taken over (cost basis = factor times market), then weekly 2,000 euros deposit equals purchase
-    private fun szenario(faktor: Double, n: Int = 65): Szenario {
-        val p = kurse(n)
+    private fun scenarioAnalysis(faktor: Double, n: Int = 65): Szenario {
+        val p = pricesOf(n)
         val ts = ArrayList<Transaction>()
         ts += tx("i", d(0) + h, TxType.BUY, 0.0, qty = 450.0, price = faktor * p[0], tag = "TRANSFER_IN")
         var menge = 450.0
@@ -80,26 +80,26 @@ class Fassung084B32PerformanceTest {
     }
 
     @Test
-    fun uebernahmeMitNiedrigemEinstandErzeugtKeinHochVon1000Prozent() {
-        val s = szenario(0.09)
+    fun transferWithLowCostCreatesNo1000PercentSpike() {
+        val s = scenarioAnalysis(0.09)
         val bis = s.reihe.last().first
-        val alt = Performanceanalyse.berechnen(s.reihe, s.buchungen, 0.0, 0L, bis, zone)!!
+        val alt = Performanceanalyse.calculate(s.reihe, s.buchungen, 0.0, 0L, bis, zone)!!
         assertTrue("vorher unplausibel: Hoch ${alt.hoch.second}", alt.hoch.second > 500.0)
         assertTrue(alt.unsicher)
-        val neu = Performanceanalyse.berechnen(s.reihe, s.buchungen, 0.0, 0L, bis, zone) { _ -> s.kurs0 }!!
+        val neu = Performanceanalyse.calculate(s.reihe, s.buchungen, 0.0, 0L, bis, zone) { _ -> s.kurs0 }!!
         assertTrue("nachher plausibel: Hoch ${neu.hoch.second}", neu.hoch.second < 60.0)
         assertTrue("TWR ${neu.ttwror}", neu.ttwror > -0.6 && neu.ttwror < 0.6)
         assertFalse(neu.unsicher)
         assertNull(neu.kettenStart)
         // same market development as with cost basis equal to market
-        val gleich = szenario(1.0)
-        val ref = Performanceanalyse.berechnen(gleich.reihe, gleich.buchungen, 0.0, 0L, gleich.reihe.last().first, zone)!!
+        val gleich = scenarioAnalysis(1.0)
+        val ref = Performanceanalyse.calculate(gleich.reihe, gleich.buchungen, 0.0, 0L, gleich.reihe.last().first, zone)!!
         assertEquals(ref.ttwror, neu.ttwror, 1e-9)
         assertEquals(ref.maxRueckgang, neu.maxRueckgang, 1e-9)
     }
 
     @Test
-    fun kaufVorEinzahlungGleichtWertpapierkette() {
+    fun buyBeforeDepositMatchesSecuritiesChain() {
         // 4,500 bought with 50 euros deposit, 4,450 deposited one hour later, in between the price rises by 2 %
         val b = listOf(
             tx("e1", d(0) + h, TxType.DEPOSIT, 50.0),
@@ -107,7 +107,7 @@ class Fassung084B32PerformanceTest {
             tx("e2", d(0) + 3 * h, TxType.DEPOSIT, 4450.0),
         )
         val reihe = listOf(d(0) + 150 * 60_000L to 4500.0, d(0) + 170 * 60_000L to 4590.0, d(0) + 4 * h to 4590.0, d(1) to 4590.0)
-        val e = Performanceanalyse.berechnen(reihe, b, 0.0, 0L, d(1), zone)!!
+        val e = Performanceanalyse.calculate(reihe, b, 0.0, 0L, d(1), zone)!!
         assertEquals(0.02, e.ttwror, 1e-4)
         assertEquals(e.nurWertpapiere!!, e.ttwror, 1e-4)
         assertFalse(e.unsicher)
@@ -116,14 +116,14 @@ class Fassung084B32PerformanceTest {
     }
 
     @Test
-    fun mindestnennerKetteStartetSpaeter() {
+    fun minimumDenominatorChainStartsLater() {
         // 0.50 euros in the portfolio, then 20,000 euros deposit and purchase: the section with 0.50 euros as denominator does not count
         val b = listOf(
             tx("e", d(0) + h, TxType.DEPOSIT, 0.5), tx("k", d(0) + 2 * h, TxType.BUY, -0.5, qty = 0.5, price = 1.0),
             tx("e2", d(1) + h, TxType.DEPOSIT, 20_000.0), tx("k2", d(1) + 2 * h, TxType.BUY, -20_000.0, qty = 20_000.0, price = 1.0),
         )
         val reihe = listOf(d(0) + 12 * h to 0.5, d(1) + 12 * h to 20_000.5, d(2) + 12 * h to 20_000.5 * 1.01, d(3) + 12 * h to 20_000.5 * 1.01)
-        val e = Performanceanalyse.berechnen(reihe, b, 0.0, 0L, d(3) + 12 * h, zone)!!
+        val e = Performanceanalyse.calculate(reihe, b, 0.0, 0L, d(3) + 12 * h, zone)!!
         assertEquals(d(0) + 12 * h, e.kettenStart)
         assertEquals(0.01, e.ttwror, 1e-9)
         assertFalse("fehlender Anfang ist keine Verzerrung", e.unsicher)
@@ -133,24 +133,24 @@ class Fassung084B32PerformanceTest {
     }
 
     @Test
-    fun ausreisserMarkiertUnsicher() {
+    fun outlierIsMarkedUncertain() {
         // a section with a flow and more than +300 %: unreliable, risk figures are dropped
         val b = listOf(
             tx("e", d(0) + h, TxType.DEPOSIT, 1000.0), tx("k", d(0) + 2 * h, TxType.BUY, -1000.0, qty = 10.0, price = 100.0),
             tx("e2", d(2) + h, TxType.DEPOSIT, 100.0), tx("k2", d(2) + 2 * h, TxType.BUY, -100.0, qty = 1.0, price = 100.0),
         )
         val reihe = listOf(d(0) + 12 * h to 1000.0, d(1) + 12 * h to 1000.0, d(2) + 12 * h to 4_500.0, d(3) + 12 * h to 4_500.0)
-        val e = Performanceanalyse.berechnen(reihe, b, 0.0, 0L, d(3) + 12 * h, zone)!!
+        val e = Performanceanalyse.calculate(reihe, b, 0.0, 0L, d(3) + 12 * h, zone)!!
         assertTrue(e.unsicher)
         assertFalse(e.risikoZahlenSichtbar)
         // without a flow in the section the same jump is a real price movement
-        val e2 = Performanceanalyse.berechnen(reihe, b.take(2), 0.0, 0L, d(3) + 12 * h, zone)!!
+        val e2 = Performanceanalyse.calculate(reihe, b.take(2), 0.0, 0L, d(3) + 12 * h, zone)!!
         assertFalse(e2.unsicher)
         assertTrue(e2.risikoZahlenSichtbar)
     }
 
     @Test
-    fun dietzMehrereFluesse() {
+    fun dietzMultipleFlows() {
         // two deposits in the same section at different times. Start approach: both at the start, end approach: both at the end.
         val b = listOf(
             tx("e", d(0) + h, TxType.DEPOSIT, 1000.0), tx("k", d(0) + 2 * h, TxType.BUY, -1000.0, qty = 10.0, price = 100.0),
@@ -158,7 +158,7 @@ class Fassung084B32PerformanceTest {
             tx("e3", d(1) + 20 * h, TxType.DEPOSIT, 1000.0), tx("k3", d(1) + 21 * h, TxType.BUY, -1000.0, qty = 10.0, price = 100.0),
         )
         val reihe = listOf(d(0) + 12 * h to 1000.0, d(2) to 3300.0)
-        val e = Performanceanalyse.berechnen(reihe, b, 0.0, 0L, d(2), zone)!!
+        val e = Performanceanalyse.calculate(reihe, b, 0.0, 0L, d(2), zone)!!
         val anfang = 3300.0 / 3000.0 - 1
         val ende = 3300.0 / 1000.0 - 1 - 2.0
         assertTrue("Dietz ${e.ttwror} zwischen $anfang und $ende", e.ttwror > minOf(anfang, ende) && e.ttwror < maxOf(anfang, ende) + 1e-9 && e.ttwror != anfang)
@@ -171,9 +171,9 @@ class Fassung084B32PerformanceTest {
     }
 
     @Test
-    fun normaleDepotsBleibenUnveraendert() {
+    fun normalPortfoliosStayUnchanged() {
         // portfolio without takeovers with regular deposits (one flow per section each): chaining as before
-        val p = kurse(60)
+        val p = pricesOf(60)
         val ts = ArrayList<Transaction>()
         val reihe = ArrayList<Pair<Long, Double>>()
         var menge = 0.0
@@ -199,12 +199,12 @@ class Fassung084B32PerformanceTest {
         var erwartet = 1.0
         for (t in 1..60) erwartet *= werte[t] / (werte[t - 1] + zu[t])
         // section 0 (opening): 1000 to 1000 * price change within the same day is 0
-        val e = Performanceanalyse.berechnen(reihe, ts, cash, 0L, d(60) + 12 * h, zone)!!
+        val e = Performanceanalyse.calculate(reihe, ts, cash, 0L, d(60) + 12 * h, zone)!!
         assertEquals(erwartet - 1, e.ttwror, 1e-9)
         assertFalse(e.unsicher)
         assertNull(e.kettenStart)
         // portfolio without flows after the start
-        val einfach = Performanceanalyse.berechnen(
+        val einfach = Performanceanalyse.calculate(
             listOf(d(0) + 12 * h to 1000.0, d(1) + 12 * h to 1100.0, d(2) + 12 * h to 1210.0),
             listOf(tx("e", d(0) + h, TxType.DEPOSIT, 1000.0), tx("k", d(0) + 2 * h, TxType.BUY, -1000.0, qty = 10.0, price = 100.0)),
             0.0, 0L, d(2) + 12 * h, zone,
@@ -214,7 +214,7 @@ class Fassung084B32PerformanceTest {
     }
 
     @Test
-    fun depotverlaufMitMindestnenner() {
+    fun portfolioHistoryWithMinimumDenominator() {
         // small initial value (1 euro), then purchase of 50,000: the start of the history has no jump above 100 percent
         val werte = listOf(1L to 1.0, 2L to 50_001.0, 3L to 51_000.0)
         val fluesse = listOf(2L to 50_000.0)

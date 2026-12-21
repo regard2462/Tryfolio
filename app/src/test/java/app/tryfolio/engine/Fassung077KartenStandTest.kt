@@ -1,8 +1,8 @@
 package app.tryfolio.engine
 
 import app.tryfolio.data.WidgetKarte
-import app.tryfolio.widgetKartenBytes
-import app.tryfolio.widgetKartenLesen
+import app.tryfolio.widgetCardBytes
+import app.tryfolio.readWidgetCards
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -12,40 +12,40 @@ class Fassung077KartenStandTest {
     private val karten = mapOf("meistgekauft" to WidgetKarte("Meistgekauft", am = 5L))
 
     @Test
-    fun gleicheFassungBleibt() {
-        assertEquals(karten, widgetKartenLesen(widgetKartenBytes(karten, "0.77"), "0.77"))
+    fun sameVersionStays() {
+        assertEquals(karten, readWidgetCards(widgetCardBytes(karten, "0.77"), "0.77"))
     }
 
     @Test
-    fun andereFassungWirdNeuGerechnet() {
-        assertTrue(widgetKartenLesen(widgetKartenBytes(karten, "0.76"), "0.77").isEmpty())
+    fun otherVersionIsRecomputed() {
+        assertTrue(readWidgetCards(widgetCardBytes(karten, "0.76"), "0.77").isEmpty())
     }
 
     @Test
-    fun kartenAusDerAppBleibenMitAbgelaufenerFrist() {
+    fun cardsFromAppStayWithExpiredDeadline() {
         val alt = mapOf("vorschlag" to WidgetKarte("Vorschlagsdepot", am = 5L), "meistgekauft" to WidgetKarte("Meistgekauft", am = 5L))
-        val neu = widgetKartenLesen(widgetKartenBytes(alt, "0.76"), "0.77")
+        val neu = readWidgetCards(widgetCardBytes(alt, "0.76"), "0.77")
         assertEquals(setOf("vorschlag"), neu.keys)
         assertEquals(1L, neu.getValue("vorschlag").am)
     }
 
     @Test
-    fun ablageOhneFassungWirdNeuGerechnet() {
+    fun storageWithoutVersionIsRecomputed() {
         val alt = """{"meistgekauft":{"titel":"Meistgekauft","am":5}}""".toByteArray(Charsets.UTF_8)
-        assertTrue(widgetKartenLesen(alt, "0.77").isEmpty())
+        assertTrue(readWidgetCards(alt, "0.77").isEmpty())
     }
 
     @Test
-    fun firmennameOhneRechtsform() {
-        assertEquals("ADARx Pharmaceuticals", app.tryfolio.widgetFirmenname("ADARx Pharmaceuticals, Inc."))
-        assertEquals("Kodiak Sciences", app.tryfolio.widgetFirmenname("Kodiak Sciences Inc."))
-        assertEquals("Amrize", app.tryfolio.widgetFirmenname("Amrize Ltd"))
-        assertEquals("Howard Hughes Holdings", app.tryfolio.widgetFirmenname("Howard Hughes Holdings"))
-        assertEquals("Cemex SAB DE CV", app.tryfolio.widgetFirmenname("Cemex SAB DE CV"))
+    fun companyNameWithoutLegalForm() {
+        assertEquals("ADARx Pharmaceuticals", app.tryfolio.widgetCompanyName("ADARx Pharmaceuticals, Inc."))
+        assertEquals("Kodiak Sciences", app.tryfolio.widgetCompanyName("Kodiak Sciences Inc."))
+        assertEquals("Amrize", app.tryfolio.widgetCompanyName("Amrize Ltd"))
+        assertEquals("Howard Hughes Holdings", app.tryfolio.widgetCompanyName("Howard Hughes Holdings"))
+        assertEquals("Cemex SAB DE CV", app.tryfolio.widgetCompanyName("Cemex SAB DE CV"))
     }
 
     @Test
-    fun kaputteAblageIstLeer() {
-        assertTrue(widgetKartenLesen("x".toByteArray(Charsets.UTF_8), "0.77").isEmpty())
+    fun brokenStorageIsEmpty() {
+        assertTrue(readWidgetCards("x".toByteArray(Charsets.UTF_8), "0.77").isEmpty())
     }
 }

@@ -47,7 +47,7 @@ object RedditAuswertung {
     private val KLASSE = Regex("""\s*\([A-Za-z]\)""")
 
     // „Mercedes-Benz Group“ becomes „Mercedes-Benz“, „Volkswagen Vz.“ becomes „Volkswagen“.
-    fun kurzname(name: String): String =
+    fun shortSecurityName(name: String): String =
         name.replace(KLASSE, " ").replace(ZUSATZ, " ").replace(Regex("""\s+"""), " ").trim().trim(',', '.', '-', '&').trim()
 
     // Tickers that are also ordinary words only count with a dollar sign in front, e.g. $ALL.
@@ -99,7 +99,7 @@ object RedditAuswertung {
 
     private enum class Stufe { FREI, ALLTAG, ALLTAG_GROSS, INDEX }
 
-    private fun stufeVon(kurz: String): Stufe {
+    private fun stageOfShort(kurz: String): Stufe {
         val k = kurz.lowercase()
         return when {
             k in NAMEN_INDEX -> Stufe.INDEX
@@ -111,20 +111,20 @@ object RedditAuswertung {
 
     // Does almost every longer word start with a capital (headline in title case or all capitals)? Then
     // capitalization says nothing.
-    private fun alleGross(text: String): Boolean {
+    private fun isAllCaps(text: String): Boolean {
         val w = WORT.findAll(text).map { it.value }.filter { it.length >= 3 && it.any(Char::isLetter) }.toList()
         return w.size >= 4 && w.count { it[0].isUpperCase() } * 5 >= w.size * 3
     }
 
     // Is the word at the start of a sentence or line?
-    private fun amAnfang(text: String, start: Int): Boolean {
+    private fun isAtSentenceStart(text: String, start: Int): Boolean {
         var i = start - 1
         while (i >= 0 && (text[i] == ' ' || text[i] == '\t')) i--
         if (i < 0) return true
         return text[i] in ".!?:;\n\r\"'„“”‘’(*#>-–—…"
     }
 
-    private fun eindeutig(text: String, m: MatchResult, stufe: Stufe): Boolean {
+    private fun makeUnique(text: String, m: MatchResult, stufe: Stufe): Boolean {
         val nach = WORT.findAll(text.substring(m.range.last + 1, minOf(text.length, m.range.last + 1 + 40))).map { it.value.lowercase() }.take(2).toList()
         val davor = WORT.findAll(text.substring(maxOf(0, m.range.first - 40), m.range.first)).map { it.value.lowercase() }.toList().takeLast(2)
         val n1 = nach.getOrNull(0)
@@ -133,7 +133,7 @@ object RedditAuswertung {
         if (n1 in WERTPAPIER_NACH) return true
         if (n1 in WERTPAPIER_NACH_ENGLISCH && nach.getOrNull(1) in WERTPAPIER_ENGLISCH_FOLGE) return true
         if (davor.size == 2 && davor[0] in WERTPAPIER_VOR && davor[1] in setOf("von", "der", "des")) return true
-        return stufe == Stufe.ALLTAG && !amAnfang(text, m.range.first) && !alleGross(text)
+        return stufe == Stufe.ALLTAG && !isAtSentenceStart(text, m.range.first) && !isAllCaps(text)
     }
 
     // Prepared search patterns for a security so that many posts can be searched quickly.
@@ -143,9 +143,9 @@ object RedditAuswertung {
         // Ticker in capitals only from three letters on and if it is not an ordinary word.
         private val kuerzel = basis.takeIf { it.length >= 3 && it !in WOERTER && it.all { c -> c.isLetter() } }
             ?.let { Regex("""(?<![A-Za-z0-9$])${Regex.escape(it)}(?![A-Za-z0-9])""") }
-        private val kurz = kurzname(k.name)
+        private val kurz = shortSecurityName(k.name)
         // Only one-word names are ambiguous; „Dow Jones“ or „Orange Belgium“ name more than the word.
-        private val stufe = if (kurz.any { it.isWhitespace() }) Stufe.FREI else stufeVon(kurz)
+        private val stufe = if (kurz.any { it.isWhitespace() }) Stufe.FREI else stageOfShort(kurz)
         private val name = kurz.takeIf { it.length >= 3 && it.lowercase() !in NAMEN_NUR_KUERZEL }
             ?.let { Regex("""(?<![\p{L}\p{N}])${Regex.escape(it)}(?![\p{L}\p{N}])""", RegexOption.IGNORE_CASE) }
         // Full name („Lucid Group Inc“) if the short word is ambiguous: it is unambiguous.
@@ -156,33 +156,33 @@ object RedditAuswertung {
         val laenge: Int get() = kurz.length
 
         // Ticker mentioned with a $ sign or in capitals.
-        fun kennung(text: String): Boolean = dollar?.containsMatchIn(text) == true || kuerzel?.containsMatchIn(text) == true
+        fun identifierOf(text: String): Boolean = dollar?.containsMatchIn(text) == true || kuerzel?.containsMatchIn(text) == true
 
         // Places where the name clearly names the security.
-        fun nameSpannen(text: String): List<IntRange> {
+        fun nameRanges(text: String): List<IntRange> {
             val re = name ?: return emptyList()
             if (stufe == Stufe.FREI) return re.findAll(text).map { it.range }.toList()
             val eindeutige = re.findAll(text).filter { m ->
                 // „Dow Jones“ is the index, not Dow Inc.
-                !(stufe == Stufe.INDEX && text.substring(m.range.last + 1).trimStart().startsWith("Jones", true)) && eindeutig(text, m, stufe)
+                !(stufe == Stufe.INDEX && text.substring(m.range.last + 1).trimStart().startsWith("Jones", true)) && makeUnique(text, m, stufe)
             }.map { it.range }.toList()
             return eindeutige + (voll?.findAll(text)?.map { it.range }?.toList() ?: emptyList())
         }
 
-        fun findet(text: String): Boolean = kennung(text) || nameSpannen(text).isNotEmpty()
+        fun isFoundIn(text: String): Boolean = identifierOf(text) || nameRanges(text).isNotEmpty()
     }
 
     // With a $ sign always, as a ticker in capitals, otherwise via the name.
-    fun nennt(text: String, k: Kandidat): Boolean = Sucher(k).findet(text)
+    fun mentions(text: String, k: Kandidat): Boolean = Sucher(k).isFoundIn(text)
 
     // Securities mentioned; if a name is contained in a longer mentioned one („Siemens“ in „Siemens Energy“), only the longer counts.
-    fun werte(b: Beitrag, sucher: List<Sucher>): List<Kandidat> {
+    fun valuesOf(b: Beitrag, sucher: List<Sucher>): List<Kandidat> {
         val t = b.titel + "\n" + b.text
-        val treffer = sucher.filter { it.findet(t) }
+        val treffer = sucher.filter { it.isFoundIn(t) }
         if (treffer.size < 2) return treffer.map { it.k }
-        val spannen = treffer.associateWith { it.nameSpannen(t) }
+        val spannen = treffer.associateWith { it.nameRanges(t) }
         return treffer.filter { s ->
-            s.kennung(t) || spannen.getValue(s).any { sp ->
+            s.identifierOf(t) || spannen.getValue(s).any { sp ->
                 treffer.none { o -> o !== s && o.laenge > s.laenge && spannen.getValue(o).any { it.first <= sp.first && sp.last <= it.last } }
             }
         }.map { it.k }
@@ -199,16 +199,16 @@ object RedditAuswertung {
         "bag holder", "bagholder", "pleite", "insolvenz",
     )
 
-    private fun treffer(text: String, woerter: List<String>): Int = woerter.count { w ->
+    private fun matchFor(text: String, woerter: List<String>): Int = woerter.count { w ->
         if (w.any { !it.isLetterOrDigit() && it != ' ' }) text.contains(w)
         else Regex("""(?<![\p{L}])${Regex.escape(w)}(?![\p{L}])""", RegexOption.IGNORE_CASE).containsMatchIn(text)
     }
 
     // 1 rather rising, -1 rather falling, 0 no clear direction.
-    fun richtung(b: Beitrag): Int {
+    fun directionOf(b: Beitrag): Int {
         val t = (b.titel + "\n" + b.text).lowercase()
-        val auf = treffer(t, STEIGEND)
-        val ab = treffer(t, FALLEND)
+        val auf = matchFor(t, STEIGEND)
+        val ab = matchFor(t, FALLEND)
         return when {
             auf > ab -> 1
             ab > auf -> -1
@@ -217,7 +217,7 @@ object RedditAuswertung {
     }
 
     // Posts per 24 hours of the last tage days, oldest day first (last entry: the 24 hours before now).
-    fun tageReihe(beitraege: List<Beitrag>, jetzt: Long, tage: Int = 30): List<Int> {
+    fun dailyMentionSeries(beitraege: List<Beitrag>, jetzt: Long, tage: Int = 30): List<Int> {
         val reihe = IntArray(tage)
         for (b in beitraege.distinctBy { it.id }) {
             val alter = ((jetzt - b.zeit) / TAG).toInt()
@@ -227,21 +227,21 @@ object RedditAuswertung {
     }
 
     // Change of the last seven days versus the seven before in percent; null without posts before.
-    fun wochenVeraenderung(reihe: List<Int>): Double? {
+    fun weeklyChange(reihe: List<Int>): Double? {
         val woche = reihe.takeLast(7).sum()
         val davor = reihe.takeLast(14).take(7).sum()
         return if (davor <= 0) null else (woche.toDouble() / davor - 1) * 100
     }
 
-    fun stimmung(beitraege: List<Beitrag>): Stimmung {
-        val r = beitraege.map(::richtung)
+    fun moodOf(beitraege: List<Beitrag>): Stimmung {
+        val r = beitraege.map(::directionOf)
         return Stimmung(r.count { it > 0 }, r.count { it < 0 }, r.count { it == 0 })
     }
 
     // Secondary share classes of the same company (Alphabet A and C, Berkshire A and B) count together under the first candidate
     // of the group; tickers without an exchange suffix are treated as US listings.
-    fun vertreter(kandidaten: List<Kandidat>): Map<String, Kandidat> {
-        val gruppen = GleicheFirma.gruppen(kandidaten.map { GleicheFirma.Eintrag(it.symbol, it.name, it.symbol.substringAfter('.', "US"), null) })
+    fun representatives(kandidaten: List<Kandidat>): Map<String, Kandidat> {
+        val gruppen = GleicheFirma.groupsOf(kandidaten.map { GleicheFirma.Eintrag(it.symbol, it.name, it.symbol.substringAfter('.', "US"), null) })
         val aus = HashMap<String, Kandidat>()
         for (g in gruppen) if (g.size > 1) for (i in g) aus[kandidaten[i].symbol] = kandidaten[g.first()]
         return aus
@@ -250,7 +250,7 @@ object RedditAuswertung {
     // A post counts once per security. Counted are the 24 hours before now. Before that: the 24 hours before,
     // from the posts themselves if they reach back two days (direct), otherwise from the stored state of
     // about 24 hours ago (vorstand: count per ticker), otherwise null. Most mentioned first.
-    fun zaehlen(
+    fun countThem(
         beitraege: List<Beitrag>, kandidaten: List<Kandidat>, jetzt: Long, vorstand: Map<String, Int>? = null,
         direkt: Boolean = beitraege.minOfOrNull { it.zeit }?.let { it <= jetzt - 2 * TAG } == true,
     ): List<Zaehlung> {
@@ -260,12 +260,12 @@ object RedditAuswertung {
         val namen = HashMap<String, String>()
         val einzeln = kandidaten.distinctBy { it.symbol }
         val sucher = einzeln.map(::Sucher)
-        val vertreter = vertreter(einzeln)
+        val vertreter = representatives(einzeln)
         for (b in beitraege.distinctBy { it.id }) {
             val alter = jetzt - b.zeit
             if (alter < 0 || alter >= 2 * TAG) continue
             if (alter >= TAG && !direkt) continue
-            for (k in werte(b, sucher).map { vertreter[it.symbol] ?: it }.distinctBy { it.symbol }) {
+            for (k in valuesOf(b, sucher).map { vertreter[it.symbol] ?: it }.distinctBy { it.symbol }) {
                 namen[k.symbol] = k.name
                 if (alter < TAG) {
                     heute[k.symbol] = (heute[k.symbol] ?: 0) + 1

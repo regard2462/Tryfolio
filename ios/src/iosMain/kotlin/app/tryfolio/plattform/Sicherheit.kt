@@ -50,15 +50,15 @@ object Krypto {
     val verfuegbar: Boolean = false
 
     // Randomness from the system's random number generator.
-    fun zufall(n: Int): ByteArray = ByteArray(n).also { b ->
+    fun randomValue(n: Int): ByteArray = ByteArray(n).also { b ->
         if (n > 0) b.usePinned { check(SecRandomCopyBytes(kSecRandomDefault, n.toULong(), it.addressOf(0)) == 0) { "no random" } }
     }
 
-    fun ableiten(geheimnis: String, salz: ByteArray, runden: Int): ByteArray = throw UnsupportedOperationException("app lock is not available on iOS yet")
+    fun deriveFrom(geheimnis: String, salz: ByteArray, runden: Int): ByteArray = throw UnsupportedOperationException("app lock is not available on iOS yet")
 
-    fun verschluesseln(schluessel: ByteArray, klar: ByteArray): ByteArray = throw UnsupportedOperationException("app lock is not available on iOS yet")
+    fun encrypt(schluessel: ByteArray, klar: ByteArray): ByteArray = throw UnsupportedOperationException("app lock is not available on iOS yet")
 
-    fun entschluesseln(schluessel: ByteArray, daten: ByteArray): ByteArray? = null
+    fun decrypt(schluessel: ByteArray, daten: ByteArray): ByteArray? = null
 }
 
 // [Security 0.71] Secrets are in the iOS keychain: encrypted by the system, readable only with the
@@ -73,21 +73,21 @@ object Tresor {
 
     private const val DIENST = "app.tryfolio.tresor"
 
-    // Dictionary for a keychain query; all objects created ourselves are released with schliessen().
+    // Dictionary for a keychain query; all objects created ourselves are released with closeIt().
     private class Frage(name: String) {
         val dict: CFMutableDictionaryRef? = CFDictionaryCreateMutable(null, 0, kCFTypeDictionaryKeyCallBacks.ptr, kCFTypeDictionaryValueCallBacks.ptr)
 
         init {
-            setze(kSecClass, kSecClassGenericPassword)
+            setValueOf(kSecClass, kSecClassGenericPassword)
             text(kSecAttrService, DIENST)
             text(kSecAttrAccount, name)
         }
 
         // Constants from Security.framework and CoreFoundation belong to the system
-        fun setze(schluessel: CFTypeRef?, wert: CFTypeRef?) = CFDictionaryAddValue(dict, schluessel, wert)
+        fun setValueOf(schluessel: CFTypeRef?, wert: CFTypeRef?) = CFDictionaryAddValue(dict, schluessel, wert)
 
         // The dictionary holds its own reference; ours is given up again immediately.
-        private fun eigen(schluessel: CFTypeRef?, objekt: Any?) {
+        private fun crisisOwnReturn(schluessel: CFTypeRef?, objekt: Any?) {
             val ref = CFBridgingRetain(objekt)
             try {
                 CFDictionaryAddValue(dict, schluessel, ref)
@@ -96,27 +96,27 @@ object Tresor {
             }
         }
 
-        fun text(schluessel: CFTypeRef?, wert: String) = eigen(schluessel, NSString.create(string = wert))
+        fun text(schluessel: CFTypeRef?, wert: String) = crisisOwnReturn(schluessel, NSString.create(string = wert))
 
-        fun daten(schluessel: CFTypeRef?, wert: NSData) = eigen(schluessel, wert)
+        fun daten(schluessel: CFTypeRef?, wert: NSData) = crisisOwnReturn(schluessel, wert)
 
-        fun schliessen() = CFRelease(dict)
+        fun closeIt() = CFRelease(dict)
     }
 
-    private inline fun <T> mitFrage(name: String, aktion: (Frage) -> T): T {
+    private inline fun <T> withKeychainQuery(name: String, aktion: (Frage) -> T): T {
         val frage = Frage(name)
         try {
             return aktion(frage)
         } finally {
-            frage.schliessen()
+            frage.closeIt()
         }
     }
 
     @Synchronized
-    fun lesen(name: String): TresorLesen = runCatching {
-        mitFrage(name) { frage ->
-            frage.setze(kSecReturnData, kCFBooleanTrue)
-            frage.setze(kSecMatchLimit, kSecMatchLimitOne)
+    fun readFrom(name: String): TresorLesen = runCatching {
+        withKeychainQuery(name) { frage ->
+            frage.setValueOf(kSecReturnData, kCFBooleanTrue)
+            frage.setValueOf(kSecMatchLimit, kSecMatchLimitOne)
             memScoped {
                 val ergebnis = alloc<CFTypeRefVar>()
                 ergebnis.value = null
@@ -137,14 +137,14 @@ object Tresor {
 
     // null deletes the entry. Throws if it does not succeed.
     @Synchronized
-    fun schreiben(name: String, wert: String?) {
+    fun writeOut(name: String, wert: String?) {
         if (wert == null) {
-            val status = mitFrage(name) { SecItemDelete(it.dict) }
+            val status = withKeychainQuery(name) { SecItemDelete(it.dict) }
             check(status == errSecSuccess || status == errSecItemNotFound) { "keychain delete failed ($status)" }
             return
         }
         val daten = checkNotNull(NSString.create(string = wert).dataUsingEncoding(NSUTF8StringEncoding)) { "utf8 failed" }
-        val update = mitFrage(name) { frage ->
+        val update = withKeychainQuery(name) { frage ->
             val werte = CFDictionaryCreateMutable(null, 0, kCFTypeDictionaryKeyCallBacks.ptr, kCFTypeDictionaryValueCallBacks.ptr)
             val ref = CFBridgingRetain(daten)
             try {
@@ -157,9 +157,9 @@ object Tresor {
         }
         if (update == errSecSuccess) return
         check(update == errSecItemNotFound) { "keychain update failed ($update)" }
-        val status = mitFrage(name) { frage ->
+        val status = withKeychainQuery(name) { frage ->
             frage.daten(kSecValueData, daten)
-            frage.setze(kSecAttrAccessible, kSecAttrAccessibleWhenUnlockedThisDeviceOnly)
+            frage.setValueOf(kSecAttrAccessible, kSecAttrAccessibleWhenUnlockedThisDeviceOnly)
             SecItemAdd(frage.dict, null)
         }
         check(status == errSecSuccess) { "keychain add failed ($status)" }

@@ -37,22 +37,22 @@ import kotlinx.coroutines.launch
 import app.tryfolio.i18n.S
 
 // Display name of a list: the first one without its own name is called like the watchlist.
-fun watchlisteName(a: Account, i: Int): String = a.watchlisten.getOrNull(i)?.name?.ifBlank { null } ?: S.watchlist
+fun watchlistName(a: Account, i: Int): String = a.watchlisten.getOrNull(i)?.name?.ifBlank { null } ?: S.watchlist
 
 // Tab bar of the lists at the top of the watchlist: a tap pages the pager (onWaehle), a long press opens rename and delete,
 // the last tab creates a new list.
 @Composable
-fun WatchlistenReiter(state: AppState, account: Account, pager: PagerState, modifier: Modifier = Modifier, onWaehle: (Int) -> Unit) {
+fun WatchlistTabs(state: AppState, account: Account, pager: PagerState, modifier: Modifier = Modifier, onWaehle: (Int) -> Unit) {
     val n = account.watchlisten.size
     var menueFuer by remember { mutableStateOf<Int?>(null) }
     var namensDialog by remember { mutableStateOf<Int?>(null) }
     var loeschen by remember { mutableStateOf<Int?>(null) }
-    MitlaufendeReiter(
+    TrackingTabs(
         n + 1, { pager.currentPage + pager.currentPageOffsetFraction },
-        titel = { i -> if (i < n) watchlisteName(account, i) else "+" },
+        titel = { i -> if (i < n) watchlistName(account, i) else "+" },
         // Swiping over the tabs pages through the lists like swiping over the list
         modifier = modifier,
-        wischen = Modifier.pagerZiehen(pager),
+        wischen = Modifier.dragPager(pager),
         klein = true,
         langDruecken = { i -> if (i < n) menueFuer = i },
         menue = { i ->
@@ -64,39 +64,39 @@ fun WatchlistenReiter(state: AppState, account: Account, pager: PagerState, modi
                     menueFuer = null
                     val liste = account.watchlisten.getOrNull(i)
                     if (liste != null) {
-                        val v = app.tryfolio.data.WidgetVorgabe.watchliste(watchlisteName(account, i), liste.symbole)
-                        state.alsKategorieWidget(v.art, v.einstellung)
+                        val v = app.tryfolio.data.WidgetVorgabe.watchlistDefault(watchlistName(account, i), liste.symbole)
+                        state.pinAsCategoryWidget(v.art, v.einstellung)
                     }
                 })
                 DropdownMenuItem(text = { Text(S.wllUmbenennen) }, onClick = { menueFuer = null; namensDialog = i })
                 if (n > 1) DropdownMenuItem(text = { Text(S.delete) }, onClick = { menueFuer = null; loeschen = i })
             }
         },
-    ) { i -> if (WatchBlatt.seiteFuerReiter(i, n) != null) onWaehle(i) else namensDialog = -1 }
+    ) { i -> if (WatchBlatt.pageForTab(i, n) != null) onWaehle(i) else namensDialog = -1 }
 
     namensDialog?.let { i ->
-        WatchlisteNameDialog(
+        WatchlistNameDialog(
             titel = if (i < 0) S.wllNeu else S.wllUmbenennen,
-            start = if (i < 0) "" else watchlisteName(account, i),
+            start = if (i < 0) "" else watchlistName(account, i),
             onDismiss = { namensDialog = null },
         ) { name ->
             namensDialog = null
-            if (i < 0) state.watchlisteNeu(name) else state.watchlisteUmbenennen(i, name)
+            if (i < 0) state.newWatchlist(name) else state.renameWatchlist(i, name)
         }
     }
     loeschen?.let { i ->
         AlertDialog(
             onDismissRequest = { loeschen = null },
             title = { Text(S.wllLoeschenTitel) },
-            text = { Text(S.wllLoeschenText(watchlisteName(account, i))) },
-            confirmButton = { TextButton(onClick = { loeschen = null; state.watchlisteLoeschen(i) }) { Text(S.delete) } },
+            text = { Text(S.wllDeleteText(watchlistName(account, i))) },
+            confirmButton = { TextButton(onClick = { loeschen = null; state.deleteWatchlist(i) }) { Text(S.delete) } },
             dismissButton = { TextButton(onClick = { loeschen = null }) { Text(S.cancel) } },
         )
     }
 }
 
 @Composable
-private fun WatchlisteNameDialog(titel: String, start: String, onDismiss: () -> Unit, onOk: (String) -> Unit) {
+private fun WatchlistNameDialog(titel: String, start: String, onDismiss: () -> Unit, onOk: (String) -> Unit) {
     var name by remember { mutableStateOf(start) }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -116,18 +116,18 @@ private fun WatchlisteNameDialog(titel: String, start: String, onDismiss: () -> 
 
 // Selection of lists with check marks for a security when there are several lists (star, plus, menu after long press).
 @Composable
-fun WatchlistenWahlDialog(state: AppState) {
+fun WatchlistChoiceDialog(state: AppState) {
     val symbol by state.watchWahl.collectAsStateWithLifecycle()
     val s = symbol ?: return
     val konto by state.account.collectAsStateWithLifecycle()
     val wahl = remember(s) {
         mutableStateListOf<Int>().also { l ->
-            val drin = Watchlisten.listenMit(state.account.value, s)
+            val drin = Watchlisten.listsContaining(state.account.value, s)
             l.addAll(if (drin.isEmpty()) setOf(state.watchAktiv.value.coerceIn(0, state.account.value.weitereListen.size)) else drin)
         }
     }
     AlertDialog(
-        onDismissRequest = { state.watchWahlSchliessen() },
+        onDismissRequest = { state.closeWatchPicker() },
         title = { Text(S.wllWaehlen) },
         text = {
             androidx.compose.foundation.layout.Column {
@@ -140,27 +140,27 @@ fun WatchlistenWahlDialog(state: AppState) {
                     ) {
                         androidx.compose.material3.Checkbox(checked = an, onCheckedChange = null)
                         Spacer(Modifier.width(12.dp))
-                        Text(watchlisteName(konto, i), style = MaterialTheme.typography.bodyLarge)
+                        Text(watchlistName(konto, i), style = MaterialTheme.typography.bodyLarge)
                     }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { state.watchWaehlen(s, wahl.toSet()) }) { Text(S.save) } },
-        dismissButton = { TextButton(onClick = { state.watchWahlSchliessen() }) { Text(S.cancel) } },
+        confirmButton = { TextButton(onClick = { state.chooseWatchlists(s, wahl.toSet()) }) { Text(S.save) } },
+        dismissButton = { TextButton(onClick = { state.closeWatchPicker() }) { Text(S.cancel) } },
     )
 }
 
 // Horizontal dragging over an area next to the pager (tab bar) moves the pager along; on release it snaps
-// to the page that WatchBlatt.zielSeite determines. Vertical dragging stays untouched.
+// to the page that WatchBlatt.targetPage determines. Vertical dragging stays untouched.
 @Composable
-private fun Modifier.pagerZiehen(pager: PagerState): Modifier {
+private fun Modifier.dragPager(pager: PagerState): Modifier {
     val scope = rememberCoroutineScope()
     val zustand = rememberDraggableState { dx -> pager.dispatchRawDelta(-dx) }
     return this.draggable(
         state = zustand,
         orientation = Orientation.Horizontal,
         onDragStopped = { v ->
-            val ziel = WatchBlatt.zielSeite(pager.currentPage, pager.currentPageOffsetFraction, -v, pager.pageCount)
+            val ziel = WatchBlatt.targetPage(pager.currentPage, pager.currentPageOffsetFraction, -v, pager.pageCount)
             scope.launch { pager.animateScrollToPage(ziel) }
         },
     )

@@ -41,7 +41,7 @@ import app.tryfolio.i18n.S
 // Which marks (center and width in pixels) may be placed without touching: from left to right, a mark
 // is dropped if it touches a blocked stretch (for example the edge texts) or the last selected mark closer than
 // luecke. The mark is kept within 0..gesamt; if it does not fit inside, it is dropped. Returns indices.
-internal fun markenAuswahl(
+internal fun selectMarkers(
     mitte: List<Float>, breite: List<Float>, gesamt: Float, gesperrt: List<Pair<Float, Float>>, luecke: Float,
     // Order of checking (most important mark first); if not given, from left to right
     vorrang: List<Int>? = null,
@@ -61,18 +61,18 @@ internal fun markenAuswahl(
 }
 
 // Number with its own sign (plus or minus sign) without unit, zero without sign
-internal fun vorzeichenZahl(v: Double, stellen: Int): String {
+internal fun signedNumber(v: Double, stellen: Int): String {
     val gerundet = Math.round(Math.abs(v) * Math.pow(10.0, stellen.toDouble())) == 0L
     return (if (gerundet) "" else if (v > 0) "+" else "\u2212") + Fmt.num(Math.abs(v), stellen)
 }
 
-// Left edge of the mark with center mitte and width breite, kept within 0..gesamt (as in markenAuswahl).
-internal fun markenLinks(mitte: Float, breite: Float, gesamt: Float): Float =
+// Left edge of the mark with center mitte and width breite, kept within 0..gesamt (as in selectMarkers).
+internal fun markerLeftEdge(mitte: Float, breite: Float, gesamt: Float): Float =
     (mitte - breite / 2f).coerceIn(0f, (gesamt - breite).coerceAtLeast(0f))
 
 // Texts for left and right edge: for day charts (intraday) two times if both are on the same day (less than
 // 36 hours), otherwise dates. If the text of both edges is the same, it is shown only on the right.
-internal fun zeitRandTexte(von: Long, bis: Long, intraday: Boolean, datum: (Long) -> String, uhr: (Long) -> String): Pair<String, String> {
+internal fun timeEdgeLabels(von: Long, bis: Long, intraday: Boolean, datum: (Long) -> String, uhr: (Long) -> String): Pair<String, String> {
     val f = if (intraday && bis - von < 36L * 3_600_000L) uhr else datum
     val a = f(von)
     val b = f(bis)
@@ -80,7 +80,7 @@ internal fun zeitRandTexte(von: Long, bis: Long, intraday: Boolean, datum: (Long
 }
 
 // Index of high and low (first position in case of a tie); null without values or if both coincide.
-internal fun hochTiefIndizes(werte: List<Double>): Pair<Int, Int>? {
+internal fun highLowIndices(werte: List<Double>): Pair<Int, Int>? {
     if (werte.size < 2) return null
     var hi = 0
     var lo = 0
@@ -96,7 +96,7 @@ internal fun hochTiefIndizes(werte: List<Double>): Pair<Int, Int>? {
 // coincide.
 internal class HochTief(val indexHoch: Int, val hoch: Double, val indexTief: Int, val tief: Double)
 
-internal fun hochTiefAusKerzen(kerzen: List<app.tryfolio.data.Candle>): HochTief? {
+internal fun highLowFromCandles(kerzen: List<app.tryfolio.data.Candle>): HochTief? {
     if (kerzen.size < 2) return null
     var ih = 0
     var il = 0
@@ -112,14 +112,14 @@ internal fun hochTiefAusKerzen(kerzen: List<app.tryfolio.data.Candle>): HochTief
     return if (hi - lo < 1e-12) null else HochTief(ih, hi, il, lo)
 }
 
-internal fun jahrVonMs(ms: Long): Int = java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneOffset.UTC).year
+internal fun yearOfMillis(ms: Long): Int = java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneOffset.UTC).year
 
 // ---- Time margin ----
 
 // A line below the history: left the first, right the last date; in between own marks as far as there is room (xZeit maps a time to a position of width breite, the same mapping as in the
 // chart above). Nothing overlaps: what does not fit is left out.
 @Composable
-internal fun ZeitRandZeile(
+internal fun TimeEdgeRow(
     von: Long, bis: Long, links: String, rechts: String, modifier: Modifier = Modifier,
     xZeit: ((Long, Float) -> Float)? = null,
     inset: Dp = 0.dp,
@@ -139,11 +139,11 @@ internal fun ZeitRandZeile(
     }
     val hoehe = with(androidx.compose.ui.platform.LocalDensity.current) { (MaterialTheme.typography.labelSmall.lineHeight.takeIf { it.isSp }?.toDp() ?: 14.dp) }
     Canvas(modifier.fillMaxWidth().height(hoehe)) {
-        zeitRandZeichnen(messer, stil, links, rechts, anfaenge, xZeit!!, inset.toPx())
+        drawTimeEdges(messer, stil, links, rechts, anfaenge, xZeit!!, inset.toPx())
     }
 }
 
-private fun DrawScope.zeitRandZeichnen(
+private fun DrawScope.drawTimeEdges(
     messer: TextMeasurer, stil: TextStyle, links: String, rechts: String, anfaenge: List<Pair<Long, String>>, xZeit: (Long, Float) -> Float,
     inset: Float,
 ) {
@@ -156,21 +156,21 @@ private fun DrawScope.zeitRandZeichnen(
     val texte = anfaenge.map { messer.measure(it.second, stil) }
     val mitten = anfaenge.map { xZeit(it.first, w) }
     val gesperrt = listOfNotNull(if (links.isNotEmpty()) 0f to (inset + a.size.width) else null, (w - inset - b.size.width) to w)
-    for (i in markenAuswahl(mitten, texte.map { it.size.width.toFloat() }, w, gesperrt, luecke)) {
-        drawText(texte[i], topLeft = Offset(markenLinks(mitten[i], texte[i].size.width.toFloat(), w), 0f))
+    for (i in selectMarkers(mitten, texte.map { it.size.width.toFloat() }, w, gesperrt, luecke)) {
+        drawText(texte[i], topLeft = Offset(markerLeftEdge(mitten[i], texte[i].size.width.toFloat(), w), 0f))
     }
 }
 
 // Time margin for a series of points in time (ms) without recessions.
 @Composable
-internal fun ZeitRandKurz(von: Long, bis: Long, zeitText: (Long) -> String, modifier: Modifier = Modifier) {
-    val (a, b) = zeitRandTexte(von, bis, false, zeitText, zeitText)
-    ZeitRandZeile(von, bis, a, b, modifier)
+internal fun CompactTimeEdges(von: Long, bis: Long, zeitText: (Long) -> String, modifier: Modifier = Modifier) {
+    val (a, b) = timeEdgeLabels(von, bis, false, zeitText, zeitText)
+    TimeEdgeRow(von, bis, a, b, modifier)
 }
 
 // Time margin from two finished texts (season, month, year) if the history has no ms times.
 @Composable
-internal fun RandZeile(links: String, rechts: String, modifier: Modifier = Modifier) {
+internal fun EdgeLabelRow(links: String, rechts: String, modifier: Modifier = Modifier) {
     val stil = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(links, style = stil, maxLines = 1, softWrap = false)
@@ -185,7 +185,7 @@ internal enum class LegendeForm { PUNKT, LINIE, GESTRICHELT, FLAECHE, BAND, KAST
 internal class LegendeEintrag(val text: String, val farbe: Color, val form: LegendeForm = LegendeForm.PUNKT)
 
 // Sign of a legend entry in a box of 16 by 10 dp.
-internal fun DrawScope.legendeZeichen(form: LegendeForm, farbe: Color, kontur: Color) {
+internal fun DrawScope.drawLegendSymbol(form: LegendeForm, farbe: Color, kontur: Color) {
     val w = size.width
     val h = size.height
     when (form) {
@@ -215,7 +215,7 @@ internal fun DrawScope.legendeZeichen(form: LegendeForm, farbe: Color, kontur: C
         }
         LegendeForm.DREIECK_HOCH, LegendeForm.DREIECK_RUNTER -> {
             val b = h * 0.9f
-            richtungsDreieck((w - b) / 2f, (h - b * 0.7778f) / 2f, b, form == LegendeForm.DREIECK_HOCH, farbe)
+            drawDirectionTriangle((w - b) / 2f, (h - b * 0.7778f) / 2f, b, form == LegendeForm.DREIECK_HOCH, farbe)
         }
     }
 }
@@ -224,7 +224,7 @@ internal fun DrawScope.legendeZeichen(form: LegendeForm, farbe: Color, kontur: C
 // the next line.
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun LegendeLeiste(
+internal fun LegendBar(
     eintraege: List<LegendeEintrag>,
     modifier: Modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
     stil: TextStyle = MaterialTheme.typography.bodySmall,
@@ -233,7 +233,7 @@ internal fun LegendeLeiste(
     val kontur = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
     FlowRow(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         for (e in eintraege) Row(verticalAlignment = Alignment.CenterVertically) {
-            Canvas(Modifier.size(16.dp, 10.dp)) { legendeZeichen(e.form, e.farbe, kontur) }
+            Canvas(Modifier.size(16.dp, 10.dp)) { drawLegendSymbol(e.form, e.farbe, kontur) }
             Spacer(Modifier.width(6.dp))
             Text(e.text, style = stil, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
         }
@@ -242,17 +242,17 @@ internal fun LegendeLeiste(
 
 // Short form for a legend without page margin, to insert directly below a chart.
 @Composable
-internal fun LegendeUnterChart(eintraege: List<LegendeEintrag>, modifier: Modifier = Modifier) =
-    LegendeLeiste(eintraege, modifier.padding(top = 2.dp), MaterialTheme.typography.labelSmall)
+internal fun LegendBelowChart(eintraege: List<LegendeEintrag>, modifier: Modifier = Modifier) =
+    LegendBar(eintraege, modifier.padding(top = 2.dp), MaterialTheme.typography.labelSmall)
 
-internal fun legendeText(key: String, vararg w: String): String = DiagrammTexte.t(key, *w)
+internal fun chartLegendText(key: String, vararg w: String): String = DiagrammTexte.t(key, *w)
 
 // Legend for ranges (line from worst to best, box with a mark at the median); in neutral grey, the color
 // of the rows above stays with the rows
 @Composable
-internal fun SpannenLegende(modifier: Modifier = Modifier.padding(top = 4.dp)) {
+internal fun RangeLegend(modifier: Modifier = Modifier.padding(top = 4.dp)) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
-    LegendeLeiste(
+    LegendBar(
         listOf(
             LegendeEintrag(DiagrammTexte.t("sp.minmax"), grau, LegendeForm.LINIE),
             LegendeEintrag(DiagrammTexte.t("sp.kasten"), grau.copy(alpha = 0.45f), LegendeForm.KASTEN),
@@ -263,9 +263,9 @@ internal fun SpannenLegende(modifier: Modifier = Modifier.padding(top = 4.dp)) {
 
 // Legend for the stripes of the random paths: band 5 to 95 %, core 25 to 75 % with a mark at the median, dot = actual course
 @Composable
-internal fun StreifenLegende(farbe: Color, modifier: Modifier = Modifier.padding(horizontal = 20.dp).padding(top = 4.dp)) {
+internal fun StripeLegend(farbe: Color, modifier: Modifier = Modifier.padding(horizontal = 20.dp).padding(top = 4.dp)) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
-    LegendeLeiste(
+    LegendBar(
         listOf(
             LegendeEintrag(DiagrammTexte.t("st.band"), grau.copy(alpha = 0.3f), LegendeForm.FLAECHE),
             LegendeEintrag(DiagrammTexte.t("st.kern"), grau.copy(alpha = 0.45f), LegendeForm.KASTEN),

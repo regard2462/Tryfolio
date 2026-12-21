@@ -13,8 +13,8 @@ object LageErklaerungen {
     // de, en: the sentence; tde, ten: short title (conflicts only)
     @Serializable
     class Text(val de: String = "", val en: String = "", val tde: String = "", val ten: String = "") {
-        fun satz(deutsch: Boolean): String? = (if (deutsch) de else en).ifBlank { null }
-        fun titel(deutsch: Boolean): String? = (if (deutsch) tde else ten).ifBlank { null }
+        fun sentenceOrRate(deutsch: Boolean): String? = (if (deutsch) de else en).ifBlank { null }
+        fun titleOf(deutsch: Boolean): String? = (if (deutsch) tde else ten).ifBlank { null }
     }
 
     @Serializable
@@ -25,13 +25,13 @@ object LageErklaerungen {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    fun lesen(text: String): Datei? = runCatching { json.decodeFromString(Datei.serializer(), text) }.getOrNull()
+    fun readFrom(text: String): Datei? = runCatching { json.decodeFromString(Datei.serializer(), text) }.getOrNull()
 
     @Volatile private var geladen: Datei? = null
 
     // File already read (immediately, without reading); null before the first laden()
-    fun bekannt(): Datei? = geladen
+    fun knownFor(): Datei? = geladen
 
     // Reads the file once per process; a missing or broken file yields an empty one
-    fun laden(): Datei = geladen ?: (WeltDaten.text(DATEI)?.let { lesen(it) } ?: Datei()).also { geladen = it }
+    fun loadFrom(): Datei = geladen ?: (WeltDaten.text(DATEI)?.let { readFrom(it) } ?: Datei()).also { geladen = it }
 }

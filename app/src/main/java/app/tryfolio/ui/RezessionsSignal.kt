@@ -30,59 +30,59 @@ import app.tryfolio.engine.NyFedMessung
 import app.tryfolio.engine.RezessionNyFed
 import app.tryfolio.engine.WarnRueckblick
 import app.tryfolio.i18n.S
-import app.tryfolio.nyFedRezession
-import app.tryfolio.nyFedRezessionBekannt
+import app.tryfolio.nyFedRecession
+import app.tryfolio.knownNyFedRecession
 
 // Recession probability of the New York Fed from the yield curve, as a row of the early signals in the outlook: name and value
 // (probability of a US recession in twelve months), one sentence with the month it applies to. Expanded the
 // history as it was seen at the time (with recession bands), the hit record from the data and the date.
 @Composable
-internal fun NyFedZeile(state: AppState) {
-    var reihe by remember { mutableStateOf(nyFedRezessionBekannt()) }
-    LaunchedEffect(Unit) { runCatching { state.nyFedRezession() }.getOrNull()?.let { reihe = it } }
+internal fun NyFedRow(state: AppState) {
+    var reihe by remember { mutableStateOf(knownNyFedRecession()) }
+    LaunchedEffect(Unit) { runCatching { state.nyFedRecession() }.getOrNull()?.let { reihe = it } }
     val r = reihe ?: return
-    val jetzt = remember(r) { RezessionNyFed.aktuell(r) } ?: return
+    val jetzt = remember(r) { RezessionNyFed.currentOne(r) } ?: return
     val (monat, wert) = jetzt
     var auf by rememberSaveable { mutableStateOf(false) }
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
-    val farbe = when (RezessionNyFed.stufe(wert)) {
+    val farbe = when (RezessionNyFed.levelOf(wert)) {
         0 -> LocalSignal.current.up
         1 -> LocalSignal.current.warn
         else -> LocalSignal.current.down
     }
     Column(Modifier.fillMaxWidth().clickable { auf = !auf }.animateContentSize().padding(horizontal = 20.dp, vertical = 8.dp)) {
-        NameUndWert(S.nyName, Fmt.num(wert, 0) + " %")
-        Text(S.nySatz(RezessionNyFed.stufe(wert), Fmt.monthYear(java.time.YearMonth.of(RezessionNyFed.jahr(monat), RezessionNyFed.monatImJahr(monat)))), style = MaterialTheme.typography.bodySmall, color = farbe)
+        NameAndValue(S.nyName, Fmt.num(wert, 0) + " %")
+        Text(S.nySentence(RezessionNyFed.levelOf(wert), Fmt.monthYear(java.time.YearMonth.of(RezessionNyFed.yearFor(monat), RezessionNyFed.monthOfYear(monat)))), style = MaterialTheme.typography.bodySmall, color = farbe)
         // Direction for stocks with the measured strength, as for the other early signals
-        TendenzZeile(remember(wert) { NyFedMessung.lage(wert) }, Modifier.padding(top = 2.dp), ausblickStaerke(NyFedMessung.SCHLUESSEL))
-        val verlauf = remember(r) { RezessionNyFed.gesehen(r) }
-        StandSeitZeile(verlauf, vollstaendig = true)
+        TendencyRow(remember(wert) { NyFedMessung.situationOf(wert) }, Modifier.padding(top = 2.dp), outlookStrength(NyFedMessung.SCHLUESSEL))
+        val verlauf = remember(r) { RezessionNyFed.seenMarkers(r) }
+        SinceLevelRow(verlauf, vollstaendig = true)
         if (auf) {
             Spacer(Modifier.height(6.dp))
-            VerlaufFrei(verlauf, RezessionNyFed.SCHWELLE, wertText = { Fmt.num(it, 0) + " %" }, zeitText = { nyMonatMs(it) })
-            remember(r) { RezessionNyFed.bilanz(r) }?.let { b ->
+            FreeHistoryChart(verlauf, RezessionNyFed.SCHWELLE, wertText = { Fmt.num(it, 0) + " %" }, zeitText = { nyFedMonthFromMillis(it) })
+            remember(r) { RezessionNyFed.balanceOf(r) }?.let { b ->
                 Text(
-                    S.nyBilanz(Fmt.num(b.schwelle, 0), b.treffer, b.von, b.fehlalarme, b.abJahr), style = MaterialTheme.typography.bodySmall,
+                    S.nyRecord(Fmt.num(b.schwelle, 0), b.treffer, b.von, b.fehlalarme, b.abJahr), style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }
-            remember(r) { NyFedMessung.einbrueche(r, NyFedMessung.hochs(WarnRueckblick.datei)) }?.let { m ->
+            remember(r) { NyFedMessung.marketDrawdowns(r, NyFedMessung.runningHighs(WarnRueckblick.datei)) }?.let { m ->
                 Text(
-                    S.nyEinbrueche(Fmt.num(m.schwelle, 0), m.treffer, m.von, m.abJahr, Fmt.num(m.grund * 100, 0)),
+                    S.nyDrops(Fmt.num(m.schwelle, 0), m.treffer, m.von, m.abJahr, Fmt.num(m.grund * 100, 0)),
                     style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 2.dp),
                 )
             }
-            var erklaerung by rememberBlattOffen("RezessionsSignal:erklaerung#1")
+            var erklaerung by rememberSheetOpen("RezessionsSignal:erklaerung#1")
             Row(Modifier.fillMaxWidth().clickable(role = androidx.compose.ui.semantics.Role.Button) { erklaerung = true }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(S.nyStand(nyMonat(r.stand)), style = MaterialTheme.typography.labelSmall, color = grau, modifier = Modifier.weight(1f))
+                Text(S.nyAsOf(nyFedMonthText(r.stand)), style = MaterialTheme.typography.labelSmall, color = grau, modifier = Modifier.weight(1f))
             }
-            if (erklaerung) MarktInfoBlatt(S.nyName, S.nyErklaerung) { erklaerung = false }
+            if (erklaerung) MarketInfoSheet(S.nyName, S.nyErklaerung) { erklaerung = false }
         }
     }
 }
 
 // Month as „10/2027“ (month number of the series)
-private fun nyMonat(m: Int): String = "%02d/%d".format(RezessionNyFed.monatImJahr(m), RezessionNyFed.jahr(m))
+private fun nyFedMonthText(m: Int): String = "%02d/%d".format(RezessionNyFed.monthOfYear(m), RezessionNyFed.yearFor(m))
 
 // Time in ms as „10/2027“
-private fun nyMonatMs(ms: Long): String = java.time.LocalDate.ofEpochDay(ms / 86_400_000L).let { "%02d/%d".format(it.monthValue, it.year) }
+private fun nyFedMonthFromMillis(ms: Long): String = java.time.LocalDate.ofEpochDay(ms / 86_400_000L).let { "%02d/%d".format(it.monthValue, it.year) }

@@ -36,62 +36,62 @@ class Fassung083CopytradingB6Test {
             .map { File(it) }
             .first { it.exists() }
 
-    @After fun aufraeumen() {
-        Daten.fuerTest()
-        Quellen.fuerTest(null)
+    @After fun cleanUp() {
+        Daten.resetForTest()
+        Quellen.resetForTest(null)
     }
 
-    @Test fun freieCopytradingDateienSindImSchemaProfilGruppeUndManifest() {
-        val m = Datenbuendel.manifestLesen(asset("daten/manifest.json").readText(Charsets.UTF_8))
+    @Test fun freeCopytradingFilesAreInSchemaProfileGroupAndManifest() {
+        val m = Datenbuendel.parseManifest(asset("daten/manifest.json").readText(Charsets.UTF_8))
         assertNotNull(m)
         m!!
         for (name in freieB6) {
             assertEquals("SCHEMA fehlt: $name", 1, Datenbuendel.SCHEMA[name])
-            assertTrue("Alter-Profil fehlt: $name", name in Alter.dateien())
-            assertTrue("Datenstand-Gruppe fehlt: $name", Datenstand.gruppe(name) != Datenstand.Gruppe.WEITERE)
+            assertTrue("Alter-Profil fehlt: $name", name in Alter.listedFiles())
+            assertTrue("Datenstand-Gruppe fehlt: $name", Datenstand.groupFor(name) != Datenstand.Gruppe.WEITERE)
             assertTrue("Manifest-Eintrag fehlt: $name", name in m.dateien)
             assertTrue("Groesse ueber MAX_DATEI: $name", asset(name).length() <= Datenbuendel.MAX_DATEI)
         }
     }
 
-    @Test fun dateienAusserhalbDesBuendelsStehenNichtImSchema() {
+    @Test fun filesOutsideBundleAreNotInSchema() {
         for (name in ausserhalbDesBuendels) {
             assertFalse("Gehoert nicht ins SCHEMA: $name", Datenbuendel.SCHEMA.containsKey(name))
         }
     }
 
-    @Test fun prueferVerstehenDieEingebautenDateienUndLehnenKaputteAb() {
+    @Test fun validatorsAcceptBuiltInFilesAndRejectBrokenOnes() {
         for (name in freieB6) {
             val pruefer = Daten.PRUEFER[name]
             assertNotNull("PRUEFER fehlt: $name", pruefer)
-            assertTrue("PRUEFER lehnt eingebaute Datei ab: $name", Daten.probeLesen(name, asset(name).readText(Charsets.UTF_8)))
-            assertFalse("PRUEFER akzeptiert kaputtes JSON: $name", Daten.probeLesen(name, "{kaputt"))
+            assertTrue("PRUEFER lehnt eingebaute Datei ab: $name", Daten.isValidDataFile(name, asset(name).readText(Charsets.UTF_8)))
+            assertFalse("PRUEFER akzeptiert kaputtes JSON: $name", Daten.isValidDataFile(name, "{kaputt"))
         }
     }
 
-    @Test fun datenTextLiefertEingebauteDateienUndErlaubtUeberlagerung() {
-        Daten.fuerTest()
+    @Test fun dataTextYieldsBuiltInFilesAndAllowsOverride() {
+        Daten.resetForTest()
         val vorher = Daten.assetLeser
         try {
             val sim = mapOf("copytrading/kongress.json" to """{"format":1,"stand":"2026-11-23","aktuell":[],"ehemalig":[]}""".toByteArray(Charsets.UTF_8))
             Daten.assetLeser = { name -> sim[name] ?: asset(name).readBytes() }
             val text = Daten.text("copytrading/kongress.json")
             assertTrue(text.contains("2026-11-23"))
-            assertNotNull(KongressBestand.lesen(text))
+            assertNotNull(KongressBestand.readFrom(text))
         } finally {
             Daten.assetLeser = vorher
         }
     }
 
-    @Test fun quellenInhalteZeichnenSenatUndKongressFehlerUndErholungAuf() {
-        Quellen.fuerTest(null)
-        Quellen.inhaltGelesen("senat", false)
-        Quellen.inhaltGelesen("kongress", false)
+    @Test fun sourceContentsRecordSenateAndCongressErrorsAndRecovery() {
+        Quellen.resetForTest(null)
+        Quellen.contentParsed("senat", false)
+        Quellen.contentParsed("kongress", false)
         assertEquals(1, Quellen.inhalte.value.getValue("senat").inFolge)
         assertEquals(0L, Quellen.inhalte.value.getValue("senat").gueltig)
         assertEquals(1, Quellen.inhalte.value.getValue("kongress").inFolge)
 
-        Quellen.inhaltGelesen("senat", true)
+        Quellen.contentParsed("senat", true)
         assertEquals(0, Quellen.inhalte.value.getValue("senat").inFolge)
         assertTrue(Quellen.inhalte.value.getValue("senat").gueltig > 0L)
     }

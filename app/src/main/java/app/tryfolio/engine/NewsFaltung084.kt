@@ -68,7 +68,7 @@ object NewsFaltung084 {
     )
 
     // Splits a headline into normalized, meaningful word tokens.
-    fun tokens(titel: String): Set<String> {
+    fun titleTokens(titel: String): Set<String> {
         val klein = titel.lowercase()
             .replace("\u00E4", "ae")
             .replace("\u00F6", "oe")
@@ -97,41 +97,41 @@ object NewsFaltung084 {
     }
 
     // Checks whether two headlines count as duplicates of the same report.
-    fun aehnlich(
+    fun isSimilar(
         a: Rss.Eintrag,
         b: Rss.Eintrag,
         fensterMs: Long = FENSTER_MS,
         schwelle: Double = SCHWELLE,
         minGemeinsam: Int = MIN_GEMEINSAM,
     ): Boolean {
-        if (gleicheQuelle(a, b)) return false
-        if (!imZeitfenster(a.zeit, b.zeit, fensterMs)) return false
-        val tokA = tokens(a.titel)
-        val tokB = tokens(b.titel)
-        return tokensAehnlich(tokA, kernTokens(tokA), tokB, kernTokens(tokB), schwelle, minGemeinsam)
+        if (isSameSource(a, b)) return false
+        if (!isWithinTimeWindow(a.zeit, b.zeit, fensterMs)) return false
+        val tokA = titleTokens(a.titel)
+        val tokB = titleTokens(b.titel)
+        return areTokensSimilar(tokA, coreTokens(tokA), tokB, coreTokens(tokB), schwelle, minGemeinsam)
     }
 
-    private fun quelleNorm(e: Rss.Eintrag): String =
+    private fun normalizedSource(e: Rss.Eintrag): String =
         e.herausgeber.ifBlank { e.quelle }.trim().lowercase().removePrefix("www.")
 
-    private fun gleicheQuelle(a: Rss.Eintrag, b: Rss.Eintrag): Boolean {
-        val qa = quelleNorm(a)
-        val qb = quelleNorm(b)
+    private fun isSameSource(a: Rss.Eintrag, b: Rss.Eintrag): Boolean {
+        val qa = normalizedSource(a)
+        val qb = normalizedSource(b)
         return qa.isNotEmpty() && qa == qb
     }
 
-    private fun istZahl(w: String): Boolean = w.all { it.isDigit() }
+    private fun isNumberWord(w: String): Boolean = w.all { it.isDigit() }
 
-    private fun kernTokens(tok: Set<String>): List<String> =
-        tok.filter { it !in VORLAGEN_WOERTER && !istZahl(it) }
+    private fun coreTokens(tok: Set<String>): List<String> =
+        tok.filter { it !in VORLAGEN_WOERTER && !isNumberWord(it) }
 
-    private fun imZeitfenster(zeitA: Long, zeitB: Long, fensterMs: Long): Boolean {
+    private fun isWithinTimeWindow(zeitA: Long, zeitB: Long, fensterMs: Long): Boolean {
         if (zeitA <= 0L && zeitB <= 0L) return true
         if (zeitA <= 0L || zeitB <= 0L) return false
         return abs(zeitA - zeitB) <= fensterMs
     }
 
-    private fun tokensAehnlich(
+    private fun areTokensSimilar(
         a: Set<String>,
         kernA: List<String>,
         b: Set<String>,
@@ -164,7 +164,7 @@ object NewsFaltung084 {
 
     // Folds duplicates in a news list. The order of the main reports follows
     // the input list (newest first).
-    fun falten(
+    fun foldDuplicates(
         liste: List<Rss.Eintrag>,
         fensterMs: Long = FENSTER_MS,
         schwelle: Double = SCHWELLE,
@@ -173,15 +173,15 @@ object NewsFaltung084 {
         if (liste.size <= 1) return liste.map { Gefaltet(it) }
         val gruppen = ArrayList<Gruppe>(liste.size)
         for (e in liste) {
-            val tok = tokens(e.titel)
-            val kern = kernTokens(tok)
-            val q = quelleNorm(e)
+            val tok = titleTokens(e.titel)
+            val kern = coreTokens(tok)
+            val q = normalizedSource(e)
             var zugeordnet = false
             if (tok.size >= minGemeinsam && kern.isNotEmpty()) {
                 for (g in gruppen) {
                     if (q.isNotEmpty() && q in g.quellen) continue
-                    if (imZeitfenster(g.referenzZeit, e.zeit, fensterMs) &&
-                        tokensAehnlich(g.repTokens, g.repKern, tok, kern, schwelle, minGemeinsam)
+                    if (isWithinTimeWindow(g.referenzZeit, e.zeit, fensterMs) &&
+                        areTokensSimilar(g.repTokens, g.repKern, tok, kern, schwelle, minGemeinsam)
                     ) {
                         g.mitglieder.add(e)
                         if (q.isNotEmpty()) g.quellen.add(q)
@@ -207,13 +207,13 @@ object NewsFaltung084 {
         }
     }
 
-    private fun istWeiterleitung(link: String): Boolean =
+    private fun isRedirectLink(link: String): Boolean =
         link.contains("://news.google.com/", ignoreCase = true)
 
     // Prefers direct links over Google redirects, then newest time, then teaser present.
     private val HAUPT_VERGLEICH = Comparator<Rss.Eintrag> { a, b ->
-        val aDirekt = if (istWeiterleitung(a.link)) 1 else 0
-        val bDirekt = if (istWeiterleitung(b.link)) 1 else 0
+        val aDirekt = if (isRedirectLink(a.link)) 1 else 0
+        val bDirekt = if (isRedirectLink(b.link)) 1 else 0
         if (aDirekt != bDirekt) return@Comparator aDirekt - bDirekt
         if (a.zeit != b.zeit) return@Comparator b.zeit.compareTo(a.zeit)
         val aText = if (a.zusammenfassung.isNotBlank()) 0 else 1

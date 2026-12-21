@@ -34,8 +34,8 @@ import app.tryfolio.engine.PortfolioPerformance
 import app.tryfolio.engine.Trading
 import app.tryfolio.i18n.S
 import app.tryfolio.plattform.Plattform
-import app.tryfolio.plattform.rememberOeffnenRoh
-import app.tryfolio.plattform.rememberSpeichern
+import app.tryfolio.plattform.rememberRawFileOpener
+import app.tryfolio.plattform.rememberTextSaver
 import kotlinx.coroutines.launch
 
 // Route of the „Erweitert“ (advanced) subpage in the profile.
@@ -56,7 +56,7 @@ private val ZINS_BPS = listOf(0, 100, 150, 200, 250, 300, 400)
 // „Erweitert“ (advanced) subpage of the profile: trading costs, price fetching, custom interest rate, registry data and export for
 // Portfolio Performance. Rarely needed, therefore not on the profile page itself; the settings are the same.
 @Composable
-fun ProfilErweitertScreen(state: AppState, onBack: () -> Unit, zuZins: Boolean = false, oeffnen: (String) -> Unit) {
+fun AdvancedProfileScreen(state: AppState, onBack: () -> Unit, zuZins: Boolean = false, oeffnen: (String) -> Unit) {
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
     val error by state.market.error.collectAsStateWithLifecycle()
     val quotes by state.quotes.collectAsStateWithLifecycle()
@@ -68,20 +68,20 @@ fun ProfilErweitertScreen(state: AppState, onBack: () -> Unit, zuZins: Boolean =
     var meldung by remember { mutableStateOf<String?>(null) }
 
     // Take over self-downloaded registry data (BSE, Consob, converted SEDI reports)
-    val registerImport = rememberOeffnenRoh { _, daten ->
+    val registerImport = rememberRawFileOpener { _, daten ->
         scope.launch { state.showToast(if (daten == null) S.imUnbekannt else state.registerImport(daten)) }
     }
     // Bookings for Portfolio Performance, in the language of the app
-    val ppSichern = rememberSpeichern(
+    val ppSichern = rememberTextSaver(
         inhalt = { PortfolioPerformance.csv(state.account.value, state::isinFor, settings.sprache == Lang.DE) },
         mime = "text/csv",
-    ) { _, ok -> meldung = if (ok) S.ppFertig(PortfolioPerformance.anzahl(state.account.value)) else S.exportFailed }
+    ) { _, ok -> meldung = if (ok) S.ppDone(PortfolioPerformance.countOf(state.account.value)) else S.exportFailed }
 
     // All bookings with tax and withholding tax as CSV
-    val buchungenSichern = rememberSpeichern(
+    val buchungenSichern = rememberTextSaver(
         inhalt = { app.tryfolio.engine.BuchungenCsv.csv(state.account.value, state::isinFor, settings.sprache == Lang.DE) },
         mime = "text/csv",
-    ) { _, ok -> meldung = if (ok) app.tryfolio.i18n.Steuer0912Texte.t("csv.fertig", app.tryfolio.engine.BuchungenCsv.anzahl(state.account.value).toString()) else S.exportFailed }
+    ) { _, ok -> meldung = if (ok) app.tryfolio.i18n.Steuer0912Texte.t("csv.fertig", app.tryfolio.engine.BuchungenCsv.countOf(state.account.value).toString()) else S.exportFailed }
 
     val dismiss = rememberSwipeDownDismiss(onBack)
     val liste = rememberScrollState()
@@ -96,8 +96,8 @@ fun ProfilErweitertScreen(state: AppState, onBack: () -> Unit, zuZins: Boolean =
         BpsRow(listOf(0, 10, 20, 50, 100), settings.spreadStockBps) { bp -> scope.launch { state.settings.update { it.copy(spreadStockBps = bp) } } }
         KeyValueRow(S.spreadDerivatives, "${settings.spreadDerivativeBps} bp (${Fmt.pct(settings.spreadDerivativeBps / 100.0)})")
         BpsRow(listOf(0, 25, 50, 100, 200), settings.spreadDerivativeBps) { bp -> scope.launch { state.settings.update { it.copy(spreadDerivativeBps = bp) } } }
-        AufklappText(S.spreadHint, Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
-        KeyValueRow(S.fee, Fmt.euro(Trading.FEE))
+        ExpandableText(S.spreadHint, Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
+        KeyValueRow(S.fee, Fmt.parseEuroAmount(Trading.FEE))
 
         // Price fetching: interval, sources, state
         if (Plattform.kursabruf) {
@@ -138,14 +138,14 @@ fun ProfilErweitertScreen(state: AppState, onBack: () -> Unit, zuZins: Boolean =
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            if (settings.interestAuto) AufklappText(S.erwZinsAuto, Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+            if (settings.interestAuto) ExpandableText(S.erwZinsAuto, Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
             // With active ECB coupling the custom rate does not apply: a dash instead of a value that looks like a second interest rate
             KeyValueRow(S.customRate, if (settings.interestAuto) "–" else "${Fmt.pct(settings.interestBps / 100.0)} ${S.perAnnum}", onClick = { editRate = true })
             BpsRow(ZINS_BPS, if (settings.interestAuto) -1 else settings.interestBps,
                 labels = ZINS_BPS.map { Fmt.num(it / 100.0, if (it % 100 == 0) 0 else 2) + " %" }) { bps ->
                 scope.launch { state.settings.update { it.copy(interestBps = bps, interestAuto = false) } }
             }
-            KeyValueRow(S.accruedThisMonth, if (settings.hideBalances) "•••• " + Fmt.symbol else Fmt.euro(account.interestAccrued))
+            KeyValueRow(S.accruedThisMonth, if (settings.hideBalances) "•••• " + Fmt.symbol else Fmt.parseEuroAmount(account.interestAccrued))
         }
 
         // [0.90] Cost of capital of the valuation models: equity risk premium and persistence of the excess return in residual income
@@ -172,7 +172,7 @@ fun ProfilErweitertScreen(state: AppState, onBack: () -> Unit, zuZins: Boolean =
         }
 
         // [0.85] Multiple portfolios, percent mode, storage and cache management and Wi-Fi-only option
-        SpeicherUndOptionenAbschnitt(state) { depotsOffen = true }
+        StorageAndOptionsSection(state) { depotsOffen = true }
 
         // Self-fetched registry data and where it is available
         SectionHeader(S.erwRegister)
@@ -182,20 +182,20 @@ fun ProfilErweitertScreen(state: AppState, onBack: () -> Unit, zuZins: Boolean =
         NavRow(app.tryfolio.i18n.DatenstandTexte.t("titel"), app.tryfolio.i18n.DatenstandTexte.t("unter")) { oeffnen(DATENSTAND) }
 
         SectionHeader(S.erwPp)
-        val ppZeilen = remember(account.transactions) { PortfolioPerformance.anzahl(account) }
+        val ppZeilen = remember(account.transactions) { PortfolioPerformance.countOf(account) }
         NavRow(S.ppExport, S.ppExportSub(ppZeilen)) {
             ppSichern("tryfolio-portfolio-performance-" + java.time.LocalDate.now() + ".csv")
         }
-        val csvZeilen = remember(account.transactions) { app.tryfolio.engine.BuchungenCsv.anzahl(account) }
+        val csvZeilen = remember(account.transactions) { app.tryfolio.engine.BuchungenCsv.countOf(account) }
         NavRow(app.tryfolio.i18n.Steuer0912Texte.t("csv.titel"), app.tryfolio.i18n.Steuer0912Texte.t("csv.unter", csvZeilen.toString())) {
             buchungenSichern("tryfolio-buchungen-mit-steuer-" + java.time.LocalDate.now() + ".csv")
         }
-        AufklappText(app.tryfolio.i18n.Steuer0912Texte.t("csv.hinweis"), Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
-        AufklappText(S.ppHinweis, Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
+        ExpandableText(app.tryfolio.i18n.Steuer0912Texte.t("csv.hinweis"), Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
+        ExpandableText(S.ppHinweis, Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
         val uri = appLinks()
         Text(
             S.ppSeite, style = MaterialTheme.typography.labelMedium, color = signal.link,
-            modifier = Modifier.padding(horizontal = 12.dp).textKlick(8.dp) { runCatching { uri.openUri("https://www.portfolio-performance.info/") } }.padding(8.dp),
+            modifier = Modifier.padding(horizontal = 12.dp).textClick(8.dp) { runCatching { uri.openUri("https://www.portfolio-performance.info/") } }.padding(8.dp),
         )
         Spacer(Modifier.height(40.dp))
     }
@@ -203,7 +203,7 @@ fun ProfilErweitertScreen(state: AppState, onBack: () -> Unit, zuZins: Boolean =
     if (editRate) {
         // Start at the applicable rate, not at the last stored custom one (914)
         var text by remember { mutableStateOf(Fmt.num(settings.interestPct, 2)) }
-        val parsed = betragLesen(text)
+        val parsed = parseAmountText(text)
         val valid = parsed != null && parsed >= 0 && parsed <= 20
         AlertDialog(
             onDismissRequest = { editRate = false },
@@ -229,7 +229,7 @@ fun ProfilErweitertScreen(state: AppState, onBack: () -> Unit, zuZins: Boolean =
     }
 
     if (depotsOffen) {
-        DepotWechslerDialog(state) { depotsOffen = false }
+        PortfolioSwitcherDialog(state) { depotsOffen = false }
     }
 
     meldung?.let { msg ->

@@ -14,19 +14,19 @@ object LangeVergleich {
     // Default on first opening: pure stocks against 60/40, as far as available
     val VORGABE = listOf("A100", "A60")
 
-    fun standard(gueltig: List<String>): List<String> = VORGABE.filter { it in gueltig }.ifEmpty { gueltig.take(1) }
+    fun standardSelection(gueltig: List<String>): List<String> = VORGABE.filter { it in gueltig }.ifEmpty { gueltig.take(1) }
 
     // Remembered selection (names, separated by commas): only valid ones, without duplicates, at most MAX; empty yields the default.
-    fun lesen(text: String, gueltig: List<String>): List<String> {
+    fun readFrom(text: String, gueltig: List<String>): List<String> {
         val l = text.split(',').map { it.trim() }.filter { it in gueltig }.distinct().takeLast(MAX)
-        return l.ifEmpty { standard(gueltig) }
+        return l.ifEmpty { standardSelection(gueltig) }
     }
 
-    fun schreiben(auswahl: List<String>): String = auswahl.joinToString(",")
+    fun writeOut(auswahl: List<String>): String = auswahl.joinToString(",")
 
     // Tap on a mix: a chosen one is deselected (the last one stays), a new one is added; with MAX mixes it replaces
     // the oldest choice. The order is the order of choosing.
-    fun umschalten(aktuell: List<String>, name: String): List<String> = when {
+    fun toggleIt(aktuell: List<String>, name: String): List<String> = when {
         name in aktuell -> if (aktuell.size > 1) aktuell - name else aktuell
         aktuell.size >= MAX -> aktuell.drop(aktuell.size - MAX + 1) + name
         else -> aktuell + name
@@ -34,23 +34,23 @@ object LangeVergleich {
 
     // All results cut to the common period (latest start to earliest end), so that all lines
     // start with 1 at the same point. null without common years. A single mix stays unchanged.
-    fun zuschneiden(es: List<Ergebnis>): List<Ergebnis>? {
+    fun trimCard(es: List<Ergebnis>): List<Ergebnis>? {
         if (es.isEmpty()) return null
         if (es.size == 1) return es
         val von = es.maxOf { it.von }
         val bis = es.minOf { it.bis }
         if (von > bis) return null
-        return es.map { LangeReihen.zuschnitt(it, von, bis) ?: return null }
+        return es.map { LangeReihen.trimmedResult(it, von, bis) ?: return null }
     }
 
     // Holding periods that every mix has (in the order of HALTEDAUERN)
-    fun gemeinsameDauern(es: List<Ergebnis>): List<Int> =
+    fun commonDurations(es: List<Ergebnis>): List<Int> =
         LangeReihen.HALTEDAUERN.filter { d -> es.all { e -> e.haltedauern.any { it.jahre == d } } }
 
-    fun halte(e: Ergebnis, dauer: Int): Haltedauer? = e.haltedauern.firstOrNull { it.jahre == dauer }
+    fun holdingFor(e: Ergebnis, dauer: Int): Haltedauer? = e.haltedauern.firstOrNull { it.jahre == dauer }
 
     // Desired duration, otherwise the middle one of those available
-    fun waehleDauer(verfuegbar: List<Int>, gewuenscht: Int): Int? =
+    fun chooseDuration(verfuegbar: List<Int>, gewuenscht: Int): Int? =
         if (gewuenscht in verfuegbar) gewuenscht else verfuegbar.getOrNull(verfuegbar.size / 2)
 
     // Logarithmic scale over all histories: n(v) lies between 0 (lowest value) and 1 (highest)
@@ -58,7 +58,7 @@ object LangeVergleich {
         fun n(v: Double): Double = (ln(v) - tief) / spanne
     }
 
-    fun logSkala(verlaeufe: List<DoubleArray>): LogSkala? {
+    fun logScale(verlaeufe: List<DoubleArray>): LogSkala? {
         val alle = verlaeufe.flatMap { v -> v.filter { it > 0.0 }.map { ln(it) } }
         if (alle.isEmpty()) return null
         val tief = alle.min()
@@ -67,11 +67,11 @@ object LangeVergleich {
     }
 
     // Vertical position (share of the height, 0 top) of a normalised value with margin at top and bottom
-    fun yBruch(n: Double, rand: Float): Float = rand + (1f - 2f * rand) * (1f - n.toFloat())
+    fun yFraction(n: Double, rand: Float): Float = rand + (1f - 2f * rand) * (1f - n.toFloat())
 
     // Upper edge per label so that none overlap and all stay within 0 to `gesamt`. mitten: desired
     // centre, hoehen: height per label. The order of the output matches the input; the ranking of the centres stays.
-    fun ausweichen(mitten: List<Float>, hoehen: List<Float>, gesamt: Float, luecke: Float = 2f): List<Float> {
+    fun avoidOverlap(mitten: List<Float>, hoehen: List<Float>, gesamt: Float, luecke: Float = 2f): List<Float> {
         val n = mitten.size
         val ord = (0 until n).sortedBy { mitten[it] }
         val oben = FloatArray(n)

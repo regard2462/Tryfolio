@@ -33,8 +33,8 @@ class LeerpositionenNorwegenTest {
     {"date":"2026-11-13","shortPercent":0.53,"shares":1459043,"activePositions":[{"date":"2026-11-13","shortPercent":0.53,"shares":1459043,"positionHolder":"CITADEL SECURITIES (EUROPE) LIMITED"}]}]}
 ]"""
 
-    @Test fun positionenSindDieDesJuengstenEreignissesGrossteZuerst() {
-        val t = Leerpositionen.norwegen(probe, heute).getValue("NO0013036814")
+    @Test fun positionsAreOfLatestEventLargestFirst() {
+        val t = Leerpositionen.parseNorwayShorts(probe, heute).getValue("NO0013036814")
         assertEquals("BRUTON LIMITED", t.e)
         assertEquals(listOf("CMDC AS", "Trium Capital LLP"), t.positionen.map { it.h })
         assertEquals(1.23, t.positionen[0].r, 1e-9)
@@ -42,52 +42,52 @@ class LeerpositionenNorwegenTest {
         assertEquals(1.73, t.summe, 1e-9)
     }
 
-    @Test fun verlaufLiegtAufDemWochenrasterDerAndererListen() {
-        val t = Leerpositionen.norwegen(probe, heute).getValue("NO0013036814")
+    @Test fun historyOnWeeklyGridOfOtherLists() {
+        val t = Leerpositionen.parseNorwayShorts(probe, heute).getValue("NO0013036814")
         assertEquals(Leerpositionen.WOCHEN + 1, t.verlauf.size)
         assertEquals("2026-11-26", t.verlauf.last().t)
         assertEquals("2026-11-19", t.verlauf[t.verlauf.size - 2].t)
         // The sum applies from one filing to the next
-        fun summe(tag: String) = t.verlauf.first { it.t == tag }.s
-        assertEquals(0.0, summe("2026-10-22"), 1e-9)
-        assertEquals(0.6, summe("2026-10-29"), 1e-9)
-        assertEquals(1.73, summe("2026-11-05"), 1e-9)
-        assertEquals(1.73, summe("2026-11-26"), 1e-9)
+        fun totalOf(tag: String) = t.verlauf.first { it.t == tag }.s
+        assertEquals(0.0, totalOf("2026-10-22"), 1e-9)
+        assertEquals(0.6, totalOf("2026-10-29"), 1e-9)
+        assertEquals(1.73, totalOf("2026-11-05"), 1e-9)
+        assertEquals(1.73, totalOf("2026-11-26"), 1e-9)
     }
 
-    @Test fun geschlosseneAktieHatKeinePositionenAberDenVerlauf() {
-        val t = Leerpositionen.norwegen(probe, heute).getValue("BMG9156K1018")
+    @Test fun closedStockHasNoPositionsButHistory() {
+        val t = Leerpositionen.parseNorwayShorts(probe, heute).getValue("BMG9156K1018")
         assertTrue(t.positionen.isEmpty())
         assertEquals(0.0, t.summe, 1e-9)
         assertEquals(1.09, t.verlauf.first { it.t == "2026-09-24" }.s, 1e-9)
         assertEquals(0.0, t.verlauf.first { it.t == "2026-10-01" }.s, 1e-9)
     }
 
-    @Test fun aktieOhneSummeAnEinemRasterTagFehlt() {
+    @Test fun stockWithoutSumOnGridDayIsMissing() {
         // Akastor: 0.53 percent only from 13. to 19.11., no weekday of the grid lies in between
-        assertFalse("NO0010215684" in Leerpositionen.norwegen(probe, heute))
+        assertFalse("NO0010215684" in Leerpositionen.parseNorwayShorts(probe, heute))
     }
 
-    @Test fun unlesbaresErgibtLeereKarte() {
-        assertTrue(Leerpositionen.norwegen("", heute).isEmpty())
-        assertTrue(Leerpositionen.norwegen("<html>403</html>", heute).isEmpty())
-        assertTrue(Leerpositionen.norwegen("{}", heute).isEmpty())
-        assertTrue(Leerpositionen.norwegen("""[{"isin":"X","events":[]},{"issuerName":"A"},5]""", heute).isEmpty())
+    @Test fun unreadableGivesEmptyMap() {
+        assertTrue(Leerpositionen.parseNorwayShorts("", heute).isEmpty())
+        assertTrue(Leerpositionen.parseNorwayShorts("<html>403</html>", heute).isEmpty())
+        assertTrue(Leerpositionen.parseNorwayShorts("{}", heute).isEmpty())
+        assertTrue(Leerpositionen.parseNorwayShorts("""[{"isin":"X","events":[]},{"issuerName":"A"},5]""", heute).isEmpty())
     }
 
-    @Test fun ereignisseInBeliebigerReihenfolgeUndOhneHalterName() {
+    @Test fun eventsInAnyOrderAndWithoutHolderName() {
         val s = """[{"isin":"NO0000000001","issuerName":"X","events":[
             {"date":"2026-11-10","shortPercent":0.5,"activePositions":[{"date":"2026-11-10","shortPercent":0.5,"positionHolder":"  "}]},
             {"date":"2026-11-24","shortPercent":0.9,"activePositions":[{"date":"2026-11-24","shortPercent":0.9,"positionHolder":"A"}]}]}]"""
-        val t = Leerpositionen.norwegen(s, heute).getValue("NO0000000001")
+        val t = Leerpositionen.parseNorwayShorts(s, heute).getValue("NO0000000001")
         assertEquals(listOf("A"), t.positionen.map { it.h })
         assertEquals(0.9, t.verlauf.last().s, 1e-9)
     }
 
-    @Test fun norwegenIstEineListeUndFuehrtNorwegischeIsin() {
+    @Test fun norwayIsAListWithNorwegianIsin() {
         assertTrue("NO" in Leerpositionen.LAENDER)
-        assertEquals("NO", Leerpositionen.landFuerIsin("NO0010215684"))
-        assertNull(Leerpositionen.landFuerIsin("US0378331005"))
+        assertEquals("NO", Leerpositionen.countryForIsin("NO0010215684"))
+        assertNull(Leerpositionen.countryForIsin("US0378331005"))
         assertTrue(Leerpositionen.NO_AKTUELL.startsWith("https://ssr.finanstilsynet.no/"))
     }
 }

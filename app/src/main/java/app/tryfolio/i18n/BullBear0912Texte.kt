@@ -14,35 +14,35 @@ internal object BullBear0912Texte {
 
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, *w).orEmpty()
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     // Reasons of the balance sheet traffic light (bit mask BullBearLuecken.G_...), separated by commas
-    fun bilanzGruende(deutsch: Boolean, maske: Int): String =
+    fun balanceSheetReasons(deutsch: Boolean, maske: Int): String =
         listOf(1, 2, 4, 8, 16, 32).filter { maske and it != 0 }.mapNotNull { text(deutsch, "g.$it") }.joinToString(", ")
 
     // Findings of the contracts as an enumeration (mask VerwaesserungText.ATM, WANDEL, GENEHMIGT, ERHOEHUNG); betrag and anteil as finished texts, empty without a value
-    fun vertragsTeile(deutsch: Boolean, maske: Int, betrag: String, anteil: String): String = buildList {
+    fun contractParts(deutsch: Boolean, maske: Int, betrag: String, anteil: String): String = buildList {
         if (maske and 1 != 0) text(deutsch, if (betrag.isBlank()) "v.atm" else "v.atm.betrag", betrag)?.let { add(it) }
         if (maske and 2 != 0) text(deutsch, "v.wandel")?.let { add(it) }
         if (maske and 4 != 0) text(deutsch, "v.genehmigt", anteil)?.let { add(it) }
         if (maske and 8 != 0) text(deutsch, "v.erhoehung")?.let { add(it) }
     }.joinToString(", ")
 
-    // Text of the point in the scale. w: values of the page as finished texts (see bbPunktText)
-    fun kennzahl(deutsch: Boolean, key: String, w: List<String>): String? {
+    // Text of the point in the scale. w: values of the page as finished texts (see bullBearPointText)
+    fun metricOf(deutsch: Boolean, key: String, w: List<String>): String? {
         fun a(i: Int) = w.getOrElse(i) { "" }
         return when (key) {
             "SCHWANKUNG_EIGEN" -> text(deutsch, "kz.SCHWANKUNG_EIGEN", a(0))
             "BEWERTUNG_ROT" -> text(deutsch, "kz.BEWERTUNG_ROT." + (if (a(2).isBlank() || a(2) == "0") "ohne" else if (a(2) == "1") "bisher" else "erwartet"), a(0), a(1))
-            "BILANZ_AMPEL" -> text(deutsch, if (a(0) == "1") "kz.BILANZ_AMPEL.rot" else "kz.BILANZ_AMPEL.gelb", bilanzGruende(deutsch, a(1).toIntOrNull() ?: 0))
+            "BILANZ_AMPEL" -> text(deutsch, if (a(0) == "1") "kz.BILANZ_AMPEL.rot" else "kz.BILANZ_AMPEL.gelb", balanceSheetReasons(deutsch, a(1).toIntOrNull() ?: 0))
             "TREND_ABWAERTS" -> text(deutsch, "kz.TREND_ABWAERTS", a(0))
             "MARGE_SCHRUMPFT" -> text(deutsch, "kz.MARGE_SCHRUMPFT", a(0), a(1), a(2))
-            "VERWAESSERUNG_VERTRAG" -> text(deutsch, "kz.VERWAESSERUNG_VERTRAG", vertragsTeile(deutsch, a(0).toIntOrNull() ?: 0, a(1), a(2)))
+            "VERWAESSERUNG_VERTRAG" -> text(deutsch, "kz.VERWAESSERUNG_VERTRAG", contractParts(deutsch, a(0).toIntOrNull() ?: 0, a(1), a(2)))
             else -> null
         }
     }
 
-    fun warum(deutsch: Boolean, key: String): String? = when (key) {
+    fun reasonText(deutsch: Boolean, key: String): String? = when (key) {
         "SCHWANKUNG_EIGEN", "BEWERTUNG_ROT", "BILANZ_AMPEL", "TREND_ABWAERTS", "MARGE_SCHRUMPFT", "VERWAESSERUNG_VERTRAG" -> text(deutsch, "warum.$key")
         else -> null
     }

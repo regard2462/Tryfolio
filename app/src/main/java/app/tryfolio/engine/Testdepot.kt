@@ -9,11 +9,11 @@ object Testdepot {
     data class Eintrag(val symbol: String, val name: String, val betrag: Double)
 
     // One line per security: symbol, amount and name separated by tab.
-    fun speichern(eintraege: List<Eintrag>): String =
+    fun persist(eintraege: List<Eintrag>): String =
         eintraege.filter { it.symbol.isNotBlank() && it.betrag.isFinite() && it.betrag > 0 }
             .joinToString("\n") { it.symbol.clean() + "\t" + it.betrag.toString() + "\t" + it.name.clean() }
 
-    fun laden(text: String): List<Eintrag> =
+    fun loadFrom(text: String): List<Eintrag> =
         text.lines().mapNotNull { zeile ->
             val teile = zeile.split('\t')
             if (teile.size < 2) return@mapNotNull null
@@ -23,14 +23,14 @@ object Testdepot {
         }.distinctBy { it.symbol }
 
     // Starting point from the real portfolio: value per underlying in euros, derivatives stay out.
-    fun ausDepot(positionen: List<ValuedPosition>): List<Eintrag> =
+    fun entriesFromPortfolio(positionen: List<ValuedPosition>): List<Eintrag> =
         positionen.filter { it.position.derivative == null && it.value > 0 }
             .groupBy { it.position.symbol }
-            .map { (symbol, liste) -> Eintrag(symbol, liste.first().position.name, runden(liste.sumOf { it.value })) }
+            .map { (symbol, liste) -> Eintrag(symbol, liste.first().position.name, roundValue(liste.sumOf { it.value })) }
             .sortedByDescending { it.betrag }
 
     // Amount as value of the position (units = euros, price 1), so that the crisis calculation stays the same.
-    fun bewertung(eintraege: List<Eintrag>): Valuation {
+    fun valuationOf(eintraege: List<Eintrag>): Valuation {
         val positionen = eintraege.filter { it.betrag > 0 }.map { e ->
             ValuedPosition(
                 Position(key = e.symbol, name = e.name, symbol = e.symbol, qty = e.betrag, avgPrice = 1.0, openedAt = 0L),
@@ -40,7 +40,7 @@ object Testdepot {
         return Valuation(positions = positionen, cash = 0.0, deposited = positionen.sumOf { it.invested })
     }
 
-    private fun runden(v: Double): Double = Math.round(v * 100.0) / 100.0
+    private fun roundValue(v: Double): Double = Math.round(v * 100.0) / 100.0
 
     private fun String.clean(): String = replace('\t', ' ').replace('\n', ' ').replace('\r', ' ').trim()
 }

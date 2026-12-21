@@ -20,7 +20,7 @@ object PutCallRueckblick {
 
     // Lines "M/T/JJJJ,CALL,PUT,TOTAL,P/C Ratio"; everything before (note text, header) and unreadable lines are skipped.
     // null with fewer than MINDEST_TAGE days.
-    fun lesen(csv: String): Archiv? {
+    fun readFrom(csv: String): Archiv? {
         val werte = ArrayList<Double>()
         var von = Int.MAX_VALUE
         var bis = Int.MIN_VALUE
@@ -44,7 +44,7 @@ object PutCallRueckblick {
     }
 
     // Share of the days in the archive with a smaller value, percent
-    fun rang(a: Archiv, wert: Double): Double {
+    fun rankOf(a: Archiv, wert: Double): Double {
         var lo = 0
         var hi = a.werte.size
         while (lo < hi) {
@@ -63,12 +63,12 @@ object PutCallRueckblick {
     val KLASSEN: Int = Math.round((OBEN - UNTEN) / SCHRITT).toInt()
 
     // Class of a value (0 to KLASSEN - 1)
-    fun klasse(wert: Double): Int = Math.floor((wert - UNTEN) / SCHRITT + 1e-9).toInt().coerceIn(0, KLASSEN - 1)
+    fun classFor(wert: Double): Int = Math.floor((wert - UNTEN) / SCHRITT + 1e-9).toInt().coerceIn(0, KLASSEN - 1)
 
     // Share of the days per class, percent
-    fun verteilung(a: Archiv): List<Double> {
+    fun distributionOf(a: Archiv): List<Double> {
         val n = IntArray(KLASSEN)
-        for (v in a.werte) n[klasse(v)]++
+        for (v in a.werte) n[classFor(v)]++
         return n.map { it * 100.0 / a.werte.size }
     }
 }

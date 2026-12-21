@@ -28,8 +28,8 @@ import org.junit.Test
 class ZielPrueferBildTest : BildTestBasis() {
 
     @Test
-    fun kleinesZielWirdGemeldetAngeschnittenesNicht() {
-        pruefen(
+    fun smallTargetReportedClippedOneNot() {
+        verify(
             varianten = listOf(Variante(Lang.DE, false, 1.0f)),
             inhalt = {
                 Column {
@@ -41,8 +41,8 @@ class ZielPrueferBildTest : BildTestBasis() {
                 }
             },
             pruefung = {
-                val e = pruefEingabe()
-                val befunde = BarrierefreiPruefer.zielGroessen(e, "ziel", "de")
+                val e = accessibilityInput()
+                val befunde = BarrierefreiPruefer.touchTargetSizes(e, "ziel", "de")
                 assertEquals(befunde.toString(), 1, befunde.size)
                 assertTrue(befunde.toString(), befunde[0].contains("klein") && befunde[0].contains("30 x 30"))
             },

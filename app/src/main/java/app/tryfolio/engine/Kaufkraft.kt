@@ -37,10 +37,10 @@ object Kaufkraft {
     data class Datei(val eur: Reihe = Reihe(), val usd: Reihe = Reihe())
 
     // Reload at most once a day.
-    fun veraltet(r: Reihe, jetzt: Long): Boolean = r.monate.isEmpty() || jetzt - r.stand >= DAY || jetzt < r.stand
+    fun isOutdated(r: Reihe, jetzt: Long): Boolean = r.monate.isEmpty() || jetzt - r.stand >= DAY || jetzt < r.stand
 
     // A CSV line with fields in quotation marks (comments of the ECB contain commas).
-    private fun felder(zeile: String): List<String> {
+    private fun fieldsOf(zeile: String): List<String> {
         val aus = ArrayList<String>()
         val sb = StringBuilder()
         var inZitat = false
@@ -59,35 +59,35 @@ object Kaufkraft {
         return aus
     }
 
-    private fun gueltig(m: String): Boolean = Regex("""\d{4}-\d{2}""").matches(m)
+    private fun validated(m: String): Boolean = Regex("""\d{4}-\d{2}""").matches(m)
 
     // CSV of the ECB Data Portal: columns TIME_PERIOD (2026-09) and OBS_VALUE.
-    fun ezbLesen(csv: String): List<Monat> {
+    fun parseEcbIndex(csv: String): List<Monat> {
         val zeilen = csv.lines().filter { it.isNotBlank() }
         if (zeilen.size < 2) return emptyList()
-        val kopf = felder(zeilen[0]).map { it.trim() }
+        val kopf = fieldsOf(zeilen[0]).map { it.trim() }
         val iZeit = kopf.indexOf("TIME_PERIOD")
         val iWert = kopf.indexOf("OBS_VALUE")
         if (iZeit < 0 || iWert < 0) return emptyList()
         return zeilen.drop(1).mapNotNull { z ->
-            val f = felder(z)
-            val m = f.getOrNull(iZeit)?.trim()?.takeIf(::gueltig) ?: return@mapNotNull null
+            val f = fieldsOf(z)
+            val m = f.getOrNull(iZeit)?.trim()?.takeIf(::validated) ?: return@mapNotNull null
             val w = f.getOrNull(iWert)?.trim()?.toDoubleOrNull()?.takeIf { it > 0 && it.isFinite() } ?: return@mapNotNull null
             Monat(m, w)
         }.distinctBy { it.m }.sortedBy { it.m }
     }
 
     // CSV of FRED: observation_date (2026-09-01) and value; missing values are shown as a dot.
-    fun fredLesen(csv: String): List<Monat> =
+    fun parseFredSeries(csv: String): List<Monat> =
         csv.lines().drop(1).mapNotNull { z ->
             val f = z.split(',')
-            val m = f.getOrNull(0)?.trim()?.take(7)?.takeIf(::gueltig) ?: return@mapNotNull null
+            val m = f.getOrNull(0)?.trim()?.take(7)?.takeIf(::validated) ?: return@mapNotNull null
             val w = f.getOrNull(1)?.trim()?.toDoubleOrNull()?.takeIf { it > 0 && it.isFinite() } ?: return@mapNotNull null
             Monat(m, w)
         }.distinctBy { it.m }.sortedBy { it.m }
 
     // JSON of the BLS: Results.series[0].data with year, period (M01 to M12, M13 = annual average) and value.
-    fun blsLesen(json: String): List<Monat> {
+    fun parseBls(json: String): List<Monat> {
         val wurzel = runCatching { Json.parseToJsonElement(json) as? JsonObject }.getOrNull() ?: return emptyList()
         val reihe = ((wurzel["Results"] as? JsonObject)?.get("series") as? JsonArray)?.firstOrNull() as? JsonObject ?: return emptyList()
         return (reihe["data"] as? JsonArray).orEmpty().mapNotNull { e ->
@@ -101,18 +101,18 @@ object Kaufkraft {
     }
 
     // Lay new monthly values over the old ones (new ones win), e.g. if only the last years were loaded.
-    fun zusammen(alt: List<Monat>, neu: List<Monat>): List<Monat> =
+    fun joinTogether(alt: List<Monat>, neu: List<Monat>): List<Monat> =
         (alt.associateBy { it.m } + neu.associateBy { it.m }).values.sortedBy { it.m }
 
     // Middle of the month in ms (UTC).
-    private fun mitte(m: String): Long {
+    private fun middleOf(m: String): Long {
         val ym = YearMonth.parse(m)
         return ym.atDay(1).atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli() + ym.lengthOfMonth() * DAY / 2
     }
 
     // Support points (time, index value), oldest first.
     class Index(monate: List<Monat>) {
-        private val t = monate.map { mitte(it.m) }.toLongArray()
+        private val t = monate.map { middleOf(it.m) }.toLongArray()
         private val w = monate.map { it.w }.toDoubleArray()
 
         // Start of the first month in ms.
@@ -122,7 +122,7 @@ object Kaufkraft {
 
         // Index value at the time ms: before the first mid-month (in the first month) its value, before the first month
         // null; linear between two mid-months; after the last one the last value.
-        fun wert(ms: Long): Double? {
+        fun valueFor(ms: Long): Double? {
             if (t.isEmpty() || ms < beginn) return null
             if (ms <= t[0]) return w[0]
             if (ms >= t[t.size - 1]) return w[w.size - 1]
@@ -139,8 +139,8 @@ object Kaufkraft {
 
     // Real curve: every value divided by the price increase since the first point. Points before the start of the
     // index are dropped; null if fewer than two remain.
-    fun real(punkte: List<Pair<Long, Double>>, index: Index): List<Pair<Long, Double>>? {
-        val mit = punkte.mapNotNull { (t, v) -> index.wert(t)?.let { Triple(t, v, it) } }
+    fun realValue(punkte: List<Pair<Long, Double>>, index: Index): List<Pair<Long, Double>>? {
+        val mit = punkte.mapNotNull { (t, v) -> index.valueFor(t)?.let { Triple(t, v, it) } }
         if (mit.size < 2) return null
         val basis = mit.first().third
         return mit.map { (t, v, p) -> t to v * basis / p }
@@ -150,12 +150,12 @@ object Kaufkraft {
     data class Vergleich(val nominal: Double, val real: Double, val inflation: Double)
 
     // From the first to the last point of the curve punkte (values like an index, e.g. 100 = start).
-    fun vergleich(punkte: List<Pair<Long, Double>>, index: Index): Vergleich? {
+    fun comparisonOf(punkte: List<Pair<Long, Double>>, index: Index): Vergleich? {
         if (punkte.size < 2) return null
         val (t0, v0) = punkte.first()
         val (t1, v1) = punkte.last()
-        val p0 = index.wert(t0) ?: return null
-        val p1 = index.wert(t1) ?: return null
+        val p0 = index.valueFor(t0) ?: return null
+        val p1 = index.valueFor(t1) ?: return null
         if (!(v0 > 0) || !(p0 > 0)) return null
         val nominal = v1 / v0 - 1.0
         val inflation = p1 / p0 - 1.0

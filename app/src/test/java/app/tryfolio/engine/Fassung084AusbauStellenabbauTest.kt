@@ -9,19 +9,19 @@ import org.junit.Test
 // 0.84: job cuts are their own topic (half weight), PERSONAL means only the departure at the top, and expansion or
 // new construction of plants and capacities counts as a plus point. One headline can yield both (Umicore).
 class Fassung084AusbauStellenabbauTest {
-    private fun themen(t: String) = BullBear.themen(t).toSet()
+    private fun topicsOf(t: String) = BullBear.topicsOf(t).toSet()
 
     @Test(timeout = 5000)
-    fun umicoreErgibtAusbauUndStellenabbau() {
-        val t = themen("Umicore baut Recyclingwerk in Belgien aus und streicht Hunderte Stellen")
+    fun umicoreYieldsExpansionAndJobCuts() {
+        val t = topicsOf("Umicore baut Recyclingwerk in Belgien aus und streicht Hunderte Stellen")
         assertEquals(setOf(Thema.AUSBAU, Thema.STELLENABBAU), t)
         assertFalse(Thema.PERSONAL in t)
     }
 
     @Test(timeout = 5000)
-    fun jeSeiteEinPunktMitRichtigemGewicht() {
+    fun onePointPerSideWithCorrectWeight() {
         val s = listOf(BullBear.Schlagzeile("Umicore baut Recyclingwerk in Belgien aus und streicht Hunderte Stellen", 0L, "u"))
-        val punkte = BullBear.auswerten(BullBear.Fakten(), s, jetzt = 1_000_000L)
+        val punkte = BullBear.evaluate(BullBear.Fakten(), s, jetzt = 1_000_000L)
         val ausbau = punkte.first { it.thema == Thema.AUSBAU }
         val abbau = punkte.first { it.thema == Thema.STELLENABBAU }
         assertEquals(BullBear.Seite.BULL, ausbau.seite)
@@ -32,15 +32,15 @@ class Fassung084AusbauStellenabbauTest {
     }
 
     @Test(timeout = 5000)
-    fun abgangAnDerSpitzeBleibtPersonal() {
-        assertEquals(setOf(Thema.PERSONAL), themen("Goodyear Tire CEO Mark Stewart steps down as company continues turnaround plan"))
-        assertEquals(setOf(Thema.PERSONAL), themen("Der Vorstandschef tritt zurück"))
-        assertEquals(setOf(Thema.PERSONAL), themen("Konzern entlässt Vorstandschef"))
-        assertFalse(Thema.STELLENABBAU in themen("CEO ousted after probe"))
+    fun departureAtTheTopStaysPersonnel() {
+        assertEquals(setOf(Thema.PERSONAL), topicsOf("Goodyear Tire CEO Mark Stewart steps down as company continues turnaround plan"))
+        assertEquals(setOf(Thema.PERSONAL), topicsOf("Der Vorstandschef tritt zurück"))
+        assertEquals(setOf(Thema.PERSONAL), topicsOf("Konzern entlässt Vorstandschef"))
+        assertFalse(Thema.STELLENABBAU in topicsOf("CEO ousted after probe"))
     }
 
     @Test(timeout = 5000)
-    fun stellenabbauAlleMuster() {
+    fun jobCutsAllPatterns() {
         listOf(
             "Intel to lay off thousands of workers",
             "Layoffs hit the software maker",
@@ -51,8 +51,8 @@ class Fassung084AusbauStellenabbauTest {
             "Konzern entlässt 500 Mitarbeiter",
             "Massenentlassungen bei dem Autozulieferer",
         ).forEach {
-            assertTrue(it, Thema.STELLENABBAU in themen(it))
-            assertFalse(it, Thema.PERSONAL in themen(it))
+            assertTrue(it, Thema.STELLENABBAU in topicsOf(it))
+            assertFalse(it, Thema.PERSONAL in topicsOf(it))
         }
     }
 
@@ -96,21 +96,21 @@ class Fassung084AusbauStellenabbauTest {
     )
 
     @Test(timeout = 5000)
-    fun echteAusbauSchlagzeilen() {
+    fun realExpansionHeadlines() {
         assertTrue(AUSBAU_JA.size >= 8)
-        val falsch = AUSBAU_JA.filter { Thema.AUSBAU !in themen(it) }
+        val falsch = AUSBAU_JA.filter { Thema.AUSBAU !in topicsOf(it) }
         assertTrue("Nicht erkannt: $falsch", falsch.isEmpty())
     }
 
     @Test(timeout = 5000)
-    fun keinAusbauBeiNegativbeispielen() {
+    fun noExpansionForNegativeExamples() {
         assertTrue(AUSBAU_NEIN.size >= 8)
-        val falsch = AUSBAU_NEIN.filter { Thema.AUSBAU in themen(it) }
+        val falsch = AUSBAU_NEIN.filter { Thema.AUSBAU in topicsOf(it) }
         assertTrue("Falsch erkannt: $falsch", falsch.isEmpty())
     }
 
     @Test(timeout = 5000)
-    fun unbekannterGespeicherterNameBleibtLesbar() {
+    fun unknownStoredNameStaysReadable() {
         // stored keys like "PERSONAL" from the time before 0.84 remain valid topics
         assertEquals(Thema.PERSONAL, Thema.valueOf("PERSONAL"))
         assertEquals(BullBear.Seite.BEAR, Thema.STELLENABBAU.seite)

@@ -41,7 +41,7 @@ class Fassung0112BoersenLueckenLive {
 
     private class Aussage(val land: String, var symbol: String, var fehler: String? = null, val zeilen: MutableList<String> = mutableListOf())
 
-    private fun hole(url: String, ua: String): Pair<Int, String> {
+    private fun getOrFetch(url: String, ua: String): Pair<Int, String> {
         val c = URL(url).openConnection() as HttpURLConnection
         c.setRequestProperty("User-Agent", ua); c.connectTimeout = 15000; c.readTimeout = 20000
         val code = c.responseCode
@@ -51,7 +51,7 @@ class Fassung0112BoersenLueckenLive {
 
     private class Reihe(val zone: ZoneId, val t: List<Long>, val meta: JsonObject)
 
-    private fun lesen(body: String): Reihe? {
+    private fun readFrom(body: String): Reihe? {
         val r = Json.parseToJsonElement(body).jsonObject["chart"]?.jsonObject?.get("result")?.jsonArray?.firstOrNull()?.jsonObject ?: return null
         val meta = r["meta"]?.jsonObject ?: return null
         val zone = runCatching { ZoneId.of((meta["exchangeTimezoneName"] as JsonPrimitive).content) }.getOrNull() ?: return null
@@ -65,10 +65,10 @@ class Fassung0112BoersenLueckenLive {
         return Reihe(zone, t, meta)
     }
 
-    private fun uhr(t: Long, z: ZoneId) = Instant.ofEpochMilli(t).atZone(z).let { "%02d:%02d".format(it.hour, it.minute) }
+    private fun clockText(t: Long, z: ZoneId) = Instant.ofEpochMilli(t).atZone(z).let { "%02d:%02d".format(it.hour, it.minute) }
 
     // Gaps of a series on a trading day: distance larger than three times the usual interval (at least 10 minutes)
-    private fun pruefeTag(land: String, tag: LocalDate, zeiten: List<Long>, z: ZoneId, out: MutableList<String>, ausgabeTag: String) {
+    private fun probeGapDay(land: String, tag: LocalDate, zeiten: List<Long>, z: ZoneId, out: MutableList<String>, ausgabeTag: String) {
         val b = Boersenzeiten.NACH_LAND[land] ?: return
         val s = b.sitzungenAm(tag)
         if (zeiten.size < 5 || s.isEmpty()) return
@@ -80,8 +80,8 @@ class Fassung0112BoersenLueckenLive {
         // Times outside the sessions (more than five minutes before opening or after close) indicate wrong times
         val vor = zeiten.count { it < ms(s.first().first) - 5 * 60_000L }
         val nach = zeiten.count { it > ms(s.last().second) + 5 * 60_000L }
-        if (vor > 0) out += "$ausgabeTag: $vor Kurse vor Eroeffnung ${s.first().first} (erster ${uhr(zeiten.first(), z)})"
-        if (nach > 0) out += "$ausgabeTag: $nach Kurse nach Schluss ${s.last().second} (letzter ${uhr(zeiten.last(), z)})"
+        if (vor > 0) out += "$ausgabeTag: $vor Kurse vor Eroeffnung ${s.first().first} (erster ${clockText(zeiten.first(), z)})"
+        if (nach > 0) out += "$ausgabeTag: $nach Kurse nach Schluss ${s.last().second} (letzter ${clockText(zeiten.last(), z)})"
         val inPause = zeiten.count { t -> pausen.any { t > it.first + 2 * 60_000L && t < it.second - 5 * 60_000L } }
         if (inPause > 0) out += "$ausgabeTag: $inPause Kurse in der Pause laut Boersenzeiten (Pause stimmt nicht)"
         for ((a, c) in zeiten.zipWithNext()) {
@@ -93,11 +93,11 @@ class Fassung0112BoersenLueckenLive {
                 ausserhalb -> "ausserhalb der Sitzung"
                 else -> "Luecke in der Sitzung ohne Pause: fehlende Kurse der Quelle oder fehlende Pause"
             }
-            out += "$ausgabeTag: ${uhr(a, z)} bis ${uhr(c, z)} (${(c - a) / 60_000L} min, Takt ${takt / 60_000L} min): $art"
+            out += "$ausgabeTag: ${clockText(a, z)} bis ${clockText(c, z)} (${(c - a) / 60_000L} min, Takt ${takt / 60_000L} min): $art"
         }
     }
 
-    @Test fun alleBoersen() {
+    @Test fun allExchangeGaps() {
         assumeTrue(System.getenv("LUECKEN_LIVE") == "1")
         val ausgabe = System.getenv("LUECKEN_AUSGABE")
         val ua = Browserkennung.windows()
@@ -112,36 +112,36 @@ class Fassung0112BoersenLueckenLive {
             if (b == null) { a.fehler = "Land nicht in Boersenzeiten"; continue }
             for ((name, query) in listOf("1T" to "interval=2m&range=1d", "1W" to "interval=15m&range=5d")) {
                 Thread.sleep(2100)
-                val (code, body) = hole("https://query1.finance.yahoo.com/v8/finance/chart/$symbol?$query&includePrePost=false", ua)
+                val (code, body) = getOrFetch("https://query1.finance.yahoo.com/v8/finance/chart/$symbol?$query&includePrePost=false", ua)
                 if (code == 403 || code == 429 || body.contains("captcha", true)) { gestoppt = "HTTP $code"; a.fehler = "Abruf beendet (HTTP $code)"; break }
-                val r0 = if (code == 200) runCatching { lesen(body) }.getOrNull() else null
+                val r0 = if (code == 200) runCatching { readFrom(body) }.getOrNull() else null
                 if ((r0 == null || r0.t.size < 5) && name == "1T" && ersatz[land]?.isNotEmpty() == true) {
                     // Look for a substitute
                     for (e in ersatz[land]!!) {
                         Thread.sleep(2100)
-                        val (c2, b2) = hole("https://query1.finance.yahoo.com/v8/finance/chart/$e?$query&includePrePost=false", ua)
+                        val (c2, b2) = getOrFetch("https://query1.finance.yahoo.com/v8/finance/chart/$e?$query&includePrePost=false", ua)
                         if (c2 == 403 || c2 == 429) { gestoppt = "HTTP $c2"; break }
-                        val r2 = if (c2 == 200) runCatching { lesen(b2) }.getOrNull() else null
+                        val r2 = if (c2 == 200) runCatching { readFrom(b2) }.getOrNull() else null
                         if (r2 != null && r2.t.size >= 5) { a.zeilen += "Ersatzwert $e statt $symbol"; symbol = e; a.symbol = e; break }
                     }
                     if (gestoppt != null) { a.fehler = "Abruf beendet ($gestoppt)"; break }
                     Thread.sleep(2100)
-                    val (c3, b3) = hole("https://query1.finance.yahoo.com/v8/finance/chart/$symbol?$query&includePrePost=false", ua)
-                    val r3 = if (c3 == 200) runCatching { lesen(b3) }.getOrNull() else null
+                    val (c3, b3) = getOrFetch("https://query1.finance.yahoo.com/v8/finance/chart/$symbol?$query&includePrePost=false", ua)
+                    val r3 = if (c3 == 200) runCatching { readFrom(b3) }.getOrNull() else null
                     if (r3 == null || r3.t.size < 5) { a.zeilen += "$name: kein Wert (HTTP $code)"; continue }
-                    auswerten(land, b, name, r3, a)
+                    evaluate(land, b, name, r3, a)
                     continue
                 }
                 if (code != 200) { a.zeilen += "$name: HTTP $code, kein Wert"; continue }
                 val r = r0
                 if (r == null || r.t.size < 5) { a.zeilen += "$name: keine Kurse"; continue }
-                auswerten(land, b, name, r, a)
+                evaluate(land, b, name, r, a)
             }
         }
-        schreiben(alle, ausgabe)
+        writeOut(alle, ausgabe)
     }
 
-    private fun auswerten(land: String, b: Boersenzeiten.Handel, name: String, r: Reihe, a: Aussage) {
+    private fun evaluate(land: String, b: Boersenzeiten.Handel, name: String, r: Reihe, a: Aussage) {
         run {
             run {
                 val tage = r.t.groupBy { Instant.ofEpochMilli(it).atZone(r.zone).toLocalDate() }.toSortedMap()
@@ -154,13 +154,13 @@ class Fassung0112BoersenLueckenLive {
                     val yo = Instant.ofEpochSecond(von).atZone(r.zone).toLocalTime(); val yc = Instant.ofEpochSecond(bis).atZone(r.zone).toLocalTime()
                     if (o != null && c != null && (o != yo || c != yc)) a.zeilen += "Fenster der Quelle $yo bis $yc, Boersenzeiten $o bis $c (Zone ${r.zone}, Zone der App ${b.zone})"
                 }
-                for ((tag, z) in tage) pruefeTag(land, tag, z, r.zone, a.zeilen, "$name $tag")
+                for ((tag, z) in tage) probeGapDay(land, tag, z, r.zone, a.zeilen, "$name $tag")
                 a.zeilen += "$name (${a.symbol}): ${r.t.size} Kurse an ${tage.size} Tag(en)"
             }
         }
     }
 
-    private fun schreiben(alle: List<Aussage>, ausgabe: String?) {
+    private fun writeOut(alle: List<Aussage>, ausgabe: String?) {
         val sb = StringBuilder("# Luecken in Tages- und Fuenf-Tage-Charts je Boerse\n\n")
         for (a in alle) {
             sb.append("## ${a.land} ${a.symbol}\n")

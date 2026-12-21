@@ -28,13 +28,13 @@ object Plattform {
     // Linux $XDG_DATA_HOME/tryfolio (otherwise ~/.local/share/tryfolio). If only the folder of an earlier
     // version exists (name in alt), it is renamed; if that fails, the app uses that folder. The
     // system property tryfolio.daten sets a different folder (tests).
-    fun standardOrdner(): File {
+    fun defaultDataDir(): File {
         System.getProperty("tryfolio.daten")?.takeIf { it.isNotBlank() }?.let { return File(it) }
-        return ordnerFuer(System.getProperty("os.name").orEmpty(), System.getProperty("user.home"), System.getenv("APPDATA"), System.getenv("XDG_DATA_HOME"))
+        return dataDirFor(System.getProperty("os.name").orEmpty(), System.getProperty("user.home"), System.getenv("APPDATA"), System.getenv("XDG_DATA_HOME"))
     }
 
     // The selection per system, with all inputs as parameters (testable without the respective operating system).
-    fun ordnerFuer(os: String, home: String, appdata: String?, xdgDaten: String?): File {
+    fun dataDirFor(os: String, home: String, appdata: String?, xdgDaten: String?): File {
         val (basis, neu, alt) = if (os.startsWith("Windows")) {
             Triple(appdata ?: "$home\\AppData\\Roaming", "Tryfolio", "Troetenrepublik")
         } else if (os.startsWith("Mac")) {
@@ -71,21 +71,21 @@ object Plattform {
         (Plattform::class.java.classLoader.getResourceAsStream(name) ?: error("Ressource fehlt: $name")).use { it.readBytes() }
 
     // On the desktop there is no battery optimisation and there are no widgets.
-    fun appEinstellungenOeffnen() {}
+    fun openAppSettings() {}
 
     private val logoDatei by lazy { File(daten, "logo_looks.properties") }
     private val logoLooks by lazy { Properties().apply { runCatching { logoDatei.inputStream().use { load(it) } } } }
 
     @Synchronized
-    fun logoLooksLaden(): Map<String, String> = logoLooks.stringPropertyNames().associateWith { logoLooks.getProperty(it) }
+    fun loadLogoLooks(): Map<String, String> = logoLooks.stringPropertyNames().associateWith { logoLooks.getProperty(it) }
 
     @Synchronized
-    fun logoLookSpeichern(symbol: String, wert: String) {
+    fun saveLogoLook(symbol: String, wert: String) {
         if (logoLooks.getProperty(symbol) == wert) return
         logoLooks.setProperty(symbol, wert)
-        runCatching { SichereDatei(logoDatei).schreiben(java.io.ByteArrayOutputStream().also { logoLooks.store(it, null) }.toByteArray()) }
+        runCatching { SichereDatei(logoDatei).writeOut(java.io.ByteArrayOutputStream().also { logoLooks.store(it, null) }.toByteArray()) }
     }
 
     // [0.85] On the desktop there is no mobile data volume.
-    fun istWlan(): Boolean = true
+    fun isWifi(): Boolean = true
 }

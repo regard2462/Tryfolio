@@ -57,15 +57,15 @@ object KiForen {
         val folge: Set<String> = emptySet(), kuerzel: List<String> = emptyList(), nurDollar: List<String> = emptyList(),
         val nicht: Set<String> = emptySet(), val davor: Set<String> = emptySet(),
     ) {
-        private fun wortMuster(l: List<String>, ohneGross: Boolean): Regex? =
+        private fun wordPattern(l: List<String>, ohneGross: Boolean): Regex? =
             if (l.isEmpty()) null else Regex(
                 "(?<![\\p{L}\\p{N}])(" + l.joinToString("|") { n -> n.split(" ").joinToString("\\s+") { Regex.escape(it) } } + ")(?![\\p{L}\\p{N}])",
                 if (ohneGross) setOf(RegexOption.IGNORE_CASE) else emptySet(),
             )
 
-        private val sicherRe = wortMuster(sicher, true)
-        private val grossRe = wortMuster(gross, false)
-        private val kontextRe = wortMuster(kontext, false)
+        private val sicherRe = wordPattern(sicher, true)
+        private val grossRe = wordPattern(gross, false)
+        private val kontextRe = wordPattern(kontext, false)
         private val kuerzelRe = if (kuerzel.isEmpty()) null else Regex("(?<![A-Za-z0-9$])(" + kuerzel.joinToString("|") + ")(?![A-Za-z0-9])")
         private val dollarRe = Regex(
             "\\$(" + (listOf(symbol.substringBefore('.').substringBefore('-')) + kuerzel + nurDollar).distinct().joinToString("|") + ")(?![A-Za-z0-9])",
@@ -81,19 +81,19 @@ object KiForen {
             return w
         }
 
-        private fun vor(text: String, m: MatchResult): String? =
+        private fun beforeThat(text: String, m: MatchResult): String? =
             WORT.findAll(text.substring(maxOf(0, m.range.first - 25), m.range.first)).lastOrNull()?.value?.lowercase()
 
-        private fun frei(text: String, m: MatchResult): Boolean =
-            nach(text, m).firstOrNull() !in nicht && vor(text, m) !in davor
+        private fun freeOnes(text: String, m: MatchResult): Boolean =
+            nach(text, m).firstOrNull() !in nicht && beforeThat(text, m) !in davor
 
-        fun nennt(text: String): Boolean {
+        fun mentions(text: String): Boolean {
             if (dollarRe.containsMatchIn(text)) return true
             if (kuerzelRe?.containsMatchIn(text) == true) return true
             if (sicherRe?.containsMatchIn(text) == true) return true
-            if (grossRe?.findAll(text)?.any { frei(text, it) } == true) return true
+            if (grossRe?.findAll(text)?.any { freeOnes(text, it) } == true) return true
             return kontextRe?.findAll(text)?.any { m ->
-                frei(text, m) && nach(text, m).take(2).any { it in KONTEXT_NACH || it in folge }
+                freeOnes(text, m) && nach(text, m).take(2).any { it in KONTEXT_NACH || it in folge }
             } == true
         }
     }
@@ -135,7 +135,7 @@ object KiForen {
     )
 
     // Stocks that a text names (title and text together).
-    fun erkennen(text: String): Set<String> = WERTE.filter { it.nennt(text) }.map { it.symbol }.toSet()
+    fun recognize(text: String): Set<String> = WERTE.filter { it.mentions(text) }.map { it.symbol }.toSet()
 
     // ---- Tone ----
 
@@ -159,13 +159,13 @@ object KiForen {
     )
     private val SORGE_PHRASEN = listOf("sell-off", "sell off", "bear market", "ai bubble", "📉")
 
-    private fun woerter(text: String): Set<String> = WORT.findAll(text.lowercase()).map { it.value }.toSet()
+    private fun wordList(text: String): Set<String> = WORT.findAll(text.lowercase()).map { it.value }.toSet()
 
     // 1 rather confident, -1 rather concerned, 0 without a clear tone or without a market connection.
-    fun ton(b: Beitrag): Int {
+    fun toneOf(b: Beitrag): Int {
         val text = b.titel + "\n" + b.text
         val klein = text.lowercase()
-        val w = woerter(text)
+        val w = wordList(text)
         // A named stock alone is not enough (Nvidia drivers, graphics cards): it needs a market word
         val boerse = b.sub.lowercase() in BOERSEN_SUBS || w.any { it in BOERSE_WOERTER } || BOERSE_PHRASEN.any { klein.contains(it) }
         if (!boerse) return 0
@@ -201,10 +201,10 @@ object KiForen {
         val beitraege24: Int, val beitraege7: Int, val aktivitaet: Double?, val mitTon: Int, val tage7Voll: Boolean,
     )
 
-    private fun tonStufe(wert: Double) = Stimmungsbarometer.stufe(wert)
+    private fun toneLevel(wert: Double) = Stimmungsbarometer.levelOf(wert)
 
     // Null without posts.
-    fun auswerten(abrufe: List<SubAbruf>, jetzt: Long): Ergebnis? {
+    fun evaluate(abrufe: List<SubAbruf>, jetzt: Long): Ergebnis? {
         if (abrufe.all { it.beitraege.isEmpty() }) return null
         val subs = ArrayList<SubLage>()
         val h24 = HashMap<String, Int>()
@@ -217,7 +217,7 @@ object KiForen {
             val liste = a.beitraege.distinctBy { it.id }
             val aelteste = liste.minOfOrNull { it.zeit.takeIf { z -> z > 0 } ?: Long.MAX_VALUE } ?: Long.MAX_VALUE
             // Day i is fully covered if the fetch reaches at least to its beginning
-            fun voll(i: Int) = !a.gekappt || aelteste <= jetzt - (i + 1) * TAG
+            fun fullValue(i: Int) = !a.gekappt || aelteste <= jetzt - (i + 1) * TAG
             val n = IntArray(TAGE)
             val k = IntArray(TAGE)
             for (b in liste) {
@@ -228,19 +228,19 @@ object KiForen {
                 k[i] += b.kommentare.coerceAtLeast(0)
                 // Mentions count once per post and stock, even if a post appears in two forums
                 if (i < 7 && gesehen.add(b.id)) {
-                    for (s in erkennen(b.titel + "\n" + b.text)) {
+                    for (s in recognize(b.titel + "\n" + b.text)) {
                         t7[s] = (t7[s] ?: 0) + 1
                         if (i == 0) h24[s] = (h24[s] ?: 0) + 1
                     }
                 }
-                if (voll(i)) when (ton(b)) {
+                if (fullValue(i)) when (toneOf(b)) {
                     1 -> auf[i]++
                     -1 -> ab[i]++
                 }
             }
-            val fruehere = (1 until TAGE).filter { voll(it) }.map { n[it] }
+            val fruehere = (1 until TAGE).filter { fullValue(it) }.map { n[it] }
             val schnitt = if (fruehere.size >= 2) fruehere.average() else null
-            subs.add(SubLage(a.sub, n[0], n.take(7).sum(), k[0], k.take(7).sum(), schnitt, voll(0), voll(6)))
+            subs.add(SubLage(a.sub, n[0], n.take(7).sum(), k[0], k.take(7).sum(), schnitt, fullValue(0), fullValue(6)))
         }
         val mitVergleich = subs.filter { it.aktivitaet != null && it.schnitt != null }
         val aktivitaet = if (mitVergleich.isEmpty() || mitVergleich.sumOf { it.schnitt!! } <= 0.0) null
@@ -255,7 +255,7 @@ object KiForen {
             val s = auf[i] + ab[i]
             if (s < MIN_TAG) null else (jetzt - i * TAG) to 100.0 * auf[i] / s
         }.takeIf { it.size >= 3 }.orEmpty()
-        val barometer = if (mitTon < MIN_RICHTUNG) null else (100.0 * auf7 / mitTon).let { Barometer(it, tonStufe(it), verlauf = verlauf, stand = jetzt) }
+        val barometer = if (mitTon < MIN_RICHTUNG) null else (100.0 * auf7 / mitTon).let { Barometer(it, toneLevel(it), verlauf = verlauf, stand = jetzt) }
         return Ergebnis(
             barometer, subs, nennungen, subs.sumOf { it.beitraege24 }, subs.sumOf { it.beitraege7 }, aktivitaet, mitTon,
             subs.isNotEmpty() && subs.all { it.tage7Voll },

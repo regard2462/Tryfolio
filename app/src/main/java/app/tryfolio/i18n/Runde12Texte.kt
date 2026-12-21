@@ -15,10 +15,10 @@ internal object Runde12Texte {
 
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, *w)
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     // Display name of a source in the chosen language
-    fun quelleName(schluessel: String): String = Quellenrang.name(schluessel, I18n.lang == Lang.DE)
+    fun sourceNameOf(schluessel: String): String = Quellenrang.name(schluessel, I18n.lang == Lang.DE)
 
     private val DE = mapOf(
         "han.netz" to "Ohne aktuellen Kurs kann nicht gehandelt werden. Keine Verbindung.",

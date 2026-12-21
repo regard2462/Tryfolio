@@ -9,21 +9,21 @@ import org.junit.Test
 // The instruction only goes to the provider with the person's own key (Einstellung.bereit), as before.
 class Fassung0712DebatteTest {
 
-    @Test fun reihenfolgeDaFuerDagegenZusammenfassung() {
-        val de = Erklaerer.systemAnweisung(true)
+    @Test fun orderForAgainstSummary() {
+        val de = Erklaerer.systemPrompt(true)
         val a = de.indexOf("Dafür:")
         val b = de.indexOf("Dagegen:")
         val c = de.indexOf("Zusammenfassung:")
         assertTrue(a > 0 && b > a && c > b)
-        val en = Erklaerer.systemAnweisung(false)
+        val en = Erklaerer.systemPrompt(false)
         assertTrue(en.indexOf("For:") in 1 until en.indexOf("Against:"))
         assertTrue(en.indexOf("Against:") < en.indexOf("Summary:"))
         assertFalse(en.contains("Dafür:"))
     }
 
-    @Test fun keineEmpfehlungUndBestehendeSaetzeBleiben() {
+    @Test fun noRecommendationAndExistingSentencesStay() {
         for (deutsch in listOf(true, false)) {
-            val t = Erklaerer.systemAnweisung(deutsch)
+            val t = Erklaerer.systemPrompt(deutsch)
             assertTrue(t.contains("keine Kauf- oder Verkaufsempfehlung"))
             assertTrue(t.contains("kein Kursziel und keine Prognose"))
             assertTrue(t.contains("Marke"))
@@ -33,26 +33,26 @@ class Fassung0712DebatteTest {
             assertTrue(t.contains("ohne Markdown-Zeichen"))
             assertTrue(t.contains("entfällt die Gliederung"))
         }
-        assertTrue(Erklaerer.systemAnweisung(true).endsWith("Antworte auf Deutsch."))
-        assertTrue(Erklaerer.systemAnweisung(false).endsWith("Antworte auf Englisch."))
+        assertTrue(Erklaerer.systemPrompt(true).endsWith("Antworte auf Deutsch."))
+        assertTrue(Erklaerer.systemPrompt(false).endsWith("Antworte auf Englisch."))
     }
 
-    @Test fun wortgrenzeSteigtBewusstAuf200() {
+    @Test fun wordLimitDeliberatelyRisesTo200() {
         assertEquals(200, Erklaerer.MAX_WOERTER)
-        assertTrue(Erklaerer.systemAnweisung(true).contains("höchstens 200 Wörtern"))
-        assertFalse(Erklaerer.systemAnweisung(true).contains("150 Wörtern"))
+        assertTrue(Erklaerer.systemPrompt(true).contains("höchstens 200 Wörtern"))
+        assertFalse(Erklaerer.systemPrompt(true).contains("150 Wörtern"))
     }
 
-    @Test fun ersteNachrichtBleibtUnveraendert() {
+    @Test fun firstMessageStaysUnchanged() {
         // The structure is in the system text, not in the message: prompt and limit stay as in the test of version 0.77
-        assertTrue(Erklaerer.ersteNachricht(true, "KGV 20").startsWith("Erkläre mir diese Angaben aus der App."))
-        assertFalse(Erklaerer.ersteNachricht(true, "KGV 20").contains("Dafür"))
-        assertTrue(Erklaerer.ersteNachricht(true, "x".repeat(20_000)).length < 9_100)
+        assertTrue(Erklaerer.firstMessage(true, "KGV 20").startsWith("Erkläre mir diese Angaben aus der App."))
+        assertFalse(Erklaerer.firstMessage(true, "KGV 20").contains("Dafür"))
+        assertTrue(Erklaerer.firstMessage(true, "x".repeat(20_000)).length < 9_100)
     }
 
-    @Test fun ohneSchluesselKeineAnfrage() {
+    @Test fun noRequestWithoutKey() {
         val ohne = Erklaerer.Einstellung(Erklaerer.ANTHROPIC, "", "", "")
         assertFalse(ohne.bereit)
-        assertEquals(null, Erklaerer.anfrage(ohne, Erklaerer.systemAnweisung(true), listOf(Erklaerer.Nachricht("user", "Hallo"))))
+        assertEquals(null, Erklaerer.buildRequest(ohne, Erklaerer.systemPrompt(true), listOf(Erklaerer.Nachricht("user", "Hallo"))))
     }
 }

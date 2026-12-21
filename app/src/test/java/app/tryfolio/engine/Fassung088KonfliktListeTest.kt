@@ -19,84 +19,84 @@ class Fassung088KonfliktListeTest {
 
     private val begriffsklaerung = """{"query":{"pages":[{"pageid":5,"ns":0,"title":"Kivu conflict","index":1,"extract":"Kivu conflict may refer to:","fullurl":"https://en.wikipedia.org/wiki/Kivu_conflict","pageprops":{"disambiguation":""}}]}}"""
 
-    private fun eintrag(name: String, url: String, sprache: String = "de") = KonfliktWiki.Eintrag(name = name, url = url, sprache = sprache)
+    private fun entryFor(name: String, url: String, sprache: String = "de") = KonfliktWiki.Eintrag(name = name, url = url, sprache = sprache)
 
     // ------------------------------------------------------------ Detection
 
     @Test
-    fun gebaute_adresse_gilt_als_ohne_artikel_echter_link_nicht() {
-        val rot = eintrag("Ituri-Konflikt", KonfliktWiki.gebauteAdresse("Ituri-Konflikt", "de"))
-        assertTrue(KonfliktWiki.ohneArtikelLink(rot))
-        assertTrue(KonfliktWiki.ohneArtikelLink(eintrag("Aufstand in Cabo Delgado", "")))
+    fun built_url_counts_as_no_article_real_link_does_not() {
+        val rot = entryFor("Ituri-Konflikt", KonfliktWiki.constructedWikiUrl("Ituri-Konflikt", "de"))
+        assertTrue(KonfliktWiki.hasNoArticleLink(rot))
+        assertTrue(KonfliktWiki.hasNoArticleLink(entryFor("Aufstand in Cabo Delgado", "")))
         // real link of the list (title differs from the name) stays
-        assertFalse(KonfliktWiki.ohneArtikelLink(eintrag("Kaschmir", "https://de.wikipedia.org/wiki/Kaschmir-Konflikt")))
+        assertFalse(KonfliktWiki.hasNoArticleLink(entryFor("Kaschmir", "https://de.wikipedia.org/wiki/Kaschmir-Konflikt")))
         // never English rows
-        assertFalse(KonfliktWiki.ohneArtikelLink(eintrag("Ituri conflict", KonfliktWiki.gebauteAdresse("Ituri conflict", "en"), "en")))
+        assertFalse(KonfliktWiki.hasNoArticleLink(entryFor("Ituri conflict", KonfliktWiki.constructedWikiUrl("Ituri conflict", "en"), "en")))
     }
 
     @Test
-    fun gebaute_adresse_kodiert_umlaute_und_leerzeichen() {
-        assertEquals("https://de.wikipedia.org/wiki/Aufstand_in_Cabo_Delgado", KonfliktWiki.gebauteAdresse("Aufstand in Cabo Delgado", "de"))
-        assertEquals("https://de.wikipedia.org/wiki/B%C3%BCrgerkrieg_in_%C3%84thiopien", KonfliktWiki.gebauteAdresse("Bürgerkrieg in Äthiopien", "de"))
+    fun built_url_encodes_umlauts_and_spaces() {
+        assertEquals("https://de.wikipedia.org/wiki/Aufstand_in_Cabo_Delgado", KonfliktWiki.constructedWikiUrl("Aufstand in Cabo Delgado", "de"))
+        assertEquals("https://de.wikipedia.org/wiki/B%C3%BCrgerkrieg_in_%C3%84thiopien", KonfliktWiki.constructedWikiUrl("Bürgerkrieg in Äthiopien", "de"))
     }
 
     // ------------------------------------------------------------ search term
 
     @Test
-    fun suchbegriff_nimmt_nur_unterscheidende_woerter_und_conflict() {
-        assertEquals("Ituri conflict", KonfliktArtikel.listenSuchbegriff("Ituri-Konflikt"))
-        assertEquals("Cabo Delgado conflict", KonfliktArtikel.listenSuchbegriff("Aufstand in Cabo Delgado"))
-        assertEquals("Fano conflict", KonfliktArtikel.listenSuchbegriff("Fano (Miliz)"))
-        assertEquals(setOf("ituri"), KonfliktArtikel.kernListe("Ituri-Konflikt"))
-        assertEquals(setOf("cabo", "delgado"), KonfliktArtikel.kernListe("Aufstand in Cabo Delgado"))
+    fun search_term_takes_only_distinctive_words_and_conflict() {
+        assertEquals("Ituri conflict", KonfliktArtikel.listSearchTerm("Ituri-Konflikt"))
+        assertEquals("Cabo Delgado conflict", KonfliktArtikel.listSearchTerm("Aufstand in Cabo Delgado"))
+        assertEquals("Fano conflict", KonfliktArtikel.listSearchTerm("Fano (Miliz)"))
+        assertEquals(setOf("ituri"), KonfliktArtikel.coreListWords("Ituri-Konflikt"))
+        assertEquals(setOf("cabo", "delgado"), KonfliktArtikel.coreListWords("Aufstand in Cabo Delgado"))
     }
 
     @Test
-    fun name_nur_aus_allgemeinen_konfliktwoertern_hat_keinen_kern() {
-        assertTrue(KonfliktArtikel.kernListe("Bürgerkrieg").isEmpty())
-        assertTrue(KonfliktArtikel.kernListe("Krieg und Konflikt").isEmpty())
-        assertNull(KonfliktArtikel.besterListenTreffer("Konflikt", KonfliktArtikel.parseSeiten(ituri)!!))
+    fun name_of_only_generic_conflict_words_has_no_core() {
+        assertTrue(KonfliktArtikel.coreListWords("Bürgerkrieg").isEmpty())
+        assertTrue(KonfliktArtikel.coreListWords("Krieg und Konflikt").isEmpty())
+        assertNull(KonfliktArtikel.bestListMatch("Konflikt", KonfliktArtikel.parsePages(ituri)!!))
     }
 
     @Test
-    fun suchbegriff_ohne_namen_oder_pfade() {
-        val s = KonfliktArtikel.listenSuchbegriff("Aufstand in Cabo Delgado") + KonfliktWiki.englischeSuche("Aufstand in Cabo Delgado")
+    fun search_term_without_names_or_paths() {
+        val s = KonfliktArtikel.listSearchTerm("Aufstand in Cabo Delgado") + KonfliktWiki.englishSearchUrl("Aufstand in Cabo Delgado")
         assertFalse(s.contains("@"))
         assertFalse(s.contains("\\"))
-        assertEquals("https://en.wikipedia.org/w/index.php?search=Cabo+Delgado+conflict", KonfliktWiki.englischeSuche("Aufstand in Cabo Delgado"))
+        assertEquals("https://en.wikipedia.org/w/index.php?search=Cabo+Delgado+conflict", KonfliktWiki.englishSearchUrl("Aufstand in Cabo Delgado"))
     }
 
     // ------------------------------------------------------------ matches
 
     @Test
-    fun ituri_findet_den_englischen_konfliktartikel_nicht_die_provinz() {
-        val t = KonfliktArtikel.besterListenTreffer("Ituri-Konflikt", KonfliktArtikel.parseSeiten(ituri)!!)
+    fun ituri_finds_english_conflict_article_not_the_province() {
+        val t = KonfliktArtikel.bestListMatch("Ituri-Konflikt", KonfliktArtikel.parsePages(ituri)!!)
         assertNotNull(t)
         assertEquals("Ituri conflict", t!!.titel)
-        val a = KonfliktArtikel.artikelAus("en", t)
+        val a = KonfliktArtikel.articleFrom("en", t)
         assertEquals("https://en.wikipedia.org/wiki/Ituri_conflict", a.url)
         assertEquals("en", a.sprache)
         assertTrue(a.auszug.startsWith("The Ituri conflict"))
     }
 
     @Test
-    fun cabo_delgado_findet_den_aufstand_nicht_die_offensive_oder_den_distrikt() {
-        val t = KonfliktArtikel.besterListenTreffer("Aufstand in Cabo Delgado", KonfliktArtikel.parseSeiten(cabo)!!)
+    fun cabo_delgado_finds_insurgency_not_offensive_or_district() {
+        val t = KonfliktArtikel.bestListMatch("Aufstand in Cabo Delgado", KonfliktArtikel.parsePages(cabo)!!)
         assertEquals("Insurgency in Cabo Delgado", t?.titel)
     }
 
     @Test
-    fun kein_treffer_wenn_ein_unterscheidendes_wort_im_titel_fehlt() {
+    fun no_hit_when_a_distinctive_word_is_missing_in_title() {
         // "Konflikt im Ostkongo": core "ostkongo" is in no title, never a wrong article
-        assertNull(KonfliktArtikel.besterListenTreffer("Konflikt im Ostkongo", KonfliktArtikel.parseSeiten(ituri)!!))
+        assertNull(KonfliktArtikel.bestListMatch("Konflikt im Ostkongo", KonfliktArtikel.parsePages(ituri)!!))
         // only the offensive present: a year at the start does not count
-        val nurOffensive = KonfliktArtikel.parseSeiten(cabo)!!.filter { it.titel.startsWith("2021") }
-        assertNull(KonfliktArtikel.besterListenTreffer("Aufstand in Cabo Delgado", nurOffensive))
+        val nurOffensive = KonfliktArtikel.parsePages(cabo)!!.filter { it.titel.startsWith("2021") }
+        assertNull(KonfliktArtikel.bestListMatch("Aufstand in Cabo Delgado", nurOffensive))
     }
 
     @Test
-    fun begriffsklaerung_und_fehlende_seiten_zaehlen_nicht() {
-        assertNull(KonfliktArtikel.besterListenTreffer("Kivu-Konflikt", KonfliktArtikel.parseSeiten(begriffsklaerung)!!))
-        assertNull(KonfliktArtikel.besterListenTreffer("Ituri-Konflikt", emptyList()))
+    fun disambiguation_and_missing_pages_do_not_count() {
+        assertNull(KonfliktArtikel.bestListMatch("Kivu-Konflikt", KonfliktArtikel.parsePages(begriffsklaerung)!!))
+        assertNull(KonfliktArtikel.bestListMatch("Ituri-Konflikt", emptyList()))
     }
 }

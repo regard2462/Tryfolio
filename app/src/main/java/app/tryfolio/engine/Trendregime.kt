@@ -9,7 +9,7 @@ object Trendregime {
 
     const val MIN_TAGE = 200
 
-    fun regime(kurs: Double, s20: Double, s50: Double, s200: Double): Regime {
+    fun regimeOf(kurs: Double, s20: Double, s50: Double, s200: Double): Regime {
         val steigend = s50 > s200
         val ueber200 = kurs > s200
         val ueber50 = kurs > s50
@@ -33,11 +33,11 @@ object Trendregime {
         fun sma(n: Int) = schluesse.takeLast(n).average()
         val kurs = schluesse.last()
         if (!kurs.isFinite()) return null
-        return regime(kurs, sma(20), sma(50), sma(200))
+        return regimeOf(kurs, sma(20), sma(50), sma(200))
     }
 
     // Sign for the colour: 1 rising, -1 falling, 0 mixed
-    fun richtung(r: Regime): Int = when (r) {
+    fun directionOf(r: Regime): Int = when (r) {
         Regime.STARK_AUF, Regime.AUF -> 1
         Regime.STARK_AB, Regime.AB -> -1
         else -> 0

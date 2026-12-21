@@ -18,7 +18,7 @@ import app.tryfolio.i18n.S
 // can show the header without AppState with fixed data; appearance and behavior unchanged).
 // wertModifier: for instance the currency switch via long press, it is attached to the portfolio value.
 @Composable
-internal fun DepotKopfWert(
+internal fun PortfolioHeaderValue(
     wertText: String,
     aenderung: Double,
     aenderungText: String,
@@ -33,7 +33,7 @@ internal fun DepotKopfWert(
     Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp)) {
         oben()
         Row(verticalAlignment = androidx.compose.ui.Alignment.Bottom) {
-            SchrumpfText(
+            ShrinkingText(
                 wertText,
                 style = MaterialTheme.typography.displayMedium,
                 modifier = Modifier.weight(1f, fill = false).then(wertModifier),
@@ -46,12 +46,12 @@ internal fun DepotKopfWert(
                 style = MaterialTheme.typography.titleSmall,
                 triangleWidth = 10.dp,
                 modifier = Modifier
-                    .textKlick(8.dp, enabled = tippbar, role = Role.Button) { onWechsel() }
+                    .textClick(8.dp, enabled = tippbar, role = Role.Button) { onWechsel() }
                     .semantics { contentDescription = S.switchMetric }
                     .padding(horizontal = 8.dp, vertical = 8.dp),
             )
         }
-        PunktText(
+        DotSeparatedText(
             untertitel,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

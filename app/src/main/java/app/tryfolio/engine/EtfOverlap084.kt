@@ -39,15 +39,15 @@ object EtfOverlap084 {
 
     // Converts an N-PORT filing into comparison positions. Stocks and preferred stocks (EC/EP) take precedence,
     // for pure bond or mixed funds all positive positions are used.
-    fun ausNport(e: NportBestand.Ergebnis): List<Position> {
-        val basis = NportBestand.aktien(e).ifEmpty {
+    fun positionsFromNport(e: NportBestand.Ergebnis): List<Position> {
+        val basis = NportBestand.stocksOf(e).ifEmpty {
             e.positionen.filter { it.anteil.isFinite() && it.anteil > 0.0 }.sortedByDescending { it.anteil }
         }
-        val namen = NportBestand.anzeigeNamen(basis)
+        val namen = NportBestand.displayNames(basis)
         return basis.mapIndexed { i, p ->
-            val isin = NportBestand.isinDer(p)
-            val symbol = (if (isin.isNotBlank()) NportBestand.gattungsKuerzel(isin) else null)
-                ?: NportBestand.gattungNachName(p)
+            val isin = NportBestand.isinOfPosition(p)
+            val symbol = (if (isin.isNotBlank()) NportBestand.shareClassSuffix(isin) else null)
+                ?: NportBestand.shareClassByName(p)
                 ?: ""
             Position(
                 name = namen[i],
@@ -60,10 +60,10 @@ object EtfOverlap084 {
     }
 
     // Converts a Yahoo holding (Durchschau.Bestand) into comparison positions.
-    fun ausBestand(b: Durchschau.Bestand): List<Position> =
+    fun positionsFromHoldings(b: Durchschau.Bestand): List<Position> =
         b.positionen.filter { it.anteil.isFinite() && it.anteil > 0.0 }.map { p ->
             Position(
-                name = NportBestand.kurzname(p.name).ifBlank { p.symbol },
+                name = NportBestand.shortSecurityName(p.name).ifBlank { p.symbol },
                 gewicht = p.anteil,
                 symbol = p.symbol,
             )
@@ -71,9 +71,9 @@ object EtfOverlap084 {
 
     // Computes the weighted overlap sum(min(w1_i, w2_i)), number and shares of common positions
     // as well as the list of all common securities sorted by overlap descending.
-    fun vergleichen(a: List<Position>, b: List<Position>): Ergebnis {
-        val eintraegeA = buendeln(a)
-        val eintraegeB = buendeln(b)
+    fun compareWith(a: List<Position>, b: List<Position>): Ergebnis {
+        val eintraegeA = bundle(a)
+        val eintraegeB = bundle(b)
         if (eintraegeA.isEmpty() || eintraegeB.isEmpty()) {
             return Ergebnis(0.0, 0, eintraegeA.size, eintraegeB.size, 0.0, 0.0, emptyList())
         }
@@ -91,14 +91,14 @@ object EtfOverlap084 {
         }
 
         val verbraucht = BooleanArray(eintraegeB.size)
-        fun frei(liste: List<Int>?): Int? = liste?.firstOrNull { !verbraucht[it] }
+        fun freeOnes(liste: List<Int>?): Int? = liste?.firstOrNull { !verbraucht[it] }
 
         val treffer = ArrayList<Treffer>()
         for (ea in eintraegeA) {
-            val idxB = (if (ea.isin.isNotEmpty()) frei(nachIsin[ea.isin]) else null)
-                ?: (if (ea.cusip.isNotEmpty()) frei(nachCusip[ea.cusip]) else null)
-                ?: (if (ea.symbolNorm.isNotEmpty()) frei(nachSymbol[ea.symbolNorm]) else null)
-                ?: (if (ea.nameNorm.isNotEmpty()) frei(nachName[ea.nameNorm]) else null)
+            val idxB = (if (ea.isin.isNotEmpty()) freeOnes(nachIsin[ea.isin]) else null)
+                ?: (if (ea.cusip.isNotEmpty()) freeOnes(nachCusip[ea.cusip]) else null)
+                ?: (if (ea.symbolNorm.isNotEmpty()) freeOnes(nachSymbol[ea.symbolNorm]) else null)
+                ?: (if (ea.nameNorm.isNotEmpty()) freeOnes(nachName[ea.nameNorm]) else null)
                 ?: continue
             verbraucht[idxB] = true
             val eb = eintraegeB[idxB]
@@ -134,8 +134,8 @@ object EtfOverlap084 {
         )
     }
 
-    fun vergleichenNport(a: NportBestand.Ergebnis, b: NportBestand.Ergebnis): Ergebnis =
-        vergleichen(ausNport(a), ausNport(b))
+    fun compareNport(a: NportBestand.Ergebnis, b: NportBestand.Ergebnis): Ergebnis =
+        compareWith(positionsFromNport(a), positionsFromNport(b))
 
     private class Eintrag(
         val name: String,
@@ -147,15 +147,15 @@ object EtfOverlap084 {
         val nameNorm: String,
     )
 
-    private fun buendeln(liste: List<Position>): List<Eintrag> {
+    private fun bundle(liste: List<Position>): List<Eintrag> {
         val gruppen = LinkedHashMap<String, MutableList<Eintrag>>()
         for (p in liste) {
             if (!p.gewicht.isFinite() || p.gewicht <= 0.0) continue
             val cusip = normCusip(p.cusip)
-            val isin = normIsin(p.isin).ifEmpty { NportBestand.isinAusCusip(cusip).orEmpty() }
+            val isin = normIsin(p.isin).ifEmpty { NportBestand.isinFromCusip(cusip).orEmpty() }
             val sym = p.symbol.trim().uppercase()
-            val symNorm = if (sym.isNotEmpty()) Durchschau.gleich(sym) else ""
-            val anzeige = NportBestand.kurzname(p.name).ifBlank { p.name.trim() }
+            val symNorm = if (sym.isNotEmpty()) Durchschau.isSameAs(sym) else ""
+            val anzeige = NportBestand.shortSecurityName(p.name).ifBlank { p.name.trim() }
             val nameNorm = normName(anzeige)
             val schluessel = when {
                 isin.isNotEmpty() -> "I:$isin"
@@ -193,7 +193,7 @@ object EtfOverlap084 {
     }
 
     private fun normName(name: String): String {
-        val s = NportBestand.kurzname(name).lowercase().filter { it.isLetterOrDigit() }
+        val s = NportBestand.shortSecurityName(name).lowercase().filter { it.isLetterOrDigit() }
         return if (s.length >= 3) s else ""
     }
 }

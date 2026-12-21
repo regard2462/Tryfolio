@@ -23,7 +23,7 @@ class EmpfindlichkeitTest {
     // Friday 8.1.2016 = day 16808; per week one Friday as weekly close
     private val ersterFreitag = 16_808L
 
-    private fun reihe(renditen: DoubleArray, freitagStunde: Int = 12, start: Double = 100.0): List<Candle> {
+    private fun seriesOf(renditen: DoubleArray, freitagStunde: Int = 12, start: Double = 100.0): List<Candle> {
         var kurs = start
         val aus = ArrayList<Candle>()
         for (i in 0..renditen.size) {
@@ -36,74 +36,74 @@ class EmpfindlichkeitTest {
         return aus
     }
 
-    private fun zufall(n: Int, seed: Long, sigma: Double = 0.02): DoubleArray = Random(seed).let { r -> DoubleArray(n) { r.nextGaussian() * sigma } }
+    private fun randomValue(n: Int, seed: Long, sigma: Double = 0.02): DoubleArray = Random(seed).let { r -> DoubleArray(n) { r.nextGaussian() * sigma } }
 
     private val seit = 0L
 
     @Test(timeout = 20_000)
-    fun bekannteAbhaengigkeitWirdGefunden() {
+    fun knownDependencyIsFound() {
         val n = 400
-        val m = zufall(n, 1)
-        val rauschen = zufall(n, 2, 0.01)
+        val m = randomValue(n, 1)
+        val rauschen = randomValue(n, 2, 0.01)
         val y = DoubleArray(n) { 1.5 * m[it] + rauschen[it] }
-        val e = Empfindlichkeit.rechnen(reihe(y), reihe(m), emptyMap(), seit)!!
+        val e = Empfindlichkeit.calculateIt(seriesOf(y), seriesOf(m), emptyMap(), seit)!!
         val k = e.markt!!
         assertEquals(1.5, k.wert, 0.12)
         assertEquals(Urteil.BELEGT, k.urteil)
         assertEquals(n, e.wochen)
         assertTrue(e.r2 > 0.8)
         assertEquals(e.r2, e.r2Markt, 1e-9)
-        assertEquals(Empfindlichkeit.Aussage.LAEUFT_MIT, Empfindlichkeit.aussage(k))
+        assertEquals(Empfindlichkeit.Aussage.LAEUFT_MIT, Empfindlichkeit.statementOf(k))
     }
 
     @Test(timeout = 20_000)
-    fun gegenlaeufigeGroesse() {
+    fun inverselyMovingFactor() {
         val n = 400
-        val m = zufall(n, 3)
-        val oel = zufall(n, 4)
-        val r = zufall(n, 5, 0.005)
+        val m = randomValue(n, 3)
+        val oel = randomValue(n, 4)
+        val r = randomValue(n, 5, 0.005)
         val y = DoubleArray(n) { 0.8 * m[it] - 0.6 * oel[it] + r[it] }
-        val e = Empfindlichkeit.rechnen(reihe(y), reihe(m), mapOf(Faktor.OEL to reihe(oel), Faktor.GOLD to reihe(zufall(n, 6))), seit)!!
+        val e = Empfindlichkeit.calculateIt(seriesOf(y), seriesOf(m), mapOf(Faktor.OEL to seriesOf(oel), Faktor.GOLD to seriesOf(randomValue(n, 6))), seit)!!
         val k = e.koeffizienten.first { it.faktor == Faktor.OEL }
         assertEquals(-0.6, k.wert, 0.1)
         assertEquals(Urteil.BELEGT, k.urteil)
-        assertEquals(Empfindlichkeit.Aussage.LAEUFT_GEGEN, Empfindlichkeit.aussage(k))
+        assertEquals(Empfindlichkeit.Aussage.LAEUFT_GEGEN, Empfindlichkeit.statementOf(k))
         // Gold has no share: stays outside the model
         assertTrue(Faktor.GOLD in e.ohneBeleg)
         assertTrue(e.r2 > e.r2Markt)
     }
 
     @Test(timeout = 20_000)
-    fun unabhaengigeReiheHatKeinenBeleg() {
+    fun independentSeriesHasNoEvidence() {
         val n = 400
-        val e = Empfindlichkeit.rechnen(
-            reihe(zufall(n, 10)), reihe(zufall(n, 11)),
-            mapOf(Faktor.OEL to reihe(zufall(n, 12)), Faktor.DOLLAR to reihe(zufall(n, 13))), seit,
+        val e = Empfindlichkeit.calculateIt(
+            seriesOf(randomValue(n, 10)), seriesOf(randomValue(n, 11)),
+            mapOf(Faktor.OEL to seriesOf(randomValue(n, 12)), Faktor.DOLLAR to seriesOf(randomValue(n, 13))), seit,
         )!!
         assertTrue(e.r2 < 0.1)
-        assertTrue(Empfindlichkeit.belegt(e).isEmpty())
+        assertTrue(Empfindlichkeit.significantCoefficients(e).isEmpty())
         assertTrue(e.markt!!.urteil != Urteil.BELEGT)
     }
 
     @Test(timeout = 20_000)
-    fun wechselndesVorzeichenWirdGemeldet() {
+    fun changingSignIsReported() {
         val n = 400
-        val m = zufall(n, 20)
-        val r = zufall(n, 21, 0.004)
+        val m = randomValue(n, 20)
+        val r = randomValue(n, 21, 0.004)
         val y = DoubleArray(n) { (if (it < n / 2) 1.0 else -1.0) * m[it] + r[it] }
-        val e = Empfindlichkeit.rechnen(reihe(y), reihe(m), emptyMap(), seit)!!
+        val e = Empfindlichkeit.calculateIt(seriesOf(y), seriesOf(m), emptyMap(), seit)!!
         val k = e.markt!!
         assertEquals(Urteil.WECHSELT, k.urteil)
-        assertEquals(Empfindlichkeit.Aussage.WECHSELT, Empfindlichkeit.aussage(k))
+        assertEquals(Empfindlichkeit.Aussage.WECHSELT, Empfindlichkeit.statementOf(k))
         assertTrue(k.haelften.first > 0.8 && k.haelften.second < -0.8)
     }
 
     @Test(timeout = 20_000)
-    fun zinsenInPunktenNichtInProzent() {
+    fun interestRatesInPointsNotPercent() {
         val n = 400
-        val m = zufall(n, 30)
-        val z = zufall(n, 31, 0.1)
-        val r = zufall(n, 32, 0.004)
+        val m = randomValue(n, 30)
+        val z = randomValue(n, 31, 0.1)
+        val r = randomValue(n, 32, 0.004)
         val y = DoubleArray(n) { 0.3 * m[it] + 0.05 * z[it] + r[it] }
         // Interest rate series as a level in percent: the change in points counts, not the log return
         var stand = 4.0
@@ -113,41 +113,41 @@ class EmpfindlichkeitTest {
             val f = (ersterFreitag + 7L * i) * tagMs + 12 * 3_600_000L
             zk += Candle(f, stand + 20, stand + 20, stand + 20, stand + 20)
         }
-        val e = Empfindlichkeit.rechnen(reihe(y), reihe(m), mapOf(Faktor.ZINS10J to zk), seit)!!
+        val e = Empfindlichkeit.calculateIt(seriesOf(y), seriesOf(m), mapOf(Faktor.ZINS10J to zk), seit)!!
         val k = e.koeffizienten.first { it.faktor == Faktor.ZINS10J }
         assertEquals(0.05, k.wert, 0.015)
         assertEquals(Urteil.BELEGT, k.urteil)
     }
 
     @Test(timeout = 20_000)
-    fun verschiedeneSchlusszeitenGehoerenZurSelbenWoche() {
+    fun differentCloseTimesBelongToSameWeek() {
         // Xetra closes Friday 15:30 UTC, New York 21:00 UTC (with the app's offset already after midnight)
         val n = 300
-        val m = zufall(n, 40)
-        val e = Empfindlichkeit.rechnen(reihe(m.copyOf(), freitagStunde = 15), reihe(m, freitagStunde = 21), emptyMap(), seit)!!
+        val m = randomValue(n, 40)
+        val e = Empfindlichkeit.calculateIt(seriesOf(m.copyOf(), freitagStunde = 15), seriesOf(m, freitagStunde = 21), emptyMap(), seit)!!
         assertEquals(1.0, e.markt!!.wert, 1e-6)
         assertEquals(1.0, e.r2, 1e-6)
         assertEquals(n, e.wochen)
     }
 
     @Test(timeout = 20_000)
-    fun zuKurzeReiheGibtNichts() {
+    fun tooShortSeriesGivesNothing() {
         val n = 60
-        assertNull(Empfindlichkeit.rechnen(reihe(zufall(n, 1)), reihe(zufall(n, 2)), emptyMap(), seit))
-        assertNull(Empfindlichkeit.rechnen(emptyList(), emptyList(), emptyMap(), seit))
+        assertNull(Empfindlichkeit.calculateIt(seriesOf(randomValue(n, 1)), seriesOf(randomValue(n, 2)), emptyMap(), seit))
+        assertNull(Empfindlichkeit.calculateIt(emptyList(), emptyList(), emptyMap(), seit))
     }
 
     @Test(timeout = 20_000)
-    fun seitSchneidetDenZeitraumAb() {
+    fun sinceCutsOffPeriod() {
         val n = 300
-        val m = zufall(n, 50)
-        val e = Empfindlichkeit.rechnen(reihe(m), reihe(m), emptyMap(), (ersterFreitag + 7L * 100) * tagMs)!!
+        val m = randomValue(n, 50)
+        val e = Empfindlichkeit.calculateIt(seriesOf(m), seriesOf(m), emptyMap(), (ersterFreitag + 7L * 100) * tagMs)!!
         assertTrue(e.wochen in 195..200)
     }
 
     // ---- real values ----
 
-    private fun fixture(): Map<String, List<Candle>> {
+    private fun fixtureData(): Map<String, List<Candle>> {
         val text = javaClass.getResourceAsStream("/empfindlichkeit_fixture.json")!!.readBytes().decodeToString()
         return Json.parseToJsonElement(text).jsonObject.mapValues { (_, v) ->
             v.jsonArray.map { p ->
@@ -157,21 +157,21 @@ class EmpfindlichkeitTest {
         }
     }
 
-    private fun echt(name: String): Empfindlichkeit.Ergebnis {
-        val f = fixture()
+    private fun isMeasured(name: String): Empfindlichkeit.Ergebnis {
+        val f = fixtureData()
         val weitere = mapOf(
             Faktor.HALBLEITER to f.getValue("sox"), Faktor.OEL to f.getValue("oel"), Faktor.DOLLAR to f.getValue("dollar"),
             Faktor.ZINS10J to f.getValue("zins"), Faktor.KUPFER to f.getValue("kupfer"), Faktor.GOLD to f.getValue("gold"),
             Faktor.CHINA to f.getValue("china"),
         )
-        return Empfindlichkeit.rechnen(f.getValue(name), f.getValue("markt"), weitere, 0L)!!
+        return Empfindlichkeit.calculateIt(f.getValue(name), f.getValue("markt"), weitere, 0L)!!
     }
 
     private fun k(e: Empfindlichkeit.Ergebnis, f: Faktor) = e.koeffizienten.first { it.faktor == f }
 
     @Test(timeout = 30_000)
-    fun nvidiaLaeuftMitDemHalbleiterindex() {
-        val e = echt("nvda")
+    fun nvidiaMovesWithSemiconductorIndex() {
+        val e = isMeasured("nvda")
         assertEquals(553, e.wochen)
         assertEquals(0.591091, e.r2, 1e-4)
         assertEquals(0.415533, e.r2Markt, 1e-4)
@@ -192,8 +192,8 @@ class EmpfindlichkeitTest {
     }
 
     @Test(timeout = 30_000)
-    fun volkswagenLaeuftMitDemMarkt() {
-        val e = echt("vow")
+    fun volkswagenMovesWithMarket() {
+        val e = isMeasured("vow")
         assertEquals(0.263572, e.r2, 1e-4)
         assertEquals(0.218643, e.r2Markt, 1e-4)
         val markt = k(e, Faktor.MARKT)
@@ -212,14 +212,14 @@ class EmpfindlichkeitTest {
     }
 
     @Test(timeout = 30_000)
-    fun alphaminLaeuftMitGold() {
-        val e = echt("afm")
+    fun alphaminMovesWithGold() {
+        val e = isMeasured("afm")
         assertEquals(0.089349, e.r2, 1e-4)
         assertEquals(0.038900, e.r2Markt, 1e-4)
         val gold = k(e, Faktor.GOLD)
         assertEquals(0.799509, gold.wert, 1e-4)
         assertEquals(Urteil.BELEGT, gold.urteil)
-        assertNotNull(Empfindlichkeit.belegt(e).firstOrNull { it.faktor == Faktor.GOLD })
+        assertNotNull(Empfindlichkeit.significantCoefficients(e).firstOrNull { it.faktor == Faktor.GOLD })
         // Market: clear only in the second half
         assertEquals(Urteil.NICHT_BELEGT, k(e, Faktor.MARKT).urteil)
         // Coefficient of determination small: the display must not hide it

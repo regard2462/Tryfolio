@@ -31,7 +31,7 @@ object Tresor {
     // Generates a new key only if there are no encrypted files yet. If the key is missing
     // despite existing files (e.g. after a system restore), an error is reported instead of replacing it.
     @Synchronized
-    private fun schluessel(): SecretKey {
+    private fun keyOf(): SecretKey {
         schluesselCache?.let { return it }
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         val vorhanden = (ks.getEntry(ALIAS, null) as? KeyStore.SecretKeyEntry)?.secretKey
@@ -49,27 +49,27 @@ object Tresor {
         return g.generateKey().also { schluesselCache = it }
     }
 
-    private fun datei(name: String) = File(ordner, name.filter { it.isLetterOrDigit() || it == '_' || it == '-' } + ".bin")
+    private fun fileOf(name: String) = File(ordner, name.filter { it.isLetterOrDigit() || it == '_' || it == '-' } + ".bin")
 
     @Synchronized
-    fun lesen(name: String): TresorLesen = runCatching {
-        val f = datei(name)
+    fun readFrom(name: String): TresorLesen = runCatching {
+        val f = fileOf(name)
         if (!f.exists()) return TresorLesen.Leer
-        val b = SichereDatei(f).lesen()
-        val g = TresorFormat.entschluesseln(schluessel(), name, b)
+        val b = SichereDatei(f).readFrom()
+        val g = TresorFormat.decrypt(keyOf(), name, b)
         // Old entry without AAD: rewrite with AAD immediately; if that fails, the old file stays readable
-        if (g.ohneAad) runCatching { SichereDatei(f).schreiben(TresorFormat.verschluesseln(schluessel(), name, g.wert)) }
+        if (g.ohneAad) runCatching { SichereDatei(f).writeOut(TresorFormat.encrypt(keyOf(), name, g.wert)) }
         TresorLesen.Wert(g.wert)
     }.getOrDefault(TresorLesen.Fehler)
 
     // null deletes the entry. Throws if it does not succeed.
     @Synchronized
-    fun schreiben(name: String, wert: String?) {
-        val f = datei(name)
+    fun writeOut(name: String, wert: String?) {
+        val f = fileOf(name)
         if (wert == null) {
             check(!f.exists() || f.delete()) { "delete failed" }
             return
         }
-        SichereDatei(f).schreiben(TresorFormat.verschluesseln(schluessel(), name, wert))
+        SichereDatei(f).writeOut(TresorFormat.encrypt(keyOf(), name, wert))
     }
 }

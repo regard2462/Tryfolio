@@ -16,7 +16,7 @@ object RisikoDiagramme {
 
     // Underwater: distance to the previous peak in percent (0 = new high, otherwise negative). Points without
     // a positive value are missing.
-    fun unterwasser(reihe: List<Pair<Long, Double>>): List<Pair<Long, Double>> {
+    fun underwaterSeries(reihe: List<Pair<Long, Double>>): List<Pair<Long, Double>> {
         val aus = ArrayList<Pair<Long, Double>>(reihe.size)
         var hoch = 0.0
         for ((t, v) in reihe.sortedBy { it.first }) {
@@ -32,8 +32,8 @@ object RisikoDiagramme {
     // in the first and last class (unterlauf, ueberlauf count these values).
     class Histogramm(val untergrenze: Double, val breite: Double, val anzahl: List<Int>, val unterlauf: Int, val ueberlauf: Int) {
         val n: Int get() = anzahl.sum()
-        fun rand(i: Int): Double = untergrenze + i * breite
-        val obergrenze: Double get() = rand(anzahl.size)
+        fun binEdge(i: Int): Double = untergrenze + i * breite
+        val obergrenze: Double get() = binEdge(anzahl.size)
     }
 
     // From this many returns on the distribution shows more than chance; the 5 % value in Risiko needs the same number.
@@ -43,7 +43,7 @@ object RisikoDiagramme {
 
     // Class width from 1, 2, 2.5 or 5 times a power of ten that divides the range into roughly klassen classes
     // (the next step above). This way zero always lies on an edge.
-    fun schoeneBreite(spanne: Double, klassen: Int = KLASSEN): Double {
+    fun niceBinWidth(spanne: Double, klassen: Int = KLASSEN): Double {
         val roh = spanne / klassen
         if (!(roh > 0.0) || !roh.isFinite()) return 0.0
         val hoch = floor(log10(roh)).toInt()
@@ -55,16 +55,16 @@ object RisikoDiagramme {
 
     // The range extends from the 1st to the 99th percentile of the returns (and further if einschliessen requires it, such as
     // VaR and ES), rounded to class edges. Null with fewer than minimum returns or without dispersion.
-    fun histogramm(
+    fun histogram(
         renditen: List<Double>, breite: Double? = null, minimum: Int = MIN_RENDITEN, einschliessen: List<Double> = emptyList(),
     ): Histogramm? {
         val r = renditen.filter { it.isFinite() }
         if (r.size < minimum || r.isEmpty()) return null
         val sortiert = r.sorted()
-        var lo = Risiko.quantil(sortiert, 0.01)
-        var hi = Risiko.quantil(sortiert, 0.99)
+        var lo = Risiko.quantileOfSorted(sortiert, 0.01)
+        var hi = Risiko.quantileOfSorted(sortiert, 0.99)
         einschliessen.filter { it.isFinite() }.forEach { lo = minOf(lo, it); hi = maxOf(hi, it) }
-        val w = breite ?: schoeneBreite(hi - lo)
+        val w = breite ?: niceBinWidth(hi - lo)
         if (!(w > 0.0)) return null
         // A small addition against rounding errors: 0,06 / 0,01 gives 5,999...
         val eps = 1e-9
@@ -89,8 +89,8 @@ object RisikoDiagramme {
     // Rolling return over fensterTage calendar days: per point the value against the last point on or before the day
     // fensterTage earlier. If this lies more than toleranzTage before it (gap in the data) or there is none, the
     // point is missing. Fraction, 0,1 = 10 %.
-    fun rollierendeRendite(reihe: List<Pair<Long, Double>>, fensterTage: Int = 365, toleranzTage: Int = 7): List<Pair<Long, Double>> {
-        val r = Risiko.taeglich(reihe).filter { it.second.isFinite() && it.second > 0.0 }
+    fun rollingReturn(reihe: List<Pair<Long, Double>>, fensterTage: Int = 365, toleranzTage: Int = 7): List<Pair<Long, Double>> {
+        val r = Risiko.dailyOnly(reihe).filter { it.second.isFinite() && it.second > 0.0 }
         val aus = ArrayList<Pair<Long, Double>>()
         var j = 0
         for (i in r.indices) {
@@ -105,9 +105,9 @@ object RisikoDiagramme {
     // Rolling volatility per year: standard deviation of the log daily returns of the last fenster
     // returns, times root of proJahr. A window only counts if all returns in it are valid and no more than
     // maxLueckeTage lie between two points. Fraction, 0,25 = 25 %.
-    fun rollierendeSchwankung(reihe: List<Pair<Long, Double>>, fenster: Int = 60, proJahr: Double = 252.0, maxLueckeTage: Int = 10): List<Pair<Long, Double>> {
+    fun rollingVolatility(reihe: List<Pair<Long, Double>>, fenster: Int = 60, proJahr: Double = 252.0, maxLueckeTage: Int = 10): List<Pair<Long, Double>> {
         if (fenster < 2) return emptyList()
-        val r = Risiko.taeglich(reihe)
+        val r = Risiko.dailyOnly(reihe)
         val rendite = arrayOfNulls<Double>(r.size)
         for (k in 1 until r.size) {
             val a = r[k - 1].second
@@ -130,7 +130,7 @@ object RisikoDiagramme {
     }
 
     // Return per year from the first and last point; null if the series is shorter than mindestJahre.
-    fun jahresrendite(reihe: List<Pair<Long, Double>>, mindestJahre: Double = 1.0): Double? {
+    fun annualizedReturn(reihe: List<Pair<Long, Double>>, mindestJahre: Double = 1.0): Double? {
         val r = reihe.filter { it.second.isFinite() && it.second > 0.0 }.sortedBy { it.first }
         if (r.size < 2) return null
         val jahre = (r.last().first - r.first().first) / JAHR
@@ -145,13 +145,13 @@ object RisikoDiagramme {
     // of the period up to the last point that must be covered by prices), otherwise a young security would be
     // extrapolated to one year. Volatility is the standard deviation of the log daily returns times root of the number
     // of returns per year. Null without 60 returns or under half a year.
-    fun renditeRisiko(reihe: List<Pair<Long, Double>>, von: Long, deckung: Double = 0.9): RenditeRisiko? {
-        val p = Risiko.taeglich(reihe.filter { it.first >= von && it.second.isFinite() && it.second > 0.0 })
+    fun returnAndRisk(reihe: List<Pair<Long, Double>>, von: Long, deckung: Double = 0.9): RenditeRisiko? {
+        val p = Risiko.dailyOnly(reihe.filter { it.first >= von && it.second.isFinite() && it.second > 0.0 })
         if (p.size < 61) return null
         val bis = p.last().first
         if (p.first().first - von > (1.0 - deckung) * (bis - von)) return null
         val jahre = (bis - p.first().first) / JAHR
-        val rendite = jahresrendite(p, 0.5) ?: return null
+        val rendite = annualizedReturn(p, 0.5) ?: return null
         val l = (1 until p.size).map { ln(p[it].second / p[it - 1].second) }
         val mittel = l.average()
         val sd = sqrt(l.sumOf { (it - mittel).pow(2) } / (l.size - 1))
@@ -162,8 +162,8 @@ object RisikoDiagramme {
 
     // Rectangle in pixels; left, top, right, bottom.
     class Rechteck(val l: Float, val o: Float, val r: Float, val u: Float) {
-        fun schneidet(a: Rechteck): Boolean = l < a.r && a.l < r && o < a.u && a.o < u
-        fun schneidetKreis(x: Float, y: Float, radius: Float): Boolean {
+        fun intersects(a: Rechteck): Boolean = l < a.r && a.l < r && o < a.u && a.o < u
+        fun intersectsCircle(x: Float, y: Float, radius: Float): Boolean {
             val dx = x - x.coerceIn(l, r)
             val dy = y - y.coerceIn(o, u)
             return dx * dx + dy * dy < radius * radius
@@ -177,7 +177,7 @@ object RisikoDiagramme {
     // maxAnzahl marks with text get the first spot right, left, above or below (then diagonal) where
     // the label stays within flaeche and touches neither another label nor any point or a blocked
     // rectangle. Where nothing is free, the label is missing. Result: index to top-left corner.
-    fun beschriftungen(
+    fun placeLabels(
         marken: List<Marke>, prioritaet: List<Int>, flaeche: Rechteck, gesperrt: List<Rechteck> = emptyList(),
         abstand: Float = 3f, maxAnzahl: Int = Int.MAX_VALUE, fern: List<Float> = emptyList(),
     ): Map<Int, Pair<Float, Float>> {
@@ -206,7 +206,7 @@ object RisikoDiagramme {
             val frei = kandidaten.firstOrNull { (x, y) ->
                 val r = Rechteck(x, y, x + w, y + h)
                 r.l >= flaeche.l && r.o >= flaeche.o && r.r <= flaeche.r && r.u <= flaeche.u &&
-                    belegt.none { it.schneidet(r) } && marken.none { r.schneidetKreis(it.x, it.y, it.radius) }
+                    belegt.none { it.intersects(r) } && marken.none { r.intersectsCircle(it.x, it.y, it.radius) }
             } ?: continue
             belegt += Rechteck(frei.first, frei.second, frei.first + w, frei.second + h)
             aus[i] = frei
@@ -215,7 +215,7 @@ object RisikoDiagramme {
     }
 
     // Nearest point to (x, y) within reichweite pixels (at least its radius); null if none is close enough.
-    fun naechster(marken: List<Marke>, x: Float, y: Float, reichweite: Float): Int? {
+    fun nextOne(marken: List<Marke>, x: Float, y: Float, reichweite: Float): Int? {
         var best: Int? = null
         var bestAbstand = Float.MAX_VALUE
         marken.forEachIndexed { i, m ->

@@ -12,7 +12,7 @@ import kotlinx.serialization.json.jsonPrimitive
 
 // Market caps from the websites of smaller exchanges (globe country sheet): one fetch per exchange and day, the app user fetches for
 // themselves (personal, non-commercial use), the source is shown on the country sheet. One reader per exchange for the real
-// response; matching to the companies of the bundle goes by name (namenGleich).
+// response; matching to the companies of the bundle goes by name (namesMatch).
 object Boersenfeeds {
     // wert in the currency of the exchange (waehrung ISO code), land = alpha-2 code
     data class Notierung(val name: String, val symbol: String, val wert: Double, val waehrung: String, val land: String, val branche: String = "")
@@ -30,22 +30,22 @@ object Boersenfeeds {
     // Dhaka and Chittagong: one fetch per company page, amount in millions of taka
     const val DHAKA_NAME = "Dhaka Stock Exchange"
     const val CHITTAGONG_NAME = "Chittagong Stock Exchange"
-    fun dhakaAdresse(kuerzel: String) = "https://www.dse.com.bd/company/" + kuerzel
-    fun chittagongAdresse(kuerzel: String) = "https://www.cse.com.bd/company/companydetails/" + kuerzel
+    fun dhakaUrl(kuerzel: String) = "https://www.dse.com.bd/company/" + kuerzel
+    fun chittagongUrl(kuerzel: String) = "https://www.cse.com.bd/company/companydetails/" + kuerzel
     const val WAEHRUNG_BD = "BDT"
 
-    fun quelleFuer(a2: String): Quelle? = ALLE.firstOrNull { a2 in it.laender }
+    fun sourceFor(a2: String): Quelle? = ALLE.firstOrNull { a2 in it.laender }
 
     // All sources of a country, also those with several fetches (BoersenfeedsMehr); Vietnam has three exchanges
-    fun quellenFuer(a2: String): List<Quelle> = (ALLE + BoersenfeedsMehr.ALLE).filter { a2 in it.laender }
+    fun sourcesBelongingTo(a2: String): List<Quelle> = (ALLE + BoersenfeedsMehr.ALLE).filter { a2 in it.laender }
 
     // Candidate and listing match: the candidate's id equals the listing's symbol ("ZSE:HT"), otherwise same name
-    fun passt(kennung: String, kandidatName: String, n: Notierung): Boolean =
-        (kennung.isNotBlank() && kennung == n.symbol) || namenGleich(kandidatName, n.name)
+    fun fitsTo(kennung: String, kandidatName: String, n: Notierung): Boolean =
+        (kennung.isNotBlank() && kennung == n.symbol) || namesMatch(kandidatName, n.name)
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    private fun zahl(s: String): Double? = s.trim().replace(Regex("[\\s\\u00a0,]"), "").toDoubleOrNull()
+    private fun numberFrom(s: String): Double? = s.trim().replace(Regex("[\\s\\u00a0,]"), "").toDoubleOrNull()
 
     // Colombo: {"reqTradeSummery":[{"name":"ABANS ELECTRICALS PLC","symbol":"ABAN.N0000","price":1011.25,"marketCap":5.1680538E9,...}]}.
     // Ordinary shares only (.N0000), the suffix .X0000 stands for non-voting shares.
@@ -61,7 +61,7 @@ object Boersenfeeds {
 
     // Karachi: table #screenerTable, per row <a class="tbl__symbol" ... data-title="Firmenname"> and then the cell of the
     // market cap with data-order in rupees (4th cell of the row). Subscription rights "(Right)" are dropped.
-    fun karatschi(html: String): List<Notierung> {
+    fun karachi(html: String): List<Notierung> {
         val aus = ArrayList<Notierung>()
         for (zeile in html.substringAfter("<tbody", "").split("<tr>").drop(1)) {
             val m = Regex("""class="tbl__symbol"[^>]*data-title="([^"]*)"[^>]*><strong>([^<]*)</strong>""").find(zeile) ?: continue
@@ -81,7 +81,7 @@ object Boersenfeeds {
         "PHARMA" to "pharma|health", "SOFTWARE" to "software|information|technolog", "VERKEHR" to "transport|logist|airline",
     )
 
-    private fun brancheAus(text: String): String {
+    private fun sectorFrom(text: String): String {
         val t = text.lowercase()
         return CASA_BRANCHEN.firstOrNull { (_, rx) -> Regex(rx).containsMatchIn(t) }?.first.orEmpty()
     }
@@ -95,7 +95,7 @@ object Boersenfeeds {
             val name = o["label"]?.jsonObject?.get("fr")?.jsonPrimitive?.contentOrNull?.trim() ?: return@mapNotNull null
             val v = o["cap"]?.takeIf { it !is JsonNull }?.jsonPrimitive?.doubleOrNull ?: return@mapNotNull null
             if (v <= 0) return@mapNotNull null
-            Notierung(name, name, v, "MAD", "MA", brancheAus(o["sector"]?.jsonObject?.get("en")?.jsonPrimitive?.contentOrNull.orEmpty()))
+            Notierung(name, name, v, "MAD", "MA", sectorFrom(o["sector"]?.jsonObject?.get("en")?.jsonPrimitive?.contentOrNull.orEmpty()))
         }
     }.getOrDefault(emptyList())
 
@@ -105,11 +105,11 @@ object Boersenfeeds {
 
     fun brvm(html: String): List<Notierung> {
         val aus = ArrayList<Notierung>()
-        for (zeile in Regex("<tr><td>(.*?)</tr>", RegexOption.DOT_MATCHES_ALL).findAllSparsam(html)) {
+        for (zeile in Regex("<tr><td>(.*?)</tr>", RegexOption.DOT_MATCHES_ALL).findAllSparingly(html)) {
             val z = Regex("<td[^>]*>(.*?)</td>", RegexOption.DOT_MATCHES_ALL).findAll("<td>" + zeile.groupValues[1]).map { it.groupValues[1].replace(Regex("<[^>]+>"), "").trim() }.toList()
             if (z.size < 7) continue
             val land = BRVM_LAND[z[0].lastOrNull() ?: continue] ?: continue
-            val v = zahl(z[5]) ?: continue
+            val v = numberFrom(z[5]) ?: continue
             if (v > 0) aus += Notierung(z[1].replace("&#039;", "'").replace("&amp;", "&"), z[0], v, "XOF", land)
         }
         return aus
@@ -128,11 +128,11 @@ object Boersenfeeds {
 
     // Dhaka: on the company page "Market cap" and in the following field "BDT 3,851.487 mn"; result in taka.
     fun dhaka(html: String): Double? =
-        Regex("""Market cap</span></div><div[^>]*>\s*BDT\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*mn""").find(html)?.groupValues?.get(1)?.let { zahl(it) }?.times(1e6)?.takeIf { it > 0 }
+        Regex("""Market cap</span></div><div[^>]*>\s*BDT\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*mn""").find(html)?.groupValues?.get(1)?.let { numberFrom(it) }?.times(1e6)?.takeIf { it > 0 }
 
     // Chittagong: table row "Market Capital in BDT (mn)" and the amount in the next cell; result in taka.
     fun chittagong(html: String): Double? =
-        Regex("""Market Capital in BDT \(mn\)\s*</td>\s*<td[^>]*>\s*([0-9][0-9,]*(?:\.[0-9]+)?)""").find(html)?.groupValues?.get(1)?.let { zahl(it) }?.times(1e6)?.takeIf { it > 0 }
+        Regex("""Market Capital in BDT \(mn\)\s*</td>\s*<td[^>]*>\s*([0-9][0-9,]*(?:\.[0-9]+)?)""").find(html)?.groupValues?.get(1)?.let { numberFrom(it) }?.times(1e6)?.takeIf { it > 0 }
 
     // Company name for comparison: without accents, case, legal forms and filler words
     private val FUELL = setOf("plc", "limited", "ltd", "pcl", "company", "co", "the", "sa", "s", "a", "inc", "corporation", "corp", "group", "holdings", "holding", "de", "du", "des", "of", "and", "&", "cote", "d'ivoire", "ci", "senegal", "sn", "benin", "bf", "mali", "niger", "togo")
@@ -140,15 +140,15 @@ object Boersenfeeds {
     // First words that alone do not designate a company
     private val GENERISCH = setOf("bank", "banque", "national", "international", "united", "first", "royal", "general", "central", "new", "south", "north", "east", "west", "african", "africa", "ceylon", "lanka", "commercial")
 
-    fun stamm(name: String): List<String> {
+    fun stemOf(name: String): List<String> {
         val n = java.text.Normalizer.normalize(name, java.text.Normalizer.Form.NFD).replace(app.tryfolio.engine.Muster.re("\\p{M}+"), "").lowercase()
         return n.replace(Regex("[^a-z0-9& ]+"), " ").split(' ').filter { it.isNotBlank() && it !in FUELL }
     }
 
     // Same company: same words, or the first (at least four-letter) word equal and the second, if both have one,
     // also equal. "Dialog" matches "Dialog Axiata", "Commercial Bank of Ceylon" matches "Commercial Bank of Ceylon PLC".
-    fun namenGleich(a: String, b: String): Boolean {
-        val x = stamm(a); val y = stamm(b)
+    fun namesMatch(a: String, b: String): Boolean {
+        val x = stemOf(a); val y = stemOf(b)
         if (x.isEmpty() || y.isEmpty()) return false
         if (x == y) return true
         if (x[0] != y[0] || x[0].length < 4) return false
@@ -157,13 +157,13 @@ object Boersenfeeds {
     }
 
     // Display name: all-uppercase names get capitalized initials, single abbreviations up to four letters (ABB, NLB, INA) stay
-    fun schoen(name: String): String =
+    fun prettifyName(name: String): String =
         if (name == name.uppercase() && name.any { it.isLetter() } && !(name.length <= 4 && ' ' !in name)) name.lowercase().split(' ').joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } } else name
 
     // Cache as text: one line per listing, fields separated by tab
-    fun speichern(l: List<Notierung>): String = l.joinToString("\n") { listOf(it.name, it.symbol, it.wert.toLong().toString(), it.waehrung, it.land, it.branche).joinToString("\t") }
+    fun persist(l: List<Notierung>): String = l.joinToString("\n") { listOf(it.name, it.symbol, it.wert.toLong().toString(), it.waehrung, it.land, it.branche).joinToString("\t") }
 
-    fun laden(text: String): List<Notierung> = text.lines().mapNotNull { z ->
+    fun loadFrom(text: String): List<Notierung> = text.lines().mapNotNull { z ->
         val f = z.split('\t'); if (f.size < 5) return@mapNotNull null
         Notierung(f[0], f[1], f[2].toDoubleOrNull() ?: return@mapNotNull null, f[3], f[4], f.getOrElse(5) { "" })
     }

@@ -33,7 +33,7 @@ object Plattform {
     }
 
     // Library/Application Support/Tryfolio; only the app can access it, iCloud and computer backups include it.
-    fun standardOrdner(): File {
+    fun defaultDataDir(): File {
         val basis = NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, true).firstOrNull() as? String
             ?: (platform.Foundation.NSHomeDirectory() + "/Library/Application Support")
         return File(basis, "Tryfolio")
@@ -61,11 +61,11 @@ object Plattform {
     fun asset(name: String): ByteArray {
         val wurzel = NSBundle.mainBundle.resourcePath ?: error("Ressource fehlt: $name")
         if (name.contains("..")) error("Ressource fehlt: $name")
-        return Dateien.lesen("$wurzel/assets/$name") ?: error("Ressource fehlt: $name")
+        return Dateien.readFrom("$wurzel/assets/$name") ?: error("Ressource fehlt: $name")
     }
 
     // Opens the app's settings in the Settings app (allow notifications).
-    fun appEinstellungenOeffnen() {
+    fun openAppSettings() {
         val url = NSURL.URLWithString(UIApplicationOpenSettingsURLString) ?: return
         UIApplication.sharedApplication.openURL(url, options = emptyMap<Any?, Any?>(), completionHandler = null)
     }
@@ -75,13 +75,13 @@ object Plattform {
         runCatching { Json.decodeFromString<Map<String, String>>(logoDatei.readText()).toMutableMap() }.getOrDefault(LinkedHashMap())
     }
 
-    fun logoLooksLaden(): Map<String, String> = app.tryfolio.ios.Sperre.mit { logoLooks.toMap() }
+    fun loadLogoLooks(): Map<String, String> = app.tryfolio.ios.Sperre.mit { logoLooks.toMap() }
 
-    fun logoLookSpeichern(symbol: String, wert: String) = app.tryfolio.ios.Sperre.mit {
+    fun saveLogoLook(symbol: String, wert: String) = app.tryfolio.ios.Sperre.mit {
         if (logoLooks[symbol] == wert) return@mit
         logoLooks[symbol] = wert
-        runCatching { SichereDatei(logoDatei).schreiben(Json.encodeToString(logoLooks.toMap()).encodeToByteArray()) }
+        runCatching { SichereDatei(logoDatei).writeOut(Json.encodeToString(logoLooks.toMap()).encodeToByteArray()) }
     }
 
-    fun istWlan(): Boolean = true
+    fun isWifi(): Boolean = true
 }

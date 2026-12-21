@@ -9,9 +9,9 @@ object ChartExportTexte {
         return t
     }
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
-    fun alle(deutsch: Boolean): Map<String, String> = if (deutsch) DE else EN
+    fun allOf(deutsch: Boolean): Map<String, String> = if (deutsch) DE else EN
 
     private val DE = mapOf(
         "letzter" to "Letzter Schlusskurs {0} vom {1}",

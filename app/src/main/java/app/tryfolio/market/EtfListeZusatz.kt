@@ -10,5 +10,5 @@ internal object EtfListeZusatz {
     val quelle: Pair<String, String>? = null
 
     // Products of the additional source; empty without an additional source or without an answer
-    suspend fun laden(state: AppState): List<EtfProdukte.Produkt> = emptyList()
+    suspend fun loadFrom(state: AppState): List<EtfProdukte.Produkt> = emptyList()
 }

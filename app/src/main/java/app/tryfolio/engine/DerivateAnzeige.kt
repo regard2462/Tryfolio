@@ -6,7 +6,7 @@ object DerivateAnzeige {
     enum class Zeigen { NUR_ZEILE, PLATZHALTER, BALKEN }
 
     // geladen: result is available; mitDaten: option volume above zero; erwartet: the security directly has a US option ticker
-    fun zeigen(geladen: Boolean, mitDaten: Boolean, erwartet: Boolean): Zeigen = when {
+    fun showIt(geladen: Boolean, mitDaten: Boolean, erwartet: Boolean): Zeigen = when {
         mitDaten -> Zeigen.BALKEN
         geladen -> Zeigen.NUR_ZEILE
         erwartet -> Zeigen.PLATZHALTER

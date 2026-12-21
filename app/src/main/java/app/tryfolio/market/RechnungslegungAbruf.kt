@@ -16,12 +16,12 @@ object RechnungslegungAbruf {
     private const val GUELTIG_MS = 24 * 3_600_000L
     private const val MAX_BYTES = 2_000_000
 
-    suspend fun standard(cik: String, kennung: String, jetzt: Long = System.currentTimeMillis()): Rechnungslegung.Standard? = sperre.withLock {
+    suspend fun standardSelection(cik: String, kennung: String, jetzt: Long = System.currentTimeMillis()): Rechnungslegung.Standard? = sperre.withLock {
         speicher[cik]?.takeIf { jetzt - it.first < GUELTIG_MS }?.let { return@withLock it.second }
         // null: no response (error, block); false: 404; true: present
         suspend fun da(namensraum: String): Boolean? {
             val a = try {
-                FirmaSec.anfrage(Historie078.conceptAdresse(cik, namensraum, "Assets"), kennung, max = MAX_BYTES)
+                FirmaSec.buildRequest(Historie078.conceptUrl(cik, namensraum, "Assets"), kennung, max = MAX_BYTES)
             } catch (e: FirmaSec.Gesperrt) {
                 return null
             }
@@ -33,7 +33,7 @@ object RechnungslegungAbruf {
         }
         val us = da(Rechnungslegung.NAMENSRAUM_US) ?: return@withLock null
         val ifrs = if (us) false else da(Rechnungslegung.NAMENSRAUM_IFRS) ?: return@withLock null
-        val st = Rechnungslegung.ausProben(us, ifrs)
+        val st = Rechnungslegung.standardFromProbes(us, ifrs)
         speicher[cik] = jetzt to st
         st
     }

@@ -27,7 +27,7 @@ import kotlin.math.abs
 // after release) and the normal vertical mouse wheel while the row still has room in that direction; at the
 // edge the wheel goes back to the page. With senkrechtesRad = false (tall areas such as charts) only the
 // horizontal wheel counts, so that the page does not get stuck when scrolling. Counterpart on Android under the same name.
-fun Modifier.horizontalScrollMaus(state: ScrollState, senkrechtesRad: Boolean = true): Modifier = composed {
+fun Modifier.horizontalMouseScroll(state: ScrollState, senkrechtesRad: Boolean = true): Modifier = composed {
     val scope = rememberCoroutineScope()
     val slop = LocalViewConfiguration.current.touchSlop
     val behaelt = androidx.compose.runtime.remember(state) { app.tryfolio.ui.ZeileBehaelt(state) }

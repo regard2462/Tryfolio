@@ -35,23 +35,23 @@ class TradeRepublicImportTest {
     private val kuerzel = mapOf("DE0000000001" to "BSP.DE", "CA0000000002" to "NEU.TO", "ETH" to "ETH-EUR")
 
     @Test
-    fun erkenntDieDatei() {
-        assertTrue(TradeRepublicImport.erkennen(datei))
-        assertFalse(TradeRepublicImport.erkennen("{\"app\":\"troetenrepublik\"}"))
+    fun detectsTheFile() {
+        assertTrue(TradeRepublicImport.recognize(datei))
+        assertFalse(TradeRepublicImport.recognize("{\"app\":\"troetenrepublik\"}"))
     }
 
     @Test
-    fun csvMitKommaImFeld() {
-        val z = TradeRepublicImport.lesen(datei)
+    fun csvWithCommaInField() {
+        val z = TradeRepublicImport.readFrom(datei)
         assertEquals(12, z.size)
         assertEquals("Text, mit Komma", z[0].text)
-        assertEquals("ETH", TradeRepublicImport.kryptoKuerzel("XF000ETH0019"))
-        assertEquals("MELANIA", TradeRepublicImport.kryptoKuerzel("XF00MELANIA2"))
+        assertEquals("ETH", TradeRepublicImport.cryptoTicker("XF000ETH0019"))
+        assertEquals("MELANIA", TradeRepublicImport.cryptoTicker("XF00MELANIA2"))
     }
 
     @Test
-    fun depotUndBargeld() {
-        val e = TradeRepublicImport.konto(TradeRepublicImport.lesen(datei), kuerzel, Account(ersteListe = listOf("SAP.DE")), 1_800_000_000_000L)
+    fun portfolioAndCash() {
+        val e = TradeRepublicImport.accountOf(TradeRepublicImport.readFrom(datei), kuerzel, Account(ersteListe = listOf("SAP.DE")), 1_800_000_000_000L)
         val k = e.konto
         // 1000 - 501 - 701 + 400 - 1 - 2,50 - 31 + 0,20 - 301 + 1,50 - 50
         assertEquals(1000 - 501 - 701 + 400 - 1 - 2.5 - 31 + 0.2 - 301 + 1.5 - 50, k.cash, 1e-9)
@@ -83,8 +83,8 @@ class TradeRepublicImportTest {
     }
 
     @Test
-    fun offeneWerteOhneKursWerdenGemeldet() {
-        val e = TradeRepublicImport.konto(TradeRepublicImport.lesen(datei), kuerzel - "CA0000000002", Account(), 1_800_000_000_000L)
+    fun openStocksWithoutPriceAreReported() {
+        val e = TradeRepublicImport.accountOf(TradeRepublicImport.readFrom(datei), kuerzel - "CA0000000002", Account(), 1_800_000_000_000L)
         assertEquals(listOf("Neu AG" to 30.0), e.ohneKurs)
     }
 }

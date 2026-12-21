@@ -28,10 +28,10 @@ class TerminErinnerungRueckkehrBildTest : BildTestBasis() {
     private lateinit var app: TestApp
     private val symbol = "NVO"
 
-    @Before fun anlegen() { app = AppSzenen.erzeugen() }
-    @After fun weg() { app.schliessen() }
+    @Before fun createEntry() { app = AppSzenen.createExport() }
+    @After fun pathOf() { app.closeIt() }
 
-    private fun zeigen() {
+    private fun showIt() {
         val profil = MarketApi.Profile(earningsDate = System.currentTimeMillis() + 10 * 86_400_000L)
         compose.setContent { TryfolioTheme(dark = false) { EventsSheet(app.state, symbol, "Novo Nordisk", profil, null) {} } }
         compose.waitForIdle()
@@ -39,47 +39,47 @@ class TerminErinnerungRueckkehrBildTest : BildTestBasis() {
         compose.waitForIdle()
     }
 
-    private fun vorlauf(): Int? = Terminerinnerung.vorlauf(app.state.account.value.alerts, symbol, Alarmarten.QUARTAL)
+    private fun leadDays(): Int? = Terminerinnerung.leadDays(app.state.account.value.alerts, symbol, Alarmarten.QUARTAL)
 
-    private fun glockeAntippen() {
+    private fun tapBell() {
         compose.onNodeWithContentDescription("Glocke zum Termin", useUnmergedTree = true).performClick()
         compose.waitForIdle()
         compose.mainClock.advanceTimeBy(1_000)
         compose.waitForIdle()
     }
 
-    @Test fun glockeRichtetErinnerungEinUndSchliessenFuehrtZumEreignisseBlattZurueck() {
-        zeigen()
+    @Test fun bellSetsReminderAndCloseReturnsToEvents() {
+        showIt()
         compose.onNodeWithText("Ereignisse").assertIsDisplayed()
-        assertNull(vorlauf())
-        glockeAntippen()
+        assertNull(leadDays())
+        tapBell()
         // First tap: default lead time of one day, the reminder sheet is there
-        assertEquals(Terminerinnerung.STANDARD, vorlauf())
+        assertEquals(Terminerinnerung.STANDARD, leadDays())
         compose.onNodeWithText("Erinnerung entfernen").assertIsDisplayed()
         // Change the lead time
         compose.onNodeWithText("3 Tage vorher").performClick()
         compose.waitForIdle()
-        assertEquals(3, vorlauf())
+        assertEquals(3, leadDays())
         compose.onNodeWithText("1 Woche vorher").performClick()
         compose.waitForIdle()
-        assertEquals(7, vorlauf())
+        assertEquals(7, leadDays())
         // Close by swiping: the events sheet is there again, the reminder stays set
         compose.onNodeWithText("Erinnerung").performTouchInput { swipeDown(startY = top + 10f, endY = top + 1500f, durationMillis = 300) }
         compose.waitForIdle()
         compose.mainClock.advanceTimeBy(1_000)
         compose.waitForIdle()
         compose.onNodeWithText("Ereignisse").assertIsDisplayed()
-        assertEquals(7, vorlauf())
+        assertEquals(7, leadDays())
     }
 
-    @Test fun entfernenSchliesstNurDasErinnerungsBlatt() {
-        zeigen()
-        glockeAntippen()
+    @Test fun removeClosesOnlyReminderSheet() {
+        showIt()
+        tapBell()
         compose.onNodeWithText("Erinnerung entfernen").performClick()
         compose.waitForIdle()
         compose.mainClock.advanceTimeBy(1_000)
         compose.waitForIdle()
-        assertNull(vorlauf())
+        assertNull(leadDays())
         compose.onNodeWithText("Ereignisse").assertIsDisplayed()
     }
 }

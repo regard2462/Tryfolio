@@ -15,7 +15,7 @@ import androidx.compose.ui.unit.dp
 // ganzeBreite: the entry never wraps (single-line label), then its full width counts instead of the longest word.
 // gleicheHoehe: entries of a row are equally high (for columns that align their value at the bottom).
 @Composable
-internal fun AdaptivRaster(
+internal fun AdaptiveGrid(
     spalten: Int,
     modifier: Modifier = Modifier,
     abstandX: Dp = 12.dp,
@@ -57,16 +57,16 @@ internal fun AdaptivRaster(
 }
 
 // Name for screen readers on a control that has no text itself (switch, checkbox). Changes nothing on screen.
-internal fun Modifier.beschreibung(text: String): Modifier = this.semantics { contentDescription = text }
+internal fun Modifier.tradeDescription(text: String): Modifier = this.semantics { contentDescription = text }
 
 // Number with unit as one word: no line break separates amount and currency symbol.
-internal fun String.ohneUmbruch(): String = replace(' ', ' ')
+internal fun String.nonBreaking(): String = replace(' ', ' ')
 
 // Row of individual parts, flush left and right, equal gaps (like a Row with equally weighted spacers).
 // If the parts no longer fit side by side with a large system font, they move as a whole into a second line without any
 // text wrapping or shrinking. With normal font it looks like the plain Row.
 @Composable
-internal fun ZeileMitUmbruch(modifier: Modifier = Modifier, minAbstand: Dp = 0.dp, content: @Composable () -> Unit) {
+internal fun WrappingRow(modifier: Modifier = Modifier, minAbstand: Dp = 0.dp, content: @Composable () -> Unit) {
     Layout(content = content, modifier = modifier) { teile, c ->
         val breite = if (c.hasBoundedWidth) c.maxWidth else teile.sumOf { it.maxIntrinsicWidth(Constraints.Infinity) }
         if (teile.isEmpty()) return@Layout layout(breite, 0) {}

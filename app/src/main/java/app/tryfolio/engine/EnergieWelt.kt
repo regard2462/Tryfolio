@@ -34,9 +34,9 @@ object EnergieWelt {
 
     // Read the file; null if it does not fit (no JSON, nonsensical year, series of a block of different length, consumption
     // and production of different length). A file without countries is valid, its section stays invisible.
-    fun lesen(text: String): Datei? = runCatching {
+    fun readFrom(text: String): Datei? = runCatching {
         val d = json.decodeFromString(Datei.serializer(), text)
-        if (Alter.tag(d.stand) == null) return null
+        if (Alter.dayOf(d.stand) == null) return null
         listOfNotNull(d.oel, d.gas, d.fackel).forEach { b ->
             if (b.ab !in 1900..2100) return null
             val n = b.jahre
@@ -45,7 +45,7 @@ object EnergieWelt {
         d
     }.getOrNull()
 
-    val datei: Datei? by lazy { runCatching { lesen(app.tryfolio.market.Daten.text(DATEI)) }.getOrNull() }
+    val datei: Datei? by lazy { runCatching { readFrom(app.tryfolio.market.Daten.text(DATEI)) }.getOrNull() }
 
     // A country in a ranking: value in the year, value in the year before and share of the sum of all countries in percent
     class Eintrag(val land: Land, val wert: Double, val vorjahr: Double?, val anteil: Double) {
@@ -56,22 +56,22 @@ object EnergieWelt {
     // year with few reports does not shift the ranking). summe: sum of all countries in this year; jahr: the year.
     class Rang(val jahr: Int, val summe: Double, val eintraege: List<Eintrag>) {
         // Share of the first n countries in the sum in percent
-        fun spitze(n: Int): Double = eintraege.take(n).sumOf { it.anteil }
+        fun topOf(n: Int): Double = eintraege.take(n).sumOf { it.anteil }
     }
 
-    fun rang(b: Block, verbrauch: Boolean = false, mindestens: Int = 10): Rang? {
-        fun reihe(l: Land) = if (verbrauch) l.v else l.f
+    fun rankOf(b: Block, verbrauch: Boolean = false, mindestens: Int = 10): Rang? {
+        fun seriesOf(l: Land) = if (verbrauch) l.v else l.f
         val n = b.jahre
         // A year only counts when almost all countries have reported (the EIA first delivers the previous year's consumption only for
         // the OECD; without China and India the share of the USA would be 45 % instead of 20 %)
-        val zahl = (0 until n).map { k -> b.laender.count { reihe(it).getOrNull(k) != null } }
+        val zahl = (0 until n).map { k -> b.laender.count { seriesOf(it).getOrNull(k) != null } }
         val schwelle = maxOf(minOf(mindestens, b.laender.size).coerceAtLeast(1), ((zahl.maxOrNull() ?: 0) * 0.8).toInt())
         val i = (n - 1 downTo 0).firstOrNull { k -> zahl[k] >= schwelle } ?: return null
-        val summe = b.laender.sumOf { reihe(it).getOrNull(i) ?: 0.0 }
+        val summe = b.laender.sumOf { seriesOf(it).getOrNull(i) ?: 0.0 }
         if (summe <= 0) return null
         val liste = b.laender.mapNotNull { l ->
-            val w = reihe(l).getOrNull(i)?.takeIf { it > 0 } ?: return@mapNotNull null
-            Eintrag(l, w, reihe(l).getOrNull(i - 1), w / summe * 100)
+            val w = seriesOf(l).getOrNull(i)?.takeIf { it > 0 } ?: return@mapNotNull null
+            Eintrag(l, w, seriesOf(l).getOrNull(i - 1), w / summe * 100)
         }.sortedByDescending { it.wert }
         return Rang(b.ab + i, summe, liste)
     }
@@ -80,7 +80,7 @@ object EnergieWelt {
     // both values are missing.
     class Netto(val land: Land, val saldo: Double)
 
-    fun netto(b: Block, jahr: Int): List<Netto> {
+    fun netPositions(b: Block, jahr: Int): List<Netto> {
         val i = jahr - b.ab
         return b.laender.mapNotNull { l ->
             val f = l.f.getOrNull(i) ?: return@mapNotNull null
@@ -90,9 +90,9 @@ object EnergieWelt {
     }
 
     // Largest exporting and importing countries, n each
-    fun ausfuhr(netto: List<Netto>, n: Int): List<Netto> = netto.filter { it.saldo > 0 }.take(n)
-    fun einfuhr(netto: List<Netto>, n: Int): List<Netto> = netto.filter { it.saldo < 0 }.sortedBy { it.saldo }.take(n)
+    fun netExporters(netto: List<Netto>, n: Int): List<Netto> = netto.filter { it.saldo > 0 }.take(n)
+    fun netImporters(netto: List<Netto>, n: Int): List<Netto> = netto.filter { it.saldo < 0 }.sortedBy { it.saldo }.take(n)
 
     // Is there data to show in the block?
-    fun hat(b: Block?, verbrauch: Boolean = false): Boolean = b != null && b.laender.any { l -> (if (verbrauch) l.v else l.f).any { it != null } }
+    fun hasEntry(b: Block?, verbrauch: Boolean = false): Boolean = b != null && b.laender.any { l -> (if (verbrauch) l.v else l.f).any { it != null } }
 }

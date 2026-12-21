@@ -38,28 +38,28 @@ class ZonedDateTime private constructor(
     fun toInstant(): Instant = Instant.ofEpochSecond(toEpochSecond(), ortszeit.nano.toLong())
 
     /** New local time in the same zone; the previous offset stays where it is valid (overlap in autumn). */
-    private fun ortsNeu(neu: LocalDateTime): ZonedDateTime = if (neu == ortszeit) this else ofLocal(neu, zone, offset)
+    private fun withNewLocalTime(neu: LocalDateTime): ZonedDateTime = if (neu == ortszeit) this else ofLocal(neu, zone, offset)
 
-    private fun zeitpunktNeu(neu: LocalDateTime): ZonedDateTime = ofInstant(neu, offset, zone)
+    private fun withNewInstant(neu: LocalDateTime): ZonedDateTime = ofInstant(neu, offset, zone)
 
     fun with(adjuster: TemporalAdjuster): ZonedDateTime = when (adjuster) {
-        is LocalDate -> ortsNeu(LocalDateTime.of(adjuster, ortszeit.toLocalTime()))
-        is LocalTime -> ortsNeu(LocalDateTime.of(ortszeit.toLocalDate(), adjuster))
-        is LocalDateTime -> ortsNeu(adjuster)
+        is LocalDate -> withNewLocalTime(LocalDateTime.of(adjuster, ortszeit.toLocalTime()))
+        is LocalTime -> withNewLocalTime(LocalDateTime.of(ortszeit.toLocalDate(), adjuster))
+        is LocalDateTime -> withNewLocalTime(adjuster)
         is OffsetDateTime -> ofLocal(adjuster.toLocalDateTime(), zone, adjuster.offset)
         is Instant -> ofInstant(adjuster, zone)
         is ZoneOffset -> if (adjuster != offset && zone.rules.isValidOffset(ortszeit, adjuster)) ZonedDateTime(ortszeit, adjuster, zone) else this
         else -> adjuster.adjustInto(this) as ZonedDateTime
     }
 
-    fun withYear(year: Int): ZonedDateTime = ortsNeu(ortszeit.withYear(year))
-    fun withMonth(month: Int): ZonedDateTime = ortsNeu(ortszeit.withMonth(month))
-    fun withDayOfMonth(dayOfMonth: Int): ZonedDateTime = ortsNeu(ortszeit.withDayOfMonth(dayOfMonth))
-    fun withDayOfYear(dayOfYear: Int): ZonedDateTime = ortsNeu(ortszeit.withDayOfYear(dayOfYear))
-    fun withHour(hour: Int): ZonedDateTime = ortsNeu(ortszeit.withHour(hour))
-    fun withMinute(minute: Int): ZonedDateTime = ortsNeu(ortszeit.withMinute(minute))
-    fun withSecond(second: Int): ZonedDateTime = ortsNeu(ortszeit.withSecond(second))
-    fun withNano(nanoOfSecond: Int): ZonedDateTime = ortsNeu(ortszeit.withNano(nanoOfSecond))
+    fun withYear(year: Int): ZonedDateTime = withNewLocalTime(ortszeit.withYear(year))
+    fun withMonth(month: Int): ZonedDateTime = withNewLocalTime(ortszeit.withMonth(month))
+    fun withDayOfMonth(dayOfMonth: Int): ZonedDateTime = withNewLocalTime(ortszeit.withDayOfMonth(dayOfMonth))
+    fun withDayOfYear(dayOfYear: Int): ZonedDateTime = withNewLocalTime(ortszeit.withDayOfYear(dayOfYear))
+    fun withHour(hour: Int): ZonedDateTime = withNewLocalTime(ortszeit.withHour(hour))
+    fun withMinute(minute: Int): ZonedDateTime = withNewLocalTime(ortszeit.withMinute(minute))
+    fun withSecond(second: Int): ZonedDateTime = withNewLocalTime(ortszeit.withSecond(second))
+    fun withNano(nanoOfSecond: Int): ZonedDateTime = withNewLocalTime(ortszeit.withNano(nanoOfSecond))
 
     fun withZoneSameInstant(zone: ZoneId): ZonedDateTime = if (zone == this.zone) this else ofInstant(ortszeit, offset, zone)
     fun withZoneSameLocal(zone: ZoneId): ZonedDateTime = if (zone == this.zone) this else ofLocal(ortszeit, zone, offset)
@@ -75,14 +75,14 @@ class ZonedDateTime private constructor(
         return if (gueltig.size == 2 && gueltig[1] != offset) ZonedDateTime(ortszeit, gueltig[1], zone) else this
     }
 
-    fun plusYears(years: Long): ZonedDateTime = ortsNeu(ortszeit.plusYears(years))
-    fun plusMonths(months: Long): ZonedDateTime = ortsNeu(ortszeit.plusMonths(months))
-    fun plusWeeks(weeks: Long): ZonedDateTime = ortsNeu(ortszeit.plusWeeks(weeks))
-    fun plusDays(days: Long): ZonedDateTime = ortsNeu(ortszeit.plusDays(days))
-    fun plusHours(hours: Long): ZonedDateTime = zeitpunktNeu(ortszeit.plusHours(hours))
-    fun plusMinutes(minutes: Long): ZonedDateTime = zeitpunktNeu(ortszeit.plusMinutes(minutes))
-    fun plusSeconds(seconds: Long): ZonedDateTime = zeitpunktNeu(ortszeit.plusSeconds(seconds))
-    fun plusNanos(nanos: Long): ZonedDateTime = zeitpunktNeu(ortszeit.plusNanos(nanos))
+    fun plusYears(years: Long): ZonedDateTime = withNewLocalTime(ortszeit.plusYears(years))
+    fun plusMonths(months: Long): ZonedDateTime = withNewLocalTime(ortszeit.plusMonths(months))
+    fun plusWeeks(weeks: Long): ZonedDateTime = withNewLocalTime(ortszeit.plusWeeks(weeks))
+    fun plusDays(days: Long): ZonedDateTime = withNewLocalTime(ortszeit.plusDays(days))
+    fun plusHours(hours: Long): ZonedDateTime = withNewInstant(ortszeit.plusHours(hours))
+    fun plusMinutes(minutes: Long): ZonedDateTime = withNewInstant(ortszeit.plusMinutes(minutes))
+    fun plusSeconds(seconds: Long): ZonedDateTime = withNewInstant(ortszeit.plusSeconds(seconds))
+    fun plusNanos(nanos: Long): ZonedDateTime = withNewInstant(ortszeit.plusNanos(nanos))
 
     fun minusYears(years: Long): ZonedDateTime = plusYears(-years)
     fun minusMonths(months: Long): ZonedDateTime = plusMonths(-months)
@@ -132,14 +132,14 @@ class ZonedDateTime private constructor(
     }
 
     companion object {
-        fun ofInstant(instant: Instant, zone: ZoneId): ZonedDateTime = erzeuge(instant.epochSecond, instant.nano, zone)
+        fun ofInstant(instant: Instant, zone: ZoneId): ZonedDateTime = createInstant(instant.epochSecond, instant.nano, zone)
 
         fun ofInstant(localDateTime: LocalDateTime, offset: ZoneOffset, zone: ZoneId): ZonedDateTime =
             if (zone.rules.isValidOffset(localDateTime, offset)) ZonedDateTime(localDateTime, offset, zone)
-            else erzeuge(localDateTime.toEpochSecond(offset), localDateTime.nano, zone)
+            else createInstant(localDateTime.toEpochSecond(offset), localDateTime.nano, zone)
 
-        private fun erzeuge(epochSecond: Long, nanoOfSecond: Int, zone: ZoneId): ZonedDateTime {
-            val offset = ZoneOffset.ofTotalSeconds(zone.rules.versatz(epochSecond))
+        private fun createInstant(epochSecond: Long, nanoOfSecond: Int, zone: ZoneId): ZonedDateTime {
+            val offset = ZoneOffset.ofTotalSeconds(zone.rules.moveTextPosition(epochSecond))
             return ZonedDateTime(LocalDateTime.ofEpochSecond(epochSecond, nanoOfSecond, offset), offset, zone)
         }
 
@@ -162,7 +162,7 @@ class ZonedDateTime private constructor(
                 val o = rules.getOffset(Instant.EPOCH)
                 return ZonedDateTime(localDateTime, o, zone)
             }
-            val lage = rules.lage(localDateTime.toEpochSecond(ZoneOffset.UTC))
+            val lage = rules.situationOf(localDateTime.toEpochSecond(ZoneOffset.UTC))
             return when (lage.gueltig.size) {
                 1 -> ZonedDateTime(localDateTime, ZoneOffset.ofTotalSeconds(lage.gueltig[0]), zone)
                 0 -> ZonedDateTime(localDateTime.plusSeconds((lage.nachher - lage.vorher).toLong()), ZoneOffset.ofTotalSeconds(lage.nachher), zone)
@@ -186,9 +186,9 @@ class ZonedDateTime private constructor(
             if (temporal is ZonedDateTime) return temporal
             if (temporal is OffsetDateTime) return temporal.toZonedDateTime()
             try {
-                val zone = (temporal as? java.time.format.Geparst)?.zoneOderVersatz() ?: ZoneId.from(temporal)
+                val zone = (temporal as? java.time.format.Geparst)?.zoneOrOffset() ?: ZoneId.from(temporal)
                 return if (temporal.isSupported(ChronoField.INSTANT_SECONDS)) {
-                    erzeuge(temporal.getLong(ChronoField.INSTANT_SECONDS), temporal.get(ChronoField.NANO_OF_SECOND), zone)
+                    createInstant(temporal.getLong(ChronoField.INSTANT_SECONDS), temporal.get(ChronoField.NANO_OF_SECOND), zone)
                 } else of(LocalDateTime.from(temporal), zone)
             } catch (e: DateTimeException) {
                 throw DateTimeException("Unable to obtain ZonedDateTime from TemporalAccessor: $temporal", e)
@@ -196,7 +196,7 @@ class ZonedDateTime private constructor(
         }
 
         fun parse(text: CharSequence?): ZonedDateTime = parse(text, DateTimeFormatter.ISO_ZONED_DATE_TIME)
-        fun parse(text: CharSequence?, formatter: DateTimeFormatter): ZonedDateTime = formatter.parseZu(text, "ZonedDateTime") { from(it) }
+        fun parse(text: CharSequence?, formatter: DateTimeFormatter): ZonedDateTime = formatter.parseAs(text, "ZonedDateTime") { from(it) }
     }
 }
 
@@ -312,6 +312,6 @@ class OffsetDateTime private constructor(private val ortszeit: LocalDateTime, va
         }
 
         fun parse(text: CharSequence?): OffsetDateTime = parse(text, DateTimeFormatter.ISO_OFFSET_DATE_TIME)
-        fun parse(text: CharSequence?, formatter: DateTimeFormatter): OffsetDateTime = formatter.parseZu(text, "OffsetDateTime") { from(it) }
+        fun parse(text: CharSequence?, formatter: DateTimeFormatter): OffsetDateTime = formatter.parseAs(text, "OffsetDateTime") { from(it) }
     }
 }

@@ -15,7 +15,7 @@ object ChartTag {
     // May a new trading day already have begun after the day of this series? Without a trading window of the series the day of the last
     // candle applies. At the weekend no new day begins for securities with trading breaks (Friday stays the state), round-the-clock
     // securities (crypto) start anew every day. Holidays are unknown: there the day counts as possible, the fetch then brings the same prices.
-    fun neuerTagMoeglich(serie: Series, jetzt: Long, zone: ZoneId): Boolean {
+    fun isNewDayPossible(serie: Series, jetzt: Long, zone: ZoneId): Boolean {
         val kerzen = serie.candles
         if (kerzen.isEmpty()) return false
         val hatFenster = serie.dayStart > 0L && serie.dayEnd > serie.dayStart
@@ -30,6 +30,6 @@ object ChartTag {
     }
 
     // Is the series' trading window currently running (pre-market to after-hours)? Then the chart keeps reloading.
-    fun fensterLaeuft(serie: Series, jetzt: Long): Boolean =
+    fun isWindowRunning(serie: Series, jetzt: Long): Boolean =
         serie.dayStart > 0L && serie.dayEnd > serie.dayStart && jetzt in serie.dayStart..serie.dayEnd
 }

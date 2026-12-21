@@ -11,7 +11,7 @@ import app.tryfolio.market.SecRueckfall
 
 // Credit of the source directly next to CoinGecko's data (crypto search, trending coins), in the app's note font.
 @Composable
-internal fun CoinGeckoNennung(modifier: Modifier = Modifier) {
+internal fun CoinGeckoAttribution(modifier: Modifier = Modifier) {
     Text(
         SecRueckfall.COINGECKO_NENNUNG,
         style = MaterialTheme.typography.bodySmall,

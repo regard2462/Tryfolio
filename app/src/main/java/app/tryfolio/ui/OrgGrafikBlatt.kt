@@ -59,19 +59,19 @@ private const val LESBAR = 0.8f
 // modell: builds the model from the keys of the expanded groups. schluessel: changes with the data, then the
 // sheet rebuilds. dateiBasis: part of the file name on export.
 @Composable
-internal fun OrgGrafikBlatt(
+internal fun OrgChartSheet(
     state: AppState, titel: String, dateiBasis: String, schluessel: Any?, modell: (Set<String>) -> OrgGrafik.Modell,
     onZiel: (OrgGrafik.Ziel) -> Unit, onZu: () -> Unit, rahmen: ((OrgGrafik.Modell) -> OrgRahmenAngaben)? = null,
 ) {
     Dialog(onDismissRequest = onZu, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            OrgGrafikInhalt(state, titel, dateiBasis, schluessel, modell, onZiel, onZu, rahmen)
+            OrgChartContent(state, titel, dateiBasis, schluessel, modell, onZiel, onZu, rahmen)
         }
     }
 }
 
 @Composable
-private fun OrgGrafikInhalt(
+private fun OrgChartContent(
     state: AppState, titel: String, dateiBasis: String, schluessel: Any?, modell: (Set<String>) -> OrgGrafik.Modell,
     onZiel: (OrgGrafik.Ziel) -> Unit, onZu: () -> Unit, rahmen: ((OrgGrafik.Modell) -> OrgRahmenAngaben)?,
 ) {
@@ -87,18 +87,18 @@ private fun OrgGrafikInhalt(
         OrgSchrift(messer, typo.labelLarge, typo.titleSmall, typo.labelSmall, typo.labelMedium, typo.labelSmall, dichte)
     }
     // Same colors remain the same object so that panning and zooming do not rebuild the shapes
-    val farben = netzFarben().let { c -> remember(c.text, c.flaeche, c.rand, c.grau, c.gutA, c.gutB, c.gutC, c.start, c.knoten, c.aufStart, c.ring) { c } }
-    val inhalt = remember(m, schrift) { m.knoten.distinctBy { it.id }.associate { it.id to messeOrgKasten(schrift, it) } }
+    val farben = networkColors().let { c -> remember(c.text, c.flaeche, c.rand, c.grau, c.gutA, c.gutB, c.gutC, c.start, c.knoten, c.aufStart, c.ring) { c } }
+    val inhalt = remember(m, schrift) { m.knoten.distinctBy { it.id }.associate { it.id to measureOrgBox(schrift, it) } }
     val labels = remember(m, schrift) {
-        m.kanten.withIndex().filter { !it.value.text.isNullOrBlank() }.associate { it.index to messeOrgLabel(schrift, it.value.text.orEmpty()) }
+        m.kanten.withIndex().filter { !it.value.text.isNullOrBlank() }.associate { it.index to measureOrgLabel(schrift, it.value.text.orEmpty()) }
     }
     val an = remember(m, inhalt, labels) {
-        OrgGrafik.anordnen(
+        OrgGrafik.arrange(
             m, inhalt.mapValues { OrgGrafik.Groesse(it.value.b, it.value.h) }, labels.mapValues { OrgGrafik.Groesse(it.value.b, it.value.h) },
-            OrgGrafik.Mass.fuer(dichte),
+            OrgGrafik.Mass.forItem(dichte),
         )
     }
-    val formen = remember(m, an, inhalt, labels, farben) { orgFormen(m, an, inhalt, labels, farben, dichte) }
+    val formen = remember(m, an, inhalt, labels, farben) { orgShapes(m, an, inhalt, labels, farben, dichte) }
 
     var skala by remember { mutableStateOf(1f) }
     var versatz by remember { mutableStateOf(Offset.Zero) }
@@ -128,7 +128,7 @@ private fun OrgGrafikInhalt(
     val formenJetzt = rememberUpdatedState(formen)
     val farbenJetzt = rememberUpdatedState(farben)
 
-    fun doppeltipp(p: Offset) {
+    fun handleDoubleTap(p: Offset) {
         val a = anJetzt.value
         val fl = flaecheJetzt.value
         if (a.kaesten.isEmpty() || fl.width == 0) return
@@ -147,9 +147,9 @@ private fun OrgGrafikInhalt(
 
     // Info sheet (Wikipedia and links) for a box without its own sheet: same path as in the list
     var info by remember { mutableStateOf<OrgGrafik.Ziel.Info?>(null) }
-    info?.let { z -> OrgInfoBlatt(state, z) { info = null } }
+    info?.let { z -> OrgInfoSheet(state, z) { info = null } }
 
-    fun tippe(z: OrgGrafik.Ziel) {
+    fun tapText(z: OrgGrafik.Ziel) {
         if (z is OrgGrafik.Ziel.Umschalten) offen = if (z.schluessel in offen) offen - z.schluessel else offen + z.schluessel
         else if (z is OrgGrafik.Ziel.Info) info = z
         else onZiel(z)
@@ -159,11 +159,11 @@ private fun OrgGrafikInhalt(
     var svgAblage by remember { mutableStateOf<String?>(null) }
     val rahmenJetzt = rememberUpdatedState(rahmen)
     svgAblage?.let { n ->
-        GrafikAblage({
+        GraphicStorage({
             // The export is light like the other images, the on-screen drawing follows the app theme
-            val hell = helleExportFarben()
-            val r = rahmenJetzt.value?.let { orgRahmen(it(mJetzt.value), mJetzt.value, hell, sprache == app.tryfolio.data.Lang.DE) }
-            val hf = orgFormen(mJetzt.value, anJetzt.value, inhaltJetzt.value, labelsJetzt.value, hell, dichte)
+            val hell = lightExportColors()
+            val r = rahmenJetzt.value?.let { orgFrame(it(mJetzt.value), mJetzt.value, hell, sprache == app.tryfolio.data.Lang.DE) }
+            val hf = orgShapes(mJetzt.value, anJetzt.value, inhaltJetzt.value, labelsJetzt.value, hell, dichte)
             orgSvg(hf, anJetzt.value, hell, dichte, r).encodeToByteArray()
         }, n, "image/svg+xml") { svgAblage = null }
     }
@@ -172,7 +172,7 @@ private fun OrgGrafikInhalt(
         Row(Modifier.fillMaxWidth().padding(start = 8.dp, top = 8.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onZu) { Icon(Icons.AutoMirrored.Filled.ArrowBack, S.back) }
             Text(titel, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
-            IconButton(enabled = an.kaesten.isNotEmpty(), onClick = { svgAblage = svgDateiname("tryfolio-organigramm", dateiBasis, NetzAnzeige.heute(), "organigramm") }) {
+            IconButton(enabled = an.kaesten.isNotEmpty(), onClick = { svgAblage = svgFileName("tryfolio-organigramm", dateiBasis, NetzAnzeige.heute(), "organigramm") }) {
                 Icon(Icons.Outlined.FileDownload, OrgGrafikTexte.t("export"), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
             }
         }
@@ -183,9 +183,9 @@ private fun OrgGrafikInhalt(
                         detectTapGestures(
                             onTap = { p ->
                                 val w = (p - versatzJetzt.value) / skalaJetzt.value
-                                orgZielAn(mJetzt.value, anJetzt.value, inhaltJetzt.value, w.x, w.y)?.let { tippe(it) }
+                                orgTargetAt(mJetzt.value, anJetzt.value, inhaltJetzt.value, w.x, w.y)?.let { tapText(it) }
                             },
-                            onDoubleTap = { p -> doppeltipp(p) },
+                            onDoubleTap = { p -> handleDoubleTap(p) },
                         )
                     }
                     .pointerInput(Unit) {
@@ -218,7 +218,7 @@ private fun OrgGrafikInhalt(
                 withTransform({
                     translate(versatz.x, versatz.y)
                     scale(skala, skala, pivot = Offset.Zero)
-                }) { zeichneOrg(formen) }
+                }) { drawOrg(formen) }
             }
         }
     }

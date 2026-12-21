@@ -18,7 +18,7 @@ import app.tryfolio.engine.WarnRueckblick
 // [Outlook 0.77] Strength of a signal as a small column of four bars: as many filled as the level says.
 // Measured strength filled, set only as an outline.
 @Composable
-internal fun StaerkeBalken(s: Staerke, modifier: Modifier = Modifier) {
+internal fun StrengthBar(s: Staerke, modifier: Modifier = Modifier) {
     val farbe = MaterialTheme.colorScheme.onSurface
     val leer = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.28f)
     Canvas(modifier.width(20.dp).height(12.dp)) {
@@ -45,10 +45,10 @@ private val signalCache = HashMap<String, Staerke>()
 private val blasenCache = HashMap<String, Staerke>()
 
 // Strength of an entry of the outlook from the bundled reviews (computed once per key).
-internal fun ausblickStaerke(schluessel: String): Staerke =
+internal fun outlookStrength(schluessel: String): Staerke =
     signalCache.getOrPut(schluessel) {
-        AusblickStaerke.fuerSignal(schluessel, RUECKBLICK, WarnRueckblick.datei, app.tryfolio.nyFedRezessionBekannt())
+        AusblickStaerke.strengthForSignal(schluessel, RUECKBLICK, WarnRueckblick.datei, app.tryfolio.knownNyFedRecession())
     }
 
-internal fun blasenStaerke(schluessel: String): Staerke =
-    blasenCache.getOrPut(schluessel) { AusblickStaerke.fuerBlase(schluessel, WarnRueckblick.datei) }
+internal fun bubbleStrength(schluessel: String): Staerke =
+    blasenCache.getOrPut(schluessel) { AusblickStaerke.strengthForBubble(schluessel, WarnRueckblick.datei) }

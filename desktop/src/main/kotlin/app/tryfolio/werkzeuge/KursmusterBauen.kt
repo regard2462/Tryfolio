@@ -11,7 +11,7 @@ import java.time.LocalDate
 // Invocation: gradlew :desktop:kursmuster -Pdaten=<folder> [-Pziel=<file>] [-Phalbjahr=<file>]
 // The same series produce assets/indikatoren/halbjahr.json (winter against summer half-year, engine/Halbjahr.kt).
 
-private fun tagesreihe(ordner: File, name: String): Pair<LongArray, DoubleArray> {
+private fun dailySeries(ordner: File, name: String): Pair<LongArray, DoubleArray> {
     val z = File(ordner, "$name.csv").readLines().mapNotNull { l ->
         val p = l.split(',')
         if (p.size < 2) return@mapNotNull null
@@ -25,23 +25,23 @@ private fun tagesreihe(ordner: File, name: String): Pair<LongArray, DoubleArray>
 fun main(args: Array<String>) {
     val ordner = File(args[0])
     val ziel = File(args[1])
-    val (spTage, spKurs) = tagesreihe(ordner, "y_gspc")
-    val (daxTage, daxKurs) = tagesreihe(ordner, "y_gdaxi")
+    val (spTage, spKurs) = dailySeries(ordner, "y_gspc")
+    val (daxTage, daxKurs) = dailySeries(ordner, "y_gdaxi")
     val indizes = listOfNotNull(
-        Kursmuster.rechnen("sp500", spTage, spKurs, mitZyklus = true),
-        Kursmuster.rechnen("dax", daxTage, daxKurs, mitZyklus = false),
+        Kursmuster.calculateIt("sp500", spTage, spKurs, mitZyklus = true),
+        Kursmuster.calculateIt("dax", daxTage, daxKurs, mitZyklus = false),
     )
     require(indizes.size == 2) { "Reihen zu kurz" }
     // As of: last full month of the shorter evaluation
     val stand = indizes.minOf { it.monatBis }
-    ziel.writeText(Kursmuster.schreiben(Kursmuster.Datei(stand, indizes)))
+    ziel.writeText(Kursmuster.writeOut(Kursmuster.Datei(stand, indizes)))
     for (i in indizes) {
         println("${i.id}: Jahre ${i.vonJahr} bis ${i.bisJahr}, Monate ${i.monatVon} bis ${i.monatBis}")
         if (i.zyklus.isNotEmpty()) println("  Zyklus " + i.zyklus.joinToString { "${it.mittel} (${it.positiv}/${it.anzahl})" })
         println("  Monate " + i.monate.joinToString { "${it.mittel} (${it.positiv}/${it.anzahl})" })
     }
-    val halb = listOfNotNull(Halbjahr.rechnen("sp500", spTage, spKurs), Halbjahr.rechnen("dax", daxTage, daxKurs))
+    val halb = listOfNotNull(Halbjahr.calculateIt("sp500", spTage, spKurs), Halbjahr.calculateIt("dax", daxTage, daxKurs))
     require(halb.size == 2) { "Reihen zu kurz fuer die Halbjahre" }
-    args.getOrNull(2)?.takeIf { it.isNotBlank() }?.let { File(it).writeText(Halbjahr.schreiben(Halbjahr.Datei(stand, halb))) }
+    args.getOrNull(2)?.takeIf { it.isNotBlank() }?.let { File(it).writeText(Halbjahr.writeOut(Halbjahr.Datei(stand, halb))) }
     for (h in halb) println("${h.id}: Halbjahre ${h.vonJahr} bis ${h.bisJahr}, Winter ${h.winter.mittel}, Sommer ${h.sommer.mittel}, vorn ${h.winterVorn}/${h.jahre}, Regel ${h.regelJahr}, Halten ${h.haltenJahr}")
 }

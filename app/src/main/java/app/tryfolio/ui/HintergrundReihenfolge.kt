@@ -33,20 +33,20 @@ internal object HintergrundReihenfolge {
 
     private val rangMap: Map<String, Int> = HINTERGRUND_REIHENFOLGE.withIndex().associate { (i, id) -> id to i }
 
-    fun rang(id: String): Int = rangMap[id] ?: HINTERGRUND_REIHENFOLGE.size
+    fun rankOf(id: String): Int = rangMap[id] ?: HINTERGRUND_REIHENFOLGE.size
 
     // Orders arbitrary section IDs strictly by HINTERGRUND_REIHENFOLGE (independent of the input order).
-    fun ordneIds(ids: Iterable<String>): List<String> =
-        ids.distinct().sortedWith(compareBy<String>({ rang(it) }, { it }))
+    fun sortIds(ids: Iterable<String>): List<String> =
+        ids.distinct().sortedWith(compareBy<String>({ rankOf(it) }, { it }))
 
     // Orders already loaded models strictly by HINTERGRUND_REIHENFOLGE (independent of the loading order).
-    fun <T> ordneModelle(modelle: Map<String, T>): List<Pair<String, T>> =
-        ordneIds(modelle.keys).mapNotNull { id -> modelle[id]?.let { id to it } }
+    fun <T> sortModels(modelle: Map<String, T>): List<Pair<String, T>> =
+        sortIds(modelle.keys).mapNotNull { id -> modelle[id]?.let { id to it } }
 
     // Fixed slot list in canonical order: sections still loading keep their fixed place (LAEDT),
     // finished ones with data are BEREIT, finished ones without data are LEER.
     fun slots(aktiveIds: Iterable<String>, geladen: Set<String>, fertig: Set<String>): List<HintergrundSlot> =
-        ordneIds(aktiveIds).map { id ->
+        sortIds(aktiveIds).map { id ->
             val zustand = when {
                 id in geladen -> SlotZustand.BEREIT
                 id in fertig -> SlotZustand.LEER
@@ -56,11 +56,11 @@ internal object HintergrundReihenfolge {
         }
 
     // Visible slots (without those finished empty) in strictly fixed order.
-    fun sichtbareSlots(aktiveIds: Iterable<String>, geladen: Set<String>, fertig: Set<String>): List<HintergrundSlot> =
+    fun visibleSlots(aktiveIds: Iterable<String>, geladen: Set<String>, fertig: Set<String>): List<HintergrundSlot> =
         slots(aktiveIds, geladen, fertig).filter { it.zustand != SlotZustand.LEER }
 
     // Per card: may it be shown already? True if no card before it is still open.
-    fun freigegeben(z: List<KartenZustand>): List<Boolean> {
+    fun releasedCards(z: List<KartenZustand>): List<Boolean> {
         var offenDavor = false
         return z.map { s ->
             val frei = !offenDavor
@@ -70,8 +70,8 @@ internal object HintergrundReihenfolge {
     }
 
     // The indices of the visible cards in fixed order (prefix release, empty cards show nothing).
-    fun sichtbar(z: List<KartenZustand>): List<Int> {
-        val frei = freigegeben(z)
+    fun isShown(z: List<KartenZustand>): List<Int> {
+        val frei = releasedCards(z)
         return z.indices.filter { frei[it] && z[it] == KartenZustand.GELADEN }
     }
 }

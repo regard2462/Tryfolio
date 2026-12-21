@@ -65,13 +65,13 @@ private val FAKTOR_JAHRE = listOf(3, 5, 10)
 // Monthly returns of the portfolio in dollars; usAnteil: share of securities with trading currency dollar; ohneKurse: securities without a series.
 private class DepotReihe(val monate: Map<Int, Pair<Double, Double>>, val usAnteil: Double, val ohneKurse: Int)
 
-private suspend fun depotReihe(state: AppState, items: List<ValuedPosition>): DepotReihe = coroutineScope {
+private suspend fun portfolioReturnSeries(state: AppState, items: List<ValuedPosition>): DepotReihe = coroutineScope {
     val jetzt = System.currentTimeMillis()
     val summe = items.sumOf { it.value }
     // Daily prices per security, four at a time
     val kurse = HashMap<String, List<Pair<Long, Double>>>()
     for (teil in items.map { it.position.symbol }.distinct().chunked(4)) {
-        teil.map { s -> async { s to state.dailyGesamt(s).map { it.t to it.close } } }.awaitAll().forEach { kurse[it.first] = it.second }
+        teil.map { s -> async { s to state.dailyTotalReturn(s).map { it.t to it.close } } }.awaitAll().forEach { kurse[it.first] = it.second }
     }
     val wechsel = HashMap<String, List<Pair<Long, Double>>>()
     var us = 0.0
@@ -79,7 +79,7 @@ private suspend fun depotReihe(state: AppState, items: List<ValuedPosition>): De
     val bestand = items.map { vp ->
         val s = vp.position.symbol
         val reihe = kurse[s].orEmpty()
-        val waehrung = state.quotes.value[s]?.nativeCurrency?.let { ExchangeRates.hauptwaehrung(it) }
+        val waehrung = state.quotes.value[s]?.nativeCurrency?.let { ExchangeRates.majorCurrency(it) }
         if (waehrung == "USD") us += vp.value
         // Convert other trading currencies via their dollar rate; without it the security does not count
         val fx: List<Pair<Long, Double>>? = when {
@@ -87,11 +87,11 @@ private suspend fun depotReihe(state: AppState, items: List<ValuedPosition>): De
             waehrung == "USD" -> emptyList()
             else -> wechsel.getOrPut(waehrung) { state.dailyCloses(waehrung + "USD=X").map { it.t to it.close } }.takeIf { it.size >= 40 }
         }
-        val renditen = if (reihe.size < 40 || fx == null) emptyMap() else Faktorzerlegung.monatsrenditen(reihe, fx.takeIf { it.isNotEmpty() }, jetzt)
+        val renditen = if (reihe.size < 40 || fx == null) emptyMap() else Faktorzerlegung.monthlyReturns(reihe, fx.takeIf { it.isNotEmpty() }, jetzt)
         if (renditen.isEmpty()) ohne++
         Faktorzerlegung.Bestand(vp.value, renditen)
     }
-    DepotReihe(withContext(Dispatchers.Default) { Faktorzerlegung.depotMonate(bestand) }, if (summe > 0) us / summe else 0.0, ohne)
+    DepotReihe(withContext(Dispatchers.Default) { Faktorzerlegung.portfolioMonths(bestand) }, if (summe > 0) us / summe else 0.0, ohne)
 }
 
 private class FaktorStand(
@@ -100,8 +100,8 @@ private class FaktorStand(
 )
 
 @Composable
-internal fun FaktorTool(state: AppState) {
-    val valuation = depotBewertung(state)
+internal fun FactorTool(state: AppState) {
+    val valuation = portfolioValuation(state)
     val items = valuation.positions.filter { !it.position.isDerivative && it.value > 0 }
     if (items.isEmpty()) { ToolNote(S.ptNoPurchases); return }
     // Empty: chosen by the portfolio (mostly dollar securities: USA, otherwise World)
@@ -111,7 +111,7 @@ internal fun FaktorTool(state: AppState) {
     var versuch by remember { mutableIntStateOf(0) }
     val schluessel = items.joinToString("|") { it.key + ":" + it.qty }
     val depot by produceState<DepotReihe?>(null, schluessel) {
-        value = runCatching { depotReihe(state, items) }.getOrNull() ?: DepotReihe(emptyMap(), 0.0, items.size)
+        value = runCatching { portfolioReturnSeries(state, items) }.getOrNull() ?: DepotReihe(emptyMap(), 0.0, items.size)
     }
     val d = depot
     val region = wahl.ifEmpty { if (d == null || d.usAnteil >= 0.6) USA else FaktorAbruf.WELT }
@@ -119,7 +119,7 @@ internal fun FaktorTool(state: AppState) {
         fkText("faktoren"), listOf(fkText("region.usa") to USA, fkText("region.welt") to FaktorAbruf.WELT, fkText("region.ohneUsa") to FaktorAbruf.WELT_OHNE_USA),
         region,
     ) { wahl = it }
-    ToolZeit(S.widgetZeitraum, FAKTOR_JAHRE.map { S.toolYearsKurz(it) to it }, jahre) { jahre = it }
+    ToolPeriodChoice(S.widgetZeitraum, FAKTOR_JAHRE.map { S.toolYearsShort(it) to it }, jahre) { jahre = it }
     if (d == null) { ToolNote(S.toolLoading); return }
     val stand by produceState<FaktorStand?>(null, d, region, jahre, versuch) {
         value = null
@@ -128,10 +128,10 @@ internal fun FaktorTool(state: AppState) {
             val renditen = d.monate.mapValues { it.value.first }
             if (daten == null) FaktorStand(null, emptyList(), 0.0, 0, true, FaktorAbruf.ausfall)
             else {
-                val e = Faktorzerlegung.zerlegen(renditen, daten, jahre * 12)
-                val gemeinsam = Faktorzerlegung.gemeinsameMonate(renditen, daten).takeLast(jahre * 12)
+                val e = Faktorzerlegung.splitApart(renditen, daten, jahre * 12)
+                val gemeinsam = Faktorzerlegung.commonMonths(renditen, daten).takeLast(jahre * 12)
                 FaktorStand(
-                    e, Faktorzerlegung.rollend(renditen, daten, jahre * 12), gemeinsam.mapNotNull { d.monate[it]?.second }.takeIf { it.isNotEmpty() }?.average() ?: 0.0,
+                    e, Faktorzerlegung.rollingLoadings(renditen, daten, jahre * 12), gemeinsam.mapNotNull { d.monate[it]?.second }.takeIf { it.isNotEmpty() }?.average() ?: 0.0,
                     gemeinsam.size, false,
                 )
             }
@@ -143,33 +143,33 @@ internal fun FaktorTool(state: AppState) {
     if (e == null) {
         if (s.datenFehlen) EmptyHint(fkText("ohneDaten", fkText("quelle." + (s.ausfall ?: "french"))), S.erneutVersuchen to { versuch += 1 })
         else ToolNote(fkText("zuKurz", Faktorzerlegung.MIN_MONATE.toString(), s.monate.toString()))
-        FaktorQuellen(region)
+        FactorSources(region)
         return
     }
     val signal = LocalSignal.current
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     // An estimate with implausible loadings (World: size +9) shows no numbers, only how little it explains
-    if (app.tryfolio.engine.Runde13b.faktorUnbrauchbar(e.r2, e.ladungen.map { it.wert }, e.ladungen.map { it.bis - it.von })) {
+    if (app.tryfolio.engine.Runde13b.isFactorUnusable(e.r2, e.ladungen.map { it.wert }, e.ladungen.map { it.bis - it.von })) {
         Text(
             app.tryfolio.i18n.Runde13bTexte.t("faktor.unbrauchbar", Fmt.pct(e.r2 * 100, 0)), style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.padding(horizontal = 20.dp).padding(top = 16.dp, bottom = 6.dp),
         )
         KeyValueRow(
             fkText("erklaert"), Fmt.pct(e.r2 * 100, 0),
-            hint = fkText("zeitraum", e.monate.toString(), monatText(e.von), monatText(e.bis)),
+            hint = fkText("zeitraum", e.monate.toString(), yearMonthLabel(e.von), yearMonthLabel(e.bis)),
         )
         KeyValueRow(
             fkText("abdeckung"), Fmt.pct(s.abdeckung * 100, 0),
             hint = if (d.ohneKurse > 0) fkText("ohneKurse", d.ohneKurse.toString()) else null,
         )
-        HinweisInfo(fkText("hinweis"), kurz = hinweisText("histPrognose"))
-        FaktorQuellen(region)
+        NoteInfo(fkText("hinweis"), kurz = infoNoteText("histPrognose"))
+        FactorSources(region)
         return
     }
 
     // Key message in everyday language: annual return versus what the orientation would suggest, with range
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 16.dp, bottom = 6.dp)) {
-        InfoKopf(fkText("alpha.titel"), fkText("alpha.info"))
+        InfoHeader(fkText("alpha.titel"), fkText("alpha.info"))
         Text(
             Fmt.signedPct(e.alphaJahr * 100, 1), style = MaterialTheme.typography.headlineMedium,
             color = if (e.alphaBelegt) signal.forChange(e.alphaJahr) else MaterialTheme.colorScheme.onSurface, maxLines = 1, softWrap = false,
@@ -183,10 +183,10 @@ internal fun FaktorTool(state: AppState) {
     }
     KeyValueRow(
         fkText("erklaert"), Fmt.pct(e.r2 * 100, 0),
-        hint = fkText("zeitraum", e.monate.toString(), monatText(e.von), monatText(e.bis)),
+        hint = fkText("zeitraum", e.monate.toString(), yearMonthLabel(e.von), yearMonthLabel(e.bis)),
     )
     // If the model explains little or loadings and ranges are out of proportion (World: size +9, explains 21 %), that is stated
-    if (app.tryfolio.engine.Runde9bLogik.faktorUnsicher(e.r2, e.ladungen.map { it.wert }, e.ladungen.map { it.bis - it.von })) {
+    if (app.tryfolio.engine.Runde9bLogik.isFactorUncertain(e.r2, e.ladungen.map { it.wert }, e.ladungen.map { it.bis - it.von })) {
         Text(
             app.tryfolio.i18n.Runde9bTexte.t("faktor.unsicher"), style = MaterialTheme.typography.bodySmall, color = grau,
             modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 4.dp),
@@ -199,34 +199,34 @@ internal fun FaktorTool(state: AppState) {
 
     // Loadings as word and scale with marker and range
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 14.dp)) {
-        InfoKopf(fkText("ladungen.titel"), fkText("ladungen.info"))
+        InfoHeader(fkText("ladungen.titel"), fkText("ladungen.info"))
     }
-    e.ladungen.forEach { l -> LadungZeile(l) }
+    e.ladungen.forEach { l -> FactorLoadingRow(l) }
 
-    AufklappAbschnitt("faktor-beitraege", fkText("beitrag.titel"), fkText("beitrag.info")) {
+    ExpandableSection("faktor-beitraege", fkText("beitrag.titel"), fkText("beitrag.info")) {
         KeyValueRow(fkText("beitrag.zins"), Fmt.signedPct(e.zinsJahr * 100, 1))
         e.ladungen.forEach { l -> KeyValueRow(fkText("f." + l.faktor.name), Fmt.signedPct(l.beitragJahr * 100, 1), valueColor = signal.forChange(l.beitragJahr)) }
         KeyValueRow(fkText("beitrag.rest"), Fmt.signedPct(e.alphaJahr * 100, 1), valueColor = if (e.alphaBelegt) signal.forChange(e.alphaJahr) else null)
         KeyValueRow(fkText("beitrag.summe"), Fmt.signedPct(e.renditeJahr * 100, 1), hint = fkText("beitrag.summeHinweis"))
     }
-    AufklappAbschnitt("faktor-rollend", fkText("rollend.titel", Faktorzerlegung.FENSTER.toString()), fkText("rollend.info", Faktorzerlegung.FENSTER.toString())) {
-        if (s.rollend.size < 2) LeerZustand(fkText("rollend.leer", Faktorzerlegung.ROLLEND_AB.toString()))
+    ExpandableSection("faktor-rollend", fkText("rollend.titel", Faktorzerlegung.FENSTER.toString()), fkText("rollend.info", Faktorzerlegung.FENSTER.toString())) {
+        if (s.rollend.size < 2) EmptyState(fkText("rollend.leer", Faktorzerlegung.ROLLEND_AB.toString()))
         else Faktor.entries.forEach { f ->
-            Zwischenkopf(fkText("f." + f.name))
-            val punkte = remember(s.rollend, f) { s.rollend.mapNotNull { (m, r) -> r.ladung(f)?.let { monatsEnde(m) to it.wert } } }
-            VerlaufDiagramm(
+            IntermediateHeading(fkText("f." + f.name))
+            val punkte = remember(s.rollend, f) { s.rollend.mapNotNull { (m, r) -> r.factorLoading(f)?.let { monthEnd(m) to it.wert } } }
+            HistoryDiagram(
                 punkte, Kategorie.blau, { Fmt.num(it, 2) }, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), hoehe = 96.dp,
                 lueckeMs = 100 * TAG_MS, linien = listOf(0.0 to grau.copy(alpha = 0.5f)),
             )
         }
     }
-    HinweisInfo(fkText("hinweis"), kurz = hinweisText("histPrognose"))
-    FaktorQuellen(region)
+    NoteInfo(fkText("hinweis"), kurz = infoNoteText("histPrognose"))
+    FactorSources(region)
 }
 
 @Composable
-private fun FaktorQuellen(region: String) {
-    QuellenAnhang(
+private fun FactorSources(region: String) {
+    SourcesAppendix(
         listOfNotNull(
             QuelleLink(fkText("quelle.french"), FaktorAbruf.FRENCH_SEITE),
             if (region != USA) QuelleLink(fkText("quelle.jkp"), FaktorAbruf.JKP_SEITE) else null,
@@ -235,28 +235,28 @@ private fun FaktorQuellen(region: String) {
     )
 }
 
-private fun monatText(m: Int): String = Fmt.monthShortYear(YearMonth.of(Faktorzerlegung.jahrVon(m), Faktorzerlegung.monatVon(m)))
+private fun yearMonthLabel(m: Int): String = Fmt.monthShortYear(YearMonth.of(Faktorzerlegung.yearOfMonthIndex(m), Faktorzerlegung.monthOfMonthIndex(m)))
 
-private fun monatsEnde(m: Int): Long =
-    LocalDate.of(Faktorzerlegung.jahrVon(m), Faktorzerlegung.monatVon(m), 1).plusMonths(1).toEpochDay() * TAG_MS - TAG_MS
+private fun monthEnd(m: Int): Long =
+    LocalDate.of(Faktorzerlegung.yearOfMonthIndex(m), Faktorzerlegung.monthOfMonthIndex(m), 1).plusMonths(1).toEpochDay() * TAG_MS - TAG_MS
 
 // Heading with info icon; the explanation opens in the sheet.
 @Composable
-private fun InfoKopf(titel: String, info: String) {
-    var offen by rememberBlattOffen("FaktorTool:offen#1")
+private fun InfoHeader(titel: String, info: String) {
+    var offen by rememberSheetOpen("FaktorTool:offen#1")
     Row(
         Modifier.fillMaxWidth().clickable(role = androidx.compose.ui.semantics.Role.Button) { offen = true }.heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(titel, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
     }
-    if (offen) MarktInfoBlatt(titel, info) { offen = false }
+    if (offen) MarketInfoSheet(titel, info) { offen = false }
 }
 
 // One loading: name and meaning as a word on the left, number and range small on the right, below it a scale with labeled ends:
 // marker for the loading, light band for the 95-% range, fine line at neutral.
 @Composable
-private fun LadungZeile(l: Faktorzerlegung.Ladung) {
+private fun FactorLoadingRow(l: Faktorzerlegung.Ladung) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     val schrift = MaterialTheme.colorScheme.onSurface
     val bahn = MaterialTheme.colorScheme.surfaceContainerHighest
@@ -269,13 +269,13 @@ private fun LadungZeile(l: Faktorzerlegung.Ladung) {
         Row(verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
                 Text(fkText("f." + l.faktor.name), style = MaterialTheme.typography.titleSmall)
-                Text(fkWort(l.faktor, l.wert), style = MaterialTheme.typography.bodyMedium)
+                Text(factorWord(l.faktor, l.wert), style = MaterialTheme.typography.bodyMedium)
             }
             Spacer(Modifier.width(12.dp))
             Column(horizontalAlignment = Alignment.End) {
-                Text(ladungText(l.faktor, l.wert), style = MaterialTheme.typography.labelMedium, color = grau, maxLines = 1, softWrap = false)
+                Text(loadingText(l.faktor, l.wert), style = MaterialTheme.typography.labelMedium, color = grau, maxLines = 1, softWrap = false)
                 Text(
-                    fkText("vonBis", ladungText(l.faktor, l.von), ladungText(l.faktor, l.bis)), style = MaterialTheme.typography.labelSmall, color = grau,
+                    fkText("vonBis", loadingText(l.faktor, l.von), loadingText(l.faktor, l.bis)), style = MaterialTheme.typography.labelSmall, color = grau,
                     maxLines = 1, softWrap = false,
                 )
             }
@@ -304,7 +304,7 @@ private fun LadungZeile(l: Faktorzerlegung.Ladung) {
 }
 
 // Loading in everyday language; near zero (for market near one) neutral.
-internal fun fkWort(f: Faktor, v: Double): String = fkText(
+internal fun factorWord(f: Faktor, v: Double): String = fkText(
     "w." + f.name + "." + when {
         f == Faktor.MARKT -> if (v < 0.85) "lo" else if (v > 1.15) "hi" else "mid"
         abs(v) < 0.15 -> "null"
@@ -314,5 +314,5 @@ internal fun fkWort(f: Faktor, v: Double): String = fkText(
 )
 
 // Market without sign (around 1), the other loadings with sign (around 0).
-private fun ladungText(f: Faktor, v: Double): String =
+private fun loadingText(f: Faktor, v: Double): String =
     if (f == Faktor.MARKT) Fmt.num(v, 2) else (if (v > 0.004_9) "+" else if (v < -0.004_9) "−" else "") + Fmt.num(abs(v), 2)

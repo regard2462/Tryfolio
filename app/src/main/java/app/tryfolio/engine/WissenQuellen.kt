@@ -4,7 +4,7 @@ package app.tryfolio.engine
 object WissenQuellen {
 
     // Only valid web addresses (http or https with host name), otherwise null.
-    fun adresse(link: String?): String? {
+    fun addressFrom(link: String?): String? {
         val t = link?.trim() ?: return null
         if (t.length > 2000 || t.any { it.isWhitespace() }) return null
         val klein = t.lowercase()
@@ -15,7 +15,7 @@ object WissenQuellen {
     }
 
     // Host name in lower case without www. and port, empty without a host name.
-    fun anbieter(link: String): String {
+    fun fundProvider(link: String): String {
         val i = link.indexOf("://")
         if (i < 0) return ""
         val rest = link.substring(i + 3)
@@ -23,7 +23,7 @@ object WissenQuellen {
     }
 
     // Title on one line and at most 300 characters, cut at a word boundary.
-    fun titel(t: String?): String {
+    fun titleOf(t: String?): String {
         val s = (t ?: "").replace(Regex("\\s+"), " ").trim()
         if (s.length <= 300) return s
         val ende = if (s[300] == ' ') 300 else s.substring(0, 300).lastIndexOf(' ').let { if (it > 0) it else 300 }

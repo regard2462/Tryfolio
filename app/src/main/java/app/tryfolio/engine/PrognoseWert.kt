@@ -18,28 +18,28 @@ object PrognoseWert {
     )
 
     // Name of the company for search and comparison: without legal form and additions at the end, as written
-    fun kurzname(name: String): String = FirmaName.woerter(name).joinToString(" ")
+    fun shortSecurityName(name: String): String = FirmaName.wordList(name).joinToString(" ")
 
     // Ticker without exchange suffix ("SAP.DE" becomes "SAP")
-    fun kuerzel(symbol: String): String = symbol.substringBefore('.').substringBefore('-').uppercase()
+    fun tickerOf(symbol: String): String = symbol.substringBefore('.').substringBefore('-').uppercase()
 
     // Terms for the search: company name, plus the ticker if it is long enough
-    fun suchbegriffe(symbol: String, name: String): List<String> {
+    fun searchTerms(symbol: String, name: String): List<String> {
         val a = ArrayList<String>()
-        val n = kurzname(name)
+        val n = shortSecurityName(name)
         if (n.length >= MIN_NAME) a += n
-        val k = kuerzel(symbol)
+        val k = tickerOf(symbol)
         if (k.length >= 4 && k.all { it.isLetter() } && a.none { it.equals(k, true) }) a += k
         return a
     }
 
-    private fun wortRegex(s: String): Regex = Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(s) + "(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE)
+    private fun wordRegex(s: String): Regex = Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(s) + "(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE)
 
     // Whether the title (with subtitle) belongs to the security
-    fun passt(titel: String, symbol: String, name: String): Boolean {
-        val n = kurzname(name)
-        val k = kuerzel(symbol)
-        val mitName = n.length >= MIN_NAME && wortRegex(n).containsMatchIn(titel)
+    fun fitsTo(titel: String, symbol: String, name: String): Boolean {
+        val n = shortSecurityName(name)
+        val k = tickerOf(symbol)
+        val mitName = n.length >= MIN_NAME && wordRegex(n).containsMatchIn(titel)
         val cashtag = k.isNotEmpty() && Regex("\\$" + Regex.escape(k) + "(?![A-Za-z])", RegexOption.IGNORE_CASE).containsMatchIn(titel)
         val grossWort = k.length >= 4 && k.all { it.isLetter() } && Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(k) + "(?![\\p{L}\\p{N}])").containsMatchIn(titel)
         // The cashtag always counts. An everyday name only counts together with the ticker as a word. The ticker alone (at least four
@@ -50,11 +50,11 @@ object PrognoseWert {
     }
 
     // Selection from the search hits: matching, important in the sense of the page, largest volume first, at most MAX
-    fun waehlen(alle: List<Prognose.Ereignis>, symbol: String, name: String, jetzt: Long): List<Prognose.Ereignis> =
+    fun pickFrom(alle: List<Prognose.Ereignis>, symbol: String, name: String, jetzt: Long): List<Prognose.Ereignis> =
         alle.distinctBy { it.quelle to it.id }
             .filter { it.quelle == Prognose.Quelle.POLYMARKET }
-            .filter { passt(it.titel + " " + it.untertitel, symbol, name) }
-            .filter { PrognoseAuswahl.wichtig(it, jetzt) }
+            .filter { fitsTo(it.titel + " " + it.untertitel, symbol, name) }
+            .filter { PrognoseAuswahl.isImportant(it, jetzt) }
             .sortedByDescending { it.volumen }
             .take(MAX)
 }

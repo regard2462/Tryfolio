@@ -13,11 +13,11 @@ import java.time.LocalDate
 class BrokerPdfFondsTest {
 
     private fun lies(vararg zeilen: String) = BrokerPdfImport.parseText(zeilen.joinToString("\n"))
-    private fun alle(vararg zeilen: String) = BrokerPdfImport.lesenAlle(zeilen.joinToString("\n"))
+    private fun allOf(vararg zeilen: String) = BrokerPdfImport.parseAllStatements(zeilen.joinToString("\n"))
 
     // ------------------------------------------------------------------ ebase
 
-    private fun ebaseKauf(betrag: String, tag: String, buchung: String, anteile: String, kurs: String, kurswert: String, entgelt: String, zahlung: String) = arrayOf(
+    private fun ebaseBuy(betrag: String, tag: String, buchung: String, anteile: String, kurs: String, kurswert: String, entgelt: String, zahlung: String) = arrayOf(
         "Kauf $betrag EUR mit Kursdatum $tag in Depotposition 11111111111.01", "Beispiel World UCITS ETF Acc EUR",
         "Ref. Nr. 0400000001/05032024, Buchungsdatum $buchung", "ISIN Anteile Abrechnungskurs Betrag",
         "IE0000000001 $anteile $kurs EUR $kurswert EUR", "Belastete Entgelte zzgl. Entgelte", "Summe $entgelt EUR",
@@ -29,8 +29,8 @@ class BrokerPdfFondsTest {
     private val ebaseKopf = arrayOf("European Bank for Financial Services GmbH, 80218 München", "Umsatzabrechnung-Nr. 1", "Umsatzabrechnung für Ihr ebase Depot")
 
     @Test
-    fun ebaseKaufMitEntgelt() {
-        val a = lies(*ebaseKopf, *ebaseKauf("1.000,00", "05.03.2024", "06.03.2024", "10,000000", "99,000000", "990,00", "10,00", "1.000,00"))!!
+    fun ebaseBuyWithFee() {
+        val a = lies(*ebaseKopf, *ebaseBuy("1.000,00", "05.03.2024", "06.03.2024", "10,000000", "99,000000", "990,00", "10,00", "1.000,00"))!!
         assertEquals(Broker.EBASE, a.broker)
         assertEquals(Richtung.KAUF, a.richtung)
         assertEquals("IE0000000001", a.isin)
@@ -41,7 +41,7 @@ class BrokerPdfFondsTest {
     }
 
     @Test
-    fun ebaseVerkaufMitSteuern() {
+    fun ebaseSaleWithTaxes() {
         val a = lies(
             *ebaseKopf,
             "Verkauf 5,000000 Anteile mit Kursdatum 10.03.2024 aus Depotposition 11111111111.01", "Beispiel Aktienfonds",
@@ -57,7 +57,7 @@ class BrokerPdfFondsTest {
     }
 
     @Test
-    fun ebaseFremdwaehrungsfondsRechnetInEuro() {
+    fun ebaseForeignCurrencyFundComputesInEuros() {
         val a = lies(
             *ebaseKopf,
             "Kauf 50,00 EUR mit Kursdatum 05.03.2024 in Depotposition 11111111111.01", "Beispiel US Fund USD Acc",
@@ -71,17 +71,17 @@ class BrokerPdfFondsTest {
     }
 
     @Test
-    fun ebaseBetragOhneAbgleichWirdNichtGelesen() {
+    fun ebaseAmountWithoutReconciliationIsNotParsed() {
         // Payment amount does not match market value and fee
-        assertNull(lies(*ebaseKopf, *ebaseKauf("1.000,00", "05.03.2024", "06.03.2024", "10,000000", "99,000000", "990,00", "10,00", "1.000,50")))
+        assertNull(lies(*ebaseKopf, *ebaseBuy("1.000,00", "05.03.2024", "06.03.2024", "10,000000", "99,000000", "990,00", "10,00", "1.000,50")))
     }
 
     @Test
-    fun ebaseMehrereUmsaetzeUndWiederanlage() {
-        val r = alle(
+    fun ebaseSeveralTransactionsAndReinvestment() {
+        val r = allOf(
             *ebaseKopf,
-            *ebaseKauf("1.000,00", "05.03.2024", "06.03.2024", "10,000000", "99,000000", "990,00", "10,00", "1.000,00"),
-            *ebaseKauf("500,00", "07.03.2024", "08.03.2024", "5,000000", "99,500000", "497,50", "2,50", "500,00"),
+            *ebaseBuy("1.000,00", "05.03.2024", "06.03.2024", "10,000000", "99,000000", "990,00", "10,00", "1.000,00"),
+            *ebaseBuy("500,00", "07.03.2024", "08.03.2024", "5,000000", "99,500000", "497,50", "2,50", "500,00"),
             "Fondsertrag (Ausschüttung) mit Bestandsdatum 21.04.2024 in Depotposition 11111111111.01", "Beispiel World UCITS ETF Acc EUR",
             "Ref. Nr. 0400000009/21042024, Buchungsdatum 22.04.2024", "ISIN Anteilsbestand Betrag je Anteil Betrag",
             "IE0000000001 15,000000 0,200000000 EUR 3,00 EUR", "Zahlungsbetrag 3,00 EUR",
@@ -95,19 +95,19 @@ class BrokerPdfFondsTest {
     }
 
     @Test
-    fun ebaseUmsatzuebersichtOhneEntgelteWirdNichtGelesen() {
+    fun ebaseTransactionOverviewWithoutFeesIsNotParsed() {
         assertNull(lies("ebase Depot flex standard 99100000001", "Umsätze", "Ansparplan", "Beispiel Fonds R", "DE0000000004", "02.10.2020", "0,315100", "158,68 EUR", "01.10.2020", "50,00 EUR"))
     }
 
     @Test
-    fun ebaseWortInAnderenWoertern() {
+    fun ebaseWordInsideOtherWords() {
         // "database" contains "ebase" but is not an ebase receipt
-        assertNull(BrokerPdfImport.erkenneBroker("Eine database wurde geprueft, Kauf 10 Stueck"))
+        assertNull(BrokerPdfImport.detectBroker("Eine database wurde geprueft, Kauf 10 Stueck"))
     }
 
     // ------------------------------------------------------------------ Quirin Bank
 
-    private fun quirinNeu(art: String, stueck: String, kurs: String, kurswert: String, posten: List<String>, ausm: String) = arrayOf(
+    private fun quirinNewFormat(art: String, stueck: String, kurs: String, kurswert: String, posten: List<String>, ausm: String) = arrayOf(
         "Wertpapierabrechnung", art, "Referenz-Nr 91000001", "Datum 05.01.2017", "Depot 9900001100", "Seite 1 von 2",
         "Wertpapierbezeichnung Beispiel Welt ETF Inhaber-Anteile 1D EUR o.N.", "ISIN LU0000000005", "WKN QRS456",
         "Handelstag / Zeit 30.12.2016 12:46:28", "Nominal / Stück $stueck ST", "Kurs EUR $kurs", "Kurswert EUR $kurswert",
@@ -116,8 +116,8 @@ class BrokerPdfFondsTest {
     )
 
     @Test
-    fun quirinKaufNeuesLayout() {
-        val a = lies(*quirinNeu("Kauf", "100,0000", "200,000", "- 20.000,00", listOf("Abwicklungsgebühren * EUR - 4,90", "Bank-Provision EUR 0,00", "Courtage * EUR 0,00", "Spesen * EUR 0,00"), "- 20.004,90"))!!
+    fun quirinBuyNewLayout() {
+        val a = lies(*quirinNewFormat("Kauf", "100,0000", "200,000", "- 20.000,00", listOf("Abwicklungsgebühren * EUR - 4,90", "Bank-Provision EUR 0,00", "Courtage * EUR 0,00", "Spesen * EUR 0,00"), "- 20.004,90"))!!
         assertEquals(Broker.QUIRION, a.broker)
         assertEquals(Richtung.KAUF, a.richtung)
         assertEquals(100.0, a.stueck, 1e-9)
@@ -127,15 +127,15 @@ class BrokerPdfFondsTest {
     }
 
     @Test
-    fun quirinVerkaufMitSteuernImNeuenLayout() {
-        val a = lies(*quirinNeu("Verkauf", "100,0000", "200,000", "20.000,00", listOf("Spesen * EUR - 1,00", "Kapitalertragsteuer EUR - 500,00", "Solidaritätszuschlag EUR - 27,50"), "19.471,50"))!!
+    fun quirinSaleWithTaxesInNewLayout() {
+        val a = lies(*quirinNewFormat("Verkauf", "100,0000", "200,000", "20.000,00", listOf("Spesen * EUR - 1,00", "Kapitalertragsteuer EUR - 500,00", "Solidaritätszuschlag EUR - 27,50"), "19.471,50"))!!
         assertEquals(Richtung.VERKAUF, a.richtung)
         assertEquals(1.0, a.gebuehr, 1e-9)
         assertEquals(527.5, a.steuer, 1e-9)
     }
 
     @Test
-    fun quirinAltesLayoutMitFremdwaehrung() {
+    fun quirinOldLayoutWithForeignCurrency() {
         val a = lies(
             "Kauf", "Referenz O:000000001:1", "Herrn", "Nominal/Stück Beispiel Corp. Registered Shares DL -,01", "ST 100 ISIN US0000000006",
             "Abrechnungskonditionen: Abrechnungswerte:", "Kurs 40,00000 USD Kurswert -4.000,00 USD -3.200,00 EUR",
@@ -149,14 +149,14 @@ class BrokerPdfFondsTest {
     }
 
     @Test
-    fun quirinMehrwertsteuerZaehltAlsKosten() {
-        val a = lies(*quirinNeu("Kauf", "100,0000", "200,000", "- 20.000,00", listOf("Spesen * EUR - 1,00", "Mehrwertsteuer (19%) EUR - 0,19"), "- 20.001,19"))!!
+    fun quirinVatCountsAsCost() {
+        val a = lies(*quirinNewFormat("Kauf", "100,0000", "200,000", "- 20.000,00", listOf("Spesen * EUR - 1,00", "Mehrwertsteuer (19%) EUR - 0,19"), "- 20.001,19"))!!
         assertEquals(1.19, a.gebuehr, 1e-9)
     }
 
     @Test
-    fun quirinSummeMussAufgehen() {
-        assertNull(lies(*quirinNeu("Kauf", "100,0000", "200,000", "- 20.000,00", listOf("Spesen * EUR - 4,90"), "- 20.010,00")))
+    fun quirinTotalMustAddUp() {
+        assertNull(lies(*quirinNewFormat("Kauf", "100,0000", "200,000", "- 20.000,00", listOf("Spesen * EUR - 4,90"), "- 20.010,00")))
     }
 
     // ------------------------------------------------------------------ FFB
@@ -164,7 +164,7 @@ class BrokerPdfFondsTest {
     private val ffbKopf = arrayOf("FIL Fondsbank GmbH", "Fondsabrechnung", "FFB FondsdepotPlus Auszug 2 Blatt 1", "Transaktion Fondsname Betrag Preis Anteile")
 
     @Test
-    fun ffbKaufInDollarMitEntgelten() {
+    fun ffbBuyInDollarsWithFees() {
         val a = lies(
             *ffbKopf,
             "Kauf Beispiel World ETF 174,93 EUR 70,5000 USD 2,757", "2000000001 QRS456 / LU0000000007 1,111111 USD 03.09.2019 12,361",
@@ -180,7 +180,7 @@ class BrokerPdfFondsTest {
     }
 
     @Test
-    fun ffbVerkaufMitSteuern() {
+    fun ffbSaleWithTaxes() {
         val a = lies(
             *ffbKopf,
             "Verkauf Beispiel Aktienfonds 500,00 EUR 100,0000 EUR -5,000", "2000000002 ABC124 / DE0000000008 10.10.2018 5,000",
@@ -193,7 +193,7 @@ class BrokerPdfFondsTest {
     }
 
     @Test
-    fun ffbSplitkaufMitAusgabeaufschlagImBetrag() {
+    fun ffbSplitBuyWithFrontLoadInAmount() {
         val a = lies(
             *ffbKopf,
             "Splittkauf Betrag Beispiel Fonds A 30,00 EUR 31,5000 USD 1,000", "2000000003 LU0000000009 / 986932 1,050000 USD 04.01.2016 6,463",
@@ -205,7 +205,7 @@ class BrokerPdfFondsTest {
     }
 
     @Test
-    fun ffbEinzeltransaktionSteuerlicheInformation() {
+    fun ffbSingleTransactionTaxInformation() {
         val a = lies(
             "FIL Fondsbank GmbH", "DepotReport 30. Mai 2024", "Steuerliche Informationen (Einzeltransaktion)", "FFB FondsdepotPlus Nr. 0000000000",
             "30.04.2024: Kauf aus VL-Sparplan", "Fondsname (WKN / ISIN) Beispiel World UCITS ETF 1C (QRS456 / IE0000000010)", "Anteile 0,500",
@@ -218,7 +218,7 @@ class BrokerPdfFondsTest {
     }
 
     @Test
-    fun ffbEntgeltbelastungIstEinVerkaufGegenGebuehr() {
+    fun ffbFeeDebitIsSaleAgainstFee() {
         val a = lies(
             *ffbKopf,
             "Entgeltbelastung Beispiel Fonds 20,00 EUR 40,0000 EUR -0,500", "2000000004 ABC125 / DE0000000014 02.01.2019 21,892",
@@ -230,8 +230,8 @@ class BrokerPdfFondsTest {
     }
 
     @Test
-    fun ffbMehrereUmsaetzeUndFalschePreise() {
-        val r = alle(
+    fun ffbSeveralTransactionsAndWrongPrices() {
+        val r = allOf(
             *ffbKopf,
             "Kauf Beispiel A 100,00 EUR 10,0000 EUR 10,000", "2000000001 QRS456 / DE0000000011 02.01.2019 20,000", "Beispiel AG 0,0000 EUR 30,000",
             "Girosammelverwahrung, Deutschland 10,0000 EUR", "Abrechnungsbetrag 100,00 EUR", "Ausgabeaufschlag / Provision (0,00 %) 0,00 EUR",
@@ -248,14 +248,14 @@ class BrokerPdfFondsTest {
 
     // ------------------------------------------------------------------ Fondsdepot Bank
 
-    private fun fdKopf(isin: String) = arrayOf(
+    private fun fondsdepotHeader(isin: String) = arrayOf(
         "Fondsdepot Bank eine Marke der FNZ Bank SE", "Depotabrechnung Auszug Nr. 6 Seite 1/1", "Fondsbezeichnung: Beispiel Welt Fonds EUR",
         "ISIN/WKN: $isin/A0ABCD Ertragsverwendung: thesaurierend", "Transaktion Anlagebetrag Wertermittlungstag Preis je Anteil 1) Abgerechnete Anteile",
     )
 
     @Test
-    fun fondsdepotSparplanMitAusgabeaufschlag() {
-        val a = lies(*fdKopf("LU0000000014"), "Kauf 80,00 EUR 12.05.2025 200,0000 EUR +0,400", "0,00 EUR 3,81 EUR 0,000", "80,00 EUR 5 % 0,400")!!
+    fun fondsdepotSavingsPlanWithFrontLoad() {
+        val a = lies(*fondsdepotHeader("LU0000000014"), "Kauf 80,00 EUR 12.05.2025 200,0000 EUR +0,400", "0,00 EUR 3,81 EUR 0,000", "80,00 EUR 5 % 0,400")!!
         assertEquals(Broker.FONDSDEPOT, a.broker)
         assertEquals(Richtung.KAUF, a.richtung)
         assertEquals(0.4, a.stueck, 1e-9)
@@ -265,16 +265,16 @@ class BrokerPdfFondsTest {
     }
 
     @Test
-    fun fondsdepotTauschMitEntgeltUndDollarpreis() {
-        val a = lies(*fdKopf("IE0000000015"), "Kauf 990,00 EUR 03.06.2025 150,0000 USD +7,500", "aus Tausch -4,00 EUR 1.125,00 USD 45,00 EUR 0,000", "994,00 EUR 1,136364 USD 7,500")!!
+    fun fondsdepotSwitchWithFeeAndDollarPrice() {
+        val a = lies(*fondsdepotHeader("IE0000000015"), "Kauf 990,00 EUR 03.06.2025 150,0000 USD +7,500", "aus Tausch -4,00 EUR 1.125,00 USD 45,00 EUR 0,000", "994,00 EUR 1,136364 USD 7,500")!!
         assertEquals(945.0, a.brutto!!, 1e-9)
         assertEquals(49.0, a.gebuehr, 1e-9)
     }
 
     @Test
-    fun fondsdepotVerkaufMitSteuernUndEntgelt() {
+    fun fondsdepotSaleWithTaxesAndFee() {
         val a = lies(
-            *fdKopf("LU0000000016"), "Verkauf 2.000,00 EUR 04.06.2025 100,0000 EUR -20,000", "für Tausch 20,000", "0,000",
+            *fondsdepotHeader("LU0000000016"), "Verkauf 2.000,00 EUR 04.06.2025 100,0000 EUR -20,000", "für Tausch 20,000", "0,000",
             "Abrechnungsbetrag 2.000,00 EUR", "Kapitalertragsteuer -50,00 EUR", "Solidaritätszuschlag -2,75 EUR", "Kirchensteuer 0,0000% -0,00 EUR",
             "Transaktionsentgelt inkl. gesetzl. USt -4,00 EUR", "Verbleibende Gutschrift 1.943,25 EUR",
         )!!
@@ -284,7 +284,7 @@ class BrokerPdfFondsTest {
     }
 
     @Test
-    fun fondsdepotGutschriftMussAufgehen() {
-        assertNull(lies(*fdKopf("LU0000000016"), "Verkauf 100,00 EUR 02.09.2025 10,0000 EUR -10,000", "für Tausch 10,000", "0,000", "Abrechnungsbetrag 100,00 EUR", "Verbleibende Gutschrift 90,00 EUR"))
+    fun fondsdepotCreditMustAddUp() {
+        assertNull(lies(*fondsdepotHeader("LU0000000016"), "Verkauf 100,00 EUR 02.09.2025 10,0000 EUR -10,000", "für Tausch 10,000", "0,000", "Abrechnungsbetrag 100,00 EUR", "Verbleibende Gutschrift 90,00 EUR"))
     }
 }

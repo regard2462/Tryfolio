@@ -5,14 +5,14 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Offline check for the desktop ArtikelLeser: only allow-list hosts and Wikipedia may be read out directly.
+// Offline check for the desktop ArticleReader: only allow-list hosts and Wikipedia may be read out directly.
 class ArtikelLeserRechtTest {
 
     @Test
-    fun nurPositivlisteUndWikipediaSindAmDesktopErlaubt() {
-        assertTrue(Artikel.erlaubt("https://www.ecb.europa.eu/press/pr/date/2026/html/x.en.html"))
-        assertTrue(Artikel.erlaubt("https://www.federalreserve.gov/newsevents/pressreleases/x.htm"))
-        assertTrue(Artikel.erlaubt("https://de.wikipedia.org/wiki/Aktie", wikipedia = true))
+    fun onlyAllowlistAndWikipediaAllowedOnDesktop() {
+        assertTrue(Artikel.allowed("https://www.ecb.europa.eu/press/pr/date/2026/html/x.en.html"))
+        assertTrue(Artikel.allowed("https://www.federalreserve.gov/newsevents/pressreleases/x.htm"))
+        assertTrue(Artikel.allowed("https://de.wikipedia.org/wiki/Aktie", wikipedia = true))
 
         for (url in listOf(
             "https://www.spiegel.de/wirtschaft/a-1.html",
@@ -22,8 +22,8 @@ class ArtikelLeserRechtTest {
             "https://www.derstandard.at/story/123",
             "https://news.google.com/rss/articles/CBMiTest",
         )) {
-            assertFalse("gesperrt am Desktop: $url", Artikel.erlaubt(url))
-            assertNull("kein Direktabruf am Desktop: $url", Artikel.lesen(url, wikipedia = false))
+            assertFalse("gesperrt am Desktop: $url", Artikel.allowed(url))
+            assertNull("kein Direktabruf am Desktop: $url", Artikel.readFrom(url, wikipedia = false))
         }
     }
 }

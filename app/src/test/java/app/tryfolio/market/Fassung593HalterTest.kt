@@ -22,7 +22,7 @@ class Fassung593HalterTest {
           "institutionsPercentHeld":{"raw":0.6521},"institutionsCount":{"raw":4312}}}]}}
     """.trimIndent()
 
-    @Test fun liestZweiHalterUndUebersicht() {
+    @Test fun readsTwoHoldersAndOverview() {
         val d = Halter.parse(beispiel)!!
         assertEquals(2, d.halter.size)
         assertEquals("Fond Zwei", d.halter[0].name)
@@ -37,7 +37,7 @@ class Fassung593HalterTest {
         assertEquals(4312, d.uebersicht.anzahl)
     }
 
-    @Test fun mehrAlsZehnWerdenGekuerzt() {
+    @Test fun moreThanTenAreTruncated() {
         val json = buildString {
             append("""{"quoteSummary":{"result":[{"institutionOwnership":{"ownershipList":[""")
             for (i in 1..12) {
@@ -52,12 +52,12 @@ class Fassung593HalterTest {
         assertEquals("Institut 3", d.halter[9].name)
     }
 
-    @Test fun ohneDatenUndKaputtesJson() {
+    @Test fun withoutDataAndBrokenJson() {
         assertNull(Halter.parse("""{"quoteSummary":{"result":[{}]}}"""))
         assertNull(Halter.parse("{"))
     }
 
-    @Test fun zahlAlsTextWirdAkzeptiert() {
+    @Test fun numberAsTextIsAccepted() {
         val json = """
             {"quoteSummary":{"result":[{"institutionOwnership":{"ownershipList":[
               {"organization":"Fond Text","pctHeld":"0.05","position":"1000","value":"2000","reportDate":"1735689600"}
@@ -69,21 +69,21 @@ class Fassung593HalterTest {
         assertEquals(1000.0, d.halter[0].stueck, 1e-9)
     }
 
-    @Test fun ueberraschung() {
-        val gut = Bewertungsblick.ueberraschung(1.1, 1.0)!!
+    @Test fun surpriseOf() {
+        val gut = Bewertungsblick.surpriseOf(1.1, 1.0)!!
         assertEquals(Ampel.GRUEN, gut.ampel)
         assertEquals(10.0, gut.abweichung, 1e-9)
-        val schlecht = Bewertungsblick.ueberraschung(0.9, 1.0)!!
+        val schlecht = Bewertungsblick.surpriseOf(0.9, 1.0)!!
         assertEquals(Ampel.ROT, schlecht.ampel)
         assertEquals(-10.0, schlecht.abweichung, 1e-9)
-        assertNull(Bewertungsblick.ueberraschung(1.0, 0.0))
+        assertNull(Bewertungsblick.surpriseOf(1.0, 0.0))
     }
 
     // Quarter labelling of the earnings surprises: quarter end becomes Qn JJ, otherwise shortened (crashed in 5.93).
-    @Test fun quartalsbeschriftung() {
-        assertEquals("Q3 25", app.tryfolio.ui.quartalKurz("2025-09-30"))
-        assertEquals("Q4 24", app.tryfolio.ui.quartalKurz("bis 2024-12-31"))
-        assertEquals("4Q2024", app.tryfolio.ui.quartalKurz("4Q2024"))
-        assertEquals("2025-13", app.tryfolio.ui.quartalKurz("2025-13-01"))
+    @Test fun quarterLabel() {
+        assertEquals("Q3 25", app.tryfolio.ui.shortQuarterLabel("2025-09-30"))
+        assertEquals("Q4 24", app.tryfolio.ui.shortQuarterLabel("bis 2024-12-31"))
+        assertEquals("4Q2024", app.tryfolio.ui.shortQuarterLabel("4Q2024"))
+        assertEquals("2025-13", app.tryfolio.ui.shortQuarterLabel("2025-13-01"))
     }
 }

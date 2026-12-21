@@ -49,15 +49,15 @@ object Enso {
     // lang: all three-month values since 1970 (for measuring the historical reaction)
     class Index(val abgerufen: Long, val punkte: List<Punkt>, val lang: List<Punkt> = emptyList())
 
-    private fun klartext(s: String): String =
+    private fun toPlainText(s: String): String =
         s.replace("&ntilde;", "n").replace("&Ntilde;", "N").replace("&nbsp;", " ").replace("&#37;", "%").replace(Regex("<[^>]+>"), " ")
             .replace(Regex("\\s+"), " ").trim()
 
     // Page of the discussion: line after „ENSO Alert System Status“ up to the summary
-    fun statusLesen(html: String, jetzt: Long): Status? = runCatching {
+    fun parseEnsoStatus(html: String, jetzt: Long): Status? = runCatching {
         val i = html.indexOf("ENSO Alert System Status")
         if (i < 0) return null
-        val kopf = klartext(html.substring(i, minOf(html.length, i + 700))).lowercase()
+        val kopf = toPlainText(html.substring(i, minOf(html.length, i + 700))).lowercase()
         val nach = kopf.substringAfter("status:", kopf).substringBefore("synopsis")
         val nino = "el nino" in nach
         val nina = "la nina" in nach
@@ -73,7 +73,7 @@ object Enso {
     }.getOrNull()
 
     // RONI.ascii.txt: header line „SEAS   YR  ANOM“, then per line season, year, value; the last 24 three-month values
-    fun indexLesen(text: String, jetzt: Long): Index? = runCatching {
+    fun parseEnsoIndex(text: String, jetzt: Long): Index? = runCatching {
         val alle = ArrayList<Punkt>()
         for (z in text.lineSequence()) {
             val t = z.trim().split(Regex("\\s+"))
@@ -86,7 +86,7 @@ object Enso {
     }.getOrNull()
 
     // Strength of a value: 0 neutral, 1 weak, 2 moderate, 3 strong, 4 very strong; sign negative for La Nina
-    fun staerke(w: Double): Int {
+    fun strengthOf(w: Double): Int {
         val a = kotlin.math.abs(w)
         val s = when {
             a >= SEHR_STARK -> 4

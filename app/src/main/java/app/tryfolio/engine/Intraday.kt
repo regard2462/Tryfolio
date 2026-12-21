@@ -46,16 +46,16 @@ object Intraday {
 
     // Main venue by the suffix of the symbol, without a suffix the US exchanges. null for indices, currencies, futures,
     // securities of other price sources and unknown suffixes.
-    fun platz(symbol: String): Platz? {
+    fun placeFor(symbol: String): Platz? {
         if (symbol.isBlank() || symbol.any { it == ':' || it == '^' || it == '=' }) return null
-        val land = Alarmarten.land(symbol).ifEmpty { ENDUNGEN[symbol.substringAfterLast('.').uppercase()] ?: return null }
+        val land = Alarmarten.countryOf(symbol).ifEmpty { ENDUNGEN[symbol.substringAfterLast('.').uppercase()] ?: return null }
         return Boersenzeiten.NACH_LAND[land]?.let { Platz(land, it) }
     }
 
     // A trading day: start and end of the main session and its candles in chronological order.
     class Tag(val offen: Long, val schluss: Long, val kerzen: List<Candle>) {
         val schritte: Int get() = ((schluss - offen) / KERZE_MS).toInt()
-        fun schritt(k: Candle): Int = ((k.t - offen) / KERZE_MS).toInt()
+        fun stepThrough(k: Candle): Int = ((k.t - offen) / KERZE_MS).toInt()
 
         // Last candle that starts ten minutes before market close; the position is closed at its close. On a
         // shortened day without later candles the last one available.
@@ -65,11 +65,11 @@ object Intraday {
     // Completed trading days from the candles: per calendar day at the venue the candles of the main session (with a
     // lunch break from the first open to the last close). Weekends, exchange holidays, the current day
     // and days with too few candles are dropped. Daylight saving time follows from the venue's time zone.
-    fun tage(kerzen: List<Candle>, platz: Platz, jetzt: Long): List<Tag> {
+    fun daysOf(kerzen: List<Candle>, platz: Platz, jetzt: Long): List<Tag> {
         val zone = platz.handel.zone
         val gut = kerzen.filter { it.close.isFinite() && it.close > 0 && it.high >= it.low && it.low > 0 }
         return gut.groupBy { Instant.ofEpochMilli(it.t).atZone(zone).toLocalDate() }.entries.sortedBy { it.key }.mapNotNull { (datum, k) ->
-            if (datum.dayOfWeek !in platz.handel.tage || Boersenzeiten.feiertag(platz.land, datum)) return@mapNotNull null
+            if (datum.dayOfWeek !in platz.handel.tage || Boersenzeiten.isHoliday(platz.land, datum)) return@mapNotNull null
             val sitzungen = platz.handel.sitzungenAm(datum).ifEmpty { return@mapNotNull null }
             val offen = datum.atTime(sitzungen.first().first).atZone(zone).toInstant().toEpochMilli()
             val schluss = datum.atTime(sitzungen.last().second).atZone(zone).toInstant().toEpochMilli()
@@ -107,17 +107,17 @@ object Intraday {
     )
 
     // Result of a trade as a fraction of the stake: buy at the ask, sell at the bid, the fee per order.
-    fun nachKosten(long: Boolean, einstieg: Double, ausstieg: Double, kosten: StrategieLabor.Kosten): Double {
+    fun afterCosts(long: Boolean, einstieg: Double, ausstieg: Double, kosten: StrategieLabor.Kosten): Double {
         val geb = kosten.gebuehr / EINSATZ
         return if (long) (1 - geb) * Pricing.bid(ausstieg, kosten.spreadBps) / Pricing.ask(einstieg, kosten.spreadBps) - geb - 1
         else (1 - geb) * (2 - Pricing.ask(ausstieg, kosten.spreadBps) / Pricing.bid(einstieg, kosten.spreadBps)) - geb - 1
     }
 
     // Required hit rate so that gains of ziel risks offset the losses of one risk each.
-    fun noetigeQuote(ziel: Double): Double = 1.0 / (1.0 + ziel)
+    fun requiredHitRate(ziel: Double): Double = 1.0 / (1.0 + ziel)
 
     // The trade of a day or null: no breakout in the time window, no candle after it or risk too small.
-    fun ausbruch(tag: Tag, regel: Regel, kosten: StrategieLabor.Kosten): Geschaeft? {
+    fun breakoutTrade(tag: Tag, regel: Regel, kosten: StrategieLabor.Kosten): Geschaeft? {
         val k = tag.kerzen
         val endeSpanne = tag.offen + regel.spanneMin * MIN_MS
         val spanne = k.filter { it.t + KERZE_MS <= endeSpanne }.ifEmpty { return null }
@@ -158,7 +158,7 @@ object Intraday {
                 ausstiegT = c.t
                 break
             }
-            val ergebnis = nachKosten(long, einstieg, ausstieg, kosten)
+            val ergebnis = afterCosts(long, einstieg, ausstieg, kosten)
             return Geschaeft(long, k[e].t, ausstiegT, einstieg, stopp, ziel, ausstieg, ende, ergebnis / (risiko / einstieg), ergebnis)
         }
         return null
@@ -173,20 +173,20 @@ object Intraday {
         val summe: Double, val morgensAbends: Double, val halten: Double,
     ) {
         val jahre: Double get() = (bis - von) / (365.0 * 86_400_000.0)
-        val aussage: StrategieLabor.Aussage get() = StrategieLabor.aussage(geschaefte.size, jahre)
+        val aussage: StrategieLabor.Aussage get() = StrategieLabor.statementOf(geschaefte.size, jahre)
     }
 
     // null with fewer than MIN_TAGE trading days.
-    fun pruefen(tage: List<Tag>, regel: Regel, kosten: StrategieLabor.Kosten): Ergebnis? {
+    fun verify(tage: List<Tag>, regel: Regel, kosten: StrategieLabor.Kosten): Ergebnis? {
         if (tage.size < MIN_TAGE) return null
-        val g = tage.mapNotNull { ausbruch(it, regel, kosten) }
-        val morgens = tage.sumOf { nachKosten(true, it.kerzen.first().open, it.kerzen[it.letzte].close, kosten) }
-        val halten = nachKosten(true, tage.first().kerzen.first().open, tage.last().let { it.kerzen[it.letzte].close }, kosten)
+        val g = tage.mapNotNull { breakoutTrade(it, regel, kosten) }
+        val morgens = tage.sumOf { afterCosts(true, it.kerzen.first().open, it.kerzen[it.letzte].close, kosten) }
+        val halten = afterCosts(true, tage.first().kerzen.first().open, tage.last().let { it.kerzen[it.letzte].close }, kosten)
         return Ergebnis(
             g, tage.size, tage.first().offen, tage.last().schluss,
             if (g.isEmpty()) 0.0 else g.count { it.ergebnis > 0 } / g.size.toDouble(),
             if (g.isEmpty()) 0.0 else g.sumOf { it.r } / g.size, if (g.isEmpty()) 0.0 else g.sumOf { it.ergebnis } / g.size,
-            noetigeQuote(regel.ziel), g.sumOf { it.ergebnis }, morgens, halten,
+            requiredHitRate(regel.ziel), g.sumOf { it.ergebnis }, morgens, halten,
         )
     }
 
@@ -225,7 +225,7 @@ object Intraday {
         for (t in tage) {
             var davor = t.kerzen.first().open
             for (c in t.kerzen) {
-                val s = t.schritt(c)
+                val s = t.stepThrough(c)
                 if (s in 0 until ende && davor > 0) { hoch[s] += c.high / davor; tief[s] += c.low / davor; schluss[s] += c.close / davor }
                 davor = c.close
             }
@@ -271,7 +271,7 @@ object Intraday {
                 }
                 pfade[i + 1][l] = kurs.toFloat()
             }
-            summe += nachKosten(true, 1.0, kurs, kosten)
+            summe += afterCosts(true, 1.0, kurs, kosten)
         }
         val faecher = QUANTILE.map { DoubleArray(n + 1) }
         for (i in 0..n) {
@@ -281,15 +281,15 @@ object Intraday {
         val mittel = summe / laeufe
         return Rest(
             laeufe, tage.size, n, ziele / laeufe.toDouble(), stopps / laeufe.toDouble(), (laeufe - ziele - stopps) / laeufe.toDouble(),
-            mittel, mittel / stoppAnteil, noetigeQuote(zielVielfach), faecher,
+            mittel, mittel / stoppAnteil, requiredHitRate(zielVielfach), faecher,
         )
     }
 
     // Candle of the current time of day on the venue's latest trading schedule, counted from the open; null outside the session.
-    fun schrittJetzt(platz: Platz, jetzt: Long): Int? {
+    fun currentStep(platz: Platz, jetzt: Long): Int? {
         val zone = platz.handel.zone
         val datum = Instant.ofEpochMilli(jetzt).atZone(zone).toLocalDate()
-        if (datum.dayOfWeek !in platz.handel.tage || Boersenzeiten.feiertag(platz.land, datum)) return null
+        if (datum.dayOfWeek !in platz.handel.tage || Boersenzeiten.isHoliday(platz.land, datum)) return null
         val sitzungen = platz.handel.sitzungenAm(datum).ifEmpty { return null }
         val offen = datum.atTime(sitzungen.first().first).atZone(zone).toInstant().toEpochMilli()
         val schluss = datum.atTime(sitzungen.last().second).atZone(zone).toInstant().toEpochMilli()
@@ -297,5 +297,5 @@ object Intraday {
     }
 
     // An amount smaller than a hundredth of a percent counts as zero (for the colouring)
-    fun vorzeichen(v: Double): Int = if (abs(v) < 0.00005) 0 else if (v > 0) 1 else -1
+    fun signOf(v: Double): Int = if (abs(v) < 0.00005) 0 else if (v > 0) 1 else -1
 }

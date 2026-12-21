@@ -29,15 +29,15 @@ object Zahlenmitteilung {
     private val json = Json { ignoreUnknownKeys = true }
 
     // Latest filings with item 2.02 (newest first) from the SEC's submissions list
-    fun einreichungen(text: String, max: Int = 2): List<Einreichung> {
+    fun filingsOf(text: String, max: Int = 2): List<Einreichung> {
         val r = runCatching { ((json.parseToJsonElement(text) as? JsonObject)?.get("filings") as? JsonObject)?.get("recent") as? JsonObject }.getOrNull()
             ?: return emptyList()
-        fun spalte(k: String) = (r[k] as? JsonArray).orEmpty().map { (it as? JsonPrimitive)?.content.orEmpty() }
-        val form = spalte("form")
-        val items = spalte("items")
-        val tag = spalte("filingDate")
-        val nr = spalte("accessionNumber")
-        val datei = spalte("primaryDocument")
+        fun columnOf(k: String) = (r[k] as? JsonArray).orEmpty().map { (it as? JsonPrimitive)?.content.orEmpty() }
+        val form = columnOf("form")
+        val items = columnOf("items")
+        val tag = columnOf("filingDate")
+        val nr = columnOf("accessionNumber")
+        val datei = columnOf("primaryDocument")
         return form.indices.mapNotNull { i ->
             if (form[i] != "8-K") return@mapNotNull null
             if ("2.02" !in items.getOrNull(i).orEmpty().split(',').map { it.trim() }) return@mapNotNull null
@@ -50,8 +50,8 @@ object Zahlenmitteilung {
     private val EXHIBIT_LOSE = Regex("(?i)^.*(ex|exhibit)[-_ ]?0?99.*\\.html?$")
 
     // File of Exhibit 99.1 in the filing directory (index.json); otherwise another attachment 99
-    fun exhibitDatei(indexJson: String): String? {
-        val namen = Regex("\"name\"\\s*:\\s*\"([^\"]+)\"").findAllSparsam(indexJson).map { it.groupValues[1] }.toList()
+    fun exhibitFileName(indexJson: String): String? {
+        val namen = Regex("\"name\"\\s*:\\s*\"([^\"]+)\"").findAllSparingly(indexJson).map { it.groupValues[1] }.toList()
         return namen.firstOrNull { EXHIBIT.matches(it) } ?: namen.firstOrNull { EXHIBIT_LOSE.matches(it) }
     }
 
@@ -59,11 +59,11 @@ object Zahlenmitteilung {
 
     private val ENTITAET = Regex("&(#x?[0-9a-fA-F]+|[a-zA-Z]+);")
 
-    internal fun entitaeten(s: String): String = ENTITAET.replace(s) { m ->
+    internal fun entitiesOf(s: String): String = ENTITAET.replace(s) { m ->
         val e = m.groupValues[1]
         when {
-            e.startsWith("#x") || e.startsWith("#X") -> e.substring(2).toIntOrNull(16)?.let { zeichen(it) } ?: " "
-            e.startsWith("#") -> e.substring(1).toIntOrNull()?.let { zeichen(it) } ?: " "
+            e.startsWith("#x") || e.startsWith("#X") -> e.substring(2).toIntOrNull(16)?.let { signsOf(it) } ?: " "
+            e.startsWith("#") -> e.substring(1).toIntOrNull()?.let { signsOf(it) } ?: " "
             else -> when (e.lowercase()) {
                 "nbsp", "ensp", "emsp", "thinsp" -> " "
                 "amp" -> "&"; "lt" -> "<"; "gt" -> ">"; "quot" -> "\""; "apos" -> "'"
@@ -74,7 +74,7 @@ object Zahlenmitteilung {
         }
     }
 
-    private fun zeichen(code: Int): String = when (code) {
+    private fun signsOf(code: Int): String = when (code) {
         160, 8194, 8195, 8201, 8203 -> " "
         8216, 8217 -> "'"
         8220, 8221 -> "\""
@@ -83,27 +83,27 @@ object Zahlenmitteilung {
         else -> " "
     }
 
-    private fun zelle(html: String): String =
-        entitaeten(html.replace(Regex("(?is)<[^>]*>"), " ")).replace(Regex("\\s+"), " ").trim()
+    private fun cellOf(html: String): String =
+        entitiesOf(html.replace(Regex("(?is)<[^>]*>"), " ")).replace(Regex("\\s+"), " ").trim()
 
     private val TABELLE = Regex("(?is)<table\\b.*?</table>")
     private val ZEILE = Regex("(?is)<tr\\b.*?</tr>")
     private val ZELLE = Regex("(?is)<t[dh]\\b[^>]*>(.*?)</t[dh]>")
 
     // All tables as rows with cleaned, non-empty cells
-    internal fun tabellen(html: String): List<List<List<String>>> =
-        TABELLE.findAllSparsam(html).map { t ->
-            ZEILE.findAll(t.value).map { z -> ZELLE.findAll(z.value).map { zelle(it.groupValues[1]) }.filter { it.isNotEmpty() }.toList() }
+    internal fun htmlTables(html: String): List<List<List<String>>> =
+        TABELLE.findAllSparingly(html).map { t ->
+            ZEILE.findAll(t.value).map { z -> ZELLE.findAll(z.value).map { cellOf(it.groupValues[1]) }.filter { it.isNotEmpty() }.toList() }
                 .filter { it.isNotEmpty() }.toList()
         }.toList()
 
     // Running text without tables, scripts and style sheets; paragraphs with at least 40 characters
-    internal fun absaetze(html: String): List<String> {
+    internal fun paragraphsOf(html: String): List<String> {
         val ohne = html
             .replace(Regex("(?is)<(script|style|head)\\b.*?</\\1>"), " ")
             .replace(TABELLE, "\n")
             .replace(Regex("(?i)</(p|div|h[1-6]|li|tr)>|<br\\s*/?>"), "\n")
-        return entitaeten(ohne.replace(Regex("(?s)<[^>]*>"), " ")).lines()
+        return entitiesOf(ohne.replace(Regex("(?s)<[^>]*>"), " ")).lines()
             .map { it.replace(Regex("\\s+"), " ").trim() }
             .filter { it.length >= 40 }
     }
@@ -113,7 +113,7 @@ object Zahlenmitteilung {
     private val ZAHL = Regex("^\\(?-?[0-9][0-9,]*(\\.[0-9]+)?\\)?%?$")
 
     // Cell as a number: dollar signs and whitespace removed, parentheses or minus give negative; null if not a number
-    internal fun zahl(zelle: String): Pair<String, Double>? {
+    internal fun numberFrom(zelle: String): Pair<String, Double>? {
         val s = zelle.replace("$", "").replace(" ", "")
         if (!ZAHL.matches(s)) return null
         val negativ = s.startsWith("(") || s.startsWith("-")
@@ -131,7 +131,7 @@ object Zahlenmitteilung {
     private val CASH = Regex("^(net )?cash (provided by|generated by|used in|from|flows? from)( \\(used in\\))? operating activities( \\(.*\\))?$")
     private val AUSBLICK = Regex("guidance|outlook|expects?|forecast")
 
-    private fun art(l: String, kontext: String, token: String): Art? = when {
+    private fun kindFor(l: String, kontext: String, token: String): Art? = when {
         UMSATZ.matches(l) -> Art.UMSATZ
         GEWINN.matches(l) -> Art.GEWINN
         BETRIEB.matches(l) -> Art.BETRIEB
@@ -144,21 +144,21 @@ object Zahlenmitteilung {
     }
 
     // First recognized row per type in the order of the release; outlook rows with text in the cells
-    internal fun kennzahlen(tabellen: List<List<List<String>>>): Pair<List<Kennzahl>, List<Ausblick>> {
+    internal fun metricsFor(tabellen: List<List<List<String>>>): Pair<List<Kennzahl>, List<Ausblick>> {
         val gefunden = LinkedHashMap<Art, Kennzahl>()
         val ausblick = ArrayList<Ausblick>()
         for (t in tabellen) {
             var kontext = ""
             for (z in t) {
                 val l = label(z[0])
-                val werte = z.drop(1).mapNotNull { zahl(it) }
+                val werte = z.drop(1).mapNotNull { numberFrom(it) }
                 if (werte.isEmpty()) {
                     if (z.size == 1) kontext = l
                     if (z.size >= 2 && AUSBLICK.containsMatchIn(l) && ausblick.size < 6) ausblick += Ausblick(z[0], z.drop(1).joinToString("  "))
                     continue
                 }
                 if (!l.any { it.isLetter() } || l.length > 90) continue
-                val a = art(l, kontext, werte[0].first) ?: continue
+                val a = kindFor(l, kontext, werte[0].first) ?: continue
                 if (a !in gefunden) gefunden[a] = Kennzahl(a, z[0].trimEnd(':').trim(), werte[0].first, werte[0].second)
             }
         }
@@ -168,11 +168,11 @@ object Zahlenmitteilung {
     private const val MAX_ZEICHEN = 4000
     private val SCHLUSS = Regex("(?i)^(forward[- ]looking statements?|safe harbor|cautionary (note|statement))")
 
-    fun lesen(html: String): Mitteilung {
-        val (kz, aus) = kennzahlen(tabellen(html))
+    fun readFrom(html: String): Mitteilung {
+        val (kz, aus) = metricsFor(htmlTables(html))
         val text = ArrayList<String>()
         var summe = 0
-        for (a in absaetze(html)) {
+        for (a in paragraphsOf(html)) {
             if (SCHLUSS.containsMatchIn(a)) break
             if (text.isNotEmpty() && summe + a.length > MAX_ZEICHEN) break
             text += a
@@ -183,7 +183,7 @@ object Zahlenmitteilung {
 
     // Change from the previous quarter in percent per recognized row; null without a counterpart or with a previous value of 0 and implausible
     // jumps (different unit)
-    fun vergleichen(jetzt: List<Kennzahl>, vorher: List<Kennzahl>?): List<Vergleich> = jetzt.map { k ->
+    fun compareWith(jetzt: List<Kennzahl>, vorher: List<Kennzahl>?): List<Vergleich> = jetzt.map { k ->
         val v = vorher?.firstOrNull { it.art == k.art }
         val aenderung = v?.takeIf { it.zahl != 0.0 }?.let { (k.zahl - it.zahl) / abs(it.zahl) * 100 }?.takeIf { abs(it) <= 1000.0 }
         Vergleich(k, v, aenderung)

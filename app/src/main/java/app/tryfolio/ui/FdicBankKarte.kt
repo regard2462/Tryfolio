@@ -32,7 +32,7 @@ import app.tryfolio.market.MarketApi
 // US bank quality metrics and bank failures from the public FDIC BankFind Suite API (0.84).
 // Appears only on security pages of US banks, stays quietly invisible with missing data or network errors.
 @Composable
-internal fun FdicBankKarte(
+internal fun FdicBankCard(
     symbol: String,
     name: String,
     quote: Quote?,
@@ -40,7 +40,7 @@ internal fun FdicBankKarte(
 ) {
     val p = profile ?: return
     val usBank = remember(symbol, p.country, quote?.nativeCurrency, p.sector, p.industry) {
-        FdicApi.istUsBank(symbol, p.country, quote?.nativeCurrency.orEmpty(), p.sector, p.industry)
+        FdicApi.isUsBank(symbol, p.country, quote?.nativeCurrency.orEmpty(), p.sector, p.industry)
     }
     if (!usBank) return
 
@@ -49,16 +49,16 @@ internal fun FdicBankKarte(
     var pleitenOffen by rememberSaveable(symbol, "fdicPleiten") { mutableStateOf(false) }
 
     LaunchedEffect(symbol, name) {
-        daten = runCatching { FdicApi.ladeKennzahlen(name) }.getOrNull()
+        daten = runCatching { FdicApi.loadBankMetrics(name) }.getOrNull()
     }
     LaunchedEffect(pleitenOffen) {
         if (pleitenOffen && pleiten == null) {
-            pleiten = runCatching { FdicApi.ladePleiten(5L) }.getOrDefault(emptyList())
+            pleiten = runCatching { FdicApi.loadBankFailures(5L) }.getOrDefault(emptyList())
         }
     }
 
     val k = daten ?: return
-    QuellenMelden(QuelleLink(FdicApi.QUELLE_NAME, FdicApi.QUELLE_URL))
+    ReportSources(QuelleLink(FdicApi.QUELLE_NAME, FdicApi.QUELLE_URL))
 
     val signal = LocalSignal.current
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -78,7 +78,7 @@ internal fun FdicBankKarte(
             val unter = if (k.berichtQuartal.isNotBlank()) BankFx084Texte.t("fdic.unter", ortStaat, k.berichtQuartal) else ortStaat
             if (unter.isNotBlank()) {
                 Spacer(Modifier.height(2.dp))
-                NamenText(unter, style = MaterialTheme.typography.bodySmall, color = grau)
+                NameText(unter, style = MaterialTheme.typography.bodySmall, color = grau)
             }
         }
         Spacer(Modifier.height(6.dp))
@@ -106,7 +106,7 @@ internal fun FdicBankKarte(
             )
         }
         k.nettoAbschreibungenTsd?.let { tsd ->
-            val betrag = Fmt.mitSymbol(Fmt.compact(tsd * 1_000.0), usdSymbol)
+            val betrag = Fmt.textWithSymbol(Fmt.compact(tsd * 1_000.0), usdSymbol)
             val hint = k.abschreibungsQuotePct?.let { BankFx084Texte.t("fdic.abschreibungQuote", Fmt.pct(it, 2)) }
             KeyValueRow(
                 label = BankFx084Texte.t("fdic.abschreibung"),
@@ -128,7 +128,7 @@ internal fun FdicBankKarte(
         k.bilanzsummeTsd?.let { tsd ->
             KeyValueRow(
                 label = BankFx084Texte.t("fdic.bilanzsumme"),
-                value = Fmt.mitSymbol(Fmt.compact(tsd * 1_000.0), usdSymbol),
+                value = Fmt.textWithSymbol(Fmt.compact(tsd * 1_000.0), usdSymbol),
             )
         }
         k.roaPct?.let { v ->
@@ -164,7 +164,7 @@ internal fun FdicBankKarte(
                     )
                 }
             }
-            AufklappPfeil(pleitenOffen)
+            ExpandArrow(pleitenOffen)
         }
         if (pleitenOffen) {
             val liste = pleiten.orEmpty()
@@ -175,12 +175,12 @@ internal fun FdicBankKarte(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Column(Modifier.weight(1f)) {
-                        NamenText(pl.name, style = MaterialTheme.typography.bodySmall)
+                        NameText(pl.name, style = MaterialTheme.typography.bodySmall)
                         val ort = listOf(pl.ort, pl.staat).filter { it.isNotBlank() }.joinToString(", ")
                         val details = buildList {
                             if (ort.isNotBlank()) add(ort)
                             pl.bilanzsummeTsd?.takeIf { it > 0.0 }?.let {
-                                add(BankFx084Texte.t("fdic.pleitenBilanz", Fmt.mitSymbol(Fmt.compact(it * 1_000.0), usdSymbol)))
+                                add(BankFx084Texte.t("fdic.pleitenBilanz", Fmt.textWithSymbol(Fmt.compact(it * 1_000.0), usdSymbol)))
                             }
                             if (pl.uebernehmer.isNotBlank() && !pl.uebernehmer.equals("NO ACQUIRER", ignoreCase = true)) {
                                 add(BankFx084Texte.t("fdic.pleitenUebernehmer", pl.uebernehmer))
@@ -201,5 +201,5 @@ internal fun FdicBankKarte(
             }
         }
     }
-    ErklaerungAufklappen(BankFx084Texte.t("fdic.info"), Modifier.padding(top = 2.dp))
+    ExpandableExplanation(BankFx084Texte.t("fdic.info"), Modifier.padding(top = 2.dp))
 }

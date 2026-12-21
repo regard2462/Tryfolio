@@ -47,7 +47,7 @@ open class TreeMap<K, V>(private val cmp: Comparator<in K>? = null) : AbstractMu
     }
 
     @Suppress("UNCHECKED_CAST")
-    private fun vergleiche(a: K, b: K): Int =
+    private fun comparisonPoints(a: K, b: K): Int =
         cmp?.compare(a, b) ?: (a as Comparable<Any?>).compareTo(b)
 
     /** Index of the key or -(insertion point) - 1, like Arrays.binarySearch. */
@@ -57,13 +57,13 @@ open class TreeMap<K, V>(private val cmp: Comparator<in K>? = null) : AbstractMu
         var hi = schluessel.size - 1
         if (hi >= 0) {
             // fast path for ascending insertion
-            val c = vergleiche(schluessel[hi], key)
+            val c = comparisonPoints(schluessel[hi], key)
             if (c < 0) return -(hi + 1) - 1
             if (c == 0) return hi
         }
         while (lo <= hi) {
             val mid = (lo + hi) ushr 1
-            val c = vergleiche(schluessel[mid], key)
+            val c = comparisonPoints(schluessel[mid], key)
             when {
                 c < 0 -> lo = mid + 1
                 c > 0 -> hi = mid - 1
@@ -73,7 +73,7 @@ open class TreeMap<K, V>(private val cmp: Comparator<in K>? = null) : AbstractMu
         return -(lo + 1)
     }
 
-    private fun eintrag(i: Int): Map.Entry<K, V>? =
+    private fun entryFor(i: Int): Map.Entry<K, V>? =
         if (i in 0 until schluessel.size) Eintrag(schluessel[i], werte[i]) else null
 
     override val size: Int get() = schluessel.size
@@ -153,11 +153,11 @@ open class TreeMap<K, V>(private val cmp: Comparator<in K>? = null) : AbstractMu
     override fun firstKey(): K = if (schluessel.isEmpty()) throw NoSuchElementException() else schluessel[0]
     override fun lastKey(): K = if (schluessel.isEmpty()) throw NoSuchElementException() else schluessel[schluessel.size - 1]
 
-    override fun firstEntry(): Map.Entry<K, V> = eintrag(0) ?: throw NullPointerException("leere TreeMap")
-    override fun lastEntry(): Map.Entry<K, V> = eintrag(schluessel.size - 1) ?: throw NullPointerException("leere TreeMap")
+    override fun firstEntry(): Map.Entry<K, V> = entryFor(0) ?: throw NullPointerException("leere TreeMap")
+    override fun lastEntry(): Map.Entry<K, V> = entryFor(schluessel.size - 1) ?: throw NullPointerException("leere TreeMap")
 
-    override fun pollFirstEntry(): Map.Entry<K, V>? = eintrag(0)?.also { schluessel.removeAt(0); werte.removeAt(0) }
-    override fun pollLastEntry(): Map.Entry<K, V>? = eintrag(schluessel.size - 1)?.also { schluessel.removeAt(schluessel.size - 1); werte.removeAt(werte.size - 1) }
+    override fun pollFirstEntry(): Map.Entry<K, V>? = entryFor(0)?.also { schluessel.removeAt(0); werte.removeAt(0) }
+    override fun pollLastEntry(): Map.Entry<K, V>? = entryFor(schluessel.size - 1)?.also { schluessel.removeAt(schluessel.size - 1); werte.removeAt(werte.size - 1) }
 
     /** Index of the largest key <= key (or < key if [streng]); -1 if none. */
     private fun unten(key: K, streng: Boolean): Int {
@@ -171,16 +171,16 @@ open class TreeMap<K, V>(private val cmp: Comparator<in K>? = null) : AbstractMu
         return if (i >= 0) (if (streng) i + 1 else i) else -i - 1
     }
 
-    override fun lowerEntry(key: K): Map.Entry<K, V>? = eintrag(unten(key, true))
+    override fun lowerEntry(key: K): Map.Entry<K, V>? = entryFor(unten(key, true))
     override fun lowerKey(key: K): K? = lowerEntry(key)?.key
-    override fun floorEntry(key: K): Map.Entry<K, V>? = eintrag(unten(key, false))
+    override fun floorEntry(key: K): Map.Entry<K, V>? = entryFor(unten(key, false))
     override fun floorKey(key: K): K? = floorEntry(key)?.key
-    override fun ceilingEntry(key: K): Map.Entry<K, V>? = eintrag(oben(key, false))
+    override fun ceilingEntry(key: K): Map.Entry<K, V>? = entryFor(oben(key, false))
     override fun ceilingKey(key: K): K? = ceilingEntry(key)?.key
-    override fun higherEntry(key: K): Map.Entry<K, V>? = eintrag(oben(key, true))
+    override fun higherEntry(key: K): Map.Entry<K, V>? = entryFor(oben(key, true))
     override fun higherKey(key: K): K? = higherEntry(key)?.key
 
-    private fun bereich(von: Int, bis: Int): TreeMap<K, V> {
+    private fun rangeOf(von: Int, bis: Int): TreeMap<K, V> {
         val m = TreeMap<K, V>(cmp)
         for (i in von until bis) {
             m.schluessel.add(schluessel[i])
@@ -193,19 +193,19 @@ open class TreeMap<K, V>(private val cmp: Comparator<in K>? = null) : AbstractMu
     override fun tailMap(fromKey: K): SortedMap<K, V> = tailMap(fromKey, true)
     override fun subMap(fromKey: K, toKey: K): SortedMap<K, V> = subMap(fromKey, true, toKey, false)
 
-    override fun headMap(toKey: K, inclusive: Boolean): NavigableMap<K, V> = bereich(0, unten(toKey, !inclusive) + 1)
+    override fun headMap(toKey: K, inclusive: Boolean): NavigableMap<K, V> = rangeOf(0, unten(toKey, !inclusive) + 1)
 
-    override fun tailMap(fromKey: K, inclusive: Boolean): NavigableMap<K, V> = bereich(oben(fromKey, !inclusive), schluessel.size)
+    override fun tailMap(fromKey: K, inclusive: Boolean): NavigableMap<K, V> = rangeOf(oben(fromKey, !inclusive), schluessel.size)
 
     override fun subMap(fromKey: K, fromInclusive: Boolean, toKey: K, toInclusive: Boolean): NavigableMap<K, V> {
-        if (vergleiche(fromKey, toKey) > 0) throw IllegalArgumentException("fromKey > toKey")
+        if (comparisonPoints(fromKey, toKey) > 0) throw IllegalArgumentException("fromKey > toKey")
         val von = oben(fromKey, !fromInclusive)
         val bis = unten(toKey, !toInclusive) + 1
-        return if (bis <= von) TreeMap(cmp) else bereich(von, bis)
+        return if (bis <= von) TreeMap(cmp) else rangeOf(von, bis)
     }
 
     override fun descendingMap(): NavigableMap<K, V> {
-        val m = TreeMap<K, V>(Comparator { a, b -> vergleiche(b, a) })
+        val m = TreeMap<K, V>(Comparator { a, b -> comparisonPoints(b, a) })
         for (i in schluessel.indices.reversed()) {
             m.schluessel.add(schluessel[i])
             m.werte.add(werte[i])

@@ -30,7 +30,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 //  - at least two seconds pause per domain,
 //  - after the first 403 or 429 of a domain no further fetch to it in this run (finding "gesperrt" = blocked),
 //  - fallback paths are forced by giving the main source a synthetic 503 (it does not leave the machine).
-// Chain bundesbank: term structure of federal securities (BBSIS) via Marktkurven.bundesbankAdresse, fetch as in AppState.zinskurven;
+// Chain bundesbank: term structure of federal securities (BBSIS) via Marktkurven.bundesbankUrl, fetch as in AppState.zinskurven;
 // a redirect to a check page (challenge) counts as blocked, afterwards no more fetch to the domain (nothing is circumvented).
 // Chain eia: EIA spot prices (Excel files), chain pinksheet: World Bank monthly averages (page, then Excel file).
 // Output per stage: KETTE|kette|stufe|befund|beleg|http. Only the app's Chrome user agent is sent; for the SEC the random
@@ -102,32 +102,32 @@ abstract class KettenLiveBasis {
     internal val api: MarketApi get() = apiInstanz ?: MarketApi(prot).also { apiInstanz = it }
 
     // New client with empty caches of the sources (otherwise the storage answers a forced outage)
-    internal fun frischeApi(): MarketApi { apiInstanz = MarketApi(prot); return api }
+    internal fun freshApi(): MarketApi { apiInstanz = MarketApi(prot); return api }
 
     private fun live() = System.getProperty("tryfolio.live") != null
 
-    @Before fun vorher() {
+    @Before fun beforeState() {
         // Without the switch the app's state stays untouched (normal test run)
         assumeTrue(live())
-        app.tryfolio.market.Quellen.fuerTest(null)
+        app.tryfolio.market.Quellen.resetForTest(null)
         // Without consent, sources requiring consent (Yahoo, Nasdaq, Kraken ...) count as off: the user gives consent in the app
-        Quellenwahl.zustimmungSetzen(Quellenwahl.zustimmungsQuellen().map { it.schluessel }.toSet())
-        Quellenwahl.setzen(emptySet())
+        Quellenwahl.setConsents(Quellenwahl.consentSources().map { it.schluessel }.toSet())
+        Quellenwahl.setTo(emptySet())
         // The app generates a random address @example.org for the SEC if the person does not enter one
-        Browserkennung.secKontakt = SecInsider.zufallsKontakt()
+        Browserkennung.secKontakt = SecInsider.randomContact()
     }
 
-    @After fun nachher() {
+    @After fun afterState() {
         if (!live()) return
-        Quellenwahl.setzen(emptySet())
-        Quellenwahl.zustimmungSetzen(emptySet())
+        Quellenwahl.setTo(emptySet())
+        Quellenwahl.setConsents(emptySet())
         prot.erzwingen = emptySet()
         Browserkennung.secKontakt = ""
         println("KENNUNGEN|" + prot.kennungen.joinToString(" // "))
         println("GESPERRT|" + prot.gesperrt.joinToString(","))
     }
 
-    internal fun aktiv(kette: String): Boolean {
+    internal fun activeOnes(kette: String): Boolean {
         val w = System.getProperty("tryfolio.live") ?: return false
         return w == "true" || w.split(',').map { it.trim() }.contains(kette)
     }
@@ -135,41 +135,41 @@ abstract class KettenLiveBasis {
     // ------------------------------------------------------------ Check helpers
 
 
-    internal fun zeit(t: Long): String {
+    internal fun timeOf(t: Long): String {
         if (t <= 0) return "ohne Zeit"
         val ms = if (t < 100_000_000_000L) t * 1000 else t
         return java.time.Instant.ofEpochMilli(ms).toString().take(16)
     }
 
-    private fun alterTage(t: Long): Long {
+    private fun ageInDays(t: Long): Long {
         val ms = if (t < 100_000_000_000L) t * 1000 else t
         return (System.currentTimeMillis() - ms) / 86_400_000L
     }
 
     // Price: price > 0, recent enough (maxTage since last price; weekends and holidays included)
-    internal fun kurs(q: Quote?, maxTage: Long = 6): String {
+    internal fun priceQuoteOf(q: Quote?, maxTage: Long = 6): String {
         if (q == null) throw Unplausibel("kein Kurs")
         val preis = if (q.nativePrice > 0) q.nativePrice else q.price
         if (!(preis > 0)) throw Unplausibel("Preis ${q.price}")
         // Exchange time of the price, not the fetch time: an archived state should stand out as outdated
         val t = if (q.marketTime > 0) q.marketTime else q.updatedAt
-        val text = "${q.symbol} $preis ${q.nativeCurrency.ifBlank { q.currency }} ${q.exchange} ${zeit(t)}"
-        if (t > 0 && alterTage(t) > maxTage) throw Veraltet(text)
+        val text = "${q.symbol} $preis ${q.nativeCurrency.ifBlank { q.currency }} ${q.exchange} ${timeOf(t)}"
+        if (t > 0 && ageInDays(t) > maxTage) throw Veraltet(text)
         return text
     }
 
-    internal fun reihe(s: Series?, minKerzen: Int, maxTage: Long = 6): String {
+    internal fun seriesOf(s: Series?, minKerzen: Int, maxTage: Long = 6): String {
         val c = s?.candles.orEmpty()
         if (c.size < minKerzen) throw Unplausibel("${c.size} Kerzen")
         val l = c.last()
         if (!(l.close > 0)) throw Unplausibel("Schluss ${l.close}")
-        val text = "${c.size} Kerzen, letzte ${zeit(l.t)} Schluss ${l.close}"
-        if (alterTage(l.t) > maxTage) throw Veraltet(text)
+        val text = "${c.size} Kerzen, letzte ${timeOf(l.t)} Schluss ${l.close}"
+        if (ageInDays(l.t) > maxTage) throw Veraltet(text)
         return text
     }
 
     // Run one stage and derive the finding from the network log
-    internal fun probe(kette: String, stufe: String, zeitgrenzeS: Long = 120, block: suspend () -> String?): String {
+    internal fun liveProbe(kette: String, stufe: String, zeitgrenzeS: Long = 120, block: suspend () -> String?): String {
         val von = prot.eintraege.size
         val start = System.currentTimeMillis()
         var beleg: String? = null
@@ -207,25 +207,25 @@ abstract class KettenLiveBasis {
         return endgueltig
     }
 
-    internal fun nichtPruefbar(kette: String, stufe: String, grund: String) = println("KETTE|$kette|$stufe|nicht pruefbar|$grund|")
+    internal fun notCheckable(kette: String, stufe: String, grund: String) = println("KETTE|$kette|$stufe|nicht pruefbar|$grund|")
 
-    internal fun <T> mitErzwungen(teile: Set<String>, block: () -> T): T {
-        frischeApi()
+    internal fun <T> withForced(teile: Set<String>, block: () -> T): T {
+        freshApi()
         prot.erzwingen = teile
         try { return block() } finally { prot.erzwingen = emptySet() }
     }
 
-    internal fun mitAus(schluessel: Set<String>, block: () -> Unit) {
-        Quellenwahl.setzen(schluessel)
-        try { block() } finally { Quellenwahl.setzen(emptySet()) }
+    internal fun withSourceOff(schluessel: Set<String>, block: () -> Unit) {
+        Quellenwahl.setTo(schluessel)
+        try { block() } finally { Quellenwahl.setTo(emptySet()) }
     }
 
-    internal fun neuerLauf() = app.tryfolio.market.Quellen.fuerTest(null)
+    internal fun newRun() = app.tryfolio.market.Quellen.resetForTest(null)
 
 
     // Objects that create their client themselves (private val api by lazy) get the test's client hooked in,
     // so that pause, block and log apply to them too. Returns the number of objects converted.
-    internal fun einhaengen(vararg objekte: Any): Int {
+    internal fun hookIn(vararg objekte: Any): Int {
         var n = 0
         val u = Class.forName("sun.misc.Unsafe").getDeclaredField("theUnsafe").apply { isAccessible = true }.get(null)
         val uk = u.javaClass

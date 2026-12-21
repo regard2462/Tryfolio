@@ -7,7 +7,7 @@ import app.tryfolio.i18n.I18n
 // the field p holds the fixed placeholder PLATZHALTER, the field pk an ID that ties the same person together across several filings
 // (grouping, counting, merging) and allows no inference of the name: a SHA-256 over a
 // random salt that exists only on the device, and the key made of name and issuer. The field fuer stays empty, the field fk
-// holds the likewise salted ID of the executive (see fuehrungsKennung). Closely associated companies keep
+// holds the likewise salted ID of the executive (see managerPseudonym). Closely associated companies keep
 // their name.
 object Nahestehend {
     const val PLATZHALTER = "~nahestehend"
@@ -21,9 +21,9 @@ object Nahestehend {
 
     // Level of the file, 0 without marker. It is the last field of the file (schreiben appends it): check without reading the
     // file as a tree.
-    fun stufe(text: String): Int = STUFE_IM_TEXT.find(text.takeLast(64))?.groupValues?.get(1)?.toIntOrNull() ?: 0
+    fun levelOf(text: String): Int = STUFE_IM_TEXT.find(text.takeLast(64))?.groupValues?.get(1)?.toIntOrNull() ?: 0
 
-    fun gekennzeichnet(text: String): Boolean = stufe(text) >= STUFE
+    fun isFlaggedRelated(text: String): Boolean = levelOf(text) >= STUFE
 
     // ------------------------------------------------------------ Salt
 
@@ -31,23 +31,23 @@ object Nahestehend {
     // tests) a salt applies that lasts only for this run.
     @Volatile private var salz: String = ""
 
-    fun salzSetzen(wert: String) { salz = wert }
+    fun setSalt(wert: String) { salz = wert }
 
-    fun neuesSalz(): String = buildString { repeat(32) { append("0123456789abcdef".random()) } }
+    fun newSalt(): String = buildString { repeat(32) { append("0123456789abcdef".random()) } }
 
-    private fun salzWert(): String {
-        if (salz.isEmpty()) salz = neuesSalz()
+    private fun currentSalt(): String {
+        if (salz.isEmpty()) salz = newSalt()
         return salz
     }
 
     // 128 bits (32 hex characters) from SHA-256 over salt and input
-    private fun gesalzen(eingabe: String): String {
-        val h = java.security.MessageDigest.getInstance("SHA-256").digest((salzWert() + "|" + eingabe).toByteArray(Charsets.UTF_8))
+    private fun saltedHash(eingabe: String): String {
+        val h = java.security.MessageDigest.getInstance("SHA-256").digest((currentSalt() + "|" + eingabe).toByteArray(Charsets.UTF_8))
         return h.take(16).joinToString("") { "%02x".format(it) }
     }
 
     // Text of a file with the marker appended
-    fun kennzeichnen(json: String): String = json.trimEnd().removeSuffix("}") + ",\"$KENNZEICHEN\":$STUFE}"
+    fun markAnonymized(json: String): String = json.trimEnd().removeSuffix("}") + ",\"$KENNZEICHEN\":$STUFE}"
 
     private const val W = "[\\p{L}\\p{N}_]"
 
@@ -75,12 +75,12 @@ object Nahestehend {
         RegexOption.IGNORE_CASE,
     )
 
-    fun firma(name: String): Boolean = FIRMA.containsMatchIn(name) || FIRMA_TEIL.containsMatchIn(name)
+    fun companyFor(name: String): Boolean = FIRMA.containsMatchIn(name) || FIRMA_TEIL.containsMatchIn(name)
 
     private fun norm(s: String): String = s.lowercase().filter { it.isLetterOrDigit() }
 
     // Stable intermediate ID (FNV-1a, 64 bits, 16 hex characters) from name and issuer; older stored states carry it as pk.
-    private fun rohSchluessel(name: String, emittent: String): String {
+    private fun rawPersonKey(name: String, emittent: String): String {
         val z = norm(name) + "|" + emittent.trim().lowercase()
         var h = 0xCBF29CE484222325UL.toLong()
         for (b in z.toByteArray(Charsets.UTF_8)) {
@@ -91,21 +91,21 @@ object Nahestehend {
     }
 
     // ID of a closely associated person: salted, the same for the same person and the same issuer.
-    fun schluessel(name: String, emittent: String): String = gesalzen(rohSchluessel(name, emittent))
+    fun keyOf(name: String, emittent: String): String = saltedHash(rawPersonKey(name, emittent))
 
     // ID of an executive for counting and grouping (the executive and their family members count as one decision).
-    fun fuehrungsKennung(name: String): String = gesalzen("F|" + norm(name))
+    fun managerPseudonym(name: String): String = saltedHash("F|" + norm(name))
 
     // Salt an older stored ID (without salt) once.
-    private fun umsalzen(pk: String): String = if (pk.isEmpty()) "" else gesalzen(pk)
+    private fun resaltKey(pk: String): String = if (pk.isEmpty()) "" else saltedHash(pk)
 
     private val WORT = Regex("\\p{L}+")
 
-    fun natuerlichKomma(name: String): Boolean = ',' in name && !firma(name)
+    fun isNaturalCommaName(name: String): Boolean = ',' in name && !companyFor(name)
 
-    fun natuerlichName(name: String): Boolean {
+    fun isNaturalName(name: String): Boolean {
         val n = name.trim()
-        if (n.isEmpty() || firma(n) || n.any { it.isDigit() || it == '/' || it == '&' }) return false
+        if (n.isEmpty() || companyFor(n) || n.any { it.isDigit() || it == '/' || it == '&' }) return false
         return WORT.findAll(n).count() >= 2
     }
 
@@ -113,27 +113,27 @@ object Nahestehend {
 
     // BaFin: position „in enger Beziehung“ (closely associated) and „Nachname, Vorname“ (last name, first name) without legal form.
     fun bafin(g: Bafin.Geschaeft): Bafin.Geschaeft =
-        if (g.p != PLATZHALTER && g.r == "in enger Beziehung" && natuerlichKomma(g.p))
-            g.copy(p = PLATZHALTER, pk = schluessel(g.p, g.isin.ifBlank { g.e }))
+        if (g.p != PLATZHALTER && g.r == "in enger Beziehung" && isNaturalCommaName(g.p))
+            g.copy(p = PLATZHALTER, pk = keyOf(g.p, g.isin.ifBlank { g.e }))
         else g
 
     // Filing from a state of an older level: closely associated persons keep their ID, now salted; everything else
     // goes through the rule.
-    fun bafinAelter(g: Bafin.Geschaeft): Bafin.Geschaeft =
-        if (g.p == PLATZHALTER) g.copy(pk = umsalzen(g.pk)) else bafin(g)
+    fun anonymizeOldBafin(g: Bafin.Geschaeft): Bafin.Geschaeft =
+        if (g.p == PLATZHALTER) g.copy(pk = resaltKey(g.pk)) else bafin(g)
 
     // France: „NAME personne liee a FUEHRUNGSPERSON“ (not „personne morale liee“), otherwise name before a reference in the function.
     private val FR_LIEE = Regex("^(.+?)\\s+personnes?\\s+(?:étroitement\\s+)?li[ée]e?s?\\s+[àa]\\s+", RegexOption.IGNORE_CASE)
     private val FR_T = Regex("^\\s*personne\\s+(?:physique\\s+)?(?:étroitement\\s+)?li[ée]e?\\s+[àa]\\s", RegexOption.IGNORE_CASE)
     private val LEER = Regex("\\s+")
 
-    private fun frName(g: EuInsider.Geschaeft): String? =
+    private fun frenchRelatedName(g: EuInsider.Geschaeft): String? =
         FR_LIEE.find(g.p)?.groupValues?.get(1)?.trim() ?: g.p.trim().takeIf { it.isNotEmpty() && FR_T.containsMatchIn(g.t) }
 
     // Person before "personne liee a": even if the reference is a company of the executive, they remain a private individual
     // (liee). A reference only in the function still applies only when an executive is the reference.
-    private fun frNatuerlich(name: String?, fuer: String, liee: Boolean): Boolean =
-        name != null && !firma(name) && norm(name) != norm(fuer) && name.trim().split(LEER).size >= 2 && (liee || !firma(fuer))
+    private fun isNaturalFrench(name: String?, fuer: String, liee: Boolean): Boolean =
+        name != null && !companyFor(name) && norm(name) != norm(fuer) && name.trim().split(LEER).size >= 2 && (liee || !companyFor(fuer))
 
     // Companies with no recognizable legal form in the name (Netherlands): special-purpose companies of an executive, not persons.
     private val NL_GESELLSCHAFTEN = setOf("yb6")
@@ -146,9 +146,9 @@ object Nahestehend {
     )
 
     // Netherlands: when p and fuer read the same (same initial) but t carries the real name of a family member.
-    private fun nlNameInT(g: EuInsider.Geschaeft): Boolean {
+    private fun isDutchNameInText(g: EuInsider.Geschaeft): Boolean {
         val t = g.t.trim()
-        if (t.isEmpty() || g.fuer.isBlank() || !natuerlichName(t) || NL_FUNKTION.containsMatchIn(t)) return false
+        if (t.isEmpty() || g.fuer.isBlank() || !isNaturalName(t) || NL_FUNKTION.containsMatchIn(t)) return false
         val tw = WORT.findAll(t).map { it.value.lowercase() }.toList()
         if (tw.size !in 2..4) return false
         val fw = WORT.findAll(g.fuer).map { it.value.lowercase() }.filter { it.length >= 3 }.toSet() - NL_PARTIKEL
@@ -157,14 +157,14 @@ object Nahestehend {
 
     // Netherlands: reported for a different executive and without a recognizable legal form (names with initials, but also
     // accounts and abbreviations without legal form, which may contain a family member), except for the known companies.
-    private fun nlNatuerlich(g: EuInsider.Geschaeft): Boolean {
+    private fun isNaturalDutch(g: EuInsider.Geschaeft): Boolean {
         val p = g.p.trim()
-        if (p.isEmpty() || g.fuer.isBlank() || firma(p) || norm(p) in NL_GESELLSCHAFTEN) return false
-        return norm(p) != norm(g.fuer) || nlNameInT(g)
+        if (p.isEmpty() || g.fuer.isBlank() || companyFor(p) || norm(p) in NL_GESELLSCHAFTEN) return false
+        return norm(p) != norm(g.fuer) || isDutchNameInText(g)
     }
 
     // Empties t if it contains name words of the closely associated person that do not belong to the executive.
-    private fun namensteileEntfernen(text: String, name: String, fuer: String): String {
+    private fun removeNameParts(text: String, name: String, fuer: String): String {
         val fw = WORT.findAll(fuer).map { it.value.lowercase() }.toSet()
         val nw = WORT.findAll(name).map { it.value.lowercase() }.filter { it.length >= 3 }.toSet() - fw
         val tw = WORT.findAll(text).map { it.value.lowercase() }.toSet()
@@ -174,37 +174,37 @@ object Nahestehend {
     // Applies the rule of the country (SE, FR, NL) to a filing; other countries remain unchanged.
     fun eu(land: String, g: EuInsider.Geschaeft): EuInsider.Geschaeft {
         if (g.p == PLATZHALTER || g.p.isBlank()) return g
-        val nlAusT = land == "NL" && nlNatuerlich(g) && norm(g.p) == norm(g.fuer) && nlNameInT(g)
+        val nlAusT = land == "NL" && isNaturalDutch(g) && norm(g.p) == norm(g.fuer) && isDutchNameInText(g)
         val name: String = when (land) {
-            "SE" -> g.p.takeIf { g.r == "N" && natuerlichName(it) }
-            "FR" -> frName(g)?.takeIf { frNatuerlich(it, g.fuer, FR_LIEE.containsMatchIn(g.p)) }
-            "NL" -> if (nlAusT) g.t.trim() else g.p.takeIf { nlNatuerlich(g) }
+            "SE" -> g.p.takeIf { g.r == "N" && isNaturalName(it) }
+            "FR" -> frenchRelatedName(g)?.takeIf { isNaturalFrench(it, g.fuer, FR_LIEE.containsMatchIn(g.p)) }
+            "NL" -> if (nlAusT) g.t.trim() else g.p.takeIf { isNaturalDutch(g) }
             else -> null
         } ?: return g
-        val t = if (nlAusT) "" else if (land == "SE" || g.t.isEmpty()) g.t else namensteileEntfernen(g.t, name, g.fuer)
+        val t = if (nlAusT) "" else if (land == "SE" || g.t.isEmpty()) g.t else removeNameParts(g.t, name, g.fuer)
         // The executive is present only as an ID; the display names the role and the issuer
-        val fk = g.fuer.takeIf { it.isNotBlank() }?.let(::fuehrungsKennung).orEmpty()
-        return g.copy(p = PLATZHALTER, pk = schluessel(name, g.isin.ifBlank { g.e }), fk = fk, fuer = "", t = t)
+        val fk = g.fuer.takeIf { it.isNotBlank() }?.let(::managerPseudonym).orEmpty()
+        return g.copy(p = PLATZHALTER, pk = keyOf(name, g.isin.ifBlank { g.e }), fk = fk, fuer = "", t = t)
     }
 
     // Filing from a state of an older level: closely associated persons keep their ID, now salted, and lose the
     // name of the executive; everything else goes through the rule of the country.
-    fun euAelter(land: String, g: EuInsider.Geschaeft): EuInsider.Geschaeft =
+    fun anonymizeOldEu(land: String, g: EuInsider.Geschaeft): EuInsider.Geschaeft =
         if (g.p == PLATZHALTER) g.copy(
-            pk = umsalzen(g.pk),
-            fk = g.fk.ifEmpty { g.fuer.takeIf { it.isNotBlank() }?.let(::fuehrungsKennung).orEmpty() },
+            pk = resaltKey(g.pk),
+            fk = g.fk.ifEmpty { g.fuer.takeIf { it.isNotBlank() }?.let(::managerPseudonym).orEmpty() },
             fuer = "",
         ) else eu(land, g)
 
     // ------------------------------------------------------------ Display and grouping
 
-    fun ist(p: String): Boolean = p == PLATZHALTER
+    fun isWarHeadline(p: String): Boolean = p == PLATZHALTER
 
     // Key for grouping, counting and merging: name, for closely associated persons the placeholder with person ID.
-    fun person(p: String, pk: String): String = if (p == PLATZHALTER) "$PLATZHALTER#$pk" else p
+    fun personOf(p: String, pk: String): String = if (p == PLATZHALTER) "$PLATZHALTER#$pk" else p
 
     // Display name: the name, otherwise „Nahestehende Person“ (closely associated person; with the executive's issuer, if known).
-    fun anzeige(p: String, emittent: String = "", de: Boolean = I18n.lang == Lang.DE): String {
+    fun displayOf(p: String, emittent: String = "", de: Boolean = I18n.lang == Lang.DE): String {
         if (p != PLATZHALTER) return p
         val basis = if (de) "Nahestehende Person" else "Closely associated person"
         val firma = emittent.trim()

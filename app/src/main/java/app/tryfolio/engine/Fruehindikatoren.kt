@@ -40,18 +40,18 @@ object Fruehindikatoren {
         GAS_US to "NW2_EPG0_SWO_R48_BCF", // working gas in the lower 48 states, billion cubic feet
     )
 
-    fun eiaAdresse(reihe: String): String =
+    fun eiaUrl(reihe: String): String =
         "https://www.eia.gov/dnav/" + (if (reihe.startsWith("NW")) "ng" else "pet") + "/hist_xls/${reihe}w.xls"
 
     // initial claims for unemployment benefits (US Department of Labor), seasonally adjusted, via FRED.
     // Fetch with the app's ID.
-    fun fredAdresse(von: LocalDate, reihe: String = "ICSA") = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=$reihe&cosd=$von"
+    fun fredUrl(von: LocalDate, reihe: String = "ICSA") = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=$reihe&cosd=$von"
 
     // air passengers at the TSA checkpoints, one page per year (the current one without a year number).
-    fun tsaAdresse(jahr: Int?) = "https://www.tsa.gov/travel/passenger-volumes" + (jahr?.let { "/$it" } ?: "")
+    fun tsaUrl(jahr: Int?) = "https://www.tsa.gov/travel/passenger-volumes" + (jahr?.let { "/$it" } ?: "")
 
     // share of the US area (without Alaska and Hawaii) in drought (level D1 to D4), weekly.
-    fun duerreAdresse(von: LocalDate, bis: LocalDate): String {
+    fun droughtUrl(von: LocalDate, bis: LocalDate): String {
         fun us(d: LocalDate) = "${d.monthValue}/${d.dayOfMonth}/${d.year}"
         return "https://usdmdataservices.unl.edu/api/USStatistics/GetDroughtSeverityStatisticsByAreaPercent" +
             "?aoi=us&startdate=${us(von)}&enddate=${us(bis)}&statisticsType=1"
@@ -59,7 +59,7 @@ object Fruehindikatoren {
 
     // EU gas storage (GIE AGSI+), only with your own free key: without a date the last 30 gas days,
     // with a date exactly that day.
-    fun agsiAdresse(datum: LocalDate? = null) = "https://agsi.gie.eu/api?type=eu" + (datum?.let { "&date=$it" } ?: "")
+    fun agsiUrl(datum: LocalDate? = null) = "https://agsi.gie.eu/api?type=eu" + (datum?.let { "&date=$it" } ?: "")
 
     // ------------------------------------------------------------ Classification
 
@@ -101,35 +101,35 @@ object Fruehindikatoren {
 
     // Computed by hand (without IsoFields, which the iOS replacement for java.time does not know): the Thursday of the week determines the week year,
     // the number follows from its day in the year.
-    fun woche(tag: Long): Woche {
+    fun weekOf(tag: Long): Woche {
         val donnerstag = LocalDate.ofEpochDay(tag + 4 - LocalDate.ofEpochDay(tag).dayOfWeek.value)
         return Woche(donnerstag.year, (donnerstag.dayOfYear - 1) / 7 + 1)
     }
 
     // number of weeks of a week year, 52 or 53 (December 28 is always in the last week)
-    fun wochenImJahr(jahr: Int): Int = woche(LocalDate.of(jahr, 12, 28).toEpochDay()).nummer
+    fun weeksInYear(jahr: Int): Int = weekOf(LocalDate.of(jahr, 12, 28).toEpochDay()).nummer
 
     // the same calendar week j years earlier. If that year has no week 53, its week 52 applies, which is closest to the turn of the year.
-    fun vorjahrWoche(w: Woche, j: Int): Woche {
+    fun previousYearWeek(w: Woche, j: Int): Woche {
         val y = w.jahr - j
-        return Woche(y, minOf(w.nummer, wochenImJahr(y)))
+        return Woche(y, minOf(w.nummer, weeksInYear(y)))
     }
 
     // level per calendar week; with several points in one week the last one applies. reihe ascending by day.
-    fun jeWoche(reihe: List<Pair<Long, Double>>): Map<Woche, Double> {
+    fun valuesPerWeek(reihe: List<Pair<Long, Double>>): Map<Woche, Double> {
         val m = HashMap<Woche, Double>()
-        for ((t, v) in reihe) m[woche(t)] = v
+        for ((t, v) in reihe) m[weekOf(t)] = v
         return m
     }
 
-    // like band, but by calendar week instead of calendar day: per previous year the level of the same ISO week (see vorjahrWoche). The
+    // like band, but by calendar week instead of calendar day: per previous year the level of the same ISO week (see previousYearWeek). The
     // EIA weekly series always carry the Friday's date; this way the row compares week with week, also across the turn of the year.
     // At least three years, otherwise null.
-    fun bandWoche(reihe: List<Pair<Long, Double>>, jahre: Int = 5): Band? {
+    fun weeklyBand(reihe: List<Pair<Long, Double>>, jahre: Int = 5): Band? {
         val letzter = reihe.lastOrNull() ?: return null
-        val je = jeWoche(reihe)
-        val w = woche(letzter.first)
-        val werte = (1..jahre).mapNotNull { j -> je[vorjahrWoche(w, j)] }
+        val je = valuesPerWeek(reihe)
+        val w = weekOf(letzter.first)
+        val werte = (1..jahre).mapNotNull { j -> je[previousYearWeek(w, j)] }
         if (werte.size < 3) return null
         return Band(werte.min(), werte.max(), werte.average(), werte.size)
     }
@@ -137,10 +137,10 @@ object Fruehindikatoren {
     // inventory against previous years. punkte: the value is itself a share in %, compared in points.
     // nurHoch: only a high level is conspicuous (drought), a low one stays green.
     // nachWoche: comparison with the same calendar week of previous years instead of the same calendar day (EIA inventories).
-    fun lager(schluessel: String, reihe: List<Pair<Long, Double>>, punkte: Boolean = false, nurHoch: Boolean = false, nachWoche: Boolean = false): Signal? {
+    fun storageOf(schluessel: String, reihe: List<Pair<Long, Double>>, punkte: Boolean = false, nurHoch: Boolean = false, nachWoche: Boolean = false): Signal? {
         val sauber = reihe.filter { it.second.isFinite() }.sortedBy { it.first }
         val letzter = sauber.lastOrNull() ?: return null
-        val b = (if (nachWoche) bandWoche(sauber) else band(sauber)) ?: return null
+        val b = (if (nachWoche) weeklyBand(sauber) else band(sauber)) ?: return null
         val abw = if (punkte) letzter.second - b.schnitt else if (b.schnitt > 0) (letzter.second / b.schnitt - 1) * 100 else return null
         val lage = when {
             letzter.second < b.min -> Lage.DARUNTER
@@ -162,7 +162,7 @@ object Fruehindikatoren {
 
     // initial claims: four-week average against its low of the last 52 weeks. A rise of 20 % or more often
     // preceded a recession in the past (red), from 10 % yellow.
-    fun erstantraege(reihe: List<Pair<Long, Double>>): Signal? {
+    fun initialClaimsSignal(reihe: List<Pair<Long, Double>>): Signal? {
         val r = reihe.filter { it.second > 0 }.sortedBy { it.first }
         if (r.size < 56) return null
         val schnitte = (3 until r.size).map { i -> (i - 3..i).sumOf { r[it].second } / 4 }
@@ -179,7 +179,7 @@ object Fruehindikatoren {
 
     // air passengers: sum of the last 28 days against the same weekdays a year before (364 days), so that weekends
     // meet weekends. wert is the daily average of the last seven days. From 3 % less red, less yellow.
-    fun fluggaeste(tage: List<Pair<Long, Double>>): Signal? {
+    fun airPassengerSignal(tage: List<Pair<Long, Double>>): Signal? {
         val k = tage.filter { it.second > 0 }.associate { it.first to it.second }
         val letzter = k.keys.maxOrNull() ?: return null
         val paare = (0 until 28).mapNotNull { i -> val t = letzter - i; k[t]?.let { a -> k[t - 364]?.let { b -> a to b } } }
@@ -195,7 +195,7 @@ object Fruehindikatoren {
     }
 
     // EU gas storage: fill level in % against the same time in previous years, weekly change in points.
-    fun gasEu(reihe: List<Pair<Long, Double>>): Signal? = lager(GAS_EU, reihe, punkte = true)?.let { s ->
+    fun euGasSignal(reihe: List<Pair<Long, Double>>): Signal? = storageOf(GAS_EU, reihe, punkte = true)?.let { s ->
         val vor = reihe.firstOrNull { it.first == s.stand - 7 }
         s.copy(aenderung = vor?.let { s.wert - it.second })
     }
@@ -203,7 +203,7 @@ object Fruehindikatoren {
     // ------------------------------------------------------------ Readers
 
     // FRED CSV (header row, then date YYYY-MM-DD and value; missing values as a dot).
-    fun fredLesen(csv: String): List<Pair<Long, Double>> {
+    fun parseFredSeries(csv: String): List<Pair<Long, Double>> {
         // [memory] line by line without intermediate lists (split, sequences); result as before: per day the first value, ordered by day
         val aus = ArrayList<Pair<Long, Double>>()
         val n = csv.length
@@ -217,7 +217,7 @@ object Fruehindikatoren {
             val komma = csv.indexOf(',', i).takeIf { it in 0 until e }
             if (komma != null) {
                 val zweites = csv.indexOf(',', komma + 1).takeIf { it in 0 until e } ?: e
-                val t = tag(csv, i, komma)
+                val t = dayOf(csv, i, komma)
                 if (t != null) {
                     val w = csv.substring(komma + 1, zweites).trim().toDoubleOrNull()?.takeIf { it.isFinite() }
                     if (w != null) aus += t to w
@@ -230,7 +230,7 @@ object Fruehindikatoren {
     }
 
     // day since 1970 from YYYY-MM-DD (csv[von, bis), surrounding whitespace allowed); null if it is not a valid date
-    private fun tag(csv: String, von: Int, bis: Int): Long? {
+    private fun dayOf(csv: String, von: Int, bis: Int): Long? {
         var a = von; var b = bis
         while (a < b && csv[a].isWhitespace()) a++
         while (b > a && csv[b - 1].isWhitespace()) b--
@@ -246,8 +246,8 @@ object Fruehindikatoren {
     private val TSA_ZEILE = Regex("""<td[^>]*>\s*(\d{1,2})/(\d{1,2})/(\d{4})\s*</td>\s*<td[^>]*>\s*([\d,.]+)\s*</td>""")
 
     // table of the TSA page: date (M/D/YYYY) and number of travelers with thousands comma.
-    fun tsaLesen(html: String): List<Pair<Long, Double>> =
-        TSA_ZEILE.findAllSparsam(html).mapNotNull { m ->
+    fun parseTsaPassengers(html: String): List<Pair<Long, Double>> =
+        TSA_ZEILE.findAllSparingly(html).mapNotNull { m ->
             val (mo, ta, ja) = m.destructured
             val t = runCatching { LocalDate.of(ja.toInt(), mo.toInt(), ta.toInt()).toEpochDay() }.getOrNull() ?: return@mapNotNull null
             val w = m.groupValues[4].replace(",", "").replace(".", "").toDoubleOrNull() ?: return@mapNotNull null
@@ -255,7 +255,7 @@ object Fruehindikatoren {
         }.distinctBy { it.first }.sortedBy { it.first }.toList()
 
     // CSV of the Drought Monitor (cumulative): column D1 is the share of the area with at least moderate drought.
-    fun duerreLesen(csv: String): List<Pair<Long, Double>> {
+    fun parseDrought(csv: String): List<Pair<Long, Double>> {
         val zeilen = csv.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
         val kopf = zeilen.firstOrNull()?.split(',')?.map { it.trim().trim('"') } ?: return emptyList()
         val iDatum = kopf.indexOf("MapDate")
@@ -272,7 +272,7 @@ object Fruehindikatoren {
     }
 
     // response of AGSI: data with gasDayStart and full (fill level in %).
-    fun agsiLesen(json: String): List<Pair<Long, Double>> {
+    fun parseAgsi(json: String): List<Pair<Long, Double>> {
         val wurzel = runCatching { Json.parseToJsonElement(json) as? JsonObject }.getOrNull() ?: return emptyList()
         return (wurzel["data"] as? JsonArray).orEmpty().mapNotNull { e ->
             val o = e as? JsonObject ?: return@mapNotNull null
@@ -318,7 +318,7 @@ object Fruehindikatoren {
     )
 
     // does the table match the commodity? Mean first contract in the plausible range (otherwise wrong sheet).
-    fun terminPlausibel(t: Termin, tabelle: List<Pair<Long, DoubleArray>>): Boolean {
+    fun isFuturesContractPlausible(t: Termin, tabelle: List<Pair<Long, DoubleArray>>): Boolean {
         val erste = tabelle.mapNotNull { it.second.firstOrNull()?.takeIf { v -> v.isFinite() && v > 0 } }.sorted()
         if (erste.size < 100) return false
         return erste[erste.size / 2] in t.min..t.max
@@ -327,7 +327,7 @@ object Fruehindikatoren {
     // grain for drought: continuous contract at Yahoo; without a matching value corn.
     val GETREIDE = listOf("ZC=F", "ZW=F", "ZS=F")
 
-    fun getreide(symbol: String?): String = symbol?.uppercase()?.takeIf { it in GETREIDE } ?: "ZC=F"
+    fun grainKey(symbol: String?): String = symbol?.uppercase()?.takeIf { it in GETREIDE } ?: "ZC=F"
 
     // air passengers: airline ETF against the S&P 500 over one year. Estimated only from mid-2022 because the comparisons
     // with the previous year before that show only the pandemic and its recovery.
@@ -354,20 +354,20 @@ object Fruehindikatoren {
 
     // inventories against the futures curve: deviations from the inventory series, spreads from the EIA table; today the
     // deviation of the signal and the spread of the curve from Yahoo.
-    fun imPreisLager(
+    fun rankInPriceAndStorage(
         schluessel: String, lager: List<Pair<Long, Double>>, tabelle: List<Pair<Long, DoubleArray>>,
         kurve: List<Pair<Eingepreist.Kontrakt, Double>>, heute: Long,
     ): ImPreis? {
-        val jetzt = lager(schluessel, lager, nachWoche = true)?.abweichung ?: return null
-        val punkte = Eingepreist.paaren(Eingepreist.abweichungen(lager, nachWoche = true), Eingepreist.spannen(tabelle), 6)
-        val s = Eingepreist.schaetzen(punkte, saison = true, vorzeichen = -1) ?: return null
-        val y = Eingepreist.kurvenSpanne(kurve) ?: return null
-        return ImPreis(schluessel, Mass.KURVE, Eingepreist.einordnen(s, jetzt, y, heute), kurve = kurve, markt = TERMIN[schluessel]?.wurzel.orEmpty())
+        val jetzt = storageOf(schluessel, lager, nachWoche = true)?.abweichung ?: return null
+        val punkte = Eingepreist.pairSeries(Eingepreist.deviationsFromAverage(lager, nachWoche = true), Eingepreist.spreadSeries(tabelle), 6)
+        val s = Eingepreist.estimateFromPoints(punkte, saison = true, vorzeichen = -1) ?: return null
+        val y = Eingepreist.curveSpread(kurve) ?: return null
+        return ImPreis(schluessel, Mass.KURVE, Eingepreist.classify(s, jetzt, y, heute), kurve = kurve, markt = TERMIN[schluessel]?.wurzel.orEmpty())
     }
 
     // generally from two series, today each the last value. ab: estimate only from this day. If the
     // last values are more than abstand days (otherwise three weeks) apart, there is no classification.
-    fun einordnungAusReihen(
+    fun classificationFromSeries(
         x: List<Pair<Long, Double>>, y: List<Pair<Long, Double>>, vorzeichen: Int, saison: Boolean, ab: Long = Long.MIN_VALUE, toleranz: Int = 6,
         abstand: Int = 21,
     ): Eingepreist.Einordnung? {
@@ -376,23 +376,23 @@ object Fruehindikatoren {
         val heuteX = xs.lastOrNull() ?: return null
         val heuteY = ys.lastOrNull() ?: return null
         if (kotlin.math.abs(heuteX.first - heuteY.first) > abstand) return null
-        val s = Eingepreist.schaetzen(Eingepreist.paaren(xs.filter { it.first >= ab }, ys, toleranz), saison, vorzeichen) ?: return null
-        return Eingepreist.einordnen(s, heuteX.second, heuteY.second, maxOf(heuteX.first, heuteY.first))
+        val s = Eingepreist.estimateFromPoints(Eingepreist.pairSeries(xs.filter { it.first >= ab }, ys, toleranz), saison, vorzeichen) ?: return null
+        return Eingepreist.classify(s, heuteX.second, heuteY.second, maxOf(heuteX.first, heuteY.first))
     }
 
     // number of pages of an AGSI response (last_page), 1 if not given.
-    fun agsiSeiten(json: String): Int = runCatching {
+    fun agsiPageCount(json: String): Int = runCatching {
         ((Json.parseToJsonElement(json) as? JsonObject)?.get("last_page") as? JsonPrimitive)?.content?.toIntOrNull()
     }.getOrNull() ?: 1
 
     // EU gas storage for a period, 300 days per page (with your own key).
-    fun agsiZeitraum(von: LocalDate, bis: LocalDate, seite: Int) = "https://agsi.gie.eu/api?type=eu&from=$von&to=$bis&size=300&page=$seite"
+    fun agsiRangeUrl(von: LocalDate, bis: LocalDate, seite: Int) = "https://agsi.gie.eu/api?type=eu&from=$von&to=$bis&size=300&page=$seite"
 
     // ------------------------------------------------------------ Securities
 
     // early signal for an industry (Yahoo industry name), empty without a matching one. Commodity keys from
     // engine/Rohstoffe.kt take precedence; soybeans (ZS=F) have no key there and count via symbol.
-    fun zuWert(rohstoff: String?, branche: String, symbol: String = ""): List<String> = when (rohstoff) {
+    fun relatedStocks(rohstoff: String?, branche: String, symbol: String = ""): List<String> = when (rohstoff) {
         "OEL" -> OEL
         "GAS" -> listOf(GAS_US, GAS_EU)
         "WEIZEN", "MAIS" -> listOf(DUERRE)

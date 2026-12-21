@@ -32,7 +32,7 @@ object EigeneMarken {
 
     // Marks and lines for symbol. fx: rates per euro as in ExchangeRates; tagVon assigns a point in time to its
     // trading day (in the app the exchange time).
-    fun fuer(account: Account, symbol: String, fx: Map<String, Double>, tagVon: (Long) -> Long = { Math.floorDiv(it, TAG) }): Ergebnis {
+    fun forItem(account: Account, symbol: String, fx: Map<String, Double>, tagVon: (Long) -> Long = { Math.floorDiv(it, TAG) }): Ergebnis {
         val buchungen = account.transactions.filter { t ->
             t.symbol == symbol && t.derivative == null && (t.key.isEmpty() || t.key == symbol) &&
                 (t.type == TxType.BUY || t.type == TxType.SELL || t.type == TxType.DIVIDEND)
@@ -74,7 +74,7 @@ object EigeneMarken {
     }
 
     // Marks on the day of t, e.g. for the text under the crosshair.
-    fun amTag(marken: List<Marke>, t: Long, tagVon: (Long) -> Long = { Math.floorDiv(it, TAG) }): List<Marke> {
+    fun snappedToDay(marken: List<Marke>, t: Long, tagVon: (Long) -> Long = { Math.floorDiv(it, TAG) }): List<Marke> {
         val tag = tagVon(t)
         return marken.filter { tagVon(it.t) == tag }
     }

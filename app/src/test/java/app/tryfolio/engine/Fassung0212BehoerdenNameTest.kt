@@ -10,22 +10,22 @@ class Fassung0212BehoerdenNameTest {
     private val de: (String, List<String>) -> String = { k, w -> PolitikTexte.text(true, k, w) }
     private val en: (String, List<String>) -> String = { k, w -> PolitikTexte.text(false, k, w) }
 
-    @Test fun nameMitBezeichnungStehtAllein() {
-        assertEquals("Zentralbank von Irland", LaenderPolitik.mitBezeichnung("zentralbank", "Zentralbank von Irland", de))
-        assertEquals("Central Bank of Ireland", LaenderPolitik.mitBezeichnung("zentralbank", "Central Bank of Ireland", en))
-        assertEquals("Central bank of Chile", LaenderPolitik.mitBezeichnung("zentralbank", "Central bank of Chile", en))
-        assertEquals("Aufsicht der Finanzmärkte", LaenderPolitik.mitBezeichnung("aufsicht", "Aufsicht der Finanzmärkte", de))
-        assertEquals("Supervisor of Markets", LaenderPolitik.mitBezeichnung("aufsicht", "Supervisor of Markets", en))
+    @Test fun nameWithDesignationStandsAlone() {
+        assertEquals("Zentralbank von Irland", LaenderPolitik.withDesignation("zentralbank", "Zentralbank von Irland", de))
+        assertEquals("Central Bank of Ireland", LaenderPolitik.withDesignation("zentralbank", "Central Bank of Ireland", en))
+        assertEquals("Central bank of Chile", LaenderPolitik.withDesignation("zentralbank", "Central bank of Chile", en))
+        assertEquals("Aufsicht der Finanzmärkte", LaenderPolitik.withDesignation("aufsicht", "Aufsicht der Finanzmärkte", de))
+        assertEquals("Supervisor of Markets", LaenderPolitik.withDesignation("aufsicht", "Supervisor of Markets", en))
     }
 
-    @Test fun kuerzelBekommtDieBezeichnung() {
-        assertEquals("Zentralbank Fed", LaenderPolitik.mitBezeichnung("zentralbank", "Fed", de))
-        assertEquals("Central bank ECB", LaenderPolitik.mitBezeichnung("zentralbank", "ECB", en))
-        assertEquals("Aufsicht BaFin", LaenderPolitik.mitBezeichnung("aufsicht", "BaFin", de))
-        assertEquals("Supervisor SEC", LaenderPolitik.mitBezeichnung("aufsicht", "SEC", en))
+    @Test fun abbreviationGetsDesignation() {
+        assertEquals("Zentralbank Fed", LaenderPolitik.withDesignation("zentralbank", "Fed", de))
+        assertEquals("Central bank ECB", LaenderPolitik.withDesignation("zentralbank", "ECB", en))
+        assertEquals("Aufsicht BaFin", LaenderPolitik.withDesignation("aufsicht", "BaFin", de))
+        assertEquals("Supervisor SEC", LaenderPolitik.withDesignation("aufsicht", "SEC", en))
     }
 
-    @Test fun nameMitAnderemAnfangBleibtMitBezeichnung() {
-        assertEquals("Zentralbank Bank von England", LaenderPolitik.mitBezeichnung("zentralbank", "Bank von England", de))
+    @Test fun nameWithOtherBeginningKeepsDesignation() {
+        assertEquals("Zentralbank Bank von England", LaenderPolitik.withDesignation("zentralbank", "Bank von England", de))
     }
 }

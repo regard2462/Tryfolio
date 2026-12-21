@@ -53,7 +53,7 @@ object Steuerwerte {
     @Serializable
     data class Datei(val v: Int = 1, val stand: String = "", val jahre: Map<String, Jahr> = emptyMap())
 
-    private fun basis(basiszins: Double) = Jahr(abgeltungFeld = 25.0, soliFeld = 5.5, pauschbetragFeld = 1_000.0, pauschbetragPaarFeld = 2_000.0, basiszins = basiszins)
+    private fun basisOf(basiszins: Double) = Jahr(abgeltungFeld = 25.0, soliFeld = 5.5, pauschbetragFeld = 1_000.0, pauschbetragPaarFeld = 2_000.0, basiszins = basiszins)
 
     // Basic tariff 2026 (§ 32a para. 1 EStG)
     private val TARIF_2026 = listOf(
@@ -68,34 +68,34 @@ object Steuerwerte {
     val EINGEBAUT = Datei(
         v = 1, stand = "2026-11-10",
         jahre = mapOf(
-            "2023" to basis(2.55), "2024" to basis(2.29), "2025" to basis(2.53),
-            "2026" to basis(3.20).copy(grundfreibetrag = 12_348.0, tarif = TARIF_2026, soliFreigrenze = 20_350.0, soliFreigrenzePaar = 40_700.0),
+            "2023" to basisOf(2.55), "2024" to basisOf(2.29), "2025" to basisOf(2.53),
+            "2026" to basisOf(3.20).copy(grundfreibetrag = 12_348.0, tarif = TARIF_2026, soliFreigrenze = 20_350.0, soliFreigrenzePaar = 40_700.0),
         ),
     )
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    private fun Double?.inBereich(r: ClosedFloatingPointRange<Double>) = this == null || (isFinite() && this in r)
+    private fun Double?.isNullOrInRange(r: ClosedFloatingPointRange<Double>) = this == null || (isFinite() && this in r)
 
     // Tariff: at least one zone, all but the last with ascending upper limit, the last without, rates between 0 and 1.
-    internal fun tarifGueltig(t: List<Zone>): Boolean {
+    internal fun isTariffValid(t: List<Zone>): Boolean {
         if (t.isEmpty() || t.last().bis != null) return false
         val grenzen = t.dropLast(1).map { it.bis ?: return false }
         if (grenzen.zipWithNext().any { (x, y) -> y <= x } || grenzen.any { !it.isFinite() || it < 0 }) return false
         return t.all { z -> listOf(z.ab, z.a, z.b, z.c, z.abzug).all { it.isFinite() } && z.satz in 0.0..1.0 }
     }
 
-    private fun gueltig(j: Jahr): Boolean =
-        j.abgeltungFeld.inBereich(0.0..60.0) && j.soliFeld.inBereich(0.0..20.0) && j.pauschbetragFeld.inBereich(0.0..1e6) &&
-            j.pauschbetragPaarFeld.inBereich(0.0..1e6) && j.basiszins.inBereich(-5.0..20.0) && j.grundfreibetrag.inBereich(0.0..1e6) &&
-            j.soliFreigrenze.inBereich(0.0..1e7) && j.soliFreigrenzePaar.inBereich(0.0..1e7) && (j.tarif?.let(::tarifGueltig) ?: true)
+    private fun validated(j: Jahr): Boolean =
+        j.abgeltungFeld.isNullOrInRange(0.0..60.0) && j.soliFeld.isNullOrInRange(0.0..20.0) && j.pauschbetragFeld.isNullOrInRange(0.0..1e6) &&
+            j.pauschbetragPaarFeld.isNullOrInRange(0.0..1e6) && j.basiszins.isNullOrInRange(-5.0..20.0) && j.grundfreibetrag.isNullOrInRange(0.0..1e6) &&
+            j.soliFreigrenze.isNullOrInRange(0.0..1e7) && j.soliFreigrenzePaar.isNullOrInRange(0.0..1e7) && (j.tarif?.let(::isTariffValid) ?: true)
 
-    fun lesen(text: String): Datei? = runCatching { json.decodeFromString(Datei.serializer(), text) }.getOrNull()
-        ?.takeIf { d -> d.jahre.isNotEmpty() && d.jahre.keys.all { it.toIntOrNull() != null } && d.jahre.values.all(::gueltig) }
+    fun readFrom(text: String): Datei? = runCatching { json.decodeFromString(Datei.serializer(), text) }.getOrNull()
+        ?.takeIf { d -> d.jahre.isNotEmpty() && d.jahre.keys.all { it.toIntOrNull() != null } && d.jahre.values.all(::validated) }
 
     @Volatile private var datei: Datei? = null
     private val geladen: Datei by lazy {
-        runCatching { lesen(app.tryfolio.market.Daten.text(DATEI)) }.getOrNull() ?: EINGEBAUT
+        runCatching { readFrom(app.tryfolio.market.Daten.text(DATEI)) }.getOrNull() ?: EINGEBAUT
     }
 
     const val DATEI = "steuerwerte.json"
@@ -104,45 +104,45 @@ object Steuerwerte {
     const val WEB_PFAD = "finanzwissen/data/steuerwerte.json"
 
     // Content for the web app: the checked state from the device, otherwise the built-in file; null if both are missing.
-    fun fuerWebansicht(): ByteArray? = runCatching { app.tryfolio.market.Daten.bytes(DATEI) }.getOrNull()
+    fun bytesForWebView(): ByteArray? = runCatching { app.tryfolio.market.Daten.bytes(DATEI) }.getOrNull()
 
     val aktiv: Datei get() = datei ?: geladen
 
     // For tests only: set the file (null: the bundled one)
-    internal fun setzen(d: Datei?) { datei = d }
+    internal fun setTo(d: Datei?) { datei = d }
 
     // Year from which a field for this year comes: the year itself, otherwise the latest before it with the field, otherwise the
     // oldest with the field; null if no year has the field.
-    fun feldJahr(jahr: Int, d: Datei = aktiv, feld: (Jahr) -> Any?): Int? {
+    fun yearForField(jahr: Int, d: Datei = aktiv, feld: (Jahr) -> Any?): Int? {
         val mit = d.jahre.mapNotNull { (k, v) -> k.toIntOrNull()?.takeIf { feld(v) != null } }.sorted()
         return mit.lastOrNull { it <= jahr } ?: mit.firstOrNull()
     }
 
-    // Values for a year, assembled field by field according to feldJahr.
-    fun fuer(jahr: Int, d: Datei = aktiv): Jahr {
-        fun <T> nimm(feld: (Jahr) -> T?): T? = feldJahr(jahr, d, feld)?.let { feld(d.jahre.getValue(it.toString())) }
+    // Values for a year, assembled field by field according to yearForField.
+    fun forItem(jahr: Int, d: Datei = aktiv): Jahr {
+        fun <T> takeNext(feld: (Jahr) -> T?): T? = yearForField(jahr, d, feld)?.let { feld(d.jahre.getValue(it.toString())) }
         return Jahr(
-            abgeltungFeld = nimm { it.abgeltungFeld }, soliFeld = nimm { it.soliFeld },
-            pauschbetragFeld = nimm { it.pauschbetragFeld }, pauschbetragPaarFeld = nimm { it.pauschbetragPaarFeld },
-            basiszins = nimm { it.basiszins }, grundfreibetrag = nimm { it.grundfreibetrag }, tarif = nimm { it.tarif },
-            soliFreigrenze = nimm { it.soliFreigrenze }, soliFreigrenzePaar = nimm { it.soliFreigrenzePaar },
+            abgeltungFeld = takeNext { it.abgeltungFeld }, soliFeld = takeNext { it.soliFeld },
+            pauschbetragFeld = takeNext { it.pauschbetragFeld }, pauschbetragPaarFeld = takeNext { it.pauschbetragPaarFeld },
+            basiszins = takeNext { it.basiszins }, grundfreibetrag = takeNext { it.grundfreibetrag }, tarif = takeNext { it.tarif },
+            soliFreigrenze = takeNext { it.soliFreigrenze }, soliFreigrenzePaar = takeNext { it.soliFreigrenzePaar },
         )
     }
 
     // Latest year with its own entry
-    fun letztesJahr(d: Datei = aktiv): Int = d.jahre.keys.maxOf { it.toInt() }
+    fun latestCommonYear(d: Datei = aktiv): Int = d.jahre.keys.maxOf { it.toInt() }
 
     // Does the app calculate this year with the values of an earlier year?
-    fun geschaetzt(jahr: Int, d: Datei = aktiv): Boolean = !d.jahre.containsKey(jahr.toString())
+    fun isEstimated(jahr: Int, d: Datei = aktiv): Boolean = !d.jahre.containsKey(jahr.toString())
 
     // Does a single field for this year come from another year (or is missing entirely)?
-    fun geschaetzt(jahr: Int, d: Datei = aktiv, feld: (Jahr) -> Any?): Boolean = feldJahr(jahr, d, feld) != jahr
+    fun isEstimated(jahr: Int, d: Datei = aktiv, feld: (Jahr) -> Any?): Boolean = yearForField(jahr, d, feld) != jahr
 
     // Values of the current year (clock)
-    fun jetzt(): Jahr = fuer(Uhr.heute().year)
+    fun nowValue(): Jahr = forItem(Uhr.heute().year)
 
     // Income tax according to a tariff (taxable income rounded down to whole euros).
-    fun einkommensteuer(zve: Double, tarif: List<Zone>): Double {
+    fun incomeTax(zve: Double, tarif: List<Zone>): Double {
         val x = floor(zve)
         val z = tarif.firstOrNull { it.bis == null || x <= it.bis } ?: tarif.last()
         var s = 0.0

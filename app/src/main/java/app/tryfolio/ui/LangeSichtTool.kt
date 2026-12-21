@@ -45,7 +45,7 @@ import app.tryfolio.i18n.Runde8cTexte
 import app.tryfolio.i18n.S
 import app.tryfolio.market.FaktorAbruf
 import kotlin.math.abs
-import app.tryfolio.plattform.horizontalScrollMaus
+import app.tryfolio.plattform.horizontalMouseScroll
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
@@ -55,7 +55,7 @@ import kotlin.math.roundToInt
 // per year, below it the history, collapsed the distribution per holding period. The calculation is in engine/LangeReihen.kt, the
 // helpers of the comparison in engine/LangeVergleich.kt.
 
-internal fun langText(key: String, vararg w: String): String = LangeSichtTexte.text(I18n.lang == Lang.DE, key, w.toList())
+internal fun longSightText(key: String, vararg w: String): String = LangeSichtTexte.text(I18n.lang == Lang.DE, key, w.toList())
 
 // Real annual returns per asset, read once per process; laender: number of countries behind „Welt ohne USA“ (world ex USA)
 internal object LangeSichtLader {
@@ -63,14 +63,14 @@ internal object LangeSichtLader {
 
     @Volatile private var stand: Stand? = null
 
-    fun gespeichert(): Stand? = stand
+    fun storedValue(): Stand? = stand
 
-    suspend fun laden(): Stand? {
+    suspend fun loadFrom(): Stand? {
         stand?.let { return it }
-        val jst = HistorieLader.laden(false).jst ?: HistorieLader.laden(true).jst ?: return null
+        val jst = HistorieLader.loadFrom(false).jst ?: HistorieLader.loadFrom(true).jst ?: return null
         val s = withContext(Dispatchers.Default) {
-            val d = runCatching { LangeReihen.lesen(app.tryfolio.market.Daten.text(LangeReihen.DATEI)) }.getOrNull()
-            val anlagen = LangeReihen.anlagen(jst, d)
+            val d = runCatching { LangeReihen.readFrom(app.tryfolio.market.Daten.text(LangeReihen.DATEI)) }.getOrNull()
+            val anlagen = LangeReihen.assetClassYears(jst, d)
             val laender = jst.laender.values.count { it.a3 != LangeReihen.USA && it.reihen[HistorieJst.Art.AKTIEN] != null }
             Stand(anlagen, laender, Anlage.GOLD in anlagen, d, jst)
         }
@@ -79,12 +79,12 @@ internal object LangeSichtLader {
     }
 
     // Small cap value comes from the Fama/French data by fetch; only with them are there mixes with it. Without a response the state remains.
-    suspend fun ergaenzen(): Stand? {
+    suspend fun supplement(): Stand? {
         val s = stand ?: return null
         if (Anlage.AKTIEN_KLEIN_WERT in s.anlagen) return s
         val jst = s.jst ?: return s
-        val nominal = runCatching { app.tryfolio.market.FaktorAbruf.kleinWertJahre() }.getOrNull() ?: return s
-        val neu = withContext(Dispatchers.Default) { LangeReihen.anlagen(jst, s.datei, nominal) }
+        val nominal = runCatching { app.tryfolio.market.FaktorAbruf.smallValueYears() }.getOrNull() ?: return s
+        val neu = withContext(Dispatchers.Default) { LangeReihen.assetClassYears(jst, s.datei, nominal) }
         if (Anlage.AKTIEN_KLEIN_WERT !in neu) return s
         val n = Stand(neu, s.laender, s.mitGold, s.datei, s.jst)
         stand = n
@@ -93,18 +93,18 @@ internal object LangeSichtLader {
 }
 
 // Label of a preset: ratio of stocks to bonds or a name
-private fun vorgabeName(v: LangeReihen.Vorgabe): String = when (v.name) {
-    "A100" -> langText("v.A100", Fmt.pct(100.0, 0))
-    "GOLD10" -> langText("v.GOLD10", Fmt.pct(v.gold.toDouble(), 0))
-    "VIER" -> langText("v.VIER")
-    "ALLWEATHER" -> langText("v.ALLWEATHER")
-    "GOLDEN" -> langText("v.GOLDEN")
+private fun longPresetName(v: LangeReihen.Vorgabe): String = when (v.name) {
+    "A100" -> longSightText("v.A100", Fmt.pct(100.0, 0))
+    "GOLD10" -> longSightText("v.GOLD10", Fmt.pct(v.gold.toDouble(), 0))
+    "VIER" -> longSightText("v.VIER")
+    "ALLWEATHER" -> longSightText("v.ALLWEATHER")
+    "GOLDEN" -> longSightText("v.GOLDEN")
     else -> "${v.aktien}/${v.anleihen}"
 }
 
 // Fixed colour per mix (by place in the list of all presets), independent of what else is selected
 // From the palette with eight colours: with seven colours the first and the eighth mix shared the same one.
-private fun vorgabeFarbe(v: LangeReihen.Vorgabe): Color = Kategorie.froh[Math.floorMod(LangeReihen.VORGABEN.indexOfFirst { it.name == v.name }.coerceAtLeast(0), Kategorie.froh.size)]
+private fun longPresetColor(v: LangeReihen.Vorgabe): Color = Kategorie.froh[Math.floorMod(LangeReihen.VORGABEN.indexOfFirst { it.name == v.name }.coerceAtLeast(0), Kategorie.froh.size)]
 
 // A selected mix with label, colour and result (with several, cut to the common period)
 private class LangSpalte(val vorgabe: LangeReihen.Vorgabe, val name: String, val farbe: Color, val e: LangeReihen.Ergebnis)
@@ -116,16 +116,16 @@ private class LangZelle(val text: String, val farbe: Color? = null, val unter: S
 private class LangZeile(val name: String, val zellen: List<LangZelle>)
 
 // The series run in US dollars
-private fun usd(v: Double) = Fmt.mitSymbol(Fmt.num(v, 0), "$")
+private fun usd(v: Double) = Fmt.textWithSymbol(Fmt.num(v, 0), "$")
 
 @Composable
-internal fun LangeSichtTool() {
-    var stand by remember { mutableStateOf(LangeSichtLader.gespeichert()) }
+internal fun LongViewTool() {
+    var stand by remember { mutableStateOf(LangeSichtLader.storedValue()) }
     LaunchedEffect(Unit) {
-        if (stand == null) stand = LangeSichtLader.laden()
-        stand = LangeSichtLader.ergaenzen() ?: stand
+        if (stand == null) stand = LangeSichtLader.loadFrom()
+        stand = LangeSichtLader.supplement() ?: stand
     }
-    val st = stand ?: run { ToolNote(langText("laedt")); return }
+    val st = stand ?: run { ToolNote(longSightText("laedt")); return }
     val signal = LocalSignal.current
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     var welt by rememberSaveable { mutableStateOf(false) }
@@ -135,35 +135,35 @@ internal fun LangeSichtTool() {
     var offen by rememberSaveable { mutableStateOf(false) }
 
     // Only mixes whose assets all have a series (gold, commodities, small cap value only after data is loaded)
-    val vorgaben = remember(st) { LangeReihen.VORGABEN.filter { v -> v.anteile(Anlage.AKTIEN_USA).keys.all { it in st.anlagen } } }
-    val wahl = remember(gemerkt, vorgaben) { LangeVergleich.lesen(gemerkt, vorgaben.map { it.name }) }
+    val vorgaben = remember(st) { LangeReihen.VORGABEN.filter { v -> v.sharesOf(Anlage.AKTIEN_USA).keys.all { it in st.anlagen } } }
+    val wahl = remember(gemerkt, vorgaben) { LangeVergleich.readFrom(gemerkt, vorgaben.map { it.name }) }
     val aktien = if (welt && Anlage.AKTIEN_WELT in st.anlagen) Anlage.AKTIEN_WELT else Anlage.AKTIEN_USA
     val roh = remember(st, wahl, aktien) {
         wahl.mapNotNull { n -> vorgaben.firstOrNull { it.name == n } }.mapNotNull { v ->
-            LangeReihen.mischung(st.anlagen, v.anteile(aktien).filter { it.value > 0.0 })?.let { v to it }
+            LangeReihen.assetMix(st.anlagen, v.sharesOf(aktien).filter { it.value > 0.0 })?.let { v to it }
         }
     }
-    val geschnitten = remember(roh) { LangeVergleich.zuschneiden(roh.map { it.second }) }
+    val geschnitten = remember(roh) { LangeVergleich.trimCard(roh.map { it.second }) }
     val sprache = I18n.lang
     val spalten = remember(roh, geschnitten, sprache) {
         val es = geschnitten ?: return@remember emptyList<LangSpalte>()
-        roh.mapIndexed { i, (v, _) -> LangSpalte(v, vorgabeName(v), vorgabeFarbe(v), es[i]) }
+        roh.mapIndexed { i, (v, _) -> LangSpalte(v, longPresetName(v), longPresetColor(v), es[i]) }
     }
 
     if (Anlage.AKTIEN_WELT in st.anlagen) {
-        ToolChoice(langText("aktien"), listOf(langText("aktien.usa") to false, langText("aktien.welt") to true), welt) { welt = it }
+        ToolChoice(longSightText("aktien"), listOf(longSightText("aktien.usa") to false, longSightText("aktien.welt") to true), welt) { welt = it }
     }
     // Multiple selection: active chips carry the colour of the mix
     Text(
-        langText("mischung"), style = MaterialTheme.typography.bodySmall, color = grau,
+        longSightText("mischung"), style = MaterialTheme.typography.bodySmall, color = grau,
         modifier = Modifier.padding(horizontal = 20.dp).padding(top = 12.dp, bottom = 6.dp),
     )
     Row(
-        Modifier.fillMaxWidth().horizontalScrollMaus(rememberScrollState()).padding(horizontal = 20.dp),
+        Modifier.fillMaxWidth().horizontalMouseScroll(rememberScrollState()).padding(horizontal = 20.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         vorgaben.forEach { v ->
-            Chip(vorgabeName(v), v.name in wahl, accent = vorgabeFarbe(v)) { gemerkt = LangeVergleich.schreiben(LangeVergleich.umschalten(wahl, v.name)) }
+            Chip(longPresetName(v), v.name in wahl, accent = longPresetColor(v)) { gemerkt = LangeVergleich.writeOut(LangeVergleich.toggleIt(wahl, v.name)) }
         }
     }
 
@@ -174,7 +174,7 @@ internal fun LangeSichtTool() {
 
     if (spalten.isEmpty()) {
         Text(
-            langText(if (wahl.size > 1) "leer.mehr" else "leer"), style = MaterialTheme.typography.bodyMedium, color = grau,
+            longSightText(if (wahl.size > 1) "leer.mehr" else "leer"), style = MaterialTheme.typography.bodyMedium, color = grau,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
         )
         return
@@ -185,59 +185,59 @@ internal fun LangeSichtTool() {
     if (spalten.size == 1) {
         val s = spalten[0]
         val e = s.e
-        val anteile = s.vorgabe.anteile(aktien).filter { it.value > 0.0 }
+        val anteile = s.vorgabe.sharesOf(aktien).filter { it.value > 0.0 }
         // Core statement: real return per year, below it period and composition
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 16.dp, bottom = 6.dp)) {
             Text(
                 Fmt.signedPct(e.rendite, 1), style = MaterialTheme.typography.headlineMedium, color = if (e.rendite >= 0) signal.up else signal.down,
                 maxLines = 1, softWrap = false,
             )
-            val teile = anteile.entries.joinToString(", ") { (a, w) -> Fmt.pct(w * 100.0, if (abs(w * 100.0 - Math.round(w * 100.0)) > 1e-9) 1 else 0) + " " + langText("n." + a.name) }
-            Text(langText("kern", e.von.toString(), e.bis.toString()) + ". " + teile, style = MaterialTheme.typography.bodySmall, color = grau)
+            val teile = anteile.entries.joinToString(", ") { (a, w) -> Fmt.pct(w * 100.0, if (abs(w * 100.0 - Math.round(w * 100.0)) > 1e-9) 1 else 0) + " " + longSightText("n." + a.name) }
+            Text(longSightText("kern", e.von.toString(), e.bis.toString()) + ". " + teile, style = MaterialTheme.typography.bodySmall, color = grau)
         }
-        LangVerlauf(linien, signal.down)
-        KeyValueRow(langText("ende", usd(1000.0)), usd(e.verlauf.last() * 1000.0))
+        LongHistory(linien, signal.down)
+        KeyValueRow(longSightText("ende", usd(1000.0)), usd(e.verlauf.last() * 1000.0))
         e.rueckgang?.let { r ->
             val erholt = r.erholt
             val zeit = if (erholt != null) {
-                langText("rueckgang.erholt", r.hoch.toString(), r.tief.toString(), erholt.toString(), S.toolYearsDativ(erholt - r.hoch))
+                longSightText("rueckgang.erholt", r.hoch.toString(), r.tief.toString(), erholt.toString(), S.toolYearsDative(erholt - r.hoch))
             } else {
-                langText("rueckgang.offen", r.hoch.toString(), r.tief.toString(), e.bis.toString())
+                longSightText("rueckgang.offen", r.hoch.toString(), r.tief.toString(), e.bis.toString())
             }
-            KeyValueRow(langText("rueckgang"), Fmt.signedPct(r.tiefe, 0), signal.down, hint = zeit)
+            KeyValueRow(longSightText("rueckgang"), Fmt.signedPct(r.tiefe, 0), signal.down, hint = zeit)
         }
 
         // Distribution per holding period: collapsed one row for the selected duration
         val dauern = e.haltedauern
         if (dauern.isNotEmpty()) {
             val gewaehlt = dauern.firstOrNull { it.jahre == dauer } ?: dauern[dauern.size / 2]
-            AufklappKopf(
-                langText("halte.titel"), langText("halte.kurz", S.toolYears(gewaehlt.jahre), Fmt.pct(gewaehlt.verlust * 100.0, 0)), offen,
+            ExpandHeader(
+                longSightText("halte.titel"), longSightText("halte.kurz", S.toolYears(gewaehlt.jahre), Fmt.pct(gewaehlt.verlust * 100.0, 0)), offen,
             ) { offen = !offen }
             if (offen) {
-                LangSpannen(dauern, signal.up, signal.down)
-                ToolZeit(langText("halte.wahl"), dauern.map { S.toolYearsKurz(it.jahre) to it.jahre }, gewaehlt.jahre) { dauer = it }
-                fun farbe(v: Double) = if (v >= 0) signal.up else signal.down
-                KeyValueRow(langText("halte.max"), Fmt.signedPct(gewaehlt.max, 1), farbe(gewaehlt.max))
-                KeyValueRow(langText("halte.q3"), Fmt.signedPct(gewaehlt.q3, 1), farbe(gewaehlt.q3))
+                LongRanges(dauern, signal.up, signal.down)
+                ToolPeriodChoice(longSightText("halte.wahl"), dauern.map { S.toolYearsShort(it.jahre) to it.jahre }, gewaehlt.jahre) { dauer = it }
+                fun colorFor(v: Double) = if (v >= 0) signal.up else signal.down
+                KeyValueRow(longSightText("halte.max"), Fmt.signedPct(gewaehlt.max, 1), colorFor(gewaehlt.max))
+                KeyValueRow(longSightText("halte.q3"), Fmt.signedPct(gewaehlt.q3, 1), colorFor(gewaehlt.q3))
                 KeyValueRow(
-                    langText("halte.median"), Fmt.signedPct(gewaehlt.median, 1), farbe(gewaehlt.median),
-                    hint = langText("halte.faelle", gewaehlt.faelle.toString()),
+                    longSightText("halte.median"), Fmt.signedPct(gewaehlt.median, 1), colorFor(gewaehlt.median),
+                    hint = longSightText("halte.faelle", gewaehlt.faelle.toString()),
                 )
-                KeyValueRow(langText("halte.q1"), Fmt.signedPct(gewaehlt.q1, 1), farbe(gewaehlt.q1))
-                KeyValueRow(langText("halte.min"), Fmt.signedPct(gewaehlt.min, 1), farbe(gewaehlt.min))
-                KeyValueRow(langText("halte.verlust"), Fmt.pct(gewaehlt.verlust * 100.0, 0))
+                KeyValueRow(longSightText("halte.q1"), Fmt.signedPct(gewaehlt.q1, 1), colorFor(gewaehlt.q1))
+                KeyValueRow(longSightText("halte.min"), Fmt.signedPct(gewaehlt.min, 1), colorFor(gewaehlt.min))
+                KeyValueRow(longSightText("halte.verlust"), Fmt.pct(gewaehlt.verlust * 100.0, 0))
             }
         }
     } else {
         // Core statement: real return per year, one row per mix
         Text(
-            langText("kern", e0.von.toString(), e0.bis.toString()), style = MaterialTheme.typography.bodySmall, color = grau,
+            longSightText("kern", e0.von.toString(), e0.bis.toString()), style = MaterialTheme.typography.bodySmall, color = grau,
             modifier = Modifier.padding(horizontal = 20.dp).padding(top = 16.dp, bottom = 2.dp),
         )
         spalten.forEach { s ->
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                BtPunkt(s.farbe)
+                BtDot(s.farbe)
                 Spacer(Modifier.width(10.dp))
                 Text(s.name, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                 Spacer(Modifier.width(12.dp))
@@ -248,78 +248,78 @@ internal fun LangeSichtTool() {
             }
         }
         Spacer(Modifier.height(6.dp))
-        LangVerlauf(linien, signal.down)
+        LongHistory(linien, signal.down)
 
         val es = remember(spalten) { spalten.map { it.e } }
-        val dauern = remember(es) { LangeVergleich.gemeinsameDauern(es) }
-        val gew = LangeVergleich.waehleDauer(dauern, dauer)
-        val halten = gew?.let { g -> es.map { LangeVergleich.halte(it, g) } }?.takeIf { l -> l.all { it != null } }?.map { it!! }
+        val dauern = remember(es) { LangeVergleich.commonDurations(es) }
+        val gew = LangeVergleich.chooseDuration(dauern, dauer)
+        val halten = gew?.let { g -> es.map { LangeVergleich.holdingFor(it, g) } }?.takeIf { l -> l.all { it != null } }?.map { it!! }
 
         // Comparison table: colour dot and name per column, values in fixed columns
         val zeilen = listOfNotNull(
             LangZeile(Runde8cTexte.t("lang.ende.kurz", usd(1000.0)), spalten.map { LangZelle(usd(it.e.verlauf.last() * 1000.0)) }),
             LangZeile(
-                langText("rueckgang"),
+                longSightText("rueckgang"),
                 spalten.map { s ->
                     val r = s.e.rueckgang
-                    if (r == null) LangZelle("–") else LangZelle(Fmt.signedPct(r.tiefe, 0), signal.down, langText("t.zeitraum", r.hoch.toString(), r.tief.toString()))
+                    if (r == null) LangZelle("–") else LangZelle(Fmt.signedPct(r.tiefe, 0), signal.down, longSightText("t.zeitraum", r.hoch.toString(), r.tief.toString()))
                 },
             ),
             LangZeile(
-                langText("t.erholt"),
+                longSightText("t.erholt"),
                 spalten.map { s ->
                     val r = s.e.rueckgang
                     val j = r?.jahreBisErholt
                     when {
                         r == null -> LangZelle("–")
                         j != null -> LangZelle(S.toolYears(j))
-                        else -> LangZelle(langText("t.offen"), signal.down)
+                        else -> LangZelle(longSightText("t.offen"), signal.down)
                     }
                 },
             ),
             if (gew != null && halten != null) {
-                LangZeile(langText("t.verlust", S.toolYearsDativ(gew)), halten.map { LangZelle(Fmt.pct(it.verlust * 100.0, 0)) })
+                LangZeile(longSightText("t.verlust", S.toolYearsDative(gew)), halten.map { LangZelle(Fmt.pct(it.verlust * 100.0, 0)) })
             } else null,
         )
-        LangTabelle(spalten, zeilen)
+        LongTable(spalten, zeilen)
 
         // Distribution per holding period: collapsed the loss share per mix
         if (gew != null && halten != null) {
             val kurz = spalten.indices.joinToString(", ") { spalten[it].name + " " + Fmt.pct(halten[it].verlust * 100.0, 0) }
-            AufklappKopf(langText("halte.titel"), langText("halte.kurz.mehr", S.toolYears(gew), kurz), offen, maxZeilen = 3) { offen = !offen }
+            ExpandHeader(longSightText("halte.titel"), longSightText("halte.kurz.mehr", S.toolYears(gew), kurz), offen, maxZeilen = 3) { offen = !offen }
             if (offen) {
-                LangSpannenMehr(spalten, halten)
-                ToolZeit(langText("halte.wahl"), dauern.map { S.toolYearsKurz(it) to it }, gew) { dauer = it }
-                fun farbe(v: Double) = if (v >= 0) signal.up else signal.down
+                LongRangesMore(spalten, halten)
+                ToolPeriodChoice(longSightText("halte.wahl"), dauern.map { S.toolYearsShort(it) to it }, gew) { dauer = it }
+                fun colorFor(v: Double) = if (v >= 0) signal.up else signal.down
                 fun zeile(name: String, wert: (LangeReihen.Haltedauer) -> Double) =
-                    LangZeile(name, halten.map { LangZelle(Fmt.signedPct(wert(it), 1), farbe(wert(it))) })
-                LangTabelle(
+                    LangZeile(name, halten.map { LangZelle(Fmt.signedPct(wert(it), 1), colorFor(wert(it))) })
+                LongTable(
                     spalten,
                     listOf(
-                        zeile(langText("halte.max")) { it.max }, zeile(langText("halte.q3")) { it.q3 }, zeile(langText("halte.median")) { it.median },
-                        zeile(langText("halte.q1")) { it.q1 }, zeile(langText("halte.min")) { it.min },
+                        zeile(longSightText("halte.max")) { it.max }, zeile(longSightText("halte.q3")) { it.q3 }, zeile(longSightText("halte.median")) { it.median },
+                        zeile(longSightText("halte.q1")) { it.q1 }, zeile(longSightText("halte.min")) { it.min },
                     ),
                 )
             }
         }
     }
 
-    WaehrungAbschnitt(st.datei)
+    CurrencySection(st.datei)
 
     // Approximations of the selected mixes behind the info icon
     val naeherungen = spalten.flatMap { it.vorgabe.naeherungen }.distinct()
     if (naeherungen.isNotEmpty()) {
-        HinweisInfo(naeherungen.joinToString("\n\n") { langText("nae.$it") }, kurz = langText("nae.kurz"))
+        NoteInfo(naeherungen.joinToString("\n\n") { longSightText("nae.$it") }, kurz = longSightText("nae.kurz"))
     }
-    HinweisInfo(langText("hinweis", st.laender.toString()), kurz = hinweisText("hist"))
+    NoteInfo(longSightText("hinweis", st.laender.toString()), kurz = infoNoteText("hist"))
     val gold = spalten.any { it.vorgabe.gold > 0 }
     val rohstoffe = spalten.any { it.vorgabe.prozent.containsKey(LangeReihen.Teil.ROHSTOFFE) }
     val klein = spalten.any { it.vorgabe.prozent.containsKey(LangeReihen.Teil.KLEIN_WERT) }
-    val kurse = remember(st.datei) { st.datei?.let { WaehrungReihen.verfuegbar(it).isNotEmpty() } == true }
-    QuellenAnhang(
+    val kurse = remember(st.datei) { st.datei?.let { WaehrungReihen.availableCurrencies(it).isNotEmpty() } == true }
+    SourcesAppendix(
         listOfNotNull(
-            histQuelle(),
-            if (gold || rohstoffe) pflichtQuelle("World Bank", "https://www.worldbank.org/en/research/commodity-markets") else null,
+            histSource(),
+            if (gold || rohstoffe) requiredSource("World Bank", "https://www.worldbank.org/en/research/commodity-markets") else null,
             if (gold || klein) QuelleLink("U.S. Bureau of Labor Statistics", "https://www.bls.gov/cpi/") else null,
             if (rohstoffe) QuelleLink("Board of Governors of the Federal Reserve System", "https://www.federalreserve.gov/releases/h15/") else null,
             if (kurse) QuelleLink("Board of Governors of the Federal Reserve System (H.10)", "https://www.federalreserve.gov/releases/h10/") else null,
@@ -331,7 +331,7 @@ internal fun LangeSichtTool() {
 // Table with labels on the left and fixed value columns on the right, per mix one column with colour dot and name in the header.
 // Values stay on one line, labels and names wrap; a cell's subline is small.
 @Composable
-private fun LangTabelle(spalten: List<LangSpalte>, zeilen: List<LangZeile>) {
+private fun LongTable(spalten: List<LangSpalte>, zeilen: List<LangZeile>) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     val messer = androidx.compose.ui.text.rememberTextMeasurer()
     val dichte = androidx.compose.ui.platform.LocalDensity.current
@@ -339,10 +339,10 @@ private fun LangTabelle(spalten: List<LangSpalte>, zeilen: List<LangZeile>) {
     val kleinStil = MaterialTheme.typography.labelSmall
     // Column width by the widest text of the column (value, period below it, longest word in the header), so nothing is cut off
     val breite = remember(spalten, zeilen, wertStil, kleinStil, dichte) {
-        fun einzeln(t: String, st: androidx.compose.ui.text.TextStyle) = messer.measure(t, st, maxLines = 1, softWrap = false).size.width
+        fun singleOf(t: String, st: androidx.compose.ui.text.TextStyle) = messer.measure(t, st, maxLines = 1, softWrap = false).size.width
         val px = spalten.indices.maxOf { i ->
-            val kopf = spalten[i].name.split(' ').maxOf { einzeln(it, kleinStil) }
-            val zellen = zeilen.maxOfOrNull { z -> z.zellen.getOrNull(i)?.let { c -> maxOf(einzeln(c.text, wertStil), c.unter?.let { einzeln(it, kleinStil) } ?: 0) } ?: 0 } ?: 0
+            val kopf = spalten[i].name.split(' ').maxOf { singleOf(it, kleinStil) }
+            val zellen = zeilen.maxOfOrNull { z -> z.zellen.getOrNull(i)?.let { c -> maxOf(singleOf(c.text, wertStil), c.unter?.let { singleOf(it, kleinStil) } ?: 0) } ?: 0 } ?: 0
             maxOf(kopf, zellen)
         }
         with(dichte) { px.toDp() } + 6.dp
@@ -352,14 +352,14 @@ private fun LangTabelle(spalten: List<LangSpalte>, zeilen: List<LangZeile>) {
             Spacer(Modifier.weight(1f))
             spalten.forEach { s ->
                 Column(Modifier.width(breite).padding(start = 6.dp), horizontalAlignment = Alignment.End) {
-                    BtPunkt(s.farbe)
+                    BtDot(s.farbe)
                     Spacer(Modifier.height(4.dp))
                     Text(s.name, style = MaterialTheme.typography.labelSmall, color = grau, textAlign = TextAlign.End)
                 }
             }
         }
         zeilen.forEachIndexed { i, z ->
-            if (i > 0) Trennlinie(Modifier, thickness = 1.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
+            if (i > 0) SeparatorLine(Modifier, thickness = 1.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(z.name, style = MaterialTheme.typography.bodyMedium, color = grau, modifier = Modifier.weight(1f))
                 z.zellen.forEach { c ->
@@ -384,10 +384,10 @@ private val LANG_BESCHRIFTUNG = 108.dp
 // from peak to trough in the loss colour; with several, name and end value at the line end (avoiding each other), without
 // drawdown marking, so the picture stays calm. Below it first and last year.
 @Composable
-private fun LangVerlauf(linien: List<LangLinie>, farbeRueckgang: Color) {
+private fun LongHistory(linien: List<LangLinie>, farbeRueckgang: Color) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     val text = MaterialTheme.colorScheme.onSurface
-    val skala = remember(linien) { LangeVergleich.logSkala(linien.map { it.e.verlauf }) } ?: return
+    val skala = remember(linien) { LangeVergleich.logScale(linien.map { it.e.verlauf }) } ?: return
     val einzeln = linien.size == 1
     val e0 = linien[0].e
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
@@ -396,29 +396,29 @@ private fun LangVerlauf(linien: List<LangLinie>, farbeRueckgang: Color) {
             if (n < 2) return@Canvas
             val rand = 4.dp.toPx()
             val breite = size.width - 2 * rand
-            fun punkt(l: LangLinie, i: Int) =
-                Offset(rand + breite * i / (n - 1), size.height * LangeVergleich.yBruch(skala.n(l.e.verlauf[i]), LANG_RAND))
-            fun pfad(l: LangLinie, von: Int, bis: Int) = Path().apply {
-                for (i in von..bis) punkt(l, i).let { if (i == von) moveTo(it.x, it.y) else lineTo(it.x, it.y) }
+            fun pointOf(l: LangLinie, i: Int) =
+                Offset(rand + breite * i / (n - 1), size.height * LangeVergleich.yFraction(skala.n(l.e.verlauf[i]), LANG_RAND))
+            fun pathFor(l: LangLinie, von: Int, bis: Int) = Path().apply {
+                for (i in von..bis) pointOf(l, i).let { if (i == von) moveTo(it.x, it.y) else lineTo(it.x, it.y) }
             }
             drawLine(grau.copy(alpha = 0.6f), Offset(rand, size.height - rand), Offset(size.width - rand, size.height - rand), strokeWidth = 1.dp.toPx())
             val strich = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-            linien.forEach { l -> drawPath(pfad(l, 0, n - 1), l.farbe, style = strich) }
+            linien.forEach { l -> drawPath(pathFor(l, 0, n - 1), l.farbe, style = strich) }
             if (einzeln) {
                 val l = linien[0]
                 l.e.rueckgang?.let { r ->
                     val a = r.hoch - (l.e.von - 1)
                     val b = r.tief - (l.e.von - 1)
-                    drawPath(pfad(l, a, b), farbeRueckgang, style = strich)
-                    drawCircle(farbeRueckgang, 3.dp.toPx(), punkt(l, b))
+                    drawPath(pathFor(l, a, b), farbeRueckgang, style = strich)
+                    drawCircle(farbeRueckgang, 3.dp.toPx(), pointOf(l, b))
                 }
             }
-            linien.forEach { l -> drawCircle(l.farbe, 3.dp.toPx(), punkt(l, n - 1)) }
+            linien.forEach { l -> drawCircle(l.farbe, 3.dp.toPx(), pointOf(l, n - 1)) }
         }
         if (!einzeln) {
             Spacer(Modifier.width(8.dp))
-            LangEndLabels(
-                linien.map { LangeVergleich.yBruch(skala.n(it.e.verlauf.last()), LANG_RAND) },
+            LongEndLabels(
+                linien.map { LangeVergleich.yFraction(skala.n(it.e.verlauf.last()), LANG_RAND) },
                 Modifier.width(LANG_BESCHRIFTUNG).height(140.dp),
             ) {
                 linien.forEach { l ->
@@ -451,11 +451,11 @@ private fun LangVerlauf(linien: List<LangLinie>, farbeRueckgang: Color) {
 // Labels at the line end: each is at the height of its line (ziele: fraction of the height), overlapping ones slide
 // apart (LangeVergleich.ausweichen); the real text height is measured, nothing is cut off.
 @Composable
-private fun LangEndLabels(ziele: List<Float>, modifier: Modifier, content: @Composable () -> Unit) {
+private fun LongEndLabels(ziele: List<Float>, modifier: Modifier, content: @Composable () -> Unit) {
     Layout(content, modifier) { messbar, c ->
         val teile = messbar.map { it.measure(Constraints(maxWidth = c.maxWidth)) }
         val h = c.maxHeight.toFloat()
-        val oben = LangeVergleich.ausweichen(ziele.map { it * h }, teile.map { it.height.toFloat() }, h)
+        val oben = LangeVergleich.avoidOverlap(ziele.map { it * h }, teile.map { it.height.toFloat() }, h)
         layout(c.maxWidth, c.maxHeight) { teile.forEachIndexed { i, p -> p.place(0, oben[i].roundToInt()) } }
     }
 }
@@ -463,7 +463,7 @@ private fun LangEndLabels(ziele: List<Float>, modifier: Modifier, content: @Comp
 // One row per holding period on a common scale: line from the worst to the best period (below zero in the
 // loss colour), box from the lower to the upper quartile, mark at the median; on the right the median as a number.
 @Composable
-private fun LangSpannen(dauern: List<LangeReihen.Haltedauer>, farbeAuf: Color, farbeAb: Color) {
+private fun LongRanges(dauern: List<LangeReihen.Haltedauer>, farbeAuf: Color, farbeAb: Color) {
     val text = MaterialTheme.colorScheme.onSurface
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     val unten = minOf(0.0, dauern.minOf { it.min })
@@ -473,7 +473,7 @@ private fun LangSpannen(dauern: List<LangeReihen.Haltedauer>, farbeAuf: Color, f
         dauern.forEach { h ->
             Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    S.toolYearsKurz(h.jahre), style = MaterialTheme.typography.bodySmall, color = grau, maxLines = 1, softWrap = false,
+                    S.toolYearsShort(h.jahre), style = MaterialTheme.typography.bodySmall, color = grau, maxLines = 1, softWrap = false,
                     modifier = Modifier.widthIn(min = 36.dp),
                 )
                 Canvas(Modifier.weight(1f).height(18.dp)) {
@@ -495,14 +495,14 @@ private fun LangSpannen(dauern: List<LangeReihen.Haltedauer>, farbeAuf: Color, f
                 )
             }
         }
-        SpannenLegende()
+        RangeLegend()
     }
 }
 
 // Ranges of the selected holding period, one row per mix in its colour on a common scale: line from the worst
 // to the best period, coloured box from the lower to the upper quartile, mark at the median; on the right next to the name the median.
 @Composable
-private fun LangSpannenMehr(spalten: List<LangSpalte>, halten: List<LangeReihen.Haltedauer>) {
+private fun LongRangesMore(spalten: List<LangSpalte>, halten: List<LangeReihen.Haltedauer>) {
     val signal = LocalSignal.current
     val text = MaterialTheme.colorScheme.onSurface
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -514,7 +514,7 @@ private fun LangSpannenMehr(spalten: List<LangSpalte>, halten: List<LangeReihen.
             val h = halten[i]
             Column(Modifier.padding(vertical = 5.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    BtPunkt(s.farbe)
+                    BtDot(s.farbe)
                     Spacer(Modifier.width(8.dp))
                     Text(s.name, style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.weight(1f))
                     Spacer(Modifier.width(12.dp))
@@ -536,6 +536,6 @@ private fun LangSpannenMehr(spalten: List<LangSpalte>, halten: List<LangeReihen.
                 }
             }
         }
-        SpannenLegende()
+        RangeLegend()
     }
 }

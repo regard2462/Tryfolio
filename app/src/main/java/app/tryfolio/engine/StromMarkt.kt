@@ -56,19 +56,19 @@ object StromMarkt {
     // A token of the Transparency Platform: letters, digits and hyphens, never spaces or special characters,
     // so that nothing gets into the address that does not belong there.
     private val TOKEN = Regex("^[A-Za-z0-9_-]{8,80}$")
-    fun tokenGueltig(t: String): Boolean = TOKEN.matches(t.trim())
+    fun isTokenValid(t: String): Boolean = TOKEN.matches(t.trim())
 
     const val ENTSOE_HOST = "web-api.tp.entsoe.eu"
     const val ENTSOE_SEITE = "https://transparency.entsoe.eu/"
     const val ENTSOE_ANLEITUNG = "https://documenter.getpostman.com/view/7009892/2s93JtP3F6"
     const val SMARD_SEITE = "https://www.smard.de/"
 
-    private fun stempel(d: LocalDate) = d.year.toString().padStart(4, '0') + d.monthValue.toString().padStart(2, '0') + d.dayOfMonth.toString().padStart(2, '0') + "0000"
+    private fun dateStamp(d: LocalDate) = d.year.toString().padStart(4, '0') + d.monthValue.toString().padStart(2, '0') + d.dayOfMonth.toString().padStart(2, '0') + "0000"
 
     // Day-ahead prices (documentType A44) of a zone; period from von (inclusive) to bis (exclusive), in UTC.
-    fun preisAdresse(zone: Zone, von: LocalDate, bis: LocalDate, token: String): String =
+    fun powerPriceUrl(zone: Zone, von: LocalDate, bis: LocalDate, token: String): String =
         "https://$ENTSOE_HOST/api?securityToken=${token.trim()}&documentType=A44&in_Domain=${zone.eic}&out_Domain=${zone.eic}" +
-            "&periodStart=${stempel(von)}&periodEnd=${stempel(bis)}"
+            "&periodStart=${dateStamp(von)}&periodEnd=${dateStamp(bis)}"
 
     // ------------------------------------------------------------ Energy-Charts (without token)
 
@@ -88,21 +88,21 @@ object StromMarkt {
     )
     private val EC_WEITERE: Map<String, EcZone> = emptyMap()
 
-    fun ecZone(a2: String): EcZone? = a2.uppercase().let { EC_FREI[it] ?: EC_WEITERE[it] }
+    fun energyChartsZone(a2: String): EcZone? = a2.uppercase().let { EC_FREI[it] ?: EC_WEITERE[it] }
 
     // Prices of a zone for the local delivery days von to bis (inclusive); day values apply in the zone's time.
-    fun ecAdresse(zone: EcZone, von: LocalDate, bis: LocalDate): String =
+    fun energyChartsUrl(zone: EcZone, von: LocalDate, bis: LocalDate): String =
         "https://$EC_HOST/price?bzn=${java.net.URLEncoder.encode(zone.bzn, "UTF-8")}&start=$von&end=$bis"
 
-    fun ecLizenzFrei(text: String): Boolean = runCatching {
+    fun isLicenseFree(text: String): Boolean = runCatching {
         ((json.parseToJsonElement(text) as? JsonObject)?.get("license_info") as? JsonPrimitive)?.content.orEmpty().trimStart().startsWith("CC BY", ignoreCase = true)
     }.getOrDefault(false)
 
     // Daily prices from the response of /price: unix_seconds (start of the time slice) and price (EUR/MWh, gaps as null).
     // Per delivery day of the zone mean, lowest and highest value. Unreadable input or a response without a free licence with
     // nurFrei yields an empty list.
-    fun ecLesen(text: String, zone: EcZone): List<Tag> = runCatching {
-        if (zone.nurFrei && !ecLizenzFrei(text)) return emptyList()
+    fun parseEnergyCharts(text: String, zone: EcZone): List<Tag> = runCatching {
+        if (zone.nurFrei && !isLicenseFree(text)) return emptyList()
         val o = json.parseToJsonElement(text) as? JsonObject ?: return emptyList()
         val zeiten = o["unix_seconds"] as? JsonArray ?: return emptyList()
         val preise = o["price"] as? JsonArray ?: return emptyList()
@@ -136,7 +136,7 @@ object StromMarkt {
     private val GRUND_TEXT = Regex("<Reason>.*?<text>(.*?)</text>", RegexOption.DOT_MATCHES_ALL)
 
     // "2026-11-12T23:00Z" as milliseconds since 1970 (UTC); null for any other form
-    internal fun zeitLesen(s: String): Long? {
+    internal fun parseTimestamp(s: String): Long? {
         val m = ZEIT.find(s.trim()) ?: return null
         val (j, mo, t, h, mi) = m.destructured
         val tag = runCatching { LocalDate.of(j.toInt(), mo.toInt(), t.toInt()).toEpochDay() }.getOrNull() ?: return null
@@ -144,7 +144,7 @@ object StromMarkt {
     }
 
     // "PT60M", "PT15M", "PT1H" as milliseconds; null for any other form
-    internal fun dauerLesen(s: String): Long? {
+    internal fun parseDuration(s: String): Long? {
         val m = DAUER.find(s.trim()) ?: return null
         val h = m.groupValues[1].toLongOrNull() ?: 0L
         val mi = m.groupValues[2].toLongOrNull() ?: 0L
@@ -154,15 +154,15 @@ object StromMarkt {
     // Daily prices from a Publication_MarketDocument. For each time series: missing positions repeat the previous price
     // (curve type A03), the time series extends to the end of its period. A day delivered by several time series
     // (hourly and quarter-hourly) takes the finer one. Unreadable input or an Acknowledgement yields an empty list.
-    fun preiseLesen(xml: String): List<Tag> {
+    fun parsePowerPrices(xml: String): List<Tag> {
         if (!xml.contains("<Publication_MarketDocument")) return emptyList()
         // Per delivery day: time slice in milliseconds and the prices; the finest time slice wins
         val tage = HashMap<Long, Pair<Long, List<Double>>>()
-        for (p in PERIODE.findAllSparsam(xml)) {
+        for (p in PERIODE.findAllSparingly(xml)) {
             val block = p.groupValues[1]
-            val start = START.find(block)?.groupValues?.get(1)?.let(::zeitLesen) ?: continue
-            val ende = ENDE.find(block)?.groupValues?.get(1)?.let(::zeitLesen)
-            val schritt = AUFLOESUNG.find(block)?.groupValues?.get(1)?.let(::dauerLesen) ?: continue
+            val start = START.find(block)?.groupValues?.get(1)?.let(::parseTimestamp) ?: continue
+            val ende = ENDE.find(block)?.groupValues?.get(1)?.let(::parseTimestamp)
+            val schritt = AUFLOESUNG.find(block)?.groupValues?.get(1)?.let(::parseDuration) ?: continue
             val punkte = HashMap<Int, Double>()
             for (pt in PUNKT.findAll(block)) {
                 val b = pt.groupValues[1]
@@ -199,7 +199,7 @@ object StromMarkt {
 
     // Code and text of a refusal by the service (Acknowledgement_MarketDocument); null for a normal response.
     // Code 999: no data exists for the period.
-    fun absage(xml: String): Pair<Int, String>? {
+    fun rejectionReason(xml: String): Pair<Int, String>? {
         if (!xml.contains("<Acknowledgement_MarketDocument")) return null
         val code = GRUND.find(xml)?.groupValues?.get(1)?.toIntOrNull() ?: 0
         val text = GRUND_TEXT.find(xml)?.groupValues?.get(1)?.trim().orEmpty().take(200)
@@ -215,7 +215,7 @@ object StromMarkt {
 
     // Latest day up to and including today (heute: day number); days after it (tomorrow) do not count as the daily value.
     // schnitt: mean of the up to 30 days before.
-    fun lage(tage: List<Tag>, heute: Long): Lage? {
+    fun situationOf(tage: List<Tag>, heute: Long): Lage? {
         val bisher = tage.filter { it.tag <= heute }.sortedBy { it.tag }
         val jetzt = bisher.lastOrNull() ?: return null
         val davor = bisher.dropLast(1).takeLast(30)
@@ -224,14 +224,14 @@ object StromMarkt {
     }
 
     // Tomorrow's price, as soon as the market has published it (usually from midday), otherwise null
-    fun morgen(tage: List<Tag>, heute: Long): Tag? = tage.firstOrNull { it.tag == heute + 1 }
+    fun tomorrowPrices(tage: List<Tag>, heute: Long): Tag? = tage.firstOrNull { it.tag == heute + 1 }
 
     // ------------------------------------------------------------ Storing history (cache on the device)
 
     // One line per day: day number, mean, lowest, highest value, separated by semicolons
-    fun tageSpeichern(tage: List<Tag>): String = tage.joinToString("\n") { "${it.tag};${it.mittel};${it.min};${it.max}" }
+    fun serializeDays(tage: List<Tag>): String = tage.joinToString("\n") { "${it.tag};${it.mittel};${it.min};${it.max}" }
 
-    fun tageLaden(text: String): List<Tag> = text.lineSequence().mapNotNull { z ->
+    fun deserializeDays(text: String): List<Tag> = text.lineSequence().mapNotNull { z ->
         val t = z.trim().split(';')
         if (t.size != 4) return@mapNotNull null
         val tag = t[0].toLongOrNull() ?: return@mapNotNull null
@@ -240,7 +240,7 @@ object StromMarkt {
     }.sortedBy { it.tag }.toList()
 
     // New days replace equal old ones, those older than keep days before the newest are dropped
-    fun zusammenfuehren(alt: List<Tag>, neu: List<Tag>, behalten: Int = 120): List<Tag> {
+    fun mergeEntries(alt: List<Tag>, neu: List<Tag>, behalten: Int = 120): List<Tag> {
         val m = LinkedHashMap<Long, Tag>()
         for (t in alt) m[t.tag] = t
         for (t in neu) m[t.tag] = t
@@ -269,8 +269,8 @@ object StromMarkt {
     const val VERBRAUCH = 410
     const val SMARD_REGION = "DE"
 
-    fun smardIndexAdresse(filter: Int) = "https://www.smard.de/app/chart_data/$filter/$SMARD_REGION/index_hour.json"
-    fun smardBlockAdresse(filter: Int, start: Long) = "https://www.smard.de/app/chart_data/$filter/$SMARD_REGION/${filter}_${SMARD_REGION}_hour_$start.json"
+    fun smardIndexUrl(filter: Int) = "https://www.smard.de/app/chart_data/$filter/$SMARD_REGION/index_hour.json"
+    fun smardBlockUrl(filter: Int, start: Long) = "https://www.smard.de/app/chart_data/$filter/$SMARD_REGION/${filter}_${SMARD_REGION}_hour_$start.json"
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -281,7 +281,7 @@ object StromMarkt {
     }.getOrDefault(emptyList())
 
     // Hourly values (milliseconds, MW) of a weekly block; hours without a value (null, not yet reported) are dropped
-    fun smardReihe(text: String): List<Pair<Long, Double>> = runCatching {
+    fun smardSeries(text: String): List<Pair<Long, Double>> = runCatching {
         val o = json.parseToJsonElement(text) as? JsonObject ?: return emptyList()
         (o["series"] as? JsonArray).orEmpty().mapNotNull { e ->
             val a = e as? JsonArray ?: return@mapNotNull null
@@ -324,7 +324,7 @@ object StromMarkt {
 
     // Share of renewables in generation per hour in percent, for the last tage days up to the latest
     // complete hour
-    fun erneuerbarVerlauf(reihen: Map<String, List<Pair<Long, Double>>>, tage: Int = 7): List<Pair<Long, Double>> {
+    fun renewableShareSeries(reihen: Map<String, List<Pair<Long, Double>>>, tage: Int = 7): List<Pair<Long, Double>> {
         val vorhanden = ERZEUGER.filter { reihen[it.schluessel].orEmpty().isNotEmpty() }
         if (vorhanden.size < 6) return emptyList()
         val nachZeit = vorhanden.associate { e -> e to reihen.getValue(e.schluessel).toMap() }
@@ -354,10 +354,10 @@ object StromMarkt {
     }
 
     // Storage: one line "Schluessel;Zeit:Wert,Zeit:Wert" per series
-    fun smardSpeichern(reihen: Map<String, List<Pair<Long, Double>>>): String =
+    fun serializeSmard(reihen: Map<String, List<Pair<Long, Double>>>): String =
         reihen.entries.joinToString("\n") { (k, r) -> "$k;" + r.joinToString(",") { "${it.first}:${it.second}" } }
 
-    fun smardLaden(text: String): Map<String, List<Pair<Long, Double>>> {
+    fun deserializeSmard(text: String): Map<String, List<Pair<Long, Double>>> {
         val m = LinkedHashMap<String, List<Pair<Long, Double>>>()
         for (z in text.lineSequence()) {
             val i = z.indexOf(';')

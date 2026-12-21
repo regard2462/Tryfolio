@@ -39,11 +39,11 @@ import kotlin.math.round
 // Tax of the country of residence (0.80): values of the country, own rate and sources on the tax page, short version for the profile.
 // Germany keeps its tax page with tax allowance (Freistellungsauftrag) and loss pots (TaxScreen).
 
-private fun deutsch() = I18n.lang == Lang.DE
-private fun t(key: String, vararg w: String) = SteuerTexte.text(deutsch(), key, *w)
+private fun inGerman() = I18n.lang == Lang.DE
+private fun t(key: String, vararg w: String) = SteuerTexte.text(inGerman(), key, *w)
 
 // Rate with as many decimal places as needed, at most three: 27.5 %, 20 %, 20.315 %
-internal fun satzText(prozent: Double): String {
+internal fun taxRateText(prozent: Double): String {
     for (d in 0..2) {
         val f = 10.0.pow(d)
         if (abs(prozent * f - round(prozent * f)) < 1e-6) return Fmt.pct(prozent, d)
@@ -52,37 +52,37 @@ internal fun satzText(prozent: Double): String {
 }
 
 // Rule of the country from the settings (country, own rate); without a country Germany.
-internal fun steuerRegel(land: String, eigenerSatz: Double): Steuerland.Regel =
-    Steuerland.regel(land.ifBlank { Regionen.DE.code }, eigenerSatz.takeIf { it >= 0.0 })
+internal fun countryTaxRule(land: String, eigenerSatz: Double): Steuerland.Regel =
+    Steuerland.ruleOf(land.ifBlank { Regionen.DE.code }, eigenerSatz.takeIf { it >= 0.0 })
 
-private fun satzOderFrei(prozent: Double) = if (prozent <= 0.0) t("frei") else satzText(prozent)
+private fun rateOrTaxFreeText(prozent: Double) = if (prozent <= 0.0) t("frei") else taxRateText(prozent)
 
 // One line for the profile: key statement of the country's tax, e.g. „KESt 27,5 %“ or „Kursgewinne 0 %, Dividenden 30 %“.
-internal fun steuerKurztext(r: Steuerland.Regel): String {
+internal fun taxRuleSummary(r: Steuerland.Regel): String {
     val k = r.kursSatz * 100.0
     val e = r.ertragSatz * 100.0
-    return if (abs(k - e) < 1e-9) t("profil.gleich", r.begriff.ifBlank { t("begriff") }, satzText(k)) else t("profil.getrennt", satzText(k), satzText(e))
+    return if (abs(k - e) < 1e-9) t("profil.gleich", r.begriff.ifBlank { t("begriff") }, taxRateText(k)) else t("profil.getrennt", taxRateText(k), taxRateText(e))
 }
 
 // Note of the sell tool and the dividend preview: Germany with tax allowance (Freistellungsauftrag), otherwise the country's tax
-internal fun verkaufNotiz(): String =
-    if (Steuerland.aktiv().istDe) app.tryfolio.i18n.S.toolSellNote else t("verkauf.note")
+internal fun saleTaxNote(): String =
+    if (Steuerland.activeOnes().istDe) app.tryfolio.i18n.S.toolSellNote else t("verkauf.note")
 
-internal fun dividendenNotiz(): String {
+internal fun dividendTaxNote(): String {
     val s = app.tryfolio.i18n.S.ptDivNote
-    return if (Steuerland.aktiv().istDe) s else s.substringBeforeLast(". ") + ". " + t("div.land")
+    return if (Steuerland.activeOnes().istDe) s else s.substringBeforeLast(". ") + ". " + t("div.land")
 }
 
-private fun quellenName(url: String): String = url.substringAfter("://").removePrefix("www.").substringBefore("/")
+private fun sourceDomainName(url: String): String = url.substringAfter("://").removePrefix("www.").substringBefore("/")
 
-private fun datumText(iso: String): String {
+private fun historyDateText(iso: String): String {
     val teile = iso.split("-")
-    return if (teile.size == 3 && deutsch()) "${teile[2]}.${teile[1]}.${teile[0]}" else iso
+    return if (teile.size == 3 && inGerman()) "${teile[2]}.${teile[1]}.${teile[0]}" else iso
 }
 
 // Sources of the country for the appendix at the end of the page; two links of the same site are numbered.
-internal fun steuerQuellen(r: Steuerland.Regel): List<QuelleLink> {
-    val namen = r.e.quelle.map(::quellenName)
+internal fun taxSources(r: Steuerland.Regel): List<QuelleLink> {
+    val namen = r.e.quelle.map(::sourceDomainName)
     return r.e.quelle.mapIndexed { i, u ->
         val n = namen[i]
         QuelleLink(if (namen.count { it == n } > 1) "$n ${namen.take(i + 1).count { it == n }}" else n, u)
@@ -92,67 +92,67 @@ internal fun steuerQuellen(r: Steuerland.Regel): List<QuelleLink> {
 // Section „Steuer in {Land}“: rates, allowance, holding period, losses, withholding tax, deduction, own rate and the explanation
 // behind the info icon.
 @Composable
-internal fun LandSteuerAbschnitt(r: Steuerland.Regel, wertpapiere: Double, onEigenerSatz: () -> Unit) {
+internal fun CountryTaxSection(r: Steuerland.Regel, wertpapiere: Double, onEigenerSatz: () -> Unit) {
     val e = r.e
-    val land = Regionen.land(r.code).name(deutsch())
+    val land = Regionen.countryOf(r.code).name(inGerman())
     SectionHeader(t("titel", land))
-    KeyValueRow(t("kurs"), satzOderFrei(r.kursSatz * 100.0))
-    KeyValueRow(t("ertrag"), satzOderFrei(r.ertragSatz * 100.0))
+    KeyValueRow(t("kurs"), rateOrTaxFreeText(r.kursSatz * 100.0))
+    KeyValueRow(t("ertrag"), rateOrTaxFreeText(r.ertragSatz * 100.0))
     if (e.frist != null) {
         val kurz = r.kursKurz
         val wert = when {
-            kurz != null && e.nachFrist >= 100.0 -> t("halt.kurz", e.frist.toString(), satzText(kurz * e.kursAnteil / 100.0))
+            kurz != null && e.nachFrist >= 100.0 -> t("halt.kurz", e.frist.toString(), taxRateText(kurz * e.kursAnteil / 100.0))
             e.nachFrist <= 0.0 -> t("halt.nach", e.frist.toString())
-            e.nachFrist < 100.0 -> t("halt.teil", e.frist.toString(), satzText(e.nachFrist))
+            e.nachFrist < 100.0 -> t("halt.teil", e.frist.toString(), taxRateText(e.nachFrist))
             else -> "–"
         }
         KeyValueRow(t("halt"), wert)
     }
     if (e.kryptoFrist != null || e.kryptoSatz != null) {
-        val wert = if (e.kryptoFrist != null) t("halt.nach", e.kryptoFrist.toString()) else satzText(e.kryptoSatz!! * e.kursAnteil / 100.0)
+        val wert = if (e.kryptoFrist != null) t("halt.nach", e.kryptoFrist.toString()) else taxRateText(e.kryptoSatz!! * e.kursAnteil / 100.0)
         KeyValueRow(t("krypto"), wert)
     }
     val symbol = Derivatives.currencySymbol(e.fbW)
-    KlassenZeilen(e, Derivatives.currencySymbol(Steuerland.devWaehrung(r)))
+    AssetClassTaxRows(e, Derivatives.currencySymbol(Steuerland.allowanceCurrency(r)))
     if (e.fbKurs > 0.0) KeyValueRow(t("fb.kurs"), Fmt.moneyIn(e.fbKurs, symbol, 0))
     if (e.fbErtrag > 0.0) KeyValueRow(t("fb.ertrag"), Fmt.moneyIn(e.fbErtrag, symbol, 0))
     if (e.fbKurs <= 0.0 && e.fbErtrag <= 0.0) KeyValueRow(t("freibetrag"), t("fb.keiner"))
     KeyValueRow(t("verluste"), t(if (e.vortrag) "verl.vortrag" else "verl.jahr"), hint = t(if (e.verlustErtrag) "verl.alles" else "verl.gewinne"))
     KeyValueRow(t("qst"), t(if (e.qst) "qst.ja" else "qst.nein"))
-    e.vorab?.let { KeyValueRow(t("vorab"), t("vorab.wert", satzText(it))) }
+    e.vorab?.let { KeyValueRow(t("vorab"), t("vorab.wert", taxRateText(it))) }
     KeyValueRow(t("abzug"), t(if (e.broker) "abzug.broker" else "abzug.selbst"))
-    if (e.pauschal != null) KeyValueRow(t("pauschal"), Fmt.euroFest(Steuerland.pauschalsteuer(r, wertpapiere), 0))
+    if (e.pauschal != null) KeyValueRow(t("pauschal"), Fmt.fixedEuro(Steuerland.flatWealthTax(r, wertpapiere), 0))
     if (r.eigenerSatzMoeglich) {
-        NavRow(t("eigen"), if (r.eigen != null) satzText(r.eigen) else t("eigen.standard"), onEigenerSatz)
+        NavRow(t("eigen"), if (r.eigen != null) taxRateText(r.eigen) else t("eigen.standard"), onEigenerSatz)
     }
     val info = buildList {
-        add(r.hinweis(deutsch()))
+        add(r.noteFor(inGerman()))
         when {
-            r.generisch -> add(t("info.generisch", land, satzText(e.kurs)))
+            r.generisch -> add(t("info.generisch", land, taxRateText(e.kurs)))
             e.belegt != "voll" -> add(t("info.teil"))
         }
         if (!e.broker) add(t("info.broker"))
         // Foreign currencies: without the country's own information the standard model applies (0.80)
         if (e.devArt == null && e.devSatz == null) add(app.tryfolio.i18n.DevisenTexte.t("dev.standard"))
-        if (e.stand.isNotBlank()) add(t("stand", datumText(e.stand)))
+        if (e.stand.isNotBlank()) add(t("stand", historyDateText(e.stand)))
         add(t("info.depot"))
     }.filter { it.isNotBlank() }.joinToString("\n\n")
-    InfoZeile(null, t("titel", land), info)
+    InfoRow(null, t("titel", land), info)
 }
 
 // Foreign currencies and government bonds, where the country has its own rules (0.80)
 @Composable
-private fun KlassenZeilen(e: Steuerland.Eintrag, symbol: String) {
+private fun AssetClassTaxRows(e: Steuerland.Eintrag, symbol: String) {
     fun c(key: String, vararg w: String) = app.tryfolio.i18n.DevisenTexte.t(key, *w)
-    fun art(a: String?, satz: Double?): String = when {
-        satz != null -> if (satz <= 0.0) c("st.frei") else satzText(satz)
+    fun kindFor(a: String?, satz: Double?): String = when {
+        satz != null -> if (satz <= 0.0) c("st.frei") else taxRateText(satz)
         a == "FREI" -> c("st.frei")
         a == "ERTRAG" -> c("st.ertrag")
         a == "TERMIN" -> c("st.termin")
         else -> c("st.kurs")
     }
     if (e.devArt != null || e.devSatz != null) {
-        val wert = listOfNotNull(art(e.devArt, e.devSatz), e.devFrist?.takeIf { e.devArt != "FREI" }?.let { c("st.fristfrei", it.toString()) })
+        val wert = listOfNotNull(kindFor(e.devArt, e.devSatz), e.devFrist?.takeIf { e.devArt != "FREI" }?.let { c("st.fristfrei", it.toString()) })
             .joinToString(", ")
         val hint = listOfNotNull(
             e.devFreigrenze.takeIf { it > 0.0 }?.let { c("st.grenze", Fmt.moneyIn(it, symbol, 0)) },
@@ -163,10 +163,10 @@ private fun KlassenZeilen(e: Steuerland.Eintrag, symbol: String) {
     val anders = e.anleiheKupon != "ERTRAG" || e.anleiheKurs != "KURS" || e.anleiheKursSatz != null || e.anleiheKuponSatz != null || !e.anleiheStueckzinsenAbzug ||
         e.anleiheKuponFrei.isNotEmpty() || e.anleiheKursFrei.isNotEmpty()
     if (anders) {
-        val kupon = c("st.kupon", art(if (e.anleiheKupon == "ERTRAG" && e.anleiheKuponSatz == null) "ERTRAG" else e.anleiheKupon, e.anleiheKuponSatz)).let { s ->
+        val kupon = c("st.kupon", kindFor(if (e.anleiheKupon == "ERTRAG" && e.anleiheKuponSatz == null) "ERTRAG" else e.anleiheKupon, e.anleiheKuponSatz)).let { s ->
             if (e.anleiheKupon != "FREI" && e.anleiheKuponFrei.isNotEmpty()) s + " (" + c("st.nur", c("st.frei"), e.anleiheKuponFrei.joinToString()) + ")" else s
         }
-        val kurs = c("st.kursgewinn", art(e.anleiheKurs, e.anleiheKursSatz)).let { s ->
+        val kurs = c("st.kursgewinn", kindFor(e.anleiheKurs, e.anleiheKursSatz)).let { s ->
             if (e.anleiheKurs != "FREI" && e.anleiheKursFrei.isNotEmpty()) s + " (" + c("st.nur", c("st.frei"), e.anleiheKursFrei.joinToString()) + ")" else s
         }
         KeyValueRow(c("st.anl"), kupon + "\n" + kurs, hint = if (!e.anleiheStueckzinsenAbzug) c("st.stueck") else null)
@@ -175,23 +175,23 @@ private fun KlassenZeilen(e: Steuerland.Eintrag, symbol: String) {
 
 // Tax status of the year for countries other than Germany.
 @Composable
-internal fun LandSteuerStand(
+internal fun CountryTaxStatus(
     r: Steuerland.Regel, tax: TaxState, einbehalten: Double, verdeckt: Boolean = false,
     kursgewinne: Double = tax.gainsStocks, ertraege: Double = tax.gainsGeneral,
     topf: Double = tax.lossPotStocks + tax.lossPotGeneral,
 ) {
-    val eu: (Double) -> String = { if (verdeckt) "•••• " + Fmt.symbol else Fmt.euro(it) }
+    val eu: (Double) -> String = { if (verdeckt) "•••• " + Fmt.symbol else Fmt.parseEuroAmount(it) }
     KeyValueRow(app.tryfolio.i18n.S.taxWithheld, eu(einbehalten))
     KeyValueRow(t("jahr.gewinne"), eu(kursgewinne))
     KeyValueRow(t("jahr.ertrag"), eu(ertraege))
     if (topf > 0.005) KeyValueRow(t(if (r.e.vortrag) "jahr.vortrag" else "jahr.verlust"), eu(topf))
     // The allowance belongs to the country and is in its currency; the used part is converted back at the same rate
-    val frei = Steuerland.freibetrag(r, Steuerland.Art.KURS) + Steuerland.freibetrag(r, Steuerland.Art.ERTRAG)
+    val frei = Steuerland.taxAllowanceFor(r, Steuerland.Art.KURS) + Steuerland.taxAllowanceFor(r, Steuerland.Art.ERTRAG)
     if (frei > 0.0) {
         val w = r.e.fbW
         val je = Steuerland.fx(w)
         if (w == "EUR" || !(je.isFinite() && je > 0.0)) {
-            KeyValueRow(t("jahr.freibetrag"), t("von", Fmt.euroFest(tax.allowanceUsed), Fmt.euroFest(frei)))
+            KeyValueRow(t("jahr.freibetrag"), t("von", Fmt.fixedEuro(tax.allowanceUsed), Fmt.fixedEuro(frei)))
         } else {
             val symbol = Derivatives.currencySymbol(w)
             KeyValueRow(t("jahr.freibetrag"), t("von", Fmt.moneyIn(tax.allowanceUsed * je, symbol), Fmt.moneyIn(frei * je, symbol)))
@@ -202,9 +202,9 @@ internal fun LandSteuerStand(
 // Sheet for the own rate in percent; „Standard“ resets to the country's rate.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun SatzBlatt(r: Steuerland.Regel, onDismiss: () -> Unit, onSave: (Double?) -> Unit) {
+internal fun TaxRateSheet(r: Steuerland.Regel, onDismiss: () -> Unit, onSave: (Double?) -> Unit) {
     // Default: the own rate, otherwise the country's applicable rate (894)
-    var input by remember { mutableStateOf(app.tryfolio.engine.Runde8aLogik.eingabeVorgabe(r.eigen ?: (if (r.e.variabel == "ERTRAG") r.ertrag else r.kurs))) }
+    var input by remember { mutableStateOf(app.tryfolio.engine.Runde8aLogik.inputDefault(r.eigen ?: (if (r.e.variabel == "ERTRAG") r.ertrag else r.kurs))) }
     val v = parseAmount(input)
     val betrifft = t(
         when (r.e.variabel) { "KURS" -> "eigen.kurs"; "ERTRAG" -> "eigen.ertrag"; else -> "eigen.beide" },

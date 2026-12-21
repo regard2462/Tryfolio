@@ -6,41 +6,41 @@ import org.junit.Test
 
 class Fassung078TippflaecheTest {
     private fun f(breite: Float, hoehe: Float, links: Float, rechts: Float) =
-        Tippmass.textFlaeche(breite, hoehe, links, rechts, rand = 10f, minHoehe = 28f, maxHoehe = 36f, einzeiligBis = 56f)
+        Tippmass.textArea(breite, hoehe, links, rechts, rand = 10f, minHoehe = 28f, maxHoehe = 36f, einzeiligBis = 56f)
 
-    @Test fun einzeiligMitGrosserTippflaecheBleibtKnappUmDieSchrift() {
+    @Test fun singleLineWithLargeTapAreaStaysTightAroundText() {
         // 48 high, text 4 from the edge: field 36 high in the middle, 6 beyond the button on the sides
         assertArrayEquals(floatArrayOf(-6f, 6f, 106f, 42f), f(100f, 48f, 4f, 4f), 0.001f)
     }
 
-    @Test fun breiterInnenabstandWirdEingezogen() {
+    @Test fun wideInnerPaddingIsDrawnIn() {
         // Text 20 from the edge: field begins 10 before the text
         assertArrayEquals(floatArrayOf(10f, 4f, 190f, 40f), f(200f, 44f, 20f, 20f), 0.001f)
         // left 12, right flush
         assertArrayEquals(floatArrayOf(2f, -1f, 90f, 27f), f(80f, 26f, 12f, 0f), 0.001f)
     }
 
-    @Test fun niedrigeSchriftBekommtMindesthoehe() {
+    @Test fun lowTextGetsMinimumHeight() {
         assertArrayEquals(floatArrayOf(-10f, -5f, 70f, 23f), f(60f, 18f, 0f, 0f), 0.001f)
     }
 
-    @Test fun mehrzeiligBelegtDieGanzeHoehe() {
+    @Test fun multiLineFillsTheWholeHeight() {
         assertArrayEquals(floatArrayOf(-10f, 0f, 310f, 90f), f(300f, 90f, 0f, 0f), 0.001f)
     }
 
-    @Test fun zuSchmalFaelltAufDieGrenzenZurueck() {
+    @Test fun tooNarrowFallsBackToBounds() {
         assertArrayEquals(floatArrayOf(0f, 0f, 30f, 28f), f(30f, 28f, 20f, 20f), 0.001f)
     }
 
-    @Test fun kreisBleibtImKnopf() {
-        assertEquals(20f, Tippmass.kreisRadius(48f, 48f, 20f), 0.001f)
-        assertEquals(15f, Tippmass.kreisRadius(30f, 36f, 20f), 0.001f)
+    @Test fun circleStaysInTheButton() {
+        assertEquals(20f, Tippmass.circleRadius(48f, 48f, 20f), 0.001f)
+        assertEquals(15f, Tippmass.circleRadius(30f, 36f, 20f), 0.001f)
     }
 
-    @Test fun drueckenGehtVor() {
-        assertEquals(0.14f, Tippmass.deckkraft(true, true, true, 0.14f, 0.06f, 0.05f), 0f)
-        assertEquals(0.06f, Tippmass.deckkraft(false, true, true, 0.14f, 0.06f, 0.05f), 0f)
-        assertEquals(0.05f, Tippmass.deckkraft(false, false, true, 0.14f, 0.06f, 0.05f), 0f)
-        assertEquals(0f, Tippmass.deckkraft(false, false, false, 0.14f, 0.06f, 0.05f), 0f)
+    @Test fun pressingTakesPrecedence() {
+        assertEquals(0.14f, Tippmass.pressOpacity(true, true, true, 0.14f, 0.06f, 0.05f), 0f)
+        assertEquals(0.06f, Tippmass.pressOpacity(false, true, true, 0.14f, 0.06f, 0.05f), 0f)
+        assertEquals(0.05f, Tippmass.pressOpacity(false, false, true, 0.14f, 0.06f, 0.05f), 0f)
+        assertEquals(0f, Tippmass.pressOpacity(false, false, false, 0.14f, 0.06f, 0.05f), 0f)
     }
 }

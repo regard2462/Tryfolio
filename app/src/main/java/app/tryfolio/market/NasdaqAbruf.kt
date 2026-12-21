@@ -6,7 +6,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 // Like runCatching, but passes on a cancellation by the caller so that it is not counted as an error
-inline fun <T> ohneAbbruch(block: () -> T): Result<T> =
+inline fun <T> rethrowCancellation(block: () -> T): Result<T> =
     runCatching(block).onFailure { if (it is CancellationException) throw it }
 
 // Fetches from Nasdaq: cache per address as an immutable map, fresh hits are
@@ -32,15 +32,15 @@ class NasdaqAbruf(
     init { NasdaqAbrufe.alle.add(this) }
 
     // Network back: only the short pause after a missing connection is dropped; pauses after refusals remain
-    fun netzNeu() { if (fehler == 0) pauseBis = 0L }
+    fun onNetworkRestored() { if (fehler == 0) pauseBis = 0L }
 
     // true as long as no request goes out after errors
-    fun pausiert(): Boolean = uhr() < pauseBis || sperreBis() > uhr()
+    fun isPaused(): Boolean = uhr() < pauseBis || lockedUntil() > uhr()
 
     // Own pause and that of the source (Retry-After after 429, remembered by the sources' interceptor)
-    private fun sperreBis(): Long = sperre?.let { maxOf(it.gesperrtBis(SPERRE), it.gesperrtBis(SPERRE_QUELLE)) } ?: 0L
+    private fun lockedUntil(): Long = sperre?.let { maxOf(it.blockedUntil(SPERRE), it.blockedUntil(SPERRE_QUELLE)) } ?: 0L
 
-    suspend fun <T : Any> holen(adresse: String, haltbar: (abgerufenMs: Long) -> Long, lesen: (String) -> T?): T? {
+    suspend fun <T : Any> fetchOrGet(adresse: String, haltbar: (abgerufenMs: Long) -> Long, lesen: (String) -> T?): T? {
         // return a fresh response directly, without waiting for running fetches
         @Suppress("UNCHECKED_CAST")
         speicher[adresse]?.takeIf { uhr() - it.first < haltbar(it.first) }?.let { return it.second as T }
@@ -52,7 +52,7 @@ class NasdaqAbruf(
             @Suppress("UNCHECKED_CAST")
             val alter = speicher[adresse]?.second as T?
             // during the pause no new fetch, only the old state (even if expired) or null
-            if (pausiert()) return@withLock alter
+            if (isPaused()) return@withLock alter
             if (abstandMs > 0) {
                 val warten = abstandMs - (uhr() - letzterAbruf)
                 if (warten > 0) delay(warten)
@@ -69,7 +69,7 @@ class NasdaqAbruf(
             val gelesen = if (antwort.ok) antwort.text?.let(lesen) else null
             if (gelesen != null) {
                 fehler = 0
-                sperre?.erfolg(SPERRE)
+                sperre?.markSuccess(SPERRE)
                 speicher = speicher + (adresse to (abgerufen to gelesen))
                 return@withLock gelesen
             }
@@ -81,10 +81,10 @@ class NasdaqAbruf(
             pauseBis = uhr() + eigene
             // A refusal (no connection, 429, 403, 5xx, error page instead of data) stays remembered across a restart, the old
             // state remains visible. A hit without data (404, empty response) pauses only in this session.
-            val abgelehnt = antwort.code == 0 || app.tryfolio.engine.Abrufgedaechtnis.abgelehnt(antwort.code) ||
-                app.tryfolio.engine.Abrufgedaechtnis.htmlStattDaten(antwort.text)
+            val abgelehnt = antwort.code == 0 || app.tryfolio.engine.Abrufgedaechtnis.isRejected(antwort.code) ||
+                app.tryfolio.engine.Abrufgedaechtnis.isHtmlInsteadOfData(antwort.text)
             if (!abgelehnt && leerPauseMs != null) { fehler = 0; pauseBis = uhr() + leerPauseMs; return@withLock alter }
-            if (abgelehnt) sperre?.let { pauseBis = maxOf(pauseBis, it.ablehnung(SPERRE, antwort.code, antwort.kopf["retry-after"], eigene)) }
+            if (abgelehnt) sperre?.let { pauseBis = maxOf(pauseBis, it.rejectionOf(SPERRE, antwort.code, antwort.kopf["retry-after"], eigene)) }
             alter
         }
     }
@@ -99,5 +99,5 @@ class NasdaqAbruf(
 // All Nasdaq fetchers (calendar, Greeks, review, insider, option chains ...): the "network back" notification reaches all of them
 internal object NasdaqAbrufe {
     val alle = java.util.concurrent.CopyOnWriteArrayList<NasdaqAbruf>()
-    fun netzNeu() { for (a in alle) runCatching { a.netzNeu() } }
+    fun onNetworkRestored() { for (a in alle) runCatching { a.onNetworkRestored() } }
 }

@@ -14,17 +14,17 @@ object AlarmRadar {
     class Treffer(val symbol: String, val name: String, val aenderungPct: Double, val vielfaches: Double, val kurs: Double)
 
     // Candidates that reach the percent threshold, the strongest first, at most MAX_ABRUFE
-    fun vorfilter(kandidaten: List<Kandidat>, stufe: SigmaAlarm.Stufe): List<Kandidat> =
+    fun prefilter(kandidaten: List<Kandidat>, stufe: SigmaAlarm.Stufe): List<Kandidat> =
         kandidaten.filter { abs(it.aenderungPct) >= stufe.prozent }.sortedByDescending { abs(it.aenderungPct) }.take(MAX_ABRUFE)
 
     // Hit if the multiple of the usual volatility is reached as well
-    fun treffer(k: Kandidat, streuung: Double?, stufe: SigmaAlarm.Stufe): Treffer? =
-        if (SigmaAlarm.ausgeloest(k.aenderungPct, streuung, stufe.prozent, stufe.sigma))
-            Treffer(k.symbol, k.name, k.aenderungPct, SigmaAlarm.vielfaches(k.aenderungPct, streuung!!), k.kurs)
+    fun matchFor(k: Kandidat, streuung: Double?, stufe: SigmaAlarm.Stufe): Treffer? =
+        if (SigmaAlarm.isSigmaTriggered(k.aenderungPct, streuung, stufe.prozent, stufe.sigma))
+            Treffer(k.symbol, k.name, k.aenderungPct, SigmaAlarm.sigmaMultiple(k.aenderungPct, streuung!!), k.kurs)
         else null
 
     // Several hits in one run (for example shortly after the open) go out as one notification
-    fun buendeln(anzahl: Int, buendel: Boolean): Boolean = buendel && anzahl >= 2
+    fun bundle(anzahl: Int, buendel: Boolean): Boolean = buendel && anzahl >= 2
 }
 
 // Reminders for IPOs and macro dates on the day, at the chosen time. Pure selection; the fetches are done by AppState.
@@ -35,7 +35,7 @@ object TerminErinnerungen {
     class Ipo(val schluessel: String, val angebot: IpoKalender.Angebot)
 
     // Pricings of today: no shell company, with symbol and volume from IPO_MIN_VOLUMEN, not yet reported.
-    fun ipos(angebote: List<IpoKalender.Angebot>, heute: Long, minute: Int, e: AlarmEinstellung): List<Ipo> {
+    fun upcomingIpos(angebote: List<IpoKalender.Angebot>, heute: Long, minute: Int, e: AlarmEinstellung): List<Ipo> {
         if (!e.ipoErinnerung || minute < e.erinnerungMin) return emptyList()
         return angebote.filter { a ->
             a.status == IpoKalender.Status.PREIS && a.tag == heute && !a.spac && a.symbol != null &&
@@ -46,9 +46,9 @@ object TerminErinnerungen {
     class Makro(val schluessel: String, val art: TradeCalendar.MakroArt, val zeitpunkt: Long?)
 
     // Rate decisions and inflation figure of today, as long as the date is not over
-    fun makro(termine: List<TradeCalendar.Makro>, heute: java.time.LocalDate, jetzt: Long, minute: Int, e: AlarmEinstellung): List<Makro> {
+    fun macroOf(termine: List<TradeCalendar.Makro>, heute: java.time.LocalDate, jetzt: Long, minute: Int, e: AlarmEinstellung): List<Makro> {
         if (!e.makroErinnerung || minute < e.erinnerungMin) return emptyList()
-        return termine.filter { it.datum == heute }.map { Makro("makro|${it.art}|$heute", it.art, app.tryfolio.market.NasdaqKalender.zeitpunkt(it.termin)) }
+        return termine.filter { it.datum == heute }.map { Makro("makro|${it.art}|$heute", it.art, app.tryfolio.market.NasdaqKalender.instantOf(it.termin)) }
             .filter { it.schluessel !in e.erinnert && (it.zeitpunkt == null || it.zeitpunkt > jetzt) }
     }
 }

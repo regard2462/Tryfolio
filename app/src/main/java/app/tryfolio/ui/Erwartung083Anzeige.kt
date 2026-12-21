@@ -34,20 +34,20 @@ import app.tryfolio.market.MarketApi
 // revisions of the last 30 days. A tap expands the history (90, 60, 30, 7 days, today) with the numbers of both windows.
 // Without data nothing appears.
 @Composable
-internal fun RevisionenAbschnitt(profile: MarketApi.Profile?) {
-    val zeilen = remember(profile?.revisionen) { Revisionen.alle(profile?.revisionen.orEmpty()) }
+internal fun RevisionsSection(profile: MarketApi.Profile?) {
+    val zeilen = remember(profile?.revisionen) { Revisionen.allOf(profile?.revisionen.orEmpty()) }
     if (zeilen.isEmpty()) return
     SectionHeader(T.t("rev.titel"))
-    zeilen.forEachIndexed { i, z -> MitTrenner(i > 0) { RevisionZeile(z) } }
+    zeilen.forEachIndexed { i, z -> WithDivider(i > 0) { RevisionRow(z) } }
 }
 
-private fun richtungWert(r: Revisionen.Richtung?): Double = when (r) {
+private fun revisionDirectionValue(r: Revisionen.Richtung?): Double = when (r) {
     Revisionen.Richtung.STEIGEND -> 1.0
     Revisionen.Richtung.FALLEND -> -1.0
     else -> 0.0
 }
 
-private fun richtungText(z: Revisionen.Zeile): String {
+private fun revisionDirectionText(z: Revisionen.Zeile): String {
     val p = z.prozent90?.let { Fmt.signedPct(it, 1) }.orEmpty()
     return when (z.richtung) {
         Revisionen.Richtung.STEIGEND -> T.t("rev.steigend", p).trim()
@@ -58,7 +58,7 @@ private fun richtungText(z: Revisionen.Zeile): String {
 }
 
 @Composable
-private fun RevisionZeile(z: Revisionen.Zeile) {
+private fun RevisionRow(z: Revisionen.Zeile) {
     var offen by rememberSaveable(z.periode) { mutableStateOf(false) }
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     val signal = LocalSignal.current
@@ -67,13 +67,13 @@ private fun RevisionZeile(z: Revisionen.Zeile) {
             Text(T.t(if (z.laufendesJahr) "rev.0y" else "rev.1y"), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
             Spacer(Modifier.width(12.dp))
             if (z.richtung != null) {
-                ChangeValue(richtungWert(z.richtung), richtungText(z), style = MaterialTheme.typography.bodyMedium)
+                ChangeValue(revisionDirectionValue(z.richtung), revisionDirectionText(z), style = MaterialTheme.typography.bodyMedium)
             } else {
-                Text(zaehlText(z.hoch30, z.runter30) ?: zaehlText(z.hoch7, z.runter7).orEmpty(), style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false)
+                Text(upDownCountText(z.hoch30, z.runter30) ?: upDownCountText(z.hoch7, z.runter7).orEmpty(), style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false)
             }
         }
         if (z.richtung != null && z.hoch30 != null && z.runter30 != null) {
-            PunktText(T.t("rev.hint", z.hoch30.toString(), z.runter30.toString()))
+            DotSeparatedText(T.t("rev.hint", z.hoch30.toString(), z.runter30.toString()))
         }
         if (offen) {
             Spacer(Modifier.height(8.dp))
@@ -82,7 +82,7 @@ private fun RevisionZeile(z: Revisionen.Zeile) {
                 style = MaterialTheme.typography.titleSmall,
             )
             if (z.verlauf.size >= 2) {
-                Verlaufslinie(z.verlauf.map { it.second }, if (z.richtung == Revisionen.Richtung.FALLEND) signal.down else if (z.richtung == Revisionen.Richtung.STEIGEND) signal.up else grau)
+                HistorySparkline(z.verlauf.map { it.second }, if (z.richtung == Revisionen.Richtung.FALLEND) signal.down else if (z.richtung == Revisionen.Richtung.STEIGEND) signal.up else grau)
                 z.verlauf.forEach { (tage, v) ->
                     Row(Modifier.padding(top = 4.dp)) {
                         Text(if (tage == 0) T.t("rev.heute") else T.t("rev.vor", tage.toString()), style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.weight(1f))
@@ -93,12 +93,12 @@ private fun RevisionZeile(z: Revisionen.Zeile) {
                     }
                 }
             }
-            val z7 = zaehlText(z.hoch7, z.runter7)
-            val z30 = zaehlText(z.hoch30, z.runter30)
+            val z7 = upDownCountText(z.hoch7, z.runter7)
+            val z30 = upDownCountText(z.hoch30, z.runter30)
             if (z7 != null || z30 != null) {
                 Spacer(Modifier.height(6.dp))
-                z7?.let { ZaehlZeile(T.t("rev.z7"), it, z.hoch7 ?: 0, z.runter7 ?: 0) }
-                z30?.let { ZaehlZeile(T.t("rev.z30"), it, z.hoch30 ?: 0, z.runter30 ?: 0) }
+                z7?.let { CountRow(T.t("rev.z7"), it, z.hoch7 ?: 0, z.runter7 ?: 0) }
+                z30?.let { CountRow(T.t("rev.z30"), it, z.hoch30 ?: 0, z.runter30 ?: 0) }
             }
             z.analysten?.takeIf { it > 0 }?.let {
                 Text(T.t("rev.analysten", it.toString()), style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(top = 6.dp))
@@ -108,11 +108,11 @@ private fun RevisionZeile(z: Revisionen.Zeile) {
     }
 }
 
-private fun zaehlText(hoch: Int?, runter: Int?): String? =
+private fun upDownCountText(hoch: Int?, runter: Int?): String? =
     if (hoch != null && runter != null) T.t("rev.zahl", hoch.toString(), runter.toString()) else null
 
 @Composable
-private fun ZaehlZeile(titel: String, text: String, hoch: Int, runter: Int) {
+private fun CountRow(titel: String, text: String, hoch: Int, runter: Int) {
     val signal = LocalSignal.current
     Row(Modifier.padding(top = 4.dp)) {
         Text(titel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
@@ -125,7 +125,7 @@ private fun ZaehlZeile(titel: String, text: String, hoch: Int, runter: Int) {
 
 // Line through the points of the estimate, oldest on the left
 @Composable
-private fun Verlaufslinie(werte: List<Double>, farbe: Color) {
+private fun HistorySparkline(werte: List<Double>, farbe: Color) {
     Canvas(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 4.dp).height(40.dp)) {
         val lo = werte.min(); val hi = werte.max()
         val pad = 5.dp.toPx()
@@ -139,21 +139,21 @@ private fun Verlaufslinie(werte: List<Double>, farbe: Color) {
 // [0.83] Price factors in "Rendite und Risiko" (Return and risk): beta to the benchmark index, interest rate sensitivity,
 // beta to the dollar and oil price from daily returns.
 // Per line, label on the left, value on the right, R² in the secondary line. A tap explains the line. If there is no result, nothing is shown.
-internal fun kursfaktorZeilen(e: Kursfaktoren.Ergebnis?): List<ZeilenDaten> {
+internal fun priceFactorRows(e: Kursfaktoren.Ergebnis?): List<ZeilenDaten> {
     if (e == null) return emptyList()
     // The beta to the index is shown only here (with R² and explanation); above it the correlation remains, the metrics' beta
     // appears there only if the price factors have no result (so a second, differently computed beta is never shown next to it)
     val rest = e.betas
     if (rest.isEmpty()) return emptyList()
-    return listOf(ZeilenDaten("kf/kopf") { Zwischenkopf(T.t("kf.titel")) }) + rest.map { b ->
-        ZeilenDaten("kf/" + b.faktor.name) { KursfaktorZeile(e, b) }
+    return listOf(ZeilenDaten("kf/kopf") { IntermediateHeading(T.t("kf.titel")) }) + rest.map { b ->
+        ZeilenDaten("kf/" + b.faktor.name) { PriceFactorRow(e, b) }
     }
 }
 
 @Composable
-private fun KursfaktorZeile(e: Kursfaktoren.Ergebnis, b: Kursfaktoren.Beta) {
+private fun PriceFactorRow(e: Kursfaktoren.Ergebnis, b: Kursfaktoren.Beta) {
     var info by remember { mutableStateOf(false) }
-    val wirkung = Kursfaktoren.wirkungProzent(b)
+    val wirkung = Kursfaktoren.effectPercent(b)
     val titel = when (b.faktor) {
         Kursfaktoren.Faktor.INDEX -> T.t("kf.index", e.index)
         Kursfaktoren.Faktor.ZINS -> T.t("kf.zins")
@@ -169,7 +169,7 @@ private fun KursfaktorZeile(e: Kursfaktoren.Ergebnis, b: Kursfaktoren.Beta) {
             Kursfaktoren.Faktor.DOLLAR -> T.t("kf.erkl.dollar", Fmt.num(wirkung, 2))
             Kursfaktoren.Faktor.OEL -> T.t("kf.erkl.oel", Fmt.num(wirkung, 2))
         }
-        val kraft = T.t("kf.kraft." + Kursfaktoren.kraft(b.r2).name.lowercase())
-        MarktInfoBlatt(titel, erkl + " " + T.t("kf.erkl.rest", Fmt.num(b.r2, 2), kraft, b.renditen.toString())) { info = false }
+        val kraft = T.t("kf.kraft." + Kursfaktoren.explanatoryStrength(b.r2).name.lowercase())
+        MarketInfoSheet(titel, erkl + " " + T.t("kf.erkl.rest", Fmt.num(b.r2, 2), kraft, b.renditen.toString())) { info = false }
     }
 }

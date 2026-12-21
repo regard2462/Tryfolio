@@ -12,7 +12,7 @@ internal object BewertungsmodelleTexte {
     }
 
     // Scale as a number with sign (true minus sign)
-    fun waageZahl(w: Int): String = when {
+    fun balanceNumber(w: Int): String = when {
         w > 0 -> "+$w"
         w < 0 -> "−${-w}"
         else -> "0"
@@ -20,7 +20,7 @@ internal object BewertungsmodelleTexte {
 
     // Calculation steps of the classification as lines for sheet and report. median and kurs: finished money texts; waageStufe: word of the
     // scale; pct: percent without, vz: with sign; num: number with one decimal place.
-    fun herleitung(
+    fun ratingDerivation(
         deutsch: Boolean, g: app.tryfolio.engine.Bewertungsmodelle.Gesamt, median: String, kurs: String, waageStufe: String?,
         pct: (Double) -> String, vz: (Double) -> String, num: (Double) -> String,
         // Spread of the model values (factor) and what the median alone would give if the report shows "Uneinheitlich": then the
@@ -39,9 +39,9 @@ internal object BewertungsmodelleTexte {
         val w = h.waage
         aus += when {
             w == null -> t("herl.ohneWaage")
-            kotlin.math.abs(h.schub) < 0.05 -> t("herl.waageNull", waageZahl(w), waageStufe.orEmpty())
+            kotlin.math.abs(h.schub) < 0.05 -> t("herl.waageNull", balanceNumber(w), waageStufe.orEmpty())
             else -> t(
-                if (h.schub > 0) "herl.waageSenkt" else "herl.waageHebt", waageZahl(w), waageStufe.orEmpty(), num(kotlin.math.abs(h.schub)),
+                if (h.schub > 0) "herl.waageSenkt" else "herl.waageHebt", balanceNumber(w), waageStufe.orEmpty(), num(kotlin.math.abs(h.schub)),
                 vz(h.kaufenAb), vz(h.verkaufenUnter),
             )
         }
@@ -52,20 +52,20 @@ internal object BewertungsmodelleTexte {
         if (h.spanne != 0) aus += app.tryfolio.i18n.Bewertung086Texte.text(
             deutsch, if (h.spanne > 0) "herl.spanne.ueber" else "herl.spanne.unter", g.anzahl.toString(), pct(app.tryfolio.engine.Bewertungsmodelle.SPANNE_MARGE_MIN),
         )
-        if (h.falle) aus += t("herl.falle", waageZahl(app.tryfolio.engine.Bewertungsmodelle.WAAGE_FALLE))
+        if (h.falle) aus += t("herl.falle", balanceNumber(app.tryfolio.engine.Bewertungsmodelle.WAAGE_FALLE))
         if (h.bankFalle) aus += t("herl.bank")
         aus += t("herl.ergebnis", t("stufe." + h.ergebnis.name))
         return aus
     }
 
     // Short line below the title of the derivation
-    fun herleitungKurz(deutsch: Boolean, g: app.tryfolio.engine.Bewertungsmodelle.Gesamt, vz: (Double) -> String): String? {
+    fun shortDerivation(deutsch: Boolean, g: app.tryfolio.engine.Bewertungsmodelle.Gesamt, vz: (Double) -> String): String? {
         val h = g.herleitung ?: return null
-        return h.waage?.let { text(deutsch, "herl.kurz", listOf(vz(h.marge), waageZahl(it))) } ?: text(deutsch, "herl.kurzOhne", listOf(vz(h.marge)))
+        return h.waage?.let { text(deutsch, "herl.kurz", listOf(vz(h.marge), balanceNumber(it))) } ?: text(deutsch, "herl.kurzOhne", listOf(vz(h.marge)))
     }
 
     // Limits of the method as lines; pct formats the upper limit of growth
-    fun grenzen(deutsch: Boolean, pct: (Double) -> String): List<String> =
+    fun boundsOf(deutsch: Boolean, pct: (Double) -> String): List<String> =
         (1..10).map {
             text(
                 deutsch, "grenzen.$it",
@@ -74,7 +74,7 @@ internal object BewertungsmodelleTexte {
         }
 
     // Sentence for context: what it does not mean
-    fun grenzeKurz(deutsch: Boolean, e: app.tryfolio.engine.Bewertungsmodelle.Einordnung?): String = text(
+    fun shortLimitText(deutsch: Boolean, e: app.tryfolio.engine.Bewertungsmodelle.Einordnung?): String = text(
         deutsch,
         when (e) {
             app.tryfolio.engine.Bewertungsmodelle.Einordnung.UEBERBEWERTET -> "grenzen.ueber"
@@ -84,7 +84,7 @@ internal object BewertungsmodelleTexte {
     )
 
     // All keys of one language (the test compares both languages)
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
         "titel" to "Bewertung nach Modellen",

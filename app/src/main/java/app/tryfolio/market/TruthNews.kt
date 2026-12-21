@@ -78,7 +78,7 @@ object TruthNews {
     )
 
     // Company names for recognition: stocks of the large US indices from the catalogue, one word of at least four letters.
-    fun firmen(): List<String> {
+    fun companiesOf(): List<String> {
         val k = Catalog.loaded() ?: return emptyList()
         return k.aktien.filter { a -> a.x.any { it == "SP500" || it == "NDX" || it == "DJIA" } }
             .map { it.n.trim() }.filter { n -> n.length >= 4 && ' ' !in n && n !in KEINE_FIRMA && n.first().isUpperCase() }
@@ -140,7 +140,7 @@ object TruthNews {
 
     // Whether the text names the company: the name or its upper-case form as a whole word. If a capitalised word precedes it
     // (Gerald Ford, Maxine Waters) or a party abbreviation follows it (Ford R), it is a person.
-    private fun nenntFirma(text: String, firma: String): Boolean {
+    private fun mentionsCompany(text: String, firma: String): Boolean {
         val rx = firmaRx.getOrPut(firma) {
             Regex("(?<![A-Za-z])(?:" + Regex.escape(firma) + "|" + Regex.escape(firma.uppercase()) + "|" +
                 Regex.escape(firma.lowercase().replaceFirstChar { it.uppercase() }) + ")(?![A-Za-z])")
@@ -152,11 +152,11 @@ object TruthNews {
     }
 
     // Keys from THEMEN and firma:Name for named companies; empty if the post has no market connection.
-    fun themen(text: String, firmen: List<String>): List<String> {
+    fun topicsOf(text: String, firmen: List<String>): List<String> {
         if (EMPFEHLUNG.containsMatchIn(text)) return emptyList()
         val aus = ArrayList<String>()
         for ((k, rx) in THEMEN) if (rx.containsMatchIn(text)) aus += k
-        for (f in firmen) if (nenntFirma(text, f)) aus += "firma:$f"
+        for (f in firmen) if (mentionsCompany(text, f)) aus += "firma:$f"
         Regex("\\$([A-Z]{1,5})\\b").findAll(text).forEach { aus += "firma:" + it.groupValues[1] }
         val themen = aus.distinct()
         val firma = themen.any { it.startsWith("firma:") }
@@ -167,19 +167,19 @@ object TruthNews {
     }
 
     // First sentence of the first paragraph, not shortened.
-    fun ueberschrift(text: String): String {
+    fun deriveHeadline(text: String): String {
         val erste = text.lines().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
         return Regex("^(.{25,}?[.!?])(\\s|$)").find(erste)?.groupValues?.get(1)?.trim() ?: erste
     }
 
     // Headlines from the archive's feed; posts without text (only image or video) and deleted ones are dropped.
-    fun eintraege(xml: String, q: Rss.Quelle): List<Rss.Eintrag> {
-        val firmen = firmen()
-        return TruthArchiv.lesen(xml).filter { !it.geloescht && it.text.isNotBlank() }.map { b ->
+    fun listEntries(xml: String, q: Rss.Quelle): List<Rss.Eintrag> {
+        val firmen = companiesOf()
+        return TruthArchiv.readFrom(xml).filter { !it.geloescht && it.text.isNotBlank() }.map { b ->
             Rss.Eintrag(
-                titel = ueberschrift(b.text), link = b.link, zeit = b.zeit, zusammenfassung = b.text,
+                titel = deriveHeadline(b.text), link = b.link, zeit = b.zeit, zusammenfassung = b.text,
                 herausgeber = "Donald J. Trump", quelle = q.name, kategorien = setOf(q.kategorie), quellen = setOf(q.schluessel),
-                themen = themen(b.text, firmen),
+                themen = topicsOf(b.text, firmen),
             )
         }
     }

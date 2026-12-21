@@ -38,7 +38,7 @@ object Wettprofis {
     data class Auffaellig(val wette: Prognose.GrosseWette, val profi: Profi, val gruende: List<Grund>, val punkte: Double)
 
     // Per wallet the best place (smallest rank, on a tie more profit); places below the minimum profit are dropped.
-    fun profis(plaetze: List<Platz>, mindestGewinn: Double = MINDEST_GEWINN): Map<String, Profi> =
+    fun proTraders(plaetze: List<Platz>, mindestGewinn: Double = MINDEST_GEWINN): Map<String, Profi> =
         plaetze.filter { it.gewinn >= mindestGewinn && it.wallet.isNotBlank() && it.kategorie in KATEGORIEN }
             .groupBy { it.wallet.lowercase() }
             .mapValues { (w, l) ->
@@ -51,7 +51,7 @@ object Wettprofis {
     // long shot (price at most 35 %), large (from 50,000 $), unusual (at least three times as large as the
     // median of this trader's purchases in the list, with at least three purchases). Without a reason not notable.
     // Points: stake (logarithmic) times chance of surprise times weight of the pro, plus a surcharge per reason.
-    fun auffaellig(
+    fun isNotable(
         wetten: List<Prognose.GrosseWette>,
         profis: Map<String, Profi>,
         ab: Long,

@@ -25,10 +25,10 @@ abstract class MessageDigest protected constructor(val algorithm: String) {
     protected abstract fun block(b: ByteArray, off: Int)
 
     /** State back to the beginning. */
-    protected abstract fun anfang()
+    protected abstract fun beginningOf()
 
     /** Result from the state. */
-    protected abstract fun ergebnis(): ByteArray
+    protected abstract fun resultOf(): ByteArray
 
     /** MD5 appends the length little-endian, SHA big-endian. */
     protected abstract val laengeKleinZuerst: Boolean
@@ -65,7 +65,7 @@ abstract class MessageDigest protected constructor(val algorithm: String) {
         val gesamt = laenge
         update(rest)
         laenge = gesamt
-        val out = ergebnis()
+        val out = resultOf()
         reset()
         return out
     }
@@ -78,7 +78,7 @@ abstract class MessageDigest protected constructor(val algorithm: String) {
     open fun reset() {
         imPuffer = 0
         laenge = 0
-        anfang()
+        beginningOf()
     }
 
     override fun toString(): String = "$algorithm Message Digest from Kotlin/Native"
@@ -111,9 +111,9 @@ private class Md5 : MessageDigest("MD5") {
     private val h = IntArray(4)
     private val x = IntArray(16)
 
-    init { anfang() }
+    init { beginningOf() }
 
-    override fun anfang() {
+    override fun beginningOf() {
         h[0] = 0x67452301; h[1] = -0x10325477; h[2] = -0x67452302; h[3] = 0x10325476
     }
 
@@ -141,7 +141,7 @@ private class Md5 : MessageDigest("MD5") {
         h[0] += a; h[1] += bb; h[2] += c; h[3] += d
     }
 
-    override fun ergebnis(): ByteArray = ByteArray(16) { i -> (h[i / 4] ushr (8 * (i % 4))).toByte() }
+    override fun resultOf(): ByteArray = ByteArray(16) { i -> (h[i / 4] ushr (8 * (i % 4))).toByte() }
 
     companion object {
         private val S = intArrayOf(
@@ -161,14 +161,14 @@ private class Sha1 : MessageDigest("SHA-1") {
     private val h = IntArray(5)
     private val w = IntArray(80)
 
-    init { anfang() }
+    init { beginningOf() }
 
-    override fun anfang() {
+    override fun beginningOf() {
         h[0] = 0x67452301; h[1] = -0x10325477; h[2] = -0x67452302; h[3] = 0x10325476; h[4] = -0x3c2d1e10
     }
 
     override fun block(b: ByteArray, off: Int) {
-        for (i in 0 until 16) w[i] = grossInt(b, off + i * 4)
+        for (i in 0 until 16) w[i] = readBigEndianInt(b, off + i * 4)
         for (i in 16 until 80) w[i] = (w[i - 3] xor w[i - 8] xor w[i - 14] xor w[i - 16]).rotateLeft(1)
         var a = h[0]; var bb = h[1]; var c = h[2]; var d = h[3]; var e = h[4]
         for (i in 0 until 80) {
@@ -184,7 +184,7 @@ private class Sha1 : MessageDigest("SHA-1") {
         h[0] += a; h[1] += bb; h[2] += c; h[3] += d; h[4] += e
     }
 
-    override fun ergebnis(): ByteArray = grossBytes(h)
+    override fun resultOf(): ByteArray = bigEndianBytes(h)
 }
 
 private class Sha256 : MessageDigest("SHA-256") {
@@ -193,15 +193,15 @@ private class Sha256 : MessageDigest("SHA-256") {
     private val h = IntArray(8)
     private val w = IntArray(64)
 
-    init { anfang() }
+    init { beginningOf() }
 
-    override fun anfang() {
+    override fun beginningOf() {
         h[0] = 0x6a09e667; h[1] = -0x4498517b; h[2] = 0x3c6ef372; h[3] = -0x5ab00ac6
         h[4] = 0x510e527f; h[5] = -0x64fa9774; h[6] = 0x1f83d9ab; h[7] = 0x5be0cd19
     }
 
     override fun block(b: ByteArray, off: Int) {
-        for (i in 0 until 16) w[i] = grossInt(b, off + i * 4)
+        for (i in 0 until 16) w[i] = readBigEndianInt(b, off + i * 4)
         for (i in 16 until 64) {
             val s0 = w[i - 15].rotateRight(7) xor w[i - 15].rotateRight(18) xor (w[i - 15] ushr 3)
             val s1 = w[i - 2].rotateRight(17) xor w[i - 2].rotateRight(19) xor (w[i - 2] ushr 10)
@@ -221,7 +221,7 @@ private class Sha256 : MessageDigest("SHA-256") {
         h[0] += a; h[1] += bb; h[2] += c; h[3] += d; h[4] += e; h[5] += f; h[6] += g; h[7] += hh
     }
 
-    override fun ergebnis(): ByteArray = grossBytes(h)
+    override fun resultOf(): ByteArray = bigEndianBytes(h)
 
     companion object {
         private val K = longArrayOf(
@@ -237,18 +237,18 @@ private class Sha256 : MessageDigest("SHA-256") {
     }
 }
 
-private fun grossInt(b: ByteArray, o: Int): Int =
+private fun readBigEndianInt(b: ByteArray, o: Int): Int =
     ((b[o].toInt() and 0xFF) shl 24) or ((b[o + 1].toInt() and 0xFF) shl 16) or ((b[o + 2].toInt() and 0xFF) shl 8) or (b[o + 3].toInt() and 0xFF)
 
-private fun grossBytes(h: IntArray): ByteArray = ByteArray(h.size * 4) { i -> (h[i / 4] ushr (24 - 8 * (i % 4))).toByte() }
+private fun bigEndianBytes(h: IntArray): ByteArray = ByteArray(h.size * 4) { i -> (h[i / 4] ushr (24 - 8 * (i % 4))).toByte() }
 
 /** SHA-384 and SHA-512 from CommonCrypto: the input is collected and computed in one step at the end. */
 private class SystemHash(name: String, override val digestLength: Int) : MessageDigest(name) {
     private val gesammelt = java.io.ByteArrayOutputStream()
     override val laengeKleinZuerst: Boolean = false
     override fun block(b: ByteArray, off: Int) {}
-    override fun anfang() {}
-    override fun ergebnis(): ByteArray = ByteArray(0)
+    override fun beginningOf() {}
+    override fun resultOf(): ByteArray = ByteArray(0)
     override fun update(input: Byte) = gesammelt.write(input.toInt())
     override fun update(input: ByteArray, offset: Int, len: Int) {
         if (offset < 0 || len < 0 || offset + len > input.size) throw IllegalArgumentException("Bad arguments")

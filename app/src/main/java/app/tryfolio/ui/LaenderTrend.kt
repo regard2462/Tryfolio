@@ -43,34 +43,34 @@ import app.tryfolio.engine.Imf
 import app.tryfolio.engine.Konjunkturphase
 import app.tryfolio.i18n.I18n
 import app.tryfolio.i18n.S
-import app.tryfolio.market.ohneAbbruch
+import app.tryfolio.market.rethrowCancellation
 import java.time.Instant
 import java.time.YearMonth
 import java.time.ZoneId
 
 // [Globe trend and layers] Month "2026-09" as "09/2026"
-internal fun trendMonat(m: String): String = if (m.length >= 7) m.substring(5, 7) + "/" + m.substring(0, 4) else m
+internal fun trendMonthLabel(m: String): String = if (m.length >= 7) m.substring(5, 7) + "/" + m.substring(0, 4) else m
 
 // Trend section in the country sheet: OECD leading indicator and business cycle phase, economic sentiment (EU), stock market now and
 // comparison with a second country. Since 0.70 the growth curve is a bar chart in the economy section.
 @Composable
-internal fun LaenderTrend(state: AppState, land: GlobusLand, imf: Imf.Datensatz?, jahr: Int) {
-    var cli by remember { mutableStateOf(state.fruehindikatorGespeichert()) }
+internal fun CountryTrend(state: AppState, land: GlobusLand, imf: Imf.Datensatz?, jahr: Int) {
+    var cli by remember { mutableStateOf(state.storedLeadingIndicator()) }
     // [0.90] The phase is only shown once the leading indicator has been fetched or is stored: otherwise the sheet first shows the phase from
     // IMF growth and then jumps to the OECD one
     var cliFertig by remember { mutableStateOf(cli != null) }
-    var esi by rememberBlatt("trend.esi") { null as Fruehindikator.Datensatz? }
-    var karte by rememberBlatt("trend.karte") { null as GlobusKarte? }
+    var esi by rememberSheetState("trend.esi") { null as Fruehindikator.Datensatz? }
+    var karte by rememberSheetState("trend.karte") { null as GlobusKarte? }
     var info by remember { mutableStateOf<Pair<String, String>?>(null) }
     var waehlen by remember { mutableStateOf(false) }
-    var vergleich by rememberBlatt("trend.vergleich") { null as GlobusLand? }
+    var vergleich by rememberSheetState("trend.vergleich") { null as GlobusLand? }
 
     LaunchedEffect(land.a3) {
-        ohneAbbruch { state.fruehindikatorDaten() }.getOrNull()?.let { cli = it }
+        rethrowCancellation { state.leadingIndicatorData() }.getOrNull()?.let { cli = it }
         cliFertig = true
         // [Jank] What was already fetched stays when scrolling back
-        if (esi == null) esi = ohneAbbruch { state.esiDaten() }.getOrNull()
-        if (karte == null) karte = ohneAbbruch { state.globusKarte() }.getOrNull()
+        if (esi == null) esi = rethrowCancellation { state.esiData() }.getOrNull()
+        if (karte == null) karte = rethrowCancellation { state.globeMap() }.getOrNull()
     }
 
     val signal = LocalSignal.current
@@ -82,72 +82,72 @@ internal fun LaenderTrend(state: AppState, land: GlobusLand, imf: Imf.Datensatz?
     }
 
     // [Jank] Recompute derivations only when their inputs change (not on every build while scrolling)
-    val cliReihe = remember(cli, land.a3, monat) { Fruehindikator.aktuell(cli?.laender?.get(land.a3), monat) }
+    val cliReihe = remember(cli, land.a3, monat) { Fruehindikator.currentOne(cli?.laender?.get(land.a3), monat) }
     val phaseErg = remember(cli, cliFertig, imf, land.a3, monat, jahr) { if (cliFertig) Konjunkturphase.von(cli, imf, land.a3, monat, jahr) else null }
     val phase = phaseErg?.phase
-    val esiReihe = remember(esi, land.a2, monat) { Fruehindikator.aktuell(esi?.laender?.get(land.a2), monat) }
+    val esiReihe = remember(esi, land.a2, monat) { Fruehindikator.currentOne(esi?.laender?.get(land.a2), monat) }
     val handel = Boersenzeiten.NACH_LAND[land.a2]
     val status = remember(land.a2, jetzt) { Boersenzeiten.status(land.a2, jetzt) }
-    val hatVergleich = remember(imf, land.a3, jahr) { imf != null && !Imf.land(imf, land.a3, jahr).leer }
+    val hatVergleich = remember(imf, land.a3, jahr) { imf != null && !Imf.countryOf(imf, land.a3, jahr).leer }
     if (cliReihe == null && phase == null && esiReihe == null && handel == null && !hatVergleich) return
 
-    LaenderAbschnitt(S.trendTitel, "trend") {
+    CountrySection(S.trendTitel, "trend") {
         if (cliReihe != null) {
             val l = cliReihe.last()
-            LbZeile(S.trendFrueh, Fmt.num(l.wert, 1) + " (" + trendMonat(l.monat) + ")") { info = S.trendFrueh to S.trendFruehInfo }
+            LbRow(S.trendFrueh, Fmt.num(l.wert, 1) + " (" + trendMonthLabel(l.monat) + ")") { info = S.trendFrueh to S.trendFruehInfo }
         }
         if (phase != null && phaseErg != null) {
-            LbZeile(S.trendPhaseLabel, S.trendPhase(phase), phaseFarbe(phase)) { info = S.trendPhaseLabel to S.trendPhaseInfo }
-            LbHinweis(if (phaseErg.ausCli) S.trendPhaseCli(trendMonat(phaseErg.monat.orEmpty())) else S.trendPhaseImf(phaseErg.jahr))
+            LbRow(S.trendPhaseLabel, S.trendPhase(phase), phaseFarbe(phase)) { info = S.trendPhaseLabel to S.trendPhaseInfo }
+            LbNote(if (phaseErg.ausCli) S.trendPhaseCli(trendMonthLabel(phaseErg.monat.orEmpty())) else S.trendPhaseImf(phaseErg.jahr))
         }
         if (esiReihe != null) {
             val l = esiReihe.last()
-            LbZeile(S.trendEsi, Fmt.num(l.wert, 1) + " (" + trendMonat(l.monat) + ")") { info = S.trendEsi to S.trendEsiInfo }
+            LbRow(S.trendEsi, Fmt.num(l.wert, 1) + " (" + trendMonthLabel(l.monat) + ")") { info = S.trendEsi to S.trendEsiInfo }
         }
         if (handel != null && status != null) {
-            val zeit = Boersenzeiten.kurz(status.wechsel, ZoneId.systemDefault(), jetzt, I18n.locale)
+            val zeit = Boersenzeiten.shortForm(status.wechsel, ZoneId.systemDefault(), jetzt, I18n.locale)
             // The time applies on the device (not at the exchange): this is stated
-            val text = (if (status.offen) S.trendOffenBis(zeit) else S.trendOeffnet(zeit)) + " " + app.tryfolio.i18n.Runde7dTexte.t("trend.geraet")
-            LbZeile(
+            val text = (if (status.offen) S.trendOpenUntil(zeit) else S.trendOpens(zeit)) + " " + app.tryfolio.i18n.Runde7dTexte.t("trend.geraet")
+            LbRow(
                 S.trendBoerse, text, if (status.offen) signal.up else null,
-            ) { info = S.trendBoerse to S.trendBoerseInfo(handel.name, Boersenzeiten.zeiten(handel, if (de) "und" else "and", if (de) "bis" else "to"), handel.zone.id) }
-            if (Boersenzeiten.verkuerzt(land.a2, jetzt.atZone(handel.zone).toLocalDate())) LbHinweis(S.trendVerkuerzt)
+            ) { info = S.trendBoerse to S.trendExchangeInfo(handel.name, Boersenzeiten.sessionTimesText(handel, if (de) "und" else "and", if (de) "bis" else "to"), handel.zone.id) }
+            if (Boersenzeiten.isShortenedDay(land.a2, jetzt.atZone(handel.zone).toLocalDate())) LbNote(S.trendVerkuerzt)
         }
         if (hatVergleich) {
-            LbZeile(S.trendVergleichen, vergleich?.name(de) ?: S.trendLandWaehlen) { waehlen = true }
+            LbRow(S.trendVergleichen, vergleich?.name(de) ?: S.trendLandWaehlen) { waehlen = true }
             val v = vergleich
-            if (v != null && imf != null) VergleichsTabelle(land, v, imf, jahr, cli, monat)
+            if (v != null && imf != null) ComparisonGrid(land, v, imf, jahr, cli, monat)
         }
         val quellen = ArrayList<Pair<String, String>>()
-        if (imf != null) quellen += LaenderQuellen.iwf(land.a3)
+        if (imf != null) quellen += LaenderQuellen.imfOf(land.a3)
         if (cliReihe != null || phaseErg?.ausCli == true) quellen += LaenderQuellen.oecd()
         if (esiReihe != null) quellen += LaenderQuellen.eurostat()
-        QuellenLeiste(quellen)
+        SourceBar(quellen)
     }
 
-    info?.let { (titel, text) -> MarktInfoBlatt(titel, text) { info = null } }
+    info?.let { (titel, text) -> MarketInfoSheet(titel, text) { info = null } }
     val k = karte
-    if (waehlen && k != null && imf != null) LandAuswahl(k, imf, land) { vergleich = it; waehlen = false }
+    if (waehlen && k != null && imf != null) CountryPicker(k, imf, land) { vergleich = it; waehlen = false }
 }
 
 // Key for alphabetical order: without umlauts and accents
-private fun sortSchluessel(name: String): String =
+private fun sortKey(name: String): String =
     name.lowercase().replace("ä", "a").replace("ö", "o").replace("ü", "u").replace("ß", "ss")
         .replace("é", "e").replace("è", "e").replace("ç", "c").replace("ô", "o").replace("í", "i").replace("ã", "a").replace("å", "a")
 
 // List of countries with IMF data, alphabetical, with a search field.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun LandAuswahl(karte: GlobusKarte, imf: Imf.Datensatz, aktuell: GlobusLand, onWahl: (GlobusLand?) -> Unit) {
+private fun CountryPicker(karte: GlobusKarte, imf: Imf.Datensatz, aktuell: GlobusLand, onWahl: (GlobusLand?) -> Unit) {
     val de = I18n.locale.language == "de"
     var suche by remember { mutableStateOf("") }
     val alle = remember(karte, imf, de) {
-        val codes = Imf.laenderCodes(imf)
-        karte.laender.filter { it.a3 in codes && it.a3 != aktuell.a3 }.sortedBy { sortSchluessel(it.name(de)) }
+        val codes = Imf.countryCodes(imf)
+        karte.laender.filter { it.a3 in codes && it.a3 != aktuell.a3 }.sortedBy { sortKey(it.name(de)) }
     }
     val treffer = remember(alle, suche) {
-        val q = sortSchluessel(suche.trim())
-        if (q.isEmpty()) alle else alle.filter { sortSchluessel(it.name(de)).contains(q) }
+        val q = sortKey(suche.trim())
+        if (q.isEmpty()) alle else alle.filter { sortKey(it.name(de)).contains(q) }
     }
     ModalBottomSheet(
         onDismissRequest = { onWahl(null) },
@@ -163,7 +163,7 @@ private fun LandAuswahl(karte: GlobusKarte, imf: Imf.Datensatz, aktuell: GlobusL
             )
             androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().height(420.dp)) {
                 itemsIndexed(treffer, key = { _, it -> it.a3 }) { zi, l ->
-                    MitTrenner(zi > 0) { Text(
+                    WithDivider(zi > 0) { Text(
                         l.name(de), style = MaterialTheme.typography.bodyLarge,
                         modifier = Modifier.fillMaxWidth().clickable { onWahl(l) }.padding(horizontal = 20.dp, vertical = 12.dp),
                     ) }
@@ -175,22 +175,22 @@ private fun LandAuswahl(karte: GlobusKarte, imf: Imf.Datensatz, aktuell: GlobusL
 
 // Two-column table of the IMF values of both countries and of the business cycle phase.
 @Composable
-private fun VergleichsTabelle(a: GlobusLand, b: GlobusLand, imf: Imf.Datensatz, jahr: Int, cli: Fruehindikator.Datensatz?, monat: YearMonth) {
+private fun ComparisonGrid(a: GlobusLand, b: GlobusLand, imf: Imf.Datensatz, jahr: Int, cli: Fruehindikator.Datensatz?, monat: YearMonth) {
     val de = I18n.locale.language == "de"
-    val x = Imf.land(imf, a.a3, jahr)
-    val y = Imf.land(imf, b.a3, jahr)
+    val x = Imf.countryOf(imf, a.a3, jahr)
+    val y = Imf.countryOf(imf, b.a3, jahr)
     fun pct(v: Double?) = v?.let { Fmt.pct(it, 1) }
-    fun sig(v: Double?) = v?.let { Fmt.signedPct(it, 1) }
+    fun significantDigits(v: Double?) = v?.let { Fmt.signedPct(it, 1) }
     fun ph(code: String) = Konjunkturphase.von(cli, imf, code, monat, jahr)?.let { S.trendPhase(it.phase) }
     val zeilen = listOf(
-        Triple(S.globusWachstumJahr(jahr), sig(x.wachstum), sig(y.wachstum)),
-        Triple(S.globusWachstumJahr(jahr + 1), sig(x.wachstumNaechstes), sig(y.wachstumNaechstes)),
-        Triple(S.globusInflationJahr(jahr), pct(x.inflation), pct(y.inflation)),
+        Triple(S.globusGrowthYear(jahr), significantDigits(x.wachstum), significantDigits(y.wachstum)),
+        Triple(S.globusGrowthYear(jahr + 1), significantDigits(x.wachstumNaechstes), significantDigits(y.wachstumNaechstes)),
+        Triple(S.globusInflationYear(jahr), pct(x.inflation), pct(y.inflation)),
         Triple(S.globusArbeitslos, pct(x.arbeitslosigkeit), pct(y.arbeitslosigkeit)),
         Triple(S.globusSchulden, pct(x.schulden), pct(y.schulden)),
-        Triple(S.globusLeistung, sig(x.leistungsbilanz), sig(y.leistungsbilanz)),
+        Triple(S.globusLeistung, significantDigits(x.leistungsbilanz), significantDigits(y.leistungsbilanz)),
         Triple(S.trendPhaseLabel, ph(a.a3), ph(b.a3)),
-    ).plus(vergleichKaufkraft(a, b, imf, jahr)).filter { it.second != null || it.third != null }
+    ).plus(comparePurchasingPower(a, b, imf, jahr)).filter { it.second != null || it.third != null }
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(S.trendVergleich, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1.15f))
@@ -206,5 +206,5 @@ private fun VergleichsTabelle(a: GlobusLand, b: GlobusLand, imf: Imf.Datensatz, 
         }
         Spacer(Modifier.height(4.dp))
     }
-    VergleichUmrechnung(a, b, imf, jahr)
+    ComparisonConversion(a, b, imf, jahr)
 }

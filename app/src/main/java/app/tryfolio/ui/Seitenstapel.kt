@@ -55,18 +55,18 @@ class Seitenstapel internal constructor(private val scope: CoroutineScope, gespe
     val heimBilder = mutableStateMapOf<Any, @Composable () -> Unit>()
 
     // true if there is no page above level index (-1 = home page), not even a leaving one.
-    fun frei(index: Int): Boolean = eintraege.size <= index + 1
+    fun freeOnes(index: Int): Boolean = eintraege.size <= index + 1
 
     // true if the page directly above level index is being swiped away or is leaving.
-    fun aufgedeckt(index: Int): Boolean {
+    fun isUncovered(index: Int): Boolean {
         val darueber = eintraege.getOrNull(index + 1) ?: return true
         return !darueber.eingang && (darueber.y > 0f || darueber.geht)
     }
 
-    val heimEbene = Ebene(frei = { frei(-1) }, aufgedeckt = { aufgedeckt(-1) }, bilder = heimBilder)
+    val heimEbene = Ebene(frei = { freeOnes(-1) }, aufgedeckt = { isUncovered(-1) }, bilder = heimBilder)
 
     // A page as the level for the sheets that open it.
-    fun ebene(e: Eintrag): Ebene = Ebene(frei = { frei(eintraege.indexOf(e)) }, aufgedeckt = { aufgedeckt(eintraege.indexOf(e)) }, bilder = e.bilder)
+    fun holderLevel(e: Eintrag): Ebene = Ebene(frei = { freeOnes(eintraege.indexOf(e)) }, aufgedeckt = { isUncovered(eintraege.indexOf(e)) }, bilder = e.bilder)
 
     init {
         gespeichert.forEach { (id, route) -> eintraege += Eintrag(id, route).also { e -> e.eingang = false } }
@@ -90,14 +90,14 @@ class Seitenstapel internal constructor(private val scope: CoroutineScope, gespe
 
         // Stop a running movement, e.g. when the finger grabs the page.
         // A page on its way out (geht) stays open if the finger grabs it and brings it back to its place.
-        fun halten() {
+        fun buyAndHold() {
             job?.cancel()
             job = null
             eingang = false
             geht = false
         }
 
-        internal fun bewegen(ziel: Float, spec: AnimationSpec<Float>, v0: Float = 0f, danach: () -> Unit = {}) {
+        internal fun animateShift(ziel: Float, spec: AnimationSpec<Float>, v0: Float = 0f, danach: () -> Unit = {}) {
             job?.cancel()
             job = scope.launch {
                 animate(y, ziel, v0, spec) { wert, _ -> y = wert }
@@ -107,7 +107,7 @@ class Seitenstapel internal constructor(private val scope: CoroutineScope, gespe
             }
         }
 
-        internal fun blenden(ziel: Float, spec: AnimationSpec<Float>, danach: () -> Unit = {}) {
+        internal fun animateDim(ziel: Float, spec: AnimationSpec<Float>, danach: () -> Unit = {}) {
             job?.cancel()
             job = scope.launch {
                 animate(alpha, ziel, 0f, spec) { wert, _ -> alpha = wert }
@@ -119,16 +119,16 @@ class Seitenstapel internal constructor(private val scope: CoroutineScope, gespe
 
         // After a swipe gesture all the way out: the page continues at finger speed and becomes at most
         // gently faster, then it leaves the stack.
-        fun schliessen(v0: Float = 0f, fertig: () -> Unit = {}) {
+        fun closeIt(v0: Float = 0f, fertig: () -> Unit = {}) {
             geht = true
             eingang = false
-            val (ms, easing) = auslauf(hoehe - y, v0)
-            bewegen(hoehe, tween(ms, easing = easing)) { entfernen(this); fertig() }
+            val (ms, easing) = settleMotion(hoehe - y, v0)
+            animateShift(hoehe, tween(ms, easing = easing)) { removeEntry(this); fertig() }
         }
 
         // After a swipe gesture back into place.
-        fun zurueck(v0: Float = 0f, fertig: () -> Unit = {}) {
-            bewegen(0f, spring(dampingRatio = 1f, stiffness = 700f), v0) { fertig() }
+        fun navigateBack(v0: Float = 0f, fertig: () -> Unit = {}) {
+            animateShift(0f, spring(dampingRatio = 1f, stiffness = 700f), v0) { fertig() }
         }
     }
 
@@ -137,52 +137,52 @@ class Seitenstapel internal constructor(private val scope: CoroutineScope, gespe
 
     val leer: Boolean get() = eintraege.none { !it.geht }
 
-    fun oberste(): Eintrag? = eintraege.lastOrNull { !it.geht }
+    fun topEntry(): Eintrag? = eintraege.lastOrNull { !it.geht }
 
     // New page on top of the stack: sheets glide in from below, the quick guide fades in.
-    fun oeffnen(route: String) {
+    fun openResource(route: String) {
         val e = Eintrag(naechsteId++, route)
         if (e.blatt) {
             e.y = e.hoehe
-            e.bewegen(0f, tween(SHEET_IN_MS, easing = EASE_IN_PLACE)) { e.eingang = false }
+            e.animateShift(0f, tween(SHEET_IN_MS, easing = EASE_IN_PLACE)) { e.eingang = false }
         } else {
             e.alpha = 0f
-            e.blenden(1f, tween(FADE_MS)) { e.eingang = false }
+            e.animateDim(1f, tween(FADE_MS)) { e.eingang = false }
         }
         eintraege += e
-        TippRuecksetzer.ausloesen()
+        TippRuecksetzer.trigger()
     }
 
     // Close a page without gesture (arrow, back button): start gently, then swiftly out.
-    fun schliessen(e: Eintrag? = oberste()) {
+    fun closeIt(e: Eintrag? = topEntry()) {
         val ziel = e ?: return
         if (ziel.geht) return
-        TippRuecksetzer.ausloesen()
+        TippRuecksetzer.trigger()
         ziel.geht = true
         ziel.eingang = false
-        if (ziel.blatt) ziel.bewegen(ziel.hoehe, tween(SHEET_OUT_MS, easing = EASE_OUT_OF_VIEW)) { entfernen(ziel) }
-        else ziel.blenden(0f, tween(FADE_MS)) { entfernen(ziel) }
+        if (ziel.blatt) ziel.animateShift(ziel.hoehe, tween(SHEET_OUT_MS, easing = EASE_OUT_OF_VIEW)) { removeEntry(ziel) }
+        else ziel.animateDim(0f, tween(FADE_MS)) { removeEntry(ziel) }
     }
 
     // System back gesture with preview: the top page follows the progress (0 to 1).
-    fun vorschau(e: Eintrag, fortschritt: Float) {
-        e.halten()
+    fun previewOf(e: Eintrag, fortschritt: Float) {
+        e.buyAndHold()
         val p = fortschritt.coerceIn(0f, 1f)
         if (e.blatt) e.y = EASE_OUT_OF_VIEW.transform(p) * e.hoehe else e.alpha = 1f - p
     }
 
     // System back gesture cancelled: page back to its place.
-    fun vorschauAbbrechen(e: Eintrag) {
-        if (e.blatt) e.bewegen(0f, tween(SHEET_OUT_MS, easing = EASE_IN_PLACE)) else e.blenden(1f, tween(SHEET_OUT_MS))
+    fun cancelPreview(e: Eintrag) {
+        if (e.blatt) e.animateShift(0f, tween(SHEET_OUT_MS, easing = EASE_IN_PLACE)) else e.animateDim(1f, tween(SHEET_OUT_MS))
     }
 
-    private fun entfernen(e: Eintrag) {
+    private fun removeEntry(e: Eintrag) {
         eintraege.remove(e)
-        TippRuecksetzer.ausloesen()
+        TippRuecksetzer.trigger()
     }
 
     // Drawn are the top page and the one below, which becomes visible as soon as the top one moves.
-    fun sichtbar(index: Int): Boolean {
+    fun isShown(index: Int): Boolean {
         // Index -1 = home page. Leaving pages lie on top and are drawn until they are gone.
         return index >= eintraege.indexOfLast { !it.geht } - 1
     }
@@ -190,7 +190,7 @@ class Seitenstapel internal constructor(private val scope: CoroutineScope, gespe
     companion object {
         // Run-out over weg pixels at v0 pixels per second: constant if the finger was fast enough, otherwise
         // uniformly accelerated so that the page is down after at most 320 ms. Result: duration in ms, progression.
-        fun auslauf(weg: Float, v0: Float): Pair<Int, Easing> {
+        fun settleMotion(weg: Float, v0: Float): Pair<Int, Easing> {
             if (weg <= 1f) return 1 to LinearEasing
             val v = v0.coerceAtLeast(0f)
             val linear = if (v > 0f) weg / v else Float.MAX_VALUE
@@ -228,7 +228,7 @@ class Seitenstapel internal constructor(private val scope: CoroutineScope, gespe
 }
 
 @Composable
-fun rememberSeitenstapel(): Seitenstapel {
+fun rememberPageStack(): Seitenstapel {
     val scope = rememberCoroutineScope()
     return rememberSaveable(saver = Seitenstapel.saver(scope)) { Seitenstapel(scope, emptyList()) }
 }
@@ -240,11 +240,11 @@ val LocalSeite = staticCompositionLocalOf<Seitenstapel.Eintrag?> { null }
 // Covered pages are not drawn. The background also covers the status bar, the content keeps the
 // system bars free itself and consumes them, so that headers do not count them again.
 @Composable
-fun SeitenRahmen(eintrag: Seitenstapel.Eintrag, ebene: Ebene, sichtbar: Boolean, oben: Boolean, grund: Color, content: @Composable () -> Unit) {
+fun PageFrame(eintrag: Seitenstapel.Eintrag, ebene: Ebene, sichtbar: Boolean, oben: Boolean, grund: Color, content: @Composable () -> Unit) {
     val fokus = LocalFocusManager.current
     LaunchedEffect(oben) {
         if (!oben) fokus.clearFocus(force = true)
-        TippRuecksetzer.ausloesen()
+        TippRuecksetzer.trigger()
     }
     CompositionLocalProvider(LocalSeite provides eintrag, LocalEbene provides ebene) {
         Box(Modifier.fillMaxSize()) {

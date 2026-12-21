@@ -18,25 +18,25 @@ class Krieg0912Test {
 
     private val verboten = listOf("—", "–", "·", "…", ";")
 
-    private fun erklaerungen(): LageErklaerungen.Datei {
+    private fun explanationList(): LageErklaerungen.Datei {
         val f = listOf("src/main/assets/welt/erklaerungen.json", "app/src/main/assets/welt/erklaerungen.json", "../app/src/main/assets/welt/erklaerungen.json")
             .map { File(it) }.first { it.exists() }
-        return LageErklaerungen.lesen(f.readText(Charsets.UTF_8))!!
+        return LageErklaerungen.readFrom(f.readText(Charsets.UTF_8))!!
     }
 
-    private fun eintrag(titel: String, vararg k: Rss.Kategorie) =
+    private fun entryFor(titel: String, vararg k: Rss.Kategorie) =
         Rss.Eintrag(titel, "https://example.org/" + titel.hashCode(), 1L, kategorien = if (k.isEmpty()) setOf(Rss.Kategorie.MAERKTE) else k.toSet())
 
-    private fun kat(titel: String, vararg k: Rss.Kategorie): Kat {
-        val e = eintrag(titel, *k)
-        return WichtigThemen.kategorie(e, Wichtig.bewerten(e).gruende)
+    private fun categoryOf(titel: String, vararg k: Rss.Kategorie): Kat {
+        val e = entryFor(titel, *k)
+        return WichtigThemen.categoryOfNews(e, Wichtig.assess(e).gruende)
     }
 
     // Tab Krieg: feeds with sources, same in both languages, on by default, one subcategory per publisher
     @Test
-    fun kategorieKriegHatQuellen() {
+    fun warCategoryHasSources() {
         for (deutsch in listOf(true, false)) {
-            val liste = Rss.eingebaut(deutsch).filter { it.anbieter == Rss.Anbieter.KRIEG }
+            val liste = Rss.builtInSources(deutsch).filter { it.anbieter == Rss.Anbieter.KRIEG }
             assertTrue(liste.size >= 10)
             assertEquals(RssQuellenKrieg.SCHLUESSEL, liste.map { it.schluessel }.toSet())
             assertEquals(liste.size, liste.map { it.schluessel }.toSet().size)
@@ -44,33 +44,33 @@ class Krieg0912Test {
             for (q in liste) {
                 assertEquals(q.schluessel, Rss.Kategorie.KRIEG, q.kategorie)
                 assertEquals(q.schluessel, Rss.Art.RSS, q.art)
-                assertTrue(q.schluessel, q.adresse.startsWith("https://") && Rss.adresseGueltig(q.adresse))
+                assertTrue(q.schluessel, q.adresse.startsWith("https://") && Rss.isValidWalletAddress(q.adresse))
                 assertTrue(q.schluessel, q.gruppe.isNotBlank() && q.name.isNotBlank() && q.kurz.isNotBlank())
                 assertTrue(q.schluessel, q.sprache == "en" || q.sprache == "de")
                 assertFalse(q.schluessel, q.browserKennung)
                 assertFalse(q.schluessel, q.google)
                 assertFalse(q.schluessel, q.volltext)
                 // on by default
-                assertFalse(q.schluessel, q.schluessel in Rss.ausgeschaltet(""))
+                assertFalse(q.schluessel, q.schluessel in Rss.disabledSources(""))
                 // tagesschau.de allows at most 60 fetches per hour (the business feeds already run as well)
                 if (q.adresse.contains("tagesschau.de")) assertTrue(q.abstandMs >= 5 * 60_000L)
             }
             assertTrue(liste.map { it.gruppe }.toSet().size >= 5)
             // Mixed feeds keep only conflict reports
             assertTrue(liste.first { it.schluessel == "krieg-bbc-welt" }.nurKonflikt)
-            assertTrue(Rss.verlagsfeed(liste.first()))
+            assertTrue(Rss.isPublisherFeed(liste.first()))
         }
         // Al Jazeera is already present as its own feed and is not added twice
-        assertTrue(RssQuellenKrieg.quellen().none { it.adresse.contains("aljazeera") })
+        assertTrue(RssQuellenKrieg.sourcesOf().none { it.adresse.contains("aljazeera") })
         // The provider names are present in both languages
-        assertEquals("Krieg", app.tryfolio.i18n.De.newsAnbieter(Rss.Anbieter.KRIEG))
-        assertEquals("War", app.tryfolio.i18n.En.newsAnbieter(Rss.Anbieter.KRIEG))
+        assertEquals("Krieg", app.tryfolio.i18n.De.newsProvider(Rss.Anbieter.KRIEG))
+        assertEquals("War", app.tryfolio.i18n.En.newsProvider(Rss.Anbieter.KRIEG))
         assertEquals("Krieg", app.tryfolio.i18n.De.newsCategory(Rss.Kategorie.KRIEG))
         assertEquals("War", app.tryfolio.i18n.En.newsCategory(Rss.Kategorie.KRIEG))
     }
 
     @Test
-    fun erkennungTrifftKriegsmeldungen() {
+    fun detectionMatchesWarNews() {
         val ja = listOf(
             "Deadly Ukrainian air strike hits Russian port city of Taganrog, local officials say",
             "Houthis strike iconic Saudi skyscraper, second hit in less than a week",
@@ -84,7 +84,7 @@ class Krieg0912Test {
             "Bürgerkrieg im Sudan: Hunderttausende auf der Flucht",
             "Troops dig trenches on Estonia's border to counter possible invasion",
         )
-        for (t in ja) assertTrue(t, KriegStichwoerter.ist(t))
+        for (t in ja) assertTrue(t, KriegStichwoerter.isWarHeadline(t))
         val nein = listOf(
             "US-China trade war escalates as tariffs hit chipmakers",
             "Price war among airlines drives fares lower",
@@ -101,39 +101,39 @@ class Krieg0912Test {
             "Kriegerin im Kampfsport gewinnt Gold",
             "Weltkrieg: Gedenken an die Opfer",
         )
-        for (t in nein) assertFalse(t, KriegStichwoerter.ist(t))
+        for (t in nein) assertFalse(t, KriegStichwoerter.isWarHeadline(t))
         // A teaser alone is enough for detection if it is about war
-        assertTrue(KriegStichwoerter.ist("Lage im Osten", "Russische Truppen setzen die Offensive fort und beschiessen die Stadt."))
+        assertTrue(KriegStichwoerter.isWarHeadline("Lage im Osten", "Russische Truppen setzen die Offensive fort und beschiessen die Stadt."))
     }
 
     @Test
-    fun themenMarkeKriegUndKategorieWichtigste() {
-        assertTrue(Thema.KRIEG in NewsThemen.themen("Russian missile strike hits Kyiv as Ukraine war grinds on"))
-        assertTrue(Thema.KRIEG in NewsThemen.themen("Waffenruhe im Gazastreifen: Hamas und Israel verhandeln"))
-        assertFalse(Thema.KRIEG in NewsThemen.themen("Trade war escalates as new tariffs hit chipmakers"))
-        assertFalse(Thema.KRIEG in NewsThemen.themen("Das war ein starkes Quartal für den Konzern"))
-        assertEquals(Kat.KRIEG, kat("Israel and Hamas agree ceasefire after talks in Cairo"))
-        assertEquals(Kat.KRIEG, kat("Ukraine war: Russian drone attack on Kyiv kills five"))
+    fun topicTagWarAndTopCategory() {
+        assertTrue(Thema.KRIEG in NewsThemen.topicsOf("Russian missile strike hits Kyiv as Ukraine war grinds on"))
+        assertTrue(Thema.KRIEG in NewsThemen.topicsOf("Waffenruhe im Gazastreifen: Hamas und Israel verhandeln"))
+        assertFalse(Thema.KRIEG in NewsThemen.topicsOf("Trade war escalates as new tariffs hit chipmakers"))
+        assertFalse(Thema.KRIEG in NewsThemen.topicsOf("Das war ein starkes Quartal für den Konzern"))
+        assertEquals(Kat.KRIEG, categoryOf("Israel and Hamas agree ceasefire after talks in Cairo"))
+        assertEquals(Kat.KRIEG, categoryOf("Ukraine war: Russian drone attack on Kyiv kills five"))
         // Item from a feed of the category war
-        assertEquals(Kat.KRIEG, kat("Gender-based violence rises in conflict zones", Rss.Kategorie.KRIEG))
+        assertEquals(Kat.KRIEG, categoryOf("Gender-based violence rises in conflict zones", Rss.Kategorie.KRIEG))
         // Prices and markets stay politics or commodities, as before
-        assertEquals(Kat.POLITIK, kat("Oil prices surge 9% after attack on tanker near Hormuz"))
-        assertEquals(Kat.POLITIK, kat("US imposes new tariffs on chip imports"))
-        assertEquals(Kat.POLITIK, kat("Trump says we don't need a deal with Iran"))
-        assertEquals("Krieg", app.tryfolio.i18n.WichtigTexte.kat(true, Kat.KRIEG))
-        assertEquals("War", app.tryfolio.i18n.WichtigTexte.kat(false, Kat.KRIEG))
-        assertEquals("Krieg", app.tryfolio.i18n.NewsThemenTexte.marke(true, Thema.KRIEG))
-        assertEquals("War", app.tryfolio.i18n.NewsThemenTexte.marke(false, Thema.KRIEG))
+        assertEquals(Kat.POLITIK, categoryOf("Oil prices surge 9% after attack on tanker near Hormuz"))
+        assertEquals(Kat.POLITIK, categoryOf("US imposes new tariffs on chip imports"))
+        assertEquals(Kat.POLITIK, categoryOf("Trump says we don't need a deal with Iran"))
+        assertEquals("Krieg", app.tryfolio.i18n.WichtigTexte.categoryOf(true, Kat.KRIEG))
+        assertEquals("War", app.tryfolio.i18n.WichtigTexte.categoryOf(false, Kat.KRIEG))
+        assertEquals("Krieg", app.tryfolio.i18n.NewsThemenTexte.markOf(true, Thema.KRIEG))
+        assertEquals("War", app.tryfolio.i18n.NewsThemenTexte.markOf(false, Thema.KRIEG))
     }
 
     @Test
-    fun suchbegriffeFuerJedesThemaDerLage() {
+    fun searchTermsForEveryTopicOfSituation() {
         for (t in Lagebild.Thema.entries) {
-            val s = ThemaNachrichten.lage(t)
+            val s = ThemaNachrichten.situationOf(t)
             if (t == Lagebild.Thema.TECHNIK) { assertEquals(null, s); continue }
             assertTrue(t.name, s != null && s.de.isNotBlank() && s.en.isNotBlank())
             assertNotEquals(t.name, s!!.de, s.en)
-            val q = ThemaNachrichten.anfrage(s.en, ThemaNachrichten.TAGE_THEMA)
+            val q = ThemaNachrichten.buildRequest(s.en, ThemaNachrichten.TAGE_THEMA)
             assertTrue(q, q.endsWith(" when:7d"))
             for (z in verboten) assertFalse(t.name + z, s.de.contains(z) || s.en.contains(z))
             // Parentheses and quotes are correct
@@ -146,38 +146,38 @@ class Krieg0912Test {
     }
 
     @Test
-    fun suchbegriffeFuerJedenKonflikt() {
-        val k = erklaerungen().konflikte
+    fun searchTermsForEveryConflict() {
+        val k = explanationList().konflikte
         assertTrue(k.size >= 60)
         val abl = HashSet<String>()
         for ((id, t) in k) {
-            val de = t.titel(true).orEmpty()
-            val en = t.titel(false).orEmpty()
+            val de = t.titleOf(true).orEmpty()
+            val en = t.titleOf(false).orEmpty()
             assertTrue(id, de.isNotBlank() && en.isNotBlank())
-            val qde = ThemaNachrichten.konflikt(de, true)
-            val qen = ThemaNachrichten.konflikt(en, false)
+            val qde = ThemaNachrichten.conflictQuery(de, true)
+            val qen = ThemaNachrichten.conflictQuery(en, false)
             assertTrue(qde, qde.endsWith(" when:14d") && qde.contains("Krieg OR Angriff"))
             assertTrue(qen, qen.endsWith(" when:14d") && qen.contains("war OR attack"))
-            assertTrue(id, ThemaNachrichten.konfliktKern(de).length >= 3 && ThemaNachrichten.konfliktKern(en).length >= 3)
+            assertTrue(id, ThemaNachrichten.conflictCore(de).length >= 3 && ThemaNachrichten.conflictCore(en).length >= 3)
             // Connecting words stay out, the sides of the conflict are in it
             assertFalse(qde, qde.contains(" gegen ") || qen.contains(" vs"))
-            assertTrue(id, abl.add(ThemaNachrichten.ablage(id)))
+            assertTrue(id, abl.add(ThemaNachrichten.widgetPrefs(id)))
             for (z in verboten) assertFalse(id + z, qde.contains(z) || qen.contains(z))
         }
-        assertEquals("Russland Ukraine", ThemaNachrichten.konfliktKern("Russland gegen Ukraine"))
-        assertEquals("Israel Hamas", ThemaNachrichten.konfliktKern("Israel vs. Hamas and other groups"))
-        assertEquals("DR Congo AFC M23 CRP", ThemaNachrichten.konfliktKern("DR Congo vs. AFC/M23 and CRP"))
+        assertEquals("Russland Ukraine", ThemaNachrichten.conflictCore("Russland gegen Ukraine"))
+        assertEquals("Israel Hamas", ThemaNachrichten.conflictCore("Israel vs. Hamas and other groups"))
+        assertEquals("DR Congo AFC M23 CRP", ThemaNachrichten.conflictCore("DR Congo vs. AFC/M23 and CRP"))
         // Without a title a general search, with a name from the Wikipedia list a search for the name
-        assertTrue(ThemaNachrichten.konflikt("", true).startsWith("bewaffneter Konflikt"))
-        assertTrue(ThemaNachrichten.konflikt("", false).startsWith("armed conflict"))
-        assertTrue(ThemaNachrichten.konflikt("Kivu conflict", false).startsWith("Kivu conflict (war OR"))
-        assertTrue(ThemaNachrichten.ablage("Government of Israel|Hamas").matches(Regex("n[0-9a-f]{1,8}")))
+        assertTrue(ThemaNachrichten.conflictQuery("", true).startsWith("bewaffneter Konflikt"))
+        assertTrue(ThemaNachrichten.conflictQuery("", false).startsWith("armed conflict"))
+        assertTrue(ThemaNachrichten.conflictQuery("Kivu conflict", false).startsWith("Kivu conflict (war OR"))
+        assertTrue(ThemaNachrichten.widgetPrefs("Government of Israel|Hamas").matches(Regex("n[0-9a-f]{1,8}")))
     }
 
     @Test
-    fun texteVollstaendigUndSauber() {
-        val de = Krieg0912Texte.schluessel(true)
-        assertEquals(de, Krieg0912Texte.schluessel(false))
+    fun textsCompleteAndClean() {
+        val de = Krieg0912Texte.keyOf(true)
+        assertEquals(de, Krieg0912Texte.keyOf(false))
         assertTrue(de.containsAll(listOf("nachrichten", "nachrichten.erk", "nachrichten.konflikt.erk", "nachrichten.leer")))
         for (d in listOf(true, false)) for (k in de) {
             val t = Krieg0912Texte.text(d, k, "7")
@@ -190,10 +190,10 @@ class Krieg0912Test {
     }
 
     @org.junit.Test
-    fun sendungenNurUeberTitel() {
-        assertFalse(KriegStichwoerter.ist("Sendung vom 9. Dezember 2026", "Krieg in der Ukraine, Haushalt, Wetter"))
-        assertFalse(KriegStichwoerter.ist("heute journal vom 09.12.2026", "Luftangriffe auf Kiew und weitere Themen"))
-        assertTrue(KriegStichwoerter.ist("Neue Luftangriffe auf Kiew", ""))
-        assertTrue(KriegStichwoerter.ist("Lage in Charkiw", "Russland setzt den Beschuss fort"))
+    fun broadcastsOnlyByTitle() {
+        assertFalse(KriegStichwoerter.isWarHeadline("Sendung vom 9. Dezember 2026", "Krieg in der Ukraine, Haushalt, Wetter"))
+        assertFalse(KriegStichwoerter.isWarHeadline("heute journal vom 09.12.2026", "Luftangriffe auf Kiew und weitere Themen"))
+        assertTrue(KriegStichwoerter.isWarHeadline("Neue Luftangriffe auf Kiew", ""))
+        assertTrue(KriegStichwoerter.isWarHeadline("Lage in Charkiw", "Russland setzt den Beschuss fort"))
     }
 }

@@ -9,9 +9,9 @@ import kotlin.math.abs
 import kotlin.math.roundToLong
 import kotlin.math.sqrt
 
-// SVG export of the network. netzSvg replicates zeichneNetz step by step (edges, boxes, labels) and writes
+// SVG export of the network. netSvg replicates drawNet step by step (edges, boxes, labels) and writes
 // the shapes in the same order. The text comes line by line from the TextLayoutResult at the same place as on the
-// screen. The shapes are plain data (SvgNetz), svgSchreiben turns them into the text and can be tested without Compose measurement.
+// screen. The shapes are plain data (SvgNetz), writeSvg turns them into the text and can be tested without Compose measurement.
 
 internal class SvgStrich(val an: Float, val aus: Float)
 
@@ -45,25 +45,25 @@ internal class SvgNetz(
     val links: Float, val oben: Float, val rechts: Float, val unten: Float, val dichte: Float, val hintergrund: Color, val formen: List<SvgForm>,
 )
 
-// Already computed logos of the nodes (data: address of a PNG, per node ID). Filled by NetzLogos as soon as a logo is loaded;
+// Already computed logos of the nodes (data: address of a PNG, per node ID). Filled by NetLogos as soon as a logo is loaded;
 // a node without an entry gets the letter field in the SVG. No network fetch.
 internal class NetzLogoSpeicher {
     private val karte = ConcurrentHashMap<String, String>()
     private val geerbt = ConcurrentHashMap.newKeySet<String>()
-    fun hat(id: String): Boolean = karte.containsKey(id)
-    fun setzen(id: String, daten: String, vomMutterLogo: Boolean = false) {
+    fun hasEntry(id: String): Boolean = karte.containsKey(id)
+    fun setTo(id: String, daten: String, vomMutterLogo: Boolean = false) {
         karte[id] = daten
         if (vomMutterLogo) geerbt.add(id) else geerbt.remove(id)
     }
-    fun geerbte(): Set<String> = HashSet(geerbt)
-    fun alle(): Map<String, String> = HashMap(karte)
+    fun inheritedKeys(): Set<String> = HashSet(geerbt)
+    fun allOf(): Map<String, String> = HashMap(karte)
 }
 
 // File name: tryfolio-netz-<Startname>-<Datum>.svg, the name in lowercase and only with letters, digits and hyphens
-internal fun netzSvgDateiname(start: String, datum: String): String = svgDateiname("tryfolio-netz", start, datum, "netz")
+internal fun netSvgFileName(start: String, datum: String): String = svgFileName("tryfolio-netz", start, datum, "netz")
 
 // File name: <Praefix>-<Name>-<Datum>.svg, the name in lowercase and only with letters, digits and hyphens; without a name, leer applies
-internal fun svgDateiname(praefix: String, start: String, datum: String, leer: String): String {
+internal fun svgFileName(praefix: String, start: String, datum: String, leer: String): String {
     val sb = StringBuilder()
     for (c in start.lowercase()) {
         when (c) {
@@ -94,7 +94,7 @@ internal fun textBlock(r: TextLayoutResult, ox: Float, oy: Float, farbe: Color, 
     return SvgText(zeilen, groesse, stil.fontWeight?.weight ?: 400, farbe, klasse = klasse)
 }
 
-internal fun pfeilForm(zuX: Float, zuY: Float, vonX: Float, vonY: Float, farbe: Color, groesse: Float): SvgDreieck {
+internal fun arrowShape(zuX: Float, zuY: Float, vonX: Float, vonY: Float, farbe: Color, groesse: Float): SvgDreieck {
     val dx = zuX - vonX; val dy = zuY - vonY
     val l = maxOf(sqrt(dx * dx + dy * dy), 1f)
     val ux = dx / l; val uy = dy / l
@@ -104,13 +104,13 @@ internal fun pfeilForm(zuX: Float, zuY: Float, vonX: Float, vonY: Float, farbe: 
 }
 
 // logos: data: address of a PNG per node ID. logoFarbig: colour of the letter fields as in InstrumentAvatar.
-internal fun netzSvgFormen(
+internal fun netSvgShapes(
     z: ZNetz, f: ZFarben, dichte: Float, mitBeschriftung: Boolean, logos: Map<String, String>, logoFarbig: Boolean, geerbt: Set<String> = emptySet(),
 ): SvgNetz {
     val formen = ArrayList<SvgForm>()
     val strich = 1.6f * dichte
     for (k in z.kanten) {
-        val farbe = NetzAnzeige.farbe(k.kante.art)
+        val farbe = NetzAnzeige.colorFor(k.kante.art)
         val alpha = when { k.grau -> 0.35f; k.dimm -> 0.22f; else -> 1f }
         val absicht = k.kante.status == Netz.Status.ABSICHT
         val c = (if (k.grau) f.grau else if (absicht) Color(0xFFE5883A) else farbe).copy(alpha = alpha)
@@ -119,7 +119,7 @@ internal fun netzSvgFormen(
             k.x1, k.y1, k.x2, k.y2, c, if (k.hervor) strich * 2.2f else strich,
             if (absicht) SvgStrich(10f * dichte, 7f * dichte) else null, "kante",
         )
-        if (k.kante.art.gerichtet) formen += pfeilForm(k.x2, k.y2, k.x1, k.y1, c, 11f * dichte)
+        if (k.kante.art.gerichtet) formen += arrowShape(k.x2, k.y2, k.x1, k.y1, c, 11f * dichte)
     }
     for (n in z.knoten) {
         val person = n.typ == Netz.Typ.PERSON
@@ -142,7 +142,7 @@ internal fun netzSvgFormen(
                 // Letter field like InstrumentAvatar: circle with the initial letter
                 val kennung = n.symbol ?: n.id
                 val grund = if (logoFarbig) colorFor(kennung) else f.text
-                val schrift = if (logoFarbig) aufFarbe(grund) else f.flaeche
+                val schrift = if (logoFarbig) contentColorOn(grund) else f.flaeche
                 formen += SvgKreis(cx, n.y, n.logoD / 2f, grund, "logo")
                 val g = n.logoD * 0.36f
                 formen += SvgText(listOf(SvgZeile(initials(kennung, n.name), cx, n.y + g * 0.35f)), g, 700, schrift, mitte = true, klasse = "logo")
@@ -166,7 +166,7 @@ internal fun netzSvgFormen(
             val tx = k.mx - k.lb / 2f; val ty = k.my - k.lh / 2f
             formen += SvgRechteck(
                 tx, ty, k.lb, k.lh, 6f * dichte, f.flaeche.copy(alpha = 0.92f * alpha),
-                rand = NetzAnzeige.farbe(k.kante.art).copy(alpha = 0.7f * alpha), randBreite = 1f * dichte, klasse = "marke",
+                rand = NetzAnzeige.colorFor(k.kante.art).copy(alpha = 0.7f * alpha), randBreite = 1f * dichte, klasse = "marke",
             )
             val pad = 5f * dichte
             textBlock(lr, tx + pad, k.my - lr.size.height / 2f, f.text.copy(alpha = alpha), "beschriftung")?.let { formen += it }
@@ -180,13 +180,13 @@ internal fun netzSvgFormen(
 }
 
 // The whole network with labels as SVG text, independent of zoom
-internal fun netzSvg(
+internal fun netSvg(
     z: ZNetz, f: ZFarben, dichte: Float, mitBeschriftung: Boolean, logos: Map<String, String>, logoFarbig: Boolean, rahmen: SvgRahmen? = null, geerbt: Set<String> = emptySet(),
-): String = netzSvgFormen(z, f, dichte, mitBeschriftung, logos, logoFarbig, geerbt).let { svgSchreiben(if (rahmen == null) it else svgMitRahmen(it, rahmen)) }
+): String = netSvgShapes(z, f, dichte, mitBeschriftung, logos, logoFarbig, geerbt).let { writeSvg(if (rahmen == null) it else svgWithFrame(it, rahmen)) }
 
 // ---- Shapes to text ----
 
-private fun zahl(v: Float, stellen: Int = 2): String {
+private fun numberFrom(v: Float, stellen: Int = 2): String {
     if (v.isNaN() || v.isInfinite()) return "0"
     var faktor = 1L
     repeat(stellen) { faktor *= 10 }
@@ -218,58 +218,58 @@ private fun xml(s: String): String {
 
 private fun hex(c: Color): String = "#" + (c.toArgb() and 0xFFFFFF).toString(16).padStart(6, '0')
 
-private fun deckkraft(c: Color): Float = ((c.toArgb() ushr 24) and 0xFF) / 255f
+private fun pressOpacity(c: Color): Float = ((c.toArgb() ushr 24) and 0xFF) / 255f
 
 // fill="#rrggbb" fill-opacity="a" (or stroke)
-private fun farbAttr(name: String, c: Color?): String {
+private fun colorAttr(name: String, c: Color?): String {
     if (c == null) return " $name=\"none\""
-    val a = deckkraft(c)
-    return " $name=\"${hex(c)}\"" + if (a < 0.999f) " $name-opacity=\"${zahl(a, 3)}\"" else ""
+    val a = pressOpacity(c)
+    return " $name=\"${hex(c)}\"" + if (a < 0.999f) " $name-opacity=\"${numberFrom(a, 3)}\"" else ""
 }
 
-private fun klasseAttr(k: String?): String = if (k == null) "" else " class=\"$k\""
+private fun classAttr(k: String?): String = if (k == null) "" else " class=\"$k\""
 
-private fun strichAttr(s: SvgStrich?): String = if (s == null) "" else " stroke-dasharray=\"${zahl(s.an)} ${zahl(s.aus)}\""
+private fun strokeAttr(s: SvgStrich?): String = if (s == null) "" else " stroke-dasharray=\"${numberFrom(s.an)} ${numberFrom(s.aus)}\""
 
-internal fun svgSchreiben(n: SvgNetz): String {
+internal fun writeSvg(n: SvgNetz): String {
     val rand = 24f * n.dichte
     val x = n.links - rand; val y = n.oben - rand
     val b = n.rechts - n.links + 2 * rand; val h = n.unten - n.oben + 2 * rand
     val sb = StringBuilder(16 * 1024)
     sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
     sb.append("<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\"")
-    sb.append(" width=\"${zahl(b / n.dichte)}\" height=\"${zahl(h / n.dichte)}\" viewBox=\"${zahl(x)} ${zahl(y)} ${zahl(b)} ${zahl(h)}\"")
+    sb.append(" width=\"${numberFrom(b / n.dichte)}\" height=\"${numberFrom(h / n.dichte)}\" viewBox=\"${numberFrom(x)} ${numberFrom(y)} ${numberFrom(b)} ${numberFrom(h)}\"")
     sb.append(" font-family=\"Roboto, 'Helvetica Neue', Arial, sans-serif\">\n")
-    sb.append("<rect x=\"${zahl(x)}\" y=\"${zahl(y)}\" width=\"${zahl(b)}\" height=\"${zahl(h)}\"${farbAttr("fill", n.hintergrund.copy(alpha = 1f))}/>\n")
+    sb.append("<rect x=\"${numberFrom(x)}\" y=\"${numberFrom(y)}\" width=\"${numberFrom(b)}\" height=\"${numberFrom(h)}\"${colorAttr("fill", n.hintergrund.copy(alpha = 1f))}/>\n")
     var bildNr = 0
     for (f in n.formen) {
         when (f) {
             is SvgLinie -> sb.append(
-                "<line x1=\"${zahl(f.x1)}\" y1=\"${zahl(f.y1)}\" x2=\"${zahl(f.x2)}\" y2=\"${zahl(f.y2)}\"${farbAttr("stroke", f.farbe)} stroke-width=\"${zahl(f.breite)}\"${strichAttr(f.strich)}${klasseAttr(f.klasse)}/>\n",
+                "<line x1=\"${numberFrom(f.x1)}\" y1=\"${numberFrom(f.y1)}\" x2=\"${numberFrom(f.x2)}\" y2=\"${numberFrom(f.y2)}\"${colorAttr("stroke", f.farbe)} stroke-width=\"${numberFrom(f.breite)}\"${strokeAttr(f.strich)}${classAttr(f.klasse)}/>\n",
             )
             is SvgRechteck -> {
-                sb.append("<rect x=\"${zahl(f.x)}\" y=\"${zahl(f.y)}\" width=\"${zahl(f.b)}\" height=\"${zahl(f.h)}\" rx=\"${zahl(f.rundung)}\"")
-                sb.append(farbAttr("fill", f.fuellung))
-                if (f.rand != null) sb.append(farbAttr("stroke", f.rand)).append(" stroke-width=\"${zahl(f.randBreite)}\"").append(strichAttr(f.randStrich))
-                sb.append(klasseAttr(f.klasse)).append("/>\n")
+                sb.append("<rect x=\"${numberFrom(f.x)}\" y=\"${numberFrom(f.y)}\" width=\"${numberFrom(f.b)}\" height=\"${numberFrom(f.h)}\" rx=\"${numberFrom(f.rundung)}\"")
+                sb.append(colorAttr("fill", f.fuellung))
+                if (f.rand != null) sb.append(colorAttr("stroke", f.rand)).append(" stroke-width=\"${numberFrom(f.randBreite)}\"").append(strokeAttr(f.randStrich))
+                sb.append(classAttr(f.klasse)).append("/>\n")
             }
-            is SvgKreis -> sb.append("<circle cx=\"${zahl(f.cx)}\" cy=\"${zahl(f.cy)}\" r=\"${zahl(f.r)}\"${farbAttr("fill", f.farbe)}${klasseAttr(f.klasse)}/>\n")
+            is SvgKreis -> sb.append("<circle cx=\"${numberFrom(f.cx)}\" cy=\"${numberFrom(f.cy)}\" r=\"${numberFrom(f.r)}\"${colorAttr("fill", f.farbe)}${classAttr(f.klasse)}/>\n")
             is SvgDreieck -> sb.append(
-                "<polygon points=\"${zahl(f.x1)},${zahl(f.y1)} ${zahl(f.x2)},${zahl(f.y2)} ${zahl(f.x3)},${zahl(f.y3)}\"${farbAttr("fill", f.farbe)}${klasseAttr(f.klasse)}/>\n",
+                "<polygon points=\"${numberFrom(f.x1)},${numberFrom(f.y1)} ${numberFrom(f.x2)},${numberFrom(f.y2)} ${numberFrom(f.x3)},${numberFrom(f.y3)}\"${colorAttr("fill", f.farbe)}${classAttr(f.klasse)}/>\n",
             )
             is SvgText -> {
-                sb.append("<text font-size=\"${zahl(f.groesse)}\" font-weight=\"${f.gewicht}\"${farbAttr("fill", f.farbe)}")
+                sb.append("<text font-size=\"${numberFrom(f.groesse)}\" font-weight=\"${f.gewicht}\"${colorAttr("fill", f.farbe)}")
                 if (f.mitte) sb.append(" text-anchor=\"middle\"")
-                sb.append(" xml:space=\"preserve\"").append(klasseAttr(f.klasse)).append(">")
-                for (z in f.zeilen) sb.append("<tspan x=\"${zahl(z.x)}\" y=\"${zahl(z.basis)}\">${xml(z.text)}</tspan>")
+                sb.append(" xml:space=\"preserve\"").append(classAttr(f.klasse)).append(">")
+                for (z in f.zeilen) sb.append("<tspan x=\"${numberFrom(z.x)}\" y=\"${numberFrom(z.basis)}\">${xml(z.text)}</tspan>")
                 sb.append("</text>\n")
             }
             is SvgBild -> {
                 val id = "logo${bildNr++}"
-                sb.append("<clipPath id=\"$id\"><circle cx=\"${zahl(f.cx)}\" cy=\"${zahl(f.cy)}\" r=\"${zahl(f.r)}\"/></clipPath>\n")
+                sb.append("<clipPath id=\"$id\"><circle cx=\"${numberFrom(f.cx)}\" cy=\"${numberFrom(f.cy)}\" r=\"${numberFrom(f.r)}\"/></clipPath>\n")
                 sb.append(
-                    "<image x=\"${zahl(f.cx - f.r)}\" y=\"${zahl(f.cy - f.r)}\" width=\"${zahl(2 * f.r)}\" height=\"${zahl(2 * f.r)}\" " +
-                        "preserveAspectRatio=\"xMidYMid meet\" clip-path=\"url(#$id)\" class=\"logo\"${if (f.deckkraft < 0.999f) " opacity=\"${zahl(f.deckkraft, 2)}\"" else ""} xlink:href=\"${xml(f.daten)}\"/>\n",
+                    "<image x=\"${numberFrom(f.cx - f.r)}\" y=\"${numberFrom(f.cy - f.r)}\" width=\"${numberFrom(2 * f.r)}\" height=\"${numberFrom(2 * f.r)}\" " +
+                        "preserveAspectRatio=\"xMidYMid meet\" clip-path=\"url(#$id)\" class=\"logo\"${if (f.deckkraft < 0.999f) " opacity=\"${numberFrom(f.deckkraft, 2)}\"" else ""} xlink:href=\"${xml(f.daten)}\"/>\n",
                 )
             }
         }
@@ -302,7 +302,7 @@ private fun crc32(teile: List<ByteArray>): Int {
     return c.inv()
 }
 
-private fun chunk(aus: Bytes, art: String, daten: ByteArray) {
+private fun writePngChunk(aus: Bytes, art: String, daten: ByteArray) {
     aus.add4(daten.size)
     val k = art.encodeToByteArray()
     aus.add(k)
@@ -343,9 +343,9 @@ internal fun pngBytes(breite: Int, hoehe: Int, px: IntArray): ByteArray {
     kopf.add4(breite); kopf.add4(hoehe); kopf.add(8); kopf.add(if (alpha) 6 else 2); kopf.add(0); kopf.add(0); kopf.add(0)
     val aus = Bytes(z.n + 80)
     aus.add(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A))
-    chunk(aus, "IHDR", kopf.a.copyOf(kopf.n))
-    chunk(aus, "IDAT", z.a.copyOf(z.n))
-    chunk(aus, "IEND", ByteArray(0))
+    writePngChunk(aus, "IHDR", kopf.a.copyOf(kopf.n))
+    writePngChunk(aus, "IDAT", z.a.copyOf(z.n))
+    writePngChunk(aus, "IEND", ByteArray(0))
     return aus.a.copyOf(aus.n)
 }
 
@@ -367,4 +367,4 @@ internal fun base64(b: ByteArray): String {
 }
 
 // Logo as the data: address of a PNG
-internal fun logoDatenAdresse(feld: LogoFeld): String = "data:image/png;base64," + base64(pngBytes(feld.breite, feld.hoehe, feld.px))
+internal fun logoDataUrl(feld: LogoFeld): String = "data:image/png;base64," + base64(pngBytes(feld.breite, feld.hoehe, feld.px))

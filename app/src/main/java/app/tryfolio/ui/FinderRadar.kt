@@ -30,8 +30,8 @@ import app.tryfolio.RadarStand
 import app.tryfolio.engine.Aktienfinder
 import app.tryfolio.engine.Radar
 import app.tryfolio.i18n.S
-import app.tryfolio.plattform.mausWischen
-import app.tryfolio.radarLaden
+import app.tryfolio.plattform.mouseSwipe
+import app.tryfolio.loadRadar
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -40,7 +40,7 @@ import java.time.ZoneOffset
 // pill: all hints, mentions, Wikipedia. Attention does not change the points, it is only shown;
 // explanation and note on the circle collapsed (0.68).
 @Composable
-internal fun FinderRadarAnsicht(
+internal fun FinderRadarView(
     state: AppState, ergebnisse: List<Aktienfinder.Ergebnis>, nur: Set<String>?,
     stand: RadarStand?, onStand: (RadarStand) -> Unit, onOpen: (String) -> Unit,
 ) {
@@ -52,17 +52,17 @@ internal fun FinderRadarAnsicht(
     val heute = LocalDate.now(ZoneOffset.UTC).toEpochDay()
     val punkte = remember(ergebnisse) { ergebnisse.associate { it.symbol to it.gesamt } }
 
-    fun laden() {
+    fun loadFrom() {
         if (laedt != null) return
         laedt = 0f
         scope.launch {
-            runCatching { state.radarLaden { laedt = it } }.getOrNull()?.let(onStand)
+            runCatching { state.loadRadar { laedt = it } }.getOrNull()?.let(onStand)
             laedt = null
         }
     }
     LaunchedEffect(Unit) {
         val s = stand
-        if (s == null || System.currentTimeMillis() - s.am > RadarSpeicher.FRISCH_MS) laden()
+        if (s == null || System.currentTimeMillis() - s.am > RadarSpeicher.FRISCH_MS) loadFrom()
     }
 
     val f = laedt
@@ -71,27 +71,27 @@ internal fun FinderRadarAnsicht(
         Text(S.radLaedt, style = MaterialTheme.typography.labelSmall, color = grau, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
     } else if (stand == null) {
         Spacer(Modifier.height(8.dp))
-        ActionLineWide(S.radStart) { laden() }
+        ActionLineWide(S.radStart) { loadFrom() }
     }
     if (stand != null) Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(S.radStand(Fmt.relative(stand.am)), style = MaterialTheme.typography.labelSmall, color = grau, modifier = Modifier.weight(1f))
+        Text(S.radAsOf(Fmt.relative(stand.am)), style = MaterialTheme.typography.labelSmall, color = grau, modifier = Modifier.weight(1f))
         if (laedt == null) Text(
             S.radNeu, style = MaterialTheme.typography.labelSmall, color = LocalSignal.current.link,
-            modifier = Modifier.textKlick(12.dp, 0.dp) { laden() }.padding(start = 12.dp, top = 4.dp, bottom = 4.dp),
+            modifier = Modifier.textClick(12.dp, 0.dp) { loadFrom() }.padding(start = 12.dp, top = 4.dp, bottom = 4.dp),
         )
     }
 
     // Three pages via pill: all hints, mentions, Wikipedia. On page change collapse and start further up.
     val pager = rememberPagerState { 3 }
-    MitlaufendeReiter(3, pager, titel = { i -> when (i) { 0 -> S.afRadarAlle; 1 -> S.afRadarErwaehnungen; else -> S.afRadarWikipedia } }) { i ->
+    TrackingTabs(3, pager, titel = { i -> when (i) { 0 -> S.afRadarAlle; 1 -> S.afRadarErwaehnungen; else -> S.afRadarWikipedia } }) { i ->
         scope.launch { pager.animateScrollToPage(i) }
     }
     LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect { zeigen = 20; offen = null } }
-    HorizontalPager(state = pager, verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth().mausWischen(pager)) { seite ->
+    HorizontalPager(state = pager, verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth().mouseSwipe(pager)) { seite ->
         Column(Modifier.fillMaxWidth()) {
             val st = stand ?: return@Column
             val arten = when (seite) { 1 -> setOf(Radar.Art.ERWAEHNUNGEN); 2 -> setOf(Radar.Art.WIKIPEDIA); else -> null }
-            val liste = Radar.filtern(st.treffer, arten, nur)
+            val liste = Radar.filterItems(st.treffer, arten, nur)
             if (liste.isEmpty() && laedt == null) EmptyHint(S.radKeine)
             // Number of hints: how many are shown and how many there are
             if (liste.size > 20) Text(
@@ -99,13 +99,13 @@ internal fun FinderRadarAnsicht(
                 style = MaterialTheme.typography.labelSmall, color = grau, modifier = Modifier.padding(horizontal = 20.dp).padding(top = 8.dp),
             )
             liste.take(zeigen).forEachIndexed { i, t ->
-                if (i > 0) Trennlinie()
-                RadarZeile(state, t, punkte[t.symbol], st.namen[t.symbol] ?: t.symbol, heute, offen == t.symbol, { offen = if (offen == t.symbol) null else t.symbol }, onOpen)
+                if (i > 0) SeparatorLine()
+                RadarRow(state, t, punkte[t.symbol], st.namen[t.symbol] ?: t.symbol, heute, offen == t.symbol, { offen = if (offen == t.symbol) null else t.symbol }, onOpen)
             }
-            if (liste.size > zeigen) ActionLineWide(S.afMehrZeigen(minOf(20, liste.size - zeigen))) { zeigen += 20 }
+            if (liste.size > zeigen) ActionLineWide(S.afShowMore(minOf(20, liste.size - zeigen))) { zeigen += 20 }
         }
     }
 
     // [UI-21] The footer follows only once the radar is loaded
-    if (stand != null) ErklaerungAufklappen(S.afRadarHinweis + "\n\n" + S.radErklaerung, Modifier.padding(top = 16.dp), titel = S.radSoRechnet)
+    if (stand != null) ExpandableExplanation(S.afRadarHinweis + "\n\n" + S.radErklaerung, Modifier.padding(top = 16.dp), titel = S.radSoRechnet)
 }

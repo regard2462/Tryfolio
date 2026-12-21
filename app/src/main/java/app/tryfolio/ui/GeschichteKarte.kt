@@ -26,8 +26,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.tryfolio.AppState
 import app.tryfolio.data.Candle
 import app.tryfolio.data.Lang
-import app.tryfolio.firmaGeschichte
-import app.tryfolio.firmaGeschichteGespeichert
+import app.tryfolio.companyStory
+import app.tryfolio.storedCompanyStory
 import app.tryfolio.i18n.GeschichteTexte
 import app.tryfolio.i18n.I18n
 import app.tryfolio.i18n.S
@@ -49,11 +49,11 @@ import java.time.YearMonth
 // section is omitted. The newest entries are shown, older ones are collapsed. Events with an exact day show the
 // price reaction of that day from the available price data.
 @Composable
-internal fun GeschichteKarte(state: AppState, symbol: String, name: String, merker: SeitenMerker? = null) {
-    var daten by gemerkt<FirmaGeschichte.Daten?>(merker, "geschichte/daten") { null }
-    var kerzen by gemerkt<List<Candle>>(merker, "geschichte/kerzen") { emptyList() }
-    var geladen by gemerkt(merker, "geschichte/geladen") { false }
-    var indexListe by gemerkt<List<FirmaGeschichte.Ereignis>>(merker, "geschichte/index") { emptyList() }
+internal fun CompanyHistoryCard(state: AppState, symbol: String, name: String, merker: SeitenMerker? = null) {
+    var daten by remembered<FirmaGeschichte.Daten?>(merker, "geschichte/daten") { null }
+    var kerzen by remembered<List<Candle>>(merker, "geschichte/kerzen") { emptyList() }
+    var geladen by remembered(merker, "geschichte/geladen") { false }
+    var indexListe by remembered<List<FirmaGeschichte.Ereignis>>(merker, "geschichte/index") { emptyList() }
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
     // The 8-K filings come from the fetch of the „Uebernahmen“ (Acquisitions) card; when they arrive the timeline is recomputed
     val achtK by AchtKAbruf.schwere.collectAsStateWithLifecycle()
@@ -62,26 +62,26 @@ internal fun GeschichteKarte(state: AppState, symbol: String, name: String, merk
     LaunchedEffect(symbol, settings.secKontakt, deutsch) {
         val lade: suspend CoroutineScope.() -> Unit = {
             try {
-                if (daten == null) daten = withContext(Dispatchers.IO) { state.firmaGeschichteGespeichert(symbol) }
-                indexListe = withContext(Dispatchers.IO) { indexAusListen(symbol) }
-                val neu = state.firmaGeschichte(symbol, name)
+                if (daten == null) daten = withContext(Dispatchers.IO) { state.storedCompanyStory(symbol) }
+                indexListe = withContext(Dispatchers.IO) { indexEventsFromLists(symbol) }
+                val neu = state.companyStory(symbol, name)
                 if (neu != null) daten = neu
-                if (daten?.ereignisse?.any { it.taggenau } == true) kerzen = state.gesamtHistorie(symbol)
+                if (daten?.ereignisse?.any { it.taggenau } == true) kerzen = state.totalReturnHistory(symbol)
             } finally {
                 if (isActive) geladen = true
             }
         }
         if (geladen) return@LaunchedEffect
-        if (merker != null) merker.abrufBisFertig("geschichte", { geladen }, lade) else lade()
+        if (merker != null) merker.fetchUntilDone("geschichte", { geladen }, lade) else lade()
     }
     val alle = remember(daten, achtStand, indexListe) {
         val d = daten
-        val acht = AchtKAbruf.gemerkt(symbol)?.let { FirmaGeschichte.ausAchtK(it) }.orEmpty()
+        val acht = AchtKAbruf.remembered(symbol)?.let { FirmaGeschichte.eventsFromEightK(it) }.orEmpty()
         val roh = d?.ereignisse.orEmpty() + acht + indexListe
-        if (roh.isEmpty()) emptyList() else FirmaGeschichte.zusammenfuehren(IndexZugehoerigkeit.bereinigen(roh), emptyList())
+        if (roh.isEmpty()) emptyList() else FirmaGeschichte.mergeEntries(IndexZugehoerigkeit.tidyUp(roh), emptyList())
     }
-    val modell = remember(alle, kerzen, deutsch) { if (alle.isEmpty()) null else geschichteModell(alle, kerzen) }
-    ModellAusgabe(merker, "geschichte", modell)
+    val modell = remember(alle, kerzen, deutsch) { if (alle.isEmpty()) null else companyHistoryModel(alle, kerzen) }
+    ModelOutput(merker, "geschichte", modell)
     if (modell != null) {
         val quellen = buildList {
             if (alle.any { it.link.contains("wikidata.org") }) add(QuelleLink(GeschichteTexte.t("quelleWikidata"), "https://www.wikidata.org/wiki/Wikidata:Licensing"))
@@ -89,48 +89,48 @@ internal fun GeschichteKarte(state: AppState, symbol: String, name: String, merk
             if (alle.any { it.link == IndexZugehoerigkeit.QUELLE_SP500 }) add(QuelleLink(Zusatz083Texte.t("idx.quelleSp500"), IndexZugehoerigkeit.QUELLE_SP500))
             if (alle.any { it.link == IndexZugehoerigkeit.QUELLE_NASDAQ100 }) add(QuelleLink(Zusatz083Texte.t("idx.quelleNdx"), IndexZugehoerigkeit.QUELLE_NASDAQ100))
         }
-        QuellenMelden(*quellen.toTypedArray())
+        ReportSources(*quellen.toTypedArray())
     }
 }
 
 // Inclusion in S&P 500 and Nasdaq-100 from the bundled lists; without a readable file empty
-private fun indexAusListen(symbol: String): List<FirmaGeschichte.Ereignis> = runCatching {
+private fun indexEventsFromLists(symbol: String): List<FirmaGeschichte.Ereignis> = runCatching {
     listOfNotNull(
-        IndexZugehoerigkeit.ausListe(app.tryfolio.market.Daten.text("indizes/sp500_mitglieder.json"), IndexZugehoerigkeit.SP500, symbol, IndexZugehoerigkeit.QUELLE_SP500),
-        IndexZugehoerigkeit.ausListe(app.tryfolio.market.Daten.text("indizes/ndx100_mitglieder.json"), IndexZugehoerigkeit.NASDAQ100, symbol, IndexZugehoerigkeit.QUELLE_NASDAQ100),
+        IndexZugehoerigkeit.eventFromList(app.tryfolio.market.Daten.text("indizes/sp500_mitglieder.json"), IndexZugehoerigkeit.SP500, symbol, IndexZugehoerigkeit.QUELLE_SP500),
+        IndexZugehoerigkeit.eventFromList(app.tryfolio.market.Daten.text("indizes/ndx100_mitglieder.json"), IndexZugehoerigkeit.NASDAQ100, symbol, IndexZugehoerigkeit.QUELLE_NASDAQ100),
     )
 }.getOrDefault(emptyList())
 
-private fun datumText(tag: String): String = when (tag.length) {
+private fun historyDateText(tag: String): String = when (tag.length) {
     4 -> tag
     7 -> runCatching { Fmt.monthYear(YearMonth.parse(tag)) }.getOrDefault(tag)
-    else -> app.tryfolio.engine.Runde10a.isoTagMittag(tag)?.let { Fmt.date(it) } ?: tag
+    else -> app.tryfolio.engine.Runde10a.isoDayNoon(tag)?.let { Fmt.date(it) } ?: tag
 }
 
-private fun geschichteModell(alle: List<FirmaGeschichte.Ereignis>, kerzen: List<Candle>): ListenModell {
-    val kern = FirmaGeschichte.kern(alle)
+private fun companyHistoryModel(alle: List<FirmaGeschichte.Ereignis>, kerzen: List<Candle>): ListenModell {
+    val kern = FirmaGeschichte.coreOf(alle)
     val teile = ArrayList<KernTeil>()
     kern.gegruendet?.let { teile += KernTeil(GeschichteTexte.t("kern.gegruendet", it.toString())) }
     kern.boersengang?.let { teile += KernTeil(GeschichteTexte.t("kern.boersengang", it.toString())) }
     if (kern.uebernahmen > 0) teile += KernTeil(if (kern.uebernahmen == 1) GeschichteTexte.t("kern.uebernahme.1") else GeschichteTexte.t("kern.uebernahme.n", kern.uebernahmen.toString()))
     if (teile.isEmpty()) {
-        val seit = alle.minByOrNull { FirmaGeschichte.sortTag(it.tag) }?.jahr ?: 0
+        val seit = alle.minByOrNull { FirmaGeschichte.sortableDate(it.tag) }?.jahr ?: 0
         teile += KernTeil(GeschichteTexte.t("kern.n", alle.size.toString(), seit.toString()))
     }
     val reaktionen = HashMap<Int, Double>()
-    if (kerzen.isNotEmpty()) alle.forEachIndexed { i, e -> if (e.taggenau) AchtK.reaktion(kerzen, e.tag)?.let { reaktionen[i] = it.tag0 } }
+    if (kerzen.isNotEmpty()) alle.forEachIndexed { i, e -> if (e.taggenau) AchtK.marketReaction(kerzen, e.tag)?.let { reaktionen[i] = it.tag0 } }
     return ListenModell(
         titel = GeschichteTexte.t("titel"), gross = true, kern = KernZeile(teile),
         info = GeschichteTexte.t("info"), immerZu = true, kappe = FirmaGeschichte.ZUERST, schlussPfeil = true,
         zeilen = alle.mapIndexed { i, e ->
-            ZeilenDaten("${e.art.name}-${e.tag}-$i") { ZeitZeile(e, reaktionen[i]) }
+            ZeilenDaten("${e.art.name}-${e.tag}-$i") { TimelineEventRow(e, reaktionen[i]) }
         },
     )
 }
 
 private class Zeilentext(val titel: String, val details: List<String>)
 
-private fun zeilentext(e: FirmaGeschichte.Ereignis): Zeilentext = when (e.art) {
+private fun historyRowText(e: FirmaGeschichte.Ereignis): Zeilentext = when (e.art) {
     Art.SPLIT -> Zeilentext(GeschichteTexte.t(if (e.b == "REVERSE") "REVERSE" else "SPLIT", e.a), emptyList())
     Art.DEAL_ANGEKUENDIGT, Art.DEAL_ANGEBOT, Art.DEAL_ABGESCHLOSSEN -> Zeilentext(
         GeschichteTexte.t(e.art.name),
@@ -139,7 +139,7 @@ private fun zeilentext(e: FirmaGeschichte.Ereignis): Zeilentext = when (e.art) {
             e.b.toDoubleOrNull()?.let { GeschichteTexte.t("preis", Fmt.price(it, "$")) },
         ),
     )
-    Art.FUEHRUNG -> Zeilentext(S.achtRolle(e.b), listOfNotNull(e.a.takeIf { it.isNotBlank() }))
+    Art.FUEHRUNG -> Zeilentext(S.achtRole(e.b), listOfNotNull(e.a.takeIf { it.isNotBlank() }))
     Art.INSOLVENZ -> Zeilentext(GeschichteTexte.t("INSOLVENZ"), listOfNotNull(e.a.toIntOrNull()?.takeIf { it > 0 }?.let { GeschichteTexte.t("chapter", it.toString()) }))
     Art.INDEX_AUFNAHME -> Zeilentext(Zusatz083Texte.t("idx.auf", e.a), emptyList())
     Art.INDEX_STREICHUNG -> Zeilentext(Zusatz083Texte.t("idx.weg", e.a), emptyList())
@@ -148,14 +148,14 @@ private fun zeilentext(e: FirmaGeschichte.Ereignis): Zeilentext = when (e.art) {
 
 // A line of the timeline: date on the left on one line, line with dot, on the right description, price reaction and source
 @Composable
-private fun ZeitZeile(e: FirmaGeschichte.Ereignis, reaktion: Double?) {
+private fun TimelineEventRow(e: FirmaGeschichte.Ereignis, reaktion: Double?) {
     val linie = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
     val punkt = MaterialTheme.colorScheme.primary
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     val links = appLinks()
-    val z = zeilentext(e)
+    val z = historyRowText(e)
     // Index: tapping explains the line, otherwise it opens the source
-    val indexZeile = IndexZugehoerigkeit.istIndexArt(e.art)
+    val indexZeile = IndexZugehoerigkeit.isIndexKind(e.art)
     var erklaert by remember { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().height(IntrinsicSize.Min)
@@ -169,7 +169,7 @@ private fun ZeitZeile(e: FirmaGeschichte.Ereignis, reaktion: Double?) {
             .padding(horizontal = 20.dp),
     ) {
         Text(
-            datumText(e.tag), style = MaterialTheme.typography.bodySmall, color = grau, maxLines = 1, softWrap = false,
+            historyDateText(e.tag), style = MaterialTheme.typography.bodySmall, color = grau, maxLines = 1, softWrap = false,
             modifier = Modifier.width(84.dp).padding(top = 11.dp),
         )
         Box(

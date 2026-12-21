@@ -17,7 +17,7 @@ object Suchverlauf {
     data class Eintrag(val symbol: String, val name: String, val anzahl: Int, val zuletzt: Long)
 
     // Read stored text, per line "symbol\tname\tanzahl\tzuletzt"; faulty lines are skipped.
-    fun lesen(text: String): List<Eintrag> {
+    fun readFrom(text: String): List<Eintrag> {
         val erg = mutableListOf<Eintrag>()
         for (zeile in text.split('\n')) {
             if (zeile.isBlank()) continue
@@ -36,18 +36,18 @@ object Suchverlauf {
 
     // Counterpart to lesen; tabs and line breaks in symbol and name become spaces.
     fun text(liste: List<Eintrag>): String {
-        fun rein(s: String) = s.replace('\t', ' ').replace('\n', ' ').replace('\r', ' ')
-        return liste.joinToString("\n") { rein(it.symbol) + "\t" + rein(it.name) + "\t" + it.anzahl + "\t" + it.zuletzt }
+        fun stripSeparators(s: String) = s.replace('\t', ' ').replace('\n', ' ').replace('\r', ' ')
+        return liste.joinToString("\n") { stripSeparators(it.symbol) + "\t" + stripSeparators(it.name) + "\t" + it.anzahl + "\t" + it.zuletzt }
     }
 
     // Weight from search count and age, older searches count less because of the half-life.
-    fun gewicht(e: Eintrag, jetzt: Long): Double {
+    fun weightOf(e: Eintrag, jetzt: Long): Double {
         val alterTage = max(0L, jetzt - e.zuletzt) / TAG.toDouble()
         return e.anzahl * 0.5.pow(alterTage / HALBWERT_TAGE)
     }
 
     // Remember opening: increment an existing entry or create a new one, limit to MAX_GESPEICHERT.
-    fun merken(liste: List<Eintrag>, symbol: String, name: String, jetzt: Long): List<Eintrag> {
+    fun rememberIt(liste: List<Eintrag>, symbol: String, name: String, jetzt: Long): List<Eintrag> {
         val s = symbol.trim()
         if (s.isEmpty()) return liste
         val n = name.trim()
@@ -57,29 +57,29 @@ object Suchverlauf {
         var erg = ohne + neu
         if (erg.size > MAX_GESPEICHERT) {
             // The smallest weights drop out, on a tie the older one; the one just remembered stays
-            val uebrig = ohne.sortedWith(compareBy({ gewicht(it, jetzt) }, { it.zuletzt })).drop(erg.size - MAX_GESPEICHERT)
+            val uebrig = ohne.sortedWith(compareBy({ weightOf(it, jetzt) }, { it.zuletzt })).drop(erg.size - MAX_GESPEICHERT)
             erg = uebrig + neu
         }
         return erg.sortedByDescending { it.zuletzt }
     }
 
     // With history switched off nothing is remembered.
-    fun merkenOderNichts(aus: Boolean, liste: List<Eintrag>, symbol: String, name: String, jetzt: Long): List<Eintrag> =
-        if (aus) emptyList() else merken(liste, symbol, name, jetzt)
+    fun rememberUnlessOff(aus: Boolean, liste: List<Eintrag>, symbol: String, name: String, jetzt: Long): List<Eintrag> =
+        if (aus) emptyList() else rememberIt(liste, symbol, name, jetzt)
 
     // Stored text after toggling: switched off nothing remains, switched on the text remains.
-    fun nachSchalter(aus: Boolean, text: String): String = if (aus) "" else text
+    fun historyAfterToggle(aus: Boolean, text: String): String = if (aus) "" else text
 
     // Delete the entry for this symbol.
-    fun entfernen(liste: List<Eintrag>, symbol: String): List<Eintrag> = liste.filter { it.symbol != symbol.trim() }
+    fun removeEntry(liste: List<Eintrag>, symbol: String): List<Eintrag> = liste.filter { it.symbol != symbol.trim() }
 
     // Display order: the most recent ZULETZT_PLAETZE first, remaining places by weight.
-    fun rangfolge(liste: List<Eintrag>, jetzt: Long, max: Int = MAX_ANGEZEIGT): List<Eintrag> {
+    fun sourcePriority(liste: List<Eintrag>, jetzt: Long, max: Int = MAX_ANGEZEIGT): List<Eintrag> {
         if (max <= 0 || liste.isEmpty()) return emptyList()
         val letzte = liste.sortedByDescending { it.zuletzt }.take(min(max, ZULETZT_PLAETZE))
         val letzteSymbole = letzte.map { it.symbol }.toSet()
         val rest = liste.filter { it.symbol !in letzteSymbole }
-        val nachGewicht = rest.sortedWith(compareBy({ -gewicht(it, jetzt) }, { it.zuletzt })).take(max - letzte.size)
+        val nachGewicht = rest.sortedWith(compareBy({ -weightOf(it, jetzt) }, { it.zuletzt })).take(max - letzte.size)
         return letzte + nachGewicht
     }
 }

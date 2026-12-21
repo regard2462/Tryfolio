@@ -11,14 +11,14 @@ internal object RisikoTexte {
     }
 
     // Key statement of one's own rules: how many are currently switched on
-    fun regelnAktiv(deutsch: Boolean, anzahl: Int): String = when (anzahl) {
+    fun rulesActive(deutsch: Boolean, anzahl: Int): String = when (anzahl) {
         0 -> text(deutsch, "aktiv.keine", emptyList())
         1 -> text(deutsch, "aktiv.eine", emptyList())
         else -> text(deutsch, "aktiv.viele", listOf(anzahl.toString()))
     }
 
     // All keys of one language (the test compares both languages)
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
         "regel.VERLUST_GESCHAEFT" to "Höchstverlust je Geschäft",

@@ -21,7 +21,7 @@ object Praesidialdokumente {
 
     // variante 0: the whole query with square brackets; 1: the same with encoded brackets (some intermediaries break raw
     // brackets); 2: lean, only the type "Presidential Document" without filtering on the subtype and with a smaller page, reading filters the types
-    fun adresse(ab: String, variante: Int = 0): String {
+    fun addressFrom(ab: String, variante: Int = 0): String {
         val basis = "https://www.federalregister.gov/api/v1/documents.json?"
         val felder = listOf("title", "document_number", "publication_date", "signing_date", "subtype", "html_url", "abstract")
         val roh = when (variante) {
@@ -35,7 +35,7 @@ object Praesidialdokumente {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    private fun art(subtype: String): Art? = when (subtype) {
+    private fun kindFor(subtype: String): Art? = when (subtype) {
         "Executive Order" -> Art.ERLASS
         "Proclamation" -> Art.PROKLAMATION
         "Memorandum" -> Art.MEMORANDUM
@@ -43,11 +43,11 @@ object Praesidialdokumente {
     }
 
     // Newest first; entries without title, type or address are dropped. Only addresses of the Federal Register count.
-    fun lesen(text: String): List<Dokument> = runCatching {
+    fun readFrom(text: String): List<Dokument> = runCatching {
         json.parseToJsonElement(text).jsonObject["results"]!!.jsonArray.mapNotNull { e ->
             val o = e.jsonObject
             fun s(k: String) = o[k]?.jsonPrimitive?.contentOrNull.orEmpty()
-            val a = art(s("subtype")) ?: return@mapNotNull null
+            val a = kindFor(s("subtype")) ?: return@mapNotNull null
             val adr = s("html_url").takeIf { it.startsWith("https://www.federalregister.gov/") } ?: return@mapNotNull null
             val titel = s("title").trim().takeIf { it.isNotEmpty() } ?: return@mapNotNull null
             Dokument(s("document_number"), s("signing_date").ifBlank { s("publication_date") }, a, titel, adr, s("abstract").trim())
@@ -78,7 +78,7 @@ object Praesidialdokumente {
     )
 
     // What is named in the title (and in the summary, if present).
-    fun themen(d: Dokument): List<Thema> {
+    fun topicsOf(d: Dokument): List<Thema> {
         val text = d.titel + " " + d.kurzfassung
         return THEMEN.filter { it.titel.containsMatchIn(text) }
     }
@@ -102,15 +102,15 @@ object Praesidialdokumente {
 
     // Companies from namen whose name with at least two words occurs in the title. Single-word names („Visa“, „Next“)
     // also hit ordinary words and do not count.
-    fun firmen(d: Dokument, namen: Collection<String>): List<String> = firmenVorbereitet(d, vorbereiten(namen))
+    fun companiesOf(d: Dokument, namen: Collection<String>): List<String> = matchPreparedCompanies(d, prepareFor(namen))
 
     // Normalize names once (only with at least two words and eight characters), not anew per document.
-    fun vorbereiten(namen: Collection<String>): List<Pair<String, String>> = namen.mapNotNull { n ->
+    fun prepareFor(namen: Collection<String>): List<Pair<String, String>> = namen.mapNotNull { n ->
         val k = norm(n)
         if (k.trim().split(' ').size >= 2 && k.trim().length >= 8) n to k else null
     }
 
-    fun firmenVorbereitet(d: Dokument, vorbereitet: List<Pair<String, String>>): List<String> {
+    fun matchPreparedCompanies(d: Dokument, vorbereitet: List<Pair<String, String>>): List<String> {
         val text = norm(d.titel + " " + d.kurzfassung)
         return vorbereitet.filter { text.contains(it.second) }.map { it.first }.distinct()
     }
@@ -118,17 +118,17 @@ object Praesidialdokumente {
     // Link of a document to a security: company in the title or industry of the stock according to the topics.
     class Bezug(val firma: Boolean, val themen: List<Thema>)
 
-    fun bezug(d: Dokument, name: String, industrie: String, katalogCode: String): Bezug? {
-        val firma = firmen(d, listOf(name)).isNotEmpty()
-        val t = themen(d).filter { th ->
+    fun relationOf(d: Dokument, name: String, industrie: String, katalogCode: String): Bezug? {
+        val firma = companiesOf(d, listOf(name)).isNotEmpty()
+        val t = topicsOf(d).filter { th ->
             if (industrie.isNotBlank()) th.industrie.containsMatchIn(industrie.trim()) else katalogCode in th.codes
         }
         return if (firma || t.isNotEmpty()) Bezug(firma, t) else null
     }
 
     // Documents of the last twelve months (ab is the first valid day) with a link to the security, newest first.
-    fun fuerWert(liste: List<Dokument>, ab: String, name: String, industrie: String, katalogCode: String): List<Pair<Dokument, Bezug>> =
-        liste.filter { it.tag >= ab }.mapNotNull { d -> bezug(d, name, industrie, katalogCode)?.let { d to it } }
+    fun referencesFor(liste: List<Dokument>, ab: String, name: String, industrie: String, katalogCode: String): List<Pair<Dokument, Bezug>> =
+        liste.filter { it.tag >= ab }.mapNotNull { d -> relationOf(d, name, industrie, katalogCode)?.let { d to it } }
 
     // ------------------------------------------------------------ Fetch
 
@@ -138,7 +138,7 @@ object Praesidialdokumente {
     private const val GUELTIG_MS = 6 * 3_600_000L
 
     // Documents from a day (YYYY-MM-DD), six hours in memory; null on network errors.
-    suspend fun laden(ab: String, jetzt: Long = System.currentTimeMillis()): List<Dokument>? = sperre.withLock {
+    suspend fun loadFrom(ab: String, jetzt: Long = System.currentTimeMillis()): List<Dokument>? = sperre.withLock {
         stand?.takeIf { jetzt - it.first < GUELTIG_MS }?.let { return@withLock it.second }
         // Second attempt after a short pause: when the government page is opened for the first time, the fetches of the filings run at the same time, the
         // first fetch often did not get through and the row stayed on "nicht geladen" (not loaded) until one retried (2510)
@@ -146,9 +146,9 @@ object Praesidialdokumente {
         for (versuch in 0 until 3) {
             if (versuch > 0) kotlinx.coroutines.delay(1_500L * versuch)
             // Each attempt uses a different form of the request: a permanently failing fetch of the same form never gets better
-            val a = runCatching { api.anfrage(adresse(ab, versuch), max = 3_000_000) }.getOrNull()
+            val a = runCatching { api.buildRequest(addressFrom(ab, versuch), max = 3_000_000) }.getOrNull()
             if (a == null || !a.ok) continue
-            liste = lesen(a.text.orEmpty())
+            liste = readFrom(a.text.orEmpty())
             if (liste.isNotEmpty()) break
         }
         if (liste.isEmpty()) return@withLock null

@@ -18,26 +18,26 @@ object Konvergenz {
     }
 
     // Symbols as in the app's price lists: share classes BRK.B or BRK/B become BRK-B.
-    fun kuerzel(k: String): String = k.trim().uppercase().replace(Regex("^([A-Z0-9]+)[./]([A-KM-Z])$"), "$1-$2")
+    fun tickerOf(k: String): String = k.trim().uppercase().replace(Regex("^([A-Z0-9]+)[./]([A-KM-Z])$"), "$1-$2")
 
     // Distinct persons with a purchase (filing day ab to bis, JJJJ-MM-TT), per symbol, plus the company name.
-    fun insiderKaeufer(liste: List<SecInsider.Geschaeft>, ab: String, bis: String): Map<String, Pair<Int, String>> =
-        liste.filter { it.kauf && it.wert > 0 && it.f.ifBlank { it.d } in ab..bis }.groupBy { kuerzel(it.k) }
+    fun insiderBuyers(liste: List<SecInsider.Geschaeft>, ab: String, bis: String): Map<String, Pair<Int, String>> =
+        liste.filter { it.kauf && it.wert > 0 && it.f.ifBlank { it.d } in ab..bis }.groupBy { tickerOf(it.k) }
             .mapValues { (_, g) -> g.map { it.person.trim().lowercase() }.toSet().size to g.first().e }
 
     // Distinct members of Congress with a purchase, reported between abMs and bisMs, per symbol.
-    fun kongressKaeufer(handel: List<KongressAuswertung.Handel>, abMs: Long, bisMs: Long): Map<String, Int> =
-        handel.filter { it.kauf && it.gemeldet in abMs..bisMs }.groupBy { kuerzel(it.symbol) }.mapValues { (_, g) -> g.map { it.person }.toSet().size }
+    fun congressBuyers(handel: List<KongressAuswertung.Handel>, abMs: Long, bisMs: Long): Map<String, Int> =
+        handel.filter { it.kauf && it.gemeldet in abMs..bisMs }.groupBy { tickerOf(it.symbol) }.mapValues { (_, g) -> g.map { it.person }.toSet().size }
 
     // Net buyers per symbol: more additions (increasers and new holders) than exits, and net money inflow.
-    fun fondsKaeufer(d: Gesamt13f.Datei?): Map<String, Gesamt13f.Wert> =
-        d?.werte?.values?.filter { !it.sonder && it.netto > 0 && it.fluss > 0 }?.associateBy { kuerzel(it.kuerzel) }.orEmpty()
+    fun fundBuyers(d: Gesamt13f.Datei?): Map<String, Gesamt13f.Wert> =
+        d?.werte?.values?.filter { !it.sonder && it.netto > 0 && it.fluss > 0 }?.associateBy { tickerOf(it.kuerzel) }.orEmpty()
 
     // Fulfils a group: count equal to 0 means it is not buying.
-    fun fonds(w: Gesamt13f.Wert?): Int = w?.takeIf { !it.sonder && it.netto > 0 && it.fluss > 0 }?.netto ?: 0
+    fun fundsOf(w: Gesamt13f.Wert?): Int = w?.takeIf { !it.sonder && it.netto > 0 && it.fluss > 0 }?.netto ?: 0
 
     // Stocks with at least two groups, three of three first, then by the most buyers.
-    fun liste(insider: Map<String, Pair<Int, String>>, kongress: Map<String, Int>, fonds: Map<String, Gesamt13f.Wert>): List<Zeile> {
+    fun listOfItems(insider: Map<String, Pair<Int, String>>, kongress: Map<String, Int>, fonds: Map<String, Gesamt13f.Wert>): List<Zeile> {
         val symbole = insider.keys + kongress.keys + fonds.keys
         return symbole.map { s ->
             Zeile(s, insider[s]?.second?.takeIf { it.isNotBlank() } ?: fonds[s]?.name ?: s, insider[s]?.first ?: 0, kongress[s] ?: 0, fonds[s]?.netto ?: 0)
@@ -48,16 +48,16 @@ object Konvergenz {
     // Window of the calculation: end is the last day of the insider data (at most today); start 90 days before.
     class Fenster(val ab: String, val bis: String, val abMs: Long, val bisMs: Long)
 
-    fun fenster(ende: java.time.LocalDate): Fenster {
+    fun windowOf(ende: java.time.LocalDate): Fenster {
         val ab = ende.minusDays(TAGE.toLong())
         return Fenster(ab.toString(), ende.toString(), ab.toEpochDay() * TAG_MS, (ende.toEpochDay() + 1) * TAG_MS - 1)
     }
 
     // The row of a stock if it is on the list; for the security page.
-    fun fuerWert(symbol: String, insider: List<SecInsider.Geschaeft>, kongressPersonen: Int, fonds: Gesamt13f.Wert?, f: Fenster): Zeile? {
-        val k = kuerzel(symbol)
-        val i = insiderKaeufer(insider.filter { kuerzel(it.k) == k }, f.ab, f.bis)[k]
-        val z = Zeile(k, i?.second ?: fonds?.name ?: k, i?.first ?: 0, kongressPersonen, fonds(fonds))
+    fun referencesFor(symbol: String, insider: List<SecInsider.Geschaeft>, kongressPersonen: Int, fonds: Gesamt13f.Wert?, f: Fenster): Zeile? {
+        val k = tickerOf(symbol)
+        val i = insiderBuyers(insider.filter { tickerOf(it.k) == k }, f.ab, f.bis)[k]
+        val z = Zeile(k, i?.second ?: fonds?.name ?: k, i?.first ?: 0, kongressPersonen, fundsOf(fonds))
         return z.takeIf { it.gruppen >= 2 }
     }
 }

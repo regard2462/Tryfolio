@@ -16,18 +16,18 @@ internal object Scores090Texte {
 
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, *w)
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
-    // Presets and fields for S.afVorlage, afVorlageIdee, afVorlageFehlt and afFeld; empty where there is no text.
-    fun vorlage(deutsch: Boolean, id: String): String = text(deutsch, "v.$id")
-    fun idee(deutsch: Boolean, id: String): String = text(deutsch, "i.$id")
-    fun fehlt(deutsch: Boolean, id: String): String? = text(deutsch, "f.$id").ifEmpty { null }
-    fun feld(deutsch: Boolean, id: String): String = text(deutsch, "fe.$id")
+    // Presets and fields for S.afTemplate, afTemplateIdea, afTemplateMissing and afField; empty where there is no text.
+    fun templateOf(deutsch: Boolean, id: String): String = text(deutsch, "v.$id")
+    fun ideaText(deutsch: Boolean, id: String): String = text(deutsch, "i.$id")
+    fun missingText(deutsch: Boolean, id: String): String? = text(deutsch, "f.$id").ifEmpty { null }
+    fun fieldOf(deutsch: Boolean, id: String): String = text(deutsch, "fe.$id")
 
     // Short finding for the line of the quality check next to the models; null without a value or for financials.
     fun cFlag(jahre: List<Qualitaet.Jahr>, sektor: String, branche: String): String? {
-        if (Qualitaet.ausgenommen(sektor, branche)) return null
-        val c = Scores090.MontierC.berechne(jahre) ?: return null
+        if (Qualitaet.isExcludedByTemplate(sektor, branche)) return null
+        val c = Scores090.MontierC.computeFrom(jahre) ?: return null
         return t(if (c.auffaellig) "q.c.auffaellig" else "q.c.unauffaellig")
     }
 

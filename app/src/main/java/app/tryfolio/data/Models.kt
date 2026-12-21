@@ -100,7 +100,7 @@ data class Quote(
     // [0.77] Movement of today, as home page and security page show it; null if there is no price today yet (before
     // trading starts without a pre-market price, weekend, holiday, old price). Next to a news item the
     // movement of the last session must not appear: it reads like the consequence of the news, even if the security rises today.
-    fun heutePct(jetzt: Long): Double? {
+    fun todayPct(jetzt: Long): Double? {
         if (prevClose <= 0 || !price.isFinite()) return null
         val vor = marketState.equals("PRE", true) || marketState.equals("PREPRE", true)
         // Before trading starts the reference is the last close: without a pre-market price there is no movement today yet
@@ -631,7 +631,7 @@ data class Account(
     val frei: Double get() = cash - reserved - gebunden
 
     // Stocks of symbol that cover sold calls.
-    fun gebundeneStueck(symbol: String): Double = bindungen.filter { it.symbol == symbol }.sumOf { it.stueck }
+    fun boundShares(symbol: String): Double = bindungen.filter { it.symbol == symbol }.sumOf { it.stueck }
 }
 
 // Investment thesis for a security (since 5.91). The reason for purchase is in the security's note (Account.notizen), here
@@ -788,7 +788,7 @@ data class Valuation(
     // Result against the invested capital: total wealth plus withdrawn minus deposits.
     // [0.90] Euro equivalents at today's rate: in euro display equal to the booked sums, in a foreign currency at the rates of the booking days.
     private val zahlungen: app.tryfolio.engine.VerkaufTagKurs.Zahlungen? get() =
-        if (buchungen.isEmpty()) null else app.tryfolio.engine.VerkaufTagKurs.zahlungen(buchungen, eingezahlt, deposited - eingezahlt, withdrawn)
+        if (buchungen.isEmpty()) null else app.tryfolio.engine.VerkaufTagKurs.expectedPayments(buchungen, eingezahlt, deposited - eingezahlt, withdrawn)
     val depositedAnzeige: Double get() = zahlungen?.let { it.eingezahlt + it.uebernommen } ?: deposited
     val withdrawnAnzeige: Double get() = zahlungen?.ausgezahlt ?: withdrawn
     val profit: Double get() = total + withdrawnAnzeige - depositedAnzeige
@@ -813,7 +813,7 @@ data class ValuedPosition(
     val value: Double get() = qty * price
     // [0.90] Purchase value in euros, converted in the display currency at the rate of the purchase day (KaufTagKurs): times today's rate gives the
     // purchase value in the display currency, the result thus includes the currency effect. Euro, missing history: unchanged.
-    val invested: Double get() = position.invested * KaufTagKurs.faktor(position)
+    val invested: Double get() = position.invested * KaufTagKurs.factorOf(position)
     // Sold options: value and invested are negative (liability and premium received), profit is
     // premium minus buyback value; percentages refer to the premium.
     val profit: Double get() = value - invested

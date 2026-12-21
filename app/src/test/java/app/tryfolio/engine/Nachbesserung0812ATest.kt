@@ -21,33 +21,33 @@ class Nachbesserung0812ATest {
 
     // ---- Quiet hours
 
-    @Test fun ruheMerktAlarmeVorUndMeldetNachDemEndeEinmal() {
+    @Test fun quietHoursHoldAlertsAndReportOnceAfter() {
         val e = AlarmEinstellung(ruheAn = true, ruheVon = 22 * 60, ruheBis = 7 * 60)
         // 23:30 is within quiet hours, 07:00 no longer
-        assertTrue(RuheBuendel.leise(e, 23 * 60 + 30, zeitkritisch = false))
-        assertFalse(RuheBuendel.leise(e, 23 * 60 + 30, zeitkritisch = true))
-        assertFalse(RuheBuendel.leise(e, 12 * 60, zeitkritisch = false))
-        val wartend = e.aufgeschoben("alert-1-1").aufgeschoben("alert-1-2").aufgeschoben("alert-1-1")
+        assertTrue(RuheBuendel.isMuted(e, 23 * 60 + 30, zeitkritisch = false))
+        assertFalse(RuheBuendel.isMuted(e, 23 * 60 + 30, zeitkritisch = true))
+        assertFalse(RuheBuendel.isMuted(e, 12 * 60, zeitkritisch = false))
+        val wartend = e.deferred("alert-1-1").deferred("alert-1-2").deferred("alert-1-1")
         assertEquals(listOf("alert-1-1", "alert-1-2"), wartend.aufgeschoben)
         // Nothing in the middle of quiet hours, due afterwards
-        assertFalse(RuheBuendel.faellig(wartend, 3 * 60))
-        assertTrue(RuheBuendel.faellig(wartend, 7 * 60))
+        assertFalse(RuheBuendel.dueOnes(wartend, 3 * 60))
+        assertTrue(RuheBuendel.dueOnes(wartend, 7 * 60))
         // Quiet hours switched off: the collected ones go out then too
-        assertTrue(RuheBuendel.faellig(wartend.copy(ruheAn = false), 3 * 60))
-        assertFalse(RuheBuendel.faellig(wartend.nachgemeldet(listOf("alert-1-1", "alert-1-2")), 7 * 60))
+        assertTrue(RuheBuendel.dueOnes(wartend.copy(ruheAn = false), 3 * 60))
+        assertFalse(RuheBuendel.dueOnes(wartend.deliveredLater(listOf("alert-1-1", "alert-1-2")), 7 * 60))
         // What was added during the notification stays pending
-        assertEquals(listOf("alert-1-2"), wartend.nachgemeldet(listOf("alert-1-1")).aufgeschoben)
+        assertEquals(listOf("alert-1-2"), wartend.deliveredLater(listOf("alert-1-1")).aufgeschoben)
     }
 
-    @Test fun aufgeschobenesUeberlebtDasSpeichern() {
-        val e = AlarmEinstellung(ruheAn = true).aufgeschoben("alert-9-3").aufgeschoben("alert-9-4")
-        assertEquals(listOf("alert-9-3", "alert-9-4"), AlarmEinstellung.lesen(e.kodieren()).aufgeschoben)
-        assertEquals(emptyList<String>(), AlarmEinstellung.lesen(AlarmEinstellung().kodieren()).aufgeschoben)
+    @Test fun deferredSurvivesSaving() {
+        val e = AlarmEinstellung(ruheAn = true).deferred("alert-9-3").deferred("alert-9-4")
+        assertEquals(listOf("alert-9-3", "alert-9-4"), AlarmEinstellung.readFrom(e.encodeText()).aufgeschoben)
+        assertEquals(emptyList<String>(), AlarmEinstellung.readFrom(AlarmEinstellung().encodeText()).aufgeschoben)
         // IDs with separators are not remembered
-        assertEquals(emptyList<String>(), AlarmEinstellung().aufgeschoben("a,b").aufgeschoben("c;d").aufgeschoben("").aufgeschoben)
+        assertEquals(emptyList<String>(), AlarmEinstellung().deferred("a,b").deferred("c;d").deferred("").aufgeschoben)
     }
 
-    @Test fun gemeinsameMitteilungHatZeilenUndZaehltDenRest() {
+    @Test fun combinedNotificationHasLinesAndCountsRest() {
         assertEquals("Apple: Kurs über 200 €", RuheBuendel.zeile("Apple", "• Kurs über 200 €\nweitere Zeile"))
         assertEquals("Apple steigt 3,2 %", RuheBuendel.zeile("Apple", "Apple steigt 3,2 %"))
         assertEquals("Apple", RuheBuendel.zeile("Apple", ""))
@@ -60,7 +60,7 @@ class Nachbesserung0812ATest {
 
     // ---- Price marks stay triggered
 
-    @Test fun kursmarkeBleibtAusgeloestUndMeldetNichtErneut() {
+    @Test fun priceMarkStaysTriggeredAndDoesNotNotifyAgain() {
         val marke = PriceAlert("m", "SAP.DE", "SAP", 120.0, above = true, createdAt = now)
         val konto = Account(alerts = listOf(marke))
         val (nach, treffer) = Trading.checkAlerts(konto, quote(125.0), now)
@@ -73,10 +73,10 @@ class Nachbesserung0812ATest {
         assertEquals(1, Trading.checkAlerts(scharf, quote(130.0), now).second.size)
     }
 
-    @Test fun ausgeloesteMarkeZaehltNichtAlsKursmarkeInDerZusammenfassung() {
+    @Test fun triggeredMarkIsNoPriceMarkInSummary() {
         val scharf = PriceAlert("a", "SAP.DE", "SAP", 150.0, above = true)
         val aus = PriceAlert("b", "SAP.DE", "SAP", 120.0, above = true, ausgeloestAm = now)
-        val z = Wertglocke.zusammenfassung(
+        val z = Wertglocke.summaryOf(
             listOf(scharf, aus), { it }, { l -> "Marken " + l.joinToString("/") { it.toInt().toString() } }, { "Bewegung" },
             ausgeloest = { n -> "ausgelöst $n" },
         )
@@ -85,22 +85,22 @@ class Nachbesserung0812ATest {
 
     // ---- View per list by ID
 
-    @Test fun ansichtHaengtAnDerKennungUndUeberlebtDasLoeschenAndererListen() {
+    @Test fun viewIsTiedToIdAndSurvivesDeletingOtherLists() {
         var a = Account(ersteListeName = "Erste")
-        a = Watchlisten.neu(a, "Zweite")
-        a = Watchlisten.neu(a, "Dritte")
-        a = Watchlisten.kennungenVergeben(a)
+        a = Watchlisten.createNew(a, "Zweite")
+        a = Watchlisten.createNew(a, "Dritte")
+        a = Watchlisten.assignIds(a)
         val ids = a.watchlisten.map { it.id }
         assertEquals(3, ids.toSet().size)
         assertTrue(ids.all { it.isNotBlank() })
         // IDs do not change if nothing is missing
-        assertEquals(a, Watchlisten.kennungenVergeben(a))
-        var text = WatchAnsicht.setzen("", ids[2], WatchAnsicht.Eintrag(WatchAnsicht.Kennzahl.BOERSENWERT, WatchAnsicht.Layout.KARTEN, "MANUAL"))
-        text = WatchAnsicht.setzen(text, ids[1], WatchAnsicht.Eintrag(layout = WatchAnsicht.Layout.KARTEN))
+        assertEquals(a, Watchlisten.assignIds(a))
+        var text = WatchAnsicht.setTo("", ids[2], WatchAnsicht.Eintrag(WatchAnsicht.Kennzahl.BOERSENWERT, WatchAnsicht.Layout.KARTEN, "MANUAL"))
+        text = WatchAnsicht.setTo(text, ids[1], WatchAnsicht.Eintrag(layout = WatchAnsicht.Layout.KARTEN))
         // The second list is deleted: the third moves up to position 1 but keeps its view
-        val danach = Watchlisten.loeschen(a, 1)
+        val danach = Watchlisten.deleteItem(a, 1)
         assertEquals(listOf(ids[0], ids[2]), danach.watchlisten.map { it.id })
-        val ohneZweite = WatchAnsicht.entfernen(text, ids[1])
+        val ohneZweite = WatchAnsicht.removeEntry(text, ids[1])
         val dritte = WatchAnsicht.von(ohneZweite, danach.watchlisten[1].id)
         assertEquals(WatchAnsicht.Kennzahl.BOERSENWERT, dritte.kennzahl)
         assertEquals(WatchAnsicht.Layout.KARTEN, dritte.layout)
@@ -108,66 +108,66 @@ class Nachbesserung0812ATest {
         assertTrue(WatchAnsicht.von(ohneZweite, ids[0]).vorgabe)
     }
 
-    @Test fun loeschenDerErstenListeBringtDieKennungDerNaechstenMit() {
+    @Test fun deletingFirstListBringsIdOfNext() {
         var a = Account(ersteListeName = "Erste")
-        a = Watchlisten.kennungenVergeben(Watchlisten.neu(a, "Zweite"))
+        a = Watchlisten.assignIds(Watchlisten.createNew(a, "Zweite"))
         val zweiteId = a.weitereListen.single().id
-        val danach = Watchlisten.loeschen(a, 0)
+        val danach = Watchlisten.deleteItem(a, 0)
         assertEquals(zweiteId, danach.ersteListeId)
         assertEquals(listOf(zweiteId), danach.watchlisten.map { it.id })
     }
 
-    @Test fun sortierungWirdGemerktUndNameIstDieVorgabe() {
-        val text = WatchAnsicht.setzen("", "wl-1-1", WatchAnsicht.Eintrag(sortierung = "MANUAL"))
+    @Test fun sortingIsRememberedAndNameIsDefault() {
+        val text = WatchAnsicht.setTo("", "wl-1-1", WatchAnsicht.Eintrag(sortierung = "MANUAL"))
         assertEquals("wl-1-1:0:0:MANUAL", text)
         assertEquals("MANUAL", WatchAnsicht.von(text, "wl-1-1").sortierung)
-        assertEquals("", WatchAnsicht.setzen(text, "wl-1-1", WatchAnsicht.Eintrag()))
+        assertEquals("", WatchAnsicht.setTo(text, "wl-1-1", WatchAnsicht.Eintrag()))
         // Foreign characters in the sort order are thrown out
-        assertEquals("", WatchAnsicht.lesen("wl-2:0:0:A B").getValue("wl-2").sortierung)
+        assertEquals("", WatchAnsicht.readFrom("wl-2:0:0:A B").getValue("wl-2").sortierung)
     }
 
-    @Test fun alteAnsichtenMitStelleWandernAufDieKennung() {
+    @Test fun oldIndexedViewsMigrateToId() {
         val alt = "0:1:1;2:3:0"
-        assertTrue(WatchAnsicht.hatAlte(alt))
-        val neu = WatchAnsicht.migrieren(alt, listOf("wl-a", "wl-b", "wl-c"))
-        assertFalse(WatchAnsicht.hatAlte(neu))
+        assertTrue(WatchAnsicht.hasOldEntries(alt))
+        val neu = WatchAnsicht.migrate(alt, listOf("wl-a", "wl-b", "wl-c"))
+        assertFalse(WatchAnsicht.hasOldEntries(neu))
         assertEquals(WatchAnsicht.Kennzahl.TAG_PROZENT, WatchAnsicht.von(neu, "wl-a").kennzahl)
         assertEquals(WatchAnsicht.Kennzahl.BOERSENWERT, WatchAnsicht.von(neu, "wl-c").kennzahl)
         assertTrue(WatchAnsicht.von(neu, "wl-b").vorgabe)
         // An entry with an ID wins over the old one with the position
-        assertEquals("wl-a:1:1", WatchAnsicht.migrieren("wl-a:1:1;0:2:0", listOf("wl-a")))
+        assertEquals("wl-a:1:1", WatchAnsicht.migrate("wl-a:1:1;0:2:0", listOf("wl-a")))
     }
 
     // ---- Widget: sparkline and price column never take a whole word from the name
 
-    @Test fun sparlinieUndKursspalteBrauchenPlatzNebenDemNamen() {
+    @Test fun sparklineAndPriceColumnNeedRoomBesideName() {
         val namen = listOf("Apple", "Nestlé", "Microsoft", "NVIDIA")
         val kurse = listOf("324,13 €", "94,24 €", "435,81 €", "120,18 €")
         val proz = listOf("+0,81 %", "−0,56 %", "+3,29 %", "−0,19 %")
         // Wide widget: everything is there
-        assertTrue(app.tryfolio.data.WidgetSpalten.kursSichtbar(namen, kurse, proz, 400, 1f, app.tryfolio.data.WidgetSpalten.KURVE))
-        assertTrue(app.tryfolio.data.WidgetSpalten.kurveSichtbar(namen, kurse, proz, 400, 1f, mitKurs = true))
+        assertTrue(app.tryfolio.data.WidgetSpalten.isPriceVisible(namen, kurse, proz, 400, 1f, app.tryfolio.data.WidgetSpalten.KURVE))
+        assertTrue(app.tryfolio.data.WidgetSpalten.isCurveVisible(namen, kurse, proz, 400, 1f, mitKurs = true))
         // 3 x 2 (about 232 dp) with font size 1.3: the price column is dropped, the line stays (the word Microsoft still fits)
-        assertFalse(app.tryfolio.data.WidgetSpalten.kursSichtbar(namen, kurse, proz, 232, 1.3f, app.tryfolio.data.WidgetSpalten.KURVE))
-        assertTrue(app.tryfolio.data.WidgetSpalten.kurveSichtbar(namen, kurse, proz, 232, 1.3f, mitKurs = false))
+        assertFalse(app.tryfolio.data.WidgetSpalten.isPriceVisible(namen, kurse, proz, 232, 1.3f, app.tryfolio.data.WidgetSpalten.KURVE))
+        assertTrue(app.tryfolio.data.WidgetSpalten.isCurveVisible(namen, kurse, proz, 232, 1.3f, mitKurs = false))
         // Even narrower: the line is dropped too, the name stays whole
-        assertFalse(app.tryfolio.data.WidgetSpalten.kurveSichtbar(namen, kurse, proz, 200, 1.3f, mitKurs = false))
+        assertFalse(app.tryfolio.data.WidgetSpalten.isCurveVisible(namen, kurse, proz, 200, 1.3f, mitKurs = false))
         // Short names, normal font: without the price column the line still fits
         val kurz = listOf("Apple", "SAP")
-        assertFalse(app.tryfolio.data.WidgetSpalten.kursSichtbar(kurz, kurse.take(2), proz.take(2), 232, 1f, app.tryfolio.data.WidgetSpalten.KURVE))
-        assertTrue(app.tryfolio.data.WidgetSpalten.kurveSichtbar(kurz, kurse.take(2), proz.take(2), 232, 1f, mitKurs = false))
+        assertFalse(app.tryfolio.data.WidgetSpalten.isPriceVisible(kurz, kurse.take(2), proz.take(2), 232, 1f, app.tryfolio.data.WidgetSpalten.KURVE))
+        assertTrue(app.tryfolio.data.WidgetSpalten.isCurveVisible(kurz, kurse.take(2), proz.take(2), 232, 1f, mitKurs = false))
         // Unknown width: show everything as before
-        assertTrue(app.tryfolio.data.WidgetSpalten.kurveSichtbar(namen, kurse, proz, 0, 1.3f))
+        assertTrue(app.tryfolio.data.WidgetSpalten.isCurveVisible(namen, kurse, proz, 0, 1.3f))
     }
 
     // ---- Texts and logos
 
-    @Test fun beideSprachenHabenDieselbenSchluessel() {
-        assertEquals(AlarmNachbesserung0812Texte.schluessel(true), AlarmNachbesserung0812Texte.schluessel(false))
-        assertEquals(AlarmRadar0812Texte.schluessel(true), AlarmRadar0812Texte.schluessel(false))
+    @Test fun bothLanguagesHaveSameKeys() {
+        assertEquals(AlarmNachbesserung0812Texte.keyOf(true), AlarmNachbesserung0812Texte.keyOf(false))
+        assertEquals(AlarmRadar0812Texte.keyOf(true), AlarmRadar0812Texte.keyOf(false))
     }
 
-    @Test fun sigmaTextIstGrammatischRichtig() {
+    @Test fun sigmaTextIsGrammatical() {
         val de = AlarmRadar0812Texte.text(true, "sigma.hinweis", "3,0 %", "2,5")
         assertTrue(de, de.startsWith("Meldet, wenn sich der Kurs heute um mindestens 3,0 % bewegt hat"))
         assertFalse(de.contains("bewegt ist"))
@@ -175,21 +175,21 @@ class Nachbesserung0812ATest {
         assertTrue(en, en.startsWith("Alerts when the price has moved at least 3.0%"))
     }
 
-    @Test fun breiteWortmarkenGeltenAbDreiZuEins() {
-        assertTrue(LogoAufloesung.zuBreit(256, 56))
-        assertTrue(LogoAufloesung.zuBreit(300, 100))
-        assertFalse(LogoAufloesung.zuBreit(256, 150))
-        assertFalse(LogoAufloesung.zuBreit(100, 0))
+    @Test fun wideWordmarksFromThreeToOne() {
+        assertTrue(LogoAufloesung.isTooWide(256, 56))
+        assertTrue(LogoAufloesung.isTooWide(300, 100))
+        assertFalse(LogoAufloesung.isTooWide(256, 150))
+        assertFalse(LogoAufloesung.isTooWide(100, 0))
     }
 
-    @Test fun msciWeltHatDasGlobusZeichenUndLaenderindizesNicht() {
-        assertTrue(IndexLogos.weltweit("^990100-USD-STRD"))
-        assertFalse(IndexLogos.weltweit("^GSPC"))
-        assertFalse(IndexLogos.weltweit("^737809-COP-STRD"))
-        assertFalse(IndexLogos.weltweit("KEININDEX"))
+    @Test fun msciWorldHasGlobeIconCountryIndicesDoNot() {
+        assertTrue(IndexLogos.isWorldwide("^990100-USD-STRD"))
+        assertFalse(IndexLogos.isWorldwide("^GSPC"))
+        assertFalse(IndexLogos.isWorldwide("^737809-COP-STRD"))
+        assertFalse(IndexLogos.isWorldwide("KEININDEX"))
         // No MSCI mark any more (it would be cropped in the tile), the country indices carry their flag
         assertNull(IndexLogos.url("^990100-USD-STRD"))
-        assertEquals("CO", IndexLogos.land("^737809-COP-STRD"))
-        assertEquals("JO", IndexLogos.land("^940000-JOD-STRD"))
+        assertEquals("CO", IndexLogos.countryOf("^737809-COP-STRD"))
+        assertEquals("JO", IndexLogos.countryOf("^940000-JOD-STRD"))
     }
 }

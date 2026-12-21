@@ -32,9 +32,9 @@ internal class HostSchleuse(private val neben: Int = NEBEN) {
     private val laeuft = ConcurrentHashMap<String, Int>()
     private val spitzen = ConcurrentHashMap<String, Int>()
 
-    fun spitze(host: String): Int = spitzen[host] ?: 0
+    fun topOf(host: String): Int = spitzen[host] ?: 0
 
-    suspend fun <T> durch(host: String, abruf: suspend () -> T): T {
+    suspend fun <T> withHostPriority(host: String, abruf: suspend () -> T): T {
         if (coroutineContext[AbrufVorrang] != null) return abruf()
         val tor = tore.computeIfAbsent(host) { Semaphore(neben) }
         return tor.withPermit {
@@ -61,7 +61,7 @@ internal class GeteilteAbrufe<K : Any, V>(private val bereich: CoroutineScope) {
     // Number of fetches actually started (for the test)
     val gestartet: Int get() = zaehler.get()
 
-    suspend fun holen(schluessel: K, abruf: suspend () -> V): V {
+    suspend fun fetchOrGet(schluessel: K, abruf: suspend () -> V): V {
         val kontext = if (coroutineContext[AbrufVorrang] != null) AbrufVorrangMarke else EmptyCoroutineContext
         var neu = false
         val d = laufend.computeIfAbsent(schluessel) {

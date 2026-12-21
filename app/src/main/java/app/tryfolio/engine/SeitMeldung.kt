@@ -17,24 +17,24 @@ object SeitMeldung {
     private const val TAG_MS = 86_400_000L
 
     // Which market price matches the filing; null if none matches
-    fun markt(schluessel: String, getreide: String? = null): String? = when (schluessel) {
+    fun marketOf(schluessel: String, getreide: String? = null): String? = when (schluessel) {
         Fruehindikatoren.ROHOEL, Fruehindikatoren.CUSHING -> "CL=F"
         Fruehindikatoren.BENZIN -> "RB=F"
         Fruehindikatoren.DESTILLAT -> "HO=F"
         Fruehindikatoren.GAS_US -> "NG=F"
         Fruehindikatoren.GAS_EU -> Fruehindikatoren.TTF
-        Fruehindikatoren.DUERRE -> Fruehindikatoren.getreide(getreide)
+        Fruehindikatoren.DUERRE -> Fruehindikatoren.grainKey(getreide)
         Fruehindikatoren.FLUGGAESTE -> Fruehindikatoren.AIRLINES
         else -> null
     }
 
     // Index used for comparison so that the overall market does not count as a signal
-    fun vergleich(schluessel: String): String? =
+    fun comparisonOf(schluessel: String): String? =
         if (schluessel == Fruehindikatoren.FLUGGAESTE) Fruehindikatoren.BREITER_MARKT else null
 
     // Day of publication from the reference date.
     // Holidays can shift the filing by one day, the day is therefore approximate.
-    fun meldetag(schluessel: String, stand: Long): Long = when (schluessel) {
+    fun filingDay(schluessel: String, stand: Long): Long = when (schluessel) {
         Fruehindikatoren.ROHOEL, Fruehindikatoren.BENZIN, Fruehindikatoren.DESTILLAT,
         Fruehindikatoren.CUSHING, Fruehindikatoren.SPR -> stand + 5
         Fruehindikatoren.GAS_US -> stand + 6
@@ -44,7 +44,7 @@ object SeitMeldung {
     }
 
     // Did the movement go in the direction of the filing?
-    fun einordnen(bewegung: Double, richtung: Int, schwelle: Double = SCHWELLE): Lauf = when {
+    fun classify(bewegung: Double, richtung: Int, schwelle: Double = SCHWELLE): Lauf = when {
         richtung == 0 -> Lauf.OFFEN
         kotlin.math.abs(bewegung) < schwelle -> Lauf.KAUM
         (bewegung > 0) == (richtung > 0) -> Lauf.MIT
@@ -52,7 +52,7 @@ object SeitMeldung {
     }
 
     // Base is the last close before the filing day, so that the reaction on the filing day counts
-    fun berechnen(markt: String, kurse: List<Candle>, index: List<Candle>?, ab: Long, richtung: Int): Ergebnis? {
+    fun calculate(markt: String, kurse: List<Candle>, index: List<Candle>?, ab: Long, richtung: Int): Ergebnis? {
         if (kurse.isEmpty()) return null
         var i = kurse.size - 1
         while (i >= 0 && kurse[i].t.floorDiv(TAG_MS) >= ab) i--
@@ -60,6 +60,6 @@ object SeitMeldung {
         // No trading day yet on or after the filing day
         if (i == kurse.size - 1) return Ergebnis(markt, ab, null, 0, null)
         val (bewegung, tage) = Eingepreist.seit(kurse, index, kurse[i].t) ?: return null
-        return Ergebnis(markt, ab, bewegung, tage, einordnen(bewegung, richtung))
+        return Ergebnis(markt, ab, bewegung, tage, classify(bewegung, richtung))
     }
 }

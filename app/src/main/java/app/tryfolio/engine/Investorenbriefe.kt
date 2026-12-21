@@ -49,7 +49,7 @@ object Investorenbriefe {
         "montaka" to Gemeinsam("Montaka Global Investments", "https://montaka.com/blogs/quarterly-letter/"),
     )
 
-    private fun gemeinsam(id: String): Gemeinsam = GEMEINSAM.getValue(id)
+    private fun sharedPart(id: String): Gemeinsam = GEMEINSAM.getValue(id)
 
     // Inclusion only if: open, without registration, without a consent page before the letters, without a ban on robots in the
     // terms, personal use allowed or not prohibited. Terms and robots.txt last read on
@@ -75,7 +75,7 @@ object Investorenbriefe {
                 .map { "https://info.brownadvisory.com/us-quarterly-commentary-$it" },
         ),
         Absender(
-            "montaka", gemeinsam("montaka").name, Art.FONDSGESELLSCHAFT, gemeinsam("montaka").seite,
+            "montaka", sharedPart("montaka").name, Art.FONDSGESELLSCHAFT, sharedPart("montaka").seite,
             "href=\"(https://montaka\\.com/quarterly-update-q[1-4]-\\d{4}/)\"",
         ),
         Absender(
@@ -88,26 +88,26 @@ object Investorenbriefe {
         ),
         // As under Nachrichten > Briefe (market/Rss.kt)
         Absender(
-            "oaktree", gemeinsam("oaktree").name, Art.VERMOEGENSVERWALTER, gemeinsam("oaktree").seite,
+            "oaktree", sharedPart("oaktree").name, Art.VERMOEGENSVERWALTER, sharedPart("oaktree").seite,
             "<a class=\"oc-title-link\" href=\"(/insights/memo/[^\"]+)\"", basis = "https://www.oaktreecapital.com", anzahl = 2, investor = "marks",
         ),
         Absender(
-            "fairfax", gemeinsam("fairfax").name, Art.HOLDING, gemeinsam("fairfax").seite,
+            "fairfax", sharedPart("fairfax").name, Art.HOLDING, sharedPart("fairfax").seite,
             "href=\"([^\"]*Shareholders?-Letter-\\d{4}[^\"]*\\.pdf)\"", basis = "https://www.fairfax.ca", investor = "watsa",
             kuerzel = setOf("FFH", "FFH.TO", "FRFHF"),
         ),
         Absender(
-            "himalaya", gemeinsam("himalaya").name, Art.HEDGEFONDS, gemeinsam("himalaya").seite,
+            "himalaya", sharedPart("himalaya").name, Art.HEDGEFONDS, sharedPart("himalaya").seite,
             "href=\"([^\"]*\\.pdf)\"", basis = "https://www.himcap.com", anzahl = 2, ohne = "Chinese", investor = "lilu",
         ),
     )
 
-    fun absender(id: String): Absender? = ABSENDER.firstOrNull { it.id == id }
+    fun letterSender(id: String): Absender? = ABSENDER.firstOrNull { it.id == id }
 
     // Name for display. Firms with several letters per quarter (Brown Advisory, Polen Capital, Weitz: one letter per strategy)
     // carry the strategy in the name, otherwise identically named entries with different tendencies would stand below each other.
-    fun anzeigeName(b: Brief): String {
-        val a = absender(b.absender) ?: return b.absender
+    fun displayNameOf(b: Brief): String {
+        val a = letterSender(b.absender) ?: return b.absender
         if (a.fest.size < 2 || b.link !in a.fest) return a.name
         val slug = b.link.trimEnd('/').substringAfterLast('/').removeSuffix(".pdf")
             .removePrefix("us-quarterly-commentary-").removeSuffix("-commentary")
@@ -130,7 +130,7 @@ object Investorenbriefe {
 
     // ------------------------------------------------------------ Overview page
 
-    private fun absolut(link: String, basis: String, seite: String): String = when {
+    private fun absoluteUrl(link: String, basis: String, seite: String): String = when {
         link.startsWith("http") -> link
         link.startsWith("//") -> "https:$link"
         link.startsWith("/") -> (basis.ifBlank { Regex("^https?://[^/]+").find(seite)?.value.orEmpty() }) + link
@@ -142,11 +142,11 @@ object Investorenbriefe {
     fun links(html: String, a: Absender): List<String> {
         val muster = a.muster ?: return a.fest
         val seite = a.seite.orEmpty()
-        val alle = Regex(muster, RegexOption.IGNORE_CASE).findAllSparsam(html)
-            .map { absolut(it.groupValues[a.gruppe].replace("&amp;", "&"), a.basis, seite) }
+        val alle = Regex(muster, RegexOption.IGNORE_CASE).findAllSparingly(html)
+            .map { absoluteUrl(it.groupValues[a.gruppe].replace("&amp;", "&"), a.basis, seite) }
             .filter { a.ohne == null || !it.contains(a.ohne, true) }
             .distinct().toList()
-        val mitZeit = alle.map { it to (quartal(it.trimEnd('/').substringAfterLast('/'))?.schluessel ?: 0) }
+        val mitZeit = alle.map { it to (quarterOf(it.trimEnd('/').substringAfterLast('/'))?.schluessel ?: 0) }
         val geordnet = if (mitZeit.any { it.second > 0 }) mitZeit.sortedByDescending { it.second }.map { it.first } else alle
         return geordnet.take(a.anzahl)
     }
@@ -183,23 +183,23 @@ object Investorenbriefe {
     private val R_SCHLUSS = Regex("[.!?…][\"”’)]?$")
     private val R_SEITENZAHL = Regex("^\\d{1,3}$")
 
-    fun entitaeten(s: String): String = s
-        .replaceSparsam(R_DEZ) { m -> m.groupValues[1].toIntOrNull()?.takeIf { it in 1..0x10FFFF }?.let { String(Character.toChars(it)) } ?: m.value }
-        .replaceSparsam(R_HEX) { m -> m.groupValues[1].toIntOrNull(16)?.takeIf { it in 1..0x10FFFF }?.let { String(Character.toChars(it)) } ?: m.value }
-        .replaceSparsam(R_NAME) { m -> ENTITAETEN[m.groupValues[1]] ?: m.value }
+    fun entitiesOf(s: String): String = s
+        .replaceSparingly(R_DEZ) { m -> m.groupValues[1].toIntOrNull()?.takeIf { it in 1..0x10FFFF }?.let { String(Character.toChars(it)) } ?: m.value }
+        .replaceSparingly(R_HEX) { m -> m.groupValues[1].toIntOrNull(16)?.takeIf { it in 1..0x10FFFF }?.let { String(Character.toChars(it)) } ?: m.value }
+        .replaceSparingly(R_NAME) { m -> ENTITAETEN[m.groupValues[1]] ?: m.value }
 
     // Readable text of a page: without scripts, styles, navigation and header and footer lines; blocks become lines,
     // table cells are separated by tabs (for the holdings list).
     // [0.80] Only the surroundings of the mentions of a very large HTML document (SEC fund reports up to 12 MB): windows of
-    // FENSTER characters each around every candidate, merged and cut at tag boundaries. The regex chain in htmlText
+    // FENSTER characters each around every candidate, merged and cut at tag boundaries. The regex chain in textFromHtml
     // over the whole document produced copies of many megabytes per pass, and garbage collection slowed down the
     // UI. Without candidates or for small documents, the document itself.
     const val FENSTER = 30_000
 
-    fun htmlAusschnitt(html: String, suche: Suche, ab: Int = 400_000): String {
+    fun htmlExcerpt(html: String, suche: Suche, ab: Int = 400_000): String {
         if (html.length <= ab) return html
         val bereiche = ArrayList<IntRange>()
-        for ((wort, egal) in suche.kandidaten()) {
+        for ((wort, egal) in suche.candidatesFor()) {
             var i = html.indexOf(wort, 0, ignoreCase = egal)
             while (i >= 0) {
                 bereiche += maxOf(0, i - FENSTER)..minOf(html.length - 1, i + wort.length + FENSTER)
@@ -211,16 +211,16 @@ object Investorenbriefe {
         val sb = StringBuilder()
         var von = bereiche[0].first
         var bis = bereiche[0].last
-        fun anhaengen() {
+        fun flushSentence() {
             // Start at the first '>' after the beginning and stop at the last '<' before the end, so that no tag is half inside
             val a = if (von == 0) 0 else html.indexOf('>', von).let { if (it in von..bis) it + 1 else von }
             val e = if (bis >= html.length - 1) html.length else html.lastIndexOf('<', bis).let { if (it in a..bis) it else bis + 1 }
             if (e > a) sb.append("<p>").append(html, a, e).append("</p>")
         }
         for (r in bereiche.drop(1)) {
-            if (r.first <= bis + 1) bis = maxOf(bis, r.last) else { anhaengen(); von = r.first; bis = r.last }
+            if (r.first <= bis + 1) bis = maxOf(bis, r.last) else { flushSentence(); von = r.first; bis = r.last }
         }
-        anhaengen()
+        flushSentence()
         return sb.toString()
     }
 
@@ -231,47 +231,47 @@ object Investorenbriefe {
     // all letters anew every time a security page was opened
     private val fundGemerkt = HashMap<String, Fundstelle?>()
 
-    fun fundstelleGemerkt(brief: Brief, suche: Suche, name: String): Fundstelle? {
+    fun cachedLetterFinding(brief: Brief, suche: Suche, name: String): Fundstelle? {
         val k = brief.link + "|" + brief.text.length + "|" + suche.grund + "|" + suche.basis + "|" + name
         if (fundGemerkt.containsKey(k)) return fundGemerkt[k]
-        val f = fundstelle(brief, suche, name)
+        val f = letterFinding(brief, suche, name)
         if (fundGemerkt.size > 4000) fundGemerkt.clear()
         fundGemerkt[k] = f
         return f
     }
 
-    fun htmlText(html: String): String {
+    fun textFromHtml(html: String): String {
         // Line breaks in the source text do not count, only the blocks
         var t = html.replace(R_KOMMENTAR, " ").replace(R_RAUM, " ")
         for (r in R_WEG) t = t.replace(r, " ")
         t = t.replace(R_ZELLE, "\t")
         t = t.replace(R_BLOCK, "\n")
         t = t.replace(R_TAG, " ")
-        t = leer(entitaeten(t))
+        t = emptyOne(entitiesOf(t))
         return t.lines().map { it.replace(R_ZEILENRAUM, " ").replace(R_TAB, "\t").trim(' ', '\t') }
             .filter { it.isNotEmpty() }.joinToString("\n")
     }
 
     // Lines of the PDF reader into paragraphs: hyphenation at line end is removed, a paragraph ends after a sentence end
     // when the next line starts with a capital and the paragraph is long enough. Page numbers are dropped.
-    fun pdfText(zeilen: List<String>): String {
+    fun textFromPdfLines(zeilen: List<String>): String {
         val aus = StringBuilder()
         val sb = StringBuilder()
-        fun ende() {
-            val t = leer(sb.toString()).replace(R_RAUM, " ").replace(R_VOR_ZEICHEN, "$1").trim()
+        fun endOf() {
+            val t = emptyOne(sb.toString()).replace(R_RAUM, " ").replace(R_VOR_ZEICHEN, "$1").trim()
             if (t.isNotEmpty()) aus.append(t).append('\n')
             sb.setLength(0)
         }
         for (roh in zeilen) {
             val z = roh.trim()
             if (z.isEmpty() || R_SEITENZAHL.matches(z)) continue
-            if (z.startsWith("•") || (sb.length >= 200 && sb.trimEnd().lastOrNull() in setOf('.', '!', '?') && z.first().isUpperCase())) ende()
+            if (z.startsWith("•") || (sb.length >= 200 && sb.trimEnd().lastOrNull() in setOf('.', '!', '?') && z.first().isUpperCase())) endOf()
             if (sb.isNotEmpty() && sb.endsWith("-") && z.firstOrNull()?.isLowerCase() == true) sb.setLength(sb.length - 1)
             else if (sb.isNotEmpty()) sb.append(' ')
             sb.append(z)
-            if (sb.length >= 3000) ende()
+            if (sb.length >= 3000) endOf()
         }
-        ende()
+        endOf()
         return aus.toString().trimEnd()
     }
 
@@ -285,7 +285,7 @@ object Investorenbriefe {
     // Non-breaking, narrow and invisible spaces, control characters and characters from symbol fonts of the PDFs as a
     // normal space.
     private val R_LEER = Regex("[\\p{Zs}\\u200B-\\u200D\\uFEFF\\u0000-\\u0008\\u000B-\\u001F\\uE000-\\uF8FF]")
-    private fun leer(s: String): String = s.replace(R_LEER, " ")
+    private fun emptyOne(s: String): String = s.replace(R_LEER, " ")
 
     // All abbreviations in one pattern, longest first
     private val R_ABK = Regex("(?<![\\p{L}])(?:" + ABKUERZUNGEN.sortedByDescending { it.length }.joinToString("|") { Regex.escape(it) } + ")")
@@ -294,8 +294,8 @@ object Investorenbriefe {
     private val R_WORT = Regex("[\\p{L}][\\p{L}'’-]*|\\d[\\d.,%]*")
     private val R_QUELLE = Regex("^(sources?|notes?|quelle|quellen|hinweis|anmerkung)\\s*:", RegexOption.IGNORE_CASE)
 
-    fun saetze(absatz: String): List<String> {
-        var t = leer(absatz)
+    fun sentencesOf(absatz: String): List<String> {
+        var t = emptyOne(absatz)
         t = t.replace(R_ABK) { it.value.replace('.', PUNKT) }
         // Single capital letters with a period (initials, „S.A.“)
         t = t.replace(R_INITIAL, PUNKT.toString())
@@ -303,12 +303,12 @@ object Investorenbriefe {
             .map { it.replace(PUNKT, '.').trim() }.filter { it.isNotEmpty() }
     }
 
-    private fun woerter(s: String): List<String> = R_WORT.findAll(s).map { it.value }.toList()
+    private fun wordList(s: String): List<String> = R_WORT.findAll(s).map { it.value }.toList()
 
     // Running text instead of a table line, heading or list: enough words, enough lower-case ones, few numbers.
-    fun fliesstext(satz: String): Boolean {
+    fun isProse(satz: String): Boolean {
         if (satz.contains('\t') || satz.length > 1500) return false
-        val w = woerter(satz)
+        val w = wordList(satz)
         if (w.size < 7) return false
         val klein = w.count { it.first().isLowerCase() }
         val zahlen = w.count { it.first().isDigit() }
@@ -331,7 +331,7 @@ object Investorenbriefe {
     private val R_LETZTES_WORT = Regex("([\\p{L}]+)[,;:]?$")
     private val R_TOKEN = Regex("[\\p{L}][\\p{L}-]*")
 
-    fun grundname(name: String): String {
+    fun baseCompanyName(name: String): String {
         var n = name.replace(R_KLAMMER, " ").replace(R_RAUM, " ").trim().removePrefix("The ").replace(R_DOTCOM, "").trim()
         while (true) {
             val k = RECHTSFORM.replace(n, "").trim().trimEnd(',', '.', '-', '&').trim()
@@ -376,7 +376,7 @@ object Investorenbriefe {
     // Search pattern for a stock. sicher: full name of several words, additional names, symbol with exchange or $;
     // kurz: the first identifying word. Hits only count when capitalised, short abbreviations only in capital letters.
     class Suche(name: String, symbol: String) {
-        val grund: String = grundname(name)
+        val grund: String = baseCompanyName(name)
         val basis: String = symbol.uppercase().let { s ->
             if (R_BOERSENZUSATZ.containsMatchIn(s) && !s.startsWith("BRK.")) s.substringBeforeLast('.') else s
         }
@@ -391,12 +391,12 @@ object Investorenbriefe {
         private val zusatz = ZUSATZNAMEN[basis.substringBefore('.')].orEmpty()
         private val kurzMehrdeutig = kurz != null && (kurz.lowercase() in MEHRDEUTIG || kurz.lowercase() in ALLGEMEIN)
 
-        private fun wortMuster(w: String): Regex =
+        private fun wordPattern(w: String): Regex =
             Regex("(?<![\\p{L}\\p{N}&])" + Regex.escape(w).replace(" ", "\\E\\s+\\Q") + "(?![\\p{L}\\p{N}]|-\\p{L})", RegexOption.IGNORE_CASE)
 
-        private val musterGrund = grund.takeIf { it.length >= 2 }?.let(::wortMuster)
-        private val musterKurz = kurz?.let(::wortMuster)
-        private val musterZusatz = zusatz.map(::wortMuster)
+        private val musterGrund = grund.takeIf { it.length >= 2 }?.let(::wordPattern)
+        private val musterKurz = kurz?.let(::wordPattern)
+        private val musterZusatz = zusatz.map(::wordPattern)
         private val kuerzelRein = basis.substringBefore('-').substringBefore('.').takeIf { it.length in 1..6 && it.all { c -> c.isLetter() } }
         private val musterBoerse = kuerzelRein?.let {
             Regex("(?:NASDAQ|NYSE|Nasdaq|NYSE American|TSX|LSE|XETRA|Xetra|OTC)\\s*:\\s*$it(?![A-Za-z])")
@@ -408,7 +408,7 @@ object Investorenbriefe {
         // [0.80] Words searched for in the raw HTML to parse only the surroundings of the mentions: first word
         // of the name (multi-part names often have &nbsp; or a break in between in the source), short name, additional names,
         // symbols from three letters (case-sensitive). Pair: word, ignore case or not.
-        fun kandidaten(): List<Pair<String, Boolean>> = buildList {
+        fun candidatesFor(): List<Pair<String, Boolean>> = buildList {
             val erstes = woerterGrund.firstOrNull()?.takeIf { it.length >= 3 } ?: grund.takeIf { it.length >= 2 }
             erstes?.let { add(it to true); if ('&' in it) add(it.replace("&", "&amp;") to true) }
             kurz?.let { add(it to true) }
@@ -417,56 +417,56 @@ object Investorenbriefe {
         }.distinct()
 
         // [0.80] Quick pre-check without patterns: if none of the words occurs, no mention can be found either
-        fun vielleicht(text: String): Boolean =
-            kandidaten().any { (w, egal) -> text.indexOf(w, ignoreCase = egal) >= 0 } || (kuerzelRein != null && text.contains(kuerzelRein))
+        fun mayMention(text: String): Boolean =
+            candidatesFor().any { (w, egal) -> text.indexOf(w, ignoreCase = egal) >= 0 } || (kuerzelRein != null && text.contains(kuerzelRein))
 
-        private fun schreibweise(treffer: String, wort: String): Boolean {
+        private fun hasMatchingSpelling(treffer: String, wort: String): Boolean {
             if (!treffer.first().isUpperCase()) return false
             val kompakt = wort.replace(" ", "")
             if (kompakt.length <= 4 && kompakt.all { !it.isLetter() || it.isUpperCase() }) return treffer.filterNot { it.isWhitespace() } == kompakt
             return true
         }
 
-        private fun treffer(text: String, muster: Regex?, wort: String?): List<IntRange> {
+        private fun matchFor(text: String, muster: Regex?, wort: String?): List<IntRange> {
             if (muster == null || wort == null) return emptyList()
-            return muster.findAllSparsam(text).filter { schreibweise(it.value, wort) }.map { it.range }.toList()
+            return muster.findAllSparingly(text).filter { hasMatchingSpelling(it.value, wort) }.map { it.range }.toList()
         }
 
         // Unambiguous mention anywhere in the text.
-        fun sicher(text: String): Boolean =
-            (grundSicher && treffer(text, musterGrund, grund).isNotEmpty()) ||
-                zusatz.indices.any { treffer(text, musterZusatz[it], zusatz[it]).isNotEmpty() } ||
+        fun safely(text: String): Boolean =
+            (grundSicher && matchFor(text, musterGrund, grund).isNotEmpty()) ||
+                zusatz.indices.any { matchFor(text, musterZusatz[it], zusatz[it]).isNotEmpty() } ||
                 musterBoerse?.containsMatchIn(text) == true || musterDollar?.containsMatchIn(text) == true ||
                 musterKlammer?.containsMatchIn(text) == true
 
         // Capitalised in mid-sentence (a lower-case word precedes the hit).
-        private fun mitten(text: String, r: IntRange): Boolean {
+        private fun isInsideWord(text: String, r: IntRange): Boolean {
             val davor = text.substring(maxOf(0, r.first - 80), r.first).trimEnd()
             val letztes = R_LETZTES_WORT.find(davor)?.groupValues?.get(1) ?: return false
             return letztes.first().isLowerCase()
         }
 
         // Context of a document: whether ambiguous names count there.
-        fun kontext(text: String): Boolean {
-            if (sicher(text)) return true
+        fun isInContext(text: String): Boolean {
+            if (safely(text)) return true
             val w = if (!grundSicher) grund else kurz ?: return false
             val m = if (!grundSicher) musterGrund else musterKurz
-            return treffer(text, m, w).count { mitten(text, it) } >= 2
+            return matchFor(text, m, w).count { isInsideWord(text, it) } >= 2
         }
 
-        // Places where a sentence names the company; kontextOk from kontext() for the whole document.
-        fun stellen(satz: String, kontextOk: Boolean): List<IntRange> {
+        // Places where a sentence names the company; kontextOk from isInContext() for the whole document.
+        fun placesOf(satz: String, kontextOk: Boolean): List<IntRange> {
             val l = ArrayList<IntRange>()
-            if (grundSicher || kontextOk) l += treffer(satz, musterGrund, grund)
-            zusatz.indices.forEach { l += treffer(satz, musterZusatz[it], zusatz[it]) }
-            if (kurz != null && (!kurzMehrdeutig || kontextOk)) l += treffer(satz, musterKurz, kurz)
+            if (grundSicher || kontextOk) l += matchFor(satz, musterGrund, grund)
+            zusatz.indices.forEach { l += matchFor(satz, musterZusatz[it], zusatz[it]) }
+            if (kurz != null && (!kurzMehrdeutig || kontextOk)) l += matchFor(satz, musterKurz, kurz)
             musterBoerse?.findAll(satz)?.forEach { l += it.range }
             musterDollar?.findAll(satz)?.forEach { l += it.range }
             musterKlammer?.findAll(satz)?.forEach { l += it.range }
             return l.sortedBy { it.first }
         }
 
-        fun nennt(satz: String, kontextOk: Boolean): Boolean = stellen(satz, kontextOk).isNotEmpty()
+        fun mentions(satz: String, kontextOk: Boolean): Boolean = placesOf(satz, kontextOk).isNotEmpty()
     }
 
     // ------------------------------------------------------------ Direction
@@ -499,7 +499,7 @@ object Investorenbriefe {
     private val POS = Wortliste(POSITIV)
     private val NEG = Wortliste(NEGATIV)
 
-    private fun zaehlen(tokens: List<String>, text: String, l: Wortliste): Int {
+    private fun countThem(tokens: List<String>, text: String, l: Wortliste): Int {
         var n = 0
         tokens.forEachIndexed { i, t ->
             if (t in l.ganz || l.stamm.any { t.startsWith(it) }) {
@@ -512,12 +512,12 @@ object Investorenbriefe {
     }
 
     // 1 rather positive, -1 rather negative, 0 neutral or mixed. Roughly estimated from a word list.
-    fun richtung(text: String): Int {
+    fun directionOf(text: String): Int {
         val klein = text.lowercase()
         val tokens = R_TOKEN.findAll(klein).map { it.value }.toList()
         // Negated positive counts as negative and vice versa
-        val p = zaehlen(tokens, klein, POS)
-        val n = zaehlen(tokens, klein, NEG)
+        val p = countThem(tokens, klein, POS)
+        val n = countThem(tokens, klein, NEG)
         val wert = p - n
         return when {
             wert > 0 -> 1
@@ -546,7 +546,7 @@ object Investorenbriefe {
         RegexOption.IGNORE_CASE,
     )
 
-    fun nichtGehalten(satz: String, stelle: IntRange): Boolean =
+    fun isNotHeld(satz: String, stelle: IntRange): Boolean =
         E_NICHT_NACH.containsMatchIn(satz.substring(minOf(satz.length, stelle.last + 1)).take(60)) ||
             E_NICHT_VOR.containsMatchIn(satz.substring(0, stelle.first).takeLast(60))
 
@@ -564,11 +564,11 @@ object Investorenbriefe {
     // words before and after. Buy, sell, reduce and short take precedence over mere holding (closest to the
     // action), so that „we sold Intel and bought Microsoft“ is a buy for Microsoft and „we exited our position
     // in Microsoft“ is a sale.
-    fun eigeneAngabe(satz: String, stellen: List<IntRange>): Eigen? {
+    fun ownStatement(satz: String, stellen: List<IntRange>): Eigen? {
         var handlung: Pair<Eigen, Int>? = null
         var haelt = false
         for (r in stellen) {
-            if (nichtGehalten(satz, r)) continue
+            if (isNotHeld(satz, r)) continue
             val anfang = TEILGRENZE.findAll(satz.substring(0, r.first)).lastOrNull()?.range?.last?.plus(1) ?: 0
             val ende = TEILGRENZE.find(satz, minOf(satz.length, r.last + 1))?.range?.first ?: satz.length
             val vor = satz.substring(anfang, r.first).split(R_RAUM).takeLast(12).joinToString(" ")
@@ -596,13 +596,13 @@ object Investorenbriefe {
     // mention and number, or the mention, followed at most by legal form and name parts, then a share in percent.
     private val NACH_NAME_ANTEIL = Regex("^(?:\\s+(?:Corp|Inc|Co|Ltd|plc|Class|Cl|[A-Z][\\p{L}.&'’-]*)\\.?,?){0,3}\\s+\\(?\\d{1,3}[.,]\\d{1,2}\\s?%")
 
-    fun inBestandsliste(text: String, suche: Suche, kontextOk: Boolean): Boolean {
+    fun isInHoldingsList(text: String, suche: Suche, kontextOk: Boolean): Boolean {
         val tabelle = text.lineSequence().any { z ->
-            z.contains('\t') && z.length <= 300 && z.any { it in '0'..'9' } && suche.nennt(z, kontextOk)
+            z.contains('\t') && z.length <= 300 && z.any { it in '0'..'9' } && suche.mentions(z, kontextOk)
         }
         if (tabelle) return true
         return text.lineSequence().any { z ->
-            suche.stellen(z, kontextOk).any { r -> NACH_NAME_ANTEIL.containsMatchIn(z.substring(r.last + 1).take(60)) }
+            suche.placesOf(z, kontextOk).any { r -> NACH_NAME_ANTEIL.containsMatchIn(z.substring(r.last + 1).take(60)) }
         }
     }
 
@@ -614,7 +614,7 @@ object Investorenbriefe {
         RegexOption.IGNORE_CASE,
     )
 
-    fun werbung(text: String): Boolean = WERBUNG.containsMatchIn(text)
+    fun advertisingDisclaimer(text: String): Boolean = WERBUNG.containsMatchIn(text)
 
     // ------------------------------------------------------------ Quarter
 
@@ -629,7 +629,7 @@ object Investorenbriefe {
     private val ORDNUNG = mapOf("first" to 1, "second" to 2, "third" to 3, "fourth" to 4, "1st" to 1, "2nd" to 2, "3rd" to 3, "4th" to 4)
 
     // Quarter or year from link or text; mitJahr: a year number alone is enough (links of annual letters).
-    fun quartal(s: String, mitJahr: Boolean = true): Quartal? {
+    fun quarterOf(s: String, mitJahr: Boolean = true): Quartal? {
         val t = s.lowercase()
         Regex("\\bq([1-4])[\\s_-]*(20\\d\\d)\\b").find(t)?.let { return Quartal(it.groupValues[2].toInt(), it.groupValues[1].toInt()) }
         Regex("(?<![a-z0-9])q([1-4])[\\s_-]*(\\d\\d)(?![0-9])").find(t)?.let { return Quartal(2000 + it.groupValues[2].toInt(), it.groupValues[1].toInt()) }
@@ -647,13 +647,13 @@ object Investorenbriefe {
         Regex("(?<![a-z])(mar|jun|sep|dec)[a-z]*[\\s_-]?(\\d\\d)(?![0-9])").find(t)?.let {
             return Quartal(2000 + it.groupValues[2].toInt(), MONATE_KURZ.getValue(it.groupValues[1]))
         }
-        if (mitJahr) Regex("(?<![0-9])(20\\d\\d)(?![0-9])").findAllSparsam(t).map { it.groupValues[1].toInt() }.filter { it in 2000..2099 }.maxOrNull()?.let { return Quartal(it, 0) }
+        if (mitJahr) Regex("(?<![0-9])(20\\d\\d)(?![0-9])").findAllSparingly(t).map { it.groupValues[1].toInt() }.filter { it in 2000..2099 }.maxOrNull()?.let { return Quartal(it, 0) }
         return null
     }
 
     // Quarter of a letter: from the link, otherwise from the beginning of the text.
-    fun quartalBrief(link: String, text: String): Quartal? =
-        quartal(link.substringAfterLast('/').ifBlank { link }) ?: quartal(text.take(4000), mitJahr = false)
+    fun letterQuarter(link: String, text: String): Quartal? =
+        quarterOf(link.substringAfterLast('/').ifBlank { link }) ?: quarterOf(text.take(4000), mitJahr = false)
 
     // ------------------------------------------------------------ Hits
 
@@ -662,9 +662,9 @@ object Investorenbriefe {
 
     // Excerpt around the mention: the sentence with the mention, plus the next one as long as together at most grenze words.
     // A sentence that is too long is shortened around the mention.
-    fun auszug(saetze: List<String>, i: Int, stelle: IntRange?, grenze: Int = 50): String = auszugStueck(saetze, i, stelle, grenze).text
+    fun excerptOf(saetze: List<String>, i: Int, stelle: IntRange?, grenze: Int = 50): String = excerptPiece(saetze, i, stelle, grenze).text
 
-    fun auszugStueck(saetze: List<String>, i: Int, stelle: IntRange?, grenze: Int = 50): Stueck {
+    fun excerptPiece(saetze: List<String>, i: Int, stelle: IntRange?, grenze: Int = 50): Stueck {
         val satz = saetze[i]
         val w = satz.split(R_RAUM).filter { it.isNotEmpty() }
         if (w.size > grenze) {
@@ -674,20 +674,20 @@ object Investorenbriefe {
         }
         val naechster = saetze.getOrNull(i + 1)
         // The next sentence only if it is complete (ends with a punctuation mark)
-        if (naechster != null && fliesstext(naechster) && R_SCHLUSS.containsMatchIn(naechster)) {
+        if (naechster != null && isProse(naechster) && R_SCHLUSS.containsMatchIn(naechster)) {
             val zusammen = w.size + naechster.split(R_RAUM).count { it.isNotEmpty() }
             if (zusammen <= grenze) return Stueck("$satz $naechster")
         }
         return Stueck(satz)
     }
 
-    fun woerterZahl(s: String): Int = s.split(R_RAUM).count { it.isNotEmpty() && it != "…" }
+    fun wordCount(s: String): Int = s.split(R_RAUM).count { it.isNotEmpty() && it != "…" }
 
     // Passage around an excerpt in the whole letter: the paragraph with the excerpt, plus one paragraph before and after
     // each, as long as together at most grenze words. null if the excerpt cannot be found in the text.
-    fun umfeld(text: String, auszug: String, grenze: Int = 250): String? = umfeldStueck(text, auszug, grenze)?.text
+    fun surroundingText(text: String, auszug: String, grenze: Int = 250): String? = surroundingPiece(text, auszug, grenze)?.text
 
-    fun umfeldStueck(text: String, auszug: String, grenze: Int = 250): Stueck? {
+    fun surroundingPiece(text: String, auszug: String, grenze: Int = 250): Stueck? {
         fun norm(s: String) = s.replace(R_RAUM, " ").trim()
         val schluessel = norm(auszug.removePrefix("… ").removeSuffix(" …")).take(40)
         if (schluessel.isEmpty()) return null
@@ -695,7 +695,7 @@ object Investorenbriefe {
         val i = absaetze.indexOfFirst { it.contains(schluessel) }
         if (i < 0) return null
         val w = absaetze[i].split(' ').filter { it.isNotEmpty() }
-        if (woerterZahl(absaetze[i]) > grenze) {
+        if (wordCount(absaetze[i]) > grenze) {
             // A paragraph that is too long is shortened around the hit, as with the excerpt
             val pos = absaetze[i].indexOf(schluessel)
             val vor = absaetze[i].substring(0, pos).split(' ').count { it.isNotEmpty() }
@@ -704,16 +704,16 @@ object Investorenbriefe {
         }
         val teile = ArrayList<String>()
         teile += absaetze[i]
-        var zahl = woerterZahl(absaetze[i])
+        var zahl = wordCount(absaetze[i])
         // First the paragraph before, then the one after, each only as long as the word count permits
         absaetze.getOrNull(i - 1)?.let { davor ->
-            if (zahl + woerterZahl(davor) <= grenze) {
+            if (zahl + wordCount(davor) <= grenze) {
                 teile.add(0, davor)
-                zahl += woerterZahl(davor)
+                zahl += wordCount(davor)
             }
         }
         absaetze.getOrNull(i + 1)?.let { danach ->
-            if (zahl + woerterZahl(danach) <= grenze) teile += danach
+            if (zahl + wordCount(danach) <= grenze) teile += danach
         }
         return Stueck(teile.joinToString("\n\n"))
     }
@@ -740,38 +740,38 @@ object Investorenbriefe {
 
     // Best sentence of a letter about the stock: running text with a mention, with the most judgement and
     // position words; on a tie the first one. null if the letter does not name the stock in the running text.
-    fun fundstelle(brief: Brief, suche: Suche, name: String): Fundstelle? {
+    fun letterFinding(brief: Brief, suche: Suche, name: String): Fundstelle? {
         val text = brief.text
-        if (text.isBlank() || !suche.vielleicht(text)) return null
-        val kontextOk = suche.kontext(text)
-        val saetze = text.split('\n').flatMap { saetze(it) }
+        if (text.isBlank() || !suche.mayMention(text)) return null
+        val kontextOk = suche.isInContext(text)
+        val saetze = text.split('\n').flatMap { sentencesOf(it) }
         var best = -1
         var bestWert = Int.MIN_VALUE
         var nennungen = 0
         saetze.forEachIndexed { i, s ->
-            if (!fliesstext(s)) return@forEachIndexed
-            val st = suche.stellen(s, kontextOk)
+            if (!isProse(s)) return@forEachIndexed
+            val st = suche.placesOf(s, kontextOk)
             if (st.isEmpty()) return@forEachIndexed
             nennungen++
             val klein = s.lowercase()
             val tokens = R_TOKEN.findAll(klein).map { it.value }.toList()
-            val wert = kotlin.math.abs(zaehlen(tokens, klein, POS)) + kotlin.math.abs(zaehlen(tokens, klein, NEG)) +
-                (if (eigeneAngabe(s, st) != null) 2 else 0) - (if (s.length > 600) 2 else 0)
+            val wert = kotlin.math.abs(countThem(tokens, klein, POS)) + kotlin.math.abs(countThem(tokens, klein, NEG)) +
+                (if (ownStatement(s, st) != null) 2 else 0) - (if (s.length > 600) 2 else 0)
             if (wert > bestWert) { bestWert = wert; best = i }
         }
         if (best < 0) return null
-        val st = suche.stellen(saetze[best], kontextOk)
-        val stueck = auszugStueck(saetze, best, st.firstOrNull())
+        val st = suche.placesOf(saetze[best], kontextOk)
+        val stueck = excerptPiece(saetze, best, st.firstOrNull())
         val a = stueck.text
-        val q = quartal(brief.quartal, mitJahr = true)
-        val ohnePosition = st.isNotEmpty() && st.all { nichtGehalten(saetze[best], it) }
+        val q = quarterOf(brief.quartal, mitJahr = true)
+        val ohnePosition = st.isNotEmpty() && st.all { isNotHeld(saetze[best], it) }
         return Fundstelle(
             absender = brief.absender, name = name, link = brief.link, quartal = q?.text ?: "", schluessel = q?.schluessel ?: 0,
             // Direction from the sentence with the mention; only if it shows none, from the whole excerpt
             auszug = a, gekuerzt = stueck.gekuerzt,
-            richtung = if (ohnePosition && E_BEITRAG.containsMatchIn(saetze[best])) 0 else richtung(saetze[best]).takeIf { it != 0 } ?: richtung(a),
-            eigen = eigeneAngabe(saetze[best], st)?.name ?: "",
-            bestand = inBestandsliste(text, suche, kontextOk), werbung = werbung(text), nennungen = nennungen, sec = brief.form.isNotBlank(),
+            richtung = if (ohnePosition && E_BEITRAG.containsMatchIn(saetze[best])) 0 else directionOf(saetze[best]).takeIf { it != 0 } ?: directionOf(a),
+            eigen = ownStatement(saetze[best], st)?.name ?: "",
+            bestand = isInHoldingsList(text, suche, kontextOk), werbung = advertisingDisclaimer(text), nennungen = nennungen, sec = brief.form.isNotBlank(),
         )
     }
 
@@ -804,7 +804,7 @@ object Investorenbriefe {
 
     // Assessment of a hit. The statement in the letter is newer than the 13F state and takes precedence for the situation.
     // Without any information it stays at „keine Position bekannt“ (no position known), without a sentence on the fit.
-    fun einordnung(f: Fundstelle, art: Art?, f13: F13?, schedule13: Boolean, firma: Boolean): Einordnung {
+    fun findingClassification(f: Fundstelle, art: Art?, f13: F13?, schedule13: Boolean, firma: Boolean): Einordnung {
         val belege = ArrayList<Beleg>()
         if (firma) belege += Beleg.FIRMA_SELBST
         when (f13) {
@@ -854,7 +854,7 @@ object Investorenbriefe {
     data class Zusammenfassung(val absender: Int, val positiv: Int, val negativ: Int, val neutral: Int, val eigeneSache: Int)
 
     // Per sender the newest hit counts.
-    fun zusammenfassung(l: List<Pair<Fundstelle, Einordnung>>): Zusammenfassung {
+    fun summaryOf(l: List<Pair<Fundstelle, Einordnung>>): Zusammenfassung {
         val je = l.groupBy { it.first.absender + "|" + it.first.name }.map { (_, g) -> g.maxBy { it.first.schluessel } }
         return Zusammenfassung(
             je.size, je.count { it.first.richtung > 0 }, je.count { it.first.richtung < 0 }, je.count { it.first.richtung == 0 },
@@ -868,21 +868,21 @@ object Investorenbriefe {
         fun von(r: Int): Int = when { r > 0 -> positiv; r < 0 -> negativ; else -> neutral }
     }
 
-    fun richtungen(l: List<Fundstelle>): Richtungen =
+    fun directionCounts(l: List<Fundstelle>): Richtungen =
         Richtungen(l.count { it.richtung > 0 }, l.count { it.richtung == 0 }, l.count { it.richtung < 0 })
 
     // Selection by direction (-1, 0, 1); without a selection the list stays as it is. The order stays.
-    fun <T> auswahl(l: List<T>, richtung: Int?, von: (T) -> Int): List<T> =
+    fun <T> selectionOf(l: List<T>, richtung: Int?, von: (T) -> Int): List<T> =
         if (richtung == null) l else l.filter { von(it).coerceIn(-1, 1) == richtung }
 
     // Deduplicates hits with the same fund and the same quarter (e.g. several strategies of the same firm
     // in the same quarter such as Brown Advisory or Polen Capital), so that no duplicate/contradictory rows arise.
     // Keeps per group the most informative entry (more mentions, own position statement, holdings list, direct letter, longer excerpt).
-    fun deduplizieren(l: List<Fundstelle>): List<Fundstelle> {
+    fun deduplicate(l: List<Fundstelle>): List<Fundstelle> {
         if (l.size <= 1) return l
-        fun fondsKey(f: Fundstelle): String = f.name.trim().lowercase().ifBlank { f.absender.trim().lowercase() }
-        fun quartalKey(f: Fundstelle): String = if (f.schluessel > 0) "s:${f.schluessel}" else "q:${f.quartal.trim().lowercase()}"
-        fun besser(a: Fundstelle, b: Fundstelle): Boolean {
+        fun fundKey(f: Fundstelle): String = f.name.trim().lowercase().ifBlank { f.absender.trim().lowercase() }
+        fun letterQuarterKey(f: Fundstelle): String = if (f.schluessel > 0) "s:${f.schluessel}" else "q:${f.quartal.trim().lowercase()}"
+        fun isBetterFinding(a: Fundstelle, b: Fundstelle): Boolean {
             if (a.nennungen != b.nennungen) return a.nennungen > b.nennungen
             val aEigen = a.eigen.isNotBlank()
             val bEigen = b.eigen.isNotBlank()
@@ -893,18 +893,18 @@ object Investorenbriefe {
         }
         val map = LinkedHashMap<String, Fundstelle>()
         for (f in l) {
-            val k = fondsKey(f) + "|" + quartalKey(f)
+            val k = fundKey(f) + "|" + letterQuarterKey(f)
             val bisher = map[k]
-            if (bisher == null || besser(f, bisher)) map[k] = f
+            if (bisher == null || isBetterFinding(f, bisher)) map[k] = f
         }
         return map.values.toList()
     }
 
     // Newest first; hits older than monate months before the newest quarter are dropped (without a quarter they stay).
     // Per fund and quarter at most one hit remains.
-    fun aktuelle(l: List<Fundstelle>, heute: java.time.LocalDate, monate: Int = 15): List<Fundstelle> {
+    fun recentFindings(l: List<Fundstelle>, heute: java.time.LocalDate, monate: Int = 15): List<Fundstelle> {
         val grenze = heute.minusMonths(monate.toLong()).let { it.year * 10 + (it.monthValue - 1) / 3 + 1 }
-        return deduplizieren(l.filter { it.schluessel == 0 || it.schluessel >= grenze }).sortedByDescending { it.schluessel }
+        return deduplicate(l.filter { it.schluessel == 0 || it.schluessel >= grenze }).sortedByDescending { it.schluessel }
     }
 
     // ------------------------------------------------------------ SEC: full-text search (efts.sec.gov)
@@ -918,16 +918,16 @@ object Investorenbriefe {
 
     // Search for fund reports (N-CSR, N-CSRS) that name the name close to wort. NEAR(15): at most 15 words
     // apart; this drops reports that only carry the stock in the holdings list.
-    fun secAdresse(name: String, wort: String, von: String, bis: String): String =
+    fun secUrl(name: String, wort: String, von: String, bis: String): String =
         "https://efts.sec.gov/LATEST/search-index?q=" + enc("\"$name\" NEAR(15) $wort") +
             "&forms=N-CSR,N-CSRS&dateRange=custom&startdt=$von&enddt=$bis"
 
     private val json = Json { ignoreUnknownKeys = true }
 
     private fun JsonObject.text(k: String): String = (this[k] as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
-    private fun JsonObject.erstes(k: String): String = ((this[k] as? JsonArray)?.firstOrNull() as? JsonPrimitive)?.content.orEmpty()
+    private fun JsonObject.firstString(k: String): String = ((this[k] as? JsonArray)?.firstOrNull() as? JsonPrimitive)?.content.orEmpty()
 
-    fun secTreffer(antwort: String): List<SecTreffer> = runCatching {
+    fun secSearchHits(antwort: String): List<SecTreffer> = runCatching {
         val o = json.parseToJsonElement(antwort) as JsonObject
         val hits = ((o["hits"] as? JsonObject)?.get("hits") as? JsonArray).orEmpty()
         hits.mapNotNull { h ->
@@ -936,17 +936,17 @@ object Investorenbriefe {
             val src = ho["_source"] as? JsonObject ?: return@mapNotNull null
             val adsh = src.text("adsh").ifBlank { id.substringBefore(':') }
             val datei = id.substringAfter(':', "")
-            val cik = src.erstes("ciks")
+            val cik = src.firstString("ciks")
             if (adsh.isBlank() || datei.isBlank() || cik.isBlank() || !Regex("^[A-Za-z0-9._-]+$").matches(datei)) return@mapNotNull null
             SecTreffer(
                 adsh, cik, datei, src.text("form").ifBlank { src.text("file_type") }, src.text("file_date"),
-                fondsName(src.erstes("display_names")), src.text("period_ending"),
+                fundDisplayName(src.firstString("display_names")), src.text("period_ending"),
             )
         }.distinctBy { it.adsh }
     }.getOrDefault(emptyList())
 
     // „GABELLI GROWTH FUND (CIK 0000806857)“ becomes „Gabelli Growth Fund“; short words up to three letters stay capitalised.
-    fun fondsName(roh: String): String {
+    fun fundDisplayName(roh: String): String {
         val n = roh.replace(Regex("\\s*\\(CIK [0-9]+\\)\\s*"), " ").replace(R_RAUM, " ").trim()
         if (n.any { it.isLowerCase() }) return n
         val klein = setOf("OF", "THE", "AND", "FOR", "IN", "ON", "AT", "BY", "TO")

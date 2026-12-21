@@ -38,13 +38,13 @@ private const val START_BETRAG = 1000.0
 
 // Amount for the input field: whole euros without decimals, otherwise with two, without thousands separator.
 // With the decimal separator of the language (1059,01 instead of 1059.01).
-internal fun testBetragText(b: Double): String = app.tryfolio.engine.Runde9bLogik.betragText(b, Fmt.decimalSep)
+internal fun testAmountText(b: Double): String = app.tryfolio.engine.Runde9bLogik.amountInputText(b, Fmt.decimalSep)
 
-internal fun testBetragLesen(text: String): Double? = betragLesen(text)?.takeIf { it > 0 }
+internal fun parseTestAmount(text: String): Double? = parseAmountText(text)?.takeIf { it > 0 }
 
 // Editing the test portfolio in the crash test: search, amount per security, removal by tapping, start from the real portfolio.
 @Composable
-internal fun TestdepotEditor(state: AppState, eintraege: List<Testdepot.Eintrag>, eigenes: List<ValuedPosition>, onChange: (List<Testdepot.Eintrag>) -> Unit) {
+internal fun TestPortfolioEditor(state: AppState, eintraege: List<Testdepot.Eintrag>, eigenes: List<ValuedPosition>, onChange: (List<Testdepot.Eintrag>) -> Unit) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     var suche by rememberSaveable { mutableStateOf("") }
     var treffer by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
@@ -58,7 +58,7 @@ internal fun TestdepotEditor(state: AppState, eintraege: List<Testdepot.Eintrag>
             delay(350)
             val bekannt = lokal.map { it.first }.toSet()
             val ferne = state.market.search(q).filter { (it.type == "EQUITY" || it.type == "ETF" || it.type == "CRYPTOCURRENCY") && it.symbol !in bekannt }
-            coin = app.tryfolio.market.SecRueckfall.coinSymbole(ferne)
+            coin = app.tryfolio.market.SecRueckfall.coinSymbols(ferne)
             val fern = ferne.map { it.symbol to it.name.ifBlank { it.symbol } }
             treffer = (lokal + fern).distinctBy { it.first }.take(10)
         } catch (e: CancellationException) { throw e } catch (_: Exception) { }
@@ -69,14 +69,14 @@ internal fun TestdepotEditor(state: AppState, eintraege: List<Testdepot.Eintrag>
     )
     if (suche.trim().length >= 2) {
         treffer.filter { (s, _) -> eintraege.none { it.symbol == s } }.forEach { (symbol, name) ->
-            TestdepotTreffer(name, symbol) {
-                onChange(eintraege + Testdepot.Eintrag(symbol, name, Fmt.ausEingabe(START_BETRAG)))
+            TestPortfolioHit(name, symbol) {
+                onChange(eintraege + Testdepot.Eintrag(symbol, name, Fmt.eurosFromInput(START_BETRAG)))
                 suche = ""
             }
         }
-        if (app.tryfolio.market.SecRueckfall.zeigtCoinGecko(treffer.map { it.first }, coin)) CoinGeckoNennung()
+        if (app.tryfolio.market.SecRueckfall.showsCoinGecko(treffer.map { it.first }, coin)) CoinGeckoAttribution()
     }
-    val uebernehmbar = Testdepot.ausDepot(eigenes)
+    val uebernehmbar = Testdepot.entriesFromPortfolio(eigenes)
     if (uebernehmbar.isNotEmpty()) {
         Row(Modifier.padding(horizontal = 20.dp).padding(bottom = 4.dp)) {
             Chip(S.ptTestUebernehmen, active = false) { onChange(uebernehmbar) }
@@ -89,7 +89,7 @@ internal fun TestdepotEditor(state: AppState, eintraege: List<Testdepot.Eintrag>
     }
     eintraege.forEach { e ->
         // The field shows the amount in the display currency; it is stored in euros
-        var text by remember(e.symbol) { mutableStateOf(testBetragText(Fmt.zurEingabe(e.betrag))) }
+        var text by remember(e.symbol) { mutableStateOf(testAmountText(Fmt.eurosToInput(e.betrag))) }
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 4.dp).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(end = 8.dp)) {
                 Text(e.name, style = MaterialTheme.typography.bodyMedium)
@@ -99,7 +99,7 @@ internal fun TestdepotEditor(state: AppState, eintraege: List<Testdepot.Eintrag>
                 value = text,
                 onValueChange = { neu ->
                     text = neu.take(12)
-                    testBetragLesen(text)?.let { b -> onChange(eintraege.map { if (it.symbol == e.symbol) it.copy(betrag = Fmt.ausEingabe(b)) else it }) }
+                    parseTestAmount(text)?.let { b -> onChange(eintraege.map { if (it.symbol == e.symbol) it.copy(betrag = Fmt.eurosFromInput(b)) else it }) }
                 },
                 singleLine = true, suffix = { Text(Fmt.eingabeSymbol) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -107,7 +107,7 @@ internal fun TestdepotEditor(state: AppState, eintraege: List<Testdepot.Eintrag>
             )
             // Drawn cross instead of a text character
             androidx.compose.foundation.Canvas(
-                Modifier.textKlick(14.dp) { onChange(eintraege.filter { it.symbol != e.symbol }) }.padding(horizontal = 14.dp, vertical = 12.dp)
+                Modifier.textClick(14.dp) { onChange(eintraege.filter { it.symbol != e.symbol }) }.padding(horizontal = 14.dp, vertical = 12.dp)
                     .size(14.dp).semantics { contentDescription = S.ptTestEntfernen },
             ) {
                 val d = 1.8.dp.toPx()
@@ -116,11 +116,11 @@ internal fun TestdepotEditor(state: AppState, eintraege: List<Testdepot.Eintrag>
             }
         }
     }
-    if (eintraege.isNotEmpty()) KeyValueRow(S.ptTestSumme, Fmt.euro(eintraege.sumOf { it.betrag }, 0))
+    if (eintraege.isNotEmpty()) KeyValueRow(S.ptTestSumme, Fmt.parseEuroAmount(eintraege.sumOf { it.betrag }, 0))
 }
 
 @Composable
-private fun TestdepotTreffer(name: String, symbol: String, onClick: () -> Unit) {
+private fun TestPortfolioHit(name: String, symbol: String, onClick: () -> Unit) {
     Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 8.dp)) {
         Text(name, style = MaterialTheme.typography.bodyMedium)
         Text(symbol, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -41,7 +41,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import app.tryfolio.plattform.horizontalScrollMaus
+import app.tryfolio.plattform.horizontalMouseScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -113,11 +113,11 @@ object StatColors {
         // Investments subcategories (PURCHASES, PLANS)
         "PURCHASES" -> Kategorie.farben[0]    // Blue
         "PLANS" -> Kategorie.farben[1]        // Ocher
-        else -> if (id.startsWith("SEC:")) Kategorie.farbe(index) else Kategorie.farbe(index + 6)
+        else -> if (id.startsWith("SEC:")) Kategorie.colorFor(index) else Kategorie.colorFor(index + 6)
     }
 
     // Different palette color per rank within one level
-    fun shade(base: Color, index: Int): Color = Kategorie.farbe(index)
+    fun shade(base: Color, index: Int): Color = Kategorie.colorFor(index)
 }
 
 // Statistics per period with bubbles by amount, breakable down to the individual security, and comparison
@@ -127,7 +127,7 @@ object StatColors {
 // Embedded in the Cash tab (since 5.91): with a heading as a section and without its own list, because it sits in the
 // tab's list.
 @Composable
-fun StatistikEingebettet(state: AppState, onOpen: (String) -> Unit) =
+fun EmbeddedStatistics(state: AppState, onOpen: (String) -> Unit) =
     StatisticsContent(state, onOpen, Modifier, eingebettet = true)
 
 // State of the swipe gesture over the circles (since 0.81): versatz is the fraction of the width by which the finger has
@@ -141,17 +141,17 @@ internal class WischSteuerung {
     // Set while a switch completed by swiping is fresh: the circles are then already at the target
     var abgeschlossen = false
 
-    fun abbrechen() { job?.cancel(); job = null; versatz.floatValue = 0f; abgeschlossen = false }
+    fun cancelIt() { job?.cancel(); job = null; versatz.floatValue = 0f; abgeschlossen = false }
 }
 
 // Horizontal swipe gesture for switching periods. draggable consumes only horizontal movement, vertical
 // scrolling of the page over the circles stays free. The movement is attached directly to the finger; on release it runs
-// to the end with distance and momentum (Statistics.wischSchritte) or springs back.
+// to the end with distance and momentum (Statistics.swipeSteps) or springs back.
 // How much progress one finger width brings: 2.4 means that a good two fifths of the width already switch the whole period
 private const val WISCH_FAKTOR = 2.4f
 
 @Composable
-private fun zeitraumWischen(
+private fun periodSwipe(
     steuerung: WischSteuerung,
     lies: () -> Int,
     anzahl: Int,
@@ -166,16 +166,16 @@ private fun zeitraumWischen(
     // of versatz remains. This way a long swipe runs over several periods, pill and circles follow the finger.
     // Period at the start of the gesture: a swipe advances at most one period, even with a lot of momentum (0.84)
     val beginn = remember { intArrayOf(-1) }
-    fun anwenden(rohRelativ: Double) {
+    fun applyTo(rohRelativ: Double) {
         val b = if (beginn[0] >= 0) beginn[0] else lies()
         val roh = ((lies() - b) + rohRelativ).coerceIn(-1.0, 1.0) - (lies() - b)
-        val z = Statistics.ziehen(lies(), roh, gesamt)
+        val z = Statistics.dragTarget(lies(), roh, gesamt)
         if (z.index != lies()) rueckeZu(z.index)
         steuerung.versatz.floatValue = z.versatz.toFloat()
     }
     val zustand = rememberDraggableState { dx ->
         // More sensitive: a short finger movement lets the whole animation between two periods play out (22.11.)
-        anwenden((steuerung.versatz.floatValue - dx * WISCH_FAKTOR / breite[0].coerceAtLeast(1f)).toDouble())
+        applyTo((steuerung.versatz.floatValue - dx * WISCH_FAKTOR / breite[0].coerceAtLeast(1f)).toDouble())
     }
     return Modifier
         .onSizeChanged { breite[0] = it.width.toFloat() }
@@ -188,11 +188,11 @@ private fun zeitraumWischen(
                 val von = steuerung.versatz.floatValue
                 val start = lies()
                 val b = if (beginn[0] >= 0) beginn[0] else start
-                val richtung = Statistics.wischSchritte(von.toDouble(), tempo.toDouble(), start, gesamt).coerceIn(b - 1 - start, b + 1 - start)
+                val richtung = Statistics.swipeSteps(von.toDouble(), tempo.toDouble(), start, gesamt).coerceIn(b - 1 - start, b + 1 - start)
                 steuerung.job = scope.launch {
                     // The target is versatz relative to the period at release; what has already advanced is subtracted
                     animate(von, richtung.toFloat(), tempo, spring(dampingRatio = 1f, stiffness = 380f)) { w, _ ->
-                        anwenden((w - (lies() - start)).toDouble())
+                        applyTo((w - (lies() - start)).toDouble())
                     }
                     steuerung.versatz.floatValue = 0f
                     beginn[0] = -1
@@ -204,10 +204,10 @@ private fun zeitraumWischen(
 
 @Composable
 private fun StatisticsContent(state: AppState, onOpen: (String) -> Unit, modifier: Modifier, seite: Int? = null, onSeite: (Int) -> Unit = {}, eingebettet: Boolean = false) =
-    ProvideBetraegeVerdeckt(state) { StatistikInhalt(state, onOpen, modifier, seite, onSeite, eingebettet) }
+    ProvideHiddenAmounts(state) { StatisticsBody(state, onOpen, modifier, seite, onSeite, eingebettet) }
 
 @Composable
-private fun StatistikInhalt(state: AppState, onOpen: (String) -> Unit, modifier: Modifier, seite: Int?, onSeite: (Int) -> Unit, eingebettet: Boolean) {
+private fun StatisticsBody(state: AppState, onOpen: (String) -> Unit, modifier: Modifier, seite: Int?, onSeite: (Int) -> Unit, eingebettet: Boolean) {
     val account by state.account.collectAsStateWithLifecycle()
     val now = System.currentTimeMillis()
     val months = remember(account.transactions.size) { Statistics.months(account.transactions, now) }
@@ -233,13 +233,13 @@ private fun StatistikInhalt(state: AppState, onOpen: (String) -> Unit, modifier:
         index = neu
     }
     LaunchedEffect(aktiv) { steuerung.abgeschlossen = false }
-    val wischen = zeitraumWischen(steuerung, { index.coerceIn(0, (periods.size - 1).coerceAtLeast(0)) }, periods.size, rueckeZu) { }
+    val wischen = periodSwipe(steuerung, { index.coerceIn(0, (periods.size - 1).coerceAtLeast(0)) }, periods.size, rueckeZu) { }
 
     Column(Modifier.fillMaxWidth().then(modifier)) {
         if (eingebettet) SectionHeader(S.statistics)
         else Text(S.statistics, style = MaterialTheme.typography.headlineLarge, modifier = Modifier.padding(start = 20.dp, top = 4.dp, bottom = 8.dp))
         // Period: months, then year and total
-        MitlaufendeReiter(
+        TrackingTabs(
             anzahl = periods.size,
             stand = { stand.value + steuerung.versatz.floatValue },
             titel = { i ->
@@ -251,7 +251,7 @@ private fun StatistikInhalt(state: AppState, onOpen: (String) -> Unit, modifier:
             },
             modifier = Modifier.padding(vertical = 10.dp),
             klein = true,
-        ) { i -> steuerung.abbrechen(); index = i }
+        ) { i -> steuerung.cancelIt(); index = i }
         val vorige = periods.getOrNull(aktiv - 1)
         val naechste = periods.getOrNull(aktiv + 1)
         if (eingebettet) PeriodPage(account.transactions, periods[aktiv], months, onOpen, eingebettet, wischen, vorige, naechste, steuerung)
@@ -260,18 +260,18 @@ private fun StatistikInhalt(state: AppState, onOpen: (String) -> Unit, modifier:
 }
 
 // Node at the path, null if a step is missing in this tree
-private fun knotenAmPfad(root: Statistics.Node, path: List<String>): Statistics.Node? =
+private fun nodeAtPath(root: Statistics.Node, path: List<String>): Statistics.Node? =
     path.fold(root as Statistics.Node?) { node, id -> node?.children?.firstOrNull { it.id == id } }
 
 // Nodes that a period shows as circles on the desired path (the path is truncated to what it knows)
-private fun kreiseAmPfad(root: Statistics.Node, wunsch: List<String>): List<Statistics.Node> {
-    val k = knotenAmPfad(root, gueltigerPfad(root, wunsch)) ?: root
+private fun bubblesAlongPath(root: Statistics.Node, wunsch: List<String>): List<Statistics.Node> {
+    val k = nodeAtPath(root, validPath(root, wunsch)) ?: root
     return k.children.ifEmpty { listOf(k) }
 }
 
 // Longest part of the path that this period's tree knows. This way the sublevel stays
 // in place when switching periods, as far as it exists there.
-private fun gueltigerPfad(root: Statistics.Node, wunsch: List<String>): List<String> {
+private fun validPath(root: Statistics.Node, wunsch: List<String>): List<String> {
     var knoten = root
     val aus = mutableListOf<String>()
     for (id in wunsch) {
@@ -283,7 +283,7 @@ private fun gueltigerPfad(root: Statistics.Node, wunsch: List<String>): List<Str
 
 // Rows that are newly added on a period switch grow in; on the first build everything appears immediately.
 @Composable
-private fun Einblenden(animiert: Boolean, inhalt: @Composable () -> Unit) {
+private fun FadeIn(animiert: Boolean, inhalt: @Composable () -> Unit) {
     val sichtbar = remember { MutableTransitionState(!animiert).apply { targetState = true } }
     AnimatedVisibility(sichtbar, enter = fadeIn(tween(350)) + expandVertically(tween(350))) { inhalt() }
 }
@@ -310,17 +310,17 @@ private fun PeriodPage(
 
     val root = remember(transactions, period, Fmt.anzeigeWaehrung, Fmt.anzeigeJeEuro, Fmt.kaufkursStand) { Statistics.tree(transactions, period) }
     val prevRoot = remember(transactions, period, Fmt.anzeigeWaehrung, Fmt.anzeigeJeEuro, Fmt.kaufkursStand) { Statistics.previous(period)?.let { Statistics.tree(transactions, it) } }
-    val path = remember(root, wunsch) { gueltigerPfad(root, wunsch) }
-    val current = remember(root, path) { knotenAmPfad(root, path) ?: root }
-    val prevCurrent = remember(prevRoot, path) { prevRoot?.let { knotenAmPfad(it, path) } }
+    val path = remember(root, wunsch) { validPath(root, wunsch) }
+    val current = remember(root, path) { nodeAtPath(root, path) ?: root }
+    val prevCurrent = remember(prevRoot, path) { prevRoot?.let { nodeAtPath(it, path) } }
     // Circles of the neighboring periods on the same path, as they appear after the switch. The previous period
     // of the comparison is usually the same one and is not computed twice.
     val rootVor = remember(transactions, vorige, prevRoot, Fmt.anzeigeWaehrung, Fmt.anzeigeJeEuro, Fmt.kaufkursStand) {
         if (vorige != null && vorige == Statistics.previous(period)) prevRoot else vorige?.let { Statistics.tree(transactions, it) }
     }
     val rootNach = remember(transactions, naechste, Fmt.anzeigeWaehrung, Fmt.anzeigeJeEuro, Fmt.kaufkursStand) { naechste?.let { Statistics.tree(transactions, it) } }
-    val kreiseVor = remember(rootVor, wunsch) { rootVor?.let { kreiseAmPfad(it, wunsch) } }
-    val kreiseNach = remember(rootNach, wunsch) { rootNach?.let { kreiseAmPfad(it, wunsch) } }
+    val kreiseVor = remember(rootVor, wunsch) { rootVor?.let { bubblesAlongPath(it, wunsch) } }
+    val kreiseNach = remember(rootNach, wunsch) { rootNach?.let { bubblesAlongPath(it, wunsch) } }
 
     fun label(node: Statistics.Node): String = if (node.id.startsWith("SEC:")) node.name else S.statNode(node.id)
     fun colorOf(node: Statistics.Node, index: Int): Color = StatColors.forId(node.id, index)
@@ -328,7 +328,7 @@ private fun PeriodPage(
     // The parts of the page; they sit in its own list or embedded one below another
     val blasen: @Composable () -> Unit = {
         if (path.isNotEmpty()) {
-            Row(Modifier.fillMaxWidth().horizontalScrollMaus(rememberScrollState()).padding(horizontal = 20.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().horizontalMouseScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Crumb(S.overview, false) { wunsch = emptyList() }
                 var acc: Statistics.Node? = root
                 path.forEachIndexed { i, id ->
@@ -373,11 +373,11 @@ private fun PeriodPage(
             is Statistics.Period.All -> months.size.coerceAtLeast(1)
         }
         val karten = buildList {
-            add(Triple(S.netCashflow, verdecktEuro(net), if (net >= 0) LocalSignal.current.up else LocalSignal.current.down))
+            add(Triple(S.netCashflow, maskedEuro(net), if (net >= 0) LocalSignal.current.up else LocalSignal.current.down))
             add(Triple(S.investRate, Fmt.pct(rate, 0), null))
-            if (monthsIn > 1) add(Triple(S.averagePerMonth, (if (LocalBetraegeVerdeckt.current) verdeckterBetrag() else Fmt.compactEuro(root.amount / monthsIn)), null))
+            if (monthsIn > 1) add(Triple(S.averagePerMonth, (if (LocalBetraegeVerdeckt.current) hiddenAmountPlaceholder() else Fmt.compactEuro(root.amount / monthsIn)), null))
         }
-        StatKarten(karten, Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp))
+        StatCards(karten, Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp))
     }
     val titel: @Composable () -> Unit = {
         Text(
@@ -393,8 +393,8 @@ private fun PeriodPage(
         val share = if (current.amount > 0 && current.children.isNotEmpty()) n.amount / current.amount * 100 else 100.0
         val delta = prev?.takeIf { it.amount > 0 }?.let { (n.amount / it.amount - 1.0) * 100.0 }
         val expense = n.id == "EXPENSES" || path.firstOrNull() == "EXPENSES"
-        Einblenden(aufgebaut[0]) {
-            MitTrenner(i > 0) {
+        FadeIn(aufgebaut[0]) {
+            WithDivider(i > 0) {
                 CategoryRow(
                     color = colorOf(n, i), title = label(n), amount = n.amount, share = share, delta = delta, count = n.count,
                     invert = expense,
@@ -437,7 +437,7 @@ private fun Crumb(label: String, current: Boolean, onClick: () -> Unit) {
     Text(
         label, style = MaterialTheme.typography.labelMedium,
         color = if (current) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 2.dp).textKnopf(onClick = onClick),
+        modifier = Modifier.padding(horizontal = 2.dp).textButton(onClick = onClick),
     )
 }
 
@@ -457,7 +457,7 @@ private fun StatCard(title: String, value: String, color: Color?, modifier: Modi
 // Tiles side by side if every title and value fits into its column at full size, otherwise one below another
 // across the full width. This way the font always stays the same size.
 @Composable
-private fun StatKarten(karten: List<Triple<String, String, Color?>>, modifier: Modifier) {
+private fun StatCards(karten: List<Triple<String, String, Color?>>, modifier: Modifier) {
     val messer = rememberTextMeasurer()
     val titelStil = MaterialTheme.typography.labelSmall
     val wertStil = MaterialTheme.typography.titleSmall
@@ -497,7 +497,7 @@ private class BlasenZustand(
     val t: Animatable<Float, AnimationVector1D>,
 ) {
     // What is currently visible; starting point in case the next switch already comes in the middle of the animation
-    fun jetzt(): List<Statistics.Bubble> = liste.map { it.bei(t.value.toDouble()) }.filter { it.r > 0.001 }
+    fun nowValue(): List<Statistics.Bubble> = liste.map { it.bei(t.value.toDouble()) }.filter { it.r > 0.001 }
 }
 
 // Packings of the two neighboring periods, anchored to the order of the shown packing, with envelope and colors.
@@ -548,13 +548,13 @@ private fun BubbleField(
     val zustand = remember(ziel) {
         // After a switch by swiping the circles are already at the target: without an animation of their own
         val fertigAm = aus && halter.nachbarn?.let { it.nach == ziel || it.vor == ziel } == true
-        val alt = if (fertigAm) ziel else halter.aktuell?.jetzt().orEmpty()
-        val huelleZiel = Statistics.huelle(ziel)!!
+        val alt = if (fertigAm) ziel else halter.aktuell?.nowValue().orEmpty()
+        val huelleZiel = Statistics.bubbleBounds(ziel)!!
         val farbeNeu = ziel.associate { it.node.id to color(it.node, nodes.indexOf(it.node)) }
         val farbeAlt = halter.aktuell?.farben.orEmpty().filterKeys { k -> alt.any { it.node.id == k } }
         BlasenZustand(
-            liste = Statistics.uebergang(alt, ziel), ziel = ziel,
-            huelleVon = Statistics.huelle(alt) ?: huelleZiel, huelleNach = huelleZiel,
+            liste = Statistics.isTickerTransition(alt, ziel), ziel = ziel,
+            huelleVon = Statistics.bubbleBounds(alt) ?: huelleZiel, huelleNach = huelleZiel,
             farben = farbeAlt + farbeNeu, t = Animatable(if (fertigAm) 1f else 0f),
         ).also { halter.aktuell = it }
     }
@@ -566,7 +566,7 @@ private fun BubbleField(
         val farben = HashMap<String, Color>()
         vorNodes?.let { l -> vor.forEach { b -> farben[b.node.id] = color(b.node, l.indexOf(b.node)) } }
         nachNodes?.let { l -> nach.forEach { b -> farben[b.node.id] = color(b.node, l.indexOf(b.node)) } }
-        Nachbarn(vor, nach, Statistics.huelle(vor), Statistics.huelle(nach), farben).also { halter.nachbarn = it }
+        Nachbarn(vor, nach, Statistics.bubbleBounds(vor), Statistics.bubbleBounds(nach), farben).also { halter.nachbarn = it }
     }
     val kinder = remember(zustand, nachbarn) {
         val vorMap = nachbarn.vor.associateBy { it.node.id }
@@ -580,7 +580,7 @@ private fun BubbleField(
     val hMin = with(dichte) { minHoehe.toPx() }
     val hMax = with(dichte) { maxHoehe.toPx() }
     Layout(
-        content = { kinder.forEach { k -> key(k.id) { KreisInhalt(k, zustand, nachbarn, versatz, label, onTap) } } },
+        content = { kinder.forEach { k -> key(k.id) { CircleContent(k, zustand, nachbarn, versatz, label, onTap) } } },
         modifier = modifier,
     ) { messbare, constraints ->
         val w = constraints.maxWidth
@@ -588,21 +588,21 @@ private fun BubbleField(
         val v = versatz().toDouble()
         val p = abs(v)
         // Height follows the aspect ratio of the envelope and glides between old and new
-        fun hoeheFuer(h: Statistics.Huelle) = (w * (h.hoehe / h.breite)).toFloat().coerceIn(hMin, hMax)
-        fun skala(h: Statistics.Huelle, hoehe: Float) = minOf(w / h.breite, hoehe / h.hoehe).toFloat()
-        val hv = hoeheFuer(zustand.huelleVon); val hn = hoeheFuer(zustand.huelleNach)
-        val sNach = skala(zustand.huelleNach, hn); val sVon = skala(zustand.huelleVon, hv)
+        fun heightForHull(h: Statistics.Huelle) = (w * (h.hoehe / h.breite)).toFloat().coerceIn(hMin, hMax)
+        fun scaleFor(h: Statistics.Huelle, hoehe: Float) = minOf(w / h.breite, hoehe / h.hoehe).toFloat()
+        val hv = heightForHull(zustand.huelleVon); val hn = heightForHull(zustand.huelleNach)
+        val sNach = scaleFor(zustand.huelleNach, hn); val sVon = scaleFor(zustand.huelleVon, hv)
         val hBasis = (hv + (hn - hv) * t).coerceAtLeast(1f)
-        val huelleBasis = Statistics.mische(zustand.huelleVon, zustand.huelleNach, t.toDouble())
+        val huelleBasis = Statistics.interpolateBounds(zustand.huelleVon, zustand.huelleNach, t.toDouble())
         // Envelope of the neighbor in swipe direction, blended in with the finger
         val huelleZiel = if (v > 0) nachbarn.huelleNach else if (v < 0) nachbarn.huelleVor else null
-        val hZiel = huelleZiel?.let { hoeheFuer(it) }
-        val huelle = if (huelleZiel != null) Statistics.mische(huelleBasis, huelleZiel, p) else huelleBasis
+        val hZiel = huelleZiel?.let { heightForHull(it) }
+        val huelle = if (huelleZiel != null) Statistics.interpolateBounds(huelleBasis, huelleZiel, p) else huelleBasis
         val hJetzt = if (hZiel != null) (hBasis + (hZiel - hBasis) * p.toFloat()).coerceAtLeast(1f) else hBasis
-        val sJetzt = skala(huelle, hJetzt)
+        val sJetzt = scaleFor(huelle, hJetzt)
         // Content of a circle that exists only in the neighboring period is built at its target size
-        val sNachbarNach = nachbarn.huelleNach?.let { skala(it, hoeheFuer(it)) } ?: 1f
-        val sNachbarVor = nachbarn.huelleVor?.let { skala(it, hoeheFuer(it)) } ?: 1f
+        val sNachbarNach = nachbarn.huelleNach?.let { scaleFor(it, heightForHull(it)) } ?: 1f
+        val sNachbarVor = nachbarn.huelleVor?.let { scaleFor(it, heightForHull(it)) } ?: 1f
         val platziert = messbare.mapIndexed { i, m ->
             val k = kinder[i]
             val u = k.u
@@ -614,7 +614,7 @@ private fun BubbleField(
                 else -> k.vor!!.r * sNachbarVor * 2
             }.roundToInt().coerceAtLeast(1)
             val basis = u?.bei(t.toDouble())?.takeIf { it.r > 1e-6 }
-            val b = if (v == 0.0) basis else Statistics.versetzt(basis, if (v > 0) k.nach else k.vor, p)
+            val b = if (v == 0.0) basis else Statistics.shiftedSeries(basis, if (v > 0) k.nach else k.vor, p)
             val cx = w / 2f + ((b?.x ?: 0.0) - huelle.mitteX).toFloat() * sJetzt
             val cy = hJetzt / 2f + ((b?.y ?: 0.0) - huelle.mitteY).toFloat() * sJetzt
             val s = if (b == null) 0f else ((b.r * sJetzt * 2) / d).toFloat()
@@ -632,7 +632,7 @@ private fun BubbleField(
 }
 
 @Composable
-private fun KreisInhalt(
+private fun CircleContent(
     k: Kind,
     z: BlasenZustand,
     nachbarn: Nachbarn,
@@ -643,11 +643,11 @@ private fun KreisInhalt(
     val node = k.knoten
     val c = z.farben[k.id] ?: nachbarn.farben[k.id] ?: StatColors.forId(k.id)
     // Amounts as text: in the shown period (before/after during a running switch) and in the neighboring periods
-    val tapNach = verdecktCompactEuro((k.u?.nach ?: k.u?.von ?: k.nach ?: k.vor!!).node.amount)
-    val tapVon = k.u?.von?.let { verdecktCompactEuro(it.node.amount) } ?: tapNach
-    val basisText = k.u?.nach?.let { verdecktCompactEuro(it.node.amount) }
-    val vorText = k.vor?.let { verdecktCompactEuro(it.node.amount) }
-    val nachText = k.nach?.let { verdecktCompactEuro(it.node.amount) }
+    val tapNach = maskedCompactEuro((k.u?.nach ?: k.u?.von ?: k.nach ?: k.vor!!).node.amount)
+    val tapVon = k.u?.von?.let { maskedCompactEuro(it.node.amount) } ?: tapNach
+    val basisText = k.u?.nach?.let { maskedCompactEuro(it.node.amount) }
+    val vorText = k.vor?.let { maskedCompactEuro(it.node.amount) }
+    val nachText = k.nach?.let { maskedCompactEuro(it.node.amount) }
     // Dropped circles can no longer be tapped
     val tippen = k.u?.nach?.let { n -> Modifier.clickable { onTap(n.node) } } ?: Modifier
     // Numbers cross-fade, they do not count up: up to halfway the old amount, after that the new one, faded out
@@ -680,16 +680,16 @@ private fun KreisInhalt(
             // Inner margin by size: text stays within the circle's chord and is made smaller rather than cut off
             val rand = (r * 0.2f).coerceAtLeast(5.dp)
             if (r.value >= 26) {
-                SchrumpfText(
-                    zeigt, color = aufFarbe(c),
+                ShrinkingText(
+                    zeigt, color = contentColorOn(c),
                     style = MaterialTheme.typography.titleMedium.copy(fontSize = (if (big) 20 else 14).sp),
                     modifier = Modifier.padding(horizontal = rand).graphicsLayer { alpha = blende() },
                 )
             }
             // Medium circles get a smaller label so that no circle remains unnamed
             if (r.value >= 30) {
-                SchrumpfText(
-                    label(node), color = aufFarbe(c),
+                ShrinkingText(
+                    label(node), color = contentColorOn(c),
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = (if (big) 12 else 10).sp, lineHeight = (if (big) 16 else 12).sp),
                     modifier = Modifier.padding(horizontal = rand),
                 )
@@ -712,12 +712,12 @@ private fun CategoryRow(color: Color, title: String, amount: Double, share: Doub
         if (logo != null) InstrumentLogo(logo, title, size = 36) else Box(Modifier.size(28.dp).clip(CircleShape).background(color))
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
-            NamenText(title, style = MaterialTheme.typography.titleSmall)
-            Crossfade(verdecktEuro(amount) + (if (count > 0) "  " + S.bookingsCount(count) else ""), animationSpec = blende, label = "betrag") { text ->
-                PunktText(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            NameText(title, style = MaterialTheme.typography.titleSmall)
+            Crossfade(maskedEuro(amount) + (if (count > 0) "  " + S.bookingsCount(count) else ""), animationSpec = blende, label = "betrag") { text ->
+                DotSeparatedText(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             // Share of the total as a bar in the category's color (like the bubble above)
-            LageBalken((anteilZeigt / 100.0).coerceIn(0.0, 1.0), color, Modifier.padding(top = 6.dp))
+            SituationBar((anteilZeigt / 100.0).coerceIn(0.0, 1.0), color, Modifier.padding(top = 6.dp))
         }
         Column(horizontalAlignment = Alignment.End) {
             Crossfade(share, animationSpec = blende, label = "anteilText") { a ->
@@ -736,7 +736,7 @@ private fun CategoryRow(color: Color, title: String, amount: Double, share: Doub
                 }
             }
         }
-        if (onClick != null) { Spacer(Modifier.width(10.dp)); AufklappPfeil(false) }
+        if (onClick != null) { Spacer(Modifier.width(10.dp)); ExpandArrow(false) }
     }
 }
 

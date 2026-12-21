@@ -23,7 +23,7 @@ import androidx.compose.ui.unit.sp
 import app.tryfolio.AppState
 import app.tryfolio.i18n.WikiArtikelTexte
 import app.tryfolio.market.WikiArtikel
-import app.tryfolio.market.ohneAbbruch
+import app.tryfolio.market.rethrowCancellation
 import app.tryfolio.ui.umbruch.Text
 
 // Whole Wikipedia article in the app: own sheet over the security page (swiping down closes it), text with
@@ -36,7 +36,7 @@ internal sealed class ArtikelBlock {
     class Absatz(val text: String) : ArtikelBlock()
 }
 
-internal fun artikelBloecke(a: WikiArtikel.Artikel): List<ArtikelBlock> = buildList {
+internal fun articleBlocks(a: WikiArtikel.Artikel): List<ArtikelBlock> = buildList {
     for (s in a.abschnitte) {
         if (s.ebene > 0 && s.titel.isNotBlank()) add(ArtikelBlock.Kopf(s.ebene, s.titel))
         for (p in s.absaetze) add(ArtikelBlock.Absatz(p.replace(Char(0x00AD).toString(), "")))
@@ -44,39 +44,39 @@ internal fun artikelBloecke(a: WikiArtikel.Artikel): List<ArtikelBlock> = buildL
 }
 
 // Sources of the sheet: only the read article with license and authors
-internal fun wikiArtikelQuellen(url: String, sprache: String, titel: String, deutsch: Boolean): List<QuelleLink> = listOf(
+internal fun wikiArticleSources(url: String, sprache: String, titel: String, deutsch: Boolean): List<QuelleLink> = listOf(
     QuelleLink(WikiArtikelTexte.text(deutsch, "quelle", titel), url),
-    WikiQuellen.lizenz(deutsch),
+    WikiQuellen.licenseText(deutsch),
     QuelleLink(
         WikiArtikelTexte.text(deutsch, "autoren"),
-        WikiArtikel.verlauf(sprache, titel) { java.net.URLEncoder.encode(it, "UTF-8") },
+        WikiArtikel.historyOf(sprache, titel) { java.net.URLEncoder.encode(it, "UTF-8") },
     ),
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun WikiArtikelBlatt(state: AppState, url: String, onDismiss: () -> Unit) {
-    val links = externeLinks()
+internal fun WikiArticleSheet(state: AppState, url: String, onDismiss: () -> Unit) {
+    val links = externalLinks()
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = blattZustandHier(),
+        sheetState = localSheetState(),
         containerColor = MaterialTheme.colorScheme.background,
         shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet),
     ) {
-        WikiArtikelInhalt(url, laden = { sprache, titel -> state.wikiArtikel(sprache, titel) }, onBrowser = { runCatching { links.openUri(url) } }, onBrowserUrl = { u -> runCatching { links.openUri(u) } })
+        WikiArticleContent(url, laden = { sprache, titel -> state.fetchWikiSummary(sprache, titel) }, onBrowser = { runCatching { links.openUri(url) } }, onBrowserUrl = { u -> runCatching { links.openUri(u) } })
     }
 }
 
 // Content of the sheet without window (screenshot tests): title, text or loading note and error, source appendix, "Im Browser lesen"
 @Composable
-internal fun WikiArtikelInhalt(url: String, laden: suspend (String, String) -> WikiArtikel.Ergebnis, onBrowser: () -> Unit, onBrowserUrl: ((String) -> Unit)? = null) {
-    val sprache = remember(url) { WikiArtikel.sprache(url) }
-    val titel = remember(url) { WikiQuellen.titelAusAdresse(url) }
+internal fun WikiArticleContent(url: String, laden: suspend (String, String) -> WikiArtikel.Ergebnis, onBrowser: () -> Unit, onBrowserUrl: ((String) -> Unit)? = null) {
+    val sprache = remember(url) { WikiArtikel.detectLanguage(url) }
+    val titel = remember(url) { WikiQuellen.titleFromUrl(url) }
     var versuch by remember(url) { mutableStateOf(0) }
     var ergebnis by remember(url, versuch) { mutableStateOf<WikiArtikel.Ergebnis?>(null) }
     LaunchedEffect(url, versuch) {
         ergebnis = if (sprache == null || titel == null) WikiArtikel.Ergebnis(null, WikiArtikel.Fehler.LEER)
-        else ohneAbbruch { laden(sprache, titel) }.getOrNull() ?: WikiArtikel.Ergebnis(null, WikiArtikel.Fehler.NETZ)
+        else rethrowCancellation { laden(sprache, titel) }.getOrNull() ?: WikiArtikel.Ergebnis(null, WikiArtikel.Fehler.NETZ)
     }
     val deutsch = app.tryfolio.i18n.I18n.lang == app.tryfolio.data.Lang.DE
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -84,8 +84,8 @@ internal fun WikiArtikelInhalt(url: String, laden: suspend (String, String) -> W
     val artikel = e?.artikel
     // [0.88] If there was a fallback to the English article, its language and address apply (source appendix, browser)
     val lesesprache = artikel?.sprache ?: sprache
-    val leseUrl = if (artikel != null && sprache != null && artikel.sprache != sprache) app.tryfolio.market.WikiRueckfall.artikelAdresse(artikel.sprache, artikel.titel) else url
-    val bloecke = remember(artikel) { artikel?.let { artikelBloecke(it) }.orEmpty() }
+    val leseUrl = if (artikel != null && sprache != null && artikel.sprache != sprache) app.tryfolio.market.WikiRueckfall.countryArticleUrl(artikel.sprache, artikel.titel) else url
+    val bloecke = remember(artikel) { artikel?.let { articleBlocks(it) }.orEmpty() }
     val liste = rememberLazyListState()
     LazyColumn(Modifier.fillMaxWidth(), state = liste, contentPadding = PaddingValues(bottom = 16.dp)) {
             item(key = "kopf", contentType = "kopf") {
@@ -93,7 +93,7 @@ internal fun WikiArtikelInhalt(url: String, laden: suspend (String, String) -> W
                     artikel?.titel?.takeIf { it.isNotBlank() } ?: titel.orEmpty(),
                     style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp),
                 )
-                if (artikel != null) WikiSprachHinweis(artikel.sprache, Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp))
+                if (artikel != null) WikiLanguageNote(artikel.sprache, Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp))
             }
             when {
                 e == null -> item(key = "laedt", contentType = "status") {
@@ -138,7 +138,7 @@ internal fun WikiArtikelInhalt(url: String, laden: suspend (String, String) -> W
                 }
             }
             if (artikel != null && sprache != null) item(key = "quellen", contentType = "quellen") {
-                QuellenAnhang(wikiArtikelQuellen(leseUrl, lesesprache ?: sprache, artikel.titel.ifBlank { titel.orEmpty() }, deutsch), Modifier.padding(top = 16.dp))
+                SourcesAppendix(wikiArticleSources(leseUrl, lesesprache ?: sprache, artikel.titel.ifBlank { titel.orEmpty() }, deutsch), Modifier.padding(top = 16.dp))
             }
             item(key = "browser", contentType = "aktion") {
                 ActionLineWide(WikiArtikelTexte.t("browser"), onClick = { if (onBrowserUrl != null) onBrowserUrl(leseUrl) else onBrowser() })

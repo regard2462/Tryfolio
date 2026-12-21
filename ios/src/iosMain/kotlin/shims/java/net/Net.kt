@@ -6,7 +6,7 @@ import java.nio.charset.Charset
 /* Substitute for java.net.URLEncoder, URLDecoder and URI. */
 
 /** Bytes of a text like String.getBytes: UTF-8 (lone surrogates as '?'), ISO-8859-1/US-ASCII ('?' outside). */
-internal fun textBytes(s: String, charset: Charset): ByteArray = when (charset.name()) {
+internal fun encodeWithCharset(s: String, charset: Charset): ByteArray = when (charset.name()) {
     "ISO-8859-1", "windows-1252" -> ByteArray(s.length) { i -> s[i].code.let { if (it < 256) it.toByte() else '?'.code.toByte() } }
     "US-ASCII" -> ByteArray(s.length) { i -> s[i].code.let { if (it < 128) it.toByte() else '?'.code.toByte() } }
     "UTF-16BE", "UTF-16" -> {
@@ -17,10 +17,10 @@ internal fun textBytes(s: String, charset: Charset): ByteArray = when (charset.n
         }
     }
     "UTF-16LE" -> ByteArray(s.length * 2) { i -> (s[i / 2].code shr (if (i % 2 == 0) 0 else 8)).toByte() }
-    else -> utf8(s)
+    else -> repairUtf8(s)
 }
 
-private fun utf8(s: String): ByteArray {
+private fun repairUtf8(s: String): ByteArray {
     val out = ArrayList<Byte>(s.length)
     var i = 0
     while (i < s.length) {
@@ -49,7 +49,7 @@ private fun utf8(s: String): ByteArray {
 }
 
 /** Bytes as text: UTF-8 (invalid sequences as U+FFFD), ISO-8859-1, US-ASCII, UTF-16. */
-internal fun bytesText(b: ByteArray, charset: Charset): String = when (charset.name()) {
+internal fun decodeWithCharset(b: ByteArray, charset: Charset): String = when (charset.name()) {
     "ISO-8859-1", "windows-1252" -> buildString(b.size) { for (x in b) append((x.toInt() and 0xFF).toChar()) }
     "US-ASCII" -> buildString(b.size) { for (x in b) append(if (x >= 0) x.toInt().toChar() else '�') }
     "UTF-16BE", "UTF-16LE", "UTF-16" -> {
@@ -72,19 +72,19 @@ internal fun bytesText(b: ByteArray, charset: Charset): String = when (charset.n
     else -> b.decodeToString()
 }
 
-private fun zeichensatz(enc: String): Charset =
+private fun charsetNamed(enc: String): Charset =
     try { Charset.forName(enc) } catch (e: IllegalArgumentException) { throw UnsupportedEncodingException(enc) }
 
 object URLEncoder {
     private const val HEX = "0123456789ABCDEF"
 
-    private fun bleibt(c: Char): Boolean = c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c == '.' || c == '-' || c == '*' || c == '_'
+    private fun isUnreservedChar(c: Char): Boolean = c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c == '.' || c == '-' || c == '*' || c == '_'
 
     @Deprecated("Wie in Java: besser mit Zeichensatz", ReplaceWith("encode(s, \"UTF-8\")"))
     fun encode(s: String): String = encode(s, Charset.forName("UTF-8"))
 
     /** Like Java: letters, digits and . - * _ stay, space becomes +, everything else %XX of the bytes. */
-    fun encode(s: String, enc: String): String = encode(s, zeichensatz(enc))
+    fun encode(s: String, enc: String): String = encode(s, charsetNamed(enc))
 
     fun encode(s: String, charset: Charset): String {
         var geaendert = false
@@ -93,12 +93,12 @@ object URLEncoder {
         while (i < s.length) {
             val c = s[i]
             when {
-                bleibt(c) -> { sb.append(c); i++ }
+                isUnreservedChar(c) -> { sb.append(c); i++ }
                 c == ' ' -> { sb.append('+'); geaendert = true; i++ }
                 else -> {
                     val start = i
-                    while (i < s.length && !bleibt(s[i]) && s[i] != ' ') i++
-                    for (b in textBytes(s.substring(start, i), charset)) {
+                    while (i < s.length && !isUnreservedChar(s[i]) && s[i] != ' ') i++
+                    for (b in encodeWithCharset(s.substring(start, i), charset)) {
                         val v = b.toInt() and 0xFF
                         sb.append('%').append(HEX[v shr 4]).append(HEX[v and 0xF])
                     }
@@ -117,7 +117,7 @@ object URLDecoder {
     /** Like Java: + becomes space, %XX sequences are read as bytes in the character set. */
     fun decode(s: String, enc: String): String {
         if (enc.isEmpty()) throw UnsupportedEncodingException("URLDecoder: empty string enc parameter")
-        return decode(s, zeichensatz(enc))
+        return decode(s, charsetNamed(enc))
     }
 
     fun decode(s: String, charset: Charset): String {
@@ -138,7 +138,7 @@ object URLDecoder {
                         bytes += ((h shl 4) or l).toByte()
                         i += 3
                     }
-                    sb.append(bytesText(bytes.toByteArray(), charset))
+                    sb.append(decodeWithCharset(bytes.toByteArray(), charset))
                     geaendert = true
                 }
                 else -> { sb.append(c); i++ }
@@ -179,18 +179,18 @@ class URI(str: String) : Comparable<URI> {
 
     val host: String get() = hostRoh ?: ""
     val rawPath: String get() = pfadRoh ?: ""
-    val path: String get() = pfadRoh?.let { entschluesseln(it) } ?: ""
-    val schemeSpecificPart: String get() = entschluesseln(rawSchemeSpecificPart)
-    val authority: String? get() = rawAuthority?.let { entschluesseln(it) }
-    val userInfo: String? get() = rawUserInfo?.let { entschluesseln(it) }
-    val query: String? get() = rawQuery?.let { entschluesseln(it) }
-    val fragment: String? get() = rawFragment?.let { entschluesseln(it) }
+    val path: String get() = pfadRoh?.let { decrypt(it) } ?: ""
+    val schemeSpecificPart: String get() = decrypt(rawSchemeSpecificPart)
+    val authority: String? get() = rawAuthority?.let { decrypt(it) }
+    val userInfo: String? get() = rawUserInfo?.let { decrypt(it) }
+    val query: String? get() = rawQuery?.let { decrypt(it) }
+    val fragment: String? get() = rawFragment?.let { decrypt(it) }
 
     val isAbsolute: Boolean get() = scheme != null
     val isOpaque: Boolean get() = pfadRoh == null
 
     init {
-        Leser(str).lesen()
+        Leser(str).readFrom()
     }
 
     override fun toString(): String = eingabe
@@ -206,7 +206,7 @@ class URI(str: String) : Comparable<URI> {
         val anfrage: String?
         if (ref.rawAuthority != null) {
             autoritaet = ref.rawAuthority
-            pfad = punkteWeg(ref.rawPath)
+            pfad = removeDotSegments(ref.rawPath)
             anfrage = ref.rawQuery
         } else {
             autoritaet = rawAuthority
@@ -214,12 +214,12 @@ class URI(str: String) : Comparable<URI> {
                 pfad = rawPath
                 anfrage = ref.rawQuery ?: rawQuery
             } else {
-                pfad = if (ref.rawPath.startsWith("/")) punkteWeg(ref.rawPath) else {
+                pfad = if (ref.rawPath.startsWith("/")) removeDotSegments(ref.rawPath) else {
                     val basis = when {
                         rawAuthority != null && rawPath.isEmpty() -> "/"
                         else -> rawPath.substring(0, rawPath.lastIndexOf('/') + 1)
                     }
-                    punkteWeg(basis + ref.rawPath)
+                    removeDotSegments(basis + ref.rawPath)
                 }
                 anfrage = ref.rawQuery
             }
@@ -233,7 +233,7 @@ class URI(str: String) : Comparable<URI> {
         return URI(sb.toString())
     }
 
-    private fun punkteWeg(pfad: String): String {
+    private fun removeDotSegments(pfad: String): String {
         val teile = ArrayList<String>()
         val stuecke = pfad.split('/')
         for ((i, t) in stuecke.withIndex()) {
@@ -256,7 +256,7 @@ class URI(str: String) : Comparable<URI> {
         val n = s.length
 
         fun fehler(grund: String, i: Int): Nothing = throw URISyntaxException(s, grund, i)
-        fun erwartet(was: String, i: Int): Nothing = fehler("Expected $was", i)
+        fun expectedOnes(was: String, i: Int): Nothing = fehler("Expected $was", i)
 
         /** First character in [stop] from [von] before [bis]; otherwise bis. */
         fun suche(von: Int, bis: Int, stop: String): Int {
@@ -266,7 +266,7 @@ class URI(str: String) : Comparable<URI> {
         }
 
         /** Length of a valid character at [i] in the class [klasse] (with %XX and non-ASCII if [maskiert]), otherwise 0. */
-        fun zeichen(i: Int, klasse: String, maskiert: Boolean): Int {
+        fun signsOf(i: Int, klasse: String, maskiert: Boolean): Int {
             val c = s[i]
             if (c.code < 128) {
                 if (c in klasse || (c in 'a'..'z') && klasse.contains('a') || (c in 'A'..'Z') && klasse.contains('A') || (c in '0'..'9') && klasse.contains('0')) return 1
@@ -281,70 +281,70 @@ class URI(str: String) : Comparable<URI> {
             return 0
         }
 
-        fun lauf(von: Int, bis: Int, klasse: String, maskiert: Boolean): Int {
+        fun runOnce(von: Int, bis: Int, klasse: String, maskiert: Boolean): Int {
             var i = von
             while (i < bis) {
-                val l = zeichen(i, klasse, maskiert)
+                val l = signsOf(i, klasse, maskiert)
                 if (l == 0) break
                 i += l
             }
             return i
         }
 
-        fun pruefe(von: Int, bis: Int, klasse: String, maskiert: Boolean, was: String) {
-            val i = lauf(von, bis, klasse, maskiert)
+        fun checkIt(von: Int, bis: Int, klasse: String, maskiert: Boolean, was: String) {
+            val i = runOnce(von, bis, klasse, maskiert)
             if (i < bis) {
                 if (s[i] == '%') fehler("Malformed escape pair", i)
                 fehler("Illegal character in $was", i)
             }
         }
 
-        fun lesen() {
+        fun readFrom() {
             if (n == 0) { pfadRoh = ""; rawSchemeSpecificPart = ""; return }
             val p0 = suche(0, n, "/?#:")
             var p = 0
             if (p0 < n && s[p0] == ':') {
-                if (p0 == 0) erwartet("scheme name", 0)
+                if (p0 == 0) expectedOnes("scheme name", 0)
                 if (s[0] !in 'a'..'z' && s[0] !in 'A'..'Z') fehler("Illegal character in scheme name", 0)
-                pruefe(1, p0, SCHEMA, false, "scheme name")
+                checkIt(1, p0, SCHEMA, false, "scheme name")
                 scheme = s.substring(0, p0)
                 p = p0 + 1
                 if (p < n && s[p] == '/') {
-                    p = hierarchisch(p)
+                    p = parseHierarchicalPart(p)
                 } else {
                     val q = suche(p, n, "#")
-                    if (q == p) erwartet("scheme-specific part", p)
-                    pruefe(p, q, URIC, true, "opaque part")
+                    if (q == p) expectedOnes("scheme-specific part", p)
+                    checkIt(p, q, URIC, true, "opaque part")
                     rawSchemeSpecificPart = s.substring(p, q)
                     p = q
                 }
             } else {
-                p = hierarchisch(0)
+                p = parseHierarchicalPart(0)
             }
             if (p < n && s[p] == '#') {
-                pruefe(p + 1, n, URIC, true, "fragment")
+                checkIt(p + 1, n, URIC, true, "fragment")
                 rawFragment = s.substring(p + 1)
                 p = n
             }
             if (p < n) fehler("end of URI", p)
         }
 
-        fun hierarchisch(start: Int): Int {
+        fun parseHierarchicalPart(start: Int): Int {
             var p = start
             if (p + 1 < n && s[p] == '/' && s[p + 1] == '/') {
                 p += 2
                 val q = suche(p, n, "/?#")
-                if (q > p) p = autoritaet(p, q)
-                else if (q >= n) erwartet("authority", p)
+                if (q > p) p = parseAuthority(p, q)
+                else if (q >= n) expectedOnes("authority", p)
             }
             val q = suche(p, n, "?#")
-            pruefe(p, q, PFAD, true, "path")
+            checkIt(p, q, PFAD, true, "path")
             pfadRoh = s.substring(p, q)
             p = q
             if (p < n && s[p] == '?') {
                 p++
                 val r = suche(p, n, "#")
-                pruefe(p, r, URIC, true, "query")
+                checkIt(p, r, URIC, true, "query")
                 rawQuery = s.substring(p, r)
                 p = r
             }
@@ -352,9 +352,9 @@ class URI(str: String) : Comparable<URI> {
             return p
         }
 
-        fun autoritaet(von: Int, bis: Int): Int {
-            val serverZeichen = lauf(von, bis, SERVER, true) == bis
-            val registerZeichen = lauf(von, bis, REG_NAME, true) == bis
+        fun parseAuthority(von: Int, bis: Int): Int {
+            val serverZeichen = runOnce(von, bis, SERVER, true) == bis
+            val registerZeichen = runOnce(von, bis, REG_NAME, true) == bis
             if (registerZeichen && !serverZeichen) {
                 rawAuthority = s.substring(von, bis)
                 return bis
@@ -364,7 +364,7 @@ class URI(str: String) : Comparable<URI> {
             if (serverZeichen) {
                 try {
                     q = server(von, bis)
-                    if (q < bis) erwartet("end of authority", q)
+                    if (q < bis) expectedOnes("end of authority", q)
                     rawAuthority = s.substring(von, bis)
                 } catch (e: URISyntaxException) {
                     rawUserInfo = null; hostRoh = null; port = -1
@@ -384,7 +384,7 @@ class URI(str: String) : Comparable<URI> {
             var p = von
             val at = suche(p, bis, "/?#@")
             if (at < bis && s[at] == '@') {
-                pruefe(p, at, USERINFO, true, "user info")
+                checkIt(p, at, USERINFO, true, "user info")
                 rawUserInfo = s.substring(p, at)
                 p = at + 1
             }
@@ -396,36 +396,36 @@ class URI(str: String) : Comparable<URI> {
                 hostRoh = s.substring(p, zu + 1)
                 p = zu + 1
             } else {
-                p = rechner(p, bis)
+                p = calculatorFor(p, bis)
             }
             if (p < bis && s[p] == ':') {
                 p++
-                val q = lauf(p, bis, "0", false)
+                val q = runOnce(p, bis, "0", false)
                 if (q > p) {
                     port = s.substring(p, q).toIntOrNull() ?: fehler("Malformed port number", p)
                     p = q
                 }
             }
-            if (p < bis) erwartet("port number", p)
+            if (p < bis) expectedOnes("port number", p)
             return p
         }
 
-        fun ziffernOderBuchstabe(c: Char) = c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9'
+        fun isAsciiAlphanumeric(c: Char) = c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9'
 
-        fun rechner(von: Int, bis: Int): Int {
+        fun calculatorFor(von: Int, bis: Int): Int {
             var p = von
             var letzteMarke = -1
             while (p < bis) {
-                if (!ziffernOderBuchstabe(s[p])) break
+                if (!isAsciiAlphanumeric(s[p])) break
                 letzteMarke = p
                 var q = p
-                while (q < bis && (ziffernOderBuchstabe(s[q]) || s[q] == '-')) q++
+                while (q < bis && (isAsciiAlphanumeric(s[q]) || s[q] == '-')) q++
                 if (s[q - 1] == '-') fehler("Illegal character in hostname", q - 1)
                 p = q
                 if (p < bis && s[p] == '.') p++ else break
             }
             if (p < bis && s[p] != ':') fehler("Illegal character in hostname", p)
-            if (letzteMarke < 0) erwartet("hostname", von)
+            if (letzteMarke < 0) expectedOnes("hostname", von)
             if (letzteMarke > von && s[letzteMarke] !in 'a'..'z' && s[letzteMarke] !in 'A'..'Z') {
                 // IPv4 address?
                 val kandidat = s.substring(von, p)
@@ -454,7 +454,7 @@ class URI(str: String) : Comparable<URI> {
         fun create(str: String): URI = try { URI(str) } catch (e: URISyntaxException) { throw IllegalArgumentException(e.message, e) }
 
         /** Read %XX sequences as UTF-8 (like URI.getPath etc.). */
-        internal fun entschluesseln(s: String): String {
+        internal fun decrypt(s: String): String {
             if (!s.contains('%')) return s
             val sb = StringBuilder(s.length)
             var i = 0

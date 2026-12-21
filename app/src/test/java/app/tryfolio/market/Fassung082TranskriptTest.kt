@@ -33,8 +33,8 @@ class Fassung082TranskriptTest {
     """.trimIndent()
 
     @Test
-    fun sprecherAbschnitteUndAbsaetze() {
-        val a = Transkripte.absaetze(kopfZeilen)
+    fun speakerSectionsAndParagraphs() {
+        val a = Transkripte.paragraphsOf(kopfZeilen)
         val sprecher = a.map { it.sprecher }
         assertEquals(listOf("Operator", "Jane Roe", "John Doe", "Mary Major", "Operator", "Alex Analyst", "John Doe"), sprecher)
         // Role from the header line, also from parentheses, and from an earlier mention
@@ -51,7 +51,7 @@ class Fassung082TranskriptTest {
     }
 
     @Test
-    fun sprecherInDerZeileUndFragerundeOhneUeberschrift() {
+    fun inlineSpeakerAndQandAWithoutHeading() {
         val text = """
             Operator: Welcome to the call. Please go ahead.
             John Doe: Thank you. We delivered a strong quarter.
@@ -59,7 +59,7 @@ class Fassung082TranskriptTest {
             Alex Analyst: How is demand trending?
             John Doe: Demand is solid.
         """.trimIndent()
-        val a = Transkripte.absaetze(text)
+        val a = Transkripte.paragraphsOf(text)
         assertEquals(listOf("Operator", "John Doe", "Operator", "Alex Analyst", "John Doe"), a.map { it.sprecher })
         assertEquals("Thank you. We delivered a strong quarter.", a[1].text)
         assertEquals(Transkripte.Teil.VORBEREITET, a[2].teil)
@@ -68,15 +68,15 @@ class Fassung082TranskriptTest {
     }
 
     @Test
-    fun zeilenOhneSprecherBleibenAbsaetzeOhneNamen() {
-        val a = Transkripte.absaetze("Revenue grew twelve percent in the quarter.\nMargins improved on mix and scale.\nWe raised our outlook.")
+    fun linesWithoutSpeakerStayUnnamedParagraphs() {
+        val a = Transkripte.paragraphsOf("Revenue grew twelve percent in the quarter.\nMargins improved on mix and scale.\nWe raised our outlook.")
         assertEquals(3, a.size)
         assertTrue(a.all { it.sprecher.isEmpty() })
     }
 
     @Test
-    fun satzzeilenSindKeineSprecher() {
-        val a = Transkripte.absaetze("John Doe - Chief Executive Officer\nNote: Results are unaudited.\nSafe Harbor: statements below are forward looking.")
+    fun sentenceLinesAreNoSpeakers() {
+        val a = Transkripte.paragraphsOf("John Doe - Chief Executive Officer\nNote: Results are unaudited.\nSafe Harbor: statements below are forward looking.")
         assertEquals(1, a.size)
         assertEquals("John Doe", a[0].sprecher)
         assertEquals(2, a[0].text.lines().size)
@@ -85,9 +85,9 @@ class Fassung082TranskriptTest {
     private fun html(text: String) = "<html><body>" + text.lines().joinToString("") { "<p>${it.replace("&", "&amp;")}</p>" } + "</body></html>"
 
     @Test
-    fun anlageMitVorbereitetenAussagenWirdGelesen() {
+    fun exhibitWithPreparedRemarksIsRead() {
         val lang = kopfZeilen + "\n" + (1..10).joinToString("\n") { "Mary Major (Chief Financial Officer)\nAnswer $it: " + "We continue to invest in growth and returns. ".repeat(6) }
-        val p = Transkripte.lesen(html(lang), "2026-11-05")
+        val p = Transkripte.readFrom(html(lang), "2026-11-05")
         assertNotNull(p)
         assertEquals("2026-11-05", p!!.datum)
         assertEquals(Transkripte.QUELLE_SEC, p.quelle)
@@ -96,61 +96,61 @@ class Fassung082TranskriptTest {
     }
 
     @Test
-    fun pressemitteilungOhneProtokollKommtNichtDurch() {
+    fun pressReleaseWithoutTranscriptDoesNotPass() {
         val pm = "Example Corp Reports Third Quarter Results\nRevenue was 4.1 billion dollars, up 12 percent. " + "The company will host a conference call today to discuss results. ".repeat(3) +
             "\nOutlook\nThe company expects revenue of 4.3 billion dollars.\n" + (1..40).joinToString("\n") { "Line $it of the financial tables with figures and notes for the quarter ended September." }
-        assertNull(Transkripte.lesen(html(pm), "2026-11-05"))
-        assertNull(Transkripte.lesen(html("Prepared Remarks\nShort."), "2026-11-05"))
+        assertNull(Transkripte.readFrom(html(pm), "2026-11-05"))
+        assertNull(Transkripte.readFrom(html("Prepared Remarks\nShort."), "2026-11-05"))
     }
 
     @Test
-    fun anlageWirdNachDemNamenGewaehlt() {
-        fun verz(vararg n: String) = """{"directory":{"item":[${n.joinToString(",") { "{\"name\":\"$it\"}" }}]}}"""
-        assertEquals("ex992prepared-remarks.htm", Transkripte.anlage(verz("ex991pressrelease.htm", "ex992prepared-remarks.htm", "abc-20261105.htm")))
-        assertEquals("ex99-2.htm", Transkripte.anlage(verz("index.html", "ex99-1.htm", "ex99-2.htm", "R1.htm")))
+    fun exhibitIsChosenByName() {
+        fun directoryStub(vararg n: String) = """{"directory":{"item":[${n.joinToString(",") { "{\"name\":\"$it\"}" }}]}}"""
+        assertEquals("ex992prepared-remarks.htm", Transkripte.findExhibitFile(directoryStub("ex991pressrelease.htm", "ex992prepared-remarks.htm", "abc-20261105.htm")))
+        assertEquals("ex99-2.htm", Transkripte.findExhibitFile(directoryStub("index.html", "ex99-1.htm", "ex99-2.htm", "R1.htm")))
         // Press release alone and presentations do not count
-        assertNull(Transkripte.anlage(verz("ex99-1.htm", "abc-20261105.htm", "ex99-2-presentation.htm")))
-        assertNull(Transkripte.anlage("kein json"))
+        assertNull(Transkripte.findExhibitFile(directoryStub("ex99-1.htm", "abc-20261105.htm", "ex99-2-presentation.htm")))
+        assertNull(Transkripte.findExhibitFile("kein json"))
     }
 
     @Test
-    fun auswahlBevorzugtVorrangDannSec() {
+    fun selectionPrefersPriorityThenSec() {
         val a = listOf(Transkripte.Absatz("A B", "", "Text", Transkripte.Teil.VORBEREITET))
         val sec = Transkripte.Protokoll("2026-11-05", a)
         val andere = Transkripte.Protokoll("2026-11-06", a, "datensatz")
-        assertEquals("datensatz", Transkripte.waehlen(listOf(andere), sec)!!.quelle)
-        assertEquals(Transkripte.QUELLE_SEC, Transkripte.waehlen(listOf(null), sec)!!.quelle)
-        assertEquals(Transkripte.QUELLE_SEC, Transkripte.waehlen(listOf(Transkripte.Protokoll("x", emptyList(), "datensatz")), sec)!!.quelle)
-        assertNull(Transkripte.waehlen(emptyList(), null))
+        assertEquals("datensatz", Transkripte.pickFrom(listOf(andere), sec)!!.quelle)
+        assertEquals(Transkripte.QUELLE_SEC, Transkripte.pickFrom(listOf(null), sec)!!.quelle)
+        assertEquals(Transkripte.QUELLE_SEC, Transkripte.pickFrom(listOf(Transkripte.Protokoll("x", emptyList(), "datensatz")), sec)!!.quelle)
+        assertNull(Transkripte.pickFrom(emptyList(), null))
     }
 
     @Test
-    fun hoechstensVierzigAbsaetzeSichtbar() {
+    fun atMostFortyParagraphsVisible() {
         val a = (1..95).map { Transkripte.Absatz("S", "", "t$it", Transkripte.Teil.VORBEREITET) }
-        assertEquals(40, Transkripte.sichtbar(a).size)
-        assertEquals(80, Transkripte.sichtbar(a, 80).size)
-        assertEquals(95, Transkripte.sichtbar(a, 200).size)
-        assertFalse(Transkripte.sichtbar(emptyList()).isNotEmpty())
+        assertEquals(40, Transkripte.isShown(a).size)
+        assertEquals(80, Transkripte.isShown(a, 80).size)
+        assertEquals(95, Transkripte.isShown(a, 200).size)
+        assertFalse(Transkripte.isShown(emptyList()).isNotEmpty())
     }
 
     private class Netz : FirmenAbruf {
         var abrufe = 0
         override suspend fun sec(url: String): String? { abrufe++; return null }
-        override suspend fun secStrom(url: String, lesen: (InputStream) -> Xbrl.Gelesen): Xbrl.Gelesen? { abrufe++; return null }
-        override suspend fun gleif(url: String): String? = null
+        override suspend fun secStream(url: String, lesen: (InputStream) -> Xbrl.Gelesen): Xbrl.Gelesen? { abrufe++; return null }
+        override suspend fun fetchGleif(url: String): String? = null
     }
 
     private class Platte : FirmenSpeicher {
-        override fun lesen(name: String): String? = null
-        override fun schreiben(name: String, text: String) {}
+        override fun readFrom(name: String): String? = null
+        override fun writeOut(name: String, text: String) {}
     }
 
     @Test
-    fun ohneSecZugangKeinAbruf() = runBlocking {
+    fun noFetchWithoutSecAccess() = runBlocking {
         val netz = Netz()
         val d = Firmenberichte(netz, Platte(), { 1_000_000_000_000L }, { })
-        assertNull(d.transkript("NVDA", false))
-        assertNull(d.transkript("NVDA", true))
+        assertNull(d.earningsTranscript("NVDA", false))
+        assertNull(d.earningsTranscript("NVDA", true))
         assertEquals(0, netz.abrufe)
     }
 }

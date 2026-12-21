@@ -48,7 +48,7 @@ object FinderEtfLauf {
     // State of the most recently chosen ETF; the UI only reads it.
     val zustand = MutableStateFlow<Stand?>(null)
 
-    // Trading currency of the stocks that are not in the catalog: aktienfinderAuffrischen reads it for market capitalization and balance sheet.
+    // Trading currency of the stocks that are not in the catalog: refreshStockFinder reads it for market capitalization and balance sheet.
     val waehrungen = ConcurrentHashMap<String, String>()
 
     private val fertige = ConcurrentHashMap<String, Stand>()
@@ -69,12 +69,12 @@ object FinderEtfLauf {
     private var job: Job? = null
     private var jobCode: String? = null
 
-    // Valuable stocks of a loaded ETF (empty as long as it is not loaded), for finderAktienIm.
-    fun aktien(code: String): List<Catalog.Stock> = fertige[code]?.abbildung?.aktien.orEmpty()
+    // Valuable stocks of a loaded ETF (empty as long as it is not loaded), for finderStocksIn.
+    fun stocksOf(code: String): List<Catalog.Stock> = fertige[code]?.abbildung?.aktien.orEmpty()
 
-    fun stand(code: String): Stand? = fertige[code]
+    fun stateOf(code: String): Stand? = fertige[code]
 
-    fun abbrechen() {
+    fun cancelIt() {
         job?.cancel()
         job = null
         jobCode = null
@@ -82,21 +82,21 @@ object FinderEtfLauf {
 
     // Loads the holdings (or takes the fresh remembered ones) and then starts the finder with the valuable stocks.
     // weitere: assign the next batch of the never-searched positions (otherwise only the first batch, then remembered hits)
-    fun starten(state: AppState, symbol: String, name: String, gewichte: Map<Aktienfinder.Bereich, Double>, neu: Boolean = false, weitere: Boolean = false) {
+    fun startUp(state: AppState, symbol: String, name: String, gewichte: Map<Aktienfinder.Bereich, Double>, neu: Boolean = false, weitere: Boolean = false) {
         val code = FinderEtf.code(symbol)
         if (!neu && job?.isActive == true && jobCode == code) return
         job?.cancel()
         jobCode = code
         job = state.hintergrundScope.launch {
             val frisch = fertige[code]?.takeIf { !neu && System.currentTimeMillis() - it.geladenAm < FRISCH_MS }
-            val stand = frisch ?: laden(state, symbol, name, weitere)
+            val stand = frisch ?: loadFrom(state, symbol, name, weitere)
             zustand.value = stand
             val a = stand.abbildung
-            if (stand.phase == Phase.FERTIG && a != null && a.aktien.isNotEmpty()) FinderLauf.starten(state, code, a.aktien, gewichte)
+            if (stand.phase == Phase.FERTIG && a != null && a.aktien.isNotEmpty()) FinderLauf.startUp(state, code, a.aktien, gewichte)
         }
     }
 
-    private suspend fun laden(state: AppState, symbol: String, name: String, weitere: Boolean): Stand {
+    private suspend fun loadFrom(state: AppState, symbol: String, name: String, weitere: Boolean): Stand {
         val code = FinderEtf.code(symbol)
         val za = zuordnungen.getOrPut(code) { Zuordnung() }
         zustand.value = Stand(symbol, name, Phase.BESTAND)
@@ -109,12 +109,12 @@ object FinderEtfLauf {
             tag = nport.stand
             nport.komponenten
         } else {
-            val yahoo = try { state.etfBestand(symbol) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+            val yahoo = try { state.etfHoldings(symbol) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
             nurZehn = true
             yahoo?.positionen.orEmpty().filter { it.anteil.isFinite() && it.anteil > 0 }
-                .map { Komponenten.Komponente(it.symbol, NportBestand.kurzname(it.name), it.anteil, null, "") }
+                .map { Komponenten.Komponente(it.symbol, NportBestand.shortSecurityName(it.name), it.anteil, null, "") }
         }
-        if (komponenten.size < 2 || FinderEtf.nurAnleihen(komponenten)) {
+        if (komponenten.size < 2 || FinderEtf.isBondsOnly(komponenten)) {
             return Stand(symbol, name, Phase.KEINER, nurZehn = nurZehn, herkunft = herkunft).also { fertige.remove(code) }
         }
         val katalog = withContext(Dispatchers.IO) { Catalog.get() }.aktien.associateBy { it.s }
@@ -131,7 +131,7 @@ object FinderEtfLauf {
             val platz = Semaphore(3)
             suspend fun suchen(liste: List<Komponenten.Komponente>, neuVersuch: Boolean) {
                 coroutineScope {
-                    liste.map { k -> async { platz.withPermit { k.isin to state.symbolZuIsin(k.isin, neuVersuch) } } }.awaitAll()
+                    liste.map { k -> async { platz.withPermit { k.isin to state.symbolForIsin(k.isin, neuVersuch) } } }.awaitAll()
                 }.forEach { (isin, s) ->
                     if (s != null) {
                         gefunden[isin] = s
@@ -161,18 +161,18 @@ object FinderEtfLauf {
         val ungesucht = alle.count { it.isin !in za.versucht && it.isin !in za.gefunden }
 
         // Stocks outside the catalog: trading currency from the price; a symbol without a price at Yahoo is not valued
-        var abb = FinderEtf.abbilden(zugeordnet, katalog) { waehrungen[it].orEmpty() }
+        var abb = FinderEtf.mapHoldings(zugeordnet, katalog) { waehrungen[it].orEmpty() }
         val fremd = abb.aktien.filter { katalog[it.s] == null }.map { it.s }
         if (fremd.isNotEmpty()) {
             val kurse = HashMap<String, app.tryfolio.data.Quote>()
             for (stapel in fremd.chunked(40)) {
-                kurse.putAll(try { state.durchbruchKurse(stapel, nurSammel = true) } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyMap() })
+                kurse.putAll(try { state.breakthroughQuotes(stapel, nurSammel = true) } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyMap() })
             }
             kurse.forEach { (s, q) -> q.nativeCurrency.takeIf { it.isNotBlank() }?.let { waehrungen[s] = it } }
             // If no response at all came (outage), all stay; otherwise symbols without a price drop out
             val ohneKurs = if (kurse.isEmpty()) emptySet() else fremd.filter { it !in kurse }.toSet()
             if (ohneKurs.isNotEmpty()) zugeordnet = zugeordnet.map { if (it.symbol in ohneKurs) it.copy(symbol = "") else it }
-            abb = FinderEtf.abbilden(zugeordnet, katalog) { waehrungen[it].orEmpty() }
+            abb = FinderEtf.mapHoldings(zugeordnet, katalog) { waehrungen[it].orEmpty() }
         }
         val ergebnis = Stand(symbol, name, Phase.FERTIG, abb, stand = tag, nurZehn = nurZehn, herkunft = herkunft, geladenAm = System.currentTimeMillis(), weitere = ungesucht)
         fertige[code] = ergebnis

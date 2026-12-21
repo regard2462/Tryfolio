@@ -20,18 +20,18 @@ class SeitenstapelHaltenTest {
     }
 
     @Test(timeout = 20_000)
-    fun seiteImAuslaufGreifenHeisstOffen() {
+    fun grabbingPageDuringFlingMeansOpen() {
         val s = Seitenstapel(CoroutineScope(Dispatchers.Unconfined + Takt()), emptyList()).also { it.hoehe = 2000f }
-        s.oeffnen("search")
-        val e = s.oberste()!!
+        s.openResource("search")
+        val e = s.topEntry()!!
         // Run-out in progress: the page counts as leaving, the back button would be blocked
         e.geht = true
         assertTrue(s.leer)
-        e.halten()
+        e.buyAndHold()
         assertFalse(e.geht)
         assertFalse(s.leer)
-        assertEquals(e, s.oberste())
-        e.zurueck()
+        assertEquals(e, s.topEntry())
+        e.navigateBack()
         assertEquals(0f, e.y, 0.001f)
         assertEquals(listOf("search"), s.offen.map { it.route })
     }

@@ -8,7 +8,7 @@ import java.time.Instant
 // the break time takes up no width, the line runs through. Times (crosshair, time edge) remain real times.
 data class TagesAchse(val first: Long, val second: Long, val pausen: List<Pair<Long, Long>> = emptyList()) {
     // Time without the breaks before it: a time within the break sits at the break start
-    fun komp(t: Long): Long {
+    fun compressTime(t: Long): Long {
         var abzug = 0L
         for ((von, bis) in pausen) {
             if (t >= bis) abzug += bis - von else if (t > von) abzug += t - von
@@ -17,17 +17,17 @@ data class TagesAchse(val first: Long, val second: Long, val pausen: List<Pair<L
     }
 
     // Total length of the axis without breaks
-    val laenge: Long get() = komp(second) - komp(first)
+    val laenge: Long get() = compressTime(second) - compressTime(first)
 
     // Position of t on the axis as a fraction 0 to 1; outside at the edge
-    fun anteil(t: Long): Float {
+    fun shareOf(t: Long): Float {
         val l = laenge
         if (l <= 0L) return 0f
-        return ((komp(t) - komp(first)).coerceIn(0L, l).toFloat() / l.toFloat())
+        return ((compressTime(t) - compressTime(first)).coerceIn(0L, l).toFloat() / l.toFloat())
     }
 
     // Is there a break between the two times whose time the axis compresses?
-    fun pauseZwischen(a: Long, b: Long): Boolean = pausen.any { (von, bis) -> a <= von && b >= bis }
+    fun isPauseBetween(a: Long, b: Long): Boolean = pausen.any { (von, bis) -> a <= von && b >= bis }
 }
 
 object Handelspausen {
@@ -36,7 +36,7 @@ object Handelspausen {
     // showing a gap or a straight line across hours. Times under the finger remain real.
     const val LUECKE_REST_MS = 2 * 60_000L
 
-    fun luecken(kerzen: List<Candle>, start: Long, ende: Long, pausen: List<Pair<Long, Long>>): List<Pair<Long, Long>> {
+    fun dataGaps(kerzen: List<Candle>, start: Long, ende: Long, pausen: List<Pair<Long, Long>>): List<Pair<Long, Long>> {
         val aus = ArrayList<Pair<Long, Long>>()
         for (i in 1 until kerzen.size) {
             val a = kerzen[i - 1].t
@@ -57,9 +57,9 @@ object Handelspausen {
 
     // Breaks of the venue of symbol on the day on which the axis starts: the time between two sessions according to exchange hours. Only breaks
     // that lie entirely within the window and in which there is no price (prices during the break would mean: the times are wrong, then the axis stays linear).
-    fun pausen(symbol: String?, start: Long, ende: Long, kerzen: List<Candle>): List<Pair<Long, Long>> {
+    fun tradingPauses(symbol: String?, start: Long, ende: Long, kerzen: List<Candle>): List<Pair<Long, Long>> {
         if (symbol == null || ende <= start) return emptyList()
-        val platz = Intraday.platz(symbol) ?: return emptyList()
+        val platz = Intraday.placeFor(symbol) ?: return emptyList()
         val zone = platz.handel.zone
         val tag = Instant.ofEpochMilli(start).atZone(zone).toLocalDate()
         val sitzungen = platz.handel.sitzungenAm(tag)

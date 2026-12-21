@@ -13,12 +13,12 @@ object WertNachrichten {
     const val GLEICHZEITIG = 4
 
     // This many securities are fetched together so that at most GLEICHZEITIG fetches run.
-    fun werteJeGruppe(gleichzeitig: Int = GLEICHZEITIG): Int = (gleichzeitig / 2).coerceAtLeast(1)
+    fun symbolsPerGroup(gleichzeitig: Int = GLEICHZEITIG): Int = (gleichzeitig / 2).coerceAtLeast(1)
 
     // Newest first, the same headline (ignoring case) only once; on a tie Yahoo stays.
     // If an item has no time, that of the same headline from the other feed applies (then the version without a time is not in front).
     // rang: 0 = is about the company, larger = company only in passing; such items come after the others.
-    fun <T> zusammen(yahoo: List<T>, google: List<T>, titel: (T) -> String, zeit: (T) -> Long, max: Int = JE_WERT, rang: (T) -> Int = { 0 }): List<T> {
+    fun <T> joinTogether(yahoo: List<T>, google: List<T>, titel: (T) -> String, zeit: (T) -> Long, max: Int = JE_WERT, rang: (T) -> Int = { 0 }): List<T> {
         val alle = yahoo + google
         val besteZeit = HashMap<String, T>()
         for (n in alle) {
@@ -31,9 +31,9 @@ object WertNachrichten {
     }
 
     // Whether an item names the security: title or text contain one of the terms (name without legal form, ticker with "$" in front,
-    // see Wichtig.depotBegriffe). Without terms every item counts as related.
-    fun bezogen(titel: String, text: String, begriffe: List<String>): Boolean =
-        begriffe.isEmpty() || begriffe.any { Wichtig.trifft(titel, it) || Wichtig.trifft(text, it) }
+    // see Wichtig.portfolioSearchTerms). Without terms every item counts as related.
+    fun isRelatedTo(titel: String, text: String, begriffe: List<String>): Boolean =
+        begriffe.isEmpty() || begriffe.any { Wichtig.isWordMatch(titel, it) || Wichtig.isWordMatch(text, it) }
 
     // ---- [0.86] Company relation for ambiguous short names ("Yamato" for Yamato Holdings: anime, drum group, football player, battleship)
 
@@ -42,25 +42,25 @@ object WertNachrichten {
     )
 
     // Name with additions such as Holdings, Group or Motors, but without legal form: "Yamato Holdings Co., Ltd." -> "Yamato Holdings"
-    fun vollerName(name: String): String =
+    fun fullName(name: String): String =
         name.replace(Regex("\\(.*?\\)"), " ").replace(RECHTSFORM_STRIKT, "").trim().trimEnd(',', '.', ' ')
             .replace(Regex("(?i)^the\\s+"), "").replace(Regex("\\s+"), " ")
 
-    private fun kernname(name: String): String = app.tryfolio.market.Firmenname.bereinigt(name)
+    private fun coreName(name: String): String = app.tryfolio.market.Firmenname.cleaned(name)
 
     // A single word without the shape of a ticker (not SAP, BASF, ASML): can be a first name, place, work or everyday word
-    fun mehrdeutigerKurzname(name: String): Boolean {
-        val k = kernname(name)
+    fun isAmbiguousShortName(name: String): Boolean {
+        val k = coreName(name)
         if (k.isBlank() || k.contains(' ')) return false
         return !(k.length >= 2 && k.all { it.isUpperCase() || it.isDigit() })
     }
 
     // Search query to Google News: the full name if it says more than the short name; otherwise the short name with company words added
-    fun googleAnfrage(name: String, deutsch: Boolean): String {
-        val kern = kernname(name)
+    fun googleQuery(name: String, deutsch: Boolean): String {
+        val kern = coreName(name)
         if (kern.isBlank()) return ""
-        if (!mehrdeutigerKurzname(name)) return "\"" + kern + "\""
-        val voll = vollerName(name)
+        if (!isAmbiguousShortName(name)) return "\"" + kern + "\""
+        val voll = fullName(name)
         if (voll.length > kern.length && voll.startsWith(kern, ignoreCase = true)) return "\"" + voll + "\""
         return "\"" + kern + "\" (" + (if (deutsch) "Aktie OR Konzern OR Unternehmen" else "stock OR shares OR company") + ")"
     }
@@ -79,18 +79,18 @@ object WertNachrichten {
     // Whether an item concerns the company as a company when the name is an ambiguous word. An item from the name search must carry the
     // full name, a ticker with a price symbol or the word with company context; entertainment, sports and culture without a strong
     // company hint are always dropped. Tickers and multi-word names stay as before.
-    fun firmenmeldung(titel: String, text: String, name: String, symbol: String, ausSuche: Boolean): Boolean {
-        if (!mehrdeutigerKurzname(name)) return true
+    fun isCompanyNews(titel: String, text: String, name: String, symbol: String, ausSuche: Boolean): Boolean {
+        if (!isAmbiguousShortName(name)) return true
         val t = "$titel $text"
         val stark = FIRMA_STARK.containsMatchIn(t)
         if (NICHT_FIRMA.containsMatchIn(titel) && !stark) return false
         if (!ausSuche) return true
-        val kern = kernname(name)
-        val voll = vollerName(name)
+        val kern = coreName(name)
+        val voll = fullName(name)
         if (voll.length > kern.length && Regex("(?i)\\b" + Regex.escape(voll) + "\\b").containsMatchIn(t)) return true
-        val begriffe = Wichtig.depotBegriffe(listOf(name), listOf(symbol))
-        if (begriffe.any { it.startsWith("$") && Wichtig.trifft(t, it) }) return true
-        return begriffe.any { !it.startsWith("$") && Wichtig.trifft(titel, it) } && (stark || FIRMA_BREIT.containsMatchIn(t))
+        val begriffe = Wichtig.portfolioSearchTerms(listOf(name), listOf(symbol))
+        if (begriffe.any { it.startsWith("$") && Wichtig.isWordMatch(t, it) }) return true
+        return begriffe.any { !it.startsWith("$") && Wichtig.isWordMatch(titel, it) } && (stark || FIRMA_BREIT.containsMatchIn(t))
     }
 
     // Commodities: the name is an everyday word and part of many companies and people („Leon Gold“, „Cabral Gold“). An item belongs to the
@@ -108,7 +108,7 @@ object WertNachrichten {
     // Endings with which a commodity name forms a market word: Goldpreis, Goldkurs, Ölpreise, Silberunze, Goldrally
     private val MARKTENDUNG = listOf("preis", "kurs", "notier", "unze", "rally", "rallye", "future", "etf", "nachfrage", "markt", "reserve")
 
-    private fun nennt(text: String, begriff: String): Boolean {
+    private fun mentions(text: String, begriff: String): Boolean {
         val b = begriff.lowercase()
         if (b.isBlank()) return false
         if (b.contains(' ')) return text.lowercase().contains(b)
@@ -127,13 +127,13 @@ object WertNachrichten {
         "SB=F" to listOf("Sugar", "Zucker"), "CT=F" to listOf("Cotton", "Baumwolle"),
     )
 
-    fun rohstoffBegriffe(symbol: String, name: String): List<String> =
+    fun commodityTerms(symbol: String, name: String): List<String> =
         (ROHSTOFF_BEGRIFFE[symbol.uppercase()].orEmpty() + name.substringBefore('(').trim()).filter { it.isNotBlank() }.distinct()
 
-    fun rohstoffBezogen(titel: String, text: String, begriffe: List<String>): Boolean {
+    fun isCommodityRelated(titel: String, text: String, begriffe: List<String>): Boolean {
         if (begriffe.isEmpty()) return true
         val t = titel + " " + text
-        if (begriffe.none { nennt(t, it) }) return false
+        if (begriffe.none { mentions(t, it) }) return false
         if (FIRMENWORT.containsMatchIn(titel)) return false
         return MARKTWORT.containsMatchIn(t)
     }
@@ -142,7 +142,7 @@ object WertNachrichten {
     fun quelle(link: String): String = if ("news.google." in link) "Google News" else "Yahoo Finance"
 
     // Headline on the security as an entry of the news page: for the „Depot“ tab, the sheet and remembering.
-    fun eintrag(n: MarketApi.NewsItem): Rss.Eintrag = Rss.Eintrag(
+    fun entryFor(n: MarketApi.NewsItem): Rss.Eintrag = Rss.Eintrag(
         titel = n.title, link = n.link, zeit = n.published, zusammenfassung = n.summary, herausgeber = n.source,
         quelle = quelle(n.link), kategorien = setOf(Rss.Kategorie.UNTERNEHMEN), zusammenfassungGekuerzt = n.summaryGekuerzt,
     )

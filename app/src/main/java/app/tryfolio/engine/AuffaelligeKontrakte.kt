@@ -24,25 +24,25 @@ object AuffaelligeKontrakte {
 
     const val MAX_ABSTAND = 0.5
 
-    fun verhaeltnis(k: Kontrakt): Double = if (k.offen <= 0L) 0.0 else k.umsatz.toDouble() / k.offen
+    fun ratioOf(k: Kontrakt): Double = if (k.offen <= 0L) 0.0 else k.umsatz.toDouble() / k.offen
 
     // Null if the price is missing or no contract passes the filter
-    fun auswerten(kurs: Double, kontrakte: List<Kontrakt>, minVolumen: Long, art: Art, jetztS: Long, max: Int = JE_WERT): Wert? {
+    fun evaluate(kurs: Double, kontrakte: List<Kontrakt>, minVolumen: Long, art: Art, jetztS: Long, max: Int = JE_WERT): Wert? {
         if (kurs <= 0) return null
         val gueltig = kontrakte.filter { it.verfall > jetztS - TAG_S }
-        if (Optionsanalyse.ohneOffene(gueltig)) return null
+        if (Optionsanalyse.hasNoOpenInterest(gueltig)) return null
         val zeilen = gueltig
             .filter { it.umsatz >= minVolumen && it.umsatz > 0 }
             .filter { art == Art.ALLE || (art == Art.CALLS) == it.call }
-            .filter { Optionsanalyse.auffaellig(it, jetztS) }
+            .filter { Optionsanalyse.isNotable(it, jetztS) }
             // Deep in or far out of the money (strike more than half away from the price) is no signal, only a hedge or a lottery ticket
             .filter { kotlin.math.abs(it.strike / kurs - 1) <= MAX_ABSTAND }
-            .map { Zeile(it, verhaeltnis(it), it.strike / kurs - 1, Optionsanalyse.praemie(it)) }
+            .map { Zeile(it, ratioOf(it), it.strike / kurs - 1, Optionsanalyse.premiumOf(it)) }
             // New contracts without a factor follow those with a factor, sorted by volume
             .sortedWith(compareByDescending<Zeile> { it.verhaeltnis }.thenByDescending { it.kontrakt.umsatz })
             .take(max)
         if (zeilen.isEmpty()) return null
-        val umsatz = Optionsanalyse.umsatz(gueltig, jetztS)
+        val umsatz = Optionsanalyse.revenueOf(gueltig, jetztS)
         return Wert(zeilen, umsatz.calls, umsatz.puts)
     }
 }

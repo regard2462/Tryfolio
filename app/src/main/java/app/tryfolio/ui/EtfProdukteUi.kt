@@ -33,7 +33,7 @@ import app.tryfolio.i18n.I18n
 // Universe "ETF-Produkte" (ETF products) in the stock finder: the ETFs themselves, filtered by expense ratio, fund volume, leverage, provider and distribution,
 // with search by name, ticker and index. EtfProdukteLauf collects the data in the background (engine/EtfProdukte.kt computes).
 
-internal fun epText(key: String, vararg w: String): String = EtfProdukteTexte.t(key, *w)
+internal fun etfProductText(key: String, vararg w: String): String = EtfProdukteTexte.t(key, *w)
 
 // Selection stays until the program ends
 internal object EtfProdukteWahl {
@@ -48,26 +48,26 @@ internal object EtfProdukteWahl {
 }
 
 // Volume in millions as text: 1,400,000 million are 1.4 trillion, 783,000 million are 783 billion.
-internal fun epVolumenText(mio: Double): String = when {
-    mio >= 1_000_000.0 -> epText("bio", Fmt.num(mio / 1_000_000.0, 1))
-    mio >= 1_000.0 -> epText("mrd", Fmt.num(mio / 1_000.0, if (mio >= 10_000.0) 0 else 1))
-    else -> epText("mio", Fmt.num(mio, 0))
+internal fun etfVolumeText(mio: Double): String = when {
+    mio >= 1_000_000.0 -> etfProductText("bio", Fmt.num(mio / 1_000_000.0, 1))
+    mio >= 1_000.0 -> etfProductText("mrd", Fmt.num(mio / 1_000.0, if (mio >= 10_000.0) 0 else 1))
+    else -> etfProductText("mio", Fmt.num(mio, 0))
 }
 
 @Composable
-internal fun EtfProdukteSuche(state: AppState, onOpen: (String) -> Unit) {
+internal fun EtfProductSearch(state: AppState, onOpen: (String) -> Unit) {
     val w = EtfProdukteWahl
     val s by EtfProdukteLauf.zustand.collectAsState()
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
-    var info by rememberBlattOffen("EtfProdukteUi:info#1")
-    LaunchedEffect(Unit) { EtfProdukteLauf.starten(state) }
+    var info by rememberSheetOpen("EtfProdukteUi:info#1")
+    LaunchedEffect(Unit) { EtfProdukteLauf.startUp(state) }
 
-    val anbieter = remember(s.produkte) { EtfProdukte.anbieterListe(s.produkte, 8) }
+    val anbieter = remember(s.produkte) { EtfProdukte.providerList(s.produkte, 8) }
     val filter = EtfProdukte.Filter(
         w.kosten, w.volumen, w.hebel, if (w.anbieter.isEmpty()) emptySet() else setOf(w.anbieter), w.aus, w.suche,
     )
     val treffer = remember(s.produkte, w.kosten, w.volumen, w.hebel, w.anbieter, w.aus, w.suche, w.sortierung) {
-        EtfProdukte.filtern(s.produkte, filter, w.sortierung)
+        EtfProdukte.filterItems(s.produkte, filter, w.sortierung)
     }
     val mitKosten = remember(s.produkte) { s.produkte.count { it.kosten != null } }
 
@@ -76,82 +76,82 @@ internal fun EtfProdukteSuche(state: AppState, onOpen: (String) -> Unit) {
         if (s.produkte.isEmpty()) {
             LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp))
         } else {
-            Text(epText("kopf", Fmt.num(treffer.size.toDouble(), 0), Fmt.num(s.produkte.size.toDouble(), 0)), style = MaterialTheme.typography.bodySmall)
-            Text(epText("kosten.bekannt", Fmt.num(mitKosten.toDouble(), 0)), style = MaterialTheme.typography.labelSmall, color = grau)
+            Text(etfProductText("kopf", Fmt.num(treffer.size.toDouble(), 0), Fmt.num(s.produkte.size.toDouble(), 0)), style = MaterialTheme.typography.bodySmall)
+            Text(etfProductText("kosten.bekannt", Fmt.num(mitKosten.toDouble(), 0)), style = MaterialTheme.typography.labelSmall, color = grau)
         }
         if (s.laeuft && s.gesamt > 0) {
             LinearProgressIndicator(progress = { s.geladen.toFloat() / s.gesamt }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
-            Text(epText("laedt", Fmt.num(s.geladen.toDouble(), 0), Fmt.num(s.gesamt.toDouble(), 0)), style = MaterialTheme.typography.labelSmall, color = grau)
+            Text(etfProductText("laedt", Fmt.num(s.geladen.toDouble(), 0), Fmt.num(s.gesamt.toDouble(), 0)), style = MaterialTheme.typography.labelSmall, color = grau)
         }
-        if (s.gesperrt) Text(epText("gesperrt"), style = MaterialTheme.typography.labelSmall, color = grau, modifier = Modifier.padding(top = 4.dp))
-        else if (s.yahooAus) Text(epText("aus"), style = MaterialTheme.typography.labelSmall, color = grau, modifier = Modifier.padding(top = 4.dp))
+        if (s.gesperrt) Text(etfProductText("gesperrt"), style = MaterialTheme.typography.labelSmall, color = grau, modifier = Modifier.padding(top = 4.dp))
+        else if (s.yahooAus) Text(etfProductText("aus"), style = MaterialTheme.typography.labelSmall, color = grau, modifier = Modifier.padding(top = 4.dp))
     }
 
     OutlinedTextField(
         value = w.suche, onValueChange = { w.suche = it; w.zeigen = 30 }, singleLine = true,
-        placeholder = { Text(epText("suche"), style = MaterialTheme.typography.bodyMedium) },
+        placeholder = { Text(etfProductText("suche"), style = MaterialTheme.typography.bodyMedium) },
         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 12.dp),
     )
 
-    val alle = epText("alle")
-    ToolChoice(epText("kosten"), listOf(alle to null) + listOf(0.10, 0.20, 0.50, 1.0).map { epText("kosten.bis", Fmt.pct(it, 2)) to it }, w.kosten) { w.kosten = it; w.zeigen = 30 }
-    ToolChoice(epText("volumen"), listOf(alle to null) + listOf(100.0, 1_000.0, 10_000.0, 100_000.0).map { epText("volumen.ab", epVolumenText(it)) to it }, w.volumen) { w.volumen = it; w.zeigen = 30 }
+    val alle = etfProductText("alle")
+    ToolChoice(etfProductText("kosten"), listOf(alle to null) + listOf(0.10, 0.20, 0.50, 1.0).map { etfProductText("kosten.bis", Fmt.pct(it, 2)) to it }, w.kosten) { w.kosten = it; w.zeigen = 30 }
+    ToolChoice(etfProductText("volumen"), listOf(alle to null) + listOf(100.0, 1_000.0, 10_000.0, 100_000.0).map { etfProductText("volumen.ab", etfVolumeText(it)) to it }, w.volumen) { w.volumen = it; w.zeigen = 30 }
     ToolChoice(
-        epText("hebel"),
+        etfProductText("hebel"),
         listOf(
-            alle to EtfProdukte.HebelWahl.ALLE, epText("hebel.ohne") to EtfProdukte.HebelWahl.OHNE,
-            epText("hebel.gehebelt") to EtfProdukte.HebelWahl.GEHEBELT, epText("hebel.invers") to EtfProdukte.HebelWahl.INVERS,
+            alle to EtfProdukte.HebelWahl.ALLE, etfProductText("hebel.ohne") to EtfProdukte.HebelWahl.OHNE,
+            etfProductText("hebel.gehebelt") to EtfProdukte.HebelWahl.GEHEBELT, etfProductText("hebel.invers") to EtfProdukte.HebelWahl.INVERS,
         ),
         w.hebel,
     ) { w.hebel = it; w.zeigen = 30 }
-    ToolChoice(epText("anbieter"), listOf(alle to "") + anbieter.map { it.second to it.first }, w.anbieter) { w.anbieter = it; w.zeigen = 30 }
+    ToolChoice(etfProductText("anbieter"), listOf(alle to "") + anbieter.map { it.second to it.first }, w.anbieter) { w.anbieter = it; w.zeigen = 30 }
     ToolChoice(
-        epText("ausschuettung"),
-        listOf(alle to EtfProdukte.AusWahl.ALLE, epText("aus.ausschuettend") to EtfProdukte.AusWahl.AUSSCHUETTEND, epText("aus.thesaurierend") to EtfProdukte.AusWahl.THESAURIEREND),
+        etfProductText("ausschuettung"),
+        listOf(alle to EtfProdukte.AusWahl.ALLE, etfProductText("aus.ausschuettend") to EtfProdukte.AusWahl.AUSSCHUETTEND, etfProductText("aus.thesaurierend") to EtfProdukte.AusWahl.THESAURIEREND),
         w.aus,
     ) { w.aus = it; w.zeigen = 30 }
     ToolChoice(
-        epText("sortierung"),
+        etfProductText("sortierung"),
         listOf(
-            epText("sort.kosten") to EtfProdukte.Sortierung.KOSTEN, epText("sort.volumen") to EtfProdukte.Sortierung.VOLUMEN, epText("sort.name") to EtfProdukte.Sortierung.NAME,
+            etfProductText("sort.kosten") to EtfProdukte.Sortierung.KOSTEN, etfProductText("sort.volumen") to EtfProdukte.Sortierung.VOLUMEN, etfProductText("sort.name") to EtfProdukte.Sortierung.NAME,
         ),
         w.sortierung,
     ) { w.sortierung = it }
 
-    if (treffer.isEmpty() && s.produkte.isNotEmpty()) Text(epText("leer"), style = MaterialTheme.typography.bodyMedium, color = grau, modifier = Modifier.padding(20.dp))
+    if (treffer.isEmpty() && s.produkte.isNotEmpty()) Text(etfProductText("leer"), style = MaterialTheme.typography.bodyMedium, color = grau, modifier = Modifier.padding(20.dp))
     val de = I18n.lang == Lang.DE
     treffer.take(w.zeigen).forEachIndexed { i, p ->
-        if (i > 0) Trennlinie(Modifier.padding(horizontal = 20.dp))
+        if (i > 0) SeparatorLine(Modifier.padding(horizontal = 20.dp))
         Row(Modifier.fillMaxWidth().clickable { onOpen(p.symbol) }.padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
-                NamenText(p.name, style = MaterialTheme.typography.bodyMedium)
+                NameText(p.name, style = MaterialTheme.typography.bodyMedium)
                 val zeile = listOfNotNull(
                     p.symbol, p.anbieter.takeIf { it.isNotBlank() },
-                    EtfProdukte.artText(p.art, p.faktor, de).takeIf { p.art != EtfProdukte.Art.NORMAL }, p.index?.let { epText("index", it) },
+                    EtfProdukte.kindText(p.art, p.faktor, de).takeIf { p.art != EtfProdukte.Art.NORMAL }, p.index?.let { etfProductText("index", it) },
                 ).joinToString("  ")
                 Text(zeile, style = MaterialTheme.typography.labelSmall, color = grau)
             }
             Spacer(Modifier.width(12.dp))
             Column(horizontalAlignment = Alignment.End) {
                 Text(p.kosten?.let { Fmt.pct(it, 2) } ?: "–", style = MaterialTheme.typography.bodyMedium, softWrap = false)
-                Text(p.volumenMio?.let { if (p.volumenGanz) epText("vol.ganz", epVolumenText(it)) else epVolumenText(it) } ?: "–", style = MaterialTheme.typography.labelSmall, color = grau, softWrap = false)
+                Text(p.volumenMio?.let { if (p.volumenGanz) etfProductText("vol.ganz", etfVolumeText(it)) else etfVolumeText(it) } ?: "–", style = MaterialTheme.typography.labelSmall, color = grau, softWrap = false)
             }
         }
     }
     val rest = treffer.size - w.zeigen
     if (rest > 0) Text(
-        epText("mehr", Fmt.num(minOf(rest, 30).toDouble(), 0)), style = MaterialTheme.typography.bodyMedium, color = LocalSignal.current.link, fontWeight = FontWeight.Medium,
+        etfProductText("mehr", Fmt.num(minOf(rest, 30).toDouble(), 0)), style = MaterialTheme.typography.bodyMedium, color = LocalSignal.current.link, fontWeight = FontWeight.Medium,
         modifier = Modifier.fillMaxWidth().clickable { w.zeigen += 30 }.padding(horizontal = 20.dp, vertical = 14.dp),
     )
     if (!s.laeuft && !s.gesperrt && !s.yahooAus && s.produkte.isNotEmpty() && mitKosten < s.produkte.size) Text(
-        epText("weiter"), style = MaterialTheme.typography.bodyMedium, color = LocalSignal.current.link, fontWeight = FontWeight.Medium,
-        modifier = Modifier.fillMaxWidth().clickable { EtfProdukteLauf.starten(state) }.padding(horizontal = 20.dp, vertical = 14.dp),
+        etfProductText("weiter"), style = MaterialTheme.typography.bodyMedium, color = LocalSignal.current.link, fontWeight = FontWeight.Medium,
+        modifier = Modifier.fillMaxWidth().clickable { EtfProdukteLauf.startUp(state) }.padding(horizontal = 20.dp, vertical = 14.dp),
     )
     Text(
-        epText("quelle", s.secStand) + (s.zusatzQuelle?.let { " " + epText("zusatz", it.first) } ?: ""),
+        etfProductText("quelle", s.secStand) + (s.zusatzQuelle?.let { " " + etfProductText("zusatz", it.first) } ?: ""),
         style = MaterialTheme.typography.labelSmall, color = grau,
         modifier = Modifier.fillMaxWidth().clickable { info = true }.padding(horizontal = 20.dp, vertical = 12.dp),
     )
-    s.zusatzQuelle?.let { q -> QuellenAnhang(listOf(QuelleLink(q.first, q.second))) }
-    if (info) MarktInfoBlatt(epText("info.titel"), epText("info")) { info = false }
+    s.zusatzQuelle?.let { q -> SourcesAppendix(listOf(QuelleLink(q.first, q.second))) }
+    if (info) MarketInfoSheet(etfProductText("info.titel"), etfProductText("info")) { info = false }
 }

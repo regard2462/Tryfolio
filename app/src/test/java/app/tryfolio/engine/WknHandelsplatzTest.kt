@@ -14,8 +14,8 @@ class WknHandelsplatzTest {
     ]}]"""
 
     @Test
-    fun wknMitHeimatDeGibtXetraZuerst() {
-        val e = WertsucheFigi.lesen(antwort)
-        assertEquals("SAP.DE", WertsucheFigi.kandidaten(e, "716460", "DE").first())
+    fun wknWithHomeDeGivesXetraFirst() {
+        val e = WertsucheFigi.readFrom(antwort)
+        assertEquals("SAP.DE", WertsucheFigi.candidatesFor(e, "716460", "DE").first())
     }
 }

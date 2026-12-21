@@ -28,17 +28,17 @@ object Zweitnotiz {
     const val AUSREISSER = 0.15
 
     // Only stocks that are not listed in Germany anyway need a secondary listing.
-    fun braucht(symbol: String, type: AssetType): Boolean =
-        type == AssetType.STOCK && !KursQuellen.istExtern(symbol) && !symbol.endsWith(".DE") && !symbol.endsWith(".F") &&
+    fun needsSecondListing(symbol: String, type: AssetType): Boolean =
+        type == AssetType.STOCK && !KursQuellen.isExternalSymbol(symbol) && !symbol.endsWith(".DE") && !symbol.endsWith(".F") &&
             !symbol.startsWith("^") && !symbol.contains('=') && !symbol.endsWith("-EUR") && !symbol.endsWith("-USD")
 
     // Search term from the name: like Firmenname.bereinigt (share class, listing suffix, par value and legal form
     // removed); applies everywhere the app searches by a name.
-    fun suchbegriff(name: String): String = Firmenname.bereinigt(name)
+    fun searchTerm(name: String): String = Firmenname.cleaned(name)
 
     // Search terms for the search for the US listing: the cleaned name and, if it contains a comma,
     // additionally the part before it (Yahoo short names such as "Ericsson, Telefonab. L M ser. B" -> "Ericsson").
-    fun usSuchbegriffe(name: String): List<String> = Firmenname.suchbegriffe(name)
+    fun usSearchTerms(name: String): List<String> = Firmenname.searchTerms(name)
 
     // Hit of the Yahoo search: symbol, exchange code, last price (in EUR at German venues).
     data class Kandidat(val symbol: String, val boerse: String, val preis: Double, val name: String = "")
@@ -58,13 +58,13 @@ object Zweitnotiz {
     // the home name contains the words of the US name in sequence and otherwise at most words from HEIM_ZUSATZ. A mere
     // beginning of the name is not enough: „Puma Biotechnology“ is not PUMA SE, „Mitsubishi UFJ Financial Group“ not
     // the Mitsubishi Corporation.
-    fun usNotierung(begriff: String, kandidaten: List<Kandidat>): String? {
-        val b = Firmenname.worte(begriff)
+    fun pickUsListing(begriff: String, kandidaten: List<Kandidat>): String? {
+        val b = Firmenname.wordTokens(begriff)
         if (b.isEmpty()) return null
-        fun passt(name: String): Boolean {
-            val n = Firmenname.worte(name)
+        fun fitsTo(name: String): Boolean {
+            val n = Firmenname.wordTokens(name)
             if (n == b) return true
-            if (Firmenname.endetAufInc(name)) return false
+            if (Firmenname.endsWithInc(name)) return false
             if (n.size > b.size) return (0..n.size - b.size).any { i ->
                 n.subList(i, i + b.size) == b && (n.subList(0, i) + n.subList(i + b.size, n.size)).all { it in ZUSATZ }
             }
@@ -76,7 +76,7 @@ object Zweitnotiz {
             return false
         }
         return kandidaten.firstOrNull {
-            it.boerse in US_BOERSEN && Regex("^[A-Z]{1,5}$").matches(it.symbol) && passt(it.name)
+            it.boerse in US_BOERSEN && Regex("^[A-Z]{1,5}$").matches(it.symbol) && fitsTo(it.name)
         }?.symbol
     }
 
@@ -84,10 +84,10 @@ object Zweitnotiz {
     // were answered and none matches, null if a search stayed without a response (network error). The second
     // term is only asked if the first yielded nothing suitable; an empty hit list leads to the
     // next term.
-    suspend fun usSuchen(name: String, suche: suspend (String) -> List<Kandidat>?): String? {
-        for (begriff in usSuchbegriffe(name)) {
+    suspend fun searchUsListing(name: String, suche: suspend (String) -> List<Kandidat>?): String? {
+        for (begriff in usSearchTerms(name)) {
             val treffer = suche(begriff) ?: return null
-            usNotierung(begriff, treffer)?.let { return it }
+            pickUsListing(begriff, treffer)?.let { return it }
         }
         return ""
     }
@@ -96,7 +96,7 @@ object Zweitnotiz {
     // order PLAETZE on which a listing deviates at most GLEICH from the home price; if there are
     // several there (e.g. common and preferred stock), the closest one. Depositary receipts with a different
     // ratio drop out this way (Umicore in Frankfurt: 5,10 EUR versus 21,10 EUR in Brussels).
-    fun waehleNotierung(kandidaten: List<Kandidat>, heimatEur: Double): String? {
+    fun chooseListing(kandidaten: List<Kandidat>, heimatEur: Double): String? {
         if (!(heimatEur > 0)) return null
         for (platz in PLAETZE) {
             val passend = kandidaten
@@ -115,15 +115,15 @@ object Zweitnotiz {
     const val FRIST_BEVORZUGT = 30L * 86_400_000L
     const val FRIST_SONST = 86_400_000L
 
-    fun fristFuer(zweit: String): Long = if (zweit.endsWith(BEVORZUGT)) FRIST_BEVORZUGT else FRIST_SONST
+    fun deadlineForListing(zweit: String): Long = if (zweit.endsWith(BEVORZUGT)) FRIST_BEVORZUGT else FRIST_SONST
 
     // A new search without a hit does not withdraw a remembered mapping: the worse venue is still better than none.
-    fun beibehalten(alt: String, gefunden: String): String = gefunden.ifEmpty { alt }
+    fun keepPreviousListing(alt: String, gefunden: String): String = gefunden.ifEmpty { alt }
 
     // Price for display from home price heimat and price of the secondary listing zweit (both in EUR). If the
     // home venue is trading, it counts. Otherwise the secondary listing applies if its price is newer; the reference value of the
     // daily change (previous day's close at the home venue) stays.
-    fun waehle(heimat: Quote, zweit: Quote?): Quote {
+    fun chooseValue(heimat: Quote, zweit: Quote?): Quote {
         if (zweit == null || heimat.isOpen) return heimat
         if (!zweit.price.isFinite() || zweit.price <= 0) return heimat
         if (zweit.marketTime <= heimat.marketTime + 60_000L) return heimat
@@ -135,19 +135,19 @@ object Zweitnotiz {
             marketState = if (zweit.isOpen) "REGULAR" else heimat.marketState,
             marketTime = zweit.marketTime,
             secondaryExchange = zweit.exchange.ifBlank { zweit.symbol },
-        ).mitBezugDesNeuenTags(heimat)
+        ).withNewDayReference(heimat)
     }
 
     // [0.83] Before the opening without a pre-market price, the display shows the change of the last session (close against the close
     // before it). If a newer price from another venue replaces the price, the new trading day begins: the reference is the last regular
     // close (Friday), not the close before it (Thursday).
-    fun Quote.mitBezugDesNeuenTags(vorher: Quote): Quote =
+    fun Quote.withNewDayReference(vorher: Quote): Quote =
         if (vorher.letzteSitzung && vorher.regularPrice > 0.0) copy(prevClose = vorher.regularPrice * vorher.fx, letzteSitzung = false) else this
 
     // Frankfurt listing of a Xetra security: volume and daily range come from the main venue (Xetra), because Frankfurt trades
     // only a fraction (SAP: 2,500 versus 2 million shares a day). Price, time and reference remain those of the Frankfurt
     // listing; daily values missing there are supplemented by Xetra.
-    fun mitHauptplatz(frankfurt: Quote, xetra: Quote?): Quote {
+    fun withMainVenue(frankfurt: Quote, xetra: Quote?): Quote {
         if (xetra == null || xetra.nativeCurrency != frankfurt.nativeCurrency) return frankfurt
         return frankfurt.copy(
             volume = if (xetra.volume > 0) xetra.volume else frankfurt.volume,
@@ -162,14 +162,14 @@ object Zweitnotiz {
     const val VERZUG = 5 * 60_000L
 
     // German venues whose prices Yahoo delivers with a delay (Xetra and regional exchanges).
-    fun verzoegert(symbol: String): Boolean =
+    fun isDelayedSymbol(symbol: String): Boolean =
         listOf(".DE", ".F", ".SG", ".MU", ".BE", ".DU", ".HM", ".HA").any { symbol.endsWith(it) }
 
     // Newest price from equivalent listings of the same stock. Yahoo delivers Xetra and the German regional exchanges
     // 15 to 30 minutes delayed, Copenhagen or New York in real time. A different price applies only if it is
     // at least VERZUG newer and deviates at most AUSREISSER; the reference value of the daily change
     // (previous day's close of this listing) stays.
-    fun frischer(eigen: Quote, andere: List<Quote>): Quote {
+    fun freshestQuote(eigen: Quote, andere: List<Quote>): Quote {
         val bester = andere.filter {
             it.price.isFinite() && it.price > 0 && it.marketTime > eigen.marketTime + VERZUG &&
                 (eigen.price <= 0 || abs(it.price / eigen.price - 1.0) <= AUSREISSER)
@@ -181,21 +181,21 @@ object Zweitnotiz {
             marketState = if (bester.isOpen) "REGULAR" else eigen.marketState,
             marketTime = bester.marketTime,
             secondaryExchange = bester.exchange.ifBlank { bester.symbol },
-        ).mitBezugDesNeuenTags(eigen)
+        ).withNewDayReference(eigen)
     }
 
     // Merge the day prices of home venue heimat and secondary listing zweit (both in EUR). The
     // secondary listing fills the time before the first and after the last home price of the same trading day.
     // If the trading day of the secondary listing is after that of the home venue (in the morning before its opening, Yahoo
     // then still delivers the previous day), the day chart shows the secondary listing alone.
-    fun mische(heimat: Series, zweit: Series, zone: ZoneId): Series {
+    fun interpolateBounds(heimat: Series, zweit: Series, zone: ZoneId): Series {
         val h = heimat.candles
         val z = zweit.candles
         if (z.isEmpty()) return heimat
         if (h.isEmpty()) return zweit
-        fun tag(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(zone).toLocalDate()
-        val tagHeimat = tag(h.first().t)
-        val tagZweit = tag(z.last().t)
+        fun dayOf(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(zone).toLocalDate()
+        val tagHeimat = dayOf(h.first().t)
+        val tagZweit = dayOf(z.last().t)
         // In the morning before the home venue opens, today's German history, as soon as it yields a line.
         // A single trade (e.g. at 8:05) does not replace the previous day, otherwise there would be no history.
         if (tagZweit.isAfter(tagHeimat)) return if (z.size >= 2) zweit else heimat
@@ -203,23 +203,23 @@ object Zweitnotiz {
         // [30.11.] Same level: if both series at the same times (prices at most five minutes apart) are on average more than NIVEAU
         // apart, it is not an equivalent listing or a wrong conversion rate; then the day shows only the home series instead of
         // drawing two levels alternately.
-        val (verhaeltnis, paare) = niveau(h, z)
+        val (verhaeltnis, paare) = priceLevelRatio(h, z)
         if (paare >= 3 && abs(verhaeltnis - 1.0) > NIVEAU) return heimat
         // The denser series leads: prices two minutes apart next to a venue with few trades a day produced density and
         // plateaus alternating (Novo Nordisk, 30.11.2026: Frankfurt as main series, Copenhagen only filled the first gap and the end).
-        return if (dichter(z, h)) fuelle(zweit, heimat, zone, heimat, zweit) else fuelle(heimat, zweit, zone, heimat, zweit)
+        return if (isDenser(z, h)) fillSeriesGaps(zweit, heimat, zone, heimat, zweit) else fillSeriesGaps(heimat, zweit, zone, heimat, zweit)
     }
 
     // Spacing of two prices in the middle of the series (Long.MAX_VALUE with fewer than three prices).
-    private fun mittlererAbstand(k: List<Candle>): Long {
+    private fun medianCandleGap(k: List<Candle>): Long {
         if (k.size < 3) return Long.MAX_VALUE
         val a = (1 until k.size).map { k[it].t - k[it - 1].t }.sorted()
         return a[a.size / 2]
     }
 
     // The series z is markedly denser than h: at least ten prices, not fewer than h and in median spacing at most half.
-    fun dichter(z: List<Candle>, h: List<Candle>): Boolean =
-        z.size >= 10 && z.size >= h.size && mittlererAbstand(z) <= mittlererAbstand(h) / 2
+    fun isDenser(z: List<Candle>, h: List<Candle>): Boolean =
+        z.size >= 10 && z.size >= h.size && medianCandleGap(z) <= medianCandleGap(h) / 2
 
     // Highest mean deviation of two simultaneous series (1 %) for them to count as the same level. Measured (Novo Nordisk, 30.11.2026):
     // Copenhagen in euros against Frankfurt 0.10 %, New York in euros against Frankfurt 0.02 %.
@@ -233,7 +233,7 @@ object Zweitnotiz {
     const val NIVEAU_VORKURS = 0.01
 
     // Mean ratio z/h over all prices of z for which h has a price at most five minutes away, and their number.
-    fun niveau(h: List<Candle>, z: List<Candle>): Pair<Double, Int> {
+    fun priceLevelRatio(h: List<Candle>, z: List<Candle>): Pair<Double, Int> {
         if (h.isEmpty() || z.isEmpty()) return 1.0 to 0
         val verhaeltnisse = ArrayList<Double>()
         for (c in z) {
@@ -243,7 +243,7 @@ object Zweitnotiz {
             val nah = listOfNotNull(h.getOrNull(lo - 1), h.getOrNull(lo)).minByOrNull { abs(it.t - c.t) } ?: continue
             if (abs(nah.t - c.t) <= NIVEAU_NAH_MS && nah.close > 0 && c.close > 0) verhaeltnisse += c.close / nah.close
         }
-        return (if (verhaeltnisse.isEmpty()) 1.0 else mittel(verhaeltnisse)) to verhaeltnisse.size
+        return (if (verhaeltnisse.isEmpty()) 1.0 else meanOf(verhaeltnisse)) to verhaeltnisse.size
     }
 
     private const val NIVEAU_NAH_MS = 5 * 60_000L
@@ -251,31 +251,31 @@ object Zweitnotiz {
     // Fills the gaps of the leading series lead with the prices of the series fuell: time before the first and after the last price of lead
     // and trading gaps in between (Ticks.grenze). A fill price whose level at the edge of the gap deviates more than NIVEAU_RAND from the neighbour
     // stays out. Both trading windows (heimat and zweit) frame the axis.
-    private fun fuelle(lead: Series, fuell: Series, zone: ZoneId, heimat: Series, zweit: Series): Series {
+    private fun fillSeriesGaps(lead: Series, fuell: Series, zone: ZoneId, heimat: Series, zweit: Series): Series {
         val h = lead.candles
         val z = fuell.candles
-        fun tag(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(zone).toLocalDate()
-        fun nah(a: Double, b: Double) = a > 0 && b > 0 && abs(a / b - 1.0) <= NIVEAU_RAND
+        fun dayOf(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(zone).toLocalDate()
+        fun nearestValue(a: Double, b: Double) = a > 0 && b > 0 && abs(a / b - 1.0) <= NIVEAU_RAND
         val erster = h.first().t
         val letzter = h.last().t
-        val tagLead = tag(erster)
-        var davor = z.filter { it.t < erster - RAND_MS && tag(it.t) == tagLead }
+        val tagLead = dayOf(erster)
+        var davor = z.filter { it.t < erster - RAND_MS && dayOf(it.t) == tagLead }
         // [01.12.] Pre-prices only up to 1 % from the first price of the leading series: otherwise the chart starts with a plinth and jumps
         // vertically when the home exchange opens (Novo Nordisk: Frankfurt 36,8 versus Copenhagen 37,69). Then the day starts with the leading series.
         if (davor.isNotEmpty() && abs(davor.last().close / h.first().close - 1.0) > NIVEAU_VORKURS) davor = emptyList()
         var danach = z.filter { it.t > letzter + RAND_MS }
-        if (danach.isNotEmpty() && !nah(danach.first().close, h.last().close)) danach = emptyList()
+        if (danach.isNotEmpty() && !nearestValue(danach.first().close, h.last().close)) danach = emptyList()
         // Trading gaps in the middle of the home series (after-hours of the home venue: close at 18:02, next trade at 20:58 UTC, in between
         // the German venues keep trading) are filled by the German prices; while the home venue trades densely, it alone counts.
         // Without this the line drew a straight segment over three hours (Badger Meter, 28.11.2026).
         val innen = ArrayList<Candle>()
-        val luecke = Ticks.grenze(h.map { it.t })
+        val luecke = Ticks.limitOf(h.map { it.t })
         for (i in 1 until h.size) {
             val a = h[i - 1].t
             val b = h[i].t
             if (b - a > luecke) {
                 val stueck = z.filter { it.t > a + RAND_MS && it.t < b - RAND_MS }
-                if (stueck.isNotEmpty() && nah(stueck.first().close, h[i - 1].close) && nah(stueck.last().close, h[i].close)) innen += stueck
+                if (stueck.isNotEmpty() && nearestValue(stueck.first().close, h[i - 1].close) && nearestValue(stueck.last().close, h[i].close)) innen += stueck
             }
         }
         if (davor.isEmpty() && danach.isEmpty() && innen.isEmpty()) return lead
@@ -295,7 +295,7 @@ object Zweitnotiz {
 
     // The same stock at the other German trading venues (0.77). At a single venue there are often only
     // two or three trades in the morning; together the venues yield a dense history of real prices.
-    fun schwestern(symbol: String): List<String> {
+    fun siblingListings(symbol: String): List<String> {
         val endung = ENDUNGEN.firstOrNull { symbol.endsWith(it) } ?: return emptyList()
         val stamm = symbol.removeSuffix(endung)
         if (stamm.isEmpty()) return emptyList()
@@ -312,7 +312,7 @@ object Zweitnotiz {
     // ... and only if predecessor and successor are at most 20 minutes apart.
     const val PLATZ_SPITZE_ABSTAND = 20 * 60_000L
 
-    private fun mittel(werte: List<Double>): Double {
+    private fun meanOf(werte: List<Double>): Double {
         val s = werte.sorted()
         return if (s.isEmpty()) Double.NaN else if (s.size % 2 == 1) s[s.size / 2] else (s[s.size / 2 - 1] + s[s.size / 2]) / 2
     }
@@ -326,7 +326,7 @@ object Zweitnotiz {
     const val PLATZ_FENSTER_MS = 10 * 60_000L
     const val PLATZ_MIN_VERGLEICH = 3
 
-    fun ohnePlatzAusreisser(plaetze: List<List<Candle>>): List<List<Candle>> {
+    fun dropVenueOutliers(plaetze: List<List<Candle>>): List<List<Candle>> {
         if (plaetze.size < 2) return plaetze
         return plaetze.mapIndexed { i, kurse ->
             val behalten = kurse.filter { c ->
@@ -335,7 +335,7 @@ object Zweitnotiz {
                     if (j == i) continue
                     for (x in andere) if (abs(x.t - c.t) <= PLATZ_FENSTER_MS) vergleich += x.close
                 }
-                vergleich.size < PLATZ_MIN_VERGLEICH || abs(c.close / mittel(vergleich) - 1.0) <= PLATZ_ABWEICHUNG
+                vergleich.size < PLATZ_MIN_VERGLEICH || abs(c.close / meanOf(vergleich) - 1.0) <= PLATZ_ABWEICHUNG
             }
             if (behalten.size == kurse.size) kurse else behalten
         }
@@ -350,15 +350,15 @@ object Zweitnotiz {
     // gaps of the main venue (before the first price, after the last, over PLATZ_LUECKE_MS), per gap the venue with the most prices in it and
     // only if its level at the edge of the gap matches the neighbour within PLATZ_ABWEICHUNG. A venue whose mean price deviates by more than
     // PLATZ_GLEICH from haupt stays out (without prices at the main venue, the venue with the most prices counts as reference).
-    fun vereine(haupt: List<Candle>, weitere: List<List<Candle>>): List<Candle> {
-        fun gut(l: List<Candle>) = l.filter { it.close.isFinite() && it.close > 0 }
-        val h = gut(haupt)
-        val w = weitere.map { gut(it) }.filter { it.isNotEmpty() }
+    fun uniteCandles(haupt: List<Candle>, weitere: List<List<Candle>>): List<Candle> {
+        fun plausibleValue(l: List<Candle>) = l.filter { it.close.isFinite() && it.close > 0 }
+        val h = plausibleValue(haupt)
+        val w = weitere.map { plausibleValue(it) }.filter { it.isNotEmpty() }
         if (w.isEmpty()) return h
-        val bezug = mittel((if (h.isNotEmpty()) h else w.maxByOrNull { it.size }!!).map { it.close })
-        val passend = w.filter { abs(mittel(it.map { c -> c.close }) / bezug - 1.0) <= PLATZ_GLEICH }
+        val bezug = meanOf((if (h.isNotEmpty()) h else w.maxByOrNull { it.size }!!).map { it.close })
+        val passend = w.filter { abs(meanOf(it.map { c -> c.close }) / bezug - 1.0) <= PLATZ_GLEICH }
         if (passend.isEmpty()) return h
-        val alle = ohnePlatzAusreisser(listOf(h) + passend).map { l -> l.sortedBy { it.t } }
+        val alle = dropVenueOutliers(listOf(h) + passend).map { l -> l.sortedBy { it.t } }
         val meiste = alle.maxOf { it.size }
         if (meiste == 0) return emptyList()
         val primaer = alle[0].takeIf { it.isNotEmpty() && it.size * 10 >= meiste * 6 } ?: alle.maxByOrNull { it.size }!!
@@ -374,8 +374,8 @@ object Zweitnotiz {
             if (stueck.isEmpty()) continue
             val davor = primaer.lastOrNull { it.t <= von }
             val danach = primaer.firstOrNull { it.t >= bis }
-            fun passt(a: Double, b: Candle?) = b == null || abs(a / b.close - 1.0) <= PLATZ_ABWEICHUNG
-            if (passt(stueck.first().close, davor) && passt(stueck.last().close, danach)) dazu += stueck
+            fun fitsTo(a: Double, b: Candle?) = b == null || abs(a / b.close - 1.0) <= PLATZ_ABWEICHUNG
+            if (fitsTo(stueck.first().close, davor) && fitsTo(stueck.last().close, danach)) dazu += stueck
         }
         return (primaer + dazu).sortedBy { it.t }.distinctBy { it.t }
     }

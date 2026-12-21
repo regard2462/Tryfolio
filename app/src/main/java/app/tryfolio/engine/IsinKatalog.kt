@@ -13,7 +13,7 @@ object IsinKatalog {
     class Bestand(val nachKuerzel: Map<String, String>, val nachIsin: Map<String, String>)
 
     // Read lines; entries with a wrong check digit are dropped
-    fun lesen(text: String): Bestand {
+    fun readFrom(text: String): Bestand {
         val k = LinkedHashMap<String, String>()
         val i = HashMap<String, String>()
         for (z in text.lineSequence()) {
@@ -23,7 +23,7 @@ object IsinKatalog {
             if (teile.size != 2) continue
             val kuerzel = teile[0].trim()
             val isin = teile[1].trim().uppercase()
-            if (kuerzel.isEmpty() || !Wertsuche.pruefzifferOk(isin)) continue
+            if (kuerzel.isEmpty() || !Wertsuche.isCheckDigitValid(isin)) continue
             k[kuerzel] = isin
             i.putIfAbsent(isin, kuerzel)
         }
@@ -32,25 +32,25 @@ object IsinKatalog {
 
     @Volatile private var bestand: Bestand? = null
 
-    private fun holen(): Bestand = bestand ?: synchronized(this) {
-        bestand ?: (runCatching { lesen(Daten.text(DATEI)) }.getOrNull() ?: Bestand(emptyMap(), emptyMap())).also { bestand = it }
+    private fun fetchOrGet(): Bestand = bestand ?: synchronized(this) {
+        bestand ?: (runCatching { readFrom(Daten.text(DATEI)) }.getOrNull() ?: Bestand(emptyMap(), emptyMap())).also { bestand = it }
     }
 
     // For tests: set the holdings or (null) have them reloaded
-    internal fun setzen(b: Bestand?) { bestand = b }
+    internal fun setTo(b: Bestand?) { bestand = b }
 
     // ISIN for a catalogue symbol, empty without an entry
-    fun fuer(symbol: String): String = holen().nachKuerzel[symbol].orEmpty()
+    fun forItem(symbol: String): String = fetchOrGet().nachKuerzel[symbol].orEmpty()
 
     // Catalogue symbol for an ISIN, null without an entry
-    fun symbolFuer(isin: String): String? = holen().nachIsin[isin.trim().uppercase()]
+    fun symbolForExchange(isin: String): String? = fetchOrGet().nachIsin[isin.trim().uppercase()]
 
-    fun anzahl(): Int = holen().nachKuerzel.size
+    fun countOf(): Int = fetchOrGet().nachKuerzel.size
 
     // WKN from a German ISIN (DE000 + WKN + check digit); null for every other or invalid ISIN
     fun wkn(isin: String): String? {
         val i = isin.trim().uppercase()
-        return if (i.startsWith("DE000") && Wertsuche.pruefzifferOk(i)) i.substring(5, 11) else null
+        return if (i.startsWith("DE000") && Wertsuche.isCheckDigitValid(i)) i.substring(5, 11) else null
     }
 
     // One P946 statement of a Wikidata entry: rang 2 preferred, 1 normal, 0 deprecated; ended if there is an end time (P582)
@@ -58,19 +58,19 @@ object IsinKatalog {
 
     // Valid candidates (check digit, not deprecated, not ended), without duplicates, in this order: the sought
     // ISIN, then those with the country of the symbol's exchange (land, empty if not stated), then by rank, on a tie as delivered.
-    fun kandidaten(aussagen: List<Aussage>, gesucht: String = "", land: String = ""): List<String> {
+    fun candidatesFor(aussagen: List<Aussage>, gesucht: String = "", land: String = ""): List<String> {
         val g = gesucht.trim().uppercase()
         return aussagen.withIndex()
-            .filter { (_, a) -> a.rang > 0 && !a.beendet && Wertsuche.pruefzifferOk(a.isin.trim().uppercase()) }
+            .filter { (_, a) -> a.rang > 0 && !a.beendet && Wertsuche.isCheckDigitValid(a.isin.trim().uppercase()) }
             .sortedWith(compareBy({ if (it.value.isin.trim().uppercase() == g) 0 else 1 }, { if (land.isNotEmpty() && it.value.isin.trim().uppercase().startsWith(land)) 0 else 1 }, { -it.value.rang }, { it.index }))
             .map { it.value.isin.trim().uppercase() }.distinct()
     }
 
     // First choice from the candidates; empty without a valid statement
-    fun wahl(aussagen: List<Aussage>, gesucht: String = "", land: String = ""): String = kandidaten(aussagen, gesucht, land).firstOrNull().orEmpty()
+    fun choiceOf(aussagen: List<Aussage>, gesucht: String = "", land: String = ""): String = candidatesFor(aussagen, gesucht, land).firstOrNull().orEmpty()
 
     // Country of the main exchange for the Yahoo suffix of a symbol (".BR" gives BE); empty without a suffix or unknown
-    fun landDerBoerse(symbol: String): String = when (Wertsuche.zusatz(symbol)) {
+    fun exchangeCountry(symbol: String): String = when (Wertsuche.extrasOf(symbol)) {
         ".DE", ".F" -> "DE"; ".L" -> "GB"; ".PA" -> "FR"; ".AS" -> "NL"; ".BR" -> "BE"; ".MI" -> "IT"; ".MC" -> "ES"; ".LS" -> "PT"
         ".SW" -> "CH"; ".VI" -> "AT"; ".ST" -> "SE"; ".CO" -> "DK"; ".OL" -> "NO"; ".HE" -> "FI"; ".IR" -> "IE"; ".WA" -> "PL"
         ".TO" -> "CA"; ".AX" -> "AU"; ".T" -> "JP"; ".HK" -> "HK"; ".KS" -> "KR"; ".TW" -> "TW"; ".SI" -> "SG"; ".NS" -> "IN"
@@ -79,5 +79,5 @@ object IsinKatalog {
     }
 
     // Number of hits in a GLEIF response (meta.pagination.total); null if the response does not state it
-    fun gleifTreffer(antwort: String): Int? = Regex(""""total"\s*:\s*(\d+)""").find(antwort)?.groupValues?.get(1)?.toIntOrNull()
+    fun gleifHitCount(antwort: String): Int? = Regex(""""total"\s*:\s*(\d+)""").find(antwort)?.groupValues?.get(1)?.toIntOrNull()
 }

@@ -17,7 +17,7 @@ object NasdaqNordic {
     val LAENDER = setOf("DK", "FI", "IS", "EE", "LV", "LT")
 
     // Iceland runs through the same group as Denmark and Finland.
-    fun gruppe(land: String): String? = when (land.trim().uppercase()) {
+    fun groupFor(land: String): String? = when (land.trim().uppercase()) {
         "DK", "FI", "IS" -> "NordicMainMarkets"
         "EE", "LV", "LT" -> "BalticMainMarkets"
         else -> null
@@ -31,7 +31,7 @@ object NasdaqNordic {
     // Leading legal forms of Baltic companies („AB Ignitis grupe“, „AS PRFoods“)
     private val VORNE = setOf("ab", "as", "uab", "sia", "aas", "jsc", "akciju", "aktsiaselts")
 
-    fun suchname(name: String): String {
+    fun searchName(name: String): String {
         // Additions in parentheses („Kesko (B)“, „Lumo Kodit (Kojamo)“) are not part of the name at Nasdaq
         val ohneKlammer = name.replace(Regex("\\([^)]*\\)"), " ")
         val worte = ohneKlammer.split(Regex("\\s+")).filter { it.isNotBlank() }.toMutableList()
@@ -55,7 +55,7 @@ object NasdaqNordic {
     }
 
     // UTF-8 percent encoding with spaces as %20; unreserved characters stay.
-    private fun kodiere(s: String): String {
+    private fun encodeSymbol(s: String): String {
         val hex = "0123456789ABCDEF"
         val aus = StringBuilder()
         for (b in s.toByteArray(Charsets.UTF_8)) {
@@ -68,9 +68,9 @@ object NasdaqNordic {
     }
 
     // Query of a period with free-text search for the company name; null if the country has no group.
-    fun adresse(land: String, name: String, von: LocalDate, bis: LocalDate, anzahl: Int = 20): String? {
-        val g = gruppe(land) ?: return null
-        val suche = kodiere(suchname(name))
+    fun addressFrom(land: String, name: String, von: LocalDate, bis: LocalDate, anzahl: Int = 20): String? {
+        val g = groupFor(land) ?: return null
+        val suche = encodeSymbol(searchName(name))
         return "https://api.news.eu.nasdaq.com/news/query.action?type=json&showAttachments=true&showCnsSpecific=true" +
             "&showCompany=true&countResults=false&market=&cnscategory=Managers%27%20Transactions&fromDate=$von&toDate=$bis" +
             "&globalGroup=exchangeNotice&globalName=$g&displayLanguage=en&language=&timeZone=CET" +
@@ -82,7 +82,7 @@ object NasdaqNordic {
 
     // JSON of the interface: results.item[] or a plain list; null for a parser error or missing
     // list, only a valid empty array yields an empty list. Only https links are taken over.
-    fun lesen(jsonText: String): List<Meldung>? = try {
+    fun readFrom(jsonText: String): List<Meldung>? = try {
         val wurzel = Json.parseToJsonElement(jsonText)
         val items = wurzel as? JsonArray
             ?: ((wurzel as? JsonObject)?.get("results") as? JsonObject)?.get("item") as? JsonArray
@@ -93,7 +93,7 @@ object NasdaqNordic {
             val firma = (o["company"] as? JsonPrimitive)?.content?.trim().orEmpty()
             if (titel.isEmpty() || firma.isEmpty()) return@mapNotNull null
             Meldung(
-                zeit = zeitLesen((o["releaseTime"] as? JsonPrimitive)?.content),
+                zeit = parseTimestamp((o["releaseTime"] as? JsonPrimitive)?.content),
                 firma = firma,
                 titel = titel,
                 markt = (o["market"] as? JsonPrimitive)?.content.orEmpty(),
@@ -109,7 +109,7 @@ object NasdaqNordic {
     } catch (_: Exception) { null }
 
     // releaseTime like "2026-11-03 14:30:00" is in Europe/Berlin; 0 for an unreadable value.
-    private fun zeitLesen(s: String?): Long {
+    private fun parseTimestamp(s: String?): Long {
         val m = s?.trim()?.let { Regex("(\\d{4})-(\\d{2})-(\\d{2}) (\\d{2}):(\\d{2}):(\\d{2})").matchEntire(it) } ?: return 0L
         return runCatching {
             LocalDateTime.of(m.groupValues[1].toInt(), m.groupValues[2].toInt(), m.groupValues[3].toInt(),
@@ -119,10 +119,10 @@ object NasdaqNordic {
     }
 
     // Does the filing belong to this company: search names equal, or one starts with the other plus a space.
-    fun passt(m: Meldung, name: String): Boolean {
+    fun fitsTo(m: Meldung, name: String): Boolean {
         // Without accents, otherwise „Ignitis grupė“ and „Ignitis grupe“ read as different
-        val a = InsiderWelt.name(InsiderEuropa.ohneAkzente(suchname(m.firma)))
-        val b = InsiderWelt.name(InsiderEuropa.ohneAkzente(suchname(name)))
+        val a = InsiderWelt.name(InsiderEuropa.stripAccents(searchName(m.firma)))
+        val b = InsiderWelt.name(InsiderEuropa.stripAccents(searchName(name)))
         if (a.isBlank() || b.isBlank()) return false
         return a == b || a.startsWith("$b ") || b.startsWith("$a ")
     }

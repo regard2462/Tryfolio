@@ -13,12 +13,12 @@ class Fassung080KennungTest {
     private val chrome = Browserkennung.windows()
     private val kontakt = "abc123@example.org"
 
-    private fun fuer(host: String, gesetzt: String? = null, k: String = kontakt) = Browserkennung.kennungFuer(host, chrome, gesetzt, k)
+    private fun forItem(host: String, gesetzt: String? = null, k: String = kontakt) = Browserkennung.userAgentFor(host, chrome, gesetzt, k)
 
-    @Test fun wikimediaBekommtAppKennungMitProjektseiteOhnePerson() {
+    @Test fun wikimediaGetsAppIdWithProjectPageNoPerson() {
         val app = "Tryfolio/" + Aktualisierung.FASSUNG + " (+https://github.com/regard2462/Tryfolio)"
         for (h in listOf("en.wikipedia.org", "de.wikipedia.org", "upload.wikimedia.org", "commons.wikimedia.org", "wikimedia.org", "query.wikidata.org", "www.wikidata.org", "www.mediawiki.org")) {
-            assertEquals(h, app, fuer(h))
+            assertEquals(h, app, forItem(h))
         }
         // The policy requires a way of contact: the public project page, never an address or a path
         assertFalse(app.contains("@"))
@@ -26,53 +26,53 @@ class Fassung080KennungTest {
         assertFalse(app.contains("C:"))
     }
 
-    @Test fun secBekommtAppUndKontakt() {
+    @Test fun secGetsAppAndContact() {
         val erwartet = "Mozilla/5.0 " + kontakt
-        assertEquals(erwartet, fuer("data.sec.gov"))
-        assertEquals(erwartet, fuer("efts.sec.gov"))
-        assertEquals(erwartet, fuer("www.sec.gov"))
-        assertEquals(erwartet, fuer("sec.gov"))
+        assertEquals(erwartet, forItem("data.sec.gov"))
+        assertEquals(erwartet, forItem("efts.sec.gov"))
+        assertEquals(erwartet, forItem("www.sec.gov"))
+        assertEquals(erwartet, forItem("sec.gov"))
         // Chrome user agent from the caller is replaced, a valid SEC user agent stays
-        assertEquals(erwartet, fuer("data.sec.gov", gesetzt = chrome))
-        assertEquals("Mozilla/5.0 x@example.org", fuer("data.sec.gov", gesetzt = "Mozilla/5.0 x@example.org"))
+        assertEquals(erwartet, forItem("data.sec.gov", gesetzt = chrome))
+        assertEquals("Mozilla/5.0 x@example.org", forItem("data.sec.gov", gesetzt = "Mozilla/5.0 x@example.org"))
         // Neutral: no app or project name in the SEC user agent
         assertFalse(erwartet.contains("Tryfolio", ignoreCase = true))
     }
 
-    @Test fun secOhneGueltigenKontaktKeinAbruf() {
-        assertNull(fuer("data.sec.gov", k = ""))
-        assertNull(fuer("efts.sec.gov", k = "kein-kontakt"))
-        assertNull(fuer("www.sec.gov", gesetzt = chrome, k = " "))
+    @Test fun noSecFetchWithoutValidContact() {
+        assertNull(forItem("data.sec.gov", k = ""))
+        assertNull(forItem("efts.sec.gov", k = "kein-kontakt"))
+        assertNull(forItem("www.sec.gov", gesetzt = chrome, k = " "))
     }
 
-    @Test fun redditBekommtAppKennung() {
+    @Test fun redditGetsAppId() {
         val app = "Tryfolio/" + Aktualisierung.FASSUNG
-        for (h in listOf("www.reddit.com", "oauth.reddit.com", "reddit.com")) assertEquals(h, app, fuer(h))
-        assertEquals(chrome, fuer("arctic-shift.photon-reddit.com"))
-        assertEquals(chrome, fuer("notreddit.com"))
+        for (h in listOf("www.reddit.com", "oauth.reddit.com", "reddit.com")) assertEquals(h, app, forItem(h))
+        assertEquals(chrome, forItem("arctic-shift.photon-reddit.com"))
+        assertEquals(chrome, forItem("notreddit.com"))
     }
 
-    @Test fun andereHostsBehaltenChrome() {
-        assertEquals(chrome, fuer("finance.yahoo.com"))
-        assertEquals(chrome, fuer("example.com"))
-        assertEquals(chrome, fuer("notsec.gov"))
-        assertEquals(chrome, fuer("wikipedia.org.example.com"))
+    @Test fun otherHostsKeepChrome() {
+        assertEquals(chrome, forItem("finance.yahoo.com"))
+        assertEquals(chrome, forItem("example.com"))
+        assertEquals(chrome, forItem("notsec.gov"))
+        assertEquals(chrome, forItem("wikipedia.org.example.com"))
         assertTrue(chrome.startsWith("Mozilla/5.0"))
     }
 
-    @Test fun hostAusAdresse() {
-        assertEquals("upload.wikimedia.org", Browserkennung.hostVon("https://upload.wikimedia.org/wikipedia/commons/a/ab/Logo.svg"))
-        assertEquals("data.sec.gov", Browserkennung.hostVon("https://data.sec.gov:443/submissions/CIK0001045810.json?x=1"))
-        assertEquals("", Browserkennung.hostVon("asset:logo.png"))
-        assertEquals(chrome, Browserkennung.kennungFuerAdresse("asset:logo.png", chrome))
+    @Test fun hostFromUrl() {
+        assertEquals("upload.wikimedia.org", Browserkennung.hostOf("https://upload.wikimedia.org/wikipedia/commons/a/ab/Logo.svg"))
+        assertEquals("data.sec.gov", Browserkennung.hostOf("https://data.sec.gov:443/submissions/CIK0001045810.json?x=1"))
+        assertEquals("", Browserkennung.hostOf("asset:logo.png"))
+        assertEquals(chrome, Browserkennung.userAgentForUrl("asset:logo.png", chrome))
     }
 
-    @Test fun secKennungWieBisher() {
-        assertEquals("Mozilla/5.0 " + kontakt, SecInsider.kennung(" $kontakt "))
-        assertNull(SecInsider.kennung("keine-adresse"))
+    @Test fun secIdAsBefore() {
+        assertEquals("Mozilla/5.0 " + kontakt, SecInsider.identifierOf(" $kontakt "))
+        assertNull(SecInsider.identifierOf("keine-adresse"))
     }
 
-    @Test fun datenschutzNenntQuellenSpeicherdauerUndLoeschen() {
+    @Test fun privacyNamesSourcesRetentionAndDeletion() {
         for (de in listOf(true, false)) {
             val personen = DatenschutzTexte.text(de, "personen.b")
             for (q in listOf("SEC", "BaFin", "Finansinspektionen", "AMF", "AFM", "Clerk of the House", "Senate eFD", "Office of Government Ethics", "Wikimedia Commons", "13F")) {
@@ -84,9 +84,9 @@ class Fassung080KennungTest {
         }
     }
 
-    @Test fun datenschutzTexteInBeidenSprachen() {
-        assertEquals(DatenschutzTexte.schluessel(true), DatenschutzTexte.schluessel(false))
-        val keys = DatenschutzTexte.schluessel(true)
+    @Test fun privacyTextsInBothLanguages() {
+        assertEquals(DatenschutzTexte.keyOf(true), DatenschutzTexte.keyOf(false))
+        val keys = DatenschutzTexte.keyOf(true)
         assertTrue("titel" in keys && "kern" in keys)
         for (a in DatenschutzTexte.ABSCHNITTE) for (s in listOf("t", "k", "b")) assertTrue("$a.$s" in keys)
         for (de in listOf(true, false)) for (k in keys) {

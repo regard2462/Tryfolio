@@ -25,10 +25,10 @@ import kotlinx.coroutines.withContext
 // opening and for at most 15 minutes. The folder path appears only in the display, never in a web request.
 
 // The desktop has no built-in browser; the page opens in the default browser.
-fun quellenImBrowser(): Boolean = false
+fun sourcesInBrowser(): Boolean = false
 
 @Composable
-fun QuellenBrowser(
+fun SourcesBrowser(
     adresse: String,
     endungen: List<String>,
     muster: String,
@@ -40,17 +40,17 @@ fun QuellenBrowser(
     val datei by rememberUpdatedState(onDatei)
     val fehler by rememberUpdatedState(onFehler)
     val schliessen by rememberUpdatedState(onSchliessen)
-    val ordner = remember { downloadOrdner() }
+    val ordner = remember { downloadDir() }
 
     Column(modifier.padding(20.dp)) {
-        Text(S.saWartet(ordner.path), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        Text(S.saWaiting(ordner.path), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
         TextButton(onClick = schliessen) { Text(S.cancel) }
     }
 
     LaunchedEffect(adresse) {
         val start = System.currentTimeMillis()
         // Open the default browser; without a browser there is nothing to watch
-        if (!withContext(Dispatchers.IO) { Browser.oeffnen(adresse) }) {
+        if (!withContext(Dispatchers.IO) { Browser.openResource(adresse) }) {
             fehler()
             return@LaunchedEffect
         }
@@ -61,12 +61,12 @@ fun QuellenBrowser(
             val kandidaten = withContext(Dispatchers.IO) {
                 ordner.listFiles()?.filter {
                     it.isFile && it.lastModified() >= start - 2000 && it.length() <= 40L * 1024 * 1024 &&
-                        it.name !in abgelehnt && SelbstabrufDatei.passt(it.name, endungen, muster)
+                        it.name !in abgelehnt && SelbstabrufDatei.fitsTo(it.name, endungen, muster)
                 }.orEmpty()
             }
             for (f in kandidaten) {
                 // Read only once the size is the same between two rounds (the browser is still writing)
-                if (!SelbstabrufDatei.stabil(groessen[f.name], f.length())) {
+                if (!SelbstabrufDatei.isStableSize(groessen[f.name], f.length())) {
                     groessen[f.name] = f.length()
                     continue
                 }
@@ -85,11 +85,11 @@ fun QuellenBrowser(
 }
 
 // The user's Downloads folder: on Linux from .config/user-dirs.dirs (localised folder), otherwise Downloads in the
-// user directory, otherwise the user directory itself (like freieDatei in Herunterladen.kt).
-private fun downloadOrdner(): File {
+// user directory, otherwise the user directory itself (like unusedFile in Herunterladen.kt).
+private fun downloadDir(): File {
     val heim = File(System.getProperty("user.home"))
     val xdg = File(heim, ".config/user-dirs.dirs").takeIf { it.isFile }
-        ?.let { SelbstabrufDatei.downloadOrdnerAusXdg(it.readText(), heim.path) }
+        ?.let { SelbstabrufDatei.downloadFolderFromXdg(it.readText(), heim.path) }
         ?.let(::File)
         ?.takeIf { it.isDirectory }
     if (xdg != null) return xdg

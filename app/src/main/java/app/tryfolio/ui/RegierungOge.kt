@@ -43,67 +43,67 @@ import app.tryfolio.market.Vermoegen
 internal fun ogeRoute(id: String) = "copy-o/$id"
 
 // People below the president in the government list, newest filing first.
-internal fun LazyListScope.ogePersonen(state: AppState, d: RegierungOge.Datei?, laedt: Boolean, gefolgt: Set<String>, oeffnen: (String) -> Unit) {
+internal fun LazyListScope.ogePeopleItems(state: AppState, d: RegierungOge.Datei?, laedt: Boolean, gefolgt: Set<String>, oeffnen: (String) -> Unit) {
     item(key = "oge-kopf") { SectionHeader(S.ogeTitel) }
     val personen = d?.personen.orEmpty()
     if (personen.isEmpty()) {
-        item(key = "oge-leer") { if (laedt) CopyLade() else CopyHinweis(S.ogeLeer) }
+        item(key = "oge-leer") { if (laedt) CopyLoading() else CopyNote(S.ogeLeer) }
         return
     }
     // While the filings are still being read, the numbers rise before your eyes: until then only name and office (round 9a, 2509)
-    if (laedt) item(key = "oge-laedt") { CopyLade() }
+    if (laedt) item(key = "oge-laedt") { CopyLoading() }
     itemsIndexed(personen, key = { _, it -> "oge-" + it.id }, contentType = { _, _ -> "oge-person" }) { zi, p ->
         val foto = remember(p.id) { Fotos.von(state, "o:${p.id}") }
         val anzahl = remember(p) { p.meldungen.sumOf { it.geschaefte.size } }
         // Office on its own line, below it wealth (since 5.92), trades and latest filing
         val punkte = if (laedt) emptyList() else listOfNotNull(
-            RegierungOge.vermoegenAktuell(p)?.let { v -> vermoegenUeber(RegierungOge.alsSpanne(p, v))?.let { S.rgVermoegen(it) } },
-            if (anzahl > 0) S.copyTradesCount(anzahl) else S.ogeMeldungen(p.meldungen.size),
-            p.letzte.takeIf { it.isNotBlank() }?.let { S.copyLast(Fmt.date(Politik.tag(it))) },
+            RegierungOge.currentAssetFiling(p)?.let { v -> netWorthAbove(RegierungOge.toAssetRange(p, v))?.let { S.rgWealth(it) } },
+            if (anzahl > 0) S.copyTradesCount(anzahl) else S.ogeFilings(p.meldungen.size),
+            p.letzte.takeIf { it.isNotBlank() }?.let { S.copyLast(Fmt.date(Politik.dayOf(it))) },
         )
         val amt = remember(p.amt, p.behoerde) { listOf(p.amt, p.behoerde).filter { it.isNotBlank() }.distinct().joinToString(", ") }
-        MitTrenner(zi > 0) { RegierungZeile(p.name, amt, punkte, "o:${p.id}" in gefolgt, foto) { oeffnen(ogeRoute(p.id)) } }
+        WithDivider(zi > 0) { GovernmentRow(p.name, amt, punkte, "o:${p.id}" in gefolgt, foto) { oeffnen(ogeRoute(p.id)) } }
     }
 }
 
 // Items of a line joined with „ · “; wrapping only between the items (non-breaking spaces inside).
-internal fun punkteZeile(punkte: List<String>): String =
+internal fun joinBulletPoints(punkte: List<String>): String =
     punkte.filter { it.isNotBlank() }.joinToString("\u00A0 ") { it.trim().replace(' ', '\u00A0') }
 
 // Government person in the list (since 5.92): name, office in at most two lines, below it the items.
 @Composable
-internal fun RegierungZeile(
+internal fun GovernmentRow(
     name: String, amt: String?, punkte: List<String>, gefolgt: Boolean,
     foto: app.tryfolio.market.Personenbilder.Foto? = null, onClick: () -> Unit,
 ) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        PersonBild(foto, name, size = 38)
+        PersonPicture(foto, name, size = 38)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(name, style = MaterialTheme.typography.titleSmall)
             if (!amt.isNullOrBlank()) Text(amt, style = MaterialTheme.typography.bodySmall, color = grau)
-            if (punkte.isNotEmpty()) Text(punkteZeile(punkte), style = MaterialTheme.typography.bodySmall, color = grau)
+            if (punkte.isNotEmpty()) Text(joinBulletPoints(punkte), style = MaterialTheme.typography.bodySmall, color = grau)
         }
         if (gefolgt) Icon(Icons.Filled.Star, S.copyFollowing, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(18.dp))
     }
 }
 
 // Lower bound of net worth as „ueber X“ (over X) for the list; null if the loans can push it below zero.
-internal fun vermoegenUeber(v: Vermoegen.E): String? = VermoegenAnzeige.teile(v).nettoVon?.takeIf { it > 0 }?.let { S.copyOver(vmEinzel(it)) }
+internal fun netWorthAbove(v: Vermoegen.E): String? = VermoegenAnzeige.partsOf(v).nettoVon?.takeIf { it > 0 }?.let { S.copyOver(vmSingleText(it)) }
 
 // Wealth per the newest financial disclosure (since 5.92), expandable with parts, short note and the PDF.
 @Composable
-internal fun OgeVermoegenZeile(p: RegierungOge.Person, m: RegierungOge.VMeldung, laden: (String) -> Unit) {
+internal fun OgeWealthRow(p: RegierungOge.Person, m: RegierungOge.VMeldung, laden: (String) -> Unit) {
     var offen by remember(m.pdf) { mutableStateOf(false) }
-    val t = remember(p, m) { VermoegenAnzeige.teile(RegierungOge.alsSpanne(p, m)) }
+    val t = remember(p, m) { VermoegenAnzeige.partsOf(RegierungOge.toAssetRange(p, m)) }
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     Column(Modifier.fillMaxWidth().clickable { offen = !offen }.padding(vertical = 8.dp)) {
-        Text(S.ogeVmTitel(m.art, m.jahr), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 20.dp))
-        VermoegenTeileZeilen(t)
+        Text(S.ogeVmTitle(m.art, m.jahr), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 20.dp))
+        AssetPartRows(t)
         if (offen) Column(Modifier.padding(horizontal = 20.dp)) {
-            Text(listOfNotNull(vmOffenText(t), S.vmPosten(t.posten)).joinToString(" "), style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(top = 4.dp))
-            StichpunktText(S.ogeVmHinweis, style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(top = 4.dp))
+            Text(listOfNotNull(vmUnknownText(t), S.vmItems(t.posten)).joinToString(" "), style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(top = 4.dp))
+            BulletText(S.ogeVmHinweis, style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(top = 4.dp))
         }
     }
     if (offen) {
@@ -112,7 +112,7 @@ internal fun OgeVermoegenZeile(p: RegierungOge.Person, m: RegierungOge.VMeldung,
             Modifier.fillMaxWidth().clickable { laden(m.pdf) }.padding(horizontal = 20.dp).padding(top = 2.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(S.ogeVmPdf(Fmt.date(Politik.tag(m.stand))), style = MaterialTheme.typography.labelSmall, color = grau, modifier = Modifier.weight(1f))
+            Text(S.ogeVmPdf(Fmt.date(Politik.dayOf(m.stand))), style = MaterialTheme.typography.labelSmall, color = grau, modifier = Modifier.weight(1f))
             Text(S.pdfKurz, style = MaterialTheme.typography.labelSmall, color = LocalSignal.current.link)
             Icon(Icons.Outlined.FileDownload, S.pdfLaden, tint = LocalSignal.current.link, modifier = Modifier.padding(start = 4.dp).size(16.dp))
         }
@@ -124,34 +124,34 @@ fun OgePersonScreen(state: AppState, id: String, onBack: () -> Unit, onOpen: (St
     val d by state.ogeRegierung.collectAsStateWithLifecycle()
     var laedt by remember(id) { mutableStateOf(true) }
     LaunchedEffect(id) {
-        runCatching { state.ogeLaden(id) }
+        runCatching { state.loadOge(id) }
         laedt = false
     }
     val p = d?.personen?.firstOrNull { it.id == id }
     val alle = remember(p) { p?.let { RegierungOge.daten(it) }.orEmpty() }
     val gelesen = remember(alle) { alle.filter { it.second != null } }
     val offen = alle.size - gelesen.size
-    val laden = rememberPdfLaden(state)
-    PolitikerSeite(
+    val laden = rememberPdfLoader(state)
+    PoliticianPage(
         state = state, titel = p?.name ?: id, untertitel = p?.let { listOf(it.amt, it.behoerde).filter { s -> s.isNotBlank() }.distinct().joinToString(", ") }?.ifBlank { null },
         folgeKey = "o:$id",
         // While PDFs are still being read, the page counts as loading
         daten = if (laedt && offen > 0 && gelesen.isEmpty()) null else gelesen,
         meldungenText = S.copyFilingsAll, papier = emptyList(),
-        verlaufBereit = !laedt, verlauf = { g -> VerlaufLader.kongress(state, "o:$id", g) },
+        verlaufBereit = !laedt, verlauf = { g -> VerlaufLader.congressOf(state, "o:$id", g) },
         hinweis = S.ogeHinweis, notiz = null, onBack = onBack, onOpen = onOpen,
         meldungenAnzahl = alle.size, leer = !laedt && p == null,
         zusatz = p?.meldungen?.firstOrNull()?.let { m ->
             {
-                RegierungOge.vermoegenAktuell(p)?.let { v -> OgeVermoegenZeile(p, v, laden) }
-                if (offen > 0 && !laedt) CopyHinweis(S.ogeUngelesen(offen))
-                NavRow(S.ogePdf(Fmt.date(Politik.tag(m.tag))), S.pdfLaden) { laden(m.pdf) }
+                RegierungOge.currentAssetFiling(p)?.let { v -> OgeWealthRow(p, v, laden) }
+                if (offen > 0 && !laedt) CopyNote(S.ogeUnparsed(offen))
+                NavRow(S.ogePdf(Fmt.date(Politik.dayOf(m.tag))), S.pdfLaden) { laden(m.pdf) }
             }
         },
         // Picture, party and PDF of each filing (since 5.92); filing header o-<id>-<number> as in RegierungOge.daten
         foto = Fotos.von(state, "o:$id"),
         // The Fed is non-partisan: no party line for the chair and the members of the Board of Governors (round 9a, 2511)
-        info = Infos.von(state, "o:$id")?.let { i -> if (app.tryfolio.engine.Runde9a.parteiunabhaengig(p?.amt.orEmpty() + " " + p?.behoerde.orEmpty())) i.copy(pa = "") else i },
+        info = Infos.von(state, "o:$id")?.let { i -> if (app.tryfolio.engine.Runde9a.isNonPartisanOffice(p?.amt.orEmpty() + " " + p?.behoerde.orEmpty())) i.copy(pa = "") else i },
         pdf = { k -> k.docId.substringAfterLast('-').toIntOrNull()?.let { p?.meldungen?.getOrNull(it)?.pdf } },
     )
 }

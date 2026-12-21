@@ -41,7 +41,7 @@ object GesundheitKryptoApi {
     data class Abstimmung(val id: String, val raum: String, val titel: String, val status: String, val stimmen: Int)
 
     // MM/DD/YYYY to YYYY-MM-DD; everything else stays null.
-    internal fun fdaDatum(roh: String?): String? {
+    internal fun parseFdaDate(roh: String?): String? {
         val t = roh?.trim().orEmpty().split('/')
         if (t.size != 3) return null
         val m = t[0].toIntOrNull() ?: return null
@@ -51,27 +51,27 @@ object GesundheitKryptoApi {
         return "%04d-%02d-%02d".format(j, m, d)
     }
 
-    fun parseEngpaesse(text: String): List<Engpass> = runCatching {
+    fun parseShortages(text: String): List<Engpass> = runCatching {
         val arr = json.parseToJsonElement(text).jsonObject["results"] as? JsonArray ?: return emptyList()
         arr.mapNotNull { el ->
             val o = el as? JsonObject ?: return@mapNotNull null
             fun f(k: String) = o[k]?.jsonPrimitive?.contentOrNull
             val wirkstoff = f("generic_name")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-            Engpass(wirkstoff, f("status").orEmpty(), f("company_name").orEmpty(), fdaDatum(f("update_date")), f("shortage_reason")?.takeIf { it.isNotBlank() })
+            Engpass(wirkstoff, f("status").orEmpty(), f("company_name").orEmpty(), parseFdaDate(f("update_date")), f("shortage_reason")?.takeIf { it.isNotBlank() })
         }
     }.getOrDefault(emptyList())
 
     // Company name in quotation marks as search value; quotation marks and backslashes in the name are dropped.
-    fun engpassAdresse(firma: String, limit: Int = 100): String? {
+    fun shortageUrl(firma: String, limit: Int = 100): String? {
         val n = firma.replace("\"", " ").replace("\\", " ").trim()
         if (n.length < 3) return null
         return "https://api.fda.gov/drug/shortages.json?search=" + java.net.URLEncoder.encode("company_name:\"$n\"", "UTF-8") + "&limit=" + limit.coerceIn(1, 1000)
     }
 
     // Only the entries whose manufacturer name matches the company (Fda.passt knows subsidiaries such as Hospira at Pfizer).
-    fun nurFirma(liste: List<Engpass>, firma: String): List<Engpass> {
-        val namen = Fda.namen(firma)
-        return liste.filter { Fda.passt(it.firma, namen) }
+    fun onlyCompany(liste: List<Engpass>, firma: String): List<Engpass> {
+        val namen = Fda.namesOf(firma)
+        return liste.filter { Fda.fitsTo(it.firma, namen) }
     }
 
     fun parseHacks(text: String): List<Vorfall> = runCatching {
@@ -97,19 +97,19 @@ object GesundheitKryptoApi {
     }.getOrDefault(emptyList())
 
     // The latest incidents, on the same date the larger loss first.
-    fun juengsteVorfaelle(liste: List<Vorfall>, n: Int = 10): List<Vorfall> =
+    fun latestIncidents(liste: List<Vorfall>, n: Int = 10): List<Vorfall> =
         liste.sortedWith(compareByDescending<Vorfall> { it.datum }.thenByDescending { it.schadenUsd ?: 0.0 }).take(n)
 
     // Sum of the known losses since a date (YYYY-MM-DD, text comparison suffices in ISO format).
-    fun schadenSeit(liste: List<Vorfall>, seit: String): Double = liste.filter { it.datum >= seit }.sumOf { it.schadenUsd ?: 0.0 }
+    fun lossSince(liste: List<Vorfall>, seit: String): Double = liste.filter { it.datum >= seit }.sumOf { it.schadenUsd ?: 0.0 }
 
     private val RAUM = Regex("^[A-Za-z0-9._-]{3,64}$")
-    fun raumGueltig(raum: String): Boolean = RAUM.matches(raum.trim())
+    fun isValidSpace(raum: String): Boolean = RAUM.matches(raum.trim())
 
     // GraphQL request with variables in the body; the space never goes into the query text itself.
-    fun snapshotAnfrage(raum: String, limit: Int = 10): String? {
+    fun snapshotQuery(raum: String, limit: Int = 10): String? {
         val r = raum.trim()
-        if (!raumGueltig(r)) return null
+        if (!isValidSpace(r)) return null
         val query = "query(\$raum: String!, \$n: Int!) { proposals(first: \$n, where: { space_in: [\$raum] }, orderBy: \"created\", orderDirection: desc) { id title state votes space { id } } }"
         val o = JsonObject(mapOf(
             "query" to JsonPrimitive(query),
@@ -118,7 +118,7 @@ object GesundheitKryptoApi {
         return o.toString()
     }
 
-    fun parseAbstimmungen(text: String): List<Abstimmung> = runCatching {
+    fun parseProposals(text: String): List<Abstimmung> = runCatching {
         val props = ((json.parseToJsonElement(text).jsonObject["data"] as? JsonObject)?.get("proposals")) as? JsonArray ?: return emptyList()
         props.mapNotNull { el ->
             val o = el as? JsonObject ?: return@mapNotNull null
@@ -137,31 +137,31 @@ object GesundheitKryptoApi {
     @Volatile private var hacksCache: Eintrag<List<Vorfall>>? = null
     private val abstimmungCache = java.util.concurrent.ConcurrentHashMap<String, Eintrag<List<Abstimmung>>>()
 
-    suspend fun engpaesseLaden(firma: String): List<Engpass> {
-        val url = engpassAdresse(firma) ?: return emptyList()
+    suspend fun loadShortages(firma: String): List<Engpass> {
+        val url = shortageUrl(firma) ?: return emptyList()
         val jetzt = System.currentTimeMillis()
         engpassCache[url]?.takeIf { jetzt - it.zeit < CACHE_MS }?.let { return it.wert }
-        val text = runCatching { api.anfrage(url, kopf, max = 1_500_000) }.getOrNull()
+        val text = runCatching { api.buildRequest(url, kopf, max = 1_500_000) }.getOrNull()
         // openFDA reports no hits with 404; that is an empty result, not an error
         if (text != null && text.code == 404) { engpassCache[url] = Eintrag(jetzt, emptyList()); return emptyList() }
-        val liste = text?.takeIf { it.ok }?.text?.let(::parseEngpaesse)?.let { nurFirma(it, firma) }
+        val liste = text?.takeIf { it.ok }?.text?.let(::parseShortages)?.let { onlyCompany(it, firma) }
         if (liste != null) engpassCache[url] = Eintrag(jetzt, liste)
         return liste ?: engpassCache[url]?.wert.orEmpty()
     }
 
-    suspend fun hacksLaden(): List<Vorfall> {
+    suspend fun loadHacks(): List<Vorfall> {
         val jetzt = System.currentTimeMillis()
         hacksCache?.takeIf { jetzt - it.zeit < CACHE_MS }?.let { return it.wert }
-        val liste = runCatching { api.anfrage(HACKS_ADRESSE, kopf, max = 3_000_000).takeIf { it.ok }?.text }.getOrNull()?.let(::parseHacks).orEmpty()
+        val liste = runCatching { api.buildRequest(HACKS_ADRESSE, kopf, max = 3_000_000).takeIf { it.ok }?.text }.getOrNull()?.let(::parseHacks).orEmpty()
         if (liste.isNotEmpty()) hacksCache = Eintrag(jetzt, liste)
         return liste.ifEmpty { hacksCache?.wert.orEmpty() }
     }
 
-    suspend fun abstimmungenLaden(raum: String, limit: Int = 10): List<Abstimmung> {
-        val body = snapshotAnfrage(raum, limit) ?: return emptyList()
+    suspend fun loadProposals(raum: String, limit: Int = 10): List<Abstimmung> {
+        val body = snapshotQuery(raum, limit) ?: return emptyList()
         val jetzt = System.currentTimeMillis()
         abstimmungCache[body]?.takeIf { jetzt - it.zeit < 30L * 60_000L }?.let { return it.wert }
-        val liste = runCatching { api.anfrage(SNAPSHOT_ADRESSE, kopf, json = body, max = 400_000).takeIf { it.ok }?.text }.getOrNull()?.let(::parseAbstimmungen)
+        val liste = runCatching { api.buildRequest(SNAPSHOT_ADRESSE, kopf, json = body, max = 400_000).takeIf { it.ok }?.text }.getOrNull()?.let(::parseProposals)
         if (liste != null) abstimmungCache[body] = Eintrag(jetzt, liste)
         return liste ?: abstimmungCache[body]?.wert.orEmpty()
     }

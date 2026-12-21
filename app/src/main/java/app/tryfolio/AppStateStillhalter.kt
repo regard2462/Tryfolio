@@ -10,11 +10,11 @@ import app.tryfolio.ui.Fmt
 // Sold options and strategies from the options calculator (0.77): opening, preview, buyback and closing of a
 // group, with the same checks, trading hours and spreads as a single trade.
 
-private fun fehlerText(code: String?, extra: Double): String? = code?.let { S.error(it, if (extra != 0.0) Fmt.euro(extra) else "") }
+private fun tradeErrorText(code: String?, extra: Double): String? = code?.let { S.error(it, if (extra != 0.0) Fmt.parseEuroAmount(extra) else "") }
 
 // Open a strategy in one go: bought parts at the ask price, sold options at the bid price. If cover or
 // cash is missing, nothing is booked (StillhalterDepot.eroeffnen).
-fun AppState.strategieAnlegen(teile: List<AppState.KaufTeil>, gruppe: String): Boolean {
+fun AppState.createStrategy(teile: List<AppState.KaufTeil>, gruppe: String): Boolean {
     val jetzt = System.currentTimeMillis()
     for (t in teile) {
         if (!Trading.isQuoteFresh(quotes.value[t.symbol], jetzt)) { showToast(S.refreshFirst); return false }
@@ -24,9 +24,9 @@ fun AppState.strategieAnlegen(teile: List<AppState.KaufTeil>, gruppe: String): B
     var msg = ""
     var ok = false
     store.update { acc ->
-        val r = strategieRechnen(acc, teile, gruppe, jetzt)
+        val r = computeStrategy(acc, teile, gruppe, jetzt)
         ok = r.ok
-        msg = fehlerText(r.error, r.extra) ?: S.orGekauft
+        msg = tradeErrorText(r.error, r.extra) ?: S.orGekauft
         r.account
     }
     showToast(msg)
@@ -34,20 +34,20 @@ fun AppState.strategieAnlegen(teile: List<AppState.KaufTeil>, gruppe: String): B
 }
 
 // The same calculation without booking, for the preview in the sheet: commitment, bought stocks, missing cover.
-fun AppState.strategieVorschau(teile: List<AppState.KaufTeil>, gruppe: String): TradeResult =
-    strategieRechnen(account.value, teile, gruppe, System.currentTimeMillis())
+fun AppState.previewStrategy(teile: List<AppState.KaufTeil>, gruppe: String): TradeResult =
+    computeStrategy(account.value, teile, gruppe, System.currentTimeMillis())
 
-private fun AppState.strategieRechnen(acc: Account, teile: List<AppState.KaufTeil>, gruppe: String, jetzt: Long): TradeResult {
+private fun AppState.computeStrategy(acc: Account, teile: List<AppState.KaufTeil>, gruppe: String, jetzt: Long): TradeResult {
     val beine = teile.map { t ->
         StillhalterDepot.Bein(t.key, t.name, t.symbol, t.qty, t.derivative,
             Trading.tradePrice(t.symbol, t.derivative, quotes.value, jetzt, spread, t.qty > 0, riskFree))
     }
     val fx = quotes.value[teile.firstOrNull()?.symbol.orEmpty()]?.fx ?: 1.0
-    return StillhalterDepot.eroeffnen(acc, beine, gruppe, fx, jetzt, allowance = settingsFlow.value.allowance)
+    return StillhalterDepot.openStrategy(acc, beine, gruppe, fx, jetzt, allowance = settingsFlow.value.allowance)
 }
 
 // Buy back a sold option completely, at the ask price and at the trading hours as for a purchase.
-fun AppState.rueckkauf(key: String): Boolean {
+fun AppState.buyBackOption(key: String): Boolean {
     val pos = account.value.positions.firstOrNull { it.key == key && it.verkauft } ?: run {
         showToast(S.error("NOT_IN_DEPOT", "")); return false
     }
@@ -59,9 +59,9 @@ fun AppState.rueckkauf(key: String): Boolean {
     var msg = ""
     var ok = false
     store.update { acc ->
-        val r = StillhalterDepot.rueckkauf(acc, key, -pos.qty, preis, jetzt, allowance = settingsFlow.value.allowance)
+        val r = StillhalterDepot.buyBackOption(acc, key, -pos.qty, preis, jetzt, allowance = settingsFlow.value.allowance)
         ok = r.ok
-        msg = fehlerText(r.error, r.extra) ?: S.shRueckkaufDone(Fmt.qty(-pos.qty), Fmt.priceEuro(preis))
+        msg = tradeErrorText(r.error, r.extra) ?: S.shBuybackDone(Fmt.qty(-pos.qty), Fmt.priceEuro(preis))
         r.account
     }
     showToast(msg)
@@ -69,8 +69,8 @@ fun AppState.rueckkauf(key: String): Boolean {
 }
 
 // Close all legs of a group in one go: sold ones at the ask price, bought ones at the bid price.
-fun AppState.gruppeSchliessen(gruppe: String): Boolean {
-    val beine = StillhalterDepot.gruppe(account.value, gruppe)
+fun AppState.closeGroup(gruppe: String): Boolean {
+    val beine = StillhalterDepot.groupFor(account.value, gruppe)
     if (beine.isEmpty()) { showToast(S.error("NOT_IN_DEPOT", "")); return false }
     val jetzt = System.currentTimeMillis()
     for (p in beine) {
@@ -81,11 +81,11 @@ fun AppState.gruppeSchliessen(gruppe: String): Boolean {
     var msg = ""
     var ok = false
     store.update { acc ->
-        val r = StillhalterDepot.gruppeSchliessen(acc, gruppe, { p ->
+        val r = StillhalterDepot.closeGroup(acc, gruppe, { p ->
             Trading.tradePrice(p.symbol, p.derivative, quotes.value, jetzt, spread, p.verkauft, riskFree)
         }, jetzt, allowance = settingsFlow.value.allowance)
         ok = r.ok
-        msg = fehlerText(r.error, r.extra) ?: S.shGruppeGeschlossen
+        msg = tradeErrorText(r.error, r.extra) ?: S.shGruppeGeschlossen
         r.account
     }
     showToast(msg)

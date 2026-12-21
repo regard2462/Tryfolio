@@ -54,7 +54,7 @@ object Kapitalkosten {
     )
 
     // Subunits (pence, agorot, cents) count as the main currency
-    fun waehrungsCode(handel: String): String {
+    fun currencyCodeFor(handel: String): String {
         val h = handel.trim()
         return when (h) {
             "GBp", "GBX" -> "GBP"
@@ -66,14 +66,14 @@ object Kapitalkosten {
 
     // Safe rate by trading currency: USD the US yield, EUR the Bund yield, otherwise the country yield of the currency (FRED),
     // otherwise the deposit rate of the settings. A missing source falls back to the deposit rate (source EINSTELLUNG).
-    fun sichererZins(handelsWaehrung: String, z: Zinsen): Zins {
-        fun brauchbar(x: Double?) = x?.takeIf { it.isFinite() && it > 0.0 && it < 30.0 }
-        val code = waehrungsCode(handelsWaehrung)
+    fun riskFreeRate(handelsWaehrung: String, z: Zinsen): Zins {
+        fun usableUrl(x: Double?) = x?.takeIf { it.isFinite() && it > 0.0 && it < 30.0 }
+        val code = currencyCodeFor(handelsWaehrung)
         val gewaehlt = when (code) {
-            "USD" -> brauchbar(z.usRendite)?.let { Zins(it, ZinsQuelle.US_RENDITE) }
-            "EUR" -> brauchbar(z.euroRendite)?.let { Zins(it, ZinsQuelle.EURO_RENDITE) }
+            "USD" -> usableUrl(z.usRendite)?.let { Zins(it, ZinsQuelle.US_RENDITE) }
+            "EUR" -> usableUrl(z.euroRendite)?.let { Zins(it, ZinsQuelle.EURO_RENDITE) }
             "" -> null
-            else -> brauchbar(z.landRendite)?.let { Zins(it, if (z.landAmtlich) ZinsQuelle.LAND_AMT else ZinsQuelle.LAND_RENDITE) }
+            else -> usableUrl(z.landRendite)?.let { Zins(it, if (z.landAmtlich) ZinsQuelle.LAND_AMT else ZinsQuelle.LAND_RENDITE) }
         }
         return gewaehlt ?: Zins(z.einstellung.takeIf { it.isFinite() && it >= 0.0 } ?: ZINS_RUECKFALL, ZinsQuelle.EINSTELLUNG)
     }
@@ -85,7 +85,7 @@ object Kapitalkosten {
     fun beta(beta: Double?): Double = beta?.takeIf { it.isFinite() && it > 0.0 }?.coerceIn(BETA_MIN, BETA_MAX) ?: 1.0
 
     // The rate from its components (percent)
-    fun satz(zins: Double, zinsQuelle: ZinsQuelle, beta: Double?, erp: Double, laenderPraemie: Double): Satz {
+    fun sentenceOrRate(zins: Double, zinsQuelle: ZinsQuelle, beta: Double?, erp: Double, laenderPraemie: Double): Satz {
         val z = zins.takeIf { it.isFinite() && it >= 0.0 } ?: ZINS_RUECKFALL
         val b = beta(beta)
         val e = erp.takeIf { it.isFinite() && it > 0.0 } ?: ERP_FEST
@@ -94,8 +94,8 @@ object Kapitalkosten {
     }
 
     // The rate of a model's input: one function for all
-    fun satz(e: Bewertungsmodelle.Eingabe): Satz = satz(e.risikofrei, e.zinsQuelle, e.beta, e.erp, e.laenderPraemie)
+    fun sentenceOrRate(e: Bewertungsmodelle.Eingabe): Satz = sentenceOrRate(e.risikofrei, e.zinsQuelle, e.beta, e.erp, e.laenderPraemie)
 
     // Cost of equity of the input in percent
-    fun eigenkapital(e: Bewertungsmodelle.Eingabe): Double = satz(e).eigenkapital
+    fun equityOf(e: Bewertungsmodelle.Eingabe): Double = sentenceOrRate(e).eigenkapital
 }

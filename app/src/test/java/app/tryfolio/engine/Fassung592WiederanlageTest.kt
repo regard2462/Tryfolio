@@ -16,34 +16,34 @@ class Fassung592WiederanlageTest {
     private val ex = kauf + 30 * tag
     private val jetzt = ex + 5 * tag
 
-    private fun depot(): Account {
+    private fun portfolioOf(): Account {
         val a = Trading.deposit(Account(), 10_000.0, kauf - tag)
         return Trading.buy(a, "SAP.DE", "SAP", "SAP.DE", 10.0, 200.0, now = kauf).account
     }
 
-    private fun kurse(preis: Double = 250.0, frisch: Boolean = true) =
+    private fun pricesOf(preis: Double = 250.0, frisch: Boolean = true) =
         mapOf("SAP.DE" to Quote("SAP.DE", price = preis, updatedAt = if (frisch) jetzt - 60_000L else jetzt - 3_600_000L))
 
     private val dividende = listOf(Trading.Dividend("SAP.DE", ex, 2.0))
 
-    @Test fun ohneEinstellungBleibtEsGuthaben() {
-        val a = Trading.bookDividends(depot(), dividende, jetzt)
-        val b = Trading.dividendenWiederanlegen(a, kurse(), jetzt, Trading.Spread(), global = false)
+    @Test fun staysCashWithoutSetting() {
+        val a = Trading.bookDividends(portfolioOf(), dividende, jetzt)
+        val b = Trading.reinvestDividends(a, pricesOf(), jetzt, Trading.Spread(), global = false)
         assertEquals(a, b)
         assertEquals("", a.transactions.single { it.type == TxType.DIVIDEND }.via)
     }
 
-    @Test fun nettoBetragWirdInBruchstueckeAngelegt() {
-        val vorher = depot()
+    @Test fun netAmountInvestedInFractions() {
+        val vorher = portfolioOf()
         val a = Trading.bookDividends(vorher, dividende, jetzt, wiederanlageGlobal = true)
         val div = a.transactions.single { it.type == TxType.DIVIDEND }
         assertEquals(Trading.WIEDERANLAGE, div.via)
         // 10 units at 2 € gross, flat withholding tax without tax allowance
         assertEquals(20.0, div.amount + div.tax, 1e-9)
         assertTrue(div.tax > 0)
-        val b = Trading.dividendenWiederanlegen(a, kurse(), jetzt, Trading.Spread(stockBps = 20.0), global = true)
+        val b = Trading.reinvestDividends(a, pricesOf(), jetzt, Trading.Spread(stockBps = 20.0), global = true)
         val kaufBuchung = b.transactions.single { it.type == TxType.BUY && it.via == Trading.VIA_DIVIDENDE }
-        assertEquals(Trading.wiederanlageId(div.id), kaufBuchung.id)
+        assertEquals(Trading.reinvestmentId(div.id), kaufBuchung.id)
         // Ask price as in the savings plan, no fee
         assertEquals(Pricing.ask(250.0, 20.0), kaufBuchung.price, 1e-9)
         assertEquals(0.0, kaufBuchung.fee, 0.0)
@@ -53,47 +53,47 @@ class Fassung592WiederanlageTest {
         assertEquals(vorher.cash, b.cash, 1e-6)
         assertEquals(10.0 + kaufBuchung.qty, b.positions.single().qty, 1e-9)
         // A second run creates nothing twice
-        assertEquals(b, Trading.dividendenWiederanlegen(b, kurse(), jetzt + 60_000L, Trading.Spread(), global = true))
+        assertEquals(b, Trading.reinvestDividends(b, pricesOf(), jetzt + 60_000L, Trading.Spread(), global = true))
     }
 
-    @Test fun eigeneWahlDerPositionGehtVor() {
-        val aus = depot().copy(wiederanlage = mapOf("SAP.DE" to false))
+    @Test fun positionsOwnChoiceTakesPrecedence() {
+        val aus = portfolioOf().copy(wiederanlage = mapOf("SAP.DE" to false))
         val a = Trading.bookDividends(aus, dividende, jetzt, wiederanlageGlobal = true)
         assertEquals("", a.transactions.single { it.type == TxType.DIVIDEND }.via)
 
-        val an = depot().copy(wiederanlage = mapOf("SAP.DE" to true))
+        val an = portfolioOf().copy(wiederanlage = mapOf("SAP.DE" to true))
         val b = Trading.bookDividends(an, dividende, jetzt, wiederanlageGlobal = false)
-        val c = Trading.dividendenWiederanlegen(b, kurse(), jetzt, Trading.Spread(), global = false)
+        val c = Trading.reinvestDividends(b, pricesOf(), jetzt, Trading.Spread(), global = false)
         assertEquals(1, c.transactions.count { it.via == Trading.VIA_DIVIDENDE })
-        assertFalse(Trading.wiederanlegen(aus, "SAP.DE", global = true))
-        assertTrue(Trading.wiederanlegen(Account(), "SAP.DE", global = true))
+        assertFalse(Trading.isReinvestEnabled(aus, "SAP.DE", global = true))
+        assertTrue(Trading.isReinvestEnabled(Account(), "SAP.DE", global = true))
     }
 
-    @Test fun ohneFrischenKursWartetDieDividende() {
-        val a = Trading.bookDividends(depot(), dividende, jetzt, wiederanlageGlobal = true)
-        assertEquals(a, Trading.dividendenWiederanlegen(a, kurse(frisch = false), jetzt, Trading.Spread(), global = true))
+    @Test fun dividendWaitsWithoutFreshPrice() {
+        val a = Trading.bookDividends(portfolioOf(), dividende, jetzt, wiederanlageGlobal = true)
+        assertEquals(a, Trading.reinvestDividends(a, pricesOf(frisch = false), jetzt, Trading.Spread(), global = true))
         // Later with a fresh price it is invested, after the deadline no longer
         val spaeter = jetzt + 2 * tag
         val frisch = mapOf("SAP.DE" to Quote("SAP.DE", price = 240.0, updatedAt = spaeter))
-        assertEquals(1, Trading.dividendenWiederanlegen(a, frisch, spaeter, Trading.Spread(), global = true).transactions.count { it.via == Trading.VIA_DIVIDENDE })
+        assertEquals(1, Trading.reinvestDividends(a, frisch, spaeter, Trading.Spread(), global = true).transactions.count { it.via == Trading.VIA_DIVIDENDE })
         val zuSpaet = ex + 3 * tag + Trading.WIEDERANLAGE_FRIST_MS + tag
         val alt = mapOf("SAP.DE" to Quote("SAP.DE", price = 240.0, updatedAt = zuSpaet))
-        assertEquals(a, Trading.dividendenWiederanlegen(a, alt, zuSpaet, Trading.Spread(), global = true))
+        assertEquals(a, Trading.reinvestDividends(a, alt, zuSpaet, Trading.Spread(), global = true))
     }
 
-    @Test fun verkauftOderAusgeschaltetBleibtGuthaben() {
-        val a = Trading.bookDividends(depot(), dividende, jetzt, wiederanlageGlobal = true)
+    @Test fun staysCashWhenSoldOrDisabled() {
+        val a = Trading.bookDividends(portfolioOf(), dividende, jetzt, wiederanlageGlobal = true)
         // Switched off in the meantime
-        assertEquals(a, Trading.dividendenWiederanlegen(a, kurse(), jetzt, Trading.Spread(), global = false))
+        assertEquals(a, Trading.reinvestDividends(a, pricesOf(), jetzt, Trading.Spread(), global = false))
         // Position sold
         val verkauft = Trading.sell(a, "SAP.DE", 10.0, 250.0, now = jetzt - 1000L).account
-        assertEquals(verkauft, Trading.dividendenWiederanlegen(verkauft, kurse(), jetzt, Trading.Spread(), global = true))
+        assertEquals(verkauft, Trading.reinvestDividends(verkauft, pricesOf(), jetzt, Trading.Spread(), global = true))
     }
 
-    @Test fun hoechstensDasVorhandeneGuthaben() {
-        val a = Trading.bookDividends(depot(), dividende, jetzt, wiederanlageGlobal = true)
+    @Test fun atMostAvailableCash() {
+        val a = Trading.bookDividends(portfolioOf(), dividende, jetzt, wiederanlageGlobal = true)
         val wenig = a.copy(cash = 5.0)
-        val b = Trading.dividendenWiederanlegen(wenig, kurse(), jetzt, Trading.Spread(), global = true)
+        val b = Trading.reinvestDividends(wenig, pricesOf(), jetzt, Trading.Spread(), global = true)
         val k = b.transactions.single { it.via == Trading.VIA_DIVIDENDE }
         assertEquals(5.0, -k.amount, 1e-9)
         assertEquals(0.0, b.cash, 1e-9)

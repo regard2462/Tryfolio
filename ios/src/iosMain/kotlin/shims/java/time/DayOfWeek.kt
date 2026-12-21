@@ -14,10 +14,10 @@ enum class DayOfWeek : TemporalAccessor {
     /** 1 (Monday) to 7 (Sunday). */
     val value: Int get() = ordinal + 1
 
-    fun getDisplayName(style: TextStyle, locale: Locale): String = Namen.wochentag(value, style, locale)
+    fun getDisplayName(style: TextStyle, locale: Locale): String = Namen.weekdayLabel(value, style, locale)
 
     fun plus(days: Long): DayOfWeek = entries[floorMod(ordinal + (days % 7).toInt() + 7, 7)]
-    fun minus(days: Long): DayOfWeek = plus(-(days % 7))
+    fun minusSign(days: Long): DayOfWeek = plus(-(days % 7))
 
     override fun isSupported(field: TemporalField): Boolean = field == ChronoField.DAY_OF_WEEK
     override fun getLong(field: TemporalField): Long = if (field == ChronoField.DAY_OF_WEEK) value.toLong() else nichtUnterstuetzt(field)
@@ -39,14 +39,14 @@ enum class Month : TemporalAccessor {
     /** 1 (January) to 12 (December). */
     val value: Int get() = ordinal + 1
 
-    fun getDisplayName(style: TextStyle, locale: Locale): String = Namen.monat(value, style, locale)
+    fun getDisplayName(style: TextStyle, locale: Locale): String = Namen.monthOf(value, style, locale)
 
     fun plus(months: Long): Month = entries[floorMod(ordinal + (months % 12).toInt() + 12, 12)]
-    fun minus(months: Long): Month = plus(-(months % 12))
+    fun minusSign(months: Long): Month = plus(-(months % 12))
 
-    fun length(leapYear: Boolean): Int = monatsLaenge(value, leapYear)
-    fun minLength(): Int = monatsLaenge(value, false)
-    fun maxLength(): Int = monatsLaenge(value, true)
+    fun length(leapYear: Boolean): Int = monthLength(value, leapYear)
+    fun minLength(): Int = monthLength(value, false)
+    fun maxLength(): Int = monthLength(value, true)
 
     /** Day of the year on which the month begins. */
     fun firstDayOfYear(leapYear: Boolean): Int {

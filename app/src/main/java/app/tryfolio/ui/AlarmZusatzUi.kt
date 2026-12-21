@@ -42,32 +42,32 @@ import kotlinx.coroutines.launch
 // and in the Mitteilungen page (radar, quiet time, reminders). No tiles of their own: rows in the existing sheets.
 
 private fun t(key: String, vararg w: String) = AlarmRadar0812Texte.t(key, *w)
-private fun zahl(wert: Double) = AlarmRadar0812Texte.zahl(I18n.lang == app.tryfolio.data.Lang.DE, String.format(java.util.Locale.ROOT, "%.1f", wert))
-private fun uhr(minute: Int) = "%02d:%02d".format(minute / 60, minute % 60)
-private fun stufenName(s: SigmaAlarm.Stufe) = t("stufe." + s.name.lowercase())
+private fun numberFrom(wert: Double) = AlarmRadar0812Texte.numberFrom(I18n.lang == app.tryfolio.data.Lang.DE, String.format(java.util.Locale.ROOT, "%.1f", wert))
+private fun clockText(minute: Int) = "%02d:%02d".format(minute / 60, minute % 60)
+private fun sigmaLevelName(s: SigmaAlarm.Stufe) = t("stufe." + s.name.lowercase())
 
 // Row „Ungewoehnliche Bewegung“ with switch; when on, the presets, the hit estimate and the repetition.
 @Composable
-internal fun SigmaGlocke(state: AppState, symbol: String, name: String, aktuell: PriceAlert?, schluesse: List<Double>?) {
-    SchalterZeile(
-        if (aktuell == null) t("sigma.name") else t("sigma.zeile", Fmt.pct(aktuell.tagesProzent, 1), zahl(aktuell.sigma)),
+internal fun SigmaBell(state: AppState, symbol: String, name: String, aktuell: PriceAlert?, schluesse: List<Double>?) {
+    LabeledSwitchRow(
+        if (aktuell == null) t("sigma.name") else t("sigma.zeile", Fmt.pct(aktuell.tagesProzent, 1), numberFrom(aktuell.sigma)),
         aktuell != null,
-    ) { an -> state.wertArtenSetzen(symbol, name, listOf(Alarmarten.SIGMA), an) }
+    ) { an -> state.setStockAlertKinds(symbol, name, listOf(Alarmarten.SIGMA), an) }
     if (aktuell == null) return
     val stufen = SigmaAlarm.Stufe.values().toList()
-    BpsRow(stufen.indices.toList(), SigmaAlarm.Stufe.von(aktuell.tagesProzent, aktuell.sigma)?.ordinal ?: -1, labels = stufen.map { stufenName(it) }) {
-        state.sigmaStufeSetzen(symbol, name, stufen[it])
+    BpsRow(stufen.indices.toList(), SigmaAlarm.Stufe.von(aktuell.tagesProzent, aktuell.sigma)?.ordinal ?: -1, labels = stufen.map { sigmaLevelName(it) }) {
+        state.setSigmaLevel(symbol, name, stufen[it])
     }
-    Hinweis(t("sigma.hinweis", Fmt.pct(aktuell.tagesProzent, 1), zahl(aktuell.sigma)))
-    TrefferZeile(schluesse, aktuell.tagesProzent, aktuell.sigma)
-    AbkuehlZeile(state, symbol, Alarmarten.SIGMA, aktuell.abkuehlMin)
+    Hinweis(t("sigma.hinweis", Fmt.pct(aktuell.tagesProzent, 1), numberFrom(aktuell.sigma)))
+    AlertHitRow(schluesse, aktuell.tagesProzent, aktuell.sigma)
+    CooldownRow(state, symbol, Alarmarten.SIGMA, aktuell.abkuehlMin)
 }
 
 // Addition below the daily movement: hit estimate and repetition
 @Composable
-internal fun BewegungZusatz(state: AppState, symbol: String, aktuell: PriceAlert, schluesse: List<Double>?) {
-    TrefferZeile(schluesse, aktuell.tagesProzent, null)
-    AbkuehlZeile(state, symbol, Wertglocke.BEWEGUNG, aktuell.abkuehlMin)
+internal fun MoveAlertExtras(state: AppState, symbol: String, aktuell: PriceAlert, schluesse: List<Double>?) {
+    AlertHitRow(schluesse, aktuell.tagesProzent, null)
+    CooldownRow(state, symbol, Wertglocke.BEWEGUNG, aktuell.abkuehlMin)
 }
 
 @Composable
@@ -80,8 +80,8 @@ private fun Hinweis(text: String) {
 
 // „In den letzten 250 Handelstagen haette das 7 mal ausgeloest“: back-calculation from the closing prices
 @Composable
-internal fun TrefferZeile(schluesse: List<Double>?, prozent: Double, sigma: Double?) {
-    val treffer = remember(schluesse, prozent, sigma) { schluesse?.let { SigmaAlarm.treffer(it, prozent, sigma) } }
+internal fun AlertHitRow(schluesse: List<Double>?, prozent: Double, sigma: Double?) {
+    val treffer = remember(schluesse, prozent, sigma) { schluesse?.let { SigmaAlarm.matchFor(it, prozent, sigma) } }
     if (treffer == null || treffer.tage < 40) return
     Hinweis(
         when (treffer.anzahl) {
@@ -93,40 +93,40 @@ internal fun TrefferZeile(schluesse: List<Double>?, prozent: Double, sigma: Doub
 }
 
 @Composable
-private fun AbkuehlZeile(state: AppState, symbol: String, art: String, aktuell: Int) {
+private fun CooldownRow(state: AppState, symbol: String, art: String, aktuell: Int) {
     Text(
         t("abkuehl.titel"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
     )
-    BpsRow(SigmaAlarm.ABKUEHL_STUFEN, aktuell, labels = SigmaAlarm.ABKUEHL_STUFEN.map { t("abkuehl.$it") }) { state.abkuehlSetzen(symbol, art, it) }
+    BpsRow(SigmaAlarm.ABKUEHL_STUFEN, aktuell, labels = SigmaAlarm.ABKUEHL_STUFEN.map { t("abkuehl.$it") }) { state.setCooldown(symbol, art, it) }
     if (aktuell > 0) Hinweis(t("abkuehl.hinweis"))
 }
 
 // Rows at the foot of the bell sheet: deferred or muted, paused types, „auch in der Ruhezeit melden“
 @Composable
-internal fun AlarmRuheBlock(state: AppState, symbol: String, alarme: List<PriceAlert>) {
+internal fun AlertQuietBlock(state: AppState, symbol: String, alarme: List<PriceAlert>) {
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    val e = remember(settings.alarmEinst) { AlarmEinstellung.lesen(settings.alarmEinst) }
+    val e = remember(settings.alarmEinst) { AlarmEinstellung.readFrom(settings.alarmEinst) }
     val bis = e.ruhend[symbol]
     if (bis != null && bis > System.currentTimeMillis()) {
-        AktionsZeile(if (bis == AlarmEinstellung.STUMM) t("ruht.stumm") else t("ruht.zurueck", Fmt.time(bis)), t("ruht.an")) {
-            scope.launch { state.alarmWiederAn(symbol) }
+        ActionRow(if (bis == AlarmEinstellung.STUMM) t("ruht.stumm") else t("ruht.zurueck", Fmt.time(bis)), t("ruht.an")) {
+            scope.launch { state.unmuteAlert(symbol) }
         }
     }
-    alarme.filter { it.pausiert }.map { Wertglocke.artVon(it) }.distinct().forEach { art ->
-        AktionsZeile(t("pause.zeile", if (art == Wertglocke.BEWEGUNG) S.glockeBewegung(null) else S.glockeArt(art)), t("pause.an")) {
-            state.alarmPausieren(symbol, art, false)
+    alarme.filter { it.pausiert }.map { Wertglocke.kindOf(it) }.distinct().forEach { art ->
+        ActionRow(t("pause.zeile", if (art == Wertglocke.BEWEGUNG) S.bellMovement(null) else S.bellKind(art)), t("pause.an")) {
+            state.pauseAlert(symbol, art, false)
         }
     }
-    val zk = AlarmAktionen.zeitkritisch(alarme, symbol)
-    SchalterZeile(t("zk.titel"), zk) { state.zeitkritischSetzen(symbol, it) }
+    val zk = AlarmAktionen.isTimeCritical(alarme, symbol)
+    LabeledSwitchRow(t("zk.titel"), zk) { state.setTimeCritical(symbol, it) }
     if (zk) Hinweis(t("zk.hinweis"))
 }
 
 // Row with text on the left and a button on the right (like the row of a price mark)
 @Composable
-private fun AktionsZeile(text: String, knopf: String, onClick: () -> Unit) {
+private fun ActionRow(text: String, knopf: String, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
         Spacer(Modifier.width(12.dp))
@@ -137,19 +137,19 @@ private fun AktionsZeile(text: String, knopf: String, onClick: () -> Unit) {
     }
 }
 
-private fun aendern(state: AppState, scope: CoroutineScope, f: (AlarmEinstellung) -> AlarmEinstellung) {
-    scope.launch { state.settings.update { it.copy(alarmEinst = f(AlarmEinstellung.lesen(it.alarmEinst)).kodieren()) } }
+private fun editPlan(state: AppState, scope: CoroutineScope, f: (AlarmEinstellung) -> AlarmEinstellung) {
+    scope.launch { state.settings.update { it.copy(alarmEinst = f(AlarmEinstellung.readFrom(it.alarmEinst)).encodeText()) } }
 }
 
 // Under the type „Alarme“ of the Mitteilungen page: watchlist radar, quiet time, reminders
 @Composable
-internal fun AlarmZusatzAbschnitt(state: AppState) {
+internal fun AlertExtrasSection(state: AppState) {
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    val e = remember(settings.alarmEinst) { AlarmEinstellung.lesen(settings.alarmEinst) }
+    val e = remember(settings.alarmEinst) { AlarmEinstellung.readFrom(settings.alarmEinst) }
     var uhrOffen by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth()) {
-        ToggleRow(t("radar.titel"), e.radarAn) { v -> aendern(state, scope) { it.copy(radarAn = v) } }
+        ToggleRow(t("radar.titel"), e.radarAn) { v -> editPlan(state, scope) { it.copy(radarAn = v) } }
         if (e.radarAn) {
             Hinweis(t("radar.hinweis"))
             Text(
@@ -157,49 +157,49 @@ internal fun AlarmZusatzAbschnitt(state: AppState) {
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
             )
             val stufen = SigmaAlarm.Stufe.values().toList()
-            BpsRow(stufen.indices.toList(), e.radarStufe.ordinal, labels = stufen.map { stufenName(it) }) { i -> aendern(state, scope) { it.copy(radarStufe = stufen[i]) } }
-            Hinweis(t("stufe.zahlen", Fmt.pct(e.radarStufe.prozent, 0), zahl(e.radarStufe.sigma)))
-            ToggleRow(t("radar.buendel"), e.radarBuendel, t("radar.buendel.hinweis")) { v -> aendern(state, scope) { it.copy(radarBuendel = v) } }
+            BpsRow(stufen.indices.toList(), e.radarStufe.ordinal, labels = stufen.map { sigmaLevelName(it) }) { i -> editPlan(state, scope) { it.copy(radarStufe = stufen[i]) } }
+            Hinweis(t("stufe.zahlen", Fmt.pct(e.radarStufe.prozent, 0), numberFrom(e.radarStufe.sigma)))
+            ToggleRow(t("radar.buendel"), e.radarBuendel, t("radar.buendel.hinweis")) { v -> editPlan(state, scope) { it.copy(radarBuendel = v) } }
         }
-        ToggleRow(t("ruhe.titel"), e.ruheAn) { v -> aendern(state, scope) { it.copy(ruheAn = v) } }
+        ToggleRow(t("ruhe.titel"), e.ruheAn) { v -> editPlan(state, scope) { it.copy(ruheAn = v) } }
         if (e.ruheAn) {
             Hinweis(t("ruhe.hinweis"))
-            Zeitwahl(t("ruhe.von"), e.ruheVon, listOf(20, 21, 22, 23, 0).map { it * 60 }) { m -> aendern(state, scope) { it.copy(ruheVon = m) } }
-            Zeitwahl(t("ruhe.bis"), e.ruheBis, listOf(5, 6, 7, 8, 9).map { it * 60 }) { m -> aendern(state, scope) { it.copy(ruheBis = m) } }
+            TimeChoice(t("ruhe.von"), e.ruheVon, listOf(20, 21, 22, 23, 0).map { it * 60 }) { m -> editPlan(state, scope) { it.copy(ruheVon = m) } }
+            TimeChoice(t("ruhe.bis"), e.ruheBis, listOf(5, 6, 7, 8, 9).map { it * 60 }) { m -> editPlan(state, scope) { it.copy(ruheBis = m) } }
             if (AlarmHaken.verfuegbar) NavRow(t("ruhe.kanal")) { AlarmHaken.kanalOeffnen() }
         }
         Text(
             t("erin.titel"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
         )
-        KeyValueRow(t("erin.uhr"), uhr(e.erinnerungMin), onClick = { uhrOffen = !uhrOffen })
+        KeyValueRow(t("erin.uhr"), clockText(e.erinnerungMin), onClick = { uhrOffen = !uhrOffen })
         if (uhrOffen) {
             val zeiten = (listOf(6, 7, 8, 9, 10, 12, 15, 18).map { it * 60 } + e.erinnerungMin).distinct().sorted()
-            BpsRow(zeiten, e.erinnerungMin, labels = zeiten.map { uhr(it) }) { m -> aendern(state, scope) { it.copy(erinnerungMin = m) } }
+            BpsRow(zeiten, e.erinnerungMin, labels = zeiten.map { clockText(it) }) { m -> editPlan(state, scope) { it.copy(erinnerungMin = m) } }
         }
-        ToggleRow(t("erin.ipo"), e.ipoErinnerung, t("erin.ipo.hinweis")) { v -> aendern(state, scope) { it.copy(ipoErinnerung = v) } }
-        ToggleRow(t("erin.makro"), e.makroErinnerung, t("erin.makro.hinweis")) { v -> aendern(state, scope) { it.copy(makroErinnerung = v) } }
+        ToggleRow(t("erin.ipo"), e.ipoErinnerung, t("erin.ipo.hinweis")) { v -> editPlan(state, scope) { it.copy(ipoErinnerung = v) } }
+        ToggleRow(t("erin.makro"), e.makroErinnerung, t("erin.makro.hinweis")) { v -> editPlan(state, scope) { it.copy(makroErinnerung = v) } }
     }
 }
 
 // Auto start and auto stop of the ongoing price notification (Android only, with the notification switched on)
 @Composable
-internal fun KursLeisteZeitUi(state: AppState) {
+internal fun PriceBarTimeUi(state: AppState) {
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    val e = remember(settings.alarmEinst) { AlarmEinstellung.lesen(settings.alarmEinst) }
-    ToggleRow(t("kz.start"), e.kursStart) { v -> aendern(state, scope) { it.copy(kursStart = v) } }
-    ToggleRow(t("kz.stopp"), e.kursStopp) { v -> aendern(state, scope) { it.copy(kursStopp = v) } }
-    ToggleRow(t("kz.erweitert"), e.kursErweitert) { v -> aendern(state, scope) { it.copy(kursErweitert = v) } }
+    val e = remember(settings.alarmEinst) { AlarmEinstellung.readFrom(settings.alarmEinst) }
+    ToggleRow(t("kz.start"), e.kursStart) { v -> editPlan(state, scope) { it.copy(kursStart = v) } }
+    ToggleRow(t("kz.stopp"), e.kursStopp) { v -> editPlan(state, scope) { it.copy(kursStopp = v) } }
+    ToggleRow(t("kz.erweitert"), e.kursErweitert) { v -> editPlan(state, scope) { it.copy(kursErweitert = v) } }
     Hinweis(t("kz.hinweis"))
 }
 
 @Composable
-private fun Zeitwahl(label: String, aktuell: Int, optionen: List<Int>, onPick: (Int) -> Unit) {
+private fun TimeChoice(label: String, aktuell: Int, optionen: List<Int>, onPick: (Int) -> Unit) {
     Text(
         label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
     )
     val zeiten = (optionen + aktuell).distinct()
-    BpsRow(zeiten, aktuell, labels = zeiten.map { uhr(it) }, onPick = onPick)
+    BpsRow(zeiten, aktuell, labels = zeiten.map { clockText(it) }, onPick = onPick)
 }

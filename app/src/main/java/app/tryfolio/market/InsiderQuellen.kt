@@ -7,7 +7,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import app.tryfolio.engine.findAllSparsam
+import app.tryfolio.engine.findAllSparingly
 
 // Insider transactions of further countries (since 5.9): France (AMF, Base des decisions et informations financieres),
 // Netherlands (AFM, Register Transacties leidinggevenden) and United Kingdom (FCA, National Storage Mechanism). All
@@ -18,15 +18,15 @@ object InsiderQuellen {
         suspend fun text(url: String, kopf: Map<String, String> = emptyMap(), json: String? = null): String?
         suspend fun bytes(url: String): ByteArray?
         // Form as POST (since 5.91 for ČNB, 1Info and MNB); without an own implementation no fetch.
-        suspend fun formular(url: String, felder: List<Pair<String, String>>, kopf: Map<String, String> = emptyMap()): String? = null
+        suspend fun formOf(url: String, felder: List<Pair<String, String>>, kopf: Map<String, String> = emptyMap()): String? = null
     }
 
-    fun netz(api: MarketApi) = object : Netz {
+    fun networkOf(api: MarketApi) = object : Netz {
         override suspend fun text(url: String, kopf: Map<String, String>, json: String?) =
-            api.anfrage(url, kopf, json = json).takeIf { it.ok }?.text
-        override suspend fun bytes(url: String) = api.datei(url)
-        override suspend fun formular(url: String, felder: List<Pair<String, String>>, kopf: Map<String, String>) =
-            api.anfrage(url, kopf.ifEmpty { mapOf("Accept" to "application/json") }, formular = felder).takeIf { it.ok }?.text
+            api.buildRequest(url, kopf, json = json).takeIf { it.ok }?.text
+        override suspend fun bytes(url: String) = api.fileOf(url)
+        override suspend fun formOf(url: String, felder: List<Pair<String, String>>, kopf: Map<String, String>) =
+            api.buildRequest(url, kopf.ifEmpty { mapOf("Accept" to "application/json") }, formular = felder).takeIf { it.ok }?.text
     }
 
     // ------------------------------------------------------------ Helpers
@@ -43,7 +43,7 @@ object InsiderQuellen {
     private fun iso(j: String, m: Int, t: Int) = "$j-${m.toString().padStart(2, '0')}-${t.toString().padStart(2, '0')}"
 
     // Date as YYYY-MM-DD from „21 octobre 2026“, „22 October 2026“, „20 oct 2026“, „22/10/2026“ or „2026-10-22“; otherwise empty.
-    fun tag(text: String): String {
+    fun dayOf(text: String): String {
         val s = text.trim().lowercase()
         // Search all spellings and take the earliest occurrence (footers with form data come later)
         val treffer = mutableListOf<Pair<Int, String>>()
@@ -59,7 +59,7 @@ object InsiderQuellen {
     }
 
     // Number with thousands dot and decimal comma (1.624,00) or the other way round (1,624.00, 13 771.0000).
-    fun zahl(text: String): Double? {
+    fun numberFrom(text: String): Double? {
         var s = text.replace(Char(0xA0), ' ').replace(Regex("[^0-9,.\\-]"), "")
         if (s.isEmpty()) return null
         val komma = s.lastIndexOf(',')
@@ -78,7 +78,7 @@ object InsiderQuellen {
         "auml" to "ä", "ouml" to "ö", "uuml" to "ü", "aring" to "å", "oslash" to "ø", "aelig" to "æ", "szlig" to "ß", "eacute" to "é", "egrave" to "è", "agrave" to "à",
         "Auml" to "Ä", "Ouml" to "Ö", "Uuml" to "Ü", "Aring" to "Å", "Oslash" to "Ø", "AElig" to "Æ", "Eacute" to "É")
 
-    fun entitaeten(s: String): String = Regex("&(#x[0-9a-fA-F]+|#\\d+|[a-zA-Z]+);").replace(s) { m ->
+    fun entitiesOf(s: String): String = Regex("&(#x[0-9a-fA-F]+|#\\d+|[a-zA-Z]+);").replace(s) { m ->
         val k = m.groupValues[1]
         when {
             k.startsWith("#x") || k.startsWith("#X") -> k.drop(2).toIntOrNull(16)?.let { String(Character.toChars(it)) } ?: m.value
@@ -88,10 +88,10 @@ object InsiderQuellen {
     }
 
     // Visible text of a page as lines; table cells become separate lines.
-    fun htmlZeilen(html: String): List<String> {
+    fun htmlToLines(html: String): List<String> {
         var s = html.replace(Regex("(?is)<(script|style|head)\\b.*?</\\1>"), " ")
         s = s.replace(Regex("(?i)<(br|/p|/tr|/td|/th|/div|/li|/h\\d|/table)\\b[^>]*>"), "\n")
-        s = entitaeten(s.replace(Regex("<[^>]+>"), " "))
+        s = entitiesOf(s.replace(Regex("<[^>]+>"), " "))
         return s.split('\n').map { it.replace(Char(0xA0), ' ').replace(Regex("\\s+"), " ").trim() }.filter { it.isNotEmpty() }
     }
 
@@ -100,7 +100,7 @@ object InsiderQuellen {
 
     // Join broken words („M ark Carpenter“, „C hief“): a piece of one letter before a
     // lowercase remainder belongs together; name particles and short words like „de“, „of“ stay.
-    fun ganz(text: String): String {
+    fun wholeNumber(text: String): String {
         val aus = mutableListOf<String>()
         for (w in text.split(' ').filter { it.isNotEmpty() }) {
             val vorher = aus.lastOrNull()
@@ -119,14 +119,14 @@ object InsiderQuellen {
     }
 
     // Currency if the filing names none: by the country of the ISIN (London listings in pounds).
-    private fun waehrungZurIsin(isin: String) = when (isin.take(2)) {
+    private fun currencyForIsin(isin: String) = when (isin.take(2)) {
         "ES", "FR", "DE", "NL", "IT", "BE", "PT", "AT", "FI", "LU" -> "EUR"
         "US" -> "USD"
         "CH" -> "CHF"
         else -> "GBP"
     }
 
-    private fun waehrungZumOrt(text: String): String {
+    private fun currencyForVenue(text: String): String {
         val t = text.lowercase()
         return when {
             Regex("\\basx\\b|australian securities exchange|\\bxasx\\b").containsMatchIn(t) -> "AUD"
@@ -141,13 +141,13 @@ object InsiderQuellen {
     }
 
     // Recognize shares; options, bonds, allotment rights etc. stay „Sonstiges“ (other).
-    fun istAktie(instrument: String): Boolean {
+    fun isShareClassTitle(instrument: String): Boolean {
         val s = instrument.lowercase()
         if (Regex("option|warrant|right|droit|recht|bond|obligation|note|award|unit|future|swap|cfd|certificat|certificate|psu|rsu|performance|restricted|fcpe|fonds|fund|sicav|\\bfie\\b|actionnariat|épargne|epargne").containsMatchIn(s)) return false
         return Regex("share|action|aandeel|aandelen|aktie|stock|equity|ordinary|depositary|adr|gdr|stapled").containsMatchIn(s)
     }
 
-    private fun waehrung(s: String): String {
+    private fun currencyOf(s: String): String {
         val t = s.lowercase()
         return when {
             "euro" in t || "eur" in t || "€" in t -> "EUR"
@@ -167,7 +167,7 @@ object InsiderQuellen {
     }
 
     // Role from the function: S top (CEO, CFO, executive board, chair), A supervisory, N closely associated, otherwise F.
-    fun rolle(funktion: String, nahestehend: Boolean = false): String {
+    fun roleOf(funktion: String, nahestehend: Boolean = false): String {
         val f = funktion.lowercase()
         if (nahestehend || Regex("closely associated|pca\\b|étroitement|etroitement|personne liée|personne morale liée|nauw gelieerd|spouse|wife|husband|partner of|connected person").containsMatchIn(f)) return "N"
         if (Regex("non[- ]?exec|supervisory|surveillance|raad van commissarissen|commissaris|administrat|independent|board member|member of the board|ned\\b|conseil d'administration|membre du ca\\b|\\bca\\b|membre du conseil|\\bcs\\b").containsMatchIn(f) &&
@@ -179,7 +179,7 @@ object InsiderQuellen {
     }
 
     // Type from the wording (English, French, Dutch); since 5.91 also for MarFormular.
-    fun art(text: String): String {
+    fun kindFor(text: String): String {
         val t = text.lowercase()
         return when {
             // Sale and immediate repurchase into the tax-free account (Bed and ISA/SIPP) is a transfer
@@ -198,16 +198,16 @@ object InsiderQuellen {
 
     data class AmfMeldung(val numero: String, val publiziert: String, val pdf: String, val firma: String)
 
-    fun amfSuche(von: String, bis: String, ab: Int = 0, anzahl: Int = 200): String =
+    fun amfSearchUrl(von: String, bis: String, ab: Int = 0, anzahl: Int = 200): String =
         "https://bdif.amf-france.org/back/api/v1/informations?TypesInformation=DD&DateDebut=${von}T00:00:00.000Z&DateFin=${bis}T23:59:59.000Z&From=$ab&Size=$anzahl"
 
-    fun amfPdf(pfad: String) = "https://bdif.amf-france.org/back/api/v1/documents/$pfad"
+    fun amfPdfUrl(pfad: String) = "https://bdif.amf-france.org/back/api/v1/documents/$pfad"
 
-    fun amfSeite(numero: String) = "https://bdif.amf-france.org/fr/details/$numero"
+    fun amfPageUrl(numero: String) = "https://bdif.amf-france.org/fr/details/$numero"
 
     private fun JsonObject.s(k: String) = this[k]?.let { runCatching { it.jsonPrimitive.contentOrNull }.getOrNull() }.orEmpty()
 
-    fun amfSucheLesen(text: String): Pair<Int, List<AmfMeldung>> = runCatching {
+    fun parseAmfSearch(text: String): Pair<Int, List<AmfMeldung>> = runCatching {
         val o = Json.parseToJsonElement(text).jsonObject
         val total = o["total"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 0
         val liste = o["result"]?.jsonArray.orEmpty().mapNotNull { e ->
@@ -230,24 +230,24 @@ object InsiderQuellen {
     }
 
     // Price without a currency word; thousands may be separated by spaces („1 000.0000 Euro“)
-    private fun preisText(p: String) = p.replace(Regex("[^0-9,. ]"), " ").trim().substringBefore("  ")
+    private fun amfPriceText(p: String) = p.replace(Regex("[^0-9,. ]"), " ").trim().substringBefore("  ")
 
-    fun amfLesen(zeilen: List<String>, m: AmfMeldung): List<Geschaeft> {
+    fun parseAmfFiling(zeilen: List<String>, m: AmfMeldung): List<Geschaeft> {
         val ende = zeilen.indexOfFirst { it.startsWith("Individual notification") }.takeIf { it > 0 } ?: zeilen.size
         val z = zeilen.subList(0, ende).map { winAnsi(it).trim() }
         // Value for a label: after the colon on the same line or on the next line
-        fun wert(i: Int): String {
+        fun valueFor(i: Int): String {
             if (i < 0 || i >= z.size) return ""
             z[i].substringAfter(" :", "").ifBlank { z[i].substringAfter(":", "") }.trim().takeIf { it.isNotEmpty() }?.let { return it }
             return z.getOrNull(i + 1).orEmpty()
         }
-        fun wert(block: List<String>, prefix: String): String {
+        fun valueFor(block: List<String>, prefix: String): String {
             val i = block.indexOfFirst { it.startsWith(prefix) }
             if (i < 0) return ""
             block[i].substringAfter(" :", "").ifBlank { block[i].substringAfter(":", "") }.trim().takeIf { it.isNotEmpty() }?.let { return it }
             return block.getOrNull(i + 1).orEmpty()
         }
-        val personZeile = wert(z.indexOfFirst { it.contains("ETROITEMENT LIEE") })
+        val personZeile = valueFor(z.indexOfFirst { it.contains("ETROITEMENT LIEE") })
         val nahe = Regex("(?i)li[ée]e? [àa]|personne (morale|physique) li[ée]e|étroitement").containsMatchIn(personZeile)
         // „Name, function“; for closely associated persons „company, personne morale liée à M. X, function“
         // Name before the first comma; the function is the rest, without the reference „personne morale liée à …“
@@ -255,7 +255,7 @@ object InsiderQuellen {
         val funktion = personZeile.substringAfter(",", "").trim()
         val fuer = Regex("(?i)li[ée]e? [àa] (?:M\\.|Mme|Monsieur|Madame)?\\s*([^,]+)").find(personZeile)?.groupValues?.get(1)?.trim().orEmpty()
         val iEmittent = z.indexOfFirst { it.startsWith("COORDONNEES DE L") }
-        val emittent = if (iEmittent >= 0) wert(z.drop(iEmittent), "NOM") else m.firma
+        val emittent = if (iEmittent >= 0) valueFor(z.drop(iEmittent), "NOM") else m.firma
         val isinKopf = z.firstNotNullOfOrNull { Regex("^([A-Z]{2}[A-Z0-9]{9}\\d) - ").find(it)?.groupValues?.get(1) }.orEmpty()
         val aus = mutableListOf<Geschaeft>()
         var i = 0
@@ -263,10 +263,10 @@ object InsiderQuellen {
             if (!z[i].startsWith("DATE DE LA TRANSACTION")) { i++; continue }
             val bis = (i + 1 until z.size).firstOrNull { z[it].startsWith("DATE DE LA TRANSACTION") || z[it].startsWith("DATE DE RECEPTION") } ?: z.size
             val block = z.subList(i, minOf(z.size, bis + 1))
-            val datum = tag(wert(i))
-            val nature = wert(block, "NATURE DE LA TRANSACTION")
-            val instrument = wert(block, "DESCRIPTION DE L")
-            val isin = Regex("[A-Z]{2}[A-Z0-9]{9}\\d").find(wert(block, "CODE D"))?.value ?: isinKopf
+            val datum = dayOf(valueFor(i))
+            val nature = valueFor(block, "NATURE DE LA TRANSACTION")
+            val instrument = valueFor(block, "DESCRIPTION DE L")
+            val isin = Regex("[A-Z]{2}[A-Z0-9]{9}\\d").find(valueFor(block, "CODE D"))?.value ?: isinKopf
             val programm = block.any { it.contains("GRATUITES OU DE PERFORMANCES") && it.contains("OUI") } ||
                 block.indexOfFirst { it.contains("GRATUITES OU DE PERFORMANCES") }.let { k -> k >= 0 && block.getOrNull(k + 1) == "OUI" }
             val ag = block.indexOfFirst { it.startsWith("INFORMATIONS AGREGEES") }
@@ -275,23 +275,23 @@ object InsiderQuellen {
             val w: String
             if (ag >= 0) {
                 val r = block.drop(ag)
-                val p = wert(r, "PRIX")
-                preis = zahl(preisText(p)) ?: 0.0
-                w = waehrung(p)
-                n = zahl(wert(r, "VOLUME")) ?: 0.0
+                val p = valueFor(r, "PRIX")
+                preis = numberFrom(amfPriceText(p)) ?: 0.0
+                w = currencyOf(p)
+                n = numberFrom(valueFor(r, "VOLUME")) ?: 0.0
             } else {
-                val ps = block.indices.filter { block[it].startsWith("PRIX UNITAIRE") }.map { k -> wert(block.drop(k), "PRIX UNITAIRE") }
-                val vs = block.indices.filter { block[it].startsWith("VOLUME") }.map { k -> zahl(wert(block.drop(k), "VOLUME")) ?: 0.0 }
+                val ps = block.indices.filter { block[it].startsWith("PRIX UNITAIRE") }.map { k -> valueFor(block.drop(k), "PRIX UNITAIRE") }
+                val vs = block.indices.filter { block[it].startsWith("VOLUME") }.map { k -> numberFrom(valueFor(block.drop(k), "VOLUME")) ?: 0.0 }
                 n = vs.sum()
-                val summe = ps.zip(vs).sumOf { (p, v) -> (zahl(preisText(p)) ?: 0.0) * v }
+                val summe = ps.zip(vs).sumOf { (p, v) -> (numberFrom(amfPriceText(p)) ?: 0.0) * v }
                 preis = if (n > 0) summe / n else 0.0
-                w = ps.firstOrNull()?.let { waehrung(it) }.orEmpty()
+                w = ps.firstOrNull()?.let { currencyOf(it) }.orEmpty()
             }
             if (datum.isNotEmpty() && isin.isNotEmpty() && n > 0) {
                 aus.add(Nahestehend.eu("FR", Geschaeft(
-                    e = emittent.ifBlank { m.firma }, isin = isin, p = person, fuer = fuer, r = rolle(funktion, nahe), t = funktion,
-                    i = if (istAktie(instrument)) "Aktie" else instrument, art = if (programm || !istAktie(instrument)) "S" else art(nature), d = datum, v = m.publiziert,
-                    n = n, preis = preis, wert = n * preis, w = w, o = wert(block, "LIEU DE LA TRANSACTION"), id = m.numero, q = amfSeite(m.numero),
+                    e = emittent.ifBlank { m.firma }, isin = isin, p = person, fuer = fuer, r = roleOf(funktion, nahe), t = funktion,
+                    i = if (isShareClassTitle(instrument)) "Aktie" else instrument, art = if (programm || !isShareClassTitle(instrument)) "S" else kindFor(nature), d = datum, v = m.publiziert,
+                    n = n, preis = preis, wert = n * preis, w = w, o = valueFor(block, "LIEU DE LA TRANSACTION"), id = m.numero, q = amfPageUrl(m.numero),
                 )))
             }
             i = if (bis > i) bis else i + 1
@@ -300,73 +300,73 @@ object InsiderQuellen {
     }
 
     // New AMF filings in the period: list, then the PDF for each unknown filing.
-    suspend fun amfHolen(netz: Netz, von: String, bis: String, bekannt: Set<String>, max: Int = 400, pause: Long = 0): List<Geschaeft> {
+    suspend fun fetchAmfTrades(netz: Netz, von: String, bis: String, bekannt: Set<String>, max: Int = 400, pause: Long = 0): List<Geschaeft> {
         val meldungen = mutableListOf<AmfMeldung>()
         var ab = 0
         while (ab < 10_000) {
-            val (total, liste) = netz.text(amfSuche(von, bis, ab, 500), mapOf("Accept" to "application/json"))?.let { amfSucheLesen(it) } ?: break
+            val (total, liste) = netz.text(amfSearchUrl(von, bis, ab, 500), mapOf("Accept" to "application/json"))?.let { parseAmfSearch(it) } ?: break
             meldungen += liste
             ab += 500
             if (ab >= total || liste.isEmpty()) break
         }
         val aus = mutableListOf<Geschaeft>()
         for (m in meldungen.filter { it.numero !in bekannt }.distinctBy { it.numero }.take(max)) {
-            val pdf = netz.bytes(amfPdf(m.pdf)) ?: continue
-            aus += amfLesen(PdfText.zeilen(pdf), m).ifEmpty { listOf(leer(m.numero)) }
+            val pdf = netz.bytes(amfPdfUrl(m.pdf)) ?: continue
+            aus += parseAmfFiling(PdfText.linesFor(pdf), m).ifEmpty { listOf(emptyOne(m.numero)) }
             if (pause > 0) kotlinx.coroutines.delay(pause)
         }
         return aus
     }
 
     // Placeholder for filings read without a transaction (e.g. options without share count) so they are not fetched again.
-    fun leer(id: String) = Geschaeft(e = "", isin = "", p = "", d = "", id = id)
+    fun emptyOne(id: String) = Geschaeft(e = "", isin = "", p = "", d = "", id = id)
 
     // ------------------------------------------------------------ Netherlands (AFM)
 
     private const val AFM = "https://www.afm.nl/en/sector/registers/meldingenregisters/transacties-leidinggevenden-mar19-"
 
-    fun afmListe(seite: Int) = "$AFM?page=$seite"
-    fun afmDetail(id: String) = "$AFM/details?id=$id"
+    fun afmListUrl(seite: Int) = "$AFM?page=$seite"
+    fun afmDetailUrl(id: String) = "$AFM/details?id=$id"
 
     // Filings of a list page: identifier and day of the transaction, newest first.
-    fun afmListeLesen(html: String): List<Pair<String, String>> =
-        Regex("details\\?id=([0-9A-Fa-f-]+)\"[^>]*>\\s*([^<]+)</a>").findAllSparsam(html).map { it.groupValues[1] to tag(it.groupValues[2]) }.toList()
+    fun parseAfmList(html: String): List<Pair<String, String>> =
+        Regex("details\\?id=([0-9A-Fa-f-]+)\"[^>]*>\\s*([^<]+)</a>").findAllSparingly(html).map { it.groupValues[1] to dayOf(it.groupValues[2]) }.toList()
 
-    fun afmDetailLesen(html: String, id: String): List<Geschaeft> {
-        fun feld(label: String) = Regex("detail-list__label\">\\s*" + Regex.escape(label) + "\\s*</span>\\s*<span class=\"cc-em--detail-list__value\">\\s*<span>(.*?)</span>", RegexOption.DOT_MATCHES_ALL)
-            .find(html)?.groupValues?.get(1)?.let { entitaeten(it.replace(Regex("<[^>]+>"), "")).trim() }.orEmpty()
-        val person = feld("Notifiable")
-        val emittent = feld("Issuing institution")
-        val funktion = feld("Position/Status")
-        val fuer = feld("Closely affiliated").ifBlank { feld("Closely associated with") }.ifBlank { feld("Closely associated") }
-        val datum = tag(feld("Transaction"))
+    fun parseAfmDetail(html: String, id: String): List<Geschaeft> {
+        fun fieldOf(label: String) = Regex("detail-list__label\">\\s*" + Regex.escape(label) + "\\s*</span>\\s*<span class=\"cc-em--detail-list__value\">\\s*<span>(.*?)</span>", RegexOption.DOT_MATCHES_ALL)
+            .find(html)?.groupValues?.get(1)?.let { entitiesOf(it.replace(Regex("<[^>]+>"), "")).trim() }.orEmpty()
+        val person = fieldOf("Notifiable")
+        val emittent = fieldOf("Issuing institution")
+        val funktion = fieldOf("Position/Status")
+        val fuer = fieldOf("Closely affiliated").ifBlank { fieldOf("Closely associated with") }.ifBlank { fieldOf("Closely associated") }
+        val datum = dayOf(fieldOf("Transaction"))
         val tabelle = html.substringAfter(">Transactions</h2>", "").substringBefore(">Aggregated information</h2>")
         val aus = mutableListOf<Geschaeft>()
-        for (zeile in Regex("<tr>(.*?)</tr>", RegexOption.DOT_MATCHES_ALL).findAllSparsam(tabelle)) {
+        for (zeile in Regex("<tr>(.*?)</tr>", RegexOption.DOT_MATCHES_ALL).findAllSparingly(tabelle)) {
             val zellen = Regex("<td>\\s*(?:<span class=\"cc-mobile-title\">[^<]*</span>)?(.*?)</td>", RegexOption.DOT_MATCHES_ALL).findAll(zeile.groupValues[1])
-                .map { entitaeten(it.groupValues[1].replace(Regex("<[^>]+>"), "")).trim() }.toList()
+                .map { entitiesOf(it.groupValues[1].replace(Regex("<[^>]+>"), "")).trim() }.toList()
             if (zellen.size < 9) continue
             val (instrument, isin, kategorie, typ) = zellen
-            val preis = zahl(zellen[6]) ?: 0.0
-            val n = zahl(zellen[7]) ?: 0.0
+            val preis = numberFrom(zellen[6]) ?: 0.0
+            val n = numberFrom(zellen[7]) ?: 0.0
             if (n <= 0) continue
             aus.add(Nahestehend.eu("NL", Geschaeft(
-                e = emittent, isin = isin, p = person, fuer = fuer, r = rolle(funktion, fuer.isNotBlank()), t = funktion,
-                i = if (istAktie(instrument) || instrument.lowercase().contains("aandeel")) "Aktie" else instrument,
-                art = if (zellen[4].equals("Ja", true) || preis <= 0 || !(istAktie(instrument) || instrument.lowercase().contains("aandeel"))) "S" else art("$kategorie $typ"), d = datum, v = tag(id.take(8).let { if (it.length == 8) "${it.take(4)}-${it.substring(4, 6)}-${it.substring(6)}" else "" }),
-                n = n, preis = preis, wert = n * preis, w = zellen[8].trim().take(3).uppercase(), o = zellen[5], id = id, q = afmDetail(id),
+                e = emittent, isin = isin, p = person, fuer = fuer, r = roleOf(funktion, fuer.isNotBlank()), t = funktion,
+                i = if (isShareClassTitle(instrument) || instrument.lowercase().contains("aandeel")) "Aktie" else instrument,
+                art = if (zellen[4].equals("Ja", true) || preis <= 0 || !(isShareClassTitle(instrument) || instrument.lowercase().contains("aandeel"))) "S" else kindFor("$kategorie $typ"), d = datum, v = dayOf(id.take(8).let { if (it.length == 8) "${it.take(4)}-${it.substring(4, 6)}-${it.substring(6)}" else "" }),
+                n = n, preis = preis, wert = n * preis, w = zellen[8].trim().take(3).uppercase(), o = zellen[5], id = id, q = afmDetailUrl(id),
             )))
         }
         return aus
     }
 
     // New AFM filings: list pages until the date is before the start (with one page of overlap), then details.
-    suspend fun afmHolen(netz: Netz, von: String, bekannt: Set<String>, max: Int = 400, pause: Long = 0): List<Geschaeft> {
+    suspend fun fetchAfmTrades(netz: Netz, von: String, bekannt: Set<String>, max: Int = 400, pause: Long = 0): List<Geschaeft> {
         val ids = mutableListOf<String>()
         var seite = 1
         var vorbei = 0
         while (seite <= 400 && vorbei < 2) {
-            val liste = netz.text(afmListe(seite))?.let { afmListeLesen(it) }.orEmpty()
+            val liste = netz.text(afmListUrl(seite))?.let { parseAfmList(it) }.orEmpty()
             if (liste.isEmpty()) break
             ids += liste.filter { it.second.isEmpty() || it.second >= von }.map { it.first }
             if (liste.all { it.second.isNotEmpty() && it.second < von }) vorbei++
@@ -375,8 +375,8 @@ object InsiderQuellen {
         }
         val aus = mutableListOf<Geschaeft>()
         for (id in ids.distinct().filter { it !in bekannt }.take(max)) {
-            val html = netz.text(afmDetail(id)) ?: continue
-            aus += afmDetailLesen(html, id).ifEmpty { listOf(leer(id)) }
+            val html = netz.text(afmDetailUrl(id)) ?: continue
+            aus += parseAfmDetail(html, id).ifEmpty { listOf(emptyOne(id)) }
             if (pause > 0) kotlinx.coroutines.delay(pause)
         }
         return aus
@@ -386,9 +386,9 @@ object InsiderQuellen {
 
     data class NsmMeldung(val id: String, val firma: String, val publiziert: String, val link: String)
 
-    fun nsmDokument(link: String) = "https://data.fca.org.uk/artefacts/$link"
+    fun nsmDocumentUrl(link: String) = "https://data.fca.org.uk/artefacts/$link"
 
-    fun nsmSucheLesen(text: String): Pair<Int, List<NsmMeldung>> = runCatching {
+    fun parseNsmSearch(text: String): Pair<Int, List<NsmMeldung>> = runCatching {
         val o = Json.parseToJsonElement(text).jsonObject
         val hits = o["hits"]?.jsonObject
         val total = hits?.get("total")?.let { t -> runCatching { t.jsonObject.s("value").toInt() }.getOrNull() ?: runCatching { t.jsonPrimitive.content.toInt() }.getOrNull() } ?: 0
@@ -401,8 +401,8 @@ object InsiderQuellen {
 
     // Transactions from a filing following the template of Art. 19 MAR (sections name, position, ISIN, type, price and
     // quantity, date); each company chooses the layout itself, hence tolerant.
-    fun nsmLesen(html: String, m: NsmMeldung): List<Geschaeft> {
-        val z = htmlZeilen(html)
+    fun parseNsmFiling(html: String, m: NsmMeldung): List<Geschaeft> {
+        val z = htmlToLines(html)
         val aus = mutableListOf<Geschaeft>()
         // Every announcement starts with „Details of the person ... / Details of PDMR“
         val starts = z.indices.filter { Regex("(?i)^details of (the )?(pdmr|person discharging)").containsMatchIn(z[it]) }
@@ -425,11 +425,11 @@ object InsiderQuellen {
             val etikett = Regex("(?i)^(name of [^:|]*|name\\(s\\)|full names?|names?|natural person|legal person)\\s*:?\\s*")
             val leer = Regex("(?i)^[a-h]\\)$|^\\|$|^\\d\\.?$|^details|^\\(?'?pca'?\\)?$|^\\(s\\):?$|^position\\s*/?\\s*status|^reasons? for")
             // Separate fields „First Name | Ian | Last Name | Wilcock“
-            fun feldNach(muster: String) = (0 until emittentAb).firstOrNull { Regex(muster, RegexOption.IGNORE_CASE).matches(block[it].trim()) }
+            fun valueAfterLabel(muster: String) = (0 until emittentAb).firstOrNull { Regex(muster, RegexOption.IGNORE_CASE).matches(block[it].trim()) }
                 ?.let { i -> (i + 1 until minOf(emittentAb, i + 3)).map { block[it] }.firstOrNull { !leer.containsMatchIn(it) } }
-            val vorname = feldNach("^first names?:?$")
-            val nachname = feldNach("^(last|sur|family) ?names?:?$")
-            val person = ganz(run {
+            val vorname = valueAfterLabel("^first names?:?$")
+            val nachname = valueAfterLabel("^(last|sur|family) ?names?:?$")
+            val person = wholeNumber(run {
                 if (vorname != null && nachname != null) return@run "$vorname $nachname"
                 val i = (0 until emittentAb).firstOrNull { etikett.containsMatchIn(block[it]) }
                 if (i != null) {
@@ -438,7 +438,7 @@ object InsiderQuellen {
                 } else block.subList(1, emittentAb).firstOrNull { !leer.containsMatchIn(it) }.orEmpty()
             }.replace(Regex("(?i)^this notification relates to\\s+(mr|mrs|ms|dr|sir)?\\.?\\s*"), ""))
             // If the section „Reason for the notification“ comes before the person block, search for the function before it
-            val funktion = ganz(nach("^position\\s*/\\s*status|^position$").replace(Regex("^\\d\\.\\s*"), "")).ifBlank {
+            val funktion = wholeNumber(nach("^position\\s*/\\s*status|^position$").replace(Regex("^\\d\\.\\s*"), "")).ifBlank {
                 val vorher = z.subList(maxOf(if (k > 0) starts[k - 1] else 0, s - 40), s)
                 val i = vorher.indexOfLast { Regex("(?i)^position\\s*/\\s*status|^position$").containsMatchIn(it) }
                 if (i < 0) "" else vorher.drop(i + 1).firstOrNull { !Regex("^[a-h]\\)$|^\\|$|^\\d\\.$").matches(it) }.orEmpty()
@@ -459,12 +459,12 @@ object InsiderQuellen {
             val pv = block.indexOfFirst { Regex("(?i)price\\(s\\) and volume\\(s\\)").containsMatchIn(it) }
             val nature = if (natureAb >= 0 && pv > natureAb) (listOf(block[natureAb].substringAfter(':', "")) + block.subList(natureAb + 1, pv))
                 .filter { !Regex("^[a-h]\\)$|^\\|$").matches(it.trim()) }.joinToString(" ").trim() else nach("^nature of the transaction")
-            val datum = tag(nach("^date of the transaction"))
+            val datum = dayOf(nach("^date of the transaction"))
             val ort = nach("^place of the transaction")
             // Irish stocks: in London in pence, otherwise (Euronext Dublin, off-exchange) in euros
             // A trading venue outside London („on the Australian Securities Exchange“, „NYSE“) determines the currency if not stated
-            val isinW = waehrungZumOrt("$ort $nature").ifEmpty {
-                if (isin.startsWith("IE") && !Regex("(?i)london|xlon|\\blse\\b|\\baim\\b").containsMatchIn(ort)) "EUR" else waehrungZurIsin(isin)
+            val isinW = currencyForVenue("$ort $nature").ifEmpty {
+                if (isin.startsWith("IE") && !Regex("(?i)london|xlon|\\blse\\b|\\baim\\b").containsMatchIn(ort)) "EUR" else currencyForIsin(isin)
             }
             // Prices and quantities: lines between „Price(s) and volume(s)“ and the summary section („Aggregated information“,
             // „Aggregate information“, „Aggregated volume:“, „Aggregated price(s) and volume(s)“); the summary section reaches up to the date
@@ -493,7 +493,7 @@ object InsiderQuellen {
                     .flatMap { Regex("((?:\\b(?:c|ca|a|au|hk|s|us)?\\$|[£$€])?\\s?\\d[\\d,]*\\.?\\d*\\s?(?:pence|gbp|gbx|usd|eur|p)?(?![a-z]))", RegexOption.IGNORE_CASE).findAll(it).map { r -> r.value.trim() } }
                     // Total column („8.20 USD | 6097 | 49 995.40“): a value equal to price times quantity before it is dropped
                     .let { l ->
-                        fun z(t: String) = zahl(t.replace(Regex("[^0-9,.]"), ""))
+                        fun z(t: String) = numberFrom(t.replace(Regex("[^0-9,.]"), ""))
                         l.filterIndexed { i, x ->
                             if (i < 2) return@filterIndexed true
                             val a = z(l[i - 2]); val b = z(l[i - 1]); val c = z(x)
@@ -501,19 +501,19 @@ object InsiderQuellen {
                         }
                     }
                 // Prices carry a currency or unit or decimal places; quantities are integers (also with thousands comma)
-                fun preisartig(t: String) = Regex("(?i)[£$€]|\\d\\s?(p|pence|gbx|gbp|usd|eur)$").containsMatchIn(t) || Regex("^\\d+\\.\\d+$").matches(t.replace(",", ""))
-                val preise = werte.filter { preisartig(it) }
-                val mengen = werte.filter { !preisartig(it) }
+                fun looksLikePrice(t: String) = Regex("(?i)[£$€]|\\d\\s?(p|pence|gbx|gbp|usd|eur)$").containsMatchIn(t) || Regex("^\\d+\\.\\d+$").matches(t.replace(",", ""))
+                val preise = werte.filter { looksLikePrice(it) }
+                val mengen = werte.filter { !looksLikePrice(it) }
                 // Column-wise tables („£0.0179 | £0.0179 | 138,997 | 278,288“) first all prices, then all quantities
                 // (also mixed: „32p | 31.3p | 32.5p | 34p | 49,472 | … | 35.3p | 8,180“); otherwise pairs, with „Volume | Price“ quantity first
-                val wechselnd = werte.chunked(2).all { it.size == 2 && preisartig(it[0]) != preisartig(it[1]) }
+                val wechselnd = werte.chunked(2).all { it.size == 2 && looksLikePrice(it[0]) != looksLikePrice(it[1]) }
                 val spaltenweise = preise.size >= 2 && preise.size == mengen.size && !wechselnd
                 // Pence and dollars per ADS in one table cannot be added up
                 val gemischt = preise.any { it.contains('$') } && preise.any { p -> p.contains('£') || Regex("(?i)\\d\\s?(p|pence)$").containsMatchIn(p) }
                 val paare = when {
                     gemischt -> emptyList()
                     spaltenweise -> preise.zip(mengen)
-                    else -> werte.chunked(2).filter { it.size == 2 }.map { if (!preisartig(it[0]) && preisartig(it[1])) it[1] to it[0] else it[0] to it[1] }
+                    else -> werte.chunked(2).filter { it.size == 2 }.map { if (!looksLikePrice(it[0]) && looksLikePrice(it[1])) it[1] to it[0] else it[0] to it[1] }
                 }
                 // Currency code in the price or summary section („ZAR 60.908“), otherwise from the price or the ISIN
                 // A separate field „Currency“ before it („AUD - Australian Dollar“) counts as well
@@ -525,27 +525,27 @@ object InsiderQuellen {
                     block.subList(agg, aggEnde).any { Regex("(?i)\\d\\s?(p|pence)\\b").containsMatchIn(it) && !Regex("(?i)shares? of|of £?\\d+(\\.\\d+)?\\s?p(ence)? each|\\d\\s?p shares|nominal|par value").containsMatchIn(it) }
                 for ((p, menge) in paare) {
                     // „4.900“ with a dot as thousands separator if the total says „4,900“
-                    val v = (zahl(menge) ?: break).let { x ->
-                        if (Regex("^\\d{1,3}\\.\\d{3}$").matches(menge.trim()) && block.subList(agg, aggEnde).any { l -> Regex("\\d[\\d,]*").findAll(l).any { zahl(it.value) == x * 1000 } }) x * 1000 else x
+                    val v = (numberFrom(menge) ?: break).let { x ->
+                        if (Regex("^\\d{1,3}\\.\\d{3}$").matches(menge.trim()) && block.subList(agg, aggEnde).any { l -> Regex("\\d[\\d,]*").findAll(l).any { numberFrom(it.value) == x * 1000 } }) x * 1000 else x
                     }
-                    var preis = zahl(p.replace(Regex("[^0-9,.]"), "")) ?: break
+                    var preis = numberFrom(p.replace(Regex("[^0-9,.]"), "")) ?: break
                     // „£31.12p“: pound sign and pence at once, the pound sign wins
                     if (p.contains('£') && Regex("(?i)\\d\\s?p$").containsMatchIn(p)) { if (w.isEmpty()) w = "GBP" }
                     else if (Regex("(?i)\\d\\s?(p|pence|gbx)$").containsMatchIn(p)) { preis /= 100; if (w.isEmpty()) w = "GBP" }
                     // Without unit and above 150: on the London exchange almost always pence („550.86“)
                     else if (!Regex("(?i)[£$€]|gbp|usd|eur").containsMatchIn(p) && (w.isEmpty() || w == "GBP") && (penceKopf || preis > 150 && isinW == "GBP")) { preis /= 100; w = "GBP" }
-                    else if (w.isEmpty()) w = waehrung(p).ifEmpty { isinW }
+                    else if (w.isEmpty()) w = currencyOf(p).ifEmpty { isinW }
                     n += v
                     wert += preis * v
-                    roh += (zahl(p.replace(Regex("[^0-9,.]"), "")) ?: preis) * v
+                    roh += (numberFrom(p.replace(Regex("[^0-9,.]"), "")) ?: preis) * v
                 }
                 // „15.20 pence“ with a total of 100,137.60 for 6,588 shares: the unit is mislabeled, it is pounds
                 // Conversely „61.45“ without unit with a total of £19,690.42 for 32,043 shares: pence
-                val summen = Regex("\\d[\\d,]*\\.?\\d*").findAll(block.subList(agg, aggEnde).joinToString(" ")).mapNotNull { zahl(it.value) }
-                    .filter { s -> kotlin.math.abs(s - n) > 0.5 && paare.none { (p, _) -> zahl(p.replace(Regex("[^0-9,.]"), "")) == s } }.toList()
-                fun trifft(x: Double) = x > 0 && summen.any { kotlin.math.abs(it - x) <= x * 0.005 }
-                if (roh > wert * 50 && trifft(roh) && !trifft(wert)) wert = roh
-                else if (roh == wert && (w.isEmpty() || w == "GBP") && trifft(wert / 100) && !trifft(wert)) { wert /= 100; w = "GBP" }
+                val summen = Regex("\\d[\\d,]*\\.?\\d*").findAll(block.subList(agg, aggEnde).joinToString(" ")).mapNotNull { numberFrom(it.value) }
+                    .filter { s -> kotlin.math.abs(s - n) > 0.5 && paare.none { (p, _) -> numberFrom(p.replace(Regex("[^0-9,.]"), "")) == s } }.toList()
+                fun isWordMatch(x: Double) = x > 0 && summen.any { kotlin.math.abs(it - x) <= x * 0.005 }
+                if (roh > wert * 50 && isWordMatch(roh) && !isWordMatch(wert)) wert = roh
+                else if (roh == wert && (w.isEmpty() || w == "GBP") && isWordMatch(wert / 100) && !isWordMatch(wert)) { wert /= 100; w = "GBP" }
             }
             // Without a name field the function is there; take the name from the introduction („Mat Hart (Business Development Director“)
             val name = if (person.equals(funktion, true) && funktion.isNotBlank())
@@ -557,11 +557,11 @@ object InsiderQuellen {
             if (n > 0 && (wert / n > 2_000 || wert / n < 0.00001 || wert > 500_000_000)) wert = 0.0
             // Without a readable amount or for plans, allotments etc. it is Sonstiges; then the app shows no amount
             // Sales to cover taxes („sold shares … to cover associated income taxes“) are often only mentioned in the introduction
-            val art = if (wert <= 0) "S" else art(nature).let { if (it == "V" && steuerVerkauf || planEinleitung) "S" else it }
+            val art = if (wert <= 0) "S" else kindFor(nature).let { if (it == "V" && steuerVerkauf || planEinleitung) "S" else it }
             aus.add(Geschaeft(
-                e = emittent.ifBlank { m.firma }, isin = isin, p = name.replace(Regex("^\\(?\\d+[.)]\\s*"), ""), r = rolle(funktion), t = funktion,
-                i = if (istAktie(instrument)) "Aktie" else instrument, art = art, d = datum, v = m.publiziert,
-                n = n, preis = if (art == "S" || n <= 0) 0.0 else wert / n, wert = if (art == "S") 0.0 else wert, w = w.ifEmpty { isinW }, o = ort, id = m.id, q = nsmDokument(m.link),
+                e = emittent.ifBlank { m.firma }, isin = isin, p = name.replace(Regex("^\\(?\\d+[.)]\\s*"), ""), r = roleOf(funktion), t = funktion,
+                i = if (isShareClassTitle(instrument)) "Aktie" else instrument, art = art, d = datum, v = m.publiziert,
+                n = n, preis = if (art == "S" || n <= 0) 0.0 else wert / n, wert = if (art == "S") 0.0 else wert, w = w.ifEmpty { isinW }, o = ort, id = m.id, q = nsmDocumentUrl(m.link),
             ))
         }
         // Sale and purchase by the same person on the same day (switch into the ISA, separate blocks) is no direction

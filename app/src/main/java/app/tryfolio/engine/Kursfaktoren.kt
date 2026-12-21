@@ -29,21 +29,21 @@ object Kursfaktoren {
     const val FENSTER_TAGE = 730
 
     // Which factors make sense for a type: stocks all four, ETFs and crypto only index and dollar
-    fun faktorenFuer(aktie: Boolean): List<Faktor> = if (aktie) Faktor.entries else listOf(Faktor.INDEX, Faktor.DOLLAR)
+    fun factorsFor(aktie: Boolean): List<Faktor> = if (aktie) Faktor.entries else listOf(Faktor.INDEX, Faktor.DOLLAR)
 
-    private fun tage(k: List<Candle>, nurPositiv: Boolean): Map<Long, Double> {
+    private fun daysOf(k: List<Candle>, nurPositiv: Boolean): Map<Long, Double> {
         val m = HashMap<Long, Double>()
         for (c in k.sortedBy { it.t }) {
             if (!c.close.isFinite() || (nurPositiv && c.close <= 0.0)) continue
-            m[Tagesrueckblick.kerzenTag(c.t)] = c.close
+            m[Tagesrueckblick.candleDay(c.t)] = c.close
         }
         return m
     }
 
     // Single regression; null with too few common days or a constant series
     fun beta(wert: List<Candle>, reihe: List<Candle>, faktor: Faktor): Beta? {
-        val w = tage(wert, true)
-        val f = tage(reihe, !faktor.differenz)
+        val w = daysOf(wert, true)
+        val f = daysOf(reihe, !faktor.differenz)
         val gemeinsam = w.keys.intersect(f.keys).sorted()
         if (gemeinsam.isEmpty()) return null
         val ab = gemeinsam.last() - FENSTER_TAGE
@@ -65,7 +65,7 @@ object Kursfaktoren {
     }
 
     // All factors with a series; null if none has a result
-    fun rechnen(wert: List<Candle>, reihen: Map<Faktor, List<Candle>>, indexName: String): Ergebnis? {
+    fun calculateIt(wert: List<Candle>, reihen: Map<Faktor, List<Candle>>, indexName: String): Ergebnis? {
         val liste = Faktor.entries.mapNotNull { f -> reihen[f]?.let { beta(wert, it, f) } }
         return if (liste.isEmpty()) null else Ergebnis(liste, indexName)
     }
@@ -73,12 +73,12 @@ object Kursfaktoren {
     // Explanatory power in words: below 0.10 weak, from 0.30 clear
     enum class Kraft { SCHWACH, MITTEL, DEUTLICH }
 
-    fun kraft(r2: Double): Kraft = when {
+    fun explanatoryStrength(r2: Double): Kraft = when {
         r2 >= 0.30 -> Kraft.DEUTLICH
         r2 >= 0.10 -> Kraft.MITTEL
         else -> Kraft.SCHWACH
     }
 
     // Effect as percent per 1 percent movement of the factor (interest rates: per percentage point)
-    fun wirkungProzent(b: Beta): Double = if (b.faktor.differenz) b.beta * 100.0 else b.beta
+    fun effectPercent(b: Beta): Double = if (b.faktor.differenz) b.beta * 100.0 else b.beta
 }

@@ -22,8 +22,8 @@ object Datenstand13f {
     const val ABSTAND_GEFOLGT_TAGE = 1L
     const val ABSTAND_SONST_TAGE = 3L
 
-    // Most recent quarter end whose filing deadline has passed (on the day itself it counts as passed, like Runde10c.faelligeQuartale).
-    fun faelligerStichtag(jetzt: Long): LocalDate {
+    // Most recent quarter end whose filing deadline has passed (on the day itself it counts as passed, like Runde10c.dueQuarters).
+    fun dueReferenceDate(jetzt: Long): LocalDate {
         val heute = LocalDate.ofEpochDay(Math.floorDiv(jetzt, 86_400_000L))
         var ende = LocalDate.of(heute.year, 12, 31)
         while (ende.plusDays(MELDEFRIST_TAGE) > heute) ende = ende.minusMonths(3).let { LocalDate.of(it.year, it.monthValue, 1).plusMonths(1).minusDays(1) }
@@ -31,7 +31,7 @@ object Datenstand13f {
     }
 
     // Is an investor's state older than the due quarter? Without a state: yes.
-    fun veraltet(stichtag: String?, faellig: LocalDate): Boolean {
+    fun isOutdated(stichtag: String?, faellig: LocalDate): Boolean {
         val tag = runCatching { LocalDate.parse(stichtag!!.trim()) }.getOrNull() ?: return true
         return tag < faellig
     }
@@ -45,19 +45,19 @@ object Datenstand13f {
 
     // Who is queried now. geprueft: per investor the day (YYYY-MM-DD) of the last query. erzwingen (button „Jetzt pruefen“):
     // the waiting time for investors not followed is dropped; an investor is still queried at most once a day.
-    fun plan(
+    fun planOf(
         fonds: List<Fonds>, gefolgt: Set<String>, geoeffnet: String?, geprueft: Map<String, String>, heute: LocalDate, faellig: LocalDate,
         erzwingen: Boolean = false,
     ): Plan {
-        fun darf(f: Fonds): Boolean {
+        fun mayPostNotifications(f: Fonds): Boolean {
             if (f.id in app.tryfolio.market.Edgar13f.GESCHUETZT) return false
-            if (!veraltet(f.stichtag, faellig)) return false
+            if (!isOutdated(f.stichtag, faellig)) return false
             val zuletzt = runCatching { LocalDate.parse(geprueft[f.id]!!) }.getOrNull() ?: return true
             val abstand = heute.toEpochDay() - zuletzt.toEpochDay()
             if (erzwingen) return abstand >= ABSTAND_GEFOLGT_TAGE
             return abstand >= if (f.id in gefolgt || f.id == geoeffnet) ABSTAND_GEFOLGT_TAGE else ABSTAND_SONST_TAGE
         }
-        val kandidaten = fonds.filter { darf(it) }
+        val kandidaten = fonds.filter { mayPostNotifications(it) }
         val vorn = kandidaten.filter { it.id == geoeffnet || it.id in gefolgt }
             .sortedWith(compareByDescending<Fonds> { it.id == geoeffnet }.thenBy { it.stichtag.orEmpty() }.thenBy { it.id })
         val rest = kandidaten.filter { it !in vorn }.sortedWith(compareBy<Fonds> { it.stichtag.orEmpty() }.thenBy { it.id })
@@ -66,7 +66,7 @@ object Datenstand13f {
 
     // Which state applies: the one with the more recent reporting date; on a tie the signed bundle. Names, company, style and identifiers
     // always come from the bundle.
-    fun juengerer(buendel: Investoren.Investor, selbst: Investoren.Investor?): Investoren.Investor {
+    fun newerInvestor(buendel: Investoren.Investor, selbst: Investoren.Investor?): Investoren.Investor {
         if (selbst == null) return buendel
         val b = buendel.aktuell?.stichtag.orEmpty()
         val s = selbst.aktuell?.stichtag.orEmpty()
@@ -74,11 +74,11 @@ object Datenstand13f {
     }
 
     // List for the app: per investor of the bundle the more recent state.
-    fun zusammen(buendel: List<Investoren.Investor>, selbst: Map<String, Investoren.Investor>): List<Investoren.Investor> =
-        if (selbst.isEmpty()) buendel else buendel.map { juengerer(it, selbst[it.id]) }
+    fun joinTogether(buendel: List<Investoren.Investor>, selbst: Map<String, Investoren.Investor>): List<Investoren.Investor> =
+        if (selbst.isEmpty()) buendel else buendel.map { newerInvestor(it, selbst[it.id]) }
 
     // Self-fetched states that the bundle has meanwhile caught up with are dropped.
-    fun bereinigen(buendel: List<Investoren.Investor>, selbst: Map<String, Investoren.Investor>): Map<String, Investoren.Investor> {
+    fun tidyUp(buendel: List<Investoren.Investor>, selbst: Map<String, Investoren.Investor>): Map<String, Investoren.Investor> {
         val ids = buendel.associateBy { it.id }
         return selbst.filter { (id, s) ->
             val b = ids[id] ?: return@filter false
@@ -91,7 +91,7 @@ object Datenstand13f {
         private var frei = 0L
 
         @Synchronized
-        fun naechster(jetzt: Long): Long {
+        fun nextOne(jetzt: Long): Long {
             val start = maxOf(jetzt, frei)
             frei = start + abstandMs
             return start - jetzt
@@ -101,7 +101,7 @@ object Datenstand13f {
     // Lines of the file pflege13f.txt: header line "lauf=<ms>", then "<id>=<JJJJ-MM-TT>" per investor.
     data class Merk(val lauf: Long, val geprueft: Map<String, String>)
 
-    fun merkLesen(text: String?): Merk {
+    fun parseNotes(text: String?): Merk {
         var lauf = 0L
         val je = LinkedHashMap<String, String>()
         text.orEmpty().lines().forEach { z ->
@@ -114,5 +114,5 @@ object Datenstand13f {
         return Merk(lauf, je)
     }
 
-    fun merkText(m: Merk): String = "lauf=${m.lauf}\n" + m.geprueft.entries.joinToString("") { "${it.key}=${it.value}\n" }
+    fun notesText(m: Merk): String = "lauf=${m.lauf}\n" + m.geprueft.entries.joinToString("") { "${it.key}=${it.value}\n" }
 }

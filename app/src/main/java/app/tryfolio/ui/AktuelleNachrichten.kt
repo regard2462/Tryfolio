@@ -29,37 +29,37 @@ import androidx.compose.ui.semantics.Role
 import app.tryfolio.i18n.Krieg0912Texte
 import app.tryfolio.i18n.S
 import app.tryfolio.market.MarketApi
-import app.tryfolio.market.ohneAbbruch
+import app.tryfolio.market.rethrowCancellation
 
 // Current news per topic of the situation and per conflict in Maerkte (0.88). Same look as the „Neu“ rows of the breakthroughs
 // (headline, below it publisher and age, tap opens the article), same query as there (Google News, stored for one
-// hour, AppState.themaMeldungen). Loading only happens when the rows are on the screen, i.e. on expanding.
+// hour, AppState.topicNews). Loading only happens when the rows are on the screen, i.e. on expanding.
 @Composable
-internal fun AktuelleNachrichtenZeilen(state: AppState?, kennung: String, de: String, en: String, oeffnen: ((String) -> Unit)? = null) {
+internal fun CurrentNewsRows(state: AppState?, kennung: String, de: String, en: String, oeffnen: ((String) -> Unit)? = null) {
     // The headlines come from Google News. If the source is switched off or consent is missing, the fetch never arrives:
     // then the note with switch is shown instead of „Keine Schlagzeilen geladen“ (0.89)
     val ausWahl by Quellenwahl.ausFlow.collectAsState()
     ausWahl.size
-    val quelleAus = app.tryfolio.engine.QuelleLeer.googleNewsAus()
+    val quelleAus = app.tryfolio.engine.QuelleLeer.isGoogleNewsOff()
     var meldungen by remember(kennung, de, en, quelleAus) { mutableStateOf<List<LaenderZusatz.Meldung>?>(null) }
     var artikel by remember { mutableStateOf<MarketApi.NewsItem?>(null) }
     LaunchedEffect(kennung, de, en, quelleAus) {
-        meldungen = if (state == null || quelleAus) emptyList() else ohneAbbruch { state.themaMeldungen(kennung, de, en) }.getOrDefault(emptyList())
+        meldungen = if (state == null || quelleAus) emptyList() else rethrowCancellation { state.topicNews(kennung, de, en) }.getOrDefault(emptyList())
     }
     val liste = meldungen
     val jetzt = remember(liste) { System.currentTimeMillis() }
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     Column(Modifier.fillMaxWidth()) {
         // Live blog (0.89) for conflicts with a continuous blog, before the headlines
-        if (state != null) LiveblogZeile(kennung, mitSchlagzeilen = true)
+        if (state != null) LiveblogRow(kennung, mitSchlagzeilen = true)
         when {
             liste == null -> Text(S.trLaedt, style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(vertical = 10.dp))
-            liste.isEmpty() && quelleAus -> GoogleNewsAusHinweis(oeffnen)
+            liste.isEmpty() && quelleAus -> GoogleNewsOffNote(oeffnen)
             liste.isEmpty() -> Text(Krieg0912Texte.t("nachrichten.leer"), style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(vertical = 10.dp))
             else -> liste.forEachIndexed { i, m ->
-                if (i > 0) Fein()
-                MeldungsZeile(
-                    m.titel, m.quelle, m.zeit.takeIf { it > 0 }?.let { z -> Durchbrueche.alter(z, jetzt).let { S.dbAlter(it.wert, it.einheit) } }.orEmpty(),
+                if (i > 0) FineDivider()
+                NewsItemRow(
+                    m.titel, m.quelle, m.zeit.takeIf { it > 0 }?.let { z -> Durchbrueche.relativeAge(z, jetzt).let { S.dbAge(it.wert, it.einheit) } }.orEmpty(),
                     { artikel = MarketApi.NewsItem(title = m.titel, link = m.link, published = m.zeit, source = m.quelle) },
                 )
             }
@@ -71,14 +71,14 @@ internal fun AktuelleNachrichtenZeilen(state: AppState?, kennung: String, de: St
 // Note „Google News ist abgeschaltet“ with switch (if consent is missing, the switch asks for it) and, where a way to the
 // data sources page is known, the link there
 @Composable
-internal fun GoogleNewsAusHinweis(oeffnen: ((String) -> Unit)?, modifier: Modifier = Modifier.padding(vertical = 10.dp)) {
+internal fun GoogleNewsOffNote(oeffnen: ((String) -> Unit)?, modifier: Modifier = Modifier.padding(vertical = 10.dp)) {
     val q = Quellenrang.quelle(Quellenrang.Q.GOOGLENEWS) ?: return
     val signal = LocalSignal.current
     // If the user changes a switch or gives consent, the spot is redrawn
     val ausWahl by Quellenwahl.ausFlow.collectAsState()
     ausWahl.size
     Column(modifier.fillMaxWidth()) {
-        if (q.schaltbar && Quellenwahl.einschaltbar(q.schluessel)) ZustimmungsHinweisZeile(q)
+        if (q.schaltbar && Quellenwahl.canEnable(q.schluessel)) ConsentNoteRow(q)
         else Text(
             app.tryfolio.i18n.Runde11Texte.t("aus.eine", Quellenrang.name(q.schluessel, app.tryfolio.i18n.I18n.lang == app.tryfolio.data.Lang.DE)),
             style = MaterialTheme.typography.bodySmall, color = signal.warn,
@@ -93,10 +93,10 @@ internal fun GoogleNewsAusHinweis(oeffnen: ((String) -> Unit)?, modifier: Modifi
 // Sheet with the current news on a conflict without a sheet of its own (card „Weitere Konflikte“)
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun NachrichtenBlatt(state: AppState?, kennung: String, titel: String, de: String, en: String, onDismiss: () -> Unit) {
+internal fun HeadlineNewsSheet(state: AppState?, kennung: String, titel: String, de: String, en: String, onDismiss: () -> Unit) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = blattZustandHier(),
+        sheetState = localSheetState(),
         containerColor = MaterialTheme.colorScheme.background,
         shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet),
     ) {
@@ -104,7 +104,7 @@ internal fun NachrichtenBlatt(state: AppState?, kennung: String, titel: String, 
             Text(titel, style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.height(12.dp))
             Text(Krieg0912Texte.t("nachrichten"), style = MaterialTheme.typography.titleSmall)
-            AktuelleNachrichtenZeilen(state, kennung, de, en)
+            CurrentNewsRows(state, kennung, de, en)
         }
     }
 }

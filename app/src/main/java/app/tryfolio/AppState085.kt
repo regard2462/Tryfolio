@@ -22,19 +22,19 @@ import java.time.LocalDate
 
 // Extensions to AppState for the 0.85 expansion features (own file for clean separation).
 
-fun AppState.grosserAbrufErlaubt(): Boolean =
-    !settingsFlow.value.nurWlan || Plattform.istWlan()
+fun AppState.isLargeFetchAllowed(): Boolean =
+    !settingsFlow.value.nurWlan || Plattform.isWifi()
 
 // Loads the complete holdings for all ETFs in the portfolio (or in the holdings passed in)
 // (directly from the provider iShares/SPDR/Invesco/Amundi or via the US twin or N-PORT)
 // and computes the real overall look-through across ETFs and individual stocks.
-suspend fun AppState.depotDurchschau085(
+suspend fun AppState.portfolioLookThrough085(
     positionen: List<ValuedPosition> = valuation.value.positions,
-): DepotDurchschau085.Ergebnis = depotDurchschauMehrere085(listOf(positionen)).first()
+): DepotDurchschau085.Ergebnis = multiLookThrough085(listOf(positionen)).first()
 
 // Several versions of the portfolio (e.g. before and after an order) with the same loaded ETF holdings: the holdings lists
 // are fetched once for all ETFs of all versions, computed per version.
-suspend fun AppState.depotDurchschauMehrere085(
+suspend fun AppState.multiLookThrough085(
     varianten: List<List<ValuedPosition>>,
 ): List<DepotDurchschau085.Ergebnis> = withContext(Dispatchers.Default) {
     val positionen = if (varianten.size == 1) varianten[0] else varianten.flatten().distinctBy { it.position.key }
@@ -52,7 +52,7 @@ suspend fun AppState.depotDurchschauMehrere085(
             branche = a.i,
         )
         stammNachSymbol[a.s] = st
-        isin.takeIf { EtfAnbieterBestand.istIsin(it) }?.let { stammNachIsin[it.uppercase()] = st }
+        isin.takeIf { EtfAnbieterBestand.looksLikeIsin(it) }?.let { stammNachIsin[it.uppercase()] = st }
     }
     katalog?.etfs?.forEach { e ->
         val st = DepotDurchschau085.Stamm(symbol = e.s, name = e.n, isin = e.isin)
@@ -60,7 +60,7 @@ suspend fun AppState.depotDurchschauMehrere085(
     }
 
     val etfs = positionen.filter { it.position.derivative == null && it.value > 0.0 && Symbols.typeOf(it.position.symbol) == AssetType.ETF }
-    val erlaubterAbruf = grosserAbrufErlaubt()
+    val erlaubterAbruf = isLargeFetchAllowed()
     val etfBestaende = HashMap<String, List<NportBestand.Position>>()
 
     if (erlaubterAbruf && etfs.isNotEmpty()) {
@@ -73,13 +73,13 @@ suspend fun AppState.depotDurchschauMehrere085(
                     val name = katEtf?.n ?: vp.position.name
                     val katAnbieter = katEtf?.a.orEmpty()
                     val liste = try {
-                        if (NportBestand.usKuerzel(sym)) {
+                        if (NportBestand.usTicker(sym)) {
                             market.nportBestand(sym, name)?.positionen
                         } else {
-                            val vomAnbieter = if (EtfAnbieterBestand.istIsin(isin)) {
-                                market.etfAnbieterBestand(isin, name, katAnbieter)?.positionen
+                            val vomAnbieter = if (EtfAnbieterBestand.looksLikeIsin(isin)) {
+                                market.etfProviderHoldings(isin, name, katAnbieter)?.positionen
                             } else null
-                            vomAnbieter ?: EtfZwillinge.finde(isin, sym)?.let { z ->
+                            vomAnbieter ?: EtfZwillinge.findMatch(isin, sym)?.let { z ->
                                 market.nportBestand(z.ticker, "")?.positionen
                             }
                         }
@@ -97,21 +97,21 @@ suspend fun AppState.depotDurchschauMehrere085(
         }
     }
 
-    val laenderPaar = runCatching { etfLaender(positionen) }.getOrNull()
+    val laenderPaar = runCatching { etfCountries(positionen) }.getOrNull()
     // Direct positions and ETF constituents should get the same key: the ISIN of the direct positions from the app's master
     // data (not only from opened companies), the constituents without a known ISIN via their name in the catalog (without a network fetch)
     val isinNachSymbol = HashMap<String, String>()
     for (vp in positionen) {
         if (vp.position.derivative != null) continue
         val sym = vp.position.symbol
-        isinFor(sym).takeIf { EtfAnbieterBestand.istIsin(it) }?.let { isinNachSymbol[sym] = it.uppercase() }
+        isinFor(sym).takeIf { EtfAnbieterBestand.looksLikeIsin(it) }?.let { isinNachSymbol[sym] = it.uppercase() }
     }
     val namenNachSymbol = if (katalog == null || etfBestaende.isEmpty()) emptyMap() else {
         val namen = etfBestaende.values.flatMap { l -> l.map { it.name } }
-        namenZuSymbolen(namen, katalog.aktien)
+        mapNamesToSymbols(namen, katalog.aktien)
     }
     varianten.map { fassung ->
-        DepotDurchschau085.berechnen(
+        DepotDurchschau085.calculate(
             positionen = fassung,
             etfBestaende = etfBestaende,
             stammNachSymbol = stammNachSymbol,
@@ -123,41 +123,41 @@ suspend fun AppState.depotDurchschauMehrere085(
     }
 }
 
-suspend fun AppState.speicherStand085(): List<SpeicherVerwaltung085.Stand> =
-    withContext(Dispatchers.IO) { SpeicherVerwaltung085.messen(store.ordner) }
+suspend fun AppState.storageUsage085(): List<SpeicherVerwaltung085.Stand> =
+    withContext(Dispatchers.IO) { SpeicherVerwaltung085.measureUp(store.ordner) }
 
-suspend fun AppState.speicherLeeren085(kategorie: SpeicherVerwaltung085.Kategorie? = null): Long =
-    withContext(Dispatchers.IO) { SpeicherVerwaltung085.leeren(store.ordner, kategorie).also { app.tryfolio.market.Kursspur.neuLaden() } }
+suspend fun AppState.clearStorage085(kategorie: SpeicherVerwaltung085.Kategorie? = null): Long =
+    withContext(Dispatchers.IO) { SpeicherVerwaltung085.clearAll(store.ordner, kategorie).also { app.tryfolio.market.Kursspur.reloadIntent() } }
 
-suspend fun AppState.depotAnlegen085(name: String, startgeld: Double): DepotVerwaltung085.Eintrag? {
+suspend fun AppState.createPortfolio085(name: String, startgeld: Double): DepotVerwaltung085.Eintrag? {
     if (store.gesperrt.value) { showToast(Ausbau085Texte.t("depot.gesperrt")); return null }
-    val neu = store.depotAnlegen(name, startgeld, wechseln = true)
+    val neu = store.createPortfolio(name, startgeld, wechseln = true)
     if (neu == null) { showToast(Ausbau085Texte.t("depot.fehler")); return null }
-    depotGewechselt()
+    portfolioSwitched()
     showToast(Ausbau085Texte.t("depot.angelegt", neu.name))
     return neu
 }
 
-suspend fun AppState.depotWechseln085(id: String): Boolean {
+suspend fun AppState.switchPortfolio085(id: String): Boolean {
     if (store.gesperrt.value) { showToast(Ausbau085Texte.t("depot.gesperrt")); return false }
     val name = store.depotVerzeichnis.value.eintraege.firstOrNull { it.id == id }?.name ?: return false
-    val ok = store.depotWechseln(id)
+    val ok = store.switchPortfolio(id)
     if (ok) {
-        depotGewechselt()
+        portfolioSwitched()
         showToast(Ausbau085Texte.t("depot.gewechselt", name))
     } else showToast(Ausbau085Texte.t("depot.fehler"))
     return ok
 }
 
-suspend fun AppState.depotUmbenennen085(id: String, neuerName: String): Boolean =
-    store.depotUmbenennen(id, neuerName)
+suspend fun AppState.renamePortfolio085(id: String, neuerName: String): Boolean =
+    store.renamePortfolio(id, neuerName)
 
-suspend fun AppState.depotLoeschen085(id: String): Boolean {
+suspend fun AppState.deletePortfolio085(id: String): Boolean {
     if (store.gesperrt.value) { showToast(Ausbau085Texte.t("depot.gesperrt")); return false }
     val warAktiv = store.depotVerzeichnis.value.aktiv == id
-    val ok = store.depotLoeschen(id)
+    val ok = store.deletePortfolio(id)
     if (ok) {
-        if (warAktiv) depotGewechselt()
+        if (warAktiv) portfolioSwitched()
         showToast(Ausbau085Texte.t("depot.geloescht"))
     } else showToast(Ausbau085Texte.t("depot.fehler"))
     return ok

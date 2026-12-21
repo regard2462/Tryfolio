@@ -20,20 +20,20 @@ object BeschreibungMarktwert {
 
     private val SATZENDE = Regex("(?<=[.!?])\\s+(?=[\\p{Lu}\\d„\"])")
 
-    private fun aktuellesJahr(jetzt: Long): Int = (1970L + jetzt / 31_556_952_000L).toInt()
+    private fun currentYear(jetzt: Long): Int = (1970L + jetzt / 31_556_952_000L).toInt()
 
     // Sentence with a measure and a year that is at least two calendar years back
-    internal fun veraltet(satz: String, jetzt: Long = System.currentTimeMillis()): Boolean {
+    internal fun isOutdated(satz: String, jetzt: Long = System.currentTimeMillis()): Boolean {
         if (!MESSGROESSE.containsMatchIn(satz)) return false
         // Years in founding statements ("gegruendet 1993", "founded in 1976", "seit 1998") are not reference dates of the measure
         val jahre = JAHR.findAll(satz).filter { m -> !GRUENDUNG.containsMatchIn(satz.substring(maxOf(0, m.range.first - 28), m.range.first)) }.map { it.value.toInt() }.toList()
-        return jahre.isNotEmpty() && jahre.max() <= aktuellesJahr(jetzt) - 2
+        return jahre.isNotEmpty() && jahre.max() <= currentYear(jetzt) - 2
     }
 
     // Splits at sentence ends (period, space, capital letter or digit); numbers with a period („350.5“) stay within the sentence
-    fun ohneMarktwert(text: String, jetzt: Long = System.currentTimeMillis()): String {
+    fun withoutMarketValue(text: String, jetzt: Long = System.currentTimeMillis()): String {
         val saetze = text.split(SATZENDE)
-        val rest = saetze.filter { !MARKTWERT.containsMatchIn(it) && !veraltet(it, jetzt) }
+        val rest = saetze.filter { !MARKTWERT.containsMatchIn(it) && !isOutdated(it, jetzt) }
         return if (rest.isEmpty() || rest.size == saetze.size) text else rest.joinToString(" ")
     }
 }

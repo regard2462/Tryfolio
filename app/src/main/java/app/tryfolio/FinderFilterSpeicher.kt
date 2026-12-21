@@ -58,15 +58,15 @@ data class GespeicherterFilter(
 )
 
 object FinderFilterUmsetzung {
-    private inline fun <reified E : Enum<E>> lesen(name: String?): E? = if (name == null) null else enumValues<E>().firstOrNull { it.name == name }
+    private inline fun <reified E : Enum<E>> readFrom(name: String?): E? = if (name == null) null else enumValues<E>().firstOrNull { it.name == name }
 
-    fun grenze(g: FinderVorlagen.Grenze) = FinderGrenzeDaten(g.feld.name, g.min, g.max, g.anteil, g.spitze, g.oben, g.wahl)
+    fun limitOf(g: FinderVorlagen.Grenze) = FinderGrenzeDaten(g.feld.name, g.min, g.max, g.anteil, g.spitze, g.oben, g.wahl)
 
     // A limit with an unknown field (from another version) drops out
-    fun grenze(d: FinderGrenzeDaten): FinderVorlagen.Grenze? =
-        lesen<FinderVorlagen.Feld>(d.feld)?.let { FinderVorlagen.Grenze(it, d.min, d.max, d.anteil, d.spitze, d.oben, d.wahl) }
+    fun limitOf(d: FinderGrenzeDaten): FinderVorlagen.Grenze? =
+        readFrom<FinderVorlagen.Feld>(d.feld)?.let { FinderVorlagen.Grenze(it, d.min, d.max, d.anteil, d.spitze, d.oben, d.wahl) }
 
-    fun sortierungText(s: Aktienfinder.Sortierung): String = when (s) {
+    fun sortingCode(s: Aktienfinder.Sortierung): String = when (s) {
         Aktienfinder.Sortierung.Gesamt, Aktienfinder.Sortierung.EtfAnteil -> "gesamt"
         is Aktienfinder.Sortierung.Teil -> "teil:" + s.bereich.name
         Aktienfinder.Sortierung.Dividende -> "dividende"
@@ -76,16 +76,16 @@ object FinderFilterUmsetzung {
         is Aktienfinder.Sortierung.Score -> "score:" + s.art.name
     }
 
-    fun sortierung(d: FinderFilterDaten): Aktienfinder.Sortierung {
+    fun sortingFrom(d: FinderFilterDaten): Aktienfinder.Sortierung {
         val t = d.sortierung ?: return Aktienfinder.Sortierung.Gesamt
         val teile = t.split(':')
         return when (teile[0]) {
-            "teil" -> lesen<Bereich>(teile.getOrNull(1))?.let { Aktienfinder.Sortierung.Teil(it) }
+            "teil" -> readFrom<Bereich>(teile.getOrNull(1))?.let { Aktienfinder.Sortierung.Teil(it) }
             "dividende" -> Aktienfinder.Sortierung.Dividende
             "boersenwert" -> Aktienfinder.Sortierung.Boersenwert
-            "feld" -> lesen<FinderVorlagen.Feld>(teile.getOrNull(1))?.let { Aktienfinder.Sortierung.NachFeld(it, teile.getOrNull(2) == "auf") }
-            "rang" -> FinderVorlagen.vorlage(d.vorlage)?.rang?.takeIf { it.isNotEmpty() }?.let { Aktienfinder.Sortierung.Rang(it) }
-            "score" -> lesen<FinderScores.Art>(teile.getOrNull(1))?.let { Aktienfinder.Sortierung.Score(it) }
+            "feld" -> readFrom<FinderVorlagen.Feld>(teile.getOrNull(1))?.let { Aktienfinder.Sortierung.NachFeld(it, teile.getOrNull(2) == "auf") }
+            "rang" -> FinderVorlagen.templateOf(d.vorlage)?.rang?.takeIf { it.isNotEmpty() }?.let { Aktienfinder.Sortierung.Rang(it) }
+            "score" -> readFrom<FinderScores.Art>(teile.getOrNull(1))?.let { Aktienfinder.Sortierung.Score(it) }
             else -> null
         } ?: Aktienfinder.Sortierung.Gesamt
     }
@@ -94,18 +94,18 @@ object FinderFilterUmsetzung {
     fun daten(f: Aktienfinder.Filter, s: Aktienfinder.Sortierung, gewichte: Map<Bereich, Double>): FinderFilterDaten = FinderFilterDaten(
         branche = f.branche, land = f.land, region = f.region, groesse = f.groesse?.name, dividende = f.dividende,
         einordnung = f.einordnung?.name, mindest = f.mindest, solideBilanz = f.solideBilanz, ohneWarnung = f.ohneWarnung,
-        vorlage = f.vorlage, grenzen = f.grenzen.map { grenze(it) }, sortierung = sortierungText(s),
+        vorlage = f.vorlage, grenzen = f.grenzen.map { limitOf(it) }, sortierung = sortingCode(s),
         gewichte = gewichte.filter { (b, w) -> w != b.gewicht.toDouble() }.mapKeys { it.key.name },
     )
 
     fun filter(d: FinderFilterDaten): Aktienfinder.Filter = Aktienfinder.Filter(
-        branche = d.branche, land = d.land, region = d.region, groesse = lesen<Aktienfinder.Groesse>(d.groesse), dividende = d.dividende,
-        einordnung = lesen<Aktienfinder.Einordnung>(d.einordnung), mindest = d.mindest, solideBilanz = d.solideBilanz,
-        ohneWarnung = d.ohneWarnung, grenzen = d.grenzen.mapNotNull { grenze(it) }, vorlage = d.vorlage,
+        branche = d.branche, land = d.land, region = d.region, groesse = readFrom<Aktienfinder.Groesse>(d.groesse), dividende = d.dividende,
+        einordnung = readFrom<Aktienfinder.Einordnung>(d.einordnung), mindest = d.mindest, solideBilanz = d.solideBilanz,
+        ohneWarnung = d.ohneWarnung, grenzen = d.grenzen.mapNotNull { limitOf(it) }, vorlage = d.vorlage,
     )
 
     // All areas, default where nothing is stored
-    fun gewichte(d: FinderFilterDaten): Map<Bereich, Double> =
+    fun weightsOf(d: FinderFilterDaten): Map<Bereich, Double> =
         Bereich.entries.associateWith { b -> d.gewichte[b.name] ?: b.gewicht.toDouble() }
 }
 
@@ -114,10 +114,10 @@ object FinderFilterUmsetzung {
 object FinderFilterListe {
     const val MAX_NAME = 40
 
-    fun bereinigt(name: String): String = name.replace('\n', ' ').trim().take(MAX_NAME).trim()
+    fun cleaned(name: String): String = name.replace('\n', ' ').trim().take(MAX_NAME).trim()
 
     // A name that does not yet occur in the list (without the filter ausser); otherwise with " (2)", " (3)" ...
-    fun eindeutig(liste: List<GespeicherterFilter>, name: String, ausser: String? = null): String {
+    fun makeUnique(liste: List<GespeicherterFilter>, name: String, ausser: String? = null): String {
         val belegt = liste.filter { it.id != ausser }.map { it.name.lowercase() }.toSet()
         if (name.lowercase() !in belegt) return name
         var n = 2
@@ -126,7 +126,7 @@ object FinderFilterListe {
     }
 
     // Suggestion for the name: "Filter 1", "Filter 2" ...
-    fun vorschlag(liste: List<GespeicherterFilter>, vorsilbe: String): String {
+    fun suggestionFor(liste: List<GespeicherterFilter>, vorsilbe: String): String {
         var n = 1
         while (liste.any { it.name.equals("$vorsilbe $n", ignoreCase = true) }) n++
         return "$vorsilbe $n"
@@ -136,11 +136,11 @@ object FinderFilterListe {
     // identifier (so an alert stays attached). Returns: new list and the saved entry; ueberschrieben: identifier of the replaced one.
     class Ergebnis(val liste: List<GespeicherterFilter>, val gespeichert: GespeicherterFilter, val ueberschrieben: Boolean)
 
-    fun speichern(
+    fun persist(
         liste: List<GespeicherterFilter>, name: String, universum: String, filter: FinderFilterDaten?, screener: Map<String, String>?,
         jetzt: Long, neueId: String,
     ): Ergebnis? {
-        val n = bereinigt(name)
+        val n = cleaned(name)
         if (n.isEmpty()) return null
         val gleich = liste.firstOrNull { it.name.equals(n, ignoreCase = true) && (it.screener != null) == (screener != null) }
         val neu = GespeicherterFilter(gleich?.id ?: neueId, n, universum, filter, screener, gleich?.erstellt ?: jetzt)
@@ -149,14 +149,14 @@ object FinderFilterListe {
     }
 
     // New name; an empty name changes nothing (null). An already taken name gets " (2)".
-    fun umbenennen(liste: List<GespeicherterFilter>, id: String, name: String): Pair<List<GespeicherterFilter>, String>? {
-        val n = bereinigt(name)
+    fun renameEntry(liste: List<GespeicherterFilter>, id: String, name: String): Pair<List<GespeicherterFilter>, String>? {
+        val n = cleaned(name)
         if (n.isEmpty() || liste.none { it.id == id }) return null
-        val frei = eindeutig(liste, n, ausser = id)
+        val frei = makeUnique(liste, n, ausser = id)
         return liste.map { if (it.id == id) it.copy(name = frei) else it } to frei
     }
 
-    fun ohne(liste: List<GespeicherterFilter>, id: String): List<GespeicherterFilter> = liste.filterNot { it.id == id }
+    fun withoutFilter(liste: List<GespeicherterFilter>, id: String): List<GespeicherterFilter> = liste.filterNot { it.id == id }
 }
 
 // Read and write the file as text: unreadable content yields an empty list, individual unreadable entries drop out.
@@ -164,7 +164,7 @@ object FinderFilterJson {
     private val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
     private val liste = kotlinx.serialization.builtins.ListSerializer(GespeicherterFilter.serializer())
 
-    fun lesen(text: String): List<GespeicherterFilter> {
+    fun readFrom(text: String): List<GespeicherterFilter> {
         val ganz = runCatching { json.decodeFromString(liste, text) }.getOrNull()
         if (ganz != null) return ganz.filter { it.id.isNotBlank() && it.name.isNotBlank() }
         // Try individually, so that one damaged entry does not take all with it
@@ -175,13 +175,13 @@ object FinderFilterJson {
 
     // Like lesen, but null if the text is not a readable array (damaged file): this way a writer does not overwrite it with
     // an empty list. An empty file is an empty list.
-    fun lesenGeprueft(text: String): List<GespeicherterFilter>? {
+    fun parseChecked(text: String): List<GespeicherterFilter>? {
         if (text.isBlank()) return emptyList()
         runCatching { json.parseToJsonElement(text) as? kotlinx.serialization.json.JsonArray }.getOrNull() ?: return null
-        return lesen(text)
+        return readFrom(text)
     }
 
-    fun schreiben(l: List<GespeicherterFilter>): String = json.encodeToString(liste, l)
+    fun writeOut(l: List<GespeicherterFilter>): String = json.encodeToString(liste, l)
 }
 
 // ------------------------------------------------------------ Hits and reconciliation (pure calculation)
@@ -191,9 +191,9 @@ object FinderFilterAbgleich {
     // of the template (like the list in the finder). The order of the hits follows the sorting. JA: matches for sure, OFFEN: still
     // waiting for profile or daily prices, NEIN: does not match. Computed with the saved weights, not with those of the device.
     fun status(daten: List<Aktienfinder.Daten>, f: FinderFilterDaten, jetzt: Long): Map<String, FinderVorlagen.Pruefung> {
-        val ergebnisse = Aktienfinder.bewerten(daten, FinderFilterUmsetzung.gewichte(f))
-        val a = Aktienfinder.auswahlGeprueft(
-            ergebnisse, FinderFilterUmsetzung.filter(f), FinderFilterUmsetzung.sortierung(f), jetzt, regionVon = { Region.ofCountry(it) },
+        val ergebnisse = Aktienfinder.assess(daten, FinderFilterUmsetzung.weightsOf(f))
+        val a = Aktienfinder.filterAndSortChecked(
+            ergebnisse, FinderFilterUmsetzung.filter(f), FinderFilterUmsetzung.sortingFrom(f), jetzt, regionVon = { Region.ofCountry(it) },
         )
         val aus = LinkedHashMap<String, FinderVorlagen.Pruefung>()
         // Without limits the check is empty: everything in the list counts as a hit
@@ -202,9 +202,9 @@ object FinderFilterAbgleich {
         return aus
     }
 
-    // Like finderAlarmAbgleich: known stays what still matches or waits for data; new are certain hits that were not
+    // Like matchFinderAlert: known stays what still matches or waits for data; new are certain hits that were not
     // remembered before. Before the first check (bekannt null) it is only remembered.
-    fun abgleich(status: Map<String, FinderVorlagen.Pruefung>, bekanntVorher: List<String>?): Pair<List<String>, List<String>> {
+    fun matchUp(status: Map<String, FinderVorlagen.Pruefung>, bekanntVorher: List<String>?): Pair<List<String>, List<String>> {
         val treffer = status.filterValues { it == FinderVorlagen.Pruefung.JA }.keys
         val vorher = bekanntVorher.orEmpty().toSet()
         val neu = if (bekanntVorher == null) emptyList() else treffer.filter { it !in vorher }
@@ -216,43 +216,43 @@ object FinderFilterAbgleich {
 // ------------------------------------------------------------ File and alerts
 
 // Keys of the alerts of saved filters in FinderAlarm.vorlage; the finder's templates never have a colon
-fun finderFilterAlarmSchluessel(id: String) = "f:$id"
-fun finderScreenerAlarmSchluessel(id: String) = "s:$id"
+fun finderFilterAlertKey(id: String) = "f:$id"
+fun finderScreenerAlertKey(id: String) = "s:$id"
 
 const val FINDER_SCREENER_UNIVERSUM = "SCREENER"
 
 private val filterSperre = Mutex()
 
-suspend fun AppState.finderFilterLesen(): List<GespeicherterFilter> = withContext(Dispatchers.IO) {
-    runCatching { FinderFilterJson.lesen(SichereDatei(File(store.ordner, "finder-filter.json")).lesen().toString(Charsets.UTF_8)) }.getOrDefault(emptyList())
+suspend fun AppState.readFinderFilters(): List<GespeicherterFilter> = withContext(Dispatchers.IO) {
+    runCatching { FinderFilterJson.readFrom(SichereDatei(File(store.ordner, "finder-filter.json")).readFrom().toString(Charsets.UTF_8)) }.getOrDefault(emptyList())
 }
 
 // For changing the file: null if it is there but cannot be read (then write nothing, the file stays for a
 // rescue). If the file is missing, the list is empty.
-private suspend fun AppState.finderFilterLesenGeprueft(): List<GespeicherterFilter>? = withContext(Dispatchers.IO) {
+private suspend fun AppState.readFinderFiltersChecked(): List<GespeicherterFilter>? = withContext(Dispatchers.IO) {
     val d = File(store.ordner, "finder-filter.json")
     if (!d.exists()) return@withContext emptyList()
-    runCatching { FinderFilterJson.lesenGeprueft(SichereDatei(d).lesen().toString(Charsets.UTF_8)) }.getOrNull()
+    runCatching { FinderFilterJson.parseChecked(SichereDatei(d).readFrom().toString(Charsets.UTF_8)) }.getOrNull()
 }
 
-private suspend fun AppState.finderFilterSchreiben(l: List<GespeicherterFilter>) {
-    withContext(Dispatchers.IO) { runCatching { SichereDatei(File(store.ordner, "finder-filter.json")).schreiben(FinderFilterJson.schreiben(l).toByteArray()) } }
+private suspend fun AppState.writeFinderFilters(l: List<GespeicherterFilter>) {
+    withContext(Dispatchers.IO) { runCatching { SichereDatei(File(store.ordner, "finder-filter.json")).writeOut(FinderFilterJson.writeOut(l).toByteArray()) } }
 }
 
-private fun neueFilterId(): String = java.util.UUID.randomUUID().toString().take(8)
+private fun newFilterId(): String = java.util.UUID.randomUUID().toString().take(8)
 
 // Saves the selection; if the replaced filter carries an alert, it gets the new selection (and remembers the state anew).
 // Lock order: first filter, then alert.
-suspend fun AppState.finderFilterSpeichern(
+suspend fun AppState.saveFinderFilter(
     name: String, universum: String, filter: FinderFilterDaten?, screener: Map<String, String>? = null,
 ): GespeicherterFilter? = filterSperre.withLock {
-    val bisher = finderFilterLesenGeprueft() ?: return@withLock null
-    val e = FinderFilterListe.speichern(bisher, name, universum, filter, screener, System.currentTimeMillis(), neueFilterId()) ?: return@withLock null
-    finderFilterSchreiben(e.liste)
+    val bisher = readFinderFiltersChecked() ?: return@withLock null
+    val e = FinderFilterListe.persist(bisher, name, universum, filter, screener, System.currentTimeMillis(), newFilterId()) ?: return@withLock null
+    writeFinderFilters(e.liste)
     if (e.ueberschrieben) alarmSperre.withLock {
-        val schluessel = if (screener != null) finderScreenerAlarmSchluessel(e.gespeichert.id) else finderFilterAlarmSchluessel(e.gespeichert.id)
-        val alle = finderAlarmeLesenGeprueft() ?: return@withLock
-        if (alle.any { it.vorlage == schluessel }) finderAlarmeSchreiben(alle.map {
+        val schluessel = if (screener != null) finderScreenerAlertKey(e.gespeichert.id) else finderFilterAlertKey(e.gespeichert.id)
+        val alle = readFinderAlertsChecked() ?: return@withLock
+        if (alle.any { it.vorlage == schluessel }) writeFinderAlerts(alle.map {
             if (it.vorlage != schluessel) it
             else it.copy(universum = universum, name = e.gespeichert.name, filter = filter, screener = screener, bekannt = null)
         })
@@ -261,54 +261,54 @@ suspend fun AppState.finderFilterSpeichern(
 }
 
 // [0.88] Add filters from a backup or the sync (same identifier only once, existing ones stay); number of new ones.
-suspend fun AppState.finderFilterDazu(neu: List<GespeicherterFilter>): Int = filterSperre.withLock {
-    val alt = finderFilterLesenGeprueft() ?: return@withLock 0
+suspend fun AppState.addFinderFilters(neu: List<GespeicherterFilter>): Int = filterSperre.withLock {
+    val alt = readFinderFiltersChecked() ?: return@withLock 0
     val ids = alt.mapTo(HashSet()) { it.id }
     val dazu = neu.filter { it.id.isNotBlank() && it.name.isNotBlank() && it.id !in ids }.distinctBy { it.id }
-    if (dazu.isNotEmpty()) finderFilterSchreiben(alt + dazu)
+    if (dazu.isNotEmpty()) writeFinderFilters(alt + dazu)
     dazu.size
 }
 
-suspend fun AppState.finderFilterUmbenennen(id: String, name: String): String? = filterSperre.withLock {
-    val l = finderFilterLesenGeprueft() ?: return@withLock null
-    val (neu, frei) = FinderFilterListe.umbenennen(l, id, name) ?: return@withLock null
-    finderFilterSchreiben(neu)
+suspend fun AppState.renameFinderFilter(id: String, name: String): String? = filterSperre.withLock {
+    val l = readFinderFiltersChecked() ?: return@withLock null
+    val (neu, frei) = FinderFilterListe.renameEntry(l, id, name) ?: return@withLock null
+    writeFinderFilters(neu)
     alarmSperre.withLock {
-        val alle = finderAlarmeLesenGeprueft() ?: return@withLock
-        val gesucht = setOf(finderFilterAlarmSchluessel(id), finderScreenerAlarmSchluessel(id))
-        if (alle.any { it.vorlage in gesucht }) finderAlarmeSchreiben(alle.map { if (it.vorlage in gesucht) it.copy(name = frei) else it })
+        val alle = readFinderAlertsChecked() ?: return@withLock
+        val gesucht = setOf(finderFilterAlertKey(id), finderScreenerAlertKey(id))
+        if (alle.any { it.vorlage in gesucht }) writeFinderAlerts(alle.map { if (it.vorlage in gesucht) it.copy(name = frei) else it })
     }
     frei
 }
 
 // Deletes the filter and its alert; returns the remaining list.
-suspend fun AppState.finderFilterLoeschen(id: String): List<GespeicherterFilter> = filterSperre.withLock {
+suspend fun AppState.deleteFinderFilter(id: String): List<GespeicherterFilter> = filterSperre.withLock {
     // Unreadable file: delete or write nothing
-    val bisher = finderFilterLesenGeprueft() ?: return@withLock emptyList()
-    val neu = FinderFilterListe.ohne(bisher, id)
-    finderFilterSchreiben(neu)
+    val bisher = readFinderFiltersChecked() ?: return@withLock emptyList()
+    val neu = FinderFilterListe.withoutFilter(bisher, id)
+    writeFinderFilters(neu)
     alarmSperre.withLock {
-        val alle = finderAlarmeLesenGeprueft() ?: return@withLock
-        val gesucht = setOf(finderFilterAlarmSchluessel(id), finderScreenerAlarmSchluessel(id))
-        if (alle.any { it.vorlage in gesucht }) finderAlarmeSchreiben(alle.filterNot { it.vorlage in gesucht })
+        val alle = readFinderAlertsChecked() ?: return@withLock
+        val gesucht = setOf(finderFilterAlertKey(id), finderScreenerAlertKey(id))
+        if (alle.any { it.vorlage in gesucht }) writeFinderAlerts(alle.filterNot { it.vorlage in gesucht })
     }
     neu
 }
 
 // Switch an alert on a saved filter on or off; true if it is on afterwards. The alert carries a copy of the
 // selection, so that the check in the background needs nothing from the UI.
-suspend fun AppState.finderFilterAlarmUmschalten(g: GespeicherterFilter): Boolean = alarmSperre.withLock {
-    val schluessel = if (g.screener != null) finderScreenerAlarmSchluessel(g.id) else finderFilterAlarmSchluessel(g.id)
-    val alt = finderAlarmeLesenGeprueft() ?: return@withLock finderAlarmeLesen().any { it.universum == g.universum && it.vorlage == schluessel }
+suspend fun AppState.toggleFilterAlert(g: GespeicherterFilter): Boolean = alarmSperre.withLock {
+    val schluessel = if (g.screener != null) finderScreenerAlertKey(g.id) else finderFilterAlertKey(g.id)
+    val alt = readFinderAlertsChecked() ?: return@withLock readFinderAlerts().any { it.universum == g.universum && it.vorlage == schluessel }
     val da = alt.any { it.universum == g.universum && it.vorlage == schluessel }
-    finderAlarmeSchreiben(
-        if (da) finderAlarmeOhne(alt, g.universum, schluessel)
+    writeFinderAlerts(
+        if (da) finderAlertsWithout(alt, g.universum, schluessel)
         else alt + FinderAlarm(g.universum, schluessel, emptyList(), name = g.name, filter = g.filter, screener = g.screener),
     )
     !da
 }
 
-suspend fun AppState.finderFilterAlarmAn(g: GespeicherterFilter): Boolean {
-    val schluessel = if (g.screener != null) finderScreenerAlarmSchluessel(g.id) else finderFilterAlarmSchluessel(g.id)
-    return finderAlarmeLesen().any { it.universum == g.universum && it.vorlage == schluessel }
+suspend fun AppState.isFilterAlertOn(g: GespeicherterFilter): Boolean {
+    val schluessel = if (g.screener != null) finderScreenerAlertKey(g.id) else finderFilterAlertKey(g.id)
+    return readFinderAlerts().any { it.universum == g.universum && it.vorlage == schluessel }
 }

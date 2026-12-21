@@ -26,7 +26,7 @@ object Konzern {
     private val EINSTUFIG_TEILS = setOf("FR")
 
     // Country of the seat as alpha-2; without a value one-tier with "meist" applies
-    fun organe(land: String?): Organe {
+    fun companyBodies(land: String?): Organe {
         val l = land?.trim()?.uppercase().orEmpty()
         return when {
             l in ZWEISTUFIG_FEST -> Organe(Modell.ZWEISTUFIG, true)
@@ -55,17 +55,17 @@ object Konzern {
 
     private val NAMENSZUSATZ = setOf("jr", "sr", "ii", "iii", "iv", "md", "phd")
 
-    private fun woerter(name: String): List<String> =
+    private fun wordList(name: String): List<String> =
         name.lowercase().replace(".", " ").split(' ', ',', '-').map { w -> w.filter { it.isLetter() } }.filter { it.isNotEmpty() }
 
     // Same person: same last name and one first name that begins with the other ("Tim" and "Timothy"). Single
     // letters (middle names) and name suffixes do not count.
-    fun gleichePerson(a: String, b: String): Boolean {
+    fun isSamePerson(a: String, b: String): Boolean {
         // "Last name, first name" into the usual order
-        fun kern(n: String) = woerter(n.split(",", limit = 2).let { if (it.size == 2) it[1] + " " + it[0] else n })
+        fun coreOf(n: String) = wordList(n.split(",", limit = 2).let { if (it.size == 2) it[1] + " " + it[0] else n })
             .filter { it.length > 1 && it !in NAMENSZUSATZ }
-        val x = kern(a)
-        val y = kern(b)
+        val x = coreOf(a)
+        val y = coreOf(b)
         if (x.size < 2 || y.size < 2) return x.isNotEmpty() && x == y
         if (x.last() != y.last()) return false
         val v = x.first()
@@ -74,7 +74,7 @@ object Konzern {
     }
 
     // SEC filings write "last name first name middle name"; the display needs "first name middle name last name"
-    fun secName(roh: String): String {
+    fun normalizeSecName(roh: String): String {
         val t = roh.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
         if (t.size < 2) return roh.trim()
         val zusatz = t.last().lowercase().trimEnd('.') in NAMENSZUSATZ
@@ -84,10 +84,10 @@ object Konzern {
     }
 
     // Persons from several sources: identical persons become one, the roles are combined, the ID stays.
-    fun personenZusammen(vararg quellen: List<Person>): List<Person> {
+    fun mergePeople(vararg quellen: List<Person>): List<Person> {
         val aus = ArrayList<Person>()
         for (liste in quellen) for (p in liste) {
-            val i = aus.indexOfFirst { gleichePerson(it.name, p.name) }
+            val i = aus.indexOfFirst { isSamePerson(it.name, p.name) }
             if (i < 0) { aus += p; continue }
             val alt = aus[i]
             aus[i] = Person(
@@ -102,7 +102,7 @@ object Konzern {
 
     // Roles from the job title of a filing (Form 4); multiple roles possible ("Chairman and CEO"). direktor: the
     // filing lists the person as Director (role A in SecInsider).
-    fun rollenAusTitel(titel: String, direktor: Boolean): List<String> {
+    fun rolesFromTitle(titel: String, direktor: Boolean): List<String> {
         val t = titel.lowercase()
         val r = ArrayList<String>()
         if (Regex("chief executive|\\bceo\\b|principal executive").containsMatchIn(t)) r += Rolle.CEO
@@ -119,21 +119,21 @@ object Konzern {
 
     private val FUEHRUNG = setOf(Rolle.CEO, Rolle.CFO, Rolle.OFFICER, Rolle.LEITUNG)
 
-    private fun rang(p: Person, reihenfolge: List<String>): Int = reihenfolge.indexOfFirst { it in p.rollen }.let { if (it < 0) reihenfolge.size else it }
+    private fun rankOf(p: Person, reihenfolge: List<String>): Int = reihenfolge.indexOfFirst { it in p.rollen }.let { if (it < 0) reihenfolge.size else it }
 
     // Corporate bodies from top to bottom with their persons. Two-tier: supervisory board (chair first, without leadership persons) and
     // management board (CEO, CFO, others). One-tier: board (chair first) and executive officers (CEO, CFO, others). The
     // general meeting has no persons.
-    fun organe(leitung: List<Person>, modell: Modell): List<Organ> {
+    fun companyBodies(leitung: List<Person>, modell: Modell): List<Organ> {
         val fuehrung = leitung.filter { p -> p.rollen.any { it in FUEHRUNG } }
-            .sortedBy { rang(it, listOf(Rolle.CEO, Rolle.CFO, Rolle.OFFICER, Rolle.LEITUNG)) }
+            .sortedBy { rankOf(it, listOf(Rolle.CEO, Rolle.CFO, Rolle.OFFICER, Rolle.LEITUNG)) }
         return if (modell == Modell.ZWEISTUFIG) {
             val aufsicht = leitung.filter { p -> p.rollen.any { it == Rolle.VORSITZ || it == Rolle.MITGLIED } && p.rollen.none { it in FUEHRUNG } }
-                .sortedBy { rang(it, listOf(Rolle.VORSITZ, Rolle.MITGLIED)) }
+                .sortedBy { rankOf(it, listOf(Rolle.VORSITZ, Rolle.MITGLIED)) }
             listOf(Organ(OrgArt.HAUPTVERSAMMLUNG, emptyList()), Organ(OrgArt.AUFSICHTSRAT, aufsicht), Organ(OrgArt.VORSTAND, fuehrung))
         } else {
             val board = leitung.filter { p -> p.rollen.any { it == Rolle.VORSITZ || it == Rolle.MITGLIED } }
-                .sortedBy { rang(it, listOf(Rolle.VORSITZ, Rolle.MITGLIED)) }
+                .sortedBy { rankOf(it, listOf(Rolle.VORSITZ, Rolle.MITGLIED)) }
             listOf(Organ(OrgArt.HAUPTVERSAMMLUNG, emptyList()), Organ(OrgArt.BOARD, board), Organ(OrgArt.OFFICERS, fuehrung))
         }
     }
@@ -157,29 +157,29 @@ object Konzern {
 
     // Comparison key of a name: lowercase, dots removed ("S.R.L." becomes "srl"), punctuation as separator, legal form at
     // the end removed. Empty if nothing distinguishing remains.
-    fun schluessel(name: String): String {
+    fun keyOf(name: String): String {
         val w = name.lowercase().replace("&", " and ").replace(".", "").replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim().split(' ').filter { it.isNotEmpty() }.toMutableList()
         if (w.size > 1 && w.first() == "the") w.removeAt(0)
         while (w.size > 1 && w.last() in RECHTSFORMEN) w.removeAt(w.size - 1)
         return w.joinToString(" ")
     }
 
-    private fun gleichFirma(a: String, b: String): Boolean {
-        val x = schluessel(a)
-        return x.isNotEmpty() && x == schluessel(b)
+    private fun isSameFirm(a: String, b: String): Boolean {
+        val x = keyOf(a)
+        return x.isNotEmpty() && x == keyOf(b)
     }
 
     // Subsidiaries from several sources (in the order of their reliability): same name (by key or by
-    // Netz.nameVoll) and same or unknown country is the same company. Name and first value stay, gaps are filled by the
+    // Netz.fullCompanyName) and same or unknown country is the same company. Name and first value stay, gaps are filled by the
     // next source. The company itself and its parent do not count. hoechstens: upper limit of the list.
-    fun toechterZusammen(quellen: List<List<Tochter>>, firma: String, mutter: String, hoechstens: Int = 2000): List<Tochter> {
+    fun mergeSubsidiaries(quellen: List<List<Tochter>>, firma: String, mutter: String, hoechstens: Int = 2000): List<Tochter> {
         val aus = ArrayList<Tochter>()
         val nachSchluessel = HashMap<String, MutableList<Int>>()
         val nachVoll = HashMap<String, MutableList<Int>>()
         for (liste in quellen) for (t in liste) {
-            if (t.name.isBlank() || gleichFirma(t.name, firma) || (mutter.isNotBlank() && gleichFirma(t.name, mutter))) continue
-            val k = schluessel(t.name).ifEmpty { t.name.lowercase() }
-            val v = Netz.nameVoll(t.name)
+            if (t.name.isBlank() || isSameFirm(t.name, firma) || (mutter.isNotBlank() && isSameFirm(t.name, mutter))) continue
+            val k = keyOf(t.name).ifEmpty { t.name.lowercase() }
+            val v = Netz.fullCompanyName(t.name)
             val kandidaten = (nachSchluessel[k].orEmpty() + (if (v.isNotEmpty()) nachVoll[v].orEmpty() else emptyList())).distinct()
             val i = kandidaten.firstOrNull { c -> aus[c].a2.isBlank() || t.a2.isBlank() || aus[c].a2 == t.a2 }
             if (i == null) {
@@ -200,13 +200,13 @@ object Konzern {
     // Subsidiaries per country, the largest first (then by code); subsidiaries without a country are the last group with an empty code
     class Gruppe(val a2: String, val toechter: List<Tochter>)
 
-    fun nachLand(toechter: List<Tochter>): List<Gruppe> {
+    fun subsidiariesByCountry(toechter: List<Tochter>): List<Gruppe> {
         val je = toechter.groupBy { it.a2.uppercase() }
         return je.entries.map { (a2, l) -> Gruppe(a2, l.sortedBy { it.name.lowercase() }) }
             .sortedWith(compareBy<Gruppe> { it.a2.isEmpty() }.thenByDescending { it.toechter.size }.thenBy { it.a2 })
     }
 
-    fun laender(toechter: List<Tochter>): Int = toechter.map { it.a2.uppercase() }.filter { it.isNotEmpty() }.distinct().size
+    fun countriesOf(toechter: List<Tochter>): Int = toechter.map { it.a2.uppercase() }.filter { it.isNotEmpty() }.distinct().size
 
     // ------------------------------------------------------------ Segments
 
@@ -214,7 +214,7 @@ object Konzern {
     class Segment(val name: String, val anteil: Double)
 
     // Segments from the annual report (name and share of the segment total): only items with a share, the largest first
-    fun segmente(posten: List<Pair<String, Double>>, hoechstens: Int = 8): List<Segment> =
+    fun topSegments(posten: List<Pair<String, Double>>, hoechstens: Int = 8): List<Segment> =
         posten.filter { it.first.isNotBlank() && it.second > 0.0 }.sortedByDescending { it.second }.take(hoechstens)
             .map { Segment(it.first.trim(), it.second.coerceAtMost(1.0)) }
 
@@ -236,14 +236,14 @@ object Konzern {
     }
 
     // Core line collapsed, parts in the language: legal form, subsidiaries with countries, CEO
-    fun kern(d: Daten, deutsch: Boolean): List<String> {
-        val o = organe(d.land)
+    fun coreOf(d: Daten, deutsch: Boolean): List<String> {
+        val o = companyBodies(d.land)
         val teile = ArrayList<String>()
         val form = (if (o.modell == Modell.ZWEISTUFIG) "zwei" else "ein") + (if (o.ueblich) "" else "Meist")
         teile += KonzernTexte.text(deutsch, "kern.$form")
         if (d.toechter.isNotEmpty()) {
             val n = d.toechter.size.toString()
-            val l = laender(d.toechter)
+            val l = countriesOf(d.toechter)
             teile += when {
                 d.toechter.size == 1 -> KonzernTexte.text(deutsch, "kern.toechter1")
                 l == 0 -> KonzernTexte.text(deutsch, "kern.toechterOhneLand", listOf(n))
@@ -260,7 +260,7 @@ object Konzern {
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; explicitNulls = false }
 
-    fun schreiben(d: Daten): String = json.encodeToString(Daten.serializer(), d)
+    fun writeOut(d: Daten): String = json.encodeToString(Daten.serializer(), d)
 
-    fun lesen(text: String): Daten? = runCatching { json.decodeFromString(Daten.serializer(), text) }.getOrNull()
+    fun readFrom(text: String): Daten? = runCatching { json.decodeFromString(Daten.serializer(), text) }.getOrNull()
 }

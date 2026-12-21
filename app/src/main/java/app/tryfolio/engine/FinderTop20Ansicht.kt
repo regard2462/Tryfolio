@@ -19,10 +19,10 @@ object FinderTop20Ansicht {
     }
 
     // IDs whose price of today is needed: all securities with a final value and the two comparison lines
-    fun symbole(d: FinderTop20.Datei): List<String> = (d.kopf.werte.keys + d.kopf.vergleich.values).toList()
+    fun allSymbols(d: FinderTop20.Datei): List<String> = (d.kopf.werte.keys + d.kopf.vergleich.values).toList()
 
     // state at the end of data from the file (the file contains no prices): ratio to the purchase from the returns up to the end of data
-    private fun gespeichert(s: FinderTop20.Stichtag) =
+    private fun storedValue(s: FinderTop20.Stichtag) =
         Heute(s.r.getOrNull(0)?.plus(1.0), s.r.getOrNull(1)?.plus(1.0), s.r.getOrNull(2)?.plus(1.0))
 
     // all reference dates: state at the end of data from the file; if final values (only in memory) and prices of today exist, carried
@@ -32,20 +32,20 @@ object FinderTop20Ansicht {
         val kosten = d.kopf.kostenKauf / 10_000.0
         val spxSym = d.kopf.vergleich["spx"]
         val msciSym = d.kopf.vergleich["msci"]
-        val live = istLive(d, kurse)
+        val live = isLiveValuation(d, kurse)
         val k = if (live) kurse else emptyMap()
         return d.stichtage.associate { s ->
-            val g = gespeichert(s)
+            val g = storedValue(s)
             s.t to Heute(
-                FinderTop20.depotHeute(s, d.kopf.werte, d.kopf.bis, k, kosten) ?: g.depot,
-                FinderTop20.vergleichHeute(s.ks, d.kopf.vergleichEnde["spx"], spxSym?.let { k[it] }) ?: g.spx,
-                FinderTop20.vergleichHeute(s.km, d.kopf.vergleichEnde["msci"], msciSym?.let { k[it] }) ?: g.msci,
+                FinderTop20.portfolioToday(s, d.kopf.werte, d.kopf.bis, k, kosten) ?: g.depot,
+                FinderTop20.benchmarkReturnToday(s.ks, d.kopf.vergleichEnde["spx"], spxSym?.let { k[it] }) ?: g.spx,
+                FinderTop20.benchmarkReturnToday(s.km, d.kopf.vergleichEnde["msci"], msciSym?.let { k[it] }) ?: g.msci,
             )
         }
     }
 
     // true if heute() computes with today's prices (final values and S&P 500 TR final value in the file and a live price exist).
-    fun istLive(d: FinderTop20.Datei, kurse: Map<String, Double>): Boolean {
+    fun isLiveValuation(d: FinderTop20.Datei, kurse: Map<String, Double>): Boolean {
         val spxSym = d.kopf.vergleich["spx"] ?: return false
         return d.kopf.werte.isNotEmpty() && d.kopf.vergleichEnde["spx"] != null && (kurse[spxSym] ?: 0.0) > 0.0
     }
@@ -53,19 +53,19 @@ object FinderTop20Ansicht {
     // end date of the returns per year: today (days since 1970) if the returns are computed with today's prices and that is after
     // the end of data, otherwise the end of data. The calculation uses years up to then, otherwise a return until today
     // (with live prices) would sit on the holding period up to the end of data.
-    fun wirksamesEnde(d: FinderTop20.Datei, kurse: Map<String, Double>, heuteTag: Long): String {
+    fun effectiveEnd(d: FinderTop20.Datei, kurse: Map<String, Double>, heuteTag: Long): String {
         val bisTag = LocalDate.parse(d.kopf.bis).toEpochDay()
-        return if (istLive(d, kurse) && heuteTag > bisTag) LocalDate.ofEpochDay(heuteTag).toString() else d.kopf.bis
+        return if (isLiveValuation(d, kurse) && heuteTag > bisTag) LocalDate.ofEpochDay(heuteTag).toString() else d.kopf.bis
     }
 
     // ------------------------------------------------------------ Grid
 
     class Raster(val jahre: List<Int>, val zellen: Map<Pair<Int, Int>, FinderTop20.Stichtag>) {
-        fun zelle(jahr: Int, monat: Int): FinderTop20.Stichtag? = zellen[jahr to monat]
+        fun cellOf(jahr: Int, monat: Int): FinderTop20.Stichtag? = zellen[jahr to monat]
     }
 
     // reference date in row (year) and column (month 1 to 12) by the reference date itself (month end)
-    fun raster(st: List<FinderTop20.Stichtag>): Raster {
+    fun returnGrid(st: List<FinderTop20.Stichtag>): Raster {
         val z = st.associateBy { LocalDate.parse(it.t).let { d -> d.year to d.monthValue } }
         val jahre = z.keys.map { it.first }.distinct().sorted()
         val voll = if (jahre.isEmpty()) emptyList() else (jahre.first()..jahre.last()).toList()
@@ -77,15 +77,15 @@ object FinderTop20Ansicht {
     // level from -1 (strong red) over 0 (neutral) to +1 (strong green) for the difference to the S&P 500 since purchase (fraction,
     // 1.0 equals 100 points). Compressed logarithmically because the differences range from -185 to +1300 points and a value such as
     // 50 points would otherwise vanish next to the large ones. Fully saturated from 300 points.
-    fun stufeSeitKauf(diff: Double?): Double {
+    fun colorStepSincePurchase(diff: Double?): Double {
         if (diff == null || !diff.isFinite()) return 0.0
         val k = 8.0
         val voll = 3.0
         return Math.copySign(min(1.0, ln(1.0 + abs(diff) * k) / ln(1.0 + voll * k)), diff)
     }
 
-    // like stufeSeitKauf for the difference per year (fraction): fully saturated at 8 points per year, slightly curved
-    fun stufeProJahr(diff: Double?): Double {
+    // like colorStepSincePurchase for the difference per year (fraction): fully saturated at 8 points per year, slightly curved
+    fun colorStepPerYear(diff: Double?): Double {
         if (diff == null || !diff.isFinite()) return 0.0
         val x = min(1.0, abs(diff) / 0.08)
         return Math.copySign(Math.pow(x, 0.8), diff)
@@ -94,19 +94,19 @@ object FinderTop20Ansicht {
     // ------------------------------------------------------------ Metrics
 
     // difference per year (fraction) of a reference date, only from one year of holding period
-    fun differenzProJahr(s: FinderTop20.Stichtag, h: Heute, bis: String): Double? {
-        val j = FinderTop20.jahre(s, bis)
-        val a = FinderTop20.proJahr(h.depot?.minus(1.0), j) ?: return null
-        val b = FinderTop20.proJahr(h.spx?.minus(1.0), j) ?: return null
+    fun differencePerYear(s: FinderTop20.Stichtag, h: Heute, bis: String): Double? {
+        val j = FinderTop20.yearsOf(s, bis)
+        val a = FinderTop20.perYear(h.depot?.minus(1.0), j) ?: return null
+        val b = FinderTop20.perYear(h.spx?.minus(1.0), j) ?: return null
         return a - b
     }
 
     data class Kern(val anzahl: Int, val schlagen: Int, val mittelProJahr: Double?, val anzahlProJahr: Int)
 
     // number of reference dates with both returns, of these ahead of the S&P 500, and mean difference per year (reference dates from one year)
-    fun kern(st: List<FinderTop20.Stichtag>, heute: Map<String, Heute>, bis: String): Kern {
+    fun coreOf(st: List<FinderTop20.Stichtag>, heute: Map<String, Heute>, bis: String): Kern {
         val d = st.mapNotNull { s -> heute[s.t]?.diff }
-        val pa = st.mapNotNull { s -> heute[s.t]?.let { differenzProJahr(s, it, bis) } }
+        val pa = st.mapNotNull { s -> heute[s.t]?.let { differencePerYear(s, it, bis) } }
         return Kern(d.size, d.count { it > 0 }, pa.takeIf { it.isNotEmpty() }?.average(), pa.size)
     }
 
@@ -116,10 +116,10 @@ object FinderTop20Ansicht {
     fun ms(tag: Long): Long = tag * TAG_MS + TAG_MS / 2
 
     // line 100 on the purchase day: quarterly points from the file (tenths of points), plus today's level if available
-    fun linie(s: FinderTop20.Stichtag, bis: String, reihe: List<Int>, heute: Double?, jetztMs: Long): List<Pair<Long, Double>> {
+    fun lineFor(s: FinderTop20.Stichtag, bis: String, reihe: List<Int>, heute: Double?, jetztMs: Long): List<Pair<Long, Double>> {
         if (reihe.isEmpty()) return emptyList()
         val kauf = s.kaufTag
-        val gi = FinderTop20.gitter(kauf, LocalDate.parse(bis).toEpochDay())
+        val gi = FinderTop20.weeklyGrid(kauf, LocalDate.parse(bis).toEpochDay())
         val pkt = ArrayList<Pair<Long, Double>>()
         pkt += ms(kauf) to 100.0
         gi.zip(reihe).forEach { (g, v) -> pkt += ms(g) to v / 10.0 }
@@ -134,8 +134,8 @@ object FinderTop20Ansicht {
     data class WertZeile(val symbol: String, val gewicht: Double?, val rendite: Double?, val differenz: Double?, val punkte: Double)
 
     // ratio per security today to the purchase (before costs), in the order of s.k, null without a price on the purchase day.
-    // Handled as in FinderTop20.depotHeute: securities that left keep their final value.
-    fun verhaeltnisse(s: FinderTop20.Stichtag, werte: Map<String, FinderTop20.Ende>, bis: String, kurse: Map<String, Double>): List<Double?> =
+    // Handled as in FinderTop20.portfolioToday: securities that left keep their final value.
+    fun priceRatios(s: FinderTop20.Stichtag, werte: Map<String, FinderTop20.Ende>, bis: String, kurse: Map<String, Double>): List<Double?> =
         s.k.indices.map { i ->
             val a = s.ik.getOrNull(i) ?: return@map null
             val e = werte[s.k[i]] ?: return@map null
@@ -145,8 +145,8 @@ object FinderTop20Ansicht {
             e.ix * f / a
         }
 
-    fun wertZeilen(s: FinderTop20.Stichtag, werte: Map<String, FinderTop20.Ende>, bis: String, kurse: Map<String, Double>, spxVerhaeltnis: Double?): List<WertZeile> {
-        val v = verhaeltnisse(s, werte, bis, kurse)
+    fun holdingRows(s: FinderTop20.Stichtag, werte: Map<String, FinderTop20.Ende>, bis: String, kurse: Map<String, Double>, spxVerhaeltnis: Double?): List<WertZeile> {
+        val v = priceRatios(s, werte, bis, kurse)
         val summe = v.filterNotNull().sum()
         return s.k.indices.map { i ->
             val x = v[i]
@@ -169,7 +169,7 @@ object FinderTop20Ansicht {
     // remains the one from the file (returns up to the end of data, all securities including those that left); the portfolio is carried forward from it
     // with the rise of the available series, weighted by their value at the end of data. If a series is missing, only
     // its row is missing. null if there is no series.
-    fun laufzeit(d: FinderTop20.Datei, s: FinderTop20.Stichtag, reihen: Map<String, List<Pair<Long, Double>>?>): Laufzeit? {
+    fun durationOf(d: FinderTop20.Datei, s: FinderTop20.Stichtag, reihen: Map<String, List<Pair<Long, Double>>?>): Laufzeit? {
         val kauf = s.kaufTag
         val bis = LocalDate.parse(d.kopf.bis).toEpochDay()
         // point of the series on the day or before, at most KURS_ALTER_TAGE old
@@ -179,12 +179,12 @@ object FinderTop20Ansicht {
             return r[i].second.takeIf { it > 0 && it.isFinite() }
         }
         class Lauf(val kauf: Double?, val bis: Double?, val ende: Double)
-        fun lauf(r: List<Pair<Long, Double>>?): Lauf? {
+        fun runOnce(r: List<Pair<Long, Double>>?): Lauf? {
             if (r == null || r.size < 2) return null
             val e = r.last().second.takeIf { it > 0 && it.isFinite() } ?: return null
             return Lauf(am(r, kauf), am(r, bis), e)
         }
-        val werte = s.k.map { lauf(reihen[it]) }
+        val werte = s.k.map { runOnce(reihen[it]) }
         if (werte.all { it == null }) return null
         val verhaeltnis = werte.map { w -> w?.kauf?.let { w.ende / it } }
         val summe = verhaeltnis.filterNotNull().sum()
@@ -196,7 +196,7 @@ object FinderTop20Ansicht {
             ?: verhaeltnis.filterNotNull().takeIf { it.isNotEmpty() }?.let { it.average() * (1.0 - kosten) }
         fun index(schluessel: String): Double? {
             val gespeichert = s.r.getOrNull(if (schluessel == "spx") 1 else 2)?.plus(1.0)
-            val l = lauf(d.kopf.vergleich[schluessel]?.let { reihen[it] }) ?: return gespeichert
+            val l = runOnce(d.kopf.vergleich[schluessel]?.let { reihen[it] }) ?: return gespeichert
             val zuwachs = l.bis?.let { l.ende / it }
             return if (gespeichert != null) gespeichert * (zuwachs ?: 1.0) else l.kauf?.let { l.ende / it }
         }
@@ -216,7 +216,7 @@ object FinderTop20Ansicht {
 
     // Yahoo ID of the exchange rate series in US dollars per unit of the trading currency, null for US dollars. Pence (GBp, GBX)
     // go via the pound, the series is then only scaled, which has no consequences for returns.
-    fun dollarPaar(waehrung: String): String? {
+    fun usdPairFor(waehrung: String): String? {
         val w = waehrung.trim()
         if (w.equals("USD", ignoreCase = true) || w.isEmpty()) return null
         if (w == "GBp" || w == "GBX") return "GBPUSD=X"
@@ -225,7 +225,7 @@ object FinderTop20Ansicht {
 
     // series in a foreign currency into US dollars: every point times the last exchange rate up to that day (before the first
     // rate the first one applies). Empty without exchange rates.
-    fun inDollar(reihe: List<Pair<Long, Double>>, fx: List<Pair<Long, Double>>): List<Pair<Long, Double>> {
+    fun toUsdSeries(reihe: List<Pair<Long, Double>>, fx: List<Pair<Long, Double>>): List<Pair<Long, Double>> {
         if (fx.isEmpty()) return emptyList()
         var j = 0
         return reihe.map { (t, v) ->
@@ -236,7 +236,7 @@ object FinderTop20Ansicht {
 
     // series at 100 on the purchase day (last point on that day or before, by UTC days like the candles) until the end. null if
     // it begins only well after the purchase day (toleranz days). At most maxPunkte points, the last one is kept.
-    fun normieren(reihe: List<Pair<Long, Double>>, kaufTag: Long, toleranzTage: Int = 7, maxPunkte: Int = 1200): List<Pair<Long, Double>>? {
+    fun normalizeSeries(reihe: List<Pair<Long, Double>>, kaufTag: Long, toleranzTage: Int = 7, maxPunkte: Int = 1200): List<Pair<Long, Double>>? {
         if (reihe.isEmpty()) return null
         val kaufMs = ms(kaufTag)
         var i = reihe.indexOfLast { Math.floorDiv(it.first, TAG_MS) <= kaufTag }
@@ -256,5 +256,5 @@ object FinderTop20Ansicht {
     }
 
     // return (fraction) of a normalized series at the end
-    fun endRendite(norm: List<Pair<Long, Double>>?): Double? = norm?.lastOrNull()?.second?.let { it / 100.0 - 1.0 }
+    fun finalReturn(norm: List<Pair<Long, Double>>?): Double? = norm?.lastOrNull()?.second?.let { it / 100.0 - 1.0 }
 }

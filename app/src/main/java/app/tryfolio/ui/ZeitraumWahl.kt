@@ -32,7 +32,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 @Composable
-fun ZeitraumKnopf(aktiv: Boolean, onClick: () -> Unit) {
+fun PeriodButton(aktiv: Boolean, onClick: () -> Unit) {
     Box(
         Modifier
             .size(38.dp)
@@ -50,16 +50,16 @@ fun ZeitraumKnopf(aktiv: Boolean, onClick: () -> Unit) {
 }
 
 // A single day is shown with its date only.
-fun zeitraumText(vonTag: Long, bisTag: Long): String {
+fun dateRangeText(vonTag: Long, bisTag: Long): String {
     // Noon UTC falls on the same calendar day in every time zone.
-    fun tag(t: Long) = Fmt.date(t * Zeitraum.TAG + Zeitraum.TAG / 2)
-    return if (vonTag == bisTag) tag(vonTag) else S.toolDrawdownRange(tag(minOf(vonTag, bisTag)), tag(maxOf(vonTag, bisTag)))
+    fun dayOf(t: Long) = Fmt.date(t * Zeitraum.TAG + Zeitraum.TAG / 2)
+    return if (vonTag == bisTag) dayOf(vonTag) else S.toolDrawdownRange(dayOf(minOf(vonTag, bisTag)), dayOf(maxOf(vonTag, bisTag)))
 }
 
 // Start and end as days since 1970, at most today. Without a selected end the single day applies.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ZeitraumDialog(vonTag: Long, bisTag: Long, onDismiss: () -> Unit, onApply: (Long, Long) -> Unit) {
+fun DateRangeDialog(vonTag: Long, bisTag: Long, onDismiss: () -> Unit, onApply: (Long, Long) -> Unit) {
     val heute = remember { LocalDate.now(ZoneId.systemDefault()).toEpochDay() }
     val jahr = remember(heute) { LocalDate.ofEpochDay(heute).year }
     val st = rememberDateRangePickerState(
@@ -88,9 +88,9 @@ fun ZeitraumDialog(vonTag: Long, bisTag: Long, onDismiss: () -> Unit, onApply: (
             title = { Text(S.zeitraumTitel, Modifier.padding(start = 24.dp, end = 12.dp, top = 16.dp)) },
             headline = {
                 // One line with "bis" (to), date as everywhere in the app; missing end or start as placeholder
-                fun tag(ms: Long?) = ms?.let { Fmt.date(it / Zeitraum.TAG * Zeitraum.TAG + Zeitraum.TAG / 2) }
-                val von = tag(st.selectedStartDateMillis)
-                val bis = tag(st.selectedEndDateMillis)
+                fun dayOf(ms: Long?) = ms?.let { Fmt.date(it / Zeitraum.TAG * Zeitraum.TAG + Zeitraum.TAG / 2) }
+                val von = dayOf(st.selectedStartDateMillis)
+                val bis = dayOf(st.selectedEndDateMillis)
                 Text(
                     S.toolDrawdownRange(von ?: S.zeitraumStart, bis ?: S.zeitraumEnde),
                     Modifier.padding(start = 24.dp, end = 12.dp, bottom = 12.dp),

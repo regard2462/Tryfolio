@@ -39,7 +39,7 @@ object WirtschaftNamen {
     )
 
     // German name; unknown names remain unchanged
-    fun deutsch(name: String): String {
+    fun inGerman(name: String): String {
         val treffer = REGELN.firstOrNull { it.muster.containsMatchIn(name) } ?: return name
         var t = treffer.muster.replace(name, treffer.deutsch)
         for ((m, d) in SUFFIXE) t = m.replace(t, d)

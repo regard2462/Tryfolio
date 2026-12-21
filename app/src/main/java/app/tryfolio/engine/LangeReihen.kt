@@ -18,7 +18,7 @@ import kotlin.math.roundToInt
 //   US consumer prices from 1913 (Bureau of Labor Statistics), three-month Treasury bills from 1934 and yields of
 //   constant-maturity government bonds of 5 and 10 years from 1953 (Federal Reserve, H.15), gold from 1960 (World Bank).
 //   The file carries the values of the sources; histories with return are computed by this object. The bond series are model series,
-//   because the source only states yields (method at anleiheMonat). Interest rates and gold are monthly averages, not month-end closes.
+//   because the source only states yields (method at bondMonthReturn). Interest rates and gold are monthly averages, not month-end closes.
 // Annually from HistorieJst (from 1871): real returns of stocks, bonds and money market per country.
 //
 // A month is the number year * 12 + month - 1, a day the number of days since 1.1.1970.
@@ -34,16 +34,16 @@ object LangeReihen {
         KURS_CHF("fx_chf", "kurse"), KURS_CAD("fx_cad", "kurse"),
     }
 
-    fun monat(jahr: Int, monat: Int): Int = jahr * 12 + monat - 1
-    fun jahr(monat: Int): Int = abgerundet(monat.toLong(), 12L).toInt()
+    fun monthOf(jahr: Int, monat: Int): Int = jahr * 12 + monat - 1
+    fun yearFor(monat: Int): Int = floorDivided(monat.toLong(), 12L).toInt()
 
     // Integer division, rounded towards the smaller number
-    private fun abgerundet(a: Long, b: Long): Long = if (a >= 0) a / b else -((-a + b - 1) / b)
+    private fun floorDivided(a: Long, b: Long): Long = if (a >= 0) a / b else -((-a + b - 1) / b)
 
     // Values per month from `ab`, null for a gap
     class Monatsreihe(val ab: Int, val werte: List<Double?>) {
         val bis: Int get() = ab + werte.size - 1
-        fun wert(monat: Int): Double? = werte.getOrNull(monat - ab)
+        fun valueFor(monat: Int): Double? = werte.getOrNull(monat - ab)
     }
 
     class Quelle(val name: String, val url: String, val reihe: String, val lizenz: String)
@@ -52,14 +52,14 @@ object LangeReihen {
         fun quelle(r: Reihe): Quelle? = quellen[r.quelle]
     }
 
-    fun lesen(text: String): Datei? = runCatching {
+    fun readFrom(text: String): Datei? = runCatching {
         val w = Json.parseToJsonElement(text).jsonObject
-        val stand = (w["stand"] as? JsonPrimitive)?.content?.takeIf { Alter.tag(it) != null } ?: return null
+        val stand = (w["stand"] as? JsonPrimitive)?.content?.takeIf { Alter.dayOf(it) != null } ?: return null
         val quellen = HashMap<String, Quelle>()
         for ((k, v) in w["quellen"] as? JsonObject ?: return null) {
             val o = v.jsonObject
-            fun feld(n: String) = (o[n] as? JsonPrimitive)?.content.orEmpty()
-            quellen[k] = Quelle(feld("name"), feld("url"), feld("reihe"), feld("lizenz"))
+            fun fieldOf(n: String) = (o[n] as? JsonPrimitive)?.content.orEmpty()
+            quellen[k] = Quelle(fieldOf("name"), fieldOf("url"), fieldOf("reihe"), fieldOf("lizenz"))
         }
         val r = w["r"] as? JsonObject ?: return null
         val reihen = HashMap<Reihe, Monatsreihe>()
@@ -67,7 +67,7 @@ object LangeReihen {
             val o = r[art.schluessel] as? JsonObject ?: continue
             val ab = (o["ab"] as? JsonPrimitive)?.content?.split("-")?.takeIf { it.size == 2 } ?: return null
             val werte = (o["w"] as? JsonArray)?.map { if (it is JsonNull) null else (it as? JsonPrimitive)?.doubleOrNull } ?: return null
-            reihen[art] = Monatsreihe(monat(ab[0].toInt(), ab[1].toInt()), werte)
+            reihen[art] = Monatsreihe(monthOf(ab[0].toInt(), ab[1].toInt()), werte)
         }
         if (reihen.isEmpty() || reihen.keys.any { it.quelle !in quellen }) null else Datei(stand, reihen, quellen)
     }.getOrNull()
@@ -76,14 +76,14 @@ object LangeReihen {
 
     // Return of a month with Treasury bills at discount rate d (percent per year, on 360 days): a bill with 91 days
     // costs 1 - d/100 * 91/360 and pays 1; spread over three months this gives the cube root per month.
-    fun wechselMonat(diskontPct: Double): Double {
+    fun monthlyBillReturn(diskontPct: Double): Double {
         val kurs = 1.0 - diskontPct / 100.0 * 91.0 / 360.0
         return if (kurs <= 0.0) 0.0 else (1.0 / kurs).pow(1.0 / 3.0) - 1.0
     }
 
     // Price of a bond with a semi-annual coupon (kupon and rendite as a fraction per year) and the remaining term in years,
     // face value 1: present value of the coupons and the redemption with semi-annual compounding.
-    fun anleiheKurs(kupon: Double, rendite: Double, jahre: Double): Double {
+    fun bondPrice(kupon: Double, rendite: Double, jahre: Double): Double {
         if (rendite == 0.0) return 1.0 + kupon * jahre
         val abzins = (1.0 + rendite / 2.0).pow(-2.0 * jahre)
         return kupon / rendite * (1.0 - abzins) + abzins
@@ -93,9 +93,9 @@ object LangeReihen {
     // its coupon is the previous month's yield. At the end of the month it has one month less to run and is valued at the new
     // yield. Return = coupon for one month + price change. Then it is swapped into a new bond.
     // Yields in percent per year.
-    fun anleiheMonat(renditeVorPct: Double, renditePct: Double, laufzeitJahre: Int): Double {
+    fun bondMonthReturn(renditeVorPct: Double, renditePct: Double, laufzeitJahre: Int): Double {
         val kupon = renditeVorPct / 100.0
-        return kupon / 12.0 + anleiheKurs(kupon, renditePct / 100.0, laufzeitJahre - 1.0 / 12.0) - 1.0
+        return kupon / 12.0 + bondPrice(kupon, renditePct / 100.0, laufzeitJahre - 1.0 / 12.0) - 1.0
     }
 
     // ------------------------------------------------------------ Histories with return (nominal, US dollars)
@@ -104,32 +104,32 @@ object LangeReihen {
     enum class Klasse(val modell: Boolean) { GELDMARKT(false), ANLEIHEN_5(true), ANLEIHEN_10(true), GOLD(false) }
 
     // History with return per month, 1 in the first month; ends before the first gap of the source. Gold is the price itself.
-    fun verlauf(d: Datei, klasse: Klasse): Monatsreihe? = when (klasse) {
-        Klasse.GOLD -> d.reihen[Reihe.GOLD]?.let { ohneLuecke(it) }
+    fun historyOf(d: Datei, klasse: Klasse): Monatsreihe? = when (klasse) {
+        Klasse.GOLD -> d.reihen[Reihe.GOLD]?.let { withoutGaps(it) }
         Klasse.GELDMARKT -> d.reihen[Reihe.SCHATZWECHSEL]?.let { r ->
-            val z = ohneLuecke(r)
+            val z = withoutGaps(r)
             val aus = ArrayList<Double?>(z.werte.size + 1)
             var stand = 1.0
             aus += stand
-            for (x in z.werte) { stand *= 1.0 + wechselMonat(x!!); aus += stand }
+            for (x in z.werte) { stand *= 1.0 + monthlyBillReturn(x!!); aus += stand }
             // Level at the end of the month; the first point lies one month before the first interest
             Monatsreihe(z.ab - 1, aus)
         }
-        Klasse.ANLEIHEN_5 -> d.reihen[Reihe.RENDITE_5]?.let { anleihen(it, 5) }
-        Klasse.ANLEIHEN_10 -> d.reihen[Reihe.RENDITE_10]?.let { anleihen(it, 10) }
+        Klasse.ANLEIHEN_5 -> d.reihen[Reihe.RENDITE_5]?.let { bondSeries(it, 5) }
+        Klasse.ANLEIHEN_10 -> d.reihen[Reihe.RENDITE_10]?.let { bondSeries(it, 10) }
     }
 
-    private fun anleihen(r: Monatsreihe, laufzeit: Int): Monatsreihe {
-        val z = ohneLuecke(r)
+    private fun bondSeries(r: Monatsreihe, laufzeit: Int): Monatsreihe {
+        val z = withoutGaps(r)
         val aus = ArrayList<Double?>(z.werte.size)
         var stand = 1.0
         aus += stand
-        for (i in 1 until z.werte.size) { stand *= 1.0 + anleiheMonat(z.werte[i - 1]!!, z.werte[i]!!, laufzeit); aus += stand }
+        for (i in 1 until z.werte.size) { stand *= 1.0 + bondMonthReturn(z.werte[i - 1]!!, z.werte[i]!!, laufzeit); aus += stand }
         return Monatsreihe(z.ab, aus)
     }
 
     // The part from the first value up to before the first gap
-    private fun ohneLuecke(r: Monatsreihe): Monatsreihe {
+    private fun withoutGaps(r: Monatsreihe): Monatsreihe {
         val erster = r.werte.indexOfFirst { it != null }
         if (erster < 0) return Monatsreihe(r.ab, emptyList())
         var ende = erster
@@ -141,25 +141,25 @@ object LangeReihen {
 
     // Purchasing power: every value divided by the price index of its month, referred to the price level in month `basis`
     // (without a value the last month with a price index). Months without a price index stay empty.
-    fun real(r: Monatsreihe, preise: Monatsreihe, basis: Int? = null): Monatsreihe {
+    fun realValue(r: Monatsreihe, preise: Monatsreihe, basis: Int? = null): Monatsreihe {
         val b = basis ?: (preise.ab + preise.werte.indexOfLast { it != null })
-        val p0 = preise.wert(b) ?: return Monatsreihe(r.ab, r.werte.map { null })
-        return Monatsreihe(r.ab, r.werte.mapIndexed { i, x -> val p = preise.wert(r.ab + i); if (x == null || p == null || p <= 0.0) null else x * p0 / p })
+        val p0 = preise.valueFor(b) ?: return Monatsreihe(r.ab, r.werte.map { null })
+        return Monatsreihe(r.ab, r.werte.mapIndexed { i, x -> val p = preise.valueFor(r.ab + i); if (x == null || p == null || p <= 0.0) null else x * p0 / p })
     }
 
     // Inverse of real: from purchasing power at the price level of `basis` back to the amount of the month
-    fun nominal(r: Monatsreihe, preise: Monatsreihe, basis: Int? = null): Monatsreihe {
+    fun nominalPercent(r: Monatsreihe, preise: Monatsreihe, basis: Int? = null): Monatsreihe {
         val b = basis ?: (preise.ab + preise.werte.indexOfLast { it != null })
-        val p0 = preise.wert(b) ?: return Monatsreihe(r.ab, r.werte.map { null })
-        return Monatsreihe(r.ab, r.werte.mapIndexed { i, x -> val p = preise.wert(r.ab + i); if (x == null || p == null || p0 <= 0.0) null else x * p / p0 })
+        val p0 = preise.valueFor(b) ?: return Monatsreihe(r.ab, r.werte.map { null })
+        return Monatsreihe(r.ab, r.werte.mapIndexed { i, x -> val p = preise.valueFor(r.ab + i); if (x == null || p == null || p0 <= 0.0) null else x * p / p0 })
     }
 
     // Return per calendar year (fraction): December against December of the previous year; years without both values are missing.
-    fun jahresrenditen(r: Monatsreihe): Map<Int, Double> {
+    fun annualReturns(r: Monatsreihe): Map<Int, Double> {
         val aus = LinkedHashMap<Int, Double>()
-        for (j in jahr(r.ab)..jahr(r.bis)) {
-            val a = r.wert(monat(j - 1, 12)) ?: continue
-            val b = r.wert(monat(j, 12)) ?: continue
+        for (j in yearFor(r.ab)..yearFor(r.bis)) {
+            val a = r.valueFor(monthOf(j - 1, 12)) ?: continue
+            val b = r.valueFor(monthOf(j, 12)) ?: continue
             if (a > 0.0) aus[j] = b / a - 1.0
         }
         return aus
@@ -168,26 +168,26 @@ object LangeReihen {
     // ------------------------------------------------------------ Chaining with real prices
 
     // Month of a day (days since 1.1.1970), Gregorian
-    fun monatVon(tag: Long): Int {
+    fun monthOfMonthIndex(tag: Long): Int {
         val z = tag + 719468
-        val aera = abgerundet(z, 146097L)
+        val aera = floorDivided(z, 146097L)
         val doe = z - aera * 146097L
         val yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
         val doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
         val mp = (5 * doy + 2) / 153
         val m = if (mp < 10) mp + 3 else mp - 9
         val j = yoe + aera * 400 + (if (m <= 2) 1 else 0)
-        return monat(j.toInt(), m.toInt())
+        return monthOf(j.toInt(), m.toInt())
     }
 
     // Last day of a month as days since 1.1.1970
-    fun letzterTag(monat: Int): Long = ersterTag(monat + 1) - 1
+    fun lastDayOfMonthIndex(monat: Int): Long = firstDayOfMonthIndex(monat + 1) - 1
 
-    private fun ersterTag(monat: Int): Long {
-        val jahr = jahr(monat)
+    private fun firstDayOfMonthIndex(monat: Int): Long {
+        val jahr = yearFor(monat)
         val m = monat - jahr * 12 + 1
         val j = (if (m <= 2) jahr - 1 else jahr).toLong()
-        val aera = abgerundet(j, 400L)
+        val aera = floorDivided(j, 400L)
         val yoe = j - aera * 400
         val doy = (153 * (if (m > 2) m - 3 else m + 9) + 2) / 5
         val doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
@@ -197,7 +197,7 @@ object LangeReihen {
     // Chained series: tage ascending. Up to echtAb (exclusive) monthly values of the long series on the last day of their
     // month, converted to the real price (times faktor); from echtAb the real daily prices unchanged.
     class Verkettet(val tage: LongArray, val werte: DoubleArray, val echtAb: Long, val faktor: Double) {
-        fun echt(i: Int): Boolean = tage[i] >= echtAb
+        fun isMeasured(i: Int): Boolean = tage[i] >= echtAb
         // Number of points from the long series
         val vorlauf: Int get() = tage.indexOfFirst { it >= echtAb }
     }
@@ -206,28 +206,28 @@ object LangeReihen {
     // month in which both have a value: there long series * faktor = real price. From the long series come only
     // the months before that without a gap; real prices before the attachment day are dropped (at most one month). null without a common
     // month. Both series must measure the same thing (both with or both without returns, both nominal or both real).
-    fun verketten(lang: Monatsreihe, tage: LongArray, kurse: DoubleArray): Verkettet? {
+    fun chainSeries(lang: Monatsreihe, tage: LongArray, kurse: DoubleArray): Verkettet? {
         if (tage.isEmpty() || tage.size != kurse.size) return null
         var anker = -1
         var ankerMonat = 0
         var i = 0
         while (i < tage.size) {
-            val m = monatVon(tage[i])
+            val m = monthOfMonthIndex(tage[i])
             var ende = i
-            while (ende + 1 < tage.size && monatVon(tage[ende + 1]) == m) ende++
-            val l = lang.wert(m)
+            while (ende + 1 < tage.size && monthOfMonthIndex(tage[ende + 1]) == m) ende++
+            val l = lang.valueFor(m)
             if (l != null && l > 0.0 && kurse[ende] > 0.0) { anker = ende; ankerMonat = m; break }
             i = ende + 1
         }
         if (anker < 0) return null
-        val faktor = kurse[anker] / lang.wert(ankerMonat)!!
+        val faktor = kurse[anker] / lang.valueFor(ankerMonat)!!
         var erster = ankerMonat
-        while (lang.wert(erster - 1) != null) erster--
+        while (lang.valueFor(erster - 1) != null) erster--
         val vor = ankerMonat - erster
         val n = vor + tage.size - anker
         val t = LongArray(n)
         val w = DoubleArray(n)
-        for (k in 0 until vor) { t[k] = letzterTag(erster + k); w[k] = lang.wert(erster + k)!! * faktor }
+        for (k in 0 until vor) { t[k] = lastDayOfMonthIndex(erster + k); w[k] = lang.valueFor(erster + k)!! * faktor }
         for (k in anker until tage.size) { t[vor + k - anker] = tage[k]; w[vor + k - anker] = kurse[k] }
         return Verkettet(t, w, tage[anker], faktor)
     }
@@ -244,21 +244,21 @@ object LangeReihen {
 
     // Real return per year (fraction) from `von`, null for a gap
     class Jahre(val von: Int, val renditen: List<Double?>) {
-        fun wert(jahr: Int): Double? = renditen.getOrNull(jahr - von)
+        fun valueFor(jahr: Int): Double? = renditen.getOrNull(jahr - von)
     }
 
     // Real annual returns per asset. Stocks USA, bonds and money market: USA from HistorieJst. Stocks world: mean of the
     // other countries with a value in the year (each in its own currency and with its own inflation), from MIN_LAENDER countries.
     // Gold: price in December against December of the previous year, computed in purchasing power with the US price index.
-    // kleinWert: nominal annual returns (fraction) of US small-cap value stocks per calendar year, see kleinWertLesen.
-    fun anlagen(jst: HistorieJst.Datei, d: Datei?, kleinWert: Map<Int, Double>? = null): Map<Anlage, Jahre> {
+    // kleinWert: nominal annual returns (fraction) of US small-cap value stocks per calendar year, see parseSmallValue.
+    fun assetClassYears(jst: HistorieJst.Datei, d: Datei?, kleinWert: Map<Int, Double>? = null): Map<Anlage, Jahre> {
         val aus = LinkedHashMap<Anlage, Jahre>()
         val usa = jst.laender[USA]
-        fun ausJst(art: HistorieJst.Art): Jahre? {
+        fun yearsFromJst(art: HistorieJst.Art): Jahre? {
             val l = usa ?: return null
             return l.reihen[art]?.let { Jahre(l.von, it) }
         }
-        ausJst(HistorieJst.Art.AKTIEN)?.let { aus[Anlage.AKTIEN_USA] = it }
+        yearsFromJst(HistorieJst.Art.AKTIEN)?.let { aus[Anlage.AKTIEN_USA] = it }
         val uebrige = jst.laender.values.filter { it.a3 != USA && it.reihen[HistorieJst.Art.AKTIEN] != null }
         if (uebrige.isNotEmpty()) {
             val von = uebrige.minOf { it.von }
@@ -268,26 +268,26 @@ object LangeReihen {
             }
             if (welt.any { it != null }) aus[Anlage.AKTIEN_WELT] = Jahre(von, welt)
         }
-        ausJst(HistorieJst.Art.ANLEIHEN)?.let { aus[Anlage.ANLEIHEN] = it }
-        ausJst(HistorieJst.Art.ZINS)?.let { aus[Anlage.GELDMARKT] = it }
+        yearsFromJst(HistorieJst.Art.ANLEIHEN)?.let { aus[Anlage.ANLEIHEN] = it }
+        yearsFromJst(HistorieJst.Art.ZINS)?.let { aus[Anlage.GELDMARKT] = it }
         val gold = d?.reihen?.get(Reihe.GOLD)
         val preise = d?.reihen?.get(Reihe.PREISE)
         if (gold != null && preise != null) {
-            val je = jahresrenditen(real(gold, preise))
+            val je = annualReturns(realValue(gold, preise))
             if (je.isNotEmpty()) {
                 val von = je.keys.first()
                 aus[Anlage.GOLD] = Jahre(von, (von..je.keys.last()).map { je[it] })
             }
         }
-        rohstoffeMitZins(d)?.let { r ->
-            val je = if (preise != null) jahresrenditen(real(r, preise)) else emptyMap()
+        commoditiesWithInterest(d)?.let { r ->
+            val je = if (preise != null) annualReturns(realValue(r, preise)) else emptyMap()
             if (je.isNotEmpty()) {
                 val von = je.keys.first()
                 aus[Anlage.ROHSTOFFE] = Jahre(von, (von..je.keys.last()).map { je[it] })
             }
         }
         if (kleinWert != null && preise != null) {
-            val je = kleinWertReal(kleinWert, preise)
+            val je = realSmallValue(kleinWert, preise)
             if (je.isNotEmpty()) {
                 val von = je.keys.min()
                 aus[Anlage.AKTIEN_KLEIN_WERT] = Jahre(von, (von..je.keys.max()).map { je[it] })
@@ -299,17 +299,17 @@ object LangeReihen {
     // Commodities approximated: per month the price change of the World Bank's total index (spot) plus the monthly return of
     // Treasury bills. Fully collateralised futures yield roughly that, the roll result is missing. Nominal, from the first
     // month in which both series have a value, up to before the first gap.
-    fun rohstoffeMitZins(d: Datei?): Monatsreihe? {
+    fun commoditiesWithInterest(d: Datei?): Monatsreihe? {
         val dd = d ?: return null
-        val preis = ohneLuecke(dd.reihen[Reihe.ROHSTOFFE] ?: return null)
+        val preis = withoutGaps(dd.reihen[Reihe.ROHSTOFFE] ?: return null)
         val bills = dd.reihen[Reihe.SCHATZWECHSEL] ?: return null
         if (preis.werte.size < 2) return null
         val aus = ArrayList<Double?>()
         var stand = 1.0
         aus += stand
         for (i in 1 until preis.werte.size) {
-            val z = bills.wert(preis.ab + i) ?: break
-            stand *= 1.0 + (preis.werte[i]!! / preis.werte[i - 1]!! - 1.0) + wechselMonat(z)
+            val z = bills.valueFor(preis.ab + i) ?: break
+            stand *= 1.0 + (preis.werte[i]!! / preis.werte[i - 1]!! - 1.0) + monthlyBillReturn(z)
             aus += stand
         }
         return Monatsreihe(preis.ab, aus)
@@ -317,7 +317,7 @@ object LangeReihen {
 
     // Annual returns of the small-cap value stocks (SMALL HiBM, value-weighted) from the section „Average Value Weighted
     // Returns -- Annual“ of the Fama/French file 6_Portfolios_2x3 (year, return in percent), as fractions per year.
-    fun kleinWertLesen(csv: String): Map<Int, Double> {
+    fun parseSmallValue(csv: String): Map<Int, Double> {
         val aus = LinkedHashMap<Int, Double>()
         var spalte = -1
         var im = false
@@ -342,11 +342,11 @@ object LangeReihen {
     }
 
     // Real annual returns from nominal ones: through the price change December against December of the previous year
-    fun kleinWertReal(nominal: Map<Int, Double>, preise: Monatsreihe): Map<Int, Double> {
+    fun realSmallValue(nominal: Map<Int, Double>, preise: Monatsreihe): Map<Int, Double> {
         val aus = LinkedHashMap<Int, Double>()
         for ((j, n) in nominal.toSortedMap()) {
-            val a = preise.wert(monat(j - 1, 12)) ?: continue
-            val b = preise.wert(monat(j, 12)) ?: continue
+            val a = preise.valueFor(monthOf(j - 1, 12)) ?: continue
+            val b = preise.valueFor(monthOf(j, 12)) ?: continue
             if (a > 0.0) aus[j] = (1.0 + n) * a / b - 1.0
         }
         return aus
@@ -376,14 +376,14 @@ object LangeReihen {
     // Mix with fixed shares (sum 1), reset to the shares at the end of every year, without costs and taxes.
     // Computed over the longest gapless run of years in which every chosen asset has a value and which
     // ends in the last common year. null without such years or with invalid shares.
-    fun mischung(anlagen: Map<Anlage, Jahre>, anteile: Map<Anlage, Double>, dauern: List<Int> = HALTEDAUERN): Ergebnis? {
+    fun assetMix(anlagen: Map<Anlage, Jahre>, anteile: Map<Anlage, Double>, dauern: List<Int> = HALTEDAUERN): Ergebnis? {
         val teile = anteile.filter { it.value > 0.0 }
         val summe = teile.values.sum()
         if (teile.isEmpty() || summe <= 0.0 || teile.keys.any { it !in anlagen }) return null
         val reihen = teile.map { (a, w) -> anlagen.getValue(a) to w / summe }
         fun mix(j: Int): Double? {
             var r = 0.0
-            for ((reihe, w) in reihen) r += w * (reihe.wert(j) ?: return null)
+            for ((reihe, w) in reihen) r += w * (reihe.valueFor(j) ?: return null)
             return r
         }
         val spaetestes = reihen.minOf { it.first.von + it.first.renditen.size - 1 }
@@ -394,29 +394,29 @@ object LangeReihen {
         var von = bis
         while (von - 1 >= fruehestes && mix(von - 1) != null) von--
         val r = DoubleArray(bis - von + 1) { mix(von + it)!! }
-        return ausRenditen(von, r, dauern)
+        return resultFromReturns(von, r, dauern)
     }
 
     // Result from the annual returns of the mix from the year `von` (fractions, not percent)
-    fun ausRenditen(von: Int, r: DoubleArray, dauern: List<Int> = HALTEDAUERN): Ergebnis? {
+    fun resultFromReturns(von: Int, r: DoubleArray, dauern: List<Int> = HALTEDAUERN): Ergebnis? {
         if (r.isEmpty()) return null
         val verlauf = DoubleArray(r.size + 1)
         verlauf[0] = 1.0
         for (i in r.indices) verlauf[i + 1] = verlauf[i] * (1.0 + r[i])
         if (verlauf.last() <= 0.0) return null
         val rendite = (verlauf.last().pow(1.0 / r.size) - 1.0) * 100.0
-        return Ergebnis(von, von + r.size - 1, r, verlauf, rendite, rueckgang(verlauf, von), dauern.mapNotNull { haltedauer(verlauf, it) })
+        return Ergebnis(von, von + r.size - 1, r, verlauf, rendite, declineOf(verlauf, von), dauern.mapNotNull { holdingPeriodStats(verlauf, it) })
     }
 
     // Excerpt of a result from year `von` to year `bis` (both inclusive), recomputed; null outside
-    fun zuschnitt(e: Ergebnis, von: Int, bis: Int, dauern: List<Int> = HALTEDAUERN): Ergebnis? {
+    fun trimmedResult(e: Ergebnis, von: Int, bis: Int, dauern: List<Int> = HALTEDAUERN): Ergebnis? {
         if (von > bis || von < e.von || bis > e.bis) return null
         if (von == e.von && bis == e.bis) return e
-        return ausRenditen(von, e.renditen.copyOfRange(von - e.von, bis - e.von + 1), dauern)
+        return resultFromReturns(von, e.renditen.copyOfRange(von - e.von, bis - e.von + 1), dauern)
     }
 
     // verlauf[0] applies at the end of the year von - 1
-    fun rueckgang(verlauf: DoubleArray, von: Int): Rueckgang? {
+    fun declineOf(verlauf: DoubleArray, von: Int): Rueckgang? {
         var hoch = 0
         var tiefe = 0.0
         var bestHoch = 0
@@ -431,19 +431,19 @@ object LangeReihen {
         return Rueckgang(tiefe * 100.0, von - 1 + bestHoch, von - 1 + bestTief, erholt?.let { von - 1 + it })
     }
 
-    fun haltedauer(verlauf: DoubleArray, jahre: Int): Haltedauer? {
+    fun holdingPeriodStats(verlauf: DoubleArray, jahre: Int): Haltedauer? {
         val n = verlauf.size - jahre
         if (jahre < 1 || n < 1) return null
         val werte = DoubleArray(n) { ((verlauf[it + jahre] / verlauf[it]).pow(1.0 / jahre) - 1.0) * 100.0 }
         werte.sort()
         return Haltedauer(
-            jahre, n, werte.first(), quantil(werte, 0.25), quantil(werte, 0.5), quantil(werte, 0.75), werte.last(),
+            jahre, n, werte.first(), quantileOfSorted(werte, 0.25), quantileOfSorted(werte, 0.5), quantileOfSorted(werte, 0.75), werte.last(),
             werte.count { it < 0.0 }.toDouble() / n,
         )
     }
 
     // Quantile of a sorted series, linear between the neighbours
-    private fun quantil(sortiert: DoubleArray, q: Double): Double {
+    private fun quantileOfSorted(sortiert: DoubleArray, q: Double): Double {
         val pos = q * (sortiert.size - 1)
         val i = floor(pos).toInt().coerceIn(0, sortiert.size - 1)
         val j = min(i + 1, sortiert.size - 1)
@@ -466,7 +466,7 @@ object LangeReihen {
         val geldmarkt: Int get() = (prozent[Teil.GELDMARKT] ?: 0.0).roundToInt()
         val gold: Int get() = (prozent[Teil.GOLD] ?: 0.0).roundToInt()
 
-        fun anteile(aktien: Anlage): Map<Anlage, Double> {
+        fun sharesOf(aktien: Anlage): Map<Anlage, Double> {
             val aus = LinkedHashMap<Anlage, Double>()
             for (t in Teil.entries) {
                 val w = prozent[t] ?: continue

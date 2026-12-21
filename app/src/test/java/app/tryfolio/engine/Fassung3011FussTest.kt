@@ -13,10 +13,10 @@ class Fassung3011FussTest {
         urteil = ExportDaten.Urteil("Halten", 130.0, 0.05, "Bewertung nahe am Modellwert", "Mittel aus drei Modellen", "110 bis 150 USD"),
     )
 
-    @Test fun offenlegungBleibtAufDerSeite() {
+    @Test fun disclosureStaysOnThePage() {
         val lang = "Kurs von 14.11.2026 11:58 (UTC+1), NYSE, Nasdaq und weitere Handelsplaetze mit sehr langer Beschriftung der Quelle des Kurses"
         for (de in listOf(true, false)) for (stand in listOf("", "Kurs von 14.11.2026 11:58 (UTC+1), NYSE", lang)) {
-            val seiten = ExportBericht.kurzuebersicht(daten(stand), de) + ExportBericht.bericht(daten(stand), de)
+            val seiten = ExportBericht.shortOverview(daten(stand), de) + ExportBericht.reportOf(daten(stand), de)
             for (s in seiten) for (t in s.befehle.filterIsInstance<SeitenText>()) {
                 assertTrue("Text ragt aus der Seite: ${t.text.take(40)} y=${t.y}", t.y + t.groesse <= ExportBericht.HOEHE - 8f)
             }

@@ -195,7 +195,7 @@ class ExportDaten(
         val dagegen: Double get() = punkte.filter { !it.dafuer }.sumOf { it.gewicht }
     }
 
-    // Valuation against its own history, the same calculation as the app's card (Historie078.bandAnsicht): one multiple
+    // Valuation against its own history, the same calculation as the app's card (Historie078.bandView): one multiple
     // (art: KGV, KUV, KCV, EV_EBITDA, KBV) with the weekly values of the whole series, oldest first. von and bis: years of the first and last
     // week as text. unten and oben: 10th and 90th percentile. rang: share of weeks with a multiple equal to or lower than today's
     // (null without a current value). berichte: number of reporting dates the series comes from. zeitraeume: the shorter periods (3, 5, 10 years).
@@ -279,46 +279,46 @@ internal object ExportFarbe {
 internal class Leinwand {
     val befehle = ArrayList<SeitenBefehl>()
 
-    fun rechteck(x: Float, y: Float, b: Float, h: Float, fuell: Int?, rand: Int? = null, radius: Float = 0f, randBreite: Float = 0.6f) {
+    fun drawBox(x: Float, y: Float, b: Float, h: Float, fuell: Int?, rand: Int? = null, radius: Float = 0f, randBreite: Float = 0.6f) {
         befehle += SeitenRechteck(x, y, b, h, fuell, rand, randBreite, radius)
     }
 
-    fun linie(x1: Float, y1: Float, x2: Float, y2: Float, farbe: Int, breite: Float = 0.6f, gestrichelt: Boolean = false) {
+    fun lineFor(x1: Float, y1: Float, x2: Float, y2: Float, farbe: Int, breite: Float = 0.6f, gestrichelt: Boolean = false) {
         befehle += SeitenLinie(x1, y1, x2, y2, farbe, breite, gestrichelt)
     }
 
     // oben: top edge of the line; returns the width
     fun text(x: Float, oben: Float, t: String, groesse: Float, farbe: Int = ExportFarbe.TEXT, fett: Boolean = false, aus: SeitenAusrichtung = SeitenAusrichtung.LINKS): Float {
-        val s = ExportSchrift.bereinigen(t)
+        val s = ExportSchrift.tidyUp(t)
         befehle += SeitenText(x, oben + groesse * 0.82f, s, groesse, fett, farbe, aus)
-        return ExportSchrift.breite(s, groesse, fett)
+        return ExportSchrift.breadthOf(s, groesse, fett)
     }
 
     // paragraph wrapped at word boundaries; returns the height
-    fun absatz(x: Float, oben: Float, breite: Float, t: String, groesse: Float, farbe: Int = ExportFarbe.TEXT, fett: Boolean = false): Float {
-        val zeilen = ExportSchrift.umbrechen(ExportSchrift.bereinigen(t), groesse, fett, breite)
+    fun drawParagraph(x: Float, oben: Float, breite: Float, t: String, groesse: Float, farbe: Int = ExportFarbe.TEXT, fett: Boolean = false): Float {
+        val zeilen = ExportSchrift.wrapText(ExportSchrift.tidyUp(t), groesse, fett, breite)
         val z = groesse * 1.3f
         zeilen.forEachIndexed { i, s -> text(x, oben + i * z, s, groesse, farbe, fett) }
         return zeilen.size * z
     }
 
-    fun pfad(punkte: List<Float>, geschlossen: Boolean, fuell: Int?, rand: Int? = null, breite: Float = 0.9f, gestrichelt: Boolean = false) {
+    fun pathFor(punkte: List<Float>, geschlossen: Boolean, fuell: Int?, rand: Int? = null, breite: Float = 0.9f, gestrichelt: Boolean = false) {
         befehle += SeitenPfad(punkte, geschlossen, fuell, rand, breite, gestrichelt)
     }
 
-    fun kreis(cx: Float, cy: Float, r: Float, fuell: Int?, rand: Int? = null) {
+    fun drawDisc(cx: Float, cy: Float, r: Float, fuell: Int?, rand: Int? = null) {
         befehle += SeitenKreis(cx, cy, r, fuell, rand)
     }
 
     // drawn triangle for the direction, center (cx, cy)
-    fun dreieck(cx: Float, cy: Float, g: Float, hoch: Boolean, farbe: Int) {
+    fun drawTriangle(cx: Float, cy: Float, g: Float, hoch: Boolean, farbe: Int) {
         val h = g * 0.5f
         befehle += if (hoch) SeitenPfad(listOf(cx - g / 2f, cy + h, cx + g / 2f, cy + h, cx, cy - h), true, farbe)
         else SeitenPfad(listOf(cx - g / 2f, cy - h, cx + g / 2f, cy - h, cx, cy + h), true, farbe)
     }
 
-    fun uebernehmen(von: Leinwand, dx: Float, dy: Float) {
-        for (b in von.befehle) befehle += b.verschoben(dx, dy)
+    fun takeOver(von: Leinwand, dx: Float, dy: Float) {
+        for (b in von.befehle) befehle += b.shiftedBy(dx, dy)
     }
 }
 
@@ -334,7 +334,7 @@ object ExportBericht {
 
     // ------------------------------------------------------------ Chapters
 
-    fun kapitel(d: ExportDaten): List<ExportKapitel> {
+    fun exportChapters(d: ExportDaten): List<ExportKapitel> {
         val k = ArrayList<ExportKapitel>()
         if (d.beschreibung.isNotBlank() || d.segmente.isNotEmpty() || d.sektor.isNotBlank() || d.branche.isNotBlank() || d.land.isNotBlank() || d.mitarbeiter > 0 || d.aktuell != null || d.firmentext != null) k += ExportKapitel.GESCHAEFT
         if (d.jahre.isNotEmpty() || d.piotroski != null || d.altman != null || d.kapital != null || d.fdic != null) k += ExportKapitel.BILANZ
@@ -353,8 +353,8 @@ object ExportBericht {
 
     // IDs of the sources of the included chapters. Normal IDs are those of the app's source list (Quellenbuendel.ARTEN);
     // "land:..." are the sources of the country risk, "news" and "modelle" stand for news and the app's own calculation.
-    fun quellenIds(d: ExportDaten): List<String> {
-        val k = kapitel(d).toSet()
+    fun sourceIds(d: ExportDaten): List<String> {
+        val k = exportChapters(d).toSet()
         val ids = LinkedHashSet<String>()
         if (d.yahooGenutzt) ids += "yahoo"
         if (d.eurJeEinheit > 0.0 && d.eurJeEinheit.isFinite() && d.waehrung.isNotBlank() && d.waehrung != "EUR") ids += "ezb"
@@ -378,22 +378,22 @@ object ExportBericht {
         return ids.toList()
     }
 
-    private fun quellenText(q: List<Pair<String, String>>): String = q.joinToString(", ") { if (it.second.isBlank()) it.first else it.first + " (" + it.second + ")" }
+    private fun sourcesText(q: List<Pair<String, String>>): String = q.joinToString(", ") { if (it.second.isBlank()) it.first else it.first + " (" + it.second + ")" }
 
     // ------------------------------------------------------------ Page frame
 
-    private fun fuss(l: Leinwand, nr: Int, von: Int, d: ExportDaten, de: Boolean) {
-        l.linie(RAND, FUSS_OBEN, BREITE - RAND, FUSS_OBEN, ExportFarbe.LINIE, 0.7f)
-        l.text(RAND, FUSS_OBEN + 6f, t(de, if (hatEinstufung(d)) "fuss.keine" else "fuss.keineNur"), 7.6f, ExportFarbe.NOTIZ)
+    private fun footerLines(l: Leinwand, nr: Int, von: Int, d: ExportDaten, de: Boolean) {
+        l.lineFor(RAND, FUSS_OBEN, BREITE - RAND, FUSS_OBEN, ExportFarbe.LINIE, 0.7f)
+        l.text(RAND, FUSS_OBEN + 6f, t(de, if (hasRating(d)) "fuss.keine" else "fuss.keineNur"), 7.6f, ExportFarbe.NOTIZ)
         val stand = t(de, "fuss.stand", d.stand) + ", Tryfolio"
         l.text(RAND, FUSS_OBEN + 15f, stand, 7.6f, ExportFarbe.NOTIZ)
         if (von > 1) l.text(BREITE - RAND, FUSS_OBEN + 6f, t(de, "fuss.seite", nr.toString(), von.toString()), 7.6f, ExportFarbe.NOTIZ, false, SeitenAusrichtung.RECHTS)
         l.text(BREITE - RAND, FUSS_OBEN + 15f, d.symbol, 7.6f, ExportFarbe.NOTIZ, true, SeitenAusrichtung.RECHTS)
         // disclosure below model values and ratings: creator, fact and model assumption, price date and calculation, conflicts of interest
         // The line spacing shrinks only as far as needed for the text to stay on the page (font unchanged, at least 1.1 times)
-        if (hatOffenlegung(d)) {
+        if (hasDisclosure(d)) {
             val g = 6.6f
-            val zeilen = ExportSchrift.umbrechen(ExportSchrift.bereinigen(OffenlegungTexte.ganz(de, d.kursStand, d.stand)), g, false, INNEN)
+            val zeilen = ExportSchrift.wrapText(ExportSchrift.tidyUp(OffenlegungTexte.wholeNumber(de, d.kursStand, d.stand)), g, false, INNEN)
             val oben = FUSS_OBEN + 23f
             val z = if (zeilen.size > 1) ((HOEHE - 8f - g - g * 0.82f - oben) / (zeilen.size - 1)).coerceIn(g * 1.1f, g * 1.3f) else g * 1.3f
             zeilen.forEachIndexed { i, s -> l.text(RAND, oben + i * z, s, g, ExportFarbe.NOTIZ) }
@@ -401,29 +401,29 @@ object ExportBericht {
     }
 
     // pages with a model value, rating or score carry the disclosure in the footer
-    internal fun hatOffenlegung(d: ExportDaten): Boolean = hatEinstufung(d) || d.modelle.isNotEmpty() || d.urteil != null
+    internal fun hasDisclosure(d: ExportDaten): Boolean = hasRating(d) || d.modelle.isNotEmpty() || d.urteil != null
 
-    private fun fertig(blaetter: List<Leinwand>, d: ExportDaten, de: Boolean): List<ExportSeite> =
+    private fun finishedState(blaetter: List<Leinwand>, d: ExportDaten, de: Boolean): List<ExportSeite> =
         blaetter.mapIndexed { i, l ->
             val seite = Leinwand()
-            seite.rechteck(0f, 0f, BREITE, HOEHE, ExportFarbe.HINTERGRUND)
+            seite.drawBox(0f, 0f, BREITE, HOEHE, ExportFarbe.HINTERGRUND)
             seite.befehle += l.befehle
-            fuss(seite, i + 1, blaetter.size, d, de)
+            footerLines(seite, i + 1, blaetter.size, d, de)
             ExportSeite(BREITE, HOEHE, seite.befehle)
         }
 
     // ------------------------------------------------------------ Drawing building blocks
 
     // date from the data date ("18.11.2026 19:14 (UTC+1)" or "18 Nov 2026 19:14 (UTC+1)"): everything before the time
-    internal fun datumTeil(stand: String): String {
+    internal fun datePart(stand: String): String {
         val ohneZone = stand.substringBefore(" (").trim()
         val i = ohneZone.lastIndexOf(' ')
         return if (i > 0 && ohneZone.substring(i + 1).contains(':')) ohneZone.substring(0, i) else ohneZone
     }
 
-    private fun anteilText(v: Double, de: Boolean, nk: Int = 1) = ExportFormat.anteil(v, nk, de, true)
+    private fun shareText(v: Double, de: Boolean, nk: Int = 1) = ExportFormat.shareOf(v, nk, de, true)
 
-    private fun farbeVorzeichen(v: Double) = if (v > 0) ExportFarbe.GRUEN else if (v < 0) ExportFarbe.ROT else ExportFarbe.GRAU
+    private fun signColor(v: Double) = if (v > 0) ExportFarbe.GRUEN else if (v < 0) ExportFarbe.ROT else ExportFarbe.GRAU
 
     // ------------------------------------------------------------ [round 26] display rules (reviewer findings), purely computed
 
@@ -437,31 +437,31 @@ object ExportBericht {
     internal const val ZIELE_ALT_RUECKGANG = -0.15
 
     // distance to the 200-day average below 0.05 % (fraction 0.0005): rounded 0.0 %, no above or below
-    internal fun amSchnitt(abstand: Double): Boolean = abs(abstand) < 0.0005
+    internal fun isAtAverage(abstand: Double): Boolean = abs(abstand) < 0.0005
 
-    internal fun streuung(d: ExportDaten): Double? = d.urteil?.spread ?: Runde17x.streuMass(d.modelle.mapNotNull { it.zahl })
+    internal fun dispersionOf(d: ExportDaten): Double? = d.urteil?.spread ?: Runde17x.dispersionMeasure(d.modelle.mapNotNull { it.zahl })
 
-    internal fun uneinheitlich(d: ExportDaten): Boolean = d.urteil?.einstufung?.isNotBlank() == true && (streuung(d) ?: 0.0) > Runde17x.schwelleUneinheitlich(d.modelle.count { it.zahl != null })
+    internal fun isInconsistent(d: ExportDaten): Boolean = d.urteil?.einstufung?.isNotBlank() == true && (dispersionOf(d) ?: 0.0) > Runde17x.inconsistencyThreshold(d.modelle.count { it.zahl != null })
 
     // rating as the report shows it: with too wide a spread "Uneinheitlich" instead of the rating of the rules
-    internal fun einstufungAnzeige(d: ExportDaten, de: Boolean): String {
+    internal fun ratingDisplay(d: ExportDaten, de: Boolean): String {
         val u = d.urteil ?: return ""
-        return if (uneinheitlich(d)) t(de, "urteil.uneinheitlich") else u.einstufung
+        return if (isInconsistent(d)) t(de, "urteil.uneinheitlich") else u.einstufung
     }
 
-    internal fun einstufungFarbe(d: ExportDaten): Int = if (uneinheitlich(d)) ExportFarbe.TEXT else urteilFarbe(d.urteil?.stufe)
+    internal fun ratingColor(d: ExportDaten): Int = if (isInconsistent(d)) ExportFarbe.TEXT else verdictColor(d.urteil?.stufe)
 
     // reason for it: for Uneinheitlich the half sentence with the spread, otherwise the sentence of the rules
-    internal fun grundAnzeige(d: ExportDaten, de: Boolean): String {
+    internal fun reasonDisplay(d: ExportDaten, de: Boolean): String {
         val u = d.urteil ?: return ""
-        val f = streuung(d)
-        return if (uneinheitlich(d) && f != null) {
-            t(de, "urteil.uneinheitlichGrund", ExportFormat.zahl(f, 1, de)) + u.medianAussage.takeIf { it.isNotBlank() }?.let { " " + t(de, "urteil.medianErgaebe", it) }.orEmpty()
+        val f = dispersionOf(d)
+        return if (isInconsistent(d) && f != null) {
+            t(de, "urteil.uneinheitlichGrund", ExportFormat.numberFrom(f, 1, de)) + u.medianAussage.takeIf { it.isNotBlank() }?.let { " " + t(de, "urteil.medianErgaebe", it) }.orEmpty()
         } else u.grund
     }
 
     // price change of the last 30 days as a fraction (negative = fallen); null without enough prices
-    internal fun monatsRueckgang(d: ExportDaten): Double? {
+    internal fun monthlyDecline(d: ExportDaten): Double? {
         val k = d.kurve
         if (k.size < 2) return null
         val z = d.kurveZeit
@@ -476,41 +476,41 @@ object ExportBericht {
 
     // decline against the high of the curve (one year) as a fraction (negative); null without prices
     // [0.83] the reference is the highest closing price of the curve (without the current price), the same value as "Hoechster Schlusskurs" in the chart
-    internal fun rueckgangVomHoch(d: ExportDaten): Double? {
+    internal fun declineFromHigh(d: ExportDaten): Double? {
         if (d.kurve.size < 2) return null
-        return ExportSchluss.abstandZumHoch(schlussKurve(d), d.kurve.last())
+        return ExportSchluss.distanceToHigh(closingCurve(d), d.kurve.last())
     }
 
     // closing prices of the curve: without the current price at the end if it is not a closing price
-    internal fun schlussKurve(d: ExportDaten): List<Double> = if (d.kurveAktuell && d.kurve.size > 1) d.kurve.dropLast(1) else d.kurve
+    internal fun closingCurve(d: ExportDaten): List<Double> = if (d.kurveAktuell && d.kurve.size > 1) d.kurve.dropLast(1) else d.kurve
 
     // [0.85] time zone of the page (IANA ID from ExportDaten.zeitZone, empty = UTC)
-    internal fun anzeigeZone(d: ExportDaten): java.time.ZoneId =
+    internal fun displayZone(d: ExportDaten): java.time.ZoneId =
         d.zeitZone.takeIf { it.isNotBlank() }?.let { runCatching { java.time.ZoneId.of(it) }.getOrNull() } ?: java.time.ZoneOffset.UTC
 
     // date of the last closing price as text (the day of the current price does not count)
-    internal fun schlussBis(d: ExportDaten, de: Boolean): String =
-        if (d.kurveAktuell && d.kurveZeit.size == d.kurve.size && d.kurve.size > 1) ExportFormat.datum(d.kurveZeit[d.kurve.size - 2], de, anzeigeZone(d)) else d.kurveBis
+    internal fun closeAsOf(d: ExportDaten, de: Boolean): String =
+        if (d.kurveAktuell && d.kurveZeit.size == d.kurve.size && d.kurve.size > 1) ExportFormat.dateOf(d.kurveZeit[d.kurve.size - 2], de, displayZone(d)) else d.kurveBis
 
     // [0.83] singular and plural of the number of models and analysts ("Alle 3 Modelle", "Das einzige Modell")
-    internal fun modelleAlleText(n: Int, de: Boolean): String = if (n == 1) t(de, "urteil.modellEins") else t(de, "urteil.modelleAlle", n.toString())
+    internal fun allModelsText(n: Int, de: Boolean): String = if (n == 1) t(de, "urteil.modellEins") else t(de, "urteil.modelleAlle", n.toString())
 
     // text with the number {0} and further values: for exactly one, the key with suffix 1 is used (same placeholders)
-    internal fun einzahl(de: Boolean, key: String, n: Int, vararg w: String): String =
+    internal fun pluralText(de: Boolean, key: String, n: Int, vararg w: String): String =
         t(de, if (n == 1) key + "1" else key, n.toString(), *w)
 
     // [0.83] Is there a rating by fixed rules on the pages (model verdict, scale, balance sheet quality, country score)?
     // Without one (crypto, ETFs) the footer only says "Keine Anlageberatung."
-    internal fun hatEinstufung(d: ExportDaten): Boolean =
+    internal fun hasRating(d: ExportDaten): Boolean =
         d.urteil?.einstufung?.isNotBlank() == true || d.waage?.punkte?.isNotEmpty() == true || d.piotroski != null || d.altman != null || d.landRisiko != null
 
     // analyst targets may be outdated: the price is below the lowest target or fell by more than 15 % in the last month
-    internal fun zieleVeraltet(d: ExportDaten): Boolean {
+    internal fun areTargetsStale(d: ExportDaten): Boolean {
         val a = d.analysten ?: return false
         if ((a.zielMittel ?: 0.0) <= 0.0) return false
         val kurs = d.kurs?.takeIf { it > 0.0 && a.waehrung.isBlank() }
         val unterTief = kurs != null && a.zielTief != null && kurs < a.zielTief
-        val fall = monatsRueckgang(d)?.let { it < ZIELE_ALT_RUECKGANG } == true
+        val fall = monthlyDecline(d)?.let { it < ZIELE_ALT_RUECKGANG } == true
         return unterTief || fall
     }
 
@@ -520,9 +520,9 @@ object ExportBericht {
         val waehrung: String, val faktor: Double, val jeAktie: Double?, val rendite: Double?, val quote: Double?, val laufend: Pair<Int, Double>?, val sprung: Boolean,
     )
 
-    internal fun divAnzeige(d: ExportDaten): DivAnzeige? {
+    internal fun dividendDisplay(d: ExportDaten): DivAnzeige? {
         val v = d.dividende ?: return null
-        val (dw, faktor) = divUmrechnung(d)
+        val (dw, faktor) = dividendConversion(d)
         val je = v.jeAktieEuro?.let { it * faktor }
         val kurs = d.kurs?.takeIf { it > 0.0 && d.waehrung == dw }
         val rendite = if (je != null && kurs != null) je / kurs * 100.0 else v.rendite
@@ -535,25 +535,25 @@ object ExportBericht {
     }
 
     // decimal places of a dividend per share: small amounts with three
-    internal fun divNk(v: Double): Int = if (kotlin.math.abs(v) < 0.1) 3 else 2
+    internal fun dividendDecimals(v: Double): Int = if (kotlin.math.abs(v) < 0.1) 3 else 2
 
     // euro value and exchange rate: only if the trading currency is not the euro and the app's price supplies an exchange rate
-    internal fun eurAktiv(d: ExportDaten): Boolean = d.kurs != null && d.waehrung.isNotBlank() && d.waehrung != "EUR" && d.eurJeEinheit > 0.0 && d.eurJeEinheit.isFinite()
+    internal fun showsEuro(d: ExportDaten): Boolean = d.kurs != null && d.waehrung.isNotBlank() && d.waehrung != "EUR" && d.eurJeEinheit > 0.0 && d.eurJeEinheit.isFinite()
 
-    internal fun eurWert(d: ExportDaten, v: Double, de: Boolean): String? =
-        if (d.waehrung.isNotBlank() && d.waehrung != "EUR" && d.eurJeEinheit > 0.0 && d.eurJeEinheit.isFinite()) "≈ " + ExportFormat.preis(v * d.eurJeEinheit, de) + " EUR" else null
+    internal fun euroValueText(d: ExportDaten, v: Double, de: Boolean): String? =
+        if (d.waehrung.isNotBlank() && d.waehrung != "EUR" && d.eurJeEinheit > 0.0 && d.eurJeEinheit.isFinite()) "≈ " + ExportFormat.priceFor(v * d.eurJeEinheit, de) + " EUR" else null
 
-    internal fun fxText(d: ExportDaten, de: Boolean): String = t(de, "fx.kurs", d.waehrung, ExportFormat.zahl(d.eurJeEinheit, if (d.eurJeEinheit >= 10.0) 2 else 4, de))
+    internal fun fxText(d: ExportDaten, de: Boolean): String = t(de, "fx.kurs", d.waehrung, ExportFormat.numberFrom(d.eurJeEinheit, if (d.eurJeEinheit >= 10.0) 2 else 4, de))
 
     // fiscal years from which the past earnings growth is computed (first and last with net income)
-    internal fun bisherJahre(d: ExportDaten): Pair<String, String>? {
+    internal fun pastYears(d: ExportDaten): Pair<String, String>? {
         d.wachstum?.let { w -> return if (w.von != null && w.bis != null) w.von to w.bis else null }
         val j = d.jahre.filter { it.nettogewinn != null }
         return if (j.size >= 2) j.first().ende.take(4) to j.last().ende.take(4) else null
     }
 
     // margins of a model below -100 % (price more than twice as high as the model value) are shown in plain words
-    internal fun margeText(marge: Double, de: Boolean): String = if (marge < -100.0) t(de, "modelle.margeUeber100") else ExportFormat.prozentKlug(marge, de, true)
+    internal fun marginText(marge: Double, de: Boolean): String = if (marge < -100.0) t(de, "modelle.margeUeber100") else ExportFormat.smartPercent(marge, de, true)
 
     // [0.84] English names of world regions and collective items (German, English)
     private val REGIONEN = mapOf(
@@ -569,7 +569,7 @@ object ExportBericht {
     private val WELTREGIONEN = setOf("americas", "europe", "greater china", "japan", "rest of asia pacific", "asia pacific", "north america", "latin america", "middle east", "africa", "asia", "emea", "international", "rest of world", "other countries", "all other countries", "united states")
 
     // if the segments are world regions (Apple: America, Europe, Greater China ...), "Geschaeftsbereich" does not fit
-    internal fun segmenteSindRegionen(namen: List<String>): Boolean =
+    internal fun areSegmentsRegions(namen: List<String>): Boolean =
         namen.size >= 2 && namen.count { it.trim().lowercase().removeSuffix(" segment").removeSuffix(" reportable segment").trim() in WELTREGIONEN } * 2 > namen.size
 
     // region name written out: country codes (TW) and English collective terms
@@ -589,23 +589,23 @@ object ExportBericht {
     internal class InsiderZahlen(val meldungenKauf: Int, val meldungenVerkauf: Int, val personenKauf: Int, val personenVerkauf: Int, val groessterVerkauf: String)
 
     // grouping key of an insider row: for anonymized related persons the key pk, otherwise the cleaned name
-    internal fun insiderPersonSchluessel(z: ExportDaten.InsiderZeile): String =
+    internal fun insiderPersonKey(z: ExportDaten.InsiderZeile): String =
         if (z.pk.isNotBlank()) "~pk#" + z.pk else z.person.lowercase().filter { it.isLetter() }.ifBlank { z.person.lowercase() }
 
-    internal fun insiderZahlen(d: ExportDaten, de: Boolean): InsiderZahlen {
+    internal fun insiderCounts(d: ExportDaten, de: Boolean): InsiderZahlen {
         val k = d.insider.filter { it.kauf }
         val v = d.insider.filter { !it.kauf }
-        val summen = v.filter { it.wert != null }.groupBy { insiderPersonSchluessel(it) + "|" + it.waehrung }.map { (_, g) -> g.first().waehrung to g.sumOf { it.wert ?: 0.0 } }
+        val summen = v.filter { it.wert != null }.groupBy { insiderPersonKey(it) + "|" + it.waehrung }.map { (_, g) -> g.first().waehrung to g.sumOf { it.wert ?: 0.0 } }
         val gross = summen.maxByOrNull { it.second }
-        return InsiderZahlen(k.size, v.size, k.map { insiderPersonSchluessel(it) }.distinct().size, v.map { insiderPersonSchluessel(it) }.distinct().size, gross?.let { ExportFormat.kompakt(it.second, de) + " " + it.first }.orEmpty())
+        return InsiderZahlen(k.size, v.size, k.map { insiderPersonKey(it) }.distinct().size, v.map { insiderPersonKey(it) }.distinct().size, gross?.let { ExportFormat.compacted(it.second, de) + " " + it.first }.orEmpty())
     }
 
-    internal fun meldungenText(n: Int, de: Boolean): String = t(de, if (n == 1) "ins.meldung1" else "ins.meldungenN", n.toString())
+    internal fun filingCountText(n: Int, de: Boolean): String = t(de, if (n == 1) "ins.meldung1" else "ins.meldungenN", n.toString())
 
-    internal fun personenText(n: Int, de: Boolean): String = t(de, if (n == 1) "ins.person1" else "ins.personenN", n.toString())
+    internal fun personCountText(n: Int, de: Boolean): String = t(de, if (n == 1) "ins.person1" else "ins.personenN", n.toString())
 
     // line with a lightly filled area; werte oldest first
-    private fun linienchart(
+    private fun lineChart(
         l: Leinwand, x: Float, y: Float, b: Float, h: Float, reihen: List<Pair<List<Double>, Int>>, mitFlaeche: Boolean,
         referenz: Double? = null, referenzText: String = "",
         achse: ((Double) -> String)? = null, zeiten: List<Long> = emptyList(), zone: java.time.ZoneId = java.time.ZoneOffset.UTC, de: Boolean = true,
@@ -620,7 +620,7 @@ object ExportBericht {
         // [0.84] three guide lines with their value to the left of the chart (never over the data)
         if (achse != null) for (f in listOf(0.25, 0.5, 0.75)) {
             val ly = y + h - (f * h).toFloat()
-            l.linie(x, ly, x + b, ly, ExportFarbe.GRAU_HELL, 0.4f, true)
+            l.lineFor(x, ly, x + b, ly, ExportFarbe.GRAU_HELL, 0.4f, true)
             l.text(x - 3f, ly - 3f, achse(lo + (hi - lo) * f), 6f, ExportFarbe.GRAU, false, SeitenAusrichtung.RECHTS)
         }
         // [0.84] month marks below the chart: a tick at the start of the month, the month name after it if there is room
@@ -633,7 +633,7 @@ object ExportBericht {
                 val jetzt = java.time.Instant.ofEpochMilli(zeiten[i]).atZone(zone).monthValue
                 if (vor == jetzt) continue
                 val px = x + b * i / (zeiten.size - 1).toFloat()
-                l.linie(px, y + h, px, y + h + 2.5f, ExportFarbe.GRAU, 0.5f)
+                l.lineFor(px, y + h, px, y + h + 2.5f, ExportFarbe.GRAU, 0.5f)
                 if (px - letzteBeschriftung >= 26f && px + 16f <= x + b) {
                     l.text(px + 1.5f, y + h + 2f, monate[jetzt - 1], 6f, ExportFarbe.GRAU)
                     letzteBeschriftung = px
@@ -642,7 +642,7 @@ object ExportBericht {
         }
         if (referenz != null && referenz > lo && referenz < hi) {
             val ry = y + h - (((referenz - lo) / (hi - lo)).toFloat() * h)
-            l.linie(x, ry, x + b, ry, ExportFarbe.GRAU, 0.7f, true)
+            l.lineFor(x, ry, x + b, ry, ExportFarbe.GRAU, 0.7f, true)
             if (referenzText.isNotEmpty()) l.text(x + 2f, ry - 7.5f, referenzText, 6f, ExportFarbe.GRAU)
         }
         for ((werte, farbe) in reihen) {
@@ -661,21 +661,21 @@ object ExportBericht {
             if (mitFlaeche) {
                 val flaeche = ArrayList<Float>(pts)
                 flaeche += x + b; flaeche += y + h; flaeche += x; flaeche += y + h
-                l.pfad(flaeche, true, ExportFarbe.BLAU_HELL, null)
+                l.pathFor(flaeche, true, ExportFarbe.BLAU_HELL, null)
             }
-            l.pfad(pts, false, null, farbe, 1.1f)
-            l.kreis(pts[pts.size - 2], pts[pts.size - 1], 2.2f, farbe)
+            l.pathFor(pts, false, null, farbe, 1.1f)
+            l.drawDisc(pts[pts.size - 2], pts[pts.size - 1], 2.2f, farbe)
         }
         return lo to hi
     }
 
-    private fun satz(l: Leinwand, x: Float, y: Float, b: Float, label: String, wert: String, wertFarbe: Int = ExportFarbe.TEXT, groesse: Float = 8.3f): Float {
+    private fun sentenceOrRate(l: Leinwand, x: Float, y: Float, b: Float, label: String, wert: String, wertFarbe: Int = ExportFarbe.TEXT, groesse: Float = 8.3f): Float {
         l.text(x, y, label, groesse, ExportFarbe.GRAU)
         l.text(x + b, y, wert, groesse, wertFarbe, true, SeitenAusrichtung.RECHTS)
         return groesse * 1.45f
     }
 
-    private fun kartenTitel(l: Leinwand, b: Float, titel: String): Float {
+    private fun cardHeading(l: Leinwand, b: Float, titel: String): Float {
         l.text(0f, 0f, titel, 9.5f, ExportFarbe.TEXT, true)
         return 16f
     }
@@ -687,19 +687,19 @@ object ExportBericht {
         val eigen: Double get() = 1.0 - fremd
     }
 
-    internal fun waage(d: ExportDaten): Waage? {
+    internal fun balanceScale(d: ExportDaten): Waage? {
         val j = d.jahre.lastOrNull { (it.bilanzsumme ?: 0.0) > 0.0 && (it.verbindlichkeiten ?: it.gesamtschulden) != null }
         if (j != null) {
             val schulden = (j.verbindlichkeiten ?: j.gesamtschulden ?: 0.0).coerceAtLeast(0.0)
-            return Waage(j.bilanzsumme ?: 0.0, schulden, j.umlaufvermoegen, j.kurzfristSchulden, jahrEndeAnzeige(d.letztesJahrEnde, j.ende))
+            return Waage(j.bilanzsumme ?: 0.0, schulden, j.umlaufvermoegen, j.kurzfristSchulden, displayYearEnd(d.letztesJahrEnde, j.ende))
         }
         val p = d.bilanzProfil ?: return null
         return if (p.first > 0.0 && p.second >= 0.0) Waage(p.first, p.second, null, null) else null
     }
 
     // top row: total assets as 100 %; below it the pans (assets left, capital right) and the legend with shares of total assets
-    private fun zeichneWaage(l: Leinwand, x: Float, y0: Float, w: Waage, b: Float, de: Boolean, waehrung: String = "", finanz: Boolean = false): Float {
-        val summeText = ExportFormat.kompakt(w.summe, de) + (if (waehrung.isBlank()) "" else " $waehrung")
+    private fun drawScale(l: Leinwand, x: Float, y0: Float, w: Waage, b: Float, de: Boolean, waehrung: String = "", finanz: Boolean = false): Float {
+        val summeText = ExportFormat.compacted(w.summe, de) + (if (waehrung.isBlank()) "" else " $waehrung")
         // [0.83] the balance sheet date is shown with it (end of the fiscal year of the annual table)
         l.text(x, y0, if (w.ende.length >= 10) t(de, "waage.summeStand", summeText, ExportFormat.iso(w.ende, de)) else t(de, "waage.summe", summeText), 7.6f, ExportFarbe.GRAU)
         val y = y0 + 13f
@@ -712,9 +712,9 @@ object ExportBericht {
         val umlaufAnteil = w.umlauf?.let { (it / w.summe).coerceIn(0.0, 1.0) }
         if (umlaufAnteil != null) {
             val hu = (hoehe * umlaufAnteil).toFloat()
-            l.rechteck(links, y, breite, hoehe - hu, ExportFarbe.BLAU)
-            l.rechteck(links, y + hoehe - hu, breite, hu, 0x8FB3F0)
-        } else l.rechteck(links, y, breite, hoehe, ExportFarbe.BLAU)
+            l.drawBox(links, y, breite, hoehe - hu, ExportFarbe.BLAU)
+            l.drawBox(links, y + hoehe - hu, breite, hu, 0x8FB3F0)
+        } else l.drawBox(links, y, breite, hoehe, ExportFarbe.BLAU)
         // right pan: equity at the bottom, liabilities on top
         val hf = (hoehe * w.fremd).toFloat()
         // banks and insurers: liabilities are the business (insurance contracts), gray instead of red, without a split by maturity
@@ -722,14 +722,14 @@ object ExportBericht {
         val fremdFarbe = if (finanz) ExportFarbe.GRAU else ExportFarbe.ROT
         if (kurzAnteil != null && kurzAnteil > 0.0) {
             val hk = (hoehe * kurzAnteil).toFloat()
-            l.rechteck(rechts, y, breite, hf - hk, ExportFarbe.ROT)
-            l.rechteck(rechts, y + hf - hk, breite, hk, ExportFarbe.AMBER)
-        } else l.rechteck(rechts, y, breite, hf, fremdFarbe)
-        l.rechteck(rechts, y + hf, breite, hoehe - hf, ExportFarbe.GRUEN)
+            l.drawBox(rechts, y, breite, hf - hk, ExportFarbe.ROT)
+            l.drawBox(rechts, y + hf - hk, breite, hk, ExportFarbe.AMBER)
+        } else l.drawBox(rechts, y, breite, hf, fremdFarbe)
+        l.drawBox(rechts, y + hf, breite, hoehe - hf, ExportFarbe.GRUEN)
         // beam and pivot
-        l.linie(x, grund + 1.5f, rechts + breite + 6f, grund + 1.5f, ExportFarbe.TEXT, 1.6f)
+        l.lineFor(x, grund + 1.5f, rechts + breite + 6f, grund + 1.5f, ExportFarbe.TEXT, 1.6f)
         val mitte = (x + rechts + breite + 6f) / 2f
-        l.pfad(listOf(mitte - 6f, grund + 12f, mitte + 6f, grund + 12f, mitte, grund + 2f), true, ExportFarbe.TEXT)
+        l.pathFor(listOf(mitte - 6f, grund + 12f, mitte + 6f, grund + 12f, mitte, grund + 2f), true, ExportFarbe.TEXT)
         l.text(links + breite / 2f, grund + 14f, t(de, "waage.vermoegen"), 7f, ExportFarbe.GRAU, false, SeitenAusrichtung.MITTE)
         l.text(rechts + breite / 2f, grund + 14f, t(de, "waage.kapital"), 7f, ExportFarbe.GRAU, false, SeitenAusrichtung.MITTE)
         // legend to the right of the scale: capital (equity, debt) and assets, the shares each add up to 100 %
@@ -737,40 +737,40 @@ object ExportBericht {
         val textB = (x + b - (lx + 10f)).coerceAtLeast(60f)
         var ly = y + 1f
         fun zeile(farbe: Int, text: String) {
-            l.rechteck(lx, ly + 1.5f, 6f, 6f, farbe)
-            val zh = l.absatz(lx + 10f, ly, textB, text, 7.0f)
+            l.drawBox(lx, ly + 1.5f, 6f, 6f, farbe)
+            val zh = l.drawParagraph(lx + 10f, ly, textB, text, 7.0f)
             ly += max(11.4f, zh + 2.2f)
         }
         val lang = (w.fremd - (kurzAnteil ?: 0.0)).coerceAtLeast(0.0)
         if (kurzAnteil != null && kurzAnteil > 0.0) {
-            val p = ganzeProzente(listOf(w.eigen, kurzAnteil, lang))
-            zeile(ExportFarbe.GRUEN, t(de, "waage.eigen", ExportFormat.prozent(p[0].toDouble(), 0, de)))
-            zeile(ExportFarbe.AMBER, t(de, "waage.kurz", ExportFormat.prozent(p[1].toDouble(), 0, de)))
-            zeile(ExportFarbe.ROT, t(de, "waage.lang", ExportFormat.prozent(p[2].toDouble(), 0, de)))
+            val p = wholePercentages(listOf(w.eigen, kurzAnteil, lang))
+            zeile(ExportFarbe.GRUEN, t(de, "waage.eigen", ExportFormat.percentOf(p[0].toDouble(), 0, de)))
+            zeile(ExportFarbe.AMBER, t(de, "waage.kurz", ExportFormat.percentOf(p[1].toDouble(), 0, de)))
+            zeile(ExportFarbe.ROT, t(de, "waage.lang", ExportFormat.percentOf(p[2].toDouble(), 0, de)))
         } else {
-            val p = ganzeProzente(listOf(w.eigen, w.fremd))
-            zeile(ExportFarbe.GRUEN, t(de, "waage.eigen", ExportFormat.prozent(p[0].toDouble(), 0, de)))
-            zeile(fremdFarbe, t(de, "waage.fremd", ExportFormat.prozent(p[1].toDouble(), 0, de)))
+            val p = wholePercentages(listOf(w.eigen, w.fremd))
+            zeile(ExportFarbe.GRUEN, t(de, "waage.eigen", ExportFormat.percentOf(p[0].toDouble(), 0, de)))
+            zeile(fremdFarbe, t(de, "waage.fremd", ExportFormat.percentOf(p[1].toDouble(), 0, de)))
         }
         if (umlaufAnteil != null) {
-            val p = ganzeProzente(listOf(umlaufAnteil, 1.0 - umlaufAnteil))
-            zeile(0x8FB3F0, t(de, "waage.umlauf", ExportFormat.prozent(p[0].toDouble(), 0, de)))
-            zeile(ExportFarbe.BLAU, t(de, "waage.uebrig", ExportFormat.prozent(p[1].toDouble(), 0, de)))
+            val p = wholePercentages(listOf(umlaufAnteil, 1.0 - umlaufAnteil))
+            zeile(0x8FB3F0, t(de, "waage.umlauf", ExportFormat.percentOf(p[0].toDouble(), 0, de)))
+            zeile(ExportFarbe.BLAU, t(de, "waage.uebrig", ExportFormat.percentOf(p[1].toDouble(), 0, de)))
         }
         return max(13f + hoehe + 24f, ly - y0 + 2f)
     }
 
-    private fun zoneText(z: Qualitaet.Zone, de: Boolean) = t(de, "altman." + z.name)
+    private fun zoneLabel(z: Qualitaet.Zone, de: Boolean) = t(de, "altman." + z.name)
 
-    private fun zoneFarbe(z: Qualitaet.Zone) = when (z) {
+    private fun zoneColor(z: Qualitaet.Zone) = when (z) {
         Qualitaet.Zone.SICHER -> ExportFarbe.GRUEN
         Qualitaet.Zone.GRAU -> ExportFarbe.AMBER
         Qualitaet.Zone.GEFAEHRDET -> ExportFarbe.ROT
     }
 
-    private fun pruefFarbe(e: Boolean?) = when (e) { true -> ExportFarbe.GRUEN; false -> ExportFarbe.ROT; null -> ExportFarbe.GRAU_HELL }
+    private fun checkColor(e: Boolean?) = when (e) { true -> ExportFarbe.GRUEN; false -> ExportFarbe.ROT; null -> ExportFarbe.GRAU_HELL }
     // color of the rating (by margin of safety and scale)
-    private fun urteilFarbe(stufe: Bewertungsmodelle.Einstufung?) = when (stufe) {
+    private fun verdictColor(stufe: Bewertungsmodelle.Einstufung?) = when (stufe) {
         Bewertungsmodelle.Einstufung.KAUFEN -> ExportFarbe.GRUEN
         Bewertungsmodelle.Einstufung.VERKAUFEN -> ExportFarbe.ROT
         else -> ExportFarbe.TEXT
@@ -778,16 +778,16 @@ object ExportBericht {
 
     // ------------------------------------------------------------ Cards of the short overview
 
-    // quellen: IDs of the sources this card names (see quellenIds); name: for the note on what did not fit on the page
+    // quellen: IDs of the sources this card names (see sourceIds); name: for the note on what did not fit on the page
     private class Karte(val name: String, val quellen: List<String>, val zeichne: (Leinwand, Float) -> Float)
 
-    private fun hinweis(l: Leinwand, y: Float, b: Float, text: String, groesse: Float = 7.2f): Float =
-        l.absatz(0f, y, b, text, groesse, ExportFarbe.NOTIZ) + 2f
+    private fun noteFor(l: Leinwand, y: Float, b: Float, text: String, groesse: Float = 7.2f): Float =
+        l.drawParagraph(0f, y, b, text, groesse, ExportFarbe.NOTIZ) + 2f
 
     private val LAND_QUELLEN = listOf("land:worldbank", "land:ucdp", "land:opensanctions", "land:sanktionen", "land:reise")
 
     // whole percentages that add up to 100 (largest remainder first)
-    internal fun ganzeProzente(anteile: List<Double>): List<Int> {
+    internal fun wholePercentages(anteile: List<Double>): List<Int> {
         val roh = anteile.map { it.coerceIn(0.0, 1.0) * 100.0 }
         val unten = roh.map { kotlin.math.floor(it).toInt() }.toMutableList()
         var fehlt = (kotlin.math.round(roh.sum()).toInt() - unten.sum()).coerceAtLeast(0)
@@ -797,36 +797,36 @@ object ExportBericht {
 
     // Verdict box. kompakt (short overview): without rating and note, both are at the top in the box "Auf einen Blick"; otherwise with
     // a sentence giving the reason and the note directly below. Returns the height.
-    private fun urteilZeichnen(l: Leinwand, x: Float, y0: Float, b: Float, u: ExportDaten.Urteil, d: ExportDaten, de: Boolean, kompakt: Boolean = false, knapp: Boolean = false): Float {
+    private fun drawVerdict(l: Leinwand, x: Float, y0: Float, b: Float, u: ExportDaten.Urteil, d: ExportDaten, de: Boolean, kompakt: Boolean = false, knapp: Boolean = false): Float {
         var y = y0
         l.text(x, y, t(de, "urteil.titel"), 9.5f, ExportFarbe.TEXT, true)
-        if (!kompakt && u.einstufung.isNotBlank()) l.text(x + b, y, einstufungAnzeige(d, de), 12f, einstufungFarbe(d), true, SeitenAusrichtung.RECHTS)
+        if (!kompakt && u.einstufung.isNotBlank()) l.text(x + b, y, ratingDisplay(d, de), 12f, ratingColor(d), true, SeitenAusrichtung.RECHTS)
         y += 17f
         // knapp (report, when the short version already shows the box): no repetition of the numbers from page 1
         if (!knapp) {
-            if (u.spanne.isNotBlank()) y += satz(l, x, y, b, t(de, "urteil.spanne"), u.spanne)
-            if (u.spanneAlle.isNotBlank()) y += satz(l, x, y, b, t(de, "urteil.alle", u.anzahl.toString()), u.spanneAlle)
-            u.kursziel?.takeIf { it > 0 }?.let { y += satz(l, x, y, b, t(de, "urteil.kursziel"), ExportFormat.preis(it, de) + " " + u.waehrung.ifBlank { d.waehrung }) }
+            if (u.spanne.isNotBlank()) y += sentenceOrRate(l, x, y, b, t(de, "urteil.spanne"), u.spanne)
+            if (u.spanneAlle.isNotBlank()) y += sentenceOrRate(l, x, y, b, t(de, "urteil.alle", u.anzahl.toString()), u.spanneAlle)
+            u.kursziel?.takeIf { it > 0 }?.let { y += sentenceOrRate(l, x, y, b, t(de, "urteil.kursziel"), ExportFormat.priceFor(it, de) + " " + u.waehrung.ifBlank { d.waehrung }) }
             u.sicherheitsmarge?.let {
-                y += satz(l, x, y, b, t(de, "urteil.marge"), ExportFormat.anteilKlug(it, de, true), farbeVorzeichen(it))
-                y += l.absatz(x, y, b, t(de, "urteil.margeHinweis"), 7.2f, ExportFarbe.NOTIZ) + 2f
+                y += sentenceOrRate(l, x, y, b, t(de, "urteil.marge"), ExportFormat.smartShare(it, de, true), signColor(it))
+                y += l.drawParagraph(x, y, b, t(de, "urteil.margeHinweis"), 7.2f, ExportFarbe.NOTIZ) + 2f
             }
             // for Uneinheitlich it also says Uneinheitlich here, not the assessment of the median
-            val ordnung = if (uneinheitlich(d)) t(de, "urteil.uneinheitlich") else u.einordnung
-            if (ordnung.isNotBlank()) y += satz(l, x, y, b, t(de, "urteil.einordnung"), ordnung)
+            val ordnung = if (isInconsistent(d)) t(de, "urteil.uneinheitlich") else u.einordnung
+            if (ordnung.isNotBlank()) y += sentenceOrRate(l, x, y, b, t(de, "urteil.einordnung"), ordnung)
         }
-        if (u.warnung.isNotBlank() && !uneinheitlich(d)) y += l.absatz(x, y, b, u.warnung, 7.6f, ExportFarbe.AMBER, true) + 2f
+        if (u.warnung.isNotBlank() && !isInconsistent(d)) y += l.drawParagraph(x, y, b, u.warnung, 7.6f, ExportFarbe.AMBER, true) + 2f
         if (kompakt) return y - y0 + 2f
-        grundAnzeige(d, de).takeIf { it.isNotBlank() }?.let { g -> y += l.absatz(x, y, b, g, 8.2f) + 2f }
-        val grenze = if (uneinheitlich(d)) t(de, "urteil.grenzeUneinheitlich") else u.grenzeKurz
-        if (grenze.isNotBlank()) y += l.absatz(x, y, b, grenze, 8.2f, ExportFarbe.TEXT, true) + 2f
-        if (u.methode.isNotBlank() && !knapp) y += l.absatz(x, y, b, t(de, "urteil.methode", u.methode), 7.4f, ExportFarbe.NOTIZ) + 2f
+        reasonDisplay(d, de).takeIf { it.isNotBlank() }?.let { g -> y += l.drawParagraph(x, y, b, g, 8.2f) + 2f }
+        val grenze = if (isInconsistent(d)) t(de, "urteil.grenzeUneinheitlich") else u.grenzeKurz
+        if (grenze.isNotBlank()) y += l.drawParagraph(x, y, b, grenze, 8.2f, ExportFarbe.TEXT, true) + 2f
+        if (u.methode.isNotBlank() && !knapp) y += l.drawParagraph(x, y, b, t(de, "urteil.methode", u.methode), 7.4f, ExportFarbe.NOTIZ) + 2f
         l.text(x, y, t(de, "urteil.hinweis"), 8.6f, ExportFarbe.ROT, true)
         return y + 12f - y0
     }
 
     // lowest, middle and highest model value; without numbers the first three
-    private fun modellAuswahl(m: List<ExportDaten.ModellZeile>): List<ExportDaten.ModellZeile> {
+    private fun modelSelection(m: List<ExportDaten.ModellZeile>): List<ExportDaten.ModellZeile> {
         val mitZahl = m.filter { it.zahl != null }.sortedBy { it.zahl }
         if (mitZahl.size < m.size || mitZahl.size <= 3) return m.take(3)
         val median = mitZahl[mitZahl.size / 2].zahl ?: 0.0
@@ -835,11 +835,11 @@ object ExportBericht {
     }
 
     // conversion of the dividend (reported in euros) into the stock's trading currency, if the price is known: currency and factor
-    private fun divUmrechnung(d: ExportDaten): Pair<String, Double> =
+    private fun dividendConversion(d: ExportDaten): Pair<String, Double> =
         if (d.eurJeEinheit > 0.0 && d.waehrung.isNotBlank() && d.waehrung != "EUR") d.waehrung to (1.0 / d.eurJeEinheit) else "EUR" to 1.0
 
     // dividend growth: if both figures are equal, only the one with the clear period is shown
-    private fun wachstumZeilen(v: DividendenUeberblick.Werte): List<Pair<String, Double>> {
+    private fun growthRows(v: DividendenUeberblick.Werte): List<Pair<String, Double>> {
         val a = v.wachstum
         val c = v.wachstum5
         return if (a != null && c != null && abs(a - c) < 0.05) listOf("div.wachstum5" to c)
@@ -852,7 +852,7 @@ object ExportBericht {
         "GR_REISE" to listOf("REISE"), "GR_STRUKTUR" to listOf("STRUKTUR"),
     )
 
-    private fun landAbzuege(lr: ExportDaten.LandDaten, mitNull: Boolean): List<Pair<String, Double>> {
+    private fun countryDeductions(lr: ExportDaten.LandDaten, mitNull: Boolean): List<Pair<String, Double>> {
         val aus = ArrayList<Pair<String, Double>>()
         for ((gruppe, keys) in LAND_GRUPPEN) {
             val da = lr.bausteine.filter { it.first in keys }
@@ -863,7 +863,7 @@ object ExportBericht {
     }
 
     // valuation metrics that are missing although others exist (short label, identical in both languages)
-    private fun fehlendeKennzahlen(m: ExportDaten.Multiplikatoren, de: Boolean): List<String> {
+    private fun missingMetrics(m: ExportDaten.Multiplikatoren, de: Boolean): List<String> {
         val aus = ArrayList<String>()
         if (m.kgv == null && (m.gewinnJeAktie ?: 0.0) >= 0.0) aus += "KGV"
         if (m.kgvErwartet == null && m.kgvErwartetAus == null) aus += if (de) "KGV erwartet" else "forward P/E"
@@ -874,137 +874,137 @@ object ExportBericht {
     }
 
     // "38 in 18 Ländern"; for subsidiaries without a country with their number, so that the countries (and the org chart) can be checked
-    private fun toechterText(k: ExportDaten.KonzernDaten, t: (String, Array<String>) -> String): String = when {
+    private fun subsidiariesText(k: ExportDaten.KonzernDaten, t: (String, Array<String>) -> String): String = when {
         k.laender > 0 && k.ohneLand > 0 -> t(if (k.laender == 1) "konzern.ohneLand1" else "konzern.ohneLand", arrayOf(k.toechter.toString(), k.laender.toString(), k.ohneLand.toString()))
         k.laender > 0 -> t(if (k.laender == 1) "konzern.inLand1" else "konzern.inLaendern", arrayOf(k.toechter.toString(), k.laender.toString()))
         else -> k.toechter.toString()
     }
 
-    private fun karten(d: ExportDaten, de: Boolean): List<Karte> {
+    private fun exportCards(d: ExportDaten, de: Boolean): List<Karte> {
         val aus = ArrayList<Karte>()
         val jw = d.jahreWaehrung.ifBlank { d.waehrung }
         if (d.kennzahlen.isNotEmpty()) aus += Karte(d.kennzahlenTitel, emptyList()) { l, b ->
-            var y = kartenTitel(l, b, d.kennzahlenTitel)
-            d.kennzahlen.forEach { (k, v) -> y += satz(l, 0f, y, b, k, v) }
-            d.kennzahlenHinweise.forEach { y += hinweis(l, y, b, it) }
+            var y = cardHeading(l, b, d.kennzahlenTitel)
+            d.kennzahlen.forEach { (k, v) -> y += sentenceOrRate(l, 0f, y, b, k, v) }
+            d.kennzahlenHinweise.forEach { y += noteFor(l, y, b, it) }
             y
         }
         for (liste in d.balkenListen.filter { it.zeilen.isNotEmpty() }) aus += Karte(liste.titel, emptyList()) { l, b ->
-            var y = kartenTitel(l, b, liste.titel)
+            var y = cardHeading(l, b, liste.titel)
             val gross = liste.zeilen.maxOf { it.second }.coerceAtLeast(1e-9)
             for ((name, anteil) in liste.zeilen) {
-                val wert = ExportFormat.anteil(anteil, 1, de)
-                val zeilen = ExportSchrift.umbrechen(ExportSchrift.bereinigen(name), 8.2f, false, b - ExportSchrift.breite(wert, 8.2f, true) - 10f)
+                val wert = ExportFormat.shareOf(anteil, 1, de)
+                val zeilen = ExportSchrift.wrapText(ExportSchrift.tidyUp(name), 8.2f, false, b - ExportSchrift.breadthOf(wert, 8.2f, true) - 10f)
                 zeilen.forEachIndexed { i, s -> l.text(0f, y + i * 10.6f, s, 8.2f) }
                 l.text(b, y, wert, 8.2f, ExportFarbe.TEXT, true, SeitenAusrichtung.RECHTS)
                 y += max(1, zeilen.size) * 10.6f + 1f
-                l.rechteck(0f, y, b, 3.5f, ExportFarbe.GRAU_HELL, radius = 1.7f)
-                l.rechteck(0f, y, max(2f, (anteil / gross * b).toFloat()), 3.5f, ExportFarbe.BLAU, radius = 1.7f)
+                l.drawBox(0f, y, b, 3.5f, ExportFarbe.GRAU_HELL, radius = 1.7f)
+                l.drawBox(0f, y, max(2f, (anteil / gross * b).toFloat()), 3.5f, ExportFarbe.BLAU, radius = 1.7f)
                 y += 7.5f
             }
-            if (liste.hinweis.isNotBlank()) y += hinweis(l, y, b, liste.hinweis)
+            if (liste.hinweis.isNotBlank()) y += noteFor(l, y, b, liste.hinweis)
             y
         }
-        d.urteil?.let { u -> aus += Karte(t(de, "urteil.titel"), listOf("modelle")) { l, b -> urteilZeichnen(l, 0f, 0f, b, u, d, de, true) } }
-        waage(d)?.let { w ->
+        d.urteil?.let { u -> aus += Karte(t(de, "urteil.titel"), listOf("modelle")) { l, b -> drawVerdict(l, 0f, 0f, b, u, d, de, true) } }
+        balanceScale(d)?.let { w ->
             aus += Karte(t(de, "card.waage"), emptyList()) { l, b ->
-                var y = kartenTitel(l, b, t(de, "card.waage"))
-                y += zeichneWaage(l, 0f, y + 4f, w, b, de, jw, Qualitaet.ausgenommen(d.sektor, d.branche)) + 4f
-                if (d.waehrung.isNotBlank() && jw != d.waehrung) y += hinweis(l, y, b, t(de, "kurz.waehrungHinweis", jw, d.waehrung))
+                var y = cardHeading(l, b, t(de, "card.waage"))
+                y += drawScale(l, 0f, y + 4f, w, b, de, jw, Qualitaet.isExcludedByTemplate(d.sektor, d.branche)) + 4f
+                if (d.waehrung.isNotBlank() && jw != d.waehrung) y += noteFor(l, y, b, t(de, "kurz.waehrungHinweis", jw, d.waehrung))
                 y
             }
         }
         if (d.piotroski != null || d.altman != null) aus += Karte(t(de, "card.quali"), emptyList()) { l, b ->
-            var y = kartenTitel(l, b, t(de, "card.quali"))
+            var y = cardHeading(l, b, t(de, "card.quali"))
             d.piotroski?.let { p ->
-                y += satz(l, 0f, y, b, t(de, "quali.piotroski"), t(de, "quali.von", p.score.toString(), p.pruefungen.size.toString()), ExportFarbe.TEXT)
-                p.pruefungen.forEachIndexed { i, pr -> l.rechteck(i * 16.5f, y + 2f, 13f, 13f, pruefFarbe(pr.erfuellt), radius = 2f) }
+                y += sentenceOrRate(l, 0f, y, b, t(de, "quali.piotroski"), t(de, "quali.von", p.score.toString(), p.pruefungen.size.toString()), ExportFarbe.TEXT)
+                p.pruefungen.forEachIndexed { i, pr -> l.drawBox(i * 16.5f, y + 2f, 13f, 13f, checkColor(pr.erfuellt), radius = 2f) }
                 y += 22f
             }
             d.altman?.let { a ->
                 l.text(0f, y, t(de, "quali.altman"), 8.3f, ExportFarbe.GRAU)
-                l.text(b, y, ExportFormat.zahl(a.z, 2, de) + ", " + zoneText(a.zone, de), 8.3f, zoneFarbe(a.zone), true, SeitenAusrichtung.RECHTS)
+                l.text(b, y, ExportFormat.numberFrom(a.z, 2, de) + ", " + zoneLabel(a.zone, de), 8.3f, zoneColor(a.zone), true, SeitenAusrichtung.RECHTS)
                 y += 13f
             }
             y
         }
         val mult = d.multiplikatoren?.takeIf { !it.leer }
-        val auswahl = modellAuswahl(d.modelle)
+        val auswahl = modelSelection(d.modelle)
         val bewQuellen = buildList {
             if (auswahl.isNotEmpty()) add("modelle")
             if (mult?.brancheKgv != null && mult.brancheDamodaran) add("damodaran")
         }
         if (mult != null || auswahl.isNotEmpty()) aus += Karte(t(de, "card.bew"), bewQuellen) { l, b ->
-            var y = kartenTitel(l, b, t(de, "card.bew"))
-            fun mal(v: Double?) = v?.takeIf { it.isFinite() }?.let { ExportFormat.zahl(it, 1, de) + "×" }
+            var y = cardHeading(l, b, t(de, "card.bew"))
+            fun multiplyBy(v: Double?) = v?.takeIf { it.isFinite() }?.let { ExportFormat.numberFrom(it, 1, de) + "×" }
             if (mult != null) {
-                mal(mult.kgv)?.let { y += satz(l, 0f, y, b, t(de, "bew.kgv"), it) }
-                if (mult.kgv == null && (mult.gewinnJeAktie ?: 0.0) < 0.0) y += hinweis(l, y, b, t(de, "bew.keinKgv"))
-                mal(mult.kgvErwartet)?.let { y += satz(l, 0f, y, b, t(de, if (mult.kgvErwartetGeschaetzt) "bew.kgvErwGeschaetzt" else "bew.kgvErw"), it) }
-                mult.kgvErwartetAus?.let { y += hinweis(l, y, b, t(de, "bew.erwartetAus", ExportFormat.zahl(it, 1, de))) }
-                mal(mult.kbv)?.let { y += satz(l, 0f, y, b, t(de, "bew.kbv"), it) }
-                mal(mult.kuv)?.let { y += satz(l, 0f, y, b, t(de, "bew.kuv"), it) }
-                mal(mult.evEbitda)?.let { y += satz(l, 0f, y, b, t(de, "bew.evEbitda"), it) }
-                eingepreist(d)?.let { (e, _) ->
-                    y += satz(l, 0f, y, b, t(de, "bew.dcf"), ExportFormat.prozent(e.wachstum, 1, de) + t(de, "bew.paSuffix"))
+                multiplyBy(mult.kgv)?.let { y += sentenceOrRate(l, 0f, y, b, t(de, "bew.kgv"), it) }
+                if (mult.kgv == null && (mult.gewinnJeAktie ?: 0.0) < 0.0) y += noteFor(l, y, b, t(de, "bew.keinKgv"))
+                multiplyBy(mult.kgvErwartet)?.let { y += sentenceOrRate(l, 0f, y, b, t(de, if (mult.kgvErwartetGeschaetzt) "bew.kgvErwGeschaetzt" else "bew.kgvErw"), it) }
+                mult.kgvErwartetAus?.let { y += noteFor(l, y, b, t(de, "bew.erwartetAus", ExportFormat.numberFrom(it, 1, de))) }
+                multiplyBy(mult.kbv)?.let { y += sentenceOrRate(l, 0f, y, b, t(de, "bew.kbv"), it) }
+                multiplyBy(mult.kuv)?.let { y += sentenceOrRate(l, 0f, y, b, t(de, "bew.kuv"), it) }
+                multiplyBy(mult.evEbitda)?.let { y += sentenceOrRate(l, 0f, y, b, t(de, "bew.evEbitda"), it) }
+                pricedInGrowth(d)?.let { (e, _) ->
+                    y += sentenceOrRate(l, 0f, y, b, t(de, "bew.dcf"), ExportFormat.percentOf(e.wachstum, 1, de) + t(de, "bew.paSuffix"))
                     // the priced-in growth stands next to the past one, otherwise the number alone says nothing
-                    bisherWert(d)?.let { g ->
+                    pastGrowthValue(d)?.let { g ->
                         // the period is in the label (short enough for the card), otherwise the label without years
-                        val wertText = ExportFormat.prozent(g, 1, de, true) + t(de, "bew.paSuffix")
-                        val mitJahren = bisherJahre(d)?.let { (von, bis) -> t(de, "bew.bisherJahre", von, bis) }
-                        val bez = if (mitJahren != null && ExportSchrift.breite(ExportSchrift.bereinigen(mitJahren), 8.3f) + ExportSchrift.breite(ExportSchrift.bereinigen(wertText), 8.3f, true) + 8f <= b) mitJahren else t(de, "bew.bisher")
-                        y += satz(l, 0f, y, b, bez, wertText, if (g > 30.0) ExportFarbe.TEXT else farbeVorzeichen(g))
+                        val wertText = ExportFormat.percentOf(g, 1, de, true) + t(de, "bew.paSuffix")
+                        val mitJahren = pastYears(d)?.let { (von, bis) -> t(de, "bew.bisherJahre", von, bis) }
+                        val bez = if (mitJahren != null && ExportSchrift.breadthOf(ExportSchrift.tidyUp(mitJahren), 8.3f) + ExportSchrift.breadthOf(ExportSchrift.tidyUp(wertText), 8.3f, true) + 8f <= b) mitJahren else t(de, "bew.bisher")
+                        y += sentenceOrRate(l, 0f, y, b, bez, wertText, if (g > 30.0) ExportFarbe.TEXT else signColor(g))
                     }
                 }
             }
             if (mult != null) {
-                val fehlen = fehlendeKennzahlen(mult, de)
-                if (fehlen.isNotEmpty()) y += hinweis(l, y, b, t(de, "bew.nichtDa", fehlen.joinToString(", ")))
+                val fehlen = missingMetrics(mult, de)
+                if (fehlen.isNotEmpty()) y += noteFor(l, y, b, t(de, "bew.nichtDa", fehlen.joinToString(", ")))
             }
             // [0.84] model values as their own section: divider, heading, values, short note below (request 29.11.)
             if (auswahl.isNotEmpty()) {
-                if (mult != null) { y += 3f; l.linie(0f, y, b, y, ExportFarbe.LINIE); y += 7f }
+                if (mult != null) { y += 3f; l.lineFor(0f, y, b, y, ExportFarbe.LINIE); y += 7f }
                 l.text(0f, y, t(de, "bew.modelleTitel"), 8.3f, ExportFarbe.TEXT, true)
                 y += 8.3f * 1.45f
-                auswahl.forEach { mz -> y += satz(l, 0f, y, b, mz.modell, mz.wert) }
+                auswahl.forEach { mz -> y += sentenceOrRate(l, 0f, y, b, mz.modell, mz.wert) }
                 y += 2f
-                y += hinweis(l, y, b, if (auswahl.size >= d.modelle.size) modelleAlleText(d.modelle.size, de) else t(de, "urteil.modelle3", auswahl.size.toString(), d.modelle.size.toString()))
+                y += noteFor(l, y, b, if (auswahl.size >= d.modelle.size) allModelsText(d.modelle.size, de) else t(de, "urteil.modelle3", auswahl.size.toString(), d.modelle.size.toString()))
             }
             y
         }
         d.analysten?.let { a ->
-            aus += Karte(t(de, "card.analysten"), emptyList()) { l, b -> analystenKarte(l, b, a, d, de) }
+            aus += Karte(t(de, "card.analysten"), emptyList()) { l, b -> drawAnalystCard(l, b, a, d, de) }
         }
         d.dividende?.takeIf { it.rendite != null || it.jeAktieEuro != null }?.let { v ->
             aus += Karte(t(de, "card.div"), emptyList()) { l, b ->
-                var y = kartenTitel(l, b, t(de, "card.div"))
-                val a = divAnzeige(d)!!
+                var y = cardHeading(l, b, t(de, "card.div"))
+                val a = dividendDisplay(d)!!
                 val dw = a.waehrung
-                a.rendite?.let { y += satz(l, 0f, y, b, t(de, "div.rendite"), ExportFormat.prozent(it, 2, de)) }
-                a.jeAktie?.let { y += satz(l, 0f, y, b, t(de, "div.jeAktie"), ExportFormat.zahl(it, divNk(it), de) + " " + dw) }
-                a.quote?.let { y += satz(l, 0f, y, b, t(de, "div.quote"), ExportFormat.prozent(it, if (it < 10.0) 1 else 0, de)) }
-                wachstumZeilen(v).forEach { (k, w) -> y += satz(l, 0f, y, b, t(de, k), ExportFormat.prozent(w, 1, de, true) + t(de, "bew.paSuffix"), farbeVorzeichen(w)) }
+                a.rendite?.let { y += sentenceOrRate(l, 0f, y, b, t(de, "div.rendite"), ExportFormat.percentOf(it, 2, de)) }
+                a.jeAktie?.let { y += sentenceOrRate(l, 0f, y, b, t(de, "div.jeAktie"), ExportFormat.numberFrom(it, dividendDecimals(it), de) + " " + dw) }
+                a.quote?.let { y += sentenceOrRate(l, 0f, y, b, t(de, "div.quote"), ExportFormat.percentOf(it, if (it < 10.0) 1 else 0, de)) }
+                growthRows(v).forEach { (k, w) -> y += sentenceOrRate(l, 0f, y, b, t(de, k), ExportFormat.percentOf(w, 1, de, true) + t(de, "bew.paSuffix"), signColor(w)) }
                 if (v.jahre.size >= 2) {
                     y += 3f
-                    y += hinweis(l, y, b, t(de, "div.jahre", dw) + (if (a.laufend != null) ", " + t(de, "div.laufendKurz") else ""))
-                    y += jahresBalken(l, 0f, y, b, 38f, v.jahre.takeLast(if (a.laufend != null) 7 else 8), de, a.faktor, a.laufend)
+                    y += noteFor(l, y, b, t(de, "div.jahre", dw) + (if (a.laufend != null) ", " + t(de, "div.laufendKurz") else ""))
+                    y += yearlyBars(l, 0f, y, b, 38f, v.jahre.takeLast(if (a.laufend != null) 7 else 8), de, a.faktor, a.laufend)
                 }
                 y
             }
         }
         d.landRisiko?.let { lr ->
-            aus += Karte(t(de, "card.land"), LAND_QUELLEN) { l, b -> landKarte(l, b, lr, de) }
+            aus += Karte(t(de, "card.land"), LAND_QUELLEN) { l, b -> drawCountryCard(l, b, lr, de) }
         }
-        if (d.insider.isNotEmpty() || d.halter.isNotEmpty()) aus += Karte(t(de, "card.insider"), d.insiderQuellen) { l, b -> insiderKarte(l, b, d, de) }
+        if (d.insider.isNotEmpty() || d.halter.isNotEmpty()) aus += Karte(t(de, "card.insider"), d.insiderQuellen) { l, b -> drawInsiderCard(l, b, d, de) }
         d.konzern?.takeIf { it.mutter.isNotBlank() || it.leitung.isNotEmpty() || it.toechter > 0 }?.let { k ->
             aus += Karte(t(de, "card.konzern"), listOf("gleif", "wikipedia", "sec")) { l, b ->
-                var y = kartenTitel(l, b, t(de, "card.konzern"))
-                if (d.land.isNotBlank()) y += satz(l, 0f, y, b, t(de, "geschaeft.land"), d.land)
-                if (k.mutter.isNotBlank()) y += kurzSatz(l, y, b, t(de, "konzern.mutter"), k.mutter)
-                k.leitung.take(2).forEach { (n, r) -> y += kurzSatz(l, y, b, r, n) }
-                if (d.fuehrungswechsel.isNotBlank()) y += hinweis(l, y, b, t(de, "konzern.wechselKurz"))
-                if (d.mitarbeiter > 0) y += satz(l, 0f, y, b, t(de, "geschaeft.mitarbeiter"), ExportFormat.zahl(d.mitarbeiter.toDouble(), 0, de))
-                if (k.toechter > 0) y += satz(l, 0f, y, b, t(de, "konzern.toechter"), toechterText(k) { key, w -> t(de, key, *w) })
+                var y = cardHeading(l, b, t(de, "card.konzern"))
+                if (d.land.isNotBlank()) y += sentenceOrRate(l, 0f, y, b, t(de, "geschaeft.land"), d.land)
+                if (k.mutter.isNotBlank()) y += drawShortLine(l, y, b, t(de, "konzern.mutter"), k.mutter)
+                k.leitung.take(2).forEach { (n, r) -> y += drawShortLine(l, y, b, r, n) }
+                if (d.fuehrungswechsel.isNotBlank()) y += noteFor(l, y, b, t(de, "konzern.wechselKurz"))
+                if (d.mitarbeiter > 0) y += sentenceOrRate(l, 0f, y, b, t(de, "geschaeft.mitarbeiter"), ExportFormat.numberFrom(d.mitarbeiter.toDouble(), 0, de))
+                if (k.toechter > 0) y += sentenceOrRate(l, 0f, y, b, t(de, "konzern.toechter"), subsidiariesText(k) { key, w -> t(de, key, *w) })
                 y
             }
         }
@@ -1012,51 +1012,51 @@ object ExportBericht {
     }
 
     // label left, name right; long labels (e.g. English SEC titles) wrap on the left so nothing runs into the names
-    internal fun kurzSatz(l: Leinwand, y: Float, b: Float, label: String, wert: String, groesse: Float = 8.3f): Float {
-        val cleanLabel = ExportSchrift.bereinigen(label)
-        val cleanWert = ExportSchrift.bereinigen(wert)
+    internal fun drawShortLine(l: Leinwand, y: Float, b: Float, label: String, wert: String, groesse: Float = 8.3f): Float {
+        val cleanLabel = ExportSchrift.tidyUp(label)
+        val cleanWert = ExportSchrift.tidyUp(wert)
         val zeileH = groesse * 1.3f
-        val lb = ExportSchrift.breite(cleanLabel, groesse)
+        val lb = ExportSchrift.breadthOf(cleanLabel, groesse)
         val platz = b - lb - 8f
         if (platz > 0f) {
-            val wz = ExportSchrift.umbrechen(cleanWert, groesse, true, platz)
-            if (wz.all { ExportSchrift.breite(it, groesse, true) <= platz }) {
+            val wz = ExportSchrift.wrapText(cleanWert, groesse, true, platz)
+            if (wz.all { ExportSchrift.breadthOf(it, groesse, true) <= platz }) {
                 l.text(0f, y, label, groesse, ExportFarbe.GRAU)
                 wz.forEachIndexed { i, s -> l.text(b, y + i * zeileH, s, groesse, ExportFarbe.TEXT, true, SeitenAusrichtung.RECHTS) }
                 return max(1, wz.size) * zeileH + groesse * 0.15f
             }
         }
-        val wb = ExportSchrift.breite(cleanWert, groesse, true)
+        val wb = ExportSchrift.breadthOf(cleanWert, groesse, true)
         val wertSpalte = min(wb, b * 0.48f).coerceAtLeast(40f)
         val labelSpalte = (b - wertSpalte - 8f).coerceAtLeast(40f)
-        val lz = ExportSchrift.umbrechen(cleanLabel, groesse, false, labelSpalte)
-        val wz = ExportSchrift.umbrechen(cleanWert, groesse, true, wertSpalte)
-        val maxL = lz.maxOfOrNull { ExportSchrift.breite(it, groesse, false) } ?: 0f
-        val maxW = wz.maxOfOrNull { ExportSchrift.breite(it, groesse, true) } ?: 0f
+        val lz = ExportSchrift.wrapText(cleanLabel, groesse, false, labelSpalte)
+        val wz = ExportSchrift.wrapText(cleanWert, groesse, true, wertSpalte)
+        val maxL = lz.maxOfOrNull { ExportSchrift.breadthOf(it, groesse, false) } ?: 0f
+        val maxW = wz.maxOfOrNull { ExportSchrift.breadthOf(it, groesse, true) } ?: 0f
         if (maxL + 8f + maxW <= b) {
             lz.forEachIndexed { i, s -> l.text(0f, y + i * zeileH, s, groesse, ExportFarbe.GRAU) }
             wz.forEachIndexed { i, s -> l.text(b, y + i * zeileH, s, groesse, ExportFarbe.TEXT, true, SeitenAusrichtung.RECHTS) }
             return max(1, max(lz.size, wz.size)) * zeileH + groesse * 0.15f
         }
-        val lzVoll = ExportSchrift.umbrechen(cleanLabel, groesse, false, b)
-        val wzVoll = ExportSchrift.umbrechen(cleanWert, groesse, true, b)
+        val lzVoll = ExportSchrift.wrapText(cleanLabel, groesse, false, b)
+        val wzVoll = ExportSchrift.wrapText(cleanWert, groesse, true, b)
         lzVoll.forEachIndexed { i, s -> l.text(0f, y + i * zeileH, s, groesse, ExportFarbe.GRAU) }
         val wy = y + max(1, lzVoll.size) * zeileH
         wzVoll.forEachIndexed { i, s -> l.text(b, wy + i * zeileH, s, groesse, ExportFarbe.TEXT, true, SeitenAusrichtung.RECHTS) }
         return (max(1, lzVoll.size) + max(1, wzVoll.size)) * zeileH + groesse * 0.15f
     }
 
-    private fun analystenKarte(l: Leinwand, b: Float, a: ExportDaten.Analysten, d: ExportDaten, de: Boolean): Float {
-        var y = kartenTitel(l, b, t(de, "card.analysten"))
+    private fun drawAnalystCard(l: Leinwand, b: Float, a: ExportDaten.Analysten, d: ExportDaten, de: Boolean): Float {
+        var y = cardHeading(l, b, t(de, "card.analysten"))
         // currency of the targets: the trading currency, or the named one if conversion was not possible
         val w = a.waehrung.ifBlank { d.waehrung }
-        if (a.anzahl > 0) y += satz(l, 0f, y, b, t(de, "an.anzahl"), a.anzahl.toString())
+        if (a.anzahl > 0) y += sentenceOrRate(l, 0f, y, b, t(de, "an.anzahl"), a.anzahl.toString())
         a.note?.takeIf { it in 1.0..5.0 }?.let { n ->
-            y += satz(l, 0f, y, b, t(de, "an.note"), t(de, "an.noteWert", ExportFormat.zahl(n, 1, de)) + ", " + t(de, "an.wort." + noteStufe(n)))
+            y += sentenceOrRate(l, 0f, y, b, t(de, "an.note"), t(de, "an.noteWert", ExportFormat.numberFrom(n, 1, de)) + ", " + t(de, "an.wort." + gradeLevel(n)))
             // scale 1 to 5 with marker, the ends are labeled (1 is on the right)
-            l.rechteck(0f, y + 5f, b, 5f, ExportFarbe.GRAU_HELL, radius = 2.5f)
+            l.drawBox(0f, y + 5f, b, 5f, ExportFarbe.GRAU_HELL, radius = 2.5f)
             val x = ((5.0 - n) / 4.0 * b).toFloat()
-            l.dreieck(x, y + 2.5f, 6f, false, ExportFarbe.BLAU)
+            l.drawTriangle(x, y + 2.5f, 6f, false, ExportFarbe.BLAU)
             y += 12f
             l.text(0f, y, t(de, "an.skalaLinks"), 6.5f, ExportFarbe.GRAU)
             l.text(b, y, t(de, "an.skalaRechts"), 6.5f, ExportFarbe.GRAU, false, SeitenAusrichtung.RECHTS)
@@ -1067,75 +1067,75 @@ object ExportBericht {
         if (mittel != null && mittel > 0) {
             val abstand = kurs?.takeIf { it > 0 }?.let { (mittel / it - 1.0) }
             // euro value of the target on the same line (if it fits next to the label); the exchange rate is at the top of the page, here only if no euro price is shown there
-            val zielText = ExportFormat.preis(mittel, de) + " " + w
-            val eur = if (a.waehrung.isBlank()) eurWert(d, mittel, de) else null
+            val zielText = ExportFormat.priceFor(mittel, de) + " " + w
+            val eur = if (a.waehrung.isBlank()) euroValueText(d, mittel, de) else null
             val mitEuro = eur?.let { "$zielText ($it)" }
-            val passt = mitEuro != null && ExportSchrift.breite(ExportSchrift.bereinigen(t(de, "an.ziel")), 8.3f) + ExportSchrift.breite(ExportSchrift.bereinigen(mitEuro), 8.3f, true) + 8f <= b
-            y += satz(l, 0f, y, b, t(de, "an.ziel"), if (passt) mitEuro!! else zielText)
-            if (eur != null && d.aenderung == null) y += hinweis(l, y, b, fxText(d, de))
-            if (abstand != null) y += satz(l, 0f, y, b, t(de, "an.abstand"), ExportFormat.anteil(abstand, 1, de, true), farbeVorzeichen(abstand))
-            if (zieleVeraltet(d)) y += hinweis(l, y, b, t(de, "an.veraltet"))
+            val passt = mitEuro != null && ExportSchrift.breadthOf(ExportSchrift.tidyUp(t(de, "an.ziel")), 8.3f) + ExportSchrift.breadthOf(ExportSchrift.tidyUp(mitEuro), 8.3f, true) + 8f <= b
+            y += sentenceOrRate(l, 0f, y, b, t(de, "an.ziel"), if (passt) mitEuro!! else zielText)
+            if (eur != null && d.aenderung == null) y += noteFor(l, y, b, fxText(d, de))
+            if (abstand != null) y += sentenceOrRate(l, 0f, y, b, t(de, "an.abstand"), ExportFormat.shareOf(abstand, 1, de, true), signColor(abstand))
+            if (areTargetsStale(d)) y += noteFor(l, y, b, t(de, "an.veraltet"))
             if (tief != null && hoch != null && hoch > tief) {
                 val lo = min(tief, kurs ?: tief) * 0.97
                 val hi = max(hoch, kurs ?: hoch) * 1.03
                 fun px(v: Double) = ((v - lo) / (hi - lo) * b).toFloat()
-                l.rechteck(0f, y + 3f, b, 4f, ExportFarbe.GRAU_HELL, radius = 2f)
-                l.rechteck(px(tief), y + 3f, px(hoch) - px(tief), 4f, ExportFarbe.BLAU_HELL, ExportFarbe.BLAU, 2f, 0.5f)
-                l.linie(px(mittel), y + 0f, px(mittel), y + 10f, ExportFarbe.BLAU, 1.4f)
-                if (kurs != null && kurs > 0) l.linie(px(kurs), y - 1f, px(kurs), y + 11f, ExportFarbe.TEXT, 1.2f)
+                l.drawBox(0f, y + 3f, b, 4f, ExportFarbe.GRAU_HELL, radius = 2f)
+                l.drawBox(px(tief), y + 3f, px(hoch) - px(tief), 4f, ExportFarbe.BLAU_HELL, ExportFarbe.BLAU, 2f, 0.5f)
+                l.lineFor(px(mittel), y + 0f, px(mittel), y + 10f, ExportFarbe.BLAU, 1.4f)
+                if (kurs != null && kurs > 0) l.lineFor(px(kurs), y - 1f, px(kurs), y + 11f, ExportFarbe.TEXT, 1.2f)
                 y += 13f
                 // range on one line so that no labels overlap
-                y += satz(l, 0f, y, b, t(de, "an.spanne"), ExportFormat.preis(tief, de) + (if (de) " bis " else " to ") + ExportFormat.preis(hoch, de) + " " + w)
-                l.text(0f, y, t(de, "an.legende", (kurs?.let { ExportFormat.preis(it, de) + " " + w } ?: "")), 6.8f, ExportFarbe.GRAU)
+                y += sentenceOrRate(l, 0f, y, b, t(de, "an.spanne"), ExportFormat.priceFor(tief, de) + (if (de) " bis " else " to ") + ExportFormat.priceFor(hoch, de) + " " + w)
+                l.text(0f, y, t(de, "an.legende", (kurs?.let { ExportFormat.priceFor(it, de) + " " + w } ?: "")), 6.8f, ExportFarbe.GRAU)
                 y += 9f
             }
-            if (kurs != null && kurs > 0 && tief != null && kurs < tief) y += hinweis(l, y, b, t(de, "an.unterTief"))
-            if (kurs != null && kurs > 0 && hoch != null && kurs > hoch) y += hinweis(l, y, b, t(de, "an.ueberHoch"))
-            if (a.anzahl in 1..4) y += hinweis(l, y, b, einzahl(de, "an.wenige", a.anzahl))
+            if (kurs != null && kurs > 0 && tief != null && kurs < tief) y += noteFor(l, y, b, t(de, "an.unterTief"))
+            if (kurs != null && kurs > 0 && hoch != null && kurs > hoch) y += noteFor(l, y, b, t(de, "an.ueberHoch"))
+            if (a.anzahl in 1..4) y += noteFor(l, y, b, pluralText(de, "an.wenige", a.anzahl))
         }
         return y
     }
 
     // level 1 to 5 from the grade (1 = best): up to 1.5 Kaufen, up to 2.5 eher Kaufen, up to 3.5 Halten, up to 4.5 eher Verkaufen, otherwise Verkaufen
-    private fun noteStufe(n: Double): Int = if (n < 1.5) 1 else if (n < 2.5) 2 else if (n < 3.5) 3 else if (n < 4.5) 4 else 5
+    private fun gradeLevel(n: Double): Int = if (n < 1.5) 1 else if (n < 2.5) 2 else if (n < 3.5) 3 else if (n < 4.5) 4 else 5
 
-    private fun landKarte(l: Leinwand, b: Float, lr: ExportDaten.LandDaten, de: Boolean): Float {
-        var y = kartenTitel(l, b, t(de, "card.land"))
-        y += kurzSatz(l, y, b, t(de, "land.land"), lr.name)
+    private fun drawCountryCard(l: Leinwand, b: Float, lr: ExportDaten.LandDaten, de: Boolean): Float {
+        var y = cardHeading(l, b, t(de, "card.land"))
+        y += drawShortLine(l, y, b, t(de, "land.land"), lr.name)
         lr.punkte?.let { p ->
-            y += satz(l, 0f, y, b, t(de, "land.punkte"), t(de, "land.punkteWert", ExportFormat.zahl(p, 0, de)), landFarbe(p))
-            y += landSkala(l, 0f, y, b, p) + 3f
-            lr.bausteine.firstOrNull { it.first == "BASIS" }?.let { (_, w) -> y += satz(l, 0f, y, b, t(de, "land.BASIS"), ExportFormat.zahl(w, 0, de), ExportFarbe.TEXT, 7.6f) }
-            landAbzuege(lr, false).sortedBy { it.second }.take(3).forEach { (k, w) ->
-                y += satz(l, 0f, y, b, t(de, "land.$k"), ExportFormat.zahl(w, 0, de), ExportFarbe.ROT, 7.6f)
+            y += sentenceOrRate(l, 0f, y, b, t(de, "land.punkte"), t(de, "land.punkteWert", ExportFormat.numberFrom(p, 0, de)), countryColor(p))
+            y += drawCountryScale(l, 0f, y, b, p) + 3f
+            lr.bausteine.firstOrNull { it.first == "BASIS" }?.let { (_, w) -> y += sentenceOrRate(l, 0f, y, b, t(de, "land.BASIS"), ExportFormat.numberFrom(w, 0, de), ExportFarbe.TEXT, 7.6f) }
+            countryDeductions(lr, false).sortedBy { it.second }.take(3).forEach { (k, w) ->
+                y += sentenceOrRate(l, 0f, y, b, t(de, "land.$k"), ExportFormat.numberFrom(w, 0, de), ExportFarbe.ROT, 7.6f)
             }
         }
         return y
     }
 
-    private fun landFarbe(p: Double) = if (p >= 60.0) ExportFarbe.GRUEN else if (p >= 40.0) ExportFarbe.AMBER else ExportFarbe.ROT
+    private fun countryColor(p: Double) = if (p >= 60.0) ExportFarbe.GRUEN else if (p >= 40.0) ExportFarbe.AMBER else ExportFarbe.ROT
 
     // scale 0 to 100 in three sections with marker
-    private fun landSkala(l: Leinwand, x: Float, y: Float, b: Float, p: Double): Float {
+    private fun drawCountryScale(l: Leinwand, x: Float, y: Float, b: Float, p: Double): Float {
         val dritte = b / 5f
-        l.rechteck(x, y + 4f, dritte * 2f, 5f, 0xF0B4B4)
-        l.rechteck(x + dritte * 2f, y + 4f, dritte, 5f, 0xF3D9A4)
-        l.rechteck(x + dritte * 3f, y + 4f, dritte * 2f, 5f, 0xA9DDBF)
-        l.dreieck(x + (p.coerceIn(0.0, 100.0) / 100.0 * b).toFloat(), y + 1.5f, 6f, false, ExportFarbe.TEXT)
+        l.drawBox(x, y + 4f, dritte * 2f, 5f, 0xF0B4B4)
+        l.drawBox(x + dritte * 2f, y + 4f, dritte, 5f, 0xF3D9A4)
+        l.drawBox(x + dritte * 3f, y + 4f, dritte * 2f, 5f, 0xA9DDBF)
+        l.drawTriangle(x + (p.coerceIn(0.0, 100.0) / 100.0 * b).toFloat(), y + 1.5f, 6f, false, ExportFarbe.TEXT)
         return 12f
     }
 
     private class InsiderSumme(val nK: Int, val nV: Int, val tK: String, val tV: String, val aK: Double, val aV: Double)
 
     // sums only if all amounts have the same currency; otherwise the filings are counted (bars) and the amount is shown as a dash
-    private fun insiderSumme(d: ExportDaten, de: Boolean): InsiderSumme {
+    private fun insiderTotal(d: ExportDaten, de: Boolean): InsiderSumme {
         val k = d.insider.filter { it.kauf }
         val v = d.insider.filter { !it.kauf }
         val waehrungen = d.insider.filter { it.wert != null }.map { it.waehrung }.distinct()
         val einheitlich = waehrungen.size == 1
         val sk = k.sumOf { it.wert ?: 0.0 }
         val sv = v.sumOf { it.wert ?: 0.0 }
-        fun text(summe: Double) = if (einheitlich) ExportFormat.kompakt(summe, de) + " " + waehrungen[0] else "–"
+        fun text(summe: Double) = if (einheitlich) ExportFormat.compacted(summe, de) + " " + waehrungen[0] else "–"
         val gross = max(sk, sv)
         val grossN = max(k.size, v.size).coerceAtLeast(1).toDouble()
         val aK = if (einheitlich && gross > 0.0) sk / gross else k.size / grossN
@@ -1143,31 +1143,31 @@ object ExportBericht {
         return InsiderSumme(k.size, v.size, text(sk), text(sv), aK, aV)
     }
 
-    private fun insiderKarte(l: Leinwand, b: Float, d: ExportDaten, de: Boolean): Float {
-        var y = kartenTitel(l, b, t(de, "card.insider"))
+    private fun drawInsiderCard(l: Leinwand, b: Float, d: ExportDaten, de: Boolean): Float {
+        var y = cardHeading(l, b, t(de, "card.insider"))
         if (d.insider.isNotEmpty()) {
-            val s = insiderSumme(d, de)
-            val iz = insiderZahlen(d, de)
-            fun balken(label: String, anzahl: Int, personen: Int, text: String, anteil: Double, farbe: Int, hoch: Boolean) {
-                l.dreieck(4f, y + 5f, 6f, hoch, farbe)
-                l.text(12f, y, t(de, label, meldungenText(anzahl, de), personenText(personen, de)), 8.3f, ExportFarbe.GRAU)
+            val s = insiderTotal(d, de)
+            val iz = insiderCounts(d, de)
+            fun barFor(label: String, anzahl: Int, personen: Int, text: String, anteil: Double, farbe: Int, hoch: Boolean) {
+                l.drawTriangle(4f, y + 5f, 6f, hoch, farbe)
+                l.text(12f, y, t(de, label, filingCountText(anzahl, de), personCountText(personen, de)), 8.3f, ExportFarbe.GRAU)
                 l.text(b, y, text, 8.3f, ExportFarbe.TEXT, true, SeitenAusrichtung.RECHTS)
                 y += 12f
-                l.rechteck(0f, y, b, 4f, ExportFarbe.GRAU_HELL, radius = 2f)
-                l.rechteck(0f, y, max(2f, (anteil * b).toFloat()), 4f, farbe, radius = 2f)
+                l.drawBox(0f, y, b, 4f, ExportFarbe.GRAU_HELL, radius = 2f)
+                l.drawBox(0f, y, max(2f, (anteil * b).toFloat()), 4f, farbe, radius = 2f)
                 y += 9f
             }
-            balken("ins.kaeufe", s.nK, iz.personenKauf, s.tK, s.aK, ExportFarbe.GRUEN, true)
-            balken("ins.verkaeufe", s.nV, iz.personenVerkauf, s.tV, s.aV, ExportFarbe.ROT, false)
-            y += hinweis(l, y, b, t(de, "ins.zeitraum"))
+            barFor("ins.kaeufe", s.nK, iz.personenKauf, s.tK, s.aK, ExportFarbe.GRUEN, true)
+            barFor("ins.verkaeufe", s.nV, iz.personenVerkauf, s.tV, s.aV, ExportFarbe.ROT, false)
+            y += noteFor(l, y, b, t(de, "ins.zeitraum"))
         }
-        d.halter.firstOrNull()?.let { h -> y += kurzSatz(l, y, b, t(de, "halter.groesster"), h.name + ", " + ExportFormat.prozent(h.anteil, 1, de)) }
+        d.halter.firstOrNull()?.let { h -> y += drawShortLine(l, y, b, t(de, "halter.groesster"), h.name + ", " + ExportFormat.percentOf(h.anteil, 1, de)) }
         return y
     }
 
     // bars per calendar year with the value above (if it fits above the bar) and a four-digit year below; faktor converts the values
     // laufend: the current year to date as the last, lighter bar with an asterisk
-    private fun jahresBalken(l: Leinwand, x: Float, y: Float, b: Float, h: Float, jahre: List<Pair<Int, Double>>, de: Boolean, faktor: Double = 1.0, laufend: Pair<Int, Double>? = null): Float {
+    private fun yearlyBars(l: Leinwand, x: Float, y: Float, b: Float, h: Float, jahre: List<Pair<Int, Double>>, de: Boolean, faktor: Double = 1.0, laufend: Pair<Int, Double>? = null): Float {
         val alle = if (laufend != null) jahre + laufend else jahre
         val gross = alle.maxOf { it.second }.coerceAtLeast(1e-9)
         // one number of decimal places for all bars: based on the largest value, small amounts with three
@@ -1177,9 +1177,9 @@ object ExportBericht {
         alle.forEachIndexed { i, (jahr, w) ->
             val istLaufend = laufend != null && i == alle.size - 1
             val bh = (w / gross * (h - kopf)).toFloat().coerceAtLeast(1f)
-            l.rechteck(x + i * breite + breite * 0.18f, y + h - bh, breite * 0.64f, bh, if (istLaufend) 0x8FB3F0 else ExportFarbe.BLAU)
-            val wert = ExportFormat.zahl(w * faktor, nk, de)
-            if (ExportSchrift.breite(wert, 5.8f, false) <= breite * 0.98f) l.text(x + i * breite + breite / 2f, y + h - bh - 7.5f, wert, 5.8f, ExportFarbe.TEXT, false, SeitenAusrichtung.MITTE)
+            l.drawBox(x + i * breite + breite * 0.18f, y + h - bh, breite * 0.64f, bh, if (istLaufend) 0x8FB3F0 else ExportFarbe.BLAU)
+            val wert = ExportFormat.numberFrom(w * faktor, nk, de)
+            if (ExportSchrift.breadthOf(wert, 5.8f, false) <= breite * 0.98f) l.text(x + i * breite + breite / 2f, y + h - bh - 7.5f, wert, 5.8f, ExportFarbe.TEXT, false, SeitenAusrichtung.MITTE)
             l.text(x + i * breite + breite / 2f, y + h + 2f, jahr.toString() + (if (istLaufend) "*" else ""), 7f, ExportFarbe.GRAU, false, SeitenAusrichtung.MITTE)
         }
         return h + 11f
@@ -1192,37 +1192,37 @@ object ExportBericht {
     internal const val ZINSSATZ_MIN = 0.5
     internal const val ZINSSATZ_MAX = 30.0
 
-    internal fun zinssatzPlausibel(satz: Double): Boolean = satz.isFinite() && satz in ZINSSATZ_MIN..ZINSSATZ_MAX
+    internal fun isPlausibleInterestRate(satz: Double): Boolean = satz.isFinite() && satz in ZINSSATZ_MIN..ZINSSATZ_MAX
 
     // past earnings growth per year: the same calculation as the page (annual earnings of the profile), without them from the annual financial statements
-    internal fun bisherWert(d: ExportDaten): Double? =
-        if (d.wachstum != null) d.wachstum.bisher else ReverseDcf.bisher(d.jahre.mapNotNull { it.nettogewinn }.takeIf { it.size >= 3 } ?: emptyList())
+    internal fun pastGrowthValue(d: ExportDaten): Double? =
+        if (d.wachstum != null) d.wachstum.bisher else ReverseDcf.pastGrowth(d.jahre.mapNotNull { it.nettogewinn }.takeIf { it.size >= 3 } ?: emptyList())
 
-    internal fun eingepreist(d: ExportDaten): Pair<ReverseDcf.Ergebnis, Double>? {
+    internal fun pricedInGrowth(d: ExportDaten): Pair<ReverseDcf.Ergebnis, Double>? {
         d.wachstum?.let { w -> return if (w.noetig.ausserhalb) null else w.noetig to w.ziel }
         val m = d.multiplikatoren ?: return null
         val kgv = m.kgv?.takeIf { it > 0.0 && it.isFinite() } ?: return null
-        val ziel = Bewertungsblick.zielKgv(m.brancheKgv)
+        val ziel = Bewertungsblick.targetPe(m.brancheKgv)
         // [RM-5] with the dividend yield as on the security page (the dividends of the ten years count)
-        val e = ReverseDcf.wachstum(kgv, 8.0, ziel, dividendenrendite = d.dividende?.rendite ?: 0.0)?.takeIf { !it.ausserhalb } ?: return null
+        val e = ReverseDcf.growthOf(kgv, 8.0, ziel, dividendenrendite = d.dividende?.rendite ?: 0.0)?.takeIf { !it.ausserhalb } ?: return null
         return e to ziel
     }
 
     // ------------------------------------------------------------ Short overview
 
     // line "Nicht auf dieser Seite: ...", wrapped to the width of the sheet
-    internal fun kurzFehlt(text: String): List<String> = ExportSchrift.umbrechen(ExportSchrift.bereinigen(text), 7.2f, false, INNEN)
+    internal fun missingLines(text: String): List<String> = ExportSchrift.wrapText(ExportSchrift.tidyUp(text), 7.2f, false, INNEN)
 
     // minimum distance between the left note and the right price column in the header
     internal const val KOPF_ABSTAND = 10f
 
-    private fun kurzBlatt(d: ExportDaten, de: Boolean, imBericht: Boolean = false): Pair<Leinwand, Set<String>> {
+    private fun summarySheet(d: ExportDaten, de: Boolean, imBericht: Boolean = false): Pair<Leinwand, Set<String>> {
         val l = Leinwand()
         // header
-        val nameH = l.absatz(RAND, RAND, 345f, d.name, 18f, ExportFarbe.TEXT, true)
+        val nameH = l.drawParagraph(RAND, RAND, 345f, d.name, 18f, ExportFarbe.TEXT, true)
         val untertitel = listOf(d.symbol, d.sektor.ifBlank { d.branche }).filter { it.isNotBlank() }.joinToString(", ")
         // [0.84] the subtitle wraps at 345 pt; the short-version mark follows the last line
-        val utZeilen = ExportSchrift.umbrechen(ExportSchrift.bereinigen(untertitel), 8.8f, false, 345f)
+        val utZeilen = ExportSchrift.wrapText(ExportSchrift.tidyUp(untertitel), 8.8f, false, 345f)
         var uw = 0f
         utZeilen.forEachIndexed { i, s -> uw = l.text(RAND, RAND + nameH + 2f + i * 11.5f, s, 8.8f, ExportFarbe.GRAU) }
         val utExtra = if (utZeilen.size > 1) (utZeilen.size - 1) * 11.5f else 0f
@@ -1230,8 +1230,8 @@ object ExportBericht {
         if (imBericht) {
             val kf = t(de, "kurz.kurzfassung")
             val trenner = if (untertitel.isBlank()) "" else "  "
-            val tb = ExportSchrift.breite(trenner, 7.4f)
-            if (uw + tb + ExportSchrift.breite(kf, 7.4f) <= 345f) {
+            val tb = ExportSchrift.breadthOf(trenner, 7.4f)
+            if (uw + tb + ExportSchrift.breadthOf(kf, 7.4f) <= 345f) {
                 if (trenner.isNotEmpty()) l.text(RAND + uw, RAND + nameH + 3.2f + utExtra, trenner, 7.4f, ExportFarbe.GRAU)
                 l.text(RAND + uw + tb, RAND + nameH + 3.2f + utExtra, kf, 7.4f, ExportFarbe.GRAU)
             } else {
@@ -1243,101 +1243,101 @@ object ExportBericht {
         // lines of the right price column: baseline and left edge, so that no note on the left runs into it
         val rechts = ArrayList<Pair<Float, Float>>()
         d.kurs?.let { k ->
-            val kt = ExportFormat.preis(k, de) + " " + d.waehrung
+            val kt = ExportFormat.priceFor(k, de) + " " + d.waehrung
             l.text(BREITE - RAND, ky, kt, 18f, ExportFarbe.TEXT, true, SeitenAusrichtung.RECHTS)
-            rechts += ky to (BREITE - RAND - ExportSchrift.breite(ExportSchrift.bereinigen(kt), 18f, true))
+            rechts += ky to (BREITE - RAND - ExportSchrift.breadthOf(ExportSchrift.tidyUp(kt), 18f, true))
             ky += 24f
         }
         d.aenderung?.let { a ->
-            val s = ExportFormat.prozent(a, 2, de, true)
-            val bw = ExportSchrift.breite(ExportSchrift.bereinigen(s), 9.5f, true)
-            l.text(BREITE - RAND, ky, s, 9.5f, farbeVorzeichen(a), true, SeitenAusrichtung.RECHTS)
-            if (a != 0.0) l.dreieck(BREITE - RAND - bw - 8f, ky + 5.2f, 7f, a > 0, farbeVorzeichen(a))
+            val s = ExportFormat.percentOf(a, 2, de, true)
+            val bw = ExportSchrift.breadthOf(ExportSchrift.tidyUp(s), 9.5f, true)
+            l.text(BREITE - RAND, ky, s, 9.5f, signColor(a), true, SeitenAusrichtung.RECHTS)
+            if (a != 0.0) l.drawTriangle(BREITE - RAND - bw - 8f, ky + 5.2f, 7f, a > 0, signColor(a))
             // price in euros on the same line to the left of the change (without changing the column height)
             val eur = d.kurs?.takeIf { d.waehrung.isNotBlank() && d.waehrung != "EUR" && d.eurJeEinheit > 0.0 && d.eurJeEinheit.isFinite() }
-                ?.let { "≈ " + ExportFormat.preis(it * d.eurJeEinheit, de) + " EUR" }
+                ?.let { "≈ " + ExportFormat.priceFor(it * d.eurJeEinheit, de) + " EUR" }
             // the period of the change is shown with it, left of the arrow; the euro price moves to the left
             val vt = t(de, "kurz.aenderungVortag")
-            val vtB = ExportSchrift.breite(ExportSchrift.bereinigen(vt), 6.8f)
+            val vtB = ExportSchrift.breadthOf(ExportSchrift.tidyUp(vt), 6.8f)
             l.text(BREITE - RAND - bw - 18f, ky + 1.6f, vt, 6.8f, ExportFarbe.GRAU, false, SeitenAusrichtung.RECHTS)
             if (eur != null) l.text(BREITE - RAND - bw - 18f - vtB - 8f, ky + 1f, eur, 7.6f, ExportFarbe.GRAU, false, SeitenAusrichtung.RECHTS)
-            rechts += ky to (BREITE - RAND - bw - 18f - vtB - (if (eur != null) 8f + ExportSchrift.breite(ExportSchrift.bereinigen(eur), 7.6f) else 0f))
+            rechts += ky to (BREITE - RAND - bw - 18f - vtB - (if (eur != null) 8f + ExportSchrift.breadthOf(ExportSchrift.tidyUp(eur), 7.6f) else 0f))
             ky += 14f
         }
         if (d.kursStand.isNotBlank()) {
             l.text(BREITE - RAND, ky, d.kursStand, 7f, ExportFarbe.GRAU, false, SeitenAusrichtung.RECHTS)
-            rechts += ky to (BREITE - RAND - ExportSchrift.breite(ExportSchrift.bereinigen(d.kursStand), 7f))
+            rechts += ky to (BREITE - RAND - ExportSchrift.breadthOf(ExportSchrift.tidyUp(d.kursStand), 7f))
             ky += 10f
         }
         val standText = t(de, "fuss.stand", d.stand)
         l.text(BREITE - RAND, ky, standText, 7f, ExportFarbe.GRAU, false, SeitenAusrichtung.RECHTS)
-        rechts += ky to (BREITE - RAND - ExportSchrift.breite(ExportSchrift.bereinigen(standText), 7f))
+        rechts += ky to (BREITE - RAND - ExportSchrift.breadthOf(ExportSchrift.tidyUp(standText), 7f))
         ky += 11f
         // The short overview is in the security's trading currency, not in the app's display currency: one line
         // below the name says so, left of the price column (costs no height as long as the price column is taller)
         // If a right line (e.g. the price date with a long exchange name) runs into the note line, the note goes below it
-        fun hinweisKopf(text: String) {
-            val w = ExportSchrift.breite(ExportSchrift.bereinigen(text), 7.2f)
+        fun noteHeader(text: String) {
+            val w = ExportSchrift.breadthOf(ExportSchrift.tidyUp(text), 7.2f)
             if (rechts.any { kotlin.math.abs(it.first - (links - 1f)) < 9f && RAND + w + KOPF_ABSTAND > it.second }) links = max(links, ky + 1f)
             l.text(RAND, links - 1f, text, 7.2f, ExportFarbe.NOTIZ)
             links += 9f
         }
         if (d.waehrung.isNotBlank()) {
-            hinweisKopf(app.tryfolio.i18n.Runde19Texte.text(de, if (d.analysten?.let { it.zielTief != null || it.zielMittel != null || it.zielHoch != null } == true) "sb.waehrung" else "sb.waehrungOhneZiele", listOf(d.waehrung)))
+            noteHeader(app.tryfolio.i18n.Runde19Texte.text(de, if (d.analysten?.let { it.zielTief != null || it.zielMittel != null || it.zielHoch != null } == true) "sb.waehrung" else "sb.waehrungOhneZiele", listOf(d.waehrung)))
             // if there is a euro value, one line states the exchange rate (once in the report)
-            if (d.aenderung != null && eurAktiv(d)) {
-                hinweisKopf(fxText(d, de))
+            if (d.aenderung != null && showsEuro(d)) {
+                noteHeader(fxText(d, de))
             }
         }
         var y = max(links, ky + 4f)
         // at a glance: rating of the models, pros and cons
-        y = schnellblick(l, y, d, de)
+        y = drawQuickView(l, y, d, de)
         // price chart of one year, high and low with date and currency
         if (d.kurve.size >= 2) {
             val h = 90f
-            l.rechteck(RAND, y, INNEN, h, ExportFarbe.KARTE, null, 6f)
+            l.drawBox(RAND, y, INNEN, h, ExportFarbe.KARTE, null, 6f)
             l.text(RAND + 10f, y + 7f, t(de, "kurz.chartSchluss"), 8f, ExportFarbe.GRAU, true)
             // [0.83] high and low count only closing prices: the current price at the end is not one if the trading day is not finished
-            val sp = ExportSchluss.spanne(schlussKurve(d)) ?: ExportSchluss.spanne(d.kurve)!!
+            val sp = ExportSchluss.spreadOf(closingCurve(d)) ?: ExportSchluss.spreadOf(d.kurve)!!
             val hoch = sp.hoch; val tief = sp.tief
             val iHoch = sp.iHoch; val iTief = sp.iTief
             val wz = if (d.waehrung.isBlank()) "" else " " + d.waehrung
-            val tagH = d.kurveZeit.getOrNull(iHoch)?.let { ExportFormat.datum(it, de, anzeigeZone(d)) }
-            val tagT = d.kurveZeit.getOrNull(iTief)?.let { ExportFormat.datum(it, de, anzeigeZone(d)) }
-            val ht = if (tagH != null && tagT != null) t(de, "kurz.hochTiefTag", ExportFormat.preis(hoch, de) + wz, tagH, ExportFormat.preis(tief, de) + wz, tagT)
-            else t(de, "kurz.hochTief", ExportFormat.preis(hoch, de) + wz, ExportFormat.preis(tief, de) + wz)
+            val tagH = d.kurveZeit.getOrNull(iHoch)?.let { ExportFormat.dateOf(it, de, displayZone(d)) }
+            val tagT = d.kurveZeit.getOrNull(iTief)?.let { ExportFormat.dateOf(it, de, displayZone(d)) }
+            val ht = if (tagH != null && tagT != null) t(de, "kurz.hochTiefTag", ExportFormat.priceFor(hoch, de) + wz, tagH, ExportFormat.priceFor(tief, de) + wz, tagT)
+            else t(de, "kurz.hochTief", ExportFormat.priceFor(hoch, de) + wz, ExportFormat.priceFor(tief, de) + wz)
             l.text(BREITE - RAND - 10f, y + 7f, ht, 7.2f, ExportFarbe.GRAU, false, SeitenAusrichtung.RECHTS)
             val achseB = 32f
             val cx = RAND + 10f + achseB; val cy = y + 20f; val cb = INNEN - 20f - achseB; val ch = 40f
-            val skala = linienchart(
+            val skala = lineChart(
                 l, cx, cy, cb, ch, listOf(d.kurve to ExportFarbe.BLAU), true,
-                achse = { v -> ExportFormat.preis(v, de) }, zeiten = d.kurveZeit, zone = anzeigeZone(d), de = de,
+                achse = { v -> ExportFormat.priceFor(v, de) }, zeiten = d.kurveZeit, zone = displayZone(d), de = de,
             )
             if (skala != null && d.kurve.size > 2) {
                 val n = d.kurve.size
-                fun punkt(i: Int, farbe: Int) {
+                fun pointOf(i: Int, farbe: Int) {
                     val px = cx + cb * i / (n - 1).toFloat()
                     val py = cy + ch - (((d.kurve[i] - skala.first) / (skala.second - skala.first)).toFloat() * ch)
-                    l.kreis(px, py, 2.6f, ExportFarbe.HINTERGRUND, farbe)
+                    l.drawDisc(px, py, 2.6f, ExportFarbe.HINTERGRUND, farbe)
                 }
-                punkt(iHoch, ExportFarbe.GRUEN)
-                punkt(iTief, ExportFarbe.ROT)
+                pointOf(iHoch, ExportFarbe.GRUEN)
+                pointOf(iTief, ExportFarbe.ROT)
             }
             // start and end price are shown with date on the line (the image has no price axis)
-            l.text(RAND + 10f, y + h - 11f, d.kurveVon + (if (d.kurveVon.isBlank()) "" else ": ") + ExportFormat.preis(d.kurve.first(), de) + wz, 6.8f, ExportFarbe.GRAU)
+            l.text(RAND + 10f, y + h - 11f, d.kurveVon + (if (d.kurveVon.isBlank()) "" else ": ") + ExportFormat.priceFor(d.kurve.first(), de) + wz, 6.8f, ExportFarbe.GRAU)
             // [0.83] if the last point is not a closing price, "aktuell" is added ("23.11.2026, aktuell: 183,40 EUR")
             val bisKopf = if (d.kurveAktuell) listOf(d.kurveBis, t(de, "kurz.aktuell")).filter { it.isNotBlank() }.joinToString(", ") else d.kurveBis
-            l.text(BREITE - RAND - 10f, y + h - 11f, bisKopf + (if (bisKopf.isBlank()) "" else ": ") + ExportFormat.preis(d.kurve.last(), de) + wz, 6.8f, ExportFarbe.GRAU, false, SeitenAusrichtung.RECHTS)
+            l.text(BREITE - RAND - 10f, y + h - 11f, bisKopf + (if (bisKopf.isBlank()) "" else ": ") + ExportFormat.priceFor(d.kurve.last(), de) + wz, 6.8f, ExportFarbe.GRAU, false, SeitenAusrichtung.RECHTS)
             y += h + 10f
         }
         // cards in two columns, the shorter one first; what does not fit is listed at the end
         val basisQuellen = buildList {
             if (d.yahooGenutzt) add("yahoo")
-            if (eurAktiv(d)) add("ezb")
+            if (showsEuro(d)) add("ezb")
         }
-        val alleKarten = karten(d, de)
+        val alleKarten = exportCards(d, de)
         val alleQuellen = d.quellenAufloeser?.invoke((basisQuellen + alleKarten.flatMap { it.quellen }).distinct()) ?: d.quellen
-        val groesstQuellenH = ExportSchrift.umbrechen(ExportSchrift.bereinigen(if (alleQuellen.isEmpty()) "" else t(de, "fuss.quellen", quellenText(alleQuellen))), 7.2f, false, INNEN).size.coerceAtMost(4) * 9f + 4f
+        val groesstQuellenH = ExportSchrift.wrapText(ExportSchrift.tidyUp(if (alleQuellen.isEmpty()) "" else t(de, "fuss.quellen", sourcesText(alleQuellen))), 7.2f, false, INNEN).size.coerceAtMost(4) * 9f + 4f
         val spaltenB = (INNEN - 12f) / 2f
         val pad = 9f
         val gemessen = alleKarten.map { k ->
@@ -1345,7 +1345,7 @@ object ExportBericht {
             val h = k.zeichne(inhalt, spaltenB - 2 * pad) + 2 * pad
             Triple(k, h, inhalt)
         }
-        fun fehltName(k: Karte) = if (k.name == t(de, "card.insider")) t(de, "kurz.insiderEinzel") else k.name
+        fun missingName(k: Karte) = if (k.name == t(de, "card.insider")) t(de, "kurz.insiderEinzel") else k.name
         // [0.85 L-2] adjust the limit dynamically to the actual number of lines of kurz.fehlt and the source block
         var reserviertFehlt = 0f
         var platziert: List<Pair<Int, Triple<Karte, Float, Leinwand>>> = emptyList()
@@ -1360,16 +1360,16 @@ object ExportBericht {
             for (item in gemessen) {
                 val reihenfolge = if (spalten[0] <= spalten[1]) listOf(0, 1) else listOf(1, 0)
                 val s = reihenfolge.firstOrNull { spalten[it] + item.second <= grenze }
-                if (s == null) { fList += fehltName(item.first); continue }
+                if (s == null) { fList += missingName(item.first); continue }
                 pList += s to item
                 spalten[s] += item.second + 10f
             }
             val ids = (basisQuellen + pList.flatMap { it.second.first.quellen }).distinct()
             val quellen = d.quellenAufloeser?.invoke(ids) ?: d.quellen
-            val quellenZeile = if (quellen.isEmpty()) "" else t(de, "fuss.quellen", quellenText(quellen))
-            val qNeu = ExportSchrift.umbrechen(ExportSchrift.bereinigen(quellenZeile), 7.2f, false, INNEN).take(4)
+            val quellenZeile = if (quellen.isEmpty()) "" else t(de, "fuss.quellen", sourcesText(quellen))
+            val qNeu = ExportSchrift.wrapText(ExportSchrift.tidyUp(quellenZeile), 7.2f, false, INNEN).take(4)
             val qhNeu = qNeu.size * 9f + 4f
-            val fzNeu = if (fList.isEmpty()) emptyList() else kurzFehlt(t(de, if (imBericht) "kurz.fehltBericht" else "kurz.fehlt", fList.joinToString(", ")))
+            val fzNeu = if (fList.isEmpty()) emptyList() else missingLines(t(de, if (imBericht) "kurz.fehltBericht" else "kurz.fehlt", fList.joinToString(", ")))
             val noetigFehlt = if (fzNeu.isEmpty()) 0f else fzNeu.size * 9f + 4f
             val maxUnten = max(if (spalten[0] > y) spalten[0] - 10f else y, if (spalten[1] > y) spalten[1] - 10f else y)
             platziert = pList
@@ -1384,8 +1384,8 @@ object ExportBericht {
         for ((s, item) in platziert) {
             val (k, h, inhalt) = item
             val x = RAND + s * (spaltenB + 12f)
-            l.rechteck(x, spaltenDraw[s], spaltenB, h, ExportFarbe.KARTE, null, 6f)
-            l.uebernehmen(inhalt, x + pad, spaltenDraw[s] + pad)
+            l.drawBox(x, spaltenDraw[s], spaltenB, h, ExportFarbe.KARTE, null, 6f)
+            l.takeOver(inhalt, x + pad, spaltenDraw[s] + pad)
             spaltenDraw[s] += h + 10f
             gezeigt += k
         }
@@ -1393,7 +1393,7 @@ object ExportBericht {
         qz.forEachIndexed { i, s -> l.text(RAND, FUSS_OBEN - quellenH + i * 9f, s, 7.2f, ExportFarbe.NOTIZ) }
         if (fehlt.isNotEmpty()) {
             // the line wraps when many cards are missing; the first line moves up, the last stays in place
-            val fz = kurzFehlt(t(de, if (imBericht) "kurz.fehltBericht" else "kurz.fehlt", fehlt.joinToString(", ")))
+            val fz = missingLines(t(de, if (imBericht) "kurz.fehltBericht" else "kurz.fehlt", fehlt.joinToString(", ")))
             fz.forEachIndexed { i, s -> l.text(RAND, FUSS_OBEN - quellenH - 2f - 9f * (fz.size - i), s, 7.2f, ExportFarbe.NOTIZ) }
         }
         return l to gezeigt.map { it.name }.toSet()
@@ -1401,8 +1401,8 @@ object ExportBericht {
 
     // Box "Auf einen Blick" (engine/ExportSchnellblick.kt): at the top the rating of the valuation models with the note right next to it
     // and a sentence giving the reason, below on the left what speaks for, on the right what speaks against. Returns the new height; y stays without content.
-    private fun schnellblick(l: Leinwand, y0: Float, d: ExportDaten, de: Boolean): Float {
-        val sb = ExportSchnellblick.berechnen(d, de)
+    private fun drawQuickView(l: Leinwand, y0: Float, d: ExportDaten, de: Boolean): Float {
+        val sb = ExportSchnellblick.calculate(d, de)
         val u = d.urteil?.takeIf { it.einstufung.isNotBlank() }
         val keine = d.keineEinstufung.isNotBlank() && u == null
         if (sb.leer && u == null && !keine) return y0
@@ -1412,43 +1412,43 @@ object ExportBericht {
         val groesse = 8.2f
         val zeile = groesse * 1.3f
         val einzug = 9f
-        fun umbruch(punkte: List<String>) = punkte.map { ExportSchrift.umbrechen(ExportSchrift.bereinigen(it), groesse, false, spalteB - einzug) }
+        fun umbruch(punkte: List<String>) = punkte.map { ExportSchrift.wrapText(ExportSchrift.tidyUp(it), groesse, false, spalteB - einzug) }
         val pro = umbruch(sb.pro)
         val kontra = umbruch(sb.kontra)
-        fun hoehe(z: List<List<String>>) = if (z.isEmpty()) zeile * 1.6f else z.sumOf { it.size } * zeile + z.size * 3f
+        fun heightOf(z: List<List<String>>) = if (z.isEmpty()) zeile * 1.6f else z.sumOf { it.size } * zeile + z.size * 3f
         // sentence below the header line: reason for the rating or, without a rating, the reason
-        val kopfText = if (u != null) grundAnzeige(d, de).ifBlank { t(de, "pk.einstufung") } else if (keine) t(de, "kurz.keineEinstufung", d.keineEinstufung) else ""
+        val kopfText = if (u != null) reasonDisplay(d, de).ifBlank { t(de, "pk.einstufung") } else if (keine) t(de, "kurz.keineEinstufung", d.keineEinstufung) else ""
         val kopfBreite = if (u != null) INNEN - 2 * pad - 118f else INNEN - 2 * pad
-        val kopfZeilen = if (kopfText.isBlank()) emptyList() else ExportSchrift.umbrechen(ExportSchrift.bereinigen(kopfText), 7.6f, false, kopfBreite)
+        val kopfZeilen = if (kopfText.isBlank()) emptyList() else ExportSchrift.wrapText(ExportSchrift.tidyUp(kopfText), 7.6f, false, kopfBreite)
         val kopf = if (kopfZeilen.isEmpty()) 16f else 17f + kopfZeilen.size * 10f + 3f
-        val h = pad + kopf + 14f + max(hoehe(pro), hoehe(kontra)) + pad
-        l.rechteck(RAND, y0, INNEN, h, ExportFarbe.KARTE, null, 6f)
+        val h = pad + kopf + 14f + max(heightOf(pro), heightOf(kontra)) + pad
+        l.drawBox(RAND, y0, INNEN, h, ExportFarbe.KARTE, null, 6f)
         val x0 = RAND + pad
         l.text(x0, y0 + pad, t(de, "pk.titel"), 9.5f, ExportFarbe.TEXT, true)
-        if (u != null) l.text(RAND + INNEN - pad, y0 + pad - 2f, einstufungAnzeige(d, de), 12f, einstufungFarbe(d), true, SeitenAusrichtung.RECHTS)
+        if (u != null) l.text(RAND + INNEN - pad, y0 + pad - 2f, ratingDisplay(d, de), 12f, ratingColor(d), true, SeitenAusrichtung.RECHTS)
         kopfZeilen.forEachIndexed { i, s -> l.text(x0, y0 + pad + 15f + i * 10f, s, 7.6f, ExportFarbe.GRAU) }
         if (u != null) l.text(RAND + INNEN - pad, y0 + pad + 15f, t(de, "urteil.hinweis"), 8.2f, ExportFarbe.ROT, true, SeitenAusrichtung.RECHTS)
         val yk = y0 + pad + kopf
-        fun spalte(x: Float, titel: String, farbe: Int, hoch: Boolean, z: List<List<String>>, leerText: String) {
-            l.dreieck(x + 4f, yk + 5f, 6f, hoch, farbe)
+        fun columnOf(x: Float, titel: String, farbe: Int, hoch: Boolean, z: List<List<String>>, leerText: String) {
+            l.drawTriangle(x + 4f, yk + 5f, 6f, hoch, farbe)
             l.text(x + 12f, yk, titel, 8.6f, farbe, true)
             var y = yk + 14f
             if (z.isEmpty()) {
-                ExportSchrift.umbrechen(ExportSchrift.bereinigen(leerText), groesse, false, spalteB).forEachIndexed { i, s -> l.text(x, y + i * zeile, s, groesse, ExportFarbe.GRAU) }
+                ExportSchrift.wrapText(ExportSchrift.tidyUp(leerText), groesse, false, spalteB).forEachIndexed { i, s -> l.text(x, y + i * zeile, s, groesse, ExportFarbe.GRAU) }
                 return
             }
             for (punkt in z) {
-                l.kreis(x + 2.5f, y + groesse * 0.5f, 1.8f, farbe)
+                l.drawDisc(x + 2.5f, y + groesse * 0.5f, 1.8f, farbe)
                 punkt.forEachIndexed { i, s -> l.text(x + einzug, y + i * zeile, s, groesse, ExportFarbe.TEXT) }
                 y += punkt.size * zeile + 3f
             }
         }
-        spalte(x0, t(de, "pk.pro"), ExportFarbe.GRUEN, true, pro, t(de, "pk.keinePro"))
-        spalte(x0 + spalteB + luecke, t(de, "pk.kontra"), ExportFarbe.ROT, false, kontra, t(de, "pk.keine"))
+        columnOf(x0, t(de, "pk.pro"), ExportFarbe.GRUEN, true, pro, t(de, "pk.keinePro"))
+        columnOf(x0 + spalteB + luecke, t(de, "pk.kontra"), ExportFarbe.ROT, false, kontra, t(de, "pk.keine"))
         return y0 + h + 10f
     }
 
-    fun kurzuebersicht(d: ExportDaten, de: Boolean): List<ExportSeite> = fertig(listOf(kurzBlatt(d, de).first), d, de)
+    fun shortOverview(d: ExportDaten, de: Boolean): List<ExportSeite> = finishedState(listOf(summarySheet(d, de).first), d, de)
 
     // ------------------------------------------------------------ Report
 
@@ -1474,17 +1474,17 @@ object ExportBericht {
 
         fun t(key: String, vararg w: String) = ExportBericht.t(de, key, *w)
 
-        fun neu() { if (l.befehle.isNotEmpty()) blaetter += l; l = Leinwand(); y = RAND; kopfBefehl = -1; ankerBefehl = -1 }
+        fun createNew() { if (l.befehle.isNotEmpty()) blaetter += l; l = Leinwand(); y = RAND; kopfBefehl = -1; ankerBefehl = -1 }
 
         // a heading with no content below never stays alone at the end of a page: it moves with the content to the new page
         // (the directory then also names the page on which the content is)
-        private fun umziehen(von: Int = kopfBefehl, vonY: Float = kopfY, ab: Int = kopfInhalt) {
+        private fun moveContent(von: Int = kopfBefehl, vonY: Float = kopfY, ab: Int = kopfInhalt) {
             val mit = l.befehle.subList(von, l.befehle.size).toList()
             repeat(mit.size) { l.befehle.removeAt(l.befehle.size - 1) }
             val dy = RAND - vonY
             val altY = y
-            neu()
-            for (c in mit) l.befehle += c.verschoben(0f, dy)
+            createNew()
+            for (c in mit) l.befehle += c.shiftedBy(0f, dy)
             y = altY + dy
             for (i in ab until inhalt.size) inhalt[i] = inhalt[i].first to (blaetter.size + 1)
         }
@@ -1492,9 +1492,9 @@ object ExportBericht {
         // [0.82] header row of the running table: repeated at the top of every following page (null outside a table)
         var tabKopf: Pair<Float, (Leinwand, Float) -> Unit>? = null
 
-        fun platz(h: Float, ueberschrift: Boolean = false, tabelle: Boolean = false) {
+        fun placeFor(h: Float, ueberschrift: Boolean = false, tabelle: Boolean = false) {
             if (y + h > FUSS_OBEN - 6f) {
-                if (kopfBefehl in 0 until l.befehle.size) umziehen() else neu()
+                if (kopfBefehl in 0 until l.befehle.size) moveContent() else createNew()
                 kopfBefehl = -1
                 if (tabelle && !ueberschrift) tabKopf?.let { (kh, zeichne) -> zeichne(l, y); y += kh }
             }
@@ -1503,71 +1503,71 @@ object ExportBericht {
 
         // [0.82] header row of a table: stays together with the first two rows (a small table entirely, zeilenGesamt = height of all rows,
         // 0 = unknown); the following block calls repeat it at the top of every following page until ende() is called
-        fun kopf(h: Float, zeilenGesamt: Float = 0f, zeile: Float = 13.5f, zeichne: (Leinwand, Float) -> Unit) {
+        fun headerOf(h: Float, zeilenGesamt: Float = 0f, zeile: Float = 13.5f, zeichne: (Leinwand, Float) -> Unit) {
             tabKopf = null
-            val noetig = SeitenRegeln.tabellenStart(h, zeilenGesamt, zeile)
+            val noetig = SeitenRegeln.tableStart(h, zeilenGesamt, zeile)
             // if there is not enough room, the heading moves with its introduction to the new page (only if it is not already at the top and not too tall)
-            if (y + noetig > FUSS_OBEN - 6f && SeitenRegeln.ankerZiehtMit(ankerBefehl in 0 until l.befehle.size, ankerY, y, RAND)) {
-                umziehen(ankerBefehl, ankerY, ankerInhalt)
+            if (y + noetig > FUSS_OBEN - 6f && SeitenRegeln.anchorMovesAlong(ankerBefehl in 0 until l.befehle.size, ankerY, y, RAND)) {
+                moveContent(ankerBefehl, ankerY, ankerInhalt)
             }
-            platz(noetig)
+            placeFor(noetig)
             ankerBefehl = -1
             zeichne(l, y)
             y += h
             tabKopf = h to zeichne
         }
 
-        fun ende() { tabKopf = null }
+        fun endOf() { tabKopf = null }
 
         // [0.82] list of entries with known height: a short one stays together, a long one breaks with at least two entries per page
-        fun liste(hs: List<Float>, zusammen: Float = SeitenRegeln.LISTE_ZUSAMMEN, zeichne: (Int) -> Unit) {
+        fun listOfItems(hs: List<Float>, zusammen: Float = SeitenRegeln.LISTE_ZUSAMMEN, zeichne: (Int) -> Unit) {
             // [0.84] the split applies to every following page: after each break the remaining entries are divided again, so that a single item is never alone
             var i = 0
             var umgebrochen = false
             while (i < hs.size) {
                 val rest = hs.subList(i, hs.size)
-                val k = SeitenRegeln.listeTeilung(rest, FUSS_OBEN - 6f - y, zusammen)
+                val k = SeitenRegeln.listSplit(rest, FUSS_OBEN - 6f - y, zusammen)
                 if (k >= rest.size || (k == 0 && umgebrochen)) { for (j in i until hs.size) zeichne(j); break }
-                if (k == 0) { platz(100_000f, false, tabKopf != null); umgebrochen = true; continue }
+                if (k == 0) { placeFor(100_000f, false, tabKopf != null); umgebrochen = true; continue }
                 for (j in i until i + k) zeichne(j)
-                platz(100_000f, false, tabKopf != null)
+                placeFor(100_000f, false, tabKopf != null)
                 umgebrochen = true
                 i += k
             }
         }
 
         // bulleted list of paragraphs (each with "• " in front), set as a list
-        fun absatzListe(texte: List<String>, groesse: Float, farbe: Int = ExportFarbe.TEXT) {
-            val hs = texte.map { ExportSchrift.umbrechen(ExportSchrift.bereinigen(it), groesse, false, INNEN).size * groesse * 1.35f + 5f }
-            liste(hs) { i -> absatz(texte[i], groesse, farbe) }
+        fun paragraphList(texte: List<String>, groesse: Float, farbe: Int = ExportFarbe.TEXT) {
+            val hs = texte.map { ExportSchrift.wrapText(ExportSchrift.tidyUp(it), groesse, false, INNEN).size * groesse * 1.35f + 5f }
+            listOfItems(hs) { i -> drawParagraph(texte[i], groesse, farbe) }
         }
 
-        private fun kopfMerken(abstandOben: Float = 0f) {
+        private fun markHeader(abstandOben: Float = 0f) {
             if (kopfBefehl < 0) { kopfBefehl = l.befehle.size; kopfY = y - abstandOben; kopfInhalt = inhalt.size; ankerBefehl = kopfBefehl; ankerY = kopfY; ankerInhalt = kopfInhalt }
         }
 
-        fun kapitel(titel: String) {
+        fun exportChapters(titel: String) {
             tabKopf = null
-            platz(110f, true)
-            kopfMerken()
+            placeFor(110f, true)
+            markHeader()
             inhalt += titel to (blaetter.size + 1)
             if (y > RAND + 1f) y += 10f
             l.text(RAND, y, titel, 14f, ExportFarbe.TEXT, true)
-            l.linie(RAND, y + 20f, BREITE - RAND, y + 20f, ExportFarbe.BLAU, 1.3f)
+            l.lineFor(RAND, y + 20f, BREITE - RAND, y + 20f, ExportFarbe.BLAU, 1.3f)
             y += 28f
         }
 
         fun unter(titel: String) {
             tabKopf = null
-            platz(60f, true)
-            kopfMerken()
+            placeFor(60f, true)
+            markHeader()
             y += 4f
             l.text(RAND, y, titel, 9.5f, ExportFarbe.TEXT, true)
             y += 15f
         }
 
-        fun absatz(text: String, groesse: Float = 8.6f, farbe: Int = ExportFarbe.TEXT) {
-            val zeilen = ExportSchrift.umbrechen(ExportSchrift.bereinigen(text), groesse, false, INNEN)
+        fun drawParagraph(text: String, groesse: Float = 8.6f, farbe: Int = ExportFarbe.TEXT) {
+            val zeilen = ExportSchrift.wrapText(ExportSchrift.tidyUp(text), groesse, false, INNEN)
             val z = groesse * 1.35f
             // [0.82] short paragraphs stay entirely on one page, long ones break with at least two lines per page (SeitenRegeln)
             var i = 0
@@ -1575,40 +1575,40 @@ object ExportBericht {
             while (i < zeilen.size) {
                 val rest = zeilen.subList(i, zeilen.size)
                 val frei = ((FUSS_OBEN - 6f - y) / z).toInt().coerceAtLeast(0)
-                var nimm = SeitenRegeln.absatzTeilung(rest, frei)
-                if (nimm == 0 && !erzwungen) { platz(100_000f); erzwungen = true; continue }
+                var nimm = SeitenRegeln.paragraphSplit(rest, frei)
+                if (nimm == 0 && !erzwungen) { placeFor(100_000f); erzwungen = true; continue }
                 if (nimm == 0) nimm = min(frei, rest.size).coerceAtLeast(1)
                 erzwungen = false
-                platz(z * nimm)
+                placeFor(z * nimm)
                 for (j in 0 until nimm) { l.text(RAND, y, rest[j], groesse, farbe); y += z }
                 i += nimm
-                if (i < zeilen.size) platz(100_000f)
+                if (i < zeilen.size) placeFor(100_000f)
             }
             y += 5f
         }
 
-        fun notiz(text: String) = absatz(text, 7.8f, ExportFarbe.NOTIZ)
+        fun noteOf(text: String) = drawParagraph(text, 7.8f, ExportFarbe.NOTIZ)
 
         fun zeile(label: String, wert: String, farbe: Int = ExportFarbe.TEXT) {
             ankerBefehl = -1
-            platz(15f, false, tabKopf != null)
+            placeFor(15f, false, tabKopf != null)
             l.text(RAND, y, label, 8.6f, ExportFarbe.GRAU)
             l.text(BREITE - RAND, y, wert, 8.6f, farbe, true, SeitenAusrichtung.RECHTS)
             y += 13.5f
-            l.linie(RAND, y - 2.5f, BREITE - RAND, y - 2.5f, ExportFarbe.LINIE, 0.5f)
+            l.lineFor(RAND, y - 2.5f, BREITE - RAND, y - 2.5f, ExportFarbe.LINIE, 0.5f)
         }
 
         fun block(h: Float, zeichne: (Leinwand, Float) -> Unit) {
             ankerBefehl = -1
-            platz(h, false, tabKopf != null)
+            placeFor(h, false, tabKopf != null)
             zeichne(l, y)
             y += h
         }
     }
 
     // table of contents at the top of page 2: short version and the existing chapters with their page
-    private fun inhaltZeichnen(b: Bau, toc: List<Pair<String, Int>>) {
-        b.platz(30f + (toc.size + 1) * 12.5f)
+    private fun drawContents(b: Bau, toc: List<Pair<String, Int>>) {
+        b.placeFor(30f + (toc.size + 1) * 12.5f)
         b.l.text(RAND, b.y, b.t("kap.inhalt"), 9.5f, ExportFarbe.TEXT, true)
         b.y += 15f
         fun zeile(titel: String, seite: Int) {
@@ -1622,28 +1622,28 @@ object ExportBericht {
     }
 
     // builds the sheets of the report; with toc the table of contents is on page 2 (the page numbers come from a preceding pass)
-    private fun bauen(d: ExportDaten, de: Boolean, toc: List<Pair<String, Int>>?): Pair<List<Leinwand>, List<Pair<String, Int>>> {
+    private fun buildFrom(d: ExportDaten, de: Boolean, toc: List<Pair<String, Int>>?): Pair<List<Leinwand>, List<Pair<String, Int>>> {
         val b = Bau(d, de)
         // the first page is the short overview, then the chapters with data
-        val kurz = kurzBlatt(d, de, true)
+        val kurz = summarySheet(d, de, true)
         b.blaetter += kurz.first
         b.kurzGezeigt = kurz.second
-        if (toc != null) inhaltZeichnen(b, toc)
-        for (k in kapitel(d)) {
-            if (k == ExportKapitel.QUELLEN) { luecken(b); glossar(b) }
+        if (toc != null) drawContents(b, toc)
+        for (k in exportChapters(d)) {
+            if (k == ExportKapitel.QUELLEN) { dataGaps(b); glossarySection(b) }
             when (k) {
-                ExportKapitel.GESCHAEFT -> geschaeft(b)
-                ExportKapitel.BILANZ -> bilanz(b)
-                ExportKapitel.BEWERTUNG -> bewertung(b)
-                ExportKapitel.MODELLE -> modelle(b)
-                ExportKapitel.DIVIDENDE -> dividende(b)
-                ExportKapitel.SZENARIEN -> szenarien(b)
-                ExportKapitel.MARKT -> markt(b)
-                ExportKapitel.LAND -> land(b)
-                ExportKapitel.KONZERN -> konzern(b)
+                ExportKapitel.GESCHAEFT -> businessOf(b)
+                ExportKapitel.BILANZ -> balanceOf(b)
+                ExportKapitel.BEWERTUNG -> valuationOf(b)
+                ExportKapitel.MODELLE -> modelsOf(b)
+                ExportKapitel.DIVIDENDE -> dividendOf(b)
+                ExportKapitel.SZENARIEN -> scenarioList(b)
+                ExportKapitel.MARKT -> marketOf(b)
+                ExportKapitel.LAND -> countryOf(b)
+                ExportKapitel.KONZERN -> groupStructure(b)
                 ExportKapitel.INSIDER -> insider(b)
-                ExportKapitel.NACHRICHTEN -> nachrichten(b)
-                ExportKapitel.QUELLEN -> quellenKapitel(b)
+                ExportKapitel.NACHRICHTEN -> messagesFor(b)
+                ExportKapitel.QUELLEN -> sourcesChapter(b)
             }
         }
         if (b.l.befehle.isNotEmpty()) b.blaetter += b.l
@@ -1652,12 +1652,12 @@ object ExportBericht {
 
     // The directory shifts the pages, hence two passes with directory: the second carries the page numbers of the first
     // (the directory is the same height in both, so the pages are then correct)
-    fun bericht(d: ExportDaten, de: Boolean): List<ExportSeite> {
-        val ohne = bauen(d, de, null)
-        if (ohne.second.size < 2) return fertig(ohne.first, d, de)
-        val erst = bauen(d, de, ohne.second)
-        val zweit = bauen(d, de, erst.second)
-        return fertig(zweit.first, d, de)
+    fun reportOf(d: ExportDaten, de: Boolean): List<ExportSeite> {
+        val ohne = buildFrom(d, de, null)
+        if (ohne.second.size < 2) return finishedState(ohne.first, d, de)
+        val erst = buildFrom(d, de, ohne.second)
+        val zweit = buildFrom(d, de, erst.second)
+        return finishedState(zweit.first, d, de)
     }
 
     // ---- Business
@@ -1665,7 +1665,7 @@ object ExportBericht {
     private val ENGLISCH = setOf("the", "and", "of", "through", "its", "which", "that", "with", "for", "operates", "company", "provides", "is", "in", "as", "an", "to")
 
     // whether a description text is recognizably English (in the German version we mark the original text)
-    internal fun istEnglisch(text: String): Boolean {
+    internal fun isEnglishText(text: String): Boolean {
         val w = text.lowercase().split(Regex("[^a-zäöüß]+")).filter { it.length >= 2 }.take(60)
         if (w.size < 12) return false
         return w.count { it in ENGLISCH } * 100 / w.size >= 22
@@ -1673,15 +1673,15 @@ object ExportBericht {
 
     // a news item with date, title and source
     // [0.82] titles are shown in full (wrapped, never cut off); a short list stays on one page, a long one breaks with at least two items per page
-    private fun nachrichtHoehen(liste: List<ExportDaten.Nachricht>): List<Float> =
-        liste.map { ExportSchrift.umbrechen(ExportSchrift.bereinigen(it.titel), 8.4f, true, INNEN - 78f).size * 11f + 12f }
+    private fun newsHeights(liste: List<ExportDaten.Nachricht>): List<Float> =
+        liste.map { ExportSchrift.wrapText(ExportSchrift.tidyUp(it.titel), 8.4f, true, INNEN - 78f).size * 11f + 12f }
 
-    private fun nachrichtListe(b: Bau, liste: List<ExportDaten.Nachricht>) {
-        b.liste(nachrichtHoehen(liste)) { i -> nachrichtBlock(b, liste[i]) }
+    private fun drawNewsList(b: Bau, liste: List<ExportDaten.Nachricht>) {
+        b.listOfItems(newsHeights(liste)) { i -> drawNewsBlock(b, liste[i]) }
     }
 
-    private fun nachrichtBlock(b: Bau, n: ExportDaten.Nachricht) {
-        val zeilen = ExportSchrift.umbrechen(ExportSchrift.bereinigen(n.titel), 8.4f, true, INNEN - 78f)
+    private fun drawNewsBlock(b: Bau, n: ExportDaten.Nachricht) {
+        val zeilen = ExportSchrift.wrapText(ExportSchrift.tidyUp(n.titel), 8.4f, true, INNEN - 78f)
         val h = zeilen.size * 11f + 12f
         b.block(h) { l, y ->
             l.text(RAND, y, n.datum, 7.6f, ExportFarbe.GRAU)
@@ -1691,16 +1691,16 @@ object ExportBericht {
     }
 
     // [0.83] columns profit, margin, share of group profit; loss in red. The row "nicht zugeordnet" is always there if the sum does not add up.
-    private fun segmentGewinnZeilen(b: Bau, u: app.tryfolio.market.SecBericht.Auswertung, g: SegmentQualitaet.SegmentErgebnis) {
+    private fun segmentProfitRows(b: Bau, u: app.tryfolio.market.SecBericht.Auswertung, g: SegmentQualitaet.SegmentErgebnis) {
         val de = b.de
         fun tx(k: String, vararg w: String) = Qualitaet083Texte.text(de, k, *w)
         val ra = BREITE - RAND
         val rm = ra - 56f
         val rg = rm - 66f
         val nameBreite = rg - 70f - RAND
-        fun betrag(v: Double) = ExportFormat.kompakt(v, de) + (if (u.gewinnWaehrung.isBlank()) "" else " " + u.gewinnWaehrung)
-        fun farbe(v: Double?) = if (v != null && v < 0.0) ExportFarbe.ROT else ExportFarbe.TEXT
-        fun pct(v: Double?, nk: Int) = if (v == null) "–" else ExportFormat.anteil(v, nk, de)
+        fun amountFor(v: Double) = ExportFormat.compacted(v, de) + (if (u.gewinnWaehrung.isBlank()) "" else " " + u.gewinnWaehrung)
+        fun colorFor(v: Double?) = if (v != null && v < 0.0) ExportFarbe.ROT else ExportFarbe.TEXT
+        fun pct(v: Double?, nk: Int) = if (v == null) "–" else ExportFormat.shareOf(v, nk, de)
         b.unter(tx("seg.titel") + " " + u.jahr)
         b.block(12f) { l, y ->
             l.text(rg, y, tx("seg.kopfGewinn"), 7.6f, ExportFarbe.GRAU, false, SeitenAusrichtung.RECHTS)
@@ -1708,111 +1708,111 @@ object ExportBericht {
             l.text(ra, y, tx("seg.kopfAnteil"), 7.6f, ExportFarbe.GRAU, false, SeitenAusrichtung.RECHTS)
         }
         fun zeile(name: String, gewinn: Double, marge: Double?, anteil: Double?, fett: Boolean = false) {
-            val z = ExportSchrift.umbrechen(ExportSchrift.bereinigen(name), 8.4f, false, nameBreite)
+            val z = ExportSchrift.wrapText(ExportSchrift.tidyUp(name), 8.4f, false, nameBreite)
             val h = max(1, z.size) * 11f + 5f
             b.block(h) { l, y ->
                 z.forEachIndexed { i, t -> l.text(RAND, y + i * 11f, t, 8.4f, ExportFarbe.TEXT, fett) }
-                l.text(rg, y, betrag(gewinn), 8.4f, farbe(gewinn), fett, SeitenAusrichtung.RECHTS)
-                l.text(rm, y, pct(marge, 1), 8.4f, farbe(marge), fett, SeitenAusrichtung.RECHTS)
-                l.text(ra, y, pct(anteil, 0), 8.4f, farbe(anteil), fett, SeitenAusrichtung.RECHTS)
+                l.text(rg, y, amountFor(gewinn), 8.4f, colorFor(gewinn), fett, SeitenAusrichtung.RECHTS)
+                l.text(rm, y, pct(marge, 1), 8.4f, colorFor(marge), fett, SeitenAusrichtung.RECHTS)
+                l.text(ra, y, pct(anteil, 0), 8.4f, colorFor(anteil), fett, SeitenAusrichtung.RECHTS)
             }
         }
         for (z in g.zeilen) zeile(regionName(z.name, de), z.gewinn, z.marge, z.anteil)
         g.nichtZugeordnet?.let { zeile(tx("seg.nichtZugeordnet"), it, null, g.nichtZugeordnetAnteil) }
         zeile(tx("seg.konzern"), g.konzernGewinn, g.konzernMarge, if (g.konzernGewinn > 0.0) 1.0 else null, true)
-        b.notiz(tx("seg.info"))
+        b.noteOf(tx("seg.info"))
     }
 
     // [0.83] cash conversion and accruals ratio (not for banks and insurers, the caller checks)
-    private fun ertragsqualitaetZeilen(b: Bau, e: SegmentQualitaet.Ertragsqualitaet) {
+    private fun earningsQualityRows(b: Bau, e: SegmentQualitaet.Ertragsqualitaet) {
         val de = b.de
         fun tx(k: String, vararg w: String) = Qualitaet083Texte.text(de, k, *w)
         b.unter(tx("eq.titel"))
-        e.conversion?.let { b.zeile(tx("eq.conv"), ExportFormat.anteil(it, 0, de) + "  (" + tx("eq.convHint", e.conversionJahre.toString(), e.conversionBis.take(4)) + ")") }
-        e.accruals?.let { b.zeile(tx("eq.accr"), ExportFormat.anteil(it, 1, de, true) + "  (" + e.accrualsEnde.take(4) + ")") }
+        e.conversion?.let { b.zeile(tx("eq.conv"), ExportFormat.shareOf(it, 0, de) + "  (" + tx("eq.convHint", e.conversionJahre.toString(), e.conversionBis.take(4)) + ")") }
+        e.accruals?.let { b.zeile(tx("eq.accr"), ExportFormat.shareOf(it, 1, de, true) + "  (" + e.accrualsEnde.take(4) + ")") }
         for (j in e.jahre.reversed()) {
             if (j.conversion == null && j.accruals == null) continue
-            b.zeile(j.ende.take(4), tx("eq.kopfConv") + " " + (j.conversion?.let { ExportFormat.anteil(it, 0, de) } ?: "–") + ", " + tx("eq.kopfAccr") + " " + (j.accruals?.let { ExportFormat.anteil(it, 1, de, true) } ?: "–"))
+            b.zeile(j.ende.take(4), tx("eq.kopfConv") + " " + (j.conversion?.let { ExportFormat.shareOf(it, 0, de) } ?: "–") + ", " + tx("eq.kopfAccr") + " " + (j.accruals?.let { ExportFormat.shareOf(it, 1, de, true) } ?: "–"))
         }
-        b.notiz(tx("eq.info"))
+        b.noteOf(tx("eq.info"))
     }
 
     // [0.83] coverage of dividend and buybacks by free cash flow
-    private fun deckungZeilen(b: Bau, dk: SegmentQualitaet.Deckung) {
+    private fun coverageRows(b: Bau, dk: SegmentQualitaet.Deckung) {
         val de = b.de
         fun tx(k: String, vararg w: String) = Qualitaet083Texte.text(de, k, *w)
         val w = b.d.jahreWaehrung.ifBlank { b.d.waehrung }
-        fun betrag(v: Double) = ExportFormat.kompakt(v, de) + (if (w.isBlank()) "" else " $w")
+        fun amountFor(v: Double) = ExportFormat.compacted(v, de) + (if (w.isBlank()) "" else " $w")
         val farbe = when (dk.stufe) { SegmentQualitaet.Stufe.GUT -> ExportFarbe.GRUEN; SegmentQualitaet.Stufe.KNAPP -> ExportFarbe.AMBER; SegmentQualitaet.Stufe.NICHT -> ExportFarbe.ROT }
         val stufe = tx("dk.stufe." + dk.stufe.name)
-        b.zeile(tx("dk.label"), dk.quote?.let { tx("dk.wert", ExportFormat.anteil(it, 0, de), stufe) } ?: tx("dk.fcfNegativ"), farbe)
+        b.zeile(tx("dk.label"), dk.quote?.let { tx("dk.wert", ExportFormat.shareOf(it, 0, de), stufe) } ?: tx("dk.fcfNegativ"), farbe)
         for (j in dk.jahre.reversed()) {
-            val detail = if (j.rueckkauf > 0.0) tx("dk.detail", betrag(j.dividenden), betrag(j.rueckkauf), betrag(j.fcf)) else tx("dk.detailOhneRueckkauf", betrag(j.dividenden), betrag(j.fcf))
-            b.zeile(j.ende.take(4) + "  " + detail, j.quote?.let { ExportFormat.anteil(it, 0, de) } ?: "–")
+            val detail = if (j.rueckkauf > 0.0) tx("dk.detail", amountFor(j.dividenden), amountFor(j.rueckkauf), amountFor(j.fcf)) else tx("dk.detailOhneRueckkauf", amountFor(j.dividenden), amountFor(j.fcf))
+            b.zeile(j.ende.take(4) + "  " + detail, j.quote?.let { ExportFormat.shareOf(it, 0, de) } ?: "–")
         }
-        b.notiz(tx("dk.info"))
+        b.noteOf(tx("dk.info"))
     }
 
-    private fun geschaeft(b: Bau) {
+    private fun businessOf(b: Bau) {
         val d = b.d
-        b.kapitel(b.t(if (d.segmente.isEmpty()) "kap.geschaeftOhne" else "kap.geschaeft"))
+        b.exportChapters(b.t(if (d.segmente.isEmpty()) "kap.geschaeftOhne" else "kap.geschaeft"))
         // what happened recently: quarterly figures, outlook vs. expectation, price reaction, most important news (each with source and date)
         d.aktuell?.let { a ->
             b.unter(b.t("akt.titel"))
             for ((k, v) in a.zeilen) b.zeile(k, v)
-            for (s in a.absaetze) b.absatz(s, 8.4f)
+            for (s in a.absaetze) b.drawParagraph(s, 8.4f)
             if (a.nachrichten.isNotEmpty()) {
                 b.unter(b.t("akt.nachrichten"))
-                nachrichtListe(b, a.nachrichten)
+                drawNewsList(b, a.nachrichten)
             }
-            if (a.quellen.isNotBlank()) b.notiz(a.quellen)
+            if (a.quellen.isNotBlank()) b.noteOf(a.quellen)
         }
         // the table is the same for every value, a gap reads "nicht verfuegbar"
         b.zeile(b.t("geschaeft.sektor"), d.sektor.ifBlank { b.t("nichtDa") }, if (d.sektor.isBlank()) ExportFarbe.GRAU else ExportFarbe.TEXT)
         b.zeile(b.t("geschaeft.branche"), d.branche.ifBlank { b.t("nichtDa") }, if (d.branche.isBlank()) ExportFarbe.GRAU else ExportFarbe.TEXT)
         b.zeile(b.t("geschaeft.land"), d.land.ifBlank { b.t("nichtDa") }, if (d.land.isBlank()) ExportFarbe.GRAU else ExportFarbe.TEXT)
-        b.zeile(b.t("geschaeft.mitarbeiter"), if (d.mitarbeiter > 0) ExportFormat.zahl(d.mitarbeiter.toDouble(), 0, b.de) else b.t("nichtDa"), if (d.mitarbeiter > 0) ExportFarbe.TEXT else ExportFarbe.GRAU)
-        d.multiplikatoren?.boersenwert?.let { b.zeile(b.t("geschaeft.boersenwert"), ExportFormat.kompakt(it, b.de) + " " + d.waehrung) }
-        if (d.multiplikatoren?.boersenwert != null || d.mitarbeiter > 0) b.notiz(b.t("geschaeft.stand"))
+        b.zeile(b.t("geschaeft.mitarbeiter"), if (d.mitarbeiter > 0) ExportFormat.numberFrom(d.mitarbeiter.toDouble(), 0, b.de) else b.t("nichtDa"), if (d.mitarbeiter > 0) ExportFarbe.TEXT else ExportFarbe.GRAU)
+        d.multiplikatoren?.boersenwert?.let { b.zeile(b.t("geschaeft.boersenwert"), ExportFormat.compacted(it, b.de) + " " + d.waehrung) }
+        if (d.multiplikatoren?.boersenwert != null || d.mitarbeiter > 0) b.noteOf(b.t("geschaeft.stand"))
         if (d.beschreibung.isNotBlank()) {
             b.y += 4f
-            b.absatz(d.beschreibung)
-            val abruf = datumTeil(d.stand)
-            if (b.de && istEnglisch(d.beschreibung)) b.notiz(b.t("geschaeft.englisch"))
-            if (d.beschreibungWikipedia) b.notiz(b.t("geschaeft.beschreibungQuelle", abruf))
+            b.drawParagraph(d.beschreibung)
+            val abruf = datePart(d.stand)
+            if (b.de && isEnglishText(d.beschreibung)) b.noteOf(b.t("geschaeft.englisch"))
+            if (d.beschreibungWikipedia) b.noteOf(b.t("geschaeft.beschreibungQuelle", abruf))
         }
         // business model and customers from the annual report: the first sentences of Item 1 verbatim, the customer concentration as a sentence
         val ft = d.firmentext
-        val kundenSatz = d.umsatzBericht?.let { ExportAktuell.kundenSatz(it, b.de) }
+        val kundenSatz = d.umsatzBericht?.let { ExportAktuell.customerSentence(it, b.de) }
         if ((ft != null && ft.geschaeft.isNotEmpty()) || kundenSatz != null) {
             b.unter(b.t("gm.titel"))
             if (ft != null && ft.geschaeft.isNotEmpty()) {
-                b.absatz(ft.geschaeft.joinToString(" "), 8.4f)
-                b.notiz(b.t("gm.quelle", ft.form, ExportFormat.iso(ft.eingang, b.de)))
+                b.drawParagraph(ft.geschaeft.joinToString(" "), 8.4f)
+                b.noteOf(b.t("gm.quelle", ft.form, ExportFormat.iso(ft.eingang, b.de)))
             }
-            kundenSatz?.let { b.absatz(it, 8.4f) }
+            kundenSatz?.let { b.drawParagraph(it, 8.4f) }
         }
         // if the annual report shows the segments, the block does not appear a second time from the profile data
         if (d.segmente.isNotEmpty() && d.umsatzBericht?.segmente.isNullOrEmpty()) {
             b.unter(b.t("geschaeft.segmente"))
             for (s in d.segmente) {
-                val z = ExportSchrift.umbrechen(ExportSchrift.bereinigen(regionName(s.name, b.de)), 8.4f, false, 215f)
+                val z = ExportSchrift.wrapText(ExportSchrift.tidyUp(regionName(s.name, b.de)), 8.4f, false, 215f)
                 val h = max(1, z.size) * 11f + 5f
                 b.block(h) { l, y ->
                     z.forEachIndexed { i, t -> l.text(RAND, y + i * 11f, t, 8.4f) }
                     val bx = RAND + 230f
                     val bb = INNEN - 230f - 48f
-                    l.rechteck(bx, y + 1.5f, bb, 6f, ExportFarbe.GRAU_HELL, radius = 3f)
-                    l.rechteck(bx, y + 1.5f, max(2f, (s.anteil * bb).toFloat()), 6f, ExportFarbe.BLAU, radius = 3f)
-                    l.text(BREITE - RAND, y, ExportFormat.anteil(s.anteil, 0, b.de), 8.4f, ExportFarbe.TEXT, true, SeitenAusrichtung.RECHTS)
+                    l.drawBox(bx, y + 1.5f, bb, 6f, ExportFarbe.GRAU_HELL, radius = 3f)
+                    l.drawBox(bx, y + 1.5f, max(2f, (s.anteil * bb).toFloat()), 6f, ExportFarbe.BLAU, radius = 3f)
+                    l.text(BREITE - RAND, y, ExportFormat.shareOf(s.anteil, 0, b.de), 8.4f, ExportFarbe.TEXT, true, SeitenAusrichtung.RECHTS)
                 }
             }
         }
         // management outlook in the company's own wording (short, with date of the release)
         d.ausblick?.takeIf { it.saetze.isNotEmpty() }?.let { a ->
             b.unter(b.t("ub.ausblick", ExportFormat.iso(a.datum, b.de)))
-            for (s in a.saetze) b.absatz(s.replace("::", ":"), 8.2f)
-            b.notiz(b.t("ub.ausblickHinweis"))
+            for (s in a.saetze) b.drawParagraph(s.replace("::", ":"), 8.2f)
+            b.noteOf(b.t("ub.ausblickHinweis"))
         }
         // revenue by segment, region and major customer from the annual report (shares of the group total, major customers of revenue)
         d.umsatzBericht?.let { u ->
@@ -1823,76 +1823,76 @@ object ExportBericht {
                 5 -> b.t("ub.nichtUsa")
                 else -> regionName(p.n, b.de)
             }
-            fun gruppe(titelKey: String, posten: List<app.tryfolio.market.SecBericht.Posten>, status: Int, region: Boolean = false) {
+            fun groupFor(titelKey: String, posten: List<app.tryfolio.market.SecBericht.Posten>, status: Int, region: Boolean = false) {
                 if (status != 0 && posten.isEmpty()) return
                 if (posten.isEmpty()) return
                 b.unter(b.t(titelKey, u.jahr.toString()))
                 for (s in posten.take(8)) {
-                    val z = ExportSchrift.umbrechen(ExportSchrift.bereinigen(if (region && s.k == 0) regionName(s.n, b.de) else name(s)), 8.4f, false, 215f)
+                    val z = ExportSchrift.wrapText(ExportSchrift.tidyUp(if (region && s.k == 0) regionName(s.n, b.de) else name(s)), 8.4f, false, 215f)
                     val h = max(1, z.size) * 11f + 5f
                     b.block(h) { l, y ->
                         z.forEachIndexed { i, t -> l.text(RAND, y + i * 11f, t, 8.4f) }
                         val bx = RAND + 230f
                         val bb = INNEN - 230f - 48f
-                        l.rechteck(bx, y + 1.5f, bb, 6f, ExportFarbe.GRAU_HELL, radius = 3f)
-                        l.rechteck(bx, y + 1.5f, max(2f, (s.w * bb).toFloat()), 6f, ExportFarbe.BLAU, radius = 3f)
-                        l.text(BREITE - RAND, y, ExportFormat.anteil(s.w, if (s.w < 0.1) 1 else 0, b.de), 8.4f, ExportFarbe.TEXT, true, SeitenAusrichtung.RECHTS)
+                        l.drawBox(bx, y + 1.5f, bb, 6f, ExportFarbe.GRAU_HELL, radius = 3f)
+                        l.drawBox(bx, y + 1.5f, max(2f, (s.w * bb).toFloat()), 6f, ExportFarbe.BLAU, radius = 3f)
+                        l.text(BREITE - RAND, y, ExportFormat.shareOf(s.w, if (s.w < 0.1) 1 else 0, b.de), 8.4f, ExportFarbe.TEXT, true, SeitenAusrichtung.RECHTS)
                     }
                 }
             }
-            gruppe(if (segmenteSindRegionen(u.segmente.map { it.n })) "ub.segmenteRegion" else "ub.segmente", u.segmente, u.segmenteStatus)
+            groupFor(if (areSegmentsRegions(u.segmente.map { it.n })) "ub.segmenteRegion" else "ub.segmente", u.segmente, u.segmenteStatus)
             // [0.83] profit, margin and share per segment, plus the difference to group profit
-            if (u.segmente.isNotEmpty()) SegmentQualitaet.segmente(u)?.let { g -> segmentGewinnZeilen(b, u, g) }
+            if (u.segmente.isNotEmpty()) SegmentQualitaet.topSegments(u)?.let { g -> segmentProfitRows(b, u, g) }
             // what the business areas cover: the descriptive sentence from Item 1, verbatim
             if (u.segmente.isNotEmpty() && ft != null && ft.segmente.isNotEmpty()) {
                 b.unter(b.t("gm.segmente"))
-                b.absatzListe(ft.segmente.map { (_, satz) -> "• " + satz }, 8.2f)
+                b.paragraphList(ft.segmente.map { (_, satz) -> "• " + satz }, 8.2f)
             }
-            gruppe("ub.regionen", u.regionen, u.regionenStatus, true)
+            groupFor("ub.regionen", u.regionen, u.regionenStatus, true)
             // the major customers are a sentence in the business model; the bars only without this sentence
-            if (kundenSatz == null) gruppe("ub.kunden", u.kunden, if (u.kunden.isEmpty()) 2 else 0)
-            if (u.segmente.isNotEmpty() || u.regionen.isNotEmpty() || u.kunden.isNotEmpty()) b.notiz(b.t(if (u.kunden.isNotEmpty()) "ub.quelle" else "ub.quelleOhneKunden"))
+            if (kundenSatz == null) groupFor("ub.kunden", u.kunden, if (u.kunden.isEmpty()) 2 else 0)
+            if (u.segmente.isNotEmpty() || u.regionen.isNotEmpty() || u.kunden.isNotEmpty()) b.noteOf(b.t(if (u.kunden.isNotEmpty()) "ub.quelle" else "ub.quelleOhneKunden"))
         }
         // company risks: heading sentences of the risk factors verbatim, plus the most important competitors
         if (ft != null && (ft.risiken.isNotEmpty() || ft.wettbewerber.isNotEmpty() || ft.wettbewerbSatz.isNotEmpty())) {
             b.unter(b.t("ri.titel"))
-            b.absatzListe(ft.risiken.map { "• " + it }, 8.2f)
-            if (ft.risiken.isNotEmpty()) b.notiz(b.t("ri.quelle", ft.form, ExportFormat.iso(ft.eingang, b.de), ft.risiken.size.toString()))
+            b.paragraphList(ft.risiken.map { "• " + it }, 8.2f)
+            if (ft.risiken.isNotEmpty()) b.noteOf(b.t("ri.quelle", ft.form, ExportFormat.iso(ft.eingang, b.de), ft.risiken.size.toString()))
             if (ft.wettbewerber.isNotEmpty()) {
-                b.absatz(b.t("ri.wettbewerber", ft.wettbewerber.joinToString(", ")), 8.4f)
-                b.notiz(b.t("ri.wettbewerbQuelle"))
+                b.drawParagraph(b.t("ri.wettbewerber", ft.wettbewerber.joinToString(", ")), 8.4f)
+                b.noteOf(b.t("ri.wettbewerbQuelle"))
             } else if (ft.wettbewerbSatz.isNotEmpty()) {
-                b.absatz(b.t("ri.wettbewerbSatz", ft.wettbewerbSatz), 8.2f)
-                b.notiz(b.t("ri.wettbewerbQuelle"))
+                b.drawParagraph(b.t("ri.wettbewerbSatz", ft.wettbewerbSatz), 8.2f)
+                b.noteOf(b.t("ri.wettbewerbQuelle"))
             }
         }
         // [0.82] revenue share among listed companies of the industry: one bar per company (the company itself blue), clearly labeled as an approximation
         d.umsatzAnteil?.let { u ->
             b.unter(b.t("ua.titel"))
             fun zeile(namen: String, anteil: Double, selbst: Boolean) {
-                val z = ExportSchrift.umbrechen(ExportSchrift.bereinigen(namen), 8.4f, selbst, 215f)
+                val z = ExportSchrift.wrapText(ExportSchrift.tidyUp(namen), 8.4f, selbst, 215f)
                 val h = max(1, z.size) * 11f + 5f
                 b.block(h) { l, y ->
                     z.forEachIndexed { i, t -> l.text(RAND, y + i * 11f, t, 8.4f, ExportFarbe.TEXT, selbst) }
                     val bx = RAND + 230f
                     val bb = INNEN - 230f - 48f
-                    l.rechteck(bx, y + 1.5f, bb, 6f, ExportFarbe.GRAU_HELL, radius = 3f)
-                    l.rechteck(bx, y + 1.5f, max(2f, (anteil * bb).toFloat()), 6f, if (selbst) ExportFarbe.BLAU else ExportFarbe.GRAU, radius = 3f)
-                    l.text(BREITE - RAND, y, ExportFormat.anteil(anteil, if (anteil < 0.1) 1 else 0, b.de), 8.4f, ExportFarbe.TEXT, true, SeitenAusrichtung.RECHTS)
+                    l.drawBox(bx, y + 1.5f, bb, 6f, ExportFarbe.GRAU_HELL, radius = 3f)
+                    l.drawBox(bx, y + 1.5f, max(2f, (anteil * bb).toFloat()), 6f, if (selbst) ExportFarbe.BLAU else ExportFarbe.GRAU, radius = 3f)
+                    l.text(BREITE - RAND, y, ExportFormat.shareOf(anteil, if (anteil < 0.1) 1 else 0, b.de), 8.4f, ExportFarbe.TEXT, true, SeitenAusrichtung.RECHTS)
                 }
             }
             for (z in u.zeilen) zeile(if (z.selbst) z.name + " (" + b.t("ua.selbst") + ")" else z.name, z.anteil, z.selbst)
             if (u.uebrige > 0) zeile(b.t(if (u.uebrige == 1) "ua.uebrige1" else "ua.uebrige", u.uebrige.toString()), u.uebrigeAnteil, false)
-            fun monat(m: String): String = if (b.de && m.length >= 7) m.drop(5) + "." + m.take(4) else m
-            b.notiz(b.t(if (monat(u.von) == monat(u.bis)) "ua.hinweisGleich" else "ua.hinweis", u.firmen.toString(), u.waehrung, monat(u.von), monat(u.bis), datumTeil(d.stand)))
+            fun monthOf(m: String): String = if (b.de && m.length >= 7) m.drop(5) + "." + m.take(4) else m
+            b.noteOf(b.t(if (monthOf(u.von) == monthOf(u.bis)) "ua.hinweisGleich" else "ua.hinweis", u.firmen.toString(), u.waehrung, monthOf(u.von), monthOf(u.bis), datePart(d.stand)))
         }
     }
 
     // ---- Balance sheet and quality
 
-    private fun gruppenBalken(
+    private fun groupedBars(
         l: Leinwand, x: Float, y: Float, b: Float, h: Float, namen: List<String>, reihen: List<Pair<String, List<Double?>>>, farben: List<Int>, de: Boolean,
-        format: (Double) -> String = { ExportFormat.kompakt(it, de) }, negativText: String = "",
+        format: (Double) -> String = { ExportFormat.compacted(it, de) }, negativText: String = "",
     ): Float {
         val alle = reihen.flatMap { it.second }.filterNotNull()
         if (alle.isEmpty() || namen.isEmpty()) return 0f
@@ -1905,11 +1905,11 @@ object ExportBericht {
         // series names on the element: colored, top left
         var lx = x
         reihen.forEachIndexed { i, (name, _) ->
-            l.rechteck(lx, y + 1.5f, 6f, 6f, farben[i])
+            l.drawBox(lx, y + 1.5f, 6f, 6f, farben[i])
             lx += 9f + l.text(lx + 9f, y, name, 7f, ExportFarbe.GRAU) + 10f
         }
         if (negativText.isNotBlank() && alle.any { it < 0 }) {
-            l.rechteck(lx, y + 1.5f, 6f, 6f, ExportFarbe.ROT)
+            l.drawBox(lx, y + 1.5f, 6f, 6f, ExportFarbe.ROT)
             l.text(lx + 9f, y, negativText, 7f, ExportFarbe.GRAU)
         }
         val gb = b / namen.size
@@ -1920,23 +1920,23 @@ object ExportBericht {
                 val bh = (abs(v) / span * h).toFloat()
                 val bx = x + gi * gb + gb * 0.14f + ri * sb
                 val by = if (v >= 0) nullY - bh else nullY
-                l.rechteck(bx, by, sb * 0.92f, max(bh, 0.8f), if (v >= 0) farben[ri] else ExportFarbe.ROT)
+                l.drawBox(bx, by, sb * 0.92f, max(bh, 0.8f), if (v >= 0) farben[ri] else ExportFarbe.ROT)
                 val label = format(v)
                 // label only if it fits above the column, otherwise neighbors collide; the values are in the table above
-                if (ExportSchrift.breite(label, 5.8f, false) > sb * 0.92f) return@forEachIndexed
+                if (ExportSchrift.breadthOf(label, 5.8f, false) > sb * 0.92f) return@forEachIndexed
                 if (v >= 0) l.text(bx + sb * 0.46f, by - 8f, label, 5.8f, ExportFarbe.GRAU, false, SeitenAusrichtung.MITTE)
                 else l.text(bx + sb * 0.46f, by + bh + 1.5f, label, 5.8f, ExportFarbe.GRAU, false, SeitenAusrichtung.MITTE)
             }
             l.text(x + gi * gb + gb / 2f, oben + h + 12f, n, 7f, ExportFarbe.GRAU, false, SeitenAusrichtung.MITTE)
         }
-        l.linie(x, nullY, x + b, nullY, ExportFarbe.GRAU, 0.6f)
+        l.lineFor(x, nullY, x + b, nullY, ExportFarbe.GRAU, 0.6f)
         return h + 44f
     }
 
-    private fun jahr(ende: String): String = ende.take(4)
+    private fun yearFor(ende: String): String = ende.take(4)
 
     // unit for all amounts of a table: divisor and name (bn, M, k), so two units never stand side by side
-    private fun einheit(maxBetrag: Double, de: Boolean): Pair<Double, String> = when {
+    private fun unitLabel(maxBetrag: Double, de: Boolean): Pair<Double, String> = when {
         maxBetrag >= 1e12 -> 1e9 to (if (de) "Mrd." else "B")
         maxBetrag >= 1e9 -> 1e9 to (if (de) "Mrd." else "B")
         maxBetrag >= 1e6 -> 1e6 to (if (de) "Mio." else "M")
@@ -1944,89 +1944,89 @@ object ExportBericht {
         else -> 1.0 to ""
     }
 
-    private fun bilanz(b: Bau) {
+    private fun balanceOf(b: Bau) {
         val d = b.d
         val de = b.de
-        b.kapitel(b.t("kap.bilanz"))
-        val finanz = Qualitaet.ausgenommen(d.sektor, d.branche)
+        b.exportChapters(b.t("kap.bilanz"))
+        val finanz = Qualitaet.isExcludedByTemplate(d.sektor, d.branche)
         // years entirely without values (e.g. an empty first year) are dropped
         val jahre = d.jahre.filter { it.umsatz != null || it.nettogewinn != null || it.bilanzsumme != null || it.freierCashflow != null }.takeLast(5)
         if (jahre.isNotEmpty()) {
             val maxB = jahre.flatMap { listOf(it.umsatz, it.nettogewinn, it.cashflow, it.freierCashflow, it.bilanzsumme, it.verbindlichkeiten ?: it.gesamtschulden) }.filterNotNull().maxOfOrNull { abs(it) } ?: 0.0
-            val (teiler, einheitName) = einheit(maxB, de)
+            val (teiler, einheitName) = unitLabel(maxB, de)
             val nk = if (teiler >= 1e6) 2 else if (teiler >= 1e3) 1 else 0
-            fun geld(v: Double) = ExportFormat.zahl(v / teiler, nk, de)
+            fun moneyText(v: Double) = ExportFormat.numberFrom(v / teiler, nk, de)
             val waehrung = d.jahreWaehrung.ifBlank { d.waehrung }
-            b.notiz(b.t("bilanz.hinweis", (einheitName + " " + waehrung).trim()))
+            b.noteOf(b.t("bilanz.hinweis", (einheitName + " " + waehrung).trim()))
             // the annual table applies to fiscal years, the metrics in the valuation chapter to the last 12 months
-            jahre.lastOrNull()?.let { b.notiz(b.t("bilanz.zeitraum", ExportFormat.iso(jahrEndeAnzeige(d.letztesJahrEnde, it.ende), de))) }
-            val namen = jahre.map { jahr(it.ende) }
+            jahre.lastOrNull()?.let { b.noteOf(b.t("bilanz.zeitraum", ExportFormat.iso(displayYearEnd(d.letztesJahrEnde, it.ende), de))) }
+            val namen = jahre.map { yearFor(it.ende) }
             val spalte = (INNEN - 150f) / jahre.size
             // header row
             // [0.82] the header row is on every page the table runs onto (usually nine to thirteen rows)
-            b.kopf(14f, 13.5f * 11f) { l, y -> namen.forEachIndexed { i, n -> l.text(RAND + 150f + (i + 1) * spalte, y, n, 8f, ExportFarbe.GRAU, true, SeitenAusrichtung.RECHTS) } }
-            fun tabelle(key: String, wert: (Qualitaet.Jahr) -> Double?, prozent: Boolean = false) {
+            b.headerOf(14f, 13.5f * 11f) { l, y -> namen.forEachIndexed { i, n -> l.text(RAND + 150f + (i + 1) * spalte, y, n, 8f, ExportFarbe.GRAU, true, SeitenAusrichtung.RECHTS) } }
+            fun tableOf(key: String, wert: (Qualitaet.Jahr) -> Double?, prozent: Boolean = false) {
                 val werte = jahre.map(wert)
                 if (werte.all { it == null }) return
                 b.block(13.5f) { l, y ->
                     l.text(RAND, y, b.t(key), 8.4f, ExportFarbe.GRAU)
                     werte.forEachIndexed { i, v ->
-                        val s = if (v == null) "–" else if (prozent) ExportFormat.anteil(v, 0, de) else geld(v)
+                        val s = if (v == null) "–" else if (prozent) ExportFormat.shareOf(v, 0, de) else moneyText(v)
                         l.text(RAND + 150f + (i + 1) * spalte, y, s, 8.4f, ExportFarbe.TEXT, false, SeitenAusrichtung.RECHTS)
                     }
-                    l.linie(RAND, y + 11f, BREITE - RAND, y + 11f, ExportFarbe.LINIE, 0.5f)
+                    l.lineFor(RAND, y + 11f, BREITE - RAND, y + 11f, ExportFarbe.LINIE, 0.5f)
                 }
             }
-            tabelle("bilanz.umsatz", { it.umsatz })
-            tabelle("bilanz.gewinn", { it.nettogewinn })
+            tableOf("bilanz.umsatz", { it.umsatz })
+            tableOf("bilanz.gewinn", { it.nettogewinn })
             // banks and insurers: cash flow, capital expenditure and interest expense are no measures of quality or debt there
             if (finanz) b.zeile(b.t("bilanz.cashflowGruppe"), b.t("finanz.wenig"), ExportFarbe.GRAU)
-            if (!finanz) tabelle("bilanz.cashflow", { it.cashflow })
-            if (!finanz) tabelle("bilanz.fcf", { it.freierCashflow })
+            if (!finanz) tableOf("bilanz.cashflow", { it.cashflow })
+            if (!finanz) tableOf("bilanz.fcf", { it.freierCashflow })
             // where the money goes: capital expenditure, research, share buybacks (amounts positive)
-            if (!finanz) tabelle("bilanz.capex", { it.capex?.let { c -> kotlin.math.abs(c) } })
-            tabelle("bilanz.forschung", { it.forschung })
-            tabelle("bilanz.rueckkauf", { it.rueckkauf })
-            tabelle("bilanz.summe", { it.bilanzsumme })
-            tabelle("bilanz.schulden", { it.verbindlichkeiten ?: it.gesamtschulden })
+            if (!finanz) tableOf("bilanz.capex", { it.capex?.let { c -> kotlin.math.abs(c) } })
+            tableOf("bilanz.forschung", { it.forschung })
+            tableOf("bilanz.rueckkauf", { it.rueckkauf })
+            tableOf("bilanz.summe", { it.bilanzsumme })
+            tableOf("bilanz.schulden", { it.verbindlichkeiten ?: it.gesamtschulden })
             // debt structure: what is due within a year, what is long-term, what the debt costs
-            tabelle("bilanz.kurzSchulden", { it.kurzfristFinanzschulden })
-            tabelle("bilanz.langSchulden", { it.langfristSchulden })
-            if (!finanz) tabelle("bilanz.zinsen", { it.zinsaufwand?.let { z -> kotlin.math.abs(z) } })
-            tabelle("bilanz.quote", { j -> val ta = j.bilanzsumme; val tl = j.verbindlichkeiten ?: j.gesamtschulden; if (ta != null && ta > 0 && tl != null) 1.0 - tl / ta else null }, true)
+            tableOf("bilanz.kurzSchulden", { it.kurzfristFinanzschulden })
+            tableOf("bilanz.langSchulden", { it.langfristSchulden })
+            if (!finanz) tableOf("bilanz.zinsen", { it.zinsaufwand?.let { z -> kotlin.math.abs(z) } })
+            tableOf("bilanz.quote", { j -> val ta = j.bilanzsumme; val tl = j.verbindlichkeiten ?: j.gesamtschulden; if (ta != null && ta > 0 && tl != null) 1.0 - tl / ta else null }, true)
             // [0.84] percent of revenue (common-size) and change from the previous year (YoY), values already in percent
             val alleJahre = d.jahre.filter { it.umsatz != null || it.nettogewinn != null || it.bilanzsumme != null || it.freierCashflow != null }
-            fun vorjahr(j: Qualitaet.Jahr): Qualitaet.Jahr? = alleJahre.indexOf(j).let { i -> if (i > 0) alleJahre[i - 1] else null }
-            fun tabelleProzent(key: String, mitVorzeichen: Boolean, wert: (Qualitaet.Jahr) -> Double?) {
+            fun previousYear(j: Qualitaet.Jahr): Qualitaet.Jahr? = alleJahre.indexOf(j).let { i -> if (i > 0) alleJahre[i - 1] else null }
+            fun percentTable(key: String, mitVorzeichen: Boolean, wert: (Qualitaet.Jahr) -> Double?) {
                 val werte = jahre.map(wert)
                 if (werte.all { it == null }) return
                 b.block(13.5f) { l, y ->
                     l.text(RAND, y, b.t(key), 8.4f, ExportFarbe.GRAU)
                     werte.forEachIndexed { i, v ->
-                        val s = if (v == null) "–" else ExportFormat.prozent(v, 1, de, mitVorzeichen)
-                        l.text(RAND + 150f + (i + 1) * spalte, y, s, 8.4f, if (v == null || !mitVorzeichen) ExportFarbe.TEXT else farbeVorzeichen(v), false, SeitenAusrichtung.RECHTS)
+                        val s = if (v == null) "–" else ExportFormat.percentOf(v, 1, de, mitVorzeichen)
+                        l.text(RAND + 150f + (i + 1) * spalte, y, s, 8.4f, if (v == null || !mitVorzeichen) ExportFarbe.TEXT else signColor(v), false, SeitenAusrichtung.RECHTS)
                     }
-                    l.linie(RAND, y + 11f, BREITE - RAND, y + 11f, ExportFarbe.LINIE, 0.5f)
+                    l.lineFor(RAND, y + 11f, BREITE - RAND, y + 11f, ExportFarbe.LINIE, 0.5f)
                 }
             }
-            tabelleProzent("bilanz.gewinnAnteil", false) { j -> FinanzAnalyse084.commonSizeProzent(j.nettogewinn, j.umsatz) }
-            if (!finanz) tabelleProzent("bilanz.fcfAnteil", false) { j -> FinanzAnalyse084.commonSizeProzent(j.freierCashflow, j.umsatz) }
-            tabelleProzent("bilanz.umsatzYoy", true) { j -> FinanzAnalyse084.yoyProzent(j.umsatz, vorjahr(j)?.umsatz) }
-            tabelleProzent("bilanz.gewinnYoy", true) { j -> FinanzAnalyse084.yoyProzent(j.nettogewinn, vorjahr(j)?.nettogewinn) }
-            b.ende()
+            percentTable("bilanz.gewinnAnteil", false) { j -> FinanzAnalyse084.commonSizePercent(j.nettogewinn, j.umsatz) }
+            if (!finanz) percentTable("bilanz.fcfAnteil", false) { j -> FinanzAnalyse084.commonSizePercent(j.freierCashflow, j.umsatz) }
+            percentTable("bilanz.umsatzYoy", true) { j -> FinanzAnalyse084.yoyPercent(j.umsatz, previousYear(j)?.umsatz) }
+            percentTable("bilanz.gewinnYoy", true) { j -> FinanzAnalyse084.yoyPercent(j.nettogewinn, previousYear(j)?.nettogewinn) }
+            b.endOf()
             if (!finanz) jahre.lastOrNull { j -> (j.zinsaufwand ?: 0.0) != 0.0 && (j.gesamtschulden ?: 0.0) > 0.0 }?.let { j ->
                 val satz = kotlin.math.abs(j.zinsaufwand ?: 0.0) / (j.gesamtschulden ?: 1.0) * 100.0
-                if (zinssatzPlausibel(satz)) {
+                if (isPlausibleInterestRate(satz)) {
                     // if the provider reports no interest expense for the latest year (Apple from 2024), the rate applies to the year in which it does report it, and that is stated
-                    jahre.lastOrNull()?.takeIf { it.ende != j.ende }?.let { neu -> b.notiz(b.t("bilanz.zinsAelter", jahr(neu.ende), jahr(j.ende))) }
-                    b.notiz(b.t("bilanz.zinssatz", ExportFormat.zahl(satz, 1, de), jahr(j.ende)))
+                    jahre.lastOrNull()?.takeIf { it.ende != j.ende }?.let { neu -> b.noteOf(b.t("bilanz.zinsAelter", yearFor(neu.ende), yearFor(j.ende))) }
+                    b.noteOf(b.t("bilanz.zinssatz", ExportFormat.numberFrom(satz, 1, de), yearFor(j.ende)))
                     // which debt is in the rate: total debt per provider, with breakdown as far as it adds up
                     val gesamt = j.gesamtschulden ?: 0.0
-                    fun mitEinheit(v: Double) = geld(v) + " " + (einheitName + " " + waehrung).trim()
+                    fun withUnit(v: Double) = moneyText(v) + " " + (einheitName + " " + waehrung).trim()
                     val kz = j.kurzfristFinanzschulden
                     val lg = j.langfristSchulden
-                    if (kz != null && lg != null && kz + lg < gesamt * 0.98) b.notiz(b.t("bilanz.zinsPosten", mitEinheit(gesamt), mitEinheit(kz), mitEinheit(lg), mitEinheit(gesamt - kz - lg), jahr(j.ende)))
-                    else b.notiz(b.t("bilanz.zinsPostenKurz", mitEinheit(gesamt), jahr(j.ende)))
+                    if (kz != null && lg != null && kz + lg < gesamt * 0.98) b.noteOf(b.t("bilanz.zinsPosten", withUnit(gesamt), withUnit(kz), withUnit(lg), withUnit(gesamt - kz - lg), yearFor(j.ende)))
+                    else b.noteOf(b.t("bilanz.zinsPostenKurz", withUnit(gesamt), yearFor(j.ende)))
                 }
             }
             b.y += 6f
@@ -2039,31 +2039,31 @@ object ExportBericht {
                     (if (finanz) emptyList() else listOf(b.t("bilanz.fcf") to jahre.map { it.freierCashflow }))
                 if (getrennt) {
                     b.block(130f) { l, y ->
-                        gruppenBalken(l, RAND, y, INNEN, 78f, namen, listOf(b.t("bilanz.umsatz") to jahre.map { it.umsatz }), listOf(ExportFarbe.BLAU), de, { geld(it) }, b.t("bilanz.negativ"))
+                        groupedBars(l, RAND, y, INNEN, 78f, namen, listOf(b.t("bilanz.umsatz") to jahre.map { it.umsatz }), listOf(ExportFarbe.BLAU), de, { moneyText(it) }, b.t("bilanz.negativ"))
                     }
                     b.block(130f) { l, y ->
-                        gruppenBalken(l, RAND, y, INNEN, 78f, namen, reihenAndere, listOf(ExportFarbe.GRUEN, ExportFarbe.AMBER), de, { geld(it) }, b.t("bilanz.negativ"))
+                        groupedBars(l, RAND, y, INNEN, 78f, namen, reihenAndere, listOf(ExportFarbe.GRUEN, ExportFarbe.AMBER), de, { moneyText(it) }, b.t("bilanz.negativ"))
                     }
                 } else b.block(130f) { l, y ->
-                    gruppenBalken(
+                    groupedBars(
                         l, RAND, y, INNEN, 78f, namen,
                         listOf(b.t("bilanz.umsatz") to jahre.map { it.umsatz }) + reihenAndere,
-                        listOf(ExportFarbe.BLAU, ExportFarbe.GRUEN, ExportFarbe.AMBER), de, { geld(it) }, b.t("bilanz.negativ"),
+                        listOf(ExportFarbe.BLAU, ExportFarbe.GRUEN, ExportFarbe.AMBER), de, { moneyText(it) }, b.t("bilanz.negativ"),
                     )
                 }
             }
         }
-        d.kapital?.let { kapitalBericht(b, it, finanz) }
+        d.kapital?.let { buildCapitalReport(b, it, finanz) }
         if (finanz && d.jahre.isNotEmpty()) b.zeile(b.t("bilanz.pioAltmanGruppe"), b.t("finanz.wenig"), ExportFarbe.GRAU)
-        d.fdic?.let { fdicBericht(b, it) }
+        d.fdic?.let { fdicReport(b, it) }
         d.piotroski?.let { p ->
             // the nine checks stand together on one page
-            b.platz(52f + 13f * p.pruefungen.size)
-            b.unter(b.t("bilanz.piotroski", p.score.toString(), p.pruefungen.size.toString(), jahr(p.jahr)))
-            b.notiz(b.t("pt.erklaerung"))
+            b.placeFor(52f + 13f * p.pruefungen.size)
+            b.unter(b.t("bilanz.piotroski", p.score.toString(), p.pruefungen.size.toString(), yearFor(p.jahr)))
+            b.noteOf(b.t("pt.erklaerung"))
             for (pr in p.pruefungen) {
                 b.block(13f) { l, y ->
-                    l.rechteck(RAND, y + 0.5f, 9f, 9f, pruefFarbe(pr.erfuellt), radius = 2f)
+                    l.drawBox(RAND, y + 0.5f, 9f, 9f, checkColor(pr.erfuellt), radius = 2f)
                     l.text(RAND + 15f, y, b.t("pt." + pr.punkt.name), 8.4f)
                     l.text(BREITE - RAND, y, b.t(if (pr.erfuellt == true) "pt.ja" else if (pr.erfuellt == false) "pt.nein" else "pt.offen"), 8.2f, ExportFarbe.GRAU, false, SeitenAusrichtung.RECHTS)
                 }
@@ -2072,19 +2072,19 @@ object ExportBericht {
         }
         d.altman?.let { a ->
             b.unter(b.t("bilanz.altman"))
-            b.zeile(b.t("bilanz.altmanWert"), ExportFormat.zahl(a.z, 2, de) + ", " + zoneText(a.zone, de), zoneFarbe(a.zone))
-            b.notiz(b.t("bilanz.altmanHinweis"))
+            b.zeile(b.t("bilanz.altmanWert"), ExportFormat.numberFrom(a.z, 2, de) + ", " + zoneLabel(a.zone, de), zoneColor(a.zone))
+            b.noteOf(b.t("bilanz.altmanHinweis"))
             d.piotroski?.let { p ->
-                if ((p.score >= 7 && a.zone == Qualitaet.Zone.GEFAEHRDET) || (p.score <= 3 && a.zone == Qualitaet.Zone.SICHER)) b.notiz(b.t("bilanz.pioAltman"))
+                if ((p.score >= 7 && a.zone == Qualitaet.Zone.GEFAEHRDET) || (p.score <= 3 && a.zone == Qualitaet.Zone.SICHER)) b.noteOf(b.t("bilanz.pioAltman"))
             }
         }
-        val dupont = FinanzAnalyse084.dupont(d.jahre)
-        if (dupont.isNotEmpty()) dupontZeilen(b, dupont)
-        if (!finanz) SegmentQualitaet.ertragsqualitaet(d.jahre)?.let { ertragsqualitaetZeilen(b, it) }
+        val dupont = FinanzAnalyse084.dupontYears(d.jahre)
+        if (dupont.isNotEmpty()) dupontRows(b, dupont)
+        if (!finanz) SegmentQualitaet.earningsQuality(d.jahre)?.let { earningsQualityRows(b, it) }
     }
 
     // [0.85 F-1] compact DuPont ROE decomposition (net margin x asset turnover x financial leverage = ROE), computed locally from d.jahre
-    private fun dupontZeilen(b: Bau, jahre: List<FinanzAnalyse084.DupontJahr>) {
+    private fun dupontRows(b: Bau, jahre: List<FinanzAnalyse084.DupontJahr>) {
         val de = b.de
         fun fx(key: String) = app.tryfolio.i18n.Finanz084Texte.text(de, key)
         b.unter(fx("dupont.titel"))
@@ -2092,7 +2092,7 @@ object ExportBericht {
         val rHebel = rRoe - 90f
         val rUmschlag = rHebel - 90f
         val rMarge = rUmschlag - 90f
-        b.kopf(13f, jahre.size * 13.5f, 13.5f) { l, y ->
+        b.headerOf(13f, jahre.size * 13.5f, 13.5f) { l, y ->
             l.text(RAND, y, b.t("dupont.jahrSpalte"), 7.6f, ExportFarbe.GRAU, true)
             l.text(rMarge, y, fx("dupont.kopf.marge"), 7.6f, ExportFarbe.GRAU, true, SeitenAusrichtung.RECHTS)
             l.text(rUmschlag, y, fx("dupont.kopf.umschlag"), 7.6f, ExportFarbe.GRAU, true, SeitenAusrichtung.RECHTS)
@@ -2107,187 +2107,187 @@ object ExportBericht {
             }
             b.block(13.5f) { l, y ->
                 l.text(RAND, y, j.jahr, 8.4f, ExportFarbe.GRAU)
-                l.text(rMarge, y, ExportFormat.prozent(j.nettomargePct, 1, de), 8.4f, ExportFarbe.TEXT, false, SeitenAusrichtung.RECHTS)
-                l.text(rUmschlag, y, ExportFormat.zahl(j.kapitalumschlag, 2, de) + "×", 8.4f, ExportFarbe.TEXT, false, SeitenAusrichtung.RECHTS)
-                l.text(rHebel, y, ExportFormat.zahl(j.finanzhebel, 2, de) + "×", 8.4f, ExportFarbe.TEXT, false, SeitenAusrichtung.RECHTS)
-                l.text(rRoe, y, ExportFormat.prozent(j.roePct, 1, de), 8.4f, roeFarbe, true, SeitenAusrichtung.RECHTS)
-                l.linie(RAND, y + 11f, BREITE - RAND, y + 11f, ExportFarbe.LINIE, 0.5f)
+                l.text(rMarge, y, ExportFormat.percentOf(j.nettomargePct, 1, de), 8.4f, ExportFarbe.TEXT, false, SeitenAusrichtung.RECHTS)
+                l.text(rUmschlag, y, ExportFormat.numberFrom(j.kapitalumschlag, 2, de) + "×", 8.4f, ExportFarbe.TEXT, false, SeitenAusrichtung.RECHTS)
+                l.text(rHebel, y, ExportFormat.numberFrom(j.finanzhebel, 2, de) + "×", 8.4f, ExportFarbe.TEXT, false, SeitenAusrichtung.RECHTS)
+                l.text(rRoe, y, ExportFormat.percentOf(j.roePct, 1, de), 8.4f, roeFarbe, true, SeitenAusrichtung.RECHTS)
+                l.lineFor(RAND, y + 11f, BREITE - RAND, y + 11f, ExportFarbe.LINIE, 0.5f)
             }
         }
-        b.ende()
-        b.notiz(b.t("dupont.hinweis"))
+        b.endOf()
+        b.noteOf(b.t("dupont.hinweis"))
     }
 
     // [0.85 F-1] compact FDIC US bank quality in the banks section (where Piotroski/Altman/cash flow are omitted)
-    private fun fdicBericht(b: Bau, k: app.tryfolio.market.FdicApi.Kennzahlen) {
+    private fun fdicReport(b: Bau, k: app.tryfolio.market.FdicApi.Kennzahlen) {
         val de = b.de
         fun tx(key: String, vararg w: String) = app.tryfolio.i18n.BankFx084Texte.text(de, key, *w)
         b.unter(tx("fdic.titel"))
         val ortStaat = listOf(k.name, k.staat).filter { it.isNotBlank() }.joinToString(", ")
         val kopf = listOf(ortStaat, k.berichtQuartal).filter { it.isNotBlank() }.joinToString(", ")
-        if (kopf.isNotBlank()) b.notiz(kopf)
+        if (kopf.isNotBlank()) b.noteOf(kopf)
         k.nimPct?.let { v ->
             val farbe = when { v >= 3.0 -> ExportFarbe.GRUEN; v < 1.5 -> ExportFarbe.ROT; else -> ExportFarbe.TEXT }
-            b.zeile(tx("fdic.nim"), ExportFormat.prozent(v, 2, de), farbe)
+            b.zeile(tx("fdic.nim"), ExportFormat.percentOf(v, 2, de), farbe)
         }
         k.nplPct?.let { v ->
             val farbe = when { v < 1.0 -> ExportFarbe.GRUEN; v >= 2.0 -> ExportFarbe.ROT; else -> ExportFarbe.TEXT }
-            b.zeile(tx("fdic.npl"), ExportFormat.prozent(v, 2, de), farbe)
+            b.zeile(tx("fdic.npl"), ExportFormat.percentOf(v, 2, de), farbe)
         }
         k.nettoAbschreibungenTsd?.let { tsd ->
-            val betrag = ExportFormat.kompakt(tsd * 1_000.0, de) + " USD"
-            val zusatz = k.abschreibungsQuotePct?.let { " (" + tx("fdic.abschreibungQuote", ExportFormat.prozent(it, 2, de)) + ")" }.orEmpty()
+            val betrag = ExportFormat.compacted(tsd * 1_000.0, de) + " USD"
+            val zusatz = k.abschreibungsQuotePct?.let { " (" + tx("fdic.abschreibungQuote", ExportFormat.percentOf(it, 2, de)) + ")" }.orEmpty()
             b.zeile(tx("fdic.abschreibung"), betrag + zusatz)
         }
         k.tier1LeveragePct?.let { v ->
             val farbe = when { v >= 8.0 -> ExportFarbe.GRUEN; v < 5.0 -> ExportFarbe.ROT; else -> ExportFarbe.TEXT }
-            b.zeile(tx("fdic.tier1"), ExportFormat.prozent(v, 2, de), farbe)
+            b.zeile(tx("fdic.tier1"), ExportFormat.percentOf(v, 2, de), farbe)
         }
         k.bilanzsummeTsd?.let { tsd ->
-            b.zeile(tx("fdic.bilanzsumme"), ExportFormat.kompakt(tsd * 1_000.0, de) + " USD")
+            b.zeile(tx("fdic.bilanzsumme"), ExportFormat.compacted(tsd * 1_000.0, de) + " USD")
         }
         k.roaPct?.let { v ->
             val farbe = when { v >= 1.0 -> ExportFarbe.GRUEN; v < 0.5 -> ExportFarbe.ROT; else -> ExportFarbe.TEXT }
-            b.zeile(tx("fdic.roa"), ExportFormat.prozent(v, 2, de), farbe)
+            b.zeile(tx("fdic.roa"), ExportFormat.percentOf(v, 2, de), farbe)
         }
-        b.notiz(tx("fdic.info"))
+        b.noteOf(tx("fdic.info"))
     }
 
     // [0.83] capital use and debt maturities as rows in the balance sheet chapter (SEC, US dollars). The free cash flow of the annual table
     // serves as a cross-check: if the SEC one differs from it by more than five percent, the rows with free cash flow are dropped.
-    private fun kapitalBericht(b: Bau, roh: Kapitalverwendung.Ergebnis, finanz: Boolean) {
+    private fun buildCapitalReport(b: Bau, roh: Kapitalverwendung.Ergebnis, finanz: Boolean) {
         val de = b.de
         val w = b.d.jahreWaehrung.ifBlank { b.d.waehrung }
         if (w.isNotBlank() && w != "USD") return
-        val k = Kapitalverwendung.anzeige(roh, finanz) { ende ->
-            b.d.jahre.firstOrNull { Kapitalverwendung.gleichesJahr(it.ende, ende) }?.let { Runde18.freierCashflow(it.freierCashflow, it.cashflow, it.capex) }
+        val k = Kapitalverwendung.displayOf(roh, finanz) { ende ->
+            b.d.jahre.firstOrNull { Kapitalverwendung.isSameFiscalYear(it.ende, ende) }?.let { Runde18.unleveredCashFlow(it.freierCashflow, it.cashflow, it.capex) }
         } ?: return
         fun tx(key: String, vararg a: String) = app.tryfolio.i18n.Kapital083Texte.text(de, key, *a)
-        fun geld(v: Double) = ExportFormat.kompakt(v, de) + " USD"
-        fun pct(v: Double) = ExportFormat.prozent(v, if (abs(v) >= 10.0) 0 else 1, de, true)
+        fun moneyText(v: Double) = ExportFormat.compacted(v, de) + " USD"
+        fun pct(v: Double) = ExportFormat.percentOf(v, if (abs(v) >= 10.0) 0 else 1, de, true)
         if (k.jahre.isNotEmpty()) {
             b.unter(tx("p.titel"))
-            k.satz?.let { s -> app.tryfolio.i18n.Kapital083Texte.satz(de, s, ::pct, ::geld)?.let { b.absatz(it, 8.6f) } }
+            k.satz?.let { s -> app.tryfolio.i18n.Kapital083Texte.sentenceOrRate(de, s, ::pct, ::moneyText)?.let { b.drawParagraph(it, 8.6f) } }
             val jahre = k.jahre
             val spalte = (INNEN - 150f) / jahre.size
-            val namen = jahre.map { jahr(it.ende) }
-            b.kopf(14f, 13.5f * 5f) { l, y -> namen.forEachIndexed { i, n -> l.text(RAND + 150f + (i + 1) * spalte, y, n, 8f, ExportFarbe.GRAU, true, SeitenAusrichtung.RECHTS) } }
+            val namen = jahre.map { yearFor(it.ende) }
+            b.headerOf(14f, 13.5f * 5f) { l, y -> namen.forEachIndexed { i, n -> l.text(RAND + 150f + (i + 1) * spalte, y, n, 8f, ExportFarbe.GRAU, true, SeitenAusrichtung.RECHTS) } }
             fun zeile(key: String, wert: (Kapitalverwendung.Jahr) -> String?) {
                 val werte = jahre.map(wert)
                 if (werte.all { it == null }) return
                 b.block(13.5f) { l, y ->
                     l.text(RAND, y, tx(key), 8.4f, ExportFarbe.GRAU)
                     werte.forEachIndexed { i, v -> l.text(RAND + 150f + (i + 1) * spalte, y, v ?: "–", 8.4f, ExportFarbe.TEXT, false, SeitenAusrichtung.RECHTS) }
-                    l.linie(RAND, y + 11f, BREITE - RAND, y + 11f, ExportFarbe.LINIE, 0.5f)
+                    l.lineFor(RAND, y + 11f, BREITE - RAND, y + 11f, ExportFarbe.LINIE, 0.5f)
                 }
             }
-            zeile("p.aktien") { j -> j.aktien?.let { ExportFormat.zahl(it / 1e9, 2, de) } }
-            zeile("p.aktienPct") { j -> j.aktienPct?.let { ExportFormat.prozent(it, 1, de, true) } }
-            zeile("p.verg") { j -> j.verguetungAnteil?.let { ExportFormat.prozent(it, 1, de) } }
-            zeile("p.fcf") { j -> j.fcfNachVerguetung?.let { geld(it) } }
-            b.ende()
-            b.notiz(tx("p.quelle", ExportFormat.iso(jahre.last().ende, de)))
+            zeile("p.aktien") { j -> j.aktien?.let { ExportFormat.numberFrom(it / 1e9, 2, de) } }
+            zeile("p.aktienPct") { j -> j.aktienPct?.let { ExportFormat.percentOf(it, 1, de, true) } }
+            zeile("p.verg") { j -> j.verguetungAnteil?.let { ExportFormat.percentOf(it, 1, de) } }
+            zeile("p.fcf") { j -> j.fcfNachVerguetung?.let { moneyText(it) } }
+            b.endOf()
+            b.noteOf(tx("p.quelle", ExportFormat.iso(jahre.last().ende, de)))
         }
         k.faelligkeit?.let { f ->
             b.unter(tx("p.faellig"))
             val basis = f.ende.take(4).toIntOrNull()
-            f.jahre.forEachIndexed { i, v -> b.zeile((basis?.let { (it + 1 + i).toString() } ?: "+${i + 1}"), geld(v)) }
-            b.zeile(tx("p.faellig.summe"), geld(f.summe))
-            f.danach?.let { b.zeile(tx("p.faellig.danach"), geld(it)) }
-            f.kasse?.let { b.zeile(tx("p.faellig.kasse"), geld(it)) }
-            f.fcf?.let { b.zeile(tx("p.faellig.fcf"), geld(it)) }
+            f.jahre.forEachIndexed { i, v -> b.zeile((basis?.let { (it + 1 + i).toString() } ?: "+${i + 1}"), moneyText(v)) }
+            b.zeile(tx("p.faellig.summe"), moneyText(f.summe))
+            f.danach?.let { b.zeile(tx("p.faellig.danach"), moneyText(it)) }
+            f.kasse?.let { b.zeile(tx("p.faellig.kasse"), moneyText(it)) }
+            f.fcf?.let { b.zeile(tx("p.faellig.fcf"), moneyText(it)) }
             // the two numbers of the coverage come first so that it can be recalculated (funds divided by maturities within two years)
             f.mittel?.takeIf { f.faellig2 > 0.0 }?.let { m ->
-                b.zeile(tx("p.faellig.mittel"), geld(m))
-                b.zeile(tx("p.faellig.zwei"), geld(f.faellig2))
+                b.zeile(tx("p.faellig.mittel"), moneyText(m))
+                b.zeile(tx("p.faellig.zwei"), moneyText(f.faellig2))
             }
             if (f.faellig2 <= 0.0) { if (f.mittel != null) b.zeile(tx("p.faellig.deckung"), tx("f.deckung.keine")) }
-            else f.deckung?.let { b.zeile(tx("p.faellig.deckung"), ExportFormat.zahl(it, 1, de) + "×") }
-            b.notiz(tx("p.faellig.quelle", ExportFormat.iso(f.ende, de)))
+            else f.deckung?.let { b.zeile(tx("p.faellig.deckung"), ExportFormat.numberFrom(it, 1, de) + "×") }
+            b.noteOf(tx("p.faellig.quelle", ExportFormat.iso(f.ende, de)))
         }
     }
 
     // ---- Valuation
 
-    private fun bewertung(b: Bau) {
-        bewertungZahlen(b)
-        historie(b)
+    private fun valuationOf(b: Bau) {
+        valuationFigures(b)
+        historyData(b)
     }
 
-    private fun bewertungZahlen(b: Bau) {
+    private fun valuationFigures(b: Bau) {
         val d = b.d
         val de = b.de
         val m = d.multiplikatoren ?: ExportDaten.Multiplikatoren()
-        b.kapitel(b.t("kap.bewertung"))
-        fun mal(v: Double?) = v?.takeIf { it.isFinite() }?.let { ExportFormat.zahl(it, 1, de) + "×" }
-        if (m.kgv != null || m.kuv != null || m.evEbitda != null) b.notiz(b.t("bew.zeitraum", d.jahre.lastOrNull()?.ende?.let { ExportFormat.iso(jahrEndeAnzeige(d.letztesJahrEnde, it), de) } ?: b.t("nichtDa")))
-        mal(m.kgv)?.let { b.zeile(b.t("bew.kgv"), it) }
-        mal(m.kgvErwartet)?.let { b.zeile(b.t(if (m.kgvErwartetGeschaetzt) "bew.kgvErwGeschaetzt" else "bew.kgvErw"), it) }
-        m.kgvErwartetAus?.let { b.notiz(b.t("bew.erwartetAus", ExportFormat.zahl(it, 1, de))) }
-        mal(m.kbv)?.let { b.zeile(b.t("bew.kbv"), it) }
-        mal(m.kuv)?.let { b.zeile(b.t("bew.kuv"), it) }
-        mal(m.evEbitda)?.let { b.zeile(b.t("bew.evEbitda"), it) }
-        m.gewinnJeAktie?.let { b.zeile(b.t("bew.eps"), ExportFormat.zahl(it, 2, de) + " " + d.jahreWaehrung.ifBlank { d.waehrung }) }
+        b.exportChapters(b.t("kap.bewertung"))
+        fun multiplyBy(v: Double?) = v?.takeIf { it.isFinite() }?.let { ExportFormat.numberFrom(it, 1, de) + "×" }
+        if (m.kgv != null || m.kuv != null || m.evEbitda != null) b.noteOf(b.t("bew.zeitraum", d.jahre.lastOrNull()?.ende?.let { ExportFormat.iso(displayYearEnd(d.letztesJahrEnde, it), de) } ?: b.t("nichtDa")))
+        multiplyBy(m.kgv)?.let { b.zeile(b.t("bew.kgv"), it) }
+        multiplyBy(m.kgvErwartet)?.let { b.zeile(b.t(if (m.kgvErwartetGeschaetzt) "bew.kgvErwGeschaetzt" else "bew.kgvErw"), it) }
+        m.kgvErwartetAus?.let { b.noteOf(b.t("bew.erwartetAus", ExportFormat.numberFrom(it, 1, de))) }
+        multiplyBy(m.kbv)?.let { b.zeile(b.t("bew.kbv"), it) }
+        multiplyBy(m.kuv)?.let { b.zeile(b.t("bew.kuv"), it) }
+        multiplyBy(m.evEbitda)?.let { b.zeile(b.t("bew.evEbitda"), it) }
+        m.gewinnJeAktie?.let { b.zeile(b.t("bew.eps"), ExportFormat.numberFrom(it, 2, de) + " " + d.jahreWaehrung.ifBlank { d.waehrung }) }
         val letzterGewinn = d.jahre.lastOrNull { it.nettogewinn != null }
         if ((m.gewinnJeAktie ?: 0.0) < 0.0 && (letzterGewinn?.nettogewinn ?: 0.0) > 0.0) {
-            b.notiz(b.t("bew.epsKonflikt", ExportFormat.kompakt(letzterGewinn?.nettogewinn ?: 0.0, de) + " " + d.jahreWaehrung.ifBlank { d.waehrung }, jahr(letzterGewinn?.ende.orEmpty())))
+            b.noteOf(b.t("bew.epsKonflikt", ExportFormat.compacted(letzterGewinn?.nettogewinn ?: 0.0, de) + " " + d.jahreWaehrung.ifBlank { d.waehrung }, yearFor(letzterGewinn?.ende.orEmpty())))
         }
-        if (m.kgv == null && (m.gewinnJeAktie ?: 0.0) < 0.0) b.notiz(b.t("bew.keinKgv"))
+        if (m.kgv == null && (m.gewinnJeAktie ?: 0.0) < 0.0) b.noteOf(b.t("bew.keinKgv"))
         m.unternehmenswert?.let {
-            b.zeile(b.t("bew.ev"), ExportFormat.kompakt(it, de) + " " + d.waehrung)
-            if (d.jahreWaehrung.isNotBlank() && d.jahreWaehrung != d.waehrung) b.notiz(b.t("bew.evStand"))
+            b.zeile(b.t("bew.ev"), ExportFormat.compacted(it, de) + " " + d.waehrung)
+            if (d.jahreWaehrung.isNotBlank() && d.jahreWaehrung != d.waehrung) b.noteOf(b.t("bew.evStand"))
             // [RM-32] deposits and loans are part of the business for banks and insurers: the enterprise value says little there
-            if (Qualitaet.ausgenommen(d.sektor, d.branche)) b.notiz(b.t("bew.evBank"))
+            if (Qualitaet.isExcludedByTemplate(d.sektor, d.branche)) b.noteOf(b.t("bew.evBank"))
         }
         // the US industry average says nothing for banks and insurers: instead of the number, the note
         m.brancheKgv?.let {
             val label = b.t(if (m.brancheDamodaran) "modelle.brancheDamodaran" else "bew.brancheQuelle")
-            if (Qualitaet.ausgenommen(d.sektor, d.branche)) b.zeile(label, b.t("finanz.wenig"), ExportFarbe.GRAU) else b.zeile(label, ExportFormat.zahl(it, 1, de) + "×")
+            if (Qualitaet.isExcludedByTemplate(d.sektor, d.branche)) b.zeile(label, b.t("finanz.wenig"), ExportFarbe.GRAU) else b.zeile(label, ExportFormat.numberFrom(it, 1, de) + "×")
         }
         if (d.multiplikatoren != null) {
-            val fehlen = fehlendeKennzahlen(m, de)
-            if (fehlen.isNotEmpty()) b.notiz(b.t("bew.nichtDa", fehlen.joinToString(", ")))
+            val fehlen = missingMetrics(m, de)
+            if (fehlen.isNotEmpty()) b.noteOf(b.t("bew.nichtDa", fehlen.joinToString(", ")))
         }
-        eingepreist(d)?.let { (e, ziel) ->
+        pricedInGrowth(d)?.let { (e, ziel) ->
             b.unter(b.t("bew.dcfTitel"))
-            b.zeile(b.t("bew.dcf"), ExportFormat.prozent(e.wachstum, 1, de) + b.t("bew.paSuffix"))
-            bisherWert(d)?.let { g ->
+            b.zeile(b.t("bew.dcf"), ExportFormat.percentOf(e.wachstum, 1, de) + b.t("bew.paSuffix"))
+            pastGrowthValue(d)?.let { g ->
                 // an upward outlier (above 30 % per year) often comes from a weak base year: no color, with note
-                b.zeile(bisherJahre(d)?.let { (von, bis) -> b.t("bew.bisherZeit", von, bis) } ?: b.t("bew.bisher"), ExportFormat.prozent(g, 1, de, true) + b.t("bew.paSuffix"), if (g > 30.0) ExportFarbe.TEXT else farbeVorzeichen(g))
-                if (g > 30.0) b.notiz(b.t("bew.bisherAusreisser"))
-                bisherJahre(d)?.let { (von, bis) -> b.notiz(b.t("bew.bisherHinweis", von, bis)) }
+                b.zeile(pastYears(d)?.let { (von, bis) -> b.t("bew.bisherZeit", von, bis) } ?: b.t("bew.bisher"), ExportFormat.percentOf(g, 1, de, true) + b.t("bew.paSuffix"), if (g > 30.0) ExportFarbe.TEXT else signColor(g))
+                if (g > 30.0) b.noteOf(b.t("bew.bisherAusreisser"))
+                pastYears(d)?.let { (von, bis) -> b.noteOf(b.t("bew.bisherHinweis", von, bis)) }
             }
-            b.notiz(b.t("bew.dcfAnnahmen", ExportFormat.zahl(ziel, 0, de)))
+            b.noteOf(b.t("bew.dcfAnnahmen", ExportFormat.numberFrom(ziel, 0, de)))
         }
         // the short version on page 1 already shows the Analysten box with all numbers: no repetition
         d.analysten?.takeIf { b.t("card.analysten") !in b.kurzGezeigt }?.let { a ->
             b.unter(b.t("card.analysten"))
             if (a.anzahl > 0) b.zeile(b.t("an.anzahl"), a.anzahl.toString())
-            a.note?.takeIf { it in 1.0..5.0 }?.let { b.zeile(b.t("an.note"), b.t("an.noteWert", ExportFormat.zahl(it, 1, de)) + ", " + b.t("an.wort." + noteStufe(it))) }
+            a.note?.takeIf { it in 1.0..5.0 }?.let { b.zeile(b.t("an.note"), b.t("an.noteWert", ExportFormat.numberFrom(it, 1, de)) + ", " + b.t("an.wort." + gradeLevel(it))) }
             val zw = a.waehrung.ifBlank { d.waehrung }
             a.zielMittel?.takeIf { it > 0 }?.let { z ->
-                val eur = if (a.waehrung.isBlank()) eurWert(d, z, de) else null
-                b.zeile(b.t("an.ziel"), ExportFormat.preis(z, de) + " " + zw + (eur?.let { " ($it)" } ?: ""))
-                if (eur != null && d.aenderung == null) b.notiz(fxText(d, de))
-                d.kurs?.takeIf { it > 0 && a.waehrung.isBlank() }?.let { k -> b.zeile(b.t("an.abstand"), ExportFormat.anteil(z / k - 1.0, 1, de, true), farbeVorzeichen(z / k - 1.0)) }
-                if (zieleVeraltet(d)) b.notiz(b.t("an.veraltet"))
+                val eur = if (a.waehrung.isBlank()) euroValueText(d, z, de) else null
+                b.zeile(b.t("an.ziel"), ExportFormat.priceFor(z, de) + " " + zw + (eur?.let { " ($it)" } ?: ""))
+                if (eur != null && d.aenderung == null) b.noteOf(fxText(d, de))
+                d.kurs?.takeIf { it > 0 && a.waehrung.isBlank() }?.let { k -> b.zeile(b.t("an.abstand"), ExportFormat.shareOf(z / k - 1.0, 1, de, true), signColor(z / k - 1.0)) }
+                if (areTargetsStale(d)) b.noteOf(b.t("an.veraltet"))
             }
             val tief = a.zielTief; val hoch = a.zielHoch
-            if (tief != null && hoch != null && hoch > tief) b.zeile(b.t("an.spanne"), ExportFormat.preis(tief, de) + (if (de) " bis " else " to ") + ExportFormat.preis(hoch, de) + " " + zw)
-            if (a.anzahl in 1..4) b.notiz(einzahl(b.de, "an.wenige", a.anzahl))
+            if (tief != null && hoch != null && hoch > tief) b.zeile(b.t("an.spanne"), ExportFormat.priceFor(tief, de) + (if (de) " bis " else " to ") + ExportFormat.priceFor(hoch, de) + " " + zw)
+            if (a.anzahl in 1..4) b.noteOf(pluralText(b.de, "an.wenige", a.anzahl))
         }
-        revisionenZeilen(b)
+        revisionRows(b)
     }
 
     // [0.83] estimate revisions as rows below the analysts (also shown when the short version shows the Analysten box)
-    private fun revisionenZeilen(b: Bau) {
+    private fun revisionRows(b: Bau) {
         val zeilen = b.d.revisionen
         if (zeilen.isEmpty()) return
         val de = b.de
         fun tx(k: String, vararg w: String) = Erwartung083Texte.text(de, k, *w)
         b.unter(tx("rev.titel"))
         for (z in zeilen) {
-            val p = z.prozent90?.let { ExportFormat.anteil(it / 100.0, 1, de, true) }.orEmpty()
+            val p = z.prozent90?.let { ExportFormat.shareOf(it / 100.0, 1, de, true) }.orEmpty()
             val text = when (z.richtung) {
                 Revisionen.Richtung.STEIGEND -> tx("rev.steigend", p).trim()
                 Revisionen.Richtung.FALLEND -> tx("rev.fallend", p).trim()
@@ -2300,11 +2300,11 @@ object ExportBericht {
             if (z.hoch7 != null && z.runter7 != null) b.zeile(titel + ", " + tx("rev.z7"), tx("rev.zahl", z.hoch7.toString(), z.runter7.toString()))
             if (z.hoch30 != null && z.runter30 != null) b.zeile(titel + ", " + tx("rev.z30"), tx("rev.zahl", z.hoch30.toString(), z.runter30.toString()))
         }
-        b.notiz(tx("rev.berichtHinweis"))
+        b.noteOf(tx("rev.berichtHinweis"))
     }
 
     // [0.83] price factors in the market chapter: one row per factor with beta and R²
-    private fun kursfaktorZeilen(b: Bau, kf: Kursfaktoren.Ergebnis) {
+    private fun priceFactorRows(b: Bau, kf: Kursfaktoren.Ergebnis) {
         val de = b.de
         fun tx(k: String, vararg w: String) = Erwartung083Texte.text(de, k, *w)
         // the beta to the index is already in the report under the scenarios, here only interest rates, dollar and oil
@@ -2318,35 +2318,35 @@ object ExportBericht {
                 Kursfaktoren.Faktor.DOLLAR -> tx("kf.dollar")
                 Kursfaktoren.Faktor.OEL -> tx("kf.oel")
             }
-            val wert = if (x.faktor == Kursfaktoren.Faktor.ZINS) tx("kf.zinsWert", ExportFormat.zahl(Kursfaktoren.wirkungProzent(x), 1, de)) else ExportFormat.zahl(x.beta, 2, de)
-            b.zeile(titel, tx("kf.berichtZeile", wert, ExportFormat.zahl(x.r2, 2, de)))
+            val wert = if (x.faktor == Kursfaktoren.Faktor.ZINS) tx("kf.zinsWert", ExportFormat.numberFrom(Kursfaktoren.effectPercent(x), 1, de)) else ExportFormat.numberFrom(x.beta, 2, de)
+            b.zeile(titel, tx("kf.berichtZeile", wert, ExportFormat.numberFrom(x.r2, 2, de)))
         }
-        b.notiz(tx("kf.berichtHinweis"))
+        b.noteOf(tx("kf.berichtHinweis"))
     }
 
-    private fun modelle(b: Bau) {
-        b.kapitel(b.t("kap.modelle"))
+    private fun modelsOf(b: Bau) {
+        b.exportChapters(b.t("kap.modelle"))
         val d = b.d
         d.urteil?.let { u ->
             val knapp = b.t("urteil.titel") in b.kurzGezeigt
-            val h = urteilZeichnen(Leinwand(), 0f, 0f, INNEN, u, d, b.de, knapp = knapp)
-            b.block(h + 6f) { l, y -> urteilZeichnen(l, RAND, y, INNEN, u, d, b.de, knapp = knapp) }
+            val h = drawVerdict(Leinwand(), 0f, 0f, INNEN, u, d, b.de, knapp = knapp)
+            b.block(h + 6f) { l, y -> drawVerdict(l, RAND, y, INNEN, u, d, b.de, knapp = knapp) }
         }
-        waageAbschnitt(b)
+        scaleSection(b)
         if (d.modelle.isEmpty()) return
         val c1 = 150f
         val c2 = 105f
         // wrap the lines in advance: the table stays together on one page if it fits
         class Zeile(val z1: List<String>, val z2: List<String>, val zA: List<String>, val z3: List<String>, val h: Float)
         val zeilen = d.modelle.map { m ->
-            val z1 = ExportSchrift.umbrechen(ExportSchrift.bereinigen(m.modell), 8.4f, true, c1 - 8f)
-            val z2 = ExportSchrift.umbrechen(ExportSchrift.bereinigen(m.wert), 8.4f, true, c2 - 8f)
-            val zA = if (m.abstand.isBlank()) emptyList() else ExportSchrift.umbrechen(ExportSchrift.bereinigen(m.abstand), 7.4f, false, c2 - 8f)
-            val z3 = ExportSchrift.umbrechen(ExportSchrift.bereinigen(m.annahmen), 7.6f, false, INNEN - c1 - c2)
+            val z1 = ExportSchrift.wrapText(ExportSchrift.tidyUp(m.modell), 8.4f, true, c1 - 8f)
+            val z2 = ExportSchrift.wrapText(ExportSchrift.tidyUp(m.wert), 8.4f, true, c2 - 8f)
+            val zA = if (m.abstand.isBlank()) emptyList() else ExportSchrift.wrapText(ExportSchrift.tidyUp(m.abstand), 7.4f, false, c2 - 8f)
+            val z3 = ExportSchrift.wrapText(ExportSchrift.tidyUp(m.annahmen), 7.6f, false, INNEN - c1 - c2)
             Zeile(z1, z2, zA, z3, max(max(z1.size * 11f, z2.size * 11f + zA.size * 9.5f), z3.size * 10f) + 6f)
         }
         // [0.82] a small table stays entirely on one page, a large one starts with header and two rows and repeats the header on the next page
-        b.kopf(14f, zeilen.sumOf { it.h.toDouble() }.toFloat(), zeilen.firstOrNull()?.h ?: 30f) { l, y ->
+        b.headerOf(14f, zeilen.sumOf { it.h.toDouble() }.toFloat(), zeilen.firstOrNull()?.h ?: 30f) { l, y ->
             l.text(RAND, y, b.t("modelle.modell"), 8f, ExportFarbe.GRAU, true)
             l.text(RAND + c1, y, b.t("modelle.wert"), 8f, ExportFarbe.GRAU, true)
             l.text(RAND + c1 + c2, y, b.t("modelle.annahmen"), 8f, ExportFarbe.GRAU, true)
@@ -2357,26 +2357,26 @@ object ExportBericht {
                 zl.z2.forEachIndexed { i, s -> l.text(RAND + c1, y + i * 11f, s, 8.4f, ExportFarbe.TEXT, true) }
                 zl.zA.forEachIndexed { i, s -> l.text(RAND + c1, y + zl.z2.size * 11f + i * 9.5f, s, 7.4f, ExportFarbe.GRAU) }
                 zl.z3.forEachIndexed { i, s -> l.text(RAND + c1 + c2, y + i * 10f, s, 7.6f, ExportFarbe.GRAU) }
-                l.linie(RAND, y + zl.h - 2.5f, BREITE - RAND, y + zl.h - 2.5f, ExportFarbe.LINIE, 0.5f)
+                l.lineFor(RAND, y + zl.h - 2.5f, BREITE - RAND, y + zl.h - 2.5f, ExportFarbe.LINIE, 0.5f)
             }
         }
-        b.ende()
-        if (d.modelle.any { it.abstand.isNotBlank() }) b.notiz(b.t("modelle.margeHinweis"))
-        b.notiz(b.t("modelle.hinweis"))
-        for (n in d.modellNotizen) b.notiz(n)
+        b.endOf()
+        if (d.modelle.any { it.abstand.isNotBlank() }) b.noteOf(b.t("modelle.margeHinweis"))
+        b.noteOf(b.t("modelle.hinweis"))
+        for (n in d.modellNotizen) b.noteOf(n)
         val epsText = b.t("modelle.epsSchluessel")
         val epsWerte = d.modelle.mapNotNull { m -> val i = m.annahmen.indexOf(epsText); if (i < 0) null else m.annahmen.substring(i + epsText.length).trim().substringBefore(' ').trimEnd(',') }.toSet() +
-            listOfNotNull(d.multiplikatoren?.gewinnJeAktie?.let { ExportFormat.zahl(it, 2, b.de) })
-        if (epsWerte.size >= 2) b.notiz(b.t("modelle.epsHinweis"))
+            listOfNotNull(d.multiplikatoren?.gewinnJeAktie?.let { ExportFormat.numberFrom(it, 2, b.de) })
+        if (epsWerte.size >= 2) b.noteOf(b.t("modelle.epsHinweis"))
         // calculation of the rating and limits of the method
         d.urteil?.let { u ->
             if (u.herleitung.isNotEmpty()) {
                 b.unter(BewertungsmodelleTexte.text(b.de, "herl.titel"))
-                b.absatzListe(u.herleitung.map { "• " + it }, 8f)
+                b.paragraphList(u.herleitung.map { "• " + it }, 8f)
             }
             if (u.grenzen.isNotEmpty()) {
                 b.unter(BewertungsmodelleTexte.text(b.de, "grenzen.titel"))
-                b.absatzListe(u.grenzen.map { "• " + it }, 8f)
+                b.paragraphList(u.grenzen.map { "• " + it }, 8f)
             }
         }
     }
@@ -2384,84 +2384,84 @@ object ExportBericht {
     // ---- Scale with its points
 
     // weight or sum with one decimal place if the second is zero
-    private fun gewicht(v: Double, de: Boolean): String = ExportFormat.zahl(v, if (Math.round(v * 100.0) % 10L == 0L) 1 else 2, de)
+    private fun weightOf(v: Double, de: Boolean): String = ExportFormat.numberFrom(v, if (Math.round(v * 100.0) % 10L == 0L) 1 else 2, de)
 
     // the scale that shifts the rating thresholds, with every point and its weight so the sum can be recalculated
-    private fun waageAbschnitt(b: Bau) {
+    private fun scaleSection(b: Bau) {
         val w = b.d.waage ?: return
         if (w.punkte.isEmpty()) return
         val de = b.de
         // title, explanation, column header and the first points stay together
-        b.platz(110f)
+        b.placeFor(110f)
         b.unter(b.t("waage.titel"))
-        b.notiz(b.t("waage.erklaerung"))
+        b.noteOf(b.t("waage.erklaerung"))
         val sortiert = w.punkte.sortedWith(compareByDescending<ExportDaten.WaagePunkt> { it.dafuer }.thenByDescending { it.gewicht })
-        fun zeilenVon(p: ExportDaten.WaagePunkt) = ExportSchrift.umbrechen(ExportSchrift.bereinigen(p.text), 8.2f, false, INNEN - 60f)
+        fun wrappedPointLines(p: ExportDaten.WaagePunkt) = ExportSchrift.wrapText(ExportSchrift.tidyUp(p.text), 8.2f, false, INNEN - 60f)
         // header row "Gewicht" repeats on every page the table runs onto
-        b.kopf(13f, sortiert.sumOf { (max(1, zeilenVon(it).size) * 10.8f + 4f).toDouble() }.toFloat(), 14.8f) { l, y -> l.text(BREITE - RAND, y, b.t("waage.gewicht"), 7.6f, ExportFarbe.GRAU, true, SeitenAusrichtung.RECHTS) }
+        b.headerOf(13f, sortiert.sumOf { (max(1, wrappedPointLines(it).size) * 10.8f + 4f).toDouble() }.toFloat(), 14.8f) { l, y -> l.text(BREITE - RAND, y, b.t("waage.gewicht"), 7.6f, ExportFarbe.GRAU, true, SeitenAusrichtung.RECHTS) }
         for (p in sortiert) {
-            val zeilen = zeilenVon(p)
+            val zeilen = wrappedPointLines(p)
             val h = max(1, zeilen.size) * 10.8f + 4f
             b.block(h) { l, y ->
                 val farbe = if (p.dafuer) ExportFarbe.GRUEN else ExportFarbe.ROT
-                l.dreieck(RAND + 4f, y + 4.8f, 6.5f, p.dafuer, farbe)
+                l.drawTriangle(RAND + 4f, y + 4.8f, 6.5f, p.dafuer, farbe)
                 zeilen.forEachIndexed { i, s -> l.text(RAND + 14f, y + i * 10.8f, s, 8.2f) }
-                l.text(BREITE - RAND, y, gewicht(p.gewicht, de), 8.2f, farbe, true, SeitenAusrichtung.RECHTS)
+                l.text(BREITE - RAND, y, weightOf(p.gewicht, de), 8.2f, farbe, true, SeitenAusrichtung.RECHTS)
             }
         }
-        b.ende()
-        b.zeile(b.t("waage.summeDafuer"), gewicht(w.dafuer, de), ExportFarbe.GRUEN)
-        b.zeile(b.t("waage.summeDagegen"), gewicht(w.dagegen, de), ExportFarbe.ROT)
-        b.absatz(b.t("waage.rechnung", gewicht(w.dafuer, de), gewicht(w.dagegen, de), ExportFormat.mitVorzeichen(w.wert.toDouble(), 0, de), w.punkte.size.toString()), 8.2f)
+        b.endOf()
+        b.zeile(b.t("waage.summeDafuer"), weightOf(w.dafuer, de), ExportFarbe.GRUEN)
+        b.zeile(b.t("waage.summeDagegen"), weightOf(w.dagegen, de), ExportFarbe.ROT)
+        b.drawParagraph(b.t("waage.rechnung", weightOf(w.dafuer, de), weightOf(w.dagegen, de), ExportFormat.signedText(w.wert.toDouble(), 0, de), w.punkte.size.toString()), 8.2f)
     }
 
     // ---- Dividend
 
-    private fun dividende(b: Bau) {
+    private fun dividendOf(b: Bau) {
         val v = b.d.dividende ?: return
-        val a = divAnzeige(b.d) ?: return
+        val a = dividendDisplay(b.d) ?: return
         val de = b.de
         val dw = a.waehrung
         // table, heading and chart stay together on one page (otherwise the chapter starts on the next one)
         if (v.jahre.size >= 2) {
-            val zeilen = listOf(a.rendite, a.jeAktie, a.quote).count { it != null } + wachstumZeilen(v).size + (if (v.jahreErhoeht > 0) 1 else 0) + (if (v.naechsterExTag != null) 1 else 0)
-            b.platz(30f + zeilen * 13.5f + 19f + 70f + 40f)
+            val zeilen = listOf(a.rendite, a.jeAktie, a.quote).count { it != null } + growthRows(v).size + (if (v.jahreErhoeht > 0) 1 else 0) + (if (v.naechsterExTag != null) 1 else 0)
+            b.placeFor(30f + zeilen * 13.5f + 19f + 70f + 40f)
         }
-        b.kapitel(b.t("kap.dividende"))
-        a.rendite?.let { b.zeile(b.t("div.rendite"), ExportFormat.prozent(it, 2, de)) }
-        a.jeAktie?.let { b.zeile(b.t("div.jeAktie"), ExportFormat.zahl(it, divNk(it), de) + " " + dw) }
-        a.quote?.let { b.zeile(b.t("div.quote"), ExportFormat.prozent(it, if (it < 10.0) 1 else 0, de)) }
-        if (!Qualitaet.ausgenommen(b.d.sektor, b.d.branche)) SegmentQualitaet.deckung(b.d.jahre)?.let { deckungZeilen(b, it) }
-        wachstumZeilen(v).forEach { (k, w) -> b.zeile(b.t(k), ExportFormat.prozent(w, 1, de, true) + b.t("bew.paSuffix"), farbeVorzeichen(w)) }
+        b.exportChapters(b.t("kap.dividende"))
+        a.rendite?.let { b.zeile(b.t("div.rendite"), ExportFormat.percentOf(it, 2, de)) }
+        a.jeAktie?.let { b.zeile(b.t("div.jeAktie"), ExportFormat.numberFrom(it, dividendDecimals(it), de) + " " + dw) }
+        a.quote?.let { b.zeile(b.t("div.quote"), ExportFormat.percentOf(it, if (it < 10.0) 1 else 0, de)) }
+        if (!Qualitaet.isExcludedByTemplate(b.d.sektor, b.d.branche)) SegmentQualitaet.cashCoverage(b.d.jahre)?.let { coverageRows(b, it) }
+        growthRows(v).forEach { (k, w) -> b.zeile(b.t(k), ExportFormat.percentOf(w, 1, de, true) + b.t("bew.paSuffix"), signColor(w)) }
         if (v.jahreErhoeht > 0) b.zeile(b.t("div.erhoeht"), v.jahreErhoeht.toString())
-        v.naechsterExTag?.let { b.zeile(b.t("div.exTag"), ExportFormat.datum(it, de)) }
+        v.naechsterExTag?.let { b.zeile(b.t("div.exTag"), ExportFormat.dateOf(it, de)) }
         if (v.jahre.size >= 2) {
             b.unter(b.t("div.jahre", dw))
-            b.block(70f) { l, y -> jahresBalken(l, RAND, y, INNEN, 52f, DividendenUeberblick.mitNulljahren(v.jahre).takeLast(8), de, a.faktor, a.laufend) }
-            if (a.laufend != null) b.notiz(b.t("div.laufend", a.laufend.first.toString()))
+            b.block(70f) { l, y -> yearlyBars(l, RAND, y, INNEN, 52f, DividendenUeberblick.withZeroYears(v.jahre).takeLast(8), de, a.faktor, a.laufend) }
+            if (a.laufend != null) b.noteOf(b.t("div.laufend", a.laufend.first.toString()))
             if (a.sprung && a.jeAktie != null) {
                 val letztes = (v.jahre.lastOrNull()?.second ?: 0.0) * a.faktor
-                b.notiz(b.t("div.sprung", ExportFormat.zahl(a.jeAktie, divNk(a.jeAktie), de) + " " + dw, ExportFormat.zahl(letztes, divNk(letztes), de) + " " + dw))
+                b.noteOf(b.t("div.sprung", ExportFormat.numberFrom(a.jeAktie, dividendDecimals(a.jeAktie), de) + " " + dw, ExportFormat.numberFrom(letztes, dividendDecimals(letztes), de) + " " + dw))
             }
-            b.notiz(b.t("div.zeitraum"))
+            b.noteOf(b.t("div.zeitraum"))
             // a year far above the others (special dividend?) is named
-            DividendenUeberblick.spitzenJahr(v.jahre.takeLast(8))?.let { b.notiz(b.t("div.ausreisser", it.toString())) }
+            DividendenUeberblick.peakYear(v.jahre.takeLast(8))?.let { b.noteOf(b.t("div.ausreisser", it.toString())) }
         }
     }
 
     // ---- Scenarios
 
-    private fun szenarien(b: Bau) {
-        szenarienZahlen(b)
-        ereignisse(b)
+    private fun scenarioList(b: Bau) {
+        scenarioFigures(b)
+        eventList(b)
     }
 
-    private fun szenarienZahlen(b: Bau) {
+    private fun scenarioFigures(b: Bau) {
         val s = b.d.szenarien ?: return
         val de = b.de
-        b.kapitel(b.t("kap.szenarien"))
-        b.notiz(b.t("sz.hinweis"))
-        s.beta?.let { b.zeile(b.t("sz.beta"), ExportFormat.zahl(it, 2, de)); b.notiz(b.t("sz.betaHinweis")) }
+        b.exportChapters(b.t("kap.szenarien"))
+        b.noteOf(b.t("sz.hinweis"))
+        s.beta?.let { b.zeile(b.t("sz.beta"), ExportFormat.numberFrom(it, 2, de)); b.noteOf(b.t("sz.betaHinweis")) }
         val mitZahl = s.zeilen.filter { it.von != null && it.bis != null }
         if (mitZahl.isNotEmpty()) {
             b.unter(b.t("sz.stress"))
@@ -2475,14 +2475,14 @@ object ExportBericht {
                     l.text(RAND, y, z.bezeichnung, 8.4f)
                     val x0 = RAND + labelB
                     val mitte = x0 + flaeche / 2f
-                    l.rechteck(x0, y + 2f, flaeche, 6f, ExportFarbe.KARTE, radius = 3f)
+                    l.drawBox(x0, y + 2f, flaeche, 6f, ExportFarbe.KARTE, radius = 3f)
                     val a = (mitte + (von / skala) * flaeche / 2f).toFloat()
                     val e = (mitte + (bis / skala) * flaeche / 2f).toFloat()
                     val farbe = if (bis <= 0) ExportFarbe.ROT else if (von >= 0) ExportFarbe.GRUEN else ExportFarbe.AMBER
-                    l.rechteck(min(a, e), y + 2f, max(2f, abs(e - a)), 6f, farbe, radius = 2f)
-                    l.linie(mitte, y, mitte, y + 10f, ExportFarbe.GRAU, 0.7f)
+                    l.drawBox(min(a, e), y + 2f, max(2f, abs(e - a)), 6f, farbe, radius = 2f)
+                    l.lineFor(mitte, y, mitte, y + 10f, ExportFarbe.GRAU, 0.7f)
                     val (lo, hi) = if (von <= bis) von to bis else bis to von
-                    l.text(BREITE - RAND, y, ExportFormat.anteil(lo, 0, de, true) + (if (de) " bis " else " to ") + ExportFormat.anteil(hi, 0, de, true), 8.2f, ExportFarbe.TEXT, true, SeitenAusrichtung.RECHTS)
+                    l.text(BREITE - RAND, y, ExportFormat.shareOf(lo, 0, de, true) + (if (de) " bis " else " to ") + ExportFormat.shareOf(hi, 0, de, true), 8.2f, ExportFarbe.TEXT, true, SeitenAusrichtung.RECHTS)
                 }
             }
         }
@@ -2493,7 +2493,7 @@ object ExportBericht {
                 b.block(14f) { l, y ->
                     l.text(RAND, y, z.bezeichnung, 8.4f)
                     if (z.richtung != 0) {
-                        l.dreieck(BREITE - RAND - 4f, y + 5f, 7f, z.richtung > 0, if (z.richtung > 0) ExportFarbe.GRUEN else ExportFarbe.ROT)
+                        l.drawTriangle(BREITE - RAND - 4f, y + 5f, 7f, z.richtung > 0, if (z.richtung > 0) ExportFarbe.GRUEN else ExportFarbe.ROT)
                         l.text(BREITE - RAND - 12f, y, b.t(if (z.richtung > 0) "sz.mit" else "sz.gegen"), 8.2f, ExportFarbe.GRAU, false, SeitenAusrichtung.RECHTS)
                     } else l.text(BREITE - RAND, y, b.t("sz.keinBeleg"), 8.2f, ExportFarbe.GRAU, false, SeitenAusrichtung.RECHTS)
                 }
@@ -2506,7 +2506,7 @@ object ExportBericht {
             val labelB = 170f
             val spalteB = 52f
             val flaeche = INNEN - labelB - 2 * spalteB - 8f
-            b.kopf(13f, krisen.size * 22f, 22f) { l, y ->
+            b.headerOf(13f, krisen.size * 22f, 22f) { l, y ->
                 l.text(BREITE - RAND - spalteB, y, b.t("sz.aktie"), 7.6f, ExportFarbe.BLAU, true, SeitenAusrichtung.RECHTS)
                 l.text(BREITE - RAND, y, b.t("sz.markt"), 7.6f, ExportFarbe.GRAU, true, SeitenAusrichtung.RECHTS)
             }
@@ -2515,47 +2515,47 @@ object ExportBericht {
                     l.text(RAND, y, k.name, 8.4f)
                     l.text(RAND, y + 10f, k.zeitraum, 7f, ExportFarbe.GRAU)
                     val x0 = RAND + labelB
-                    fun balken(v: Double?, oy: Float, farbe: Int) {
+                    fun barFor(v: Double?, oy: Float, farbe: Int) {
                         if (v == null) return
                         val w = (abs(v) / skala * flaeche).toFloat().coerceAtLeast(1.5f)
-                        l.rechteck(x0, y + oy, w, 5f, farbe, radius = 1.5f)
+                        l.drawBox(x0, y + oy, w, 5f, farbe, radius = 1.5f)
                     }
-                    balken(k.aktie, 1.5f, ExportFarbe.BLAU)
-                    balken(k.markt, 9f, ExportFarbe.GRAU)
-                    l.text(BREITE - RAND - spalteB, y + 1f, k.aktie?.let { ExportFormat.anteil(it, 0, de, true) } ?: "–", 8.2f, ExportFarbe.TEXT, true, SeitenAusrichtung.RECHTS)
-                    l.text(BREITE - RAND, y + 1f, k.markt?.let { ExportFormat.anteil(it, 0, de, true) } ?: "–", 8.2f, ExportFarbe.GRAU, false, SeitenAusrichtung.RECHTS)
+                    barFor(k.aktie, 1.5f, ExportFarbe.BLAU)
+                    barFor(k.markt, 9f, ExportFarbe.GRAU)
+                    l.text(BREITE - RAND - spalteB, y + 1f, k.aktie?.let { ExportFormat.shareOf(it, 0, de, true) } ?: "–", 8.2f, ExportFarbe.TEXT, true, SeitenAusrichtung.RECHTS)
+                    l.text(BREITE - RAND, y + 1f, k.markt?.let { ExportFormat.shareOf(it, 0, de, true) } ?: "–", 8.2f, ExportFarbe.GRAU, false, SeitenAusrichtung.RECHTS)
                 }
             }
-            b.ende()
-            b.notiz(b.t("sz.krisenHinweis"))
-            if (krisen.size < ExportRechnung.KRISEN.size) b.notiz(b.t("sz.krisenFehlen"))
+            b.endOf()
+            b.noteOf(b.t("sz.krisenHinweis"))
+            if (krisen.size < ExportRechnung.KRISEN.size) b.noteOf(b.t("sz.krisenFehlen"))
         }
     }
 
     // ---- Market environment
 
-    private fun markt(b: Bau) {
+    private fun marketOf(b: Bau) {
         val m = b.d.markt
         if (m == null && b.d.kegel == null) return
-        if (m != null) marktKern(b, m) else b.kapitel(b.t("kap.markt"))
-        kegel(b)
+        if (m != null) marketSectionBody(b, m) else b.exportChapters(b.t("kap.markt"))
+        forecastCone(b)
     }
 
     // [0.84] volatility cone: per window (trading days) min to max as a line, 25th to 75th percentile as a box, median as a crossbar, current value as a dot
-    private fun kegel(b: Bau) {
+    private fun forecastCone(b: Bau) {
         val k = b.d.kegel ?: return
         val de = b.de
         val baender = k.baender
         if (baender.size < 2) return
-        b.platz(60f + 130f)
+        b.placeFor(60f + 130f)
         b.unter(b.t("kegel.titel"))
         val ref = baender.firstOrNull { it.fenster == 20 } ?: baender.first()
-        val lageKey = when (ref.lage(ref.aktuell)) { VolaKegel084.Lage.NIEDRIG -> "kegel.niedrig"; VolaKegel084.Lage.HOCH -> "kegel.hoch"; else -> "kegel.normal" }
-        b.zeile(b.t("kegel.aktuell", ref.fenster.toString()), ExportFormat.anteil(ref.aktuell, 1, de))
-        b.zeile(b.t("kegel.median", ref.fenster.toString()), ExportFormat.anteil(ref.median, 1, de))
-        b.zeile(b.t("kegel.einordnung"), b.t(lageKey), if (ref.lage(ref.aktuell) == VolaKegel084.Lage.NORMAL) ExportFarbe.TEXT else ExportFarbe.AMBER)
+        val lageKey = when (ref.situationOf(ref.aktuell)) { VolaKegel084.Lage.NIEDRIG -> "kegel.niedrig"; VolaKegel084.Lage.HOCH -> "kegel.hoch"; else -> "kegel.normal" }
+        b.zeile(b.t("kegel.aktuell", ref.fenster.toString()), ExportFormat.shareOf(ref.aktuell, 1, de))
+        b.zeile(b.t("kegel.median", ref.fenster.toString()), ExportFormat.shareOf(ref.median, 1, de))
+        b.zeile(b.t("kegel.einordnung"), b.t(lageKey), if (ref.situationOf(ref.aktuell) == VolaKegel084.Lage.NORMAL) ExportFarbe.TEXT else ExportFarbe.AMBER)
         b.block(130f) { l, y ->
-            l.rechteck(RAND, y, INNEN, 120f, ExportFarbe.KARTE, null, 6f)
+            l.drawBox(RAND, y, INNEN, 120f, ExportFarbe.KARTE, null, 6f)
             val hoechst = baender.maxOf { it.max } * 1.08
             val x0 = RAND + 44f
             val breite = INNEN - 44f - 12f
@@ -2564,38 +2564,38 @@ object ExportBericht {
             fun py(v: Double) = oben + hoehe - ((v / hoechst).toFloat() * hoehe)
             for (f in listOf(0.0, 0.5, 1.0)) {
                 val v = hoechst * f
-                l.linie(x0, py(v), x0 + breite, py(v), ExportFarbe.GRAU_HELL, 0.4f, true)
-                l.text(x0 - 3f, py(v) - 3f, ExportFormat.anteil(v, 0, de), 6f, ExportFarbe.GRAU, false, SeitenAusrichtung.RECHTS)
+                l.lineFor(x0, py(v), x0 + breite, py(v), ExportFarbe.GRAU_HELL, 0.4f, true)
+                l.text(x0 - 3f, py(v) - 3f, ExportFormat.shareOf(v, 0, de), 6f, ExportFarbe.GRAU, false, SeitenAusrichtung.RECHTS)
             }
             val slot = breite / baender.size
             baender.forEachIndexed { i, band ->
                 val cx = x0 + slot * (i + 0.5f)
-                l.linie(cx, py(band.max), cx, py(band.min), ExportFarbe.GRAU, 1f)
-                l.rechteck(cx - 9f, py(band.p75), 18f, max(1f, py(band.p25) - py(band.p75)), ExportFarbe.BLAU_HELL, ExportFarbe.BLAU)
-                l.linie(cx - 9f, py(band.median), cx + 9f, py(band.median), ExportFarbe.BLAU, 1.4f)
-                l.kreis(cx, py(band.aktuell), 2.6f, ExportFarbe.AMBER)
+                l.lineFor(cx, py(band.max), cx, py(band.min), ExportFarbe.GRAU, 1f)
+                l.drawBox(cx - 9f, py(band.p75), 18f, max(1f, py(band.p25) - py(band.p75)), ExportFarbe.BLAU_HELL, ExportFarbe.BLAU)
+                l.lineFor(cx - 9f, py(band.median), cx + 9f, py(band.median), ExportFarbe.BLAU, 1.4f)
+                l.drawDisc(cx, py(band.aktuell), 2.6f, ExportFarbe.AMBER)
                 l.text(cx, oben + hoehe + 4f, band.fenster.toString(), 7f, ExportFarbe.GRAU, false, SeitenAusrichtung.MITTE)
             }
             l.text(x0 + breite / 2f, oben + hoehe + 14f, b.t("kegel.achse"), 6.8f, ExportFarbe.GRAU, false, SeitenAusrichtung.MITTE)
         }
-        b.notiz(b.t("kegel.hinweis", k.tageBasis.toString()))
+        b.noteOf(b.t("kegel.hinweis", k.tageBasis.toString()))
     }
 
-    private fun marktKern(b: Bau, m: ExportDaten.MarktDaten) {
+    private fun marketSectionBody(b: Bau, m: ExportDaten.MarktDaten) {
         val de = b.de
-        b.kapitel(b.t("kap.markt"))
-        m.indexRendite?.let { b.zeile(b.t("markt.index", m.index, m.indexVon), ExportFormat.anteil(it, 1, de, true), farbeVorzeichen(it)) }
-        m.aktieRendite?.let { b.zeile(b.t("markt.aktie", m.aktieVon), ExportFormat.anteil(it, 1, de, true), farbeVorzeichen(it)) }
+        b.exportChapters(b.t("kap.markt"))
+        m.indexRendite?.let { b.zeile(b.t("markt.index", m.index, m.indexVon), ExportFormat.shareOf(it, 1, de, true), signColor(it)) }
+        m.aktieRendite?.let { b.zeile(b.t("markt.aktie", m.aktieVon), ExportFormat.shareOf(it, 1, de, true), signColor(it)) }
         m.abstand200?.let {
             // below a distance of 0.05 % it says "am Schnitt" in a neutral color, not "0,0 % darunter" in red
-            if (amSchnitt(it)) b.zeile(b.t("markt.phase", m.index), b.t("markt.amSchnitt"), ExportFarbe.TEXT)
-            else b.zeile(b.t("markt.phase", m.index), b.t(if (it >= 0) "markt.ueber" else "markt.unter", ExportFormat.anteil(abs(it), 1, de)), if (it >= 0) ExportFarbe.GRUEN else ExportFarbe.ROT)
+            if (isAtAverage(it)) b.zeile(b.t("markt.phase", m.index), b.t("markt.amSchnitt"), ExportFarbe.TEXT)
+            else b.zeile(b.t("markt.phase", m.index), b.t(if (it >= 0) "markt.ueber" else "markt.unter", ExportFormat.shareOf(abs(it), 1, de)), if (it >= 0) ExportFarbe.GRUEN else ExportFarbe.ROT)
         }
-        m.vix?.let { b.zeile(b.t("markt.vix"), ExportFormat.zahl(it, 1, de)) }
-        m.zins?.let { b.zeile(b.t("markt.zins"), ExportFormat.prozent(it, 2, de)) }
-        m.kursfaktoren?.let { kf -> kursfaktorZeilen(b, kf) }
-        b.notiz(b.t("markt.hinweis", m.stand.ifBlank { schlussBis(b.d, b.de) }))
-        if (m.index != "S&P 500") b.notiz(b.t("markt.indexHinweis"))
+        m.vix?.let { b.zeile(b.t("markt.vix"), ExportFormat.numberFrom(it, 1, de)) }
+        m.zins?.let { b.zeile(b.t("markt.zins"), ExportFormat.percentOf(it, 2, de)) }
+        m.kursfaktoren?.let { kf -> priceFactorRows(b, kf) }
+        b.noteOf(b.t("markt.hinweis", m.stand.ifBlank { closeAsOf(b.d, b.de) }))
+        if (m.index != "S&P 500") b.noteOf(b.t("markt.indexHinweis"))
         if (m.verlaufAktie.size >= 2 && m.verlaufIndex.size >= 2) {
             b.unter(b.t("markt.vergleich", m.index))
             // [0.84] legend: every entry stays whole, if the second no longer fits on the line it goes below and the chart moves down
@@ -2607,7 +2607,7 @@ object ExportBericht {
                 var lx = RAND + 12f
                 var zl = 0
                 legende.forEachIndexed { i, (_, name) ->
-                    val bw = 9f + ExportSchrift.breite(ExportSchrift.bereinigen(name), 7.2f, true)
+                    val bw = 9f + ExportSchrift.breadthOf(ExportSchrift.tidyUp(name), 7.2f, true)
                     if (lx > RAND + 12f && lx + bw > legendeMaxX) { zl++; lx = RAND + 12f }
                     legendeZeile[i] = zl
                     legendeX[i] = lx
@@ -2616,43 +2616,43 @@ object ExportBericht {
             }
             val legendeExtra = legendeZeile.last() * 10f
             b.block(112f + legendeExtra) { l, y ->
-                l.rechteck(RAND, y, INNEN, 98f + legendeExtra, ExportFarbe.KARTE, null, 6f)
-                linienchart(
+                l.drawBox(RAND, y, INNEN, 98f + legendeExtra, ExportFarbe.KARTE, null, 6f)
+                lineChart(
                     l, RAND + 12f + 26f, y + 18f + legendeExtra, INNEN - 24f - 26f, 66f, listOf(m.verlaufIndex to ExportFarbe.AMBER, m.verlaufAktie to ExportFarbe.BLAU), false,
-                    achse = { v -> ExportFormat.zahl(v, 0, de) },
+                    achse = { v -> ExportFormat.numberFrom(v, 0, de) },
                 )
                 // names on the element
                 legende.forEachIndexed { i, (farbe, name) ->
                     val ly = y + 5f + legendeZeile[i] * 10f
-                    l.rechteck(legendeX[i], ly + 1.5f, 6f, 6f, farbe)
+                    l.drawBox(legendeX[i], ly + 1.5f, 6f, 6f, farbe)
                     l.text(legendeX[i] + 9f, ly, name, 7.2f, ExportFarbe.TEXT, true)
                 }
                 val yu = y + legendeExtra
                 l.text(RAND + 12f, yu + 86f, b.d.kurveVon, 7f, ExportFarbe.GRAU)
-                l.text(BREITE - RAND - 12f, yu + 86f, schlussBis(b.d, b.de), 7f, ExportFarbe.GRAU, false, SeitenAusrichtung.RECHTS)
-                l.text(BREITE / 2f, yu + 86f, b.t("markt.basisEnde", ExportFormat.zahl(m.verlaufAktie.last(), 0, de), ExportFormat.zahl(m.verlaufIndex.last(), 0, de)), 7f, ExportFarbe.GRAU, false, SeitenAusrichtung.MITTE)
+                l.text(BREITE - RAND - 12f, yu + 86f, closeAsOf(b.d, b.de), 7f, ExportFarbe.GRAU, false, SeitenAusrichtung.RECHTS)
+                l.text(BREITE / 2f, yu + 86f, b.t("markt.basisEnde", ExportFormat.numberFrom(m.verlaufAktie.last(), 0, de), ExportFormat.numberFrom(m.verlaufIndex.last(), 0, de)), 7f, ExportFarbe.GRAU, false, SeitenAusrichtung.MITTE)
             }
         }
     }
 
     // ---- Country
 
-    private fun land(b: Bau) {
+    private fun countryOf(b: Bau) {
         val lr = b.d.landRisiko
         val de = b.de
-        b.kapitel(b.t("kap.land"))
+        b.exportChapters(b.t("kap.land"))
         if (lr != null) {
             b.zeile(b.t("land.land"), lr.name)
             lr.punkte?.let { p ->
-                b.zeile(b.t("land.punkte"), b.t("land.punkteWert", ExportFormat.zahl(p, 0, de)), landFarbe(p))
-                b.block(18f) { l, y -> landSkala(l, RAND, y + 2f, INNEN, p) }
-                lr.bausteine.firstOrNull { it.first == "BASIS" }?.let { (k, w) -> b.zeile(b.t("land.$k"), ExportFormat.zahl(w, 0, de), ExportFarbe.TEXT) }
-                for ((k, w) in landAbzuege(lr, true)) b.zeile(b.t("land.$k"), ExportFormat.zahl(w, 0, de), if (w < 0.0) ExportFarbe.ROT else ExportFarbe.GRAU)
-                b.notiz(b.t("land.hinweis"))
+                b.zeile(b.t("land.punkte"), b.t("land.punkteWert", ExportFormat.numberFrom(p, 0, de)), countryColor(p))
+                b.block(18f) { l, y -> drawCountryScale(l, RAND, y + 2f, INNEN, p) }
+                lr.bausteine.firstOrNull { it.first == "BASIS" }?.let { (k, w) -> b.zeile(b.t("land.$k"), ExportFormat.numberFrom(w, 0, de), ExportFarbe.TEXT) }
+                for ((k, w) in countryDeductions(lr, true)) b.zeile(b.t("land.$k"), ExportFormat.numberFrom(w, 0, de), if (w < 0.0) ExportFarbe.ROT else ExportFarbe.GRAU)
+                b.noteOf(b.t("land.hinweis"))
             }
             if (lr.system.isNotEmpty()) {
                 b.unter(b.t("land.system"))
-                for (s in lr.system) b.absatz(s, 8.6f)
+                for (s in lr.system) b.drawParagraph(s, 8.6f)
             }
         }
         // countries of the largest revenue regions (annual report) with their country score
@@ -2662,82 +2662,82 @@ object ExportBericht {
             for (u in ul) {
                 val p = u.punkte
                 b.zeile(
-                    b.t("land.umsatzZeile", u.name, ExportFormat.anteil(u.anteil, if (u.anteil < 0.1) 1 else 0, de)),
-                    p?.let { b.t("land.punkteWert", ExportFormat.zahl(it, 0, de)) } ?: b.t("nichtDa"), p?.let { landFarbe(it) } ?: ExportFarbe.GRAU,
+                    b.t("land.umsatzZeile", u.name, ExportFormat.shareOf(u.anteil, if (u.anteil < 0.1) 1 else 0, de)),
+                    p?.let { b.t("land.punkteWert", ExportFormat.numberFrom(it, 0, de)) } ?: b.t("nichtDa"), p?.let { countryColor(it) } ?: ExportFarbe.GRAU,
                 )
             }
-            b.notiz(b.t("land.umsatzHinweis", ul.first().jahr.toString()))
+            b.noteOf(b.t("land.umsatzHinweis", ul.first().jahr.toString()))
         }
     }
 
     // ---- Group
 
-    private fun konzern(b: Bau) {
+    private fun groupStructure(b: Bau) {
         val k = b.d.konzern
         if (k == null && b.d.basisNetz.isEmpty()) return
-        if (k != null) konzernKern(b, k) else b.kapitel(b.t("kap.konzern"))
+        if (k != null) groupSectionBody(b, k) else b.exportChapters(b.t("kap.konzern"))
         // [0.84] without a usable org chart the base network is shown
-        if (b.d.basisNetz.isNotEmpty() && k?.modell?.let { orgBrauchbar(it) } != true) {
+        if (b.d.basisNetz.isNotEmpty() && k?.modell?.let { isOrgChartUsable(it) } != true) {
             b.unter(b.t("konzern.basis"))
-            b.notiz(b.t("konzern.basisHinweis"))
+            b.noteOf(b.t("konzern.basisHinweis"))
             for ((rolle, name, wert) in b.d.basisNetz) b.zeile(rolle, if (wert.isBlank()) name else "$name ($wert)")
         }
     }
 
-    private fun konzernKern(b: Bau, k: ExportDaten.KonzernDaten) {
+    private fun groupSectionBody(b: Bau, k: ExportDaten.KonzernDaten) {
         val de = b.de
-        b.kapitel(b.t("kap.konzern"))
+        b.exportChapters(b.t("kap.konzern"))
         // the leadership list stays together on one page
-        b.platz(minOf(13.5f * ((if (k.mutter.isNotBlank()) 1 else 0) + (if (k.toechter > 0) 1 else 0) + k.leitung.size) + 40f, 560f))
+        b.placeFor(minOf(13.5f * ((if (k.mutter.isNotBlank()) 1 else 0) + (if (k.toechter > 0) 1 else 0) + k.leitung.size) + 40f, 560f))
         if (k.mutter.isNotBlank()) b.zeile(b.t("konzern.mutter"), k.mutter)
-        if (k.toechter > 0) b.zeile(b.t("konzern.toechter"), toechterText(k) { key, w -> b.t(key, *w) })
-        if (k.toechter > 0) b.notiz(b.t("konzern.hinweisGleif"))
+        if (k.toechter > 0) b.zeile(b.t("konzern.toechter"), subsidiariesText(k) { key, w -> b.t(key, *w) })
+        if (k.toechter > 0) b.noteOf(b.t("konzern.hinweisGleif"))
         k.leitung.forEach { (n, r) -> b.zeile(r, n) }
         // date of the line-up (date of the source) and note in case of a leadership change in the news
-        if (k.stand.isNotBlank() && k.leitung.isNotEmpty()) b.notiz(b.t("konzern.leitungStand", k.stand, k.quelle.ifBlank { b.t("konzern.quelleNeutral") }))
-        if (b.d.fuehrungswechsel.isNotBlank()) b.absatz(b.t("konzern.wechsel", b.d.fuehrungswechsel), 8.4f, ExportFarbe.ROT)
-        k.modell?.takeIf { orgBrauchbar(it) }?.let { m -> orgZeichnen(b, m) }
+        if (k.stand.isNotBlank() && k.leitung.isNotEmpty()) b.noteOf(b.t("konzern.leitungStand", k.stand, k.quelle.ifBlank { b.t("konzern.quelleNeutral") }))
+        if (b.d.fuehrungswechsel.isNotBlank()) b.drawParagraph(b.t("konzern.wechsel", b.d.fuehrungswechsel), 8.4f, ExportFarbe.ROT)
+        k.modell?.takeIf { isOrgChartUsable(it) }?.let { m -> drawOrgChart(b, m) }
     }
 
     // an org chart with only one box and one collective line ("Niederlande, 19 Toechter") says nothing: only from three boxes on
-    internal fun orgBrauchbar(m: OrgGrafik.Modell): Boolean {
+    internal fun isOrgChartUsable(m: OrgGrafik.Modell): Boolean {
         val k = m.knoten.distinctBy { it.id }
         // at least two named boxes (company, subsidiaries, segments), the collective lines (GRUPPE, WEITERE) do not count
         return k.count { it.art == OrgGrafik.KnotenArt.NORMAL || it.art == OrgGrafik.KnotenArt.HERVOR } >= 2
     }
 
     // the provider's annual table ends at month end; if it gives the exact end (within a week), that one is shown
-    internal fun jahrEndeAnzeige(laut: String, tabelle: String): String {
-        val a = ExportAktuell.tagAusIso(laut) ?: return tabelle
-        val b = ExportAktuell.tagAusIso(tabelle) ?: return tabelle
+    internal fun displayYearEnd(laut: String, tabelle: String): String {
+        val a = ExportAktuell.epochDayFromIso(laut) ?: return tabelle
+        val b = ExportAktuell.epochDayFromIso(tabelle) ?: return tabelle
         return if (abs(a - b) <= 7L) laut else tabelle
     }
 
     // smallest scale to which the org chart may shrink to still fit on the current page (1: never, otherwise a new page starts)
     private const val ORG_MIN = 1f
 
-    private fun orgZeichnen(b: Bau, m: OrgGrafik.Modell) {
+    private fun drawOrgChart(b: Bau, m: OrgGrafik.Modell) {
         val knoten = m.knoten.distinctBy { it.id }
         if (knoten.isEmpty()) return
         val maxInnen = 138f
-        fun titelGroesse(k: OrgGrafik.Knoten) = if (k.art == OrgGrafik.KnotenArt.HERVOR) 8.6f else 7.6f
+        fun orgNodeTitleSize(k: OrgGrafik.Knoten) = if (k.art == OrgGrafik.KnotenArt.HERVOR) 8.6f else 7.6f
         class Text(val zeilen: List<String>, val groesse: Float, val fett: Boolean, val farbe: Int, val abstand: Float)
         class Inhalt(val b: Float, val h: Float, val texte: List<Text>)
         val inhalte = HashMap<String, Inhalt>()
         for (k in knoten) {
             val texte = ArrayList<Text>()
             fun add(s: String, g: Float, fett: Boolean, farbe: Int, abstand: Float) {
-                val z = ExportSchrift.umbrechen(ExportSchrift.bereinigen(s), g, fett, maxInnen)
+                val z = ExportSchrift.wrapText(ExportSchrift.tidyUp(s), g, fett, maxInnen)
                 if (z.isNotEmpty()) texte += Text(z, g, fett, farbe, abstand)
             }
-            add(k.titel, titelGroesse(k), true, ExportFarbe.TEXT, 0f)
+            add(k.titel, orgNodeTitleSize(k), true, ExportFarbe.TEXT, 0f)
             k.unter?.takeIf { it.isNotBlank() }?.let { add(it, 6.3f, false, ExportFarbe.GRAU, 1f) }
             for (z in k.zeilen) add(z.text, 6.5f, false, ExportFarbe.TEXT, 3f)
             var h = 10f
             var br = 0f
             for (tx in texte) {
                 h += tx.abstand + tx.zeilen.size * tx.groesse * 1.2f
-                for (zeile in tx.zeilen) br = max(br, ExportSchrift.breite(zeile, tx.groesse, tx.fett))
+                for (zeile in tx.zeilen) br = max(br, ExportSchrift.breadthOf(zeile, tx.groesse, tx.fett))
             }
             inhalte[k.id] = Inhalt(max(60f, br + 14f), h, texte)
         }
@@ -2746,15 +2746,15 @@ object ExportBericht {
         val labels = HashMap<Int, OrgGrafik.Groesse>()
         m.kanten.forEachIndexed { i, kante ->
             val txt = kante.text?.takeIf { it.isNotBlank() } ?: return@forEachIndexed
-            labels[i] = OrgGrafik.Groesse(ExportSchrift.breite(ExportSchrift.bereinigen(txt), 5.8f) + 5f, 8f)
+            labels[i] = OrgGrafik.Groesse(ExportSchrift.breadthOf(ExportSchrift.tidyUp(txt), 5.8f) + 5f, 8f)
         }
-        val a = OrgGrafik.anordnen(m, groessen, labels, OrgGrafik.Mass.fuer(0.8f))
+        val a = OrgGrafik.arrange(m, groessen, labels, OrgGrafik.Mass.forItem(0.8f))
         val gb = max(1f, a.rechts - a.links)
         val gh = max(1f, a.unten - a.oben)
         val skala0 = min(1f, min(INNEN / gb, 690f / gh))
         // Heading and graphic belong on the same page. The graphic moves at its size onto the current page if it fits there
         // entirely (otherwise the page would stay half empty), otherwise it starts at the top of the next one.
-        b.platz(gh * skala0 * ORG_MIN + 6f + 24f)
+        b.placeFor(gh * skala0 * ORG_MIN + 6f + 24f)
         b.unter(b.t("konzern.organigramm"))
         val frei = FUSS_OBEN - 6f - b.y - 6.5f
         val skala = min(skala0, max(0.05f, frei / gh))
@@ -2768,7 +2768,7 @@ object ExportBericht {
                 for (pt in p.punkte) { pts += px(pt.x); pts += py(pt.y) }
                 if (pts.size < 4) continue
                 val farbe = if (p.kante.art == OrgGrafik.KantenArt.GEHOERT) ExportFarbe.GRAU else 0x4B5563
-                l.pfad(pts, false, null, farbe, max(0.5f, 0.9f * skala), p.kante.art.gestrichelt)
+                l.pathFor(pts, false, null, farbe, max(0.5f, 0.9f * skala), p.kante.art.gestrichelt)
                 if (p.kante.art.pfeil) {
                     val n = pts.size
                     val x2 = pts[n - 2]; val y2 = pts[n - 1]; val x1 = pts[n - 4]; val y1 = pts[n - 3]
@@ -2777,7 +2777,7 @@ object ExportBericht {
                     if (len > 0.01f) {
                         val ux = dx / len; val uy = dy / len
                         val g = max(3.5f, 6f * skala)
-                        l.pfad(listOf(x2, y2, x2 - ux * g - uy * g * 0.5f, y2 - uy * g + ux * g * 0.5f, x2 - ux * g + uy * g * 0.5f, y2 - uy * g - ux * g * 0.5f), true, farbe)
+                        l.pathFor(listOf(x2, y2, x2 - ux * g - uy * g * 0.5f, y2 - uy * g + ux * g * 0.5f, x2 - ux * g + uy * g * 0.5f, y2 - uy * g - ux * g * 0.5f), true, farbe)
                     }
                 }
             }
@@ -2786,7 +2786,7 @@ object ExportBericht {
                 val i = inhalte[k.id] ?: continue
                 val x = px(kasten.x); val yy = py(kasten.y)
                 val fuell = if (k.art == OrgGrafik.KnotenArt.HERVOR) ExportFarbe.BLAU_HELL else if (k.art == OrgGrafik.KnotenArt.WEITERE) ExportFarbe.GRAU_HELL else ExportFarbe.KARTE
-                l.rechteck(x, yy, kasten.b * skala, kasten.h * skala, fuell, if (k.warnung) ExportFarbe.ROT else 0x9CA3AF, 3f * skala, 0.7f)
+                l.drawBox(x, yy, kasten.b * skala, kasten.h * skala, fuell, if (k.warnung) ExportFarbe.ROT else 0x9CA3AF, 3f * skala, 0.7f)
                 var ty = yy + 5f * skala
                 for (tx in i.texte) {
                     ty += tx.abstand * skala
@@ -2800,7 +2800,7 @@ object ExportBericht {
                 if (!p.beschriftet) continue
                 val txt = p.kante.text?.takeIf { it.isNotBlank() } ?: continue
                 val w = p.lb * skala; val h = p.lh * skala
-                l.rechteck(px(p.lx) - w / 2f, py(p.ly) - h / 2f, w, h, ExportFarbe.HINTERGRUND)
+                l.drawBox(px(p.lx) - w / 2f, py(p.ly) - h / 2f, w, h, ExportFarbe.HINTERGRUND)
                 l.text(px(p.lx), py(p.ly) - 2.9f * skala, txt, 5.8f * skala, ExportFarbe.GRAU, false, SeitenAusrichtung.MITTE)
             }
         }
@@ -2811,19 +2811,19 @@ object ExportBericht {
     private fun insider(b: Bau) {
         val d = b.d
         val de = b.de
-        b.kapitel(b.t("kap.insider"))
+        b.exportChapters(b.t("kap.insider"))
         if (d.insider.isNotEmpty()) {
-            val s = insiderSumme(d, de)
-            val iz = insiderZahlen(d, de)
-            b.zeile(b.t("ins.kaeufe", meldungenText(s.nK, de), personenText(iz.personenKauf, de)), s.tK, ExportFarbe.GRUEN)
-            b.zeile(b.t("ins.verkaeufe", meldungenText(s.nV, de), personenText(iz.personenVerkauf, de)), s.tV, ExportFarbe.ROT)
+            val s = insiderTotal(d, de)
+            val iz = insiderCounts(d, de)
+            b.zeile(b.t("ins.kaeufe", filingCountText(s.nK, de), personCountText(iz.personenKauf, de)), s.tK, ExportFarbe.GRUEN)
+            b.zeile(b.t("ins.verkaeufe", filingCountText(s.nV, de), personCountText(iz.personenVerkauf, de)), s.tV, ExportFarbe.ROT)
             if (iz.groessterVerkauf.isNotBlank()) b.zeile(b.t("ins.groesster"), iz.groessterVerkauf, ExportFarbe.ROT)
-            b.notiz(b.t("ins.zeitraum"))
-            if (s.nV > 0) b.notiz(b.t("ins.einordnung"))
+            b.noteOf(b.t("ins.zeitraum"))
+            if (s.nV > 0) b.noteOf(b.t("ins.einordnung"))
             b.unter(b.t("ins.liste"))
             // multiple sales by one person are one row with count and sum: this way the rest of the filings is not hidden
             class Gruppe(val datum: String, val person: String, val rolle: String, val kauf: Boolean, val anzahl: Int, val summe: Double?, val waehrung: String, val ab: String = "")
-            val gruppen = d.insider.groupBy { insiderPersonSchluessel(it) + "|" + it.kauf }.values.map { g ->
+            val gruppen = d.insider.groupBy { insiderPersonKey(it) + "|" + it.kauf }.values.map { g ->
                 val neuste = g.maxByOrNull { it.datum }!!
                 val werte = g.mapNotNull { it.wert }
                 val einheitlich = g.map { it.waehrung }.distinct().size == 1
@@ -2831,8 +2831,8 @@ object ExportBericht {
                 val aeltestes = g.minByOrNull { it.datum }!!.datum
                 Gruppe(neuste.datum, neuste.person, neuste.rolle, neuste.kauf, g.size, if (werte.size == g.size && einheitlich) werte.sum() else null, neuste.waehrung, aeltestes.takeIf { it != neuste.datum }.orEmpty())
             }.sortedByDescending { it.datum }
-            b.notiz(b.t("ins.gruppiert", d.insider.size.toString(), d.insider.map { insiderPersonSchluessel(it) }.distinct().size.toString()))
-            b.kopf(13f, 0f, 14.8f) { l, y ->
+            b.noteOf(b.t("ins.gruppiert", d.insider.size.toString(), d.insider.map { insiderPersonKey(it) }.distinct().size.toString()))
+            b.headerOf(13f, 0f, 14.8f) { l, y ->
                 l.text(RAND, y, b.t("ins.kopfDatum"), 7.6f, ExportFarbe.GRAU, true)
                 l.text(RAND + 70f, y, b.t("ins.kopfPerson"), 7.6f, ExportFarbe.GRAU, true)
                 l.text(RAND + 328f, y, b.t("ins.kopfArt"), 7.6f, ExportFarbe.GRAU, true)
@@ -2841,7 +2841,7 @@ object ExportBericht {
             for (z in gruppen.take(20)) {
                 val personB = 230f
                 val personKopf = if (z.rolle.isBlank()) z.person else z.person + ", " + z.rolle
-                val zeilen = ExportSchrift.umbrechen(ExportSchrift.bereinigen(personKopf), 8.2f, false, personB)
+                val zeilen = ExportSchrift.wrapText(ExportSchrift.tidyUp(personKopf), 8.2f, false, personB)
                 val h = max(if (z.ab.isNotEmpty()) 2 else 1, zeilen.size) * 10.8f + 4f
                 b.block(h) { l, y ->
                     if (z.ab.isNotEmpty()) {
@@ -2850,17 +2850,17 @@ object ExportBericht {
                     } else l.text(RAND, y, ExportFormat.iso(z.datum, de), 8.2f, ExportFarbe.GRAU)
                     zeilen.forEachIndexed { i, s -> l.text(RAND + 70f, y + i * 10.8f, s, 8.2f) }
                     val farbe = if (z.kauf) ExportFarbe.GRUEN else ExportFarbe.ROT
-                    l.dreieck(RAND + 320f, y + 4.8f, 6.5f, z.kauf, farbe)
+                    l.drawTriangle(RAND + 320f, y + 4.8f, 6.5f, z.kauf, farbe)
                     val art = b.t(if (z.kauf) "ins.kauf" else "ins.verkauf")
                     l.text(RAND + 328f, y, if (z.anzahl > 1) b.t("ins.art", art, z.anzahl.toString()) else art, 8.2f, farbe, true)
-                    l.text(BREITE - RAND, y, z.summe?.let { ExportFormat.kompakt(it, de) + " " + z.waehrung } ?: "–", 8.2f, ExportFarbe.TEXT, true, SeitenAusrichtung.RECHTS)
+                    l.text(BREITE - RAND, y, z.summe?.let { ExportFormat.compacted(it, de) + " " + z.waehrung } ?: "–", 8.2f, ExportFarbe.TEXT, true, SeitenAusrichtung.RECHTS)
                 }
             }
-            b.ende()
+            b.endOf()
         }
         if (d.halter.isNotEmpty()) {
             b.unter(b.t("halter.liste"))
-            b.kopf(13f, 0f, 15f) { l, y ->
+            b.headerOf(13f, 0f, 15f) { l, y ->
                 l.text(BREITE - RAND - 60f, y, b.t("halter.kopfDatum"), 7.6f, ExportFarbe.GRAU, true, SeitenAusrichtung.RECHTS)
                 l.text(BREITE - RAND, y, b.t("halter.kopfAnteil"), 7.6f, ExportFarbe.GRAU, true, SeitenAusrichtung.RECHTS)
             }
@@ -2869,71 +2869,71 @@ object ExportBericht {
             for (h in d.halter.take(10)) {
                 val kl = h.name.lowercase()
                 val eigene = firma.length >= 3 && kl.startsWith(firma) && !kl.contains("foundation") && !kl.contains("stiftung")
-                val zeilen = ExportSchrift.umbrechen(ExportSchrift.bereinigen(h.name + (if (eigene) b.t("halter.eigene") else "")), 8.4f, false, INNEN - 150f)
+                val zeilen = ExportSchrift.wrapText(ExportSchrift.tidyUp(h.name + (if (eigene) b.t("halter.eigene") else "")), 8.4f, false, INNEN - 150f)
                 val hoehe = max(1, zeilen.size) * 11f + 4f
                 b.block(hoehe) { l, y ->
                     zeilen.forEachIndexed { i, s -> l.text(RAND, y + i * 11f, s, 8.4f) }
                     if (h.datum.isNotBlank()) l.text(BREITE - RAND - 60f, y, ExportFormat.iso(h.datum, de), 7.6f, if (h.alt) 0xB8BEC8 else ExportFarbe.GRAU, false, SeitenAusrichtung.RECHTS)
-                    l.text(BREITE - RAND, y, ExportFormat.prozent(h.anteil, 1, de), 8.4f, ExportFarbe.TEXT, true, SeitenAusrichtung.RECHTS)
+                    l.text(BREITE - RAND, y, ExportFormat.percentOf(h.anteil, 1, de), 8.4f, ExportFarbe.TEXT, true, SeitenAusrichtung.RECHTS)
                 }
             }
-            b.ende()
-            b.notiz(b.t("halter.hinweis"))
-            if (d.halter.any { it.anzahl > 1 }) b.notiz(b.t("halter.gruppeHinweis"))
-            if (d.halter.any { it.alt }) b.notiz(b.t("halter.alt"))
+            b.endOf()
+            b.noteOf(b.t("halter.hinweis"))
+            if (d.halter.any { it.anzahl > 1 }) b.noteOf(b.t("halter.gruppeHinweis"))
+            if (d.halter.any { it.alt }) b.noteOf(b.t("halter.alt"))
         }
-        secFormenBlock(b)
+        secFormsBlock(b)
     }
 
     // [0.84] SEC forms: announced sales (Form 144), large holders (Schedule 13D/13G) and voting behavior (Form N-PX)
-    private fun secFormenBlock(b: Bau) {
+    private fun secFormsBlock(b: Bau) {
         val d = b.d
         val de = b.de
         if (d.secVerkaeufe.isNotEmpty()) {
             b.unter(b.t("sf.titel144"))
-            b.kopf(13f, 0f, 14.8f) { l, y ->
+            b.headerOf(13f, 0f, 14.8f) { l, y ->
                 l.text(BREITE - RAND - 175f, y, b.t("sf.kopfStueck"), 7.6f, ExportFarbe.GRAU, true, SeitenAusrichtung.RECHTS)
                 l.text(BREITE - RAND - 95f, y, b.t("sf.kopfGeplant"), 7.6f, ExportFarbe.GRAU, true, SeitenAusrichtung.RECHTS)
                 l.text(BREITE - RAND, y, b.t("sf.kopfWert"), 7.6f, ExportFarbe.GRAU, true, SeitenAusrichtung.RECHTS)
             }
             for (v in d.secVerkaeufe) {
-                val name = InsiderAnzeige.person(v.p) + (if (v.rolle.isBlank()) "" else ", " + InsiderAnzeige.titel(v.rolle, de))
-                val zeilen = ExportSchrift.umbrechen(ExportSchrift.bereinigen(name), 8.4f, false, INNEN - 270f)
+                val name = InsiderAnzeige.personOf(v.p) + (if (v.rolle.isBlank()) "" else ", " + InsiderAnzeige.titleOf(v.rolle, de))
+                val zeilen = ExportSchrift.wrapText(ExportSchrift.tidyUp(name), 8.4f, false, INNEN - 270f)
                 b.block(max(1, zeilen.size) * 11f + 4f) { l, y ->
                     zeilen.forEachIndexed { i, s -> l.text(RAND, y + i * 11f, s, 8.4f) }
-                    l.text(BREITE - RAND - 175f, y, ExportFormat.kompakt(v.n, de), 8.4f, ExportFarbe.TEXT, false, SeitenAusrichtung.RECHTS)
+                    l.text(BREITE - RAND - 175f, y, ExportFormat.compacted(v.n, de), 8.4f, ExportFarbe.TEXT, false, SeitenAusrichtung.RECHTS)
                     val tag = v.tag.ifBlank { v.gemeldet }
                     if (tag.isNotBlank()) l.text(BREITE - RAND - 95f, y, ExportFormat.iso(tag, de), 7.6f, ExportFarbe.GRAU, false, SeitenAusrichtung.RECHTS)
-                    l.text(BREITE - RAND, y, if (v.wert > 0) ExportFormat.kompakt(v.wert, de) + " USD" else "–", 8.4f, ExportFarbe.TEXT, true, SeitenAusrichtung.RECHTS)
+                    l.text(BREITE - RAND, y, if (v.wert > 0) ExportFormat.compacted(v.wert, de) + " USD" else "–", 8.4f, ExportFarbe.TEXT, true, SeitenAusrichtung.RECHTS)
                 }
             }
-            b.ende()
-            b.notiz(b.t("sf.hinweis144"))
+            b.endOf()
+            b.noteOf(b.t("sf.hinweis144"))
         }
         if (d.secHalter.isNotEmpty()) {
             b.unter(b.t("sf.titel13"))
-            b.kopf(13f, 0f, 14.8f) { l, y ->
+            b.headerOf(13f, 0f, 14.8f) { l, y ->
                 l.text(BREITE - RAND - 130f, y, b.t("sf.kopfDatum"), 7.6f, ExportFarbe.GRAU, true, SeitenAusrichtung.RECHTS)
                 l.text(BREITE - RAND - 60f, y, b.t("sf.kopfArt"), 7.6f, ExportFarbe.GRAU, true, SeitenAusrichtung.RECHTS)
                 l.text(BREITE - RAND, y, b.t("sf.kopfAnteil"), 7.6f, ExportFarbe.GRAU, true, SeitenAusrichtung.RECHTS)
             }
             for (h in d.secHalter) {
-                val zeilen = ExportSchrift.umbrechen(ExportSchrift.bereinigen(h.name), 8.4f, false, INNEN - 200f)
+                val zeilen = ExportSchrift.wrapText(ExportSchrift.tidyUp(h.name), 8.4f, false, INNEN - 200f)
                 b.block(max(1, zeilen.size) * 11f + 4f) { l, y ->
                     zeilen.forEachIndexed { i, s -> l.text(RAND, y + i * 11f, s, 8.4f) }
                     val tag = h.tag.ifBlank { h.gemeldet }
                     if (tag.isNotBlank()) l.text(BREITE - RAND - 130f, y, ExportFormat.iso(tag, de), 7.6f, ExportFarbe.GRAU, false, SeitenAusrichtung.RECHTS)
                     l.text(BREITE - RAND - 60f, y, if (h.aktiv) "13D" else "13G", 8.4f, ExportFarbe.GRAU, false, SeitenAusrichtung.RECHTS)
-                    l.text(BREITE - RAND, y, ExportFormat.prozent(h.anteil, 1, de), 8.4f, ExportFarbe.TEXT, true, SeitenAusrichtung.RECHTS)
+                    l.text(BREITE - RAND, y, ExportFormat.percentOf(h.anteil, 1, de), 8.4f, ExportFarbe.TEXT, true, SeitenAusrichtung.RECHTS)
                 }
             }
-            b.ende()
-            b.notiz(b.t("sf.hinweis13"))
+            b.endOf()
+            b.noteOf(b.t("sf.hinweis13"))
         }
         d.npx?.takeIf { it.anzahl > 0 }?.let { n ->
             b.unter(b.t("sf.npx"))
             b.zeile(b.t("sf.npxZeile"), b.t(if (n.anzahl == 1) "sf.npxWert1" else "sf.npxWert", n.anzahl.toString(), if (n.letztesDatum.isBlank()) "–" else ExportFormat.iso(n.letztesDatum, de)))
-            b.notiz(b.t("sf.npxHinweis"))
+            b.noteOf(b.t("sf.npxHinweis"))
         }
     }
 
@@ -2941,12 +2941,12 @@ object ExportBericht {
 
     // One card per multiple with the weekly curve of the whole series (blue the middle 80 %, dashed the median) and below it the
     // periods 3, 5 and 10 years where the series is long enough. The numbers come from the same calculation as the app's card.
-    private fun historie(b: Bau) {
+    private fun historyData(b: Bau) {
         val liste = b.d.historie.filter { it.werte.size >= 2 }
         if (liste.isEmpty()) return
         val de = b.de
         // heading, first card row and graphic are on one page
-        b.platz(60f + 128f)
+        b.placeFor(60f + 128f)
         b.unter(b.t("hist.titel"))
         val lueck = 10f
         val breite = (INNEN - lueck) / 2f
@@ -2954,25 +2954,25 @@ object ExportBericht {
             b.block(128f) { l, y ->
                 reihe.forEachIndexed { i, h ->
                     val nk = if (h.art == "KGV") 2 else 1
-                    fun mal(v: Double) = ExportFormat.zahl(v, nk, de) + "×"
-                    fun rangKurz(r: Double?): String? = r?.let {
-                        val a = Historie078.rangAussage(it)
-                        b.t(if (a.teurer) "hist.rang.teurer.kurz" else "hist.rang.guenstiger.kurz", ExportFormat.prozent(a.anteil, 0, de))
+                    fun multiplyBy(v: Double) = ExportFormat.numberFrom(v, nk, de) + "×"
+                    fun shortRank(r: Double?): String? = r?.let {
+                        val a = Historie078.rankStatement(it)
+                        b.t(if (a.teurer) "hist.rang.teurer.kurz" else "hist.rang.guenstiger.kurz", ExportFormat.percentOf(a.anteil, 0, de))
                     }
                     val x = RAND + i * (breite + lueck)
-                    l.rechteck(x, y, breite, 120f, ExportFarbe.KARTE, null, 6f)
+                    l.drawBox(x, y, breite, 120f, ExportFarbe.KARTE, null, 6f)
                     l.text(x + 8f, y + 6f, b.t("hist." + h.art), 8f, ExportFarbe.TEXT, true)
                     val heute = h.heute
-                    if (heute != null) l.text(x + breite - 8f, y + 6f, b.t("hist.heute", mal(heute)), 7.2f, ExportFarbe.GRAU, false, SeitenAusrichtung.RECHTS)
+                    if (heute != null) l.text(x + breite - 8f, y + 6f, b.t("hist.heute", multiplyBy(heute)), 7.2f, ExportFarbe.GRAU, false, SeitenAusrichtung.RECHTS)
                     else l.text(x + breite - 8f, y + 6f, b.t("hist.keine"), 7.2f, ExportFarbe.GRAU, false, SeitenAusrichtung.RECHTS)
-                    h.median?.let { l.text(x + 8f, y + 16f, b.t("hist.median", mal(it)), 7f, ExportFarbe.GRAU) }
+                    h.median?.let { l.text(x + 8f, y + 16f, b.t("hist.median", multiplyBy(it)), 7f, ExportFarbe.GRAU) }
                     h.rang?.let { r ->
-                        val a = Historie078.rangAussage(r)
-                        l.text(x + breite - 8f, y + 16f, b.t(if (a.teurer) "hist.rang.teurer" else "hist.rang.guenstiger", ExportFormat.prozent(a.anteil, 0, de)), 7f, ExportFarbe.GRAU, false, SeitenAusrichtung.RECHTS)
+                        val a = Historie078.rankStatement(r)
+                        l.text(x + breite - 8f, y + 16f, b.t(if (a.teurer) "hist.rang.teurer" else "hist.rang.guenstiger", ExportFormat.percentOf(a.anteil, 0, de)), 7f, ExportFarbe.GRAU, false, SeitenAusrichtung.RECHTS)
                     }
                     val unten = h.unten
                     val oben = h.oben
-                    if (unten != null && oben != null) l.text(x + 8f, y + 25f, b.t("hist.meist", mal(unten), mal(oben)), 7f, ExportFarbe.GRAU)
+                    if (unten != null && oben != null) l.text(x + 8f, y + 25f, b.t("hist.meist", multiplyBy(unten), multiplyBy(oben)), 7f, ExportFarbe.GRAU)
                     if (h.berichte > 0 && h.von.isNotBlank()) l.text(x + breite - 8f, y + 25f, b.t("hist.seit", h.von, h.berichte.toString()), 7f, ExportFarbe.GRAU, false, SeitenAusrichtung.RECHTS)
                     // graphic: weekly values, the 10th to 90th percentile shaded blue, the median dashed
                     val achse = 30f
@@ -2984,8 +2984,8 @@ object ExportBericht {
                     val hi0 = max(h.werte.max(), oben ?: -Double.MAX_VALUE)
                     val spanne = (hi0 - lo0).takeIf { it > 1e-9 } ?: 1.0
                     fun py(v: Double) = cy + ch - (((v - lo0) / spanne).toFloat() * ch)
-                    if (unten != null && oben != null) l.rechteck(cx, py(oben), cb, max(1f, py(unten) - py(oben)), ExportFarbe.BLAU_HELL)
-                    h.median?.let { l.linie(cx, py(it), cx + cb, py(it), ExportFarbe.GRAU, 0.7f, true) }
+                    if (unten != null && oben != null) l.drawBox(cx, py(oben), cb, max(1f, py(unten) - py(oben)), ExportFarbe.BLAU_HELL)
+                    h.median?.let { l.lineFor(cx, py(it), cx + cb, py(it), ExportFarbe.GRAU, 0.7f, true) }
                     val schritt = max(1, h.werte.size / 150)
                     val idx = ArrayList<Int>()
                     var k = 0
@@ -2996,42 +2996,42 @@ object ExportBericht {
                         pts += cx + (j.toFloat() / (h.werte.size - 1).toFloat()) * cb
                         pts += py(h.werte[j])
                     }
-                    l.pfad(pts, false, null, ExportFarbe.BLAU, 1.1f)
-                    if (heute != null) l.kreis(pts[pts.size - 2], pts[pts.size - 1], 2.2f, ExportFarbe.AMBER)
-                    l.text(cx - 3f, py(h.werte.max()) - 3f, mal(h.werte.max()), 6f, ExportFarbe.GRAU, false, SeitenAusrichtung.RECHTS)
-                    l.text(cx - 3f, py(h.werte.min()) - 5f, mal(h.werte.min()), 6f, ExportFarbe.GRAU, false, SeitenAusrichtung.RECHTS)
+                    l.pathFor(pts, false, null, ExportFarbe.BLAU, 1.1f)
+                    if (heute != null) l.drawDisc(pts[pts.size - 2], pts[pts.size - 1], 2.2f, ExportFarbe.AMBER)
+                    l.text(cx - 3f, py(h.werte.max()) - 3f, multiplyBy(h.werte.max()), 6f, ExportFarbe.GRAU, false, SeitenAusrichtung.RECHTS)
+                    l.text(cx - 3f, py(h.werte.min()) - 5f, multiplyBy(h.werte.min()), 6f, ExportFarbe.GRAU, false, SeitenAusrichtung.RECHTS)
                     if (h.von.isNotBlank()) l.text(x + 8f, y + 84f, h.von, 7f, ExportFarbe.GRAU)
                     if (h.bis.isNotBlank()) l.text(x + breite - 8f, y + 84f, h.bis, 7f, ExportFarbe.GRAU, false, SeitenAusrichtung.RECHTS)
                     // shorter periods as one line per period
                     h.zeitraeume.forEachIndexed { n, z ->
-                        val rang = rangKurz(z.rang)
-                        val text = b.t(if (rang != null) "hist.fenster" else "hist.fenster.ohne", b.t("hist.jahre", z.jahre.toString()), mal(z.median), mal(z.unten), mal(z.oben), rang.orEmpty())
+                        val rang = shortRank(z.rang)
+                        val text = b.t(if (rang != null) "hist.fenster" else "hist.fenster.ohne", b.t("hist.jahre", z.jahre.toString()), multiplyBy(z.median), multiplyBy(z.unten), multiplyBy(z.oben), rang.orEmpty())
                         l.text(x + 8f, y + 95f + n * 8.6f, text, 7f, ExportFarbe.GRAU)
                     }
                 }
             }
         }
-        b.notiz(b.t("hist.hinweis"))
+        b.noteOf(b.t("hist.hinweis"))
         for (h in liste) {
             val heute = h.heute
             val med = h.median
             val kapitel = h.kapitelWert
-            if (heute != null && kapitel != null) b.notiz(b.t("hist.andere", b.t("hist." + h.art), ExportFormat.zahl(kapitel, if (h.art == "KGV") 2 else 1, de)))
+            if (heute != null && kapitel != null) b.noteOf(b.t("hist.andere", b.t("hist." + h.art), ExportFormat.numberFrom(kapitel, if (h.art == "KGV") 2 else 1, de)))
             if (heute != null && med != null && med > 0.0 && (heute > 2.5 * med || heute < 0.4 * med)) {
-                b.notiz(b.t("hist.abweichung", b.t("hist." + h.art), ExportFormat.zahl(heute, if (h.art == "KGV") 2 else 1, de), ExportFormat.zahl(med, if (h.art == "KGV") 2 else 1, de)))
+                b.noteOf(b.t("hist.abweichung", b.t("hist." + h.art), ExportFormat.numberFrom(heute, if (h.art == "KGV") 2 else 1, de), ExportFormat.numberFrom(med, if (h.art == "KGV") 2 else 1, de)))
             }
         }
     }
 
     // ---- Events without a number
 
-    private fun ereignisse(b: Bau) {
+    private fun eventList(b: Bau) {
         val liste = b.d.szenarien?.ereignisse.orEmpty()
         if (liste.isEmpty()) return
         b.unter(b.t("sz.ereignisse"))
-        b.notiz(b.t("sz.ereignisHinweis"))
+        b.noteOf(b.t("sz.ereignisHinweis"))
         for (e in liste) {
-            val detail = ExportSchrift.umbrechen(ExportSchrift.bereinigen(e.detail), 7.4f, false, INNEN - 20f)
+            val detail = ExportSchrift.wrapText(ExportSchrift.tidyUp(e.detail), 7.4f, false, INNEN - 20f)
             val h = 13f + detail.size * 9.5f
             b.block(h) { l, y ->
                 l.text(RAND, y, e.name, 8.4f)
@@ -3043,38 +3043,38 @@ object ExportBericht {
 
     // ---- News
 
-    private fun nachrichten(b: Bau) {
+    private fun messagesFor(b: Bau) {
         val d = b.d
         // [0.82] heading, notes and the items stay together: a short list entirely, a long one with the first two items
-        val hs = nachrichtHoehen(d.nachrichten.take(12))
-        b.platz(110f + (if (hs.sum() <= SeitenRegeln.LISTE_ZUSAMMEN) hs.sum() else hs.take(SeitenRegeln.MIN_ZEILEN).sum()))
-        b.kapitel(b.t("kap.nachrichten"))
-        b.notiz(b.t("news.hinweis"))
-        if (d.nachrichten.isEmpty()) { b.absatz(b.t("news.keine")); return }
-        if (d.nachrichtenGesamt > 0) b.notiz(b.t("news.gefiltert", d.nachrichten.size.toString(), d.nachrichtenGesamt.toString()))
-        nachrichtListe(b, d.nachrichten.take(12))
+        val hs = newsHeights(d.nachrichten.take(12))
+        b.placeFor(110f + (if (hs.sum() <= SeitenRegeln.LISTE_ZUSAMMEN) hs.sum() else hs.take(SeitenRegeln.MIN_ZEILEN).sum()))
+        b.exportChapters(b.t("kap.nachrichten"))
+        b.noteOf(b.t("news.hinweis"))
+        if (d.nachrichten.isEmpty()) { b.drawParagraph(b.t("news.keine")); return }
+        if (d.nachrichtenGesamt > 0) b.noteOf(b.t("news.gefiltert", d.nachrichten.size.toString(), d.nachrichtenGesamt.toString()))
+        drawNewsList(b, d.nachrichten.take(12))
     }
 
     // ---- Chapters without data
 
-    private fun luecken(b: Bau) {
+    private fun dataGaps(b: Bau) {
         val liste = b.d.luecken
         if (liste.isEmpty()) return
-        b.kapitel(b.t("kap.luecken"))
-        b.notiz(b.t("lk.intro"))
-        b.absatzListe(liste.map { (_, text) -> "• " + text }, 8.4f)
+        b.exportChapters(b.t("kap.luecken"))
+        b.noteOf(b.t("lk.intro"))
+        b.paragraphList(liste.map { (_, text) -> "• " + text }, 8.4f)
     }
 
     // ---- Terms
 
     // the explanation "nach Rueckkaeufen ist das Eigenkapital klein" (after buybacks equity is small) only if true: equity ratio below 30 % and buybacks in the latest year
-    internal fun rueckkaufErklaerung(d: ExportDaten): Boolean {
-        val quote = waage(d)?.eigen ?: return false
+    internal fun hasBuybackExplanation(d: ExportDaten): Boolean {
+        val quote = balanceScale(d)?.eigen ?: return false
         val rueck = d.jahre.lastOrNull { it.rueckkauf != null }?.rueckkauf ?: return false
         return quote < 0.30 && rueck > 0.0
     }
 
-    private fun glossar(b: Bau) {
+    private fun glossarySection(b: Bau) {
         val d = b.d
         val m = d.multiplikatoren
         val namen = d.modelle.joinToString(" ") { it.modell }.lowercase()
@@ -3083,7 +3083,7 @@ object ExportBericht {
         if (m?.kbv != null || d.historie.any { it.art == "KBV" }) ids += "KBV"
         if (m?.kuv != null || d.historie.any { it.art == "KUV" }) ids += "KUV"
         if (m?.evEbitda != null || d.historie.any { it.art == "EV_EBITDA" }) ids += "EV_EBITDA"
-        if (eingepreist(d) != null || namen.contains("dcf")) ids += "DCF"
+        if (pricedInGrowth(d) != null || namen.contains("dcf")) ids += "DCF"
         if (namen.contains("graham")) ids += "Graham"
         if (namen.contains("lynch")) { ids += "Lynch"; ids += "PEGY" }
         if (namen.contains("ev/ebit")) ids += "EV_EBIT"
@@ -3095,26 +3095,26 @@ object ExportBericht {
         // terms of the scale and the cards that would otherwise be unexplained
         val waageTexte = d.waage?.punkte.orEmpty().joinToString(" ") { it.text }.lowercase()
         if (waageTexte.contains("beneish")) ids += "Beneish"
-        if (waageTexte.contains("eigenkapitalrendite") || waageTexte.contains("return on equity") || FinanzAnalyse084.dupont(d.jahre).isNotEmpty()) ids += "Eigenkapitalrendite"
-        if (eingepreist(d) != null) ids += "Eingepreist"
+        if (waageTexte.contains("eigenkapitalrendite") || waageTexte.contains("return on equity") || FinanzAnalyse084.dupontYears(d.jahre).isNotEmpty()) ids += "Eigenkapitalrendite"
+        if (pricedInGrowth(d) != null) ids += "Eingepreist"
         if (waageTexte.contains("insider-trend") || waageTexte.contains("insider trend")) ids += "InsiderTrend"
         if (waageTexte.contains("kongress") || waageTexte.contains("congress")) ids += "Kongress"
         if (d.piotroski != null) ids += "Piotroski"
         if (d.altman != null) ids += "Altman"
-        if (waage(d) != null) ids += "Bilanz"
+        if (balanceScale(d) != null) ids += "Bilanz"
         if (d.szenarien?.beta != null) ids += "Beta"
         if (d.markt?.vix != null) ids += "VIX"
         if (d.dividende?.quote != null) ids += "Ausschuettung"
         if (d.dividende?.naechsterExTag != null) ids += "Ex"
         if (ids.isEmpty()) return
-        b.kapitel(b.t("kap.glossar"))
-        fun p(v: Double) = ExportFormat.prozent(v, 0, b.de)
-        for (id in ids) b.absatz(
+        b.exportChapters(b.t("kap.glossar"))
+        fun p(v: Double) = ExportFormat.percentOf(v, 0, b.de)
+        for (id in ids) b.drawParagraph(
             when (id) {
-                "Eigenkapitalrendite" -> b.t("gl.Eigenkapitalrendite") + (if (rueckkaufErklaerung(d)) " " + b.t("gl.EigenkapitalrenditeRueckkauf") else "")
+                "Eigenkapitalrendite" -> b.t("gl.Eigenkapitalrendite") + (if (hasBuybackExplanation(d)) " " + b.t("gl.EigenkapitalrenditeRueckkauf") else "")
                 "Lynch" -> b.t("gl.Lynch", p(Bewertungsmodelle.LYNCH_WACHSTUM_MAX), p(Bewertungsmodelle.WACHSTUM_MAX))
                 "Gordon" -> b.t("gl.Gordon", p(Bewertungsmodelle.GORDON_WACHSTUM_MAX))
-                "Graham" -> b.t("gl.Graham", ExportFormat.zahl(Bewertungsmodelle.ANLEIHE_AUFSCHLAG, 0, b.de))
+                "Graham" -> b.t("gl.Graham", ExportFormat.numberFrom(Bewertungsmodelle.ANLEIHE_AUFSCHLAG, 0, b.de))
                 else -> b.t("gl." + id)
             },
             8.2f,
@@ -3123,19 +3123,19 @@ object ExportBericht {
 
     // ---- Source directory
 
-    private fun quellenKapitel(b: Bau) {
+    private fun sourcesChapter(b: Bau) {
         // the directory stays on one page if it fits on one (otherwise the chapter starts on the next one)
         class Q(val z0: List<String>, val z: List<String>, val h: Float)
         val zeilenQ = b.d.quellen.map { (name0, lizenz0) ->
-            val name = name0 + ExportHilfen.quelleKlartext(name0, b.de)
-            val lizenz = ExportHilfen.lizenzKlartext(lizenz0, b.de)
-            val z0 = ExportSchrift.umbrechen(ExportSchrift.bereinigen(name), 8.4f, true, 158f)
-            val z = ExportSchrift.umbrechen(ExportSchrift.bereinigen(lizenz), 8f, false, INNEN - 170f)
+            val name = name0 + ExportHilfen.plainSourceName(name0, b.de)
+            val lizenz = ExportHilfen.plainLicenseName(lizenz0, b.de)
+            val z0 = ExportSchrift.wrapText(ExportSchrift.tidyUp(name), 8.4f, true, 158f)
+            val z = ExportSchrift.wrapText(ExportSchrift.tidyUp(lizenz), 8f, false, INNEN - 170f)
             Q(z0, z, max(max(1, z.size) * 10.6f, z0.size * 10.8f) + 4f)
         }
         val gesamt = 40f + zeilenQ.sumOf { it.h.toDouble() }.toFloat() + 6f + 50f
-        if (gesamt < FUSS_OBEN - 6f - RAND) b.platz(gesamt)
-        b.kapitel(b.t("kap.quellen"))
+        if (gesamt < FUSS_OBEN - 6f - RAND) b.placeFor(gesamt)
+        b.exportChapters(b.t("kap.quellen"))
         for (q in zeilenQ) {
             b.block(q.h) { l, y ->
                 q.z0.forEachIndexed { i, s -> l.text(RAND, y + i * 10.8f, s, 8.4f, ExportFarbe.TEXT, true) }
@@ -3143,7 +3143,7 @@ object ExportBericht {
             }
         }
         b.y += 6f
-        b.absatz(b.t("quellen.hinweis"), 7.8f, ExportFarbe.NOTIZ)
-        b.absatz(b.t("quellen.abruf", datumTeil(b.d.stand)), 7.8f, ExportFarbe.NOTIZ)
+        b.drawParagraph(b.t("quellen.hinweis"), 7.8f, ExportFarbe.NOTIZ)
+        b.drawParagraph(b.t("quellen.abruf", datePart(b.d.stand)), 7.8f, ExportFarbe.NOTIZ)
     }
 }

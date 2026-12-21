@@ -17,14 +17,14 @@ object JpxOptionen {
     fun code(yahooSymbol: String): String? = SYMBOL.matchEntire(yahooSymbol.uppercase())?.groupValues?.get(1)
 
     // Path of the price CSV from the directory; null if none is linked.
-    fun dateiPfad(verzeichnis: String): String? =
+    fun filePath(verzeichnis: String): String? =
         Regex("\"File\"\\s*:\\s*\"([^\"]*individual_options_quotes\\.csv)\"").find(verzeichnis)?.groupValues?.get(1)
 
     private val MUSTER = Regex("^[0-9]+,([0-9]{3}[0-9A-Z]) OOP ([CP])[0-9]+-[0-9]+,")
 
     // Turnover per securities code as numbers (calls, puts); open interest is 0. The lines read
     // "32414797,7974 OOP C2612-9250,...,total volume,total value,count,date".
-    fun lesen(csv: String): Map<String, OptionsZahlen> {
+    fun readFrom(csv: String): Map<String, OptionsZahlen> {
         val zeilen = csv.lineSequence().iterator()
         if (!zeilen.hasNext()) return emptyMap()
         val kopf = zeilen.next().split(',').map { it.trim().lowercase() }

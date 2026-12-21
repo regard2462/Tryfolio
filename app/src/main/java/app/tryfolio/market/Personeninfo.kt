@@ -40,7 +40,7 @@ data class Personeninfo(
     companion object {
         private val json = Json { ignoreUnknownKeys = true }
 
-        fun lesen(text: String): Personeninfo? = runCatching { json.decodeFromString<Personeninfo>(text) }.getOrNull()
+        fun readFrom(text: String): Personeninfo? = runCatching { json.decodeFromString<Personeninfo>(text) }.getOrNull()
 
         // Names of the states and territories (proper names, the same in both languages except California).
         val STAATEN = mapOf(

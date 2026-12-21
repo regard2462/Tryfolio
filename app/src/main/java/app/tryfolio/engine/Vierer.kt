@@ -24,7 +24,7 @@ object Vierer {
     private const val TAG = 86_400_000L
 
     // Day number of the first day of a month (monat 1 to 12).
-    fun monatsTag(jahr: Int, monat: Int): Long {
+    fun epochDayOfMonth(jahr: Int, monat: Int): Long {
         val y = if (monat <= 2) jahr - 1 else jahr
         val era = Math.floorDiv(y, 400)
         val yoe = y - era * 400
@@ -34,18 +34,18 @@ object Vierer {
     }
 
     // Day number from „2019-09-18“; null for a different format.
-    fun tagLesen(text: String): Long? {
+    fun parseDayNumber(text: String): Long? {
         val t = text.trim().split('-')
         if (t.size != 3) return null
         val j = t[0].toIntOrNull() ?: return null
         val m = t[1].toIntOrNull()?.takeIf { it in 1..12 } ?: return null
         val d = t[2].toIntOrNull()?.takeIf { it in 1..31 } ?: return null
-        return monatsTag(j, m) + d - 1
+        return epochDayOfMonth(j, m) + d - 1
     }
 
     // Steps of the deposit rate from the ECB's CSV (columns TIME_PERIOD and OBS_VALUE): the first value and every day
     // on which the rate changes, oldest first.
-    fun zinsLesen(csv: String): List<Pair<Long, Double>> {
+    fun parseRates(csv: String): List<Pair<Long, Double>> {
         val zeilen = csv.lines().filter { it.isNotBlank() }
         if (zeilen.size < 2) return emptyList()
         val kopf = zeilen[0].split(',').map { it.trim().trim('"') }
@@ -54,7 +54,7 @@ object Vierer {
         if (iZeit < 0 || iWert < 0) return emptyList()
         val alle = zeilen.drop(1).mapNotNull { z ->
             val f = z.split(',')
-            val t = f.getOrNull(iZeit)?.trim('"', ' ')?.let(::tagLesen) ?: return@mapNotNull null
+            val t = f.getOrNull(iZeit)?.trim('"', ' ')?.let(::parseDayNumber) ?: return@mapNotNull null
             val w = f.getOrNull(iWert)?.trim('"', ' ')?.toDoubleOrNull()?.takeIf { it.isFinite() } ?: return@mapNotNull null
             t to w
         }.sortedBy { it.first }
@@ -64,19 +64,19 @@ object Vierer {
     }
 
     // Short form for storing: per line „Schluessel,Wert“.
-    fun stufenText(stufen: List<Pair<Long, Double>>): String = stufen.joinToString("\n") { "${it.first},${it.second}" }
+    fun serializeSteps(stufen: List<Pair<Long, Double>>): String = stufen.joinToString("\n") { "${it.first},${it.second}" }
 
-    fun stufenLesen(text: String): List<Pair<Long, Double>> = text.lines().mapNotNull { z ->
+    fun parseSteps(text: String): List<Pair<Long, Double>> = text.lines().mapNotNull { z ->
         val f = z.split(',')
         val t = f.getOrNull(0)?.trim()?.toLongOrNull() ?: return@mapNotNull null
         val w = f.getOrNull(1)?.trim()?.toDoubleOrNull() ?: return@mapNotNull null
         t to w
     }
 
-    fun indexText(monate: List<Kaufkraft.Monat>): String = monate.joinToString("\n") { "${it.m},${it.w}" }
+    fun serializeIndex(monate: List<Kaufkraft.Monat>): String = monate.joinToString("\n") { "${it.m},${it.w}" }
 
     // Price index per month, key year times twelve plus month minus one.
-    fun indexLesen(text: String): Map<Int, Double> = text.lines().mapNotNull { z ->
+    fun parseEnsoIndex(text: String): Map<Int, Double> = text.lines().mapNotNull { z ->
         val f = z.split(',')
         val m = f.getOrNull(0)?.trim()?.split('-')?.takeIf { it.size == 2 } ?: return@mapNotNull null
         val j = m[0].toIntOrNull() ?: return@mapNotNull null
@@ -85,7 +85,7 @@ object Vierer {
         (j * 12 + mo - 1) to w
     }.toMap()
 
-    fun index(monate: List<Kaufkraft.Monat>): Map<Int, Double> = indexLesen(indexText(monate))
+    fun index(monate: List<Kaufkraft.Monat>): Map<Int, Double> = parseEnsoIndex(serializeIndex(monate))
 
     // A question with answer. wert and vergleich: rate after and before the change in percent, annual rate of inflation
     // now and in the same month of the previous year in percent, dollars per euro now and a year ago, for the season the month.
@@ -111,7 +111,7 @@ object Vierer {
     }
 
     // Last price up to the day, at most ten days old.
-    private fun kursBis(kurse: List<Pair<Long, Double>>, tag: Long): Pair<Long, Double>? {
+    private fun priceUntil(kurse: List<Pair<Long, Double>>, tag: Long): Pair<Long, Double>? {
         var lo = 0
         var hi = kurse.size - 1
         var treffer = -1
@@ -123,8 +123,8 @@ object Vierer {
     }
 
     // The four questions for a month; null if a quantity is missing.
-    fun fragen(jahr: Int, monat: Int, stufen: List<Pair<Long, Double>>, index: Map<Int, Double>, kurse: List<Pair<Long, Double>>): List<Frage>? {
-        val tag = monatsTag(jahr, monat)
+    fun askModel(jahr: Int, monat: Int, stufen: List<Pair<Long, Double>>, index: Map<Int, Double>, kurse: List<Pair<Long, Double>>): List<Frage>? {
+        val tag = epochDayOfMonth(jahr, monat)
         val i = stufen.indexOfLast { it.first <= tag }
         if (i < 1) return null
         val zins = Frage(ZINS, stufen[i].second < stufen[i - 1].second, stufen[i].second, stufen[i - 1].second, stufen[i].first)
@@ -132,9 +132,9 @@ object Vierer {
         val mi = (k - 1 downTo k - 3).firstOrNull { index[it] != null && index[it - 12] != null && index[it - 24] != null } ?: return null
         val rate = (index.getValue(mi) / index.getValue(mi - 12) - 1) * 100
         val vorjahr = (index.getValue(mi - 12) / index.getValue(mi - 24) - 1) * 100
-        val inflation = Frage(INFLATION, rate < vorjahr, rate, vorjahr, monatsTag(mi / 12, mi % 12 + 1))
-        val jetzt = kursBis(kurse, tag) ?: return null
-        val alt = kursBis(kurse, monatsTag(jahr - 1, monat)) ?: return null
+        val inflation = Frage(INFLATION, rate < vorjahr, rate, vorjahr, epochDayOfMonth(mi / 12, mi % 12 + 1))
+        val jetzt = priceUntil(kurse, tag) ?: return null
+        val alt = priceUntil(kurse, epochDayOfMonth(jahr - 1, monat)) ?: return null
         val dollar = Frage(DOLLAR, jetzt.second < alt.second, jetzt.second, alt.second, jetzt.first)
         val saison = Frage(SAISON, monat >= 11 || monat <= 4, monat.toDouble(), 0.0, tag)
         return listOf(zins, inflation, dollar, saison)
@@ -146,15 +146,15 @@ object Vierer {
     // Result for the month of the day heute. stufen: steps of the deposit rate, index: price index per month,
     // kurse: dollars per euro as (day, close), oldest first. The months before supply the signal that continues to apply at two to
     // two; months without complete data change nothing. Null if something is missing for the current month.
-    fun rechnen(stufen: List<Pair<Long, Double>>, index: Map<Int, Double>, kurse: List<Pair<Long, Double>>, heute: Long): Ergebnis? {
-        val (j, m) = Fruehwarnung.jahrMonat(heute * TAG)
+    fun calculateIt(stufen: List<Pair<Long, Double>>, index: Map<Int, Double>, kurse: List<Pair<Long, Double>>, heute: Long): Ergebnis? {
+        val (j, m) = Fruehwarnung.yearAndMonth(heute * TAG)
         val ende = j * 12 + m - 1
         val sortiert = kurse.sortedBy { it.first }
         var signal: Signal? = null
         var seit = 0
         var letzte: List<Frage>? = null
         for (k in ende - RUECKBLICK..ende) {
-            val f = fragen(k / 12, k % 12 + 1, stufen, index, sortiert)
+            val f = askModel(k / 12, k % 12 + 1, stufen, index, sortiert)
             if (k == ende) letzte = f
             if (f == null) continue
             val neu = signal(f.count { it.ja }, signal)

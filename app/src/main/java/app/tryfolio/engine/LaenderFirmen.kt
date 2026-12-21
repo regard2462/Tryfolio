@@ -43,7 +43,7 @@ object LaenderFirmen {
     private val json = Json { ignoreUnknownKeys = true }
 
     // firmen.json: {"stand":..,"l":{"IN":[["RELIANCE.NS","Reliance Industries","OEL_GAS",0], ...]}}
-    fun buendel(text: String): Map<String, List<Kandidat>> = runCatching {
+    fun companyBundle(text: String): Map<String, List<Kandidat>> = runCatching {
         json.parseToJsonElement(text).jsonObject["l"]!!.jsonObject.mapValues { (_, v) ->
             v.jsonArray.mapNotNull { e ->
                 val a = e as? JsonArray ?: return@mapNotNull null
@@ -61,12 +61,12 @@ object LaenderFirmen {
     }.getOrDefault(emptyMap())
 
     // State-owned companies among the listed ones: list of symbols in the field "s" of firmen.json (also applies to catalogue stocks).
-    fun staatSymbole(text: String): Set<String> = runCatching {
+    fun stateOwnedSymbols(text: String): Set<String> = runCatching {
         json.parseToJsonElement(text).jsonObject["s"]!!.jsonArray.mapNotNull { it.jsonPrimitive.contentOrNull }.toSet()
     }.getOrDefault(emptySet())
 
     // firmen-privat.json: {"stand":..,"l":{"DE":[["Schwarz Gruppe","EINZELHANDEL",0,1], ...]}}, order = rank, last field 1 = checked, 0 = suggestion
-    fun privat(text: String): Map<String, List<Privat>> = runCatching {
+    fun privateCompanies(text: String): Map<String, List<Privat>> = runCatching {
         json.parseToJsonElement(text).jsonObject["l"]!!.jsonObject.mapValues { (_, v) ->
             v.jsonArray.mapNotNull { e ->
                 val a = e as? JsonArray ?: return@mapNotNull null
@@ -77,7 +77,7 @@ object LaenderFirmen {
     }.getOrDefault(emptyMap())
 
     // Candidates of a country: first the catalogue stocks (with catalogue industry), then the companies of the bundle that the catalogue does not know.
-    fun kandidaten(a2: String, buendel: List<Kandidat>, katalog: List<app.tryfolio.market.Catalog.Stock>, staat: Set<String> = emptySet()): List<Kandidat> {
+    fun candidatesFor(a2: String, buendel: List<Kandidat>, katalog: List<app.tryfolio.market.Catalog.Stock>, staat: Set<String> = emptySet()): List<Kandidat> {
         val aus = ArrayList<Kandidat>()
         val schon = HashSet<String>()
         for (k in katalog) if (k.c == a2 && schon.add(k.s)) aus += Kandidat(k.s, k.n, k.i, k.s in staat)
@@ -87,19 +87,19 @@ object LaenderFirmen {
 
     // [0.78] Listings of a country merged into companies (GleicheFirma.zusammenfuehren): home exchange and
     // depositary receipt, ordinary and preference share, short name and full name count once. isin: ISIN per symbol, as far as known.
-    private fun firmen(a2: String, mit: List<Kandidat>, kurse: Map<String, Kurs>, isin: Map<String, String>): List<GleicheFirma.Firma> =
-        GleicheFirma.zusammenfuehren(mit.map {
+    private fun companiesOf(a2: String, mit: List<Kandidat>, kurse: Map<String, Kurs>, isin: Map<String, String>): List<GleicheFirma.Firma> =
+        GleicheFirma.mergeEntries(mit.map {
             GleicheFirma.Notierung(it.schluessel, it.name, a2, kurse.getValue(it.schluessel).boersenwert, null, it.kennung, isin[it.symbol].orEmpty())
         })
 
     // The largest companies by market capitalisation. Several listings of the same company count once: the primary listing remains
     // (home exchange, otherwise the larger one) with its market cap and daily change. Without any price the
     // order of the candidates (bundle) remains, then without values.
-    fun rangliste(a2: String, kandidaten: List<Kandidat>, kurse: Map<String, Kurs>, n: Int = ZEILEN, isin: Map<String, String> = emptyMap()): List<Zeile> {
+    fun rankingOf(a2: String, kandidaten: List<Kandidat>, kurse: Map<String, Kurs>, n: Int = ZEILEN, isin: Map<String, String> = emptyMap()): List<Zeile> {
         val mit = kandidaten.filter { (kurse[it.schluessel]?.boersenwert ?: 0.0) > 0.0 }
         if (mit.isEmpty()) return kandidaten.take(n).map { Zeile(it, null, null) }
         val sortiert = mit.sortedByDescending { kurse.getValue(it.schluessel).boersenwert }
-        val mitWert = firmen(a2, sortiert, kurse, isin).sortedByDescending { it.boersenwert ?: 0.0 }.take(n).map { f ->
+        val mitWert = companiesOf(a2, sortiert, kurse, isin).sortedByDescending { it.boersenwert ?: 0.0 }.take(n).map { f ->
             val k = kurse.getValue(sortiert[f.haupt].schluessel)
             Zeile(sortiert[f.haupt], f.boersenwert ?: k.boersenwert, k.aenderung, k.jahr, k.kgv)
         }
@@ -111,9 +111,9 @@ object LaenderFirmen {
     // Share of each industry in the market capitalisation of the listed companies of the country, the largest BRANCHEN. null if fewer than
     // MIN_FIRMEN_BRANCHEN companies have a market cap. Companies without an industry count towards the total but do not appear
     // as an industry of their own.
-    fun branchen(a2: String, kandidaten: List<Kandidat>, kurse: Map<String, Kurs>, isin: Map<String, String> = emptyMap()): List<Anteil>? {
+    fun sectorsOf(a2: String, kandidaten: List<Kandidat>, kurse: Map<String, Kurs>, isin: Map<String, String> = emptyMap()): List<Anteil>? {
         val mit = kandidaten.filter { (kurse[it.schluessel]?.boersenwert ?: 0.0) > 0.0 }
-        val einzeln = firmen(a2, mit, kurse, isin).map { mit[it.haupt] }
+        val einzeln = companiesOf(a2, mit, kurse, isin).map { mit[it.haupt] }
         if (einzeln.size < MIN_FIRMEN_BRANCHEN) return null
         val summe = einzeln.sumOf { kurse.getValue(it.schluessel).boersenwert }
         if (summe <= 0.0) return null

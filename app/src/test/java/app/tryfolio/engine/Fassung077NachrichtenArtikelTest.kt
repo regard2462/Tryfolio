@@ -16,27 +16,27 @@ class Fassung077NachrichtenArtikelTest {
     )
 
     @Test
-    fun nameInTitelUndText() {
-        val r = NachrichtEinordnung.erwaehnt(listOf("Microsoft steigt", "Nvidia liefert mehr Chips"), katalog)
+    fun nameInTitleAndText() {
+        val r = NachrichtEinordnung.mentionedSymbols(listOf("Microsoft steigt", "Nvidia liefert mehr Chips"), katalog)
         assertEquals(listOf("MSFT", "NVDA"), r.map { it.first })
     }
 
     @Test
-    fun bekanntesKuerzelStehtVorn() {
-        val r = NachrichtEinordnung.erwaehnt(listOf("Microsoft steigt"), katalog, bekannt = listOf("TSLA"))
+    fun knownTickerComesFirst() {
+        val r = NachrichtEinordnung.mentionedSymbols(listOf("Microsoft steigt"), katalog, bekannt = listOf("TSLA"))
         assertEquals(listOf("TSLA", "MSFT"), r.map { it.first })
     }
 
     @Test
-    fun gleicheFirmaNurEinmalUndOhneTrefferLeer() {
-        val r = NachrichtEinordnung.erwaehnt(listOf("Alphabet hebt Prognose, Alphabet kauft zu"), katalog)
+    fun sameCompanyOnlyOnceAndEmptyWithoutHits() {
+        val r = NachrichtEinordnung.mentionedSymbols(listOf("Alphabet hebt Prognose, Alphabet kauft zu"), katalog)
         assertEquals(1, r.size)
-        assertTrue(NachrichtEinordnung.erwaehnt(listOf("Wetter bleibt mild"), katalog).isEmpty())
+        assertTrue(NachrichtEinordnung.mentionedSymbols(listOf("Wetter bleibt mild"), katalog).isEmpty())
     }
 
     @Test
-    fun hoechstzahlGilt() {
-        val r = NachrichtEinordnung.erwaehnt(listOf("Apple Microsoft Nvidia Tesla"), katalog, hoechstens = 2)
+    fun maximumCountApplies() {
+        val r = NachrichtEinordnung.mentionedSymbols(listOf("Apple Microsoft Nvidia Tesla"), katalog, hoechstens = 2)
         assertEquals(2, r.size)
     }
 }

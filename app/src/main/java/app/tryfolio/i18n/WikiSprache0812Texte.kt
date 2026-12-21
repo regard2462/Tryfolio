@@ -5,7 +5,7 @@ package app.tryfolio.i18n
 internal object WikiSprache0812Texte {
 
     // Note text; null if none is needed (English app, German or unknown excerpt)
-    fun hinweis(deutsch: Boolean, sprache: String?): String? = when {
+    fun noteFor(deutsch: Boolean, sprache: String?): String? = when {
         !deutsch -> null
         sprache.equals("en", ignoreCase = true) -> "Englische Wikipedia"
         else -> null

@@ -17,7 +17,7 @@ import java.io.File
 // targeted tests for the confirmed AppState, market and widget fixes (no. 2, 4b/4c, 7, 10, 11).
 class Fassung084B11AppStateTest {
 
-    private fun quelltext(relativ: String): String {
+    private fun codeText(relativ: String): String {
         val f = listOf(File("src/$relativ"), File("app/src/$relativ"), File("../app/src/$relativ")).first { it.exists() }
         return f.readText()
     }
@@ -25,8 +25,8 @@ class Fassung084B11AppStateTest {
     // --- no. 2: waehrungJeEuro on currency change ---
 
     @Test
-    fun waehrungswechselUebernimmtNeuenFxKursStattAltenKursZuBehalten() {
-        val neu = AppState.waehrungJeEuroFuerWechsel(
+    fun currencySwitchTakesNewFxRateInsteadOfKeepingOld() {
+        val neu = AppState.rateForCurrencyChange(
             bisherigeWaehrung = "JPY",
             bisherigerKurs = 165.0,
             neueWaehrung = "CHF",
@@ -36,8 +36,8 @@ class Fassung084B11AppStateTest {
     }
 
     @Test
-    fun waehrungswechselOhneFxTabelleSetztWaehrungJeEuroAufNullStattAltenKurs() {
-        val neu = AppState.waehrungJeEuroFuerWechsel(
+    fun currencySwitchWithoutFxTableNullsUnitsPerEuro() {
+        val neu = AppState.rateForCurrencyChange(
             bisherigeWaehrung = "JPY",
             bisherigerKurs = 165.0,
             neueWaehrung = "CHF",
@@ -47,8 +47,8 @@ class Fassung084B11AppStateTest {
     }
 
     @Test
-    fun unveraenderteWaehrungOfflineBehaeltBisherigenKursAberEinrichtenErzwingtNeu() {
-        val gleich = AppState.waehrungJeEuroFuerWechsel(
+    fun unchangedCurrencyKeepsRateOfflineButSetupForcesNew() {
+        val gleich = AppState.rateForCurrencyChange(
             bisherigeWaehrung = "CHF",
             bisherigerKurs = 0.94,
             neueWaehrung = "CHF",
@@ -56,7 +56,7 @@ class Fassung084B11AppStateTest {
         )
         assertEquals(0.94, gleich, 1e-9)
 
-        val neuEinrichten = AppState.waehrungJeEuroFuerWechsel(
+        val neuEinrichten = AppState.rateForCurrencyChange(
             bisherigeWaehrung = "CHF",
             bisherigerKurs = 0.94,
             neueWaehrung = "CHF",
@@ -66,10 +66,10 @@ class Fassung084B11AppStateTest {
         assertEquals(0.0, neuEinrichten, 1e-9)
     }
 
-    // --- no. 10: profilUebernehmen converts per-share fields into the trading currency ---
+    // --- no. 10: adoptProfile converts per-share fields into the trading currency ---
 
     @Test
-    fun profilUebernehmenOhneEigenRechnetDividendeKursUndMehrFelderMitFaktorUm() {
+    fun applyingProfileWithoutOwnConvertsDividendPriceAndMoreByFactor() {
         val dkkProfil = MarketApi.Profile(
             financialCurrency = "DKK",
             targetPrice = 750.0,
@@ -88,7 +88,7 @@ class Fassung084B11AppStateTest {
             ),
         )
         val faktor = 0.134 // DKK -> EUR
-        val uebernommen = AppState.profilUebernehmen(eigen = null, mp = dkkProfil, faktor = faktor)
+        val uebernommen = AppState.adoptProfile(eigen = null, mp = dkkProfil, faktor = faktor)
 
         assertEquals(11.4 * faktor, uebernommen.dividendRate, 1e-9)
         assertEquals(700.0 * faktor, uebernommen.currentPrice, 1e-9)
@@ -104,7 +104,7 @@ class Fassung084B11AppStateTest {
     }
 
     @Test
-    fun profilUebernehmenOhneFaktorLeertFremdwaehrungsFelderBeiEigenNull() {
+    fun applyingProfileWithoutFactorClearsForeignCurrencyFields() {
         val dkkProfil = MarketApi.Profile(
             financialCurrency = "DKK",
             targetPrice = 750.0,
@@ -114,7 +114,7 @@ class Fassung084B11AppStateTest {
             mehr = MarketApi.MehrKennzahlen(kurszielMedian = 740.0, buchwertJeAktie = 30.0),
         )
         for (ungueltig in listOf(null, 0.0, -1.0, Double.NaN)) {
-            val uebernommen = AppState.profilUebernehmen(eigen = null, mp = dkkProfil, faktor = ungueltig)
+            val uebernommen = AppState.adoptProfile(eigen = null, mp = dkkProfil, faktor = ungueltig)
             assertEquals(0.0, uebernommen.dividendRate, 1e-9)
             assertEquals(0.0, uebernommen.currentPrice, 1e-9)
             assertEquals(0.0, uebernommen.targetPrice, 1e-9)
@@ -124,7 +124,7 @@ class Fassung084B11AppStateTest {
     }
 
     @Test
-    fun profilUebernehmenMitEigenBehaeltEigeneDividendeUndErgaenztUmgerechneteKursziele() {
+    fun applyingProfileWithOwnKeepsDividendAndAddsConvertedTargets() {
         val eigen = MarketApi.Profile(dividendRate = 1.5, currentPrice = 95.0)
         val mp = MarketApi.Profile(
             targetPrice = 750.0,
@@ -137,7 +137,7 @@ class Fassung084B11AppStateTest {
             mehr = MarketApi.MehrKennzahlen(kurszielMedian = 740.0),
         )
         val faktor = 0.134
-        val uebernommen = AppState.profilUebernehmen(eigen = eigen, mp = mp, faktor = faktor)
+        val uebernommen = AppState.adoptProfile(eigen = eigen, mp = mp, faktor = faktor)
 
         assertEquals(1.5, uebernommen.dividendRate, 1e-9)
         assertEquals(95.0, uebernommen.currentPrice, 1e-9)
@@ -145,13 +145,13 @@ class Fassung084B11AppStateTest {
         assertEquals(740.0 * faktor, uebernommen.mehr.kurszielMedian, 1e-9)
     }
 
-    // --- no. 11: MarketRepository.usdKurs loads the missing US ticker ---
+    // --- no. 11: MarketRepository.usdPrice loads the missing US ticker ---
 
     @Test
-    fun usdKursLaedtFehlendenUsTickerUeberNachladenStattNullOderEurUmrechnung() = runBlocking {
+    fun usdPriceReloadsMissingUsTickerInsteadOfNullOrEurConversion() = runBlocking {
         val repo = MarketRepository(MarketApi(), CoroutineScope(Dispatchers.Unconfined))
         val angefragt = mutableListOf<String>()
-        val kurs = repo.usdKurs("SAP.DE", "SAP") { t ->
+        val kurs = repo.usdPrice("SAP.DE", "SAP") { t ->
             angefragt += t
             Quote(symbol = t, price = 210.0, nativePrice = 231.5, nativeCurrency = "USD")
         }
@@ -160,15 +160,15 @@ class Fassung084B11AppStateTest {
     }
 
     @Test
-    fun usdKursLiefertNullWennNachladenKeinenUsdKursLiefertOderTickerLeerIst() = runBlocking {
+    fun usdPriceIsNullWhenReloadFailsOrTickerEmpty() = runBlocking {
         val repo = MarketRepository(MarketApi(), CoroutineScope(Dispatchers.Unconfined))
-        val nichtUsd = repo.usdKurs("SAP.DE", "SAP") { t ->
+        val nichtUsd = repo.usdPrice("SAP.DE", "SAP") { t ->
             Quote(symbol = t, price = 210.0, nativePrice = 210.0, nativeCurrency = "EUR")
         }
         assertNull(nichtUsd)
 
         var aufgerufen = false
-        val leer = repo.usdKurs("SAP.DE", "") {
+        val leer = repo.usdPrice("SAP.DE", "") {
             aufgerufen = true
             Quote(symbol = "SAP", nativePrice = 231.5, nativeCurrency = "USD")
         }
@@ -179,31 +179,31 @@ class Fassung084B11AppStateTest {
     // --- no. 4b/4c & no. 7: contract checks for wikiCache and TryfolioWidget ---
 
     @Test
-    fun wikiCacheIstConcurrentHashMapUndCachedKeineLeereAntwort() {
-        val text = quelltext("main/java/app/tryfolio/AppState.kt")
+    fun wikiCacheIsConcurrentHashMapAndSkipsEmptyResponses() {
+        val text = codeText("main/java/app/tryfolio/AppState.kt")
         assertTrue(
             "wikiCache muss ConcurrentHashMap sein",
             text.contains("private val wikiCache = ConcurrentHashMap<String, Pair<Long, WikiInteresse?>>()"),
         )
         assertTrue(
-            "Leere wikiAufrufe duerfen nicht 6 Stunden als null gecached werden",
-            text.contains("market.wikiAufrufe(sprache, artikel) }.getOrNull()?.takeIf { it.isNotEmpty() } ?: return null"),
+            "Leere wikiPageViews duerfen nicht 6 Stunden als null gecached werden",
+            text.contains("market.wikiPageViews(sprache, artikel) }.getOrNull()?.takeIf { it.isNotEmpty() } ?: return null"),
         )
     }
 
     @Test
-    fun tryfolioWidgetRendertNurAngeforderteIdsAsynchronMitGoAsync() {
-        val text = quelltext("android/java/app/tryfolio/plattform/Widgets.kt")
+    fun tryfolioWidgetRendersOnlyRequestedIdsWithGoAsync() {
+        val text = codeText("android/java/app/tryfolio/plattform/Widgets.kt")
         assertTrue("onUpdate braucht goAsync()", text.contains("val pending = goAsync()"))
         assertTrue("Widget-Hintergrund braucht Dispatchers.Default", text.contains("Dispatchers.Default"))
         assertTrue("goAsync braucht pending.finish() im finally", text.contains("pending.finish()"))
         assertTrue(
             "onUpdate zeichnet nur die angeforderten appWidgetIds dieser Klasse",
-            text.contains("Widgets.zeichnen(appContext, klasse, ids)"),
+            text.contains("Widgets.drawAll(appContext, klasse, ids)"),
         )
         assertTrue(
-            "Widgets.zeichnen(c, klasse, appWidgetIds) muss vorhanden sein",
-            text.contains("fun zeichnen(c: Context, klasse: Class<*>, appWidgetIds: IntArray)"),
+            "Widgets.drawAll(c, klasse, appWidgetIds) muss vorhanden sein",
+            text.contains("fun drawAll(c: Context, klasse: Class<*>, appWidgetIds: IntArray)"),
         )
     }
 }

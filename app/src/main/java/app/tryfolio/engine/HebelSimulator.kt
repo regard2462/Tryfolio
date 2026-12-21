@@ -50,14 +50,14 @@ object HebelSimulator {
         private val fxTage: List<Long> = umrechnung.map { it.first }
 
         // Last value up to this day, before the start of the series its first; 1 without a series
-        fun fxAm(tag: Long): Double {
+        fun fxRateOn(tag: Long): Double {
             if (fxTage.isEmpty()) return 1.0
             val i = fxTage.binarySearch(tag).let { if (it >= 0) it else -it - 2 }
             return umrechnung[i.coerceAtLeast(0)].second
         }
 
         // Last interest rate up to this day, before the start of the series its first value
-        fun zinsAm(tag: Long): Double {
+        fun interestRateOn(tag: Long): Double {
             if (tage.isEmpty()) return zinsFest
             val i = tage.binarySearch(tag).let { if (it >= 0) it else -it - 2 }
             return zinsreihe[i.coerceAtLeast(0)].second
@@ -91,32 +91,32 @@ object HebelSimulator {
         val endMit: Double get() = mit.last()
     }
 
-    private fun geliehen(hebel: Double): Double = maxOf(hebel - 1.0, 0.0) + maxOf(-hebel, 0.0)
+    private fun borrowedShare(hebel: Double): Double = maxOf(hebel - 1.0, 0.0) + maxOf(-hebel, 0.0)
 
-    private fun tag(t: Long): Long = Math.floorDiv(t, TAG)
+    private fun dayOf(t: Long): Long = Math.floorDiv(t, TAG)
 
     // Total return from candles and dividends: the dividend (ex-date in ms, amount per share in the currency of the candles) is reinvested
     // on the ex-date, daily return = (price + dividend) / price of the previous day. The curve starts at the first price. A dividend
     // above half of the previous day's price counts as a source error and does not count. Without dividends the candles stay unchanged.
     // The calculation is in Gesamtrendite.reihe and applies to all tools with a return over time.
-    fun gesamtrendite(kerzen: List<Candle>, dividenden: List<Pair<Long, Double>>): List<Candle> = Gesamtrendite.reihe(kerzen, dividenden)
+    fun totalReturnSeries(kerzen: List<Candle>, dividenden: List<Pair<Long, Double>>): List<Candle> = Gesamtrendite.seriesOf(kerzen, dividenden)
 
     // One price per calendar day, only positive prices, ascending
-    internal fun kurse(reihe: List<Pair<Long, Double>>): List<Pair<Long, Double>> =
-        Risiko.taeglich(reihe.filter { it.second.isFinite() && it.second > 0.0 })
+    internal fun pricesOf(reihe: List<Pair<Long, Double>>): List<Pair<Long, Double>> =
+        Risiko.dailyOnly(reihe.filter { it.second.isFinite() && it.second > 0.0 })
 
     // Curve from 1.0; the second value is the index of the total loss or -1.
-    private fun lauf(p: List<Pair<Long, Double>>, hebel: Double, a: Annahmen, mitFinanzierung: Boolean, mitKosten: Boolean): Pair<DoubleArray, Int> {
+    private fun runOnce(p: List<Pair<Long, Double>>, hebel: Double, a: Annahmen, mitFinanzierung: Boolean, mitKosten: Boolean): Pair<DoubleArray, Int> {
         val aus = DoubleArray(p.size)
         aus[0] = 1.0
         var wert = 1.0
         var verloren = -1
-        val leihe = geliehen(hebel)
+        val leihe = borrowedShare(hebel)
         for (i in 1 until p.size) {
             if (verloren < 0) {
-                val tage = (tag(p[i].first) - tag(p[i - 1].first)).coerceAtLeast(1L).toDouble()
+                val tage = (dayOf(p[i].first) - dayOf(p[i - 1].first)).coerceAtLeast(1L).toDouble()
                 val r = p[i].second / p[i - 1].second - 1.0
-                val fin = if (mitFinanzierung) ((hebel - 1.0) * a.zinsAm(tag(p[i - 1].first)) + leihe * a.aufschlag) / 100.0 * tage / ZINS_TAGE else 0.0
+                val fin = if (mitFinanzierung) ((hebel - 1.0) * a.interestRateOn(dayOf(p[i - 1].first)) + leihe * a.aufschlag) / 100.0 * tage / ZINS_TAGE else 0.0
                 val kost = if (mitKosten) a.kosten / 100.0 * tage / KOSTEN_TAGE else 0.0
                 val faktor = 1.0 + hebel * r - fin - kost
                 if (faktor <= 0.0) { wert = 0.0; verloren = i } else wert *= faktor
@@ -127,14 +127,14 @@ object HebelSimulator {
     }
 
     // Curve in the display currency: value of the trading currency times the exchange rate of the day divided by that of the first day
-    private fun umgerechnet(w: DoubleArray, fx: DoubleArray): DoubleArray = DoubleArray(w.size) { w[it] * fx[it] / fx[0] }
+    private fun fxConverted(w: DoubleArray, fx: DoubleArray): DoubleArray = DoubleArray(w.size) { w[it] * fx[it] / fx[0] }
 
-    private fun fxReihe(p: List<Pair<Long, Double>>, a: Annahmen): DoubleArray = DoubleArray(p.size) { a.fxAm(tag(p[it].first)) }
+    private fun fxSeries(p: List<Pair<Long, Double>>, a: Annahmen): DoubleArray = DoubleArray(p.size) { a.fxRateOn(dayOf(p[it].first)) }
 
-    private fun rendite(end: Double, jahre: Double, proJahr: Boolean): Double =
+    private fun yieldOf(end: Double, jahre: Double, proJahr: Boolean): Double =
         if (end <= 0.0) -1.0 else if (proJahr) end.pow(1.0 / jahre) - 1.0 else end - 1.0
 
-    private fun rueckgang(werte: DoubleArray): Double {
+    private fun declineOf(werte: DoubleArray): Double {
         var hoch = werte[0]
         var max = 0.0
         for (v in werte) {
@@ -145,33 +145,33 @@ object HebelSimulator {
     }
 
     // reihe: point in time (ms) and price. Null with fewer than MIN_PUNKTE price days.
-    fun rechnen(reihe: List<Pair<Long, Double>>, hebel: Double, a: Annahmen = Annahmen()): Ergebnis? {
-        val p = kurse(reihe)
+    fun calculateIt(reihe: List<Pair<Long, Double>>, hebel: Double, a: Annahmen = Annahmen()): Ergebnis? {
+        val p = pricesOf(reihe)
         if (p.size < MIN_PUNKTE || !hebel.isFinite()) return null
         val jahre = (p.last().first - p.first().first) / (JAHR_TAGE * TAG)
         if (!(jahre > 0.0)) return null
         val proJahr = jahre >= 1.0 - 1e-9
-        val fx = fxReihe(p, a)
-        val ohne = umgerechnet(DoubleArray(p.size) { p[it].second / p[0].second }, fx)
-        val (mitNativ, verloren) = lauf(p, hebel, a, mitFinanzierung = true, mitKosten = true)
-        val mit = umgerechnet(mitNativ, fx)
+        val fx = fxSeries(p, a)
+        val ohne = fxConverted(DoubleArray(p.size) { p[it].second / p[0].second }, fx)
+        val (mitNativ, verloren) = runOnce(p, hebel, a, mitFinanzierung = true, mitKosten = true)
+        val mit = fxConverted(mitNativ, fx)
         val fxEnde = fx.last() / fx[0]
         // Step by step: first only the leverage on the daily returns, then the financing, then the costs
-        val nurHebel = rendite(lauf(p, hebel, a, mitFinanzierung = false, mitKosten = false).first.last() * fxEnde, jahre, proJahr)
-        val mitFin = rendite(lauf(p, hebel, a, mitFinanzierung = true, mitKosten = false).first.last() * fxEnde, jahre, proJahr)
-        val rOhne = rendite(ohne.last(), jahre, proJahr)
-        val rMit = rendite(mit.last(), jahre, proJahr)
+        val nurHebel = yieldOf(runOnce(p, hebel, a, mitFinanzierung = false, mitKosten = false).first.last() * fxEnde, jahre, proJahr)
+        val mitFin = yieldOf(runOnce(p, hebel, a, mitFinanzierung = true, mitKosten = false).first.last() * fxEnde, jahre, proJahr)
+        val rOhne = yieldOf(ohne.last(), jahre, proJahr)
+        val rMit = yieldOf(mit.last(), jahre, proJahr)
         val naiv = hebel * rOhne
         var schlimm = 0.0
         var zinsSumme = 0.0
         for (i in 1 until p.size) {
             val r = p[i].second / p[i - 1].second - 1.0
             schlimm = maxOf(schlimm, if (hebel >= 0.0) -r else r)
-            zinsSumme += a.zinsAm(tag(p[i - 1].first))
+            zinsSumme += a.interestRateOn(dayOf(p[i - 1].first))
         }
         return Ergebnis(
             hebel = hebel, zeiten = LongArray(p.size) { p[it].first }, ohne = ohne, mit = mit, jahre = jahre, proJahr = proJahr,
-            renditeOhne = rOhne, renditeMit = rMit, rueckgangOhne = rueckgang(ohne), rueckgangMit = rueckgang(mit),
+            renditeOhne = rOhne, renditeMit = rMit, rueckgangOhne = declineOf(ohne), rueckgangMit = declineOf(mit),
             totalverlustAm = if (verloren >= 0) p[verloren].first else null,
             zerlegung = Zerlegung(naiv, naiv - nurHebel, nurHebel - mitFin, mitFin - rMit, rMit),
             schlimmsterTag = schlimm, zinsMittel = zinsSumme / (p.size - 1),
@@ -179,16 +179,16 @@ object HebelSimulator {
     }
 
     // Return (per year from a length of one year) per leverage from KURVE_VON to KURVE_BIS without gaps in steps of KURVE_SCHRITT; empty if the series is too short.
-    fun kurve(reihe: List<Pair<Long, Double>>, a: Annahmen = Annahmen()): List<Pair<Double, Double>> {
-        val p = kurse(reihe)
+    fun curveFor(reihe: List<Pair<Long, Double>>, a: Annahmen = Annahmen()): List<Pair<Double, Double>> {
+        val p = pricesOf(reihe)
         if (p.size < MIN_PUNKTE) return emptyList()
         val jahre = (p.last().first - p.first().first) / (JAHR_TAGE * TAG)
         if (!(jahre > 0.0)) return emptyList()
         val proJahr = jahre >= 1.0 - 1e-9
         val schritte = ((KURVE_BIS - KURVE_VON) / KURVE_SCHRITT + 0.5).toInt()
-        val fxEnde = a.fxAm(tag(p.last().first)) / a.fxAm(tag(p.first().first))
+        val fxEnde = a.fxRateOn(dayOf(p.last().first)) / a.fxRateOn(dayOf(p.first().first))
         return (0..schritte).map { k -> KURVE_VON + k * KURVE_SCHRITT }.map { h ->
-            h to rendite(lauf(p, h, a, mitFinanzierung = true, mitKosten = true).first.last() * fxEnde, jahre, proJahr)
+            h to yieldOf(runOnce(p, h, a, mitFinanzierung = true, mitKosten = true).first.last() * fxEnde, jahre, proJahr)
         }
     }
 
@@ -200,41 +200,41 @@ object HebelSimulator {
     class Krise(val schluessel: String, val von: Long, val bis: Long, val aus: Boolean, val ergebnis: Ergebnis)
 
     // Closing prices (total return) from the day of the high to the day of the low; null if the series does not cover the window.
-    fun krisenReihe(kerzen: List<Candle>, von: Long, bis: Long): List<Pair<Long, Double>>? {
+    fun crisisSeries(kerzen: List<Candle>, von: Long, bis: Long): List<Pair<Long, Double>>? {
         if (PortfolioTools.windowReturn(kerzen, von, bis) == null) return null
         // Cut-off time of the days is 23:00 UTC, the candle of the day of the high lies less than a day before it
         return kerzen.filter { it.t > von - TAG && it.t <= bis }.map { it.t to it.close }.takeIf { it.size >= MIN_PUNKTE }
     }
 
     // a: interest rate and conversion of the security's trading currency; aIndex: the same for the index (dollar) where the security was not listed.
-    fun krisen(wert: List<Candle>, index: List<Candle>, hebel: Double, a: Annahmen, aIndex: Annahmen = a): List<Krise> =
+    fun crisisPeriods(wert: List<Candle>, index: List<Candle>, hebel: Double, a: Annahmen, aIndex: Annahmen = a): List<Krise> =
         KRISEN.mapNotNull { k ->
             val c = PortfolioTools.CRASHES.firstOrNull { it.key == k } ?: return@mapNotNull null
-            val eigene = krisenReihe(wert, c.from, c.to)
-            val reihe = eigene ?: krisenReihe(index, c.from, c.to) ?: return@mapNotNull null
-            rechnen(reihe, hebel, if (eigene == null) aIndex else a)?.let { Krise(k, c.from, c.to, eigene == null, it) }
+            val eigene = crisisSeries(wert, c.from, c.to)
+            val reihe = eigene ?: crisisSeries(index, c.from, c.to) ?: return@mapNotNull null
+            calculateIt(reihe, hebel, if (eigene == null) aIndex else a)?.let { Krise(k, c.from, c.to, eigene == null, it) }
         }
 
     // Leverage with the highest return of the curve: only a look back at this period.
-    fun bester(kurve: List<Pair<Double, Double>>): Pair<Double, Double>? = kurve.maxByOrNull { it.second }
+    fun bestOf(kurve: List<Pair<Double, Double>>): Pair<Double, Double>? = kurve.maxByOrNull { it.second }
 
     // Daily move against the leverage from which the stake is lost in one day (1 / leverage, before interest and costs);
     // null for leverage 1 and between -1 and 1.
-    fun totalverlustSchwelle(hebel: Double): Double? = if (hebel == 1.0 || abs(hebel) < 1.0) null else 1.0 / abs(hebel)
+    fun totalLossThreshold(hebel: Double): Double? = if (hebel == 1.0 || abs(hebel) < 1.0) null else 1.0 / abs(hebel)
 
     // ---- Interest rate series of the trading currency: overnight rate where there is a freely usable one, otherwise the policy rate (BIS)
 
     // A series with its mention in the source appendix (text: key in HebelGrenzeTexte). fred: response in the format
     // „Datum,Wert“ with header line, otherwise CSV with the columns TIME_PERIOD and OBS_VALUE.
     class Zinsquelle(val schluessel: String, val text: String, val seite: String, val fred: Boolean, val adresse: (ab: Int) -> String) {
-        fun kuerzen(antwort: String): String? = if (fred) fredKuerzen(antwort) else zinsKuerzen(antwort)
+        fun trimDown(antwort: String): String? = if (fred) shortenFredCsv(antwort) else shortenRateCsv(antwort)
     }
 
     // What the fetch returns: the chained series and the sources it comes from
     class Zinsdaten(val reihe: List<Pair<Long, Double>>, val quellen: List<Zinsquelle>)
 
     // ECB reference rates per euro since the year ab, daily values; for the value curve in the display currency
-    fun ezbKurs(waehrung: String): Zinsquelle = Zinsquelle("ezb-kurs-$waehrung", "h.quelle.ezbkurs", EZB_KURS_SEITE, fred = false) { ab ->
+    fun ecbRateSource(waehrung: String): Zinsquelle = Zinsquelle("ezb-kurs-$waehrung", "h.quelle.ezbkurs", EZB_KURS_SEITE, fred = false) { ab ->
         "https://data-api.ecb.europa.eu/service/data/EXR/D.$waehrung.EUR.SP00.A?startPeriod=$ab-01-01&detail=dataonly&format=csvdata"
     }
     const val EZB_KURS_SEITE = "https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html"
@@ -253,7 +253,7 @@ object HebelSimulator {
 
     // Value of one unit of the trading currency in the display currency per day (Annahmen.umrechnung) from the series „Einheiten je Euro“
     // (units per euro) of both currencies (day since 1970, ascending; null for euro). Empty if both currencies are the same.
-    fun umrechnungsreihe(handel: List<Pair<Long, Double>>?, anzeige: List<Pair<Long, Double>>?): List<Pair<Long, Double>> {
+    fun conversionSeries(handel: List<Pair<Long, Double>>?, anzeige: List<Pair<Long, Double>>?): List<Pair<Long, Double>> {
         val tage = (handel.orEmpty().map { it.first } + anzeige.orEmpty().map { it.first }).distinct().sorted()
         if (tage.isEmpty()) return emptyList()
         fun je(r: List<Pair<Long, Double>>?, t: Long): Double {
@@ -265,19 +265,19 @@ object HebelSimulator {
     }
 
     // Overnight rate series of the currency in chronological order; a later one replaces the earlier one from its first day.
-    fun tagesgeld(waehrung: String): List<Zinsquelle> = when (ExchangeRates.hauptwaehrung(waehrung)) {
+    fun overnightRateSources(waehrung: String): List<Zinsquelle> = when (ExchangeRates.majorCurrency(waehrung)) {
         "USD" -> listOf(DFF)
         "EUR" -> listOf(EONIA, ESTR)
         else -> emptyList()
     }
 
     // Policy rate of the currency area as a fallback and for all other currencies; null where the BIS has none.
-    fun leitzins(waehrung: String): Zinsquelle? = zinsGebiet(waehrung)?.let { g ->
-        Zinsquelle("bis-verlauf-$g", "h.quelle.bis", BIS_SEITE, fred = false) { ab -> bisAdresse(g, ab) }
+    fun policyRateSource(waehrung: String): Zinsquelle? = interestRateArea(waehrung)?.let { g ->
+        Zinsquelle("bis-verlauf-$g", "h.quelle.bis", BIS_SEITE, fred = false) { ab -> bisUrl(g, ab) }
     }
 
     // Series in chronological order into one: of the earlier one, what lies before the first day of the later one remains.
-    fun verketten(reihen: List<List<Pair<Long, Double>>>): List<Pair<Long, Double>> {
+    fun chainSeries(reihen: List<List<Pair<Long, Double>>>): List<Pair<Long, Double>> {
         var aus = emptyList<Pair<Long, Double>>()
         for (r in reihen) {
             if (r.isEmpty()) continue
@@ -288,7 +288,7 @@ object HebelSimulator {
     }
 
     // Storage form: „Tag,Zins“ (day, rate) per change of the rate; null without a value
-    private fun kurz(werte: List<Pair<Long, Double>>): String? {
+    private fun shortForm(werte: List<Pair<Long, Double>>): String? {
         if (werte.isEmpty()) return null
         val aus = StringBuilder()
         var letzter: Double? = null
@@ -299,10 +299,10 @@ object HebelSimulator {
     }
 
     // Response of FRED („observation_date,<Reihe>“, missing values as a dot) in the storage form
-    fun fredKuerzen(csv: String): String? = kurz(Fruehindikatoren.fredLesen(csv))
+    fun shortenFredCsv(csv: String): String? = shortForm(Fruehindikatoren.parseFredSeries(csv))
 
     // Currency area of the BIS statistics for the trading currency; null where it has no policy rate.
-    fun zinsGebiet(waehrung: String): String? = when (ExchangeRates.hauptwaehrung(waehrung)) {
+    fun interestRateArea(waehrung: String): String? = when (ExchangeRates.majorCurrency(waehrung)) {
         "EUR" -> LaenderMarkt.EURORAUM
         "USD" -> "US"; "GBP" -> "GB"; "CHF" -> "CH"; "JPY" -> "JP"; "CAD" -> "CA"; "AUD" -> "AU"; "NZD" -> "NZ"
         "SEK" -> "SE"; "NOK" -> "NO"; "DKK" -> "DK"; "ISK" -> "IS"; "PLN" -> "PL"; "CZK" -> "CZ"; "HUF" -> "HU"; "RON" -> "RO"
@@ -315,11 +315,11 @@ object HebelSimulator {
     const val BIS_SEITE = "https://data.bis.org/topics/CBPOL"
 
     // Daily values of a currency area since the year ab (CSV: FREQ,REF_AREA,TIME_PERIOD,OBS_VALUE)
-    fun bisAdresse(gebiet: String, ab: Int): String =
+    fun bisUrl(gebiet: String, ab: Int): String =
         "https://stats.bis.org/api/v2/data/dataflow/BIS/WS_CBPOL/1.0/D.$gebiet?startPeriod=$ab-01-01&detail=dataonly&format=csv"
 
     // Shrinks the response for storage to „Tag,Zins“ per change of the rate; null without a readable line.
-    fun zinsKuerzen(csv: String): String? {
+    fun shortenRateCsv(csv: String): String? {
         val zeilen = csv.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
         if (zeilen.size < 2) return null
         val kopf = zeilen[0].split(',').map { it.trim().trim('"') }
@@ -332,10 +332,10 @@ object HebelSimulator {
             val w = f.getOrNull(iWert)?.trim()?.trim('"')?.toDoubleOrNull()?.takeIf { it.isFinite() } ?: return@mapNotNull null
             t to w
         }
-        return kurz(werte)
+        return shortForm(werte)
     }
 
-    fun zinsLesen(text: String): List<Pair<Long, Double>> =
+    fun parseRates(text: String): List<Pair<Long, Double>> =
         text.lineSequence().mapNotNull { z ->
             val t = z.substringBefore(',').trim().toLongOrNull() ?: return@mapNotNull null
             val w = z.substringAfter(',', "").trim().toDoubleOrNull()?.takeIf { it.isFinite() } ?: return@mapNotNull null

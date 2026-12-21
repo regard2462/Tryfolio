@@ -9,7 +9,7 @@ import app.tryfolio.market.Gesamt13f
 import app.tryfolio.market.Symbols
 import app.tryfolio.ui.AnteilsFarben
 import app.tryfolio.ui.StatColors
-import app.tryfolio.ui.netzKnoten
+import app.tryfolio.ui.networkNode
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -32,7 +32,7 @@ class Fassung084B22NetzTest {
         json.decodeFromString(Catalog.Data.serializer(), NetzTestHilfe.asset("katalog.json").readText(Charsets.UTF_8))
     }
     private val gesamt13f: Gesamt13f.Datei? by lazy {
-        Gesamt13f.lesen(NetzTestHilfe.asset(Gesamt13f.DATEI).readText(Charsets.UTF_8))
+        Gesamt13f.readFrom(NetzTestHilfe.asset(Gesamt13f.DATEI).readText(Charsets.UTF_8))
     }
     // the app fetches the positions of the ETFs itself; here a small own holding for the spot check
     private val etfRueck: EtfRueckwaerts.Daten? by lazy {
@@ -51,7 +51,7 @@ class Fassung084B22NetzTest {
     // ------------------------------------------------------------ B22: interconnection network for 20+ stocks
 
     @Test
-    fun stichprobeUeberZwanzigAktienHatNetzOderBasisnetz() {
+    fun sampleOfTwentyStocksHasNetworkOrBaseNetwork() {
         val stichprobe = listOf(
             // DE large caps
             "SAP.DE" to "SAP",
@@ -90,8 +90,8 @@ class Fassung084B22NetzTest {
         var direktAnzahl = 0
         var basisAnzahl = 0
         for ((symbol, name) in stichprobe) {
-            val firma = netzKnoten(basisGraph, symbol, name)
-            val erg = NetzBasis.ergaenzen(
+            val firma = networkNode(basisGraph, symbol, name)
+            val erg = NetzBasis.supplement(
                 firma = firma,
                 graph = basisGraph,
                 stand = NetzTestHilfe.HEUTE,
@@ -102,13 +102,13 @@ class Fassung084B22NetzTest {
                 symbole = Symbols.all,
             )
             assertTrue("$symbol ($name) muss ein Netz liefern, war ${erg.status}", erg.hatNetz)
-            val kanten = erg.graph.kanten(firma.id)
+            val kanten = erg.graph.edgesOf(firma.id)
             assertTrue("$symbol ($name) muss mindestens eine Kante haben", kanten.isNotEmpty())
             val ausschnitt = NetzAusschnitt.start(erg.graph, firma.id, NetzAusschnitt.ALLE, NetzTestHilfe.HEUTE)
             assertTrue("$symbol ($name) muss im Startausschnitt Nachbarn haben", ausschnitt.sichtbar.size >= 2)
             if (erg.istBasis) {
                 basisAnzahl++
-                assertTrue("$symbol ($name) als Basisnetz braucht mindestens eine Basis-Kante", kanten.any { NetzBasis.istBasisKante(it) })
+                assertTrue("$symbol ($name) als Basisnetz braucht mindestens eine Basis-Kante", kanten.any { NetzBasis.isBaseEdge(it) })
             } else {
                 direktAnzahl++
             }
@@ -118,10 +118,10 @@ class Fassung084B22NetzTest {
     }
 
     @Test
-    fun ausnahmenUndUnbekannteAktieLiefernKlarenGrund() {
+    fun exceptionsAndUnknownStockGiveClearReason() {
         // ETF: no company interconnection network, clear reason
-        val etfFirma = netzKnoten(basisGraph, "EUNL.DE", "iShares Core MSCI World")
-        val etfErg = NetzBasis.ergaenzen(etfFirma, basisGraph, NetzTestHilfe.HEUTE, AssetType.ETF, katalog, gesamt13f, etfRueck, Symbols.all)
+        val etfFirma = networkNode(basisGraph, "EUNL.DE", "iShares Core MSCI World")
+        val etfErg = NetzBasis.supplement(etfFirma, basisGraph, NetzTestHilfe.HEUTE, AssetType.ETF, katalog, gesamt13f, etfRueck, Symbols.all)
         assertEquals(NetzBasis.Status.NICHT_AKTIE, etfErg.status)
         assertFalse(etfErg.hatNetz)
         assertNotNull(etfErg.grundKey)
@@ -129,14 +129,14 @@ class Fassung084B22NetzTest {
         assertTrue(NetzTexte.text(false, etfErg.grundKey!!).isNotBlank())
 
         // crypto: no company interconnection network, clear reason
-        val kryptoFirma = netzKnoten(basisGraph, "BTC-EUR", "Bitcoin")
-        val kryptoErg = NetzBasis.ergaenzen(kryptoFirma, basisGraph, NetzTestHilfe.HEUTE, AssetType.CRYPTO, katalog, gesamt13f, etfRueck, Symbols.all)
+        val kryptoFirma = networkNode(basisGraph, "BTC-EUR", "Bitcoin")
+        val kryptoErg = NetzBasis.supplement(kryptoFirma, basisGraph, NetzTestHilfe.HEUTE, AssetType.CRYPTO, katalog, gesamt13f, etfRueck, Symbols.all)
         assertEquals(NetzBasis.Status.NICHT_AKTIE, kryptoErg.status)
         assertFalse(kryptoErg.hatNetz)
 
         // completely unknown stock without structure data: clear reason
         val unbekannt = Netz.Knoten("UNKNOWN_TINY_999", Netz.Typ.FIRMA, "Unbekannte Kleinaktie", symbole = listOf("UNKNOWN_TINY_999"))
-        val leerErg = NetzBasis.ergaenzen(unbekannt, basisGraph, NetzTestHilfe.HEUTE, AssetType.STOCK, katalog, gesamt13f, etfRueck, emptyList())
+        val leerErg = NetzBasis.supplement(unbekannt, basisGraph, NetzTestHilfe.HEUTE, AssetType.STOCK, katalog, gesamt13f, etfRueck, emptyList())
         assertEquals(NetzBasis.Status.KEINE_DATEN, leerErg.status)
         assertFalse(leerErg.hatNetz)
         assertEquals("basis.keine.daten", leerErg.grundKey)
@@ -145,7 +145,7 @@ class Fassung084B22NetzTest {
     }
 
     @Test
-    fun basisnetzKennzeichnungIstZweisprachigUndRegelkonform() {
+    fun baseNetworkLabelIsBilingualAndCompliant() {
         val de = NetzTexte.text(true, "basis.label")
         val en = NetzTexte.text(false, "basis.label")
         assertEquals("Basisnetz (weniger direkte Daten)", de)
@@ -159,16 +159,16 @@ class Fassung084B22NetzTest {
 
     // ------------------------------------------------------------ B19: colors clearly distinguishable
 
-    private fun kontrast(a: Color, b: Color): Float {
+    private fun contrastRatio(a: Color, b: Color): Float {
         val la = a.luminance()
         val lb = b.luminance()
         return (max(la, lb) + 0.05f) / (min(la, lb) + 0.05f)
     }
 
-    private fun rgbAbstand(a: Color, b: Color): Double =
+    private fun rgbDistance(a: Color, b: Color): Double =
         hypot(hypot((a.red - b.red).toDouble(), (a.green - b.green).toDouble()), (a.blue - b.blue).toDouble())
 
-    private fun farbtonGrad(c: Color): Double {
+    private fun hueDegrees(c: Color): Double {
         val r = c.red.toDouble()
         val g = c.green.toDouble()
         val b = c.blue.toDouble()
@@ -184,24 +184,24 @@ class Fassung084B22NetzTest {
         return if (h < 0) h + 360.0 else h
     }
 
-    private fun farbtonAbstand(a: Color, b: Color): Double {
-        val ha = farbtonGrad(a)
-        val hb = farbtonGrad(b)
+    private fun hueDistance(a: Color, b: Color): Double {
+        val ha = hueDegrees(a)
+        val hb = hueDegrees(b)
         if (ha < 0 || hb < 0) return 180.0
         val d = abs(ha - hb)
         return min(d, 360.0 - d)
     }
 
     @Test
-    fun statistikEinnahmenFarbenSindDeutlichUnterscheidbarOhneRotGruen() {
+    fun incomeStatisticsColorsAreDistinctWithoutRedGreen() {
         val signalGruen = Color(0xFF02CA50)
         val signalRot = Color(0xFFFF3D47)
 
         // deposits and income must differ strongly (not both turquoise)
         val einzahlungen = StatColors.forId("DEPOSITS", 0)
         val ertraege = StatColors.forId("EARNINGS", 1)
-        assertTrue("Einzahlungen und Ertraege zu aehnlich (RGB ${rgbAbstand(einzahlungen, ertraege)})", rgbAbstand(einzahlungen, ertraege) >= 0.35)
-        assertTrue("Einzahlungen und Ertraege zu aehnlicher Farbton (${farbtonAbstand(einzahlungen, ertraege)}°)", farbtonAbstand(einzahlungen, ertraege) >= 60.0)
+        assertTrue("Einzahlungen und Ertraege zu aehnlich (RGB ${rgbDistance(einzahlungen, ertraege)})", rgbDistance(einzahlungen, ertraege) >= 0.35)
+        assertTrue("Einzahlungen und Ertraege zu aehnlicher Farbton (${hueDistance(einzahlungen, ertraege)}°)", hueDistance(einzahlungen, ertraege) >= 60.0)
 
         // check all categories in Einnahmen, Ertraege, Ausgaben, Investments and main level
         val gruppen = listOf(
@@ -215,34 +215,34 @@ class Fassung084B22NetzTest {
             val farben = gruppe.mapIndexed { i, id -> id to StatColors.forId(id, i) }
             // no red/green signal colors and good contrast in light and dark mode
             for ((id, c) in farben) {
-                assertTrue("$id zu nah an Signal-Gruen", rgbAbstand(c, signalGruen) >= 0.30)
-                assertTrue("$id zu nah an Signal-Rot", rgbAbstand(c, signalRot) >= 0.30)
-                assertTrue("$id Kontrast auf Schwarz >= 3:1 (war ${kontrast(c, Color.Black)})", kontrast(c, Color.Black) >= 3.0f)
-                assertTrue("$id Kontrast auf Weiss >= 3:1 (war ${kontrast(c, Color.White)})", kontrast(c, Color.White) >= 3.0f)
+                assertTrue("$id zu nah an Signal-Gruen", rgbDistance(c, signalGruen) >= 0.30)
+                assertTrue("$id zu nah an Signal-Rot", rgbDistance(c, signalRot) >= 0.30)
+                assertTrue("$id Kontrast auf Schwarz >= 3:1 (war ${contrastRatio(c, Color.Black)})", contrastRatio(c, Color.Black) >= 3.0f)
+                assertTrue("$id Kontrast auf Weiss >= 3:1 (war ${contrastRatio(c, Color.White)})", contrastRatio(c, Color.White) >= 3.0f)
             }
             // no two adjacent categories in a similar tone
             for (i in 0 until farben.lastIndex) {
                 val (idA, cA) = farben[i]
                 val (idB, cB) = farben[i + 1]
-                assertTrue("$idA und $idB zu aehnlich (RGB ${rgbAbstand(cA, cB)})", rgbAbstand(cA, cB) >= 0.25)
-                assertTrue("$idA und $idB zu aehnlicher Farbton (${farbtonAbstand(cA, cB)}°)", farbtonAbstand(cA, cB) >= 40.0)
+                assertTrue("$idA und $idB zu aehnlich (RGB ${rgbDistance(cA, cB)})", rgbDistance(cA, cB) >= 0.25)
+                assertTrue("$idA und $idB zu aehnlicher Farbton (${hueDistance(cA, cB)}°)", hueDistance(cA, cB) >= 40.0)
             }
         }
     }
 
     @Test
-    fun eigentuemerBalkenFarbenSindInHellUndDunkelGutUnterscheidbar() {
+    fun ownerBarColorsAreDistinctInLightAndDark() {
         for (dunkel in listOf(true, false)) {
             val hintergrund = if (dunkel) Color.Black else Color.White
-            val (inst, ins, rest) = AnteilsFarben.halterFarben(dunkel)
+            val (inst, ins, rest) = AnteilsFarben.holderColors(dunkel)
             val modus = if (dunkel) "Dunkelmodus" else "Hellmodus"
-            assertTrue("$modus: Institutionen Kontrast >= 3:1", kontrast(inst, hintergrund) >= 3.0f)
-            assertTrue("$modus: Insider Kontrast >= 3:1", kontrast(ins, hintergrund) >= 3.0f)
-            assertTrue("$modus: Uebrige Kontrast >= 3:1", kontrast(rest, hintergrund) >= 3.0f)
-            assertTrue("$modus: Institutionen vs Insider zu aehnlich", rgbAbstand(inst, ins) >= 0.25)
-            assertTrue("$modus: Institutionen vs Insider Farbton >= 60°", farbtonAbstand(inst, ins) >= 60.0)
-            assertTrue("$modus: Institutionen vs Uebrige zu aehnlich", rgbAbstand(inst, rest) >= 0.15)
-            assertTrue("$modus: Insider vs Uebrige zu aehnlich", rgbAbstand(ins, rest) >= 0.15)
+            assertTrue("$modus: Institutionen Kontrast >= 3:1", contrastRatio(inst, hintergrund) >= 3.0f)
+            assertTrue("$modus: Insider Kontrast >= 3:1", contrastRatio(ins, hintergrund) >= 3.0f)
+            assertTrue("$modus: Uebrige Kontrast >= 3:1", contrastRatio(rest, hintergrund) >= 3.0f)
+            assertTrue("$modus: Institutionen vs Insider zu aehnlich", rgbDistance(inst, ins) >= 0.25)
+            assertTrue("$modus: Institutionen vs Insider Farbton >= 60°", hueDistance(inst, ins) >= 60.0)
+            assertTrue("$modus: Institutionen vs Uebrige zu aehnlich", rgbDistance(inst, rest) >= 0.15)
+            assertTrue("$modus: Insider vs Uebrige zu aehnlich", rgbDistance(ins, rest) >= 0.15)
         }
     }
 }

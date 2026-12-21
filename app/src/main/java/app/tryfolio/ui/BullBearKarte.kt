@@ -37,9 +37,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.tryfolio.AppState
-import app.tryfolio.hausGegenlauf
-import app.tryfolio.marktmachtFuer
-import app.tryfolio.kapitalverwendung
+import app.tryfolio.houseCountertrend
+import app.tryfolio.marketPowerFor
+import app.tryfolio.capitalAllocation
 import app.tryfolio.data.Quote
 import app.tryfolio.engine.Bewertungsblick
 import app.tryfolio.engine.BullBear
@@ -56,7 +56,7 @@ import app.tryfolio.market.MarketApi
 internal enum class Detail { ANALYSTEN, INSIDER, LEER, OPTIONEN, BEWERTUNG, BILANZ, EREIGNISSE, KONGRESS, FDA, WARNZEICHEN }
 
 // Where a point leads; null if a tap only shows the explanation.
-private fun ziel(pt: BullBear.Punkt): Detail? = when (pt.kennzahl) {
+private fun targetOf(pt: BullBear.Punkt): Detail? = when (pt.kennzahl) {
     BullBear.Kennzahl.INSIDER_KAUFEN, BullBear.Kennzahl.INSIDER_VERKAUFEN -> Detail.INSIDER
     BullBear.Kennzahl.LEERVERKAUF_HOCH -> Detail.LEER
     BullBear.Kennzahl.ANALYSTEN_POSITIV, BullBear.Kennzahl.ANALYSTEN_SKEPTISCH, BullBear.Kennzahl.ANALYSTEN_VERHALTEN,
@@ -77,7 +77,7 @@ private val EURO_LAENDER = setOf("DE", "NL", "FR", "AT", "IT", "ES", "BE", "FI",
 internal class ChancenDialogDaten(val optionen: MarketApi.OptionVolumes?, val waageStufe: Int?)
 
 @Composable
-private fun DialogDatenMelden(merker: SeitenMerker, daten: ChancenDialogDaten?) {
+private fun ReportDialogData(merker: SeitenMerker, daten: ChancenDialogDaten?) {
     val ziel = merker.zustand<ChancenDialogDaten?>("chancen/dialog") { null }
     SideEffect {
         val alt = ziel.value
@@ -86,9 +86,9 @@ private fun DialogDatenMelden(merker: SeitenMerker, daten: ChancenDialogDaten?) 
 }
 
 // Loader of the card: fetches the states, calculates the points once (result in the page memo) and hands the rows as a model
-// to the page's LazyColumn (chancenAbschnitt). It draws nothing itself; dialogs and sheets are in ChancenDialoge.
+// to the page's LazyColumn (opportunitiesSection). It draws nothing itself; dialogs and sheets are in OpportunityDialogs.
 @Composable
-internal fun ChancenUndRisiken(
+internal fun OpportunitiesAndRisks(
     state: AppState, symbol: String, isin: String, quote: Quote?, profile: MarketApi.Profile?, news: List<MarketApi.NewsItem>,
     // Bull and bear case only for stocks
     aktie: Boolean,
@@ -100,33 +100,33 @@ internal fun ChancenUndRisiken(
     // [0.77] Congress and upgrades/downgrades from the same data as the signals row below the chart
     signale: SignaleStand? = null,
     merker: SeitenMerker,
-    // [0.90] false as long as the insiders' network state is pending: insider points, cluster and balance wait instead of jumping with the intermediate state (rememberInsiderBereit)
+    // [0.90] false as long as the insiders' network state is pending: insider points, cluster and balance wait instead of jumping with the intermediate state (rememberInsiderReady)
     insiderBereit: Boolean = true,
     onNews: (MarketApi.NewsItem) -> Unit,
 ) {
     // Only the states on the device, without a fetch: the cards with a fetch open only in the sheet
     LaunchedEffect(symbol, isin) {
-        runCatching { state.secOhneNetz() }
-        runCatching { state.bafinLaden(netz = false) }
+        runCatching { state.secWithoutNetwork() }
+        runCatching { state.loadBafin(netz = false) }
         if (isin.length == 12) {
-            app.tryfolio.market.EuInsider.landFuerIsin(isin)?.let { runCatching { state.euLaden(it, netz = false) } }
-            Leerpositionen.landFuerIsin(isin)?.let { runCatching { state.lpLaden(it, netz = false) } }
+            app.tryfolio.market.EuInsider.countryForIsin(isin)?.let { runCatching { state.loadEuInsiders(it, netz = false) } }
+            Leerpositionen.countryForIsin(isin)?.let { runCatching { state.loadShortPositions(it, netz = false) } }
         }
     }
     // Annual statements for the balance's Altman and Beneish values
-    var abschluesse by gemerkt<List<app.tryfolio.engine.Qualitaet.Jahr>?>(merker, "chancen/abschluesse") { null }
-    LaunchedEffect(symbol, aktie) { if (aktie && abschluesse == null) abschluesse = runCatching { state.jahresabschluesse(symbol) }.getOrNull() }
-    var optionen by gemerkt<MarketApi.OptionVolumes?>(merker, "chancen/optionen") { null }
+    var abschluesse by remembered<List<app.tryfolio.engine.Qualitaet.Jahr>?>(merker, "chancen/abschluesse") { null }
+    LaunchedEffect(symbol, aktie) { if (aktie && abschluesse == null) abschluesse = runCatching { state.annualStatements(symbol) }.getOrNull() }
+    var optionen by remembered<MarketApi.OptionVolumes?>(merker, "chancen/optionen") { null }
     // [0.88] Institutions against their own 13F holdings: first the memoized cases, then the fetch in the background (US stocks)
-    var gegenlauf by gemerkt<List<app.tryfolio.engine.HausGegenlauf.Fall>>(merker, "chancen/gegenlauf") { app.tryfolio.hausGegenlaufGemerkt(symbol) }
+    var gegenlauf by remembered<List<app.tryfolio.engine.HausGegenlauf.Fall>>(merker, "chancen/gegenlauf") { app.tryfolio.cachedHouseCountertrend(symbol) }
     // [0.90] The balance waits for insiders, 13F counter-run and contracts (at most INSIDER_FRIST_MS) so that it does not flip after appearing
-    var gegenlaufFertig by gemerkt(merker, "chancen/gegenlaufFertig") { !(aktie && usWert) }
+    var gegenlaufFertig by remembered(merker, "chancen/gegenlaufFertig") { !(aktie && usWert) }
     LaunchedEffect(symbol, aktie, usWert) {
-        if (aktie && usWert) gegenlauf = runCatching { state.hausGegenlauf(symbol, profile?.country) }.getOrDefault(gegenlauf)
+        if (aktie && usWert) gegenlauf = runCatching { state.houseCountertrend(symbol, profile?.country) }.getOrDefault(gegenlauf)
         gegenlaufFertig = true
     }
-    val vertraegeFertig = gemerkt(merker, "chancen/vertraegeFertig") { !(aktie && usWert) }
-    val waageFrist = rememberFristAbgelaufen("waage" to symbol, INSIDER_FRIST_MS)
+    val vertraegeFertig = remembered(merker, "chancen/vertraegeFertig") { !(aktie && usWert) }
+    val waageFrist = rememberDeadlineExpired("waage" to symbol, INSIDER_FRIST_MS)
     LaunchedEffect(symbol, mitOptionen, isin) { if (mitOptionen) optionen = runCatching { state.market.optionVolumes(symbol, isin) }.getOrNull() }
     val sec by state.sec.collectAsStateWithLifecycle()
     val bafin by state.bafin.collectAsStateWithLifecycle()
@@ -138,40 +138,40 @@ internal fun ChancenUndRisiken(
     val secFormenStand by state.secFormen.collectAsStateWithLifecycle()
     val fxRaten by state.market.fxKurse.collectAsStateWithLifecycle()
     // [0912] Points 23 to 27: own volatility, valuation and balance sheet traffic light, trend, thin margin (inputs like the page's rows)
-    val vertraege = rememberVertraege(state, symbol, aktie, usWert, quote, achtkSchwer[symbol], merker, vertraegeFertig)
-    val luecken = rememberLueckenEingabe(state, symbol, quote, profile, aktie, abschluesse, seite, fxRaten, merker, vertraege)
-    val leerTitel = merker.gerechnet("chancen/leerTitel", listOf(leer, isin)) { Leerpositionen.LAENDER.firstNotNullOfOrNull { leer[it]?.titel?.get(isin) } }
+    val vertraege = rememberContracts(state, symbol, aktie, usWert, quote, achtkSchwer[symbol], merker, vertraegeFertig)
+    val luecken = rememberGapInput(state, symbol, quote, profile, aktie, abschluesse, seite, fxRaten, merker, vertraege)
+    val leerTitel = merker.computed("chancen/leerTitel", listOf(leer, isin)) { Leerpositionen.LAENDER.firstNotNullOfOrNull { leer[it]?.titel?.get(isin) } }
     // [0.88] Share count year over year (SEC, diluted): from storage; the companyfacts are only fetched if the company has registered new
     // securities (shelf, 424B5, Item 3.02), otherwise the balance costs no fetch
     var kapital by remember(symbol) { mutableStateOf<app.tryfolio.engine.Kapitalverwendung.Ergebnis?>(null) }
     LaunchedEffect(symbol, aktie, usWert, achtkSchwer[symbol]) {
         if (!aktie || !usWert) return@LaunchedEffect
-        val erg = app.tryfolio.market.AchtKAbruf.gemerkt(symbol) ?: return@LaunchedEffect
-        val meldungen = app.tryfolio.market.AchtK.kapitalMeldungen(erg.warnzeichen, java.time.LocalDate.now(java.time.ZoneOffset.UTC))
-        kapital = app.tryfolio.market.KapitalAbruf.gemerkt(erg.cik) ?: if (meldungen > 0) runCatching { state.kapitalverwendung(symbol) }.getOrNull() else null
+        val erg = app.tryfolio.market.AchtKAbruf.remembered(symbol) ?: return@LaunchedEffect
+        val meldungen = app.tryfolio.market.AchtK.capitalFilingCount(erg.warnzeichen, java.time.LocalDate.now(java.time.ZoneOffset.UTC))
+        kapital = app.tryfolio.market.KapitalAbruf.remembered(erg.cik) ?: if (meldungen > 0) runCatching { state.capitalAllocation(symbol) }.getOrNull() else null
     }
     // The points run off the composition: when scrolling back the memoized result comes as long as the inputs are the same
-    val punkte = merker.gerechnet(
+    val punkte = merker.computed(
         "chancen/punkte",
         listOf(quote?.nativePrice, quote?.marketCap, fxRaten, profile, news, sec, bafin, leerTitel, fda, eu, welt, aktie, signale?.kongress, signale?.stufen, achtkSchwer[symbol], abschluesse, gegenlauf, kapital, luecken, insiderBereit),
     ) {
-        if (!aktie) return@gerechnet emptyList<BullBear.Punkt>()
+        if (!aktie) return@computed emptyList<BullBear.Punkt>()
         val fdaJetzt = fda[symbol]
         // Insider trend of the signals row: the same calculation, the same window (90 days)
-        val insiderErgebnis = if (insiderBereit) signalInsider(sec, bafin, eu, welt, symbol, isin) else null
+        val insiderErgebnis = if (insiderBereit) insiderSignal(sec, bafin, eu, welt, symbol, isin) else null
         val insider = insiderErgebnis?.wert
         // Short sales as in the row below: US stocks against free float, otherwise the reported positions against share capital
         val leerUs = usWert && (profile?.mehr?.leerQuote ?: 0.0) > 0
         val p = profile
         // Market value in the currency of the statement numbers (cash, debt, cash flow are there)
-        val marktwert = p?.let { boersenwertBericht(it.financialCurrency.ifBlank { quote?.nativeCurrency.orEmpty() }, it, quote, fxRaten) } ?: 0.0
+        val marktwert = p?.let { marketCapInReportCurrency(it.financialCurrency.ifBlank { quote?.nativeCurrency.orEmpty() }, it, quote, fxRaten) } ?: 0.0
         // Altman only in the distress zone, Beneish only above the threshold (as in the Bilanz sheet)
         val letzterAbschluss = abschluesse?.lastOrNull()
         // [0.90] Manufacturer with a finance arm: no Altman Z (customer loans would count as industrial debt)
-        val altmanZ = letzterAbschluss?.takeIf { !app.tryfolio.engine.Qualitaet.finanzsparte(p?.industry.orEmpty(), abschluesse.orEmpty()) }?.let { l -> app.tryfolio.engine.Qualitaet.fassung(p?.sector.orEmpty(), p?.industry.orEmpty())?.let { fa -> runCatching { app.tryfolio.engine.Qualitaet.altman(l, marktwert.takeIf { it > 0.0 }, fa) }.getOrNull() } }
+        val altmanZ = letzterAbschluss?.takeIf { !app.tryfolio.engine.Qualitaet.isFinancialSegment(p?.industry.orEmpty(), abschluesse.orEmpty()) }?.let { l -> app.tryfolio.engine.Qualitaet.modelVariant(p?.sector.orEmpty(), p?.industry.orEmpty())?.let { fa -> runCatching { app.tryfolio.engine.Qualitaet.altman(l, marktwert.takeIf { it > 0.0 }, fa) }.getOrNull() } }
             ?.takeIf { it.zone == app.tryfolio.engine.Qualitaet.Zone.GEFAEHRDET }?.z
-        val beneishM = abschluesse?.takeIf { !app.tryfolio.engine.Qualitaet.ausgenommen(p?.sector.orEmpty(), p?.industry.orEmpty()) }?.let { runCatching { app.tryfolio.engine.Beneish.berechne(it) }.getOrNull() }?.takeIf { it.auffaellig }?.m
-        val firmenStamm = app.tryfolio.market.Gleichwerte.stamm(quote?.name?.ifBlank { null } ?: p?.longName ?: p?.shortName ?: symbol)
+        val beneishM = abschluesse?.takeIf { !app.tryfolio.engine.Qualitaet.isExcludedByTemplate(p?.sector.orEmpty(), p?.industry.orEmpty()) }?.let { runCatching { app.tryfolio.engine.Beneish.computeFrom(it) }.getOrNull() }?.takeIf { it.auffaellig }?.m
+        val firmenStamm = app.tryfolio.market.Gleichwerte.stemOf(quote?.name?.ifBlank { null } ?: p?.longName ?: p?.shortName ?: symbol)
         val f = BullBear.Fakten(
             altman = altmanZ, beneish = beneishM,
             piotroski = abschluesse?.let { runCatching { app.tryfolio.engine.Qualitaet.piotroski(it) }.getOrNull() }?.takeIf { it.geprueft >= 6 }?.score,
@@ -183,7 +183,7 @@ internal fun ChancenUndRisiken(
             gewinnMarge = (p?.profitMargin ?: 0.0) / 100, kasse = p?.totalCash ?: 0.0, schulden = p?.totalDebt ?: 0.0,
             // [RM-16] Buybacks of the last statement relative to market capitalization, [RM-18] return on total assets of the last statement
             rueckkaufRendite = run {
-                val l = abschluesse?.let { app.tryfolio.engine.Qualitaet.einheitBereinigt(it) }?.maxByOrNull { it.ende }
+                val l = abschluesse?.let { app.tryfolio.engine.Qualitaet.unitCorrected(it) }?.maxByOrNull { it.ende }
                 val rk = l?.rueckkauf?.takeIf { it > 0.0 && it.isFinite() }
                 if (rk != null && marktwert > 0.0) rk / marktwert else 0.0
             },
@@ -197,7 +197,7 @@ internal fun ChancenUndRisiken(
             // The same ratio as in the report: dividend per share divided by EPS if both are in one currency, otherwise the provider's number
             ausschuettung = run {
                 val gleich = p != null && p.eps > 0.0 && (p.financialCurrency.isBlank() || p.financialCurrency == quote?.nativeCurrency)
-                BullBear.ausschuettungsquote((p?.payoutRatio ?: 0.0) / 100, if (gleich) p?.dividendRate ?: 0.0 else 0.0, if (gleich) p?.eps ?: 0.0 else 0.0)
+                BullBear.payoutQuote((p?.payoutRatio ?: 0.0) / 100, if (gleich) p?.dividendRate ?: 0.0 else 0.0, if (gleich) p?.eps ?: 0.0 else 0.0)
             },
             zumHoch = quote?.takeIf { it.weekHigh52 > 0 && it.price > 0 }?.let { it.price / it.weekHigh52 } ?: 0.0,
             dividendenRendite = (p?.dividendYield ?: 0.0) / 100, eigenkapitalRendite = (p?.returnOnEquity ?: 0.0) / 100,
@@ -208,19 +208,19 @@ internal fun ChancenUndRisiken(
             fdaRueckrufe = fdaJetzt?.rueckrufe?.count { it.klasse == 1 },
             kongress = signale?.kongress?.let { it.kaeufe to it.verkaeufe }, stufen = signale?.stufen?.let { it.hoch to it.ab }, warnzeichen = achtkSchwer[symbol], hausGegenlauf = gegenlauf,
             luecken = luecken,
-            warnThemen = BullBear.warnThemen(
-                app.tryfolio.market.AchtKAbruf.gemerkt(symbol)?.warnzeichen.orEmpty()
-                    .filter { app.tryfolio.market.AchtK.schwer(it) && app.tryfolio.market.AchtK.zaehlt(it) }.map { it.art.name },
+            warnThemen = BullBear.warningTopics(
+                app.tryfolio.market.AchtKAbruf.remembered(symbol)?.warnzeichen.orEmpty()
+                    .filter { app.tryfolio.market.AchtK.isSevere(it) && app.tryfolio.market.AchtK.countsMetric(it) }.map { it.art.name },
             ),
-            aktienPlus = kapital?.let { app.tryfolio.engine.Kapitalverwendung.aktienPlus(it, java.time.LocalDate.now(java.time.ZoneOffset.UTC)) },
-            kapitalMeldungen = app.tryfolio.market.AchtKAbruf.gemerkt(symbol)
-                ?.let { app.tryfolio.market.AchtK.kapitalMeldungen(it.warnzeichen, java.time.LocalDate.now(java.time.ZoneOffset.UTC)) } ?: 0,
+            aktienPlus = kapital?.let { app.tryfolio.engine.Kapitalverwendung.shareIncrease(it, java.time.LocalDate.now(java.time.ZoneOffset.UTC)) },
+            kapitalMeldungen = app.tryfolio.market.AchtKAbruf.remembered(symbol)
+                ?.let { app.tryfolio.market.AchtK.capitalFilingCount(it.warnzeichen, java.time.LocalDate.now(java.time.ZoneOffset.UTC)) } ?: 0,
                    stamm = firmenStamm,
             // [0.86] Currency, country and legal form of the company: filings of a company of the same name elsewhere do not count in the balance
-            zuordnung = app.tryfolio.engine.NewsZuordnung.kontext(quote?.name?.ifBlank { null } ?: p?.longName ?: p?.shortName ?: symbol, symbol, isin, listOf(quote?.nativeCurrency, p?.financialCurrency)),
+            zuordnung = app.tryfolio.engine.NewsZuordnung.isInContext(quote?.name?.ifBlank { null } ?: p?.longName ?: p?.shortName ?: symbol, symbol, isin, listOf(quote?.nativeCurrency, p?.financialCurrency)),
         )
-        val schlagzeilen = BullBear.zurFirma(news.map { BullBear.Schlagzeile(it.title, it.published, it.id) }, symbol, firmenStamm)
-        BullBear.auswerten(f, schlagzeilen, System.currentTimeMillis())
+        val schlagzeilen = BullBear.aboutCompany(news.map { BullBear.Schlagzeile(it.title, it.published, it.id) }, symbol, firmenStamm)
+        BullBear.evaluate(f, schlagzeilen, System.currentTimeMillis())
     }
     val analystenDa = profile?.let { it.targetPrice > 0 || it.recommendation.isNotBlank() } == true
     // Short sales in one row: US stocks from the Yahoo metrics, otherwise from the lists in Paris, Stockholm, London.
@@ -228,33 +228,33 @@ internal fun ChancenUndRisiken(
     val leerZeile: Pair<String, String>? = run {
         val m = profile?.mehr
         if (usWert && m != null && m.leerQuote > 0) {
-            S.lvStufe(Bewertungsblick.leerStufe(m.leerQuote, true)) to
-                S.crLeer(Fmt.pct(m.leerQuote, 2), Bewertungsblick.leerTrend(m.leerAktien, m.leerAktienVormonat)?.ordinal, true)
+            S.lvLevel(Bewertungsblick.shortInterestLevel(m.leerQuote, true)) to
+                S.crShort(Fmt.pct(m.leerQuote, 2), Bewertungsblick.shortInterestTrend(m.leerAktien, m.leerAktienVormonat)?.ordinal, true)
         } else leerTitel?.let { t ->
             val vor = t.verlauf.getOrNull(t.verlauf.size - 5)?.s
-            S.lvStufe(Bewertungsblick.leerStufe(t.summe, false)) to
-                S.crLeer(Fmt.pct(t.summe, 2), Bewertungsblick.leerTrend(t.summe, vor)?.ordinal, false)
+            S.lvLevel(Bewertungsblick.shortInterestLevel(t.summe, false)) to
+                S.crShort(Fmt.pct(t.summe, 2), Bewertungsblick.shortInterestTrend(t.summe, vor)?.ordinal, false)
         }
     }
     val o = optionen?.takeIf { it.total > 0 }
     // [0.88 wave 2] Signal cluster from the page's states, without its own fetch; does not count in the balance
     val leerStand: Pair<Int, Boolean>? = run {
         val m = profile?.mehr
-        if (usWert && m != null && m.leerQuote > 0) Bewertungsblick.leerStufe(m.leerQuote, true) to (Bewertungsblick.leerTrend(m.leerAktien, m.leerAktienVormonat) == Bewertungsblick.Trend.FALLEND)
-        else leerTitel?.let { t -> Bewertungsblick.leerStufe(t.summe, false) to (Bewertungsblick.leerTrend(t.summe, t.verlauf.getOrNull(t.verlauf.size - 5)?.s) == Bewertungsblick.Trend.FALLEND) }
+        if (usWert && m != null && m.leerQuote > 0) Bewertungsblick.shortInterestLevel(m.leerQuote, true) to (Bewertungsblick.shortInterestTrend(m.leerAktien, m.leerAktienVormonat) == Bewertungsblick.Trend.FALLEND)
+        else leerTitel?.let { t -> Bewertungsblick.shortInterestLevel(t.summe, false) to (Bewertungsblick.shortInterestTrend(t.summe, t.verlauf.getOrNull(t.verlauf.size - 5)?.s) == Bewertungsblick.Trend.FALLEND) }
     }
     val heuteTag = app.tryfolio.engine.Uhr.heute().toEpochDay()
     // Buybacks of the last statement relative to market capitalization, as in the balance
     val rueckkaufAnteil = run {
-        val l = abschluesse?.let { app.tryfolio.engine.Qualitaet.einheitBereinigt(it) }?.maxByOrNull { it.ende }
+        val l = abschluesse?.let { app.tryfolio.engine.Qualitaet.unitCorrected(it) }?.maxByOrNull { it.ende }
         val rk = l?.rueckkauf?.takeIf { it > 0.0 && it.isFinite() }
-        val mw = profile?.let { boersenwertBericht(it.financialCurrency.ifBlank { quote?.nativeCurrency.orEmpty() }, it, quote, fxRaten) } ?: 0.0
+        val mw = profile?.let { marketCapInReportCurrency(it.financialCurrency.ifBlank { quote?.nativeCurrency.orEmpty() }, it, quote, fxRaten) } ?: 0.0
         if (rk != null && mw > 0.0) rk / mw else 0.0
     }
-    val haeufung = merker.gerechnet("chancen/haeufung", listOf(sec, bafin, eu, welt, aktie, signale?.stufen, achtkSchwer[symbol], gegenlauf, leerStand, secFormenStand[symbol], isin, heuteTag, rueckkaufAnteil, insiderBereit)) {
+    val haeufung = merker.computed("chancen/haeufung", listOf(sec, bafin, eu, welt, aktie, signale?.stufen, achtkSchwer[symbol], gegenlauf, leerStand, secFormenStand[symbol], isin, heuteTag, rueckkaufAnteil, insiderBereit)) {
         if (!aktie || !insiderBereit) null
-        else app.tryfolio.engine.SignalHaeufung.rechnen(
-            haeufungSignale(symbol, isin, sec, bafin, eu, welt, app.tryfolio.market.AchtKAbruf.gemerkt(symbol), signale?.stufen, secFormenStand[symbol], gegenlauf, leerStand?.first, leerStand?.second ?: false, heuteTag, rueckkaufAnteil),
+        else app.tryfolio.engine.SignalHaeufung.calculateIt(
+            clusterSignals(symbol, isin, sec, bafin, eu, welt, app.tryfolio.market.AchtKAbruf.remembered(symbol), signale?.stufen, secFormenStand[symbol], gegenlauf, leerStand?.first, leerStand?.second ?: false, heuteTag, rueckkaufAnteil),
             heuteTag,
         )
     }
@@ -266,33 +266,33 @@ internal fun ChancenUndRisiken(
     SideEffect { if (waageBereitMerker.value != waageBereit) waageBereitMerker.value = waageBereit }
     // [0.90] If 13F counter-run and contracts arrive only after the deadline, the balance first shows the state without them and switches exactly once to the full state (stable afterwards), instead of flipping on each arrival
     val waageVoll = gegenlaufFertig && vertraegeFertig.value
-    val waageLive = if (waageBereit) BullBear.waage(punkte) else null
-    var waageGezeigt by gemerkt<BullBear.Waage?>(merker, "chancen/waageGezeigt") { null }
+    val waageLive = if (waageBereit) BullBear.balanceScale(punkte) else null
+    var waageGezeigt by remembered<BullBear.Waage?>(merker, "chancen/waageGezeigt") { null }
     val waage = if (waageLive != null && (waageGezeigt == null || waageVoll)) waageLive else waageGezeigt
     SideEffect { if (waage != waageGezeigt) waageGezeigt = waage }
     // For the valuation by models and the export of the same page
     val waageMerker = merker.zustand<BullBear.Waage?>(WAAGE_SCHLUESSEL) { null }
     SideEffect { if (waageMerker.value != waage) waageMerker.value = waage }
     val marktmacht by androidx.compose.runtime.produceState<app.tryfolio.engine.Marktmacht.Ergebnis?>(null, symbol, aktie) {
-        value = if (aktie) runCatching { state.marktmachtFuer(symbol) }.getOrNull() else null
+        value = if (aktie) runCatching { state.marketPowerFor(symbol) }.getOrNull() else null
     }
     // Own option chains from an import: the options row is shown even without current options data
     val importStand by app.tryfolio.market.EigeneImporte.stand.collectAsStateWithLifecycle()
-    val eigeneKetten = remember(symbol, importStand) { app.tryfolio.engine.ImportOptionen.hat(symbol) }
+    val eigeneKetten = remember(symbol, importStand) { app.tryfolio.engine.ImportOptionen.hasEntry(symbol) }
     val leer0 = punkte.isEmpty() && !analystenDa && leerZeile == null && marktmacht?.stufe == null
-    DialogDatenMelden(merker, if (leer0) null else ChancenDialogDaten(o, waage?.stufe?.ordinal))
+    ReportDialogData(merker, if (leer0) null else ChancenDialogDaten(o, waage?.stufe?.ordinal))
     val modell = remember(punkte, waage, analystenDa, leerZeile, o, profile, quote, seite, ziel, news, symbol, usWert, leer0, marktmacht, eigeneKetten, haeufung) {
-        if (leer0) null else chancenModell(merker, punkte, waage, analystenDa, leerZeile, o, profile, quote, seite, ziel, news, onNews, marktmacht, eigeneKetten, haeufung)
+        if (leer0) null else opportunitiesModel(merker, punkte, waage, analystenDa, leerZeile, o, profile, quote, seite, ziel, news, onNews, marktmacht, eigeneKetten, haeufung)
     }
-    ModellMelden(merker, "chancen", modell)
+    ReportModel(merker, "chancen", modell)
 }
 
 // The card's rows as entries of the LazyColumn: header with info icon, analysts, sentiment, balance, then one row per point.
-internal fun LazyListScope.chancenAbschnitt(merker: SeitenMerker) {
-    UnterkategorieScope(this).listenAbschnitt(merker, "chancen")
+internal fun LazyListScope.opportunitiesSection(merker: SeitenMerker) {
+    UnterkategorieScope(this).listSection(merker, "chancen")
 }
 
-private fun chancenModell(
+private fun opportunitiesModel(
     merker: SeitenMerker, punkte: List<BullBear.Punkt>, waage: BullBear.Waage?, analystenDa: Boolean, leerZeile: Pair<String, String>?,
     o: MarketApi.OptionVolumes?, profile: MarketApi.Profile?, quote: Quote?, seite: SeitenWaehrung, ziel: Geldanzeige,
     news: List<MarketApi.NewsItem>, onNews: (MarketApi.NewsItem) -> Unit,
@@ -310,21 +310,21 @@ private fun chancenModell(
         zeilen.add(ZeilenDaten("analysten") {
             Column {
                 Spacer(Modifier.height(8.dp))
-                AnalystenKarte(profile, quote, seite) { detail.value = Detail.ANALYSTEN }
+                AnalystCard(profile, quote, seite) { detail.value = Detail.ANALYSTEN }
                 Spacer(Modifier.height(6.dp))
             }
         })
     }
     // Sentiment on the stock: short sales in one row. Options are on the page in the Derivate section and do not feed into the balance.
-    leerZeile?.let { (urteil, zahl) -> zeilen.add(ZeilenDaten("leer") { StimmungsZeile(S.bhLeer, urteil, null, unter = zahl) { detail.value = Detail.LEER } }) }
+    leerZeile?.let { (urteil, zahl) -> zeilen.add(ZeilenDaten("leer") { SentimentRow(S.bhLeer, urteil, null, unter = zahl) { detail.value = Detail.LEER } }) }
     // Balance: which side weighs more, as a bar; the explanatory sentence is behind the info icon
     waage?.let { w ->
         zeilen.add(ZeilenDaten("waage") {
             val signal = LocalSignal.current
             Column(Modifier.fillMaxWidth().clickable { info.value = true }.padding(horizontal = 20.dp, vertical = 8.dp)) {
-                ZeileMitUmbruch(Modifier.fillMaxWidth(), minAbstand = 12.dp) {
-                    Text(S.bbWaage, style = kleineUeberschrift())
-                    Text(S.bbStufe(w.stufe.ordinal), style = kleineUeberschrift(), color = trendFarbe(w.wert))
+                WrappingRow(Modifier.fillMaxWidth(), minAbstand = 12.dp) {
+                    Text(S.bbWaage, style = smallHeadingStyle())
+                    Text(S.bbLevel(w.stufe.ordinal), style = smallHeadingStyle(), color = trendColor(w.wert))
                 }
                 val plus = ((w.wert + 100) / 200f).coerceIn(0f, 1f)
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp).height(8.dp).clip(RoundedCornerShape(4.dp))) {
@@ -339,35 +339,35 @@ private fun chancenModell(
         })
     }
     // [0.88 wave 2] Signal cluster: several independent sources within 30 days in the same direction, with a list
-    haeufung?.let { h -> zeilen.add(ZeilenDaten("haeufung") { HaeufungZeile(h, haeufungInfo) }) }
+    haeufung?.let { h -> zeilen.add(ZeilenDaten("haeufung") { ClusterRow(h, haeufungInfo) }) }
     // [0.77] Company's market power from the statements in the stock finder's storage
-    marktmacht?.takeIf { it.stufe != null }?.let { mm -> zeilen.add(ZeilenDaten("marktmacht") { MarktmachtZeile(mm) }) }
+    marktmacht?.takeIf { it.stufe != null }?.let { mm -> zeilen.add(ZeilenDaten("marktmacht") { MarketPowerRow(mm) }) }
     // Points that are already above as a card or row count in the balance but do not appear twice
-    fun doppelt(pt: BullBear.Punkt): Boolean = when (pt.kennzahl) {
+    fun tradeDedupKey(pt: BullBear.Punkt): Boolean = when (pt.kennzahl) {
         BullBear.Kennzahl.ANALYSTEN_POSITIV, BullBear.Kennzahl.ANALYSTEN_SKEPTISCH, BullBear.Kennzahl.ANALYSTEN_VERHALTEN -> analystenDa
         BullBear.Kennzahl.LEERVERKAUF_HOCH -> leerZeile != null
         else -> false
     }
     val w = profile?.financialCurrency?.ifBlank { null } ?: quote?.nativeCurrency.orEmpty()
-    fun geld(v: Double) = seite.kompakt(v, w)
-    fun text(pt: BullBear.Punkt): String = bbPunktText(pt, quote?.nativeCurrency.orEmpty(), geld = ::geld)
+    fun moneyText(v: Double) = seite.compacted(v, w)
+    fun text(pt: BullBear.Punkt): String = bullBearPointText(pt, quote?.nativeCurrency.orEmpty(), geld = ::moneyText)
     listOf(BullBear.Seite.BULL to S.bbDafuer, BullBear.Seite.BEAR to S.bbDagegen).forEach { (seiteBb, titel) ->
         // Heaviest points first, all visible; a tap on the point shows the explanation
-        val sortiert = punkte.filter { it.seite == seiteBb && !doppelt(it) }.sortedByDescending { it.gewicht }
+        val sortiert = punkte.filter { it.seite == seiteBb && !tradeDedupKey(it) }.sortedByDescending { it.gewicht }
         if (sortiert.isEmpty()) return@forEach
         val bull = seiteBb == BullBear.Seite.BULL
         zeilen.add(ZeilenDaten(if (bull) "titel-dafuer" else "titel-dagegen") {
             val signal = LocalSignal.current
             Text(
-                titel, style = kleineUeberschrift(), color = if (bull) signal.up else signal.down,
+                titel, style = smallHeadingStyle(), color = if (bull) signal.up else signal.down,
                 modifier = Modifier.padding(horizontal = 20.dp).padding(top = 10.dp, bottom = 2.dp),
             )
         })
         sortiert.forEachIndexed { i, pt ->
             zeilen.add(ZeilenDaten("pt-${if (bull) "d" else "g"}-$i-${pt.schluessel}") {
                 val signal = LocalSignal.current
-                val wohin = ziel(pt)
-                val warum = S.bbWarum(pt.schluessel).ifBlank { app.tryfolio.i18n.Gegenlauf0712Texte.warum(pt.schluessel) }
+                val wohin = targetOf(pt)
+                val warum = S.bbWhy(pt.schluessel).ifBlank { app.tryfolio.i18n.Gegenlauf0712Texte.reasonText(pt.schluessel) }
                 // With an explanation a tap toggles it, the arrow on the right leads on; without an explanation the
                 // whole row leads on
                 val antippen: (() -> Unit)? = when {
@@ -375,7 +375,7 @@ private fun chancenModell(
                     wohin != null -> { { detail.value = wohin } }
                     else -> null
                 }
-                MitTrenner(i > 0) {
+                WithDivider(i > 0) {
                 Row(
                     Modifier.fillMaxWidth().then(if (antippen != null) Modifier.clickable(onClick = antippen) else Modifier)
                         .heightIn(min = 40.dp).padding(start = 20.dp, end = if (wohin != null && warum.isNotBlank()) 8.dp else 20.dp, top = 4.dp, bottom = 4.dp),
@@ -388,17 +388,17 @@ private fun chancenModell(
                         pt.belege.forEach { b ->
                             val n = news.firstOrNull { it.id == b.id }
                             Text(
-                                S.bhZitat(b.titel) + (if (b.zeit > 0) "  " + Fmt.relative(b.zeit) else ""),
+                                S.bhQuote(b.titel) + (if (b.zeit > 0) "  " + Fmt.relative(b.zeit) else ""),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = if (n != null) signal.link else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(top = 2.dp).then(if (n != null) Modifier.textKlick(0.dp) { onNews(n) } else Modifier),
+                                modifier = Modifier.padding(top = 2.dp).then(if (n != null) Modifier.textClick(0.dp) { onNews(n) } else Modifier),
                             )
                         }
                     }
                     if (wohin != null) {
                         Spacer(Modifier.width(8.dp))
                         // Own tap area for the arrow if the rest of the row toggles the explanation
-                        val pfeil = if (warum.isNotBlank()) Modifier.clip(CircleShape).clickable(role = androidx.compose.ui.semantics.Role.Button) { detail.value = wohin }.beschreibung(S.more).padding(12.dp) else Modifier.padding(top = 4.dp)
+                        val pfeil = if (warum.isNotBlank()) Modifier.clip(CircleShape).clickable(role = androidx.compose.ui.semantics.Role.Button) { detail.value = wohin }.tradeDescription(S.more).padding(12.dp) else Modifier.padding(top = 4.dp)
                         ChevronRight(modifier = pfeil)
                     }
                 }
@@ -424,7 +424,7 @@ private fun chancenModell(
 
 // Dialogs and sheets of the card, outside the list: they stay even if the rows scroll out of view.
 @Composable
-internal fun ChancenDialoge(
+internal fun OpportunityDialogs(
     state: AppState, merker: SeitenMerker, symbol: String, isin: String, name: String, quote: Quote?, profile: MarketApi.Profile?,
     seite: SeitenWaehrung, usWert: Boolean, euInsider: Boolean,
     // Number of the signals' Congress row for the sheet behind the Congress point
@@ -436,11 +436,11 @@ internal fun ChancenDialoge(
     val daten = merker.zustand<ChancenDialogDaten?>("chancen/dialog") { null }.value
     val o = daten?.optionen?.takeIf { it.total > 0 }
     if (info) {
-        DetailBlatt(S.bwFuerUndWider, name, { info = false }) {
+        ValuationDetailSheet(S.bwFuerUndWider, name, { info = false }) {
             // [0.83] Profile card of the balance first, below it the situation and the weights
-            AnalyseSteckbrief("bullbear", Modifier.padding(top = 4.dp), mitName = false)
+            AnalysisProfileSheet("bullbear", Modifier.padding(top = 4.dp), mitName = false)
             Column(Modifier.padding(horizontal = 20.dp).padding(top = 14.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
-                    daten?.waageStufe?.let { Text(S.bbWaageSatz(it), style = MaterialTheme.typography.bodyMedium) }
+                    daten?.waageStufe?.let { Text(S.bbBalanceSentence(it), style = MaterialTheme.typography.bodyMedium) }
                     // Weighting of the points as a small table
                     Column {
                         listOf(S.bbGewichtKopf).plus(S.bbGewichte).forEachIndexed { i, (gewicht, beispiele) ->
@@ -460,27 +460,27 @@ internal fun ChancenDialoge(
     }
 
     // If a sheet opens a subpage, it waits and after going back is at the same position again
-    if (detail != null) WiederkehrBlatt("chancen-detail") { w -> when (detail) {
-        Detail.ANALYSTEN -> AnalystenBlatt(state, symbol, name, profile, seite, oeffnen = { w.verlassen(); onOpenRoute(it) }) { detail = null }
-        Detail.INSIDER -> InsiderBlatt(state, symbol, isin, name, usWert, euInsider, oeffnen = { w.verlassen(); onOpenRoute(it) }) { detail = null }
-        Detail.KONGRESS -> KongressBlatt(state, symbol, name, usWert, kongress, oeffnen = { w.verlassen(); onOpenRoute(it) }) { detail = null }
+    if (detail != null) ReturnableSheet("chancen-detail") { w -> when (detail) {
+        Detail.ANALYSTEN -> AnalystSheet(state, symbol, name, profile, seite, oeffnen = { w.leave(); onOpenRoute(it) }) { detail = null }
+        Detail.INSIDER -> InsiderSheet(state, symbol, isin, name, usWert, euInsider, oeffnen = { w.leave(); onOpenRoute(it) }) { detail = null }
+        Detail.KONGRESS -> CongressSheet(state, symbol, name, usWert, kongress, oeffnen = { w.leave(); onOpenRoute(it) }) { detail = null }
         // The topics from the page's background: FDA approvals and recalls, warning signs from the 8-Ks
-        Detail.FDA -> DetailBlatt(S.bwHintergrund, name, { detail = null }) { FdaKarte(state, symbol, profile?.longName?.ifBlank { null } ?: name) }
-        Detail.WARNZEICHEN -> DetailBlatt(S.bwHintergrund, name, { detail = null }) { AchtKKarte(state, symbol) }
-        Detail.LEER -> DetailBlatt(S.bhLeer, name, { detail = null }) {
-            if (usWert) LeerverkaufVerlaufKarte(state, symbol, quote, profile)
-            LeerverkaufKarte(state, symbol, isin, usWert, kopf = false, oeffnen = { w.verlassen(); onOpenRoute(it) })
-            if (!usWert) ErklaerungAufklappen(S.lvKurz)
-            if (usWert) DarkPoolKarte(state, symbol)
+        Detail.FDA -> ValuationDetailSheet(S.bwHintergrund, name, { detail = null }) { FdaCard(state, symbol, profile?.longName?.ifBlank { null } ?: name) }
+        Detail.WARNZEICHEN -> ValuationDetailSheet(S.bwHintergrund, name, { detail = null }) { EightKCard(state, symbol) }
+        Detail.LEER -> ValuationDetailSheet(S.bhLeer, name, { detail = null }) {
+            if (usWert) ShortHistoryCard(state, symbol, quote, profile)
+            ShortSaleCard(state, symbol, isin, usWert, kopf = false, oeffnen = { w.leave(); onOpenRoute(it) })
+            if (!usWert) ExpandableExplanation(S.lvKurz)
+            if (usWert) DarkPoolCard(state, symbol)
         }
-        Detail.OPTIONEN -> DetailBlatt(S.opTitel, name, { detail = null }) {
-            o?.takeIf { app.tryfolio.engine.Optionsanalyse.genugHandel(it.total, it.offen) }?.let { LongShortBars(it.longPct, onLong = { w.verlassen(); onOpenRoute("derivate/L/$symbol") }, onShort = { w.verlassen(); onOpenRoute("derivate/S/$symbol") }, wortLong = app.tryfolio.i18n.Verstaendnis081Texte.t("dv.calls"), wortShort = app.tryfolio.i18n.Verstaendnis081Texte.t("dv.puts")) }
-            if (o != null && !app.tryfolio.engine.Optionsanalyse.genugHandel(o.total, o.offen)) ToolNote(app.tryfolio.i18n.Widerspruch081Texte.t("o.zuWenig"))
-            val hv by androidx.compose.runtime.produceState<Double?>(null, symbol) { value = runCatching { state.historischeVol(symbol) }.getOrNull() }
-            OptionenKarte(state, symbol, quote?.nativeCurrency?.ifBlank { null } ?: "USD", hv, kopf = false, onDerivat = { w.verlassen(); onOpenRoute("derivative/$it") }, onListe = { r -> w.verlassen(); onOpenRoute(r) })
+        Detail.OPTIONEN -> ValuationDetailSheet(S.opTitel, name, { detail = null }) {
+            o?.takeIf { app.tryfolio.engine.Optionsanalyse.hasEnoughTrading(it.total, it.offen) }?.let { LongShortBars(it.longPct, onLong = { w.leave(); onOpenRoute("derivate/L/$symbol") }, onShort = { w.leave(); onOpenRoute("derivate/S/$symbol") }, wortLong = app.tryfolio.i18n.Verstaendnis081Texte.t("dv.calls"), wortShort = app.tryfolio.i18n.Verstaendnis081Texte.t("dv.puts")) }
+            if (o != null && !app.tryfolio.engine.Optionsanalyse.hasEnoughTrading(o.total, o.offen)) ToolNote(app.tryfolio.i18n.Widerspruch081Texte.t("o.zuWenig"))
+            val hv by androidx.compose.runtime.produceState<Double?>(null, symbol) { value = runCatching { state.measuredVolatility(symbol) }.getOrNull() }
+            OptionsCard(state, symbol, quote?.nativeCurrency?.ifBlank { null } ?: "USD", hv, kopf = false, onDerivat = { w.leave(); onOpenRoute("derivative/$it") }, onListe = { r -> w.leave(); onOpenRoute(r) })
         }
-        Detail.BEWERTUNG -> BewertungBlatt(state, symbol, name, quote, profile, seite) { detail = null }
-        Detail.BILANZ -> BilanzBlatt(state, symbol, name, quote, profile) { detail = null }
+        Detail.BEWERTUNG -> ValuationSheet(state, symbol, name, quote, profile, seite) { detail = null }
+        Detail.BILANZ -> BalanceSheetSheet(state, symbol, name, quote, profile) { detail = null }
         Detail.EREIGNISSE -> EventsSheet(state, symbol, name, profile, seite, onDismiss = { detail = null })
         null -> {}
     } }
@@ -489,15 +489,15 @@ internal fun ChancenDialoge(
 // One row of sentiment on the stock: title, value, optionally an explanatory sentence and for options a narrow long/short bar;
 // a tap opens the details.
 @Composable
-private fun StimmungsZeile(titel: String, wert: String, anteilLong: Double?, unter: String? = null, onClick: () -> Unit) {
+private fun SentimentRow(titel: String, wert: String, anteilLong: Double?, unter: String? = null, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 20.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            ZeilenTitel(titel)
+            RowTitle(titel)
             Text(wert, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
-            unter?.let { PunktText(it, Modifier.padding(top = 2.dp), maxZeilen = 2) }
+            unter?.let { DotSeparatedText(it, Modifier.padding(top = 2.dp), maxZeilen = 2) }
             anteilLong?.let { a ->
                 val l = a.toFloat().coerceIn(0f, 1f)
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp).height(6.dp).clip(RoundedCornerShape(3.dp))) {
@@ -512,16 +512,16 @@ private fun StimmungsZeile(titel: String, wert: String, anteilLong: Double?, unt
 }
 
 // Text of a point of the balance (page and export): topic as a sentence, metric with its values. geld formats amounts in the reporting currency.
-internal fun bbPunktText(pt: BullBear.Punkt, nativeCurrency: String, strings: app.tryfolio.i18n.Strings = S, geld: (Double) -> String): String {
-    pt.thema?.let { return strings.bbThema(it.name) }
+internal fun bullBearPointText(pt: BullBear.Punkt, nativeCurrency: String, strings: app.tryfolio.i18n.Strings = S, geld: (Double) -> String): String {
+    pt.thema?.let { return strings.bbTopic(it.name) }
     val v = pt.werte
     val kz = pt.kennzahl ?: return ""
     // [0.88] Institution against its own holdings: the most important case as a sentence, further institutions as a number
     if (kz == BullBear.Kennzahl.HAUS_GEGENLAUF_KAUFEN || kz == BullBear.Kennzahl.HAUS_GEGENLAUF_VERKAUFEN) {
         val f = pt.faelle.firstOrNull() ?: return ""
-        return app.tryfolio.i18n.Gegenlauf0712Texte.punkt(
+        return app.tryfolio.i18n.Gegenlauf0712Texte.pointOf(
             strings.locale.language == "de", f.kauft, f.ausgestiegen, f.prozent == null, f.haus, Fmt.date(f.zeit),
-            app.tryfolio.engine.HausGegenlauf.quartalName(f.stichtag).orEmpty(), f.prozent?.let { Fmt.pct(kotlin.math.abs(it), 0) }.orEmpty(), pt.faelle.size - 1,
+            app.tryfolio.engine.HausGegenlauf.quarterName(f.stichtag).orEmpty(), f.prozent?.let { Fmt.pct(kotlin.math.abs(it), 0) }.orEmpty(), pt.faelle.size - 1,
         )
     }
     val werte = when (kz) {
@@ -561,10 +561,10 @@ internal fun bbPunktText(pt: BullBear.Punkt, nativeCurrency: String, strings: ap
         BullBear.Kennzahl.TREND_ABWAERTS -> listOf(Fmt.pct(v[0], 1))
         BullBear.Kennzahl.MARGE_SCHRUMPFT -> listOf(Fmt.pct(v[0], 1), Fmt.pct(kotlin.math.abs(v[1]), 1), v.getOrElse(2) { 0.0 }.toInt().toString())
         BullBear.Kennzahl.VERWAESSERUNG_VERTRAG -> listOf(
-            v[0].toInt().toString(), v.getOrElse(1) { 0.0 }.takeIf { it > 0.0 }?.let { Fmt.dollarKompakt(it) }.orEmpty(),
+            v[0].toInt().toString(), v.getOrElse(1) { 0.0 }.takeIf { it > 0.0 }?.let { Fmt.compactDollar(it) }.orEmpty(),
             v.getOrElse(2) { 0.0 }.takeIf { it > 0.0 }?.let { Fmt.pct(it * 100.0, 0) }.orEmpty(),
         )
         else -> listOf(Fmt.pct(kotlin.math.abs(v.firstOrNull() ?: 0.0), 0))
     }
-    return strings.bbKennzahl(kz.name, werte)
+    return strings.bbMetric(kz.name, werte)
 }

@@ -10,11 +10,11 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 
 // Collects the sources of a page's cards (0.73), so that at the end of the page there is a single appendix that names only what
-// the page really shows. Cards report their source with QuellenMelden as soon as they display data of the source.
+// the page really shows. Cards report their source with ReportSources as soon as they display data of the source.
 class SeitenQuellen {
     val liste = mutableStateListOf<QuelleLink>()
 
-    fun melden(q: QuelleLink) {
+    fun reportIt(q: QuelleLink) {
         if (liste.none { it.name == q.name }) liste.add(q)
     }
 }
@@ -23,18 +23,18 @@ val LocalSeitenQuellen = staticCompositionLocalOf<SeitenQuellen?> { null }
 
 // Reports sources to the page's collector; without a collector nothing happens.
 @Composable
-fun QuellenMelden(vararg quellen: QuelleLink) {
+fun ReportSources(vararg quellen: QuelleLink) {
     val sammler = LocalSeitenQuellen.current ?: return
-    LaunchedEffect(quellen.map { it.name }) { quellen.forEach { sammler.melden(it) } }
+    LaunchedEffect(quellen.map { it.name }) { quellen.forEach { sammler.reportIt(it) } }
 }
 
 // Provides a collector and shows the appendix after the content; for sheets and pages without their own list.
 @Composable
-fun MitQuellenAnhang(modifier: Modifier = Modifier, inhalt: @Composable () -> Unit) {
+fun WithSourcesAppendix(modifier: Modifier = Modifier, inhalt: @Composable () -> Unit) {
     val sammler = remember { SeitenQuellen() }
     CompositionLocalProvider(LocalSeitenQuellen provides sammler) {
         inhalt()
-        QuellenAnhang(sammler.liste.toList(), modifier)
+        SourcesAppendix(sammler.liste.toList(), modifier)
     }
 }
 
@@ -57,7 +57,7 @@ object NennQuellen {
     val CLINICALTRIALS = QuelleLink("ClinicalTrials.gov (U.S. National Library of Medicine)", "https://clinicaltrials.gov")
 
     // Supervision of a country, as far as its terms require attribution or are unclear.
-    fun aufsicht(land: String): QuelleLink? = when (land) {
+    fun regulatorLink(land: String): QuelleLink? = when (land) {
         "FR" -> AMF
         "GB" -> FCA
         "SE" -> FINANSINSPEKTIONEN

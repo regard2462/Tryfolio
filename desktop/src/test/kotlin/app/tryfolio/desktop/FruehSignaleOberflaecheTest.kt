@@ -16,44 +16,44 @@ import kotlin.time.Duration.Companion.minutes
 class FruehSignaleOberflaecheTest : RundgangBasis("fruehsignale.txt") {
 
     @Test
-    fun fruehSignale() = runDesktopComposeUiTest(width = 840, height = 1800, testTimeout = 30.minutes) {
-        val c = starteMitDepot("fruehsignale")
+    fun earlySignals() = runDesktopComposeUiTest(width = 840, height = 1800, testTimeout = 30.minutes) {
+        val c = launchWithPortfolio("fruehsignale")
 
         // Markets, tab Ausblick, down to the early signals
-        kachelZeigen(S.maerkteTitel)
-        tippe(S.maerkteTitel)
-        assertTrue("Maerkte", warteText(S.maerkteAusblick, ms = 10_000))
-        leisteZu(S.maerkteAusblick, S.maerkteBewegungen)
-        tippe(S.maerkteAusblick)
-        assertTrue("Ausblick", warteText(S.agTitel, ms = 60_000))
-        rolleZu(S.fiTitel, anker = S.agTitel)
-        assertTrue("Lager und Wirtschaftsdaten", warte(60_000) { da(S.fiName(Fruehindikatoren.ROHOEL)) })
-        rolleZu(S.fiName(Fruehindikatoren.DUERRE), anker = S.agTitel)
-        tippe(S.fiName(Fruehindikatoren.ROHOEL))
-        zeit(1500)
-        notiere("Hinweis EU-Gas ohne Zugang: " + da(S.fiOhneZugang))
-        foto("80-ausblick-fruehe-signale")
+        showTile(S.maerkteTitel)
+        tapText(S.maerkteTitel)
+        assertTrue("Maerkte", awaitText(S.maerkteAusblick, ms = 10_000))
+        closeBar(S.maerkteAusblick, S.maerkteBewegungen)
+        tapText(S.maerkteAusblick)
+        assertTrue("Ausblick", awaitText(S.agTitel, ms = 60_000))
+        scrollToNode(S.fiTitel, anker = S.agTitel)
+        assertTrue("Lager und Wirtschaftsdaten", sleepMillis(60_000) { da(S.fiName(Fruehindikatoren.ROHOEL)) })
+        scrollToNode(S.fiName(Fruehindikatoren.DUERRE), anker = S.agTitel)
+        tapText(S.fiName(Fruehindikatoren.ROHOEL))
+        timeOf(1500)
+        jotDown("Hinweis EU-Gas ohne Zugang: " + da(S.fiOhneZugang))
+        takeShot("80-ausblick-fruehe-signale")
         escape()
 
         // Crude oil: stocks with five-year range below the commodity explanation
-        c.state.springeZu(WidgetZiel.instrument("CL=F"))
-        assertTrue("Seite Rohoel", warteText(S.indButton, ms = 30_000))
-        zeit(4000)
-        rolleZu(S.fiName(Fruehindikatoren.CUSHING), anker = S.indButton)
-        assertTrue("Lager", warte(60_000) { da(S.fiName(Fruehindikatoren.ROHOEL)) })
-        rolleZu(S.fiName(Fruehindikatoren.DESTILLAT), anker = S.indButton)
-        zeit(1500)
-        foto("81-rohoel-lager")
+        c.state.jumpTo(WidgetZiel.instrumentLink("CL=F"))
+        assertTrue("Seite Rohoel", awaitText(S.indButton, ms = 30_000))
+        timeOf(4000)
+        scrollToNode(S.fiName(Fruehindikatoren.CUSHING), anker = S.indButton)
+        assertTrue("Lager", sleepMillis(60_000) { da(S.fiName(Fruehindikatoren.ROHOEL)) })
+        scrollToNode(S.fiName(Fruehindikatoren.DESTILLAT), anker = S.indButton)
+        timeOf(1500)
+        takeShot("81-rohoel-lager")
         escape()
 
         // Airline: TSA airline passengers
-        c.state.springeZu(WidgetZiel.instrument("DAL"))
-        assertTrue("Seite Delta", warteText(S.indButton, ms = 30_000))
-        zeit(6000)
-        rolleZu(S.fiName(Fruehindikatoren.FLUGGAESTE), anker = S.indButton)
-        val flug = warte(60_000) { da(S.fiName(Fruehindikatoren.FLUGGAESTE)) }
-        notiere("Fluggaeste auf der Seite: $flug")
-        zeit(1000)
-        foto("82-fluglinie")
+        c.state.jumpTo(WidgetZiel.instrumentLink("DAL"))
+        assertTrue("Seite Delta", awaitText(S.indButton, ms = 30_000))
+        timeOf(6000)
+        scrollToNode(S.fiName(Fruehindikatoren.FLUGGAESTE), anker = S.indButton)
+        val flug = sleepMillis(60_000) { da(S.fiName(Fruehindikatoren.FLUGGAESTE)) }
+        jotDown("Fluggaeste auf der Seite: $flug")
+        timeOf(1000)
+        takeShot("82-fluglinie")
     }
 }

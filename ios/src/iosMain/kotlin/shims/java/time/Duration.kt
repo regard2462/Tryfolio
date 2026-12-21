@@ -18,14 +18,14 @@ class Duration private constructor(val seconds: Long, val nano: Int) : Comparabl
     fun toMinutesPart(): Int = (toMinutes() % 60).toInt()
     fun toHoursPart(): Int = (toHours() % 24).toInt()
 
-    fun plus(other: Duration): Duration = ofSekundenNanos(seconds + other.seconds, nano.toLong() + other.nano)
-    fun minus(other: Duration): Duration = ofSekundenNanos(seconds - other.seconds, nano.toLong() - other.nano)
-    fun plusSeconds(s: Long): Duration = ofSekundenNanos(seconds + s, nano.toLong())
-    fun plusMillis(ms: Long): Duration = ofSekundenNanos(seconds + ms.floorDiv(1000L), nano + ms.mod(1000L) * 1_000_000L)
+    fun plus(other: Duration): Duration = ofSecondsAndNanos(seconds + other.seconds, nano.toLong() + other.nano)
+    fun minusSign(other: Duration): Duration = ofSecondsAndNanos(seconds - other.seconds, nano.toLong() - other.nano)
+    fun plusSeconds(s: Long): Duration = ofSecondsAndNanos(seconds + s, nano.toLong())
+    fun plusMillis(ms: Long): Duration = ofSecondsAndNanos(seconds + ms.floorDiv(1000L), nano + ms.mod(1000L) * 1_000_000L)
     fun plusMinutes(m: Long): Duration = plusSeconds(m * 60)
     fun plusHours(h: Long): Duration = plusSeconds(h * 3600)
     fun plusDays(d: Long): Duration = plusSeconds(d * 86_400)
-    fun negated(): Duration = ofSekundenNanos(-seconds, -nano.toLong())
+    fun negated(): Duration = ofSecondsAndNanos(-seconds, -nano.toLong())
     fun abs(): Duration = if (isNegative()) negated() else this
 
     override fun compareTo(other: Duration): Int {
@@ -65,28 +65,28 @@ class Duration private constructor(val seconds: Long, val nano: Int) : Comparabl
     companion object {
         val ZERO = Duration(0, 0)
 
-        private fun ofSekundenNanos(sekunden: Long, nanos: Long): Duration {
+        private fun ofSecondsAndNanos(sekunden: Long, nanos: Long): Duration {
             val s = sekunden + nanos.floorDiv(1_000_000_000L)
             val n = nanos.mod(1_000_000_000L).toInt()
             return if (s == 0L && n == 0) ZERO else Duration(s, n)
         }
 
-        fun ofDays(days: Long): Duration = ofSekundenNanos(days * 86_400, 0)
-        fun ofHours(hours: Long): Duration = ofSekundenNanos(hours * 3600, 0)
-        fun ofMinutes(minutes: Long): Duration = ofSekundenNanos(minutes * 60, 0)
-        fun ofSeconds(seconds: Long): Duration = ofSekundenNanos(seconds, 0)
-        fun ofSeconds(seconds: Long, nanoAdjustment: Long): Duration = ofSekundenNanos(seconds, nanoAdjustment)
-        fun ofMillis(millis: Long): Duration = ofSekundenNanos(millis.floorDiv(1000L), millis.mod(1000L) * 1_000_000L)
-        fun ofNanos(nanos: Long): Duration = ofSekundenNanos(0, nanos)
+        fun ofDays(days: Long): Duration = ofSecondsAndNanos(days * 86_400, 0)
+        fun ofHours(hours: Long): Duration = ofSecondsAndNanos(hours * 3600, 0)
+        fun ofMinutes(minutes: Long): Duration = ofSecondsAndNanos(minutes * 60, 0)
+        fun ofSeconds(seconds: Long): Duration = ofSecondsAndNanos(seconds, 0)
+        fun ofSeconds(seconds: Long, nanoAdjustment: Long): Duration = ofSecondsAndNanos(seconds, nanoAdjustment)
+        fun ofMillis(millis: Long): Duration = ofSecondsAndNanos(millis.floorDiv(1000L), millis.mod(1000L) * 1_000_000L)
+        fun ofNanos(nanos: Long): Duration = ofSecondsAndNanos(0, nanos)
 
         /** Instant, LocalDateTime and ZonedDateTime; for local times without a zone, as in the JDK, only with the same type on both sides. */
         fun between(startInclusive: Temporal, endExclusive: Temporal): Duration {
-            val a = zeitpunkt(startInclusive)
-            val b = zeitpunkt(endExclusive)
-            return ofSekundenNanos(b.first - a.first, (b.second - a.second).toLong())
+            val a = instantOf(startInclusive)
+            val b = instantOf(endExclusive)
+            return ofSecondsAndNanos(b.first - a.first, (b.second - a.second).toLong())
         }
 
-        private fun zeitpunkt(t: Temporal): Pair<Long, Int> = when (t) {
+        private fun instantOf(t: Temporal): Pair<Long, Int> = when (t) {
             is Instant -> t.epochSecond to t.nano
             is ZonedDateTime -> t.toInstant().let { it.epochSecond to it.nano }
             is LocalDateTime -> t.toInstant(ZoneOffset.UTC).let { it.epochSecond to it.nano }

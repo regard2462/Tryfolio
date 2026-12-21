@@ -29,11 +29,11 @@ object Verguetung {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    fun adresse(cik: String, begriff: String): String =
+    fun addressFrom(cik: String, begriff: String): String =
         "https://data.sec.gov/api/xbrl/companyconcept/CIK" + cik.trimStart('0').padStart(10, '0') + "/ecd/$begriff.json"
 
     // Values of the response (unit USD), empty on errors.
-    fun reihe(text: String): List<Punkt> = runCatching {
+    fun seriesOf(text: String): List<Punkt> = runCatching {
         val einheiten = json.parseToJsonElement(text).jsonObject["units"]!!.jsonObject.values.first().jsonArray
         einheiten.mapNotNull { e ->
             val o = e.jsonObject
@@ -49,25 +49,25 @@ object Verguetung {
     }.getOrDefault(emptyList())
 
     // Only fiscal years of about one year (partial years and quarterly values are dropped).
-    private fun jahreslang(p: Punkt): Boolean = runCatching {
+    private fun isYearLong(p: Punkt): Boolean = runCatching {
         if (p.beginn.isBlank()) return true
         val tage = java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.parse(p.beginn), java.time.LocalDate.parse(p.ende))
         tage in 340..380
     }.getOrDefault(false)
 
-    private fun endgueltig(p: Punkt) = if (p.form.startsWith("DEF")) 1 else 0
+    private fun finalityRank(p: Punkt) = if (p.form.startsWith("DEF")) 1 else 0
 
     // One value per fiscal year (end): the same number appears in several filings, the final and latest applies.
-    fun jahresreihe(punkte: List<Punkt>): Map<String, Double> =
-        punkte.filter(::jahreslang).groupBy { it.ende }
-            .mapValues { (_, g) -> g.maxWith(compareBy<Punkt> { endgueltig(it) }.thenBy { it.eingang }).wert }
+    fun annualSeries(punkte: List<Punkt>): Map<String, Double> =
+        punkte.filter(::isYearLong).groupBy { it.ende }
+            .mapValues { (_, g) -> g.maxWith(compareBy<Punkt> { finalityRank(it) }.thenBy { it.eingang }).wert }
 
     // Return per fiscal year in percent. The series is the value of $100 invested at the beginning of the first year of a
     // filing; it is valid only within one filing. The latest final filing counts, the
     // first year is calculated against 100.
-    fun renditen(punkte: List<Punkt>): Map<String, Double> {
-        val gueltig = punkte.filter(::jahreslang)
-        val meldung = gueltig.maxWithOrNull(compareBy<Punkt> { endgueltig(it) }.thenBy { it.eingang }.thenBy { it.accn })?.accn ?: return emptyMap()
+    fun returnsOf(punkte: List<Punkt>): Map<String, Double> {
+        val gueltig = punkte.filter(::isYearLong)
+        val meldung = gueltig.maxWithOrNull(compareBy<Punkt> { finalityRank(it) }.thenBy { it.eingang }.thenBy { it.accn })?.accn ?: return emptyMap()
         val reihe = gueltig.filter { it.accn == meldung }.sortedBy { it.ende }
         val aus = LinkedHashMap<String, Double>()
         var vorher = 100.0
@@ -79,12 +79,12 @@ object Verguetung {
     }
 
     // Years with CEO compensation, the last five at most, oldest first. Without CEO values null.
-    fun auswerten(ceo: List<Punkt>, zugeflossen: List<Punkt>, uebrige: List<Punkt>, rendite: List<Punkt>, hoechstens: Int = 5): Ergebnis? {
-        val c = jahresreihe(ceo)
+    fun evaluate(ceo: List<Punkt>, zugeflossen: List<Punkt>, uebrige: List<Punkt>, rendite: List<Punkt>, hoechstens: Int = 5): Ergebnis? {
+        val c = annualSeries(ceo)
         if (c.isEmpty()) return null
-        val z = jahresreihe(zugeflossen)
-        val u = jahresreihe(uebrige)
-        val r = renditen(rendite)
+        val z = annualSeries(zugeflossen)
+        val u = annualSeries(uebrige)
+        val r = returnsOf(rendite)
         val jahre = c.keys.sorted().takeLast(hoechstens).mapNotNull { ende ->
             val j = ende.take(4).toIntOrNull() ?: return@mapNotNull null
             Jahr(j, c[ende], z[ende], u[ende], r[ende])

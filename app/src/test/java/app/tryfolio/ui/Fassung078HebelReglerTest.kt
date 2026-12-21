@@ -13,10 +13,10 @@ import org.junit.Test
 class Fassung078HebelReglerTest {
 
     // All positions of the track and their leverages
-    private val hebelAllePositionen = (0..HEBEL_POS_SCHRITTE).map { posHebel(it * HEBEL_SCHRITT) }
+    private val hebelAllePositionen = (0..HEBEL_POS_SCHRITTE).map { leverageAtPosition(it * HEBEL_SCHRITT) }
 
     @Test
-    fun spurHatDasRasterOhneNull() {
+    fun trackHasGridWithoutZero() {
         assertEquals(HEBEL_POS_SCHRITTE + 1, hebelAllePositionen.size)
         assertEquals(-3.0, hebelAllePositionen.first(), 0.0)
         assertEquals(5.0, hebelAllePositionen.last(), 0.0)
@@ -32,80 +32,80 @@ class Fassung078HebelReglerTest {
     }
 
     @Test
-    fun positionUndHebelSindUmkehrbar() {
+    fun positionAndLeverageAreReversible() {
         hebelAllePositionen.forEachIndexed { i, h ->
-            assertEquals(i * HEBEL_SCHRITT, hebelPos(h), 1e-12)
-            assertEquals(h, posHebel(hebelPos(h)), 1e-12)
+            assertEquals(i * HEBEL_SCHRITT, leveragePosition(h), 1e-12)
+            assertEquals(h, leverageAtPosition(leveragePosition(h)), 1e-12)
         }
-        assertEquals(HebelSimulator.HEBEL_STANDARD, posHebel(hebelPos(HebelSimulator.HEBEL_STANDARD)), 0.0)
+        assertEquals(HebelSimulator.HEBEL_STANDARD, leverageAtPosition(leveragePosition(HebelSimulator.HEBEL_STANDARD)), 0.0)
     }
 
     @Test
-    fun nullIstNichtWaehlbar() {
-        assertEquals(1.0, hebelEinrasten(0.0), 0.0)
-        assertEquals(1.0, hebelEinrasten(0.4), 0.0)
-        assertEquals(1.0, hebelEinrasten(0.9), 0.0)
-        assertEquals(-1.0, hebelEinrasten(-0.1), 0.0)
-        assertEquals(-1.0, hebelEinrasten(-0.9), 0.0)
-        assertEquals(2.25, hebelEinrasten(2.3), 0.0)
-        assertEquals(2.5, hebelEinrasten(2.4), 0.0)
-        assertEquals(5.0, hebelEinrasten(9.0), 0.0)
-        assertEquals(-3.0, hebelEinrasten(-7.0), 0.0)
-        assertEquals(2.0, hebelEinrasten(Double.NaN), 0.0)
+    fun zeroIsNotSelectable() {
+        assertEquals(1.0, snapLeverage(0.0), 0.0)
+        assertEquals(1.0, snapLeverage(0.4), 0.0)
+        assertEquals(1.0, snapLeverage(0.9), 0.0)
+        assertEquals(-1.0, snapLeverage(-0.1), 0.0)
+        assertEquals(-1.0, snapLeverage(-0.9), 0.0)
+        assertEquals(2.25, snapLeverage(2.3), 0.0)
+        assertEquals(2.5, snapLeverage(2.4), 0.0)
+        assertEquals(5.0, snapLeverage(9.0), 0.0)
+        assertEquals(-3.0, snapLeverage(-7.0), 0.0)
+        assertEquals(2.0, snapLeverage(Double.NaN), 0.0)
     }
 
     @Test
-    fun hebelwerteSindLesbar() {
+    fun leverageValuesAreReadable() {
         val alt = I18n.lang
         try {
             I18n.lang = Lang.DE
-            assertEquals("2", hebelZahl(2.0))
-            assertEquals("2,25", hebelZahl(2.25))
-            assertEquals("2,5", hebelZahl(2.5))
-            assertEquals("−0,75", hebelZahl(-0.75))
-            assertEquals("−3", hebelZahl(-3.0))
-            assertEquals("Aus 1.000 € mit Hebel 2,25", HebelGrenzeTexte.text(true, "h.kern.titel", listOf("1.000 €", hebelZahl(2.25))))
-            assertEquals("2,25×", HebelGrenzeTexte.text(true, "h.mal", listOf(hebelZahl(2.25))))
+            assertEquals("2", leverageNumberText(2.0))
+            assertEquals("2,25", leverageNumberText(2.25))
+            assertEquals("2,5", leverageNumberText(2.5))
+            assertEquals("−0,75", leverageNumberText(-0.75))
+            assertEquals("−3", leverageNumberText(-3.0))
+            assertEquals("Aus 1.000 € mit Hebel 2,25", HebelGrenzeTexte.text(true, "h.kern.titel", listOf("1.000 €", leverageNumberText(2.25))))
+            assertEquals("2,25×", HebelGrenzeTexte.text(true, "h.mal", listOf(leverageNumberText(2.25))))
             I18n.lang = Lang.EN
-            assertEquals("2.25", hebelZahl(2.25))
-            assertEquals("From 1,000 € with leverage 2.5", HebelGrenzeTexte.text(false, "h.kern.titel", listOf("1,000 €", hebelZahl(2.5))))
+            assertEquals("2.25", leverageNumberText(2.25))
+            assertEquals("From 1,000 € with leverage 2.5", HebelGrenzeTexte.text(false, "h.kern.titel", listOf("1,000 €", leverageNumberText(2.5))))
         } finally {
             I18n.lang = alt
         }
     }
 
     @Test
-    fun rechnungBeiKommahebelLiegtZwischenDenNachbarn() {
+    fun fractionalLeverageResultBetweenNeighbours() {
         // One year of daily prices with small ups and downs on a rising trend; with such low volatility the return rises
         // in the range 2 to 2.5 with the leverage (with strong volatility the peak of the curve lies below that already)
         val tag = 86_400_000L
         val reihe = (0..400).map { i -> i * tag to 100.0 * (1.0 + 0.0006 * i) * (1.0 + 0.002 * if (i % 2 == 0) 1 else -1) }
         val a = HebelSimulator.Annahmen(aufschlag = 0.5, kosten = 0.75, zinsFest = 3.0)
-        val zwei = HebelSimulator.rechnen(reihe, 2.0, a)!!
-        val mitte = HebelSimulator.rechnen(reihe, 2.25, a)!!
-        val zweiFuenf = HebelSimulator.rechnen(reihe, 2.5, a)!!
+        val zwei = HebelSimulator.calculateIt(reihe, 2.0, a)!!
+        val mitte = HebelSimulator.calculateIt(reihe, 2.25, a)!!
+        val zweiFuenf = HebelSimulator.calculateIt(reihe, 2.5, a)!!
         assertEquals(2.25, mitte.hebel, 0.0)
         assertTrue(mitte.renditeMit > zwei.renditeMit && mitte.renditeMit < zweiFuenf.renditeMit)
         assertTrue(mitte.endMit > zwei.endMit && mitte.endMit < zweiFuenf.endMit)
         assertNotEquals(zwei.rueckgangMit, mitte.rueckgangMit, 0.0)
         assertTrue(mitte.rueckgangMit > zwei.rueckgangMit && mitte.rueckgangMit < zweiFuenf.rueckgangMit)
         // Negative fractional leverages calculate too: a short on a rising price loses
-        assertTrue(HebelSimulator.rechnen(reihe, -1.5, a)!!.renditeMit < 0)
+        assertTrue(HebelSimulator.calculateIt(reihe, -1.5, a)!!.renditeMit < 0)
     }
 
     @Test
-    fun kurveLaeuftLueckenlosUeberNull() {
+    fun curveRunsGaplessAcrossZero() {
         val tag = 86_400_000L
         val reihe = (0..400).map { i -> i * tag to 100.0 * (1.0 + 0.0006 * i) * (1.0 + 0.002 * if (i % 2 == 0) 1 else -1) }
         val a = HebelSimulator.Annahmen(aufschlag = 0.5, kosten = 0.75, zinsFest = 3.0)
-        val k = HebelSimulator.kurve(reihe, a)
+        val k = HebelSimulator.curveFor(reihe, a)
         assertEquals(33, k.size)
         assertEquals(-3.0, k.first().first, 0.0)
         assertEquals(5.0, k.last().first, 0.0)
         k.zipWithNext().forEach { (p, q) -> assertEquals(HEBEL_SCHRITT, q.first - p.first, 1e-12) }
         listOf(-0.5, 0.0, 0.5).forEach { h ->
             val p = k.first { it.first == h }
-            assertEquals(HebelSimulator.rechnen(reihe, h, a)!!.renditeMit, p.second, 1e-12)
+            assertEquals(HebelSimulator.calculateIt(reihe, h, a)!!.renditeMit, p.second, 1e-12)
         }
         // Leverage 0 only yields the interest minus costs, which is less than leverage 0.5 with a rising price
         assertTrue(k.first { it.first == 0.5 }.second > k.first { it.first == 0.0 }.second)

@@ -11,7 +11,7 @@ object SelbstabrufDatei {
 
     // Does the name fit the source? Lowercased extension in endungen, muster (if set) must be contained in the name.
     // The browser's partial files and hidden files never count.
-    fun passt(name: String, endungen: List<String>, muster: String): Boolean {
+    fun fitsTo(name: String, endungen: List<String>, muster: String): Boolean {
         if (name.isEmpty() || name.startsWith(".")) return false
         val klein = name.lowercase()
         if (TEILDATEI.any { klein.endsWith(it) }) return false
@@ -21,21 +21,21 @@ object SelbstabrufDatei {
     }
 
     // A file is only read once its size was equal and not zero in two rounds.
-    fun stabil(vorher: Long?, jetzt: Long): Boolean = vorher != null && vorher == jetzt && jetzt > 0
+    fun isStableSize(vorher: Long?, jetzt: Long): Boolean = vorher != null && vorher == jetzt && jetzt > 0
 
     // File name from Content-Disposition (first filename*=UTF-8''.., otherwise filename=..) or the last
     // path segment of the URL. data: and blob: have no path, then the file is called download.
-    fun dateiname(inhalt: String?, url: String): String {
+    fun fileNameFor(inhalt: String?, url: String): String {
         var name = ""
         if (inhalt != null) {
             val dekodiert = Regex("(?i)filename\\*=\\s*[^;]*?UTF-8''([^;]+)").find(inhalt)?.groupValues?.get(1)
-            if (dekodiert != null) name = dekodiere(dekodiert)
+            if (dekodiert != null) name = decodeIt(dekodiert)
             else name = Regex("(?i)filename\\s*=\\s*\"?([^\";]+)\"?").find(inhalt)?.groupValues?.get(1).orEmpty().trim()
         }
         if (name.isBlank()) {
             val klein = url.lowercase()
             if (!klein.startsWith("data:") && !klein.startsWith("blob:")) {
-                name = dekodiere(url.substringBefore('?').substringBefore('#').substringAfterLast('/'))
+                name = decodeIt(url.substringBefore('?').substringBefore('#').substringAfterLast('/'))
             }
         }
         val sauber = name.trim().ifBlank { "download" }
@@ -59,13 +59,13 @@ object SelbstabrufDatei {
     }
 
     // Value of XDG_DOWNLOAD_DIR from user-dirs.dirs, $HOME replaced; null without the line or without a value.
-    fun downloadOrdnerAusXdg(inhalt: String, heim: String): String? {
+    fun downloadFolderFromXdg(inhalt: String, heim: String): String? {
         val zeile = Regex("(?m)^\\s*XDG_DOWNLOAD_DIR\\s*=\\s*\"?([^\"\\n]+)\"?\\s*$").find(inhalt) ?: return null
         val wert = zeile.groupValues[1].trim().replace("\$HOME", heim).trim()
         return wert.ifEmpty { null }
     }
 
     // Percent-decode; a plus stays a plus (first make %2B of it, otherwise URLDecoder turns it into a space).
-    private fun dekodiere(text: String): String =
+    private fun decodeIt(text: String): String =
         runCatching { java.net.URLDecoder.decode(text.replace("+", "%2B"), "UTF-8") }.getOrDefault(text)
 }

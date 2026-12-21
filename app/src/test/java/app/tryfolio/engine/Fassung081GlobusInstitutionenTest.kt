@@ -15,18 +15,18 @@ import java.io.File
 class Fassung081GlobusInstitutionenTest {
     private fun asset(name: String) = listOf("src/main/assets/$name", "../app/src/main/assets/$name").map { File(it) }.first { it.exists() }
 
-    private val institutionen by lazy { Institutionen.lesen(asset("globus/institutionen.json").readText(Charsets.UTF_8))!! }
-    private val boersen by lazy { LaenderBoersen.lesen(asset("globus/boersen.json").readText(Charsets.UTF_8))!! }
-    private val parteien by lazy { LaenderParteien.lesen(asset("globus/parteien.json").readText(Charsets.UTF_8))!! }
-    private val politik by lazy { LaenderPolitik.lesen(asset("globus/politik.json").readText(Charsets.UTF_8))!! }
+    private val institutionen by lazy { Institutionen.readFrom(asset("globus/institutionen.json").readText(Charsets.UTF_8))!! }
+    private val boersen by lazy { LaenderBoersen.readFrom(asset("globus/boersen.json").readText(Charsets.UTF_8))!! }
+    private val parteien by lazy { LaenderParteien.readFrom(asset("globus/parteien.json").readText(Charsets.UTF_8))!! }
+    private val politik by lazy { LaenderPolitik.readFrom(asset("globus/politik.json").readText(Charsets.UTF_8))!! }
 
     private val proben = listOf("DEU", "USA", "CHN", "IND", "BRA", "TUR", "ARG")
 
     // ------------------------------------------------------------ institutions
 
     @Test
-    fun institutionenLeserLiestBeispiel() {
-        val d = Institutionen.lesen(
+    fun institutionParserReadsExample() {
+        val d = Institutionen.readFrom(
             """{"v":1,"stand":"2026-11-14","q":[{"n":"Q","u":"https://example.org/a"},{"n":"Ohne"}],"o":[
               {"id":"x","k":"X","g":"club","n":{"de":"Name","en":"Name EN"},"z":"Zweck","a":{"de":"Anleger","en":"Investors"},
                "s":"Ort","y":1999,"w":"http://unsicher.example","l":{"a":{"de":"Leitung","en":"Chair"},"n":"Person"},"m":["DEU","FR","USA"],"mn":3},
@@ -40,18 +40,18 @@ class Fassung081GlobusInstitutionenTest {
         // only https, only three-letter country codes
         assertNull(k.web)
         assertEquals(listOf("DEU", "USA"), k.mitglieder)
-        assertEquals("Leitung Person", Institutionen.leitungText(k.leitung!!, true))
-        assertEquals("Chair Person", Institutionen.leitungText(k.leitung!!, false))
+        assertEquals("Leitung Person", Institutionen.leadershipText(k.leitung!!, true))
+        assertEquals("Chair Person", Institutionen.leadershipText(k.leitung!!, false))
         assertEquals("https://example.org/a", d.quellen[0].url)
         assertNull(d.quellen[1].url)
-        assertEquals(listOf("x"), Institutionen.vonLand(d, "DEU").map { it.id })
-        assertTrue(Institutionen.vonLand(d, "CHN").isEmpty())
-        assertNull(Institutionen.lesen("""{"v":1,"o":[]}"""))
-        assertNull(Institutionen.lesen("kein json"))
+        assertEquals(listOf("x"), Institutionen.cardsOfCountry(d, "DEU").map { it.id })
+        assertTrue(Institutionen.cardsOfCountry(d, "CHN").isEmpty())
+        assertNull(Institutionen.readFrom("""{"v":1,"o":[]}"""))
+        assertNull(Institutionen.readFrom("kein json"))
     }
 
     @Test
-    fun institutionenGebuendelt() {
+    fun institutionsBundled() {
         val ids = institutionen.karten.map { it.id }
         for (id in listOf("un", "who", "imf", "wb", "wto", "bis", "oecd", "g7", "g20", "fsb", "iosco", "bcbs", "ecb", "fed", "opec", "nato", "eu", "asean", "brics", "pc", "ratings")) {
             assertTrue(id, id in ids)
@@ -75,8 +75,8 @@ class Fassung081GlobusInstitutionenTest {
     }
 
     @Test
-    fun institutionenStichprobenNachLand() {
-        fun von(a3: String) = Institutionen.vonLand(institutionen, a3).map { it.id }.toSet()
+    fun institutionSamplesByCountry() {
+        fun von(a3: String) = Institutionen.cardsOfCountry(institutionen, a3).map { it.id }.toSet()
         assertTrue(von("DEU").containsAll(listOf("un", "imf", "wto", "oecd", "g7", "g20", "nato", "eu", "ecb", "fsb", "bcbs", "pc")))
         // the Fed is not a membership; the USA has withdrawn from the WHO
         assertTrue(von("USA").containsAll(listOf("un", "g7", "g20", "nato", "oecd")))
@@ -95,8 +95,8 @@ class Fassung081GlobusInstitutionenTest {
     // ------------------------------------------------------------ exchange and institutions
 
     @Test
-    fun boersenLeserLiestBeispiel() {
-        val d = LaenderBoersen.lesen(
+    fun exchangeParserReadsExample() {
+        val d = LaenderBoersen.readFrom(
             """{"v":1,"stand":"2026-11-14","ks":"Juni 2025","q":[{"n":"V-Dem","u":"https://v-dem.net/"}],"l":{
               "AAA":{"k":"d","b":{"n":"Boerse","o":"Betreiber","z":"09:00 bis 17:30","a":2,"s":"Aufsicht","si":"u","ls":{"de":"Erlaubt","en":"Allowed"},"az":"b","at":"Text"},
                      "u":{"rl":0.9,"ko":0.1,"ld":0.8,"fe":1.5,"j":2025},"c":{"i":0.7,"j":2017,"t":[0.1,null,0.3]}},
@@ -111,18 +111,18 @@ class Fassung081GlobusInstitutionenTest {
         assertEquals("Allowed", a.boerse!!.leerverkauf!!.je(false))
         // values outside 0 to 1 are dropped
         assertNull(a.vdem!!.meinung)
-        assertEquals(0.9, LaenderBoersen.korruptionsfrei(a.vdem!!)!!, 1e-9)
+        assertEquals(0.9, LaenderBoersen.corruptionFreeScore(a.vdem!!)!!, 1e-9)
         assertEquals(listOf(0.1, null, 0.3), a.zentralbank!!.teile)
-        assertEquals(LaenderBoersen.Stufe.HOCH, LaenderBoersen.stufe(0.7))
-        assertEquals(LaenderBoersen.Stufe.MITTEL, LaenderBoersen.stufe(0.69))
-        assertEquals(LaenderBoersen.Stufe.NIEDRIG, LaenderBoersen.stufe(0.39))
-        assertEquals(LaenderBoersen.Stufe.MITTEL, LaenderBoersen.stufeZentralbank(0.59))
+        assertEquals(LaenderBoersen.Stufe.HOCH, LaenderBoersen.levelOf(0.7))
+        assertEquals(LaenderBoersen.Stufe.MITTEL, LaenderBoersen.levelOf(0.69))
+        assertEquals(LaenderBoersen.Stufe.NIEDRIG, LaenderBoersen.levelOf(0.39))
+        assertEquals(LaenderBoersen.Stufe.MITTEL, LaenderBoersen.centralBankLevel(0.59))
         assertEquals(0.5, LaenderBoersen.median(d) { 0.5 }!!, 1e-9)
-        assertNull(LaenderBoersen.lesen("""{"v":1,"l":{}}"""))
+        assertNull(LaenderBoersen.readFrom("""{"v":1,"l":{}}"""))
     }
 
     @Test
-    fun boersenStichproben() {
+    fun exchangeSamples() {
         val klassen = mapOf("DEU" to 'd', "USA" to 'd', "CHN" to 'e', "IND" to 'e', "BRA" to 'e', "TUR" to 'e', "ARG" to 's')
         for (a3 in proben) {
             val l = boersen.laender.getValue(a3)
@@ -149,14 +149,14 @@ class Fassung081GlobusInstitutionenTest {
         assertTrue(boersen.laender.values.count { it.vdem != null } > 150)
         assertTrue(boersen.laender.values.count { it.zentralbank != null } > 120)
         val de = { k: String, w: List<String> -> InstitutionenTexte.text(true, k, w) }
-        val kern = LaenderBoersen.kern(boersen.laender.getValue("DEU"), de)
+        val kern = LaenderBoersen.coreOf(boersen.laender.getValue("DEU"), de)
         assertEquals("Industrieland (MSCI)", kern[0])
         assertEquals("Aufsicht BaFin Teil der Regierung", kern[1])
         assertEquals("Rechtsstaat stark", kern[2])
     }
 
     @Test
-    fun boersensystemFuerKatalogUndG20() {
+    fun exchangeSystemForCatalogAndG20() {
         // G20 complete: main exchange, operator, hours, settlement, supervision (Argentina: settlement not verified)
         for (a3 in listOf("ARG", "AUS", "BRA", "CAN", "CHN", "FRA", "DEU", "IND", "IDN", "ITA", "JPN", "KOR", "MEX", "RUS", "SAU", "ZAF", "TUR", "GBR", "USA")) {
             val b = boersen.laender.getValue(a3).boerse!!
@@ -181,8 +181,8 @@ class Fassung081GlobusInstitutionenTest {
     // ------------------------------------------------------------ Government and agenda
 
     @Test
-    fun parteienLeserLiestBeispiel() {
-        val d = LaenderParteien.lesen(
+    fun partyParserReadsExample() {
+        val d = LaenderParteien.readFrom(
             """{"v":1,"stand":"2026-11-14","rs":"2026-10-30","ra":"2026-11-14","q":[],"l":{
               "AAA":{"r":[{"n":"Rot","m":["Rote Partei","Zweite"]},{"n":"Ohne"}],"p":[
                 {"n":"Rote Partei","y":2024,"q":"c24","lr":3.5,"ec":3.4,"sv":2.0,"dr":7.0,"rd":5.0,"pt":9.0,"eu":6.0},
@@ -196,17 +196,17 @@ class Fassung081GlobusInstitutionenTest {
         assertEquals(2, l.regierung.size)
         val p = LaenderParteien.position(l, l.regierung[0])!!
         assertNull(LaenderParteien.position(l, l.regierung[1]))
-        assertEquals(listOf("staatAusbauen", "deregulieren", "schutz", "euPro"), LaenderParteien.aussagen(p))
-        assertEquals("mitteLinks", LaenderParteien.lage(3.4))
-        assertEquals("links", LaenderParteien.lage(2.9))
-        assertEquals("mitte", LaenderParteien.lage(5.0))
-        assertEquals("mitteRechts", LaenderParteien.lage(7.0))
-        assertEquals("rechts", LaenderParteien.lage(7.01))
-        assertNull(LaenderParteien.lesen("""{"v":1,"l":{}}"""))
+        assertEquals(listOf("staatAusbauen", "deregulieren", "schutz", "euPro"), LaenderParteien.statementsOf(p))
+        assertEquals("mitteLinks", LaenderParteien.situationOf(3.4))
+        assertEquals("links", LaenderParteien.situationOf(2.9))
+        assertEquals("mitte", LaenderParteien.situationOf(5.0))
+        assertEquals("mitteRechts", LaenderParteien.situationOf(7.0))
+        assertEquals("rechts", LaenderParteien.situationOf(7.01))
+        assertNull(LaenderParteien.readFrom("""{"v":1,"l":{}}"""))
     }
 
     @Test
-    fun parteienStichproben() {
+    fun partySamples() {
         val de = parteien.laender.getValue("DEU")
         // Wikipedia combines CDU and CSU as Union, both are in the seat distribution
         assertEquals(listOf("Union (CDU, CSU)", "Social Democratic Party"), de.regierung.map { it.name })
@@ -217,7 +217,7 @@ class Fassung081GlobusInstitutionenTest {
         assertTrue(cdu.wirtschaft!! > 5.5)
         val spd = LaenderParteien.position(de, de.regierung[1])!!
         assertTrue(spd.wirtschaft!! < 4.5 && spd.steuern!! < 3.5)
-        assertTrue("staatAusbauen" in LaenderParteien.aussagen(spd))
+        assertTrue("staatAusbauen" in LaenderParteien.statementsOf(spd))
         // every position belongs to a party of the seat distribution in politik.json, every reference of the government too
         for ((a3, l) in parteien.laender) {
             val namen = politik.laender[a3]?.parlament?.parteien?.map { it.name.de }.orEmpty().toSet()
@@ -247,23 +247,23 @@ class Fassung081GlobusInstitutionenTest {
     }
 
     @Test
-    fun regierungsparteienSetzenDieSitzverteilung() {
+    fun governingPartiesSetSeatDistribution() {
         val l = politik.laender.getValue("DEU")
-        val neu = LaenderParteien.markieren(l, parteien.laender.getValue("DEU"))
-        val v = LaenderPolitik.verteilung(neu.parlament!!)!!
+        val neu = LaenderParteien.markCountry(l, parteien.laender.getValue("DEU"))
+        val v = LaenderPolitik.distributionOf(neu.parlament!!)!!
         assertEquals(164 + 120 + 44, v.regierung)
         assertEquals(setOf("CDU", "SPD", "CSU"), v.parteien.filter { it.regierung }.map { it.name.je(true).substringAfterLast('(').trimEnd(')') }.toSet())
         // without data or without a match the country stays the same
-        assertTrue(LaenderParteien.markieren(l, null) === l)
-        assertTrue(LaenderParteien.markieren(l, LaenderParteien.Land(listOf(LaenderParteien.Regierung("X", listOf("Gibt es nicht"))), emptyList())) === l)
+        assertTrue(LaenderParteien.markCountry(l, null) === l)
+        assertTrue(LaenderParteien.markCountry(l, LaenderParteien.Land(listOf(LaenderParteien.Regierung("X", listOf("Gibt es nicht"))), emptyList())) === l)
     }
 
     // ------------------------------------------------------------ texts, bundling
 
     @Test
-    fun texteInBeidenSprachen() {
-        assertEquals(InstitutionenTexte.schluessel(true), InstitutionenTexte.schluessel(false))
-        for (deutsch in listOf(true, false)) for (k in InstitutionenTexte.schluessel(deutsch)) {
+    fun textsInBothLanguages() {
+        assertEquals(InstitutionenTexte.keyOf(true), InstitutionenTexte.keyOf(false))
+        for (deutsch in listOf(true, false)) for (k in InstitutionenTexte.keyOf(deutsch)) {
             val t = InstitutionenTexte.text(deutsch, k, listOf("a", "b", "c"))
             assertTrue(k, t.isNotBlank() && !t.contains("{") && !t.contains("–") && !t.contains("—") && !t.contains(";"))
         }
@@ -284,10 +284,10 @@ class Fassung081GlobusInstitutionenTest {
     }
 
     @Test
-    fun dateienSindGebuendelt() {
+    fun filesAreBundled() {
         for (name in listOf("globus/institutionen.json", "globus/boersen.json", "globus/parteien.json")) {
             assertEquals(name, 1, Datenbuendel.SCHEMA[name])
-            assertTrue(name, Alter.dateien().contains(name))
+            assertTrue(name, Alter.listedFiles().contains(name))
             assertTrue(name, Daten.PRUEFER.containsKey(name))
             // Both copies (app and archive) are identical
             val a = asset(name).readBytes()
@@ -320,8 +320,8 @@ class Fassung081GlobusInstitutionenTest {
     }
 
     @Test
-    fun boersenLeserLiestNeueFelder() {
-        val d = LaenderBoersen.lesen(
+    fun exchangeParserReadsNewFields() {
+        val d = LaenderBoersen.readFrom(
             """{"v":1,"stand":"2026-11-14","ks":"Juni 2025","fs":"Oktober 2025","q":[{"k":"wb","n":"Weltbank","u":"https://data.worldbank.org/"},{"k":"wp","n":"Wikipedia"}],"l":{
               "AAA":{"kf":"a","b":{"n":"Regionalboerse","rg":1,"tz":"UTC+1","q":{"n":"wp","tz":"cia"}},"m":{"c":45.2,"cj":2023,"f":120,"fj":2023}},
               "BBB":{"x":1},"CCC":{"kf":"q"},"DDD":{"m":{"c":-1.0,"f":-4}},"EEE":{"b":{"n":"X","tz":"keine Zeit"}}}}""",
@@ -339,13 +339,13 @@ class Fassung081GlobusInstitutionenTest {
         assertTrue(d.laender.getValue("BBB").ohneBoerse)
         // time zone without UTC is dropped
         assertNull(d.laender.getValue("EEE").boerse!!.zeitzone)
-        assertEquals(listOf("wp", "wb"), LaenderBoersen.quellenVon(d, a).map { it.schluessel })
-        val kern = LaenderBoersen.kern(d.laender.getValue("BBB")) { k, _ -> k }
+        assertEquals(listOf("wp", "wb"), LaenderBoersen.sourcesFor(d, a).map { it.schluessel })
+        val kern = LaenderBoersen.coreOf(d.laender.getValue("BBB")) { k, _ -> k }
         assertEquals(listOf("kern.ohneBoerse"), kern)
     }
 
     @Test
-    fun jedesLandHatBoerseOderKeineEigene() {
+    fun everyCountryHasExchangeOrNoneOfItsOwn() {
         // every country of the map (without uninhabited areas) has an exchange, a market cap or the note "no own exchange"
         val fehlt = kartenLaender.filter { a3 ->
             val l = boersen.laender[a3]
@@ -362,7 +362,7 @@ class Fassung081GlobusInstitutionenTest {
     }
 
     @Test
-    fun boersenStichprobenJederKontinent() {
+    fun exchangeSamplesPerContinent() {
         fun b(a3: String) = boersen.laender.getValue(a3)
         // Africa
         assertEquals("Nairobi Securities Exchange", b("KEN").boerse!!.name)
@@ -397,17 +397,17 @@ class Fassung081GlobusInstitutionenTest {
     }
 
     @Test
-    fun boersenQuellenGehoerenZurListe() {
+    fun exchangeSourcesBelongToTheList() {
         val schluessel = boersen.quellen.mapNotNull { it.schluessel }.toSet()
         for (k in listOf("msci", "ftse", "vdem", "cbie", "wb", "wp", "cia", "pol", "h")) assertTrue(k, k in schluessel)
         for ((a3, l) in boersen.laender) {
             for (q in l.boerse?.quellen.orEmpty()) assertTrue("$a3 $q", q in schluessel)
-            for (q in LaenderBoersen.quellenVon(boersen, l)) assertTrue(a3, q.schluessel in schluessel)
+            for (q in LaenderBoersen.sourcesFor(boersen, l)) assertTrue(a3, q.schluessel in schluessel)
         }
         // World Bank and Wikipedia state their license in the name
         assertTrue(boersen.quellen.first { it.schluessel == "wb" }.name.contains("CC BY 4.0"))
         assertTrue(boersen.quellen.first { it.schluessel == "wp" }.name.contains("CC BY-SA 4.0"))
-        assertTrue(LaenderBoersen.quellenVon(boersen, boersen.laender.getValue("DEU")).map { it.schluessel }.containsAll(listOf("msci", "ftse", "wb", "h")))
+        assertTrue(LaenderBoersen.sourcesFor(boersen, boersen.laender.getValue("DEU")).map { it.schluessel }.containsAll(listOf("msci", "ftse", "wb", "h")))
         for (c in "dasf") for (deutsch in listOf(true, false)) assertTrue(c.toString(), InstitutionenTexte.text(deutsch, "klasse.ftse.$c").isNotBlank())
         for (k in listOf("kern.ohneBoerse", "boerse.zeitzone", "boerse.regional", "boerse.wert", "boerse.firmen", "boerse.klasseFtse", "boerse.info2")) {
             assertTrue(k, InstitutionenTexte.text(true, k, listOf("a", "b")).isNotBlank() && InstitutionenTexte.text(false, k, listOf("a", "b")).isNotBlank())

@@ -11,21 +11,21 @@ object FinderEtf {
 
     fun code(symbol: String): String = PRAEFIX + symbol.trim()
 
-    fun istEtf(code: String?): Boolean = code != null && code.startsWith(PRAEFIX) && code.length > PRAEFIX.length
+    fun isEtf(code: String?): Boolean = code != null && code.startsWith(PRAEFIX) && code.length > PRAEFIX.length
 
-    fun symbolVon(code: String?): String? = code?.takeIf { istEtf(it) }?.substring(PRAEFIX.length)
+    fun symbolFromCode(code: String?): String? = code?.takeIf { isEtf(it) }?.substring(PRAEFIX.length)
 
     // selected ETF with the market the chip leads back to.
     data class Etf(val symbol: String, val name: String, val vorher: String)
 
     // new choice: the market before stays remembered, even when switching from one ETF to another.
-    fun waehlen(aktuell: String, aktuellerEtf: Etf?, symbol: String, name: String): Etf {
+    fun pickFrom(aktuell: String, aktuellerEtf: Etf?, symbol: String, name: String): Etf {
         val s = symbol.trim()
-        return Etf(s, name.ifBlank { s }, aktuellerEtf?.vorher ?: aktuell.takeUnless { istEtf(it) || it.isBlank() } ?: "ALLE")
+        return Etf(s, name.ifBlank { s }, aktuellerEtf?.vorher ?: aktuell.takeUnless { isEtf(it) || it.isBlank() } ?: "ALLE")
     }
 
     // market after removing the chip.
-    fun zuruecksetzen(e: Etf): String = e.vorher.takeUnless { istEtf(it) || it.isBlank() } ?: "ALLE"
+    fun resetState(e: Etf): String = e.vorher.takeUnless { isEtf(it) || it.isBlank() } ?: "ALLE"
 
     // a position without valuation: no ticker with metrics found. anteil in percent of the ETF.
     class Fehlt(val name: String, val isin: String, val anteil: Double)
@@ -38,11 +38,11 @@ object FinderEtf {
     }
 
     // catalog stock for a ticker; also the spelling with dot or hyphen (BRK-B, BRK.B).
-    private fun imKatalog(katalog: Map<String, Catalog.Stock>, symbol: String): Catalog.Stock? =
+    private fun catalogEntry(katalog: Map<String, Catalog.Stock>, symbol: String): Catalog.Stock? =
         katalog[symbol] ?: katalog[symbol.uppercase()] ?: katalog[symbol.replace('-', '.')] ?: katalog[symbol.replace('.', '-')]
 
     // country of domicile from the first two characters of an ISIN; empty without a valid ISIN or for collective IDs.
-    internal fun landAusIsin(isin: String): String {
+    internal fun countryFromIsin(isin: String): String {
         val a = isin.trim().uppercase()
         if (a.length != 12 || !a[0].isLetter() || !a[1].isLetter()) return ""
         val land = a.take(2)
@@ -52,7 +52,7 @@ object FinderEtf {
     // Map the positions of an ETF (components of the heatmap, share 0 to 1) onto assessable titles. With a ticker in the catalog the
     // catalog stock applies, with another ticker (resolved from the ISIN) a stock without catalog data, without a ticker the title is in
     // fehlend. Several positions with the same ticker (share classes, dual listings) count with their total share. Ordered by share.
-    fun abbilden(
+    fun mapHoldings(
         positionen: List<Komponenten.Komponente>,
         katalog: Map<String, Catalog.Stock>,
         waehrung: (String) -> String = { "" },
@@ -67,11 +67,11 @@ object FinderEtf {
             if (symbol.isEmpty()) {
                 val schluessel = p.isin.ifBlank { p.name.trim().lowercase() }
                 val alt = fehlend[schluessel]
-                fehlend[schluessel] = Fehlt(alt?.name ?: anzeigeName(p.name), alt?.isin ?: p.isin, (alt?.anteil ?: 0.0) + prozent)
+                fehlend[schluessel] = Fehlt(alt?.name ?: displayNameOf(p.name), alt?.isin ?: p.isin, (alt?.anteil ?: 0.0) + prozent)
                 continue
             }
-            val treffer = imKatalog(katalog, symbol)
-            val stock = treffer ?: Catalog.Stock(symbol, anzeigeName(p.name).ifBlank { symbol }, landAusIsin(p.isin), "", emptyList(), waehrung(symbol))
+            val treffer = catalogEntry(katalog, symbol)
+            val stock = treffer ?: Catalog.Stock(symbol, displayNameOf(p.name).ifBlank { symbol }, countryFromIsin(p.isin), "", emptyList(), waehrung(symbol))
             val s = stock.s
             if (s !in aktien) aktien[s] = stock
             if (treffer != null) ausKatalog += s
@@ -108,14 +108,14 @@ object FinderEtf {
     // lowercase letter stays unchanged (Yahoo, catalog). Otherwise every word gets an initial capital, legal forms
     // their own spelling (Inc, PLC, AG, NV, SA, ASA, GmbH), connecting words lowercase (of, and, de), known abbreviations (IBM, BASF) and
     // words with digits or &, / unchanged. No character is ever removed or added.
-    fun anzeigeName(name: String): String {
+    fun displayNameOf(name: String): String {
         val n = name.trim()
         if (n.isEmpty() || n.any { it.isLowerCase() }) return n
         val teile = n.split(' ')
-        return teile.mapIndexed { i, wort -> wortSchreiben(wort, i == 0) }.joinToString(" ")
+        return teile.mapIndexed { i, wort -> capitalizeWord(wort, i == 0) }.joinToString(" ")
     }
 
-    private fun wortSchreiben(wort: String, erstes: Boolean): String {
+    private fun capitalizeWord(wort: String, erstes: Boolean): String {
         if (wort.isEmpty()) return wort
         // punctuation at the front and back stays, the lookup uses the core ("INC." and "(THE)")
         val von = wort.indexOfFirst { it.isLetterOrDigit() }
@@ -124,13 +124,13 @@ object FinderEtf {
         val kern = wort.substring(von, bis)
         val schreib = when {
             kern.any { it.isDigit() } || kern.contains('&') || kern.contains('/') -> kern
-            kern.contains('-') -> kern.split('-').joinToString("-") { teilSchreiben(it, false) }
-            else -> teilSchreiben(kern, erstes)
+            kern.contains('-') -> kern.split('-').joinToString("-") { capitalizeNamePart(it, false) }
+            else -> capitalizeNamePart(kern, erstes)
         }
         return wort.substring(0, von) + schreib + wort.substring(bis)
     }
 
-    private fun teilSchreiben(t: String, erstes: Boolean): String {
+    private fun capitalizeNamePart(t: String, erstes: Boolean): String {
         if (t.isEmpty()) return t
         val gross = t.uppercase()
         if (gross in KUERZEL) return gross
@@ -144,5 +144,5 @@ object FinderEtf {
     }
 
     // whether the positions come from a bond list (bond ETF): then there are no stocks to assess.
-    fun nurAnleihen(positionen: List<Komponenten.Komponente>): Boolean = NportBestand.anleihenListe(positionen.map { it.name })
+    fun isBondsOnly(positionen: List<Komponenten.Komponente>): Boolean = NportBestand.isBondList(positionen.map { it.name })
 }

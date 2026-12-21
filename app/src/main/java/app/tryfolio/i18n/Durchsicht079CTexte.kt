@@ -12,10 +12,10 @@ internal object Durchsicht079CTexte {
     }
 
     // All keys of one language (the test compares both languages)
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
-        // Share bar of the holders: insiders and the remaining free float (institutions come from kernHalter)
+        // Share bar of the holders: insiders and the remaining free float (institutions come from coreHolders)
         "hl.insider" to "Insider {0}",
         "hl.rest" to "Übrige {0}",
     )

@@ -43,7 +43,7 @@ object WeltraumLageApi {
     data class Start(val id: String, val name: String, val anbieter: String, val zeit: String, val status: String, val ort: String)
 
     // Rank of the flare class: A < B < C < M < X, within the class by number (M5.2 is stronger than M1.0).
-    fun staerke(klasse: String): Double {
+    fun strengthOf(klasse: String): Double {
         val k = klasse.trim().uppercase()
         val stufe = "ABCMX".indexOf(k.firstOrNull() ?: return -1.0)
         if (stufe < 0) return -1.0
@@ -51,7 +51,7 @@ object WeltraumLageApi {
     }
 
     // M and X count as noticeable for radio and satellites (NOAA scale R1 begins at M1).
-    fun merklich(f: Flare): Boolean = staerke(f.klasse) >= staerke("M1.0")
+    fun isNoticeableFlare(f: Flare): Boolean = strengthOf(f.klasse) >= strengthOf("M1.0")
 
     fun parseFlares(text: String): List<Flare> = runCatching {
         val arr = json.parseToJsonElement(text) as? JsonArray ?: return emptyList()
@@ -64,7 +64,7 @@ object WeltraumLageApi {
     }.getOrDefault(emptyList())
 
     // First point of a geometry: Point yields [lon, lat], Polygon [[[lon, lat], ...]], MultiPolygon one level deeper.
-    internal fun ersterPunkt(koordinaten: JsonElement?): Pair<Double, Double>? {
+    internal fun firstCoordinate(koordinaten: JsonElement?): Pair<Double, Double>? {
         var e: JsonElement? = koordinaten
         repeat(4) {
             val a = e as? JsonArray ?: return null
@@ -81,7 +81,7 @@ object WeltraumLageApi {
 
     // Latest geometry per event (last entry) and its centre, as far as it is a point or a first
     // polygon point.
-    fun parseEreignisse(text: String): List<Ereignis> = runCatching {
+    fun parseSpaceEvents(text: String): List<Ereignis> = runCatching {
         val events = json.parseToJsonElement(text).jsonObject["events"] as? JsonArray ?: return emptyList()
         events.mapNotNull { el ->
             val o = el as? JsonObject ?: return@mapNotNull null
@@ -89,12 +89,12 @@ object WeltraumLageApi {
             val titel = o["title"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
             val kat = ((o["categories"] as? JsonArray)?.firstOrNull() as? JsonObject)?.get("title")?.jsonPrimitive?.contentOrNull.orEmpty()
             val geo = (o["geometry"] as? JsonArray)?.lastOrNull() as? JsonObject
-            val punkt = ersterPunkt(geo?.get("coordinates"))
+            val punkt = firstCoordinate(geo?.get("coordinates"))
             Ereignis(id, titel, kat, geo?.get("date")?.jsonPrimitive?.contentOrNull, punkt?.second, punkt?.first)
         }
     }.getOrDefault(emptyList())
 
-    fun parseStarts(text: String): List<Start> = runCatching {
+    fun parseLaunches(text: String): List<Start> = runCatching {
         val res = json.parseToJsonElement(text).jsonObject["results"] as? JsonArray ?: return emptyList()
         fun JsonObject.s(k: String) = this[k]?.jsonPrimitive?.contentOrNull.orEmpty()
         res.mapNotNull { el ->
@@ -113,28 +113,28 @@ object WeltraumLageApi {
     @Volatile private var ereignisCache: Eintrag<List<Ereignis>>? = null
     @Volatile private var startsCache: Eintrag<List<Start>>? = null
 
-    private suspend fun holen(url: String, max: Int): String? = runCatching { api.anfrage(url, kopf, max = max).takeIf { it.ok }?.text }.getOrNull()
+    private suspend fun fetchOrGet(url: String, max: Int): String? = runCatching { api.buildRequest(url, kopf, max = max).takeIf { it.ok }?.text }.getOrNull()
 
-    suspend fun flaresLaden(): List<Flare> {
+    suspend fun loadFlares(): List<Flare> {
         val jetzt = System.currentTimeMillis()
         flaresCache?.takeIf { jetzt - it.zeit < CACHE_MS }?.let { return it.wert }
-        val l = holen(FLARES_ADRESSE, 400_000)?.let(::parseFlares).orEmpty()
+        val l = fetchOrGet(FLARES_ADRESSE, 400_000)?.let(::parseFlares).orEmpty()
         if (l.isNotEmpty()) flaresCache = Eintrag(jetzt, l)
         return l.ifEmpty { flaresCache?.wert.orEmpty() }
     }
 
-    suspend fun ereignisseLaden(): List<Ereignis> {
+    suspend fun loadSpaceEvents(): List<Ereignis> {
         val jetzt = System.currentTimeMillis()
         ereignisCache?.takeIf { jetzt - it.zeit < CACHE_MS }?.let { return it.wert }
-        val l = holen(EONET_ADRESSE, 1_500_000)?.let(::parseEreignisse).orEmpty()
+        val l = fetchOrGet(EONET_ADRESSE, 1_500_000)?.let(::parseSpaceEvents).orEmpty()
         if (l.isNotEmpty()) ereignisCache = Eintrag(jetzt, l)
         return l.ifEmpty { ereignisCache?.wert.orEmpty() }
     }
 
-    suspend fun startsLaden(): List<Start> {
+    suspend fun loadLaunches(): List<Start> {
         val jetzt = System.currentTimeMillis()
         startsCache?.takeIf { jetzt - it.zeit < STARTS_CACHE_MS }?.let { return it.wert }
-        val l = holen(STARTS_ADRESSE, 1_500_000)?.let(::parseStarts).orEmpty()
+        val l = fetchOrGet(STARTS_ADRESSE, 1_500_000)?.let(::parseLaunches).orEmpty()
         if (l.isNotEmpty()) startsCache = Eintrag(jetzt, l)
         return l.ifEmpty { startsCache?.wert.orEmpty() }
     }

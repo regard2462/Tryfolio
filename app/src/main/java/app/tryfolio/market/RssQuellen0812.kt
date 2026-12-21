@@ -21,14 +21,14 @@ object RssQuellen0812 {
     // Keys whose teaser is shortened to ANRISS_PRESSE_MAX (blogs without full text)
     val ANRISS_KURZ: Set<String> = setOf("blog-apricitas", "blog-noahpinion", "blog-notboring")
 
-    private fun blog(s: String, name: String, url: String) =
+    private fun blogSource(s: String, name: String, url: String) =
         Quelle("blog-$s", name, url, Kategorie.BLOGS, Anbieter.BRIEFE, abstandMs = 60 * MIN, volltext = false, sprache = "en")
 
-    fun quellen(): List<Quelle> = listOf(
+    fun sourcesOf(): List<Quelle> = listOf(
         Quelle("nyt-technology", "The New York Times", "https://rss.nytimes.com/services/xml/rss/nyt/Technology.xml", Kategorie.UNTERNEHMEN, Anbieter.WELTPRESSE,
             kurz = "NYT", abstandMs = 15 * MIN, gruppe = "nyt", sprache = "en"),
-        blog("apricitas", "Apricitas Economics", "https://www.apricitas.io/feed"),
-        blog("noahpinion", "Noahpinion", "https://www.noahpinion.blog/feed"),
-        blog("notboring", "Not Boring", "https://www.notboring.co/feed"),
+        blogSource("apricitas", "Apricitas Economics", "https://www.apricitas.io/feed"),
+        blogSource("noahpinion", "Noahpinion", "https://www.noahpinion.blog/feed"),
+        blogSource("notboring", "Not Boring", "https://www.notboring.co/feed"),
     )
 }

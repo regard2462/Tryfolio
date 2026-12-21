@@ -24,8 +24,8 @@ class Fassung079LogoFarbeTest {
 
     private class LeererTresor : TresorSpeicher {
         override var verfuegbar = true
-        override fun lesen(name: String): TresorLesen = TresorLesen.Leer
-        override fun schreiben(name: String, wert: String?) {}
+        override fun readFrom(name: String): TresorLesen = TresorLesen.Leer
+        override fun writeOut(name: String, wert: String?) {}
     }
 
     private class SpeicherStore : DataStore<Preferences> {
@@ -35,12 +35,12 @@ class Fassung079LogoFarbeTest {
             transform(stand.value).also { stand.value = it }
     }
 
-    @Test fun vorgabenSindFarbigRundOhneLinien() {
+    @Test fun defaultsAreColoredRoundWithoutLines() {
         val s = Settings()
         assertTrue(s.logosFarbig); assertTrue(s.logoRund); assertFalse(s.trennlinien)
     }
 
-    @Test fun einstellungenWerdenGespeichertUndGeladen() = runBlocking {
+    @Test fun settingsAreSavedAndLoaded() = runBlocking {
         val ds = SpeicherStore()
         val store = SettingsStore(ds, LeererTresor())
         assertTrue(store.flow.first().logosFarbig)
@@ -52,50 +52,50 @@ class Fassung079LogoFarbeTest {
         assertTrue(wieder.logosFarbig); assertFalse(wieder.logoRund); assertFalse(wieder.trennlinien)
     }
 
-    @Test fun artJeKombination() {
+    @Test fun styleKindPerCombination() {
         // Colour always stays unchanged
         for (fl in listOf(true, false)) for (fr in listOf(true, false)) {
             if (fl && fr) continue
-            assertEquals(Art.ORIGINAL, LogoDarstellung.art(true, fl, fr))
+            assertEquals(Art.ORIGINAL, LogoDarstellung.kindFor(true, fl, fr))
         }
         // Black and white: own surface in greyscale, free-standing mark in one colour, unknown greyscale for now
-        assertEquals(Art.GRAUSTUFEN, LogoDarstellung.art(false, eigeneFlaeche = true, frei = false))
-        assertEquals(Art.EINFARBIG, LogoDarstellung.art(false, eigeneFlaeche = false, frei = true))
-        assertEquals(Art.GRAUSTUFEN, LogoDarstellung.art(false, eigeneFlaeche = false, frei = false))
+        assertEquals(Art.GRAUSTUFEN, LogoDarstellung.kindFor(false, eigeneFlaeche = true, frei = false))
+        assertEquals(Art.EINFARBIG, LogoDarstellung.kindFor(false, eigeneFlaeche = false, frei = true))
+        assertEquals(Art.GRAUSTUFEN, LogoDarstellung.kindFor(false, eigeneFlaeche = false, frei = false))
     }
 
-    @Test fun flaecheHinterDunklemZeichenNurFarbigImDunklenModus() {
-        assertTrue(LogoDarstellung.flaecheHinterDunklemZeichen(Art.ORIGINAL, dunkel = true))
-        assertFalse(LogoDarstellung.flaecheHinterDunklemZeichen(Art.ORIGINAL, dunkel = false))
-        assertFalse(LogoDarstellung.flaecheHinterDunklemZeichen(Art.EINFARBIG, dunkel = true))
-        assertFalse(LogoDarstellung.flaecheHinterDunklemZeichen(Art.GRAUSTUFEN, dunkel = true))
+    @Test fun areaBehindDarkGlyphColoredOnlyInDarkMode() {
+        assertTrue(LogoDarstellung.needsBackingForDarkMark(Art.ORIGINAL, dunkel = true))
+        assertFalse(LogoDarstellung.needsBackingForDarkMark(Art.ORIGINAL, dunkel = false))
+        assertFalse(LogoDarstellung.needsBackingForDarkMark(Art.EINFARBIG, dunkel = true))
+        assertFalse(LogoDarstellung.needsBackingForDarkMark(Art.GRAUSTUFEN, dunkel = true))
     }
 
-    @Test fun einfarbigFolgtDemErscheinungsbild() {
+    @Test fun monochromeFollowsTheAppearance() {
         // Text colour: black in the light, white in the dark, brown in the sepia design (the theme takes onSurface)
         assertEquals(0xFF000000.toInt(), Erscheinung.HELL_TEXT)
-        assertTrue(Erscheinung.dunkel(app.tryfolio.data.Appearance.DARK, false))
-        assertFalse(Erscheinung.dunkel(app.tryfolio.data.Appearance.SEPIA, true))
-        assertTrue(Erscheinung.sepia(app.tryfolio.data.Appearance.SEPIA))
+        assertTrue(Erscheinung.isDark(app.tryfolio.data.Appearance.DARK, false))
+        assertFalse(Erscheinung.isDark(app.tryfolio.data.Appearance.SEPIA, true))
+        assertTrue(Erscheinung.isSepia(app.tryfolio.data.Appearance.SEPIA))
         assertTrue(Erscheinung.SEPIA_TEXT != Erscheinung.HELL_TEXT)
     }
 
-    @Test fun formRundOderEckig() {
-        assertEquals(0.5f, LogoDarstellung.eckenAnteil(true), 0f)
-        assertEquals(0.22f, LogoDarstellung.eckenAnteil(false), 0f)
+    @Test fun shapeRoundOrSquare() {
+        assertEquals(0.5f, LogoDarstellung.cornerFraction(true), 0f)
+        assertEquals(0.22f, LogoDarstellung.cornerFraction(false), 0f)
         // In the circle the mark sits smaller than in the square, on a surface likewise
-        assertTrue(LogoDarstellung.zeichenAnteil(true, false) < LogoDarstellung.zeichenAnteil(false, false))
-        assertTrue(LogoDarstellung.zeichenAnteil(true, true) < LogoDarstellung.zeichenAnteil(false, true))
-        assertEquals(0.72f, LogoDarstellung.zeichenAnteil(true, false), 0f)
+        assertTrue(LogoDarstellung.glyphFraction(true, false) < LogoDarstellung.glyphFraction(false, false))
+        assertTrue(LogoDarstellung.glyphFraction(true, true) < LogoDarstellung.glyphFraction(false, true))
+        assertEquals(0.72f, LogoDarstellung.glyphFraction(true, false), 0f)
         assertEquals(1.14f, LogoDarstellung.FLAECHE_VERGROESSERUNG, 0f)
     }
 
-    @Test fun trennlinienSichtbarkeit() {
-        assertTrue(LogoDarstellung.linieSichtbar(true))
-        assertFalse(LogoDarstellung.linieSichtbar(false))
+    @Test fun dividerVisibility() {
+        assertTrue(LogoDarstellung.isOutlineVisible(true))
+        assertFalse(LogoDarstellung.isOutlineVisible(false))
     }
 
-    @Test fun textePassenInBeideSprachen() {
+    @Test fun textsFitInBothLanguages() {
         for (s in listOf(De, En)) {
             listOf(s.logos, s.logosFarbig, s.logosSchwarzWeiss, s.logoForm, s.logoRund, s.logoEckig, s.trennlinien, s.trennAn, s.trennAus).forEach {
                 assertTrue(it.isNotBlank())

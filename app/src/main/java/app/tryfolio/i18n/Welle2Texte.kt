@@ -15,7 +15,7 @@ internal object Welle2Texte {
 
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, *w)
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     // Name of a source of the signal cluster; dafuer: direction of the source
     fun quelle(deutsch: Boolean, gruppe: String, dafuer: Boolean): String = text(deutsch, "h.g.$gruppe." + if (dafuer) "p" else "m")

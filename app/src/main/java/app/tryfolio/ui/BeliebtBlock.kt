@@ -29,23 +29,23 @@ import kotlin.math.abs
 // „Beliebt“ (popular): two equally wide cells per row with logo and short name, each cell one line high. If a short name
 // does not fit in half a row (also with large font), „Beliebt“ is shown as a list with logo, name and daily change.
 @Composable
-internal fun BeliebtBlock(state: AppState, werte: List<Pair<String, String>>, kurse: Map<String, Quote>, onOpen: (String) -> Unit) {
+internal fun PopularBlock(state: AppState, werte: List<Pair<String, String>>, kurse: Map<String, Quote>, onOpen: (String) -> Unit) {
     val messer = rememberTextMeasurer()
     val dichte = LocalDensity.current
     val stil = MaterialTheme.typography.titleSmall
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val zelle = (maxWidth - 40.dp - 10.dp) / 2
         val textBreite = with(dichte) { (zelle - 28.dp - 26.dp - 10.dp).roundToPx() }
-        val namen = remember(werte) { werte.map { (_, name) -> PopulaerKurzname.kandidaten(namensKuerzungen(name)) } }
+        val namen = remember(werte) { werte.map { (_, name) -> PopulaerKurzname.candidatesFor(nameAbbreviations(name)) } }
         val passt: (String) -> Boolean = { messer.measure(it, stil, maxLines = 1, softWrap = false).size.width <= textBreite }
-        val raster = remember(namen, textBreite, stil) { PopulaerKurzname.alsRaster(namen, passt) }
+        val raster = remember(namen, textBreite, stil) { PopulaerKurzname.showAsGrid(namen, passt) }
         if (raster) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 werte.indices.chunked(2).forEach { paar ->
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         paar.forEach { i ->
                             val (symbol, name) = werte[i]
-                            val text = PopulaerKurzname.waehlen(namen[i], passt).orEmpty()
+                            val text = PopulaerKurzname.pickFrom(namen[i], passt).orEmpty()
                             Row(
                                 Modifier.weight(1f).clip(RoundedCornerShape(Radius.chip)).background(MaterialTheme.colorScheme.surfaceContainer)
                                     .clickable { onOpen(symbol) }.padding(horizontal = 14.dp, vertical = 12.dp),
@@ -63,7 +63,7 @@ internal fun BeliebtBlock(state: AppState, werte: List<Pair<String, String>>, ku
         } else {
             Column(Modifier.fillMaxWidth()) {
                 werte.forEachIndexed { i, (symbol, name) ->
-                    if (i > 0) Trennlinie()
+                    if (i > 0) SeparatorLine()
                     val q = kurse[symbol]
                     AssetRow(
                         state = state, symbol = symbol, name = name,

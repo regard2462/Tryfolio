@@ -34,8 +34,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import app.tryfolio.engine.SelbstabrufDatei
 import app.tryfolio.engine.SeitenFehler
-import app.tryfolio.ui.SeiteAbgewiesen
-import app.tryfolio.ui.externeLinks
+import app.tryfolio.ui.PageRejected
+import app.tryfolio.ui.externalLinks
 import app.tryfolio.i18n.S
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -54,11 +54,11 @@ import org.json.JSONObject
 // page context, data: addresses are decoded by the engine. The session cookies belong to the download.
 
 // On Android the app has its own browser for the sources.
-fun quellenImBrowser(): Boolean = true
+fun sourcesInBrowser(): Boolean = true
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-fun QuellenBrowser(
+fun SourcesBrowser(
     adresse: String,
     endungen: List<String>,
     muster: String,
@@ -77,7 +77,7 @@ fun QuellenBrowser(
     var web by remember(adresse) { mutableStateOf<WebView?>(null) }
     // Page rejected (status from 400) or not loaded (0); a new navigation resets it.
     var seitenFehler by remember(adresse) { mutableStateOf<Int?>(null) }
-    val uriHandler = externeLinks()
+    val uriHandler = externalLinks()
 
     // Back first goes one level back in the page, only then the screen closes.
     BackHandler(enabled = true) {
@@ -87,7 +87,7 @@ fun QuellenBrowser(
 
     Column(modifier) {
         val sf = seitenFehler
-        if (sf != null) SeiteAbgewiesen(sf, "", { runCatching { uriHandler.openUri(web?.url ?: adresse) } }, Modifier.weight(1f))
+        if (sf != null) PageRejected(sf, "", { runCatching { uriHandler.openUri(web?.url ?: adresse) } }, Modifier.weight(1f))
         AndroidView(
             modifier = if (sf != null) Modifier.size(0.dp) else Modifier.weight(1f).fillMaxWidth(),
             factory = { ctx ->
@@ -121,11 +121,11 @@ fun QuellenBrowser(
                         // Errors of the main document show the calm state instead of the bare error page
                         override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, errorResponse: WebResourceResponse) {
                             val st = errorResponse.statusCode
-                            if (request.isForMainFrame && SeitenFehler.melden(st, request.url.toString())) seitenFehler = st
+                            if (request.isForMainFrame && SeitenFehler.reportIt(st, request.url.toString())) seitenFehler = st
                         }
 
                         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                            if (request.isForMainFrame && SeitenFehler.melden(0, request.url.toString())) seitenFehler = 0
+                            if (request.isForMainFrame && SeitenFehler.reportIt(0, request.url.toString())) seitenFehler = 0
                         }
 
                         override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
@@ -144,7 +144,7 @@ fun QuellenBrowser(
                         }
                     }
                     setDownloadListener { url, _, inhalt, _, _ ->
-                        val name = SelbstabrufDatei.dateiname(inhalt, url)
+                        val name = SelbstabrufDatei.fileNameFor(inhalt, url)
                         when {
                             url.startsWith("data:", true) -> {
                                 val bytes = SelbstabrufDatei.dataUrl(url)
@@ -153,13 +153,13 @@ fun QuellenBrowser(
                             // blob: lives in the page context; the script reads the address and reports the bytes Base64-encoded
                             url.startsWith("blob:", true) -> {
                                 bruecke.wartet = true
-                                evaluateJavascript(blobSkript(url, bruecke.token, name), null)
+                                evaluateJavascript(blobScript(url, bruecke.token, name), null)
                             }
                             url.startsWith("http", true) -> {
                                 val referer = this.url
                                 scope.launch {
                                     try {
-                                        val bytes = withContext(Dispatchers.IO) { quelldateiLaden(url, referer) }
+                                        val bytes = withContext(Dispatchers.IO) { loadSourceFile(url, referer) }
                                         datei(name, bytes)
                                     } catch (e: CancellationException) {
                                         throw e
@@ -204,8 +204,8 @@ private val QUELLEN_KENNUNG: String get() = app.tryfolio.market.Browserkennung.a
 private const val MAX_DATEI = 40L * 1024 * 1024
 
 // Load the file of the source with the browser identifier, the session cookies and the page as referer.
-private fun quelldateiLaden(url: String, referer: String?): ByteArray {
-    val kennung = app.tryfolio.market.Browserkennung.kennungFuerAdresse(url, QUELLEN_KENNUNG) ?: throw IOException("SEC ohne Kontakt")
+private fun loadSourceFile(url: String, referer: String?): ByteArray {
+    val kennung = app.tryfolio.market.Browserkennung.userAgentForUrl(url, QUELLEN_KENNUNG) ?: throw IOException("SEC ohne Kontakt")
     val verb = URL(url).openConnection() as HttpURLConnection
     verb.connectTimeout = 30_000
     verb.readTimeout = 30_000
@@ -231,7 +231,7 @@ private fun quelldateiLaden(url: String, referer: String?): ByteArray {
 }
 
 // Script for blob: addresses: reads the address like the page itself and reports the result as a data: URL to the bridge.
-private fun blobSkript(url: String, token: String, name: String): String =
+private fun blobScript(url: String, token: String, name: String): String =
     "(function(){var x=new XMLHttpRequest();x.open('GET'," + JSONObject.quote(url) + ",true);x.responseType='blob';" +
         "x.onload=function(){var r=new FileReader();r.onloadend=function(){var s=String(r.result);" +
         "TryfolioDatei.daten(" + JSONObject.quote(token) + "," + JSONObject.quote(name) + ",s.substring(s.indexOf(',')+1))};" +

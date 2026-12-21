@@ -16,10 +16,10 @@ internal object FirmaFaktenTexte {
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, w.toList())
 
     // Name of a country in the EU emissions trading (register code); unknown codes are left as they are
-    fun land(code: String): String = LAENDER[code]?.let { if (I18n.lang == Lang.DE) it.first else it.second } ?: code
+    fun countryOf(code: String): String = LAENDER[code]?.let { if (I18n.lang == Lang.DE) it.first else it.second } ?: code
 
     // All keys of one language (the test compares both languages)
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     // Name of a CPC subclass (four characters); without an entry the name of the section (first character)
     fun cpcName(deutsch: Boolean, code: String): String {

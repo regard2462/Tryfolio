@@ -31,8 +31,8 @@ object Kreditratings {
     private val AUSBLICK = Regex("""\b(Stable|Positive|Negative|Developing|Evolving)\b""")
     private val JAHR = Regex("""\b((?:19|20)\d{2})\b""")
 
-    fun lesen(wikitext: String, jetzt: Long): Stand? {
-        val koepfe = KOPF.findAllSparsam(wikitext).toList()
+    fun readFrom(wikitext: String, jetzt: Long): Stand? {
+        val koepfe = KOPF.findAllSparingly(wikitext).toList()
         val aus = HashMap<String, MutableList<Note>>()
         for ((i, k) in koepfe.withIndex()) {
             val agentur = AGENTUREN.firstOrNull { it.first == k.groupValues[2] }?.second ?: continue
@@ -53,8 +53,8 @@ object Kreditratings {
     }
 
     // Grades of the country in the order of the agencies.
-    fun fuer(s: Stand, land: GlobusLand): List<Note> {
-        val alle = Laenderrisiken.schluessel(land).flatMap { s.laender[it].orEmpty() }
+    fun forItem(s: Stand, land: GlobusLand): List<Note> {
+        val alle = Laenderrisiken.keyOf(land).flatMap { s.laender[it].orEmpty() }
         return AGENTUREN.mapNotNull { (_, kurz) -> alle.firstOrNull { it.agentur == kurz } }
     }
 }

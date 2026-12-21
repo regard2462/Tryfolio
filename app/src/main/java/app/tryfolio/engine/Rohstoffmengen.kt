@@ -17,26 +17,26 @@ object Rohstoffmengen {
 
     // Sources of the quantities and production shares of the shown commodities: myb (Minerals Yearbook), otherwise mcs (also without
     // quantities and in older data versions without a source field)
-    fun mengenQuellen(rohstoffe: List<Einflussverzeichnis.Rohstoff>): Set<String> =
+    fun quantitySources(rohstoffe: List<Einflussverzeichnis.Rohstoff>): Set<String> =
         rohstoffe.map { if (it.mengen?.mengenQuelle == QUELLE_MYB) QUELLE_MYB else QUELLE_MCS }.toSet()
 
     // Shares below 0.01 percent are shown as "< 0,01 %", never as "0,00 %"
     const val ANTEIL_KLEIN = 0.01
-    fun anteilKlein(anteil: Double): Boolean = anteil > 0.0 && anteil < ANTEIL_KLEIN
+    fun isShareSmall(anteil: Double): Boolean = anteil > 0.0 && anteil < ANTEIL_KLEIN
 
     // Value of a quantity; null without a price
-    fun wert(menge: Double, preis: Double?): Double? = preis?.let { menge * it }
+    fun valueFor(menge: Double, preis: Double?): Double? = preis?.let { menge * it }
 
     // All countries by quantity descending, the rest last; null if the commodity has no quantities (older data versions)
-    fun aufschluesseln(r: Einflussverzeichnis.Rohstoff): Aufschluesselung? {
+    fun quantityBreakdown(r: Einflussverzeichnis.Rohstoff): Aufschluesselung? {
         val m = r.mengen ?: return null
         val laender = m.laender.filter { it.menge > 0.0 }.sortedWith(compareByDescending<Einflussverzeichnis.LandMenge> { it.menge }.thenBy { it.land })
         val rest = m.rest.coerceAtLeast(0.0)
         val welt = laender.sumOf { it.menge } + rest
         if (welt <= 0.0) return null
-        val zeilen = laender.map { Zeile(it.land, it.menge, it.menge / welt * 100.0, wert(it.menge, m.preis)) }.toMutableList()
-        if (rest > 0.0) zeilen += Zeile(null, rest, rest / welt * 100.0, wert(rest, m.preis))
-        return Aufschluesselung(m.einheit, m.jahr, welt, wert(welt, m.preis), m.preisJahr, m.preisQuelle, zeilen)
+        val zeilen = laender.map { Zeile(it.land, it.menge, it.menge / welt * 100.0, valueFor(it.menge, m.preis)) }.toMutableList()
+        if (rest > 0.0) zeilen += Zeile(null, rest, rest / welt * 100.0, valueFor(rest, m.preis))
+        return Aufschluesselung(m.einheit, m.jahr, welt, valueFor(welt, m.preis), m.preisJahr, m.preisQuelle, zeilen)
     }
 
     // Capacity of a company's mines: land null is never needed, the countries are sorted by capacity descending
@@ -48,7 +48,7 @@ object Rohstoffmengen {
     }
 
     // Capacity per country; null without a unit for the commodity (no quantities) or without capacity
-    fun kapazitaet(r: Einflussverzeichnis.Rohstoff, a: Einflussverzeichnis.Anlage?): Kapazitaet? {
+    fun plantCapacity(r: Einflussverzeichnis.Rohstoff, a: Einflussverzeichnis.Anlage?): Kapazitaet? {
         val einheit = r.mengen?.einheit ?: return null
         if (a == null) return null
         val laender = a.laender.filter { it.menge > 0.0 }.sortedWith(compareByDescending<Einflussverzeichnis.LandMenge> { it.menge }.thenBy { it.land })

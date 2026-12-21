@@ -26,21 +26,21 @@ suspend fun AppState.gdpNow(): GdpNow.Stand? = FredAbruf.geteilt("gdpnow") {
     if (jetzt - sp.fehler in 0 until HistorieSpeicher.STUNDE_MS) return@geteilt null
     val kopf = mapOf("User-Agent" to Ersatzabrufe.KENNUNG)
     val atlanta = runCatching {
-        HistorieSpeicher.netz.datei(GdpNowAtlanta.DATEI, GdpNowAtlanta.MAX_BYTES, kopf)
-            ?.let { b -> withContext(Dispatchers.Default) { GdpNowAtlanta.lesen(b) } }
+        HistorieSpeicher.netz.fileOf(GdpNowAtlanta.DATEI, GdpNowAtlanta.MAX_BYTES, kopf)
+            ?.let { b -> withContext(Dispatchers.Default) { GdpNowAtlanta.readFrom(b) } }
     }.onFailure { if (it is CancellationException) throw it }.getOrNull()
     if (atlanta != null) return@geteilt atlanta
     val heute = LocalDate.now(ZoneId.of("America/New_York"))
     val csvKopf = mapOf("Accept" to "text/csv", "User-Agent" to Ersatzabrufe.KENNUNG)
-    suspend fun datei(tage: List<LocalDate>): String? =
-        runCatching { HistorieSpeicher.netz.anfrage(GdpNow.adresse(tage), csvKopf, max = 500_000).takeIf { it.ok }?.text }
+    suspend fun fileOf(tage: List<LocalDate>): String? =
+        runCatching { HistorieSpeicher.netz.buildRequest(GdpNow.addressFrom(tage), csvKopf, max = 500_000).takeIf { it.ok }?.text }
             .onFailure { if (it is CancellationException) throw it }.getOrNull()
     val dateien = coroutineScope {
-        val nah = async { datei(GdpNow.tageNah(heute)) }
-        val fern = async { datei(GdpNow.tageFern(heute)) }
+        val nah = async { fileOf(GdpNow.nearTermDays(heute)) }
+        val fern = async { fileOf(GdpNow.farTermDays(heute)) }
         listOfNotNull(fern.await(), nah.await())
     }
-    val neu = withContext(Dispatchers.Default) { GdpNow.lesen(dateien) }
+    val neu = withContext(Dispatchers.Default) { GdpNow.readFrom(dateien) }
     if (neu == null) sp.fehler = jetzt
     neu
 }

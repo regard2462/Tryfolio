@@ -21,25 +21,25 @@ object ZollUs {
 
     class Datei(val stand: String, val bezug: String, val alle: Eintrag, val laender: Map<String, Eintrag>)
 
-    fun lesen(text: String): Datei? = runCatching {
+    fun readFrom(text: String): Datei? = runCatching {
         val w = Json.parseToJsonElement(text).jsonObject
-        val stand = (w["stand"] as? JsonPrimitive)?.content?.takeIf { Alter.tag(it) != null } ?: return null
+        val stand = (w["stand"] as? JsonPrimitive)?.content?.takeIf { Alter.dayOf(it) != null } ?: return null
         val bezug = (w["bezug"] as? JsonPrimitive)?.content?.takeIf { Regex("\\d{4}-(0[1-9]|1[0-2])").matches(it) } ?: return null
-        fun eintrag(v: Any?): Eintrag? {
+        fun entryFor(v: Any?): Eintrag? {
             val a = v as? JsonArray ?: return null
             if (a.size != 2) return null
             fun d(i: Int) = (a[i] as? JsonPrimitive)?.doubleOrNull?.takeIf { it.isFinite() && it >= 0 }
             return Eintrag(d(0) ?: return null, d(1) ?: return null)
         }
-        val alle = eintrag(w["us"]) ?: return null
+        val alle = entryFor(w["us"]) ?: return null
         val l = w["l"] as? JsonObject ?: return null
         val aus = LinkedHashMap<String, Eintrag>()
-        for ((a3, v) in l) aus[a3] = eintrag(v) ?: return null
+        for ((a3, v) in l) aus[a3] = entryFor(v) ?: return null
         if (aus.isEmpty()) null else Datei(stand, bezug, alle, aus)
     }.getOrNull()
 
-    fun fuer(d: Datei, a3: String): Eintrag? = d.laender[a3]
+    fun forItem(d: Datei, a3: String): Eintrag? = d.laender[a3]
 
-    fun bezugJahr(d: Datei): Int = d.bezug.substring(0, 4).toInt()
-    fun bezugMonat(d: Datei): Int = d.bezug.substring(5, 7).toInt()
+    fun referenceYear(d: Datei): Int = d.bezug.substring(0, 4).toInt()
+    fun referenceMonth(d: Datei): Int = d.bezug.substring(5, 7).toInt()
 }

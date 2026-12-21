@@ -26,7 +26,7 @@ object Bewertungsmodelle085 {
 
     // [0.90] Effective tax rate of a year: tax expense divided by pre-tax result, limited to 0 to 40 %; without a positive pre-tax result or without information 25 %.
     // satz: already formed rate of the year (Yahoo: annualTaxRateForCalcs), applies like the quotient of tax expense and pre-tax result
-    fun effektiverSteuersatz(steuer: Double? = null, vorSteuern: Double? = null, satz: Double? = null): Double {
+    fun effectiveTaxRate(steuer: Double? = null, vorSteuern: Double? = null, satz: Double? = null): Double {
         val q = if (steuer != null && vorSteuern != null && steuer.isFinite() && vorSteuern.isFinite() && vorSteuern > 0.0) steuer / vorSteuern else satz
         return q?.takeIf { it.isFinite() }?.coerceIn(0.0, STEUER_MAX) ?: STANDARD_STEUER
     }
@@ -195,7 +195,7 @@ object Bewertungsmodelle085 {
     }
 
     // [0.90] The assumptions of the rate in uniform order; the country premium is shown (where available) as LAENDERPRAEMIE
-    fun satzAnnahmen(s: Kapitalkosten.Satz): List<Annahme> = buildList {
+    fun rateAssumptions(s: Kapitalkosten.Satz): List<Annahme> = buildList {
         add(Annahme(Art.SICHERER_ZINS, s.zins))
         add(Annahme(Art.ZINS_QUELLE, s.zinsQuelle.ordinal.toDouble()))
         add(Annahme(Art.RISIKOPRAEMIE, s.erp))
@@ -303,7 +303,7 @@ object Bewertungsmodelle085 {
     private fun mit(m: Modell, wert: Double, a: List<Annahme>): Ergebnis =
         if (wert.isFinite() && wert > 0.0) Ergebnis(m, wert, a, true, null) else nicht(m, Grund.WERT_NEGATIV, a).copy(rawValue = wert.takeIf { it.isFinite() })
 
-    private fun aktienZahl(e: Bewertungsmodelle.Eingabe): Double? =
+    private fun shareCount(e: Bewertungsmodelle.Eingabe): Double? =
         e.aktien?.takeIf { it > 0 && it.isFinite() }
             ?: e.jahre.maxByOrNull { it.ende }?.let { it.aktien ?: it.aktienAusgegeben }?.takeIf { it > 0 && it.isFinite() }
 
@@ -313,22 +313,22 @@ object Bewertungsmodelle085 {
         return if (s.size % 2 == 1) s[s.size / 2] else (s[s.size / 2 - 1] + s[s.size / 2]) / 2.0
     }
 
-    private fun kursAm(e: Bewertungsmodelle.Eingabe, ende: String): Double? {
-        val tag = Historie078.datum(ende) ?: return null
-        return FinderRueckblick.kursZum(e.kursHistorie, tag)
+    private fun priceOnDay(e: Bewertungsmodelle.Eingabe, ende: String): Double? {
+        val tag = Historie078.dateOf(ende) ?: return null
+        return FinderRueckblick.priceOn(e.kursHistorie, tag)
     }
 
-    private fun jahrZahl(ende: String): Double? =
+    private fun yearFraction(ende: String): Double? =
         runCatching { LocalDate.parse(ende.trim().take(10)).toEpochDay() / 365.25 }.getOrNull()
             ?: ende.trim().take(4).toDoubleOrNull()
 
     // Annual growth (CAGR in %) from dated pairs (reference date, positive value) over real calendar years
     // (prevents inflated rates with gap years).
-    internal fun cagrDatiert(paare: List<Pair<String, Double>>, minJahre: Int = 3): Double? {
+    internal fun datedCagr(paare: List<Pair<String, Double>>, minJahre: Int = 3): Double? {
         val gueltig = paare.filter { it.second.isFinite() && it.second > 0.0 }
         if (gueltig.size < minJahre) return null
-        val t0 = jahrZahl(gueltig.first().first) ?: return null
-        val t1 = jahrZahl(gueltig.last().first) ?: return null
+        val t0 = yearFraction(gueltig.first().first) ?: return null
+        val t1 = yearFraction(gueltig.last().first) ?: return null
         val spanne = t1 - t0
         if (!(spanne >= 0.9)) return null
         val g = ((gueltig.last().second / gueltig.first().second).pow(1.0 / spanne) - 1.0) * 100.0
@@ -338,40 +338,40 @@ object Bewertungsmodelle085 {
     // [0.90] Free cash flow before interest (FCFF): the cash flow of the source is after interest (FCFE); whoever discounts it with the WACC or
     // sets it against enterprise value and then deducts net debt would charge the interest twice. The after-tax interest is added back
     // (interest expense times (1 minus tax rate) of the year). [0.90] Free cash flow of an SEC reference date by the same definition as
-    // fcfVorZinsen and the SBC deduction in the Yahoo path: operating cash flow minus capital expenditure (Basis.fcf), plus after-tax interest
+    // fcfBeforeInterest and the SBC deduction in the Yahoo path: operating cash flow minus capital expenditure (Basis.fcf), plus after-tax interest
     // expense (effective rate of the reference date from tax expense and pre-tax result of the SEC, otherwise 25 %), minus SBC if the switch
     // deducts it (without SBC information no deduction)
     internal fun secFcf(b: Historie078.Basis, sbcAb: Boolean): Double? {
         val f = b.fcf?.takeIf { it.isFinite() } ?: return null
-        val zins = b.zins?.takeIf { it.isFinite() && it > 0.0 }?.let { it * (1.0 - effektiverSteuersatz(satz = b.steuersatz)) } ?: 0.0
+        val zins = b.zins?.takeIf { it.isFinite() && it > 0.0 }?.let { it * (1.0 - effectiveTaxRate(satz = b.steuersatz)) } ?: 0.0
         val sbc = if (sbcAb) b.sbc?.takeIf { it.isFinite() && it > 0.0 } ?: 0.0 else 0.0
         return f + zins - sbc
     }
 
-    internal fun fcfVorZinsen(j: Qualitaet.Jahr, laufendNutzen: Boolean): Double? {
-        val f = fcfVon(j, laufendNutzen) ?: return null
+    internal fun fcfBeforeInterest(j: Qualitaet.Jahr, laufendNutzen: Boolean): Double? {
+        val f = fcfOf(j, laufendNutzen) ?: return null
         val zins = ok(j.zinsaufwand)?.takeIf { it > 0.0 } ?: return f
-        return f + zins * (1.0 - effektiverSteuersatz(satz = j.steuersatz))
+        return f + zins * (1.0 - effectiveTaxRate(satz = j.steuersatz))
     }
 
-    private fun fcfVon(j: Qualitaet.Jahr, laufendNutzen: Boolean): Double? {
+    private fun fcfOf(j: Qualitaet.Jahr, laufendNutzen: Boolean): Double? {
         val direkt = if (laufendNutzen) j.freierCashflowLaufend ?: j.freierCashflow else j.freierCashflow
-        return ok(direkt) ?: ok(Kapitalkennzahlen.freierCashflow(j))
+        return ok(direkt) ?: ok(Kapitalkennzahlen.unleveredCashFlow(j))
     }
 
-    internal fun schuldenAktuell(e: Bewertungsmodelle.Eingabe, letztes: Qualitaet.Jahr?): Double =
+    internal fun currentDebt(e: Bewertungsmodelle.Eingabe, letztes: Qualitaet.Jahr?): Double =
         e.schulden?.takeIf { it.isFinite() && it >= 0.0 }
             ?: letztes?.gesamtschulden?.takeIf { it.isFinite() && it >= 0.0 }
             ?: ((letztes?.langfristSchulden?.takeIf { it.isFinite() && it >= 0.0 } ?: 0.0) +
                 (letztes?.kurzfristFinanzschulden?.takeIf { it.isFinite() && it >= 0.0 } ?: 0.0))
 
-    internal fun kasseAktuell(e: Bewertungsmodelle.Eingabe, letztes: Qualitaet.Jahr?): Double =
+    internal fun currentCash(e: Bewertungsmodelle.Eingabe, letztes: Qualitaet.Jahr?): Double =
         e.kasse?.takeIf { it.isFinite() && it >= 0.0 }
             ?: letztes?.kasse?.takeIf { it.isFinite() && it >= 0.0 }
             ?: 0.0
 
     // Mapping of a country name or ISO-2 code to ISO alpha-3 for Damodaran country premiums.
-    fun landZuIso3(land: String): String? {
+    fun countryToIso3(land: String): String? {
         val roh = land.trim()
         if (roh.isEmpty()) return null
         val gross = roh.uppercase(Locale.ROOT)
@@ -399,16 +399,16 @@ object Bewertungsmodelle085 {
     // ---------------------------------------------------------------- Dynamic WACC (incl. Damodaran CRP)
 
     fun wacc(e: Bewertungsmodelle.Eingabe): WaccErgebnis {
-        val bereinigt = Qualitaet.einheitBereinigt(e.jahre)
+        val bereinigt = Qualitaet.unitCorrected(e.jahre)
         val letztes = bereinigt.maxByOrNull { it.ende }
         // [0.90] Cost of equity from the central function, as in all other models
-        val satz = Kapitalkosten.satz(e)
+        val satz = Kapitalkosten.sentenceOrRate(e)
         val rf = satz.zins
         val crp = satz.laenderPraemie
         val re = satz.eigenkapital
 
-        val d = schuldenAktuell(e, letztes)
-        val a = aktienZahl(e)
+        val d = currentDebt(e, letztes)
+        val a = shareCount(e)
         val boersenwert = if (e.kurs != null && e.kurs > 0.0 && e.kurs.isFinite() && a != null) e.kurs * a else null
         val buchEk = letztes?.let { j ->
             val ta = ok(j.bilanzsumme)
@@ -437,38 +437,38 @@ object Bewertungsmodelle085 {
 
     // ---------------------------------------------------------------- 1. EV/FCF history, entity FCF yield & FCF reverse DCF
 
-    fun evFcfHistorie(e: Bewertungsmodelle.Eingabe): Ergebnis {
+    fun historicalEvFcf(e: Bewertungsmodelle.Eingabe): Ergebnis {
         val m = Modell.EV_FCF_HISTORIE
-        if (!Bewertungsrouter.passt(e, m)) return nicht(m, Grund.UNPASSENDE_GATTUNG)
-        val a = aktienZahl(e) ?: return nicht(m, Grund.KEINE_DATEN)
+        if (!Bewertungsrouter.fitsTo(e, m)) return nicht(m, Grund.UNPASSENDE_GATTUNG)
+        val a = shareCount(e) ?: return nicht(m, Grund.KEINE_DATEN)
         if (e.kursHistorie.isEmpty()) return nicht(m, Grund.KEINE_KURSHISTORIE)
-        val bereinigt = Qualitaet.einheitBereinigt(e.jahre)
+        val bereinigt = Qualitaet.unitCorrected(e.jahre)
         // [0.90] US companies with an SEC series: the median of the whole SEC history, Yahoo only as fallback. The same free cash flow as in the
         // Yahoo path: operating cash flow minus capital expenditure, after-tax interest added back (FCFF) and, depending on the switch "SBC
         // abziehen" (Auto, Immer, Nie), minus stock-based compensation.
-        val sbcAb = Aktienverguetung.abziehen(e.jahre, e.sbcModus)
-        val sec = Bewertungsmodelle.secHistorie(e, true, { b -> secFcf(b, sbcAb) }, EV_FCF_OBERGRENZE)
+        val sbcAb = Aktienverguetung.shouldDeductSbc(e.jahre, e.sbcModus)
+        val sec = Bewertungsmodelle.secMultipleHistory(e, true, { b -> secFcf(b, sbcAb) }, EV_FCF_OBERGRENZE)
         if (sec != null) {
             val l = bereinigt.sortedBy { it.ende }.lastOrNull() ?: return nicht(m, Grund.KEINE_DATEN)
-            val fcfAktuell = fcfVorZinsen(l, true)?.let { it - Aktienverguetung.abzug(l, sbcAb) } ?: return nicht(m, Grund.KEINE_DATEN)
+            val fcfAktuell = fcfBeforeInterest(l, true)?.let { it - Aktienverguetung.sbcDeduction(l, sbcAb) } ?: return nicht(m, Grund.KEINE_DATEN)
             if (!(fcfAktuell > 0.0)) return nicht(m, Grund.KEIN_CASHFLOW)
-            val wert = (sec.median * fcfAktuell - schuldenAktuell(e, l) + kasseAktuell(e, l)) / a
+            val wert = (sec.median * fcfAktuell - currentDebt(e, l) + currentCash(e, l)) / a
             return mit(
                 m, wert,
                 listOf(
                     Annahme(Art.EV_FCF, sec.median, true),
                     Annahme(Art.JAHRE, sec.jahre, true),
-                    Annahme(Art.NETTOKASSE_JE_AKTIE, (kasseAktuell(e, l) - schuldenAktuell(e, l)) / a),
+                    Annahme(Art.NETTOKASSE_JE_AKTIE, (currentCash(e, l) - currentDebt(e, l)) / a),
                 ),
             )
         }
-        if (GewinnSchnitt.splitUngeklaert(bereinigt, e.splits, a)) return nicht(m, Grund.SPLIT)
+        if (GewinnSchnitt.isSplitUnresolved(bereinigt, e.splits, a)) return nicht(m, Grund.SPLIT)
         val j = bereinigt.sortedBy { it.ende }.takeLast(Bewertungsmodelle.HISTORIE_MAX)
         // [0.90] Same setting "SBC abziehen" as DCF and entity FCF (Auto, Immer, Nie) and the cash flow before interest against enterprise value
-        val fcfJahr = { x: Qualitaet.Jahr, laufend: Boolean -> fcfVorZinsen(x, laufend)?.let { it - Aktienverguetung.abzug(x, sbcAb) } }
+        val fcfJahr = { x: Qualitaet.Jahr, laufend: Boolean -> fcfBeforeInterest(x, laufend)?.let { it - Aktienverguetung.sbcDeduction(x, sbcAb) } }
         val mult = j.mapNotNull { x ->
-            val k = kursAm(e, x.ende) ?: return@mapNotNull null
-            val st = GewinnSchnitt.aktienHeute(x, e.splits, a) ?: return@mapNotNull null
+            val k = priceOnDay(e, x.ende) ?: return@mapNotNull null
+            val st = GewinnSchnitt.sharesInTodaysTerms(x, e.splits, a) ?: return@mapNotNull null
             val fcf = fcfJahr(x, false)?.takeIf { it > 0.0 } ?: return@mapNotNull null
             val schuld = x.gesamtschulden?.takeIf { it.isFinite() && it >= 0.0 } ?: 0.0
             val kasse = x.kasse?.takeIf { it.isFinite() && it >= 0.0 } ?: 0.0
@@ -485,8 +485,8 @@ object Bewertungsmodelle085 {
         val l = j.lastOrNull() ?: return nicht(m, Grund.KEINE_DATEN)
         val fcfAktuell = fcfJahr(l, true) ?: return nicht(m, Grund.KEINE_DATEN)
         if (!(fcfAktuell > 0.0)) return nicht(m, Grund.KEIN_CASHFLOW)
-        val schuld = schuldenAktuell(e, l)
-        val kasse = kasseAktuell(e, l)
+        val schuld = currentDebt(e, l)
+        val kasse = currentCash(e, l)
         val wert = (med * fcfAktuell - schuld + kasse) / a
         return mit(
             m, wert,
@@ -499,29 +499,29 @@ object Bewertungsmodelle085 {
     }
 
     // Entity FCF valuation with dynamic WACC and net cash/net debt (corrects substance bias for tech/quality).
-    fun fcfYieldBewertung(e: Bewertungsmodelle.Eingabe, waccErg: WaccErgebnis = wacc(e)): Ergebnis {
+    fun fcfYieldValuation(e: Bewertungsmodelle.Eingabe, waccErg: WaccErgebnis = wacc(e)): Ergebnis {
         val m = Modell.FCF_YIELD
-        if (!Bewertungsrouter.passt(e, m)) return nicht(m, Grund.UNPASSENDE_GATTUNG)
-        val a = aktienZahl(e) ?: return nicht(m, Grund.KEINE_DATEN)
-        val bereinigt = Qualitaet.einheitBereinigt(e.jahre).sortedBy { it.ende }
+        if (!Bewertungsrouter.fitsTo(e, m)) return nicht(m, Grund.UNPASSENDE_GATTUNG)
+        val a = shareCount(e) ?: return nicht(m, Grund.KEINE_DATEN)
+        val bereinigt = Qualitaet.unitCorrected(e.jahre).sortedBy { it.ende }
         if (bereinigt.isEmpty()) return nicht(m, Grund.KEINE_DATEN)
         val letzte = bereinigt.takeLast(Bewertungsmodelle.DCF_FCF_JAHRE)
         // [0.90] Deduct stock-based compensation from free cash flow if the switch requires it (Aktienverguetung.kt)
-        val sbcAb = Aktienverguetung.abziehen(e.jahre, e.sbcModus)
-        val fcfRoh = letzte.mapIndexedNotNull { i, x -> fcfVorZinsen(x, laufendNutzen = i == letzte.lastIndex)?.let { x to it } }
+        val sbcAb = Aktienverguetung.shouldDeductSbc(e.jahre, e.sbcModus)
+        val fcfRoh = letzte.mapIndexedNotNull { i, x -> fcfBeforeInterest(x, laufendNutzen = i == letzte.lastIndex)?.let { x to it } }
         if (fcfRoh.isEmpty()) return nicht(m, Grund.KEINE_DATEN)
-        val fcfs = fcfRoh.map { (x, v) -> v - Aktienverguetung.abzug(x, sbcAb) }
-        val abzugSumme = fcfRoh.sumOf { (x, _) -> Aktienverguetung.abzug(x, sbcAb) }
+        val fcfs = fcfRoh.map { (x, v) -> v - Aktienverguetung.sbcDeduction(x, sbcAb) }
+        val abzugSumme = fcfRoh.sumOf { (x, _) -> Aktienverguetung.sbcDeduction(x, sbcAb) }
         val sbcAnteil = fcfRoh.sumOf { it.second }.takeIf { abzugSumme > 0.0 && it > 0.0 }?.let { abzugSumme / it * 100.0 }
         val basisFcf = fcfs.average()
         if (!(basisFcf > 0.0)) return nicht(m, Grund.KEIN_CASHFLOW)
 
         // Growth from real calendar years (FCF, otherwise earnings, otherwise revenue), capped at 0 to 20 %
         val reihe = bereinigt.takeLast(Bewertungsmodelle.WACHSTUM_JAHRE)
-        val gRoh = cagrDatiert(reihe.mapNotNull { x -> fcfVon(x, false)?.let { x.ende to it } })
-            ?: cagrDatiert(reihe.mapNotNull { x -> ok(x.nettogewinn)?.let { x.ende to it } })
-            ?: cagrDatiert(reihe.mapNotNull { x -> ok(x.umsatz)?.let { x.ende to it } })
-            ?: Bewertungsmodelle.wachstum(bereinigt)
+        val gRoh = datedCagr(reihe.mapNotNull { x -> fcfOf(x, false)?.let { x.ende to it } })
+            ?: datedCagr(reihe.mapNotNull { x -> ok(x.nettogewinn)?.let { x.ende to it } })
+            ?: datedCagr(reihe.mapNotNull { x -> ok(x.umsatz)?.let { x.ende to it } })
+            ?: Bewertungsmodelle.growthOf(bereinigt)
             ?: return nicht(m, Grund.KEINE_DATEN)
         // [0.90] At most as high as the growth of the DCF history (15 %): at 20 % Nestle stood at 355 $, 3.5 times the price, the DCF at 98 $
         val shrink = Bewertungsmodelle.shrinkRate(e)
@@ -538,10 +538,10 @@ object Bewertungsmodelle085 {
         }
         val endwert = cf * (1.0 + gt / 100.0) / ((r - gt) / 100.0) / (1.0 + r / 100.0).pow(2 * FCF_PHASE)
         val l = bereinigt.last()
-        val nettokasse = kasseAktuell(e, l) - schuldenAktuell(e, l)
+        val nettokasse = currentCash(e, l) - currentDebt(e, l)
         val wert = (evSumme + endwert + nettokasse) / a
 
-        val fcfAktuell = fcfVorZinsen(l, laufendNutzen = true)?.let { it - Aktienverguetung.abzug(l, sbcAb) }?.takeIf { it > 0.0 } ?: basisFcf
+        val fcfAktuell = fcfBeforeInterest(l, laufendNutzen = true)?.let { it - Aktienverguetung.sbcDeduction(l, sbcAb) }?.takeIf { it > 0.0 } ?: basisFcf
         val fcfYield = e.kurs?.takeIf { it > 0.0 && it.isFinite() }?.let { k ->
             val evAkt = k * a - nettokasse
             if (evAkt > 0.0) fcfAktuell / evAkt * 100.0 else null
@@ -552,7 +552,7 @@ object Bewertungsmodelle085 {
             add(Annahme(Art.WACHSTUM_KURZ, g))
             add(Annahme(Art.WACHSTUM_LANG, gt))
             add(Annahme(Art.NETTOKASSE_JE_AKTIE, nettokasse / a))
-            addAll(satzAnnahmen(waccErg.satz))
+            addAll(rateAssumptions(waccErg.satz))
             if (sbcAnteil != null) add(Annahme(Art.SBC_ABZUG, sbcAnteil))
         }
         return mit(m, wert, annahmen)
@@ -560,20 +560,20 @@ object Bewertungsmodelle085 {
 
     // Entity FCF reverse DCF: searches for the implied 10-year FCF growth g* that justifies the current enterprise value.
     fun fcfReverseDcf(e: Bewertungsmodelle.Eingabe, waccErg: WaccErgebnis = wacc(e)): FcfReverseDcfErgebnis? {
-        if (!Bewertungsrouter.passt(e, Modell.FCF_YIELD)) return null
+        if (!Bewertungsrouter.fitsTo(e, Modell.FCF_YIELD)) return null
         val kurs = e.kurs?.takeIf { it > 0.0 && it.isFinite() } ?: return null
-        val a = aktienZahl(e) ?: return null
-        val bereinigt = Qualitaet.einheitBereinigt(e.jahre).sortedBy { it.ende }
+        val a = shareCount(e) ?: return null
+        val bereinigt = Qualitaet.unitCorrected(e.jahre).sortedBy { it.ende }
         val l = bereinigt.lastOrNull() ?: return null
-        val fcf0 = fcfVorZinsen(l, laufendNutzen = true)?.let { it - Aktienverguetung.abzug(l, Aktienverguetung.abziehen(e.jahre, e.sbcModus)) }?.takeIf { it > 0.0 } ?: return null
-        val nettokasse = kasseAktuell(e, l) - schuldenAktuell(e, l)
+        val fcf0 = fcfBeforeInterest(l, laufendNutzen = true)?.let { it - Aktienverguetung.sbcDeduction(l, Aktienverguetung.shouldDeductSbc(e.jahre, e.sbcModus)) }?.takeIf { it > 0.0 } ?: return null
+        val nettokasse = currentCash(e, l) - currentDebt(e, l)
         val ev = kurs * a - nettokasse
         if (!(ev > 0.0) || !ev.isFinite()) return null
         val waccPct = maxOf(waccErg.wacc, FCF_DAUERWACHSTUM + 1.5)
         val r = waccPct / 100.0
         val gt = minOf(FCF_DAUERWACHSTUM, waccPct - 1.5) / 100.0
 
-        fun evBei(gProzent: Double): Double {
+        fun evAtGrowth(gProzent: Double): Double {
             val g = gProzent / 100.0
             var cf = fcf0
             var summe = 0.0
@@ -589,19 +589,19 @@ object Bewertungsmodelle085 {
         val evFcf = ev / fcf0
         var lo = REVERSE_DCF_MIN
         var hi = REVERSE_DCF_MAX
-        if (evBei(lo) >= ev) return FcfReverseDcfErgebnis(lo, true, fcfYieldEv, evFcf, waccPct)
-        if (evBei(hi) <= ev) return FcfReverseDcfErgebnis(hi, true, fcfYieldEv, evFcf, waccPct)
+        if (evAtGrowth(lo) >= ev) return FcfReverseDcfErgebnis(lo, true, fcfYieldEv, evFcf, waccPct)
+        if (evAtGrowth(hi) <= ev) return FcfReverseDcfErgebnis(hi, true, fcfYieldEv, evFcf, waccPct)
         repeat(80) {
             val mid = (lo + hi) / 2.0
-            if (evBei(mid) < ev) lo = mid else hi = mid
+            if (evAtGrowth(mid) < ev) lo = mid else hi = mid
         }
         return FcfReverseDcfErgebnis((lo + hi) / 2.0, false, fcfYieldEv, evFcf, waccPct)
     }
 
     // ---------------------------------------------------------------- 2. ROIC-WACC spread & EVA valuation
 
-    private fun investiertesKapital(j: Qualitaet.Jahr): Double? {
-        Kapitalkennzahlen.investiertesKapital(j)?.let { return it }
+    private fun investedCapital(j: Qualitaet.Jahr): Double? {
+        Kapitalkennzahlen.investedCapital(j)?.let { return it }
         val ta = ok(j.bilanzsumme) ?: return null
         val cl = ok(j.kurzfristSchulden) ?: 0.0
         val kasse = ok(j.kasse) ?: 0.0
@@ -609,12 +609,12 @@ object Bewertungsmodelle085 {
         return ic.takeIf { it.isFinite() && it > 0.0 }
     }
 
-    fun evaAnalyse(e: Bewertungsmodelle.Eingabe, waccErg: WaccErgebnis = wacc(e)): EvaAnalyse? {
-        if (!Bewertungsrouter.passt(e, Modell.EVA)) return null
-        val bereinigt = Qualitaet.einheitBereinigt(e.jahre)
+    fun evaAnalysis(e: Bewertungsmodelle.Eingabe, waccErg: WaccErgebnis = wacc(e)): EvaAnalyse? {
+        if (!Bewertungsrouter.fitsTo(e, Modell.EVA)) return null
+        val bereinigt = Qualitaet.unitCorrected(e.jahre)
         val l = bereinigt.maxByOrNull { it.ende } ?: return null
         val ebit = ok(l.ebit) ?: return null
-        val ic = investiertesKapital(l) ?: return null
+        val ic = investedCapital(l) ?: return null
         val steuer = l.steuersatz?.takeIf { it.isFinite() && it in 0.0..0.5 } ?: waccErg.steuersatz
         val nopat = ebit * (1.0 - steuer)
         val roic = nopat / ic * 100.0
@@ -624,24 +624,24 @@ object Bewertungsmodelle085 {
         return EvaAnalyse(roic, waccErg.wacc, spread, eva, ic, nopat, waccErg.laenderPraemie, spread > 0.0)
     }
 
-    fun evaBewertung(e: Bewertungsmodelle.Eingabe, waccErg: WaccErgebnis = wacc(e)): Ergebnis {
+    fun evaValuation(e: Bewertungsmodelle.Eingabe, waccErg: WaccErgebnis = wacc(e)): Ergebnis {
         val m = Modell.EVA
-        if (!Bewertungsrouter.passt(e, m)) return nicht(m, Grund.UNPASSENDE_GATTUNG)
-        val a = aktienZahl(e) ?: return nicht(m, Grund.KEINE_DATEN)
-        val analyse = evaAnalyse(e, waccErg) ?: return nicht(m, Grund.KEINE_DATEN)
+        if (!Bewertungsrouter.fitsTo(e, m)) return nicht(m, Grund.UNPASSENDE_GATTUNG)
+        val a = shareCount(e) ?: return nicht(m, Grund.KEINE_DATEN)
+        val analyse = evaAnalysis(e, waccErg) ?: return nicht(m, Grund.KEINE_DATEN)
         val roicGekappt = analyse.roic.coerceIn(-50.0, EVA_ROIC_MAX)
         val evaGekappt = (roicGekappt - analyse.wacc) / 100.0 * analyse.investiertesKapital
         val nenner = 1.0 + analyse.wacc / 100.0 - EVA_OMEGA
         val ev = analyse.investiertesKapital + evaGekappt / nenner
-        val l = Qualitaet.einheitBereinigt(e.jahre).maxByOrNull { it.ende }
-        val nettokasse = kasseAktuell(e, l) - schuldenAktuell(e, l)
+        val l = Qualitaet.unitCorrected(e.jahre).maxByOrNull { it.ende }
+        val nettokasse = currentCash(e, l) - currentDebt(e, l)
         val wert = (ev + nettokasse) / a
         val annahmen = buildList {
             add(Annahme(Art.ROIC, roicGekappt, true))
             add(Annahme(Art.WACC, analyse.wacc, true))
             add(Annahme(Art.SPREAD, roicGekappt - analyse.wacc))
             add(Annahme(Art.EVA_JE_AKTIE, evaGekappt / a))
-            addAll(satzAnnahmen(waccErg.satz))
+            addAll(rateAssumptions(waccErg.satz))
         }
         return mit(m, wert, annahmen)
     }
@@ -664,7 +664,7 @@ object Bewertungsmodelle085 {
     }
 
     // FFO payout ratio in percent (replaces the distorted EPS ratio for REITs).
-    fun reitFfoQuote(j: Qualitaet.Jahr): Double? {
+    fun reitFfoRatio(j: Qualitaet.Jahr): Double? {
         val f = ffo(j)?.takeIf { it > 0.0 } ?: return null
         val div = ok(j.dividenden)?.takeIf { it > 0.0 } ?: return null
         return (div / f * 100.0).takeIf { it.isFinite() }
@@ -672,23 +672,23 @@ object Bewertungsmodelle085 {
 
     fun reitPFfo(e: Bewertungsmodelle.Eingabe): Ergebnis {
         val m = Modell.REIT_P_FFO
-        if (!Bewertungsrouter.passt(e, m)) return nicht(m, Grund.UNPASSENDE_GATTUNG)
-        val a = aktienZahl(e) ?: return nicht(m, Grund.KEINE_DATEN)
+        if (!Bewertungsrouter.fitsTo(e, m)) return nicht(m, Grund.UNPASSENDE_GATTUNG)
+        val a = shareCount(e) ?: return nicht(m, Grund.KEINE_DATEN)
         if (e.kursHistorie.isEmpty()) return nicht(m, Grund.KEINE_KURSHISTORIE)
-        val bereinigt = Qualitaet.einheitBereinigt(e.jahre)
+        val bereinigt = Qualitaet.unitCorrected(e.jahre)
         // [0.90] US companies with an SEC series: median from the whole SEC history (FFO equals earnings plus depreciation), Yahoo only as fallback
-        val sec = Bewertungsmodelle.secHistorie(e, false, { it.ffo }, REIT_P_FFO_OBERGRENZE)
+        val sec = Bewertungsmodelle.secMultipleHistory(e, false, { it.ffo }, REIT_P_FFO_OBERGRENZE)
         if (sec != null) {
             val l = bereinigt.sortedBy { it.ende }.lastOrNull() ?: return nicht(m, Grund.KEINE_DATEN)
             val ffoAktuell = ffo(l)?.takeIf { it > 0.0 } ?: return nicht(m, Grund.KEIN_CASHFLOW)
             val ffoJe = ffoAktuell / a
             return mit(m, sec.median * ffoJe, listOf(Annahme(Art.P_FFO, sec.median, true), Annahme(Art.FFO_JE_AKTIE, ffoJe, true), Annahme(Art.JAHRE, sec.jahre)))
         }
-        if (GewinnSchnitt.splitUngeklaert(bereinigt, e.splits, a)) return nicht(m, Grund.SPLIT)
+        if (GewinnSchnitt.isSplitUnresolved(bereinigt, e.splits, a)) return nicht(m, Grund.SPLIT)
         val j = bereinigt.sortedBy { it.ende }.takeLast(Bewertungsmodelle.HISTORIE_MAX)
         val mult = j.mapNotNull { x ->
-            val k = kursAm(e, x.ende) ?: return@mapNotNull null
-            val st = GewinnSchnitt.aktienHeute(x, e.splits, a) ?: return@mapNotNull null
+            val k = priceOnDay(e, x.ende) ?: return@mapNotNull null
+            val st = GewinnSchnitt.sharesInTodaysTerms(x, e.splits, a) ?: return@mapNotNull null
             val f = ffo(x)?.takeIf { it > 0.0 } ?: return@mapNotNull null
             val ffoJe = f / st
             (k / ffoJe).takeIf { it.isFinite() && it in 1.0..REIT_P_FFO_OBERGRENZE }
@@ -710,21 +710,21 @@ object Bewertungsmodelle085 {
 
     fun reitAffo(e: Bewertungsmodelle.Eingabe): Ergebnis {
         val m = Modell.REIT_AFFO
-        if (!Bewertungsrouter.passt(e, m)) return nicht(m, Grund.UNPASSENDE_GATTUNG)
-        val a = aktienZahl(e) ?: return nicht(m, Grund.KEINE_DATEN)
-        val bereinigt = Qualitaet.einheitBereinigt(e.jahre).sortedBy { it.ende }
+        if (!Bewertungsrouter.fitsTo(e, m)) return nicht(m, Grund.UNPASSENDE_GATTUNG)
+        val a = shareCount(e) ?: return nicht(m, Grund.KEINE_DATEN)
+        val bereinigt = Qualitaet.unitCorrected(e.jahre).sortedBy { it.ende }
         // [0.90] AFFO per share of the respective year (share count of the year), not the sum divided by today's shares: with capital increases the base would be too high
-        val affos = bereinigt.takeLast(Bewertungsmodelle.DCF_FCF_JAHRE).mapNotNull { x -> affo(x)?.let { f -> f / (GewinnSchnitt.aktienHeute(x, e.splits, a) ?: a) } }
+        val affos = bereinigt.takeLast(Bewertungsmodelle.DCF_FCF_JAHRE).mapNotNull { x -> affo(x)?.let { f -> f / (GewinnSchnitt.sharesInTodaysTerms(x, e.splits, a) ?: a) } }
         if (affos.isEmpty()) return nicht(m, Grund.KEINE_DATEN)
         val basis = affos.average()
         if (!(basis > 0.0)) return nicht(m, Grund.KEIN_CASHFLOW)
         // [0.90] Growth of FFO per share, not of total FFO: capital increases inflate the total (Realty Income: 12.1 % total, minus 0.1 % per share)
         val ffoPaare = bereinigt.takeLast(Bewertungsmodelle.WACHSTUM_JAHRE).mapNotNull { x ->
-            val st = GewinnSchnitt.aktienHeute(x, e.splits, a) ?: return@mapNotNull null
+            val st = GewinnSchnitt.sharesInTodaysTerms(x, e.splits, a) ?: return@mapNotNull null
             ffo(x)?.let { f -> x.ende to f / st }
         }
-        val g = (cagrDatiert(ffoPaare) ?: REIT_DAUERWACHSTUM).coerceIn(0.0, REIT_WACHSTUM_MAX)
-        val satz = Kapitalkosten.satz(e)
+        val g = (datedCagr(ffoPaare) ?: REIT_DAUERWACHSTUM).coerceIn(0.0, REIT_WACHSTUM_MAX)
+        val satz = Kapitalkosten.sentenceOrRate(e)
         val r = satz.eigenkapital
         val gt = REIT_DAUERWACHSTUM
         var cf = basis
@@ -742,23 +742,23 @@ object Bewertungsmodelle085 {
                 Annahme(Art.WACHSTUM_KURZ, g, true),
                 Annahme(Art.DISKONTSATZ, r),
                 Annahme(Art.WACHSTUM_LANG, gt),
-            ) + satzAnnahmen(satz),
+            ) + rateAssumptions(satz),
         )
     }
 
     // ---------------------------------------------------------------- 4. 2-phase dividend H-model & total shareholder yield
 
-    internal fun dividendenWachstum(e: Bewertungsmodelle.Eingabe): Double? {
+    internal fun dividendGrowth(e: Bewertungsmodelle.Eingabe): Double? {
         // [0.90] The number of the page (ex-dates) before the calculation from the financial statements: one number for one quantity (Apple 5.0 against 3.9 %, NVIDIA 20.1 against 35.4 %)
         e.dividendenWachstumSeite?.takeIf { it.isFinite() }?.let { return it }
-        val a = aktienZahl(e)
-        val bereinigt = Qualitaet.einheitBereinigt(e.jahre).sortedBy { it.ende }.takeLast(Bewertungsmodelle.WACHSTUM_JAHRE)
+        val a = shareCount(e)
+        val bereinigt = Qualitaet.unitCorrected(e.jahre).sortedBy { it.ende }.takeLast(Bewertungsmodelle.WACHSTUM_JAHRE)
         val jeAktie = bereinigt.mapNotNull { x ->
             val d = ok(x.dividenden)?.takeIf { it > 0.0 } ?: return@mapNotNull null
-            val st = GewinnSchnitt.aktienHeute(x, e.splits, a) ?: a ?: return@mapNotNull null
+            val st = GewinnSchnitt.sharesInTodaysTerms(x, e.splits, a) ?: a ?: return@mapNotNull null
             x.ende to (d / st)
         }
-        return cagrDatiert(jeAktie, minJahre = 3)
+        return datedCagr(jeAktie, minJahre = 3)
     }
 
     fun dividendHModel(e: Bewertungsmodelle.Eingabe): Ergebnis {
@@ -772,7 +772,7 @@ object Bewertungsmodelle085 {
         val sortiert = e.jahre.sortedBy { it.ende }
         val letzte = sortiert.takeLast(Bewertungsmodelle.GORDON_GEWINNJAHRE).mapNotNull { ok(it.nettogewinn) }
         val reitQuoteOk = e.gattung == Bewertungsmodelle.Gattung.REIT &&
-            (sortiert.lastOrNull()?.let { reitFfoQuote(it) }?.let { it <= 95.0 } ?: true)
+            (sortiert.lastOrNull()?.let { reitFfoRatio(it) }?.let { it <= 95.0 } ?: true)
         val ausschuettungOk = reitQuoteOk || e.ausschuettung <= 0.0 || e.ausschuettung <= Bewertungsmodelle.GORDON_AUSSCHUETTUNG_MAX
         val gewinneOk = e.gattung == Bewertungsmodelle.Gattung.REIT || (letzte.isNotEmpty() && letzte.all { it > 0.0 })
         val divJahre = sortiert.count { (it.dividenden ?: 0.0) > 0.0 }
@@ -781,10 +781,10 @@ object Bewertungsmodelle085 {
         }
 
         val d0 = dRate ?: (kurs!! * y / 100.0)
-        val satz = Kapitalkosten.satz(e)
+        val satz = Kapitalkosten.sentenceOrRate(e)
         val r = satz.eigenkapital
         val gL = minOf(H_MODEL_G_LANG, r - H_MODEL_ABSTAND_MIN)
-        val gRoh = dividendenWachstum(e) ?: Bewertungsmodelle.wachstum(e) ?: gL
+        val gRoh = dividendGrowth(e) ?: Bewertungsmodelle.growthOf(e) ?: gL
         val gS = gRoh.coerceIn(gL, H_MODEL_G_KURZ_MAX)
         val wert = (d0 * (1.0 + gL / 100.0) + d0 * H_MODEL_HALBWERTSZEIT * (gS - gL) / 100.0) / ((r - gL) / 100.0)
         return mit(
@@ -795,16 +795,16 @@ object Bewertungsmodelle085 {
                 Annahme(Art.WACHSTUM_LANG, gL),
                 Annahme(Art.HALBWERTSZEIT, H_MODEL_HALBWERTSZEIT),
                 Annahme(Art.DISKONTSATZ, r),
-            ) + satzAnnahmen(satz),
+            ) + rateAssumptions(satz),
         )
     }
 
     fun shareholderYield(e: Bewertungsmodelle.Eingabe): ShareholderYieldErgebnis? {
         val kurs = e.kurs?.takeIf { it > 0.0 && it.isFinite() } ?: return null
-        val a = aktienZahl(e) ?: return null
+        val a = shareCount(e) ?: return null
         val boersenwert = kurs * a
         if (!(boersenwert > 0.0)) return null
-        val l = Qualitaet.einheitBereinigt(e.jahre).maxByOrNull { it.ende }
+        val l = Qualitaet.unitCorrected(e.jahre).maxByOrNull { it.ende }
         val divRendite = when {
             e.dividendenrendite > 0.0 && e.dividendenrendite.isFinite() -> e.dividendenrendite
             l?.dividenden != null && l.dividenden > 0.0 && l.dividenden.isFinite() -> l.dividenden / boersenwert * 100.0
@@ -813,14 +813,14 @@ object Bewertungsmodelle085 {
         val rueckkaufRendite = l?.rueckkauf?.takeIf { it > 0.0 && it.isFinite() }?.let { it / boersenwert * 100.0 } ?: 0.0
         val gesamt = divRendite + rueckkaufRendite
         if (!(gesamt > 0.0)) return null
-        val divWachstum = if (divRendite > 0.0) dividendenWachstum(e) else null
+        val divWachstum = if (divRendite > 0.0) dividendGrowth(e) else null
         val chowder = if (divRendite > 0.0 && divWachstum != null) divRendite + divWachstum else null
         return ShareholderYieldErgebnis(divRendite, rueckkaufRendite, gesamt, divWachstum, chowder)
     }
 
     // ---------------------------------------------------------------- 5A. Rule of 40 (software / SaaS)
 
-    fun istSaas(sektor: String, branche: String): Boolean {
+    fun isSaas(sektor: String, branche: String): Boolean {
         val s = sektor.lowercase(Locale.ROOT)
         val b = branche.lowercase(Locale.ROOT)
         return listOf("software", "saas", "cloud", "information technology services").any { b.contains(it) } ||
@@ -828,15 +828,15 @@ object Bewertungsmodelle085 {
     }
 
     fun ruleOf40(e: Bewertungsmodelle.Eingabe): RuleOf40Ergebnis? {
-        if (!Bewertungsrouter.passt(e, Modell.RULE_OF_40_EV_UMSATZ)) return null
-        val bereinigt = Qualitaet.einheitBereinigt(e.jahre).sortedBy { it.ende }
+        if (!Bewertungsrouter.fitsTo(e, Modell.RULE_OF_40_EV_UMSATZ)) return null
+        val bereinigt = Qualitaet.unitCorrected(e.jahre).sortedBy { it.ende }
         if (bereinigt.size < 2) return null
         val l = bereinigt.last()
         val v = bereinigt[bereinigt.size - 2]
         val uNeu = ok(l.umsatz)?.takeIf { it > 0.0 } ?: return null
         val uAlt = ok(v.umsatz)?.takeIf { it > 0.0 } ?: return null
         val wachstum = (uNeu / uAlt - 1.0) * 100.0
-        val fcf = fcfVon(l, laufendNutzen = true)
+        val fcf = fcfOf(l, laufendNutzen = true)
         val ebit = ok(l.ebit)
         val (marge, ausFcf) = when {
             fcf != null -> (fcf / uNeu * 100.0) to true
@@ -851,23 +851,23 @@ object Bewertungsmodelle085 {
             else -> RuleOf40Stufe.SCHWACH
         }
         val fairesEvUmsatz = maxOf(1.0, 0.20 * punktzahl - 2.0)
-        val a = aktienZahl(e)
+        val a = shareCount(e)
         val aktuellesEvUmsatz = if (e.kurs != null && e.kurs > 0.0 && a != null) {
-            val ev = e.kurs * a + schuldenAktuell(e, l) - kasseAktuell(e, l)
+            val ev = e.kurs * a + currentDebt(e, l) - currentCash(e, l)
             if (ev > 0.0) ev / uNeu else null
         } else null
         return RuleOf40Ergebnis(punktzahl, wachstum, marge, ausFcf, stufe, fairesEvUmsatz, aktuellesEvUmsatz)
     }
 
-    fun ruleOf40Bewertung(e: Bewertungsmodelle.Eingabe): Ergebnis {
+    fun ruleOf40Valuation(e: Bewertungsmodelle.Eingabe): Ergebnis {
         val m = Modell.RULE_OF_40_EV_UMSATZ
-        if (!Bewertungsrouter.passt(e, m)) return nicht(m, Grund.KEIN_SAAS)
-        val a = aktienZahl(e) ?: return nicht(m, Grund.KEINE_DATEN)
+        if (!Bewertungsrouter.fitsTo(e, m)) return nicht(m, Grund.KEIN_SAAS)
+        val a = shareCount(e) ?: return nicht(m, Grund.KEINE_DATEN)
         val r40 = ruleOf40(e) ?: return nicht(m, Grund.KEINE_DATEN)
-        val l = Qualitaet.einheitBereinigt(e.jahre).maxByOrNull { it.ende } ?: return nicht(m, Grund.KEINE_DATEN)
+        val l = Qualitaet.unitCorrected(e.jahre).maxByOrNull { it.ende } ?: return nicht(m, Grund.KEINE_DATEN)
         val umsatz = ok(l.umsatz)?.takeIf { it > 0.0 } ?: return nicht(m, Grund.KEINE_DATEN)
         val evFair = r40.fairesEvUmsatz * umsatz
-        val wert = (evFair - schuldenAktuell(e, l) + kasseAktuell(e, l)) / a
+        val wert = (evFair - currentDebt(e, l) + currentCash(e, l)) / a
         return mit(
             m, wert,
             listOf(
@@ -882,7 +882,7 @@ object Bewertungsmodelle085 {
     // Crisis-proof insolvency score (Ohlson 1980): offsets negative book equity (X = 1) against size, cash flow (CFO/TL)
     // and profitability (NI/TA) instead of blindly marking buyback companies as a bankruptcy case. Not for banks/insurers.
     fun ohlsonOScore(jahreRoh: List<Qualitaet.Jahr>, berichtInDollar: Double? = null): OhlsonErgebnis? {
-        val jahre = Qualitaet.einheitBereinigt(jahreRoh).sortedBy { it.ende }
+        val jahre = Qualitaet.unitCorrected(jahreRoh).sortedBy { it.ende }
         if (jahre.size < 2) return null
         val j = jahre.last()
         val v = jahre[jahre.size - 2]
@@ -923,75 +923,75 @@ object Bewertungsmodelle085 {
 
     // ---------------------------------------------------------------- Overall evaluation & integration
 
-    fun alle(e: Bewertungsmodelle.Eingabe): Stand {
+    fun allOf(e: Bewertungsmodelle.Eingabe): Stand {
         val waccErg = wacc(e)
         val roh = if (e.jeAktieGesperrt) {
             Modell.entries.map { nicht(it, Grund.KEINE_DATEN) }
         } else {
             listOf(
-                evFcfHistorie(e),
-                fcfYieldBewertung(e, waccErg),
-                evaBewertung(e, waccErg),
+                historicalEvFcf(e),
+                fcfYieldValuation(e, waccErg),
+                evaValuation(e, waccErg),
                 reitPFfo(e),
                 reitAffo(e),
                 dividendHModel(e),
-                ruleOf40Bewertung(e),
-            ).plus(Bewertungsmodelle090.modelle(e)).plus(Bewertungsmodelle090Paket4.modelle(e)).plus(GrowthFade.evaluate(e)).map { r ->
+                ruleOf40Valuation(e),
+            ).plus(Bewertungsmodelle090.modelsOf(e)).plus(Bewertungsmodelle090Paket4.modelsOf(e)).plus(GrowthFade.evaluate(e)).map { r ->
                 val w = r.wertJeAktie
                 // [0.90] The band price divided by five to price times five also applies to side values (Weiss 3,333 $ at a price of 124 $, Bazin 0.44 $); only the
                 // strict lower limits (net-net, NNWC) lie far below the price by design
-                if (r.anwendbar && w != null && r.modell != Modell.NNWC && !Bewertungsmodelle.plausibel(w, e.kurs)) {
-                    nicht(r.modell, Grund.UNPLAUSIBEL, r.annahmen).copy(rawValue = w, nebenwert = r.nebenwert || Bewertungsrouter.rolle(e, r.modell) == Bewertungsrouter.Rolle.NEBENWERT)
-                } else if (r.anwendbar && !r.nebenwert && Bewertungsrouter.rolle(e, r.modell) == Bewertungsrouter.Rolle.NEBENWERT) r.copy(nebenwert = true)
+                if (r.anwendbar && w != null && r.modell != Modell.NNWC && !Bewertungsmodelle.isPlausible(w, e.kurs)) {
+                    nicht(r.modell, Grund.UNPLAUSIBEL, r.annahmen).copy(rawValue = w, nebenwert = r.nebenwert || Bewertungsrouter.roleOf(e, r.modell) == Bewertungsrouter.Rolle.NEBENWERT)
+                } else if (r.anwendbar && !r.nebenwert && Bewertungsrouter.roleOf(e, r.modell) == Bewertungsrouter.Rolle.NEBENWERT) r.copy(nebenwert = true)
                 // [0.90] History model with too short a series (fewer than HISTORIE_JAHRE_MIN years): shows its value but does not count
                 else if (r.anwendbar && !r.nebenwert && r.modell.name in Bewertungsrouter.HISTORIE_MODELLE &&
-                    Bewertungsrouter.historieZuKurz(r.annahmen.firstOrNull { it.art == Art.JAHRE }?.wert)
+                    Bewertungsrouter.isHistoryTooShort(r.annahmen.firstOrNull { it.art == Art.JAHRE }?.wert)
                 ) r.copy(nebenwert = true) else r
             }.let { liste ->
                 // The H-model only counts if neither Gordon nor the total payout model (both calculate with the same dividend) is in the range
                 val tpZaehlt = liste.any { it.modell == Modell.TOTAL_PAYOUT && it.zaehlt && it.anwendbar }
-                liste.map { r -> if (r.modell == Modell.DIVIDEND_H_MODEL && r.anwendbar && (tpZaehlt || gordonZaehlt(e))) r.copy(nebenwert = true) else r }
+                liste.map { r -> if (r.modell == Modell.DIVIDEND_H_MODEL && r.anwendbar && (tpZaehlt || gordonCounts(e))) r.copy(nebenwert = true) else r }
             }
         }
-        val ohlson = if (e.gattung == Bewertungsmodelle.Gattung.BANK || Qualitaet.ausgenommen(e.sektor, e.branche)) null else ohlsonOScore(e.jahre, e.berichtInDollar)
+        val ohlson = if (e.gattung == Bewertungsmodelle.Gattung.BANK || Qualitaet.isExcludedByTemplate(e.sektor, e.branche)) null else ohlsonOScore(e.jahre, e.berichtInDollar)
         return Stand(
             modelle = roh,
             wacc = waccErg,
             fcfReverseDcf = if (e.jeAktieGesperrt) null else fcfReverseDcf(e, waccErg),
-            evaAnalyse = if (e.jeAktieGesperrt) null else evaAnalyse(e, waccErg),
+            evaAnalyse = if (e.jeAktieGesperrt) null else evaAnalysis(e, waccErg),
             shareholderYield = if (e.jeAktieGesperrt) null else shareholderYield(e),
             ruleOf40 = if (e.jeAktieGesperrt) null else ruleOf40(e),
             ohlson = ohlson,
-            zusatz = Bewertungsmodelle090.zusatz(e),
-            kurzeHistorie = if (e.jeAktieGesperrt) emptySet() else kurzeHistorie(e),
+            zusatz = Bewertungsmodelle090.extrasOf(e),
+            kurzeHistorie = if (e.jeAktieGesperrt) emptySet() else shortHistoryModels(e),
         )
     }
 
     // [0.90] Base models of the own history (P/E, EV/EBIT, P/S) with a value and fewer than HISTORIE_JAHRE_MIN years of series
-    internal fun kurzeHistorie(e: Bewertungsmodelle.Eingabe): Set<Bewertungsmodelle.Modell> =
+    internal fun shortHistoryModels(e: Bewertungsmodelle.Eingabe): Set<Bewertungsmodelle.Modell> =
         listOf(Bewertungsmodelle.Modell.KGV_HISTORIE, Bewertungsmodelle.Modell.EV_EBIT_HISTORIE, Bewertungsmodelle.Modell.KUV_HISTORIE).filter { m ->
-            Bewertungsrouter.passt(e, m) && Bewertungsmodelle.einzelnHistorie(m, e).let { r ->
-                r.anwendbar && Bewertungsrouter.historieZuKurz(r.annahmen.firstOrNull { it.art == Bewertungsmodelle.Art.JAHRE }?.wert)
+            Bewertungsrouter.fitsTo(e, m) && Bewertungsmodelle.singleModelHistory(m, e).let { r ->
+                r.anwendbar && Bewertungsrouter.isHistoryTooShort(r.annahmen.firstOrNull { it.art == Bewertungsmodelle.Art.JAHRE }?.wert)
             }
         }.toSet()
 
     // [0.90] Gordon and H-model both calculate with the dividend. Gordon counts towards the range; the H-model only if Gordon delivers no
     // plausible value (for example payout outside 25 to 90 %), otherwise it is shown as a side value. Also applies to banks.
-    fun gordonZaehlt(e: Bewertungsmodelle.Eingabe): Boolean {
-        if (e.jeAktieGesperrt || !Bewertungsrouter.passt(e, Bewertungsmodelle.Modell.GORDON)) return false
+    fun gordonCounts(e: Bewertungsmodelle.Eingabe): Boolean {
+        if (e.jeAktieGesperrt || !Bewertungsrouter.fitsTo(e, Bewertungsmodelle.Modell.GORDON)) return false
         val g = Bewertungsmodelle.gordon(e)
         val w = g.wertJeAktie
-        return g.anwendbar && w != null && w > 0.0 && Bewertungsmodelle.plausibel(w, e.kurs)
+        return g.anwendbar && w != null && w > 0.0 && Bewertungsmodelle.isPlausible(w, e.kurs)
     }
 
     // Values of the 0.85 models that count towards the overall range.
-    fun werte(stand: Stand): List<Double> =
+    fun valuesOf(stand: Stand): List<Double> =
         stand.modelle.filter { it.zaehlt && it.anwendbar }
             .mapNotNull { it.wertJeAktie?.takeIf { v -> v > 0.0 && v.isFinite() } }
 
     // Combined overall valuation from base and 0.85 models:
     // for REITs the specific AFFO model replaces the unsuitable standard DCF as soon as AFFO is available.
-    fun gesamtMitErweiterung(
+    fun totalWithExtensions(
         basis: List<Bewertungsmodelle.Ergebnis>,
         stand: Stand,
         gattung: Bewertungsmodelle.Gattung,
@@ -999,11 +999,11 @@ object Bewertungsmodelle085 {
         waage: Int? = null,
         kennzahlenFehlen: Boolean = false,
     ): Bewertungsmodelle.Gesamt? {
-        val gefilterteBasis = basis.filterNot { it.modell in ersetzt(stand, gattung) }
+        val gefilterteBasis = basis.filterNot { it.modell in replacedModels(stand, gattung) }
         // For banks the excess return value counts for the bank trap like the residual income that it replaces in the range
         val bilanz = stand.modelle.firstOrNull { it.modell == Modell.EXCESS_RETURN && it.zaehlt && it.anwendbar }?.wertJeAktie
-        return Bewertungsmodelle.gesamt(
-            gefilterteBasis, kurs, waage, kennzahlenFehlen, werte(stand), bilanz, ValuationFamilies.combine(votes(gefilterteBasis, stand, kurs), kurs),
+        return Bewertungsmodelle.overallOf(
+            gefilterteBasis, kurs, waage, kennzahlenFehlen, valuesOf(stand), bilanz, ValuationFamilies.combine(votes(gefilterteBasis, stand, kurs), kurs),
         )
     }
 
@@ -1013,11 +1013,11 @@ object Bewertungsmodelle085 {
         // A history from too few years never counts, so it has no vote at the edge either; the same for Gordon if the H-model counts instead of it
         val hModel = stand.modelle.any { it.modell == Modell.DIVIDEND_H_MODEL && it.zaehlt && it.anwendbar }
         val more = stand.modelle.filter { it.zaehlt }.filterNot {
-            !it.anwendbar && it.modell.name in Bewertungsrouter.HISTORIE_MODELLE && Bewertungsrouter.historieZuKurz(it.annahmen.firstOrNull { a -> a.art == Art.JAHRE }?.wert)
+            !it.anwendbar && it.modell.name in Bewertungsrouter.HISTORIE_MODELLE && Bewertungsrouter.isHistoryTooShort(it.annahmen.firstOrNull { a -> a.art == Art.JAHRE }?.wert)
         }
         val shortHistory = { r: Bewertungsmodelle.Ergebnis ->
             r.modell.name in Bewertungsrouter.HISTORIE_MODELLE &&
-                Bewertungsrouter.historieZuKurz(r.annahmen.firstOrNull { it.art == Bewertungsmodelle.Art.JAHRE }?.wert)
+                Bewertungsrouter.isHistoryTooShort(r.annahmen.firstOrNull { it.art == Bewertungsmodelle.Art.JAHRE }?.wert)
         }
         return ValuationFamilies.votes(
             base.filter { it.anwendbar }.mapNotNull { r -> r.wertJeAktie?.let { r.modell.name to it } } +
@@ -1032,25 +1032,25 @@ object Bewertungsmodelle085 {
     //  - REIT: the AFFO model replaces the standard DCF
     //  - Bank and insurer: excess return replaces residual income
     // The replaced rows remain visible, as a side value.
-    fun ersetzt(stand: Stand, gattung: Bewertungsmodelle.Gattung): Set<Bewertungsmodelle.Modell> {
-        fun hat(m: Modell) = stand.modelle.any { it.modell == m && it.zaehlt && it.anwendbar && (it.wertJeAktie ?: 0.0) > 0.0 }
+    fun replacedModels(stand: Stand, gattung: Bewertungsmodelle.Gattung): Set<Bewertungsmodelle.Modell> {
+        fun hasEntry(m: Modell) = stand.modelle.any { it.modell == m && it.zaehlt && it.anwendbar && (it.wertJeAktie ?: 0.0) > 0.0 }
         return buildSet {
             addAll(stand.kurzeHistorie)
-            if (gattung == Bewertungsmodelle.Gattung.REIT && hat(Modell.REIT_AFFO)) add(Bewertungsmodelle.Modell.DCF)
-            if (gattung == Bewertungsmodelle.Gattung.BANK && hat(Modell.EXCESS_RETURN)) add(Bewertungsmodelle.Modell.RESIDUAL)
+            if (gattung == Bewertungsmodelle.Gattung.REIT && hasEntry(Modell.REIT_AFFO)) add(Bewertungsmodelle.Modell.DCF)
+            if (gattung == Bewertungsmodelle.Gattung.BANK && hasEntry(Modell.EXCESS_RETURN)) add(Bewertungsmodelle.Modell.RESIDUAL)
             // Total payout calculates with dividend plus net buybacks and replaces Gordon (the same family) if the buybacks exceed the dividend
-            if (hat(Modell.TOTAL_PAYOUT)) add(Bewertungsmodelle.Modell.GORDON)
+            if (hasEntry(Modell.TOTAL_PAYOUT)) add(Bewertungsmodelle.Modell.GORDON)
         }
     }
 
     // All model values effective in the overall range (base + 0.85), sorted ascending.
-    fun kombinierteWerte(
+    fun combinedValues(
         basis: List<Bewertungsmodelle.Ergebnis>,
         stand: Stand,
         gattung: Bewertungsmodelle.Gattung,
     ): List<Double> {
-        val gefilterteBasis = basis.filterNot { it.modell in ersetzt(stand, gattung) }
-        return (Bewertungsmodelle.werte(gefilterteBasis) + werte(stand)).sorted()
+        val gefilterteBasis = basis.filterNot { it.modell in replacedModels(stand, gattung) }
+        return (Bewertungsmodelle.valuesOf(gefilterteBasis) + valuesOf(stand)).sorted()
     }
 
     // If the range of model values (highest divided by lowest) spreads beyond this factor, the verdict counts as mixed:
@@ -1083,35 +1083,35 @@ object Bewertungsmodelle085 {
 
         // Solid verdict with too broad a spread: "Uneinheitlich"
         val uneinheitlich: Boolean
-            get() = uneinheitlich(gesamt, streuFaktor)
+            get() = isInconsistent(gesamt, streuFaktor)
     }
 
     // [0.90] Uncertainty level by the number of valid models (model: Finbox, https://finbox.com/blog/introducing-finbox-uncertainty-levels-to-fair-value-estimates/):
     // from 6 normal, 4 to 5 elevated; below that there is no range and no verdict (Bewertungsmodelle.SPANNE_MIN_MODELLE).
     enum class Unsicherheit { NORMAL, ERHOEHT }
 
-    fun unsicherheit(anzahl: Int): Unsicherheit? = when {
+    fun uncertaintyFor(anzahl: Int): Unsicherheit? = when {
         anzahl >= 6 -> Unsicherheit.NORMAL
         anzahl >= Bewertungsmodelle.SPANNE_MIN_MODELLE -> Unsicherheit.ERHOEHT
         else -> null
     }
 
     // Spread for "Uneinheitlich": upper to lower quartile of the weighted votes, the same numbers as the shown range; without an overall value that of the values
-    fun spreadOf(gesamt: Bewertungsmodelle.Gesamt?, werte: List<Double>): Double? = gesamt?.combined?.spread ?: Runde17x.streuMass(werte)
+    fun spreadOf(gesamt: Bewertungsmodelle.Gesamt?, werte: List<Double>): Double? = gesamt?.combined?.spread ?: Runde17x.dispersionMeasure(werte)
 
-    fun uneinheitlich(gesamt: Bewertungsmodelle.Gesamt?, streuFaktor: Double?): Boolean =
-        gesamt != null && gesamt.einstufung != null && Runde17x.tragfaehig(gesamt.anzahl) && (streuFaktor ?: 0.0) > Runde17x.schwelleUneinheitlich(gesamt.anzahl)
+    fun isInconsistent(gesamt: Bewertungsmodelle.Gesamt?, streuFaktor: Double?): Boolean =
+        gesamt != null && gesamt.einstufung != null && Runde17x.isVerdictViable(gesamt.anzahl) && (streuFaktor ?: 0.0) > Runde17x.inconsistencyThreshold(gesamt.anzahl)
 
-    fun auswerten(e: Bewertungsmodelle.Eingabe, waage: Int?, kennzahlenFehlen: Boolean): Auswertung {
-        val basis = Bewertungsmodelle.alle(e)
-        val erw = alle(e)
-        val zaehlend = zaehlendeBasis(basis, erw, e.gattung)
-        val werte = kombinierteWerte(basis, erw, e.gattung)
-        val gesamt = gesamtMitErweiterung(basis, erw, e.gattung, e.kurs, waage, kennzahlenFehlen)
+    fun evaluate(e: Bewertungsmodelle.Eingabe, waage: Int?, kennzahlenFehlen: Boolean): Auswertung {
+        val basis = Bewertungsmodelle.allOf(e)
+        val erw = allOf(e)
+        val zaehlend = countedBaseResults(basis, erw, e.gattung)
+        val werte = combinedValues(basis, erw, e.gattung)
+        val gesamt = totalWithExtensions(basis, erw, e.gattung, e.kurs, waage, kennzahlenFehlen)
         return Auswertung(basis, zaehlend, erw, werte, gesamt, spreadOf(gesamt, werte))
     }
 
     // Base models that can count towards the range (without the replaced ones, see ersetzt)
-    fun zaehlendeBasis(basis: List<Bewertungsmodelle.Ergebnis>, stand: Stand, gattung: Bewertungsmodelle.Gattung): List<Bewertungsmodelle.Ergebnis> =
-        basis.filterNot { it.modell in ersetzt(stand, gattung) }
+    fun countedBaseResults(basis: List<Bewertungsmodelle.Ergebnis>, stand: Stand, gattung: Bewertungsmodelle.Gattung): List<Bewertungsmodelle.Ergebnis> =
+        basis.filterNot { it.modell in replacedModels(stand, gattung) }
 }

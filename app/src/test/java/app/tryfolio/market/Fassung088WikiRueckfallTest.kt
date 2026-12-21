@@ -17,28 +17,28 @@ class Fassung088WikiRueckfallTest {
     // Faked fetch: one attempt per language; counts which languages were really asked
     private class Quelle(val antworten: Map<String, Versuch<String>>) {
         val gefragt = ArrayList<String>()
-        suspend fun hole(l: String): Versuch<String> { gefragt += l; return antworten[l] ?: Versuch.unbekannt }
+        suspend fun getOrFetch(l: String): Versuch<String> { gefragt += l; return antworten[l] ?: Versuch.unbekannt }
     }
 
-    private fun wahl(deutsch: Boolean, q: Quelle, gegen: Boolean = false): Wahl<String> =
-        runBlocking { WikiRueckfall.waehle(WikiRueckfall.reihe(deutsch, gegen)) { q.hole(it) } }
+    private fun choiceOf(deutsch: Boolean, q: Quelle, gegen: Boolean = false): Wahl<String> =
+        runBlocking { WikiRueckfall.chooseValue(WikiRueckfall.seriesOf(deutsch, gegen)) { q.getOrFetch(it) } }
 
     // ------------------------------------------------------------ Order
 
     @Test
-    fun reihe_deutsch_dann_englisch_englisch_nur_englisch() {
-        assertEquals(listOf("de", "en"), WikiRueckfall.reihe(true))
-        assertEquals(listOf("en"), WikiRueckfall.reihe(false))
-        assertEquals(listOf("en", "de"), WikiRueckfall.reihe(false, gegenrichtung = true))
-        assertEquals(listOf("de", "en"), WikiRueckfall.reihe(true, gegenrichtung = true))
+    fun order_german_then_english_english_only_english() {
+        assertEquals(listOf("de", "en"), WikiRueckfall.seriesOf(true))
+        assertEquals(listOf("en"), WikiRueckfall.seriesOf(false))
+        assertEquals(listOf("en", "de"), WikiRueckfall.seriesOf(false, gegenrichtung = true))
+        assertEquals(listOf("de", "en"), WikiRueckfall.seriesOf(true, gegenrichtung = true))
     }
 
     // ------------------------------------------------------------ Choice
 
     @Test
-    fun deutscher_artikel_da_dann_kein_englischer_abruf() {
+    fun german_article_present_then_no_english_fetch() {
         val q = Quelle(mapOf("de" to Versuch.da("Text de"), "en" to Versuch.da("Text en")))
-        val w = wahl(true, q) as Wahl.Gefunden
+        val w = choiceOf(true, q) as Wahl.Gefunden
         assertEquals("de", w.sprache)
         assertEquals("Text de", w.wert)
         assertFalse(w.rueckfall)
@@ -46,9 +46,9 @@ class Fassung088WikiRueckfallTest {
     }
 
     @Test
-    fun deutscher_artikel_fehlt_dann_englischer() {
+    fun german_article_missing_then_english() {
         val q = Quelle(mapOf("de" to Versuch.fehlt, "en" to Versuch.da("Text en")))
-        val w = wahl(true, q) as Wahl.Gefunden
+        val w = choiceOf(true, q) as Wahl.Gefunden
         assertEquals("en", w.sprache)
         assertEquals("Text en", w.wert)
         assertTrue(w.rueckfall)
@@ -56,46 +56,46 @@ class Fassung088WikiRueckfallTest {
     }
 
     @Test
-    fun beide_fehlen_ist_ein_bestaetigtes_nichts() {
+    fun both_missing_is_a_confirmed_nothing() {
         val q = Quelle(mapOf("de" to Versuch.fehlt, "en" to Versuch.fehlt))
-        assertTrue(wahl(true, q) is Wahl.Nichts)
+        assertTrue(choiceOf(true, q) is Wahl.Nichts)
         assertEquals(listOf("de", "en"), q.gefragt)
     }
 
     @Test
-    fun keine_antwort_zu_deutsch_kein_zweiter_abruf_und_nichts_bestaetigt() {
+    fun no_german_response_no_second_fetch_and_nothing_confirmed() {
         // 403, 429, no network, server error: do not switch to English, do not repeat
         val q = Quelle(mapOf("de" to Versuch.unbekannt, "en" to Versuch.da("Text en")))
-        assertTrue(wahl(true, q) is Wahl.Unbekannt)
+        assertTrue(choiceOf(true, q) is Wahl.Unbekannt)
         assertEquals(listOf("de"), q.gefragt)
     }
 
     @Test
-    fun keine_antwort_zu_englisch_nach_fehlendem_deutsch_ist_unbekannt_nicht_nichts() {
+    fun no_english_response_after_missing_german_is_unknown_not_nothing() {
         val q = Quelle(mapOf("de" to Versuch.fehlt, "en" to Versuch.unbekannt))
-        assertTrue(wahl(true, q) is Wahl.Unbekannt)
+        assertTrue(choiceOf(true, q) is Wahl.Unbekannt)
         assertEquals(listOf("de", "en"), q.gefragt)
     }
 
     @Test
-    fun englische_app_fragt_nur_englisch() {
+    fun english_app_asks_only_english() {
         val q = Quelle(mapOf("en" to Versuch.fehlt, "de" to Versuch.da("Text de")))
-        assertTrue(wahl(false, q) is Wahl.Nichts)
+        assertTrue(choiceOf(false, q) is Wahl.Nichts)
         assertEquals(listOf("en"), q.gefragt)
     }
 
     @Test
-    fun englische_app_mit_gegenrichtung_faellt_auf_deutsch() {
+    fun english_app_with_reverse_direction_falls_back_to_german() {
         val q = Quelle(mapOf("en" to Versuch.fehlt, "de" to Versuch.da("Text de")))
-        val w = wahl(false, q, gegen = true) as Wahl.Gefunden
+        val w = choiceOf(false, q, gegen = true) as Wahl.Gefunden
         assertEquals("de", w.sprache)
         assertTrue(w.rueckfall)
     }
 
     @Test
-    fun englische_app_mit_englischem_artikel_bleibt_ohne_rueckfall() {
+    fun english_app_with_english_article_has_no_fallback() {
         val q = Quelle(mapOf("en" to Versuch.da("Text en")))
-        val w = wahl(false, q) as Wahl.Gefunden
+        val w = choiceOf(false, q) as Wahl.Gefunden
         assertEquals("en", w.sprache)
         assertFalse(w.rueckfall)
     }
@@ -103,59 +103,59 @@ class Fassung088WikiRueckfallTest {
     // ------------------------------------------------------------ Sitelinks
 
     @Test
-    fun sitelinks_dewiki_fehlt_dann_enwiki() {
+    fun sitelinks_dewiki_missing_then_enwiki() {
         val seiten = mapOf("enwiki" to "Ituri conflict", "frwiki" to "Conflit de l'Ituri")
-        assertEquals("en" to "Ituri conflict", WikiRueckfall.ausSitelinks(seiten, WikiRueckfall.reihe(true)))
+        assertEquals("en" to "Ituri conflict", WikiRueckfall.pickFromSitelinks(seiten, WikiRueckfall.seriesOf(true)))
         assertNull(WikiRueckfall.sitelink(seiten, "de"))
     }
 
     @Test
-    fun sitelinks_dewiki_da_geht_vor() {
+    fun sitelinks_dewiki_present_takes_precedence() {
         val seiten = mapOf("dewiki" to "Kaschmir-Konflikt", "enwiki" to "Kashmir conflict")
-        assertEquals("de" to "Kaschmir-Konflikt", WikiRueckfall.ausSitelinks(seiten, WikiRueckfall.reihe(true)))
-        assertEquals("en" to "Kashmir conflict", WikiRueckfall.ausSitelinks(seiten, WikiRueckfall.reihe(false)))
+        assertEquals("de" to "Kaschmir-Konflikt", WikiRueckfall.pickFromSitelinks(seiten, WikiRueckfall.seriesOf(true)))
+        assertEquals("en" to "Kashmir conflict", WikiRueckfall.pickFromSitelinks(seiten, WikiRueckfall.seriesOf(false)))
     }
 
     @Test
-    fun sitelinks_leer_oder_ohne_passende_sprache_ist_null() {
-        assertNull(WikiRueckfall.ausSitelinks(emptyMap(), WikiRueckfall.reihe(true)))
-        assertNull(WikiRueckfall.ausSitelinks(mapOf("dewiki" to "  ", "enwiki" to ""), WikiRueckfall.reihe(true)))
+    fun sitelinks_empty_or_without_matching_language_is_null() {
+        assertNull(WikiRueckfall.pickFromSitelinks(emptyMap(), WikiRueckfall.seriesOf(true)))
+        assertNull(WikiRueckfall.pickFromSitelinks(mapOf("dewiki" to "  ", "enwiki" to ""), WikiRueckfall.seriesOf(true)))
         // English app without enwiki: no German title
-        assertNull(WikiRueckfall.ausSitelinks(mapOf("dewiki" to "Nur deutsch"), WikiRueckfall.reihe(false)))
+        assertNull(WikiRueckfall.pickFromSitelinks(mapOf("dewiki" to "Nur deutsch"), WikiRueckfall.seriesOf(false)))
     }
 
     // ------------------------------------------------------------ Addresses and encoding
 
     @Test
-    fun titel_mit_leerzeichen_und_umlauten_werden_einmal_kodiert() {
-        assertEquals("https://de.wikipedia.org/wiki/B%C3%BCrgerkrieg_im_S%C3%BCdsudan", WikiRueckfall.artikelAdresse("de", "Bürgerkrieg im Südsudan"))
-        assertEquals("https://en.wikipedia.org/wiki/Moc%C3%ADmboa_da_Praia", WikiRueckfall.artikelAdresse("en", "Mocímboa da Praia"))
+    fun titles_with_spaces_and_umlauts_are_encoded_once() {
+        assertEquals("https://de.wikipedia.org/wiki/B%C3%BCrgerkrieg_im_S%C3%BCdsudan", WikiRueckfall.countryArticleUrl("de", "Bürgerkrieg im Südsudan"))
+        assertEquals("https://en.wikipedia.org/wiki/Moc%C3%ADmboa_da_Praia", WikiRueckfall.countryArticleUrl("en", "Mocímboa da Praia"))
         // already with underscores and with surrounding spaces
-        assertEquals("Ituri-Konflikt", WikiRueckfall.kodiert("  Ituri-Konflikt "))
-        assertEquals("Krieg_im_Sudan_%28seit_2023%29", WikiRueckfall.kodiert("Krieg im Sudan (seit 2023)"))
+        assertEquals("Ituri-Konflikt", WikiRueckfall.urlEncoded("  Ituri-Konflikt "))
+        assertEquals("Krieg_im_Sudan_%28seit_2023%29", WikiRueckfall.urlEncoded("Krieg im Sudan (seit 2023)"))
     }
 
     @Test
-    fun sonderzeichen_im_titel_bleiben_im_pfad_eindeutig() {
-        assertEquals("AT%26T", WikiRueckfall.kodiert("AT&T"))
-        assertEquals("AC%2FDC", WikiRueckfall.kodiert("AC/DC"))
-        assertEquals("C%2B%2B", WikiRueckfall.kodiert("C++"))
-        assertEquals("Jama%27at_Nusrat", WikiRueckfall.kodiert("Jama'at Nusrat"))
-        assertEquals("Dscham%C4%81%CA%BFat_Nusrat", WikiRueckfall.kodiert("Dschamāʿat Nusrat"))
-        assertEquals("100%25_Wasser", WikiRueckfall.kodiert("100% Wasser"))
-        assertFalse(WikiRueckfall.kodiert("a b+c").contains("+"))
-        assertFalse(WikiRueckfall.kodiert("a b+c").contains(" "))
+    fun special_characters_in_title_stay_unambiguous_in_path() {
+        assertEquals("AT%26T", WikiRueckfall.urlEncoded("AT&T"))
+        assertEquals("AC%2FDC", WikiRueckfall.urlEncoded("AC/DC"))
+        assertEquals("C%2B%2B", WikiRueckfall.urlEncoded("C++"))
+        assertEquals("Jama%27at_Nusrat", WikiRueckfall.urlEncoded("Jama'at Nusrat"))
+        assertEquals("Dscham%C4%81%CA%BFat_Nusrat", WikiRueckfall.urlEncoded("Dschamāʿat Nusrat"))
+        assertEquals("100%25_Wasser", WikiRueckfall.urlEncoded("100% Wasser"))
+        assertFalse(WikiRueckfall.urlEncoded("a b+c").contains("+"))
+        assertFalse(WikiRueckfall.urlEncoded("a b+c").contains(" "))
     }
 
     @Test
-    fun kurzfassung_adresse_zeigt_auf_die_sprache_der_wahl() {
-        assertEquals("https://en.wikipedia.org/api/rest_v1/page/summary/Ituri_conflict", WikiRueckfall.kurzfassungAdresse("en", "Ituri conflict"))
-        assertEquals("https://de.wikipedia.org/api/rest_v1/page/summary/Fano_%28Miliz%29", WikiRueckfall.kurzfassungAdresse("de", "Fano (Miliz)"))
+    fun summary_url_points_to_chosen_language() {
+        assertEquals("https://en.wikipedia.org/api/rest_v1/page/summary/Ituri_conflict", WikiRueckfall.summaryUrl("en", "Ituri conflict"))
+        assertEquals("https://de.wikipedia.org/api/rest_v1/page/summary/Fano_%28Miliz%29", WikiRueckfall.summaryUrl("de", "Fano (Miliz)"))
     }
 
     @Test
-    fun adressen_enthalten_keine_persoenlichen_angaben() {
-        val a = WikiRueckfall.artikelAdresse("en", "Test Titel") + WikiRueckfall.kurzfassungAdresse("de", "Test Titel")
+    fun urls_contain_no_personal_data() {
+        val a = WikiRueckfall.countryArticleUrl("en", "Test Titel") + WikiRueckfall.summaryUrl("de", "Test Titel")
         assertFalse(a.contains("@"))
         assertFalse(a.contains("C:\\"))
         assertFalse(a.contains("/Users/"))
@@ -164,44 +164,44 @@ class Fassung088WikiRueckfallTest {
     // ------------------------------------------------------------ Status of the summary
 
     @Test
-    fun status_404_ist_fehlt_alles_andere_ohne_text_ist_unbekannt() {
-        assertEquals(Stand.DA, WikiRueckfall.standVonStatus(200, true))
-        assertEquals(Stand.UNBEKANNT, WikiRueckfall.standVonStatus(200, false))
-        assertEquals(Stand.FEHLT, WikiRueckfall.standVonStatus(404, false))
-        assertEquals(Stand.FEHLT, WikiRueckfall.standVonStatus(404, true))
-        assertEquals(Stand.FEHLT, WikiRueckfall.standVonStatus(410, false))
-        for (c in listOf(0, 301, 400, 403, 429, 500, 502, 503)) assertEquals("Status $c", Stand.UNBEKANNT, WikiRueckfall.standVonStatus(c, true))
+    fun status_404_is_missing_anything_else_without_text_is_unknown() {
+        assertEquals(Stand.DA, WikiRueckfall.stateFromStatus(200, true))
+        assertEquals(Stand.UNBEKANNT, WikiRueckfall.stateFromStatus(200, false))
+        assertEquals(Stand.FEHLT, WikiRueckfall.stateFromStatus(404, false))
+        assertEquals(Stand.FEHLT, WikiRueckfall.stateFromStatus(404, true))
+        assertEquals(Stand.FEHLT, WikiRueckfall.stateFromStatus(410, false))
+        for (c in listOf(0, 301, 400, 403, 429, 500, 502, 503)) assertEquals("Status $c", Stand.UNBEKANNT, WikiRueckfall.stateFromStatus(c, true))
     }
 
     @Test
-    fun kurzfassung_liest_text_und_stand_und_verwirft_begriffsklaerung_und_leere() {
+    fun summary_reads_text_and_date_drops_disambiguation_and_empty() {
         val gut = """{"type":"standard","title":"Ituri conflict","extract":"The Ituri conflict is an ongoing conflict.","timestamp":"2026-11-01T12:30:00Z"}"""
-        val k = WikiRueckfall.kurzfassung(gut)!!
+        val k = WikiRueckfall.parseSummary(gut)!!
         assertEquals("The Ituri conflict is an ongoing conflict.", k.first)
         assertTrue(k.second > 0)
-        assertNull(WikiRueckfall.kurzfassung("""{"type":"disambiguation","title":"Ituri","extract":"Ituri may refer to:"}"""))
-        assertNull(WikiRueckfall.kurzfassung("""{"type":"standard","title":"X","extract":"   "}"""))
-        assertNull(WikiRueckfall.kurzfassung("""{"type":"standard","title":"X"}"""))
-        assertNull(WikiRueckfall.kurzfassung("<html>Fehlerseite</html>"))
-        assertNull(WikiRueckfall.kurzfassung(""))
+        assertNull(WikiRueckfall.parseSummary("""{"type":"disambiguation","title":"Ituri","extract":"Ituri may refer to:"}"""))
+        assertNull(WikiRueckfall.parseSummary("""{"type":"standard","title":"X","extract":"   "}"""))
+        assertNull(WikiRueckfall.parseSummary("""{"type":"standard","title":"X"}"""))
+        assertNull(WikiRueckfall.parseSummary("<html>Fehlerseite</html>"))
+        assertNull(WikiRueckfall.parseSummary(""))
         // without timestamp: text stays, state 0
-        assertEquals(0L, WikiRueckfall.kurzfassung("""{"type":"standard","extract":"Text ohne Zeit."}""")!!.second)
+        assertEquals(0L, WikiRueckfall.parseSummary("""{"type":"standard","extract":"Text ohne Zeit."}""")!!.second)
     }
 
     // ------------------------------------------------------------ Whole article: English title via the language link
 
     @Test
-    fun englischer_titel_aus_dem_sprachlink() {
+    fun english_title_from_language_link() {
         val mit = """{"batchcomplete":true,"query":{"pages":[{"pageid":1,"ns":0,"title":"Fano (Miliz)","langlinks":[{"lang":"en","title":"Fano (militia)"}]}]}}"""
         val ohne = """{"batchcomplete":true,"query":{"pages":[{"pageid":1,"ns":0,"title":"Nur deutsch"}]}}"""
         val fehlt = """{"batchcomplete":true,"query":{"pages":[{"title":"Gibtesnicht","missing":true}]}}"""
-        assertEquals("Fano (militia)", WikiArtikel.englischerTitel(mit))
-        assertNull(WikiArtikel.englischerTitel(ohne))
-        assertNull(WikiArtikel.englischerTitel(fehlt))
-        assertNull(WikiArtikel.englischerTitel("<html>"))
+        assertEquals("Fano (militia)", WikiArtikel.parseEnglishTitle(mit))
+        assertNull(WikiArtikel.parseEnglishTitle(ohne))
+        assertNull(WikiArtikel.parseEnglishTitle(fehlt))
+        assertNull(WikiArtikel.parseEnglishTitle("<html>"))
         val enc: (String) -> String = { java.net.URLEncoder.encode(it, "UTF-8") }
-        assertTrue(WikiArtikel.englischAdresse("de", "Fano_(Miliz)", enc).endsWith("&titles=Fano+%28Miliz%29"))
-        assertTrue(WikiArtikel.englischAdresse("de", "Fano (Miliz)", enc).startsWith("https://de.wikipedia.org/w/api.php?action=query&prop=langlinks&lllang=en"))
+        assertTrue(WikiArtikel.englishTitleUrl("de", "Fano_(Miliz)", enc).endsWith("&titles=Fano+%28Miliz%29"))
+        assertTrue(WikiArtikel.englishTitleUrl("de", "Fano (Miliz)", enc).startsWith("https://de.wikipedia.org/w/api.php?action=query&prop=langlinks&lllang=en"))
     }
 }
 

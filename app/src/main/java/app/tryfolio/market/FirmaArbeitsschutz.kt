@@ -18,7 +18,7 @@ import java.util.concurrent.ConcurrentHashMap
 //  - OSHA/violation (ID 10338): activity_nr, viol_type, standard, initial_penalty, current_penalty, issuance_date,
 //    delete_flag; penalties are only here and carry no name, they are linked to the inspection via activity_nr.
 // Sequence: 1. inspections of the last five years whose establishment name starts with the company name (pattern with like),
-// 2. name matching on the device (Verfahren.betriebPasst), 3. the violations of these inspections in packets via the in filter,
+// 2. name matching on the device (Verfahren.businessMatches), 3. the violations of these inspections in packets via the in filter,
 // 4. sum of the current penalties and the largest cases. Response structure per the manual: {"data":[{...}]}.
 object Arbeitsschutz {
 
@@ -52,18 +52,18 @@ object Arbeitsschutz {
 
     // Search pattern for the establishment name: words of the company name without legal form in upper case, with % in between and at the
     // end, so that spellings such as „WAL-MART“ and „WALMART“ both match. Null if the name is too generic (it must be
-    // unambiguously assignable to itself, Verfahren.betriebPasst). Only A to Z and digits remain, no character can
+    // unambiguously assignable to itself, Verfahren.businessMatches). Only A to Z and digits remain, no character can
     // break the filter.
-    fun muster(firma: String): String? {
-        val k = Verfahren.kurzname(firma)
-        if (!Verfahren.betriebPasst(firma, k)) return null
+    fun patternOf(firma: String): String? {
+        val k = Verfahren.shortSecurityName(firma)
+        if (!Verfahren.businessMatches(firma, k)) return null
         val alle = k.uppercase().split(Regex("[^A-Z0-9]+")).filter { it.isNotEmpty() }
         val w = if (alle.size > 1 && alle[0] == "THE") alle.drop(1) else alle
         if (w.isEmpty()) return null
         return w.joinToString("%") + "%"
     }
 
-    fun inspektionAdresse(muster: String, ab: LocalDate, schluessel: String): String {
+    fun inspectionUrl(muster: String, ab: LocalDate, schluessel: String): String {
         val filter = "{\"and\":[{\"field\":\"estab_name\",\"operator\":\"like\",\"value\":\"$muster\"}," +
             "{\"field\":\"open_date\",\"operator\":\"gt\",\"value\":\"$ab\"}]}"
         return "$BASIS/inspection/json?limit=$LIMIT&sort=desc&sort_by=open_date" +
@@ -71,7 +71,7 @@ object Arbeitsschutz {
             "&filter_object=" + u(filter) + "&X-API-KEY=" + u(schluessel.trim())
     }
 
-    fun verstossAdresse(nummern: List<String>, schluessel: String): String {
+    fun violationUrl(nummern: List<String>, schluessel: String): String {
         val filter = "{\"field\":\"activity_nr\",\"operator\":\"in\",\"value\":[" + nummern.joinToString(",") { "\"" + it.filter(Char::isDigit) + "\"" } + "]}"
         return "$BASIS/violation/json?limit=$LIMIT" +
             "&fields=" + u("activity_nr,viol_type,standard,current_penalty,delete_flag,issuance_date") +
@@ -89,27 +89,27 @@ object Arbeitsschutz {
     }.getOrDefault(emptyList())
 
     // Numbers come as a number or text, also as „306953084.0“
-    private fun nummer(s: String?): String? = s?.substringBefore('.')?.filter(Char::isDigit)?.takeIf { it.isNotEmpty() }
+    private fun operandNumber(s: String?): String? = s?.substringBefore('.')?.filter(Char::isDigit)?.takeIf { it.isNotEmpty() }
 
-    fun inspektionenLesen(text: String): List<Inspektion> = daten(text).mapNotNull { o ->
-        val n = nummer(o.text("activity_nr")) ?: return@mapNotNull null
+    fun parseInspections(text: String): List<Inspektion> = daten(text).mapNotNull { o ->
+        val n = operandNumber(o.text("activity_nr")) ?: return@mapNotNull null
         val name = o.text("estab_name") ?: return@mapNotNull null
         val datum = o.text("open_date")?.take(10)?.takeIf { it.length == 10 } ?: return@mapNotNull null
         Inspektion(n, name, o.text("site_city").orEmpty(), o.text("site_state").orEmpty(), datum)
     }
 
     // The company's inspections since the reference date, newest first, without duplicates
-    fun passende(firma: String, liste: List<Inspektion>, ab: LocalDate): List<Inspektion> =
-        liste.filter { it.datum > ab.toString() && Verfahren.betriebPasst(firma, it.betrieb) }.distinctBy { it.nummer }
+    fun findMatching(firma: String, liste: List<Inspektion>, ab: LocalDate): List<Inspektion> =
+        liste.filter { it.datum > ab.toString() && Verfahren.businessMatches(firma, it.betrieb) }.distinctBy { it.nummer }
             .sortedByDescending { it.datum }
 
     // Penalty as a dollar amount from a number or text („450.0“, „1,250.00“)
     private fun dollar(s: String?): Double = s?.replace(",", "")?.toDoubleOrNull() ?: 0.0
 
     // Violations with a penalty; deleted violations (delete_flag set) do not count
-    fun verstoesseLesen(text: String): List<Verstoss> = daten(text).mapNotNull { o ->
+    fun parseViolations(text: String): List<Verstoss> = daten(text).mapNotNull { o ->
         if (o.text("delete_flag") != null) return@mapNotNull null
-        val n = nummer(o.text("activity_nr")) ?: return@mapNotNull null
+        val n = operandNumber(o.text("activity_nr")) ?: return@mapNotNull null
         val strafe = dollar(o.text("current_penalty"))
         if (strafe <= 0) return@mapNotNull null
         Verstoss(n, o.text("viol_type").orEmpty().uppercase(), o.text("standard").orEmpty(), strafe)
@@ -123,7 +123,7 @@ object Arbeitsschutz {
     }
 
     // Weight of the type: willful (W), repeated (R), serious (S), not serious (O), otherwise unknown
-    private fun gewicht(art: String): Int = when (art) { "W" -> 4; "R" -> 3; "S" -> 2; "O" -> 1; else -> 0 }
+    private fun weightOf(art: String): Int = when (art) { "W" -> 4; "R" -> 3; "S" -> 2; "O" -> 1; else -> 0 }
 
     class Fall(
         val nummer: String, val betrieb: String, val ort: String, val staat: String, val datum: String,
@@ -137,12 +137,12 @@ object Arbeitsschutz {
     // largest; mindestens: not all inspections could be queried
     class Ergebnis(val summe: Double, val inspektionen: Int, val faelle: List<Fall>, val mindestens: Boolean)
 
-    fun zusammenfassen(inspektionen: List<Inspektion>, verstoesse: List<Verstoss>, mindestens: Boolean): Ergebnis? {
+    fun summarize(inspektionen: List<Inspektion>, verstoesse: List<Verstoss>, mindestens: Boolean): Ergebnis? {
         val je = verstoesse.groupBy { it.nummer }
         val faelle = inspektionen.mapNotNull { i ->
             val v = je[i.nummer] ?: return@mapNotNull null
             // Type and standard from the weightiest violation, on a tie from the highest amount
-            val haupt = v.maxWith(compareBy<Verstoss>({ gewicht(it.art) }, { it.strafe }))
+            val haupt = v.maxWith(compareBy<Verstoss>({ weightOf(it.art) }, { it.strafe }))
             Fall(i.nummer, i.betrieb, i.ort, i.staat, i.datum, v.sumOf { it.strafe }, v.size, haupt.art, norm(haupt.norm))
         }
         if (faelle.isEmpty()) return null
@@ -153,7 +153,7 @@ object Arbeitsschutz {
     private val KUERZEL = setOf("USA", "US", "UK", "IBM", "UPS", "AT&T")
 
     // Make the agency's capitalized establishment names readable („WAL-MART STORES INC“ becomes „Wal-Mart Stores Inc“)
-    fun lesbar(name: String): String = name.trim().split(' ').filter { it.isNotEmpty() }.joinToString(" ") { w ->
+    fun isReadable(name: String): String = name.trim().split(' ').filter { it.isNotEmpty() }.joinToString(" ") { w ->
         if (w in KUERZEL || w.any { it.isDigit() } || w.none { it in "AEIOUaeiou" }) w
         else w.lowercase().replaceFirstChar { it.uppercase() }.replace(Regex("(?<=[-/])[a-z]")) { it.value.uppercase() }
     }
@@ -167,41 +167,41 @@ object ArbeitsschutzAbruf {
     private val speicher = ConcurrentHashMap<String, Pair<Long, Arbeitsschutz.Ergebnis?>>()
     private const val GUELTIG_MS = 12 * 3_600_000L
 
-    private suspend fun abruf(url: String, kontingent: Abrufkontingent, max: Int): MarketApi.Antwort? {
-        // First wait out the minimum interval, otherwise erlaubt() reports it as exhausted
-        val warte = kontingent.warten(Abrufkontingent.DOL)
+    private suspend fun fetchRun(url: String, kontingent: Abrufkontingent, max: Int): MarketApi.Antwort? {
+        // First wait out the minimum interval, otherwise allowed() reports it as exhausted
+        val warte = kontingent.waitTimeFor(Abrufkontingent.DOL)
         if (warte > 0) delay(warte)
-        if (!kontingent.erlaubt(Abrufkontingent.DOL)) return null
-        kontingent.buchen(Abrufkontingent.DOL)
-        val a = api.anfrage(url, mapOf("Accept" to "application/json"), max = max)
-        if (a.code == 429) kontingent.erschoepft(Abrufkontingent.DOL)
+        if (!kontingent.allowed(Abrufkontingent.DOL)) return null
+        kontingent.bookEntry(Abrufkontingent.DOL)
+        val a = api.buildRequest(url, mapOf("Accept" to "application/json"), max = max)
+        if (a.code == 429) kontingent.markExhausted(Abrufkontingent.DOL)
         return a
     }
 
-    suspend fun laden(
+    suspend fun loadFrom(
         firma: String, schluessel: String, kontingent: Abrufkontingent,
         jetzt: Long = System.currentTimeMillis(), heute: LocalDate = LocalDate.now(java.time.ZoneOffset.UTC),
     ): Arbeitsschutz.Ergebnis? {
         if (schluessel.isBlank()) return null
-        val muster = Arbeitsschutz.muster(firma) ?: return null
+        val muster = Arbeitsschutz.patternOf(firma) ?: return null
         val kennung = muster + "|" + schluessel.trim().hashCode()
         return sperre.withLock {
             speicher[kennung]?.takeIf { jetzt - it.first < GUELTIG_MS }?.let { return@withLock it.second }
             val ab = heute.minusYears(Arbeitsschutz.JAHRE.toLong())
-            val a = runCatching { abruf(Arbeitsschutz.inspektionAdresse(muster, ab, schluessel), kontingent, 6_000_000) }.getOrNull()
+            val a = runCatching { fetchRun(Arbeitsschutz.inspectionUrl(muster, ab, schluessel), kontingent, 6_000_000) }.getOrNull()
             if (a == null || !a.ok) return@withLock null
-            val roh = Arbeitsschutz.inspektionenLesen(a.text.orEmpty())
-            val alle = Arbeitsschutz.passende(firma, roh, ab)
+            val roh = Arbeitsschutz.parseInspections(a.text.orEmpty())
+            val alle = Arbeitsschutz.findMatching(firma, roh, ab)
             val begrenzt = alle.take(Arbeitsschutz.PAKET * Arbeitsschutz.PAKETE)
             var mindestens = alle.size > begrenzt.size || roh.size >= Arbeitsschutz.LIMIT
             var ausgefallen = false
             val verstoesse = ArrayList<Arbeitsschutz.Verstoss>()
             for (paket in begrenzt.chunked(Arbeitsschutz.PAKET)) {
-                val v = runCatching { abruf(Arbeitsschutz.verstossAdresse(paket.map { it.nummer }, schluessel), kontingent, 6_000_000) }.getOrNull()
+                val v = runCatching { fetchRun(Arbeitsschutz.violationUrl(paket.map { it.nummer }, schluessel), kontingent, 6_000_000) }.getOrNull()
                 if (v == null || !v.ok) { mindestens = true; ausgefallen = true; continue }
-                verstoesse += Arbeitsschutz.verstoesseLesen(v.text.orEmpty())
+                verstoesse += Arbeitsschutz.parseViolations(v.text.orEmpty())
             }
-            val e = Arbeitsschutz.zusammenfassen(begrenzt, verstoesse, mindestens)
+            val e = Arbeitsschutz.summarize(begrenzt, verstoesse, mindestens)
             // Failed packets (limit, network) are not remembered, so that the next attempt fills the gap
             if (!ausgefallen) speicher[kennung] = jetzt to e
             e

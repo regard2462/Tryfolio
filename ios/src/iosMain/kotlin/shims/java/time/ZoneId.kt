@@ -44,7 +44,7 @@ abstract class ZoneId internal constructor() {
 
         /** Zone of the device (NSTimeZone.localTimeZone), determined once. */
         fun systemDefault(): ZoneId = standard ?: run {
-            val z = runCatching { of(jsStandardZone()) }.getOrElse { ZoneOffset.UTC }
+            val z = runCatching { of(jsDefaultZone()) }.getOrElse { ZoneOffset.UTC }
             standard = z
             z
         }
@@ -63,7 +63,7 @@ abstract class ZoneId internal constructor() {
             }
             if (!Regex("[A-Za-z][A-Za-z0-9~/._+-]+").matches(zoneId)) throw DateTimeException("Invalid ID for region-based ZoneId, invalid format: $zoneId")
             regionen[zoneId]?.let { return it }
-            if (!jsZoneBekannt(zoneId)) throw ZoneRulesException("Unknown time-zone ID: $zoneId")
+            if (!isJsZoneKnown(zoneId)) throw ZoneRulesException("Unknown time-zone ID: $zoneId")
             return ZoneRegion(zoneId, ZoneRules.intl(zoneId)).also { regionen[zoneId] = it }
         }
 
@@ -82,7 +82,7 @@ abstract class ZoneId internal constructor() {
             else -> throw DateTimeException("Unable to obtain ZoneId from TemporalAccessor: $temporal")
         }
 
-        fun getAvailableZoneIds(): Set<String> = jsZonenListe().split(',').filter { it.isNotEmpty() }.toSet() + setOf("UTC", "GMT")
+        fun getAvailableZoneIds(): Set<String> = jsZoneList().split(',').filter { it.isNotEmpty() }.toSet() + setOf("UTC", "GMT")
     }
 }
 
@@ -92,7 +92,7 @@ internal class ZoneRegion(override val id: String, override val rules: ZoneRules
 /** Substitute for java.time.ZoneOffset: fixed offset to UTC, -18:00 to +18:00. */
 class ZoneOffset private constructor(val totalSeconds: Int) : ZoneId(), TemporalAccessor, TemporalAdjuster, Comparable<ZoneOffset> {
 
-    override val id: String = kennung(totalSeconds)
+    override val id: String = identifierOf(totalSeconds)
 
     private var regeln: ZoneRules? = null
     override val rules: ZoneRules get() = regeln ?: ZoneRules.of(this).also { regeln = it }
@@ -122,15 +122,15 @@ class ZoneOffset private constructor(val totalSeconds: Int) : ZoneId(), Temporal
         val MIN: ZoneOffset = ZoneOffset(-MAX_SEKUNDEN)
         val MAX: ZoneOffset = ZoneOffset(MAX_SEKUNDEN)
 
-        private fun kennung(sekunden: Int): String {
+        private fun identifierOf(sekunden: Int): String {
             if (sekunden == 0) return "Z"
             val betrag = kotlin.math.abs(sekunden)
             val h = betrag / 3600
             val m = (betrag / 60) % 60
             val s = betrag % 60
             val sb = StringBuilder(if (sekunden < 0) "-" else "+")
-            sb.append(stellen(h, 2)).append(':').append(stellen(m, 2))
-            if (s != 0) sb.append(':').append(stellen(s, 2))
+            sb.append(placesOf(h, 2)).append(':').append(placesOf(m, 2))
+            if (s != 0) sb.append(':').append(placesOf(s, 2))
             return sb.toString()
         }
 
@@ -163,7 +163,7 @@ class ZoneOffset private constructor(val totalSeconds: Int) : ZoneId(), Temporal
         fun of(offsetId: String): ZoneOffset {
             if (offsetId == "Z") return UTC
             val ungueltig = { DateTimeException("Invalid ID for ZoneOffset, invalid format: $offsetId") }
-            fun zahl(von: Int, mitDoppelpunkt: Boolean): Int {
+            fun numberFrom(von: Int, mitDoppelpunkt: Boolean): Int {
                 if (mitDoppelpunkt && offsetId[von - 1] != ':') throw ungueltig()
                 val a = offsetId[von]
                 val b = offsetId[von + 1]
@@ -175,11 +175,11 @@ class ZoneOffset private constructor(val totalSeconds: Int) : ZoneId(), Temporal
             val s: Int
             when (offsetId.length) {
                 2 -> { if (offsetId[1] !in '0'..'9') throw ungueltig(); h = offsetId[1] - '0'; m = 0; s = 0 }
-                3 -> { h = zahl(1, false); m = 0; s = 0 }
-                5 -> { h = zahl(1, false); m = zahl(3, false); s = 0 }
-                6 -> { h = zahl(1, false); m = zahl(4, true); s = 0 }
-                7 -> { h = zahl(1, false); m = zahl(3, false); s = zahl(5, false) }
-                9 -> { h = zahl(1, false); m = zahl(4, true); s = zahl(7, true) }
+                3 -> { h = numberFrom(1, false); m = 0; s = 0 }
+                5 -> { h = numberFrom(1, false); m = numberFrom(3, false); s = 0 }
+                6 -> { h = numberFrom(1, false); m = numberFrom(4, true); s = 0 }
+                7 -> { h = numberFrom(1, false); m = numberFrom(3, false); s = numberFrom(5, false) }
+                9 -> { h = numberFrom(1, false); m = numberFrom(4, true); s = numberFrom(7, true) }
                 else -> throw ungueltig()
             }
             val vorzeichen = offsetId[0]

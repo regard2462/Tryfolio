@@ -217,7 +217,7 @@ def auswerten(xml, stichtag, kuerzel, referenz=None):
 
 
 def quartal(voll, stichtag, eingang, kappung):
-    """Quarter as Edgar13f.quartalGekappt: total from the whole table, stored the largest positions."""
+    """Quarter as Edgar13f.cappedQuarter: total from the whole table, stored the largest positions."""
     return {"stichtag": stichtag, "eingereicht": eingang, "summe": summe(voll), "positionen": voll[:kappung]}
 
 

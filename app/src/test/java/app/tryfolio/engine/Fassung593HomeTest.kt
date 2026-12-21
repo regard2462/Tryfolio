@@ -11,19 +11,19 @@ import org.junit.Test
 class Fassung593HomeTest {
 
     @Test
-    fun dividendenKeinWerkzeugMehrBeiAktien() {
+    fun dividendsNoLongerAToolForStocks() {
         val tools = toolsFor(AssetType.STOCK, false, null)
         assertTrue(tools.none { it.name == "DIVIDENDS" })
     }
 
     @Test
-    fun dividendenKeinWerkzeugMehrBeiEtfs() {
+    fun dividendsNoLongerAToolForEtfs() {
         val tools = toolsFor(AssetType.ETF, true, null)
         assertTrue(tools.none { it.name == "DIVIDENDS" })
     }
 
     @Test
-    fun aktienMitPositionBeginnenMitSteuerrechner() {
+    fun stocksWithPositionStartWithTaxCalculator() {
         val tools = toolsFor(AssetType.STOCK, true, null)
         assertEquals(StockTool.SELL_TAX, tools.first())
         // The review has opened below the chart since 0.77

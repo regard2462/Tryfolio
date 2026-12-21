@@ -39,16 +39,16 @@ object ChartZeichnungen {
     private val json = Json { ignoreUnknownKeys = true }
 
     // Symbol to list, an unreadable state counts as empty.
-    fun lesen(text: String): Map<String, List<Zeichnung>> =
+    fun readFrom(text: String): Map<String, List<Zeichnung>> =
         if (text.isBlank()) emptyMap() else runCatching { json.decodeFromString<Map<String, List<Zeichnung>>>(text) }.getOrDefault(emptyMap())
 
-    fun schreiben(alle: Map<String, List<Zeichnung>>): String = json.encodeToString(alle.filterValues { it.isNotEmpty() })
+    fun writeOut(alle: Map<String, List<Zeichnung>>): String = json.encodeToString(alle.filterValues { it.isNotEmpty() })
 
     // Invalid points are dropped; line and Fibonacci need two anchors (time of the second set).
-    fun setzen(alle: Map<String, List<Zeichnung>>, symbol: String, liste: List<Zeichnung>): Map<String, List<Zeichnung>> {
+    fun setTo(alle: Map<String, List<Zeichnung>>, symbol: String, liste: List<Zeichnung>): Map<String, List<Zeichnung>> {
         val gut = liste.filter {
             it.p1.isFinite() && it.p2.isFinite() && it.t1 > 0 && (it.art !in ZWEI_ANKER || it.t2 > 0) &&
-                (it.art != ELLIOTT || ElliottWellen.gueltig(it))
+                (it.art != ELLIOTT || ElliottWellen.validated(it))
         }.takeLast(MAX)
         return if (gut.isEmpty()) alle - symbol else alle + (symbol to gut)
     }

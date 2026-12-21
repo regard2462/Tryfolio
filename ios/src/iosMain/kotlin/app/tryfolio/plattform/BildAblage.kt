@@ -15,7 +15,7 @@ import platform.UIKit.popoverPresentationController
 // Storage for the image preview (ui/BildVorschau.kt). iOS puts the file in the app's temporary folder; sharing shows the
 // system's share menu (there also "In Dateien sichern", save to Files). Images are currently not generated on iOS (exportBildMoeglich).
 @Composable
-fun rememberBildAblage(bytes: () -> ByteArray?, mime: String, fertig: (dateiname: String, ort: String?) -> Unit): BildAblage {
+fun rememberImageStorage(bytes: () -> ByteArray?, mime: String, fertig: (dateiname: String, ort: String?) -> Unit): BildAblage {
     val daten by rememberUpdatedState(bytes)
     val ende by rememberUpdatedState(fertig)
     val letzter = remember { arrayOfNulls<String>(1) }
@@ -27,11 +27,11 @@ fun rememberBildAblage(bytes: () -> ByteArray?, mime: String, fertig: (dateiname
                 sauber = sauber.ifBlank { "export" }
                 val pfad = NSTemporaryDirectory().trimEnd('/') + "/" + sauber
                 val b = daten()
-                if (b != null && Dateien.schreiben(pfad, b)) { letzter[0] = pfad; ende(sauber, "") } else ende(sauber, null)
+                if (b != null && Dateien.writeOut(pfad, b)) { letzter[0] = pfad; ende(sauber, "") } else ende(sauber, null)
             },
             weiter = {
                 val pfad = letzter[0]
-                val vc = obersterBildschirm()
+                val vc = topViewController()
                 if (pfad != null && vc != null) {
                     val menue = UIActivityViewController(activityItems = listOf(NSURL.fileURLWithPath(pfad)), applicationActivities = null)
                     menue.popoverPresentationController?.sourceView = vc.view

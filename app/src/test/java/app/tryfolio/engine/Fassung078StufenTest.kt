@@ -29,14 +29,14 @@ class Fassung078StufenTest {
         "DDD" to emptyList(),
     )
 
-    @Test fun zeitraeumeUndVorgabe() {
+    @Test fun periodsAndDefault() {
         assertEquals(listOf(7, 30, 90, 365), AnalystenStufen.ZEITRAEUME)
         assertTrue(AnalystenStufen.ZEITRAUM_VORGABE in AnalystenStufen.ZEITRAEUME)
         assertEquals(30, AnalystenStufen.ZEITRAUM_VORGABE)
     }
 
-    @Test fun buendeltJeUnternehmenNeuesteZuerst() {
-        val g = AnalystenStufen.buendeln(urteile, jetzt, 30)
+    @Test fun bundlesPerCompanyNewestFirst() {
+        val g = AnalystenStufen.bundle(urteile, jetzt, 30)
         // BBB has the newest rating, then AAA; CCC and DDD have nothing in the period
         assertEquals(listOf("BBB", "AAA"), g.map { it.symbol })
         val a = g[1]
@@ -49,10 +49,10 @@ class Fassung078StufenTest {
         assertEquals(2, a.zielZahl)
     }
 
-    @Test fun zeitraumFiltert() {
-        assertEquals(listOf("BBB", "AAA"), AnalystenStufen.buendeln(urteile, jetzt, 7).map { it.symbol })
-        assertEquals(1, AnalystenStufen.buendeln(urteile, jetzt, 7)[1].eintraege.size)
-        val jahr = AnalystenStufen.buendeln(urteile, jetzt, 365)
+    @Test fun periodFilters() {
+        assertEquals(listOf("BBB", "AAA"), AnalystenStufen.bundle(urteile, jetzt, 7).map { it.symbol })
+        assertEquals(1, AnalystenStufen.bundle(urteile, jetzt, 7)[1].eintraege.size)
+        val jahr = AnalystenStufen.bundle(urteile, jetzt, 365)
         assertEquals(listOf("BBB", "AAA", "CCC"), jahr.map { it.symbol })
         assertEquals(listOf(2, 20, 50, 200), jahr[1].eintraege.map { ((jetzt - it.zeit) / tag).toInt() })
         // A rating from 400 days ago is outside
@@ -61,60 +61,60 @@ class Fassung078StufenTest {
         assertEquals(192.5, jahr[1].zielMittel, 1e-9)
     }
 
-    @Test fun zaehlerFolgtZeitraumUndEingrenzung() {
-        assertEquals(2 to 1, AnalystenStufen.zaehler(AnalystenStufen.buendeln(urteile, jetzt, 30)))
-        assertEquals(1 to 1, AnalystenStufen.zaehler(AnalystenStufen.buendeln(urteile, jetzt, 7)))
-        assertEquals(4 to 2, AnalystenStufen.zaehler(AnalystenStufen.buendeln(urteile, jetzt, 365)))
-        val nurDepot = AnalystenStufen.erlaubt(Kreis.DEPOT, listOf("AAA"), listOf("BBB"))
-        assertEquals(1 to 1, AnalystenStufen.zaehler(AnalystenStufen.buendeln(urteile, jetzt, 30, nurDepot)))
-        val nurWatch = AnalystenStufen.erlaubt(Kreis.WATCHLIST, listOf("AAA"), listOf("BBB"))
-        assertEquals(listOf("BBB"), AnalystenStufen.buendeln(urteile, jetzt, 30, nurWatch).map { it.symbol })
-        assertNull(AnalystenStufen.erlaubt(Kreis.ALLE, listOf("AAA"), listOf("BBB")))
-        assertEquals(0 to 0, AnalystenStufen.zaehler(emptyList()))
+    @Test fun counterFollowsPeriodAndNarrowing() {
+        assertEquals(2 to 1, AnalystenStufen.upDownCounts(AnalystenStufen.bundle(urteile, jetzt, 30)))
+        assertEquals(1 to 1, AnalystenStufen.upDownCounts(AnalystenStufen.bundle(urteile, jetzt, 7)))
+        assertEquals(4 to 2, AnalystenStufen.upDownCounts(AnalystenStufen.bundle(urteile, jetzt, 365)))
+        val nurDepot = AnalystenStufen.allowed(Kreis.DEPOT, listOf("AAA"), listOf("BBB"))
+        assertEquals(1 to 1, AnalystenStufen.upDownCounts(AnalystenStufen.bundle(urteile, jetzt, 30, nurDepot)))
+        val nurWatch = AnalystenStufen.allowed(Kreis.WATCHLIST, listOf("AAA"), listOf("BBB"))
+        assertEquals(listOf("BBB"), AnalystenStufen.bundle(urteile, jetzt, 30, nurWatch).map { it.symbol })
+        assertNull(AnalystenStufen.allowed(Kreis.ALLE, listOf("AAA"), listOf("BBB")))
+        assertEquals(0 to 0, AnalystenStufen.upDownCounts(emptyList()))
     }
 
-    @Test fun gesuchteOhneStufeStehenVorn() {
-        val g = AnalystenStufen.buendeln(urteile, jetzt, 30, immer = listOf("DDD", "AAA", "ZZZ"))
+    @Test fun searchedWithoutRatingComeFirst() {
+        val g = AnalystenStufen.bundle(urteile, jetzt, 30, immer = listOf("DDD", "AAA", "ZZZ"))
         // DDD is loaded and empty, AAA has ratings and stays sorted in, ZZZ is not loaded yet
         assertEquals(listOf("DDD", "BBB", "AAA"), g.map { it.symbol })
         assertTrue(g[0].eintraege.isEmpty())
         assertEquals(0.0, g[0].zielMittel, 0.0)
         // With narrowing the searched security outside is dropped
-        assertEquals(listOf("AAA"), AnalystenStufen.buendeln(urteile, jetzt, 30, setOf("AAA"), listOf("DDD")).map { it.symbol })
+        assertEquals(listOf("AAA"), AnalystenStufen.bundle(urteile, jetzt, 30, setOf("AAA"), listOf("DDD")).map { it.symbol })
     }
 
-    @Test fun gleicheZeitNachSymbol() {
+    @Test fun sameTimeBySymbol() {
         val m = mapOf("B" to listOf(u("X", 3, "up", "Buy", "Hold")), "A" to listOf(u("X", 3, "down", "Hold", "Buy")))
-        assertEquals(listOf("A", "B"), AnalystenStufen.buendeln(m, jetzt, 30).map { it.symbol })
+        assertEquals(listOf("A", "B"), AnalystenStufen.bundle(m, jetzt, 30).map { it.symbol })
     }
 
-    @Test fun auswahlMitObergrenze() {
+    @Test fun selectionWithUpperLimit() {
         val grosse = (1..200).map { "G$it" }
-        val a = AnalystenStufen.auswahl(listOf("S1"), listOf("D1", "D2"), listOf("D2", "W1", "G1"), grosse)
+        val a = AnalystenStufen.selectionOf(listOf("S1"), listOf("D1", "D2"), listOf("D2", "W1", "G1"), grosse)
         assertEquals(AnalystenStufen.OBERGRENZE, a.size)
         assertEquals(listOf("S1", "D1", "D2", "W1", "G1", "G2"), a.take(6))
         assertEquals(a.size, a.distinct().size)
         // Portfolio and watchlist together at most EIGENE_MAX, searched ones at most GEZIELT_MAX
-        val viele = AnalystenStufen.auswahl((1..50).map { "S$it" }, (1..100).map { "D$it" }, (1..100).map { "W$it" }, grosse)
+        val viele = AnalystenStufen.selectionOf((1..50).map { "S$it" }, (1..100).map { "D$it" }, (1..100).map { "W$it" }, grosse)
         assertEquals(AnalystenStufen.OBERGRENZE, viele.size)
         assertEquals(AnalystenStufen.GEZIELT_MAX, viele.count { it.startsWith("S") })
         assertEquals(AnalystenStufen.EIGENE_MAX, viele.count { it.startsWith("D") || it.startsWith("W") })
         assertEquals(AnalystenStufen.OBERGRENZE - AnalystenStufen.GEZIELT_MAX - AnalystenStufen.EIGENE_MAX, viele.count { it.startsWith("G") })
-        assertEquals(listOf("D1"), AnalystenStufen.auswahl(emptyList(), listOf("D1"), emptyList(), emptyList()))
-        assertEquals(3, AnalystenStufen.auswahl(emptyList(), listOf("D1"), emptyList(), grosse, 3).size)
-        assertTrue(AnalystenStufen.auswahl(emptyList(), listOf("D1"), emptyList(), grosse, 0).isEmpty())
+        assertEquals(listOf("D1"), AnalystenStufen.selectionOf(emptyList(), listOf("D1"), emptyList(), emptyList()))
+        assertEquals(3, AnalystenStufen.selectionOf(emptyList(), listOf("D1"), emptyList(), grosse, 3).size)
+        assertTrue(AnalystenStufen.selectionOf(emptyList(), listOf("D1"), emptyList(), grosse, 0).isEmpty())
     }
 
-    @Test fun bisherigeAufruferUnveraendert() {
+    @Test fun existingCallersUnchanged() {
         // News page: still seven days if not specified
         assertEquals(7, AnalystenStufen.TAGE)
-        val e = AnalystenStufen.ordnen(AnalystenStufen.neue("AAA", urteile.getValue("AAA"), jetzt))
+        val e = AnalystenStufen.putInOrder(AnalystenStufen.newEntries("AAA", urteile.getValue("AAA"), jetzt))
         assertEquals(listOf("X"), e.map { it.haus })
     }
 
-    @Test fun texteInBeidenSprachen() {
-        assertEquals(StufenTexte.schluessel(true), StufenTexte.schluessel(false))
-        for (k in StufenTexte.schluessel(true)) {
+    @Test fun textsInBothLanguages() {
+        assertEquals(StufenTexte.keyOf(true), StufenTexte.keyOf(false))
+        for (k in StufenTexte.keyOf(true)) {
             for (t in listOf(De.su(k, listOf("1", "2")), En.su(k, listOf("1", "2")))) {
                 assertTrue(k, t.isNotBlank())
                 assertFalse(k, t.contains("{"))

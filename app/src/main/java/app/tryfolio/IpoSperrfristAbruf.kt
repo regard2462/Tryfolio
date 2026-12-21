@@ -21,18 +21,18 @@ internal object IpoSperrfristSpeicher {
 }
 
 // null without a contact address. zwischenstand: the list after every prospectus read.
-suspend fun AppState.ipoSperrfristen(zwischenstand: (List<IpoSperrfristen.Eintrag>) -> Unit = {}): List<IpoSperrfristen.Eintrag>? = IpoSperrfristSpeicher.sperre.withLock {
-    if (SecInsider.kennung(settingsFlow.value.secKontakt) == null) return@withLock null
+suspend fun AppState.ipoLockups(zwischenstand: (List<IpoSperrfristen.Eintrag>) -> Unit = {}): List<IpoSperrfristen.Eintrag>? = IpoSperrfristSpeicher.sperre.withLock {
+    if (SecInsider.identifierOf(settingsFlow.value.secKontakt) == null) return@withLock null
     val sp = IpoSperrfristSpeicher
     val datei = SichereDatei(File(store.ordner, "ipo-sperrfristen.txt"))
     var gelesen = sp.gelesen ?: withContext(Dispatchers.IO) {
-        runCatching { IpoSperrfristen.lesen(datei.lesen().toString(Charsets.UTF_8)) }.getOrDefault(emptyMap())
+        runCatching { IpoSperrfristen.readFrom(datei.readFrom().toString(Charsets.UTF_8)) }.getOrDefault(emptyMap())
     }.also { sp.gelesen = it }
     val heute = java.time.LocalDate.now(java.time.ZoneId.of("America/New_York")).toEpochDay()
-    val kandidaten = IpoSperrfristen.kandidaten(ipoKalenderZurueck(IpoSperrfristen.MONATE), heute)
+    val kandidaten = IpoSperrfristen.candidatesFor(pastIpoCalendar(IpoSperrfristen.MONATE), heute)
     val jetzt = System.currentTimeMillis()
-    val offen = IpoSperrfristen.offen(kandidaten, gelesen, jetzt)
-    if (offen.isNotEmpty()) zwischenstand(IpoSperrfristen.eintraege(kandidaten, gelesen, heute))
+    val offen = IpoSperrfristen.openOnes(kandidaten, gelesen, jetzt)
+    if (offen.isNotEmpty()) zwischenstand(IpoSperrfristen.listEntries(kandidaten, gelesen, heute))
     var geaendert = false
     // If the SEC's symbol list does not respond, nothing is read and nothing remembered
     val listeDa = offen.isEmpty() || ipoCik("AAPL") != null
@@ -45,25 +45,25 @@ suspend fun AppState.ipoSperrfristen(zwischenstand: (List<IpoSperrfristen.Eintra
         var auszug: app.tryfolio.engine.IpoProspekt.Auszug? = null
         if (cik != null) {
             delay(200)
-            val doks = ipoDokumente(cik).orEmpty()
-            val wahl = app.tryfolio.engine.IpoProspekt.wahl(doks)
-            if (wahl != null) auszug = ipoProspekt(doks)
+            val doks = ipoDocuments(cik).orEmpty()
+            val wahl = app.tryfolio.engine.IpoProspekt.choiceOf(doks)
+            if (wahl != null) auszug = ipoProspectus(doks)
             if (doks.isEmpty() || (wahl != null && auszug == null)) { zeit = baldWieder; fehlschlaege++ } else fehlschlaege = 0
         }
-        gelesen = gelesen + (IpoSperrfristen.schluessel(a) to IpoSperrfristen.ausAuszug(auszug, zeit))
+        gelesen = gelesen + (IpoSperrfristen.keyOf(a) to IpoSperrfristen.lockupFromExcerpt(auszug, zeit))
         sp.gelesen = gelesen
         geaendert = true
-        sp.ohneFrist = IpoSperrfristen.ohneFrist(kandidaten, gelesen)
-        zwischenstand(IpoSperrfristen.eintraege(kandidaten, gelesen, heute))
+        sp.ohneFrist = IpoSperrfristen.missingLockup(kandidaten, gelesen)
+        zwischenstand(IpoSperrfristen.listEntries(kandidaten, gelesen, heute))
         // Three fetches in a row without a response: the SEC is not reachable or is braking, do not ask further
         if (fehlschlaege >= 3) break
     }
     if (geaendert) {
         // Keep only IPOs that are still in view
-        val behalten = kandidaten.map { IpoSperrfristen.schluessel(it) }.toSet()
-        val text = IpoSperrfristen.schreiben(gelesen.filterKeys { it in behalten })
-        withContext(Dispatchers.IO) { runCatching { datei.schreiben(text.toByteArray(Charsets.UTF_8)) } }
+        val behalten = kandidaten.map { IpoSperrfristen.keyOf(it) }.toSet()
+        val text = IpoSperrfristen.writeOut(gelesen.filterKeys { it in behalten })
+        withContext(Dispatchers.IO) { runCatching { datei.writeOut(text.toByteArray(Charsets.UTF_8)) } }
     }
-    sp.ohneFrist = IpoSperrfristen.ohneFrist(kandidaten, gelesen)
-    IpoSperrfristen.eintraege(kandidaten, gelesen, heute)
+    sp.ohneFrist = IpoSperrfristen.missingLockup(kandidaten, gelesen)
+    IpoSperrfristen.listEntries(kandidaten, gelesen, heute)
 }

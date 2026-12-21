@@ -22,23 +22,23 @@ object FirmaEntlassungen {
 
     const val QUARTALE = 8
 
-    private fun quartal(d: LocalDate) = (d.monthValue - 1) / 3 + 1
+    private fun quarterOf(d: LocalDate) = (d.monthValue - 1) / 3 + 1
 
     // Notices of the company, without duplicates (date, state, number), only up to today. Without a notice in the last twelve months null:
     // then the section is omitted.
-    fun auswerten(alle: List<Behoerden.Entlassung>, heute: LocalDate): Auswertung? {
+    fun evaluate(alle: List<Behoerden.Entlassung>, heute: LocalDate): Auswertung? {
         val eindeutig = alle.distinctBy { it.d + "|" + it.s + "|" + it.n }.filter { it.d.isNotBlank() && it.d <= heute.toString() }
         val ab = heute.minusYears(1).toString()
         val liste = eindeutig.filter { it.d >= ab }.sortedByDescending { it.d }
         if (liste.isEmpty()) return null
         var j = heute.year
-        var q = quartal(heute)
+        var q = quarterOf(heute)
         val folge = ArrayList<Pair<Int, Int>>()
         repeat(QUARTALE) {
             folge.add(j to q)
             if (--q == 0) { q = 4; j-- }
         }
-        val je = eindeutig.groupBy { e -> runCatching { LocalDate.parse(e.d.take(10)) }.getOrNull()?.let { it.year to quartal(it) } }
+        val je = eindeutig.groupBy { e -> runCatching { LocalDate.parse(e.d.take(10)) }.getOrNull()?.let { it.year to quarterOf(it) } }
         val quartale = folge.reversed().map { (jahr, qq) ->
             val l = je[jahr to qq].orEmpty()
             Quartal(jahr, qq, l.size, l.sumOf { it.n })

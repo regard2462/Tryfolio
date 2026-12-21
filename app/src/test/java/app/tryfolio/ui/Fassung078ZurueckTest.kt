@@ -11,83 +11,83 @@ import org.junit.Test
 // Back leads to the sheet from which the page was opened.
 class Fassung078ZurueckTest {
     @Test
-    fun blattWartetUnterDerSeiteUndKommtSofortWieder() {
+    fun sheetWaitsUnderPageAndReturnsAtOnce() {
         val w = Wiederkehr(false)
         assertFalse(w.wartet)
-        w.verlassen()
+        w.leave()
         assertTrue(w.wartet)
         assertTrue(w.seiteKommt)
         assertFalse(w.sofort)
-        w.seiteLiegt()
+        w.pageSettled()
         assertTrue(w.wartet)
         assertFalse(w.seiteKommt)
-        w.zurueck()
+        w.navigateBack()
         assertFalse(w.wartet)
         assertTrue(w.sofort)
     }
 
     @Test
-    fun wiederhergestelltesBlattErwartetKeineSeite() {
+    fun restoredSheetExpectsNoPage() {
         val w = Wiederkehr(true)
         assertTrue(w.wartet)
         assertFalse(w.seiteKommt)
-        w.zurueck()
+        w.navigateBack()
         assertFalse(w.wartet)
         assertTrue(w.sofort)
     }
 
     @Test
-    fun geschlossenesBlattGleitetBeimNaechstenMalWiederHerein() {
+    fun closedSheetSlidesInAgainNextTime() {
         val w = Wiederkehr(false)
-        w.verlassen()
-        w.seiteLiegt()
-        w.zurueck()
-        w.vergessen()
+        w.leave()
+        w.pageSettled()
+        w.navigateBack()
+        w.forgetAll()
         assertFalse(w.wartet)
         assertFalse(w.sofort)
         assertFalse(w.seiteKommt)
     }
 
     @Test
-    fun zurueckOhneWartenAendertNichts() {
+    fun returnWithoutWaitingChangesNothing() {
         val w = Wiederkehr(false)
-        w.zurueck()
+        w.navigateBack()
         assertFalse(w.sofort)
         assertFalse(w.wartet)
     }
 
     @Test
-    fun zweitesVerlassenNachDemWiederkommen() {
+    fun leavingAgainAfterReturning() {
         val w = Wiederkehr(false)
-        w.verlassen(); w.seiteLiegt(); w.zurueck()
-        w.verlassen()
+        w.leave(); w.pageSettled(); w.navigateBack()
+        w.leave()
         assertTrue(w.wartet)
         assertFalse(w.sofort)
         assertTrue(w.seiteKommt)
     }
 
     @Test
-    fun beinHinUndZurueck() {
-        val text = Blattzustand.beinText("CALL", -2, 187.5)
-        assertEquals(Triple("CALL", -2, 187.5), Blattzustand.beinLesen(text))
-        assertEquals(Triple("AKTIE", 100, 0.0), Blattzustand.beinLesen(Blattzustand.beinText("AKTIE", 100, 0.0)))
+    fun legRoundTrip() {
+        val text = Blattzustand.legText("CALL", -2, 187.5)
+        assertEquals(Triple("CALL", -2, 187.5), Blattzustand.parseLeg(text))
+        assertEquals(Triple("AKTIE", 100, 0.0), Blattzustand.parseLeg(Blattzustand.legText("AKTIE", 100, 0.0)))
     }
 
     @Test
-    fun unlesbaresBeinFaelltWeg() {
-        assertNull(Blattzustand.beinLesen(""))
-        assertNull(Blattzustand.beinLesen("CALL|x|100.0"))
-        assertNull(Blattzustand.beinLesen("CALL|1"))
-        assertNull(Blattzustand.beinLesen("CALL|1|NaN"))
-        assertNull(Blattzustand.beinLesen("|1|100.0"))
+    fun unreadableLegIsDropped() {
+        assertNull(Blattzustand.parseLeg(""))
+        assertNull(Blattzustand.parseLeg("CALL|x|100.0"))
+        assertNull(Blattzustand.parseLeg("CALL|1"))
+        assertNull(Blattzustand.parseLeg("CALL|1|NaN"))
+        assertNull(Blattzustand.parseLeg("|1|100.0"))
     }
 
     @Test
-    fun nachrichtHinUndZurueck() {
+    fun messageRoundTrip() {
         val n = Tagesrueckblick.Nachricht("Titel | mit Strich", "Quelle", "https://example.org/a", 1_762_948_800_000L)
-        assertEquals(n, Blattzustand.nachrichtLesen(Blattzustand.nachrichtFelder(n)))
-        assertTrue(Blattzustand.nachrichtFelder(null).isEmpty())
-        assertNull(Blattzustand.nachrichtLesen(emptyList()))
-        assertNull(Blattzustand.nachrichtLesen(listOf("a", "b", "c", "keine Zahl")))
+        assertEquals(n, Blattzustand.newsFromFields(Blattzustand.newsFields(n)))
+        assertTrue(Blattzustand.newsFields(null).isEmpty())
+        assertNull(Blattzustand.newsFromFields(emptyList()))
+        assertNull(Blattzustand.newsFromFields(listOf("a", "b", "c", "keine Zahl")))
     }
 }

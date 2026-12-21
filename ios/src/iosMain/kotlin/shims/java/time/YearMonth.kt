@@ -15,8 +15,8 @@ class YearMonth private constructor(private val j: Int, private val m: Int) : Te
     val monthValue: Int get() = m
     val month: Month get() = Month.of(m)
 
-    fun isLeapYear(): Boolean = istSchaltjahr(j.toLong())
-    fun lengthOfMonth(): Int = monatsLaenge(m, isLeapYear())
+    fun isLeapYear(): Boolean = isGregorianLeapYear(j.toLong())
+    fun lengthOfMonth(): Int = monthLength(m, isLeapYear())
     fun lengthOfYear(): Int = if (isLeapYear()) 366 else 365
     fun isValidDay(dayOfMonth: Int): Boolean = dayOfMonth in 1..lengthOfMonth()
 
@@ -53,9 +53,9 @@ class YearMonth private constructor(private val j: Int, private val m: Int) : Te
 
     override fun adjustInto(temporal: Temporal): Temporal = when (temporal) {
         is YearMonth -> this
-        is LocalDate -> LocalDate.gueltigOderVorher(j, m, temporal.dayOfMonth)
-        is LocalDateTime -> temporal.with(LocalDate.gueltigOderVorher(j, m, temporal.dayOfMonth))
-        is ZonedDateTime -> temporal.with(LocalDate.gueltigOderVorher(j, m, temporal.dayOfMonth))
+        is LocalDate -> LocalDate.dateOrPreviousValid(j, m, temporal.dayOfMonth)
+        is LocalDateTime -> temporal.with(LocalDate.dateOrPreviousValid(j, m, temporal.dayOfMonth))
+        is ZonedDateTime -> temporal.with(LocalDate.dateOrPreviousValid(j, m, temporal.dayOfMonth))
         else -> throw DateTimeException("Unsupported temporal: $temporal")
     }
 
@@ -71,7 +71,7 @@ class YearMonth private constructor(private val j: Int, private val m: Int) : Te
     override fun hashCode(): Int = j xor (m shl 27)
 
     /** Like Java: 2026-10, years below 1000 with four digits, without plus from 10000. */
-    override fun toString(): String = isoJahr(j, false) + "-" + stellen(m, 2)
+    override fun toString(): String = formatIsoYear(j, false) + "-" + placesOf(m, 2)
 
     fun format(formatter: DateTimeFormatter): String = formatter.format(this)
 
@@ -111,7 +111,7 @@ class YearMonth private constructor(private val j: Int, private val m: Int) : Te
 
         /** "2026-10" (like Java: year with four digits, longer ones with sign). */
         fun parse(text: CharSequence?): YearMonth = parse(text, DateTimeFormatter.ISO_YEAR_MONTH)
-        fun parse(text: CharSequence?, formatter: DateTimeFormatter): YearMonth = formatter.parseZu(text, "YearMonth") { from(it) }
+        fun parse(text: CharSequence?, formatter: DateTimeFormatter): YearMonth = formatter.parseAs(text, "YearMonth") { from(it) }
     }
 }
 
@@ -120,7 +120,7 @@ class Year private constructor(private val j: Int) : Temporal, TemporalAdjuster,
 
     val value: Int get() = j
 
-    fun isLeap(): Boolean = istSchaltjahr(j.toLong())
+    fun isLeap(): Boolean = isGregorianLeapYear(j.toLong())
     fun length(): Int = if (isLeap()) 366 else 365
 
     fun atDay(dayOfYear: Int): LocalDate = LocalDate.ofYearDay(j, dayOfYear)
@@ -167,7 +167,7 @@ class Year private constructor(private val j: Int) : Temporal, TemporalAdjuster,
             return Year(isoYear)
         }
 
-        fun isLeap(year: Long): Boolean = istSchaltjahr(year)
+        fun isLeap(year: Long): Boolean = isGregorianLeapYear(year)
 
         fun now(): Year = now(ZoneId.systemDefault())
         fun now(zone: ZoneId): Year = of(LocalDate.now(zone).year)

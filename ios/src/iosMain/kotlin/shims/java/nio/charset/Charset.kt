@@ -43,7 +43,7 @@ open class Charset protected constructor(
         }
 
         /** Valid name according to Java: letters, digits and - + : _ . , not with a punctuation mark at the start. */
-        private fun pruefeName(name: String) {
+        private fun validateCharsetName(name: String) {
             if (name.isEmpty()) throw IllegalCharsetNameException(name)
             for ((i, c) in name.withIndex()) {
                 val ok = c in 'A'..'Z' || c in 'a'..'z' || c in '0'..'9' ||
@@ -53,12 +53,12 @@ open class Charset protected constructor(
         }
 
         fun forName(charsetName: String): Charset {
-            pruefeName(charsetName)
+            validateCharsetName(charsetName)
             return nachName[charsetName.lowercase()] ?: throw UnsupportedCharsetException(charsetName)
         }
 
         fun isSupported(charsetName: String): Boolean {
-            pruefeName(charsetName)
+            validateCharsetName(charsetName)
             return nachName.containsKey(charsetName.lowercase())
         }
 

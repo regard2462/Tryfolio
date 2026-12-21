@@ -25,7 +25,7 @@ object BewegungenStand {
     const val UEBERTRAG_MS = 68 * 3_600_000L
     private const val ZUKUNFT_MS = 5 * 60_000L
 
-    fun aktuell(zeit: Long, jetzt: Long): Boolean {
+    fun currentOne(zeit: Long, jetzt: Long): Boolean {
         if (zeit <= 0L) return false
         val alter = jetzt - zeit
         if (alter < -ZUKUNFT_MS) return false
@@ -42,26 +42,26 @@ object BewegungenStand {
         }
     }
 
-    fun frisch(q: Quote, jetzt: Long): Boolean = q.marketTime <= 0L || jetzt - q.marketTime <= MAX_ALTER_MS
+    fun freshOne(q: Quote, jetzt: Long): Boolean = q.marketTime <= 0L || jetzt - q.marketTime <= MAX_ALTER_MS
 
-    private fun zeit(q: Quote): Long = q.marketTime.takeIf { it > 0L } ?: q.updatedAt
+    private fun timeOf(q: Quote): Long = q.marketTime.takeIf { it > 0L } ?: q.updatedAt
 
-    private fun tag(ms: Long): Long = (ms - NEW_YORK_MS).floorDiv(TAG_MS)
+    private fun dayOf(ms: Long): Long = (ms - NEW_YORK_MS).floorDiv(TAG_MS)
 
-    fun art(q: Quote, jetzt: Long): Art {
+    fun kindFor(q: Quote, jetzt: Long): Art {
         if (q.marketState.equals("PRE", true) && q.secondaryExchange.isEmpty()) return if (q.letzteSitzung) Art.LETZTE_SITZUNG else Art.VORBOERSLICH
         if (q.isOpen) return Art.HEUTE
-        val z = zeit(q)
-        return if (z <= 0L || tag(z) == tag(jetzt)) Art.HEUTE else Art.LETZTE_SITZUNG
+        val z = timeOf(q)
+        return if (z <= 0L || dayOf(z) == dayOf(jetzt)) Art.HEUTE else Art.LETZTE_SITZUNG
     }
 
     // Status of the displayed list: it applies if more than half of the entries share it, otherwise „heute“ applies.
-    fun stand(kurse: List<Quote>, jetzt: Long): Stand {
+    fun stateOf(kurse: List<Quote>, jetzt: Long): Stand {
         if (kurse.isEmpty()) return Stand(Art.HEUTE, 0L)
-        val arten = kurse.map { art(it, jetzt) }
+        val arten = kurse.map { kindFor(it, jetzt) }
         for (a in listOf(Art.VORBOERSLICH, Art.LETZTE_SITZUNG)) {
             if (arten.count { it == a } * 2 > arten.size) {
-                val z = if (a == Art.LETZTE_SITZUNG) kurse.filterIndexed { i, _ -> arten[i] == a }.maxOf { zeit(it) } else 0L
+                val z = if (a == Art.LETZTE_SITZUNG) kurse.filterIndexed { i, _ -> arten[i] == a }.maxOf { timeOf(it) } else 0L
                 return Stand(a, z)
             }
         }

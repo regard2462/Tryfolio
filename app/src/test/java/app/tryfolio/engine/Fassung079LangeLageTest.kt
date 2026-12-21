@@ -17,134 +17,134 @@ class Fassung079LangeLageTest {
 
     private fun asset(name: String) = listOf("src/main/assets/$name", "../app/src/main/assets/$name").map { File(it) }.first { it.exists() }
 
-    private fun reihe(vararg w: Double?) = Monatsreihe(0, w.toList())
+    private fun seriesOf(vararg w: Double?) = Monatsreihe(0, w.toList())
 
     // ---------------------------------------------------------------- Monthly series
 
-    @Test fun monateZaehlenLueckenlos() {
-        assertEquals(2026 * 12 + 9, Monatsreihe.monat(2026, 10))
-        assertEquals(2026, Monatsreihe.jahr(Monatsreihe.monat(2026, 10)))
-        assertEquals(10, Monatsreihe.monatImJahr(Monatsreihe.monat(2026, 10)))
-        assertEquals("10/2026", Monatsreihe.marke(Monatsreihe.monat(2026, 10)))
-        assertEquals(Monatsreihe.monat(1900, 1), Monatsreihe.lesenMonat("1900-01"))
-        assertNull(Monatsreihe.lesenMonat("1900-13"))
-        assertNull(Monatsreihe.lesenMonat("1900"))
+    @Test fun monthsCountWithoutGaps() {
+        assertEquals(2026 * 12 + 9, Monatsreihe.monthOf(2026, 10))
+        assertEquals(2026, Monatsreihe.yearFor(Monatsreihe.monthOf(2026, 10)))
+        assertEquals(10, Monatsreihe.monthOfYear(Monatsreihe.monthOf(2026, 10)))
+        assertEquals("10/2026", Monatsreihe.markOf(Monatsreihe.monthOf(2026, 10)))
+        assertEquals(Monatsreihe.monthOf(1900, 1), Monatsreihe.parseMonth("1900-01"))
+        assertNull(Monatsreihe.parseMonth("1900-13"))
+        assertNull(Monatsreihe.parseMonth("1900"))
     }
 
-    @Test fun hoechsterStandSeit() {
+    @Test fun highestLevelSince() {
         // Last value 4: last time it was higher in month 0 (5)
-        assertEquals(0, MonatsreiheRechnung.hoechsterSeit(reihe(5.0, 1.0, 3.0, 2.0, 4.0)))
+        assertEquals(0, MonatsreiheRechnung.highestSince(seriesOf(5.0, 1.0, 3.0, 2.0, 4.0)))
         // Equally high counts as that high
-        assertEquals(2, MonatsreiheRechnung.hoechsterSeit(reihe(1.0, 2.0, 4.0, 3.0, 4.0)))
+        assertEquals(2, MonatsreiheRechnung.highestSince(seriesOf(1.0, 2.0, 4.0, 3.0, 4.0)))
         // Record: never higher
-        assertNull(MonatsreiheRechnung.hoechsterSeit(reihe(1.0, 2.0, 3.0, 4.0, 5.0)))
+        assertNull(MonatsreiheRechnung.highestSince(seriesOf(1.0, 2.0, 3.0, 4.0, 5.0)))
         // Gaps at the end: the last value counts
-        assertEquals(1, MonatsreiheRechnung.hoechsterSeit(reihe(1.0, 9.0, 3.0, null, null)))
+        assertEquals(1, MonatsreiheRechnung.highestSince(seriesOf(1.0, 9.0, 3.0, null, null)))
     }
 
-    @Test fun rangGegenDieReihe() {
+    @Test fun rankAgainstTheSeries() {
         val r = Monatsreihe(0, (1..20).map { it.toDouble() })
-        assertEquals(70.0, MonatsreiheRechnung.perzentil(r, 15.0)!!, 1e-9)
+        assertEquals(70.0, MonatsreiheRechnung.percentileOf(r, 15.0)!!, 1e-9)
         // Below twelve months there is no rank
-        assertNull(MonatsreiheRechnung.perzentil(Monatsreihe(0, listOf(1.0, 2.0, 3.0)), 2.0))
-        assertEquals(MonatsreiheRechnung.Stufe.NIEDRIG, MonatsreiheRechnung.stufe(10.0))
-        assertEquals(MonatsreiheRechnung.Stufe.NORMAL, MonatsreiheRechnung.stufe(50.0))
-        assertEquals(MonatsreiheRechnung.Stufe.ERHOEHT, MonatsreiheRechnung.stufe(80.0))
-        assertEquals(MonatsreiheRechnung.Stufe.HOCH, MonatsreiheRechnung.stufe(97.0))
+        assertNull(MonatsreiheRechnung.percentileOf(Monatsreihe(0, listOf(1.0, 2.0, 3.0)), 2.0))
+        assertEquals(MonatsreiheRechnung.Stufe.NIEDRIG, MonatsreiheRechnung.levelOf(10.0))
+        assertEquals(MonatsreiheRechnung.Stufe.NORMAL, MonatsreiheRechnung.levelOf(50.0))
+        assertEquals(MonatsreiheRechnung.Stufe.ERHOEHT, MonatsreiheRechnung.levelOf(80.0))
+        assertEquals(MonatsreiheRechnung.Stufe.HOCH, MonatsreiheRechnung.levelOf(97.0))
     }
 
-    @Test fun jahresmittelBrauchtSechsMonate() {
+    @Test fun annualMeanNeedsSixMonths() {
         // Two years: the first with twelve values (mean 10), the second with only five (does not count)
-        val r = Monatsreihe(Monatsreihe.monat(2020, 1), List(12) { 10.0 } + List(5) { 30.0 })
-        val j = MonatsreiheRechnung.jahresmittel(r)
+        val r = Monatsreihe(Monatsreihe.monthOf(2020, 1), List(12) { 10.0 } + List(5) { 30.0 })
+        val j = MonatsreiheRechnung.annualMeans(r)
         assertEquals(listOf(2020), j.map { it.first })
         assertEquals(10.0, j.single().second, 1e-9)
-        val sechs = Monatsreihe(Monatsreihe.monat(2020, 1), List(12) { 10.0 } + List(6) { 30.0 })
-        assertEquals(30.0, MonatsreiheRechnung.jahresmittel(sechs).last().second, 1e-9)
+        val sechs = Monatsreihe(Monatsreihe.monthOf(2020, 1), List(12) { 10.0 } + List(6) { 30.0 })
+        assertEquals(30.0, MonatsreiheRechnung.annualMeans(sechs).last().second, 1e-9)
     }
 
-    @Test fun reiheLesenPruftForm() {
+    @Test fun parsingSeriesChecksShape() {
         val ok = kotlinx.serialization.json.Json.parseToJsonElement("""{"a":"2020-03","w":[1.5,null,2]}""") as kotlinx.serialization.json.JsonObject
-        val r = Monatsreihe.lesen(ok)!!
-        assertEquals(Monatsreihe.monat(2020, 3), r.von)
-        assertEquals(Monatsreihe.monat(2020, 5), r.bis)
-        assertNull(r.wert(Monatsreihe.monat(2020, 4)))
+        val r = Monatsreihe.readFrom(ok)!!
+        assertEquals(Monatsreihe.monthOf(2020, 3), r.von)
+        assertEquals(Monatsreihe.monthOf(2020, 5), r.bis)
+        assertNull(r.valueFor(Monatsreihe.monthOf(2020, 4)))
         val negativ = kotlinx.serialization.json.Json.parseToJsonElement("""{"a":"2020-03","w":[-1]}""") as kotlinx.serialization.json.JsonObject
-        assertNull(Monatsreihe.lesen(negativ))
-        assertNull(Monatsreihe.lesen(null))
+        assertNull(Monatsreihe.readFrom(negativ))
+        assertNull(Monatsreihe.readFrom(null))
     }
 
     // ---------------------------------------------------------------- Geopolitical Risk Index and EPU
 
-    private fun reiheJson(von: String, n: Int, wert: (Int) -> Double) =
+    private fun seriesJson(von: String, n: Int, wert: (Int) -> Double) =
         """{"a":"$von","w":[${(0 until n).joinToString(",") { wert(it).toString() }}]}"""
 
-    @Test fun gprLesenAuszug() {
+    @Test fun gprParsingExcerpt() {
         val json = """{"stand":"2026-11-14","schema":1,"quelle":{"zitat":"Caldara und Iacoviello"},
-            "h":${reiheJson("1900-01", 130) { 100.0 + it }},"g":${reiheJson("1985-01", 130) { 100.0 }},
-            "t":${reiheJson("1985-01", 130) { 90.0 }},"d":${reiheJson("1985-01", 130) { 110.0 }},
-            "lm":{"USA":${reiheJson("1985-01", 130) { it.toDouble() }}},"lj":{"USA":{"a":1900,"w":[1.0,null,2.5]}}}"""
-        val d = Gpr.lesen(json)!!
+            "h":${seriesJson("1900-01", 130) { 100.0 + it }},"g":${seriesJson("1985-01", 130) { 100.0 }},
+            "t":${seriesJson("1985-01", 130) { 90.0 }},"d":${seriesJson("1985-01", 130) { 110.0 }},
+            "lm":{"USA":${seriesJson("1985-01", 130) { it.toDouble() }}},"lj":{"USA":{"a":1900,"w":[1.0,null,2.5]}}}"""
+        val d = Gpr.readFrom(json)!!
         assertEquals("Caldara und Iacoviello", d.zitat)
         assertEquals(130, d.h.werte.size)
         assertEquals(2, d.lj.getValue("USA").werte.size - 1)
-        val lage = Gpr.lage(d.h)!!
+        val lage = Gpr.situationOf(d.h)!!
         // Rising series: the last month is the highest
         assertNull(lage.hoechsterSeit)
         assertEquals(MonatsreiheRechnung.Stufe.HOCH, lage.stufe)
-        assertEquals(1, Gpr.laenderLage(d, listOf("USA", "XXX")).size)
+        assertEquals(1, Gpr.countrySituations(d, listOf("USA", "XXX")).size)
         // A series that is too short or a missing citation does not read
-        assertNull(Gpr.lesen(json.replace("Caldara und Iacoviello", "")))
-        assertNull(Gpr.lesen("{}"))
-        assertNull(Gpr.lesen("kein json"))
+        assertNull(Gpr.readFrom(json.replace("Caldara und Iacoviello", "")))
+        assertNull(Gpr.readFrom("{}"))
+        assertNull(Gpr.readFrom("kein json"))
     }
 
-    @Test fun epuLesenAuszug() {
+    @Test fun epuParsingExcerpt() {
         val json = """{"stand":"2026-11-14","schema":1,
             "zitat":{"us":"Baker","gl":"Davis","emv":"Baker und Kost"},
-            "us":${reiheJson("1980-01", 130) { 100.0 }},"gl":${reiheJson("1997-01", 70) { 120.0 }},"emv":${reiheJson("1985-01", 70) { 20.0 }}}"""
-        val d = Epu.lesen(json)!!
+            "us":${seriesJson("1980-01", 130) { 100.0 }},"gl":${seriesJson("1997-01", 70) { 120.0 }},"emv":${seriesJson("1985-01", 70) { 20.0 }}}"""
+        val d = Epu.readFrom(json)!!
         assertEquals(listOf("Baker", "Davis", "Baker und Kost"), d.zitat)
-        assertEquals(Monatsreihe.monat(1985, 1), Epu.AB)
+        assertEquals(Monatsreihe.monthOf(1985, 1), Epu.AB)
         // Rank from 1985: a constant series has rank 0 (nothing lies below)
-        assertEquals(0.0, Epu.lage(d.us, Epu.AB)!!.perzentil, 1e-9)
-        assertNull(Epu.lesen(json.replace("\"emv\":\"Baker und Kost\"", "\"x\":\"y\"")))
+        assertEquals(0.0, Epu.situationOf(d.us, Epu.AB)!!.perzentil, 1e-9)
+        assertNull(Epu.readFrom(json.replace("\"emv\":\"Baker und Kost\"", "\"x\":\"y\"")))
     }
 
-    @Test fun mitgelieferteGprDatei() {
-        val d = Gpr.lesen(asset(Gpr.DATEI).readText())!!
-        assertEquals(Monatsreihe.monat(1900, 1), d.h.von)
-        assertEquals(Monatsreihe.monat(1985, 1), d.g.von)
+    @Test fun bundledGprFile() {
+        val d = Gpr.readFrom(asset(Gpr.DATEI).readText())!!
+        assertEquals(Monatsreihe.monthOf(1900, 1), d.h.von)
+        assertEquals(Monatsreihe.monthOf(1985, 1), d.g.von)
         assertEquals(d.g.werte.size, d.t.werte.size)
         assertEquals(d.g.werte.size, d.d.werte.size)
         assertTrue(d.lm.size >= 40)
         assertTrue(d.lj.keys.containsAll(listOf("USA", "RUS", "UKR", "CHN", "ISR")))
         // Mean 1985 to 2019 is 100 (normalisation of the source)
-        assertEquals(100.0, MonatsreiheRechnung.mittel(d.g, Monatsreihe.monat(1985, 1), Monatsreihe.monat(2019, 12))!!, 0.5)
+        assertEquals(100.0, MonatsreiheRechnung.meanOf(d.g, Monatsreihe.monthOf(1985, 1), Monatsreihe.monthOf(2019, 12))!!, 0.5)
         // The rank of every country lies between 0 and 100, at least two countries of an area occur
-        val lagen = Gpr.laenderLage(d, listOf("RUS", "UKR", "BLR"))
+        val lagen = Gpr.countrySituations(d, listOf("RUS", "UKR", "BLR"))
         assertEquals(2, lagen.size)
         assertTrue(lagen.all { it.second.perzentil in 0.0..100.0 })
         assertTrue(lagen[0].second.perzentil >= lagen[1].second.perzentil)
         // All countries of the tension areas that the index knows have a series
         assertNotNull(Spannungen.GEBIETE.flatMap { it.laender }.firstOrNull { it in d.lm })
         assertTrue(Datenbuendel.SCHEMA.containsKey(Gpr.DATEI))
-        assertTrue(Gpr.DATEI in Alter.dateien())
-        assertTrue(Alter.profilFuer(Gpr.DATEI) === Alter.MONATSREIHE)
+        assertTrue(Gpr.DATEI in Alter.listedFiles())
+        assertTrue(Alter.ageProfileFor(Gpr.DATEI) === Alter.MONATSREIHE)
     }
 
-    @Test fun mitgelieferteEpuDatei() {
-        val d = Epu.lesen(asset(Epu.DATEI).readText())!!
-        assertEquals(Monatsreihe.monat(1900, 1), d.us.von)
-        assertEquals(Monatsreihe.monat(1997, 1), d.gl.von)
-        assertEquals(Monatsreihe.monat(1985, 1), d.emv.von)
+    @Test fun bundledEpuFile() {
+        val d = Epu.readFrom(asset(Epu.DATEI).readText())!!
+        assertEquals(Monatsreihe.monthOf(1900, 1), d.us.von)
+        assertEquals(Monatsreihe.monthOf(1997, 1), d.gl.von)
+        assertEquals(Monatsreihe.monthOf(1985, 1), d.emv.von)
         // The US series has a mean of about 100 from 1985 to 2009
-        assertEquals(100.0, MonatsreiheRechnung.mittel(d.us, Monatsreihe.monat(1985, 1), Monatsreihe.monat(2009, 12))!!, 5.0)
-        assertNotNull(Epu.lage(d.us, Epu.AB))
-        assertNotNull(Epu.lage(d.gl))
-        assertNotNull(Epu.lage(d.emv, Epu.AB))
+        assertEquals(100.0, MonatsreiheRechnung.meanOf(d.us, Monatsreihe.monthOf(1985, 1), Monatsreihe.monthOf(2009, 12))!!, 5.0)
+        assertNotNull(Epu.situationOf(d.us, Epu.AB))
+        assertNotNull(Epu.situationOf(d.gl))
+        assertNotNull(Epu.situationOf(d.emv, Epu.AB))
         assertTrue(Datenbuendel.SCHEMA.containsKey(Epu.DATEI))
-        assertTrue(Epu.DATEI in Alter.dateien())
+        assertTrue(Epu.DATEI in Alter.listedFiles())
     }
 
     // ---------------------------------------------------------------- Damodaran
@@ -154,44 +154,44 @@ class Fassung079LangeLageTest {
         "b":{"Semiconductor":{"w":[20.0,25.0,30.0],"n":66},"Total Market":{"w":[20.0,21.0,22.0],"n":5994}},
         "z":{"Semiconductors":"Semiconductor"}}"""
 
-    @Test fun damodaranLesenAuszug() {
-        val d = Damodaran.lesen(damodaranJson)!!
+    @Test fun damodaranParsingExcerpt() {
+        val d = Damodaran.readFrom(damodaranJson)!!
         assertEquals(listOf(2023, 2024, 2025), d.jahre)
-        assertEquals(4.23, d.praemie.letzte()!!.second, 1e-9)
-        assertEquals(2025, d.praemie.letzte()!!.first)
-        assertEquals(30.0, Damodaran.branche(d, " Semiconductors ")!!.werte.last()!!, 0.0)
-        assertNull(Damodaran.branche(d, "Unbekannt"))
+        assertEquals(4.23, d.praemie.lastOne()!!.second, 1e-9)
+        assertEquals(2025, d.praemie.lastOne()!!.first)
+        assertEquals(30.0, Damodaran.sectorOf(d, " Semiconductors ")!!.werte.last()!!, 0.0)
+        assertNull(Damodaran.sectorOf(d, "Unbekannt"))
         // Fewer than five annual values: no mean, no rank
-        assertNull(Damodaran.mittelBisher(d.branchen.getValue("Semiconductor")))
-        assertNull(Damodaran.rang(d.branchen.getValue("Semiconductor")))
-        assertNull(Damodaran.praemieRang(d.praemie))
+        assertNull(Damodaran.historicalMean(d.branchen.getValue("Semiconductor")))
+        assertNull(Damodaran.rankOf(d.branchen.getValue("Semiconductor")))
+        assertNull(Damodaran.premiumRank(d.praemie))
         // An assignment to an industry that does not exist is invalid
-        assertNull(Damodaran.lesen(damodaranJson.replace("\"Semiconductors\":\"Semiconductor\"", "\"Semiconductors\":\"Nirgends\"")))
+        assertNull(Damodaran.readFrom(damodaranJson.replace("\"Semiconductors\":\"Semiconductor\"", "\"Semiconductors\":\"Nirgends\"")))
         // Years must be gapless
-        assertNull(Damodaran.lesen(damodaranJson.replace("[2023,2024,2025]", "[2023,2025,2026]")))
+        assertNull(Damodaran.readFrom(damodaranJson.replace("[2023,2024,2025]", "[2023,2025,2026]")))
     }
 
-    @Test fun kgvGegenBranche() {
-        val teurer = Damodaran.vergleich(40.0, 30.0)!!
+    @Test fun peAgainstIndustry() {
+        val teurer = Damodaran.comparisonOf(40.0, 30.0)!!
         assertEquals(Damodaran.Lage.TEURER, teurer.lage)
         assertEquals(33.333, teurer.abstand, 0.01)
-        assertEquals(Damodaran.Lage.VERGLEICHBAR, Damodaran.vergleich(31.5, 30.0)!!.lage)
-        assertEquals(Damodaran.Lage.GUENSTIGER, Damodaran.vergleich(20.0, 30.0)!!.lage)
-        assertNull(Damodaran.vergleich(0.0, 30.0))
-        assertNull(Damodaran.vergleich(-5.0, 30.0))
-        assertNull(Damodaran.vergleich(20.0, 0.0))
-        assertNull(Damodaran.vergleich(Double.NaN, 30.0))
+        assertEquals(Damodaran.Lage.VERGLEICHBAR, Damodaran.comparisonOf(31.5, 30.0)!!.lage)
+        assertEquals(Damodaran.Lage.GUENSTIGER, Damodaran.comparisonOf(20.0, 30.0)!!.lage)
+        assertNull(Damodaran.comparisonOf(0.0, 30.0))
+        assertNull(Damodaran.comparisonOf(-5.0, 30.0))
+        assertNull(Damodaran.comparisonOf(20.0, 0.0))
+        assertNull(Damodaran.comparisonOf(Double.NaN, 30.0))
     }
 
-    @Test fun mitgelieferteDamodaranDatei() {
-        val d = Damodaran.lesen(asset(Damodaran.DATEI).readText())!!
+    @Test fun bundledDamodaranFile() {
+        val d = Damodaran.readFrom(asset(Damodaran.DATEI).readText())!!
         assertEquals((2015..2025).toList(), d.jahre)
         assertEquals(1961, d.praemie.von)
         assertEquals(2025, d.praemie.bis)
         // Risk premium in percent, plausible range
         assertTrue(d.praemie.erp.filterNotNull().all { it in 1.0..10.0 })
-        assertNotNull(Damodaran.praemieRang(d.praemie))
-        assertNotNull(Damodaran.praemieMittel(d.praemie))
+        assertNotNull(Damodaran.premiumRank(d.praemie))
+        assertNotNull(Damodaran.meanPremium(d.praemie))
         // Common industries of the security page are assigned and have a current value
         val haeufig = listOf(
             "Semiconductors", "Software - Application", "Software - Infrastructure", "Banks - Regional", "Banks - Diversified", "Biotechnology",
@@ -199,21 +199,21 @@ class Fassung079LangeLageTest {
             "Utilities - Regulated Electric", "REIT - Residential", "Insurance - Life", "Airlines", "Restaurants", "Consumer Electronics",
             "Internet Retail", "Specialty Chemicals", "Steel", "Railroads", "Telecom Services", "Packaged Foods", "Medical Devices",
         )
-        for (b in haeufig) assertNotNull(b, Damodaran.branche(d, b))
+        for (b in haeufig) assertNotNull(b, Damodaran.sectorOf(d, b))
         // The overall market is present in all years
         assertTrue(d.gesamt.werte.all { it != null })
         assertTrue(Datenbuendel.SCHEMA.containsKey(Damodaran.DATEI))
-        assertTrue(Damodaran.DATEI in Alter.dateien())
+        assertTrue(Damodaran.DATEI in Alter.listedFiles())
     }
 
     // ---------------------------------------------------------------- Conflicts since 1946
 
-    private fun konfliktJson(s: String, n: String) =
+    private fun conflictJson(s: String, n: String) =
         """{"stand":"2026-11-14","schema":1,"v":"26.1","a":2000,"bis":2009,"l":{"XXX":{"s":"$s","n":[$n]}}}"""
 
-    @Test fun konfliktKennzahlen() {
-        val aktiv = KonfliktReihe.lesen(konfliktJson("0112200111", "0,1,1,2,1,0,0,1,1,1"))!!
-        val k = KonfliktReihe.kennzahlen(aktiv, aktiv.laender.getValue("XXX"))
+    @Test fun conflictMetrics() {
+        val aktiv = KonfliktReihe.readFrom(conflictJson("0112200111", "0,1,1,2,1,0,0,1,1,1"))!!
+        val k = KonfliktReihe.metricsFor(aktiv, aktiv.laender.getValue("XXX"))
         assertEquals(10, k.jahre)
         assertEquals(7, k.jahreMitKonflikt)
         assertEquals(2, k.kriegsjahre)
@@ -221,28 +221,28 @@ class Fassung079LangeLageTest {
         assertEquals(Triple(4, 2001, 2004), k.laengste)
         assertNull(k.letztesJahr)
 
-        val ruhig = KonfliktReihe.lesen(konfliktJson("0110000000", "0,1,1,0,0,0,0,0,0,0"))!!
-        val r = KonfliktReihe.kennzahlen(ruhig, ruhig.laender.getValue("XXX"))
+        val ruhig = KonfliktReihe.readFrom(conflictJson("0110000000", "0,1,1,0,0,0,0,0,0,0"))!!
+        val r = KonfliktReihe.metricsFor(ruhig, ruhig.laender.getValue("XXX"))
         assertNull(r.aktivSeit)
         assertEquals(2002, r.letztesJahr)
         assertEquals(Triple(2, 2001, 2002), r.laengste)
         assertEquals(0, r.kriegsjahre)
     }
 
-    @Test fun konfliktLesenPruftForm() {
-        assertNull(KonfliktReihe.lesen(konfliktJson("011220011", "0,1,1,2,1,0,0,1,1")))
-        assertNull(KonfliktReihe.lesen(konfliktJson("0112200113", "0,1,1,2,1,0,0,1,1,1")))
-        assertNull(KonfliktReihe.lesen(konfliktJson("0112200111", "0,1,1,2,1,0,0,1,1")))
-        assertNull(KonfliktReihe.lesen("{}"))
+    @Test fun parsingConflictChecksShape() {
+        assertNull(KonfliktReihe.readFrom(conflictJson("011220011", "0,1,1,2,1,0,0,1,1")))
+        assertNull(KonfliktReihe.readFrom(conflictJson("0112200113", "0,1,1,2,1,0,0,1,1,1")))
+        assertNull(KonfliktReihe.readFrom(conflictJson("0112200111", "0,1,1,2,1,0,0,1,1")))
+        assertNull(KonfliktReihe.readFrom("{}"))
     }
 
-    @Test fun mitgelieferteKonfliktDatei() {
-        val d = KonfliktReihe.lesen(asset(KonfliktReihe.DATEI).readText())!!
+    @Test fun bundledConflictFile() {
+        val d = KonfliktReihe.readFrom(asset(KonfliktReihe.DATEI).readText())!!
         assertEquals(1946, d.von)
         assertEquals(2025, d.bis)
         assertEquals("26.1", d.version)
         // The last year agrees with konflikte.json: same countries, same level, same number
-        val heute = Konflikte.lesen(asset(Konflikte.DATEI).readText())!!
+        val heute = Konflikte.readFrom(asset(Konflikte.DATEI).readText())!!
         assertEquals(heute.jahr, d.bis)
         assertEquals(heute.nachLand.keys, d.laender.filterValues { it.stufen.last() > 0 }.keys)
         for ((iso, liste) in heute.nachLand) {
@@ -254,92 +254,92 @@ class Fassung079LangeLageTest {
         for (l in d.laender.values) for (i in l.stufen.indices) assertEquals(l.stufen[i] > 0, l.anzahl[i] > 0)
         // Spot check: Ukraine since 2014 without a pause
         val ukr = d.laender.getValue("UKR")
-        assertTrue(KonfliktReihe.kennzahlen(d, ukr).aktivSeit!! <= 2014)
+        assertTrue(KonfliktReihe.metricsFor(d, ukr).aktivSeit!! <= 2014)
         // Countries without a conflict since 1946 are not in the file
         assertFalse("CHE" in d.laender)
         assertTrue(Datenbuendel.SCHEMA.containsKey(KonfliktReihe.DATEI))
-        assertTrue(KonfliktReihe.DATEI in Alter.dateien())
+        assertTrue(KonfliktReihe.DATEI in Alter.listedFiles())
     }
 
     // ---------------------------------------------------------------- Tone of the reports (GDELT timelinetone)
 
-    private fun tag(s: String) = LocalDate.parse(s).toEpochDay().toInt()
+    private fun dayOf(s: String) = LocalDate.parse(s).toEpochDay().toInt()
 
-    @Test fun tonAntwortLesen() {
+    @Test fun parsesToneResponse() {
         val antwort = """{"timeline":[{"series":"Average Tone","data":[
             {"date":"20261010T000000Z","value":-1.52},{"date":"20261009T000000Z","value":-2.1},{"date":"20261011T000000Z","value":99.0}]}]}"""
-        val t = Ton.lesen(antwort)!!
+        val t = Ton.readFrom(antwort)!!
         // Sorted by day, an impossible value (above 30) is dropped
-        assertEquals(listOf(tag("2026-10-09"), tag("2026-10-10")), t.map { it.t })
+        assertEquals(listOf(dayOf("2026-10-09"), dayOf("2026-10-10")), t.map { it.t })
         assertEquals(-2.1, t.first().ton, 1e-9)
         // An empty response and the request to space out calls give null
-        assertNull(Ton.lesen("{}"))
-        assertNull(Ton.lesen("Please limit requests to one every 5 seconds."))
-        assertNull(Ton.lesen("""{"timeline":[{"series":"x","data":[]}]}"""))
+        assertNull(Ton.readFrom("{}"))
+        assertNull(Ton.readFrom("Please limit requests to one every 5 seconds."))
+        assertNull(Ton.readFrom("""{"timeline":[{"series":"x","data":[]}]}"""))
     }
 
     // 92 days up to 31.10.2026: the first 62 days with the earlier tone, the last 30 with a new tone; small regular variation
-    private fun tage(davor: Double, neu: Double): List<Ton.Tag> {
-        val ende = tag("2026-10-31")
+    private fun daysOf(davor: Double, neu: Double): List<Ton.Tag> {
+        val ende = dayOf("2026-10-31")
         return (0 until 92).map { i ->
             val t = ende - 91 + i
             Ton.Tag(t, (if (t > ende - Ton.NEU_TAGE) neu else davor) + 0.1 * (i % 3 - 1))
         }
     }
 
-    @Test fun tonRichtungGegenDieMonateDavor() {
-        assertEquals(Ton.Richtung.DEUTLICH_NEGATIVER, Ton.bewerten(tage(-1.0, -2.0))!!.richtung)
-        assertEquals(Ton.Richtung.NEGATIVER, Ton.bewerten(tage(-1.0, -1.5))!!.richtung)
-        assertEquals(Ton.Richtung.UNVERAENDERT, Ton.bewerten(tage(-1.0, -1.1))!!.richtung)
-        assertEquals(Ton.Richtung.UNVERAENDERT, Ton.bewerten(tage(-1.0, -1.0))!!.richtung)
-        assertEquals(Ton.Richtung.POSITIVER, Ton.bewerten(tage(-1.0, -0.5))!!.richtung)
-        assertEquals(Ton.Richtung.DEUTLICH_POSITIVER, Ton.bewerten(tage(-1.0, 0.0))!!.richtung)
-        val e = Ton.bewerten(tage(-1.0, -2.0))!!
+    @Test fun toneDirectionAgainstPreviousMonths() {
+        assertEquals(Ton.Richtung.DEUTLICH_NEGATIVER, Ton.assess(daysOf(-1.0, -2.0))!!.richtung)
+        assertEquals(Ton.Richtung.NEGATIVER, Ton.assess(daysOf(-1.0, -1.5))!!.richtung)
+        assertEquals(Ton.Richtung.UNVERAENDERT, Ton.assess(daysOf(-1.0, -1.1))!!.richtung)
+        assertEquals(Ton.Richtung.UNVERAENDERT, Ton.assess(daysOf(-1.0, -1.0))!!.richtung)
+        assertEquals(Ton.Richtung.POSITIVER, Ton.assess(daysOf(-1.0, -0.5))!!.richtung)
+        assertEquals(Ton.Richtung.DEUTLICH_POSITIVER, Ton.assess(daysOf(-1.0, 0.0))!!.richtung)
+        val e = Ton.assess(daysOf(-1.0, -2.0))!!
         assertEquals(-2.0, e.neu, 0.05)
         assertEquals(-1.0, e.davor, 0.05)
         assertEquals(-1.0, e.abstand, 0.1)
-        assertEquals(tag("2026-10-31"), e.bis)
+        assertEquals(dayOf("2026-10-31"), e.bis)
     }
 
-    @Test fun tonBraucktGenugTageWerte() {
+    @Test fun toneNeedsEnoughDailyValues() {
         // Only 20 days in total: too little before
-        assertNull(Ton.bewerten(tage(-1.0, -2.0).takeLast(20)))
+        assertNull(Ton.assess(daysOf(-1.0, -2.0).takeLast(20)))
         // 40 days: only 10 before
-        assertNull(Ton.bewerten(tage(-1.0, -2.0).take(72).takeLast(40)))
-        assertNull(Ton.bewerten(emptyList()))
+        assertNull(Ton.assess(daysOf(-1.0, -2.0).take(72).takeLast(40)))
+        assertNull(Ton.assess(emptyList()))
     }
 
-    @Test fun tonStarkesRauschenIstKeineAenderung() {
+    @Test fun strongToneNoiseIsNoChange() {
         // Mean -1.0 against -1.4, but the daily values vary by several points: the gap does not stand out
-        val ende = tag("2026-10-31")
+        val ende = dayOf("2026-10-31")
         val laut = (0 until 92).map { i ->
             val t = ende - 91 + i
             val grund = if (t > ende - Ton.NEU_TAGE) -1.4 else -1.0
             Ton.Tag(t, grund + if (i % 2 == 0) 4.0 else -4.0)
         }
-        assertEquals(Ton.Richtung.UNVERAENDERT, Ton.bewerten(laut)!!.richtung)
+        assertEquals(Ton.Richtung.UNVERAENDERT, Ton.assess(laut)!!.richtung)
     }
 
-    @Test fun tonWochenmittel() {
-        val w = Ton.wochen(tage(-1.0, -2.0))
+    @Test fun toneWeeklyAverage() {
+        val w = Ton.groupByWeek(daysOf(-1.0, -2.0))
         assertTrue(w.size in 12..14)
         assertTrue(w.zipWithNext().all { (a, b) -> b.first - a.first == 7 })
-        assertEquals(tag("2026-10-31") - 3, w.last().first)
+        assertEquals(dayOf("2026-10-31") - 3, w.last().first)
         assertEquals(-2.0, w.last().second, 0.2)
         assertEquals(-1.0, w.first().second, 0.2)
-        assertTrue(Ton.wochen(emptyList()).isEmpty())
+        assertTrue(Ton.groupByWeek(emptyList()).isEmpty())
         // Weeks with fewer than three daily values are dropped
-        val duenn = listOf(Ton.Tag(tag("2026-10-30"), -1.0), Ton.Tag(tag("2026-10-31"), -1.0))
-        assertTrue(Ton.wochen(duenn).isEmpty())
+        val duenn = listOf(Ton.Tag(dayOf("2026-10-30"), -1.0), Ton.Tag(dayOf("2026-10-31"), -1.0))
+        assertTrue(Ton.groupByWeek(duenn).isEmpty())
     }
 
-    @Test fun tonSucheAusNamenDerSeite() {
+    @Test fun toneSearchFromNamesOfThePage() {
         assertEquals("\"apple\" (shares OR stock OR earnings OR \"stock price\" OR CEO OR investors)", Ton.suche(listOf("Apple Inc.")))
         // A short name falls back to the next one, no long name at all gives no search
         assertEquals("\"home depot\" (shares OR stock OR earnings OR \"stock price\" OR CEO OR investors)", Ton.suche(listOf("3M", "Home Depot")))
         assertNull(Ton.suche(listOf("3M", "HP")))
         assertNull(Ton.suche(emptyList()))
-        val u = Ton.adresse(Ton.suche(listOf("Apple Inc."))!!)
+        val u = Ton.addressFrom(Ton.suche(listOf("Apple Inc."))!!)
         assertTrue(u.startsWith(Spannungen.ADRESSE + "?query="))
         assertTrue(u.contains("mode=timelinetone"))
         assertTrue(u.contains("timespan=3months"))
@@ -348,31 +348,31 @@ class Fassung079LangeLageTest {
         assertFalse(u.contains("@"))
     }
 
-    @Test fun tonSpeichernUndLesen() {
-        val t = tage(-1.0, -2.0)
-        val w = Ton.wert(t, 123L)
-        val zurueck = Ton.tage(w)
+    @Test fun saveAndLoadTone() {
+        val t = daysOf(-1.0, -2.0)
+        val w = Ton.valueFor(t, 123L)
+        val zurueck = Ton.daysOf(w)
         assertEquals(t.size, zurueck.size)
         assertEquals(t.first().t, zurueck.first().t)
         assertEquals(t.last().ton, zurueck.last().ton, 0.0)
-        val text = Laenderrisiken.schreiben(Ton.Wert.serializer(), w)
-        val gelesen = Laenderrisiken.lesen(Ton.Wert.serializer(), text)!!
+        val text = Laenderrisiken.writeOut(Ton.Wert.serializer(), w)
+        val gelesen = Laenderrisiken.readFrom(Ton.Wert.serializer(), text)!!
         assertEquals(123L, gelesen.abgerufen)
         assertEquals(t.size, gelesen.tage.size)
     }
 
     // ---------------------------------------------------------------- Texts
 
-    private fun platzhalter(t: String) = Regex("\\{\\d\\}").findAll(t).map { it.value }.sorted().toList()
+    private fun placeholderFiling(t: String) = Regex("\\{\\d\\}").findAll(t).map { it.value }.sorted().toList()
 
-    @Test fun langeLageTexteInBeidenSprachen() {
-        val de = LangeLageTexte.schluessel(true)
-        assertEquals(de, LangeLageTexte.schluessel(false))
+    @Test fun longSituationTextsInBothLanguages() {
+        val de = LangeLageTexte.keyOf(true)
+        assertEquals(de, LangeLageTexte.keyOf(false))
         for (k in de) {
             val d = LangeLageTexte.text(true, k, emptyList())
             val e = LangeLageTexte.text(false, k, emptyList())
             assertTrue(k, d.isNotBlank() && e.isNotBlank())
-            assertEquals(k, platzhalter(d), platzhalter(e))
+            assertEquals(k, placeholderFiling(d), placeholderFiling(e))
             for (t in listOf(d, e)) {
                 assertFalse("Geviertstrich in $k", t.contains("—"))
                 assertFalse("Gedankenstrich in $k", t.contains("–"))
@@ -385,14 +385,14 @@ class Fassung079LangeLageTest {
         assertEquals("Industry 22.3×", LangeLageTexte.text(false, "b.kern", listOf("22.3×")))
     }
 
-    @Test fun tonTexteInBeidenSprachen() {
-        val de = TonTexte.schluessel(true)
-        assertEquals(de, TonTexte.schluessel(false))
+    @Test fun toneTextsInBothLanguages() {
+        val de = TonTexte.keyOf(true)
+        assertEquals(de, TonTexte.keyOf(false))
         for (k in de) {
             val d = TonTexte.text(true, k, emptyList())
             val e = TonTexte.text(false, k, emptyList())
             assertTrue(k, d.isNotBlank() && e.isNotBlank())
-            assertEquals(k, platzhalter(d), platzhalter(e))
+            assertEquals(k, placeholderFiling(d), placeholderFiling(e))
             for (t in listOf(d, e)) {
                 assertFalse("Geviertstrich in $k", t.contains("—"))
                 assertFalse("Gedankenstrich in $k", t.contains("–"))
@@ -404,9 +404,9 @@ class Fassung079LangeLageTest {
 
     // ---------------------------------------------------------------- Integration
 
-    @Test fun neueDateienSindImManifestUndImLeser() {
+    @Test fun newFilesAreInManifestAndReader() {
         val neu = listOf(Gpr.DATEI, Epu.DATEI, Damodaran.DATEI, KonfliktReihe.DATEI)
-        val m = Datenbuendel.manifestLesen(asset("daten/manifest.json").readText())!!
+        val m = Datenbuendel.parseManifest(asset("daten/manifest.json").readText())!!
         for (n in neu) {
             assertTrue(n, n in m.dateien)
             assertTrue(n, Datenbuendel.SCHEMA.containsKey(n))

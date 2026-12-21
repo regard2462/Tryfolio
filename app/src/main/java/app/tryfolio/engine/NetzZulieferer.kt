@@ -25,7 +25,7 @@ object NetzZulieferer {
 
     class Daten(val stand: String, val zeilen: List<Zeile>) {
         // Rows per key of the customer name
-        val nachKunde: Map<String, List<Zeile>> by lazy { zeilen.groupBy { schluessel(it.kunde) }.filterKeys { it.isNotEmpty() } }
+        val nachKunde: Map<String, List<Zeile>> by lazy { zeilen.groupBy { keyOf(it.kunde) }.filterKeys { it.isNotEmpty() } }
         val nachCik: Map<String, List<Zeile>> by lazy { zeilen.groupBy { it.cik } }
     }
 
@@ -39,22 +39,22 @@ object NetzZulieferer {
         listOf("taiwan semiconductor manufacturing", "tsmc", "taiwan semiconductor manufacturing company"),
         listOf("at and t", "att"),
         listOf("amazon com", "amazon", "amazon web services"),
-    ).map { g -> g.map { compakt(it) } }
+    ).map { g -> g.map { compactName(it) } }
 
     private val NACH_ALIAS: Map<String, String> = ALIAS.flatMap { g -> g.map { it to g.first() } }.toMap()
 
-    private fun compakt(s: String): String = s.replace(" ", "")
+    private fun compactName(s: String): String = s.replace(" ", "")
 
     // Key of a company name: full normalized name without spaces, name groups mapped to the first name; empty if
     // only a general word remains
-    fun schluessel(name: String): String {
-        val k = compakt(Netz.nameVoll(name))
+    fun keyOf(name: String): String {
+        val k = compactName(Netz.fullCompanyName(name))
         if (k.isEmpty()) return ""
         return NACH_ALIAS[k] ?: k
     }
 
     // Keys of a company of the network: full name and the name without share class, additions and legal form
-    fun schluesselVon(name: String): Set<String> = setOf(schluessel(name), schluessel(Firmenname.bereinigt(name))).filter { it.isNotEmpty() }.toSet()
+    fun nodeKeyOf(name: String): Set<String> = setOf(keyOf(name), keyOf(Firmenname.cleaned(name))).filter { it.isNotEmpty() }.toSet()
 
     private val json = Json { ignoreUnknownKeys = true }
     private val CIK = Regex("^[0-9]{1,10}$")
@@ -62,27 +62,27 @@ object NetzZulieferer {
     private val ADSH = Regex("^[0-9]{10}-[0-9]{2}-[0-9]{6}$")
 
     private fun JsonArray.text(i: Int): String? = (getOrNull(i) as? JsonPrimitive)?.takeIf { it.isString }?.content
-    private fun JsonArray.zahl(i: Int): Double? = (getOrNull(i) as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull
-    private fun JsonArray.ganz(i: Int): Int? = (getOrNull(i) as? JsonPrimitive)?.let { p -> if (p.isString) p.contentOrNull?.toIntOrNull() else p.intOrNull }
+    private fun JsonArray.numberFrom(i: Int): Double? = (getOrNull(i) as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull
+    private fun JsonArray.wholeNumber(i: Int): Int? = (getOrNull(i) as? JsonPrimitive)?.let { p -> if (p.isString) p.contentOrNull?.toIntOrNull() else p.intOrNull }
 
     // Row: [cik, name, symbol, kunde, prozent, stichtag, adsh, form, jahr]. Faulty rows are dropped; null for broken JSON
     // or without any usable row.
-    fun lesen(text: String): Daten? = runCatching {
+    fun readFrom(text: String): Daten? = runCatching {
         val o = json.parseToJsonElement(text) as? JsonObject ?: return null
         val zeilen = (o["zeilen"] as? JsonArray).orEmpty().mapNotNull { e ->
             val a = e as? JsonArray ?: return@mapNotNull null
             val cik = a.text(0)?.takeIf { CIK.matches(it) }?.trimStart('0')?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
             val name = a.text(1)?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
             // Customers whose name is empty after normalizing (only general words) cannot be assigned to any company
-            val kunde = a.text(3)?.takeIf { it.isNotBlank() && schluessel(it).isNotEmpty() } ?: return@mapNotNull null
-            val prozent = a.zahl(4)?.takeIf { it > 0.0 && it <= 100.0 } ?: return@mapNotNull null
+            val kunde = a.text(3)?.takeIf { it.isNotBlank() && keyOf(it).isNotEmpty() } ?: return@mapNotNull null
+            val prozent = a.numberFrom(4)?.takeIf { it > 0.0 && it <= 100.0 } ?: return@mapNotNull null
             val tag = a.text(5)?.takeIf { TAG.matches(it) } ?: return@mapNotNull null
             val adsh = a.text(6)?.takeIf { ADSH.matches(it) } ?: return@mapNotNull null
             val form = a.text(7)?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-            val jahr = a.ganz(8) ?: tag.take(4).toInt()
+            val jahr = a.wholeNumber(8) ?: tag.take(4).toInt()
             Zeile(cik, name, a.text(2).orEmpty(), kunde, prozent, tag, adsh, form, jahr)
         }
-        val ohneVertrieb = ohneVertriebswege(zeilen)
+        val ohneVertrieb = withoutDistributionChannels(zeilen)
         if (ohneVertrieb.isEmpty()) return null
         Daten(o["stand"].let { (it as? JsonPrimitive)?.contentOrNull }.orEmpty(), ohneVertrieb)
     }.getOrNull()
@@ -93,7 +93,7 @@ object NetzZulieferer {
     private val ZAHLUNGSDIENST = Regex("(?i)^(stripe|paypal|adyen|braintree|square|block|worldpay|klarna|app ?store|google ?play)\\b")
     private val APPLE = Regex("(?i)^apple\\b")
     private val GOOGLE = Regex("(?i)^(google|alphabet)\\b")
-    internal fun ohneVertriebswege(zeilen: List<Zeile>): List<Zeile> {
+    internal fun withoutDistributionChannels(zeilen: List<Zeile>): List<Zeile> {
         val vertrieb = zeilen.groupBy { it.cik to it.adsh }.filterValues { g ->
             g.any { ZAHLUNGSDIENST.containsMatchIn(it.kunde) } ||
                 (g.any { APPLE.containsMatchIn(it.kunde) } && g.any { GOOGLE.containsMatchIn(it.kunde) })
@@ -105,5 +105,5 @@ object NetzZulieferer {
     }
 
     // Built-in or verified reloaded file, read once per process
-    val eingebaut: Daten? by lazy { runCatching { lesen(app.tryfolio.market.Daten.text(DATEI)) }.getOrNull() }
+    val eingebaut: Daten? by lazy { runCatching { readFrom(app.tryfolio.market.Daten.text(DATEI)) }.getOrNull() }
 }

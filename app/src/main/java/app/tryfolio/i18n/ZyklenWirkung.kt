@@ -6,9 +6,9 @@ internal object ZyklenWirkung {
 
     class Paar(val gut: String, val schlecht: String)
 
-    fun paar(deutsch: Boolean, id: String, art: String): Paar? = (if (deutsch) DE else EN)["$id.$art"]
+    fun pairOf(deutsch: Boolean, id: String, art: String): Paar? = (if (deutsch) DE else EN)["$id.$art"]
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
         "konjunktur.expansion" to Paar("Zykliker, Industrie, Konsum, Banken", "Staatsanleihen, Gold, Defensivwerte"),

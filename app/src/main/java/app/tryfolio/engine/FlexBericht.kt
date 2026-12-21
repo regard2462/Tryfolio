@@ -12,7 +12,7 @@ object FlexBericht {
     // an element with its attributes (names in lowercase). The report carries all values in attributes.
     class Element(val name: String, private val attribute: Map<String, String>) {
         operator fun get(vararg namen: String): String = namen.firstNotNullOfOrNull { attribute[it.lowercase()]?.takeIf { v -> v.isNotBlank() } }?.trim().orEmpty()
-        fun zahl(vararg namen: String): Double? = get(*namen).replace(",", "").toDoubleOrNull()?.takeIf { it.isFinite() }
+        fun numberFrom(vararg namen: String): Double? = get(*namen).replace(",", "").toDoubleOrNull()?.takeIf { it.isFinite() }
     }
 
     private val TAG = Regex("""<([A-Za-z][A-Za-z0-9_.-]*)((?:\s+[A-Za-z_:][A-Za-z0-9_.:-]*\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*/?>""")
@@ -20,7 +20,7 @@ object FlexBericht {
     private val ZEICHEN = Regex("""&(#x[0-9A-Fa-f]{1,6}|#[0-9]{1,7}|[a-z]{2,4});""")
 
     // resolve character references: the five named ones and numbers.
-    internal fun klartext(s: String): String = if ('&' !in s) s else ZEICHEN.replace(s) { m ->
+    internal fun toPlainText(s: String): String = if ('&' !in s) s else ZEICHEN.replace(s) { m ->
         when (val v = m.groupValues[1]) {
             "amp" -> "&"
             "lt" -> "<"
@@ -35,15 +35,15 @@ object FlexBericht {
     }
 
     // all opening elements in the order of the text.
-    internal fun elemente(xml: String): Sequence<Element> = TAG.findAllSparsam(xml).map { m ->
+    internal fun xmlElements(xml: String): Sequence<Element> = TAG.findAllSparingly(xml).map { m ->
         val attribute = HashMap<String, String>()
-        for (a in ATTRIBUT.findAll(m.groupValues[2])) attribute[a.groupValues[1].lowercase()] = klartext(a.groupValues[2].ifEmpty { a.groupValues[3] })
+        for (a in ATTRIBUT.findAll(m.groupValues[2])) attribute[a.groupValues[1].lowercase()] = toPlainText(a.groupValues[2].ifEmpty { a.groupValues[3] })
         Element(m.groupValues[1], attribute)
     }
 
     // text of a simple element such as <Status>Success</Status>.
-    internal fun inhalt(xml: String, name: String): String =
-        Regex("<$name(?:\\s[^>]*)?>([^<]*)</$name>").find(xml)?.groupValues?.get(1)?.let(::klartext)?.trim().orEmpty()
+    internal fun contentOf(xml: String, name: String): String =
+        Regex("<$name(?:\\s[^>]*)?>([^<]*)</$name>").find(xml)?.groupValues?.get(1)?.let(::toPlainText)?.trim().orEmpty()
 
     // ------------------------------------------------------------ Response of the service
 
@@ -51,18 +51,18 @@ object FlexBericht {
     data class Antwort(val ok: Boolean, val referenz: String, val adresse: String, val fehler: Int)
 
     // null if the text is not such a response (then it is the report itself or unusable).
-    fun antwort(xml: String): Antwort? {
+    fun answerFor(xml: String): Antwort? {
         if ("<FlexStatementResponse" !in xml) return null
-        val status = inhalt(xml, "Status")
-        val code = inhalt(xml, "ErrorCode").toIntOrNull() ?: 0
-        val referenz = inhalt(xml, "ReferenceCode")
-        return Antwort(status.equals("Success", true) && code == 0 && referenz.isNotBlank(), referenz, inhalt(xml, "Url"), code)
+        val status = contentOf(xml, "Status")
+        val code = contentOf(xml, "ErrorCode").toIntOrNull() ?: 0
+        val referenz = contentOf(xml, "ReferenceCode")
+        return Antwort(status.equals("Success", true) && code == 0 && referenz.isNotBlank(), referenz, contentOf(xml, "Url"), code)
     }
 
     enum class Fehlerart { WARTEN, TOKEN_ABGELAUFEN, TOKEN_UNGUELTIG, ABFRAGE, ADRESSE_GESPERRT, ZU_VIELE, DIENST_AUS, SONST }
 
     // error numbers of the service (version 3). WARTEN: the same fetch succeeds shortly after.
-    fun fehlerart(code: Int): Fehlerart = when (code) {
+    fun errorKind(code: Int): Fehlerart = when (code) {
         1001, 1004, 1005, 1006, 1007, 1008, 1009, 1019, 1021 -> Fehlerart.WARTEN
         1012 -> Fehlerart.TOKEN_ABGELAUFEN
         1015 -> Fehlerart.TOKEN_UNGUELTIG
@@ -92,7 +92,7 @@ object FlexBericht {
     ) {
         val option: Boolean get() = klasse == "OPT" || klasse == "FOP"
         // the app searches for the ticker under this key: ISIN, otherwise the exchange ticker.
-        val schluessel: String get() = if (BrokerExport.istIsin(isin)) isin.uppercase() else symbol
+        val schluessel: String get() = if (BrokerExport.looksLikeIsin(isin)) isin.uppercase() else symbol
         // the portfolio represents stocks, funds and crypto.
         val abbildbar: Boolean get() = klasse == "STK" || klasse == "FUND" || klasse == "CRYPTO"
         val zeilenKlasse: String get() = when (klasse) { "FUND" -> "FUND"; "CRYPTO" -> "CRYPTO"; "WAR", "IOPT" -> "DERIVATIVE"; else -> "STOCK" }
@@ -140,7 +140,7 @@ object FlexBericht {
         }
 
         // euros per unit of the currency of a row with its rate to the base currency.
-        fun inEuro(waehrung: String, fx: Double?): Double? = when {
+        fun amountInEuro(waehrung: String, fx: Double?): Double? = when {
             waehrung == "EUR" -> 1.0
             waehrung == basis -> basisInEuro
             fx != null && fx > 0 -> basisInEuro?.let { it * fx }
@@ -152,29 +152,29 @@ object FlexBericht {
             val b = bargeld ?: return null
             b.firstOrNull { it.summe }?.let { s -> return basisInEuro?.let { s.ende * it } }
             if (b.isEmpty()) return null
-            return b.sumOf { z -> z.ende * (inEuro(z.waehrung, null) ?: return null) }
+            return b.sumOf { z -> z.ende * (amountInEuro(z.waehrung, null) ?: return null) }
         }
     }
 
     // date and time of the report: 20240201, 20240201;041431, 2024-02-01 04:14:31. 0 if nothing matches.
-    internal fun zeit(s: String): Long {
+    internal fun timeOf(s: String): Long {
         val m = Regex("""^(\d{4})-?(\d{2})-?(\d{2})(?:[;, T]+(\d{2}):?(\d{2}):?(\d{2}))?""").find(s.trim()) ?: return 0L
         val g = m.groupValues
-        return BrokerExport.zeit("${g[1]}-${g[2]}-${g[3]}", if (g[4].isNotEmpty()) "${g[4]}:${g[5]}:${g[6]}" else "")
+        return BrokerExport.timeOf("${g[1]}-${g[2]}-${g[3]}", if (g[4].isNotEmpty()) "${g[4]}:${g[5]}:${g[6]}" else "")
     }
 
-    private fun papier(e: Element): Papier {
+    private fun instrumentFromElement(e: Element): Papier {
         val klasse = e["assetCategory", "assetClass"].uppercase()
         return Papier(
             klasse = klasse, symbol = e["symbol"], isin = e["isin"].ifBlank { if (e["securityIDType"].equals("ISIN", true)) e["securityID"] else "" },
             name = e["description"], waehrung = e["currency", "currencyPrimary"].uppercase(), kennung = e["conid"],
-            multiplikator = e.zahl("multiplier")?.takeIf { it > 0 } ?: 1.0,
-            basispreis = e.zahl("strike"), verfall = zeit(e["expiry"]), putCall = e["putCall"].uppercase().take(1), basiswert = e["underlyingSymbol"],
+            multiplikator = e.numberFrom("multiplier")?.takeIf { it > 0 } ?: 1.0,
+            basispreis = e.numberFrom("strike"), verfall = timeOf(e["expiry"]), putCall = e["putCall"].uppercase().take(1), basiswert = e["underlyingSymbol"],
         )
     }
 
     // null if the text is not a Flex report.
-    fun lesen(xml: String): Bericht? {
+    fun readFrom(xml: String): Bericht? {
         if ("<FlexQueryResponse" !in xml && "<FlexStatement " !in xml) return null
         var basis = ""
         var von = 0L
@@ -189,29 +189,29 @@ object FlexBericht {
         var bargeld: ArrayList<Bargeld>? = null
         val kurse = ArrayList<Kurs>()
 
-        fun geschaeft(e: Element, kennung: String): Geschaeft? {
-            val stueck = e.zahl("quantity")?.takeIf { it != 0.0 } ?: return null
-            val t = zeit(e["dateTime", "tradeDate", "reportDate"])
+        fun businessOf(e: Element, kennung: String): Geschaeft? {
+            val stueck = e.numberFrom("quantity")?.takeIf { it != 0.0 } ?: return null
+            val t = timeOf(e["dateTime", "tradeDate", "reportDate"])
             if (t == 0L) return null
             val seite = e["buySell", "buy/sell"].uppercase()
             val menge = if (seite.startsWith("SELL")) -kotlin.math.abs(stueck) else if (seite.startsWith("BUY")) kotlin.math.abs(stueck) else stueck
-            return Geschaeft(papier(e), t, menge, e.zahl("tradePrice"), e.zahl("proceeds"), e.zahl("ibCommission") ?: 0.0, e["ibCommissionCurrency"].uppercase(),
-                e.zahl("taxes") ?: 0.0, e.zahl("fxRateToBase"), kennung)
+            return Geschaeft(instrumentFromElement(e), t, menge, e.numberFrom("tradePrice"), e.numberFrom("proceeds"), e.numberFrom("ibCommission") ?: 0.0, e["ibCommissionCurrency"].uppercase(),
+                e.numberFrom("taxes") ?: 0.0, e.numberFrom("fxRateToBase"), kennung)
         }
 
-        for (e in elemente(xml)) {
+        for (e in xmlElements(xml)) {
             when (e.name) {
                 "FlexStatement" -> {
-                    zeit(e["fromDate"]).takeIf { it > 0 }?.let { von = if (von == 0L) it else minOf(von, it) }
-                    bis = maxOf(bis, zeit(e["toDate"]))
-                    erzeugt = maxOf(erzeugt, zeit(e["whenGenerated"]))
+                    timeOf(e["fromDate"]).takeIf { it > 0 }?.let { von = if (von == 0L) it else minOf(von, it) }
+                    bis = maxOf(bis, timeOf(e["toDate"]))
+                    erzeugt = maxOf(erzeugt, timeOf(e["whenGenerated"]))
                 }
                 "AccountInformation" -> if (basis.isBlank()) basis = e["currency"].uppercase()
                 "OpenPositions" -> if (positionen == null) positionen = ArrayList()
                 "OpenPosition" -> {
-                    val stueck = e.zahl("position") ?: continue
+                    val stueck = e.numberFrom("position") ?: continue
                     if (stueck == 0.0) continue
-                    val p = Position(papier(e), stueck, e.zahl("costBasisPrice", "openPrice"), e.zahl("costBasisMoney"), e.zahl("markPrice"), e.zahl("fxRateToBase"), zeit(e["openDateTime"]))
+                    val p = Position(instrumentFromElement(e), stueck, e.numberFrom("costBasisPrice", "openPrice"), e.numberFrom("costBasisMoney"), e.numberFrom("markPrice"), e.numberFrom("fxRateToBase"), timeOf(e["openDateTime"]))
                     if (e["levelOfDetail"].uppercase() == "LOT") posten += p else zusammen += p
                 }
                 "Trades" -> if (geschaefte == null) geschaefte = ArrayList()
@@ -219,28 +219,28 @@ object FlexBericht {
                     val ebene = e["levelOfDetail"].uppercase()
                     if (ebene.isNotBlank() && ebene != "EXECUTION") continue
                     val id = e["tradeID"].ifBlank { e["transactionID"] }.ifBlank { e["ibExecID"] }
-                    geschaeft(e, if (id.isBlank()) "" else "t$id")?.let { (geschaefte ?: ArrayList<Geschaeft>().also { l -> geschaefte = l }) += it }
+                    businessOf(e, if (id.isBlank()) "" else "t$id")?.let { (geschaefte ?: ArrayList<Geschaeft>().also { l -> geschaefte = l }) += it }
                 }
-                "Order" -> geschaeft(e, e["ibOrderID"].let { if (it.isBlank()) "" else "o$it" })?.let { auftraege += it }
+                "Order" -> businessOf(e, e["ibOrderID"].let { if (it.isBlank()) "" else "o$it" })?.let { auftraege += it }
                 "CashTransactions" -> if (geld == null) geld = ArrayList()
                 "CashTransaction" -> {
                     if (e["levelOfDetail"].uppercase() == "SUMMARY") continue
-                    val betrag = e.zahl("amount") ?: continue
-                    val t = zeit(e["dateTime", "settleDate", "reportDate"])
+                    val betrag = e.numberFrom("amount") ?: continue
+                    val t = timeOf(e["dateTime", "settleDate", "reportDate"])
                     if (t == 0L || betrag == 0.0) continue
-                    val p = papier(e).takeIf { it.symbol.isNotBlank() || it.isin.isNotBlank() }
+                    val p = instrumentFromElement(e).takeIf { it.symbol.isNotBlank() || it.isin.isNotBlank() }
                     val id = e["transactionID"]
-                    (geld ?: ArrayList<Geld>().also { l -> geld = l }) += Geld(e["type"], t, betrag, e["currency", "currencyPrimary"].uppercase(), e.zahl("fxRateToBase"), p, e["description"], if (id.isBlank()) "" else "c$id")
+                    (geld ?: ArrayList<Geld>().also { l -> geld = l }) += Geld(e["type"], t, betrag, e["currency", "currencyPrimary"].uppercase(), e.numberFrom("fxRateToBase"), p, e["description"], if (id.isBlank()) "" else "c$id")
                 }
                 "CashReport" -> if (bargeld == null) bargeld = ArrayList()
                 "CashReportCurrency" -> {
-                    val ende = e.zahl("endingCash") ?: continue
+                    val ende = e.numberFrom("endingCash") ?: continue
                     val w = e["currency", "currencyPrimary"].uppercase()
-                    (bargeld ?: ArrayList<Bargeld>().also { l -> bargeld = l }) += Bargeld(w, e.zahl("startingCash"), ende, w == "BASE_SUMMARY")
+                    (bargeld ?: ArrayList<Bargeld>().also { l -> bargeld = l }) += Bargeld(w, e.numberFrom("startingCash"), ende, w == "BASE_SUMMARY")
                 }
                 "ConversionRate" -> {
-                    val k = e.zahl("rate")?.takeIf { it > 0 } ?: continue
-                    kurse += Kurs(e["fromCurrency"].uppercase(), e["toCurrency"].uppercase(), k, zeit(e["reportDate"]))
+                    val k = e.numberFrom("rate")?.takeIf { it > 0 } ?: continue
+                    kurse += Kurs(e["fromCurrency"].uppercase(), e["toCurrency"].uppercase(), k, timeOf(e["reportDate"]))
                 }
             }
         }
@@ -248,8 +248,8 @@ object FlexBericht {
         val pos = positionen?.also { ziel ->
             val gesehen = HashSet<String>()
             fun k(p: Papier) = p.kennung.ifBlank { p.klasse + "|" + p.schluessel + "|" + p.name }
-            zusammen.groupBy { k(it.papier) }.forEach { (key, gruppe) -> gesehen += key; ziel += summe(gruppe) }
-            posten.groupBy { k(it.papier) }.forEach { (key, gruppe) -> if (key !in gesehen) ziel += summe(gruppe) }
+            zusammen.groupBy { k(it.papier) }.forEach { (key, gruppe) -> gesehen += key; ziel += totalOf(gruppe) }
+            posten.groupBy { k(it.papier) }.forEach { (key, gruppe) -> if (key !in gesehen) ziel += totalOf(gruppe) }
         }
         // trades: individual executions; if the query names only orders, these.
         val trades = geschaefte?.let { g -> if (g.isEmpty() && auftraege.isNotEmpty()) auftraege else g }
@@ -257,7 +257,7 @@ object FlexBericht {
         return Bericht(basis, von, bis, erzeugt, pos, trades?.sortedBy { it.zeit }, geld?.sortedBy { it.zeit }, bargeld, kurse)
     }
 
-    private fun summe(g: List<Position>): Position {
+    private fun totalOf(g: List<Position>): Position {
         if (g.size == 1) return g[0]
         val stueck = g.sumOf { it.stueck }
         val einstand = if (g.all { it.einstand != null }) g.sumOf { it.einstand ?: 0.0 }
@@ -273,34 +273,34 @@ object FlexBericht {
 
     // trades and cash movements as rows of the import, amounts in euros. Signs as in BrokerExport.
     // nicht: trades in securities the portfolio does not keep. Currency trades are dropped without notice.
-    fun zeilen(b: Bericht, bericht: BrokerExport.Bericht, nicht: MutableList<Offen> = ArrayList()): List<Zeile> {
+    fun linesFor(b: Bericht, bericht: BrokerExport.Bericht, nicht: MutableList<Offen> = ArrayList()): List<Zeile> {
         val aus = ArrayList<Zeile>()
         val gesehen = HashMap<String, Int>()
         // without an ID in the report: ID from the content, identical rows numbered consecutively.
-        fun kennung(eigene: String, vararg inhalt: Any?): String {
+        fun identifierOf(eigene: String, vararg inhalt: Any?): String {
             val k = eigene.ifBlank { "h" + inhalt.joinToString("|").let { s -> ((s.hashCode().toLong() shl 32) xor (s.reversed().hashCode().toLong() and 0xffffffffL)).toULong().toString(16) } }
             val n = gesehen.getOrPut(k) { 0 }
             gesehen[k] = n + 1
             return if (n == 0) k else "$k-$n"
         }
-        fun euro(waehrung: String, fx: Double?): Double = b.inEuro(waehrung, fx) ?: run { bericht.ohneWechselkurs++; 1.0 }
+        fun parseEuroAmount(waehrung: String, fx: Double?): Double = b.amountInEuro(waehrung, fx) ?: run { bericht.ohneWechselkurs++; 1.0 }
 
         for (g in b.geschaefte.orEmpty()) {
             val p = g.papier
             if (p.klasse == "CASH") continue
             if (!p.abbildbar && p.zeilenKlasse != "DERIVATIVE") { nicht += Offen(p.anzeige, g.stueck); continue }
             if (p.schluessel.isBlank()) { bericht.nicht(listOf(p.anzeige, g.stueck.toString())); continue }
-            val k = euro(p.waehrung, g.fx)
+            val k = parseEuroAmount(p.waehrung, g.fx)
             val wert = (g.erloes ?: (-(g.preis ?: 0.0) * g.stueck * p.multiplikator)) * k
             if (wert == 0.0 && g.preis == null) { bericht.nicht(listOf(p.anzeige, g.stueck.toString())); continue }
-            val kg = if (g.gebuehrWaehrung.isBlank() || g.gebuehrWaehrung == p.waehrung) k else b.inEuro(g.gebuehrWaehrung, null) ?: k
-            val id = kennung(g.kennung, g.zeit, p.schluessel, g.stueck, g.preis, g.erloes)
+            val kg = if (g.gebuehrWaehrung.isBlank() || g.gebuehrWaehrung == p.waehrung) k else b.amountInEuro(g.gebuehrWaehrung, null) ?: k
+            val id = identifierOf(g.kennung, g.zeit, p.schluessel, g.stueck, g.preis, g.erloes)
             aus += Zeile(g.zeit, "TRADING", if (g.stueck > 0) "BUY" else "SELL", p.zeilenKlasse, p.anzeige, p.zeilenSymbol,
                 g.stueck, kotlin.math.abs(wert / g.stueck), wert, -kotlin.math.abs(g.gebuehr * kg), -kotlin.math.abs(g.steuer * k), "", id)
         }
         for (c in b.geld.orEmpty()) {
             val art = c.art.lowercase()
-            val betrag = c.betrag * euro(c.waehrung, c.fx)
+            val betrag = c.betrag * parseEuroAmount(c.waehrung, c.fx)
             val p = c.papier
             val name = p?.anzeige ?: c.text
             val symbol = p?.zeilenSymbol.orEmpty()
@@ -313,7 +313,7 @@ object FlexBericht {
                 "fee" in art || "commission" in art -> "FEE"
                 else -> { bericht.nicht(listOf(c.art, c.text)); continue }
             }
-            val id = kennung(c.kennung, c.zeit, c.art, symbol, c.betrag)
+            val id = identifierOf(c.kennung, c.zeit, c.art, symbol, c.betrag)
             val mitPapier = typ == "TAX" || typ == "DIVIDEND"
             aus += Zeile(c.zeit, "CASH", typ, if (mitPapier) klasse else "", if (typ == "DEPOSIT" || typ == "WITHDRAWAL") "" else name, if (mitPapier) symbol else "",
                 null, null, betrag, 0.0, 0.0, "", id)

@@ -8,25 +8,25 @@ object ListenKern {
     // More than three rows: from here expanding is worthwhile, below that the list is shown right away.
     const val LOHNT_AB = 3
 
-    fun lohnt(zeilen: Int): Boolean = zeilen > LOHNT_AB
+    fun isWorthNetting(zeilen: Int): Boolean = zeilen > LOHNT_AB
 
     // Purchases minus sales; without one of the two sums there is no net.
-    fun netto(kauf: Double?, verkauf: Double?): Double? = if (kauf == null || verkauf == null) null else kauf - verkauf
+    fun netPositions(kauf: Double?, verkauf: Double?): Double? = if (kauf == null || verkauf == null) null else kauf - verkauf
 
     // 1 rising, -1 falling, 0 equal or unknown; rounding residues count as equal.
-    fun richtung(wert: Double?): Int = when {
+    fun directionOf(wert: Double?): Int = when {
         wert == null || !wert.isFinite() || abs(wert) < 0.005 -> 0
         wert > 0 -> 1
         else -> -1
     }
 
-    fun groesster(anteile: List<Double>): Double? = anteile.filter { it.isFinite() }.maxOrNull()
+    fun largestPhase(anteile: List<Double>): Double? = anteile.filter { it.isFinite() }.maxOrNull()
 
     // Sum of the shares (top n together); non-finite values do not count.
-    fun summe(anteile: List<Double>): Double = anteile.filter { it.isFinite() }.sum()
+    fun totalOf(anteile: List<Double>): Double = anteile.filter { it.isFinite() }.sum()
 
     // Change in percent; without a comparison value (null or not positive) no value.
-    fun prozent(aktuell: Double, vorher: Double?): Double? =
+    fun percentOf(aktuell: Double, vorher: Double?): Double? =
         if (vorher == null || vorher <= 0.0) null else (aktuell / vorher - 1) * 100
 
     // One source of the trends: unit (0 mentions, 1 views), change to the previous week in percent and weight

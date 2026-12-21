@@ -42,9 +42,9 @@ object RisikoVergleich {
 
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = false; encodeDefaults = true }
 
-    fun lesen(text: String): Datei? = runCatching { json.decodeFromString(Datei.serializer(), text) }.getOrNull()
+    fun readFrom(text: String): Datei? = runCatching { json.decodeFromString(Datei.serializer(), text) }.getOrNull()
 
-    fun schreiben(d: Datei): String = json.encodeToString(Datei.serializer(), d)
+    fun writeOut(d: Datei): String = json.encodeToString(Datei.serializer(), d)
 
     // ------------------------------------------------------------ Comparison of the headings
 
@@ -55,13 +55,13 @@ object RisikoVergleich {
         "are", "was", "were", "been", "not", "any", "such", "also", "than", "into", "over", "under", "which", "who", "other", "some", "all", "more", "most", "being",
     )
 
-    internal fun woerter(s: String): Set<String> =
+    internal fun wordList(s: String): Set<String> =
         s.lowercase().replace(Regex("[^a-z ]"), " ").split(' ').filter { it.length > 2 && it !in FUELLER }
             .map { if (it.length > 4 && it.endsWith("s") && !it.endsWith("ss")) it.dropLast(1) else it }.toSet()
 
     // Similarity of two headings (0 to 1): Dice coefficient of the word sets; if the shorter one is almost entirely contained in the longer
     // (from five words), at least 0.7 applies
-    internal fun aehnlich(a: Set<String>, b: Set<String>): Double {
+    internal fun isSimilar(a: Set<String>, b: Set<String>): Double {
         if (a.isEmpty() || b.isEmpty()) return 0.0
         val gemeinsam = a.count { it in b }
         val dice = 2.0 * gemeinsam / (a.size + b.size)
@@ -76,12 +76,12 @@ object RisikoVergleich {
 
     // One-to-one assignment, the most similar pairs first; what has no partner is new (in the new report) or removed
     // (only in the old one). The order of the lists is that of the respective report.
-    fun vergleichen(neu: List<String>, alt: List<String>): Vergleich {
-        val wn = neu.map { woerter(it) }
-        val wa = alt.map { woerter(it) }
+    fun compareWith(neu: List<String>, alt: List<String>): Vergleich {
+        val wn = neu.map { wordList(it) }
+        val wa = alt.map { wordList(it) }
         val paare = ArrayList<Triple<Int, Int, Double>>()
         for (i in neu.indices) for (j in alt.indices) {
-            val w = aehnlich(wn[i], wa[j])
+            val w = isSimilar(wn[i], wa[j])
             if (w >= SCHWELLE) paare += Triple(i, j, w)
         }
         paare.sortWith(compareByDescending<Triple<Int, Int, Double>> { it.third }.thenBy { it.first }.thenBy { it.second })
@@ -102,14 +102,14 @@ object RisikoVergleich {
     const val MAX_LISTE = 40
 
     // Result from the lists of both reports; without a reliable basis NICHT_VERGLEICHBAR
-    fun auswerten(neu: BerichtText.Risikoliste?, alt: BerichtText.Risikoliste?, eingangNeu: String, eingangAlt: String, acc: String, t: Long): Ergebnis {
-        fun nein() = Ergebnis(Status.NICHT_VERGLEICHBAR.ordinal, eingangNeu = eingangNeu, eingangAlt = eingangAlt, accNeu = acc, abgerufen = t)
-        if (neu == null || alt == null || !neu.vollstaendig || !alt.vollstaendig) return nein()
+    fun evaluate(neu: BerichtText.Risikoliste?, alt: BerichtText.Risikoliste?, eingangNeu: String, eingangAlt: String, acc: String, t: Long): Ergebnis {
+        fun rejectInput() = Ergebnis(Status.NICHT_VERGLEICHBAR.ordinal, eingangNeu = eingangNeu, eingangAlt = eingangAlt, accNeu = acc, abgerufen = t)
+        if (neu == null || alt == null || !neu.vollstaendig || !alt.vollstaendig) return rejectInput()
         val n = neu.ueberschriften; val a = alt.ueberschriften
-        if (n.size < MIN_UEBERSCHRIFTEN || a.size < MIN_UEBERSCHRIFTEN) return nein()
-        if (maxOf(n.size, a.size).toDouble() / minOf(n.size, a.size) > MAX_VERHAELTNIS) return nein()
-        val v = vergleichen(n, a)
-        if (v.gleich < MIN_ANTEIL_GLEICH * minOf(n.size, a.size)) return nein()
+        if (n.size < MIN_UEBERSCHRIFTEN || a.size < MIN_UEBERSCHRIFTEN) return rejectInput()
+        if (maxOf(n.size, a.size).toDouble() / minOf(n.size, a.size) > MAX_VERHAELTNIS) return rejectInput()
+        val v = compareWith(n, a)
+        if (v.gleich < MIN_ANTEIL_GLEICH * minOf(n.size, a.size)) return rejectInput()
         return Ergebnis(
             Status.OK.ordinal, v.neu.take(MAX_LISTE), v.gestrichen.take(MAX_LISTE), v.gleich, eingangNeu, eingangAlt, acc, t,
         )
@@ -120,9 +120,9 @@ object RisikoVergleich {
     class Bericht(val acc: String, val eingang: String, val datei: String)
 
     // 10-K from columns of a submission list (only form 10-K, no amendments), newest first
-    private fun berichteAusSpalten(o: JsonObject): List<Bericht> {
-        fun spalte(k: String) = o[k]?.jsonArray?.map { it.jsonPrimitive.contentOrNull.orEmpty() }.orEmpty()
-        val formen = spalte("form"); val nummern = spalte("accessionNumber"); val tage = spalte("filingDate"); val dateien = spalte("primaryDocument")
+    private fun reportsFromColumns(o: JsonObject): List<Bericht> {
+        fun columnOf(k: String) = o[k]?.jsonArray?.map { it.jsonPrimitive.contentOrNull.orEmpty() }.orEmpty()
+        val formen = columnOf("form"); val nummern = columnOf("accessionNumber"); val tage = columnOf("filingDate"); val dateien = columnOf("primaryDocument")
         return formen.indices.filter { formen[it] == "10-K" }.mapNotNull { i ->
             val acc = nummern.getOrNull(i)?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
             val datei = dateien.getOrNull(i)?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
@@ -131,22 +131,22 @@ object RisikoVergleich {
     }
 
     // 10-K of the recent submissions (response of data.sec.gov/submissions)
-    fun berichte(subs: String): List<Bericht> = runCatching {
-        berichteAusSpalten(json.parseToJsonElement(subs).jsonObject["filings"]!!.jsonObject["recent"]!!.jsonObject)
+    fun parseReports(subs: String): List<Bericht> = runCatching {
+        reportsFromColumns(json.parseToJsonElement(subs).jsonObject["filings"]!!.jsonObject["recent"]!!.jsonObject)
     }.getOrDefault(emptyList())
 
     // 10-K of a file with older submissions (the columns are there without a wrapper)
-    fun berichteAeltere(text: String): List<Bericht> = runCatching { berichteAusSpalten(json.parseToJsonElement(text).jsonObject) }.getOrDefault(emptyList())
+    fun parseOlderReports(text: String): List<Bericht> = runCatching { reportsFromColumns(json.parseToJsonElement(text).jsonObject) }.getOrDefault(emptyList())
 
     // Names of the files with older submissions that submissions lists (newest first)
-    fun aeltereDateien(subs: String): List<String> = runCatching {
+    fun olderFilingFiles(subs: String): List<String> = runCatching {
         json.parseToJsonElement(subs).jsonObject["filings"]!!.jsonObject["files"]!!.jsonArray
             .mapNotNull { it.jsonObject["name"]?.jsonPrimitive?.contentOrNull }.filter { Regex("^[A-Za-z0-9._-]+\\.json$").matches(it) }
     }.getOrDefault(emptyList())
 
     // The previous year's report: the next older 10-K, if it was filed about one year before the new one (250 to 500 days);
     // otherwise a year is missing or it is a different period and there is no comparison
-    fun vorjahr(neu: Bericht, liste: List<Bericht>): Bericht? {
+    fun previousYear(neu: Bericht, liste: List<Bericht>): Bericht? {
         val tag = runCatching { java.time.LocalDate.parse(neu.eingang).toEpochDay() }.getOrNull() ?: return null
         return liste.filter { it.eingang < neu.eingang }.maxByOrNull { it.eingang }?.takeIf {
             val d = runCatching { java.time.LocalDate.parse(it.eingang).toEpochDay() }.getOrNull() ?: return@takeIf false
@@ -159,7 +159,7 @@ object RisikoVergleich {
 // (HTML) up to well beyond the start of the risk factors; null on error
 interface RisikoAbruf {
     suspend fun sec(url: String): String?
-    suspend fun bericht(url: String): String?
+    suspend fun reportOf(url: String): String?
 }
 
 // Fetch and storage of the comparison. Reading happens only when the person expands the row; the SEC is queried at most once
@@ -180,54 +180,54 @@ class RisikoVergleichAbruf(
     private val sperre = Mutex()
     private var stand: MutableMap<String, RisikoVergleich.Ergebnis>? = null
 
-    private fun werte(): MutableMap<String, RisikoVergleich.Ergebnis> =
-        stand ?: (speicher.lesen(DATEI)?.let { RisikoVergleich.lesen(it) }?.werte?.toMutableMap() ?: HashMap()).also { stand = it }
+    private fun valuesOf(): MutableMap<String, RisikoVergleich.Ergebnis> =
+        stand ?: (speicher.readFrom(DATEI)?.let { RisikoVergleich.readFrom(it) }?.werte?.toMutableMap() ?: HashMap()).also { stand = it }
 
-    private fun ablegen(symbol: String, e: RisikoVergleich.Ergebnis): RisikoVergleich.Ergebnis {
-        val m = werte()
+    private fun putAway(symbol: String, e: RisikoVergleich.Ergebnis): RisikoVergleich.Ergebnis {
+        val m = valuesOf()
         m[symbol] = e
         if (m.size > MAX_WERTE) m.entries.sortedBy { it.value.abgerufen }.take(m.size - MAX_WERTE).forEach { m.remove(it.key) }
-        runCatching { speicher.schreiben(DATEI, RisikoVergleich.schreiben(RisikoVergleich.Datei(m))) }
+        runCatching { speicher.writeOut(DATEI, RisikoVergleich.writeOut(RisikoVergleich.Datei(m))) }
         return e
     }
 
     // Stored state without fetch; null without state
-    suspend fun gespeichert(symbol: String): RisikoVergleich.Ergebnis? = sperre.withLock { werte()[symbol] }
+    suspend fun storedValue(symbol: String): RisikoVergleich.Ergebnis? = sperre.withLock { valuesOf()[symbol] }
 
     private fun fehler(alt: RisikoVergleich.Ergebnis?) = alt ?: RisikoVergleich.Ergebnis(RisikoVergleich.Status.FEHLER.ordinal)
 
-    suspend fun laden(symbol: String, cik: String, mitSec: Boolean): RisikoVergleich.Ergebnis = sperre.withLock {
-        val alt = werte()[symbol]
+    suspend fun loadFrom(symbol: String, cik: String, mitSec: Boolean): RisikoVergleich.Ergebnis = sperre.withLock {
+        val alt = valuesOf()[symbol]
         val t = jetzt()
         if (alt != null && alt.art != RisikoVergleich.Status.FEHLER && t - alt.abgerufen < WOCHE_MS) return@withLock alt
         if (!mitSec) return@withLock alt ?: RisikoVergleich.Ergebnis(RisikoVergleich.Status.OHNE_KONTAKT.ordinal)
-        val subs = abruf.sec(SecBericht.submissionsAdresse(cik)) ?: return@withLock fehler(alt)
-        var liste = RisikoVergleich.berichte(subs)
+        val subs = abruf.sec(SecBericht.submissionsUrl(cik)) ?: return@withLock fehler(alt)
+        var liste = RisikoVergleich.parseReports(subs)
         val neu = liste.maxByOrNull { it.eingang }
-            ?: return@withLock ablegen(symbol, RisikoVergleich.Ergebnis(RisikoVergleich.Status.KEIN_10K.ordinal, abgerufen = t))
+            ?: return@withLock putAway(symbol, RisikoVergleich.Ergebnis(RisikoVergleich.Status.KEIN_10K.ordinal, abgerufen = t))
         // The same report as last time: only note the query
         if (alt != null && alt.accNeu == neu.acc && alt.art in setOf(RisikoVergleich.Status.OK, RisikoVergleich.Status.NICHT_VERGLEICHBAR, RisikoVergleich.Status.KEIN_VORJAHR)) {
-            return@withLock ablegen(symbol, RisikoVergleich.Ergebnis(alt.status, alt.neu, alt.gestrichen, alt.gleich, alt.eingangNeu, alt.eingangAlt, alt.accNeu, t))
+            return@withLock putAway(symbol, RisikoVergleich.Ergebnis(alt.status, alt.neu, alt.gestrichen, alt.gleich, alt.eingangNeu, alt.eingangAlt, alt.accNeu, t))
         }
-        var vor = RisikoVergleich.vorjahr(neu, liste)
+        var vor = RisikoVergleich.previousYear(neu, liste)
         // If the previous year's report is not among the recent submissions (many filings), the first file with older ones helps
         if (vor == null) {
-            val datei = RisikoVergleich.aeltereDateien(subs).firstOrNull()
+            val datei = RisikoVergleich.olderFilingFiles(subs).firstOrNull()
             if (datei != null) {
                 warte(PAUSE_MS)
                 val text = abruf.sec("https://data.sec.gov/submissions/$datei") ?: return@withLock fehler(alt)
-                liste = liste + RisikoVergleich.berichteAeltere(text)
-                vor = RisikoVergleich.vorjahr(neu, liste)
+                liste = liste + RisikoVergleich.parseOlderReports(text)
+                vor = RisikoVergleich.previousYear(neu, liste)
             }
         }
-        if (vor == null) return@withLock ablegen(symbol, RisikoVergleich.Ergebnis(RisikoVergleich.Status.KEIN_VORJAHR.ordinal, eingangNeu = neu.eingang, accNeu = neu.acc, abgerufen = t))
+        if (vor == null) return@withLock putAway(symbol, RisikoVergleich.Ergebnis(RisikoVergleich.Status.KEIN_VORJAHR.ordinal, eingangNeu = neu.eingang, accNeu = neu.acc, abgerufen = t))
         warte(PAUSE_MS)
-        val htmlNeu = abruf.bericht(SecBericht.archivAdresse(cik, neu.acc, neu.datei)) ?: return@withLock fehler(alt)
+        val htmlNeu = abruf.reportOf(SecBericht.filingArchiveUrl(cik, neu.acc, neu.datei)) ?: return@withLock fehler(alt)
         warte(PAUSE_MS)
-        val htmlAlt = abruf.bericht(SecBericht.archivAdresse(cik, vor.acc, vor.datei)) ?: return@withLock fehler(alt)
+        val htmlAlt = abruf.reportOf(SecBericht.filingArchiveUrl(cik, vor.acc, vor.datei)) ?: return@withLock fehler(alt)
         val e = runCatching {
-            RisikoVergleich.auswerten(BerichtText.risikoliste(htmlNeu), BerichtText.risikoliste(htmlAlt), neu.eingang, vor.eingang, neu.acc, t)
+            RisikoVergleich.evaluate(BerichtText.riskList(htmlNeu), BerichtText.riskList(htmlAlt), neu.eingang, vor.eingang, neu.acc, t)
         }.getOrNull() ?: return@withLock fehler(alt)
-        ablegen(symbol, e)
+        putAway(symbol, e)
     }
 }

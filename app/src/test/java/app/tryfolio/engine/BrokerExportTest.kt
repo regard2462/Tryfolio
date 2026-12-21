@@ -14,33 +14,33 @@ class BrokerExportTest {
     private val jetzt = 1_900_000_000_000L
     private val kuerzel = mapOf("DE0000000001" to "BSP.DE", "US0000000002" to "USB", "BTC" to "BTC-EUR", "ABC" to "ABC")
 
-    private fun konto(format: Format, text: String) =
-        TradeRepublicImport.konto(BrokerExport.lesen(format, text), kuerzel, Account(), jetzt, format.anzeige, format.praefix)
+    private fun accountOf(format: Format, text: String) =
+        TradeRepublicImport.accountOf(BrokerExport.readFrom(format, text), kuerzel, Account(), jetzt, format.anzeige, format.praefix)
 
     @Test
-    fun zahlenUndDaten() {
-        assertEquals(1234.56, BrokerExport.zahl("1.234,56", true)!!, 1e-9)
-        assertEquals(1234.56, BrokerExport.zahl("1,234.56", false)!!, 1e-9)
-        assertEquals(-30.93, BrokerExport.zahl("-\$30.93", false)!!, 1e-9)
-        assertEquals(1197.08, BrokerExport.zahl("USD 1197.08", false)!!, 1e-9)
-        assertEquals(-2491.875, BrokerExport.zahl("-2.491,875", true)!!, 1e-9)
-        assertEquals(12.5, BrokerExport.zahl("12,5", false)!!, 1e-9)
-        assertNull(BrokerExport.zahl("Not available", false))
-        val tag = BrokerExport.zeit("2025-01-31")
-        assertEquals(tag, BrokerExport.zeit("31.01.2025"))
-        assertEquals(tag, BrokerExport.zeit("31-01-2025"))
-        assertEquals(tag, BrokerExport.zeit("31/01/2025"))
+    fun numbersAndDates() {
+        assertEquals(1234.56, BrokerExport.numberFrom("1.234,56", true)!!, 1e-9)
+        assertEquals(1234.56, BrokerExport.numberFrom("1,234.56", false)!!, 1e-9)
+        assertEquals(-30.93, BrokerExport.numberFrom("-\$30.93", false)!!, 1e-9)
+        assertEquals(1197.08, BrokerExport.numberFrom("USD 1197.08", false)!!, 1e-9)
+        assertEquals(-2491.875, BrokerExport.numberFrom("-2.491,875", true)!!, 1e-9)
+        assertEquals(12.5, BrokerExport.numberFrom("12,5", false)!!, 1e-9)
+        assertNull(BrokerExport.numberFrom("Not available", false))
+        val tag = BrokerExport.timeOf("2025-01-31")
+        assertEquals(tag, BrokerExport.timeOf("31.01.2025"))
+        assertEquals(tag, BrokerExport.timeOf("31-01-2025"))
+        assertEquals(tag, BrokerExport.timeOf("31/01/2025"))
         assertEquals(java.time.Instant.parse("2025-01-31T12:00:00Z").toEpochMilli(), tag)
-        assertEquals(java.time.Instant.parse("2025-01-31T14:30:03Z").toEpochMilli(), BrokerExport.zeit("2025-01-31 14:30:03.613"))
-        assertEquals(java.time.Instant.parse("2025-01-31T09:05:00Z").toEpochMilli(), BrokerExport.zeit("31-01-2025", "09:05"))
-        assertTrue(BrokerExport.istIsin("DE0000000001"))
-        assertTrue(!BrokerExport.istIsin("AAPL"))
+        assertEquals(java.time.Instant.parse("2025-01-31T14:30:03Z").toEpochMilli(), BrokerExport.timeOf("2025-01-31 14:30:03.613"))
+        assertEquals(java.time.Instant.parse("2025-01-31T09:05:00Z").toEpochMilli(), BrokerExport.timeOf("31-01-2025", "09:05"))
+        assertTrue(BrokerExport.looksLikeIsin("DE0000000001"))
+        assertTrue(!BrokerExport.looksLikeIsin("AAPL"))
     }
 
     @Test
-    fun unbekannt() {
-        assertNull(BrokerExport.erkennen("{\"app\":\"troetenrepublik\"}"))
-        assertNull(BrokerExport.erkennen("a;b;c\n1;2;3"))
+    fun unknownExportIsNull() {
+        assertNull(BrokerExport.recognize("{\"app\":\"troetenrepublik\"}"))
+        assertNull(BrokerExport.recognize("a;b;c\n1;2;3"))
     }
 
     @Test
@@ -54,8 +54,8 @@ class BrokerExportTest {
             2025-01-06;12:00:00;Executed;"SCAL5";"Beispiel AG";Security;Sell;DE0000000001;5;80,00;400,00;0,99;2,50;EUR
             2025-01-07;02:00:00;Executed;"SCAL6";"Beispiel AG";Security;Distribution;DE0000000001;;;10,00;0,00;2,64;EUR
         """.trimIndent()
-        assertEquals(Format.SCALABLE, BrokerExport.erkennen(datei))
-        val e = konto(Format.SCALABLE, datei)
+        assertEquals(Format.SCALABLE, BrokerExport.recognize(datei))
+        val e = accountOf(Format.SCALABLE, datei)
         assertEquals("Scalable Capital", e.quelle)
         // 2000 - 500 - 0,99 - 700 + 400 - 0,99 - 2,50 + 10 - 2,64
         assertEquals(1202.88, e.konto.cash, 1e-6)
@@ -81,8 +81,8 @@ class BrokerExportTest {
             Withdrawal,2025-01-07 10:00:00,,,,,ghi,,,,,,,-100.00,"EUR",,,,
             Currency conversion,2025-01-07 11:00:00,,,,,jkl,,,,,,,0.00,"EUR",,,,
         """.trimIndent()
-        assertEquals(Format.TRADING212, BrokerExport.erkennen(datei))
-        val e = konto(Format.TRADING212, datei)
+        assertEquals(Format.TRADING212, BrokerExport.recognize(datei))
+        val e = accountOf(Format.TRADING212, datei)
         assertEquals(1000.0 - 200.30 + 119.70 + 0.77 + 1.23 - 100.0, e.konto.cash, 1e-6)
         val p = e.konto.positions.single()
         assertEquals(1.0, p.qty, 1e-9)
@@ -93,11 +93,11 @@ class BrokerExportTest {
     }
 
     @Test
-    fun trading212ZweiDateienZusammen() {
+    fun trading212TwoFilesTogether() {
         val kopf = "Action,Time,ISIN,Ticker,Name,No. of shares,Price / share,Currency (Price / share),Exchange rate,Total,Currency (Total)"
         val a = "$kopf\nDeposit,2025-01-02 09:00:00,,,,,,,,1000.00,EUR\nMarket buy,2025-01-03 10:00:00,US0000000002,USB,Beispiel Inc,1,100,EUR,1,100.00,EUR"
         val b = "$kopf\nMarket buy,2025-01-03 10:00:00,US0000000002,USB,Beispiel Inc,1,100,EUR,1,100.00,EUR\nMarket buy,2025-02-03 10:00:00,US0000000002,USB,Beispiel Inc,1,120,EUR,1,120.00,EUR"
-        val zusammen = Zusammenfuehren.konten(konto(Format.TRADING212, a).konto, konto(Format.TRADING212, b).konto)
+        val zusammen = Zusammenfuehren.mergedAccounts(accountOf(Format.TRADING212, a).konto, accountOf(Format.TRADING212, b).konto)
         // The buy of 3.1. is in both files and counts only once in the bookings
         assertEquals(3, zusammen.transactions.size)
     }
@@ -110,8 +110,8 @@ class BrokerExportTest {
             05-01-2025,11:00,BEISPIEL AG,DE0000000001,XET,XETA,-4,"60,00",EUR,"240,00",EUR,"240,00",,"0,00","-2,00","238,00",,0a1b2c3d-0000-0000-0000-000000000002
             06-01-2025,15:30,BEISPIEL INC,US0000000002,NDQ,XNAS,2,"110,00",USD,"-220,00",USD,"-200,00","1,1","-0,50","-1,00","-201,50",,0a1b2c3d-0000-0000-0000-000000000003
         """.trimIndent()
-        assertEquals(Format.DEGIRO, BrokerExport.erkennen(tx))
-        val e = konto(Format.DEGIRO, tx)
+        assertEquals(Format.DEGIRO, BrokerExport.recognize(tx))
+        val e = accountOf(Format.DEGIRO, tx)
         assertEquals(-502.0 + 238.0 - 201.5, e.konto.cash, 1e-6)
         assertEquals(6.0, e.konto.positions.single { it.symbol == "BSP.DE" }.qty, 1e-9)
         assertEquals(100.0, e.konto.positions.single { it.symbol == "USB" }.avgPrice, 1e-9)
@@ -128,12 +128,12 @@ class BrokerExportTest {
             16-01-2025,06:00,15-01-2025,,,Währungswechsel (Einbuchung),"1,1",EUR,"1,00",EUR,"507,83",
             31-01-2025,07:00,31-01-2025,,,DEGIRO Exchange Connection Fee 2025 (Xetra - XET),,EUR,"-2,50",EUR,"505,33",
         """.trimIndent()
-        assertEquals(Format.DEGIRO_KONTO, BrokerExport.erkennen(konto))
-        val k = konto(Format.DEGIRO_KONTO, konto).konto
+        assertEquals(Format.DEGIRO_KONTO, BrokerExport.recognize(konto))
+        val k = accountOf(Format.DEGIRO_KONTO, konto).konto
         assertEquals(1000.0 + 12.0 - 3.17 + 1.0 - 2.5, k.cash, 1e-6)
         assertEquals(2, k.transactions.count { it.type == TxType.DIVIDEND })
         assertTrue(k.positions.isEmpty())
-        val beide = Zusammenfuehren.konten(e.konto, k)
+        val beide = Zusammenfuehren.mergedAccounts(e.konto, k)
         assertEquals(1000.0 + 12.0 - 3.17 + 1.0 - 2.5 - 502.0 + 238.0 - 201.5, beide.cash, 1e-6)
     }
 
@@ -151,21 +151,21 @@ class BrokerExportTest {
             "U1","USD","0.9","Dividends","20250110","US0000000002","USB(US0000000002) CASH DIVIDEND USD 0.50 PER SHARE","1"
             "U1","USD","0.9","Withholding Tax","20250110","US0000000002","USB(US0000000002) CASH DIVIDEND - US TAX","-0.15"
         """.trimIndent()
-        assertEquals(Format.IBKR, BrokerExport.erkennen(datei))
-        val e = konto(Format.IBKR, datei)
+        assertEquals(Format.IBKR, BrokerExport.recognize(datei))
+        val e = accountOf(Format.IBKR, datei)
         assertEquals(316.87, e.konto.cash, 1e-6)
         assertEquals(2, e.konto.positions.size)
         assertEquals(90.0, e.konto.positions.single { it.symbol == "USB" }.avgPrice, 1e-9)
     }
 
     @Test
-    fun interactiveBrokersMitKopfUndDaten() {
+    fun interactiveBrokersWithHeaderAndData() {
         val datei = """
             "HEADER","TRNT","CurrencyPrimary","FXRateToBase","AssetClass","Symbol","ISIN","TradeDate","Quantity","TradePrice","Proceeds","IBCommission","Buy/Sell"
             "DATA","TRNT","EUR","1","STK","BSP","DE0000000001","20250103","10","50","-500","-1","BUY"
         """.trimIndent()
-        assertEquals(Format.IBKR, BrokerExport.erkennen(datei))
-        assertEquals(10.0, konto(Format.IBKR, datei).konto.positions.single().qty, 1e-9)
+        assertEquals(Format.IBKR, BrokerExport.recognize(datei))
+        assertEquals(10.0, accountOf(Format.IBKR, datei).konto.positions.single().qty, 1e-9)
     }
 
     @Test
@@ -178,8 +178,8 @@ class BrokerExportTest {
             2025-01-11T14:30:10.514Z,,CUSTODY FEE,,,-${'$'}0.11,USD,1.10
             2025-01-12T14:30:10.514Z,ABC,STOCK SPLIT,2,,${'$'}0,USD,1.10
         """.trimIndent()
-        assertEquals(Format.REVOLUT, BrokerExport.erkennen(datei))
-        val e = konto(Format.REVOLUT, datei)
+        assertEquals(Format.REVOLUT, BrokerExport.recognize(datei))
+        val e = accountOf(Format.REVOLUT, datei)
         assertEquals(1000.0 - 100.0 + 1.0 - 0.1, e.konto.cash, 1e-6)
         val p = e.konto.positions.single()
         assertEquals("ABC", p.symbol)
@@ -188,7 +188,7 @@ class BrokerExportTest {
     }
 
     @Test
-    fun ingMitErrechneterEinzahlung() {
+    fun ingWithDerivedDeposit() {
         val datei = """
             Ausgeführte Orders vom 31.01.2025 10:00;Kunde;Beispiel
             Depotnummer;0000000000
@@ -198,8 +198,8 @@ class BrokerExportTest {
             Kauf;04.01.2025;2;DE0000000001;BEISPIEL AG;10;Stück;;;;Billigst;70,00;EUR;Storniert
             Verkauf;05.01.2025;3;DE0000000001;BEISPIEL AG;4;Stück;;;;Bestens;60,00;EUR;Ausgeführt
         """.trimIndent()
-        assertEquals(Format.ING, BrokerExport.erkennen(datei))
-        val e = konto(Format.ING, datei)
+        assertEquals(Format.ING, BrokerExport.recognize(datei))
+        val e = accountOf(Format.ING, datei)
         assertEquals(240.0, e.konto.cash, 1e-6)
         assertEquals(500.0, e.konto.deposited, 1e-6)
         assertEquals(6.0, e.konto.positions.single().qty, 1e-9)
@@ -214,8 +214,8 @@ class BrokerExportTest {
             3;06.01.2025;06.01.2025;US0000000002;BEISPIEL INC;3;Stk.;WP-Eingang US0000000002;13;;;Depot
             ;;;;;;;;;;;
         """.trimIndent()
-        assertEquals(Format.FLATEX, BrokerExport.erkennen(datei))
-        val e = konto(Format.FLATEX, datei)
+        assertEquals(Format.FLATEX, BrokerExport.recognize(datei))
+        val e = accountOf(Format.FLATEX, datei)
         assertEquals(6.0, e.konto.positions.single { it.symbol == "BSP.DE" }.qty, 1e-9)
         assertEquals(3.0, e.konto.positions.single { it.symbol == "USB" }.qty, 1e-9)
         assertEquals(240.0, e.konto.cash, 1e-6)
@@ -232,8 +232,8 @@ class BrokerExportTest {
             T3,2025-01-04T10:00:00+01:00,transfer,incoming,0.00,EUR,0.00100000,BTC,-,-,Cryptocurrency,1,-,-,-,-,0.00
             T4,2025-01-05T10:00:00+01:00,sell,incoming,300.00,EUR,0.00500000,BTC,60000.00,EUR,Cryptocurrency,1,-,-,-,-,0.00
         """.trimIndent()
-        assertEquals(Format.BITPANDA, BrokerExport.erkennen(datei))
-        val e = konto(Format.BITPANDA, datei)
+        assertEquals(Format.BITPANDA, BrokerExport.recognize(datei))
+        val e = accountOf(Format.BITPANDA, datei)
         assertEquals(800.0, e.konto.cash, 1e-6)
         val p = e.konto.positions.single()
         assertEquals("BTC-EUR", p.symbol)
@@ -241,8 +241,8 @@ class BrokerExportTest {
     }
 
     @Test
-    fun tradeRepublicBleibtErkannt() {
+    fun tradeRepublicStaysRecognized() {
         val kopf = "\"datetime\",\"date\",\"account_type\",\"category\",\"type\",\"asset_class\",\"name\",\"symbol\",\"shares\",\"price\",\"amount\",\"fee\",\"tax\",\"currency\""
-        assertEquals(Format.TRADE_REPUBLIC, BrokerExport.erkennen("$kopf\n"))
+        assertEquals(Format.TRADE_REPUBLIC, BrokerExport.recognize("$kopf\n"))
     }
 }

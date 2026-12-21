@@ -19,7 +19,7 @@ object ExportRechnung {
     )
 
     // day since 1970 from YYYY-MM-DD; null for unreadable text
-    fun tage(iso: String): Long? {
+    fun daysOf(iso: String): Long? {
         if (iso.length < 10 || iso[4] != '-' || iso[7] != '-') return null
         val y = iso.substring(0, 4).toIntOrNull() ?: return null
         val m = iso.substring(5, 7).toIntOrNull() ?: return null
@@ -35,9 +35,9 @@ object ExportRechnung {
 
     // Decline from the first price of the period to the lowest point within it as a fraction (negative, 0 without decline). null if the
     // series does not cover the period from the start.
-    fun rueckgang(kerzen: List<Candle>, von: String, bis: String): Double? {
-        val v = tage(von) ?: return null
-        val b = tage(bis) ?: return null
+    fun declineOf(kerzen: List<Candle>, von: String, bis: String): Double? {
+        val v = daysOf(von) ?: return null
+        val b = daysOf(bis) ?: return null
         val drin = kerzen.filter { val d = it.t.floorDiv(TAG_MS); d in v..b && it.close > 0.0 }
         if (drin.size < 20) return null
         if (drin.first().t.floorDiv(TAG_MS) - v > 7L) return null
@@ -47,7 +47,7 @@ object ExportRechnung {
     }
 
     // return of the last tage calendar days up to the last candle; null without enough series
-    fun rendite(kerzen: List<Candle>, tage: Int): Double? {
+    fun yieldOf(kerzen: List<Candle>, tage: Int): Double? {
         if (kerzen.size < 2) return null
         val letzte = kerzen.last()
         val ziel = letzte.t - tage * TAG_MS
@@ -58,16 +58,16 @@ object ExportRechnung {
 
     // volatility in percent per year: standard deviation of simple daily returns, scaled by the trading days of the asset type
     // (crypto 365, otherwise 252, like Kursspanne.tageProJahr); null with fewer than 30 returns
-    fun schwankungProzent(kerzen: List<Candle>, krypto: Boolean): Double? {
+    fun volatilityPercent(kerzen: List<Candle>, krypto: Boolean): Double? {
         val tages = kerzen.zipWithNext().mapNotNull { (a, b) -> if (a.close > 0.0 && b.close > 0.0) b.close / a.close - 1.0 else null }
         if (tages.size < 30) return null
         val m = tages.average()
         val sd = kotlin.math.sqrt(tages.sumOf { (it - m) * (it - m) } / (tages.size - 1))
-        return sd * kotlin.math.sqrt(Kursspanne.tageProJahr(krypto)) * 100.0
+        return sd * kotlin.math.sqrt(Kursspanne.tradingDaysPerYear(krypto)) * 100.0
     }
 
     // return from the first to the last price of the series, the same series as the chart "Start = 100"; null without usable ends
-    fun renditeReihe(kerzen: List<Candle>): Double? {
+    fun seriesReturn(kerzen: List<Candle>): Double? {
         if (kerzen.size < 2) return null
         val a = kerzen.first().close
         val z = kerzen.last().close
@@ -75,14 +75,14 @@ object ExportRechnung {
     }
 
     // distance of the last price from the average of the last 200 closing prices as a fraction; null with fewer than 200 prices
-    fun abstand200(kerzen: List<Candle>): Double? {
+    fun distanceTo200Day(kerzen: List<Candle>): Double? {
         if (kerzen.size < 200) return null
         val schnitt = kerzen.takeLast(200).map { it.close }.average()
         return if (schnitt > 0.0) kerzen.last().close / schnitt - 1.0 else null
     }
 
     // condensed to n points and indexed to 100
-    fun indexiert(werte: List<Double>, n: Int): List<Double> {
+    fun indexedSeries(werte: List<Double>, n: Int): List<Double> {
         if (werte.size < 2 || werte.first() <= 0.0 || n < 2) return emptyList()
         return List(n) { i -> werte[(i.toLong() * (werte.size - 1) / (n - 1)).toInt()] / werte.first() * 100.0 }
     }

@@ -28,16 +28,16 @@ class Fassung078ComexLagerTest {
     private fun ByteArrayOutputStream.u32(v: Long) { u16((v and 0xFFFF).toInt()); u16(((v shr 16) and 0xFFFF).toInt()) }
     private fun ByteArrayOutputStream.f64(v: Double) { val b = v.toBits(); u32(b and 0xFFFFFFFFL); u32((b ushr 32) and 0xFFFFFFFFL) }
 
-    private fun satz(art: Int, daten: ByteArray): ByteArray {
+    private fun sentenceOrRate(art: Int, daten: ByteArray): ByteArray {
         val o = ByteArrayOutputStream()
         o.u16(art); o.u16(daten.size); o.write(daten)
         return o.toByteArray()
     }
 
-    private fun satz(art: Int, bau: ByteArrayOutputStream.() -> Unit): ByteArray = satz(art, ByteArrayOutputStream().also(bau).toByteArray())
+    private fun sentenceOrRate(art: Int, bau: ByteArrayOutputStream.() -> Unit): ByteArray = sentenceOrRate(art, ByteArrayOutputStream().also(bau).toByteArray())
 
     // Number as an RK value if it can be represented as a 30-bit integer or with two decimal places
-    private fun rkWert(v: Double): Long? {
+    private fun rkValueRecord(v: Double): Long? {
         if (v == Math.rint(v) && Math.abs(v) < 500_000_000) return ((v.toLong() shl 2) and 0xFFFFFFFFL) or 2L
         val c = v * 100
         if (Math.abs(c - Math.rint(c)) < 1e-9 && Math.abs(c) < 500_000_000 && Math.rint(c) / 100.0 == v) return ((Math.rint(c).toLong() shl 2) and 0xFFFFFFFFL) or 3L
@@ -45,9 +45,9 @@ class Fassung078ComexLagerTest {
     }
 
     // Sheet: rows with text (LABELSST), numbers (RK, MULRK for two or more adjacent RK, otherwise NUMBER) and formulas
-    private fun blattSaetze(zeilen: List<List<Any?>>, vorrat: List<String>): ByteArray {
+    private fun sheetRecords(zeilen: List<List<Any?>>, vorrat: List<String>): ByteArray {
         val o = ByteArrayOutputStream()
-        o.write(satz(0x0809) { u16(0x0600); u16(0x0010); u16(0); u16(0); u32(0); u32(6) })
+        o.write(sentenceOrRate(0x0809) { u16(0x0600); u16(0x0010); u16(0); u16(0); u32(0); u32(6) })
         for ((r, z) in zeilen.withIndex()) {
             var c = 0
             while (c < z.size) {
@@ -55,19 +55,19 @@ class Fassung078ComexLagerTest {
                 val spalte = c
                 when {
                     w == null -> c++
-                    w is String -> { o.write(satz(0x00FD) { u16(r); u16(spalte); u16(15); u32(vorrat.indexOf(w).toLong()) }); c++ }
-                    w is Formel -> { o.write(satz(0x0006) { u16(r); u16(spalte); u16(15); f64(w.v); u16(0); u32(0) }); c++ }
+                    w is String -> { o.write(sentenceOrRate(0x00FD) { u16(r); u16(spalte); u16(15); u32(vorrat.indexOf(w).toLong()) }); c++ }
+                    w is Formel -> { o.write(sentenceOrRate(0x0006) { u16(r); u16(spalte); u16(15); f64(w.v); u16(0); u32(0) }); c++ }
                     w is Double -> {
                         var e = c
-                        while (e < z.size && z[e] is Double && rkWert(z[e] as Double) != null) e++
+                        while (e < z.size && z[e] is Double && rkValueRecord(z[e] as Double) != null) e++
                         if (e - c >= 2) {
                             val bis = e
-                            o.write(satz(0x00BD) { u16(r); u16(spalte); for (k in spalte until bis) { u16(15); u32(rkWert(z[k] as Double)!!) }; u16(bis - 1) })
+                            o.write(sentenceOrRate(0x00BD) { u16(r); u16(spalte); for (k in spalte until bis) { u16(15); u32(rkValueRecord(z[k] as Double)!!) }; u16(bis - 1) })
                             c = e
                         } else {
-                            val rk = rkWert(w)
-                            if (rk != null) o.write(satz(0x027E) { u16(r); u16(spalte); u16(15); u32(rk) })
-                            else o.write(satz(0x0203) { u16(r); u16(spalte); u16(15); f64(w) })
+                            val rk = rkValueRecord(w)
+                            if (rk != null) o.write(sentenceOrRate(0x027E) { u16(r); u16(spalte); u16(15); u32(rk) })
+                            else o.write(sentenceOrRate(0x0203) { u16(r); u16(spalte); u16(15); f64(w) })
                             c++
                         }
                     }
@@ -75,13 +75,13 @@ class Fassung078ComexLagerTest {
                 }
             }
         }
-        o.write(satz(0x000A, ByteArray(0)))
+        o.write(sentenceOrRate(0x000A, ByteArray(0)))
         return o.toByteArray()
     }
 
     // Shared strings as SST with CONTINUE: the cut is in the middle of string number schnittIndex (after schnittZeichen
     // characters), this string is in Unicode (two bytes per character), the others in one byte per character.
-    private fun vorratSaetze(texte: List<String>, schnittIndex: Int, schnittZeichen: Int): ByteArray {
+    private fun stockRecords(texte: List<String>, schnittIndex: Int, schnittZeichen: Int): ByteArray {
         val a = ByteArrayOutputStream()
         a.u32(texte.size.toLong()); a.u32(texte.size.toLong())
         var b: ByteArrayOutputStream? = null
@@ -99,26 +99,26 @@ class Fassung078ComexLagerTest {
                 for (ch in t) ziel.u8(ch.code)
             }
         }
-        return satz(0x00FC, a.toByteArray()) + satz(0x003C, b!!.toByteArray())
+        return sentenceOrRate(0x00FC, a.toByteArray()) + sentenceOrRate(0x003C, b!!.toByteArray())
     }
 
-    private fun strom(zeilen: List<List<Any?>>): ByteArray {
+    private fun streamOf(zeilen: List<List<Any?>>): ByteArray {
         val texte = zeilen.flatMap { it }.filterIsInstance<String>().distinct()
         val schnittIndex = texte.indexOfFirst { it.length > 8 }
-        val vorrat = vorratSaetze(texte, schnittIndex, 4)
-        val bof = satz(0x0809) { u16(0x0600); u16(0x0005); u16(0); u16(0); u32(0); u32(6) }
-        val eof = satz(0x000A, ByteArray(0))
+        val vorrat = stockRecords(texte, schnittIndex, 4)
+        val bof = sentenceOrRate(0x0809) { u16(0x0600); u16(0x0005); u16(0); u16(0); u32(0); u32(6) }
+        val eof = sentenceOrRate(0x000A, ByteArray(0))
         val blattName = ByteArrayOutputStream().also { it.u8(11); it.u8(0); for (ch in "Meldung_001") it.u8(ch.code) }.toByteArray()
         val laenge = bof.size + (4 + 6 + blattName.size) + vorrat.size + eof.size
-        val bs = satz(0x0085) { u32(laenge.toLong()); u8(0); u8(0); write(blattName) }
+        val bs = sentenceOrRate(0x0085) { u32(laenge.toLong()); u8(0); u8(0); write(blattName) }
         val o = ByteArrayOutputStream()
         o.write(bof); o.write(bs); o.write(vorrat); o.write(eof)
         check(o.size() == laenge) { "Blattversatz " + o.size() + " statt " + laenge }
-        o.write(blattSaetze(zeilen, texte))
+        o.write(sheetRecords(zeilen, texte))
         return o.toByteArray()
     }
 
-    private fun verbunddatei(strom: ByteArray, name: String = "Workbook"): ByteArray {
+    private fun compoundFile(strom: ByteArray, name: String = "Workbook"): ByteArray {
         val ende = 0xFFFFFFFEL
         val frei = 0xFFFFFFFFL
         val fatSek = 0xFFFFFFFDL
@@ -126,7 +126,7 @@ class Fassung078ComexLagerTest {
         val fat = ArrayList<Long>()
         val daten = ByteArrayOutputStream()
         val verz = ByteArrayOutputStream()
-        fun eintrag(n: String, art: Int, start: Long, groesse: Long) {
+        fun entryFor(n: String, art: Int, start: Long, groesse: Long) {
             val e = ByteArrayOutputStream()
             val nb = ByteArrayOutputStream()
             for (ch in n) nb.u16(ch.code)
@@ -150,18 +150,18 @@ class Fassung078ComexLagerTest {
             fat += fatSek; fat += ende; fat += ende
             for (i in 0 until miniSek) fat += if (i < miniSek - 1) (3 + i + 1).toLong() else ende
             daten.write(miniFat.toByteArray()); daten.write(mini)
-            eintrag("Root Entry", 5, 3, (m * 64).toLong())
-            eintrag(name, 2, 0, strom.size.toLong())
+            entryFor("Root Entry", 5, 3, (m * 64).toLong())
+            entryFor(name, 2, 0, strom.size.toLong())
             miniFatStart = 2; miniZahl = 1
         } else {
             val k = (strom.size + 511) / 512
             fat += fatSek; fat += ende
             for (i in 0 until k) fat += if (i < k - 1) (2 + i + 1).toLong() else ende
             daten.write(strom.copyOf(k * 512))
-            eintrag("Root Entry", 5, ende, 0)
-            eintrag(name, 2, 2, strom.size.toLong())
+            entryFor("Root Entry", 5, ende, 0)
+            entryFor(name, 2, 2, strom.size.toLong())
         }
-        eintrag("", 0, 0, 0); eintrag("", 0, 0, 0)
+        entryFor("", 0, 0, 0); entryFor("", 0, 0, 0)
         check(fat.size <= 128)
         val fatBytes = ByteArrayOutputStream()
         for (i in 0 until 128) fatBytes.u32(fat.getOrElse(i) { frei })
@@ -180,7 +180,7 @@ class Fassung078ComexLagerTest {
 
     private val TAG = LocalDate.of(2026, 11, 11).toEpochDay()
 
-    private fun abschnitt(
+    private fun sectionOf(
         metall: String, einheit: String, datum: String, kopf: String, gesamtName: String, registered: Double, eligible: Double, pledged: Double?,
         netto: Double, mitLager: Boolean,
     ): List<List<Any?>> {
@@ -204,28 +204,28 @@ class Fassung078ComexLagerTest {
     }
 
     // A file with gold, copper and an unknown metal (is skipped)
-    private fun tabelle(datum: String, gold: Double, kupfer: Double): List<List<Any?>> {
+    private fun tableOf(datum: String, gold: Double, kupfer: Double): List<List<Any?>> {
         val z = ArrayList<List<Any?>>()
         z += emptyList<Any?>()
         z += listOf("COMMODITY EXCHANGE, INC.")
         z += listOf("METAL DEPOSITORY STATISTICS")
-        z.addAll(abschnitt("GOLD", "Troy Ounce", datum, "DEPOSITORY", "COMBINED TOTAL", gold, 8754373.909, 1676023.357, -65427.285, true))
-        z.addAll(abschnitt("NICKEL", "Metric Tons", datum, "DELIVERY POINT", "TOTAL NICKEL", 5.0, 6.0, null, 0.0, false))
-        z.addAll(abschnitt("COPPER - HIGH GRADE", "Short Tons", datum, "DELIVERY POINT", "TOTAL COPPER", kupfer, 328246.0, null, -256.0, false))
+        z.addAll(sectionOf("GOLD", "Troy Ounce", datum, "DEPOSITORY", "COMBINED TOTAL", gold, 8754373.909, 1676023.357, -65427.285, true))
+        z.addAll(sectionOf("NICKEL", "Metric Tons", datum, "DELIVERY POINT", "TOTAL NICKEL", 5.0, 6.0, null, 0.0, false))
+        z.addAll(sectionOf("COPPER - HIGH GRADE", "Short Tons", datum, "DELIVERY POINT", "TOTAL COPPER", kupfer, 328246.0, null, -256.0, false))
         z += listOf("This report is produced for information purposes only.")
         return z
     }
 
-    private fun fuellzeilen(n: Int): List<List<Any?>> = (0 until n).map { listOf("Hinweis Nummer $it zu den gemeldeten Lagerhaeusern und Bestaenden", null, it.toDouble() + 0.25) }
+    private fun fillerRows(n: Int): List<List<Any?>> = (0 until n).map { listOf("Hinweis Nummer $it zu den gemeldeten Lagerhaeusern und Bestaenden", null, it.toDouble() + 0.25) }
 
-    private fun xls(datum: String, gold: Double, kupfer: Double): ByteArray = verbunddatei(strom(tabelle(datum, gold, kupfer)))
+    private fun testXls(datum: String, gold: Double, kupfer: Double): ByteArray = compoundFile(streamOf(tableOf(datum, gold, kupfer)))
 
     // ------------------------------------------------------------ Tests
 
-    @Test fun leserLiestGoldUndKupferAusKleinerDatei() {
-        val strom = strom(tabelle("11/11/2026", 14241501.372, 478924.0))
+    @Test fun readerReadsGoldAndCopperFromSmallFile() {
+        val strom = streamOf(tableOf("11/11/2026", 14241501.372, 478924.0))
         assertTrue("Strom muss im Mini-Stream liegen", strom.size < 4096)
-        val e = ComexLager.lesen(verbunddatei(strom))
+        val e = ComexLager.readFrom(compoundFile(strom))
         assertEquals(listOf("GOLD", "KUPFER"), e.map { it.metall })
         val g = e[0]
         assertEquals(ComexLager.OZ, g.einheit)
@@ -244,17 +244,17 @@ class Fassung078ComexLagerTest {
         assertEquals(-256.0, k.aenderung!!, 0.0)
     }
 
-    @Test fun grosseDateiGibtDasselbeErgebnis() {
-        val kleinStrom = strom(tabelle("11/11/2026", 14241501.372, 478924.0))
-        val gross = strom(tabelle("11/11/2026", 14241501.372, 478924.0) + fuellzeilen(120))
+    @Test fun largeFileGivesSameResult() {
+        val kleinStrom = streamOf(tableOf("11/11/2026", 14241501.372, 478924.0))
+        val gross = streamOf(tableOf("11/11/2026", 14241501.372, 478924.0) + fillerRows(120))
         assertTrue("Strom muss ueber 4096 Bytes liegen", gross.size > 4096)
-        assertEquals(ComexLager.lesen(verbunddatei(kleinStrom)), ComexLager.lesen(verbunddatei(gross)))
+        assertEquals(ComexLager.readFrom(compoundFile(kleinStrom)), ComexLager.readFrom(compoundFile(gross)))
         // Older files call the stream Book
-        assertEquals(2, ComexLager.lesen(verbunddatei(gross, "Book")).size)
+        assertEquals(2, ComexLager.readFrom(compoundFile(gross, "Book")).size)
     }
 
-    @Test fun tabelleHatTextUndZahlen() {
-        val t = XlsTabelle.lesen(xls("11/11/2026", 1.0, 2.0))
+    @Test fun tableHasTextAndNumbers() {
+        val t = XlsTabelle.readFrom(testXls("11/11/2026", 1.0, 2.0))
         assertEquals("GOLD", t[3][0])
         assertEquals("Report Date: 11/11/2026", t[3][6])
         assertEquals("  Registered", t[8][0])
@@ -262,16 +262,16 @@ class Fassung078ComexLagerTest {
         assertNull(t[3][1])
     }
 
-    @Test fun zweiTageSpeichernUndUeberschreiben() {
+    @Test fun saveAndOverwriteTwoDays() {
         val ordner = Files.createTempDirectory("comex").toFile()
         try {
             val a = ComexLagerAbruf(ordner)
-            assertEquals(2, a.einlesen(xls("11/10/2026", 10_000_000.0, 400_000.0)))
-            assertEquals(2, a.einlesen(xls("11/11/2026", 14_241_501.372, 478_924.0)))
+            assertEquals(2, a.readIn(testXls("11/10/2026", 10_000_000.0, 400_000.0)))
+            assertEquals(2, a.readIn(testXls("11/11/2026", 14_241_501.372, 478_924.0)))
             assertEquals(setOf("GOLD.txt", "KUPFER.txt"), ordner.list()!!.toSet())
-            val tage = ComexLagerAbruf(ordner).laden()
+            val tage = ComexLagerAbruf(ordner).loadFrom()
             assertEquals(2, tage.getValue("GOLD").size)
-            val stand = ComexLager.auswerten(tage)!!
+            val stand = ComexLager.evaluate(tage)!!
             assertEquals(listOf("GOLD", "KUPFER"), stand.metalle.map { it.schluessel })
             val gold = stand.metalle[0]
             assertEquals(TAG, stand.tag)
@@ -281,8 +281,8 @@ class Fassung078ComexLagerTest {
             assertEquals((jetzt / vorher - 1) * 100, gold.aenderung!!, 1e-9)
 
             // The same day once more with a different value: overwrites, two days remain
-            assertEquals(2, a.einlesen(xls("11/11/2026", 1_000.0, 478_924.0)))
-            val neu = ComexLager.auswerten(a.laden())!!.metalle[0]
+            assertEquals(2, a.readIn(testXls("11/11/2026", 1_000.0, 478_924.0)))
+            val neu = ComexLager.evaluate(a.loadFrom())!!.metalle[0]
             assertEquals(2, neu.verlauf.size)
             assertEquals(1_000.0 + 8754373.909, neu.letzter.gesamt, 1e-6)
             assertEquals(2, File(ordner, "GOLD.txt").readLines().size)
@@ -291,46 +291,46 @@ class Fassung078ComexLagerTest {
         }
     }
 
-    @Test fun ohneVergleichstagKeineAenderung() {
+    @Test fun noChangeWithoutComparisonDay() {
         val ordner = Files.createTempDirectory("comex").toFile()
         try {
             val a = ComexLagerAbruf(ordner)
-            a.einlesen(xls("11/11/2026", 1.0, 2.0))
-            val m = ComexLager.auswerten(a.laden())!!.metalle
+            a.readIn(testXls("11/11/2026", 1.0, 2.0))
+            val m = ComexLager.evaluate(a.loadFrom())!!.metalle
             assertTrue(m.all { it.aenderung == null && it.verlauf.size == 1 })
         } finally {
             ordner.deleteRecursively()
         }
     }
 
-    @Test fun hoechstens400TageBleiben() {
+    @Test fun atMost400DaysStay() {
         var l = emptyList<ComexLager.Eintrag>()
-        for (i in 0 until 405) l = ComexLager.zusammenfuehren(l, ComexLager.Eintrag("GOLD", ComexLager.OZ, 20_000L + i, 1.0, 2.0, null, 3.0 + i, null))
+        for (i in 0 until 405) l = ComexLager.mergeEntries(l, ComexLager.Eintrag("GOLD", ComexLager.OZ, 20_000L + i, 1.0, 2.0, null, 3.0 + i, null))
         assertEquals(400, l.size)
         assertEquals(20_005L, l.first().tag)
         assertEquals(20_404L, l.last().tag)
-        assertEquals(l, ComexLager.laden("GOLD", ComexLager.speichern(l)))
+        assertEquals(l, ComexLager.loadFrom("GOLD", ComexLager.persist(l)))
     }
 
-    @Test fun keineXlsErgibtNichts() {
+    @Test fun nonXlsGivesNothing() {
         val ordner = Files.createTempDirectory("comex").toFile()
         try {
             val a = ComexLagerAbruf(ordner)
-            val gut = xls("11/11/2026", 1.0, 2.0)
-            assertEquals(0, a.einlesen("a;b".toByteArray()))
-            assertEquals(0, a.einlesen(ByteArray(0)))
-            assertEquals(0, a.einlesen(gut.copyOf(600)))
-            assertEquals(0, a.einlesen(ByteArray(5000)))
-            assertTrue(XlsTabelle.lesen(ByteArray(3_000_000)).isEmpty())
+            val gut = testXls("11/11/2026", 1.0, 2.0)
+            assertEquals(0, a.readIn("a;b".toByteArray()))
+            assertEquals(0, a.readIn(ByteArray(0)))
+            assertEquals(0, a.readIn(gut.copyOf(600)))
+            assertEquals(0, a.readIn(ByteArray(5000)))
+            assertTrue(XlsTabelle.readFrom(ByteArray(3_000_000)).isEmpty())
             // Damaged files never throw an exception
             for (i in 512 until gut.size step 37) {
                 val kaputt = gut.copyOf()
                 kaputt[i] = (kaputt[i] + 91).toByte()
                 kaputt[(i * 7) % kaputt.size] = 0x7F
-                ComexLager.lesen(kaputt)
+                ComexLager.readFrom(kaputt)
             }
             // Stream without a metal name
-            assertTrue(ComexLager.lesen(verbunddatei(strom(listOf(listOf("Report Date: 11/11/2026", null, "x"))))).isEmpty())
+            assertTrue(ComexLager.readFrom(compoundFile(streamOf(listOf(listOf("Report Date: 11/11/2026", null, "x"))))).isEmpty())
             assertTrue(ordner.list().isNullOrEmpty())
         } finally {
             ordner.deleteRecursively()
@@ -345,27 +345,27 @@ class Fassung078ComexLagerTest {
         return out.toByteArray()
     }
 
-    @Test fun eineAuswahlErkenntBeideArtenAmInhalt() {
+    @Test fun oneSelectionDetectsBothKindsByContent() {
         val lme = Files.createTempDirectory("lme").toFile()
         val comex = Files.createTempDirectory("comex").toFile()
         try {
             val l = LmeLagerAbruf(MarketApi(), lme)
             val c = ComexLagerAbruf(comex)
-            val r1 = LagerDatei.einlesen(xls("11/11/2026", 1.0, 2.0), l, c)
+            val r1 = LagerDatei.readIn(testXls("11/11/2026", 1.0, 2.0), l, c)
             assertEquals(LagerDatei.Art.COMEX, r1.art)
             assertEquals(2, r1.anzahl)
-            val r2 = LagerDatei.einlesen(xlsxLme(), l, c)
+            val r2 = LagerDatei.readIn(xlsxLme(), l, c)
             assertEquals(LagerDatei.Art.LME, r2.art)
             assertEquals(1, r2.anzahl)
-            assertEquals(LagerDatei.Art.KEINE, LagerDatei.einlesen("kein Excel".toByteArray(), l, c).art)
-            assertEquals(LagerDatei.Art.KEINE, LagerDatei.einlesen(ByteArray(0), l, c).art)
+            assertEquals(LagerDatei.Art.KEINE, LagerDatei.readIn("kein Excel".toByteArray(), l, c).art)
+            assertEquals(LagerDatei.Art.KEINE, LagerDatei.readIn(ByteArray(0), l, c).art)
         } finally {
             lme.deleteRecursively()
             comex.deleteRecursively()
         }
     }
 
-    @Test fun keineDateiadresseDerCmeImQuelltext() {
+    @Test fun noCmeFileUrlInSourceCode() {
         val wurzel = listOf("src/main/java", "app/src/main/java", "../app/src/main/java").map { File(it) }.first { it.isDirectory }
         val verboten = "delivery" + "_reports"
         val treffer = wurzel.walkTopDown().filter { it.isFile && it.extension == "kt" }.filter { verboten in it.readText() }.map { it.name }.toList()

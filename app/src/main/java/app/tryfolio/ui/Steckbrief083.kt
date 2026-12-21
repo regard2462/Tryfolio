@@ -56,52 +56,52 @@ import kotlin.math.abs
 // version, 1 for Z''. mitName: the name is omitted where the sheet already carries it as its title. mitQuellen: the sources go to
 // the page's appendix (LocalSeitenQuellen), without an appendix they are below the profile. rand: distance to the page edge.
 @Composable
-internal fun AnalyseSteckbrief(
+internal fun AnalysisProfileSheet(
     id: String, modifier: Modifier = Modifier, mitName: Boolean = true, mitQuellen: Boolean = true, variante: Int = 0, rand: Dp = 20.dp, ohneGrafik: Boolean = false,
 ) {
     val e = remember(id) { Steckbriefe.von(id) } ?: return
     Column(modifier.fillMaxWidth().padding(horizontal = rand).padding(top = 8.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        SbKopf(e, mitName)
-        SbWozu(e)
-        SbAufbau(e, variante, ohneGrafik)
-        SbAussage(e)
-        SbGrenzen(e)
+        SbHeader(e, mitName)
+        SbPurpose(e)
+        SbStructure(e, variante, ohneGrafik)
+        SbMeaning(e)
+        SbLimits(e)
     }
-    if (mitQuellen) SbQuellen(e, rand)
+    if (mitQuellen) SbSources(e, rand)
 }
 
 // Profile in a collapsible section, followed by a divider to the previous content.
 @Composable
-internal fun SteckbriefMitTrenner(id: String, variante: Int = 0, mitName: Boolean = true, rand: Dp = 16.dp) {
-    AnalyseSteckbrief(id, mitName = mitName, variante = variante, rand = rand)
-    Trennlinie(Modifier.padding(horizontal = rand, vertical = 10.dp), thickness = 1.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
+internal fun ProfileSheetWithDivider(id: String, variante: Int = 0, mitName: Boolean = true, rand: Dp = 16.dp) {
+    AnalysisProfileSheet(id, mitName = mitName, variante = variante, rand = rand)
+    SeparatorLine(Modifier.padding(horizontal = rand, vertical = 10.dp), thickness = 1.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
 }
 
 // Sources of the profile including authors and license of the portraits shown, as the appendix shows them.
-internal fun steckbriefQuellen(e: Steckbriefe.Eintrag, deutsch: Boolean): List<QuelleLink> = buildList {
+internal fun profileSheetSources(e: Steckbriefe.Eintrag, deutsch: Boolean): List<QuelleLink> = buildList {
     e.quellen.forEach { q -> add(QuelleLink(Steckbrief083Texte.text(deutsch, "sb.q." + q.rolle.name) + ": " + q.titel, q.url)) }
-    e.personen.take(SB_PERSONEN).forEach { p -> p.portrait?.let { b -> addAll(WikiQuellen.bild(b.urheber, b.lizenz, b.lizenzUrl, b.seite, deutsch)) } }
+    e.personen.take(SB_PERSONEN).forEach { p -> p.portrait?.let { b -> addAll(WikiQuellen.pictureOf(b.urheber, b.lizenz, b.lizenzUrl, b.seite, deutsch)) } }
 }
 
 private const val SB_PERSONEN = 3
 
 @Composable
-private fun SbQuellen(e: Steckbriefe.Eintrag, rand: Dp) {
+private fun SbSources(e: Steckbriefe.Eintrag, rand: Dp) {
     val deutsch = I18n.lang == Lang.DE
-    val liste = remember(e, deutsch) { steckbriefQuellen(e, deutsch) }
-    if (LocalSeitenQuellen.current != null) QuellenMelden(*liste.toTypedArray()) else QuellenAnhang(liste, rand = rand)
+    val liste = remember(e, deutsch) { profileSheetSources(e, deutsch) }
+    if (LocalSeitenQuellen.current != null) ReportSources(*liste.toTypedArray()) else SourcesAppendix(liste, rand = rand)
 }
 
 private fun t(key: String, vararg w: String): String = Steckbrief083Texte.t(key, *w)
 
-private fun sbFoto(p: Steckbriefe.Person): Personenbilder.Foto? = p.portrait?.let {
+private fun sbPhoto(p: Steckbriefe.Person): Personenbilder.Foto? = p.portrait?.let {
     Personenbilder.Foto(url = it.adresse, autor = it.urheber, lizenz = it.lizenz, quelle = it.seite, lokal = it.lokal)
 }
 
 // ---------------------------------------------------------------- Header, purpose, icons
 
 @Composable
-private fun SbKopf(e: Steckbriefe.Eintrag, mitName: Boolean) {
+private fun SbHeader(e: Steckbriefe.Eintrag, mitName: Boolean) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (mitName) Text(t(e.id + ".name"), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
@@ -109,13 +109,13 @@ private fun SbKopf(e: Steckbriefe.Eintrag, mitName: Boolean) {
             val zeigen = e.personen.take(SB_PERSONEN)
             if (zeigen.isNotEmpty()) {
                 Box(Modifier.width((44 + (zeigen.size - 1) * 36).dp).height(44.dp)) {
-                    zeigen.forEachIndexed { i, p -> Box(Modifier.offset(x = (i * 36).dp)) { PersonBild(sbFoto(p), p.name, 44, p.initialen) } }
+                    zeigen.forEachIndexed { i, p -> Box(Modifier.offset(x = (i * 36).dp)) { PersonPicture(sbPhoto(p), p.name, 44, p.initialen) } }
                 }
                 Spacer(Modifier.width(12.dp))
             }
             Column(Modifier.weight(1f)) {
                 Text(t(e.id + ".von"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
-                if (Steckbrief083Texte.hat(e.id + ".beruf")) {
+                if (Steckbrief083Texte.hasEntry(e.id + ".beruf")) {
                     Text(t(e.id + ".beruf"), style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(top = 2.dp))
                 }
             }
@@ -124,9 +124,9 @@ private fun SbKopf(e: Steckbriefe.Eintrag, mitName: Boolean) {
 }
 
 @Composable
-private fun SbWozu(e: Steckbriefe.Eintrag) {
+private fun SbPurpose(e: Steckbriefe.Eintrag) {
     Row(verticalAlignment = Alignment.Top) {
-        SbSymbol(ziel = true, farbe = Kategorie.blau)
+        SbGoalIcon(ziel = true, farbe = Kategorie.blau)
         Spacer(Modifier.width(10.dp))
         Text(t(e.id + ".wozu"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
     }
@@ -134,7 +134,7 @@ private fun SbWozu(e: Steckbriefe.Eintrag) {
 
 // Two small drawn symbols: target for the purpose, circle with a horizontal stroke for a limit.
 @Composable
-private fun SbSymbol(ziel: Boolean, farbe: Color, modifier: Modifier = Modifier) {
+private fun SbGoalIcon(ziel: Boolean, farbe: Color, modifier: Modifier = Modifier) {
     Canvas(modifier.padding(top = 2.dp).size(18.dp)) {
         val st = 1.6.dp.toPx()
         val m = Offset(size.width / 2f, size.height / 2f)
@@ -152,8 +152,8 @@ private fun SbSymbol(ziel: Boolean, farbe: Color, modifier: Modifier = Modifier)
 // ---------------------------------------------------------------- Structure per system
 
 @Composable
-private fun SbAufbau(e: Steckbriefe.Eintrag, variante: Int, ohneGrafik: Boolean) {
-    val hatApp = Steckbrief083Texte.hat(e.id + ".app")
+private fun SbStructure(e: Steckbriefe.Eintrag, variante: Int, ohneGrafik: Boolean) {
+    val hatApp = Steckbrief083Texte.hasEntry(e.id + ".app")
     val grafik = e.id in SB_MIT_GRAFIK && !ohneGrafik
     if (!grafik && !hatApp) return
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -162,11 +162,11 @@ private fun SbAufbau(e: Steckbriefe.Eintrag, variante: Int, ohneGrafik: Boolean)
             "altman" -> SbAltman(variante)
             "beneish" -> SbBeneish()
             "levermann" -> SbLevermann()
-            "zinskurve" -> SbZinskurve()
+            "zinskurve" -> SbYieldCurve()
             "sahm" -> SbSahm()
             "blasen_cape" -> SbCape()
             "blasen_buffett" -> SbBuffett()
-            "bullbear" -> SbWaage()
+            "bullbear" -> SbBalance()
             "finder_graham" -> SbGraham()
             "finder_canslim" -> SbCanSlim()
             else -> SbSchema(e.id)
@@ -185,16 +185,16 @@ private val SB_MIT_GRAFIK = setOf(
 @Composable
 private fun SbSchema(id: String) {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        SbKasten(t("vis.schema.ein"), t("vis.$id.ein").split("\n"), false)
-        SbPfeil()
-        SbKasten(t("vis.schema.rech"), listOf(t("vis.$id.rech")), false)
-        SbPfeil()
-        SbKasten(t("vis.schema.erg"), listOf(t("vis.$id.erg")), true)
+        SbBox(t("vis.schema.ein"), t("vis.$id.ein").split("\n"), false)
+        SbArrow()
+        SbBox(t("vis.schema.rech"), listOf(t("vis.$id.rech")), false)
+        SbArrow()
+        SbBox(t("vis.schema.erg"), listOf(t("vis.$id.erg")), true)
     }
 }
 
 @Composable
-private fun SbKasten(titel: String, zeilen: List<String>, hervor: Boolean) {
+private fun SbBox(titel: String, zeilen: List<String>, hervor: Boolean) {
     val onS = MaterialTheme.colorScheme.onSurface
     val grund = if (hervor) Kategorie.blau.copy(alpha = 0.16f) else onS.copy(alpha = 0.06f)
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(grund).padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -204,7 +204,7 @@ private fun SbKasten(titel: String, zeilen: List<String>, hervor: Boolean) {
 }
 
 @Composable
-private fun SbPfeil() {
+private fun SbArrow() {
     val farbe = MaterialTheme.colorScheme.onSurfaceVariant
     Canvas(Modifier.padding(vertical = 4.dp).size(width = 16.dp, height = 16.dp)) {
         val st = 1.6.dp.toPx()
@@ -225,7 +225,7 @@ internal class SbLegende(val farbe: Color, val text: String, val strich: Boolean
 // moves to the next line as a whole (FlowRow).
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SbSkala(
+private fun SbScale(
     von: Double, bis: Double, zonen: List<SbZone>, striche: List<Double> = emptyList(), links: String, rechts: String,
     einheit: String? = null, legende: List<SbLegende> = emptyList(), legendeKopf: String? = null,
 ) {
@@ -263,9 +263,9 @@ private fun SbSkala(
     }
 }
 
-private fun sbZahl(v: Double, stellen: Int): String = (if (v < 0) "−" else "") + Fmt.num(abs(v), stellen)
+private fun sbNumber(v: Double, stellen: Int): String = (if (v < 0) "−" else "") + Fmt.num(abs(v), stellen)
 
-private fun sbVz(v: Double, stellen: Int): String = (if (v < 0) "−" else "+") + Fmt.num(abs(v), stellen)
+private fun sbSignedNumber(v: Double, stellen: Int): String = (if (v < 0) "−" else "+") + Fmt.num(abs(v), stellen)
 
 // ---------------------------------------------------------------- Piotroski
 
@@ -285,12 +285,12 @@ private fun SbPiotroski() {
                     Text(t("sb.signale", n.toString()), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
                 }
                 Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    for (i in 1..n) SbFeld(von + i)
+                    for (i in 1..n) SbGridField(von + i)
                 }
             }
         }
         // Points 0 to 9 as ten fields, levels of the app as in Qualitaet.stufe
-        SbSkala(
+        SbScale(
             0.0, 10.0,
             listOf(SbZone(0.0, 4.0, signal.down.copy(alpha = 0.4f)), SbZone(4.0, 7.0, mitte), SbZone(7.0, 10.0, signal.up.copy(alpha = 0.4f))),
             links = "0", rechts = "9", einheit = t("vis.pio.einheit"),
@@ -302,7 +302,7 @@ private fun SbPiotroski() {
 }
 
 @Composable
-private fun SbFeld(nummer: Int) {
+private fun SbGridField(nummer: Int) {
     Box(Modifier.size(30.dp).clip(RoundedCornerShape(7.dp)).background(Kategorie.blau.copy(alpha = 0.9f)), contentAlignment = Alignment.Center) {
         Text(nummer.toString(), style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1, softWrap = false)
     }
@@ -325,10 +325,10 @@ private fun SbAltman(variante: Int) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(t(if (z2) "vis.alt.z2" else "vis.alt.z68"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
         Text(t("vis.alt.gewicht"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        gewichte.forEach { (k, w) -> SbBalkenZeile(t(k), Fmt.num(w, if (z2) 2 else 1), (w / max).toFloat()) }
+        gewichte.forEach { (k, w) -> SbBarRow(t(k), Fmt.num(w, if (z2) 2 else 1), (w / max).toFloat()) }
         Text(t("vis.alt.je"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(2.dp))
-        SbSkala(
+        SbScale(
             0.0, 4.0,
             listOf(SbZone(0.0, unten, signal.down.copy(alpha = 0.4f)), SbZone(unten, oben, mitte), SbZone(oben, 4.0, signal.up.copy(alpha = 0.4f))),
             links = "0", rechts = "4",
@@ -342,7 +342,7 @@ private fun SbAltman(variante: Int) {
 }
 
 @Composable
-private fun SbBalkenZeile(name: String, wert: String, anteil: Float) {
+private fun SbBarRow(name: String, wert: String, anteil: Float) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     Column {
         Row(verticalAlignment = Alignment.Top) {
@@ -389,13 +389,13 @@ private fun SbBeneish() {
                 Text(t("vis.ben.senkt"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        SbSkala(
+        SbScale(
             Beneish.SKALA_VON, Beneish.SKALA_BIS,
             listOf(SbZone(Beneish.SKALA_VON, Beneish.SCHWELLE, signal.up.copy(alpha = 0.4f)), SbZone(Beneish.SCHWELLE, Beneish.SKALA_BIS, signal.down.copy(alpha = 0.4f))),
-            striche = listOf(Beneish.SCHWELLE), links = sbZahl(Beneish.SKALA_VON, 0), rechts = "0",
+            striche = listOf(Beneish.SCHWELLE), links = sbNumber(Beneish.SKALA_VON, 0), rechts = "0",
             legende = listOf(
                 SbLegende(signal.up.copy(alpha = 0.6f), t("vis.ben.un")), SbLegende(signal.down.copy(alpha = 0.6f), t("vis.ben.auf")),
-                SbLegende(onS, t("vis.ben.schwelle", mWert(Beneish.SCHWELLE)), strich = true),
+                SbLegende(onS, t("vis.ben.schwelle", beneishScoreText(Beneish.SCHWELLE)), strich = true),
             ),
         )
     }
@@ -425,7 +425,7 @@ private fun SbLevermann() {
         }
         val gross = Levermann.KAUF_GROSS
         val klein = Levermann.KAUF_MITTEL_KLEIN
-        SbSkala(
+        SbScale(
             -13.0, 13.0,
             listOf(
                 SbZone(-13.0, 0.0, signal.down.copy(alpha = 0.4f)), SbZone(0.0, gross.toDouble(), signal.warn.copy(alpha = 0.4f)),
@@ -440,23 +440,23 @@ private fun SbLevermann() {
 // ---------------------------------------------------------------- Scales of the market signals
 
 @Composable
-private fun SbZinskurve() {
+private fun SbYieldCurve() {
     val signal = LocalSignal.current
     val onS = MaterialTheme.colorScheme.onSurface
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     // Probit of Estrella and Mishkin (1996): spread and probability four quarters later
     val punkte = listOf(0.76 to 10.0, -0.82 to 50.0, -2.40 to 90.0)
-    SbSkala(
+    SbScale(
         -3.0, 3.0, listOf(SbZone(-3.0, 0.0, signal.warn.copy(alpha = 0.4f)), SbZone(0.0, 3.0, grau.copy(alpha = 0.22f))),
-        striche = punkte.map { it.first }, links = sbZahl(-3.0, 0), rechts = "+3", einheit = t("vis.zins.einheit"),
+        striche = punkte.map { it.first }, links = sbNumber(-3.0, 0), rechts = "+3", einheit = t("vis.zins.einheit"),
         legende = listOf(SbLegende(signal.warn.copy(alpha = 0.6f), t("vis.zins.invers"))),
     )
-    SbLegendeStriche(t("vis.zins.leg"), punkte.map { (a, p) -> t("vis.zins.p", Fmt.pct(p, 0), sbVz(a, 2)) }, onS)
+    SbTickLegend(t("vis.zins.leg"), punkte.map { (a, p) -> t("vis.zins.p", Fmt.pct(p, 0), sbSignedNumber(a, 2)) }, onS)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SbLegendeStriche(kopf: String, eintraege: List<String>, strich: Color) {
+private fun SbTickLegend(kopf: String, eintraege: List<String>, strich: Color) {
     Column {
         Text(kopf, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -474,8 +474,8 @@ private fun SbLegendeStriche(kopf: String, eintraege: List<String>, strich: Colo
 @Composable
 private fun SbSahm() {
     val signal = LocalSignal.current
-    // Yellow from 0.3 as in Fruehwarnung.sahmAmpel, red from 0.5 is the threshold of the original
-    SbSkala(
+    // Yellow from 0.3 as in Fruehwarnung.sahmTrafficLight, red from 0.5 is the threshold of the original
+    SbScale(
         0.0, 1.0,
         listOf(SbZone(0.0, 0.3, signal.up.copy(alpha = 0.4f)), SbZone(0.3, 0.5, signal.warn.copy(alpha = 0.4f)), SbZone(0.5, 1.0, signal.down.copy(alpha = 0.4f))),
         links = "0", rechts = Fmt.num(1.0, 1), einheit = t("vis.sahm.einheit"),
@@ -489,7 +489,7 @@ private fun SbSahm() {
 private fun SbCape() {
     val signal = LocalSignal.current
     val s = Blasen.SCHWELLEN.getValue(Blasen.CAPE)
-    SbSkala(
+    SbScale(
         0.0, 50.0,
         listOf(SbZone(0.0, s.gelb, signal.up.copy(alpha = 0.4f)), SbZone(s.gelb, s.rot, signal.warn.copy(alpha = 0.4f)), SbZone(s.rot, 50.0, signal.down.copy(alpha = 0.4f))),
         striche = listOf(17.7, 44.2), links = "0", rechts = "50", einheit = t("vis.cape.einheit"),
@@ -504,7 +504,7 @@ private fun SbCape() {
 private fun SbBuffett() {
     val signal = LocalSignal.current
     val s = Blasen.SCHWELLEN.getValue(Blasen.BUFFETT)
-    SbSkala(
+    SbScale(
         50.0, 220.0,
         listOf(SbZone(50.0, s.gelb, signal.up.copy(alpha = 0.4f)), SbZone(s.gelb, s.rot, signal.warn.copy(alpha = 0.4f)), SbZone(s.rot, 220.0, signal.down.copy(alpha = 0.4f))),
         striche = listOf(70.0, 80.0, 200.0), links = Fmt.pct(50.0, 0), rechts = Fmt.pct(220.0, 0), einheit = t("vis.buf.einheit"),
@@ -518,23 +518,23 @@ private fun SbBuffett() {
 // ---------------------------------------------------------------- Balance (Waage)
 
 @Composable
-private fun SbWaage() {
+private fun SbBalance() {
     val signal = LocalSignal.current
     val onS = MaterialTheme.colorScheme.onSurface
     val mitte = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f)
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // 8 topics and 16 metrics in favor, 8 topics and 22 metrics against (engine/BullBear)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SbWaageSeite(true, t("vis.waage.dafuerKopf"), 24, Modifier.weight(1f), onS)
-            SbWaageSeite(false, t("vis.waage.dagegenKopf"), 30, Modifier.weight(1f), onS)
+            SbBalanceSide(true, t("vis.waage.dafuerKopf"), 24, Modifier.weight(1f), onS)
+            SbBalanceSide(false, t("vis.waage.dagegenKopf"), 30, Modifier.weight(1f), onS)
         }
-        SbSkala(
+        SbScale(
             -100.0, 100.0,
             listOf(
                 SbZone(-100.0, -50.0, signal.down.copy(alpha = 0.55f)), SbZone(-50.0, -15.0, signal.down.copy(alpha = 0.25f)), SbZone(-15.0, 15.0, mitte),
                 SbZone(15.0, 50.0, signal.up.copy(alpha = 0.25f)), SbZone(50.0, 100.0, signal.up.copy(alpha = 0.55f)),
             ),
-            links = sbZahl(-100.0, 0) + " " + t("vis.waage.dagegen"), rechts = t("vis.waage.dafuer") + " +100", einheit = t("vis.waage.einheit"),
+            links = sbNumber(-100.0, 0) + " " + t("vis.waage.dagegen"), rechts = t("vis.waage.dafuer") + " +100", einheit = t("vis.waage.einheit"),
             legende = listOf(
                 SbLegende(signal.down.copy(alpha = 0.7f), t("vis.waage.s1", "−50")), SbLegende(signal.down.copy(alpha = 0.4f), t("vis.waage.s2", "−15")),
                 SbLegende(mitte, t("vis.waage.s3", "15")), SbLegende(signal.up.copy(alpha = 0.4f), t("vis.waage.s4", "50")), SbLegende(signal.up.copy(alpha = 0.7f), t("vis.waage.s5", "50")),
@@ -545,7 +545,7 @@ private fun SbWaage() {
 }
 
 @Composable
-private fun SbWaageSeite(dafuer: Boolean, kopf: String, n: Int, modifier: Modifier, onS: Color) {
+private fun SbBalanceSide(dafuer: Boolean, kopf: String, n: Int, modifier: Modifier, onS: Color) {
     val signal = LocalSignal.current
     val farbe = if (dafuer) signal.up else signal.down
     Column(modifier.clip(RoundedCornerShape(12.dp)).background(farbe.copy(alpha = 0.14f)).padding(horizontal = 12.dp, vertical = 10.dp)) {
@@ -564,7 +564,7 @@ private fun SbWaageSeite(dafuer: Boolean, kopf: String, n: Int, modifier: Modifi
 private class SbKrit(val kuerzel: String, val name: String, val stufe: Int)
 
 @Composable
-private fun SbKriterien(kopf: String?, zeilen: List<SbKrit>) {
+private fun SbCriteria(kopf: String?, zeilen: List<SbKrit>) {
     val signal = LocalSignal.current
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -586,7 +586,7 @@ private fun SbKriterien(kopf: String?, zeilen: List<SbKrit>) {
 
 @Composable
 private fun SbGraham() {
-    SbKriterien(
+    SbCriteria(
         t("vis.gra.ein"),
         listOf(0, 2, 2, 2, 2, 0, 0).mapIndexed { i, s -> SbKrit((i + 1).toString(), t("vis.gra.k${i + 1}"), s) },
     )
@@ -595,13 +595,13 @@ private fun SbGraham() {
 @Composable
 private fun SbCanSlim() {
     val stufen = mapOf("C" to 0, "A" to 2, "N" to 1, "S" to 1, "L" to 1, "I" to 1, "M" to 2)
-    SbKriterien(null, "CANSLIM".map { c -> SbKrit(c.toString(), t("vis.can.$c"), stufen.getValue(c.toString())) })
+    SbCriteria(null, "CANSLIM".map { c -> SbKrit(c.toString(), t("vis.can.$c"), stufen.getValue(c.toString())) })
 }
 
 // ---------------------------------------------------------------- Explanatory power and limits
 
 @Composable
-private fun SbAussage(e: Steckbriefe.Eintrag) {
+private fun SbMeaning(e: Steckbriefe.Eintrag) {
     val signal = LocalSignal.current
     val onS = MaterialTheme.colorScheme.onSurface
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -626,7 +626,7 @@ private fun SbAussage(e: Steckbriefe.Eintrag) {
             Text(t("sb.kernq", t(e.id + ".kernq")), style = MaterialTheme.typography.labelMedium, color = grau)
         }
         Text(t(e.id + ".stufe"), style = MaterialTheme.typography.bodyMedium, color = onS)
-        if (Steckbrief083Texte.hat(e.id + ".gegen")) {
+        if (Steckbrief083Texte.hasEntry(e.id + ".gegen")) {
             Text(
                 buildAnnotatedString {
                     withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = signal.down)) { append(t("sb.gegen") + " ") }
@@ -639,13 +639,13 @@ private fun SbAussage(e: Steckbriefe.Eintrag) {
 }
 
 @Composable
-private fun SbGrenzen(e: Steckbriefe.Eintrag) {
+private fun SbLimits(e: Steckbriefe.Eintrag) {
     val signal = LocalSignal.current
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(t("sb.grenzen"), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
         for (i in 1..e.grenzen) {
             Row(verticalAlignment = Alignment.Top) {
-                SbSymbol(ziel = false, farbe = signal.warn)
+                SbGoalIcon(ziel = false, farbe = signal.warn)
                 Spacer(Modifier.width(10.dp))
                 Text(t(e.id + ".g$i"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
             }

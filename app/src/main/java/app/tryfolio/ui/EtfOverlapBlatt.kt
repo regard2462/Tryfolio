@@ -36,7 +36,7 @@ import app.tryfolio.engine.NportBestand
 import app.tryfolio.i18n.EtfVola084Texte
 import app.tryfolio.market.Catalog
 import app.tryfolio.market.Symbols
-import app.tryfolio.market.ohneAbbruch
+import app.tryfolio.market.rethrowCancellation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -45,7 +45,7 @@ import kotlinx.coroutines.withContext
 // display of the weighted overlap, common positions and shares.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun EtfOverlapBlatt(
+internal fun EtfOverlapSheet(
     state: AppState,
     symbolA: String,
     nameA: String,
@@ -84,28 +84,28 @@ internal fun EtfOverlapBlatt(
         val (listeA, qA) = if (posA != null) {
             posA!! to quelleACache
         } else {
-            val geladenA = bestandLaden(state, symbolA, nameA, bestandA)
+            val geladenA = loadHoldings(state, symbolA, nameA, bestandA)
             posA = geladenA.first
             quelleACache = geladenA.second
             geladenA
         }
-        val (listeB, qB) = bestandLaden(state, symB, nameB, null)
+        val (listeB, qB) = loadHoldings(state, symB, nameB, null)
 
         quelleA = qA
         quelleB = qB
         if (listeA.isEmpty() || listeB.isEmpty()) {
             fehler = true
         } else {
-            ergebnis = withContext(Dispatchers.Default) { EtfOverlap084.vergleichen(listeA, listeB) }
+            ergebnis = withContext(Dispatchers.Default) { EtfOverlap084.compareWith(listeA, listeB) }
         }
         ladend = false
     }
 
     val trefferListe = remember(katalog, suche, symbolA) {
         val q = suche.trim().lowercase()
-        val usZuerst = NportBestand.usKuerzel(symbolA)
+        val usZuerst = NportBestand.usTicker(symbolA)
         val gefiltert = if (q.isEmpty()) {
-            val sortiert = if (usZuerst) katalog.sortedByDescending { NportBestand.usKuerzel(it.s) } else katalog
+            val sortiert = if (usZuerst) katalog.sortedByDescending { NportBestand.usTicker(it.s) } else katalog
             sortiert.take(10)
         } else {
             katalog.filter { e ->
@@ -181,10 +181,10 @@ internal fun EtfOverlapBlatt(
                             fontWeight = FontWeight.Medium,
                         )
                     }
-                    Trennlinie(Modifier.padding(horizontal = 20.dp))
+                    SeparatorLine(Modifier.padding(horizontal = 20.dp))
                 }
                 trefferListe.forEachIndexed { idx, etf ->
-                    if (idx > 0) Trennlinie(Modifier.padding(horizontal = 20.dp))
+                    if (idx > 0) SeparatorLine(Modifier.padding(horizontal = 20.dp))
                     Row(
                         Modifier
                             .fillMaxWidth()
@@ -193,7 +193,7 @@ internal fun EtfOverlapBlatt(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f)) {
-                            NamenText(etf.n, style = MaterialTheme.typography.bodyMedium)
+                            NameText(etf.n, style = MaterialTheme.typography.bodyMedium)
                             if (etf.a.isNotBlank()) {
                                 Text(
                                     etf.a,
@@ -223,7 +223,7 @@ internal fun EtfOverlapBlatt(
                         .padding(horizontal = 20.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    NamenText("$nameB ($symB)", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    NameText("$nameB ($symB)", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                     Spacer(Modifier.width(12.dp))
                     Text(
                         EtfVola084Texte.t("ov.anderer"),
@@ -273,17 +273,17 @@ internal fun EtfOverlapBlatt(
                             softWrap = false,
                         )
                     }
-                    OverlapBalken(erg.gewichteteUeberlappung)
+                    OverlapBar(erg.gewichteteUeberlappung)
                     Spacer(Modifier.height(6.dp))
-                    OverlapKennzahl(
+                    OverlapMetric(
                         EtfVola084Texte.t("ov.gemeinsam"),
                         Fmt.num(erg.gemeinsamAnzahl.toDouble(), 0),
                     )
-                    OverlapKennzahl(
+                    OverlapMetric(
                         EtfVola084Texte.t("ov.anteilIn", symbolA),
                         Fmt.pct(erg.anteilInA * 100.0, 1) + " (" + erg.gemeinsamAnzahl + "/" + erg.gesamtA + ")",
                     )
-                    OverlapKennzahl(
+                    OverlapMetric(
                         EtfVola084Texte.t("ov.anteilIn", symB),
                         Fmt.pct(erg.anteilInB * 100.0, 1) + " (" + erg.gemeinsamAnzahl + "/" + erg.gesamtB + ")",
                     )
@@ -293,7 +293,7 @@ internal fun EtfOverlapBlatt(
                         val quellenText = when {
                             qA == BestandQuelle.TOP && qB == BestandQuelle.TOP -> EtfVola084Texte.t("ov.quelleBeideTop")
                             qA == BestandQuelle.NPORT && qB == BestandQuelle.NPORT -> EtfVola084Texte.t("ov.quelleBeideNport")
-                            else -> EtfVola084Texte.t("ov.quelleHinweis", symbolA, quelleLabel(qA), symB, quelleLabel(qB))
+                            else -> EtfVola084Texte.t("ov.quelleHinweis", symbolA, holdingsSourceLabel(qA), symB, holdingsSourceLabel(qB))
                         }
                         Text(
                             quellenText,
@@ -362,7 +362,7 @@ internal fun EtfOverlapBlatt(
                         }
                         val sichtbar = if (alleZeigen) erg.gemeinsam else erg.gemeinsam.take(TREFFER_ZUERST)
                         sichtbar.forEachIndexed { idx, t ->
-                            if (idx > 0) Trennlinie(Modifier.padding(horizontal = 20.dp))
+                            if (idx > 0) SeparatorLine(Modifier.padding(horizontal = 20.dp))
                             val bekannt = t.symbol.isNotBlank() && Symbols.find(t.symbol) != null
                             val anzeigeName = if (
                                 t.symbol.isNotBlank() &&
@@ -380,7 +380,7 @@ internal fun EtfOverlapBlatt(
                                     .padding(horizontal = 20.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                NamenText(anzeigeName, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                                NameText(anzeigeName, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                                 Spacer(Modifier.width(8.dp))
                                 Text(
                                     Fmt.pct(t.gewichtA * 100.0, 2),
@@ -436,32 +436,32 @@ private val SPALTE_BREITE = 56.dp
 
 private enum class BestandQuelle { NPORT, TOP }
 
-private fun quelleLabel(q: BestandQuelle): String = when (q) {
+private fun holdingsSourceLabel(q: BestandQuelle): String = when (q) {
     BestandQuelle.NPORT -> EtfVola084Texte.t("ov.quelleNport")
     BestandQuelle.TOP -> EtfVola084Texte.t("ov.quelleTop")
 }
 
-private suspend fun bestandLaden(
+private suspend fun loadHoldings(
     state: AppState,
     symbol: String,
     name: String,
     bekannt: Durchschau.Bestand?,
 ): Pair<List<EtfOverlap084.Position>, BestandQuelle?> {
-    val nport = ohneAbbruch { state.market.nportBestand(symbol, name) }.getOrNull()
+    val nport = rethrowCancellation { state.market.nportBestand(symbol, name) }.getOrNull()
     if (nport != null) {
-        val pos = withContext(Dispatchers.Default) { EtfOverlap084.ausNport(nport) }
+        val pos = withContext(Dispatchers.Default) { EtfOverlap084.positionsFromNport(nport) }
         if (pos.isNotEmpty()) return pos to BestandQuelle.NPORT
     }
-    val yahoo = bekannt ?: ohneAbbruch { state.etfBestand(symbol) }.getOrNull()
+    val yahoo = bekannt ?: rethrowCancellation { state.etfHoldings(symbol) }.getOrNull()
     if (yahoo != null) {
-        val pos = EtfOverlap084.ausBestand(yahoo)
+        val pos = EtfOverlap084.positionsFromHoldings(yahoo)
         if (pos.isNotEmpty()) return pos to BestandQuelle.TOP
     }
     return emptyList<EtfOverlap084.Position>() to null
 }
 
 @Composable
-private fun OverlapBalken(anteil: Double) {
+private fun OverlapBar(anteil: Double) {
     val spur = MaterialTheme.colorScheme.surfaceContainerHigh
     val farbe = Kategorie.blau
     Canvas(
@@ -480,7 +480,7 @@ private fun OverlapBalken(anteil: Double) {
 }
 
 @Composable
-private fun OverlapKennzahl(label: String, wert: String) {
+private fun OverlapMetric(label: String, wert: String) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,

@@ -176,7 +176,7 @@ object Derivatives {
     ): Derivative {
         val kind = if (factor > 0) DerivativeKind.FACTOR_LONG else DerivativeKind.FACTOR_SHORT
         // State today: 100 times leverage on the return since the previous day's close (with reset as in the running price)
-        val stand = if (vortag > 0.0 && spot > 0.0) 100.0 * Pricing.hebel(factor, spot / vortag - 1.0) else 100.0
+        val stand = if (vortag > 0.0 && spot > 0.0) 100.0 * Pricing.leverageOf(factor, spot / vortag - 1.0) else 100.0
         return Derivative(
             id = idOf(kind, symbol, abs(factor), 0L, 1.0),
             underlying = symbol,
@@ -196,32 +196,32 @@ object Derivatives {
     // Warrants
 
     // Expiries: short terms in the first weeks, then the third Friday of each month for two years.
-    // [0.75] Only trading days in Frankfurt (Boersenzeiten.feiertagDe): if a Friday falls on a holiday (Good Friday,
+    // [0.75] Only trading days in Frankfurt (Boersenzeiten.isGermanHoliday): if a Friday falls on a holiday (Good Friday,
     // Christmas, New Year's Eve), the product expires on the trading day before, as on Eurex.
     fun expiries(now: Long = System.currentTimeMillis()): List<Long> {
         val today = java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
         val out = linkedSetOf<LocalDate>()
         var d = today.plusDays(2)
         // Every trading day of the next three weeks, then every Friday up to week eight.
-        while (d <= today.plusWeeks(3)) { if (boersentag(d)) out += d; d = d.plusDays(1) }
+        while (d <= today.plusWeeks(3)) { if (isExchangeDay(d)) out += d; d = d.plusDays(1) }
         var f = today.with(TemporalAdjusters.next(DayOfWeek.FRIDAY))
-        while (f <= today.plusWeeks(8)) { boersentagBis(f).takeIf { it > today }?.let { out += it }; f = f.plusWeeks(1) }
+        while (f <= today.plusWeeks(8)) { lastExchangeDay(f).takeIf { it > today }?.let { out += it }; f = f.plusWeeks(1) }
         var m = today.withDayOfMonth(1)
         repeat(26) {
-            val third = boersentagBis(m.with(TemporalAdjusters.dayOfWeekInMonth(3, DayOfWeek.FRIDAY)))
+            val third = lastExchangeDay(m.with(TemporalAdjusters.dayOfWeekInMonth(3, DayOfWeek.FRIDAY)))
             if (third > today.plusWeeks(1)) out += third
             m = m.plusMonths(1)
         }
         return out.sorted().map { it.atTime(17, 30).atZone(zone).toInstant().toEpochMilli() }
     }
 
-    private fun boersentag(d: LocalDate): Boolean =
-        d.dayOfWeek != DayOfWeek.SATURDAY && d.dayOfWeek != DayOfWeek.SUNDAY && !Boersenzeiten.feiertagDe(d)
+    private fun isExchangeDay(d: LocalDate): Boolean =
+        d.dayOfWeek != DayOfWeek.SATURDAY && d.dayOfWeek != DayOfWeek.SUNDAY && !Boersenzeiten.isGermanHoliday(d)
 
     // The day itself if there is trading on it, otherwise the trading day before.
-    private fun boersentagBis(d: LocalDate): LocalDate {
+    private fun lastExchangeDay(d: LocalDate): LocalDate {
         var x = d
-        while (!boersentag(x)) x = x.minusDays(1)
+        while (!isExchangeDay(x)) x = x.minusDays(1)
         return x
     }
 
@@ -296,7 +296,7 @@ object Derivatives {
 
     // Warrant with exactly this strike and expiry, as a counterpart to an option reported in copy trading.
     // verfallTag is midnight UTC, trading goes until 17:30.
-    fun warrantFuer(
+    fun warrantFor(
         symbol: String,
         name: String,
         spot: Double,
@@ -348,10 +348,10 @@ object Derivatives {
     }
 
     // Is s the identifier of a leveraged product (Art|Basiswert|...), as idOf builds it, and not a security symbol?
-    fun istHebelId(s: String): Boolean = DerivativeKind.entries.any { s.startsWith(it.name + "|") }
+    fun isDerivativeId(s: String): Boolean = DerivativeKind.entries.any { s.startsWith(it.name + "|") }
 
     // Does the string belong to the app's identifiers (ZZTRY, 12 characters)?
-    fun istAppIsin(s: String): Boolean = s.length == 12 && s.startsWith(ISIN_PRAEFIX)
+    fun isAppIsin(s: String): Boolean = s.length == 12 && s.startsWith(ISIN_PRAEFIX)
 
     // Check digit per ISO 6166: letters to numbers, then Luhn.
     private fun checkDigit(core: String): Int {
@@ -375,11 +375,11 @@ object Derivatives {
 
     // Volatility of a warrant from the model (volatility of the underlying with smile) instead of from the price
     // of a traded contract. Warrants from the options calculator carry the volatility of their contract.
-    fun modellVol(d: Derivative): Boolean = !(d.ivKontrakt || d.verkauft || d.gruppe.isNotEmpty())
+    fun usesModelVol(d: Derivative): Boolean = !(d.ivKontrakt || d.verkauft || d.gruppe.isNotEmpty())
 
     // Price of the underlying at expiry from which the warrant is in profit: strike plus (call) or minus (put) the
     // price paid per share. preis in euros per unit: the cost basis if a position exists, otherwise the current price.
-    fun gewinnschwelle(d: Derivative, preis: Double, fx: Double): Double {
+    fun breakEvenPrice(d: Derivative, preis: Double, fx: Double): Double {
         val jeAktie = preis * d.ratio / (if (fx > 0) fx else 1.0)
         return if (d.kind == DerivativeKind.CALL) d.strike + jeAktie else d.strike - jeAktie
     }
@@ -427,10 +427,10 @@ object Derivatives {
     // Detect subunits from the raw value first: Yahoo reports pence as „GBp“, which in uppercase would be „GBP“.
     fun currencySymbol(ccy: String): String = when (ccy) {
         "GBp", "GBX", "GBP." -> "p"; "USd", "USX" -> "¢"; "ILA" -> "ag."; "ZAc", "ZAC" -> "c"
-        else -> currencySymbolGross(ccy)
+        else -> currencySymbolMajor(ccy)
     }
 
-    private fun currencySymbolGross(ccy: String): String = when (ccy.uppercase()) {
+    private fun currencySymbolMajor(ccy: String): String = when (ccy.uppercase()) {
         "EUR" -> "€"; "USD" -> "$"; "GBP" -> "£"; "CHF" -> "CHF"; "JPY" -> "¥"
         "DKK" -> "kr"; "SEK" -> "kr"; "NOK" -> "kr"; "CAD" -> "C$"; "AUD" -> "A$"; "HKD" -> "HK$"
         else -> ccy

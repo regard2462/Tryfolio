@@ -28,7 +28,7 @@ object RollenTitel {
 
     private val LEERRAUM = Regex("\\s+")
 
-    fun deutsch(titel: String): String {
+    fun inGerman(titel: String): String {
         val s = titel.trim()
         if (s.isEmpty()) return s
         return MUSTER.replace(s) { m -> ERSATZ[m.value.lowercase()] ?: m.value }.replace(LEERRAUM, " ").trim().trim(',').trim()

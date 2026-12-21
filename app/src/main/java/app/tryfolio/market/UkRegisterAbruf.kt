@@ -15,22 +15,22 @@ class UkRegisterAbruf(private val api: MarketApi) {
     @Volatile private var fehler = 0L
 
     // erzwingen: „Erneut versuchen“ does not wait out the pause after a failure (round 9a, 2513)
-    suspend fun beteiligungen(erzwingen: Boolean = false): List<UkRegister.Beteiligung>? = sperre.withLock {
+    suspend fun shareholdingLinks(erzwingen: Boolean = false): List<UkRegister.Beteiligung>? = sperre.withLock {
         val now = System.currentTimeMillis()
         stand?.takeIf { now - it.first < DAUER }?.let { return@withLock it.second }
         if (!erzwingen && now - fehler < PAUSE) return@withLock stand?.second
-        val neu = try { laden() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+        val neu = try { loadFrom() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
         if (neu != null) { stand = now to neu; neu } else { fehler = now; stand?.second }
     }
 
     // Page by page; if one page breaks off, the fetch counts as failed (no half register).
-    private suspend fun laden(): List<UkRegister.Beteiligung>? {
+    private suspend fun loadFrom(): List<UkRegister.Beteiligung>? {
         val alle = ArrayList<UkRegister.Beteiligung>()
         var skip = 0
         var gesamt = Int.MAX_VALUE
         var seiten = 0
         while (skip < gesamt && seiten++ < SEITEN_MAX) {
-            val seite = api.anfrage(UkRegister.adresse(skip), kopf, max = 1_000_000).takeIf { it.ok }?.text?.let(UkRegister::seiteLesen) ?: return null
+            val seite = api.buildRequest(UkRegister.addressFrom(skip), kopf, max = 1_000_000).takeIf { it.ok }?.text?.let(UkRegister::parseProjectionPage) ?: return null
             gesamt = seite.gesamt
             alle.addAll(seite.eintraege)
             if (seite.gelesen == 0) break

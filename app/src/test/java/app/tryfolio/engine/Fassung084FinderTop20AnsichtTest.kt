@@ -15,15 +15,15 @@ import java.time.LocalDate
 // Version 0.84: calculation and texts behind the tab Rueckblick Top 20 (FinderTop20Ansicht and FinderTop20Texte).
 class Fassung084FinderTop20AnsichtTest {
 
-    private fun tag(d: String) = LocalDate.parse(d).toEpochDay()
+    private fun dayOf(d: String) = LocalDate.parse(d).toEpochDay()
 
-    private fun stichtag(t: String, kauf: String, k: List<String> = listOf("AAA", "BBB")) = Stichtag(
+    private fun referenceDay(t: String, kauf: String, k: List<String> = listOf("AAA", "BBB")) = Stichtag(
         t = t, kauf = kauf, ph = "C", soll = 500, gem = 450, bew = 440, ana = 95, dat = listOf(90, 80, 95, 100),
         k = k, p = k.map { 700 }, b = k.flatMap { listOf(70, 80, 50, 65) },
         ik = listOf(100.0, 50.0), ks = 1000.0, km = 100.0, qp = listOf(1100, 1250), qs = listOf(1050, 1200),
     )
 
-    private fun datei(st: List<Stichtag>): Datei = Datei(
+    private fun fileOf(st: List<Stichtag>): Datei = Datei(
         Kopf(
             stand = "2026-11-24", bis = "2026-11-23", mitgliederStand = "2026-08-18",
             gewichte = mapOf("BEWERTUNG" to 25.0), bereiche = listOf("BEWERTUNG"),
@@ -36,9 +36,9 @@ class Fassung084FinderTop20AnsichtTest {
     )
 
     @Test
-    fun heuteNurLiveWennSpxKursVorliegt() {
-        val s = stichtag("2020-01-31", "2020-02-03")
-        val d = datei(listOf(s))
+    fun todayOnlyLiveWhenSpxPriceExists() {
+        val s = referenceDay("2020-01-31", "2020-02-03")
+        val d = fileOf(listOf(s))
         // without SPX price everything stays at the status of the file, even if individual prices are there
         val ohneSpx = FinderTop20Ansicht.heute(d, mapOf("AAA" to 240.0))
         assertEquals(1.25 * 0.999, ohneSpx[s.t]!!.depot!!, 1e-9)
@@ -50,42 +50,42 @@ class Fassung084FinderTop20AnsichtTest {
     }
 
     @Test
-    fun rasterUndKernUndFarbskala() {
-        val alt = stichtag("2018-01-31", "2018-02-01")
-        val jung = stichtag("2026-09-30", "2026-10-01")
-        val d = datei(listOf(alt, jung))
-        val r = FinderTop20Ansicht.raster(d.stichtage)
+    fun gridAndCoreAndColorScale() {
+        val alt = referenceDay("2018-01-31", "2018-02-01")
+        val jung = referenceDay("2026-09-30", "2026-10-01")
+        val d = fileOf(listOf(alt, jung))
+        val r = FinderTop20Ansicht.returnGrid(d.stichtage)
         assertEquals((2018..2026).toList(), r.jahre)
-        assertEquals(alt, r.zelle(2018, 1))
-        assertNull(r.zelle(2019, 6))
+        assertEquals(alt, r.cellOf(2018, 1))
+        assertNull(r.cellOf(2019, 6))
 
         val heute = FinderTop20Ansicht.heute(d, emptyMap())
-        val kern = FinderTop20Ansicht.kern(d.stichtage, heute, d.kopf.bis)
+        val kern = FinderTop20Ansicht.coreOf(d.stichtage, heute, d.kopf.bis)
         assertEquals(2, kern.anzahl)
         assertEquals(2, kern.schlagen)
         // jung is below one year of holding period and does not count for per year
         assertEquals(1, kern.anzahlProJahr)
         assertNotNull(kern.mittelProJahr)
-        assertNull(FinderTop20Ansicht.differenzProJahr(jung, heute[jung.t]!!, d.kopf.bis))
+        assertNull(FinderTop20Ansicht.differencePerYear(jung, heute[jung.t]!!, d.kopf.bis))
 
-        assertEquals(0.0, FinderTop20Ansicht.stufeSeitKauf(null), 1e-9)
-        assertEquals(0.0, FinderTop20Ansicht.stufeProJahr(Double.NaN), 1e-9)
-        assertEquals(1.0, FinderTop20Ansicht.stufeSeitKauf(5.0), 1e-9)
-        assertEquals(-1.0, FinderTop20Ansicht.stufeProJahr(-0.2), 1e-9)
-        assertTrue(FinderTop20Ansicht.stufeSeitKauf(0.5) > 0.0)
+        assertEquals(0.0, FinderTop20Ansicht.colorStepSincePurchase(null), 1e-9)
+        assertEquals(0.0, FinderTop20Ansicht.colorStepPerYear(Double.NaN), 1e-9)
+        assertEquals(1.0, FinderTop20Ansicht.colorStepSincePurchase(5.0), 1e-9)
+        assertEquals(-1.0, FinderTop20Ansicht.colorStepPerYear(-0.2), 1e-9)
+        assertTrue(FinderTop20Ansicht.colorStepSincePurchase(0.5) > 0.0)
     }
 
     @Test
-    fun linieUndWertZeilen() {
-        val s = stichtag("2026-05-31", "2026-06-01")
+    fun lineAndValueRows() {
+        val s = referenceDay("2026-05-31", "2026-06-01")
         val bis = "2026-11-23"
-        val spaeter = FinderTop20Ansicht.ms(tag("2026-11-24"))
-        val l = FinderTop20Ansicht.linie(s, bis, s.qp, 1.3, spaeter)
+        val spaeter = FinderTop20Ansicht.ms(dayOf("2026-11-24"))
+        val l = FinderTop20Ansicht.lineFor(s, bis, s.qp, 1.3, spaeter)
         assertEquals(100.0, l.first().second, 1e-9)
         assertEquals(130.0, l.last().second, 1e-9)
 
         val werte = mapOf("AAA" to Ende(150.0, 120.0, bis), "BBB" to Ende(50.0, 40.0, "2024-01-01"))
-        val zeilen = FinderTop20Ansicht.wertZeilen(s, werte, bis, mapOf("AAA" to 120.0, "BBB" to 999.0), 1.2)
+        val zeilen = FinderTop20Ansicht.holdingRows(s, werte, bis, mapOf("AAA" to 120.0, "BBB" to 999.0), 1.2)
         assertEquals(2, zeilen.size)
         // AAA 1.5 and BBB delisted 1.0 -> weights 0.6 and 0.4
         assertEquals(0.6, zeilen[0].gewicht!!, 1e-9)
@@ -95,30 +95,30 @@ class Fassung084FinderTop20AnsichtTest {
     }
 
     @Test
-    fun waehrungUndNormierung() {
-        assertNull(FinderTop20Ansicht.dollarPaar("USD"))
-        assertEquals("GBPUSD=X", FinderTop20Ansicht.dollarPaar("GBp"))
-        assertEquals("GBPUSD=X", FinderTop20Ansicht.dollarPaar("GBX"))
-        assertEquals("EURUSD=X", FinderTop20Ansicht.dollarPaar("eur"))
+    fun currencyAndNormalization() {
+        assertNull(FinderTop20Ansicht.usdPairFor("USD"))
+        assertEquals("GBPUSD=X", FinderTop20Ansicht.usdPairFor("GBp"))
+        assertEquals("GBPUSD=X", FinderTop20Ansicht.usdPairFor("GBX"))
+        assertEquals("EURUSD=X", FinderTop20Ansicht.usdPairFor("eur"))
 
-        val t0 = FinderTop20Ansicht.ms(tag("2020-02-03"))
-        val t1 = FinderTop20Ansicht.ms(tag("2020-02-10"))
-        val usd = FinderTop20Ansicht.inDollar(listOf(t0 to 10.0, t1 to 20.0), listOf(t0 to 1.1, t1 to 1.2))
+        val t0 = FinderTop20Ansicht.ms(dayOf("2020-02-03"))
+        val t1 = FinderTop20Ansicht.ms(dayOf("2020-02-10"))
+        val usd = FinderTop20Ansicht.toUsdSeries(listOf(t0 to 10.0, t1 to 20.0), listOf(t0 to 1.1, t1 to 1.2))
         assertEquals(11.0, usd[0].second, 1e-9)
         assertEquals(24.0, usd[1].second, 1e-9)
 
-        val norm = FinderTop20Ansicht.normieren(usd, tag("2020-02-03"))
+        val norm = FinderTop20Ansicht.normalizeSeries(usd, dayOf("2020-02-03"))
         assertNotNull(norm)
         assertEquals(100.0, norm!!.first().second, 1e-9)
-        assertEquals(24.0 / 11.0 - 1.0, FinderTop20Ansicht.endRendite(norm)!!, 1e-9)
+        assertEquals(24.0 / 11.0 - 1.0, FinderTop20Ansicht.finalReturn(norm)!!, 1e-9)
         // series starts too late
-        assertNull(FinderTop20Ansicht.normieren(usd, tag("2019-01-01")))
+        assertNull(FinderTop20Ansicht.normalizeSeries(usd, dayOf("2019-01-01")))
     }
 
     @Test
-    fun texteDeutschUndEnglischVollstaendig() {
-        val de = FinderTop20Texte.schluessel(true)
-        val en = FinderTop20Texte.schluessel(false)
+    fun germanAndEnglishTextsComplete() {
+        val de = FinderTop20Texte.keyOf(true)
+        val en = FinderTop20Texte.keyOf(false)
         assertEquals(de, en)
         assertTrue(de.contains("mehr"))
         assertTrue(de.contains("hinweis"))

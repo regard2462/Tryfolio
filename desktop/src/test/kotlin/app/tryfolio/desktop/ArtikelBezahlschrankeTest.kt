@@ -13,28 +13,28 @@ class ArtikelBezahlschrankeTest {
     private val b = "b".repeat(60)
     private val c = "c".repeat(60)
 
-    @Test fun freierArtikelWirdGelesen() {
+    @Test fun freeArticleIsRead() {
         val doc = Jsoup.parse("<article><p>$a</p><p>$b</p></article>")
-        assertEquals(2, Artikel.absaetze(doc).size)
+        assertEquals(2, Artikel.paragraphsOf(doc).size)
     }
 
-    @Test fun nichtFreiLiefertNichts() {
+    @Test fun paidContentYieldsNothing() {
         val ld = """<script type="application/ld+json">{"@type":"NewsArticle","isAccessibleForFree":false,"articleBody":"$c"}</script>"""
         val doc = Jsoup.parse("<html><head>$ld</head><body><article><p>$a</p><p>$b</p></article></body></html>")
-        assertTrue(Artikel.bezahlt(doc))
-        assertTrue(Artikel.absaetze(doc).isEmpty())
+        assertTrue(Artikel.isPaywalled(doc))
+        assertTrue(Artikel.paragraphsOf(doc).isEmpty())
         val text = Jsoup.parse("<head><script type=\"application/ld+json\">{\"isAccessibleForFree\":\"False\"}</script></head><body><article><p>$a</p><p>$b</p></article></body>")
-        assertTrue(Artikel.absaetze(text).isEmpty())
+        assertTrue(Artikel.paragraphsOf(text).isEmpty())
     }
 
-    @Test fun freiMarkierterArtikelBleibtLesbar() {
+    @Test fun articleMarkedFreeStaysReadable() {
         val ld = """<script type="application/ld+json">{"@type":"NewsArticle","isAccessibleForFree":true}</script>"""
         val doc = Jsoup.parse("<html><head>$ld</head><body><article><p>$a</p><p>$b</p></article></body></html>")
-        assertEquals(2, Artikel.absaetze(doc).size)
+        assertEquals(2, Artikel.paragraphsOf(doc).size)
     }
 
-    @Test fun versteckterTextWirdNichtGelesen() {
+    @Test fun hiddenTextIsNotRead() {
         val doc = Jsoup.parse("<article><p>$a</p><p>$b</p><div class=\"paywall-text\"><p>$c</p></div><p style=\"display:none\">${c}x</p><p hidden>${c}y</p></article>")
-        assertEquals(listOf(a, b), Artikel.absaetze(doc))
+        assertEquals(listOf(a, b), Artikel.paragraphsOf(doc))
     }
 }

@@ -13,7 +13,7 @@ import kotlin.math.sqrt
 class Fassung084EtfVolaTest {
 
     @Test
-    fun etfOverlapBerechnetGewichteteUeberschneidungUndSortierung() {
+    fun etfOverlapComputesWeightedOverlapAndSorting() {
         val etfA = listOf(
             EtfOverlap084.Position("Apple Inc.", 0.07, isin = "US0378331005", symbol = "AAPL"),
             EtfOverlap084.Position("Microsoft Corp.", 0.06, isin = "US5949181045", symbol = "MSFT"),
@@ -26,7 +26,7 @@ class Fassung084EtfVolaTest {
             EtfOverlap084.Position("Meta Platforms", 0.04, isin = "US30303M1027", symbol = "META"),
         )
 
-        val erg = EtfOverlap084.vergleichen(etfA, etfB)
+        val erg = EtfOverlap084.compareWith(etfA, etfB)
         // min(0.07, 0.11) + min(0.06, 0.08) = 0.07 + 0.06 = 0.13
         assertEquals(0.13, erg.gewichteteUeberlappung, 1e-9)
         assertEquals(2, erg.gemeinsamAnzahl)
@@ -40,7 +40,7 @@ class Fassung084EtfVolaTest {
     }
 
     @Test
-    fun etfOverlapOrdnetUeberCusipSymbolUndNamenZu() {
+    fun etfOverlapMatchesByCusipSymbolAndName() {
         val etfA = listOf(
             // only CUSIP of Apple (037833100 -> US0378331005)
             EtfOverlap084.Position("Apple Inc.", 0.08, cusip = "037833100"),
@@ -55,13 +55,13 @@ class Fassung084EtfVolaTest {
             EtfOverlap084.Position("Eli Lilly & Co.", 0.02),
         )
 
-        val erg = EtfOverlap084.vergleichen(etfA, etfB)
+        val erg = EtfOverlap084.compareWith(etfA, etfB)
         assertEquals(3, erg.gemeinsamAnzahl)
         assertEquals(0.05 + 0.04 + 0.02, erg.gewichteteUeberlappung, 1e-9)
     }
 
     @Test
-    fun etfOverlapVerarbeitetNportErgebnis() {
+    fun etfOverlapProcessesNportResult() {
         val a = NportBestand.Ergebnis(
             fonds = "Fund A",
             serie = "S1",
@@ -81,7 +81,7 @@ class Fassung084EtfVolaTest {
             ),
         )
 
-        val erg = EtfOverlap084.vergleichenNport(a, b)
+        val erg = EtfOverlap084.compareNport(a, b)
         assertEquals(1, erg.gemeinsamAnzahl)
         assertEquals(0.04, erg.gewichteteUeberlappung, 1e-9)
         assertEquals(1.0, erg.anteilInA, 1e-9)
@@ -89,21 +89,21 @@ class Fassung084EtfVolaTest {
     }
 
     @Test
-    fun etfOverlapOhneGemeinsamkeitenGibtNullZurueck() {
-        val a = EtfOverlap084.ausBestand(
+    fun etfOverlapWithoutCommonHoldingsReturnsZero() {
+        val a = EtfOverlap084.positionsFromHoldings(
             Durchschau.Bestand(listOf(Durchschau.Position("AAPL", "Apple", 0.10)), emptyList(), 1.0, 0.0, 0.0),
         )
-        val b = EtfOverlap084.ausBestand(
+        val b = EtfOverlap084.positionsFromHoldings(
             Durchschau.Bestand(listOf(Durchschau.Position("MSFT", "Microsoft", 0.10)), emptyList(), 1.0, 0.0, 0.0),
         )
-        val erg = EtfOverlap084.vergleichen(a, b)
+        val erg = EtfOverlap084.compareWith(a, b)
         assertEquals(0.0, erg.gewichteteUeberlappung, 1e-9)
         assertEquals(0, erg.gemeinsamAnzahl)
         assertTrue(erg.gemeinsam.isEmpty())
     }
 
     @Test
-    fun volaKegelBerechnetAlleSechsFensterUndBaender() {
+    fun volatilityConeComputesAllSixWindowsAndBands() {
         // 260 trading days with changing daily volatility (first half calm, second half more agitated)
         val closes = ArrayList<Double>(260)
         var kurs = 100.0
@@ -115,7 +115,7 @@ class Fassung084EtfVolaTest {
             closes.add(kurs)
         }
 
-        val kegel = VolaKegel084.berechnen(
+        val kegel = VolaKegel084.calculate(
             dailyCloses = closes,
             atmIv30 = 0.22,
             ivStruktur = listOf(14 to 0.20, 30 to 0.22, 90 to 0.24, 180 to 0.25),
@@ -141,8 +141,8 @@ class Fassung084EtfVolaTest {
     }
 
     @Test
-    fun volaKegelZuWenigeDatenGibtNullUndEinstufungStimmt() {
-        assertNull(VolaKegel084.berechnen(List(15) { 100.0 + it }))
+    fun volatilityConeNullForTooLittleDataAndRatingMatches() {
+        assertNull(VolaKegel084.calculate(List(15) { 100.0 + it }))
 
         // 45 closing prices are enough for 10, 20 and 30 trading days
         val kurz = ArrayList<Double>(45)
@@ -152,19 +152,19 @@ class Fassung084EtfVolaTest {
             p *= exp(if (i % 2 == 0) 0.01 else -0.01)
             kurz.add(p)
         }
-        val kHoch = VolaKegel084.berechnen(kurz, atmIv30 = 0.60)
+        val kHoch = VolaKegel084.calculate(kurz, atmIv30 = 0.60)
         assertNotNull(kHoch)
         assertEquals(listOf(10, 20, 30), kHoch!!.baender.map { it.fenster })
         assertEquals(VolaKegel084.Lage.HOCH, kHoch.einstufung)
 
-        val kNiedrig = VolaKegel084.berechnen(kurz, atmIv30 = 0.05)
+        val kNiedrig = VolaKegel084.calculate(kurz, atmIv30 = 0.05)
         assertEquals(VolaKegel084.Lage.NIEDRIG, kNiedrig!!.einstufung)
     }
 
     @Test
-    fun texteSindVollstaendigUndOhneVerboteneZeichen() {
-        val de = EtfVola084Texte.schluessel(true)
-        val en = EtfVola084Texte.schluessel(false)
+    fun textsAreCompleteWithoutForbiddenCharacters() {
+        val de = EtfVola084Texte.keyOf(true)
+        val en = EtfVola084Texte.keyOf(false)
         assertEquals(de, en)
         for (key in de) {
             for (deutsch in listOf(true, false)) {

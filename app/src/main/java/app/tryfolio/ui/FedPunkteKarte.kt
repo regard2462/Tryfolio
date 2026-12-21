@@ -41,7 +41,7 @@ import app.tryfolio.engine.Zinserwartung
 import app.tryfolio.i18n.FedPunkteTexte
 import app.tryfolio.i18n.I18n
 import app.tryfolio.i18n.S
-import app.tryfolio.market.ohneAbbruch
+import app.tryfolio.market.rethrowCancellation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
@@ -54,48 +54,48 @@ import kotlin.math.floor
 
 private fun ft(key: String, vararg w: String): String = FedPunkteTexte.text(I18n.lang == Lang.DE, key, w.toList())
 
-private fun datum(tag: LocalDate): String = Fmt.date(tag.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli())
+private fun dateOf(tag: LocalDate): String = Fmt.date(tag.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli())
 
 // The file read once; a meeting fetched later stays remembered for the runtime
 internal object FedPunkteLader {
     @Volatile private var stand: FedPunkte.Datei? = null
     @Volatile private var versucht = false
 
-    fun gespeichert(): FedPunkte.Datei? = stand
+    fun storedValue(): FedPunkte.Datei? = stand
 
-    suspend fun laden(): FedPunkte.Datei? {
+    suspend fun loadFrom(): FedPunkte.Datei? {
         if (versucht) return stand
         val d = withContext(Dispatchers.Default) {
-            runCatching { FedPunkte.lesen(app.tryfolio.market.Daten.text(FedPunkte.DATEI)) }.getOrNull()
+            runCatching { FedPunkte.readFrom(app.tryfolio.market.Daten.text(FedPunkte.DATEI)) }.getOrNull()
         }
         stand = d
         versucht = true
         return d
     }
 
-    fun merken(d: FedPunkte.Datei) { stand = d }
+    fun rememberIt(d: FedPunkte.Datei) { stand = d }
 }
 
 // zins: market expectation from the Fed funds futures, null as long as it is missing. Without the file the card is omitted.
 @Composable
-internal fun FedPunkteKarte(state: AppState, zins: Zinserwartung.Erwartung?) {
-    var datei by remember { mutableStateOf(FedPunkteLader.gespeichert()) }
+internal fun FedDotsCard(state: AppState, zins: Zinserwartung.Erwartung?) {
+    var datei by remember { mutableStateOf(FedPunkteLader.storedValue()) }
     LaunchedEffect(Unit) {
-        val d = datei ?: FedPunkteLader.laden() ?: return@LaunchedEffect
+        val d = datei ?: FedPunkteLader.loadFrom() ?: return@LaunchedEffect
         datei = d
         // New meeting since the file's as-of date: fetch the Federal Reserve page (cached for one day)
-        ohneAbbruch { state.fedPunkteNeu(d.sitzungen.last().tag) }.getOrNull()?.let { neu ->
+        rethrowCancellation { state.newFedDots(d.sitzungen.last().tag) }.getOrNull()?.let { neu ->
             val mit = FedPunkte.mit(d, neu)
-            FedPunkteLader.merken(mit)
+            FedPunkteLader.rememberIt(mit)
             datei = mit
         }
     }
     val d = datei ?: return
-    val kern = remember(d) { FedPunkte.kern(d) } ?: return
+    val kern = remember(d) { FedPunkte.coreOf(d) } ?: return
     var info by remember { mutableStateOf(false) }
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     val markt = remember(zins, kern) {
-        kern.sitzung.spalten.mapNotNull { sp -> sp.toIntOrNull()?.let { j -> FedPunkte.marktEnde(zins?.pfad.orEmpty(), j)?.let { sp to it } } }.toMap()
+        kern.sitzung.spalten.mapNotNull { sp -> sp.toIntOrNull()?.let { j -> FedPunkte.marketYearEndRate(zins?.pfad.orEmpty(), j)?.let { sp to it } } }.toMap()
     }
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(RoundedCornerShape(Radius.card))
@@ -113,21 +113,21 @@ internal fun FedPunkteKarte(state: AppState, zins: Zinserwartung.Erwartung?) {
                 ChangeValue(abstand, Fmt.num(kotlin.math.abs(abstand), 2) + " " + S.fwPunkte, style = MaterialTheme.typography.bodyMedium, colored = false)
             }
         }
-        Text(ft("unter", datum(kern.sitzung.tag), kern.teilnehmer.toString()), style = MaterialTheme.typography.bodySmall, color = grau)
+        Text(ft("unter", dateOf(kern.sitzung.tag), kern.teilnehmer.toString()), style = MaterialTheme.typography.bodySmall, color = grau)
         Spacer(Modifier.height(10.dp))
-        PunkteBild(kern.sitzung, markt)
-        markt[kern.jahr.toString()]?.let { FedZeile(ft("markt", kern.jahr.toString()), Fmt.pct(it, 2)) }
-        if (kern.vorher != null && kern.vorherTag != null) FedZeile(ft("vorher", kern.jahr.toString(), datum(kern.vorherTag)), Fmt.pct(kern.vorher, 2))
+        DotPlot(kern.sitzung, markt)
+        markt[kern.jahr.toString()]?.let { FedRow(ft("markt", kern.jahr.toString()), Fmt.pct(it, 2)) }
+        if (kern.vorher != null && kern.vorherTag != null) FedRow(ft("vorher", kern.jahr.toString(), dateOf(kern.vorherTag)), Fmt.pct(kern.vorher, 2))
     }
     if (info) {
-        val stand = Alter.tag(d.stand)?.let { Fmt.date(it * 86_400_000L) } ?: d.stand
-        MarktInfoBlatt(ft("titel"), ft("info", stand)) { info = false }
+        val stand = Alter.dayOf(d.stand)?.let { Fmt.date(it * 86_400_000L) } ?: d.stand
+        MarketInfoSheet(ft("titel"), ft("info", stand)) { info = false }
     }
 }
 
 // Label on the left (wraps), value on the right on one line
 @Composable
-private fun FedZeile(label: String, wert: String) {
+private fun FedRow(label: String, wert: String) {
     androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
         Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f).alignByBaseline())
         Spacer(Modifier.width(12.dp))
@@ -138,7 +138,7 @@ private fun FedZeile(label: String, wert: String) {
 // Per column (year, longer run) the participants' dots at the height of their rate, side by side around the column center.
 // The median as a stroke with number above the column, the market as a diamond at the right column edge.
 @Composable
-private fun PunkteBild(s: FedPunkte.Sitzung, markt: Map<String, Double>) {
+private fun DotPlot(s: FedPunkte.Sitzung, markt: Map<String, Double>) {
     val messer = rememberTextMeasurer()
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     val raster = MaterialTheme.colorScheme.outlineVariant
@@ -197,7 +197,7 @@ private fun PunkteBild(s: FedPunkte.Sitzung, markt: Map<String, Double>) {
         }
     }
     // The market's diamond is in a legend below the chart, never between the dots
-    LegendeLeiste(
+    LegendBar(
         listOfNotNull(
             LegendeEintrag(app.tryfolio.i18n.DiagrammTexte.t("fed.punkt"), punktFarbe),
             LegendeEintrag(app.tryfolio.i18n.DiagrammTexte.t("fed.median"), MaterialTheme.colorScheme.onSurface, LegendeForm.LINIE),

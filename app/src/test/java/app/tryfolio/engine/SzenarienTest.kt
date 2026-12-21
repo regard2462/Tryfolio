@@ -22,7 +22,7 @@ class SzenarienTest {
     private val tagMs = 86_400_000L
     private val ersterFreitag = 16_808L
 
-    private fun reihe(renditen: DoubleArray): List<Candle> {
+    private fun seriesOf(renditen: DoubleArray): List<Candle> {
         var kurs = 100.0
         val aus = ArrayList<Candle>()
         for (i in 0..renditen.size) {
@@ -33,26 +33,26 @@ class SzenarienTest {
         return aus
     }
 
-    private fun zufall(n: Int, seed: Long, sigma: Double = 0.02): DoubleArray = Random(seed).let { r -> DoubleArray(n) { r.nextGaussian() * sigma } }
+    private fun randomValue(n: Int, seed: Long, sigma: Double = 0.02): DoubleArray = Random(seed).let { r -> DoubleArray(n) { r.nextGaussian() * sigma } }
 
-    private fun messung(faktor: Faktor, gesamt: Double, h1: Double, h2: Double, se: Double = 0.0) = Messung(mapOf(faktor to Steigung(gesamt, se, h1 to h2)))
+    private fun measurementOf(faktor: Faktor, gesamt: Double, h1: Double, h2: Double, se: Double = 0.0) = Messung(mapOf(faktor to Steigung(gesamt, se, h1 to h2)))
 
-    private fun posten(symbol: String, wert: Double = 100.0, messbar: Boolean = true, waehrung: Map<String, Double> = mapOf("EUR" to 1.0)) =
+    private fun itemOf(symbol: String, wert: Double = 100.0, messbar: Boolean = true, waehrung: Map<String, Double> = mapOf("EUR" to 1.0)) =
         Posten(symbol, symbol, wert, messbar, waehrung)
 
     // Weekly returns with known dependency: y = 0.8 * market + b * size + noise
-    private fun abhaengig(n: Int, b: Double, seed: Long, bHalb2: Double = b): Triple<List<Candle>, List<Candle>, List<Candle>> {
-        val m = zufall(n, seed)
-        val g = zufall(n, seed + 1)
-        val r = zufall(n, seed + 2, 0.004)
+    private fun dependentSeries(n: Int, b: Double, seed: Long, bHalb2: Double = b): Triple<List<Candle>, List<Candle>, List<Candle>> {
+        val m = randomValue(n, seed)
+        val g = randomValue(n, seed + 1)
+        val r = randomValue(n, seed + 2, 0.004)
         val y = DoubleArray(n) { 0.8 * m[it] + (if (it < n / 2) b else bHalb2) * g[it] + r[it] }
-        return Triple(reihe(y), reihe(m), reihe(g))
+        return Triple(seriesOf(y), seriesOf(m), seriesOf(g))
     }
 
     @Test(timeout = 20_000)
-    fun vierwochenBloeckeTreffenDieBekannteSteigung() {
-        val (w, m, g) = abhaengig(480, -0.6, 51)
-        val me = Szenarien.messen(w, m, mapOf(Faktor.OEL to g))
+    fun fourWeekBlocksHitTheKnownSlope() {
+        val (w, m, g) = dependentSeries(480, -0.6, 51)
+        val me = Szenarien.measureUp(w, m, mapOf(Faktor.OEL to g))
         val st = me.steigungen[Faktor.OEL]!!
         assertEquals(-0.6, st.gesamt, 0.1)
         assertEquals(-0.6, st.haelften.first, 0.2)
@@ -61,26 +61,26 @@ class SzenarienTest {
     }
 
     @Test(timeout = 20_000)
-    fun zuKurzeReiheOhneMessung() {
-        val (w, m, g) = abhaengig(120, -0.6, 52)
-        assertTrue(Szenarien.messen(w, m, mapOf(Faktor.OEL to g)).steigungen.isEmpty())
+    fun tooShortSeriesWithoutMeasurement() {
+        val (w, m, g) = dependentSeries(120, -0.6, 52)
+        assertTrue(Szenarien.measureUp(w, m, mapOf(Faktor.OEL to g)).steigungen.isEmpty())
         // missing candles of the size: no measurement of this size
-        val (w2, m2, _) = abhaengig(480, -0.6, 53)
-        assertTrue(Szenarien.messen(w2, m2, mapOf(Faktor.OEL to emptyList())).steigungen.isEmpty())
+        val (w2, m2, _) = dependentSeries(480, -0.6, 53)
+        assertTrue(Szenarien.measureUp(w2, m2, mapOf(Faktor.OEL to emptyList())).steigungen.isEmpty())
     }
 
     @Test(timeout = 20_000)
-    fun wechselndesVorzeichenDerHaelftenIstNichtBelegt() {
-        val (w, m, g) = abhaengig(480, 0.9, 54, bHalb2 = -0.9)
-        assertNull(Szenarien.messen(w, m, mapOf(Faktor.OEL to g)).steigungen[Faktor.OEL])
+    fun alternatingSignOfHalvesIsNotSupported() {
+        val (w, m, g) = dependentSeries(480, 0.9, 54, bHalb2 = -0.9)
+        assertNull(Szenarien.measureUp(w, m, mapOf(Faktor.OEL to g)).steigungen[Faktor.OEL])
     }
 
     @Test(timeout = 20_000)
-    fun zinsenInPunktenWirkenProPunkt() {
+    fun ratesInPointsActPerPoint() {
         val n = 480
-        val m = zufall(n, 61)
-        val z = zufall(n, 62, 0.1)
-        val r = zufall(n, 63, 0.004)
+        val m = randomValue(n, 61)
+        val z = randomValue(n, 62, 0.1)
+        val r = randomValue(n, 63, 0.004)
         val y = DoubleArray(n) { 0.8 * m[it] - 0.05 * z[it] + r[it] }
         // Rate series as a level in points: sum of the changes
         var stand = 4.0
@@ -90,14 +90,14 @@ class SzenarienTest {
             val t = (ersterFreitag + 7L * i) * tagMs + 12 * 3_600_000L
             zinsen += Candle(t, stand + 20.0, stand + 20.0, stand + 20.0, stand + 20.0)
         }
-        val me = Szenarien.messen(reihe(y), reihe(m), mapOf(Faktor.ZINS10J to zinsen))
+        val me = Szenarien.measureUp(seriesOf(y), seriesOf(m), mapOf(Faktor.ZINS10J to zinsen))
         val st = me.steigungen[Faktor.ZINS10J]!!
         assertEquals(-0.05, st.gesamt, 0.02)
-        assertEquals(1.0, Szenarien.eingang(Szenario.ZINS, 1.0), 0.0)
+        assertEquals(1.0, Szenarien.shockInput(Szenario.ZINS, 1.0), 0.0)
     }
 
     @Test(timeout = 20_000)
-    fun spanneMitZweiStandardfehlernUndKappungAnDerNull() {
+    fun rangeWithTwoStandardErrorsCappedAtZero() {
         val st = Steigung(0.4, 0.1, 0.3 to 0.5)
         assertEquals(0.3 - 0.2, st.grenzen.first, 1e-12)
         assertEquals(0.5 + 0.2, st.grenzen.second, 1e-12)
@@ -110,25 +110,25 @@ class SzenarienTest {
         assertEquals(-0.3 - 0.6, neg.grenzen.first, 1e-12)
         assertEquals(0.0, neg.grenzen.second, 0.0)
         // Effect in the portfolio: gold +30 %, range 0 % to ...
-        val z = Szenarien.rechnen(Szenario.GOLD, 30.0, listOf(posten("A")), mapOf("A" to Messung(mapOf(Faktor.GOLD to nah))))
+        val z = Szenarien.calculateIt(Szenario.GOLD, 30.0, listOf(itemOf("A")), mapOf("A" to Messung(mapOf(Faktor.GOLD to nah))))
         assertEquals(0.0, z.von, 0.0)
         assertEquals(exp(0.9 * ln(1.3)) - 1.0, z.bis, 1e-12)
         // Gold falls: the same slope acts negatively, the bounds swap
-        val f = Szenarien.rechnen(Szenario.GOLD, -30.0, listOf(posten("A")), mapOf("A" to Messung(mapOf(Faktor.GOLD to nah))))
+        val f = Szenarien.calculateIt(Szenario.GOLD, -30.0, listOf(itemOf("A")), mapOf("A" to Messung(mapOf(Faktor.GOLD to nah))))
         assertEquals(exp(0.9 * ln(0.7)) - 1.0, f.von, 1e-12)
         assertEquals(0.0, f.bis, 0.0)
     }
 
     @Test(timeout = 20_000)
-    fun positionOhneBelegZaehltNull() {
+    fun positionWithoutEvidenceCountsZero() {
         val n = 400
-        val me = Szenarien.messen(reihe(zufall(n, 31)), reihe(zufall(n, 32)), mapOf(Faktor.OEL to reihe(zufall(n, 33))))
+        val me = Szenarien.measureUp(seriesOf(randomValue(n, 31)), seriesOf(randomValue(n, 32)), mapOf(Faktor.OEL to seriesOf(randomValue(n, 33))))
         assertNull(me.steigungen[Faktor.OEL])
-        val z = Szenarien.rechnen(Szenario.OEL, 30.0, listOf(posten("A"), posten("B")), mapOf("A" to me, "B" to messung(Faktor.OEL, 0.5, 0.4, 0.6)))
+        val z = Szenarien.calculateIt(Szenario.OEL, 30.0, listOf(itemOf("A"), itemOf("B")), mapOf("A" to me, "B" to measurementOf(Faktor.OEL, 0.5, 0.4, 0.6)))
         assertEquals(0.5, z.belegt, 1e-9)
         assertEquals(1, z.beitraege.size)
         assertEquals("B", z.beitraege[0].posten.symbol)
-        val nurA = Szenarien.rechnen(Szenario.OEL, 30.0, listOf(posten("A")), mapOf("A" to me))
+        val nurA = Szenarien.calculateIt(Szenario.OEL, 30.0, listOf(itemOf("A")), mapOf("A" to me))
         assertEquals(0.0, nurA.von, 0.0)
         assertEquals(0.0, nurA.bis, 0.0)
         assertEquals(0.0, nurA.belegt, 0.0)
@@ -136,18 +136,18 @@ class SzenarienTest {
     }
 
     @Test(timeout = 20_000)
-    fun positionOhneKerzenHatKeineMessung() {
-        val z = Szenarien.rechnen(Szenario.GOLD, 30.0, listOf(posten("X")), emptyMap())
+    fun positionWithoutCandlesHasNoMeasurement() {
+        val z = Szenarien.calculateIt(Szenario.GOLD, 30.0, listOf(itemOf("X")), emptyMap())
         assertEquals(0.0, z.von, 0.0)
         assertEquals(0.0, z.bis, 0.0)
         assertEquals(0.0, z.belegt, 0.0)
     }
 
     @Test(timeout = 20_000)
-    fun gewichteUndVorzeichenImDepot() {
-        val ps = listOf(posten("A", 300.0), posten("B", 100.0))
-        val me = mapOf("A" to messung(Faktor.GOLD, 1.5, 1.4, 1.6), "B" to messung(Faktor.GOLD, -0.2, -0.1, -0.3))
-        val z = Szenarien.rechnen(Szenario.GOLD, 30.0, ps, me)
+    fun weightsAndSignsInPortfolio() {
+        val ps = listOf(itemOf("A", 300.0), itemOf("B", 100.0))
+        val me = mapOf("A" to measurementOf(Faktor.GOLD, 1.5, 1.4, 1.6), "B" to measurementOf(Faktor.GOLD, -0.2, -0.1, -0.3))
+        val z = Szenarien.calculateIt(Szenario.GOLD, 30.0, ps, me)
         val x = ln(1.3)
         val aLo = exp(1.4 * x) - 1.0
         val aHi = exp(1.6 * x) - 1.0
@@ -159,121 +159,121 @@ class SzenarienTest {
         // largest contribution first
         assertEquals("A", z.beitraege[0].posten.symbol)
         // Gold falls: the sign flips
-        val faellt = Szenarien.rechnen(Szenario.GOLD, -30.0, ps, me)
+        val faellt = Szenarien.calculateIt(Szenario.GOLD, -30.0, ps, me)
         assertTrue(faellt.bis < 0.0 || faellt.von < 0.0)
         assertTrue(faellt.von < z.von)
     }
 
     @Test(timeout = 20_000)
-    fun zinsenUndDollarSindNichtBerechenbar() {
+    fun ratesAndDollarAreNotComputable() {
         assertTrue(!Szenario.ZINS.berechenbar)
         assertTrue(!Szenario.DOLLAR.berechenbar)
-        val me = mapOf("A" to messung(Faktor.ZINS10J, -0.05, -0.04, -0.06))
-        val z = Szenarien.rechnen(Szenario.ZINS, 1.0, listOf(posten("A")), me)
+        val me = mapOf("A" to measurementOf(Faktor.ZINS10J, -0.05, -0.04, -0.06))
+        val z = Szenarien.calculateIt(Szenario.ZINS, 1.0, listOf(itemOf("A")), me)
         assertEquals(0.0, z.von, 0.0)
         assertEquals(0.0, z.bis, 0.0)
         assertEquals(0.0, z.belegt, 0.0)
         assertTrue(z.beitraege.isEmpty())
         // affected: position with previous relationship and direction
-        val b = Szenarien.betroffene(Szenario.ZINS, listOf(posten("A", 300.0), posten("B", 100.0)), me, "EUR")!!
+        val b = Szenarien.affectedHoldings(Szenario.ZINS, listOf(itemOf("A", 300.0), itemOf("B", 100.0)), me, "EUR")!!
         assertEquals(listOf("A"), b.betroffen.map { it.symbol })
         assertEquals(-1, b.betroffen[0].richtung)
         assertEquals(0.75, b.anteil, 1e-12)
         // computable scenarios have no list without a number
-        assertNull(Szenarien.betroffene(Szenario.OEL, listOf(posten("A")), me, "EUR"))
+        assertNull(Szenarien.affectedHoldings(Szenario.OEL, listOf(itemOf("A")), me, "EUR"))
     }
 
     @Test(timeout = 20_000)
-    fun dollarZeigtPositionenMitDollarAnteil() {
-        val usd = posten("US", 100.0, waehrung = mapOf("USD" to 1.0))
-        val halb = posten("MIX", 100.0, waehrung = mapOf("USD" to 0.5, "EUR" to 0.5))
-        val eur = posten("DE", 200.0)
-        val b = Szenarien.betroffene(Szenario.DOLLAR, listOf(usd, halb, eur), emptyMap(), "EUR")!!
+    fun dollarShowsPositionsWithDollarShare() {
+        val usd = itemOf("US", 100.0, waehrung = mapOf("USD" to 1.0))
+        val halb = itemOf("MIX", 100.0, waehrung = mapOf("USD" to 0.5, "EUR" to 0.5))
+        val eur = itemOf("DE", 200.0)
+        val b = Szenarien.affectedHoldings(Szenario.DOLLAR, listOf(usd, halb, eur), emptyMap(), "EUR")!!
         assertEquals(listOf("US", "MIX"), b.betroffen.map { it.symbol })
         assertEquals(1.0, b.betroffen[0].dollar, 1e-12)
         assertEquals(0.5, b.betroffen[1].dollar, 1e-12)
         assertEquals(0.5, b.anteil, 1e-12)
         // Dollar as home currency: the share in other currencies counts
-        assertEquals(0.0, Szenarien.dollarAnteil(usd.waehrung, "USD"), 0.0)
-        assertEquals(1.0, Szenarien.dollarAnteil(eur.waehrung, "USD"), 1e-12)
-        assertEquals(0.5, Szenarien.dollarAnteil(halb.waehrung, "EUR"), 1e-12)
+        assertEquals(0.0, Szenarien.dollarShare(usd.waehrung, "USD"), 0.0)
+        assertEquals(1.0, Szenarien.dollarShare(eur.waehrung, "USD"), 1e-12)
+        assertEquals(0.5, Szenarien.dollarShare(halb.waehrung, "EUR"), 1e-12)
         // Shares are normalized
-        assertEquals(1.0, Szenarien.dollarAnteil(mapOf("USD" to 2.0), "EUR"), 1e-12)
+        assertEquals(1.0, Szenarien.dollarShare(mapOf("USD" to 2.0), "EUR"), 1e-12)
     }
 
     @Test(timeout = 20_000)
-    fun depotNurAusBargeldOderLeer() {
-        val leer = Szenarien.rechnen(Szenario.OEL, 30.0, emptyList(), emptyMap())
+    fun portfolioOnlyCashOrEmpty() {
+        val leer = Szenarien.calculateIt(Szenario.OEL, 30.0, emptyList(), emptyMap())
         assertEquals(0.0, leer.von, 0.0)
         assertEquals(0.0, leer.belegt, 0.0)
         assertTrue(leer.beitraege.isEmpty())
-        assertNull(Szenarien.betroffene(Szenario.DOLLAR, emptyList(), emptyMap(), "EUR"))
+        assertNull(Szenarien.affectedHoldings(Szenario.DOLLAR, emptyList(), emptyMap(), "EUR"))
         // Cash and derivatives are not measurable items
-        val nurBar = Szenarien.rechnen(Szenario.OEL, 30.0, listOf(posten("BAR", 500.0, messbar = false)), mapOf("BAR" to messung(Faktor.OEL, 1.0, 1.0, 1.0)))
+        val nurBar = Szenarien.calculateIt(Szenario.OEL, 30.0, listOf(itemOf("BAR", 500.0, messbar = false)), mapOf("BAR" to measurementOf(Faktor.OEL, 1.0, 1.0, 1.0)))
         assertEquals(0.0, nurBar.von, 0.0)
         assertEquals(0.0, nurBar.bis, 0.0)
         assertEquals(0.0, nurBar.belegt, 0.0)
         // Non-measurable items stay in the denominator: the evidenced share refers to all items
-        val mit = Szenarien.rechnen(Szenario.OEL, 30.0, listOf(posten("A", 100.0), posten("D", 100.0, messbar = false)), mapOf("A" to messung(Faktor.OEL, 0.5, 0.5, 0.5)))
+        val mit = Szenarien.calculateIt(Szenario.OEL, 30.0, listOf(itemOf("A", 100.0), itemOf("D", 100.0, messbar = false)), mapOf("A" to measurementOf(Faktor.OEL, 0.5, 0.5, 0.5)))
         assertEquals(0.5, mit.belegt, 1e-12)
         assertEquals(0.5 * (exp(0.5 * ln(1.3)) - 1.0), mit.von, 1e-12)
     }
 
     @Test(timeout = 20_000)
-    fun starkerFallBleibtEndlich() {
-        val z = Szenarien.rechnen(Szenario.OEL, -100.0, listOf(posten("A")), mapOf("A" to messung(Faktor.OEL, 0.5, 0.4, 0.6)))
+    fun strongFallStaysFinite() {
+        val z = Szenarien.calculateIt(Szenario.OEL, -100.0, listOf(itemOf("A")), mapOf("A" to measurementOf(Faktor.OEL, 0.5, 0.4, 0.6)))
         assertTrue(z.von.isFinite() && z.bis.isFinite())
         assertTrue(z.von >= -1.0)
     }
 
     @Test(timeout = 20_000)
-    fun anzeigeReihenfolge() {
-        assertEquals(-0.02 to -0.05, Szenarien.anzeigeReihenfolge(-0.05, -0.02))
-        assertEquals(0.02 to 0.05, Szenarien.anzeigeReihenfolge(0.02, 0.05))
-        assertEquals(-0.01 to 0.03, Szenarien.anzeigeReihenfolge(-0.01, 0.03))
+    fun displayOrder() {
+        assertEquals(-0.02 to -0.05, Szenarien.displayOrder(-0.05, -0.02))
+        assertEquals(0.02 to 0.05, Szenarien.displayOrder(0.02, 0.05))
+        assertEquals(-0.01 to 0.03, Szenarien.displayOrder(-0.01, 0.03))
     }
 
     private val heute = 20_400L
 
     @Test(timeout = 20_000)
-    fun ereignisseZeigenBetroffeneOhneZahl() {
-        val i = Einflussverzeichnis.aufbauen(null, null)
+    fun eventsShowAffectedWithoutNumber() {
+        val i = Einflussverzeichnis.buildIndex(null, null)
         val bestand = listOf(
             Bestand(Wertbild("NVDA", null, "US"), "Nvidia", 0.3),
             Bestand(Wertbild("XOM", null, "US"), "Exxon", 0.2),
             Bestand(Wertbild("JPM", null, "US"), "Bank", 0.5),
         )
-        val tw = Szenarien.ereignis(Szenarien.Ereignis.TAIWAN, i, bestand, heute)
+        val tw = Szenarien.eventOf(Szenarien.Ereignis.TAIWAN, i, bestand, heute)
         assertEquals(listOf("NVDA"), tw.betroffen.map { it.symbol })
         assertEquals(0.3, tw.anteil, 1e-12)
         assertEquals(Einflussverzeichnis.Art.ABGELEITET, tw.betroffen[0].art)
-        val ho = Szenarien.ereignis(Szenarien.Ereignis.HORMUS, i, bestand, heute)
+        val ho = Szenarien.eventOf(Szenarien.Ereignis.HORMUS, i, bestand, heute)
         assertEquals(listOf("XOM"), ho.betroffen.map { it.symbol })
-        val leer = Szenarien.ereignis(Szenarien.Ereignis.TAIWAN, i, emptyList(), heute)
+        val leer = Szenarien.eventOf(Szenarien.Ereignis.TAIWAN, i, emptyList(), heute)
         assertTrue(leer.betroffen.isEmpty())
         assertEquals(0.0, leer.anteil, 0.0)
     }
 
     @Test(timeout = 20_000)
-    fun embargoTrifftBranchenMitKonzentriertenRohstoffen() {
+    fun embargoHitsIndustriesWithConcentratedCommodities() {
         val roh = """{"v":1,"stand":"2026-11-10","jahr":2024,"quelle":"USGS","rohstoffe":[
             {"id":"GALLIUM","de":"Gallium","en":"Gallium","l":[{"c":"CN","p":99}],"k":1,"s":1},
             {"id":"KUPFER","de":"Kupfer","en":"Copper","l":[{"c":"CL","p":23},{"c":"CD","p":14},{"c":"PE","p":11}],"k":1,"s":1}],
             "branchen":{"ELEKTRO":["GALLIUM","KUPFER"],"BAU":["KUPFER"]}}"""
-        val i = Einflussverzeichnis.aufbauen(null, roh)
+        val i = Einflussverzeichnis.buildIndex(null, roh)
         val bestand = listOf(
             Bestand(Wertbild("CHIP", "ELEKTRO", "US"), "Chip", 0.4),
             Bestand(Wertbild("BAU1", "BAU", "DE"), "Bau", 0.4),
             Bestand(Wertbild("OHNE", null, "US"), "Ohne", 0.2),
         )
-        val z = Szenarien.ereignis(Szenarien.Ereignis.EMBARGO, i, bestand, heute)
+        val z = Szenarien.eventOf(Szenarien.Ereignis.EMBARGO, i, bestand, heute)
         assertEquals(listOf("CHIP"), z.betroffen.map { it.symbol })
         assertEquals(listOf("GALLIUM"), z.betroffen[0].rohstoffe.map { it.id })
         assertEquals(0.4, z.anteil, 1e-12)
     }
 
     @Test(timeout = 20_000)
-    fun szenarioStufenEnthaltenDieVorgabe() {
+    fun scenarioLevelsContainTheDefault() {
         for (s in Szenario.entries) assertTrue(s.name, s.standard in s.stufen)
         assertEquals(listOf(-30.0, 30.0, 60.0), Szenario.OEL.stufen)
         assertEquals(listOf(-1.0, 1.0, 2.0), Szenario.ZINS.stufen)
@@ -281,40 +281,40 @@ class SzenarienTest {
     }
 
     @Test(timeout = 20_000)
-    fun wechselkursNimmtDenScheinzusammenhangHeraus() {
+    fun exchangeRateRemovesSpuriousLink() {
         // The security depends only on the exchange rate, gold moves half with the exchange rate: without it gold appears evidenced
         val n = 2000
-        val m = zufall(n, 71)
-        val fx = zufall(n, 72)
-        val eigen = zufall(n, 73)
-        val r = zufall(n, 74, 0.004)
+        val m = randomValue(n, 71)
+        val fx = randomValue(n, 72)
+        val eigen = randomValue(n, 73)
+        val r = randomValue(n, 74, 0.004)
         val gold = DoubleArray(n) { 0.7 * fx[it] + 0.7 * eigen[it] }
         val y = DoubleArray(n) { 0.5 * m[it] + 0.9 * fx[it] + r[it] }
-        val ohne = Szenarien.messen(reihe(y), reihe(m), mapOf(Faktor.GOLD to reihe(gold)))
+        val ohne = Szenarien.measureUp(seriesOf(y), seriesOf(m), mapOf(Faktor.GOLD to seriesOf(gold)))
         assertNotNull(ohne.steigungen[Faktor.GOLD])
-        val mit = Szenarien.messen(reihe(y), reihe(m), mapOf(Faktor.GOLD to reihe(gold)), reihe(fx))
+        val mit = Szenarien.measureUp(seriesOf(y), seriesOf(m), mapOf(Faktor.GOLD to seriesOf(gold)), seriesOf(fx))
         assertNull(mit.steigungen[Faktor.GOLD])
     }
 
     @Test(timeout = 20_000)
-    fun wechselkursLaesstEchtenZusammenhangStehen() {
+    fun exchangeRateKeepsRealLink() {
         val n = 2000
-        val m = zufall(n, 81)
-        val fx = zufall(n, 82)
-        val gold = zufall(n, 83)
-        val r = zufall(n, 84, 0.004)
+        val m = randomValue(n, 81)
+        val fx = randomValue(n, 82)
+        val gold = randomValue(n, 83)
+        val r = randomValue(n, 84, 0.004)
         val y = DoubleArray(n) { 0.5 * m[it] + 0.3 * fx[it] + 1.2 * gold[it] + r[it] }
-        val mit = Szenarien.messen(reihe(y), reihe(m), mapOf(Faktor.GOLD to reihe(gold)), reihe(fx))
+        val mit = Szenarien.measureUp(seriesOf(y), seriesOf(m), mapOf(Faktor.GOLD to seriesOf(gold)), seriesOf(fx))
         assertEquals(1.2, mit.steigungen[Faktor.GOLD]!!.gesamt, 0.1)
     }
 
     // Own value (slider): the calculation holds for any value within the bounds, not only for the presets
     @Test(timeout = 20_000)
-    fun beliebigeWerteInDenGrenzen() {
+    fun arbitraryValuesWithinLimits() {
         val st = Steigung(0.4, 0.1, 0.3 to 0.5)
         val m = mapOf("A" to Messung(mapOf(Faktor.OEL to st)))
         for (v in listOf(-60.0, -45.0, -10.0, 0.0, 15.0, 45.0, 100.0)) {
-            val z = Szenarien.rechnen(Szenario.OEL, v, listOf(posten("A")), m)
+            val z = Szenarien.calculateIt(Szenario.OEL, v, listOf(itemOf("A")), m)
             val x = ln(1.0 + v / 100.0)
             val (lo, hi) = st.grenzen
             assertEquals(minOf(exp(lo * x), exp(hi * x)) - 1.0, z.von, 1e-12)
@@ -322,29 +322,29 @@ class SzenarienTest {
             assertEquals(v, z.schock, 0.0)
         }
         // the further the value goes up, the larger the effect with a positive slope
-        val a = Szenarien.rechnen(Szenario.OEL, 20.0, listOf(posten("A")), m).bis
-        val b = Szenarien.rechnen(Szenario.OEL, 80.0, listOf(posten("A")), m).bis
+        val a = Szenarien.calculateIt(Szenario.OEL, 20.0, listOf(itemOf("A")), m).bis
+        val b = Szenarien.calculateIt(Szenario.OEL, 80.0, listOf(itemOf("A")), m).bis
         assertTrue(b > a && a > 0.0)
     }
 
     @Test(timeout = 20_000)
-    fun grenzenDerEigenenWerte() {
-        assertEquals(-60.0, Szenarien.begrenzen(Szenario.OEL, -90.0), 0.0)
-        assertEquals(100.0, Szenarien.begrenzen(Szenario.KUPFER, 250.0), 0.0)
-        assertEquals(-3.0, Szenarien.begrenzen(Szenario.ZINS, -7.0), 0.0)
-        assertEquals(3.0, Szenarien.begrenzen(Szenario.ZINS, 3.0), 0.0)
-        assertEquals(-30.0, Szenarien.begrenzen(Szenario.DOLLAR, -50.0), 0.0)
-        assertEquals(30.0, Szenarien.begrenzen(Szenario.DOLLAR, 99.0), 0.0)
-        assertEquals(30.0, Szenarien.begrenzen(Szenario.GOLD, Double.NaN), 0.0)
+    fun limitsOfCustomValues() {
+        assertEquals(-60.0, Szenarien.clampValue(Szenario.OEL, -90.0), 0.0)
+        assertEquals(100.0, Szenarien.clampValue(Szenario.KUPFER, 250.0), 0.0)
+        assertEquals(-3.0, Szenarien.clampValue(Szenario.ZINS, -7.0), 0.0)
+        assertEquals(3.0, Szenarien.clampValue(Szenario.ZINS, 3.0), 0.0)
+        assertEquals(-30.0, Szenarien.clampValue(Szenario.DOLLAR, -50.0), 0.0)
+        assertEquals(30.0, Szenarien.clampValue(Szenario.DOLLAR, 99.0), 0.0)
+        assertEquals(30.0, Szenarien.clampValue(Szenario.GOLD, Double.NaN), 0.0)
         // all presets lie within the bounds
         Szenario.entries.forEach { s -> s.stufen.forEach { assertTrue(it >= s.min && it <= s.max) } }
     }
 
     @Test(timeout = 20_000)
-    fun dollarUmrechnungFuerBeliebigenWert() {
-        val p = listOf(posten("A", 100.0, waehrung = mapOf("USD" to 1.0)))
-        val a = Szenarien.dollarUmrechnung(p, "EUR", -25.0)!!
-        val b = Szenarien.dollarUmrechnung(p, "EUR", 25.0)!!
+    fun dollarConversionForAnyStock() {
+        val p = listOf(itemOf("A", 100.0, waehrung = mapOf("USD" to 1.0)))
+        val a = Szenarien.dollarConversionEffect(p, "EUR", -25.0)!!
+        val b = Szenarien.dollarConversionEffect(p, "EUR", 25.0)!!
         assertEquals(-0.25, a, 1e-12)
         assertEquals(0.25, b, 1e-12)
     }

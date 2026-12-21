@@ -31,19 +31,19 @@ object IndexAbstand {
 
     class Datei(val stand: String, val grenzen: List<Double>, val verteilung: List<Verteilung>, val fonds: Map<String, Fonds>)
 
-    private fun zahl(e: JsonElement?): Double? = (e as? JsonPrimitive)?.takeIf { it !is JsonNull }?.intOrNull?.div(100.0)
+    private fun numberFrom(e: JsonElement?): Double? = (e as? JsonPrimitive)?.takeIf { it !is JsonNull }?.intOrNull?.div(100.0)
 
-    fun lesen(text: String): Datei? = runCatching {
+    fun readFrom(text: String): Datei? = runCatching {
         val w = Json.parseToJsonElement(text).jsonObject
-        val stand = (w["stand"] as? JsonPrimitive)?.content?.takeIf { Alter.tag(it) != null } ?: return null
-        val grenzen = (w["grenzen"] as? JsonArray)?.map { zahl(it) ?: return null } ?: return null
+        val stand = (w["stand"] as? JsonPrimitive)?.content?.takeIf { Alter.dayOf(it) != null } ?: return null
+        val grenzen = (w["grenzen"] as? JsonArray)?.map { numberFrom(it) ?: return null } ?: return null
         if (grenzen.isEmpty() || grenzen.zipWithNext().any { (a, b) -> a >= b }) return null
         val verteilung = (w["verteilung"] as? JsonArray).orEmpty().mapNotNull { e ->
             val o = e as? JsonObject ?: return@mapNotNull null
             val k = (o["k"] as? JsonArray)?.map { (it as JsonPrimitive).intOrNull ?: return@mapNotNull null } ?: return@mapNotNull null
             val n = (o["n"] as? JsonPrimitive)?.intOrNull ?: return@mapNotNull null
             if (k.size != grenzen.size + 1 || k.any { it < 0 } || k.sum() != n || n <= 0) return@mapNotNull null
-            Verteilung((o["j"] as? JsonPrimitive)?.intOrNull ?: return@mapNotNull null, n, zahl(o["m"]) ?: return@mapNotNull null, zahl(o["mv"]), k)
+            Verteilung((o["j"] as? JsonPrimitive)?.intOrNull ?: return@mapNotNull null, n, numberFrom(o["m"]) ?: return@mapNotNull null, numberFrom(o["mv"]), k)
         }.sortedBy { it.jahr }
         val fonds = LinkedHashMap<String, Fonds>()
         for (e in (w["fonds"] as? JsonArray).orEmpty()) {
@@ -53,7 +53,7 @@ object IndexAbstand {
             val vor = o["v"] as? JsonArray ?: continue
             val nach = o["a"] as? JsonArray ?: continue
             if (t.isEmpty() || vor.size != nach.size) continue
-            val jahre = nach.indices.mapNotNull { i -> zahl(nach[i])?.let { Jahr(ab + i, zahl(vor[i]), it) } }
+            val jahre = nach.indices.mapNotNull { i -> numberFrom(nach[i])?.let { Jahr(ab + i, numberFrom(vor[i]), it) } }
             if (jahre.isEmpty()) continue
             val f = Fonds(t, (o["n"] as? JsonPrimitive)?.content.orEmpty(), (o["m"] as? JsonPrimitive)?.intOrNull?.takeIf { it in 1..12 } ?: 12, jahre)
             for (k in t) fonds[k] = f
@@ -62,7 +62,7 @@ object IndexAbstand {
     }.getOrNull()
 
     // Fund for a symbol of the app. Only symbols without an exchange suffix (US listing) match: "VOO", not "VUSA.L".
-    fun fuer(d: Datei, symbol: String): Fonds? {
+    fun forItem(d: Datei, symbol: String): Fonds? {
         val s = symbol.trim().uppercase()
         return if (s.isEmpty() || '.' in s || '=' in s || '^' in s) null else d.fonds[s]
     }
@@ -71,7 +71,7 @@ object IndexAbstand {
     // that state both values; kosten = vor minus nach, i.e. what the fund's costs took away on average.
     class Kern(val mittel: Double, val mittelVor: Double?, val kosten: Double?, val von: Int, val bis: Int, val jahre: Int)
 
-    fun kern(f: Fonds): Kern {
+    fun coreOf(f: Fonds): Kern {
         val beide = f.jahre.filter { it.vor != null }
         return Kern(
             mittel = f.jahre.sumOf { it.nach } / f.jahre.size,
@@ -83,17 +83,17 @@ object IndexAbstand {
 
     // Most recent year in which almost all funds have reported: the last one with at least three quarters of the largest number.
     // The current year is incomplete until the spring of the following year.
-    fun vollesJahr(d: Datei): Verteilung {
+    fun fullYearDistribution(d: Datei): Verteilung {
         val max = d.verteilung.maxOf { it.anzahl }
         return d.verteilung.last { it.anzahl * 4 >= max * 3 }
     }
 
     // Share of the funds (0 to 1) that lagged their index after costs (difference below zero)
-    fun anteilDahinter(d: Datei, v: Verteilung): Double {
+    fun shareBehind(d: Datei, v: Verteilung): Double {
         val bis = d.grenzen.indexOfFirst { it >= 0.0 }.let { if (it < 0) d.grenzen.size else if (d.grenzen[it] == 0.0) it else it - 1 }
         return v.klassen.take(bis + 1).sum().toDouble() / v.anzahl
     }
 
     // Class of a difference in the distribution (0 to grenzen.size)
-    fun klasse(d: Datei, abstand: Double): Int = d.grenzen.indexOfFirst { abstand < it }.let { if (it < 0) d.grenzen.size else it }
+    fun classFor(d: Datei, abstand: Double): Int = d.grenzen.indexOfFirst { abstand < it }.let { if (it < 0) d.grenzen.size else it }
 }

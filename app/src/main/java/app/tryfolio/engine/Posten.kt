@@ -24,7 +24,7 @@ object Posten {
     // A sale of qty shares: acquisition costs and purchase fees of the consumed parts, the parts themselves and the rest.
     data class Abgang(val kosten: Double, val gebuehren: Double, val teile: List<Lot>, val rest: List<Lot>)
 
-    fun abgang(lots: List<Lot>, qty: Double, methode: KostenbasisMethode = KostenbasisMethode.FIFO): Abgang {
+    fun lotRemoval(lots: List<Lot>, qty: Double, methode: KostenbasisMethode = KostenbasisMethode.FIFO): Abgang {
         val aktiv = lots.filter { it.qty > 1e-12 }
         if (aktiv.isEmpty() || qty <= 1e-12) return Abgang(0.0, 0.0, emptyList(), aktiv)
         if (methode == KostenbasisMethode.DURCHSCHNITT) {
@@ -78,16 +78,16 @@ object Posten {
     }
 
     // Average per share without fees, 0 without a holding.
-    fun einstand(lots: List<Lot>): Double {
+    fun lotCostBasis(lots: List<Lot>): Double {
         val n = lots.sumOf { it.qty }
         return if (n > 1e-12) lots.sumOf { it.qty * it.price } / n else 0.0
     }
 
     // A further lot, sorted in by purchase time.
-    fun dazu(p: Position, neu: Lot): List<Lot> = (von(p) + neu).sortedBy { it.ts }
+    fun addToIt(p: Position, neu: Lot): List<Lot> = (von(p) + neu).sortedBy { it.ts }
 
     // Two holdings of the same stock.
-    fun zusammen(a: Position, b: Position): List<Lot> = (von(a) + von(b)).sortedBy { it.ts }
+    fun joinTogether(a: Position, b: Position): List<Lot> = (von(a) + von(b)).sortedBy { it.ts }
 
     // Split: lots before the reference date in new units.
     fun split(lots: List<Lot>, r: Double, stichtag: Long): List<Lot> =

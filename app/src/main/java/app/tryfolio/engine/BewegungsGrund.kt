@@ -35,14 +35,14 @@ object BewegungsGrund {
     const val MAX_GRUENDE = 4
 
     // Jump on the last candle (the last trading day); otherwise null
-    fun letzterSprung(kerzenTage: LongArray, schluss: DoubleArray): ChartEreignisse.Sprung? {
+    fun lastJump(kerzenTage: LongArray, schluss: DoubleArray): ChartEreignisse.Sprung? {
         val n = minOf(kerzenTage.size, schluss.size)
         if (n < 2) return null
-        return ChartEreignisse.sprunge(kerzenTage, schluss).lastOrNull()?.takeIf { it.index == n - 1 }
+        return ChartEreignisse.detectJumps(kerzenTage, schluss).lastOrNull()?.takeIf { it.index == n - 1 }
     }
 
     // Candidates from the events of the chart: only kinds that can trigger a movement (not dividend, split, insider)
-    fun ausEreignissen(ereignisse: List<ChartEreignisse.Ereignis>): List<Kandidat> = ereignisse.mapNotNull { e ->
+    fun candidatesFromEvents(ereignisse: List<ChartEreignisse.Ereignis>): List<Kandidat> = ereignisse.mapNotNull { e ->
         val art = when (e.art) {
             ChartEreignisse.Art.ZAHLEN -> Art.ZAHLEN
             ChartEreignisse.Art.UEBERNAHME -> Art.UEBERNAHME
@@ -56,15 +56,15 @@ object BewegungsGrund {
     }
 
     // Headline with score by Wichtig.bewerten: up to 0 points (guides, buy lists) it does not count, from Wichtig.SCHWELLE as important
-    fun ausSchlagzeile(titel: String, wirkTag: Long, punkte: Int, schwelle: Int, quelle: String = "", link: String? = null): Kandidat? =
+    fun candidateFromHeadline(titel: String, wirkTag: Long, punkte: Int, schwelle: Int, quelle: String = "", link: String? = null): Kandidat? =
         if (punkte <= 0) null
         else Kandidat(if (punkte >= schwelle) Art.MELDUNG_WICHTIG else Art.MELDUNG, wirkTag, titel, "", quelle, link, 0, true, punkte)
 
     // Reasons for a jump in ranking order, at most MAX_GRUENDE; same kind with same title only once
-    fun gruende(sprung: ChartEreignisse.Sprung, kerzenTage: LongArray, kandidaten: List<Kandidat>): List<Grund> {
+    fun moveReasons(sprung: ChartEreignisse.Sprung, kerzenTage: LongArray, kandidaten: List<Kandidat>): List<Grund> {
         val richtung = if (sprung.aenderung >= 0) 1 else -1
         return kandidaten.mapNotNull { k ->
-            val h = ChartEreignisse.handelsIndex(k.tag, kerzenTage)
+            val h = ChartEreignisse.tradingIndex(k.tag, kerzenTage)
             if (h < 0) return@mapNotNull null
             val abstand = h - sprung.index
             val imFenster = if (k.zeitBekannt) abstand == 0 else abstand == 0 || abstand == -1
@@ -74,9 +74,9 @@ object BewegungsGrund {
     }
 
     // Explanation of the last daily movement; null without a jump on the last trading day. Without a matching item gruende stays empty.
-    fun erklaeren(kerzenTage: LongArray, schluss: DoubleArray, kandidaten: List<Kandidat>): Erklaerung? {
-        val s = letzterSprung(kerzenTage, schluss) ?: return null
+    fun explainMessages(kerzenTage: LongArray, schluss: DoubleArray, kandidaten: List<Kandidat>): Erklaerung? {
+        val s = lastJump(kerzenTage, schluss) ?: return null
         val streuung = if (s.vielfaches > 0.0) abs(s.aenderung) / s.vielfaches else 0.0
-        return Erklaerung(s, kerzenTage[s.index], streuung, gruende(s, kerzenTage, kandidaten))
+        return Erklaerung(s, kerzenTage[s.index], streuung, moveReasons(s, kerzenTage, kandidaten))
     }
 }

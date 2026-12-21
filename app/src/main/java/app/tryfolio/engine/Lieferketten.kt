@@ -34,13 +34,13 @@ object Lieferketten {
     class Daten(val stand: String, val berichte: List<Bericht>) {
         val nachCik: Map<String, Bericht> by lazy { berichte.associateBy { it.cik } }
         val nachTicker: Map<String, List<Bericht>> by lazy {
-            berichte.filter { it.ticker.isNotEmpty() }.groupBy { Netz.symbolSchluessel(it.ticker) }
+            berichte.filter { it.ticker.isNotEmpty() }.groupBy { Netz.symbolKey(it.ticker) }
         }
 
         // Reports that name a ticker as counterparty, per ticker with the relationship
         val nachGegenTicker: Map<String, List<Pair<Bericht, Beziehung>>> by lazy {
             val m = LinkedHashMap<String, MutableList<Pair<Bericht, Beziehung>>>()
-            for (b in berichte) for (r in b.beziehungen) if (r.ticker.isNotEmpty()) m.getOrPut(Netz.symbolSchluessel(r.ticker)) { ArrayList() }.add(b to r)
+            for (b in berichte) for (r in b.beziehungen) if (r.ticker.isNotEmpty()) m.getOrPut(Netz.symbolKey(r.ticker)) { ArrayList() }.add(b to r)
             m
         }
         val beziehungen: Int by lazy { berichte.sumOf { it.beziehungen.size } }
@@ -55,7 +55,7 @@ object Lieferketten {
 
     // Row: [cik, ticker, name, date, adsh, [[type, name, ticker?], ...]]. Faulty rows and relationships are dropped; per CIK
     // the most recent filing applies. null for broken JSON or without a single usable relationship.
-    fun lesen(text: String): Daten? = runCatching {
+    fun readFrom(text: String): Daten? = runCatching {
         val o = json.parseToJsonElement(text) as? JsonObject ?: return null
         val je = LinkedHashMap<String, Bericht>()
         for (e in (o["zeilen"] as? JsonArray).orEmpty()) {
@@ -71,7 +71,7 @@ object Lieferketten {
                 Beziehung(typ, n, x.text(2)?.trim().orEmpty())
             }
             if (liste.isEmpty()) continue
-            if (sammelliste(liste)) continue
+            if (isCollectiveList(liste)) continue
             val neu = Bericht(cik, a.text(1)?.trim().orEmpty(), name, datum, adsh, liste)
             val alt = je[cik]
             if (alt == null || "${neu.datum} ${neu.adsh}" > "${alt.datum} ${alt.adsh}") je[cik] = neu
@@ -86,28 +86,28 @@ object Lieferketten {
     // If a report names ten or more companies and the same companies on both sides (customers and suppliers), that is not a
     // business relationship but an enumeration of big names (a consulting firm with Apple, Ford, Walmart as customer and supplier).
     // Such reports are dropped.
-    internal fun sammelliste(liste: List<Beziehung>): Boolean {
+    internal fun isCollectiveList(liste: List<Beziehung>): Boolean {
         val kunden = liste.filter { it.typ == Typ.KUNDE }.map { it.name.trim().lowercase() }.toSet()
         val lieferanten = liste.filter { it.typ == Typ.LIEFERANT }.map { it.name.trim().lowercase() }.toSet()
         return kunden.size >= SAMMELLISTE_AB && kunden == lieferanten
     }
 
     // Built-in or verified reloaded file, read once per process
-    val eingebaut: Daten? by lazy { runCatching { lesen(app.tryfolio.market.Daten.text(DATEI)) }.getOrNull() }
+    val eingebaut: Daten? by lazy { runCatching { readFrom(app.tryfolio.market.Daten.text(DATEI)) }.getOrNull() }
 
     // Link to the filing: index page of the accession at EDGAR (form, documents), CIK of the reporting company without leading zeros.
     // The bare directory of the accession returns 404 at EDGAR for some filings, the index page always works (measured on 24.11.2026).
-    fun adresse(cik: String, adsh: String): String =
+    fun addressFrom(cik: String, adsh: String): String =
         "https://www.sec.gov/Archives/edgar/data/${cik.trimStart('0')}/${adsh.replace("-", "")}/$adsh-index.htm"
 
-    fun istZehnK(k: Netz.Kante): Boolean = k.id.startsWith(PRAEFIX)
+    fun isTenK(k: Netz.Kante): Boolean = k.id.startsWith(PRAEFIX)
 
     // Label of the row from the view of aus: the other company is a customer if the edge goes out from aus (aus delivers), else supplier
-    fun beschriftung(k: Netz.Kante, aus: String, deutsch: Boolean): String? =
-        if (!istZehnK(k)) null else Verflechtung083Texte.text(deutsch, if (k.von == aus) "label.kunde" else "label.lieferant")
+    fun captionFor(k: Netz.Kante, aus: String, deutsch: Boolean): String? =
+        if (!isTenK(k)) null else Verflechtung083Texte.text(deutsch, if (k.von == aus) "label.kunde" else "label.lieferant")
 
     // Year of the filing (the state of the edge is the day of the filing)
-    fun jahr(k: Netz.Kante): String = k.stand.take(4)
+    fun yearFor(k: Netz.Kante): String = k.stand.take(4)
 
     // Names that do not denote a specific company ("Customer A", "Unnamed Supplier 1", "Suppliers in China"): one collective node per reporting
     // company, never a node shared by several companies
@@ -115,11 +115,11 @@ object Lieferketten {
         "(?i)^(unnamed\\s+|major\\s+|largest\\s+|one\\s+|a\\s+|an\\s+)?(customers?|clients?|suppliers?|vendors?|distributors?|resellers?|manufacturers?|licensees?)(\\s+[a-z0-9]{1,2})?(\\s|\\(|$)",
     )
 
-    fun anonym(name: String): Boolean = ANONYM.containsMatchIn(name.trim())
+    fun isAnonymous(name: String): Boolean = ANONYM.containsMatchIn(name.trim())
 
-    private fun lesbarerName(roh: String): String {
-        val r = Edgar13f.lesbar(roh.trim())
-        return Firmenname.bereinigt(r).ifEmpty { r }
+    private fun readableName(roh: String): String {
+        val r = Edgar13f.isReadable(roh.trim())
+        return Firmenname.cleaned(r).ifEmpty { r }
     }
 
     private class Sammler(val von: String, val nach: String) {
@@ -129,31 +129,31 @@ object Lieferketten {
         var stand = ""
     }
 
-    // Edges and nodes for a company. katalog: symbol (Netz.symbolSchluessel) to name of the companies the app knows. Only a
+    // Edges and nodes for a company. katalog: symbol (Netz.symbolKey) to name of the companies the app knows. Only a
     // ticker from the catalogue makes a counterparty a company with a page.
-    fun zusatz(firma: Netz.Knoten, d: Daten, graph: Netz.Graph, katalog: Map<String, String>): NetzAuto.Zusatz {
+    fun extrasOf(firma: Netz.Knoten, d: Daten, graph: Netz.Graph, katalog: Map<String, String>): NetzAuto.Zusatz {
         if (firma.typ != Netz.Typ.FIRMA) return NetzAuto.LEER
-        val eigeneSymbole = firma.symbole.map { Netz.symbolSchluessel(it) }.toSet()
+        val eigeneSymbole = firma.symbole.map { Netz.symbolKey(it) }.toSet()
         val eigeneCik = firma.cik?.trimStart('0')?.takeIf { it.isNotEmpty() }
         val knoten = LinkedHashMap<String, Netz.Knoten>()
         val paare = LinkedHashMap<Pair<String, String>, Sammler>()
 
-        fun schluesselVon(ticker: String): String? = ticker.takeIf { it.isNotEmpty() }?.let { Netz.symbolSchluessel(it) }
+        fun nodeKeyOf(ticker: String): String? = ticker.takeIf { it.isNotEmpty() }?.let { Netz.symbolKey(it) }
 
         // Node of the counterparty: a ticker from the catalogue makes it a company with a page (company of the page: its node), else only the name
-        fun knotenFuer(ticker: String, roh: String, melder: Bericht): Netz.Knoten {
-            val s = schluesselVon(ticker)
+        fun nodeFor(ticker: String, roh: String, melder: Bericht): Netz.Knoten {
+            val s = nodeKeyOf(ticker)
             if (s != null && s in eigeneSymbole) return firma
             if (s != null && s in katalog) {
-                graph.knotenFuerKennung(symbol = s)?.let { return it }
+                graph.nodeForIdentifier(symbol = s)?.let { return it }
                 return Netz.Knoten(s, Netz.Typ.FIRMA, katalog.getValue(s), symbole = listOf(s))
             }
             val slug = NetzAuto.slug(roh)
-            return if (anonym(roh)) Netz.Knoten("${PRAEFIX}anon:${melder.cik}:$slug", Netz.Typ.SAMMEL, roh.trim())
+            return if (isAnonymous(roh)) Netz.Knoten("${PRAEFIX}anon:${melder.cik}:$slug", Netz.Typ.SAMMEL, roh.trim())
             else Netz.Knoten("name:$slug", Netz.Typ.FIRMA, roh.trim())
         }
 
-        fun einfuegen(b: Bericht, r: Beziehung, melder: Netz.Knoten, gegen: Netz.Knoten) {
+        fun insertRelation(b: Bericht, r: Beziehung, melder: Netz.Knoten, gegen: Netz.Knoten) {
             if (melder.id == gegen.id) return
             knoten.putIfAbsent(melder.id, melder)
             knoten.putIfAbsent(gegen.id, gegen)
@@ -167,23 +167,23 @@ object Lieferketten {
             val schluessel = if (r.typ == Typ.KUNDE) "hinweis.kunde" else "hinweis.lieferant"
             val gegenName = gegen.name
             s.hinweise += Verflechtung083Texte.text(true, schluessel, wer, gegenName, jahr) to Verflechtung083Texte.text(false, schluessel, wer, gegenName, jahr)
-            s.quellen += Netz.Quelle(Verflechtung083Texte.text(true, "quelle", wer, jahr), adresse(b.cik, b.adsh), true)
+            s.quellen += Netz.Quelle(Verflechtung083Texte.text(true, "quelle", wer, jahr), addressFrom(b.cik, b.adsh), true)
             if (b.datum > s.stand) s.stand = b.datum
         }
 
-        fun melderKnoten(b: Bericht): Netz.Knoten {
-            val s = schluesselVon(b.ticker)
+        fun reporterNode(b: Bericht): Netz.Knoten {
+            val s = nodeKeyOf(b.ticker)
             if (s != null && s in eigeneSymbole) return firma
             if (b.cik == eigeneCik) return firma
             if (s != null && s in katalog) {
-                graph.knotenFuerKennung(cik = b.cik, symbol = s)?.let { return it }
+                graph.nodeForIdentifier(cik = b.cik, symbol = s)?.let { return it }
                 return Netz.Knoten(s, Netz.Typ.FIRMA, katalog.getValue(s), symbole = listOf(s), cik = b.cik)
             }
-            graph.knotenFuerKennung(cik = b.cik)?.let { return it }
-            return Netz.Knoten("cik:${b.cik}", Netz.Typ.FIRMA, lesbarerName(b.name), cik = b.cik)
+            graph.nodeForIdentifier(cik = b.cik)?.let { return it }
+            return Netz.Knoten("cik:${b.cik}", Netz.Typ.FIRMA, readableName(b.name), cik = b.cik)
         }
 
-        fun bekannt(t: String): Int = if (schluesselVon(t) in katalog) 0 else 1
+        fun knownFor(t: String): Int = if (nodeKeyOf(t) in katalog) 0 else 1
 
         // Own mention: the company is the filer
         val eigene = LinkedHashSet<Bericht>()
@@ -192,18 +192,18 @@ object Lieferketten {
         for (b in eigene) {
             val ich = firma
             for (typ in Typ.entries) {
-                b.beziehungen.filter { it.typ == typ }.sortedBy { bekannt(it.ticker) }.take(MAX_JE_RICHTUNG).forEach { r ->
-                    einfuegen(b, r, ich, knotenFuer(r.ticker, r.name, b))
+                b.beziehungen.filter { it.typ == typ }.sortedBy { knownFor(it.ticker) }.take(MAX_JE_RICHTUNG).forEach { r ->
+                    insertRelation(b, r, ich, nodeFor(r.ticker, r.name, b))
                 }
             }
         }
 
         // Backwards: other companies name this one as customer or supplier
-        val rueck = eigeneSymbole.flatMap { d.nachGegenTicker[it].orEmpty() }.distinctBy { (b, r) -> Triple(b.cik, r.typ, Netz.symbolSchluessel(r.ticker)) }
+        val rueck = eigeneSymbole.flatMap { d.nachGegenTicker[it].orEmpty() }.distinctBy { (b, r) -> Triple(b.cik, r.typ, Netz.symbolKey(r.ticker)) }
             .filter { (b, _) -> b !in eigene && b.cik != eigeneCik }
         for (typ in Typ.entries) {
-            rueck.filter { it.second.typ == typ }.sortedWith(compareBy({ bekannt(it.first.ticker) }, { it.first.name })).take(MAX_JE_RICHTUNG).forEach { (b, r) ->
-                einfuegen(b, r, melderKnoten(b), firma)
+            rueck.filter { it.second.typ == typ }.sortedWith(compareBy({ knownFor(it.first.ticker) }, { it.first.name })).take(MAX_JE_RICHTUNG).forEach { (b, r) ->
+                insertRelation(b, r, reporterNode(b), firma)
             }
         }
 

@@ -16,27 +16,27 @@ class BrokerPdfAscii85Test {
         .map { File(it) }.first { it.exists() }.readBytes()
 
     @Test
-    fun isinAusDeutscherWkn() {
-        assertEquals("DE0008404005", BrokerPdfImport.isinAusWkn("840400"))
-        assertEquals("DE0007164600", BrokerPdfImport.isinAusWkn("716460"))
-        assertEquals("DE000BASF111", BrokerPdfImport.isinAusWkn("BASF11"))
-        assertEquals("DE000BAY0017", BrokerPdfImport.isinAusWkn("BAY001"))
-        assertEquals(null, BrokerPdfImport.isinAusWkn("84040"))
-        assertEquals(null, BrokerPdfImport.isinAusWkn("84-400"))
+    fun isinFromGermanWkn() {
+        assertEquals("DE0008404005", BrokerPdfImport.isinFromWkn("840400"))
+        assertEquals("DE0007164600", BrokerPdfImport.isinFromWkn("716460"))
+        assertEquals("DE000BASF111", BrokerPdfImport.isinFromWkn("BASF11"))
+        assertEquals("DE000BAY0017", BrokerPdfImport.isinFromWkn("BAY001"))
+        assertEquals(null, BrokerPdfImport.isinFromWkn("84040"))
+        assertEquals(null, BrokerPdfImport.isinFromWkn("84-400"))
     }
 
     @Test
-    fun zeitraumAufsteigendAuchBeiUmgekehrterDateifolge() {
-        val g = BrokerPdfImport.lesenMehrere(listOf(pdf("commerz_kauf_allianz.pdf"), pdf("commerz_kauf_sap.pdf")))
-        val zeilen = g.abrechnungen.map { BrokerPdfImport.zuZeile(it, mapOf("EUR" to 1.0)) }
-        val e = TradeRepublicImport.vorschau(zeilen, mapOf("716460" to "SAP.DE", "840400" to "ALV.DE"), app.tryfolio.data.Account(), System.currentTimeMillis())
+    fun periodAscendingEvenWithReversedFileOrder() {
+        val g = BrokerPdfImport.parseMultiplePdfs(listOf(pdf("commerz_kauf_allianz.pdf"), pdf("commerz_kauf_sap.pdf")))
+        val zeilen = g.abrechnungen.map { BrokerPdfImport.toImportRow(it, mapOf("EUR" to 1.0)) }
+        val e = TradeRepublicImport.previewOf(zeilen, mapOf("716460" to "SAP.DE", "840400" to "ALV.DE"), app.tryfolio.data.Account(), System.currentTimeMillis())
         assertTrue(e.von <= e.bis)
         assertEquals(LocalDate.of(2026, 11, 3), java.time.Instant.ofEpochMilli(e.von).atZone(java.time.ZoneId.systemDefault()).toLocalDate())
     }
 
     @Test
-    fun zweiCommerzbankBelegeMitAscii85() {
-        val g = BrokerPdfImport.lesenMehrere(listOf(pdf("commerz_kauf_sap.pdf"), pdf("commerz_kauf_allianz.pdf")))
+    fun twoCommerzbankReceiptsWithAscii85() {
+        val g = BrokerPdfImport.parseMultiplePdfs(listOf(pdf("commerz_kauf_sap.pdf"), pdf("commerz_kauf_allianz.pdf")))
         assertEquals(0, g.nichtErkannt)
         assertEquals(2, g.abrechnungen.size)
         val sap = g.abrechnungen.first { it.isin == "716460" }
@@ -53,8 +53,8 @@ class BrokerPdfAscii85Test {
     }
 
     @Test
-    fun pdfTextLiestAscii85() {
-        val zeilen = app.tryfolio.market.PdfText.zeilen(pdf("commerz_kauf_sap.pdf"))
+    fun pdfTextReadsAscii85() {
+        val zeilen = app.tryfolio.market.PdfText.linesFor(pdf("commerz_kauf_sap.pdf"))
         assertTrue(zeilen.first() == "COMMERZBANK")
         assertTrue(zeilen.any { it.startsWith("DE00 0000") && it.endsWith("EUR 2.010,00") })
         // Full group "9jqo^" is "Man ", the remainder "9jqo" (four characters) three bytes "Man"

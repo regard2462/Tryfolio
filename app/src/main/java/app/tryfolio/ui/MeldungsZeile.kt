@@ -19,12 +19,12 @@ import app.tryfolio.ui.umbruch.Text
 // live blog: headline in normal text colour, below it the age or date first and stronger (leading detail like the time
 // in the live blog), after it the source muted. The age never wraps, the source wraps if needed.
 @Composable
-internal fun MeldungsZeile(
+internal fun NewsItemRow(
     titel: String, quelle: String, alter: String, onKlick: () -> Unit,
     innen: PaddingValues = PaddingValues(vertical = 8.dp), ueber: Dp = 20.dp,
 ) {
-    Column(Modifier.fillMaxWidth().zeilenKlick(ueber, onClick = onKlick).padding(innen)) {
-        Text(titel, style = MaterialTheme.typography.bodyMedium.schlagzeile())
+    Column(Modifier.fillMaxWidth().rowClick(ueber, onClick = onKlick).padding(innen)) {
+        Text(titel, style = MaterialTheme.typography.bodyMedium.priceHeadline())
         if (alter.isNotBlank() || quelle.isNotBlank()) {
             Row(Modifier.padding(top = 2.dp)) {
                 if (alter.isNotBlank()) {

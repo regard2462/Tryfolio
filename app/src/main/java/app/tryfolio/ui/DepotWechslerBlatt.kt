@@ -30,17 +30,17 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.tryfolio.AppState
 import app.tryfolio.data.DepotVerwaltung085
-import app.tryfolio.depotAnlegen085
-import app.tryfolio.depotLoeschen085
-import app.tryfolio.depotUmbenennen085
-import app.tryfolio.depotWechseln085
+import app.tryfolio.createPortfolio085
+import app.tryfolio.deletePortfolio085
+import app.tryfolio.renamePortfolio085
+import app.tryfolio.switchPortfolio085
 import app.tryfolio.i18n.Ausbau085Texte
 import app.tryfolio.i18n.S
 import kotlinx.coroutines.launch
 
 // Management and quick switching of several separate portfolios (e.g. real portfolio and paper portfolio).
 @Composable
-fun DepotWechslerDialog(
+fun PortfolioSwitcherDialog(
     state: AppState,
     onDismiss: () -> Unit,
 ) {
@@ -71,7 +71,7 @@ fun DepotWechslerDialog(
                             .clip(RoundedCornerShape(10.dp))
                             .background(if (aktiv) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer)
                             .clickable {
-                                if (!aktiv) scope.launch { state.depotWechseln085(e.id); onDismiss() }
+                                if (!aktiv) scope.launch { state.switchPortfolio085(e.id); onDismiss() }
                                 else onDismiss()
                             }
                             .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -132,11 +132,11 @@ fun DepotWechslerDialog(
             },
             confirmButton = {
                 TextButton(
-                    enabled = name.isNotBlank() && (startgeld.isBlank() || betragLesen(startgeld) != null),
+                    enabled = name.isNotBlank() && (startgeld.isBlank() || parseAmountText(startgeld) != null),
                     onClick = {
-                        val geld = betragLesen(startgeld) ?: 0.0
+                        val geld = parseAmountText(startgeld) ?: 0.0
                         scope.launch {
-                            state.depotAnlegen085(name, geld)
+                            state.createPortfolio085(name, geld)
                             neuOffen = false
                             onDismiss()
                         }
@@ -168,7 +168,7 @@ fun DepotWechslerDialog(
                     enabled = name.isNotBlank(),
                     onClick = {
                         scope.launch {
-                            state.depotUmbenennen085(ziel.id, name)
+                            state.renamePortfolio085(ziel.id, name)
                             umbenennenZiel = null
                         }
                     },
@@ -188,7 +188,7 @@ fun DepotWechslerDialog(
             confirmButton = {
                 TextButton(onClick = {
                     scope.launch {
-                        state.depotLoeschen085(ziel.id)
+                        state.deletePortfolio085(ziel.id)
                         loeschenZiel = null
                     }
                 }) { Text(Ausbau085Texte.t("depot.loeschen"), color = MaterialTheme.colorScheme.error) }

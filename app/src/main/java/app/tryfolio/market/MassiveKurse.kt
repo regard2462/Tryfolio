@@ -36,22 +36,22 @@ object MassiveKurse {
     // currencies, crypto, futures contracts, securities of other exchanges). Share classes: BRK-B becomes BRK.B.
     fun ticker(symbol: String): String? = symbol.takeIf { US.matches(it) }?.replace('-', '.')
 
-    fun kopf(schluessel: String): Map<String, String> = mapOf("Authorization" to "Bearer $schluessel")
+    fun headerOf(schluessel: String): Map<String, String> = mapOf("Authorization" to "Bearer $schluessel")
 
-    private fun tag(epochTag: Long): String = java.time.LocalDate.ofEpochDay(epochTag).toString()
+    private fun dayOf(epochTag: Long): String = java.time.LocalDate.ofEpochDay(epochTag).toString()
 
     // Daily candles between two days (days since 1970), split-adjusted, oldest first
-    fun kerzenAdresse(ticker: String, vonTag: Long, bisTag: Long): String =
-        "$BASIS/v2/aggs/ticker/$ticker/range/1/day/${tag(vonTag)}/${tag(bisTag)}?adjusted=true&sort=asc&limit=5000"
+    fun candleUrl(ticker: String, vonTag: Long, bisTag: Long): String =
+        "$BASIS/v2/aggs/ticker/$ticker/range/1/day/${dayOf(vonTag)}/${dayOf(bisTag)}?adjusted=true&sort=asc&limit=5000"
 
     // Distributions from an ex date, oldest first
-    fun dividendenAdresse(ticker: String, abTag: Long): String =
-        "$BASIS/stocks/v1/dividends?ticker=$ticker&ex_dividend_date.gte=${tag(abTag)}&limit=1000&sort=ex_dividend_date.asc"
+    fun dividendsUrl(ticker: String, abTag: Long): String =
+        "$BASIS/stocks/v1/dividends?ticker=$ticker&ex_dividend_date.gte=${dayOf(abTag)}&limit=1000&sort=ex_dividend_date.asc"
 
-    private fun JsonObject.zahl(k: String): Double? = (this[k] as? JsonPrimitive)?.content?.toDoubleOrNull()?.takeIf { it.isFinite() }
+    private fun JsonObject.numberFrom(k: String): Double? = (this[k] as? JsonPrimitive)?.content?.toDoubleOrNull()?.takeIf { it.isFinite() }
     private fun JsonObject.text(k: String): String? = (this[k] as? JsonPrimitive)?.takeIf { it.isString }?.content
 
-    private fun wurzel(text: String): JsonObject? {
+    private fun rootOf(text: String): JsonObject? {
         val o = runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull() ?: return null
         // OK and DELAYED are responses with data; everything else (ERROR, NOT_AUTHORIZED) is none
         val status = o.text("status")
@@ -60,34 +60,34 @@ object MassiveKurse {
 
     // Daily candles from the response (results with t, o, h, l, c, v), oldest first; null if the response does not have the
     // expected shape, empty if the provider knows the security but has no candles.
-    fun kerzenLesen(text: String): List<Candle>? {
-        val o = wurzel(text) ?: return null
+    fun parseCandles(text: String): List<Candle>? {
+        val o = rootOf(text) ?: return null
         val r = o["results"] ?: return emptyList()
         if (r !is JsonArray) return null
         return r.mapNotNull { e ->
             val k = e as? JsonObject ?: return@mapNotNull null
-            val t = k.zahl("t")?.toLong()?.takeIf { it > 0 } ?: return@mapNotNull null
-            val c = k.zahl("c")?.takeIf { it > 0 } ?: return@mapNotNull null
-            Candle(t, k.zahl("o") ?: c, k.zahl("h") ?: c, k.zahl("l") ?: c, c, k.zahl("v") ?: 0.0)
+            val t = k.numberFrom("t")?.toLong()?.takeIf { it > 0 } ?: return@mapNotNull null
+            val c = k.numberFrom("c")?.takeIf { it > 0 } ?: return@mapNotNull null
+            Candle(t, k.numberFrom("o") ?: c, k.numberFrom("h") ?: c, k.numberFrom("l") ?: c, c, k.numberFrom("v") ?: 0.0)
         }.sortedBy { it.t }
     }
 
     // Distributions in US dollars (ex date, amount per share converted to today's share count); null on unexpected shape
-    fun dividendenLesen(text: String): List<MarketApi.DividendEvent>? {
-        val o = wurzel(text) ?: return null
+    fun parseDividendEvents(text: String): List<MarketApi.DividendEvent>? {
+        val o = rootOf(text) ?: return null
         val r = o["results"] ?: return emptyList()
         if (r !is JsonArray) return null
         return r.mapNotNull { e ->
             val d = e as? JsonObject ?: return@mapNotNull null
             if ((d.text("currency") ?: WAEHRUNG).uppercase() != WAEHRUNG) return@mapNotNull null
-            val betrag = (d.zahl("split_adjusted_cash_amount") ?: d.zahl("cash_amount"))?.takeIf { it > 0 } ?: return@mapNotNull null
-            val ex = d.text("ex_dividend_date")?.let(::tagAus) ?: return@mapNotNull null
+            val betrag = (d.numberFrom("split_adjusted_cash_amount") ?: d.numberFrom("cash_amount"))?.takeIf { it > 0 } ?: return@mapNotNull null
+            val ex = d.text("ex_dividend_date")?.let(::dayFromIso) ?: return@mapNotNull null
             MarketApi.DividendEvent(ex * TAG, betrag)
         }.sortedBy { it.exDate }
     }
 
     // Days since 1970 from YYYY-MM-DD; null on other shape
-    internal fun tagAus(s: String): Long? {
+    internal fun dayFromIso(s: String): Long? {
         val t = s.split('-').mapNotNull { it.toIntOrNull() }
         if (t.size != 3 || s.length != 10) return null
         return runCatching { java.time.LocalDate.of(t[0], t[1], t[2]).toEpochDay() }.getOrNull()
@@ -96,7 +96,7 @@ object MassiveKurse {
     // Price from the daily candles: close of the last trading day, previous day from the candle before, yearly range from the
     // last 365 days. The market counts as closed, the price time is the trading close of that day (16 o'clock after
     // the start of the candle's day). exchange names the source, by which the security page recognizes the closing price.
-    fun kursAus(symbol: String, kerzen: List<Candle>, jetzt: Long): Quote? {
+    fun quoteFromCandles(symbol: String, kerzen: List<Candle>, jetzt: Long): Quote? {
         val l = kerzen.lastOrNull()?.takeIf { it.close > 0 } ?: return null
         val vor = kerzen.getOrNull(kerzen.size - 2)?.close?.takeIf { it > 0 } ?: l.close
         val jahr = kerzen.filter { it.t >= l.t - 365 * TAG }
@@ -109,7 +109,7 @@ object MassiveKurse {
     }
 
     // Daily candles condensed into weeks (Monday to Sunday) or months; any other interval stays with days.
-    fun verdichten(kerzen: List<Candle>, interval: String): List<Candle> {
+    fun densify(kerzen: List<Candle>, interval: String): List<Candle> {
         val schluessel: (Candle) -> Long = when (interval) {
             "1wk" -> { c -> Math.floorDiv(Math.floorDiv(c.t, TAG) + 3, 7L) }
             "1mo" -> { c -> java.time.LocalDate.ofEpochDay(Math.floorDiv(c.t, TAG)).let { it.year * 12L + it.monthValue } }
@@ -122,7 +122,7 @@ object MassiveKurse {
 
     // Days that a range of the app reaches back if the source covers it completely; null for day and week chart
     // and for everything over two years (truncated series distort calculations).
-    fun zeitraumTage(range: String): Long? = when (range) {
+    fun rangeInDays(range: String): Long? = when (range) {
         "1mo" -> 31L; "3mo" -> 92L; "6mo" -> 183L; "ytd", "1y" -> 366L; "2y" -> VERLAUF_TAGE
         else -> null
     }
@@ -162,7 +162,7 @@ class MassiveQuelle(
     @Volatile private var netzPauseBis = 0L
 
     // Network back: only the pause after a line error is dropped, the one after 429 stays
-    fun netzPauseAufheben() { netzPauseBis = 0L }
+    fun clearNetworkPause() { netzPauseBis = 0L }
 
     // Last message for the page Zugaenge: NewsRepository.SCHLUESSEL, NewsRepository.LIMIT or null
     @Volatile var meldung: String? = null
@@ -173,7 +173,7 @@ class MassiveQuelle(
     private class Ergebnis(val text: String?, val fest: Boolean)
 
     // Only valid under the lock. A different or removed key discards everything remembered.
-    private fun schluesselJetzt(): String? {
+    private fun currentKey(): String? {
         val s = schluessel().trim()
         if (s != gemerktFuer) {
             reihen.clear(); ausschuettungen.clear(); gemerktFuer = s; pauseBis = 0L; netzPauseBis = 0L; meldung = null
@@ -181,13 +181,13 @@ class MassiveQuelle(
         return s.takeIf { it.isNotEmpty() && it != abgelehnt }
     }
 
-    private suspend fun holen(adresse: String, s: String): Ergebnis {
+    private suspend fun fetchOrGet(adresse: String, s: String): Ergebnis {
         val jetzt = uhr()
         if (jetzt < pauseBis || jetzt < netzPauseBis) return Ergebnis(null, false)
         val k = kontingent() ?: eigenes
-        if (!k.erlaubt(Abrufkontingent.MASSIVE)) return Ergebnis(null, false)
-        k.buchen(Abrufkontingent.MASSIVE)
-        val a = try { abruf(adresse, MassiveKurse.kopf(s)) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+        if (!k.allowed(Abrufkontingent.MASSIVE)) return Ergebnis(null, false)
+        k.bookEntry(Abrufkontingent.MASSIVE)
+        val a = try { abruf(adresse, MassiveKurse.headerOf(s)) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
         return when {
             a == null || a.code == 0 -> { netzPauseBis = jetzt + NETZ_PAUSE_MS; Ergebnis(null, false) }
             a.code == 401 -> { abgelehnt = s; meldung = NewsRepository.SCHLUESSEL; Ergebnis(null, false) }
@@ -200,47 +200,47 @@ class MassiveQuelle(
 
     // Daily candles of the last two years for an app ticker; null without key, without equivalent, without
     // quota or without response. An empty list means: the provider has nothing for this security.
-    private suspend fun tagesreihe(symbol: String): List<Candle>? {
+    private suspend fun dailySeries(symbol: String): List<Candle>? {
         val t = MassiveKurse.ticker(symbol) ?: return null
         return sperre.withLock {
-            val s = schluesselJetzt() ?: return@withLock null
+            val s = currentKey() ?: return@withLock null
             val jetzt = uhr()
             reihen[t]?.takeIf { jetzt - it.zeit < HALTEN_MS }?.let { return@withLock it.wert }
             val heute = Math.floorDiv(jetzt, TAG)
-            val e = holen(MassiveKurse.kerzenAdresse(t, heute - MassiveKurse.VERLAUF_TAGE, heute), s)
-            val kerzen: List<Candle>? = if (e.fest) emptyList() else e.text?.let(MassiveKurse::kerzenLesen)
+            val e = fetchOrGet(MassiveKurse.candleUrl(t, heute - MassiveKurse.VERLAUF_TAGE, heute), s)
+            val kerzen: List<Candle>? = if (e.fest) emptyList() else e.text?.let(MassiveKurse::parseCandles)
             kerzen?.also { reihen[t] = Eintrag(jetzt, it); abrufZeit[t] = jetzt }
         }
     }
 
-    override suspend fun kurse(kennungen: List<String>): Map<String, Quote> {
+    override suspend fun pricesOf(kennungen: List<String>): Map<String, Quote> {
         val aus = HashMap<String, Quote>()
-        for (k in kennungen) tagesreihe(k)?.let { MassiveKurse.kursAus(k, it, MassiveKurse.ticker(k)?.let { t -> abrufZeit[t] } ?: uhr()) }?.let { aus[k] = it }
+        for (k in kennungen) dailySeries(k)?.let { MassiveKurse.quoteFromCandles(k, it, MassiveKurse.ticker(k)?.let { t -> abrufZeit[t] } ?: uhr()) }?.let { aus[k] = it }
         return aus
     }
 
-    override suspend fun kerzen(kennung: String, range: String, interval: String): Series {
-        val tage = MassiveKurse.zeitraumTage(range)?.takeIf { interval in MassiveKurse.ABSTAENDE } ?: return Series(emptyList())
-        val reihe = tagesreihe(kennung).orEmpty()
+    override suspend fun candlesFor(kennung: String, range: String, interval: String): Series {
+        val tage = MassiveKurse.rangeInDays(range)?.takeIf { interval in MassiveKurse.ABSTAENDE } ?: return Series(emptyList())
+        val reihe = dailySeries(kennung).orEmpty()
         val ab = uhr() - tage * TAG
-        return Series(MassiveKurse.verdichten(reihe.filter { it.t >= ab }, interval))
+        return Series(MassiveKurse.densify(reihe.filter { it.t >= ab }, interval))
     }
 
     // Only windows that lie completely within the plan's history; otherwise the source does not answer
-    override suspend fun kerzenZwischen(kennung: String, vonMs: Long, bisMs: Long, interval: String): Series {
+    override suspend fun candlesInRange(kennung: String, vonMs: Long, bisMs: Long, interval: String): Series {
         if (interval !in MassiveKurse.ABSTAENDE || vonMs < uhr() - MassiveKurse.VERLAUF_TAGE * TAG || bisMs < vonMs) return Series(emptyList())
-        return Series(MassiveKurse.verdichten(tagesreihe(kennung).orEmpty().filter { it.t in vonMs..bisMs }, interval))
+        return Series(MassiveKurse.densify(dailySeries(kennung).orEmpty().filter { it.t in vonMs..bisMs }, interval))
     }
 
     // Distributions of the last two years
-    override suspend fun dividenden(kennung: String): List<MarketApi.DividendEvent> {
+    override suspend fun dividendsOf(kennung: String): List<MarketApi.DividendEvent> {
         val t = MassiveKurse.ticker(kennung) ?: return emptyList()
         return sperre.withLock {
-            val s = schluesselJetzt() ?: return@withLock emptyList()
+            val s = currentKey() ?: return@withLock emptyList()
             val jetzt = uhr()
             ausschuettungen[t]?.takeIf { jetzt - it.zeit < HALTEN_MS }?.let { return@withLock it.wert }
-            val e = holen(MassiveKurse.dividendenAdresse(t, Math.floorDiv(jetzt, TAG) - MassiveKurse.VERLAUF_TAGE), s)
-            val liste: List<MarketApi.DividendEvent>? = if (e.fest) emptyList() else e.text?.let(MassiveKurse::dividendenLesen)
+            val e = fetchOrGet(MassiveKurse.dividendsUrl(t, Math.floorDiv(jetzt, TAG) - MassiveKurse.VERLAUF_TAGE), s)
+            val liste: List<MarketApi.DividendEvent>? = if (e.fest) emptyList() else e.text?.let(MassiveKurse::parseDividendEvents)
             liste?.also { ausschuettungen[t] = Eintrag(jetzt, it) }.orEmpty()
         }
     }
@@ -251,5 +251,5 @@ class MassiveQuelle(
     // Search stays with the main source, it would use up the price quota
     override suspend fun suche(text: String): List<MarketApi.SearchHit> = emptyList()
 
-    override suspend fun wechselkurse(): Map<String, Double> = emptyMap()
+    override suspend fun exchangeRates(): Map<String, Double> = emptyMap()
 }

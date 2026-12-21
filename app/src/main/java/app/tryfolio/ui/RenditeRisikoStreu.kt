@@ -58,39 +58,39 @@ private class StreuPunkt(val name: String, val label: String, val schwankung: Do
 private class StreuDaten(val punkte: List<StreuPunkt>, val fehlend: Int)
 
 @Composable
-internal fun RenditeRisikoStreuung(state: AppState, items: List<ValuedPosition>) {
-    AufklappAbschnitt("streuung-rendite-risiko", S.rsTitel, S.rsInfo(STREU_INDEX.name)) { StreuInhalt(state, items) }
+internal fun ReturnRiskScatter(state: AppState, items: List<ValuedPosition>) {
+    ExpandableSection("streuung-rendite-risiko", S.rsTitel, S.rsInfo(STREU_INDEX.name)) { ScatterContent(state, items) }
 }
 
 @Composable
-private fun StreuInhalt(state: AppState, items: List<ValuedPosition>) {
+private fun ScatterContent(state: AppState, items: List<ValuedPosition>) {
     val fremd = LocalFremdesDepot.current
-    val valuation = depotBewertung(state)
-    val account = depotKonto(state)
+    val valuation = portfolioValuation(state)
+    val account = portfolioAccount(state)
     var jahre by rememberSaveable { mutableStateOf(3) }
     val gruppen = items.filter { !it.position.isDerivative && it.value > 0 }.groupBy { it.position.symbol }
         .map { (s, l) -> Triple(s, l.first().position.name, l.sumOf { it.value }) }.sortedByDescending { it.third }
-    if (gruppen.size < 2) { LeerZustand(S.rsLeer); return }
-    ToolZeit(S.widgetZeitraum, listOf(1, 3, 5).map { S.toolYearsKurz(it) to it }, jahre) { jahre = it }
+    if (gruppen.size < 2) { EmptyState(S.rsLeer); return }
+    ToolPeriodChoice(S.widgetZeitraum, listOf(1, 3, 5).map { S.toolYearsShort(it) to it }, jahre) { jahre = it }
     val schluessel = gruppen.joinToString("|") { it.first + ":" + it.third.toLong() } + "#" + jahre + "#" + account.transactions.size
     val daten by produceState<StreuDaten?>(null, schluessel) {
         value = null
         val jetzt = System.currentTimeMillis()
         val von = jetzt - jahre * JAHR_MS
-        val reihen = coroutineScope { gruppen.map { g -> async { state.positionsGesamt(g.first) } }.awaitAll() }
+        val reihen = coroutineScope { gruppen.map { g -> async { state.positionTotalReturn(g.first) } }.awaitAll() }
         val index = state.dailyCloses(STREU_INDEX.symbol)
-        val depot = if (fremd != null) null else runCatching { depotWertReihe(state, valuation) }.getOrNull()
+        val depot = if (fremd != null) null else runCatching { portfolioValueSeries(state, valuation) }.getOrNull()
         value = withContext(Dispatchers.Default) {
             val gesamt = gruppen.sumOf { it.third }
             val punkte = ArrayList<StreuPunkt>()
             var fehlend = 0
             gruppen.forEachIndexed { i, g ->
-                val rr = RisikoDiagramme.renditeRisiko(reihen[i].map { it.t to it.close }, von)
+                val rr = RisikoDiagramme.returnAndRisk(reihen[i].map { it.t to it.close }, von)
                 if (rr == null) fehlend++
-                else punkte += StreuPunkt(g.second, streuName(g.first, g.second), rr.schwankung, rr.rendite, g.third / gesamt, StreuPunkt.Art.POSITION)
+                else punkte += StreuPunkt(g.second, scatterPointName(g.first, g.second), rr.schwankung, rr.rendite, g.third / gesamt, StreuPunkt.Art.POSITION)
             }
             depot?.let { d ->
-                Performanceanalyse.berechnen(d, account.transactions, account.cash, von, jetzt, marktkurs = uebernahmeKurse(state, account.transactions))?.takeIf { it.risikoZahlenSichtbar }?.let { e ->
+                Performanceanalyse.calculate(d, account.transactions, account.cash, von, jetzt, marktkurs = takeoverPrices(state, account.transactions))?.takeIf { it.risikoZahlenSichtbar }?.let { e ->
                     val v = e.volatilitaet
                     val r = e.ttwrorJahr
                     if (v != null && r != null) punkte += StreuPunkt(S.ptYourDepot, S.ptYourDepot, v, r, null, StreuPunkt.Art.DEPOT)
@@ -99,27 +99,27 @@ private fun StreuInhalt(state: AppState, items: List<ValuedPosition>) {
             // If the portfolio is younger than the period, its current mix, calculated back, stands as a mark
             if (fremd == null && punkte.none { it.art == StreuPunkt.Art.DEPOT }) {
                 val mit = gruppen.indices.filter { i -> reihen[i].isNotEmpty() }
-                val reihe = app.tryfolio.engine.Runde13b.mischungReihe(mit.map { i -> reihen[i].map { it.t to it.close } }, mit.map { i -> gruppen[i].third }, von)
-                RisikoDiagramme.renditeRisiko(reihe, von)?.let { rr ->
+                val reihe = app.tryfolio.engine.Runde13b.blendedSeries(mit.map { i -> reihen[i].map { it.t to it.close } }, mit.map { i -> gruppen[i].third }, von)
+                RisikoDiagramme.returnAndRisk(reihe, von)?.let { rr ->
                     punkte += StreuPunkt(S.ptYourDepot, S.ptYourDepot, rr.schwankung, rr.rendite, null, StreuPunkt.Art.DEPOT, zurueck = true)
                 }
             }
-            RisikoDiagramme.renditeRisiko(index.map { it.t to it.close }, von)?.let {
+            RisikoDiagramme.returnAndRisk(index.map { it.t to it.close }, von)?.let {
                 punkte += StreuPunkt(STREU_INDEX.name, STREU_INDEX.name, it.schwankung, it.rendite, null, StreuPunkt.Art.INDEX)
             }
             StreuDaten(punkte, fehlend)
         }
     }
     val d = daten
-    if (d == null) { LeerZustand(S.toolLoading); return }
-    if (d.punkte.count { it.art == StreuPunkt.Art.POSITION } < 2) { LeerZustand(S.rsLeer); return }
-    StreuDiagramm(d.punkte, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-    if (d.fehlend > 0) LeerZustand(S.rsOhneVerlauf(d.fehlend))
+    if (d == null) { EmptyState(S.toolLoading); return }
+    if (d.punkte.count { it.art == StreuPunkt.Art.POSITION } < 2) { EmptyState(S.rsLeer); return }
+    ScatterDiagram(d.punkte, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+    if (d.fehlend > 0) EmptyState(S.rsWithoutHistory(d.fehlend))
 }
 
 // Tickers without exchange suffix and prefix, as in the correlation table; for a numeric ticker the name.
-private fun streuName(symbol: String, name: String) =
-    HeatmapBeschriftung.bezeichnung(symbol, name)?.removePrefix("^") ?: name
+private fun scatterPointName(symbol: String, name: String) =
+    HeatmapBeschriftung.displayLabel(symbol, name)?.removePrefix("^") ?: name
 
 // Position of the drawing area: space on the left for the axis values, at the top for the axis title, at the bottom for values and title.
 // innen: distance of the dots from the axes, so that a large bubble at zero does not lie on the axis values.
@@ -132,7 +132,7 @@ private class Rahmen(val groesse: Size, val links: Float, val oben: Float, val u
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun StreuDiagramm(punkte: List<StreuPunkt>, modifier: Modifier = Modifier) {
+private fun ScatterDiagram(punkte: List<StreuPunkt>, modifier: Modifier = Modifier) {
     val signal = LocalSignal.current
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     val text = MaterialTheme.colorScheme.onSurface
@@ -169,8 +169,8 @@ private fun StreuDiagramm(punkte: List<StreuPunkt>, modifier: Modifier = Modifie
         besondere + sortiert.indices.filter { sortiert[it].art == StreuPunkt.Art.POSITION }
     }
 
-    fun rahmen(g: Size) = Rahmen(g, links, kopf, fuss, xMax, yLo, yMax, rMax)
-    fun marken(r: Rahmen) = sortiert.mapIndexed { i, p ->
+    fun frameOf(g: Size) = Rahmen(g, links, kopf, fuss, xMax, yLo, yMax, rMax)
+    fun marksOf(r: Rahmen) = sortiert.mapIndexed { i, p ->
         val radius = if (p.gewicht == null) rMarke else rMin + (rMax - rMin) * sqrt(p.gewicht / wMax).toFloat()
         RisikoDiagramme.Marke(r.x(p.schwankung), r.y(p.rendite), radius, labels[i].size.width.toFloat() to labels[i].size.height.toFloat())
     }
@@ -181,14 +181,14 @@ private fun StreuDiagramm(punkte: List<StreuPunkt>, modifier: Modifier = Modifie
     val hoehePx = with(dichte) { 260.dp.toPx() }
     val abstandPx = with(dichte) { 3.dp.toPx() }
     val fernPx = with(dichte) { listOf(10.dp.toPx(), 20.dp.toPx(), 32.dp.toPx(), 46.dp.toPx()) }
-    val mk = remember(sortiert, breitePx, links, labels) { if (breitePx == 0) emptyList() else marken(rahmen(Size(breitePx.toFloat(), hoehePx))) }
+    val mk = remember(sortiert, breitePx, links, labels) { if (breitePx == 0) emptyList() else marksOf(frameOf(Size(breitePx.toFloat(), hoehePx))) }
     val plaetze = remember(mk) {
         if (mk.isEmpty()) emptyMap()
-        else RisikoDiagramme.beschriftungen(mk, prioritaet, RisikoDiagramme.Rechteck(links, kopf, breitePx.toFloat(), hoehePx - fuss), abstand = abstandPx, fern = fernPx)
+        else RisikoDiagramme.placeLabels(mk, prioritaet, RisikoDiagramme.Rechteck(links, kopf, breitePx.toFloat(), hoehePx - fuss), abstand = abstandPx, fern = fernPx)
     }
     val nummern = remember(mk, plaetze) {
         if (mk.isEmpty()) emptyMap()
-        else Runde14z.nummern(sortiert.indices.filter { sortiert[it].art == StreuPunkt.Art.POSITION }, plaetze.keys)
+        else Runde14z.markerNumbers(sortiert.indices.filter { sortiert[it].art == StreuPunkt.Art.POSITION }, plaetze.keys)
     }
     val nummerStil = MaterialTheme.typography.labelSmall.copy(color = text, fontSize = 9.sp)
     val nummerTexte = remember(nummern, nummerStil) { nummern.mapValues { (_, n) -> messer.measure(n.toString(), nummerStil) } }
@@ -196,18 +196,18 @@ private fun StreuDiagramm(punkte: List<StreuPunkt>, modifier: Modifier = Modifie
     Column(modifier) {
         Text(gezeigt.name, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(bottom = 4.dp))
         Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            Wertspalte(S.pvMetric("schwankung"), Fmt.pct(gezeigt.schwankung * 100, 1), text)
-            Wertspalte(S.rsRendite, Fmt.signedPct(gezeigt.rendite * 100, 1), signal.forChange(gezeigt.rendite))
-            Wertspalte(S.rskGewicht, gezeigt.gewicht?.let { Fmt.pct(it * 100, 1) } ?: "–", text)
+            ValueColumn(S.pvMetric("schwankung"), Fmt.pct(gezeigt.schwankung * 100, 1), text)
+            ValueColumn(S.rsRendite, Fmt.signedPct(gezeigt.rendite * 100, 1), signal.forChange(gezeigt.rendite))
+            ValueColumn(S.rskGewicht, gezeigt.gewicht?.let { Fmt.pct(it * 100, 1) } ?: "–", text)
         }
         Canvas(
             Modifier.fillMaxWidth().height(260.dp).onSizeChanged { breitePx = it.width }.pointerInput(sortiert, links) {
                 detectTapGestures { p ->
-                    gewaehlt = RisikoDiagramme.naechster(marken(rahmen(size.toSize())), p.x, p.y, 22.dp.toPx())
+                    gewaehlt = RisikoDiagramme.nextOne(marksOf(frameOf(size.toSize())), p.x, p.y, 22.dp.toPx())
                 }
             },
         ) {
-            val r = rahmen(size)
+            val r = frameOf(size)
             val boden = size.height - fuss
             yTicks.forEachIndexed { i, tk ->
                 drawLine(grau.copy(alpha = if (tk == 0.0) 0.45f else 0.15f), Offset(links, r.y(tk)), Offset(size.width, r.y(tk)), strokeWidth = 1.dp.toPx())
@@ -267,7 +267,7 @@ private fun StreuDiagramm(punkte: List<StreuPunkt>, modifier: Modifier = Modifie
         }
         // The portfolio (diamond) and the index (ring) often have no label in the chart because they overlap with
         // dots: the legend names them
-        LegendeLeiste(
+        LegendBar(
             listOfNotNull(
                 sortiert.firstOrNull { it.art == StreuPunkt.Art.DEPOT }?.let { LegendeEintrag(it.name, akzent, LegendeForm.RAUTE) },
                 sortiert.firstOrNull { it.art == StreuPunkt.Art.INDEX }?.let { LegendeEintrag(it.name, text, LegendeForm.PUNKT) },
@@ -289,7 +289,7 @@ private fun StreuDiagramm(punkte: List<StreuPunkt>, modifier: Modifier = Modifie
 }
 
 @Composable
-private fun Wertspalte(label: String, wert: String, farbe: androidx.compose.ui.graphics.Color) {
+private fun ValueColumn(label: String, wert: String, farbe: androidx.compose.ui.graphics.Color) {
     Column {
         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
         Text(wert, style = MaterialTheme.typography.bodyMedium, color = farbe, maxLines = 1, softWrap = false)

@@ -53,12 +53,12 @@ object EtfZwillinge {
     private val NACH_KUERZEL = TABELLE.flatMap { e -> e.kuerzel.map { it to e } }.toMap()
 
     // Twin for an ISIN or, without ISIN, for the ticker of a listing with exchange suffix; null where there is none
-    fun finde(isin: String, symbol: String): Zwilling? {
+    fun findMatch(isin: String, symbol: String): Zwilling? {
         val e = if (isin.isNotBlank()) NACH_ISIN[isin.trim().uppercase()]
         else symbol.substringBefore('.', "").takeIf { symbol.contains('.') }?.uppercase()?.let { NACH_KUERZEL[it] }
         return e?.let { Zwilling(it.ticker, it.gleich) }
     }
 
     // All rows of the table (ISIN, US ticker, same index), for checks
-    internal fun zeilen(): List<Triple<String, String, Boolean>> = TABELLE.map { Triple(it.isin, it.ticker, it.gleich) }
+    internal fun linesFor(): List<Triple<String, String, Boolean>> = TABELLE.map { Triple(it.isin, it.ticker, it.gleich) }
 }

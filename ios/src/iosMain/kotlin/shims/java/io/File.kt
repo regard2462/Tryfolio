@@ -17,48 +17,48 @@ class File(pfad: String) : Comparable<File> {
     val extension: String get() = name.substringAfterLast('.', "")
     val parent: String? get() = if (path == "/" || '/' !in path) null else path.substringBeforeLast('/').ifEmpty { "/" }
     val parentFile: File? get() = parent?.let { File(it) }
-    val isFile: Boolean get() = Dateien.istDatei(path)
-    val isDirectory: Boolean get() = Dateien.istOrdner(path)
+    val isFile: Boolean get() = Dateien.isFilePath(path)
+    val isDirectory: Boolean get() = Dateien.isDirectoryPath(path)
 
-    fun exists(): Boolean = Dateien.existiert(path)
+    fun exists(): Boolean = Dateien.pathExists(path)
     fun canRead(): Boolean = exists()
     fun canWrite(): Boolean = true
-    fun mkdirs(): Boolean = !isDirectory && Dateien.ordnerMachen(path)
-    fun mkdir(): Boolean = !isDirectory && Dateien.ordnerMachen(path)
-    fun delete(): Boolean = Dateien.loeschen(path)
+    fun mkdirs(): Boolean = !isDirectory && Dateien.makeDirectories(path)
+    fun mkdir(): Boolean = !isDirectory && Dateien.makeDirectories(path)
+    fun delete(): Boolean = Dateien.deleteItem(path)
     fun deleteRecursively(): Boolean {
         listFiles()?.forEach { it.deleteRecursively() }
         return delete() || !exists()
     }
     fun createNewFile(): Boolean {
         if (exists()) return false
-        return Dateien.schreiben(path, ByteArray(0))
+        return Dateien.writeOut(path, ByteArray(0))
     }
-    fun length(): Long = Dateien.groesse(path)
-    fun lastModified(): Long = Dateien.zeit(path)
-    fun setLastModified(time: Long): Boolean = Dateien.zeitSetzen(path, time)
-    fun renameTo(dest: File): Boolean = Dateien.umbenennen(path, dest.path)
+    fun length(): Long = Dateien.sizeFor(path)
+    fun lastModified(): Long = Dateien.timeOf(path)
+    fun setLastModified(time: Long): Boolean = Dateien.setModifiedTime(path, time)
+    fun renameTo(dest: File): Boolean = Dateien.renameEntry(path, dest.path)
 
     // Permissions are set by the iOS sandbox; only the app itself can access its files
     fun setReadable(readable: Boolean, ownerOnly: Boolean = true): Boolean = true
     fun setWritable(writable: Boolean, ownerOnly: Boolean = true): Boolean = true
     fun setExecutable(executable: Boolean, ownerOnly: Boolean = true): Boolean = true
 
-    fun list(): Array<String>? = if (isDirectory) Dateien.kinder(path).toTypedArray() else null
-    fun listFiles(): Array<File>? = if (isDirectory) Dateien.kinder(path).map { File(this, it) }.toTypedArray() else null
+    fun list(): Array<String>? = if (isDirectory) Dateien.childCompanies(path).toTypedArray() else null
+    fun listFiles(): Array<File>? = if (isDirectory) Dateien.childCompanies(path).map { File(this, it) }.toTypedArray() else null
     fun listFiles(filter: (File) -> Boolean): Array<File>? = listFiles()?.filter(filter)?.toTypedArray()
 
     fun resolve(relative: String): File = File(this, relative)
 
-    fun readBytes(): ByteArray = Dateien.lesen(path) ?: throw FileNotFoundException("$path (No such file or directory)")
+    fun readBytes(): ByteArray = Dateien.readFrom(path) ?: throw FileNotFoundException("$path (No such file or directory)")
     fun writeBytes(array: ByteArray) {
-        if (!Dateien.schreiben(path, array)) throw IOException("$path (write failed)")
+        if (!Dateien.writeOut(path, array)) throw IOException("$path (write failed)")
     }
-    fun appendBytes(array: ByteArray) = writeBytes((Dateien.lesen(path) ?: ByteArray(0)) + array)
+    fun appendBytes(array: ByteArray) = writeBytes((Dateien.readFrom(path) ?: ByteArray(0)) + array)
     fun readText(): String = readBytes().decodeToString()
-    fun readText(charset: java.nio.charset.Charset): String = app.tryfolio.ios.jvm.dekodieren(readBytes(), charset)
+    fun readText(charset: java.nio.charset.Charset): String = app.tryfolio.ios.jvm.decodeText(readBytes(), charset)
     fun writeText(text: String) = writeBytes(text.encodeToByteArray())
-    fun writeText(text: String, charset: java.nio.charset.Charset) = writeBytes(app.tryfolio.ios.jvm.kodieren(text, charset))
+    fun writeText(text: String, charset: java.nio.charset.Charset) = writeBytes(app.tryfolio.ios.jvm.encodeText(text, charset))
     fun appendText(text: String) = appendBytes(text.encodeToByteArray())
     fun readLines(): List<String> = readText().lines()
     fun forEachLine(action: (String) -> Unit) = readLines().forEach(action)

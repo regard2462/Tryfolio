@@ -23,37 +23,37 @@ object ZusatzKurvenApi {
 
     private val staende = mapOf(SCHWEDEN to Stand(), BRASILIEN to Stand())
 
-    suspend fun laden(api: MarketApi, code: String, neu: Boolean = false, uhr: () -> Long = System::currentTimeMillis): Marktkurven.Vergleich? {
+    suspend fun loadFrom(api: MarketApi, code: String, neu: Boolean = false, uhr: () -> Long = System::currentTimeMillis): Marktkurven.Vergleich? {
         val s = staende[code] ?: return null
         return s.sperre.withLock {
             val jetzt = uhr()
             s.vergleich?.takeIf { !neu && jetzt - it.first < CACHE_MS }?.let { return@withLock it.second }
             if (!neu && jetzt < s.pauseBis) return@withLock s.vergleich?.second
             val heute = LocalDate.now(ZoneOffset.UTC)
-            val v = runCatching { if (code == SCHWEDEN) schweden(api, heute) else brasilien(api, heute) }.getOrNull()
-                ?.takeUnless { Marktkurven.veraltet(it, heute.toEpochDay(), Marktkurven.ALTER_TAEGLICH) }
+            val v = runCatching { if (code == SCHWEDEN) fetchSwedenCurve(api, heute) else fetchBrazilCurve(api, heute) }.getOrNull()
+                ?.takeUnless { Marktkurven.isOutdated(it, heute.toEpochDay(), Marktkurven.ALTER_TAEGLICH) }
             if (v != null) { s.vergleich = jetzt to v; v } else { s.pauseBis = jetzt + FEHLER_PAUSE_MS; s.vergleich?.second }
         }
     }
 
     // Four series one after the other with a short pause (Riksbank limit), a good year of history for the year-on-year comparison
-    private suspend fun schweden(api: MarketApi, heute: LocalDate): Marktkurven.Vergleich? {
+    private suspend fun fetchSwedenCurve(api: MarketApi, heute: LocalDate): Marktkurven.Vergleich? {
         val reihen = HashMap<String, Map<Long, Double>>()
         for ((id, _) in ZusatzKurven.RIKSBANK_REIHEN) {
-            val text = api.anfrage(ZusatzKurven.riksbankAdresse(id, heute.minusDays(400), heute), mapOf("Accept" to "application/json"), max = 400_000)
+            val text = api.buildRequest(ZusatzKurven.riksbankUrl(id, heute.minusDays(400), heute), mapOf("Accept" to "application/json"), max = 400_000)
                 .takeIf { it.ok }?.text ?: return null
-            reihen[id] = ZusatzKurven.riksbankLesen(text)
+            reihen[id] = ZusatzKurven.parseRiksbank(text)
             delay(300)
         }
-        return Marktkurven.vergleich(ZusatzKurven.riksbankKurven(reihen))
+        return Marktkurven.comparisonOf(ZusatzKurven.riksbankCurves(reihen))
     }
 
     // The CSV is in descending date order; only read back up to a good year (around two megabytes)
-    private suspend fun brasilien(api: MarketApi, heute: LocalDate): Marktkurven.Vergleich? {
+    private suspend fun fetchBrazilCurve(api: MarketApi, heute: LocalDate): Marktkurven.Vergleich? {
         val ab = heute.minusDays(400).toEpochDay()
-        val kurven = api.strom(ZusatzKurven.TESOURO_ADRESSE, mapOf("Accept" to "text/csv")) { s ->
-            ZusatzKurven.brasilienKurven(s.bufferedReader(Charsets.ISO_8859_1).lineSequence(), ab).toList()
+        val kurven = api.streamOf(ZusatzKurven.TESOURO_ADRESSE, mapOf("Accept" to "text/csv")) { s ->
+            ZusatzKurven.brazilCurves(s.bufferedReader(Charsets.ISO_8859_1).lineSequence(), ab).toList()
         } ?: return null
-        return Marktkurven.vergleich(kurven)
+        return Marktkurven.comparisonOf(kurven)
     }
 }

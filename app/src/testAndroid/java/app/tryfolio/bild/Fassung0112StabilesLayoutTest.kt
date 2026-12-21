@@ -15,8 +15,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.hasText
 import app.tryfolio.engine.SignalUeberblick.Quelle
 import app.tryfolio.i18n.Verstaendnis081Texte
-import app.tryfolio.ui.PlatzhalterZeile
-import app.tryfolio.ui.SignaleAnzeige
+import app.tryfolio.ui.PlaceholderRow
+import app.tryfolio.ui.SignalsDisplay
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -32,7 +32,7 @@ class Fassung0112StabilesLayoutTest : BildTestBasis() {
         compose.onAllNodes(hasText(text), useUnmergedTree = true).fetchSemanticsNodes().first().positionInRoot.y
 
     @Test
-    fun einschaetzungenGeruestStehtVorDenDatenAnDerselbenStelle() {
+    fun assessmentSkeletonStandsInSamePlaceBeforeData() {
         var v by mutableStateOf(Varianten.barrierefrei.first())
         var geladen by mutableStateOf(false)
         val abweichungen = ArrayList<String>()
@@ -42,8 +42,8 @@ class Fassung0112StabilesLayoutTest : BildTestBasis() {
                 Huelle(v, bildBreite) {
                     Column {
                         Text("Kopf")
-                        if (geladen) SignaleAnzeige(Szenen.signaleZeilen(), null, null)
-                        else SignaleAnzeige(emptyList(), null, null, Quelle.values().toList())
+                        if (geladen) SignalsDisplay(Szenen.signalSceneRows(), null, null)
+                        else SignalsDisplay(emptyList(), null, null, Quelle.values().toList())
                     }
                 }
             }
@@ -54,7 +54,7 @@ class Fassung0112StabilesLayoutTest : BildTestBasis() {
             v = variante
             compose.waitForIdle()
             val titel = Verstaendnis081Texte.t("sb.titel")
-            val namen = Szenen.signaleTitel()
+            val namen = Szenen.signalSceneTitles()
             val vorher = (listOf(titel) + namen).map { y(it) }
             val keine = y(Verstaendnis081Texte.t("sb.keine"))
             geladen = true
@@ -74,12 +74,12 @@ class Fassung0112StabilesLayoutTest : BildTestBasis() {
 
     // A value row (AssetRow without subline) is 14 + 36 + 14 = 64 dp tall: the placeholder must be the same height
     @Test
-    fun platzhalterzeileSoHochWieWertzeile() {
+    fun placeholderRowAsTallAsValueRow() {
         compose.setContent {
             Huelle(Varianten.alle.first(), bildBreite) {
                 Column {
-                    Box(Modifier.testTag("platz")) { PlatzhalterZeile(mitUnterzeile = false) }
-                    Box(Modifier.testTag("platzMit")) { PlatzhalterZeile(mitUnterzeile = true) }
+                    Box(Modifier.testTag("platz")) { PlaceholderRow(mitUnterzeile = false) }
+                    Box(Modifier.testTag("platzMit")) { PlaceholderRow(mitUnterzeile = true) }
                 }
             }
         }

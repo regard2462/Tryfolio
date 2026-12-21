@@ -1,7 +1,7 @@
 package app.tryfolio.ui
 
 import androidx.compose.foundation.combinedClickable
-import app.tryfolio.plattform.horizontalScrollMaus
+import app.tryfolio.plattform.horizontalMouseScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -51,7 +51,7 @@ import kotlin.math.roundToInt
 // pill is halfway over a tab. The bar scrolls along so that the tab with its left
 // neighbor is in view.
 @Composable
-fun MitlaufendeReiter(
+fun TrackingTabs(
     anzahl: Int,
     pager: PagerState,
     titel: (Int) -> String,
@@ -60,14 +60,14 @@ fun MitlaufendeReiter(
     langDruecken: ((Int) -> Unit)? = null,
     menue: (@Composable (Int) -> Unit)? = null,
     onClick: (Int) -> Unit,
-) = MitlaufendeReiter(anzahl, { pager.currentPage + pager.currentPageOffsetFraction }, titel, modifier, zusatz, langDruecken = langDruecken, menue = menue, onClick = onClick)
+) = TrackingTabs(anzahl, { pager.currentPage + pager.currentPageOffsetFraction }, titel, modifier, zusatz, langDruecken = langDruecken, menue = menue, onClick = onClick)
 
 // For every stand with a fraction.
 // klein: smaller pills for a second bar below a heading.
 // langDruecken: long press on a tab, menue: its menu, anchored in the pill.
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun MitlaufendeReiter(
+fun TrackingTabs(
     anzahl: Int,
     stand: () -> Float,
     titel: (Int) -> String,
@@ -90,14 +90,14 @@ fun MitlaufendeReiter(
     val schriftAn = MaterialTheme.colorScheme.surface
     val radius = with(LocalDensity.current) { Radius.chip.toPx() }
 
-    fun stand(): Float = aktuell.value().coerceIn(0f, (anzahl - 1).coerceAtLeast(0).toFloat())
+    fun stateOf(): Float = aktuell.value().coerceIn(0f, (anzahl - 1).coerceAtLeast(0).toFloat())
     val schrift = if (klein) MaterialTheme.typography.labelMedium else MaterialTheme.typography.titleSmall
     val innen = if (klein) Modifier.padding(horizontal = 14.dp, vertical = 8.dp) else Modifier.padding(horizontal = 18.dp, vertical = 11.dp)
 
     // Read only in draw lambdas.
-    fun pille(): Rect? {
+    fun pillBounds(): Rect? {
         if (lagen.isEmpty()) return null
-        val f = stand()
+        val f = stateOf()
         val i = floor(f).toInt().coerceIn(0, anzahl - 1)
         val j = (i + 1).coerceAtMost(anzahl - 1)
         val t = f - i
@@ -113,12 +113,12 @@ fun MitlaufendeReiter(
     val sichtbar = remember { mutableIntStateOf(0) }
     val rand = with(LocalDensity.current) { 20.dp.toPx() }
     LaunchedEffect(anzahl) {
-        snapshotFlow { Triple(stand(), lagen.toMap(), sichtbar.intValue) }.collect { (f, l, breite) ->
+        snapshotFlow { Triple(stateOf(), lagen.toMap(), sichtbar.intValue) }.collect { (f, l, breite) ->
             if (l.isEmpty()) return@collect
             val i = floor(f).toInt().coerceIn(0, anzahl - 1)
             val j = (i + 1).coerceAtMost(anzahl - 1)
             val t = f - i
-            fun ziel(k: Int): Float {
+            fun targetOf(k: Int): Float {
                 val links = l[(k - 1).coerceAtLeast(0)]?.first ?: 0f
                 val a = l[k] ?: return links
                 if (breite <= 0) return links
@@ -126,7 +126,7 @@ fun MitlaufendeReiter(
                 val rechts = a.first + a.second + 2 * rand - breite
                 return minOf(maxOf(links, rechts), a.first)
             }
-            val z = ziel(i) + (ziel(j) - ziel(i)) * t
+            val z = targetOf(i) + (targetOf(j) - targetOf(i)) * t
             scroll.scrollTo(z.roundToInt().coerceIn(0, scroll.maxValue))
         }
     }
@@ -166,7 +166,7 @@ fun MitlaufendeReiter(
                     )
                 }
             }
-            .horizontalScrollMaus(scroll)
+            .horizontalMouseScroll(scroll)
             .then(wischen),
     ) {
         // Layer 1: gray pills with light text, tappable
@@ -198,7 +198,7 @@ fun MitlaufendeReiter(
                 .clearAndSetSemantics { }
                 .padding(horizontal = 20.dp)
                 .drawWithContent {
-                    val p = pille() ?: return@drawWithContent
+                    val p = pillBounds() ?: return@drawWithContent
                     val form = Path().apply { addRoundRect(RoundRect(p, CornerRadius(radius, radius))) }
                     clipPath(form) {
                         drawRect(weiss, p.topLeft, p.size)

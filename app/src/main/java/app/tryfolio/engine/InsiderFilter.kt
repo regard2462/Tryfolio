@@ -32,7 +32,7 @@ object InsiderFilter {
     }
 
     // Transactions matching the selection. heute as JJJJ-MM-TT; cluster are the symbols with a cluster buy.
-    fun filtern(
+    fun filterItems(
         liste: List<SecInsider.Geschaeft>,
         a: Auswahl,
         heute: String,
@@ -54,6 +54,6 @@ object InsiderFilter {
     }
 
     // Sectors and countries that occur in the list, most frequent first: only they are offered for selection.
-    fun haeufigste(liste: List<SecInsider.Geschaeft>, schluessel: (String) -> String?): List<String> =
+    fun mostFrequent(liste: List<SecInsider.Geschaeft>, schluessel: (String) -> String?): List<String> =
         liste.mapNotNull { schluessel(it.k) }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key }
 }

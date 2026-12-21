@@ -46,28 +46,28 @@ import app.tryfolio.engine.BildVorschauLogik
 import app.tryfolio.engine.BildVorschauZustand
 import app.tryfolio.engine.BildWeiter
 import app.tryfolio.i18n.BildVorschauTexte
-import app.tryfolio.plattform.pngBild
-import app.tryfolio.plattform.rememberBildAblage
+import app.tryfolio.plattform.decodePngImage
+import app.tryfolio.plattform.rememberImageStorage
 
 // Common preview for every image export: the finished image fully visible (fit, zoom with two fingers,
 // double tap resets), below it download and cancel. After saving, the same place shows
 // share (desktop: show in folder) with a line saying where the file is. The image is generated once by the export; the preview
 // only reads these bytes, the file gets the same bytes.
 @Composable
-fun BildVorschau(bytes: ByteArray, dateiname: String, onZu: () -> Unit, mime: String = "image/png", unten: (@Composable () -> Unit)? = null) {
+fun ImagePreview(bytes: ByteArray, dateiname: String, onZu: () -> Unit, mime: String = "image/png", unten: (@Composable () -> Unit)? = null) {
     var zustand by remember(bytes, dateiname) { mutableStateOf(BildVorschauLogik.anfang) }
-    val bild = remember(bytes) { pngBild(bytes) }
-    val ablage = rememberBildAblage({ bytes }, mime) { name, ort -> zustand = BildVorschauLogik.nachSpeichern(name, ort) }
+    val bild = remember(bytes) { decodePngImage(bytes) }
+    val ablage = rememberImageStorage({ bytes }, mime) { name, ort -> zustand = BildVorschauLogik.stateAfterSave(name, ort) }
 
     Dialog(onDismissRequest = onZu, properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-                ZoomFlaeche(Modifier.weight(1f).fillMaxWidth()) { m ->
+                ZoomArea(Modifier.weight(1f).fillMaxWidth()) { m ->
                     if (bild != null) Image(bild, BildVorschauTexte.t("bild"), m, contentScale = ContentScale.Fit, filterQuality = FilterQuality.High)
                 }
                 // Space for a switch above the buttons (portfolio: hide amounts)
                 unten?.invoke()
-                AblageBereich(zustand, ablage, dateiname, bild != null, onZu)
+                StorageArea(zustand, ablage, dateiname, bild != null, onZu)
             }
         }
     }
@@ -76,12 +76,12 @@ fun BildVorschau(bytes: ByteArray, dateiname: String, onZu: () -> Unit, mime: St
 // For graphics already visible on the sheet (SVG exports of the organization chart and interconnections): small window with
 // the same storage, the graphic behind it is the preview. inhalt is only generated after the destination is chosen.
 @Composable
-fun GrafikAblage(inhalt: () -> ByteArray?, dateiname: String, mime: String, onZu: () -> Unit) {
+fun GraphicStorage(inhalt: () -> ByteArray?, dateiname: String, mime: String, onZu: () -> Unit) {
     var zustand by remember(dateiname) { mutableStateOf(BildVorschauLogik.anfang) }
-    val ablage = rememberBildAblage(inhalt, mime) { name, ort -> zustand = BildVorschauLogik.nachSpeichern(name, ort) }
+    val ablage = rememberImageStorage(inhalt, mime) { name, ort -> zustand = BildVorschauLogik.stateAfterSave(name, ort) }
     Dialog(onDismissRequest = onZu, properties = DialogProperties(dismissOnClickOutside = false)) {
         Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surface) {
-            Box(Modifier.padding(vertical = 4.dp)) { AblageBereich(zustand, ablage, dateiname, true, onZu) }
+            Box(Modifier.padding(vertical = 4.dp)) { StorageArea(zustand, ablage, dateiname, true, onZu) }
         }
     }
 }
@@ -89,32 +89,32 @@ fun GrafikAblage(inhalt: () -> ByteArray?, dateiname: String, mime: String, onZu
 // Line with file name or location and the buttons: download and cancel, after saving, in the same place, share
 // (desktop: show in folder) and close
 @Composable
-private fun AblageBereich(z: BildVorschauZustand, ablage: BildAblage, dateiname: String, bereit: Boolean, onZu: () -> Unit) {
+private fun StorageArea(z: BildVorschauZustand, ablage: BildAblage, dateiname: String, bereit: Boolean, onZu: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (z is BildVorschauZustand.Gespeichert) {
-            Text(BildVorschauTexte.t("gespeichert", BildVorschauLogik.ablageZeile(z)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(BildVorschauTexte.t("gespeichert", BildVorschauLogik.storageLine(z)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
             Text(dateiname, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (BildVorschauLogik.fehlerSichtbar(z)) Text(BildVorschauTexte.t("fehler"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        if (BildVorschauLogik.isErrorVisible(z)) Text(BildVorschauTexte.t("fehler"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (BildVorschauLogik.weiterSichtbar(z)) {
+            if (BildVorschauLogik.isContinueVisible(z)) {
                 Button(onClick = ablage.weiter, modifier = Modifier.weight(1f)) {
                     Text(BildVorschauTexte.t(if (ablage.art == BildWeiter.TEILEN) "teilen" else "imOrdner"))
                 }
             }
             // [0.84] Share directly next to download, without saving first (request of 29.11.)
             val direkt = ablage.teilen
-            if (direkt != null && BildVorschauLogik.herunterladenSichtbar(z)) {
+            if (direkt != null && BildVorschauLogik.isDownloadVisible(z)) {
                 OutlinedIconButton(onClick = { direkt(dateiname) }, enabled = bereit, modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Filled.Share, BildVorschauTexte.t("teilen"))
                 }
             }
-            if (BildVorschauLogik.herunterladenSichtbar(z)) {
+            if (BildVorschauLogik.isDownloadVisible(z)) {
                 Button(onClick = { ablage.speichern(dateiname) }, enabled = bereit, modifier = Modifier.weight(1f)) { Text(BildVorschauTexte.t("herunterladen")) }
             }
             OutlinedButton(onClick = onZu, modifier = Modifier.weight(1f)) {
-                Text(BildVorschauTexte.t(if (BildVorschauLogik.weiterSichtbar(z)) "schliessen" else "abbrechen"))
+                Text(BildVorschauTexte.t(if (BildVorschauLogik.isContinueVisible(z)) "schliessen" else "abbrechen"))
             }
         }
     }
@@ -122,7 +122,7 @@ private fun AblageBereich(z: BildVorschauZustand, ablage: BildAblage, dateiname:
 
 // Area with zoom (1 to 6 times) and panning; at factor 1 the image is centered and whole. Double tap resets.
 @Composable
-private fun ZoomFlaeche(modifier: Modifier, inhalt: @Composable (Modifier) -> Unit) {
+private fun ZoomArea(modifier: Modifier, inhalt: @Composable (Modifier) -> Unit) {
     var skala by remember { mutableStateOf(1f) }
     var versatz by remember { mutableStateOf(Offset.Zero) }
     var groesse by remember { mutableStateOf(IntSize.Zero) }

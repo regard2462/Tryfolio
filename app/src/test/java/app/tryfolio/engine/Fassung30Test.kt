@@ -15,29 +15,29 @@ class Fassung30Test {
     private val tag = 86_400_000L
     private val start = 1_700_000_000_000L
 
-    private fun reihe(werte: List<Double>, abstand: Long = tag) = werte.mapIndexed { i, v -> start + i * abstand to v }
+    private fun seriesOf(werte: List<Double>, abstand: Long = tag) = werte.mapIndexed { i, v -> start + i * abstand to v }
 
     @Test
-    fun rueckgangUndUlcer() {
+    fun drawdownAndUlcer() {
         // 100 to 120 in 20 days, drop to 90 in 10 days, back to 120 in 30 days, on to 130
         val w = (0..20).map { 100.0 + it } + (1..10).map { 120.0 - 3 * it } + (1..30).map { 90.0 + it } + (1..10).map { 120.0 + it }
-        val k = Risiko.kennzahlen(reihe(w))!!
+        val k = Risiko.metricsFor(seriesOf(w))!!
         assertEquals(40L, k.rueckgangTage)
         assertFalse(k.laufend)
         assertTrue(k.ulcer > 0)
         assertNull("unter einem Jahr keine Calmar-Quote", k.calmar)
         // a series that ends below its high
-        val k2 = Risiko.kennzahlen(reihe((0..30).map { 100.0 + it } + (1..30).map { 130.0 - it }))!!
+        val k2 = Risiko.metricsFor(seriesOf((0..30).map { 100.0 + it } + (1..30).map { 130.0 - it }))!!
         assertTrue(k2.laufend)
         assertEquals(30L, k2.rueckgangTage)
     }
 
     @Test
-    fun sharpeUndSortino() {
+    fun sharpeAndSortino() {
         // alternating +2 % and -1 %: positive return, downside volatility smaller than overall
         var v = 100.0
         val w = (0..400).map { i -> if (i > 0) v *= if (i % 2 == 1) 1.02 else 0.99; v }
-        val k = Risiko.kennzahlen(reihe(w))!!
+        val k = Risiko.metricsFor(seriesOf(w))!!
         assertTrue(k.sharpe!! > 0)
         assertTrue(k.sortino!! > k.sharpe!!)
         assertTrue(k.proJahr > 300)
@@ -47,7 +47,7 @@ class Fassung30Test {
     }
 
     @Test
-    fun betaAlphaKorrelation() {
+    fun betaAlphaCorrelation() {
         val markt = ArrayList<Double>()
         val doppelt = ArrayList<Double>()
         var m = 100.0
@@ -61,16 +61,16 @@ class Fassung30Test {
             markt += m
             doppelt += d
         }
-        val v = Risiko.vergleich(reihe(doppelt), reihe(markt))!!
+        val v = Risiko.comparisonOf(seriesOf(doppelt), seriesOf(markt))!!
         assertEquals(2.0, v.beta, 1e-9)
         assertEquals(0.0, v.alphaProJahr, 1e-9)
         assertEquals(1.0, v.korrelation, 1e-9)
     }
 
     @Test
-    fun verkaeufe() {
+    fun salesOf() {
         // Since 0.78 from five sales with a result (Verkaufsbilanz.MIN_VERKAEUFE), before from three
-        val v = Risiko.verkaeufe(listOf(100.0, -50.0, 30.0, -10.0, 0.0, 20.0, -20.0))!!
+        val v = Risiko.salesOf(listOf(100.0, -50.0, 30.0, -10.0, 0.0, 20.0, -20.0))!!
         assertEquals(6, v.anzahl)
         assertEquals(3, v.gewinne)
         assertEquals(0.5, v.trefferquote, 1e-9)
@@ -78,8 +78,8 @@ class Fassung30Test {
         assertEquals(50.0, v.mittelGewinn!!, 1e-9)
         assertEquals(-80.0 / 3, v.mittelVerlust!!, 1e-9)
         assertEquals(70.0 / 6, v.erwartung, 1e-9)
-        assertNull(Risiko.verkaeufe(listOf(10.0, -5.0)))
-        assertNull(Risiko.verkaeufe(listOf(100.0, -50.0, 30.0, -10.0, 0.0)))
+        assertNull(Risiko.salesOf(listOf(10.0, -5.0)))
+        assertNull(Risiko.salesOf(listOf(100.0, -50.0, 30.0, -10.0, 0.0)))
     }
 
     private val senatJson = """
@@ -95,9 +95,9 @@ class Fassung30Test {
     """.trimIndent()
 
     @Test
-    fun senatLesen() {
-        val d = Politik.senat(senatJson)!!
-        val p = Politik.personen(d, Politik.tag("2026-10-15"))
+    fun parsesSenate() {
+        val d = Politik.senatorHit(senatJson)!!
+        val p = Politik.personsOf(d, Politik.dayOf("2026-10-15"))
         assertEquals(2, p.size)
         assertEquals("Moran|Jerry", p[0].schluessel)
         assertEquals("Jerry Moran", p[0].name)
@@ -112,14 +112,14 @@ class Fassung30Test {
         assertNull(g[1].kuerzel)
         assertEquals("SP", g[0].inhaber)
         // Kongress.posten: bond without ticker drops out, stock and option on ACME are counted together
-        val posten = Kongress.posten(g)
+        val posten = Kongress.itemOf(g)
         assertEquals(1, posten.size)
         assertEquals("ACME", posten[0].kuerzel)
         assertTrue(posten[0].optionen)
     }
 
     @Test
-    fun regierungLesen() {
+    fun parsesGovernment() {
         val json = """
             {"stand":"2026-10-15","personen":[
              {"id":"trump","name":"Donald J. Trump","meldungen":[
@@ -132,20 +132,20 @@ class Fassung30Test {
                {"n":"Private stake","k":null,"t":"OT","von":100001,"bis":250000}]}}
             ]}
         """.trimIndent()
-        val d = Politik.regierung(json)!!
+        val d = Politik.parseGovernment(json)!!
         val trump = d.personen.first { it.id == "trump" }
         val daten = Politik.daten(trump)
         assertEquals(1, daten.size)
-        assertEquals(Politik.tag("2026-09-14"), daten[0].first.datum)
+        assertEquals(Politik.dayOf("2026-09-14"), daten[0].first.datum)
         assertEquals(2, daten[0].second!!.size)
         val vance = d.personen.first { it.id == "vance" }
-        val w = Politik.gewichte(vance.bestand!!, 10)
+        val w = Politik.weightsOf(vance.bestand!!, 10)
         assertEquals(listOf("AAA", "BBB"), w.map { it.first })
         assertEquals(1.0, w.sumOf { it.second }, 1e-9)
         assertEquals(3_000_000.5 / (3_000_000.5 + 8_000.5), w[0].second, 1e-9)
     }
 
-    @Test fun meldungenAufWhitehouseJePerson() {
+    @Test fun whitehouseFilingsPerPerson() {
         // Made-up list in the structure of the page: per person transaction reports and annual reports, duplicate links once
         val html = """
             <a href="https://beispiel.test/uploads/2026/09/President-Donald-J.-Trump-Periodic-Transaction-Report-09.08.26.pdf">A</a>
@@ -154,9 +154,9 @@ class Fassung30Test {
             <a href="https://beispiel.test/uploads/2026/06/President-Donald-J.-Trump-2025-Annual-Report.pdf">C</a>
             <a href="https://beispiel.test/uploads/2026/05/Beispiel-Person-Periodic-Transaction-Report-05.01.26.pdf">D</a>
         """.trimIndent()
-        assertEquals(3, app.tryfolio.market.Politik.weissesHausMeldungen(html, "Trump"))
-        assertEquals(1, app.tryfolio.market.Politik.weissesHausMeldungen(html, "Person"))
-        assertEquals(null, app.tryfolio.market.Politik.weissesHausMeldungen(html, "Vance"))
-        assertEquals(null, app.tryfolio.market.Politik.weissesHausMeldungen("<html></html>", "Trump"))
+        assertEquals(3, app.tryfolio.market.Politik.whiteHouseFilingCount(html, "Trump"))
+        assertEquals(1, app.tryfolio.market.Politik.whiteHouseFilingCount(html, "Person"))
+        assertEquals(null, app.tryfolio.market.Politik.whiteHouseFilingCount(html, "Vance"))
+        assertEquals(null, app.tryfolio.market.Politik.whiteHouseFilingCount("<html></html>", "Trump"))
     }
 }

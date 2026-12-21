@@ -18,11 +18,11 @@ class TagesreihenDatei(private val ordner: File, private val plaetze: Int = PLAE
 
     class Stand(val abgerufen: Long, val kerzen: List<Candle>)
 
-    private fun datei(schluessel: String): File =
+    private fun fileOf(schluessel: String): File =
         File(ordner, "reihe" + ((schluessel.hashCode() and Int.MAX_VALUE) % plaetze) + ".bin")
 
-    fun lesen(schluessel: String): Stand? = runCatching {
-        val bytes = SichereDatei(datei(schluessel)).lesen()
+    fun readFrom(schluessel: String): Stand? = runCatching {
+        val bytes = SichereDatei(fileOf(schluessel)).readFrom()
         if (bytes.isEmpty()) return@runCatching null
         DataInputStream(GZIPInputStream(ByteArrayInputStream(bytes))).use { i ->
             if (i.readInt() != KENNUNG) return@runCatching null
@@ -34,7 +34,7 @@ class TagesreihenDatei(private val ordner: File, private val plaetze: Int = PLAE
         }
     }.getOrNull()
 
-    fun schreiben(schluessel: String, abgerufen: Long, kerzen: List<Candle>) {
+    fun writeOut(schluessel: String, abgerufen: Long, kerzen: List<Candle>) {
         if (kerzen.size < 2 || kerzen.size > MAX_PUNKTE) return
         runCatching {
             ordner.mkdirs()
@@ -48,7 +48,7 @@ class TagesreihenDatei(private val ordner: File, private val plaetze: Int = PLAE
                     for (k in kerzen) { o.writeLong(k.t); o.writeDouble(k.open); o.writeDouble(k.high); o.writeDouble(k.low); o.writeDouble(k.close); o.writeDouble(k.volume) }
                 }
             }
-            SichereDatei(datei(schluessel)).schreiben(roh.toByteArray())
+            SichereDatei(fileOf(schluessel)).writeOut(roh.toByteArray())
         }
     }
 

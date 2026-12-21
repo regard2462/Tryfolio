@@ -35,53 +35,53 @@ import app.tryfolio.i18n.S
 import app.tryfolio.market.Politik
 import app.tryfolio.market.Primaerquellen
 import app.tryfolio.market.RisikoVergleich
-import app.tryfolio.market.ohneAbbruch
-import app.tryfolio.primaerCik
-import app.tryfolio.risikoVergleich
-import app.tryfolio.risikoVergleichGespeichert
-import app.tryfolio.secVolltext
+import app.tryfolio.market.rethrowCancellation
+import app.tryfolio.primaryCik
+import app.tryfolio.riskComparison
+import app.tryfolio.storedRiskComparison
+import app.tryfolio.secFullTextSearch
 import app.tryfolio.ui.umbruch.Text
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 // [0.86] CIK of the company for the keyword search in the SEC filings; null for securities without a CIK (then the rows are dropped)
 @Composable
-internal fun rememberPrimaerCik(state: AppState, symbol: String): String? {
+internal fun rememberPrimaryCik(state: AppState, symbol: String): String? {
     var cik by remember(symbol) { mutableStateOf<String?>(null) }
-    LaunchedEffect(symbol) { cik = ohneAbbruch { state.primaerCik(symbol) }.getOrNull() }
+    LaunchedEffect(symbol) { cik = rethrowCancellation { state.primaryCik(symbol) }.getOrNull() }
     return cik
 }
 
 // Row below the transcript of the conference call: opens the sheet with the search
 @Composable
-internal fun PrimaerquellenZeile(onClick: () -> Unit) {
+internal fun PrimarySourcesRow(onClick: () -> Unit) {
     NavRow(PrimaerTexte.t("pq.zeile"), PrimaerTexte.t("pq.unter"), onClick)
 }
 
-private fun trefferDatum(datum: String): String = Politik.tag(datum).takeIf { it > 0 }?.let { Fmt.date(it) } ?: datum
+private fun hitDate(datum: String): String = Politik.dayOf(datum).takeIf { it > 0 }?.let { Fmt.date(it) } ?: datum
 
 // Sheet with the keyword search: list with form, date, title and link to the filing at the SEC, below it the web interface
 // of the SEC full-text search. If the answer is empty or the fetch has a different form, the way via the browser is shown.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun PrimaerquellenBlatt(state: AppState, name: String, symbol: String, cik: String, onDismiss: () -> Unit) {
+internal fun PrimarySourcesSheet(state: AppState, name: String, symbol: String, cik: String, onDismiss: () -> Unit) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = blattZustandHier(),
+        sheetState = localSheetState(),
         containerColor = MaterialTheme.colorScheme.background,
         shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet),
-    ) { PrimaerquellenInhalt(state, name, symbol, cik) }
+    ) { PrimarySourcesContent(state, name, symbol, cik) }
 }
 
 // The fetch of the search; the image tests replace it with invented answers
-internal var primaerSucher: suspend (AppState, String, String) -> Primaerquellen.Ergebnis = { s, c, w -> s.secVolltext(c, w) }
+internal var primaerSucher: suspend (AppState, String, String) -> Primaerquellen.Ergebnis = { s, c, w -> s.secFullTextSearch(c, w) }
 
 // [0.88] Comparison of the risk factors with the previous year: stored state and fetch; the image tests replace both
-internal var risikoGespeichert: suspend (AppState, String) -> RisikoVergleich.Ergebnis? = { s, sym -> s.risikoVergleichGespeichert(sym) }
-internal var risikoLader: suspend (AppState, String, String) -> RisikoVergleich.Ergebnis = { s, sym, c -> s.risikoVergleich(sym, c) }
+internal var risikoGespeichert: suspend (AppState, String) -> RisikoVergleich.Ergebnis? = { s, sym -> s.storedRiskComparison(sym) }
+internal var risikoLader: suspend (AppState, String, String) -> RisikoVergleich.Ergebnis = { s, sym, c -> s.riskComparison(sym, c) }
 
 @Composable
-internal fun PrimaerquellenInhalt(state: AppState, name: String, symbol: String, cik: String) {
+internal fun PrimarySourcesContent(state: AppState, name: String, symbol: String, cik: String) {
     var wort by rememberSaveable(symbol) { mutableStateOf("") }
     var laedt by remember(symbol) { mutableStateOf(false) }
     var ergebnis by remember(symbol) { mutableStateOf<Primaerquellen.Ergebnis?>(null) }
@@ -91,23 +91,23 @@ internal fun PrimaerquellenInhalt(state: AppState, name: String, symbol: String,
     var risikoOffen by rememberSaveable(symbol) { mutableStateOf(false) }
     var neuBis by remember(symbol) { mutableIntStateOf(RISIKO_ZEILEN) }
     var gestrichenBis by remember(symbol) { mutableIntStateOf(RISIKO_ZEILEN) }
-    LaunchedEffect(symbol) { risiko = ohneAbbruch { risikoGespeichert(state, symbol) }.getOrNull() }
+    LaunchedEffect(symbol) { risiko = rethrowCancellation { risikoGespeichert(state, symbol) }.getOrNull() }
     // On expanding (also after rotating the device) the loader gets the stored state; the SEC is asked at most once a week
     // and the reports are only read if a new 10-K is available. An error is retried on the next expansion.
     LaunchedEffect(symbol, risikoOffen) {
-        if (risikoOffen) risiko = ohneAbbruch { risikoLader(state, symbol, cik) }.getOrNull() ?: RisikoVergleich.Ergebnis(RisikoVergleich.Status.FEHLER.ordinal)
+        if (risikoOffen) risiko = rethrowCancellation { risikoLader(state, symbol, cik) }.getOrNull() ?: RisikoVergleich.Ergebnis(RisikoVergleich.Status.FEHLER.ordinal)
     }
     val scope = rememberCoroutineScope()
-    val uri = externeLinks()
+    val uri = externalLinks()
     val risikoKlick: () -> Unit = { risikoOffen = !risikoOffen }
     val suchen: () -> Unit = {
-        val s = Primaerquellen.stichwort(wort)
+        val s = Primaerquellen.toSearchKeyword(wort)
         if (s.isNotEmpty() && !laedt) {
             laedt = true
             gesucht = s
             bis = Primaerquellen.SEITE_TREFFER
             scope.launch {
-                ergebnis = ohneAbbruch { primaerSucher(state, cik, s) }.getOrNull() ?: Primaerquellen.Ergebnis(Primaerquellen.Status.FEHLER)
+                ergebnis = rethrowCancellation { primaerSucher(state, cik, s) }.getOrNull() ?: Primaerquellen.Ergebnis(Primaerquellen.Status.FEHLER)
                 laedt = false
             }
         }
@@ -116,18 +116,18 @@ internal fun PrimaerquellenInhalt(state: AppState, name: String, symbol: String,
         item(key = "kopf", contentType = "kopf") {
             Column(Modifier.padding(horizontal = 20.dp)) {
                 Text(PrimaerTexte.t("pq.zeile"), style = MaterialTheme.typography.headlineSmall)
-                PunktText(listOf(name, symbol).filter { it.isNotBlank() }.distinct().joinToString(PUNKT), style = MaterialTheme.typography.bodyMedium)
+                DotSeparatedText(listOf(name, symbol).filter { it.isNotBlank() }.distinct().joinToString(PUNKT), style = MaterialTheme.typography.bodyMedium)
             }
         }
         item(key = "risiko-kopf", contentType = "risiko") {
             val r = risiko?.takeIf { it.art == RisikoVergleich.Status.OK }
-            AufklappZeile(
+            ExpandRow(
                 Risiko0912Texte.t("rv.zeile"),
                 if (r != null) Risiko0912Texte.t("rv.zahl", Fmt.num(r.neu.size.toDouble(), 0), Fmt.num(r.gestrichen.size.toDouble(), 0)) else Risiko0912Texte.t("rv.unter"),
                 risikoOffen, risikoKlick,
             )
         }
-        if (risikoOffen) risikoAbschnitt(
+        if (risikoOffen) riskSection(
             risiko, neuBis, gestrichenBis, { neuBis += RISIKO_ZEILEN * 2 }, { gestrichenBis += RISIKO_ZEILEN * 2 },
         )
         item(key = "eingabe", contentType = "eingabe") {
@@ -146,22 +146,22 @@ internal fun PrimaerquellenInhalt(state: AppState, name: String, symbol: String,
         else if (e != null) {
             val seite = e.seite
             when (e.status) {
-                Primaerquellen.Status.OHNE_KONTAKT -> item(key = "hinweis", contentType = "hinweis") { Hinweiszeile(PrimaerTexte.t("pq.ohneKontakt")) }
-                Primaerquellen.Status.GESPERRT -> item(key = "hinweis", contentType = "hinweis") { Hinweiszeile(QuellenGruppenTexte.t("sec403")) }
-                Primaerquellen.Status.ZU_VIELE -> item(key = "hinweis", contentType = "hinweis") { Hinweiszeile(PrimaerTexte.t("pq.zuViele")) }
-                Primaerquellen.Status.FEHLER -> item(key = "hinweis", contentType = "hinweis") { Hinweiszeile(PrimaerTexte.t("pq.fehler")) }
+                Primaerquellen.Status.OHNE_KONTAKT -> item(key = "hinweis", contentType = "hinweis") { NoteLine(PrimaerTexte.t("pq.ohneKontakt")) }
+                Primaerquellen.Status.GESPERRT -> item(key = "hinweis", contentType = "hinweis") { NoteLine(QuellenGruppenTexte.t("sec403")) }
+                Primaerquellen.Status.ZU_VIELE -> item(key = "hinweis", contentType = "hinweis") { NoteLine(PrimaerTexte.t("pq.zuViele")) }
+                Primaerquellen.Status.FEHLER -> item(key = "hinweis", contentType = "hinweis") { NoteLine(PrimaerTexte.t("pq.fehler")) }
                 Primaerquellen.Status.OK -> {
                     val liste = seite?.treffer.orEmpty()
                     if (liste.isEmpty()) item(key = "keine", contentType = "hinweis") { EmptyHint(PrimaerTexte.t("pq.keine")) }
                     else {
                         val sichtbar = liste.take(bis)
                         if (seite != null && seite.gesamt > liste.size) item(key = "gesamt", contentType = "hinweis") {
-                            Hinweiszeile(PrimaerTexte.t("pq.gesamt", Fmt.num(seite.gesamt.toDouble(), 0), Fmt.num(liste.size.toDouble(), 0)))
+                            NoteLine(PrimaerTexte.t("pq.gesamt", Fmt.num(seite.gesamt.toDouble(), 0), Fmt.num(liste.size.toDouble(), 0)))
                         }
                         itemsIndexed(sichtbar, key = { i, t -> "treffer-$i-${t.adresse}" }, contentType = { _, _ -> "treffer" }) { i, t ->
-                            MitTrenner(i > 0) {
+                            WithDivider(i > 0) {
                                 Column {
-                                    NavRow(t.titel, t.formular + PUNKT + trefferDatum(t.datum)) { uri.openUri(t.adresse) }
+                                    NavRow(t.titel, t.formular + PUNKT + hitDate(t.datum)) { uri.openUri(t.adresse) }
                                     if (t.ausschnitt.isNotBlank()) Text(
                                         t.ausschnitt, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.padding(start = 20.dp, end = 56.dp, bottom = 8.dp),
@@ -177,59 +177,59 @@ internal fun PrimaerquellenInhalt(state: AppState, name: String, symbol: String,
             }
             if (e.status != Primaerquellen.Status.OHNE_KONTAKT) item(key = "web", contentType = "web") {
                 val heute = LocalDate.now()
-                val adresse = Primaerquellen.webAdresse(cik, gesucht, heute.minusYears(Primaerquellen.ZEITRAUM_JAHRE.toLong()).toString(), heute.toString()) {
+                val adresse = Primaerquellen.secSearchWebUrl(cik, gesucht, heute.minusYears(Primaerquellen.ZEITRAUM_JAHRE.toLong()).toString(), heute.toString()) {
                     java.net.URLEncoder.encode(it, "UTF-8")
                 }
                 if (adresse != null) NavRow(PrimaerTexte.t("pq.web"), "sec.gov") { uri.openUri(adresse) }
             }
         }
-        item(key = "quelle", contentType = "quelle") { QuellenZeile(PrimaerTexte.t("pq.quelle")) }
-        if (risikoOffen && risiko?.art == RisikoVergleich.Status.OK) item(key = "risiko-quelle", contentType = "quelle") { QuellenZeile(Risiko0912Texte.t("rv.quelle")) }
+        item(key = "quelle", contentType = "quelle") { SourceLine(PrimaerTexte.t("pq.quelle")) }
+        if (risikoOffen && risiko?.art == RisikoVergleich.Status.OK) item(key = "risiko-quelle", contentType = "quelle") { SourceLine(Risiko0912Texte.t("rv.quelle")) }
         item(key = "ende", contentType = "ende") { Spacer(Modifier.height(40.dp)) }
     }
 }
 
 @Composable
-private fun Hinweiszeile(text: String) {
+private fun NoteLine(text: String) {
     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
 }
 
 private const val RISIKO_ZEILEN = 5
 
 // Expanded comparison: new risks (red), removed ones (green), below it the number of identical ones and the source
-private fun androidx.compose.foundation.lazy.LazyListScope.risikoAbschnitt(
+private fun androidx.compose.foundation.lazy.LazyListScope.riskSection(
     r: RisikoVergleich.Ergebnis?, neuBis: Int, gestrichenBis: Int, mehrNeu: () -> Unit, mehrGestrichen: () -> Unit,
 ) {
     if (r == null) { item(key = "risiko-laedt", contentType = "hinweis") { EmptyHint(S.loading) }; return }
     when (r.art) {
         RisikoVergleich.Status.OK -> {
-            if (r.neu.isEmpty() && r.gestrichen.isEmpty()) item(key = "risiko-keine", contentType = "hinweis") { Hinweiszeile(Risiko0912Texte.t("rv.keine")) }
-            risikoGruppe("neu", Risiko0912Texte.t("rv.neu", Fmt.num(r.neu.size.toDouble(), 0)), r.neu, neuBis, true, mehrNeu)
-            risikoGruppe("gestrichen", Risiko0912Texte.t("rv.gestrichen", Fmt.num(r.gestrichen.size.toDouble(), 0)), r.gestrichen, gestrichenBis, false, mehrGestrichen)
-            if (r.gleich > 0) item(key = "risiko-gleich", contentType = "hinweis") { Hinweiszeile(Risiko0912Texte.t("rv.gleich", Fmt.num(r.gleich.toDouble(), 0))) }
-            item(key = "risiko-stand", contentType = "hinweis") { Hinweiszeile(Risiko0912Texte.t("rv.stand", trefferDatum(r.eingangNeu), trefferDatum(r.eingangAlt))) }
+            if (r.neu.isEmpty() && r.gestrichen.isEmpty()) item(key = "risiko-keine", contentType = "hinweis") { NoteLine(Risiko0912Texte.t("rv.keine")) }
+            riskGroup("neu", Risiko0912Texte.t("rv.neu", Fmt.num(r.neu.size.toDouble(), 0)), r.neu, neuBis, true, mehrNeu)
+            riskGroup("gestrichen", Risiko0912Texte.t("rv.gestrichen", Fmt.num(r.gestrichen.size.toDouble(), 0)), r.gestrichen, gestrichenBis, false, mehrGestrichen)
+            if (r.gleich > 0) item(key = "risiko-gleich", contentType = "hinweis") { NoteLine(Risiko0912Texte.t("rv.gleich", Fmt.num(r.gleich.toDouble(), 0))) }
+            item(key = "risiko-stand", contentType = "hinweis") { NoteLine(Risiko0912Texte.t("rv.stand", hitDate(r.eingangNeu), hitDate(r.eingangAlt))) }
         }
-        RisikoVergleich.Status.NICHT_VERGLEICHBAR -> item(key = "risiko-hinweis", contentType = "hinweis") { Hinweiszeile(Risiko0912Texte.t("rv.nichtVergleichbar")) }
-        RisikoVergleich.Status.KEIN_VORJAHR -> item(key = "risiko-hinweis", contentType = "hinweis") { Hinweiszeile(Risiko0912Texte.t("rv.keinVorjahr")) }
-        RisikoVergleich.Status.KEIN_10K -> item(key = "risiko-hinweis", contentType = "hinweis") { Hinweiszeile(Risiko0912Texte.t("rv.kein10k")) }
-        RisikoVergleich.Status.OHNE_KONTAKT -> item(key = "risiko-hinweis", contentType = "hinweis") { Hinweiszeile(Risiko0912Texte.t("rv.ohneKontakt")) }
-        RisikoVergleich.Status.FEHLER -> item(key = "risiko-hinweis", contentType = "hinweis") { Hinweiszeile(Risiko0912Texte.t("rv.fehler")) }
+        RisikoVergleich.Status.NICHT_VERGLEICHBAR -> item(key = "risiko-hinweis", contentType = "hinweis") { NoteLine(Risiko0912Texte.t("rv.nichtVergleichbar")) }
+        RisikoVergleich.Status.KEIN_VORJAHR -> item(key = "risiko-hinweis", contentType = "hinweis") { NoteLine(Risiko0912Texte.t("rv.keinVorjahr")) }
+        RisikoVergleich.Status.KEIN_10K -> item(key = "risiko-hinweis", contentType = "hinweis") { NoteLine(Risiko0912Texte.t("rv.kein10k")) }
+        RisikoVergleich.Status.OHNE_KONTAKT -> item(key = "risiko-hinweis", contentType = "hinweis") { NoteLine(Risiko0912Texte.t("rv.ohneKontakt")) }
+        RisikoVergleich.Status.FEHLER -> item(key = "risiko-hinweis", contentType = "hinweis") { NoteLine(Risiko0912Texte.t("rv.fehler")) }
     }
 }
 
-private fun androidx.compose.foundation.lazy.LazyListScope.risikoGruppe(
+private fun androidx.compose.foundation.lazy.LazyListScope.riskGroup(
     schluessel: String, titel: String, liste: List<String>, bis: Int, neu: Boolean, mehr: () -> Unit,
 ) {
     if (liste.isEmpty()) return
     item(key = "risiko-$schluessel-kopf", contentType = "risiko-kopf") {
         val sig = LocalSignal.current
         Text(
-            titel, style = kleineUeberschrift(), color = if (neu) sig.down else sig.up,
+            titel, style = smallHeadingStyle(), color = if (neu) sig.down else sig.up,
             modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 4.dp),
         )
     }
     itemsIndexed(liste.take(bis), key = { i, _ -> "risiko-$schluessel-$i" }, contentType = { _, _ -> "risiko-zeile" }) { i, t ->
-        MitTrenner(i > 0) {
+        WithDivider(i > 0) {
             Text(
                 t, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),

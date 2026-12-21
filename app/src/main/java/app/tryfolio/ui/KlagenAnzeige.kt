@@ -29,30 +29,30 @@ import java.time.LocalDate
 // history charts per year and a list of the most important cases. The rows attach to the model from FirmaKarten.kt.
 
 // Source line for the appendix at the end of the page, per source with licence
-internal fun klagenQuelle(q: Klagen.Quelle): QuelleLink = when (q) {
+internal fun lawsuitSource(q: Klagen.Quelle): QuelleLink = when (q) {
     Klagen.Quelle.COURTLISTENER -> QuelleLink("CourtListener, Free Law Project", "https://www.courtlistener.com")
     Klagen.Quelle.EU -> QuelleLink("EUR-Lex, Publications Office of the European Union (CC BY 4.0)", "https://eur-lex.europa.eu")
     Klagen.Quelle.CMA -> QuelleLink("Competition and Markets Authority, GOV.UK (Open Government Licence v3.0)", "https://www.gov.uk/cma-cases")
     Klagen.Quelle.DOJ -> QuelleLink("U.S. Department of Justice, Press Releases", "https://www.justice.gov/news")
 }
 
-private fun klagenTag(iso: String): String = Politik.tag(iso).takeIf { it > 0 }?.let { Fmt.date(it) } ?: iso
+private fun lawsuitDay(iso: String): String = Politik.dayOf(iso).takeIf { it > 0 }?.let { Fmt.date(it) } ?: iso
 
 // Rows for charts and cases. zusatzJahre: years of further proceedings (SEC), strafenSonst: penalties with year from other
 // sources (OSHA). Charts only if at least two years have values; cases: the most important, open ones first.
-internal fun klagenZeilen(
+internal fun lawsuitRows(
     k: Klagen.Ergebnis, zusatzJahre: List<Int>, strafenSonst: List<Pair<Int, Double>>, heute: LocalDate, uri: UriHandler,
 ): List<ZeilenDaten> {
     val zeilen = ArrayList<ZeilenDaten>()
-    val jahre = Klagen.neuJeJahr(k.faelle, zusatzJahre, heute)
+    val jahre = Klagen.newCasesPerYear(k.faelle, zusatzJahre, heute)
     if (jahre.count { it.second > 0 } >= 2) zeilen.add(ZeilenDaten("kl-jahre") {
-        JahresBalken(FirmaTexte.t("rs.jahreTitel"), jahre.map { it.first to it.second.toDouble() }, MaterialTheme.colorScheme.primary, alleWerte = true) { it.toInt().toString() }
+        YearBars(FirmaTexte.t("rs.jahreTitel"), jahre.map { it.first to it.second.toDouble() }, MaterialTheme.colorScheme.primary, alleWerte = true) { it.toInt().toString() }
     })
-    val strafen = Klagen.strafenJeJahr(k.faelle.mapNotNull { f -> f.betrag?.let { f.jahr to it } } + strafenSonst, heute)
+    val strafen = Klagen.penaltiesPerYear(k.faelle.mapNotNull { f -> f.betrag?.let { f.jahr to it } } + strafenSonst, heute)
     if (strafen.count { it.second > 0 } >= 2) zeilen.add(ZeilenDaten("kl-strafen") {
-        JahresBalken(FirmaTexte.t("rs.strafenTitel"), strafen, LocalSignal.current.warn, alleWerte = false) { Fmt.dollarKompakt(it) }
+        YearBars(FirmaTexte.t("rs.strafenTitel"), strafen, LocalSignal.current.warn, alleWerte = false) { Fmt.compactDollar(it) }
     })
-    k.sortiert.take(KLAGEN_ZEILEN).forEachIndexed { i, f -> zeilen.add(ZeilenDaten("kl-" + f.quelle.name + "-" + f.link.ifBlank { f.titel }) { MitTrenner(i > 0) { FallZeile(f, uri) } }) }
+    k.sortiert.take(KLAGEN_ZEILEN).forEachIndexed { i, f -> zeilen.add(ZeilenDaten("kl-" + f.quelle.name + "-" + f.link.ifBlank { f.titel }) { WithDivider(i > 0) { CaseRow(f, uri) } }) }
     return zeilen
 }
 
@@ -60,7 +60,7 @@ private const val KLAGEN_ZEILEN = 20
 
 // Bar per year (ten years), year below the bar, value above it: for counts on every bar, for amounts only on the highest
 @Composable
-internal fun JahresBalken(titel: String, werte: List<Pair<Int, Double>>, farbe: Color, alleWerte: Boolean, text: (Double) -> String) {
+internal fun YearBars(titel: String, werte: List<Pair<Int, Double>>, farbe: Color, alleWerte: Boolean, text: (Double) -> String) {
     val max = werte.maxOfOrNull { it.second }?.takeIf { it > 0 } ?: return
     val spitze = werte.indexOfFirst { it.second == max }
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
@@ -92,7 +92,7 @@ internal fun JahresBalken(titel: String, werte: List<Pair<Int, Double>>, farbe: 
     }
 }
 
-private fun stelleText(f: Klagen.Fall): String = when (f.stelle) {
+private fun lawsuitBodyText(f: Klagen.Fall): String = when (f.stelle) {
     "EuGH" -> FirmaTexte.t("rs.eugh")
     "EuG" -> FirmaTexte.t("rs.eug")
     else -> f.stelle
@@ -100,7 +100,7 @@ private fun stelleText(f: Klagen.Fall): String = when (f.stelle) {
 
 // Title (wraps) with amount on the right, below it type, role, court or authority, subject area, date and status
 @Composable
-private fun FallZeile(f: Klagen.Fall, uri: UriHandler) {
+private fun CaseRow(f: Klagen.Fall, uri: UriHandler) {
     Column(
         Modifier.fillMaxWidth()
             .then(if (f.link.isNotBlank()) Modifier.clickable { runCatching { uri.openUri(f.link) } } else Modifier)
@@ -109,10 +109,10 @@ private fun FallZeile(f: Klagen.Fall, uri: UriHandler) {
         Row(verticalAlignment = Alignment.Top) {
             Text(f.titel, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
             f.betrag?.let { b ->
-                Text(Fmt.dollarKompakt(b), style = MaterialTheme.typography.titleSmall, color = LocalSignal.current.warn, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 12.dp))
+                Text(Fmt.compactDollar(b), style = MaterialTheme.typography.titleSmall, color = LocalSignal.current.warn, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 12.dp))
             }
         }
-        PunktZeile(
+        DotSeparatedRow(
             listOf(
                 FirmaTexte.t("rs.kArt" + f.art.name),
                 when (f.rolle) {
@@ -120,9 +120,9 @@ private fun FallZeile(f: Klagen.Fall, uri: UriHandler) {
                     Klagen.Rolle.BEKLAGTER -> FirmaTexte.t("rs.kBeklagter")
                     Klagen.Rolle.UNBEKANNT -> ""
                 },
-                stelleText(f),
+                lawsuitBodyText(f),
                 if (f.gebiet == Klagen.Gebiet.SONSTIGE) "" else FirmaTexte.t("rs.g" + f.gebiet.name),
-                if (f.datum.isNotBlank()) klagenTag(f.datum) else "",
+                if (f.datum.isNotBlank()) lawsuitDay(f.datum) else "",
                 when (f.stand) {
                     Klagen.Stand.OFFEN -> FirmaTexte.t("rs.kOffen")
                     Klagen.Stand.ABGESCHLOSSEN -> FirmaTexte.t("rs.kAbgeschlossen")

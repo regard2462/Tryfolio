@@ -37,45 +37,45 @@ object FinnhubKurse {
     // The app's ticker at the provider; null for everything the free plan does not deliver (exchange suffix such as .DE, indices
     // with ^, currencies with =X, futures with =F). US securities without suffix, BRK-B becomes BRK.B. Crypto "BTC-USD" and
     // "BTC-EUR" becomes BINANCE:BTCUSDT.
-    fun abbilden(symbol: String): Abbildung? {
+    fun mapHoldings(symbol: String): Abbildung? {
         if (US.matches(symbol)) return Abbildung(symbol.replace('-', '.'), krypto = false, euro = false)
         val m = KRYPTO.matchEntire(symbol) ?: return null
         return Abbildung("BINANCE:${m.groupValues[1]}USDT", krypto = true, euro = m.groupValues[2] == "EUR")
     }
 
-    fun kopf(schluessel: String): Map<String, String> = mapOf(KOPF to schluessel)
+    fun headerOf(schluessel: String): Map<String, String> = mapOf(KOPF to schluessel)
 
-    fun quoteAdresse(symbol: String): String = "$BASIS/quote?symbol=$symbol"
-    fun profilAdresse(symbol: String): String = "$BASIS/stock/profile2?symbol=$symbol"
-    fun metrikAdresse(symbol: String): String = "$BASIS/stock/metric?symbol=$symbol&metric=all"
-    fun sucheAdresse(text: String): String = "$BASIS/search?q=" + java.net.URLEncoder.encode(text.trim(), "UTF-8")
+    fun quoteUrl(symbol: String): String = "$BASIS/quote?symbol=$symbol"
+    fun profileUrl(symbol: String): String = "$BASIS/stock/profile2?symbol=$symbol"
+    fun metricUrl(symbol: String): String = "$BASIS/stock/metric?symbol=$symbol&metric=all"
+    fun searchAddress(text: String): String = "$BASIS/search?q=" + java.net.URLEncoder.encode(text.trim(), "UTF-8")
 
     // Daily candles between two points in time in seconds (paid plans only)
-    fun kerzenAdresse(symbol: String, vonSek: Long, bisSek: Long): String =
+    fun candleUrl(symbol: String, vonSek: Long, bisSek: Long): String =
         "$BASIS/stock/candle?symbol=$symbol&resolution=D&from=$vonSek&to=$bisSek"
 
-    private fun JsonObject.zahl(k: String): Double? = (this[k] as? JsonPrimitive)?.content?.toDoubleOrNull()?.takeIf { it.isFinite() }
+    private fun JsonObject.numberFrom(k: String): Double? = (this[k] as? JsonPrimitive)?.content?.toDoubleOrNull()?.takeIf { it.isFinite() }
     private fun JsonObject.text(k: String): String? = (this[k] as? JsonPrimitive)?.takeIf { it.isString }?.content
 
-    private fun objekt(text: String?): JsonObject? = text?.let { runCatching { json.parseToJsonElement(it) as? JsonObject }.getOrNull() }
+    private fun asObject(text: String?): JsonObject? = text?.let { runCatching { json.parseToJsonElement(it) as? JsonObject }.getOrNull() }
 
     // Text of the error answer ({"error":"..."}, for instance with 403 or 401); null if the answer is not an error.
-    fun fehlerLesen(text: String?): String? = objekt(text)?.text("error")
+    fun parseApiError(text: String?): String? = asObject(text)?.text("error")
 
     // Price from the answer of quote (c, d, dp, h, l, o, pc, t). jeEuro: dollars per euro, if the price is meant
     // in euros (crypto in USDT). null on error, without a price (an unknown security returns zeros) or with another form.
-    fun quoteLesen(symbol: String, text: String, jetzt: Long, jeEuro: Double? = null): Quote? {
-        val o = objekt(text) ?: return null
-        if (fehlerLesen(text) != null) return null
+    fun parseQuote(symbol: String, text: String, jetzt: Long, jeEuro: Double? = null): Quote? {
+        val o = asObject(text) ?: return null
+        if (parseApiError(text) != null) return null
         val teiler = jeEuro?.takeIf { it > 0 && it.isFinite() } ?: if (jeEuro == null) 1.0 else return null
-        val p = o.zahl("c")?.takeIf { it > 0 } ?: return null
-        val vor = o.zahl("pc")?.takeIf { it > 0 } ?: o.zahl("d")?.let { p - it }?.takeIf { it > 0 } ?: p
-        val t = o.zahl("t")?.toLong()?.takeIf { it > 0 }
+        val p = o.numberFrom("c")?.takeIf { it > 0 } ?: return null
+        val vor = o.numberFrom("pc")?.takeIf { it > 0 } ?: o.numberFrom("d")?.let { p - it }?.takeIf { it > 0 } ?: p
+        val t = o.numberFrom("t")?.toLong()?.takeIf { it > 0 }
         fun e(x: Double) = x / teiler
         return Quote(
             symbol = symbol, name = Symbols.name(symbol), price = e(p), prevClose = e(vor),
-            open = e(o.zahl("o")?.takeIf { it > 0 } ?: p), dayHigh = e(o.zahl("h")?.takeIf { it > 0 } ?: p),
-            dayLow = e(o.zahl("l")?.takeIf { it > 0 } ?: p),
+            open = e(o.numberFrom("o")?.takeIf { it > 0 } ?: p), dayHigh = e(o.numberFrom("h")?.takeIf { it > 0 } ?: p),
+            dayLow = e(o.numberFrom("l")?.takeIf { it > 0 } ?: p),
             nativeCurrency = if (jeEuro != null) "EUR" else WAEHRUNG, nativePrice = e(p), exchange = NAME,
             marketState = "UNKNOWN", updatedAt = jetzt, regularPrice = e(p), marketTime = t?.let { it * 1000L } ?: 0L,
         )
@@ -84,25 +84,25 @@ object FinnhubKurse {
     // Name and market capitalization from profile2 (marketCapitalization in millions); null on error or empty answer
     class Profil(val name: String, val marktwert: Double)
 
-    fun profilLesen(text: String): Profil? {
-        val o = objekt(text) ?: return null
-        if (fehlerLesen(text) != null) return null
+    fun parseEtfProfile(text: String): Profil? {
+        val o = asObject(text) ?: return null
+        if (parseApiError(text) != null) return null
         val name = o.text("name")?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        return Profil(name, (o.zahl("marketCapitalization")?.takeIf { it > 0 } ?: 0.0) * 1_000_000.0)
+        return Profil(name, (o.numberFrom("marketCapitalization")?.takeIf { it > 0 } ?: 0.0) * 1_000_000.0)
     }
 
     // 52-week range from metric (metric.52WeekHigh and 52WeekLow); null if one is missing
     class Spanne(val hoch: Double, val tief: Double)
 
-    fun metrikLesen(text: String): Spanne? {
-        val m = objekt(text)?.get("metric") as? JsonObject ?: return null
-        val hoch = m.zahl("52WeekHigh")?.takeIf { it > 0 } ?: return null
-        val tief = m.zahl("52WeekLow")?.takeIf { it > 0 } ?: return null
+    fun parseYearRange(text: String): Spanne? {
+        val m = asObject(text)?.get("metric") as? JsonObject ?: return null
+        val hoch = m.numberFrom("52WeekHigh")?.takeIf { it > 0 } ?: return null
+        val tief = m.numberFrom("52WeekLow")?.takeIf { it > 0 } ?: return null
         return Spanne(hoch, tief)
     }
 
     // Price supplemented with name, market capitalization and yearly range, as far as known; values in trading currency
-    fun ergaenzen(q: Quote, profil: Profil?, spanne: Spanne?): Quote = q.copy(
+    fun supplement(q: Quote, profil: Profil?, spanne: Spanne?): Quote = q.copy(
         name = profil?.name ?: q.name,
         marketCap = profil?.marktwert ?: q.marketCap,
         weekHigh52 = spanne?.hoch?.let { maxOf(it, q.dayHigh) } ?: q.weekHigh52,
@@ -111,18 +111,18 @@ object FinnhubKurse {
 
     // Daily candles from stock/candle (fields s, t, o, h, l, c, v as lists), oldest first; null on error or another
     // form, empty with s = no_data
-    fun kerzenLesen(text: String): List<Candle>? {
-        val o = objekt(text) ?: return null
-        if (fehlerLesen(text) != null) return null
+    fun parseCandles(text: String): List<Candle>? {
+        val o = asObject(text) ?: return null
+        if (parseApiError(text) != null) return null
         when (o.text("s")) {
             "no_data" -> return emptyList()
             "ok" -> {}
             else -> return null
         }
-        fun liste(k: String): List<Double?>? = (o[k] as? JsonArray)?.map { (it as? JsonPrimitive)?.content?.toDoubleOrNull()?.takeIf { d -> d.isFinite() } }
-        val t = liste("t") ?: return null
-        val c = liste("c") ?: return null
-        val op = liste("o"); val h = liste("h"); val l = liste("l"); val v = liste("v")
+        fun listOfItems(k: String): List<Double?>? = (o[k] as? JsonArray)?.map { (it as? JsonPrimitive)?.content?.toDoubleOrNull()?.takeIf { d -> d.isFinite() } }
+        val t = listOfItems("t") ?: return null
+        val c = listOfItems("c") ?: return null
+        val op = listOfItems("o"); val h = listOfItems("h"); val l = listOfItems("l"); val v = listOfItems("v")
         return t.indices.mapNotNull { i ->
             val zeit = t[i]?.toLong()?.takeIf { it > 0 } ?: return@mapNotNull null
             val schluss = c.getOrNull(i)?.takeIf { it > 0 } ?: return@mapNotNull null
@@ -132,8 +132,8 @@ object FinnhubKurse {
 
     // Hits of the search (result with symbol, description, type): only US stocks and US ETFs without an exchange suffix in the
     // ticker. Many hits carry tickers of other exchanges (SIEMENS.BD); the plan does not deliver those.
-    fun sucheLesen(text: String): List<MarketApi.SearchHit> {
-        val o = objekt(text) ?: return emptyList()
+    fun parseSearchHits(text: String): List<MarketApi.SearchHit> {
+        val o = asObject(text) ?: return emptyList()
         val r = o["result"] as? JsonArray ?: return emptyList()
         return r.mapNotNull { e ->
             val d = e as? JsonObject ?: return@mapNotNull null
@@ -148,7 +148,7 @@ object FinnhubKurse {
     }
 
     // Days that a period of the app reaches back if the candles cover it completely; null for daily and weekly chart
-    fun zeitraumTage(range: String): Long? = TiingoKurse.zeitraumTage(range)
+    fun rangeInDays(range: String): Long? = TiingoKurse.rangeInDays(range)
 }
 
 // The source itself: silent without a key and for every ticker the free plan does not deliver. Per security one fetch
@@ -182,46 +182,46 @@ class FinnhubQuelle(
     private val metriken = HashMap<String, Eintrag<FinnhubKurse.Spanne?>>()
     @Volatile private var kerzenFest = false
 
-    override fun kopf(schluessel: String): Map<String, String> = FinnhubKurse.kopf(schluessel)
+    override fun headerOf(schluessel: String): Map<String, String> = FinnhubKurse.headerOf(schluessel)
 
-    override fun verwerfen() { quotes.clear(); profile.clear(); metriken.clear(); kerzenFest = false }
+    override fun discardStore() { quotes.clear(); profile.clear(); metriken.clear(); kerzenFest = false }
 
     // Applies only under the lock. Without an answer or without quota the entry stays empty and is not remembered.
-    private suspend fun profil(t: String, s: String, jetzt: Long): FinnhubKurse.Profil? {
+    private suspend fun profileOf(t: String, s: String, jetzt: Long): FinnhubKurse.Profil? {
         profile[t]?.takeIf { jetzt - it.zeit < PROFIL_HALTEN_MS }?.let { return it.wert }
-        val e = holen(FinnhubKurse.profilAdresse(t), s, ZUSATZ_RESERVE)
-        val p = if (e.fest) null else e.text?.let(FinnhubKurse::profilLesen)
+        val e = fetchOrGet(FinnhubKurse.profileUrl(t), s, ZUSATZ_RESERVE)
+        val p = if (e.fest) null else e.text?.let(FinnhubKurse::parseEtfProfile)
         if (e.fest || e.text != null) profile[t] = Eintrag(jetzt, p)
         return p
     }
 
-    private suspend fun spanne(t: String, s: String, jetzt: Long): FinnhubKurse.Spanne? {
+    private suspend fun spreadOf(t: String, s: String, jetzt: Long): FinnhubKurse.Spanne? {
         metriken[t]?.takeIf { jetzt - it.zeit < METRIK_HALTEN_MS }?.let { return it.wert }
-        val e = holen(FinnhubKurse.metrikAdresse(t), s, ZUSATZ_RESERVE)
-        val m = if (e.fest) null else e.text?.let(FinnhubKurse::metrikLesen)
+        val e = fetchOrGet(FinnhubKurse.metricUrl(t), s, ZUSATZ_RESERVE)
+        val m = if (e.fest) null else e.text?.let(FinnhubKurse::parseYearRange)
         if (e.fest || e.text != null) metriken[t] = Eintrag(jetzt, m)
         return m
     }
 
-    private suspend fun quote(symbol: String, f: FinnhubKurse.Abbildung, jeEuro: Double?): Quote? = mitSchluessel { s ->
+    private suspend fun quote(symbol: String, f: FinnhubKurse.Abbildung, jeEuro: Double?): Quote? = keyedSources { s ->
         val jetzt = uhr()
         quotes[symbol]?.takeIf { jetzt - it.zeit < (if (it.wert == null) FEHLT_HALTEN_MS else QUOTE_HALTEN_MS) }
-            ?.let { return@mitSchluessel it.wert }
-        val e = holen(FinnhubKurse.quoteAdresse(f.symbol), s)
-        if (e.fest) { quotes[symbol] = Eintrag(jetzt, null); return@mitSchluessel null }
-        val text = e.text ?: return@mitSchluessel null
-        val q = FinnhubKurse.quoteLesen(symbol, text, jetzt, jeEuro)
-        if (q == null) { quotes[symbol] = Eintrag(jetzt, null); return@mitSchluessel null }
-        val fertig = if (f.krypto) q else FinnhubKurse.ergaenzen(q, profil(f.symbol, s, jetzt), spanne(f.symbol, s, jetzt))
+            ?.let { return@keyedSources it.wert }
+        val e = fetchOrGet(FinnhubKurse.quoteUrl(f.symbol), s)
+        if (e.fest) { quotes[symbol] = Eintrag(jetzt, null); return@keyedSources null }
+        val text = e.text ?: return@keyedSources null
+        val q = FinnhubKurse.parseQuote(symbol, text, jetzt, jeEuro)
+        if (q == null) { quotes[symbol] = Eintrag(jetzt, null); return@keyedSources null }
+        val fertig = if (f.krypto) q else FinnhubKurse.supplement(q, profileOf(f.symbol, s, jetzt), spreadOf(f.symbol, s, jetzt))
         quotes[symbol] = Eintrag(jetzt, fertig)
         fertig
     }
 
-    override suspend fun kurse(kennungen: List<String>): Map<String, Quote> {
+    override suspend fun pricesOf(kennungen: List<String>): Map<String, Quote> {
         val aus = HashMap<String, Quote>()
         if (schluesselDavor().isBlank()) return aus
         for (k in kennungen) {
-            val f = FinnhubKurse.abbilden(k) ?: continue
+            val f = FinnhubKurse.mapHoldings(k) ?: continue
             val jeEuro: Double? = if (f.euro) (usdJeEuro()?.takeIf { it > 0 && it.isFinite() } ?: continue) else null
             quote(k, f, jeEuro)?.let { aus[k] = it }
         }
@@ -229,41 +229,41 @@ class FinnhubQuelle(
     }
 
     // Daily candles of a US security; null without a key, without a counterpart or after the plan has refused them
-    private suspend fun tagesreihe(symbol: String): List<Candle>? {
-        val f = FinnhubKurse.abbilden(symbol)?.takeIf { !it.krypto } ?: return null
+    private suspend fun dailySeries(symbol: String): List<Candle>? {
+        val f = FinnhubKurse.mapHoldings(symbol)?.takeIf { !it.krypto } ?: return null
         if (kerzenFest) return null
         return daten(f.symbol) { s ->
             val bis = Math.floorDiv(uhr(), 1000L)
-            val e = holen(FinnhubKurse.kerzenAdresse(f.symbol, bis - FinnhubKurse.VERLAUF_TAGE * 86_400L, bis), s)
-            if (e.fest) { kerzenFest = true; emptyList() } else e.text?.let(FinnhubKurse::kerzenLesen)
+            val e = fetchOrGet(FinnhubKurse.candleUrl(f.symbol, bis - FinnhubKurse.VERLAUF_TAGE * 86_400L, bis), s)
+            if (e.fest) { kerzenFest = true; emptyList() } else e.text?.let(FinnhubKurse::parseCandles)
         }
     }
 
-    override suspend fun kerzen(kennung: String, range: String, interval: String): Series {
-        val tage = FinnhubKurse.zeitraumTage(range)?.takeIf { interval in FinnhubKurse.ABSTAENDE } ?: return Series(emptyList())
+    override suspend fun candlesFor(kennung: String, range: String, interval: String): Series {
+        val tage = FinnhubKurse.rangeInDays(range)?.takeIf { interval in FinnhubKurse.ABSTAENDE } ?: return Series(emptyList())
         val ab = uhr() - tage * TAG
-        return Series(MassiveKurse.verdichten(tagesreihe(kennung).orEmpty().filter { it.t >= ab }, interval))
+        return Series(MassiveKurse.densify(dailySeries(kennung).orEmpty().filter { it.t >= ab }, interval))
     }
 
-    override suspend fun kerzenZwischen(kennung: String, vonMs: Long, bisMs: Long, interval: String): Series {
+    override suspend fun candlesInRange(kennung: String, vonMs: Long, bisMs: Long, interval: String): Series {
         if (interval !in FinnhubKurse.ABSTAENDE || bisMs < vonMs) return Series(emptyList())
-        return Series(MassiveKurse.verdichten(tagesreihe(kennung).orEmpty().filter { it.t in vonMs..bisMs }, interval))
+        return Series(MassiveKurse.densify(dailySeries(kennung).orEmpty().filter { it.t in vonMs..bisMs }, interval))
     }
 
-    override suspend fun dividenden(kennung: String): List<MarketApi.DividendEvent> = emptyList()
+    override suspend fun dividendsOf(kennung: String): List<MarketApi.DividendEvent> = emptyList()
 
     override suspend fun splits(kennung: String): List<Splits.Split> = emptyList()
 
     // Always asks; MarketApi.search calls it only if the main source has failed
     override suspend fun suche(text: String): List<MarketApi.SearchHit> {
         if (text.isBlank()) return emptyList()
-        val treffer = mitSchluessel { s ->
-            val e = holen(FinnhubKurse.sucheAdresse(text), s)
-            if (e.fest) null else e.text?.let(FinnhubKurse::sucheLesen)
+        val treffer = keyedSources { s ->
+            val e = fetchOrGet(FinnhubKurse.searchAddress(text), s)
+            if (e.fest) null else e.text?.let(FinnhubKurse::parseSearchHits)
         }.orEmpty()
-        treffer.forEach { Symbols.merkeArt(it.symbol, Symbols.artAusYahoo(it.type)) }
+        treffer.forEach { Symbols.rememberAssetType(it.symbol, Symbols.assetTypeFromYahoo(it.type)) }
         return treffer
     }
 
-    override suspend fun wechselkurse(): Map<String, Double> = emptyMap()
+    override suspend fun exchangeRates(): Map<String, Double> = emptyMap()
 }

@@ -36,7 +36,7 @@ import app.tryfolio.data.SavingsPlan
 import app.tryfolio.engine.SparplanVorgabe
 import app.tryfolio.engine.Trading
 import app.tryfolio.i18n.S
-import app.tryfolio.plattform.horizontalScrollMaus
+import app.tryfolio.plattform.horizontalMouseScroll
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.getValue
@@ -61,7 +61,7 @@ fun PlanSheet(state: AppState, symbol: String, name: String, onDismiss: () -> Un
     // Reinvest dividends: save only on creation, null means still untouched
     var wiederanlage by rememberSaveable { mutableStateOf<Boolean?>(null) }
     // The savings rate is typed in the display currency; amount is the euro amount of the plan
-    val amount = Fmt.ausEingabe(parseAmount(input))
+    val amount = Fmt.eurosFromInput(parseAmount(input))
     val valid = amount >= 1.0 && amount <= 10_000.0
 
     ModalBottomSheet(
@@ -76,22 +76,22 @@ fun PlanSheet(state: AppState, symbol: String, name: String, onDismiss: () -> Un
                 Spacer(Modifier.width(12.dp))
                 Column {
                     Text(S.savingsPlan, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    NamenText(name, style = MaterialTheme.typography.titleMedium)
+                    NameText(name, style = MaterialTheme.typography.titleMedium)
                 }
             }
             Spacer(Modifier.height(22.dp))
 
             when (step) {
                 PlanStep.AMOUNT -> {
-                    BetragText(Fmt.eingabeText(displayAmount(input)), style = MaterialTheme.typography.displayLarge, modifier = Modifier.fillMaxWidth())
+                    AmountText(Fmt.inputCurrencyText(displayAmount(input)), style = MaterialTheme.typography.displayLarge, modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.height(16.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(25.0, 50.0, 100.0, 250.0).forEach { v ->
                             val aktiv = parseAmount(input) == v
                             Box(
-                                Modifier.weight(1f).auswahlChip(aktiv, horizontal = 4.dp) { input = v.toInt().toString() },
+                                Modifier.weight(1f).selectionChip(aktiv, horizontal = 4.dp) { input = v.toInt().toString() },
                                 contentAlignment = Alignment.Center,
-                            ) { Text(Fmt.rund(v, 0), style = MaterialTheme.typography.labelLarge, color = auswahlChipSchrift(aktiv)) }
+                            ) { Text(Fmt.rounded(v, 0), style = MaterialTheme.typography.labelLarge, color = selectionChipTextColor(aktiv)) }
                         }
                     }
                     // Interval right here, as a swipeable row
@@ -105,7 +105,7 @@ fun PlanSheet(state: AppState, symbol: String, name: String, onDismiss: () -> Un
                     Spacer(Modifier.height(18.dp))
                     FloatingPill(label = S.next, enabled = valid, modifier = Modifier.fillMaxWidth()) {
                         // A day that does not exist for the new interval falls back to the default
-                        day = SparplanVorgabe.tagFuer(interval, day)
+                        day = SparplanVorgabe.validDayFor(interval, day)
                         wahl = null
                         step = PlanStep.REVIEW
                     }
@@ -113,10 +113,10 @@ fun PlanSheet(state: AppState, symbol: String, name: String, onDismiss: () -> Un
                 PlanStep.REVIEW -> {
                     val preview = SavingsPlan("preview", symbol, name, amount, day, createdAt = System.currentTimeMillis(), interval = interval, uhrzeit = uhrzeit)
                     val next = Trading.nextExecution(preview, System.currentTimeMillis())
-                    val tage = SparplanVorgabe.tage(interval)
+                    val tage = SparplanVorgabe.daysOf(interval)
                     Text(S.overview, style = MaterialTheme.typography.headlineSmall)
                     Spacer(Modifier.height(8.dp))
-                    KeyValueRow(S.savingsRate, Fmt.euro(amount), onClick = { step = PlanStep.AMOUNT })
+                    KeyValueRow(S.savingsRate, Fmt.parseEuroAmount(amount), onClick = { step = PlanStep.AMOUNT })
                     KeyValueRow(S.interval, S.intervalLabel(interval), onClick = { step = PlanStep.AMOUNT })
                     if (tage.isNotEmpty()) {
                         KeyValueRow(S.executionDay, S.onDay(day), onClick = { wahl = if (wahl == PlanWahl.TAG) null else PlanWahl.TAG })
@@ -130,27 +130,27 @@ fun PlanSheet(state: AppState, symbol: String, name: String, onDismiss: () -> Un
                         }
                     }
                     if (interval == PlanInterval.BIWEEKLY) KeyValueRow(S.executionDays, S.intervalBiweeklyDays)
-                    KeyValueRow(S.planUhrzeit, uhrzeitText(uhrzeit), onClick = { wahl = if (wahl == PlanWahl.UHRZEIT) null else PlanWahl.UHRZEIT })
+                    KeyValueRow(S.planUhrzeit, planTimeText(uhrzeit), onClick = { wahl = if (wahl == PlanWahl.UHRZEIT) null else PlanWahl.UHRZEIT })
                     if (wahl == PlanWahl.UHRZEIT) {
-                        UhrzeitWahl(uhrzeit) { uhrzeit = it; wahl = null }
+                        TimeOfDayChoice(uhrzeit) { uhrzeit = it; wahl = null }
                         Spacer(Modifier.height(8.dp))
                     }
                     KeyValueRow(S.firstExecution, if (next <= 0) "–" else if (uhrzeit >= 0) Fmt.dateTime(next) else Fmt.date(next))
-                    KeyValueRow(S.fee, Fmt.euro(0.0))
+                    KeyValueRow(S.fee, Fmt.parseEuroAmount(0.0))
                     KeyValueRow(S.paymentMethod, S.cashAccount)
                     // Deposits extrapolated, without a price assumption (882)
-                    val jeJahr = amount * app.tryfolio.engine.Runde8aLogik.einzahlungenJeJahr(interval)
-                    KeyValueRow(app.tryfolio.i18n.Runde8aTexte.t("pl.proJahr"), Fmt.euro(jeJahr))
-                    KeyValueRow(app.tryfolio.i18n.Runde8aTexte.t("pl.zehn"), Fmt.euro(jeJahr * 10))
-                    WiederanlageZeile(state, symbol, wiederanlage) { wiederanlage = it }
+                    val jeJahr = amount * app.tryfolio.engine.Runde8aLogik.depositsPerYear(interval)
+                    KeyValueRow(app.tryfolio.i18n.Runde8aTexte.t("pl.proJahr"), Fmt.parseEuroAmount(jeJahr))
+                    KeyValueRow(app.tryfolio.i18n.Runde8aTexte.t("pl.zehn"), Fmt.parseEuroAmount(jeJahr * 10))
+                    ReinvestmentRow(state, symbol, wiederanlage) { wiederanlage = it }
                     // Explanation behind the info icon; the sheet already has a 20 dp margin
-                    HinweisInfo(S.planNote, modifier = Modifier.offset(x = (-20).dp))
+                    NoteInfo(S.planNote, modifier = Modifier.offset(x = (-20).dp))
                     Spacer(Modifier.height(18.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         FloatingPill(label = S.back, filled = false, modifier = Modifier.weight(1f)) { step = PlanStep.AMOUNT }
                         FloatingPill(label = S.create, modifier = Modifier.weight(1f)) {
                             if (state.addPlan(symbol, name, amount, day, interval, uhrzeit)) {
-                                wiederanlage?.let { state.wiederanlageSetzen(symbol, it) }
+                                wiederanlage?.let { state.setReinvest(symbol, it) }
                                 onDismiss()
                             }
                         }
@@ -184,25 +184,25 @@ fun ManagePlanSheet(state: AppState, plan: SavingsPlan, onDismiss: () -> Unit) {
                 Spacer(Modifier.width(12.dp))
                 Column {
                     Text(S.managePlan, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    NamenText(plan.name, style = MaterialTheme.typography.titleMedium)
+                    NameText(plan.name, style = MaterialTheme.typography.titleMedium)
                 }
             }
             Spacer(Modifier.height(14.dp))
             when {
                 editAmount -> {
-                    BetragText(Fmt.eingabeText(displayAmount(input)), style = MaterialTheme.typography.displayLarge, modifier = Modifier.fillMaxWidth())
+                    AmountText(Fmt.inputCurrencyText(displayAmount(input)), style = MaterialTheme.typography.displayLarge, modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.height(12.dp))
                     Keypad(allowDecimal = true, onDigit = { input = appendDigit(input, it) }, onBackspace = { input = input.dropLast(1) })
                     Spacer(Modifier.height(16.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         FloatingPill(label = S.cancel, filled = false, modifier = Modifier.weight(1f)) { editAmount = false }
-                        FloatingPill(label = S.save, enabled = Fmt.ausEingabe(parseAmount(input)) in 1.0..10_000.0, modifier = Modifier.weight(1f)) {
-                            state.updatePlan(plan.id, amount = Fmt.ausEingabe(parseAmount(input))); editAmount = false
+                        FloatingPill(label = S.save, enabled = Fmt.eurosFromInput(parseAmount(input)) in 1.0..10_000.0, modifier = Modifier.weight(1f)) {
+                            state.updatePlan(plan.id, amount = Fmt.eurosFromInput(parseAmount(input))); editAmount = false
                         }
                     }
                 }
                 editUhrzeit -> {
-                    UhrzeitWahl(plan.uhrzeit) { state.updatePlan(plan.id, uhrzeit = it); editUhrzeit = false }
+                    TimeOfDayChoice(plan.uhrzeit) { state.updatePlan(plan.id, uhrzeit = it); editUhrzeit = false }
                     Spacer(Modifier.height(12.dp))
                     FloatingPill(label = S.cancel, filled = false, modifier = Modifier.fillMaxWidth()) { editUhrzeit = false }
                 }
@@ -214,18 +214,18 @@ fun ManagePlanSheet(state: AppState, plan: SavingsPlan, onDismiss: () -> Unit) {
                     FloatingPill(label = S.cancel, filled = false, modifier = Modifier.fillMaxWidth()) { editInterval = false }
                 }
                 else -> {
-                    KeyValueRow(S.savingsRate, Fmt.euro(plan.amount))
+                    KeyValueRow(S.savingsRate, Fmt.parseEuroAmount(plan.amount))
                     KeyValueRow(S.interval, S.intervalLabel(plan.interval))
                     if (plan.interval == PlanInterval.MONTHLY || plan.interval == PlanInterval.QUARTERLY) KeyValueRow(S.executionDay, S.onDay(plan.dayOfMonth))
                     KeyValueRow(S.status, if (plan.paused) S.paused else S.active)
-                    KeyValueRow(S.planUhrzeit, uhrzeitText(plan.uhrzeit))
+                    KeyValueRow(S.planUhrzeit, planTimeText(plan.uhrzeit))
                     KeyValueRow(S.nextExecution, if (next <= 0) "–" else if (plan.uhrzeit >= 0) Fmt.dateTime(next) else Fmt.date(next))
                     KeyValueRow(S.executions, plan.executions.toString())
-                    KeyValueRow(S.investedSoFar, Fmt.euro(plan.invested))
+                    KeyValueRow(S.investedSoFar, Fmt.parseEuroAmount(plan.invested))
                     if (plan.lastFailed > 0) KeyValueRow(S.lastFailure, Fmt.date(plan.lastFailed), valueColor = MaterialTheme.colorScheme.error)
-                    WiederanlageZeile(state, plan.symbol)
+                    ReinvestmentRow(state, plan.symbol)
                     Spacer(Modifier.height(10.dp))
-                    ActionLine(S.changeRate) { input = app.tryfolio.engine.Runde8aLogik.eingabeVorgabe(Fmt.zurEingabe(plan.amount)); editAmount = true }
+                    ActionLine(S.changeRate) { input = app.tryfolio.engine.Runde8aLogik.inputDefault(Fmt.eurosToInput(plan.amount)); editAmount = true }
                     ActionLine(S.changeInterval) { editInterval = true }
                     ActionLine(S.planUhrzeitAendern) { editUhrzeit = true }
                     ActionLine(if (plan.paused) S.resume else S.pause) { state.updatePlan(plan.id, paused = !plan.paused) }
@@ -241,7 +241,7 @@ fun ManagePlanSheet(state: AppState, plan: SavingsPlan, onDismiss: () -> Unit) {
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
             shape = RoundedCornerShape(Radius.card),
             title = { Text(S.deletePlanTitle) },
-            text = { Text(app.tryfolio.i18n.Runde8aTexte.t("pl.loeschen", plan.name, Fmt.euro(plan.amount), S.intervalLabel(plan.interval).lowercase())) },
+            text = { Text(app.tryfolio.i18n.Runde8aTexte.t("pl.loeschen", plan.name, Fmt.parseEuroAmount(plan.amount), S.intervalLabel(plan.interval).lowercase())) },
             confirmButton = { TextButton(onClick = { state.removePlan(plan.id); confirmDelete = false; onDismiss() }) { Text(S.delete) } },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(S.cancel) } },
         )
@@ -249,7 +249,7 @@ fun ManagePlanSheet(state: AppState, plan: SavingsPlan, onDismiss: () -> Unit) {
 }
 
 // Monthly total of the running savings plans.
-internal fun planMonatlich(plans: List<SavingsPlan>): Double = plans.filter { !it.paused }.sumOf { p ->
+internal fun monthlyPlanTotal(plans: List<SavingsPlan>): Double = plans.filter { !it.paused }.sumOf { p ->
     when (p.interval) {
         PlanInterval.WEEKLY -> p.amount * 52 / 12
         PlanInterval.BIWEEKLY -> p.amount * 2
@@ -260,19 +260,19 @@ internal fun planMonatlich(plans: List<SavingsPlan>): Double = plans.filter { !i
 
 // „Sparplaene“ (savings plans) tab of the Orders page: list of all savings plans, the button leads to choosing a security.
 @Composable
-internal fun PlaeneSeite(state: AppState, liste: LazyListState, onSearch: () -> Unit) {
+internal fun PlansPage(state: AppState, liste: LazyListState, onSearch: () -> Unit) {
     val account by state.account.collectAsStateWithLifecycle()
     var manage by remember { mutableStateOf<SavingsPlan?>(null) }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxWidth(), state = liste) {
             item {
-                ReiterHinweis(if (account.plans.isEmpty()) S.noPlans else S.perMonthPlans(Fmt.euro(planMonatlich(account.plans), 0), account.plans.size))
+                TabNote(if (account.plans.isEmpty()) S.noPlans else S.perMonthPlans(Fmt.parseEuroAmount(monthlyPlanTotal(account.plans), 0), account.plans.size))
                 Spacer(Modifier.height(8.dp))
             }
             itemsIndexed(account.plans, key = { _, p -> p.id }) { zeile, plan ->
                 val next = Trading.nextExecution(plan, System.currentTimeMillis())
                 Column {
-                if (zeile > 0) Trennlinie()
+                if (zeile > 0) SeparatorLine()
                 Row(
                     Modifier.fillMaxWidth().clickable { manage = plan }.padding(horizontal = 20.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -280,16 +280,16 @@ internal fun PlaeneSeite(state: AppState, liste: LazyListState, onSearch: () -> 
                     InstrumentLogo(state, plan.symbol, plan.name, size = 40)
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
-                        NamenText(plan.name, style = MaterialTheme.typography.titleSmall)
+                        NameText(plan.name, style = MaterialTheme.typography.titleSmall)
                         Text(
-                            if (plan.paused) "${S.paused}  ${S.intervalLabel(plan.interval)}" else "${S.intervalLabel(plan.interval)}  ${S.nextOn(if (next <= 0) "–" else Fmt.dayMonth(next) + if (plan.uhrzeit >= 0) ", " + uhrzeitText(plan.uhrzeit) else "")}",
+                            if (plan.paused) "${S.paused}  ${S.intervalLabel(plan.interval)}" else "${S.intervalLabel(plan.interval)}  ${S.nextOn(if (next <= 0) "–" else Fmt.dayMonth(next) + if (plan.uhrzeit >= 0) ", " + planTimeText(plan.uhrzeit) else "")}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     Column(horizontalAlignment = Alignment.End) {
-                        Text(Fmt.euro(plan.amount, 0), style = MaterialTheme.typography.titleSmall)
-                        Text(S.investedAmount(Fmt.euro(plan.invested, 0)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(Fmt.parseEuroAmount(plan.amount, 0), style = MaterialTheme.typography.titleSmall)
+                        Text(S.investedAmount(Fmt.parseEuroAmount(plan.invested, 0)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 }
@@ -310,24 +310,24 @@ internal fun PlaeneSeite(state: AppState, liste: LazyListState, onSearch: () -> 
 private val PLAN_UHRZEITEN = listOf(8, 9, 10, 12, 14, 16, 18, 20).map { it * 60 }
 
 // Time of a savings plan, e.g. „10:00 Uhr“; without a time „Automatisch“ (automatic).
-fun uhrzeitText(minuten: Int): String =
+fun planTimeText(minuten: Int): String =
     if (minuten !in 0 until 24 * 60) S.planUhrzeitAuto
-    else S.planUhrzeitWert((minuten / 60).toString().padStart(2, '0') + ":" + (minuten % 60).toString().padStart(2, '0'))
+    else S.planTimeValue((minuten / 60).toString().padStart(2, '0') + ":" + (minuten % 60).toString().padStart(2, '0'))
 
 // Automatic or a fixed time, plus the note on when it is executed.
 @Composable
-private fun UhrzeitWahl(gewaehlt: Int, onWahl: (Int) -> Unit) {
+private fun TimeOfDayChoice(gewaehlt: Int, onWahl: (Int) -> Unit) {
     OptionRow(S.planUhrzeitAuto, S.planUhrzeitAutoText, selected = gewaehlt !in 0 until 24 * 60) { onWahl(-1) }
     Spacer(Modifier.height(8.dp))
     PLAN_UHRZEITEN.chunked(4).forEach { reihe ->
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             reihe.forEach { m ->
                 val aktiv = m == gewaehlt
-                Box(Modifier.weight(1f).auswahlChip(aktiv, horizontal = 4.dp) { onWahl(m) }, contentAlignment = Alignment.Center) {
-                    Text((m / 60).toString().padStart(2, '0') + ":00", style = MaterialTheme.typography.labelMedium, color = auswahlChipSchrift(aktiv))
+                Box(Modifier.weight(1f).selectionChip(aktiv, horizontal = 4.dp) { onWahl(m) }, contentAlignment = Alignment.Center) {
+                    Text((m / 60).toString().padStart(2, '0') + ":00", style = MaterialTheme.typography.labelMedium, color = selectionChipTextColor(aktiv))
                 }
             }
         }
     }
-    HinweisInfo(S.planUhrzeitHinweis, modifier = Modifier.padding(top = 6.dp).offset(x = (-20).dp))
+    NoteInfo(S.planUhrzeitHinweis, modifier = Modifier.padding(top = 6.dp).offset(x = (-20).dp))
 }

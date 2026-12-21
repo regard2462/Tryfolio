@@ -30,63 +30,63 @@ internal object ZyklenAbruf {
     // Signs of the early warning and the FRED series that gives the same value as a substitute
     val ERSATZ_FRED = mapOf("ZINSKURVE" to "T10Y3M", "SAHM" to "SAHMREALTIME", "HOCHZINS" to "BAMLH0A0HYM2", "STRESS" to "STLFSI4")
 
-    fun weltbankAdresse(land: String) = "https://api.worldbank.org/v2/country/$land/indicator/$WELTBANK_KENNZAHL?format=json&per_page=100"
+    fun worldBankUrl(land: String) = "https://api.worldbank.org/v2/country/$land/indicator/$WELTBANK_KENNZAHL?format=json&per_page=100"
 
     // Annual values of the World Bank as (month number of January, value), oldest first; response: [ {Seite}, [ {date, value}, ... ] ]
-    fun weltbankLesen(text: String): List<Pair<Int, Double>> = runCatching {
+    fun parseWorldBank(text: String): List<Pair<Int, Double>> = runCatching {
         val liste = (Json.parseToJsonElement(text) as? JsonArray)?.getOrNull(1) as? JsonArray ?: return emptyList()
         liste.mapNotNull { e ->
             val o = e as? JsonObject ?: return@mapNotNull null
             val v = o["value"]?.takeIf { it !is JsonNull }?.let { (it as? JsonPrimitive)?.doubleOrNull } ?: return@mapNotNull null
             val j = (o["date"] as? JsonPrimitive)?.content?.take(4)?.toIntOrNull() ?: return@mapNotNull null
-            Zyklen.monat(j, 1) to v
+            Zyklen.monthOf(j, 1) to v
         }.sortedBy { it.first }
     }.getOrDefault(emptyList())
 
-    private suspend fun fred(id: String, von: LocalDate): List<Pair<Int, Double>> = runCatching {
+    private suspend fun fredAnnualSeries(id: String, von: LocalDate): List<Pair<Int, Double>> = runCatching {
         FredAbruf.geteilt("zyklen:$id:$von") {
-            HistorieSpeicher.netz.anfrage(
-                Fruehindikatoren.fredAdresse(von, id), mapOf("Accept" to "text/csv", "User-Agent" to Ersatzabrufe.KENNUNG), max = 2_000_000,
-            ).takeIf { it.ok }?.text?.let(Fruehindikatoren::fredLesen)
+            HistorieSpeicher.netz.buildRequest(
+                Fruehindikatoren.fredUrl(von, id), mapOf("Accept" to "text/csv", "User-Agent" to Ersatzabrufe.KENNUNG), max = 2_000_000,
+            ).takeIf { it.ok }?.text?.let(Fruehindikatoren::parseFredSeries)
         }
-    }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()?.let { Zyklen.monatlich(it) }.orEmpty()
+    }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()?.let { Zyklen.monthlySeries(it) }.orEmpty()
 
-    private suspend fun weltbank(land: String): List<Pair<Int, Double>> = runCatching {
+    private suspend fun worldBankSeries(land: String): List<Pair<Int, Double>> = runCatching {
         FredAbruf.geteilt("zyklen:wb:$land") {
-            HistorieSpeicher.netz.anfrage(weltbankAdresse(land), mapOf("User-Agent" to Ersatzabrufe.KENNUNG), max = 500_000)
-                .takeIf { it.ok }?.text?.let(::weltbankLesen)
+            HistorieSpeicher.netz.buildRequest(worldBankUrl(land), mapOf("User-Agent" to Ersatzabrufe.KENNUNG), max = 500_000)
+                .takeIf { it.ok }?.text?.let(::parseWorldBank)
         }
     }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull().orEmpty()
 
     // Computes a cycle with freshly fetched series. land: alpha-3 for the cycle of the countries. null if the main series is missing.
-    suspend fun rechne(state: AppState, d: ZyklenKatalog.Def, land: String? = null, mitAnzeichen: Boolean = true): ZyklenKatalog.Ergebnis? = coroutineScope {
+    suspend fun computeCycle(state: AppState, d: ZyklenKatalog.Def, land: String? = null, mitAnzeichen: Boolean = true): ZyklenKatalog.Ergebnis? = coroutineScope {
         val heute = LocalDate.now(ZoneOffset.UTC)
         val kurz = heute.minusYears(4)
         val haupt = async {
             when (d.quelle) {
-                ZyklenKatalog.Quelle.FRED -> fred(d.reihe, LANG)
-                ZyklenKatalog.Quelle.WELTBANK -> weltbank(d.reihe)
-                ZyklenKatalog.Quelle.CLI -> land?.let { fred(ZyklenKatalog.cliReihe(it), LANG) }.orEmpty()
+                ZyklenKatalog.Quelle.FRED -> fredAnnualSeries(d.reihe, LANG)
+                ZyklenKatalog.Quelle.WELTBANK -> worldBankSeries(d.reihe)
+                ZyklenKatalog.Quelle.CLI -> land?.let { fredAnnualSeries(ZyklenKatalog.cliSeriesId(it), LANG) }.orEmpty()
                 ZyklenKatalog.Quelle.NBER -> emptyList()
             }
         }
-        val fredIds = if (!mitAnzeichen) emptyList() else ZyklenKatalog.fredReihen(d).filter { it != d.reihe || d.quelle != ZyklenKatalog.Quelle.FRED }
-        val fredAndere = fredIds.map { id -> id to async { fred(id, kurz) } }
-        val wbIds = if (!mitAnzeichen) emptyList() else ZyklenKatalog.weltbankReihen(d).filter { it != d.reihe || d.quelle != ZyklenKatalog.Quelle.WELTBANK }
-        val wbAndere = wbIds.map { id -> id to async { weltbank(id) } }
+        val fredIds = if (!mitAnzeichen) emptyList() else ZyklenKatalog.fredSeriesIds(d).filter { it != d.reihe || d.quelle != ZyklenKatalog.Quelle.FRED }
+        val fredAndere = fredIds.map { id -> id to async { fredAnnualSeries(id, kurz) } }
+        val wbIds = if (!mitAnzeichen) emptyList() else ZyklenKatalog.worldBankSeriesIds(d).filter { it != d.reihe || d.quelle != ZyklenKatalog.Quelle.WELTBANK }
+        val wbAndere = wbIds.map { id -> id to async { worldBankSeries(id) } }
         val brauchtZeichen = mitAnzeichen && d.anzeichen.any { it.quelle in ZyklenKatalog.ZEICHEN }
         val zeichen = async {
             if (!brauchtZeichen) emptyMap() else {
                 val m = HashMap<String, Double>()
-                runCatching { state.fruehwarnung() }.getOrDefault(emptyList()).forEach { m[it.schluessel.uppercase()] = it.wert }
+                runCatching { state.earlyWarning() }.getOrDefault(emptyList()).forEach { m[it.schluessel.uppercase()] = it.wert }
                 // If a sign of the early warning is missing (source currently not reachable), FRED delivers the same value
                 for ((zeichen, id) in ERSATZ_FRED) {
                     if (zeichen in m || d.anzeichen.none { it.quelle == zeichen }) continue
-                    fred(id, kurz).lastOrNull()?.second?.let { m[zeichen] = it }
+                    fredAnnualSeries(id, kurz).lastOrNull()?.second?.let { m[zeichen] = it }
                 }
                 if (d.anzeichen.any { it.quelle == ZyklenKatalog.NYFED }) {
-                    val r = runCatching { state.nyFedRezession() }.getOrNull() ?: nyFedRezessionBekannt()
-                    r?.let { app.tryfolio.engine.RezessionNyFed.aktuell(it) }?.let { m[ZyklenKatalog.NYFED] = it.second }
+                    val r = runCatching { state.nyFedRecession() }.getOrNull() ?: knownNyFedRecession()
+                    r?.let { app.tryfolio.engine.RezessionNyFed.currentOne(it) }?.let { m[ZyklenKatalog.NYFED] = it.second }
                 }
                 m
             }
@@ -99,10 +99,10 @@ internal object ZyklenAbruf {
         if (d.quelle == ZyklenKatalog.Quelle.FRED) reihen[d.reihe] = h
         if (d.quelle == ZyklenKatalog.Quelle.WELTBANK) reihen["WB:${d.reihe}"] = h
         val daten = ZyklenKatalog.Daten(reihen, zeichen.await())
-        val datei = nyFedRezessionBekannt()
-        val rezessionen = ZyklenKatalog.nberListe(Weisheiten.NBER, datei)
-        val jetzt = Zyklen.monat(heute.year, heute.monthValue)
+        val datei = knownNyFedRecession()
+        val rezessionen = ZyklenKatalog.nberRecessionList(Weisheiten.NBER, datei)
+        val jetzt = Zyklen.monthOf(heute.year, heute.monthValue)
         if (d.quelle != ZyklenKatalog.Quelle.NBER && h.isEmpty()) null
-        else ZyklenKatalog.rechne(d, h, daten, rezessionen, jetzt, land)
+        else ZyklenKatalog.computeCycle(d, h, daten, rezessionen, jetzt, land)
     }
 }

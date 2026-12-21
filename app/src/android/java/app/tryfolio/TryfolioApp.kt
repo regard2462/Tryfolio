@@ -32,20 +32,20 @@ class TryfolioApp : Application() {
         super.onCreate()
         Plattform.init(this)
         // Error log and crash catcher for the error report (local, nothing is sent)
-        runCatching { app.tryfolio.plattform.fehlerprotokollInstallieren(this) }
+        runCatching { app.tryfolio.plattform.installErrorLog(this) }
         // Parquet with ZSTD (import of option chains)
-        runCatching { app.tryfolio.plattform.ParquetZstd.installieren() }
+        runCatching { app.tryfolio.plattform.ParquetZstd.installIt() }
         // Before every widget draw: old sentiment widgets without a selection keep the stocks, new ones show the overall sentiment
-        runCatching { app.tryfolio.plattform.Widgets.barometerAltbestand(this) }
+        runCatching { app.tryfolio.plattform.Widgets.migrateLegacyBarometer(this) }
         container = AppContainer(this)
-        runCatching { app.tryfolio.plattform.CopyPruefung.planen(this) }
-        runCatching { app.tryfolio.plattform.NewsPruefung.planen(this) }
+        runCatching { app.tryfolio.plattform.CopyPruefung.scheduleRun(this) }
+        runCatching { app.tryfolio.plattform.NewsPruefung.scheduleRun(this) }
         // Daily review at the chosen time: at startup only schedule if nothing is scheduled yet (a running
         // job starts the app itself), reschedule on every change
         container.scope.launch {
             var erster = true
             container.settings.flow.map { it.tagesrueckblick to it.rueckblickMinute }.distinctUntilChanged().collect { (an, ab) ->
-                runCatching { app.tryfolio.plattform.RueckblickPlanung.planen(this@TryfolioApp, an, ab, ersetzen = !erster) }
+                runCatching { app.tryfolio.plattform.RueckblickPlanung.scheduleRun(this@TryfolioApp, an, ab, ersetzen = !erster) }
                 erster = false
             }
         }
@@ -66,26 +66,26 @@ class TryfolioApp : Application() {
         app.tryfolio.engine.KursLeisteHaken.erlaubt = { container.notifier.canNotify() }
         container.scope.launch {
             container.settings.flow.map { it.kursLeisteAn to it.kursLeisteWerte }.distinctUntilChanged().collectLatest { (an, _) ->
-                runCatching { app.tryfolio.plattform.KursLeisteMitteilung.planen(this@TryfolioApp, an) }
+                runCatching { app.tryfolio.plattform.KursLeisteMitteilung.scheduleRun(this@TryfolioApp, an) }
                 if (!an) return@collectLatest
                 val s = container.settings.flow.first()
                 var erster = true
                 // With the app open from the observed prices, on the first pass without fresh prices once by fetch
                 while (true) {
-                    val live = runCatching { container.state.kursLeisteLive(s) }.getOrDefault(emptyList())
-                    val werte = if (live.isNotEmpty() || !erster) live else runCatching { container.state.kursLeisteHolen(s) }.getOrDefault(emptyList())
-                    app.tryfolio.plattform.KursLeisteMitteilung.zeigen(this@TryfolioApp, werte)
+                    val live = runCatching { container.state.liveTickerRows(s) }.getOrDefault(emptyList())
+                    val werte = if (live.isNotEmpty() || !erster) live else runCatching { container.state.fetchTickerRows(s) }.getOrDefault(emptyList())
+                    app.tryfolio.plattform.KursLeisteMitteilung.showIt(this@TryfolioApp, werte)
                     erster = false
                     delay(30_000L)
                 }
             }
         }
         // Look for a new version once a day
-        runCatching { app.tryfolio.plattform.UpdatePruefung.planen(this) }
+        runCatching { app.tryfolio.plattform.UpdatePruefung.scheduleRun(this) }
         // Update widgets in the background as long as any are on the home screen
-        runCatching { app.tryfolio.plattform.Widgets.planen(this) }
+        runCatching { app.tryfolio.plattform.Widgets.scheduleRun(this) }
         // Preload the stock finder in the background
-        runCatching { app.tryfolio.plattform.FinderVorladen.planen(this) }
+        runCatching { app.tryfolio.plattform.FinderVorladen.scheduleRun(this) }
     }
 }
 
@@ -101,7 +101,7 @@ class AppContainer(anwendung: Application) {
     val settings = SettingsStore(anwendung.dataStore)
 
     // Language and appearance must be fixed before the first frame, so read once here in a blocking way.
-    val initialSettings = runCatching { runBlocking { settings.startEinstellungen() } }.getOrDefault(app.tryfolio.data.Settings())
+    val initialSettings = runCatching { runBlocking { settings.readInitialSettings() } }.getOrDefault(app.tryfolio.data.Settings())
 
     val store = Store(anwendung.filesDir, scope)
     val api = MarketApi()

@@ -9,7 +9,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Version 5.93: Australia (ASX) only via the PDF reader (asxLesen) and the assignment of imported reports; holen
+// Version 5.93: Australia (ASX) only via the PDF reader (parseAsxFiling) and the assignment of imported reports; holen
 // returns an empty list without network fetch.
 class Fassung593AsxTest {
 
@@ -20,17 +20,17 @@ class Fassung593AsxTest {
         override suspend fun bytes(url: String): ByteArray? { aufrufe++; return null }
     }
 
-    @Test fun holenAustralienOhneAbruf() = runBlocking {
-        val e = InsiderWelt.holen(ZaehlNetz, "BHP.AX", "AU000000BHP4", "BHP Group", java.time.LocalDate.of(2026, 10, 23))
+    @Test fun australiaWithoutRequest() = runBlocking {
+        val e = InsiderWelt.fetchOrGet(ZaehlNetz, "BHP.AX", "AU000000BHP4", "BHP Group", java.time.LocalDate.of(2026, 10, 23))
         assertNotNull(e)
         assertEquals("AU", e!!.first)
         assertTrue(e.second.isEmpty())
         assertEquals(0, ZaehlNetz.aufrufe)
     }
 
-    @Test fun zuordnungBleibt() {
-        assertEquals("AU" to "BHP", InsiderWelt.ort("BHP.AX", ""))
+    @Test fun assignmentStays() {
+        assertEquals("AU" to "BHP", InsiderWelt.placeOffset("BHP.AX", ""))
         val g = EuInsider.Geschaeft(e = "BHP Group Limited", isin = "", p = "X", d = "2026-10-21")
-        assertTrue(InsiderWelt.passt(g, "AU", "BHP", "", "BHP Group Ltd"))
+        assertTrue(InsiderWelt.fitsTo(g, "AU", "BHP", "", "BHP Group Ltd"))
     }
 }

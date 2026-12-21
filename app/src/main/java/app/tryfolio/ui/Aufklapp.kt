@@ -64,7 +64,7 @@ import androidx.compose.ui.semantics.semantics
 val LocalFlaeche = staticCompositionLocalOf { Color.Unspecified }
 
 @Composable
-fun flaeche(): Color = LocalFlaeche.current.takeOrElse { MaterialTheme.colorScheme.background }
+fun areaOf(): Color = LocalFlaeche.current.takeOrElse { MaterialTheme.colorScheme.background }
 
 // Collapsed, shows the first sentence or the first line; the last line runs out into a fade with arrow (0.68).
 // A tap expands and collapses again. Only really much text is expandable (0.77): running text with at most
@@ -73,17 +73,17 @@ fun flaeche(): Color = LocalFlaeche.current.takeOrElse { MaterialTheme.colorSche
 // The lines are measured before drawing, so that nothing jumps from shortened to full. Lists (nachZeile) show
 // only their first line when collapsed.
 @Composable
-fun AufklappText(
+fun ExpandableText(
     text: String,
     modifier: Modifier = Modifier,
     style: TextStyle = MaterialTheme.typography.bodySmall,
     color: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     nachZeile: Boolean = false,
-    flaeche: Color = flaeche(),
-) = AufklappTextGebunden(remember(text) { KlammerUmbruch.fuerAnzeige(text) }, modifier, style, color, nachZeile, flaeche)
+    flaeche: Color = areaOf(),
+) = BoundExpandableText(remember(text) { KlammerUmbruch.rowsForDisplay(text) }, modifier, style, color, nachZeile, flaeche)
 
 @Composable
-private fun AufklappTextGebunden(
+private fun BoundExpandableText(
     text: String,
     modifier: Modifier,
     style: TextStyle,
@@ -92,25 +92,25 @@ private fun AufklappTextGebunden(
     flaeche: Color,
 ) {
     // Note block (first line, below it bullet points): collapsed only the first line, never the first sentence with bullet points
-    val (kurz, rest) = remember(text, nachZeile) { if (nachZeile || istHinweisblock(text)) ersteZeile(text) else ersterSatz(text) }
+    val (kurz, rest) = remember(text, nachZeile) { if (nachZeile || isNoteBlock(text)) splitFirstLine(text) else firstSentence(text) }
     var offen by rememberSaveable(text) { mutableStateOf(false) }
     if (rest.isEmpty()) {
-        StichpunktText(text, modifier, style, color)
+        BulletText(text, modifier, style, color)
         return
     }
     val messer = rememberTextMeasurer()
     val dichte = LocalDensity.current
-    val einzug = remember(style, dichte) { with(dichte) { TextBreiten.breite(messer, STICHPUNKT, style, dichte).toSp() } }
-    val mitPunkten = Erklaertext.ausgezeichnet(text)
-    val luecke = erklaerLuecke(style)
+    val einzug = remember(style, dichte) { with(dichte) { TextBreiten.breadthOf(messer, STICHPUNKT, style, dichte).toSp() } }
+    val mitPunkten = Erklaertext.isMarkedUp(text)
+    val luecke = explainerGap(style)
     val kopf = MaterialTheme.colorScheme.onSurfaceVariant
-    val ganz = remember(text, einzug, luecke, kopf) { if (mitPunkten) stichpunkte(text, einzug, luecke, kopf) else AnnotatedString(text) }
+    val ganz = remember(text, einzug, luecke, kopf) { if (mitPunkten) bulletPoints(text, einzug, luecke, kopf) else AnnotatedString(text) }
     // Spacing between paragraphs does not count as text lines
-    val luecken = remember(text) { if (mitPunkten) Erklaertext.zaehlen(text).luecken else 0 }
+    val luecken = remember(text) { if (mitPunkten) Erklaertext.countThem(text).luecken else 0 }
     BoxWithConstraints(modifier) {
         val breite = constraints.maxWidth
         val begrenzt = constraints.hasBoundedWidth
-        val anfang = zugeklappt(kurz)
+        val anfang = collapsedText(kurz)
         // Lines of the visible beginning and lines that the whole text needs more
         val mass = remember(text, anfang, breite, begrenzt, style, einzug) {
             // [Scrolling] Line counts remembered per text, width and font: when the text comes back into view while scrolling, it is not wrapped again
@@ -118,24 +118,24 @@ private fun AufklappTextGebunden(
             val bekannt = synchronized(MASS_SPEICHER) { MASS_SPEICHER[schluessel] }
             if (bekannt != null) bekannt else {
                 val vorgabe = if (begrenzt) Constraints(maxWidth = breite) else Constraints()
-                val a = if (mitPunkten) stichpunkte(anfang, einzug, luecke, kopf) else AnnotatedString(anfang)
+                val a = if (mitPunkten) bulletPoints(anfang, einzug, luecke, kopf) else AnnotatedString(anfang)
                 val zk = messer.measure(a, style, constraints = vorgabe).lineCount.coerceAtLeast(1)
                 val zg = messer.measure(ganz, style, constraints = vorgabe, maxLines = maxOf(zk + UEBERHANG_MAX, GANZ_BIS_ZEILEN) + luecken + 1).lineCount
                 Triple(zk, zg - zk, zg).also { synchronized(MASS_SPEICHER) { if (MASS_SPEICHER.size >= 600) MASS_SPEICHER.clear(); MASS_SPEICHER[schluessel] = it } }
             }
         }
         if (mass.second <= UEBERHANG_MAX || (!nachZeile && mass.third - luecken <= GANZ_BIS_ZEILEN)) {
-            StichpunktText(text, Modifier, style, color)
+            BulletText(text, Modifier, style, color)
         } else {
             Column(Modifier.clickable(role = Role.Button, onClickLabel = if (offen) S.less else S.more) { offen = !offen }) {
-                if (offen) StichpunktText(text, style = style, color = color)
-                else BlendeText(ganz, zeilen = mass.first, style = style, color = color, flaeche = flaeche)
+                if (offen) BulletText(text, style = style, color = color)
+                else FadedText(ganz, zeilen = mass.first, style = style, color = color, flaeche = flaeche)
             }
         }
     }
 }
 
-// [Scrolling] Measured line counts of AufklappText, so that a newly created entry does not measure again.
+// [Scrolling] Measured line counts of ExpandableText, so that a newly created entry does not measure again.
 private data class MassSchluessel(
     val text: String, val anfang: String, val breite: Int, val begrenzt: Boolean, val stil: TextStyle, val einzug: TextUnit, val luecke: TextUnit,
     val dichte: androidx.compose.ui.unit.Density,
@@ -152,7 +152,7 @@ const val GANZ_BIS_ZEILEN = 10
 // Shows the whole text, but only as many lines as the visible beginning needs at the same width; the last
 // line runs into the fade.
 @Composable
-private fun BlendeText(ganz: AnnotatedString, zeilen: Int, style: TextStyle, color: Color, flaeche: Color) {
+private fun FadedText(ganz: AnnotatedString, zeilen: Int, style: TextStyle, color: Color, flaeche: Color) {
     val dichte = LocalDensity.current
     var letzteHoehe by remember { mutableStateOf(0f) }
     Box(Modifier.fillMaxWidth()) {
@@ -162,7 +162,7 @@ private fun BlendeText(ganz: AnnotatedString, zeilen: Int, style: TextStyle, col
                 letzteHoehe = l.getLineBottom(l.lineCount - 1) - l.getLineTop(l.lineCount - 1)
             },
         )
-        Blende(
+        FadeOverlay(
             flaeche, Modifier.align(Alignment.BottomEnd), klein = true,
             hoehe = if (letzteHoehe > 0f) with(dichte) { letzteHoehe.toDp() } else 18.dp,
         )
@@ -172,7 +172,7 @@ private fun BlendeText(ganz: AnnotatedString, zeilen: Int, style: TextStyle, col
 // Horizontal gradient into the surface colour with a small arrow downwards; large form for descriptions, small
 // for short note texts.
 @Composable
-fun Blende(flaeche: Color, modifier: Modifier = Modifier, klein: Boolean = true, hoehe: Dp = if (klein) 18.dp else 24.dp) {
+fun FadeOverlay(flaeche: Color, modifier: Modifier = Modifier, klein: Boolean = true, hoehe: Dp = if (klein) 18.dp else 24.dp) {
     Row(
         modifier.background(Brush.horizontalGradient(listOf(flaeche.copy(alpha = 0f), flaeche, flaeche)))
             .padding(start = if (klein) 28.dp else 36.dp).heightIn(min = hoehe),
@@ -187,13 +187,13 @@ fun Blende(flaeche: Color, modifier: Modifier = Modifier, klein: Boolean = true,
 // layout stays as with a simple text (weight, fixed width, alignment). From a limit of two lines, a text
 // that is only one line over the limit is also shown in full (UEBERHANG_MAX); it is measured in the layout, before drawing.
 @Composable
-fun AuslaufText(
+fun FadeOutText(
     text: String,
     maxLines: Int,
     modifier: Modifier = Modifier,
     style: TextStyle = MaterialTheme.typography.bodySmall,
     color: Color = Color.Unspecified,
-    flaeche: Color = flaeche(),
+    flaeche: Color = areaOf(),
     textAlign: TextAlign = TextAlign.Unspecified,
     fontWeight: FontWeight? = null,
 ) {
@@ -205,7 +205,7 @@ fun AuslaufText(
                     text, style = style, color = color, maxLines = maxLines, overflow = TextOverflow.Clip, textAlign = textAlign,
                     fontWeight = fontWeight, onTextLayout = { gekuerzt = it.hasVisualOverflow },
                 )
-                if (gekuerzt) Blende(flaeche)
+                if (gekuerzt) FadeOverlay(flaeche)
             },
             modifier = modifier,
             measurePolicy = AuslaufMass,
@@ -220,14 +220,14 @@ fun AuslaufText(
     Layout(
         content = {
             Text(text, style = style, color = color, maxLines = Int.MAX_VALUE, overflow = TextOverflow.Clip, textAlign = textAlign, fontWeight = fontWeight)
-            Blende(flaeche)
+            FadeOverlay(flaeche)
         },
         modifier = modifier,
         measurePolicy = mass,
     )
 }
 
-// Measure of AuslaufText from two lines: the TextMeasurer determines the lines. If the text has at most UEBERHANG_MAX
+// Measure of FadeOutText from two lines: the TextMeasurer determines the lines. If the text has at most UEBERHANG_MAX
 // lines more than allowed, it is shown in full; otherwise it is limited to the allowed lines and the fade sits at the bottom
 // right on it.
 private class AuslaufMessMass(
@@ -238,7 +238,7 @@ private class AuslaufMessMass(
 ) : MeasurePolicy {
     private class Plan(val hoehe: Int, val ersteBasis: Int, val letzteBasis: Int, val blende: Boolean)
 
-    private fun plan(d: androidx.compose.ui.unit.Density, richtung: androidx.compose.ui.unit.LayoutDirection, maxBreite: Int): Plan {
+    private fun planOf(d: androidx.compose.ui.unit.Density, richtung: androidx.compose.ui.unit.LayoutDirection, maxBreite: Int): Plan {
         val vorgabe = if (maxBreite == Constraints.Infinity) Constraints() else Constraints(maxWidth = maxBreite)
         val r = messer.measure(
             text, stil, overflow = TextOverflow.Clip, maxLines = maxLines + UEBERHANG_MAX + 1,
@@ -253,7 +253,7 @@ private class AuslaufMessMass(
     }
 
     override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
-        val p = plan(this, layoutDirection, constraints.maxWidth)
+        val p = planOf(this, layoutDirection, constraints.maxWidth)
         val hoehe = p.hoehe.coerceAtMost(constraints.maxHeight)
         val t = measurables[0].measure(Constraints(constraints.minWidth, constraints.maxWidth, 0, hoehe))
         val b = if (p.blende) measurables.getOrNull(1)?.measure(Constraints(maxWidth = t.width, maxHeight = t.height)) else null
@@ -267,11 +267,11 @@ private class AuslaufMessMass(
     }
     override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int) = measurables[0].minIntrinsicWidth(height)
     override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int) = measurables[0].maxIntrinsicWidth(height)
-    override fun IntrinsicMeasureScope.minIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int) = plan(this, layoutDirection, width).hoehe
-    override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int) = plan(this, layoutDirection, width).hoehe
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int) = planOf(this, layoutDirection, width).hoehe
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int) = planOf(this, layoutDirection, width).hoehe
 }
 
-// Measure of AuslaufText up to one line: size and baselines of the text, the fade sits at the bottom right on it. The intrinsics
+// Measure of FadeOutText up to one line: size and baselines of the text, the fade sits at the bottom right on it. The intrinsics
 // come from the text, so that rows with IntrinsicSize can keep computing.
 private object AuslaufMass : MeasurePolicy {
     override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
@@ -290,10 +290,10 @@ private object AuslaufMass : MeasurePolicy {
 
 // Whole text whose end is shortened (e.g. an excerpt or teaser): the last line runs out into the fade.
 @Composable
-fun MitBlende(gekuerzt: Boolean, modifier: Modifier = Modifier, flaeche: Color = flaeche(), klein: Boolean = true, inhalt: @Composable () -> Unit) {
+fun WithFade(gekuerzt: Boolean, modifier: Modifier = Modifier, flaeche: Color = areaOf(), klein: Boolean = true, inhalt: @Composable () -> Unit) {
     Box(modifier) {
         inhalt()
-        if (gekuerzt) Blende(flaeche, Modifier.align(Alignment.BottomEnd), klein = klein)
+        if (gekuerzt) FadeOverlay(flaeche, Modifier.align(Alignment.BottomEnd), klein = klein)
     }
 }
 
@@ -301,11 +301,11 @@ fun MitBlende(gekuerzt: Boolean, modifier: Modifier = Modifier, flaeche: Color =
 const val MEHR_AB = 160
 
 // Visible beginning of a collapsed text, without a character at the end; the fade shows that it continues.
-fun zugeklappt(kurz: String): String = kurz.trimEnd()
+fun collapsedText(kurz: String): String = kurz.trimEnd()
 
 // Arrow for expanding (5.97): collapsed it points to the right and turns downwards on expanding.
 @Composable
-fun AufklappPfeil(offen: Boolean, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurfaceVariant, hoehe: Dp = PfeilGroesse.ZEILE) {
+fun ExpandArrow(offen: Boolean, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurfaceVariant, hoehe: Dp = PfeilGroesse.ZEILE) {
     val dreh by animateFloatAsState(if (offen) 90f else 0f)
     Box(modifier.size(16.dp), contentAlignment = Alignment.Center) {
         ChevronRight(height = hoehe, color = color, modifier = Modifier.rotate(dreh))
@@ -314,7 +314,7 @@ fun AufklappPfeil(offen: Boolean, modifier: Modifier = Modifier, color: Color = 
 
 // Arrow below a shortened list (5.97): one tap shows the further entries, another collapses them again.
 @Composable
-fun ListenPfeil(offen: Boolean, modifier: Modifier = Modifier, label: String? = null, onClick: () -> Unit) {
+fun ListArrow(offen: Boolean, modifier: Modifier = Modifier, label: String? = null, onClick: () -> Unit) {
     Row(
         modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = if (offen) S.less else S.more, onClick = onClick)
             .semantics { contentDescription = if (offen) S.less else S.more }.heightIn(min = 48.dp).padding(horizontal = 20.dp),
@@ -327,18 +327,18 @@ fun ListenPfeil(offen: Boolean, modifier: Modifier = Modifier, label: String? = 
             Text(beschriftung, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
             Spacer(Modifier.width(6.dp))
         }
-        AufklappPfeil(offen)
+        ExpandArrow(offen)
     }
 }
 
 // Note block: an introductory line, directly below it bullet points with „• “.
-fun istHinweisblock(text: String): Boolean {
+fun isNoteBlock(text: String): Boolean {
     val z = text.split('\n')
     return z.size >= 2 && !z[0].startsWith(STICHPUNKT) && z[1].startsWith(STICHPUNKT)
 }
 
 // First line and rest, e.g. for enumerations with „•“. Single-line texts and short rests stay whole.
-fun ersteZeile(text: String): Pair<String, String> {
+fun splitFirstLine(text: String): Pair<String, String> {
     val schnitt = text.indexOf('\n')
     if (schnitt < 0) return text to ""
     if (text.length - schnitt - 1 < MEHR_AB) return text to ""
@@ -348,7 +348,7 @@ fun ersteZeile(text: String): Pair<String, String> {
 private val SATZENDE = Regex("(?<=[a-zäöüß0-9%)“”\"]{2})[.!?](?=\\s+[A-ZÄÖÜ„\"(0-9])")
 
 // Single-letter abbreviations like „z. B.“ do not split. Texts that are too short stay whole.
-fun ersterSatz(text: String): Pair<String, String> {
+fun firstSentence(text: String): Pair<String, String> {
     // A very short first sentence takes the next one along.
     val m = SATZENDE.findAll(text).firstOrNull { it.range.first + 1 >= 40 } ?: return text to ""
     val schnitt = m.range.first + 1
@@ -363,46 +363,46 @@ const val STICHPUNKT = "• "
 // a continuation line stands under the text and not under the bullet, highlighted terms, subheadings and
 // level scales. Text without markup stays as it is.
 @Composable
-fun StichpunktText(
+fun BulletText(
     text: String,
     modifier: Modifier = Modifier,
     style: TextStyle = MaterialTheme.typography.bodySmall,
     color: Color = MaterialTheme.colorScheme.onSurfaceVariant,
 ) {
-    StichpunktTextGebunden(remember(text) { KlammerUmbruch.fuerAnzeige(text) }, modifier, style, color)
+    BoundBulletText(remember(text) { KlammerUmbruch.rowsForDisplay(text) }, modifier, style, color)
 }
 
 @Composable
-private fun StichpunktTextGebunden(
+private fun BoundBulletText(
     text: String,
     modifier: Modifier,
     style: TextStyle,
     color: Color,
 ) {
-    if (!Erklaertext.ausgezeichnet(text)) {
+    if (!Erklaertext.isMarkedUp(text)) {
         Text(text, modifier = modifier, style = style, color = color)
         return
     }
     val messer = rememberTextMeasurer()
     val dichte = LocalDensity.current
-    val einzug = remember(style, dichte) { with(dichte) { TextBreiten.breite(messer, STICHPUNKT, style, dichte).toSp() } }
-    val luecke = erklaerLuecke(style)
+    val einzug = remember(style, dichte) { with(dichte) { TextBreiten.breadthOf(messer, STICHPUNKT, style, dichte).toSp() } }
+    val luecke = explainerGap(style)
     val kopf = MaterialTheme.colorScheme.onSurfaceVariant
-    val teile = remember(text) { erklaerTeile(Erklaertext.zerlegen(text)) }
+    val teile = remember(text) { explainerParts(Erklaertext.splitApart(text)) }
     if (teile.size == 1 && teile[0].skala == null) {
-        Text(remember(text, einzug, luecke, kopf) { stichpunkte(teile[0].bloecke, einzug, luecke, kopf) }, modifier = modifier, style = style, color = color)
+        Text(remember(text, einzug, luecke, kopf) { bulletPoints(teile[0].bloecke, einzug, luecke, kopf) }, modifier = modifier, style = style, color = color)
         return
     }
     Column(modifier) {
         for (teil in teile) {
-            if (teil.skala != null) ErklaerSkala(teil.skala)
-            else Text(remember(teil, einzug, luecke, kopf) { stichpunkte(teil.bloecke, einzug, luecke, kopf) }, style = style, color = color)
+            if (teil.skala != null) ExplainerScale(teil.skala)
+            else Text(remember(teil, einzug, luecke, kopf) { bulletPoints(teil.bloecke, einzug, luecke, kopf) }, style = style, color = color)
         }
     }
 }
 
 // Spacing between two paragraphs: half a line.
-fun erklaerLuecke(style: TextStyle): TextUnit = when {
+fun explainerGap(style: TextStyle): TextUnit = when {
     style.lineHeight.isSp -> style.lineHeight * 0.5f
     style.fontSize.isSp -> style.fontSize * 0.7f
     else -> TextUnit.Unspecified
@@ -412,28 +412,28 @@ fun erklaerLuecke(style: TextStyle): TextUnit = when {
 class ErklaerTeil(val bloecke: List<Erklaertext.Block>, val skala: Erklaertext.Skala?)
 
 // Splits the blocks at the scales; spacings directly before and after a scale are omitted, the scale brings its own.
-fun erklaerTeile(bloecke: List<Erklaertext.Block>): List<ErklaerTeil> {
+fun explainerParts(bloecke: List<Erklaertext.Block>): List<ErklaerTeil> {
     val aus = ArrayList<ErklaerTeil>()
     var lauf = ArrayList<Erklaertext.Block>()
-    fun schliessen() {
+    fun closeIt() {
         while (lauf.isNotEmpty() && lauf.last() is Erklaertext.Luecke) lauf.removeAt(lauf.size - 1)
         while (lauf.isNotEmpty() && lauf.first() is Erklaertext.Luecke) lauf.removeAt(0)
         if (lauf.isNotEmpty()) aus.add(ErklaerTeil(lauf, null))
         lauf = ArrayList()
     }
     for (b in bloecke) {
-        if (b is Erklaertext.Skala) { schliessen(); aus.add(ErklaerTeil(emptyList(), b)) } else lauf.add(b)
+        if (b is Erklaertext.Skala) { closeIt(); aus.add(ErklaerTeil(emptyList(), b)) } else lauf.add(b)
     }
-    schliessen()
+    closeIt()
     return aus
 }
 
 // One paragraph per block: bullet points with indent from the second line and highlighted term, subheadings
 // muted, empty lines as half-height spacing. A scale appears here only as a line of its levels (for measuring).
-fun stichpunkte(text: String, einzug: TextUnit, luecke: TextUnit = TextUnit.Unspecified, kopf: Color = Color.Unspecified): AnnotatedString =
-    stichpunkte(Erklaertext.zerlegen(text), einzug, luecke, kopf)
+fun bulletPoints(text: String, einzug: TextUnit, luecke: TextUnit = TextUnit.Unspecified, kopf: Color = Color.Unspecified): AnnotatedString =
+    bulletPoints(Erklaertext.splitApart(text), einzug, luecke, kopf)
 
-fun stichpunkte(bloecke: List<Erklaertext.Block>, einzug: TextUnit, luecke: TextUnit = TextUnit.Unspecified, kopf: Color = Color.Unspecified): AnnotatedString = buildAnnotatedString {
+fun bulletPoints(bloecke: List<Erklaertext.Block>, einzug: TextUnit, luecke: TextUnit = TextUnit.Unspecified, kopf: Color = Color.Unspecified): AnnotatedString = buildAnnotatedString {
     val punkt = ParagraphStyle(textIndent = TextIndent(firstLine = 0.sp, restLine = einzug))
     val normal = ParagraphStyle()
     for (b in bloecke) when (b) {

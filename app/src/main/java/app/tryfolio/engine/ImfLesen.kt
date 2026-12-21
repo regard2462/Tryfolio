@@ -61,18 +61,18 @@ internal object ImfLesen {
     private class Zeiger(val t: String) {
         var i = 0
 
-        fun weiss() { while (i < t.length && t[i].let { it == ' ' || it == '\n' || it == '\r' || it == '\t' }) i++ }
+        fun weissModel() { while (i < t.length && t[i].let { it == ' ' || it == '\n' || it == '\r' || it == '\t' }) i++ }
 
-        fun peek(): Char { weiss(); if (i >= t.length) throw Unverstanden(); return t[i] }
+        fun peek(): Char { weissModel(); if (i >= t.length) throw Unverstanden(); return t[i] }
 
-        fun erwarte(c: Char) { if (peek() != c) throw Unverstanden(); i++ }
+        fun expectChar(c: Char) { if (peek() != c) throw Unverstanden(); i++ }
 
         // Is the next character a c? Then it is read.
-        fun nimm(c: Char): Boolean { if (peek() == c) { i++; return true }; return false }
+        fun takeNext(c: Char): Boolean { if (peek() == c) { i++; return true }; return false }
 
         // Read a string (without escapes, otherwise not understood: the IMF keys have none)
         fun text(): String {
-            erwarte('"')
+            expectChar('"')
             val a = i
             while (i < t.length && t[i] != '"') { if (t[i] == '\\') throw Unverstanden(); i++ }
             if (i >= t.length) throw Unverstanden()
@@ -82,8 +82,8 @@ internal object ImfLesen {
         }
 
         // Year from a key "2026" without an intermediate string; null if it is not an integer
-        fun jahr(): Int? {
-            erwarte('"')
+        fun yearFor(): Int? {
+            expectChar('"')
             var n = 0; var stellen = 0; var ok = true
             while (i < t.length && t[i] != '"') {
                 val c = t[i]
@@ -100,7 +100,7 @@ internal object ImfLesen {
         var keine = false
 
         // Value of a year line: number (also as text) or null (then keine = true)
-        fun zahl(): Double {
+        fun numberFrom(): Double {
             keine = false
             val c = peek()
             if (c == '"') {
@@ -139,19 +139,19 @@ internal object ImfLesen {
         }
 
         // Skip any value
-        fun ueberspringe() {
+        fun skipWhitespace() {
             when (peek()) {
                 '{' -> {
                     i++
-                    if (nimm('}')) return
-                    do { text(); erwarte(':'); ueberspringe() } while (nimm(','))
-                    erwarte('}')
+                    if (takeNext('}')) return
+                    do { text(); expectChar(':'); skipWhitespace() } while (takeNext(','))
+                    expectChar('}')
                 }
                 '[' -> {
                     i++
-                    if (nimm(']')) return
-                    do { ueberspringe() } while (nimm(','))
-                    erwarte(']')
+                    if (takeNext(']')) return
+                    do { skipWhitespace() } while (takeNext(','))
+                    expectChar(']')
                 }
                 '"' -> {
                     i++
@@ -159,11 +159,11 @@ internal object ImfLesen {
                     if (i >= t.length) throw Unverstanden()
                     i++
                 }
-                else -> { weiss(); val a = i; while (i < t.length && t[i] != ',' && t[i] != '}' && t[i] != ']' && t[i] > ' ') i++; if (i == a) throw Unverstanden() }
+                else -> { weissModel(); val a = i; while (i < t.length && t[i] != ',' && t[i] != '}' && t[i] != ']' && t[i] > ' ') i++; if (i == a) throw Unverstanden() }
             }
         }
 
-        fun ganzzahl(): Long {
+        fun readInteger(): Long {
             peek()
             val a = i
             while (i < t.length && (t[i] in '0'..'9' || t[i] == '-')) i++
@@ -175,22 +175,22 @@ internal object ImfLesen {
     // A series {"jahr": zahl, ...}. netz: only years from ERSTES_JAHR; otherwise (stored state) all, a non-number is an error.
     private class Puffer { var jahre = IntArray(64); var werte = DoubleArray(64); var n = 0 }
 
-    private fun reihe(z: Zeiger, p: Puffer, netz: Boolean): Jahresreihe? {
+    private fun seriesOf(z: Zeiger, p: Puffer, netz: Boolean): Jahresreihe? {
         p.n = 0
-        z.erwarte('{')
-        if (!z.nimm('}')) {
+        z.expectChar('{')
+        if (!z.takeNext('}')) {
             do {
-                val j = z.jahr()
-                z.erwarte(':')
-                val v = z.zahl()
+                val j = z.yearFor()
+                z.expectChar(':')
+                val v = z.numberFrom()
                 if (j == null) { if (!netz) throw Unverstanden() }
                 else if (z.keine) { if (!netz) throw Unverstanden() }
                 else if (!netz || j >= Imf.ERSTES_JAHR) {
                     if (p.n == p.jahre.size) { p.jahre = p.jahre.copyOf(p.n * 2); p.werte = p.werte.copyOf(p.n * 2) }
                     p.jahre[p.n] = j; p.werte[p.n] = v; p.n++
                 }
-            } while (z.nimm(','))
-            z.erwarte('}')
+            } while (z.takeNext(','))
+            z.expectChar('}')
         }
         if (p.n == 0) return if (netz) null else Jahresreihe(IntArray(0), DoubleArray(0))
         // Ascending by year; duplicate years: the later value applies (as with a Map)
@@ -209,50 +209,50 @@ internal object ImfLesen {
     }
 
     // {"<Kennung>": {"<Land>": {"<Jahr>": zahl}}}. netz: only the IMF identifiers, countries of the map or the world (Kosovo and Gaza renamed).
-    private fun werte(z: Zeiger, netz: Boolean, gueltig: Set<String>): HashMap<String, Map<String, Map<Int, Double>>> {
+    private fun valuesOf(z: Zeiger, netz: Boolean, gueltig: Set<String>): HashMap<String, Map<String, Map<Int, Double>>> {
         val aus = HashMap<String, Map<String, Map<Int, Double>>>()
         val p = Puffer()
-        z.erwarte('{')
-        if (z.nimm('}')) return aus
+        z.expectChar('{')
+        if (z.takeNext('}')) return aus
         do {
             val kennung = z.text()
-            z.erwarte(':')
-            if (netz && kennung !in Imf.INDIKATOREN) { z.ueberspringe(); continue }
+            z.expectChar(':')
+            if (netz && kennung !in Imf.INDIKATOREN) { z.skipWhitespace(); continue }
             val laender = HashMap<String, Map<Int, Double>>()
-            z.erwarte('{')
-            if (!z.nimm('}')) {
+            z.expectChar('{')
+            if (!z.takeNext('}')) {
                 do {
                     val code = z.text()
-                    z.erwarte(':')
+                    z.expectChar(':')
                     val ziel = if (netz) (Imf.IWF_ZU_KARTE[code] ?: code) else code
-                    if (netz && ziel != Imf.WELT && ziel !in gueltig) { z.ueberspringe(); continue }
-                    if (z.peek() != '{') { if (netz) { z.ueberspringe(); continue } else throw Unverstanden() }
-                    reihe(z, p, netz)?.let { laender[ziel] = it }
-                } while (z.nimm(','))
-                z.erwarte('}')
+                    if (netz && ziel != Imf.WELT && ziel !in gueltig) { z.skipWhitespace(); continue }
+                    if (z.peek() != '{') { if (netz) { z.skipWhitespace(); continue } else throw Unverstanden() }
+                    seriesOf(z, p, netz)?.let { laender[ziel] = it }
+                } while (z.takeNext(','))
+                z.expectChar('}')
             }
             if (!netz || laender.isNotEmpty()) aus[kennung] = laender
-        } while (z.nimm(','))
-        z.erwarte('}')
+        } while (z.takeNext(','))
+        z.expectChar('}')
         return aus
     }
 
-    // Response of the IMF; null for a foreign format (then the old path applies), result as Imf.lesenBaum
+    // Response of the IMF; null for a foreign format (then the old path applies), result as Imf.parseImfTree
     class Antwort(val daten: Imf.Datensatz?)
 
-    fun netz(text: String, abgerufen: Long, gueltig: Set<String>): Antwort? = try {
+    fun networkOf(text: String, abgerufen: Long, gueltig: Set<String>): Antwort? = try {
         val z = Zeiger(text)
-        z.erwarte('{')
+        z.expectChar('{')
         var aus: HashMap<String, Map<String, Map<Int, Double>>>? = null
-        if (!z.nimm('}')) {
+        if (!z.takeNext('}')) {
             do {
                 val k = z.text()
-                z.erwarte(':')
-                if (k == "values") { if (aus != null) throw Unverstanden(); aus = werte(z, true, gueltig) } else z.ueberspringe()
-            } while (z.nimm(','))
-            z.erwarte('}')
+                z.expectChar(':')
+                if (k == "values") { if (aus != null) throw Unverstanden(); aus = valuesOf(z, true, gueltig) } else z.skipWhitespace()
+            } while (z.takeNext(','))
+            z.expectChar('}')
         }
-        z.weiss()
+        z.weissModel()
         if (z.i != text.length) null
         else if (aus == null || aus[Imf.WACHSTUM].isNullOrEmpty()) Antwort(null)
         else Antwort(Imf.Datensatz(abgerufen, aus, Imf.STAND))
@@ -263,26 +263,26 @@ internal object ImfLesen {
     }
 
     // Stored state {"abgerufen":..,"werte":{..},"stand":..,"ersatz":{}}; a filled ersatz or anything foreign: null (old path)
-    fun gespeichert(text: String): Imf.Datensatz? = try {
+    fun storedValue(text: String): Imf.Datensatz? = try {
         val z = Zeiger(text)
         var abgerufen = 0L; var stand = 0
         var aus: HashMap<String, Map<String, Map<Int, Double>>>? = null
-        z.erwarte('{')
-        if (!z.nimm('}')) {
+        z.expectChar('{')
+        if (!z.takeNext('}')) {
             do {
                 val k = z.text()
-                z.erwarte(':')
+                z.expectChar(':')
                 when (k) {
-                    "abgerufen" -> abgerufen = z.ganzzahl()
-                    "stand" -> stand = z.ganzzahl().toInt()
-                    "werte" -> aus = werte(z, false, emptySet())
-                    "ersatz" -> { z.erwarte('{'); if (!z.nimm('}')) throw Unverstanden() }
-                    else -> z.ueberspringe()
+                    "abgerufen" -> abgerufen = z.readInteger()
+                    "stand" -> stand = z.readInteger().toInt()
+                    "werte" -> aus = valuesOf(z, false, emptySet())
+                    "ersatz" -> { z.expectChar('{'); if (!z.takeNext('}')) throw Unverstanden() }
+                    else -> z.skipWhitespace()
                 }
-            } while (z.nimm(','))
-            z.erwarte('}')
+            } while (z.takeNext(','))
+            z.expectChar('}')
         }
-        z.weiss()
+        z.weissModel()
         if (z.i != text.length) null else Imf.Datensatz(abgerufen, aus ?: emptyMap(), stand)
     } catch (_: Unverstanden) {
         null

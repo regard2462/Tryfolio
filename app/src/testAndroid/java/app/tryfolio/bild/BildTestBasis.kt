@@ -124,7 +124,7 @@ abstract class BildTestBasis {
     private var proxyVorher: java.net.ProxySelector? = null
 
     @org.junit.Before
-    fun zustandZuruecksetzen() {
+    fun resetAppTestState() {
         I18n.lang = Lang.DE
         app.tryfolio.ui.Vorfuehrung.aktiv = false
         // Fixed time zone so that times of day in the images are the same on every machine
@@ -142,7 +142,7 @@ abstract class BildTestBasis {
     }
 
     @org.junit.After
-    fun zustandAufraeumen() {
+    fun cleanUpTestState() {
         I18n.lang = Lang.DE
         zeitzoneVorher?.let { java.util.TimeZone.setDefault(it) }
         proxyVorher?.let { java.net.ProxySelector.setDefault(it) }
@@ -168,7 +168,7 @@ abstract class BildTestBasis {
 
     // Shows the content in all variants one after another and saves (record) or compares (verify) one image each.
     // vorher: sets up state outside Compose and waits until asynchronous parts (logos, prices) are done.
-    protected fun aufnehmen(
+    protected fun capture(
         szene: String,
         varianten: List<Variante> = Varianten.alle,
         breite: Dp = bildBreite,
@@ -203,25 +203,25 @@ abstract class BildTestBasis {
             // After a tap the press indication (row highlighting) only fades after a while
             compose.mainClock.advanceTimeBy(1_000)
             compose.waitForIdle()
-            if (stabil) bisStabil(stabilMs)
+            if (stabil) waitUntilStable(stabilMs)
             if (befunde != null) {
-                befunde += barrierefreiheit(szene, v)
-                if (mitUrteilen) befunde += hinweisKeineAnlageberatung(szene, v)
+                befunde += accessibilityFindings(szene, v)
+                if (mitUrteilen) befunde += noInvestmentAdviceFindings(szene, v)
             }
             if (bild && bildFuer(v)) {
                 val optionen = if (toleranz == null) provideRoborazziContext().options
                     else RoborazziOptions(compareOptions = RoborazziOptions.CompareOptions(changeThreshold = toleranz))
-                compose.onNodeWithTag(BILD_TAG).captureRoboImage(bildPfad(szene, v), optionen)
+                compose.onNodeWithTag(BILD_TAG).captureRoboImage(screenshotPath(szene, v), optionen)
             } else {
-                pruefBildSpeichern(szene, v)
+                saveCheckImage(szene, v)
             }
         }
     }
 
     // ------------------------------------------------------------------ Accessibility (see BarrierefreiPruefer)
 
-    internal fun pruefEingabe(): BarrierefreiPruefer.Eingabe {
-        val (px, b, h) = knotenPixel()
+    internal fun accessibilityInput(): BarrierefreiPruefer.Eingabe {
+        val (px, b, h) = nodePixels()
         val wurzelKnoten = compose.onNodeWithTag(BILD_TAG, useUnmergedTree = false).fetchSemanticsNode()
         val ungemergt = compose.onNodeWithTag(BILD_TAG, useUnmergedTree = true).fetchSemanticsNode()
         val dichte = ApplicationProvider.getApplicationContext<Application>().resources.displayMetrics.density
@@ -230,23 +230,23 @@ abstract class BildTestBasis {
 
     // All checks for the variant shown. Controls, labels and colours do not depend on the font scale
     // and are measured only at 1.0; texts (clipping, broken words, orphans) at every size.
-    protected fun barrierefreiheit(szene: String, v: Variante): List<String> {
-        val e = pruefEingabe()
+    protected fun accessibilityFindings(szene: String, v: Variante): List<String> {
+        val e = accessibilityInput()
         val aus = ArrayList<String>()
-        aus += BarrierefreiPruefer.textDarstellung(e, szene, v.anordnung)
+        aus += BarrierefreiPruefer.textRendering(e, szene, v.anordnung)
         if (v.fontScale == 1.0f) {
-            aus += BarrierefreiPruefer.zielGroessen(e, szene, v.lang.code)
-            aus += BarrierefreiPruefer.beschriftungen(e, szene, v.lang.code)
-            aus += BarrierefreiPruefer.textKontrast(e, szene, v.farbe)
-            aus += BarrierefreiPruefer.symbolKontrast(e, szene, v.farbe)
+            aus += BarrierefreiPruefer.touchTargetSizes(e, szene, v.lang.code)
+            aus += BarrierefreiPruefer.placeLabels(e, szene, v.lang.code)
+            aus += BarrierefreiPruefer.textContrast(e, szene, v.farbe)
+            aus += BarrierefreiPruefer.iconContrast(e, szene, v.farbe)
         } else if (v.fontScale >= 1.9f) {
-            aus += BarrierefreiPruefer.zielGroessen(e, szene, v.anordnung)
+            aus += BarrierefreiPruefer.touchTargetSizes(e, szene, v.anordnung)
         }
         return aus
     }
 
     // D-12: in a scene with verdicts the note "Keine Anlageberatung" (EN "Not investment advice") is visible in the tree
-    protected fun hinweisKeineAnlageberatung(szene: String, v: Variante): List<String> {
+    protected fun noInvestmentAdviceFindings(szene: String, v: Variante): List<String> {
         val vorhanden = compose.onAllNodes(
             SemanticsMatcher("Hinweis Keine Anlageberatung") { n ->
                 n.config.getOrNull(SemanticsProperties.Text)?.any {
@@ -259,46 +259,46 @@ abstract class BildTestBasis {
     }
 
     // Image of the root without Roborazzi to app/build/a11y/<Szene>/<Szene>_<Variante>.png (for finding lists and reports)
-    protected fun pruefBildSpeichern(szene: String, v: Variante) {
-        val (px, b, h) = knotenPixel()
+    protected fun saveCheckImage(szene: String, v: Variante) {
+        val (px, b, h) = nodePixels()
         val bm = android.graphics.Bitmap.createBitmap(px, b, h, android.graphics.Bitmap.Config.ARGB_8888)
-        val datei = File(File(pruefAusgabe(), szene), szene + "_" + v.dateiTeil + ".png")
+        val datei = File(File(checkOutputDir(), szene), szene + "_" + v.dateiTeil + ".png")
         datei.parentFile?.mkdirs()
         datei.outputStream().use { bm.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
     }
 
     // Writes a scene's findings to app/build/a11y/befunde/<Name>.txt (basis of the reports)
-    protected fun befundeSchreiben(name: String, befunde: List<String>) {
-        val datei = File(File(pruefAusgabe(), "befunde"), "$name.txt")
+    protected fun writeFindings(name: String, befunde: List<String>) {
+        val datei = File(File(checkOutputDir(), "befunde"), "$name.txt")
         datei.parentFile?.mkdirs()
         datei.writeText(befunde.distinct().sorted().joinToString("\n") + "\n")
     }
 
-    private fun pruefAusgabe(): File = File(System.getProperty("tryfolio.a11y.dir") ?: "build/a11y")
+    private fun checkOutputDir(): File = File(System.getProperty("tryfolio.a11y.dir") ?: "build/a11y")
 
     // Known findings (state at setup, see report): app/src/test/resources/barrierefrei-bekannt.txt, one key per line
     // (text before " | "), comments with #. New findings and fixed known findings make the test fail (like EinzeiligBildTest).
     // With the environment variable TRYFOLIO_A11Y_NEU=1 nothing fails, the findings are then only in build/a11y/befunde
     // (pruefgang/bekannt-uebernehmen.py turns them into the list).
-    private fun bekannteListe(): String =
+    private fun knownFindingsText(): String =
         BildTestBasis::class.java.classLoader!!.getResourceAsStream("barrierefrei-bekannt.txt")?.use { it.readBytes().toString(Charsets.UTF_8) }.orEmpty()
 
-    private fun bekannteBefunde(): Set<String> =
-        bekannteListe().lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }.toSet()
+    private fun knownFindings(): Set<String> =
+        knownFindingsText().lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }.toSet()
 
     // szenen: names that the keys of this test begin with (first word)
-    protected fun barrierefreiAbschliessen(name: String, szenen: Collection<String>, gefunden: List<String>, vergleichen: Boolean = true) {
-        befundeSchreiben(name, gefunden)
+    protected fun finishAccessibilityRun(name: String, szenen: Collection<String>, gefunden: List<String>, vergleichen: Boolean = true) {
+        writeFindings(name, gefunden)
         if (!vergleichen) return
         if (System.getenv("TRYFOLIO_A11Y_NEU") != null) return
         // As long as the list is not set up (marker "barrierefrei-eingerichtet" in the header), it is only written, not compared
-        if (!bekannteListe().contains("barrierefrei-eingerichtet")) return
-        val bekannt = bekannteBefunde().filter { b -> szenen.any { b.startsWith("$it ") } }.toSet()
-        befundeAbgleichen(gefunden, bekannt)
+        if (!knownFindingsText().contains("barrierefrei-eingerichtet")) return
+        val bekannt = knownFindings().filter { b -> szenen.any { b.startsWith("$it ") } }.toSet()
+        reconcileFindings(gefunden, bekannt)
     }
 
     // Like aufnehmen, but without an image: the content is there in all variants, the test may then check it in pruefung
-    protected fun pruefen(
+    protected fun verify(
         varianten: List<Variante> = Varianten.alle,
         breite: Dp = bildBreite,
         inhalt: @Composable (Variante) -> Unit,
@@ -315,16 +315,16 @@ abstract class BildTestBasis {
         }
     }
 
-    protected fun wurzel(): SemanticsNodeInteraction = compose.onNodeWithTag(BILD_TAG)
+    protected fun rootOf(): SemanticsNodeInteraction = compose.onNodeWithTag(BILD_TAG)
 
     // Waits until the image no longer changes three times in a row (asynchronously loaded logos, evaluations)
-    private fun bisStabil(hoechstensMs: Long = 25_000) {
+    private fun waitUntilStable(hoechstensMs: Long = 25_000) {
         val ende = System.currentTimeMillis() + hoechstensMs
         var letzter: Int? = null
         var gleich = 0
         while (System.currentTimeMillis() < ende) {
             compose.waitForIdle()
-            val h = knotenPixel().first.contentHashCode()
+            val h = nodePixels().first.contentHashCode()
             if (h == letzter) {
                 gleich++
                 if (gleich >= 3) return
@@ -338,11 +338,11 @@ abstract class BildTestBasis {
 
     // Pixels of the image of the root (width, height, ARGB per pixel), drawn from the window view. Compose captureToImage does not work
     // here (PixelCopy does not exist in Robolectric), Roborazzi draws the view as well.
-    protected fun knotenPixel(): Triple<IntArray, Int, Int> {
+    protected fun nodePixels(): Triple<IntArray, Int, Int> {
         @Suppress("UNCHECKED_CAST")
         val regel = compose as androidx.compose.ui.test.junit4.AndroidComposeTestRule<*, ComponentActivity>
         val ansicht = regel.activity.window.decorView
-        val grenzen = wurzel().fetchSemanticsNode().boundsInWindow
+        val grenzen = rootOf().fetchSemanticsNode().boundsInWindow
         val bm = android.graphics.Bitmap.createBitmap(ansicht.width, ansicht.height, android.graphics.Bitmap.Config.ARGB_8888)
         ansicht.draw(android.graphics.Canvas(bm))
         val x = grenzen.left.toInt().coerceAtLeast(0)
@@ -355,7 +355,7 @@ abstract class BildTestBasis {
     }
 
     // All texts in the tree (without merging) with their layout; non-breaking spaces count as spaces
-    private fun textKnoten(): List<Triple<String, TextLayoutResult, androidx.compose.ui.unit.IntSize>> =
+    private fun textNodes(): List<Triple<String, TextLayoutResult, androidx.compose.ui.unit.IntSize>> =
         compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true)
             .fetchSemanticsNodes().mapNotNull { n ->
                 val text = n.config.getOrNull(SemanticsProperties.Text)?.joinToString("") { it.text } ?: return@mapNotNull null
@@ -369,8 +369,8 @@ abstract class BildTestBasis {
     // The line count comes from the height of the drawn text box divided by the line height, not from
     // lineCount alone: when measuring the width (IntrinsicSize, weight) Compose also remembers intermediate results.
     // Overflow: the line is wider than the text box (cut off).
-    protected fun einzeilig(erwartet: Collection<String>, wo: String, v: Variante): List<String> {
-        val knoten = textKnoten()
+    protected fun fitsOneLine(erwartet: Collection<String>, wo: String, v: Variante): List<String> {
+        val knoten = textNodes()
         val befunde = ArrayList<String>()
         for (e in erwartet.toSet()) {
             val schluessel = "$wo ${v.lang.code}_${Math.round(v.fontScale * 100)}: $e"
@@ -391,7 +391,7 @@ abstract class BildTestBasis {
 
     // Compares the findings with the known ones (state when these tests were set up, named in the report): new findings
     // and fixed known findings make the test fail. A fixed entry is removed from the list.
-    protected fun befundeAbgleichen(gefunden: List<String>, bekannt: Set<String> = emptySet()) {
+    protected fun reconcileFindings(gefunden: List<String>, bekannt: Set<String> = emptySet()) {
         val schluessel = gefunden.map { it.substringBefore(" | ") }.toSet()
         val neu = gefunden.filter { it.substringBefore(" | ") !in bekannt }.distinct()
         val behoben = bekannt - schluessel
@@ -408,9 +408,9 @@ abstract class BildTestBasis {
         // Fixed point in time of the image tests: 30.11.2026 21:03 Europe/Berlin (LokaleJetzt) so that no image depends on the day
         const val FESTE_ZEIT_MS = 1_796_068_980_000L
 
-        fun bildPfad(szene: String, v: Variante): String = bildPfad(szene, v.dateiTeil)
+        fun screenshotPath(szene: String, v: Variante): String = screenshotPath(szene, v.dateiTeil)
 
-        fun bildPfad(szene: String, teil: String): String {
+        fun screenshotPath(szene: String, teil: String): String {
             val basis = System.getProperty("roborazzi.output.dir") ?: "src/test/screenshots"
             return File(File(basis, szene), szene + "_" + teil + ".png").path
         }

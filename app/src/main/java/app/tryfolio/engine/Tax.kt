@@ -14,9 +14,9 @@ import kotlin.math.min
 object Tax {
 
     // Values of the current year from the tax values (steuerwerte.json), for years without an entry those of the latest one before.
-    val RATE: Double get() = Steuerwerte.jetzt().satz
-    val MAX_ALLOWANCE: Double get() = Steuerwerte.jetzt().pauschbetrag
-    val MAX_ALLOWANCE_JOINT: Double get() = Steuerwerte.jetzt().pauschbetragPaar
+    val RATE: Double get() = Steuerwerte.nowValue().satz
+    val MAX_ALLOWANCE: Double get() = Steuerwerte.nowValue().pauschbetrag
+    val MAX_ALLOWANCE_JOINT: Double get() = Steuerwerte.nowValue().pauschbetragPaar
 
     // Decides the loss pot. ERTRAG is dividends and interest: in Germany like GENERAL, in other countries
     // with their own rate and allowance.
@@ -26,10 +26,10 @@ object Tax {
     data class Result(val state: TaxState, val tax: Double, val net: Double)
 
     // At the turn of the year allowance and totals are reset, the loss pots remain.
-    fun forYear(state: TaxState, now: Long, regel: Steuerland.Regel = Steuerland.aktiv()): TaxState {
-        val year = Steuerland.jahrVon(now, regel)
+    fun forYear(state: TaxState, now: Long, regel: Steuerland.Regel = Steuerland.activeOnes()): TaxState {
+        val year = Steuerland.yearOfMonthIndex(now, regel)
         if (year <= state.year) return state
-        if (!regel.istDe) return Steuerland.neuesJahr(state, year, regel)
+        if (!regel.istDe) return Steuerland.rollTaxYear(state, year, regel)
         return TaxState(
             year = year,
             lossPotStocks = state.lossPotStocks,
@@ -42,12 +42,12 @@ object Tax {
     // allowance of the country applies; anteil weights a gain by holding period (only there).
     fun apply(
         state: TaxState, amount: Double, kind: Kind, allowance: Double, now: Long,
-        regel: Steuerland.Regel = Steuerland.aktiv(), anteil: Double = 1.0,
+        regel: Steuerland.Regel = Steuerland.activeOnes(), anteil: Double = 1.0,
     ): Result {
         if (!regel.istDe) return Steuerland.apply(state, amount, if (kind == Kind.ERTRAG) Steuerland.Art.ERTRAG else Steuerland.Art.KURS, now, regel, anteil)
         var s = forYear(state, now, regel)
         if (!amount.isFinite() || amount == 0.0) return Result(s, 0.0, amount)
-        if (amount < 0) return verlust(s, -amount, kind)
+        if (amount < 0) return bookLoss(s, -amount, kind)
 
         var taxable = amount
         // Stock gains may use both pots, other income only the general one.
@@ -61,7 +61,7 @@ object Tax {
             s = s.copy(lossPotGeneral = s.lossPotGeneral - use)
             taxable -= use
         }
-        val werte = Steuerwerte.fuer(s.year)
+        val werte = Steuerwerte.forItem(s.year)
         val allowanceLeft = max(0.0, min(allowance, werte.pauschbetragPaar) - s.allowanceUsed)
         if (taxable > 0 && allowanceLeft > 0) {
             val use = min(allowanceLeft, taxable)
@@ -69,7 +69,7 @@ object Tax {
             else s.copy(allowanceUsed = s.allowanceUsed + use, allowanceGeneral = s.allowanceGeneral + use)
             taxable -= use
         }
-        val tax = steuer(taxable, werte)
+        val tax = taxOf(taxable, werte)
         s = s.copy(
             taxPaid = s.taxPaid + tax,
             gainsStocks = if (kind == Kind.STOCK) s.gainsStocks + amount else s.gainsStocks,
@@ -83,9 +83,9 @@ object Tax {
     // A loss first reduces the taxed income of the year (tax back), then the used
     // allowance, the rest goes into the pot. Stock losses only against stock gains, other losses first
     // against other income, then against stock gains.
-    private fun verlust(start: TaxState, loss: Double, kind: Kind): Result {
+    private fun bookLoss(start: TaxState, loss: Double, kind: Kind): Result {
         var s = start
-        val werte = Steuerwerte.fuer(start.year)
+        val werte = Steuerwerte.forItem(start.year)
         var rest = loss
         var verrechnet = 0.0
         if (kind != Kind.STOCK) {
@@ -104,7 +104,7 @@ object Tax {
             val u = min(rest, s.allowanceStocks)
             s = s.copy(allowanceStocks = s.allowanceStocks - u, allowanceUsed = max(0.0, s.allowanceUsed - u)); rest -= u
         }
-        val erstattung = min(max(0.0, s.taxPaid), steuer(verrechnet, werte))
+        val erstattung = min(max(0.0, s.taxPaid), taxOf(verrechnet, werte))
         s = s.copy(taxPaid = s.taxPaid - erstattung)
         if (rest > 0) {
             s = if (kind == Kind.STOCK) s.copy(lossPotStocks = s.lossPotStocks + rest)
@@ -114,14 +114,14 @@ object Tax {
     }
 
     // Capital gains tax and solidarity surcharge each rounded down separately to full cents (§ 4 SolZG).
-    fun steuer(base: Double, werte: Steuerwerte.Jahr = Steuerwerte.jetzt()): Double {
+    fun taxOf(base: Double, werte: Steuerwerte.Jahr = Steuerwerte.nowValue()): Double {
         if (!base.isFinite() || base <= 0.0) return 0.0
-        val kest = abrunden(base * werte.abgeltung / 100.0)
-        return kest + abrunden(kest * werte.soli / 100.0)
+        val kest = floorToCents(base * werte.abgeltung / 100.0)
+        return kest + floorToCents(kest * werte.soli / 100.0)
     }
 
     // Tax year according to the user's country (usually the calendar year)
-    fun yearOf(ts: Long): Int = Steuerland.jahrVon(ts)
+    fun yearOf(ts: Long): Int = Steuerland.yearOfMonthIndex(ts)
 
-    private fun abrunden(v: Double): Double = floor(v * 100.0 + 1e-7) / 100.0
+    private fun floorToCents(v: Double): Double = floor(v * 100.0 + 1e-7) / 100.0
 }

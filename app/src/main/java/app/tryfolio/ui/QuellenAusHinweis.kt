@@ -18,26 +18,26 @@ import app.tryfolio.i18n.Runde11Texte
 // Terse hint when a page shows nothing or old data because of a disabled source, with a jump to the data sources page.
 // quellen: keys of the sources relevant to this spot; disabled are only those that the user or the bundle has turned off.
 @Composable
-fun QuellenAusHinweis(quellen: List<String>, oeffnen: (String) -> Unit, modifier: Modifier = Modifier) {
+fun DisabledSourcesNote(quellen: List<String>, oeffnen: (String) -> Unit, modifier: Modifier = Modifier) {
     // If the user changes a switch, the spot redraws
     val ausWahl by Quellenwahl.ausFlow.collectAsStateWithLifecycle()
     ausWahl.size
     val deutsch = I18n.lang == Lang.DE
-    val alleAus = quellen.filter { !Quellenwahl.erlaubt(it) }
+    val alleAus = quellen.filter { !Quellenwahl.allowed(it) }
     if (alleAus.isEmpty()) return
     // Every source the user may turn on (not blocked by the bundle) gets the switch right in the hint,
     // whether it only lacks consent or the user has turned it off; blocked ones keep only the sentence
-    val mitSchalter = alleAus.mapNotNull { Quellenrang.quelle(it) }.filter { it.schaltbar && Quellenwahl.einschaltbar(it.schluessel) }
+    val mitSchalter = alleAus.mapNotNull { Quellenrang.quelle(it) }.filter { it.schaltbar && Quellenwahl.canEnable(it.schluessel) }
     val aus = alleAus.filter { k -> mitSchalter.none { it.schluessel == k } }.map { Quellenrang.name(it, deutsch) }
     Column(modifier.padding(horizontal = 20.dp, vertical = 2.dp)) {
-        mitSchalter.forEach { q -> ZustimmungsHinweisZeile(q) }
+        mitSchalter.forEach { q -> ConsentNoteRow(q) }
         if (aus.isNotEmpty()) Text(
-            Runde11Texte.t(if (aus.size == 1) "aus.eine" else "aus.mehr", Runde11Texte.liste(aus, deutsch)),
+            Runde11Texte.t(if (aus.size == 1) "aus.eine" else "aus.mehr", Runde11Texte.listOfItems(aus, deutsch)),
             style = MaterialTheme.typography.bodySmall, color = LocalSignal.current.warn,
         )
         Text(
             Runde11Texte.t("aus.link"), style = MaterialTheme.typography.labelMedium, color = LocalSignal.current.link,
-            modifier = Modifier.textKlick(0.dp) { oeffnen(DATENQUELLEN) }.padding(vertical = 4.dp),
+            modifier = Modifier.textClick(0.dp) { oeffnen(DATENQUELLEN) }.padding(vertical = 4.dp),
         )
     }
 }

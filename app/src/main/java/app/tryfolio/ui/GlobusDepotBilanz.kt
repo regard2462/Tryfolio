@@ -46,15 +46,15 @@ import app.tryfolio.i18n.S
 // [Globus Depot 0.70] Area below the globe of the My portfolio layer: switch for ETFs, assignment of stocks to countries
 // and the balance of diversification. [0.73] The country per stock can be set by the user (wahl: symbol to country code).
 @Composable
-internal fun DepotStreuungBereich(
+internal fun PortfolioDiversificationArea(
     etfEin: Boolean, onEtf: (Boolean) -> Unit, bilanz: DepotStreuung.Bilanz?, unzuordenbar: Double,
     herkunft: Map<String, Taetigkeit.Herkunft>, positionen: List<ValuedPosition>, karte: GlobusKarte?,
     wahl: Map<String, String>, onLand: (String, String?) -> Unit,
 ) {
     val deutsch = I18n.locale.language == "de"
-    fun name(a2: String?) = a2?.let { karte?.nachA2(it)?.name(deutsch) ?: it }.orEmpty()
+    fun name(a2: String?) = a2?.let { karte?.landByA2(it)?.name(deutsch) ?: it }.orEmpty()
     var alle by remember { mutableStateOf(false) }
-    var info by rememberBlattOffen("GlobusDepotBilanz:info#1")
+    var info by rememberSheetOpen("GlobusDepotBilanz:info#1")
     var auswahl by remember { mutableStateOf<ValuedPosition?>(null) }
     Column(Modifier.fillMaxWidth()) {
         ToggleRow(S.globusDepotEtfs, etfEin, S.globusDepotEtfsInfo, onEtf)
@@ -72,14 +72,14 @@ internal fun DepotStreuungBereich(
             for ((zi, p) in sichtbar.withIndex()) {
                 val h = herkunft[p.position.symbol]
                 val gewaehlt = p.position.symbol in wahl
-                if (zi > 0) Trennlinie()
+                if (zi > 0) SeparatorLine()
                 Column(Modifier.fillMaxWidth().clickable { auswahl = p }.padding(horizontal = 20.dp, vertical = 6.dp)) {
                     Text(p.position.name, style = MaterialTheme.typography.bodyMedium)
                     val boerse = h?.boerse?.takeIf { it != h.sitz && it != h.taetig }
                     val zeile = when {
                         h?.land == null -> S.globusLandUnbekannt
-                        h.weltweit && !gewaehlt -> S.globusWeltweit(name(h.land))
-                        h.abweichend -> S.globusHerkunft(name(h.sitz), name(h.taetig), boerse?.let { name(it) })
+                        h.weltweit && !gewaehlt -> S.globusWorldwide(name(h.land))
+                        h.abweichend -> S.globusOrigin(name(h.sitz), name(h.taetig), boerse?.let { name(it) })
                         else -> name(h.land)
                     } + if (gewaehlt) ", " + S.globusLandGewaehlt else ""
                     Text(zeile, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -93,9 +93,9 @@ internal fun DepotStreuungBereich(
         }
         if (bilanz != null) Bilanz(bilanz, unzuordenbar, ::name)
     }
-    if (info) MarktInfoBlatt(S.globusHerkunftTitel, S.globusHerkunftInfo) { info = false }
+    if (info) MarketInfoSheet(S.globusHerkunftTitel, S.globusHerkunftInfo) { info = false }
     auswahl?.let { p ->
-        LandWahl(p.position.name, karte, wahl[p.position.symbol]) { a2, geaendert ->
+        CountryChoice(p.position.name, karte, wahl[p.position.symbol]) { a2, geaendert ->
             auswahl = null
             if (geaendert) onLand(p.position.symbol, a2)
         }
@@ -105,14 +105,14 @@ internal fun DepotStreuungBereich(
 // List of countries with search field; at the top "Automatisch zuordnen" (Assign automatically). onWahl: code (null = automatic) and whether something was chosen.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun LandWahl(titel: String, karte: GlobusKarte?, aktuell: String?, onWahl: (String?, Boolean) -> Unit) {
+private fun CountryChoice(titel: String, karte: GlobusKarte?, aktuell: String?, onWahl: (String?, Boolean) -> Unit) {
     val deutsch = I18n.locale.language == "de"
     var suche by remember { mutableStateOf("") }
-    fun schluessel(t: String) = t.lowercase().replace("ä", "a").replace("ö", "o").replace("ü", "u").replace("ß", "ss").replace("é", "e").replace("ç", "c")
-    val alle = remember(karte, deutsch) { karte?.laender.orEmpty().filter { it.a2.isNotEmpty() }.sortedBy { schluessel(it.name(deutsch)) } }
+    fun keyOf(t: String) = t.lowercase().replace("ä", "a").replace("ö", "o").replace("ü", "u").replace("ß", "ss").replace("é", "e").replace("ç", "c")
+    val alle = remember(karte, deutsch) { karte?.laender.orEmpty().filter { it.a2.isNotEmpty() }.sortedBy { keyOf(it.name(deutsch)) } }
     val treffer = remember(alle, suche) {
-        val q = schluessel(suche.trim())
-        if (q.isEmpty()) alle else alle.filter { schluessel(it.name(deutsch)).contains(q) }
+        val q = keyOf(suche.trim())
+        if (q.isEmpty()) alle else alle.filter { keyOf(it.name(deutsch)).contains(q) }
     }
     ModalBottomSheet(
         onDismissRequest = { onWahl(null, false) },
@@ -121,7 +121,7 @@ private fun LandWahl(titel: String, karte: GlobusKarte?, aktuell: String?, onWah
         shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet),
     ) {
         Column(Modifier.fillMaxWidth()) {
-            Text(S.globusLandFuer(titel), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(horizontal = 20.dp))
+            Text(S.globusCountryFor(titel), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(horizontal = 20.dp))
             OutlinedTextField(
                 value = suche, onValueChange = { suche = it }, singleLine = true, label = { Text(S.trendSuche) },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
@@ -134,7 +134,7 @@ private fun LandWahl(titel: String, karte: GlobusKarte?, aktuell: String?, onWah
                     )
                 }
                 itemsIndexed(treffer, key = { _, it -> it.a3 }) { zi, l ->
-                    MitTrenner(zi > 0 || (aktuell != null && suche.isBlank())) { Text(
+                    WithDivider(zi > 0 || (aktuell != null && suche.isBlank())) { Text(
                         l.name(deutsch), style = MaterialTheme.typography.bodyLarge,
                         fontWeight = if (l.a2 == aktuell) FontWeight.SemiBold else null,
                         modifier = Modifier.fillMaxWidth().clickable { onWahl(l.a2, true) }.padding(horizontal = 20.dp, vertical = 12.dp),
@@ -148,22 +148,22 @@ private fun LandWahl(titel: String, karte: GlobusKarte?, aktuell: String?, onWah
 @Composable
 private fun Bilanz(b: DepotStreuung.Bilanz, unzuordenbar: Double, name: (String?) -> String) {
     var info by remember { mutableStateOf<Pair<String, String>?>(null) }
-    info?.let { (titel, text) -> MarktInfoBlatt(titel, text) { info = null } }
+    info?.let { (titel, text) -> MarketInfoSheet(titel, text) { info = null } }
     Column(Modifier.fillMaxWidth()) {
         Text(S.globusBilanzTitel, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 20.dp).padding(top = 16.dp, bottom = 2.dp))
         KeyValueRow(S.globusBilanzLaender, b.laender.toString())
         // The name is in the label if it is short; otherwise in the info text. The percentage stays alone on the line.
-        fun mitName(label: String, land: String?): String = name(land).let { n -> if (n.length in 1..14) "$label ($n)" else label }
-        KeyValueRow(mitName(S.globusBilanzGroesstes, b.groesstes.first), Fmt.pct(b.groesstes.second * 100, 0), onClick = { info = S.globusBilanzGroesstes to name(b.groesstes.first) })
-        KeyValueRow(mitName(S.globusBilanzHeim, b.heim), Fmt.pct(b.heimAnteil * 100, 0), onClick = { info = S.globusBilanzHeim to name(b.heim) })
-        KeyValueRow(S.globusBilanzKonz, S.globusBilanzStufe(b.konzentration))
+        fun labelWithCountry(label: String, land: String?): String = name(land).let { n -> if (n.length in 1..14) "$label ($n)" else label }
+        KeyValueRow(labelWithCountry(S.globusBilanzGroesstes, b.groesstes.first), Fmt.pct(b.groesstes.second * 100, 0), onClick = { info = S.globusBilanzGroesstes to name(b.groesstes.first) })
+        KeyValueRow(labelWithCountry(S.globusBilanzHeim, b.heim), Fmt.pct(b.heimAnteil * 100, 0), onClick = { info = S.globusBilanzHeim to name(b.heim) })
+        KeyValueRow(S.globusBilanzKonz, S.globusBalanceLevel(b.konzentration))
         Text(
-            S.globusBilanzEffektiv(Fmt.num(b.effektiv, 1)), style = MaterialTheme.typography.bodySmall,
+            S.globusBalanceEffective(Fmt.num(b.effektiv, 1)), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp),
         )
         // Industrialized versus emerging countries: one bar, stroke at the world share
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Balken(b.industrie, b.weltIndustrie, AnteilsFarben.folge(0), Modifier.fillMaxWidth().height(10.dp))
+            Balken(b.industrie, b.weltIndustrie, AnteilsFarben.sequenceOf(0), Modifier.fillMaxWidth().height(10.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(S.globusBilanzIndustrie + " " + Fmt.pct(b.industrie * 100, 0), style = MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false)
                 Text(S.globusBilanzSchwellen + " " + Fmt.pct((1 - b.industrie) * 100, 0), style = MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false)
@@ -171,7 +171,7 @@ private fun Bilanz(b: DepotStreuung.Bilanz, unzuordenbar: Double, name: (String?
         }
         // Regions and the largest countries as bars with a stroke for the world index
         for ((r, a) in b.regionen.entries.sortedByDescending { it.value }) {
-            BalkenZeile(S.globusBilanzRegion(r), a, b.weltRegionen[r] ?: 0.0, AnteilsFarben.region(r))
+            BalkenZeile(S.globusBalanceRegion(r), a, b.weltRegionen[r] ?: 0.0, AnteilsFarben.region(r))
         }
         Text("", Modifier.height(4.dp))
         for ((l, a, w) in b.top) BalkenZeile(name(l), a, w, AnteilsFarben.region(DepotStreuung.region(l)))
@@ -181,7 +181,7 @@ private fun Bilanz(b: DepotStreuung.Bilanz, unzuordenbar: Double, name: (String?
         )
         if (unzuordenbar > 0.005) {
             Text(
-                S.globusBilanzZugeordnet(Fmt.pct((1 - unzuordenbar) * 100, 0)), style = MaterialTheme.typography.bodySmall,
+                S.globusBalanceAssigned(Fmt.pct((1 - unzuordenbar) * 100, 0)), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp),
             )
         }

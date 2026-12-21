@@ -41,7 +41,7 @@ import app.tryfolio.ui.umbruch.Text
 // underlying and is marked as such. The sheet lies on the underlying's derivatives page; onDerivat receives the identifier.
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-internal fun EigenesProduktBlatt(
+internal fun CustomProductSheet(
     state: AppState, symbol: String, name: String, vol: Double, long: Boolean,
     onDismiss: () -> Unit, onDerivat: (String) -> Unit,
 ) {
@@ -61,11 +61,11 @@ internal fun EigenesProduktBlatt(
     var kaufkurs by rememberSaveable { mutableStateOf("") }
     val art = Art.valueOf(artName)
     // Warrants need an expiry, factor certificates have none
-    val mitDatum = EigenesHebelprodukt.istSchein(art) || (EigenesHebelprodukt.hatLaufzeit(art) && !endlos)
+    val mitDatum = EigenesHebelprodukt.isWarrantKind(art) || (EigenesHebelprodukt.hasExpiry(art) && !endlos)
 
-    val tag = if (mitDatum) EigenesHebelprodukt.verfallTagLesen(verfall) else 0L
+    val tag = if (mitDatum) EigenesHebelprodukt.parseExpiryDay(verfall) else 0L
     val ergebnis = run {
-        val zahl = { s: String -> EigenesHebelprodukt.zahlLesen(s) }
+        val zahl = { s: String -> EigenesHebelprodukt.parseNumberInput(s) }
         val e = EigenesHebelprodukt.Eingabe(
             isin = isin, art = art, emittent = emittent, symbol = symbol, name = name, waehrung = ccy,
             basispreis = zahl(basispreis) ?: 0.0, schwelle = zahl(schwelle) ?: 0.0, bezug = zahl(bezug) ?: 0.0,
@@ -73,17 +73,17 @@ internal fun EigenesProduktBlatt(
         )
         val spotNative = q?.nativePrice ?: 0.0
         val spot = q?.price ?: 0.0
-        EigenesHebelprodukt.bauen(e, spotNative, spot, vol)
+        EigenesHebelprodukt.buildFrom(e, spotNative, spot, vol)
     }
     val d = ergebnis.produkt
     val fx = q?.fx ?: 1.0
     val kurs = d?.let { Pricing.price(it, q?.price ?: 0.0, System.currentTimeMillis(), fx, state.riskFree) } ?: 0.0
-    val abstand = EigenesHebelprodukt.abweichungProzent(kurs, EigenesHebelprodukt.zahlLesen(kaufkurs) ?: 0.0)
+    val abstand = EigenesHebelprodukt.deviationPercent(kurs, EigenesHebelprodukt.parseNumberInput(kaufkurs) ?: 0.0)
     val eingabeDa = isin.isNotBlank()
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = blattZustandHier(),
+        sheetState = localSheetState(),
         containerColor = MaterialTheme.colorScheme.background,
         shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet),
     ) {
@@ -104,20 +104,20 @@ internal fun EigenesProduktBlatt(
             Feld(isin, { isin = it.filter { c -> c.isLetterOrDigit() }.uppercase().take(12) }, t("isin"), KeyboardType.Ascii)
             Feld(emittent, { emittent = it.take(40) }, t("emittent"), KeyboardType.Text)
             if (art.kind.isFactor) {
-                Feld(faktor, { faktor = zahlFilter(it) }, t("faktor"), KeyboardType.Decimal)
+                Feld(faktor, { faktor = filterDigits(it) }, t("faktor"), KeyboardType.Decimal)
             } else {
-                Feld(basispreis, { basispreis = zahlFilter(it) }, t("basispreis", Derivatives_ccy(ccy)), KeyboardType.Decimal)
-                if (art.kind.isKnockout) Feld(schwelle, { schwelle = zahlFilter(it) }, t("schwelle", Derivatives_ccy(ccy)), KeyboardType.Decimal, t("schwelle.hint"))
-                Feld(bezug, { bezug = zahlFilter(it) }, t("bezug"), KeyboardType.Decimal, t("bezug.hint"))
+                Feld(basispreis, { basispreis = filterDigits(it) }, t("basispreis", Derivatives_ccy(ccy)), KeyboardType.Decimal)
+                if (art.kind.isKnockout) Feld(schwelle, { schwelle = filterDigits(it) }, t("schwelle", Derivatives_ccy(ccy)), KeyboardType.Decimal, t("schwelle.hint"))
+                Feld(bezug, { bezug = filterDigits(it) }, t("bezug"), KeyboardType.Decimal, t("bezug.hint"))
             }
-            if (EigenesHebelprodukt.hatLaufzeit(art) && !EigenesHebelprodukt.istSchein(art)) {
+            if (EigenesHebelprodukt.hasExpiry(art) && !EigenesHebelprodukt.isWarrantKind(art)) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Chip(t("endlos"), endlos) { endlos = true }
                     Chip(t("verfall").substringBefore(" ("), !endlos) { endlos = false }
                 }
             }
             if (mitDatum) Feld(verfall, { verfall = it.filter { c -> c.isDigit() || c == '.' || c == '-' }.take(10) }, t("verfall"), KeyboardType.Decimal)
-            Feld(kaufkurs, { kaufkurs = zahlFilter(it) }, t("kaufkurs"), KeyboardType.Decimal)
+            Feld(kaufkurs, { kaufkurs = filterDigits(it) }, t("kaufkurs"), KeyboardType.Decimal)
 
             Spacer(Modifier.height(16.dp))
             if (d != null) {
@@ -139,7 +139,7 @@ internal fun EigenesProduktBlatt(
 
 private fun Derivatives_ccy(ccy: String): String = app.tryfolio.engine.Derivatives.currencySymbol(ccy)
 
-private fun zahlFilter(s: String): String = s.filter { it.isDigit() || it == ',' || it == '.' }.take(14)
+private fun filterDigits(s: String): String = s.filter { it.isDigit() || it == ',' || it == '.' }.take(14)
 
 @Composable
 private fun Feld(wert: String, onChange: (String) -> Unit, label: String, tastatur: KeyboardType, hint: String = "") {

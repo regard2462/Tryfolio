@@ -17,7 +17,7 @@ object Markttechnik {
     // confirmed); hoch = true means the price is currently rising.
     class Zerlegung(val punkte: List<Punkt>, val kandidat: Punkt?)
 
-    fun zerlegen(h: List<Double>, l: List<Double>, c: List<Double>, faktor: Double = MINDEST_ATR): Zerlegung {
+    fun splitApart(h: List<Double>, l: List<Double>, c: List<Double>, faktor: Double = MINDEST_ATR): Zerlegung {
         val n = c.size
         if (h.size != n || l.size != n || n < ATR_TAGE + 2) return Zerlegung(emptyList(), null)
         val atr = Indikatoren.atr(h, l, c, ATR_TAGE)
@@ -27,8 +27,8 @@ object Markttechnik {
         var hi = start
         var lo = start
         var richtung = 0
-        fun tiefstes(von: Int, bis: Int) = (von..bis).minByOrNull { l[it] } ?: bis
-        fun hoechstes(von: Int, bis: Int) = (von..bis).maxByOrNull { h[it] } ?: bis
+        fun lowestIndex(von: Int, bis: Int) = (von..bis).minByOrNull { l[it] } ?: bis
+        fun highestIndex(von: Int, bis: Int) = (von..bis).maxByOrNull { h[it] } ?: bis
         for (i in start + 1 until n) {
             val schwelle = faktor * (atr[i] ?: continue)
             if (!(schwelle > 0)) continue
@@ -36,16 +36,16 @@ object Markttechnik {
                 0 -> {
                     if (h[i] > h[hi]) hi = i
                     if (l[i] < l[lo]) lo = i
-                    if (hi < i && h[hi] - l[i] >= schwelle) { punkte += Punkt(hi, h[hi], true); richtung = -1; lo = tiefstes(hi + 1, i) }
-                    else if (lo < i && h[i] - l[lo] >= schwelle) { punkte += Punkt(lo, l[lo], false); richtung = 1; hi = hoechstes(lo + 1, i) }
+                    if (hi < i && h[hi] - l[i] >= schwelle) { punkte += Punkt(hi, h[hi], true); richtung = -1; lo = lowestIndex(hi + 1, i) }
+                    else if (lo < i && h[i] - l[lo] >= schwelle) { punkte += Punkt(lo, l[lo], false); richtung = 1; hi = highestIndex(lo + 1, i) }
                 }
                 1 -> {
                     if (h[i] > h[hi]) hi = i
-                    else if (h[hi] - l[i] >= schwelle) { punkte += Punkt(hi, h[hi], true); richtung = -1; lo = tiefstes(hi + 1, i) }
+                    else if (h[hi] - l[i] >= schwelle) { punkte += Punkt(hi, h[hi], true); richtung = -1; lo = lowestIndex(hi + 1, i) }
                 }
                 else -> {
                     if (l[i] < l[lo]) lo = i
-                    else if (h[i] - l[lo] >= schwelle) { punkte += Punkt(lo, l[lo], false); richtung = 1; hi = hoechstes(lo + 1, i) }
+                    else if (h[i] - l[lo] >= schwelle) { punkte += Punkt(lo, l[lo], false); richtung = 1; hi = highestIndex(lo + 1, i) }
                 }
             }
         }
@@ -60,15 +60,15 @@ object Markttechnik {
     class Lage(val zustand: Zustand, val marke: Double?, val markeIndex: Int?, val zerlegung: Zerlegung)
 
     // 1 = the last point is above the one before it, -1 = below, 0 = too few points or equal.
-    private fun folge(p: List<Punkt>): Int {
+    private fun sequenceOf(p: List<Punkt>): Int {
         if (p.size < 2) return 0
         val a = p[p.size - 2].wert
         val b = p[p.size - 1].wert
         return if (b > a) 1 else if (b < a) -1 else 0
     }
 
-    fun lage(h: List<Double>, l: List<Double>, c: List<Double>): Lage {
-        val z = zerlegen(h, l, c)
+    fun situationOf(h: List<Double>, l: List<Double>, c: List<Double>): Lage {
+        val z = splitApart(h, l, c)
         val hc = z.punkte.filter { it.hoch }
         val tc = z.punkte.filter { !it.hoch }
         val k = z.kandidat
@@ -78,10 +78,10 @@ object Markttechnik {
         val hs = if (neuesHoch) hc + k!! else hc
         val ts = if (neuesTief) tc + k!! else tc
         return when {
-            folge(hs) > 0 && folge(ts) > 0 -> Lage(Zustand.AUF, tc.last().wert, tc.last().index, z)
-            folge(hs) < 0 && folge(ts) < 0 -> Lage(Zustand.AB, hc.last().wert, hc.last().index, z)
-            neuesTief && folge(hc) > 0 && folge(tc) > 0 -> Lage(Zustand.AUF_GEBROCHEN, tc.last().wert, tc.last().index, z)
-            neuesHoch && folge(hc) < 0 && folge(tc) < 0 -> Lage(Zustand.AB_GEBROCHEN, hc.last().wert, hc.last().index, z)
+            sequenceOf(hs) > 0 && sequenceOf(ts) > 0 -> Lage(Zustand.AUF, tc.last().wert, tc.last().index, z)
+            sequenceOf(hs) < 0 && sequenceOf(ts) < 0 -> Lage(Zustand.AB, hc.last().wert, hc.last().index, z)
+            neuesTief && sequenceOf(hc) > 0 && sequenceOf(tc) > 0 -> Lage(Zustand.AUF_GEBROCHEN, tc.last().wert, tc.last().index, z)
+            neuesHoch && sequenceOf(hc) < 0 && sequenceOf(tc) < 0 -> Lage(Zustand.AB_GEBROCHEN, hc.last().wert, hc.last().index, z)
             else -> Lage(Zustand.KEINER, null, null, z)
         }
     }
@@ -90,8 +90,8 @@ object Markttechnik {
     // price. abstandPct: distance from the price in percent.
     class Stopp(val kurs: Double, val abstandPct: Double)
 
-    fun stopp(h: List<Double>, l: List<Double>, c: List<Double>): Stopp? {
-        val la = lage(h, l, c)
+    fun suggestedStop(h: List<Double>, l: List<Double>, c: List<Double>): Stopp? {
+        val la = situationOf(h, l, c)
         val marke = la.marke ?: return null
         val kurs = c.lastOrNull() ?: return null
         if (la.zustand != Zustand.AUF || !(marke > 0) || marke >= kurs) return null
@@ -102,7 +102,7 @@ object Markttechnik {
     // running extreme), the points themselves and the break mark from its point to the last candle.
     class Linien(val verlauf: List<Double?>, val punkte: List<Double?>, val marke: List<Double?>)
 
-    fun linien(la: Lage, n: Int): Linien {
+    fun lineSet(la: Lage, n: Int): Linien {
         val alle = la.zerlegung.punkte + listOfNotNull(la.zerlegung.kandidat?.takeIf { k -> la.zerlegung.punkte.none { it.index == k.index } })
         val verlauf = arrayOfNulls<Double>(n)
         val punkte = arrayOfNulls<Double>(n)

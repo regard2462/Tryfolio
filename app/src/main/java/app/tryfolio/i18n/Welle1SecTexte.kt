@@ -15,17 +15,17 @@ internal object Welle1SecTexte {
 
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, *w).orEmpty()
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     // Second line of a warning sign on Item 1.02 and 2.03; null without a value
-    fun detail(deutsch: Boolean, art: String, anzahl: Int, routine: Boolean): String? = when (art) {
+    fun eightKDetail(deutsch: Boolean, art: String, anzahl: Int, routine: Boolean): String? = when (art) {
         "KUENDIGUNG" -> if (routine) text(deutsch, "det.kuend.ersatz") else null
         "NEUE_SCHULD" -> text(deutsch, if (routine) "det.schuld.gross" else "det.schuld", anzahl.toString())
         else -> null
     }
 
     // [0912] Second line of the warning sign from the cover page of a report: form and whether the recovery analysis box is checked
-    fun berichtDetail(deutsch: Boolean, form: String, rueckforderung: Boolean): String? =
+    fun reportDetail(deutsch: Boolean, form: String, rueckforderung: Boolean): String? =
         text(deutsch, if (rueckforderung) "det.korr.rueck" else "det.korr", form.uppercase())
 
     private val DE = mapOf(

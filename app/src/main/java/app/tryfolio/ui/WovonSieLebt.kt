@@ -55,19 +55,19 @@ import app.tryfolio.market.SecBericht.Status
 private const val MAX_ZEILEN = 5
 
 @Composable
-internal fun WovonSieLebt(ergebnis: Firmenberichte.Ergebnis?, namen: Map<String, Pair<String, String>>) {
+internal fun RevenueSources(ergebnis: Firmenberichte.Ergebnis?, namen: Map<String, Pair<String, String>>) {
     when (ergebnis?.status) {
-        null -> Hinweis(S.wsLuecke(S.wsLaedt))
+        null -> Hinweis(S.wsGap(S.wsLaedt))
         Status.OK -> {
             val b = ergebnis?.bericht
-            if (b == null) Hinweis(S.wsLuecke(S.wsNichtLesbar)) else Auswertung(b, namen)
+            if (b == null) Hinweis(S.wsGap(S.wsNichtLesbar)) else Auswertung(b, namen)
         }
-        Status.KEIN_SEC -> Luecke(S.wsLuecke(S.wsNichtVerfuegbar), S.wsInfo("KEIN_SEC"))
-        Status.KEIN_BERICHT -> Luecke(S.wsLuecke(S.wsNichtVerfuegbar), S.wsInfo("KEIN_BERICHT"))
-        Status.OHNE_KONTAKT -> Luecke(S.wsLuecke(S.wsOhneKontakt), S.wsInfo("OHNE_KONTAKT"))
-        Status.ZU_GROSS -> Hinweis(S.wsLuecke(S.wsZuGross))
-        Status.NICHT_LESBAR -> Hinweis(S.wsLuecke(S.wsNichtLesbar))
-        Status.FEHLER -> Hinweis(S.wsLuecke(S.wsFehler))
+        Status.KEIN_SEC -> Luecke(S.wsGap(S.wsNichtVerfuegbar), S.wsInfo("KEIN_SEC"))
+        Status.KEIN_BERICHT -> Luecke(S.wsGap(S.wsNichtVerfuegbar), S.wsInfo("KEIN_BERICHT"))
+        Status.OHNE_KONTAKT -> Luecke(S.wsGap(S.wsOhneKontakt), S.wsInfo("OHNE_KONTAKT"))
+        Status.ZU_GROSS -> Hinweis(S.wsGap(S.wsZuGross))
+        Status.NICHT_LESBAR -> Hinweis(S.wsGap(S.wsNichtLesbar))
+        Status.FEHLER -> Hinweis(S.wsGap(S.wsFehler))
     }
 }
 
@@ -75,27 +75,27 @@ internal fun WovonSieLebt(ergebnis: Firmenberichte.Ergebnis?, namen: Map<String,
 private fun Auswertung(b: SecBericht.Auswertung, namen: Map<String, Pair<String, String>>) {
     val leer = b.segmente.isEmpty() && b.regionen.isEmpty() && b.kunden.isEmpty() && b.segmenteStatus == 2 && b.regionenStatus == 2
     if (leer) {
-        Luecke(S.wsLuecke(S.wsNichtVerfuegbar), S.wsInfo("LEER"))
+        Luecke(S.wsGap(S.wsNichtVerfuegbar), S.wsInfo("LEER"))
         return
     }
-    Zwischenkopf(S.wsTitel)
-    Gruppe("SEGMENTE", b.segmente, b.segmenteStatus, b.jahr, namen, mitUebrige = true, gewinn = SegmentQualitaet.segmente(b), waehrung = b.gewinnWaehrung)
+    IntermediateHeading(S.wsTitel)
+    Gruppe("SEGMENTE", b.segmente, b.segmenteStatus, b.jahr, namen, mitUebrige = true, gewinn = SegmentQualitaet.topSegments(b), waehrung = b.gewinnWaehrung)
     Gruppe("REGIONEN", b.regionen, b.regionenStatus, b.jahr, namen, mitUebrige = true)
     Gruppe("KUNDEN", b.kunden, if (b.kunden.isEmpty()) 2 else 0, b.jahr, namen, mitUebrige = false)
 }
 
 // Label of an item in the app language
-internal fun postenName(p: Posten, namen: Map<String, Pair<String, String>>, gebiet: Boolean): String = when (p.k) {
-    1 -> S.wsKunde(p.nr)
-    2 -> S.wsKundenGruppe(p.nr)
-    3 -> landName(namen, p.l)
+internal fun segmentName(p: Posten, namen: Map<String, Pair<String, String>>, gebiet: Boolean): String = when (p.k) {
+    1 -> S.wsCustomer(p.nr)
+    2 -> S.wsCustomerGroup(p.nr)
+    3 -> countryNameOf(namen, p.l)
     4 -> S.wsSitzland
     5 -> S.wsNichtUsa
     // Segment names from the report: common English names in German (USA, Kanada, Uebriges Ausland), unknown ones stay in the original
-    else -> if (gebiet) S.wsGebiet(p.n) else app.tryfolio.engine.QuartalsNamen.segment(p.n, app.tryfolio.i18n.I18n.lang == app.tryfolio.data.Lang.DE)
+    else -> if (gebiet) S.wsArea(p.n) else app.tryfolio.engine.QuartalsNamen.segmentInsight(p.n, app.tryfolio.i18n.I18n.lang == app.tryfolio.data.Lang.DE)
 }
 
-internal fun anteilText(a: Double): String = (a * 100).let { Fmt.pct(it, if (it < 10) 1 else 0) }
+internal fun shareText(a: Double): String = (a * 100).let { Fmt.pct(it, if (it < 10) 1 else 0) }
 
 // status: 0 present, 1 not reported unambiguously, 2 not reported (the group is then missing)
 @Composable
@@ -105,40 +105,40 @@ private fun Gruppe(
 ) {
     if (status == 2) return
     if (status == 1) {
-        Luecke(S.wsGruppe(key) + ": " + S.wsNichtEindeutig, S.wsInfo(key))
+        Luecke(S.wsGroup(key) + ": " + S.wsNichtEindeutig, S.wsInfo(key))
         return
     }
-    GruppenKopf(S.wsGruppe(key), S.wsInfo(key), S.wsStand(jahr))
+    GroupHeaderInfo(S.wsGroup(key), S.wsInfo(key), S.wsAsOf(jahr))
     val sichtbar: List<Triple<String, Double, DepotStreuung.Region?>> =
         if (mitUebrige && posten.size > MAX_ZEILEN) {
-            posten.take(MAX_ZEILEN - 1).map { Triple(postenName(it, namen, key == "REGIONEN"), it.w, regionVon(key, it)) } +
+            posten.take(MAX_ZEILEN - 1).map { Triple(segmentName(it, namen, key == "REGIONEN"), it.w, regionOfHolding(key, it)) } +
                 Triple(S.wsUebrige, posten.drop(MAX_ZEILEN - 1).sumOf { it.w }, null)
-        } else posten.take(MAX_ZEILEN).map { Triple(postenName(it, namen, key == "REGIONEN"), it.w, regionVon(key, it)) }
-    var gewinnInfo by rememberBlattOffen("WovonSieLebt:gewinnInfo#1")
+        } else posten.take(MAX_ZEILEN).map { Triple(segmentName(it, namen, key == "REGIONEN"), it.w, regionOfHolding(key, it)) }
+    var gewinnInfo by rememberSheetOpen("WovonSieLebt:gewinnInfo#1")
     sichtbar.forEachIndexed { i, (name, anteil, region) ->
         val farbe = when {
             name == S.wsUebrige -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
             region != null -> AnteilsFarben.region(region)
-            else -> AnteilsFarben.folge(i)
+            else -> AnteilsFarben.sequenceOf(i)
         }
         // [0.83] Profit, margin and profit share of the segment in the same row, a tap explains
         val z = gewinn?.zeilen?.firstOrNull { it.name == posten.getOrNull(i)?.n && name != S.wsUebrige }
-        BalkenZeile(name, anteil, farbe, unter = z?.let { gewinnTeile(it.gewinn, it.marge, it.anteil, waehrung) }.orEmpty(), onClick = if (z != null) ({ gewinnInfo = true }) else null)
+        BalkenZeile(name, anteil, farbe, unter = z?.let { earningsParts(it.gewinn, it.marge, it.anteil, waehrung) }.orEmpty(), onClick = if (z != null) ({ gewinnInfo = true }) else null)
     }
     if (gewinn?.nichtZugeordnet != null) {
         val nz = gewinn.nichtZugeordnet ?: 0.0
-        UnzugeordnetZeile(gewinnTeile(nz, null, gewinn.nichtZugeordnetAnteil, waehrung)) { gewinnInfo = true }
+        UnassignedRow(earningsParts(nz, null, gewinn.nichtZugeordnetAnteil, waehrung)) { gewinnInfo = true }
     }
-    if (gewinnInfo) MarktInfoBlatt(Qualitaet083Texte.t("seg.titel"), Qualitaet083Texte.t("seg.info")) { gewinnInfo = false }
+    if (gewinnInfo) MarketInfoSheet(Qualitaet083Texte.t("seg.titel"), Qualitaet083Texte.t("seg.info")) { gewinnInfo = false }
 }
 
 // [0.83] Parts below a segment: profit (with currency symbol if the report names the currency), margin, share of group profit.
 // A loss is red. Each part stays on one line as a whole.
 internal class GewinnTeil(val text: String, val verlust: Boolean)
 
-internal fun gewinnTeile(gewinn: Double, marge: Double?, anteil: Double?, waehrung: String): List<GewinnTeil> = buildList {
+internal fun earningsParts(gewinn: Double, marge: Double?, anteil: Double?, waehrung: String): List<GewinnTeil> = buildList {
     val betrag = Fmt.compact(gewinn)
-    add(GewinnTeil(if (waehrung.isBlank()) betrag else Fmt.mitSymbol(betrag, Derivatives.currencySymbol(waehrung)), gewinn < 0.0))
+    add(GewinnTeil(if (waehrung.isBlank()) betrag else Fmt.textWithSymbol(betrag, Derivatives.currencySymbol(waehrung)), gewinn < 0.0))
     marge?.let { add(GewinnTeil(Qualitaet083Texte.t("seg.marge", Fmt.pct(it * 100, 1)), it < 0.0)) }
     anteil?.let { add(GewinnTeil(Qualitaet083Texte.t("seg.anteil", Fmt.pct(it * 100, 0)), it < 0.0)) }
 }
@@ -146,16 +146,16 @@ internal fun gewinnTeile(gewinn: Double, marge: Double?, anteil: Double?, waehru
 // Line for the part of group profit outside the segments (corporate costs, eliminations)
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun UnzugeordnetZeile(teile: List<GewinnTeil>, onClick: () -> Unit) {
+private fun UnassignedRow(teile: List<GewinnTeil>, onClick: () -> Unit) {
     Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 5.dp)) {
         Text(Qualitaet083Texte.t("seg.nichtZugeordnet"), style = MaterialTheme.typography.bodyMedium)
-        GewinnZeilenTeile(teile)
+        EarningsRowParts(teile)
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun GewinnZeilenTeile(teile: List<GewinnTeil>) {
+private fun EarningsRowParts(teile: List<GewinnTeil>) {
     if (teile.isEmpty()) return
     FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         teile.forEach { t ->
@@ -168,8 +168,8 @@ private fun GewinnZeilenTeile(teile: List<GewinnTeil>) {
 }
 
 // Region of an item of the group REGIONEN (same color as in the diversification); segments and customers follow the color sequence
-private fun regionVon(key: String, p: Posten): DepotStreuung.Region? =
-    if (key != "REGIONEN") null else AnteilsFarben.regionVon(p.n, if (p.k == 3) p.l else "")
+private fun regionOfHolding(key: String, p: Posten): DepotStreuung.Region? =
+    if (key != "REGIONEN") null else AnteilsFarben.regionOfHolding(p.n, if (p.k == 3) p.l else "")
 
 // Row with label, bar and share; bar and share are in fixed columns, long labels run onto a second line
 @Composable
@@ -180,50 +180,50 @@ internal fun BalkenZeile(name: String, anteil: Double, farbe: Color, unter: List
     ) {
         Column(Modifier.weight(1f)) {
             Text(name, style = MaterialTheme.typography.bodyMedium)
-            GewinnZeilenTeile(unter)
+            EarningsRowParts(unter)
         }
         Spacer(Modifier.width(8.dp))
         Balken(anteil, farbe, Modifier.width(96.dp))
         Spacer(Modifier.width(8.dp))
-        Text(anteilText(anteil), style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, textAlign = TextAlign.End, modifier = Modifier.widthIn(min = 44.dp))
+        Text(shareText(anteil), style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, textAlign = TextAlign.End, modifier = Modifier.widthIn(min = 44.dp))
     }
 }
 
 @Composable
 private fun Balken(anteil: Double, farbe: Color, modifier: Modifier) {
     Box(modifier.height(8.dp).clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
-        Box(Modifier.fillMaxWidth(anteil.toFloat().coerceIn(0.02f, 1f)).fillMaxHeight().balken(farbe))
+        Box(Modifier.fillMaxWidth(anteil.toFloat().coerceIn(0.02f, 1f)).fillMaxHeight().barFor(farbe))
     }
 }
 
 // Title of a group with the mark "gemeldet" and the fiscal year on the right; a tap shows the explanation
 @Composable
-private fun GruppenKopf(titel: String, info: String, stand: String) {
-    var offen by rememberBlattOffen("WovonSieLebt:offen#1")
+private fun GroupHeaderInfo(titel: String, info: String, stand: String) {
+    var offen by rememberSheetOpen("WovonSieLebt:offen#1")
     Row(
         Modifier.fillMaxWidth().clickable { offen = true }.padding(horizontal = 20.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ArtMarke(Einflussverzeichnis.Art.GEMELDET)
+        KindBadge(Einflussverzeichnis.Art.GEMELDET)
         Spacer(Modifier.width(10.dp))
         Text(titel, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
         Spacer(Modifier.weight(1f))
         Text(stand, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f), maxLines = 1, softWrap = false)
     }
-    if (offen) MarktInfoBlatt(titel, info) { offen = false }
+    if (offen) MarketInfoSheet(titel, info) { offen = false }
 }
 
 // Brief line with a statement about the source; a tap shows the reason
 @Composable
 private fun Luecke(text: String, info: String) {
-    var offen by rememberBlattOffen("WovonSieLebt:offen#2")
+    var offen by rememberSheetOpen("WovonSieLebt:offen#2")
     Row(
         Modifier.fillMaxWidth().clickable { offen = true }.padding(horizontal = 20.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    if (offen) MarktInfoBlatt(S.wsTitel, info) { offen = false }
+    if (offen) MarketInfoSheet(S.wsTitel, info) { offen = false }
 }
 
 @Composable

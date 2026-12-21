@@ -27,11 +27,11 @@ object Kursmuster {
     data class Datei(val stand: String, val indizes: List<Index>)
 
     // Year in the cycle: 1 is the year after a presidential election, 4 the election year (elections every four years: 2024, 2028 …)
-    fun zyklusJahr(jahr: Int): Int = ((jahr - 1) % 4 + 4) % 4 + 1
+    fun cycleYear(jahr: Int): Int = ((jahr - 1) % 4 + 4) % 4 + 1
 
     // Last closing price per month as (year * 12 + month - 1, price), oldest first. The month of the last day of the series
     // counts as incomplete and is dropped. tage: days since 1970.
-    fun monatsEnden(tage: LongArray, kurs: DoubleArray): List<Pair<Int, Double>> {
+    fun monthEndValues(tage: LongArray, kurs: DoubleArray): List<Pair<Int, Double>> {
         val aus = ArrayList<Pair<Int, Double>>()
         for (i in tage.indices) {
             val d = java.time.LocalDate.ofEpochDay(tage[i])
@@ -43,48 +43,48 @@ object Kursmuster {
     }
 
     // Return per month in percent (month end against the end of the previous month); months without a previous month are dropped
-    fun monatsRenditen(enden: List<Pair<Int, Double>>): List<Pair<Int, Double>> =
+    fun monthReturns(enden: List<Pair<Int, Double>>): List<Pair<Int, Double>> =
         enden.zipWithNext().mapNotNull { (a, b) -> if (b.first == a.first + 1 && a.second > 0) b.first to (b.second / a.second - 1) * 100 else null }
 
     // Return per calendar year in percent (December against the December before); full years only
-    fun jahresRenditen(enden: List<Pair<Int, Double>>): List<Pair<Int, Double>> {
+    fun calendarYearReturns(enden: List<Pair<Int, Double>>): List<Pair<Int, Double>> {
         val dez = enden.filter { it.first % 12 == 11 }
         return dez.zipWithNext().mapNotNull { (a, b) -> if (b.first == a.first + 12 && a.second > 0) b.first / 12 to (b.second / a.second - 1) * 100 else null }
     }
 
-    private fun wert(renditen: List<Double>): Wert =
-        Wert(if (renditen.isEmpty()) 0.0 else runden(renditen.average()), renditen.count { it > 0 }, renditen.size)
+    private fun valueFor(renditen: List<Double>): Wert =
+        Wert(if (renditen.isEmpty()) 0.0 else roundValue(renditen.average()), renditen.count { it > 0 }, renditen.size)
 
-    private fun runden(v: Double): Double = Math.round(v * 100) / 100.0
+    private fun roundValue(v: Double): Double = Math.round(v * 100) / 100.0
 
     // Per year of the cycle (1 to 4) from annual returns
-    fun zyklus(jahre: List<Pair<Int, Double>>): List<Wert> = (1..4).map { z -> wert(jahre.filter { zyklusJahr(it.first) == z }.map { it.second }) }
+    fun electionCycleStats(jahre: List<Pair<Int, Double>>): List<Wert> = (1..4).map { z -> valueFor(jahre.filter { cycleYear(it.first) == z }.map { it.second }) }
 
     // Per calendar month (January to December) from monthly returns
-    fun saison(monate: List<Pair<Int, Double>>): List<Wert> = (0..11).map { m -> wert(monate.filter { it.first % 12 == m }.map { it.second }) }
+    fun seasonalStats(monate: List<Pair<Int, Double>>): List<Wert> = (0..11).map { m -> valueFor(monate.filter { it.first % 12 == m }.map { it.second }) }
 
-    private fun monatText(m: Int): String = "%04d-%02d".format(m / 12, m % 12 + 1)
+    private fun yearMonthLabel(m: Int): String = "%04d-%02d".format(m / 12, m % 12 + 1)
 
     // Evaluation of a daily series; null if it does not contain a full year
-    fun rechnen(id: String, tage: LongArray, kurs: DoubleArray, mitZyklus: Boolean): Index? {
-        val enden = monatsEnden(tage, kurs)
-        val monate = monatsRenditen(enden)
-        val jahre = jahresRenditen(enden)
+    fun calculateIt(id: String, tage: LongArray, kurs: DoubleArray, mitZyklus: Boolean): Index? {
+        val enden = monthEndValues(tage, kurs)
+        val monate = monthReturns(enden)
+        val jahre = calendarYearReturns(enden)
         if (monate.isEmpty() || jahre.isEmpty()) return null
         return Index(
-            id, jahre.first().first, jahre.last().first, if (mitZyklus) zyklus(jahre) else emptyList(), saison(monate),
-            monatText(monate.first().first), monatText(monate.last().first),
+            id, jahre.first().first, jahre.last().first, if (mitZyklus) electionCycleStats(jahre) else emptyList(), seasonalStats(monate),
+            yearMonthLabel(monate.first().first), yearMonthLabel(monate.last().first),
         )
     }
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
-    fun lesen(text: String): Datei? = runCatching { json.decodeFromString(Datei.serializer(), text) }.getOrNull()
+    fun readFrom(text: String): Datei? = runCatching { json.decodeFromString(Datei.serializer(), text) }.getOrNull()
         ?.takeIf { d -> d.indizes.isNotEmpty() && d.indizes.all { it.monate.size == 12 && (it.zyklus.isEmpty() || it.zyklus.size == 4) } }
 
-    fun schreiben(d: Datei): String = json.encodeToString(Datei.serializer(), d)
+    fun writeOut(d: Datei): String = json.encodeToString(Datei.serializer(), d)
 
-    val datei: Datei? by lazy { runCatching { lesen(app.tryfolio.market.Daten.text(DATEI)) }.getOrNull() }
+    val datei: Datei? by lazy { runCatching { readFrom(app.tryfolio.market.Daten.text(DATEI)) }.getOrNull() }
 
     fun index(d: Datei?, id: String): Index? = d?.indizes?.firstOrNull { it.id == id }
 }

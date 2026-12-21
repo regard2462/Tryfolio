@@ -26,7 +26,7 @@ open class ConcurrentHashMap<K, V> private constructor(private val m: HashMap<K,
         this(HashMap(maxOf(initialCapacity, 0), loadFactor), Unit)
     constructor(map: Map<out K, V>) : this(HashMap(), Unit) { putAll(map) }
 
-    private fun nichtNull(x: Any?) { if (x == null) throw NullPointerException() }
+    private fun requireNotNullValue(x: Any?) { if (x == null) throw NullPointerException() }
 
     override val size: Int get() = Sperre.mit { m.size }
     override fun isEmpty(): Boolean = Sperre.mit { m.isEmpty() }
@@ -37,7 +37,7 @@ open class ConcurrentHashMap<K, V> private constructor(private val m: HashMap<K,
     override fun clear() = Sperre.mit { m.clear() }
 
     override fun put(key: K, value: V): V? {
-        nichtNull(key); nichtNull(value)
+        requireNotNullValue(key); requireNotNullValue(value)
         return Sperre.mit { m.put(key, value) }
     }
 
@@ -46,7 +46,7 @@ open class ConcurrentHashMap<K, V> private constructor(private val m: HashMap<K,
     }
 
     override fun putIfAbsent(key: K, value: V): V? {
-        nichtNull(key); nichtNull(value)
+        requireNotNullValue(key); requireNotNullValue(value)
         return Sperre.mit {
             val alt = m[key]
             if (alt == null) m[key] = value
@@ -59,12 +59,12 @@ open class ConcurrentHashMap<K, V> private constructor(private val m: HashMap<K,
     }
 
     override fun replace(key: K, value: V): V? {
-        nichtNull(value)
+        requireNotNullValue(value)
         return Sperre.mit { if (m.containsKey(key)) m.put(key, value) else null }
     }
 
     override fun replace(key: K, oldValue: V, newValue: V): Boolean {
-        nichtNull(newValue)
+        requireNotNullValue(newValue)
         return Sperre.mit { if (m.containsKey(key) && m[key] == oldValue) { m[key] = newValue; true } else false }
     }
 
@@ -73,7 +73,7 @@ open class ConcurrentHashMap<K, V> private constructor(private val m: HashMap<K,
     // Like the platform type in Java (V!): if the function returns null, null comes back
     @Suppress("UNCHECKED_CAST")
     fun computeIfAbsent(key: K, mappingFunction: (K) -> V?): V {
-        nichtNull(key)
+        requireNotNullValue(key)
         return Sperre.mit {
             m[key] ?: mappingFunction(key)?.also { m[key] = it }
         } as V
@@ -87,7 +87,7 @@ open class ConcurrentHashMap<K, V> private constructor(private val m: HashMap<K,
     }
 
     fun compute(key: K, remappingFunction: (K, V?) -> V?): V? {
-        nichtNull(key)
+        requireNotNullValue(key)
         return Sperre.mit {
             val neu = remappingFunction(key, m[key])
             if (neu == null) m.remove(key) else m[key] = neu
@@ -96,7 +96,7 @@ open class ConcurrentHashMap<K, V> private constructor(private val m: HashMap<K,
     }
 
     fun merge(key: K, value: V, remappingFunction: (V, V) -> V?): V? {
-        nichtNull(key); nichtNull(value)
+        requireNotNullValue(key); requireNotNullValue(value)
         return Sperre.mit {
             val alt = m[key]
             val neu = if (alt == null) value else remappingFunction(alt, value)
@@ -117,18 +117,18 @@ open class ConcurrentHashMap<K, V> private constructor(private val m: HashMap<K,
         get() = object : AbstractMutableCollection<V>() {
             override val size: Int get() = this@ConcurrentHashMap.size
             override fun add(element: V): Boolean = throw UnsupportedOperationException()
-            override fun iterator(): MutableIterator<V> = durchlauf { it.value }
+            override fun iterator(): MutableIterator<V> = lockedIterator { it.value }
         }
 
     override val entries: MutableSet<MutableMap.MutableEntry<K, V>>
         get() = object : AbstractMutableSet<MutableMap.MutableEntry<K, V>>() {
             override val size: Int get() = this@ConcurrentHashMap.size
             override fun add(element: MutableMap.MutableEntry<K, V>): Boolean = throw UnsupportedOperationException()
-            override fun iterator(): MutableIterator<MutableMap.MutableEntry<K, V>> = durchlauf { e -> Eintrag(e.key, e.value) }
+            override fun iterator(): MutableIterator<MutableMap.MutableEntry<K, V>> = lockedIterator { e -> Eintrag(e.key, e.value) }
         }
 
     // Iteration over a snapshot; remove() removes the last returned key from the map
-    internal fun <T> durchlauf(f: (Map.Entry<K, V>) -> T): MutableIterator<T> {
+    internal fun <T> lockedIterator(f: (Map.Entry<K, V>) -> T): MutableIterator<T> {
         val bild = Sperre.mit { m.entries.map { Eintrag(it.key, it.value) } }
         return object : MutableIterator<T> {
             var i = 0
@@ -179,7 +179,7 @@ open class ConcurrentHashMap<K, V> private constructor(private val m: HashMap<K,
         }
         override fun remove(element: K): Boolean = Sperre.mit { karte.m.containsKey(element).also { if (it) karte.m.remove(element) } }
         override fun clear() = karte.clear()
-        override fun iterator(): MutableIterator<K> = karte.durchlauf { it.key }
+        override fun iterator(): MutableIterator<K> = karte.lockedIterator { it.key }
         fun getMap(): ConcurrentHashMap<K, V> = karte
     }
 

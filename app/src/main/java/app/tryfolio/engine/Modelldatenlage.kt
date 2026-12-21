@@ -8,7 +8,7 @@ object Modelldatenlage {
     enum class Quelle { ZINS, KURSE, GESCHICHTE, SEC, DIVIDENDEN }
 
     // ...Failed: the source is responsible for the security but gave no answer (network, server, block, timeout).
-    fun ausgefallen(
+    fun failedSources(
         zinsAusgefallen: Boolean, kurseLeer: Boolean, geschichteAusgefallen: Boolean, secAusgefallen: Boolean, dividendenAusgefallen: Boolean,
     ): Set<Quelle> = buildSet {
         if (zinsAusgefallen) add(Quelle.ZINS)

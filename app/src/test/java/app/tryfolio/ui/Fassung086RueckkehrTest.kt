@@ -16,116 +16,116 @@ class Fassung086RueckkehrTest {
     private val stand = RueckkehrMemo.Stand(1_000_000L, listOf("markets"), setOf("BlasenKarte:rueckblick#1"))
 
     @After
-    fun aufraeumen() = RueckkehrMemo.zuruecksetzen()
+    fun cleanUp() = RueckkehrMemo.resetState()
 
     @Test
-    fun ausDerUebersichtBinnenDerFristKommtDerStandZurueck() {
-        assertTrue(RueckkehrMemo.wiederherstellen(stand, stand.zeit + 5 * minute, ausUebersicht = true, hatGespeichertenZustand = false))
-        assertTrue(RueckkehrMemo.wiederherstellen(stand, stand.zeit + 30 * minute, ausUebersicht = true, hatGespeichertenZustand = false))
+    fun stateReturnsFromRecentsWithinDeadline() {
+        assertTrue(RueckkehrMemo.restoreState(stand, stand.zeit + 5 * minute, ausUebersicht = true, hatGespeichertenZustand = false))
+        assertTrue(RueckkehrMemo.restoreState(stand, stand.zeit + 30 * minute, ausUebersicht = true, hatGespeichertenZustand = false))
     }
 
     @Test
-    fun nachDerFristNormalerStart() {
-        assertFalse(RueckkehrMemo.wiederherstellen(stand, stand.zeit + 30 * minute + 1, ausUebersicht = true, hatGespeichertenZustand = false))
-        assertFalse(RueckkehrMemo.wiederherstellen(stand, stand.zeit + 3 * 60 * minute, ausUebersicht = true, hatGespeichertenZustand = false))
+    fun normalStartAfterDeadline() {
+        assertFalse(RueckkehrMemo.restoreState(stand, stand.zeit + 30 * minute + 1, ausUebersicht = true, hatGespeichertenZustand = false))
+        assertFalse(RueckkehrMemo.restoreState(stand, stand.zeit + 3 * 60 * minute, ausUebersicht = true, hatGespeichertenZustand = false))
     }
 
     @Test
-    fun vomStarterSymbolNormalerStart() {
-        assertFalse(RueckkehrMemo.wiederherstellen(stand, stand.zeit + minute, ausUebersicht = false, hatGespeichertenZustand = false))
+    fun normalStartFromLauncherIcon() {
+        assertFalse(RueckkehrMemo.restoreState(stand, stand.zeit + minute, ausUebersicht = false, hatGespeichertenZustand = false))
     }
 
     @Test
-    fun hatAndroidDenZustandWiederhergestelltBrauchtEsDenMerkerNicht() {
-        assertFalse(RueckkehrMemo.wiederherstellen(stand, stand.zeit + minute, ausUebersicht = true, hatGespeichertenZustand = true))
+    fun restoredByAndroidNeedsNoMemo() {
+        assertFalse(RueckkehrMemo.restoreState(stand, stand.zeit + minute, ausUebersicht = true, hatGespeichertenZustand = true))
     }
 
     @Test
-    fun widgetStartHatSeinEigenesZiel() {
-        assertFalse(RueckkehrMemo.wiederherstellen(stand, stand.zeit + minute, ausUebersicht = true, hatGespeichertenZustand = false, ausWidget = true))
+    fun widgetStartHasItsOwnTarget() {
+        assertFalse(RueckkehrMemo.restoreState(stand, stand.zeit + minute, ausUebersicht = true, hatGespeichertenZustand = false, ausWidget = true))
     }
 
     @Test
-    fun ohneStandOderLeerNichts() {
-        assertFalse(RueckkehrMemo.wiederherstellen(null, 5L, ausUebersicht = true, hatGespeichertenZustand = false))
-        assertFalse(RueckkehrMemo.wiederherstellen(RueckkehrMemo.Stand(5L, emptyList(), emptySet()), 6L, ausUebersicht = true, hatGespeichertenZustand = false))
+    fun nothingWithoutStateOrWhenEmpty() {
+        assertFalse(RueckkehrMemo.restoreState(null, 5L, ausUebersicht = true, hatGespeichertenZustand = false))
+        assertFalse(RueckkehrMemo.restoreState(RueckkehrMemo.Stand(5L, emptyList(), emptySet()), 6L, ausUebersicht = true, hatGespeichertenZustand = false))
         // Clock set back: no state from the future
-        assertFalse(RueckkehrMemo.wiederherstellen(stand, stand.zeit - 1, ausUebersicht = true, hatGespeichertenZustand = false))
+        assertFalse(RueckkehrMemo.restoreState(stand, stand.zeit - 1, ausUebersicht = true, hatGespeichertenZustand = false))
     }
 
     @Test
-    fun merkerUeberlebtKodierenUndDekodieren() {
-        val z = RueckkehrMemo.dekodieren(RueckkehrMemo.kodieren(stand))!!
+    fun memoSurvivesEncodeAndDecode() {
+        val z = RueckkehrMemo.decodeText(RueckkehrMemo.encodeText(stand))!!
         assertEquals(stand.zeit, z.zeit)
         assertEquals(stand.routen, z.routen)
         assertEquals(stand.karten, z.karten)
-        assertNull(RueckkehrMemo.dekodieren(null))
-        assertNull(RueckkehrMemo.dekodieren("kaputt"))
-        assertTrue(RueckkehrMemo.dekodieren("5\n\n")!!.leer())
+        assertNull(RueckkehrMemo.decodeText(null))
+        assertNull(RueckkehrMemo.decodeText("kaputt"))
+        assertTrue(RueckkehrMemo.decodeText("5\n\n")!!.emptyOne())
     }
 
     @Test
-    fun karteWirdEinmalAbgeholtUndSeitenEinmal() {
-        RueckkehrMemo.laden(stand, stand.zeit + minute, ausUebersicht = true, hatGespeichertenZustand = false)
-        assertEquals(listOf("markets"), RueckkehrMemo.routenAbholen())
-        assertTrue(RueckkehrMemo.routenAbholen().isEmpty())
-        assertTrue(RueckkehrMemo.kartenAbholen("BlasenKarte:rueckblick#1"))
-        assertFalse(RueckkehrMemo.kartenAbholen("BlasenKarte:rueckblick#1"))
-        assertFalse(RueckkehrMemo.kartenAbholen("Anderes:x#1"))
+    fun cardAndPagesAreTakenOnce() {
+        RueckkehrMemo.loadFrom(stand, stand.zeit + minute, ausUebersicht = true, hatGespeichertenZustand = false)
+        assertEquals(listOf("markets"), RueckkehrMemo.takePendingRoutes())
+        assertTrue(RueckkehrMemo.takePendingRoutes().isEmpty())
+        assertTrue(RueckkehrMemo.takePendingCard("BlasenKarte:rueckblick#1"))
+        assertFalse(RueckkehrMemo.takePendingCard("BlasenKarte:rueckblick#1"))
+        assertFalse(RueckkehrMemo.takePendingCard("Anderes:x#1"))
     }
 
     @Test
-    fun normalerStartLaedtNichts() {
-        RueckkehrMemo.laden(stand, stand.zeit + minute, ausUebersicht = false, hatGespeichertenZustand = false)
-        assertTrue(RueckkehrMemo.routenAbholen().isEmpty())
-        assertFalse(RueckkehrMemo.kartenAbholen("BlasenKarte:rueckblick#1"))
+    fun normalStartLoadsNothing() {
+        RueckkehrMemo.loadFrom(stand, stand.zeit + minute, ausUebersicht = false, hatGespeichertenZustand = false)
+        assertTrue(RueckkehrMemo.takePendingRoutes().isEmpty())
+        assertFalse(RueckkehrMemo.takePendingCard("BlasenKarte:rueckblick#1"))
     }
 
     @Test
-    fun wartendeKarteBleibtImMerkerBisSieOffenIst() {
+    fun pendingCardStaysInMemoUntilOpen() {
         val geschrieben = ArrayList<String>()
         RueckkehrMemo.speicher = { geschrieben += it }
-        RueckkehrMemo.laden(stand, stand.zeit + minute, ausUebersicht = true, hatGespeichertenZustand = false)
+        RueckkehrMemo.loadFrom(stand, stand.zeit + minute, ausUebersicht = true, hatGespeichertenZustand = false)
         // The first report of the stack is still empty: the marker must not lose page and card
-        RueckkehrMemo.routenMelden(emptyList())
-        RueckkehrMemo.routenMelden(listOf("x"))
-        RueckkehrMemo.routenMelden(emptyList())
-        val z = RueckkehrMemo.dekodieren(geschrieben.last())!!
+        RueckkehrMemo.reportRoutes(emptyList())
+        RueckkehrMemo.reportRoutes(listOf("x"))
+        RueckkehrMemo.reportRoutes(emptyList())
+        val z = RueckkehrMemo.decodeText(geschrieben.last())!!
         assertTrue(z.karten.contains("BlasenKarte:rueckblick#1"))
         assertEquals(listOf("markets"), z.routen)
         // Card opened and closed again: the marker no longer contains it
-        assertTrue(RueckkehrMemo.kartenAbholen("BlasenKarte:rueckblick#1"))
-        RueckkehrMemo.kartenMelden("BlasenKarte:rueckblick#1", true)
-        RueckkehrMemo.kartenMelden("BlasenKarte:rueckblick#1", false)
-        assertFalse(RueckkehrMemo.dekodieren(geschrieben.last())!!.karten.contains("BlasenKarte:rueckblick#1"))
+        assertTrue(RueckkehrMemo.takePendingCard("BlasenKarte:rueckblick#1"))
+        RueckkehrMemo.reportCardOpen("BlasenKarte:rueckblick#1", true)
+        RueckkehrMemo.reportCardOpen("BlasenKarte:rueckblick#1", false)
+        assertFalse(RueckkehrMemo.decodeText(geschrieben.last())!!.karten.contains("BlasenKarte:rueckblick#1"))
     }
 
     @Test
-    fun beimVerlassenZaehltDieFristNeu() {
+    fun leavingRestartsTheDeadline() {
         val geschrieben = ArrayList<String>()
         RueckkehrMemo.speicher = { geschrieben += it }
-        RueckkehrMemo.kartenMelden("A:b#1", true)
-        RueckkehrMemo.beimVerlassen(777L)
-        assertEquals(777L, RueckkehrMemo.dekodieren(geschrieben.last())!!.zeit)
+        RueckkehrMemo.reportCardOpen("A:b#1", true)
+        RueckkehrMemo.saveOnLeave(777L)
+        assertEquals(777L, RueckkehrMemo.decodeText(geschrieben.last())!!.zeit)
     }
 
     @Test
-    fun karteMerktIhrenZustandUeberRememberSaveable() {
-        // No marker in remember: the sheet markers of the pages run via rememberBlattOffen (source code check)
-        val ui = File(DauerregelnHilfe.quellen(), "ui")
+    fun cardKeepsStateViaRememberSaveable() {
+        // No marker in remember: the sheet markers of the pages run via rememberSheetOpen (source code check)
+        val ui = File(DauerregelnHilfe.sourcesOf(), "ui")
         val q = File(ui, "BlasenKarte.kt").readText()
-        assertTrue(q.contains("var rueckblick by rememberBlattOffen("))
+        assertTrue(q.contains("var rueckblick by rememberSheetOpen("))
         val w = File(ui, "WarnRueckblickScreen.kt").readText()
-        assertTrue("Warnzeichen-Karte merkt ihren Zustand", w.contains("var offen by rememberBlattOffen("))
+        assertTrue("Warnzeichen-Karte merkt ihren Zustand", w.contains("var offen by rememberSheetOpen("))
         val r = File(ui, "Rueckkehr.kt").readText()
         assertTrue(r.contains("rememberSaveable { mutableStateOf(false) }"))
     }
 
     @Test
-    fun appNavUndActivityBindenDenMerkerEin() {
-        val n = File(File(DauerregelnHilfe.quellen(), "ui"), "AppNav.kt").readText()
+    fun appNavAndActivityWireTheMemo() {
+        val n = File(File(DauerregelnHilfe.sourcesOf(), "ui"), "AppNav.kt").readText()
         assertTrue("Sperre haelt die Karte zurueck", n.contains("RueckkehrMemo.frei = !gesperrt"))
-        assertTrue("Stapel baut Seiten wieder auf", n.contains("RueckkehrMemo.routenAbholen()"))
-        assertTrue("Stapel meldet Seiten", n.contains("RueckkehrMemo.routenMelden(it)"))
+        assertTrue("Stapel baut Seiten wieder auf", n.contains("RueckkehrMemo.takePendingRoutes()"))
+        assertTrue("Stapel meldet Seiten", n.contains("RueckkehrMemo.reportRoutes(it)"))
     }
 }

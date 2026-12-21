@@ -16,12 +16,12 @@ import app.tryfolio.market.YahooBranche
 // Sheet on a stock's industry: the most heavily weighted stocks of the sector with share, the sub-industries (tappable,
 // then the same view for the industry), the largest ETFs and funds. Data: Yahoo's sector and industry pages.
 @Composable
-internal fun BrancheBlatt(state: AppState, sektor: String, branche: String, onOpen: (String) -> Unit, onDismiss: () -> Unit) {
-    var ziel by remember(sektor, branche) { mutableStateOf(YahooBranche.schluessel(sektor) to false) }
+internal fun IndustrySheet(state: AppState, sektor: String, branche: String, onOpen: (String) -> Unit, onDismiss: () -> Unit) {
+    var ziel by remember(sektor, branche) { mutableStateOf(YahooBranche.keyOf(sektor) to false) }
     var inhalt by remember(ziel) { mutableStateOf<YahooBranche.Blatt?>(null) }
     var fertig by remember(ziel) { mutableStateOf(false) }
     LaunchedEffect(ziel) {
-        inhalt = runCatching { state.market.brancheRoh(ziel.first, ziel.second)?.let { YahooBranche.lesen(it) } }.getOrNull()
+        inhalt = runCatching { state.market.sectorRawJson(ziel.first, ziel.second)?.let { YahooBranche.readFrom(it) } }.getOrNull()
         fertig = true
     }
     // Yahoo shortens some fund names ("State Street Technology Select"): the search by ticker returns the full name
@@ -37,13 +37,13 @@ internal fun BrancheBlatt(state: AppState, sektor: String, branche: String, onOp
         } }
     }
     val titel = S.sectorName(inhalt?.name?.takeIf { it.isNotBlank() } ?: if (ziel.second) branche else sektor)
-    DetailBlatt(titel, S.sectorName(if (ziel.second) sektor else branche), onDismiss) {
+    ValuationDetailSheet(titel, S.sectorName(if (ziel.second) sektor else branche), onDismiss) {
         val b = inhalt
         Column {
             if (b == null) {
                 if (fertig) EmptyHint(Runde24Texte.t("br.leer"))
             } else {
-                if (ziel.second) NavRow(S.sectorName(sektor)) { ziel = YahooBranche.schluessel(sektor) to false }
+                if (ziel.second) NavRow(S.sectorName(sektor)) { ziel = YahooBranche.keyOf(sektor) to false }
                 if (b.firmen.isNotEmpty()) {
                     SectionHeader(Runde24Texte.t(if (ziel.second) "br.firmenBranche" else "br.firmen"))
                     b.firmen.take(10).forEachIndexed { i, f ->
@@ -62,7 +62,7 @@ internal fun BrancheBlatt(state: AppState, sektor: String, branche: String, onOp
                 }
                 if (b.fonds.isNotEmpty()) {
                     SectionHeader(Runde24Texte.t("br.fonds"))
-                    YahooBranche.fondsDeduplizieren(b.fonds).take(5).forEachIndexed { i, f -> AssetRow(f.symbol, f.name, trenner = i > 0, state = state) { onOpen(f.symbol) } }
+                    YahooBranche.dedupeFunds(b.fonds).take(5).forEachIndexed { i, f -> AssetRow(f.symbol, f.name, trenner = i > 0, state = state) { onOpen(f.symbol) } }
                 }
             }
         }

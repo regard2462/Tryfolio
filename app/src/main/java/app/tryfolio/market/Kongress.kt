@@ -20,8 +20,8 @@ object Kongress {
 
     const val QUELLE = "https://disclosures-clerk.house.gov/FinancialDisclosure"
 
-    fun indexAdresse(jahr: Int) = "https://disclosures-clerk.house.gov/public_disc/financial-pdfs/${jahr}FD.zip"
-    fun meldungAdresse(jahr: Int, docId: String) = "https://disclosures-clerk.house.gov/public_disc/ptr-pdfs/$jahr/$docId.pdf"
+    fun congressIndexUrl(jahr: Int) = "https://disclosures-clerk.house.gov/public_disc/financial-pdfs/${jahr}FD.zip"
+    fun congressFilingUrl(jahr: Int, docId: String) = "https://disclosures-clerk.house.gov/public_disc/ptr-pdfs/$jahr/$docId.pdf"
 
     // A transaction report in the annual index.
     data class Meldung(
@@ -44,18 +44,18 @@ object Kongress {
     }
 
     // Reports, newest first; on the same day the identifier decides so that the order stays stable.
-    fun neuesteZuerst(l: List<Meldung>): List<Meldung> =
+    fun newestFirst(l: List<Meldung>): List<Meldung> =
         l.sortedWith(compareByDescending<Meldung> { it.datum }.thenByDescending { it.docId.toLongOrNull() ?: 0L }.thenByDescending { it.docId })
 
     // New since the last seen report alt (list newest first): everything before it. If alt is no longer in the index
     // (only current and previous year), only the latest counts as new.
-    fun neueSeit(neuesteZuerst: List<Meldung>, alt: String): List<Meldung> {
+    fun newFilingsSince(neuesteZuerst: List<Meldung>, alt: String): List<Meldung> {
         val pos = neuesteZuerst.indexOfFirst { it.docId == alt }
         return if (pos >= 0) neuesteZuerst.take(pos) else neuesteZuerst.take(1)
     }
 
     // The XML from the annual ZIP; null if missing.
-    fun xmlAusZip(zip: ByteArray): String? = runCatching {
+    fun xmlFromZip(zip: ByteArray): String? = runCatching {
         ZipInputStream(ByteArrayInputStream(zip)).use { z ->
             while (true) {
                 val e = z.nextEntry ?: break
@@ -76,18 +76,18 @@ object Kongress {
         }
     }.getOrNull()
 
-    private fun feld(b: String, n: String) = Regex("<$n>(.*?)</$n>", RegexOption.DOT_MATCHES_ALL).find(b)?.groupValues?.get(1)?.trim().orEmpty()
+    private fun fieldOf(b: String, n: String) = Regex("<$n>(.*?)</$n>", RegexOption.DOT_MATCHES_ALL).find(b)?.groupValues?.get(1)?.trim().orEmpty()
 
     private val US_DATUM = DateTimeFormatter.ofPattern("M/d/yyyy")
 
-    private fun tag(s: String, f: DateTimeFormatter): Long =
+    private fun dayOf(s: String, f: DateTimeFormatter): Long =
         runCatching { LocalDate.parse(s.trim(), f).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli() }.getOrDefault(0L)
 
     // Transaction reports (type P) from the annual index, newest first.
     // [0.90] With indexOf instead of Regex.findAll: findAll creates a new matcher per hit, and on Android every matcher (ICU) copies the whole text into
     // native memory. With the roughly 700 entries of an annual index (several MB of text) these were several hundred copies at once, on the 2 GB emulator
     // up to 1.3 GB, until garbage collection released them. Same hits as the pattern <Member>(.*?)</Member> with DOT_MATCHES_ALL.
-    fun verzeichnis(xml: String): List<Meldung> {
+    fun investorDirectory(xml: String): List<Meldung> {
         val aus = ArrayList<Meldung>()
         var i = 0
         while (true) {
@@ -98,19 +98,19 @@ object Kongress {
             if (ende < 0) break
             i = ende + "</Member>".length
             val b = xml.substring(start, ende)
-            if (feld(b, "FilingType") != "P") continue
+            if (fieldOf(b, "FilingType") != "P") continue
             // Digits only: the identifier becomes part of a file name and an address
-            val doc = feld(b, "DocID").trim().takeIf { DOC_ID.matches(it) } ?: continue
+            val doc = fieldOf(b, "DocID").trim().takeIf { DOC_ID.matches(it) } ?: continue
             aus += Meldung(
-                docId = doc, nachname = xmlText(feld(b, "Last")), vorname = xmlText(feld(b, "First")),
-                titel = xmlText(feld(b, "Prefix")), wahlkreis = feld(b, "StateDst"),
-                datum = tag(feld(b, "FilingDate"), US_DATUM), jahr = feld(b, "Year").toIntOrNull() ?: 0,
+                docId = doc, nachname = unescapeXmlText(fieldOf(b, "Last")), vorname = unescapeXmlText(fieldOf(b, "First")),
+                titel = unescapeXmlText(fieldOf(b, "Prefix")), wahlkreis = fieldOf(b, "StateDst"),
+                datum = dayOf(fieldOf(b, "FilingDate"), US_DATUM), jahr = fieldOf(b, "Year").toIntOrNull() ?: 0,
             )
         }
         return aus.sortedByDescending { it.datum }
     }
 
-    private fun xmlText(s: String) = s.replace("&amp;", "&").replace("&apos;", "'").replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">")
+    private fun unescapeXmlText(s: String) = s.replace("&amp;", "&").replace("&apos;", "'").replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">")
 
     // Transactions from the report
 
@@ -159,7 +159,7 @@ object Kongress {
     // Description in the lines after ab up to the next transaction, with the index of its last line. The own
     // PDF reader delivers it as justified-text snippets without spaces; they are joined without separator and end
     // before the first line with a space (name of the next security).
-    private fun beschreibung(zeilen: List<String>, ab: Int): Pair<String, Int>? {
+    private fun tradeDescription(zeilen: List<String>, ab: Int): Pair<String, Int>? {
         for (n in (ab + 1) until minOf(zeilen.size, ab + 12)) {
             val z = zeilen[n]
             if (z in INHABER || TYP_RX.containsMatchIn(z) || z.startsWith("Filing ID")) return null
@@ -189,7 +189,7 @@ object Kongress {
 
     // Whole line of a table cell (no justified-text snippets, no headings). A date may be in the name
     // (for bonds e.g. „5.000% MAT 09/01/2028“); only lines of pure dates belong to the column next to it.
-    private fun zellzeile(z: String): Boolean {
+    private fun isCellLine(z: String): Boolean {
         if (z in INHABER) return false
         if (Regex("^\\(.{1,12}\\)$").matches(z)) return true
         return z.length >= 6 && !z.endsWith(":") && !z.startsWith("Filing ID") && !z.contains("$200?") && !ART_ZEILE.matches(z) &&
@@ -198,15 +198,15 @@ object Kongress {
 
     // Short last line of a name („Bonds“, „Inc.“): two to five characters with letters, directly after a
     // whole cell line before it. Justified-text snippets come after other snippets and therefore do not count.
-    private fun kurzeFortsetzung(z: String, vorher: String?): Boolean =
+    private fun isShortContinuation(z: String, vorher: String?): Boolean =
         z.length in 2..5 && BUCHSTABE.containsMatchIn(z) && z !in INHABER && !ART_ZEILE.matches(z) && !z.endsWith(":") &&
-            !BETRAG_TEIL.matches(z) && vorher != null && zellzeile(vorher)
+            !BETRAG_TEIL.matches(z) && vorher != null && isCellLine(vorher)
 
     // Transactions from the text lines of a report (PdfText.zeilen). Per transaction there are owner, name of the security,
     // the type of the security in square brackets, then type of transaction, two dates and the amount range. If a
     // page break splits the row, type, dates and start of amount come before the header of the new page and the security type
     // only afterwards; then the search goes backwards from there.
-    fun geschaefte(zeilen: List<String>): List<Geschaeft> {
+    fun tradesOf(zeilen: List<String>): List<Geschaeft> {
         val aus = ArrayList<Geschaeft>()
         var verbraucht = -1   // Lines up to here already belong to a transaction
         for (i in zeilen.indices) {
@@ -246,7 +246,7 @@ object Kongress {
             while (j > verbraucht && teile.size < 6) {
                 val z = zeilen[j]
                 if (z in INHABER) { inhaber = z; break }
-                if (!zellzeile(z) && !kurzeFortsetzung(z, zeilen.getOrNull(j - 1)?.takeIf { j - 1 > verbraucht })) break
+                if (!isCellLine(z) && !isShortContinuation(z, zeilen.getOrNull(j - 1)?.takeIf { j - 1 > verbraucht })) break
                 teile.add(0, z)
                 j--
             }
@@ -254,14 +254,14 @@ object Kongress {
             if (!vorwaerts) {
                 val nach = ArrayList<String>()
                 var n = i - 1
-                while (n > k && (zellzeile(zeilen[n]) || kurzeFortsetzung(zeilen[n], zeilen[n - 1].takeIf { n - 1 > k })) && nach.size < 4) {
+                while (n > k && (isCellLine(zeilen[n]) || isShortContinuation(zeilen[n], zeilen[n - 1].takeIf { n - 1 > k })) && nach.size < 4) {
                     nach.add(0, zeilen[n]); n--
                 }
                 teile += nach
             }
             zeilen[i].replace(TYP_RX, "").trim().takeIf { it.isNotEmpty() }?.let { teile += it }
             verbraucht = maxOf(i, b)
-            val besch = beschreibung(zeilen, verbraucht)
+            val besch = tradeDescription(zeilen, verbraucht)
             if (besch != null) verbraucht = besch.second
             val name = teile.joinToString(" ").replace(Regex("\\s+"), " ").trim()
             val kuerzel = TICKER_RX.findAll(name).lastOrNull()?.groupValues?.get(1)
@@ -272,8 +272,8 @@ object Kongress {
                 kuerzel = kuerzel,
                 typ = typ,
                 art = when (zeilen[k]) { "P" -> Art.KAUF; "S" -> Art.VERKAUF; "E" -> Art.TAUSCH; else -> Art.TEILVERKAUF },
-                datum = tag(daten[0], MDY),
-                gemeldet = tag(daten[1], MDY),
+                datum = dayOf(daten[0], MDY),
+                gemeldet = dayOf(daten[1], MDY),
                 von = zahlen.firstOrNull() ?: 0L,
                 bis = if (betrag.startsWith("Over") || betrag.contains("Spouse") || zahlen.size < 2) null else zahlen[1],
                 beschreibung = besch?.first.orEmpty(),
@@ -290,7 +290,7 @@ object Kongress {
     }
 
     // Reports by person, most active first (number of reports, then the latest).
-    fun personen(meldungen: List<Meldung>): List<Person> =
+    fun personsOf(meldungen: List<Meldung>): List<Person> =
         meldungen.groupBy { it.person }.map { (k, l) ->
             val m = l.maxBy { it.datum }
             Person(k, m.name, m.titel, m.wahlkreis, l.sortedByDescending { it.datum })
@@ -304,8 +304,8 @@ object Kongress {
     // Transactions summarized per security: shares and options on the same security count together (the option is
     // attributed to the underlying), securities without ticker (bonds, holdings) are dropped. Largest purchases first.
     // Bought puts are bets on falling prices and are therefore dropped (since 5.94).
-    fun posten(geschaefte: List<Geschaeft>): List<Posten> =
-        geschaefte.filter { it.kuerzel != null && it.typ in setOf("ST", "OP", "EF", "OT") && it.art != Art.TAUSCH && !(it.typ == "OP" && istPut(it)) }
+    fun itemOf(geschaefte: List<Geschaeft>): List<Posten> =
+        geschaefte.filter { it.kuerzel != null && it.typ in setOf("ST", "OP", "EF", "OT") && it.art != Art.TAUSCH && !(it.typ == "OP" && isPutTrade(it)) }
             .groupBy { it.kuerzel!! }
             .map { (k, l) ->
                 Posten(
@@ -321,11 +321,11 @@ object Kongress {
             .sortedWith(compareByDescending<Posten> { it.kaeufe }.thenByDescending { it.verkaeufe })
 
     private val PUT = Regex("(?i)\\bputs?\\b")
-    fun istPut(g: Geschaeft): Boolean = PUT.containsMatchIn(g.wert + " " + g.beschreibung)
+    fun isPutTrade(g: Geschaeft): Boolean = PUT.containsMatchIn(g.wert + " " + g.beschreibung)
 
     // Weights for replicating: securities with more purchases than sales, weighted by the estimated net purchase,
     // at most anzahl securities. Sum 1.
-    fun gewichte(posten: List<Posten>, anzahl: Int): List<Pair<String, Double>> {
+    fun weightsOf(posten: List<Posten>, anzahl: Int): List<Pair<String, Double>> {
         val netto = posten.filter { it.netto > 0 }.sortedByDescending { it.netto }.take(anzahl)
         val summe = netto.sumOf { it.netto }
         if (summe <= 0) return emptyList()

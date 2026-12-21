@@ -16,32 +16,32 @@ class Fassung084Paket3Test {
     private val neu = NachrichtenZusatz.PAKET3
 
     @Test
-    fun paket3FeedsSindVollstaendigEingetragenUndAusgeschaltet() {
+    fun package3FeedsFullyRegisteredAndOff() {
         for (deutsch in listOf(true, false)) {
-            val liste = Rss.eingebaut(deutsch).filter { it.schluessel in neu }
+            val liste = Rss.builtInSources(deutsch).filter { it.schluessel in neu }
             assertEquals(neu.toSet(), liste.map { it.schluessel }.toSet())
             for (q in liste) {
                 assertTrue(q.schluessel, q.name.isNotBlank() && q.kurz.isNotBlank())
-                assertTrue(q.adresse, q.adresse.startsWith("https://") && Rss.adresseGueltig(q.adresse))
+                assertTrue(q.adresse, q.adresse.startsWith("https://") && Rss.isValidWalletAddress(q.adresse))
                 assertEquals(q.schluessel, Rss.Art.RSS, q.art)
                 assertTrue(q.schluessel, q.anbieter == Rss.Anbieter.PRESSE || q.anbieter == Rss.Anbieter.BEHOERDEN)
                 assertEquals(q.schluessel, q.schluessel, q.unter)
                 assertTrue(q.schluessel, q.sprache == "en" || q.sprache == "de")
             }
         }
-        val aus = Rss.ausgeschaltet("")
+        val aus = Rss.disabledSources("")
         assertTrue(neu.all { it in aus })
         // An existing selection does not grow silently
-        assertTrue(neu.all { it in Rss.ausgeschaltet("bbc,ezb") })
+        assertTrue(neu.all { it in Rss.disabledSources("bbc,ezb") })
         // Switching on applies only to the chosen source
-        val an = Rss.schalten("", "loadstar", true)
-        assertFalse("loadstar" in Rss.ausgeschaltet(an))
-        assertTrue("cleantechnica" in Rss.ausgeschaltet(an))
+        val an = Rss.toggleKind("", "loadstar", true)
+        assertFalse("loadstar" in Rss.disabledSources(an))
+        assertTrue("cleantechnica" in Rss.disabledSources(an))
     }
 
     @Test
-    fun keineDoppeltenSchluesselOderAdressenUndEzbBisBleibenEinmal() {
-        val alle = Rss.eingebaut(true)
+    fun noDuplicateKeysOrUrlsAndEcbBisOnce() {
+        val alle = Rss.builtInSources(true)
         // The own feeds carry neither a key nor an address that another source already has
         for (q in alle.filter { it.schluessel in neu }) {
             assertEquals(q.schluessel, 1, alle.count { it.schluessel == q.schluessel })
@@ -59,14 +59,14 @@ class Fassung084Paket3Test {
     }
 
     @Test
-    fun bezahlschrankenQuellenOeffnenZuerstDieSeite() {
-        for (h in listOf("theloadstar.com", "cash.ch")) assertTrue(h, Rss.ohneLesemodus("https://$h/artikel/1"))
+    fun paywallSourcesOpenThePageFirst() {
+        for (h in listOf("theloadstar.com", "cash.ch")) assertTrue(h, Rss.lacksReaderMode("https://$h/artikel/1"))
     }
 
     // ------------------------------------------------------------ Debt to the Penny
 
     @Test
-    fun schuldenstandWirdGeparstUndAufsteigendSortiert() {
+    fun debtLevelIsParsedAndSortedAscending() {
         val text = """
             {"data":[
               {"record_date":"2026-11-24","debt_held_public_amt":"32953125686852.62","intragov_hold_amt":"7840180017944.08","tot_pub_debt_out_amt":"40793305704796.70"},
@@ -74,12 +74,12 @@ class Fassung084Paket3Test {
               {"record_date":"2026-11-22","tot_pub_debt_out_amt":"null"}
             ],"meta":{"count":3}}
         """.trimIndent()
-        val l = MakroKreditApi.parseSchulden(text)
+        val l = MakroKreditApi.parseDebt(text)
         assertEquals(listOf("2026-11-23", "2026-11-24"), l.map { it.datum })
         assertEquals(40_793.3057, l.last().gesamtMrd, 0.001)
         assertEquals(32_953.1257, l.last().oeffentlichMrd!!, 0.001)
-        assertTrue(MakroKreditApi.parseSchulden("kein json").isEmpty())
-        assertTrue(MakroKreditApi.parseSchulden("{}").isEmpty())
+        assertTrue(MakroKreditApi.parseDebt("kein json").isEmpty())
+        assertTrue(MakroKreditApi.parseDebt("{}").isEmpty())
     }
 
     // ------------------------------------------------------------ BIS credit-to-GDP
@@ -109,8 +109,8 @@ class Fassung084Paket3Test {
     """.trimIndent()
 
     @Test
-    fun kreditLueckeFuehrtQuoteTrendUndLueckeJeLandUndQuartalZusammen() {
-        val l = MakroKreditApi.parseKreditluecke(bisBeispiel)
+    fun creditGapJoinsRatioTrendAndGapPerCountryQuarter() {
+        val l = MakroKreditApi.parseCreditGap(bisBeispiel)
         // Two countries times two quarters, not six points with duplicate ID
         assertEquals(4, l.size)
         assertEquals(listOf("DE" to "2025-Q4", "DE" to "2026-Q1", "US" to "2025-Q4", "US" to "2026-Q1"), l.map { it.land to it.periode })
@@ -120,27 +120,27 @@ class Fassung084Paket3Test {
         assertEquals(-11.3204, us.lueckePct!!, 1e-9)
         // Gap = ratio minus trend
         assertEquals(us.quotePct!! - us.trendPct!!, us.lueckePct!!, 0.01)
-        val jung = MakroKreditApi.juengsteJeLand(l)
+        val jung = MakroKreditApi.latestPerCountry(l)
         assertEquals(2, jung.size)
         assertTrue(jung.all { it.periode == "2026-Q1" })
         // descending by gap: DE (-4.5) before US (-11.3)
         assertEquals(listOf("DE", "US"), jung.map { it.land })
-        assertFalse(MakroKreditApi.warnung(us))
+        assertFalse(MakroKreditApi.isCreditWarning(us))
     }
 
     @Test
-    fun kreditLueckeWarntErstAbZehnPunkten() {
+    fun creditGapWarnsOnlyFromTenPoints() {
         val p = MakroKreditApi.KreditPunkt("CN", "2026-Q1", 220.0, 200.0, 20.0)
-        assertTrue(MakroKreditApi.warnung(p))
-        assertFalse(MakroKreditApi.warnung(p.copy(lueckePct = 9.9)))
-        assertFalse(MakroKreditApi.warnung(p.copy(lueckePct = null)))
+        assertTrue(MakroKreditApi.isCreditWarning(p))
+        assertFalse(MakroKreditApi.isCreditWarning(p.copy(lueckePct = 9.9)))
+        assertFalse(MakroKreditApi.isCreditWarning(p.copy(lueckePct = null)))
     }
 
     @Test
-    fun kreditLueckeKommtMitLeerenOderFremdenAntwortenZurecht() {
-        assertTrue(MakroKreditApi.parseKreditluecke("").isEmpty())
-        assertTrue(MakroKreditApi.parseKreditluecke("{}").isEmpty())
-        assertTrue(MakroKreditApi.parseKreditluecke("{\"data\":{\"structure\":{\"dimensions\":{\"series\":[],\"observation\":[]}}}}").isEmpty())
+    fun creditGapCopesWithEmptyOrForeignResponses() {
+        assertTrue(MakroKreditApi.parseCreditGap("").isEmpty())
+        assertTrue(MakroKreditApi.parseCreditGap("{}").isEmpty())
+        assertTrue(MakroKreditApi.parseCreditGap("{\"data\":{\"structure\":{\"dimensions\":{\"series\":[],\"observation\":[]}}}}").isEmpty())
         // Older form with „structures“ (list) is read too
         val liste = """
             {"data":{"dataSets":[{"series":{"0:0:0:0:0":{"observations":{"0":["1.5",0,0,null]}}}}],
@@ -148,15 +148,15 @@ class Fassung084Paket3Test {
               {"id":"TC_BORROWERS","values":[{"id":"P"}]},{"id":"TC_LENDERS","values":[{"id":"A"}]},{"id":"CG_DTYPE","values":[{"id":"C"}]}],
               "observation":[{"id":"TIME_PERIOD","values":[{"id":"2026-Q1"}]}]}}]}}
         """.trimIndent()
-        val fr = MakroKreditApi.parseKreditluecke(liste)
+        val fr = MakroKreditApi.parseCreditGap(liste)
         assertEquals(1, fr.size)
         assertEquals(1.5, fr[0].lueckePct!!, 1e-9)
         assertNull(fr[0].quotePct)
     }
 
     @Test
-    fun kreditAdresseNimmtNurZweiBuchstabenCodes() {
-        val u = MakroKreditApi.kreditAdresse(listOf("de", "US", "x", "../..", "DE"))
+    fun creditUrlTakesOnlyTwoLetterCodes() {
+        val u = MakroKreditApi.creditUrl(listOf("de", "US", "x", "../..", "DE"))
         assertTrue(u, u.contains("/Q.DE+US.P.A.A+B+C?"))
         assertTrue(u.endsWith("&format=sdmx-json"))
         assertTrue(u.contains("lastNObservations=4"))
@@ -165,7 +165,7 @@ class Fassung084Paket3Test {
     // ------------------------------------------------------------ NOAA, EONET, Launch Library
 
     @Test
-    fun sonnenflaresWerdenGelesenUndNachStaerkeEingeordnet() {
+    fun solarFlaresAreReadAndRankedByStrength() {
         val text = """
             [{"time_tag":"2026-11-19T22:46:00Z","begin_time":"2026-11-19T22:46:00Z","begin_class":"B4.7","max_time":"2026-11-19T22:55:00Z","max_class":"B7.0","max_xrlong":7.003628184065747e-07,"end_time":"2026-11-19T23:11:00Z","satellite":18},
              {"begin_time":"2026-11-21T04:00:00Z","max_time":"2026-11-21T04:20:00Z","max_class":"M5.2","max_xrlong":5.2e-05,"satellite":18},
@@ -177,15 +177,15 @@ class Fassung084Paket3Test {
         assertEquals(listOf("B7.0", "C1.3", "M5.2"), l.map { it.klasse })
         assertEquals("2026-11-20T06:06:00Z", l[1].maxZeit)
         assertEquals(5.2e-05, l[2].fluss!!, 1e-12)
-        assertTrue(WeltraumLageApi.merklich(l[2]))
-        assertFalse(WeltraumLageApi.merklich(l[0]))
-        assertTrue(WeltraumLageApi.staerke("X1.0") > WeltraumLageApi.staerke("M9.9"))
-        assertTrue(WeltraumLageApi.staerke("M5.2") > WeltraumLageApi.staerke("M1.0"))
-        assertEquals(-1.0, WeltraumLageApi.staerke("?"), 0.0)
+        assertTrue(WeltraumLageApi.isNoticeableFlare(l[2]))
+        assertFalse(WeltraumLageApi.isNoticeableFlare(l[0]))
+        assertTrue(WeltraumLageApi.strengthOf("X1.0") > WeltraumLageApi.strengthOf("M9.9"))
+        assertTrue(WeltraumLageApi.strengthOf("M5.2") > WeltraumLageApi.strengthOf("M1.0"))
+        assertEquals(-1.0, WeltraumLageApi.strengthOf("?"), 0.0)
     }
 
     @Test
-    fun naturereignisseVertragenPunkteUndFlaechen() {
+    fun naturalEventsHandlePointsAndAreas() {
         // A point ([lon, lat]) and a polygon (nested): the package version lost the whole list with the polygon
         val text = """
             {"title":"EONET Events","events":[
@@ -197,7 +197,7 @@ class Fassung084Paket3Test {
               {"title":"ohne Kennung"}
             ]}
         """.trimIndent()
-        val l = WeltraumLageApi.parseEreignisse(text)
+        val l = WeltraumLageApi.parseSpaceEvents(text)
         assertEquals(3, l.size)
         assertEquals("Wildfires", l[0].kategorie)
         assertEquals(38.27, l[0].breite!!, 1e-9)
@@ -205,11 +205,11 @@ class Fassung084Paket3Test {
         assertEquals(-60.2, l[1].breite!!, 1e-9)
         assertEquals(-50.1, l[1].laenge!!, 1e-9)
         assertNull(l[2].breite)
-        assertTrue(WeltraumLageApi.parseEreignisse("[]").isEmpty())
+        assertTrue(WeltraumLageApi.parseSpaceEvents("[]").isEmpty())
     }
 
     @Test
-    fun raketenstartsWerdenNachZeitSortiert() {
+    fun rocketLaunchesAreSortedByTime() {
         val text = """
             {"count":474,"results":[
               {"id":"b00f","name":"Long March 2D | Yaogan 49 Group 01","status":{"id":3,"abbrev":"Success"},"net":"2026-11-26T09:38:00Z",
@@ -220,7 +220,7 @@ class Fassung084Paket3Test {
               {"name":"ohne Kennung"}
             ]}
         """.trimIndent()
-        val l = WeltraumLageApi.parseStarts(text)
+        val l = WeltraumLageApi.parseLaunches(text)
         assertEquals(listOf("a111", "b00f"), l.map { it.id })
         assertEquals("SpaceX", l[0].anbieter)
         assertEquals("Go", l[0].status)
@@ -239,7 +239,7 @@ class Fassung084Paket3Test {
     """.trimIndent()
 
     @Test
-    fun cisaKatalogFiltertNachHerstellerOderProdukt() {
+    fun cisaCatalogFiltersByVendorOrProduct() {
         val cisco = TechSicherheitApi.filterKev(kev, "cisco")
         assertEquals(listOf("CVE-2026-1", "CVE-2026-3"), cisco.map { it.cve })
         assertEquals(listOf("CVE-2026-103406"), TechSicherheitApi.filterKev(kev, "juniper").map { it.cve })
@@ -247,42 +247,42 @@ class Fassung084Paket3Test {
         // Too short a search does not match everything
         assertTrue(TechSicherheitApi.filterKev(kev, "co").isEmpty())
         assertTrue(TechSicherheitApi.filterKev("kein json", "cisco").isEmpty())
-        assertEquals(1805, TechSicherheitApi.anzahlKev(kev))
+        assertEquals(1805, TechSicherheitApi.kevCount(kev))
     }
 
     @Test
-    fun nvdNpmPypiUndPeeringdbWerdenGelesen() {
-        assertEquals(7038, TechSicherheitApi.parseNvdAnzahl("""{"resultsPerPage":1,"startIndex":0,"totalResults":7038,"format":"NVD_CVE","vulnerabilities":[]}"""))
+    fun nvdNpmPypiAndPeeringdbAreRead() {
+        assertEquals(7038, TechSicherheitApi.parseNvdCount("""{"resultsPerPage":1,"startIndex":0,"totalResults":7038,"format":"NVD_CVE","vulnerabilities":[]}"""))
         val npm = TechSicherheitApi.parseNpm("""{"downloads":1124330522,"start":"2026-10-27","end":"2026-11-25","package":"react"}""")!!
         assertEquals(1_124_330_522L, npm.letzte30Tage)
         assertEquals("react", npm.paket)
         val py = TechSicherheitApi.parsePypi("""{"data":{"last_day":1909114,"last_month":57435803,"last_week":12507013},"package":"torch","type":"recent_downloads"}""")!!
         assertEquals(57_435_803L, py.letzte30Tage)
         assertEquals("PyPI", py.oekosystem)
-        assertEquals(3, TechSicherheitApi.parsePeeringAnzahl("""{"data":[{"id":58},{"id":59},{"id":60}],"meta":{}}"""))
+        assertEquals(3, TechSicherheitApi.parsePeeringCount("""{"data":[{"id":58},{"id":59},{"id":60}],"meta":{}}"""))
         assertNull(TechSicherheitApi.parseNpm("""{"error":"package not found"}"""))
         assertNull(TechSicherheitApi.parsePypi("nichts"))
-        assertNull(TechSicherheitApi.parseNvdAnzahl("{}"))
+        assertNull(TechSicherheitApi.parseNvdCount("{}"))
     }
 
     @Test
-    fun paketnamenGelangenNieAlsPfadInDieAdresse() {
-        assertEquals("https://api.npmjs.org/downloads/point/last-month/react", TechSicherheitApi.npmAdresse("React"))
-        assertEquals("https://api.npmjs.org/downloads/point/last-month/@aws-sdk%2Fclient-s3", TechSicherheitApi.npmAdresse("@aws-sdk/client-s3"))
-        assertNull(TechSicherheitApi.npmAdresse("../../etc/passwd"))
-        assertNull(TechSicherheitApi.npmAdresse("a b"))
-        assertNull(TechSicherheitApi.pypiAdresse("@aws-sdk/client-s3"))
-        assertEquals("https://pypistats.org/api/packages/torch/recent", TechSicherheitApi.pypiAdresse("Torch"))
-        assertNull(TechSicherheitApi.peeringAdresse("DEU"))
-        assertEquals("https://www.peeringdb.com/api/fac?country=DE&fields=id", TechSicherheitApi.peeringAdresse("de"))
-        assertNull(TechSicherheitApi.nvdAdresse("ab"))
-        assertTrue(TechSicherheitApi.nvdAdresse("cisco ios")!!.endsWith("keywordSearch=cisco+ios&resultsPerPage=1"))
+    fun packageNamesNeverEnterUrlAsPath() {
+        assertEquals("https://api.npmjs.org/downloads/point/last-month/react", TechSicherheitApi.npmStatsUrl("React"))
+        assertEquals("https://api.npmjs.org/downloads/point/last-month/@aws-sdk%2Fclient-s3", TechSicherheitApi.npmStatsUrl("@aws-sdk/client-s3"))
+        assertNull(TechSicherheitApi.npmStatsUrl("../../etc/passwd"))
+        assertNull(TechSicherheitApi.npmStatsUrl("a b"))
+        assertNull(TechSicherheitApi.pypiStatsUrl("@aws-sdk/client-s3"))
+        assertEquals("https://pypistats.org/api/packages/torch/recent", TechSicherheitApi.pypiStatsUrl("Torch"))
+        assertNull(TechSicherheitApi.peeringDbUrl("DEU"))
+        assertEquals("https://www.peeringdb.com/api/fac?country=DE&fields=id", TechSicherheitApi.peeringDbUrl("de"))
+        assertNull(TechSicherheitApi.nvdSearchUrl("ab"))
+        assertTrue(TechSicherheitApi.nvdSearchUrl("cisco ios")!!.endsWith("keywordSearch=cisco+ios&resultsPerPage=1"))
     }
 
     // ------------------------------------------------------------ openFDA, DefiLlama, Snapshot
 
     @Test
-    fun engpaesseWerdenGelesenDatenUmgestelltUndNachFirmaGefiltert() {
+    fun shortagesReadDatesReorderedFilteredByCompany() {
         val text = """
             {"meta":{"results":{"skip":0,"limit":3,"total":241}},"results":[
               {"generic_name":"Diltiazem Hydrochloride Injection","status":"To Be Discontinued","company_name":"Hospira, Inc., a Pfizer Company","update_date":"01/05/2026","shortage_reason":null},
@@ -291,7 +291,7 @@ class Fassung084Paket3Test {
               {"status":"Current","company_name":"x"}
             ]}
         """.trimIndent()
-        val l = GesundheitKryptoApi.parseEngpaesse(text)
+        val l = GesundheitKryptoApi.parseShortages(text)
         assertEquals(3, l.size)
         assertEquals("2026-11-09", l[1].datum)
         assertEquals("Other", l[1].grund)
@@ -299,22 +299,22 @@ class Fassung084Paket3Test {
         assertTrue(l[1].laufend)
         assertFalse(l[0].laufend)
         assertNull(l[2].datum)
-        val pfizer = GesundheitKryptoApi.nurFirma(l, "Pfizer Inc.")
+        val pfizer = GesundheitKryptoApi.onlyCompany(l, "Pfizer Inc.")
         assertEquals(2, pfizer.size)
         assertTrue(pfizer.all { it.firma.contains("Pfizer") })
-        assertEquals(listOf("Aspirin"), GesundheitKryptoApi.nurFirma(l, "Bayer AG").map { it.wirkstoff })
+        assertEquals(listOf("Aspirin"), GesundheitKryptoApi.onlyCompany(l, "Bayer AG").map { it.wirkstoff })
     }
 
     @Test
-    fun engpassAdresseSuchtImFeldCompanyName() {
-        val u = GesundheitKryptoApi.engpassAdresse("Pfizer \"Inc\"")!!
+    fun shortageUrlSearchesCompanyNameField() {
+        val u = GesundheitKryptoApi.shortageUrl("Pfizer \"Inc\"")!!
         assertTrue(u, u.startsWith("https://api.fda.gov/drug/shortages.json?search=company_name%3A%22Pfizer"))
         assertFalse(u.contains("\"") || u.contains(" "))
-        assertNull(GesundheitKryptoApi.engpassAdresse(" a "))
+        assertNull(GesundheitKryptoApi.shortageUrl(" a "))
     }
 
     @Test
-    fun kryptoHacksWerdenGelesen() {
+    fun cryptoHacksAreRead() {
         val text = """
             [{"date":1647475200,"name":"ApeCoin","classification":"Governance","technique":"Flashloan","amount":820000,"chain":["Ethereum"],"bridgeHack":false},
              {"date":1641081600,"name":"DefiChain","classification":"Token","amount":null,"chain":["DefiChain"],"bridgeHack":true},
@@ -328,21 +328,21 @@ class Fassung084Paket3Test {
         assertNull(l.last().schadenUsd)
         assertTrue(l.last().bruecke)
         assertEquals(listOf("Solana"), l.first { it.name.startsWith("Zweiter") }.ketten)
-        assertEquals("Zweiter am selben Tag", GesundheitKryptoApi.juengsteVorfaelle(l, 1).first().name)
-        assertEquals(5_820_000.0, GesundheitKryptoApi.schadenSeit(l, "2022-03-01"), 0.0)
+        assertEquals("Zweiter am selben Tag", GesundheitKryptoApi.latestIncidents(l, 1).first().name)
+        assertEquals(5_820_000.0, GesundheitKryptoApi.lossSince(l, "2022-03-01"), 0.0)
         assertTrue(GesundheitKryptoApi.parseHacks("{\"x\":1}").isEmpty())
     }
 
     @Test
-    fun snapshotAnfrageTraegtDenRaumNurAlsVariable() {
-        val body = GesundheitKryptoApi.snapshotAnfrage("aavedao.eth", 5)!!
+    fun snapshotRequestCarriesSpaceOnlyAsVariable() {
+        val body = GesundheitKryptoApi.snapshotQuery("aavedao.eth", 5)!!
         assertTrue(body, body.contains("\"variables\""))
         assertTrue(body, body.contains("\"raum\":\"aavedao.eth\""))
         assertTrue(body, body.contains("\"n\":5"))
         assertFalse(body.contains("space_in: [\"aavedao"))
         // Quotes and parentheses in the space name are rejected, not defused
-        assertNull(GesundheitKryptoApi.snapshotAnfrage("a\"]) { x }"))
-        assertNull(GesundheitKryptoApi.snapshotAnfrage("ab"))
+        assertNull(GesundheitKryptoApi.snapshotQuery("a\"]) { x }"))
+        assertNull(GesundheitKryptoApi.snapshotQuery("ab"))
         val antwort = """
             {"data":{"proposals":[
               {"id":"0xf17a","title":"[ARFC] Expand Coinbase Tokenized Equities on Base","state":"active","votes":44,"space":{"id":"aavedao.eth"}},
@@ -350,12 +350,12 @@ class Fassung084Paket3Test {
               {"title":"ohne id"}
             ]}}
         """.trimIndent()
-        val l = GesundheitKryptoApi.parseAbstimmungen(antwort)
+        val l = GesundheitKryptoApi.parseProposals(antwort)
         assertEquals(2, l.size)
         assertEquals(44, l[0].stimmen)
         assertEquals(0, l[1].stimmen)
         assertEquals("aavedao.eth", l[0].raum)
         assertNotNull(l.firstOrNull { it.status == "active" })
-        assertTrue(GesundheitKryptoApi.parseAbstimmungen("""{"data":{"proposals":[]}}""").isEmpty())
+        assertTrue(GesundheitKryptoApi.parseProposals("""{"data":{"proposals":[]}}""").isEmpty())
     }
 }

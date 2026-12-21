@@ -26,52 +26,52 @@ object Stabilitaet {
 
     data class Zeile(val kennzahl: Kennzahl, val lage: Lage, val wert: Double, val ampel: Ampel)
 
-    fun gearingAmpel(prozent: Double): Ampel = when {
+    fun gearingLight(prozent: Double): Ampel = when {
         prozent <= GEARING_GUT -> Ampel.GRUEN
         prozent <= GEARING_KRITISCH -> Ampel.GELB
         else -> Ampel.ROT
     }
 
-    fun tilgungAmpel(jahre: Double): Ampel = when {
+    fun repaymentLight(jahre: Double): Ampel = when {
         jahre < TILGUNG_GUT -> Ampel.GRUEN
         jahre < TILGUNG_KRITISCH -> Ampel.GELB
         else -> Ampel.ROT
     }
 
-    fun ebitdaAmpel(vielfaches: Double): Ampel = if (vielfaches >= EBITDA_KRITISCH) Ampel.ROT else Ampel.GRUEN
+    fun ebitdaLight(vielfaches: Double): Ampel = if (vielfaches >= EBITDA_KRITISCH) Ampel.ROT else Ampel.GRUEN
 
-    private fun zahl(v: Double?): Double? = v?.takeIf { it.isFinite() }
+    private fun numberFrom(v: Double?): Double? = v?.takeIf { it.isFinite() }
 
     // Debt minus cash; null without debt (missing item). Missing cash counts as zero.
-    fun nettoschulden(schulden: Double?, kasse: Double?): Double? {
-        val s = zahl(schulden)?.takeIf { it > 0 } ?: return null
-        return s - (zahl(kasse)?.takeIf { it > 0 } ?: 0.0)
+    fun netDebt(schulden: Double?, kasse: Double?): Double? {
+        val s = numberFrom(schulden)?.takeIf { it > 0 } ?: return null
+        return s - (numberFrom(kasse)?.takeIf { it > 0 } ?: 0.0)
     }
 
     private fun zeile(k: Kennzahl, netto: Double, nenner: Double?, faktor: Double, ampel: (Double) -> Ampel): Zeile? {
         if (netto <= 0) return Zeile(k, Lage.KEINE_NETTOSCHULDEN, 0.0, Ampel.GRUEN)
         // 0 in the source data means: not available
-        val n = zahl(nenner)?.takeIf { it != 0.0 } ?: return null
+        val n = numberFrom(nenner)?.takeIf { it != 0.0 } ?: return null
         if (n < 0) return Zeile(k, Lage.NENNER_NEGATIV, 0.0, Ampel.ROT)
         val w = netto / n * faktor
         return Zeile(k, Lage.WERT, w, ampel(w))
     }
 
     // The first critical row; null if none is red.
-    fun kritisch(zeilen: List<Zeile>): Zeile? = zeilen.firstOrNull { it.ampel == Ampel.ROT }
+    fun criticalRow(zeilen: List<Zeile>): Zeile? = zeilen.firstOrNull { it.ampel == Ampel.ROT }
 
     // Traffic light „Bilanz“ (balance sheet) of the security page: if there is a critical row in the sheet behind it, the page shows at most
     // yellow. The calculation from Piotroski and Altman (Bewertungsblick.bilanz) stays as it is.
-    fun seitenAmpel(bilanz: Ampel, zeilen: List<Zeile>): Ampel =
-        if (bilanz == Ampel.GRUEN && kritisch(zeilen) != null) Ampel.GELB else bilanz
+    fun sectionLight(bilanz: Ampel, zeilen: List<Zeile>): Ampel =
+        if (bilanz == Ampel.GRUEN && criticalRow(zeilen) != null) Ampel.GELB else bilanz
 
     // The three rows, as far as the data reaches. Empty without debt.
-    fun berechne(schulden: Double?, kasse: Double?, eigenkapital: Double?, freierCashflow: Double?, ebitda: Double?): List<Zeile> {
-        val netto = nettoschulden(schulden, kasse) ?: return emptyList()
+    fun computeFrom(schulden: Double?, kasse: Double?, eigenkapital: Double?, freierCashflow: Double?, ebitda: Double?): List<Zeile> {
+        val netto = netDebt(schulden, kasse) ?: return emptyList()
         return listOfNotNull(
-            zeile(Kennzahl.GEARING, netto, eigenkapital, 100.0, ::gearingAmpel),
-            zeile(Kennzahl.TILGUNG, netto, freierCashflow, 1.0, ::tilgungAmpel),
-            zeile(Kennzahl.EBITDA, netto, ebitda, 1.0, ::ebitdaAmpel),
+            zeile(Kennzahl.GEARING, netto, eigenkapital, 100.0, ::gearingLight),
+            zeile(Kennzahl.TILGUNG, netto, freierCashflow, 1.0, ::repaymentLight),
+            zeile(Kennzahl.EBITDA, netto, ebitda, 1.0, ::ebitdaLight),
         )
     }
 }

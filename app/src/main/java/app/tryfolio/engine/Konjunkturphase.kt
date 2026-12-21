@@ -27,20 +27,20 @@ object Konjunkturphase {
 
     // Trend of the country (median) or null with too few years
     fun trend(d: Imf.Datensatz, code: String, jahr: Int): Double? {
-        val w = (jahr - FENSTER until jahr).filter { it != AUSGELASSEN }.mapNotNull { Imf.wertGenau(d, Imf.WACHSTUM, code, it) }
+        val w = (jahr - FENSTER until jahr).filter { it != AUSGELASSEN }.mapNotNull { Imf.exactImfValue(d, Imf.WACHSTUM, code, it) }
         return if (w.size >= MIN_JAHRE) median(w) else null
     }
 
     fun phase(ueber: Boolean, steigend: Boolean): Phase =
         if (ueber) (if (steigend) Phase.AUFSCHWUNG else Phase.ABSCHWAECHUNG) else (if (steigend) Phase.ERHOLUNG else Phase.ABSCHWUNG)
 
-    fun ausImf(d: Imf.Datensatz?, code: String, jahr: Int): Phase? {
+    fun phaseFromImf(d: Imf.Datensatz?, code: String, jahr: Int): Phase? {
         if (d == null) return null
-        val jetzt = Imf.wertGenau(d, Imf.WACHSTUM, code, jahr) ?: return null
+        val jetzt = Imf.exactImfValue(d, Imf.WACHSTUM, code, jahr) ?: return null
         val trend = trend(d, code, jahr) ?: return null
-        val spaeter = Imf.wertGenau(d, Imf.WACHSTUM, code, jahr + 1)
+        val spaeter = Imf.exactImfValue(d, Imf.WACHSTUM, code, jahr + 1)
         val steigend = if (spaeter != null) spaeter >= jetzt else {
-            val vorher = Imf.wertGenau(d, Imf.WACHSTUM, code, jahr - 1) ?: return null
+            val vorher = Imf.exactImfValue(d, Imf.WACHSTUM, code, jahr - 1) ?: return null
             jetzt >= vorher
         }
         return phase(jetzt > trend, steigend)
@@ -48,9 +48,9 @@ object Konjunkturphase {
 
     // Phase of a country (alpha-3): OECD leading indicator, else IMF growth, else null.
     fun von(cli: Fruehindikator.Datensatz?, imf: Imf.Datensatz?, code: String, monat: YearMonth, jahr: Int): Ergebnis? {
-        val reihe = Fruehindikator.aktuell(cli?.laender?.get(code), monat)
+        val reihe = Fruehindikator.currentOne(cli?.laender?.get(code), monat)
         Fruehindikator.phase(reihe)?.let { return Ergebnis(it, true, reihe!!.last().monat) }
-        return ausImf(imf, code, jahr)?.let { Ergebnis(it, false, null, jahr) }
+        return phaseFromImf(imf, code, jahr)?.let { Ergebnis(it, false, null, jahr) }
     }
 
     // Countries in downturn among all countries with a phase, plus their share of economic output (GDP in dollars).
@@ -58,12 +58,12 @@ object Konjunkturphase {
         val bipAnteil: Double? get() = if (bipGesamt > 0) bipAbschwung / bipGesamt else null
     }
 
-    fun welt(cli: Fruehindikator.Datensatz?, imf: Imf.Datensatz?, monat: YearMonth, jahr: Int): Welt {
+    fun worldBasis(cli: Fruehindikator.Datensatz?, imf: Imf.Datensatz?, monat: YearMonth, jahr: Int): Welt {
         if (imf == null) return Welt(0, 0, 0.0, 0.0)
         var n = 0; var ab = 0; var bipAb = 0.0; var bip = 0.0
-        for (code in Imf.laenderCodes(imf)) {
+        for (code in Imf.countryCodes(imf)) {
             val p = von(cli, imf, code, monat, jahr)?.phase ?: continue
-            val b = Imf.wert(imf, Imf.BIP, code, jahr) ?: 0.0
+            val b = Imf.valueFor(imf, Imf.BIP, code, jahr) ?: 0.0
             n++; bip += b
             if (p == Phase.ABSCHWUNG) { ab++; bipAb += b }
         }

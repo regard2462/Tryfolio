@@ -8,10 +8,10 @@ object Verbraucherbeschwerden {
     private val branche = Regex("banks|credit services|mortgage finance|consumer lending", RegexOption.IGNORE_CASE)
 
     // Whether a stock's industry fits the CFPB (Yahoo industry).
-    fun betroffen(industrie: String): Boolean = branche.containsMatchIn(industrie)
+    fun affectedOnes(industrie: String): Boolean = branche.containsMatchIn(industrie)
 
     // Search page with the smoothed company name as search term; without a name, no address.
-    fun adresse(firma: String): String? {
+    fun addressFrom(firma: String): String? {
         val n = Fda.normal(firma)
         if (n.isBlank()) return null
         return SUCHSEITE + "?searchField=company&searchText=" + java.net.URLEncoder.encode(n, "UTF-8") + "&from=0&size=25"

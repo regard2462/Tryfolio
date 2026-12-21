@@ -9,7 +9,7 @@ import app.tryfolio.engine.Faktornoten.Grund
 import app.tryfolio.engine.Faktornoten.Hinweis
 import app.tryfolio.engine.Faktornoten.Kz
 import app.tryfolio.engine.Faktornoten.Note
-import app.tryfolio.ui.FaktornotenInhalt
+import app.tryfolio.ui.FactorGradesContent
 import org.junit.Test
 
 /*
@@ -21,7 +21,7 @@ class FaktornotenBildTest : BildTestBasis() {
 
     private fun kz(k: Kz, wert: Double, p: Double, n: Int) = Faktornoten.KzWert(k, wert, p, n)
 
-    private fun gesamt(): Faktornoten.Gesamt {
+    private fun overallOf(): Faktornoten.Gesamt {
         val software = Faktornoten.Gruppe(Ebene.BRANCHE, "SOFTWARE", 31)
         val tech = Faktornoten.Gruppe(Ebene.SEKTOR, "TECHNOLOGIE", 42)
         val markt = Faktornoten.Gruppe(Ebene.MARKT, "", 1204)
@@ -66,12 +66,12 @@ class FaktornotenBildTest : BildTestBasis() {
     private val mitBild = setOf(varianten[0], varianten[1], varianten[3])
 
     @Test
-    fun faktornoten() {
-        val g = gesamt()
+    fun factorGradesScene() {
+        val g = overallOf()
         val befunde = ArrayList<String>()
-        aufnehmen(
+        capture(
             "faktornoten", varianten, befunde = befunde, bildFuer = { it in mitBild }, mitUrteilen = true,
-        ) { Column { FaktornotenInhalt(g, laedt = false, startOffen = setOf(Baustein.BEWERTUNG, Baustein.DIV_RENDITE), jetzt = 1_764_590_400_000L) } }
-        barrierefreiAbschliessen("BildFaktornoten", listOf("faktornoten"), befunde)
+        ) { Column { FactorGradesContent(g, laedt = false, startOffen = setOf(Baustein.BEWERTUNG, Baustein.DIV_RENDITE), jetzt = 1_764_590_400_000L) } }
+        finishAccessibilityRun("BildFaktornoten", listOf("faktornoten"), befunde)
     }
 }

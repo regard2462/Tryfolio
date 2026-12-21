@@ -14,10 +14,10 @@ internal object Runde11Texte {
 
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, *w)
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     // Join names with "und": "A", "A und B", "A, B und C"
-    fun liste(namen: List<String>, deutsch: Boolean): String = when (namen.size) {
+    fun listOfItems(namen: List<String>, deutsch: Boolean): String = when (namen.size) {
         0 -> ""
         1 -> namen[0]
         else -> namen.dropLast(1).joinToString(", ") + (if (deutsch) " und " else " and ") + namen.last()

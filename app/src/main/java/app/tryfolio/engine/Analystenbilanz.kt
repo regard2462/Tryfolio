@@ -50,7 +50,7 @@ object Analystenbilanz {
     }
 
     // Grade as a number from -2 (strong sell) to +2 (strong buy); null if unknown.
-    fun stufe(einstufung: String): Int? {
+    fun levelOf(einstufung: String): Int? {
         val e = einstufung.trim().lowercase().replace('_', ' ').replace('-', ' ')
         if (e.isBlank()) return null
         return when {
@@ -67,13 +67,13 @@ object Analystenbilanz {
     }
 
     // Average (-2 to +2) rounded to a level.
-    fun stufeAus(mittel: Double): Int = mittel.roundToInt().coerceIn(-2, 2)
+    fun levelFrom(mittel: Double): Int = mittel.roundToInt().coerceIn(-2, 2)
 
     // Direction of a rating: +1 for an upgrade or an initiation with buy, -1 for a downgrade or
     // an initiation with sell, null for reaffirmations and neutral initiations.
-    fun richtung(u: Urteil): Int? {
-        val nach = stufe(u.nach)
-        val von = stufe(u.von)
+    fun directionOf(u: Urteil): Int? {
+        val nach = levelOf(u.nach)
+        val von = levelOf(u.von)
         return when (u.aktion.lowercase()) {
             "up" -> if (nach != null && von != null && nach < von) null else 1
             "down" -> if (nach != null && von != null && nach > von) null else -1
@@ -82,28 +82,28 @@ object Analystenbilanz {
         }
     }
 
-    private fun tag(t: Long): Long = Math.floorDiv(t, TAG)
+    private fun dayOf(t: Long): Long = Math.floorDiv(t, TAG)
 
     // Index of the first candle on the day of t or after; -1 if none follows.
-    private fun abTag(kurse: List<Candle>, t: Long): Int {
-        val d = tag(t)
+    private fun fromDay(kurse: List<Candle>, t: Long): Int {
+        val d = dayOf(t)
         var lo = 0
         var hi = kurse.size
         while (lo < hi) {
             val mid = (lo + hi) / 2
-            if (tag(kurse[mid].t) < d) lo = mid + 1 else hi = mid
+            if (dayOf(kurse[mid].t) < d) lo = mid + 1 else hi = mid
         }
         return if (lo < kurse.size) lo else -1
     }
 
     // Index of the last candle on the day of t or before; -1 if none precedes.
-    private fun bisTag(kurse: List<Candle>, t: Long): Int {
-        val d = tag(t)
+    private fun untilDayOf(kurse: List<Candle>, t: Long): Int {
+        val d = dayOf(t)
         var lo = 0
         var hi = kurse.size
         while (lo < hi) {
             val mid = (lo + hi) / 2
-            if (tag(kurse[mid].t) <= d) lo = mid + 1 else hi = mid
+            if (dayOf(kurse[mid].t) <= d) lo = mid + 1 else hi = mid
         }
         return lo - 1
     }
@@ -111,8 +111,8 @@ object Analystenbilanz {
     // Return of the stock against the index (share, 0.05 = 5 % better) from the close on the rating day to tage trading days
     // later. The closing price of the rating day contains the first reaction, so that does not count as a hit.
     // Without an index the plain return. null if the time has not yet passed.
-    fun mehrRendite(kurse: List<Candle>, index: List<Candle>?, zeit: Long, tage: Int): Double? {
-        val i = abTag(kurse, zeit)
+    fun excessReturnOver(kurse: List<Candle>, index: List<Candle>?, zeit: Long, tage: Int): Double? {
+        val i = fromDay(kurse, zeit)
         if (i < 0) return null
         val j = i + tage
         if (j >= kurse.size) return null
@@ -121,8 +121,8 @@ object Analystenbilanz {
         if (!(a > 0) || !(b > 0)) return null
         val r = b / a
         if (index.isNullOrEmpty()) return r - 1.0
-        val ia = bisTag(index, kurse[i].t)
-        val ib = bisTag(index, kurse[j].t)
+        val ia = untilDayOf(index, kurse[i].t)
+        val ib = untilDayOf(index, kurse[j].t)
         if (ia < 0 || ib < 0 || ib <= ia) return null
         val x = index[ia].close
         val y = index[ib].close
@@ -143,13 +143,13 @@ object Analystenbilanz {
     // Herd: within HERDE_TAGE at least two other houses re-rated in the same direction.
     const val HERDE_TAGE = 3
 
-    fun herde(u: Urteil, richtung: Int, alle: List<Pair<Urteil, Int>>): Boolean =
-        alle.count { (v, r) -> v.haus != u.haus && r == richtung && abs(tag(v.zeit) - tag(u.zeit)) <= HERDE_TAGE } >= 2
+    fun isHerding(u: Urteil, richtung: Int, alle: List<Pair<Urteil, Int>>): Boolean =
+        alle.count { (v, r) -> v.haus != u.haus && r == richtung && abs(dayOf(v.zeit) - dayOf(u.zeit)) <= HERDE_TAGE } >= 2
 
-    fun bewerten(urteile: List<Urteil>, kurse: List<Candle>, index: List<Candle>?): List<Bewertet> {
-        val mitRichtung = urteile.mapNotNull { u -> richtung(u)?.let { u to it } }
+    fun assess(urteile: List<Urteil>, kurse: List<Candle>, index: List<Candle>?): List<Bewertet> {
+        val mitRichtung = urteile.mapNotNull { u -> directionOf(u)?.let { u to it } }
         return mitRichtung.map { (u, r) ->
-            Bewertet(u, r, HORIZONTE.map { mehrRendite(kurse, index, u.zeit, it) }, herde(u, r, mitRichtung))
+            Bewertet(u, r, HORIZONTE.map { excessReturnOver(kurse, index, u.zeit, it) }, isHerding(u, r, mitRichtung))
         }
     }
 
@@ -210,14 +210,14 @@ object Analystenbilanz {
     }
 
     // Evaluates all ratings. kurs: current price in the currency of the price targets (for contradictions), jetzt in ms.
-    fun auswerten(urteile: List<Urteil>, kurse: List<Candle>, index: List<Candle>?, kurs: Double, jetzt: Long): Ergebnis {
-        val bewertet = bewerten(urteile, kurse, index)
+    fun evaluate(urteile: List<Urteil>, kurse: List<Candle>, index: List<Candle>?, kurs: Double, jetzt: Long): Ergebnis {
+        val bewertet = assess(urteile, kurse, index)
         val nachHaus = urteile.groupBy { it.haus.trim() }
         val haeuser = nachHaus.map { (name, liste) ->
             val sortiert = liste.sortedByDescending { it.zeit }
             val letztes = sortiert.first()
             val aktuell = (jetzt - letztes.zeit) <= JAHR
-            val stufe = if (aktuell) stufe(letztes.nach) else null
+            val stufe = if (aktuell) levelOf(letztes.nach) else null
             val zielUrteil = sortiert.firstOrNull { it.ziel > 0 && jetzt - it.zeit <= JAHR }
             val eigene = bewertet.filter { it.urteil.haus.trim() == name }
             val treffer = HORIZONTE.indices.map { h ->

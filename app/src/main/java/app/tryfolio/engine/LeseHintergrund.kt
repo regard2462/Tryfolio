@@ -11,10 +11,10 @@ object LeseHintergrund {
         SCHWARZ("schwarz", 0xFF000000.toInt(), 0xFFE8E8E8.toInt(), 0xFFB5B8BD.toInt()),
     }
 
-    fun lesen(kennung: String): Art = Art.values().firstOrNull { it.kennung == kennung } ?: Art.STANDARD
+    fun readFrom(kennung: String): Art = Art.values().firstOrNull { it.kennung == kennung } ?: Art.STANDARD
 
     // Whether the background is dark (for the frame of the selection)
-    fun dunkel(a: Art): Boolean = a != Art.STANDARD && Erscheinung.leuchtdichte(a.grund) < 0.18
+    fun isDark(a: Art): Boolean = a != Art.STANDARD && Erscheinung.relativeLuminance(a.grund) < 0.18
 }
 
 // Link between the text view and the settings: AppState keeps wahl current and sets speichern.

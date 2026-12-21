@@ -40,50 +40,50 @@ import kotlinx.coroutines.withContext
 // Tax page Germany, extensions of 09.12.2026: Vorabpauschale of the ETFs in the portfolio and withholding tax on foreign dividends.
 // Both cards compute in the background and appear when there is something to show.
 
-private fun pctKurz(v: Double): String = if (v == Math.rint(v)) Fmt.pct(v, 0) else Fmt.pct(v, 1)
+private fun shortPercentText(v: Double): String = if (v == Math.rint(v)) Fmt.pct(v, 0) else Fmt.pct(v, 1)
 
 // ---------------------------------------------------------------- Vorabpauschale
 
 private data class VapDaten(val ergebnis: Vorabpauschale.Ergebnis, val jahr: Int, val basiszins: Double, val geschaetzt: Boolean, val basiszinsJahr: Int)
 
-private suspend fun vapRechnen(state: AppState, account: Account, positionen: List<ValuedPosition>, freibetrag: Double): VapDaten? {
+private suspend fun computeVorabpauschale(state: AppState, account: Account, positionen: List<ValuedPosition>, freibetrag: Double): VapDaten? {
     val jahr = Uhr.heute().year
-    val werte = Steuerwerte.fuer(jahr)
+    val werte = Steuerwerte.forItem(jahr)
     val basiszins = werte.basiszins ?: return null
     val etfs = positionen.filter { !it.position.isDerivative && it.qty > 0.0 && it.price > 0.0 && (it.position.artOderNull ?: Symbols.typeOf(it.position.symbol)) == AssetType.ETF }
     if (etfs.isEmpty()) return null
-    val beginn = Vorabpauschale.jahrBeginn(jahr)
+    val beginn = Vorabpauschale.yearStartMillis(jahr)
     val fonds = coroutineScope {
         etfs.map { vp ->
             async {
                 val kerzen = runCatching { state.candles(vp.position.symbol, Range.Y1) }.getOrDefault(emptyList())
-                val verh = Vorabpauschale.verhaeltnisAnfang(kerzen, beginn) ?: return@async null
-                val posten = Vorabpauschale.posten(vp.position.lots, vp.qty, vp.position.openedAt, jahr)
+                val verh = Vorabpauschale.yearStartRatio(kerzen, beginn) ?: return@async null
+                val posten = Vorabpauschale.itemOf(vp.position.lots, vp.qty, vp.position.openedAt, jahr)
                 if (posten.isEmpty()) return@async null
-                Vorabpauschale.fonds(
+                Vorabpauschale.fundsOf(
                     vp.key, vp.position.name, posten, kursAnfang = vp.price * verh, kursJetzt = vp.price,
-                    ausschuettung = Vorabpauschale.ausschuettungJeStueck(account.transactions, vp.key, vp.qty, jahr),
-                    basiszins = basiszins, teilfreistellung = Trading.teilfreistellung(vp.position.symbol, vp.position.name, AssetType.ETF),
+                    ausschuettung = Vorabpauschale.distributionPerShare(account.transactions, vp.key, vp.qty, jahr),
+                    basiszins = basiszins, teilfreistellung = Trading.partialExemption(vp.position.symbol, vp.position.name, AssetType.ETF),
                 )
             }
         }.awaitAll().filterNotNull()
     }
     if (fonds.isEmpty()) return null
-    val erg = Vorabpauschale.gesamt(fonds.sortedByDescending { it.vorab }, Tax.RATE, account.tax.lossPotGeneral, freibetrag, account.cash)
-    val bzJahr = Steuerwerte.feldJahr(jahr) { it.basiszins } ?: jahr
-    return VapDaten(erg, jahr, basiszins, Steuerwerte.geschaetzt(jahr) { it.basiszins }, bzJahr)
+    val erg = Vorabpauschale.overallOf(fonds.sortedByDescending { it.vorab }, Tax.RATE, account.tax.lossPotGeneral, freibetrag, account.cash)
+    val bzJahr = Steuerwerte.yearForField(jahr) { it.basiszins } ?: jahr
+    return VapDaten(erg, jahr, basiszins, Steuerwerte.isEstimated(jahr) { it.basiszins }, bzJahr)
 }
 
 @Composable
-internal fun VorabpauschaleKarte(state: AppState, account: Account, positionen: List<ValuedPosition>, freibetrag: Double, eu: (Double) -> String) {
+internal fun VorabpauschaleCard(state: AppState, account: Account, positionen: List<ValuedPosition>, freibetrag: Double, eu: (Double) -> String) {
     val schluessel = positionen.joinToString("|") { "${it.key}:${it.qty}:${it.position.lots.size}" } + "#" + account.tax.lossPotGeneral + "#" + freibetrag + "#" + account.transactions.size
     val daten by produceState<VapDaten?>(null, schluessel) {
-        value = withContext(Dispatchers.Default) { runCatching { vapRechnen(state, account, positionen, freibetrag) }.getOrNull() }
+        value = withContext(Dispatchers.Default) { runCatching { computeVorabpauschale(state, account, positionen, freibetrag) }.getOrNull() }
     }
     val d = daten ?: return
     val e = d.ergebnis
     val folgejahr = (d.jahr + 1).toString()
-    SectionHeaderMitInfo(Steuer0912Texte.t("vap.titel", d.jahr.toString()), Steuer0912Texte.t("vap.infoTitel"), Steuer0912Texte.t("vap.info"))
+    SectionHeaderWithInfo(Steuer0912Texte.t("vap.titel", d.jahr.toString()), Steuer0912Texte.t("vap.infoTitel"), Steuer0912Texte.t("vap.info"))
     // Key statement first: the tax in January and whether the settlement account covers it
     KeyValueRow(Steuer0912Texte.t("vap.steuer", folgejahr), eu(e.steuer), titel = true)
     KeyValueRow(
@@ -119,22 +119,22 @@ private class QstZeile(val name: String, val land: String, val rechnung: Quellen
 
 private data class QstDaten(val zeilen: List<QstZeile>, val ohne: List<String>)
 
-private suspend fun qstRechnen(state: AppState, positionen: List<ValuedPosition>, mitFormular: Boolean): QstDaten? {
+private suspend fun computeWithholdingTax(state: AppState, positionen: List<ValuedPosition>, mitFormular: Boolean): QstDaten? {
     val aktien = positionen.filter { !it.position.isDerivative && it.qty > 0.0 && (it.position.artOderNull ?: Symbols.typeOf(it.position.symbol)) == AssetType.STOCK }
         .mapNotNull { vp ->
-            val staat = Quellensteuer.staat(Catalog.landVon(vp.position.symbol), state.isinFor(vp.position.symbol))
+            val staat = Quellensteuer.sourceCountry(Catalog.countryOfSymbol(vp.position.symbol), state.isinFor(vp.position.symbol))
             if (staat.isEmpty() || staat == "DE") null else vp to staat
         }
     if (aktien.isEmpty()) return null
     val jetzt = System.currentTimeMillis()
     val quellen = coroutineScope {
-        aktien.map { (vp, _) -> async { dividendenQuelle(state, vp.key, vp.position.name, vp.position.symbol, vp.qty) } }.awaitAll()
+        aktien.map { (vp, _) -> async { dividendSource(state, vp.key, vp.position.name, vp.position.symbol, vp.qty) } }.awaitAll()
     }
     val brutto = PortfolioTools.expectedDividends(quellen, jetzt).groupBy { it.key }.mapValues { (_, v) -> v.sumOf { it.amount } }
     val zeilen = ArrayList<QstZeile>()
     val ohne = ArrayList<String>()
     for ((vp, staat) in aktien) {
-        val r = Quellensteuer.rechnen(staat, brutto[vp.key] ?: 0.0, mitFormular = mitFormular)
+        val r = Quellensteuer.calculateIt(staat, brutto[vp.key] ?: 0.0, mitFormular = mitFormular)
         if (r.land == null) ohne += vp.position.name else zeilen += QstZeile(vp.position.name, staat, r)
     }
     if (zeilen.isEmpty()) return null
@@ -142,18 +142,18 @@ private suspend fun qstRechnen(state: AppState, positionen: List<ValuedPosition>
 }
 
 @Composable
-internal fun QuellensteuerKarte(state: AppState, positionen: List<ValuedPosition>, eu: (Double) -> String) {
+internal fun WithholdingTaxCard(state: AppState, positionen: List<ValuedPosition>, eu: (Double) -> String) {
     val schluessel = positionen.joinToString("|") { "${it.key}:${it.qty}" }
     val einst by state.settingsFlow.collectAsStateWithLifecycle()
     val w8ben = einst.w8ben
     val scope = rememberCoroutineScope()
     val daten by produceState<QstDaten?>(null, schluessel, w8ben) {
-        value = withContext(Dispatchers.Default) { runCatching { qstRechnen(state, positionen, w8ben) }.getOrNull() }
+        value = withContext(Dispatchers.Default) { runCatching { computeWithholdingTax(state, positionen, w8ben) }.getOrNull() }
     }
     val d = daten ?: return
     val deutsch = I18n.lang == Lang.DE
     var detail by remember { mutableStateOf<QstZeile?>(null) }
-    SectionHeaderMitInfo(Steuer0912Texte.t("qst.titel"), Steuer0912Texte.t("qst.infoTitel"), Steuer0912Texte.t("qst.info"))
+    SectionHeaderWithInfo(Steuer0912Texte.t("qst.titel"), Steuer0912Texte.t("qst.infoTitel"), Steuer0912Texte.t("qst.info"))
     // USA: with W-8BEN the broker withholds only the treaty rate, then there is nothing to reclaim
     if (d.zeilen.any { it.rechnung.land?.w8ben == true }) {
         ToggleRow(Steuer0912Texte.t("qst.w8ben"), w8ben, hint = Steuer0912Texte.t("qst.w8ben.hint")) { an -> scope.launch { state.settings.update { it.copy(w8ben = an) } } }
@@ -167,7 +167,7 @@ internal fun QuellensteuerKarte(state: AppState, positionen: List<ValuedPosition
         val l = z.rechnung.land ?: return@forEach
         KeyValueRow(
             z.name, eu(z.rechnung.rueckforderbar),
-            hint = Steuer0912Texte.t("qst.zeile.hint", l.name(deutsch), pctKurz(l.einbehalt(w8ben)), pctKurz(l.anrechenbar)),
+            hint = Steuer0912Texte.t("qst.zeile.hint", l.name(deutsch), shortPercentText(l.withheldRate(w8ben)), shortPercentText(l.anrechenbar)),
             onClick = { detail = z },
         )
     }
@@ -182,11 +182,11 @@ internal fun QuellensteuerKarte(state: AppState, positionen: List<ValuedPosition
         val l = z.rechnung.land
         if (l != null) {
             val text = Steuer0912Texte.t(
-                "qst.detail", l.name(deutsch), pctKurz(l.gesetzlich), l.gesetzlichRoh + " %", pctKurz(l.dba), pctKurz(l.anrechenbar),
-                l.anrechenbarRoh + " %", Fmt.num(l.rueckforderbar(w8ben), if (l.rueckforderbar(w8ben) == Math.rint(l.rueckforderbar(w8ben))) 0 else 1), l.seite.toString(),
-            ) + (if (l.w8ben) Steuer0912Texte.t(if (w8ben) "qst.detail.w8ben.an" else "qst.detail.w8ben.aus", l.w8benQuelle) else "") + (l.hinweis(deutsch).takeIf { it.isNotBlank() }?.let { Steuer0912Texte.t("qst.detail.hinweis", it, l.hinweisQuelle) } ?: "") +
+                "qst.detail", l.name(deutsch), shortPercentText(l.gesetzlich), l.gesetzlichRoh + " %", shortPercentText(l.dba), shortPercentText(l.anrechenbar),
+                l.anrechenbarRoh + " %", Fmt.num(l.reclaimableRate(w8ben), if (l.reclaimableRate(w8ben) == Math.rint(l.reclaimableRate(w8ben))) 0 else 1), l.seite.toString(),
+            ) + (if (l.w8ben) Steuer0912Texte.t(if (w8ben) "qst.detail.w8ben.an" else "qst.detail.w8ben.aus", l.w8benQuelle) else "") + (l.noteFor(deutsch).takeIf { it.isNotBlank() }?.let { Steuer0912Texte.t("qst.detail.hinweis", it, l.hinweisQuelle) } ?: "") +
                 (if (l.teilweise) Steuer0912Texte.t("qst.detail.teilweise") else "")
-            MarktInfoBlatt(z.name, text) { detail = null }
+            MarketInfoSheet(z.name, text) { detail = null }
         } else detail = null
     }
 }

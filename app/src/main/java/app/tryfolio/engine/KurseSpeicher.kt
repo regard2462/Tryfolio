@@ -18,7 +18,7 @@ object KurseSpeicher {
 
     class Eintrag(val symbol: String, val am: Long, val tage: Int, val kurse: KongressAuswertung.Kurse)
 
-    fun schreiben(eintraege: Collection<Eintrag>): ByteArray {
+    fun writeOut(eintraege: Collection<Eintrag>): ByteArray {
         val roh = ByteArrayOutputStream()
         GZIPOutputStream(roh).use { gz ->
             DataOutputStream(gz).use { o ->
@@ -30,8 +30,8 @@ object KurseSpeicher {
                     o.writeInt(e.tage)
                     val n = e.kurse.anzahl
                     o.writeInt(n)
-                    for (i in 0 until n) o.writeInt(e.kurse.tagBei(i))
-                    for (i in 0 until n) o.writeFloat(e.kurse.wertBei(i))
+                    for (i in 0 until n) o.writeInt(e.kurse.dayAt(i))
+                    for (i in 0 until n) o.writeFloat(e.kurse.valueAt(i))
                 }
             }
         }
@@ -39,7 +39,7 @@ object KurseSpeicher {
     }
 
     // null for a foreign format or a damaged file.
-    fun lesen(bytes: ByteArray): List<Eintrag>? = runCatching {
+    fun readFrom(bytes: ByteArray): List<Eintrag>? = runCatching {
         DataInputStream(GZIPInputStream(ByteArrayInputStream(bytes))).use { i ->
             if (i.readInt() != KENNUNG) return@runCatching null
             val anzahl = i.readInt()
@@ -60,7 +60,7 @@ object KurseSpeicher {
     }.getOrNull()
 
     // Fetch range (Yahoo range) for this many days back, together with the days it covers.
-    fun bereich(tageZurueck: Long): Pair<String, Int> = when {
+    fun rangeOf(tageZurueck: Long): Pair<String, Int> = when {
         tageZurueck <= 150 -> "6mo" to 180
         tageZurueck <= 335 -> "1y" to 365
         tageZurueck <= 700 -> "2y" to 730
@@ -68,6 +68,6 @@ object KurseSpeicher {
     }
 
     // Fresh enough: not older than stunden and reaching far enough back.
-    fun frisch(e: Eintrag?, jetzt: Long, noetigeTage: Int, stunden: Int = 6): Boolean =
+    fun freshOne(e: Eintrag?, jetzt: Long, noetigeTage: Int, stunden: Int = 6): Boolean =
         e != null && jetzt - e.am in 0..(stunden * 3_600_000L) && e.tage >= noetigeTage
 }

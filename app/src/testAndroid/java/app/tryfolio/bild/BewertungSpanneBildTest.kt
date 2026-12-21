@@ -13,7 +13,7 @@ import app.tryfolio.engine.Historie078
 import app.tryfolio.engine.Historie078.Art
 import app.tryfolio.engine.Historie078.Basis
 import app.tryfolio.market.MarketApi
-import app.tryfolio.ui.BewertungSpanneKarte
+import app.tryfolio.ui.ValuationRangeCard
 import app.tryfolio.ui.Herkunft
 import app.tryfolio.ui.SpannenQuelle
 import app.tryfolio.ui.spannenLader
@@ -29,15 +29,15 @@ import kotlin.math.sin
 class BewertungSpanneBildTest : BildTestBasis() {
 
     @After
-    fun wegZuruecksetzen() {
-        app.tryfolio.ui.spannenLader = { s, sym, q, p, k, j -> app.tryfolio.ui.spannenLaden(s, sym, q, p, k, j) }
+    fun resetValuationPath() {
+        app.tryfolio.ui.spannenLader = { s, sym, q, p, k, j -> app.tryfolio.ui.loadRanges(s, sym, q, p, k, j) }
     }
 
-    private fun tag(s: String) = LocalDate.parse(s).toEpochDay()
+    private fun dayOf(s: String) = LocalDate.parse(s).toEpochDay()
 
     // Weekly prices from 2014 to the end of 2024 with a slow wave around 100
     private val kurse: List<Candle> by lazy {
-        val start = tag("2014-01-06")
+        val start = dayOf("2014-01-06")
         (0 until 570).map { i ->
             val v = 100.0 + 25.0 * sin(i / 40.0) + i * 0.08
             Candle((start + i * 7L) * 86_400_000L, v, v, v, v)
@@ -45,8 +45,8 @@ class BewertungSpanneBildTest : BildTestBasis() {
     }
 
     // Quarters 2013 to 2024, earnings, revenue and equity grow slowly; with a loss in the last three quarters if verlust
-    private fun basen(verlust: Boolean): List<Basis> {
-        val tage = (2013..2024).flatMap { j -> listOf("03-31", "06-30", "09-30", "12-31").map { tag("$j-$it") } }
+    private fun valuationBases(verlust: Boolean): List<Basis> {
+        val tage = (2013..2024).flatMap { j -> listOf("03-31", "06-30", "09-30", "12-31").map { dayOf("$j-$it") } }
         return tage.mapIndexed { i, t ->
             val eps = if (verlust && i >= tage.size - 3) -0.5 else 4.0 + i * 0.05
             Basis(
@@ -57,9 +57,9 @@ class BewertungSpanneBildTest : BildTestBasis() {
 
     private fun quelle(art: Art, basen: List<Basis>, herkunft: Herkunft, waehrung: String? = null): SpannenQuelle? {
         val letzteKurs = kurse.last().close
-        val letzte = basen.lastOrNull { Historie078.vielfach(art, it, letzteKurs) != null } ?: return null
-        val heute = Historie078.vielfach(art, letzte, letzteKurs)
-        val v = Historie078.verlauf(art, basen, kurse, 1.0, letzteKurs, heute) ?: return null
+        val letzte = basen.lastOrNull { Historie078.valuationMultiple(art, it, letzteKurs) != null } ?: return null
+        val heute = Historie078.valuationMultiple(art, letzte, letzteKurs)
+        val v = Historie078.historyOf(art, basen, kurse, 1.0, letzteKurs, heute) ?: return null
         val s = v.spanne ?: return null
         return SpannenQuelle(art, s, basen, kurse, 1.0, letzteKurs, heute ?: s.heute, null, false, herkunft, waehrung)
     }
@@ -70,23 +70,23 @@ class BewertungSpanneBildTest : BildTestBasis() {
         symbol = "BSP", name = "Beispiel AG", price = 150.0, nativePrice = 150.0, currency = "EUR", nativeCurrency = "EUR", peRatio = 21.0,
     )
 
-    private fun seite(szene: String, nachher: (Variante) -> Unit = {}, inhalt: @Composable (TestApp) -> Unit) {
-        val app = AppSzenen.erzeugen()
+    private fun pageFor(szene: String, nachher: (Variante) -> Unit = {}, inhalt: @Composable (TestApp) -> Unit) {
+        val app = AppSzenen.createExport()
         try {
             val befunde = ArrayList<String>()
-            aufnehmen(
+            capture(
                 szene, Varianten.seiten, befunde = befunde, bildFuer = { it in Varianten.seitenMitBild },
                 toleranz = 0.003f, stabil = true, stabilMs = 4_000, nachher = nachher,
             ) { Box(Modifier.height(1500.dp)) { androidx.compose.foundation.layout.Column { inhalt(app) } } }
-            barrierefreiAbschliessen("Seite_$szene", emptyList(), befunde, false)
+            finishAccessibilityRun("Seite_$szene", emptyList(), befunde, false)
         } finally {
-            app.schliessen()
+            app.closeIt()
         }
     }
 
-    private fun laden(verlust: Boolean) {
-        val gut = basen(false)
-        val b = basen(verlust)
+    private fun loadFrom(verlust: Boolean) {
+        val gut = valuationBases(false)
+        val b = valuationBases(verlust)
         spannenLader = { _, _, _, _, _, _ ->
             listOfNotNull(
                 quelle(Art.KGV, b, Herkunft.YAHOO),
@@ -98,34 +98,34 @@ class BewertungSpanneBildTest : BildTestBasis() {
     }
 
     @Test
-    fun karteMitKbvUndRang() {
-        laden(false)
-        seite("seite_bewertung_spanne") { BewertungSpanneKarte(it.state, "BSP", quote, profil, jahre = emptyList()) }
+    fun cardWithPriceToBookAndRank() {
+        loadFrom(false)
+        pageFor("seite_bewertung_spanne") { ValuationRangeCard(it.state, "BSP", quote, profil, jahre = emptyList()) }
     }
 
     @Test
-    fun karteMitVerlaufUndZeitraumwahl() {
-        laden(false)
-        seite("seite_bewertung_spanne_verlauf", nachher = {
+    fun cardWithHistoryAndPeriodPicker() {
+        loadFrom(false)
+        pageFor("seite_bewertung_spanne_verlauf", nachher = {
             compose.onAllNodesWithText(app.tryfolio.i18n.Quelle086Texte.t("v.verlauf", "2014"))[0].performClick()
             compose.waitForIdle()
-        }) { BewertungSpanneKarte(it.state, "BSP", quote, profil, jahre = emptyList()) }
+        }) { ValuationRangeCard(it.state, "BSP", quote, profil, jahre = emptyList()) }
     }
 
     @Test
-    fun karteMitGeglaettetemVerlauf() {
-        laden(false)
-        seite("seite_bewertung_spanne_geglaettet", nachher = {
+    fun cardWithSmoothedHistory() {
+        loadFrom(false)
+        pageFor("seite_bewertung_spanne_geglaettet", nachher = {
             compose.onAllNodesWithText(app.tryfolio.i18n.Quelle086Texte.t("v.verlauf", "2014"))[0].performClick()
             compose.waitForIdle()
             compose.onAllNodesWithText(app.tryfolio.i18n.Quelle086Texte.t("v.rollend"))[0].performClick()
             compose.waitForIdle()
-        }) { BewertungSpanneKarte(it.state, "BSP", quote, profil, jahre = emptyList()) }
+        }) { ValuationRangeCard(it.state, "BSP", quote, profil, jahre = emptyList()) }
     }
 
     @Test
-    fun karteOhneHeutigenWertBeiVerlust() {
-        laden(true)
-        seite("seite_bewertung_spanne_verlust") { BewertungSpanneKarte(it.state, "BSP", quote, profil, jahre = emptyList()) }
+    fun cardWithoutTodayValueOnLoss() {
+        loadFrom(true)
+        pageFor("seite_bewertung_spanne_verlust") { ValuationRangeCard(it.state, "BSP", quote, profil, jahre = emptyList()) }
     }
 }

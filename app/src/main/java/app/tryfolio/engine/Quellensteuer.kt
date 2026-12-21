@@ -37,15 +37,15 @@ object Quellensteuer {
         val w8benAdresse: String = "",
     ) {
         // Rate withheld by the paying party: with the form (only where it exists) the treaty rate, otherwise the statutory one
-        fun einbehalt(mitFormular: Boolean): Double = if (w8ben && mitFormular) min(gesetzlich, dba) else gesetzlich
-        fun rueckforderbar(mitFormular: Boolean): Double = max(0.0, einbehalt(mitFormular) - anrechenbar)
-        fun angerechnet(mitFormular: Boolean): Double = min(einbehalt(mitFormular), anrechenbar)
+        fun withheldRate(mitFormular: Boolean): Double = if (w8ben && mitFormular) min(gesetzlich, dba) else gesetzlich
+        fun reclaimableRate(mitFormular: Boolean): Double = max(0.0, withheldRate(mitFormular) - anrechenbar)
+        fun creditedRate(mitFormular: Boolean): Double = min(withheldRate(mitFormular), anrechenbar)
         // Part of the statutory rate in percentage points that the source country returns or that is not credited
-        val rueckforderbar: Double get() = rueckforderbar(false)
+        val rueckforderbar: Double get() = reclaimableRate(false)
         // Rate credited against German tax when the full statutory rate was withheld
-        val angerechnet: Double get() = angerechnet(false)
+        val angerechnet: Double get() = creditedRate(false)
         fun name(deutsch: Boolean): String = (if (deutsch) de else en).ifBlank { de }
-        fun hinweis(deutsch: Boolean): String = if (deutsch) hinweis else hinweisEn.ifBlank { hinweis }
+        fun noteFor(deutsch: Boolean): String = if (deutsch) hinweis else hinweisEn.ifBlank { hinweis }
     }
 
     @Serializable
@@ -58,21 +58,21 @@ object Quellensteuer {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    private fun gueltig(l: Land): Boolean = listOf(l.gesetzlich, l.dba, l.anrechenbar).all { it.isFinite() && it in 0.0..100.0 }
+    private fun validated(l: Land): Boolean = listOf(l.gesetzlich, l.dba, l.anrechenbar).all { it.isFinite() && it in 0.0..100.0 }
 
-    fun lesen(text: String): Datei? = runCatching { json.decodeFromString(Datei.serializer(), text) }.getOrNull()
-        ?.takeIf { d -> d.laender.isNotEmpty() && d.laender.all { (c, l) -> c.length == 2 && gueltig(l) } }
+    fun readFrom(text: String): Datei? = runCatching { json.decodeFromString(Datei.serializer(), text) }.getOrNull()
+        ?.takeIf { d -> d.laender.isNotEmpty() && d.laender.all { (c, l) -> c.length == 2 && validated(l) } }
 
     @Volatile private var datei: Datei? = null
     private val geladen: Datei by lazy {
-        runCatching { lesen(app.tryfolio.market.Daten.text(DATEI)) }.getOrNull() ?: Datei()
+        runCatching { readFrom(app.tryfolio.market.Daten.text(DATEI)) }.getOrNull() ?: Datei()
     }
     val daten: Datei get() = datei ?: geladen
 
     // For tests only: set the file (null: the bundled one)
-    internal fun setzen(d: Datei?) { datei = d }
+    internal fun setTo(d: Datei?) { datei = d }
 
-    fun land(code: String, d: Datei = daten): Land? = d.laender[code.uppercase()]
+    fun countryOf(code: String, d: Datei = daten): Land? = d.laender[code.uppercase()]
 
     // Calculation for an expected dividend (gross, euros) of one country
     data class Rechnung(
@@ -88,15 +88,15 @@ object Quellensteuer {
     )
 
     // mitFormular: the person has submitted the certificate of residence (USA: W-8BEN); then the treaty rate applies there
-    fun rechnen(code: String, brutto: Double, d: Datei = daten, mitFormular: Boolean = false): Rechnung {
-        val l = land(code, d)
+    fun calculateIt(code: String, brutto: Double, d: Datei = daten, mitFormular: Boolean = false): Rechnung {
+        val l = countryOf(code, d)
         val b = max(0.0, brutto)
         if (l == null) return Rechnung(code, null, b, 0.0, 0.0, 0.0)
-        return Rechnung(code, l, b, b * l.einbehalt(mitFormular) / 100.0, b * l.angerechnet(mitFormular) / 100.0, b * l.rueckforderbar(mitFormular) / 100.0)
+        return Rechnung(code, l, b, b * l.withheldRate(mitFormular) / 100.0, b * l.creditedRate(mitFormular) / 100.0, b * l.reclaimableRate(mitFormular) / 100.0)
     }
 
     // Country of a security: country of domicile from the catalog, otherwise the first two characters of the ISIN (no entry for Germany).
-    fun staat(katalogLand: String, isin: String): String {
+    fun sourceCountry(katalogLand: String, isin: String): String {
         val k = katalogLand.trim().uppercase()
         if (k.length == 2) return k
         val i = isin.trim().uppercase()

@@ -40,16 +40,16 @@ fun LongShortBars(
     val shape = RoundedCornerShape(10.dp)
     val style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
-        AnteilsPille(wortLong, long, long?.div(100f) ?: 0.5f, green, aufFarbe(green), shape, style, onLong)
+        SharePill(wortLong, long, long?.div(100f) ?: 0.5f, green, contentColorOn(green), shape, style, onLong)
         Spacer(Modifier.height(10.dp))
-        AnteilsPille(wortShort, short, short?.div(100f) ?: 0.5f, rot.copy(alpha = 0.3f), MaterialTheme.colorScheme.onSurface, shape, style, onShort)
+        SharePill(wortShort, short, short?.div(100f) ?: 0.5f, rot.copy(alpha = 0.3f), MaterialTheme.colorScheme.onSurface, shape, style, onShort)
     }
 }
 
 // One pill: label and number are directly next to each other with a fixed gap, on one line. The width corresponds to the
 // share, but is at least text plus inner padding (readability takes precedence over scale).
 @Composable
-private fun AnteilsPille(
+private fun SharePill(
     wort: String, prozent: Int?, anteil: Float, grund: Color, textFarbe: Color,
     shape: RoundedCornerShape, style: androidx.compose.ui.text.TextStyle, onClick: () -> Unit,
 ) {
@@ -67,7 +67,7 @@ private fun AnteilsPille(
 
 // Origin of the numbers, if they do not come from US exchanges: a grey line below the bars.
 @Composable
-fun QuelleZeile(text: String) {
+fun SourceTextRow(text: String) {
     Text(
         text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = 20.dp),
@@ -77,12 +77,12 @@ fun QuelleZeile(text: String) {
 // Placeholder at the height of the bars (two bars of 40 dp each, spacing 10 dp), without numbers,
 // while the options data is loading. A tap leads to the long products, like the card.
 @Composable
-fun LongShortPlatzhalter(onClick: () -> Unit) {
+fun LongShortPlaceholder(onClick: () -> Unit) {
     val shape = RoundedCornerShape(10.dp)
     val grau = MaterialTheme.colorScheme.surfaceContainerHigh
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
-        Box(Modifier.fillMaxWidth(0.6f).height(40.dp).clip(shape).background(grau).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick).beschreibung(app.tryfolio.i18n.S.derivatives))
+        Box(Modifier.fillMaxWidth(0.6f).height(40.dp).clip(shape).background(grau).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick).tradeDescription(app.tryfolio.i18n.S.derivatives))
         Spacer(Modifier.height(10.dp))
-        Box(Modifier.fillMaxWidth(0.4f).height(40.dp).clip(shape).background(grau).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick).beschreibung(app.tryfolio.i18n.S.derivatives))
+        Box(Modifier.fillMaxWidth(0.4f).height(40.dp).clip(shape).background(grau).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick).tradeDescription(app.tryfolio.i18n.S.derivatives))
     }
 }

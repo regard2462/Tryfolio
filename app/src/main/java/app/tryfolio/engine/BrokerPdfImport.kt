@@ -72,20 +72,20 @@ object BrokerPdfImport {
     )
 
     // Extracts readable text from a PDF byte array (uncompressed and FlateDecode streams).
-    fun extrahiereText(pdf: ByteArray): String {
+    fun extractPdfText(pdf: ByteArray): String {
         if (pdf.isEmpty()) return ""
         val roh = String(pdf, Charsets.ISO_8859_1)
         val teile = ArrayList<String>()
 
         var pos = 0
         while (pos < pdf.size) {
-            val streamIdx = findeToken(roh, "stream", pos)
+            val streamIdx = findToken(roh, "stream", pos)
             if (streamIdx < 0) break
             // After "stream" follows CRLF or LF
             var start = streamIdx + 6
             if (start < pdf.size && pdf[start] == '\r'.code.toByte()) start++
             if (start < pdf.size && pdf[start] == '\n'.code.toByte()) start++
-            val endIdx = findeToken(roh, "endstream", start)
+            val endIdx = findToken(roh, "endstream", start)
             if (endIdx < 0) break
             var ende = endIdx
             while (ende > start && (pdf[ende - 1] == '\n'.code.toByte() || pdf[ende - 1] == '\r'.code.toByte())) ende--
@@ -98,9 +98,9 @@ object BrokerPdfImport {
             val roheBytes = pdf.copyOfRange(start, ende)
             // ASCII85 (e.g. ReportLab) comes before Flate in the filter list and is unpacked first
             val streamBytes = if (eigenerKopf.contains("/ASCII85Decode")) app.tryfolio.market.PdfText.ascii85(roheBytes) ?: roheBytes else roheBytes
-            val entpackt = if (istFlate) entpackeFlate(streamBytes) ?: streamBytes else streamBytes
+            val entpackt = if (istFlate) inflateFlate(streamBytes) ?: streamBytes else streamBytes
             val inhalt = String(entpackt, Charsets.ISO_8859_1)
-            val extrahiert = extrahiereTextAusContentStream(inhalt)
+            val extrahiert = extractTextFromContentStream(inhalt)
             if (extrahiert.isNotBlank()) teile += extrahiert
 
             pos = endIdx + 9
@@ -108,14 +108,14 @@ object BrokerPdfImport {
 
         // Fallback for minimal/uncompressed PDFs without a stream block or directly passed text streams
         if (teile.isEmpty()) {
-            val direkt = extrahiereTextAusContentStream(roh)
+            val direkt = extractTextFromContentStream(roh)
             if (direkt.isNotBlank()) teile += direkt
         }
 
         return teile.joinToString("\n").trim()
     }
 
-    private fun findeToken(text: String, token: String, ab: Int): Int {
+    private fun findToken(text: String, token: String, ab: Int): Int {
         var idx = text.indexOf(token, ab)
         while (idx >= 0) {
             val davorOk = idx == 0 || !text[idx - 1].isLetterOrDigit()
@@ -127,12 +127,12 @@ object BrokerPdfImport {
         return -1
     }
 
-    private fun entpackeFlate(daten: ByteArray): ByteArray? {
+    private fun inflateFlate(daten: ByteArray): ByteArray? {
         if (daten.isEmpty()) return null
-        return entpackeMitInflater(daten, nowrap = false) ?: entpackeMitInflater(daten, nowrap = true)
+        return inflateWithInflater(daten, nowrap = false) ?: inflateWithInflater(daten, nowrap = true)
     }
 
-    private fun entpackeMitInflater(daten: ByteArray, nowrap: Boolean): ByteArray? {
+    private fun inflateWithInflater(daten: ByteArray, nowrap: Boolean): ByteArray? {
         val inflater = Inflater(nowrap)
         return try {
             inflater.setInput(daten)
@@ -154,7 +154,7 @@ object BrokerPdfImport {
     }
 
     // Parses PDF text operators (BT/ET, Tj, TJ, ', ", Td, TD, Tm, T*) from a content stream.
-    internal fun extrahiereTextAusContentStream(stream: String): String {
+    internal fun extractTextFromContentStream(stream: String): String {
         val sb = StringBuilder()
         var i = 0
         val n = stream.length
@@ -172,17 +172,17 @@ object BrokerPdfImport {
             val c = stream[i]
             when {
                 c == '(' -> {
-                    val (str, next) = leseLiteralString(stream, i)
+                    val (str, next) = readLiteralString(stream, i)
                     zeilenToken.append(str)
                     i = next
                 }
                 c == '<' && i + 1 < n && stream[i + 1] != '<' -> {
-                    val (str, next) = leseHexString(stream, i)
+                    val (str, next) = readHexString(stream, i)
                     zeilenToken.append(str)
                     i = next
                 }
                 c == '[' -> {
-                    val (str, next) = leseTjArray(stream, i)
+                    val (str, next) = readTjArray(stream, i)
                     zeilenToken.append(str)
                     i = next
                 }
@@ -231,7 +231,7 @@ object BrokerPdfImport {
         if (zeilenToken.isNotEmpty()) sb.append(zeilenToken)
         return sb.toString()
             .lines()
-            .map { entsperren(it.trim()).replace(Regex("\\s{2,}"), " ") }
+            .map { unlockApp(it.trim()).replace(Regex("\\s{2,}"), " ") }
             .filter { it.isNotEmpty() }
             .joinToString("\n")
     }
@@ -241,7 +241,7 @@ object BrokerPdfImport {
     // is set this way and at least one has three letters; normal lines remain untouched.
     // German ISIN from the WKN: "DE000" + WKN + check digit by the ISIN method (letters as 10 to 35, Luhn).
     // 840400 (Allianz) -> DE0008404005, BASF11 -> DE000BASF111. null if it is not a valid WKN.
-    fun isinAusWkn(wkn: String): String? {
+    fun isinFromWkn(wkn: String): String? {
         val w = wkn.trim().uppercase()
         if (w.length != 6 || !w.all { it in '0'..'9' || it in 'A'..'Z' }) return null
         val ohne = "DE000$w"
@@ -255,7 +255,7 @@ object BrokerPdfImport {
         return ohne + ((10 - summe % 10) % 10)
     }
 
-    internal fun entsperren(z: String): String {
+    internal fun unlockApp(z: String): String {
         if (!z.contains("  ")) return z
         val woerter = z.split(Regex("\\s{2,}"))
         if (woerter.any { w -> w.split(' ').any { it.length != 1 } }) return z
@@ -263,7 +263,7 @@ object BrokerPdfImport {
         return woerter.joinToString(" ") { it.replace(" ", "") }
     }
 
-    private fun leseLiteralString(s: String, start: Int): Pair<String, Int> {
+    private fun readLiteralString(s: String, start: Int): Pair<String, Int> {
         val sb = StringBuilder()
         var i = start + 1
         var tiefe = 1
@@ -304,7 +304,7 @@ object BrokerPdfImport {
         return sb.toString() to i
     }
 
-    private fun leseHexString(s: String, start: Int): Pair<String, Int> {
+    private fun readHexString(s: String, start: Int): Pair<String, Int> {
         var i = start + 1
         val hex = StringBuilder()
         while (i < s.length && s[i] != '>') {
@@ -326,19 +326,19 @@ object BrokerPdfImport {
         return text to i
     }
 
-    private fun leseTjArray(s: String, start: Int): Pair<String, Int> {
+    private fun readTjArray(s: String, start: Int): Pair<String, Int> {
         val sb = StringBuilder()
         var i = start + 1
         val n = s.length
         while (i < n && s[i] != ']') {
             when {
                 s[i] == '(' -> {
-                    val (str, next) = leseLiteralString(s, i)
+                    val (str, next) = readLiteralString(s, i)
                     sb.append(str)
                     i = next
                 }
                 s[i] == '<' && i + 1 < n && s[i + 1] != '<' -> {
-                    val (str, next) = leseHexString(s, i)
+                    val (str, next) = readHexString(s, i)
                     sb.append(str)
                     i = next
                 }
@@ -359,11 +359,11 @@ object BrokerPdfImport {
     // Recognizes the broker by typical features in the extracted PDF text. The order matters:
     // onvista names comdirect in the footer, Smartbroker and Scalable name Baader Bank.
     // Interactive Brokers documents first: their text contains words of other brokers (for example "ING" in descriptions)
-    fun erkenneBroker(text: String): Broker? =
-        if (BrokerPdfFormate085.istIbkr(text)) Broker.INTERACTIVE_BROKERS else erkenneAlt(text) ?: BrokerPdfFormate085.erkenne(text)
+    fun detectBroker(text: String): Broker? =
+        if (BrokerPdfFormate085.isIbkr(text)) Broker.INTERACTIVE_BROKERS else detectBrokerLegacy(text) ?: BrokerPdfFormate085.recognizeBroker(text)
 
     // The recognition of the versions up to 0.84; it takes precedence so that a previously read document stays the same.
-    private fun erkenneAlt(text: String): Broker? {
+    private fun detectBrokerLegacy(text: String): Broker? {
         val low = text.lowercase()
         return when {
             "trade republic" in low -> Broker.TRADE_REPUBLIC
@@ -419,7 +419,7 @@ object BrokerPdfImport {
     private val EBASE_WORT = Regex("""\bebase\b|european bank for financial services|\bfinvesto\b|\bfnz bank\b""")
 
     fun parsePdf(pdf: ByteArray): Abrechnung? {
-        val text = extrahiereText(pdf)
+        val text = extractPdfText(pdf)
         if (text.isBlank()) return null
         return parseText(text)
     }
@@ -428,14 +428,14 @@ object BrokerPdfImport {
     // known layout nor a recognizable non-trade (dividend, tax, account statement) does the simple
     // label search apply (lines such as "Kurs: 10,00 EUR").
     fun parseText(text: String): Abrechnung? {
-        val broker = erkenneBroker(text) ?: return null
+        val broker = detectBroker(text) ?: return null
         val doc = BrokerPdfFormate.Doc(text)
         if (broker in BrokerPdfFormate085.NEUE_085) return BrokerPdfFormate085.lies(broker, doc)
-        lesenTeil(broker, doc, text)?.let { return it }
-        if (BrokerPdfFormate.istKeinGeschaeft(doc)) return null
+        parsePart(broker, doc, text)?.let { return it }
+        if (BrokerPdfFormate.isNotATrade(doc)) return null
         // New layouts without the simple label search: it picks up header data instead of document values
         if (broker == Broker.POSTBANK || broker == Broker.DEUTSCHE_BANK || broker == Broker.SBROKER || broker == Broker.DIREKT1822 || broker in BrokerPdfFormateWeitere.NEUE) return null
-        return parseGenerisch(text, broker)
+        return parseGeneric(text, broker)
     }
 
     // Result for texts with one or more confirmations: the reliably read ones and the number of documents the text
@@ -446,35 +446,35 @@ object BrokerPdfImport {
     // securities). The text is split at the broker's document headers and each part read with the fixed layout, without the
     // simple label search. A part that the layout does not read reliably counts as not recognized. If the text contains
     // at most one document, parseText applies as before.
-    fun lesenAlle(text: String): Gelesen {
-        val broker = erkenneBroker(text) ?: return Gelesen(emptyList(), 0)
-        if (broker == Broker.INTERACTIVE_BROKERS) return BrokerPdfFormate085.ibkrAlle(BrokerPdfFormate.Doc(text))
-        val teile = BrokerPdfFormate.teile(broker, BrokerPdfFormate.Doc(text))
+    fun parseAllStatements(text: String): Gelesen {
+        val broker = detectBroker(text) ?: return Gelesen(emptyList(), 0)
+        if (broker == Broker.INTERACTIVE_BROKERS) return BrokerPdfFormate085.allIbkr(BrokerPdfFormate.Doc(text))
+        val teile = BrokerPdfFormate.partsOf(broker, BrokerPdfFormate.Doc(text))
             ?: return Gelesen(listOfNotNull(parseText(text)), 0)
-        val gelesen = teile.map { t -> lesenTeil(broker, BrokerPdfFormate.Doc(t), t) }
+        val gelesen = teile.map { t -> parsePart(broker, BrokerPdfFormate.Doc(t), t) }
         return Gelesen(gelesen.filterNotNull(), gelesen.count { it == null })
     }
 
     // One document: first the fixed layout of the recognized broker (old rules), only on null (not recognized) the layouts from 0.85
     // (Finanzen.net Zero, Traders Place, Smartbroker+). If the document calls itself that, that name is in the result, even if
     // the old rule read the numbers (the layout is that of Baader Bank).
-    private fun lesenTeil(broker: Broker, doc: BrokerPdfFormate.Doc, text: String): Abrechnung? {
-        val neu = BrokerPdfFormate085.erkenne(text)
+    private fun parsePart(broker: Broker, doc: BrokerPdfFormate.Doc, text: String): Abrechnung? {
+        val neu = BrokerPdfFormate085.recognizeBroker(text)
         val alt = BrokerPdfFormate.lies(broker, doc)
         if (alt != null) return if (neu != null && (broker == Broker.BAADER || broker == Broker.SMARTBROKER)) alt.copy(broker = neu) else alt
         return neu?.let { BrokerPdfFormate085.lies(it, doc) }
     }
 
-    fun parseAlle(text: String): List<Abrechnung> = lesenAlle(text).abrechnungen
+    fun parseEveryStatement(text: String): List<Abrechnung> = parseAllStatements(text).abrechnungen
 
-    fun lesenAllePdf(pdf: ByteArray): Gelesen {
-        val text = extrahiereText(pdf)
-        return if (text.isBlank()) Gelesen(emptyList(), 0) else lesenAlle(text)
+    fun parseAllFromPdf(pdf: ByteArray): Gelesen {
+        val text = extractPdfText(pdf)
+        return if (text.isBlank()) Gelesen(emptyList(), 0) else parseAllStatements(text)
     }
 
     // Reads several PDFs one after another and merges the confirmations. The same file twice (same bytes) counts once.
     // A file without a single document counts as one unrecognized document as soon as more than one file is selected.
-    fun lesenMehrere(pdfs: List<ByteArray>, lesen: (ByteArray) -> Gelesen = ::lesenAllePdf): Gelesen {
+    fun parseMultiplePdfs(pdfs: List<ByteArray>, lesen: (ByteArray) -> Gelesen = ::parseAllFromPdf): Gelesen {
         val eindeutig = ArrayList<ByteArray>()
         for (p in pdfs) if (eindeutig.none { it.contentEquals(p) }) eindeutig.add(p)
         val abrechnungen = ArrayList<Abrechnung>()
@@ -488,15 +488,15 @@ object BrokerPdfImport {
         return Gelesen(abrechnungen, offen)
     }
 
-    private fun parseGenerisch(text: String, broker: Broker): Abrechnung? {
-        val isin = findeIsin(text) ?: return null
-        val richtung = findeRichtung(text) ?: return null
-        val datum = findeDatum(text) ?: return null
-        val stueck = findeStueck(text) ?: return null
-        val (kurs, waehrung) = findeKurs(text) ?: return null
+    private fun parseGeneric(text: String, broker: Broker): Abrechnung? {
+        val isin = findIsin(text) ?: return null
+        val richtung = findDirection(text) ?: return null
+        val datum = locateDate(text) ?: return null
+        val stueck = findShares(text) ?: return null
+        val (kurs, waehrung) = findPrice(text) ?: return null
         if (stueck <= 0.0 || kurs <= 0.0) return null
-        val (gebuehr, gebuehrFremd) = findeGebuehr(text)
-        val name = findeName(text, isin)
+        val (gebuehr, gebuehrFremd) = findFees(text)
+        val name = findSecurityName(text, isin)
         return Abrechnung(
             broker = broker,
             richtung = richtung,
@@ -514,7 +514,7 @@ object BrokerPdfImport {
     private val ISIN_REGEX = Regex("\\b([A-Z]{2}[A-Z0-9]{9}[0-9])\\b")
     private val ZAHL_PATTERN = "([0-9]{1,3}(?:\\.[0-9]{3})*,[0-9]+|[0-9]+,[0-9]+|[0-9]{1,3}(?:\\.[0-9]{3})+(?![0-9])|[0-9]+(?:\\.[0-9]+)?)"
 
-    private fun findeIsin(text: String): String? {
+    private fun findIsin(text: String): String? {
         val nachLabel = Regex("ISIN[:\\s/]*([A-Z]{2}[A-Z0-9]{9}[0-9])", RegexOption.IGNORE_CASE).find(text)
         if (nachLabel != null) return nachLabel.groupValues[1].uppercase()
         return ISIN_REGEX.find(text)?.groupValues?.get(1)?.uppercase()
@@ -527,10 +527,10 @@ object BrokerPdfImport {
     // Direction from the signal words of the text. If both directions are in the text (footers often mention "Verkauf" or "Kauf"),
     // only the header of the confirmation counts (first lines). If the header does not state a direction unambiguously, it stays open (null),
     // then the preview reports the confirmation as not recognized.
-    private fun findeRichtung(text: String): Richtung? {
+    private fun findDirection(text: String): Richtung? {
         val low = text.lowercase()
-        val verkauf = VERKAUF_SIGNAL.findAllSparsam(low).map { it.range.first }.toList()
-        val kauf = KAUF_SIGNAL.findAllSparsam(low).map { it.range.first }.toList()
+        val verkauf = VERKAUF_SIGNAL.findAllSparingly(low).map { it.range.first }.toList()
+        val kauf = KAUF_SIGNAL.findAllSparingly(low).map { it.range.first }.toList()
         if (verkauf.isEmpty() && kauf.isEmpty()) return null
         if (kauf.isEmpty()) return Richtung.VERKAUF
         if (verkauf.isEmpty()) return Richtung.KAUF
@@ -548,22 +548,22 @@ object BrokerPdfImport {
         }
     }
 
-    private fun findeDatum(text: String): LocalDate? {
+    private fun locateDate(text: String): LocalDate? {
         val mitLabel = Regex(
             "(?:Datum|Ausf(?:ue|ü)hrungstag|Schlusstag|Handelstag|Valuta|vom|am)\\s*[:\\s]*([0-3]?[0-9]\\.[0-1]?[0-9]\\.[0-9]{4}|[0-9]{4}-[0-1][0-9]-[0-3][0-9])",
             RegexOption.IGNORE_CASE,
         ).find(text)
-        if (mitLabel != null) parseDatum(mitLabel.groupValues[1])?.let { return it }
+        if (mitLabel != null) parseReceiptDate(mitLabel.groupValues[1])?.let { return it }
 
         val deDatum = Regex("\\b([0-3]?[0-9]\\.[0-1]?[0-9]\\.[12][0-9]{3})\\b").find(text)
-        if (deDatum != null) parseDatum(deDatum.groupValues[1])?.let { return it }
+        if (deDatum != null) parseReceiptDate(deDatum.groupValues[1])?.let { return it }
 
         val isoDatum = Regex("\\b([12][0-9]{3}-[0-1][0-9]-[0-3][0-9])\\b").find(text)
-        if (isoDatum != null) parseDatum(isoDatum.groupValues[1])?.let { return it }
+        if (isoDatum != null) parseReceiptDate(isoDatum.groupValues[1])?.let { return it }
         return null
     }
 
-    private fun parseDatum(raw: String): LocalDate? = runCatching {
+    private fun parseReceiptDate(raw: String): LocalDate? = runCatching {
         if ('-' in raw) {
             LocalDate.parse(raw)
         } else {
@@ -572,26 +572,26 @@ object BrokerPdfImport {
         }
     }.getOrNull()
 
-    private fun findeStueck(text: String): Double? {
+    private fun findShares(text: String): Double? {
         val muster = listOf(
             Regex("(?:St(?:ue|ü)ck|Stk\\.?|Anzahl|Anteile|Nominale)\\s*[:\\s]*$ZAHL_PATTERN", RegexOption.IGNORE_CASE),
             Regex("$ZAHL_PATTERN\\s*(?:St(?:ue|ü)ck|Stk\\.?|Anteile)\\b", RegexOption.IGNORE_CASE),
         )
         for (r in muster) {
             val m = r.find(text) ?: continue
-            val v = parseZahl(m.groupValues[1])
+            val v = parsePdfAmount(m.groupValues[1])
             if (v != null && v > 0.0) return v
         }
         return null
     }
 
-    private fun findeKurs(text: String): Pair<Double, String>? {
+    private fun findPrice(text: String): Pair<Double, String>? {
         val muster = listOf(
             Regex("(?<![\\p{L}])(?:Ausf(?:ue|ü)hrungskurs|Kurs|Preis)\\s*[:\\s]*(EUR|USD|CHF|GBP)?\\s*$ZAHL_PATTERN\\s*(EUR|USD|CHF|GBP)?", RegexOption.IGNORE_CASE),
         )
         for (r in muster) {
             val m = r.find(text) ?: continue
-            val v = parseZahl(m.groupValues[2])
+            val v = parsePdfAmount(m.groupValues[2])
             if (v != null && v > 0.0) {
                 val waehrung = (m.groupValues[1].ifBlank { m.groupValues[3] }).ifBlank { "EUR" }.uppercase()
                 return v to waehrung
@@ -601,15 +601,15 @@ object BrokerPdfImport {
     }
 
     // Euro items (or without a currency) as a sum, foreign currency items separately per currency.
-    private fun findeGebuehr(text: String): Pair<Double, Map<String, Double>> {
+    private fun findFees(text: String): Pair<Double, Map<String, Double>> {
         val muster = Regex(
             "(?:Fremdkostenzuschlag|Ordergeb(?:ue|ü)hr|Orderprovision|Provision|Transaktionskosten|Handelsplatzgeb(?:ue|ü)hr|Entgelt|Geb(?:ue|ü)hren|Courtage)\\s*[:\\s]*(EUR|USD|CHF|GBP)?\\s*-?$ZAHL_PATTERN\\s*(EUR|USD|CHF|GBP)?",
             RegexOption.IGNORE_CASE,
         )
         var summe = 0.0
         val fremd = LinkedHashMap<String, Double>()
-        for (m in muster.findAllSparsam(text)) {
-            val v = parseZahl(m.groupValues[2]) ?: continue
+        for (m in muster.findAllSparingly(text)) {
+            val v = parsePdfAmount(m.groupValues[2]) ?: continue
             if (v !in 0.0..500.0) continue
             val w = m.groupValues[1].ifBlank { m.groupValues[3] }.uppercase()
             if (w.isBlank() || w == "EUR") summe += v else fremd[w] = (fremd[w] ?: 0.0) + v
@@ -617,7 +617,7 @@ object BrokerPdfImport {
         return summe to fremd
     }
 
-    private fun findeName(text: String, isin: String): String {
+    private fun findSecurityName(text: String, isin: String): String {
         val label = Regex("(?:Wertpapierbezeichnung|Bezeichnung|Wertpapier)\\s*[:\\s]+([^\\n]{2,60})", RegexOption.IGNORE_CASE).find(text)
         if (label != null) {
             val kandidat = label.groupValues[1].replace(isin, "").trim(' ', '-', ':', '|')
@@ -634,7 +634,7 @@ object BrokerPdfImport {
         return isin
     }
 
-    internal fun parseZahl(raw: String): Double? {
+    internal fun parsePdfAmount(raw: String): Double? {
         val s = raw.trim().replace(" ", "")
         if (s.isEmpty()) return null
         val norm = when {
@@ -651,15 +651,15 @@ object BrokerPdfImport {
 
     // Converts a recognized PDF confirmation into a row for the existing broker import preview.
     // Price and fees in foreign currency are converted to euro with the given rates (units per euro).
-    // If the rate is missing, the amounts remain unchanged, then fehlenderKurs reports the row.
-    fun zuZeile(a: Abrechnung, kurse: Map<String, Double> = emptyMap()): TradeRepublicImport.Zeile {
+    // If the rate is missing, the amounts remain unchanged, then isRateMissing reports the row.
+    fun toImportRow(a: Abrechnung, kurse: Map<String, Double> = emptyMap()): TradeRepublicImport.Zeile {
         val zeit = a.datum.atTime(12, 0).atZone(ZoneId.of("Europe/Berlin")).toInstant().toEpochMilli()
         val istKauf = a.richtung == Richtung.KAUF
         val stueck = if (istKauf) a.stueck else -a.stueck
-        val kursEuro = inEuro(a.kurs, a.waehrung, kurse) ?: a.kurs
-        val bruttoEuro = a.brutto?.let { inEuro(it, a.waehrung, kurse) ?: it } ?: (a.stueck * kursEuro)
+        val kursEuro = amountInEuro(a.kurs, a.waehrung, kurse) ?: a.kurs
+        val bruttoEuro = a.brutto?.let { amountInEuro(it, a.waehrung, kurse) ?: it } ?: (a.stueck * kursEuro)
         val betrag = if (istKauf) -bruttoEuro else bruttoEuro
-        val gebuehrEuro = a.gebuehr + a.gebuehrFremd.entries.sumOf { inEuro(it.value, it.key, kurse) ?: it.value }
+        val gebuehrEuro = a.gebuehr + a.gebuehrFremd.entries.sumOf { amountInEuro(it.value, it.key, kurse) ?: it.value }
         return TradeRepublicImport.Zeile(
             zeit = zeit,
             kategorie = "TRADE",
@@ -678,10 +678,10 @@ object BrokerPdfImport {
     }
 
     // True if price or fee are in a currency for which there is no exchange rate.
-    fun fehlenderKurs(a: Abrechnung, kurse: Map<String, Double>): Boolean =
-        inEuro(a.kurs, a.waehrung, kurse) == null || a.gebuehrFremd.any { inEuro(it.value, it.key, kurse) == null }
+    fun isRateMissing(a: Abrechnung, kurse: Map<String, Double>): Boolean =
+        amountInEuro(a.kurs, a.waehrung, kurse) == null || a.gebuehrFremd.any { amountInEuro(it.value, it.key, kurse) == null }
 
-    private fun inEuro(betrag: Double, waehrung: String, kurse: Map<String, Double>): Double? {
+    private fun amountInEuro(betrag: Double, waehrung: String, kurse: Map<String, Double>): Double? {
         if (waehrung.isBlank() || waehrung == "EUR") return betrag
         return ExchangeRates.rate(waehrung, kurse)?.let { betrag / it }
     }

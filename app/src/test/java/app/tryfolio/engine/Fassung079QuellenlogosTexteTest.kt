@@ -3,7 +3,7 @@ package app.tryfolio.engine
 import app.tryfolio.i18n.De
 import app.tryfolio.i18n.En
 import app.tryfolio.i18n.RohstoffLageTexte
-import app.tryfolio.ui.quellenLogoUrls
+import app.tryfolio.ui.sourceLogoUrls
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -13,24 +13,24 @@ import org.junit.Test
 class Fassung079QuellenlogosTexteTest {
 
     @Test
-    fun quellenLogoVonDerEigenenDomain() {
+    fun sourceLogoFromOwnDomain() {
         assertEquals(
             listOf("https://example.com/apple-touch-icon.png", "https://example.com/favicon.ico"),
-            quellenLogoUrls("www.example.com"),
+            sourceLogoUrls("www.example.com"),
         )
-        val sub = quellenLogoUrls("feeds.example.com")
+        val sub = sourceLogoUrls("feeds.example.com")
         assertEquals("https://feeds.example.com/apple-touch-icon.png", sub.first())
         assertTrue(sub.contains("https://example.com/apple-touch-icon.png"))
-        assertTrue(quellenLogoUrls("").isEmpty())
-        assertTrue(quellenLogoUrls("Reuters Staff").isEmpty())
+        assertTrue(sourceLogoUrls("").isEmpty())
+        assertTrue(sourceLogoUrls("Reuters Staff").isEmpty())
     }
 
     @Test
-    fun optionenErklaerungenInBeidenSprachen() {
+    fun optionExplanationsInBothLanguages() {
         for (k in listOf("wand", "gex", "nullpunkt", "ivrv", "skew", "ivrang", "ivperz")) {
-            val de = De.opErklaerung(k)
-            val en = En.opErklaerung(k)
-            assertTrue(k, de.isNotBlank() && en.isNotBlank() && de != En.opErklaerung("unbekannt"))
+            val de = De.opExplanation(k)
+            val en = En.opExplanation(k)
+            assertTrue(k, de.isNotBlank() && en.isNotBlank() && de != En.opExplanation("unbekannt"))
             assertFalse(k, de.contains('—') || en.contains('—'))
             assertTrue(k, de != en)
         }
@@ -39,14 +39,14 @@ class Fassung079QuellenlogosTexteTest {
     }
 
     @Test
-    fun oelVorgabeNenntEinheitUndRichtung() {
+    fun oilDefaultStatesUnitAndDirection() {
         assertEquals("40 Tsd. darüber", RohstoffLageTexte.text(true, "ow.ueber", listOf("40")))
         assertEquals("Vorgabe 2,15 Mio. Barrel/Tag, Förderung 40 Tsd. darüber", RohstoffLageTexte.text(true, "ow.vorgabe", listOf("2,15", "40 Tsd. darüber")))
         assertEquals("Target 2.15 mb/d, output on target", RohstoffLageTexte.text(false, "ow.vorgabe", listOf("2.15", RohstoffLageTexte.text(false, "ow.gleichVorgabe", emptyList()))))
     }
 
     @Test
-    fun mitteilungenUndLevermannBenennenDenInhalt() {
+    fun releasesAndLevermannNameTheContent() {
         assertEquals("Weltereignisse im Depot", De.mtWelt)
         assertEquals("World events in your portfolio", En.mtWelt)
         assertEquals("Kursänderung 6 Monate", De.levName("KURS6"))

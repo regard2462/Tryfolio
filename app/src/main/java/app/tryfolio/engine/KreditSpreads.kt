@@ -16,14 +16,14 @@ object KreditSpreads {
     // Series fetched in addition to the high-yield spread
     val ZUSATZ = KLASSEN.filter { it.second != HOCHZINS }
 
-    fun adresse(id: String, von: java.time.LocalDate) = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=$id&cosd=$von"
+    fun addressFrom(id: String, von: java.time.LocalDate) = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=$id&cosd=$von"
 
     // Latest value of a series (time in ms, spread in percentage points); null without a value
-    fun letzter(reihe: List<Pair<Long, Double>>): Double? = reihe.lastOrNull()?.second?.takeIf { it.isFinite() && it >= 0.0 }
+    fun lastValueOf(reihe: List<Pair<Long, Double>>): Double? = reihe.lastOrNull()?.second?.takeIf { it.isFinite() && it >= 0.0 }
 
     // Rows for the signal: class and spread, the high-yield value comes from the signal itself. Empty if no
     // additional series arrived (then there would be only a single row).
-    fun zeilen(hochzins: Double, zusatz: Map<String, Double>): List<Pair<String, Double>> {
+    fun linesFor(hochzins: Double, zusatz: Map<String, Double>): List<Pair<String, Double>> {
         if (zusatz.isEmpty()) return emptyList()
         return KLASSEN.mapNotNull { (k, id) -> (if (id == HOCHZINS) hochzins else zusatz[id])?.let { k to it } }
     }

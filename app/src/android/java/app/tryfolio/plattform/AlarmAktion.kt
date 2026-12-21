@@ -25,10 +25,10 @@ class AlarmAktion : BroadcastReceiver() {
             try {
                 val s = app.container.state
                 when (aktion) {
-                    AlarmAktionen.Aktion.ZURUECK -> s.alarmZurueckstellen(symbol)
-                    AlarmAktionen.Aktion.STUMM -> s.alarmStumm(symbol)
-                    AlarmAktionen.Aktion.PAUSE -> if (art.isNotEmpty()) s.alarmPausieren(symbol, art, true)
-                    AlarmAktionen.Aktion.SCHARF -> s.markeWiederScharf(symbol, name, intent.getDoubleExtra(MARKE, 0.0), intent.getBooleanExtra(UEBER, true))
+                    AlarmAktionen.Aktion.ZURUECK -> s.snoozeAlert(symbol)
+                    AlarmAktionen.Aktion.STUMM -> s.muteAlert(symbol)
+                    AlarmAktionen.Aktion.PAUSE -> if (art.isNotEmpty()) s.pauseAlert(symbol, art, true)
+                    AlarmAktionen.Aktion.SCHARF -> s.rearmLevel(symbol, name, intent.getDoubleExtra(MARKE, 0.0), intent.getBooleanExtra(UEBER, true))
                 }
                 runCatching { NotificationManagerCompat.from(context).cancel(nummer) }
             } finally {

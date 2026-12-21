@@ -12,9 +12,9 @@ object ListenAuswahl {
 
     // Placeholder amounts of filed offers without a price are not a deal size (IpoUebersicht.platzhalter): with a
     // size selection they drop out.
-    fun ipos(liste: List<IpoKalender.Angebot>, groesse: Groesse, typ: Typ): List<IpoKalender.Angebot> = liste.filter { a ->
+    fun upcomingIpos(liste: List<IpoKalender.Angebot>, groesse: Groesse, typ: Typ): List<IpoKalender.Angebot> = liste.filter { a ->
         val typOk = when (typ) { Typ.ALLE -> true; Typ.OHNE_SPAC -> !a.spac; Typ.NUR_SPAC -> a.spac }
-        val groesseOk = groesse == Groesse.ALLE || (!IpoUebersicht.platzhalter(a) && (a.volumen ?: 0.0) >= groesse.ab)
+        val groesseOk = groesse == Groesse.ALLE || (!IpoUebersicht.placeholderFiling(a) && (a.volumen ?: 0.0) >= groesse.ab)
         typOk && groesseOk
     }
 
@@ -23,11 +23,11 @@ object ListenAuswahl {
     // Remembered keys, most recent first, separated by commas
     fun zuletzt(text: String): List<String> = text.split(',').map { it.trim() }.filter { it.isNotEmpty() }
 
-    fun merken(text: String, schluessel: String): String =
+    fun rememberIt(text: String, schluessel: String): String =
         (listOf(schluessel) + zuletzt(text).filter { it != schluessel }).take(MAX_ZULETZT).joinToString(",")
 
     // Order of a group: recently used first (most recent at the front), the rest in the previous order
-    fun ordnen(schluessel: List<String>, zuletzt: List<String>): List<String> {
+    fun putInOrder(schluessel: List<String>, zuletzt: List<String>): List<String> {
         val vorn = zuletzt.filter { it in schluessel }
         return vorn + schluessel.filter { it !in vorn }
     }

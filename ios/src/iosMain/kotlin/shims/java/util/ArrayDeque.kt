@@ -29,6 +29,6 @@ class ArrayDeque<E>(initialCapacity: Int = 16) : AbstractMutableList<E>() {
     fun poll(): E = pollFirst()
     fun getFirst(): E = d.firstOrNull() ?: throw NoSuchElementException()
     fun getLast(): E = d.lastOrNull() ?: throw NoSuchElementException()
-    fun element(): E = getFirst()
+    fun elementSymbol(): E = getFirst()
     fun remove(): E = removeFirst()
 }

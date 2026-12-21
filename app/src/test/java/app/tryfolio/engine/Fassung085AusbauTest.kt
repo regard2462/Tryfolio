@@ -29,7 +29,7 @@ class Fassung085AusbauTest {
     // ------------------------------------------------------------ 1. portfolio look-through (X-ray)
 
     @Test
-    fun durchschauFasstDirektUndEtfZusammenUndErkenntKlumpen() {
+    fun lookThroughCombinesDirectAndEtfAndDetectsClusters() {
         val pos = listOf(
             ValuedPosition(Position(key = "AAPL", name = "Apple", symbol = "AAPL", qty = 10.0, avgPrice = 100.0, openedAt = 1L), price = 200.0, prevPrice = 200.0),
             ValuedPosition(Position(key = "IWDA.AS", name = "iShares Core MSCI World", symbol = "IWDA.AS", qty = 50.0, avgPrice = 80.0, openedAt = 1L), price = 100.0, prevPrice = 100.0),
@@ -53,7 +53,7 @@ class Fassung085AusbauTest {
             "US5949181045" to DepotDurchschau085.Stamm("MSFT", "Microsoft", "US5949181045", "USA", "Technologie"),
         )
 
-        val erg = DepotDurchschau085.berechnen(pos, etfBestaende, stammSym, stammIsin)
+        val erg = DepotDurchschau085.calculate(pos, etfBestaende, stammSym, stammIsin)
         assertEquals(10_000.0, erg.wertGesamtEur, 1e-6)
         assertEquals(2, erg.etfGesamt)
         assertEquals(2, erg.etfAufgeloest)
@@ -73,7 +73,7 @@ class Fassung085AusbauTest {
     // ------------------------------------------------------------ 2. tax allowance simulator
 
     @Test
-    fun steuerOptimiererBerechnetExakteStueckzahlMitEtfTeilfreistellungUndAktientopf() {
+    fun taxOptimizerComputesExactQuantityWithEtfExemptionAndStockPot() {
         // ETF in profit: 100 shares bought at 100 EUR, current price 150 EUR (50 EUR raw gain/share,
         // with 30 % ETF partial exemption = 35 EUR taxable gain per share).
         // open allowance = 700 EUR -> exactly 20 shares sellable tax-free (20 * 35 = 700 EUR).
@@ -88,7 +88,7 @@ class Fassung085AusbauTest {
         val konto = Account(
             tax = TaxState(year = 2026, allowanceUsed = 300.0, lossPotStocks = 500.0, lossPotGeneral = 0.0),
         )
-        val erg = SteuerOptimierer085.berechnen(
+        val erg = SteuerOptimierer085.calculate(
             account = konto,
             positionen = listOf(etfPos, verlustAktie),
             freibetragGesamt = 1000.0,
@@ -114,7 +114,7 @@ class Fassung085AusbauTest {
     }
 
     @Test
-    fun steuerOptimiererUnterscheidetFifoUndLifoBeiMehrerenKaufposten() {
+    fun taxOptimizerDistinguishesFifoAndLifoWithSeveralLots() {
         // lot 1 (old): 10 shares at 100 EUR (gain 100 EUR/share)
         // lot 2 (new): 10 shares at 180 EUR (gain 20 EUR/share)
         val aktie = ValuedPosition(
@@ -127,8 +127,8 @@ class Fassung085AusbauTest {
         val konto = Account(tax = TaxState(year = 2026))
         val now = LocalDate.of(2026, 11, 29).atStartOfDay(ZoneId.of("UTC")).toInstant().toEpochMilli()
 
-        val fifo = SteuerOptimierer085.berechnen(konto, listOf(aktie), 200.0, KostenbasisMethode.FIFO, now)
-        val lifo = SteuerOptimierer085.berechnen(konto, listOf(aktie), 200.0, KostenbasisMethode.LIFO, now)
+        val fifo = SteuerOptimierer085.calculate(konto, listOf(aktie), 200.0, KostenbasisMethode.FIFO, now)
+        val lifo = SteuerOptimierer085.calculate(konto, listOf(aktie), 200.0, KostenbasisMethode.LIFO, now)
 
         // FIFO: 200 EUR gain = 2 shares from lot 1 (100 EUR gain each)
         assertEquals(2.0, fifo.vorschlaege.first().stueckVerkaufen, 0.05)
@@ -139,29 +139,29 @@ class Fassung085AusbauTest {
     // ------------------------------------------------------------ 3. multiple portfolios
 
     @Test
-    fun depotVerwaltungAnlegenUmbenennenLoeschenUndPersistenz() {
+    fun portfolioManagementCreateRenameDeleteAndPersistence() {
         val dir = Files.createTempDirectory("tryfolio-depots").toFile()
         try {
-            val start = DepotVerwaltung085.laden(dir)
+            val start = DepotVerwaltung085.loadFrom(dir)
             assertEquals(DepotVerwaltung085.HAUPT_ID, start.aktiv)
-            assertEquals(File(dir, "account.json"), DepotVerwaltung085.dateiFuer(dir, DepotVerwaltung085.HAUPT_ID))
+            assertEquals(File(dir, "account.json"), DepotVerwaltung085.portfolioFileFor(dir, DepotVerwaltung085.HAUPT_ID))
 
-            val (v2, neu) = DepotVerwaltung085.anlegen(start, "Echtes Depot", 123L)!!
+            val (v2, neu) = DepotVerwaltung085.createEntry(start, "Echtes Depot", 123L)!!
             assertEquals(2, v2.eintraege.size)
-            assertTrue(DepotVerwaltung085.dateiFuer(dir, neu.id).path.contains("depots"))
+            assertTrue(DepotVerwaltung085.portfolioFileFor(dir, neu.id).path.contains("depots"))
 
-            val v3 = DepotVerwaltung085.umbenennen(v2, neu.id, "Altersvorsorge")!!
+            val v3 = DepotVerwaltung085.renameEntry(v2, neu.id, "Altersvorsorge")!!
             assertEquals("Altersvorsorge", v3.eintraege.first { it.id == neu.id }.name)
 
-            DepotVerwaltung085.speichern(dir, v3.copy(aktiv = neu.id))
-            val geladen = DepotVerwaltung085.laden(dir)
+            DepotVerwaltung085.persist(dir, v3.copy(aktiv = neu.id))
+            val geladen = DepotVerwaltung085.loadFrom(dir)
             assertEquals(neu.id, geladen.aktiv)
             assertEquals(2, geladen.eintraege.size)
 
             // the main portfolio cannot be deleted
-            assertNull(DepotVerwaltung085.loeschen(geladen, DepotVerwaltung085.HAUPT_ID))
+            assertNull(DepotVerwaltung085.deleteItem(geladen, DepotVerwaltung085.HAUPT_ID))
             // deleting the second portfolio switches back to the main portfolio
-            val v4 = DepotVerwaltung085.loeschen(geladen, neu.id)!!
+            val v4 = DepotVerwaltung085.deleteItem(geladen, neu.id)!!
             assertEquals(DepotVerwaltung085.HAUPT_ID, v4.aktiv)
             assertEquals(1, v4.eintraege.size)
         } finally {
@@ -172,7 +172,7 @@ class Fassung085AusbauTest {
     // ------------------------------------------------------------ 5. storage and cache management
 
     @Test
-    fun speicherVerwaltungLoeschtNurBekannteCachesUndLaesstAllesAndereStehen() {
+    fun storageManagementDeletesOnlyKnownCaches() {
         val dir = Files.createTempDirectory("tryfolio-cache").toFile()
         try {
             // user data and state: never touched
@@ -192,15 +192,15 @@ class Fassung085AusbauTest {
             File(dir, "insider_de.json").writeBytes(ByteArray(500))
             File(dir, "globus").apply { mkdirs(); File(this, "moex.txt").writeBytes(ByteArray(300)); File(this, "selbst_xx.txt").writeText("von Hand geholt") }
 
-            val vor = SpeicherVerwaltung085.messen(dir)
+            val vor = SpeicherVerwaltung085.measureUp(dir)
             assertEquals(4096L, vor.first { it.kategorie == SpeicherVerwaltung085.Kategorie.ETF }.bytes)
             assertEquals(2048L + 300L, vor.first { it.kategorie == SpeicherVerwaltung085.Kategorie.LAENDER }.bytes)
             assertEquals(1000L, vor.first { it.kategorie == SpeicherVerwaltung085.Kategorie.SONSTIGE }.bytes)
             assertEquals(500L, vor.first { it.kategorie == SpeicherVerwaltung085.Kategorie.INSIDER }.bytes)
 
-            assertEquals(4096L, SpeicherVerwaltung085.leeren(dir, SpeicherVerwaltung085.Kategorie.ETF))
+            assertEquals(4096L, SpeicherVerwaltung085.clearAll(dir, SpeicherVerwaltung085.Kategorie.ETF))
             assertTrue(File(dir, "jodi.json").exists())
-            SpeicherVerwaltung085.leeren(dir, null)
+            SpeicherVerwaltung085.clearAll(dir, null)
             assertFalse(File(dir, "jodi.json").exists())
             assertFalse(File(dir, "stand/kurse.txt").exists())
             assertFalse(File(dir, "insider_de.json").exists())
@@ -210,8 +210,8 @@ class Fassung085AusbauTest {
             for (n in nieLoeschen) assertTrue("$n muss bleiben", File(dir, n).exists())
             for (o in listOf("kursdateien", "importe", "depots", "tresor", "datastore")) assertTrue("$o muss bleiben", File(dir, "$o/a.json").exists())
             assertTrue(File(dir, "depots/rueckblicke_zweit.json").exists())
-            assertEquals("1,5 MB", SpeicherVerwaltung085.formatGroesse((1.5 * 1024 * 1024).toLong(), true))
-            assertEquals("1.5 MB", SpeicherVerwaltung085.formatGroesse((1.5 * 1024 * 1024).toLong(), false))
+            assertEquals("1,5 MB", SpeicherVerwaltung085.formatFileSize((1.5 * 1024 * 1024).toLong(), true))
+            assertEquals("1.5 MB", SpeicherVerwaltung085.formatFileSize((1.5 * 1024 * 1024).toLong(), false))
         } finally {
             dir.deleteRecursively()
         }
@@ -220,7 +220,7 @@ class Fassung085AusbauTest {
     // ------------------------------------------------------------ 6. new broker PDF formats
 
     @Test
-    fun brokerPdf085LiestFinanzenZeroSmartbrokerPlusTradersPlaceUndIbkr() {
+    fun brokerPdf085ReadsFinanzenZeroSmartbrokerPlusTradersPlaceAndIbkr() {
         val zeroText = """
             finanzen.net zero
             Baader Bank AG
@@ -268,7 +268,7 @@ class Fassung085AusbauTest {
             AAPL APPLE INC 265598 US0378331005 NASDAQ 1 COMMON
             MSFT MICROSOFT CORP 272093 US5949181045 NASDAQ 1 COMMON
         """.trimIndent()
-        val g = BrokerPdfImport.lesenAlle(ibkrText)
+        val g = BrokerPdfImport.parseAllStatements(ibkrText)
         assertEquals(0, g.nichtErkannt)
         assertEquals(2, g.abrechnungen.size)
         val kauf = g.abrechnungen[0]
@@ -285,7 +285,7 @@ class Fassung085AusbauTest {
         assertEquals(2.0, verkauf.stueck, 1e-6)
         assertEquals("US5949181045", verkauf.isin)
         // without the section with the ISINs the symbol applies; forex is not read
-        val ohneIsin = BrokerPdfImport.lesenAlle(ibkrText.substringBefore("Financial Instrument Information"))
+        val ohneIsin = BrokerPdfImport.parseAllStatements(ibkrText.substringBefore("Financial Instrument Information"))
         assertEquals("AAPL", ohneIsin.abrechnungen[0].isin)
         assertEquals(2, ohneIsin.abrechnungen.size)
         // several trades are not unambiguous as a single receipt
@@ -293,7 +293,7 @@ class Fassung085AusbauTest {
     }
 
     @Test
-    fun brokerPdf085VerkaufMitLastenZeileBleibtVerkaufUndDruckdatumZaehltNicht() {
+    fun brokerPdf085SaleWithDebitLineStaysSaleAndPrintDateIgnored() {
         val text = """
             finanzen.net zero
             Erstellt am 01.12.2026
@@ -318,11 +318,11 @@ class Fassung085AusbauTest {
     // ------------------------------------------------------------ 7. i18n standing rules
 
     @Test
-    fun ausbau085TexteVollstaendigUndOhneVerbotszeichen() {
-        assertEquals(Ausbau085Texte.schluessel(true), Ausbau085Texte.schluessel(false))
+    fun expansion085TextsCompleteWithoutForbiddenCharacters() {
+        assertEquals(Ausbau085Texte.keyOf(true), Ausbau085Texte.keyOf(false))
         for (lang in listOf(app.tryfolio.data.Lang.DE, app.tryfolio.data.Lang.EN)) {
             app.tryfolio.i18n.I18n.lang = lang
-            for (k in Ausbau085Texte.schluessel(lang == app.tryfolio.data.Lang.DE)) {
+            for (k in Ausbau085Texte.keyOf(lang == app.tryfolio.data.Lang.DE)) {
                 val txt = Ausbau085Texte.t(k)
                 assertFalse("Semikolon in $k ($lang): $txt", txt.contains(';'))
                 assertFalse("Geviertstrich in $k ($lang): $txt", txt.contains('—'))

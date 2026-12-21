@@ -21,20 +21,20 @@ import java.time.LocalDate
 
 // [0.76] Sector fallback, uranium, SEC data volume
 class Fassung076RohstoffeRueckfallTest {
-    private fun datei(name: String): String =
+    private fun fileOf(name: String): String =
         listOf("src/main/assets/$name", "../app/src/main/assets/$name").map { File(it) }.first { it.exists() }.readText()
 
-    private val index by lazy { Einflussverzeichnis.aufbauen(datei(WeltDaten.EINFLUSS), datei(WeltDaten.ROHSTOFFE)) }
+    private val index by lazy { Einflussverzeichnis.buildIndex(fileOf(WeltDaten.EINFLUSS), fileOf(WeltDaten.ROHSTOFFE)) }
     private val heute = LocalDate.of(2026, 11, 10).toEpochDay()
 
-    private fun ergebnis(w: Wertbild) = Rohstoffprofil.fuer(index, w)
-    private fun ids(w: Wertbild) = ergebnis(w).ids
+    private fun resultOf(w: Wertbild) = Rohstoffprofil.forItem(index, w)
+    private fun ids(w: Wertbild) = resultOf(w).ids
 
     // ---------------------------------------------------------------- 1. Sector fallback
     @Test(timeout = 20_000)
-    fun japanischeAutosHabenFirmenzuordnungStattBranche() {
+    fun japaneseCarsUseCompanyMappingInsteadOfIndustry() {
         for (s in listOf("7203.T", "7267.T", "7201.T", "005380.KS", "000270.KS", "TMPV.NS", "MARUTI.NS", "MBG.DE", "F", "GM")) {
-            val e = ergebnis(Wertbild(s, "FAHRZEUGE", "XX"))
+            val e = resultOf(Wertbild(s, "FAHRZEUGE", "XX"))
             assertTrue(s, e.treffer.isNotEmpty())
             assertTrue(s, e.treffer.all { it.quelle == Quelle.FIRMA })
             assertTrue(s, e.ids.containsAll(listOf("LITHIUM", "KOBALT", "SELTENE_ERDEN", "PLATIN")))
@@ -42,11 +42,11 @@ class Fassung076RohstoffeRueckfallTest {
     }
 
     @Test(timeout = 20_000)
-    fun beschreibungVonWikipediaGenuegtOhneFirmenzuordnung() {
+    fun wikipediaDescriptionSufficesWithoutCompanyMapping() {
         // Unknown security, only the Wikipedia description (English)
         val en = Wertbild("ZZZ", null, null, beschreibung = "Zeta Motor Corporation is a Japanese multinational automotive manufacturer headquartered in Nagoya.")
         assertTrue(ids(en).containsAll(listOf("LITHIUM", "PLATIN", "SELTENE_ERDEN")))
-        assertTrue(ergebnis(en).treffer.all { it.quelle == Quelle.BESCHREIBUNG })
+        assertTrue(resultOf(en).treffer.all { it.quelle == Quelle.BESCHREIBUNG })
         // The same description in German
         val de = Wertbild("ZZZ", null, null, beschreibung = "Zeta Motor ist ein japanischer Automobilhersteller mit Sitz in Nagoya.")
         assertTrue(ids(de).containsAll(listOf("LITHIUM", "PLATIN", "SELTENE_ERDEN")))
@@ -55,24 +55,24 @@ class Fassung076RohstoffeRueckfallTest {
     }
 
     @Test(timeout = 20_000)
-    fun brancheRueckfallNenntJeZeileEineVerwendung() {
+    fun industryFallbackNamesOneUsePerRow() {
         val brancheMitListe = index.branchenRohstoffe.keys + listOf("HALBLEITER", "TELEKOM", "VERSORGER")
         for (b in brancheMitListe) {
-            val e = ergebnis(Wertbild("UNBEKANNT", b, "US"))
+            val e = resultOf(Wertbild("UNBEKANNT", b, "US"))
             assertTrue(b, e.treffer.all { it.quelle == Quelle.BRANCHE })
             for (t in e.treffer) {
                 assertNotNull("$b ${t.id}", t.verwendung)
             }
         }
         // FAHRZEUGE (vehicles): battery cells usual, not a list without a statement
-        val fz = ergebnis(Wertbild("UNBEKANNT", "FAHRZEUGE", "US")).treffer.associateBy { it.id }
+        val fz = resultOf(Wertbild("UNBEKANNT", "FAHRZEUGE", "US")).treffer.associateBy { it.id }
         assertEquals("AKKU", fz.getValue("LITHIUM").verwendung)
         assertEquals("KATALYSATOR", fz.getValue("PLATIN").verwendung)
     }
 
     @Test(timeout = 30_000)
-    fun katalogwerteRohstoffrelevanterBranchenBleibenNichtBeiDerBranche() {
-        val katalog = kotlinx.serialization.json.Json.parseToJsonElement(datei("katalog.json")).jsonObject.getValue("aktien").jsonArray
+    fun catalogStocksOfCommodityIndustriesDoNotStayAtIndustry() {
+        val katalog = kotlinx.serialization.json.Json.parseToJsonElement(fileOf("katalog.json")).jsonObject.getValue("aktien").jsonArray
         val relevant = setOf("HALBLEITER", "COMPUTER", "ELEKTRO", "FAHRZEUGE", "LUFTFAHRT", "MASCHINEN", "BAU", "VERSORGER", "UMWELT", "CHEMIE", "GESUNDHEIT", "TELEKOM")
         var gesamt = 0
         val nurBranche = ArrayList<String>()
@@ -82,7 +82,7 @@ class Fassung076RohstoffeRueckfallTest {
             val b = f("i")
             if (b !in relevant) continue
             gesamt++
-            val e = ergebnis(Wertbild(f("s"), b, f("c")))
+            val e = resultOf(Wertbild(f("s"), b, f("c")))
             if (e.treffer.any { it.quelle == Quelle.BRANCHE }) nurBranche += f("s")
             assertTrue(f("s"), e.treffer.all { it.verwendung != null || it.quelle != Quelle.BRANCHE })
         }
@@ -93,7 +93,7 @@ class Fassung076RohstoffeRueckfallTest {
 
     // ---------------------------------------------------------------- 2. Uranium
     @Test(timeout = 20_000)
-    fun uranIstEinRohstoffMitFoerderlaendernUndQuelle() {
+    fun uraniumIsCommodityWithProducingCountriesAndSource() {
         val u = index.rohstoffe.getValue("URAN")
         assertEquals("Uran", u.de)
         assertEquals("Uranium", u.en)
@@ -111,8 +111,8 @@ class Fassung076RohstoffeRueckfallTest {
     }
 
     @Test(timeout = 20_000)
-    fun foerdererBrennstoffUndKernkraft() {
-        fun t(s: String, id: String = "URAN") = ergebnis(Wertbild(s, null, null)).treffer.first { it.id == id }
+    fun producersFuelAndNuclearPower() {
+        fun t(s: String, id: String = "URAN") = resultOf(Wertbild(s, null, null)).treffer.first { it.id == id }
         for (s in listOf("CCJ", "KAP.L", "NXE", "DNN", "UUUU", "PDN.AX", "UEC", "BHP")) {
             assertEquals(s, "FOERDERUNG", t(s).verwendung)
             assertEquals(s, Weg.EIGEN, t(s).weg)
@@ -122,7 +122,7 @@ class Fassung076RohstoffeRueckfallTest {
         for (s in listOf("OKLO", "SMR", "BWXT")) assertEquals(s, Weg.ZULIEFERER, t(s).weg)
         for (s in listOf("CEG", "VST", "FORTUM.HE", "CEZ.PR", "015760.KS", "9501.T")) {
             assertEquals(s, "BRENNSTOFF", t(s).verwendung)
-            assertTrue(s, ergebnis(Wertbild(s, "VERSORGER", null)).ids.containsAll(listOf("URAN", "KUPFER")))
+            assertTrue(s, resultOf(Wertbild(s, "VERSORGER", null)).ids.containsAll(listOf("URAN", "KUPFER")))
         }
         // Cameco and Oklo have only uranium, nothing from the sector
         assertEquals(listOf("URAN"), ids(Wertbild("CCJ", "BERGBAU", "CA")))
@@ -134,24 +134,24 @@ class Fassung076RohstoffeRueckfallTest {
     }
 
     @Test(timeout = 20_000)
-    fun uranAusBeschreibungUndIndustrie() {
+    fun uraniumFromDescriptionAndIndustry() {
         val miner = Wertbild("NEU", null, null, industrie = "Uranium", beschreibung = "Explores uranium deposits in the Athabasca Basin.")
-        assertEquals("FOERDERUNG", ergebnis(miner).treffer.first { it.id == "URAN" }.verwendung)
+        assertEquals("FOERDERUNG", resultOf(miner).treffer.first { it.id == "URAN" }.verwendung)
         val reaktor = Wertbild("NEU2", null, null, beschreibung = "Develops small modular reactors for nuclear power.")
-        assertEquals("BRENNSTOFF", ergebnis(reaktor).treffer.first { it.id == "URAN" }.verwendung)
+        assertEquals("BRENNSTOFF", resultOf(reaktor).treffer.first { it.id == "URAN" }.verwendung)
         val anreicher = Wertbild("NEU3", null, null, beschreibung = "Supplies enriched uranium and nuclear fuel fabrication services.")
         assertTrue("URAN" in ids(anreicher))
         val deutsch = Wertbild("NEU4", null, null, beschreibung = "Betreibt Kernkraftwerke und handelt Strom.")
-        assertEquals("BRENNSTOFF", ergebnis(deutsch).treffer.first { it.id == "URAN" }.verwendung)
-        assertTrue("URAN" in Rohstoffprofil.ausText("We purchase uranium and conversion services from suppliers."))
+        assertEquals("BRENNSTOFF", resultOf(deutsch).treffer.first { it.id == "URAN" }.verwendung)
+        assertTrue("URAN" in Rohstoffprofil.commoditiesFromText("We purchase uranium and conversion services from suppliers."))
     }
 
     @Test(timeout = 20_000)
-    fun embargoKenntUran() {
+    fun embargoKnowsUranium() {
         val cameco = Bestand(Wertbild("CCJ", "BERGBAU", "CA"), "Cameco", 0.1)
         val atom = Bestand(Wertbild("CEG", "VERSORGER", "US"), "Constellation", 0.2)
         val ohne = Bestand(Wertbild("NG.L", "VERSORGER", "GB"), "National Grid", 0.3)
-        val z = Szenarien.ereignis(Szenarien.Ereignis.EMBARGO, index, listOf(cameco, atom, ohne), heute)
+        val z = Szenarien.eventOf(Szenarien.Ereignis.EMBARGO, index, listOf(cameco, atom, ohne), heute)
         val treffer = z.betroffen.associateBy { it.symbol }
         assertTrue(treffer.getValue("CEG").rohstoffe.any { it.id == "URAN" })
         // [0.77] The producer needs no uranium from other countries: it is not a buyer
@@ -176,51 +176,51 @@ class Fassung076RohstoffeRueckfallTest {
         }
     }
 
-    private fun bericht(vorRisiko: String, nachRisiko: String, fuell: Int = 0): String =
+    private fun reportOf(vorRisiko: String, nachRisiko: String, fuell: Int = 0): String =
         "<html><body><p>Table of Contents</p><p>Item 1. Business 3</p><p>Item 1A. Risk Factors 12</p><p>Item 1B. Unresolved Staff Comments 20</p>" +
             "<p>Item 1. Business</p><p>" + "x ".repeat(fuell) + "</p>" + vorRisiko + "<p>Item 1A. Risk Factors</p>" + nachRisiko + "</body></html>"
 
     @Test(timeout = 20_000)
-    fun risikoBeginnUeberspringtInhaltsverzeichnisUndVerweise() {
-        val k = Rohstoffprofil.klartext(bericht("<p>Raw materials: we buy lithium. See Item 1A. Risk Factors for more.</p>", "<p>Raw materials: cobalt.</p>"))
-        val p = Rohstoffprofil.risikoBeginn(k)
+    fun riskStartSkipsTableOfContentsAndReferences() {
+        val k = Rohstoffprofil.toPlainText(reportOf("<p>Raw materials: we buy lithium. See Item 1A. Risk Factors for more.</p>", "<p>Raw materials: cobalt.</p>"))
+        val p = Rohstoffprofil.riskSectionStart(k)
         assertTrue(p > 0)
         // The beginning lies after the reference in the body text and not at the table of contents
         assertTrue(k.substring(0, p).contains("see item 1a"))
         assertTrue(k.substring(p).contains("cobalt"))
-        assertEquals(-1, Rohstoffprofil.risikoBeginn("item 1. business item 1a. risk factors 12 item 1b. unresolved staff comments"))
+        assertEquals(-1, Rohstoffprofil.riskSectionStart("item 1. business item 1a. risk factors 12 item 1b. unresolved staff comments"))
     }
 
     @Test(timeout = 20_000)
-    fun nurDerRohstoffabschnittVorRisikofaktorenZaehlt() {
-        val html = bericht("<p>Raw materials. We use lithium and cobalt in batteries.</p>", "<p>Raw materials. Prices of nickel and tungsten vary.</p>")
-        val ids = Rohstoffprofil.ausJahresbericht(html)
+    fun onlyCommoditySectionBeforeRiskFactorsCounts() {
+        val html = reportOf("<p>Raw materials. We use lithium and cobalt in batteries.</p>", "<p>Raw materials. Prices of nickel and tungsten vary.</p>")
+        val ids = Rohstoffprofil.commoditiesFromAnnualReport(html)
         assertTrue(ids.containsAll(listOf("LITHIUM", "KOBALT")))
         assertFalse("NICKEL" in ids)
         assertFalse("WOLFRAM" in ids)
         // Without a Risk Factors section the whole text applies as before
-        assertTrue("NICKEL" in Rohstoffprofil.ausJahresbericht("<p>Raw materials: nickel.</p>"))
+        assertTrue("NICKEL" in Rohstoffprofil.commoditiesFromAnnualReport("<p>Raw materials: nickel.</p>"))
     }
 
     @Test(timeout = 20_000)
-    fun lesenBrichtBeiRisikofaktorenAb() {
-        val html = bericht("<p>Raw materials: lithium.</p>", "<p>" + "y ".repeat(1_500_000) + "</p>", fuell = 300_000)
+    fun readingStopsAtRiskFactors() {
+        val html = reportOf("<p>Raw materials: lithium.</p>", "<p>" + "y ".repeat(1_500_000) + "</p>", fuell = 300_000)
         val z = Zaehler(html.toByteArray())
-        val text = SecBericht.lesenAbschnitt(z)
+        val text = SecBericht.readTextSection(z)
         assertTrue(text.contains("lithium"))
         assertTrue("gelesen ${z.gelesen} von ${html.length}", z.gelesen < 1_000_000)
-        assertTrue(Rohstoffprofil.ausJahresbericht(text).contains("LITHIUM"))
+        assertTrue(Rohstoffprofil.commoditiesFromAnnualReport(text).contains("LITHIUM"))
     }
 
     @Test(timeout = 20_000)
-    fun lesenHatEineHarteObergrenze() {
+    fun readingHasHardUpperLimit() {
         val html = "<html><body><p>Raw materials: lithium.</p>" + "z ".repeat(5_000_000) + "</body></html>"
         val z = Zaehler(html.toByteArray())
-        val text = SecBericht.lesenAbschnitt(z)
+        val text = SecBericht.readTextSection(z)
         assertEquals(SecBericht.MAX_TEXT_BYTES.toInt(), text.length)
         assertEquals(SecBericht.MAX_TEXT_BYTES.toInt(), z.gelesen)
         assertTrue(SecBericht.MAX_TEXT_BYTES <= 1_500_000L)
         // A short report is read in full
-        assertEquals("<p>kurz</p>", SecBericht.lesenAbschnitt(ByteArrayInputStream("<p>kurz</p>".toByteArray())))
+        assertEquals("<p>kurz</p>", SecBericht.readTextSection(ByteArrayInputStream("<p>kurz</p>".toByteArray())))
     }
 }

@@ -9,50 +9,50 @@ import org.junit.Test
 // Search (0.79): short names for „Beliebt“ (popular) and the search history that can be switched off.
 class Fassung079SucheTest {
     @Test
-    fun allgemeineEndwoerterFallenWeg() {
-        assertEquals(listOf("Micron Technology", "Micron"), PopulaerKurzname.kandidaten(listOf("Micron Technology")))
-        assertEquals(listOf("Super Micro Computer", "Super Micro"), PopulaerKurzname.kandidaten(listOf("Super Micro Computer")))
+    fun genericTrailingWordsAreDropped() {
+        assertEquals(listOf("Micron Technology", "Micron"), PopulaerKurzname.candidatesFor(listOf("Micron Technology")))
+        assertEquals(listOf("Super Micro Computer", "Super Micro"), PopulaerKurzname.candidatesFor(listOf("Super Micro Computer")))
     }
 
     @Test
-    fun andereNamenBleibenGanz() {
-        assertEquals(listOf("Heidelberg Materials"), PopulaerKurzname.kandidaten(listOf("Heidelberg Materials")))
-        assertEquals(listOf("Commerzbank"), PopulaerKurzname.kandidaten(listOf("Commerzbank")))
+    fun otherNamesStayWhole() {
+        assertEquals(listOf("Heidelberg Materials"), PopulaerKurzname.candidatesFor(listOf("Heidelberg Materials")))
+        assertEquals(listOf("Commerzbank"), PopulaerKurzname.candidatesFor(listOf("Commerzbank")))
     }
 
     @Test
-    fun uebergebeneFassungenStehenVorn() {
-        assertEquals(listOf("Acme Corp", "Acme"), PopulaerKurzname.kandidaten(listOf("Acme Corp", "Acme")))
-        assertEquals(listOf("Acme Holdings Group", "Acme Holdings", "Acme"), PopulaerKurzname.kandidaten(listOf("Acme Holdings Group")))
+    fun passedVariantsComeFirst() {
+        assertEquals(listOf("Acme Corp", "Acme"), PopulaerKurzname.candidatesFor(listOf("Acme Corp", "Acme")))
+        assertEquals(listOf("Acme Holdings Group", "Acme Holdings", "Acme"), PopulaerKurzname.candidatesFor(listOf("Acme Holdings Group")))
     }
 
     @Test
-    fun waehltDieLaengsteFassungDiePasst() {
-        val k = PopulaerKurzname.kandidaten(listOf("Micron Technology"))
-        assertEquals("Micron Technology", PopulaerKurzname.waehlen(k) { it.length <= 20 })
-        assertEquals("Micron", PopulaerKurzname.waehlen(k) { it.length <= 10 })
-        assertNull(PopulaerKurzname.waehlen(k) { it.length <= 3 })
+    fun picksLongestVariantThatFits() {
+        val k = PopulaerKurzname.candidatesFor(listOf("Micron Technology"))
+        assertEquals("Micron Technology", PopulaerKurzname.pickFrom(k) { it.length <= 20 })
+        assertEquals("Micron", PopulaerKurzname.pickFrom(k) { it.length <= 10 })
+        assertNull(PopulaerKurzname.pickFrom(k) { it.length <= 3 })
     }
 
     @Test
-    fun rasterNurWennJederNamePasst() {
-        val namen = listOf(PopulaerKurzname.kandidaten(listOf("Micron Technology")), PopulaerKurzname.kandidaten(listOf("Heidelberg Materials")))
-        assertTrue(PopulaerKurzname.alsRaster(namen) { it.length <= 20 })
-        assertFalse(PopulaerKurzname.alsRaster(namen) { it.length <= 10 })
-        assertFalse(PopulaerKurzname.alsRaster(emptyList()) { true })
+    fun gridOnlyWhenEveryNameFits() {
+        val namen = listOf(PopulaerKurzname.candidatesFor(listOf("Micron Technology")), PopulaerKurzname.candidatesFor(listOf("Heidelberg Materials")))
+        assertTrue(PopulaerKurzname.showAsGrid(namen) { it.length <= 20 })
+        assertFalse(PopulaerKurzname.showAsGrid(namen) { it.length <= 10 })
+        assertFalse(PopulaerKurzname.showAsGrid(emptyList()) { true })
     }
 
     @Test
-    fun verlaufAusMerktNichts() {
-        val liste = Suchverlauf.merken(emptyList(), "SAP.DE", "SAP", 1_000L)
-        assertEquals(2, Suchverlauf.merkenOderNichts(false, liste, "BMW.DE", "BMW", 2_000L).size)
-        assertTrue(Suchverlauf.merkenOderNichts(true, liste, "BMW.DE", "BMW", 2_000L).isEmpty())
+    fun historyOffRemembersNothing() {
+        val liste = Suchverlauf.rememberIt(emptyList(), "SAP.DE", "SAP", 1_000L)
+        assertEquals(2, Suchverlauf.rememberUnlessOff(false, liste, "BMW.DE", "BMW", 2_000L).size)
+        assertTrue(Suchverlauf.rememberUnlessOff(true, liste, "BMW.DE", "BMW", 2_000L).isEmpty())
     }
 
     @Test
-    fun ausschaltenLoeschtDenVerlauf() {
-        val text = Suchverlauf.text(Suchverlauf.merken(emptyList(), "SAP.DE", "SAP", 1_000L))
-        assertEquals("", Suchverlauf.nachSchalter(true, text))
-        assertEquals(text, Suchverlauf.nachSchalter(false, text))
+    fun turningOffClearsTheHistory() {
+        val text = Suchverlauf.text(Suchverlauf.rememberIt(emptyList(), "SAP.DE", "SAP", 1_000L))
+        assertEquals("", Suchverlauf.historyAfterToggle(true, text))
+        assertEquals(text, Suchverlauf.historyAfterToggle(false, text))
     }
 }

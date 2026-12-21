@@ -21,42 +21,42 @@ class Fassung074FirmenberichteTest {
 
         override suspend fun sec(url: String): String? { abrufe += url; return if (ausfall) null else texte[url] }
 
-        override suspend fun secStrom(url: String, lesen: (InputStream) -> Xbrl.Gelesen): Xbrl.Gelesen? {
+        override suspend fun secStream(url: String, lesen: (InputStream) -> Xbrl.Gelesen): Xbrl.Gelesen? {
             abrufe += url
             return if (ausfall) null else lesen(instanz.inputStream())
         }
 
-        override suspend fun gleif(url: String): String? { abrufe += url; return if (ausfall) null else texte[url] }
+        override suspend fun fetchGleif(url: String): String? { abrufe += url; return if (ausfall) null else texte[url] }
     }
 
     private class Platte : FirmenSpeicher {
         val dateien = HashMap<String, String>()
-        override fun lesen(name: String): String? = dateien[name]
-        override fun schreiben(name: String, text: String) { dateien[name] = text }
+        override fun readFrom(name: String): String? = dateien[name]
+        override fun writeOut(name: String, text: String) { dateien[name] = text }
     }
 
     private val tag = 86_400_000L
     private var uhr = 1_000_000_000_000L
     private var pausen = 0
 
-    private fun dienst(netz: Netz, platte: Platte = Platte()) = Firmenberichte(netz, platte, { uhr }, { pausen++ })
+    private fun filingService(netz: Netz, platte: Platte = Platte()) = Firmenberichte(netz, platte, { uhr }, { pausen++ })
 
     private val kuerzel = """{"0":{"cik_str":1045810,"ticker":"NVDA","title":"NVIDIA CORP"}}"""
-    private fun einreichungen(acc: String) = """{"filings":{"recent":{"form":["10-K"],"accessionNumber":["$acc"],"filingDate":["2026-02-25"],"reportDate":["2026-01-25"],"isXBRL":[1]}}}"""
-    private fun verzeichnis(groesse: Long = 1_685_733L) = """{"directory":{"item":[{"name":"FilingSummary.xml","size":"52270"},{"name":"nvda-20260125_htm.xml","size":"$groesse"}]}}"""
+    private fun filingsOf(acc: String) = """{"filings":{"recent":{"form":["10-K"],"accessionNumber":["$acc"],"filingDate":["2026-02-25"],"reportDate":["2026-01-25"],"isXBRL":[1]}}}"""
+    private fun investorDirectory(groesse: Long = 1_685_733L) = """{"directory":{"item":[{"name":"FilingSummary.xml","size":"52270"},{"name":"nvda-20260125_htm.xml","size":"$groesse"}]}}"""
 
-    private fun nvidia(netz: Netz, acc: String = "0001045810-26-000021", groesse: Long = 1_685_733L) {
+    private fun nvidiaCase(netz: Netz, acc: String = "0001045810-26-000021", groesse: Long = 1_685_733L) {
         netz.texte[SecFormen.KUERZEL] = kuerzel
-        netz.texte[SecBericht.submissionsAdresse("1045810")] = einreichungen(acc)
-        netz.texte[SecBericht.verzeichnisAdresse("1045810", acc)] = verzeichnis(groesse)
+        netz.texte[SecBericht.submissionsUrl("1045810")] = filingsOf(acc)
+        netz.texte[SecBericht.filingDirectoryUrl("1045810", acc)] = investorDirectory(groesse)
         netz.instanz = resource("nvidia")
     }
 
     @Test(timeout = 20_000)
-    fun ersterAbrufLiestDenBerichtUndSpeichertIhn() = runBlocking {
-        val netz = Netz(); nvidia(netz)
+    fun firstFetchReadsAndSavesReport() = runBlocking {
+        val netz = Netz(); nvidiaCase(netz)
         val platte = Platte()
-        val e = dienst(netz, platte).laden("NVDA", "NVIDIA", true)
+        val e = filingService(netz, platte).loadFrom("NVDA", "NVIDIA", true)
         assertEquals(Status.OK, e.status)
         assertEquals(listOf("Compute And Networking", "Graphics"), e.bericht!!.segmente.map { it.n })
         // Ticker list, submissions, index, instance; there is a pause between the fetches
@@ -64,117 +64,117 @@ class Fassung074FirmenberichteTest {
         assertEquals(3, pausen)
         assertTrue(platte.dateien.containsKey(Firmenberichte.SEC_DATEI))
         // A new service reads the state from the device
-        val spaeter = dienst(netz, platte).laden("NVDA", "NVIDIA", true)
+        val spaeter = filingService(netz, platte).loadFrom("NVDA", "NVIDIA", true)
         assertEquals(Status.OK, spaeter.status)
         assertEquals(4, netz.abrufe.size)
     }
 
     @Test(timeout = 20_000)
-    fun innerhalbeinerWocheKeinAbruf() = runBlocking {
-        val netz = Netz(); nvidia(netz)
-        val d = dienst(netz)
-        d.laden("NVDA", "NVIDIA", true)
+    fun noFetchWithinAWeek() = runBlocking {
+        val netz = Netz(); nvidiaCase(netz)
+        val d = filingService(netz)
+        d.loadFrom("NVDA", "NVIDIA", true)
         val n = netz.abrufe.size
         uhr += 6 * tag
-        d.laden("NVDA", "NVIDIA", true)
+        d.loadFrom("NVDA", "NVIDIA", true)
         assertEquals(n, netz.abrufe.size)
-        assertEquals(Status.OK, d.gespeichert("NVDA")!!.status)
-        assertNull(d.gespeichert("AAPL"))
+        assertEquals(Status.OK, d.storedValue("NVDA")!!.status)
+        assertNull(d.storedValue("AAPL"))
     }
 
     @Test(timeout = 20_000)
-    fun nachEinerWocheNurDieListeWennKeinNeuerBericht() = runBlocking {
-        val netz = Netz(); nvidia(netz)
-        val d = dienst(netz)
-        d.laden("NVDA", "NVIDIA", true)
+    fun onlyListingAfterAWeekWithoutNewReport() = runBlocking {
+        val netz = Netz(); nvidiaCase(netz)
+        val d = filingService(netz)
+        d.loadFrom("NVDA", "NVIDIA", true)
         netz.abrufe.clear()
         uhr += 8 * tag
-        val e = d.laden("NVDA", "NVIDIA", true)
+        val e = d.loadFrom("NVDA", "NVIDIA", true)
         assertEquals(Status.OK, e.status)
-        assertEquals(listOf(SecBericht.submissionsAdresse("1045810")), netz.abrufe)
+        assertEquals(listOf(SecBericht.submissionsUrl("1045810")), netz.abrufe)
         // The query is noted: one week of rest
         netz.abrufe.clear()
         uhr += 3 * tag
-        d.laden("NVDA", "NVIDIA", true)
+        d.loadFrom("NVDA", "NVIDIA", true)
         assertTrue(netz.abrufe.isEmpty())
     }
 
     @Test(timeout = 20_000)
-    fun neuerBerichtWirdGelesen() = runBlocking {
-        val netz = Netz(); nvidia(netz)
-        val d = dienst(netz)
-        d.laden("NVDA", "NVIDIA", true)
+    fun newReportIsRead() = runBlocking {
+        val netz = Netz(); nvidiaCase(netz)
+        val d = filingService(netz)
+        d.loadFrom("NVDA", "NVIDIA", true)
         netz.abrufe.clear()
         uhr += 8 * tag
-        nvidia(netz, acc = "0001045810-27-000009")
-        val e = d.laden("NVDA", "NVIDIA", true)
+        nvidiaCase(netz, acc = "0001045810-27-000009")
+        val e = d.loadFrom("NVDA", "NVIDIA", true)
         assertEquals(Status.OK, e.status)
         assertEquals(3, netz.abrufe.size)
         assertTrue(netz.abrufe.last().contains("000104581027000009"))
     }
 
     @Test(timeout = 20_000)
-    fun zuGrosserBerichtWirdNichtGeladen() = runBlocking {
-        val netz = Netz(); nvidia(netz, groesse = SecBericht.MAX_BYTES + 1)
-        val e = dienst(netz).laden("NVDA", "NVIDIA", true)
+    fun oversizedReportIsNotLoaded() = runBlocking {
+        val netz = Netz(); nvidiaCase(netz, groesse = SecBericht.MAX_BYTES + 1)
+        val e = filingService(netz).loadFrom("NVDA", "NVIDIA", true)
         assertEquals(Status.ZU_GROSS, e.status)
         assertNull(e.bericht)
         assertTrue(netz.abrufe.none { it.endsWith("_htm.xml") })
     }
 
     @Test(timeout = 20_000)
-    fun ueberschreitungWaehrendDesLesensGiltAlsZuGross() = runBlocking {
-        val netz = Netz(); nvidia(netz)
+    fun overrunWhileReadingCountsAsTooLarge() = runBlocking {
+        val netz = Netz(); nvidiaCase(netz)
         // Index states a small file, but the stream is larger than the limit
         netz.instanz = ByteArray((SecBericht.MAX_BYTES + 10).toInt()) { 'a'.code.toByte() }
-        val e = dienst(netz).laden("NVDA", "NVIDIA", true)
+        val e = filingService(netz).loadFrom("NVDA", "NVIDIA", true)
         assertEquals(Status.ZU_GROSS, e.status)
     }
 
     @Test(timeout = 20_000)
-    fun firmaOhneSecBerichtBleibtEineWocheStehen() = runBlocking {
-        val netz = Netz(); nvidia(netz)
-        val d = dienst(netz)
-        val e = d.laden("SIE.DE", "Siemens", true)
+    fun companyWithoutSecReportStaysForAWeek() = runBlocking {
+        val netz = Netz(); nvidiaCase(netz)
+        val d = filingService(netz)
+        val e = d.loadFrom("SIE.DE", "Siemens", true)
         assertEquals(Status.KEIN_SEC, e.status)
         val n = netz.abrufe.size
-        d.laden("SIE.DE", "Siemens", true)
+        d.loadFrom("SIE.DE", "Siemens", true)
         assertEquals(n, netz.abrufe.size)
         // The ticker list is not fetched again for further securities
-        d.laden("BMW.DE", "BMW", true)
+        d.loadFrom("BMW.DE", "BMW", true)
         assertEquals(1, netz.abrufe.count { it == SecFormen.KUERZEL })
     }
 
     @Test(timeout = 20_000)
-    fun netzfehlerSpeichertNichts() = runBlocking {
-        val netz = Netz(); nvidia(netz)
+    fun networkErrorSavesNothing() = runBlocking {
+        val netz = Netz(); nvidiaCase(netz)
         val platte = Platte()
-        val d = dienst(netz, platte)
+        val d = filingService(netz, platte)
         netz.ausfall = true
-        assertEquals(Status.FEHLER, d.laden("NVDA", "NVIDIA", true).status)
+        assertEquals(Status.FEHLER, d.loadFrom("NVDA", "NVIDIA", true).status)
         assertTrue(platte.dateien.isEmpty())
         netz.ausfall = false
-        assertEquals(Status.OK, d.laden("NVDA", "NVIDIA", true).status)
+        assertEquals(Status.OK, d.loadFrom("NVDA", "NVIDIA", true).status)
     }
 
     @Test(timeout = 20_000)
-    fun ohneKontaktNurDerGespeicherteStand() = runBlocking {
-        val netz = Netz(); nvidia(netz)
-        val d = dienst(netz)
-        assertEquals(Status.OHNE_KONTAKT, d.laden("NVDA", "NVIDIA", false).status)
+    fun onlyStoredStateWithoutContact() = runBlocking {
+        val netz = Netz(); nvidiaCase(netz)
+        val d = filingService(netz)
+        assertEquals(Status.OHNE_KONTAKT, d.loadFrom("NVDA", "NVIDIA", false).status)
         assertTrue(netz.abrufe.isEmpty())
-        d.laden("NVDA", "NVIDIA", true)
+        d.loadFrom("NVDA", "NVIDIA", true)
         uhr += 30 * tag
         netz.abrufe.clear()
-        assertEquals(Status.OK, d.laden("NVDA", "NVIDIA", false).status)
+        assertEquals(Status.OK, d.loadFrom("NVDA", "NVIDIA", false).status)
         assertTrue(netz.abrufe.isEmpty())
     }
 
     @Test(timeout = 20_000)
-    fun ohneJahresberichtMitXbrl() = runBlocking {
-        val netz = Netz(); nvidia(netz)
-        netz.texte[SecBericht.submissionsAdresse("1045810")] = """{"filings":{"recent":{"form":["8-K"],"accessionNumber":["x"],"filingDate":["2026-01-01"]}}}"""
-        assertEquals(Status.KEIN_BERICHT, dienst(netz).laden("NVDA", "NVIDIA", true).status)
+    fun withoutAnnualReportWithXbrl() = runBlocking {
+        val netz = Netz(); nvidiaCase(netz)
+        netz.texte[SecBericht.submissionsUrl("1045810")] = """{"filings":{"recent":{"form":["8-K"],"accessionNumber":["x"],"filingDate":["2026-01-01"]}}}"""
+        assertEquals(Status.KEIN_BERICHT, filingService(netz).loadFrom("NVDA", "NVIDIA", true).status)
     }
 
     // ------------------------------------------------------------ Group parent
@@ -189,62 +189,62 @@ class Fassung074FirmenberichteTest {
     private val up = "https://api.gleif.org/api/v1/lei-records/529900QBVWXMWANH7H45/ultimate-parent"
 
     @Test(timeout = 20_000)
-    fun konzernmutterUeberDieObersteMutter() = runBlocking {
+    fun groupParentViaUltimateParent() = runBlocking {
         val netz = Netz()
-        netz.texte[Gleif.leiSuche("DE000SHL1006")] = eigen
+        netz.texte[Gleif.leiSearchUrl("DE000SHL1006")] = eigen
         netz.texte[up] = mutter
         val platte = Platte()
-        val m = dienst(netz, platte).mutter("SHL.DE", "DE000SHL1006")!!
+        val m = filingService(netz, platte).parentOf("SHL.DE", "DE000SHL1006")!!
         assertEquals("Siemens Aktiengesellschaft", m.name)
         assertEquals("DE", m.land)
-        assertEquals(listOf(Gleif.leiSuche("DE000SHL1006"), up), netz.abrufe)
+        assertEquals(listOf(Gleif.leiSearchUrl("DE000SHL1006"), up), netz.abrufe)
         // From storage for one month, then anew
         netz.abrufe.clear()
         uhr += 29 * tag
-        assertNotNull(dienst(netz, platte).mutter("SHL.DE", "DE000SHL1006"))
+        assertNotNull(filingService(netz, platte).parentOf("SHL.DE", "DE000SHL1006"))
         assertTrue(netz.abrufe.isEmpty())
         uhr += 2 * tag
-        dienst(netz, platte).mutter("SHL.DE", "DE000SHL1006")
+        filingService(netz, platte).parentOf("SHL.DE", "DE000SHL1006")
         assertEquals(2, netz.abrufe.size)
     }
 
     @Test(timeout = 20_000)
-    fun ohneGemeldeteMutterNichtsZeigen() = runBlocking {
+    fun showNothingWithoutReportedParent() = runBlocking {
         val netz = Netz()
-        netz.texte[Gleif.leiSuche("US67066G1040")] = ohneMutter
-        val d = dienst(netz)
-        assertNull(d.mutter("NVDA", "US67066G1040"))
+        netz.texte[Gleif.leiSearchUrl("US67066G1040")] = ohneMutter
+        val d = filingService(netz)
+        assertNull(d.parentOf("NVDA", "US67066G1040"))
         assertEquals(1, netz.abrufe.size)
-        assertNull(d.mutter("NVDA", "US67066G1040"))
+        assertNull(d.parentOf("NVDA", "US67066G1040"))
         assertEquals(1, netz.abrufe.size)
         // Without ISIN there is no fetch
-        assertNull(d.mutter("XYZ", ""))
+        assertNull(d.parentOf("XYZ", ""))
         assertEquals(1, netz.abrufe.size)
     }
 
     @Test(timeout = 20_000)
-    fun mutterGleichNamensWirdNichtGezeigt() {
-        val a = Gleif.satzLesen(eigen)!!
-        assertNull(Gleif.mutterVon(a, a))
-        val gleichName = Gleif.satzLesen(mutter.replace("Siemens Aktiengesellschaft", "SIEMENS HEALTHINEERS AG"))!!
-        assertNull(Gleif.mutterVon(a, gleichName))
-        assertNull(Gleif.mutterVon(a, null))
-        assertNull(Gleif.satzLesen("kein json"))
-        assertNull(Gleif.satzLesen("""{"data":[]}"""))
+    fun sameNamedParentIsNotShown() {
+        val a = Gleif.parseLeiRecord(eigen)!!
+        assertNull(Gleif.parentCompanyFor(a, a))
+        val gleichName = Gleif.parseLeiRecord(mutter.replace("Siemens Aktiengesellschaft", "SIEMENS HEALTHINEERS AG"))!!
+        assertNull(Gleif.parentCompanyFor(a, gleichName))
+        assertNull(Gleif.parentCompanyFor(a, null))
+        assertNull(Gleif.parseLeiRecord("kein json"))
+        assertNull(Gleif.parseLeiRecord("""{"data":[]}"""))
     }
 
     @Test(timeout = 20_000)
-    fun gleifFehlerLaesstDenStandStehen() = runBlocking {
+    fun gleifErrorKeepsState() = runBlocking {
         val netz = Netz()
-        netz.texte[Gleif.leiSuche("DE000SHL1006")] = eigen
+        netz.texte[Gleif.leiSearchUrl("DE000SHL1006")] = eigen
         netz.texte[up] = mutter
         val platte = Platte()
-        dienst(netz, platte).mutter("SHL.DE", "DE000SHL1006")
+        filingService(netz, platte).parentOf("SHL.DE", "DE000SHL1006")
         uhr += 40 * tag
         netz.ausfall = true
-        val m = dienst(netz, platte).mutter("SHL.DE", "DE000SHL1006")
+        val m = filingService(netz, platte).parentOf("SHL.DE", "DE000SHL1006")
         assertEquals("Siemens Aktiengesellschaft", m!!.name)
         // The state only applies to the same ISIN
-        assertNull(dienst(netz, platte).mutter("SHL.DE", "DE000SHL1007"))
+        assertNull(filingService(netz, platte).parentOf("SHL.DE", "DE000SHL1007"))
     }
 }

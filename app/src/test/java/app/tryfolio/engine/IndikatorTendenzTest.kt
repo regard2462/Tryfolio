@@ -8,7 +8,7 @@ import org.junit.Test
 // Classification of the indicators: positive, negative, neutral or mixed.
 class IndikatorTendenzTest {
 
-    private fun t(art: String, stufe: Int, lage: String) = Indikatoren.tendenz(Deutung(art, stufe, lage, 0.0))
+    private fun t(art: String, stufe: Int, lage: String) = Indikatoren.tendencyOf(Deutung(art, stufe, lage, 0.0))
 
     @Test
     fun bollinger() {
@@ -21,7 +21,7 @@ class IndikatorTendenzTest {
     }
 
     @Test
-    fun trendfolgerUndOszillatoren() {
+    fun trendFollowersAndOscillators() {
         assertEquals(Tendenz.POSITIV, t("sma50", 1, "ueber"))
         assertEquals(Tendenz.NEGATIV, t("sma200", -1, "unter"))
         assertEquals(Tendenz.POSITIV, t("sar", 1, "aufwaerts"))

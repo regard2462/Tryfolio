@@ -50,7 +50,7 @@ class FairValueCardTest {
             ekRendite = 25.0, buchwertJeAktie = 31.0, dividendenrendite = 3.1 / price * 100.0, ausschuettung = 40.0, dividendenrendite5J = 2.0, beta = 1.0, risikofrei = 4.0,
             anleihezins = 4.0, lynch = null, kursHistorie = prices, brancheKgv = 20.0, kgvErwartet = price / 8.6, dividendeJeAktie = 3.1,
         )
-        val a = Bewertungsmodelle085.auswerten(e, null, false)
+        val a = Bewertungsmodelle085.evaluate(e, null, false)
         return ModellStand(ModellLage(e, "USD"), a.basis, a.gesamt, null, years, a.erweitert)
     }
 

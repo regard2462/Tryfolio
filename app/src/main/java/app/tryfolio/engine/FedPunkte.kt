@@ -12,7 +12,7 @@ import java.time.LocalDate
 // considers appropriate for the end of the coming years and in the longer run (Summary of Economic Projections, Figure 2).
 // The Federal Reserve publishes the number of participants per rate as a table; the file
 // indikatoren/fed_punkte.json (tools/daten/fed_punkte.py) carries all meetings since 2021, a new page is read by
-// seiteLesen. Rates in percent (middle of the target range); the file stores thousandths.
+// parseProjectionPage. Rates in percent (middle of the target range); the file stores thousandths.
 object FedPunkte {
 
     const val DATEI = "indikatoren/fed_punkte.json"
@@ -31,7 +31,7 @@ object FedPunkte {
     // sitzungen: oldest first
     class Datei(val stand: String, val sitzungen: List<Sitzung>)
 
-    private fun sitzung(o: JsonObject): Sitzung? {
+    private fun sessionOf(o: JsonObject): Sitzung? {
         val tag = (o["tag"] as? JsonPrimitive)?.content?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return null
         val spalten = (o["j"] as? JsonArray)?.map { (it as? JsonPrimitive)?.content ?: return null } ?: return null
         if (spalten.isEmpty() || spalten.any { it != LANG && it.toIntOrNull() == null }) return null
@@ -42,15 +42,15 @@ object FedPunkte {
         return if (zeilen.isEmpty()) null else Sitzung(tag, spalten, zeilen)
     }
 
-    fun lesen(text: String): Datei? = runCatching {
+    fun readFrom(text: String): Datei? = runCatching {
         val w = Json.parseToJsonElement(text).jsonObject
-        val stand = (w["stand"] as? JsonPrimitive)?.content?.takeIf { Alter.tag(it) != null } ?: return null
-        val liste = (w["sitzungen"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(::sitzung) }.sortedBy { it.tag }
+        val stand = (w["stand"] as? JsonPrimitive)?.content?.takeIf { Alter.dayOf(it) != null } ?: return null
+        val liste = (w["sitzungen"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(::sessionOf) }.sortedBy { it.tag }
         if (liste.isEmpty()) null else Datei(stand, liste)
     }.getOrNull()
 
     // meetings in the form of the file (for the cache of a page fetched later)
-    fun schreiben(stand: String, sitzungen: List<Sitzung>): String =
+    fun writeOut(stand: String, sitzungen: List<Sitzung>): String =
         "{\"stand\":\"$stand\",\"sitzungen\":[" + sitzungen.joinToString(",") { s ->
             "{\"tag\":\"${s.tag}\",\"j\":[" + s.spalten.joinToString(",") { "\"$it\"" } + "],\"p\":[" +
                 s.zeilen.joinToString(",") { z -> "[" + (listOf(Math.round(z.satz * 1000).toInt()) + z.stimmen).joinToString(",") + "]" } + "]}"
@@ -63,27 +63,27 @@ object FedPunkte {
     private val ZELLE = Regex("<t[hd][^>]*>(.*?)</t[hd]>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
     private val MARKE = Regex("<[^>]+>")
 
-    private fun zelle(s: String): String = MARKE.replace(s, "").replace("&nbsp;", " ").replace(' ', ' ').trim()
+    private fun cellOf(s: String): String = MARKE.replace(s, "").replace("&nbsp;", " ").replace(' ', ' ').trim()
 
     // latest page with projections in the meeting calendar: day of the meeting and file name; null without a match
-    fun neuesteSeite(kalender: String): Pair<LocalDate, String>? =
-        SEITE.findAllSparsam(kalender).mapNotNull { m ->
+    fun latestProjectionPage(kalender: String): Pair<LocalDate, String>? =
+        SEITE.findAllSparingly(kalender).mapNotNull { m ->
             runCatching { LocalDate.of(m.groupValues[1].toInt(), m.groupValues[2].toInt(), m.groupValues[3].toInt()) }.getOrNull()?.let { it to m.value }
         }.maxByOrNull { it.first }
 
     // day from a file name such as fomcprojtabl20260916.htm
-    fun tagAus(name: String): LocalDate? = neuesteSeite(name)?.first
+    fun dayFromIso(name: String): LocalDate? = latestProjectionPage(name)?.first
 
     // Figure 2 of a projections page: header row with years and "Longer run", per row the rate and the number of
     // participants per column (empty cells count as zero). null if the table is missing or structured differently.
-    fun seiteLesen(html: String, tag: LocalDate): Sitzung? {
+    fun parseProjectionPage(html: String, tag: LocalDate): Sitzung? {
         val i = html.indexOf("Midpoint of target range or target level for the federal funds rate")
         if (i < 0) return null
         val a = html.indexOf("<table", i)
         if (a < 0) return null
         val b = html.indexOf("</table>", a)
         if (b < 0) return null
-        val reihen = REIHE.findAllSparsam(html.substring(a, b)).map { r -> ZELLE.findAllSparsam(r.groupValues[1]).map { zelle(it.groupValues[1]) }.toList() }.toList()
+        val reihen = REIHE.findAllSparingly(html.substring(a, b)).map { r -> ZELLE.findAllSparingly(r.groupValues[1]).map { cellOf(it.groupValues[1]) }.toList() }.toList()
         if (reihen.size < 2 || reihen[0].size < 2) return null
         val spalten = reihen[0].drop(1).map { k ->
             when {
@@ -107,17 +107,17 @@ object FedPunkte {
     // ---- Evaluation
 
     // dots of a column: rate and number of participants, highest rate first
-    fun punkte(s: Sitzung, spalte: String): List<Pair<Double, Int>> {
+    fun pointsOf(s: Sitzung, spalte: String): List<Pair<Double, Int>> {
         val i = s.spalten.indexOf(spalte)
         if (i < 0) return emptyList()
         return s.zeilen.mapNotNull { z -> z.stimmen[i].takeIf { it > 0 }?.let { z.satz to it } }
     }
 
-    fun teilnehmer(s: Sitzung, spalte: String): Int = punkte(s, spalte).sumOf { it.second }
+    fun participantCount(s: Sitzung, spalte: String): Int = pointsOf(s, spalte).sumOf { it.second }
 
     // median of the participants of a column; with an even number the mean of the two middle values (as the Fed does)
     fun median(s: Sitzung, spalte: String): Double? {
-        val p = punkte(s, spalte).sortedBy { it.first }
+        val p = pointsOf(s, spalte).sortedBy { it.first }
         val n = p.sumOf { it.second }
         if (n == 0) return null
         fun an(k: Int): Double {
@@ -132,15 +132,15 @@ object FedPunkte {
     // before (null if it does not list the year).
     class Kern(val sitzung: Sitzung, val jahr: Int, val median: Double, val teilnehmer: Int, val vorher: Double?, val vorherTag: LocalDate?)
 
-    fun kern(d: Datei): Kern? {
+    fun coreOf(d: Datei): Kern? {
         val s = d.sitzungen.lastOrNull() ?: return null
         val spalte = s.spalten.firstOrNull { it != LANG } ?: return null
         val m = median(s, spalte) ?: return null
         val davor = d.sitzungen.dropLast(1).lastOrNull()
         val alt = davor?.let { median(it, spalte) }
-        return Kern(s, spalte.toInt(), m, teilnehmer(s, spalte), alt, davor?.tag.takeIf { alt != null })
+        return Kern(s, spalte.toInt(), m, participantCount(s, spalte), alt, davor?.tag.takeIf { alt != null })
     }
 
     // what the market expects for December of a year (Fed funds futures); null if the path does not reach that far
-    fun marktEnde(pfad: List<Zinserwartung.Monat>, jahr: Int): Double? = pfad.firstOrNull { it.jahr == jahr && it.monat == 12 }?.zins
+    fun marketYearEndRate(pfad: List<Zinserwartung.Monat>, jahr: Int): Double? = pfad.firstOrNull { it.jahr == jahr && it.monat == 12 }?.zins
 }

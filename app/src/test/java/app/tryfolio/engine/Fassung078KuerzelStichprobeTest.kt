@@ -14,7 +14,7 @@ class Fassung078KuerzelStichprobeTest {
         Json { ignoreUnknownKeys = true }.decodeFromString(Catalog.Data.serializer(), datei.readText()).aktien.map { it.s to it.n }
     }
 
-    private fun kuerzel(text: String) = NachrichtEinordnung.erwaehnt(listOf(text), katalog, hoechstens = 20).map { it.first }.toSet()
+    private fun tickerOf(text: String) = NachrichtEinordnung.mentionedSymbols(listOf(text), katalog, hoechstens = 20).map { it.first }.toSet()
 
     private val proben = listOf(
         // Named: name in the text
@@ -45,11 +45,11 @@ class Fassung078KuerzelStichprobeTest {
         "Wetter bleibt mild, Bahn meldet Verspätungen im Fernverkehr" to emptySet(),
     )
 
-    @Test fun stichprobe() {
+    @Test fun sample() {
         val bericht = StringBuilder()
         var fehler = 0
         for ((text, soll) in proben) {
-            val ist = kuerzel(text)
+            val ist = tickerOf(text)
             if (ist != soll) fehler++
             bericht.append(if (ist == soll) "OK   " else "FALSCH ").append(soll).append(" / ").append(ist).append(" : ").append(text.take(70)).append('\n')
         }

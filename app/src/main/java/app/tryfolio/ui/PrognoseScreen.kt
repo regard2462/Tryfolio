@@ -3,7 +3,7 @@ package app.tryfolio.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import app.tryfolio.plattform.horizontalScrollMaus
+import app.tryfolio.plattform.horizontalMouseScroll
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -59,15 +59,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.tryfolio.AppState
-import app.tryfolio.prognoseFuerWert
+import app.tryfolio.predictionsForStock
 import app.tryfolio.data.Lang
 import app.tryfolio.data.Wette
 import app.tryfolio.i18n.S
 import app.tryfolio.i18n.PrognoseQuellenTexte
 import app.tryfolio.market.Prognose
 import app.tryfolio.market.PrognoseWeitere
-import app.tryfolio.plattform.LogoBild
-import app.tryfolio.plattform.mausWischen
+import app.tryfolio.plattform.LogoImage
+import app.tryfolio.plattform.mouseSwipe
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.net.URLDecoder
@@ -77,10 +77,10 @@ import java.net.URLEncoder
 object PmRouten {
     const val START = "pm"
     // Prediction markets on a security (security page): pm-w/KUERZEL
-    fun wert(symbol: String): String = "pm-w/" + URLEncoder.encode(symbol, "UTF-8")
-    fun wertSymbol(route: String): String = URLDecoder.decode(route.removePrefix("pm-w/"), "UTF-8")
-    fun ereignis(q: Prognose.Quelle, id: String): String = "pm-e/${q.name}/" + URLEncoder.encode(id, "UTF-8")
-    fun teile(route: String): Pair<Prognose.Quelle, String> {
+    fun valueFor(symbol: String): String = "pm-w/" + URLEncoder.encode(symbol, "UTF-8")
+    fun assetSymbolFromRoute(route: String): String = URLDecoder.decode(route.removePrefix("pm-w/"), "UTF-8")
+    fun eventOf(q: Prognose.Quelle, id: String): String = "pm-e/${q.name}/" + URLEncoder.encode(id, "UTF-8")
+    fun partsOf(route: String): Pair<Prognose.Quelle, String> {
         val rest = route.removePrefix("pm-e/")
         val q = runCatching { Prognose.Quelle.valueOf(rest.substringBefore('/')) }.getOrDefault(Prognose.Quelle.POLYMARKET)
         return q to URLDecoder.decode(rest.substringAfter('/'), "UTF-8")
@@ -90,26 +90,26 @@ object PmRouten {
 // Display
 
 // Probability 0 to 1 as percent; below 1 % as „< 1 %“.
-fun pmProzent(p: Double): String = when {
+fun pmPercent(p: Double): String = when {
     p < 0.005 -> "< 1" + if (Fmt.decimalSep == ',') " %" else "%"
     p > 0.995 -> "> 99" + if (Fmt.decimalSep == ',') " %" else "%"
     else -> Fmt.pct(p * 100, 0)
 }
 
 // Name of a side in the app's language (Yes/No translated, teams as delivered).
-fun pmSeite(name: String): String = when (name.lowercase()) {
+fun pmSide(name: String): String = when (name.lowercase()) {
     "yes" -> S.pmYes
     "no" -> S.no
     else -> pmText(name)
 }
 
 // Translations of the market content. Polymarket and Kalshi deliver titles and outcomes only in English;
-// with an own DeepL key the app fills this table (see AppState.pmUebersetzen), otherwise only the small dictionary
+// with an own DeepL key the app fills this table (see AppState.translatePmTexts), otherwise only the small dictionary
 // in pmText applies.
 object PmTexte {
     val karte = androidx.compose.runtime.mutableStateMapOf<String, String>()
 
-    // Whether translation is turned on (German with DeepL key); AppState.pmUebersetzen sets it. Only then
+    // Whether translation is turned on (German with DeepL key); AppState.translatePmTexts sets it. Only then
     // are words replaced in otherwise English titles.
     @Volatile var aktiv: Boolean = false
 }
@@ -122,44 +122,44 @@ fun pmText(s: String): String {
     if (app.tryfolio.i18n.I18n.lang != Lang.DE || s.isBlank()) return s
     PmTexte.karte[s]?.let { return it }
     // The dictionary translates recurring questions (rate decision, recession, oil price, Hormuz, elections) without a service
-    app.tryfolio.engine.PmRegeln.deutsch(s)?.let { return it }
+    app.tryfolio.engine.PmRegeln.inGerman(s)?.let { return it }
     UNENTSCHIEDEN.matchEntire(s.trim())?.let { m -> return "Unentschieden" + m.groupValues[2] }
     return when (s.trim().lowercase()) {
         "other", "others" -> "Andere"
         "yes" -> S.pmYes
         "no" -> S.no
         // Dates are in the app's language („December 31, 2027“ becomes „31.12.2027“)
-        else -> app.tryfolio.engine.Runde2Logik.datumDeutsch(s).let { d ->
+        else -> app.tryfolio.engine.Runde2Logik.germanDate(s).let { d ->
             d.replace(Regex("\\s+-\\s+More Markets$"), ", weitere Märkte").replace(Regex("\\bWinner\\b"), "Sieger").takeIf { PmTexte.aktiv } ?: d
         }
     }
 }
 
 // Fixed terms the dictionary translates itself (cost no characters at DeepL).
-fun pmFesterBegriff(s: String): Boolean =
-    UNENTSCHIEDEN.matchEntire(s.trim()) != null || s.trim().lowercase() in setOf("yes", "no", "other", "others") || app.tryfolio.engine.PmRegeln.deutsch(s) != null
+fun pmIsFixedTerm(s: String): Boolean =
+    UNENTSCHIEDEN.matchEntire(s.trim()) != null || s.trim().lowercase() in setOf("yes", "no", "other", "others") || app.tryfolio.engine.PmRegeln.inGerman(s) != null
 
 // Category of an event in the app's language, as far as it occurs in the exchange's categories.
-private fun pmKategorie(e: Prognose.Ereignis): String {
-    val liste = Prognose.kategorien(e.quelle)
+private fun pmCategory(e: Prognose.Ereignis): String {
+    val liste = Prognose.visibleCategories(e.quelle)
     val k = liste.firstOrNull { it.schluessel.isNotBlank() && (it.schluessel.equals(e.kategorie, true) || it.en.equals(e.kategorie, true)) }
-    return k?.let { kategorieName(it) } ?: e.kategorie
+    return k?.let { categoryName(it) } ?: e.kategorie
 }
 
-private fun kategorieName(k: Prognose.Kategorie): String = if (app.tryfolio.i18n.I18n.lang == Lang.DE) k.de else k.en
+private fun categoryName(k: Prognose.Kategorie): String = if (app.tryfolio.i18n.I18n.lang == Lang.DE) k.de else k.en
 
 private enum class PmReiter { WERT, POLYMARKET, KALSHI, MANIFOLD, METACULUS, GROSS, WETTEN }
 
 // Size of an event in the source's unit: volume in dollars, volume in Mana (play money) or the number of
 // forecasters. This way no play money appears as a dollar amount.
-private fun pmUmfang(e: Prognose.Ereignis): String? = when (e.quelle) {
+private fun pmScopeText(e: Prognose.Ereignis): String? = when (e.quelle) {
     Prognose.Quelle.MANIFOLD -> e.volumen.takeIf { it > 0 }?.let { S.pmVolume(PrognoseQuellenTexte.t("mana", Fmt.compact(it))) }
     Prognose.Quelle.METACULUS -> e.teilnehmer.takeIf { it > 0 }?.let { PrognoseQuellenTexte.t("prognostiker", Fmt.num(it.toDouble(), 0)) }
-    else -> e.volumen.takeIf { it > 0 }?.let { S.pmVolume(Fmt.dollarKompakt(it)) }
+    else -> e.volumen.takeIf { it > 0 }?.let { S.pmVolume(Fmt.compactDollar(it)) }
 }
 
 // Page of the source for the source appendix (only the sources without real money).
-private fun pmQuellen(q: Prognose.Quelle): List<QuelleLink> = when (q) {
+private fun pmSources(q: Prognose.Quelle): List<QuelleLink> = when (q) {
     Prognose.Quelle.MANIFOLD -> listOf(QuelleLink(q.anzeige, PrognoseWeitere.MANIFOLD_SEITE))
     Prognose.Quelle.METACULUS -> listOf(QuelleLink(q.anzeige, PrognoseWeitere.METACULUS_SEITE))
     else -> emptyList()
@@ -169,7 +169,7 @@ private fun pmQuellen(q: Prognose.Quelle): List<QuelleLink> = when (q) {
 // search and the list of events with probability, change and volume. A tap opens the event
 // with history, outcomes and the sheet for betting with practice money.
 @Composable
-fun PrognoseScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Unit, wert: String? = null) {
+fun PredictionScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Unit, wert: String? = null) {
     val account by state.account.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     // Metaculus only answers with the token of an own account: without a token no tab (the token is under Zugaenge (accesses))
@@ -180,7 +180,7 @@ fun PrognoseScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Uni
     LaunchedEffect(pager) { snapshotFlow { pager.currentPage }.collect { i -> reiter.getOrNull(i)?.let { gewaehlt = it.name } } }
     val listen = remember(reiter) { List(reiter.size) { LazyListState() } }
     val dismiss = rememberSwipeDownDismiss(onBack)
-    LaunchedEffect(Unit) { runCatching { state.wettenPruefen() } }
+    LaunchedEffect(Unit) { runCatching { state.checkBets() } }
     val offen = account.wetten.count { it.offen }
 
     Column(
@@ -188,12 +188,12 @@ fun PrognoseScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Uni
             .sheetDismiss(dismiss) { listen.getOrNull(pager.currentPage)?.canScrollBackward != true },
     ) {
         ScreenHeader(S.pmTitle, null, onBack)
-        val wm = rememberReiterWidgetMenue(state) { i -> reiter.getOrNull(i)?.takeIf { it != PmReiter.WERT }?.let { app.tryfolio.data.WidgetVorgabe.prognose(it.name) } }
-        MitlaufendeReiter(
+        val wm = rememberTabWidgetMenu(state) { i -> reiter.getOrNull(i)?.takeIf { it != PmReiter.WERT }?.let { app.tryfolio.data.WidgetVorgabe.forecastOf(it.name) } }
+        TrackingTabs(
             anzahl = reiter.size,
             pager = pager,
             langDruecken = wm.langDruecken,
-            menue = { i -> wm.menue(i) },
+            menue = { i -> wm.openTabMenu(i) },
             titel = { i ->
                 when (reiter[i]) {
                     PmReiter.WERT -> app.tryfolio.i18n.Nachrichten0812Texte.t("pw.reiter", wert?.substringBefore('.').orEmpty())
@@ -208,15 +208,15 @@ fun PrognoseScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Uni
             modifier = Modifier.padding(vertical = 12.dp),
             zusatz = { i -> if (reiter[i] == PmReiter.WETTEN && offen > 0) offen.toString() else null },
         ) { i -> scope.launch { pager.animateScrollToPage(i) } }
-        HorizontalPager(state = pager, modifier = Modifier.fillMaxSize().mausWischen(pager), beyondViewportPageCount = 1) { seite ->
+        HorizontalPager(state = pager, modifier = Modifier.fillMaxSize().mouseSwipe(pager), beyondViewportPageCount = 1) { seite ->
             when (reiter[seite]) {
-                PmReiter.WERT -> WertListe(state, wert.orEmpty(), listen[seite], oeffnen)
-                PmReiter.POLYMARKET -> BoersenListe(state, Prognose.Quelle.POLYMARKET, listen[seite], oeffnen)
-                PmReiter.KALSHI -> BoersenListe(state, Prognose.Quelle.KALSHI, listen[seite], oeffnen)
-                PmReiter.MANIFOLD -> BoersenListe(state, Prognose.Quelle.MANIFOLD, listen[seite], oeffnen)
-                PmReiter.METACULUS -> BoersenListe(state, Prognose.Quelle.METACULUS, listen[seite], oeffnen)
-                PmReiter.GROSS -> GrosseWettenListe(state, listen[seite], oeffnen)
-                PmReiter.WETTEN -> WettenListe(state, listen[seite], oeffnen)
+                PmReiter.WERT -> AssetBetList(state, wert.orEmpty(), listen[seite], oeffnen)
+                PmReiter.POLYMARKET -> MarketExchangeList(state, Prognose.Quelle.POLYMARKET, listen[seite], oeffnen)
+                PmReiter.KALSHI -> MarketExchangeList(state, Prognose.Quelle.KALSHI, listen[seite], oeffnen)
+                PmReiter.MANIFOLD -> MarketExchangeList(state, Prognose.Quelle.MANIFOLD, listen[seite], oeffnen)
+                PmReiter.METACULUS -> MarketExchangeList(state, Prognose.Quelle.METACULUS, listen[seite], oeffnen)
+                PmReiter.GROSS -> BigBetsList(state, listen[seite], oeffnen)
+                PmReiter.WETTEN -> BetList(state, listen[seite], oeffnen)
             }
         }
     }
@@ -238,7 +238,7 @@ private val GROSS_GRUPPEN: List<Pair<Prognose.Kategorie, Set<String>>> = listOf(
 // Biggest bets on Polymarket in the selected period, by stake, optionally only one topic or without sports.
 // Since 5.92 a second view: unusual bets by successful traders (Wettprofis).
 @Composable
-private fun GrosseWettenListe(state: AppState, liste: LazyListState, oeffnen: (String) -> Unit) {
+private fun BigBetsList(state: AppState, liste: LazyListState, oeffnen: (String) -> Unit) {
     var zeit by rememberSaveable { mutableStateOf(Prognose.WettZeit.TAG) }
     var thema by rememberSaveable { mutableStateOf(app.tryfolio.engine.PrognoseAuswahl.SCHLUESSEL) }
     var profis by rememberSaveable { mutableStateOf(false) }
@@ -248,28 +248,28 @@ private fun GrosseWettenListe(state: AppState, liste: LazyListState, oeffnen: (S
     var auffaellig by remember(zeit) { mutableStateOf<List<app.tryfolio.engine.Wettprofis.Auffaellig>?>(null) }
     var profiFehler by remember(zeit) { mutableStateOf(false) }
     LaunchedEffect(zeit) {
-        wetten = runCatching { state.prognose.grosseWetten(zeit) }.getOrNull()
+        wetten = runCatching { state.prognose.largeBets(zeit) }.getOrNull()
         fehler = wetten == null
-        wetten?.let { l -> runCatching { state.pmUebersetzen(l.map { it.titel } + l.map { it.ausgang }) } }
+        wetten?.let { l -> runCatching { state.translatePmTexts(l.map { it.titel } + l.map { it.ausgang }) } }
     }
     // Load the pros only when the view is selected (about 35 queries)
     LaunchedEffect(zeit, profis) {
         if (!profis || auffaellig != null) return@LaunchedEffect
-        auffaellig = runCatching { state.prognose.auffaelligeWetten(zeit) }.getOrNull()
+        auffaellig = runCatching { state.prognose.unusualBets(zeit) }.getOrNull()
         profiFehler = auffaellig == null
-        auffaellig?.let { l -> runCatching { state.pmUebersetzen(l.map { it.wette.titel } + l.map { it.wette.ausgang }) } }
+        auffaellig?.let { l -> runCatching { state.translatePmTexts(l.map { it.wette.titel } + l.map { it.wette.ausgang }) } }
     }
     val l = wetten
     // Fixed groups in a fixed order (5.94)
     val gruppe = GROSS_GRUPPEN.firstOrNull { it.first.schluessel == thema }?.second
     val gezeigt = remember(l, thema, ohneSport) {
-        if (thema == app.tryfolio.engine.PrognoseAuswahl.SCHLUESSEL) l?.let { app.tryfolio.engine.PrognoseAuswahl.grosse(it) }
+        if (thema == app.tryfolio.engine.PrognoseAuswahl.SCHLUESSEL) l?.let { app.tryfolio.engine.PrognoseAuswahl.largestOfferings(it) }
         else l?.filter { (gruppe == null || it.thema in gruppe) && (!ohneSport || it.thema != "sports") }
     }
     LazyColumn(Modifier.fillMaxSize(), state = liste) {
         item(key = "ansicht") {
             Row(
-                Modifier.fillMaxWidth().horizontalScrollMaus(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 4.dp),
+                Modifier.fillMaxWidth().horizontalMouseScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Chip(S.pmGrossGroesste, active = !profis) { profis = false }
@@ -277,7 +277,7 @@ private fun GrosseWettenListe(state: AppState, liste: LazyListState, oeffnen: (S
             }
         }
         item(key = "zeit") {
-            ZeitLeiste(Prognose.WettZeit.entries.map { S.pmGrossZeit2(it.name) }, selected = zeit.ordinal,
+            TimeBar(Prognose.WettZeit.entries.map { S.pmLargePeriod(it.name) }, selected = zeit.ordinal,
                 onSelect = { zeit = Prognose.WettZeit.entries[it] }, modifier = Modifier.padding(horizontal = 12.dp))
         }
         // What color and triangle of the amounts mean (2538f)
@@ -290,101 +290,101 @@ private fun GrosseWettenListe(state: AppState, liste: LazyListState, oeffnen: (S
         if (profis) {
             val a = auffaellig
             when {
-                a == null && !profiFehler -> item { Lade(S.pmProfisLaedt) }
+                a == null && !profiFehler -> item { PredictionLoading(S.pmProfisLaedt) }
                 a.isNullOrEmpty() -> item { Hinweis(if (profiFehler) S.pmGrossKeine else S.pmProfisKeine) }
                 else -> items(a.size, key = { "p-$it" }) { i ->
-                    if (i > 0) Trennlinie()
-                    ProfiWetteZeile(a[i]) { if (a[i].wette.ereignis.isNotBlank()) oeffnen(PmRouten.ereignis(Prognose.Quelle.POLYMARKET, a[i].wette.ereignis)) }
+                    if (i > 0) SeparatorLine()
+                    ProBetRow(a[i]) { if (a[i].wette.ereignis.isNotBlank()) oeffnen(PmRouten.eventOf(Prognose.Quelle.POLYMARKET, a[i].wette.ereignis)) }
                 }
             }
-            item { AufklappText(S.pmProfisText, Modifier.padding(horizontal = 20.dp, vertical = 10.dp), nachZeile = true) }
+            item { ExpandableText(S.pmProfisText, Modifier.padding(horizontal = 20.dp, vertical = 10.dp), nachZeile = true) }
             item { Spacer(Modifier.height(40.dp)) }
             return@LazyColumn
         }
         item(key = "themen") {
             Row(
-                Modifier.fillMaxWidth().horizontalScrollMaus(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
+                Modifier.fillMaxWidth().horizontalMouseScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Chip(S.pmWichtigste, active = thema == app.tryfolio.engine.PrognoseAuswahl.SCHLUESSEL) { thema = app.tryfolio.engine.PrognoseAuswahl.SCHLUESSEL; ohneSport = false }
                 Chip(S.all, active = thema.isEmpty() && !ohneSport) { thema = ""; ohneSport = false }
-                GROSS_GRUPPEN.forEach { (k, _) -> Chip(kategorieName(k), active = k.schluessel == thema) { thema = k.schluessel; ohneSport = false } }
+                GROSS_GRUPPEN.forEach { (k, _) -> Chip(categoryName(k), active = k.schluessel == thema) { thema = k.schluessel; ohneSport = false } }
                 if (l.orEmpty().any { it.thema == "sports" }) Chip(S.pmOhneSport, active = ohneSport && thema.isEmpty()) { ohneSport = !ohneSport; thema = "" }
             }
         }
         when {
-            l == null && !fehler -> item { Lade(S.pmLoading) }
+            l == null && !fehler -> item { PredictionLoading(S.pmLoading) }
             gezeigt.isNullOrEmpty() -> item { Hinweis(S.pmGrossKeine) }
             else -> items(gezeigt.size, key = { "g-$it" }) { i ->
-                if (i > 0) Trennlinie()
-                GrosseWetteZeile(gezeigt[i]) { if (gezeigt[i].ereignis.isNotBlank()) oeffnen(PmRouten.ereignis(Prognose.Quelle.POLYMARKET, gezeigt[i].ereignis)) }
+                if (i > 0) SeparatorLine()
+                BigBetRow(gezeigt[i]) { if (gezeigt[i].ereignis.isNotBlank()) oeffnen(PmRouten.eventOf(Prognose.Quelle.POLYMARKET, gezeigt[i].ereignis)) }
             }
         }
-        item { AufklappText(S.pmGrossText2 + "\n" + S.pmWichtigsteAus, Modifier.padding(horizontal = 20.dp, vertical = 10.dp), nachZeile = true) }
+        item { ExpandableText(S.pmGrossText2 + "\n" + S.pmWichtigsteAus, Modifier.padding(horizontal = 20.dp, vertical = 10.dp), nachZeile = true) }
         item { Spacer(Modifier.height(40.dp)) }
     }
 }
 
 // Unusual bet of a successful trader: market, side and price, below it rank in the leaderboard and reasons.
 @Composable
-private fun ProfiWetteZeile(a: app.tryfolio.engine.Wettprofis.Auffaellig, onClick: () -> Unit) {
+private fun ProBetRow(a: app.tryfolio.engine.Wettprofis.Auffaellig, onClick: () -> Unit) {
     val w = a.wette
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(pmText(w.titel), style = MaterialTheme.typography.titleSmall)
             Text(
-                S.pmGrossZeile(pmText(w.ausgang), pmProzent(w.preis), Fmt.relative(w.zeit)),
+                S.pmLargeLine(pmText(w.ausgang), pmPercent(w.preis), Fmt.relative(w.zeit)),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            PunktText(
-                (listOfNotNull(a.profi.name.takeIf { it.isNotBlank() }, S.pmProfiPlatz(a.profi.rang, a.profi.kategorie, a.profi.zeit == "MONTH")) + a.gruende.map { S.pmProfiGrund(it.name) }).joinToString("  "),
+            DotSeparatedText(
+                (listOfNotNull(a.profi.name.takeIf { it.isNotBlank() }, S.pmProRank(a.profi.rang, a.profi.kategorie, a.profi.zeit == "MONTH")) + a.gruende.map { S.pmProReason(it.name) }).joinToString("  "),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface,
             )
         }
         Spacer(Modifier.width(12.dp))
-        ChangeValue(if (w.kauf) 1.0 else -1.0, Fmt.dollarKompakt(w.betrag), nullAusText = false)
+        ChangeValue(if (w.kauf) 1.0 else -1.0, Fmt.compactDollar(w.betrag), nullAusText = false)
     }
 }
 
 // A real position: market, side, shares at cost basis, current value and result in dollars.
 @Composable
-private fun EchteZeile(p: Prognose.EchtePosition, onClick: () -> Unit) {
+private fun RealPositionRow(p: Prognose.EchtePosition, onClick: () -> Unit) {
     val signal = LocalSignal.current
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(pmText(p.titel), style = MaterialTheme.typography.titleSmall)
-            PunktText(
-                S.pmEchtZeile(pmText(p.ausgang), Fmt.num(p.anteile, 0), pmProzent(p.einstand), pmProzent(p.kurs)) + if (p.einloesbar) "  " + S.pmEchtEinloesbar else "",
+            DotSeparatedText(
+                S.pmRealLine(pmText(p.ausgang), Fmt.num(p.anteile, 0), pmPercent(p.einstand), pmPercent(p.kurs)) + if (p.einloesbar) "  " + S.pmEchtEinloesbar else "",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         Spacer(Modifier.width(12.dp))
         Column(horizontalAlignment = Alignment.End) {
-            Text(Fmt.dollarKompakt(p.wert), style = MaterialTheme.typography.titleSmall)
-            Text((if (p.gewinn >= 0) "+" else "−") + Fmt.dollarKompakt(kotlin.math.abs(p.gewinn)), style = MaterialTheme.typography.bodySmall, color = signal.forChange(p.gewinn))
+            Text(Fmt.compactDollar(p.wert), style = MaterialTheme.typography.titleSmall)
+            Text((if (p.gewinn >= 0) "+" else "−") + Fmt.compactDollar(kotlin.math.abs(p.gewinn)), style = MaterialTheme.typography.bodySmall, color = signal.forChange(p.gewinn))
         }
     }
 }
 
 @Composable
-private fun GrosseWetteZeile(w: Prognose.GrosseWette, onClick: () -> Unit) {
+private fun BigBetRow(w: Prognose.GrosseWette, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(pmText(w.titel), style = MaterialTheme.typography.titleSmall)
             Text(
-                S.pmGrossZeile(pmText(w.ausgang), pmProzent(w.preis), Fmt.relative(w.zeit)),
+                S.pmLargeLine(pmText(w.ausgang), pmPercent(w.preis), Fmt.relative(w.zeit)),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         Spacer(Modifier.width(12.dp))
-        ChangeValue(if (w.kauf) 1.0 else -1.0, Fmt.dollarKompakt(w.betrag), nullAusText = false)
+        ChangeValue(if (w.kauf) 1.0 else -1.0, Fmt.compactDollar(w.betrag), nullAusText = false)
     }
 }
 
 // List of an exchange: search, categories, events; at the end „Mehr laden“ (load more).
 @Composable
-private fun BoersenListe(state: AppState, quelle: Prognose.Quelle, liste: LazyListState, oeffnen: (String) -> Unit) {
-    val kategorien = Prognose.kategorien(quelle)
+private fun MarketExchangeList(state: AppState, quelle: Prognose.Quelle, liste: LazyListState, oeffnen: (String) -> Unit) {
+    val kategorien = Prognose.visibleCategories(quelle)
     val einstellungen by state.settingsFlow.collectAsStateWithLifecycle()
     // Metaculus only answers with the token of an own account (Zugaenge)
     val token = einstellungen.keyMetaculus
@@ -404,11 +404,11 @@ private fun BoersenListe(state: AppState, quelle: Prognose.Quelle, liste: LazyLi
     var listenStand by remember(quelle, kategorie) { mutableStateOf(0L) }
     val scope = rememberCoroutineScope()
     // Without a connection the hint with the list's date is shown even if the failure was noticed only after loading
-    val offline by androidx.compose.runtime.produceState(false) { while (true) { value = state.market.ohneVerbindung(); delay(2_000) } }
+    val offline by androidx.compose.runtime.produceState(false) { while (true) { value = state.market.isOffline(); delay(2_000) } }
     LaunchedEffect(quelle, kategorie, offline, laedt) {
         if (offline && !laedt && !ereignisse.isNullOrEmpty() && listenStand == 0L) {
             val wichtig = kategorie == app.tryfolio.engine.PrognoseAuswahl.SCHLUESSEL
-            listenStand = runCatching { if (wichtig) state.prognose.sofortStandWichtigste(quelle) else state.prognose.sofortStand(quelle, kategorie) }.getOrDefault(0L)
+            listenStand = runCatching { if (wichtig) state.prognose.cachedTopPageTime(quelle) else state.prognose.cachedPageTime(quelle, kategorie) }.getOrDefault(0L)
         }
     }
 
@@ -417,22 +417,22 @@ private fun BoersenListe(state: AppState, quelle: Prognose.Quelle, liste: LazyLi
         laedt = true
         val wichtig = kategorie == app.tryfolio.engine.PrognoseAuswahl.SCHLUESSEL
         // First the last state (memory or device), then fresh from the network
-        val alt = runCatching { if (wichtig) state.prognose.sofortWichtigste(quelle) else state.prognose.sofort(quelle, kategorie) }.getOrNull()
+        val alt = runCatching { if (wichtig) state.prognose.cachedTopEvents(quelle) else state.prognose.cachedEventPage(quelle, kategorie) }.getOrNull()
         if (alt != null && alt.ereignisse.isNotEmpty()) {
             ereignisse = alt.ereignisse
             weiter = alt.weiter
             verborgen = alt.verborgen
         }
-        val s = runCatching { if (wichtig) state.prognose.wichtigste(quelle) else state.prognose.liste(quelle, kategorie) }.getOrNull()
+        val s = runCatching { if (wichtig) state.prognose.mostImportant(quelle) else state.prognose.listOfItems(quelle, kategorie) }.getOrNull()
         if (s != null || ereignisse == null) {
             ereignisse = s?.ereignisse ?: emptyList()
             weiter = s?.weiter
             fehler = s == null
             verborgen = s?.verborgen ?: 0
         }
-        val ausSpeicher = s == null || state.prognose.ausGemerktem(quelle, kategorie, wichtig)
+        val ausSpeicher = s == null || state.prognose.isFromCachedList(quelle, kategorie, wichtig)
         gemerkt = ausSpeicher && !ereignisse.isNullOrEmpty()
-        if (ausSpeicher || state.market.ohneVerbindung()) listenStand = runCatching { if (wichtig) state.prognose.sofortStandWichtigste(quelle) else state.prognose.sofortStand(quelle, kategorie) }.getOrDefault(0L)
+        if (ausSpeicher || state.market.isOffline()) listenStand = runCatching { if (wichtig) state.prognose.cachedTopPageTime(quelle) else state.prognose.cachedPageTime(quelle, kategorie) }.getOrDefault(0L)
         laedt = false
     }
     LaunchedEffect(quelle, suche) {
@@ -444,7 +444,7 @@ private fun BoersenListe(state: AppState, quelle: Prognose.Quelle, liste: LazyLi
     val gezeigt = treffer ?: ereignisse
     // Market content into German (with DeepL key); known translations cost nothing
     LaunchedEffect(gezeigt) {
-        gezeigt?.let { l -> state.pmUebersetzen(l.flatMap { e -> listOf(e.titel) + e.maerkte.take(3).map { it.titel } }) }
+        gezeigt?.let { l -> state.translatePmTexts(l.flatMap { e -> listOf(e.titel) + e.maerkte.take(3).map { it.titel } }) }
     }
 
     LazyColumn(Modifier.fillMaxSize(), state = liste) {
@@ -452,20 +452,20 @@ private fun BoersenListe(state: AppState, quelle: Prognose.Quelle, liste: LazyLi
             Text(PrognoseQuellenTexte.t("ggl.hinweis"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
         }
         // Type of source: no real money
-        if (!quelle.wettbar && PrognoseQuellenTexte.t("art.${quelle.name}").isNotBlank()) item(key = "art") { HinweisInfo(PrognoseQuellenTexte.t("art.${quelle.name}")) }
+        if (!quelle.wettbar && PrognoseQuellenTexte.t("art.${quelle.name}").isNotBlank()) item(key = "art") { NoteInfo(PrognoseQuellenTexte.t("art.${quelle.name}")) }
         if (ohneToken) {
             item(key = "ohne-token") {
                 Column(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
                     Text(PrognoseQuellenTexte.t("mc.ohneToken"), style = MaterialTheme.typography.bodyMedium)
                     Text(PrognoseQuellenTexte.t("mc.tokenEintragen"), style = MaterialTheme.typography.labelMedium, color = LocalSignal.current.link,
-                        modifier = Modifier.textKlick(0.dp) { oeffnen("zugaenge") }.padding(vertical = 6.dp))
+                        modifier = Modifier.textClick(0.dp) { oeffnen("zugaenge") }.padding(vertical = 6.dp))
                 }
             }
             return@LazyColumn
         }
         // A memory state that the fetch function delivered instead of an error is also shown with the hint (as in the calendar)
         if (gemerkt || (!laedt && !ereignisse.isNullOrEmpty() && offline)) item(key = "gemerkt") {
-            Text(app.tryfolio.i18n.Runde10cTexte.t("of.gemerkt") + (if (listenStand > 0) " " + standText(listenStand) else ""), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+            Text(app.tryfolio.i18n.Runde10cTexte.t("of.gemerkt") + (if (listenStand > 0) " " + dataStateText(listenStand) else ""), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
         }
         item(key = "suche") {
             OutlinedTextField(
@@ -480,19 +480,19 @@ private fun BoersenListe(state: AppState, quelle: Prognose.Quelle, liste: LazyLi
         if (treffer == null) {
             item(key = "kategorien") {
                 Row(
-                    Modifier.fillMaxWidth().horizontalScrollMaus(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
+                    Modifier.fillMaxWidth().horizontalMouseScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Chip(S.pmWichtigste, active = kategorie == app.tryfolio.engine.PrognoseAuswahl.SCHLUESSEL) { kategorie = app.tryfolio.engine.PrognoseAuswahl.SCHLUESSEL }
-                    kategorien.forEach { k -> Chip(kategorieName(k), active = k.schluessel == kategorie) { kategorie = k.schluessel } }
+                    kategorien.forEach { k -> Chip(categoryName(k), active = k.schluessel == kategorie) { kategorie = k.schluessel } }
                 }
             }
         }
         when {
-            gezeigt == null -> item { Lade(S.pmLoading) }
+            gezeigt == null -> item { PredictionLoading(S.pmLoading) }
             gezeigt.isEmpty() && treffer == null && verborgen > 0 -> item { Hinweis(PrognoseQuellenTexte.t("mc.verborgen", verborgen.toString())) }
             gezeigt.isEmpty() -> item { EmptyHint(if (fehler) S.pmUnreachable else S.pmNoResults) }
-            else -> itemsIndexed(gezeigt.distinctBy { it.quelle to it.id }, key = { _, it -> "e-${it.quelle}-${it.id}" }) { zi, e -> MitTrenner(zi > 0) { EreignisZeile(state, e) { oeffnen(PmRouten.ereignis(e.quelle, e.id)) } } }
+            else -> itemsIndexed(gezeigt.distinctBy { it.quelle to it.id }, key = { _, it -> "e-${it.quelle}-${it.id}" }) { zi, e -> WithDivider(zi > 0) { EreignisZeile(state, e) { oeffnen(PmRouten.eventOf(e.quelle, e.id)) } } }
         }
         if (treffer == null && weiter != null && !gezeigt.isNullOrEmpty()) {
             item(key = "mehr") {
@@ -501,7 +501,7 @@ private fun BoersenListe(state: AppState, quelle: Prognose.Quelle, liste: LazyLi
                     else FloatingPill(S.pmMore, filled = false) {
                         scope.launch {
                             laedt = true
-                            val s = runCatching { state.prognose.liste(quelle, kategorie, weiter) }.getOrNull()
+                            val s = runCatching { state.prognose.listOfItems(quelle, kategorie, weiter) }.getOrNull()
                             if (s != null) {
                                 val schon = ereignisse.orEmpty().map { it.id }.toHashSet()
                                 ereignisse = ereignisse.orEmpty() + s.ereignisse.filter { it.id !in schon }
@@ -519,14 +519,14 @@ private fun BoersenListe(state: AppState, quelle: Prognose.Quelle, liste: LazyLi
                 Column(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
                     Text(if (quelle.wettbar) S.pmTranslateHint else PrognoseQuellenTexte.t("englisch", quelle.anzeige), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(S.newsKeyEnter, style = MaterialTheme.typography.labelMedium, color = LocalSignal.current.link,
-                        modifier = Modifier.textKlick(0.dp) { oeffnen("zugaenge") }.padding(vertical = 6.dp))
+                        modifier = Modifier.textClick(0.dp) { oeffnen("zugaenge") }.padding(vertical = 6.dp))
                 }
             }
         }
-        if (quelle.wettbar) item { HinweisInfo(S.pmDataNote(quelle.anzeige)) }
+        if (quelle.wettbar) item { NoteInfo(S.pmDataNote(quelle.anzeige)) }
         else {
-            item { HinweisInfo(PrognoseQuellenTexte.t("daten", quelle.anzeige)) }
-            item(key = "quellen") { QuellenAnhang(pmQuellen(quelle)) }
+            item { NoteInfo(PrognoseQuellenTexte.t("daten", quelle.anzeige)) }
+            item(key = "quellen") { SourcesAppendix(pmSources(quelle)) }
         }
         item { Spacer(Modifier.height(40.dp)) }
     }
@@ -534,26 +534,26 @@ private fun BoersenListe(state: AppState, quelle: Prognose.Quelle, liste: LazyLi
 
 // Prediction markets on a security (PrognoseWert): hits of the open search on Polymarket that name the company name or the ticker.
 @Composable
-private fun WertListe(state: AppState, symbol: String, liste: LazyListState, oeffnen: (String) -> Unit) {
+private fun AssetBetList(state: AppState, symbol: String, liste: LazyListState, oeffnen: (String) -> Unit) {
     var ereignisse by remember(symbol) { mutableStateOf<List<Prognose.Ereignis>?>(null) }
-    LaunchedEffect(symbol) { ereignisse = runCatching { state.prognoseFuerWert(symbol) }.getOrDefault(emptyList()) }
+    LaunchedEffect(symbol) { ereignisse = runCatching { state.predictionsForStock(symbol) }.getOrDefault(emptyList()) }
     val gezeigt = ereignisse
     LaunchedEffect(gezeigt) {
-        gezeigt?.let { l -> state.pmUebersetzen(l.flatMap { e -> listOf(e.titel) + e.maerkte.take(3).map { it.titel } }) }
+        gezeigt?.let { l -> state.translatePmTexts(l.flatMap { e -> listOf(e.titel) + e.maerkte.take(3).map { it.titel } }) }
     }
     LazyColumn(Modifier.fillMaxSize(), state = liste) {
         when {
-            gezeigt == null -> item(key = "lade") { Lade(S.pmLoading) }
+            gezeigt == null -> item(key = "lade") { PredictionLoading(S.pmLoading) }
             gezeigt.isEmpty() -> item(key = "leer") { Hinweis(app.tryfolio.i18n.Nachrichten0812Texte.t("pw.leer")) }
-            else -> itemsIndexed(gezeigt, key = { _, it -> "w-${it.id}" }, contentType = { _, _ -> "ereignis" }) { zi, e -> MitTrenner(zi > 0) { EreignisZeile(state, e) { oeffnen(PmRouten.ereignis(e.quelle, e.id)) } } }
+            else -> itemsIndexed(gezeigt, key = { _, it -> "w-${it.id}" }, contentType = { _, _ -> "ereignis" }) { zi, e -> WithDivider(zi > 0) { EreignisZeile(state, e) { oeffnen(PmRouten.eventOf(e.quelle, e.id)) } } }
         }
-        item(key = "hinweis") { HinweisInfo(app.tryfolio.i18n.Nachrichten0812Texte.t("pw.hinweis")) }
+        item(key = "hinweis") { NoteInfo(app.tryfolio.i18n.Nachrichten0812Texte.t("pw.hinweis")) }
         item { Spacer(Modifier.height(40.dp)) }
     }
 }
 
 @Composable
-private fun Lade(text: String) {
+private fun PredictionLoading(text: String) {
     Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
         CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
         Spacer(Modifier.width(12.dp))
@@ -571,12 +571,12 @@ private fun Hinweis(text: String) {
 
 // Image of the event (Polymarket) or the initial of the exchange.
 @Composable
-private fun EreignisBild(e: Prognose.Ereignis, groesse: androidx.compose.ui.unit.Dp = 40.dp, abstandRechts: androidx.compose.ui.unit.Dp = 0.dp) {
+private fun EventImage(e: Prognose.Ereignis, groesse: androidx.compose.ui.unit.Dp = 40.dp, abstandRechts: androidx.compose.ui.unit.Dp = 0.dp) {
     var fehler by remember(e.bild) { mutableStateOf(e.bild.isBlank() || Vorfuehrung.aktiv) }
     // Manifold and Metaculus without image: no tile, the text takes the width
     if (fehler && e.quelle in OHNE_PLATZHALTER) return
     // Photos and flags in the original, simple icons according to the logo setting
-    if (!fehler) SymbolBild(e.bild, null, groesse, RoundedCornerShape(10.dp), MaterialTheme.colorScheme.surfaceContainerHigh, 0.dp, ContentScale.Crop) { fehler = true }
+    if (!fehler) SymbolImage(e.bild, null, groesse, RoundedCornerShape(10.dp), MaterialTheme.colorScheme.surfaceContainerHigh, 0.dp, ContentScale.Crop) { fehler = true }
     else Box(
         Modifier.size(groesse).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh),
         contentAlignment = Alignment.Center,
@@ -596,23 +596,23 @@ private fun EreignisZeile(state: AppState, e: Prognose.Ereignis, onClick: () -> 
     val signal = LocalSignal.current
     val oben = e.maerkte.first()
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        EreignisBild(e, abstandRechts = 12.dp)
+        EventImage(e, abstandRechts = 12.dp)
         Column(Modifier.weight(1f)) {
             Text(pmText(e.titel), style = MaterialTheme.typography.titleSmall)
             if (e.binaer) {
-                PunktText(
+                DotSeparatedText(
                     listOfNotNull(
-                        pmUmfang(e),
+                        pmScopeText(e),
                         e.ende.takeIf { it > 0 }?.let { S.pmEnds(Fmt.date(it)) },
                     ).joinToString("  ")
                 )
             } else {
-                AusgangsZeilen(e.maerkte.take(3))
+                OutcomeRows(e.maerkte.take(3))
             }
         }
         Spacer(Modifier.width(10.dp))
         Column(horizontalAlignment = Alignment.End) {
-            Text(pmProzent(oben.chance), style = MaterialTheme.typography.titleMedium)
+            Text(pmPercent(oben.chance), style = MaterialTheme.typography.titleMedium)
             val d = oben.aenderung
             if (d != null && kotlin.math.abs(d) >= 0.5) {
                 Text(
@@ -627,9 +627,9 @@ private fun EreignisZeile(state: AppState, e: Prognose.Ereignis, onClick: () -> 
                 Text(S.pmIn24h, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
             }
             // [0912] State from about a month ago from the local store; only after a few weeks of use
-            versionsRueck(state, "pm:${e.quelle}:${oben.id}", oben.chance) { pmProzent(it) }?.let { r ->
+            versionLookback(state, "pm:${e.quelle}:${oben.id}", oben.chance) { pmPercent(it) }?.let { r ->
                 Text(
-                    app.tryfolio.i18n.Versionen0912Texte.vor(r.tage, r.text), style = MaterialTheme.typography.labelSmall,
+                    app.tryfolio.i18n.Versionen0912Texte.beforeThat(r.tage, r.text), style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, softWrap = false,
                 )
             }
@@ -640,11 +640,11 @@ private fun EreignisZeile(state: AppState, e: Prognose.Ereignis, onClick: () -> 
 // The first outcomes of an event as a small table: name on the left, bar with the probability, value on the right
 // in a fixed column. The name wraps, the value never.
 @Composable
-private fun AusgangsZeilen(maerkte: List<Prognose.Markt>) {
+private fun OutcomeRows(maerkte: List<Prognose.Markt>) {
     val bahn = MaterialTheme.colorScheme.surfaceContainerHighest
     Column(Modifier.padding(top = 2.dp)) {
         maerkte.forEachIndexed { i, m ->
-            val farbe = AnteilsFarben.folge(i)
+            val farbe = AnteilsFarben.sequenceOf(i)
             val anteil = m.chance.coerceIn(0.0, 1.0).toFloat()
             Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(pmText(m.titel), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
@@ -654,7 +654,7 @@ private fun AusgangsZeilen(maerkte: List<Prognose.Markt>) {
                     if (anteil > 0f) drawRoundRect(farbe, size = Size((size.width * anteil).coerceAtLeast(size.height), size.height), cornerRadius = CornerRadius(size.height / 2))
                 }
                 Text(
-                    pmProzent(m.chance), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface,
+                    pmPercent(m.chance), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.width(44.dp), maxLines = 1, softWrap = false, textAlign = TextAlign.End,
                 )
             }
@@ -665,7 +665,7 @@ private fun AusgangsZeilen(maerkte: List<Prognose.Markt>) {
 // My bets
 
 @Composable
-private fun WettenListe(state: AppState, liste: LazyListState, oeffnen: (String) -> Unit) {
+private fun BetList(state: AppState, liste: LazyListState, oeffnen: (String) -> Unit) {
     val account by state.account.collectAsStateWithLifecycle()
     val kurse by state.wettKurse.collectAsStateWithLifecycle()
     val offen = account.wetten.filter { it.offen }.sortedByDescending { it.eroeffnet }
@@ -677,74 +677,74 @@ private fun WettenListe(state: AppState, liste: LazyListState, oeffnen: (String)
     var echte by remember(adresse) { mutableStateOf<List<Prognose.EchtePosition>?>(null) }
     LaunchedEffect(adresse) {
         if (adresse.isBlank()) return@LaunchedEffect
-        echte = runCatching { state.prognose.echtePositionen(adresse) }.getOrNull()
-        echte?.let { l -> runCatching { state.pmUebersetzen(l.map { it.titel } + l.map { it.ausgang }) } }
+        echte = runCatching { state.prognose.realPositions(adresse) }.getOrNull()
+        echte?.let { l -> runCatching { state.translatePmTexts(l.map { it.titel } + l.map { it.ausgang }) } }
     }
     LazyColumn(Modifier.fillMaxSize(), state = liste) {
         if (adresse.isNotBlank()) {
             item(key = "echt-kopf") { SectionHeader(S.pmEchtTitel) }
             val l = echte
             when {
-                l == null -> item(key = "echt-lade") { Lade(S.pmLoading) }
+                l == null -> item(key = "echt-lade") { PredictionLoading(S.pmLoading) }
                 l.isEmpty() -> item(key = "echt-leer") { Hinweis(S.pmEchtKeine) }
                 else -> {
                     item(key = "echt-summe") {
                         val signal = LocalSignal.current
                         val g = l.sumOf { it.gewinn }
-                        KeyValueRow(S.pmValue, Fmt.dollarKompakt(l.sumOf { it.wert }))
-                        KeyValueRow(S.result, (if (g >= 0) "+" else "−") + Fmt.dollarKompakt(kotlin.math.abs(g)), signal.forChange(g))
+                        KeyValueRow(S.pmValue, Fmt.compactDollar(l.sumOf { it.wert }))
+                        KeyValueRow(S.result, (if (g >= 0) "+" else "−") + Fmt.compactDollar(kotlin.math.abs(g)), signal.forChange(g))
                     }
                     itemsIndexed(l.sortedByDescending { it.wert }, key = { _, it -> "echt-${it.ereignis}-${it.ausgang}-${it.titel}" }) { zi, p ->
-                        MitTrenner(zi > 0) { EchteZeile(p) { if (p.ereignis.isNotBlank()) oeffnen(PmRouten.ereignis(Prognose.Quelle.POLYMARKET, p.ereignis)) } }
+                        WithDivider(zi > 0) { RealPositionRow(p) { if (p.ereignis.isNotBlank()) oeffnen(PmRouten.eventOf(Prognose.Quelle.POLYMARKET, p.ereignis)) } }
                     }
                 }
             }
-            item(key = "echt-hinweis") { HinweisInfo(S.pmEchtHinweis) }
+            item(key = "echt-hinweis") { NoteInfo(S.pmEchtHinweis) }
             item(key = "echt-uebung") { SectionHeader(S.pmUebungTitel) }
         }
         if (account.wetten.isEmpty()) {
             item { EmptyHint(S.pmNoBets) }
         } else {
             item {
-                val u = app.tryfolio.engine.Wetten.uebersicht(account.wetten, kurse)
+                val u = app.tryfolio.engine.Wetten.overviewOf(account.wetten, kurse)
                 val signal = LocalSignal.current
                 Column(
                     Modifier.padding(horizontal = 20.dp, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(Radius.card))
                         .background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 16.dp, vertical = 8.dp),
                 ) {
-                    KartenZeile(S.pmOpenBets, u.offen.toString())
-                    KartenZeile(S.pmAmount, Fmt.euro(u.einsatz))
-                    KartenZeile(S.pmValue, Fmt.euro(u.wert))
+                    DependencyCardRow(S.pmOpenBets, u.offen.toString())
+                    DependencyCardRow(S.pmAmount, Fmt.parseEuroAmount(u.einsatz))
+                    DependencyCardRow(S.pmValue, Fmt.parseEuroAmount(u.wert))
                     if (u.abgeschlossen == 0) {
-                        KartenZeile(S.result, Fmt.signedEuro(u.ergebnisOffen), signal.forChange(u.ergebnisOffen), betont = true)
+                        DependencyCardRow(S.result, Fmt.signedEuro(u.ergebnisOffen), signal.forChange(u.ergebnisOffen), betont = true)
                     } else {
                         // With closed bets: both parts and the sum (as at the end of the history)
-                        KartenZeile(S.pmResultOpen, Fmt.signedEuro(u.ergebnisOffen), signal.forChange(u.ergebnisOffen))
-                        KartenZeile(S.pmResultClosed, Fmt.signedEuro(u.ergebnisAbgeschlossen), signal.forChange(u.ergebnisAbgeschlossen),
+                        DependencyCardRow(S.pmResultOpen, Fmt.signedEuro(u.ergebnisOffen), signal.forChange(u.ergebnisOffen))
+                        DependencyCardRow(S.pmResultClosed, Fmt.signedEuro(u.ergebnisAbgeschlossen), signal.forChange(u.ergebnisAbgeschlossen),
                             unter = S.pmClosedCount(u.abgeschlossen))
                         HorizontalDivider(Modifier.padding(vertical = 6.dp), color = MaterialTheme.colorScheme.outline)
-                        KartenZeile(S.pmResultTotal, Fmt.signedEuro(u.gesamt), signal.forChange(u.gesamt), betont = true)
+                        DependencyCardRow(S.pmResultTotal, Fmt.signedEuro(u.gesamt), signal.forChange(u.gesamt), betont = true)
                     }
                 }
             }
-            item(key = "verlauf") { WettVerlauf(state) }
+            item(key = "verlauf") { BetHistory(state) }
             if (offen.isNotEmpty()) item { SectionHeader(S.open) }
             itemsIndexed(offen, key = { _, it -> "w-${it.id}" }) { zi, w ->
-                MitTrenner(zi > 0) {
-                    WettZeile(w, kurse[w.id] ?: w.kurs, onVerkaufen = { verkaufen = w }) {
-                        oeffnen(PmRouten.ereignis(Prognose.Quelle.valueOf(w.quelle), w.ereignis))
+                WithDivider(zi > 0) {
+                    BetRow(w, kurse[w.id] ?: w.kurs, onVerkaufen = { verkaufen = w }) {
+                        oeffnen(PmRouten.eventOf(Prognose.Quelle.valueOf(w.quelle), w.ereignis))
                     }
                 }
             }
             if (zu.isNotEmpty()) item { SectionHeader(S.pmClosed) }
             itemsIndexed(zu, key = { _, it -> "z-${it.id}" }) { zi, w ->
-                MitTrenner(zi > 0) { WettZeile(w, w.kurs, onVerkaufen = null) { oeffnen(PmRouten.ereignis(Prognose.Quelle.valueOf(w.quelle), w.ereignis)) } }
+                WithDivider(zi > 0) { BetRow(w, w.kurs, onVerkaufen = null) { oeffnen(PmRouten.eventOf(Prognose.Quelle.valueOf(w.quelle), w.ereignis)) } }
             }
         }
-        item { HinweisInfo(praxisNotiz()) }
+        item { NoteInfo(pmPracticeNoteText()) }
         item { Spacer(Modifier.height(40.dp)) }
     }
-    verkaufen?.let { w -> VerkaufenDialog(state, w) { verkaufen = null } }
+    verkaufen?.let { w -> SellBetDialog(state, w) { verkaufen = null } }
 }
 
 // Time ranges of the betting history; 0 = all.
@@ -753,14 +753,14 @@ private enum class WettZeitraum(val tage: Int) { W1(7), M1(30), MAX(0) }
 // Portfolio graph of the bets: result of all bets in euros over time, with marks for purchases and
 // closings. The card loads the price histories of the individual bets itself (cached for ten minutes).
 @Composable
-private fun WettVerlauf(state: AppState) {
+private fun BetHistory(state: AppState) {
     val account by state.account.collectAsStateWithLifecycle()
     val kurse by state.wettKurse.collectAsStateWithLifecycle()
     val wetten = account.wetten
     var verlaeufe by remember { mutableStateOf<Map<String, List<Pair<Long, Double>>>?>(null) }
     LaunchedEffect(wetten.map { it.id to it.status }) {
         verlaeufe = kotlinx.coroutines.coroutineScope {
-            wetten.map { w -> async { w.id to runCatching { state.prognose.wettVerlauf(w) }.getOrDefault(emptyList()) } }.awaitAll()
+            wetten.map { w -> async { w.id to runCatching { state.prognose.betPriceHistory(w) }.getOrDefault(emptyList()) } }.awaitAll()
         }.toMap()
     }
     var zeitraum by rememberSaveable { mutableStateOf(WettZeitraum.MAX) }
@@ -768,9 +768,9 @@ private fun WettVerlauf(state: AppState) {
     val jetzt = remember(account.transactions.size, v) { System.currentTimeMillis() }
     val aktuell = remember(kurse, wetten) { wetten.filter { it.offen }.associate { it.id to (kurse[it.id] ?: it.kurs) } }
     val punkte = remember(account.transactions, v, aktuell) {
-        if (v == null) emptyList() else app.tryfolio.engine.Wetten.verlauf(account.transactions, v, aktuell, jetzt)
+        if (v == null) emptyList() else app.tryfolio.engine.Wetten.historyOf(account.transactions, v, aktuell, jetzt)
     }
-    val buchungen = remember(account.transactions) { app.tryfolio.engine.Wetten.buchungen(account.transactions) }
+    val buchungen = remember(account.transactions) { app.tryfolio.engine.Wetten.betBookings(account.transactions) }
     if (wetten.isEmpty()) return
     Column(Modifier.fillMaxWidth().padding(top = 4.dp)) {
         SectionHeader(S.pmHistory)
@@ -787,15 +787,15 @@ private fun WettVerlauf(state: AppState) {
         }
         val marken = buchungen.filter { it.t >= start }.map { b ->
             val datum = Fmt.date(b.t)
-            Marke(b.t, S.pmHistoryMark(b.tag, datum, Fmt.euro(kotlin.math.abs(b.betrag)), pmSeite(b.seite), b.titel), b.kauf)
+            Marke(b.t, S.pmHistoryMark(b.tag, datum, Fmt.parseEuroAmount(kotlin.math.abs(b.betrag)), pmSide(b.seite), b.titel), b.kauf)
         }
-        ZeitLeiste(WettZeitraum.entries.map { S.pmHistoryRange(it.tage) }, selected = zeitraum.ordinal,
+        TimeBar(WettZeitraum.entries.map { S.pmHistoryRange(it.tage) }, selected = zeitraum.ordinal,
             onSelect = { zeitraum = WettZeitraum.entries[it] }, modifier = Modifier.padding(horizontal = 12.dp))
         if (sichtbar.size < 2) {
             Text(S.pmHistoryNone, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp))
         } else {
-            VergleichsChart(
+            ComparisonChart(
                 linien = listOf(Linie(S.result, sichtbar, MaterialTheme.colorScheme.onSurface)),
                 format = { Fmt.signedEuro(it) },
                 modifier = Modifier.padding(top = 6.dp),
@@ -806,13 +806,13 @@ private fun WettVerlauf(state: AppState) {
                 nullLinie = 0.0,
             )
         }
-        HinweisInfo(S.pmHistoryNote)
+        NoteInfo(S.pmHistoryNote)
     }
 }
 
 // Row of the result card: label on the left (may wrap), value on the right level with the first line, subline small below the label.
 @Composable
-private fun KartenZeile(beschriftung: String, wert: String, farbe: androidx.compose.ui.graphics.Color? = null, unter: String? = null, betont: Boolean = false) {
+private fun DependencyCardRow(beschriftung: String, wert: String, farbe: androidx.compose.ui.graphics.Color? = null, unter: String? = null, betont: Boolean = false) {
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.Top) {
         Column(Modifier.weight(1f)) {
             Text(
@@ -835,29 +835,29 @@ private fun KartenZeile(beschriftung: String, wert: String, farbe: androidx.comp
 }
 
 @Composable
-private fun WettZeile(w: Wette, kurs: Double, onVerkaufen: (() -> Unit)?, onClick: () -> Unit) {
+private fun BetRow(w: Wette, kurs: Double, onVerkaufen: (() -> Unit)?, onClick: () -> Unit) {
     val signal = LocalSignal.current
     val wert = if (w.offen) w.anteile * kurs else w.erloes
     val ergebnis = wert - w.einsatz
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(pmText(w.titel), style = MaterialTheme.typography.titleSmall)
-            PunktText(
+            DotSeparatedText(
                 listOf(
-                    if (w.frage.isNotBlank() && w.frage != w.titel) "${pmText(w.frage)}: ${pmSeite(w.seitenName)}" else pmSeite(w.seitenName),
-                    if (w.offen) S.pmSharesAt(Fmt.qty(Math.round(w.anteile * 100) / 100.0), pmProzent(w.einstand), pmProzent(kurs)) else S.pmStatus(w.status),
+                    if (w.frage.isNotBlank() && w.frage != w.titel) "${pmText(w.frage)}: ${pmSide(w.seitenName)}" else pmSide(w.seitenName),
+                    if (w.offen) S.pmSharesAt(Fmt.qty(Math.round(w.anteile * 100) / 100.0), pmPercent(w.einstand), pmPercent(kurs)) else S.pmStatus(w.status),
                 ).joinToString("  "),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         Spacer(Modifier.width(10.dp))
         Column(horizontalAlignment = Alignment.End) {
-            Text(Fmt.euro(wert), style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false)
+            Text(Fmt.parseEuroAmount(wert), style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false)
             Text(Fmt.signedEuro(ergebnis), style = MaterialTheme.typography.bodySmall, color = signal.forChange(ergebnis), maxLines = 1, softWrap = false)
             if (onVerkaufen != null) {
                 Text(
                     S.sell, style = MaterialTheme.typography.labelMedium, color = signal.link,
-                    modifier = Modifier.offset(x = 6.dp).textKlick(6.dp, onClick = onVerkaufen).padding(horizontal = 6.dp, vertical = 4.dp),
+                    modifier = Modifier.offset(x = 6.dp).textClick(6.dp, onClick = onVerkaufen).padding(horizontal = 6.dp, vertical = 4.dp),
                 )
             }
         }
@@ -865,14 +865,14 @@ private fun WettZeile(w: Wette, kurs: Double, onVerkaufen: (() -> Unit)?, onClic
 }
 
 @Composable
-private fun VerkaufenDialog(state: AppState, w: Wette, onDismiss: () -> Unit) {
+private fun SellBetDialog(state: AppState, w: Wette, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     var laeuft by remember { mutableStateOf(false) }
     // Load bid and mid price fresh: selling is at the bid, and for thinly traded sides it is often
     // far below the displayed price
     var angebot by remember { mutableStateOf<Pair<Double, Double>?>(null) }
     var geladen by remember { mutableStateOf(false) }
-    LaunchedEffect(w.id) { angebot = state.wetteAngebot(w.id); geladen = true }
+    LaunchedEffect(w.id) { angebot = state.betOffer(w.id); geladen = true }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(S.pmSellTitle) },
@@ -880,23 +880,23 @@ private fun VerkaufenDialog(state: AppState, w: Wette, onDismiss: () -> Unit) {
             val a = angebot
             when {
                 !geladen -> Text(S.pmSellLaedt)
-                a == null -> Text(S.pmFehler("NETZ"))
+                a == null -> Text(S.pmError("NETZ"))
                 else -> Column {
                     Text(S.pmSellErloes, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(Fmt.euro(w.anteile * a.first), style = MaterialTheme.typography.headlineMedium, maxLines = 1, softWrap = false)
+                    Text(Fmt.parseEuroAmount(w.anteile * a.first), style = MaterialTheme.typography.headlineMedium, maxLines = 1, softWrap = false)
                     Spacer(Modifier.height(12.dp))
-                    VerkaufZeile(S.pmSellGeldkurs, pmProzent(a.first), null)
-                    VerkaufZeile(S.pmSellWert, Fmt.euro(w.anteile * a.second), null)
-                    VerkaufZeile(S.pmSellAbschlag, Fmt.signedEuro(-(w.anteile * (a.second - a.first)).coerceAtLeast(0.0)), LocalSignal.current.down)
+                    BetSaleRow(S.pmSellGeldkurs, pmPercent(a.first), null)
+                    BetSaleRow(S.pmSellWert, Fmt.parseEuroAmount(w.anteile * a.second), null)
+                    BetSaleRow(S.pmSellAbschlag, Fmt.signedEuro(-(w.anteile * (a.second - a.first)).coerceAtLeast(0.0)), LocalSignal.current.down)
                     // The loss or gain of the sale is shown, not only proceeds and discount individually (2538g)
-                    (w.anteile * (a.first - w.einstand)).let { VerkaufZeile(app.tryfolio.i18n.Runde10cTexte.t("pm.ergebnisVerkauf"), Fmt.signedEuro(it), LocalSignal.current.forChange(it)) }
+                    (w.anteile * (a.first - w.einstand)).let { BetSaleRow(app.tryfolio.i18n.Runde10cTexte.t("pm.ergebnisVerkauf"), Fmt.signedEuro(it), LocalSignal.current.forChange(it)) }
                 }
             }
         },
         confirmButton = {
             TextButton(enabled = !laeuft && angebot != null, onClick = {
                 laeuft = true
-                scope.launch { state.wetteVerkaufen(w.id); laeuft = false; onDismiss() }
+                scope.launch { state.sellBet(w.id); laeuft = false; onDismiss() }
             }) { Text(S.sell) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(S.cancel) } },
@@ -905,7 +905,7 @@ private fun VerkaufenDialog(state: AppState, w: Wette, onDismiss: () -> Unit) {
 
 // Row of the small table in the sell dialog: label on the left (may wrap), value on the right on one line
 @Composable
-private fun VerkaufZeile(label: String, wert: String, farbe: androidx.compose.ui.graphics.Color?) {
+private fun BetSaleRow(label: String, wert: String, farbe: androidx.compose.ui.graphics.Color?) {
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
         Spacer(Modifier.width(12.dp))
@@ -919,7 +919,7 @@ private fun VerkaufZeile(label: String, wert: String, farbe: androidx.compose.ui
 // the outcomes with yes and no button; own bets on this event; description or rules and the link to the
 // exchange. The prices reload every 30 seconds.
 @Composable
-fun PrognoseEreignisScreen(state: AppState, quelle: Prognose.Quelle, id: String, onBack: () -> Unit) {
+fun PredictionEventScreen(state: AppState, quelle: Prognose.Quelle, id: String, onBack: () -> Unit) {
     val account by state.account.collectAsStateWithLifecycle()
     val kurse by state.wettKurse.collectAsStateWithLifecycle()
     var ereignis by remember { mutableStateOf<Prognose.Ereignis?>(null) }
@@ -935,7 +935,7 @@ fun PrognoseEreignisScreen(state: AppState, quelle: Prognose.Quelle, id: String,
 
     LaunchedEffect(quelle, id) {
         while (true) {
-            val e = runCatching { state.prognose.ereignis(quelle, id, neu = ereignis != null) }.getOrNull()
+            val e = runCatching { state.prognose.eventOf(quelle, id, neu = ereignis != null) }.getOrNull()
             if (e != null) ereignis = e else if (ereignis == null) fehler = true
             delay(30_000L)
         }
@@ -944,14 +944,14 @@ fun PrognoseEreignisScreen(state: AppState, quelle: Prognose.Quelle, id: String,
     val gezeigt = e?.maerkte?.filter { it.offen }?.take(4).orEmpty()
     LaunchedEffect(e?.nummer) {
         val n = e?.nummer?.takeIf { quelle == Prognose.Quelle.POLYMARKET && it.isNotBlank() } ?: return@LaunchedEffect
-        grosseWetten = runCatching { state.prognose.grosseWetten(n) }.getOrNull()
+        grosseWetten = runCatching { state.prognose.largeBets(n) }.getOrNull()
     }
     LaunchedEffect(e?.id, e?.maerkte?.size) {
-        e?.let { x -> state.pmUebersetzen(listOf(x.titel, x.untertitel) + x.maerkte.map { it.titel }) }
+        e?.let { x -> state.translatePmTexts(listOf(x.titel, x.untertitel) + x.maerkte.map { it.titel }) }
     }
     LaunchedEffect(e?.id, bereich, gezeigt.map { it.id }) {
         gezeigt.forEach { m ->
-            val v = runCatching { state.prognose.verlauf(m, 0, bereich) }.getOrDefault(emptyList())
+            val v = runCatching { state.prognose.historyOf(m, 0, bereich) }.getOrDefault(emptyList())
             verlaeufe["${m.id}|$bereich"] = v
         }
     }
@@ -963,19 +963,19 @@ fun PrognoseEreignisScreen(state: AppState, quelle: Prognose.Quelle, id: String,
         ScreenHeader(e?.titel?.let { pmText(it) } ?: "", null, onBack)
         when {
             e == null && fehler -> EmptyHint(S.pmUnreachable)
-            e == null -> Lade(S.pmLoading)
+            e == null -> PredictionLoading(S.pmLoading)
             else -> LazyColumn(Modifier.fillMaxSize(), state = liste) {
                 item {
                     Row(Modifier.padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        EreignisBild(e, 44.dp, 12.dp)
-                        PunktText(
+                        EventImage(e, 44.dp, 12.dp)
+                        DotSeparatedText(
                             listOfNotNull(
                                 e.quelle.anzeige,
                                 // Without real money: right next to the source name
                                 if (e.quelle.wettbar) null else PrognoseQuellenTexte.t("art.kurz.${e.quelle.name}").takeIf { it.isNotBlank() },
-                                pmKategorie(e).takeIf { it.isNotBlank() },
+                                pmCategory(e).takeIf { it.isNotBlank() },
                                 e.ende.takeIf { it > 0 }?.let { S.pmEnds(Fmt.date(it)) },
-                                pmUmfang(e),
+                                pmScopeText(e),
                             ).joinToString("  "),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -989,32 +989,32 @@ fun PrognoseEreignisScreen(state: AppState, quelle: Prognose.Quelle, id: String,
                 if (meine.isNotEmpty()) {
                     item { SectionHeader(S.pmYourBets) }
                     itemsIndexed(meine, key = { _, it -> "mw-${it.id}" }) { zi, w ->
-                        MitTrenner(zi > 0) { WettZeile(w, kurse[w.id] ?: w.kurs, onVerkaufen = if (w.offen) ({ verkaufen = w }) else null) {} }
+                        WithDivider(zi > 0) { BetRow(w, kurse[w.id] ?: w.kurs, onVerkaufen = if (w.offen) ({ verkaufen = w }) else null) {} }
                     }
                 }
                 // History
                 item {
                     val linien = gezeigt.mapIndexedNotNull { i, m ->
                         val v = verlaeufe["${m.id}|$bereich"].orEmpty()
-                        if (v.size < 2) null else Linie(if (e.binaer) pmSeite(m.seiten[0].name) else pmText(m.titel), v, if (i == 0) LocalSignal.current.line else VERGLEICHS_FARBEN[(i - 1) % VERGLEICHS_FARBEN.size])
+                        if (v.size < 2) null else Linie(if (e.binaer) pmSide(m.seiten[0].name) else pmText(m.titel), v, if (i == 0) LocalSignal.current.line else VERGLEICHS_FARBEN[(i - 1) % VERGLEICHS_FARBEN.size])
                     }
                     Spacer(Modifier.height(8.dp))
                     if (linien.isEmpty()) {
                         Text(S.pmNoHistory, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 20.dp, vertical = 30.dp))
                     } else {
-                        VergleichsChart(
-                            linien, format = { pmProzent(it) }, yMin = 0.0, yMax = 1.0, hoehe = 190.dp,
+                        ComparisonChart(
+                            linien, format = { pmPercent(it) }, yMin = 0.0, yMax = 1.0, hoehe = 190.dp,
                             zeit = { if (bereich == Prognose.Bereich.TAG) Fmt.time(it) else Fmt.dayMonth(it) },
                         )
                     }
-                    ZeitLeiste(Prognose.Bereich.entries.map { S.pmRange(it) }, selected = bereich.ordinal,
+                    TimeBar(Prognose.Bereich.entries.map { S.pmRange(it) }, selected = bereich.ordinal,
                         onSelect = { bereich = Prognose.Bereich.entries[it] }, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
                 }
                 // Outcomes
                 item { SectionHeader(if (!e.binaer) S.pmOutcomes else if (e.quelle.wettbar) S.pmBet else PrognoseQuellenTexte.t("wahrscheinlichkeit")) }
                 itemsIndexed(e.maerkte.filter { it.offen }, key = { _, it -> "m-${it.id}" }) { zi, m ->
-                    MitTrenner(zi > 0) { MarktZeile(m, e.binaer, e.quelle.wettbar) { seite -> wettenAuf = m to seite } }
+                    WithDivider(zi > 0) { OutlookMarketRow(m, e.binaer, e.quelle.wettbar) { seite -> wettenAuf = m to seite } }
                 }
                 val aufgeloest = e.maerkte.filter { !it.offen }
                 if (aufgeloest.isNotEmpty() && !e.binaer) {
@@ -1024,46 +1024,46 @@ fun PrognoseEreignisScreen(state: AppState, quelle: Prognose.Quelle, id: String,
                 val gross = grosseWetten
                 if (!gross.isNullOrEmpty()) {
                     item { SectionHeader(S.pmGross) }
-                    items(gross.size, key = { "gw-$it" }) { i -> MitTrenner(i > 0) { GrosseWetteZeile(gross[i]) {} } }
+                    items(gross.size, key = { "gw-$it" }) { i -> WithDivider(i > 0) { BigBetRow(gross[i]) {} } }
                 }
                 // Description and rules
                 val text = e.beschreibung.ifBlank { e.maerkte.firstOrNull()?.regeln.orEmpty() }
                 if (text.isNotBlank()) {
                     item {
                         SectionHeader(S.pmRules)
-                        // Short rules are shown in full, long ones expand (AufklappText measures the lines)
-                        AufklappText(text, Modifier.padding(horizontal = 20.dp))
+                        // Short rules are shown in full, long ones expand (ExpandableText measures the lines)
+                        ExpandableText(text, Modifier.padding(horizontal = 20.dp))
                     }
                 }
                 if (e.link.isNotBlank()) item {
                     Text(
                         S.pmOpenAt(e.quelle.anzeige), style = MaterialTheme.typography.bodyMedium, color = LocalSignal.current.link,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp).textKlick(0.dp) { runCatching { uri.openUri(e.link) } },
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp).textClick(0.dp) { runCatching { uri.openUri(e.link) } },
                     )
                 }
-                if (e.quelle.wettbar) item { HinweisInfo(praxisNotiz()) }
+                if (e.quelle.wettbar) item { NoteInfo(pmPracticeNoteText()) }
                 else {
-                    PrognoseQuellenTexte.t("art.${e.quelle.name}").takeIf { it.isNotBlank() }?.let { n -> item { HinweisInfo(n) } }
-                    item(key = "quellen") { QuellenAnhang(pmQuellen(e.quelle)) }
+                    PrognoseQuellenTexte.t("art.${e.quelle.name}").takeIf { it.isNotBlank() }?.let { n -> item { NoteInfo(n) } }
+                    item(key = "quellen") { SourcesAppendix(pmSources(e.quelle)) }
                 }
                 item { Spacer(Modifier.height(60.dp).navigationBarsPadding()) }
             }
         }
     }
     val auswahl = wettenAuf
-    if (auswahl != null && e != null) WettBlatt(state, e, auswahl.first, auswahl.second) { wettenAuf = null }
-    verkaufen?.let { w -> VerkaufenDialog(state, w) { verkaufen = null } }
+    if (auswahl != null && e != null) BetSheet(state, e, auswahl.first, auswahl.second) { wettenAuf = null }
+    verkaufen?.let { w -> SellBetDialog(state, w) { verkaufen = null } }
 }
 
 // One outcome: title, probability, change; two buttons for the two sides with their buy price.
 @Composable
-private fun MarktZeile(m: Prognose.Markt, binaer: Boolean, wettbar: Boolean, onWetten: (Int) -> Unit) {
+private fun OutlookMarketRow(m: Prognose.Markt, binaer: Boolean, wettbar: Boolean, onWetten: (Int) -> Unit) {
     val signal = LocalSignal.current
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
         if (!binaer) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(pmText(m.titel), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                Text(pmProzent(m.chance), style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false)
+                Text(pmPercent(m.chance), style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false)
             }
             val d = m.aenderung
             if (d != null && kotlin.math.abs(d) >= 0.5) {
@@ -1073,9 +1073,9 @@ private fun MarktZeile(m: Prognose.Markt, binaer: Boolean, wettbar: Boolean, onW
             Spacer(Modifier.height(6.dp))
         } else {
             Row(verticalAlignment = Alignment.Bottom) {
-                Text(pmProzent(m.chance), style = MaterialTheme.typography.displaySmall)
+                Text(pmPercent(m.chance), style = MaterialTheme.typography.displaySmall)
                 Spacer(Modifier.width(8.dp))
-                Text(S.pmChanceOf(pmSeite(m.seiten[0].name)), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                Text(S.pmChanceOf(pmSide(m.seiten[0].name)), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 6.dp))
             }
             Spacer(Modifier.height(10.dp))
@@ -1084,7 +1084,7 @@ private fun MarktZeile(m: Prognose.Markt, binaer: Boolean, wettbar: Boolean, onW
         if (wettbar) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             m.seiten.forEachIndexed { i, s ->
                 FloatingPill(
-                    "${pmSeite(s.name)} ${pmProzent(s.kauf)}",
+                    "${pmSide(s.name)} ${pmPercent(s.kauf)}",
                     modifier = Modifier.weight(1f),
                     filled = true,
                     accent = if (i == 0) signal.up else signal.down,
@@ -1097,15 +1097,15 @@ private fun MarktZeile(m: Prognose.Markt, binaer: Boolean, wettbar: Boolean, onW
 // Place a bet: side, buy price, stake (practice money), shares and payout if it occurs.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun WettBlatt(state: AppState, e: Prognose.Ereignis, m: Prognose.Markt, seite: Int, onDismiss: () -> Unit) {
+private fun BetSheet(state: AppState, e: Prognose.Ereignis, m: Prognose.Markt, seite: Int, onDismiss: () -> Unit) {
     val account by state.account.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val s = m.seiten[seite]
     var betragText by remember { mutableStateOf("10") }
     var laeuft by remember { mutableStateOf(false) }
     // The stake is in the display currency; betrag is the euro amount of the bet
-    val eingabe = betragLesen(betragText) ?: 0.0
-    val betrag = Fmt.ausEingabe(eingabe)
+    val eingabe = parseAmountText(betragText) ?: 0.0
+    val betrag = Fmt.eurosFromInput(eingabe)
     val anteile = if (s.kauf > 0) betrag / s.kauf else 0.0
     val verfuegbar = account.frei
     val geht = betrag >= app.tryfolio.engine.Wetten.MINDESTEINSATZ && betrag <= verfuegbar + 1e-9 && !laeuft && s.kauf in 0.001..0.999
@@ -1119,7 +1119,7 @@ private fun WettBlatt(state: AppState, e: Prognose.Ereignis, m: Prognose.Markt, 
             Text(pmText(e.titel), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 20.dp))
             if (!e.binaer) Text(pmText(m.titel), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
             Text(
-                S.pmSideAt(pmSeite(s.name), pmProzent(s.kauf)), style = MaterialTheme.typography.bodyMedium,
+                S.pmSideAt(pmSide(s.name), pmPercent(s.kauf)), style = MaterialTheme.typography.bodyMedium,
                 color = if (seite == 0) LocalSignal.current.up else LocalSignal.current.down,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
             )
@@ -1132,23 +1132,23 @@ private fun WettBlatt(state: AppState, e: Prognose.Ereignis, m: Prognose.Markt, 
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
             )
             Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(5, 10, 25, 50, 100).forEach { b -> Chip(Fmt.rund(b.toDouble(), 0), active = eingabe == b.toDouble()) { betragText = b.toString() } }
+                listOf(5, 10, 25, 50, 100).forEach { b -> Chip(Fmt.rounded(b.toDouble(), 0), active = eingabe == b.toDouble()) { betragText = b.toString() } }
             }
             Spacer(Modifier.height(10.dp))
             Column(Modifier.padding(horizontal = 4.dp)) {
                 KeyValueRow(S.pmSharesLabel, Fmt.num(anteile, 2))
-                KeyValueRow(S.pmPayoutIf, Fmt.euro(anteile))
+                KeyValueRow(S.pmPayoutIf, Fmt.parseEuroAmount(anteile))
                 KeyValueRow(S.pmProfitIf, Fmt.signedEuro(anteile - betrag), LocalSignal.current.up)
-                KeyValueRow(S.available, Fmt.euro(verfuegbar))
+                KeyValueRow(S.available, Fmt.parseEuroAmount(verfuegbar))
             }
-            HinweisInfo(praxisNotiz())
+            NoteInfo(pmPracticeNoteText())
             Box(
                 Modifier.padding(horizontal = 20.dp, vertical = 8.dp).fillMaxWidth().height(56.dp).clip(RoundedCornerShape(Radius.chip))
                     .background(if (geht) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surfaceContainerHigh)
                     .clickable(enabled = geht) {
                         laeuft = true
                         scope.launch {
-                            val ok = state.wetteKaufen(e, m, seite, betrag)
+                            val ok = state.buyBet(e, m, seite, betrag)
                             laeuft = false
                             if (ok) onDismiss()
                         }
@@ -1163,4 +1163,4 @@ private fun WettBlatt(state: AppState, e: Prognose.Ereignis, m: Prognose.Markt, 
 }
 
 // One share pays 1 euro of practice money; in the app's display currency the amount is in that currency (round 10a)
-private fun praxisNotiz(): String = S.pmPracticeNote.replace("1 €", Fmt.euro(1.0)).replace("€1", Fmt.euro(1.0))
+private fun pmPracticeNoteText(): String = S.pmPracticeNote.replace("1 €", Fmt.parseEuroAmount(1.0)).replace("€1", Fmt.parseEuroAmount(1.0))

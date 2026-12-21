@@ -26,7 +26,7 @@ import app.tryfolio.market.Symbols
 
 // Text at full font size, wraps if it does not fit on one line. Readable text never gets smaller.
 @Composable
-fun VollText(
+fun FullText(
     text: String,
     modifier: Modifier = Modifier,
     style: TextStyle = LocalTextStyle.current,
@@ -37,7 +37,7 @@ fun VollText(
 // Font shrinks at most to half until the line fits. Only for numbers in graphics and the large
 // total on the home page, never for body text. Only the fitting size is drawn so that nothing jumps.
 @Composable
-fun SchrumpfText(
+fun ShrinkingText(
     text: String,
     modifier: Modifier = Modifier,
     style: TextStyle = LocalTextStyle.current,
@@ -70,7 +70,7 @@ private val FONDS_ZUSATZ = Regex(
 )
 
 // „Sprott Junior Copper Miners UCITS ETF“ becomes „Sprott Junior Copper Miners“. Company names stay as they are.
-fun kurzerFondsname(name: String): String {
+fun shortFundName(name: String): String {
     if (!FONDS.containsMatchIn(name)) return name
     val kurz = name.replace(FONDS_ZUSATZ, " ").replace(Regex("\\s*[-–]\\s*$"), "").replace(Regex("\\s+"), " ").trim().trimEnd('-', '–', ',').trim()
     return kurz.ifBlank { name }
@@ -83,11 +83,11 @@ private val RECHTSFORM = Regex(
 
 // Versions of a name, longest first: the whole name, without fund trimmings, without the legal form at the end, without "The".
 // Every version is a complete name; no word of the name is dropped and no word is cut off.
-fun namensKuerzungen(name: String): List<String> {
+fun nameAbbreviations(name: String): List<String> {
     // [scrolling] Pure function of the name, but with several regexes per call: memoized so that a row that is
     // recreated while scrolling does not calculate from scratch every time
     synchronized(KUERZUNGS_SPEICHER) { KUERZUNGS_SPEICHER[name] }?.let { return it }
-    val neu = namensKuerzungenRechnen(name)
+    val neu = computeNameAbbreviations(name)
     // Full: start over (simple storage without ranking, also runs in the iOS version)
     synchronized(KUERZUNGS_SPEICHER) { if (KUERZUNGS_SPEICHER.size >= 3000) KUERZUNGS_SPEICHER.clear(); KUERZUNGS_SPEICHER[name] = neu }
     return neu
@@ -101,7 +101,7 @@ internal object TextBreiten {
     private data class Schluessel(val text: String, val stil: TextStyle, val dichte: Density)
     private val speicher = HashMap<Schluessel, Int>()
 
-    fun breite(messer: TextMeasurer, text: String, stil: TextStyle, dichte: Density): Int {
+    fun breadthOf(messer: TextMeasurer, text: String, stil: TextStyle, dichte: Density): Int {
         val k = Schluessel(text, stil, dichte)
         synchronized(speicher) { speicher[k] }?.let { return it }
         val b = messer.measure(text, stil, maxLines = 1, softWrap = false).size.width
@@ -110,11 +110,11 @@ internal object TextBreiten {
     }
 }
 
-private fun namensKuerzungenRechnen(name: String): List<String> {
+private fun computeNameAbbreviations(name: String): List<String> {
     val aus = LinkedHashSet<String>()
     var n = name.trim()
     aus += n
-    n = kurzerFondsname(n); aus += n
+    n = shortFundName(n); aus += n
     while (true) {
         val ohne = n.replace(RECHTSFORM, "").trim().trimEnd(',', '-', '–', '&').trim()
         if (ohne.isEmpty() || ohne == n) break
@@ -128,7 +128,7 @@ private fun namensKuerzungenRechnen(name: String): List<String> {
 // on one line is shown (whole name, without fund trimmings, without legal form). If none fits, the shortest version
 // wraps and is shown in full. zusatz always remains.
 @Composable
-fun NamenText(
+fun NameText(
     name: String,
     modifier: Modifier = Modifier,
     style: TextStyle = LocalTextStyle.current,
@@ -141,10 +141,10 @@ fun NamenText(
         val breite = constraints.maxWidth
         val text = remember(name, zusatz, breite, style) {
             // A date in the name ("04. Dez.") never wraps between day and month
-            val ganz = app.tryfolio.engine.RoemischeZiffern.korrigieren(app.tryfolio.engine.Runde14z.datumZusammen(name))
-            val k = namensKuerzungen(ganz)
+            val ganz = app.tryfolio.engine.RoemischeZiffern.fixRomanNumerals(app.tryfolio.engine.Runde14z.joinedDate(name))
+            val k = nameAbbreviations(ganz)
             if (breite == Constraints.Infinity) ganz + zusatz
-            else (k.firstOrNull { TextBreiten.breite(messer, it + zusatz, style, dichte) <= breite } ?: k.lastOrNull() ?: ganz) + zusatz
+            else (k.firstOrNull { TextBreiten.breadthOf(messer, it + zusatz, style, dichte) <= breite } ?: k.lastOrNull() ?: ganz) + zusatz
         }
         Text(text, style = style, color = color)
     }
@@ -152,7 +152,7 @@ fun NamenText(
 
 // The first version that fits on one line at full font size. If none fits, the last one wraps.
 @Composable
-fun PassenderText(
+fun FittingText(
     kandidaten: List<String>,
     modifier: Modifier = Modifier,
     style: TextStyle = LocalTextStyle.current,
@@ -164,16 +164,16 @@ fun PassenderText(
         val breite = constraints.maxWidth
         val text = remember(kandidaten, breite, style) {
             if (breite == Constraints.Infinity) kandidaten.firstOrNull().orEmpty()
-            else kandidaten.firstOrNull { TextBreiten.breite(messer, it, style, dichte) <= breite } ?: kandidaten.lastOrNull().orEmpty()
+            else kandidaten.firstOrNull { TextBreiten.breadthOf(messer, it, style, dichte) <= breite } ?: kandidaten.lastOrNull().orEmpty()
         }
-        VollText(text, style = style, color = color)
+        FullText(text, style = style, color = color)
     }
 }
 
 // Large amount while typing (savings plan, order, transfer, alarm): single line at full size, number and
 // unit are held together by the non-breaking space (5.94).
 @Composable
-fun BetragText(
+fun AmountText(
     text: String,
     modifier: Modifier = Modifier,
     style: TextStyle = LocalTextStyle.current,
@@ -183,4 +183,4 @@ fun BetragText(
 }
 
 // Catalogue name as on the security's page, otherwise the shortened name from the exchange.
-fun kurzName(symbol: String, name: String): String = Symbols.find(symbol)?.name ?: kurzerFondsname(name.ifBlank { symbol })
+fun abbreviatedName(symbol: String, name: String): String = Symbols.find(symbol)?.name ?: shortFundName(name.ifBlank { symbol })

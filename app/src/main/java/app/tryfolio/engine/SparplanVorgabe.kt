@@ -9,12 +9,12 @@ object SparplanVorgabe {
     const val UHRZEIT = -1
 
     // Selectable execution days per interval; weekly and biweekly have no selectable day.
-    fun tage(interval: PlanInterval): List<Int> = when (interval) {
+    fun daysOf(interval: PlanInterval): List<Int> = when (interval) {
         PlanInterval.MONTHLY -> listOf(2, 9, 16, 23)
         PlanInterval.QUARTERLY -> listOf(2, 16)
         PlanInterval.WEEKLY, PlanInterval.BIWEEKLY -> emptyList()
     }
 
     // Day after a change of interval: stays if it is selectable there, otherwise the default.
-    fun tagFuer(interval: PlanInterval, tag: Int): Int = if (tag in tage(interval)) tag else TAG
+    fun validDayFor(interval: PlanInterval, tag: Int): Int = if (tag in daysOf(interval)) tag else TAG
 }

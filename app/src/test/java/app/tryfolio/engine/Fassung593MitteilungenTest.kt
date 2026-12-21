@@ -5,43 +5,43 @@ package app.tryfolio.engine
 
 import app.tryfolio.data.MITTEILUNG_WICHTIGE
 import app.tryfolio.data.Settings
-import app.tryfolio.data.glockenLesen
-import app.tryfolio.data.rueckblickMitteilungLesen
+import app.tryfolio.data.readBells
+import app.tryfolio.data.readReviewNotification
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class Fassung593MitteilungenTest {
 
-    @Test fun glockenGefolgtKUndIWerdenEntfernt() {
-        assertEquals("n:x\nr:y", glockenLesen("k:a|b\ni:12\nn:x\nr:y\nk:z", "k:a|b\ni:12\nk:z", false))
+    @Test fun followedKAndIBellsAreRemoved() {
+        assertEquals("n:x\nr:y", readBells("k:a|b\ni:12\nn:x\nr:y\nk:z", "k:a|b\ni:12\nk:z", false))
     }
 
-    @Test fun nichtGefolgteGlockeBleibt() {
-        assertEquals("k:q\nn:x", glockenLesen("k:q\nn:x", "k:a|b", false))
+    @Test fun unfollowedBellStays() {
+        assertEquals("k:q\nn:x", readBells("k:q\nn:x", "k:a|b", false))
     }
 
-    @Test fun mitMarkerBleibtAlles() {
-        assertEquals("k:a|b\nn:x", glockenLesen("k:a|b\nn:x", "k:a|b", true))
+    @Test fun everythingStaysWithMarker() {
+        assertEquals("k:a|b\nn:x", readBells("k:a|b\nn:x", "k:a|b", true))
     }
 
-    @Test fun leereEingabe() {
-        assertEquals("", glockenLesen("", "k:a|b", false))
+    @Test fun emptyInput() {
+        assertEquals("", readBells("", "k:a|b", false))
     }
 
-    @Test fun rueckblickVorMarkerImmerAus() {
-        assertEquals(false, rueckblickMitteilungLesen(true, false))
+    @Test fun reviewAlwaysOffBeforeMarker() {
+        assertEquals(false, readReviewNotification(true, false))
     }
 
-    @Test fun rueckblickOhneGespeicherteWahlAus() {
-        assertEquals(false, rueckblickMitteilungLesen(null, true))
+    @Test fun reviewOffWithoutStoredChoice() {
+        assertEquals(false, readReviewNotification(null, true))
     }
 
-    @Test fun rueckblickGespeicherteWahlGilt() {
-        assertEquals(true, rueckblickMitteilungLesen(true, true))
-        assertEquals(false, rueckblickMitteilungLesen(false, true))
+    @Test fun storedReviewChoiceApplies() {
+        assertEquals(true, readReviewNotification(true, true))
+        assertEquals(false, readReviewNotification(false, true))
     }
 
-    @Test fun vorgabenAbWerk() {
+    @Test fun factoryDefaults() {
         assertEquals(false, Settings().rueckblickMitteilung)
         assertEquals(MITTEILUNG_WICHTIGE, Settings().newsMitteilung)
     }

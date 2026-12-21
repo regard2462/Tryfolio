@@ -19,7 +19,7 @@ class ArcticShiftApi(
     private val anfrage: suspend (url: String, kopf: Map<String, String>) -> MarketApi.Antwort,
     private val kontingent: Abrufkontingent,
 ) {
-    constructor(api: MarketApi, kontingent: Abrufkontingent) : this({ url, kopf -> api.anfrage(url, kopf) }, kontingent)
+    constructor(api: MarketApi, kontingent: Abrufkontingent) : this({ url, kopf -> api.buildRequest(url, kopf) }, kontingent)
 
     companion object {
         const val BASIS = "https://arctic-shift.photon-reddit.com"
@@ -31,34 +31,34 @@ class ArcticShiftApi(
         private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
 
         // Search term: the short name of the company („Novo Nordisk“), otherwise the ticker without the exchange suffix.
-        fun frage(symbol: String, name: String): String {
-            val kurz = RedditAuswertung.kurzname(name)
+        fun searchQuery(symbol: String, name: String): String {
+            val kurz = RedditAuswertung.shortSecurityName(name)
             return kurz.takeIf { it.length >= 2 } ?: symbol.substringBefore('.').substringBefore('-')
         }
 
         // Search in a subreddit, newest first, last 30 days.
-        fun suchAdresse(sub: String, frage: String): String =
+        fun searchUrl(sub: String, frage: String): String =
             "$BASIS/api/posts/search?subreddit=${enc(sub)}&query=${enc(frage)}&after=30d&limit=$LIMIT&sort=desc"
 
         // Latest posts of a subreddit; vor: only posts up to one second after this time (milliseconds), so two
         // pages overlap slightly, the identifier removes duplicates.
-        fun neuAdresse(sub: String, vor: Long? = null): String =
+        fun newPostsUrl(sub: String, vor: Long? = null): String =
             "$BASIS/api/posts/search?subreddit=${enc(sub)}&limit=$LIMIT&sort=desc" +
                 (vor?.let { "&before=" + app.tryfolio.engine.KiForen.iso(it + 1_000L) } ?: "")
 
         // Oldest timestamp of an answer (milliseconds), also of discarded entries; null without entries.
-        fun aeltesteMs(text: String): Long? = runCatching {
+        fun oldestPostMillis(text: String): Long? = runCatching {
             ((json.parseToJsonElement(text) as? JsonObject)?.get("data") as? JsonArray)?.mapNotNull { e ->
                 (e as? JsonObject)?.get("created_utc").text()?.toDoubleOrNull()?.let { (it * 1000).toLong() }
             }?.minOrNull()
         }.getOrNull()
 
         // Number of entries of an answer before filtering out.
-        fun rohAnzahl(text: String): Int = runCatching { ((json.parseToJsonElement(text) as? JsonObject)?.get("data") as? JsonArray)?.size ?: 0 }.getOrDefault(0)
+        fun rawPostCount(text: String): Int = runCatching { ((json.parseToJsonElement(text) as? JsonObject)?.get("data") as? JsonArray)?.size ?: 0 }.getOrDefault(0)
 
         // Posts of an answer („data“ as a list); without pinned posts and without posts rated 18+. The API
         // names no permalink, the link leads to the post via the identifier.
-        fun beitraegeLesen(text: String): List<Beitrag>? = runCatching {
+        fun parsePosts(text: String): List<Beitrag>? = runCatching {
             val daten = (json.parseToJsonElement(text) as? JsonObject)?.get("data") as? JsonArray ?: return null
             daten.mapNotNull { e ->
                 val d = e as? JsonObject ?: return@mapNotNull null
@@ -85,19 +85,19 @@ class ArcticShiftApi(
     // gekappt: the list does not reach back to bis and is not at its end, older ones are missing.
     class Neueste(val beitraege: List<Beitrag>, val gekappt: Boolean)
 
-    suspend fun neueste(sub: String, bis: Long, jetzt: Long = System.currentTimeMillis(), maxSeiten: Int = 5): Neueste? {
+    suspend fun latestNews(sub: String, bis: Long, jetzt: Long = System.currentTimeMillis(), maxSeiten: Int = 5): Neueste? {
         if (jetzt < pauseBis) return null
         val alle = ArrayList<Beitrag>()
         var vor: Long? = null
         for (n in 1..maxSeiten) {
-            val w = kontingent.warten(Abrufkontingent.ARCTIC)
+            val w = kontingent.waitTimeFor(Abrufkontingent.ARCTIC)
             if (w > 0) kotlinx.coroutines.delay(w)
             // Wait out the quota (20 per minute) for many pages instead of skipping forums; stop after about 90 seconds
             var gewartet = 0
-            while (!kontingent.erlaubt(Abrufkontingent.ARCTIC) && gewartet < 30) { kotlinx.coroutines.delay(3_000L); gewartet++ }
-            if (!kontingent.erlaubt(Abrufkontingent.ARCTIC)) return if (n == 1) null else Neueste(alle, true)
-            kontingent.buchen(Abrufkontingent.ARCTIC)
-            val a = anfrage(neuAdresse(sub, vor), emptyMap())
+            while (!kontingent.allowed(Abrufkontingent.ARCTIC) && gewartet < 30) { kotlinx.coroutines.delay(3_000L); gewartet++ }
+            if (!kontingent.allowed(Abrufkontingent.ARCTIC)) return if (n == 1) null else Neueste(alle, true)
+            kontingent.bookEntry(Abrufkontingent.ARCTIC)
+            val a = anfrage(newPostsUrl(sub, vor), emptyMap())
             // 403, 429 or a check page: the source is given up for this run, no second attempt
             val seite = a.text?.trimStart().orEmpty()
             if (a.code == 403 || a.code == 429 || (a.ok && seite.startsWith("<"))) {
@@ -106,11 +106,11 @@ class ArcticShiftApi(
                 return if (n == 1) null else Neueste(alle, true)
             }
             val text = a.text?.takeIf { a.ok }
-            val liste = text?.let(::beitraegeLesen)
+            val liste = text?.let(::parsePosts)
             if (text == null || liste == null) return if (n == 1) null else Neueste(alle, true)
             alle += liste
-            val roh = rohAnzahl(text)
-            val aelteste = aeltesteMs(text)
+            val roh = rawPostCount(text)
+            val aelteste = oldestPostMillis(text)
             if (roh < LIMIT || aelteste == null || aelteste <= bis) return Neueste(alle, false)
             // No new page: the server ignored before
             if (vor != null && aelteste >= vor - 1_000L) return Neueste(alle, true)
@@ -132,20 +132,20 @@ class ArcticShiftApi(
         var erreicht = 0
         var gekappt = false
         for (sub in subs) {
-            val w = kontingent.warten(Abrufkontingent.ARCTIC)
+            val w = kontingent.waitTimeFor(Abrufkontingent.ARCTIC)
             if (w > 0) kotlinx.coroutines.delay(w)
-            if (!kontingent.erlaubt(Abrufkontingent.ARCTIC)) break
-            kontingent.buchen(Abrufkontingent.ARCTIC)
-            val a = anfrage(suchAdresse(sub, frage), emptyMap())
+            if (!kontingent.allowed(Abrufkontingent.ARCTIC)) break
+            kontingent.bookEntry(Abrufkontingent.ARCTIC)
+            val a = anfrage(searchUrl(sub, frage), emptyMap())
             if (a.code == 429) {
                 val sekunden = a.kopf["retry-after"]?.toLongOrNull() ?: 60L
                 pauseBis = System.currentTimeMillis() + sekunden.coerceIn(10L, 600L) * 1000L
                 break
             }
             // A search that breaks off in a very active subreddit does not count as reached
-            val liste = a.text?.takeIf { a.ok }?.let(::beitraegeLesen) ?: continue
+            val liste = a.text?.takeIf { a.ok }?.let(::parsePosts) ?: continue
             erreicht++
-            if ((a.text?.let(::rohAnzahl) ?: 0) >= LIMIT) gekappt = true
+            if ((a.text?.let(::rawPostCount) ?: 0) >= LIMIT) gekappt = true
             alle += liste
         }
         return if (erreicht == 0) null else Ergebnis(alle, erreicht, gekappt)

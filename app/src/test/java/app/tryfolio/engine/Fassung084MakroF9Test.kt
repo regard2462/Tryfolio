@@ -15,7 +15,7 @@ import java.time.LocalDate
 class Fassung084MakroF9Test {
 
     @Test
-    fun fiscalDataTgaLiestClosingBalanceUndVeraenderung() {
+    fun fiscalDataTgaReadsClosingBalanceAndChange() {
         val json = """
             {"data":[
                 {"record_date":"2026-11-20","account_type":"Treasury General Account (TGA) Opening Balance","close_today_bal":"null","open_today_bal":"891223"},
@@ -24,18 +24,18 @@ class Fassung084MakroF9Test {
                 {"record_date":"2026-11-19","account_type":"Treasury General Account (TGA) Closing Balance","close_today_bal":"891223","open_today_bal":"895000"}
             ]}
         """.trimIndent()
-        val stand = UsLiquiditaetApi.tgaLesen(json)
+        val stand = UsLiquiditaetApi.parseTga(json)
         assertNotNull(stand)
         assertEquals("2026-11-20", stand!!.datum)
         assertEquals(880.764, stand.bestandMrd, 1e-6)
         assertEquals(-10.459, stand.aenderungMrd!!, 1e-6)
 
-        assertNull(UsLiquiditaetApi.tgaLesen("{\"data\":[]}"))
-        assertNull(UsLiquiditaetApi.tgaLesen("ungueltig"))
+        assertNull(UsLiquiditaetApi.parseTga("{\"data\":[]}"))
+        assertNull(UsLiquiditaetApi.parseTga("ungueltig"))
     }
 
     @Test
-    fun fiscalDataAuktionenFiltertNullUndBevorzugtNotesUndBonds() {
+    fun fiscalDataAuctionsFilterNullAndPreferNotesAndBonds() {
         val json = """
             {"data":[
                 {"issue_date":"2026-10-30","security_type":"Note","security_term":"5-Year","bid_to_cover_ratio":"null","high_yield":"null","offering_amt":"26000000000"},
@@ -44,7 +44,7 @@ class Fassung084MakroF9Test {
                 {"issue_date":"2026-10-15","security_type":"Bond","security_term":"30-Year","bid_to_cover_ratio":"2.450000","high_yield":"5.4800","high_investment_rate":"null","offering_amt":"22000000000"}
             ]}
         """.trimIndent()
-        val liste = UsLiquiditaetApi.auktionenLesen(json)
+        val liste = UsLiquiditaetApi.parseAuctions(json)
         assertEquals(2, liste.size)
         assertEquals("Note", liste[0].typ)
         assertEquals("9-Year 10-Month", liste[0].laufzeit)
@@ -59,14 +59,14 @@ class Fassung084MakroF9Test {
                 {"issue_date":"2026-10-20","security_type":"Bill","security_term":"13-Week","bid_to_cover_ratio":"2.68","high_yield":"null","high_investment_rate":"4.185","offering_amt":"95000000000"}
             ]}
         """.trimIndent()
-        val billListe = UsLiquiditaetApi.auktionenLesen(nurBills)
+        val billListe = UsLiquiditaetApi.parseAuctions(nurBills)
         assertEquals(1, billListe.size)
         assertEquals(4.185, billListe[0].renditeProzent, 1e-6)
-        assertTrue(UsLiquiditaetApi.auktionenLesen("kein json").isEmpty())
+        assertTrue(UsLiquiditaetApi.parseAuctions("kein json").isEmpty())
     }
 
     @Test
-    fun nyFedSofrRrpUndKombinierteLiquiditaetskennzahl() {
+    fun nyFedSofrRrpAndCombinedLiquidityMetric() {
         val sofrJson = """
             { "refRates": [ { "effectiveDate": "2026-11-23", "type": "SOFR", "percentRate": 3.92, "volumeInBillions": 3173 } ] }
         """.trimIndent()
@@ -77,12 +77,12 @@ class Fassung084MakroF9Test {
             ] } }
         """.trimIndent()
 
-        val sofr = UsLiquiditaetApi.sofrLesen(sofrJson)!!
+        val sofr = UsLiquiditaetApi.parseSofr(sofrJson)!!
         assertEquals("2026-11-23", sofr.datum)
         assertEquals(3.92, sofr.satzProzent, 1e-6)
         assertEquals(3173.0, sofr.volumenMrd!!, 1e-6)
 
-        val rrp = UsLiquiditaetApi.rrpLesen(rrpJson)!!
+        val rrp = UsLiquiditaetApi.parseRrp(rrpJson)!!
         assertEquals("2026-11-23", rrp.datum)
         assertEquals(0.35, rrp.volumenMrd, 1e-6)
         assertEquals(-0.051, rrp.aenderungMrd!!, 1e-6)
@@ -100,12 +100,12 @@ class Fassung084MakroF9Test {
         )
         assertEquals(UsLiquiditaetApi.LiquiditaetsLage.ENTZIEHEND, entziehend.lage)
 
-        assertNull(UsLiquiditaetApi.sofrLesen("{}"))
-        assertNull(UsLiquiditaetApi.rrpLesen("{}"))
+        assertNull(UsLiquiditaetApi.parseSofr("{}"))
+        assertNull(UsLiquiditaetApi.parseRrp("{}"))
     }
 
     @Test
-    fun treasuryTicMajorForeignHoldersLiestTopLaenderOhneSummenzeilen() {
+    fun treasuryTicReadsTopCountriesWithoutTotalRows() {
         val txt = """
                                              MAJOR FOREIGN HOLDERS OF TREASURY SECURITIES
                                                        (in billions of dollars)
@@ -122,7 +122,7 @@ All Other                        420.0   410.0   405.0   400.0   395.0   390.0  
 Grand Total                     7402.5  7314.6  7272.8  7134.4  7296.9  7509.0  7501.0  7430.8  7421.2  7455.3  7610.7  7712.7  7662.3
         """.trimIndent()
 
-        val tic = UsLiquiditaetApi.ticLesen(txt)
+        val tic = UsLiquiditaetApi.parseTic(txt)
         assertNotNull(tic)
         assertEquals("Jan 2026", tic!!.standLabel)
         assertEquals(4, tic.top.size)
@@ -133,11 +133,11 @@ Grand Total                     7402.5  7314.6  7272.8  7134.4  7296.9  7509.0  
         assertEquals("China, Mainland", tic.top[1].land)
         assertEquals(-7.7, tic.top[1].aenderungMonatMrd!!, 1e-6)
         assertTrue(tic.top.none { it.land.contains("Total") || it.land.contains("Other") })
-        assertNull(UsLiquiditaetApi.ticLesen("ohne tabelle"))
+        assertNull(UsLiquiditaetApi.parseTic("ohne tabelle"))
     }
 
     @Test
-    fun snbRendoblimSchweizerZinskurveUndAnleihenIntegration() {
+    fun snbRendoblimSwissYieldCurveAndBondIntegration() {
         val csv = """
             "CubeId";"rendoblim"
             "PublishingDate";"2026-10-01 14:29"
@@ -159,14 +159,14 @@ Grand Total                     7402.5  7314.6  7272.8  7134.4  7296.9  7509.0  
             "2026-10";"30J";"0.564"
         """.trimIndent()
 
-        val kurven = SnbZinskurveApi.kurvenLesen(csv)
+        val kurven = SnbZinskurveApi.parseSnbCurves(csv)
         assertEquals(3, kurven.size)
-        val vergleich = SnbZinskurveApi.vergleichLesen(csv)!!
+        val vergleich = SnbZinskurveApi.parseSnbComparison(csv)!!
         assertEquals(LocalDate.of(2026, 10, 1).toEpochDay(), vergleich.heute.tag)
         assertEquals(9, vergleich.heute.punkte.size)
-        assertEquals(-0.096, vergleich.heute.wert(365)!!, 1e-9)
-        assertEquals(0.378, vergleich.heute.wert(3650)!!, 1e-9)
-        assertEquals(0.564, vergleich.heute.wert(30 * 365)!!, 1e-9)
+        assertEquals(-0.096, vergleich.heute.valueFor(365)!!, 1e-9)
+        assertEquals(0.378, vergleich.heute.valueFor(3650)!!, 1e-9)
+        assertEquals(0.564, vergleich.heute.valueFor(30 * 365)!!, 1e-9)
         assertNotNull(vergleich.monat)
         assertEquals(LocalDate.of(2026, 9, 1).toEpochDay(), vergleich.monat!!.tag)
         assertNotNull(vergleich.jahr)
@@ -174,25 +174,25 @@ Grand Total                     7402.5  7314.6  7272.8  7134.4  7296.9  7509.0  
 
         // integration into market curves & bonds
         assertTrue("CH" in Marktkurven.TAEGLICH)
-        assertEquals(Marktkurven.ALTER_MONAT, Marktkurven.maxAlter("CH", true))
+        assertEquals(Marktkurven.ALTER_MONAT, Marktkurven.maxCurveAge("CH", true))
         val heute = LocalDate.of(2026, 11, 20)
         val z = Marktkurven.Zinskurven(laender = mapOf("CH" to vergleich))
-        assertNotNull(Anleihen.kurve(z, Anleihen.Aussteller.CH, heute.toEpochDay()))
-        val angebot = Anleihen.angebot(z, heute)
+        assertNotNull(Anleihen.curveFor(z, Anleihen.Aussteller.CH, heute.toEpochDay()))
+        val angebot = Anleihen.offerOf(z, heute)
         assertEquals(listOf(1, 2, 3, 4, 5, 7, 10, 20, 30), angebot.map { it.anleihe.laufzeit })
         val ch10 = angebot.first { it.anleihe.laufzeit == 10 }.anleihe
         val quote = Anleihen.quote(ch10, heute, z, mapOf("CHF" to 0.94), 0L)
         assertNotNull(quote)
         assertEquals("CHF", quote!!.nativeCurrency)
-        assertTrue(AnleihenTexte.kurve(true, Anleihen.Aussteller.CH).contains("Schweizerische"))
-        assertTrue(AnleihenTexte.kurve(false, Anleihen.Aussteller.CH).contains("Swiss National Bank"))
+        assertTrue(AnleihenTexte.curveFor(true, Anleihen.Aussteller.CH).contains("Schweizerische"))
+        assertTrue(AnleihenTexte.curveFor(false, Anleihen.Aussteller.CH).contains("Swiss National Bank"))
         assertTrue(UsLiquiditaetTexte.text(true, "titel").isNotEmpty())
         assertTrue(UsLiquiditaetTexte.text(false, "titel").isNotEmpty())
-        assertTrue(SnbZinskurveApi.kurvenLesen("<html>fehler</html>").isEmpty())
+        assertTrue(SnbZinskurveApi.parseSnbCurves("<html>fehler</html>").isEmpty())
     }
 
     @Test
-    fun snbRendeiduebdTageswerteNurBundesobligationen() {
+    fun snbRendeiduebdDailyValuesOnlyFederalBonds() {
         val csv = """
             "CubeId";"rendeiduebd"
             "PublishingDate";"2026-11-02 14:30"
@@ -212,18 +212,18 @@ Grand Total                     7402.5  7314.6  7272.8  7134.4  7296.9  7509.0  
             "2026-10-30";"GBA";"10J";"1.121"
         """.trimIndent()
 
-        val vergleich = SnbZinskurveApi.vergleichLesen(csv)!!
+        val vergleich = SnbZinskurveApi.parseSnbComparison(csv)!!
         assertEquals(LocalDate.of(2026, 10, 30).toEpochDay(), vergleich.heute.tag)
         assertEquals(5, vergleich.heute.punkte.size)
-        assertEquals(0.505, vergleich.heute.wert(3650)!!, 1e-9)
+        assertEquals(0.505, vergleich.heute.valueFor(3650)!!, 1e-9)
         assertEquals(LocalDate.of(2026, 9, 30).toEpochDay(), vergleich.monat!!.tag)
         assertEquals(LocalDate.of(2025, 10, 30).toEpochDay(), vergleich.jahr!!.tag)
-        val adresse = SnbZinskurveApi.adresse(LocalDate.of(2026, 11, 27))
+        val adresse = SnbZinskurveApi.addressFrom(LocalDate.of(2026, 11, 27))
         assertTrue(adresse.contains("/rendeiduebd/") && adresse.contains("fromDate=2025-10-23") && adresse.contains("dimSel=D0(CHF)"))
     }
 
     @Test
-    fun ticTable5TabgetrenntUndEurostatNeueHvpiReihe() {
+    fun ticTable5TabSeparatedAndNewEurostatHicpSeries() {
         val t = "\t"
         val werte = (0 until 13).joinToString(t) { "%.1f".format(java.util.Locale.ROOT, 1000.0 - it) }
         val txt = listOf(
@@ -236,14 +236,14 @@ Grand Total                     7402.5  7314.6  7272.8  7134.4  7296.9  7509.0  
             "Grand Total${t}9000.0${t}8900.0",
             "Japan${t}1.0",
         ).joinToString("\r\n")
-        val tic = UsLiquiditaetApi.ticLesen(txt)!!
+        val tic = UsLiquiditaetApi.parseTic(txt)!!
         assertEquals("Sep 2026", tic.standLabel)
         assertEquals(listOf("Japan", "United Kingdom"), tic.top.map { it.land })
         assertEquals(1.0, tic.top[0].aenderungMonatMrd!!, 1e-9)
         assertEquals(12.0, tic.top[0].aenderungJahrMrd!!, 1e-9)
         assertEquals(-8.7, tic.top[1].aenderungMonatMrd!!, 1e-9)
 
-        assertTrue(app.tryfolio.market.EurostatApi.hvpiAdresse("CZ").contains("prc_hicp_minr?geo=CZ&coicop18=TOTAL&unit=RCH_A"))
+        assertTrue(app.tryfolio.market.EurostatApi.hicpUrl("CZ").contains("prc_hicp_minr?geo=CZ&coicop18=TOTAL&unit=RCH_A"))
         val js = """{"version":"2.0","class":"dataset","value":{"0":2.2,"1":2.1},"id":["freq","unit","coicop18","geo","time"],"size":[1,1,1,1,2],
             "dimension":{"freq":{"category":{"index":{"M":0}}},"unit":{"category":{"index":{"RCH_A":0}}},"coicop18":{"category":{"index":{"TOTAL":0}}},
             "geo":{"category":{"index":{"CZ":0}}},"time":{"category":{"index":{"2026-09":0,"2026-10":1}}}}}"""

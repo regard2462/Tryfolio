@@ -27,7 +27,7 @@ class Fassung591ChartTest {
     private fun tx(id: String, ts: Long, type: TxType, qty: Double, price: Double, symbol: String = "AAPL", key: String = symbol, amount: Double = 0.0, derivative: Derivative? = null) =
         Transaction(id = id, ts = ts, type = type, title = symbol, qty = qty, price = price, symbol = symbol, key = key, amount = amount, derivative = derivative)
 
-    @Test fun markenJeTagUndArt() {
+    @Test fun marksPerDayAndKind() {
         val ko = Derivative("ko1", "AAPL", "Apple", DerivativeKind.KO_LONG, strike = 150.0, barrier = 165.0, ccy = "USD")
         val acc = Account(
             transactions = listOf(
@@ -41,7 +41,7 @@ class Fassung591ChartTest {
                 Transaction(id = "g", ts = t0, type = TxType.DEPOSIT, title = "", amount = 1000.0),
             ),
         )
-        val e = EigeneMarken.fuer(acc, "AAPL", emptyMap())
+        val e = EigeneMarken.forItem(acc, "AAPL", emptyMap())
         assertEquals(3, e.marken.size)
         val kauf = e.marken[0]
         assertEquals(EigeneMarken.Art.KAUF, kauf.art)
@@ -52,11 +52,11 @@ class Fassung591ChartTest {
         assertEquals(EigeneMarken.Art.VERKAUF, e.marken[1].art)
         assertEquals(EigeneMarken.Art.DIVIDENDE, e.marken[2].art)
         assertEquals(1.5, e.marken[2].betrag, 1e-9)
-        assertEquals(1, EigeneMarken.amTag(e.marken, t0 + 5 * tag + 3_600_000).size)
-        assertTrue(EigeneMarken.amTag(e.marken, t0 + 3 * tag).isEmpty())
+        assertEquals(1, EigeneMarken.snappedToDay(e.marken, t0 + 5 * tag + 3_600_000).size)
+        assertTrue(EigeneMarken.snappedToDay(e.marken, t0 + 3 * tag).isEmpty())
     }
 
-    @Test fun linienInEuro() {
+    @Test fun linesInEuros() {
         val ko = Derivative("ko1", "AAPL", "Apple", DerivativeKind.KO_LONG, strike = 150.0, barrier = 165.0, ccy = "USD")
         val weg = Derivative("ko2", "AAPL", "Apple", DerivativeKind.KO_SHORT, barrier = 300.0, ccy = "USD", knockedOutAt = 5L)
         val faktor = Derivative("f1", "AAPL", "Apple", DerivativeKind.FACTOR_LONG, factor = 3.0, barrier = 10.0, ccy = "USD")
@@ -81,7 +81,7 @@ class Fassung591ChartTest {
                 PriceAlert("a3", "AAPL", "Apple", 180.0, above = true),
             ),
         )
-        val e = EigeneMarken.fuer(acc, "AAPL", mapOf("USD" to 1.1))
+        val e = EigeneMarken.forItem(acc, "AAPL", mapOf("USD" to 1.1))
         val nachArt = e.linien.groupBy { it.art }
         assertEquals(150.0, nachArt[EigeneMarken.LinienArt.EINSTAND]!!.single().preis, 1e-9)
         assertEquals(140.0, nachArt[EigeneMarken.LinienArt.LIMIT]!!.single().preis, 1e-9)
@@ -91,12 +91,12 @@ class Fassung591ChartTest {
         // KO threshold 165 USD at 1.1 USD per euro, knocked-out and factor certificates without line
         assertEquals(150.0, nachArt[EigeneMarken.LinienArt.KO]!!.single().preis, 1e-9)
         // Without exchange rate no KO line in the wrong currency
-        assertNull(EigeneMarken.fuer(acc, "AAPL", emptyMap()).linien.firstOrNull { it.art == EigeneMarken.LinienArt.KO })
-        assertTrue(EigeneMarken.fuer(acc, "SAP.DE", emptyMap()).leer)
+        assertNull(EigeneMarken.forItem(acc, "AAPL", emptyMap()).linien.firstOrNull { it.art == EigeneMarken.LinienArt.KO })
+        assertTrue(EigeneMarken.forItem(acc, "SAP.DE", emptyMap()).leer)
     }
 
-    @Test fun kursspanneFormel() {
-        val s = Kursspanne.spanne(100.0, 0.3, Kursspanne.Quelle.IMPLIZIT)!!
+    @Test fun priceRangeFormula() {
+        val s = Kursspanne.spreadOf(100.0, 0.3, Kursspanne.Quelle.IMPLIZIT)!!
         assertEquals(31, s.punkte.size)
         assertEquals(100.0, s.punkte[0].unten, 1e-9)
         assertEquals(100.0, s.punkte[0].oben, 1e-9)
@@ -104,24 +104,24 @@ class Fassung591ChartTest {
         assertEquals(100.0 * exp(f), s.oben, 1e-9)
         assertEquals(100.0 * exp(-f), s.unten, 1e-9)
         assertEquals(30, s.tage)
-        assertNull(Kursspanne.spanne(0.0, 0.3, Kursspanne.Quelle.IMPLIZIT))
-        assertNull(Kursspanne.spanne(100.0, 0.0, Kursspanne.Quelle.IMPLIZIT))
+        assertNull(Kursspanne.spreadOf(0.0, 0.3, Kursspanne.Quelle.IMPLIZIT))
+        assertNull(Kursspanne.spreadOf(100.0, 0.0, Kursspanne.Quelle.IMPLIZIT))
     }
 
-    @Test fun sigmaHistorischUndWahl() {
+    @Test fun sigmaHistoricalAndChoice() {
         // Alternating +1 % and -1 %: daily volatility about 1 %, annual about 15.9 %
         val kurse = ArrayList<Double>()
         var k = 100.0
         repeat(200) { i -> kurse += k; k *= if (i % 2 == 0) 1.01 else 1 / 1.01 }
-        val s = Kursspanne.sigmaHistorisch(kurse)!!
+        val s = Kursspanne.historicalSigma(kurse)!!
         val r = kotlin.math.ln(1.01)
         // 60 returns, mean almost zero: sample deviation r*sqrt(60/59)
         assertEquals(r * sqrt(60.0 / 59.0) * sqrt(252.0), s, 1e-6)
-        assertNull(Kursspanne.sigmaHistorisch(kurse.take(10)))
-        assertEquals(Kursspanne.Quelle.IMPLIZIT, Kursspanne.sigmaWahl(0.25, 0.4)!!.second)
-        assertEquals(Kursspanne.Quelle.HISTORISCH, Kursspanne.sigmaWahl(null, 0.4)!!.second)
-        assertEquals(0.4, Kursspanne.sigmaWahl(0.0, 0.4)!!.first, 1e-9)
-        assertNull(Kursspanne.sigmaWahl(null, null))
-        assertNotNull(Kursspanne.sigmaWahl(7.0, 0.2))
+        assertNull(Kursspanne.historicalSigma(kurse.take(10)))
+        assertEquals(Kursspanne.Quelle.IMPLIZIT, Kursspanne.chooseSigma(0.25, 0.4)!!.second)
+        assertEquals(Kursspanne.Quelle.HISTORISCH, Kursspanne.chooseSigma(null, 0.4)!!.second)
+        assertEquals(0.4, Kursspanne.chooseSigma(0.0, 0.4)!!.first, 1e-9)
+        assertNull(Kursspanne.chooseSigma(null, null))
+        assertNotNull(Kursspanne.chooseSigma(7.0, 0.2))
     }
 }

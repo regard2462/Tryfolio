@@ -49,32 +49,32 @@ internal object KalenderZustand {
     const val WIRTSCHAFT_HOEHE = 73
 
     // Total height of the placeholder
-    fun platzDp(zeilen: Int, zeilenHoehe: Int, gruppen: Int): Int = DATUM_HOEHE + gruppen * GRUPPE_HOEHE + zeilen * zeilenHoehe
+    fun placeholderHeightDp(zeilen: Int, zeilenHoehe: Int, gruppen: Int): Int = DATUM_HOEHE + gruppen * GRUPPE_HOEHE + zeilen * zeilenHoehe
 }
 
 // Is Nasdaq switched off (consent missing or turned off by the user)? Redraws when the switch changes.
 @Composable
-internal fun rememberNasdaqAus(): Boolean {
+internal fun rememberNasdaqOff(): Boolean {
     val aus by Quellenwahl.ausFlow.collectAsStateWithLifecycle()
-    return aus.contains(KalenderZustand.QUELLE) || !Quellenwahl.erlaubt(KalenderZustand.QUELLE)
+    return aus.contains(KalenderZustand.QUELLE) || !Quellenwahl.allowed(KalenderZustand.QUELLE)
 }
 
 // Note with a switch instead of the message that a calendar is unreachable
 @Composable
-internal fun NasdaqKalenderHinweis(oeffnen: (String) -> Unit, modifier: Modifier = Modifier) {
+internal fun NasdaqCalendarNote(oeffnen: (String) -> Unit, modifier: Modifier = Modifier) {
     Column(modifier) {
         Text(
             Runde11Texte.t("kal.nasdaq"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
         )
-        QuellenAusHinweis(listOf(KalenderZustand.QUELLE), oeffnen)
+        DisabledSourcesNote(listOf(KalenderZustand.QUELLE), oeffnen)
     }
 }
 
 // Placeholder of a calendar block while loading: date line, time headers and date rows at the height of the finished rows,
 // so that nothing below jumps down when the dates arrive.
 @Composable
-internal fun KalenderPlatzhalter(zeilen: Int, zeilenHoehe: Int = KalenderZustand.TERMIN_HOEHE, gruppen: Int = 0, zusatzDp: Int = 0, mitLogo: Boolean = true) {
+internal fun CalendarPlaceholder(zeilen: Int, zeilenHoehe: Int = KalenderZustand.TERMIN_HOEHE, gruppen: Int = 0, zusatzDp: Int = 0, mitLogo: Boolean = true) {
     val farbe = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.7f)
     Column {
         Box(Modifier.fillMaxWidth().height(KalenderZustand.DATUM_HOEHE.dp).padding(horizontal = 20.dp), contentAlignment = Alignment.CenterStart) {

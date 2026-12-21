@@ -30,7 +30,7 @@ import app.tryfolio.engine.Erklaertext
 // distributed evenly. If not all boxes fit in one line, another follows; nothing is
 // truncated or shrunk.
 @Composable
-internal fun ErklaerSkala(s: Erklaertext.Skala, modifier: Modifier = Modifier) {
+internal fun ExplainerScale(s: Erklaertext.Skala, modifier: Modifier = Modifier) {
     val messer = rememberTextMeasurer()
     val dichte = LocalDensity.current
     val schema = MaterialTheme.colorScheme
@@ -41,7 +41,7 @@ internal fun ErklaerSkala(s: Erklaertext.Skala, modifier: Modifier = Modifier) {
         val breite = constraints.maxWidth
         val plan = remember(s, breite, stufenStil, randStil, dichte) {
             with(dichte) {
-                skalaPlan(s, breite, messer, stufenStil, randStil, rand = 6.dp.roundToPx(), hoch = 5.dp.roundToPx(), spalt = 2.dp.roundToPx(), abstand = 6.dp.roundToPx())
+                scaleLayoutPlan(s, breite, messer, stufenStil, randStil, rand = 6.dp.roundToPx(), hoch = 5.dp.roundToPx(), spalt = 2.dp.roundToPx(), abstand = 6.dp.roundToPx())
             }
         }
         val feld = schema.surfaceContainerHighest
@@ -70,7 +70,7 @@ internal class SkalaStrich(val x: Float, val y: Float, val hoehe: Float)
 internal class SkalaPlan(val felder: List<SkalaFeld>, val grenze: SkalaStrich?, val links: SkalaRand?, val rechts: SkalaRand?, val hoehe: Float)
 
 // Layout in pixels: boxes line by line, then the two edge texts (side by side if they fit, otherwise one below the other).
-internal fun skalaPlan(
+internal fun scaleLayoutPlan(
     s: Erklaertext.Skala, breite: Int, messer: TextMeasurer, stufenStil: TextStyle, randStil: TextStyle,
     rand: Int, hoch: Int, spalt: Int, abstand: Int,
 ): SkalaPlan {

@@ -3,7 +3,7 @@ package app.tryfolio.engine
 import app.tryfolio.ui.HintergrundReihenfolge
 import app.tryfolio.ui.HintergrundSlot
 import app.tryfolio.ui.SlotZustand
-import app.tryfolio.ui.sprungZiele
+import app.tryfolio.ui.jumpTargets
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -13,7 +13,7 @@ import java.io.File
 // and smaller font for subcategories everywhere.
 class Fassung084B20HintergrundTest {
 
-    private fun uiDatei(name: String): String {
+    private fun uiSourceFile(name: String): String {
         val f = listOf(
             File("src/main/java/app/tryfolio/ui/$name"),
             File("app/src/main/java/app/tryfolio/ui/$name"),
@@ -23,7 +23,7 @@ class Fassung084B20HintergrundTest {
     }
 
     @Test
-    fun reihenfolgeIstUnabhaengigVonLadereihenfolge() {
+    fun orderIsIndependentOfLoadingOrder() {
         val erwartet = listOf("trends", "handelnde", "sec-eigen", "halter", "struktur")
         // item 5, then 3, then 1, then 4, then 2 loaded
         val ladeReihenfolgeA = linkedMapOf(
@@ -50,18 +50,18 @@ class Fassung084B20HintergrundTest {
             "struktur" to "M5",
         )
 
-        assertEquals(erwartet, HintergrundReihenfolge.ordneModelle(ladeReihenfolgeA).map { it.first })
-        assertEquals(erwartet, HintergrundReihenfolge.ordneModelle(ladeReihenfolgeB).map { it.first })
-        assertEquals(erwartet, HintergrundReihenfolge.ordneModelle(ladeReihenfolgeC).map { it.first })
-        assertEquals(erwartet, HintergrundReihenfolge.ordneIds(listOf("struktur", "sec-eigen", "trends", "halter", "handelnde")))
+        assertEquals(erwartet, HintergrundReihenfolge.sortModels(ladeReihenfolgeA).map { it.first })
+        assertEquals(erwartet, HintergrundReihenfolge.sortModels(ladeReihenfolgeB).map { it.first })
+        assertEquals(erwartet, HintergrundReihenfolge.sortModels(ladeReihenfolgeC).map { it.first })
+        assertEquals(erwartet, HintergrundReihenfolge.sortIds(listOf("struktur", "sec-eigen", "trends", "halter", "handelnde")))
     }
 
     @Test
-    fun schrittweisesLadenMitSpaetemErstenAbschnittBehaeltFesteSlots() {
+    fun incrementalLoadingWithLateFirstSectionKeepsSlots() {
         val aktiv = listOf("struktur", "halter", "sec-eigen", "handelnde", "trends")
 
         // step 1: item 5 (struktur) finishes first, items 1 to 4 are still loading
-        val s1 = HintergrundReihenfolge.sichtbareSlots(
+        val s1 = HintergrundReihenfolge.visibleSlots(
             aktiveIds = aktiv,
             geladen = setOf("struktur"),
             fertig = setOf("struktur"),
@@ -78,7 +78,7 @@ class Fassung084B20HintergrundTest {
         )
 
         // step 2: item 3 (sec-eigen) done with data, item 2 (handelnde) done without data
-        val s2 = HintergrundReihenfolge.sichtbareSlots(
+        val s2 = HintergrundReihenfolge.visibleSlots(
             aktiveIds = aktiv,
             geladen = setOf("struktur", "sec-eigen"),
             fertig = setOf("struktur", "sec-eigen", "handelnde"),
@@ -94,7 +94,7 @@ class Fassung084B20HintergrundTest {
         )
 
         // step 3: item 1 (trends) finishes late and fills its fixed first slot
-        val s3 = HintergrundReihenfolge.sichtbareSlots(
+        val s3 = HintergrundReihenfolge.visibleSlots(
             aktiveIds = aktiv,
             geladen = setOf("struktur", "sec-eigen", "trends"),
             fertig = setOf("struktur", "sec-eigen", "handelnde", "trends"),
@@ -110,7 +110,7 @@ class Fassung084B20HintergrundTest {
         )
 
         // step 4: item 4 (halter) finishes last
-        val s4 = HintergrundReihenfolge.sichtbareSlots(
+        val s4 = HintergrundReihenfolge.visibleSlots(
             aktiveIds = aktiv,
             geladen = setOf("struktur", "sec-eigen", "trends", "halter"),
             fertig = setOf("struktur", "sec-eigen", "handelnde", "trends", "halter"),
@@ -127,39 +127,39 @@ class Fassung084B20HintergrundTest {
     }
 
     @Test
-    fun alleSprungZielIdsSindEindeutigInKanonischerReihenfolge() {
+    fun allJumpTargetIdsAreUniqueInCanonicalOrder() {
         val liste = HintergrundReihenfolge.HINTERGRUND_REIHENFOLGE
         assertEquals("Keine doppelten Abschnitts-IDs in HINTERGRUND_REIHENFOLGE", liste.size, liste.distinct().size)
-        for (ziel in sprungZiele()) {
+        for (ziel in jumpTargets()) {
             for (id in ziel.ids) {
-                assertTrue("ID '$id' aus sprungZiele fehlt in HINTERGRUND_REIHENFOLGE", id in liste)
+                assertTrue("ID '$id' aus jumpTargets fehlt in HINTERGRUND_REIHENFOLGE", id in liste)
             }
         }
     }
 
     @Test
-    fun instrumentScreenNutztKanonischeReihenfolgeUndUnterkategorieScope() {
-        val screen = uiDatei("InstrumentScreen.kt")
+    fun instrumentScreenUsesCanonicalOrderAndSubcategoryScope() {
+        val screen = uiSourceFile("InstrumentScreen.kt")
         assertTrue(screen.contains("HintergrundReihenfolge.HINTERGRUND_REIHENFOLGE"))
-        assertTrue(screen.contains("UnterkategorieScope(this).hintergrundAbschnitte("))
+        assertTrue(screen.contains("UnterkategorieScope(this).backgroundSections("))
 
-        val components = uiDatei("Components.kt")
-        assertTrue(components.contains("fun kleineUeberschrift()"))
-        assertTrue(components.contains("fun UnterkategorieInhalt("))
+        val components = uiSourceFile("Components.kt")
+        assertTrue(components.contains("fun smallHeadingStyle()"))
+        assertTrue(components.contains("fun SubcategoryContent("))
 
-        val kern = uiDatei("KernAbschnitt.kt")
-        assertTrue(kern.contains("if (gross) grosseUeberschrift() else kleineUeberschrift()"))
+        val kern = uiSourceFile("KernAbschnitt.kt")
+        assertTrue(kern.contains("if (gross) largeHeadingStyle() else smallHeadingStyle()"))
 
-        val finanzen = uiDatei("FinancialsSheet.kt")
-        assertTrue(finanzen.contains("UnterkategorieInhalt"))
+        val finanzen = uiSourceFile("FinancialsSheet.kt")
+        assertTrue(finanzen.contains("SubcategoryContent"))
 
-        val detail = uiDatei("BewertungKennzahlen.kt")
-        assertTrue(detail.contains("UnterkategorieInhalt"))
+        val detail = uiSourceFile("BewertungKennzahlen.kt")
+        assertTrue(detail.contains("SubcategoryContent"))
 
-        val abh = uiDatei("AbhaengigkeitenKarte.kt")
-        assertTrue(abh.contains("UnterkategorieScope(this).listenAbschnitt(merker, \"abh\")"))
+        val abh = uiSourceFile("AbhaengigkeitenKarte.kt")
+        assertTrue(abh.contains("UnterkategorieScope(this).listSection(merker, \"abh\")"))
 
-        val bullBear = uiDatei("BullBearKarte.kt")
-        assertTrue(bullBear.contains("UnterkategorieScope(this).listenAbschnitt(merker, \"chancen\")"))
+        val bullBear = uiSourceFile("BullBearKarte.kt")
+        assertTrue(bullBear.contains("UnterkategorieScope(this).listSection(merker, \"chancen\")"))
     }
 }

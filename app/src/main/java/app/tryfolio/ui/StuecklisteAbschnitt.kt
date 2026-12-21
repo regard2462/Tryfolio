@@ -24,61 +24,61 @@ private fun stText(key: String, vararg w: String): String = StuecklisteTexte.tex
 
 // Below rebalancing: trades in the order of items, orders under klein do not count.
 @Composable
-internal fun StuecklisteUmschichten(items: List<ValuedPosition>, trades: List<PortfolioTools.Trade>, klein: Double, onOpen: (String) -> Unit) {
+internal fun BillOfMaterialsRebalance(items: List<ValuedPosition>, trades: List<PortfolioTools.Trade>, klein: Double, onOpen: (String) -> Unit) {
     if (trades.none { abs(it.amount) >= klein }) return
-    AufklappAbschnitt("umschichten-stuecke", stText("titel"), stText("info")) {
+    ExpandableSection("umschichten-stuecke", stText("titel"), stText("info")) {
         var bruch by rememberSaveable { mutableStateOf(false) }
-        SchalterZeile(stText("bruch"), bruch) { bruch = it }
+        LabeledSwitchRow(stText("bruch"), bruch) { bruch = it }
         val posten = items.mapIndexedNotNull { i, vp ->
             val t = trades.getOrNull(i) ?: return@mapIndexedNotNull null
             if (abs(t.amount) < klein) null else Stueckliste.Posten(vp.key, vp.price, t.amount, vp.qty)
         }
-        val e = remember(posten, bruch) { Stueckliste.rechnen(posten, bruch) }
-        StuecklisteZeilen(e, items.associate { it.key to (it.position.name to it.position.symbol) }, bruch, onOpen)
+        val e = remember(posten, bruch) { Stueckliste.calculateIt(posten, bruch) }
+        BillOfMaterialsRows(e, items.associate { it.key to (it.position.name to it.position.symbol) }, bruch, onOpen)
     }
 }
 
 // Below a portfolio of weights: choose the amount, prices from the app's loaded prices (euros).
 // werte: ticker, name, weight.
 @Composable
-internal fun StuecklisteGewichte(state: AppState, werte: List<Triple<String, String, Double>>, onOpen: (String) -> Unit) {
+internal fun BillOfMaterialsWeights(state: AppState, werte: List<Triple<String, String, Double>>, onOpen: (String) -> Unit) {
     if (werte.isEmpty()) return
-    AufklappAbschnitt("gewichte-stuecke", stText("titel"), stText("info")) {
+    ExpandableSection("gewichte-stuecke", stText("titel"), stText("info")) {
         // Choice in round numbers of the display currency; betrag is the euro equivalent
-        var betrag by rememberSaveable { mutableDoubleStateOf(Fmt.ausEingabe(10_000.0)) }
+        var betrag by rememberSaveable { mutableDoubleStateOf(Fmt.eurosFromInput(10_000.0)) }
         var bruch by rememberSaveable { mutableStateOf(false) }
-        ToolChoice(stText("betrag"), listOf(1_000.0, 5_000.0, 10_000.0, 25_000.0, 50_000.0, 100_000.0).map { Fmt.rund(it, 0) to Fmt.ausEingabe(it) }, betrag) { betrag = it }
-        SchalterZeile(stText("bruch"), bruch) { bruch = it }
+        ToolChoice(stText("betrag"), listOf(1_000.0, 5_000.0, 10_000.0, 25_000.0, 50_000.0, 100_000.0).map { Fmt.rounded(it, 0) to Fmt.eurosFromInput(it) }, betrag) { betrag = it }
+        LabeledSwitchRow(stText("bruch"), bruch) { bruch = it }
         // Prices in euros, fetched only on expanding
         val kurse by produceState<Map<String, Double>?>(null, werte.map { it.first }) {
             value = runCatching { state.market.snapshot(werte.map { it.first }) }.getOrDefault(emptyMap()).mapValues { it.value.price }
         }
         val geladen = kurse
-        if (geladen == null) { LeerZustand(app.tryfolio.i18n.S.toolLoading); return@AufklappAbschnitt }
+        if (geladen == null) { EmptyState(app.tryfolio.i18n.S.toolLoading); return@ExpandableSection }
         val mitKurs = werte.mapNotNull { (s, _, g) -> geladen[s]?.takeIf { it.isFinite() && it > 0 }?.let { Triple(s, it, g) } }
-        if (mitKurs.isEmpty()) { LeerZustand(stText("ohneKurs")); return@AufklappAbschnitt }
-        val e = remember(mitKurs, betrag, bruch) { Stueckliste.ausGewichten(mitKurs, betrag, bruch) }
-        StuecklisteZeilen(e, werte.associate { it.first to (it.second to it.first) }, bruch, onOpen)
-        if (mitKurs.size < werte.size) LeerZustand(stText("fehlend", (werte.size - mitKurs.size).toString()))
+        if (mitKurs.isEmpty()) { EmptyState(stText("ohneKurs")); return@ExpandableSection }
+        val e = remember(mitKurs, betrag, bruch) { Stueckliste.basketFromWeights(mitKurs, betrag, bruch) }
+        BillOfMaterialsRows(e, werte.associate { it.first to (it.second to it.first) }, bruch, onOpen)
+        if (mitKurs.size < werte.size) EmptyState(stText("fehlend", (werte.size - mitKurs.size).toString()))
     }
 }
 
 @Composable
-private fun StuecklisteZeilen(e: Stueckliste.Ergebnis, namen: Map<String, Pair<String, String>>, bruch: Boolean, onOpen: (String) -> Unit) {
+private fun BillOfMaterialsRows(e: Stueckliste.Ergebnis, namen: Map<String, Pair<String, String>>, bruch: Boolean, onOpen: (String) -> Unit) {
     val signal = LocalSignal.current
-    if (e.zeilen.isEmpty()) { LeerZustand(stText("leer")); return }
-    fun anzahl(n: Double) = if (bruch) Fmt.qty(abs(n)) else Fmt.num(abs(n), 0)
+    if (e.zeilen.isEmpty()) { EmptyState(stText("leer")); return }
+    fun countOf(n: Double) = if (bruch) Fmt.qty(abs(n)) else Fmt.num(abs(n), 0)
     e.zeilen.sortedByDescending { abs(it.betrag) }.forEach { z ->
         val (name, symbol) = namen[z.key] ?: (z.key to z.key)
         KeyValueRow(
-            name, stText(if (z.stuecke > 0) "kauf" else "verkauf", anzahl(z.stuecke)),
+            name, stText(if (z.stuecke > 0) "kauf" else "verkauf", countOf(z.stuecke)),
             valueColor = if (z.stuecke > 0) signal.up else signal.down, onClick = { onOpen(symbol) },
-            hint = stText("je", Fmt.euro(z.preis), Fmt.euro(abs(z.betrag), 0)),
+            hint = stText("je", Fmt.parseEuroAmount(z.preis), Fmt.parseEuroAmount(abs(z.betrag), 0)),
         )
     }
     val kauf = e.zeilen.filter { it.stuecke > 0 }.sumOf { it.betrag }
     val verkauf = -e.zeilen.filter { it.stuecke < 0 }.sumOf { it.betrag }
-    if (kauf > 0) KeyValueRow(stText("summeKauf"), Fmt.euro(kauf))
-    if (verkauf > 0) KeyValueRow(stText("summeVerkauf"), Fmt.euro(verkauf))
-    KeyValueRow(stText("rest"), Fmt.euro(e.rest), hint = stText("restHinweis"))
+    if (kauf > 0) KeyValueRow(stText("summeKauf"), Fmt.parseEuroAmount(kauf))
+    if (verkauf > 0) KeyValueRow(stText("summeVerkauf"), Fmt.parseEuroAmount(verkauf))
+    KeyValueRow(stText("rest"), Fmt.parseEuroAmount(e.rest), hint = stText("restHinweis"))
 }

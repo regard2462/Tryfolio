@@ -16,12 +16,12 @@ import platform.UIKit.popoverPresentationController
 val exportBildMoeglich: Boolean = false
 
 @Suppress("UNUSED_PARAMETER")
-fun seiteAlsPng(seite: ExportSeite, breitePx: Int): ByteArray? = null
+fun pageAsPng(seite: ExportSeite, breitePx: Int): ByteArray? = null
 
 // Store a file named dateiname in the app's temporary folder and show the share menu (there also „In Dateien sichern“). inhalt
 // is read only on tapping; fertig receives whether the file was written and the menu shown.
 @Composable
-fun rememberSpeichernBytes(inhalt: () -> ByteArray?, mime: String, fertig: (ok: Boolean) -> Unit): (dateiname: String) -> Unit {
+fun rememberBytesSaver(inhalt: () -> ByteArray?, mime: String, fertig: (ok: Boolean) -> Unit): (dateiname: String) -> Unit {
     val daten by rememberUpdatedState(inhalt)
     val ende by rememberUpdatedState(fertig)
     return { name ->
@@ -29,9 +29,9 @@ fun rememberSpeichernBytes(inhalt: () -> ByteArray?, mime: String, fertig: (ok: 
         var sauber = name
         for (z in listOf("\\", "/", ":", "*", "?", "\"", "<", ">", "|")) sauber = sauber.replace(z, "_")
         val pfad = NSTemporaryDirectory().trimEnd('/') + "/" + sauber.ifBlank { "export" }
-        if (bytes == null || !Dateien.schreiben(pfad, bytes)) ende(false)
+        if (bytes == null || !Dateien.writeOut(pfad, bytes)) ende(false)
         else {
-            val vc = obersterBildschirm()
+            val vc = topViewController()
             if (vc == null) ende(false)
             else {
                 val menue = UIActivityViewController(activityItems = listOf(NSURL.fileURLWithPath(pfad)), applicationActivities = null)

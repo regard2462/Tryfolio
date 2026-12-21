@@ -18,17 +18,17 @@ object DatenPlausibel {
     private val STAND_MUSTER = Regex("^\\d{4}-\\d{2}(-\\d{2})?$")
     private val json = Json { isLenient = false }
 
-    fun objekt(text: String): JsonObject? = runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull()
+    fun asObject(text: String): JsonObject? = runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull()
 
     // Sum of the lengths of all lists and objects at the top level, at least 1, 0 without an object.
-    fun zeilen(o: JsonObject?): Int {
+    fun linesFor(o: JsonObject?): Int {
         if (o == null) return 0
         val n = o.values.sumOf { (it as? JsonArray)?.size ?: (it as? JsonObject)?.size ?: 0 }
         return if (n > 0) n else 1
     }
 
     // Date YYYY-MM-DD from the first filled date field, YYYY-MM becomes the first of the month, otherwise empty.
-    fun standVon(o: JsonObject?): String {
+    fun asOfDateOf(o: JsonObject?): String {
         if (o == null) return ""
         for (k in STAND_FELDER) {
             val v = (o[k] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: continue
@@ -38,23 +38,23 @@ object DatenPlausibel {
     }
 
     // Age in days, null for an unreadable date.
-    fun alterTage(stand: String, heute: LocalDate): Int? =
+    fun ageInDays(stand: String, heute: LocalDate): Int? =
         runCatching { ChronoUnit.DAYS.between(LocalDate.parse(stand.take(10)), heute).toInt() }.getOrNull()
 
     // null: plausible, otherwise the reason. altBytes and neuBytes are the file sizes in bytes (alt 0: no old file).
-    fun pruefen(alt: String?, neu: String, minZeilen: Int = 1, pflicht: List<String> = emptyList(), altBytes: Int = alt?.length ?: 0, neuBytes: Int = neu.length): String? {
-        val o = objekt(neu) ?: return "kein JSON-Objekt"
+    fun verify(alt: String?, neu: String, minZeilen: Int = 1, pflicht: List<String> = emptyList(), altBytes: Int = alt?.length ?: 0, neuBytes: Int = neu.length): String? {
+        val o = asObject(neu) ?: return "kein JSON-Objekt"
         val fehlt = pflicht.filter { it !in o }
         if (fehlt.isNotEmpty()) return "Pflichtfeld fehlt: " + fehlt.joinToString(", ")
-        val n = zeilen(o)
+        val n = linesFor(o)
         if (n < minZeilen) return "nur $n Zeilen, mindestens $minZeilen erwartet"
         if (alt != null) {
-            val a = objekt(alt)
+            val a = asObject(alt)
             if (a != null) {
-                val na = zeilen(a)
+                val na = linesFor(a)
                 if (na > 0 && n < na * (1 - GRENZE_ZEILEN)) return "Zeilen von $na auf $n gefallen"
-                val sa = standVon(a)
-                val sn = standVon(o)
+                val sa = asOfDateOf(a)
+                val sn = asOfDateOf(o)
                 if (sa.isNotEmpty() && sn.isEmpty()) return "Stand fehlt"
                 if (sa.isNotEmpty() && sn.isNotEmpty() && sn < sa) return "Stand $sn ist aelter als vorher ($sa)"
             }
@@ -64,10 +64,10 @@ object DatenPlausibel {
     }
 
     // Deadline in days after which an automatically renewable file counts as too old: at least 14, otherwise the source's cycle.
-    fun frist(turnusTage: Int): Int = maxOf(14, if (turnusTage > 0) turnusTage else 91)
+    fun maxAgeDays(turnusTage: Int): Int = maxOf(14, if (turnusTage > 0) turnusTage else 91)
 
-    fun zuAlt(stand: String, turnusTage: Int, heute: LocalDate): Boolean {
-        val a = alterTage(stand, heute) ?: return true
-        return a > frist(turnusTage)
+    fun isTooOld(stand: String, turnusTage: Int, heute: LocalDate): Boolean {
+        val a = ageInDays(stand, heute) ?: return true
+        return a > maxAgeDays(turnusTage)
     }
 }

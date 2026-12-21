@@ -23,7 +23,7 @@ object Xbrl {
         object Gross : Gelesen()
     }
 
-    fun lesenGrenze(ein: InputStream, max: Long): Gelesen = try { Gelesen.Ok(lesen(ein, max)) } catch (_: ZuGross) { Gelesen.Gross }
+    fun readWithLimit(ein: InputStream, max: Long): Gelesen = try { Gelesen.Ok(readFrom(ein, max)) } catch (_: ZuGross) { Gelesen.Gross }
 
     private const val SEGMENT = "StatementBusinessSegmentsAxis"
     private const val SEGMENT_IFRS = "SegmentsAxis"
@@ -97,9 +97,9 @@ object Xbrl {
         return ""
     }
 
-    private fun lokal(s: String): String = s.substringAfter(':')
+    private fun localTagName(s: String): String = s.substringAfter(':')
 
-    fun lesen(ein: InputStream, max: Long): Roh {
+    fun readFrom(ein: InputStream, max: Long): Roh {
         val q = Quelle(ein, max)
         val tag = Bytes()
         val text = Bytes()
@@ -146,9 +146,9 @@ object Xbrl {
             val b0 = tag.a[0].toInt()
             if (b0 == '?'.code || b0 == '!'.code) continue
             if (b0 == '/'.code) {
-                val name = lokal(tag.text().substring(1).trim())
+                val name = localTagName(tag.text().substring(1).trim())
                 when (erfasse) {
-                    1 -> if (dimension.isNotEmpty()) kAchsen[lokal(dimension)] = text.text().trim()
+                    1 -> if (dimension.isNotEmpty()) kAchsen[localTagName(dimension)] = text.text().trim()
                     2 -> kVon = text.text().trim()
                     3 -> kBis = text.text().trim()
                     4 -> kStichtag = text.text().trim()
@@ -172,7 +172,7 @@ object Xbrl {
             while (e < s.length && s[e] > ' ' && s[e] != '/') e++
             val voll = s.substring(0, e)
             val selbst = s.endsWith("/")
-            val ln = lokal(voll)
+            val ln = localTagName(voll)
             if (!inKontext) {
                 if (selbst) continue
                 if (ln == "unit") {
@@ -207,7 +207,7 @@ object Xbrl {
     // ------------------------------------------------------------ Evaluating
 
     // Days since 1970 from JJJJ-MM-TT; -1 for an unreadable value (without java.time)
-    internal fun tage(iso: String): Long {
+    internal fun daysOf(iso: String): Long {
         val m = Regex("(\\d{4})-(\\d{2})-(\\d{2})").find(iso) ?: return -1
         val (y0, mo, d) = m.destructured.let { Triple(it.component1().toInt(), it.component2().toInt(), it.component3().toInt()) }
         val y = if (mo <= 2) y0 - 1 else y0
@@ -218,19 +218,19 @@ object Xbrl {
         return era * 146097L + doe - 719468L
     }
 
-    private fun jahresZeitraum(k: Kontext, stichtag: String): Boolean {
+    private fun isAnnualPeriod(k: Kontext, stichtag: String): Boolean {
         if (k.von.isEmpty() || k.bis != stichtag) return false
-        val t = tage(k.bis) - tage(k.von)
+        val t = daysOf(k.bis) - daysOf(k.von)
         return t in 340..380
     }
 
-    private fun anteilWort(s: String): String = when (s.lowercase()) {
+    private fun fractionWord(s: String): String = when (s.lowercase()) {
         "one" -> "1"; "two" -> "2"; "three" -> "3"; "four" -> "4"; "five" -> "5"; "six" -> "6"; "seven" -> "7"; "eight" -> "8"
         "nine" -> "9"; "ten" -> "10"; else -> s.uppercase()
     }
 
     // Split CamelCase into words: „ProductivityAndBusinessProcesses“ to „Productivity And Business Processes“
-    internal fun woerter(s: String): String {
+    internal fun wordList(s: String): String {
         val sb = StringBuilder()
         for (i in s.indices) {
             val ch = s[i]
@@ -246,43 +246,43 @@ object Xbrl {
         return sb.toString()
     }
 
-    private fun kern(glied: String): String = lokal(glied).removeSuffix("Member")
+    private fun coreOf(glied: String): String = localTagName(glied).removeSuffix("Member")
 
     // Type of row: 0 name, 1 customer (nr: A, 1 ...), 2 customer group (nr: count), 3 country (l: code), 4 home country, 5 outside the USA
-    private fun posten(glied: String, wert: Double, kunde: Boolean): SecBericht.Posten {
-        val k = kern(glied)
+    private fun itemOf(glied: String, wert: Double, kunde: Boolean): SecBericht.Posten {
+        val k = coreOf(glied)
         val klein = k.lowercase()
         if (kunde) {
             Regex("^(?:Major)?Customer([A-Z]|\\d+|One|Two|Three|Four|Five|Six|Seven|Eight|Nine|Ten)$").find(k)?.let {
-                return SecBericht.Posten(woerter(k), wert, k = 1, nr = anteilWort(it.groupValues[1]))
+                return SecBericht.Posten(wordList(k), wert, k = 1, nr = fractionWord(it.groupValues[1]))
             }
             Regex("^(One|Two|Three|Four|Five|Six|Seven|Eight|Nine|Ten|\\d+)(?:Largest|Major|Significant)?Customers$").find(k)?.let {
-                return SecBericht.Posten(woerter(k), wert, k = 2, nr = anteilWort(it.groupValues[1]))
+                return SecBericht.Posten(wordList(k), wert, k = 2, nr = fractionWord(it.groupValues[1]))
             }
-            return SecBericht.Posten(woerter(k), wert)
+            return SecBericht.Posten(wordList(k), wert)
         }
         if (Regex("^[A-Z]{2}$").matches(k)) return SecBericht.Posten(k, wert, l = k, k = 3)
-        if (klein == "countryofdomicile" || klein == "domestic" || klein == "domesticcountry") return SecBericht.Posten(woerter(k), wert, k = 4)
-        if (klein == "nonus" || klein == "nonunitedstates" || klein == "foreigncountries") return SecBericht.Posten(woerter(k), wert, k = 5)
-        val name = woerter(k.removeSuffix("Segments").removeSuffix("Segment")).ifBlank { woerter(k) }
+        if (klein == "countryofdomicile" || klein == "domestic" || klein == "domesticcountry") return SecBericht.Posten(wordList(k), wert, k = 4)
+        if (klein == "nonus" || klein == "nonunitedstates" || klein == "foreigncountries") return SecBericht.Posten(wordList(k), wert, k = 5)
+        val name = wordList(k.removeSuffix("Segments").removeSuffix("Segment")).ifBlank { wordList(k) }
         return SecBericht.Posten(name, wert)
     }
 
     // Members that should not be a row of their own: totals, eliminations, reconciliations, headquarters without revenue
-    private fun ausgeschlossen(glied: String, wert: Double): Boolean {
-        val k = kern(glied).lowercase()
+    private fun isExcludedTerm(glied: String, wert: Double): Boolean {
+        val k = coreOf(glied).lowercase()
         if (wert <= 0.0) return true
         if (k.contains("elimination") || k.contains("reconcil") || k.contains("intersegment")) return true
         if (k.contains("total") || k.startsWith("consolidated") || k == "allsegments") return true
         return false
     }
 
-    private fun operativ(glied: String): Boolean {
-        val k = kern(glied).lowercase()
+    private fun isOperatingMember(glied: String): Boolean {
+        val k = coreOf(glied).lowercase()
         return k.contains("operatingsegment") || k.contains("reportablesegment")
     }
 
-    private fun aggregatAus(m: Pair<String, Double>, rest: List<Pair<String, Double>>): Boolean {
+    private fun isAggregateOf(m: Pair<String, Double>, rest: List<Pair<String, Double>>): Boolean {
         val andere = rest.filter { it !== m }.map { it.second }
         val n = andere.size
         if (n < 2) return false
@@ -298,12 +298,12 @@ object Xbrl {
 
     // Members of a group: totals and eliminations removed, umbrella terms (members that are the sum of others) removed, sum between
     // 90 and 110 % of total revenue. Null if that does not work out.
-    private fun bereinigen(roh: Map<String, Double>, gesamt: Double): List<Pair<String, Double>>? {
-        var w = roh.filter { !ausgeschlossen(it.key, it.value) }.toList().sortedByDescending { it.second }
+    private fun tidyUp(roh: Map<String, Double>, gesamt: Double): List<Pair<String, Double>>? {
+        var w = roh.filter { !isExcludedTerm(it.key, it.value) }.toList().sortedByDescending { it.second }
         if (w.isEmpty()) return null
         while (w.sumOf { it.second } > 1.1 * gesamt) {
             if (w.size > 16) return null
-            val oberbegriff = w.firstOrNull { aggregatAus(it, w) } ?: return null
+            val oberbegriff = w.firstOrNull { isAggregateOf(it, w) } ?: return null
             w = w.filter { it !== oberbegriff }
         }
         val s = w.sumOf { it.second }
@@ -313,42 +313,42 @@ object Xbrl {
     // One group: items, status (0 present, 1 not unambiguous, 2 not reported), plus the absolute value per member
     private class GruppeErgebnis(val posten: List<SecBericht.Posten>, val status: Int, val absolut: List<Pair<String, Double>>)
 
-    private fun gruppe(einfach: Map<String, Double>, kreuz: Map<String, Double>, gesamt: Double): GruppeErgebnis {
+    private fun groupFor(einfach: Map<String, Double>, kreuz: Map<String, Double>, gesamt: Double): GruppeErgebnis {
         if (einfach.isEmpty() && kreuz.isEmpty()) return GruppeErgebnis(emptyList(), 2, emptyList())
         for (m in listOf(einfach, kreuz)) {
             if (m.isEmpty()) continue
-            val w = bereinigen(m, gesamt) ?: continue
+            val w = tidyUp(m, gesamt) ?: continue
             val summe = w.sumOf { it.second }
-            return GruppeErgebnis(w.map { posten(it.first, it.second / summe, false) }, 0, w)
+            return GruppeErgebnis(w.map { itemOf(it.first, it.second / summe, false) }, 0, w)
         }
         return GruppeErgebnis(emptyList(), 1, emptyList())
     }
 
     // [0.83] Headquarters members that do not get a row of their own with margin: their profit is in "nicht zugeordnet"
-    private fun zentrale(glied: String): Boolean {
-        val k = kern(glied).lowercase()
+    private fun isCentralMember(glied: String): Boolean {
+        val k = coreOf(glied).lowercase()
         return k.contains("corporate") || k.contains("unallocated") || k.contains("nonsegment") || k.contains("reconcil") || k.contains("elimination")
     }
 
     // [0.83] Profit per segment: every segment of the revenue group (without headquarters) needs a profit, otherwise the whole
     // breakdown is omitted (a missing segment would let its profit appear as "nicht zugeordnet"). Loss segments stay.
-    private fun segmentGewinne(umsatz: GruppeErgebnis, gewinnJe: Map<String, Double>): List<SecBericht.SegGewinn> {
+    private fun segmentProfits(umsatz: GruppeErgebnis, gewinnJe: Map<String, Double>): List<SecBericht.SegGewinn> {
         if (umsatz.status != 0) return emptyList()
-        val echte = umsatz.absolut.filter { !zentrale(it.first) }
+        val echte = umsatz.absolut.filter { !isCentralMember(it.first) }
         if (echte.isEmpty() || echte.any { it.first !in gewinnJe }) return emptyList()
-        return echte.map { SecBericht.SegGewinn(posten(it.first, 0.0, false).n, it.second, gewinnJe.getValue(it.first)) }
+        return echte.map { SecBericht.SegGewinn(itemOf(it.first, 0.0, false).n, it.second, gewinnJe.getValue(it.first)) }
     }
 
-    private fun kunden(roh: Roh, stichtag: String, gesamt: Double): List<SecBericht.Posten> {
+    private fun customerLinks(roh: Roh, stichtag: String, gesamt: Double): List<SecBericht.Posten> {
         val erlaubt = setOf(KUNDEN, BENCHMARK, ART)
         val anteile = HashMap<String, Double>()
         for (f in roh.fakten) {
             if (!f.name.startsWith(KONZENTRATION)) continue
             val k = roh.kontexte[f.ctx] ?: continue
-            if (!jahresZeitraum(k, stichtag) || KUNDEN !in k.achsen || !k.achsen.keys.all { it in erlaubt }) continue
-            val b = k.achsen[BENCHMARK]?.let { kern(it).lowercase() } ?: continue
+            if (!isAnnualPeriod(k, stichtag) || KUNDEN !in k.achsen || !k.achsen.keys.all { it in erlaubt }) continue
+            val b = k.achsen[BENCHMARK]?.let { coreOf(it).lowercase() } ?: continue
             if ((!b.contains("revenue") && !b.contains("sales")) || b.contains("receivable")) continue
-            if (k.achsen[ART]?.let { kern(it).lowercase().contains("customer") } == false) continue
+            if (k.achsen[ART]?.let { coreOf(it).lowercase().contains("customer") } == false) continue
             val v = if (f.wert > 1.0) f.wert / 100.0 else f.wert
             if (v <= 0.0 || v > 1.0) continue
             val g = k.achsen.getValue(KUNDEN)
@@ -358,7 +358,7 @@ object Xbrl {
             for (f in roh.fakten) {
                 if (f.name !in UMSATZ) continue
                 val k = roh.kontexte[f.ctx] ?: continue
-                if (!jahresZeitraum(k, stichtag) || KUNDEN !in k.achsen || !k.achsen.keys.all { it in erlaubt }) continue
+                if (!isAnnualPeriod(k, stichtag) || KUNDEN !in k.achsen || !k.achsen.keys.all { it in erlaubt }) continue
                 val v = f.wert / gesamt
                 if (v <= 0.0 || v > 1.0) continue
                 val g = k.achsen.getValue(KUNDEN)
@@ -366,25 +366,25 @@ object Xbrl {
             }
         }
         if (anteile.isEmpty() || anteile.values.sum() > 1.05) return emptyList()
-        return anteile.entries.sortedByDescending { it.value }.map { posten(it.key, it.value, true) }
+        return anteile.entries.sortedByDescending { it.value }.map { itemOf(it.key, it.value, true) }
     }
 
     // Evaluation of the raw data; null if neither reference date nor total revenue can be found. The value of an item is, for
     // segments and regions, the share of the group's sum, for major customers the share of revenue.
-    fun auswerten(roh: Roh): SecBericht.Auswertung? {
+    fun evaluate(roh: Roh): SecBericht.Auswertung? {
         val stichtag = roh.dei["DocumentPeriodEndDate"]?.let { Regex("\\d{4}-\\d{2}-\\d{2}").find(it)?.value }
-            ?: roh.fakten.mapNotNull { f -> roh.kontexte[f.ctx]?.takeIf { f.name in UMSATZ && it.achsen.isEmpty() && it.von.isNotEmpty() && tage(it.bis) - tage(it.von) in 340..380 }?.bis }.maxOrNull()
+            ?: roh.fakten.mapNotNull { f -> roh.kontexte[f.ctx]?.takeIf { f.name in UMSATZ && it.achsen.isEmpty() && it.von.isNotEmpty() && daysOf(it.bis) - daysOf(it.von) in 340..380 }?.bis }.maxOrNull()
             ?: return null
         val umsatz = roh.fakten.filter { it.name in UMSATZ }.mapNotNull { f ->
             val k = roh.kontexte[f.ctx] ?: return@mapNotNull null
-            if (jahresZeitraum(k, stichtag)) k to f.wert else null
+            if (isAnnualPeriod(k, stichtag)) k to f.wert else null
         }
         val gesamt = umsatz.filter { it.first.achsen.isEmpty() }.maxOfOrNull { it.second } ?: return null
         if (gesamt <= 0.0) return null
 
         // Single-axis: exactly one axis of the group, alongside only members of the operating segments. Cross: sum over the other
         // axis (segment times region), including the eliminations per segment.
-        fun sammeln(achsen: Set<String>, andere: Set<String>): Pair<Map<String, Double>, Map<String, Double>> {
+        fun collectAll(achsen: Set<String>, andere: Set<String>): Pair<Map<String, Double>, Map<String, Double>> {
             val einfach = HashMap<String, Double>()
             val kreuz = HashMap<String, Double>()
             for ((k, w) in umsatz) {
@@ -392,7 +392,7 @@ object Xbrl {
                 if (a.size != 1) continue
                 val glied = k.achsen.getValue(a[0])
                 val rest = k.achsen.filterKeys { it != a[0] }
-                if (rest.isEmpty() || rest.all { it.key in KONS_ACHSEN && operativ(it.value) }) {
+                if (rest.isEmpty() || rest.all { it.key in KONS_ACHSEN && isOperatingMember(it.value) }) {
                     einfach[glied] = maxOf(einfach[glied] ?: Double.NEGATIVE_INFINITY, w)
                 } else if (rest.keys.all { it in andere || it in KONS_ACHSEN }) {
                     kreuz[glied] = (kreuz[glied] ?: 0.0) + w
@@ -400,16 +400,16 @@ object Xbrl {
             }
             return einfach to kreuz
         }
-        val (segEin, segKreuz) = sammeln(SEGMENT_ACHSEN, REGION_ACHSEN)
-        val (regEin, regKreuz) = sammeln(REGION_ACHSEN, SEGMENT_ACHSEN)
-        val segGruppe = gruppe(segEin, segKreuz, gesamt)
-        val regGruppe = gruppe(regEin, regKreuz, gesamt)
+        val (segEin, segKreuz) = collectAll(SEGMENT_ACHSEN, REGION_ACHSEN)
+        val (regEin, regKreuz) = collectAll(REGION_ACHSEN, SEGMENT_ACHSEN)
+        val segGruppe = groupFor(segEin, segKreuz, gesamt)
+        val regGruppe = groupFor(regEin, regKreuz, gesamt)
         val seg = segGruppe.posten; val segStatus = segGruppe.status
         val reg = regGruppe.posten; val regStatus = regGruppe.status
         // [0.83] Operating profit: group without an axis, segments single-axis as for revenue (only members of the segment axis)
         val gewinnFakten = roh.fakten.filter { it.name in GEWINN }.mapNotNull { f ->
             val k = roh.kontexte[f.ctx] ?: return@mapNotNull null
-            if (jahresZeitraum(k, stichtag)) Triple(f.name, k, f) else null
+            if (isAnnualPeriod(k, stichtag)) Triple(f.name, k, f) else null
         }
         var gewinnGesamt: Double? = null
         var gewinnEinheit = ""
@@ -423,9 +423,9 @@ object Xbrl {
                 val ach = k.achsen.keys.filter { it in SEGMENT_ACHSEN }
                 if (ach.size != 1) continue
                 val rest = k.achsen.filterKeys { it != ach[0] }
-                if (rest.isEmpty() || rest.all { it.key in KONS_ACHSEN && operativ(it.value) }) je.putIfAbsent(k.achsen.getValue(ach[0]), f.wert)
+                if (rest.isEmpty() || rest.all { it.key in KONS_ACHSEN && isOperatingMember(it.value) }) je.putIfAbsent(k.achsen.getValue(ach[0]), f.wert)
             }
-            val liste = segmentGewinne(segGruppe, je)
+            val liste = segmentProfits(segGruppe, je)
             if (konzern != null && gewinnGesamt == null) {
                 gewinnGesamt = konzern.wert
                 gewinnEinheit = roh.einheiten[konzern.einheit].orEmpty()
@@ -435,7 +435,7 @@ object Xbrl {
         val jahr = roh.dei["DocumentFiscalYearFocus"]?.trim()?.toIntOrNull() ?: stichtag.substring(0, 4).toInt()
         return SecBericht.Auswertung(
             form = roh.dei["DocumentType"].orEmpty(), stichtag = stichtag, jahr = jahr, gesamt = gesamt,
-            segmente = seg, regionen = reg, kunden = kunden(roh, stichtag, gesamt),
+            segmente = seg, regionen = reg, kunden = customerLinks(roh, stichtag, gesamt),
             segmenteStatus = segStatus, regionenStatus = regStatus,
             segGewinne = segGewinne, gewinnGesamt = gewinnGesamt, gewinnWaehrung = gewinnEinheit, format = SecBericht.FORMAT,
         )

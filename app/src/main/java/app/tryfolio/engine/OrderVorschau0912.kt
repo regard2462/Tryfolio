@@ -18,7 +18,7 @@ object OrderVorschau0912 {
 
     // Share of the position in the portfolio (securities plus cash). The fee leaves the portfolio, the equivalent only moves
     // between cash and position. On a sale the tax only arises at execution and is not shown here.
-    fun gewicht(depot: Double, position: Double, betrag: Double, kauf: Boolean, gebuehr: Double = 1.0): VorNach? {
+    fun weightOf(depot: Double, position: Double, betrag: Double, kauf: Boolean, gebuehr: Double = 1.0): VorNach? {
         if (!depot.isFinite() || depot <= 0.0 || !betrag.isFinite() || betrag <= 0.0) return null
         val pos = position.coerceAtLeast(0.0)
         val nachDepot = depot - gebuehr
@@ -32,18 +32,18 @@ object OrderVorschau0912 {
 
     // Dividend yield of the securities, weighted by value. renditeWert: yield of the traded security in percent. There is only
     // a result if the security pays a dividend; without a known yield of other positions only the known ones count.
-    fun depotRendite(posten: List<Posten>, key: String, renditeWert: Double, betrag: Double, kauf: Boolean): VorNach? {
+    fun portfolioReturn(posten: List<Posten>, key: String, renditeWert: Double, betrag: Double, kauf: Boolean): VorNach? {
         if (!renditeWert.isFinite() || renditeWert <= 0.0 || !betrag.isFinite() || betrag <= 0.0) return null
         val bekannt = posten.filter { it.rendite != null && it.wert > 0.0 && it.wert.isFinite() && it.key != key }
         val eigen = posten.filter { it.key == key && it.wert > 0.0 }.sumOf { it.wert }
         val restWert = bekannt.sumOf { it.wert }
         val restErtrag = bekannt.sumOf { it.wert * (it.rendite ?: 0.0) }
-        fun rendite(positionWert: Double): Double? {
+        fun yieldOf(positionWert: Double): Double? {
             val nenner = restWert + positionWert
             return if (nenner <= 0.0) null else (restErtrag + positionWert * renditeWert) / nenner
         }
-        val vorher = rendite(eigen) ?: 0.0
-        val nach = rendite(if (kauf) eigen + betrag else (eigen - betrag).coerceAtLeast(0.0)) ?: 0.0
+        val vorher = yieldOf(eigen) ?: 0.0
+        val nach = yieldOf(if (kauf) eigen + betrag else (eigen - betrag).coerceAtLeast(0.0)) ?: 0.0
         return VorNach(vorher, nach)
     }
 
@@ -65,35 +65,35 @@ object OrderVorschau0912 {
     )
 
     // Equal to one decimal place: the row would stay unchanged and is omitted
-    fun gleich(a: Double, b: Double, stellen: Int = 1): Boolean {
+    fun isSameAs(a: Double, b: Double, stellen: Int = 1): Boolean {
         val f = Math.pow(10.0, stellen.toDouble())
         return Math.round(a * f) == Math.round(b * f)
     }
 
     // Convert shares of a group list (in percent of the securities of the look-through) to the basis of the whole portfolio
-    private fun umgerechnet(liste: List<DepotDurchschau085.GruppeAnteil>, wertpapiere: Double, basis: Double): List<DepotDurchschau085.GruppeAnteil> =
+    private fun fxConverted(liste: List<DepotDurchschau085.GruppeAnteil>, wertpapiere: Double, basis: Double): List<DepotDurchschau085.GruppeAnteil> =
         if (basis <= 0.0) emptyList() else liste.map { it.copy(anteilPct = it.anteilPct / 100.0 * wertpapiere / basis * 100.0) }
 
-    fun aufteilung(vorher: List<DepotDurchschau085.GruppeAnteil>, nachher: List<DepotDurchschau085.GruppeAnteil>): Aufteilung {
+    fun groupAllocation(vorher: List<DepotDurchschau085.GruppeAnteil>, nachher: List<DepotDurchschau085.GruppeAnteil>): Aufteilung {
         val v = vorher.filter { !it.istSonstige && it.name.isNotBlank() }.associate { it.name to it.anteilPct }
         val n = nachher.filter { !it.istSonstige && it.name.isNotBlank() }
         val nMap = n.associate { it.name to it.anteilPct }
         val namen = (v.keys + nMap.keys).toList()
-        fun gruppe(name: String) = Gruppe(name, v[name] ?: 0.0, nMap[name] ?: 0.0)
+        fun groupFor(name: String) = Gruppe(name, v[name] ?: 0.0, nMap[name] ?: 0.0)
         val eigeneName = namen.maxByOrNull { abs((nMap[it] ?: 0.0) - (v[it] ?: 0.0)) }
-        val eigene = eigeneName?.let { gruppe(it) }?.takeIf { !gleich(it.vorher, it.nachher) }
+        val eigene = eigeneName?.let { groupFor(it) }?.takeIf { !isSameAs(it.vorher, it.nachher) }
         val groessteName = n.maxByOrNull { it.anteilPct }?.name
-        val groesste = groessteName?.takeIf { it != eigene?.name }?.let { gruppe(it) }?.takeIf { !gleich(it.vorher, it.nachher) }
+        val groesste = groessteName?.takeIf { it != eigene?.name }?.let { groupFor(it) }?.takeIf { !isSameAs(it.vorher, it.nachher) }
         return Aufteilung(eigene, groesste)
     }
 
     // depotVorher, depotNachher: securities plus cash before and after the order (after the fee)
-    fun durchschau(vorher: DepotDurchschau085.Ergebnis, nachher: DepotDurchschau085.Ergebnis, depotVorher: Double, depotNachher: Double): Durchschau {
+    fun lookThroughLines(vorher: DepotDurchschau085.Ergebnis, nachher: DepotDurchschau085.Ergebnis, depotVorher: Double, depotNachher: Double): Durchschau {
         val k = nachher.klumpenWarnung
         val vk = vorher.klumpenWarnung
         val neu = k != null && (vk == null || vk.schluessel != k.schluessel || k.gesamtPct - vk.gesamtPct >= KLUMPEN_ZUWACHS_PP)
         fun auf(f: (DepotDurchschau085.Ergebnis) -> List<DepotDurchschau085.GruppeAnteil>) =
-            aufteilung(umgerechnet(f(vorher), vorher.wertGesamtEur, depotVorher), umgerechnet(f(nachher), nachher.wertGesamtEur, depotNachher))
+            groupAllocation(fxConverted(f(vorher), vorher.wertGesamtEur, depotVorher), fxConverted(f(nachher), nachher.wertGesamtEur, depotNachher))
         return Durchschau(
             branche = auf { it.branchen },
             land = auf { it.laender },

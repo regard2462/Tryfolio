@@ -58,7 +58,7 @@ import app.tryfolio.engine.Zeitraum
 import app.tryfolio.i18n.S
 import app.tryfolio.engine.Rhythmus16
 import app.tryfolio.market.Symbols
-import app.tryfolio.plattform.mausWischen
+import app.tryfolio.plattform.mouseSwipe
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -71,24 +71,24 @@ import kotlinx.coroutines.withContext
 private const val JAHR_MS = 365L * 86_400_000L
 
 // Name of a rule or variant.
-internal fun regelName(r: StrategieLabor.Regel): String = S.slRegel(r.art.name, r.a, r.b, r.n)
+internal fun rebalanceRuleName(r: StrategieLabor.Regel): String = S.slRule(r.art.name, r.a, r.b, r.n)
 
 // Short name of a rule for the list; the full name is in the single view and in the menu (0.68).
-internal fun regelKurzName(r: StrategieLabor.Regel): String = S.slRegelKurz(r.art.name, r.a, r.b, r.n)
+internal fun ruleShortName(r: StrategieLabor.Regel): String = S.slRuleShort(r.art.name, r.a, r.b, r.n)
 
 // Annual return with sign, a dash without a value.
-private fun proJahr(v: Double?): String = v?.let { Fmt.signedPct(it * 100, 1) } ?: "–"
+private fun perYear(v: Double?): String = v?.let { Fmt.signedPct(it * 100, 1) } ?: "–"
 
 // Fixed color per rule from the category palette; holding is gray (last entry). The additional rules take the
 // lighter shades so that no color repeats; a variant (trend filter, month end) carries the color of its rule.
 @Composable
-internal fun regelFarbe(r: StrategieLabor.Regel): Color {
+internal fun ruleColor(r: StrategieLabor.Regel): Color {
     if (r.art == StrategieLabor.Art.HALTEN) return Kategorie.farben.last()
     val i = StrategieLabor.REGELN.indexOf(r.copy(trend = 0, monatlich = false))
     return when {
         i < 1 -> MaterialTheme.colorScheme.onSurface
         i >= ERSTE_ZUSATZREGEL -> Kategorie.froh[ZUSATZFARBEN[(i - ERSTE_ZUSATZREGEL) % ZUSATZFARBEN.size]]
-        else -> Kategorie.farbe(i - 1)
+        else -> Kategorie.colorFor(i - 1)
     }
 }
 
@@ -98,7 +98,7 @@ private val ERSTE_ZUSATZREGEL = StrategieLabor.REGELN.size - StrategieLabor.ZUSA
 private val ZUSATZFARBEN = listOf(6, 1, 3, 4, 5)
 
 // Name of an exit.
-private fun ausstiegName(a: StrategieLabor.Ausstieg): String = S.slAusstiegName(a.art.name, a.wert, StrategieLabor.ZIEL_STOPP)
+private fun exitName(a: StrategieLabor.Ausstieg): String = S.slExitName(a.art.name, a.wert, StrategieLabor.ZIEL_STOPP)
 
 // Choice in the single view that persists when swiping between periods: exit, trend filter, month end.
 // reihen: price series of the other securities, loaded at most once per security while the sheet is open.
@@ -121,43 +121,43 @@ private class Reihe(
 
 // Early Bitcoin prices from the bundled file, read once
 private val btcFrueh by lazy {
-    runCatching { app.tryfolio.engine.BtcFrueh.lesen(app.tryfolio.market.Daten.text(app.tryfolio.engine.BtcFrueh.DATEI)) }.getOrNull()
+    runCatching { app.tryfolio.engine.BtcFrueh.readFrom(app.tryfolio.market.Daten.text(app.tryfolio.engine.BtcFrueh.DATEI)) }.getOrNull()
 }
 
 // Data of one computation; each computation has its own, because the indicator caches are not suitable for multiple threads.
-internal fun laborDaten(k: List<Candle>, taktik: Taktik.Reihen?): StrategieLabor.Daten = taktik?.daten(k.size) ?: StrategieLabor.Daten(k)
+internal fun labData(k: List<Candle>, taktik: Taktik.Reihen?): StrategieLabor.Daten = taktik?.daten(k.size) ?: StrategieLabor.Daten(k)
 
 // Price series of a security as in the strategy test, for the rotation: candles and whether the fetch got no answer.
-internal suspend fun ladeTestKerzen(state: AppState, symbol: String): Pair<List<Candle>, Boolean> = ladeReihe(state, symbol).let { it.kerzen to it.ohneNetz }
+internal suspend fun loadTestCandles(state: AppState, symbol: String): Pair<List<Candle>, Boolean> = loadLabSeries(state, symbol).let { it.kerzen to it.ohneNetz }
 
 // Series of the traded security, with signal security or fallback security all on common trading days.
-private suspend fun ladeMitTaktik(state: AppState, symbol: String, signal: String?, ausweich: String?): Reihe {
-    val haupt = ladeReihe(state, symbol)
+private suspend fun loadWithTactic(state: AppState, symbol: String, signal: String?, ausweich: String?): Reihe {
+    val haupt = loadLabSeries(state, symbol)
     if ((signal == null && ausweich == null) || haupt.kerzen.size < 300) return haupt
-    val s = signal?.let { ladeReihe(state, it) }
-    val a = ausweich?.let { ladeReihe(state, it) }
+    val s = signal?.let { loadLabSeries(state, it) }
+    val a = ausweich?.let { loadLabSeries(state, it) }
     if (s?.ohneNetz == true || a?.ohneNetz == true) return Reihe(emptyList(), false, ohneNetz = true)
-    val t = withContext(Dispatchers.Default) { Taktik.reihen(haupt.kerzen, s?.kerzen, a?.kerzen) }
+    val t = withContext(Dispatchers.Default) { Taktik.seriesList(haupt.kerzen, s?.kerzen, a?.kerzen) }
     return Reihe(t.handel, haupt.mitDividenden, fruehBis = haupt.fruehBis, taktik = t, kennung = "$signal|$ausweich")
 }
 
 // Prefers the whole price history (in euros at today's rate); if it is missing, the last ten years apply.
-private suspend fun ladeReihe(state: AppState, symbol: String): Reihe {
-    val lang = runCatching { state.market.gesamtHistorieEuro(symbol) }.getOrDefault(emptyList())
+private suspend fun loadLabSeries(state: AppState, symbol: String): Reihe {
+    val lang = runCatching { state.market.fullHistoryEur(symbol) }.getOrDefault(emptyList())
     if (lang.size >= 300) {
         // Bitcoin: days before the first own price from the bundled file, at the same fixed rate into euros
         if (symbol == app.tryfolio.engine.BtcFrueh.SYMBOL) {
-            val faktor = app.tryfolio.engine.BtcFrueh.faktor(runCatching { state.market.gesamtHistorie(symbol) }.getOrDefault(emptyList()), lang)
-            val r = faktor?.let { app.tryfolio.engine.BtcFrueh.verlaengern(symbol, lang, btcFrueh, it) }
+            val faktor = app.tryfolio.engine.BtcFrueh.factorOf(runCatching { state.market.totalReturnHistory(symbol) }.getOrDefault(emptyList()), lang)
+            val r = faktor?.let { app.tryfolio.engine.BtcFrueh.extendHistory(symbol, lang, btcFrueh, it) }
             if (r?.uebernahme != null) return Reihe(r.kerzen, false, fruehBis = r.uebernahme)
         }
-        val divs = runCatching { state.market.gesamtDividenden(symbol) }.getOrDefault(emptyList())
-        return Reihe(StrategieLabor.ertragsreihe(lang, divs), divs.isNotEmpty())
+        val divs = runCatching { state.market.fullDividends(symbol) }.getOrDefault(emptyList())
+        return Reihe(StrategieLabor.totalReturnCandles(lang, divs), divs.isNotEmpty())
     }
     val kurz = state.dailyCloses(symbol)
-    if (kurz.isEmpty() && lang.isEmpty() && state.market.ohneVerbindung()) return Reihe(emptyList(), false, ohneNetz = true)
+    if (kurz.isEmpty() && lang.isEmpty() && state.market.isOffline()) return Reihe(emptyList(), false, ohneNetz = true)
     val divs = runCatching { state.market.dividendHistory(symbol) }.getOrDefault(emptyList())
-    return Reihe(StrategieLabor.ertragsreihe(kurz, divs), divs.isNotEmpty())
+    return Reihe(StrategieLabor.totalReturnCandles(kurz, divs), divs.isNotEmpty())
 }
 
 // Strategy lab (since 5.91): signal rules on daily candles of the last years against buy and hold, with spread from
@@ -168,15 +168,15 @@ private suspend fun ladeReihe(state: AppState, symbol: String): Reihe {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 // startRegel: rule selected on opening (reference from "Wirkt das?"); without it the page's default.
-fun StrategieLaborSheet(state: AppState, symbol: String, name: String, onDismiss: () -> Unit, startRegel: StrategieLabor.Regel? = null) {
+fun StrategyLabSheet(state: AppState, symbol: String, name: String, onDismiss: () -> Unit, startRegel: StrategieLabor.Regel? = null) {
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
     var reihe by remember(symbol) { mutableStateOf<Reihe?>(null) }
     var versuch by remember(symbol) { mutableStateOf(0) }
     // Signal security and fallback security (0.78); without a choice the test computes as before
     var signalWert by remember(symbol) { mutableStateOf<String?>(null) }
     var ausweichWert by remember(symbol) { mutableStateOf<String?>(null) }
-    var rotation by rememberBlattOffen("StrategieLaborSheet:rotation#1")
-    LaunchedEffect(symbol, versuch, signalWert, ausweichWert) { reihe = null; reihe = ladeMitTaktik(state, symbol, signalWert, ausweichWert) }
+    var rotation by rememberSheetOpen("StrategieLaborSheet:rotation#1")
+    LaunchedEffect(symbol, versuch, signalWert, ausweichWert) { reihe = null; reihe = loadWithTactic(state, symbol, signalWert, ausweichWert) }
     val offen = remember { mutableStateMapOf<String, Boolean>() }
     var gewaehlt by remember { mutableStateOf(startRegel ?: StrategieLabor.REGELN[1]) }
     var familie by remember { mutableStateOf(StrategieLabor.Familie.ALLE) }
@@ -191,35 +191,35 @@ fun StrategieLaborSheet(state: AppState, symbol: String, name: String, onDismiss
         containerColor = MaterialTheme.colorScheme.background,
         shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet),
     ) {
-        Column(Modifier.fillMaxWidth().ladeBlatt().verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
+        Column(Modifier.fillMaxWidth().loadingSheetHeight().verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
             Text(S.slTitel, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(horizontal = 20.dp).padding(top = 4.dp))
             Text(name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp))
-            HinweisInfo(S.slErklaerung, kurz = hinweisText("hist"))
-            TaktikEinstellung(state, symbol, signalWert, ausweichWert, offen, { signalWert = it }, { ausweichWert = it })
+            NoteInfo(S.slErklaerung, kurz = infoNoteText("hist"))
+            TacticSettings(state, symbol, signalWert, ausweichWert, offen, { signalWert = it }, { ausweichWert = it })
             val r = reihe
             when {
                 r == null -> ToolNote(S.toolLoading)
                 r.ohneNetz -> EmptyHint(S.ohneVerbindung, S.erneutVersuchen to { versuch++ })
                 r.kerzen.size < 300 -> ToolNote(
                     if (signalWert == null && ausweichWert == null) S.slZuWenig
-                    else taktikText("tk.zuwenig", listOfNotNull(signalWert, ausweichWert).joinToString(", ") { wertName(it) }),
+                    else tacticText("tk.zuwenig", listOfNotNull(signalWert, ausweichWert).joinToString(", ") { securityName(it) }),
                 )
                 // The bell applies to the security on which the signal arises
                 else -> androidx.compose.runtime.CompositionLocalProvider(
-                    LocalRegelGlocke provides RegelGlockeZiel(state, signalWert ?: symbol, signalWert?.let { wertName(it) } ?: name),
+                    LocalRegelGlocke provides RegelGlockeZiel(state, signalWert ?: symbol, signalWert?.let { securityName(it) } ?: name),
                 ) {
-                    LaborInhalt(symbol, r, gewaehlt, { gewaehlt = it }, familie, { familie = it }, aus, { aus = StrategieLabor.umschalten(aus, it) }, kosten, offen, wahl)
+                    LabContent(symbol, r, gewaehlt, { gewaehlt = it }, familie, { familie = it }, aus, { aus = StrategieLabor.toggleIt(aus, it) }, kosten, offen, wahl)
                 }
             }
-            Trennlinie()
+            SeparatorLine()
             NavRow(S.ptTitle(PortfolioTool.ROTATION.name), S.ptSubtitle(PortfolioTool.ROTATION.name)) { rotation = true }
         }
     }
-    if (rotation) RotationBlatt(state) { rotation = false }
+    if (rotation) RotationSheet(state) { rotation = false }
 }
 
 @Composable
-private fun LaborInhalt(
+private fun LabContent(
     symbol: String,
     reihe: Reihe,
     gewaehlt: StrategieLabor.Regel, onRegel: (StrategieLabor.Regel) -> Unit,
@@ -246,46 +246,46 @@ private fun LaborInhalt(
 
     Text(S.widgetZeitraum, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = 20.dp).padding(top = 12.dp))
-    ZeitLeiste(
-        zeiten.map { z -> when (z) { -1 -> S.slEigen; 0 -> S.toolMax; else -> S.toolYearsKurz(z) } },
+    TimeBar(
+        zeiten.map { z -> when (z) { -1 -> S.slEigen; 0 -> S.toolMax; else -> S.toolYearsShort(z) } },
         selected = pager.currentPage.coerceIn(0, (zeiten.size - 1).coerceAtLeast(0)),
         onSelect = { scope.launch { pager.animateScrollToPage(it) } },
         modifier = Modifier.padding(horizontal = 12.dp),
     )
     Text(
-        S.slKosten(Fmt.pct(kosten.spreadBps / 200.0, 2), reihe.mitDividenden, Fmt.euro(10_000.0, 0), Fmt.euro(1.0, 0)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        S.slCosts(Fmt.pct(kosten.spreadBps / 200.0, 2), reihe.mitDividenden, Fmt.parseEuroAmount(10_000.0, 0), Fmt.parseEuroAmount(1.0, 0)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = 20.dp).padding(top = 10.dp),
     )
-    reihe.fruehBis?.let { tag -> HinweisInfo(forschungText("btc.hinweis", Fmt.date(tag * 86_400_000L + 43_200_000L))) }
-    HorizontalPager(state = pager, verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth().mausWischen(pager)) { seite ->
+    reihe.fruehBis?.let { tag -> NoteInfo(researchText("btc.hinweis", Fmt.date(tag * 86_400_000L + 43_200_000L))) }
+    HorizontalPager(state = pager, verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth().mouseSwipe(pager)) { seite ->
         val jahre = zeiten[seite]
         if (jahre == -1) {
             Column {
                 Row(Modifier.padding(horizontal = 20.dp).padding(top = 8.dp)) {
-                    Chip(if (eigenVon > 0) zeitraumText(eigenVon, eigenBis) else S.zeitraumTitel, true) { dialog = true }
+                    Chip(if (eigenVon > 0) dateRangeText(eigenVon, eigenBis) else S.zeitraumTitel, true) { dialog = true }
                 }
                 if (eigenVon == 0L) {
                     ToolNote(S.slEigenHinweis)
                 } else {
-                    val (vonMs, bisMs) = Zeitraum.grenzen(eigenVon, eigenBis, System.currentTimeMillis())
-                    val teil = remember(k, eigenVon, eigenBis) { StrategieLabor.ausschnitt(k, vonMs, bisMs) }
-                    if (teil == null) ToolNote(S.slZuWenig) else Column { ZeitErgebnis(teil.first, teil.second, reihe.taktik, gewaehlt, onRegel, familie, onFamilie, aus, onUmschalten, kosten, offen, wahl) }
+                    val (vonMs, bisMs) = Zeitraum.boundsOf(eigenVon, eigenBis, System.currentTimeMillis())
+                    val teil = remember(k, eigenVon, eigenBis) { StrategieLabor.candleWindow(k, vonMs, bisMs) }
+                    if (teil == null) ToolNote(S.slZuWenig) else Column { TimeResult(teil.first, teil.second, reihe.taktik, gewaehlt, onRegel, familie, onFamilie, aus, onUmschalten, kosten, offen, wahl) }
                 }
             }
         } else {
-            val ab = if (jahre == 0) 0 else StrategieLabor.abIndex(k, k.last().t - jahre * JAHR_MS)
+            val ab = if (jahre == 0) 0 else StrategieLabor.indexFrom(k, k.last().t - jahre * JAHR_MS)
             // The pager's page stacks like a box: without a column all parts would lie on top of each other
-            Column { ZeitErgebnis(k, ab, reihe.taktik, gewaehlt, onRegel, familie, onFamilie, aus, onUmschalten, kosten, offen, wahl) }
+            Column { TimeResult(k, ab, reihe.taktik, gewaehlt, onRegel, familie, onFamilie, aus, onUmschalten, kosten, offen, wahl) }
         }
     }
-    PruefAbschnitt(S.slWf, S.slWfText, offen, "walkforward", taktikText("pa.wf")) {
-        WalkForwardInhalt(symbol, k, kosten, reihe.mitDividenden, reihe.taktik, reihe.kennung)
+    CheckSection(S.slWf, S.slWfText, offen, "walkforward", tacticText("pa.wf")) {
+        WalkForwardContent(symbol, k, kosten, reihe.mitDividenden, reihe.taktik, reihe.kennung)
     }
     if (reihe.fruehBis != null) {
-        QuellenAnhang(listOf(QuelleLink(app.tryfolio.engine.BtcFrueh.QUELLE_NAME, app.tryfolio.engine.BtcFrueh.QUELLE_ADRESSE)))
+        SourcesAppendix(listOf(QuelleLink(app.tryfolio.engine.BtcFrueh.QUELLE_NAME, app.tryfolio.engine.BtcFrueh.QUELLE_ADRESSE)))
     }
-    StrategieQuellen()
-    if (dialog) ZeitraumDialog(eigenVon, eigenBis, onDismiss = { dialog = false }) { von, bis ->
+    StrategySources()
+    if (dialog) DateRangeDialog(eigenVon, eigenBis, onDismiss = { dialog = false }) { von, bis ->
         eigenVon = minOf(von, bis)
         eigenBis = maxOf(von, bis)
         dialog = false
@@ -295,25 +295,25 @@ private fun LaborInhalt(
 // [0.78] Addition to the 16-week rhythm rule: position in the cycle today, next weeks 13 to 15 and the rank of these
 // weeks among all three-week windows, within the period and in both of its halves (from about ten years).
 @Composable
-private fun RhythmusZusatz(k: List<Candle>, ab: Int) {
+private fun RhythmExtras(k: List<Candle>, ab: Int) {
     val heute = java.time.LocalDate.now(java.time.ZoneOffset.UTC).toEpochDay()
-    val stelle = Rhythmus16.woche(heute)
-    val beginn = Rhythmus16.beginnGuteWochen(heute)
+    val stelle = Rhythmus16.weekOf(heute)
+    val beginn = Rhythmus16.goodWeeksStart(heute)
     // Noon, so that the day is the same in every time zone
-    fun tag(t: Long) = Fmt.date(t * 86_400_000L + 43_200_000L)
+    fun dayOf(t: Long) = Fmt.date(t * 86_400_000L + 43_200_000L)
     KeyValueRow(S.ml("rk.heute"), S.ml("rk.von", listOf(stelle.toString())))
-    if (stelle in Rhythmus16.INVESTIERT) KeyValueRow(S.ml("rk.ende"), tag(beginn + 20)) else KeyValueRow(S.ml("rk.beginn"), tag(beginn))
-    val p = remember(k, ab) { Rhythmus16.pruefen(k.drop(ab).map { Math.floorDiv(it.t, 86_400_000L) to it.close }, heute) } ?: return
+    if (stelle in Rhythmus16.INVESTIERT) KeyValueRow(S.ml("rk.ende"), dayOf(beginn + 20)) else KeyValueRow(S.ml("rk.beginn"), dayOf(beginn))
+    val p = remember(k, ab) { Rhythmus16.verify(k.drop(ab).map { Math.floorDiv(it.t, 86_400_000L) to it.close }, heute) } ?: return
     KeyValueRow(S.ml("rk.rang"), S.ml("rk.von", listOf(p.rang.toString())))
     p.rangFrueh?.let { KeyValueRow(S.ml("rk.rang.frueh"), S.ml("rk.von", listOf(it.toString()))) }
     p.rangSpaet?.let { KeyValueRow(S.ml("rk.rang.spaet"), S.ml("rk.von", listOf(it.toString()))) }
     Text(S.ml("rh.achse"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp).padding(top = 8.dp))
-    WochenBalken(p.gesamt.jeWoche)
-    HinweisInfo(S.ml("rk.regel"))
+    WeeklyBars(p.gesamt.jeWoche)
+    NoteInfo(S.ml("rk.regel"))
 }
 
 @Composable
-private fun ZeitErgebnis(
+private fun TimeResult(
     k: List<Candle>,
     ab: Int,
     taktik: Taktik.Reihen?,
@@ -327,7 +327,7 @@ private fun ZeitErgebnis(
     val signal = LocalSignal.current
     val berichte by produceState<List<StrategieLabor.Bericht>?>(null, k, ab, kosten, taktik) {
         value = null
-        value = withContext(Dispatchers.Default) { StrategieLabor.pruefen(laborDaten(k, taktik), ab, kosten) }
+        value = withContext(Dispatchers.Default) { StrategieLabor.verify(labData(k, taktik), ab, kosten) }
     }
     val liste = berichte ?: run { ToolNote(S.toolLoading); return }
     if (liste.isEmpty()) { ToolNote(S.slZuWenig); return }
@@ -336,13 +336,13 @@ private fun ZeitErgebnis(
     // Overview: per rule short name, final value and annual return in fixed columns; a tap on the row hides or shows its line.
     // Which rule is detailed below is chosen by the menu at its heading; it stays stored here.
     SectionHeader(S.slRegeln)
-    val sichtbar = StrategieLabor.sichtbare(liste, aus)
+    val sichtbar = StrategieLabor.visibleReports(liste, aus)
     if (sichtbar.isEmpty()) {
         Box(Modifier.fillMaxWidth().height(160.dp).padding(horizontal = 20.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
             Text(S.slKeineLinie, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
         }
     } else LinesChart(
-        sichtbar.map { StrategieLabor.ausduennen(it.gesamt.verlauf.map { p -> p.second }) to regelFarbe(it.regel) },
+        sichtbar.map { StrategieLabor.thinOut(it.gesamt.verlauf.map { p -> p.second }) to ruleColor(it.regel) },
         Modifier.fillMaxWidth().height(176.dp).padding(horizontal = 20.dp, vertical = 8.dp),
         baseline = StrategieLabor.START, scrubben = false,
         startLabel = Fmt.date(sichtbar.first().gesamt.verlauf.first().first), endLabel = Fmt.date(sichtbar.first().gesamt.verlauf.last().first),
@@ -358,8 +358,8 @@ private fun ZeitErgebnis(
         var wert = 0
         var prozent = 0
         liste.forEach { b ->
-            wert = maxOf(wert, messer.measure(Fmt.euro(b.gesamt.endwert, 0), stilWert, maxLines = 1, softWrap = false).size.width)
-            prozent = maxOf(prozent, messer.measure(proJahr(b.gesamt.renditeJahr), stilProzent, maxLines = 1, softWrap = false).size.width)
+            wert = maxOf(wert, messer.measure(Fmt.parseEuroAmount(b.gesamt.endwert, 0), stilWert, maxLines = 1, softWrap = false).size.width)
+            prozent = maxOf(prozent, messer.measure(perYear(b.gesamt.renditeJahr), stilProzent, maxLines = 1, softWrap = false).size.width)
         }
         with(dichte) { wert.toDp() to prozent.toDp() }
     }
@@ -373,20 +373,20 @@ private fun ZeitErgebnis(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp).clip(RoundedCornerShape(Radius.chip))
                 .background(if (aktiv) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.background)
                 .toggleable(value = zeigen, role = Role.Checkbox, onValueChange = { onUmschalten(b.regel) })
-                .semantics { contentDescription = S.slLinieSchalter(regelName(b.regel)) }
+                .semantics { contentDescription = S.slLineToggle(rebalanceRuleName(b.regel)) }
                 .padding(end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.size(width = 30.dp, height = 40.dp), contentAlignment = Alignment.Center) {
-                if (zeigen) Box(Modifier.size(10.dp).clip(CircleShape).background(regelFarbe(b.regel)))
-                else Box(Modifier.size(10.dp).border(1.5.dp, regelFarbe(b.regel), CircleShape))
+                if (zeigen) Box(Modifier.size(10.dp).clip(CircleShape).background(ruleColor(b.regel)))
+                else Box(Modifier.size(10.dp).border(1.5.dp, ruleColor(b.regel), CircleShape))
             }
-            Text(regelKurzName(b.regel), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(vertical = 10.dp), color = if (zeigen) Color.Unspecified else grau)
+            Text(ruleShortName(b.regel), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(vertical = 10.dp), color = if (zeigen) Color.Unspecified else grau)
             Spacer(Modifier.width(10.dp))
-            Text(Fmt.euro(b.gesamt.endwert, 0), style = MaterialTheme.typography.titleSmall, color = if (zeigen) Color.Unspecified else grau, textAlign = TextAlign.End, maxLines = 1, softWrap = false, modifier = Modifier.width(breiteWert))
+            Text(Fmt.parseEuroAmount(b.gesamt.endwert, 0), style = MaterialTheme.typography.titleSmall, color = if (zeigen) Color.Unspecified else grau, textAlign = TextAlign.End, maxLines = 1, softWrap = false, modifier = Modifier.width(breiteWert))
             Spacer(Modifier.width(10.dp))
             Text(
-                proJahr(b.gesamt.renditeJahr), style = MaterialTheme.typography.bodySmall,
+                perYear(b.gesamt.renditeJahr), style = MaterialTheme.typography.bodySmall,
                 color = if (zeigen) (b.gesamt.renditeJahr?.let { signal.forChange(it) } ?: MaterialTheme.colorScheme.onSurfaceVariant) else grau,
                 textAlign = TextAlign.End, maxLines = 1, softWrap = false, modifier = Modifier.width(breiteProzent),
             )
@@ -398,22 +398,22 @@ private fun ZeitErgebnis(
             .padding(start = 20.dp, end = 20.dp).heightIn(min = 44.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(S.slMehrRegeln(zusatz), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-        AufklappPfeil(mehrOffen)
+        Text(S.slMoreRules(zusatz), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+        ExpandArrow(mehrOffen)
     }
 
     // The selected rule in detail, compared with buy and hold. With trend filter, month end or own
     // exit it is recomputed; until the result is there, the rule from the overview is shown.
     val basis = liste.firstOrNull { it.regel == gewaehlt } ?: liste[1.coerceAtMost(liste.size - 1)]
     val istHalten = basis.regel.art == StrategieLabor.Art.HALTEN
-    val regel = StrategieLabor.variante(basis.regel, wahl.trendfilter, wahl.monatsende)
+    val regel = StrategieLabor.widgetVariant(basis.regel, wahl.trendfilter, wahl.monatsende)
     // Without a sell signal (buy and hold, target volatility) there is neither an own exit nor anything to shift
-    val ohneSignal = StrategieLabor.ohneSignal(basis.regel)
+    val ohneSignal = StrategieLabor.hasNoSignal(basis.regel)
     val ausstieg = if (ohneSignal) StrategieLabor.REGELAUSSTIEG else wahl.ausstieg
     val eigen = regel != basis.regel || ausstieg != StrategieLabor.REGELAUSSTIEG
     val gerechnet by produceState<StrategieLabor.Bericht?>(null, k, ab, kosten, regel, ausstieg, taktik) {
         value = null
-        if (eigen) value = withContext(Dispatchers.Default) { StrategieLabor.pruefen(laborDaten(k, taktik), ab, kosten, listOf(regel), ausstieg).firstOrNull() }
+        if (eigen) value = withContext(Dispatchers.Default) { StrategieLabor.verify(labData(k, taktik), ab, kosten, listOf(regel), ausstieg).firstOrNull() }
     }
     val b = if (eigen) gerechnet ?: basis else basis
     var regelMenue by remember { mutableStateOf(false) }
@@ -424,17 +424,17 @@ private fun ZeitErgebnis(
                 .padding(horizontal = 20.dp).padding(top = 28.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(regelName(b.regel), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f, fill = false))
+            Text(rebalanceRuleName(b.regel), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f, fill = false))
             Spacer(Modifier.width(8.dp))
             ChevronDown(width = 12.dp)
-            RegelGlockeKnopf(b.regel)
+            RuleBellButton(b.regel)
         }
         androidx.compose.material3.DropdownMenu(
             expanded = regelMenue, onDismissRequest = { regelMenue = false },
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
             // Ordered by trading style, per group a header row with style and usual holding period
-            remember(liste) { Handelsstil.gruppen(liste) { it.regel.art } }.forEach { (stil, regeln) ->
+            remember(liste) { Handelsstil.groupsOf(liste) { it.regel.art } }.forEach { (stil, regeln) ->
                 Text(
                     S.st("hs.gruppe", listOf(S.st("hs." + stil.name), S.st("hs.dauer." + stil.name))),
                     style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -442,8 +442,8 @@ private fun ZeitErgebnis(
                 )
                 regeln.forEach { r ->
                     DropdownMenuItem(
-                        text = { Text(regelName(r.regel)) },
-                        leadingIcon = { Box(Modifier.size(10.dp).clip(CircleShape).background(regelFarbe(r.regel))) },
+                        text = { Text(rebalanceRuleName(r.regel)) },
+                        leadingIcon = { Box(Modifier.size(10.dp).clip(CircleShape).background(ruleColor(r.regel))) },
                         trailingIcon = if (r.regel == basis.regel) { { CheckMark(size = 15.dp) } } else null,
                         onClick = { onRegel(r.regel); regelMenue = false },
                     )
@@ -452,8 +452,8 @@ private fun ZeitErgebnis(
         }
     }
     when (basis.regel.art) {
-        StrategieLabor.Art.RSI, StrategieLabor.Art.BOLLINGER -> SchalterZeile(S.slTrendfilter, wahl.trendfilter) { wahl.trendfilter = it }
-        StrategieLabor.Art.SMA -> SchalterZeile(S.slMonatsende, wahl.monatsende) { wahl.monatsende = it }
+        StrategieLabor.Art.RSI, StrategieLabor.Art.BOLLINGER -> LabeledSwitchRow(S.slTrendfilter, wahl.trendfilter) { wahl.trendfilter = it }
+        StrategieLabor.Art.SMA -> LabeledSwitchRow(S.slMonatsende, wahl.monatsende) { wahl.monatsende = it }
         else -> Unit
     }
     if (!ohneSignal) {
@@ -465,7 +465,7 @@ private fun ZeitErgebnis(
             ) {
                 Text(S.slAusstieg, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                 Spacer(Modifier.width(12.dp))
-                Text(ausstiegName(ausstieg), style = MaterialTheme.typography.bodyLarge, maxLines = 1, softWrap = false)
+                Text(exitName(ausstieg), style = MaterialTheme.typography.bodyLarge, maxLines = 1, softWrap = false)
                 Spacer(Modifier.width(8.dp))
                 ChevronDown(width = 12.dp)
             }
@@ -475,7 +475,7 @@ private fun ZeitErgebnis(
             ) {
                 StrategieLabor.AUSSTIEGE.forEach { a ->
                     androidx.compose.material3.DropdownMenuItem(
-                        text = { Text(ausstiegName(a)) },
+                        text = { Text(exitName(a)) },
                         trailingIcon = if (a == ausstieg) { { CheckMark(size = 15.dp) } } else null,
                         onClick = { wahl.ausstieg = a; ausstiegMenue = false },
                     )
@@ -484,14 +484,14 @@ private fun ZeitErgebnis(
         }
     }
     // Savings plan (0.78): monthly instalment instead of a lump sum, own chart and metrics instead of the following ones
-    SchalterZeile(S.st("sp.schalter"), wahl.sparplan) { wahl.sparplan = it }
-    if (wahl.sparplan) SparplanBlock(k, ab, kosten, regel, taktik) else {
-    val farbeRegel = regelFarbe(b.regel)
-    val farbeHalten = regelFarbe(halten.regel)
+    LabeledSwitchRow(S.st("sp.schalter"), wahl.sparplan) { wahl.sparplan = it }
+    if (wahl.sparplan) SavingsPlanBlock(k, ab, kosten, regel, taktik) else {
+    val farbeRegel = ruleColor(b.regel)
+    val farbeHalten = ruleColor(halten.regel)
     LinesChart(
         listOfNotNull(
-            StrategieLabor.ausduennen(b.gesamt.verlauf.map { it.second }) to farbeRegel,
-            if (istHalten) null else StrategieLabor.ausduennen(halten.gesamt.verlauf.map { it.second }) to farbeHalten,
+            StrategieLabor.thinOut(b.gesamt.verlauf.map { it.second }) to farbeRegel,
+            if (istHalten) null else StrategieLabor.thinOut(halten.gesamt.verlauf.map { it.second }) to farbeHalten,
         ),
         Modifier.fillMaxWidth().height(176.dp).padding(horizontal = 20.dp, vertical = 8.dp),
         baseline = StrategieLabor.START, scrubben = false,
@@ -501,12 +501,12 @@ private fun ZeitErgebnis(
     val g = b.gesamt
     val hg = halten.gesamt
     // Metrics per trade, same terms and calculation as for one's own sales; a tap explains them
-    val kz = remember(g) { StrategieLabor.kennzahlen(g.geschaefte) }
-    val kh = remember(hg) { StrategieLabor.kennzahlen(hg.geschaefte) }
-    var kennzahlenInfo by rememberBlattOffen("StrategieLaborSheet:kennzahlenInfo#1")
-    var trefferInfo by rememberBlattOffen("StrategieLaborSheet:trefferInfo#1")
+    val kz = remember(g) { StrategieLabor.metricsFor(g.geschaefte) }
+    val kh = remember(hg) { StrategieLabor.metricsFor(hg.geschaefte) }
+    var kennzahlenInfo by rememberSheetOpen("StrategieLaborSheet:kennzahlenInfo#1")
+    var trefferInfo by rememberSheetOpen("StrategieLaborSheet:trefferInfo#1")
     val zeigen = { kennzahlenInfo = true }
-    fun zahl(v: Double?) = v?.let { Fmt.num(it, 2) } ?: "–"
+    fun numberFrom(v: Double?) = v?.let { Fmt.num(it, 2) } ?: "–"
     val grenze = b.pruef.verlauf.first().first
     val sig = LocalSignal.current
     // Comparison table: columns with a color dot as in the chart, one row per metric
@@ -514,74 +514,74 @@ private fun ZeitErgebnis(
     // vz: returns of the two columns that are colored by sign (the same in all return rows)
     @Composable
     fun zeile(label: String, regelW: String, h: String, onClick: (() -> Unit)? = null, hint: String? = null, vz: Pair<Double?, Double?>? = null): VergleichZeile {
-        val f = vz?.let { renditeFarben(it.first, it.second) } ?: emptyList()
+        val f = vz?.let { returnColors(it.first, it.second) } ?: emptyList()
         return VergleichZeile(label, if (istHalten) listOf(h) else listOf(regelW, h), if (istHalten) f.drop(1) else f, hint, onClick)
     }
-    VergleichTabelle(
+    ComparisonTable(
         spalten,
         listOf(
-            zeile(S.slEndwert, Fmt.euro(g.endwert, 0), Fmt.euro(hg.endwert, 0)),
-            zeile(S.ptPerYear, proJahr(g.renditeJahr), proJahr(hg.renditeJahr), vz = g.renditeJahr to hg.renditeJahr),
+            zeile(S.slEndwert, Fmt.parseEuroAmount(g.endwert, 0), Fmt.parseEuroAmount(hg.endwert, 0)),
+            zeile(S.ptPerYear, perYear(g.renditeJahr), perYear(hg.renditeJahr), vz = g.renditeJahr to hg.renditeJahr),
             zeile(S.copyMaxDrawdown, "−" + Fmt.pct(g.maxRueckgang * 100, 1), "−" + Fmt.pct(hg.maxRueckgang * 100, 1)),
             zeile(S.calTrades, g.trades.toString(), hg.trades.toString()),
             zeile(S.slTreffer, g.treffer?.let { Fmt.pct(it * 100, 0) } ?: "–", hg.treffer?.let { Fmt.pct(it * 100, 0) } ?: "–", { trefferInfo = true }),
-            zeile(S.slGv, zahl(kz?.verhaeltnis), zahl(kh?.verhaeltnis), zeigen),
+            zeile(S.slGv, numberFrom(kz?.verhaeltnis), numberFrom(kh?.verhaeltnis), zeigen),
             zeile(S.slErwartung, kz?.let { Fmt.signedPct(it.bilanz.erwartung * 100, 1) } ?: "–", kh?.let { Fmt.signedPct(it.bilanz.erwartung * 100, 1) } ?: "–", zeigen),
-            zeile(S.slGewinnfaktor, zahl(kz?.bilanz?.gewinnfaktor), zahl(kh?.bilanz?.gewinnfaktor), zeigen),
+            zeile(S.slGewinnfaktor, numberFrom(kz?.bilanz?.gewinnfaktor), numberFrom(kh?.bilanz?.gewinnfaktor), zeigen),
             zeile(S.slHaltedauer, kz?.let { Fmt.num(it.haltedauer, 0) } ?: "–", kh?.let { Fmt.num(it.haltedauer, 0) } ?: "–", zeigen),
             zeile(S.slVerlustserie, kz?.verlustserie?.toString() ?: "–", kh?.verlustserie?.toString() ?: "–", zeigen),
             zeile(S.slImMarkt, Fmt.pct(g.imMarkt * 100, 0), Fmt.pct(hg.imMarkt * 100, 0)),
             // Training and test period separate, the date as a small subline
-            zeile(taktikText("vt.lern"), proJahr(b.lern.renditeJahr), proJahr(halten.lern.renditeJahr), hint = taktikText("vt.lern.hint", Fmt.date(grenze)), vz = b.lern.renditeJahr to halten.lern.renditeJahr),
+            zeile(tacticText("vt.lern"), perYear(b.lern.renditeJahr), perYear(halten.lern.renditeJahr), hint = tacticText("vt.lern.hint", Fmt.date(grenze)), vz = b.lern.renditeJahr to halten.lern.renditeJahr),
             zeile(
-                taktikText("vt.pruef"), proJahr(b.pruef.renditeJahr), proJahr(halten.pruef.renditeJahr), hint = taktikText("vt.pruef.hint", Fmt.date(grenze)),
+                tacticText("vt.pruef"), perYear(b.pruef.renditeJahr), perYear(halten.pruef.renditeJahr), hint = tacticText("vt.pruef.hint", Fmt.date(grenze)),
                 vz = b.pruef.renditeJahr to halten.pruef.renditeJahr,
             ),
         ),
-        info = lernZeitText(S.slLernText), infoTitel = taktikText("vt.info.titel"),
+        info = learnTimeText(S.slLernText), infoTitel = tacticText("vt.info.titel"),
     )
-    if (kennzahlenInfo) MarktInfoBlatt(S.slKennzahlen, S.slKennzahlenText) { kennzahlenInfo = false }
-    if (trefferInfo) MarktInfoBlatt(S.slTreffer, taktikText("vt.treffer")) { trefferInfo = false }
+    if (kennzahlenInfo) MarketInfoSheet(S.slKennzahlen, S.slKennzahlenText) { kennzahlenInfo = false }
+    if (trefferInfo) MarketInfoSheet(S.slTreffer, tacticText("vt.treffer")) { trefferInfo = false }
     // Trading style of the rule by its average holding period in the test, below it the usual holding period of the style
     val handelsstil = remember(b.regel.art, g) { Handelsstil.von(b.regel.art, g) }
     KeyValueRow(S.st("hs.zeile"), S.st("hs." + handelsstil.name), hint = S.st("hs.dauer." + handelsstil.name))
     if (!istHalten) {
-        AussageZeile(taktikText("vt.aussage.gesamt"), b.gesamt)
-        AussageZeile(S.slAussagePruef, b.pruef)
-        MindestlaufzeitZeile(b.gesamt)
+        FindingRow(tacticText("vt.aussage.gesamt"), b.gesamt)
+        FindingRow(S.slAussagePruef, b.pruef)
+        MinimumDurationRow(b.gesamt)
     }
     }
-    if (b.regel.art == StrategieLabor.Art.RHYTHMUS) RhythmusZusatz(taktik?.signal?.subList(0, k.size) ?: k, ab)
-    HinweisInfo(S.st("hs.erklaerung"))
-    S.slRegelInfo(b.regel.art.name).takeIf { it.isNotEmpty() }?.let { ToolNote(it) }
-    if (ausstieg != StrategieLabor.REGELAUSSTIEG) HinweisInfo(S.slAusstiegHinweis(ausstieg.art.name, ausstieg.wert, StrategieLabor.ZIEL_STOPP))
+    if (b.regel.art == StrategieLabor.Art.RHYTHMUS) RhythmExtras(taktik?.signal?.subList(0, k.size) ?: k, ab)
+    NoteInfo(S.st("hs.erklaerung"))
+    S.slRuleInfo(b.regel.art.name).takeIf { it.isNotEmpty() }?.let { ToolNote(it) }
+    if (ausstieg != StrategieLabor.REGELAUSSTIEG) NoteInfo(S.slExitNote(ausstieg.art.name, ausstieg.wert, StrategieLabor.ZIEL_STOPP))
 
     // The checks below are collapsed, their explanation is the first line in the section when expanded.
     // Random test: the families as swipeable pages with tabs that follow along (5.94). Each page keeps its result,
     // and during the computation the space stays reserved so that the screen does not jump on switching.
     val speicher = remember(k, ab, kosten, taktik) { LotterieSpeicher(k, ab, kosten, taktik) }
-    PruefAbschnitt(S.slAndere, S.slAndereText, offen, "anderewerte", taktikText("pa.anderewerte")) {
-        if (istHalten) ToolNote(S.slZufallRegelWaehlen) else if (taktik != null) ToolNote(taktikText("tk.andere")) else AndereWerte(wahl, regel, ausstieg, k[ab].t, k.last().t, kosten)
+    CheckSection(S.slAndere, S.slAndereText, offen, "anderewerte", tacticText("pa.anderewerte")) {
+        if (istHalten) ToolNote(S.slZufallRegelWaehlen) else if (taktik != null) ToolNote(tacticText("tk.andere")) else OtherAssets(wahl, regel, ausstieg, k[ab].t, k.last().t, kosten)
     }
-    PruefAbschnitt(S.slLotterie, S.slLotterieText + "\n\n" + S.slDsrText, offen, "lotterie", taktikText("pa.lotterie")) {
+    CheckSection(S.slLotterie, S.slLotterieText + "\n\n" + S.slDsrText, offen, "lotterie", tacticText("pa.lotterie")) {
         val familien = StrategieLabor.Familie.entries
         val lpager = rememberPagerState(initialPage = familien.indexOf(familie).coerceAtLeast(0)) { familien.size }
         val lscope = rememberCoroutineScope()
         LaunchedEffect(lpager.currentPage) { onFamilie(familien[lpager.currentPage]) }
         // The parameter landscape below shares the family choice
         LaunchedEffect(familie) { familien.indexOf(familie).let { if (it >= 0 && lpager.currentPage != it) lpager.scrollToPage(it) } }
-        MitlaufendeReiter(familien.size, lpager, { S.slFamilie(familien[it].name) }) { lscope.launch { lpager.animateScrollToPage(it) } }
-        HorizontalPager(state = lpager, verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth().nestedScroll(WischenBehalten).mausWischen(lpager)) { i ->
-            Column(Modifier.fillMaxWidth().heightIn(min = 340.dp)) { LotterieSeite(speicher, familien[i]) }
+        TrackingTabs(familien.size, lpager, { S.slFamily(familien[it].name) }) { lscope.launch { lpager.animateScrollToPage(it) } }
+        HorizontalPager(state = lpager, verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth().nestedScroll(WischenBehalten).mouseSwipe(lpager)) { i ->
+            Column(Modifier.fillMaxWidth().heightIn(min = 340.dp)) { LotteryPage(speicher, familien[i]) }
         }
     }
-    PruefAbschnitt(S.slZufall, zufallInfo(), offen, "zufall", taktikText("pa.zufall")) {
-        if (ohneSignal) ToolNote(S.slZufallRegelWaehlen) else { ZufallspfadeBlock(k, ab, kosten, regel, ausstieg, offen, taktik); ZufallBlock(k, ab, kosten, regel, taktik) }
+    CheckSection(S.slZufall, randomPathsInfo(), offen, "zufall", tacticText("pa.zufall")) {
+        if (ohneSignal) ToolNote(S.slZufallRegelWaehlen) else { RandomPathsBlock(k, ab, kosten, regel, ausstieg, offen, taktik); RandomTestBlock(k, ab, kosten, regel, taktik) }
     }
-    PruefAbschnitt(S.st("sf.titel"), S.st("sf.text"), offen, "startfenster", taktikText("pa.startfenster")) { StartfensterBlock(k, kosten, regel, ausstieg, wahl.sparplan, taktik) }
-    PruefAbschnitt(S.slParam, S.slParamText, offen, "parameter", taktikText("pa.parameter")) {
+    CheckSection(S.st("sf.titel"), S.st("sf.text"), offen, "startfenster", tacticText("pa.startfenster")) { StartWindowBlock(k, kosten, regel, ausstieg, wahl.sparplan, taktik) }
+    CheckSection(S.slParam, S.slParamText, offen, "parameter", tacticText("pa.parameter")) {
         var pruefzeitraum by remember { mutableStateOf(false) }
-        ToolChoice(null, StrategieLabor.Familie.entries.map { S.slFamilie(it.name) to it }, familie) { onFamilie(it) }
+        ToolChoice(null, StrategieLabor.Familie.entries.map { S.slFamily(it.name) to it }, familie) { onFamilie(it) }
         ToolChoice(null, listOf(S.slParamLern to false, S.slParamPruef to true), pruefzeitraum) { pruefzeitraum = it }
         if (familie == StrategieLabor.Familie.ALLE) {
             Unit
@@ -589,13 +589,13 @@ private fun ZeitErgebnis(
             LaunchedEffect(speicher, familie) {
                 if (speicher.ergebnisse.containsKey(familie)) return@LaunchedEffect
                 delay(300)
-                speicher.holen(familie)
+                speicher.fetchOrGet(familie)
             }
             val liste2 = speicher.ergebnisse[familie]
             when {
                 liste2 == null -> ToolNote(S.slLotterieLaeuft)
                 liste2.isEmpty() -> ToolNote(S.slZuWenig)
-                else -> ParameterKarte(liste2.first(), familie, pruefzeitraum)
+                else -> ParameterMapCard(liste2.first(), familie, pruefzeitraum)
             }
         }
     }
@@ -605,11 +605,11 @@ private fun ZeitErgebnis(
 // at the top, for how many it beats buy and hold, below it the lead per security in percentage points per year. The
 // prices arrive one after another and only when the section is open.
 @Composable
-private fun AndereWerte(wahl: LaborWahl, regel: StrategieLabor.Regel, ausstieg: StrategieLabor.Ausstieg, vonMs: Long, bisMs: Long, kosten: StrategieLabor.Kosten) {
+private fun OtherAssets(wahl: LaborWahl, regel: StrategieLabor.Regel, ausstieg: StrategieLabor.Ausstieg, vonMs: Long, bisMs: Long, kosten: StrategieLabor.Kosten) {
     val signal = LocalSignal.current
     val konto by wahl.state.account.collectAsStateWithLifecycle()
     val symbole = remember(konto.positions, konto.watchlist, wahl.symbol) {
-        StrategieLabor.andereWerte(konto.positions.filter { !it.isDerivative }.map { it.symbol }, konto.watchlist, wahl.symbol)
+        StrategieLabor.otherSymbols(konto.positions.filter { !it.isDerivative }.map { it.symbol }, konto.watchlist, wahl.symbol)
     }
     if (symbole.isEmpty()) { ToolNote(S.slAndereKeine); return }
     val zeilen = remember(symbole, regel, ausstieg, vonMs, bisMs, kosten) { mutableStateListOf<Pair<String, Double>>() }
@@ -618,8 +618,8 @@ private fun AndereWerte(wahl: LaborWahl, regel: StrategieLabor.Regel, ausstieg: 
         // Wait briefly: quick switching does not start any fetches
         delay(300)
         for (s in symbole) {
-            val kerzen = wahl.reihen[s] ?: ladeReihe(wahl.state, s).kerzen.also { if (it.size >= 300) wahl.reihen[s] = it }
-            val v = withContext(Dispatchers.Default) { StrategieLabor.vorsprung(kerzen, vonMs, bisMs, regel, ausstieg, kosten) }
+            val kerzen = wahl.reihen[s] ?: loadLabSeries(wahl.state, s).kerzen.also { if (it.size >= 300) wahl.reihen[s] = it }
+            val v = withContext(Dispatchers.Default) { StrategieLabor.leadSeries(kerzen, vonMs, bisMs, regel, ausstieg, kosten) }
             if (v != null) zeilen += s to v
         }
         fertig = true
@@ -628,7 +628,7 @@ private fun AndereWerte(wahl: LaborWahl, regel: StrategieLabor.Regel, ausstieg: 
         !fertig -> ToolNote(S.toolLoading)
         zeilen.isEmpty() -> { ToolNote(S.slAndereKeine); return }
         else -> Text(
-            S.slAndereKern(StrategieLabor.schlaegtHalten(zeilen.map { it.second }), zeilen.size), style = MaterialTheme.typography.titleMedium,
+            S.slOthersCore(StrategieLabor.beatsHoldingCount(zeilen.map { it.second }), zeilen.size), style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 4.dp),
         )
     }
@@ -639,7 +639,7 @@ private fun AndereWerte(wahl: LaborWahl, regel: StrategieLabor.Regel, ausstieg: 
     // Lead per security as a centered bar (right ahead of buy and hold, left behind it), value right in a fixed column
     val skala = (zeilen.maxOfOrNull { kotlin.math.abs(it.second) } ?: 0.0).times(100).coerceAtLeast(1.0)
     zeilen.forEach { (s, v) ->
-        AbweichungsZeile(Symbols.name(s), null, v * 100, skala, Fmt.signedPunkte(v * 100, 1), signal.forChange(v))
+        DeviationRow(Symbols.name(s), null, v * 100, skala, Fmt.signedPoints(v * 100, 1), signal.forChange(v))
     }
 }
 
@@ -649,37 +649,37 @@ private class LotterieSpeicher(val k: List<Candle>, val ab: Int, val kosten: Str
     val ergebnisse = mutableStateMapOf<StrategieLabor.Familie, List<StrategieLabor.Lotterie>>()
     private val sperre = Mutex()
 
-    suspend fun holen(fam: StrategieLabor.Familie) {
+    suspend fun fetchOrGet(fam: StrategieLabor.Familie) {
         if (ergebnisse.containsKey(fam)) return
         sperre.withLock {
             if (ergebnisse.containsKey(fam)) return
-            ergebnisse[fam] = withContext(Dispatchers.Default) { listOfNotNull(StrategieLabor.lotterie(laborDaten(k, taktik), ab, kosten, fam) { ensureActive() }) }
+            ergebnisse[fam] = withContext(Dispatchers.Default) { listOfNotNull(StrategieLabor.runLottery(labData(k, taktik), ab, kosten, fam) { ensureActive() }) }
         }
     }
 }
 
 // Distribution of the rule shifted by random days and the position of the real rule within it.
 @Composable
-private fun ZufallBlock(k: List<Candle>, ab: Int, kosten: StrategieLabor.Kosten, regel: StrategieLabor.Regel, taktik: Taktik.Reihen?) {
+private fun RandomTestBlock(k: List<Candle>, ab: Int, kosten: StrategieLabor.Kosten, regel: StrategieLabor.Regel, taktik: Taktik.Reihen?) {
     val ergebnis by produceState<List<StrategieLabor.Zufallsvergleich>?>(null, k, ab, kosten, regel, taktik) {
         value = null
         // Wait briefly: quick switching between rules does not start a computation
         delay(300)
         value = withContext(Dispatchers.Default) {
-            val d = laborDaten(k, taktik)
-            listOfNotNull(StrategieLabor.zufallsvergleich(d, StrategieLabor.ziel(d, regel), ab, k.size, kosten) { ensureActive() })
+            val d = labData(k, taktik)
+            listOfNotNull(StrategieLabor.randomComparison(d, StrategieLabor.targetOf(d, regel), ab, k.size, kosten) { ensureActive() })
         }
     }
     val liste = ergebnis ?: run { ToolNote(S.slLotterieLaeuft); return }
     if (liste.isEmpty()) { ToolNote(S.slZuWenig); return }
     val z = liste.first()
     Text(
-        regelName(regel), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        rebalanceRuleName(regel), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = 20.dp).padding(top = 8.dp),
     )
     val marken = listOfNotNull(
-        HistMarke(z.regelJahr, S.slDieRegel + " " + Fmt.signedPct(z.regelJahr * 100, 0), regelFarbe(regel)),
-        z.haltenJahr?.let { HistMarke(it, S.slHaltenKurz + " " + Fmt.signedPct(it * 100, 0), regelFarbe(StrategieLabor.REGELN.first())) },
+        HistMarke(z.regelJahr, S.slDieRegel + " " + Fmt.signedPct(z.regelJahr * 100, 0), ruleColor(regel)),
+        z.haltenJahr?.let { HistMarke(it, S.slHaltenKurz + " " + Fmt.signedPct(it * 100, 0), ruleColor(StrategieLabor.REGELN.first())) },
     )
     Histogramm(
         z.verteilung, marken, { Fmt.signedPct(it * 100, 0) }, S.slZufall,
@@ -691,7 +691,7 @@ private fun ZufallBlock(k: List<Candle>, ab: Int, kosten: StrategieLabor.Kosten,
     )
     KeyValueRow(S.slZufallAnteil, Fmt.pct(z.anteilBesser * 100, 0))
     Text(
-        S.slZufallErgebnis(((1.0 - z.anteilBesser) * 100).roundToInt()),
+        S.slRandomResult(((1.0 - z.anteilBesser) * 100).roundToInt()),
         style = MaterialTheme.typography.bodyMedium,
         modifier = Modifier.padding(horizontal = 20.dp).padding(top = 4.dp),
     )
@@ -699,27 +699,27 @@ private fun ZufallBlock(k: List<Candle>, ab: Int, kosten: StrategieLabor.Kosten,
 
 // Explanatory power row: the level as a value in its color, below it only the facts (trades and years); a tap shows the limits.
 @Composable
-internal fun AussageZeile(label: String, e: StrategieLabor.Ergebnis) {
+internal fun FindingRow(label: String, e: StrategieLabor.Ergebnis) {
     val signal = LocalSignal.current
-    val stufe = StrategieLabor.aussage(e)
+    val stufe = StrategieLabor.statementOf(e)
     val jahre = Fmt.num(e.jahre, 1)
-    var info by rememberBlattOffen("StrategieLaborSheet:info#1")
+    var info by rememberSheetOpen("StrategieLaborSheet:info#1")
     val farbe = when (stufe) {
         StrategieLabor.Aussage.ZU_WENIG -> signal.warn
         StrategieLabor.Aussage.BEGRENZT -> MaterialTheme.colorScheme.onSurfaceVariant
         StrategieLabor.Aussage.BRAUCHBAR -> signal.up
     }
-    KeyValueRow(label, S.slAussageStufe(stufe.name), valueColor = farbe, onClick = { info = true }, hint = taktikText("vt.fakten", e.trades.toString(), jahre))
-    if (info) MarktInfoBlatt(S.slAussage, S.slAussageText(e.trades, jahre)) { info = false }
+    KeyValueRow(label, S.slStatementLevel(stufe.name), valueColor = farbe, onClick = { info = true }, hint = tacticText("vt.fakten", e.trades.toString(), jahre))
+    if (info) MarketInfoSheet(S.slAussage, S.slStatementText(e.trades, jahre)) { info = false }
 }
 
 // Expandable section of a check, compact like the other collapsed sections: title, below it a
 // line with the key statement, the arrow on the right. The explanation is the first line in the section when expanded.
 // The state lies outside so that it is kept when swiping between periods.
 @Composable
-internal fun PruefAbschnitt(titel: String, info: String, offen: SnapshotStateMap<String, Boolean>, schluessel: String, kurz: String = "", inhalt: @Composable () -> Unit) {
+internal fun CheckSection(titel: String, info: String, offen: SnapshotStateMap<String, Boolean>, schluessel: String, kurz: String = "", inhalt: @Composable () -> Unit) {
     val auf = offen[schluessel] == true
-    EinklappKopf(titel, kurz, auf) { offen[schluessel] = !auf }
+    CollapsibleHeader(titel, kurz, auf) { offen[schluessel] = !auf }
     if (auf) {
         if (info.isNotBlank()) ToolNote(info)
         inhalt()
@@ -727,38 +727,38 @@ internal fun PruefAbschnitt(titel: String, info: String, offen: SnapshotStateMap
 }
 
 @Composable
-private fun LotterieSeite(speicher: LotterieSpeicher, fam: StrategieLabor.Familie) {
+private fun LotteryPage(speicher: LotterieSpeicher, fam: StrategieLabor.Familie) {
     val signal = LocalSignal.current
     LaunchedEffect(speicher, fam) {
         if (speicher.ergebnisse.containsKey(fam)) return@LaunchedEffect
         // Wait briefly: quick swiping over several pages does not start a computation
         delay(300)
-        speicher.holen(fam)
+        speicher.fetchOrGet(fam)
     }
     val liste2 = speicher.ergebnisse[fam] ?: run { ToolNote(S.slLotterieLaeuft); return }
     if (liste2.isEmpty()) { ToolNote(S.slZuWenig); return }
     val l = liste2.first()
     Spacer(Modifier.height(6.dp))
     KeyValueRow(S.slVarianten, l.anzahl.toString())
-    KeyValueRow(S.slBeste, regelName(l.beste))
-    VergleichTabelle(
-        listOf(VergleichSpalte(taktikText("vt.beste"), regelFarbe(l.beste)), VergleichSpalte(S.slHaltenKurz, regelFarbe(StrategieLabor.REGELN.first()))),
+    KeyValueRow(S.slBeste, rebalanceRuleName(l.beste))
+    ComparisonTable(
+        listOf(VergleichSpalte(tacticText("vt.beste"), ruleColor(l.beste)), VergleichSpalte(S.slHaltenKurz, ruleColor(StrategieLabor.REGELN.first()))),
         listOf(
             VergleichZeile(
-                taktikText("vt.lern"), listOf(proJahr(l.besteLern.renditeJahr), proJahr(l.haltenLern.renditeJahr)),
-                renditeFarben(l.besteLern.renditeJahr, l.haltenLern.renditeJahr),
+                tacticText("vt.lern"), listOf(perYear(l.besteLern.renditeJahr), perYear(l.haltenLern.renditeJahr)),
+                returnColors(l.besteLern.renditeJahr, l.haltenLern.renditeJahr),
             ),
             VergleichZeile(
-                taktikText("vt.pruef"), listOf(proJahr(l.bestePruef.renditeJahr), proJahr(l.haltenPruef.renditeJahr)),
-                renditeFarben(l.bestePruef.renditeJahr, l.haltenPruef.renditeJahr),
+                tacticText("vt.pruef"), listOf(perYear(l.bestePruef.renditeJahr), perYear(l.haltenPruef.renditeJahr)),
+                returnColors(l.bestePruef.renditeJahr, l.haltenPruef.renditeJahr),
             ),
         ),
     )
     KeyValueRow(S.slDsr, Fmt.pct(l.dsr * 100, 0))
-    UeberanpassungZeilen(speicher.k, speicher.ab, speicher.kosten, fam)
-    AussageZeile(S.slAussagePruef, l.bestePruef)
+    OverfittingRows(speicher.k, speicher.ab, speicher.kosten, fam)
+    FindingRow(S.slAussagePruef, l.bestePruef)
     Text(
-        S.slLotterieErgebnis(l.bestePruef.endwert >= l.haltenPruef.endwert, l.dsr >= 0.95, l.anzahl, Fmt.pct(l.dsr * 100, 0)),
+        S.slLotteryResult(l.bestePruef.endwert >= l.haltenPruef.endwert, l.dsr >= 0.95, l.anzahl, Fmt.pct(l.dsr * 100, 0)),
         style = MaterialTheme.typography.bodyMedium,
         modifier = Modifier.padding(horizontal = 20.dp).padding(top = 4.dp),
     )

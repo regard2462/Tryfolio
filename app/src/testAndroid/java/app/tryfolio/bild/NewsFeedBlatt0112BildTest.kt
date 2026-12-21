@@ -6,14 +6,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.tryfolio.engine.EigenerFeed
-import app.tryfolio.ui.BlattBildRahmen
-import app.tryfolio.ui.NewsFeedBlatt
+import app.tryfolio.ui.SheetSnapshotFrame
+import app.tryfolio.ui.NewsFeedSheet
 import org.junit.Test
 
 /*
  * Tryfolio 0.86: sheet of a custom feed in the news with two made-up accesses. Each access has rename and
  * remove, below them is the field for a new address. The sheet is a window of its own and cannot be
- * drawn here, BlattBildRahmen is its shape. Without network, all data made up.
+ * drawn here, SheetSnapshotFrame is its shape. Without network, all data made up.
  */
 class NewsFeedBlatt0112BildTest : BildTestBasis() {
 
@@ -29,19 +29,19 @@ class NewsFeedBlatt0112BildTest : BildTestBasis() {
     )
 
     @Test
-    fun feedBlattMitZweiZugaengen() {
-        val app = AppSzenen.erzeugen()
+    fun feedSheetWithTwoAccesses() {
+        val app = AppSzenen.createExport()
         try {
             val befunde = ArrayList<String>()
-            aufnehmen(
+            capture(
                 "blatt_news_feed_eigene", Varianten.seiten, befunde = befunde, bildFuer = { it in Varianten.seitenMitBild },
                 toleranz = 0.003f, stabil = true, stabilMs = 4_000,
             ) {
-                Box(Modifier.fillMaxWidth().height(900.dp)) { NewsFeedBlatt(app.state, feed, {}, {}, alsBlatt = false) }
+                Box(Modifier.fillMaxWidth().height(900.dp)) { NewsFeedSheet(app.state, feed, {}, {}, alsBlatt = false) }
             }
-            barrierefreiAbschliessen("Seite_blatt_news_feed_eigene", emptyList(), befunde, false)
+            finishAccessibilityRun("Seite_blatt_news_feed_eigene", emptyList(), befunde, false)
         } finally {
-            app.schliessen()
+            app.closeIt()
         }
     }
 }

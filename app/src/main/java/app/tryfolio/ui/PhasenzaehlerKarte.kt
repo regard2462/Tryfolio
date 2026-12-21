@@ -35,21 +35,21 @@ import app.tryfolio.engine.Phasenzaehler.Groesse
 import app.tryfolio.engine.Phasenzaehler.Lage
 import app.tryfolio.i18n.I18n
 import app.tryfolio.i18n.S
-import app.tryfolio.phasenzaehler
+import app.tryfolio.phaseCounter
 
 // [0.78] Phase counter in the overall outlook: a row with the state (fully, partly, not invested) and the number of
 // positive indicators; a tap expands the indicators with value, previous year and date. Calculation in engine/Phasenzaehler.kt.
 // Without enough data the card does not appear.
 @Composable
 // zurSaison: tap on the season row (season in the patterns of the past).
-internal fun PhasenzaehlerKarte(state: AppState, zurSaison: (() -> Unit)? = null) {
-    val ergebnis by produceState(MarktzeichenSpeicher.phasen?.second) { value = runCatching { state.phasenzaehler() }.getOrNull() ?: value }
+internal fun PhaseCounterCard(state: AppState, zurSaison: (() -> Unit)? = null) {
+    val ergebnis by produceState(MarktzeichenSpeicher.phasen?.second) { value = runCatching { state.phaseCounter() }.getOrNull() ?: value }
     val e = ergebnis ?: return
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     val signal = LocalSignal.current
     var offen by rememberSaveable { mutableStateOf(false) }
-    var info by rememberBlattOffen("PhasenzaehlerKarte:info#1")
-    if (info) MarktInfoBlatt(S.ml("pz.titel"), S.ml("pz.regel")) { info = false }
+    var info by rememberSheetOpen("PhasenzaehlerKarte:info#1")
+    if (info) MarketInfoSheet(S.ml("pz.titel"), S.ml("pz.regel")) { info = false }
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(RoundedCornerShape(Radius.card))
             .background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 16.dp, vertical = 8.dp).animateContentSize(),
@@ -75,7 +75,7 @@ internal fun PhasenzaehlerKarte(state: AppState, zurSaison: (() -> Unit)? = null
                 color = when (e.lage) { Lage.VOLL -> signal.up; Lage.NICHT -> signal.down; else -> MaterialTheme.colorScheme.onSurface },
             )
             Spacer(Modifier.width(8.dp))
-            AufklappPfeil(offen)
+            ExpandArrow(offen)
         }
         if (offen) {
             for (z in e.zeilen) Row(
@@ -83,16 +83,16 @@ internal fun PhasenzaehlerKarte(state: AppState, zurSaison: (() -> Unit)? = null
                     .heightIn(min = 44.dp).padding(vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                AmpelPunkt(if (z.positiv) AmpelZeichen.GUT else AmpelZeichen.KRITISCH, if (z.positiv) signal.up else signal.down)
+                TrafficLightDot(if (z.positiv) AmpelZeichen.GUT else AmpelZeichen.KRITISCH, if (z.positiv) signal.up else signal.down)
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(S.ml("pz." + z.groesse.name + "." + (if (z.positiv) "1" else "0")), style = MaterialTheme.typography.bodyMedium)
-                    Text(pzUnter(z), style = MaterialTheme.typography.labelSmall, color = grau)
+                    Text(phaseCounterSubtitle(z), style = MaterialTheme.typography.labelSmall, color = grau)
                 }
                 Spacer(Modifier.width(8.dp))
                 // Relative interest rate: the change from the previous year, matching "gestiegen" (risen) or "gesunken" (fallen); the level is below
                 Text(
-                    if (z.groesse == Groesse.RELATIVZINS && z.vorjahr != null) Fmt.signedPunkte(z.wert - z.vorjahr, 1) else pzWert(z.groesse, z.wert),
+                    if (z.groesse == Groesse.RELATIVZINS && z.vorjahr != null) Fmt.signedPoints(z.wert - z.vorjahr, 1) else phaseCounterValue(z.groesse, z.wert),
                     style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false,
                 )
                 if (z.groesse == Groesse.SAISON && zurSaison != null) {
@@ -109,19 +109,19 @@ internal fun PhasenzaehlerKarte(state: AppState, zurSaison: (() -> Unit)? = null
 }
 
 // Value of an indicator: interest rates in percent, changes with sign, the season as a month.
-private fun pzWert(g: Groesse, v: Double): String = when (g) {
+private fun phaseCounterValue(g: Groesse, v: Double): String = when (g) {
     Groesse.RENDITE -> Fmt.pct(v, 2)
     Groesse.RELATIVZINS -> Fmt.signedPct(v, 1)
-    Groesse.ZINSSTRUKTUR -> Fmt.signedPunkte(v, 2)
+    Groesse.ZINSSTRUKTUR -> Fmt.signedPoints(v, 2)
     Groesse.SAISON -> java.time.YearMonth.of(2000, v.toInt().coerceIn(1, 12)).format(java.time.format.DateTimeFormatter.ofPattern("MMMM", I18n.locale))
     else -> Fmt.signedPct(v, 1)
 }
 
-private fun pzUnter(z: Phasenzaehler.Zeile): String {
+private fun phaseCounterSubtitle(z: Phasenzaehler.Zeile): String {
     if (z.groesse == Groesse.SAISON) return S.ml("pz.saison")
     // Noon, so that the day is the same in every time zone
     val stand = Fmt.date(z.tag * 86_400_000L + 43_200_000L)
     val vor = z.vorjahr ?: return S.ml(if (z.groesse == Groesse.ZINSSTRUKTUR) "pz.stand" else "pz.jahr", listOf(stand))
-    if (z.groesse == Groesse.RELATIVZINS) return app.tryfolio.i18n.Runde7eTexte.t("pz.rel", pzWert(z.groesse, z.wert), pzWert(z.groesse, vor), stand)
-    return S.ml("pz.vorjahr", listOf(pzWert(z.groesse, vor), stand))
+    if (z.groesse == Groesse.RELATIVZINS) return app.tryfolio.i18n.Runde7eTexte.t("pz.rel", phaseCounterValue(z.groesse, z.wert), phaseCounterValue(z.groesse, vor), stand)
+    return S.ml("pz.vorjahr", listOf(phaseCounterValue(z.groesse, vor), stand))
 }

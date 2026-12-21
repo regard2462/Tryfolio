@@ -130,17 +130,17 @@ object MarktSchlagen {
     const val RASTER = 100
 
     // Distance in percentage points, rounded to one place (the sources give one place)
-    private fun abstand(a: Double, b: Double): Double = ((a - b) * 10).roundToInt() / 10.0
+    private fun gapOf(a: Double, b: Double): Double = ((a - b) * 10).roundToInt() / 10.0
 
     // Active equity funds behind equity ETFs, percentage points per year
-    fun fondsAbstand(): Double = abstand(FONDS_ETF.wert, FONDS_AKTIV.wert)
+    fun fundGap(): Double = gapOf(FONDS_ETF.wert, FONDS_AKTIV.wert)
 
     // Households with the most trading behind the market, percentage points per year
-    fun haushalteAbstand(): Double = abstand(HAUSHALTE_MARKT.wert, HAUSHALTE_VIEL.wert)
+    fun householdGap(): Double = gapOf(HAUSHALTE_MARKT.wert, HAUSHALTE_VIEL.wert)
 
     // Value of the investment at the end of every year, starting with the start: growth before costs, then the ongoing costs
     // on the value at year end.
-    fun kostenVerlauf(
+    fun costCurve(
         kostenProzent: Double, start: Double = RECHNUNG_START, bruttoProzent: Double = RECHNUNG_BRUTTO, jahre: Int = RECHNUNG_JAHRE,
     ): List<Double> {
         val faktor = (1 + bruttoProzent / 100) * (1 - kostenProzent / 100)
@@ -151,16 +151,16 @@ object MarktSchlagen {
         return werte
     }
 
-    fun kostenEndwert(kostenProzent: Double): Double = kostenVerlauf(kostenProzent).last()
+    fun finalValueAfterCosts(kostenProzent: Double): Double = costCurve(kostenProzent).last()
 
     // Final value with the costs of the ETF minus final value with the costs of the active fund
-    fun kostenLuecke(): Double = kostenEndwert(KOSTEN_ETF.wert) - kostenEndwert(KOSTEN_AKTIV.wert)
+    fun costGap(): Double = finalValueAfterCosts(KOSTEN_ETF.wert) - finalValueAfterCosts(KOSTEN_AKTIV.wert)
 
     // Filled dots of a grid of 100 for a share in percent
-    fun punkte(prozent: Double): Int = prozent.roundToInt().coerceIn(0, RASTER)
+    fun pointsOf(prozent: Double): Int = prozent.roundToInt().coerceIn(0, RASTER)
 
     // Sources of a building block
-    fun quellen(b: Baustein): List<Quelle> = when (b) {
+    fun sourcesOf(b: Baustein): List<Quelle> = when (b) {
         Baustein.FONDS -> listOf(ESMA_KOSTEN, FAMA_FRENCH_2010)
         Baustein.KOSTEN -> listOf(ESMA_KOSTEN)
         Baustein.WENIGE -> listOf(BESSEMBINDER_2018)

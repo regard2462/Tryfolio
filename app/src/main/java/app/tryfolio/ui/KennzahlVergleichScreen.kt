@@ -2,7 +2,7 @@ package app.tryfolio.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import app.tryfolio.plattform.horizontalScrollMaus
+import app.tryfolio.plattform.horizontalMouseScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,7 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.tryfolio.AppState
-import app.tryfolio.rechnungslegung
+import app.tryfolio.accountingStandard
 import app.tryfolio.data.AssetType
 import app.tryfolio.data.Quote
 import app.tryfolio.LangeGesamtreihe
@@ -81,12 +81,12 @@ import kotlinx.coroutines.launch
 private const val KV_MAX = 5
 
 // Metrics of a stock from profile and price; Yahoo's percentage values are already in percent (MarketApi).
-private fun kvWerte(p: MarketApi.Profile, q: Quote?, k: Kapitalkennzahlen.Ergebnis?, r: Risikokennzahlen.Ergebnis?): Kennzahlvergleich.Werte {
-    val o = Kennzahlvergleich::oderNull
+private fun comparisonValues(p: MarketApi.Profile, q: Quote?, k: Kapitalkennzahlen.Ergebnis?, r: Risikokennzahlen.Ergebnis?): Kennzahlvergleich.Werte {
+    val o = Kennzahlvergleich::positiveOrNull
     return Kennzahlvergleich.Werte(
         kgv = o(p.trailingPe) ?: q?.peRatio?.let(o),
-        kgvErwartet = o(p.forwardPe) ?: KgvSchaetzungAnzeige.fuer(p, q)?.kgv?.takeIf { it > 0 },
-        kgvErwartetGeschaetzt = o(p.forwardPe) == null && KgvSchaetzungAnzeige.fuer(p, q) != null,
+        kgvErwartet = o(p.forwardPe) ?: KgvSchaetzungAnzeige.forItem(p, q)?.kgv?.takeIf { it > 0 },
+        kgvErwartetGeschaetzt = o(p.forwardPe) == null && KgvSchaetzungAnzeige.forItem(p, q) != null,
         kuv = o(p.priceToSales),
         kbv = o(p.priceToBook),
         evEbitda = o(p.evToEbitda),
@@ -96,7 +96,7 @@ private fun kvWerte(p: MarketApi.Profile, q: Quote?, k: Kapitalkennzahlen.Ergebn
         verschuldung = o(p.debtToEquity),
         // No dividend is a real value
         dividende = p.dividendYield,
-        kursziel = Kennzahlvergleich.abstandKursziel(q?.nativePrice?.takeIf { it > 0 } ?: p.currentPrice, p.targetPrice),
+        kursziel = Kennzahlvergleich.distanceToTarget(q?.nativePrice?.takeIf { it > 0 } ?: p.currentPrice, p.targetPrice),
         kursCashflow = k?.kursCashflow,
         roic = k?.roic,
         ownerEarnings = k?.ownerRendite,
@@ -107,7 +107,7 @@ private fun kvWerte(p: MarketApi.Profile, q: Quote?, k: Kapitalkennzahlen.Ergebn
     )
 }
 
-private fun kvText(z: Zeile, v: Double): String = when (z) {
+private fun comparisonValueText(z: Zeile, v: Double): String = when (z) {
     Zeile.KGV, Zeile.KGV_ERWARTET -> Fmt.num(v, 2) + "×"
     Zeile.KUV, Zeile.KBV, Zeile.EV_EBITDA, Zeile.KURS_CASHFLOW, Zeile.ZINSDECKUNG -> Fmt.num(v, 1) + "×"
     Zeile.VERSCHULDUNG -> Fmt.num(v, 2)
@@ -117,7 +117,7 @@ private fun kvText(z: Zeile, v: Double): String = when (z) {
 }
 
 // Label of a row: the existing names for P/E, forward P/E and dividend yield, so that their
-// explanation (S.kennzahlErklaerung) is the same as for the metrics of the security page.
+// explanation (S.metricExplanation) is the same as for the metrics of the security page.
 // Height of a table row, also for two-line terms.
 private val KV_ZEILE = 36.dp
 
@@ -127,14 +127,14 @@ private val KV_BILANZ = setOf(Zeile.KURS_CASHFLOW, Zeile.ROIC, Zeile.OWNER_EARNI
 // Rows from the daily prices of the last year
 private val KV_KURSE = setOf(Zeile.VOLATILITAET, Zeile.MAX_RUECKGANG)
 
-private fun kvLabel(z: Zeile): String = when (z) {
+private fun comparisonLabel(z: Zeile): String = when (z) {
     Zeile.KGV_ERWARTET -> S.forwardPe
     Zeile.DIVIDENDE -> S.dividendYield
-    else -> S.kvZeile(z.name)
+    else -> S.kvLine(z.name)
 }
 
-// Name under which S.kennzahlErklaerung explains the row; the same source as on the security page.
-private fun kvErklaerLabel(z: Zeile): String = when (z) {
+// Name under which S.metricExplanation explains the row; the same source as on the security page.
+private fun comparisonExplainerLabel(z: Zeile): String = when (z) {
     Zeile.KGV -> S.peRatio
     Zeile.KUV -> S.bkKuv
     Zeile.KBV -> S.priceToBook
@@ -147,14 +147,14 @@ private fun kvErklaerLabel(z: Zeile): String = when (z) {
     Zeile.ROIC -> S.bkRoic
     Zeile.OWNER_EARNINGS -> S.bkOwnerEarnings
     Zeile.ZINSDECKUNG -> S.bkZinsdeckung
-    else -> kvLabel(z)
+    else -> comparisonLabel(z)
 }
 
 // Fundamental comparison of 2 to 5 stocks as a table: rows are the metrics, columns the stocks. The best value
 // of each row is highlighted, a tap on a metric explains it. Suggestions from Yahoo (similar securities) and
 // from the same industry of the catalogue, plus free choice via search.
 @Composable
-fun KennzahlVergleichScreen(state: AppState, symbol: String, onBack: () -> Unit, onOpen: (String) -> Unit) {
+fun MetricComparisonScreen(state: AppState, symbol: String, onBack: () -> Unit, onOpen: (String) -> Unit) {
     val dismiss = rememberSwipeDownDismiss(onBack)
     val liste = rememberLazyListState()
     val quotes by state.quotes.collectAsStateWithLifecycle()
@@ -162,7 +162,7 @@ fun KennzahlVergleichScreen(state: AppState, symbol: String, onBack: () -> Unit,
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     var gewaehltText by rememberSaveable(symbol) { mutableStateOf(symbol) }
     val gewaehlt = gewaehltText.split(',').filter { it.isNotBlank() }
-    fun umschalten(s: String) {
+    fun toggleIt(s: String) {
         gewaehltText = (if (s in gewaehlt) gewaehlt - s else if (gewaehlt.size >= KV_MAX) gewaehlt else gewaehlt + s).joinToString(",")
     }
     // Names of suggestions that are neither in the catalogue nor among the prices (price fetch of the suggestion)
@@ -204,18 +204,18 @@ fun KennzahlVergleichScreen(state: AppState, symbol: String, onBack: () -> Unit,
         }
         gewaehlt.filter { it !in risikoFertig }.forEach { s ->
             scope.launch {
-                risiko[s] = try { Risikokennzahlen.berechne(state.dailyGesamt(s).map { it.close }) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+                risiko[s] = try { Risikokennzahlen.computeFrom(state.dailyTotalReturn(s).map { it.close }) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
                 risikoFertig[s] = true
             }
         }
         gewaehlt.filter { it !in standards }.forEach { s ->
             scope.launch {
-                standards[s] = try { state.rechnungslegung(s) ?: Rechnungslegung.Standard.UNBEKANNT } catch (e: CancellationException) { throw e } catch (_: Exception) { Rechnungslegung.Standard.UNBEKANNT }
+                standards[s] = try { state.accountingStandard(s) ?: Rechnungslegung.Standard.UNBEKANNT } catch (e: CancellationException) { throw e } catch (_: Exception) { Rechnungslegung.Standard.UNBEKANNT }
             }
         }
         // A fetch error counts as „keine Daten“ (no data), a cancellation stays a cancellation
         gewaehlt.filter { it !in abschluss }.forEach { s ->
-            scope.launch { abschluss[s] = try { state.jahresabschluesse(s) } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() } }
+            scope.launch { abschluss[s] = try { state.annualStatements(s) } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() } }
         }
     }
 
@@ -227,15 +227,15 @@ fun KennzahlVergleichScreen(state: AppState, symbol: String, onBack: () -> Unit,
         val ind = katalog.aktien.firstOrNull { it.s == symbol }?.i?.takeIf { it.isNotBlank() }
         // The source's list also suggests securities of other sectors (an insurer for an industrial group): only securities
         // of the same sector remain; if a security's sector cannot be determined, it remains
-        fun sektorKatalog(s: String): String = app.tryfolio.engine.Faktornoten.sektorVon(katalog.aktien.firstOrNull { it.s == s }?.i.orEmpty(), "")
-        val eigenSektor = sektorKatalog(symbol).ifBlank {
-            app.tryfolio.engine.Faktornoten.sektorVon("", runCatching { state.profileFor(symbol)?.sector }.getOrNull().orEmpty())
+        fun sectorFromCatalog(s: String): String = app.tryfolio.engine.Faktornoten.sectorFor(katalog.aktien.firstOrNull { it.s == s }?.i.orEmpty(), "")
+        val eigenSektor = sectorFromCatalog(symbol).ifBlank {
+            app.tryfolio.engine.Faktornoten.sectorFor("", runCatching { state.profileFor(symbol)?.sector }.getOrNull().orEmpty())
         }
-        val roh = state.aehnliche(symbol).filter { it != symbol && Symbols.typeOf(it) == AssetType.STOCK }.take(10)
+        val roh = state.similarStocks(symbol).filter { it != symbol && Symbols.typeOf(it) == AssetType.STOCK }.take(10)
         aehnlich = roh.filter { s ->
             if (eigenSektor.isBlank()) return@filter true
-            val fremd = sektorKatalog(s).ifBlank {
-                app.tryfolio.engine.Faktornoten.sektorVon("", runCatching { state.profileFor(s)?.sector }.getOrNull().orEmpty())
+            val fremd = sectorFromCatalog(s).ifBlank {
+                app.tryfolio.engine.Faktornoten.sectorFor("", runCatching { state.profileFor(s)?.sector }.getOrNull().orEmpty())
             }
             fremd.isBlank() || fremd == eigenSektor
         }.take(6)
@@ -273,14 +273,14 @@ fun KennzahlVergleichScreen(state: AppState, symbol: String, onBack: () -> Unit,
         } catch (e: CancellationException) { throw e } catch (_: Exception) { }
     }
 
-    val werte = gewaehlt.map { s -> profile[s]?.let { p -> kvWerte(p, quotes[s], abschluss[s]?.let { kapitalAus(it, p, quotes[s], fx) }, risiko[s]) } }
+    val werte = gewaehlt.map { s -> profile[s]?.let { p -> comparisonValues(p, quotes[s], abschluss[s]?.let { capitalMetricsFrom(it, p, quotes[s], fx) }, risiko[s]) } }
     var erklaert by remember { mutableStateOf<Zeile?>(null) }
     var erklaertExtra by remember { mutableStateOf<String?>(null) }
     var medianErklaert by remember { mutableStateOf(false) }
     val kennwerte by produceState<Map<String, Gesamtrendite.Kennwerte?>>(emptyMap(), gewaehltText, lang.size, real, preiseUsa, preiseEuro) {
         val stand = lang.toMap()
         value = withContext(Dispatchers.Default) {
-            stand.mapValues { (_, l) -> Gesamtrendite.kennwerte(l.kerzen, real, l.waehrung, preiseUsa, preiseEuro) }
+            stand.mapValues { (_, l) -> Gesamtrendite.returnKeyFigures(l.kerzen, real, l.waehrung, preiseUsa, preiseEuro) }
         }
     }
     val extras = listOf<Pair<String, (Gesamtrendite.Kennwerte) -> Double?>>(
@@ -289,7 +289,7 @@ fun KennzahlVergleichScreen(state: AppState, symbol: String, onBack: () -> Unit,
         "kv.roll.min" to { k -> k.rendite10Schlecht },
     )
     // If US GAAP and IFRS stand side by side, leasing shifts EBITDA and operating cash flow: marker per column and a sentence
-    val gemischt = Rechnungslegung.gemischt(gewaehlt.mapNotNull { standards[it] })
+    val gemischt = Rechnungslegung.isMixedStandards(gewaehlt.mapNotNull { standards[it] })
     // Pairs of the chosen stock with the largest securities of the same industry: a tap replaces the selection with exactly these two
     // Each pair contains the chosen stock itself
     val paare = (branche + aehnlich.filter { it !in branche }).distinct().take(3).map { symbol to it }
@@ -305,10 +305,10 @@ fun KennzahlVergleichScreen(state: AppState, symbol: String, onBack: () -> Unit,
         // Chosen stocks for removal
         item {
             Row(
-                Modifier.fillMaxWidth().horizontalScrollMaus(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
+                Modifier.fillMaxWidth().horizontalMouseScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                gewaehlt.forEach { s -> Chip(name(s) + if (s != symbol) "  ×" else "", active = true) { if (s != symbol) umschalten(s) } }
+                gewaehlt.forEach { s -> Chip(name(s) + if (s != symbol) "  ×" else "", active = true) { if (s != symbol) toggleIt(s) } }
                 // Add: the button jumps to the search and the suggestions below it
                 if (gewaehlt.size < KV_MAX) Chip(app.tryfolio.i18n.Runde8bTexte.t("kv.plus"), active = false) { scope.launch { liste.animateScrollToItem(sucheIndex) } }
             }
@@ -324,14 +324,14 @@ fun KennzahlVergleichScreen(state: AppState, symbol: String, onBack: () -> Unit,
             val messer = rememberTextMeasurer()
             val dichte = LocalDensity.current
             val namenBreite = remember(begriffStil, dichte) {
-                val wort = Zeile.entries.maxOf { z -> kvLabel(z).split(' ').maxOf { w -> messer.measure(w, begriffStil).size.width } }
+                val wort = Zeile.entries.maxOf { z -> comparisonLabel(z).split(' ').maxOf { w -> messer.measure(w, begriffStil).size.width } }
                 (with(dichte) { wort.toDp() } + 6.dp).coerceAtLeast(140.dp)
             }
             // Height per row for names and values: as high as the wrapped term, so both sides stay aligned (never cut off)
             val zeilenHoehen = remember(namenBreite, begriffStil, dichte) {
                 val breite = with(dichte) { (namenBreite - 6.dp).roundToPx() }
                 val stil = begriffStil.copy(lineHeight = 15.sp)
-                (Zeile.entries.map { kvLabel(it) } + extras.map { Historie0112Texte.t(it.first) }).map { t ->
+                (Zeile.entries.map { comparisonLabel(it) } + extras.map { Historie0112Texte.t(it.first) }).map { t ->
                     maxOf(KV_ZEILE, with(dichte) { messer.measure(t, stil, constraints = androidx.compose.ui.unit.Constraints(maxWidth = breite)).size.height.toDp() } + 4.dp)
                 }
             }
@@ -345,9 +345,9 @@ fun KennzahlVergleichScreen(state: AppState, symbol: String, onBack: () -> Unit,
                     Spacer(Modifier.height(kopfHoehe))
                     Zeile.entries.forEachIndexed { zi, z ->
                         Text(
-                            kvLabel(z), style = MaterialTheme.typography.bodySmall, lineHeight = 15.sp,
+                            comparisonLabel(z), style = MaterialTheme.typography.bodySmall, lineHeight = 15.sp,
                             color = if (erklaert == z) MaterialTheme.colorScheme.onSurface else grau,
-                            modifier = Modifier.height(zeilenHoehen[zi]).textKlick(0.dp, 6.dp) { erklaert = if (erklaert == z) null else z }
+                            modifier = Modifier.height(zeilenHoehen[zi]).textClick(0.dp, 6.dp) { erklaert = if (erklaert == z) null else z }
                                 .wrapContentHeight(Alignment.CenterVertically).padding(end = 6.dp),
                         )
                     }
@@ -355,7 +355,7 @@ fun KennzahlVergleichScreen(state: AppState, symbol: String, onBack: () -> Unit,
                         Text(
                             Historie0112Texte.t(schluessel), style = MaterialTheme.typography.bodySmall, lineHeight = 15.sp,
                             color = if (erklaertExtra == schluessel) MaterialTheme.colorScheme.onSurface else grau,
-                            modifier = Modifier.height(zeilenHoehen[Zeile.entries.size + ei]).textKlick(0.dp, 6.dp) { erklaertExtra = if (erklaertExtra == schluessel) null else schluessel }
+                            modifier = Modifier.height(zeilenHoehen[Zeile.entries.size + ei]).textClick(0.dp, 6.dp) { erklaertExtra = if (erklaertExtra == schluessel) null else schluessel }
                                 .wrapContentHeight(Alignment.CenterVertically).padding(end = 6.dp),
                         )
                     }
@@ -363,36 +363,36 @@ fun KennzahlVergleichScreen(state: AppState, symbol: String, onBack: () -> Unit,
                 // If the width is not enough, a gradient with an arrow at the right edge hints at further columns
                 val rollen = rememberScrollState()
                 Box(Modifier.weight(1f)) {
-                Row(Modifier.fillMaxWidth().horizontalScrollMaus(rollen)) {
+                Row(Modifier.fillMaxWidth().horizontalMouseScroll(rollen)) {
                     Row(Modifier.padding(end = 20.dp)) {
                         gewaehlt.forEachIndexed { i, s ->
                             Column(Modifier.width(spalte), horizontalAlignment = Alignment.End) {
                                 Column(
                                     Modifier.heightIn(min = kopfHoehe).onSizeChanged { h -> val d = with(dichte) { h.height.toDp() }; if (d > kopfHoehe) kopfHoehe = d }
-                                        .textKlick(6.dp, 0.dp) { onOpen(s) }.padding(start = 6.dp, top = 2.dp),
+                                        .textClick(6.dp, 0.dp) { onOpen(s) }.padding(start = 6.dp, top = 2.dp),
                                     horizontalAlignment = Alignment.End,
                                 ) {
                                     // For a numeric ticker only the name is shown below, never the number
-                                    if (!HeatmapBeschriftung.nurZiffern(s)) Text(s.substringBefore('.'), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                                    if (!HeatmapBeschriftung.isDigitsOnly(s)) Text(s.substringBefore('.'), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopEnd) {
-                                        NamenText(name(s), modifier = Modifier.wrapContentWidth(), style = MaterialTheme.typography.labelSmall, color = grau)
+                                        NameText(name(s), modifier = Modifier.wrapContentWidth(), style = MaterialTheme.typography.labelSmall, color = grau)
                                     }
                                     if (gemischt) standards[s]?.takeIf { it != Rechnungslegung.Standard.UNBEKANNT }?.let { st ->
                                         Text(
-                                            Quelle086Texte.standard(istDeutsch(), st), style = MaterialTheme.typography.labelSmall, color = grau,
+                                            Quelle086Texte.standardSelection(isGermanUi(), st), style = MaterialTheme.typography.labelSmall, color = grau,
                                         )
                                     }
                                 }
                                 Zeile.entries.forEachIndexed { zi, z ->
-                                    val v = werte[i]?.wert(z)
-                                    val best = z.hervorheben && Kennzahlvergleich.bester(werte.map { it?.wert(z) }, z.richtung) == i
+                                    val v = werte[i]?.valueFor(z)
+                                    val best = z.hervorheben && Kennzahlvergleich.bestOf(werte.map { it?.valueFor(z) }, z.richtung) == i
                                     val geschaetzt = z == Zeile.KGV_ERWARTET && v != null && werte[i]?.kgvErwartetGeschaetzt == true
                                     Column(Modifier.height(zeilenHoehen[zi]), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.End) {
                                         Text(
                                             when {
                                                 s !in profile || (z in KV_BILANZ && s !in abschluss) || (z in KV_KURSE && risikoFertig[s] != true) -> laedtText
                                                 v == null -> "–"
-                                                else -> kvText(z, v)
+                                                else -> comparisonValueText(z, v)
                                             },
                                             style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.End,
                                             fontWeight = if (best) FontWeight.SemiBold else null,
@@ -418,13 +418,13 @@ fun KennzahlVergleichScreen(state: AppState, symbol: String, onBack: () -> Unit,
                         }
                         // Median of the compared securities per row, from three stocks and three values
                         if (gewaehlt.size >= 3) Column(Modifier.width(spalte), horizontalAlignment = Alignment.End) {
-                            Column(Modifier.heightIn(min = kopfHoehe).textKlick(6.dp, 0.dp) { medianErklaert = !medianErklaert }.padding(start = 6.dp, top = 2.dp), horizontalAlignment = Alignment.End) {
+                            Column(Modifier.heightIn(min = kopfHoehe).textClick(6.dp, 0.dp) { medianErklaert = !medianErklaert }.padding(start = 6.dp, top = 2.dp), horizontalAlignment = Alignment.End) {
                                 Text(app.tryfolio.i18n.BranchenPeerTexte.t("med.kopf"), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                             }
                             Zeile.entries.forEachIndexed { zi, z ->
-                                val m = app.tryfolio.engine.BranchenPeer.median(werte.map { it?.wert(z) }, mindest = 3)
+                                val m = app.tryfolio.engine.BranchenPeer.median(werte.map { it?.valueFor(z) }, mindest = 3)
                                 Column(Modifier.height(zeilenHoehen[zi]), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.End) {
-                                    Text(m?.let { kvText(z, it) } ?: "–", style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.End, color = grau)
+                                    Text(m?.let { comparisonValueText(z, it) } ?: "–", style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.End, color = grau)
                                 }
                             }
                             extras.forEachIndexed { ei, (_, wert) ->
@@ -446,18 +446,18 @@ fun KennzahlVergleichScreen(state: AppState, symbol: String, onBack: () -> Unit,
             }
             Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
                 erklaert?.let { z ->
-                    val label = kvLabel(z)
+                    val label = comparisonLabel(z)
                     Text(label, style = MaterialTheme.typography.labelLarge)
-                    StichpunktText(S.kennzahlErklaerung(kvErklaerLabel(z)).orEmpty(), style = MaterialTheme.typography.bodySmall, color = grau)
+                    BulletText(S.metricExplanation(comparisonExplainerLabel(z)).orEmpty(), style = MaterialTheme.typography.bodySmall, color = grau)
                 }
                 erklaertExtra?.let { k ->
                     Text(Historie0112Texte.t(k), style = MaterialTheme.typography.labelLarge)
-                    StichpunktText(Historie0112Texte.t(if (k == "kv.rueckgang") "kv.erkl.rueckgang" else "kv.erkl.roll"), style = MaterialTheme.typography.bodySmall, color = grau)
+                    BulletText(Historie0112Texte.t(if (k == "kv.rueckgang") "kv.erkl.rueckgang" else "kv.erkl.roll"), style = MaterialTheme.typography.bodySmall, color = grau)
                 }
                 if (real) Text(Historie0112Texte.t("kv.real.hinweis"), style = MaterialTheme.typography.labelSmall, color = grau)
                 if (gewaehlt.size >= 3 && medianErklaert) {
                     Text(app.tryfolio.i18n.BranchenPeerTexte.t("med.kopf"), style = MaterialTheme.typography.labelLarge)
-                    StichpunktText(app.tryfolio.i18n.BranchenPeerTexte.t("med.erkl"), style = MaterialTheme.typography.bodySmall, color = grau)
+                    BulletText(app.tryfolio.i18n.BranchenPeerTexte.t("med.erkl"), style = MaterialTheme.typography.bodySmall, color = grau)
                 }
                 if (gemischt) Text(Quelle086Texte.t("ifrs.hinweis"), style = MaterialTheme.typography.labelSmall, color = grau, modifier = Modifier.padding(top = 4.dp))
                 if (gewaehlt.any { it !in profile }) Text(S.kvLaden, style = MaterialTheme.typography.labelSmall, color = grau)
@@ -467,11 +467,11 @@ fun KennzahlVergleichScreen(state: AppState, symbol: String, onBack: () -> Unit,
         if (paare.isNotEmpty()) item(key = "paare") {
             SectionHeader(S.vbPaare)
             Row(
-                Modifier.fillMaxWidth().horizontalScrollMaus(rememberScrollState()).padding(horizontal = 20.dp),
+                Modifier.fillMaxWidth().horizontalMouseScroll(rememberScrollState()).padding(horizontal = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 paare.forEach { (a, b) ->
-                    Chip(HeatmapBeschriftung.bezeichnung(a, name(a)).orEmpty() + " / " + HeatmapBeschriftung.bezeichnung(b, name(b)).orEmpty(), active = gewaehlt.size == 2 && a in gewaehlt && b in gewaehlt) { gewaehltText = "$a,$b" }
+                    Chip(HeatmapBeschriftung.displayLabel(a, name(a)).orEmpty() + " / " + HeatmapBeschriftung.displayLabel(b, name(b)).orEmpty(), active = gewaehlt.size == 2 && a in gewaehlt && b in gewaehlt) { gewaehltText = "$a,$b" }
                 }
             }
         }
@@ -481,10 +481,10 @@ fun KennzahlVergleichScreen(state: AppState, symbol: String, onBack: () -> Unit,
             item(key = "v-$titel") {
                 SectionHeader(titel)
                 Row(
-                    Modifier.fillMaxWidth().horizontalScrollMaus(rememberScrollState()).padding(horizontal = 20.dp),
+                    Modifier.fillMaxWidth().horizontalMouseScroll(rememberScrollState()).padding(horizontal = 20.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    l.forEach { s -> Chip(name(s), active = s in gewaehlt) { umschalten(s) } }
+                    l.forEach { s -> Chip(name(s), active = s in gewaehlt) { toggleIt(s) } }
                 }
             }
         }
@@ -509,22 +509,22 @@ fun KennzahlVergleichScreen(state: AppState, symbol: String, onBack: () -> Unit,
             }
         }
         itemsIndexed(treffer, key = { _, it -> "t-" + it.first }) { zi, (s, n) ->
-            MitTrenner(zi > 0) { Row(
-                Modifier.fillMaxWidth().clickable { umschalten(s) }.padding(horizontal = 20.dp, vertical = 10.dp),
+            WithDivider(zi > 0) { Row(
+                Modifier.fillMaxWidth().clickable { toggleIt(s) }.padding(horizontal = 20.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 InstrumentLogo(state, s, n, size = 28)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    NamenText(n, style = MaterialTheme.typography.bodyMedium)
+                    NameText(n, style = MaterialTheme.typography.bodyMedium)
                     Text(s, style = MaterialTheme.typography.bodySmall, color = grau)
                 }
                 if (s in gewaehlt) CheckMark(size = 14.dp)
             } }
         }
 
-        item { AufklappText(S.kvHinweis, Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) }
-        if (real) item(key = "fred-quelle") { QuellenAnhang(listOf(fredQuelle("CPIAUCSL"))) }
+        item { ExpandableText(S.kvHinweis, Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) }
+        if (real) item(key = "fred-quelle") { SourcesAppendix(listOf(fredSourceLink("CPIAUCSL"))) }
         item { Spacer(Modifier.height(24.dp)) }
     }
 }

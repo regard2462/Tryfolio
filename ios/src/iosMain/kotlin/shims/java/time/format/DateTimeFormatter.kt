@@ -49,16 +49,16 @@ class DateTimeFormatter private constructor(
     fun formatTo(temporal: TemporalAccessor, appendable: Appendable) {
         val ctx = Ausgabe(temporal, locale)
         val sb = StringBuilder()
-        for (t in teile) t.ausgeben(ctx, sb)
+        for (t in teile) t.printOut(ctx, sb)
         appendable.append(sb)
     }
 
     /** Read text and resolve the fields (date, time, offset, zone). */
     fun parse(text: CharSequence?): TemporalAccessor {
         if (text == null) throw NullPointerException("text")
-        val roh = lesen(text)
+        val roh = readFrom(text)
         try {
-            return roh.aufloesen(resolverStyle)
+            return roh.resolveUrl(resolverStyle)
         } catch (e: DateTimeParseException) {
             throw e
         } catch (e: DateTimeException) {
@@ -66,7 +66,7 @@ class DateTimeFormatter private constructor(
         }
     }
 
-    internal fun <T> parseZu(text: CharSequence?, typ: String, umwandeln: (TemporalAccessor) -> T): T {
+    internal fun <T> parseAs(text: CharSequence?, typ: String, umwandeln: (TemporalAccessor) -> T): T {
         if (text == null) throw NullPointerException("text")
         val geparst = parse(text)
         try {
@@ -76,9 +76,9 @@ class DateTimeFormatter private constructor(
         }
     }
 
-    private fun lesen(text: CharSequence): Geparst {
+    private fun readFrom(text: CharSequence): Geparst {
         val ctx = Eingabe(text, locale, grossKleinEgal)
-        val pos = Teil.alleLesen(teile, ctx, 0)
+        val pos = Teil.parseAllParts(teile, ctx, 0)
         if (pos < 0) {
             val i = pos.inv()
             throw DateTimeParseException("Text '$text' could not be parsed at index $i", text, i)
@@ -95,7 +95,7 @@ class DateTimeFormatter private constructor(
         fun ofPattern(pattern: String): DateTimeFormatter = ofPattern(pattern, Locale.getDefault())
 
         fun ofPattern(pattern: String, locale: Locale): DateTimeFormatter =
-            DateTimeFormatter(Muster.zerlegen(pattern), locale, ResolverStyle.SMART, false, pattern)
+            DateTimeFormatter(Muster.splitApart(pattern), locale, ResolverStyle.SMART, false, pattern)
 
         private fun iso(name: String, ci: Boolean, stil: ResolverStyle, vararg t: Teil) =
             DateTimeFormatter(t.toList(), Locale.ROOT, stil, ci, name)
@@ -157,7 +157,7 @@ internal class Ausgabe(val temporal: TemporalAccessor, val locale: Locale) {
 
     class Fehlt : RuntimeException()
 
-    fun wert(feld: TemporalField): Long {
+    fun valueFor(feld: TemporalField): Long {
         if (!temporal.isSupported(feld)) {
             if (optional > 0) throw Fehlt()
             throw UnsupportedTemporalTypeException("Unsupported field: $feld")
@@ -165,7 +165,7 @@ internal class Ausgabe(val temporal: TemporalAccessor, val locale: Locale) {
         return temporal.getLong(feld)
     }
 
-    fun versatz(): Int? = when {
+    fun moveTextPosition(): Int? = when {
         temporal.isSupported(ChronoField.OFFSET_SECONDS) -> temporal.getLong(ChronoField.OFFSET_SECONDS).toInt()
         optional > 0 -> throw Fehlt()
         else -> throw DateTimeException("Unable to extract value: $temporal")
@@ -175,7 +175,7 @@ internal class Ausgabe(val temporal: TemporalAccessor, val locale: Locale) {
 internal class Eingabe(val text: CharSequence, val locale: Locale, var grossKleinEgal: Boolean) {
     var ergebnis = Geparst()
 
-    fun gleich(pos: Int, s: String): Boolean {
+    fun isSameAs(pos: Int, s: String): Boolean {
         if (pos + s.length > text.length) return false
         for (i in s.indices) {
             val a = text[pos + i]
@@ -186,7 +186,7 @@ internal class Eingabe(val text: CharSequence, val locale: Locale, var grossKlei
     }
 
     /** Set a field; if it contradicts a value already read, parsing fails. */
-    fun setze(feld: ChronoField, wert: Long, fehlerPos: Int, neuePos: Int): Int {
+    fun setValueOf(feld: ChronoField, wert: Long, fehlerPos: Int, neuePos: Int): Int {
         val alt = ergebnis.felder.put(feld, wert)
         return if (alt != null && alt != wert) fehlerPos.inv() else neuePos
     }
@@ -195,16 +195,16 @@ internal class Eingabe(val text: CharSequence, val locale: Locale, var grossKlei
 // ================================================================ Building blocks
 
 internal sealed class Teil {
-    abstract fun ausgeben(ctx: Ausgabe, sb: StringBuilder)
+    abstract fun printOut(ctx: Ausgabe, sb: StringBuilder)
 
     /** New position, or on error the error position as inv(). [reserviert]: digits for following fixed numbers. */
-    abstract fun lesen(ctx: Eingabe, pos: Int, reserviert: Int): Int
+    abstract fun readFrom(ctx: Eingabe, pos: Int, reserviert: Int): Int
 
     /** Fixed width in digits (for reading adjacent numbers), otherwise -1. */
     open val festeBreite: Int get() = -1
 
     companion object {
-        fun alleLesen(teile: List<Teil>, ctx: Eingabe, start: Int): Int {
+        fun parseAllParts(teile: List<Teil>, ctx: Eingabe, start: Int): Int {
             var pos = start
             for ((i, t) in teile.withIndex()) {
                 var reserviert = 0
@@ -212,37 +212,37 @@ internal sealed class Teil {
                     var k = i + 1
                     while (k < teile.size && teile[k].festeBreite > 0) { reserviert += teile[k].festeBreite; k++ }
                 }
-                pos = t.lesen(ctx, pos, reserviert)
+                pos = t.readFrom(ctx, pos, reserviert)
                 if (pos < 0) return pos
             }
             return pos
         }
 
         private val GRENZEN = LongArray(19).also { var p = 1L; for (i in it.indices) { it[i] = p; p *= 10 } }
-        fun zehnHoch(n: Int): Long = GRENZEN[n]
+        fun powerOfTen(n: Int): Long = GRENZEN[n]
     }
 
     class Literal(val text: String) : Teil() {
-        override fun ausgeben(ctx: Ausgabe, sb: StringBuilder) { sb.append(text) }
-        override fun lesen(ctx: Eingabe, pos: Int, reserviert: Int): Int =
-            if (ctx.gleich(pos, text)) pos + text.length else pos.inv()
+        override fun printOut(ctx: Ausgabe, sb: StringBuilder) { sb.append(text) }
+        override fun readFrom(ctx: Eingabe, pos: Int, reserviert: Int): Int =
+            if (ctx.isSameAs(pos, text)) pos + text.length else pos.inv()
     }
 
     class GrossKlein(val egal: Boolean) : Teil() {
-        override fun ausgeben(ctx: Ausgabe, sb: StringBuilder) {}
-        override fun lesen(ctx: Eingabe, pos: Int, reserviert: Int): Int { ctx.grossKleinEgal = egal; return pos }
+        override fun printOut(ctx: Ausgabe, sb: StringBuilder) {}
+        override fun readFrom(ctx: Eingabe, pos: Int, reserviert: Int): Int { ctx.grossKleinEgal = egal; return pos }
     }
 
     class Zahl(val feld: ChronoField, val min: Int, val max: Int, val vorzeichen: SignStyle) : Teil() {
         override val festeBreite: Int get() = if (min == max && vorzeichen == SignStyle.NOT_NEGATIVE) min else -1
 
-        override fun ausgeben(ctx: Ausgabe, sb: StringBuilder) {
-            val wert = ctx.wert(feld)
+        override fun printOut(ctx: Ausgabe, sb: StringBuilder) {
+            val wert = ctx.valueFor(feld)
             val ziffern = if (wert == Long.MIN_VALUE) "9223372036854775808" else kotlin.math.abs(wert).toString()
             if (ziffern.length > max) throw DateTimeException("Field $feld cannot be printed as the value $wert exceeds the maximum print width of $max")
             if (wert >= 0) {
                 when (vorzeichen) {
-                    SignStyle.EXCEEDS_PAD -> if (min < 19 && wert >= zehnHoch(min)) sb.append('+')
+                    SignStyle.EXCEEDS_PAD -> if (min < 19 && wert >= powerOfTen(min)) sb.append('+')
                     SignStyle.ALWAYS -> sb.append('+')
                     else -> {}
                 }
@@ -257,20 +257,20 @@ internal sealed class Teil {
             sb.append(ziffern)
         }
 
-        private fun vorzeichenErlaubt(positiv: Boolean): Boolean = when (vorzeichen) {
+        private fun isSignAllowed(positiv: Boolean): Boolean = when (vorzeichen) {
             SignStyle.NORMAL -> !positiv
             SignStyle.ALWAYS, SignStyle.EXCEEDS_PAD -> true
             else -> false
         }
 
-        override fun lesen(ctx: Eingabe, pos: Int, reserviert: Int): Int {
+        override fun readFrom(ctx: Eingabe, pos: Int, reserviert: Int): Int {
             val text = ctx.text
             if (pos >= text.length) return pos.inv()
             var p = pos
             var negativ = false
             val zeichen = text[p]
             if (zeichen == '+' || zeichen == '-') {
-                if (!vorzeichenErlaubt(zeichen == '+')) return pos.inv()
+                if (!isSignAllowed(zeichen == '+')) return pos.inv()
                 negativ = zeichen == '-'
                 p++
             } else if (vorzeichen == SignStyle.ALWAYS) return pos.inv()
@@ -291,31 +291,31 @@ internal sealed class Teil {
                 if (zeichen == '+' && stellen <= min) return (p - 1).inv()
                 if (zeichen != '+' && stellen > min) return p.inv()
             }
-            return ctx.setze(feld, wert, pos, p + stellen)
+            return ctx.setValueOf(feld, wert, pos, p + stellen)
         }
     }
 
     /** Two-digit year (yy/uu), base 2000 as in Java. */
     class Reduziert(val feld: ChronoField) : Teil() {
         override val festeBreite: Int get() = 2
-        override fun ausgeben(ctx: Ausgabe, sb: StringBuilder) {
-            val wert = kotlin.math.abs(ctx.wert(feld)) % 100
+        override fun printOut(ctx: Ausgabe, sb: StringBuilder) {
+            val wert = kotlin.math.abs(ctx.valueFor(feld)) % 100
             sb.append(wert.toString().padStart(2, '0'))
         }
-        override fun lesen(ctx: Eingabe, pos: Int, reserviert: Int): Int {
+        override fun readFrom(ctx: Eingabe, pos: Int, reserviert: Int): Int {
             val text = ctx.text
             if (pos + 2 > text.length || text[pos] !in '0'..'9' || text[pos + 1] !in '0'..'9') return pos.inv()
             val wert = (text[pos] - '0') * 10 + (text[pos + 1] - '0')
-            return ctx.setze(feld, 2000L + wert, pos, pos + 2)
+            return ctx.setValueOf(feld, 2000L + wert, pos, pos + 2)
         }
     }
 
     class Text(val feld: ChronoField, val stil: TextStyle) : Teil() {
         private fun name(wert: Int, locale: Locale): String = when (feld) {
-            ChronoField.MONTH_OF_YEAR -> Namen.monat(wert, stil, locale)
-            ChronoField.DAY_OF_WEEK -> Namen.wochentag(wert, stil, locale)
+            ChronoField.MONTH_OF_YEAR -> Namen.monthOf(wert, stil, locale)
+            ChronoField.DAY_OF_WEEK -> Namen.weekdayLabel(wert, stil, locale)
             ChronoField.AMPM_OF_DAY -> Namen.ampm(wert, stil, locale)
-            ChronoField.ERA -> Namen.aera(wert, stil, locale)
+            ChronoField.ERA -> Namen.eraName(wert, stil, locale)
             else -> wert.toString()
         }
 
@@ -325,14 +325,14 @@ internal sealed class Teil {
             else -> 0..1
         }
 
-        override fun ausgeben(ctx: Ausgabe, sb: StringBuilder) {
-            sb.append(name(ctx.wert(feld).toInt(), ctx.locale))
+        override fun printOut(ctx: Ausgabe, sb: StringBuilder) {
+            sb.append(name(ctx.valueFor(feld).toInt(), ctx.locale))
         }
 
-        override fun lesen(ctx: Eingabe, pos: Int, reserviert: Int): Int {
+        override fun readFrom(ctx: Eingabe, pos: Int, reserviert: Int): Int {
             val kandidaten = werte.map { it to name(it, ctx.locale) }.sortedByDescending { it.second.length }
             for ((wert, n) in kandidaten) {
-                if (n.isNotEmpty() && ctx.gleich(pos, n)) return ctx.setze(feld, wert.toLong(), pos, pos + n.length)
+                if (n.isNotEmpty() && ctx.isSameAs(pos, n)) return ctx.setValueOf(feld, wert.toLong(), pos, pos + n.length)
             }
             return pos.inv()
         }
@@ -342,8 +342,8 @@ internal sealed class Teil {
     class Bruch(val min: Int, val max: Int, val punkt: Boolean) : Teil() {
         override val festeBreite: Int get() = if (!punkt && min == max) min else -1
 
-        override fun ausgeben(ctx: Ausgabe, sb: StringBuilder) {
-            val nano = ctx.wert(ChronoField.NANO_OF_SECOND).toInt()
+        override fun printOut(ctx: Ausgabe, sb: StringBuilder) {
+            val nano = ctx.valueFor(ChronoField.NANO_OF_SECOND).toInt()
             val ziffern = nano.toString().padStart(9, '0').trimEnd('0')
             if (ziffern.isEmpty()) {
                 if (min > 0) {
@@ -357,7 +357,7 @@ internal sealed class Teil {
             }
         }
 
-        override fun lesen(ctx: Eingabe, pos: Int, reserviert: Int): Int {
+        override fun readFrom(ctx: Eingabe, pos: Int, reserviert: Int): Int {
             val text = ctx.text
             var p = pos
             if (punkt) {
@@ -371,8 +371,8 @@ internal sealed class Teil {
                 n++
             }
             if (n < min || (punkt && n == 0)) return (p + n).inv()
-            val nano = wert * zehnHoch(9 - n)
-            return ctx.setze(ChronoField.NANO_OF_SECOND, nano, pos, p + n)
+            val nano = wert * powerOfTen(9 - n)
+            return ctx.setValueOf(ChronoField.NANO_OF_SECOND, nano, pos, p + n)
         }
     }
 
@@ -382,8 +382,8 @@ internal sealed class Teil {
             .indexOf(muster).also { require(it >= 0) { "Invalid zone offset pattern: $muster" } }
         private val doppelpunkt = muster.contains(':')
 
-        override fun ausgeben(ctx: Ausgabe, sb: StringBuilder) {
-            val gesamt = ctx.versatz() ?: return
+        override fun printOut(ctx: Ausgabe, sb: StringBuilder) {
+            val gesamt = ctx.moveTextPosition() ?: return
             sb.append(text(gesamt))
         }
 
@@ -408,22 +408,22 @@ internal sealed class Teil {
             return if (summe == 0) ohne else sb.toString()
         }
 
-        override fun lesen(ctx: Eingabe, pos: Int, reserviert: Int): Int {
+        override fun readFrom(ctx: Eingabe, pos: Int, reserviert: Int): Int {
             val text = ctx.text
-            if (ohne.isNotEmpty() && ctx.gleich(pos, ohne)) return ctx.setze(ChronoField.OFFSET_SECONDS, 0, pos, pos + ohne.length)
+            if (ohne.isNotEmpty() && ctx.isSameAs(pos, ohne)) return ctx.setValueOf(ChronoField.OFFSET_SECONDS, 0, pos, pos + ohne.length)
             if (pos >= text.length) return pos.inv()
             val zeichen = text[pos]
-            if (zeichen != '+' && zeichen != '-') return if (ohne.isEmpty()) ctx.setze(ChronoField.OFFSET_SECONDS, 0, pos, pos) else pos.inv()
+            if (zeichen != '+' && zeichen != '-') return if (ohne.isEmpty()) ctx.setValueOf(ChronoField.OFFSET_SECONDS, 0, pos, pos) else pos.inv()
             val vz = if (zeichen == '-') -1 else 1
             var p = pos + 1
-            fun zwei(mitTrenner: Boolean): Int {
+            fun parseOffsetPair(mitTrenner: Boolean): Int {
                 var q = p
                 if (mitTrenner) { if (q >= text.length || text[q] != ':') return -1; q++ }
                 if (q + 2 > text.length || text[q] !in '0'..'9' || text[q + 1] !in '0'..'9') return -1
                 p = q + 2
                 return (text[q] - '0') * 10 + (text[q + 1] - '0')
             }
-            val h = zwei(false)
+            val h = parseOffsetPair(false)
             if (h < 0 || h > 18) return pos.inv()
             var m = 0
             var s = 0
@@ -431,25 +431,25 @@ internal sealed class Teil {
             val minutenMoeglich = typ >= 1
             if (minutenMoeglich) {
                 val vorher = p
-                val v = zwei(doppelpunkt)
+                val v = parseOffsetPair(doppelpunkt)
                 if (v >= 0) m = v else { p = vorher; if (minutenPflicht) return pos.inv() }
                 if (v >= 0 && typ >= 5) {
                     val vor2 = p
-                    val w = zwei(doppelpunkt)
+                    val w = parseOffsetPair(doppelpunkt)
                     if (w >= 0) s = w else { p = vor2; if (typ == 7 || typ == 8) return pos.inv() }
                 }
             }
             if (m > 59 || s > 59) return pos.inv()
             val gesamt = vz * (h * 3600 + m * 60 + s)
             if (kotlin.math.abs(gesamt) > 18 * 3600) return pos.inv()
-            return ctx.setze(ChronoField.OFFSET_SECONDS, gesamt.toLong(), pos, p)
+            return ctx.setValueOf(ChronoField.OFFSET_SECONDS, gesamt.toLong(), pos, p)
         }
     }
 
     /** Localised offset (O, ZZZZ): GMT, GMT+2, GMT+02:00. */
     class VersatzGmt(val voll: Boolean) : Teil() {
-        override fun ausgeben(ctx: Ausgabe, sb: StringBuilder) {
-            val gesamt = ctx.versatz() ?: return
+        override fun printOut(ctx: Ausgabe, sb: StringBuilder) {
+            val gesamt = ctx.moveTextPosition() ?: return
             sb.append("GMT")
             if (gesamt == 0) return
             val h = kotlin.math.abs(gesamt / 3600)
@@ -468,11 +468,11 @@ internal sealed class Teil {
             }
         }
 
-        override fun lesen(ctx: Eingabe, pos: Int, reserviert: Int): Int {
-            if (!ctx.gleich(pos, "GMT")) return pos.inv()
+        override fun readFrom(ctx: Eingabe, pos: Int, reserviert: Int): Int {
+            if (!ctx.isSameAs(pos, "GMT")) return pos.inv()
             var p = pos + 3
             val text = ctx.text
-            if (p >= text.length || (text[p] != '+' && text[p] != '-')) return ctx.setze(ChronoField.OFFSET_SECONDS, 0, pos, p)
+            if (p >= text.length || (text[p] != '+' && text[p] != '-')) return ctx.setValueOf(ChronoField.OFFSET_SECONDS, 0, pos, p)
             val vz = if (text[p] == '-') -1 else 1
             p++
             var h = 0
@@ -481,24 +481,24 @@ internal sealed class Teil {
             if (n == 0 || (voll && n != 2)) return pos.inv()
             var m = 0
             var s = 0
-            fun zweiNachDoppelpunkt(q: Int): Int =
+            fun parsePairAfterColon(q: Int): Int =
                 if (q + 3 <= text.length && text[q] == ':' && text[q + 1] in '0'..'9' && text[q + 2] in '0'..'9')
                     (text[q + 1] - '0') * 10 + (text[q + 2] - '0') else -1
-            val mm = zweiNachDoppelpunkt(p)
+            val mm = parsePairAfterColon(p)
             if (mm >= 0) {
                 m = mm
                 p += 3
-                val ss = zweiNachDoppelpunkt(p)
+                val ss = parsePairAfterColon(p)
                 if (ss >= 0) { s = ss; p += 3 }
             } else if (voll) return pos.inv()
             if (h > 18 || m > 59 || s > 59) return pos.inv()
-            return ctx.setze(ChronoField.OFFSET_SECONDS, (vz * (h * 3600 + m * 60 + s)).toLong(), pos, p)
+            return ctx.setValueOf(ChronoField.OFFSET_SECONDS, (vz * (h * 3600 + m * 60 + s)).toLong(), pos, p)
         }
     }
 
     /** Zone id (VV, or [Region] in ISO_ZONED_DATE_TIME). */
     class ZonenId(val nurRegion: Boolean) : Teil() {
-        override fun ausgeben(ctx: Ausgabe, sb: StringBuilder) {
+        override fun printOut(ctx: Ausgabe, sb: StringBuilder) {
             val zone: ZoneId? = when (val t = ctx.temporal) {
                 is ZonedDateTime -> t.zone
                 is OffsetDateTime -> t.offset
@@ -512,7 +512,7 @@ internal sealed class Teil {
             sb.append(zone.id)
         }
 
-        override fun lesen(ctx: Eingabe, pos: Int, reserviert: Int): Int {
+        override fun readFrom(ctx: Eingabe, pos: Int, reserviert: Int): Int {
             val text = ctx.text
             var p = pos
             while (p < text.length && (text[p].isLetterOrDigit() || text[p] in "~/._+-:")) p++
@@ -533,11 +533,11 @@ internal sealed class Teil {
     }
 
     class Optional(val teile: List<Teil>) : Teil() {
-        override fun ausgeben(ctx: Ausgabe, sb: StringBuilder) {
+        override fun printOut(ctx: Ausgabe, sb: StringBuilder) {
             val teil = StringBuilder()
             ctx.optional++
             try {
-                for (t in teile) t.ausgeben(ctx, teil)
+                for (t in teile) t.printOut(ctx, teil)
                 sb.append(teil)
             } catch (_: Ausgabe.Fehlt) {
             } finally {
@@ -545,10 +545,10 @@ internal sealed class Teil {
             }
         }
 
-        override fun lesen(ctx: Eingabe, pos: Int, reserviert: Int): Int {
-            val gesichert = ctx.ergebnis.kopie()
+        override fun readFrom(ctx: Eingabe, pos: Int, reserviert: Int): Int {
+            val gesichert = ctx.ergebnis.copyParsed()
             val gk = ctx.grossKleinEgal
-            val r = alleLesen(teile, ctx, pos)
+            val r = parseAllParts(teile, ctx, pos)
             if (r < 0) {
                 ctx.ergebnis = gesichert
                 ctx.grossKleinEgal = gk
@@ -561,8 +561,8 @@ internal sealed class Teil {
 
     /** ISO_INSTANT: 2026-10-15T12:00:00Z with fractions in groups of three. */
     object Zeitpunkt : Teil() {
-        override fun ausgeben(ctx: Ausgabe, sb: StringBuilder) {
-            val sek = ctx.wert(ChronoField.INSTANT_SECONDS)
+        override fun printOut(ctx: Ausgabe, sb: StringBuilder) {
+            val sek = ctx.valueFor(ChronoField.INSTANT_SECONDS)
             val nano = if (ctx.temporal.isSupported(ChronoField.NANO_OF_SECOND)) ctx.temporal.getLong(ChronoField.NANO_OF_SECOND).toInt() else 0
             val ldt = LocalDateTime.ofEpochSecond(sek, 0, ZoneOffset.UTC)
             sb.append(ldt.toString())
@@ -585,9 +585,9 @@ internal sealed class Teil {
 
         private val LESER = DATUM_ZEIT_STRENG
 
-        override fun lesen(ctx: Eingabe, pos: Int, reserviert: Int): Int {
+        override fun readFrom(ctx: Eingabe, pos: Int, reserviert: Int): Int {
             val innen = Eingabe(ctx.text, ctx.locale, true)
-            val r = alleLesen(LESER, innen, pos)
+            val r = parseAllParts(LESER, innen, pos)
             if (r < 0) return r
             val f = innen.ergebnis.felder
             var tage = 0L
@@ -604,9 +604,9 @@ internal sealed class Teil {
             } catch (e: DateTimeException) {
                 return pos.inv()
             }
-            val a = ctx.setze(ChronoField.INSTANT_SECONDS, sek, pos, r)
+            val a = ctx.setValueOf(ChronoField.INSTANT_SECONDS, sek, pos, r)
             if (a < 0) return a
-            return ctx.setze(ChronoField.NANO_OF_SECOND, nano, pos, r)
+            return ctx.setValueOf(ChronoField.NANO_OF_SECOND, nano, pos, r)
         }
     }
 
@@ -615,54 +615,54 @@ internal sealed class Teil {
         private val TAGE = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
         private val MONATE = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
-        override fun ausgeben(ctx: Ausgabe, sb: StringBuilder) {
-            val tag = ctx.wert(ChronoField.DAY_OF_WEEK).toInt()
+        override fun printOut(ctx: Ausgabe, sb: StringBuilder) {
+            val tag = ctx.valueFor(ChronoField.DAY_OF_WEEK).toInt()
             sb.append(TAGE[tag - 1]).append(", ")
-            sb.append(ctx.wert(ChronoField.DAY_OF_MONTH)).append(' ')
-            sb.append(MONATE[ctx.wert(ChronoField.MONTH_OF_YEAR).toInt() - 1]).append(' ')
-            val jahr = ctx.wert(ChronoField.YEAR)
+            sb.append(ctx.valueFor(ChronoField.DAY_OF_MONTH)).append(' ')
+            sb.append(MONATE[ctx.valueFor(ChronoField.MONTH_OF_YEAR).toInt() - 1]).append(' ')
+            val jahr = ctx.valueFor(ChronoField.YEAR)
             if (jahr < 0 || jahr > 9999) throw DateTimeException("Field Year cannot be printed as the value $jahr exceeds the maximum print width of 4")
             sb.append(jahr.toString().padStart(4, '0')).append(' ')
-            sb.append(ctx.wert(ChronoField.HOUR_OF_DAY).toString().padStart(2, '0')).append(':')
-            sb.append(ctx.wert(ChronoField.MINUTE_OF_HOUR).toString().padStart(2, '0')).append(':')
-            sb.append(ctx.wert(ChronoField.SECOND_OF_MINUTE).toString().padStart(2, '0')).append(' ')
-            val v = ctx.versatz() ?: 0
+            sb.append(ctx.valueFor(ChronoField.HOUR_OF_DAY).toString().padStart(2, '0')).append(':')
+            sb.append(ctx.valueFor(ChronoField.MINUTE_OF_HOUR).toString().padStart(2, '0')).append(':')
+            sb.append(ctx.valueFor(ChronoField.SECOND_OF_MINUTE).toString().padStart(2, '0')).append(' ')
+            val v = ctx.moveTextPosition() ?: 0
             sb.append(Versatz("+HHMM", "GMT").text(v))
         }
 
-        override fun lesen(ctx: Eingabe, pos: Int, reserviert: Int): Int {
+        override fun readFrom(ctx: Eingabe, pos: Int, reserviert: Int): Int {
             val text = ctx.text
             var p = pos
-            fun zahl(maxStellen: Int): Long? {
+            fun numberFrom(maxStellen: Int): Long? {
                 var n = 0
                 var w = 0L
                 while (n < maxStellen && p < text.length && text[p] in '0'..'9') { w = w * 10 + (text[p] - '0'); p++; n++ }
                 return if (n == 0) null else w
             }
-            fun literal(s: String): Boolean = if (ctx.gleich(p, s)) { p += s.length; true } else false
+            fun literal(s: String): Boolean = if (ctx.isSameAs(p, s)) { p += s.length; true } else false
             // optional: weekday and comma
             for ((i, t) in TAGE.withIndex()) {
-                if (ctx.gleich(p, t) && ctx.gleich(p + 3, ", ")) {
-                    val r = ctx.setze(ChronoField.DAY_OF_WEEK, (i + 1).toLong(), p, p + 5)
+                if (ctx.isSameAs(p, t) && ctx.isSameAs(p + 3, ", ")) {
+                    val r = ctx.setValueOf(ChronoField.DAY_OF_WEEK, (i + 1).toLong(), p, p + 5)
                     if (r < 0) return r
                     p += 5
                     break
                 }
             }
-            val tag = zahl(9) ?: return p.inv()
+            val tag = numberFrom(9) ?: return p.inv()
             if (!literal(" ")) return p.inv()
-            val monat = MONATE.indexOfFirst { ctx.gleich(p, it) }
+            val monat = MONATE.indexOfFirst { ctx.isSameAs(p, it) }
             if (monat < 0) return p.inv()
             p += 3
             if (!literal(" ")) return p.inv()
-            val jahr = zahl(9) ?: return p.inv()
+            val jahr = numberFrom(9) ?: return p.inv()
             if (!literal(" ")) return p.inv()
-            val stunde = zahl(9) ?: return p.inv()
+            val stunde = numberFrom(9) ?: return p.inv()
             if (!literal(":")) return p.inv()
-            val minute = zahl(9) ?: return p.inv()
+            val minute = numberFrom(9) ?: return p.inv()
             var sekunde = 0L
             var mitSekunde = false
-            if (literal(":")) { sekunde = zahl(9) ?: return p.inv(); mitSekunde = true }
+            if (literal(":")) { sekunde = numberFrom(9) ?: return p.inv(); mitSekunde = true }
             if (!literal(" ")) return p.inv()
             val versatzStart = p
             val versatz: Long
@@ -672,13 +672,13 @@ internal sealed class Teil {
                 val vz = if (text[p] == '-') -1 else 1
                 p++
                 val start = p
-                val ziffern = zahl(9) ?: return p.inv()
+                val ziffern = numberFrom(9) ?: return p.inv()
                 val anzahl = p - start
                 var h: Long
                 var m = 0L
                 if (anzahl <= 2) {
                     h = ziffern
-                    if (literal(":")) m = zahl(2) ?: return p.inv()
+                    if (literal(":")) m = numberFrom(2) ?: return p.inv()
                 } else if (anzahl == 4) { h = ziffern / 100; m = ziffern % 100 }
                 else if (anzahl == 6) { h = ziffern / 10000; m = ziffern / 100 % 100 }
                 else return versatzStart.inv()
@@ -690,7 +690,7 @@ internal sealed class Teil {
                 ChronoField.HOUR_OF_DAY to stunde, ChronoField.MINUTE_OF_HOUR to minute, ChronoField.OFFSET_SECONDS to versatz,
             ) + (if (mitSekunde) listOf(ChronoField.SECOND_OF_MINUTE to sekunde) else emptyList())
             for ((f, w) in felder) {
-                val r = ctx.setze(f, w, pos, p)
+                val r = ctx.setValueOf(f, w, pos, p)
                 if (r < 0) return r
             }
             return p
@@ -713,7 +713,7 @@ private val DATUM_ZEIT_STRENG: List<Teil> = listOf(
 // ================================================================ Splitting the pattern
 
 internal object Muster {
-    fun zerlegen(muster: String): List<Teil> {
+    fun splitApart(muster: String): List<Teil> {
         val stapel = ArrayList<ArrayList<Teil>>()
         stapel.add(ArrayList())
         var i = 0
@@ -723,7 +723,7 @@ internal object Muster {
                 c in 'A'..'Z' || c in 'a'..'z' -> {
                     var n = 1
                     while (i + n < muster.length && muster[i + n] == c) n++
-                    stapel.last() += feld(c, n, muster)
+                    stapel.last() += fieldOf(c, n, muster)
                     i += n
                 }
                 c == '\'' -> {
@@ -760,9 +760,9 @@ internal object Muster {
         return stapel[0]
     }
 
-    private fun zuViele(c: Char): Nothing = throw IllegalArgumentException("Too many pattern letters: $c")
+    private fun tooManyPatternLetters(c: Char): Nothing = throw IllegalArgumentException("Too many pattern letters: $c")
 
-    private fun feld(c: Char, n: Int, muster: String): Teil = when (c) {
+    private fun fieldOf(c: Char, n: Int, muster: String): Teil = when (c) {
         'u', 'y' -> {
             val f = if (c == 'u') ChronoField.YEAR else ChronoField.YEAR_OF_ERA
             when {
@@ -777,7 +777,7 @@ internal object Muster {
             3 -> Teil.Text(ChronoField.MONTH_OF_YEAR, if (c == 'L') TextStyle.SHORT_STANDALONE else TextStyle.SHORT)
             4 -> Teil.Text(ChronoField.MONTH_OF_YEAR, if (c == 'L') TextStyle.FULL_STANDALONE else TextStyle.FULL)
             5 -> Teil.Text(ChronoField.MONTH_OF_YEAR, if (c == 'L') TextStyle.NARROW_STANDALONE else TextStyle.NARROW)
-            else -> zuViele(c)
+            else -> tooManyPatternLetters(c)
         }
         'd', 'h', 'H', 'k', 'K', 'm', 's' -> {
             val f = when (c) {
@@ -792,27 +792,27 @@ internal object Muster {
             when (n) {
                 1 -> Teil.Zahl(f, 1, 19, SignStyle.NORMAL)
                 2 -> Teil.Zahl(f, 2, 2, SignStyle.NOT_NEGATIVE)
-                else -> zuViele(c)
+                else -> tooManyPatternLetters(c)
             }
         }
         'D' -> when (n) {
             1 -> Teil.Zahl(ChronoField.DAY_OF_YEAR, 1, 19, SignStyle.NORMAL)
             2 -> Teil.Zahl(ChronoField.DAY_OF_YEAR, 2, 3, SignStyle.NOT_NEGATIVE)
             3 -> Teil.Zahl(ChronoField.DAY_OF_YEAR, 3, 3, SignStyle.NOT_NEGATIVE)
-            else -> zuViele(c)
+            else -> tooManyPatternLetters(c)
         }
         'E' -> when (n) {
             1, 2, 3 -> Teil.Text(ChronoField.DAY_OF_WEEK, TextStyle.SHORT)
             4 -> Teil.Text(ChronoField.DAY_OF_WEEK, TextStyle.FULL)
             5 -> Teil.Text(ChronoField.DAY_OF_WEEK, TextStyle.NARROW)
-            else -> zuViele(c)
+            else -> tooManyPatternLetters(c)
         }
-        'a' -> if (n == 1) Teil.Text(ChronoField.AMPM_OF_DAY, TextStyle.SHORT) else zuViele(c)
+        'a' -> if (n == 1) Teil.Text(ChronoField.AMPM_OF_DAY, TextStyle.SHORT) else tooManyPatternLetters(c)
         'G' -> when (n) {
             1, 2, 3 -> Teil.Text(ChronoField.ERA, TextStyle.SHORT)
             4 -> Teil.Text(ChronoField.ERA, TextStyle.FULL)
             5 -> Teil.Text(ChronoField.ERA, TextStyle.NARROW)
-            else -> zuViele(c)
+            else -> tooManyPatternLetters(c)
         }
         'S' -> Teil.Bruch(n, n, false)
         'V' -> if (n == 2) Teil.ZonenId(nurRegion = false) else throw IllegalArgumentException("Pattern letter count must be 2: $c")
@@ -820,7 +820,7 @@ internal object Muster {
             1, 2, 3 -> Teil.Versatz("+HHMM", "+0000")
             4 -> Teil.VersatzGmt(true)
             5 -> Teil.Versatz("+HH:MM:ss", "Z")
-            else -> zuViele(c)
+            else -> tooManyPatternLetters(c)
         }
         'X', 'x' -> {
             val ohne = if (c == 'X') "Z" else null
@@ -830,7 +830,7 @@ internal object Muster {
                 3 -> Teil.Versatz("+HH:MM", ohne ?: "+00:00")
                 4 -> Teil.Versatz("+HHMMss", ohne ?: "+0000")
                 5 -> Teil.Versatz("+HH:MM:ss", ohne ?: "+00:00")
-                else -> zuViele(c)
+                else -> tooManyPatternLetters(c)
             }
         }
         'O' -> when (n) {
@@ -853,11 +853,11 @@ internal class Geparst : TemporalAccessor {
     var datum: LocalDate? = null
     var zeit: LocalTime? = null
 
-    fun kopie(): Geparst = Geparst().also { it.felder.putAll(felder); it.zone = zone }
+    fun copyParsed(): Geparst = Geparst().also { it.felder.putAll(felder); it.zone = zone }
 
-    fun zoneOderVersatz(): ZoneId? = zone ?: felder[ChronoField.OFFSET_SECONDS]?.let { ZoneOffset.ofTotalSeconds(it.toInt()) }
+    fun zoneOrOffset(): ZoneId? = zone ?: felder[ChronoField.OFFSET_SECONDS]?.let { ZoneOffset.ofTotalSeconds(it.toInt()) }
 
-    fun aufloesen(stil: ResolverStyle): Geparst {
+    fun resolveUrl(stil: ResolverStyle): Geparst {
         val streng = stil == ResolverStyle.STRICT
         val f = felder
         // Year from year of era
@@ -945,7 +945,7 @@ internal class Geparst : TemporalAccessor {
         return this
     }
 
-    private fun zeitpunkt(): Long? {
+    private fun instantOf(): Long? {
         f()[ChronoField.INSTANT_SECONDS]?.let { return it }
         val d = datum ?: return null
         val t = zeit ?: return null
@@ -962,7 +962,7 @@ internal class Geparst : TemporalAccessor {
         if (felder.containsKey(field)) return true
         if (datum?.isSupported(field) == true) return true
         if (zeit?.isSupported(field) == true) return true
-        if (field == ChronoField.INSTANT_SECONDS) return zeitpunkt() != null
+        if (field == ChronoField.INSTANT_SECONDS) return instantOf() != null
         if (field == ChronoField.OFFSET_SECONDS) return zone is ZoneOffset
         return false
     }
@@ -972,7 +972,7 @@ internal class Geparst : TemporalAccessor {
         val t = zeit
         if (d != null && d.isSupported(field)) return d.getLong(field)
         if (t != null && t.isSupported(field)) return t.getLong(field)
-        if (field == ChronoField.INSTANT_SECONDS) zeitpunkt()?.let { return it }
+        if (field == ChronoField.INSTANT_SECONDS) instantOf()?.let { return it }
         felder[field as? ChronoField]?.let { return it }
         if (field == ChronoField.OFFSET_SECONDS) (zone as? ZoneOffset)?.let { return it.totalSeconds.toLong() }
         throw UnsupportedTemporalTypeException("Unsupported field: $field")

@@ -20,8 +20,8 @@ class Fassung077AnalystenRanglisteTest {
         ]}"""
 
     @Test
-    fun lesenSortiertNachTrefferanteilDannUrteilen() {
-        val l = Haeuserliste.lesen(probe)!!
+    fun parsingSortsByHitRateThenVerdicts() {
+        val l = Haeuserliste.readFrom(probe)!!
         assertEquals(listOf("Alpha Capital", "Gamma", "Beta Research"), l.haeuser.map { it.name })
         assertEquals(20, l.minUrteile)
         assertEquals(300, l.urteile)
@@ -30,24 +30,24 @@ class Fassung077AnalystenRanglisteTest {
     }
 
     @Test
-    fun namensabgleichIgnoriertSchreibweise() {
-        val l = Haeuserliste.lesen(probe)!!
-        assertNotNull(l.finden("ALPHA capital"))
-        assertNotNull(l.finden("beta-research"))
-        assertNull(l.finden("Delta"))
+    fun nameMatchingIgnoresSpelling() {
+        val l = Haeuserliste.readFrom(probe)!!
+        assertNotNull(l.findHits("ALPHA capital"))
+        assertNotNull(l.findHits("beta-research"))
+        assertNull(l.findHits("Delta"))
     }
 
     @Test
-    fun falscheFormGibtNull() {
-        assertNull(Haeuserliste.lesen("[]"))
-        assertNull(Haeuserliste.lesen("""{"haeuser":[]}"""))
-        assertNull(Haeuserliste.lesen("kein json"))
+    fun wrongFormatGivesNull() {
+        assertNull(Haeuserliste.readFrom("[]"))
+        assertNull(Haeuserliste.readFrom("""{"haeuser":[]}"""))
+        assertNull(Haeuserliste.readFrom("kein json"))
     }
 
     @Test
-    fun zeitAusDatum() {
-        assertEquals(1_794_355_200_000L, Haeuserliste.zeit("2026-11-11"))
-        assertNull(Haeuserliste.zeit("morgen"))
+    fun timeFromDate() {
+        assertEquals(1_794_355_200_000L, Haeuserliste.timeOf("2026-11-11"))
+        assertNull(Haeuserliste.timeOf("morgen"))
     }
 
     private fun asset(): File = listOf(
@@ -55,10 +55,10 @@ class Fassung077AnalystenRanglisteTest {
     ).first { it.exists() }
 
     @Test
-    fun mitgeliefertesAssetTraegt() {
+    fun bundledAssetHolds() {
         val f = asset()
         assertTrue(f.length() in 1000..1_000_000)
-        val l = Haeuserliste.lesen(f.readText())!!
+        val l = Haeuserliste.readFrom(f.readText())!!
         assertTrue(l.haeuser.size >= 10)
         assertTrue(l.haeuser.all { it.urteile >= l.minUrteile && it.quote in 0.0..1.0 })
         assertEquals(l.haeuser, l.haeuser.sortedWith(compareByDescending<Haeuserliste.Haus> { it.quote }.thenByDescending { it.urteile }.thenBy { it.name }))
@@ -69,8 +69,8 @@ class Fassung077AnalystenRanglisteTest {
     }
 
     @Test
-    fun dateiStehtInPlanUndProfilen() {
-        assertTrue("analysten/haeuser.json" in Alter.dateien())
+    fun fileIsInPlanAndProfiles() {
+        assertTrue("analysten/haeuser.json" in Alter.listedFiles())
         assertEquals(1, Datenbuendel.SCHEMA["analysten/haeuser.json"])
     }
 }

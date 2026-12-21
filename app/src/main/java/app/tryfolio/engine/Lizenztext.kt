@@ -12,70 +12,70 @@ object Lizenztext {
     // Bullet lists and copyright lines start a line of their own
     private val neuZeile = Regex("^(?:[-*+] |[0-9]+[.)] |[A-Za-z][.)] |\\([0-9A-Za-z]{1,3}\\) )")
 
-    fun absaetze(roh: String): List<Absatz> {
+    fun paragraphsOf(roh: String): List<Absatz> {
         val ergebnis = mutableListOf<Absatz>()
         var block = mutableListOf<String>()
         for (zeile in roh.replace("\r", "").split("\n")) {
             if (zeile.isBlank()) {
-                ergebnis.addAll(verarbeiteBlock(block))
+                ergebnis.addAll(processLicenseBlock(block))
                 block = mutableListOf()
             } else {
                 block.add(zeile)
             }
         }
-        ergebnis.addAll(verarbeiteBlock(block))
+        ergebnis.addAll(processLicenseBlock(block))
         return ergebnis
     }
 
     // Turns a block without blank lines into paragraphs; rules yield titles
-    private fun verarbeiteBlock(zeilen: List<String>): List<Absatz> {
+    private fun processLicenseBlock(zeilen: List<String>): List<Absatz> {
         if (zeilen.isEmpty()) return emptyList()
-        if (zeilen.size >= 3 && istGleichlinie(zeilen.first()) && istGleichlinie(zeilen.last())) {
+        if (zeilen.size >= 3 && isEqualsLine(zeilen.first()) && isEqualsLine(zeilen.last())) {
             val text = zeilen.subList(1, zeilen.size - 1).joinToString("\n") { it.trim() }
             return if (text.isBlank()) emptyList() else listOf(Absatz(text, true))
         }
         val teile = mutableListOf<Absatz>()
         var puffer = mutableListOf<String>()
-        fun abschicken() {
+        fun flushParagraph() {
             if (puffer.isNotEmpty()) {
-                teile.add(Absatz(bereinigen(zusammenfuehren(puffer)), false))
+                teile.add(Absatz(tidyUp(mergeEntries(puffer)), false))
                 puffer = mutableListOf()
             }
         }
         for (zeile in zeilen) {
-            if (istLinie(zeile)) {
+            if (isRuleLine(zeile)) {
                 if (puffer.isNotEmpty()) {
                     val titel = puffer.removeAt(puffer.size - 1).trim()
-                    abschicken()
+                    flushParagraph()
                     teile.add(Absatz(titel, true))
                 }
             } else {
                 puffer.add(zeile)
             }
         }
-        abschicken()
+        flushParagraph()
         return teile
     }
 
-    private fun istLinie(zeile: String): Boolean = istGleichlinie(zeile) || istStrichlinie(zeile)
+    private fun isRuleLine(zeile: String): Boolean = isEqualsLine(zeile) || isDashLine(zeile)
 
-    private fun istGleichlinie(zeile: String): Boolean {
+    private fun isEqualsLine(zeile: String): Boolean {
         val t = zeile.trim()
         return t.length >= 3 && t.all { it == '=' }
     }
 
-    private fun istStrichlinie(zeile: String): Boolean {
+    private fun isDashLine(zeile: String): Boolean {
         val t = zeile.trim()
         return t.length >= 3 && t.all { it == '-' }
     }
 
     // Joins wrapped lines as long as it is running text
-    private fun zusammenfuehren(zeilen: List<String>): String {
+    private fun mergeEntries(zeilen: List<String>): String {
         val ergebnis = mutableListOf<String>()
         var aktuell = zeilen.first().trim()
         for (i in 1 until zeilen.size) {
             val naechste = zeilen[i].trim()
-            if (aktuell.length >= 50 && !beginntNeu(naechste)) {
+            if (aktuell.length >= 50 && !startsNewLine(naechste)) {
                 aktuell += " " + naechste
             } else {
                 ergebnis.add(aktuell)
@@ -93,7 +93,7 @@ object Lizenztext {
     private val verweis = Regex("\\[([^\\]\\n]+)\\]\\(([^)\\s]+)\\)")
     private val umbruch = Regex("<br\\s*/?>")
 
-    internal fun bereinigen(text: String): String {
+    internal fun tidyUp(text: String): String {
         if ('*' !in text && "](" !in text && "<br" !in text) return text
         return text
             .replace(fett) { it.groupValues[1] }
@@ -111,7 +111,7 @@ object Lizenztext {
 
     // The libraries per package: the package only shows its own list (Android without desktop, iOS and Skiko), the licence texts stay
     // complete. uebersetzen delivers the text in the display language for a paragraph or title, or null (round 8b, 945).
-    fun fuerPaket(absaetze: List<Absatz>, paket: Paket, uebersetzen: (String) -> String? = { null }): List<Absatz> {
+    fun paragraphsForPackage(absaetze: List<Absatz>, paket: Paket, uebersetzen: (String) -> String? = { null }): List<Absatz> {
         val aus = ArrayList<Absatz>(absaetze.size)
         var weg = false
         for (a in absaetze) {
@@ -129,6 +129,6 @@ object Lizenztext {
         return aus
     }
 
-    private fun beginntNeu(zeile: String): Boolean =
+    private fun startsNewLine(zeile: String): Boolean =
         zeile.startsWith("Copyright") || neuZeile.containsMatchIn(zeile)
 }

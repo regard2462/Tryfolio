@@ -47,18 +47,18 @@ object Spannungen {
     )
 
     private val NACH_ID = GEBIETE.associateBy { it.id }
-    fun gebiet(id: String): Gebiet? = NACH_ID[id]
+    fun rateArea(id: String): Gebiet? = NACH_ID[id]
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
-    fun adresse(g: Gebiet): String = ADRESSE + "?query=" + enc(g.suche + " sourcelang:eng") + "&mode=timelinevolraw&format=json&timespan=30d"
+    fun addressFrom(g: Gebiet): String = ADRESSE + "?query=" + enc(g.suche + " sourcelang:eng") + "&mode=timelinevolraw&format=json&timespan=30d"
 
     // Hits and all recorded articles of a day
     class Tagwert(val t: Int, val treffer: Int, val gesamt: Int)
 
     // Response: {"timeline":[{"series":"Article Count","data":[{"date":"20261010T000000Z","value":66,"norm":1836}, ...]}]}.
     // Empty ({}) or the request to keep distance (text) give null.
-    fun lesen(text: String): List<Tagwert>? = runCatching {
+    fun readFrom(text: String): List<Tagwert>? = runCatching {
         val w = Laenderrisiken.json.parseToJsonElement(text).jsonObject
         val daten = ((w["timeline"] as? JsonArray)?.firstOrNull() as? JsonObject)?.get("data") as? JsonArray ?: return null
         val aus = ArrayList<Tagwert>(daten.size)
@@ -78,7 +78,7 @@ object Spannungen {
     @Serializable
     class Wert(val abgerufen: Long, val id: String, val artikel: Int, val faktor: Double, val bis: Int)
 
-    fun bewerten(id: String, tage: List<Tagwert>, jetzt: Long): Wert? {
+    fun assess(id: String, tage: List<Tagwert>, jetzt: Long): Wert? {
         val bis = tage.maxOf { it.t }
         val neu = tage.filter { it.t > bis - TAGE }
         val davor = tage.filter { it.t <= bis - TAGE }

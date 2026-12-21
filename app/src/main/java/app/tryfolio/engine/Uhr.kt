@@ -7,11 +7,11 @@ import java.time.LocalDate
 object Uhr {
     @Volatile private var versatzMs = 0L
 
-    fun jetzt(): Long = System.currentTimeMillis() + versatzMs
+    fun nowValue(): Long = System.currentTimeMillis() + versatzMs
 
     // Today's date according to UTC.
-    fun heute(): LocalDate = LocalDate.ofEpochDay(Math.floorDiv(jetzt(), 86_400_000L))
+    fun heute(): LocalDate = LocalDate.ofEpochDay(Math.floorDiv(nowValue(), 86_400_000L))
 
     // Only for tests: move the clock forward by tage days (0: system clock).
-    internal fun vorstellenTage(tage: Long) { versatzMs = tage * 86_400_000L }
+    internal fun advanceDays(tage: Long) { versatzMs = tage * 86_400_000L }
 }

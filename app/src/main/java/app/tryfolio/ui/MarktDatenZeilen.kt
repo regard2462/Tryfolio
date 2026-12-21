@@ -21,7 +21,7 @@ import app.tryfolio.engine.ListenAuswahl
 import app.tryfolio.engine.Szenario
 import app.tryfolio.engine.Trendregime
 import app.tryfolio.i18n.MarktDaten0812Texte as T
-import app.tryfolio.plattform.horizontalScrollMaus
+import app.tryfolio.plattform.horizontalMouseScroll
 import app.tryfolio.ui.umbruch.Text
 
 // Rows from the round of 08.12.2026, all in existing sections: price reaction after results, price target history, scenarios
@@ -29,7 +29,7 @@ import app.tryfolio.ui.umbruch.Text
 
 // Row with label and value; a tap shows the explanation below.
 @Composable
-internal fun ErklaerWert(label: String, wert: String, farbe: Color?, info: String) {
+internal fun ExplainableValue(label: String, wert: String, farbe: Color?, info: String) {
     var offen by rememberSaveable(label) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth()) {
         KeyValueRow(label, wert, valueColor = farbe, onClick = { offen = !offen })
@@ -41,15 +41,15 @@ internal fun ErklaerWert(label: String, wert: String, farbe: Color?, info: Strin
 }
 
 // Is the main source Yahoo currently pausing after a refusal (too many fetches)? The pause is on the device (AbrufAblage).
-internal fun quelleKurzPausiert(): Boolean = app.tryfolio.engine.AnzeigeZustand.fehlerart(
+internal fun isSourceBrieflyPaused(): Boolean = app.tryfolio.engine.AnzeigeZustand.errorKind(
     ohneNetz = false, quelleAus = false,
-    pausiert = app.tryfolio.engine.Quellenbuendel.sperrSchluesselFuer("yahoo", listOf("query1.finance.yahoo.com", "query2.finance.yahoo.com"))
-        .any { app.tryfolio.market.AbrufAblage.gesperrt(it) },
+    pausiert = app.tryfolio.engine.Quellenbuendel.blockKeysFor("yahoo", listOf("query1.finance.yahoo.com", "query2.finance.yahoo.com"))
+        .any { app.tryfolio.market.AbrufAblage.isBlocked(it) },
 ) == app.tryfolio.engine.AnzeigeZustand.Fehlerart.PAUSIERT
 
 // Age as text: just now, N min ago, N h ago, yesterday, N days ago
-internal fun relativText(alterMs: Long): String {
-    val r = app.tryfolio.engine.AnzeigeZustand.relativ(alterMs)
+internal fun relativeAgeLabel(alterMs: Long): String {
+    val r = app.tryfolio.engine.AnzeigeZustand.relativeToMean(alterMs)
     return when (r.alter) {
         app.tryfolio.engine.AnzeigeZustand.Alter.GERADE -> T.t("rel.gerade")
         app.tryfolio.engine.AnzeigeZustand.Alter.MINUTEN -> T.t("rel.min", r.einheit.toString())
@@ -60,22 +60,22 @@ internal fun relativText(alterMs: Long): String {
 }
 
 @Composable
-private fun farbeFuer(p: Double): Color? = if (p > 0.0) LocalSignal.current.up else if (p < 0.0) LocalSignal.current.down else null
+private fun successRateColor(p: Double): Color? = if (p > 0.0) LocalSignal.current.up else if (p < 0.0) LocalSignal.current.down else null
 
 // Opening gap, 7 and 30 days after the reaction, plus revenue versus the year-earlier quarter
 @Composable
-internal fun KursNachZahlenZeilen(f: KursNachZahlen.Folge?, umsatzVorjahr: Double?, secHinweis: String? = null) {
+internal fun PriceAfterEarningsRows(f: KursNachZahlen.Folge?, umsatzVorjahr: Double?, secHinweis: String? = null) {
     val info = T.t("kz.info")
-    f?.luecke?.let { ErklaerWert(T.t("kz.luecke"), Fmt.signedPct(it, 1), farbeFuer(it), info) }
-    f?.tag7?.let { ErklaerWert(T.t("kz.tag7"), Fmt.signedPct(it, 1), farbeFuer(it), info) }
-    f?.tag30?.let { ErklaerWert(T.t("kz.tag30"), Fmt.signedPct(it, 1), farbeFuer(it), info) }
-    umsatzVorjahr?.let { KeyValueRow(T.t("kz.umsatz"), Fmt.signedPct(it, 1), valueColor = farbeFuer(it)) }
-    if (umsatzVorjahr == null && secHinweis != null) SecHinweisZeile(secHinweis)
+    f?.luecke?.let { ExplainableValue(T.t("kz.luecke"), Fmt.signedPct(it, 1), successRateColor(it), info) }
+    f?.tag7?.let { ExplainableValue(T.t("kz.tag7"), Fmt.signedPct(it, 1), successRateColor(it), info) }
+    f?.tag30?.let { ExplainableValue(T.t("kz.tag30"), Fmt.signedPct(it, 1), successRateColor(it), info) }
+    umsatzVorjahr?.let { KeyValueRow(T.t("kz.umsatz"), Fmt.signedPct(it, 1), valueColor = successRateColor(it)) }
+    if (umsatzVorjahr == null && secHinweis != null) SecNoticeRow(secHinweis)
 }
 
 // Mean price target of the firms today and 3, 6 and 12 months ago
 @Composable
-internal fun KurszielVerlaufZeilen(staende: List<KurszielVerlauf.Stand>, preis: (Double) -> String) {
+internal fun TargetHistoryRows(staende: List<KurszielVerlauf.Stand>, preis: (Double) -> String) {
     if (staende.size < 2) return
     val info = T.t("ziel.info")
     staende.forEach { s ->
@@ -91,16 +91,16 @@ internal fun KurszielVerlaufZeilen(staende: List<KurszielVerlauf.Stand>, preis: 
 
 // Three cases and maximum price below the reverse DCF
 @Composable
-internal fun SzenarioZeilen(e: Szenario.Ergebnis, rendite: Double, hoechstPreis: String?) {
+internal fun ScenarioRows(e: Szenario.Ergebnis, rendite: Double, hoechstPreis: String?) {
     Text(
         T.t("sz.titel"), style = MaterialTheme.typography.titleSmall,
         modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 2.dp),
     )
     val info = T.t("sz.info", Fmt.num(e.spanne, 1))
     listOf("sz.bear" to e.bear, "sz.base" to e.base, "sz.bull" to e.bull).forEach { (k, f) ->
-        ErklaerWert(T.t(k, Fmt.pct(f.wachstum, 1)), T.t("sz.wert", Fmt.signedPct(f.rendite, 1)), farbeFuer(f.rendite), info)
+        ExplainableValue(T.t(k, Fmt.pct(f.wachstum, 1)), T.t("sz.wert", Fmt.signedPct(f.rendite, 1)), successRateColor(f.rendite), info)
     }
-    if (hoechstPreis != null) ErklaerWert(T.t("sz.hoechst", Fmt.pct(rendite, 1)), hoechstPreis, null, info)
+    if (hoechstPreis != null) ExplainableValue(T.t("sz.hoechst", Fmt.pct(rendite, 1)), hoechstPreis, null, info)
     // Legal notice only where the version carries it (otherwise the key is missing)
     T.t("sz.recht").takeIf { it.isNotBlank() }?.let {
         Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp))
@@ -109,18 +109,18 @@ internal fun SzenarioZeilen(e: Szenario.Ergebnis, rendite: Double, hoechstPreis:
 
 // Trend regime in one row at the top of the indicator sheet
 @Composable
-internal fun TrendregimeZeile(r: Trendregime.Regime) {
-    val farbe = when (Trendregime.richtung(r)) { 1 -> LocalSignal.current.up; -1 -> LocalSignal.current.down; else -> null }
-    ErklaerWert(T.t("tr.titel"), T.t("tr." + r.name), farbe, T.t("tr.info"))
+internal fun TrendRegimeRow(r: Trendregime.Regime) {
+    val farbe = when (Trendregime.directionOf(r)) { 1 -> LocalSignal.current.up; -1 -> LocalSignal.current.down; else -> null }
+    ExplainableValue(T.t("tr.titel"), T.t("tr." + r.name), farbe, T.t("tr.info"))
 }
 
 // Filter bar of the IPOs: deal size and type as pills
 @Composable
-internal fun IpoFilterLeiste(
+internal fun IpoFilterBar(
     groesse: ListenAuswahl.Groesse, typ: ListenAuswahl.Typ, onGroesse: (ListenAuswahl.Groesse) -> Unit, onTyp: (ListenAuswahl.Typ) -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().horizontalScrollMaus(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().horizontalMouseScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         ListenAuswahl.Groesse.entries.forEach { g ->

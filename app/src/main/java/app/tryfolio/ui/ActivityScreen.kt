@@ -1,7 +1,7 @@
 package app.tryfolio.ui
 
 import androidx.compose.foundation.lazy.itemsIndexed
-import app.tryfolio.plattform.mausWischen
+import app.tryfolio.plattform.mouseSwipe
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.pager.rememberPagerState
@@ -68,28 +68,28 @@ fun txTitleOf(tx: Transaction): String {
     }
 }
 
-private fun wettenUntertitel(tx: Transaction): String =
-    if (tx.type == app.tryfolio.data.TxType.BET) app.tryfolio.engine.Wetten.untertitelTeile(tx.subtitle).joinToString("  ") { pmText(it) } else tx.subtitle
+private fun betSubtitle(tx: Transaction): String =
+    if (tx.type == app.tryfolio.data.TxType.BET) app.tryfolio.engine.Wetten.subtitleParts(tx.subtitle).joinToString("  ") { pmText(it) } else tx.subtitle
 
 fun txSubtitleOf(tx: Transaction): String {
-    if (tx.tag.isBlank()) return wettenUntertitel(tx)
+    if (tx.tag.isBlank()) return betSubtitle(tx)
     if (tx.tag == "FEE") return tx.title
     val extra = when (tx.tag) {
         "INTEREST" -> Fmt.pct(tx.extra)
         "ALERT_ABOVE", "ALERT_BELOW" -> Fmt.priceEuro(tx.extra)
         "ALERT_MOVE", "ALERT_SIGMA", "ALERT_RADAR" -> Fmt.signedPct(tx.extra)
         "ALERT_SMA_UP", "ALERT_SMA_DOWN", "ALERT_VOLUME", "ALERT_EXDIV", "ALERT_INSIDER", "ALERT_INSIDER_SELL", "ALERT_HIGH52", "ALERT_LOW52", "ALERT_EARNINGS", "ALERT_8K" -> Fmt.alertExtra(tx.tag, tx.extra)
-        "PLAN_FAILED" -> Fmt.euro(tx.extra)
+        "PLAN_FAILED" -> Fmt.parseEuroAmount(tx.extra)
         "PLAN_SKIPPED" -> Fmt.qty(tx.extra)
         else -> ""
     }
-    return S.txSubtitle(tx.tag, tx.via, Fmt.qty(tx.qty), Fmt.kursJe(tx.symbol, tx.price, tx.derivative != null, tx.ts), Fmt.signedEuro(app.tryfolio.engine.VerkaufTagKurs.realisiert(tx)), extra, wettenUntertitel(tx))
+    return S.txSubtitle(tx.tag, tx.via, Fmt.qty(tx.qty), Fmt.exchangeRateText(tx.symbol, tx.price, tx.derivative != null, tx.ts), Fmt.signedEuro(app.tryfolio.engine.VerkaufTagKurs.realizedVolatility(tx)), extra, betSubtitle(tx))
 }
 
 // Type and subtitle of a row; if the subtitle already starts with the type ("Kauf 1 zu 6,35 €"), it is not put in front twice
-internal fun txZeilenUnter(art: String, unter: String): String {
+internal fun txLinesSubtitle(art: String, unter: String): String {
     if (unter.isBlank()) return art
-    if (art.isBlank() || app.tryfolio.engine.Wetten.untertitelTeile(unter).any { it.startsWith(art) }) return unter
+    if (art.isBlank() || app.tryfolio.engine.Wetten.subtitleParts(unter).any { it.startsWith(art) }) return unter
     return "$art  $unter"
 }
 
@@ -103,10 +103,10 @@ fun ActivityScreen(
     onDeposit: () -> Unit = {},
     // Tab on opening: 0 All, 1 Trade, 2 Cash, 3 Income
     startFilter: Int = 0,
-) = ProvideBetraegeVerdeckt(state) { AktivitaetInhalt(state, onOpen, onBack, onOpenDerivative, onDeposit, startFilter) }
+) = ProvideHiddenAmounts(state) { ActivityContent(state, onOpen, onBack, onOpenDerivative, onDeposit, startFilter) }
 
 @Composable
-private fun AktivitaetInhalt(
+private fun ActivityContent(
     state: AppState,
     onOpen: (String) -> Unit,
     onBack: () -> Unit,
@@ -131,10 +131,10 @@ private fun AktivitaetInhalt(
             .sheetDismiss(dismiss) { !listen[pager.currentPage].canScrollBackward },
     ) {
         ScreenHeader(S.activity, null, onBack)
-        MitlaufendeReiter(labels.size, pager, titel = { labels[it] }, modifier = Modifier.padding(vertical = 14.dp)) {
+        TrackingTabs(labels.size, pager, titel = { labels[it] }, modifier = Modifier.padding(vertical = 14.dp)) {
             scope.launch { pager.animateScrollToPage(it) }
         }
-        HorizontalPager(state = pager, modifier = Modifier.fillMaxSize().mausWischen(pager), beyondViewportPageCount = 1) { page ->
+        HorizontalPager(state = pager, modifier = Modifier.fillMaxSize().mouseSwipe(pager), beyondViewportPageCount = 1) { page ->
             val filter = filters[page]
             val transactions = remember(sorted, filter) { sorted.filter { matches(it, filter) } }
             val grouped = transactions.groupBy { Fmt.date(it.ts) }
@@ -147,7 +147,7 @@ private fun AktivitaetInhalt(
                             modifier = Modifier.padding(horizontal = 20.dp).padding(top = 18.dp, bottom = 4.dp),
                         )
                     }
-                    itemsIndexed(list, key = { _, it -> it.id }) { zi, tx -> MitTrenner(zi > 0) { TimelineRow(tx) { selected = tx } } }
+                    itemsIndexed(list, key = { _, it -> it.id }) { zi, tx -> WithDivider(zi > 0) { TimelineRow(tx) { selected = tx } } }
                 }
                 item { Spacer(Modifier.height(40.dp)) }
             }
@@ -155,15 +155,15 @@ private fun AktivitaetInhalt(
     }
 
     // The booking again after the security
-    val rueck = rememberWiederkehr()
+    val rueck = rememberReturnState()
     selected?.let { tx ->
-        if (!rueck.wartet) TransactionSheet(state, tx, onDismiss = { selected = null; rueck.vergessen() }, sofort = rueck.sofort, onOpen = {
+        if (!rueck.wartet) TransactionSheet(state, tx, onDismiss = { selected = null; rueck.forgetAll() }, sofort = rueck.sofort, onOpen = {
             // Imported securities without a price (real derivatives from Trade Republic) have no page of their own
             if (tx.symbol.startsWith(app.tryfolio.engine.TradeRepublicImport.OHNE_KURS)) Unit
-            else if (tx.key.isNotBlank() && tx.key != tx.symbol && tx.type != TxType.CFD) { rueck.verlassen(); onOpenDerivative(tx.key) }
-            else if (tx.symbol.isNotBlank()) { rueck.verlassen(); onOpen(tx.symbol) }
+            else if (tx.key.isNotBlank() && tx.key != tx.symbol && tx.type != TxType.CFD) { rueck.leave(); onOpenDerivative(tx.key) }
+            else if (tx.symbol.isNotBlank()) { rueck.leave(); onOpen(tx.symbol) }
         })
-        BlattBild(rueck, "buchung") { TransactionInhalt(state, tx, onOpen = {}) }
+        SheetSnapshot(rueck, "buchung") { TransactionContent(state, tx, onOpen = {}) }
     }
 }
 
@@ -178,7 +178,7 @@ private fun matches(tx: Transaction, filter: TxType?): Boolean = when (filter) {
 
 // Picture of the bet with this identifier from the account, empty without a picture
 @Composable
-private fun wettBildVon(id: String): String {
+private fun betImageFor(id: String): String {
     val konto = Logos.konto ?: return ""
     // Initial value once per identifier, after that the flow follows
     val start = remember(konto, id) { konto.value.wetten.firstOrNull { it.id == id }?.bild.orEmpty() }
@@ -200,10 +200,10 @@ fun TimelineRow(tx: Transaction, onClick: (() -> Unit)? = null) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Bets show the picture of the event, even if the bet is already closed
-        val wettBild = if (tx.type == TxType.BET && tx.key.startsWith("pm:")) wettBildVon(tx.key.removePrefix("pm:")) else ""
+        val wettBild = if (tx.type == TxType.BET && tx.key.startsWith("pm:")) betImageFor(tx.key.removePrefix("pm:")) else ""
         var wettBildFehler by remember(wettBild) { mutableStateOf(wettBild.isBlank() || Vorfuehrung.aktiv) }
         if (!wettBildFehler) {
-            SymbolBild(wettBild, null, 38.dp, RoundedCornerShape((38 * app.tryfolio.engine.LogoDarstellung.eckenAnteil(LogoAnzeige.rund)).dp),
+            SymbolImage(wettBild, null, 38.dp, RoundedCornerShape((38 * app.tryfolio.engine.LogoDarstellung.cornerFraction(LogoAnzeige.rund)).dp),
                 MaterialTheme.colorScheme.surfaceContainerHigh, 0.dp, androidx.compose.ui.layout.ContentScale.Crop) { wettBildFehler = true }
         } else if (tx.symbol.isNotBlank() && tx.type != TxType.FEE) {
             InstrumentLogo(tx.symbol, tx.title, size = 38)
@@ -222,9 +222,9 @@ fun TimelineRow(tx: Transaction, onClick: (() -> Unit)? = null) {
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            NamenText(txTitleOf(tx), style = MaterialTheme.typography.titleSmall)
-            PunktText(
-                txZeilenUnter(S.txLabel(tx.type), txSubtitleOf(tx).let { if (verdeckt) unterzeileOhneBetraege(it) else it }),
+            NameText(txTitleOf(tx), style = MaterialTheme.typography.titleSmall)
+            DotSeparatedText(
+                txLinesSubtitle(S.txLabel(tx.type), txSubtitleOf(tx).let { if (verdeckt) subtitleWithoutAmounts(it) else it }),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -233,7 +233,7 @@ fun TimelineRow(tx: Transaction, onClick: (() -> Unit)? = null) {
         Column(horizontalAlignment = Alignment.End) {
             if (tx.amount != 0.0) {
                 Text(
-                    if (verdeckt) verdeckterBetrag() else Fmt.signedEuroAm(tx.amount, tx.ts),
+                    if (verdeckt) hiddenAmountPlaceholder() else Fmt.signedMoneyAtTradeDay(tx.amount, tx.ts),
                     style = MaterialTheme.typography.titleSmall,
                     color = if (tx.amount > 0) signal.up else MaterialTheme.colorScheme.onSurface,
                 )
@@ -257,21 +257,21 @@ private fun iconFor(t: TxType): ImageVector? = when (t) {
 fun TransactionSheet(state: AppState, tx: Transaction, onDismiss: () -> Unit, onOpen: () -> Unit, sofort: Boolean = false) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = blattZustand(sofort),
+        sheetState = sheetStateFor(sofort),
         containerColor = MaterialTheme.colorScheme.background,
         shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet),
     ) {
-        TransactionInhalt(state, tx, onOpen)
+        TransactionContent(state, tx, onOpen)
     }
 }
 
 // Also as a picture below the opened security, see Wiederkehr.
 @Composable
-fun TransactionInhalt(state: AppState, tx: Transaction, onOpen: () -> Unit) =
-    ProvideBetraegeVerdeckt(state) { TransaktionInhaltKern(state, tx, onOpen) }
+fun TransactionContent(state: AppState, tx: Transaction, onOpen: () -> Unit) =
+    ProvideHiddenAmounts(state) { TransactionContentBody(state, tx, onOpen) }
 
 @Composable
-private fun TransaktionInhaltKern(state: AppState, tx: Transaction, onOpen: () -> Unit) {
+private fun TransactionContentBody(state: AppState, tx: Transaction, onOpen: () -> Unit) {
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
     val verdeckt = settings.hideBalances
     var doc by remember { mutableStateOf<Documents.Document?>(null) }
@@ -281,17 +281,17 @@ private fun TransaktionInhaltKern(state: AppState, tx: Transaction, onOpen: () -
             Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(S.txLabel(tx.type), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    NamenText(txTitleOf(tx), style = MaterialTheme.typography.headlineSmall)
+                    NameText(txTitleOf(tx), style = MaterialTheme.typography.headlineSmall)
                 }
-                if (tx.amount != 0.0) Text(if (verdeckt) verdeckterBetrag() else Fmt.signedEuroAm(tx.amount, tx.ts), style = MaterialTheme.typography.titleMedium)
+                if (tx.amount != 0.0) Text(if (verdeckt) hiddenAmountPlaceholder() else Fmt.signedMoneyAtTradeDay(tx.amount, tx.ts), style = MaterialTheme.typography.titleMedium)
             }
             Spacer(Modifier.height(10.dp))
-            lines.forEach { (k, v) -> KeyValueRow(k, if (verdeckt) betragVerdeckt(v) else v) }
+            lines.forEach { (k, v) -> KeyValueRow(k, if (verdeckt) maskAmountString(v) else v) }
             Spacer(Modifier.height(16.dp))
             Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (tx.symbol.isNotBlank()) FloatingPill(label = S.toSecurity, filled = false, modifier = Modifier.weight(1f), onClick = onOpen)
                 if (Documents.hasDocument(tx)) {
-                    FloatingPill(label = S.showDocument, modifier = Modifier.weight(1f)) { doc = Documents.settlement(tx, settings.ownerName).let { d -> if (verdeckt) Documents.verdeckt(d, Fmt.symbol) else d } }
+                    FloatingPill(label = S.showDocument, modifier = Modifier.weight(1f)) { doc = Documents.settlement(tx, settings.ownerName).let { d -> if (verdeckt) Documents.maskedDocument(d, Fmt.symbol) else d } }
                 }
             }
         }

@@ -17,31 +17,31 @@ class Fassung593StrategieLaborTest {
     private val beginn = 1_500_000_000_000L
 
     // Candles from closing prices; open = close of the previous day.
-    private fun kerzen(schluss: List<Double>): List<Candle> = schluss.mapIndexed { i, c ->
+    private fun candlesFor(schluss: List<Double>): List<Candle> = schluss.mapIndexed { i, c ->
         val o = if (i == 0) c else schluss[i - 1]
         Candle(beginn + i * tag, o, maxOf(o, c) * 1.002, minOf(o, c) * 0.998, c)
     }
 
     // Random walk with fixed seed, t in milliseconds at daily spacing
-    private fun zufall(seed: Int, n: Int = 1500): List<Candle> {
+    private fun randomValue(seed: Int, n: Int = 1500): List<Candle> {
         val r = Random(seed)
         var p = 100.0
-        return kerzen((0 until n).map { p *= 1.0 + 0.012 * gauss(r); p })
+        return candlesFor((0 until n).map { p *= 1.0 + 0.012 * gaussianSample(r); p })
     }
 
-    private fun gauss(r: Random): Double {
+    private fun gaussianSample(r: Random): Double {
         // Box-Muller
         val u = r.nextDouble().coerceAtLeast(1e-12)
         val v = r.nextDouble()
         return kotlin.math.sqrt(-2 * kotlin.math.ln(u)) * kotlin.math.cos(2 * PI * v)
     }
 
-    @Test fun simulierenLeicht() {
-        val k = zufall(1)
+    @Test fun simulateLight() {
+        val k = randomValue(1)
         val d = StrategieLabor.Daten(k)
-        val z = StrategieLabor.ziel(d, StrategieLabor.Regel(StrategieLabor.Art.SMA, 200))
-        val voll = StrategieLabor.simulieren(d, z, 0, k.size, StrategieLabor.Kosten(20.0))!!
-        val leicht = StrategieLabor.simulieren(d, z, 0, k.size, StrategieLabor.Kosten(20.0), leicht = true)!!
+        val z = StrategieLabor.targetOf(d, StrategieLabor.Regel(StrategieLabor.Art.SMA, 200))
+        val voll = StrategieLabor.simulate(d, z, 0, k.size, StrategieLabor.Kosten(20.0))!!
+        val leicht = StrategieLabor.simulate(d, z, 0, k.size, StrategieLabor.Kosten(20.0), leicht = true)!!
         assertTrue(leicht.verlauf.isEmpty())
         assertTrue(leicht.renditen.isEmpty())
         assertEquals(voll.endwert, leicht.endwert, 0.0)
@@ -50,20 +50,20 @@ class Fassung593StrategieLaborTest {
         assertEquals(voll.treffer, leicht.treffer)
     }
 
-    @Test fun lotterieRechnetDieBesteVoll() {
-        val k = zufall(2)
-        val l = StrategieLabor.lotterie(k, 0, StrategieLabor.Kosten(20.0), StrategieLabor.Familie.DURCHSCHNITT)!!
+    @Test fun lotteryComputesBestInFull() {
+        val k = randomValue(2)
+        val l = StrategieLabor.runLottery(k, 0, StrategieLabor.Kosten(20.0), StrategieLabor.Familie.DURCHSCHNITT)!!
         assertTrue(l.besteLern.renditen.isNotEmpty())
         assertEquals(l.besteLern.renditen.size, l.besteLern.verlauf.size)
-        assertEquals(StrategieLabor.varianten(StrategieLabor.Familie.DURCHSCHNITT).size, l.anzahl)
+        assertEquals(StrategieLabor.ruleVariants(StrategieLabor.Familie.DURCHSCHNITT).size, l.anzahl)
         assertTrue(l.dsr in 0.0..1.0)
     }
 
-    @Test fun lotterieAbbruch() {
-        val k = zufall(3)
+    @Test fun lotteryAbort() {
+        val k = randomValue(3)
         var aufrufe = 0
         try {
-            StrategieLabor.lotterie(k, 0, StrategieLabor.Kosten(20.0), StrategieLabor.Familie.DURCHSCHNITT) {
+            StrategieLabor.runLottery(k, 0, StrategieLabor.Kosten(20.0), StrategieLabor.Familie.DURCHSCHNITT) {
                 aufrufe++
                 if (aufrufe == 5) throw CancellationException("Testabbruch")
             }
@@ -72,22 +72,22 @@ class Fassung593StrategieLaborTest {
             assertEquals(5, aufrufe)
         }
         var zaehler = 0
-        StrategieLabor.lotterie(k, 0, StrategieLabor.Kosten(20.0), StrategieLabor.Familie.DURCHSCHNITT) { zaehler++ }
-        assertEquals(StrategieLabor.varianten(StrategieLabor.Familie.DURCHSCHNITT).size, zaehler)
+        StrategieLabor.runLottery(k, 0, StrategieLabor.Kosten(20.0), StrategieLabor.Familie.DURCHSCHNITT) { zaehler++ }
+        assertEquals(StrategieLabor.ruleVariants(StrategieLabor.Familie.DURCHSCHNITT).size, zaehler)
     }
 
-    @Test fun lotterieWenigeKerzen() {
-        val k = zufall(4)
-        assertNull(StrategieLabor.lotterie(k, k.size - 50, StrategieLabor.Kosten(20.0), StrategieLabor.Familie.DURCHSCHNITT))
+    @Test fun lotteryFewCandles() {
+        val k = randomValue(4)
+        assertNull(StrategieLabor.runLottery(k, k.size - 50, StrategieLabor.Kosten(20.0), StrategieLabor.Familie.DURCHSCHNITT))
     }
 
-    @Test fun ausschnittGrenzen() {
-        val k = zufall(5)
-        val a = StrategieLabor.ausschnitt(k, k[100].t, k[999].t)!!
+    @Test fun sliceBounds() {
+        val k = randomValue(5)
+        val a = StrategieLabor.candleWindow(k, k[100].t, k[999].t)!!
         assertEquals(1000, a.first.size)
         assertEquals(k[999].t, a.first.last().t)
         assertEquals(100, a.second)
-        assertNull(StrategieLabor.ausschnitt(k, k[100].t, k.first().t - 1))
-        assertNull(StrategieLabor.ausschnitt(k, k.last().t + 1, k.last().t))
+        assertNull(StrategieLabor.candleWindow(k, k[100].t, k.first().t - 1))
+        assertNull(StrategieLabor.candleWindow(k, k.last().t + 1, k.last().t))
     }
 }

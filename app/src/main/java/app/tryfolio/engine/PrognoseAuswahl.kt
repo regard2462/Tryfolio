@@ -55,10 +55,10 @@ object PrognoseAuswahl {
         "health", "climate and weather",
     )
 
-    private fun muster(s: String) = Regex(s, RegexOption.IGNORE_CASE)
+    private fun patternOf(s: String) = Regex(s, RegexOption.IGNORE_CASE)
 
     // Leagues, tournaments and sports in the title or in the identifier.
-    private val SPORT_NAMEN = muster(
+    private val SPORT_NAMEN = patternOf(
         "\\b(nfl|nba|wnba|mlb|nhl|mls|ncaa[a-z]*|ufc|mma|epl|premier league|la liga|laliga|bundesliga|serie a|ligue 1|eredivisie|" +
             "champions league|europa league|conference league|world cup|super bowl|stanley cup|world series|grand prix|formula 1|f1|" +
             "nascar|indycar|motogp|wimbledon|french open|roland garros|australian open|atp|wta|pga|liv golf|ryder cup|" +
@@ -68,38 +68,38 @@ object PrognoseAuswahl {
     )
 
     // Markets on a match result.
-    private val SPIEL = muster(
+    private val SPIEL = patternOf(
         "\\bspread:|\\b(moneyline|over/under|o/u|both teams to score|btts|handicap|total (kills|points|goals|runs|games|sets|maps)|" +
             "map \\d|game \\d|set \\d|touchdowns?|to win the match|match winner|wins? by (ko|tko|submission|decision)|" +
             "anytime (goal ?)?scorer|draw no bet)\\b",
     )
 
     // Pairing „A vs. B“ or „A @ B“.
-    private val PAARUNG = muster("\\bvs?\\.?\\s|\\s@\\s")
+    private val PAARUNG = patternOf("\\bvs?\\.?\\s|\\s@\\s")
 
-    private val UNTERHALTUNG = muster(
+    private val UNTERHALTUNG = patternOf(
         "\\b(oscars?|academy awards?|grammys?|emmys?|golden globes?|box office|opening weekend|rotten tomatoes|billboard|eurovision|" +
             "album|engaged|pregnan(t|cy)|divorce|wedding|married|marry|dating|baby|celebrity|reality show|bachelor(ette)?|met gala|" +
             "person of the year)\\b",
     )
 
-    private val WETTER = muster(
+    private val WETTER = patternOf(
         "\\b(highest|lowest|high|low|average|max|min)\\s+temp(erature)?s?\\b|\\btemperatures?\\b|\\b(rain|rainfall|snow|snowfall|precipitation)\\b|" +
             "°\\s?[fc]\\b|\\b(hottest|coldest)\\b",
     )
 
-    private val ZAEHLER = muster(
+    private val ZAEHLER = patternOf(
         "\\b(tweets?|retweets?)\\b|(\\bnumber|#) of (posts|tweets|times)\\b|\\bhow many (posts|tweets|times)\\b|\\btruth social posts?\\b|" +
             "\\b\\d+[-–+]?\\d*\\+? posts\\b|\\bwhat will .+ say\\b|\\bmentions?\\b|\\bfollowers\\b",
     )
 
     // Short-term price bets, also on stocks and indices.
-    private val KURZFRIST = muster("\\bup or down\\b|\\bupdown\\b|\\bhourly\\b|\\b\\d+[- ]?(min|minutes?)\\b")
-    private val UHRZEIT = muster("\\b\\d{1,2}(:\\d{2})?\\s?(am|pm)\\b")
-    private val KRYPTO = muster("\\b(bitcoin|btc|ethereum|eth|solana|sol|xrp|dogecoin|doge|crypto)\\b")
+    private val KURZFRIST = patternOf("\\bup or down\\b|\\bupdown\\b|\\bhourly\\b|\\b\\d+[- ]?(min|minutes?)\\b")
+    private val UHRZEIT = patternOf("\\b\\d{1,2}(:\\d{2})?\\s?(am|pm)\\b")
+    private val KRYPTO = patternOf("\\b(bitcoin|btc|ethereum|eth|solana|sol|xrp|dogecoin|doge|crypto)\\b")
 
     // Reason why an entry does not belong to the selection; null if it stays.
-    fun grund(m: Merkmale): Grund? {
+    fun groundFor(m: Merkmale): Grund? {
         val worte = m.schlagworte
         val t = m.text
         val krypto = worte.any { it in KRYPTO_WORTE } || KRYPTO.containsMatchIn(t)
@@ -117,7 +117,7 @@ object PrognoseAuswahl {
         }
     }
 
-    fun merkmale(e: Prognose.Ereignis, jetzt: Long): Merkmale = Merkmale(
+    fun eventFeatures(e: Prognose.Ereignis, jetzt: Long): Merkmale = Merkmale(
         // At Polymarket the identifier is readable (league and teams are often only there)
         text = e.titel + " " + e.untertitel + if (e.quelle == Prognose.Quelle.POLYMARKET) " " + e.id.replace('-', ' ') else "",
         schlagworte = (e.schlagworte + e.kategorie).map { it.lowercase() }.filter { it.isNotBlank() }.toSet(),
@@ -133,24 +133,24 @@ object PrognoseAuswahl {
     )
 
     // A large bet: title of the market, identifier of the event, topic and the price of the traded side.
-    fun merkmale(w: Prognose.GrosseWette): Merkmale = Merkmale(
+    fun eventFeatures(w: Prognose.GrosseWette): Merkmale = Merkmale(
         text = w.titel + " " + w.ereignis.replace('-', ' '),
         schlagworte = setOfNotNull(w.thema.lowercase().takeIf { it.isNotBlank() }),
         chancen = listOf(w.preis),
     )
 
-    fun wichtig(e: Prognose.Ereignis, jetzt: Long): Boolean = grund(merkmale(e, jetzt)) == null
-    fun wichtig(w: Prognose.GrosseWette): Boolean = grund(merkmale(w)) == null
+    fun isImportant(e: Prognose.Ereignis, jetzt: Long): Boolean = groundFor(eventFeatures(e, jetzt)) == null
+    fun isImportant(w: Prognose.GrosseWette): Boolean = groundFor(eventFeatures(w)) == null
 
     // Events of several categories together: each once, by volume of the last 24 hours, then by total volume.
-    fun ereignisse(alle: List<Prognose.Ereignis>, jetzt: Long): List<Prognose.Ereignis> =
-        alle.distinctBy { it.quelle to it.id }.filter { wichtig(it, jetzt) }
+    fun eventList(alle: List<Prognose.Ereignis>, jetzt: Long): List<Prognose.Ereignis> =
+        alle.distinctBy { it.quelle to it.id }.filter { isImportant(it, jetzt) }
             .sortedWith(compareByDescending<Prognose.Ereignis> { it.volumen24h }.thenByDescending { it.volumen }.thenByDescending { it.teilnehmer })
 
     // Large bets in the delivered order (by stake).
-    fun grosse(alle: List<Prognose.GrosseWette>): List<Prognose.GrosseWette> = alle.filter { wichtig(it) }
+    fun largestOfferings(alle: List<Prognose.GrosseWette>): List<Prognose.GrosseWette> = alle.filter { isImportant(it) }
 
     // Categories of an exchange from whose lists the selection is built: all except trends, sports and entertainment.
-    fun sammelKategorien(kategorien: List<Prognose.Kategorie>): List<String> =
+    fun umbrellaCategories(kategorien: List<Prognose.Kategorie>): List<String> =
         kategorien.map { it.schluessel }.filter { k -> k.isNotBlank() && k.lowercase().removeSuffix("-default").let { it !in SPORT_WORTE && it !in UNTERHALTUNG_WORTE } }
 }

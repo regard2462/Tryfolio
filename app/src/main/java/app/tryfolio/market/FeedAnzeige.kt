@@ -13,22 +13,22 @@ object FeedAnzeige {
     const val EIGENE_ABSTAND_MS = 2_000L
 
     // Sources that show only title and link (no lead, no fetch of the page for a lead)
-    fun nurTitel(q: Rss.Quelle): Boolean = q.schluessel.startsWith(ARXIV_PRAEFIX)
+    fun isTitleOnly(q: Rss.Quelle): Boolean = q.schluessel.startsWith(ARXIV_PRAEFIX)
 
     // Smallest interval between two requests to the same host, 0 without a pause
-    fun pauseMs(q: Rss.Quelle): Long = when {
-        nurTitel(q) -> ARXIV_ABSTAND_MS
+    fun pauseMillisFor(q: Rss.Quelle): Long = when {
+        isTitleOnly(q) -> ARXIV_ABSTAND_MS
         q.anbieter == Rss.Anbieter.EIGENE -> EIGENE_ABSTAND_MS
         else -> 0L
     }
 
-    private fun ohneText(e: Rss.Eintrag): Rss.Eintrag = e.copy(zusammenfassung = "", zusammenfassungGekuerzt = false, absaetze = emptyList())
+    private fun withoutSummary(e: Rss.Eintrag): Rss.Eintrag = e.copy(zusammenfassung = "", zusammenfassungGekuerzt = false, absaetze = emptyList())
 
     // Prepare the entries of a source for display
-    fun bearbeitet(q: Rss.Quelle, liste: List<Rss.Eintrag>): List<Rss.Eintrag> = when {
-        nurTitel(q) -> liste.map { ohneText(it) }
-        q.anbieter == Rss.Anbieter.EIGENE -> liste.map { Rss.anrissKurz(it.copy(absaetze = emptyList())) }
-        q.schluessel in RssQuellen0812.ANRISS_KURZ -> liste.map { Rss.anrissKurz(it.copy(absaetze = emptyList())) }
+    fun processedFeed(q: Rss.Quelle, liste: List<Rss.Eintrag>): List<Rss.Eintrag> = when {
+        isTitleOnly(q) -> liste.map { withoutSummary(it) }
+        q.anbieter == Rss.Anbieter.EIGENE -> liste.map { Rss.shortenTeaser(it.copy(absaetze = emptyList())) }
+        q.schluessel in RssQuellen0812.ANRISS_KURZ -> liste.map { Rss.shortenTeaser(it.copy(absaetze = emptyList())) }
         else -> liste
     }
 }
@@ -41,7 +41,7 @@ class HostPause(private val uhr: () -> Long = { System.currentTimeMillis() }) {
     private val sperre = Mutex()
 
     // Waiting time in milliseconds until one's own slot; the slot is thereby taken
-    internal suspend fun reservieren(host: String, abstandMs: Long): Long {
+    internal suspend fun reserveSlot(host: String, abstandMs: Long): Long {
         if (abstandMs <= 0L || host.isEmpty()) return 0L
         return sperre.withLock {
             val jetzt = uhr()
@@ -51,14 +51,14 @@ class HostPause(private val uhr: () -> Long = { System.currentTimeMillis() }) {
         }
     }
 
-    suspend fun warten(host: String, abstandMs: Long) {
-        val w = reservieren(host, abstandMs)
+    suspend fun waitTimeFor(host: String, abstandMs: Long) {
+        val w = reserveSlot(host, abstandMs)
         if (w > 0L) delay(w)
     }
 
-    suspend fun ruht(host: String): Boolean = sperre.withLock { (ruhtBis[host] ?: 0L) > uhr() }
+    suspend fun isResting(host: String): Boolean = sperre.withLock { (ruhtBis[host] ?: 0L) > uhr() }
 
-    suspend fun fehlgeschlagen(host: String, minuten: Long = RUHE_MIN) {
+    suspend fun recordFailure(host: String, minuten: Long = RUHE_MIN) {
         sperre.withLock { ruhtBis[host] = uhr() + minuten * 60_000L }
     }
 

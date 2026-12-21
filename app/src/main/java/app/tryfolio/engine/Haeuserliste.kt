@@ -39,16 +39,16 @@ object Haeuserliste {
         val minUrteile: Int,
         val haeuser: List<Haus>,
     ) {
-        private val karte: Map<String, Haus> = haeuser.associateBy { schluessel(it.name) }
+        private val karte: Map<String, Haus> = haeuser.associateBy { keyOf(it.name) }
 
-        fun finden(name: String): Haus? = karte[schluessel(name)]
+        fun findHits(name: String): Haus? = karte[keyOf(name)]
     }
 
     // From this many ratings on, a firm's hit rate counts as reliable; below that it is listed separately at the end, without a place.
     const val MIN_BELASTBAR = 50
 
     // Firms with enough ratings first in the given order, then those with fewer.
-    fun belastbarZuerst(haeuser: List<Haus>): List<Haus> = haeuser.filter { it.urteile >= MIN_BELASTBAR } + haeuser.filter { it.urteile < MIN_BELASTBAR }
+    fun reliableFirst(haeuser: List<Haus>): List<Haus> = haeuser.filter { it.urteile >= MIN_BELASTBAR } + haeuser.filter { it.urteile < MIN_BELASTBAR }
 
     // Order of the ranking
     enum class Sortierung {
@@ -62,7 +62,7 @@ object Haeuserliste {
 
     // Lower bound of the hit rate according to Wilson (95 %, z = 1.96): the share that the firm very probably has at least
     // with this number of ratings. Few ratings lower it; 0 without ratings.
-    fun gesichert(quote: Double, urteile: Int): Double {
+    fun confidenceAdjustedRate(quote: Double, urteile: Int): Double {
         if (urteile <= 0) return 0.0
         val z2 = 1.96 * 1.96
         val n = urteile.toDouble()
@@ -72,13 +72,13 @@ object Haeuserliste {
         return ((mitte - rand) / (1 + z2 / n)).coerceIn(0.0, 1.0)
     }
 
-    fun gesichert(h: Haus): Double = gesichert(h.quote, h.urteile)
+    fun confidenceAdjustedRate(h: Haus): Double = confidenceAdjustedRate(h.quote, h.urteile)
 
     // Firms in the selected order (descending); on a tie hit rate, ratings, name
     fun sortiert(haeuser: List<Haus>, s: Sortierung): List<Haus> {
         val erste: Comparator<Haus> = when (s) {
             Sortierung.TREFFER -> compareByDescending<Haus> { it.quote }
-            Sortierung.GESICHERT -> compareByDescending<Haus> { gesichert(it) }
+            Sortierung.GESICHERT -> compareByDescending<Haus> { confidenceAdjustedRate(it) }
             Sortierung.VORSPRUNG -> compareByDescending<Haus> { it.vorsprung }
             Sortierung.URTEILE -> compareByDescending<Haus> { it.urteile }
         }
@@ -86,25 +86,25 @@ object Haeuserliste {
     }
 
     // Make names comparable: lower case, only letters and digits.
-    fun schluessel(name: String): String = name.lowercase().filter { it.isLetterOrDigit() }
+    fun keyOf(name: String): String = name.lowercase().filter { it.isLetterOrDigit() }
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    private fun JsonObject.zahl(k: String): Double? = (this[k] as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull
+    private fun JsonObject.numberFrom(k: String): Double? = (this[k] as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull
     private fun JsonObject.text(k: String): String? = (this[k] as? JsonPrimitive)?.takeIf { it.isString }?.content
 
     // List from the text of the file; null for a wrong form or without firms. The firms are ordered by hit rate
     // descending, on a tie by number of ratings.
-    fun lesen(text: String): Liste? = runCatching {
+    fun readFrom(text: String): Liste? = runCatching {
         val o = json.parseToJsonElement(text) as? JsonObject ?: return null
         val haeuser = (o["haeuser"] as? JsonArray).orEmpty().mapNotNull { e ->
             val h = e as? JsonObject ?: return@mapNotNull null
             val name = h.text("h")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-            val q = h.zahl("q")?.takeIf { it in 0.0..1.0 } ?: return@mapNotNull null
-            val u = h.zahl("u")?.toInt()?.takeIf { it > 0 } ?: return@mapNotNull null
+            val q = h.numberFrom("q")?.takeIf { it in 0.0..1.0 } ?: return@mapNotNull null
+            val u = h.numberFrom("u")?.toInt()?.takeIf { it > 0 } ?: return@mapNotNull null
             Haus(
-                name, u, h.zahl("hoch")?.toInt() ?: 0, h.zahl("ab")?.toInt() ?: 0, q,
-                h.zahl("q3"), h.zahl("q6"), h.zahl("q12"), h.zahl("v") ?: 0.0, h.zahl("a")?.toInt() ?: 0, h.text("z").orEmpty(),
+                name, u, h.numberFrom("hoch")?.toInt() ?: 0, h.numberFrom("ab")?.toInt() ?: 0, q,
+                h.numberFrom("q3"), h.numberFrom("q6"), h.numberFrom("q12"), h.numberFrom("v") ?: 0.0, h.numberFrom("a")?.toInt() ?: 0, h.text("z").orEmpty(),
             )
         }.sortedWith(compareByDescending<Haus> { it.quote }.thenByDescending { it.urteile }.thenBy { it.name })
         if (haeuser.isEmpty()) return null
@@ -116,5 +116,5 @@ object Haeuserliste {
     }.getOrNull()
 
     // JJJJ-MM-TT or JJJJ-MM as a point in time in milliseconds (UTC); null if unreadable.
-    fun zeit(datum: String): Long? = Alter.tag(datum)?.let { it * 86_400_000L }
+    fun timeOf(datum: String): Long? = Alter.dayOf(datum)?.let { it * 86_400_000L }
 }

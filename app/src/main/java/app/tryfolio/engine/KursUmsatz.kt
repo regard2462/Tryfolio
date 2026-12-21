@@ -37,7 +37,7 @@ object KursUmsatz {
 
     // kerzen: daily candles with volume, ascending. heute (day since 1970): the current day does not count, its volume
     // is still incomplete. null without enough days with volume.
-    fun auswerten(kerzen: List<Candle>, heute: Long): Ergebnis? {
+    fun evaluate(kerzen: List<Candle>, heute: Long): Ergebnis? {
         val k = kerzen.filter { it.close > 0 && it.close.isFinite() && it.volume > 0 && Math.floorDiv(it.t, 86_400_000L) < heute }
         if (k.size < KURZ + LANG + 1) return null
         val n = k.size

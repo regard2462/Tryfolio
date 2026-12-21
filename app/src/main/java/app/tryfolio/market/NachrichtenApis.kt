@@ -6,7 +6,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import app.tryfolio.engine.findAllSparsam
+import app.tryfolio.engine.findAllSparingly
 
 // News and translation with own key: The Guardian (Content API), Finnhub (Market News),
 // Alpha Vantage (News & Sentiment), EODHD (news per security) and DeepL for the Prediction Markets. Every person gets the key
@@ -39,21 +39,21 @@ object NachrichtenApis {
     const val GUARDIAN_HALTBAR_MS = 23 * 3_600_000L
 
     // rubrik as section or tag as keyword.
-    fun guardianListe(schluessel: String, rubrik: String? = null, tag: String? = null, n: Int = 30): String =
+    fun guardianListUrl(schluessel: String, rubrik: String? = null, tag: String? = null, n: Int = 30): String =
         "$GUARDIAN/search?order-by=newest&page-size=$n&show-fields=trailText,byline" +
             (rubrik?.let { "&section=${enc(it)}" } ?: "") + (tag?.let { "&tag=${enc(it)}" } ?: "") + "&api-key=${enc(schluessel)}"
 
     // Article with text, derived from the link on theguardian.com.
-    fun guardianArtikel(link: String, schluessel: String): String? {
+    fun guardianArticle(link: String, schluessel: String): String? {
         val pfad = runCatching { java.net.URI(link) }.getOrNull()?.takeIf { it.host?.endsWith("theguardian.com") == true }?.path?.trim('/')
             ?.takeIf { it.isNotBlank() } ?: return null
         return "$GUARDIAN/$pfad?show-fields=body,byline,headline&api-key=${enc(schluessel)}"
     }
 
     // The app does not read Guardian pages itself.
-    fun istGuardian(link: String): Boolean = Rss.domain(link).endsWith("theguardian.com")
+    fun isGuardianLink(link: String): Boolean = Rss.domain(link).endsWith("theguardian.com")
 
-    fun guardianLesen(text: String, quelle: String, kategorie: Rss.Kategorie, schluessel: String): Ergebnis {
+    fun parseGuardian(text: String, quelle: String, kategorie: Rss.Kategorie, schluessel: String): Ergebnis {
         val w = runCatching { json.parseToJsonElement(text).obj() }.getOrNull() ?: return Ergebnis(emptyList(), "?")
         val r = w["response"].obj()
         if (r == null || r["status"].text() != "ok") return Ergebnis(emptyList(), (r?.get("message") ?: w["message"]).text() ?: "?")
@@ -63,8 +63,8 @@ object NachrichtenApis {
             val link = o["webUrl"].text().orEmpty()
             val f = o["fields"].obj()
             Rss.Eintrag(
-                titel = titel, link = link, zeit = Rss.zeit(o["webPublicationDate"].text()),
-                zusammenfassung = f?.get("trailText").text()?.let { Rss.klartext(it) }.orEmpty().take(400),
+                titel = titel, link = link, zeit = Rss.timeOf(o["webPublicationDate"].text()),
+                zusammenfassung = f?.get("trailText").text()?.let { Rss.toPlainText(it) }.orEmpty().take(400),
                 herausgeber = "theguardian.com", quelle = quelle, kategorien = setOf(kategorie),
                 quellen = setOf(schluessel), autor = f?.get("byline").text().orEmpty(),
             )
@@ -75,12 +75,12 @@ object NachrichtenApis {
     // Paragraphs and byline of an article of the Content API.
     data class Artikel(val titel: String, val autor: String, val absaetze: List<String>)
 
-    fun guardianArtikelLesen(text: String): Artikel? {
+    fun parseGuardianArticle(text: String): Artikel? {
         val c = runCatching { json.parseToJsonElement(text).obj()?.get("response").obj()?.get("content").obj() }.getOrNull() ?: return null
         val f = c["fields"].obj() ?: return null
         val body = f["body"].text().orEmpty()
-        val absaetze = Regex("<p[^>]*>(.*?)</p>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)).findAllSparsam(body)
-            .map { Rss.klartext(it.groupValues[1]) }.filter { it.isNotBlank() }.toList()
+        val absaetze = Regex("<p[^>]*>(.*?)</p>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)).findAllSparingly(body)
+            .map { Rss.toPlainText(it.groupValues[1]) }.filter { it.isNotBlank() }.toList()
         if (absaetze.isEmpty()) return null
         return Artikel(f["headline"].text() ?: c["webTitle"].text().orEmpty(), f["byline"].text().orEmpty(), absaetze)
     }
@@ -88,7 +88,7 @@ object NachrichtenApis {
     // Finnhub
 
     // Categories: general, forex, crypto, merger. The key goes as a header (FinnhubKurse.kopf), never into the address.
-    fun finnhubListe(kategorie: String): String =
+    fun finnhubNewsUrl(kategorie: String): String =
         "https://finnhub.io/api/v1/news?category=${enc(kategorie)}"
 
     // Finnhub names some publishers only by name, here their domain for the logo.
@@ -101,7 +101,7 @@ object NachrichtenApis {
         "cointelegraph" to "cointelegraph.com", "financialtimes" to "ft.com", "ft" to "ft.com", "theguardian" to "theguardian.com",
     )
 
-    fun finnhubLesen(text: String, quelle: String, kategorie: Rss.Kategorie, schluessel: String): Ergebnis {
+    fun parseFinnhubIpos(text: String, quelle: String, kategorie: Rss.Kategorie, schluessel: String): Ergebnis {
         val e = runCatching { json.parseToJsonElement(text) }.getOrNull() ?: return Ergebnis(emptyList(), "?")
         e.obj()?.let { o -> return Ergebnis(emptyList(), o["error"].text() ?: "?") }
         val liste = e.arr().orEmpty().mapNotNull { x ->
@@ -123,16 +123,16 @@ object NachrichtenApis {
 
     // Alpha Vantage
 
-    fun alphaVantageListe(schluessel: String, thema: String = "financial_markets", n: Int = 50): String =
+    fun alphaVantageNewsUrl(schluessel: String, thema: String = "financial_markets", n: Int = 50): String =
         "https://www.alphavantage.co/query?function=NEWS_SENTIMENT&topics=${enc(thema)}&sort=LATEST&limit=$n&apikey=${enc(schluessel)}"
 
     // Format 20261014T205308 in UTC.
-    fun alphaVantageZeit(s: String?): Long = runCatching {
+    fun alphaVantageTime(s: String?): Long = runCatching {
         java.time.LocalDateTime.parse(s, java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss"))
             .toInstant(java.time.ZoneOffset.UTC).toEpochMilli()
     }.getOrDefault(0L)
 
-    fun alphaVantageLesen(text: String, quelle: String, kategorie: Rss.Kategorie, schluessel: String): Ergebnis {
+    fun parseAlphaVantage(text: String, quelle: String, kategorie: Rss.Kategorie, schluessel: String): Ergebnis {
         val o = runCatching { json.parseToJsonElement(text).obj() }.getOrNull() ?: return Ergebnis(emptyList(), "?")
         val feed = o["feed"].arr() ?: return Ergebnis(emptyList(), (o["Information"] ?: o["Note"] ?: o["Error Message"]).text() ?: "?")
         val liste = feed.mapNotNull { x ->
@@ -141,7 +141,7 @@ object NachrichtenApis {
             val link = f["url"].text().orEmpty()
             val domain = f["source_domain"].text().orEmpty().removePrefix("www.").takeIf { it.contains('.') && !it.contains(' ') } ?: Rss.domain(link)
             Rss.Eintrag(
-                titel = titel, link = link, zeit = alphaVantageZeit(f["time_published"].text()),
+                titel = titel, link = link, zeit = alphaVantageTime(f["time_published"].text()),
                 zusammenfassung = f["summary"].text().orEmpty().take(400),
                 herausgeber = domain.ifBlank { f["source"].text().orEmpty() }, quelle = quelle,
                 kategorien = setOf(kategorie), quellen = setOf(schluessel),
@@ -172,14 +172,14 @@ object NachrichtenApis {
         }
     }
 
-    fun eodhdAdresse(ticker: String, schluessel: String, anzahl: Int = 20): String =
+    fun eodhdUrl(ticker: String, schluessel: String, anzahl: Int = 20): String =
         "https://eodhd.com/api/news?s=${enc(ticker)}&limit=$anzahl&offset=0&api_token=${enc(schluessel)}&fmt=json"
 
     // Code 0 means without connection
-    fun eodhdGebucht(antwort: MarketApi.Antwort?): Boolean = antwort != null && antwort.code > 0
+    fun isEodhdCharged(antwort: MarketApi.Antwort?): Boolean = antwort != null && antwort.code > 0
 
     // Parse time of the form 2026-11-03T15:31:46+00:00 without DateTimeFormatter.
-    private fun eodhdZeit(s: String?): Long = runCatching {
+    private fun eodhdTime(s: String?): Long = runCatching {
         val z = s.orEmpty()
         val utc = java.time.LocalDateTime.of(z.substring(0, 4).toInt(), z.substring(5, 7).toInt(), z.substring(8, 10).toInt(),
             z.substring(11, 13).toInt(), z.substring(14, 16).toInt(), z.substring(17, 19).toInt())
@@ -193,7 +193,7 @@ object NachrichtenApis {
 
     // List of objects with date, title, content and link; a single object with error or message is
     // a message of the provider. Only https links, summary and paragraphs from content.
-    fun eodhdLesen(text: String): Ergebnis {
+    fun parseEodhd(text: String): Ergebnis {
         val e = runCatching { json.parseToJsonElement(text) }.getOrNull() ?: return Ergebnis(emptyList(), "?")
         e.obj()?.let { o -> return Ergebnis(emptyList(), o["error"].text() ?: o["message"].text() ?: "?") }
         val liste = e.arr().orEmpty().mapNotNull { x ->
@@ -202,9 +202,9 @@ object NachrichtenApis {
             val link = o["link"].text().orEmpty()
             if (!link.startsWith("https://")) return@mapNotNull null
             // Split content into paragraphs at blank lines, the first is the teaser
-            val absaetze = o["content"].text().orEmpty().split(Regex("\\n[ \\t]*\\n")).map { Rss.klartext(it) }.filter { it.isNotBlank() }
+            val absaetze = o["content"].text().orEmpty().split(Regex("\\n[ \\t]*\\n")).map { Rss.toPlainText(it) }.filter { it.isNotBlank() }
             Rss.Eintrag(
-                titel = titel, link = link, zeit = eodhdZeit(o["date"].text()),
+                titel = titel, link = link, zeit = eodhdTime(o["date"].text()),
                 zusammenfassung = absaetze.firstOrNull().orEmpty().take(400), absaetze = absaetze,
                 herausgeber = "EODHD", quelle = "EODHD", kategorien = setOf(Rss.Kategorie.UNTERNEHMEN),
                 quellen = setOf(Abrufkontingent.EODHD),
@@ -216,16 +216,16 @@ object NachrichtenApis {
     // DeepL
 
     // Free keys end in :fx and belong to api-free.deepl.com.
-    fun deeplAdresse(schluessel: String): String =
+    fun deeplUrl(schluessel: String): String =
         if (schluessel.trim().endsWith(":fx")) "https://api-free.deepl.com/v2/translate" else "https://api.deepl.com/v2/translate"
 
-    fun deeplKopf(schluessel: String): Map<String, String> = mapOf("Authorization" to "DeepL-Auth-Key ${schluessel.trim()}")
+    fun deeplHeaders(schluessel: String): Map<String, String> = mapOf("Authorization" to "DeepL-Auth-Key ${schluessel.trim()}")
 
-    fun deeplFormular(texte: List<String>, ziel: String = "DE"): List<Pair<String, String>> =
+    fun deeplForm(texte: List<String>, ziel: String = "DE"): List<Pair<String, String>> =
         texte.map { "text" to it } + listOf("source_lang" to "EN", "target_lang" to ziel)
 
     // In the order of the texts, null on unreadable response.
-    fun deeplLesen(text: String): List<String>? = runCatching {
+    fun parseDeepl(text: String): List<String>? = runCatching {
         json.parseToJsonElement(text).obj()?.get("translations").arr()?.map { it.obj()?.get("text").text().orEmpty() }
     }.getOrNull()
 }

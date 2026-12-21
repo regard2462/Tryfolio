@@ -3,7 +3,7 @@ package app.tryfolio.engine
 import app.tryfolio.AktienfinderSpeicher
 import app.tryfolio.FINDER_REGIONEN
 import app.tryfolio.FinderLauf
-import app.tryfolio.finderAktienIm
+import app.tryfolio.finderStocksIn
 import app.tryfolio.market.Catalog
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -16,12 +16,12 @@ class Fassung593FinderRegionenTest {
 
     private fun a(s: String, c: String, x: List<String> = emptyList()) = Catalog.Stock(s = s, n = "Aktie $s", c = c, x = x)
 
-    @Test fun regionenFilter() {
+    @Test fun regionFilter() {
         val d = Catalog.Data(aktien = listOf(
             a("US1", "US"), a("FR1", "FR"), a("DE1", "DE"), a("GB1", "GB"), a("CH1", "CH"), a("JP1", "JP"),
             a("CA1", "CA"), a("HK1", "HK"), a("CN1", "CN"), a("DAX1", "DE", listOf("DAX")),
         ))
-        val sym = { code: String -> finderAktienIm(code, d).map { it.s } }
+        val sym = { code: String -> finderStocksIn(code, d).map { it.s } }
 
         // DAX1 is also a German stock and belongs to it
         assertEquals(listOf("DE1", "DAX1"), sym("DEUTSCHLAND"))
@@ -43,33 +43,33 @@ class Fassung593FinderRegionenTest {
         assertEquals(listOf("DAX1"), sym("DAX"))
     }
 
-    @Test fun keineDoppeltenSymbole() {
+    @Test fun noDuplicateSymbols() {
         val d = Catalog.Data(aktien = listOf(a("DE1", "DE"), a("DE1", "DE"), a("GB1", "GB")))
-        assertEquals(listOf("DE1", "GB1"), finderAktienIm("ALLE", d).map { it.s })
+        assertEquals(listOf("DE1", "GB1"), finderStocksIn("ALLE", d).map { it.s })
     }
 
-    @Test fun regionenListe() {
+    @Test fun regionList() {
         for (code in listOf("DEUTSCHLAND", "GROSSBRITANNIEN", "SCHWEIZ", "JAPAN", "KANADA", "ASIEN", "SCHWELLEN")) {
             assertTrue("fehlender Code $code", code in FINDER_REGIONEN)
         }
         assertFalse("SP500", "SP500" in FINDER_REGIONEN)
     }
 
-    @Test fun uebernehmenAusSpeicher() {
+    @Test fun restoreFromStore() {
         AktienfinderSpeicher.universum = "ALLE"
         AktienfinderSpeicher.zeit = 42L
-        FinderLauf.uebernehmen("ALLE")
+        FinderLauf.takeOver("ALLE")
         assertEquals("ALLE", FinderLauf.zustand.value.universum)
         assertEquals(42L, FinderLauf.zustand.value.stand)
         // A market without matches in memory changes nothing, an already current one neither
-        FinderLauf.uebernehmen("JAPAN")
+        FinderLauf.takeOver("JAPAN")
         assertEquals("ALLE", FinderLauf.zustand.value.universum)
-        FinderLauf.uebernehmen("ALLE")
+        FinderLauf.takeOver("ALLE")
         assertEquals("ALLE", FinderLauf.zustand.value.universum)
         assertEquals(42L, FinderLauf.zustand.value.stand)
     }
 
-    @Test fun anfangszustand() {
+    @Test fun stateAtTheStart() {
         assertNull(FinderLauf.zustand.value.laedt)
         assertNull(FinderLauf.zustand.value.details)
         assertFalse(FinderLauf.zustand.value.bilanzAktiv)

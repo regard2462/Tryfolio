@@ -16,7 +16,7 @@ object Runde2Logik {
 
     // Deviation of a limit in percent if it lies far on the unfavorable side: a buy clearly above the
     // ask or a sell clearly below the bid. Otherwise null.
-    fun limitAbweichung(kauf: Boolean, limit: Double, kurs: Double): Double? {
+    fun limitDeviation(kauf: Boolean, limit: Double, kurs: Double): Double? {
         if (!limit.isFinite() || !kurs.isFinite() || limit <= 0 || kurs <= 0) return null
         val p = if (kauf) (limit / kurs - 1.0) * 100.0 else (1.0 - limit / kurs) * 100.0
         return p.takeIf { it >= LIMIT_WARN_PROZENT }
@@ -24,7 +24,7 @@ object Runde2Logik {
 
     // Deviation of a limit in percent on the other side: a buy limit clearly below the ask or a
     // sell limit clearly above the bid. Harmless, but the order only executes when the price reaches the limit.
-    fun limitWartet(kauf: Boolean, limit: Double, kurs: Double): Double? {
+    fun pendingLimitGap(kauf: Boolean, limit: Double, kurs: Double): Double? {
         if (!limit.isFinite() || !kurs.isFinite() || limit <= 0 || kurs <= 0) return null
         val p = if (kauf) (1.0 - limit / kurs) * 100.0 else (limit / kurs - 1.0) * 100.0
         return p.takeIf { it >= LIMIT_WARN_PROZENT }
@@ -33,13 +33,13 @@ object Runde2Logik {
     // ------------------------------------------------------------ Quantities
 
     // Decimal places, like Fmt.qty: from 1 four, below that as many as keep four significant digits (at most ten).
-    fun mengeStellen(v: Double): Int =
+    fun quantityDecimals(v: Double): Int =
         if (abs(v) >= 1.0) 4 else maxOf(4, 3 - floor(log10(abs(v))).toInt()).coerceAtMost(10)
 
     // Quantity as input text with comma, rounded to sensible places and without trailing zeros.
-    fun mengeText(v: Double): String {
+    fun amountText(v: Double): String {
         if (!v.isFinite() || v <= 0) return ""
-        val stellen = mengeStellen(v)
+        val stellen = quantityDecimals(v)
         var f = 1L
         repeat(stellen) { f *= 10L }
         val ziffern = round(v * f).toLong()
@@ -53,15 +53,15 @@ object Runde2Logik {
     // Only from this many days of history on are volatility and risk metrics meaningful.
     const val MIN_TAGE_KENNZAHL = 20
 
-    fun spanneTage(punkte: List<Pair<Long, Double>>): Double =
+    fun spanInDays(punkte: List<Pair<Long, Double>>): Double =
         if (punkte.size < 2) 0.0 else (punkte.last().first - punkte.first().first) / 86_400_000.0
 
-    fun kennzahlGenug(punkte: List<Pair<Long, Double>>): Boolean = spanneTage(punkte) >= MIN_TAGE_KENNZAHL
+    fun hasEnoughForMetric(punkte: List<Pair<Long, Double>>): Boolean = spanInDays(punkte) >= MIN_TAGE_KENNZAHL
 
     // ------------------------------------------------------------ Search
 
     // Distance of two words with insertion, deletion, substitution and transposition of adjacent characters.
-    fun abstand(a: String, b: String): Int {
+    fun gapOf(a: String, b: String): Int {
         if (a == b) return 0
         if (a.isEmpty()) return b.length
         if (b.isEmpty()) return a.length
@@ -77,23 +77,23 @@ object Runde2Logik {
         return d[a.length][b.length]
     }
 
-    private fun woerter(s: String): List<String> =
-        Wertsuche.faltenOhne(s).split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
+    private fun wordList(s: String): List<String> =
+        Wertsuche.foldUmlautsBare(s).split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
 
     // Names from namen (symbol, name) that resemble a word of the query: typos up to one character (words up to
     // five characters) or two characters (longer). Word from four characters. Exact hits of a word count too, so that
     // „Tesla Motors“ becomes the name „Tesla“. Best first, at most max, without duplicates.
-    fun unscharf(frage: String, namen: List<Pair<String, String>>, max: Int = 3): List<Pair<String, String>> {
-        val fw = woerter(frage).filter { it.length >= 4 }
+    fun fuzzyMatches(frage: String, namen: List<Pair<String, String>>, max: Int = 3): List<Pair<String, String>> {
+        val fw = wordList(frage).filter { it.length >= 4 }
         if (fw.isEmpty()) return emptyList()
         val treffer = ArrayList<Triple<Pair<String, String>, Int, Int>>()
         for (e in namen) {
             var beste = Int.MAX_VALUE
-            for (n in woerter(e.second)) {
+            for (n in wordList(e.second)) {
                 if (n.length < 3) continue
                 for (w in fw) {
                     val tol = if (w.length <= 5) 1 else 2
-                    val d = abstand(w, n)
+                    val d = gapOf(w, n)
                     if (d <= tol && d < n.length) beste = minOf(beste, d)
                 }
             }
@@ -115,7 +115,7 @@ object Runde2Logik {
         "TLT" to "iShares 20+ Year Treasury Bond ETF",
     )
 
-    fun bekannterEtf(frage: String): Pair<String, String>? {
+    fun knownEtf(frage: String): Pair<String, String>? {
         val q = frage.trim().uppercase()
         return BEKANNTE_ETFS.firstOrNull { it.first == q }
     }
@@ -123,7 +123,7 @@ object Runde2Logik {
     // Popularity of the counter currency in pairs with the euro
     private val WAEHRUNGS_RANG = listOf("USD", "GBP", "CHF", "JPY", "CNY", "CAD", "AUD", "SEK", "NOK", "DKK", "PLN")
 
-    private fun paarRang(symbol: String): Int? {
+    private fun pairRank(symbol: String): Int? {
         val paar = symbol.substringBefore('=').uppercase()
         if (!symbol.uppercase().endsWith("=X") || paar.length != 6) return null
         val a = paar.take(3)
@@ -134,14 +134,14 @@ object Runde2Logik {
 
     // „EUR“ shows EUR/USD first, then by importance: the pairs with the euro stand in order at the position of the
     // first pair, all other hits keep their order.
-    fun <T> ordneWaehrungen(frage: String, liste: List<T>, symbol: (T) -> String): List<T> {
+    fun <T> sortCurrencies(frage: String, liste: List<T>, symbol: (T) -> String): List<T> {
         val q = frage.trim().uppercase()
         if (q.length != 3 || q.any { it !in 'A'..'Z' }) return liste
-        val paare = liste.filter { paarRang(symbol(it)) != null }
+        val paare = liste.filter { pairRank(symbol(it)) != null }
         if (paare.size < 2) return liste
-        val geordnet = paare.sortedBy { paarRang(symbol(it)) }
-        val erste = liste.indexOfFirst { paarRang(symbol(it)) != null }
-        val rest = liste.filter { paarRang(symbol(it)) == null }
+        val geordnet = paare.sortedBy { pairRank(symbol(it)) }
+        val erste = liste.indexOfFirst { pairRank(symbol(it)) != null }
+        val rest = liste.filter { pairRank(symbol(it)) == null }
         return rest.take(erste) + geordnet + rest.drop(erste)
     }
 
@@ -160,14 +160,14 @@ object Runde2Logik {
         "uk" to "GB", "gilt" to "GB", "gilts" to "GB", "grossbritannien" to "GB", "england" to "GB",
     ) + Anleihen.Aussteller.entries.filter { it.zusatz }.flatMap { a ->
         // Country name in German and English (single-word names only), plus the currency
-        listOf(true, false).map { Wertsuche.faltenOhne(a.landName(it)) }.filter { it.isNotEmpty() && ' ' !in it }.map { it to a.code }
+        listOf(true, false).map { Wertsuche.foldUmlautsBare(a.countryNameOf(it)) }.filter { it.isNotEmpty() && ' ' !in it }.map { it to a.code }
     }.toMap()
     private val FUELLWOERTER = setOf("jahre", "jahr", "year", "years", "yr", "government", "staat", "der", "die", "und")
 
     // Whether the input asks for a government bond („Treasury“, „Bundesanleihe“, „Anleihe“, „US 10Y“), with issuer
     // and term if they are named. Otherwise null.
-    fun anleiheFrage(frage: String): AnleiheFrage? {
-        val w = woerter(frage)
+    fun bondQuery(frage: String): AnleiheFrage? {
+        val w = wordList(frage)
         if (w.isEmpty()) return null
         val jahre = w.mapNotNull { Regex("^(\\d{1,2})y$").find(it)?.groupValues?.get(1)?.toIntOrNull() }.firstOrNull()
             ?: w.mapNotNull { it.toIntOrNull() }.firstOrNull { it in 1..40 }
@@ -190,7 +190,7 @@ object Runde2Logik {
     )
 
     // English dates in a market title („December 31, 2027“, „Apr 1, 2027“, „March 15“) as German date („31.12.2027“, „15.03.“).
-    fun datumDeutsch(text: String): String = DATUM_EN.replace(text) { m ->
+    fun germanDate(text: String): String = DATUM_EN.replace(text) { m ->
         val monat = MONATE_EN.indexOfFirst { it.startsWith(m.groupValues[1].lowercase().take(3)) } + 1
         val tag = m.groupValues[2].toInt()
         val jahr = m.groupValues[3]
@@ -200,7 +200,7 @@ object Runde2Logik {
     // ------------------------------------------------------------ Currency pairs
 
     // Currency that a pair with the euro delivers as quantity („EURUSD=X“ gives „USD“); otherwise null.
-    fun devisenWaehrung(symbol: String): String? {
+    fun forexCurrency(symbol: String): String? {
         val s = symbol.uppercase()
         if (!s.endsWith("=X") || s.length != 8 || !s.startsWith("EUR")) return null
         return s.substring(3, 6).takeIf { w -> w.all { it in 'A'..'Z' } }

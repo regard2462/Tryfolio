@@ -21,7 +21,7 @@ object Fahrzeugrueckrufe {
     private val branche = Regex("auto manufacturers|auto parts|recreational vehicles|farm & heavy", RegexOption.IGNORE_CASE)
 
     // Whether a stock's industry fits NHTSA (Yahoo industry); not dealers, rental firms and freight carriers.
-    fun betroffen(industrie: String): Boolean = branche.containsMatchIn(industrie)
+    fun affectedOnes(industrie: String): Boolean = branche.containsMatchIn(industrie)
 
     data class Rueckruf(val nummer: String, val hersteller: String, val tag: String, val fahrzeuge: Long, val thema: String)
 
@@ -62,7 +62,7 @@ object Fahrzeugrueckrufe {
         "WINNEBAGO" to listOf("WINNEBAGO"),
     )
 
-    fun namen(firma: String): List<String> {
+    fun namesOf(firma: String): List<String> {
         val n = Fda.normal(firma)
         if (n.isBlank()) return emptyList()
         val kurz = n.split(' ').take(2).joinToString(" ")
@@ -70,20 +70,20 @@ object Fahrzeugrueckrufe {
         return (listOf(n) + (ALIAS[n] ?: ALIAS[kurz] ?: ALIAS[erster]).orEmpty()).distinct()
     }
 
-    fun rueckrufAdresse(offset: Int) = "$BASIS/recalls?max=100&sort=recall573Date&order=desc&offset=$offset"
+    fun recallUrl(offset: Int) = "$BASIS/recalls?max=100&sort=recall573Date&order=desc&offset=$offset"
 
-    fun untersuchungAdresse(offset: Int) = "$BASIS/investigations?max=100&sort=openDate&order=desc&offset=$offset"
+    fun investigationUrl(offset: Int) = "$BASIS/investigations?max=100&sort=openDate&order=desc&offset=$offset"
 
-    fun rueckrufSeite(nummer: String) = "https://www.nhtsa.gov/recalls?nhtsaId=$nummer"
+    fun recallPageUrl(nummer: String) = "https://www.nhtsa.gov/recalls?nhtsaId=$nummer"
 
-    fun untersuchungSeite(nummer: String) = "https://www.nhtsa.gov/?nhtsaId=$nummer"
+    fun investigationPageUrl(nummer: String) = "https://www.nhtsa.gov/?nhtsaId=$nummer"
 
     private fun JsonObject.text(k: String) = this[k]?.let { runCatching { it.jsonPrimitive.contentOrNull }.getOrNull() }.orEmpty()
 
-    private fun ergebnisse(text: String) = runCatching { Json.parseToJsonElement(text).jsonObject["results"]?.jsonArray }.getOrNull()
+    private fun resultsOf(text: String) = runCatching { Json.parseToJsonElement(text).jsonObject["results"]?.jsonArray }.getOrNull()
 
     // All recalls of one page of the list, latest first; null if the answer is not a list.
-    fun rueckrufeLesen(text: String): List<Rueckruf>? = ergebnisse(text)?.map { e ->
+    fun parseRecalls(text: String): List<Rueckruf>? = resultsOf(text)?.map { e ->
         val o = e.jsonObject
         Rueckruf(
             o.text("nhtsaCampaignNumber"), o.text("manufacturerName"), o.text("recall573Date").take(10),
@@ -91,27 +91,27 @@ object Fahrzeugrueckrufe {
         )
     }
 
-    private fun ohneTags(s: String) = s.replace(Regex("<[^>]*>"), " ").replace("&nbsp;", " ").replace("&amp;", "&").replace(Regex("\\s+"), " ").trim()
+    private fun stripHtmlTags(s: String) = s.replace(Regex("<[^>]*>"), " ").replace("&nbsp;", " ").replace("&amp;", "&").replace(Regex("\\s+"), " ").trim()
 
     // Investigations of one page; text contains title and description in the spelling of RegisterName.text.
-    fun untersuchungenLesen(text: String): List<Untersuchung>? = ergebnisse(text)?.map { e ->
+    fun parseInvestigations(text: String): List<Untersuchung>? = resultsOf(text)?.map { e ->
         val o = e.jsonObject
         val nummer = o.text("nhtsaId")
         val thema = o.text("subject").trim()
         Untersuchung(
             nummer, nummer.takeWhile { it.isLetter() }, o.text("status") == "O", o.text("openDate").take(10), thema,
-            RegisterName.text(thema + " " + ohneTags(o.text("description"))),
+            RegisterName.text(thema + " " + stripHtmlTags(o.text("description"))),
         )
     }
 
     // The manufacturer's recalls since the reference date: name equal, as the start of a word or as a word in the manufacturer name.
-    fun rueckrufeFuer(alle: List<Rueckruf>, namen: List<String>, seit: String): List<Rueckruf> =
-        alle.filter { it.tag >= seit && RegisterName.passt(it.hersteller, namen, enthaelt = true) }.distinctBy { it.nummer }
+    fun recallsFor(alle: List<Rueckruf>, namen: List<String>, seit: String): List<Rueckruf> =
+        alle.filter { it.tag >= seit && RegisterName.fitsTo(it.hersteller, namen, enthaelt = true) }.distinctBy { it.nummer }
 
     // Open investigations whose text names the manufacturer or a brand as a whole word.
-    fun untersuchungenFuer(alle: List<Untersuchung>, namen: List<String>): List<Untersuchung> =
+    fun investigationsFor(alle: List<Untersuchung>, namen: List<String>): List<Untersuchung> =
         alle.filter { u -> u.offen && namen.any { n -> n.isNotBlank() && u.text.contains(" $n ") } }.distinctBy { it.nummer }
 
     // The largest recalls by affected vehicles.
-    fun groesste(r: List<Rueckruf>, max: Int = 6): List<Rueckruf> = r.sortedWith(compareByDescending<Rueckruf> { it.fahrzeuge }.thenByDescending { it.tag }).take(max)
+    fun largestSegments(r: List<Rueckruf>, max: Int = 6): List<Rueckruf> = r.sortedWith(compareByDescending<Rueckruf> { it.fahrzeuge }.thenByDescending { it.tag }).take(max)
 }

@@ -26,12 +26,12 @@ object Geldmarktfonds {
         val aenderungMrd: Double? get() = vorMrd?.let { gesamtMrd - it }
     }
 
-    fun adresse(ab: String): String =
+    fun addressFrom(ab: String): String =
         "https://data.financialresearch.gov/v1/series/multifull?mnemonics=$GESAMT,$REPO,$TREASURY&start_date=$ab"
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
-    private fun reihe(wurzel: JsonObject, name: String): List<Pair<String, Double>> {
+    private fun seriesOf(wurzel: JsonObject, name: String): List<Pair<String, Double>> {
         val a = (wurzel[name] as? JsonObject)?.get("timeseries")?.jsonObject?.get("aggregation") as? JsonArray ?: return emptyList()
         return a.mapNotNull { p ->
             val z = (p as? JsonArray) ?: return@mapNotNull null
@@ -43,11 +43,11 @@ object Geldmarktfonds {
 
     // Latest month for which all three series have a value; null if that is not the case or the assets are not consistent
     // (repo and Treasuries together must not exceed total assets).
-    fun lesen(text: String): Stand? = runCatching {
+    fun readFrom(text: String): Stand? = runCatching {
         val w = json.parseToJsonElement(text).jsonObject
-        val g = reihe(w, GESAMT).toMap()
-        val r = reihe(w, REPO).toMap()
-        val t = reihe(w, TREASURY).toMap()
+        val g = seriesOf(w, GESAMT).toMap()
+        val r = seriesOf(w, REPO).toMap()
+        val t = seriesOf(w, TREASURY).toMap()
         val datum = g.keys.filter { it in r && it in t }.maxOrNull() ?: return null
         val gesamt = g.getValue(datum) / 1e9
         val repo = r.getValue(datum) / 1e9

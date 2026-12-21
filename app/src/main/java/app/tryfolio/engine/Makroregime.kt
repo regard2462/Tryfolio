@@ -37,7 +37,7 @@ object Makroregime {
     const val MIN_BRANCHEN = 5
     const val SPITZE = 3
 
-    fun regime(wachstumSteigt: Boolean, inflationSteigt: Boolean): Regime = when {
+    fun regimeOf(wachstumSteigt: Boolean, inflationSteigt: Boolean): Regime = when {
         wachstumSteigt && !inflationSteigt -> Regime.AUFSCHWUNG
         wachstumSteigt && inflationSteigt -> Regime.UEBERHITZUNG
         !wachstumSteigt && inflationSteigt -> Regime.STAGFLATION
@@ -46,20 +46,20 @@ object Makroregime {
 
     // ------------------------------------------------------------ Series
 
-    fun monat(text: String): YearMonth? = runCatching { YearMonth.parse(text.take(7)) }.getOrNull()
+    fun monthOf(text: String): YearMonth? = runCatching { YearMonth.parse(text.take(7)) }.getOrNull()
 
     // Monthly series from (text "JJJJ-MM", value); invalid months and values are dropped
-    fun reihe(punkte: List<Pair<String, Double>>): Map<YearMonth, Double> {
+    fun seriesOf(punkte: List<Pair<String, Double>>): Map<YearMonth, Double> {
         val aus = HashMap<YearMonth, Double>()
         for ((m, w) in punkte) {
-            val ym = monat(m) ?: continue
+            val ym = monthOf(m) ?: continue
             if (w.isFinite()) aus[ym] = w
         }
         return aus
     }
 
     // Mean of several countries per month, only months in which at least this many countries have a value
-    fun mittel(reihen: List<Map<YearMonth, Double>>, mindestens: Int = 1): Map<YearMonth, Double> {
+    fun meanOf(reihen: List<Map<YearMonth, Double>>, mindestens: Int = 1): Map<YearMonth, Double> {
         val alle = reihen.flatMap { it.keys }.toSet()
         val aus = HashMap<YearMonth, Double>()
         for (m in alle) {
@@ -70,7 +70,7 @@ object Makroregime {
     }
 
     // DBnomics response of the OECD leading indicator: monthly series per country (alpha-3) over the whole history, only the requested countries
-    fun cliReihen(text: String, laender: Set<String>): Map<String, Map<YearMonth, Double>> {
+    fun cliSeries(text: String, laender: Set<String>): Map<String, Map<YearMonth, Double>> {
         val docs = runCatching { Json.parseToJsonElement(text).jsonObject["series"]?.jsonObject?.get("docs")?.jsonArray }.getOrNull() ?: return emptyMap()
         val aus = LinkedHashMap<String, Map<YearMonth, Double>>()
         for (e in docs) {
@@ -84,7 +84,7 @@ object Makroregime {
                 val w = (werte.getOrNull(i) as? JsonPrimitive)?.doubleOrNull ?: return@mapNotNull null
                 m to w
             }
-            val r = reihe(punkte)
+            val r = seriesOf(punkte)
             if (r.isNotEmpty()) aus[code] = r
         }
         return aus
@@ -93,44 +93,44 @@ object Makroregime {
     // ------------------------------------------------------------ Direction and situation
 
     // Annual rate of prices in percent: index in the month against the same month of the previous year
-    fun inflationJahr(index: Map<YearMonth, Double>, m: YearMonth): Double? {
+    fun yearlyInflation(index: Map<YearMonth, Double>, m: YearMonth): Double? {
         val jetzt = index[m] ?: return null
         val vor = index[m.minusMonths(12)]?.takeIf { it > 0 } ?: return null
         return (jetzt / vor - 1) * 100
     }
 
     // Growth in the month against six months before: true rising (equal counts as rising); null if a value is missing
-    fun wachstumSteigt(cli: Map<YearMonth, Double>, m: YearMonth): Boolean? {
+    fun isGrowthRising(cli: Map<YearMonth, Double>, m: YearMonth): Boolean? {
         val jetzt = cli[m] ?: return null
         val vor = cli[m.minusMonths(RICHTUNG_MONATE.toLong())] ?: return null
         return jetzt >= vor
     }
 
-    fun inflationSteigt(index: Map<YearMonth, Double>, m: YearMonth): Boolean? {
-        val jetzt = inflationJahr(index, m) ?: return null
-        val vor = inflationJahr(index, m.minusMonths(RICHTUNG_MONATE.toLong())) ?: return null
+    fun isInflationRising(index: Map<YearMonth, Double>, m: YearMonth): Boolean? {
+        val jetzt = yearlyInflation(index, m) ?: return null
+        val vor = yearlyInflation(index, m.minusMonths(RICHTUNG_MONATE.toLong())) ?: return null
         return jetzt >= vor
     }
 
-    fun regimeIn(cli: Map<YearMonth, Double>, index: Map<YearMonth, Double>, m: YearMonth): Regime? {
-        val w = wachstumSteigt(cli, m) ?: return null
-        val i = inflationSteigt(index, m) ?: return null
-        return regime(w, i)
+    fun regimeInMonth(cli: Map<YearMonth, Double>, index: Map<YearMonth, Double>, m: YearMonth): Regime? {
+        val w = isGrowthRising(cli, m) ?: return null
+        val i = isInflationRising(index, m) ?: return null
+        return regimeOf(w, i)
     }
 
     class Lage(val regime: Regime, val monat: YearMonth, val wachstumSteigt: Boolean, val inflationSteigt: Boolean, val inflation: Double)
 
     // Situation in the newest month for which both series have all values; null if that month lies more than MAX_ALTER_MONATE back
-    fun lage(cli: Map<YearMonth, Double>, index: Map<YearMonth, Double>, jetzt: YearMonth): Lage? {
+    fun situationOf(cli: Map<YearMonth, Double>, index: Map<YearMonth, Double>, jetzt: YearMonth): Lage? {
         val spaetester = minOf(cli.keys.maxOrNull() ?: return null, index.keys.maxOrNull() ?: return null)
         var m = spaetester
         repeat(3) {
-            val w = wachstumSteigt(cli, m)
-            val i = inflationSteigt(index, m)
-            val rate = inflationJahr(index, m)
+            val w = isGrowthRising(cli, m)
+            val i = isInflationRising(index, m)
+            val rate = yearlyInflation(index, m)
             if (w != null && i != null && rate != null) {
                 if (m < jetzt.minusMonths(MAX_ALTER_MONATE.toLong())) return null
-                return Lage(regime(w, i), m, w, i, rate)
+                return Lage(regimeOf(w, i), m, w, i, rate)
             }
             m = m.minusMonths(1)
         }
@@ -138,11 +138,11 @@ object Makroregime {
     }
 
     // Regime of every month between von and bis in which both series reach
-    fun verlauf(cli: Map<YearMonth, Double>, index: Map<YearMonth, Double>, von: YearMonth, bis: YearMonth): Map<YearMonth, Regime> {
+    fun historyOf(cli: Map<YearMonth, Double>, index: Map<YearMonth, Double>, von: YearMonth, bis: YearMonth): Map<YearMonth, Regime> {
         val aus = LinkedHashMap<YearMonth, Regime>()
         var m = von
         while (m <= bis) {
-            regimeIn(cli, index, m)?.let { aus[m] = it }
+            regimeInMonth(cli, index, m)?.let { aus[m] = it }
             m = m.plusMonths(1)
         }
         return aus
@@ -156,12 +156,12 @@ object Makroregime {
     // seit: first month of the evaluation
     class Zuordnung(val regime: Regime, val monate: Int, val seit: YearMonth, val vorn: List<Wert>, val hinten: List<Wert>)
 
-    private fun monatVon(ms: Long): YearMonth = YearMonth.from(Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC))
+    private fun monthOfMonthIndex(ms: Long): YearMonth = YearMonth.from(Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC))
 
     // Monthly returns in percent from daily closing prices: close of the month against close of the previous month, only consecutive months
-    fun monatsrenditen(kurse: List<Pair<Long, Double>>): Map<YearMonth, Double> {
+    fun monthlyReturns(kurse: List<Pair<Long, Double>>): Map<YearMonth, Double> {
         val ende = java.util.TreeMap<YearMonth, Double>()
-        for ((t, k) in kurse.sortedBy { it.first }) if (k > 0 && k.isFinite()) ende[monatVon(t)] = k
+        for ((t, k) in kurse.sortedBy { it.first }) if (k > 0 && k.isFinite()) ende[monthOfMonthIndex(t)] = k
         val aus = HashMap<YearMonth, Double>()
         for ((m, k) in ende) {
             val vor = ende[m.minusMonths(1)] ?: continue
@@ -171,8 +171,8 @@ object Makroregime {
     }
 
     // Assignment for one regime. kurse: closing prices per industry ETF of the region (symbol). null if there are too few months or industries.
-    fun zuordnung(regime: Regime, verlauf: Map<YearMonth, Regime>, kurse: Map<String, List<Pair<Long, Double>>>): Zuordnung? {
-        val renditen = kurse.mapValues { monatsrenditen(it.value) }.filterValues { it.isNotEmpty() }
+    fun regimeAssignment(regime: Regime, verlauf: Map<YearMonth, Regime>, kurse: Map<String, List<Pair<Long, Double>>>): Zuordnung? {
+        val renditen = kurse.mapValues { monthlyReturns(it.value) }.filterValues { it.isNotEmpty() }
         if (renditen.size < MIN_BRANCHEN) return null
         val monate = renditen.values.flatMap { it.keys }.toSortedSet()
         val summe = HashMap<String, Double>()

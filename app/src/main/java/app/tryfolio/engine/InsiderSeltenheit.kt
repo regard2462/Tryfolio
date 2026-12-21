@@ -53,7 +53,7 @@ object InsiderSeltenheit {
     // Fund (except listed BDCs such as Ares Capital or Blackstone Secured Lending Fund), trusts with income,
     // credit, municipal and the like (without real estate trusts), interval and private market funds. Buys by their managers
     // are not a signal for a company.
-    fun istFonds(kuerzel: String, name: String): Boolean = when {
+    fun isFund(kuerzel: String, name: String): Boolean = when {
         FONDS_KUERZEL.matches(kuerzel.trim().uppercase()) -> true
         SONST_FONDS.containsMatchIn(name) -> true
         FONDS_NAME.containsMatchIn(name) && !BDC_NAME.containsMatchIn(name) -> true
@@ -69,27 +69,27 @@ object InsiderSeltenheit {
     private fun nr(tag: String): Long = LocalDate.parse(tag).toEpochDay()
 
     // Day of the filing, otherwise of the transaction.
-    private fun meldetag(g: SecInsider.Geschaeft): String = g.f.ifBlank { g.d }
+    private fun filingDay(g: SecInsider.Geschaeft): String = g.f.ifBlank { g.d }
 
     // First day of the data (smallest day of a transaction), null without transactions.
-    fun beginn(liste: List<SecInsider.Geschaeft>): String? = liste.minOfOrNull { it.d }
+    fun startOf(liste: List<SecInsider.Geschaeft>): String? = liste.minOfOrNull { it.d }
 
     // Statements about all companies of the list, rarest first. ende: last day that the data cover (JJJJ-MM-TT).
-    fun funde(liste: List<SecInsider.Geschaeft>, ende: String, beginn: String, neuTage: Int = NEU_TAGE, historie: InsiderHistorie? = null): List<Fund> =
+    fun rarityFindings(liste: List<SecInsider.Geschaeft>, ende: String, beginn: String, neuTage: Int = NEU_TAGE, historie: InsiderHistorie? = null): List<Fund> =
         liste.groupBy { it.k }
-            .flatMap { (_, g) -> fuerFirma(g, ende, beginn, neuTage, historie) }
+            .flatMap { (_, g) -> findingsForCompany(g, ende, beginn, neuTage, historie) }
             .sortedWith(compareByDescending<Fund> { it.luecke }.thenBy { it.art.ordinal }.thenByDescending { it.betrag })
 
     // Per company only the rarest statement: for the list across all securities.
-    fun besteJeFirma(funde: List<Fund>): List<Fund> = funde.groupBy { it.symbol }.map { (_, l) -> l.first() }
+    fun bestPerCompany(funde: List<Fund>): List<Fund> = funde.groupBy { it.symbol }.map { (_, l) -> l.first() }
         .sortedWith(compareByDescending<Fund> { it.luecke }.thenBy { it.art.ordinal }.thenByDescending { it.betrag })
 
     // Statements about one company, rarest first; geschaefte are all its filings (buys and sells).
-    fun fuerFirma(geschaefte0: List<SecInsider.Geschaeft>, ende: String, beginn: String, neuTage: Int = NEU_TAGE, historie: InsiderHistorie? = null): List<Fund> {
-        if (geschaefte0.isEmpty() || istFonds(geschaefte0.first().k, geschaefte0.first().e)) return emptyList()
+    fun findingsForCompany(geschaefte0: List<SecInsider.Geschaeft>, ende: String, beginn: String, neuTage: Int = NEU_TAGE, historie: InsiderHistorie? = null): List<Fund> {
+        if (geschaefte0.isEmpty() || isFund(geschaefte0.first().k, geschaefte0.first().e)) return emptyList()
         val geschaefte = geschaefte0.filter { it.kauf && it.wert > 0 }
-        val alleTage = geschaefte0.map { meldetag(it) }
-        val alle = geschaefte.filter { it.kauf && it.wert > 0 }.map { Kauf(it.person.trim().lowercase(), meldetag(it), nr(meldetag(it)), it.wert) }.sortedBy { it.tagNr }
+        val alleTage = geschaefte0.map { filingDay(it) }
+        val alle = geschaefte.filter { it.kauf && it.wert > 0 }.map { Kauf(it.person.trim().lowercase(), filingDay(it), nr(filingDay(it)), it.wert) }.sortedBy { it.tagNr }
         if (alle.isEmpty()) return emptyList()
         val symbol = geschaefte.first { it.kauf && it.wert > 0 }.k
         val name = geschaefte.first { it.kauf && it.wert > 0 }.e
@@ -101,7 +101,7 @@ object InsiderSeltenheit {
         val vonNr = if (h != null) nr(historie.von) else beginnNr
         val vonTag = if (h != null) historie.von else beginn
         val vonJahr = if (h != null) historie.jahr else 0
-        fun tagText(n: Long) = LocalDate.ofEpochDay(n).toString()
+        fun dayText(n: Long) = LocalDate.ofEpochDay(n).toString()
         val neu = alle.filter { it.tagNr in (endeNr - neuTage + 1)..endeNr }
         if (neu.isEmpty()) return emptyList()
         val aus = ArrayList<Fund>()
@@ -116,7 +116,7 @@ object InsiderSeltenheit {
             // Without an earlier filing of the company only the coverage of the data is missing; the history knows the company
             val frueheresDa = h != null || alleTage.any { it < erster.tag }
             if (luecke >= LUECKE_TAGE && betrag >= MIN_BETRAG && frueheresDa) {
-                val seit = vorher?.tag ?: hLetzter?.let { tagText(it.tag) } ?: vonTag
+                val seit = vorher?.tag ?: hLetzter?.let { dayText(it.tag) } ?: vonTag
                 val ohne = vorher == null && hLetzter == null
                 aus += Fund(symbol, name, Art.ERSTER, erster.tag, betrag, seit, ohne, luecke, seitJahr = if (ohne) vonJahr else 0)
             }
@@ -124,19 +124,19 @@ object InsiderSeltenheit {
 
         // As many buyers in one week as since: the largest number of different buyers in seven days among the recent buys
         run {
-            fun kaeufer(bis: Long) = alle.filter { it.tagNr in (bis - 6)..bis }.map { it.person }.toSet().size
-            val spitze = neu.map { it.tagNr }.distinct().map { it to kaeufer(it) }.maxWithOrNull(compareBy<Pair<Long, Int>> { it.second }.thenBy { it.first }) ?: return@run
+            fun topBuyers(bis: Long) = alle.filter { it.tagNr in (bis - 6)..bis }.map { it.person }.toSet().size
+            val spitze = neu.map { it.tagNr }.distinct().map { it to topBuyers(it) }.maxWithOrNull(compareBy<Pair<Long, Int>> { it.second }.thenBy { it.first }) ?: return@run
             val (bis, zahl) = spitze
             if (zahl < MIN_KAEUFER) return@run
             // Last day before that (outside this week) on which a week had at least as many buyers
-            val vorher = alle.filter { it.tagNr < bis - 6 }.map { it.tagNr }.distinct().lastOrNull { kaeufer(it) >= zahl }
-            val hWoche = if (vorher == null) h?.letzteWoche(zahl) else null
+            val vorher = alle.filter { it.tagNr < bis - 6 }.map { it.tagNr }.distinct().lastOrNull { topBuyers(it) >= zahl }
+            val hWoche = if (vorher == null) h?.lastWeekWith(zahl) else null
             val luecke = (bis - 6 - (vorher ?: hWoche?.tag ?: vonNr)).toInt()
             val betrag = alle.filter { it.tagNr in (bis - 6)..bis }.sumOf { it.wert }
             if (luecke >= LUECKE_TAGE && betrag >= MIN_BETRAG) {
                 val tag = LocalDate.ofEpochDay(bis).toString()
                 val ohne = vorher == null && hWoche == null
-                aus += Fund(symbol, name, Art.WOCHE, tag, betrag, (vorher ?: hWoche?.tag)?.let { tagText(it) } ?: vonTag, ohne, luecke, zahl, seitJahr = if (ohne) vonJahr else 0)
+                aus += Fund(symbol, name, Art.WOCHE, tag, betrag, (vorher ?: hWoche?.tag)?.let { dayText(it) } ?: vonTag, ohne, luecke, zahl, seitJahr = if (ohne) vonJahr else 0)
             }
         }
 
@@ -148,10 +148,10 @@ object InsiderSeltenheit {
             val bisher = maxOf(frueher.maxOfOrNull { it.wert } ?: 0.0, h?.groesster ?: 0.0)
             if (gross.wert < FAKTOR * bisher) return@run
             val vorher = frueher.lastOrNull { it.wert >= gross.wert }
-            val hVorher = if (vorher == null) h?.letzterMit(gross.wert) else null
+            val hVorher = if (vorher == null) h?.lastWithAmount(gross.wert) else null
             val luecke = (gross.tagNr - (vorher?.tagNr ?: hVorher?.tag ?: vonNr)).toInt()
             val ohne = vorher == null && hVorher == null
-            aus += Fund(symbol, name, Art.GROESSTER, gross.tag, gross.wert, vorher?.tag ?: hVorher?.let { tagText(it.tag) } ?: vonTag, ohne, luecke, faktor = gross.wert / bisher, seitJahr = if (ohne) vonJahr else 0)
+            aus += Fund(symbol, name, Art.GROESSTER, gross.tag, gross.wert, vorher?.tag ?: hVorher?.let { dayText(it.tag) } ?: vonTag, ohne, luecke, faktor = gross.wert / bisher, seitJahr = if (ohne) vonJahr else 0)
         }
         return aus.sortedWith(compareByDescending<Fund> { it.luecke }.thenBy { it.art.ordinal })
     }

@@ -47,20 +47,20 @@ object Derivate {
     fun aus(g: Kongress.Geschaeft): Derivat? {
         val text = (g.wert + " " + g.beschreibung).trim()
         OPTION_TYPE.find(text)?.let { m ->
-            return Derivat(art(m.groupValues[1]), g.kuerzel, zahl(m.groupValues[2]), datum(m.groupValues[3]))
+            return Derivat(kindFor(m.groupValues[1]), g.kuerzel, numberFrom(m.groupValues[2]), dateOf(m.groupValues[3]))
         }
         SCHRAEG.find(text)?.let { m ->
             val basis = g.kuerzel ?: m.groupValues[2].trimEnd('.', '-')
-            return Derivat(art(m.groupValues[1]), basis, AT_STRIKE.find(text)?.let { zahl(it.groupValues[1]) }, EXP.find(text)?.let { datum(it.groupValues[1]) })
+            return Derivat(kindFor(m.groupValues[1]), basis, AT_STRIKE.find(text)?.let { numberFrom(it.groupValues[1]) }, EXP.find(text)?.let { dateOf(it.groupValues[1]) })
         }
         if (g.typ == "OP") {
             // The House of Representatives sometimes delivers the description without spaces.
             val dicht = text.replace(Regex("\\s+"), "")
-            val a = DICHT_ART.find(dicht)?.let { art(it.groupValues[1]) } ?: WORT.find(g.wert)?.let { art(it.groupValues[1]) } ?: Art.SONST
+            val a = DICHT_ART.find(dicht)?.let { kindFor(it.groupValues[1]) } ?: WORT.find(g.wert)?.let { kindFor(it.groupValues[1]) } ?: Art.SONST
             return Derivat(
                 a, g.kuerzel,
-                DICHT_STRIKE.find(dicht)?.let { zahl(it.groupValues[1]) },
-                DICHT_VERFALL.find(dicht)?.let { datum(it.groupValues[1]) },
+                DICHT_STRIKE.find(dicht)?.let { numberFrom(it.groupValues[1]) },
+                DICHT_VERFALL.find(dicht)?.let { dateOf(it.groupValues[1]) },
                 DICHT_KONTRAKTE.find(dicht)?.groupValues?.get(1)?.replace(",", "")?.toIntOrNull(),
             )
         }
@@ -70,21 +70,21 @@ object Derivate {
 
     // Option exercised in a stock purchase, recognized by „Exercised“ at the start of the description.
     // The option ends on that day.
-    fun ausuebung(g: Kongress.Geschaeft): Derivat? {
+    fun exerciseProbability(g: Kongress.Geschaeft): Derivat? {
         if (g.typ == "OP") return null
         val dicht = g.beschreibung.replace(Regex("\\s+"), "")
         if (!dicht.startsWith("Exercised", ignoreCase = true)) return null
         val a = DICHT_ART.find(dicht) ?: return null
-        return Derivat(art(a.groupValues[1]), g.kuerzel, DICHT_STRIKE.find(dicht)?.let { zahl(it.groupValues[1]) }, DICHT_VERFALL.find(dicht)?.let { datum(it.groupValues[1]) })
+        return Derivat(kindFor(a.groupValues[1]), g.kuerzel, DICHT_STRIKE.find(dicht)?.let { numberFrom(it.groupValues[1]) }, DICHT_VERFALL.find(dicht)?.let { dateOf(it.groupValues[1]) })
             .takeIf { it.bewertbar }
     }
 
-    private fun art(s: String) = if (s.equals("put", true)) Art.PUT else Art.CALL
+    private fun kindFor(s: String) = if (s.equals("put", true)) Art.PUT else Art.CALL
 
-    private fun zahl(s: String): Double? = s.replace(",", "").toDoubleOrNull()?.takeIf { it > 0 }
+    private fun numberFrom(s: String): Double? = s.replace(",", "").toDoubleOrNull()?.takeIf { it > 0 }
 
     // M/D/YY, M/D/YYYY or YYYY-MM-DD as midnight UTC.
-    fun datum(s: String): Long? = runCatching {
+    fun dateOf(s: String): Long? = runCatching {
         val d = if (s.contains('-')) LocalDate.parse(s) else {
             val (m, t, j) = s.split('/').map { it.toInt() }
             LocalDate.of(if (j < 100) 2000 + j else j, m, t)
@@ -103,7 +103,7 @@ object Derivate {
     }
 
     // Price of a European option according to Black-Scholes; jahre remaining term, from 0 on the intrinsic value.
-    fun preis(call: Boolean, kurs: Double, strike: Double, jahre: Double, vola: Double, zins: Double = ZINS): Double {
+    fun priceFor(call: Boolean, kurs: Double, strike: Double, jahre: Double, vola: Double, zins: Double = ZINS): Double {
         if (jahre <= 0 || vola <= 0) return max(0.0, if (call) kurs - strike else strike - kurs)
         val w = vola * sqrt(jahre)
         val d1 = (ln(kurs / strike) + (zins + vola * vola / 2) * jahre) / w
@@ -115,32 +115,32 @@ object Derivate {
     // Daily values of an option from the closing prices of the underlying (days as in Portfolioverlauf.tag): until
     // expiry according to Black-Scholes, afterwards the intrinsic value at expiry. At least 1 cent, so that a buy far out of
     // the money yields a finite number of units.
-    fun reihe(d: Derivat, basis: TreeMap<Long, Double>): TreeMap<Long, Double> {
+    fun seriesOf(d: Derivat, basis: TreeMap<Long, Double>): TreeMap<Long, Double> {
         val aus = TreeMap<Long, Double>()
         if (!d.bewertbar || basis.isEmpty()) return aus
         val call = d.art == Art.CALL
-        val verfallTag = Portfolioverlauf.tag(d.verfall!!)
+        val verfallTag = Portfolioverlauf.dayOf(d.verfall!!)
         val tage = basis.keys.toList()
         val werte = basis.values.toList()
         val renditen = DoubleArray(werte.size) { i -> if (i == 0 || werte[i - 1] <= 0) 0.0 else ln(werte[i] / werte[i - 1]) }
-        val gesamt = vola(renditen, 1, renditen.size)
+        val gesamt = volaPercent(renditen, 1, renditen.size)
         var amVerfall: Double? = null
         for (i in tage.indices) {
             val tag = tage[i]
             if (tag > verfallTag) {
-                if (amVerfall == null) amVerfall = max(0.01, preis(call, werte[i - 1].takeIf { i > 0 } ?: werte[i], d.strike!!, 0.0, 0.0))
+                if (amVerfall == null) amVerfall = max(0.01, priceFor(call, werte[i - 1].takeIf { i > 0 } ?: werte[i], d.strike!!, 0.0, 0.0))
                 aus[tage[i]] = amVerfall
                 continue
             }
-            val v = if (i >= 20) vola(renditen, max(1, i - 59), i + 1) else gesamt
+            val v = if (i >= 20) volaPercent(renditen, max(1, i - 59), i + 1) else gesamt
             val jahre = (verfallTag - tag) / 365.25
-            aus[tage[i]] = max(0.01, preis(call, werte[i], d.strike!!, jahre, v))
+            aus[tage[i]] = max(0.01, priceFor(call, werte[i], d.strike!!, jahre, v))
         }
         return aus
     }
 
     // Volatility per year from daily returns from von to before bis, limited to 12 to 150 percent.
-    private fun vola(r: DoubleArray, von: Int, bis: Int): Double {
+    private fun volaPercent(r: DoubleArray, von: Int, bis: Int): Double {
         val n = bis - von
         if (n < 5) return 0.3
         var s = 0.0

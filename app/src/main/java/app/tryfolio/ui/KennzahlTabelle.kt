@@ -2,7 +2,7 @@ package app.tryfolio.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import app.tryfolio.plattform.horizontalScrollMaus
+import app.tryfolio.plattform.horizontalMouseScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -53,31 +53,31 @@ private val NUR_WERTPAPIERE = setOf("schwankung", "rueckgang")
 // contains no cash; volatility and drawdown then carry the suffix in the name.
 // onJahr: the „Pro Jahr“ (per year) row is called „zeitgewichtet“ (time-weighted) and leads further on tap (portfolio history: to Portfolio Performance).
 @Composable
-internal fun KennzahlTabelle(linien: List<Linie>, hauptLinie: Linie?, modifier: Modifier = Modifier, zins: Double = 0.0, nurWertpapiere: Boolean = false, onJahr: (() -> Unit)? = null) {
+internal fun MetricTable(linien: List<Linie>, hauptLinie: Linie?, modifier: Modifier = Modifier, zins: Double = 0.0, nurWertpapiere: Boolean = false, onJahr: (() -> Unit)? = null) {
     if (linien.isEmpty()) return
     var mehr by remember { mutableStateOf(false) }
     var erklaert by remember { mutableStateOf<String?>(null) }
-    val einfach = remember(linien) { linien.associateWith { Portfolioverlauf.kennzahlen(it.punkte) } }
+    val einfach = remember(linien) { linien.associateWith { Portfolioverlauf.metricsFor(it.punkte) } }
     // Volatility and risk metrics only from enough days; before that „ab 20 Tagen“ (from 20 days) is shown
     val abTagen = Runde2Texte.t("kz.abTagen", Runde2Logik.MIN_TAGE_KENNZAHL.toString())
-    fun genug(l: Linie) = Runde2Logik.kennzahlGenug(l.punkte)
-    val risiko = remember(linien, mehr) { if (mehr) linien.associateWith { Risiko.kennzahlen(it.punkte, zins) } else emptyMap() }
+    fun hasEnoughPoints(l: Linie) = Runde2Logik.hasEnoughForMetric(l.punkte)
+    val risiko = remember(linien, mehr) { if (mehr) linien.associateWith { Risiko.metricsFor(it.punkte, zins) } else emptyMap() }
     val gegen = remember(linien, hauptLinie, mehr) {
-        if (!mehr || hauptLinie == null) emptyMap() else linien.filter { it !== hauptLinie }.associateWith { Risiko.vergleich(hauptLinie.punkte, it.punkte, zins) }
+        if (!mehr || hauptLinie == null) emptyMap() else linien.filter { it !== hauptLinie }.associateWith { Risiko.comparisonOf(hauptLinie.punkte, it.punkte, zins) }
     }
     val zeilen = buildList<Pair<String, (Linie) -> String?>> {
         add("gesamt" to { l -> einfach[l]?.let { Fmt.signedPct(it.gesamt * 100, 1) } })
         add("jahr" to { l -> einfach[l]?.proJahr?.let { Fmt.signedPct(it * 100, 1) } })
-        add("schwankung" to { l -> if (!genug(l)) abTagen else einfach[l]?.schwankung?.let { Fmt.pct(it * 100, 1) } })
+        add("schwankung" to { l -> if (!hasEnoughPoints(l)) abTagen else einfach[l]?.schwankung?.let { Fmt.pct(it * 100, 1) } })
         add("rueckgang" to { l -> einfach[l]?.let { Fmt.signedPct(it.maxVerlust * 100, 1) } })
         if (mehr) {
-            add("sharpe" to { l -> if (!genug(l)) abTagen else risiko[l]?.sharpe?.let { Fmt.num(it, 2) } })
-            add("sortino" to { l -> if (!genug(l)) abTagen else risiko[l]?.sortino?.let { Fmt.num(it, 2) } })
-            add("calmar" to { l -> if (!genug(l)) abTagen else risiko[l]?.calmar?.let { Fmt.num(it, 2) } })
-            add("ulcer" to { l -> if (!genug(l)) abTagen else risiko[l]?.let { Fmt.num(it.ulcer, 1) } })
-            add("var" to { l -> if (!genug(l)) abTagen else risiko[l]?.var95?.let { Fmt.pct(it * 100, 1) } })
-            add("es" to { l -> if (!genug(l)) abTagen else risiko[l]?.es95?.let { Fmt.pct(it * 100, 1) } })
-            add("dauer" to { l -> if (!genug(l)) abTagen else risiko[l]?.let { it.rueckgangTage.toString() + if (it.laufend) "+" else "" } })
+            add("sharpe" to { l -> if (!hasEnoughPoints(l)) abTagen else risiko[l]?.sharpe?.let { Fmt.num(it, 2) } })
+            add("sortino" to { l -> if (!hasEnoughPoints(l)) abTagen else risiko[l]?.sortino?.let { Fmt.num(it, 2) } })
+            add("calmar" to { l -> if (!hasEnoughPoints(l)) abTagen else risiko[l]?.calmar?.let { Fmt.num(it, 2) } })
+            add("ulcer" to { l -> if (!hasEnoughPoints(l)) abTagen else risiko[l]?.let { Fmt.num(it.ulcer, 1) } })
+            add("var" to { l -> if (!hasEnoughPoints(l)) abTagen else risiko[l]?.var95?.let { Fmt.pct(it * 100, 1) } })
+            add("es" to { l -> if (!hasEnoughPoints(l)) abTagen else risiko[l]?.es95?.let { Fmt.pct(it * 100, 1) } })
+            add("dauer" to { l -> if (!hasEnoughPoints(l)) abTagen else risiko[l]?.let { it.rueckgangTage.toString() + if (it.laufend) "+" else "" } })
             if (gegen.isNotEmpty()) {
                 add("beta" to { l -> gegen[l]?.let { Fmt.num(it.beta, 2) } })
                 add("alpha" to { l -> gegen[l]?.let { Fmt.signedPct(it.alphaProJahr * 100, 1) } })
@@ -112,7 +112,7 @@ internal fun KennzahlTabelle(linien: List<Linie>, hauptLinie: Linie?, modifier: 
     // the height of its first line
     val hoehen = remember { mutableStateMapOf<String, Int>() }
     val dichte = LocalDensity.current
-    fun hoehe(k: String) = hoehen[k]?.let { Modifier.height(with(dichte) { it.toDp() }) } ?: Modifier
+    fun heightOf(k: String) = hoehen[k]?.let { Modifier.height(with(dichte) { it.toDp() }) } ?: Modifier
     // Header height: at least KOPF, grows with the longest line name (names wrap, never cut off)
     var kopfHoehe by remember(linien.size) { mutableStateOf(KOPF) }
     Column(modifier) {
@@ -125,7 +125,7 @@ internal fun KennzahlTabelle(linien: List<Linie>, hauptLinie: Linie?, modifier: 
                     Beschriftung(
                         if (weiter) S.dp("dv.zeitgewichtet") else name(k), style = MaterialTheme.typography.bodySmall,
                         color = if (weiter) LocalSignal.current.link else if (erklaert == k) MaterialTheme.colorScheme.onSurface else grau,
-                        modifier = Modifier.onSizeChanged { if (hoehen[k] != it.height) hoehen[k] = it.height }.textKlick(0.dp) { if (weiter) onJahr?.invoke() else erklaert = if (erklaert == k) null else k }.padding(vertical = 6.dp),
+                        modifier = Modifier.onSizeChanged { if (hoehen[k] != it.height) hoehen[k] = it.height }.textClick(0.dp) { if (weiter) onJahr?.invoke() else erklaert = if (erklaert == k) null else k }.padding(vertical = 6.dp),
                     )
                 }
             }
@@ -139,8 +139,8 @@ internal fun KennzahlTabelle(linien: List<Linie>, hauptLinie: Linie?, modifier: 
                 val rand = if (alle) 0.dp else WISCH_RAND
                 val platz = maxWidth - rand
                 val breite = if (alle) maxWidth / linien.size else platz / (platz / maxOf(64.dp, spalte)).toInt().coerceAtLeast(1)
-                Row(Modifier.fillMaxWidth().wischPfeil(rollSpalten, rand)) {
-                Row(Modifier.width(platz).horizontalScrollMaus(rollSpalten)) {
+                Row(Modifier.fillMaxWidth().swipeArrow(rollSpalten, rand)) {
+                Row(Modifier.width(platz).horizontalMouseScroll(rollSpalten)) {
                 linien.forEach { l ->
                     Column(Modifier.width(breite), horizontalAlignment = Alignment.End) {
                         // Header as high as on the left, names wrap at word boundaries
@@ -152,12 +152,12 @@ internal fun KennzahlTabelle(linien: List<Linie>, hauptLinie: Linie?, modifier: 
                             Box(Modifier.padding(top = 4.dp).size(8.dp).clip(CircleShape).background(l.farbe))
                             Spacer(Modifier.width(4.dp))
                             Box(Modifier.weight(1f), contentAlignment = Alignment.TopEnd) {
-                                NamenText(l.name, modifier = Modifier.wrapContentWidth(), style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold))
+                                NameText(l.name, modifier = Modifier.wrapContentWidth(), style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold))
                             }
                         }
                         zeilen.forEach { (k, wert) ->
                             // Values are numbers, they stay on one line
-                            Text(wert(l) ?: "–", style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.End, maxLines = 1, softWrap = false, modifier = Modifier.then(hoehe(k)).padding(vertical = 6.dp))
+                            Text(wert(l) ?: "–", style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.End, maxLines = 1, softWrap = false, modifier = Modifier.then(heightOf(k)).padding(vertical = 6.dp))
                         }
                     }
                 }
@@ -165,11 +165,11 @@ internal fun KennzahlTabelle(linien: List<Linie>, hauptLinie: Linie?, modifier: 
                 }
             }
         }
-        erklaert?.let { k -> StichpunktText(S.pvMetricExplain(k), style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(top = 4.dp)) }
+        erklaert?.let { k -> BulletText(S.pvMetricExplain(k), style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(top = 4.dp)) }
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 if (mehr) S.pvLessStats else S.pvMoreStats, style = MaterialTheme.typography.labelLarge, color = LocalSignal.current.link,
-                modifier = Modifier.textKlick(0.dp) { mehr = !mehr }.padding(vertical = 4.dp),
+                modifier = Modifier.textClick(0.dp) { mehr = !mehr }.padding(vertical = 4.dp),
             )
         }
     }

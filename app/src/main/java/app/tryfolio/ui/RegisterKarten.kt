@@ -36,31 +36,31 @@ import app.tryfolio.market.Studien
 // (ClinicalTrials.gov), vehicle recalls and defect investigations (NHTSA), product recalls (CPSC). The cards load
 // only on expanding, the fetch is cached for one day; without hits no section appears.
 
-private fun registerDatum(iso: String): String = when {
+private fun registerDate(iso: String): String = when {
     iso.length == 7 && app.tryfolio.i18n.I18n.lang == app.tryfolio.data.Lang.DE -> "${iso.substring(5)}.${iso.take(4)}"
     iso.length == 7 -> iso
-    else -> Politik.tag(iso).takeIf { it > 0 }?.let { Fmt.date(it) } ?: iso
+    else -> Politik.dayOf(iso).takeIf { it > 0 }?.let { Fmt.date(it) } ?: iso
 }
 
 // Row of a list: main text, below it optionally an addition and a dot-separated line; a tap opens the entry's page.
 @Composable
-private fun RegisterZeile(link: String?, oben: String, zusatz: String? = null, unten: String, untenFarbe: Color? = null) {
+private fun RegisterRow(link: String?, oben: String, zusatz: String? = null, unten: String, untenFarbe: Color? = null) {
     val uri = appLinks()
     val m = if (!link.isNullOrBlank()) Modifier.clickable { runCatching { uri.openUri(link) } } else Modifier
     Column(Modifier.fillMaxWidth().then(m).padding(horizontal = 20.dp, vertical = 6.dp)) {
         // Study, recall and product titles are designations: written out in full
         Text(oben, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
-        if (!zusatz.isNullOrBlank()) AufklappText(zusatz, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        PunktText(unten, style = MaterialTheme.typography.bodySmall, color = untenFarbe ?: MaterialTheme.colorScheme.onSurfaceVariant)
+        if (!zusatz.isNullOrBlank()) ExpandableText(zusatz, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        DotSeparatedText(unten, style = MaterialTheme.typography.bodySmall, color = untenFarbe ?: MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 // One bar per phase: label left, bar proportional to the largest number, number right.
 @Composable
-private fun PhasenBalken(zahlen: List<Pair<String, Int>>) {
+private fun PhaseBars(zahlen: List<Pair<String, Int>>) {
     val groesste = zahlen.maxOf { it.second }.coerceAtLeast(1)
     // A separate subtle color per phase; name width measured from the longest name
-    val farben = zahlen.indices.map { AnteilsFarben.folge(it) }
+    val farben = zahlen.indices.map { AnteilsFarben.sequenceOf(it) }
     val stil = MaterialTheme.typography.bodySmall
     val messer = androidx.compose.ui.text.rememberTextMeasurer()
     val dichte = androidx.compose.ui.platform.LocalDensity.current
@@ -83,25 +83,25 @@ private fun PhasenBalken(zahlen: List<Pair<String, Int>>) {
 // ------------------------------------------------------------ Clinical studies
 
 @Composable
-internal fun StudienKarte(state: AppState, symbol: String, firma: String, merker: SeitenMerker? = null) {
-    val zustand = gemerkt<Studien.Ergebnis?>(merker, "reg/studien") { null }
+internal fun StudiesCard(state: AppState, symbol: String, firma: String, merker: SeitenMerker? = null) {
+    val zustand = remembered<Studien.Ergebnis?>(merker, "reg/studien") { null }
     LaunchedEffect(symbol, firma) {
-        if (zustand.value == null) zustand.value = runCatching { state.register.studien(firma) }.getOrNull()
+        if (zustand.value == null) zustand.value = runCatching { state.register.fetchStudies(firma) }.getOrNull()
     }
     val e = zustand.value
-    val modelle = remember(e) { e?.takeIf { !it.leer }?.let { studienModelle(it) } }
-    if (modelle != null) QuellenMelden(NennQuellen.CLINICALTRIALS)
-    ModellAusgabe(merker, "stu-kopf", modelle?.get(0))
-    ModellAusgabe(merker, "stu-bald", modelle?.get(1))
-    ModellAusgabe(merker, "stu-fertig", modelle?.get(2))
+    val modelle = remember(e) { e?.takeIf { !it.leer }?.let { studyListModels(it) } }
+    if (modelle != null) ReportSources(NennQuellen.CLINICALTRIALS)
+    ModelOutput(merker, "stu-kopf", modelle?.get(0))
+    ModelOutput(merker, "stu-bald", modelle?.get(1))
+    ModelOutput(merker, "stu-fertig", modelle?.get(2))
 }
 
-private fun studienModelle(e: Studien.Ergebnis): List<ListenModell?> {
+private fun studyListModels(e: Studien.Ergebnis): List<ListenModell?> {
     val heute = Uhr.heute().toString()
-    val bald = Studien.naechste(e.laufend, heute)
-    val beendet = Studien.beendet(e.fertig, heute)
+    val bald = Studien.nextAfter(e.laufend, heute)
+    val beendet = Studien.recentlyCompleted(e.fertig, heute)
     // Phases 1 to 4 and „ohne Phase“ (no phase): the parts make up the total (round 9a, 2025)
-    val phasen = app.tryfolio.engine.Runde9a.phasenVerteilung(e.laufend.map { it.phase })
+    val phasen = app.tryfolio.engine.Runde9a.phaseDistribution(e.laufend.map { it.phase })
     val kopf = ListenModell(
         titel = "", gross = true, kern = null, zeilen = emptyList(), immerOffen = true,
         kopf = {
@@ -109,23 +109,23 @@ private fun studienModelle(e: Studien.Ergebnis): List<ListenModell?> {
                 SectionHeader(S.rgStudienTitel)
                 if (e.laufend.isNotEmpty()) {
                     Text(
-                        S.rgStudienLaufend(e.laufend.size), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
+                        S.rgTrialsRunning(e.laufend.size), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp), maxLines = 1, softWrap = false,
                     )
-                    if (phasen.isNotEmpty()) PhasenBalken(phasen.map { (p, n) -> (if (p == 0) app.tryfolio.i18n.Runde9aTexte.t("st.ohne") else S.rgPhase(p)) to n })
+                    if (phasen.isNotEmpty()) PhaseBars(phasen.map { (p, n) -> (if (p == 0) app.tryfolio.i18n.Runde9aTexte.t("st.ohne") else S.rgPhase(p)) to n })
                 }
             }
         },
     )
     val baldModell = if (bald.isEmpty()) null else ListenModell(
         titel = S.rgStudienBald, gross = false, info = S.rgStudienInfo,
-        kern = KernZeile(listOf(KernTeil(S.rgStudienBaldKern(registerDatum(bald.first().abschluss))))),
+        kern = KernZeile(listOf(KernTeil(S.rgTrialsSoonCore(registerDate(bald.first().abschluss))))),
         zeilen = bald.mapIndexed { zi, s ->
             ZeilenDaten("b-${s.nct}") {
-                MitTrenner(zi > 0) {
-                    RegisterZeile(
+                WithDivider(zi > 0) {
+                    RegisterRow(
                         Studien.SEITE + s.nct, s.mittel.ifBlank { s.titel }, s.gebiet,
-                        S.rgStudieEnde(s.phase, registerDatum(s.abschluss)),
+                        S.rgTrialEnd(s.phase, registerDate(s.abschluss)),
                     )
                 }
             }
@@ -135,14 +135,14 @@ private fun studienModelle(e: Studien.Ergebnis): List<ListenModell?> {
         val abgebrochen = beendet.count { it.status == "TERMINATED" }
         ListenModell(
             titel = S.rgStudienFertig, gross = false, info = if (baldModell == null) S.rgStudienInfo else null,
-            kern = KernZeile(listOf(KernTeil(S.rgStudienFertigKern(beendet.size - abgebrochen, abgebrochen)))),
+            kern = KernZeile(listOf(KernTeil(S.rgTrialsDoneCore(beendet.size - abgebrochen, abgebrochen)))),
             zeilen = beendet.mapIndexed { zi, s ->
                 val ab = s.status == "TERMINATED"
                 ZeilenDaten("f-${s.nct}") {
-                    MitTrenner(zi > 0) {
-                        RegisterZeile(
+                    WithDivider(zi > 0) {
+                        RegisterRow(
                             Studien.SEITE + s.nct, s.mittel.ifBlank { s.titel }, listOf(s.gebiet, s.grund).filter { it.isNotBlank() }.joinToString("  "),
-                            S.rgStudieBeendet(ab, s.phase, registerDatum(s.abschluss)), if (ab) LocalSignal.current.warn else null,
+                            S.rgTrialEnded(ab, s.phase, registerDate(s.abschluss)), if (ab) LocalSignal.current.warn else null,
                         )
                     }
                 }
@@ -155,29 +155,29 @@ private fun studienModelle(e: Studien.Ergebnis): List<ListenModell?> {
 // ------------------------------------------------------------ Vehicle recalls and investigations
 
 @Composable
-internal fun FahrzeugKarte(state: AppState, symbol: String, firma: String, merker: SeitenMerker? = null) {
-    val zustand = gemerkt<Fahrzeugrueckrufe.Ergebnis?>(merker, "reg/fahrzeuge") { null }
+internal fun VehicleRecallCard(state: AppState, symbol: String, firma: String, merker: SeitenMerker? = null) {
+    val zustand = remembered<Fahrzeugrueckrufe.Ergebnis?>(merker, "reg/fahrzeuge") { null }
     LaunchedEffect(symbol, firma) {
-        if (zustand.value == null) zustand.value = runCatching { state.register.fahrzeuge(firma) }.getOrNull()
+        if (zustand.value == null) zustand.value = runCatching { state.register.fetchVehicleRecalls(firma) }.getOrNull()
     }
     val e = zustand.value
-    val modelle = remember(e) { e?.takeIf { !it.leer }?.let { fahrzeugModelle(it) } }
-    ModellAusgabe(merker, "fz-kopf", modelle?.get(0))
-    ModellAusgabe(merker, "fz-rueck", modelle?.get(1))
-    ModellAusgabe(merker, "fz-unter", modelle?.get(2))
+    val modelle = remember(e) { e?.takeIf { !it.leer }?.let { vehicleListModels(it) } }
+    ModelOutput(merker, "fz-kopf", modelle?.get(0))
+    ModelOutput(merker, "fz-rueck", modelle?.get(1))
+    ModelOutput(merker, "fz-unter", modelle?.get(2))
 }
 
-private fun fahrzeugModelle(e: Fahrzeugrueckrufe.Ergebnis): List<ListenModell?> {
+private fun vehicleListModels(e: Fahrzeugrueckrufe.Ergebnis): List<ListenModell?> {
     val kopf = ListenModell(titel = "", gross = true, kern = null, zeilen = emptyList(), immerOffen = true, kopf = { SectionHeader(S.rgFahrzeugTitel) })
     val rueck = if (e.rueckrufe.isEmpty()) null else ListenModell(
         titel = S.rgRueckrufeTitel, gross = false, info = S.rgFahrzeugInfo,
-        kern = KernZeile(listOf(KernTeil(S.rgRueckrufeKern(e.rueckrufe.size)), KernTeil(S.rgFahrzeuge(Fmt.num(e.fahrzeuge.toDouble(), 0))))),
-        zeilen = Fahrzeugrueckrufe.groesste(e.rueckrufe, e.rueckrufe.size).mapIndexed { zi, r ->
+        kern = KernZeile(listOf(KernTeil(S.rgRecallsCore(e.rueckrufe.size)), KernTeil(S.rgVehicles(Fmt.num(e.fahrzeuge.toDouble(), 0))))),
+        zeilen = Fahrzeugrueckrufe.largestSegments(e.rueckrufe, e.rueckrufe.size).mapIndexed { zi, r ->
             ZeilenDaten("r-${r.nummer}") {
-                MitTrenner(zi > 0) {
-                    RegisterZeile(
-                        Fahrzeugrueckrufe.rueckrufSeite(r.nummer), r.thema.ifBlank { r.nummer },
-                        unten = listOfNotNull(registerDatum(r.tag), r.fahrzeuge.takeIf { it > 0 }?.let { S.rgFahrzeuge(Fmt.num(it.toDouble(), 0)) }).joinToString("  "),
+                WithDivider(zi > 0) {
+                    RegisterRow(
+                        Fahrzeugrueckrufe.recallPageUrl(r.nummer), r.thema.ifBlank { r.nummer },
+                        unten = listOfNotNull(registerDate(r.tag), r.fahrzeuge.takeIf { it > 0 }?.let { S.rgVehicles(Fmt.num(it.toDouble(), 0)) }).joinToString("  "),
                     )
                 }
             }
@@ -185,10 +185,10 @@ private fun fahrzeugModelle(e: Fahrzeugrueckrufe.Ergebnis): List<ListenModell?> 
     )
     val unter = if (e.untersuchungen.isEmpty()) null else ListenModell(
         titel = S.rgUntersuchungenTitel, gross = false, info = if (rueck == null) S.rgFahrzeugInfo else null,
-        kern = KernZeile(listOf(KernTeil(S.rgUntersuchungenKern(e.untersuchungen.size)))),
+        kern = KernZeile(listOf(KernTeil(S.rgProbesCore(e.untersuchungen.size)))),
         zeilen = e.untersuchungen.sortedByDescending { it.tag }.mapIndexed { zi, u ->
             ZeilenDaten("u-${u.nummer}") {
-                MitTrenner(zi > 0) { RegisterZeile(Fahrzeugrueckrufe.untersuchungSeite(u.nummer), u.thema.ifBlank { u.nummer }, unten = S.rgUntersuchungSeit(u.art, registerDatum(u.tag))) }
+                WithDivider(zi > 0) { RegisterRow(Fahrzeugrueckrufe.investigationPageUrl(u.nummer), u.thema.ifBlank { u.nummer }, unten = S.rgProbeSince(u.art, registerDate(u.tag))) }
             }
         },
     )
@@ -198,22 +198,22 @@ private fun fahrzeugModelle(e: Fahrzeugrueckrufe.Ergebnis): List<ListenModell?> 
 // ------------------------------------------------------------ Product recalls
 
 @Composable
-internal fun ProduktKarte(state: AppState, symbol: String, firma: String, merker: SeitenMerker? = null) {
-    val zustand = gemerkt<List<Produktrueckrufe.Rueckruf>?>(merker, "reg/produkte") { null }
+internal fun ProductRecallCard(state: AppState, symbol: String, firma: String, merker: SeitenMerker? = null) {
+    val zustand = remembered<List<Produktrueckrufe.Rueckruf>?>(merker, "reg/produkte") { null }
     LaunchedEffect(symbol, firma) {
-        if (zustand.value == null) zustand.value = runCatching { state.register.produkte(firma) }.getOrNull()
+        if (zustand.value == null) zustand.value = runCatching { state.register.derivativeProducts(firma) }.getOrNull()
     }
     val e = zustand.value
-    val modell = remember(e) { e?.takeIf { it.isNotEmpty() }?.let { produktModell(it) } }
-    ModellAusgabe(merker, "pr-liste", modell)
+    val modell = remember(e) { e?.takeIf { it.isNotEmpty() }?.let { productRecallModel(it) } }
+    ModelOutput(merker, "pr-liste", modell)
 }
 
-private fun produktModell(r: List<Produktrueckrufe.Rueckruf>) = ListenModell(
+private fun productRecallModel(r: List<Produktrueckrufe.Rueckruf>) = ListenModell(
     titel = S.rgProdukteTitel, gross = true, info = S.rgProdukteInfo,
-    kern = KernZeile(listOf(KernTeil(S.rgProdukteKern(r.size)))),
+    kern = KernZeile(listOf(KernTeil(S.rgProductsCore(r.size)))),
     zeilen = r.mapIndexed { zi, x ->
         ZeilenDaten("p-${x.id}") {
-            MitTrenner(zi > 0) { RegisterZeile(x.adresse, x.produkt, unten = listOf(registerDatum(x.tag), x.gefahr).filter { it.isNotBlank() }.joinToString("  ")) }
+            WithDivider(zi > 0) { RegisterRow(x.adresse, x.produkt, unten = listOf(registerDate(x.tag), x.gefahr).filter { it.isNotBlank() }.joinToString("  ")) }
         }
     },
 )
@@ -221,8 +221,8 @@ private fun produktModell(r: List<Produktrueckrufe.Rueckruf>) = ListenModell(
 // ------------------------------------------------------------ Consumer complaints (link only)
 
 @Composable
-internal fun BeschwerdenKarte(firma: String, merker: SeitenMerker? = null) {
-    val adresse = remember(firma) { app.tryfolio.market.Verbraucherbeschwerden.adresse(firma) }
+internal fun ComplaintsCard(firma: String, merker: SeitenMerker? = null) {
+    val adresse = remember(firma) { app.tryfolio.market.Verbraucherbeschwerden.addressFrom(firma) }
     val modell = remember(adresse) {
         adresse?.let { a ->
             ListenModell(
@@ -234,20 +234,20 @@ internal fun BeschwerdenKarte(firma: String, merker: SeitenMerker? = null) {
             )
         }
     }
-    ModellAusgabe(merker, "bs-link", modell)
+    ModelOutput(merker, "bs-link", modell)
 }
 
-internal fun LazyListScope.registerAbschnitte(merker: SeitenMerker, studien: Boolean, fahrzeuge: Boolean, produkte: Boolean, beschwerden: Boolean = false) {
-    if (beschwerden) listenAbschnitt(merker, "bs-link")
+internal fun LazyListScope.registerSections(merker: SeitenMerker, studien: Boolean, fahrzeuge: Boolean, produkte: Boolean, beschwerden: Boolean = false) {
+    if (beschwerden) listSection(merker, "bs-link")
     if (studien) {
-        listenAbschnitt(merker, "stu-kopf")
-        listenAbschnitt(merker, "stu-bald")
-        listenAbschnitt(merker, "stu-fertig")
+        listSection(merker, "stu-kopf")
+        listSection(merker, "stu-bald")
+        listSection(merker, "stu-fertig")
     }
     if (fahrzeuge) {
-        listenAbschnitt(merker, "fz-kopf")
-        listenAbschnitt(merker, "fz-rueck")
-        listenAbschnitt(merker, "fz-unter")
+        listSection(merker, "fz-kopf")
+        listSection(merker, "fz-rueck")
+        listSection(merker, "fz-unter")
     }
-    if (produkte) listenAbschnitt(merker, "pr-liste")
+    if (produkte) listSection(merker, "pr-liste")
 }

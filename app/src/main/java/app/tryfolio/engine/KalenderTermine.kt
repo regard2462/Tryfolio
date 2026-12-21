@@ -74,18 +74,18 @@ object KalenderTermine {
 
     // Local time of another zone in minutes since midnight in New York on the same day. Daylight saving times start and end on
     // different days in Europe and the USA; with fixed minutes the display was off by one hour in March and from the end of October to the beginning of November.
-    internal fun minuteNy(tag: LocalDate, zone: String, stunde: Int, minute: Int): Int {
+    internal fun newYorkMinute(tag: LocalDate, zone: String, stunde: Int, minute: Int): Int {
         val ny = LocalDateTime.of(tag, LocalTime.of(stunde, minute)).atZone(ZoneId.of(zone)).withZoneSameInstant(ZoneId.of("America/New_York"))
         return ny.hour * 60 + ny.minute
     }
 
-    private fun termin(tag: LocalDate, art: TradeCalendar.MakroArt): TradeCalendar.Makro {
+    private fun dateOfEvent(tag: LocalDate, art: TradeCalendar.MakroArt): TradeCalendar.Makro {
         val (minute, land, name) = when (art) {
             TradeCalendar.MakroArt.FED -> Triple<Int?, String, String>(FED_MINUTE, "United States", "Fed Interest Rate Decision")
-            TradeCalendar.MakroArt.EZB -> Triple<Int?, String, String>(minuteNy(tag, "Europe/Berlin", 14, 15), "Euro Zone", "ECB Interest Rate Decision")
-            TradeCalendar.MakroArt.BOE -> Triple<Int?, String, String>(minuteNy(tag, "Europe/London", 12, 0), "United Kingdom", "BoE Interest Rate Decision")
+            TradeCalendar.MakroArt.EZB -> Triple<Int?, String, String>(newYorkMinute(tag, "Europe/Berlin", 14, 15), "Euro Zone", "ECB Interest Rate Decision")
+            TradeCalendar.MakroArt.BOE -> Triple<Int?, String, String>(newYorkMinute(tag, "Europe/London", 12, 0), "United Kingdom", "BoE Interest Rate Decision")
             TradeCalendar.MakroArt.BOJ -> Triple<Int?, String, String>(null, "Japan", "BoJ Interest Rate Decision")
-            TradeCalendar.MakroArt.SNB -> Triple<Int?, String, String>(minuteNy(tag, "Europe/Zurich", 9, 30), "Switzerland", "SNB Interest Rate Decision")
+            TradeCalendar.MakroArt.SNB -> Triple<Int?, String, String>(newYorkMinute(tag, "Europe/Zurich", 9, 30), "Switzerland", "SNB Interest Rate Decision")
             TradeCalendar.MakroArt.CPI -> Triple<Int?, String, String>(CPI_MINUTE, "United States", "CPI")
         }
         return TradeCalendar.Makro(tag, art, NasdaqKalender.Wirtschaftstermin(tag.toEpochDay(), minute, land, name, null, null, null))
@@ -93,46 +93,46 @@ object KalenderTermine {
 
     // All fixed dates, sorted by day and type.
     val MAKRO: List<TradeCalendar.Makro> = (
-        FED.map { termin(it, TradeCalendar.MakroArt.FED) } + EZB.map { termin(it, TradeCalendar.MakroArt.EZB) } +
-            BOE.map { termin(it, TradeCalendar.MakroArt.BOE) } + BOJ.map { termin(it, TradeCalendar.MakroArt.BOJ) } +
-            SNB.map { termin(it, TradeCalendar.MakroArt.SNB) } + CPI.map { termin(it, TradeCalendar.MakroArt.CPI) }
+        FED.map { dateOfEvent(it, TradeCalendar.MakroArt.FED) } + EZB.map { dateOfEvent(it, TradeCalendar.MakroArt.EZB) } +
+            BOE.map { dateOfEvent(it, TradeCalendar.MakroArt.BOE) } + BOJ.map { dateOfEvent(it, TradeCalendar.MakroArt.BOJ) } +
+            SNB.map { dateOfEvent(it, TradeCalendar.MakroArt.SNB) } + CPI.map { dateOfEvent(it, TradeCalendar.MakroArt.CPI) }
         ).sortedWith(compareBy({ it.datum }, { it.art }))
 
     // Dates from the economic calendar plus fixed dates where the economic calendar has nothing of this type on this day.
-    fun mitFesten(netz: List<TradeCalendar.Makro>): List<TradeCalendar.Makro> {
+    fun withFixedEvents(netz: List<TradeCalendar.Makro>): List<TradeCalendar.Makro> {
         val belegt = netz.mapTo(HashSet()) { it.datum to it.art }
         return netz + MAKRO.filter { (it.datum to it.art) !in belegt }
     }
 
     // Exchanges that count in the calendar: USA and Germany always, plus the countries of the held securities, as far as the code
     // knows their exchange calendar. Order: USA, Germany, then the others by code.
-    fun boersen(gehalten: Set<String>): List<String> =
+    fun relevantExchanges(gehalten: Set<String>): List<String> =
         (setOf("US", "DE") + gehalten.filter { it in MIT_KALENDER }).sortedWith(compareBy({ if (it == "US") 0 else if (it == "DE") 1 else 2 }, { it }))
 
     private val MIT_KALENDER = setOf("US", "DE", "GB", "JP", "FR", "NL", "BE", "PT")
 
     // Shortened trading day; rules for the USA (Boersenzeiten.verkuerzt), Xetra from the announcement.
-    fun verkuerzt(land: String, datum: LocalDate): Boolean {
+    fun isShortenedDay(land: String, datum: LocalDate): Boolean {
         if (datum.dayOfWeek == DayOfWeek.SATURDAY || datum.dayOfWeek == DayOfWeek.SUNDAY) return false
-        return Boersenzeiten.verkuerzt(land, datum) || (land == "DE" && datum in KURZ_DE)
+        return Boersenzeiten.isShortenedDay(land, datum) || (land == "DE" && datum in KURZ_DE)
     }
 
     // Weekday exchanges that are closed on this day
-    fun geschlossen(datum: LocalDate, gehalten: Set<String>): List<String> {
+    fun closedExchanges(datum: LocalDate, gehalten: Set<String>): List<String> {
         if (datum.dayOfWeek == DayOfWeek.SATURDAY || datum.dayOfWeek == DayOfWeek.SUNDAY) return emptyList()
-        return boersen(gehalten).filter { Boersenzeiten.feiertag(it, datum) }
+        return relevantExchanges(gehalten).filter { Boersenzeiten.isHoliday(it, datum) }
     }
 
     // Exchanges with shortened trading on this day
-    fun kurz(datum: LocalDate, gehalten: Set<String>): List<String> = boersen(gehalten).filter { verkuerzt(it, datum) }
+    fun shortForm(datum: LocalDate, gehalten: Set<String>): List<String> = relevantExchanges(gehalten).filter { isShortenedDay(it, datum) }
 
     // Day with a closed or shortened exchange among the relevant ones
-    fun auffaellig(datum: LocalDate, gehalten: Set<String>): Boolean = geschlossen(datum, gehalten).isNotEmpty() || kurz(datum, gehalten).isNotEmpty()
+    fun isNotable(datum: LocalDate, gehalten: Set<String>): Boolean = closedExchanges(datum, gehalten).isNotEmpty() || shortForm(datum, gehalten).isNotEmpty()
 
     // Reason for the closure (holiday name) for USA and Germany; otherwise null
-    fun anlass(land: String, datum: LocalDate, deutsch: Boolean): String? {
+    fun jumpTrigger(land: String, datum: LocalDate, deutsch: Boolean): String? {
         val j = datum.year
-        val o = Boersenzeiten.ostern(j)
+        val o = Boersenzeiten.easterSunday(j)
         fun md(m: Int, t: Int) = datum.monthValue == m && datum.dayOfMonth == t
         return when (land) {
             "US" -> when {

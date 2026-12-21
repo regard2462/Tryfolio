@@ -28,46 +28,46 @@ class Fassung088SecFormenTest {
     private val logic = """{"name":"LogicMark, Inc.","filings":{"recent":{"accessionNumber":["0001213900-26-109852","0001213900-26-109112","0001213900-26-092906","0001213900-26-091543","0001213900-26-090432","0001213900-26-089426","0001213900-26-084707"],"filingDate":["2026-10-15","2026-10-13","2026-08-24","2026-08-19","2026-08-17","2026-08-14","2026-08-03"],"form":["15-12G","8-K","DEFM14A","10-Q","NT 10-Q","SC 13E3","425"],"items":["","2.01,3.03,5.01,5.02,5.03,9.01","","","","",""],"primaryDocument":["ea0308102-1512g_logicmark.htm","ea0308260-8k_logic.htm","ea0302962-defm14a_logicmark.htm","ea0299619-10q_logic.htm","ea0302310-nt10k_logicmark.htm","ea0301878-sc13e3_logic.htm","ea0300342-8k425_logicmar.htm"]}}}"""
 
     // List up to the reference date, as it was available then (later rows of the excerpts are dropped)
-    private fun liste(json: String, heute: LocalDate) = AchtK.meldungen(json).filter { it.eingang <= heute.toString() }
+    private fun listOfItems(json: String, heute: LocalDate) = AchtK.messagesOf(json).filter { it.eingang <= heute.toString() }
 
-    private fun warn(json: String, heute: LocalDate, details: Map<String, AchtK.Detail> = emptyMap()) =
-        AchtK.warnzeichen(liste(json, heute), heute, emptyMap(), details)
+    private fun warningStrength(json: String, heute: LocalDate, details: Map<String, AchtK.Detail> = emptyMap()) =
+        AchtK.warningFlagsCard(listOfItems(json, heute), heute, emptyMap(), details)
 
-    private fun art(w: List<AchtK.Warnzeichen>, a: Art) = w.filter { it.art == a }
+    private fun kindFor(w: List<AchtK.Warnzeichen>, a: Art) = w.filter { it.art == a }
 
     // ------------------------------------------------------------ Apple: no warning signs
 
     @Test
-    fun appleHatNichtsTrotz25NseUndPx14a6g() {
+    fun appleHasNothingDespite25NseAndPx14a6g() {
         val heute = LocalDate.of(2026, 12, 7)
-        val w = warn(apple, heute)
+        val w = warningStrength(apple, heute)
         // 25-NSE (bonds) without accompanying listing filing: no warning sign
         assertTrue(w.toString(), w.isEmpty())
-        assertEquals(0, AchtK.anzahl(w))
-        val z = AchtK.zusatz(liste(apple, heute), heute)
+        assertEquals(0, AchtK.countOf(w))
+        val z = AchtK.extrasOf(listOfItems(apple, heute), heute)
         assertEquals(1, z.px)
         assertEquals("2026-01-22", z.pxLetzte?.eingang)
         assertEquals(0, z.briefe)
     }
 
     @Test
-    fun appleRoutineZaehltNichtMit() {
+    fun appleRoutineDoesNotCount() {
         // End of 2024: amendment of the articles (8-K 5.03) and S-3ASR are there but do not count
         val heute = LocalDate.of(2025, 1, 10)
-        val w = warn(apple, heute)
+        val w = warningStrength(apple, heute)
         assertEquals(setOf(Art.SATZUNG, Art.SHELF), w.map { it.art }.toSet())
-        assertEquals(0, AchtK.anzahl(w))
-        assertEquals(0, AchtK.schwereAnzahl(w))
-        assertTrue(art(w, Art.SHELF).single().detail!!.routine)
+        assertEquals(0, AchtK.countOf(w))
+        assertEquals(0, AchtK.severeCount(w))
+        assertTrue(kindFor(w, Art.SHELF).single().detail!!.routine)
     }
 
     // ------------------------------------------------------------ Super Micro: late reports
 
     @Test
-    fun superMicroVerspaeteteBerichte() {
+    fun superMicroLateReports() {
         val heute = LocalDate.of(2025, 3, 1)
-        val w = warn(smci, heute)
-        val nt = art(w, Art.VERSPAETET)
+        val w = warningStrength(smci, heute)
+        val nt = kindFor(w, Art.VERSPAETET)
         assertEquals(listOf("2025-02-11", "2024-11-13", "2024-08-30"), nt.map { it.tag })
         // NT 10-Q of 11.2.2025: the 10-Q came on 25.2. (within 35 days)
         assertTrue(nt[0].detail!!.nachgereicht)
@@ -77,28 +77,28 @@ class Fassung088SecFormenTest {
         assertTrue(nt[1].detail!!.ernst)
         assertTrue(nt[2].detail!!.ernst)
         assertEquals("NT 10-K", nt[2].detail!!.form)
-        assertTrue(AchtK.schwer(nt[2]))
-        assertFalse(AchtK.schwer(nt[0]))
+        assertTrue(AchtK.isSevere(nt[2]))
+        assertFalse(AchtK.isSevere(nt[0]))
         // severe: four listing filings (3.01) and two missing reports
-        assertEquals(6, AchtK.schwereAnzahl(w))
+        assertEquals(6, AchtK.severeCount(w))
         // Private placement (8-K 3.02) is one row with number
-        val p = art(w, Art.PRIVATPLATZIERUNG).single()
+        val p = kindFor(w, Art.PRIVATPLATZIERUNG).single()
         assertEquals(1, p.detail!!.anzahl)
         // Articles filing without read text: articles, does not count
-        assertEquals(1, art(w, Art.SATZUNG).size)
-        assertFalse(AchtK.zaehlt(art(w, Art.SATZUNG).single()))
+        assertEquals(1, kindFor(w, Art.SATZUNG).size)
+        assertFalse(AchtK.countsMetric(kindFor(w, Art.SATZUNG).single()))
     }
 
     @Test
-    fun ntOhneBerichtNachDerFristIstErnstUndVorDerFristNicht() {
+    fun ntWithoutReportSeriousAfterDeadlineNotBefore() {
         // Mullen: NT 10-Q of 16.5.2025, the 10-Q came on 20.5.2025
         val heute = LocalDate.of(2025, 7, 10)
-        val w = warn(mullen, heute)
-        val nt = art(w, Art.VERSPAETET)
+        val w = warningStrength(mullen, heute)
+        val nt = kindFor(w, Art.VERSPAETET)
         assertEquals(listOf("2025-05-16", "2025-02-14", "2024-12-30"), nt.map { it.tag })
         assertTrue(nt.all { it.detail!!.nachgereicht && !it.detail!!.ernst })
         // Shortly after the NT without report: not serious yet (grace period running)
-        val frueh = AchtK.formWarnzeichen(liste(mullen, LocalDate.of(2025, 5, 18)).filter { it.accession != "0001437749-25-017812" }, LocalDate.of(2025, 5, 18))
+        val frueh = AchtK.formWarnings(listOfItems(mullen, LocalDate.of(2025, 5, 18)).filter { it.accession != "0001437749-25-017812" }, LocalDate.of(2025, 5, 18))
         val ntFrueh = frueh.single { it.art == Art.VERSPAETET && it.tag == "2025-05-16" }
         assertFalse(ntFrueh.detail!!.nachgereicht)
         assertFalse(ntFrueh.detail!!.ernst)
@@ -107,40 +107,40 @@ class Fassung088SecFormenTest {
     // ------------------------------------------------------------ Mullen: reverse split, private placement, employee shares
 
     @Test
-    fun reverseSplitEntstehtAusDerGelesenenSatzungsmeldung() {
+    fun reverseSplitFromReadCharterFiling() {
         val heute = LocalDate.of(2025, 7, 10)
         val details = mapOf(
             AchtK.detailKey("0001829126-25-004146", Art.SATZUNG) to AchtK.Detail(reverse = true, umkehr = 10),
             AchtK.detailKey("0001829126-25-002594", Art.SATZUNG) to AchtK.Detail(),
         )
-        val w = warn(mullen, heute, details)
-        val rs = art(w, Art.REVERSE_SPLIT)
+        val w = warningStrength(mullen, heute, details)
+        val rs = kindFor(w, Art.REVERSE_SPLIT)
         assertEquals(listOf("2025-06-02"), rs.map { it.tag })
-        assertTrue(AchtK.zaehlt(rs.single()))
-        assertFalse(AchtK.schwer(rs.single()))
+        assertTrue(AchtK.countsMetric(rs.single()))
+        assertFalse(AchtK.isSevere(rs.single()))
         // the read filing without consolidation remains an amendment of the articles, unread ones too
-        val satz = art(w, Art.SATZUNG).map { it.tag }
+        val satz = kindFor(w, Art.SATZUNG).map { it.tag }
         assertTrue("2025-04-11" in satz && "2025-02-18" in satz)
         assertFalse("2025-06-02" in satz)
     }
 
     @Test
-    fun privatplatzierungenSindEineZeileMitZahl() {
+    fun privatePlacementsAreOneRowWithCount() {
         val heute = LocalDate.of(2025, 7, 10)
-        val w = warn(mullen, heute)
-        val p = art(w, Art.PRIVATPLATZIERUNG).single()
+        val w = warningStrength(mullen, heute)
+        val p = kindFor(w, Art.PRIVATPLATZIERUNG).single()
         assertEquals(14, p.detail!!.anzahl)
-        assertTrue(AchtK.zaehlt(p))
+        assertTrue(AchtK.countsMetric(p))
         // S-8: routine, does not count
-        val s8 = art(w, Art.MITARBEITERAKTIEN).single()
+        val s8 = kindFor(w, Art.MITARBEITERAKTIEN).single()
         assertEquals("2025-06-03", s8.tag)
-        assertFalse(AchtK.zaehlt(s8))
+        assertFalse(AchtK.countsMetric(s8))
     }
 
     @Test
-    fun schriftwechselUndLetzterBrief() {
+    fun correspondenceAndLastLetter() {
         val heute = LocalDate.of(2025, 7, 10)
-        val z = AchtK.zusatz(liste(mullen, heute), heute)
+        val z = AchtK.extrasOf(listOfItems(mullen, heute), heute)
         assertEquals(8, z.corresp)
         assertEquals(8, z.upload)
         assertEquals(16, z.briefe)
@@ -149,103 +149,103 @@ class Fassung088SecFormenTest {
     }
 
     @Test
-    fun umbauAusItem205() {
+    fun restructuringFromItem205() {
         val heute = LocalDate.of(2025, 12, 1)
-        val w = warn(bollinger, heute)
-        val u = art(w, Art.RESTRUKTURIERUNG)
+        val w = warningStrength(bollinger, heute)
+        val u = kindFor(w, Art.RESTRUKTURIERUNG)
         assertEquals(listOf("2025-11-26"), u.map { it.tag })
-        assertTrue(AchtK.zaehlt(u.single()))
+        assertTrue(AchtK.countsMetric(u.single()))
     }
 
     // ------------------------------------------------------------ Dragonfly: shelf, 424B5, delisting in the merger
 
     @Test
-    fun ende2022DelistingDurchZusammenschlussZaehltNicht() {
+    fun end2022MergerDelistingDoesNotCount() {
         // 25-NSE of 7.10.2022 belongs to the completion of the merger (8-K 2.01 and 5.01 of 11.10.2022): no warning sign
-        val w = warn(dragon, LocalDate.of(2022, 12, 1))
-        assertTrue(art(w, Art.ABMELDUNG).isEmpty())
+        val w = warningStrength(dragon, LocalDate.of(2022, 12, 1))
+        assertTrue(kindFor(w, Art.ABMELDUNG).isEmpty())
     }
 
     @Test
-    fun dragonflyKapitalerhoehungen() {
+    fun dragonflyCapitalIncreases() {
         val heute = LocalDate.of(2026, 12, 7)
-        val w = warn(dragon, heute)
-        val shelf = art(w, Art.SHELF).single()
+        val w = warningStrength(dragon, heute)
+        val shelf = kindFor(w, Art.SHELF).single()
         assertEquals("2026-11-20", shelf.tag)
         assertEquals("S-3", shelf.detail!!.form)
-        assertTrue(AchtK.zaehlt(shelf))
-        val ang = art(w, Art.AKTIENANGEBOT).single()
+        assertTrue(AchtK.countsMetric(shelf))
+        val ang = kindFor(w, Art.AKTIENANGEBOT).single()
         assertEquals(1, ang.detail!!.anzahl)
-        assertTrue(AchtK.zaehlt(ang))
-        assertEquals(1, art(w, Art.PRIVATPLATZIERUNG).single().detail!!.anzahl)
-        assertEquals(3, AchtK.kapitalMeldungen(w, heute))
+        assertTrue(AchtK.countsMetric(ang))
+        assertEquals(1, kindFor(w, Art.PRIVATPLATZIERUNG).single().detail!!.anzahl)
+        assertEquals(3, AchtK.capitalFilingCount(w, heute))
         // S-8 of the last twelve months: routine
-        assertFalse(AchtK.zaehlt(art(w, Art.MITARBEITERAKTIEN).single()))
+        assertFalse(AchtK.countsMetric(kindFor(w, Art.MITARBEITERAKTIEN).single()))
         // 8-K 3.01 remain delisting indications (severe)
-        assertEquals(4, art(w, Art.DELISTING).size)
+        assertEquals(4, kindFor(w, Art.DELISTING).size)
     }
 
     // ------------------------------------------------------------ LogicMark: Form 15 after takeover
 
     @Test
-    fun form15NachUebernahmeZaehltNicht() {
+    fun form15AfterAcquisitionDoesNotCount() {
         val heute = LocalDate.of(2026, 12, 7)
-        val w = warn(logic, heute)
-        assertTrue(art(w, Art.ABMELDUNG).isEmpty())
+        val w = warningStrength(logic, heute)
+        assertTrue(kindFor(w, Art.ABMELDUNG).isEmpty())
         // NT 10-Q of 17.8.2026, the 10-Q came on 19.8.
-        val nt = art(w, Art.VERSPAETET).single()
+        val nt = kindFor(w, Art.VERSPAETET).single()
         assertTrue(nt.detail!!.nachgereicht)
     }
 
     // ------------------------------------------------------------ synthetic: Form 15 and 25
 
-    private fun synth(vararg zeilen: Triple<String, String, String>): List<AchtK.Meldung> =
+    private fun synthFiling(vararg zeilen: Triple<String, String, String>): List<AchtK.Meldung> =
         zeilen.mapIndexed { i, (tag, form, items) ->
             AchtK.Meldung("0000000000-26-%06d".format(i), form, tag, items.split(',').filter { it.isNotEmpty() }.toSet(), "x.htm")
         }
 
     @Test
-    fun form15OhneWeitereBerichteIstEinSchwerWarnzeichen() {
+    fun form15WithoutFurtherReportsIsSevereWarning() {
         val heute = LocalDate.of(2026, 12, 7)
-        val liste = synth(Triple("2026-09-01", "15-12G", ""), Triple("2026-05-01", "10-Q", ""))
-        val w = AchtK.formWarnzeichen(liste, heute)
+        val liste = synthFiling(Triple("2026-09-01", "15-12G", ""), Triple("2026-05-01", "10-Q", ""))
+        val w = AchtK.formWarnings(liste, heute)
         assertEquals(listOf(Art.ABMELDUNG), w.map { it.art })
-        assertTrue(AchtK.schwer(w.single()) && AchtK.zaehlt(w.single()))
+        assertTrue(AchtK.isSevere(w.single()) && AchtK.countsMetric(w.single()))
         // If the company keeps reporting afterwards (10-K after more than 30 days), Form 15 concerned only one class of security
-        val weiter = synth(Triple("2026-11-01", "10-K", ""), Triple("2026-09-01", "15-12G", ""))
-        assertTrue(AchtK.formWarnzeichen(weiter, heute).isEmpty())
+        val weiter = synthFiling(Triple("2026-11-01", "10-K", ""), Triple("2026-09-01", "15-12G", ""))
+        assertTrue(AchtK.formWarnings(weiter, heute).isEmpty())
     }
 
     @Test
-    fun form25ZaehltNurMitNotierungsmeldung() {
+    fun form25CountsOnlyWithListingFiling() {
         val heute = LocalDate.of(2026, 12, 7)
-        val ohne = synth(Triple("2026-09-01", "25-NSE", ""))
-        assertTrue(AchtK.formWarnzeichen(ohne, heute).isEmpty())
-        val mit = synth(Triple("2026-09-01", "25-NSE", ""), Triple("2026-08-28", "8-K", "3.01,9.01"))
-        assertEquals(listOf(Art.ABMELDUNG), AchtK.formWarnzeichen(mit, heute).map { it.art })
+        val ohne = synthFiling(Triple("2026-09-01", "25-NSE", ""))
+        assertTrue(AchtK.formWarnings(ohne, heute).isEmpty())
+        val mit = synthFiling(Triple("2026-09-01", "25-NSE", ""), Triple("2026-08-28", "8-K", "3.01,9.01"))
+        assertEquals(listOf(Art.ABMELDUNG), AchtK.formWarnings(mit, heute).map { it.art })
         // 25-NSE and Form 25 within 45 days are one case
-        val doppelt = synth(Triple("2026-09-10", "25", ""), Triple("2026-09-01", "25-NSE", ""), Triple("2026-08-28", "8-K", "3.01"))
-        assertEquals(1, AchtK.formWarnzeichen(doppelt, heute).size)
+        val doppelt = synthFiling(Triple("2026-09-10", "25", ""), Triple("2026-09-01", "25-NSE", ""), Triple("2026-08-28", "8-K", "3.01"))
+        assertEquals(1, AchtK.formWarnings(doppelt, heute).size)
     }
 
     @Test
-    fun grosseFirmaMitWenigenAngebotenZaehltNicht() {
+    fun largeCompanyWithFewOfferingsDoesNotCount() {
         val heute = LocalDate.of(2026, 12, 7)
-        val grosse = synth(Triple("2026-03-01", "424B5", ""), Triple("2026-02-01", "424B5", ""), Triple("2025-12-20", "S-3ASR", ""))
-        val a = AchtK.formWarnzeichen(grosse, heute).single { it.art == Art.AKTIENANGEBOT }
-        assertFalse(AchtK.zaehlt(a))
-        val viele = synth(Triple("2026-04-01", "424B5", ""), Triple("2026-03-01", "424B5", ""), Triple("2026-02-01", "424B5", ""), Triple("2025-12-20", "S-3ASR", ""))
-        assertTrue(AchtK.zaehlt(AchtK.formWarnzeichen(viele, heute).single { it.art == Art.AKTIENANGEBOT }))
+        val grosse = synthFiling(Triple("2026-03-01", "424B5", ""), Triple("2026-02-01", "424B5", ""), Triple("2025-12-20", "S-3ASR", ""))
+        val a = AchtK.formWarnings(grosse, heute).single { it.art == Art.AKTIENANGEBOT }
+        assertFalse(AchtK.countsMetric(a))
+        val viele = synthFiling(Triple("2026-04-01", "424B5", ""), Triple("2026-03-01", "424B5", ""), Triple("2026-02-01", "424B5", ""), Triple("2025-12-20", "S-3ASR", ""))
+        assertTrue(AchtK.countsMetric(AchtK.formWarnings(viele, heute).single { it.art == Art.AKTIENANGEBOT }))
     }
 
     @Test
-    fun arten8kMitNeuenItems() {
+    fun types8kWithNewItems() {
         val m = AchtK.Meldung("a", "8-K", "2026-01-01", setOf("1.05", "2.05", "5.03", "3.02", "9.01"), "x.htm")
-        assertEquals(setOf(Art.CYBER, Art.RESTRUKTURIERUNG, Art.SATZUNG, Art.PRIVATPLATZIERUNG), AchtK.arten(m).toSet())
+        assertEquals(setOf(Art.CYBER, Art.RESTRUKTURIERUNG, Art.SATZUNG, Art.PRIVATPLATZIERUNG), AchtK.kindsOf(m).toSet())
         val c = AchtK.Meldung("b", "8-K", "2026-01-01", setOf("1.05"), "x.htm")
-        val w = AchtK.warnzeichen(listOf(c), LocalDate.of(2026, 6, 1), emptyMap())
+        val w = AchtK.warningFlagsCard(listOf(c), LocalDate.of(2026, 6, 1), emptyMap())
         assertEquals(listOf(Art.CYBER), w.map { it.art })
-        assertTrue(AchtK.zaehlt(w.single()))
+        assertTrue(AchtK.countsMetric(w.single()))
     }
 
     // ------------------------------------------------------------ Text of an articles filing (synthetic)
@@ -253,92 +253,92 @@ class Fassung088SecFormenTest {
     private fun html(vararg absaetze: String) = "<html><body>" + absaetze.joinToString("") { "<p>$it</p>" } + "</body></html>"
 
     @Test
-    fun reverseSplitAusDemText() {
-        val d = AchtKDetail.satzung(html(
+    fun reverseSplitFromText() {
+        val d = AchtKDetail.parseBylawChange(html(
             "Item 3.03 Material Modification to Rights of Security Holders.",
             "Item 5.03 Amendments to Articles of Incorporation or Bylaws; Change in Fiscal Year.",
             "On June 2, 2025, the Company filed a Certificate of Amendment to effect a 1-for-10 reverse stock split of its issued and outstanding common stock.",
         ))
         assertTrue(d.reverse)
         assertEquals(10, d.umkehr)
-        val w = AchtKDetail.satzung(html("Item 5.03 Amendments to Articles of Incorporation or Bylaws; Change in Fiscal Year.", "The Board approved a one-for-twenty-five reverse split of the common shares."))
+        val w = AchtKDetail.parseBylawChange(html("Item 5.03 Amendments to Articles of Incorporation or Bylaws; Change in Fiscal Year.", "The Board approved a one-for-twenty-five reverse split of the common shares."))
         assertTrue(w.reverse)
         assertEquals(25, w.umkehr)
-        val ohneZahl = AchtKDetail.satzung(html("Item 5.03 Amendments to Articles of Incorporation or Bylaws; Change in Fiscal Year.", "The Company effected a reverse stock split at a ratio to be set by the Board."))
+        val ohneZahl = AchtKDetail.parseBylawChange(html("Item 5.03 Amendments to Articles of Incorporation or Bylaws; Change in Fiscal Year.", "The Company effected a reverse stock split at a ratio to be set by the Board."))
         assertTrue(ohneZahl.reverse)
         assertEquals(0, ohneZahl.umkehr)
     }
 
     @Test
-    fun satzungOhneZusammenlegungIstKeinReverseSplit() {
-        assertFalse(AchtKDetail.satzung(html("Item 5.03 Amendments to Articles of Incorporation or Bylaws; Change in Fiscal Year.", "The Board amended Section 2.2 of the Bylaws to change the number of directors.")).reverse)
-        assertFalse(AchtKDetail.satzung(html("Item 5.03 Amendments to Articles of Incorporation or Bylaws; Change in Fiscal Year.", "The Company effected a 2-for-1 forward stock split.")).reverse)
+    fun charterWithoutConsolidationIsNoReverseSplit() {
+        assertFalse(AchtKDetail.parseBylawChange(html("Item 5.03 Amendments to Articles of Incorporation or Bylaws; Change in Fiscal Year.", "The Board amended Section 2.2 of the Bylaws to change the number of directors.")).reverse)
+        assertFalse(AchtKDetail.parseBylawChange(html("Item 5.03 Amendments to Articles of Incorporation or Bylaws; Change in Fiscal Year.", "The Company effected a 2-for-1 forward stock split.")).reverse)
     }
 
     // ------------------------------------------------------------ Dilution in the balance
 
-    private fun punkte(f: BullBear.Fakten) = BullBear.auswerten(f, emptyList(), 0L)
+    private fun pointsOf(f: BullBear.Fakten) = BullBear.evaluate(f, emptyList(), 0L)
 
     @Test
-    fun aktienzahlSteigtDeutlichIstEinBearPunkt() {
-        val p = punkte(BullBear.Fakten(aktienPlus = 6.2)).single { it.kennzahl == BullBear.Kennzahl.VERWAESSERUNG }
+    fun sharpShareCountRiseIsBearPoint() {
+        val p = pointsOf(BullBear.Fakten(aktienPlus = 6.2)).single { it.kennzahl == BullBear.Kennzahl.VERWAESSERUNG }
         assertEquals(BullBear.Seite.BEAR, p.seite)
         assertEquals(6.2, p.werte[0], 1e-9)
-        assertTrue(punkte(BullBear.Fakten(aktienPlus = 4.0)).none { it.kennzahl == BullBear.Kennzahl.VERWAESSERUNG })
+        assertTrue(pointsOf(BullBear.Fakten(aktienPlus = 4.0)).none { it.kennzahl == BullBear.Kennzahl.VERWAESSERUNG })
         // with a registered capital measure from as little as 3 %
-        assertTrue(punkte(BullBear.Fakten(aktienPlus = 4.0, kapitalMeldungen = 2)).any { it.kennzahl == BullBear.Kennzahl.VERWAESSERUNG })
-        assertTrue(punkte(BullBear.Fakten(aktienPlus = 2.9, kapitalMeldungen = 2)).none { it.kennzahl == BullBear.Kennzahl.VERWAESSERUNG })
-        assertTrue(punkte(BullBear.Fakten(aktienPlus = -3.0, kapitalMeldungen = 2)).none { it.kennzahl == BullBear.Kennzahl.VERWAESSERUNG })
-        assertTrue(punkte(BullBear.Fakten()).none { it.kennzahl == BullBear.Kennzahl.VERWAESSERUNG })
+        assertTrue(pointsOf(BullBear.Fakten(aktienPlus = 4.0, kapitalMeldungen = 2)).any { it.kennzahl == BullBear.Kennzahl.VERWAESSERUNG })
+        assertTrue(pointsOf(BullBear.Fakten(aktienPlus = 2.9, kapitalMeldungen = 2)).none { it.kennzahl == BullBear.Kennzahl.VERWAESSERUNG })
+        assertTrue(pointsOf(BullBear.Fakten(aktienPlus = -3.0, kapitalMeldungen = 2)).none { it.kennzahl == BullBear.Kennzahl.VERWAESSERUNG })
+        assertTrue(pointsOf(BullBear.Fakten()).none { it.kennzahl == BullBear.Kennzahl.VERWAESSERUNG })
         // Banks build up capital, that is part of the business there
-        assertTrue(punkte(BullBear.Fakten(aktienPlus = 9.0, branche = "Financial Services", industrie = "Banks - Regional")).none { it.kennzahl == BullBear.Kennzahl.VERWAESSERUNG })
+        assertTrue(pointsOf(BullBear.Fakten(aktienPlus = 9.0, branche = "Financial Services", industrie = "Banks - Regional")).none { it.kennzahl == BullBear.Kennzahl.VERWAESSERUNG })
     }
 
     @Test
-    fun verwaesserungErsetztDieSchlagzeilenZurKapitalerhoehung() {
+    fun dilutionReplacesCapitalIncreaseHeadlines() {
         val f = BullBear.Fakten(aktienPlus = 8.0)
-        assertTrue(BullBear.Thema.KAPITALERHOEHUNG in BullBear.doppelteThemen(setOf(BullBear.Kennzahl.VERWAESSERUNG), f))
-        assertTrue(BullBear.Thema.KAPITALERHOEHUNG !in BullBear.doppelteThemen(emptySet(), f))
+        assertTrue(BullBear.Thema.KAPITALERHOEHUNG in BullBear.duplicateTopics(setOf(BullBear.Kennzahl.VERWAESSERUNG), f))
+        assertTrue(BullBear.Thema.KAPITALERHOEHUNG !in BullBear.duplicateTopics(emptySet(), f))
     }
 
     @Test
-    fun warnThemenKennenNeueSchwereArten() {
-        assertEquals(setOf(BullBear.Thema.BILANZ, BullBear.Thema.PLEITE), BullBear.warnThemen(listOf("VERSPAETET", "ABMELDUNG")))
+    fun warningTopicsKnowNewSevereTypes() {
+        assertEquals(setOf(BullBear.Thema.BILANZ, BullBear.Thema.PLEITE), BullBear.warningTopics(listOf("VERSPAETET", "ABMELDUNG")))
     }
 
     @Test
-    fun aktienPlusAusDerKapitalverwendung() {
+    fun shareIncreaseFromCapitalUse() {
         val e = Kapitalverwendung.Ergebnis(
             listOf(Kapitalverwendung.Jahr("2024-12-31", aktienPct = 1.0), Kapitalverwendung.Jahr("2025-12-31", aktien = 120.0, aktienPct = 7.5)), null, null,
         )
-        assertEquals(7.5, Kapitalverwendung.aktienPlus(e, LocalDate.of(2026, 6, 1))!!, 1e-9)
+        assertEquals(7.5, Kapitalverwendung.shareIncrease(e, LocalDate.of(2026, 6, 1))!!, 1e-9)
         // The fiscal year lies more than 18 months back
-        assertNull(Kapitalverwendung.aktienPlus(e, LocalDate.of(2027, 8, 1)))
-        assertNull(Kapitalverwendung.aktienPlus(Kapitalverwendung.Ergebnis(listOf(Kapitalverwendung.Jahr("2025-12-31", rueckkauf = 5.0)), null, null), LocalDate.of(2026, 6, 1)))
+        assertNull(Kapitalverwendung.shareIncrease(e, LocalDate.of(2027, 8, 1)))
+        assertNull(Kapitalverwendung.shareIncrease(Kapitalverwendung.Ergebnis(listOf(Kapitalverwendung.Jahr("2025-12-31", rueckkauf = 5.0)), null, null), LocalDate.of(2026, 6, 1)))
     }
 
     // ------------------------------------------------------------ Texts
 
     @Test
-    fun jedeNeueArtHatTitelUndErklaerungInBeidenSprachen() {
+    fun everyNewTypeHasTitleAndExplanationBothLanguages() {
         for (a in Art.entries.filter { it.neu }) {
             for (de in listOf(true, false)) {
-                assertNotNull("${a.name} Titel $de", AchtK088Texte.art(de, a.name))
-                assertNotNull("${a.name} Erklaerung $de", AchtK088Texte.erkl(de, a.name))
+                assertNotNull("${a.name} Titel $de", AchtK088Texte.kindFor(de, a.name))
+                assertNotNull("${a.name} Erklaerung $de", AchtK088Texte.eightKExplanation(de, a.name))
             }
         }
-        assertEquals(AchtK088Texte.schluessel(true).size, AchtK088Texte.schluessel(false).size)
-        assertTrue(AchtK088Texte.kennzahl(true, "VERWAESSERUNG", listOf("+6,2 %", "0"))!!.contains("6,2"))
-        assertTrue(AchtK088Texte.kennzahl(false, "VERWAESSERUNG", listOf("+6.2%", "2"))!!.contains("2 filings"))
+        assertEquals(AchtK088Texte.keyOf(true).size, AchtK088Texte.keyOf(false).size)
+        assertTrue(AchtK088Texte.metricOf(true, "VERWAESSERUNG", listOf("+6,2 %", "0"))!!.contains("6,2"))
+        assertTrue(AchtK088Texte.metricOf(false, "VERWAESSERUNG", listOf("+6.2%", "2"))!!.contains("2 filings"))
     }
 
     @Test
-    fun zweiteZeileNenntBerichtUndStatus() {
-        assertEquals("Jahresbericht (10-K): bisher nicht eingereicht", AchtK088Texte.detail(true, "VERSPAETET", "NT 10-K", 0, false, true, 0))
-        assertEquals("Quartalsbericht (10-Q): nachgereicht", AchtK088Texte.detail(true, "VERSPAETET", "NT 10-Q", 0, true, false, 0))
-        assertEquals("Quarterly report (10-Q): grace period running", AchtK088Texte.detail(false, "VERSPAETET", "NT 10-Q", 0, false, false, 0))
-        assertEquals("Zusammenlegung 1 zu 10", AchtK088Texte.detail(true, "REVERSE_SPLIT", "", 0, false, false, 10))
-        assertNull(AchtK088Texte.detail(true, "REVERSE_SPLIT", "", 0, false, false, 0))
-        assertEquals("14 Meldungen (Item 3.02) in 12 Monaten", AchtK088Texte.detail(true, "PRIVATPLATZIERUNG", "3.02", 14, false, false, 0))
+    fun secondLineNamesReportAndStatus() {
+        assertEquals("Jahresbericht (10-K): bisher nicht eingereicht", AchtK088Texte.eightKDetail(true, "VERSPAETET", "NT 10-K", 0, false, true, 0))
+        assertEquals("Quartalsbericht (10-Q): nachgereicht", AchtK088Texte.eightKDetail(true, "VERSPAETET", "NT 10-Q", 0, true, false, 0))
+        assertEquals("Quarterly report (10-Q): grace period running", AchtK088Texte.eightKDetail(false, "VERSPAETET", "NT 10-Q", 0, false, false, 0))
+        assertEquals("Zusammenlegung 1 zu 10", AchtK088Texte.eightKDetail(true, "REVERSE_SPLIT", "", 0, false, false, 10))
+        assertNull(AchtK088Texte.eightKDetail(true, "REVERSE_SPLIT", "", 0, false, false, 0))
+        assertEquals("14 Meldungen (Item 3.02) in 12 Monaten", AchtK088Texte.eightKDetail(true, "PRIVATPLATZIERUNG", "3.02", 14, false, false, 0))
     }
 }

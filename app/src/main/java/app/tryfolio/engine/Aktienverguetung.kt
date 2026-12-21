@@ -20,21 +20,21 @@ object Aktienverguetung {
     private fun ok(x: Double?): Double? = x?.takeIf { it.isFinite() }
 
     // SBC by operating cash flow in percent; null without both values or if cash flow is not positive
-    fun anteilAmCashflow(j: Qualitaet.Jahr): Double? {
+    fun cashflowShare(j: Qualitaet.Jahr): Double? {
         val s = ok(j.aktienVerguetung)?.takeIf { it >= 0.0 } ?: return null
         val cf = ok(j.cashflow)?.takeIf { it > 0.0 } ?: return null
         return s / cf * 100.0
     }
 
     // Should SBC be deducted? Decided by the last year with SBC information
-    fun abziehen(jahre: List<Qualitaet.Jahr>, modus: Int): Boolean {
+    fun shouldDeductSbc(jahre: List<Qualitaet.Jahr>, modus: Int): Boolean {
         if (modus == NIE) return false
-        val l = Qualitaet.einheitBereinigt(jahre).sortedBy { it.ende }.lastOrNull { ok(it.aktienVerguetung)?.let { s -> s > 0.0 } == true } ?: return false
+        val l = Qualitaet.unitCorrected(jahre).sortedBy { it.ende }.lastOrNull { ok(it.aktienVerguetung)?.let { s -> s > 0.0 } == true } ?: return false
         if (modus == IMMER) return true
-        return (anteilAmCashflow(l) ?: return false) > SCHWELLE
+        return (cashflowShare(l) ?: return false) > SCHWELLE
     }
 
     // Deduction of this year (positive), 0 without deduction
-    fun abzug(j: Qualitaet.Jahr, abziehen: Boolean): Double =
+    fun sbcDeduction(j: Qualitaet.Jahr, abziehen: Boolean): Double =
         if (abziehen) ok(j.aktienVerguetung)?.takeIf { it > 0.0 } ?: 0.0 else 0.0
 }

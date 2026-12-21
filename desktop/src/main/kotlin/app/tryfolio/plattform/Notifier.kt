@@ -49,16 +49,16 @@ class Notifier(private val onKlick: () -> Unit = {}) {
         this.link = link
         this.ziel = ziel
         // Bullet points with the bullet at the margin; system notifications have no hanging indent
-        val anzeige = Stichpunkte.fuerMitteilung(text)
+        val anzeige = Stichpunkte.textForNotification(text)
         if (mac) {
-            if (macMitteilung(title, anzeige)) return
+            if (macNotificationCommand(title, anzeige)) return
         } else if (!windows && notifySend(title, anzeige)) return
         runCatching { trayIcon()?.displayMessage(title, anzeige, if (channel == CHANNEL_ALERTS) TrayIcon.MessageType.WARNING else TrayIcon.MessageType.INFO) }
     }
 
     // Mac: notification centre via AppleScript; a click on the notification does not bring the app to the front (no callback)
-    private fun macMitteilung(title: String, text: String): Boolean = runCatching {
-        ProcessBuilder(app.tryfolio.desktop.SystemBefehle.macMitteilung(title, text)).redirectErrorStream(true).start().waitFor() == 0
+    private fun macNotificationCommand(title: String, text: String): Boolean = runCatching {
+        ProcessBuilder(app.tryfolio.desktop.SystemBefehle.macNotificationCommand(title, text)).redirectErrorStream(true).start().waitFor() == 0
     }.getOrDefault(false)
 
     private fun notifySend(title: String, text: String): Boolean = runCatching {
@@ -76,7 +76,7 @@ class Notifier(private val onKlick: () -> Unit = {}) {
                 val l = link
                 val z = ziel
                 when {
-                    l != null -> { link = null; Browser.oeffnen(l) }
+                    l != null -> { link = null; Browser.openResource(l) }
                     z != null -> { ziel = null; beiZiel(z); onKlick() }
                     else -> onKlick()
                 }
@@ -88,7 +88,7 @@ class Notifier(private val onKlick: () -> Unit = {}) {
     }
 
     // Remove the icon again on exit.
-    fun schliessen() {
+    fun closeIt() {
         tray?.let { t -> runCatching { SystemTray.getSystemTray().remove(t) } }
         tray = null
     }

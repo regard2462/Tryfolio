@@ -34,7 +34,7 @@ import kotlinx.coroutines.delay
 // with selectable minimum volume and type. The chains come from the same cache as for the option writers and
 // are fetched one after the other with pauses.
 @Composable
-internal fun AuffaelligeTool(state: AppState, onOpen: (String) -> Unit) {
+internal fun UnusualBetsTool(state: AppState, onOpen: (String) -> Unit) {
     val konto by state.account.collectAsState()
     val quotes by state.quotes.collectAsState()
     val symbole = remember(konto.positions, konto.watchlist) {
@@ -52,7 +52,7 @@ internal fun AuffaelligeTool(state: AppState, onOpen: (String) -> Unit) {
             val cache = StillhalterKetten.karte[s]?.takeIf { jetzt - it.first < StillhalterKetten.FRIST_MS }?.second
             val kette = cache ?: run {
                 delay(400)
-                runCatching { state.market.optionskette(s) }.getOrNull()?.also { StillhalterKetten.karte[s] = System.currentTimeMillis() to it }
+                runCatching { state.market.optionChain(s) }.getOrNull()?.also { StillhalterKetten.karte[s] = System.currentTimeMillis() to it }
             }
             if (kette != null) ketten = ketten + (s to kette)
             fertig++
@@ -69,24 +69,24 @@ internal fun AuffaelligeTool(state: AppState, onOpen: (String) -> Unit) {
     val jetztS = System.currentTimeMillis() / 1000
     val werte = symbole.mapNotNull { s ->
         val k = ketten[s] ?: return@mapNotNull null
-        val w = AuffaelligeKontrakte.auswerten(k.first, k.second, mengen[minimum], arten[art], jetztS) ?: return@mapNotNull null
+        val w = AuffaelligeKontrakte.evaluate(k.first, k.second, mengen[minimum], arten[art], jetztS) ?: return@mapNotNull null
         Triple(s, k.first, w)
     }.sortedByDescending { it.third.zeilen.first().verhaeltnis }
     if (fertig < symbole.size) {
-        Text(S.slLaedt + " " + S.slFortschritt(fertig, symbole.size), style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+        Text(S.slLaedt + " " + S.slProgress(fertig, symbole.size), style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
     } else if (werte.isEmpty()) {
         Text(S.akLeer, style = MaterialTheme.typography.bodyMedium, color = grau, modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp))
     }
     val groesstes = werte.maxOfOrNull { it.third.zeilen.maxOf { z -> z.verhaeltnis } }?.coerceAtLeast(1.0) ?: 1.0
     val calls = LocalSignal.current.up
     val puts = LocalSignal.current.down
-    fun preis(v: Double) = Fmt.price(v, "$")
+    fun priceFor(v: Double) = Fmt.price(v, "$")
     werte.forEachIndexed { zi, (s, kurs, w) ->
-        MitTrenner(zi > 0) {
+        WithDivider(zi > 0) {
         Column(Modifier.fillMaxWidth().clickable { onOpen(s) }.padding(top = 18.dp)) {
-            OptionsKopf(
+            OptionsHeader(
                 Optionszeile.name(s, Symbols.find(s)?.name, konto.positions.firstOrNull { it.symbol == s && !it.isDerivative }?.name, quotes[s]?.name),
-                preis(kurs),
+                priceFor(kurs),
             )
             // Daily volume of the whole chain: calls against puts
             val summe = (w.callUmsatz + w.putUmsatz).coerceAtLeast(1L).toFloat()
@@ -100,18 +100,18 @@ internal fun AuffaelligeTool(state: AppState, onOpen: (String) -> Unit) {
             }
             w.zeilen.forEach { z ->
                 val k = z.kontrakt
-                KontraktTitel(k.call, preis(k.strike), k.verfall * 1000, Modifier.padding(top = 10.dp))
-                WertePaare(
+                ContractTitle(k.call, priceFor(k.strike), k.verfall * 1000, Modifier.padding(top = 10.dp))
+                ValuePairs(
                     listOf(
                         WertPaar(S.akVolumen, Fmt.num(k.umsatz.toDouble(), 0)),
                         WertPaar(S.akOffen, Fmt.num(k.offen.toDouble(), 0)),
                         WertPaar(S.akVerhaeltnis, if (z.neu) S.copyNew else Fmt.num(z.verhaeltnis, 1) + "×"),
                         WertPaar(S.ozAbstandKurs, Fmt.signedPct(z.abstand * 100, 1)),
-                        WertPaar(S.ozGehandelt, Fmt.dollarKompakt(z.praemie)),
+                        WertPaar(S.ozGehandelt, Fmt.compactDollar(z.praemie)),
                     ),
                     Modifier.padding(top = 4.dp),
                 )
-                if (!z.neu) Box(Modifier.padding(horizontal = 20.dp).padding(top = 4.dp).fillMaxWidth((z.verhaeltnis / groesstes).toFloat().coerceIn(0.02f, 1f)).height(4.dp).balken(if (k.call) calls else puts))
+                if (!z.neu) Box(Modifier.padding(horizontal = 20.dp).padding(top = 4.dp).fillMaxWidth((z.verhaeltnis / groesstes).toFloat().coerceIn(0.02f, 1f)).height(4.dp).barFor(if (k.call) calls else puts))
             }
         }
         }

@@ -5,17 +5,17 @@ package app.tryfolio.engine
 // here. jeEuro is the units of the display currency per euro (1 for euro, 0 or unusable = without rate).
 object Eingabegeld {
 
-    private fun gueltig(jeEuro: Double) = jeEuro.isFinite() && jeEuro > 0.0
+    private fun validated(jeEuro: Double) = jeEuro.isFinite() && jeEuro > 0.0
 
     // Typed amount in the display currency, as euros.
-    fun inEuro(eingabe: Double, jeEuro: Double): Double = if (gueltig(jeEuro)) eingabe / jeEuro else eingabe
+    fun amountInEuro(eingabe: Double, jeEuro: Double): Double = if (validated(jeEuro)) eingabe / jeEuro else eingabe
 
     // Euro amount in the display currency.
-    fun inAnzeige(euro: Double, jeEuro: Double): Double = if (gueltig(jeEuro)) euro * jeEuro else euro
+    fun toDisplayMoney(euro: Double, jeEuro: Double): Double = if (validated(jeEuro)) euro * jeEuro else euro
 
     // Amount as input text with comma: whole number without decimals, otherwise two places without trailing zeros.
     // abrunden: down to whole cents (paying out the whole balance must not exceed it).
-    fun alsText(v: Double, abrunden: Boolean = false): String {
+    fun payloadToText(v: Double, abrunden: Boolean = false): String {
         if (!v.isFinite() || v <= 0.0) return ""
         val cent = if (abrunden) Math.floor(v * 100.0 + 1e-6).toLong() else Math.round(v * 100.0)
         if (cent <= 0L) return ""

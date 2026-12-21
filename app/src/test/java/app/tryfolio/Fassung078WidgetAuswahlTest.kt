@@ -25,18 +25,18 @@ class Fassung078WidgetAuswahlTest {
     )
 
     @Test
-    fun siebenundvierzigInfoDateien() {
+    fun fortySevenWidgetInfoFiles() {
         assertEquals(47, infos.size)
     }
 
     @Test
-    fun keineInfoDateiHatEinVorschauLayout() {
+    fun noInfoFileHasPreviewLayout() {
         infos.forEach { assertFalse("previewLayout in ${it.name}", it.readText().contains("previewLayout")) }
         assertEquals(0, File(res, "layout").listFiles { f -> f.name.startsWith("widget_vorschau_") }!!.size)
     }
 
     @Test
-    fun jedeInfoDateiHatEinBildInBeidenSprachen() {
+    fun everyInfoFileHasImageInBothLanguages() {
         val bilder = Regex("android:previewImage=\"@drawable/(\\w+)\"")
         val namen = infos.map { f ->
             val m = bilder.find(f.readText())
@@ -51,7 +51,7 @@ class Fassung078WidgetAuswahlTest {
     }
 
     @Test
-    fun manifestReihenfolge() {
+    fun manifestOrder() {
         val klassen = Regex("android:name=\"\\.plattform\\.(\\w+)Widget\"").findAll(manifest.readText()).map { it.groupValues[1] }.toList()
         assertEquals(reihenfolge, klassen)
         // First three: mood, breakthroughs, early warning; lists and tables at the end
@@ -60,7 +60,7 @@ class Fassung078WidgetAuswahlTest {
     }
 
     @Test
-    fun anlegbarFolgtDerReihenfolgeUndBleibtVollstaendig() {
+    fun addableWidgetsFollowOrderAndStayComplete() {
         // The same order as in the manifest (without single value, top & flop and quick access, which are not categories)
         val ohne = setOf("Einzelwert", "Mover", "Schnell")
         val erwartet = reihenfolge.filter { it !in ohne }.map { it.lowercase().let { k -> if (k == "vorschlagsdepot") "vorschlag" else if (k == "insidersimulator") "insidersim" else k } }

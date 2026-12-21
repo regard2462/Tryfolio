@@ -19,7 +19,7 @@ object SeitenRegeln {
 
     // How many lines of a paragraph are on the current page (frei: that many lines still have room there).
     // Returns: all lines if they fit; 0 if the whole paragraph moves to the next page; otherwise the number of lines before the break
-    fun absatzTeilung(zeilen: List<String>, frei: Int): Int {
+    fun paragraphSplit(zeilen: List<String>, frei: Int): Int {
         val n = zeilen.size
         if (frei >= n) return n
         if (n <= KURZ_ABSATZ) return 0
@@ -36,7 +36,7 @@ object SeitenRegeln {
     // How many entries of a list (heights in points) are on the current page (frei: room in points).
     // Returns: all if they fit; 0 if the whole list moves to the next page (it is at most zusammen high); otherwise the
     // number before the break, so that at least mindest entries are on both pages
-    fun listeTeilung(hoehen: List<Float>, frei: Float, zusammen: Float = LISTE_ZUSAMMEN, mindest: Int = MIN_ZEILEN): Int {
+    fun listSplit(hoehen: List<Float>, frei: Float, zusammen: Float = LISTE_ZUSAMMEN, mindest: Int = MIN_ZEILEN): Int {
         val n = hoehen.size
         val gesamt = hoehen.sum()
         if (gesamt <= frei) return n
@@ -53,10 +53,10 @@ object SeitenRegeln {
 
     // Does the heading with its introduction (anker, ankerY to y) move with the table to the new page? Yes, if there is an anchor, it is not already
     // at the top of the page (oben = page margin) and with the introduction is not taller than ANKER_MAX
-    fun ankerZiehtMit(hatAnker: Boolean, ankerY: Float, y: Float, oben: Float): Boolean =
+    fun anchorMovesAlong(hatAnker: Boolean, ankerY: Float, y: Float, oben: Float): Boolean =
         hatAnker && ankerY > oben + 1f && y - ankerY <= ANKER_MAX
 
     // room a table needs before its first row: all of it if it is small (gesamt = rows without header, 0 = unknown), otherwise header and two rows
-    fun tabellenStart(kopf: Float, zeilenGesamt: Float, zeile: Float): Float =
+    fun tableStart(kopf: Float, zeilenGesamt: Float, zeile: Float): Float =
         if (zeilenGesamt > 0f && kopf + zeilenGesamt <= TABELLE_ZUSAMMEN) kopf + zeilenGesamt else kopf + MIN_ZEILEN * zeile
 }

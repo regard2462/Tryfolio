@@ -11,23 +11,23 @@ import org.junit.Test
 // 0.84 precision of the scale: every misclassification of the sample (196 stocks, headlines and metrics of 27.11.2026) is a test case.
 // The headlines come from the sample, the metrics from the fetched profiles (rounded).
 class Fassung084WaagePraezisionTest {
-    private fun themen(t: String) = BullBear.themen(t).toSet()
-    private fun themen(t: String, firma: String) = BullBear.themen(t, Gleichwerte.stamm(firma)).toSet()
+    private fun topicsOf(t: String) = BullBear.topicsOf(t).toSet()
+    private fun topicsOf(t: String, firma: String) = BullBear.topicsOf(t, Gleichwerte.stemOf(firma)).toSet()
 
     private fun ja(thema: Thema, vararg titel: String) {
-        val fehlt = titel.filter { thema !in themen(it) }
+        val fehlt = titel.filter { thema !in topicsOf(it) }
         assertTrue("$thema nicht erkannt: $fehlt", fehlt.isEmpty())
     }
 
-    private fun nein(thema: Thema, vararg titel: String) {
-        val falsch = titel.filter { thema in themen(it) }
+    private fun rejectInput(thema: Thema, vararg titel: String) {
+        val falsch = titel.filter { thema in topicsOf(it) }
         assertTrue("$thema zu Unrecht erkannt: $falsch", falsch.isEmpty())
     }
 
     // ---- (b) unrecognized news
 
     @Test(timeout = 10000)
-    fun zahlenUeberErwartungen() = ja(
+    fun resultsAboveExpectations() = ja(
         Thema.ZAHLEN,
         "Alcoa Beat Earnings, But Can It Escape the Aluminum Bears?",
         "AIG beats profit estimates on premium growth, investment income",
@@ -47,7 +47,7 @@ class Fassung084WaagePraezisionTest {
     )
 
     @Test(timeout = 10000)
-    fun prognoseAngehoben() = ja(
+    fun guidanceRaised() = ja(
         Thema.PROGNOSE,
         "MUFG raises annual profit target, announces 200 billion yen buyback",
         "Energiekonzern Iberdrola erhöht erneut Gewinnziel - Stromgeschäft treibt",
@@ -60,7 +60,7 @@ class Fassung084WaagePraezisionTest {
     )
 
     @Test(timeout = 10000)
-    fun warnungVerfehltOderGesenkt() = ja(
+    fun warningMissedOrCut() = ja(
         Thema.WARNUNG,
         "ROUNDUP: Adyen kappt 2026er-Margenprognose - Aktie fällt zweistellig",
         "AKTIEN IM FOKUS: Bankensektor schwächelt - BBVA und ING verfehlen Erwartungen",
@@ -73,7 +73,7 @@ class Fassung084WaagePraezisionTest {
     )
 
     @Test(timeout = 10000)
-    fun abstufungAuchAufDeutschUndMitKursziel() = ja(
+    fun downgradeAlsoInGermanAndWithTarget() = ja(
         Thema.ABSTUFUNG,
         "ANALYSE-FLASH: UBS senkt Adidas auf 'Sell' - Ziel leicht runter auf 156 Euro",
         "Barclays stuft Versicherer auf „negative“ ab – Allianz-Kursziel nur 385 Euro",
@@ -89,7 +89,7 @@ class Fassung084WaagePraezisionTest {
     )
 
     @Test(timeout = 10000)
-    fun aufstufungAuchAufDeutschUndMitKursziel() = ja(
+    fun upgradeAlsoInGermanAndWithTarget() = ja(
         Thema.AUFSTUFUNG,
         "ANALYSE-FLASH: JPMorgan hebt Ziel für Adidas auf 230 Euro - 'Overweight'",
         "ANALYSE-FLASH: Deutsche Bank Research hebt Aixtron auf 'Buy' - Ziel 42 Euro",
@@ -102,15 +102,15 @@ class Fassung084WaagePraezisionTest {
     )
 
     @Test(timeout = 10000)
-    fun belaessungOhneStufung() {
-        nein(Thema.ABSTUFUNG, "ANALYSE-FLASH: JPMorgan belässt BNP Paribas auf 'Overweight' - Ziel 120 Euro", "Henkel erwartet deutlich steigende Materialpreise")
-        nein(Thema.AUFSTUFUNG, "ANALYSE-FLASH: JPMorgan belässt BNP Paribas auf 'Overweight' - Ziel 120 Euro")
-        nein(Thema.ABSTUFUNG, "Company cuts emissions targets for 2030")
-        nein(Thema.WARNUNG, "Bank senkt Kursziel für die Aktie")
+    fun reiterationWithoutRatingChange() {
+        rejectInput(Thema.ABSTUFUNG, "ANALYSE-FLASH: JPMorgan belässt BNP Paribas auf 'Overweight' - Ziel 120 Euro", "Henkel erwartet deutlich steigende Materialpreise")
+        rejectInput(Thema.AUFSTUFUNG, "ANALYSE-FLASH: JPMorgan belässt BNP Paribas auf 'Overweight' - Ziel 120 Euro")
+        rejectInput(Thema.ABSTUFUNG, "Company cuts emissions targets for 2030")
+        rejectInput(Thema.WARNUNG, "Bank senkt Kursziel für die Aktie")
     }
 
     @Test(timeout = 10000)
-    fun auftraegeMitUnterschiedlichenVerben() = ja(
+    fun ordersWithDifferentVerbs() = ja(
         Thema.AUFTRAG,
         "Boeing lands \$7.4 billion China deal, its first major Chinese airline order since 2017",
         "Boeing Wins \$7.4 Billion Order in Biggest China Buy in Years",
@@ -125,7 +125,7 @@ class Fassung084WaagePraezisionTest {
     )
 
     @Test(timeout = 10000)
-    fun keinAuftragBeiSchnaeppchen() = nein(
+    fun noOrderForBargains() = rejectInput(
         Thema.AUFTRAG,
         "Get an RTX 5060 prebuilt for just \$750 in deal that seems too good to be true",
         "Best Black Friday deals: Save on Disney+, HBO Max, Costco memberships, Nintendo Switch, and more",
@@ -133,7 +133,7 @@ class Fassung084WaagePraezisionTest {
     )
 
     @Test(timeout = 10000)
-    fun zulassungAuchMitAnderenWoertern() = ja(
+    fun approvalWithOtherWords() = ja(
         Thema.ZULASSUNG,
         "What Does GSK (LSE:GSK) FDA Lung Cancer Approval Change For Investors?",
         "GSK (LSE:GSK) Wins EMA Panel Backing For Bexsero Booster From Age 10",
@@ -141,7 +141,7 @@ class Fassung084WaagePraezisionTest {
     )
 
     @Test(timeout = 10000)
-    fun studieMitGutemErgebnis() = ja(
+    fun studyWithGoodResult() = ja(
         Thema.STUDIE_POSITIV,
         "Amgen drug combined with immunotherapy extends survival in lung cancer trial",
         "Amgen says drug combo cuts risk of death by 58% in patients with aggressive lung cancer",
@@ -153,7 +153,7 @@ class Fassung084WaagePraezisionTest {
     )
 
     @Test(timeout = 10000)
-    fun studieGescheitertOderZulassungVerzoegert() {
+    fun studyFailedOrApprovalDelayed() {
         ja(
             Thema.STUDIE_NEGATIV,
             "Novartis legt potenziellen Blockbuster Pelacarsen nach gescheiterter Schlüsselstudie auf Eis",
@@ -161,19 +161,19 @@ class Fassung084WaagePraezisionTest {
             "VRTX Tumbles After-Hours As FDA Delays Kidney Drug Decision; Rival VERA Surges",
             "Vertex povetacicept FDA decision extended to Feb. 28, 2027",
         )
-        nein(Thema.STUDIE_NEGATIV, "Eli Lilly (LLY) Adds FDA Vision Warning To GLP 1 Drug Labels", "FDA approves Cogent’s drug for rare stomach cancer")
-        nein(Thema.STUDIE_POSITIV, "Eli Lilly (LLY) Adds FDA Vision Warning To GLP 1 Drug Labels")
+        rejectInput(Thema.STUDIE_NEGATIV, "Eli Lilly (LLY) Adds FDA Vision Warning To GLP 1 Drug Labels", "FDA approves Cogent’s drug for rare stomach cancer")
+        rejectInput(Thema.STUDIE_POSITIV, "Eli Lilly (LLY) Adds FDA Vision Warning To GLP 1 Drug Labels")
     }
 
     @Test(timeout = 10000)
-    fun streikAberNichtLuftangriffOderEnde() {
+    fun strikeButNotAirStrikeOrEnd() {
         ja(
             Thema.STREIK,
             "IG Metall weitet Tarifkonflikt aus: 24-Stunden-Streiks bei Mercedes und BMW",
             "Tausende legen bei BMW und Thyssenkrupp in Leipzig die Arbeit nieder",
             "IG Metall Küste ruft auch für Dienstag zu Warnstreiks auf",
         )
-        nein(
+        rejectInput(
             Thema.STREIK,
             "Stocks open higher as Boeing plant strike ends",
             "Israeli air strike hits fuel depot",
@@ -183,7 +183,7 @@ class Fassung084WaagePraezisionTest {
     }
 
     @Test(timeout = 10000)
-    fun kapitalerhoehungOhneAnleihen() {
+    fun capitalIncreaseWithoutBonds() {
         ja(
             Thema.KAPITALERHOEHUNG,
             "Hunton Advises on The Southern Company’s Equity Units Offering",
@@ -191,22 +191,22 @@ class Fassung084WaagePraezisionTest {
             "AMD Stocks Slip 1.75% After Filing Registers 337 Million Shares for Resale",
             "Konzern kündigt Kapitalerhöhung über 500 Millionen Euro an",
         )
-        nein(Thema.KAPITALERHOEHUNG, "American Tower Corporation Prices Senior Notes Offering", "Diluted earnings per share rise to \$2.10", "American Tower registers two senior note issues on NYSE")
+        rejectInput(Thema.KAPITALERHOEHUNG, "American Tower Corporation Prices Senior Notes Offering", "Diluted earnings per share rise to \$2.10", "American Tower registers two senior note issues on NYSE")
     }
 
     @Test(timeout = 10000)
-    fun abschreibung() {
+    fun writeDown() {
         ja(
             Thema.ABSCHREIBUNG,
             "BP braces for hit of up to \$4.5bn in pivot from green energy",
             "Bayer takes \$3 billion impairment on unit",
             "Konzern mit Milliardenabschreibung auf US-Geschäft",
         )
-        nein(Thema.ABSCHREIBUNG, "New hearing impairment device wins approval")
+        rejectInput(Thema.ABSCHREIBUNG, "New hearing impairment device wins approval")
     }
 
     @Test(timeout = 10000)
-    fun strafenUndErmittlungen() {
+    fun finesAndInvestigations() {
         ja(
             Thema.ERMITTLUNG,
             "US hits Bank of America with \$1.2 billion fine, saying it violated money laundering, sanctions laws",
@@ -215,7 +215,7 @@ class Fassung084WaagePraezisionTest {
             "Probe finds Chevron knowingly vented huge methane plume over WA's Pilbara",
             "Novartis: FDA untersucht nach Tumorfällen Risiko bei Zolgensma-Gentherapie",
         )
-        nein(
+        rejectInput(
             Thema.ERMITTLUNG,
             "DOJ closes NextEra-Dominion antitrust probe as state hearings continue",
             "NextEra Energy (NEE) Stock Looks Fairly Valued On Merger Probe Closure",
@@ -223,19 +223,19 @@ class Fassung084WaagePraezisionTest {
     }
 
     @Test(timeout = 10000)
-    fun klageAuchMitSueUndNichtBeiVergleich() {
+    fun lawsuitAlsoWithSueNotForSettlement() {
         ja(Thema.KLAGE, "Shareholders Sue Alphabet (GOOGL) Over Gemini Chatbot Claims", "Suit alleges Louisiana land deal between SpaceX and ExxonMobil violates open meetings law")
-        nein(
+        rejectInput(
             Thema.KLAGE,
             "American Tower Announces Proposed Settlement of DISH/EchoStar Litigation",
             "American Tower confirms \$525m Dish settlement",
         )
         // if the company pays, it remains a burden
-        assertTrue(Thema.KLAGE in themen("Bank agrees to pay \$300 million to settle class action"))
+        assertTrue(Thema.KLAGE in topicsOf("Bank agrees to pay \$300 million to settle class action"))
     }
 
     @Test(timeout = 10000)
-    fun rueckrufDatenleckAusfallAberNichtErinnern() {
+    fun recallLeakOutageButNotRemember() {
         ja(
             Thema.RUECKRUF,
             "Allstate Outage Enters Third Day, Leaving Customers Locked Out",
@@ -243,7 +243,7 @@ class Fassung084WaagePraezisionTest {
             "Bank of America CEO explains what is behind recent banking tech outages",
             "Barclays’ Best Egg unit discloses breach of 792,000 records",
         )
-        nein(
+        rejectInput(
             Thema.RUECKRUF,
             "'Like my arm was in an oven': Houston woman recalls venomous asp sting",
             "Philips gewinnt Rechtsstreit mit Aktionären um Rückruf von Schlafapnoe-Geräten",
@@ -251,13 +251,13 @@ class Fassung084WaagePraezisionTest {
     }
 
     @Test(timeout = 10000)
-    fun betrugNurMitBezugZurFirma() {
+    fun fraudOnlyWhenRelatedToCompany() {
         ja(Thema.BILANZ, "CEO charged with securities fraud over inflated revenue", "Accounting fraud probe widens at supplier", "Bilanzbetrug bei Hersteller aufgedeckt")
-        nein(Thema.BILANZ, "Top Court Orders HDFC, ICICI Banks To Grant Prosecution Sanction In Fraud Cases", "New fraud detection tool launched by bank")
+        rejectInput(Thema.BILANZ, "Top Court Orders HDFC, ICICI Banks To Grant Prosecution Sanction In Fraud Cases", "New fraud detection tool launched by bank")
     }
 
     @Test(timeout = 10000)
-    fun personalChefwechsel() = ja(
+    fun personnelCeoChange() = ja(
         Thema.PERSONAL,
         "Fresenius Medical Care: Aktie bricht nach Ankündigung von Chefwechsel ein",
         "ROUNDUP: Adyens Co-Chef und Mitgründer Pieter van der Does geht zum Jahresende",
@@ -266,7 +266,7 @@ class Fassung084WaagePraezisionTest {
     )
 
     @Test(timeout = 10000)
-    fun stellenabbauUndWerksschliessung() {
+    fun jobCutsAndPlantClosure() {
         ja(
             Thema.STELLENABBAU,
             "Procter & Gamble plans supply chain workforce cuts as automation expands",
@@ -275,15 +275,15 @@ class Fassung084WaagePraezisionTest {
             "Stellantis legt wegen fehlender Teile vier französische Werke für mehrere Tage still",
         )
         // [0.84 edge cases] agreement against plant closures is defense, not job cuts
-        nein(Thema.STELLENABBAU, "Stellantis: Filosa warnt vor Überkapazität in Europa, sucht Abkommen gegen Werksschließungen")
-        nein(Thema.STELLENABBAU, "Ford Motor Co. officially producing Super Duty trucks at Oakville, Ont., assembly plant after retool")
+        rejectInput(Thema.STELLENABBAU, "Stellantis: Filosa warnt vor Überkapazität in Europa, sucht Abkommen gegen Werksschließungen")
+        rejectInput(Thema.STELLENABBAU, "Ford Motor Co. officially producing Super Duty trucks at Oakville, Ont., assembly plant after retool")
     }
 
     // ---- (a) wrongly assigned news
 
     @Test(timeout = 10000)
-    fun kiNurBeiNachfrageNichtBeiKursrueckgang() {
-        nein(
+    fun aiOnlyForDemandNotForPriceDrop() {
+        rejectInput(
             Thema.KI,
             "Arm Drops 20% in a Week as AI Chips Slide. CEO Rene Haas Has “Never Been More Confident”",
             "ASML, AT&S und BESI fallen: US-Regeln für KI-Chips belasten Europas Chipwerte",
@@ -295,234 +295,234 @@ class Fassung084WaagePraezisionTest {
     }
 
     @Test(timeout = 10000)
-    fun bewertungsartikelSindKeinePrognose() {
-        nein(Thema.PROGNOSE, "Unilever (LSE:ULVR) Stock Sees Modest Fair Value Lift As Analysts Split On Outlook")
-        nein(Thema.WARNUNG, "Ford (F) Stock Gets Fair Value Trim As Analysts Cut Targets On Cost And Execution Risk")
+    fun valuationArticlesAreNoGuidance() {
+        rejectInput(Thema.PROGNOSE, "Unilever (LSE:ULVR) Stock Sees Modest Fair Value Lift As Analysts Split On Outlook")
+        rejectInput(Thema.WARNUNG, "Ford (F) Stock Gets Fair Value Trim As Analysts Cut Targets On Cost And Execution Risk")
     }
 
     @Test(timeout = 10000)
-    fun sammelmeldungZuStufungenSagtNichts() =
-        nein(Thema.ABSTUFUNG, "Stock Grader Upgrades & Downgrades: MetLife, Allstate, Amazon")
+    fun ratingRoundupSaysNothing() =
+        rejectInput(Thema.ABSTUFUNG, "Stock Grader Upgrades & Downgrades: MetLife, Allstate, Amazon")
 
     @Test(timeout = 10000)
-    fun pleiteNurFuerDieFirmaSelbstUndNichtAlsFrage() {
-        assertFalse(Thema.PLEITE in themen("Oracle Is Down 47% in 2026. Is There Really a “Reasonable Chance Oracle Goes Bankrupt”?"))
-        assertFalse(Thema.PLEITE in themen("Bankrupt Dish Wireless Strikes \$525 Million Settlement Deal With American Tower", "American Tower Corporation"))
-        assertTrue(Thema.PLEITE in themen("Dish Wireless files for bankruptcy"))
-        assertTrue(Thema.PLEITE in themen("Spirit Airlines files for Chapter 11 bankruptcy", "Spirit Airlines"))
+    fun bankruptcyOnlyForCompanyItselfNotAsQuestion() {
+        assertFalse(Thema.PLEITE in topicsOf("Oracle Is Down 47% in 2026. Is There Really a “Reasonable Chance Oracle Goes Bankrupt”?"))
+        assertFalse(Thema.PLEITE in topicsOf("Bankrupt Dish Wireless Strikes \$525 Million Settlement Deal With American Tower", "American Tower Corporation"))
+        assertTrue(Thema.PLEITE in topicsOf("Dish Wireless files for bankruptcy"))
+        assertTrue(Thema.PLEITE in topicsOf("Spirit Airlines files for Chapter 11 bankruptcy", "Spirit Airlines"))
     }
 
     @Test(timeout = 10000)
-    fun uebernahmeNurAlsZiel() {
+    fun takeoverOnlyAsTarget() {
         // company is the buyer or the takeover has failed: no plus point
-        assertFalse(Thema.UEBERNAHME in themen("China blocks SoftBank’s \$5.4 billion ABB robot unit takeover", "SoftBank Group Corp."))
-        assertFalse(Thema.UEBERNAHME in themen("AKTIEN IM FOKUS 2: Evonik bricht ein - BASF sagt Übernahme ab", "BASF SE"))
-        assertFalse(Thema.UEBERNAHME in themen("BASF gibt Evonik-Übernahme auf, Evonik-Aktie erlebt Rekordabsturz", "BASF SE"))
-        assertFalse(Thema.UEBERNAHME in themen("Canadian Natural Resources Limited Enters into Agreement to Acquire Advantage Energy Ltd.", "Canadian Natural Resources Limited"))
-        assertFalse(Thema.UEBERNAHME in themen("Moody’s bestätigt Sanofi-Rating mit „Aa3“ – Ausblick wegen Insmed-Übernahme auf „negativ“ gesenkt", "Sanofi"))
-        assertFalse(Thema.UEBERNAHME in themen("RBC startet Zurich Insurance mit \"Outperform\": US-Geschäft und Beazley-Übernahme als Kurstreiber", "Zurich Insurance Group AG"))
-        assertFalse(Thema.UEBERNAHME in themen("SoftBank's Masayoshi explored \$1T buyout of SK Hynix - The Information", "SoftBank Group Corp."))
+        assertFalse(Thema.UEBERNAHME in topicsOf("China blocks SoftBank’s \$5.4 billion ABB robot unit takeover", "SoftBank Group Corp."))
+        assertFalse(Thema.UEBERNAHME in topicsOf("AKTIEN IM FOKUS 2: Evonik bricht ein - BASF sagt Übernahme ab", "BASF SE"))
+        assertFalse(Thema.UEBERNAHME in topicsOf("BASF gibt Evonik-Übernahme auf, Evonik-Aktie erlebt Rekordabsturz", "BASF SE"))
+        assertFalse(Thema.UEBERNAHME in topicsOf("Canadian Natural Resources Limited Enters into Agreement to Acquire Advantage Energy Ltd.", "Canadian Natural Resources Limited"))
+        assertFalse(Thema.UEBERNAHME in topicsOf("Moody’s bestätigt Sanofi-Rating mit „Aa3“ – Ausblick wegen Insmed-Übernahme auf „negativ“ gesenkt", "Sanofi"))
+        assertFalse(Thema.UEBERNAHME in topicsOf("RBC startet Zurich Insurance mit \"Outperform\": US-Geschäft und Beazley-Übernahme als Kurstreiber", "Zurich Insurance Group AG"))
+        assertFalse(Thema.UEBERNAHME in topicsOf("SoftBank's Masayoshi explored \$1T buyout of SK Hynix - The Information", "SoftBank Group Corp."))
         // company is the target: stays a plus point
-        assertTrue(Thema.UEBERNAHME in themen("Übernahme der Commerzbank: Unicredit-Chef Orcel soll Aufsichtsratschef werden", "Commerzbank AG"))
-        assertTrue(Thema.UEBERNAHME in themen("ANTA Sports schließt den Erwerb einer Beteiligung von 29,06 % an PUMA ab und wird zum größten Anteilseigner", "PUMA SE"))
-        assertTrue(Thema.UEBERNAHME in themen("Aroundtown-Tochter Grand City Properties kauft 20 Prozent an LEG Immobilien", "LEG Immobilien SE"))
+        assertTrue(Thema.UEBERNAHME in topicsOf("Übernahme der Commerzbank: Unicredit-Chef Orcel soll Aufsichtsratschef werden", "Commerzbank AG"))
+        assertTrue(Thema.UEBERNAHME in topicsOf("ANTA Sports schließt den Erwerb einer Beteiligung von 29,06 % an PUMA ab und wird zum größten Anteilseigner", "PUMA SE"))
+        assertTrue(Thema.UEBERNAHME in topicsOf("Aroundtown-Tochter Grand City Properties kauft 20 Prozent an LEG Immobilien", "LEG Immobilien SE"))
         // without company the old behavior stays
-        assertTrue(Thema.UEBERNAHME in themen("Takeover talks confirmed"))
+        assertTrue(Thema.UEBERNAHME in topicsOf("Takeover talks confirmed"))
     }
 
     @Test(timeout = 10000)
-    fun abgelehnteAngeboteBleibenEinAufschlag() {
-        assertTrue(Thema.UEBERNAHME in themen("Wendy's rejects \$1.4 billion takeover proposal from Nelson Peltz’s Trian", "Wendy's Company"))
-        assertTrue(Thema.UEBERNAHME in themen("Wendy's rejects \$1.4 billion takeover proposal from Nelson Peltz’s Trian"))
+    fun rejectedOffersStayAPremium() {
+        assertTrue(Thema.UEBERNAHME in topicsOf("Wendy's rejects \$1.4 billion takeover proposal from Nelson Peltz’s Trian", "Wendy's Company"))
+        assertTrue(Thema.UEBERNAHME in topicsOf("Wendy's rejects \$1.4 billion takeover proposal from Nelson Peltz’s Trian"))
     }
 
     @Test(timeout = 10000)
-    fun klaegerinUndAnalystSindNichtBetroffen() {
-        assertFalse(Thema.KLAGE in themen("UnitedHealth sues US government over lowered Medicare Advantage star ratings", "UnitedHealth Group Incorporated"))
-        assertTrue(Thema.KLAGE in themen("Shareholders sue UnitedHealth over disclosures", "UnitedHealth Group Incorporated"))
-        assertFalse(Thema.ABSTUFUNG in themen("Barclays downgrades Partners Group as asset sales, redemptions weigh", "Barclays PLC"))
-        assertFalse(Thema.ABSTUFUNG in themen("ANALYSE-FLASH: UBS senkt Adidas auf 'Sell' - Ziel leicht runter auf 156 Euro", "UBS Group AG"))
-        assertTrue(Thema.ABSTUFUNG in themen("ANALYSE-FLASH: UBS senkt Adidas auf 'Sell' - Ziel leicht runter auf 156 Euro", "adidas AG"))
-        assertFalse(Thema.ABSTUFUNG in themen("Goldman Sachs Cuts Samsung, SK hynix Price Targets by Up to 43%", "The Goldman Sachs Group, Inc."))
-        assertTrue(Thema.ABSTUFUNG in themen("Goldman Sachs Cuts Samsung, SK hynix Price Targets by Up to 43%", "SK hynix Inc."))
+    fun plaintiffAndAnalystAreNotAffected() {
+        assertFalse(Thema.KLAGE in topicsOf("UnitedHealth sues US government over lowered Medicare Advantage star ratings", "UnitedHealth Group Incorporated"))
+        assertTrue(Thema.KLAGE in topicsOf("Shareholders sue UnitedHealth over disclosures", "UnitedHealth Group Incorporated"))
+        assertFalse(Thema.ABSTUFUNG in topicsOf("Barclays downgrades Partners Group as asset sales, redemptions weigh", "Barclays PLC"))
+        assertFalse(Thema.ABSTUFUNG in topicsOf("ANALYSE-FLASH: UBS senkt Adidas auf 'Sell' - Ziel leicht runter auf 156 Euro", "UBS Group AG"))
+        assertTrue(Thema.ABSTUFUNG in topicsOf("ANALYSE-FLASH: UBS senkt Adidas auf 'Sell' - Ziel leicht runter auf 156 Euro", "adidas AG"))
+        assertFalse(Thema.ABSTUFUNG in topicsOf("Goldman Sachs Cuts Samsung, SK hynix Price Targets by Up to 43%", "The Goldman Sachs Group, Inc."))
+        assertTrue(Thema.ABSTUFUNG in topicsOf("Goldman Sachs Cuts Samsung, SK hynix Price Targets by Up to 43%", "SK hynix Inc."))
     }
 
     // ---- (c) news of another company or wrongly discarded
 
-    private fun zurFirma(name: String, symbol: String, vararg titel: String): List<String> =
-        BullBear.zurFirma(titel.mapIndexed { i, t -> BullBear.Schlagzeile(t, 0L, "i$i") }, symbol, Gleichwerte.stamm(name)).map { it.titel }
+    private fun aboutCompany(name: String, symbol: String, vararg titel: String): List<String> =
+        BullBear.aboutCompany(titel.mapIndexed { i, t -> BullBear.Schlagzeile(t, 0L, "i$i") }, symbol, Gleichwerte.stemOf(name)).map { it.titel }
 
     @Test(timeout = 10000)
-    fun kurzformDesNamensGenuegtBeiAllgemeinemZweitwort() {
+    fun shortNameSufficesWithGenericSecondWord() {
         val h = arrayOf("Hyundai Motor Company and Kia Chiefs Get a Vote of Confidence", "Hyundai recalls more than 94,000 vehicles over fire risk", "Tech rout deepens globally")
-        assertEquals(listOf(h[0], h[1]), zurFirma("Hyundai Motor Company", "005380.KS", *h))
-        assertTrue("Micron Stock Eyes Worst 2-Month Drop Since September 2001" in zurFirma("Micron Technology, Inc.", "MU", "Micron Technology (MU) Products Are Exempt", "Micron Stock Eyes Worst 2-Month Drop Since September 2001", "Noise"))
-        assertTrue("Palantir reports booming U.S. commercial revenue growth" in zurFirma("Palantir Technologies Inc.", "PLTR", "Palantir Technologies (PLTR) Sees Net ETF Buying", "Palantir reports booming U.S. commercial revenue growth", "Noise"))
-        assertTrue("Verizon Delivers Record Breaking 3Q26" in zurFirma("Verizon Communications Inc.", "VZ", "Verizon Communications Inc. stock outperforms", "Verizon Delivers Record Breaking 3Q26", "Noise"))
-        assertTrue("Vertex povetacicept FDA decision extended" in zurFirma("Vertex Pharmaceuticals Incorporated", "VRTX", "Vertex Pharmaceuticals Incorporated (VRTX) CF Dominance", "Vertex povetacicept FDA decision extended", "Noise"))
+        assertEquals(listOf(h[0], h[1]), aboutCompany("Hyundai Motor Company", "005380.KS", *h))
+        assertTrue("Micron Stock Eyes Worst 2-Month Drop Since September 2001" in aboutCompany("Micron Technology, Inc.", "MU", "Micron Technology (MU) Products Are Exempt", "Micron Stock Eyes Worst 2-Month Drop Since September 2001", "Noise"))
+        assertTrue("Palantir reports booming U.S. commercial revenue growth" in aboutCompany("Palantir Technologies Inc.", "PLTR", "Palantir Technologies (PLTR) Sees Net ETF Buying", "Palantir reports booming U.S. commercial revenue growth", "Noise"))
+        assertTrue("Verizon Delivers Record Breaking 3Q26" in aboutCompany("Verizon Communications Inc.", "VZ", "Verizon Communications Inc. stock outperforms", "Verizon Delivers Record Breaking 3Q26", "Noise"))
+        assertTrue("Vertex povetacicept FDA decision extended" in aboutCompany("Vertex Pharmaceuticals Incorporated", "VRTX", "Vertex Pharmaceuticals Incorporated (VRTX) CF Dominance", "Vertex povetacicept FDA decision extended", "Noise"))
     }
 
     @Test(timeout = 10000)
-    fun vornameImNamenUndUndZeichen() {
-        assertTrue("Lilly Deals Chief Says Obesity Giant Is Going All In on Cancer" in zurFirma("Eli Lilly and Company", "LLY", "Eli Lilly (LLY) Adds FDA Vision Warning", "Lilly Deals Chief Says Obesity Giant Is Going All In on Cancer", "Noise"))
-        assertTrue("Procter & Gamble plans supply chain workforce cuts as automation expands" in zurFirma("The Procter & Gamble Company", "PG", "Procter & Gamble plans supply chain workforce cuts as automation expands", "Noise"))
-        assertTrue("Merck scores US, German wins over Halozyme in Keytruda Qlex patent fight" in zurFirma("Merck & Co., Inc.", "MRK", "Merck (MRK) Stock May Be 40% Undervalued", "Merck scores US, German wins over Halozyme in Keytruda Qlex patent fight", "Noise"))
-        assertTrue("Nestle gewinnt beim Wachstum an Tempo" in zurFirma("Nestlé S.A.", "NESN.SW", "Nestlé-Aktie: Das kannst du erwarten", "Nestle gewinnt beim Wachstum an Tempo", "Noise"))
+    fun firstNameInNameAndAmpersand() {
+        assertTrue("Lilly Deals Chief Says Obesity Giant Is Going All In on Cancer" in aboutCompany("Eli Lilly and Company", "LLY", "Eli Lilly (LLY) Adds FDA Vision Warning", "Lilly Deals Chief Says Obesity Giant Is Going All In on Cancer", "Noise"))
+        assertTrue("Procter & Gamble plans supply chain workforce cuts as automation expands" in aboutCompany("The Procter & Gamble Company", "PG", "Procter & Gamble plans supply chain workforce cuts as automation expands", "Noise"))
+        assertTrue("Merck scores US, German wins over Halozyme in Keytruda Qlex patent fight" in aboutCompany("Merck & Co., Inc.", "MRK", "Merck (MRK) Stock May Be 40% Undervalued", "Merck scores US, German wins over Halozyme in Keytruda Qlex patent fight", "Noise"))
+        assertTrue("Nestle gewinnt beim Wachstum an Tempo" in aboutCompany("Nestlé S.A.", "NESN.SW", "Nestlé-Aktie: Das kannst du erwarten", "Nestle gewinnt beim Wachstum an Tempo", "Noise"))
         // Bank of America nennt sich nicht Bank of Japan
-        assertFalse("Bank of Japan raises rates" in zurFirma("Bank of America Corporation", "BAC", "Bank of America issues blunt warning", "Bank of Japan raises rates"))
+        assertFalse("Bank of Japan raises rates" in aboutCompany("Bank of America Corporation", "BAC", "Bank of America issues blunt warning", "Bank of Japan raises rates"))
     }
 
     @Test(timeout = 10000)
-    fun firmaNurAlsBezugGehoertZurAnderenFirma() {
-        assertFalse("ROUNDUP/Starkes Halbleitergeschäft: ASML-Zulieferer Jenoptik erhöht Prognose" in zurFirma("ASML Holding N.V.", "ASML.AS", "ASML meldet Rekordumsatz", "ROUNDUP/Starkes Halbleitergeschäft: ASML-Zulieferer Jenoptik erhöht Prognose"))
-        assertFalse("Grand City Properties erhöht Gewinnprognose nach LEG-Einstieg" in zurFirma("LEG Immobilien SE", "LEG.DE", "LEG Immobilien profitiert von höheren Mieten", "Grand City Properties erhöht Gewinnprognose nach LEG-Einstieg"))
-        assertFalse("Walmart-owned Flipkart CEO Kalyan Krishnamurthy to step down" in zurFirma("Walmart Inc.", "WMT", "Walmart delivery drones are set to touch down", "Walmart-owned Flipkart CEO Kalyan Krishnamurthy to step down"))
+    fun companyOnlyReferencedBelongsToOtherCompany() {
+        assertFalse("ROUNDUP/Starkes Halbleitergeschäft: ASML-Zulieferer Jenoptik erhöht Prognose" in aboutCompany("ASML Holding N.V.", "ASML.AS", "ASML meldet Rekordumsatz", "ROUNDUP/Starkes Halbleitergeschäft: ASML-Zulieferer Jenoptik erhöht Prognose"))
+        assertFalse("Grand City Properties erhöht Gewinnprognose nach LEG-Einstieg" in aboutCompany("LEG Immobilien SE", "LEG.DE", "LEG Immobilien profitiert von höheren Mieten", "Grand City Properties erhöht Gewinnprognose nach LEG-Einstieg"))
+        assertFalse("Walmart-owned Flipkart CEO Kalyan Krishnamurthy to step down" in aboutCompany("Walmart Inc.", "WMT", "Walmart delivery drones are set to touch down", "Walmart-owned Flipkart CEO Kalyan Krishnamurthy to step down"))
     }
 
     // ---- (d) and (e) metrics per industry
 
     private val jetzt = 1_800_000_000_000L
-    private fun punkte(f: BullBear.Fakten) = BullBear.auswerten(f, emptyList(), jetzt).mapNotNull { it.kennzahl }.toSet()
+    private fun pointsOf(f: BullBear.Fakten) = BullBear.evaluate(f, emptyList(), jetzt).mapNotNull { it.kennzahl }.toSet()
 
     @Test(timeout = 10000)
-    fun reitOhneSchuldenDividendeUndZyklus() {
-        val k = punkte(BullBear.Fakten(branche = "Real Estate", industrie = "REIT - Specialty", kasse = 1.9e9, schulden = 45.3e9, marktwert = 85.6e9, ausschuettung = 1.008, gewinnMarge = 0.30))
+    fun reitWithoutDebtDividendAndCycle() {
+        val k = pointsOf(BullBear.Fakten(branche = "Real Estate", industrie = "REIT - Specialty", kasse = 1.9e9, schulden = 45.3e9, marktwert = 85.6e9, ausschuettung = 1.008, gewinnMarge = 0.30))
         assertFalse(Kennzahl.SCHULDEN in k)
         assertFalse(Kennzahl.DIVIDENDE_UNGEDECKT in k)
         assertFalse(Kennzahl.ZYKLISCH in k)
         // single company outside the REITs keeps the warning
-        assertTrue(Kennzahl.DIVIDENDE_UNGEDECKT in punkte(BullBear.Fakten(branche = "Healthcare", industrie = "Drug Manufacturers - General", ausschuettung = 2.4)))
+        assertTrue(Kennzahl.DIVIDENDE_UNGEDECKT in pointsOf(BullBear.Fakten(branche = "Healthcare", industrie = "Drug Manufacturers - General", ausschuettung = 2.4)))
     }
 
     @Test(timeout = 10000)
-    fun immobilienSchuldenErstUeberDemZweifachenBoersenwert() {
-        fun schulden(schulden: Double) = Kennzahl.SCHULDEN in punkte(BullBear.Fakten(branche = "Real Estate", industrie = "Real Estate Services", kasse = 1.0e9, schulden = schulden, marktwert = 10.0e9))
-        assertFalse(schulden(15.0e9))
-        assertTrue(schulden(25.0e9))
+    fun realEstateDebtOnlyAboveTwiceMarketCap() {
+        fun debtScore(schulden: Double) = Kennzahl.SCHULDEN in pointsOf(BullBear.Fakten(branche = "Real Estate", industrie = "Real Estate Services", kasse = 1.0e9, schulden = schulden, marktwert = 10.0e9))
+        assertFalse(debtScore(15.0e9))
+        assertTrue(debtScore(25.0e9))
     }
 
     @Test(timeout = 10000)
-    fun versorgerUndTelekomOhneAlarmFuerAusbau() {
-        val v = punkte(BullBear.Fakten(branche = "Utilities", industrie = "Utilities - Regulated Electric", kasse = 5.6e9, schulden = 113.9e9, marktwert = 179.1e9, freierCashflow = -21.2e9))
+    fun noAlarmForUtilityAndTelecomExpansion() {
+        val v = pointsOf(BullBear.Fakten(branche = "Utilities", industrie = "Utilities - Regulated Electric", kasse = 5.6e9, schulden = 113.9e9, marktwert = 179.1e9, freierCashflow = -21.2e9))
         assertFalse(Kennzahl.SCHULDEN in v)
         assertFalse(Kennzahl.CASHFLOW_NEGATIV in v)
-        assertFalse(Kennzahl.SCHULDEN in punkte(BullBear.Fakten(branche = "Communication Services", industrie = "Telecom Services", kasse = 8.2e9, schulden = 145.7e9, marktwert = 129.8e9)))
-        assertTrue(Kennzahl.SCHULDEN in punkte(BullBear.Fakten(branche = "Communication Services", industrie = "Telecom Services", kasse = 1.0e9, schulden = 40.0e9, marktwert = 20.0e9)))
+        assertFalse(Kennzahl.SCHULDEN in pointsOf(BullBear.Fakten(branche = "Communication Services", industrie = "Telecom Services", kasse = 8.2e9, schulden = 145.7e9, marktwert = 129.8e9)))
+        assertTrue(Kennzahl.SCHULDEN in pointsOf(BullBear.Fakten(branche = "Communication Services", industrie = "Telecom Services", kasse = 1.0e9, schulden = 40.0e9, marktwert = 20.0e9)))
         // industrial company with 60 % net debt stays notable
-        assertTrue(Kennzahl.SCHULDEN in punkte(BullBear.Fakten(branche = "Industrials", industrie = "Marine Shipping", kasse = 1.0e9, schulden = 13.0e9, marktwert = 20.0e9)))
+        assertTrue(Kennzahl.SCHULDEN in pointsOf(BullBear.Fakten(branche = "Industrials", industrie = "Marine Shipping", kasse = 1.0e9, schulden = 13.0e9, marktwert = 20.0e9)))
     }
 
     @Test(timeout = 10000)
-    fun autobauerMitFinanzierungsspartePunkteNurBeiVerlust() {
-        val hyundai = punkte(BullBear.Fakten(branche = "Consumer Cyclical", industrie = "Auto Manufacturers", kasse = 79.0e12, schulden = 174.0e12, marktwert = 69.8e12, freierCashflow = -4.8e12, gewinnMarge = 0.041))
+    fun carMakerWithFinanceArmPointsOnlyOnLoss() {
+        val hyundai = pointsOf(BullBear.Fakten(branche = "Consumer Cyclical", industrie = "Auto Manufacturers", kasse = 79.0e12, schulden = 174.0e12, marktwert = 69.8e12, freierCashflow = -4.8e12, gewinnMarge = 0.041))
         assertFalse(Kennzahl.SCHULDEN in hyundai)
         assertFalse(Kennzahl.CASHFLOW_NEGATIV in hyundai)
-        val lucid = punkte(BullBear.Fakten(branche = "Consumer Cyclical", industrie = "Auto Manufacturers", kasse = 0.9e9, schulden = 4.8e9, marktwert = 1.0e9, freierCashflow = -3.6e9, gewinnMarge = -2.376))
+        val lucid = pointsOf(BullBear.Fakten(branche = "Consumer Cyclical", industrie = "Auto Manufacturers", kasse = 0.9e9, schulden = 4.8e9, marktwert = 1.0e9, freierCashflow = -3.6e9, gewinnMarge = -2.376))
         assertTrue(Kennzahl.CASHFLOW_NEGATIV in lucid)
         assertTrue(Kennzahl.VERLUST in lucid)
     }
 
     @Test(timeout = 10000)
-    fun cashflowMinusNurBeiKnapperKasse() {
-        assertFalse(Kennzahl.CASHFLOW_NEGATIV in punkte(BullBear.Fakten(branche = "Healthcare", industrie = "Biotechnology", kasse = 2.3e9, schulden = 0.8e9, marktwert = 4.1e9, freierCashflow = -0.2e9)))
-        assertFalse(Kennzahl.CASHFLOW_NEGATIV in punkte(BullBear.Fakten(branche = "Communication Services", industrie = "Internet Content & Information", kasse = 265.1e9, schulden = 150.3e9, marktwert = 3357.5e9, freierCashflow = -1.2e9)))
-        assertTrue(Kennzahl.CASHFLOW_NEGATIV in punkte(BullBear.Fakten(branche = "Healthcare", industrie = "Biotechnology", kasse = 0.3e9, schulden = 0.1e9, marktwert = 1.0e9, freierCashflow = -0.2e9)))
+    fun negativeCashFlowOnlyWhenCashIsTight() {
+        assertFalse(Kennzahl.CASHFLOW_NEGATIV in pointsOf(BullBear.Fakten(branche = "Healthcare", industrie = "Biotechnology", kasse = 2.3e9, schulden = 0.8e9, marktwert = 4.1e9, freierCashflow = -0.2e9)))
+        assertFalse(Kennzahl.CASHFLOW_NEGATIV in pointsOf(BullBear.Fakten(branche = "Communication Services", industrie = "Internet Content & Information", kasse = 265.1e9, schulden = 150.3e9, marktwert = 3357.5e9, freierCashflow = -1.2e9)))
+        assertTrue(Kennzahl.CASHFLOW_NEGATIV in pointsOf(BullBear.Fakten(branche = "Healthcare", industrie = "Biotechnology", kasse = 0.3e9, schulden = 0.1e9, marktwert = 1.0e9, freierCashflow = -0.2e9)))
     }
 
     @Test(timeout = 10000)
-    fun bankenOhneHoheMargeUndMitStrengerNiedrigBewertung() {
-        val bank = punkte(BullBear.Fakten(branche = "Financial Services", industrie = "Banks - Diversified", gewinnMarge = 0.281, kgv = 11.6, kgvErwartet = 9.4))
+    fun banksWithoutHighMarginAndStrictLowValuation() {
+        val bank = pointsOf(BullBear.Fakten(branche = "Financial Services", industrie = "Banks - Diversified", gewinnMarge = 0.281, kgv = 11.6, kgvErwartet = 9.4))
         assertFalse(Kennzahl.MARGE_HOCH in bank)
         assertFalse(Kennzahl.BEWERTUNG_NIEDRIG in bank)
-        assertTrue(Kennzahl.BEWERTUNG_NIEDRIG in punkte(BullBear.Fakten(branche = "Financial Services", industrie = "Banks - Diversified", gewinnMarge = 0.26, kgv = 7.5, kgvErwartet = 6.3)))
+        assertTrue(Kennzahl.BEWERTUNG_NIEDRIG in pointsOf(BullBear.Fakten(branche = "Financial Services", industrie = "Banks - Diversified", gewinnMarge = 0.26, kgv = 7.5, kgvErwartet = 6.3)))
         // payment service provider stays with the margin, industrial company low from P/E 12
-        assertTrue(Kennzahl.MARGE_HOCH in punkte(BullBear.Fakten(branche = "Financial Services", industrie = "Credit Services", gewinnMarge = 0.512)))
-        assertTrue(Kennzahl.BEWERTUNG_NIEDRIG in punkte(BullBear.Fakten(branche = "Industrials", industrie = "Specialty Industrial Machinery", gewinnMarge = 0.05, kgv = 11.5, kgvErwartet = 10.6)))
+        assertTrue(Kennzahl.MARGE_HOCH in pointsOf(BullBear.Fakten(branche = "Financial Services", industrie = "Credit Services", gewinnMarge = 0.512)))
+        assertTrue(Kennzahl.BEWERTUNG_NIEDRIG in pointsOf(BullBear.Fakten(branche = "Industrials", industrie = "Specialty Industrial Machinery", gewinnMarge = 0.05, kgv = 11.5, kgvErwartet = 10.6)))
     }
 
     @Test(timeout = 10000)
-    fun hohesKgvNurWennErwartetesKgvNichtNiedrigIst() {
+    fun highPeOnlyIfForwardPeNotLow() {
         // Merck: P/E 142 with expected 15.7 is an earnings trough
-        val merck = BullBear.auswerten(BullBear.Fakten(kgv = 141.7, kgvErwartet = 15.7), emptyList(), jetzt)
+        val merck = BullBear.evaluate(BullBear.Fakten(kgv = 141.7, kgvErwartet = 15.7), emptyList(), jetzt)
         assertTrue(merck.any { it.kennzahl == Kennzahl.GEWINNE_STEIGEN })
         assertTrue(merck.none { it.kennzahl == Kennzahl.BEWERTUNG_HOCH })
         // Palantir: expected 64 is also high, the point then names the expected P/E
-        val pltr = BullBear.auswerten(BullBear.Fakten(kgv = 103.5, kgvErwartet = 64.4), emptyList(), jetzt).first { it.kennzahl == Kennzahl.BEWERTUNG_HOCH }
+        val pltr = BullBear.evaluate(BullBear.Fakten(kgv = 103.5, kgvErwartet = 64.4), emptyList(), jetzt).first { it.kennzahl == Kennzahl.BEWERTUNG_HOCH }
         assertEquals(64.4, pltr.werte[0], 1e-9)
         assertEquals(1.0, pltr.werte[1], 1e-9)
         // without prospect of improvement today's P/E counts
-        val wmt = BullBear.auswerten(BullBear.Fakten(kgv = 59.7, kgvErwartet = 59.0), emptyList(), jetzt).first { it.kennzahl == Kennzahl.BEWERTUNG_HOCH }
+        val wmt = BullBear.evaluate(BullBear.Fakten(kgv = 59.7, kgvErwartet = 59.0), emptyList(), jetzt).first { it.kennzahl == Kennzahl.BEWERTUNG_HOCH }
         assertEquals(59.7, wmt.werte[0], 1e-9)
         assertEquals(0.0, wmt.werte[1], 1e-9)
     }
 
     @Test(timeout = 10000)
-    fun verlustUndMargeWiderspruchsfrei() {
+    fun lossAndMarginDoNotContradict() {
         // Sony: P/E 21 with net margin -1 % contradicts itself
-        assertFalse(Kennzahl.VERLUST in punkte(BullBear.Fakten(kgv = 21.1, gewinnMarge = -0.01)))
-        assertTrue(Kennzahl.VERLUST in punkte(BullBear.Fakten(kgv = 0.0, gewinnMarge = -0.10)))
+        assertFalse(Kennzahl.VERLUST in pointsOf(BullBear.Fakten(kgv = 21.1, gewinnMarge = -0.01)))
+        assertTrue(Kennzahl.VERLUST in pointsOf(BullBear.Fakten(kgv = 0.0, gewinnMarge = -0.10)))
         // from 5 % loss on it counts even with positive P/E (time-shifted figures)
-        assertTrue(Kennzahl.VERLUST in punkte(BullBear.Fakten(kgv = 10.0, gewinnMarge = -0.05)))
+        assertTrue(Kennzahl.VERLUST in pointsOf(BullBear.Fakten(kgv = 10.0, gewinnMarge = -0.05)))
         // Wolfspeed: margin 81 % through one-off gain with expected loss
-        assertFalse(Kennzahl.MARGE_HOCH in punkte(BullBear.Fakten(gewinnMarge = 0.809, kgvErwartet = -3.7)))
-        assertTrue(Kennzahl.MARGE_HOCH in punkte(BullBear.Fakten(gewinnMarge = 0.25, kgvErwartet = 18.0)))
+        assertFalse(Kennzahl.MARGE_HOCH in pointsOf(BullBear.Fakten(gewinnMarge = 0.809, kgvErwartet = -3.7)))
+        assertTrue(Kennzahl.MARGE_HOCH in pointsOf(BullBear.Fakten(gewinnMarge = 0.25, kgvErwartet = 18.0)))
     }
 
     @Test(timeout = 10000)
-    fun zyklischNichtFuerVermieterAberFuerBautraeger() {
-        assertFalse(BullBear.zyklisch("Real Estate", "REIT - Specialty"))
-        assertFalse(BullBear.zyklisch("Real Estate", "Real Estate Services"))
-        assertTrue(BullBear.zyklisch("Real Estate", "Real Estate - Development"))
-        assertTrue(BullBear.zyklisch("Real Estate", "REIT - Hotel & Motel"))
-        assertTrue(BullBear.zyklisch("Basic Materials", "Steel"))
+    fun cyclicalNotForLandlordsButForDevelopers() {
+        assertFalse(BullBear.isCyclical("Real Estate", "REIT - Specialty"))
+        assertFalse(BullBear.isCyclical("Real Estate", "Real Estate Services"))
+        assertTrue(BullBear.isCyclical("Real Estate", "Real Estate - Development"))
+        assertTrue(BullBear.isCyclical("Real Estate", "REIT - Hotel & Motel"))
+        assertTrue(BullBear.isCyclical("Basic Materials", "Steel"))
     }
 
     // ---- together: whole statement of a company
 
     @Test(timeout = 10000)
-    fun americanTowerOhnePleiteUndKlage() {
+    fun americanTowerWithoutBankruptcyAndLawsuit() {
         val s = listOf(
             "Bankrupt Dish Wireless Strikes \$525 Million Settlement Deal With American Tower",
             "American Tower Announces Proposed Settlement of DISH/EchoStar Litigation",
             "American Tower Corporation Prices Senior Notes Offering",
         ).mapIndexed { i, t -> BullBear.Schlagzeile(t, 0L, "a$i") }
-        val f = BullBear.Fakten(branche = "Real Estate", industrie = "REIT - Specialty", kasse = 1.9e9, schulden = 45.3e9, marktwert = 85.6e9, ausschuettung = 1.008, stamm = Gleichwerte.stamm("American Tower Corporation"))
-        val p = BullBear.auswerten(f, s, jetzt = 1_000_000L)
+        val f = BullBear.Fakten(branche = "Real Estate", industrie = "REIT - Specialty", kasse = 1.9e9, schulden = 45.3e9, marktwert = 85.6e9, ausschuettung = 1.008, stamm = Gleichwerte.stemOf("American Tower Corporation"))
+        val p = BullBear.evaluate(f, s, jetzt = 1_000_000L)
         assertTrue(p.none { it.thema == Thema.PLEITE || it.thema == Thema.KLAGE })
         assertTrue(p.none { it.kennzahl == Kennzahl.SCHULDEN || it.kennzahl == Kennzahl.DIVIDENDE_UNGEDECKT || it.kennzahl == Kennzahl.ZYKLISCH })
     }
 
     @Test(timeout = 10000)
-    fun umicoreBleibtAusbauUndStellenabbau() {
-        val t = themen("Umicore baut Recyclingwerk in Belgien aus und streicht Hunderte Stellen", "Umicore SA")
+    fun umicoreStaysExpansionAndJobCuts() {
+        val t = topicsOf("Umicore baut Recyclingwerk in Belgien aus und streicht Hunderte Stellen", "Umicore SA")
         assertEquals(setOf(Thema.AUSBAU, Thema.STELLENABBAU), t)
     }
 
     // ---- cross-check: patterns that reached too far after the first version
 
     @Test(timeout = 10000)
-    fun gegenprobeZuWeiteMuster() {
-        nein(Thema.ABSCHREIBUNG, "Why It’s Hard to Write Off Micron (MU) Even with a Memory Peak in Sight")
+    fun counterTestTooBroadPatterns() {
+        rejectInput(Thema.ABSCHREIBUNG, "Why It’s Hard to Write Off Micron (MU) Even with a Memory Peak in Sight")
         ja(Thema.ABSCHREIBUNG, "Bank writes off \$2 billion of loans", "Konzern schreibt Goodwill ab und meldet Wertberichtigung")
-        nein(Thema.KI, "How Will Oracle's Heavy AI Spending Shape the Stock's Cash Flow Trend?", "Infosys cuts forecast as AI spending shift deepens North America slowdown")
-        nein(Thema.STUDIE_POSITIV, "Vertex’s executive chairman: Here’s how we got our drug-trial success rate over 70% when the industry’s is 10% to 20%")
+        rejectInput(Thema.KI, "How Will Oracle's Heavy AI Spending Shape the Stock's Cash Flow Trend?", "Infosys cuts forecast as AI spending shift deepens North America slowdown")
+        rejectInput(Thema.STUDIE_POSITIV, "Vertex’s executive chairman: Here’s how we got our drug-trial success rate over 70% when the industry’s is 10% to 20%")
         // Infosys is downgraded (the company is in front, but not as analyst)
-        assertTrue(Thema.ABSTUFUNG in themen("Infosys Draws Four Downgrades in a Day on Weaker Sales Outlook", "Infosys Limited"))
+        assertTrue(Thema.ABSTUFUNG in topicsOf("Infosys Draws Four Downgrades in a Day on Weaker Sales Outlook", "Infosys Limited"))
         // a settlement in which the company pays and an investigation with payment remain burdens
-        assertTrue(Thema.ERMITTLUNG in themen("Lockheed Martin to Pay \$29.5 Million to Settle Federal Probe Over Diversity Efforts"))
+        assertTrue(Thema.ERMITTLUNG in topicsOf("Lockheed Martin to Pay \$29.5 Million to Settle Federal Probe Over Diversity Efforts"))
         // customer of a company is not the same as customer as reference: "Public Storage customer alleges mold" concerns Public Storage
-        assertTrue("Additional Public Storage customer alleges mold damaged belongings" in zurFirma("Public Storage", "PSA", "Additional Public Storage customer alleges mold damaged belongings", "Noise"))
+        assertTrue("Additional Public Storage customer alleges mold damaged belongings" in aboutCompany("Public Storage", "PSA", "Additional Public Storage customer alleges mold damaged belongings", "Noise"))
     }
 
     @Test(timeout = 10000)
-    fun gegenprobeAlltagssaetzeOhneThema() {
-        nein(Thema.WARNUNG, "Konzern senkt Kosten und bestätigt Prognose", "BP streicht Klimaziele", "Firma nimmt Kurs auf Jahresziele", "Bank senkt Zinsen, bestätigt Ausblick", "ANALYSE-FLASH: UBS senkt Ziel für Aixtron auf 24 Euro - 'Buy'", "Bank senkt Kursziele für Chipwerte")
-        nein(Thema.PROGNOSE, "Versorger erhöht Dividende und bestätigt Prognose", "Konzern hebt Dividende an, Ausblick bestätigt", "Händler hebt Preise, Prognose bestätigt")
-        nein(Thema.STUDIE_POSITIV, "Nvidia shares jump on strong results", "Tesla hits its goal of 500,000 deliveries", "Bank reaches its objective of lower costs")
-        nein(Thema.ABSCHREIBUNG, "Nio posts net loss of \$800 million", "Airline posts quarterly loss of \$2 billion")
-        nein(Thema.STUDIE_NEGATIV, "FDA extends approval of Dupixent to younger children")
-        nein(Thema.KAPITALERHOEHUNG, "Company prices public offering of senior notes", "Utility announces public offering of subordinated bonds")
-        nein(Thema.PERSONAL, "Konzernchef verlässt sich auf starkes China-Geschäft")
+    fun counterTestEverydaySentencesWithoutTopic() {
+        rejectInput(Thema.WARNUNG, "Konzern senkt Kosten und bestätigt Prognose", "BP streicht Klimaziele", "Firma nimmt Kurs auf Jahresziele", "Bank senkt Zinsen, bestätigt Ausblick", "ANALYSE-FLASH: UBS senkt Ziel für Aixtron auf 24 Euro - 'Buy'", "Bank senkt Kursziele für Chipwerte")
+        rejectInput(Thema.PROGNOSE, "Versorger erhöht Dividende und bestätigt Prognose", "Konzern hebt Dividende an, Ausblick bestätigt", "Händler hebt Preise, Prognose bestätigt")
+        rejectInput(Thema.STUDIE_POSITIV, "Nvidia shares jump on strong results", "Tesla hits its goal of 500,000 deliveries", "Bank reaches its objective of lower costs")
+        rejectInput(Thema.ABSCHREIBUNG, "Nio posts net loss of \$800 million", "Airline posts quarterly loss of \$2 billion")
+        rejectInput(Thema.STUDIE_NEGATIV, "FDA extends approval of Dupixent to younger children")
+        rejectInput(Thema.KAPITALERHOEHUNG, "Company prices public offering of senior notes", "Utility announces public offering of subordinated bonds")
+        rejectInput(Thema.PERSONAL, "Konzernchef verlässt sich auf starkes China-Geschäft")
         // and the cases of the sample stay
         ja(Thema.WARNUNG, "ROUNDUP: FMC dämpft nach Gewinnrückgang die Jahresziele - Aktie legt dennoch zu", "ROUNDUP: Adyen kappt 2026er-Margenprognose - Aktie fällt zweistellig")
         ja(Thema.PROGNOSE, "Starkes Kreditgeschäft: KBC hebt nach Gewinnanstieg die Prognose für 2026 an", "ROUNDUP: Novartis hebt nach dem dritten Quartal die Gewinnprognose an")
@@ -530,7 +530,7 @@ class Fassung084WaagePraezisionTest {
     }
 
     @Test(timeout = 10000)
-    fun neueThemenHabenSeiteUndGewicht() {
+    fun newTopicsHaveSideAndWeight() {
         assertEquals(BullBear.Seite.BEAR, Thema.KAPITALERHOEHUNG.seite)
         assertEquals(BullBear.Seite.BEAR, Thema.ABSCHREIBUNG.seite)
         assertEquals(BullBear.Seite.BEAR, Thema.STUDIE_NEGATIV.seite)

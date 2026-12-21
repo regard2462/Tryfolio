@@ -42,7 +42,7 @@ object Durchbrueche {
 
     private fun suche(begriffe: String, signal: String) = "($begriffe) ($signal)"
 
-    // The search only asks for signs of real breakthroughs; the filter in filtern() then decides strictly.
+    // The search only asks for signs of real breakthroughs; the filter in filterItems() then decides strictly.
     private const val SIGNAL_EN = "breakthrough OR \"world's first\" OR \"first-ever\" OR approves OR approved OR approval OR record OR \"phase 3\" OR milestone OR \"for the first time\""
     private const val SIGNAL_DE = "Durchbruch OR erstmals OR Zulassung OR zugelassen OR Rekord OR Meilenstein OR \"Phase-3\""
 
@@ -293,7 +293,7 @@ object Durchbrueche {
         ),
     )
 
-    fun thema(id: String): Thema? = THEMEN.firstOrNull { it.id == id }
+    fun topicOf(id: String): Thema? = THEMEN.firstOrNull { it.id == id }
 
     // Feeds with science news, freely readable, only title, link, date and source are taken.
     class Feed(val name: String, val adresse: String)
@@ -306,10 +306,10 @@ object Durchbrueche {
     )
 
     // Search at Google News: terms of the topic, only the last 14 days, without stock-market words.
-    fun suchbegriff(t: Thema, deutsch: Boolean): String = (if (deutsch) t.deutsch else t.englisch) + " -stock -shares -ETF when:${TAGE}d"
+    fun searchTerm(t: Thema, deutsch: Boolean): String = (if (deutsch) t.deutsch else t.englisch) + " -stock -shares -ETF when:${TAGE}d"
 
     // Wide search for topics without a new item: the same terms over one year, for „Zuletzt“.
-    fun suchbegriffWeit(t: Thema, deutsch: Boolean): String = (if (deutsch) t.deutsch else t.englisch) + " -stock -shares -ETF when:${ZULETZT_TAGE}d"
+    fun broadSearchTerm(t: Thema, deutsch: Boolean): String = (if (deutsch) t.deutsch else t.englisch) + " -stock -shares -ETF when:${ZULETZT_TAGE}d"
 
     // An item as it comes from a fetch. thema is empty for the feeds (assignment by keywords).
     class Roh(val thema: String?, val titel: String, val link: String, val zeit: Long, val quelle: String)
@@ -477,33 +477,33 @@ object Durchbrueche {
     )
     private val FORSCHER = rx("""\b(scientists|researchers|physicists|chemists|engineers|doctors|surgeons|study|forscher\w*|wissenschaftler\w*|studie|ärzte)\b""")
 
-    fun laerm(titel: String, quelle: String): Boolean = LAERM.containsMatchIn(titel) || (quelle.isNotBlank() && LAERM_QUELLEN.containsMatchIn(quelle))
+    fun isNoise(titel: String, quelle: String): Boolean = LAERM.containsMatchIn(titel) || (quelle.isNotBlank() && LAERM_QUELLEN.containsMatchIn(quelle))
 
     // Exclusion: opinion, plans, procedural steps, products, politics (always applies)
-    fun rauschen(titel: String): Boolean =
+    fun isOpinionNoise(titel: String): Boolean =
         MEINUNG.containsMatchIn(titel) || SPEKULATION.containsMatchIn(titel) || STATUS.containsMatchIn(titel) || PRODUKT.containsMatchIn(titel) || POLITIK.containsMatchIn(titel)
 
-    private fun zulassung(titel: String): Int {
+    private fun approvalStage(titel: String): Int {
         ZULASSUNG_EN.find(titel)?.let { if (!ZULASSUNG_AUSNAHME.containsMatchIn(titel)) return it.range.first }
         ZULASSUNG_DE.find(titel)?.let { if (ARZNEI_DE.containsMatchIn(titel) && !ZULASSUNG_DE_AUSNAHME.containsMatchIn(titel)) return it.range.first }
         return -1
     }
 
     // Approval, phase 3 study or endpoint reached
-    private fun arzneimittel(titel: String): Boolean = zulassung(titel) >= 0 || PHASE3.containsMatchIn(titel) || ENDPUNKT.containsMatchIn(titel)
+    private fun isDrugNews(titel: String): Boolean = approvalStage(titel) >= 0 || PHASE3.containsMatchIn(titel) || ENDPUNKT.containsMatchIn(titel)
 
-    private fun phase3Erfolg(titel: String): Int {
+    private fun phase3Success(titel: String): Int {
         val m = PHASE3.find(titel) ?: return -1
         return if (POSITIV.containsMatchIn(titel) && !PHASE3_START.containsMatchIn(titel)) m.range.first else -1
     }
 
     // Position of the first sign of an event that has happened, -1 without a sign
-    private fun zeichen(titel: String, quelle: String): Int {
+    private fun signsOf(titel: String, quelle: String): Int {
         val forschung = quelle.isNotBlank() && FORSCHUNG.containsMatchIn(quelle)
         val journal = quelle.isNotBlank() && JOURNAL_QUELLE.matches(quelle.trim())
         val stellen = ArrayList<Int>()
-        zulassung(titel).takeIf { it >= 0 }?.let { stellen += it }
-        phase3Erfolg(titel).takeIf { it >= 0 }?.let { stellen += it }
+        approvalStage(titel).takeIf { it >= 0 }?.let { stellen += it }
+        phase3Success(titel).takeIf { it >= 0 }?.let { stellen += it }
         for (r in listOf(ERSTMALS, REKORD, ENDPUNKT, GELUNGEN, LEISTUNG, JOURNAL_TITEL, SERIE)) r.find(titel)?.let { stellen += it.range.first }
         BETRIEB.find(titel)?.let { if (BETRIEB_MASSSTAB.containsMatchIn(titel)) stellen += it.range.first }
         // „Durchbruch“ only counts if research reports it
@@ -514,15 +514,15 @@ object Durchbrueche {
     }
 
     // Is it a real breakthrough? No exclusion, a sign of an event that has happened, no caution before it.
-    fun durchbruch(titel: String, quelle: String): Boolean {
-        if (laerm(titel, quelle) || rauschen(titel)) return false
-        val stelle = zeichen(titel, quelle)
+    fun isBreakthrough(titel: String, quelle: String): Boolean {
+        if (isNoise(titel, quelle) || isOpinionNoise(titel)) return false
+        val stelle = signsOf(titel, quelle)
         if (stelle < 0) return false
         // Animal experiments only with approval
-        if (TIER.containsMatchIn(titel) && zulassung(titel) < 0) return false
+        if (TIER.containsMatchIn(titel) && approvalStage(titel) < 0) return false
         // Press release services: only approval and study success
         if (quelle.isNotBlank() && PRESSE_QUELLEN.containsMatchIn(quelle)) {
-            return zulassung(titel) >= 0 || phase3Erfolg(titel) >= 0 || ENDPUNKT.containsMatchIn(titel)
+            return approvalStage(titel) >= 0 || phase3Success(titel) >= 0 || ENDPUNKT.containsMatchIn(titel)
         }
         // „could“, „may“ and related words before the sign mean speculation; after it, it is a subordinate clause about the event
         return HEDGE.find(titel)?.let { it.range.first > stelle } ?: true
@@ -530,7 +530,7 @@ object Durchbrueche {
 
     // Topic of a feed item: the one with the most different keywords in the title, on a tie the one listed
     // earlier. null if none fits.
-    fun zuordnen(titel: String): Thema? {
+    fun assignSymbols(titel: String): Thema? {
         var bestes: Thema? = null
         var treffer = 0
         for (t in THEMEN) {
@@ -545,7 +545,7 @@ object Durchbrueche {
     private val ARZNEI_THEMEN = setOf("krebs", "genetik", "medizin", "abnehmen", "medizintechnik")
 
     // At least one character in Cyrillic, Hebrew, Arabic, Thai, Japanese, Chinese or Korean script
-    internal fun fremdeSchrift(titel: String): Boolean = titel.any { c ->
+    internal fun isForeignScript(titel: String): Boolean = titel.any { c ->
         c in '\u0400'..'\u052F' || c in '\u0590'..'\u06FF' || c in '\u0E00'..'\u0E7F' || c in '\u3040'..'\u30FF' ||
             c in '\u3400'..'\u9FFF' || c in '\uAC00'..'\uD7AF'
     }
@@ -557,11 +557,11 @@ object Durchbrueche {
         "der", "die", "das", "und", "mit", "von", "für", "den", "dem", "ein", "eine", "einer", "zur", "zum", "bei", "auf", "als", "ist", "sind",
     )
 
-    internal fun woerter(titel: String): Set<String> =
+    internal fun wordList(titel: String): Set<String> =
         app.tryfolio.engine.Muster.re("[\\p{L}\\p{N}]{3,}").findAll(titel.lowercase()).map { it.value }.filter { it !in STOPP }.toSet()
 
     // Two titles on the same story: at least three common words and six tenths of the shorter title.
-    internal fun aehnlich(a: Set<String>, b: Set<String>): Boolean {
+    internal fun isSimilar(a: Set<String>, b: Set<String>): Boolean {
         if (a.isEmpty() || b.isEmpty()) return false
         val gemeinsam = a.count { it in b }
         return gemeinsam >= 3 && gemeinsam.toDouble() / minOf(a.size, b.size) >= 0.6
@@ -573,7 +573,7 @@ object Durchbrueche {
         "one", "by", "at", "as", "its", "says", "than", "could", "may", "not", "reaches", "gets", "his", "who", "you", "your")
 
     // Language of a title by filler words: "de", "en" or null if it is not unambiguous ([Runde 10c], 2534b)
-    internal fun sprache(titel: String): String? {
+    internal fun detectLanguage(titel: String): String? {
         val w = Regex("[\\p{L}]+").findAll(titel.lowercase()).map { it.value }.toList()
         val de = w.count { it in DEUTSCH_WOERTER } + (if (titel.any { it in "äöüß" }) 1 else 0)
         val en = w.count { it in ENGLISCH_WOERTER }
@@ -581,7 +581,7 @@ object Durchbrueche {
     }
 
     // Proper names and numbers of a title: words with capital letters (across languages only names are the same), numbers except years, mixed forms like "GPT-5"
-    internal fun namen(titel: String): Set<String> {
+    internal fun namesOf(titel: String): Set<String> {
         val teile = Regex("[\\p{L}\\p{N}][\\p{L}\\p{N}.\\-]*").findAll(titel).map { it.value.trimEnd('.', '-') }.filter { it.isNotEmpty() }.toList()
         return teile.withIndex().filter { (_, w) ->
             val zahl = w.all { it.isDigit() }
@@ -591,62 +591,62 @@ object Durchbrueche {
     }
 
     // The same story in two languages: the titles belong to different languages and share at least two proper names
-    // or numbers ("Voyager 1", "Starship" and "Booster"). In the same language only aehnlich() applies, otherwise
+    // or numbers ("Voyager 1", "Starship" and "Booster"). In the same language only isSimilar() applies, otherwise
     // common nouns would connect different stories.
-    internal fun gleicheGeschichte(titelA: String, titelB: String): Boolean {
-        val a = sprache(titelA) ?: return false
-        val b = sprache(titelB) ?: return false
+    internal fun isSameStory(titelA: String, titelB: String): Boolean {
+        val a = detectLanguage(titelA) ?: return false
+        val b = detectLanguage(titelB) ?: return false
         if (a == b) return false
-        return namen(titelA).count { it in namen(titelB) } >= 2
+        return namesOf(titelA).count { it in namesOf(titelB) } >= 2
     }
 
     // Selection and order
 
     // The usable items from all fetches: not older than 14 days, without noise, without duplicates (the newest
     // of a story stays), at most eight per topic, newest first.
-    fun filtern(rohe: List<Roh>, jetzt: Long): List<Meldung> =
-        auswaehlen(rohe, jetzt, jetzt - TAGE * TAG_MS, Long.MAX_VALUE, emptyList(), IM_SPEICHER)
+    fun filterItems(rohe: List<Roh>, jetzt: Long): List<Meldung> =
+        selectItems(rohe, jetzt, jetzt - TAGE * TAG_MS, Long.MAX_VALUE, emptyList(), IM_SPEICHER)
 
     // Recently: the same filters, but hits between 14 and 365 days old; duplicates of the new items are dropped.
     // At most three per topic, newest first.
-    fun aeltere(rohe: List<Roh>, jetzt: Long, neu: List<Meldung>): List<Meldung> =
-        auswaehlen(rohe, jetzt, jetzt - ZULETZT_TAGE * TAG_MS, jetzt - TAGE * TAG_MS, neu, ZULETZT_JE)
+    fun olderItems(rohe: List<Roh>, jetzt: Long, neu: List<Meldung>): List<Meldung> =
+        selectItems(rohe, jetzt, jetzt - ZULETZT_TAGE * TAG_MS, jetzt - TAGE * TAG_MS, neu, ZULETZT_JE)
 
     // Topics without a new item in the list (only these query the wide search)
-    fun ohneNeue(neu: List<Meldung>): List<Thema> = THEMEN.filter { t -> neu.none { it.thema == t.id } }
+    fun topicsWithoutNew(neu: List<Meldung>): List<Thema> = THEMEN.filter { t -> neu.none { it.thema == t.id } }
 
     // von: oldest allowed time, bis: first time no longer allowed
-    private fun auswaehlen(rohe: List<Roh>, jetzt: Long, von: Long, bis: Long, vorhanden: List<Meldung>, je: Int): List<Meldung> {
+    private fun selectItems(rohe: List<Roh>, jetzt: Long, von: Long, bis: Long, vorhanden: List<Meldung>, je: Int): List<Meldung> {
         val brauchbar = ArrayList<Meldung>()
         for (r in rohe) {
             val titel = r.titel.trim()
             if (titel.isBlank() || !r.link.startsWith("http") || r.zeit <= 0 || r.zeit < von || r.zeit >= bis || r.zeit > jetzt + 3_600_000L) continue
-            val thema = (if (r.thema != null) thema(r.thema) else zuordnen(titel)) ?: continue
+            val thema = (if (r.thema != null) topicOf(r.thema) else assignSymbols(titel)) ?: continue
             // Only real breakthroughs: hard sign, no noise. Words that are the topic itself (games, apps)
             // do not count as product news here.
-            if (!durchbruch(thema.frei?.replace(titel, "thema") ?: titel, r.quelle)) continue
+            if (!isBreakthrough(thema.frei?.replace(titel, "thema") ?: titel, r.quelle)) continue
             if (thema.ohne?.containsMatchIn(titel) == true) continue
             if (thema.id in WIRTSCHAFT && ROUTINE.containsMatchIn(titel)) continue
             // Search hits must also fit the topic (Google brings marginal hits such as company names)
             // (approvals and phase 3 news often do not name the technical term in the title and stay)
             // The exception only applies to the drug topics: an approval under "Versicherung" is a search hit, not a topic of the row
-            if (r.thema != null && !thema.muster.containsMatchIn(titel) && !(arzneimittel(titel) && thema.id in ARZNEI_THEMEN)) continue
+            if (r.thema != null && !thema.muster.containsMatchIn(titel) && !(isDrugNews(titel) && thema.id in ARZNEI_THEMEN)) continue
             // Items in scripts that are neither German nor English (Korean, Chinese, Cyrillic) are not readable headlines
-            if (fremdeSchrift(titel)) continue
+            if (isForeignScript(titel)) continue
             brauchbar += Meldung(thema.id, titel, r.link, minOf(r.zeit, jetzt), r.quelle)
         }
         // Duplicates count per row of the trend list: the same story may appear under energy and under solar, but
         // not twice in the same row
         val gesehen = HashMap<String, ArrayList<Pair<String, Set<String>>>>()
-        fun zeile(thema: String) = TrendListe.zuDurchbruch(thema)?.id ?: thema
+        fun zeile(thema: String) = TrendListe.entryForBreakthrough(thema)?.id ?: thema
         val gesehenTitel = HashMap<String, ArrayList<String>>()
-        for (m in vorhanden) { gesehen.getOrPut(zeile(m.thema)) { ArrayList() }.add(m.titel.lowercase() to woerter(m.titel)); gesehenTitel.getOrPut(zeile(m.thema)) { ArrayList() }.add(m.titel) }
+        for (m in vorhanden) { gesehen.getOrPut(zeile(m.thema)) { ArrayList() }.add(m.titel.lowercase() to wordList(m.titel)); gesehenTitel.getOrPut(zeile(m.thema)) { ArrayList() }.add(m.titel) }
         val ergebnis = ArrayList<Meldung>()
         for (m in brauchbar.sortedByDescending { it.zeit }) {
-            val w = woerter(m.titel)
+            val w = wordList(m.titel)
             val liste = gesehen.getOrPut(zeile(m.thema)) { ArrayList() }
             val titel = gesehenTitel.getOrPut(zeile(m.thema)) { ArrayList() }
-            if (liste.any { (t, ws) -> t == m.titel.lowercase() || aehnlich(w, ws) } || titel.any { gleicheGeschichte(it, m.titel) }) continue
+            if (liste.any { (t, ws) -> t == m.titel.lowercase() || isSimilar(w, ws) } || titel.any { isSameStory(it, m.titel) }) continue
             liste += m.titel.lowercase() to w
             titel += m.titel
             ergebnis += m
@@ -656,10 +656,10 @@ object Durchbrueche {
 
     // The view: per topic up to five items of the last 14 days; topics without an item are missing, the topic with the
     // freshest item is on top.
-    fun gruppieren(meldungen: List<Meldung>, jetzt: Long): List<Gruppe> {
+    fun groupByTopic(meldungen: List<Meldung>, jetzt: Long): List<Gruppe> {
         val grenze = jetzt - TAGE * TAG_MS
         return meldungen.filter { it.zeit >= grenze }.groupBy { it.thema }
-            .mapNotNull { (id, liste) -> thema(id)?.let { t -> Gruppe(t, liste.sortedByDescending { it.zeit }.take(JE_THEMA)) } }
+            .mapNotNull { (id, liste) -> topicOf(id)?.let { t -> Gruppe(t, liste.sortedByDescending { it.zeit }.take(JE_THEMA)) } }
             .sortedByDescending { it.meldungen.first().zeit }
     }
 
@@ -673,12 +673,12 @@ object Durchbrueche {
 
     // After a partial failure: topics whose search failed keep their previous items (without duplicates of the new ones),
     // the other topics show only the new query. At most IM_SPEICHER per topic, newest first.
-    fun zusammenfuehren(neu: List<Meldung>, alt: List<Meldung>, gescheitert: Set<String>, jetzt: Long): List<Meldung> {
+    fun mergeEntries(neu: List<Meldung>, alt: List<Meldung>, gescheitert: Set<String>, jetzt: Long): List<Meldung> {
         val grenze = jetzt - ZULETZT_TAGE * TAG_MS
-        val neueWoerter = neu.map { it.thema to woerter(it.titel) }
+        val neueWoerter = neu.map { it.thema to wordList(it.titel) }
         val ergaenzt = alt.filter { a ->
             a.thema in gescheitert && a.zeit >= grenze && neu.none { n -> n.titel.equals(a.titel, true) } &&
-                neueWoerter.none { (t, w) -> t == a.thema && aehnlich(woerter(a.titel), w) }
+                neueWoerter.none { (t, w) -> t == a.thema && isSimilar(wordList(a.titel), w) }
         }
         return (neu + ergaenzt).groupBy { it.thema }.values.flatMap { l -> l.sortedByDescending { it.zeit }.take(IM_SPEICHER) }.sortedByDescending { it.zeit }
     }
@@ -690,7 +690,7 @@ object Durchbrueche {
     const val INHALT_DATEI = "durchbrueche/inhalt.json"
 
     // Days since 1970-01-01 for a calendar date (without java.time)
-    private fun tage(jahr: Int, monat: Int, tag: Int): Long {
+    private fun daysOf(jahr: Int, monat: Int, tag: Int): Long {
         val y = if (monat <= 2) jahr - 1 else jahr
         val era = (if (y >= 0) y else y - 399) / 400
         val yoe = y - era * 400
@@ -700,17 +700,17 @@ object Durchbrueche {
     }
 
     // End of the month from „JJJJ-MM“ (start of the following month, UTC), null for an invalid entry
-    internal fun monatsEnde(bis: String): Long? {
+    internal fun monthEnd(bis: String): Long? {
         val m = Regex("^(\\d{4})-(0[1-9]|1[0-2])$").matchEntire(bis) ?: return null
         val j = m.groupValues[1].toInt()
         val mo = m.groupValues[2].toInt()
-        return if (mo == 12) tage(j + 1, 1, 1) * TAG_MS else tage(j, mo + 1, 1) * TAG_MS
+        return if (mo == 12) daysOf(j + 1, 1, 1) * TAG_MS else daysOf(j, mo + 1, 1) * TAG_MS
     }
 
     const val ART_ANGEKUENDIGT = "angekuendigt"
 
     // An expected entry applies until its last month is over; without a valid date it does not apply.
-    fun erwartetNoch(e: Eintrag, jetzt: Long): Boolean = monatsEnde(e.bis)?.let { jetzt < it } ?: false
+    fun isStillExpected(e: Eintrag, jetzt: Long): Boolean = monthEnd(e.bis)?.let { jetzt < it } ?: false
 
     @Serializable
     class Eintrag(
@@ -727,7 +727,7 @@ object Durchbrueche {
             }
         }
         // Year or date or status as a label before the text
-        fun marke(deutsch: Boolean): String = when {
+        fun markOf(deutsch: Boolean): String = when {
             j.isNotEmpty() -> if (deutsch) j else je.ifEmpty { j }
             else -> if (deutsch) s else se.ifEmpty { s }
         }
@@ -748,15 +748,15 @@ object Durchbrueche {
         val hd: String = "", val he: String = "", val wd: String = "", val we: String = "",
     ) {
         fun name(deutsch: Boolean) = if (deutsch) de else en
-        fun einheit(deutsch: Boolean) = if (deutsch) ed else ee
-        fun hinweis(deutsch: Boolean) = if (deutsch) hd else he
-        fun warum(deutsch: Boolean) = if (deutsch) wd else we
+        fun unitLabel(deutsch: Boolean) = if (deutsch) ed else ee
+        fun noteFor(deutsch: Boolean) = if (deutsch) hd else he
+        fun reasonText(deutsch: Boolean) = if (deutsch) wd else we
         // Last year of the series
-        fun endjahr(): Int = if (ende > 0) ende else p.lastOrNull()?.firstOrNull()?.toInt() ?: 0
+        fun endYear(): Int = if (ende > 0) ende else p.lastOrNull()?.firstOrNull()?.toInt() ?: 0
 
         // Straight line through the logarithm of the values (least squares): from it the time in which the value halves or
         // doubles. null with fewer than two points or without a trend.
-        fun verdopplung(): Verdopplung? {
+        fun doublingTime(): Verdopplung? {
             val ps = p.filter { it.size >= 2 && it[1] > 0 }
             if (ps.size < 2) return null
             val n = ps.size.toDouble()
@@ -777,16 +777,16 @@ object Durchbrueche {
     @Serializable
     class Inhalt(val v: Int = 1, val stand: String = "", val themen: List<ThemaInhalt> = emptyList(), val beschleunigung: Beschleunigung = Beschleunigung())
 
-    fun lesenInhalt(text: String): Inhalt? = runCatching { json.decodeFromString(Inhalt.serializer(), text) }.getOrNull()
+    fun parseContent(text: String): Inhalt? = runCatching { json.decodeFromString(Inhalt.serializer(), text) }.getOrNull()
 
     // Aging of the situation pictures (w) by the date of the file: from nine months on with the date in the label, from 24 months on they are dropped.
     // Expected items (e) end via bis, the look back (r) carries its year.
-    internal fun gealtert(t: ThemaInhalt, stand: String, jetzt: Long): ThemaInhalt {
-        if (t.w.isEmpty() || app.tryfolio.engine.Alter.tag(stand) == null) return t
+    internal fun agedContent(t: ThemaInhalt, stand: String, jetzt: Long): ThemaInhalt {
+        if (t.w.isEmpty() || app.tryfolio.engine.Alter.dayOf(stand) == null) return t
         val z = app.tryfolio.engine.Alter.zustand(stand, app.tryfolio.engine.Alter.LAGEBILD, jetzt)
         if (z == app.tryfolio.engine.Alter.Zustand.FRISCH) return t
-        if (app.tryfolio.engine.Alter.ausgeblendet(stand, app.tryfolio.engine.Alter.LAGEBILD, jetzt)) return ThemaInhalt(t.id, t.e, emptyList(), t.r)
-        val marke = app.tryfolio.engine.Alter.marke(stand)
+        if (app.tryfolio.engine.Alter.isHiddenByAge(stand, app.tryfolio.engine.Alter.LAGEBILD, jetzt)) return ThemaInhalt(t.id, t.e, emptyList(), t.r)
+        val marke = app.tryfolio.engine.Alter.markOf(stand)
         val w = t.w.map { e ->
             if (e.s.contains("Stand")) e
             else Eintrag(e.j, e.je, e.s.ifEmpty { "–" } + "  Stand $marke", e.se.ifEmpty { e.s.ifEmpty { "–" } } + "  as of $marke", e.de, e.en, e.u, e.q, e.bis)
@@ -797,25 +797,25 @@ object Durchbrueche {
     // A topic of the view: new breakthroughs (14 days, at most five) and the curated content
     class Block(val thema: Thema, val neu: List<Meldung>, val inhalt: ThemaInhalt?, private val jetzt: Long = 0L, val zuletzt: List<Meldung> = emptyList()) {
         // Expected entries not yet expired, ordered by expiry month
-        fun erwartet(zeit: Long = jetzt): List<Eintrag> = inhalt?.e.orEmpty().filter { erwartetNoch(it, zeit) }.sortedWith(compareBy({ it.art != ART_ANGEKUENDIGT }, { it.bis }))
-        val hatInhalt get() = inhalt != null && (erwartet().isNotEmpty() || inhalt.w.isNotEmpty() || inhalt.r.isNotEmpty())
+        fun expectedOnes(zeit: Long = jetzt): List<Eintrag> = inhalt?.e.orEmpty().filter { isStillExpected(it, zeit) }.sortedWith(compareBy({ it.art != ART_ANGEKUENDIGT }, { it.bis }))
+        val hatInhalt get() = inhalt != null && (expectedOnes().isNotEmpty() || inhalt.w.isNotEmpty() || inhalt.r.isNotEmpty())
     }
 
     // Topics with new items first (freshest on top), then the others in fixed order. Topics without an item
     // and without content are missing.
-    fun ansicht(inhalt: Inhalt?, meldungen: List<Meldung>, jetzt: Long): List<Block> {
-        val neu = gruppieren(meldungen, jetzt).associateBy { it.thema.id }
+    fun viewFor(inhalt: Inhalt?, meldungen: List<Meldung>, jetzt: Long): List<Block> {
+        val neu = groupByTopic(meldungen, jetzt).associateBy { it.thema.id }
         val alt = zuletzt(meldungen, jetzt)
-        fun thema(id: String) = inhalt?.let { i -> i.themen.firstOrNull { it.id == id }?.let { gealtert(it, i.stand, jetzt) } }
-        val mit = neu.values.sortedByDescending { it.meldungen.first().zeit }.map { Block(it.thema, it.meldungen, thema(it.thema.id), jetzt, alt[it.thema.id].orEmpty()) }
-        val ohneNeu = THEMEN.filter { it.id !in neu }.map { t -> Block(t, emptyList(), thema(t.id), jetzt, alt[t.id].orEmpty()) }
+        fun topicOf(id: String) = inhalt?.let { i -> i.themen.firstOrNull { it.id == id }?.let { agedContent(it, i.stand, jetzt) } }
+        val mit = neu.values.sortedByDescending { it.meldungen.first().zeit }.map { Block(it.thema, it.meldungen, topicOf(it.thema.id), jetzt, alt[it.thema.id].orEmpty()) }
+        val ohneNeu = THEMEN.filter { it.id !in neu }.map { t -> Block(t, emptyList(), topicOf(t.id), jetzt, alt[t.id].orEmpty()) }
         return (mit + ohneNeu).filter { it.neu.isNotEmpty() || it.hatInhalt || it.zuletzt.isNotEmpty() }
     }
 
-    // For the trend list: like ansicht(), plus every topic without an item and without curated content as an empty block. So
+    // For the trend list: like viewFor(), plus every topic without an item and without curated content as an empty block. So
     // every row has its breakthroughs part and shows „Keine neuen Durchbrueche“ as long as the query brings nothing.
-    fun trendBloecke(inhalt: Inhalt?, meldungen: List<Meldung>, jetzt: Long): List<Block> {
-        val da = ansicht(inhalt, meldungen, jetzt)
+    fun trendBlocks(inhalt: Inhalt?, meldungen: List<Meldung>, jetzt: Long): List<Block> {
+        val da = viewFor(inhalt, meldungen, jetzt)
         val ids = da.map { it.thema.id }.toSet()
         return da + THEMEN.filter { it.id !in ids }.map { Block(it, emptyList(), null, jetzt) }
     }
@@ -823,7 +823,7 @@ object Durchbrueche {
     // Date of an item: year, month, day (UTC), without java.time
     class Datum(val jahr: Int, val monat: Int, val tag: Int)
 
-    fun datum(zeit: Long): Datum {
+    fun dateOf(zeit: Long): Datum {
         val z = Math.floorDiv(zeit, TAG_MS) + 719_468L
         val era = Math.floorDiv(z, 146_097L)
         val doe = z - era * 146_097L
@@ -838,21 +838,21 @@ object Durchbrueche {
 
     // From the current year with day and month, older ones with month and year; so a list does not show „26. August“
     // next to „August 2026“ (0.79)
-    fun datumMitTag(zeit: Long, jetzt: Long): Boolean = datum(zeit).jahr == datum(jetzt).jahr
+    fun showsDayInDate(zeit: Long, jetzt: Long): Boolean = dateOf(zeit).jahr == dateOf(jetzt).jahr
 
     // Industry of a topic: the funds of the topic that are also an industry ETF of the industry list (ticker). Topics without
     // such a fund belong to no industry.
-    fun branchen(t: Thema): List<String> = t.etfs.filter { s -> Branchentrends.BRANCHEN.any { it.symbol == s } }
+    fun sectorsOf(t: Thema): List<String> = t.etfs.filter { s -> Branchentrends.BRANCHEN.any { it.symbol == s } }
 
     // Row of a topic in the expanded industry: the latest item, otherwise the next expected entry
     class BrancheZeile(val thema: Thema, val neu: Int, val meldung: Meldung?, val erwartet: Eintrag?)
 
     // Topics of the industry in the order of the view; topics without an item and without an expected entry are missing
-    fun brancheZeilen(symbol: String, bloecke: List<Block>): List<BrancheZeile> = bloecke
-        .filter { symbol in branchen(it.thema) }
+    fun sectorRows(symbol: String, bloecke: List<Block>): List<BrancheZeile> = bloecke
+        .filter { symbol in sectorsOf(it.thema) }
         .mapNotNull { b ->
             val m = b.neu.firstOrNull()
-            val e = if (m == null) b.erwartet().firstOrNull() else null
+            val e = if (m == null) b.expectedOnes().firstOrNull() else null
             if (m == null && e == null) null else BrancheZeile(b.thema, b.neu.size, m, e)
         }
 
@@ -861,7 +861,7 @@ object Durchbrueche {
 
     class Alter(val wert: Long, val einheit: Einheit)
 
-    fun alter(zeit: Long, jetzt: Long): Alter {
+    fun relativeAge(zeit: Long, jetzt: Long): Alter {
         val d = (jetzt - zeit).coerceAtLeast(0)
         return when {
             d < 3_600_000L -> Alter((d / 60_000L).coerceAtLeast(1), Einheit.MINUTEN)
@@ -877,7 +877,7 @@ object Durchbrueche {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    fun lesenGespeichert(text: String): Stand? = runCatching { json.decodeFromString(Stand.serializer(), text) }.getOrNull()
-    fun schreiben(s: Stand): String = json.encodeToString(Stand.serializer(), s)
-    fun gueltig(abgerufen: Long, jetzt: Long): Boolean = jetzt >= abgerufen && jetzt - abgerufen < GUELTIG_MS
+    fun parseStoredState(text: String): Stand? = runCatching { json.decodeFromString(Stand.serializer(), text) }.getOrNull()
+    fun writeOut(s: Stand): String = json.encodeToString(Stand.serializer(), s)
+    fun validated(abgerufen: Long, jetzt: Long): Boolean = jetzt >= abgerufen && jetzt - abgerufen < GUELTIG_MS
 }

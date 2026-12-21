@@ -45,31 +45,31 @@ class WichtigUnterhaltungTest {
     )
 
     @Test
-    fun unterhaltungIstNieWichtig() {
+    fun entertainmentIsNeverImportant() {
         for (s in unwichtig) {
-            assertTrue(s, Wichtig.unterhaltung(s))
-            assertEquals(s, 0, Wichtig.bewerten(e(s)).punkte)
-            assertEquals(s, "Unterhaltung", Wichtig.ausgeschlossen(e(s)))
+            assertTrue(s, Wichtig.isShowBusiness(s))
+            assertEquals(s, 0, Wichtig.assess(e(s)).punkte)
+            assertEquals(s, "Unterhaltung", Wichtig.isExcludedTerm(e(s)))
         }
     }
 
     @Test
-    fun marktUndGeopolitikBleibenWichtig() {
+    fun marketAndGeopoliticsStayImportant() {
         for (s in wichtig.filterNot { it.startsWith("Football club") || it.startsWith("Bitcoin") }) {
-            assertFalse(s, Wichtig.unterhaltung(s))
+            assertFalse(s, Wichtig.isShowBusiness(s))
         }
-        assertFalse(Wichtig.unterhaltung("Football club announces IPO and acquisition of rival, shares jump"))
-        assertFalse(Wichtig.unterhaltung("Bitcoin falls below 80,000 dollars as Wall Street sells off"))
-        assertTrue(Wichtig.bewerten(e("OPEC+ agrees to raise oil output targets for the coming quarter")).punkte >= 5)
-        assertTrue(Wichtig.bewerten(e("Trump-backed crypto token plunges 40% after launch")).punkte >= 5)
-        assertTrue(Wichtig.bewerten(e("France slips into recession as output shrinks for a second quarter")).punkte >= 5)
-        assertTrue(Wichtig.bewerten(e("Fed cuts rates by a quarter point, signals more easing")).punkte >= 7)
-        assertTrue(Wichtig.bewerten(e("Ölpreise steigen nach Angriffen auf Tanker vor der Küste Irans", "tagesschau.de")).punkte >= 6)
-        assertFalse(Wichtig.unterhaltung("Black Friday online spending hits a record as shoppers turn to discounts"))
+        assertFalse(Wichtig.isShowBusiness("Football club announces IPO and acquisition of rival, shares jump"))
+        assertFalse(Wichtig.isShowBusiness("Bitcoin falls below 80,000 dollars as Wall Street sells off"))
+        assertTrue(Wichtig.assess(e("OPEC+ agrees to raise oil output targets for the coming quarter")).punkte >= 5)
+        assertTrue(Wichtig.assess(e("Trump-backed crypto token plunges 40% after launch")).punkte >= 5)
+        assertTrue(Wichtig.assess(e("France slips into recession as output shrinks for a second quarter")).punkte >= 5)
+        assertTrue(Wichtig.assess(e("Fed cuts rates by a quarter point, signals more easing")).punkte >= 7)
+        assertTrue(Wichtig.assess(e("Ölpreise steigen nach Angriffen auf Tanker vor der Küste Irans", "tagesschau.de")).punkte >= 6)
+        assertFalse(Wichtig.isShowBusiness("Black Friday online spending hits a record as shoppers turn to discounts"))
     }
 
     @Test
-    fun breiteBerichterstattungMachtPromiNichtWichtig() {
+    fun broadCoverageDoesNotMakeCelebrityImportant() {
         // Four publishers report the same death of a musician: still not in the most important ones, but in the list
         val geschichte = listOf("reuters.com", "bloomberg.com", "cnn.com", "bbc.com").mapIndexed { i, h ->
             e("Beach Boys co-founder Mike Love dies at 85", h, zeit = t + i * 600_000L, link = "g$i")
@@ -79,7 +79,7 @@ class WichtigUnterhaltungTest {
         }
         val rest = (1..20).map { e("Quiet trading in regional markets number $it", link = "r$it") }
         val liste = geschichte + sport + rest
-        val w = Wichtig.wichtige(liste)
+        val w = Wichtig.selectImportantNews(liste)
         assertTrue(geschichte.none { it.id in w })
         assertTrue(sport.none { it.id in w })
         // the reports stay in the list, nothing is removed
@@ -87,7 +87,7 @@ class WichtigUnterhaltungTest {
     }
 
     @Test
-    fun verbraucherMeldungenUndKlickkoeder() {
+    fun consumerNewsAndClickbait() {
         val negativ = listOf(
             "Bier-Rückruf in Bayern: Auf der Flasche steht „Alkoholfrei“ – doch der Inhalt hat es in sich",
             "Regionale Bäckerei ruft Brötchen wegen Salmonellen zurück",
@@ -100,8 +100,8 @@ class WichtigUnterhaltungTest {
             "Die Rente ist sicher? Das Ergebnis hat es in sich",
         )
         for (s in negativ) {
-            assertTrue(s, Wichtig.unterhaltung(s))
-            assertEquals(s, 0, Wichtig.bewerten(e(s)).punkte)
+            assertTrue(s, Wichtig.isShowBusiness(s))
+            assertEquals(s, 0, Wichtig.assess(e(s)).punkte)
         }
         val positiv = listOf(
             "Tesla ruft 2 Millionen Autos zurück",
@@ -111,20 +111,20 @@ class WichtigUnterhaltungTest {
             "Autobauer ruft 1,5 Millionen Fahrzeuge zurück",
             "Why the Fed's next move could reshape markets, here's why",
         )
-        for (s in positiv) assertFalse(s, Wichtig.unterhaltung(s))
-        assertTrue(Wichtig.bewerten(e("Tesla ruft 2 Millionen Autos zurück")).punkte >= 5)
-        assertTrue(Wichtig.bewerten(e("Boeing issues recall of 737 parts after inspection findings")).punkte >= 5)
+        for (s in positiv) assertFalse(s, Wichtig.isShowBusiness(s))
+        assertTrue(Wichtig.assess(e("Tesla ruft 2 Millionen Autos zurück")).punkte >= 5)
+        assertTrue(Wichtig.assess(e("Boeing issues recall of 737 parts after inspection findings")).punkte >= 5)
     }
 
     @Test
-    fun deutscheUndEnglischeAuswahlOhnePromi() {
+    fun germanAndEnglishSelectionWithoutCelebrity() {
         val liste = listOf(
             e("Popmusik - Beach-Boys-Mitgründer Mike Love ist tot", "tagesschau.de", link = "a"),
             e("EZB senkt den Leitzins auf 2,25 Prozent", "tagesschau.de", link = "b"),
             e("Fed cuts rates by half a point in emergency move", link = "c"),
             e("Super Bowl halftime show: singer confirmed as headliner", link = "d"),
         ) + (1..16).map { e("Quiet session for regional lenders number $it", link = "q$it") }
-        assertEquals(setOf("b", "c"), Wichtig.wichtige(liste))
-        assertEquals(setOf("c"), Wichtig.wichtige(liste, nurEnglisch = true))
+        assertEquals(setOf("b", "c"), Wichtig.selectImportantNews(liste))
+        assertEquals(setOf("c"), Wichtig.selectImportantNews(liste, nurEnglisch = true))
     }
 }

@@ -15,15 +15,15 @@ internal object AlarmRadar0812Texte {
 
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, *w)
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     // Number with one decimal place in the notation of the language
-    fun zahl(deutsch: Boolean, wert: String): String = if (deutsch) wert.replace('.', ',') else wert
+    fun numberFrom(deutsch: Boolean, wert: String): String = if (deutsch) wert.replace('.', ',') else wert
 
     // Text of a booking (activity list) for the tags of this file; extra and stored come from the booking
-    fun buchung(deutsch: Boolean, tag: String, extra: String, stored: String, price: String): String? = when (tag) {
-        "ALERT_SIGMA" -> text(deutsch, "sigma.text", extra, zahl(deutsch, stored), price)
-        "ALERT_RADAR" -> text(deutsch, "radar.text", extra, zahl(deutsch, stored), price)
+    fun bookingText(deutsch: Boolean, tag: String, extra: String, stored: String, price: String): String? = when (tag) {
+        "ALERT_SIGMA" -> text(deutsch, "sigma.text", extra, numberFrom(deutsch, stored), price)
+        "ALERT_RADAR" -> text(deutsch, "radar.text", extra, numberFrom(deutsch, stored), price)
         "ALERT_IPO" -> if (stored.isBlank()) text(deutsch, "ipo.ohne") else text(deutsch, "ipo.text", stored)
         "ALERT_MAKRO" -> if (stored.isBlank()) text(deutsch, "makro.ohne") else text(deutsch, "makro.text", stored)
         else -> null

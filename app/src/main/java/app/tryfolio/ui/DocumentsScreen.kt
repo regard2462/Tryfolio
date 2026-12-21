@@ -52,7 +52,7 @@ fun DocumentsScreen(state: AppState, onBack: () -> Unit) {
         item { ScreenHeader(S.documents, null, onBack) }
         if (deSteuer) item { SectionHeader(S.taxSection) }
         if (deSteuer) itemsIndexed(years, key = { _, y -> "j$y" }, contentType = { _, _ -> "dok" }) { i, y ->
-            if (i > 0) Trennlinie()
+            if (i > 0) SeparatorLine()
             DocRow(S.taxCertificateTitle(y)) {
                 open = Documents.taxCertificate(account, y, settings.allowance, settings.ownerName)
             }
@@ -60,22 +60,22 @@ fun DocumentsScreen(state: AppState, onBack: () -> Unit) {
         item { SectionHeader(S.statements) }
         if (months.isEmpty()) item { EmptyHint(S.noBookings) }
         itemsIndexed(months, key = { _, m -> "m$m" }, contentType = { _, _ -> "dok" }) { i, m ->
-            if (i > 0) Trennlinie()
+            if (i > 0) SeparatorLine()
             DocRow(S.statementTitle(Fmt.monthYear(m))) {
                 open = Documents.statement(account, m.year, m.monthValue, settings.ownerName)
             }
         }
         item { SectionHeader(S.settlements) }
         itemsIndexed(settlements, key = { _, t -> t.id }, contentType = { _, _ -> "dok" }) { i, tx ->
-            if (i > 0) Trennlinie()
-            DocRow("${Documents.title(tx)}  ${Documents.posten(tx)}", Fmt.dateTime(tx.ts)) {
+            if (i > 0) SeparatorLine()
+            DocRow("${Documents.title(tx)}  ${Documents.itemOf(tx)}", Fmt.dateTime(tx.ts)) {
                 open = Documents.settlement(tx, settings.ownerName)
             }
         }
         item { Spacer(Modifier.height(40.dp)) }
     }
 
-    open?.let { DocumentSheet(if (settings.hideBalances) Documents.verdeckt(it, Fmt.symbol) else it, onDismiss = { open = null }) }
+    open?.let { DocumentSheet(if (settings.hideBalances) Documents.maskedDocument(it, Fmt.symbol) else it, onDismiss = { open = null }) }
 }
 
 @Composable
@@ -86,7 +86,7 @@ private fun DocRow(title: String, subtitle: String = "", onClick: () -> Unit) {
     ) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleSmall)
-            if (subtitle.isNotBlank()) PunktText(subtitle)
+            if (subtitle.isNotBlank()) DotSeparatedText(subtitle)
         }
         Spacer(Modifier.width(8.dp))
         ChevronRight()

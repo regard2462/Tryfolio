@@ -30,7 +30,7 @@ fun Beschriftung(
     var fertig by remember(text) { mutableStateOf(false) }
     // Width for which the stage applies; with a different width the check starts over
     val fuerBreite = remember(text) { IntArray(1) { -1 } }
-    val inhalt = remember(text, stufe) { if (stufe == 0) beschriftungsText(text) else text }
+    val inhalt = remember(text, stufe) { if (stufe == 0) captionText(text) else text }
     Text(
         inhalt,
         modifier = modifier.drawWithContent { if (fertig) drawContent() },
@@ -66,7 +66,7 @@ fun Beschriftung(
 private val ZAHL_UND_WORT = Regex("([0-9]) (?=[A-Za-zÄÖÜäöüß])")
 
 // Non-breaking spaces keep number and unit („12 Monate“) as well as „S&P 500“ together when wrapping.
-internal fun beschriftungsText(text: String): String =
+internal fun captionText(text: String): String =
     text
         .replace(ZAHL_UND_WORT, "\$1\u00A0")
         .replace("S&P 500", "S&P\u00A0500")

@@ -16,7 +16,7 @@ object WatchAnsicht {
         val vorgabe: Boolean get() = kennzahl == Kennzahl.STANDARD && layout == Layout.LISTE && sortierung.isEmpty()
     }
 
-    fun lesen(text: String): Map<String, Eintrag> = text.split(';').mapNotNull { z ->
+    fun readFrom(text: String): Map<String, Eintrag> = text.split(';').mapNotNull { z ->
         val t = z.split(':')
         val k = t.getOrNull(0)?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
         val kz = Kennzahl.values().getOrNull(t.getOrNull(1)?.toIntOrNull() ?: 0) ?: Kennzahl.STANDARD
@@ -25,37 +25,37 @@ object WatchAnsicht {
         k to Eintrag(kz, l, s)
     }.toMap()
 
-    fun kodieren(m: Map<String, Eintrag>): String =
+    fun encodeText(m: Map<String, Eintrag>): String =
         m.filterValues { !it.vorgabe }.toSortedMap().entries.joinToString(";") {
             it.key + ":" + it.value.kennzahl.ordinal + ":" + it.value.layout.ordinal + (if (it.value.sortierung.isEmpty()) "" else ":" + it.value.sortierung)
         }
 
     // View of the list with this ID; without ID or without entry the default
-    fun von(text: String, kennung: String): Eintrag = if (kennung.isBlank()) Eintrag() else lesen(text)[kennung] ?: Eintrag()
+    fun von(text: String, kennung: String): Eintrag = if (kennung.isBlank()) Eintrag() else readFrom(text)[kennung] ?: Eintrag()
 
-    fun setzen(text: String, kennung: String, neu: Eintrag): String =
-        if (kennung.isBlank()) text else kodieren(lesen(text) + (kennung to neu))
+    fun setTo(text: String, kennung: String, neu: Eintrag): String =
+        if (kennung.isBlank()) text else encodeText(readFrom(text) + (kennung to neu))
 
     // Remove the entry of a deleted list; the others stay unchanged
-    fun entfernen(text: String, kennung: String): String = kodieren(lesen(text) - kennung)
+    fun removeEntry(text: String, kennung: String): String = encodeText(readFrom(text) - kennung)
 
     // Whether the text still carries entries with the position instead of the ID
-    fun hatAlte(text: String): Boolean = lesen(text).keys.any { k -> k.all { it.isDigit() } }
+    fun hasOldEntries(text: String): Boolean = readFrom(text).keys.any { k -> k.all { it.isDigit() } }
 
     // Switch entries with the list's position to its ID (kennungen in the order of the lists); positions without a list
     // or without ID are dropped, an already existing entry with ID wins
-    fun migrieren(text: String, kennungen: List<String>): String {
-        val alle = lesen(text)
+    fun migrate(text: String, kennungen: List<String>): String {
+        val alle = readFrom(text)
         val neu = LinkedHashMap<String, Eintrag>()
         alle.forEach { (k, e) -> if (!k.all { it.isDigit() }) neu[k] = e }
         alle.forEach { (k, e) ->
             if (k.all { it.isDigit() }) k.toIntOrNull()?.let { kennungen.getOrNull(it) }?.takeIf { it.isNotBlank() && it !in neu }?.let { neu[it] = e }
         }
-        return kodieren(neu)
+        return encodeText(neu)
     }
 
-    // New order after dragging: the symbol at vonIndex moves to position nachIndex (both in the list), otherwise unchanged
-    fun verschieben(liste: List<String>, von: Int, nach: Int): List<String> {
+    // New order after dragging: the symbol at vonIndex moves to position groupByIndex (both in the list), otherwise unchanged
+    fun shiftSignals(liste: List<String>, von: Int, nach: Int): List<String> {
         if (von !in liste.indices || nach !in liste.indices || von == nach) return liste
         val m = liste.toMutableList()
         m.add(nach, m.removeAt(von))

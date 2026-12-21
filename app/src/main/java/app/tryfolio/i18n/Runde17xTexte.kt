@@ -4,11 +4,11 @@ package app.tryfolio.i18n
 // ExportTexte.text falls back to this file if a key is missing there. One key per text, placeholders {0}; the test compares both languages.
 internal object Runde17xTexte {
 
-    fun roh(deutsch: Boolean, key: String): String? = (if (deutsch) DE else EN)[key]
+    fun rawForm(deutsch: Boolean, key: String): String? = (if (deutsch) DE else EN)[key]
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
-    fun alle(deutsch: Boolean): Map<String, String> = if (deutsch) DE else EN
+    fun allOf(deutsch: Boolean): Map<String, String> = if (deutsch) DE else EN
 
     private val DE = mapOf(
         "gl.EV_EBIT" to "EV/EBIT: Unternehmenswert geteilt durch den Betriebsgewinn nach Abschreibungen.",

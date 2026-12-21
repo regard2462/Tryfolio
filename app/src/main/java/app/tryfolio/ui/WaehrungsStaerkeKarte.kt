@@ -42,21 +42,21 @@ import kotlin.math.abs
 // Currency strength of the 8 major currencies (1W, 1M, 3M, 1J) from daily FX rates as well as 2Y rate differential
 // from existing government bond yield curves against the 3M FX spot movement (0.84).
 @Composable
-internal fun WaehrungsStaerkeKarte(state: AppState) {
+internal fun CurrencyStrengthCard(state: AppState) {
     var reihen by remember { mutableStateOf<Map<String, List<Candle>>?>(null) }
     var zeitraumName by rememberSaveable { mutableStateOf(Zeitraum.MONAT_1.name) }
     val zinskurven by state.anleihenZinsen.collectAsStateWithLifecycle()
 
     LaunchedEffect(Unit) {
         coroutineScope {
-            val zinsJob = async { if (state.anleihenZinsen.value == null) runCatching { state.zinskurven() } }
-            val batch = runCatching { state.market.schlusskurse(WaehrungsStaerke084.SYMBOLE, "1y", "1d") }.getOrDefault(emptyMap())
+            val zinsJob = async { if (state.anleihenZinsen.value == null) runCatching { state.yieldCurves() } }
+            val batch = runCatching { state.market.closingPrices(WaehrungsStaerke084.SYMBOLE, "1y", "1d") }.getOrDefault(emptyMap())
             val voll = if (batch.size >= WaehrungsStaerke084.SYMBOLE.size) {
                 batch
             } else {
                 val fehlend = WaehrungsStaerke084.SYMBOLE.filter { batch[it].isNullOrEmpty() }
                 val nach = fehlend.map { sym ->
-                    async { sym to runCatching { state.market.taeglichNativ(sym) }.getOrDefault(emptyList()) }
+                    async { sym to runCatching { state.market.dailyNative(sym) }.getOrDefault(emptyList()) }
                 }.awaitAll().toMap()
                 batch + nach.filterValues { it.isNotEmpty() }
             }
@@ -67,8 +67,8 @@ internal fun WaehrungsStaerkeKarte(state: AppState) {
 
     val daten = reihen ?: return
     val zeitraum = Zeitraum.entries.firstOrNull { it.name == zeitraumName } ?: Zeitraum.MONAT_1
-    val staerken = remember(daten, zeitraum) { WaehrungsStaerke084.berechneStaerke(daten, zeitraum) }
-    val zinsDiff = remember(zinskurven, daten) { WaehrungsStaerke084.berechneZinsDifferenzen(zinskurven, daten) }
+    val staerken = remember(daten, zeitraum) { WaehrungsStaerke084.computeStrength(daten, zeitraum) }
+    val zinsDiff = remember(zinskurven, daten) { WaehrungsStaerke084.computeRateDifferentials(zinskurven, daten) }
     if (staerken.isEmpty() && zinsDiff.isEmpty()) return
 
     val signal = LocalSignal.current
@@ -100,7 +100,7 @@ internal fun WaehrungsStaerkeKarte(state: AppState) {
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             staerken.forEach { s ->
-                val neutral = rundetAufNull(s.prozent, 2)
+                val neutral = roundsDownToZero(s.prozent, 2)
                 val farbe = when {
                     neutral -> grau
                     s.prozent > 0.0 -> signal.up
@@ -119,7 +119,7 @@ internal fun WaehrungsStaerkeKarte(state: AppState) {
                             maxLines = 1,
                             softWrap = false,
                         )
-                        NamenText(
+                        NameText(
                             BankFx084Texte.t("fx.w." + s.waehrung),
                             style = MaterialTheme.typography.bodySmall,
                             color = grau,
@@ -192,7 +192,7 @@ internal fun WaehrungsStaerkeKarte(state: AppState) {
                 )
             }
             zinsDiff.forEach { z ->
-                val diffNull = rundetAufNull(z.differenzPp, 2)
+                val diffNull = roundsDownToZero(z.differenzPp, 2)
                 val diffVorzeichen = (if (diffNull) "" else if (z.differenzPp > 0.0) "+" else "\u2212") + Fmt.num(abs(z.differenzPp), 2)
                 val diffText = BankFx084Texte.t("fx.zinsPp", diffVorzeichen)
                 val diffFarbe = when {
@@ -203,7 +203,7 @@ internal fun WaehrungsStaerkeKarte(state: AppState) {
                 val spotText = z.fx3mPct?.let { Fmt.signedPct(it, 1) } ?: "-"
                 val spotFarbe = z.fx3mPct?.let {
                     when {
-                        rundetAufNull(it, 1) -> grau
+                        roundsDownToZero(it, 1) -> grau
                         it > 0.0 -> signal.up
                         else -> signal.down
                     }
@@ -246,10 +246,10 @@ internal fun WaehrungsStaerkeKarte(state: AppState) {
         }
     }
 
-    ErklaerungAufklappen(BankFx084Texte.t("fx.info"), Modifier.padding(top = 2.dp))
+    ExpandableExplanation(BankFx084Texte.t("fx.info"), Modifier.padding(top = 2.dp))
 }
 
-private fun rundetAufNull(wert: Double, stellen: Int): Boolean {
+private fun roundsDownToZero(wert: Double, stellen: Int): Boolean {
     var faktor = 1.0
     repeat(stellen) { faktor *= 10.0 }
     return Math.round(abs(wert) * faktor) == 0L

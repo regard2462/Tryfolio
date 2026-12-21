@@ -20,11 +20,11 @@ object Risikobeitrag {
 
     // Log returns per series between calendar weeks (last price of the week, weeks from Monday) in which all
     // series have a price, since since. null with fewer than MIN_TAGE common returns.
-    fun renditen(reihen: List<List<Candle>>, since: Long): List<DoubleArray>? {
+    fun returnsOf(reihen: List<List<Candle>>, since: Long): List<DoubleArray>? {
         if (reihen.isEmpty()) return null
         val karten = reihen.map { r ->
             val m = HashMap<Long, Double>()
-            for (c in r.sortedBy { it.t }) if (c.t >= since && c.close > 0 && c.close.isFinite()) m[Math.floorDiv(Tagesrueckblick.kerzenTag(c.t) + 3, 7L)] = c.close
+            for (c in r.sortedBy { it.t }) if (c.t >= since && c.close > 0 && c.close.isFinite()) m[Math.floorDiv(Tagesrueckblick.candleDay(c.t) + 3, 7L)] = c.close
             m
         }
         val tage = karten.map { it.keys as Set<Long> }.reduce { a, b -> a.intersect(b) }.sorted()
@@ -33,7 +33,7 @@ object Risikobeitrag {
     }
 
     // Covariance matrix of the returns, annualized (times 52 weeks).
-    fun kovarianz(r: List<DoubleArray>): Array<DoubleArray> {
+    fun covarianceMatrix(r: List<DoubleArray>): Array<DoubleArray> {
         val n = r.size
         val t = r.minOfOrNull { it.size } ?: 0
         val mittel = DoubleArray(n) { i -> if (t == 0) 0.0 else (0 until t).sumOf { r[i][it] } / t }
@@ -45,15 +45,15 @@ object Risikobeitrag {
     }
 
     // Variance of the portfolio with weights w.
-    fun varianz(w: DoubleArray, cov: Array<DoubleArray>): Double {
+    fun portfolioVariance(w: DoubleArray, cov: Array<DoubleArray>): Double {
         var v = 0.0
         for (i in w.indices) for (j in w.indices) v += w[i] * w[j] * cov[i][j]
         return v
     }
 
     // Share of each position in the portfolio variance (sum 1); null without volatility.
-    fun anteile(w: DoubleArray, cov: Array<DoubleArray>): DoubleArray? {
-        val v = varianz(w, cov)
+    fun sharesOf(w: DoubleArray, cov: Array<DoubleArray>): DoubleArray? {
+        val v = portfolioVariance(w, cov)
         if (!(v > 1e-18) || !v.isFinite()) return null
         return DoubleArray(w.size) { i -> w[i] * w.indices.sumOf { j -> cov[i][j] * w[j] } / v }
     }
@@ -61,7 +61,7 @@ object Risikobeitrag {
     // Weights with equal risk share per position, iterative (cyclical coordinate descent): per position
     // the equation x_i * (Sigma x)_i = 1/n is solved until nothing changes any more. Result scaled to 100 %.
     // null if a position has no volatility or the calculation does not converge.
-    fun risikoparitaet(cov: Array<DoubleArray>, schritte: Int = 500): DoubleArray? {
+    fun riskParity(cov: Array<DoubleArray>, schritte: Int = 500): DoubleArray? {
         val n = cov.size
         if (n == 0 || (0 until n).any { !(cov[it][it] > 1e-18) }) return null
         val b = 1.0 / n
@@ -88,20 +88,20 @@ object Risikobeitrag {
     class Ergebnis(val gewichte: DoubleArray, val risiko: DoubleArray, val schwankung: Double, val paritaet: DoubleArray?)
 
     // Securities with price series reihen and amounts werte (same order).
-    fun berechnen(werte: List<Double>, reihen: List<List<Candle>>, since: Long): Ergebnis? {
+    fun calculate(werte: List<Double>, reihen: List<List<Candle>>, since: Long): Ergebnis? {
         if (werte.size != reihen.size || werte.size < 2) return null
         val summe = werte.sum()
         if (!(summe > 0)) return null
-        val r = renditen(reihen, since) ?: return null
-        val cov = kovarianz(r)
+        val r = returnsOf(reihen, since) ?: return null
+        val cov = covarianceMatrix(r)
         val w = DoubleArray(werte.size) { werte[it] / summe }
-        val a = anteile(w, cov) ?: return null
-        return Ergebnis(w, a, sqrt(varianz(w, cov)), risikoparitaet(cov))
+        val a = sharesOf(w, cov) ?: return null
+        return Ergebnis(w, a, sqrt(portfolioVariance(w, cov)), riskParity(cov))
     }
 
     // The position whose risk share exceeds its weight most clearly (at least 1.5 times and
     // 5 points more); null if none stands out.
-    fun auffaellig(e: Ergebnis): Int? =
+    fun isNotable(e: Ergebnis): Int? =
         e.gewichte.indices.filter { e.risiko[it] >= e.gewichte[it] * 1.5 && e.risiko[it] - e.gewichte[it] >= 0.05 }
             .maxByOrNull { e.risiko[it] - e.gewichte[it] }
 }

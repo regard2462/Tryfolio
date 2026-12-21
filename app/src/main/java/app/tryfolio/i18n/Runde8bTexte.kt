@@ -14,11 +14,11 @@ internal object Runde8bTexte {
 
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, *w)
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     // License page: title and introduction of the English collected file in the app's language (license texts stay in the original).
     // Returns null if the text is not translated or the app is in English.
-    fun lizenzUebersetzung(deutsch: Boolean, original: String): String? {
+    fun licenseTranslation(deutsch: Boolean, original: String): String? {
         if (!deutsch) return null
         val key = when {
             original == "Tryfolio: third-party licences" -> "lic.titel"

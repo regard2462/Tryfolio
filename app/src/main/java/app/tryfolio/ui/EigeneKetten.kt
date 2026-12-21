@@ -38,26 +38,26 @@ import app.tryfolio.market.EigeneImporte
 // the days of the file, a tap opens the sheet with the chain per day and expiry. Without an imported chain nothing is shown.
 private const val TAG_MS = 86_400_000L
 
-private fun datum(tag: Long) = Fmt.date(tag * TAG_MS + TAG_MS / 2)
+private fun dateOf(tag: Long) = Fmt.date(tag * TAG_MS + TAG_MS / 2)
 
 @Composable
-internal fun EigeneKetten(symbol: String, kopf: Boolean) {
+internal fun OwnChains(symbol: String, kopf: Boolean) {
     val importStand by EigeneImporte.stand.collectAsStateWithLifecycle()
-    val a = remember(symbol, importStand) { ImportOptionen.archiv(symbol) }
+    val a = remember(symbol, importStand) { ImportOptionen.optionArchive(symbol) }
     var offen by rememberSaveable(symbol) { mutableStateOf(false) }
     if (a == null || a.kontrakte.isEmpty()) return
     if (kopf) SectionHeader(app.tryfolio.i18n.S.opTitel)
     val tage = a.tage
-    NavRow(ImportTexte.t("opt.titel"), ImportTexte.t("opt.zeile", tage.size.toString(), datum(tage.last()), datum(tage.first()))) { offen = true }
-    if (offen) EigeneKettenBlatt(a) { offen = false }
+    NavRow(ImportTexte.t("opt.titel"), ImportTexte.t("opt.zeile", tage.size.toString(), dateOf(tage.last()), dateOf(tage.first()))) { offen = true }
+    if (offen) OwnChainsSheet(a) { offen = false }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun EigeneKettenBlatt(a: ImportOptionen.Archiv, onDismiss: () -> Unit) {
+private fun OwnChainsSheet(a: ImportOptionen.Archiv, onDismiss: () -> Unit) {
     var tag by rememberSaveable(a.symbol) { mutableLongStateOf(a.tage.first()) }
     var verfallWahl by rememberSaveable(a.symbol, tag) { mutableLongStateOf(0L) }
-    val kette = remember(a, tag) { a.kette(tag) }
+    val kette = remember(a, tag) { a.chainOf(tag) }
     val verfaelle = remember(kette) { kette.map { it.verfall }.distinct().sorted() }
     val verfall = if (verfallWahl in verfaelle) verfallWahl else verfaelle.firstOrNull() ?: 0L
     val spot = a.kurse[tag]
@@ -70,7 +70,7 @@ private fun EigeneKettenBlatt(a: ImportOptionen.Archiv, onDismiss: () -> Unit) {
     val naechster = remember(zeilen, spot) { if (spot == null) null else zeilen.minByOrNull { Math.abs(it.first - spot) }?.first }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = blattZustandHier(),
+        sheetState = localSheetState(),
         containerColor = MaterialTheme.colorScheme.background,
         shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet),
     ) {
@@ -83,9 +83,9 @@ private fun EigeneKettenBlatt(a: ImportOptionen.Archiv, onDismiss: () -> Unit) {
             }
             item(key = "tage", contentType = "chips") {
                 Column {
-                    Zwischenkopf(ImportTexte.t("opt.tag"))
+                    IntermediateHeading(ImportTexte.t("opt.tag"))
                     LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
-                        items(a.tage.take(60), key = { "t-$it" }, contentType = { "chip" }) { t -> Chip(datum(t), t == tag) { tag = t } }
+                        items(a.tage.take(60), key = { "t-$it" }, contentType = { "chip" }) { t -> Chip(dateOf(t), t == tag) { tag = t } }
                     }
                 }
             }
@@ -96,14 +96,14 @@ private fun EigeneKettenBlatt(a: ImportOptionen.Archiv, onDismiss: () -> Unit) {
                     Column(Modifier.padding(top = 8.dp)) {
                         spot?.let { KeyValueRow(ImportTexte.t("opt.kurs"), Fmt.num(it, 2)) }
                         ImportOptionen.putCall(kette)?.let { KeyValueRow(ImportTexte.t("opt.putCall"), Fmt.num(it, 2)) }
-                        spot?.let { s -> ImportOptionen.ivNahAmGeld(kette, s)?.let { KeyValueRow(ImportTexte.t("opt.iv"), Fmt.pct(it * 100.0, 1)) } }
+                        spot?.let { s -> ImportOptionen.atTheMoneyIv(kette, s)?.let { KeyValueRow(ImportTexte.t("opt.iv"), Fmt.pct(it * 100.0, 1)) } }
                     }
                 }
                 item(key = "verfaelle", contentType = "chips") {
                     Column {
-                        Zwischenkopf(ImportTexte.t("opt.verfall"))
+                        IntermediateHeading(ImportTexte.t("opt.verfall"))
                         LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
-                            items(verfaelle, key = { "v-$it" }, contentType = { "chip" }) { v -> Chip(datum(v), v == verfall) { verfallWahl = v } }
+                            items(verfaelle, key = { "v-$it" }, contentType = { "chip" }) { v -> Chip(dateOf(v), v == verfall) { verfallWahl = v } }
                         }
                     }
                 }

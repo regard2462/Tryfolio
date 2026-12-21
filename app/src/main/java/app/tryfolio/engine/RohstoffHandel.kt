@@ -24,7 +24,7 @@ object RohstoffHandel {
 
     // ETF for the security: first by ticker (Brent), otherwise by commodity; null without an ETF with options (coffee, cocoa,
     // funds of mining stocks).
-    fun etf(symbol: String): Etf? = ETF_SYMBOL[symbol.uppercase()] ?: Rohstoffe.schluessel(symbol)?.let { ETF[it] }
+    fun etf(symbol: String): Etf? = ETF_SYMBOL[symbol.uppercase()] ?: Rohstoffe.keyOf(symbol)?.let { ETF[it] }
 
     // Root and exchange of the futures contracts at the price source, e.g. GC and CMX for GCZ26.CMX
     class Termin(val wurzel: String, val boerse: String)
@@ -38,10 +38,10 @@ object RohstoffHandel {
     )
 
     // Futures contracts only for securities whose price is itself a futures contract
-    fun termin(symbol: String): Termin? = TERMIN[symbol.uppercase()]
+    fun dateOfEvent(symbol: String): Termin? = TERMIN[symbol.uppercase()]
 
     // Contract of the commodity whose curve also applies to ETCs and ETFs on it (scale)
-    fun terminFuer(schluessel: String): Termin? = when (schluessel) {
+    fun futureFor(schluessel: String): Termin? = when (schluessel) {
         "OEL" -> TERMIN["CL=F"]; "GAS" -> TERMIN["NG=F"]; "KUPFER" -> TERMIN["HG=F"]
         else -> null
     }
@@ -56,21 +56,21 @@ object RohstoffHandel {
 
     // kurve: traded contracts with closing price, nearest first; kurs: price of the page (front-month contract).
     // The first contract is usually the page's price itself; it is in the list as reference.
-    fun zeilen(kurve: List<Pair<Eingepreist.Kontrakt, Double>>, kurs: Double): List<Zeile> {
+    fun linesFor(kurve: List<Pair<Eingepreist.Kontrakt, Double>>, kurs: Double): List<Zeile> {
         if (kurs <= 0 || kurve.isEmpty()) return emptyList()
         val erster = kurve.first().first.nummer
         return kurve.map { (k, p) ->
             val monate = k.nummer - erster
-            Zeile(k.jahr, k.monat, p, (p / kurs - 1) * 100, if (monate > 0) Eingepreist.spanne(kurs, p, monate)?.let { -it } else null)
+            Zeile(k.jahr, k.monat, p, (p / kurs - 1) * 100, if (monate > 0) Eingepreist.spreadOf(kurs, p, monate)?.let { -it } else null)
         }
     }
 
     // Spread of the curve for the scale: first against last of up to four contracts (positive: backwardation); null with
     // fewer than two contracts.
-    fun spanne(kurve: List<Pair<Eingepreist.Kontrakt, Double>>): Double? {
+    fun spreadOf(kurve: List<Pair<Eingepreist.Kontrakt, Double>>): Double? {
         if (kurve.size < 2) return null
         val a = kurve.first()
         val b = kurve.last()
-        return Eingepreist.spanne(a.second, b.second, b.first.nummer - a.first.nummer)
+        return Eingepreist.spreadOf(a.second, b.second, b.first.nummer - a.first.nummer)
     }
 }

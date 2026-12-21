@@ -11,25 +11,25 @@ import org.junit.Test
 class Fassung44Test {
 
     @Test
-    fun stochastikAmHochUndTief() {
+    fun stochasticAtHighAndLow() {
         // Rises steadily: close at the high of the range, %K at 100
         val schluss = (0 until 40).map { 100.0 + it }
-        val s = Indikatoren.stochastik(schluss.map { it + 0.0 }, schluss.map { it - 5 }, schluss)
+        val s = Indikatoren.stochastics(schluss.map { it + 0.0 }, schluss.map { it - 5 }, schluss)
         assertNull(s.k[12])
         assertEquals(100.0, s.k.last()!!, 1e-9)
         assertEquals(100.0, s.d.last()!!, 1e-9)
         // Falls steadily: close at the low, %K at 0, interpretation oversold
         val fallend = (0 until 60).map { 200.0 - it }
-        val f = Indikatoren.stochastik(fallend.map { it + 5 }, fallend, fallend)
+        val f = Indikatoren.stochastics(fallend.map { it + 5 }, fallend, fallend)
         assertEquals(0.0, f.k.last()!!, 1e-9)
-        val d = Indikatoren.deuten(fallend.indices.map { 20_000L + it }, fallend, fallend.map { it + 5 }, fallend)
+        val d = Indikatoren.interpretIndicators(fallend.indices.map { 20_000L + it }, fallend, fallend.map { it + 5 }, fallend)
         val st = d.firstOrNull { it.art == "stoch" }
         assertNotNull(st)
         assertEquals("ueberverkauft", st!!.lage)
     }
 
     @Test
-    fun optionsanalyse() {
+    fun optionsAnalysis() {
         val jetzt = 1_800_000_000L
         val verfall = jetzt + 10 * 86_400
         fun k(call: Boolean, strike: Double, preis: Double, umsatz: Long, offen: Long, letzter: Double = preis) =
@@ -40,14 +40,14 @@ class Fassung44Test {
             // large new call, bought at the ask
             Optionsanalyse.Kontrakt(true, 105.0, verfall, 1.55, 1.45, 1.55, 6000, 300, 0.32),
         )
-        val e = Optionsanalyse.auswerten(100.0, kette, jetzt)
+        val e = Optionsanalyse.evaluate(100.0, kette, jetzt)
         assertEquals(250.0 / 6450.0, e.pcrUmsatz!!, 1e-9)
         assertEquals(5.8, e.bewegung!!, 1e-9)
         assertEquals(verfall, e.bewegungVerfall)
         // Since 5.94 only an expiry with 20 to 45 days remaining carries the 30-day IV
         assertNull(e.iv30)
         val spaeter = jetzt + 30 * 86_400
-        val mit30 = Optionsanalyse.auswerten(100.0, kette + listOf(
+        val mit30 = Optionsanalyse.evaluate(100.0, kette + listOf(
             Optionsanalyse.Kontrakt(true, 100.0, spaeter, 4.0, 3.9, 4.1, 10, 100, 0.3),
             Optionsanalyse.Kontrakt(false, 100.0, spaeter, 3.8, 3.7, 3.9, 10, 100, 0.3),
         ), jetzt)
@@ -62,8 +62,8 @@ class Fassung44Test {
     }
 
     @Test
-    fun trumpNurWichtigesMarkiert() {
-        assertTrue(TruthNews.themen("We will put tariffs of 50% on all steel coming from China.", emptyList()).isNotEmpty())
-        assertTrue(TruthNews.themen("Happy Birthday to a great American patriot!", emptyList()).isEmpty())
+    fun trumpOnlyImportantMarked() {
+        assertTrue(TruthNews.topicsOf("We will put tariffs of 50% on all steel coming from China.", emptyList()).isNotEmpty())
+        assertTrue(TruthNews.topicsOf("Happy Birthday to a great American patriot!", emptyList()).isEmpty())
     }
 }

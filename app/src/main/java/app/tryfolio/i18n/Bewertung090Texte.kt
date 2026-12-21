@@ -15,12 +15,12 @@ internal object Bewertung090Texte {
 
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, *w)
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     // The keys that Bewertungsmodelle085Texte also takes over (models, assumptions, reasons): every model of the list needs its texts there
     private val PRAEFIXE085 = listOf("m.", "e.", "r.", "q.", "a.", "g.", "ni.")
 
-    fun fuer085(deutsch: Boolean): Map<String, String> = (if (deutsch) DE else EN).filterKeys { k -> PRAEFIXE085.any { k.startsWith(it) } }
+    fun textsFor085(deutsch: Boolean): Map<String, String> = (if (deutsch) DE else EN).filterKeys { k -> PRAEFIXE085.any { k.startsWith(it) } }
 
     private val DE = mapOf(
         // ---- Models

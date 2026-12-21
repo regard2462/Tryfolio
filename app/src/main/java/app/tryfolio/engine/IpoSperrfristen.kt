@@ -33,26 +33,26 @@ object IpoSperrfristen {
     data class Eintrag(val angebot: IpoKalender.Angebot, val tage: Int, val ende: Long, val inTagen: Long, val anteil: Double?, val nachAngebot: Boolean)
 
     // Key of an IPO in storage: symbol and day of the pricing
-    fun schluessel(a: IpoKalender.Angebot): String = a.symbol.orEmpty().uppercase() + ":" + (a.tag ?: 0L)
+    fun keyOf(a: IpoKalender.Angebot): String = a.symbol.orEmpty().uppercase() + ":" + (a.tag ?: 0L)
 
     // Started IPOs with a symbol of the last ZURUECK_TAGE, without shell companies, the largest first.
-    fun kandidaten(liste: List<IpoKalender.Angebot>, heute: Long): List<IpoKalender.Angebot> =
+    fun candidatesFor(liste: List<IpoKalender.Angebot>, heute: Long): List<IpoKalender.Angebot> =
         liste.filter { it.status == Status.PREIS && !it.spac && !it.symbol.isNullOrBlank() && it.tag != null && it.tag <= heute && it.tag >= heute - ZURUECK_TAGE }
-            .distinctBy { schluessel(it) }
+            .distinctBy { keyOf(it) }
             .sortedWith(compareByDescending<IpoKalender.Angebot> { it.volumen ?: 0.0 }.thenBy { it.name })
             .take(KANDIDATEN)
 
     // Candidates whose prospectus should be read now: never read, or without a result and long ago.
-    fun offen(kandidaten: List<IpoKalender.Angebot>, gelesen: Map<String, Gelesen>, jetzt: Long, max: Int = JE_LADEN): List<IpoKalender.Angebot> =
+    fun openOnes(kandidaten: List<IpoKalender.Angebot>, gelesen: Map<String, Gelesen>, jetzt: Long, max: Int = JE_LADEN): List<IpoKalender.Angebot> =
         kandidaten.filter { a ->
-            val g = gelesen[schluessel(a)]
+            val g = gelesen[keyOf(a)]
             g == null || (g.tage == null && (jetzt - g.zeit >= ERNEUT_TAGE * 86_400_000L || jetzt < g.zeit))
         }.take(max)
 
     // Entries ending from today to VORAUS_TAGE ahead, the next end first.
-    fun eintraege(kandidaten: List<IpoKalender.Angebot>, gelesen: Map<String, Gelesen>, heute: Long): List<Eintrag> =
+    fun listEntries(kandidaten: List<IpoKalender.Angebot>, gelesen: Map<String, Gelesen>, heute: Long): List<Eintrag> =
         kandidaten.mapNotNull { a ->
-            val g = gelesen[schluessel(a)] ?: return@mapNotNull null
+            val g = gelesen[keyOf(a)] ?: return@mapNotNull null
             val tage = g.tage ?: return@mapNotNull null
             val ende = (a.tag ?: return@mapNotNull null) + tage
             if (ende < heute || ende > heute + VORAUS_TAGE) null else Eintrag(a, tage, ende, ende - heute, g.anteil, g.nachAngebot)
@@ -60,18 +60,18 @@ object IpoSperrfristen {
 
     // Read IPOs without a fixed period in the prospectus (staggered or price-dependent release), the largest first,
     // so that a big name is not missing without a notice.
-    fun ohneFrist(kandidaten: List<IpoKalender.Angebot>, gelesen: Map<String, Gelesen>, n: Int = 8): List<String> =
-        kandidaten.filter { a -> gelesen[schluessel(a)]?.let { it.tage == null } == true }.map { it.name }.distinct().take(n)
+    fun missingLockup(kandidaten: List<IpoKalender.Angebot>, gelesen: Map<String, Gelesen>, n: Int = 8): List<String> =
+        kandidaten.filter { a -> gelesen[keyOf(a)]?.let { it.tage == null } == true }.map { it.name }.distinct().take(n)
 
-    fun ausAuszug(auszug: IpoProspekt.Auszug?, jetzt: Long): Gelesen =
+    fun lockupFromExcerpt(auszug: IpoProspekt.Auszug?, jetzt: Long): Gelesen =
         Gelesen(auszug?.sperrfristTage, auszug?.gesperrt?.anteil?.takeIf { auszug?.sperrfristTage != null }, auszug?.gesperrt?.nachAngebot == true, jetzt)
 
     // Storage as text: per line key, days (empty without a period), share (empty without a statement), 1 for nachAngebot, time.
-    fun schreiben(gelesen: Map<String, Gelesen>): String = gelesen.entries.sortedBy { it.key }.joinToString("\n") { (k, g) ->
+    fun writeOut(gelesen: Map<String, Gelesen>): String = gelesen.entries.sortedBy { it.key }.joinToString("\n") { (k, g) ->
         listOf(k, g.tage?.toString().orEmpty(), g.anteil?.toString().orEmpty(), if (g.nachAngebot) "1" else "0", g.zeit.toString()).joinToString("\t")
     }
 
-    fun lesen(text: String): Map<String, Gelesen> = text.lineSequence().mapNotNull { z ->
+    fun readFrom(text: String): Map<String, Gelesen> = text.lineSequence().mapNotNull { z ->
         val f = z.split('\t')
         if (f.size < 5 || f[0].isBlank()) return@mapNotNull null
         val zeit = f[4].trim().toLongOrNull() ?: return@mapNotNull null

@@ -38,7 +38,7 @@ object KursScan {
     // Metric of the pattern on day i, null without a match:
     // HOCH20 distance to the old high in percent, FLAGGE rise before it in percent, UEBER_SCHNITT20 distance to the
     // average in percent, the RSI patterns the RSI of the day.
-    fun treffer(m: Muster, r: Reihe, i: Int): Double? {
+    fun matchFor(m: Muster, r: Reihe, i: Int): Double? {
         val c = r.schluss
         if (!r.gueltig || i < 0 || i >= c.size) return null
         return when (m) {
@@ -75,7 +75,7 @@ object KursScan {
     }
 
     // Range of the last five closes in percent (addition to the flag).
-    fun ruheSpanne(c: List<Double>, i: Int): Double? {
+    fun quietRange(c: List<Double>, i: Int): Double? {
         if (i - FLAGGE_RUHE_TAGE + 1 < 0 || i >= c.size) return null
         val teil = c.subList(i - FLAGGE_RUHE_TAGE + 1, i + 1)
         val tief = teil.min()
@@ -89,11 +89,11 @@ object KursScan {
         if (schluss.size < MIN_KURSE) return emptyList()
         val r = Reihe(schluss)
         val i = schluss.size - 1
-        return Muster.entries.mapNotNull { m -> treffer(m, r, i)?.let { Fund(m, it) } }
+        return Muster.entries.mapNotNull { m -> matchFor(m, r, i)?.let { Fund(m, it) } }
     }
 
     // Change of the last close against the close before in percent.
-    fun tagesAenderung(schluss: List<Double>): Double? {
+    fun latestDailyChange(schluss: List<Double>): Double? {
         val n = schluss.size
         if (n < 2 || !(schluss[n - 2] > 0) || !schluss[n - 1].isFinite()) return null
         return (schluss[n - 1] / schluss[n - 2] - 1.0) * 100.0
@@ -110,16 +110,16 @@ object KursScan {
     // closes. A case counts only on the first day of a run of match days, so that a pattern that holds for days does
     // not count multiple times. Comparison is the average of all series with the same calendar day, start and end alike.
     // Without costs, without dividends, with the assets chosen today (assets that no longer exist are missing).
-    fun rueckblick(reihen: Collection<Pair<List<Long>, List<Double>>>, horizont: Int = HORIZONT): Map<Muster, Bilanz> {
+    fun lookBack(reihen: Collection<Pair<List<Long>, List<Double>>>, horizont: Int = HORIZONT): Map<Muster, Bilanz> {
         val brauchbar = reihen.filter { (t, c) -> t.size == c.size && c.size >= MIN_KURSE + horizont }.map { (t, c) -> t to Reihe(c) }.filter { it.second.gueltig }
         if (brauchbar.isEmpty()) return emptyMap()
-        fun tag(ms: Long) = ms.floorDiv(86_400_000L)
+        fun dayOf(ms: Long) = ms.floorDiv(86_400_000L)
         // Return of all assets per start day: sum and count
         val markt = HashMap<Long, DoubleArray>()
         for ((t, r) in brauchbar) {
             val c = r.schluss
             for (i in MIN_KURSE - 1 until c.size - horizont) {
-                val s = markt.getOrPut(tag(t[i])) { DoubleArray(2) }
+                val s = markt.getOrPut(dayOf(t[i])) { DoubleArray(2) }
                 s[0] += c[i + horizont] / c[i] - 1.0
                 s[1] += 1.0
             }
@@ -128,11 +128,11 @@ object KursScan {
         for ((t, r) in brauchbar) {
             val c = r.schluss
             for (m in Muster.entries) {
-                var vorher = treffer(m, r, MIN_KURSE - 2) != null
+                var vorher = matchFor(m, r, MIN_KURSE - 2) != null
                 for (i in MIN_KURSE - 1 until c.size - horizont) {
-                    val jetzt = treffer(m, r, i) != null
+                    val jetzt = matchFor(m, r, i) != null
                     if (jetzt && !vorher) {
-                        val mk = markt[tag(t[i])]
+                        val mk = markt[dayOf(t[i])]
                         if (mk != null && mk[1] > 0) {
                             val s = summe.getOrPut(m) { DoubleArray(3) }
                             s[0] += c[i + horizont] / c[i] - 1.0
@@ -160,24 +160,24 @@ object KursScan {
     const val EIGENE_HOECHSTENS = 100
 
     // Whether an asset passes the filter: a limit above 0 requires a known number.
-    fun liquide(k: Kandidat, minKurs: Double, minVolumen: Double): Boolean =
+    fun isLiquid(k: Kandidat, minKurs: Double, minVolumen: Double): Boolean =
         (minKurs <= 0 || (k.kurs != null && k.kurs >= minKurs)) && (minVolumen <= 0 || (k.volumen != null && k.volumen >= minVolumen))
 
     // Assets of a scan: the own ones (portfolio and watchlist, without filter) first, then the liquid assets of the market,
     // largest by market capitalisation first, up to the upper limit.
-    fun auswahl(
+    fun selectionOf(
         markt: List<Kandidat>, eigene: List<String>, minKurs: Double, minVolumen: Double,
         hoechstens: Int = HOECHSTENS, eigeneHoechstens: Int = EIGENE_HOECHSTENS,
     ): List<String> {
         val vorn = eigene.distinct().take(eigeneHoechstens)
         val schon = vorn.toHashSet()
-        val rest = markt.asSequence().filter { it.symbol !in schon && liquide(it, minKurs, minVolumen) }
+        val rest = markt.asSequence().filter { it.symbol !in schon && isLiquid(it, minKurs, minVolumen) }
             .sortedByDescending { it.boersenwert ?: 0.0 }.map { it.symbol }.distinct().take(hoechstens).toList()
         return vorn + rest
     }
 
     // Fetches of a scan: 20 assets per fetch, already remembered series cost none.
-    fun abrufe(werte: Int, gemerkt: Int = 0, jeAbruf: Int = 20): Int = ((werte - gemerkt).coerceAtLeast(0) + jeAbruf - 1) / jeAbruf
+    fun fetchCount(werte: Int, gemerkt: Int = 0, jeAbruf: Int = 20): Int = ((werte - gemerkt).coerceAtLeast(0) + jeAbruf - 1) / jeAbruf
 
     // One match of the scan. kurs in euros (null = unknown), tag: change of the last close in percent,
     // zusatz: for the flag the range of the last five closes.
@@ -194,19 +194,19 @@ object KursScan {
         val geprueft: Int = 0, val ohneKurse: Int = 0, val treffer: List<Treffer> = emptyList(),
         val bilanz: Map<String, Bilanz> = emptyMap(),
     ) {
-        fun fuer(m: Muster): List<Treffer> = treffer.filter { it.muster == m.name }
-        fun bilanzFuer(m: Muster): Bilanz? = bilanz[m.name]?.takeIf { it.faelle >= MIN_FAELLE }
+        fun forItem(m: Muster): List<Treffer> = treffer.filter { it.muster == m.name }
+        fun patternRecordFor(m: Muster): Bilanz? = bilanz[m.name]?.takeIf { it.faelle >= MIN_FAELLE }
     }
 
     // Matches of an asset from its series.
-    fun trefferVon(symbol: String, name: String, schluss: List<Double>, kursEuro: Double?): List<Treffer> {
+    fun patternHitsFor(symbol: String, name: String, schluss: List<Double>, kursEuro: Double?): List<Treffer> {
         val funde = heute(schluss)
         if (funde.isEmpty()) return emptyList()
-        val tag = tagesAenderung(schluss)
+        val tag = latestDailyChange(schluss)
         return funde.map { f ->
             Treffer(
                 symbol, name, f.muster.name, f.kennzahl,
-                zusatz = if (f.muster == Muster.FLAGGE) ruheSpanne(schluss, schluss.size - 1) else null, kurs = kursEuro, tag = tag,
+                zusatz = if (f.muster == Muster.FLAGGE) quietRange(schluss, schluss.size - 1) else null, kurs = kursEuro, tag = tag,
             )
         }
     }
@@ -220,9 +220,9 @@ object KursScan {
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
 
     // Stored results per market; older than seven days is dropped on writing.
-    fun lesen(text: String): Map<String, Stand> =
+    fun readFrom(text: String): Map<String, Stand> =
         runCatching { json.decodeFromString<Map<String, Stand>>(text) }.getOrDefault(emptyMap())
 
-    fun schreiben(staende: Map<String, Stand>, jetzt: Long): String =
+    fun writeOut(staende: Map<String, Stand>, jetzt: Long): String =
         json.encodeToString(MapSerializer(String.serializer(), Stand.serializer()), staende.filterValues { jetzt - it.zeit < 7 * 86_400_000L })
 }

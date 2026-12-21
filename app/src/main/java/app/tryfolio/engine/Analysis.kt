@@ -32,7 +32,7 @@ object Analysis {
     // Total return series: dividends are reinvested at the closing price on the first trading day from the ex-date.
     // The result is candles with adjusted close (open/high/low with the same factor).
     // Ex-dates before the first candle do not count.
-    fun thesaurierend(daily: List<Candle>, events: List<MarketApi.DividendEvent>): List<Candle> {
+    fun accumulating(daily: List<Candle>, events: List<MarketApi.DividendEvent>): List<Candle> {
         if (daily.isEmpty() || events.isEmpty()) return daily
         val sorted = events.filter { it.amount > 0 && it.amount.isFinite() }.sortedBy { it.exDate }
         var next = 0
@@ -169,7 +169,7 @@ object Analysis {
     // if the series starts later than from. einmal: the whole paid-in amount invested on the first purchase day.
     data class PlanMitErtraegen(val plan: Plan, val beginn: Long, val einmal: Double)
 
-    fun sparplanMitErtraegen(
+    fun savingsPlanWithIncome(
         daily: List<Candle>,
         events: List<MarketApi.DividendEvent>,
         monthly: Double,
@@ -180,7 +180,7 @@ object Analysis {
     ): PlanMitErtraegen? {
         val gueltig = daily.filter { it.close > 0 && it.close.isFinite() && it.t <= now }
         if (gueltig.isEmpty()) return null
-        val ang = thesaurierend(gueltig, events)
+        val ang = accumulating(gueltig, events)
         val faktor = ang.last().close / gueltig.last().close
         val kurs = live?.takeIf { it > 0 && it.isFinite() }?.let { it * faktor }
         val plan = savingsPlan(ang, monthly, from, kurs, now, zone) ?: return null
@@ -304,20 +304,20 @@ object Analysis {
         val priceFuture = epsFuture * exitPe
         val y = dividendYield.takeIf { it.isFinite() && it > 0 } ?: 0.0
         val d0 = price * y / 100.0
-        fun dividende(t: Int) = d0 * (1.0 + growth / 100.0).pow(t)
-        fun barwert(zins: Double) = priceFuture / (1.0 + zins).pow(years) + (1..years).sumOf { dividende(it) / (1.0 + zins).pow(it) }
-        val fair = barwert(required / 100.0)
+        fun dividendOf(t: Int) = d0 * (1.0 + growth / 100.0).pow(t)
+        fun presentValueAt(zins: Double) = priceFuture / (1.0 + zins).pow(years) + (1..years).sumOf { dividendOf(it) / (1.0 + zins).pow(it) }
+        val fair = presentValueAt(required / 100.0)
         val implied = if (y == 0.0) ((priceFuture / price).pow(1.0 / years) - 1.0) * 100.0 else {
             var lo = -0.99
             var hi = 10.0
-            repeat(100) { val m = (lo + hi) / 2; if (barwert(m) > price) lo = m else hi = m }
+            repeat(100) { val m = (lo + hi) / 2; if (presentValueAt(m) > price) lo = m else hi = m }
             (lo + hi) / 2 * 100.0
         }
         return FairValue(
             peNow = price / eps, epsFuture = epsFuture, priceFuture = priceFuture, fair = fair,
             premium = (price / fair - 1.0) * 100.0,
             impliedReturn = implied,
-            dividenden = (1..years).sumOf { dividende(it) },
+            dividenden = (1..years).sumOf { dividendOf(it) },
         )
     }
 

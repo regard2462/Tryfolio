@@ -27,7 +27,7 @@ object Einflussverzeichnis {
         // [0.77] Source text in English (empty: only German exists)
         val belegEn: String = "",
     ) {
-        fun beleg(deutsch: Boolean) = if (deutsch || belegEn.isBlank()) beleg else belegEn
+        fun evidenceOf(deutsch: Boolean) = if (deutsch || belegEn.isBlank()) beleg else belegEn
     }
 
     // de and en empty: the name comes from the texts of the respective page (chokepoint, area of tension)
@@ -38,7 +38,7 @@ object Einflussverzeichnis {
         // Identifier without prefix (engpass:chokepoint6 -> chokepoint6)
         val kurz: String get() = id.substringAfter(':')
         fun name(deutsch: Boolean) = if (deutsch) de else en
-        fun kette(deutsch: Boolean) = if (deutsch) kurzDe else kurzEn
+        fun chainOf(deutsch: Boolean) = if (deutsch) kurzDe else kurzEn
     }
 
     // prozent: share of world production (0 = not published)
@@ -179,32 +179,32 @@ object Einflussverzeichnis {
     private val json = Json { ignoreUnknownKeys = true }
 
     // Quantities from the fields of the file; null if the file does not have them (older states) or the world quantity is missing
-    private fun mengenAus(x: RohstoffD): Mengen? {
+    private fun quantitiesFrom(x: RohstoffD): Mengen? {
         if (x.lm.isEmpty() && x.ru <= 0.0) return null
         val laender = x.lm.filter { it.m > 0.0 }.map { LandMenge(it.c, it.m) }
         return Mengen(x.me, x.mj, laender, x.ru.coerceAtLeast(0.0), x.pr?.takeIf { it > 0.0 }, x.pj, x.pq, x.mq)
     }
 
     // "2026-11-10" or "2026-11" as day since 1970; 0 on errors
-    fun tag(text: String): Long = runCatching {
+    fun dayOf(text: String): Long = runCatching {
         val t = text.trim()
         if (t.length == 7) LocalDate.parse("$t-01").toEpochDay() else LocalDate.parse(t).toEpochDay()
     }.getOrDefault(0L)
 
     // Order of the types: measured before reported before derived
-    private fun artVon(s: String): Art = Art.entries.firstOrNull { it.name == s } ?: Art.ABGELEITET
+    private fun kindOf(s: String): Art = Art.entries.firstOrNull { it.name == s } ?: Art.ABGELEITET
 
-    private fun ziele(g: GruppeD): List<Ziel> =
+    private fun dependencyTargets(g: GruppeD): List<Ziel> =
         g.branchen.map { Ziel(ZielArt.BRANCHE, it) } + g.laender.map { Ziel(ZielArt.LAND, it) } + g.werte.map { Ziel(ZielArt.WERT, it) }
 
-    private fun imMenge(l: List<String>): Set<String>? =
+    private fun toSetOrNull(l: List<String>): Set<String>? =
         if (l.isEmpty()) null else l.flatMapTo(HashSet()) { if (it == "EU") EU else listOf(it) }
 
     // The index from the shipped files, built once
-    val geladen: Index by lazy { aufbauen(WeltDaten.text(WeltDaten.EINFLUSS), WeltDaten.text(WeltDaten.ROHSTOFFE), anlagen = WeltDaten.text(WeltDaten.ANLAGEN)) }
+    val geladen: Index by lazy { buildIndex(WeltDaten.text(WeltDaten.EINFLUSS), WeltDaten.text(WeltDaten.ROHSTOFFE), anlagen = WeltDaten.text(WeltDaten.ANLAGEN)) }
 
     // Builds the index from the files (null: file missing) and the existing lists.
-    fun aufbauen(
+    fun buildIndex(
         einfluss: String?, rohstoffe: String?,
         engpaesse: List<Engpaesse.Stelle> = Engpaesse.STELLEN,
         spannungen: List<Spannungen.Gebiet> = Spannungen.GEBIETE,
@@ -214,59 +214,59 @@ object Einflussverzeichnis {
     ): Index {
         val e = einfluss?.let { runCatching { json.decodeFromString(EinflussD.serializer(), it) }.getOrNull() }
         val r = rohstoffe?.let { runCatching { json.decodeFromString(RohstoffeD.serializer(), it) }.getOrNull() }
-        val listenStand = tag(e?.stand.orEmpty())
+        val listenStand = dayOf(e?.stand.orEmpty())
         val groessen = LinkedHashMap<String, Groesse>()
         val kanten = ArrayList<Kante>()
 
-        fun groesse(id: String, typ: Typ, de: String = "", en: String = "", kd: String = "", ke: String = "", stand: Long = listenStand, ablauf: Long = 0L) {
+        fun sizeFor(id: String, typ: Typ, de: String = "", en: String = "", kd: String = "", ke: String = "", stand: Long = listenStand, ablauf: Long = 0L) {
             if (id !in groessen) groessen[id] = Groesse(id, typ, de, en, kd, ke, stand, ablauf)
         }
 
         // Existing ticker lists: per chokepoint, area and ENSO one factor with its securities and countries
         for (s in engpaesse) {
             val id = "engpass:" + s.id
-            groesse(id, Typ.ENGPASS)
+            sizeFor(id, Typ.ENGPASS)
             val beleg = "Handliste der Route (IWF PortWatch)"
             s.werte.forEach { kanten += Kante(id, Ziel(ZielArt.WERT, it), Art.ABGELEITET, 0, beleg, listenStand, 0L) }
             s.anrainer.mapNotNull { alpha2(it) }.forEach { kanten += Kante(id, Ziel(ZielArt.LAND, it), Art.ABGELEITET, 0, "Anrainer der Route", listenStand, 0L) }
         }
         for (g in spannungen) {
             val id = "spannung:" + g.id
-            groesse(id, Typ.SPANNUNG)
+            sizeFor(id, Typ.SPANNUNG)
             val beleg = "Handliste der Region (GDELT)"
             g.werte.forEach { kanten += Kante(id, Ziel(ZielArt.WERT, it), Art.ABGELEITET, 0, beleg, listenStand, 0L) }
             g.laender.mapNotNull { alpha2(it) }.forEach { kanten += Kante(id, Ziel(ZielArt.LAND, it), Art.ABGELEITET, 0, "Beteiligte Staaten", listenStand, 0L) }
         }
-        groesse("klima:enso", Typ.KLIMA)
+        sizeFor("klima:enso", Typ.KLIMA)
         enso.forEach { kanten += Kante("klima:enso", Ziel(ZielArt.WERT, it), Art.ABGELEITET, 0, "Handliste Agrarwerte (NOAA ENSO)", listenStand, 0L) }
         for (t in durchbrueche) {
             val id = "durchbruch:" + t.id
-            groesse(id, Typ.DURCHBRUCH, t.de, t.en)
+            sizeFor(id, Typ.DURCHBRUCH, t.de, t.en)
             t.etfs.forEach { kanten += Kante(id, Ziel(ZielArt.WERT, it), Art.ABGELEITET, 0, "Fonds zum Thema", listenStand, 0L) }
         }
 
         // File: factors and connections (names from the file take precedence over empty ones)
         for (g in e?.groessen.orEmpty()) {
             val typ = Typ.entries.firstOrNull { it.name == g.typ } ?: continue
-            val stand = tag(g.stand).takeIf { it > 0 } ?: listenStand
-            val ablauf = tag(g.ablauf)
+            val stand = dayOf(g.stand).takeIf { it > 0 } ?: listenStand
+            val ablauf = dayOf(g.ablauf)
             val alt = groessen[g.id]
             if (alt == null || alt.de.isBlank()) {
                 groessen[g.id] = Groesse(g.id, typ, g.de.ifBlank { alt?.de.orEmpty() }, g.en.ifBlank { alt?.en.orEmpty() }, g.kd, g.ke, stand, ablauf)
             }
             for (gr in g.gruppen) {
-                val gs = tag(gr.stand).takeIf { it > 0 } ?: stand
-                for (z in ziele(gr)) kanten += Kante(g.id, z, artVon(gr.art), gr.r, gr.beleg, gs, ablauf, if (z.art == ZielArt.BRANCHE) imMenge(gr.im) else null, gr.ben)
+                val gs = dayOf(gr.stand).takeIf { it > 0 } ?: stand
+                for (z in dependencyTargets(gr)) kanten += Kante(g.id, z, kindOf(gr.art), gr.r, gr.beleg, gs, ablauf, if (z.art == ZielArt.BRANCHE) toSetOrNull(gr.im) else null, gr.ben)
             }
         }
 
         // Commodities: factor per commodity, industries and producer countries as derived connections
-        val rohstoffStand = tag(r?.stand.orEmpty())
+        val rohstoffStand = dayOf(r?.stand.orEmpty())
         val roh = LinkedHashMap<String, Rohstoff>()
         for (x in r?.rohstoffe.orEmpty()) {
-            roh[x.id] = Rohstoff(x.id, x.de, x.en, x.u, x.l.map { Anteil(it.c, it.p) }.sortedByDescending { it.prozent }, x.k == 1, x.s == 1, x.kurs, x.q, x.qu, x.j, x.e == 1, mengenAus(x))
+            roh[x.id] = Rohstoff(x.id, x.de, x.en, x.u, x.l.map { Anteil(it.c, it.p) }.sortedByDescending { it.prozent }, x.k == 1, x.s == 1, x.kurs, x.q, x.qu, x.j, x.e == 1, quantitiesFrom(x))
             val id = "rohstoff:" + x.id
-            groesse(id, Typ.ROHSTOFF, x.de, x.en, "", "", rohstoffStand)
+            sizeFor(id, Typ.ROHSTOFF, x.de, x.en, "", "", rohstoffStand)
             val quelle = r?.quelle.orEmpty()
             x.l.forEach { kanten += Kante(id, Ziel(ZielArt.LAND, it.c), Art.ABGELEITET, 0, quelle, rohstoffStand, 0L) }
             x.kurs?.let { kanten += Kante(id, Ziel(ZielArt.WERT, it), Art.ABGELEITET, 0, quelle, rohstoffStand, 0L) }
@@ -286,22 +286,22 @@ object Einflussverzeichnis {
         return Index(groessen, kanten, roh, r?.branchen.orEmpty(), rohstoffStand, r?.quelle.orEmpty(), r?.jahr ?: 0, listenStand, firmen, kapazitaeten)
     }
 
-    private fun gueltig(k: Kante, heute: Long) = k.ablauf == 0L || k.ablauf >= heute
+    private fun validated(k: Kante, heute: Long) = k.ablauf == 0L || k.ablauf >= heute
 
-    private fun passt(i: Index, k: Kante, w: Wertbild): Boolean = when (k.ziel.art) {
+    private fun fitsTo(i: Index, k: Kante, w: Wertbild): Boolean = when (k.ziel.art) {
         ZielArt.WERT -> k.ziel.schluessel.equals(w.symbol, ignoreCase = true) || (w.kanon != null && k.ziel.schluessel.equals(w.kanon, ignoreCase = true))
         // Commodities hang on the company's profile; the industry connection of the commodities only serves the display
         ZielArt.BRANCHE -> !k.groesse.startsWith("rohstoff:") && w.branche != null && k.ziel.schluessel == w.branche &&
             (k.im == null || (w.land != null && w.land in k.im) || (w.sitz != null && w.sitz in k.im))
-        ZielArt.PROFIL -> Rohstoffprofil.betrifft(i, w, k.ziel.schluessel)
+        ZielArt.PROFIL -> Rohstoffprofil.isAffected(i, w, k.ziel.schluessel)
         ZielArt.LAND -> false
     }
 
     // Connections that hit a security; expired ones drop out. Per factor the strongest (security before industry).
-    fun fuerWert(i: Index, w: Wertbild, heute: Long): List<Verweis> {
+    fun referencesFor(i: Index, w: Wertbild, heute: Long): List<Verweis> {
         val je = LinkedHashMap<String, Verweis>()
         for (k in i.kanten) {
-            if (!gueltig(k, heute) || !passt(i, k, w)) continue
+            if (!validated(k, heute) || !fitsTo(i, k, w)) continue
             val g = i.groessen[k.groesse] ?: continue
             val alt = je[k.groesse]
             if (alt == null || (k.ziel.art == ZielArt.WERT && alt.kante.ziel.art != ZielArt.WERT)) je[k.groesse] = Verweis(g, k)
@@ -310,24 +310,24 @@ object Einflussverzeichnis {
     }
 
     // [0.77] Sources that only say that the security is on a list, without naming the channel of the effect
-    fun istListenbeleg(beleg: String) = beleg.startsWith("Handliste") || beleg == "Fonds zum Thema" || beleg == "Branche des Themas"
+    fun isListReference(beleg: String) = beleg.startsWith("Handliste") || beleg == "Fonds zum Thema" || beleg == "Branche des Themas"
 
     // [0.77] The connection of a factor to this security that names a channel (security before industry, measured type before derived);
     // null if there are only list sources
-    fun wegKante(i: Index, w: Wertbild, groesseId: String, heute: Long): Kante? =
-        i.kanten.filter { it.groesse == groesseId && gueltig(it, heute) && passt(i, it, w) && !istListenbeleg(it.beleg) && it.beleg.isNotBlank() }
+    fun pathEdge(i: Index, w: Wertbild, groesseId: String, heute: Long): Kante? =
+        i.kanten.filter { it.groesse == groesseId && validated(it, heute) && fitsTo(i, it, w) && !isListReference(it.beleg) && it.beleg.isNotBlank() }
             .minWithOrNull(compareBy({ if (it.ziel.art == ZielArt.WERT) 0 else 1 }, { it.art.ordinal }))
 
     // [0.75] Factors that hit securities only via expired connections (einfluss.json without a new version): count
     // and latest expiry in days since 1970. The card names them as a gap instead of silently becoming shorter; nothing
     // is invented. null if none. nimm: only these connections count (scenarios: factors of the event,
     // notification: chokepoints and areas of tension with a named security).
-    fun abgelaufen(i: Index, werte: List<Wertbild>, heute: Long, nimm: (Kante) -> Boolean = { true }): Pair<Int, Long>? {
+    fun isExpired(i: Index, werte: List<Wertbild>, heute: Long, nimm: (Kante) -> Boolean = { true }): Pair<Int, Long>? {
         val gueltige = HashSet<String>()
         val alte = HashMap<String, Long>()
         for (k in i.kanten) {
-            if (i.groessen[k.groesse]?.typ == Typ.ROHSTOFF || !nimm(k) || werte.none { passt(i, k, it) }) continue
-            if (gueltig(k, heute)) gueltige += k.groesse else alte[k.groesse] = maxOf(alte[k.groesse] ?: 0L, k.ablauf)
+            if (i.groessen[k.groesse]?.typ == Typ.ROHSTOFF || !nimm(k) || werte.none { fitsTo(i, k, it) }) continue
+            if (validated(k, heute)) gueltige += k.groesse else alte[k.groesse] = maxOf(alte[k.groesse] ?: 0L, k.ablauf)
         }
         val nur = alte.filterKeys { it !in gueltige }
         return if (nur.isEmpty()) null else nur.size to nur.values.max()
@@ -335,33 +335,33 @@ object Einflussverzeichnis {
 
     // [0.75] Factors that have expired completely (expiry passed, without a new einfluss.json): count and latest expiry
     // (days since 1970), independent of the portfolio. The effect network hides them and says so. null if none.
-    fun abgelaufeneGroessen(i: Index, heute: Long): Pair<Int, Long>? {
+    fun expiredDrivers(i: Index, heute: Long): Pair<Int, Long>? {
         val alte = i.groessen.values.filter { it.typ != Typ.ROHSTOFF && it.typ != Typ.LAND && it.ablauf != 0L && it.ablauf < heute }
         return if (alte.isEmpty()) null else alte.size to alte.maxOf { it.ablauf }
     }
 
     // All valid connections of a factor
-    fun kantenVon(i: Index, id: String, heute: Long): List<Kante> = i.kanten.filter { it.groesse == id && gueltig(it, heute) }
+    fun edgesFrom(i: Index, id: String, heute: Long): List<Kante> = i.kanten.filter { it.groesse == id && validated(it, heute) }
 
     // Countries, industries and securities that a factor hits
-    fun laender(i: Index, id: String, heute: Long): List<String> =
-        kantenVon(i, id, heute).filter { it.ziel.art == ZielArt.LAND }.map { it.ziel.schluessel }.distinct()
+    fun countriesOf(i: Index, id: String, heute: Long): List<String> =
+        edgesFrom(i, id, heute).filter { it.ziel.art == ZielArt.LAND }.map { it.ziel.schluessel }.distinct()
 
-    fun branchen(i: Index, id: String, heute: Long): List<String> =
-        kantenVon(i, id, heute).filter { it.ziel.art == ZielArt.BRANCHE }.map { it.ziel.schluessel }.distinct()
+    fun sectorsOf(i: Index, id: String, heute: Long): List<String> =
+        edgesFrom(i, id, heute).filter { it.ziel.art == ZielArt.BRANCHE }.map { it.ziel.schluessel }.distinct()
 
-    fun werte(i: Index, id: String, heute: Long): List<String> =
-        kantenVon(i, id, heute).filter { it.ziel.art == ZielArt.WERT }.map { it.ziel.schluessel }.distinct()
+    fun valuesOf(i: Index, id: String, heute: Long): List<String> =
+        edgesFrom(i, id, heute).filter { it.ziel.art == ZielArt.WERT }.map { it.ziel.schluessel }.distinct()
 
     // Which factors hit a security (reverse query without sorting by type)
-    fun groessenFuerWert(i: Index, w: Wertbild, heute: Long): List<Groesse> = fuerWert(i, w, heute).map { it.groesse }
+    fun driversForStock(i: Index, w: Wertbild, heute: Long): List<Groesse> = referencesFor(i, w, heute).map { it.groesse }
 
     // Positions that a factor hits, with the strongest connection; by portfolio share descending
-    fun imDepot(i: Index, id: String, bestand: List<Bestand>, heute: Long): List<Treffer> {
-        val kanten = kantenVon(i, id, heute)
+    fun affectsPortfolio(i: Index, id: String, bestand: List<Bestand>, heute: Long): List<Treffer> {
+        val kanten = edgesFrom(i, id, heute)
         val aus = ArrayList<Treffer>()
         for (b in bestand) {
-            val treffer = kanten.filter { passt(i, it, b.wert) }
+            val treffer = kanten.filter { fitsTo(i, it, b.wert) }
             if (treffer.isEmpty()) continue
             val k = treffer.firstOrNull { it.ziel.art == ZielArt.WERT } ?: treffer.minWith(compareBy({ it.art.ordinal }, { it.stand }))
             aus += Treffer(b, k)
@@ -370,36 +370,36 @@ object Einflussverzeichnis {
     }
 
     // Commodities that an industry needs, in file order
-    fun rohstoffeFuerBranche(i: Index, branche: String): List<Rohstoff> =
+    fun commoditiesForSector(i: Index, branche: String): List<Rohstoff> =
         i.branchenRohstoffe[branche].orEmpty().mapNotNull { i.rohstoffe[it] }
 
     // [0.76] Commodities that a company needs (profile instead of industry); sec: data from filings, if loaded.
     // [0.77] Only inputs: own products and mere mentions are not a need.
-    fun rohstoffeFuerWert(i: Index, w: Wertbild, sec: Rohstoffprofil.SecAngaben? = null): List<Rohstoff> =
-        Rohstoffprofil.fuer(i, w, sec).treffer.filter { it.einsatz }.mapNotNull { i.rohstoffe[it.id] }
+    fun commoditiesForStock(i: Index, w: Wertbild, sec: Rohstoffprofil.SecAngaben? = null): List<Rohstoff> =
+        Rohstoffprofil.forItem(i, w, sec).treffer.filter { it.einsatz }.mapNotNull { i.rohstoffe[it.id] }
 
     // Factor of a commodity by its ticker on the futures market (HG=F -> copper)
-    fun rohstoffFuerKurs(i: Index, symbol: String): Rohstoff? = i.rohstoffe.values.firstOrNull { it.kurs.equals(symbol, ignoreCase = true) }
+    fun commodityForPrice(i: Index, symbol: String): Rohstoff? = i.rohstoffe.values.firstOrNull { it.kurs.equals(symbol, ignoreCase = true) }
 
     // Commodity dependence of an industry, 0 to 100: 100 minus 12.5 per commodity of the industry whose three largest producer countries
     // together account for at least 80 % of world production (derived from USGS, not measured). null if no
     // commodities are recorded for the industry.
     const val HOHE_KONZENTRATION = 80
-    fun rohstoffBindung(i: Index, branche: String?): Double? {
+    fun sectorCommodityLink(i: Index, branche: String?): Double? {
         if (branche == null) return null
-        return bindung(rohstoffeFuerBranche(i, branche))
+        return averageLink(commoditiesForSector(i, branche))
     }
 
     // [0.76] The same calculation for the company's commodities (Rohstoffprofil)
-    fun rohstoffBindung(i: Index, w: Wertbild, sec: Rohstoffprofil.SecAngaben? = null): Double? = bindung(rohstoffeFuerWert(i, w, sec))
+    fun sectorCommodityLink(i: Index, w: Wertbild, sec: Rohstoffprofil.SecAngaben? = null): Double? = averageLink(commoditiesForStock(i, w, sec))
 
-    private fun bindung(liste: List<Rohstoff>): Double? {
+    private fun averageLink(liste: List<Rohstoff>): Double? {
         if (liste.isEmpty()) return null
         return (100.0 - 12.5 * liste.count { (it.konzentration ?: 0) >= HOHE_KONZENTRATION }).coerceAtLeast(0.0)
     }
 
     // How old is the data: months since its date; from 18 grey, from 30 no longer shown
-    fun alterMonate(stand: Long, heute: Long): Int = if (stand <= 0L) 0 else ((heute - stand) / 30L).toInt().coerceAtLeast(0)
+    fun ageMonthsSince(stand: Long, heute: Long): Int = if (stand <= 0L) 0 else ((heute - stand) / 30L).toInt().coerceAtLeast(0)
 
     const val GRAU_AB_MONATE = 18
     const val AUSBLENDEN_AB_MONATE = 30

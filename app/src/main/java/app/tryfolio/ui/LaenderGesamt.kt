@@ -38,42 +38,42 @@ import app.tryfolio.engine.GlobusModus
 import app.tryfolio.engine.Imf
 import app.tryfolio.i18n.I18n
 import app.tryfolio.i18n.S
-import app.tryfolio.market.ohneAbbruch
+import app.tryfolio.market.rethrowCancellation
 import kotlin.math.roundToInt
 
 // [Globe overall picture 0.73] Colour of a score (0 to 100) on the globe's scale: red below 50, grey at 50, green above.
 @Composable
-internal fun gesamtFarbe(punkte: Double): Color {
+internal fun overallScoreColor(punkte: Double): Color {
     val signal = LocalSignal.current
-    return Color(GlobusFarbe.farbe(GlobusModus.GESAMT, punkte, signal.up.toArgb(), signal.down.toArgb(), Kategorie.ocker.toArgb()))
+    return Color(GlobusFarbe.colorFor(GlobusModus.GESAMT, punkte, signal.up.toArgb(), signal.down.toArgb(), Kategorie.ocker.toArgb()))
 }
 
 // Overall picture of a country in the country sheet: heading (tap shows the explanation), points and rank, below it the five
 // areas with points and bars; a tap on an area expands its ingredients. Without a result the block is dropped.
 @Composable
-internal fun LaenderGesamt(state: AppState, land: GlobusLand, imf: Imf.Datensatz?, jahr: Int) {
-    var zusatz by remember { mutableStateOf(state.globusGesamtGespeichert()) }
-    LaunchedEffect(state) { ohneAbbruch { state.globusGesamtZusatz { zusatz = it } } }
-    var info by rememberBlattOffen("LaenderGesamt:info#1")
+internal fun CountryOverall(state: AppState, land: GlobusLand, imf: Imf.Datensatz?, jahr: Int) {
+    var zusatz by remember { mutableStateOf(state.storedGlobeExtras()) }
+    LaunchedEffect(state) { rethrowCancellation { state.globeExtras { zusatz = it } } }
+    var info by rememberSheetOpen("LaenderGesamt:info#1")
     val aufgeklappt = remember(land) { androidx.compose.runtime.mutableStateListOf<Bereich>() }
-    val ergebnis = remember(land, imf, jahr, zusatz) { imf?.let { GlobusGesamt.rechnen(it, land.a3, jahr, zusatz?.get(land.a3)) } } ?: return
+    val ergebnis = remember(land, imf, jahr, zusatz) { imf?.let { GlobusGesamt.calculateIt(it, land.a3, jahr, zusatz?.get(land.a3)) } } ?: return
     // [Jank] The ranking over all countries is cached (GesamtRangCache): an entry newly created while scrolling
     // does not compute it again during composition.
-    val staatenRang = remember(imf, zusatz, jahr) { imf?.let { GesamtRangCache.staaten(it, zusatz.orEmpty(), jahr) }.orEmpty() }
-    val platz = remember(staatenRang, land.a3) { GlobusGesamt.platz(staatenRang, land.a3) }
+    val staatenRang = remember(imf, zusatz, jahr) { imf?.let { GesamtRangCache.rankedCountries(it, zusatz.orEmpty(), jahr) }.orEmpty() }
+    val platz = remember(staatenRang, land.a3) { GlobusGesamt.placeFor(staatenRang, land.a3) }
     val staaten = staatenRang.size
     val punkte = ergebnis.punkte.roundToInt()
 
     val quellenListe = remember(ergebnis, land) {
         val zutaten = ergebnis.bereiche.flatMap { it.zutaten }
         buildList {
-            if (zutaten.any { it.art in IWF_ARTEN && it.quelle.isEmpty() }) add(LaenderQuellen.iwf(land.a3))
-            if (zutaten.any { it.art == Art.LEBENSERWARTUNG || it.art == Art.WGI || it.quelle == "WB" }) add(LaenderQuellen.weltbank(land.a2))
+            if (zutaten.any { it.art in IWF_ARTEN && it.quelle.isEmpty() }) add(LaenderQuellen.imfOf(land.a3))
+            if (zutaten.any { it.art == Art.LEBENSERWARTUNG || it.art == Art.WGI || it.quelle == "WB" }) add(LaenderQuellen.worldBankSeries(land.a2))
             if (zutaten.any { it.quelle == "UN" }) add(LaenderQuellen.un())
-            if (ergebnis.bereich(Bereich.SICHERHEIT) != null) add(LaenderQuellen.ucdp())
+            if (ergebnis.rangeOf(Bereich.SICHERHEIT) != null) add(LaenderQuellen.ucdp())
         }
     }
-    QuellenLeiste(quellenListe)
+    SourceBar(quellenListe)
 
     Text(
         S.ggTitel, style = MaterialTheme.typography.titleSmall,
@@ -82,29 +82,29 @@ internal fun LaenderGesamt(state: AppState, land: GlobusLand, imf: Imf.Datensatz
     )
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
-            S.ggPunkteVon(punkte), style = MaterialTheme.typography.titleMedium, color = gesamtFarbe(ergebnis.punkte),
+            S.ggPointsOf(punkte), style = MaterialTheme.typography.titleMedium, color = overallScoreColor(ergebnis.punkte),
             maxLines = 1, softWrap = false, modifier = Modifier.weight(1f),
         )
         if (platz != null) {
             Spacer(Modifier.width(12.dp))
             Text(
-                S.ggPlatz(platz, staaten), style = MaterialTheme.typography.bodyMedium,
+                S.ggRank(platz, staaten), style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false,
             )
         }
     }
     for (b in Bereich.entries) {
-        val e = ergebnis.bereich(b)
-        BereichZeile(b, e, e != null && b in aufgeklappt) { if (b in aufgeklappt) aufgeklappt.remove(b) else aufgeklappt.add(b) }
+        val e = ergebnis.rangeOf(b)
+        AreaRow(b, e, e != null && b in aufgeklappt) { if (b in aufgeklappt) aufgeklappt.remove(b) else aufgeklappt.add(b) }
         if (e != null && b in aufgeklappt) for (z in e.zutaten) {
-            LbZeile(S.ggZutat(z), zutatWert(z) + (if (z.jahr != 0 && z.jahr != jahr) "  " + z.jahr else ""))
+            LbRow(S.ggIngredient(z), ingredientValue(z) + (if (z.jahr != 0 && z.jahr != jahr) "  " + z.jahr else ""))
             app.tryfolio.i18n.Runde7dTexte.t("gg.mass." + z.art.name).takeIf { it.isNotEmpty() }?.let { m ->
                 Text(m, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 4.dp))
             }
         }
     }
     Spacer(Modifier.height(16.dp))
-    if (info) MarktInfoBlatt(S.ggTitel, S.ggInfo) { info = false }
+    if (info) MarketInfoSheet(S.ggTitel, S.ggInfo) { info = false }
 }
 
 // [Jank] Ranking of the overall picture over all countries, once per (dataset, extra figures, year). The globe and every
@@ -117,49 +117,49 @@ internal object GesamtRangCache {
     private var nurStaaten: List<GlobusEbenen.Rang> = emptyList()
 
     @Synchronized
-    private fun pruefen(daten: Imf.Datensatz, zusatz: Map<String, GlobusGesamt.Zusatz>, jahr: Int) {
+    private fun verify(daten: Imf.Datensatz, zusatz: Map<String, GlobusGesamt.Zusatz>, jahr: Int) {
         if (d === daten && z === zusatz && j == jahr) return
-        val liste = GlobusGesamt.rangliste(daten, GlobusGesamt.laender(daten) + zusatz.keys, jahr, zusatz)
+        val liste = GlobusGesamt.rankingOf(daten, GlobusGesamt.countriesOf(daten) + zusatz.keys, jahr, zusatz)
         alle = liste
-        nurStaaten = GlobusGesamt.nurStaaten(liste)
+        nurStaaten = GlobusGesamt.onlyStates(liste)
         d = daten; z = zusatz; j = jahr
     }
 
     @Synchronized
-    fun alle(daten: Imf.Datensatz, zusatz: Map<String, GlobusGesamt.Zusatz>, jahr: Int): List<GlobusEbenen.Rang> {
-        pruefen(daten, zusatz, jahr); return alle
+    fun allOf(daten: Imf.Datensatz, zusatz: Map<String, GlobusGesamt.Zusatz>, jahr: Int): List<GlobusEbenen.Rang> {
+        verify(daten, zusatz, jahr); return alle
     }
 
     @Synchronized
-    fun staaten(daten: Imf.Datensatz, zusatz: Map<String, GlobusGesamt.Zusatz>, jahr: Int): List<GlobusEbenen.Rang> {
-        pruefen(daten, zusatz, jahr); return nurStaaten
+    fun rankedCountries(daten: Imf.Datensatz, zusatz: Map<String, GlobusGesamt.Zusatz>, jahr: Int): List<GlobusEbenen.Rang> {
+        verify(daten, zusatz, jahr); return nurStaaten
     }
 }
 
 private val IWF_ARTEN = setOf(Art.BIP_KOPF, Art.WACHSTUM, Art.INFLATION, Art.SCHULDEN, Art.HAUSHALT, Art.ARBEITSLOS, Art.LEISTUNG)
 
 // The number of an ingredient with unit
-private fun zutatWert(z: GlobusGesamt.Zutat): String = when (z.art) {
+private fun ingredientValue(z: GlobusGesamt.Zutat): String = when (z.art) {
     Art.BIP_KOPF -> Fmt.moneyIn(z.wert, S.kkpDollar, 0)
-    Art.LEBENSERWARTUNG -> S.lbJahreKurz(Fmt.num(z.wert, 1))
+    Art.LEBENSERWARTUNG -> S.lbYearsShort(Fmt.num(z.wert, 1))
     Art.WACHSTUM -> Fmt.signedPct(z.wert, 1)
     Art.INFLATION, Art.ARBEITSLOS -> Fmt.pct(z.wert, 1)
-    Art.SCHULDEN -> S.ggDesBip(Fmt.pct(z.wert, 0))
-    Art.HAUSHALT, Art.LEISTUNG -> S.ggDesBip(Fmt.signedPct(z.wert, 1))
+    Art.SCHULDEN -> S.ggOfGdp(Fmt.pct(z.wert, 0))
+    Art.HAUSHALT, Art.LEISTUNG -> S.ggOfGdp(Fmt.signedPct(z.wert, 1))
     Art.WGI -> z.wert.roundToInt().toString()
-    Art.KRIEG, Art.KONFLIKT, Art.KONFLIKT_AUSLAND, Art.SANKTION_EU, Art.SANKTION_US, Art.REISE -> "−" + GlobusGesamt.abzugVon(z)
+    Art.KRIEG, Art.KONFLIKT, Art.KONFLIKT_AUSLAND, Art.SANKTION_EU, Art.SANKTION_US, Art.REISE -> "−" + GlobusGesamt.deductionOf(z)
     Art.KEINE_ABZUEGE -> "0"
-    Art.DECKEL_KRIEG, Art.DECKEL_KONFLIKT, Art.DECKEL_PV -> S.ggHoechstens(z.wert.roundToInt().toString())
+    Art.DECKEL_KRIEG, Art.DECKEL_KONFLIKT, Art.DECKEL_PV -> S.ggAtMost(z.wert.roundToInt().toString())
 }
 
 // An area: name on the left, points on the right, below it a narrow bar from 0 to 100 in the colour of the globe scale.
 @Composable
-private fun BereichZeile(b: Bereich, e: GlobusGesamt.BereichErgebnis?, offen: Boolean, onClick: () -> Unit) {
+private fun AreaRow(b: Bereich, e: GlobusGesamt.BereichErgebnis?, offen: Boolean, onClick: () -> Unit) {
     val spur = MaterialTheme.colorScheme.surfaceVariant
-    val farbe = if (e != null) gesamtFarbe(e.punkte) else spur
+    val farbe = if (e != null) overallScoreColor(e.punkte) else spur
     Column(Modifier.fillMaxWidth().then(if (e != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 10.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(S.ggBereich(b), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            Text(S.ggArea(b), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
             Spacer(Modifier.width(12.dp))
             Text(
                 e?.punkte?.roundToInt()?.toString() ?: "–", style = MaterialTheme.typography.bodyMedium,
@@ -168,7 +168,7 @@ private fun BereichZeile(b: Bereich, e: GlobusGesamt.BereichErgebnis?, offen: Bo
             )
             if (e != null) {
                 Spacer(Modifier.width(8.dp))
-                AufklappPfeil(offen)
+                ExpandArrow(offen)
             }
         }
         Canvas(Modifier.fillMaxWidth().height(6.dp).padding(horizontal = 20.dp)) {
@@ -186,37 +186,37 @@ private fun BereichZeile(b: Bereich, e: GlobusGesamt.BereichErgebnis?, offen: Bo
 // Header of the "Stärkste Länder insgesamt" (strongest countries overall) block under each layer: the first ten, below it a switch for the full
 // ranking (the further rows are placed by the caller as separate list elements, so they are created lazily).
 @Composable
-internal fun GesamtRangOben(
+internal fun OverallTopRanking(
     rang: List<GlobusEbenen.Rang>, karte: GlobusKarte, offen: Boolean, onOffen: (Boolean) -> Unit,
     mitGebieten: Boolean, onGebiete: (Boolean) -> Unit, onLand: (GlobusLand) -> Unit,
 ) {
-    var info by rememberBlattOffen("LaenderGesamt:info#2")
+    var info by rememberSheetOpen("LaenderGesamt:info#2")
     Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
         Text(
             S.globusRangGesamt, style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) { info = true }.padding(horizontal = 20.dp, vertical = 8.dp),
         )
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)) { Chip(S.globusRangGebiete, mitGebieten) { onGebiete(!mitGebieten) } }
-        rang.take(GESAMT_OBEN).forEachIndexed { i, r -> GesamtZeile(i + 1, r, karte, trenner = i > 0, onLand = onLand) }
+        rang.take(GESAMT_OBEN).forEachIndexed { i, r -> OverallRankRow(i + 1, r, karte, trenner = i > 0, onLand = onLand) }
         if (rang.size > GESAMT_OBEN) Row(
             Modifier.fillMaxWidth().clickable(role = Role.Button) { onOffen(!offen) }.padding(horizontal = 20.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(S.globusRangAlle(rang.size), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false)
+            Text(S.globusRankAll(rang.size), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false)
             Spacer(Modifier.width(6.dp))
-            AufklappPfeil(offen, color = MaterialTheme.colorScheme.primary)
+            ExpandArrow(offen, color = MaterialTheme.colorScheme.primary)
         }
     }
-    if (info) MarktInfoBlatt(S.globusRangGesamt, S.globusRangGesamtInfo) { info = false }
+    if (info) MarketInfoSheet(S.globusRangGesamt, S.globusRangGesamtInfo) { info = false }
 }
 
 internal const val GESAMT_OBEN = 10
 
 // One row of the overall ranking: rank, name, points; a tap opens the country sheet.
 @Composable
-internal fun GesamtZeile(platz: Int, r: GlobusEbenen.Rang, karte: GlobusKarte, trenner: Boolean = false, onLand: (GlobusLand) -> Unit) {
-    val land = karte.nachA3(r.code) ?: return
-    MitTrenner(trenner) { Row(
+internal fun OverallRankRow(platz: Int, r: GlobusEbenen.Rang, karte: GlobusKarte, trenner: Boolean = false, onLand: (GlobusLand) -> Unit) {
+    val land = karte.landByA3(r.code) ?: return
+    WithDivider(trenner) { Row(
         Modifier.fillMaxWidth().clickable { onLand(land) }.padding(horizontal = 20.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -227,7 +227,7 @@ internal fun GesamtZeile(platz: Int, r: GlobusEbenen.Rang, karte: GlobusKarte, t
         Text(land.name(I18n.locale.language == "de"), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
         Spacer(Modifier.width(12.dp))
         Text(
-            r.wert.roundToInt().toString(), style = MaterialTheme.typography.bodyMedium, color = gesamtFarbe(r.wert),
+            r.wert.roundToInt().toString(), style = MaterialTheme.typography.bodyMedium, color = overallScoreColor(r.wert),
             maxLines = 1, softWrap = false,
         )
     } }

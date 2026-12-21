@@ -35,12 +35,12 @@ import app.tryfolio.engine.Beneish
 import app.tryfolio.engine.BullBear
 import app.tryfolio.engine.FinderScores
 import app.tryfolio.engine.Wertsuche
-import app.tryfolio.finderEinzel
+import app.tryfolio.finderSingleStock
 import app.tryfolio.i18n.FinderScoreTexte
 import app.tryfolio.i18n.S
 import app.tryfolio.market.Catalog
 import app.tryfolio.market.Symbols
-import app.tryfolio.market.ohneAbbruch
+import app.tryfolio.market.rethrowCancellation
 import app.tryfolio.ui.umbruch.Text
 import kotlinx.coroutines.delay
 import kotlin.math.abs
@@ -48,32 +48,32 @@ import kotlin.math.abs
 // The further scores of a stock as text pieces for one line: Altman with zone, Beneish, Levermann, distance to the fair value of the
 // valuation models. mitPiotroski: also the F-score (in the result row it is already in the balance sheet line).
 // mitWaage: also the level of the balance (only with loaded profile); in the result row it is already in the metric line.
-internal fun finderScoreWerte(d: Aktienfinder.Daten, mitPiotroski: Boolean, mitWaage: Boolean = false): List<String> {
+internal fun finderScoreValues(d: Aktienfinder.Daten, mitPiotroski: Boolean, mitWaage: Boolean = false): List<String> {
     val sc = d.scores
     return listOfNotNull(
         d.fScore?.takeIf { mitPiotroski && it in 0.0..9.0 }?.let { FinderScoreTexte.t("wert.PIOTROSKI", Fmt.num(it, 0)) },
         sc.altmanZ?.takeIf { it.isFinite() && d.zone != null }?.let { FinderScoreTexte.t("wert.ALTMAN", Fmt.num(it, 1), S.qsZone(d.zone!!.name)) },
-        sc.beneish?.takeIf { it.isFinite() && FinderScores.warnbar(d) }?.let { FinderScoreTexte.t("wert.BENEISH", Fmt.num(it, 2)) },
-        sc.bewertung?.levermann?.let { FinderScoreTexte.t("wert.LEVERMANN", punkteText(it)) },
+        sc.beneish?.takeIf { it.isFinite() && FinderScores.canWarn(d) }?.let { FinderScoreTexte.t("wert.BENEISH", Fmt.num(it, 2)) },
+        sc.bewertung?.levermann?.let { FinderScoreTexte.t("wert.LEVERMANN", scorePointsText(it)) },
         // [0.90] Montier C only as a warning (from threshold), Altman EM outside the USA next to Z''
-        sc.cScore?.takeIf { it.auffaellig && FinderScores.warnbar(d) }?.let { FinderScoreTexte.t("wert.C_SCORE", it.punkte.toString(), it.geprueft.toString()) },
+        sc.cScore?.takeIf { it.auffaellig && FinderScores.canWarn(d) }?.let { FinderScoreTexte.t("wert.C_SCORE", it.punkte.toString(), it.geprueft.toString()) },
         sc.altmanEm?.let { FinderScoreTexte.t("wert.ALTMAN_EM", Fmt.num(it.z, 1), S.qsZone(it.zone.name)) },
         sc.bewertung?.marge?.takeIf { it.isFinite() }?.let { m ->
             FinderScoreTexte.t(if (m >= 0) "wert.MODELLE.unter" else "wert.MODELLE.ueber", Fmt.pct(abs(m), 0)) +
                 (if (sc.bewertung?.vereinfacht == true) " " + FinderScoreTexte.t("wert.MODELLE.vereinfacht") else "")
         },
-        if (mitWaage) finderWaageText(d) else null,
+        if (mitWaage) finderBalanceText(d) else null,
     )
 }
 
 // Level of the balance from the finder data, with the same level texts as the security page; null without profile.
-internal fun finderWaageText(d: Aktienfinder.Daten): String? =
-    BullBear.ausFinderDaten(d, System.currentTimeMillis())?.let { FinderScoreTexte.t("wert.WAAGE", S.bbStufe(it.stufe.ordinal)) }
+internal fun finderBalanceText(d: Aktienfinder.Daten): String? =
+    BullBear.scaleFromFinderData(d, System.currentTimeMillis())?.let { FinderScoreTexte.t("wert.WAAGE", S.bbLevel(it.stufe.ordinal)) }
 
 // Text of the sort order by a score for the extra line of a result row.
 internal fun finderScoreSortText(d: Aktienfinder.Daten, art: FinderScores.Art): String? {
-    if (FinderScores.sortWert(d, art) == null) return null
-    if (art == FinderScores.Art.WAAGE) return finderWaageText(d)
+    if (FinderScores.sortValue(d, art) == null) return null
+    if (art == FinderScores.Art.WAAGE) return finderBalanceText(d)
     // [0.90] The new scores name their value themselves (not via the start of the text)
     val sc = d.scores
     when (art) {
@@ -83,7 +83,7 @@ internal fun finderScoreSortText(d: Aktienfinder.Daten, art: FinderScores.Art): 
         FinderScores.Art.GROSS_PROFIT -> return d.werte[app.tryfolio.engine.FinderVorlagen.Feld.GP_BILANZ]?.let { FinderScoreTexte.t("wert.GROSS_PROFIT", Fmt.pct(it, 0)) }
         else -> {}
     }
-    return finderScoreWerte(d, true).firstOrNull { w ->
+    return finderScoreValues(d, true).firstOrNull { w ->
         when (art) {
             FinderScores.Art.PIOTROSKI -> w.startsWith("Piotroski")
             FinderScores.Art.ALTMAN -> w.startsWith("Altman")
@@ -97,7 +97,7 @@ internal fun finderScoreSortText(d: Aktienfinder.Daten, art: FinderScores.Art): 
 
 // Subtle warning sign below the name: the app's symbol and the names of the warning scores. Tapping expands the explanation.
 @Composable
-internal fun FinderWarnZeile(e: Aktienfinder.Ergebnis) {
+internal fun FinderWarningRow(e: Aktienfinder.Ergebnis) {
     if (e.warnungen.isEmpty()) return
     var auf by remember(e.symbol) { mutableStateOf(false) }
     val warn = LocalSignal.current.warn
@@ -107,7 +107,7 @@ internal fun FinderWarnZeile(e: Aktienfinder.Ergebnis) {
             Modifier.heightIn(min = 48.dp).clickable { auf = !auf },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            AmpelPunkt(AmpelZeichen.ACHTUNG, warn, Modifier.padding(end = 8.dp))
+            TrafficLightDot(AmpelZeichen.ACHTUNG, warn, Modifier.padding(end = 8.dp))
             Text(
                 FinderScoreTexte.t("warn.zeile", e.warnungen.joinToString(", ") { FinderScoreTexte.t("warn." + it.name) }),
                 style = MaterialTheme.typography.labelMedium, color = warn,
@@ -132,7 +132,7 @@ internal fun FinderWarnZeile(e: Aktienfinder.Ergebnis) {
 // Search for a single stock: name, ticker or ISIN (same recognition and search as the app's search), also outside the
 // chosen market. Shows score, warning signs and individual scores, measured against the market's list (bezug).
 @Composable
-internal fun FinderEinzelSuche(
+internal fun FinderSingleSearch(
     state: AppState, daten: List<Aktienfinder.Daten>, gewichte: Map<Aktienfinder.Bereich, Double>, bezug: String, onOpen: (String) -> Unit,
 ) {
     var text by rememberSaveable { mutableStateOf("") }
@@ -147,18 +147,18 @@ internal fun FinderEinzelSuche(
         val q = text.trim()
         gesucht = false
         if (q.length < 2) { treffer = emptyList(); return@LaunchedEffect }
-        val e = Wertsuche.auswerten(q)
+        val e = Wertsuche.evaluate(q)
         val lokal = Symbols.search(q).filter { it.type == AssetType.STOCK }.map { it.symbol to it.name }.take(6)
         treffer = lokal
         val netz = e.art == Wertsuche.Art.ISIN || e.art == Wertsuche.Art.WKN || (e.art == Wertsuche.Art.TEXT && q.length >= 2)
         if (netz) {
             delay(400)
             val land = state.settingsFlow.value.land
-            val hits = ohneAbbruch {
+            val hits = rethrowCancellation {
                 when (e.art) {
-                    Wertsuche.Art.ISIN -> state.market.kennungSuche(e.kennung, false, land)
-                    Wertsuche.Art.WKN -> state.market.kennungSuche(e.kennung, true, land)
-                    else -> state.market.search(Wertsuche.netzBegriff(q))
+                    Wertsuche.Art.ISIN -> state.market.identifierSearch(e.kennung, false, land)
+                    Wertsuche.Art.WKN -> state.market.identifierSearch(e.kennung, true, land)
+                    else -> state.market.search(Wertsuche.networkTerm(q))
                 }
             }.getOrNull().orEmpty().filter { it.type.equals("EQUITY", ignoreCase = true) }.map { it.symbol to it.name }
             treffer = (lokal + hits).distinctBy { it.first }.take(8)
@@ -170,7 +170,7 @@ internal fun FinderEinzelSuche(
         einzel = null
         laedt = true
         val stock = Catalog.loaded()?.aktien?.firstOrNull { it.s == g.first } ?: Catalog.Stock(g.first, g.second)
-        einzel = ohneAbbruch { state.finderEinzel(stock) }.getOrNull()
+        einzel = rethrowCancellation { state.finderSingleStock(stock) }.getOrNull()
         laedt = false
     }
 
@@ -183,9 +183,9 @@ internal fun FinderEinzelSuche(
     val g = gewaehlt
     if (g == null) {
         treffer.forEachIndexed { i, (s, n) ->
-            if (i > 0) Trennlinie(Modifier.padding(horizontal = 20.dp))
+            if (i > 0) SeparatorLine(Modifier.padding(horizontal = 20.dp))
             Column(Modifier.fillMaxWidth().clickable { gewaehlt = s to n }.padding(horizontal = 20.dp, vertical = 10.dp)) {
-                NamenText(n, style = MaterialTheme.typography.bodyMedium)
+                NameText(n, style = MaterialTheme.typography.bodyMedium)
                 Text(s, style = MaterialTheme.typography.labelSmall, color = grau)
             }
         }
@@ -200,7 +200,7 @@ internal fun FinderEinzelSuche(
         return
     }
     val d = einzel
-    val e = remember(daten, d, gewichte) { d?.let { FinderScores.einzeln(daten, it, gewichte) } }
+    val e = remember(daten, d, gewichte) { d?.let { FinderScores.singleOf(daten, it, gewichte) } }
     if (d == null || e == null) {
         Text(FinderScoreTexte.t("such.keineDaten"), style = MaterialTheme.typography.bodyMedium, color = grau, modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
         return
@@ -212,14 +212,14 @@ internal fun FinderEinzelSuche(
             }
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 Text(d.name.ifBlank { g.second }, style = MaterialTheme.typography.titleSmall)
-                PunktZeile(listOfNotNull(S.afEinordnung(e.einordnung.name), d.branche.takeIf { it.isNotBlank() }?.let { S.industryName(it) }), color = grau)
+                DotSeparatedRow(listOfNotNull(S.afClassification(e.einordnung.name), d.branche.takeIf { it.isNotBlank() }?.let { S.industryName(it) }), color = grau)
             }
         }
         Spacer(Modifier.size(8.dp))
-        val werte = finderScoreWerte(d, true, mitWaage = true)
-        if (werte.isNotEmpty()) PunktZeile(werte, color = grau)
+        val werte = finderScoreValues(d, true, mitWaage = true)
+        if (werte.isNotEmpty()) DotSeparatedRow(werte, color = grau)
         if (e.warnungen.isEmpty()) Text(FinderScoreTexte.t("such.keineWarnung"), style = MaterialTheme.typography.labelMedium, color = grau, modifier = Modifier.padding(top = 4.dp))
-        else FinderWarnZeile(e)
+        else FinderWarningRow(e)
         Text(FinderScoreTexte.t("such.bezug", bezug), style = MaterialTheme.typography.labelSmall, color = grau, modifier = Modifier.padding(top = 4.dp))
         Text(
             S.afZurAktie, style = MaterialTheme.typography.labelLarge, color = LocalSignal.current.link,
@@ -227,5 +227,5 @@ internal fun FinderEinzelSuche(
         )
     }
     // Factor grades and dividend grades of the searched stock in the sheet
-    FaktornotenZeile(state, d.symbol, d.name.ifBlank { g.second })
+    FactorGradesRow(state, d.symbol, d.name.ifBlank { g.second })
 }

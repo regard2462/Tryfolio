@@ -22,147 +22,147 @@ class Fassung086LogoAufloesungTest {
         return kopf + sof + ByteArray(12)
     }
 
-    @Test fun fassung086Eignung() {
+    @Test fun version086Suitability() {
         // display 48 dp at density 2.5: 120 pixels; good from 72, stopgap from 42
-        val noetig = LogoAufloesung.noetigePixel(48, 2.5f)
+        val noetig = LogoAufloesung.requiredPixels(48, 2.5f)
         assertEquals(120, noetig)
-        assertEquals(Eignung.ZU_KLEIN, LogoAufloesung.eignung(16, noetig))
-        assertEquals(Eignung.ZU_KLEIN, LogoAufloesung.eignung(41, noetig))
-        assertEquals(Eignung.NOTFALL, LogoAufloesung.eignung(42, noetig))
-        assertEquals(Eignung.NOTFALL, LogoAufloesung.eignung(71, noetig))
-        assertEquals(Eignung.GUT, LogoAufloesung.eignung(72, noetig))
-        assertEquals(Eignung.GUT, LogoAufloesung.eignung(250, noetig))
+        assertEquals(Eignung.ZU_KLEIN, LogoAufloesung.logoSuitability(16, noetig))
+        assertEquals(Eignung.ZU_KLEIN, LogoAufloesung.logoSuitability(41, noetig))
+        assertEquals(Eignung.NOTFALL, LogoAufloesung.logoSuitability(42, noetig))
+        assertEquals(Eignung.NOTFALL, LogoAufloesung.logoSuitability(71, noetig))
+        assertEquals(Eignung.GUT, LogoAufloesung.logoSuitability(72, noetig))
+        assertEquals(Eignung.GUT, LogoAufloesung.logoSuitability(250, noetig))
         // a 100-pixel image is still good in the header at density 3 (144 pixels), a 64-pixel image only a stopgap
-        assertEquals(Eignung.GUT, LogoAufloesung.eignung(100, LogoAufloesung.noetigePixel(48, 3f)))
-        assertEquals(Eignung.NOTFALL, LogoAufloesung.eignung(64, LogoAufloesung.noetigePixel(48, 3f)))
+        assertEquals(Eignung.GUT, LogoAufloesung.logoSuitability(100, LogoAufloesung.requiredPixels(48, 3f)))
+        assertEquals(Eignung.NOTFALL, LogoAufloesung.logoSuitability(64, LogoAufloesung.requiredPixels(48, 3f)))
         // list tile 36 dp at density 2.0: 72 pixels, a 64 image is good
-        assertEquals(Eignung.GUT, LogoAufloesung.eignung(64, LogoAufloesung.noetigePixel(36, 2f)))
+        assertEquals(Eignung.GUT, LogoAufloesung.logoSuitability(64, LogoAufloesung.requiredPixels(36, 2f)))
     }
 
-    @Test fun fassung086NoetigeGrenzen() {
+    @Test fun version086NecessaryBounds() {
         // never more than is decoded, never below 1
-        assertEquals(LogoAufloesung.DECODE_KANTE, LogoAufloesung.noetigePixel(120, 4f))
-        assertEquals(1, LogoAufloesung.noetigePixel(0, 3f))
+        assertEquals(LogoAufloesung.DECODE_KANTE, LogoAufloesung.requiredPixels(120, 4f))
+        assertEquals(1, LogoAufloesung.requiredPixels(0, 3f))
     }
 
-    @Test fun fassung086KleinesSymbolWirdUebersprungen() {
-        val noetig = LogoAufloesung.noetigePixel(48, 2.5f)
+    @Test fun version086SmallIconIsSkipped() {
+        val noetig = LogoAufloesung.requiredPixels(48, 2.5f)
         // first source 16 pixels, second 200: the second wins
-        assertEquals("b", LogoAufloesung.auswahl(listOf("a" to 16, "b" to 200), noetig))
+        assertEquals("b", LogoAufloesung.selectionOf(listOf("a" to 16, "b" to 200), noetig))
         // first source good: it stays even if the second is larger
-        assertEquals("a", LogoAufloesung.auswahl(listOf("a" to 140, "b" to 250), noetig))
+        assertEquals("a", LogoAufloesung.selectionOf(listOf("a" to 140, "b" to 250), noetig))
         // unknown size counts as good
-        assertEquals("a", LogoAufloesung.auswahl(listOf("a" to null, "b" to 250), noetig))
+        assertEquals("a", LogoAufloesung.selectionOf(listOf("a" to null, "b" to 250), noetig))
     }
 
-    @Test fun fassung086NotloesungUndErsatz() {
-        val noetig = LogoAufloesung.noetigePixel(48, 2.5f)
+    @Test fun version086StopgapAndReplacement() {
+        val noetig = LogoAufloesung.requiredPixels(48, 2.5f)
         // no source good: the largest stopgap
-        assertEquals("b", LogoAufloesung.auswahl(listOf("a" to 50, "b" to 70, "c" to 16), noetig))
+        assertEquals("b", LogoAufloesung.selectionOf(listOf("a" to 50, "b" to 70, "c" to 16), noetig))
         // tie: the one named earlier
-        assertEquals("a", LogoAufloesung.auswahl(listOf("a" to 60, "b" to 60), noetig))
+        assertEquals("a", LogoAufloesung.selectionOf(listOf("a" to 60, "b" to 60), noetig))
         // everything too small: no image, the letter field stays
-        assertNull(LogoAufloesung.auswahl(listOf("a" to 16, "b" to 32, "c" to 40), noetig))
-        assertNull(LogoAufloesung.auswahl(emptyList(), noetig))
+        assertNull(LogoAufloesung.selectionOf(listOf("a" to 16, "b" to 32, "c" to 40), noetig))
+        assertNull(LogoAufloesung.selectionOf(emptyList(), noetig))
     }
 
-    @Test fun fassung086SchluesselTraegtDieGroesse() {
-        val a = LogoAufloesung.schluessel("https://x.test/a.png")
-        val b = LogoAufloesung.schluessel("https://x.test/a.png", 32)
+    @Test fun version086KeyCarriesTheSize() {
+        val a = LogoAufloesung.keyOf("https://x.test/a.png")
+        val b = LogoAufloesung.keyOf("https://x.test/a.png", 32)
         assertNotEquals(a, b)
         assertEquals("https://x.test/a.png@256", a)
-        assertNotEquals(LogoAufloesung.schluessel("https://x.test/a.png"), LogoAufloesung.schluessel("https://x.test/b.png"))
+        assertNotEquals(LogoAufloesung.keyOf("https://x.test/a.png"), LogoAufloesung.keyOf("https://x.test/b.png"))
     }
 
-    @Test fun fassung086GroesseAusDenBytes() {
-        assertEquals(16 to 16, BildMasse.lesen(png(16, 16)))
-        assertEquals(250 to 120, BildMasse.lesen(png(250, 120)))
-        assertEquals(300 to 200, BildMasse.lesen(jpeg(300, 200)))
-        assertEquals(LogoAufloesung.kante(250, 120), 250)
+    @Test fun version086SizeFromTheBytes() {
+        assertEquals(16 to 16, BildMasse.readFrom(png(16, 16)))
+        assertEquals(250 to 120, BildMasse.readFrom(png(250, 120)))
+        assertEquals(300 to 200, BildMasse.readFrom(jpeg(300, 200)))
+        assertEquals(LogoAufloesung.edgeOf(250, 120), 250)
         // truncated, empty, unknown or zero dimension: no size
-        assertNull(BildMasse.lesen(ByteArray(0)))
-        assertNull(BildMasse.lesen(png(16, 16).copyOf(10)))
-        assertNull(BildMasse.lesen(ByteArray(64) { 7 }))
-        assertNull(BildMasse.lesen(png(0, 16)))
+        assertNull(BildMasse.readFrom(ByteArray(0)))
+        assertNull(BildMasse.readFrom(png(16, 16).copyOf(10)))
+        assertNull(BildMasse.readFrom(ByteArray(64) { 7 }))
+        assertNull(BildMasse.readFrom(png(0, 16)))
     }
 
-    @Test fun fassung086GifUndWebp() {
+    @Test fun version086GifAndWebp() {
         val gif = "GIF89a".encodeToByteArray() + byteArrayOf(40, 0, 30, 0) + ByteArray(16)
-        assertEquals(40 to 30, BildMasse.lesen(gif))
+        assertEquals(40 to 30, BildMasse.readFrom(gif))
         // WebP VP8X: width and height each minus one in 24 bits
         val webp = "RIFF".encodeToByteArray() + ByteArray(4) + "WEBPVP8X".encodeToByteArray() + ByteArray(8) +
             byteArrayOf(99, 0, 0, 49, 0, 0) + ByteArray(4)
-        assertEquals(100 to 50, BildMasse.lesen(webp))
+        assertEquals(100 to 50, BildMasse.readFrom(webp))
     }
 
-    @Test fun fassung086InhaltsRadiusUndMassstab() {
+    @Test fun version086ContentRadiusAndScale() {
         val n = 48
         val grund = 0xFF00A8AA.toInt()
         val weiss = 0xFFFFFFFF.toInt()
-        fun feld(f: (Int, Int) -> Boolean) = IntArray(n * n) { i -> if (f(i % n, i / n)) weiss else grund }
+        fun fieldOf(f: (Int, Int) -> Boolean) = IntArray(n * n) { i -> if (f(i % n, i / n)) weiss else grund }
         // empty area: no content
-        assertNull(LogoAufloesung.inhaltsRadius(feld { _, _ -> false }, n, grund))
+        assertNull(LogoAufloesung.contentRadius(fieldOf { _, _ -> false }, n, grund))
         // lettering from edge to edge: radius about half the diagonal of the content box
-        val breit = LogoAufloesung.inhaltsRadius(feld { _, y -> y in 20..27 }, n, grund)!!
+        val breit = LogoAufloesung.contentRadius(fieldOf { _, y -> y in 20..27 }, n, grund)!!
         assertTrue(breit in 0.5f..0.54f)
-        assertEquals(0.88f, LogoAufloesung.massstab(breit, 1f, 1.14f), 0.03f)
+        assertEquals(0.88f, LogoAufloesung.scaleRatio(breit, 1f, 1.14f), 0.03f)
         // small mark in the middle: magnification stays at the upper limit
-        val klein = LogoAufloesung.inhaltsRadius(feld { x, y -> x in 18..29 && y in 18..29 }, n, grund)!!
+        val klein = LogoAufloesung.contentRadius(fieldOf { x, y -> x in 18..29 && y in 18..29 }, n, grund)!!
         assertTrue(klein < 0.2f)
-        assertEquals(1.14f, LogoAufloesung.massstab(klein, 1f, 1.14f), 0.0001f)
+        assertEquals(1.14f, LogoAufloesung.scaleRatio(klein, 1f, 1.14f), 0.0001f)
         // without measurement: upper limit
-        assertEquals(1.14f, LogoAufloesung.massstab(null, 1f, 1.14f), 0.0001f)
+        assertEquals(1.14f, LogoAufloesung.scaleRatio(null, 1f, 1.14f), 0.0001f)
         // free-standing mark (mark share 0.72) is never enlarged, a mark reaching into the corner shrinks down to 0.7
-        assertEquals(1f, LogoAufloesung.massstab(0.5f, 0.72f, 1f), 0.0001f)
-        assertEquals(0.7f, LogoAufloesung.massstab(0.71f, 1f, 1f), 0.0001f)
+        assertEquals(1f, LogoAufloesung.scaleRatio(0.5f, 0.72f, 1f), 0.0001f)
+        assertEquals(0.7f, LogoAufloesung.scaleRatio(0.71f, 1f, 1f), 0.0001f)
         // transparent background: visible pixels count; a fully filled image stays unmeasured
         val durchsichtig = IntArray(n * n) { i -> if (i % n in 4..43 && i / n in 20..27) weiss else 0 }
-        assertTrue(LogoAufloesung.inhaltsRadius(durchsichtig, n, null)!! < 0.5f)
-        assertNull(LogoAufloesung.inhaltsRadius(IntArray(n * n) { weiss }, n, null))
-        assertNull(LogoAufloesung.inhaltsRadius(IntArray(16), 4, grund))
+        assertTrue(LogoAufloesung.contentRadius(durchsichtig, n, null)!! < 0.5f)
+        assertNull(LogoAufloesung.contentRadius(IntArray(n * n) { weiss }, n, null))
+        assertNull(LogoAufloesung.contentRadius(IntArray(16), 4, grund))
     }
 
-    @Test fun fassung086SchwarzeFlaecheUmkehren() {
+    @Test fun version086InvertBlackArea() {
         val n = 48
         val schwarz = 0xFF000000.toInt()
         val weiss = 0xFFFFFFFF.toInt()
         val rot = 0xFFE02020.toInt()
-        assertTrue(LogoAufloesung.fastSchwarz(schwarz))
-        assertTrue(LogoAufloesung.fastSchwarz(0xFF0A0A0C.toInt()))
-        assertEquals(false, LogoAufloesung.fastSchwarz(0xFF1428A0.toInt()))
-        assertEquals(false, LogoAufloesung.fastSchwarz(0xFF00A8AA.toInt()))
+        assertTrue(LogoAufloesung.isNearlyBlack(schwarz))
+        assertTrue(LogoAufloesung.isNearlyBlack(0xFF0A0A0C.toInt()))
+        assertEquals(false, LogoAufloesung.isNearlyBlack(0xFF1428A0.toInt()))
+        assertEquals(false, LogoAufloesung.isNearlyBlack(0xFF00A8AA.toInt()))
         val text = IntArray(n * n) { i -> if (i / n in 20..27) weiss else schwarz }
-        assertTrue(LogoAufloesung.inhaltUnbunt(text, n, schwarz))
+        assertTrue(LogoAufloesung.isContentGrayscale(text, n, schwarz))
         val bunt = IntArray(n * n) { i -> if (i / n in 20..27) rot else schwarz }
-        assertEquals(false, LogoAufloesung.inhaltUnbunt(bunt, n, schwarz))
-        assertEquals(false, LogoAufloesung.inhaltUnbunt(IntArray(n * n) { schwarz }, n, schwarz))
+        assertEquals(false, LogoAufloesung.isContentGrayscale(bunt, n, schwarz))
+        assertEquals(false, LogoAufloesung.isContentGrayscale(IntArray(n * n) { schwarz }, n, schwarz))
     }
 
-    @Test fun fassung086RandfarbeOhneSaum() {
+    @Test fun version086BorderColorWithoutFringe() {
         val n = 48
         val innen = 0xFF00ABAD.toInt()
         val saum = 0xFF25B7B9.toInt()
         // outermost cells lighter (compression fringe), uniform behind them: the uniform color is measured
         val feld = IntArray(n * n) { i -> val x = i % n; val y = i / n; if (x < 2 || y < 2 || x > n - 3 || y > n - 3) saum else innen }
-        assertEquals(innen, LogoAufloesung.randfarbe(feld, n))
+        assertEquals(innen, LogoAufloesung.edgeColor(feld, n))
         // lettering in the middle does not change the edge color
         val mitText = feld.copyOf().also { for (y in 20..27) for (x in 6..41) it[y * n + x] = 0xFFFFFFFF.toInt() }
-        assertEquals(innen, LogoAufloesung.randfarbe(mitText, n))
+        assertEquals(innen, LogoAufloesung.edgeColor(mitText, n))
         // transparent edge: no edge color
-        assertNull(LogoAufloesung.randfarbe(IntArray(n * n), n))
-        assertNull(LogoAufloesung.randfarbe(IntArray(4), 2))
+        assertNull(LogoAufloesung.edgeColor(IntArray(n * n), n))
+        assertNull(LogoAufloesung.edgeColor(IntArray(4), 2))
     }
 
-    @Test fun fassung086SaumBeschneidetKeinenInhalt() {
+    @Test fun version086FringeCutsNoContent() {
         val n = 48
         val grund = 0xFF00ABAD.toInt()
         val weiss = 0xFFFFFFFF.toInt()
         val mitte = IntArray(n * n) { i -> if (i % n in 12..35 && i / n in 12..35) weiss else grund }
-        assertEquals(LogoAufloesung.SAUM, LogoAufloesung.saumFuer(mitte, n, grund), 0.0001f)
+        assertEquals(LogoAufloesung.SAUM, LogoAufloesung.paddingFor(mitte, n, grund), 0.0001f)
         val breit = IntArray(n * n) { i -> if (i % n in 1..46 && i / n in 20..27) weiss else grund }
-        assertTrue(LogoAufloesung.saumFuer(breit, n, grund) < 0.02f)
+        assertTrue(LogoAufloesung.paddingFor(breit, n, grund) < 0.02f)
         val kante = IntArray(n * n) { i -> if (i / n in 20..27) weiss else grund }
-        assertEquals(0f, LogoAufloesung.saumFuer(kante, n, grund), 0.0001f)
-        assertEquals(0f, LogoAufloesung.saumFuer(IntArray(4), 2, grund), 0.0001f)
+        assertEquals(0f, LogoAufloesung.paddingFor(kante, n, grund), 0.0001f)
+        assertEquals(0f, LogoAufloesung.paddingFor(IntArray(4), 2, grund), 0.0001f)
     }
 }

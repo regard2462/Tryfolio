@@ -60,7 +60,7 @@ internal object TippRuecksetzer {
     private val ereignis = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val signale: SharedFlow<Unit> = ereignis
 
-    fun ausloesen() {
+    fun trigger() {
         ereignis.tryEmit(Unit)
     }
 }
@@ -132,11 +132,11 @@ private class TippKnoten(
                     is FocusInteraction.Unfocus -> fokus = false
                     else -> return@collect
                 }
-                wechseln()
+                switchTo()
             }
         }
         coroutineScope.launch {
-            TippRuecksetzer.signale.collect { sofortAus() }
+            TippRuecksetzer.signale.collect { switchOffImmediately() }
         }
     }
 
@@ -159,32 +159,32 @@ private class TippKnoten(
         if (pass != PointerEventPass.Final) return
         val aktiv = pointerEvent.changes.any { it.pressed }
         fingerAktiv = aktiv
-        if (druecke > 0 && !aktiv) loslassen()
+        if (druecke > 0 && !aktiv) letGo()
     }
 
     override fun onCancelPointerInput() {
         fingerAktiv = false
-        loslassen()
+        letGo()
     }
 
-    private suspend fun sofortAus() {
+    private suspend fun switchOffImmediately() {
         lauf?.cancel()
         lauf = null
         druecke = 0; schwebt = false; fokus = false; fingerAktiv = false; ziel = 0f
         if (deckkraft.value != 0f) deckkraft.snapTo(0f)
     }
 
-    private fun loslassen() {
+    private fun letGo() {
         if (druecke == 0 && !schwebt) return
         druecke = 0
         schwebt = false
-        wechseln()
+        switchTo()
     }
 
-    private fun wechseln() {
+    private fun switchTo() {
         val f = currentValueOf(LocalTippFarbe)
         val vorher = ziel
-        val neu = Tippmass.deckkraft(druecke > 0, fokus, schwebt, f.gedrueckt, f.fokus, f.schwebend)
+        val neu = Tippmass.pressOpacity(druecke > 0, fokus, schwebt, f.gedrueckt, f.fokus, f.schwebend)
         if (neu == vorher) return
         ziel = neu
         lauf?.cancel()
@@ -201,7 +201,7 @@ private class TippKnoten(
                 deckkraft.animateTo(neu, tween(TIPP_EIN))
                 if (druecke > 0) {
                     delay(TIPP_SICHER_MS)
-                    if (druecke > 0 && !fingerAktiv) loslassen()
+                    if (druecke > 0 && !fingerAktiv) letGo()
                 }
             }
         }
@@ -218,14 +218,14 @@ private class TippKnoten(
                 if (u == 0f) drawRect(farbe, alpha = a) else drawRect(farbe, Offset(-u, 0f), Size(size.width + 2 * u, size.height), alpha = a)
             }
             TippForm.TEXT -> {
-                val r = Tippmass.textFlaeche(
+                val r = Tippmass.textArea(
                     size.width, size.height, links.toPx(), rechts.toPx(),
                     TIPP_TEXT_RAND.toPx(), TIPP_TEXT_MIN.toPx(), TIPP_TEXT_MAX.toPx(), if (voll) 0f else TIPP_TEXT_EINZEILIG.toPx(),
                 )
                 val ecke = TIPP_TEXT_ECKE.toPx()
                 drawRoundRect(farbe, Offset(r[0], r[1]), Size(r[2] - r[0], r[3] - r[1]), CornerRadius(ecke, ecke), alpha = a)
             }
-            TippForm.KREIS -> drawCircle(farbe, Tippmass.kreisRadius(size.width, size.height, TIPP_KREIS.toPx()), alpha = a)
+            TippForm.KREIS -> drawCircle(farbe, Tippmass.circleRadius(size.width, size.height, TIPP_KREIS.toPx()), alpha = a)
         }
     }
 }
@@ -233,7 +233,7 @@ private class TippKnoten(
 // Tappable text without its own surface (link, text button): the feedback is a rounded field closely around the
 // text, even if the tap area itself is larger. links and rechts: distance that the following padding call
 // puts between edge and text (0.dp if the text is at the edge of the tap area).
-fun Modifier.textKlick(
+fun Modifier.textClick(
     links: Dp = TIPP_TEXT_RAND, rechts: Dp = links, voll: Boolean = false,
     enabled: Boolean = true, role: Role? = null, onClickLabel: String? = null, onClick: () -> Unit,
 ): Modifier = clickable(
@@ -244,7 +244,7 @@ fun Modifier.textKlick(
 // Row in a horizontally indented area (column with margin, card, tinted field): the feedback extends
 // sideways beyond the row up to the screen edge or up to the clipped shape of the card, instead of standing as
 // a box between the margins. ueber is the margin of the area; in clipped cards it may be larger.
-fun Modifier.zeilenKlick(
+fun Modifier.rowClick(
     ueber: Dp = 20.dp, enabled: Boolean = true, role: Role? = null, onClickLabel: String? = null, onClick: () -> Unit,
 ): Modifier = clickable(
     interactionSource = null, indication = Tippflaeche(ueber = ueber),

@@ -24,7 +24,7 @@ object DividendenSchneeball {
     )
 
     // Growth per year in percent by the rules above; second part: whether a rule has limited it
-    fun wachstumGedeckelt(wachstum: Double?, quote: Double?, gewinnWachstum: Double?): Pair<Double, Boolean> {
+    fun cappedGrowth(wachstum: Double?, quote: Double?, gewinnWachstum: Double?): Pair<Double, Boolean> {
         val roh = wachstum?.takeIf { it.isFinite() } ?: 0.0
         var g = roh.coerceIn(WACHSTUM_MIN, WACHSTUM_MAX)
         if (quote != null && quote.isFinite() && quote > QUOTE_HOCH) {
@@ -40,13 +40,13 @@ object DividendenSchneeball {
     class Ergebnis(val punkte: List<Punkt>, val heute: Double, val begrenzt: Int, val werte: Int)
 
     // anlageAnteil: share of the gross dividend that is reinvested (net divided by gross, 1 without tax)
-    fun rechnen(werte: List<Wert>, jahre: List<Int>, anlageAnteil: Double = 1.0): Ergebnis? {
+    fun calculateIt(werte: List<Wert>, jahre: List<Int>, anlageAnteil: Double = 1.0): Ergebnis? {
         val ok = werte.filter { it.jahresDividende > 0.0 && it.jahresDividende.isFinite() }
         if (ok.isEmpty()) return null
         val f = anlageAnteil.coerceIn(0.0, 1.0)
         var begrenzt = 0
         val je = ok.map { w ->
-            val (g, b) = wachstumGedeckelt(w.wachstum, w.quote, w.gewinnWachstum)
+            val (g, b) = cappedGrowth(w.wachstum, w.quote, w.gewinnWachstum)
             if (b) begrenzt++
             g / 100.0 to w
         }
@@ -67,6 +67,6 @@ object DividendenSchneeball {
     }
 
     // Yield on today's purchase price in percent; null without a purchase price
-    fun renditeAufKaufpreis(dividende: Double, kaufpreis: Double): Double? =
+    fun yieldOnCost(dividende: Double, kaufpreis: Double): Double? =
         if (kaufpreis > 0.0 && dividende.isFinite()) dividende / kaufpreis * 100.0 else null
 }

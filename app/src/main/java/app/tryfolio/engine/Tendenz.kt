@@ -26,15 +26,15 @@ object Tendenz {
     const val REEDEREIEN = "reedereien"
 
     // Bubble signs: red speaks against stocks, green only means „keine Uebertreibung“ (no excess) and stays neutral.
-    fun blase(a: Ampel) = Lage(if (a == Ampel.ROT) Richtung.BEARISH else Richtung.NEUTRAL, AKTIEN)
+    fun bubbleStance(a: Ampel) = Lage(if (a == Ampel.ROT) Richtung.BEARISH else Richtung.NEUTRAL, AKTIEN)
 
     // Green speaks for the market, red against it.
-    fun ausAmpel(a: Ampel, ziel: String) = Lage(
+    fun stanceFromLight(a: Ampel, ziel: String) = Lage(
         when (a) { Ampel.GRUEN -> Richtung.BULLISH; Ampel.GELB -> Richtung.NEUTRAL; Ampel.ROT -> Richtung.BEARISH }, ziel,
     )
 
     // Inventories: scarce supports the price, plentiful pushes it down.
-    private fun ausLager(l: Bestand?, ziel: String) = Lage(
+    private fun stanceFromStorage(l: Bestand?, ziel: String) = Lage(
         when (l) {
             Bestand.DARUNTER, Bestand.KNAPP -> Richtung.BULLISH
             Bestand.REICHLICH, Bestand.DARUEBER -> Richtung.BEARISH
@@ -44,13 +44,13 @@ object Tendenz {
     )
 
     // Inventories and economic data (early signals).
-    fun fruehsignal(s: Fruehindikatoren.Signal): Lage = when (s.schluessel) {
-        Fruehindikatoren.ROHOEL, Fruehindikatoren.CUSHING, Fruehindikatoren.SPR -> ausLager(s.lage, OEL)
-        Fruehindikatoren.BENZIN -> ausLager(s.lage, BENZIN)
-        Fruehindikatoren.DESTILLAT -> ausLager(s.lage, DIESEL)
-        Fruehindikatoren.GAS_US -> ausLager(s.lage, GAS_US)
-        Fruehindikatoren.GAS_EU -> ausLager(s.lage, GAS_EU)
-        Fruehindikatoren.FLUGGAESTE -> ausAmpel(s.ampel, FLUGLINIEN)
+    fun earlySignalStance(s: Fruehindikatoren.Signal): Lage = when (s.schluessel) {
+        Fruehindikatoren.ROHOEL, Fruehindikatoren.CUSHING, Fruehindikatoren.SPR -> stanceFromStorage(s.lage, OEL)
+        Fruehindikatoren.BENZIN -> stanceFromStorage(s.lage, BENZIN)
+        Fruehindikatoren.DESTILLAT -> stanceFromStorage(s.lage, DIESEL)
+        Fruehindikatoren.GAS_US -> stanceFromStorage(s.lage, GAS_US)
+        Fruehindikatoren.GAS_EU -> stanceFromStorage(s.lage, GAS_EU)
+        Fruehindikatoren.FLUGGAESTE -> stanceFromLight(s.ampel, FLUGLINIEN)
         // Much land in drought: harvests suffer, grain is likely to get more expensive
         Fruehindikatoren.DUERRE -> Lage(
             when (s.lage) {
@@ -60,19 +60,19 @@ object Tendenz {
             },
             GETREIDE,
         )
-        else -> ausAmpel(s.ampel, AKTIEN)
+        else -> stanceFromLight(s.ampel, AKTIEN)
     }
 
     // Freight, supply chains and semiconductors (fallback sources and further sources).
-    fun ersatz(schluessel: String, ampel: Ampel): Lage = when (schluessel) {
-        Ersatzquellen.FRACHT, Ersatzquellen.BAHN, "aar" -> ausAmpel(ampel, TRANSPORT)
-        Ersatzquellen.HALBLEITER, "wsts" -> ausAmpel(ampel, CHIPS)
-        else -> ausAmpel(ampel, AKTIEN)
+    fun fallbackFor(schluessel: String, ampel: Ampel): Lage = when (schluessel) {
+        Ersatzquellen.FRACHT, Ersatzquellen.BAHN, "aar" -> stanceFromLight(ampel, TRANSPORT)
+        Ersatzquellen.HALBLEITER, "wsts" -> stanceFromLight(ampel, CHIPS)
+        else -> stanceFromLight(ampel, AKTIEN)
     }
 
     // Container freight: rising rates earn shipping companies more. Below 5 % in the week neutral, like the traffic light
     // ("Frachtraten kaum veraendert" (freight rates barely changed) up to 5 %).
-    fun containerfracht(woche: Double): Lage = Lage(
+    fun containerFreightStance(woche: Double): Lage = Lage(
         when {
             woche >= 5 -> Richtung.BULLISH
             woche <= -5 -> Richtung.BEARISH
@@ -82,55 +82,55 @@ object Tendenz {
     )
 
     // Direction of interest rates (-1 cut, 0 same, 1 hike): cuts support stocks.
-    fun ausZins(richtung: Int?, ziel: String = AKTIEN) = Lage(
+    fun stanceFromRates(richtung: Int?, ziel: String = AKTIEN) = Lage(
         when (richtung) { -1 -> Richtung.BULLISH; 1 -> Richtung.BEARISH; else -> Richtung.NEUTRAL }, ziel,
     )
 
     // Negation in the name of an outcome, e.g. „No change“ or „No cuts“.
     private val NEIN = Regex("""\b(no|not|without|none)\b""")
-    private fun wort(n: String, vararg w: String) = w.any { Regex("""\b""" + Regex.escape(it)).containsMatchIn(n) }
+    private fun wordFor(n: String, vararg w: String) = w.any { Regex("""\b""" + Regex.escape(it)).containsMatchIn(n) }
 
     // Rate step from the name of an outcome at Polymarket, e.g. „25 bps decrease“ or „No change“. Negations
     // first: „No cut“ means unchanged. The search is at the start of words, so that „threshold“ does not count as „hold“.
-    fun zinsSchritt(name: String): Int? {
+    fun rateStep(name: String): Int? {
         val n = name.lowercase()
         return when {
-            NEIN.containsMatchIn(n) || wort(n, "unchanged", "hold", "maintain", "pause") -> 0
-            wort(n, "decrease", "cut", "lower") -> -1
-            wort(n, "increase", "hike", "raise") -> 1
+            NEIN.containsMatchIn(n) || wordFor(n, "unchanged", "hold", "maintain", "pause") -> 0
+            wordFor(n, "decrease", "cut", "lower") -> -1
+            wordFor(n, "increase", "hike", "raise") -> 1
             else -> null
         }
     }
 
     private val ZAHL = Regex("""(\d+(?:[.,]\d+)?)""")
-    private fun zahl(s: String): Double? = ZAHL.find(s)?.groupValues?.get(1)?.replace(',', '.')?.toDoubleOrNull()
+    private fun numberFrom(s: String): Double? = ZAHL.find(s)?.groupValues?.get(1)?.replace(',', '.')?.toDoubleOrNull()
 
     // Probabilities from Polymarket per topic (keys from Markterwartung.THEMEN). ausgaenge: all open
     // outcomes with probability; zinsSchritte: expected Fed steps in twelve months from the futures.
-    fun erwartung(thema: String, ausgaenge: List<Pair<String, Double>>, zinsSchritte: Double?): Lage {
+    fun expectationOf(thema: String, ausgaenge: List<Pair<String, Double>>, zinsSchritte: Double?): Lage {
         val top = ausgaenge.maxByOrNull { it.second }
         val ja = ausgaenge.singleOrNull()?.second ?: top?.second
         return when (thema) {
-            "fed" -> ausZins(top?.let { zinsSchritt(it.first) } ?: Ausblickdeutung.zinsRichtung(zinsSchritte))
-            "ezb" -> ausZins(top?.let { zinsSchritt(it.first) }, AKTIEN_EU)
+            "fed" -> stanceFromRates(top?.let { rateStep(it.first) } ?: Ausblickdeutung.rateDirection(zinsSchritte))
+            "ezb" -> stanceFromRates(top?.let { rateStep(it.first) }, AKTIEN_EU)
             // Number of cuts in the year: two or more support, none weighs
-            "fed_jahr" -> when (val n = top?.let { t -> if (NEIN.containsMatchIn(t.first.lowercase())) 0.0 else zahl(t.first) }) {
-                null -> ausZins(Ausblickdeutung.zinsRichtung(zinsSchritte))
+            "fed_jahr" -> when (val n = top?.let { t -> if (NEIN.containsMatchIn(t.first.lowercase())) 0.0 else numberFrom(t.first) }) {
+                null -> stanceFromRates(Ausblickdeutung.rateDirection(zinsSchritte))
                 else -> Lage(if (n >= 2) Richtung.BULLISH else if (n < 1) Richtung.BEARISH else Richtung.NEUTRAL, AKTIEN)
             }
             "rezession" -> Lage(
-                when (Ausblickdeutung.rezessionStufe(ja)) { 0 -> Richtung.BULLISH; 2 -> Richtung.BEARISH; else -> Richtung.NEUTRAL }, AKTIEN,
+                when (Ausblickdeutung.recessionLevel(ja)) { 0 -> Richtung.BULLISH; 2 -> Richtung.BEARISH; else -> Richtung.NEUTRAL }, AKTIEN,
             )
             // High inflation keeps rates high and weighs on bonds. Thresholds like „4 %“ are usually cumulative
             // (sum far above 1): then the highest threshold with at least 50 % counts (thresholds already reached
             // are listed with 100 %), otherwise the most probable outcome.
             "inflation" -> {
                 val summe = ausgaenge.sumOf { it.second }
-                val stufe = if (summe in 0.8..1.25) top?.let { zahl(it.first) }
-                else ausgaenge.filter { it.second >= 0.5 }.mapNotNull { zahl(it.first) }.maxOrNull()
+                val stufe = if (summe in 0.8..1.25) top?.let { numberFrom(it.first) }
+                else ausgaenge.filter { it.second >= 0.5 }.mapNotNull { numberFrom(it.first) }.maxOrNull()
                 // No level with at least 50 %: only if already the lowest threshold is at 3 % or below does this mean
                 // low inflation, otherwise it remains open
-                val niedrigste = ausgaenge.mapNotNull { zahl(it.first) }.minOrNull()
+                val niedrigste = ausgaenge.mapNotNull { numberFrom(it.first) }.minOrNull()
                 Lage(
                     when {
                         stufe == null -> if (summe !in 0.8..1.25 && niedrigste != null && niedrigste <= 3.0) Richtung.BULLISH else Richtung.NEUTRAL

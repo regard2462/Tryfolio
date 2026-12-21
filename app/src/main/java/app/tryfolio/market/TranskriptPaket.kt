@@ -49,19 +49,19 @@ object TranskriptPaket {
     private val laeuft = AtomicBoolean(false)
 
     // Once at app start: remember the folder, remove remnants of a cancelled import, read the state from disk.
-    fun starten(datenOrdner: File) {
+    fun startUp(datenOrdner: File) {
         wurzel = datenOrdner
         runCatching { File(datenOrdner, NEU).deleteRecursively() }
-        _zustand.value = vonPlatte()
+        _zustand.value = stateFromDisk()
     }
 
-    private fun vonPlatte(): Zustand {
-        val z = platteLesen()
+    private fun stateFromDisk(): Zustand {
+        val z = readDiskState()
         da = z is Zustand.Da
         return z
     }
 
-    private fun platteLesen(): Zustand {
+    private fun readDiskState(): Zustand {
         val o = wurzel?.let { File(it, ORDNER) } ?: return Zustand.Fehlt
         val stand = runCatching { File(o, MARKE).readText().trim() }.getOrDefault("")
         if (!TAG.matches(stand)) return Zustand.Fehlt
@@ -70,7 +70,7 @@ object TranskriptPaket {
     }
 
     // Content of a file of the loaded package (e.g. "BRKB.json.gz" or "stand.txt"); null without a package or without the file.
-    fun datei(name: String): ByteArray? {
+    fun fileOf(name: String): ByteArray? {
         if (!da) return null
         if (name.contains('/') || name.contains('\\') || name.contains("..")) return null
         val f = File(File(wurzel ?: return null, ORDNER), name)
@@ -81,8 +81,8 @@ object TranskriptPaket {
     // (error in the state, an existing state stays). Cancellation of the coroutine leaves the old state in place.
     suspend fun importieren(
         quelle: ParquetQuelle,
-        heute: String = ImportKern.tagText(System.currentTimeMillis() / 86_400_000L),
-        universum: Set<String>? = ImportTranskriptHf.universum(),
+        heute: String = ImportKern.dayText(System.currentTimeMillis() / 86_400_000L),
+        universum: Set<String>? = ImportTranskriptHf.universeReturn(),
     ): Importiert? {
         val ordner = wurzel ?: return null
         if (!laeuft.compareAndSet(false, true)) return null
@@ -92,34 +92,34 @@ object TranskriptPaket {
             _zustand.value = Zustand.Laedt(0, quelle.laenge)
             neu.deleteRecursively()
             val erg = try {
-                val datei = ImportTranskriptHf.erkennen(quelle) ?: run { misslungen(Fehler.DATEI); return null }
+                val datei = ImportTranskriptHf.recognize(quelle) ?: run { failedResult(Fehler.DATEI); return null }
                 ImportTranskriptHf.importieren(datei, neu, heute, universum) { g, ges -> _zustand.value = Zustand.Laedt(g, ges) }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: ParquetFehler) {
                 neu.deleteRecursively()
-                misslungen(if (e.art == "kompression") Fehler.KOMPRESSION else Fehler.DATEI)
+                failedResult(if (e.art == "kompression") Fehler.KOMPRESSION else Fehler.DATEI)
                 return null
             } catch (e: IOException) {
                 neu.deleteRecursively()
-                misslungen(Fehler.SPEICHER)
+                failedResult(Fehler.SPEICHER)
                 return null
             } catch (e: OutOfMemoryError) {
                 neu.deleteRecursively()
-                misslungen(Fehler.SPEICHER)
+                failedResult(Fehler.SPEICHER)
                 return null
             } catch (e: Exception) {
                 neu.deleteRecursively()
-                misslungen(Fehler.DATEI)
+                failedResult(Fehler.DATEI)
                 return null
             }
             val getauscht = runCatching { alt.deleteRecursively(); neu.renameTo(alt) }.getOrDefault(false)
-            if (!getauscht) { runCatching { neu.deleteRecursively() }; misslungen(Fehler.SPEICHER); return null }
-            _zustand.value = vonPlatte()
+            if (!getauscht) { runCatching { neu.deleteRecursively() }; failedResult(Fehler.SPEICHER); return null }
+            _zustand.value = stateFromDisk()
             return if (_zustand.value is Zustand.Da) Importiert(erg.werte, erg.transkripte) else null
         } catch (e: kotlinx.coroutines.CancellationException) {
             runCatching { neu.deleteRecursively() }
-            _zustand.value = vonPlatte()
+            _zustand.value = stateFromDisk()
             throw e
         } finally {
             laeuft.set(false)
@@ -127,13 +127,13 @@ object TranskriptPaket {
     }
 
     // An error during import. An already imported state stays valid and visible in the state.
-    private fun misslungen(art: Fehler): Boolean {
-        _zustand.value = if (da) vonPlatte() else Zustand.Misslungen(art)
+    private fun failedResult(art: Fehler): Boolean {
+        _zustand.value = if (da) stateFromDisk() else Zustand.Misslungen(art)
         return false
     }
 
     // Remove the loaded package from the device.
-    fun loeschen() {
+    fun deleteItem() {
         if (laeuft.get()) return
         runCatching { wurzel?.let { File(it, ORDNER).deleteRecursively(); File(it, NEU).deleteRecursively() } }
         da = false
@@ -141,9 +141,9 @@ object TranskriptPaket {
     }
 
     // Only for tests: forget state and folder.
-    internal fun fuerTest(ordner: File?) {
+    internal fun resetForTest(ordner: File?) {
         wurzel = ordner
         laeuft.set(false)
-        _zustand.value = if (ordner == null) Zustand.Fehlt else vonPlatte()
+        _zustand.value = if (ordner == null) Zustand.Fehlt else stateFromDisk()
     }
 }

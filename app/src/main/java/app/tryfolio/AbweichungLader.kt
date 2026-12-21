@@ -13,13 +13,13 @@ import kotlinx.coroutines.withContext
 // without data or on errors: then no marker appears and the SEC is not queried.
 class AbweichungsMarken(val cik: String, val liste: List<QuellenAbweichung.Abweichung>)
 
-suspend fun AppState.quellenAbweichung(symbol: String): AbweichungsMarken? = withContext(Dispatchers.IO) {
+suspend fun AppState.sourceDeviation(symbol: String): AbweichungsMarken? = withContext(Dispatchers.IO) {
     if (!SecRueckfall.US_KUERZEL.matches(symbol)) return@withContext null
-    val fund = ImportFundamental.laden(symbol) ?: return@withContext null
-    if (fund.waehrung.isBlank() || !QuellenAbweichung.anbieterMitSchluessel(fund.quelle)) return@withContext null
-    val kennung = SecInsider.kennung(settingsFlow.value.secKontakt) ?: return@withContext null
-    if (!app.tryfolio.engine.Quellenwahl.erlaubt(app.tryfolio.engine.Quellenrang.Q.SEC)) return@withContext null
+    val fund = ImportFundamental.loadFrom(symbol) ?: return@withContext null
+    if (fund.waehrung.isBlank() || !QuellenAbweichung.needsProviderKey(fund.quelle)) return@withContext null
+    val kennung = SecInsider.identifierOf(settingsFlow.value.secKontakt) ?: return@withContext null
+    if (!app.tryfolio.engine.Quellenwahl.allowed(app.tryfolio.engine.Quellenrang.Q.SEC)) return@withContext null
     val cik = runCatching { ipoCik(symbol) }.getOrNull() ?: return@withContext null
-    val sec = runCatching { SecAbweichungAbruf.laden(cik, kennung) }.getOrNull() ?: return@withContext null
-    AbweichungsMarken(cik, QuellenAbweichung.vergleichen(fund, sec))
+    val sec = runCatching { SecAbweichungAbruf.loadFrom(cik, kennung) }.getOrNull() ?: return@withContext null
+    AbweichungsMarken(cik, QuellenAbweichung.compareWith(fund, sec))
 }

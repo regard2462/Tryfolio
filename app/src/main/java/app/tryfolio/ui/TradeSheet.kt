@@ -2,7 +2,7 @@ package app.tryfolio.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import app.tryfolio.plattform.horizontalScrollMaus
+import app.tryfolio.plattform.horizontalMouseScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -127,7 +127,7 @@ fun TradeSheet(
     var byAmount by rememberSaveable { mutableStateOf(side == Side.BUY && allowFractional && startStueck <= 0 && !limitStart) }
     var input by rememberSaveable {
         mutableStateOf(
-            if (startStueck > 0) Runde2Logik.mengeText(startStueck)
+            if (startStueck > 0) Runde2Logik.amountText(startStueck)
             else if (startMenge > 0) startMenge.toString() else "",
         )
     }
@@ -150,9 +150,9 @@ fun TradeSheet(
 
     // Amounts are typed in the display currency; limit, stop, target and amount go into the calculation in euros
     val jeEuro = Fmt.anzeigeJeEuro
-    val limitValue = Fmt.ausEingabe(parseAmount(limitInput))
+    val limitValue = Fmt.eurosFromInput(parseAmount(limitInput))
     val trailValue = parseAmount(trailInput)
-    val zielValue = Fmt.ausEingabe(parseAmount(zielInput))
+    val zielValue = Fmt.eurosFromInput(parseAmount(zielInput))
     // [7b] Currency pair in the display currency of the foreign currency: the typed amount is exactly this quantity (1.000 $ = 1.000 USD);
     // the euro equivalent follows the pair's rate, not the display rate (otherwise the quantity deviates by the spread)
     val paarInEinheit = einheit != null && Fmt.anzeigeWaehrung == einheit
@@ -162,12 +162,12 @@ fun TradeSheet(
             alles && !byAmount && side == Side.SELL -> verkaeuflich
             price <= 0 -> 0.0
             byAmount && paarInEinheit -> v
-            byAmount -> Fmt.ausEingabe(v).let { e -> if (allowFractional) e / price else floor(e / price) }
+            byAmount -> Fmt.eurosFromInput(v).let { e -> if (allowFractional) e / price else floor(e / price) }
             else -> v
         }
     }
     // Quantity in units, for a currency pair as an amount of the foreign currency with two decimal places
-    fun menge(q: Double): String = if (einheit != null) Fmt.num(q, 2) else Fmt.qty(q)
+    fun quantityText(q: Double): String = if (einheit != null) Fmt.num(q, 2) else Fmt.qty(q)
     val isTrailing = orderType == OrderType.TRAILING_STOP
     val initialStop = if (isTrailing && trailValue > 0) (if (side == Side.SELL) price * (1 - trailValue / 100) else price * (1 + trailValue / 100)) else 0.0
     val estimate = if ((orderType == OrderType.LIMIT || orderType == OrderType.STOP) && limitValue > 0) limitValue else if (isTrailing && initialStop > 0) initialStop else price
@@ -182,8 +182,8 @@ fun TradeSheet(
         else -> limitValue.isFinite() && limitValue > 0 && stopOk
     }
     // Limit far on the unfavorable side: buy clearly above the ask price, sell clearly below the bid price
-    val limitAbw = if (orderType == OrderType.LIMIT && kursOk) Runde2Logik.limitAbweichung(side == Side.BUY, limitValue, price) else null
-    val limitWartet = if (orderType == OrderType.LIMIT && kursOk) Runde2Logik.limitWartet(side == Side.BUY, limitValue, price) else null
+    val limitAbw = if (orderType == OrderType.LIMIT && kursOk) Runde2Logik.limitDeviation(side == Side.BUY, limitValue, price) else null
+    val limitWartet = if (orderType == OrderType.LIMIT && kursOk) Runde2Logik.pendingLimitGap(side == Side.BUY, limitValue, price) else null
     val quantityOk = qty.isFinite() && qty > 0 && (allowFractional || qty == floor(qty))
     val hoursOk = marketOpen || orderType != OrderType.MARKET
     // Target: limit sell above the price, linked to the stop sell; empty = without target
@@ -195,11 +195,11 @@ fun TradeSheet(
     val mitZielDanach = mitStoppDanach && zielDanach > price
     // Reward to risk: on a purchase with stop and target afterwards, on a stop sell with target against the current price
     val chanceRisiko = when {
-        mitZielDanach -> Risikoregeln.chanceRisiko(price, stoppDanach, zielDanach)
-        mitZiel && zielOk -> Risikoregeln.chanceRisiko(price, limitValue, zielValue)
+        mitZielDanach -> Risikoregeln.rewardRiskRatio(price, stoppDanach, zielDanach)
+        mitZiel && zielOk -> Risikoregeln.rewardRiskRatio(price, limitValue, zielValue)
         else -> null
     }
-    fun alleWarnungen(): List<String> = if (side != Side.BUY) emptyList() else
+    fun allWarnings(): List<String> = if (side != Side.BUY) emptyList() else
         regelWarnungen(total, if (theseOffen) obergrenze else 0.0) +
             risikoWarnungen(estimate, qty, if (mitStoppDanach) stoppDanach else 0.0, if (mitZielDanach) zielDanach else 0.0)
     val canContinue = quantityOk && price.isFinite() && price > 0 && total.isFinite() && enough && limitOk && hoursOk && zielOk && (kursOk || orderType == OrderType.LIMIT)
@@ -237,8 +237,8 @@ fun TradeSheet(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    NamenText(title, style = MaterialTheme.typography.titleMedium)
-                    PunktText(subtitle)
+                    NameText(title, style = MaterialTheme.typography.titleMedium)
+                    DotSeparatedText(subtitle)
                     if (price <= 0) Text(
                         app.tryfolio.i18n.Runde10cTexte.t(if (kursAlt.isNotBlank()) "tk.ohneKursStand" else "tk.ohneKurs", kursAlt),
                         style = MaterialTheme.typography.bodySmall, color = LocalSignal.current.warn, modifier = Modifier.padding(top = 2.dp),
@@ -254,10 +254,10 @@ fun TradeSheet(
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Text(
                         text = when (editing) {
-                            Editing.LIMIT -> Fmt.eingabeText(displayAmount(limitInput))
+                            Editing.LIMIT -> Fmt.inputCurrencyText(displayAmount(limitInput))
                             Editing.TRAIL -> displayAmount(trailInput) + " %"
-                            Editing.ZIEL -> Fmt.eingabeText(displayAmount(zielInput))
-                            Editing.AMOUNT -> if (byAmount) Fmt.eingabeText(displayAmount(input)) else (input.ifEmpty { "0" }) + " " + (einheit ?: S.pieces)
+                            Editing.ZIEL -> Fmt.inputCurrencyText(displayAmount(zielInput))
+                            Editing.AMOUNT -> if (byAmount) Fmt.inputCurrencyText(displayAmount(input)) else (input.ifEmpty { "0" }) + " " + (einheit ?: S.pieces)
                         },
                         style = MaterialTheme.typography.displayLarge,
                         textAlign = TextAlign.Center,
@@ -266,7 +266,7 @@ fun TradeSheet(
                 // While entering limit, stop or distance the quantity stays visible; a tap switches back to it
                 if (editing != Editing.AMOUNT) {
                     Text(
-                        Verstaendnis081Texte.t("tk.menge", if (qty > 0 && qty.isFinite()) menge(qty) else "0"),
+                        Verstaendnis081Texte.t("tk.menge", if (qty > 0 && qty.isFinite()) quantityText(qty) else "0"),
                         modifier = Modifier.fillMaxWidth().clickable { byAmount = false; editing = Editing.AMOUNT }.padding(top = 6.dp, bottom = 2.dp),
                         textAlign = TextAlign.Center,
                         style = MaterialTheme.typography.titleSmall,
@@ -278,7 +278,7 @@ fun TradeSheet(
                         Editing.LIMIT -> if (orderType == OrderType.STOP) S.enterStop else S.enterLimit
                         Editing.TRAIL -> S.enterTrail
                         Editing.ZIEL -> S.st("zl.eingeben")
-                        Editing.AMOUNT -> if (byAmount) (if (einheit != null) (if (paarInEinheit) Runde7bTexte.t("d.fxKostet", Fmt.euroFest(total)) else Runde2Texte.t("fx.entspricht", menge(qty), einheit)) else S.corresponds(Fmt.qty(qty))) else S.correspondsAmount(Fmt.euro(total))
+                        Editing.AMOUNT -> if (byAmount) (if (einheit != null) (if (paarInEinheit) Runde7bTexte.t("d.fxKostet", Fmt.fixedEuro(total)) else Runde2Texte.t("fx.entspricht", quantityText(qty), einheit)) else S.corresponds(Fmt.qty(qty))) else S.correspondsAmount(Fmt.parseEuroAmount(total))
                     },
                     modifier = Modifier.fillMaxWidth(),
                     textAlign = TextAlign.Center,
@@ -317,14 +317,14 @@ fun TradeSheet(
                     if (side == Side.SELL && verkaeuflich > 0) {
                         Chip(S.everything, false, accent) {
                             byAmount = false; editing = Editing.AMOUNT
-                            input = Runde2Logik.mengeText(verkaeuflich); alles = true
+                            input = Runde2Logik.amountText(verkaeuflich); alles = true
                         }
                     }
                 }
 
                 if (allowOrders) {
                     Spacer(Modifier.height(12.dp))
-                    Row(Modifier.horizontalScrollMaus(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.horizontalMouseScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Chip(S.market, orderType == OrderType.MARKET, accent) { selectType(OrderType.MARKET) }
                         Chip(S.limit, orderType == OrderType.LIMIT, accent) { selectType(OrderType.LIMIT) }
                         Chip(S.stop, orderType == OrderType.STOP, accent) { selectType(OrderType.STOP) }
@@ -349,7 +349,7 @@ fun TradeSheet(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Spacer(Modifier.weight(1f))
-                        PunktText(
+                        DotSeparatedText(
                             if (isTrailing) (if (trailValue > 0) Fmt.pct(trailValue) else S.setValue)
                             else (if (limitValue > 0) Fmt.priceEuro(limitValue) else S.setValue),
                             style = MaterialTheme.typography.bodyMedium,
@@ -359,13 +359,13 @@ fun TradeSheet(
                     if (isTrailing && trailValue > 0) KeyValueRow(S.initialStop, Fmt.priceEuro(initialStop))
                     if (isTrailing) {
                         // Prefill the distance from the ATR; the order stays in percent
-                        val stufen = AtrAbstand.FAKTOREN.mapNotNull { f -> AtrAbstand.abstand(atrPct, f, AtrAbstand.MAX_PROZENT)?.let { f to it } }
+                        val stufen = AtrAbstand.FAKTOREN.mapNotNull { f -> AtrAbstand.gapOf(atrPct, f, AtrAbstand.MAX_PROZENT)?.let { f to it } }
                         if (stufen.isNotEmpty()) {
                             Spacer(Modifier.height(8.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 stufen.forEach { (f, abstand) ->
                                     Chip(S.st("atr.mal", listOf(f.toString())), kotlin.math.abs(trailValue - abstand) < 0.005, accent) {
-                                        trailInput = AtrAbstand.eingabe(abstand); editing = Editing.TRAIL; submitError = null
+                                        trailInput = AtrAbstand.inputFor(abstand); editing = Editing.TRAIL; submitError = null
                                     }
                                 }
                             }
@@ -384,7 +384,7 @@ fun TradeSheet(
                         ) {
                             Text(S.st("zl.ziel"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Spacer(Modifier.weight(1f))
-                            PunktText(if (mitZiel) Fmt.priceEuro(zielValue) else S.setValue, style = MaterialTheme.typography.bodyMedium, color = accent)
+                            DotSeparatedText(if (mitZiel) Fmt.priceEuro(zielValue) else S.setValue, style = MaterialTheme.typography.bodyMedium, color = accent)
                         }
                         if (!zielOk) Text(
                             S.st("zl.falsch"),
@@ -392,7 +392,7 @@ fun TradeSheet(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
                         )
-                        chanceRisiko?.let { v -> ChanceRisikoZeile(v, Modifier.padding(top = 6.dp)) }
+                        chanceRisiko?.let { v -> RewardRiskRow(v, Modifier.padding(top = 6.dp)) }
                     }
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -432,19 +432,19 @@ fun TradeSheet(
                 Spacer(Modifier.height(14.dp))
                 KeyValueRow(if (side == Side.BUY) S.askPrice else S.bidPrice, if (price > 0) kursText(price) else "–")
                 if (side == Side.BUY) KeyValueRow(
-                    S.available, Fmt.euro(cash),
+                    S.available, Fmt.parseEuroAmount(cash),
                     hint = listOfNotNull(
-                        if (reserviert > 0.005) app.tryfolio.i18n.Runde4Texte.t("tr.reserviert", Fmt.euro(reserviert)) else null,
-                        if (gebundenGeld > 0.005) S.shGebundenZeile(Fmt.euro(gebundenGeld)) else null,
+                        if (reserviert > 0.005) app.tryfolio.i18n.Runde4Texte.t("tr.reserviert", Fmt.parseEuroAmount(reserviert)) else null,
+                        if (gebundenGeld > 0.005) S.shTiedUpLine(Fmt.parseEuroAmount(gebundenGeld)) else null,
                     ).joinToString(PUNKT).ifEmpty { null },
                 )
-                else KeyValueRow(S.inDepot, "${menge(ownedQty)} ${einheit ?: S.pieces}")
+                else KeyValueRow(S.inDepot, "${quantityText(ownedQty)} ${einheit ?: S.pieces}")
 
                 if (!enough && qty > 0) {
                     Text(
                         if (side == Side.BUY) S.notEnoughCash
                         else if (qty > ownedQty + 1e-9) S.notEnoughShares
-                        else if (qty > verkaeuflich + 1e-9) S.shAktienGebunden(Fmt.qty(gebunden))
+                        else if (qty > verkaeuflich + 1e-9) S.shSharesTiedUp(Fmt.qty(gebunden))
                         else S.notEnoughForFee,
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
                         style = MaterialTheme.typography.bodySmall,
@@ -494,8 +494,8 @@ fun TradeSheet(
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         if (orderType != OrderType.MARKET) {
-                            limitAbw?.let { LimitWarnZeile(side == Side.BUY, it, Modifier.padding(bottom = 6.dp)) }
-                            limitWartet?.let { LimitWartetZeile(side == Side.BUY, it, Fmt.priceEuro(limitValue), Modifier.padding(bottom = 6.dp)) }
+                            limitAbw?.let { LimitWarningRow(side == Side.BUY, it, Modifier.padding(bottom = 6.dp)) }
+                            limitWartet?.let { LimitPendingRow(side == Side.BUY, it, Fmt.priceEuro(limitValue), Modifier.padding(bottom = 6.dp)) }
                         }
                         if (fehlt != null) Text(
                             fehlt, modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp), textAlign = TextAlign.Center,
@@ -507,7 +507,7 @@ fun TradeSheet(
             } else {
                 // Overview
                 Text(
-                    if (einheit != null) "${menge(qty)} $einheit" else if (orderType == OrderType.MARKET) Fmt.euro(total) else "${Fmt.qty(qty)} ${S.pieces}",
+                    if (einheit != null) "${quantityText(qty)} $einheit" else if (orderType == OrderType.MARKET) Fmt.parseEuroAmount(total) else "${Fmt.qty(qty)} ${S.pieces}",
                     style = MaterialTheme.typography.displayMedium,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth(),
@@ -521,7 +521,7 @@ fun TradeSheet(
                         side == Side.BUY -> Runde4Texte.t("fx.erhaeltst")
                         else -> Runde4Texte.t("fx.gibstAb")
                     },
-                    menge(qty) + (einheit?.let { " $it" } ?: ""),
+                    quantityText(qty) + (einheit?.let { " $it" } ?: ""),
                 )
                 when (orderType) {
                     OrderType.MARKET -> KeyValueRow(if (side == Side.BUY) S.askPrice else S.bidPrice, kursText(price))
@@ -532,23 +532,23 @@ fun TradeSheet(
                 if (mitStoppDanach) KeyValueRow(S.st("op.stoppDanach"), Fmt.priceEuro(stoppDanach))
                 if (mitZielDanach) KeyValueRow(S.ri("zielDanach"), Fmt.priceEuro(zielDanach))
                 chanceRisiko?.let { v ->
-                    KeyValueRow(S.ri("crv"), Fmt.num(v, 1), hint = Risikoregeln.trefferquote(v)?.let { S.ri("quote", listOf(Fmt.pct(it * 100.0, 0))) })
+                    KeyValueRow(S.ri("crv"), Fmt.num(v, 1), hint = Risikoregeln.breakEvenHitRate(v)?.let { S.ri("quote", listOf(Fmt.pct(it * 100.0, 0))) })
                 }
                 if (einheit != null) KeyValueRow(
-                    Runde4Texte.t(if (side == Side.BUY) "fx.zahlst" else "fx.bekommst"), Fmt.euroFest(total),
+                    Runde4Texte.t(if (side == Side.BUY) "fx.zahlst" else "fx.bekommst"), Fmt.fixedEuro(total),
                     // In a different display currency, what the amount is there is shown next to it
                     // (not in the pair's foreign currency: a second amount deviating by the spread would be shown there)
-                    hint = if (Fmt.anzeigeWaehrung != "EUR" && !paarInEinheit) Fmt.euro(total) else null,
+                    hint = if (Fmt.anzeigeWaehrung != "EUR" && !paarInEinheit) Fmt.parseEuroAmount(total) else null,
                 )
                 else KeyValueRow(
-                    if (orderType == OrderType.MARKET) S.counterValue else S.estCounterValue, Fmt.euro(total),
+                    if (orderType == OrderType.MARKET) S.counterValue else S.estCounterValue, Fmt.parseEuroAmount(total),
                     // At best price executes at the price at the moment of execution, which can differ from the preview price
                     hint = if (orderType == OrderType.MARKET) (if (derivative != null && (derivative.kind.isKnockout || derivative.kind.isFactor)) app.tryfolio.i18n.Runde9aTexte.t("bestens.hebel") else app.tryfolio.i18n.Runde6Texte.t("bestens.abw")) else null,
                 )
                 // [0.81] The fixed flat fee as a share of the equivalent value; the trading venue says what best price means
-                KeyValueRow(S.fee, Fmt.euro(1.0), hint = app.tryfolio.engine.Rest081Logik.gebuehrAnteil(1.0, total)?.let {
+                KeyValueRow(S.fee, Fmt.parseEuroAmount(1.0), hint = app.tryfolio.engine.Rest081Logik.feeShare(1.0, total)?.let {
                     // Under 0.01 % it would otherwise show "0,00 %": then "unter 0,01 %"
-                    if (app.tryfolio.engine.Rest081Logik.anteilKlein(it)) app.tryfolio.i18n.Leistung0912Texte.t("fee.klein", Fmt.pct(app.tryfolio.engine.Rest081Logik.ANTEIL_KLEIN, 2))
+                    if (app.tryfolio.engine.Rest081Logik.isShareSmall(it)) app.tryfolio.i18n.Leistung0912Texte.t("fee.klein", Fmt.pct(app.tryfolio.engine.Rest081Logik.ANTEIL_KLEIN, 2))
                     else app.tryfolio.i18n.Rest081Texte.t("fee.hint", Fmt.pct(it, if (it < 1.0) 2 else 1))
                 })
                 KeyValueRow(S.venue, S.bestPrice, hint = app.tryfolio.i18n.Rest081Texte.t("venue.hint"))
@@ -569,9 +569,9 @@ fun TradeSheet(
                     )
                 }
                 // On a sale no balance afterwards is shown: the tax on the gain is only incurred at execution
-                if (side == Side.BUY) KeyValueRow(S.cashAfter, Fmt.euro(cash - total - 1.0))
+                if (side == Side.BUY) KeyValueRow(S.cashAfter, Fmt.parseEuroAmount(cash - total - 1.0))
                 // Before/after: share of portfolio, return, industry and country, on a sale gain and tax (without a step, just rows)
-                if (vorschauState != null && vorschauKey.isNotBlank()) OrderVorschauZeilen(
+                if (vorschauState != null && vorschauKey.isNotBlank()) OrderPreviewRows(
                     vorschauState, vorschauKey, title, vorschauSymbol.ifBlank { vorschauKey }, derivative != null, side == Side.BUY,
                     qty, estimate, total, orderType == OrderType.MARKET, price,
                 )
@@ -579,10 +579,10 @@ fun TradeSheet(
                     Runde15Texte.t("lim.ohneKurs"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 8.dp),
                 )
-                limitAbw?.let { LimitWarnZeile(side == Side.BUY, it, Modifier.padding(top = 8.dp)) }
-                limitWartet?.let { LimitWartetZeile(side == Side.BUY, it, Fmt.priceEuro(limitValue), Modifier.padding(top = 8.dp)) }
+                limitAbw?.let { LimitWarningRow(side == Side.BUY, it, Modifier.padding(top = 8.dp)) }
+                limitWartet?.let { LimitPendingRow(side == Side.BUY, it, Fmt.priceEuro(limitValue), Modifier.padding(top = 8.dp)) }
                 // Own rules: only a warning, the order stays possible
-                val warnungen = alleWarnungen()
+                val warnungen = allWarnings()
                 if (warnungen.isNotEmpty()) {
                     Column(
                         Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(Radius.chip))
@@ -596,7 +596,7 @@ fun TradeSheet(
                     Text(
                         if (theseOffen) S.thTitel else S.thHinzufuegen,
                         style = MaterialTheme.typography.titleSmall, color = LocalSignal.current.link,
-                        modifier = Modifier.padding(top = 12.dp).textKnopf { theseOffen = !theseOffen },
+                        modifier = Modifier.padding(top = 12.dp).textButton { theseOffen = !theseOffen },
                     )
                     if (theseOffen) {
                         val feld = OutlinedTextFieldDefaults.colors(
@@ -622,11 +622,11 @@ fun TradeSheet(
                             modifier = Modifier.padding(top = 10.dp, bottom = 6.dp))
                         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf(1, 3, 6, 12, 0).forEach { m ->
-                                Chip(if (m == 0) S.thKeinTermin else S.thMonate(m), pruefMonate == m, accent) { pruefMonate = m }
+                                Chip(if (m == 0) S.thKeinTermin else S.thMonths(m), pruefMonate == m, accent) { pruefMonate = m }
                             }
                         }
                         if (pruefMonate > 0) {
-                            Text(S.thPruefAm(Fmt.date(Anlagethese.vorschlag(System.currentTimeMillis(), pruefMonate))), style = MaterialTheme.typography.bodySmall,
+                            Text(S.thCheckOn(Fmt.date(Anlagethese.suggestionFor(System.currentTimeMillis(), pruefMonate))), style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
                         }
                     }
@@ -659,11 +659,11 @@ fun TradeSheet(
                         modifier = Modifier.weight(1f),
                     ) {
                         val these = if (side == Side.BUY && theseErlaubt && theseOffen && (grund.isNotBlank() || ausstieg.isNotBlank() || obergrenze > 0)) {
-                            Anlagethese.Eingabe(grund, ausstieg, obergrenze, if (pruefMonate > 0) Anlagethese.vorschlag(System.currentTimeMillis(), pruefMonate) else 0L)
+                            Anlagethese.Eingabe(grund, ausstieg, obergrenze, if (pruefMonate > 0) Anlagethese.suggestionFor(System.currentTimeMillis(), pruefMonate) else 0L)
                         } else null
                         // Without an own note the reason to buy is in the trading journal
                         val notiz = note.trim().ifEmpty { these?.grund?.trim()?.take(120).orEmpty() }
-                        val bruch = alleWarnungen().isNotEmpty()
+                        val bruch = allWarnings().isNotEmpty()
                         // On submit the clock of now applies: a price that has aged since opening carries no order except a limit
                         if (orderType != OrderType.LIMIT && !kursDa()) { submitError = Runde15Texte.t("ticket.keinKurs"); return@FloatingPill }
                         val success = if (orderType == OrderType.MARKET) onMarket(qty, notiz)
@@ -686,14 +686,14 @@ fun TradeSheet(
 
 // Reward to risk with the hit rate from which gains and losses break even (0.78).
 @Composable
-internal fun ChanceRisikoZeile(verhaeltnis: Double, modifier: Modifier = Modifier) {
-    val quote = Risikoregeln.trefferquote(verhaeltnis) ?: return
-    PunktText(S.ri("crvZeile", listOf(Fmt.num(verhaeltnis, 1), Fmt.pct(quote * 100.0, 0))), modifier = modifier)
+internal fun RewardRiskRow(verhaeltnis: Double, modifier: Modifier = Modifier) {
+    val quote = Risikoregeln.breakEvenHitRate(verhaeltnis) ?: return
+    DotSeparatedText(S.ri("crvZeile", listOf(Fmt.num(verhaeltnis, 1), Fmt.pct(quote * 100.0, 0))), modifier = modifier)
 }
 
 // Warning line for a limit far from the price (0.81): buy above the ask price, sell below the bid price.
 @Composable
-internal fun LimitWarnZeile(kauf: Boolean, prozent: Double, modifier: Modifier = Modifier) {
+internal fun LimitWarningRow(kauf: Boolean, prozent: Double, modifier: Modifier = Modifier) {
     Text(
         Runde2Texte.t(if (kauf) "tk.limitHoch" else "tk.limitTief", Fmt.pct(prozent, 1)),
         modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.chip))
@@ -705,7 +705,7 @@ internal fun LimitWarnZeile(kauf: Boolean, prozent: Double, modifier: Modifier =
 
 // Limit far on the passive side: not an error, but the order only runs once the price reaches the limit
 @Composable
-internal fun LimitWartetZeile(kauf: Boolean, prozent: Double, limit: String, modifier: Modifier = Modifier) {
+internal fun LimitPendingRow(kauf: Boolean, prozent: Double, limit: String, modifier: Modifier = Modifier) {
     Text(
         Runde2Texte.t(if (kauf) "tk.limitWartetKauf" else "tk.limitWartetVerkauf", Fmt.pct(prozent, 1), limit),
         modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.chip))

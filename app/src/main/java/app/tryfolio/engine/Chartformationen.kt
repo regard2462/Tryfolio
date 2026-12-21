@@ -33,7 +33,7 @@ object Chartformationen {
 
     // First candle after ab whose price closes below the line; null if before that it rises above grenze or nothing
     // happens up to candle ende.
-    private inline fun bruch(ab: Int, ende: Int, grenze: Double, kurs: (Int) -> Double, linie: (Int) -> Double): Int? {
+    private inline fun breakoutIndex(ab: Int, ende: Int, grenze: Double, kurs: (Int) -> Double, linie: (Int) -> Double): Int? {
         for (j in ab + 1..ende) {
             if (kurs(j) > grenze) return null
             if (kurs(j) < linie(j)) return j
@@ -42,7 +42,7 @@ object Chartformationen {
     }
 
     // Reversal patterns at a high. With s = -1 and mirrored points the same rule finds the counterparts at the low.
-    private fun umkehr(p: List<Markttechnik.Punkt>, c: List<Double>, s: Int): List<Treffer> {
+    private fun reversalPatterns(p: List<Markttechnik.Punkt>, c: List<Double>, s: Int): List<Treffer> {
         val aus = ArrayList<Treffer>()
         val n = c.size
         val kurs = { j: Int -> s * c[j] }
@@ -53,7 +53,7 @@ object Chartformationen {
                 val h1 = p[i]; val t = p[i + 1]; val h2 = p[i + 2]
                 if (davor.wert < t.wert && abs(h2.wert - h1.wert) <= TOL_DOPPEL * abs(h1.wert)) {
                     val ende = minOf(n - 1, h2.index + (h2.index - h1.index))
-                    bruch(h2.index, ende, maxOf(h1.wert, h2.wert), kurs) { t.wert }?.let { j ->
+                    breakoutIndex(h2.index, ende, maxOf(h1.wert, h2.wert), kurs) { t.wert }?.let { j ->
                         aus += Treffer(if (s > 0) "doppeltop" else "doppelboden", -s, h1.index, j, s * t.wert)
                     }
                 }
@@ -66,7 +66,7 @@ object Chartformationen {
                     val steigung = (t2.wert - t1.wert) / (t2.index - t1.index)
                     val nacken = { j: Int -> t1.wert + steigung * (j - t1.index) }
                     val ende = minOf(n - 1, h2.index + (h2.index - h1.index))
-                    bruch(h2.index, ende, h2.wert, kurs, nacken)?.let { j ->
+                    breakoutIndex(h2.index, ende, h2.wert, kurs, nacken)?.let { j ->
                         aus += Treffer(if (s > 0) "sks" else "sks_umgekehrt", -s, h1.index, j, s * nacken(j))
                     }
                 }
@@ -75,7 +75,7 @@ object Chartformationen {
         return aus
     }
 
-    private fun dreiecke(p: List<Markttechnik.Punkt>, c: List<Double>): List<Treffer> {
+    private fun trianglePatterns(p: List<Markttechnik.Punkt>, c: List<Double>): List<Treffer> {
         val aus = ArrayList<Treffer>()
         val n = c.size
         for (i in 0..p.size - 4) {
@@ -112,20 +112,20 @@ object Chartformationen {
 
     // All confirmed patterns, ordered by breakout candle; for the same candle the reversal pattern comes
     // after the triangle (ARTEN gives the ranking), so that it counts as the most recent.
-    fun erkennen(h: List<Double>, l: List<Double>, c: List<Double>): List<Treffer> {
-        val p = Markttechnik.zerlegen(h, l, c).punkte
+    fun recognize(h: List<Double>, l: List<Double>, c: List<Double>): List<Treffer> {
+        val p = Markttechnik.splitApart(h, l, c).punkte
         if (p.size < 4) return emptyList()
         val gespiegelt = p.map { Markttechnik.Punkt(it.index, -it.wert, !it.hoch) }
-        return (umkehr(p, c, 1) + umkehr(gespiegelt, c, -1) + dreiecke(p, c))
+        return (reversalPatterns(p, c, 1) + reversalPatterns(gespiegelt, c, -1) + trianglePatterns(p, c))
             .sortedWith(compareBy<Treffer> { it.bis }.thenByDescending { ARTEN.indexOf(it.art) })
     }
 
     // Interpretation for the last price: the most recent pattern whose breakout is at most FENSTER trading days back.
     // wert: trading days since the breakout, kreuzTag: its day. null without such a pattern.
-    fun deutung(tage: List<Long>, h: List<Double>, l: List<Double>, c: List<Double>): Indikatoren.Deutung? {
+    fun patternReading(tage: List<Long>, h: List<Double>, l: List<Double>, c: List<Double>): Indikatoren.Deutung? {
         val n = c.size
         if (n < 60 || tage.size != n) return null
-        val t = erkennen(h, l, c).lastOrNull()?.takeIf { it.bis >= n - FENSTER } ?: return null
+        val t = recognize(h, l, c).lastOrNull()?.takeIf { it.bis >= n - FENSTER } ?: return null
         return Indikatoren.Deutung(ART, t.richtung, t.art, (n - 1 - t.bis).toDouble(), tage[t.bis], t.richtung > 0)
     }
 

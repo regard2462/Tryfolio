@@ -28,7 +28,7 @@ internal object NetzTexte {
         }
     }
 
-    fun quelleEnglisch(name: String): String {
+    fun sourceInEnglish(name: String): String {
         for ((re, en) in QUELLEN_PAARE) {
             val m = re.matchEntire(name) ?: continue
             var t = en
@@ -43,12 +43,12 @@ internal object NetzTexte {
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, w.toList())
 
     // Singular or plural: key with suffix .1 for exactly one entry, otherwise .n
-    fun zahl(deutsch: Boolean, key: String, n: Int): String = text(deutsch, key + (if (n == 1) ".1" else ".n"), listOf(n.toString()))
+    fun numberFrom(deutsch: Boolean, key: String, n: Int): String = text(deutsch, key + (if (n == 1) ".1" else ".n"), listOf(n.toString()))
 
-    fun zahl(key: String, n: Int): String = zahl(I18n.lang == Lang.DE, key, n)
+    fun numberFrom(key: String, n: Int): String = numberFrom(I18n.lang == Lang.DE, key, n)
 
     // All keys of one language (the test compares both languages)
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
         "titel" to "Verflechtungen",

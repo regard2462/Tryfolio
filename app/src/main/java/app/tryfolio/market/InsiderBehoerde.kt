@@ -12,25 +12,25 @@ object InsiderBehoerde {
     private val OHNE_LAND = setOf("XS", "EU", "XA", "XB", "XC", "XD", "XF")
 
     // Channel Islands and Isle of Man file with the British regulator
-    private fun land(code: String) = when (code) { "JE", "GG", "IM" -> "GB"; else -> code }
+    private fun countryOf(code: String) = when (code) { "JE", "GG", "IM" -> "GB"; else -> code }
 
     // Country of the ISIN; null for an invalid or international prefix
-    fun isinLand(isin: String): String? {
+    fun countryOfIsin(isin: String): String? {
         if (isin.length != 12) return null
         val p = isin.take(2).uppercase()
         if (!p.all { it in 'A'..'Z' } || p in OHNE_LAND) return null
-        return land(p)
+        return countryOf(p)
     }
 
-    private fun zweistellig(s: String) = s.trim().uppercase().takeIf { it.length == 2 && it.all { c -> c in 'A'..'Z' } }?.let { land(it) }
+    private fun twoLetterCode(s: String) = s.trim().uppercase().takeIf { it.length == 2 && it.all { c -> c in 'A'..'Z' } }?.let { countryOf(it) }
 
     // Home state of the issuer. Order: country of the ISIN, GLEIF country (if already loaded), catalog country. ISINs of
     // registration places (Cayman Islands, Bermuda ...) and US ISINs of depositary receipts of foreign companies only count
     // if nothing else is available. null if nothing is known.
-    fun sitzland(symbol: String, isin: String, katalogLand: String = "", gleifLand: String = ""): String? {
-        val k = zweistellig(katalogLand)
-        val g = zweistellig(gleifLand)
-        val i = isinLand(isin)
+    fun domicileCountry(symbol: String, isin: String, katalogLand: String = "", gleifLand: String = ""): String? {
+        val k = twoLetterCode(katalogLand)
+        val g = twoLetterCode(gleifLand)
+        val i = countryOfIsin(isin)
         val hinterlegung = i == "US" && ((k != null && k != "US") || (g != null && g != "US"))
         return when {
             i != null && i !in DOMIZIL && !hinterlegung -> i
@@ -46,12 +46,12 @@ object InsiderBehoerde {
     private val US_KUERZEL = Regex("^[A-Z]{1,5}$")
 
     // US ticker of a US stock quoted under a foreign suffix (.DE, .F, .MI ...): the SEC lists it under the
-    // ticker of the US listing. notierung: remembered US listing (optionsNotierung), otherwise the symbol stem. null for
+    // ticker of the US listing. notierung: remembered US listing (optionsListing), otherwise the symbol stem. null for
     // symbols without a suffix and for stocks whose home state is not the USA.
-    fun usKuerzel(symbol: String, isin: String, notierung: String? = null, katalogLand: String = "", gleifLand: String = ""): String? {
+    fun usTicker(symbol: String, isin: String, notierung: String? = null, katalogLand: String = "", gleifLand: String = ""): String? {
         val s = symbol.uppercase()
         if ('.' !in s) return null
-        if (sitzland(s, isin, katalogLand, gleifLand) != "US") return null
+        if (domicileCountry(s, isin, katalogLand, gleifLand) != "US") return null
         notierung?.uppercase()?.takeIf { US_KUERZEL.matches(it) }?.let { return it }
         return s.substringBefore('.').takeIf { US_KUERZEL.matches(it) }
     }

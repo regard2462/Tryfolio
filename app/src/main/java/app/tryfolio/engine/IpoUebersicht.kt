@@ -29,8 +29,8 @@ object IpoUebersicht {
     )
 
     // Company name without legal form („Acme, PBC“ becomes „Acme“), share class and listing suffix.
-    fun firmenKern(name: String): String {
-        var s = Firmenname.bereinigt(name)
+    fun companyCore(name: String): String {
+        var s = Firmenname.cleaned(name)
         while (true) {
             val t = s.replace(RECHTSFORM, "").trim().trimEnd(',', ' ')
             if (t == s || t.isBlank()) break
@@ -40,11 +40,11 @@ object IpoUebersicht {
     }
 
     // Search text of the headlines: company name in quotation marks plus IPO.
-    fun suchtext(name: String): String = "\"" + firmenKern(name) + "\" IPO"
+    fun nameSearchText(name: String): String = "\"" + companyCore(name) + "\" IPO"
 
     // The headline names the company: the core of the name is in the title as a whole word (at least three characters).
-    fun nameTrifft(titel: String, name: String): Boolean {
-        val k = firmenKern(name)
+    fun doesNameMatch(titel: String, name: String): Boolean {
+        val k = companyCore(name)
         if (k.length < 3) return false
         return Muster.re("(?<![\\p{L}\\p{N}])" + Regex.escape(k) + "(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE).containsMatchIn(titel)
     }
@@ -52,10 +52,10 @@ object IpoUebersicht {
     // The most recent headline that names the company; null without a hit. Eintraege: title, link, time.
     // Headlines about date and price (first listing, start of trading, price range) take precedence as long as they are at most
     // TERMIN_TAGE older than the most recent one; otherwise the most recent wins. No date is read from them.
-    fun juengste(meldungen: List<LaenderZusatz.Meldung>, name: String): LaenderZusatz.Meldung? {
-        val treffer = meldungen.filter { it.titel.isNotBlank() && it.link.startsWith("http") && nameTrifft(it.titel, name) }
+    fun newestRows(meldungen: List<LaenderZusatz.Meldung>, name: String): LaenderZusatz.Meldung? {
+        val treffer = meldungen.filter { it.titel.isNotBlank() && it.link.startsWith("http") && doesNameMatch(it.titel, name) }
         val neueste = treffer.maxByOrNull { it.zeit } ?: return null
-        return treffer.filter { nenntTermin(it.titel) && neueste.zeit - it.zeit <= TERMIN_TAGE * 86_400_000L }.maxByOrNull { it.zeit } ?: neueste
+        return treffer.filter { mentionsDate(it.titel) && neueste.zeit - it.zeit <= TERMIN_TAGE * 86_400_000L }.maxByOrNull { it.zeit } ?: neueste
     }
 
     const val TERMIN_TAGE = 10
@@ -66,38 +66,38 @@ object IpoUebersicht {
     )
 
     // The headline is about date or price of the IPO.
-    fun nenntTermin(titel: String): Boolean = TERMIN_WORT.containsMatchIn(titel)
+    fun mentionsDate(titel: String): Boolean = TERMIN_WORT.containsMatchIn(titel)
 
     // Filed without a price: the source's amount is the placeholder of the prospectus (basis of the fee), not an
     // offering volume.
-    fun platzhalter(a: IpoKalender.Angebot): Boolean = a.status == Status.EINGEREICHT && a.preis == null && a.volumen != null
+    fun placeholderFiling(a: IpoKalender.Angebot): Boolean = a.status == Status.EINGEREICHT && a.preis == null && a.volumen != null
 
     // Largest upcoming and filed offerings by volume without shell companies.
-    fun grosse(liste: List<IpoKalender.Angebot>, n: Int = GROSSE_ANZAHL): List<IpoKalender.Angebot> =
+    fun largestOfferings(liste: List<IpoKalender.Angebot>, n: Int = GROSSE_ANZAHL): List<IpoKalender.Angebot> =
         liste.filter { !it.spac && (it.status == Status.ANGEKUENDIGT || it.status == Status.EINGEREICHT) && (it.volumen ?: 0.0) >= GROSS_AB }
             .sortedWith(compareByDescending<IpoKalender.Angebot> { it.volumen ?: 0.0 }.thenBy { it.name })
             .take(n)
 
     // Order of a list: shell companies last, otherwise large offerings first.
-    fun grossZuerst(liste: List<IpoKalender.Angebot>): List<IpoKalender.Angebot> =
+    fun largestFirst(liste: List<IpoKalender.Angebot>): List<IpoKalender.Angebot> =
         liste.sortedWith(compareBy<IpoKalender.Angebot> { it.spac }.thenByDescending { it.volumen ?: 0.0 }.thenBy { it.name })
 
     // Sum of the real volumes (without placeholders).
-    fun volumenSumme(liste: List<IpoKalender.Angebot>): Double =
-        liste.filter { !platzhalter(it) }.sumOf { it.volumen ?: 0.0 }
+    fun totalVolume(liste: List<IpoKalender.Angebot>): Double =
+        liste.filter { !placeholderFiling(it) }.sumOf { it.volumen ?: 0.0 }
 
     data class Kopf(val anstehend: Int, val eingereicht: Int, val gestartet: Int)
 
     // Figures in the header: upcoming, filed, started in the last 30 days (heute as day since 1970).
-    fun kopf(liste: List<IpoKalender.Angebot>, heute: Long): Kopf = Kopf(
+    fun headerOf(liste: List<IpoKalender.Angebot>, heute: Long): Kopf = Kopf(
         anstehend = liste.count { it.status == Status.ANGEKUENDIGT },
         eingereicht = liste.count { it.status == Status.EINGEREICHT },
         gestartet = liste.count { it.status == Status.PREIS && it.tag != null && it.tag >= heute - KOPF_TAGE },
     )
 
     // Months of the calendar fetch: the following month, the current one and the two before.
-    fun abrufMonate(heute: LocalDate): List<LocalDate> = listOf(heute.plusMonths(1), heute, heute.minusMonths(1), heute.minusMonths(2))
+    fun fetchMonths(heute: LocalDate): List<LocalDate> = listOf(heute.plusMonths(1), heute, heute.minusMonths(1), heute.minusMonths(2))
 
     // Older months for the price history after the start: from the third previous month back to monate before today.
-    fun rueckblickMonate(heute: LocalDate, monate: Int = IpoBlatt.RUECKBLICK_MONATE): List<LocalDate> = (3..monate).map { heute.minusMonths(it.toLong()) }
+    fun reviewMonths(heute: LocalDate, monate: Int = IpoBlatt.RUECKBLICK_MONATE): List<LocalDate> = (3..monate).map { heute.minusMonths(it.toLong()) }
 }

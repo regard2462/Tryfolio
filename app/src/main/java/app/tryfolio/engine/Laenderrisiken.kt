@@ -27,33 +27,33 @@ object Laenderrisiken {
     )
 
     // All keys (norm) under which a country can appear in the name tables of the sources.
-    fun schluessel(land: GlobusLand): List<String> =
+    fun keyOf(land: GlobusLand): List<String> =
         (listOf(land.en, land.de) + (ALIAS[land.a3] ?: emptyList())).map(::norm).distinct()
 
     val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
-    fun <T> schreiben(ser: KSerializer<T>, x: T): String = json.encodeToString(ser, x)
-    fun <T> lesen(ser: KSerializer<T>, text: String): T? = runCatching { json.decodeFromString(ser, text) }.getOrNull()
+    fun <T> writeOut(ser: KSerializer<T>, x: T): String = json.encodeToString(ser, x)
+    fun <T> readFrom(ser: KSerializer<T>, text: String): T? = runCatching { json.decodeFromString(ser, text) }.getOrNull()
 
     // ---- Governance (World Bank WGI) ----
 
     // Abbreviations of the six dimensions; ID "GOV_WGI_<kuerzel>.SC" in source 3, value 0 to 100.
     val WGI = listOf("PV", "GE", "RQ", "RL", "CC", "VA")
-    fun wgiKennung(k: String) = "GOV_WGI_$k.SC"
+    fun wgiId(k: String) = "GOV_WGI_$k.SC"
 
     class Rang(val perzentil: Int, val jahr: Int?)
 
     // Share of the other countries (0 to 100) that do worse; jahr only if not the most recent of the series.
-    fun perzentil(r: Weltbank.Reihe, a3: String): Rang? {
+    fun percentileOf(r: Weltbank.Reihe, a3: String): Rang? {
         val w = r.werte[a3] ?: return null
         val alle = r.werte.values
         if (alle.size < 2) return null
         val schlechter = alle.count { it.wert < w.wert }
         val p = Math.round(schlechter * 100.0 / (alle.size - 1)).toInt().coerceIn(0, 100)
-        return Rang(p, jahrWennAlt(r, w))
+        return Rang(p, yearIfOutdated(r, w))
     }
 
-    fun jahrWennAlt(r: Weltbank.Reihe, w: Weltbank.Wert): Int? =
+    fun yearIfOutdated(r: Weltbank.Reihe, w: Weltbank.Wert): Int? =
         if (w.jahr < (r.werte.values.maxOfOrNull { it.jahr } ?: w.jahr)) w.jahr else null
 
     // ---- Structural notes ----
@@ -77,20 +77,20 @@ object Laenderrisiken {
     const val SCHWELLE_ROHSTOFF = 20.0
     const val SCHWELLE_ALTER = 14.0
 
-    fun struktur(
+    fun structureData(
         a3: String, reserven: Weltbank.Reihe?, brennstoff: Weltbank.Reihe?, erze: Weltbank.Reihe?,
         jugend: Weltbank.Reihe?, alter: Weltbank.Reihe?, ausland: Weltbank.Reihe?,
     ): List<Hinweis> {
         val aus = ArrayList<Hinweis>()
-        reserven?.werte?.get(a3)?.let { w -> if (w.wert < SCHWELLE_RESERVEN) aus += Hinweis(Art.RESERVEN, w.wert, jahrWennAlt(reserven, w)) }
+        reserven?.werte?.get(a3)?.let { w -> if (w.wert < SCHWELLE_RESERVEN) aus += Hinweis(Art.RESERVEN, w.wert, yearIfOutdated(reserven, w)) }
         val b = brennstoff?.werte?.get(a3)
         val e = erze?.werte?.get(a3)
         if (b != null && e != null && b.wert + e.wert >= SCHWELLE_ROHSTOFF) {
-            aus += Hinweis(Art.ROHSTOFF, b.wert + e.wert, jahrWennAlt(brennstoff, b) ?: jahrWennAlt(erze, e), b.wert, e.wert)
+            aus += Hinweis(Art.ROHSTOFF, b.wert + e.wert, yearIfOutdated(brennstoff, b) ?: yearIfOutdated(erze, e), b.wert, e.wert)
         }
-        jugend?.werte?.get(a3)?.let { w -> aus += Hinweis(Art.JUGEND, w.wert, jahrWennAlt(jugend, w), b = jugend.werte["WLD"]?.wert) }
-        alter?.werte?.get(a3)?.let { w -> if (w.wert >= SCHWELLE_ALTER) aus += Hinweis(Art.ALTER, w.wert, jahrWennAlt(alter, w)) }
-        ausland?.werte?.get(a3)?.let { w -> aus += Hinweis(Art.AUSLAND, w.wert, jahrWennAlt(ausland, w)) }
+        jugend?.werte?.get(a3)?.let { w -> aus += Hinweis(Art.JUGEND, w.wert, yearIfOutdated(jugend, w), b = jugend.werte["WLD"]?.wert) }
+        alter?.werte?.get(a3)?.let { w -> if (w.wert >= SCHWELLE_ALTER) aus += Hinweis(Art.ALTER, w.wert, yearIfOutdated(alter, w)) }
+        ausland?.werte?.get(a3)?.let { w -> aus += Hinweis(Art.AUSLAND, w.wert, yearIfOutdated(ausland, w)) }
         return aus
     }
 }

@@ -25,7 +25,7 @@ object NewsZuordnung {
         val laender: Set<String>,
         val mehrdeutig: Boolean = false,
     ) {
-        internal val namensmuster: String? by lazy { BullBear.firmaNamen(stamm).firstOrNull()?.pattern }
+        internal val namensmuster: String? by lazy { BullBear.companyNamePatterns(stamm).firstOrNull()?.pattern }
         internal val formRegex: Regex? by lazy { namensmuster?.let { Regex("(?<![\\p{L}\\d])(?i:$it)[,.]?\\s+($FORMEN)(?![\\p{L}\\d])") } }
         internal val kuerzelRegex: Regex? by lazy {
             val b = symbol.substringBefore('.').uppercase()
@@ -43,7 +43,7 @@ object NewsZuordnung {
         "SPA" to setOf("IT"), "GMBH" to setOf("DE", "AT", "CH"), "KGAA" to setOf("DE"),
     )
 
-    private fun formLaender(form: String): Set<String> = FORM_LAENDER[form.replace(".", "").uppercase()].orEmpty()
+    private fun formCountries(form: String): Set<String> = FORM_LAENDER[form.replace(".", "").uppercase()].orEmpty()
 
     // Legal form at the end of the own name ("Nordlicht, Inc.", "Nordlicht AB (publ)")
     private val NAMENSFORM = Regex("(?i)[,\\s](Inc|Corp|Corporation|LLC|AB|ASA|A/S|Oyj|plc|AG|N\\.?V|B\\.?V|S\\.?p\\.?A|GmbH|KGaA)\\.?(?:\\s*\\(publ\\))?\\s*$")
@@ -65,27 +65,27 @@ object NewsZuordnung {
     )
 
     // Trading currency unified: GBp (pence), GBX and GBP are pounds, ILA and ZAc are shekel and rand
-    fun waehrung(w: String?): String? {
+    fun currencyOf(w: String?): String? {
         val t = w?.trim().orEmpty()
         if (t.isEmpty()) return null
         return when (t) { "GBp", "GBX", "GBP", "GBPence" -> "GBP"; "ILA" -> "ILS"; "ZAc", "ZAC" -> "ZAR"; else -> t.uppercase() }
     }
 
     // Countries from ISIN, exchange suffix of the ticker and legal form of the name
-    fun laender(name: String, symbol: String, isin: String = ""): Set<String> {
+    fun countriesOf(name: String, symbol: String, isin: String = ""): Set<String> {
         val l = LinkedHashSet<String>()
         if (isin.length == 12 && isin.take(2).all { it in 'A'..'Z' || it in 'a'..'z' }) l += isin.take(2).uppercase()
         if ('.' in symbol) BOERSE_LAND[symbol.substringAfterLast('.').uppercase()]?.let { l += it }
-        NAMENSFORM.find(name.trim())?.groupValues?.get(1)?.let { l += formLaender(it) }
+        NAMENSFORM.find(name.trim())?.groupValues?.get(1)?.let { l += formCountries(it) }
         return l
     }
 
-    fun kontext(name: String, symbol: String, isin: String, handelswaehrungen: Collection<String?>, mehrdeutig: Boolean = false): Kontext? {
-        val stamm = Gleichwerte.stamm(name)
+    fun isInContext(name: String, symbol: String, isin: String, handelswaehrungen: Collection<String?>, mehrdeutig: Boolean = false): Kontext? {
+        val stamm = Gleichwerte.stemOf(name)
         if (stamm.isEmpty()) return null
-        val laender = laender(name, symbol, isin)
+        val laender = countriesOf(name, symbol, isin)
         val w = LinkedHashSet<String>()
-        handelswaehrungen.mapNotNullTo(w) { waehrung(it) }
+        handelswaehrungen.mapNotNullTo(w) { currencyOf(it) }
         laender.mapNotNullTo(w) { LAND_WAEHRUNG[it] }
         return Kontext(stamm, symbol, w, laender, mehrdeutig)
     }
@@ -132,7 +132,7 @@ object NewsZuordnung {
     )
 
     // Per amount the possible currencies
-    internal fun betraege(text: String): List<Set<String>> {
+    internal fun amountsOf(text: String): List<Set<String>> {
         val aus = ArrayList<Set<String>>()
         NACH_ZAHL.findAll(text).forEach { m -> WOERTER[m.groupValues[1].lowercase()]?.let { aus += it } }
         VOR_ZAHL.findAll(text).forEach { m ->
@@ -149,25 +149,25 @@ object NewsZuordnung {
             "recommend|rating|upgrade|downgrade|hochgestuft|abgestuft|outperform|overweight|underweight|initiates coverage|reiterates|analyst",
     )
 
-    private fun entakzentuiert(s: String): String = Normalizer.normalize(s, Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
+    private fun deaccented(s: String): String = Normalizer.normalize(s, Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
 
     // Legal forms that stand directly after the company name, each with a country list
-    internal fun formenNachName(text: String, k: Kontext): List<Set<String>> =
-        k.formRegex?.findAll(text)?.map { formLaender(it.groupValues[1]) }?.filter { it.isNotEmpty() }?.toList().orEmpty()
+    internal fun legalFormsAfterName(text: String, k: Kontext): List<Set<String>> =
+        k.formRegex?.findAll(text)?.map { formCountries(it.groupValues[1]) }?.filter { it.isNotEmpty() }?.toList().orEmpty()
 
     // Whether the report fits the security. ausSuche: the report comes from a name search (Google News), not from the
     // identifier of the security; only then does the rule for ambiguous names apply.
-    fun passt(titel: String, text: String, k: Kontext, ausSuche: Boolean = false): Boolean {
-        val roh = entakzentuiert(if (text.isBlank()) titel else "$titel $text")
+    fun fitsTo(titel: String, text: String, k: Kontext, ausSuche: Boolean = false): Boolean {
+        val roh = deaccented(if (text.isBlank()) titel else "$titel $text")
         var eindeutig = k.kuerzelRegex?.containsMatchIn(roh) == true
         if (k.laender.isNotEmpty()) {
-            val formen = formenNachName(roh, k)
+            val formen = legalFormsAfterName(roh, k)
             if (formen.isNotEmpty()) {
                 if (formen.none { f -> f.any { it in k.laender } }) return false
                 eindeutig = true
             }
         }
-        val betraege = betraege(roh)
+        val betraege = amountsOf(roh)
         val vertraeglich = betraege.any { b -> b.any { it in k.waehrungen } }
         if (!eindeutig && k.laender.isNotEmpty() && k.waehrungen.isNotEmpty() && betraege.isNotEmpty() && !vertraeglich && KURSBEZUG.containsMatchIn(roh)) return false
         if (k.mehrdeutig && ausSuche && !eindeutig && !vertraeglich) return false
@@ -178,27 +178,27 @@ object NewsZuordnung {
 
     private val mehrdeutigGemerkt = ConcurrentHashMap.newKeySet<String>()
 
-    private fun stammSchluessel(stamm: List<String>) = stamm.joinToString(" ")
+    private fun stemKey(stamm: List<String>) = stamm.joinToString(" ")
 
     // Two companies with the same base name whose countries (exchange, legal form) do not overlap
-    fun andereFirma(name1: String, symbol1: String, name2: String, symbol2: String): Boolean {
-        val a = laender(name1, symbol1)
-        val b = laender(name2, symbol2)
+    fun isDifferentCompany(name1: String, symbol1: String, name2: String, symbol2: String): Boolean {
+        val a = countriesOf(name1, symbol1)
+        val b = countriesOf(name2, symbol2)
         return a.isNotEmpty() && b.isNotEmpty() && a.none { it in b }
     }
 
-    fun mehrdeutigMerken(stamm: List<String>) { if (stamm.isNotEmpty()) mehrdeutigGemerkt += stammSchluessel(stamm) }
+    fun cacheAmbiguous(stamm: List<String>) { if (stamm.isNotEmpty()) mehrdeutigGemerkt += stemKey(stamm) }
 
     // Whether other companies of the catalog (or remembered search hits) carry the same base name
-    fun mehrdeutig(name: String, symbol: String, isin: String, katalog: Iterable<app.tryfolio.data.Instrument>): Boolean {
-        val stamm = Gleichwerte.stamm(name)
+    fun isAmbiguousName(name: String, symbol: String, isin: String, katalog: Iterable<app.tryfolio.data.Instrument>): Boolean {
+        val stamm = Gleichwerte.stemOf(name)
         if (stamm.isEmpty()) return false
-        if (stammSchluessel(stamm) in mehrdeutigGemerkt) return true
-        val eigene = laender(name, symbol, isin)
+        if (stemKey(stamm) in mehrdeutigGemerkt) return true
+        val eigene = countriesOf(name, symbol, isin)
         return katalog.any { i ->
             i.symbol != symbol && i.type == app.tryfolio.data.AssetType.STOCK && !(isin.isNotBlank() && i.isin == isin) &&
-                i.name.contains(stamm[0], ignoreCase = true) && Gleichwerte.stamm(i.name) == stamm &&
-                laender(i.name, i.symbol, i.isin).let { a -> eigene.isEmpty() || a.isEmpty() || a.none { it in eigene } }
+                i.name.contains(stamm[0], ignoreCase = true) && Gleichwerte.stemOf(i.name) == stamm &&
+                countriesOf(i.name, i.symbol, i.isin).let { a -> eigene.isEmpty() || a.isEmpty() || a.none { it in eigene } }
         }
     }
 
@@ -206,16 +206,16 @@ object NewsZuordnung {
 
     private val register = ConcurrentHashMap<String, Map<String, Kontext>>()
 
-    // Name term (Wichtig.depotBegriffe) -> companies of this name with their country; several companies per term are possible
-    fun registrieren(begriff: String, k: Kontext) {
+    // Name term (Wichtig.portfolioSearchTerms) -> companies of this name with their country; several companies per term are possible
+    fun registerTerm(begriff: String, k: Kontext) {
         val schluessel = begriff.lowercase()
         register.merge(schluessel, mapOf(k.symbol to k)) { alt, neu -> alt + neu }
     }
 
-    fun begriffVertraeglich(titel: String, begriff: String): Boolean {
+    fun isTermCompatible(titel: String, begriff: String): Boolean {
         val ks = register[begriff.lowercase()]?.values ?: return true
-        return ks.any { passt(titel, "", it, ausSuche = false) }
+        return ks.any { fitsTo(titel, "", it, ausSuche = false) }
     }
 
-    internal fun leeren() { register.clear(); mehrdeutigGemerkt.clear() }
+    internal fun clearAll() { register.clear(); mehrdeutigGemerkt.clear() }
 }

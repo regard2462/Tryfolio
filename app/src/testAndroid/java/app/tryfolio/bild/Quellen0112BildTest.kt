@@ -5,8 +5,8 @@ import androidx.compose.runtime.Composable
 import app.tryfolio.i18n.QuellenGruppenTexte as T
 import app.tryfolio.ui.AmpelZeichen
 import app.tryfolio.ui.LocalSignal
-import app.tryfolio.ui.MitTrenner
-import app.tryfolio.ui.QuellenZeileAnsicht
+import app.tryfolio.ui.WithDivider
+import app.tryfolio.ui.SourceRowView
 import app.tryfolio.ui.SectionHeader
 import org.junit.Test
 
@@ -21,14 +21,14 @@ class Quellen0112BildTest : BildTestBasis() {
         val signal = LocalSignal.current
         Column {
             SectionHeader(T.t("gruppe.kurse"))
-            MitTrenner(false) { QuellenZeileAnsicht("Yahoo Finance", T.t("q.yahoo"), app.tryfolio.i18n.QuellenrangTexte.t("zustand.antwortet", "2 min"), AmpelZeichen.GUT, signal.up, false, true, true, null, {}, {}) }
-            MitTrenner(true) { QuellenZeileAnsicht("EIA Spot", T.t("q.eia"), app.tryfolio.i18n.QuellenrangTexte.t("zustand.antwortet", "5 h"), AmpelZeichen.GUT, signal.up, false, true, true, null, {}, {}) }
-            MitTrenner(true) { QuellenZeileAnsicht(app.tryfolio.market.PinkSheetKurse.NAME, T.t("q.pinksheet"), app.tryfolio.i18n.QuellenrangTexte.t("zustand.nochnicht"), "", signal.rand, false, true, true, null, {}, {}) }
+            WithDivider(false) { SourceRowView("Yahoo Finance", T.t("q.yahoo"), app.tryfolio.i18n.QuellenrangTexte.t("zustand.antwortet", "2 min"), AmpelZeichen.GUT, signal.up, false, true, true, null, {}, {}) }
+            WithDivider(true) { SourceRowView("EIA Spot", T.t("q.eia"), app.tryfolio.i18n.QuellenrangTexte.t("zustand.antwortet", "5 h"), AmpelZeichen.GUT, signal.up, false, true, true, null, {}, {}) }
+            WithDivider(true) { SourceRowView(app.tryfolio.market.PinkSheetKurse.NAME, T.t("q.pinksheet"), app.tryfolio.i18n.QuellenrangTexte.t("zustand.nochnicht"), "", signal.rand, false, true, true, null, {}, {}) }
         }
     }
 
     @Test
-    fun neueQuellenZeilen() {
-        aufnehmen("Quellen0112", Varianten.seiten) { Seite() }
+    fun newSourceRows() {
+        capture("Quellen0112", Varianten.seiten) { Seite() }
     }
 }

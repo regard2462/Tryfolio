@@ -12,17 +12,17 @@ import kotlin.time.Duration.Companion.minutes
 @OptIn(ExperimentalTestApi::class)
 class BreitSpaltenOberflaecheTest : RundgangBasis("breitspalten.txt") {
 
-    private fun androidx.compose.ui.test.DesktopComposeUiTest.wertpapier(name: String) {
-        val c = starteMitDepot(name)
-        assertTrue("Seitenleiste", warteText(Ausbau085Texte.t("desktop.navMaerkte"), ms = 20_000))
-        c.state.springeZu(app.tryfolio.data.WidgetZiel.instrument("AAPL"))
-        zeit(10_000)
-        foto("$name-wertpapier")
+    private fun androidx.compose.ui.test.DesktopComposeUiTest.securityIdentity(name: String) {
+        val c = launchWithPortfolio(name)
+        assertTrue("Seitenleiste", awaitText(Ausbau085Texte.t("desktop.navMaerkte"), ms = 20_000))
+        c.state.jumpTo(app.tryfolio.data.WidgetZiel.instrumentLink("AAPL"))
+        timeOf(10_000)
+        takeShot("$name-wertpapier")
     }
 
     @Test
-    fun breit1600() = runDesktopComposeUiTest(width = 3200, height = 2000, testTimeout = 30.minutes) { wertpapier("spalten1600") }
+    fun wide1600() = runDesktopComposeUiTest(width = 3200, height = 2000, testTimeout = 30.minutes) { securityIdentity("spalten1600") }
 
     @Test
-    fun schmal900() = runDesktopComposeUiTest(width = 1800, height = 2000, testTimeout = 30.minutes) { wertpapier("spalten900") }
+    fun narrow900() = runDesktopComposeUiTest(width = 1800, height = 2000, testTimeout = 30.minutes) { securityIdentity("spalten900") }
 }

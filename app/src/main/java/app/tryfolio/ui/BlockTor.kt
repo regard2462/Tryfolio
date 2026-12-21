@@ -14,7 +14,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 
 // Gate for expanded blocks with several loading cards (company, background, 0.81). Cards that finish
-// later would otherwise briefly push the earlier ones down. As in AbhaengigkeitenKarte: when expanded there is first a
+// later would otherwise briefly push the earlier ones down. As in DependenciesCard: when expanded there is first a
 // line "wird geladen" (loading), then everything comes at once in a fixed order. After TOR_FRIST_MS what is there is shown; what
 // still comes after that fits into its place in the same order.
 // The cards themselves keep loading via their loading entries (empty entries), which come before the gate and are always
@@ -26,21 +26,21 @@ internal const val TOR_FRIST_MS = 3_000L
 private const val TOR_ANLAUF_MS = 250L
 
 // Whether the block's gate is open. Reads the page state, therefore readable in the list and during composition.
-internal fun SeitenMerker.torOffen(id: String): Boolean = zustand("tor/$id") { false }.value
+internal fun SeitenMerker.isGateOpen(id: String): Boolean = zustand("tor/$id") { false }.value
 
 // Loading entry of the gate: shows the line "wird geladen" until the gate is open. The waiting runs in the page scope
 // and ends as soon as all named loading states (keys "…/geladen") are done, at the latest after the deadline.
 // Loading states that do not exist in this block (card not composed) count as done.
 @Composable
-internal fun BlockTorLader(merker: SeitenMerker, id: String, geladen: List<String>) {
+internal fun BlockGateLoader(merker: SeitenMerker, id: String, geladen: List<String>) {
     val tor = merker.zustand("tor/$id") { false }
     if (tor.value) return
     LaunchedEffect(merker, id) {
         // Without a page scope (preview, test) there is nothing to wait for
         if (merker.bereich == null) { tor.value = true; return@LaunchedEffect }
-        merker.starte("tor/$id") {
+        merker.startOnce("tor/$id") {
             delay(TOR_ANLAUF_MS)
-            withTimeoutOrNull(TOR_FRIST_MS - TOR_ANLAUF_MS) { snapshotFlow { geladen.all { merker.geladenOderFehlt(it) } }.first { it } }
+            withTimeoutOrNull(TOR_FRIST_MS - TOR_ANLAUF_MS) { snapshotFlow { geladen.all { merker.isLoadedOrMissing(it) } }.first { it } }
             tor.value = true
         }
     }

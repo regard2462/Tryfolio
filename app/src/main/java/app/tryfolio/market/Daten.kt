@@ -24,79 +24,79 @@ object Daten {
 
     @Volatile private var eingebautMerk: Map<String, Datenbuendel.Datei>? = null
     private val eingebaut: Map<String, Datenbuendel.Datei>
-        get() = eingebautMerk ?: runCatching { Datenbuendel.manifestLesen(assetLeser("daten/manifest.json").decodeToString())?.dateien }.getOrNull().orEmpty().also { eingebautMerk = it }
+        get() = eingebautMerk ?: runCatching { Datenbuendel.parseManifest(assetLeser("daten/manifest.json").decodeToString())?.dateien }.getOrNull().orEmpty().also { eingebautMerk = it }
 
     // Trial read with the file's reader (check in the test: every bundled file must be understood by its reader).
     internal val PRUEFER: Map<String, (String) -> Boolean> = mapOf(
-        "durchbrueche/inhalt.json" to { t -> app.tryfolio.engine.Durchbrueche.lesenInhalt(t) != null },
-        "globus/strukturen.json" to { t -> app.tryfolio.engine.LaenderStrukturen.lesen(t) != null },
-        "globus/politik.json" to { t -> app.tryfolio.engine.LaenderPolitik.lesen(t) != null },
-        "globus/institutionen.json" to { t -> app.tryfolio.engine.Institutionen.lesen(t) != null },
-        "globus/boersen.json" to { t -> app.tryfolio.engine.LaenderBoersen.lesen(t) != null },
-        "globus/parteien.json" to { t -> app.tryfolio.engine.LaenderParteien.lesen(t) != null },
-        "globus/laenderdaten.json" to { t -> app.tryfolio.engine.LaenderDaten.lesen(t, true) != null },
-        "globus/sanktionen.json" to { t -> app.tryfolio.engine.Sanktionen.listeLesen(t) != null },
-        "globus/konflikte.json" to { t -> app.tryfolio.engine.Konflikte.lesen(t) != null },
-        "globus/firmen.json" to { t -> app.tryfolio.engine.LaenderFirmen.buendel(t).isNotEmpty() },
-        "globus/firmen-privat.json" to { t -> app.tryfolio.engine.LaenderFirmen.privat(t).isNotEmpty() },
-        "globus/ersatz.json" to { t -> app.tryfolio.engine.ImfErsatz.dateiLesen(t) != null },
-        "globus/steckbrief.json" to { t -> app.tryfolio.engine.LaenderZusatz.steckbriefLesen(t).isNotEmpty() },
-        "globus/taetigkeit.json" to { t -> app.tryfolio.engine.Taetigkeit.lesenDatei(t).isNotEmpty() },
-        "copytrading/investoren.json" to { t -> Investoren.lesen(t).isNotEmpty() },
-        "copytrading/gesamt13f.json" to { t -> Gesamt13f.lesen(t) != null },
-        "firmen/emissionen.json" to { t -> FirmaEmissionen.lesen(t) != null },
-        "firmen/emissionen-eu.json" to { t -> FirmaEmissionen.lesen(t) != null },
-        "firmen/staatsgeld-eu.json" to { t -> Staatsgeld.euLesen(t) != null },
-        "copytrading/personen.json" to { t -> Personeninfo.lesen(t) != null },
-        "copytrading/amt.json" to { t -> RegierungOge.amtLesen(t) != null },
-        "steuerwerte.json" to { t -> app.tryfolio.engine.Steuerwerte.lesen(t) != null },
-        "steuerlaender.json" to { t -> app.tryfolio.engine.Steuerland.lesen(t) != null },
-        "quellensteuer.json" to { t -> app.tryfolio.engine.Quellensteuer.lesen(t) != null },
-        "globus/hauspreise.json" to { t -> app.tryfolio.engine.Hauspreise.lesen(t) != null },
-        "indikatoren/lange_reihen.json" to { t -> app.tryfolio.engine.LangeReihen.lesen(t) != null },
-        "globus/waehrung.json" to { t -> app.tryfolio.engine.Waehrungsstaerke.lesen(t) != null },
-        "globus/bigmac.json" to { t -> app.tryfolio.engine.BigMac.lesen(t) != null },
-        "globus/ranglisten.json" to { t -> app.tryfolio.engine.Ranglisten.lesen(t) != null },
-        "globus/ranglisten-wipo.json" to { t -> app.tryfolio.engine.Ranglisten.lesen(t) != null },
-        "globus/laenderpraemie.json" to { t -> app.tryfolio.engine.LaenderPraemie.lesen(t) != null },
-        "globus/zoll-us.json" to { t -> app.tryfolio.engine.ZollUs.lesen(t) != null },
-        "globus/fatf.json" to { t -> app.tryfolio.engine.LaenderFatf.lesen(t) != null },
-        "indikatoren/rezession_nyfed.json" to { t -> app.tryfolio.engine.RezessionNyFed.lesen(t) != null },
-        "indikatoren/cot_archiv.json" to { t -> app.tryfolio.engine.Positionierung.archivLesen(t).isNotEmpty() },
-        "indikatoren/krypto_fng.json" to { t -> app.tryfolio.engine.KryptoArchiv.lesen(t).isNotEmpty() },
-        "indikatoren/kursmuster.json" to { t -> app.tryfolio.engine.Kursmuster.lesen(t) != null },
-        "indikatoren/zeichen_rueckblick.json" to { t -> app.tryfolio.engine.ZeichenRueckblick.lesen(t) != null },
-        "welt/oel.json" to { t -> app.tryfolio.engine.OelWelt.lesen(t) != null },
-        "welt/energie.json" to { t -> app.tryfolio.engine.EnergieWelt.lesen(t) != null },
-        "welt/gold.json" to { t -> app.tryfolio.engine.GoldReserven.lesen(t) != null },
-        "globus/schulden.json" to { t -> app.tryfolio.engine.Schuldenlast.lesen(t) != null },
-        "indikatoren/btc_frueh.json" to { t -> app.tryfolio.engine.BtcFrueh.lesen(t) != null },
-        "indikatoren/lebensrenditen.json" to { t -> app.tryfolio.engine.Lebensrenditen.lesen(t) != null },
-        "globus/langreihen.json" to { t -> app.tryfolio.engine.Langreihen.lesen(t) != null },
-        "etf-abstand.json" to { t -> app.tryfolio.engine.IndexAbstand.lesen(t) != null },
-        "globus/leitzins.json" to { t -> app.tryfolio.engine.Leitzins.lesen(t) != null },
-        "indikatoren/fed_punkte.json" to { t -> app.tryfolio.engine.FedPunkte.lesen(t) != null },
-        "netz/kanten.json" to { t -> app.tryfolio.engine.Netz.lesen(t) != null },
-        "netz/zulieferer.json" to { t -> app.tryfolio.engine.NetzZulieferer.lesen(t) != null },
-        "indikatoren/gpr.json" to { t -> app.tryfolio.engine.Gpr.lesen(t) != null },
-        "indikatoren/epu.json" to { t -> app.tryfolio.engine.Epu.lesen(t) != null },
-        "welt/damodaran.json" to { t -> app.tryfolio.engine.Damodaran.lesen(t) != null },
-        "welt/damodaran-firmen.json" to { t -> app.tryfolio.engine.DamodaranFirmen.lesen(t) != null },
-        "globus/konflikte-reihe.json" to { t -> app.tryfolio.engine.KonfliktReihe.lesen(t) != null },
-        "copytrading/senat.json" to { t -> Politik.senat(t) != null },
-        "copytrading/haus.json" to { t -> HausDaten.lesen(t) != null },
-        "copytrading/regierung.json" to { t -> Politik.regierung(t) != null },
-        "copytrading/kongress.json" to { t -> app.tryfolio.engine.KongressBestand.lesen(t) != null },
-        "copytrading/vermoegen.json" to { t -> Vermoegen.lesen(t) != null },
-        "behoerden/entlassungen.json" to { t -> Behoerden.entlassungenLesen(t) != null },
-        "behoerden/lobbying.json" to { t -> Behoerden.lobbyingLesen(t) != null },
-        "indikatoren/finder_top20.json" to { t -> app.tryfolio.engine.FinderTop20.lesen(t) != null },
+        "durchbrueche/inhalt.json" to { t -> app.tryfolio.engine.Durchbrueche.parseContent(t) != null },
+        "globus/strukturen.json" to { t -> app.tryfolio.engine.LaenderStrukturen.readFrom(t) != null },
+        "globus/politik.json" to { t -> app.tryfolio.engine.LaenderPolitik.readFrom(t) != null },
+        "globus/institutionen.json" to { t -> app.tryfolio.engine.Institutionen.readFrom(t) != null },
+        "globus/boersen.json" to { t -> app.tryfolio.engine.LaenderBoersen.readFrom(t) != null },
+        "globus/parteien.json" to { t -> app.tryfolio.engine.LaenderParteien.readFrom(t) != null },
+        "globus/laenderdaten.json" to { t -> app.tryfolio.engine.LaenderDaten.readFrom(t, true) != null },
+        "globus/sanktionen.json" to { t -> app.tryfolio.engine.Sanktionen.parseSanctionList(t) != null },
+        "globus/konflikte.json" to { t -> app.tryfolio.engine.Konflikte.readFrom(t) != null },
+        "globus/firmen.json" to { t -> app.tryfolio.engine.LaenderFirmen.companyBundle(t).isNotEmpty() },
+        "globus/firmen-privat.json" to { t -> app.tryfolio.engine.LaenderFirmen.privateCompanies(t).isNotEmpty() },
+        "globus/ersatz.json" to { t -> app.tryfolio.engine.ImfErsatz.parseDataFile(t) != null },
+        "globus/steckbrief.json" to { t -> app.tryfolio.engine.LaenderZusatz.parseCountryFacts(t).isNotEmpty() },
+        "globus/taetigkeit.json" to { t -> app.tryfolio.engine.Taetigkeit.parseOriginFile(t).isNotEmpty() },
+        "copytrading/investoren.json" to { t -> Investoren.readFrom(t).isNotEmpty() },
+        "copytrading/gesamt13f.json" to { t -> Gesamt13f.readFrom(t) != null },
+        "firmen/emissionen.json" to { t -> FirmaEmissionen.readFrom(t) != null },
+        "firmen/emissionen-eu.json" to { t -> FirmaEmissionen.readFrom(t) != null },
+        "firmen/staatsgeld-eu.json" to { t -> Staatsgeld.parseEuCases(t) != null },
+        "copytrading/personen.json" to { t -> Personeninfo.readFrom(t) != null },
+        "copytrading/amt.json" to { t -> RegierungOge.parseOfficeTerm(t) != null },
+        "steuerwerte.json" to { t -> app.tryfolio.engine.Steuerwerte.readFrom(t) != null },
+        "steuerlaender.json" to { t -> app.tryfolio.engine.Steuerland.readFrom(t) != null },
+        "quellensteuer.json" to { t -> app.tryfolio.engine.Quellensteuer.readFrom(t) != null },
+        "globus/hauspreise.json" to { t -> app.tryfolio.engine.Hauspreise.readFrom(t) != null },
+        "indikatoren/lange_reihen.json" to { t -> app.tryfolio.engine.LangeReihen.readFrom(t) != null },
+        "globus/waehrung.json" to { t -> app.tryfolio.engine.Waehrungsstaerke.readFrom(t) != null },
+        "globus/bigmac.json" to { t -> app.tryfolio.engine.BigMac.readFrom(t) != null },
+        "globus/ranglisten.json" to { t -> app.tryfolio.engine.Ranglisten.readFrom(t) != null },
+        "globus/ranglisten-wipo.json" to { t -> app.tryfolio.engine.Ranglisten.readFrom(t) != null },
+        "globus/laenderpraemie.json" to { t -> app.tryfolio.engine.LaenderPraemie.readFrom(t) != null },
+        "globus/zoll-us.json" to { t -> app.tryfolio.engine.ZollUs.readFrom(t) != null },
+        "globus/fatf.json" to { t -> app.tryfolio.engine.LaenderFatf.readFrom(t) != null },
+        "indikatoren/rezession_nyfed.json" to { t -> app.tryfolio.engine.RezessionNyFed.readFrom(t) != null },
+        "indikatoren/cot_archiv.json" to { t -> app.tryfolio.engine.Positionierung.parseArchive(t).isNotEmpty() },
+        "indikatoren/krypto_fng.json" to { t -> app.tryfolio.engine.KryptoArchiv.readFrom(t).isNotEmpty() },
+        "indikatoren/kursmuster.json" to { t -> app.tryfolio.engine.Kursmuster.readFrom(t) != null },
+        "indikatoren/zeichen_rueckblick.json" to { t -> app.tryfolio.engine.ZeichenRueckblick.readFrom(t) != null },
+        "welt/oel.json" to { t -> app.tryfolio.engine.OelWelt.readFrom(t) != null },
+        "welt/energie.json" to { t -> app.tryfolio.engine.EnergieWelt.readFrom(t) != null },
+        "welt/gold.json" to { t -> app.tryfolio.engine.GoldReserven.readFrom(t) != null },
+        "globus/schulden.json" to { t -> app.tryfolio.engine.Schuldenlast.readFrom(t) != null },
+        "indikatoren/btc_frueh.json" to { t -> app.tryfolio.engine.BtcFrueh.readFrom(t) != null },
+        "indikatoren/lebensrenditen.json" to { t -> app.tryfolio.engine.Lebensrenditen.readFrom(t) != null },
+        "globus/langreihen.json" to { t -> app.tryfolio.engine.Langreihen.readFrom(t) != null },
+        "etf-abstand.json" to { t -> app.tryfolio.engine.IndexAbstand.readFrom(t) != null },
+        "globus/leitzins.json" to { t -> app.tryfolio.engine.Leitzins.readFrom(t) != null },
+        "indikatoren/fed_punkte.json" to { t -> app.tryfolio.engine.FedPunkte.readFrom(t) != null },
+        "netz/kanten.json" to { t -> app.tryfolio.engine.Netz.readFrom(t) != null },
+        "netz/zulieferer.json" to { t -> app.tryfolio.engine.NetzZulieferer.readFrom(t) != null },
+        "indikatoren/gpr.json" to { t -> app.tryfolio.engine.Gpr.readFrom(t) != null },
+        "indikatoren/epu.json" to { t -> app.tryfolio.engine.Epu.readFrom(t) != null },
+        "welt/damodaran.json" to { t -> app.tryfolio.engine.Damodaran.readFrom(t) != null },
+        "welt/damodaran-firmen.json" to { t -> app.tryfolio.engine.DamodaranFirmen.readFrom(t) != null },
+        "globus/konflikte-reihe.json" to { t -> app.tryfolio.engine.KonfliktReihe.readFrom(t) != null },
+        "copytrading/senat.json" to { t -> Politik.senatorHit(t) != null },
+        "copytrading/haus.json" to { t -> HausDaten.readFrom(t) != null },
+        "copytrading/regierung.json" to { t -> Politik.parseGovernment(t) != null },
+        "copytrading/kongress.json" to { t -> app.tryfolio.engine.KongressBestand.readFrom(t) != null },
+        "copytrading/vermoegen.json" to { t -> Vermoegen.readFrom(t) != null },
+        "behoerden/entlassungen.json" to { t -> Behoerden.parseLayoffs(t) != null },
+        "behoerden/lobbying.json" to { t -> Behoerden.parseLobbying(t) != null },
+        "indikatoren/finder_top20.json" to { t -> app.tryfolio.engine.FinderTop20.readFrom(t) != null },
     )
 
     // All other files: at least one JSON object
-    private fun objekt(t: String): Boolean = runCatching { kotlinx.serialization.json.Json.parseToJsonElement(t) is kotlinx.serialization.json.JsonObject }.getOrDefault(false)
+    private fun asObject(t: String): Boolean = runCatching { kotlinx.serialization.json.Json.parseToJsonElement(t) is kotlinx.serialization.json.JsonObject }.getOrDefault(false)
 
-    internal fun probeLesen(name: String, text: String): Boolean = (PRUEFER[name] ?: ::objekt)(text) && objekt(text)
+    internal fun isValidDataFile(name: String, text: String): Boolean = (PRUEFER[name] ?: ::asObject)(text) && asObject(text)
 
     // ------------------------------------------------------------ Reading for readers
 
@@ -106,21 +106,21 @@ object Daten {
     fun text(name: String): String = bytes(name).decodeToString()
 
     // Structural problems, aged according to the date of the file (LaenderStrukturen.gealtert); null if unreadable.
-    fun strukturen(): app.tryfolio.engine.LaenderStrukturen.Stand? {
+    fun countryStructures(): app.tryfolio.engine.LaenderStrukturen.Stand? {
         val n = app.tryfolio.engine.LaenderStrukturen.DATEI
-        return app.tryfolio.engine.LaenderStrukturen.lesen(text(n))?.let { app.tryfolio.engine.LaenderStrukturen.gealtert(it, stand(n), Uhr.jetzt()) }
+        return app.tryfolio.engine.LaenderStrukturen.readFrom(text(n))?.let { app.tryfolio.engine.LaenderStrukturen.agedContent(it, stateOf(n), Uhr.nowValue()) }
     }
 
     // Day of the data (YYYY-MM-DD) of the delivered file; empty if unknown.
-    fun stand(name: String): String = eingebaut[name]?.stand.orEmpty()
+    fun stateOf(name: String): String = eingebaut[name]?.stand.orEmpty()
 
-    fun fassung(name: String): Int = eingebaut[name]?.fassung ?: 0
+    fun modelVariant(name: String): Int = eingebaut[name]?.fassung ?: 0
 
     // Age state of the file according to its profile.
-    fun alter(name: String, jetzt: Long = Uhr.jetzt()): Alter.Zustand = Alter.zustand(stand(name), Alter.profilFuer(name), jetzt)
+    fun relativeAge(name: String, jetzt: Long = Uhr.nowValue()): Alter.Zustand = Alter.zustand(stateOf(name), Alter.ageProfileFor(name), jetzt)
 
     // Once per process: remove a data bundle on the device that was fetched from the network earlier (it overrode the bundled files).
-    fun aufraeumen(datenOrdner: File) {
+    fun cleanUp(datenOrdner: File) {
         if (!gestartet.compareAndSet(false, true)) return
         runCatching { File(datenOrdner, "daten").deleteRecursively() }
         // State of the earlier fetches from GitHub (Senate mirror, Congress list) that the app no longer makes
@@ -128,10 +128,10 @@ object Daten {
     }
 
     // Maintained files with date and origin for the page Datenstand.
-    fun dateien(): List<Datenstand.Datei> = eingebaut.keys.sorted().map { Datenstand.Datei(it, stand(it), false) }
+    fun listedFiles(): List<Datenstand.Datei> = eingebaut.keys.sorted().map { Datenstand.Datei(it, stateOf(it), false) }
 
     // Only for tests: forget the remembered state of the manifest file.
-    internal fun fuerTest() {
+    internal fun resetForTest() {
         eingebautMerk = null
         gestartet.set(false)
     }

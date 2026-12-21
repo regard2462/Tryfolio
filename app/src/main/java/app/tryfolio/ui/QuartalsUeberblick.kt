@@ -1,7 +1,7 @@
 package app.tryfolio.ui
 
-import app.tryfolio.ausblickDerFirma
-import app.tryfolio.transkriptDerFirma
+import app.tryfolio.companyOutlook
+import app.tryfolio.companyTranscript
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -33,7 +33,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.tryfolio.AppState
-import app.tryfolio.analystenGemerkt
+import app.tryfolio.cachedAnalysts
 import app.tryfolio.engine.Analystenbilanz
 import app.tryfolio.engine.Derivatives
 import app.tryfolio.engine.Quartalsueberblick
@@ -44,7 +44,7 @@ import app.tryfolio.market.Gleichwerte
 import app.tryfolio.market.MarketApi
 import app.tryfolio.market.Quartalszahlen
 import app.tryfolio.market.Symbols
-import app.tryfolio.market.ohneAbbruch
+import app.tryfolio.market.rethrowCancellation
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -58,7 +58,7 @@ private val NEW_YORK: ZoneId = ZoneId.of("America/New_York")
 // „Zur Aktie“ (to the stock) opens the listing from the portfolio or the app's directory.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun QuartalsUeberblickBlatt(
+internal fun QuarterlyOverviewSheet(
     state: AppState,
     termin: Quartalszahlen.Termin,
     eigene: Set<String>,
@@ -68,14 +68,14 @@ internal fun QuartalsUeberblickBlatt(
     hier: String? = null,
 ) {
     // After the opened security the sheet is there again
-    WiederkehrBlatt("quartal-" + termin.symbol + "-" + termin.tag) { w ->
-        QuartalsUeberblickInnen(state, termin, eigene, onDismiss) { s -> if (s == hier) onDismiss() else { w.verlassen(); onOpen(s) } }
+    ReturnableSheet("quartal-" + termin.symbol + "-" + termin.tag) { w ->
+        QuarterlyOverviewContent(state, termin, eigene, onDismiss) { s -> if (s == hier) onDismiss() else { w.leave(); onOpen(s) } }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun QuartalsUeberblickInnen(
+private fun QuarterlyOverviewContent(
     state: AppState,
     termin: Quartalszahlen.Termin,
     eigene: Set<String>,
@@ -86,56 +86,56 @@ private fun QuartalsUeberblickInnen(
     var profil by remember(termin.symbol) { mutableStateOf<MarketApi.Profile?>(null) }
     var geladen by remember(termin.symbol) { mutableStateOf(false) }
     LaunchedEffect(termin.symbol) {
-        profil = ohneAbbruch { state.profileFor(termin.symbol) }.getOrNull()
+        profil = rethrowCancellation { state.profileFor(termin.symbol) }.getOrNull()
         geladen = true
     }
     // Ratings of the analyst houses; already fetched ones count without a new fetch
     var urteile by remember(termin.symbol) { mutableStateOf<List<Analystenbilanz.Urteil>>(emptyList()) }
     LaunchedEffect(termin.symbol) {
-        urteile = (analystenGemerkt(termin.symbol)?.verlauf
-            ?: ohneAbbruch { state.market.analysten(termin.symbol) }.getOrNull())?.urteile.orEmpty()
+        urteile = (cachedAnalysts(termin.symbol)?.verlauf
+            ?: rethrowCancellation { state.market.analystSituation(termin.symbol) }.getOrNull())?.urteile.orEmpty()
     }
     // Management's outlook from the SEC press release; without a hit it stays null and the section is dropped
     var fund by remember(termin.symbol) { mutableStateOf<app.tryfolio.market.Ausblick.Fund?>(null) }
-    LaunchedEffect(termin.symbol) { fund = ohneAbbruch { state.ausblickDerFirma(termin.symbol) }.getOrNull() }
+    LaunchedEffect(termin.symbol) { fund = rethrowCancellation { state.companyOutlook(termin.symbol) }.getOrNull() }
     // [0.82] Transcript of the conference call (prepared remarks from the 8-K exhibit), without a find the row is dropped
     var protokoll by remember(termin.symbol) { mutableStateOf<app.tryfolio.market.Transkripte.Protokoll?>(null) }
     var protokollOffen by remember(termin.symbol) { mutableStateOf(false) }
     // Re-read as soon as the transcript package is loaded or deleted (a setting, TranskriptPaket.zustand)
     val paketZustand by app.tryfolio.market.TranskriptPaket.zustand.collectAsStateWithLifecycle()
     val paketDa = paketZustand is app.tryfolio.market.TranskriptPaket.Zustand.Da
-    LaunchedEffect(termin.symbol, paketDa) { protokoll = ohneAbbruch { state.transkriptDerFirma(termin.symbol) }.getOrNull() }
+    LaunchedEffect(termin.symbol, paketDa) { protokoll = rethrowCancellation { state.companyTranscript(termin.symbol) }.getOrNull() }
     val yAlle = profil?.quartal
-    val ue = remember(termin, yAlle) { Quartalsueberblick.erstellen(termin, yAlle) }
+    val ue = remember(termin, yAlle) { Quartalsueberblick.buildOverview(termin, yAlle) }
     // Date, conference call and sources from Yahoo only if they belong to this date
-    val y = yAlle?.takeIf { Quartalsueberblick.passt(termin, it) }
+    val y = yAlle?.takeIf { Quartalsueberblick.fitsTo(termin, it) }
     // Listing meant on opening: your own, otherwise a known one of the same stock
     val catalog = rememberCatalog()
     val familie = Gleichwerte.familien.collectAsStateWithLifecycle().value[termin.symbol].orEmpty()
     val ziel = remember(termin, eigene, familie, catalog) {
-        Quartalsueberblick.notierung(termin.symbol, termin.name, eigene, familie, catalog?.aktien.orEmpty())
+        Quartalsueberblick.listing(termin.symbol, termin.name, eigene, familie, catalog?.aktien.orEmpty())
     }
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
-    val anbieter = Quartalszahlen.anbieter(settings.keyFinnhub, settings.keyAlphaVantage)
-    val name = Quartalszahlen.ohneGattung(Symbols.find(termin.symbol)?.name ?: termin.name)
+    val anbieter = Quartalszahlen.fundProvider(settings.keyFinnhub, settings.keyAlphaVantage)
+    val name = Quartalszahlen.stripShareClass(Symbols.find(termin.symbol)?.name ?: termin.name)
     val tag = LocalDate.ofEpochDay(termin.tag)
-    val uhr = uhrzeitVon(termin)
+    val uhr = reportTimeOf(termin)
     val gemeldetSchon = termin.eps != null || termin.tag < LocalDate.now(NEW_YORK).toEpochDay()
-    val haeuser = remember(urteile) { Quartalsueberblick.haeuser(urteile, System.currentTimeMillis()) }
+    val haeuser = remember(urteile) { Quartalsueberblick.firmsCard(urteile, System.currentTimeMillis()) }
 
     // Own transcripts (import, B36) next to the SEC transcript
     val importStand by app.tryfolio.market.EigeneImporte.stand.collectAsStateWithLifecycle()
-    val eigene = remember(termin.symbol, importStand) { app.tryfolio.engine.ImportTranskript.fuer(termin.symbol) }
+    val eigene = remember(termin.symbol, importStand) { app.tryfolio.engine.ImportTranskript.forItem(termin.symbol) }
     var eigenOffen by remember(termin.symbol) { mutableStateOf<app.tryfolio.engine.ImportTranskript.Dokument?>(null) }
-    protokoll?.takeIf { protokollOffen }?.let { pr -> TranskriptBlatt(pr, state, name, termin.symbol) { protokollOffen = false } }
-    eigenOffen?.let { d -> TranskriptBlatt(app.tryfolio.engine.ImportTranskript.protokoll(d), state, d.titel) { eigenOffen = null } }
+    protokoll?.takeIf { protokollOffen }?.let { pr -> TranscriptSheet(pr, state, name, termin.symbol) { protokollOffen = false } }
+    eigenOffen?.let { d -> TranscriptSheet(app.tryfolio.engine.ImportTranskript.toTranscript(d), state, d.titel) { eigenOffen = null } }
     // [0.86] Keyword search in the company's SEC filings, only with CIK (US securities)
-    val primaerCik = rememberPrimaerCik(state, termin.symbol)
+    val primaerCik = rememberPrimaryCik(state, termin.symbol)
     var primaerOffen by remember(termin.symbol) { mutableStateOf(false) }
-    primaerCik?.takeIf { primaerOffen }?.let { c -> PrimaerquellenBlatt(state, name, termin.symbol, c) { primaerOffen = false } }
+    primaerCik?.takeIf { primaerOffen }?.let { c -> PrimarySourcesSheet(state, name, termin.symbol, c) { primaerOffen = false } }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = blattZustandHier(),
+        sheetState = localSheetState(),
         containerColor = MaterialTheme.colorScheme.background,
         shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet),
     ) {
@@ -144,19 +144,19 @@ private fun QuartalsUeberblickInnen(
             item {
                 Column(Modifier.padding(horizontal = 20.dp)) {
                     Text(name, style = MaterialTheme.typography.headlineLarge)
-                    PunktText(
-                        listOfNotNull(termin.symbol, ue.quartal?.let { S.qzbQuartal(it) }).joinToString(PUNKT),
+                    DotSeparatedText(
+                        listOfNotNull(termin.symbol, ue.quartal?.let { S.qzbQuarter(it) }).joinToString(PUNKT),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
             }
             // Management's outlook in the company's own wording, only with sentences
-            val ausblickSaetze = app.tryfolio.market.AusblickBlatt.sichtbar(fund?.saetze.orEmpty())
+            val ausblickSaetze = app.tryfolio.market.AusblickBlatt.isShown(fund?.saetze.orEmpty())
             if (ausblickSaetze.isNotEmpty()) item(key = "ausblick-management") {
                 val datum = fund?.datum.orEmpty()
-                val vom = app.tryfolio.market.Politik.tag(datum).takeIf { it > 0 }?.let { Fmt.date(it) } ?: datum
+                val vom = app.tryfolio.market.Politik.dayOf(datum).takeIf { it > 0 }?.let { Fmt.date(it) } ?: datum
                 Column {
-                    Zwischenkopf(app.tryfolio.i18n.Runde24Texte.t("au.kopf"))
+                    IntermediateHeading(app.tryfolio.i18n.Runde24Texte.t("au.kopf"))
                     ausblickSaetze.forEach { s ->
                         Text(
                             s, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface,
@@ -173,30 +173,30 @@ private fun QuartalsUeberblickInnen(
             item {
                 NavRow(S.qzbZurAktie, name + PUNKT + ziel) { onOpen(ziel) }
             }
-            protokoll?.let { pr -> item(key = "telefonkonferenz", contentType = "telefonkonferenz") { TranskriptZeile(pr) { protokollOffen = true } } }
+            protokoll?.let { pr -> item(key = "telefonkonferenz", contentType = "telefonkonferenz") { TranscriptRow(pr) { protokollOffen = true } } }
             eigene.forEachIndexed { i, d ->
-                item(key = "eigenes-transkript-$i", contentType = "telefonkonferenz") { TranskriptZeile(app.tryfolio.engine.ImportTranskript.protokoll(d)) { eigenOffen = d } }
+                item(key = "eigenes-transkript-$i", contentType = "telefonkonferenz") { TranscriptRow(app.tryfolio.engine.ImportTranskript.toTranscript(d)) { eigenOffen = d } }
             }
-            if (primaerCik != null) item(key = "primaerquellen", contentType = "telefonkonferenz") { PrimaerquellenZeile { primaerOffen = true } }
+            if (primaerCik != null) item(key = "primaerquellen", contentType = "telefonkonferenz") { PrimarySourcesRow { primaerOffen = true } }
             // Without a loaded transcript package the button to load it is here (the same card as in the guide)
             if (!paketDa) item(key = "transkriptpaket", contentType = "transkriptpaket") {
-                TranskriptPaketKarte(state, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+                TranscriptPackCard(state, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
             }
             // Broadcast of the event: directly to the address the company names in its quarterly release; otherwise the
             // investor relations page or company website (and for US securities the SEC filings) as before, only here in the sheet
             item(key = "uebertragung") {
-                val uri = externeLinks()
+                val uri = externalLinks()
                 val webcast = fund?.webcast
                 Column {
                     webcast?.let { w ->
                         NavRow(app.tryfolio.i18n.Runde24Texte.t("ev.uebertragung"), app.tryfolio.engine.EreignisLink.host(w).orEmpty()) { uri.openUri(w) }
                     }
-                    EreignisLinks(state, termin.symbol, profil)
+                    EventLinks(state, termin.symbol, profil)
                 }
             }
             // If the calendar's ticker leads to another listing, it is added
             if (ziel != termin.symbol) item {
-                NavRow(S.qzbKalenderNotierung(termin.symbol), S.qzbKalenderNotierungText) { onOpen(termin.symbol) }
+                NavRow(S.qzbCalendarListing(termin.symbol), S.qzbKalenderNotierungText) { onOpen(termin.symbol) }
             }
             item { SectionHeader(S.qzbTermin) }
             item {
@@ -204,37 +204,37 @@ private fun QuartalsUeberblickInnen(
                     // Second date from Yahoo as a range if it falls on a different calendar day
                     val von = y?.termin
                     val bis = y?.terminBis
-                    val spanne = if (y?.geschaetzt == true && von != null && bis != null && hierTag(bis) != hierTag(von))
-                        S.qzbTerminSpanne(Fmt.date(von), Fmt.date(bis)) else null
-                    KeyValueRow(S.qzbTag, spanne ?: wochentag(tag) + ", " + Fmt.date(mittag(tag)))
+                    val spanne = if (y?.geschaetzt == true && von != null && bis != null && localDeviceDate(bis) != localDeviceDate(von))
+                        S.qzbDateRange(Fmt.date(von), Fmt.date(bis)) else null
+                    KeyValueRow(S.qzbTag, spanne ?: weekdayLabel(tag) + ", " + Fmt.date(noonMillis(tag)))
                     if (termin.geschaetzt || y?.geschaetzt == true) {
-                        AufklappText(S.qzbGeschaetztText, Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
+                        ExpandableText(S.qzbGeschaetztText, Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
                     }
-                    if (app.tryfolio.engine.Zahlenzeit.zeigeUhrzeitZeile(gemeldetSchon, uhr)) {
-                        KeyValueRow(S.qzbUhrzeit, uhrLang(uhr, tag))
+                    if (app.tryfolio.engine.Zahlenzeit.showsTimeRow(gemeldetSchon, uhr)) {
+                        KeyValueRow(S.qzbUhrzeit, longReportTime(uhr, tag))
                     }
                     // Conference call only with a fixed date and only if it is on or next to the date
                     val konferenz = y?.takeIf { it.geschaetzt != true }?.konferenz
-                        ?.takeIf { k -> abs(nyTag(k).toEpochDay() - tag.toEpochDay()) <= 1 }
+                        ?.takeIf { k -> abs(newYorkDate(k).toEpochDay() - tag.toEpochDay()) <= 1 }
                     if (konferenz != null) KeyValueRow(
                         S.qzbKonferenz,
-                        if (hierTag(konferenz) != tag) Fmt.dateTime(konferenz) else Fmt.time(konferenz),
+                        if (localDeviceDate(konferenz) != tag) Fmt.dateTime(konferenz) else Fmt.time(konferenz),
                     )
-                    if (!gemeldetSchon) AufklappText(S.qzbUhrText, Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
+                    if (!gemeldetSchon) ExpandableText(S.qzbUhrText, Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
                 }
             }
-            item { QuellenZeile(S.qzZeitzone(ZoneId.systemDefault().id)) }
+            item { SourceLine(S.qzTimeZone(ZoneId.systemDefault().id)) }
             // Priced in versus actual (0.76): expected, usual and actual move, earnings series
             item {
-                ZahlenReaktionKarte(
+                EarningsReactionCard(
                     state, termin.symbol, termin.tag, termin.zeit == Quartalszahlen.Zeit.NACH, gemeldetSchon, yAlle?.verlauf.orEmpty(),
                     epsAbweichung = ue.abweichung.takeIf { termin.eps != null },
-                    epsText = { epsWert(it, ue.gemeldetWaehrung) },
-                    umsatzAbweichung = app.tryfolio.engine.Zahlenreaktion.ueberraschung(termin.umsatzIst, termin.umsatz),
+                    epsText = { epsValueText(it, ue.gemeldetWaehrung) },
+                    umsatzAbweichung = app.tryfolio.engine.Zahlenreaktion.surpriseOf(termin.umsatzIst, termin.umsatz),
                 )
             }
             // Press release of the reported figures (0.78), only for US securities with 8-K
-            if (gemeldetSchon) item { ZahlenMitteilungKarte(state, termin.symbol) }
+            if (gemeldetSchon) item { EarningsNotificationCard(state, termin.symbol) }
             item {
                 val zahlenTitel = if (gemeldetSchon) {
                     if (app.tryfolio.i18n.I18n.lang == app.tryfolio.data.Lang.DE) "Gemeldete Zahlen" else "Reported results"
@@ -243,24 +243,24 @@ private fun QuartalsUeberblickInnen(
             }
             // After the figures, the reported earnings are above the expectations
             if (ue.gewinn.isNotEmpty()) {
-                item { Zwischenkopf(S.qzbGewinn, oben = 0.dp) }
+                item { IntermediateHeading(S.qzbGewinn, oben = 0.dp) }
                 val gemeldet = ue.gemeldet
                 if (gemeldet != null) item {
-                    KeyValueRow(S.qzbGemeldet, epsWert(gemeldet, ue.gemeldetWaehrung), valueColor = abweichungFarbe(ue.abweichung))
+                    KeyValueRow(S.qzbGemeldet, epsValueText(gemeldet, ue.gemeldetWaehrung), valueColor = colorOfDeviation(ue.abweichung))
                 }
-                erwartet(ue.gewinn, ::epsWert)
+                expectedOnes(ue.gewinn, ::epsValueText)
             }
             if (ue.umsatz.isNotEmpty()) {
-                item { Zwischenkopf(S.qzbUmsatz) }
-                erwartet(ue.umsatz, ::umsatzWert)
+                item { IntermediateHeading(S.qzbUmsatz) }
+                expectedOnes(ue.umsatz, ::revenueValueText)
             }
             if (ue.gewinn.isEmpty() && ue.umsatz.isEmpty()) item { EmptyHint(if (geladen) S.qzbKeineErwartung else S.loading) }
-            item { HinweisInfo(S.qzbAusblickText, kurz = S.qzbAusblick) }
+            item { NoteInfo(S.qzbAusblickText, kurz = S.qzbAusblick) }
             // Points that put the figures into context
             item { SectionHeader(S.qzbBewertung) }
             itemsIndexed(ue.punkte, key = { zi, p -> "punkt-${p.art}-$zi" }) { _, p ->
                 Text(
-                    punktSatz(p, ue),
+                    overviewPointSentence(p, ue),
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
                 )
@@ -281,12 +281,12 @@ private fun QuartalsUeberblickInnen(
                     val ende = runCatching { LocalDate.parse(q.ende) }.getOrNull()
                     val ist = q.ist
                     val soll = q.erwartet
-                    AbweichungsZeile(
-                        label = S.qzbQuartalBis(ende?.let { Fmt.date(mittag(it)) } ?: q.ende),
-                        hint = if (ist != null && soll != null) S.epsActualVsEstimate(epsWert(ist, waehrung), epsWert(soll, waehrung)) else null,
+                    DeviationRow(
+                        label = S.qzbQuarterUpTo(ende?.let { Fmt.date(noonMillis(it)) } ?: q.ende),
+                        hint = if (ist != null && soll != null) S.epsActualVsEstimate(epsValueText(ist, waehrung), epsValueText(soll, waehrung)) else null,
                         abweichung = q.abweichung, skala = skala,
                         value = q.abweichung?.let { Fmt.signedPct(it, 1) } ?: "–",
-                        farbe = abweichungFarbe(q.abweichung),
+                        farbe = colorOfDeviation(q.abweichung),
                     )
                 }
             }
@@ -296,14 +296,14 @@ private fun QuartalsUeberblickInnen(
                 termin.epsErwartet != null || termin.epsVorjahr != null || termin.umsatz != null
             if (kalenderDa) item {
                 Text(
-                    S.qzbKalenderZeile(termin.schaetzungen),
+                    S.qzbCalendarLine(termin.schaetzungen),
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
                 )
             }
             if (yAlle != null && (y?.gewinn != null || y?.umsatz != null || yAlle.verlauf.isNotEmpty())) item {
                 Text(
-                    S.qzbAnalystenZeile(y?.gewinn?.analysten, y?.umsatz?.analysten),
+                    S.qzbAnalystLine(y?.gewinn?.analysten, y?.umsatz?.analysten),
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
                 )
@@ -317,13 +317,13 @@ private fun QuartalsUeberblickInnen(
             }
             if (haeuser.isNotEmpty()) item {
                 Text(
-                    S.qzbHaeuser(haeuser.joinToString(", ")),
+                    S.qzbFirms(haeuser.joinToString(", ")),
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
                 )
             }
-            item { AufklappText(S.qzbVonWemText, Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) }
-            item { QuellenAnhang(Quartalsquellen.liste(anbieter)) }
+            item { ExpandableText(S.qzbVonWemText, Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) }
+            item { SourcesAppendix(Quartalsquellen.listOfItems(anbieter)) }
             item { Spacer(Modifier.height(40.dp)) }
         }
     }
@@ -332,7 +332,7 @@ private fun QuartalsUeberblickInnen(
 // Row of a reported quarter: date and actual against expectation on the left, centered bar (right above, left below the
 // expectation), deviation on the right in a fixed column.
 @Composable
-internal fun AbweichungsZeile(label: String, hint: String?, abweichung: Double?, skala: Double, value: String, farbe: Color?) {
+internal fun DeviationRow(label: String, hint: String?, abweichung: Double?, skala: Double, value: String, farbe: Color?) {
     val spur = MaterialTheme.colorScheme.surfaceContainerHighest
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     val balken = farbe ?: grau
@@ -347,7 +347,7 @@ internal fun AbweichungsZeile(label: String, hint: String?, abweichung: Double?,
             drawRoundRect(spur, size = size, cornerRadius = CornerRadius(size.height / 2))
             if (abweichung != null) {
                 val w = (mitte * (abs(abweichung) / skala).coerceIn(0.0, 1.0).toFloat()).coerceAtLeast(2.dp.toPx())
-                balkenRect(balken, Offset(if (abweichung >= 0) mitte else mitte - w, 0f), Size(w, size.height))
+                barRect(balken, Offset(if (abweichung >= 0) mitte else mitte - w, 0f), Size(w, size.height))
             }
             drawRect(grau, topLeft = Offset(mitte - 0.5.dp.toPx(), 0f), size = Size(1.dp.toPx(), size.height))
         }
@@ -359,17 +359,17 @@ internal fun AbweichungsZeile(label: String, hint: String?, abweichung: Double?,
 
 // The rows of an expectation list: mean, range and previous year. If several expectations name the same previous year,
 // it appears only once.
-private fun LazyListScope.erwartet(liste: List<Quartalsueberblick.Erwartung>, betrag: (Double, String) -> String) {
+private fun LazyListScope.expectedOnes(liste: List<Quartalsueberblick.Erwartung>, betrag: (Double, String) -> String) {
     val gesehen = HashSet<Double>()
     liste.forEach { e ->
         val mittel = e.mittel
         if (mittel != null) item {
-            KeyValueRow(S.qzbErwartet, betrag(mittel, e.waehrung), hint = S.qzbErwartetVon(e.quelle.ordinal, e.analysten))
+            KeyValueRow(S.qzbErwartet, betrag(mittel, e.waehrung), hint = S.qzbExpectedBy(e.quelle.ordinal, e.analysten))
         }
         val tief = e.tief
         val hoch = e.hoch
         if (tief != null && hoch != null) item {
-            KeyValueRow(S.qzbSpanne, S.qzbVonBis(betrag(tief, e.waehrung), betrag(hoch, e.waehrung)))
+            KeyValueRow(S.qzbSpanne, S.qzbFromTo(betrag(tief, e.waehrung), betrag(hoch, e.waehrung)))
         }
         val vorjahr = e.vorjahr
         if (vorjahr != null && gesehen.add(vorjahr)) item { KeyValueRow(S.qzbVorjahr, betrag(vorjahr, e.waehrung)) }
@@ -377,48 +377,48 @@ private fun LazyListScope.erwartet(liste: List<Quartalsueberblick.Erwartung>, be
 }
 
 // EPS in the currency of the expectation, always with two decimals.
-private fun epsWert(v: Double, waehrung: String): String =
-    (if (v < 0) "−" else "") + Fmt.mitSymbol(Fmt.num(abs(v), 2), Derivatives.currencySymbol(waehrung))
+private fun epsValueText(v: Double, waehrung: String): String =
+    (if (v < 0) "−" else "") + Fmt.textWithSymbol(Fmt.num(abs(v), 2), Derivatives.currencySymbol(waehrung))
 
 // Revenue in the currency of the expectation, in short form.
-private fun umsatzWert(v: Double, waehrung: String): String =
-    (if (v < 0) "−" else "") + Fmt.mitSymbol(Fmt.compact(abs(v)), Derivatives.currencySymbol(waehrung))
+private fun revenueValueText(v: Double, waehrung: String): String =
+    (if (v < 0) "−" else "") + Fmt.textWithSymbol(Fmt.compact(abs(v)), Derivatives.currencySymbol(waehrung))
 
 // Color of the deviation of a reported number from the expectation, as for the surprises of the dates.
 @Composable
-private fun abweichungFarbe(abweichung: Double?): Color? = when {
+private fun colorOfDeviation(abweichung: Double?): Color? = when {
     (abweichung ?: 0.0) > app.tryfolio.engine.Gewinnueberraschung.SCHWELLE -> LocalSignal.current.up
     (abweichung ?: 0.0) < -app.tryfolio.engine.Gewinnueberraschung.SCHWELLE -> LocalSignal.current.down
     else -> null
 }
 
 // Calendar day of a time in New York, the home venue of the Yahoo dates.
-private fun nyTag(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(NEW_YORK).toLocalDate()
+private fun newYorkDate(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(NEW_YORK).toLocalDate()
 
 // Calendar day of a time in the local time of whoever uses the app.
-private fun hierTag(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate()
+private fun localDeviceDate(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate()
 
 // A valuation point as a sentence; the currency comes from the expectation the values come from: range and
 // estimate from Yahoo, earnings from the expectation with previous year, reported figures from the calendar.
-private fun punktSatz(p: Quartalsueberblick.Punkt, ue: Quartalsueberblick.Ueberblick): String {
+private fun overviewPointSentence(p: Quartalsueberblick.Punkt, ue: Quartalsueberblick.Ueberblick): String {
     val yahoo = ue.gewinn.firstOrNull { it.quelle == Quelle.YAHOO }?.waehrung ?: "USD"
     val gewinn = ue.gewinn.firstOrNull { it.mittel != null && it.vorjahr != null }?.waehrung ?: "USD"
     val umsatz = ue.umsatz.firstOrNull { it.vorjahr != null }?.waehrung ?: "USD"
-    fun eps(v: Double, waehrung: String = gewinn) = epsWert(v, waehrung)
+    fun epsAmountText(v: Double, waehrung: String = gewinn) = epsValueText(v, waehrung)
     return when (p.art) {
-        PunktArt.GEWINN_WACHSTUM -> S.qzbGewinnWachstum(eps(p.a!!), eps(p.b!!), Fmt.pct(abs(p.p!!), 1))
-        PunktArt.GEWINN_RUECKGANG -> S.qzbGewinnRueckgang(eps(p.a!!), eps(p.b!!), Fmt.pct(abs(p.p!!), 1))
-        PunktArt.GEWINN_AUS_VERLUST -> S.qzbGewinnAusVerlust(eps(p.a!!), eps(abs(p.b!!)))
-        PunktArt.VERLUST_ERWARTET -> S.qzbVerlustErwartet(eps(abs(p.a!!)), p.b?.let { eps(it) })
-        PunktArt.UMSATZ_VERAENDERUNG -> S.qzbUmsatzVeraenderung(umsatzWert(p.a!!, umsatz), umsatzWert(p.b!!, umsatz), Fmt.signedPct(p.p!!, 1))
-        PunktArt.SPANNE_WEIT -> S.qzbSpanneWeit(eps(p.a!!, yahoo), eps(p.b!!, yahoo), p.n)
-        PunktArt.SPANNE_ENG -> S.qzbSpanneEng(eps(p.a!!, yahoo), eps(p.b!!, yahoo), p.n)
-        PunktArt.SCHAETZUNG_HOCH -> S.qzbSchaetzungHoch(eps(p.a!!, yahoo), eps(p.b!!, yahoo), Fmt.signedPct(p.p!!, 1), p.n, p.m)
-        PunktArt.SCHAETZUNG_RUNTER -> S.qzbSchaetzungRunter(eps(p.a!!, yahoo), eps(p.b!!, yahoo), Fmt.signedPct(p.p!!, 1), p.n, p.m)
-        PunktArt.SCHAETZUNG_GLEICH -> S.qzbSchaetzungGleich(eps(p.a!!, yahoo))
-        PunktArt.TREFFER -> S.qzbTreffer(p.n!!, p.m!!, Fmt.signedPct(p.p ?: 0.0, 1))
-        PunktArt.GEMELDET_UEBER -> S.qzbGemeldetUeber(eps(p.a!!, ue.gemeldetWaehrung), eps(p.b!!, ue.gemeldetWaehrung), Fmt.pct(abs(p.p!!), 1))
-        PunktArt.GEMELDET_UNTER -> S.qzbGemeldetUnter(eps(p.a!!, ue.gemeldetWaehrung), eps(p.b!!, ue.gemeldetWaehrung), Fmt.pct(abs(p.p!!), 1))
-        PunktArt.GEMELDET_WIE_ERWARTET -> S.qzbGemeldetWie(eps(p.a!!, ue.gemeldetWaehrung), eps(p.b!!, ue.gemeldetWaehrung))
+        PunktArt.GEWINN_WACHSTUM -> S.qzbEarningsGrowth(epsAmountText(p.a!!), epsAmountText(p.b!!), Fmt.pct(abs(p.p!!), 1))
+        PunktArt.GEWINN_RUECKGANG -> S.qzbEarningsDecline(epsAmountText(p.a!!), epsAmountText(p.b!!), Fmt.pct(abs(p.p!!), 1))
+        PunktArt.GEWINN_AUS_VERLUST -> S.qzbProfitFromLoss(epsAmountText(p.a!!), epsAmountText(abs(p.b!!)))
+        PunktArt.VERLUST_ERWARTET -> S.qzbLossExpected(epsAmountText(abs(p.a!!)), p.b?.let { epsAmountText(it) })
+        PunktArt.UMSATZ_VERAENDERUNG -> S.qzbRevenueChange(revenueValueText(p.a!!, umsatz), revenueValueText(p.b!!, umsatz), Fmt.signedPct(p.p!!, 1))
+        PunktArt.SPANNE_WEIT -> S.qzbRangeWide(epsAmountText(p.a!!, yahoo), epsAmountText(p.b!!, yahoo), p.n)
+        PunktArt.SPANNE_ENG -> S.qzbRangeNarrow(epsAmountText(p.a!!, yahoo), epsAmountText(p.b!!, yahoo), p.n)
+        PunktArt.SCHAETZUNG_HOCH -> S.qzbEstimateUp(epsAmountText(p.a!!, yahoo), epsAmountText(p.b!!, yahoo), Fmt.signedPct(p.p!!, 1), p.n, p.m)
+        PunktArt.SCHAETZUNG_RUNTER -> S.qzbEstimateDown(epsAmountText(p.a!!, yahoo), epsAmountText(p.b!!, yahoo), Fmt.signedPct(p.p!!, 1), p.n, p.m)
+        PunktArt.SCHAETZUNG_GLEICH -> S.qzbEstimateSame(epsAmountText(p.a!!, yahoo))
+        PunktArt.TREFFER -> S.qzbHits(p.n!!, p.m!!, Fmt.signedPct(p.p ?: 0.0, 1))
+        PunktArt.GEMELDET_UEBER -> S.qzbReportedAbove(epsAmountText(p.a!!, ue.gemeldetWaehrung), epsAmountText(p.b!!, ue.gemeldetWaehrung), Fmt.pct(abs(p.p!!), 1))
+        PunktArt.GEMELDET_UNTER -> S.qzbReportedBelow(epsAmountText(p.a!!, ue.gemeldetWaehrung), epsAmountText(p.b!!, ue.gemeldetWaehrung), Fmt.pct(abs(p.p!!), 1))
+        PunktArt.GEMELDET_WIE_ERWARTET -> S.qzbReportedInLine(epsAmountText(p.a!!, ue.gemeldetWaehrung), epsAmountText(p.b!!, ue.gemeldetWaehrung))
     }
 }

@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.tryfolio.engine.DamodaranFirmen
-import app.tryfolio.ui.BrancheFirmenInhalt
+import app.tryfolio.ui.IndustryCompaniesContent
 import org.junit.Test
 
 /*
@@ -37,16 +37,16 @@ class BrancheFirmen0112BildTest : BildTestBasis() {
     )
 
     @Test
-    fun firmenBlatt() {
-        val gleich = DamodaranFirmen.abgleich(firmen.size, 2025, firmen, 2025)
-        val abweichend = DamodaranFirmen.abgleich(firmen.size + 1, 2024, firmen, 2025)
-        aufnehmen("BrancheFirmen0112", Varianten.barrierefrei) {
+    fun companySheetScene() {
+        val gleich = DamodaranFirmen.matchUp(firmen.size, 2025, firmen, 2025)
+        val abweichend = DamodaranFirmen.matchUp(firmen.size + 1, 2024, firmen, 2025)
+        capture("BrancheFirmen0112", Varianten.barrierefrei) {
             Column {
                 Box(Modifier.height(520.dp)) {
-                    BrancheFirmenInhalt("Retail (General)", firmen, DamodaranFirmen.position(firmen, "IMH"), gleich, {}, {})
+                    IndustryCompaniesContent("Retail (General)", firmen, DamodaranFirmen.position(firmen, "IMH"), gleich, {}, {})
                 }
                 Box(Modifier.height(300.dp)) {
-                    BrancheFirmenInhalt("Retail (General)", firmen, DamodaranFirmen.position(firmen, "ZZZ"), abweichend, {}, {})
+                    IndustryCompaniesContent("Retail (General)", firmen, DamodaranFirmen.position(firmen, "ZZZ"), abweichend, {}, {})
                 }
             }
         }

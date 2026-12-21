@@ -17,7 +17,7 @@ object Wetten {
     // Ask price for a purchase from the freshly fetched market: only if it is reachable and open, otherwise the error.
     // An old price from the list never counts, because a market that has since been resolved would otherwise be bought at its last
     // price and paid out immediately.
-    fun kaufKurs(frisch: app.tryfolio.market.Prognose.Markt?, seite: Int): Pair<Double?, Fehler?> {
+    fun quoteForPurchase(frisch: app.tryfolio.market.Prognose.Markt?, seite: Int): Pair<Double?, Fehler?> {
         if (frisch == null) return Pair(null, Fehler.KAUF_NETZ)
         if (!frisch.offen) return Pair(null, Fehler.MARKT_ZU)
         val kurs = frisch.seiten.getOrNull(seite)?.kauf ?: return Pair(null, Fehler.KURS)
@@ -29,7 +29,7 @@ object Wetten {
     }
 
     // Shares for a stake at the price (per share, 0 to 1).
-    fun anteile(betrag: Double, kurs: Double): Double = if (kurs > 0) betrag / kurs else 0.0
+    fun sharesOf(betrag: Double, kurs: Double): Double = if (kurs > 0) betrag / kurs else 0.0
 
     // Buy: vorlage describes market and side (shares and cost basis are set here), betrag in euros,
     // kurs the ask price of the side.
@@ -37,7 +37,7 @@ object Wetten {
         if (!betrag.isFinite() || betrag < MINDESTEINSATZ) return Ergebnis(account, Fehler.BETRAG)
         if (!kurs.isFinite() || kurs <= 0.0 || kurs >= 1.0) return Ergebnis(account, Fehler.KURS)
         if (betrag > account.frei + 1e-9) return Ergebnis(account, Fehler.GUTHABEN)
-        val neu = anteile(betrag, kurs)
+        val neu = sharesOf(betrag, kurs)
         val vorhanden = account.wetten.firstOrNull { it.offen && it.quelle == vorlage.quelle && it.markt == vorlage.markt && it.seite == vorlage.seite }
         val wette = if (vorhanden != null) {
             val anteile = vorhanden.anteile + neu
@@ -72,7 +72,7 @@ object Wetten {
 
     // Resolve: auszahlungJeAnteil is what one share of the side bet on receives (1 = won, 0 = lost,
     // in between for a partial payout).
-    fun aufloesen(account: Account, id: String, auszahlungJeAnteil: Double, jetzt: Long, txId: String): Ergebnis {
+    fun resolveUrl(account: Account, id: String, auszahlungJeAnteil: Double, jetzt: Long, txId: String): Ergebnis {
         val w = account.wetten.firstOrNull { it.id == id } ?: return Ergebnis(account, Fehler.UNBEKANNT)
         if (!w.offen) return Ergebnis(account, Fehler.GESCHLOSSEN)
         val je = auszahlungJeAnteil.coerceIn(0.0, 1.0)
@@ -111,7 +111,7 @@ object Wetten {
     }
 
     // kurse the current prices of the open bets; if one is missing, the last known one applies.
-    fun uebersicht(wetten: List<Wette>, kurse: Map<String, Double>): Uebersicht {
+    fun overviewOf(wetten: List<Wette>, kurse: Map<String, Double>): Uebersicht {
         val offen = wetten.filter { it.offen }
         val zu = wetten.filter { !it.offen }
         return Uebersicht(
@@ -133,17 +133,17 @@ object Wetten {
     // Subtitle of a bet booking into its parts (question, side): new ones separated by two spaces, bookings from older
     // versions by space, middle dot, space
     private val UNTERTITEL_TRENNER = Regex("  | \u00B7 ")
-    fun untertitelTeile(untertitel: String): List<String> = untertitel.split(UNTERTITEL_TRENNER)
+    fun subtitleParts(untertitel: String): List<String> = untertitel.split(UNTERTITEL_TRENNER)
 
-    fun buchungen(transaktionen: List<Transaction>): List<Buchung> =
+    fun betBookings(transaktionen: List<Transaction>): List<Buchung> =
         transaktionen.filter { it.type == TxType.BET && it.key.startsWith("pm:") }.sortedBy { it.ts }
-            .map { Buchung(it.ts, it.key.removePrefix("pm:"), it.tag, it.amount, it.title, untertitelTeile(it.subtitle).last()) }
+            .map { Buchung(it.ts, it.key.removePrefix("pm:"), it.tag, it.amount, it.title, subtitleParts(it.subtitle).last()) }
 
     // Result of all bets over time in euros: money staked and paid out up to the point in time plus the
     // value of the shares held at the price at that time. kurse per bet the price history of the side bet on (0 to 1);
     // if it is missing, the purchase price applies until then. aktuell the prices of now for the last point. Starts with the
     // first purchase; at most maxPunkte points (booking times are always kept).
-    fun verlauf(
+    fun historyOf(
         transaktionen: List<Transaction>,
         kurse: Map<String, List<Pair<Long, Double>>>,
         aktuell: Map<String, Double>,
@@ -170,7 +170,7 @@ object Wetten {
         var geld = 0.0
         var i = 0
         val aus = ArrayList<Pair<Long, Double>>(zeiten.size)
-        fun kursAm(id: String, t: Long): Double {
+        fun priceOnDay(id: String, t: Long): Double {
             if (t >= jetzt) aktuell[id]?.let { return it }
             val l = verlaeufe[id]
             if (!l.isNullOrEmpty()) {
@@ -195,14 +195,14 @@ object Wetten {
                     anteile[id] = 0.0
                 }
             }
-            val wert = anteile.entries.sumOf { (id, n) -> if (n <= 0) 0.0 else n * kursAm(id, t) }
+            val wert = anteile.entries.sumOf { (id, n) -> if (n <= 0) 0.0 else n * priceOnDay(id, t) }
             aus += t to geld + wert
         }
         return aus
     }
 
     // Take over the last known prices (for saving), without a booking.
-    fun kurseSetzen(account: Account, kurse: Map<String, Double>, jetzt: Long): Account {
+    fun setBetPrices(account: Account, kurse: Map<String, Double>, jetzt: Long): Account {
         if (kurse.isEmpty()) return account
         return account.copy(wetten = account.wetten.map { w -> kurse[w.id]?.takeIf { w.offen }?.let { w.copy(kurs = it, kursAm = jetzt) } ?: w })
     }

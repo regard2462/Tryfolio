@@ -63,7 +63,7 @@ import kotlin.math.abs
 private fun xAt(candles: List<Candle>, i: Int, width: Float, startFraction: Float, domain: TagesAchse?): Float {
     val n = candles.size
     if (domain != null && domain.second > domain.first) {
-        return domain.anteil(candles[i].t) * width * (1f - RAND_RECHTS)
+        return domain.shareOf(candles[i].t) * width * (1f - RAND_RECHTS)
     }
     // The line ends with some distance before the right edge, also on the day view (market close)
     val ende = width * (1f - RAND_RECHTS)
@@ -89,13 +89,13 @@ fun dayAxis(range: Range, dayStart: Long, dayEnd: Long, candles: List<Candle>, j
     if (candles.last().t < dayStart || candles.first().t > dayEnd) return null
     val start = maxOf(dayStart, candles.first().t)
     // [0.86] Lunch breaks of the exchange (Tokyo, Hong Kong, Shanghai, Singapore ...) take up no width
-    val boerse = Handelspausen.pausen(symbol, start, dayEnd, candles)
+    val boerse = Handelspausen.tradingPauses(symbol, start, dayEnd, candles)
     // [0.88] plus the gaps without volume between two prices (home market closed, German venues not yet open)
-    val pausen = (boerse + Handelspausen.luecken(candles, start, dayEnd, boerse)).sortedBy { it.first }
+    val pausen = (boerse + Handelspausen.dataGaps(candles, start, dayEnd, boerse)).sortedBy { it.first }
     val ohnePause = TagesAchse(start, dayEnd, pausen)
     // Last contiguous section with at least two prices (gaps measured without break time); individual stragglers after it are at the right edge (xAt limits them)
     val ende = if (jetzt > dayEnd) {
-        val a = Ticks.abschnitte(candles.map { ohnePause.komp(it.t) }).lastOrNull { candles[it.last].t > candles[it.first].t }
+        val a = Ticks.comexSections(candles.map { ohnePause.compressTime(it.t) }).lastOrNull { candles[it.last].t > candles[it.first].t }
         minOf(candles[(a?.last ?: candles.lastIndex)].t, dayEnd)
     } else dayEnd
     if (ende <= start) return null
@@ -174,7 +174,7 @@ const val SPANNE_ANTEIL = 0.22f
 // note at the edge.
 // mindestAnteil (1T only): the range covers at least the reference line plus minus this share so that noise on quiet days
 // does not look oversized. Larger moves scale as before.
-internal fun kursBereich(values: List<Double>, base: Double, extra: List<Double>, linien: List<KursLinie>, spanne: Kursspanne.Spanne?, mindestAnteil: Double = 0.0): Pair<Double, Double> {
+internal fun priceAxisRange(values: List<Double>, base: Double, extra: List<Double>, linien: List<KursLinie>, spanne: Kursspanne.Spanne?, mindestAnteil: Double = 0.0): Pair<Double, Double> {
     var lo = minOf(values.min(), base, extra.minOrNull() ?: base)
     var hi = maxOf(values.max(), base, extra.maxOrNull() ?: base)
     if (spanne != null) { lo = minOf(lo, spanne.unten); hi = maxOf(hi, spanne.oben) }
@@ -191,7 +191,7 @@ internal fun kursBereich(values: List<Double>, base: Double, extra: List<Double>
 // „Kein Verlauf verfuegbar“ (no history available) only after a completed fetch without data.
 internal enum class ChartInhalt { PLATZHALTER, KEIN_VERLAUF, CHART }
 
-internal fun chartInhalt(punkte: Int, laedt: Boolean): ChartInhalt = when {
+internal fun chartContentState(punkte: Int, laedt: Boolean): ChartInhalt = when {
     punkte >= 2 -> ChartInhalt.CHART
     laedt -> ChartInhalt.PLATZHALTER
     else -> ChartInhalt.KEIN_VERLAUF
@@ -250,7 +250,7 @@ fun PriceChart(
     val currentFrei by rememberUpdatedState(if (spanne != null) SPANNE_ANTEIL else 0f)
     val signal = LocalSignal.current
     val values = remember(candles) { candles.map { it.close } }
-    val abschnitte = remember(candles, domain) { if (domain != null) Ticks.abschnitte(candles.map { domain.komp(it.t) }) else listOf(candles.indices) }
+    val abschnitte = remember(candles, domain) { if (domain != null) Ticks.comexSections(candles.map { domain.compressTime(it.t) }) else listOf(candles.indices) }
     val color = lineColor ?: signal.line
     val base = baseline ?: values.firstOrNull() ?: 0.0
     val dotColor = MaterialTheme.colorScheme.onSurfaceVariant
@@ -258,7 +258,7 @@ fun PriceChart(
     val beschriftung = MaterialTheme.typography.labelSmall
     val grund = MaterialTheme.colorScheme.background
 
-    val inhalt = chartInhalt(values.size, laedt)
+    val inhalt = chartContentState(values.size, laedt)
     if (inhalt == ChartInhalt.PLATZHALTER) {
         // Same height as the chart, only a pale center line, so that nothing jumps when the prices arrive
         val linie = dotColor.copy(alpha = 0.18f)
@@ -283,12 +283,12 @@ fun PriceChart(
     // High and low of the marks: where the candles carry high and low prices, it is these (like the day high and 52-week high of the
     // metrics), otherwise the closing prices
     // No more marks for high and low (22.11.)
-    val hochTief = remember(candles, preisText != null) { hochTiefAusKerzen(candles).takeIf { false } }
+    val hochTief = remember(candles, preisText != null) { highLowFromCandles(candles).takeIf { false } }
     val extra = remember(overlays, punkte, hochTief) { (overlays + punkte).flatMap { o -> o.first.filterNotNull() } + listOfNotNull(hochTief?.hoch, hochTief?.tief) }
-    val (min, max) = kursBereich(values, base, extra, linien, spanne, mindestAnteil)
+    val (min, max) = priceAxisRange(values, base, extra, linien, spanne, mindestAnteil)
     val skala = remember(logSkala, values) { PreisSkala.von(logSkala, values) }
-    val achseMin = skala.wert(min)
-    val span = (skala.wert(max) - achseMin).let { if (it > 1e-12) it else 1.0 }
+    val achseMin = skala.valueFor(min)
+    val span = (skala.valueFor(max) - achseMin).let { if (it > 1e-12) it else 1.0 }
     val logMarke = if (skala.log) LogSkalaTexte.t("marke") else ""
 
     // If the chart disappears (new data, page closed), dragging ends too.
@@ -312,8 +312,8 @@ fun PriceChart(
                     val er = currentEreignisse
                     if (er != null && currentCandles.size >= 2 && size.width > 0 && pos.y >= size.height * 0.90f - 6.dp.toPx()) {
                         val xs0 = xPositions(currentCandles, size.width * (1f - currentFrei), currentStart, currentDomain)
-                        val gr = ChartEreignisse.buendeln(er, { xs0.getOrElse(it) { 0f } }, 16.dp.toPx())
-                        ChartEreignisse.naechsteGruppe(gr, pos.x, 20.dp.toPx())?.let { currentEreignisTipp(it.indizes); return@detectTapGestures }
+                        val gr = ChartEreignisse.bundle(er, { xs0.getOrElse(it) { 0f } }, 16.dp.toPx())
+                        ChartEreignisse.nearestGroup(gr, pos.x, 20.dp.toPx())?.let { currentEreignisTipp(it.indizes); return@detectTapGestures }
                     }
                     val list = currentCandles
                     val ms = currentMarken
@@ -360,11 +360,11 @@ fun PriceChart(
         val padT = padOben?.toPx() ?: padV
         val lw = w * (1f - (if (spanne != null) SPANNE_ANTEIL else 0f))
         val xs = xPositions(candles, lw, startFraction, domain)
-        fun yAt(v: Double) = (padT + (h - padT - padV) * (1.0 - (skala.wert(v) - achseMin) / span)).toFloat()
+        fun yAt(v: Double) = (padT + (h - padT - padV) * (1.0 - (skala.valueFor(v) - achseMin) / span)).toFloat()
 
         // Share of the 1T trading window that the prices available so far cover (e.g. pre-market)
         val tagesAbdeckung = if (domain != null && domain.second > domain.first && candles.size >= 2) {
-            domain.anteil(candles.last().t)
+            domain.shareOf(candles.last().t)
         } else 1f
 
         // Dotted zero line at the start value (for 1T: previous day's closing price across the full day width)
@@ -435,7 +435,7 @@ fun PriceChart(
                 val t = messer.measure(preisText(wert), beschriftung)
                 val py = yAt(wert)
                 val ty = (if (hoch) py - t.size.height - 3.dp.toPx() else py + 3.dp.toPx()).coerceIn(0f, (h - t.size.height).coerceAtLeast(0f))
-                val tx = markenLinks(xs[i], t.size.width.toFloat(), lw)
+                val tx = markerLeftEdge(xs[i], t.size.width.toFloat(), lw)
                 zahlenFlaechen += floatArrayOf(tx, tx + t.size.width, ty, ty + t.size.height)
             }
         }
@@ -449,7 +449,7 @@ fun PriceChart(
                 if (l.preis > max) randOben += t.size.height else randUnten += t.size.height
                 val db = t.size.height * 0.6f
                 drawText(t, color = farbe, topLeft = Offset(tx, ty))
-                richtungsDreieck(tx - 3.dp.toPx() - db, ty + (t.size.height - db * 0.7778f) / 2f, db, l.preis > max, farbe)
+                drawDirectionTriangle(tx - 3.dp.toPx() - db, ty + (t.size.height - db * 0.7778f) / 2f, db, l.preis > max, farbe)
                 continue
             }
             val y = yAt(l.preis)
@@ -534,7 +534,7 @@ fun PriceChart(
                 val py = yAt(wert)
                 val ty = if (hoch) py - t.size.height - 3.dp.toPx() else py + 3.dp.toPx()
                 drawCircle(dotColor, 2.5.dp.toPx(), Offset(px, py))
-                drawText(t, topLeft = Offset(markenLinks(px, t.size.width.toFloat(), lw), ty.coerceIn(0f, (h - t.size.height).coerceAtLeast(0f))))
+                drawText(t, topLeft = Offset(markerLeftEdge(px, t.size.width.toFloat(), lw), ty.coerceIn(0f, (h - t.size.height).coerceAtLeast(0f))))
             }
         }
 
@@ -561,8 +561,8 @@ fun PriceChart(
         // Event markers: small points in the track below the curve (in the free margin at the bottom), nearby days bundled into one point
         if (ereignisse != null && candles.size >= 2) {
             val my = h - padV / 2f
-            ChartEreignisse.buendeln(ereignisse, { xs.getOrElse(it) { 0f } }, 16.dp.toPx()).forEach { g ->
-                val farbe = ereignisFarbe(g.art, signal, color, dotColor)
+            ChartEreignisse.bundle(ereignisse, { xs.getOrElse(it) { 0f } }, 16.dp.toPx()).forEach { g ->
+                val farbe = eventColor(g.art, signal, color, dotColor)
                 val cx = g.x.coerceIn(4.dp.toPx(), (lw - 4.dp.toPx()).coerceAtLeast(4.dp.toPx()))
                 if (g.mehrere) drawCircle(farbe.copy(alpha = 0.25f), 6.dp.toPx(), Offset(cx, my))
                 drawCircle(farbe, 3.dp.toPx(), Offset(cx, my))
@@ -578,7 +578,7 @@ fun PriceChart(
 }
 
 // A time between the slots of its neighboring candles mapped onto the width (xs: slots of the candles)
-internal fun zeitZuX(candles: List<Candle>, xs: FloatArray, t: Long): Float {
+internal fun xOfTime(candles: List<Candle>, xs: FloatArray, t: Long): Float {
     var lo = 0
     var hi = candles.size - 1
     while (hi - lo > 1) { val m = (lo + hi) / 2; if (candles[m].t <= t) lo = m else hi = m }
@@ -589,7 +589,7 @@ internal fun zeitZuX(candles: List<Candle>, xs: FloatArray, t: Long): Float {
 
 // Time margin below the price chart (since 0.81): left the first, right the last date (times on the day view). Is below the chart, never inside it.
 @Composable
-fun PriceChartRand(
+fun PriceChartMargin(
     candles: List<Candle>,
     modifier: Modifier = Modifier,
     startFraction: Float = 0f,
@@ -598,28 +598,28 @@ fun PriceChartRand(
     if (candles.size < 2) return
     val von = domain?.first ?: candles.first().t
     val bis = domain?.second ?: candles.last().t
-    val (a, b0) = zeitRandTexte(von, bis, domain != null, { Fmt.date(it) }, { Fmt.time(it) })
+    val (a, b0) = timeEdgeLabels(von, bis, domain != null, { Fmt.date(it) }, { Fmt.time(it) })
     // [0.81] Times carry the device's time zone (the axis spans several trading venues)
     val uhrzeiten = domain != null && bis - von < 36L * 3_600_000L
     val b1 = if (uhrzeiten) b0 + " " + app.tryfolio.engine.LaenderZusatz.utcText(java.time.ZoneId.systemDefault().rules.getOffset(java.time.Instant.ofEpochMilli(bis)).totalSeconds) else b0
     // If the axis ends after midnight (after-hours until 01:00), the date is in front: "01:00" alone read as a night hour at the start (round 8b, 961)
-    val b = if (uhrzeiten && app.tryfolio.engine.Runde8bLogik.andererTag(von, bis, java.time.ZoneId.systemDefault())) Fmt.dayMonthNum(bis) + " " + b1 else b1
+    val b = if (uhrzeiten && app.tryfolio.engine.Runde8bLogik.isDifferentDay(von, bis, java.time.ZoneId.systemDefault())) Fmt.dayMonthNum(bis) + " " + b1 else b1
     Column(modifier) {
-        ZeitRandZeile(
+        TimeEdgeRow(
             candles.first().t, candles.last().t, a, b, Modifier.fillMaxWidth(1f - RAND_RECHTS), inset = 12.dp,
             // With a trading window every mark is placed by its time of day, like the chart itself (not by the order of the prices)
             xZeit = { t, breite ->
-                if (domain != null) domain.anteil(t) * breite
-                else zeitZuX(candles, xPositions(candles, breite / (1f - RAND_RECHTS), startFraction, null), t)
+                if (domain != null) domain.shareOf(t) * breite
+                else xOfTime(candles, xPositions(candles, breite / (1f - RAND_RECHTS), startFraction, null), t)
             },
-            zwischen = if (uhrzeiten) vollStunden(von, bis) else emptyList(),
+            zwischen = if (uhrzeiten) fullHourMarks(von, bis) else emptyList(),
         )
     }
 }
 
 // Header of an indicator panel (since 0.81): name left, current value right in the line's color.
 @Composable
-private fun PanelKopf(titel: String, werte: List<Pair<String, Color>>) {
+private fun PanelHeader(titel: String, werte: List<Pair<String, Color>>) {
     val stil = MaterialTheme.typography.labelSmall
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 8.dp),
@@ -654,7 +654,7 @@ fun RsiPanel(
     val messer = rememberTextMeasurer()
     val zahlStil = MaterialTheme.typography.labelSmall.copy(color = hilfslinie)
     Column {
-    if (titel != null) PanelKopf(titel, listOfNotNull(rsi.lastOrNull { it != null }?.let { Fmt.num(it, 0) to color }))
+    if (titel != null) PanelHeader(titel, listOfNotNull(rsi.lastOrNull { it != null }?.let { Fmt.num(it, 0) to color }))
     Canvas(modifier.semantics { contentDescription = titel ?: "RSI" }) {
         val w = size.width
         val h = size.height
@@ -683,7 +683,7 @@ fun RsiPanel(
 // Line below the price chart without a fixed scale: from its smallest to its largest value in the
 // shown period, on the same time axis as the price.
 @Composable
-fun LinienPanel(
+fun LinePanel(
     candles: List<Candle>,
     reihe: List<Double?>,
     color: Color,
@@ -706,7 +706,7 @@ fun LinienPanel(
     val zahlStil = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
     val grund = MaterialTheme.colorScheme.background
     Column {
-    if (titel != null) PanelKopf(titel, listOf(wertFormat(werte.last()) to color))
+    if (titel != null) PanelHeader(titel, listOf(wertFormat(werte.last()) to color))
     Canvas(modifier.semantics { contentDescription = beschreibung }) {
         val w = size.width
         val h = size.height
@@ -755,9 +755,9 @@ fun MacdPanel(
     val messer = rememberTextMeasurer()
     val zahlStil = MaterialTheme.typography.labelSmall.copy(color = hilfslinie)
     Column {
-    if (titel != null) PanelKopf(titel, listOfNotNull(
-        linie.lastOrNull { it != null }?.let { "MACD " + Fmt.num(Fmt.anzeige(it), 2) to indFarbe(MACD_FARBE, signal.dark) },
-        signalLinie.lastOrNull { it != null }?.let { "Signal " + Fmt.num(Fmt.anzeige(it), 2) to indFarbe(MACD_SIGNAL_FARBE, signal.dark) },
+    if (titel != null) PanelHeader(titel, listOfNotNull(
+        linie.lastOrNull { it != null }?.let { "MACD " + Fmt.num(Fmt.displayOf(it), 2) to themedIndicatorColor(MACD_FARBE, signal.dark) },
+        signalLinie.lastOrNull { it != null }?.let { "Signal " + Fmt.num(Fmt.displayOf(it), 2) to themedIndicatorColor(MACD_SIGNAL_FARBE, signal.dark) },
     ))
     Canvas(modifier.semantics { contentDescription = "MACD" }) {
         val w = size.width
@@ -779,7 +779,7 @@ fun MacdPanel(
                 Offset(xs[i], y(0.0)), Offset(xs[i], y(v)), strokeWidth = breite,
             )
         }
-        for ((reihe, farbe) in listOf(linie to indFarbe(MACD_FARBE, signal.dark), signalLinie to indFarbe(MACD_SIGNAL_FARBE, signal.dark))) {
+        for ((reihe, farbe) in listOf(linie to themedIndicatorColor(MACD_FARBE, signal.dark), signalLinie to themedIndicatorColor(MACD_SIGNAL_FARBE, signal.dark))) {
             val p = Path()
             var offen = false
             for (i in reihe.indices) {
@@ -830,10 +830,10 @@ fun ChartCrosshair(
         candles.indexOfFirst { it.t == selected.t }.takeIf { it >= 0 } ?: nearestIndex(candles, selected.t).coerceAtLeast(0)
     }
     val base = baseline ?: values.first()
-    val (min, max) = kursBereich(values, base, extra, linien, spanne, mindestAnteil)
+    val (min, max) = priceAxisRange(values, base, extra, linien, spanne, mindestAnteil)
     val skala = remember(logSkala, values) { PreisSkala.von(logSkala, values) }
-    val achseMin = skala.wert(min)
-    val span = (skala.wert(max) - achseMin).let { if (it > 1e-12) it else 1.0 }
+    val achseMin = skala.valueFor(min)
+    val span = (skala.valueFor(max) - achseMin).let { if (it > 1e-12) it else 1.0 }
 
     Canvas(modifier) {
         val w = size.width
@@ -841,7 +841,7 @@ fun ChartCrosshair(
         val padV = h * 0.10f
         val padT = padOben?.toPx() ?: padV
         val x = xAt(candles, idx, w * (1f - (if (spanne != null) SPANNE_ANTEIL else 0f)), startFraction, domain)
-        val y = (padT + (h - padT - padV) * (1.0 - (skala.wert(values[idx]) - achseMin) / span)).toFloat()
+        val y = (padT + (h - padT - padV) * (1.0 - (skala.valueFor(values[idx]) - achseMin) / span)).toFloat()
         drawLine(color.copy(alpha = 0.4f), Offset(x, 0f), Offset(x, h), strokeWidth = 1.dp.toPx())
         drawCircle(background, radius = 7.dp.toPx(), center = Offset(x, y))
         drawCircle(color, radius = 4.5.dp.toPx(), center = Offset(x, y))
@@ -909,7 +909,7 @@ fun RangeSelector(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Equally wide cells; with a large system font in two rows instead of splitting a word in the middle
-        AdaptivRaster(ranges.size, Modifier.weight(1f), abstandX = 0.dp, ganzeBreite = true) {
+        AdaptiveGrid(ranges.size, Modifier.weight(1f), abstandX = 0.dp, ganzeBreite = true) {
         ranges.forEach { r ->
             val active = r == selected
             Box(
@@ -943,7 +943,7 @@ fun RangeSelector(
 
 // Timeline in the style of the chart for any periods, the selected label white and bold.
 @Composable
-fun ZeitLeiste(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier, trailing: (@Composable () -> Unit)? = null) {
+fun TimeBar(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier, trailing: (@Composable () -> Unit)? = null) {
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         // Only one period to choose: no bar, only what is on the right (such as the calendar)
         if (labels.size <= 1) {
@@ -952,7 +952,7 @@ fun ZeitLeiste(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, mod
             return@Row
         }
         // Equally wide cells; with a large system font in two rows instead of splitting a word in the middle
-        AdaptivRaster(labels.size, Modifier.weight(1f), abstandX = 0.dp, ganzeBreite = true) {
+        AdaptiveGrid(labels.size, Modifier.weight(1f), abstandX = 0.dp, ganzeBreite = true) {
             labels.forEachIndexed { i, l ->
                 val active = i == selected
                 Box(
@@ -982,9 +982,9 @@ fun FilterPill(
     onClick: () -> Unit,
 ) {
     val fill = accent ?: MaterialTheme.colorScheme.onSurface
-    val content = auswahlChipSchrift(active, fill)
+    val content = selectionChipTextColor(active, fill)
     Row(
-        Modifier.auswahlChip(active, fill, onClick = onClick),
+        Modifier.selectionChip(active, fill, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -1000,7 +1000,7 @@ fun FilterPill(
 }
 
 // Intermediate marks of the day chart: full hours (every three hours) in device time, without the ends.
-private fun vollStunden(von: Long, bis: Long): List<Pair<Long, String>> {
+private fun fullHourMarks(von: Long, bis: Long): List<Pair<Long, String>> {
     val zone = java.time.ZoneId.systemDefault()
     val aus = ArrayList<Pair<Long, String>>()
     var t = java.time.Instant.ofEpochMilli(von).atZone(zone).withMinute(0).withSecond(0).withNano(0).plusHours(1)

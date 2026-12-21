@@ -32,7 +32,7 @@ private val netzWikiStand = java.util.concurrent.ConcurrentHashMap<String, NetzW
 private const val NETZ_WIKI_TAGE_MS = 30L * 86_400_000L
 private const val NETZ_WIKI_MAX = 300
 
-private fun AppState.netzWikiDatei(): SichereDatei = SichereDatei(File(File(store.ordner, "globus").apply { mkdirs() }, "netz_wiki.json"))
+private fun AppState.networkWikiFile(): SichereDatei = SichereDatei(File(File(store.ordner, "globus").apply { mkdirs() }, "netz_wiki.json"))
 
 // Commons: license queries of the images at most two per second, in succession (API:Etiquette: fetches in series, not in parallel)
 private val commonsSperre = Mutex()
@@ -40,45 +40,45 @@ private var commonsLetzter = 0L
 private const val COMMONS_ABSTAND_MS = 500L
 
 // Fetch with response text or null; HTML instead of data (block pages) counts as a failure
-internal suspend fun MarketApi.wikiHolen(url: String, bei429: () -> Unit = {}): String? {
+internal suspend fun MarketApi.fetchWiki(url: String, bei429: () -> Unit = {}): String? {
     if (url.startsWith("https://commons.wikimedia.org/")) commonsSperre.withLock {
         val warte = commonsLetzter + COMMONS_ABSTAND_MS - System.currentTimeMillis()
         if (warte > 0) delay(warte)
         commonsLetzter = System.currentTimeMillis()
     }
-    return runCatching { anfrage(url, mapOf("Accept" to "application/json"), max = 4_000_000).also { if (it.code == 429) bei429() }.takeIf { it.ok }?.text }.getOrNull()
-        ?.takeIf { !Abrufgedaechtnis.htmlStattDaten(it) }
+    return runCatching { buildRequest(url, mapOf("Accept" to "application/json"), max = 4_000_000).also { if (it.code == 429) bei429() }.takeIf { it.ok }?.text }.getOrNull()
+        ?.takeIf { !Abrufgedaechtnis.isHtmlInsteadOfData(it) }
 }
 
-suspend fun AppState.netzProfil(k: Netz.Knoten, graph: Netz.Graph): NetzWiki.Profil? {
+suspend fun AppState.networkProfile(k: Netz.Knoten, graph: Netz.Graph): NetzWiki.Profil? {
     if (k.typ != Netz.Typ.FIRMA && k.typ != Netz.Typ.PERSON) return null
     val sprache = if (settingsFlow.value.sprache == Lang.DE) "de" else "en"
-    val firmen = if (k.typ == Netz.Typ.PERSON) graph.kanten(k.id).filter { it.art == Netz.Art.MANDAT }.map { it.andere(k.id) }.distinct().sorted().joinToString(",") else ""
+    val firmen = if (k.typ == Netz.Typ.PERSON) graph.edgesOf(k.id).filter { it.art == Netz.Art.MANDAT }.map { it.oppositeEnd(k.id) }.distinct().sorted().joinToString(",") else ""
     val schluessel = "$sprache|${k.id}|$firmen"
     val jetzt = System.currentTimeMillis()
     return netzWikiSperre.withLock {
         if (netzWikiStand.isEmpty()) {
-            val g = withContext(Dispatchers.IO) { runCatching { netzWikiDatei().lesen().toString(Charsets.UTF_8) }.getOrNull() }
+            val g = withContext(Dispatchers.IO) { runCatching { networkWikiFile().readFrom().toString(Charsets.UTF_8) }.getOrNull() }
             g?.let { runCatching { netzWikiJson.decodeFromString(netzWikiListe, it) }.getOrNull() }?.let { netzWikiStand.putAll(it) }
         }
         // A stored image without a checked license (old state, Commons not reachable) does not count: load anew
-        netzWikiStand[schluessel]?.takeIf { jetzt - it.z < NETZ_WIKI_TAGE_MS && it.p?.bildOffen() != true }?.let { return@withLock it.p }
+        netzWikiStand[schluessel]?.takeIf { jetzt - it.z < NETZ_WIKI_TAGE_MS && it.p?.isImagePending() != true }?.let { return@withLock it.p }
         val api = MarketApi()
         val isin = k.symbol?.let { runCatching { isinFor(it) }.getOrNull() }?.takeIf { it.length == 12 }
         val ergebnis = runCatching {
-            NetzWiki.laden(k, graph, isin, sprache, { java.net.URLEncoder.encode(it, "UTF-8") }, { AbrufAblage.gesperrt(MarketApi.WIKI_SPERRE) }) { api.wikiHolen(it) }
+            NetzWiki.loadFrom(k, graph, isin, sprache, { java.net.URLEncoder.encode(it, "UTF-8") }, { AbrufAblage.isBlocked(MarketApi.WIKI_SPERRE) }) { api.fetchWiki(it) }
         }
         if (ergebnis.isFailure) return@withLock null
         netzWikiStand[schluessel] = NetzWikiEintrag(jetzt, ergebnis.getOrNull())
         if (netzWikiStand.size > NETZ_WIKI_MAX) netzWikiStand.entries.sortedBy { it.value.z }.take(netzWikiStand.size - NETZ_WIKI_MAX).forEach { netzWikiStand.remove(it.key) }
-        withContext(Dispatchers.IO) { runCatching { netzWikiDatei().schreiben(netzWikiJson.encodeToString(netzWikiListe, netzWikiStand.toMap()).toByteArray()) } }
+        withContext(Dispatchers.IO) { runCatching { networkWikiFile().writeOut(netzWikiJson.encodeToString(netzWikiListe, netzWikiStand.toMap()).toByteArray()) } }
         ergebnis.getOrNull()
     }
 }
 
 // Latin name for a node whose name is in another script and has no transliteration: label of the Wikidata entry
 // via the identifier (LEI, CIK, Wikidata). Without an unambiguous entry or without network null.
-internal suspend fun AppState.netzLateinName(k: Netz.Knoten, api: MarketApi): String? {
+internal suspend fun AppState.networkLatinName(k: Netz.Knoten, api: MarketApi): String? {
     val sprache = if (settingsFlow.value.sprache == Lang.DE) "de" else "en"
-    return runCatching { NetzWiki.lateinName(k, sprache) { api.wikiHolen(it) } }.getOrNull()
+    return runCatching { NetzWiki.latinName(k, sprache) { api.fetchWiki(it) } }.getOrNull()
 }

@@ -29,29 +29,29 @@ object Depotzerlegung {
 
     enum class Raster { TAG, WOCHE, MONAT, QUARTAL, JAHR }
 
-    fun tagBeginn(t: Long): Long = Math.floorDiv(t, TAG) * TAG
+    fun utcDayStart(t: Long): Long = Math.floorDiv(t, TAG) * TAG
 
-    private fun richtung(type: TxType): Double = when (type) {
+    private fun directionOf(type: TxType): Double = when (type) {
         TxType.BUY -> 1.0
         TxType.SELL, TxType.KNOCKOUT, TxType.EXPIRY -> -1.0
         else -> 0.0
     }
 
     // Bookings that bring units into the portfolio or take them out; their amount is a cash flow of the portfolio curve.
-    fun imDepot(type: TxType): Boolean = richtung(type) != 0.0
+    fun affectsPortfolio(type: TxType): Boolean = directionOf(type) != 0.0
 
     // Units times price; purchase positive, sale, knock-out and expiry negative. Sold options: sale to open
     // negative, buyback and settlement at expiry positive (Transaction.bestandsDelta).
-    fun fluss(t: Transaction): Double = t.bestandsDelta * t.price
+    fun flowOf(t: Transaction): Double = t.bestandsDelta * t.price
 
     // Net purchases per key and start of day: units times price, purchase positive, sale negative.
-    fun zufluesse(account: Account): Map<Pair<String, Long>, Double> {
+    fun inflows(account: Account): Map<Pair<String, Long>, Double> {
         val m = HashMap<Pair<String, Long>, Double>()
         for (t in account.transactions) {
             val k = t.posKey
-            if (richtung(t.type) == 0.0 || k.isBlank()) continue
-            val schluessel = k to tagBeginn(t.ts)
-            m[schluessel] = (m[schluessel] ?: 0.0) + fluss(t)
+            if (directionOf(t.type) == 0.0 || k.isBlank()) continue
+            val schluessel = k to utcDayStart(t.ts)
+            m[schluessel] = (m[schluessel] ?: 0.0) + flowOf(t)
         }
         return m
     }
@@ -59,7 +59,7 @@ object Depotzerlegung {
     // Unit count per key at time at from today's holding and the later bookings (also without product).
     // Like Trading.holdingsAt in today's units: bookings before a split count with the split ratio.
     // extern: splits of imported portfolios as in Trading.holdingsAt (the broker's bookings for the split on the split day are dropped).
-    fun bestand(account: Account, at: Long, extern: Map<String, List<Splits.Split>> = emptyMap()): Map<String, Double> {
+    fun holdingOf(account: Account, at: Long, extern: Map<String, List<Splits.Split>> = emptyMap()): Map<String, Double> {
         val q = HashMap<String, Double>()
         for (p in account.positions) q[p.key] = p.qty
         val gebucht = account.transactions.filter { it.type == TxType.SPLIT && it.extra > 0 }.map { Triple(it.posKey, it.ts, it.extra) }
@@ -70,7 +70,7 @@ object Depotzerlegung {
         for (t in account.transactions) {
             if (t.ts <= at) continue
             val k = t.posKey
-            if (richtung(t.type) == 0.0 || k.isBlank()) continue
+            if (directionOf(t.type) == 0.0 || k.isBlank()) continue
             if (extern.isNotEmpty() && t.tag in Trading.SPLIT_TAGS && extern[k].orEmpty().any { it.t / TAG == t.ts / TAG }) continue
             val faktor = if (splits.isEmpty()) 1.0 else splits.filter { it.first == k && it.second > t.ts }.fold(1.0) { f, s -> f * s.third }
             q[k] = (q[k] ?: 0.0) - t.bestandsDelta * faktor
@@ -80,16 +80,16 @@ object Depotzerlegung {
     }
 
     // Trade prices per key, sorted by time.
-    fun handelspreise(account: Account): Map<String, List<Pair<Long, Double>>> =
-        account.transactions.filter { it.price > 0 && richtung(it.type) != 0.0 && it.posKey.isNotBlank() }
+    fun tradePrices(account: Account): Map<String, List<Pair<Long, Double>>> =
+        account.transactions.filter { it.price > 0 && directionOf(it.type) != 0.0 && it.posKey.isNotBlank() }
             .groupBy { it.posKey }.mapValues { (_, l) -> l.sortedBy { it.ts }.map { it.ts to it.price } }
 
     // Last trade price up to at; null without a trade.
-    fun preisBis(preise: List<Pair<Long, Double>>?, at: Long): Double? = preise?.lastOrNull { it.first <= at }?.second
+    fun priceUpTo(preise: List<Pair<Long, Double>>?, at: Long): Double? = preise?.lastOrNull { it.first <= at }?.second
 
     // wert returns the value of a key at end of day (units times price, 0 without holding) or null without a price;
     // then the last known value applies. wert is called day by day in ascending order.
-    fun tage(
+    fun daysOf(
         von: Long,
         bis: Long,
         schluessel: Collection<String>,
@@ -98,8 +98,8 @@ object Depotzerlegung {
     ): List<Tag> {
         val aus = ArrayList<Tag>()
         var vorher = HashMap<String, Double>()
-        var t = tagBeginn(von)
-        val ende = tagBeginn(bis)
+        var t = utcDayStart(von)
+        val ende = utcDayStart(bis)
         while (t <= ende) {
             val jetzt = HashMap<String, Double>(schluessel.size * 2)
             val je = HashMap<String, Double>()
@@ -121,7 +121,7 @@ object Depotzerlegung {
     }
 
     // Weeks begin on Monday.
-    fun abschnitte(tage: List<Tag>, raster: Raster): List<Abschnitt> {
+    fun comexSections(tage: List<Tag>, raster: Raster): List<Abschnitt> {
         if (tage.isEmpty()) return emptyList()
         val gruppen = LinkedHashMap<Long, MutableList<Tag>>()
         for (t in tage) {
@@ -143,20 +143,20 @@ object Depotzerlegung {
     }
 
     // The n largest rises (or falls) by amount, largest first.
-    fun groesste(abschnitte: List<Abschnitt>, n: Int, anstieg: Boolean): List<Abschnitt> =
+    fun largestSegments(abschnitte: List<Abschnitt>, n: Int, anstieg: Boolean): List<Abschnitt> =
         abschnitte.filter { if (anstieg) it.summe >= 0.01 else it.summe <= -0.01 }
             .sortedBy { if (anstieg) -it.summe else it.summe }
             .take(n)
 
     // Result per key over all days, largest amount first.
-    fun summe(tage: List<Tag>): List<Pair<String, Double>> {
+    fun totalOf(tage: List<Tag>): List<Pair<String, Double>> {
         val m = HashMap<String, Double>()
         for (t in tage) for ((k, v) in t.je) m[k] = (m[k] ?: 0.0) + v
         return m.filterValues { abs(it) >= 0.01 }.entries.sortedByDescending { abs(it.value) }.map { it.key to it.value }
     }
 
     // Positions that carried a section: in the direction of its result, largest first.
-    fun ursachen(a: Abschnitt): List<Pair<String, Double>> {
+    fun crashCauses(a: Abschnitt): List<Pair<String, Double>> {
         val vorzeichen = if (a.summe >= 0) 1.0 else -1.0
         return a.je.entries.sortedByDescending { it.value * vorzeichen }.map { it.key to it.value }
     }

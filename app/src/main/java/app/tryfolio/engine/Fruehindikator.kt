@@ -45,9 +45,9 @@ object Fruehindikator {
         "dimensions=%7B%22MEASURE%22%3A%5B%22LI%22%5D%2C%22ADJUSTMENT%22%3A%5B%22AA%22%5D%2C%22FREQ%22%3A%5B%22M%22%5D%2C%22TRANSFORMATION%22%3A%5B%22IX%22%5D%7D" +
         "&observations=1&limit=1000&metadata=0&format=json"
 
-    fun fredAdresse(): String = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=" + FRED_LAENDER.joinToString(",") { it + FRED_ENDUNG }
+    fun fredUrl(): String = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=" + FRED_LAENDER.joinToString(",") { it + FRED_ENDUNG }
 
-    fun esiAdresse(von: YearMonth): String =
+    fun esiUrl(von: YearMonth): String =
         "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/ei_bssi_m_r2?format=JSON&lang=EN&indic=BS-ESI-I&s_adj=SA&sinceTimePeriod=$von"
 
     // ---- Phase
@@ -61,21 +61,21 @@ object Fruehindikator {
         return phase(reihe[reihe.size - 1].wert, reihe[reihe.size - 2].wert)
     }
 
-    fun monat(p: Punkt): YearMonth? = runCatching { YearMonth.parse(p.monat) }.getOrNull()
+    fun monthOf(p: Punkt): YearMonth? = runCatching { YearMonth.parse(p.monat) }.getOrNull()
 
     // the series if its last month is not too old.
-    fun aktuell(reihe: List<Punkt>?, jetzt: YearMonth): List<Punkt>? {
-        val m = reihe?.lastOrNull()?.let(::monat) ?: return null
+    fun currentOne(reihe: List<Punkt>?, jetzt: YearMonth): List<Punkt>? {
+        val m = reihe?.lastOrNull()?.let(::monthOf) ?: return null
         return reihe.takeIf { m >= jetzt.minusMonths(MAX_ALTER_MONATE.toLong()) }
     }
 
     // phase of a country, only with current values.
-    fun phase(d: Datensatz?, land: String, jetzt: YearMonth): Phase? = phase(aktuell(d?.laender?.get(land), jetzt))
+    fun phase(d: Datensatz?, land: String, jetzt: YearMonth): Phase? = phase(currentOne(d?.laender?.get(land), jetzt))
 
     // how many of the countries with a current value are in a downturn (below 100 and falling).
     data class Anteil(val abschwung: Int, val mitDaten: Int)
 
-    fun anteilAbschwung(d: Datensatz?, jetzt: YearMonth): Anteil {
+    fun downturnShare(d: Datensatz?, jetzt: YearMonth): Anteil {
         var n = 0; var ab = 0
         for (code in d?.laender?.keys.orEmpty()) {
             val p = phase(d, code, jetzt) ?: continue
@@ -88,7 +88,7 @@ object Fruehindikator {
     // ---- Merging and age
 
     // per country the series with the newer last month; on a tie the first.
-    fun zusammen(a: Map<String, List<Punkt>>, b: Map<String, List<Punkt>>): Map<String, List<Punkt>> {
+    fun joinTogether(a: Map<String, List<Punkt>>, b: Map<String, List<Punkt>>): Map<String, List<Punkt>> {
         val aus = LinkedHashMap<String, List<Punkt>>()
         for (code in a.keys + b.keys) {
             val x = a[code]; val y = b[code]
@@ -103,24 +103,24 @@ object Fruehindikator {
     }
 
     // newest month across all countries
-    fun neuesterMonat(laender: Map<String, List<Punkt>>): YearMonth? = laender.values.mapNotNull { it.lastOrNull()?.let(::monat) }.maxOrNull()
+    fun mostRecentMonth(laender: Map<String, List<Punkt>>): YearMonth? = laender.values.mapNotNull { it.lastOrNull()?.let(::monthOf) }.maxOrNull()
 
-    fun frisch(laender: Map<String, List<Punkt>>, jetzt: YearMonth): Boolean =
-        neuesterMonat(laender)?.let { it >= jetzt.minusMonths(2) } == true
+    fun freshOne(laender: Map<String, List<Punkt>>, jetzt: YearMonth): Boolean =
+        mostRecentMonth(laender)?.let { it >= jetzt.minusMonths(2) } == true
 
-    fun veraltet(d: Datensatz?, jetzt: Long): Boolean = d == null || jetzt - d.abgerufen >= GUELTIG_MS || jetzt < d.abgerufen
+    fun isOutdated(d: Datensatz?, jetzt: Long): Boolean = d == null || jetzt - d.abgerufen >= GUELTIG_MS || jetzt < d.abgerufen
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    fun schreiben(d: Datensatz): String = json.encodeToString(Datensatz.serializer(), d)
-    fun lesenGespeichert(text: String): Datensatz? = runCatching { json.decodeFromString(Datensatz.serializer(), text) }.getOrNull()
+    fun writeOut(d: Datensatz): String = json.encodeToString(Datensatz.serializer(), d)
+    fun parseStoredState(text: String): Datensatz? = runCatching { json.decodeFromString(Datensatz.serializer(), text) }.getOrNull()
         ?.takeIf { it.laender.isNotEmpty() }
 
     // ---- Reading
 
     // DBnomics: {"series":{"docs":[{"dimensions":{"REF_AREA":"DEU"},"period":["2026-04",...],"value":[100.8,...]},...]}}.
     // gueltig: the country codes (alpha-3) of the map; groups such as G7 or A5M are dropped. Missing values ("NA") are dropped.
-    fun lesenDbnomics(text: String, gueltig: Set<String>): Map<String, List<Punkt>>? {
+    fun parseDbnomics(text: String, gueltig: Set<String>): Map<String, List<Punkt>>? {
         val docs = runCatching { json.parseToJsonElement(text).jsonObject["series"]?.jsonObject?.get("docs")?.jsonArray }.getOrNull() ?: return null
         val aus = LinkedHashMap<String, List<Punkt>>()
         for (e in docs) {
@@ -140,7 +140,7 @@ object Fruehindikator {
     }
 
     // FRED CSV with several series: header "observation_date,DEULOLITOAASTSAM,...", then first of the month and values (empty = missing).
-    fun lesenFred(csv: String): Map<String, List<Punkt>>? {
+    fun parseFredByCountry(csv: String): Map<String, List<Punkt>>? {
         val zeilen = csv.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
         if (zeilen.size < 2) return null
         val kopf = zeilen[0].split(',').map { it.trim() }
@@ -161,7 +161,7 @@ object Fruehindikator {
 
     // Eurostat ESI (JSON-stat 2.0): dimensions id/size, countries under dimension.geo.category.index, values flat by index.
     // Result per country (alpha-2, Greece EL -> GR); groups such as EU27_2020 or EA20 are dropped.
-    fun lesenEsi(text: String): Map<String, List<Punkt>>? {
+    fun parseEsi(text: String): Map<String, List<Punkt>>? {
         val w = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return null
         val ids = (w["id"] as? JsonArray)?.map { it.jsonPrimitive.content } ?: return null
         val groessen = (w["size"] as? JsonArray)?.map { it.jsonPrimitive.intOrNull ?: return null } ?: return null

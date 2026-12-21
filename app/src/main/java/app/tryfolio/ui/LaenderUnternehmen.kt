@@ -23,11 +23,11 @@ import app.tryfolio.engine.GlobusLand
 import app.tryfolio.engine.HeatmapBeschriftung
 import app.tryfolio.i18n.S
 import app.tryfolio.market.MarketApi
-import app.tryfolio.market.ohneAbbruch
+import app.tryfolio.market.rethrowCancellation
 import kotlinx.coroutines.launch
 
 // Start of the address up to the end of the host, for the source line of exchanges with their own fetch
-private fun herkunft(adresse: String): String {
+private fun originOf(adresse: String): String {
     val i = adresse.indexOf("://")
     if (i < 0) return adresse
     val j = adresse.indexOf('/', i + 3)
@@ -36,25 +36,25 @@ private fun herkunft(adresse: String): String {
 
 // Sections companies (treemap, list, industries) and Wikipedia in the country sheet. The country data is in the country section.
 @Composable
-internal fun LaenderUnternehmen(state: AppState, land: GlobusLand, onOpen: (String) -> Unit) {
+internal fun CountryCompanies(state: AppState, land: GlobusLand, onOpen: (String) -> Unit) {
     val a2 = land.a2
     if (a2.isEmpty()) return
     // [0.78] The remembered state is there immediately: when the sheet comes back after a stock page, the section has its
     // full height right away and the page stays in place
-    var wiki by remember(land) { mutableStateOf(state.globusWikiGemerkt(a2)) }
-    var firmen by remember(land) { mutableStateOf(state.globusFirmenGemerkt(a2)) }
+    var wiki by remember(land) { mutableStateOf(state.cachedGlobeWiki(a2)) }
+    var firmen by remember(land) { mutableStateOf(state.cachedGlobeCompanies(a2)) }
     var firmenGeladen by remember(land) { mutableStateOf(firmen != null) }
     // Counter: after a taken-over page (self-fetch) the companies are read anew
     var neuLaden by remember(land) { mutableStateOf(0) }
     androidx.compose.runtime.LaunchedEffect(land) {
-        ohneAbbruch { state.globusWiki(a2) }.getOrNull()?.let { wiki = it }
+        rethrowCancellation { state.globeWiki(a2) }.getOrNull()?.let { wiki = it }
     }
     androidx.compose.runtime.LaunchedEffect(land, neuLaden) {
-        val neu = ohneAbbruch { state.globusFirmen(a2) }
+        val neu = rethrowCancellation { state.globeCompanies(a2) }
         if (neu.isSuccess || firmen == null) firmen = neu.getOrNull()
         firmenGeladen = true
     }
-    FirmenBlock(state, land, firmen, firmenGeladen, onOpen, onSelbst = { neuLaden++ })
+    CompaniesBlock(state, land, firmen, firmenGeladen, onOpen, onSelbst = { neuLaden++ })
     WikiBlock(wiki)
 }
 
@@ -67,20 +67,20 @@ private fun WikiBlock(w: AppState.GlobusWiki?) {
     val mitLand = w.landArtikel.isNotBlank() && w.landTitel.isNotBlank()
     if (!mitText && !mitLand) return
     // [0.78] Without an economy article and without an economy section there is only the link to the country article
-    LaenderAbschnitt(S.globusWikiTitel, "wiki", startOffen = false) {
+    CountrySection(S.globusWikiTitel, "wiki", startOffen = false) {
         if (mitText) {
-            LbAbsatz(w.text)
+            LbParagraph(w.text)
             Text(
                 S.globusWeiterlesen, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.fillMaxWidth().clickable { artikel = w.titel to w.artikel }.padding(horizontal = 20.dp, vertical = 8.dp),
             )
         }
         if (mitLand) Text(
-            S.globusLaenderartikel(w.landTitel), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary,
+            S.globusCountryArticle(w.landTitel), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.fillMaxWidth().clickable { artikel = w.landTitel to w.landArtikel }.padding(horizontal = 20.dp, vertical = 8.dp),
         )
         // The extract is abridged: title, licence with link and note on the abridgement
-        if (mitText) WikiQuellenMelden(w.artikel, w.titel)
+        if (mitText) ReportWikiSources(w.artikel, w.titel)
     }
     artikel?.let { (titel, adresse) ->
         NewsSheet(
@@ -93,23 +93,23 @@ private fun WikiBlock(w: AppState.GlobusWiki?) {
 // Largest companies: treemap of the listed ones (area market capitalisation, colour daily change), below it the list and the industries
 // as a ring; the unlisted and further companies are expandable.
 @Composable
-private fun FirmenBlock(state: AppState, land: GlobusLand, f: AppState.GlobusFirmen?, geladen: Boolean, onOpen: (String) -> Unit, onSelbst: () -> Unit) {
+private fun CompaniesBlock(state: AppState, land: GlobusLand, f: AppState.GlobusFirmen?, geladen: Boolean, onOpen: (String) -> Unit, onSelbst: () -> Unit) {
     val a2 = land.a2
-    val alle = remember(a2) { state.globusPrivateFirmen(a2) }
+    val alle = remember(a2) { state.globePrivateCompanies(a2) }
     val privat = remember(alle) { alle.filter { it.geprueft } }
     val weitere = remember(alle) { alle.filterNot { it.geprueft } }
-    val hat = remember(a2) { state.globusHatFirmen(a2) }
+    val hat = remember(a2) { state.hasGlobeCompanies(a2) }
     val zeilen = f?.zeilen.orEmpty()
-    if (zeilen.isEmpty() && privat.isEmpty() && weitere.isEmpty() && (geladen || !hat) && app.tryfolio.engine.Boersenlinks.fuer(a2) == null) return
+    if (zeilen.isEmpty() && privat.isEmpty() && weitere.isEmpty() && (geladen || !hat) && app.tryfolio.engine.Boersenlinks.forItem(a2) == null) return
     var info by remember(a2) { mutableStateOf<Pair<String, String>?>(null) }
     var firma by remember(a2) { mutableStateOf<FirmaDaten?>(null) }
-    var mehr by rememberBlatt("firmen.mehr") { false }
+    var mehr by rememberSheetState("firmen.mehr") { false }
     // [0.73] Company without a stock page: sheet with the details; Russian companies show price and history of the Moscow Exchange.
     // With a Yahoo ticker the tap stays on the stock page.
-    fun firmaBlatt(name: String, branche: String, boerse: String, staat: Boolean, wert: Double?, jahr: Int?, kontext: String) {
+    fun openCompanySheet(name: String, branche: String, boerse: String, staat: Boolean, wert: Double?, jahr: Int?, kontext: String) {
         firma = FirmaDaten(name, branche, boerse, staat, wert, jahr, land, kontext)
     }
-    LaenderAbschnitt(S.globusUnternehmenTitel, "firmen") {
+    CountrySection(S.globusUnternehmenTitel, "firmen") {
         if (zeilen.isNotEmpty() || (!geladen && hat)) {
             val t = S.globusBoersennotiert
             Text(
@@ -124,52 +124,52 @@ private fun FirmenBlock(state: AppState, land: GlobusLand, f: AppState.GlobusFir
                 val kacheln = remember(mitWert) {
                     mitWert.map { z ->
                         val k = z.kandidat
-                        FirmaKachel(HeatmapBeschriftung.firmenKuerzel(k.symbol, k.kennung), k.name, z.boersenwert ?: 0.0, z.aenderung, z.kgv) {
-                            val ziel = k.symbol.ifBlank { app.tryfolio.market.KursQuellen.symbolFuerLand(a2, k.kennung).orEmpty() }
+                        FirmaKachel(HeatmapBeschriftung.companyTicker(k.symbol, k.kennung), k.name, z.boersenwert ?: 0.0, z.aenderung, z.kgv) {
+                            val ziel = k.symbol.ifBlank { app.tryfolio.market.KursQuellen.symbolForCountry(a2, k.kennung).orEmpty() }
                             if (ziel.isNotBlank()) oeffnen(ziel)
-                            else firmaBlatt(k.name, k.branche, k.boerse, k.staat, z.boersenwert, z.jahr, S.globusFirmaKeinVerlauf)
+                            else openCompanySheet(k.name, k.branche, k.boerse, k.staat, z.boersenwert, z.jahr, S.globusFirmaKeinVerlauf)
                         }
                     }
                 }
-                FirmenTreemap(kacheln)
+                CompanyTreemap(kacheln)
                 // The heatmap's legend itself names area and colour; only the third line (P/E) needs a sentence
-                if (mitWert.any { HeatmapBeschriftung.kgvWert(it.kgv) != null }) LbHinweis(app.tryfolio.i18n.DiagrammTexte.t("tm.kgv"))
+                if (mitWert.any { HeatmapBeschriftung.validPe(it.kgv) != null }) LbNote(app.tryfolio.i18n.DiagrammTexte.t("tm.kgv"))
             }
             val sichtbar = if (mehr) zeilen else zeilen.take(5)
             // The common year of the market values is stated once above, on the row only a differing one
             val hauptJahr = remember(zeilen) { zeilen.filter { it.boersenwert != null }.mapNotNull { it.jahr }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key }
-            if (hauptJahr != null) LbHinweis(S.globusBoersenwertJahr(hauptJahr))
+            if (hauptJahr != null) LbNote(S.globusMarketCapYear(hauptJahr))
             for ((zi, z) in sichtbar.withIndex()) {
                 val k = z.kandidat
-                FirmaZeile(k.name, k.branche, k.staat, z.boersenwert, z.aenderung, {
-                    val ziel = k.symbol.ifBlank { app.tryfolio.market.KursQuellen.symbolFuerLand(a2, k.kennung).orEmpty() }
+                CompanyRow(k.name, k.branche, k.staat, z.boersenwert, z.aenderung, {
+                    val ziel = k.symbol.ifBlank { app.tryfolio.market.KursQuellen.symbolForCountry(a2, k.kennung).orEmpty() }
                     if (ziel.isNotBlank()) onOpen(ziel)
-                    else firmaBlatt(k.name, k.branche, k.boerse, k.staat, z.boersenwert, z.jahr, S.globusFirmaKeinVerlauf)
+                    else openCompanySheet(k.name, k.branche, k.boerse, k.staat, z.boersenwert, z.jahr, S.globusFirmaKeinVerlauf)
                 }, k.boerse, z.jahr?.takeIf { it != hauptJahr }, trenner = zi > 0)
             }
-            if (zeilen.size > 5) ListenPfeil(mehr, label = if (mehr) S.less else S.bbAlle(zeilen.size)) { mehr = !mehr }
-            if (f?.ohneWerte == true) LbHinweis(S.globusFirmenOhneWerte)
+            if (zeilen.size > 5) ListArrow(mehr, label = if (mehr) S.less else S.bbAll(zeilen.size)) { mehr = !mehr }
+            if (f?.ohneWerte == true) LbNote(S.globusFirmenOhneWerte)
         }
         // Self-loaded page with only one total value
-        f?.gesamt?.let { (wert, quelle) -> LbAbsatz(S.globusBoersenwertGesamt(Fmt.compactMoney(wert), quelle)) }
+        f?.gesamt?.let { (wert, quelle) -> LbParagraph(S.globusMarketCapTotal(Fmt.compactMoney(wert), quelle)) }
         // Exchanges without their own fetch: the price or market page for humans in the built-in browser, like the row of the Federal Foreign Office
         // With self-fetch (only where the app has its own browser) the page opens in the app's browser, the person then takes it over.
-        app.tryfolio.engine.Boersenlinks.fuer(a2)?.let { l ->
+        app.tryfolio.engine.Boersenlinks.forItem(a2)?.let { l ->
             val uri = appLinks()
             val scope = androidx.compose.runtime.rememberCoroutineScope()
             var offen by remember(a2) { mutableStateOf(false) }
-            val imBrowser = l.selbst && app.tryfolio.plattform.quellenImBrowser()
+            val imBrowser = l.selbst && app.tryfolio.plattform.sourcesInBrowser()
             Text(
-                S.globusBoersenKurse(l.name), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary,
+                S.globusExchangePrices(l.name), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.fillMaxWidth().clickable { if (imBrowser) offen = true else runCatching { uri.openUri(l.adresse) } }.padding(horizontal = 20.dp, vertical = 10.dp),
             )
-            if (offen) SelbstSeite(
+            if (offen) InAppPage(
                 l, onZu = { offen = false },
                 onSeite = { html ->
                     offen = false
                     scope.launch {
-                        val n = state.globusSelbstUebernehmen(a2, html)
-                        state.showToast(if (n < 0) S.globusSelbstLeer else S.globusSelbstFertig(n))
+                        val n = state.adoptScrapedGlobePage(a2, html)
+                        state.showToast(if (n < 0) S.globusSelbstLeer else S.globusSelfLoadDone(n))
                         if (n >= 0) onSelbst()
                     }
                 },
@@ -177,53 +177,53 @@ private fun FirmenBlock(state: AppState, land: GlobusLand, f: AppState.GlobusFir
         }
         // Industries: share of the largest industries in the market capitalisation of the covered companies as a ring
         f?.branchen?.takeIf { it.isNotEmpty() }?.let { b ->
-            LaenderAbschnitt(S.globusBranchenTitel, "branchen", tief = true) {
+            CountrySection(S.globusBranchenTitel, "branchen", tief = true) {
                 val rest = 100.0 - b.sumOf { it.anteil * 100 }
                 val teile = b.mapIndexed { i, a ->
-                    RingTeil(S.industryName(a.branche), a.anteil * 100, Kategorie.farbe(i), Fmt.pct(a.anteil * 100, 1)) {
-                        info = S.industryName(a.branche) to S.globusInfoBranchen(f.branchenFirmen)
+                    RingTeil(S.industryName(a.branche), a.anteil * 100, Kategorie.colorFor(i), Fmt.pct(a.anteil * 100, 1)) {
+                        info = S.industryName(a.branche) to S.globusInfoSectors(f.branchenFirmen)
                     }
                 }.toMutableList()
                 if (rest >= 2.0) teile += RingTeil(S.lbUebrige, rest, MaterialTheme.colorScheme.outlineVariant, Fmt.pct(rest, 1))
-                RingDiagramm(teile)
+                RingChart(teile)
             }
         }
-        if (privat.isNotEmpty()) LaenderAbschnitt(S.globusNichtBoersennotiert, "firmen-privat", startOffen = false, tief = true) {
-            for ((zi, p) in privat.withIndex()) FirmaZeile(p.name, p.branche, p.staat, null, null, { firmaBlatt(p.name, p.branche, "", p.staat, null, null, S.globusInfoNichtGelistet) }, trenner = zi > 0)
-            LbHinweis(S.globusInfoNichtGelistet)
+        if (privat.isNotEmpty()) CountrySection(S.globusNichtBoersennotiert, "firmen-privat", startOffen = false, tief = true) {
+            for ((zi, p) in privat.withIndex()) CompanyRow(p.name, p.branche, p.staat, null, null, { openCompanySheet(p.name, p.branche, "", p.staat, null, null, S.globusInfoNichtGelistet) }, trenner = zi > 0)
+            LbNote(S.globusInfoNichtGelistet)
         }
-        if (weitere.isNotEmpty()) LaenderAbschnitt(S.globusWeitereFirmen, "firmen-weitere", startOffen = false, tief = true) {
-            for ((zi, p) in weitere.withIndex()) FirmaZeile(p.name, p.branche, false, null, null, { firmaBlatt(p.name, p.branche, "", false, null, null, S.globusInfoWeitere) }, trenner = zi > 0)
-            LbHinweis(S.globusInfoWeitere)
+        if (weitere.isNotEmpty()) CountrySection(S.globusWeitereFirmen, "firmen-weitere", startOffen = false, tief = true) {
+            for ((zi, p) in weitere.withIndex()) CompanyRow(p.name, p.branche, false, null, null, { openCompanySheet(p.name, p.branche, "", false, null, null, S.globusInfoWeitere) }, trenner = zi > 0)
+            LbNote(S.globusInfoWeitere)
         }
         val quellen = ArrayList<Pair<String, String>>()
-        if (f?.yahoo == true) quellen += LaenderQuellen.yahoo()
+        if (f?.yahoo == true) quellen += LaenderQuellen.yahooFeedUrl()
         if (f?.moex == true) quellen += S.boerseMoskau to "https://www.moex.com/"
         f?.quellen?.forEach { q ->
             val bf = app.tryfolio.engine.Boersenfeeds
-            val url = bf.quellenFuer(a2).firstOrNull { it.name == q }?.adresse ?: when (q) {
+            val url = bf.sourcesBelongingTo(a2).firstOrNull { it.name == q }?.adresse ?: when (q) {
                 bf.DHAKA_NAME -> "https://www.dse.com.bd/"
                 bf.CHITTAGONG_NAME -> "https://www.cse.com.bd/"
-                else -> app.tryfolio.engine.Boersenlinks.fuer(a2)?.adresse
+                else -> app.tryfolio.engine.Boersenlinks.forItem(a2)?.adresse
             }
-            if (url != null) quellen += q to herkunft(url)
+            if (url != null) quellen += q to originOf(url)
         }
-        if (f?.wikidata == true) quellen += LaenderQuellen.wikipedia()
+        if (f?.wikidata == true) quellen += LaenderQuellen.wikipediaOf()
         if (f?.wikidata == true || privat.isNotEmpty() || weitere.isNotEmpty() || zeilen.isNotEmpty()) quellen += LaenderQuellen.wikidata()
-        QuellenLeiste(quellen.distinctBy { it.first })
+        SourceBar(quellen.distinctBy { it.first })
     }
-    info?.let { (t, x) -> MarktInfoBlatt(t, x) { info = null } }
-    firma?.let { FirmaBlatt(state, it) { firma = null } }
+    info?.let { (t, x) -> MarketInfoSheet(t, x) { info = null } }
+    firma?.let { CompanyInfoSheet(state, it) { firma = null } }
 }
 
 // One company: name, below it exchange, industry and state company; on the right market capitalisation and daily change at the height of the first
 // line. Name and addition are shown in full and wrap if space is short. Without onClick not tappable.
 @Composable
-private fun FirmaZeile(name: String, branche: String, staat: Boolean, wert: Double?, aenderung: Double?, onClick: (() -> Unit)?, boerse: String = "", jahr: Int? = null, trenner: Boolean = false) {
+private fun CompanyRow(name: String, branche: String, staat: Boolean, wert: Double?, aenderung: Double?, onClick: (() -> Unit)?, boerse: String = "", jahr: Int? = null, trenner: Boolean = false) {
     val signal = LocalSignal.current
     val zusatz = listOfNotNull(boerse.takeIf { it.isNotBlank() }, branche.takeIf { it.isNotBlank() }?.let { S.industryName(it) }, S.globusStaatsfirma.takeIf { staat }).joinToString(", ")
     // Name and addition are shown in full and wrap as needed; the value stays on the right at the height of the first line
-    MitTrenner(trenner) { Row(
+    WithDivider(trenner) { Row(
         Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(horizontal = 20.dp, vertical = 8.dp),
         verticalAlignment = Alignment.Top,
     ) {
@@ -247,7 +247,7 @@ private fun FirmaZeile(name: String, branche: String, staat: Boolean, wert: Doub
 // Page of an exchange in the app's browser (self-fetch): the person operates the page themselves, including any check by the page, and then taps
 // "Seite uebernehmen" (take over page); the app reads the loaded HTML. Nothing is solved automatically or loaded in the background.
 @Composable
-internal fun SelbstSeite(l: app.tryfolio.engine.Boersenlinks.Link, onZu: () -> Unit, onSeite: (String) -> Unit) {
+internal fun InAppPage(l: app.tryfolio.engine.Boersenlinks.Link, onZu: () -> Unit, onSeite: (String) -> Unit) {
     androidx.compose.ui.window.Dialog(
         onDismissRequest = onZu,
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
@@ -256,7 +256,7 @@ internal fun SelbstSeite(l: app.tryfolio.engine.Boersenlinks.Link, onZu: () -> U
             Column(Modifier.fillMaxSize()) {
                 ScreenHeader(l.name, null, onBack = onZu)
                 Text(S.globusSelbstHinweis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
-                app.tryfolio.plattform.QuellenBrowser(
+                app.tryfolio.plattform.SourcesBrowser(
                     l.adresse, listOf("html"), "", Modifier.weight(1f).fillMaxWidth(),
                     onDatei = { _, daten -> onSeite(daten.toString(Charsets.UTF_8)) },
                     onFehler = onZu,

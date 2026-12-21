@@ -17,7 +17,7 @@ object LeserWerbeSperre {
     )
 
     // Whether the host (or a subdomain of it) is blocked.
-    fun gesperrt(host: String?): Boolean {
+    fun isBlocked(host: String?): Boolean {
         val h = host?.lowercase()?.trimEnd('.') ?: return false
         if (h.isEmpty()) return false
         var teil = h
@@ -30,5 +30,5 @@ object LeserWerbeSperre {
     }
 
     // Whether a request is blocked: only with blocking switched on.
-    fun sperrtAnfrage(host: String?): Boolean = aktiv && gesperrt(host)
+    fun blocksRequest(host: String?): Boolean = aktiv && isBlocked(host)
 }

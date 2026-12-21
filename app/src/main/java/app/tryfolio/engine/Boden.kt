@@ -31,19 +31,19 @@ object Boden {
     const val VIX_NAHE = 20.0
 
     // Price-earnings ratio of the S&P 500: met below 10 (single digit at the lows of 1974 and 1982), near below 14.
-    fun kgv(pe: Double?): Zeichen? = pe?.takeIf { it.isFinite() && it > 0 }?.let {
+    fun priceEarningsOrNull(pe: Double?): Zeichen? = pe?.takeIf { it.isFinite() && it > 0 }?.let {
         Zeichen(KGV, it, if (it < KGV_ERFUELLT) Lage.ERFUELLT else if (it < KGV_NAHE) Lage.NAHE else Lage.FERN)
     }
 
     // Earnings yield of stocks minus yield of ten-year US bonds in percentage points (Blasen.praemie): met from 5,
     // near from 3.
-    fun praemie(punkte: Double?): Zeichen? = punkte?.takeIf { it.isFinite() }?.let {
+    fun premiumOf(punkte: Double?): Zeichen? = punkte?.takeIf { it.isFinite() }?.let {
         Zeichen(PRAEMIE, it, if (it >= PRAEMIE_ERFUELLT) Lage.ERFUELLT else if (it >= PRAEMIE_NAHE) Lage.NAHE else Lage.FERN)
     }
 
     // Change of the last price against the price tage days earlier in percent. kurse: (time in ms, close), oldest
     // first. Null if the series does not reach back that far (the comparison price may be at most ten days older).
-    fun veraenderung(kurse: List<Pair<Long, Double>>, tage: Int): Double? {
+    fun changeBetween(kurse: List<Pair<Long, Double>>, tage: Int): Double? {
         val letzter = kurse.lastOrNull()?.takeIf { it.second > 0 } ?: return null
         val ziel = letzter.first - tage * 86_400_000L
         val alt = kurse.lastOrNull { it.first <= ziel }?.takeIf { ziel - it.first <= 10 * 86_400_000L && it.second > 0 } ?: return null
@@ -52,7 +52,7 @@ object Boden {
 
     // Index decline: met with at least 30 % loss over twelve months or around a third over two years,
     // near from 20 % loss in one of the two periods. Null without the twelve-month value.
-    fun rueckgang(jahr: Double?, zweiJahre: Double?): Zeichen? {
+    fun declineOf(jahr: Double?, zweiJahre: Double?): Zeichen? {
         val a = jahr?.takeIf { it.isFinite() } ?: return null
         val b = zweiJahre?.takeIf { it.isFinite() }
         val lage = when {
@@ -64,7 +64,7 @@ object Boden {
     }
 
     // Volatility: VIX met from 30, near from 20 (the same thresholds as the early warning sign).
-    fun schwankung(vix: Double?): Zeichen? = vix?.takeIf { it.isFinite() && it > 0 }?.let {
+    fun fluctuationOf(vix: Double?): Zeichen? = vix?.takeIf { it.isFinite() && it > 0 }?.let {
         Zeichen(SCHWANKUNG, it, if (it >= VIX_ERFUELLT) Lage.ERFUELLT else if (it >= VIX_NAHE) Lage.NAHE else Lage.FERN)
     }
 
@@ -74,7 +74,7 @@ object Boden {
 
     // Overall picture: "many" from three met signals, "some" from one met or two near, otherwise none.
     // Null with fewer than three signals.
-    fun gesamt(liste: List<Zeichen>): Stufe? {
+    fun overallOf(liste: List<Zeichen>): Stufe? {
         if (liste.size < MINDESTENS) return null
         val erfuellt = liste.count { it.lage == Lage.ERFUELLT }
         val nahe = liste.count { it.lage == Lage.NAHE }
@@ -86,7 +86,7 @@ object Boden {
     }
 
     // Signals in display order from the loaded quantities; what is missing is missing.
-    fun zeichen(pe: Double?, praemie: Double?, index: List<Pair<Long, Double>>, vix: Double?): List<Zeichen> = listOfNotNull(
-        kgv(pe), praemie(praemie), rueckgang(veraenderung(index, 365), veraenderung(index, 730)), schwankung(vix),
+    fun signsOf(pe: Double?, praemie: Double?, index: List<Pair<Long, Double>>, vix: Double?): List<Zeichen> = listOfNotNull(
+        priceEarningsOrNull(pe), premiumOf(praemie), declineOf(changeBetween(index, 365), changeBetween(index, 730)), fluctuationOf(vix),
     )
 }

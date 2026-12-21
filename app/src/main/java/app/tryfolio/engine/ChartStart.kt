@@ -11,25 +11,25 @@ object ChartStart {
 
     // Identifier of the venues the daily chart's response is built from: home venue and German secondary listing.
     // The same identifier is on the stored series (Series.platz) and on the expected response.
-    fun platz(heimat: String, zweit: String?): String = heimat + "|" + (zweit ?: "")
+    fun placeFor(heimat: String, zweit: String?): String = heimat + "|" + (zweit ?: "")
 
     // May the stored series be drawn immediately? Outside the daily chart always. In the daily chart the identifier of the
     // venues must match the expected response (without an identifier, e.g. from an old state, never) and the day must be the
     // current one: freshly stored, or no new trading day possible yet (ChartTag).
-    fun zeigbar(serie: Series, frisch: Boolean, erwarteterPlatz: String, tageschart: Boolean, jetzt: Long, zone: ZoneId): Boolean {
+    fun isDisplayable(serie: Series, frisch: Boolean, erwarteterPlatz: String, tageschart: Boolean, jetzt: Long, zone: ZoneId): Boolean {
         if (!tageschart) return true
         if (serie.platz.isEmpty() || serie.platz != erwarteterPlatz) return false
-        return frisch || !ChartTag.neuerTagMoeglich(serie, jetzt, zone)
+        return frisch || !ChartTag.isNewDayPossible(serie, jetzt, zone)
     }
 
     // May the preliminary series of the home venue (without secondary listing) be drawn? Only into an empty chart and only while the
     // home venue is in regular trading: then it leads the final series, the secondary listing only adds the time before and after.
     // Outside the session (pre-market, after the close) the German listing often leads with a different level and density,
     // the preliminary series would be replaced on arrival.
-    fun vorabZeigen(gezeigt: Series, heimatHandeltRegulaer: Boolean): Boolean = gezeigt.candles.isEmpty() && heimatHandeltRegulaer
+    fun showsPreview(gezeigt: Series, heimatHandeltRegulaer: Boolean): Boolean = gezeigt.candles.isEmpty() && heimatHandeltRegulaer
 
     // Whether the home venue is in regular trading, derived from the price: session open and the price is not from another listing.
-    fun heimatHandelt(marktStatus: String, andererPlatz: String): Boolean =
+    fun isHomeTrading(marktStatus: String, andererPlatz: String): Boolean =
         marktStatus.equals("REGULAR", ignoreCase = true) && andererPlatz.isBlank()
 
     enum class Wechsel {
@@ -43,7 +43,7 @@ object ChartStart {
 
     // How does neu replace the shown series alt? Continuation means: all candles of alt except the last (which is still growing) stand
     // unchanged at the start of neu, with the same time axis.
-    fun wechsel(alt: Series, neu: Series): Wechsel {
+    fun changeOver(alt: Series, neu: Series): Wechsel {
         if (alt.candles.isEmpty() || neu.candles.isEmpty()) return if (alt == neu) Wechsel.KEINER else Wechsel.SOFORT
         if (alt.candles == neu.candles && alt.dayStart == neu.dayStart && alt.dayEnd == neu.dayEnd) return Wechsel.KEINER
         val gleicheAchse = alt.dayStart == neu.dayStart && alt.dayEnd == neu.dayEnd
@@ -65,9 +65,9 @@ object ChartStart {
 
     // standZeit: exchange time of the remembered price (otherwise time of the fetch). Daily percent and reference price belong to the day
     // of this price, so never mix them with today's price.
-    fun kopf(standZeit: Long, jetzt: Long, zone: ZoneId, laedt: Boolean): KopfZeige {
-        fun tag(t: Long) = Instant.ofEpochMilli(t).atZone(zone).toLocalDate()
-        if (standZeit > 0 && tag(standZeit) == tag(jetzt)) return KopfZeige.ALLES
+    fun headerOf(standZeit: Long, jetzt: Long, zone: ZoneId, laedt: Boolean): KopfZeige {
+        fun dayOf(t: Long) = Instant.ofEpochMilli(t).atZone(zone).toLocalDate()
+        if (standZeit > 0 && dayOf(standZeit) == dayOf(jetzt)) return KopfZeige.ALLES
         return if (laedt) KopfZeige.NICHTS else KopfZeige.OHNE_PROZENT
     }
 }

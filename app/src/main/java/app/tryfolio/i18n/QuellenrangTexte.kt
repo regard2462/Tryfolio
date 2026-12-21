@@ -20,14 +20,14 @@ object QuellenrangTexte {
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, w.toList())
 
     // All keys of one language (the test compares both languages)
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
-    fun datenart(a: Datenart, deutsch: Boolean = I18n.lang == Lang.DE): String = text(deutsch, "art." + a.name.lowercase())
+    fun dataKindText(a: Datenart, deutsch: Boolean = I18n.lang == Lang.DE): String = text(deutsch, "art." + a.name.lowercase())
 
-    fun klasse(k: Klasse, deutsch: Boolean = I18n.lang == Lang.DE): String = text(deutsch, "klasse." + k.name.lowercase())
+    fun classFor(k: Klasse, deutsch: Boolean = I18n.lang == Lang.DE): String = text(deutsch, "klasse." + k.name.lowercase())
 
     // Condition in plain language; empty for "immer"
-    fun bedingung(b: Bedingung, deutsch: Boolean = I18n.lang == Lang.DE): String = when (b) {
+    fun sourceCondition(b: Bedingung, deutsch: Boolean = I18n.lang == Lang.DE): String = when (b) {
         Bedingung.IMMER -> ""
         else -> text(deutsch, "bed." + b.name.lowercase())
     }
@@ -43,8 +43,8 @@ object QuellenrangTexte {
     }
 
     // For Yahoo: the sources the prices fall back to, with a note on one's own key
-    fun ersatzListe(deutsch: Boolean = I18n.lang == Lang.DE): List<String> = Quellenrang.ersatzFuerKurse().map {
-        if (it.zugang == Quellenrang.Zugang.SCHLUESSEL) text(deutsch, "mitschluessel", listOf(it.anzeige(deutsch))) else it.anzeige(deutsch)
+    fun fallbackList(deutsch: Boolean = I18n.lang == Lang.DE): List<String> = Quellenrang.priceFallbackSources().map {
+        if (it.zugang == Quellenrang.Zugang.SCHLUESSEL) text(deutsch, "mitschluessel", listOf(it.displayOf(deutsch))) else it.displayOf(deutsch)
     }
 
     private val DE = mapOf(

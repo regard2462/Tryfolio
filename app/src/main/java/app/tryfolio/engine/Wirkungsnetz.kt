@@ -27,7 +27,7 @@ object Wirkungsnetz {
     }
 
     // Which factor of price sensitivity matches an influencing factor; null if none matches
-    fun faktorFuer(groesse: String): Empfindlichkeit.Faktor? = when (groesse) {
+    fun factorFor(groesse: String): Empfindlichkeit.Faktor? = when (groesse) {
         "zins" -> Empfindlichkeit.Faktor.ZINS10J
         "oel" -> Empfindlichkeit.Faktor.OEL
         "dollar" -> Empfindlichkeit.Faktor.DOLLAR
@@ -39,14 +39,14 @@ object Wirkungsnetz {
     }
 
     // Measured direction of a security against a factor: only with a documented relationship
-    fun gemessen(e: Empfindlichkeit.Ergebnis?, groesse: String): Int? {
-        val f = faktorFuer(groesse) ?: return null
+    fun measuredDirection(e: Empfindlichkeit.Ergebnis?, groesse: String): Int? {
+        val f = factorFor(groesse) ?: return null
         val k = e?.koeffizienten?.firstOrNull { it.faktor == f && it.urteil == Empfindlichkeit.Urteil.BELEGT } ?: return null
         return if (k.wert > 0) 1 else -1
     }
 
     // Entry of a factor; null if it is unknown or expired. depot: positions with share, watchlist: without.
-    fun eintrag(
+    fun entryFor(
         i: Einflussverzeichnis.Index, id: String, depot: List<Bestand>, watchlist: List<Bestand>,
         messungen: Map<String, Empfindlichkeit.Ergebnis>, heute: Long,
         // [0.88, Nr. 18] Revenue per country from the annual report (symbol to year and shares): a country also affects companies that
@@ -58,47 +58,47 @@ object Wirkungsnetz {
             val a2 = id.removePrefix("land:")
             val land = Einflussverzeichnis.Groesse(id, Typ.LAND, "", "", "", "", 0L, 0L)
             val kante = Einflussverzeichnis.Kante(id, Einflussverzeichnis.Ziel(Einflussverzeichnis.ZielArt.LAND, a2), Einflussverzeichnis.Art.ABGELEITET, 0, "Sitz oder Taetigkeitsland des Werts", 0L, 0L)
-            fun dort(b: List<Bestand>) = b.mapNotNull { x ->
+            fun holdingsThere(b: List<Bestand>) = b.mapNotNull { x ->
                 val u = umsatz[x.wert.symbol]?.let { (jahr, m) -> (m[a2] ?: 0.0).takeIf { it >= PolitikWirkung0912.MIN_UMSATZ }?.let { jahr to it } }
                 when {
                     u != null -> {
-                        fun beleg(de: Boolean) = app.tryfolio.i18n.Politik0912Texte.text(de, "beleg.land", landName(a2, de), PolitikWirkung0912.prozent(u.second), u.first.toString())
-                        Wirkung(x, Einflussverzeichnis.Kante(id, kante.ziel, Einflussverzeichnis.Art.ABGELEITET, 0, beleg(true), 0L, 0L, belegEn = beleg(false)), null)
+                        fun evidenceOf(de: Boolean) = app.tryfolio.i18n.Politik0912Texte.text(de, "beleg.land", landName(a2, de), PolitikWirkung0912.percentOf(u.second), u.first.toString())
+                        Wirkung(x, Einflussverzeichnis.Kante(id, kante.ziel, Einflussverzeichnis.Art.ABGELEITET, 0, evidenceOf(true), 0L, 0L, belegEn = evidenceOf(false)), null)
                     }
                     x.wert.land == a2 || x.wert.sitz == a2 -> Wirkung(x, kante, null)
                     else -> null
                 }
             }.sortedByDescending { it.bestand.gewicht }
-            return Eintrag(land, listOf(a2), emptyList(), dort(depot), dort(watchlist), emptyList())
+            return Eintrag(land, listOf(a2), emptyList(), holdingsThere(depot), holdingsThere(watchlist), emptyList())
         }
         val g = i.groessen[id] ?: return null
         if (g.ablauf != 0L && g.ablauf < heute) return null
-        val kanten = Einflussverzeichnis.kantenVon(i, id, heute)
-        fun wirkungen(b: List<Bestand>) = Einflussverzeichnis.imDepot(i, id, b, heute).map {
-            Wirkung(it.bestand, it.kante, gemessen(messungen[it.bestand.wert.symbol], id))
+        val kanten = Einflussverzeichnis.edgesFrom(i, id, heute)
+        fun effects(b: List<Bestand>) = Einflussverzeichnis.affectsPortfolio(i, id, b, heute).map {
+            Wirkung(it.bestand, it.kante, measuredDirection(messungen[it.bestand.wert.symbol], id))
         }
         return Eintrag(
-            g, Einflussverzeichnis.laender(i, id, heute), Einflussverzeichnis.branchen(i, id, heute),
-            wirkungen(depot), wirkungen(watchlist),
+            g, Einflussverzeichnis.countriesOf(i, id, heute), Einflussverzeichnis.sectorsOf(i, id, heute),
+            effects(depot), effects(watchlist),
             kanten.map { it.beleg }.filter { it.isNotBlank() }.distinct(),
         )
     }
 
     // Order of the overview: factors with hits in the portfolio first (by portfolio share), then watchlist, then by type
-    fun uebersicht(
+    fun overviewOf(
         i: Einflussverzeichnis.Index, depot: List<Bestand>, watchlist: List<Bestand>, messungen: Map<String, Empfindlichkeit.Ergebnis>, heute: Long,
     ): List<Eintrag> =
-        i.groessen.keys.mapNotNull { eintrag(i, it, depot, watchlist, messungen, heute) }
+        i.groessen.keys.mapNotNull { entryFor(i, it, depot, watchlist, messungen, heute) }
             .filter { it.groesse.typ != Typ.ROHSTOFF || it.treffer > 0 }
             .sortedWith(compareByDescending<Eintrag> { it.depotAnteil }.thenByDescending { it.watchlist.size }.thenBy { it.groesse.typ.ordinal }.thenBy { it.groesse.id })
 
     // [0.75] Expired factors (without a new einfluss.json): the overview hides them and names count and expiry.
-    fun ausgeblendet(i: Einflussverzeichnis.Index, heute: Long): Pair<Int, Long>? = Einflussverzeichnis.abgelaufeneGroessen(i, heute)
+    fun isHiddenByAge(i: Einflussverzeichnis.Index, heute: Long): Pair<Int, Long>? = Einflussverzeichnis.expiredDrivers(i, heute)
 
     // [0.75] Expiry (days since 1970) of a single factor if it has passed; otherwise null
-    fun abgelaufen(i: Einflussverzeichnis.Index, id: String, heute: Long): Long? =
+    fun isExpired(i: Einflussverzeichnis.Index, id: String, heute: Long): Long? =
         i.groessen[id]?.ablauf?.takeIf { it != 0L && it < heute }
 
     // Factors that hit at least one position
-    fun mitTreffern(e: List<Eintrag>): List<Eintrag> = e.filter { it.treffer > 0 }
+    fun withHits(e: List<Eintrag>): List<Eintrag> = e.filter { it.treffer > 0 }
 }

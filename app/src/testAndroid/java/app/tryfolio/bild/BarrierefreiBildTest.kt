@@ -18,31 +18,31 @@ import org.junit.Test
  */
 class BarrierefreiBildTest : BildTestBasis() {
 
-    private fun lauf(name: String, szene: String, mitUrteilen: Boolean = false, inhalt: @Composable () -> Unit) {
+    private fun runOnce(name: String, szene: String, mitUrteilen: Boolean = false, inhalt: @Composable () -> Unit) {
         val gefunden = ArrayList<String>()
-        pruefen(varianten = Varianten.barrierefrei, inhalt = { inhalt() }) { v ->
-            gefunden += barrierefreiheit(szene, v)
-            if (mitUrteilen) gefunden += hinweisKeineAnlageberatung(szene, v)
-            pruefBildSpeichern(szene, v)
+        verify(varianten = Varianten.barrierefrei, inhalt = { inhalt() }) { v ->
+            gefunden += accessibilityFindings(szene, v)
+            if (mitUrteilen) gefunden += noInvestmentAdviceFindings(szene, v)
+            saveCheckImage(szene, v)
         }
-        barrierefreiAbschliessen(name, listOf(szene), gefunden)
+        finishAccessibilityRun(name, listOf(szene), gefunden)
     }
 
     @Test
-    fun politikKachelnUndVermoegen() = lauf("BarrierefreiPolitik", "politik") { Szenen.Politik() }
+    fun politicsTilesAndNetWorth() = runOnce("BarrierefreiPolitik", "politik") { Szenen.Politik() }
 
     @Test
-    fun einschaetzungenImUeberblick() = lauf("BarrierefreiSignale", "signale", mitUrteilen = true) { Szenen.Signale() }
+    fun assessmentsInOverview() = runOnce("BarrierefreiSignale", "signale", mitUrteilen = true) { Szenen.Signale() }
 
     @Test
-    fun einschaetzungenMitSondersatz() {
+    fun assessmentsWithSpecialSentence() {
         val sonder = Widerspruch.Sonder(
             arten = setOf(Widerspruch.Art.VERLUSTJAHR), jahr = 2024, letzter = -120.0, median = 300.0, unterMedian = 1.4,
             abschreibungen = true, betriebsgewinn = true, vorjahre = 5,
         )
-        lauf("BarrierefreiSignaleSonder", "signale_sonder", mitUrteilen = true) { Szenen.Signale(sonder, Runde7bTexte.t("a.hinweis.ohneModelle")) }
+        runOnce("BarrierefreiSignaleSonder", "signale_sonder", mitUrteilen = true) { Szenen.Signale(sonder, Runde7bTexte.t("a.hinweis.ohneModelle")) }
     }
 
     @Test
-    fun leisteDerWertpapierseite() = lauf("BarrierefreiLeiste", "leiste") { Szenen.LeisteAlle() }
+    fun securityPageBar() = runOnce("BarrierefreiLeiste", "leiste") { Szenen.AllTradeBarScenes() }
 }

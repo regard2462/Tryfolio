@@ -63,7 +63,7 @@ internal class ZKnoten(
     // Logo of the parent for subsidiaries without their own ticker (slightly toned down); null: own logo or letter field
     val erbSymbol: String? = null, val erbDomain: String? = null,
 ) {
-    fun enthaelt(px: Float, py: Float): Boolean = abs(px - x) <= b / 2f && abs(py - y) <= h / 2f
+    fun containsAny(px: Float, py: Float): Boolean = abs(px - x) <= b / 2f && abs(py - y) <= h / 2f
 }
 
 internal class ZKante(
@@ -72,7 +72,7 @@ internal class ZKante(
     // Preferred place of the label on the edge (fraction of the length): parallel edges get different places
     val t0: Float = 0.5f,
 ) {
-    fun enthaelt(px: Float, py: Float, rand: Float): Boolean {
+    fun containsAny(px: Float, py: Float, rand: Float): Boolean {
         if (label != null && abs(px - mx) <= lb / 2f + rand && abs(py - my) <= lh / 2f + rand) return true
         // Close to the line
         val dx = x2 - x1; val dy = y2 - y1
@@ -91,8 +91,8 @@ internal class ZNetz(val knoten: List<ZKnoten>, val kanten: List<ZKante>) {
     val oben: Float get() = minOf(knoten.minOfOrNull { it.y - it.h / 2f } ?: 0f, kanten.filter { it.label != null }.minOfOrNull { it.my - it.lh / 2f } ?: Float.MAX_VALUE)
     val unten: Float get() = maxOf(knoten.maxOfOrNull { it.y + it.h / 2f } ?: 0f, kanten.filter { it.label != null }.maxOfOrNull { it.my + it.lh / 2f } ?: -Float.MAX_VALUE)
 
-    fun knotenAn(px: Float, py: Float): ZKnoten? = knoten.lastOrNull { it.enthaelt(px, py) }
-    fun kanteAn(px: Float, py: Float, rand: Float): ZKante? = kanten.lastOrNull { it.enthaelt(px, py, rand) }
+    fun nodeAt(px: Float, py: Float): ZKnoten? = knoten.lastOrNull { it.containsAny(px, py) }
+    fun edgeAt(px: Float, py: Float, rand: Float): ZKante? = kanten.lastOrNull { it.containsAny(px, py, rand) }
 }
 
 internal class ZFarben(
@@ -105,7 +105,7 @@ internal class ZSchrift(val messer: TextMeasurer, val knoten: TextStyle, val per
 // Measure text: the name wraps at word boundaries, never cut off. maxBox: largest width of the whole box in px (null: no
 // limit other than the default width of the name), the name then wraps earlier; a single word stays whole. logo: companies
 // and funds with a logo.
-internal fun messeKnoten(s: ZSchrift, g: Netz.Graph, id: String, maxBox: Float? = null, logo: Boolean = true): ZGroesse {
+internal fun measureNode(s: ZSchrift, g: Netz.Graph, id: String, maxBox: Float? = null, logo: Boolean = true): ZGroesse {
     val k = g.knoten[id]
     val person = k?.typ == Netz.Typ.PERSON
     val mitLogo = logo && (k?.typ == Netz.Typ.FIRMA || k?.typ == Netz.Typ.FONDS)
@@ -126,7 +126,7 @@ internal fun messeKnoten(s: ZSchrift, g: Netz.Graph, id: String, maxBox: Float? 
 }
 
 // Intersection of the line from the centre of a box to the target with the edge of the box
-private fun rand(cx: Float, cy: Float, b: Float, h: Float, tx: Float, ty: Float): Offset {
+private fun binEdge(cx: Float, cy: Float, b: Float, h: Float, tx: Float, ty: Float): Offset {
     val dx = tx - cx; val dy = ty - cy
     if (dx == 0f && dy == 0f) return Offset(cx, cy)
     val t = minOf(if (dx != 0f) b / 2f / abs(dx) else Float.MAX_VALUE, if (dy != 0f) h / 2f / abs(dy) else Float.MAX_VALUE)
@@ -135,10 +135,10 @@ private fun rand(cx: Float, cy: Float, b: Float, h: Float, tx: Float, ty: Float)
 
 // Subsidiaries without their own ticker inherit the parent's logo if the parent is in the network and has a ticker (or a domain).
 // The nearest parent via subsidiary edges counts (at most four levels), the starting company counts like any parent with a logo.
-internal fun logoErben(g: Netz.Graph, ids: List<String>, kanten: List<Netz.Kante>, start: String?): Map<String, Netz.Knoten> {
+internal fun inheritLogos(g: Netz.Graph, ids: List<String>, kanten: List<Netz.Kante>, start: String?): Map<String, Netz.Knoten> {
     val dabei = ids.toSet()
     val muetter = kanten.filter { it.art == Netz.Art.TOCHTER && it.von in dabei && it.nach in dabei && it.von != it.nach }.groupBy({ it.nach }, { it.von })
-    fun eigen(id: String): Netz.Knoten? = g.knoten[id]?.takeIf { it.typ == Netz.Typ.FIRMA && it.symbol != null }
+    fun crisisOwnReturn(id: String): Netz.Knoten? = g.knoten[id]?.takeIf { it.typ == Netz.Typ.FIRMA && it.symbol != null }
     val erg = HashMap<String, Netz.Knoten>()
     for (id in ids) {
         val k = g.knoten[id] ?: continue
@@ -148,7 +148,7 @@ internal fun logoErben(g: Netz.Graph, ids: List<String>, kanten: List<Netz.Kante
         var gefunden: Netz.Knoten? = null
         for (tiefe in 1..4) {
             val next = stufe.flatMap { muetter[it].orEmpty() }.filter { gesehen.add(it) }.sortedBy { if (it == start) 0 else 1 }
-            gefunden = next.firstNotNullOfOrNull { eigen(it) }
+            gefunden = next.firstNotNullOfOrNull { crisisOwnReturn(it) }
             if (gefunden != null || next.isEmpty()) break
             stufe = next
         }
@@ -159,11 +159,11 @@ internal fun logoErben(g: Netz.Graph, ids: List<String>, kanten: List<Netz.Kante
 
 // Builds the drawing: boxes at their places, edges (parallel edges offset) with label.
 // kreis: edges (id) of the highlighted cycles; null: no highlighting.
-internal fun baueNetz(
+internal fun buildNet(
     s: ZSchrift, g: Netz.Graph, ids: List<String>, kanten: List<Netz.Kante>, pos: Map<String, NetzLayout.Punkt>, groessen: Map<String, ZGroesse>,
     start: String?, mehr: Set<String>, kreis: Set<String>?, heute: String, mitBeschriftung: Boolean,
 ): ZNetz {
-    val erbe = logoErben(g, ids, kanten, start)
+    val erbe = inheritLogos(g, ids, kanten, start)
     val kn = ids.mapNotNull { id ->
         val p = pos[id] ?: return@mapNotNull null
         val gr = groessen[id] ?: return@mapNotNull null
@@ -183,10 +183,10 @@ internal fun baueNetz(
             val l = maxOf(sqrt(dx * dx + dy * dy), 1f)
             val versatz = (i - (liste.size - 1) / 2f) * 30f * s.dichte
             val ox = -dy / l * versatz; val oy = dx / l * versatz
-            val p1 = rand(a.x, a.y, a.b, a.h, b.x + ox, b.y + oy)
-            val p2 = rand(b.x, b.y, b.b, b.h, a.x + ox, a.y + oy)
+            val p1 = binEdge(a.x, a.y, a.b, a.h, b.x + ox, b.y + oy)
+            val p2 = binEdge(b.x, b.y, b.b, b.h, a.x + ox, a.y + oy)
             // Subsidiary lines stay unlabelled (colour shows the kind, kind and level are in the edge's sheet)
-            val text = if (mitBeschriftung && NetzAnzeige.beschriftet(k)) NetzAnzeige.kantenText(k) else ""
+            val text = if (mitBeschriftung && NetzAnzeige.isLabeled(k)) NetzAnzeige.edgeText(k) else ""
             val lr = if (text.isNotEmpty()) s.messer.measure(text, s.kante) else null
             val gr = if (lr != null) s.messer.measure(k.guete.name, s.kante) else null
             val pad = 5f * s.dichte
@@ -196,19 +196,19 @@ internal fun baueNetz(
             zk += ZKante(
                 k, p1.x + ox * 0f, p1.y, p2.x, p2.y, (p1.x + p2.x) / 2f, (p1.y + p2.y) / 2f, lr, gr, lb, lh,
                 hervor = kreis != null && k.id in kreis, dimm = kreis != null && k.id !in kreis,
-                grau = !k.aktiv(heute),
+                grau = !k.activeOnes(heute),
                 t0 = if (liste.size > 1) (0.5f + (i - (liste.size - 1) / 2f) * 0.16f).coerceIn(0.28f, 0.72f) else 0.5f,
             )
         }
     }
-    if (mitBeschriftung) beschriftungenVerteilen(zk, kn, s.dichte)
+    if (mitBeschriftung) distributeLabels(zk, kn, s.dichte)
     return ZNetz(kn, zk)
 }
 
 // Shift labels along their edge between 30 and 70 percent until they touch no other label and no
 // node. Order: highlighted ones, then quality A, then the rest. Whatever is not free anywhere is not labelled
 // (the edge stays tappable, the sheet shows everything).
-private fun beschriftungenVerteilen(zk: List<ZKante>, kn: List<ZKnoten>, dichte: Float) {
+private fun distributeLabels(zk: List<ZKante>, kn: List<ZKnoten>, dichte: Float) {
     val luft = 3f * dichte
     val belegt = ArrayList<ZKante>()
     val reihenfolge = zk.sortedBy { if (it.hervor) 0 else if (it.kante.guete == Netz.Guete.A) 1 else 2 }
@@ -222,7 +222,7 @@ private fun beschriftungenVerteilen(zk: List<ZKante>, kn: List<ZKnoten>, dichte:
                 val cx = k.x1 + (k.x2 - k.x1) * t; val cy = k.y1 + (k.y2 - k.y1) * t
                 val frei = kn.none { n -> abs(cx - n.x) < (n.b + k.lb) / 2f + luft && abs(cy - n.y) < (n.h + k.lh) / 2f + luft } &&
                     belegt.none { o -> abs(cx - o.mx) < (o.lb + k.lb) / 2f + luft && abs(cy - o.my) < (o.lh + k.lh) / 2f + luft } &&
-                    (!streng || zk.none { o -> o !== k && streckeSchneidetRechteck(o.x1, o.y1, o.x2, o.y2, cx, cy, k.lb / 2f, k.lh / 2f) })
+                    (!streng || zk.none { o -> o !== k && segmentIntersectsRect(o.x1, o.y1, o.x2, o.y2, cx, cy, k.lb / 2f, k.lh / 2f) })
                 if (frei) { k.mx = cx; k.my = cy; gefunden = true; break }
             }
             if (gefunden) break
@@ -232,7 +232,7 @@ private fun beschriftungenVerteilen(zk: List<ZKante>, kn: List<ZKnoten>, dichte:
 }
 
 // Does the segment intersect the rectangle around (cx, cy) with half sides hb and hh (Liang-Barsky)
-private fun streckeSchneidetRechteck(x1: Float, y1: Float, x2: Float, y2: Float, cx: Float, cy: Float, hb: Float, hh: Float): Boolean {
+private fun segmentIntersectsRect(x1: Float, y1: Float, x2: Float, y2: Float, cx: Float, cy: Float, hb: Float, hh: Float): Boolean {
     val dx = x2 - x1; val dy = y2 - y1
     var t0 = 0f; var t1 = 1f
     val p = floatArrayOf(-dx, dx, -dy, dy)
@@ -249,14 +249,14 @@ private fun streckeSchneidetRechteck(x1: Float, y1: Float, x2: Float, y2: Float,
 }
 
 // Does the node show its parent's logo? Only without its own ticker and without its own domain, or if its own logo does not load.
-internal fun netzErbtLogo(symbol: String?, domain: String?, erbSymbol: String?, eigenFehlt: Boolean): Boolean =
+internal fun netInheritsLogo(symbol: String?, domain: String?, erbSymbol: String?, eigenFehlt: Boolean): Boolean =
     erbSymbol != null && symbol == null && (domain == null || eigenFehlt)
 
 // Layer with the logos above the canvas. It gets the same mapping as the drawing (transform sets translationX/Y and
 // scaleX/Y, the origin is top left), the logos sit at their canvas coordinates. The mapping is only read when the
 // layer is drawn, so zooming and panning recompute nothing. No pointer behaviour: tapping goes through the canvas.
 @Composable
-internal fun NetzLogos(knoten: List<ZKnoten>, speicher: NetzLogoSpeicher? = null, transform: GraphicsLayerScope.() -> Unit) {
+internal fun NetLogos(knoten: List<ZKnoten>, speicher: NetzLogoSpeicher? = null, transform: GraphicsLayerScope.() -> Unit) {
     val dichte = LocalDensity.current
     val scope = rememberCoroutineScope()
     Box(Modifier.fillMaxSize().graphicsLayer { transformOrigin = TransformOrigin(0f, 0f); transform() }) {
@@ -267,21 +267,21 @@ internal fun NetzLogos(knoten: List<ZKnoten>, speicher: NetzLogoSpeicher? = null
                 val y = (n.y - n.logoD / 2f).roundToInt()
                 // Own logo (ticker or own domain) takes precedence; the parent logo only applies without both or if the own one does not load
                 var eigenFehlt by remember { mutableStateOf(false) }
-                val erbt = netzErbtLogo(n.symbol, n.domain, n.erbSymbol, eigenFehlt)
+                val erbt = netInheritsLogo(n.symbol, n.domain, n.erbSymbol, eigenFehlt)
                 Box(Modifier.offset { IntOffset(x, y) }.size(with(dichte) { n.logoD.toDp() }).alpha(if (erbt) NETZ_ERBE_ALPHA else 1f)) {
                     val sym = if (erbt) n.erbSymbol else n.symbol
                     val dom = if (erbt) null else n.domain
                     // Scale the loaded logo down once and remember it for the SVG export (off the main thread)
                     val merken: ((LogoPixel?) -> Unit)? = speicher?.let { sp ->
                         { bild: LogoPixel? ->
-                            if (bild != null && !sp.hat(n.id)) scope.launch(Dispatchers.Default) {
-                                bild.feld(NETZ_LOGO_EXPORT_PX)?.let { sp.setzen(n.id, logoDatenAdresse(it), erbt) }
+                            if (bild != null && !sp.hasEntry(n.id)) scope.launch(Dispatchers.Default) {
+                                bild.fieldOf(NETZ_LOGO_EXPORT_PX)?.let { sp.setTo(n.id, logoDataUrl(it), erbt) }
                             }
                         }
                     }
                     when {
                         sym != null -> InstrumentLogo(sym, n.name, NETZ_LOGO_DP, onBild = merken)
-                        dom != null -> QuellenLogo(dom, n.name, NETZ_LOGO_DP.dp, onBild = merken, onKeinBild = { if (n.erbSymbol != null) eigenFehlt = true })
+                        dom != null -> SourceLogo(dom, n.name, NETZ_LOGO_DP.dp, onBild = merken, onKeinBild = { if (n.erbSymbol != null) eigenFehlt = true })
                         else -> InstrumentAvatar(n.id, n.name, NETZ_LOGO_DP)
                     }
                 }
@@ -290,7 +290,7 @@ internal fun NetzLogos(knoten: List<ZKnoten>, speicher: NetzLogoSpeicher? = null
     }
 }
 
-private fun DrawScope.pfeilspitze(zu: Offset, von: Offset, farbe: Color, groesse: Float) {
+private fun DrawScope.drawArrowhead(zu: Offset, von: Offset, farbe: Color, groesse: Float) {
     val dx = zu.x - von.x; val dy = zu.y - von.y
     val l = maxOf(sqrt(dx * dx + dy * dy), 1f)
     val ux = dx / l; val uy = dy / l
@@ -306,10 +306,10 @@ private fun DrawScope.pfeilspitze(zu: Offset, von: Offset, farbe: Color, groesse
 }
 
 // Draws edges, then boxes, then the edge labels
-internal fun DrawScope.zeichneNetz(z: ZNetz, f: ZFarben, dichte: Float, mitBeschriftung: Boolean, weitere: Set<String> = emptySet()) {
+internal fun DrawScope.drawNet(z: ZNetz, f: ZFarben, dichte: Float, mitBeschriftung: Boolean, weitere: Set<String> = emptySet()) {
     val strich = 1.6f * dichte
     for (k in z.kanten) {
-        val farbe = NetzAnzeige.farbe(k.kante.art)
+        val farbe = NetzAnzeige.colorFor(k.kante.art)
         val alpha = when { k.grau -> 0.35f; k.dimm -> 0.22f; else -> 1f }
         val absicht = k.kante.status == Netz.Status.ABSICHT
         val c = (if (k.grau) f.grau else if (absicht) Color(0xFFE5883A) else farbe).copy(alpha = alpha)
@@ -319,7 +319,7 @@ internal fun DrawScope.zeichneNetz(z: ZNetz, f: ZFarben, dichte: Float, mitBesch
             c, Offset(k.x1, k.y1), Offset(k.x2, k.y2), strokeWidth = if (k.hervor) strich * 2.2f else strich,
             pathEffect = if (absicht) PathEffect.dashPathEffect(floatArrayOf(10f * dichte, 7f * dichte)) else null,
         )
-        if (k.kante.art.gerichtet) pfeilspitze(Offset(k.x2, k.y2), Offset(k.x1, k.y1), c, 11f * dichte)
+        if (k.kante.art.gerichtet) drawArrowhead(Offset(k.x2, k.y2), Offset(k.x1, k.y1), c, 11f * dichte)
     }
     for (n in z.knoten) {
         val person = n.typ == Netz.Typ.PERSON
@@ -358,7 +358,7 @@ internal fun DrawScope.zeichneNetz(z: ZNetz, f: ZFarben, dichte: Float, mitBesch
         val alpha = when { k.grau -> 0.55f; k.dimm -> 0.35f; else -> 1f }
         val tl = Offset(k.mx - k.lb / 2f, k.my - k.lh / 2f)
         drawRoundRect(f.flaeche.copy(alpha = 0.92f * alpha), tl, Size(k.lb, k.lh), CornerRadius(6f * dichte))
-        drawRoundRect(NetzAnzeige.farbe(k.kante.art).copy(alpha = 0.7f * alpha), tl, Size(k.lb, k.lh), CornerRadius(6f * dichte), style = Stroke(1f * dichte))
+        drawRoundRect(NetzAnzeige.colorFor(k.kante.art).copy(alpha = 0.7f * alpha), tl, Size(k.lb, k.lh), CornerRadius(6f * dichte), style = Stroke(1f * dichte))
         val pad = 5f * dichte
         drawText(lr, color = f.text.copy(alpha = alpha), topLeft = Offset(tl.x + pad, k.my - lr.size.height / 2f))
         if (gr != null) {

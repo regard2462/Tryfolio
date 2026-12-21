@@ -19,16 +19,16 @@ object Umschichtschwelle {
 
     // Permitted deviation of a building block with target share ziel: 10 points, for small building blocks 10 points or
     // half of the target, whichever is smaller.
-    fun schwelle(ziel: Double): Double {
+    fun quantileThreshold(ziel: Double): Double {
         val z = max(0.0, ziel)
         return if (z <= KLEIN_BIS) min(PUNKTE, z * RELATIV) else PUNKTE
     }
 
-    fun imRahmen(ist: Double, ziel: Double): Boolean = abs(ist - ziel) <= schwelle(ziel) + 1e-9
+    fun isWithinBand(ist: Double, ziel: Double): Boolean = abs(ist - ziel) <= quantileThreshold(ziel) + 1e-9
 
     // Actual and target shares per building block from values and weights (any non-negative numbers). Empty if the
     // lists do not match or a sum is missing.
-    fun anteile(werte: List<Double>, gewichte: List<Double>): List<Pair<Double, Double>> {
+    fun sharesOf(werte: List<Double>, gewichte: List<Double>): List<Pair<Double, Double>> {
         val summe = werte.sumOf { max(0.0, it) }
         val sumW = gewichte.sumOf { max(0.0, it) }
         if (werte.size != gewichte.size || summe <= 0 || sumW <= 0) return emptyList()
@@ -36,10 +36,10 @@ object Umschichtschwelle {
     }
 
     // Per building block (actual, target): is it within range.
-    fun imRahmen(bausteine: List<Pair<Double, Double>>): List<Boolean> = bausteine.map { (ist, ziel) -> imRahmen(ist, ziel) }
+    fun isWithinBand(bausteine: List<Pair<Double, Double>>): List<Boolean> = bausteine.map { (ist, ziel) -> isWithinBand(ist, ziel) }
 
     // Rebalancing is needed as soon as one building block is outside the threshold.
-    fun noetig(bausteine: List<Pair<Double, Double>>): Boolean = bausteine.any { (ist, ziel) -> !imRahmen(ist, ziel) }
+    fun isNeeded(bausteine: List<Pair<Double, Double>>): Boolean = bausteine.any { (ist, ziel) -> !isWithinBand(ist, ziel) }
 
     // Orders with threshold: unchanged if rebalancing is done, otherwise none.
     fun orders(trades: List<PortfolioTools.Trade>, noetig: Boolean): List<PortfolioTools.Trade> =

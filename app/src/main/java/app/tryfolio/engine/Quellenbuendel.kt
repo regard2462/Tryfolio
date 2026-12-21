@@ -162,9 +162,9 @@ object Quellenbuendel {
         val dringend: Boolean get() = stufe == "dringend" || stufe == "urgent"
 
         // Does the note apply to this version of the app?
-        fun gilt(fassung: String): Boolean =
-            (minApp.isEmpty() || !app.tryfolio.market.Aktualisierung.neuer(minApp, fassung)) &&
-                (maxApp.isEmpty() || !app.tryfolio.market.Aktualisierung.neuer(fassung, maxApp))
+        fun appliesTo(fassung: String): Boolean =
+            (minApp.isEmpty() || !app.tryfolio.market.Aktualisierung.isNewerVersion(minApp, fassung)) &&
+                (maxApp.isEmpty() || !app.tryfolio.market.Aktualisierung.isNewerVersion(fassung, maxApp))
     }
 
     data class Buendel(
@@ -211,14 +211,14 @@ object Quellenbuendel {
     // ------------------------------------------------------------ Hosts
 
     // Does host belong to the suffix e (equal or subdomain)?
-    fun passt(host: String, e: String): Boolean {
+    fun fitsTo(host: String, e: String): Boolean {
         val h = host.lowercase().trimEnd('.')
         return h == e || h.endsWith(".$e")
     }
 
     // Source of a host: the longest matching suffix wins (ecb.europa.eu before a more general one).
-    fun quelleZu(host: String): String? =
-        ARTEN.flatMap { a -> a.hosts.filter { passt(host, it) }.map { it.length to a.id } }.maxByOrNull { it.first }?.second
+    fun sourceForHost(host: String): String? =
+        ARTEN.flatMap { a -> a.hosts.filter { fitsTo(host, it) }.map { it.length to a.id } }.maxByOrNull { it.first }?.second
 
     // ------------------------------------------------------------ Pause and counter per host
 
@@ -227,67 +227,67 @@ object Quellenbuendel {
     private val EIN_BETREIBER = setOf("wikipedia", "amundi")
 
     // Stem of the operator of a host suffix: the last two name parts, for com.hk or co.uk three
-    internal fun betreiber(endung: String): String {
+    internal fun hostOperator(endung: String): String {
         val t = endung.lowercase().trimEnd('.').split('.')
         val n = if (t.size >= 3 && t.last().length == 2 && t[t.size - 2] in setOf("com", "co", "org", "gov", "ac", "net")) 3 else 2
         return t.takeLast(n).joinToString(".")
     }
 
     // ID of the host within its group, null for groups of one operator
-    fun hostKennung(id: String, host: String): String? {
+    fun hostId(id: String, host: String): String? {
         if (id in EIN_BETREIBER) return null
         val art = ARTEN.firstOrNull { it.id == id } ?: return null
-        if (art.hosts.map { betreiber(it) }.distinct().size < 2) return null
-        val e = art.hosts.filter { passt(host, it) }.maxByOrNull { it.length } ?: return null
-        return betreiber(e)
+        if (art.hosts.map { hostOperator(it) }.distinct().size < 2) return null
+        val e = art.hosts.filter { fitsTo(host, it) }.maxByOrNull { it.length } ?: return null
+        return hostOperator(e)
     }
 
     // Key of the pause (AbrufAblage) for a fetch to host: per host in groups with several operators, otherwise per group
-    fun sperrSchluessel(id: String, host: String): String = hostKennung(id, host)?.let { "q:$id@$it" } ?: "q:$id"
+    fun blockKey(id: String, host: String): String = hostId(id, host)?.let { "q:$id@$it" } ?: "q:$id"
 
     // Key of the counter (health) per host; null if the group counts as a whole
-    fun hostZaehler(id: String, host: String): String? = hostKennung(id, host)?.let { "$id@$it" }
+    fun hostCounterKey(id: String, host: String): String? = hostId(id, host)?.let { "$id@$it" }
 
     // All hosts of a group with several operators (ID), otherwise empty
-    fun hostKennungen(id: String): List<String> {
+    fun hostIds(id: String): List<String> {
         val art = ARTEN.firstOrNull { it.id == id } ?: return emptyList()
-        val k = art.hosts.mapNotNull { hostKennung(id, it) }.distinct()
+        val k = art.hosts.mapNotNull { hostId(id, it) }.distinct()
         return if (k.size < 2) emptyList() else k
     }
 
     // All pause keys belonging to the hosts of a source (empty list: the whole group)
-    fun sperrSchluesselFuer(id: String, hosts: List<String>): List<String> =
-        hosts.mapNotNull { hostKennung(id, it) }.distinct().map { "q:$id@$it" }.ifEmpty { listOf("q:$id") }
+    fun blockKeysFor(id: String, hosts: List<String>): List<String> =
+        hosts.mapNotNull { hostId(id, it) }.distinct().map { "q:$id@$it" }.ifEmpty { listOf("q:$id") }
 
     // Traffic light of the group: the worst host counts, without host entries the group's counter
-    fun gruppenAmpel(id: String, gesundheit: Map<String, Gesundheit>, aus: Boolean, jetzt: Long): Ampel {
-        val eigene = ampel(gesundheit[id], aus, jetzt)
+    fun groupStatusLight(id: String, gesundheit: Map<String, Gesundheit>, aus: Boolean, jetzt: Long): Ampel {
+        val eigene = trafficLightOf(gesundheit[id], aus, jetzt)
         if (aus) return eigene
-        val hosts = hostKennungen(id).mapNotNull { gesundheit["$id@$it"] }.map { ampel(it, false, jetzt) }
+        val hosts = hostIds(id).mapNotNull { gesundheit["$id@$it"] }.map { trafficLightOf(it, false, jetzt) }
         return (hosts + eigene).filter { it != Ampel.GRAU }.maxByOrNull { it.ordinal } ?: Ampel.GRAU
     }
 
     private val HOSTNAME = Regex("^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$")
 
-    fun hostErlaubt(id: String, host: String): Boolean {
+    fun isHostAllowed(id: String, host: String): Boolean {
         val art = ARTEN.firstOrNull { it.id == id } ?: return false
-        return HOSTNAME.matches(host) && art.hosts.any { passt(host, it) }
+        return HOSTNAME.matches(host) && art.hosts.any { fitsTo(host, it) }
     }
 
     // https address on a project host?
-    fun projektAdresse(url: String): Boolean {
+    fun isProjectUrl(url: String): Boolean {
         val m = Regex("^https://([^/:?#]+)(/[^\\s]*)?$").find(url) ?: return false
         val host = m.groupValues[1].lowercase()
-        return HOSTNAME.matches(host) && PROJEKT_HOSTS.any { passt(host, it) }
+        return HOSTNAME.matches(host) && PROJEKT_HOSTS.any { fitsTo(host, it) }
     }
 
     // All hosts and addresses of the bundle on the fixed lists?
-    fun hostsErlaubt(b: Buendel): Boolean {
-        if (b.adressen.any { !projektAdresse(it) }) return false
-        if (b.links.any { (k, v) -> k !in LINK_NAMEN || !projektAdresse(v) }) return false
+    fun areHostsAllowed(b: Buendel): Boolean {
+        if (b.adressen.any { !isProjectUrl(it) }) return false
+        if (b.links.any { (k, v) -> k !in LINK_NAMEN || !isProjectUrl(v) }) return false
         return b.quellen.all { (id, q) ->
-            q.ersatz.all { (h, liste) -> hostErlaubt(id, h) && liste.all { hostErlaubt(id, it) } } &&
-                q.umzug.all { (a, z) -> hostErlaubt(id, a) && hostErlaubt(id, z) }
+            q.ersatz.all { (h, liste) -> isHostAllowed(id, h) && liste.all { isHostAllowed(id, it) } } &&
+                q.umzug.all { (a, z) -> isHostAllowed(id, a) && isHostAllowed(id, z) }
         }
     }
 
@@ -296,7 +296,7 @@ object Quellenbuendel {
     private val KOPF_NAME = Regex("^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,64}$")
 
     // Only printable ASCII, not empty, at most 400 characters, no blocked name; otherwise null (default applies).
-    fun kopfBereinigt(name: String, wert: String): Pair<String, String>? {
+    fun sanitizedHeader(name: String, wert: String): Pair<String, String>? {
         if (!KOPF_NAME.matches(name) || name.lowercase() in KOPF_GESPERRT) return null
         val w = wert.trim()
         if (w.isEmpty() || w.length > 400 || w.any { it.code < 0x20 || it.code > 0x7e }) return null
@@ -304,7 +304,7 @@ object Quellenbuendel {
     }
 
     // Path starts with /, without query, anchor, spaces or parent directory step.
-    fun pfadErlaubt(p: String): Boolean =
+    fun isPathAllowed(p: String): Boolean =
         p.startsWith("/") && p.length <= 200 && !p.contains("..") && !p.contains("//") && p.none { it == '?' || it == '#' || it.code <= 0x20 || it.code > 0x7e }
 
     // ------------------------------------------------------------ Reading
@@ -312,55 +312,55 @@ object Quellenbuendel {
     private val json = Json { ignoreUnknownKeys = true; isLenient = false }
 
     private fun JsonObject.text(k: String): String? = (this[k] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
-    private fun JsonObject.zahl(k: String): Long? = (this[k] as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull
+    private fun JsonObject.numberFrom(k: String): Long? = (this[k] as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull
 
-    private fun textMap(o: JsonObject?): Map<String, String>? {
+    private fun stringMap(o: JsonObject?): Map<String, String>? {
         if (o == null) return null
         return o.mapValues { (_, v) -> (v as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null }
     }
 
-    private fun textListe(e: Any?): List<String>? =
+    private fun stringList(e: Any?): List<String>? =
         (e as? JsonArray)?.map { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content ?: return null }
 
     // A source from the bundle over the built-in values; null for a wrong form.
-    private fun quelleLesen(o: JsonObject, standard: Quelle, id: String = ""): Quelle? {
+    private fun parseSourceConfig(o: JsonObject, standard: Quelle, id: String = ""): Quelle? {
         var q = standard
         o["off"]?.let { q = q.copy(aus = (it as? JsonPrimitive)?.booleanOrNull ?: return null) }
         o["fallbacks"]?.let { e ->
             val m = (e as? JsonObject) ?: return null
-            q = q.copy(ersatz = m.entries.associate { (k, v) -> k.lowercase() to (textListe(v)?.map { it.lowercase() } ?: return null) })
+            q = q.copy(ersatz = m.entries.associate { (k, v) -> k.lowercase() to (stringList(v)?.map { it.lowercase() } ?: return null) })
         }
-        o["moves"]?.let { q = q.copy(umzug = textMap(it as? JsonObject)?.mapKeys { (k, _) -> k.lowercase() }?.mapValues { (_, v) -> v.lowercase() } ?: return null) }
+        o["moves"]?.let { q = q.copy(umzug = stringMap(it as? JsonObject)?.mapKeys { (k, _) -> k.lowercase() }?.mapValues { (_, v) -> v.lowercase() } ?: return null) }
         o["paths"]?.let { e ->
-            val m = textMap(e as? JsonObject) ?: return null
-            if (m.any { (a, z) -> !pfadErlaubt(a) || !pfadErlaubt(z) }) return null
+            val m = stringMap(e as? JsonObject) ?: return null
+            if (m.any { (a, z) -> !isPathAllowed(a) || !isPathAllowed(z) }) return null
             q = q.copy(pfade = m)
         }
         o["headers"]?.let { e ->
-            val m = textMap(e as? JsonObject) ?: return null
+            val m = stringMap(e as? JsonObject) ?: return null
             // Invalid headers are dropped, the built-in value stays
             // A bundle sets identifier and origin only for Yahoo; for the other sources the app's identifier stays.
-            q = q.copy(kopf = q.kopf + m.mapNotNull { (k, v) -> kopfBereinigt(k, v)?.takeIf { id == "yahoo" || k.lowercase() !in FESTE_KOEPFE } })
+            q = q.copy(kopf = q.kopf + m.mapNotNull { (k, v) -> sanitizedHeader(k, v)?.takeIf { id == "yahoo" || k.lowercase() !in FESTE_KOEPFE } })
         }
-        o["fields"]?.let { q = q.copy(felder = q.felder + (textMap(it as? JsonObject) ?: return null)) }
-        fun grenze(k: String, max: Int): Int? = o[k]?.let { e -> ((e as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull ?: return null).coerceIn(0, max.toLong()).toInt() }
-        if (o.containsKey("timeoutMs")) q = q.copy(zeitlimitMs = grenze("timeoutMs", 120_000) ?: return null)
-        if (o.containsKey("gapMs")) q = q.copy(abstandMs = grenze("gapMs", 10_000) ?: return null)
-        if (o.containsKey("pauseMs")) q = q.copy(pauseMs = grenze("pauseMs", 3_600_000) ?: return null)
+        o["fields"]?.let { q = q.copy(felder = q.felder + (stringMap(it as? JsonObject) ?: return null)) }
+        fun limitOf(k: String, max: Int): Int? = o[k]?.let { e -> ((e as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull ?: return null).coerceIn(0, max.toLong()).toInt() }
+        if (o.containsKey("timeoutMs")) q = q.copy(zeitlimitMs = limitOf("timeoutMs", 120_000) ?: return null)
+        if (o.containsKey("gapMs")) q = q.copy(abstandMs = limitOf("gapMs", 10_000) ?: return null)
+        if (o.containsKey("pauseMs")) q = q.copy(pauseMs = limitOf("pauseMs", 3_600_000) ?: return null)
         return q
     }
 
     // Bundle from the text, with the built-in values for missing keys; null for a wrong form.
-    fun lesen(text: String, standard: Buendel = EINGEBAUT): Buendel? = runCatching {
+    fun readFrom(text: String, standard: Buendel = EINGEBAUT): Buendel? = runCatching {
         val o = json.parseToJsonElement(text) as? JsonObject ?: return null
-        val version = o.zahl("version")?.takeIf { it > 0 } ?: return null
-        val adressen = o["bundleUrls"]?.let { textListe(it) ?: return null }?.takeIf { it.isNotEmpty() } ?: standard.adressen
-        val links = o["links"]?.let { standard.links + (textMap(it as? JsonObject) ?: return null) } ?: standard.links
+        val version = o.numberFrom("version")?.takeIf { it > 0 } ?: return null
+        val adressen = o["bundleUrls"]?.let { stringList(it) ?: return null }?.takeIf { it.isNotEmpty() } ?: standard.adressen
+        val links = o["links"]?.let { standard.links + (stringMap(it as? JsonObject) ?: return null) } ?: standard.links
         val quellen = standard.quellen.toMutableMap()
         (o["sources"] as? JsonObject)?.forEach { (id, e) ->
             // Unknown sources (from a later version) do not count
             if (ARTEN.none { it.id == id }) return@forEach
-            quellen[id] = quelleLesen(e as? JsonObject ?: return null, standard.quelle(id), id) ?: return null
+            quellen[id] = parseSourceConfig(e as? JsonObject ?: return null, standard.quelle(id), id) ?: return null
         }
         if (o.containsKey("sources") && o["sources"] !is JsonObject) return null
         val hinweise = o["notices"]?.let { e ->
@@ -383,7 +383,7 @@ object Quellenbuendel {
             ?: standard.einstellungen
         val minApp = o.text("minApp").orEmpty().take(20)
         val browser = o["browser"] as? JsonObject
-        val chrome = browser?.zahl("chrome")?.toInt()?.takeIf { it in 100..999 } ?: 0
+        val chrome = browser?.numberFrom("chrome")?.toInt()?.takeIf { it in 100..999 } ?: 0
         val ab = browser?.text("ab")?.takeIf { Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(it) }.orEmpty()
         Buendel(version, adressen, links, quellen, hinweise, einstellungen, minApp, if (ab.isEmpty()) 0 else chrome, ab)
     }.getOrNull()
@@ -398,7 +398,7 @@ object Quellenbuendel {
     }
 
     // Signature as 128 hex characters (whitespace does not matter); null for any other form.
-    fun signaturLesen(text: String): ByteArray? {
+    fun parseSignature(text: String): ByteArray? {
         val h = text.filterNot { it.isWhitespace() }
         if (h.length != 128 || h.any { it !in "0123456789abcdefABCDEF" }) return null
         return ByteArray(64) { h.substring(2 * it, 2 * it + 2).toInt(16).toByte() }
@@ -407,41 +407,41 @@ object Quellenbuendel {
     fun hex(s: String): ByteArray = ByteArray(s.length / 2) { s.substring(2 * it, 2 * it + 2).toInt(16).toByte() }
 
     // Signature valid with one of the keys (main key or backup main key)?
-    fun signaturGueltig(bytes: ByteArray, signatur: String, schluessel: List<ByteArray>, sha512: (ByteArray) -> ByteArray): Boolean {
-        val sig = signaturLesen(signatur) ?: return false
-        return schluessel.any { Ed25519.pruefen(it, bytes, sig, sha512) }
+    fun isSignatureValid(bytes: ByteArray, signatur: String, schluessel: List<ByteArray>, sha512: (ByteArray) -> ByteArray): Boolean {
+        val sig = parseSignature(signatur) ?: return false
+        return schluessel.any { Ed25519.verify(it, bytes, sig, sha512) }
     }
 
     // A bundle only applies with a valid signature over exactly these bytes (with one of several keys), permitted
     // hosts, higher version and, if it names a minimum version, only for this or newer versions of the app.
-    fun pruefen(
+    fun verify(
         bytes: ByteArray, signatur: String, schluessel: List<ByteArray>, aktiveVersion: Long, sha512: (ByteArray) -> ByteArray,
         standard: Buendel = EINGEBAUT, fassung: String = app.tryfolio.market.Aktualisierung.FASSUNG,
     ): Ergebnis {
-        if (!signaturGueltig(bytes, signatur, schluessel, sha512)) return Ergebnis.Abgelehnt(Grund.SIGNATUR)
-        val b = lesen(bytes.toString(Charsets.UTF_8), standard) ?: return Ergebnis.Abgelehnt(Grund.FORM)
-        if (!hostsErlaubt(b)) return Ergebnis.Abgelehnt(Grund.HOST)
-        if (b.minApp.isNotEmpty() && app.tryfolio.market.Aktualisierung.neuer(b.minApp, fassung)) return Ergebnis.Abgelehnt(Grund.FASSUNG)
+        if (!isSignatureValid(bytes, signatur, schluessel, sha512)) return Ergebnis.Abgelehnt(Grund.SIGNATUR)
+        val b = readFrom(bytes.toString(Charsets.UTF_8), standard) ?: return Ergebnis.Abgelehnt(Grund.FORM)
+        if (!areHostsAllowed(b)) return Ergebnis.Abgelehnt(Grund.HOST)
+        if (b.minApp.isNotEmpty() && app.tryfolio.market.Aktualisierung.isNewerVersion(b.minApp, fassung)) return Ergebnis.Abgelehnt(Grund.FASSUNG)
         if (b.version <= aktiveVersion) return Ergebnis.Abgelehnt(Grund.VERSION)
         return Ergebnis.Angenommen(b)
     }
 
-    fun pruefen(
+    fun verify(
         bytes: ByteArray, signatur: String, schluessel: ByteArray, aktiveVersion: Long, sha512: (ByteArray) -> ByteArray,
         standard: Buendel = EINGEBAUT,
-    ): Ergebnis = pruefen(bytes, signatur, listOf(schluessel), aktiveVersion, sha512, standard)
+    ): Ergebnis = verify(bytes, signatur, listOf(schluessel), aktiveVersion, sha512, standard)
 
     // ------------------------------------------------------------ Rewrite addresses
 
     // Apply the move and new paths of a source to an address (host without scheme, path with /).
-    fun umschreiben(q: Quelle, host: String, pfad: String): Pair<String, String> {
+    fun rewriteRequest(q: Quelle, host: String, pfad: String): Pair<String, String> {
         val h = q.umzug[host.lowercase()] ?: host
         val p = q.pfade.entries.filter { pfad.startsWith(it.key) }.maxByOrNull { it.key.length }?.let { (a, z) -> z + pfad.removePrefix(a) } ?: pfad
         return h to p
     }
 
     // Hosts in the order of attempts: first the last successful fallback, if it is fresh.
-    fun versuche(q: Quelle, host: String, umweg: String?): List<String> {
+    fun hostAttempts(q: Quelle, host: String, umweg: String?): List<String> {
         val liste = listOf(host) + q.ersatz[host.lowercase()].orEmpty().filter { it != host }
         return if (umweg != null && umweg in liste) listOf(umweg) + (liste - umweg) else liste
     }
@@ -463,7 +463,7 @@ object Quellenbuendel {
         val umweg: String = "",
     )
 
-    fun erfolg(g: Gesundheit, jetzt: Long, umweg: String = ""): Gesundheit =
+    fun markSuccess(g: Gesundheit, jetzt: Long, umweg: String = ""): Gesundheit =
         g.copy(erfolge = g.erfolge + 1, inFolge = 0, letzterErfolg = jetzt, umweg = umweg)
 
     fun fehler(g: Gesundheit, jetzt: Long, art: Fehler, code: Int = 0): Gesundheit =
@@ -472,7 +472,7 @@ object Quellenbuendel {
     // Outcome of a response: OK, NEUTRAL (such as 404 for an unknown ticker, does not count) or an error.
     enum class Ausgang { OK, NEUTRAL, LEER, GESPERRT, SERVER }
 
-    fun einordnen(code: Int, leer: Boolean): Ausgang = when {
+    fun classify(code: Int, leer: Boolean): Ausgang = when {
         code in 200..299 -> if (leer && code != 204) Ausgang.LEER else Ausgang.OK
         code == 403 || code == 429 || code == 451 -> Ausgang.GESPERRT
         code >= 500 -> Ausgang.SERVER
@@ -482,7 +482,7 @@ object Quellenbuendel {
     enum class Ampel { GRAU, GRUEN, GELB, ROT }
 
     // Gray: never fetched or switched off. Red: at least three errors in a row and no success for six hours.
-    fun ampel(g: Gesundheit?, aus: Boolean, jetzt: Long): Ampel = when {
+    fun trafficLightOf(g: Gesundheit?, aus: Boolean, jetzt: Long): Ampel = when {
         aus -> Ampel.GRAU
         g == null || (g.erfolge == 0 && g.fehler == 0) -> Ampel.GRAU
         g.inFolge == 0 -> Ampel.GRUEN
@@ -491,11 +491,11 @@ object Quellenbuendel {
     }
 
     // The detour via the fallback applies for 30 minutes after its last success, then the main host is tried first again.
-    fun umwegAktiv(g: Gesundheit?, jetzt: Long): String? =
+    fun activeDetour(g: Gesundheit?, jetzt: Long): String? =
         g?.umweg?.takeIf { it.isNotEmpty() && g.inFolge == 0 && jetzt - g.letzterErfolg < 30 * 60_000L }
 
     // Waiting time with random spread of plus/minus 25 percent; zufall between 0 and 1.
-    fun streuung(ms: Long, zufall: Double): Long = (ms * (0.75 + 0.5 * zufall.coerceIn(0.0, 1.0))).toLong()
+    fun dispersionOf(ms: Long, zufall: Double): Long = (ms * (0.75 + 0.5 * zufall.coerceIn(0.0, 1.0))).toLong()
 
     // Pause after 403/429: Retry-After in seconds if given, otherwise default; at most one hour.
     fun pause(retryAfter: String?, standardMs: Int): Long {
@@ -506,7 +506,7 @@ object Quellenbuendel {
     // Finding of a health check: OK, BLOCKED (blocked, no network, server error) or DRIFT (response unreadable).
     enum class Befund { OK, BLOCKED, DRIFT }
 
-    fun befund(ok: Boolean, art: Fehler?): Befund = when {
+    fun findingFor(ok: Boolean, art: Fehler?): Befund = when {
         ok -> Befund.OK
         art == Fehler.GESPERRT || art == Fehler.NETZ || art == Fehler.ZEIT || art == Fehler.SERVER || art == Fehler.AUS -> Befund.BLOCKED
         else -> Befund.DRIFT
@@ -517,14 +517,14 @@ object Quellenbuendel {
     // When a content (elections, ratings, data bundles ...) last arrived readable and how often it has been unreadable since.
     data class InhaltStand(val gueltig: Long = 0, val fehler: Long = 0, val inFolge: Int = 0)
 
-    fun inhaltGelesen(s: InhaltStand?, ok: Boolean, jetzt: Long): InhaltStand {
+    fun contentParsed(s: InhaltStand?, ok: Boolean, jetzt: Long): InhaltStand {
         val a = s ?: InhaltStand()
         return if (ok) a.copy(gueltig = jetzt, inFolge = 0) else a.copy(fehler = jetzt, inFolge = a.inFolge + 1)
     }
 
-    fun inhalteText(m: Map<String, InhaltStand>): String = m.entries.sortedBy { it.key }.joinToString("\n") { (k, v) -> "$k\t${v.gueltig}\t${v.fehler}\t${v.inFolge}" }
+    fun serializeContentStates(m: Map<String, InhaltStand>): String = m.entries.sortedBy { it.key }.joinToString("\n") { (k, v) -> "$k\t${v.gueltig}\t${v.fehler}\t${v.inFolge}" }
 
-    fun inhalteLesen(text: String): Map<String, InhaltStand> = text.lines().mapNotNull { z ->
+    fun parseContentStates(text: String): Map<String, InhaltStand> = text.lines().mapNotNull { z ->
         val t = z.split('\t')
         if (t.size != 4 || t[0].isBlank()) return@mapNotNull null
         t[0] to InhaltStand(t[1].toLongOrNull() ?: return@mapNotNull null, t[2].toLongOrNull() ?: return@mapNotNull null, t[3].toIntOrNull() ?: return@mapNotNull null)
@@ -532,7 +532,7 @@ object Quellenbuendel {
 
     // ------------------------------------------------------------ Save health
 
-    fun gesundheitText(m: Map<String, Gesundheit>): String = JsonObject(m.mapValues { (_, g) ->
+    fun serializeHealth(m: Map<String, Gesundheit>): String = JsonObject(m.mapValues { (_, g) ->
         JsonObject(buildMap {
             put("ok", JsonPrimitive(g.erfolge)); put("err", JsonPrimitive(g.fehler)); put("row", JsonPrimitive(g.inFolge))
             put("lastOk", JsonPrimitive(g.letzterErfolg)); put("lastErr", JsonPrimitive(g.letzterFehler))
@@ -541,7 +541,7 @@ object Quellenbuendel {
         })
     }).toString()
 
-    fun gesundheitLesen(text: String): Map<String, Gesundheit> = runCatching {
+    fun parseHealth(text: String): Map<String, Gesundheit> = runCatching {
         val o = json.parseToJsonElement(text) as? JsonObject ?: return emptyMap()
         o.mapNotNull { (id, e) ->
             val g = e as? JsonObject ?: return@mapNotNull null

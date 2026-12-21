@@ -16,12 +16,12 @@ class BigDecimal private constructor(
     private val skala: Int,
 ) : Number(), Comparable<BigDecimal> {
 
-    constructor(value: String) : this(lesen(value))
-    constructor(value: Int) : this(ausLong(value.toLong(), 0))
-    constructor(value: Long) : this(ausLong(value, 0))
+    constructor(value: String) : this(readFrom(value))
+    constructor(value: Int) : this(decimalFromLong(value.toLong(), 0))
+    constructor(value: Long) : this(decimalFromLong(value, 0))
 
     /** Like Java: the exact decimal value of the binary number (new BigDecimal(0.1) has 55 decimal places). */
-    constructor(value: Double) : this(genau(value))
+    constructor(value: Double) : this(exactDecimalOf(value))
 
     private constructor(b: BigDecimal) : this(b.vz, b.ziffern, b.skala)
 
@@ -68,7 +68,7 @@ class BigDecimal private constructor(
             RoundingMode.HALF_EVEN -> vergleichHalb > 0 || (vergleichHalb == 0 && (behalten.last() - '0') % 2 == 1)
             RoundingMode.UNNECESSARY -> throw ArithmeticException("Rounding necessary")
         }
-        val neu = ohneFuehrendeNullen(if (aufrunden) plusEins(behalten) else behalten)
+        val neu = withoutLeadingZeros(if (aufrunden) incrementDigits(behalten) else behalten)
         return BigDecimal(if (neu == "0") 0 else vz, neu, newScale)
     }
 
@@ -160,7 +160,7 @@ class BigDecimal private constructor(
         const val ROUND_UNNECESSARY = 7
 
         /** Digits of start * basis^n as text (base 2 or 5), in steps over blocks of 10^9. */
-        private fun malPotenz(start: Long, basis: Int, n: Int): String {
+        private fun multiplyByPower(start: Long, basis: Int, n: Int): String {
             val bloecke = ArrayList<Long>().also { it.add(start % 1_000_000_000L); if (start >= 1_000_000_000L) it.add(start / 1_000_000_000L) }
             var rest = n
             while (rest > 0) {
@@ -181,7 +181,7 @@ class BigDecimal private constructor(
             return sb.toString()
         }
 
-        private fun genau(d: Double): BigDecimal {
+        private fun exactDecimalOf(d: Double): BigDecimal {
             if (d.isNaN() || d.isInfinite()) throw NumberFormatException("Infinite or NaN")
             if (d == 0.0) return BigDecimal(0, "0", 0)
             val bits = d.toRawBits()
@@ -190,13 +190,13 @@ class BigDecimal private constructor(
             var exp = if (ausdruck == 0) -1074 else { sig = sig or (1L shl 52); ausdruck - 1075 }
             while (sig and 1L == 0L) { sig = sig shr 1; exp++ }
             val vz = if (bits < 0) -1 else 1
-            return if (exp < 0) BigDecimal(vz, ohneFuehrendeNullen(malPotenz(sig, 5, -exp)), -exp)
-            else BigDecimal(vz, ohneFuehrendeNullen(malPotenz(sig, 2, exp)), 0)
+            return if (exp < 0) BigDecimal(vz, withoutLeadingZeros(multiplyByPower(sig, 5, -exp)), -exp)
+            else BigDecimal(vz, withoutLeadingZeros(multiplyByPower(sig, 2, exp)), 0)
         }
 
-        private fun ohneFuehrendeNullen(s: String): String = s.trimStart('0').ifEmpty { "0" }
+        private fun withoutLeadingZeros(s: String): String = s.trimStart('0').ifEmpty { "0" }
 
-        private fun plusEins(s: String): String {
+        private fun incrementDigits(s: String): String {
             val z = s.toCharArray()
             var i = z.size - 1
             while (i >= 0) {
@@ -205,20 +205,20 @@ class BigDecimal private constructor(
             return "1" + z.concatToString()
         }
 
-        private fun ausLong(v: Long, skala: Int): BigDecimal {
+        private fun decimalFromLong(v: Long, skala: Int): BigDecimal {
             if (v == 0L) return BigDecimal(0, "0", skala)
             val text = if (v == Long.MIN_VALUE) "9223372036854775808" else kotlin.math.abs(v).toString()
             return BigDecimal(if (v < 0) -1 else 1, text, skala)
         }
 
         /** Java notation: [+-]digits[.digits][(e|E)[+-]digits]. */
-        private fun lesen(text: String): BigDecimal {
+        private fun readFrom(text: String): BigDecimal {
             val m = Regex("([+-]?)([0-9]*)(?:\\.([0-9]*))?(?:[eE]([+-]?[0-9]+))?").matchEntire(text)
             val ganz = m?.groupValues?.get(2).orEmpty()
             val bruch = m?.groupValues?.get(3).orEmpty()
             if (m == null || (ganz.isEmpty() && bruch.isEmpty())) throw NumberFormatException("Character array is missing \"exponent\" mark 'e' or 'E'.")
             val exp = m.groupValues[4].takeIf { it.isNotEmpty() }?.let { it.toIntOrNull() ?: throw NumberFormatException("Exponent overflow.") } ?: 0
-            val roh = ohneFuehrendeNullen(ganz + bruch)
+            val roh = withoutLeadingZeros(ganz + bruch)
             val skala = bruch.length - exp
             val negativ = m.groupValues[1] == "-"
             val vz = when {
@@ -229,8 +229,8 @@ class BigDecimal private constructor(
             return BigDecimal(vz, roh, skala)
         }
 
-        fun valueOf(unscaledVal: Long): BigDecimal = ausLong(unscaledVal, 0)
-        fun valueOf(unscaledVal: Long, scale: Int): BigDecimal = ausLong(unscaledVal, scale)
+        fun valueOf(unscaledVal: Long): BigDecimal = decimalFromLong(unscaledVal, 0)
+        fun valueOf(unscaledVal: Long, scale: Int): BigDecimal = decimalFromLong(unscaledVal, scale)
 
         /** Like Java: new BigDecimal(Double.toString(d)). */
         fun valueOf(`val`: Double): BigDecimal {
@@ -238,7 +238,7 @@ class BigDecimal private constructor(
             val negativ = `val` < 0
             if (`val` == 0.0) return BigDecimal(0, "0", 1)
             // shortest digits and exponent: value = 0.D * 10^dezExp
-            val (d, exp10) = kuerzesteZiffern(kotlin.math.abs(`val`))
+            val (d, exp10) = shortestDigits(kotlin.math.abs(`val`))
             val dezExp = exp10 + d.length
             val vz = if (negativ) -1 else 1
             return if (dezExp in -2..7) {
@@ -246,16 +246,16 @@ class BigDecimal private constructor(
                 val ganz = if (dezExp > 0) (if (dezExp >= d.length) d + "0".repeat(dezExp - d.length) else d.substring(0, dezExp)) else "0"
                 var bruch = if (dezExp > 0) (if (dezExp >= d.length) "" else d.substring(dezExp)) else "0".repeat(-dezExp) + d
                 if (bruch.isEmpty()) bruch = "0"
-                BigDecimal(vz, ohneFuehrendeNullen(ganz + bruch), bruch.length)
+                BigDecimal(vz, withoutLeadingZeros(ganz + bruch), bruch.length)
             } else {
                 // scientific: d.ddd E (dezExp - 1)
                 val rest = if (d.length > 1) d.substring(1) else "0"
-                BigDecimal(vz, ohneFuehrendeNullen(d.substring(0, 1) + rest), rest.length - (dezExp - 1))
+                BigDecimal(vz, withoutLeadingZeros(d.substring(0, 1) + rest), rest.length - (dezExp - 1))
             }
         }
 
         /** Digits without trailing zeros and power-of-ten exponent, so that value = digits * 10^exp (from Double.toString, shortest digit sequence as in Java). */
-        private fun kuerzesteZiffern(x: Double): Pair<String, Int> {
+        private fun shortestDigits(x: Double): Pair<String, Int> {
             val s = x.toString()
             val eStelle = s.indexOfFirst { it == 'e' || it == 'E' }
             val mantisse = if (eStelle >= 0) s.substring(0, eStelle) else s

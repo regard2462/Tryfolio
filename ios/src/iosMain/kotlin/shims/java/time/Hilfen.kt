@@ -48,9 +48,9 @@ internal fun toIntExact(v: Long): Int {
     return v.toInt()
 }
 
-internal fun istSchaltjahr(jahr: Long): Boolean = (jahr and 3L) == 0L && (jahr % 100L != 0L || jahr % 400L == 0L)
+internal fun isGregorianLeapYear(jahr: Long): Boolean = (jahr and 3L) == 0L && (jahr % 100L != 0L || jahr % 400L == 0L)
 
-internal fun monatsLaenge(monat: Int, schaltjahr: Boolean): Int = when (monat) {
+internal fun monthLength(monat: Int, schaltjahr: Boolean): Int = when (monat) {
     2 -> if (schaltjahr) 29 else 28
     4, 6, 9, 11 -> 30
     else -> 31
@@ -62,15 +62,15 @@ internal const val NANOS_JE_TAG = SEKUNDEN_JE_TAG * NANOS_JE_SEKUNDE
 internal const val TAGE_0000_BIS_1970 = 146_097L * 5L - (30L * 365L + 7L)
 
 /** Number with leading zeros to [breite] places. */
-internal fun stellen(wert: Long, breite: Int): String {
+internal fun placesOf(wert: Long, breite: Int): String {
     val s = kotlin.math.abs(wert).toString().padStart(breite, '0')
     return if (wert < 0) "-$s" else s
 }
 
-internal fun stellen(wert: Int, breite: Int): String = stellen(wert.toLong(), breite)
+internal fun placesOf(wert: Int, breite: Int): String = placesOf(wert.toLong(), breite)
 
 /** Year as in LocalDate.toString: four digits, from 10000 with plus, negative with minus. */
-internal fun isoJahr(jahr: Int, plusAb10000: Boolean): String {
+internal fun formatIsoYear(jahr: Int, plusAb10000: Boolean): String {
     val betrag = kotlin.math.abs(jahr)
     return when {
         betrag < 1000 -> (if (jahr < 0) "-" else "") + betrag.toString().padStart(4, '0')
@@ -81,13 +81,13 @@ internal fun isoJahr(jahr: Int, plusAb10000: Boolean): String {
 
 // ------------------------------------------------------------ Foundation
 
-internal fun jsJetztMs(): Double = app.tryfolio.ios.jetztMs().toDouble()
+internal fun jsNowMillis(): Double = app.tryfolio.ios.nowMillis().toDouble()
 
-internal fun jsZoneBekannt(id: String): Boolean = platform.Foundation.NSTimeZone.timeZoneWithName(id) != null
+internal fun isJsZoneKnown(id: String): Boolean = platform.Foundation.NSTimeZone.timeZoneWithName(id) != null
 
-internal fun jsStandardZone(): String = platform.Foundation.NSTimeZone.localTimeZone.name
+internal fun jsDefaultZone(): String = platform.Foundation.NSTimeZone.localTimeZone.name
 
-internal fun jsZonenListe(): String = platform.Foundation.NSTimeZone.knownTimeZoneNames.joinToString(",")
+internal fun jsZoneList(): String = platform.Foundation.NSTimeZone.knownTimeZoneNames.joinToString(",")
 
 /** Offset of the zone [zone] to UTC in seconds at the point in time [ms] (milliseconds since 1970), from the iOS zone data. */
 internal fun jsVersatzSekunden(zone: String, ms: Double): Int {

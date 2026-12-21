@@ -22,14 +22,14 @@ class FaktQuelle(
     }
 
     // address of the filing in the EDGAR archive; null without accession number or company ID
-    fun adresse(cik: String): String? {
+    fun addressFrom(cik: String): String? {
         val k = cik.trim().trimStart('0')
         if (k.isEmpty() || accn.isBlank()) return null
         return "https://www.sec.gov/Archives/edgar/data/$k/${accn.replace("-", "")}/$accn-index.htm"
     }
 
-    fun endeDatum(): String = LocalDate.ofEpochDay(ende).toString()
-    fun eingereichtDatum(): String = LocalDate.ofEpochDay(eingereicht).toString()
+    fun periodEndDate(): String = LocalDate.ofEpochDay(ende).toString()
+    fun filedDate(): String = LocalDate.ofEpochDay(eingereicht).toString()
 
     companion object {
         // from the fields of a companyfacts entry (days since 1970); null if end or filing date is missing

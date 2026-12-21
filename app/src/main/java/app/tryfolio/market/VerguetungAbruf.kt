@@ -17,28 +17,28 @@ object VerguetungAbruf {
     private class Fehler : Exception()
 
     // Series of one concept; empty on 404 (concept not reported), error otherwise.
-    private suspend fun reihe(cik: String, begriff: String, kopf: Map<String, String>): List<Verguetung.Punkt> {
+    private suspend fun seriesOf(cik: String, begriff: String, kopf: Map<String, String>): List<Verguetung.Punkt> {
         delay(200)
-        val a = api.anfrage(Verguetung.adresse(cik, begriff), kopf, max = 1_000_000)
+        val a = api.buildRequest(Verguetung.addressFrom(cik, begriff), kopf, max = 1_000_000)
         return when {
-            a.ok -> Verguetung.reihe(a.text.orEmpty())
+            a.ok -> Verguetung.seriesOf(a.text.orEmpty())
             a.code == 404 -> emptyList()
             else -> throw Fehler()
         }
     }
 
     // null: no data or fetch failed.
-    suspend fun laden(cik: String, kennung: String, jetzt: Long = System.currentTimeMillis()): Verguetung.Ergebnis? = sperre.withLock {
+    suspend fun loadFrom(cik: String, kennung: String, jetzt: Long = System.currentTimeMillis()): Verguetung.Ergebnis? = sperre.withLock {
         val bekannt = speicher[cik]
         if (bekannt != null && jetzt - bekannt.first < GUELTIG_MS) return@withLock bekannt.second
         val kopf = mapOf("User-Agent" to kennung, "Accept" to "application/json")
         val ergebnis = try {
-            val uebrige = reihe(cik, Verguetung.UEBRIGE, kopf)
+            val uebrige = seriesOf(cik, Verguetung.UEBRIGE, kopf)
             if (uebrige.isEmpty()) null
             else {
-                val ceo = reihe(cik, Verguetung.CEO, kopf)
+                val ceo = seriesOf(cik, Verguetung.CEO, kopf)
                 if (ceo.isEmpty()) null
-                else Verguetung.auswerten(ceo, reihe(cik, Verguetung.ZUGEFLOSSEN, kopf), uebrige, reihe(cik, Verguetung.RENDITE, kopf))
+                else Verguetung.evaluate(ceo, seriesOf(cik, Verguetung.ZUGEFLOSSEN, kopf), uebrige, seriesOf(cik, Verguetung.RENDITE, kopf))
             }
         } catch (e: Fehler) {
             return@withLock null

@@ -28,18 +28,18 @@ class Fassung591MarktkurvenTest {
         YC.B.U2.EUR.4F.G_N_A.SV_C_YM.SR_6M,B,U2,EUR,4F,G_N_A,SV_C_YM,SR_6M,2026-10-22,
     """.trimIndent()
 
-    @Test fun laufzeiten() {
-        assertEquals(30, Marktkurven.laufzeit("1 Mo"))
-        assertEquals(46, Marktkurven.laufzeit("\"1.5 Month\""))
-        assertEquals(91, Marktkurven.laufzeit("3 Mo"))
-        assertEquals(3650, Marktkurven.laufzeit("10 Yr"))
-        assertEquals(183, Marktkurven.laufzeit("SR_6M"))
-        assertEquals(10950, Marktkurven.laufzeit("SR_30Y"))
-        assertNull(Marktkurven.laufzeit("Date"))
+    @Test fun maturities() {
+        assertEquals(30, Marktkurven.durationOf("1 Mo"))
+        assertEquals(46, Marktkurven.durationOf("\"1.5 Month\""))
+        assertEquals(91, Marktkurven.durationOf("3 Mo"))
+        assertEquals(3650, Marktkurven.durationOf("10 Yr"))
+        assertEquals(183, Marktkurven.durationOf("SR_6M"))
+        assertEquals(10950, Marktkurven.durationOf("SR_30Y"))
+        assertNull(Marktkurven.durationOf("Date"))
     }
 
-    @Test fun treasuryAlleLaufzeiten() {
-        val k = Marktkurven.treasuryKurven(treasury)
+    @Test fun treasuryAllMaturities() {
+        val k = Marktkurven.treasuryCurves(treasury)
         assertEquals(3, k.size)
         // oldest first, empty and N/A fields are missing
         assertEquals(13, k[0].punkte.size)
@@ -48,74 +48,74 @@ class Fassung591MarktkurvenTest {
         assertEquals(14, heute.punkte.size)
         assertEquals(4.11, heute.punkte.first().wert, 1e-9)
         assertEquals(5.33, heute.punkte.last().wert, 1e-9)
-        assertEquals(5.00, heute.wert(Marktkurven.ZEHN_JAHRE)!!, 1e-9)
-        val v = Marktkurven.vergleich(k)!!
+        assertEquals(5.00, heute.valueFor(Marktkurven.ZEHN_JAHRE)!!, 1e-9)
+        val v = Marktkurven.comparisonOf(k)!!
         assertEquals(heute.tag, v.heute.tag)
         assertEquals(heute.tag - 31, v.monat!!.tag)
         assertEquals(heute.tag - 366, v.jahr!!.tag)
-        assertEquals(Marktkurven.Form.NORMAL, Marktkurven.form(heute))
+        assertEquals(Marktkurven.Form.NORMAL, Marktkurven.displayForm(heute))
         // 22.09.2026: short maturities up to 4.42 % above ten years at 4.25 %
-        assertEquals(Marktkurven.Form.INVERS, Marktkurven.form(v.monat!!))
-        assertEquals(listOf(30, 61, 91, 122, 183, 365), Marktkurven.invertiert(v.monat!!).map { it.tage })
+        assertEquals(Marktkurven.Form.INVERS, Marktkurven.displayForm(v.monat!!))
+        assertEquals(listOf(30, 61, 91, 122, 183, 365), Marktkurven.invertedPoints(v.monat!!).map { it.tage })
         // 22.10.2025: 4.22 % vs. 4.21 %
-        assertEquals(Marktkurven.Form.INVERS, Marktkurven.form(v.jahr!!))
-        val (kurz, abstand) = Marktkurven.abstand(heute)!!
+        assertEquals(Marktkurven.Form.INVERS, Marktkurven.displayForm(v.jahr!!))
+        val (kurz, abstand) = Marktkurven.gapOf(heute)!!
         assertEquals(91, kurz)
         assertEquals(0.78, abstand, 1e-9)
     }
 
-    @Test fun stichtageFehlenBeiLuecke() {
+    @Test fun datesMissingOnGap() {
         val k = listOf(
             Marktkurven.Kurve(1000, listOf(Marktkurven.Punkt(91, 1.0), Marktkurven.Punkt(3650, 2.0))),
             Marktkurven.Kurve(1100, listOf(Marktkurven.Punkt(91, 1.0), Marktkurven.Punkt(3650, 1.1))),
         )
-        val v = Marktkurven.vergleich(k)!!
+        val v = Marktkurven.comparisonOf(k)!!
         assertNull(v.monat)
         assertNull(v.jahr)
-        assertEquals(Marktkurven.Form.FLACH, Marktkurven.form(v.heute))
-        assertNull(Marktkurven.vergleich(emptyList()))
+        assertEquals(Marktkurven.Form.FLACH, Marktkurven.displayForm(v.heute))
+        assertNull(Marktkurven.comparisonOf(emptyList()))
     }
 
-    @Test fun ezbEineAbfrage() {
-        val a = Marktkurven.ezbAdresse("2025-10-01")
+    @Test fun ecbSingleQuery() {
+        val a = Marktkurven.ecbCurveUrl("2025-10-01")
         assertTrue(a.startsWith("https://data-api.ecb.europa.eu/service/data/YC/B.U2.EUR.4F.G_N_A.SV_C_YM.SR_3M+SR_6M+SR_1Y+"))
         assertTrue(a.endsWith("SR_30Y?format=csvdata&detail=dataonly&startPeriod=2025-10-01"))
-        val k = Marktkurven.ezbKurven(ezb)
+        val k = Marktkurven.ecbCurves(ezb)
         assertEquals(2, k.size)
         assertEquals(listOf(91, 3650), k[0].punkte.map { it.tage })
         val heute = k[1]
         assertEquals(listOf(91, 730, 3650, 10950), heute.punkte.map { it.tage })
-        assertEquals(3.4444646497, heute.wert(3650)!!, 1e-9)
-        assertEquals(Marktkurven.Form.NORMAL, Marktkurven.form(heute))
-        assertTrue(Marktkurven.invertiert(heute).isEmpty())
-        assertTrue(Marktkurven.ezbKurven("Fehler").isEmpty())
+        assertEquals(3.4444646497, heute.valueFor(3650)!!, 1e-9)
+        assertEquals(Marktkurven.Form.NORMAL, Marktkurven.displayForm(heute))
+        assertTrue(Marktkurven.invertedPoints(heute).isEmpty())
+        assertTrue(Marktkurven.ecbCurves("Fehler").isEmpty())
     }
 
-    @Test fun speichernUndLesen() {
-        val v = Marktkurven.vergleich(Marktkurven.treasuryKurven(treasury))!!
+    @Test fun saveAndReadBack() {
+        val v = Marktkurven.comparisonOf(Marktkurven.treasuryCurves(treasury))!!
         val z = Marktkurven.Zinskurven(123L, v, null)
-        assertEquals(z, Marktkurven.lesen(Marktkurven.schreiben(z)))
-        assertNull(Marktkurven.lesen("kaputt"))
+        assertEquals(z, Marktkurven.readFrom(Marktkurven.writeOut(z)))
+        assertNull(Marktkurven.readFrom("kaputt"))
     }
 
-    @Test fun vixKurve() {
+    @Test fun vixCurve() {
         val jetzt = 20_400 * tag + 20 * 3_600_000L
-        fun reihe(heute: Double, vorher: Double) = listOf(jetzt - 40 * tag to vorher, jetzt - 31 * tag to vorher, jetzt - tag to heute, jetzt to heute)
+        fun seriesOf(heute: Double, vorher: Double) = listOf(jetzt - 40 * tag to vorher, jetzt - 31 * tag to vorher, jetzt - tag to heute, jetzt to heute)
         val reihen = mapOf(
-            "^VIX1D" to reihe(28.0, 10.0), "^VIX9D" to reihe(26.0, 12.0), "^VIX" to reihe(24.0, 14.0),
-            "^VIX3M" to reihe(22.0, 16.0), "^VIX6M" to reihe(21.0, 17.0),
+            "^VIX1D" to seriesOf(28.0, 10.0), "^VIX9D" to seriesOf(26.0, 12.0), "^VIX" to seriesOf(24.0, 14.0),
+            "^VIX3M" to seriesOf(22.0, 16.0), "^VIX6M" to seriesOf(21.0, 17.0),
             // Without a price a month ago: missing from the previous month's curve
             "^VIX1Y" to listOf(jetzt to 20.0),
         )
-        val (heute, monat) = Marktkurven.vixKurven(reihen)!!
+        val (heute, monat) = Marktkurven.vixCurves(reihen)!!
         assertEquals(listOf(1, 9, 30, 93, 183, 365), heute.punkte.map { it.tage })
         assertEquals(Marktkurven.VixForm.BACKWARDATION, Marktkurven.vixForm(heute))
         assertNotNull(monat)
         assertEquals(5, monat!!.punkte.size)
-        assertEquals(14.0, monat.wert(30)!!, 1e-9)
+        assertEquals(14.0, monat.valueFor(30)!!, 1e-9)
         assertEquals(Marktkurven.VixForm.CONTANGO, Marktkurven.vixForm(monat))
         val flach = Marktkurven.Kurve(1, listOf(Marktkurven.Punkt(30, 19.5), Marktkurven.Punkt(93, 20.0)))
         assertEquals(Marktkurven.VixForm.FLACH, Marktkurven.vixForm(flach))
-        assertNull(Marktkurven.vixKurven(emptyMap()))
+        assertNull(Marktkurven.vixCurves(emptyMap()))
     }
 }

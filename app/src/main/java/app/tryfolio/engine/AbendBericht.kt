@@ -13,13 +13,13 @@ object AbendBericht {
     class Paar(val gewinner: Tagesrueckblick.Bewegung?, val verlierer: Tagesrueckblick.Bewegung?)
 
     // Biggest winner (percent of the day above zero) and biggest loser (below zero) among the movements in the portfolio
-    fun gewinnerVerlierer(bewegungen: List<Tagesrueckblick.Bewegung>): Paar = Paar(
+    fun winnersAndLosers(bewegungen: List<Tagesrueckblick.Bewegung>): Paar = Paar(
         bewegungen.filter { it.prozent > 0.0 }.maxByOrNull { it.prozent },
         bewegungen.filter { it.prozent < 0.0 }.minByOrNull { it.prozent },
     )
 
     // Next trading day after the day: Monday to Thursday the following day, Friday to Sunday the Monday
-    fun naechsterTag(tag: LocalDate): LocalDate = when (tag.dayOfWeek) {
+    fun nextWorkday(tag: LocalDate): LocalDate = when (tag.dayOfWeek) {
         DayOfWeek.FRIDAY -> tag.plusDays(3)
         DayOfWeek.SATURDAY -> tag.plusDays(2)
         else -> tag.plusDays(1)
@@ -32,7 +32,7 @@ object AbendBericht {
 
     // Most important dates of the day: first rate decisions and inflation, then quarterly results of securities in the portfolio, then of the
     // watchlist (order of input), at most MAX_TERMINE
-    fun termine(tag: LocalDate, makro: List<TradeCalendar.Makro>, zahlen: List<Quartalszahlen.Termin>, depot: Set<String>, merkliste: Set<String>): List<Termin> {
+    fun eventsOf(tag: LocalDate, makro: List<TradeCalendar.Makro>, zahlen: List<Quartalszahlen.Termin>, depot: Set<String>, merkliste: Set<String>): List<Termin> {
         val fest = makro.filter { it.datum == tag }.map { it.art }.distinct().sortedBy { it.ordinal }.map { Termin.Makro(it) }
         val tagNr = tag.toEpochDay()
         val heute = zahlen.filter { it.tag == tagNr }
@@ -44,7 +44,7 @@ object AbendBericht {
 
     // Lines of the notification below the summary: winners, losers and the dates of the next trading day. tr translates
     // a key (Funktionen0812Texte) with values; naechsterIstMorgen: the day is the following calendar day.
-    fun zeilen(
+    fun linesFor(
         paar: Paar, termine: List<Termin>, naechsterIstMorgen: Boolean,
         name: (Tagesrueckblick.Bewegung) -> String, pct: (Double) -> String, tr: (String, List<String>) -> String,
     ): List<String> {

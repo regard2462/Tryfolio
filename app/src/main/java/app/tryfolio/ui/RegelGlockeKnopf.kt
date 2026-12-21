@@ -23,14 +23,14 @@ internal val LocalRegelGlocke = compositionLocalOf<RegelGlockeZiel?> { null }
 // Bell on the selected rule for this security (buy and sell signal at the daily close). Missing for buy and
 // hold; it can also be turned off in the security's bell sheet.
 @Composable
-internal fun RegelGlockeKnopf(regel: StrategieLabor.Regel) {
+internal fun RuleBellButton(regel: StrategieLabor.Regel) {
     val ziel = LocalRegelGlocke.current ?: return
-    if (!RegelGlocke.moeglich(regel)) return
+    if (!RegelGlocke.isRulePossible(regel)) return
     val konto by ziel.state.account.collectAsStateWithLifecycle()
-    val art = RegelGlocke.art(regel)
+    val art = RegelGlocke.kindFor(regel)
     val an = konto.alerts.any { it.symbol == ziel.symbol && it.art == art }
     IconButton(onClick = {
-        ziel.state.wertArtenSetzen(ziel.symbol, ziel.name, listOf(art), !an)
+        ziel.state.setStockAlertKinds(ziel.symbol, ziel.name, listOf(art), !an)
         if (!an) ziel.state.showToast(S.st("rg.gesetzt"))
     }) {
         Icon(

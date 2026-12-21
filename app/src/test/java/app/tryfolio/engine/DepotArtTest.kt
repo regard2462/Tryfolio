@@ -22,7 +22,7 @@ class DepotArtTest {
     private fun at(date: String, hour: Int = 12): Long = LocalDate.parse(date).atTime(hour, 0).atZone(zone).toInstant().toEpochMilli()
     private val now = at("2026-03-04")
 
-    @Test fun alteDateiOhneNeueFelderBleibtLesbar() {
+    @Test fun oldFileWithoutNewFieldsStaysReadable() {
         val text = """{"app":"troetenrepublik","format":1,"account":{"cash":10.0,
             "positions":[{"key":"A","name":"A","symbol":"A","qty":1.0,"avgPrice":2.0,"openedAt":5}],
             "transactions":[{"id":"t","ts":1,"type":"BUY","title":"A","qty":1.0,"price":2.0,"symbol":"A"}]}}"""
@@ -35,8 +35,8 @@ class DepotArtTest {
         assertEquals("ETF", zurueck.positions.single().art)
     }
 
-    @Test fun etfAusDerSucheBekommtTeilfreistellungUndKeinenAktienTopf() {
-        Symbols.merkeArt("ZZETFA.XX", AssetType.ETF)
+    @Test fun etfFromSearchGetsPartialExemptionAndNoStockPot() {
+        Symbols.rememberAssetType("ZZETFA.XX", AssetType.ETF)
         val kauf = Trading.buy(Account(cash = 10_000.0), "ZZETFA.XX", "MSCI World UCITS", "ZZETFA.XX", 10.0, 100.0, now = at("2025-01-02"), fee = 0.0)
         val pos = kauf.account.positions.single()
         assertEquals("ETF", pos.art)
@@ -48,26 +48,26 @@ class DepotArtTest {
         assertTrue("Steuer $tax", tax in 184.0..185.0)
     }
 
-    @Test fun gespeicherteArtGiltAuchOhneHinweis() {
+    @Test fun storedKindAppliesWithoutHint() {
         // The type is on the position: also after a restart without catalog and search
         val pos = Position("ZZETFB.XX", "ETF", "ZZETFB.XX", 1.0, 1.0, 1L, art = "ETF")
         assertEquals(AssetType.ETF, Trading.artOf(pos))
-        assertEquals(0.30, Trading.teilfreistellung(pos.symbol, "MSCI World", Trading.artOf(pos)), 1e-9)
+        assertEquals(0.30, Trading.partialExemption(pos.symbol, "MSCI World", Trading.artOf(pos)), 1e-9)
     }
 
-    @Test fun artWirdEinmaligNachbestimmtUndGemerkt() {
+    @Test fun kindIsDeterminedOnceAndRemembered() {
         val ohne = Position("ZZNEU.XX", "N", "ZZNEU.XX", 1.0, 1.0, 1L)
         val konto = Account(positions = listOf(ohne, Position("ZZKRYP.XX", "K", "ZZKRYP.XX", 1.0, 1.0, 1L, art = "CRYPTO")))
         // Without catalog and hint it stays empty
-        assertEquals("", Trading.artNachbestimmen(konto).positions.first().art)
+        assertEquals("", Trading.redetermineAssetType(konto).positions.first().art)
         // The stored type is remembered for orders and trading hours
         assertEquals(AssetType.CRYPTO, Symbols.typeOf("ZZKRYP.XX"))
         // As soon as the price response states the type, it is saved
-        Symbols.merkeArt("ZZNEU.XX", AssetType.ETF)
-        assertEquals("ETF", Trading.artNachbestimmen(konto).positions.first().art)
+        Symbols.rememberAssetType("ZZNEU.XX", AssetType.ETF)
+        assertEquals("ETF", Trading.redetermineAssetType(konto).positions.first().art)
     }
 
-    @Test fun uebernahmeNachDemSplitWirdNichtVervielfacht() {
+    @Test fun importAfterSplitIsNotMultiplied() {
         val tag = 86_400_000L
         val d0 = LocalDate.of(2026, 5, 4).toEpochDay() * tag
         val d1 = d0 + tag
@@ -75,16 +75,16 @@ class DepotArtTest {
         val gekauft = Trading.buy(Account(cash = 100_000.0), "ZZSPLIT", "S", "ZZSPLIT", 10.0, 50.0, now = d0 + 3_600_000L, fee = 0.0).account
         val konto = Trading.importPosition(gekauft, "ZZSPLIT", "S", 5.0, 5.0, d0 + 7_200_000L, now = d1 + 36_000_000L).account
         assertEquals(15.0, konto.positions.single().qty, 1e-9)
-        val nach = Splits.anwenden(konto, "ZZSPLIT", "S", Splits.Split(d1, 10.0, 1.0), "sp")
+        val nach = Splits.applyTo(konto, "ZZSPLIT", "S", Splits.Split(d1, 10.0, 1.0), "sp")
         // 10 old shares times 10, plus the 5 new ones
         assertEquals(105.0, nach.positions.single().qty, 1e-9)
     }
 
-    @Test fun uebersprungeneSparplanTermineStehenImVerlauf() {
+    @Test fun skippedSavingsPlanDatesAppearInHistory() {
         val plan = SavingsPlan("p", "SAP.DE", "SAP", 100.0, 2, lastRun = at("2026-01-02", 9), createdAt = at("2026-01-01"))
         val jetzt = at("2026-04-20")
         // February, March and April were due: one is bought, two remain
-        assertEquals(2, Trading.verpassteTermine(plan, jetzt))
+        assertEquals(2, Trading.missedDates(plan, jetzt))
         val q = mapOf("SAP.DE" to Quote("SAP.DE", price = 100.0, prevClose = 100.0, updatedAt = jetzt))
         val acc = Trading.runPlans(Account(cash = 10_000.0, plans = listOf(plan)), q, jetzt)
         val vermerk = acc.transactions.single { it.type == TxType.PLAN }
@@ -92,6 +92,6 @@ class DepotArtTest {
         assertEquals(2.0, vermerk.extra, 1e-9)
         // A regular date leaves no note
         val regulaer = plan.copy(lastRun = at("2026-04-02", 9))
-        assertEquals(0, Trading.verpassteTermine(regulaer, at("2026-05-02", 10)))
+        assertEquals(0, Trading.missedDates(regulaer, at("2026-05-02", 10)))
     }
 }

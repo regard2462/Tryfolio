@@ -65,7 +65,7 @@ object TrendListe {
 
     // Average P/E of a basket: median of the positive P/E of its stocks (like the median of the price change, outliers
     // and loss values do not pull it). Null without a stock with positive P/E. Second: number of stocks in the calculation.
-    fun korbKgv(korb: Themenkoerbe.Korb, kgv: Map<String, Double>): Pair<Double, Int>? {
+    fun basketPe(korb: Themenkoerbe.Korb, kgv: Map<String, Double>): Pair<Double, Int>? {
         val l = korb.symbole.distinct().mapNotNull { kgv[it]?.takeIf { v -> v.isFinite() && v > 0 } }
         return Themenkoerbe.median(l)?.let { it to l.size }
     }
@@ -74,13 +74,13 @@ object TrendListe {
     val KORB_OHNE_FONDS: List<Themenkoerbe.Korb> = EINTRAEGE.filter { it.fonds == null && it.korb != null }
         .mapNotNull { e -> Themenkoerbe.KOERBE.firstOrNull { it.schluessel == e.korb } }
 
-    fun eintrag(id: String): Eintrag? = EINTRAEGE.firstOrNull { it.id == id }
+    fun entryFor(id: String): Eintrag? = EINTRAEGE.firstOrNull { it.id == id }
 
     // Theme ETFs of the rows without sector, for fetching prices and metrics
     val THEMEN_ETFS: List<String> = EINTRAEGE.mapNotNull { it.etf }
 
     // Row in which a breakthrough topic is
-    fun zuDurchbruch(thema: String): Eintrag? = EINTRAEGE.firstOrNull { thema in it.durchbrueche }
+    fun entryForBreakthrough(thema: String): Eintrag? = EINTRAEGE.firstOrNull { thema in it.durchbrueche }
 
     // Name of the row: own name, otherwise sector, otherwise the first topic. null for a row of only a basket whose
     // name comes from the UI texts.
@@ -88,7 +88,7 @@ object TrendListe {
         val eigen = if (deutsch) e.de else e.en
         if (eigen.isNotEmpty()) return eigen
         e.branche?.let { s -> Branchentrends.BRANCHEN.firstOrNull { it.symbol == s } }?.let { return if (deutsch) it.de else it.en }
-        return e.durchbrueche.firstOrNull()?.let { Durchbrueche.thema(it) }?.name(deutsch)
+        return e.durchbrueche.firstOrNull()?.let { Durchbrueche.topicOf(it) }?.name(deutsch)
     }
 
     // A row with its data. fonds: ticker of the row's ETF (sector or topic), only with a price. kurs: its
@@ -114,7 +114,7 @@ object TrendListe {
     // The list. kurs: change per ETF (sectors and topics). Rows with price or median first, the strongest value on top; then rows without a number, those with the
     // most new breakthroughs first, otherwise in the order of the table. Parts without data are missing in the row,
     // rows entirely without data are missing in the list.
-    fun zeilen(kurs: Map<String, Double>, koerbe: Map<String, Themenkoerbe.Ergebnis>, bloecke: List<Durchbrueche.Block>): List<Zeile> {
+    fun linesFor(kurs: Map<String, Double>, koerbe: Map<String, Themenkoerbe.Ergebnis>, bloecke: List<Durchbrueche.Block>): List<Zeile> {
         val jeThema = bloecke.associateBy { it.thema.id }
         val alle = EINTRAEGE.mapNotNull { e ->
             val k = e.fonds?.let { kurs[it] }?.takeIf { it.isFinite() }

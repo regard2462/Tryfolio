@@ -15,62 +15,62 @@ class Fassung081VerstaendnisTest {
     private fun z(q: Quelle, l: Lage) = SignalUeberblick.Zeile(q, l)
 
     @Test
-    fun widerspruchBrauchtGruenUndRot() {
-        assertTrue(SignalUeberblick.widerspruch(listOf(z(Quelle.MODELLE, Lage.NEGATIV), z(Quelle.ANALYSTEN, Lage.POSITIV))))
+    fun contradictionNeedsGreenAndRed() {
+        assertTrue(SignalUeberblick.hasContradiction(listOf(z(Quelle.MODELLE, Lage.NEGATIV), z(Quelle.ANALYSTEN, Lage.POSITIV))))
         // yellow contradicts nothing
-        assertFalse(SignalUeberblick.widerspruch(listOf(z(Quelle.MODELLE, Lage.GEMISCHT), z(Quelle.ANALYSTEN, Lage.POSITIV))))
-        assertFalse(SignalUeberblick.widerspruch(listOf(z(Quelle.MODELLE, Lage.NEGATIV), z(Quelle.WAAGE, Lage.NEGATIV))))
-        assertFalse(SignalUeberblick.widerspruch(emptyList()))
+        assertFalse(SignalUeberblick.hasContradiction(listOf(z(Quelle.MODELLE, Lage.GEMISCHT), z(Quelle.ANALYSTEN, Lage.POSITIV))))
+        assertFalse(SignalUeberblick.hasContradiction(listOf(z(Quelle.MODELLE, Lage.NEGATIV), z(Quelle.WAAGE, Lage.NEGATIV))))
+        assertFalse(SignalUeberblick.hasContradiction(emptyList()))
         // even with three sources one green and one red signal are enough
-        assertTrue(SignalUeberblick.widerspruch(listOf(z(Quelle.LEVERMANN, Lage.POSITIV), z(Quelle.INSIDER, Lage.GEMISCHT), z(Quelle.WAAGE, Lage.NEGATIV))))
+        assertTrue(SignalUeberblick.hasContradiction(listOf(z(Quelle.LEVERMANN, Lage.POSITIV), z(Quelle.INSIDER, Lage.GEMISCHT), z(Quelle.WAAGE, Lage.NEGATIV))))
     }
 
     @Test
-    fun blockErstabZweiZeilen() {
-        assertFalse(SignalUeberblick.zeigen(emptyList()))
-        assertFalse(SignalUeberblick.zeigen(listOf(z(Quelle.WAAGE, Lage.POSITIV))))
-        assertTrue(SignalUeberblick.zeigen(listOf(z(Quelle.WAAGE, Lage.POSITIV), z(Quelle.INSIDER, Lage.POSITIV))))
+    fun blockOnlyFromTwoRows() {
+        assertFalse(SignalUeberblick.showIt(emptyList()))
+        assertFalse(SignalUeberblick.showIt(listOf(z(Quelle.WAAGE, Lage.POSITIV))))
+        assertTrue(SignalUeberblick.showIt(listOf(z(Quelle.WAAGE, Lage.POSITIV), z(Quelle.INSIDER, Lage.POSITIV))))
     }
 
     @Test
-    fun einstufungenInEinerFarbskala() {
-        assertEquals(Lage.POSITIV, SignalUeberblick.modelle(Bewertungsmodelle.Einordnung.UNTERBEWERTET))
-        assertEquals(Lage.GEMISCHT, SignalUeberblick.modelle(Bewertungsmodelle.Einordnung.FAIR))
-        assertEquals(Lage.NEGATIV, SignalUeberblick.modelle(Bewertungsmodelle.Einordnung.UEBERBEWERTET))
-        assertNull(SignalUeberblick.modelle(null))
+    fun ratingsOnOneColorScale() {
+        assertEquals(Lage.POSITIV, SignalUeberblick.modelsOf(Bewertungsmodelle.Einordnung.UNTERBEWERTET))
+        assertEquals(Lage.GEMISCHT, SignalUeberblick.modelsOf(Bewertungsmodelle.Einordnung.FAIR))
+        assertEquals(Lage.NEGATIV, SignalUeberblick.modelsOf(Bewertungsmodelle.Einordnung.UEBERBEWERTET))
+        assertNull(SignalUeberblick.modelsOf(null))
         // analysts: without number or without level no row
-        assertEquals(Lage.POSITIV, SignalUeberblick.analysten(AnalystenAnzeige.richtung("strong_buy"), 54))
-        assertEquals(Lage.GEMISCHT, SignalUeberblick.analysten(AnalystenAnzeige.richtung("hold"), 12))
-        assertEquals(Lage.NEGATIV, SignalUeberblick.analysten(AnalystenAnzeige.richtung("sell"), 1))
-        assertNull(SignalUeberblick.analysten(AnalystenAnzeige.richtung("buy"), 0))
-        assertNull(SignalUeberblick.analysten(AnalystenAnzeige.richtung("none"), 20))
-        assertEquals(Lage.POSITIV, SignalUeberblick.levermann(Bewertungsblick.Ampel.GRUEN))
-        assertEquals(Lage.GEMISCHT, SignalUeberblick.levermann(Bewertungsblick.Ampel.GELB))
-        assertEquals(Lage.NEGATIV, SignalUeberblick.levermann(Bewertungsblick.Ampel.ROT))
-        assertNull(SignalUeberblick.levermann(null))
+        assertEquals(Lage.POSITIV, SignalUeberblick.analystSituation(AnalystenAnzeige.directionOf("strong_buy"), 54))
+        assertEquals(Lage.GEMISCHT, SignalUeberblick.analystSituation(AnalystenAnzeige.directionOf("hold"), 12))
+        assertEquals(Lage.NEGATIV, SignalUeberblick.analystSituation(AnalystenAnzeige.directionOf("sell"), 1))
+        assertNull(SignalUeberblick.analystSituation(AnalystenAnzeige.directionOf("buy"), 0))
+        assertNull(SignalUeberblick.analystSituation(AnalystenAnzeige.directionOf("none"), 20))
+        assertEquals(Lage.POSITIV, SignalUeberblick.levermannSituation(Bewertungsblick.Ampel.GRUEN))
+        assertEquals(Lage.GEMISCHT, SignalUeberblick.levermannSituation(Bewertungsblick.Ampel.GELB))
+        assertEquals(Lage.NEGATIV, SignalUeberblick.levermannSituation(Bewertungsblick.Ampel.ROT))
+        assertNull(SignalUeberblick.levermannSituation(null))
         assertEquals(Lage.POSITIV, SignalUeberblick.insider(InsiderTrend.Stufe.EHER_KAUFEND))
         assertEquals(Lage.GEMISCHT, SignalUeberblick.insider(InsiderTrend.Stufe.GEMISCHT))
         assertEquals(Lage.NEGATIV, SignalUeberblick.insider(InsiderTrend.Stufe.KLAR_VERKAUFEND))
-        assertEquals(Lage.POSITIV, SignalUeberblick.waage(BullBear.Stufe.KLAR_DAFUER))
-        assertEquals(Lage.GEMISCHT, SignalUeberblick.waage(BullBear.Stufe.AUSGEWOGEN))
-        assertEquals(Lage.NEGATIV, SignalUeberblick.waage(BullBear.Stufe.EHER_DAGEGEN))
+        assertEquals(Lage.POSITIV, SignalUeberblick.balanceScale(BullBear.Stufe.KLAR_DAFUER))
+        assertEquals(Lage.GEMISCHT, SignalUeberblick.balanceScale(BullBear.Stufe.AUSGEWOGEN))
+        assertEquals(Lage.NEGATIV, SignalUeberblick.balanceScale(BullBear.Stufe.EHER_DAGEGEN))
     }
 
     @Test
-    fun optionsscheineNaheAmKurs() {
+    fun warrantsNearThePrice() {
         // calls and puts: delta closest to 0.5 (absolute value) first, worthless warrants last
         val calls = listOf("a" to 0.01, "b" to 0.9, "c" to 0.5, "d" to 0.45)
-        assertEquals(listOf("c", "d", "b", "a"), DerivateListe.amGeld(calls).map { it.first })
+        assertEquals(listOf("c", "d", "b", "a"), DerivateListe.sortedByMoneyness(calls).map { it.first })
         val puts = listOf("a" to -0.02, "b" to -0.55, "c" to -0.95)
-        assertEquals(listOf("b", "c", "a"), DerivateListe.amGeld(puts).map { it.first })
-        assertEquals(0.0, DerivateListe.abstandAmGeld(0.5), 1e-12)
-        assertEquals(0.0, DerivateListe.abstandAmGeld(-0.5), 1e-12)
+        assertEquals(listOf("b", "c", "a"), DerivateListe.sortedByMoneyness(puts).map { it.first })
+        assertEquals(0.0, DerivateListe.distanceFromMoney(0.5), 1e-12)
+        assertEquals(0.0, DerivateListe.distanceFromMoney(-0.5), 1e-12)
     }
 
     @Test
-    fun textSchluesselInBeidenSprachen() {
-        assertEquals(Verstaendnis081Texte.schluessel(true), Verstaendnis081Texte.schluessel(false))
-        for (k in Verstaendnis081Texte.schluessel(true)) {
+    fun textKeysInBothLanguages() {
+        assertEquals(Verstaendnis081Texte.keyOf(true), Verstaendnis081Texte.keyOf(false))
+        for (k in Verstaendnis081Texte.keyOf(true)) {
             val de = Verstaendnis081Texte.text(true, k, "x", "y")
             val en = Verstaendnis081Texte.text(false, k, "x", "y")
             assertTrue("$k (de)", de.isNotBlank())
@@ -89,7 +89,7 @@ class Fassung081VerstaendnisTest {
     }
 
     @Test
-    fun saetzeOhneSlopUndMitHinweis() {
+    fun sentencesWithoutFillerAndWithNotice() {
         // the block names the contradiction and stands with the note next to it
         assertEquals("Die Einschätzungen widersprechen sich.", Verstaendnis081Texte.text(true, "sb.widerspruch"))
         assertEquals("Keine Anlageberatung", Verstaendnis081Texte.text(true, "sb.keine"))

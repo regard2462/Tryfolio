@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.tryfolio.market.WikiArtikel
-import app.tryfolio.ui.WikiArtikelInhalt
+import app.tryfolio.ui.WikiArticleContent
 import org.junit.Test
 
 /*
@@ -30,11 +30,11 @@ class WikiBlatt0112BildTest : BildTestBasis() {
     private val url = "https://de.wikipedia.org/wiki/Beispiel_AG"
 
 
-    private fun szene(name: String, ergebnis: WikiArtikel.Ergebnis?, haengt: Boolean = false) {
-        aufnehmen(name, Varianten.seiten.take(1) + Varianten.seiten.filter { it.fontScale == 2.0f } + Varianten.seiten.filter { it.lang.code == "en" }, stabil = false) { _ ->
+    private fun wikiSheetScene(name: String, ergebnis: WikiArtikel.Ergebnis?, haengt: Boolean = false) {
+        capture(name, Varianten.seiten.take(1) + Varianten.seiten.filter { it.fontScale == 2.0f } + Varianten.seiten.filter { it.lang.code == "en" }, stabil = false) { _ ->
             Column {
                 Box(Modifier.height(1100.dp)) {
-                    WikiArtikelInhalt(
+                    WikiArticleContent(
                         url = url,
                         laden = { _, _ -> if (haengt) kotlinx.coroutines.awaitCancellation() else ergebnis ?: WikiArtikel.Ergebnis(null, WikiArtikel.Fehler.NETZ) },
                         onBrowser = {},
@@ -44,9 +44,9 @@ class WikiBlatt0112BildTest : BildTestBasis() {
         }
     }
 
-    @Test fun artikel() = szene("WikiBlatt0112Artikel", WikiArtikel.Ergebnis(artikel, WikiArtikel.Fehler.KEINER))
+    @Test fun wikiArticleSourceLink() = wikiSheetScene("WikiBlatt0112Artikel", WikiArtikel.Ergebnis(artikel, WikiArtikel.Fehler.KEINER))
 
-    @Test fun laedt() = szene("WikiBlatt0112Laedt", null, haengt = true)
+    @Test fun isRefreshRunning() = wikiSheetScene("WikiBlatt0112Laedt", null, haengt = true)
 
-    @Test fun fehler() = szene("WikiBlatt0112Fehler", WikiArtikel.Ergebnis(null, WikiArtikel.Fehler.NETZ))
+    @Test fun fehler() = wikiSheetScene("WikiBlatt0112Fehler", WikiArtikel.Ergebnis(null, WikiArtikel.Fehler.NETZ))
 }

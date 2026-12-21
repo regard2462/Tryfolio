@@ -7,23 +7,23 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WertpapierWischTest {
-    @Test fun nachUntenAmSeitenanfangGehoertDerSeite() {
-        assertTrue(wischGehoertSeite(2f, 40f, oben = true, verbraucht = false))
+    @Test fun downSwipeAtPageTopBelongsToPage() {
+        assertTrue(swipeBelongsToPage(2f, 40f, oben = true, verbraucht = false))
     }
 
-    @Test fun schraegOderWaagerechtBleibtBeimInhalt() {
-        assertFalse(wischGehoertSeite(40f, 40f, oben = true, verbraucht = false))
-        assertFalse(wischGehoertSeite(60f, 5f, oben = true, verbraucht = false))
+    @Test fun diagonalOrHorizontalStaysWithContent() {
+        assertFalse(swipeBelongsToPage(40f, 40f, oben = true, verbraucht = false))
+        assertFalse(swipeBelongsToPage(60f, 5f, oben = true, verbraucht = false))
     }
 
-    @Test fun nachObenOderNichtObenOderVerbrauchtSchliesstNie() {
-        assertFalse(wischGehoertSeite(0f, -40f, oben = true, verbraucht = false))
-        assertFalse(wischGehoertSeite(0f, 40f, oben = false, verbraucht = false))
-        assertFalse(wischGehoertSeite(0f, 40f, oben = true, verbraucht = true))
+    @Test fun upwardOrNotAtTopOrConsumedNeverCloses() {
+        assertFalse(swipeBelongsToPage(0f, -40f, oben = true, verbraucht = false))
+        assertFalse(swipeBelongsToPage(0f, 40f, oben = false, verbraucht = false))
+        assertFalse(swipeBelongsToPage(0f, 40f, oben = true, verbraucht = true))
     }
 
     // Bug before this change: sheetDismiss was attached only to the TopAppBar, swiping on name, price and list never reached it.
-    @Test fun wischAmGanzenBlattUndChartGesperrt() {
+    @Test fun swipeOnWholeSheetAndChartBlocked() {
         val d = listOf("src/main/java/app/tryfolio/ui/InstrumentScreen.kt", "app/src/main/java/app/tryfolio/ui/InstrumentScreen.kt", "../app/src/main/java/app/tryfolio/ui/InstrumentScreen.kt").map { File(it) }.first { it.exists() }
         val q = d.readText().replace("\r\n", "\n")
         val scaffold = q.substringAfter("    Scaffold(\n").substringBefore("topBar = {")
@@ -31,6 +31,6 @@ class WertpapierWischTest {
         val bar = q.substringAfter("TopAppBar(\n").substringBefore("title = {")
         assertFalse(bar.contains("sheetDismiss"))
         assertEquals(1, Regex("\\.sheetDismiss\\(").findAll(q).count())
-        assertTrue(q.contains("height(210.dp).wischSperre()"))
+        assertTrue(q.contains("height(210.dp).swipeLock()"))
     }
 }

@@ -22,13 +22,13 @@ object Tresor {
 
     val schutz: String get() = if (schluesselSchutz != null) "dpapi" else "datei"
 
-    private val ordner: File get() = File(Plattform.daten, "tresor").apply { mkdirs(); nurIch(this) }
+    private val ordner: File get() = File(Plattform.daten, "tresor").apply { mkdirs(); restrictToOwner(this) }
     private val random = SecureRandom()
 
     // Protects the 32 bytes of the key for storage on disk (Windows: DPAPI).
     internal interface Schluesselschutz {
-        fun schuetzen(klar: ByteArray): ByteArray
-        fun oeffnen(geschuetzt: ByteArray): ByteArray
+        fun protect(klar: ByteArray): ByteArray
+        fun openResource(geschuetzt: ByteArray): ByteArray
     }
 
     internal var schluesselSchutz: Schluesselschutz? =
@@ -39,12 +39,12 @@ object Tresor {
 
     // For tests: clear the cache and replace the protection.
     @Synchronized
-    internal fun zuruecksetzen(schutz: Schluesselschutz?) {
+    internal fun resetState(schutz: Schluesselschutz?) {
         schluesselSchutz = schutz
         schluesselCache = null
     }
 
-    private fun nurIch(f: File) {
+    private fun restrictToOwner(f: File) {
         runCatching {
             val rechte = if (f.isDirectory) setOf(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE, PosixFilePermission.OWNER_EXECUTE)
             else setOf(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE)
@@ -61,7 +61,7 @@ object Tresor {
     // A plaintext key file from older versions is stored protected on Windows at the first access and
     // deleted only afterwards; if the protection fails, it stays unchanged.
     @Synchronized
-    private fun schluessel(): SecretKeySpec {
+    private fun keyOf(): SecretKeySpec {
         val dir = ordner
         schluesselCache?.let { if (it.first == dir.absolutePath) return it.second }
         val klarDatei = File(dir, "schluessel")
@@ -69,16 +69,16 @@ object Tresor {
         val schutz = schluesselSchutz
         var bytes: ByteArray? = null
         if (schutz != null && geschuetztDatei.exists()) {
-            bytes = schutz.oeffnen(SichereDatei(geschuetztDatei).lesen())
+            bytes = schutz.openResource(SichereDatei(geschuetztDatei).readFrom())
             check(bytes.size == 32) { "key file damaged" }
         } else if (klarDatei.exists() && klarDatei.length() == 32L) {
             bytes = klarDatei.readBytes()
             if (schutz != null) {
                 val klar: ByteArray = bytes
                 runCatching {
-                    SichereDatei(geschuetztDatei).schreiben(schutz.schuetzen(klar))
-                    nurIch(geschuetztDatei)
-                    check(schutz.oeffnen(SichereDatei(geschuetztDatei).lesen()).contentEquals(klar)) { "protect check failed" }
+                    SichereDatei(geschuetztDatei).writeOut(schutz.protect(klar))
+                    restrictToOwner(geschuetztDatei)
+                    check(schutz.openResource(SichereDatei(geschuetztDatei).readFrom()).contentEquals(klar)) { "protect check failed" }
                     klarDatei.delete()
                 }.onFailure { geschuetztDatei.delete() }
             }
@@ -87,22 +87,22 @@ object Tresor {
             check(dir.listFiles { x -> x.name.endsWith(".bin") }.isNullOrEmpty()) { "key file missing or damaged, encrypted entries exist" }
             val neu = ByteArray(32).also { random.nextBytes(it) }
             bytes = neu
-            val geschuetzt = schutz?.let { runCatching { it.schuetzen(neu) }.getOrNull() }
+            val geschuetzt = schutz?.let { runCatching { it.protect(neu) }.getOrNull() }
             if (geschuetzt != null) {
-                SichereDatei(geschuetztDatei).schreiben(geschuetzt)
-                nurIch(geschuetztDatei)
+                SichereDatei(geschuetztDatei).writeOut(geschuetzt)
+                restrictToOwner(geschuetztDatei)
             } else {
-                SichereDatei(klarDatei).schreiben(neu)
-                nurIch(klarDatei)
+                SichereDatei(klarDatei).writeOut(neu)
+                restrictToOwner(klarDatei)
             }
         }
         return SecretKeySpec(bytes, "AES").also { schluesselCache = dir.absolutePath to it }
     }
 
-    private fun datei(name: String) = File(ordner, name.filter { it.isLetterOrDigit() || it == '_' || it == '-' } + ".bin")
+    private fun fileOf(name: String) = File(ordner, name.filter { it.isLetterOrDigit() || it == '_' || it == '-' } + ".bin")
 
     // Structure of a file: 12 bytes of initialisation value, ciphertext with checksum.
-    internal fun verschluesseln(schluessel: SecretKeySpec, name: String, wert: String): ByteArray {
+    internal fun encrypt(schluessel: SecretKeySpec, name: String, wert: String): ByteArray {
         val iv = ByteArray(12).also { random.nextBytes(it) }
         val c = Cipher.getInstance("AES/GCM/NoPadding")
         c.init(Cipher.ENCRYPT_MODE, schluessel, GCMParameterSpec(128, iv))
@@ -111,52 +111,52 @@ object Tresor {
     }
 
     // Second part of the result: true for an old entry without AAD.
-    internal fun entschluesseln(schluessel: SecretKeySpec, name: String, b: ByteArray): Pair<String, Boolean> {
-        fun versuch(aad: ByteArray?): String {
+    internal fun decrypt(schluessel: SecretKeySpec, name: String, b: ByteArray): Pair<String, Boolean> {
+        fun attemptParse(aad: ByteArray?): String {
             val c = Cipher.getInstance("AES/GCM/NoPadding")
             c.init(Cipher.DECRYPT_MODE, schluessel, GCMParameterSpec(128, b.copyOfRange(0, 12)))
             if (aad != null) c.updateAAD(aad)
             return c.doFinal(b.copyOfRange(12, b.size)).toString(Charsets.UTF_8)
         }
         return try {
-            versuch(name.toByteArray(Charsets.UTF_8)) to false
+            attemptParse(name.toByteArray(Charsets.UTF_8)) to false
         } catch (e: AEADBadTagException) {
-            versuch(null) to true
+            attemptParse(null) to true
         }
     }
 
     @Synchronized
-    fun lesen(name: String): TresorLesen = runCatching {
-        val f = datei(name)
+    fun readFrom(name: String): TresorLesen = runCatching {
+        val f = fileOf(name)
         if (!f.exists()) return TresorLesen.Leer
-        val (wert, ohneAad) = entschluesseln(schluessel(), name, SichereDatei(f).lesen())
+        val (wert, ohneAad) = decrypt(keyOf(), name, SichereDatei(f).readFrom())
         // Old entry without AAD: rewrite with AAD immediately; if that fails, the old file stays readable
         if (ohneAad) runCatching {
-            SichereDatei(f).schreiben(verschluesseln(schluessel(), name, wert))
-            nurIch(f)
+            SichereDatei(f).writeOut(encrypt(keyOf(), name, wert))
+            restrictToOwner(f)
         }
         TresorLesen.Wert(wert)
     }.getOrDefault(TresorLesen.Fehler)
 
     // null deletes the entry. Throws if it does not succeed.
     @Synchronized
-    fun schreiben(name: String, wert: String?) {
-        val f = datei(name)
+    fun writeOut(name: String, wert: String?) {
+        val f = fileOf(name)
         if (wert == null) {
             check(!f.exists() || f.delete()) { "delete failed" }
             return
         }
-        SichereDatei(f).schreiben(verschluesseln(schluessel(), name, wert))
-        nurIch(f)
+        SichereDatei(f).writeOut(encrypt(keyOf(), name, wert))
+        restrictToOwner(f)
     }
 
     // DPAPI via Windows PowerShell (CurrentUser). The data goes through standard input and output as Base64, never
     // through the command line.
     private object DpapiPowerShell : Schluesselschutz {
-        override fun schuetzen(klar: ByteArray) = aufruf("Protect", klar)
-        override fun oeffnen(geschuetzt: ByteArray) = aufruf("Unprotect", geschuetzt)
+        override fun protect(klar: ByteArray) = callFor("Protect", klar)
+        override fun openResource(geschuetzt: ByteArray) = callFor("Unprotect", geschuetzt)
 
-        private fun aufruf(funktion: String, eingabe: ByteArray): ByteArray {
+        private fun callFor(funktion: String, eingabe: ByteArray): ByteArray {
             val skript = "\$ErrorActionPreference='Stop'; Add-Type -AssemblyName System.Security; " +
                 "\$b=[Convert]::FromBase64String([Console]::In.ReadLine()); " +
                 "\$r=[Security.Cryptography.ProtectedData]::$funktion(\$b,\$null,'CurrentUser'); " +

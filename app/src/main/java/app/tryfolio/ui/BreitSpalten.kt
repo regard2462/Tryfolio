@@ -31,7 +31,7 @@ val LocalBreitAnspruch = staticCompositionLocalOf<BreitAnspruch?> { null }
 
 // True if the page should show two columns. Also reports the width demand to the frame.
 @Composable
-fun zweiSpaltenAktiv(): Boolean {
+fun isTwoColumnActive(): Boolean {
     val breit = LocalFensterBreite.current >= ZWEI_SPALTEN_AB
     val anspruch = LocalBreitAnspruch.current
     DisposableEffect(breit, anspruch) {
@@ -57,7 +57,7 @@ internal class SpaltenScope(
         if (rechts) rechteSchluessel.clear()
     }
 
-    private fun mein(key: Any?): Boolean {
+    private fun ownsColumnKey(key: Any?): Boolean {
         if (key != null && key in ab) imRechten = true
         val ja = imRechten == rechts
         if (ja && rechts && key != null) rechteSchluessel.add(key)
@@ -65,7 +65,7 @@ internal class SpaltenScope(
     }
 
     override fun item(key: Any?, contentType: Any?, content: @Composable LazyItemScope.() -> Unit) {
-        if (mein(key)) d.item(key, contentType, content)
+        if (ownsColumnKey(key)) d.item(key, contentType, content)
     }
 
     override fun items(
@@ -74,6 +74,6 @@ internal class SpaltenScope(
         contentType: (index: Int) -> Any?,
         itemContent: @Composable LazyItemScope.(index: Int) -> Unit,
     ) {
-        if (mein(null)) d.items(count, key = key, contentType = contentType, itemContent = itemContent)
+        if (ownsColumnKey(null)) d.items(count, key = key, contentType = contentType, itemContent = itemContent)
     }
 }

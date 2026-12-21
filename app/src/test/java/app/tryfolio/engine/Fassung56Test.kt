@@ -12,9 +12,9 @@ import org.junit.Test
 
 // Version 5.6: insider trend weighted by relationship to the company.
 class Fassung56Test {
-    @Test fun gewichtungNachRolle() {
+    @Test fun weightingByRole() {
         // Executive board buys (3), two related persons sell (1 each): (3 - 2) / 5 = +20
-        val t = InsiderTrend.auswerten(listOf(
+        val t = InsiderTrend.evaluate(listOf(
             Geschaeft("Anna", Rolle.SPITZE, true, 50_000.0, "2026-10-01"),
             Geschaeft("Holding A", Rolle.NAHE, false, 20_000.0, "2026-10-02"),
             Geschaeft("Holding B", Rolle.NAHE, false, 30_000.0, "2026-10-03"),
@@ -27,8 +27,8 @@ class Fassung56Test {
         assertEquals(0 to 2, t.nachRolle[Rolle.NAHE])
     }
 
-    @Test fun jedePersonZaehltEinmalMitNettorichtung() {
-        val t = InsiderTrend.auswerten(listOf(
+    @Test fun everyPersonCountsOnceWithNetDirection() {
+        val t = InsiderTrend.evaluate(listOf(
             Geschaeft("Bernd", Rolle.AUFSICHT, true, 10_000.0, "2026-09-01"),
             Geschaeft("Bernd", Rolle.AUFSICHT, false, 40_000.0, "2026-09-10"),
         ), "2026-07-01")!!
@@ -38,9 +38,9 @@ class Fassung56Test {
         assertEquals(1, t.verkaeufer)
     }
 
-    @Test fun planverkaeufeZaehlenHalb() {
+    @Test fun plannedSalesCountHalf() {
         // Top management sells only under a plan (3 x 0.5 = 1.5), supervisory board buys (1.5): balanced
-        val t = InsiderTrend.auswerten(listOf(
+        val t = InsiderTrend.evaluate(listOf(
             Geschaeft("CEO", Rolle.SPITZE, false, 1_000_000.0, "2026-10-01", plan = true),
             Geschaeft("Direktor", Rolle.AUFSICHT, true, 100_000.0, "2026-10-02"),
         ), "2026-07-01")!!
@@ -48,18 +48,18 @@ class Fassung56Test {
         assertEquals(Stufe.GEMISCHT, t.stufe)
     }
 
-    @Test fun clusterUndZeitraum() {
+    @Test fun clusterAndPeriod() {
         val kaeufe = listOf("A", "B", "C").mapIndexed { i, p -> Geschaeft(p, Rolle.NAHE, true, 1_000.0, "2026-10-0${i + 1}") }
         assertTrue(InsiderTrend.cluster(kaeufe))
         assertFalse(InsiderTrend.cluster(kaeufe.take(2) + Geschaeft("C", Rolle.NAHE, true, 1.0, "2026-12-01")))
-        assertNull(InsiderTrend.auswerten(kaeufe, "2026-11-01"))
+        assertNull(InsiderTrend.evaluate(kaeufe, "2026-11-01"))
     }
 
-    @Test fun bafinRollenUndNurAktien() {
-        assertEquals(Rolle.SPITZE, InsiderTrend.rolleBafin("Vorstand"))
-        assertEquals(Rolle.FUEHRUNG, InsiderTrend.rolleBafin("Sonstige Führungsperson"))
-        assertEquals(Rolle.AUFSICHT, InsiderTrend.rolleBafin("Aufsichtsrat"))
-        assertEquals(Rolle.NAHE, InsiderTrend.rolleBafin("in enger Beziehung"))
+    @Test fun bafinRolesAndStocksOnly() {
+        assertEquals(Rolle.SPITZE, InsiderTrend.bafinRole("Vorstand"))
+        assertEquals(Rolle.FUEHRUNG, InsiderTrend.bafinRole("Sonstige Führungsperson"))
+        assertEquals(Rolle.AUFSICHT, InsiderTrend.bafinRole("Aufsichtsrat"))
+        assertEquals(Rolle.NAHE, InsiderTrend.bafinRole("in enger Beziehung"))
         val liste = listOf(
             Bafin.Geschaeft(id = "1", isin = "DE1", e = "X", p = "Anna", r = "Vorstand", i = "Aktie", art = "Kauf", d = "2026-10-01", vol = 1000.0),
             Bafin.Geschaeft(id = "2", isin = "DE1", e = "X", p = "Bob", r = "Aufsichtsrat", i = "Schuldtitel", art = "Verkauf", d = "2026-10-01", vol = 1000.0),
@@ -100,8 +100,8 @@ class Fassung56Test {
     </nonDerivativeTable>
 </ownershipDocument>"""
 
-    @Test fun form4ZusammengefasstOhneAusuebung() {
-        val g = app.tryfolio.market.SecInsider.form4(form4, "0001197647-26-000001", "2026-09-17").single()
+    @Test fun form4CombinedWithoutExercise() {
+        val g = app.tryfolio.market.SecInsider.parseForm4(form4, "0001197647-26-000001", "2026-09-17").single()
         assertEquals("NVDA", g.k)
         assertEquals("1045810", g.c)
         assertEquals("Jen Hsun Huang", g.p)
@@ -115,16 +115,16 @@ class Fassung56Test {
         assertEquals(8000.0, g.nach!!, 1e-9)
     }
 
-    @Test fun secRollenUndKennung() {
+    @Test fun secRolesAndId() {
         val s = app.tryfolio.market.SecInsider
-        assertEquals("S", s.rolle(director = false, officer = true, titel = "Chief Financial Officer"))
-        assertEquals("F", s.rolle(director = false, officer = true, titel = "General Counsel"))
-        assertEquals("A", s.rolle(director = true, officer = false, titel = ""))
-        assertEquals("N", s.rolle(director = false, officer = false, titel = ""))
-        assertNull(s.kennung(""))
-        assertNull(s.kennung("keine adresse"))
-        assertTrue(s.kennung("jemand@example.org")!!.endsWith("jemand@example.org"))
+        assertEquals("S", s.roleOf(director = false, officer = true, titel = "Chief Financial Officer"))
+        assertEquals("F", s.roleOf(director = false, officer = true, titel = "General Counsel"))
+        assertEquals("A", s.roleOf(director = true, officer = false, titel = ""))
+        assertEquals("N", s.roleOf(director = false, officer = false, titel = ""))
+        assertNull(s.identifierOf(""))
+        assertNull(s.identifierOf("keine adresse"))
+        assertTrue(s.identifierOf("jemand@example.org")!!.endsWith("jemand@example.org"))
         assertEquals(listOf("0001197647-26-000001" to "1197647"),
-            s.neuesteLesen("<link href=\"https://www.sec.gov/Archives/edgar/data/1197647/000119764726000001/0001197647-26-000001-index.htm\"/>"))
+            s.parseLatestAtom("<link href=\"https://www.sec.gov/Archives/edgar/data/1197647/000119764726000001/0001197647-26-000001-index.htm\"/>"))
     }
 }

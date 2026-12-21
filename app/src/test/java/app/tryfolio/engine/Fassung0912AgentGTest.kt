@@ -22,25 +22,25 @@ import java.time.LocalDate
 // investors and politicians (no. 19), politics and revenue per country in the impact network (no. 18).
 class Fassung0912AgentGTest {
 
-    private fun tag(s: String) = LocalDate.parse(s).toEpochDay()
+    private fun dayOf(s: String) = LocalDate.parse(s).toEpochDay()
 
     // ------------------------------------------------------------ Nr. 13
 
-    private val tage: LongArray = (0 until 30).map { tag("2026-11-02") + it }.filter { LocalDate.ofEpochDay(it).dayOfWeek.value <= 5 }.toLongArray()
+    private val tage: LongArray = (0 until 30).map { dayOf("2026-11-02") + it }.filter { LocalDate.ofEpochDay(it).dayOfWeek.value <= 5 }.toLongArray()
 
-    @Test fun kuenftigerTerminStehtAnDerLetztenKerze() {
-        val e = Ereignis(tag("2026-12-30"), Art.TERMIN, "Quartalszahlen, Termin")
+    @Test fun futureDateSitsOnLastCandle() {
+        val e = Ereignis(dayOf("2026-12-30"), Art.TERMIN, "Quartalszahlen, Termin")
         assertEquals(tage.size - 1, ChartEreignisse.markerIndex(e, tage))
-        assertEquals(mapOf(tage.size - 1 to listOf(e)), ChartEreignisse.nachIndex(listOf(e), tage))
+        assertEquals(mapOf(tage.size - 1 to listOf(e)), ChartEreignisse.groupByIndex(listOf(e), tage))
     }
 
-    @Test fun terminZuWeitInDerZukunftUndAndereArtenBleibenDraussen() {
+    @Test fun tooFarDatesAndOtherKindsStayOut() {
         assertEquals(-1, ChartEreignisse.markerIndex(Ereignis(tage.last() + ChartEreignisse.TERMIN_VORAUS_TAGE + 1, Art.TERMIN, "x"), tage))
         assertEquals(-1, ChartEreignisse.markerIndex(Ereignis(tage.last() + 3, Art.NEWS, "x"), tage))
         assertEquals(-1, ChartEreignisse.markerIndex(Ereignis(tage.last() + 3, Art.TRUMP, "x"), tage))
     }
 
-    @Test fun neueArtenStehenHintenUndNurDieSchlagzeileIstAnlass() {
+    @Test fun newKindsComeLastAndOnlyHeadlineIsOccasion() {
         val ord = Art.entries
         assertTrue(ord.indexOf(Art.NEWS) > ord.indexOf(Art.SPLIT))
         assertTrue(Art.NEWS.anlass)
@@ -48,14 +48,14 @@ class Fassung0912AgentGTest {
         assertFalse(Art.TERMIN.anlass)
     }
 
-    @Test fun schlagzeilenJeTagNurDieWichtigste() {
+    @Test fun onlyTopHeadlinePerDay() {
         val l = listOf(
             ChartEreignisseZusatz.Meldung(100, 10, "klein", "A", null, 3),
             ChartEreignisseZusatz.Meldung(100, 11, "wichtig", "B", "https://x", 9),
             ChartEreignisseZusatz.Meldung(100, 12, "mittel", "C", null, 6),
             ChartEreignisseZusatz.Meldung(101, 17, "nach Schluss", "D", null, 8),
         )
-        val e = ChartEreignisseZusatz.nachrichten(l, 5, "Schlagzeile")
+        val e = ChartEreignisseZusatz.messagesFor(l, 5, "Schlagzeile")
         assertEquals(listOf("nach Schluss", "wichtig"), e.map { it.zusatz })
         assertTrue(e.all { it.titel == "Schlagzeile" })
         assertTrue(e.all { it.art == Art.NEWS })
@@ -65,9 +65,9 @@ class Fassung0912AgentGTest {
         assertEquals(100L, e[1].wirksam)
     }
 
-    @Test fun beitraegeNurMitFirmaUndEinsProTag() {
+    @Test fun postsOnlyWithCompanyAndOnePerDay() {
         val firmen = listOf("Apple", "Boeing")
-        val nennt = { t: String -> ChartEreignisseZusatz.nenntFirma(t, "Apple", "AAPL", firmen) }
+        val nennt = { t: String -> ChartEreignisseZusatz.mentionsCompany(t, "Apple", "AAPL", firmen) }
         assertTrue(nennt("Apple will invest 500 billion in the USA. Great!"))
         assertTrue(nennt("Buy \$AAPL now"))
         assertFalse(nennt("Boeing is doing great"))
@@ -77,38 +77,38 @@ class Fassung0912AgentGTest {
             ChartEreignisseZusatz.Beitrag(200, 15, "Apple again, tariffs on Apple chips", "l2"),
             ChartEreignisseZusatz.Beitrag(201, 9, "Nothing about firms here", "l3"),
         )
-        val e = ChartEreignisseZusatz.trump(l, "Beitrag", "Archiv", nennt)
+        val e = ChartEreignisseZusatz.trumpPosts(l, "Beitrag", "Archiv", nennt)
         assertEquals(1, e.size)
         assertEquals("l2", e[0].link)
         assertEquals(Art.TRUMP, e[0].art)
     }
 
-    @Test fun kuerzelOhneBoersenendung() {
-        assertEquals("SAP", ChartEreignisseZusatz.kuerzelFuerBeitraege("SAP.DE"))
-        assertEquals("BRK-B", ChartEreignisseZusatz.kuerzelFuerBeitraege("BRK-B"))
-        assertNull(ChartEreignisseZusatz.kuerzelFuerBeitraege("^GSPC"))
+    @Test fun tickerWithoutExchangeSuffix() {
+        assertEquals("SAP", ChartEreignisseZusatz.tickerForPosts("SAP.DE"))
+        assertEquals("BRK-B", ChartEreignisseZusatz.tickerForPosts("BRK-B"))
+        assertNull(ChartEreignisseZusatz.tickerForPosts("^GSPC"))
     }
 
     // ------------------------------------------------------------ Nr. 19
 
-    private fun geschaeft(kauf: Boolean, gemeldet: Long, mitte: Long) = Kongress.Geschaeft(
+    private fun businessOf(kauf: Boolean, gemeldet: Long, mitte: Long) = Kongress.Geschaeft(
         "", "", "AAPL", "ST", if (kauf) Kongress.Art.KAUF else Kongress.Art.VERKAUF, gemeldet, gemeldet, mitte, mitte,
     )
 
-    private val jetzt = tag("2026-12-09") * 86_400_000L
-    private fun ms(s: String) = tag(s) * 86_400_000L
+    private val jetzt = dayOf("2026-12-09") * 86_400_000L
+    private fun ms(s: String) = dayOf(s) * 86_400_000L
 
-    @Test fun werKauftMitInvestorenUndPolitikern() {
+    @Test fun whoBuysWithInvestorsAndPoliticians() {
         val e = listOf(
             Handelnde.Eintrag(Handelnde.Gruppe.INVESTOR, "a", "Anna Fonds", wandel = Investoren.Wandel.NEU, stichtag = "2026-09-30", wert = 5e6),
             Handelnde.Eintrag(Handelnde.Gruppe.INVESTOR, "b", "Bernd Fonds", wandel = Investoren.Wandel.ERHOEHT, stichtag = "2026-09-30", wert = 9e6),
             Handelnde.Eintrag(Handelnde.Gruppe.INVESTOR, "c", "Carl Fonds", wandel = Investoren.Wandel.VERRINGERT, stichtag = "2026-09-30", wert = 9e9),
             Handelnde.Eintrag(Handelnde.Gruppe.INVESTOR, "d", "Dora Fonds", wandel = Investoren.Wandel.GLEICH, stichtag = "2026-09-30"),
-            Handelnde.Eintrag(Handelnde.Gruppe.HAUS, "p1", "Abg Eins", geschaefte = listOf(geschaeft(true, ms("2026-11-20"), 50_000), geschaeft(false, ms("2026-11-21"), 90_000))),
-            Handelnde.Eintrag(Handelnde.Gruppe.SENAT, "p2", "Sen Zwei", geschaefte = listOf(geschaeft(true, ms("2026-05-01"), 50_000))),
-            Handelnde.Eintrag(Handelnde.Gruppe.REGIERUNG, "p3", "Min Drei", geschaefte = listOf(geschaeft(true, ms("2026-10-15"), 200_000), geschaeft(true, ms("2026-12-01"), 100_000))),
+            Handelnde.Eintrag(Handelnde.Gruppe.HAUS, "p1", "Abg Eins", geschaefte = listOf(businessOf(true, ms("2026-11-20"), 50_000), businessOf(false, ms("2026-11-21"), 90_000))),
+            Handelnde.Eintrag(Handelnde.Gruppe.SENAT, "p2", "Sen Zwei", geschaefte = listOf(businessOf(true, ms("2026-05-01"), 50_000))),
+            Handelnde.Eintrag(Handelnde.Gruppe.REGIERUNG, "p3", "Min Drei", geschaefte = listOf(businessOf(true, ms("2026-10-15"), 200_000), businessOf(true, ms("2026-12-01"), 100_000))),
         )
-        val z = WerKauft0912.zusammenfassen(e, jetzt)
+        val z = WerKauft0912.summarize(e, jetzt)
         // new before increased, sellers and holders not
         assertEquals(listOf("Anna Fonds", "Bernd Fonds"), z.fonds.map { it.name })
         assertTrue(z.fonds[0].neu)
@@ -119,7 +119,7 @@ class Fassung0912AgentGTest {
         assertEquals(2, z.politiker[0].kaeufe)
         assertEquals(300_000.0, z.politiker[0].summe, 0.0)
         assertFalse(z.leer)
-        assertTrue(WerKauft0912.zusammenfassen(emptyList(), jetzt).leer)
+        assertTrue(WerKauft0912.summarize(emptyList(), jetzt).leer)
     }
 
     // ------------------------------------------------------------ Nr. 18
@@ -128,9 +128,9 @@ class Fassung0912AgentGTest {
         "CN" to ("China" to "China"), "MX" to ("Mexiko" to "Mexico"), "CA" to ("Kanada" to "Canada"), "JP" to ("Japan" to "Japan"),
         "DE" to ("Deutschland" to "Germany"), "US" to ("Vereinigte Staaten" to "United States"), "GE" to ("Georgien" to "Georgia"),
     )
-    private val zuA2 = UmsatzLaender0912.namenZuA2(namen)
+    private val zuA2 = UmsatzLaender0912.namesToA2(namen)
 
-    @Test fun umsatzJeLandNurEindeutigeAngaben() {
+    @Test fun revenuePerCountryOnlyUnambiguousData() {
         val regionen = listOf(
             SecBericht.Posten("US", 0.4, "US", 3),
             SecBericht.Posten("Greater China", 0.2),
@@ -138,25 +138,25 @@ class Fassung0912AgentGTest {
             SecBericht.Posten("Domestic", 0.1, k = 4),
             SecBericht.Posten("Rest of Asia Pacific", 0.05),
         )
-        val a = UmsatzLaender0912.anteile(regionen, 0, "DE", zuA2)
+        val a = UmsatzLaender0912.sharesOf(regionen, 0, "DE", zuA2)
         assertEquals(0.4, a.getValue("US"), 1e-9)
         assertEquals(0.2, a.getValue("CN"), 1e-9)
         assertEquals(0.1, a.getValue("DE"), 1e-9)
         assertEquals(3, a.size)
-        assertEquals(0.3, UmsatzLaender0912.anteilIn(a, setOf("CN", "DE", "MX")), 1e-9)
-        assertTrue(UmsatzLaender0912.anteile(regionen, 1, "DE", zuA2).isEmpty())
-        assertEquals(0.2, UmsatzLaender0912.anteile(regionen, 0, null, zuA2).getValue("CN"), 1e-9)
-        assertFalse(UmsatzLaender0912.anteile(regionen, 0, null, zuA2).containsKey("DE"))
+        assertEquals(0.3, UmsatzLaender0912.shareInCountries(a, setOf("CN", "DE", "MX")), 1e-9)
+        assertTrue(UmsatzLaender0912.sharesOf(regionen, 1, "DE", zuA2).isEmpty())
+        assertEquals(0.2, UmsatzLaender0912.sharesOf(regionen, 0, null, zuA2).getValue("CN"), 1e-9)
+        assertFalse(UmsatzLaender0912.sharesOf(regionen, 0, null, zuA2).containsKey("DE"))
     }
 
-    private val heute = tag("2026-12-09")
+    private val heute = dayOf("2026-12-09")
 
-    private fun eingabe(posts: List<PolitikWirkung0912.Post>, umsatz: Map<String, Pair<Int, Map<String, Double>>> = emptyMap(), firmen: Map<String, List<String>> = emptyMap()) =
+    private fun inputFor(posts: List<PolitikWirkung0912.Post>, umsatz: Map<String, Pair<Int, Map<String, Double>>> = emptyMap(), firmen: Map<String, List<String>> = emptyMap()) =
         PolitikWirkung0912.Eingabe(
             posts, heute, zuA2, { a, _ -> namen[a]?.second ?: a }, firmen, umsatz, { t, _ -> LocalDate.ofEpochDay(t).toString() }, listOf("Apple"),
         )
 
-    @Test fun zollBeitragVerbindetLaenderBranchenUndUmsatz() {
+    @Test fun tariffPostLinksCountriesIndustriesAndRevenue() {
         val posts = listOf(
             PolitikWirkung0912.Post(heute - 2, "We will put 25% tariffs on steel from China and Mexico. Georgia is great.", "p1"),
             PolitikWirkung0912.Post(heute - 100, "Tariffs on Japan", "alt"),
@@ -167,7 +167,7 @@ class Fassung0912AgentGTest {
             "BBB" to (2025 to mapOf("CN" to 0.02, "MX" to 0.01)),
             "CCC" to (2025 to mapOf("JP" to 0.60)),
         )
-        val erg = PolitikWirkung0912.aufbauen(eingabe(posts, umsatz))
+        val erg = PolitikWirkung0912.buildIndex(inputFor(posts, umsatz))
         assertEquals(listOf(PolitikWirkung0912.ZOLL), erg.groessen.map { it.id })
         val ziele = erg.kanten.map { it.ziel.art to it.ziel.schluessel }
         assertTrue(Einflussverzeichnis.ZielArt.LAND to "CN" in ziele)
@@ -185,33 +185,33 @@ class Fassung0912AgentGTest {
         assertTrue(erg.groessen[0].ablauf == heute - 2 + PolitikWirkung0912.GUELTIG)
     }
 
-    @Test fun groessenFindenDieBestaende() {
+    @Test fun sizesFindTheHoldings() {
         val posts = listOf(PolitikWirkung0912.Post(heute - 2, "Tariffs on China are coming.", "p1"))
         val umsatz = mapOf("AAA" to (2025 to mapOf("CN" to 0.30)))
-        val erg = PolitikWirkung0912.aufbauen(eingabe(posts, umsatz))
+        val erg = PolitikWirkung0912.buildIndex(inputFor(posts, umsatz))
         val leer = Einflussverzeichnis.Index(emptyMap(), emptyList(), emptyMap(), emptyMap(), 0L, "", 0, 0L)
-        val index = PolitikWirkung0912.erweitern(leer, erg)
+        val index = PolitikWirkung0912.expandGraph(leer, erg)
         val bestand = listOf(
             Bestand(Wertbild("AAA", "COMPUTER", "US", "US"), "Aaa", 0.10),
             Bestand(Wertbild("DDD", "BANKEN", "DE", "DE"), "Ddd", 0.05),
         )
-        val treffer = Einflussverzeichnis.imDepot(index, PolitikWirkung0912.ZOLL, bestand, heute)
+        val treffer = Einflussverzeichnis.affectsPortfolio(index, PolitikWirkung0912.ZOLL, bestand, heute)
         assertEquals(listOf("AAA"), treffer.map { it.bestand.wert.symbol })
         // after expiry (30 days beyond the last post) the quantity is gone
         val spaeter = heute + 40
-        assertTrue(PolitikWirkung0912.aufbauen(PolitikWirkung0912.Eingabe(posts, spaeter, zuA2, { a, _ -> a }, emptyMap(), umsatz, { t, _ -> "$t" }, listOf("Apple"))).leer)
+        assertTrue(PolitikWirkung0912.buildIndex(PolitikWirkung0912.Eingabe(posts, spaeter, zuA2, { a, _ -> a }, emptyMap(), umsatz, { t, _ -> "$t" }, listOf("Apple"))).leer)
     }
 
-    @Test fun beitragMitFirmaWirdZurGroesseTrump() {
+    @Test fun postWithCompanyBecomesFactorTrump() {
         val posts = listOf(PolitikWirkung0912.Post(heute - 3, "Apple should build more in America. Great company!", "p1"))
-        val erg = PolitikWirkung0912.aufbauen(eingabe(posts, firmen = mapOf("Apple" to listOf("AAPL"))))
+        val erg = PolitikWirkung0912.buildIndex(inputFor(posts, firmen = mapOf("Apple" to listOf("AAPL"))))
         assertEquals(listOf(PolitikWirkung0912.TRUMP), erg.groessen.map { it.id })
         val k = erg.kanten.single { it.ziel.art == Einflussverzeichnis.ZielArt.WERT }
         assertEquals("AAPL", k.ziel.schluessel)
         assertTrue(k.beleg.startsWith("Genannt im Beitrag vom 2026-12-06"))
     }
 
-    @Test fun landBlattZaehltUmsatzNichtNurSitz() {
+    @Test fun countrySheetCountsRevenueNotOnlySeat() {
         val leer = Einflussverzeichnis.Index(emptyMap(), emptyList(), emptyMap(), emptyMap(), 0L, "", 0, 0L)
         val bestand = listOf(
             Bestand(Wertbild("AAA", "COMPUTER", "US", "US"), "Aaa", 0.30),
@@ -219,17 +219,17 @@ class Fassung0912AgentGTest {
             Bestand(Wertbild("CCC", "CHEMIE", "DE", "DE"), "Ccc", 0.20),
         )
         val umsatz = mapOf("AAA" to (2025 to mapOf("CN" to 0.18)), "CCC" to (2025 to mapOf("CN" to 0.03)))
-        val e = Wirkungsnetz.eintrag(leer, "land:CN", bestand, emptyList(), emptyMap(), heute, umsatz) { a, _ -> a }!!
+        val e = Wirkungsnetz.entryFor(leer, "land:CN", bestand, emptyList(), emptyMap(), heute, umsatz) { a, _ -> a }!!
         // AAA via revenue, BBB via headquarters, CCC (3 %) not
         assertEquals(listOf("AAA", "BBB"), e.depot.map { it.bestand.wert.symbol })
         assertTrue(e.depot[0].kante.beleg.contains("18 %"))
         // without revenue data the headquarters still applies
-        assertEquals(listOf("BBB"), Wirkungsnetz.eintrag(leer, "land:CN", bestand, emptyList(), emptyMap(), heute)!!.depot.map { it.bestand.wert.symbol })
+        assertEquals(listOf("BBB"), Wirkungsnetz.entryFor(leer, "land:CN", bestand, emptyList(), emptyMap(), heute)!!.depot.map { it.bestand.wert.symbol })
     }
 
-    @Test fun texteHabenInBeidenSprachenDieselbenSchluessel() {
-        assertEquals(Politik0912Texte.schluessel(true), Politik0912Texte.schluessel(false))
-        assertEquals(WerKauft0912Texte.schluessel(true), WerKauft0912Texte.schluessel(false))
+    @Test fun textsHaveSameKeysInBothLanguages() {
+        assertEquals(Politik0912Texte.keyOf(true), Politik0912Texte.keyOf(false))
+        assertEquals(WerKauft0912Texte.keyOf(true), WerKauft0912Texte.keyOf(false))
         assertNotNull(Politik0912Texte.t("zoll.name"))
     }
 }

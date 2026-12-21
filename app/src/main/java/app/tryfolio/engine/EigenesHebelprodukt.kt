@@ -45,7 +45,7 @@ object EigenesHebelprodukt {
     class Ergebnis(val produkt: Derivative?, val fehler: Fehler?, val ausgeknockt: Boolean = false)
 
     // ISIN: two letters, nine characters, check digit per ISO 6166 (letters to numbers, then Luhn).
-    fun isinGueltig(s: String): Boolean {
+    fun isValidIsin(s: String): Boolean {
         val t = s.trim().uppercase()
         if (t.length != 12 || !Regex("[A-Z]{2}[A-Z0-9]{9}[0-9]").matches(t)) return false
         val ziffern = StringBuilder()
@@ -62,7 +62,7 @@ object EigenesHebelprodukt {
     }
 
     // Expiry day from the input: 31.12.2027 or 2027-12-31; midnight UTC, null for nonsense. Empty = open-end (0).
-    fun verfallTagLesen(text: String): Long? {
+    fun parseExpiryDay(text: String): Long? {
         val t = text.trim()
         if (t.isEmpty()) return 0L
         val tag = Regex("""^(\d{1,2})\.(\d{1,2})\.(\d{4})$""").matchEntire(t)?.let { m ->
@@ -77,29 +77,29 @@ object EigenesHebelprodukt {
 
     // Number from the input in the notation of the display, with or without thousands separator (18.500 in German, 18,500 in
     // English); null for nonsense, 0 if empty.
-    fun zahlLesen(text: String, dezimal: Char = app.tryfolio.ui.Fmt.decimalSep): Double? =
-        if (text.isBlank()) 0.0 else app.tryfolio.ui.betragLesen(text, dezimal)
+    fun parseNumberInput(text: String, dezimal: Char = app.tryfolio.ui.Fmt.decimalSep): Double? =
+        if (text.isBlank()) 0.0 else app.tryfolio.ui.parseAmountText(text, dezimal)
 
     // Product from the input. spotNative: price of the underlying in the trading currency, spot and fx: price in euros and euros per unit
     // of the trading currency (Pricing). vol: volatility p. a. for warrants.
-    fun bauen(e: Eingabe, spotNative: Double, spot: Double, vol: Double, now: Long = System.currentTimeMillis()): Ergebnis {
-        fun nein(f: Fehler) = Ergebnis(null, f)
+    fun buildFrom(e: Eingabe, spotNative: Double, spot: Double, vol: Double, now: Long = System.currentTimeMillis()): Ergebnis {
+        fun rejectInput(f: Fehler) = Ergebnis(null, f)
         val isin = e.isin.trim().uppercase()
-        if (!isinGueltig(isin)) return nein(Fehler.ISIN)
-        if (e.symbol.isBlank()) return nein(Fehler.BASISWERT)
-        if (spotNative <= 0 || spot <= 0) return nein(Fehler.KURS)
+        if (!isValidIsin(isin)) return rejectInput(Fehler.ISIN)
+        if (e.symbol.isBlank()) return rejectInput(Fehler.BASISWERT)
+        if (spotNative <= 0 || spot <= 0) return rejectInput(Fehler.KURS)
         val kind = e.art.kind
-        if (e.kaufkurs < 0) return nein(Fehler.KAUFKURS)
+        if (e.kaufkurs < 0) return rejectInput(Fehler.KAUFKURS)
         val verfall = if (e.verfallTag > 0) e.verfallTag.let { tag ->
             LocalDate.ofEpochDay(Math.floorDiv(tag, 86_400_000L)).atTime(17, 30).atZone(berlin).toInstant().toEpochMilli()
         } else 0L
-        if (verfall > 0 && verfall <= now && !kind.isFactor) return nein(Fehler.LAUFZEIT)
-        if (kind.isOption && verfall <= 0) return nein(Fehler.LAUFZEIT)
+        if (verfall > 0 && verfall <= now && !kind.isFactor) return rejectInput(Fehler.LAUFZEIT)
+        if (kind.isOption && verfall <= 0) return rejectInput(Fehler.LAUFZEIT)
         val tag = "isin:$isin"
         val ratio = if (e.bezug > 0) 1.0 / e.bezug else 0.0
         when {
             kind.isFactor -> {
-                if (e.faktor < 1.0 || e.faktor > 100.0) return nein(Fehler.FAKTOR)
+                if (e.faktor < 1.0 || e.faktor > 100.0) return rejectInput(Fehler.FAKTOR)
                 val f = if (kind == DerivativeKind.FACTOR_LONG) e.faktor else -e.faktor
                 return Ergebnis(Derivative(
                     id = Derivatives.idOf(kind, e.symbol, abs(f), 0L, 1.0, tag),
@@ -111,11 +111,11 @@ object EigenesHebelprodukt {
             }
             kind.isKnockout -> {
                 val long = kind == DerivativeKind.KO_LONG
-                if (e.basispreis <= 0) return nein(Fehler.BASISPREIS)
+                if (e.basispreis <= 0) return rejectInput(Fehler.BASISPREIS)
                 val schwelle = if (e.schwelle > 0) e.schwelle else e.basispreis
                 // Long: barrier above or equal to the strike, short below or equal (Turbo: equal)
-                if (if (long) schwelle < e.basispreis else schwelle > e.basispreis) return nein(Fehler.SCHWELLE)
-                if (ratio <= 0) return nein(Fehler.BEZUG)
+                if (if (long) schwelle < e.basispreis else schwelle > e.basispreis) return rejectInput(Fehler.SCHWELLE)
+                if (ratio <= 0) return rejectInput(Fehler.BEZUG)
                 val d = Derivative(
                     id = Derivatives.idOf(kind, e.symbol, e.basispreis, verfall, ratio, tag),
                     underlying = e.symbol, underlyingName = e.name, kind = kind, strike = e.basispreis, barrier = schwelle, ratio = ratio,
@@ -123,12 +123,12 @@ object EigenesHebelprodukt {
                 )
                 val fx = spot / spotNative
                 val aus = Pricing.isKnockedOut(d, spot, fx)
-                val fertig = if (aus) d.copy(knockedOutAt = now, restwert = Pricing.restwert(d, spot, fx)) else d
+                val fertig = if (aus) d.copy(knockedOutAt = now, restwert = Pricing.residualValue(d, spot, fx)) else d
                 return Ergebnis(fertig.copy(nominalLeverage = Pricing.leverage(d, spot, now, fx).let { if (aus) 0.0 else round(it * 100) / 100 }), null, aus)
             }
             else -> {
-                if (e.basispreis <= 0) return nein(Fehler.BASISPREIS)
-                if (ratio <= 0) return nein(Fehler.BEZUG)
+                if (e.basispreis <= 0) return rejectInput(Fehler.BASISPREIS)
+                if (ratio <= 0) return rejectInput(Fehler.BEZUG)
                 val call = kind == DerivativeKind.CALL
                 return Ergebnis(Derivative(
                     id = Derivatives.idOf(kind, e.symbol, e.basispreis, verfall, ratio, tag),
@@ -141,16 +141,16 @@ object EigenesHebelprodukt {
     }
 
     // Deviation of the computed price from the entered purchase price in percent of the purchase price; null without purchase price.
-    fun abweichungProzent(berechnet: Double, kaufkurs: Double): Double? =
+    fun deviationPercent(berechnet: Double, kaufkurs: Double): Double? =
         if (kaufkurs > 0 && berechnet > 0) (berechnet / kaufkurs - 1.0) * 100.0 else null
 
     // Does the identifier belong to a self-entered product?
-    fun istEigen(d: Derivative): Boolean = d.eigeneIsin.isNotBlank()
+    fun isCustomProduct(d: Derivative): Boolean = d.eigeneIsin.isNotBlank()
 
-    fun art(d: Derivative): Art? = Art.entries.firstOrNull { it.kind == d.kind }
+    fun kindFor(d: Derivative): Art? = Art.entries.firstOrNull { it.kind == d.kind }
 
     // Only for factor certificates without expiry does the input use no date.
-    fun hatLaufzeit(art: Art): Boolean = !art.kind.isFactor
+    fun hasExpiry(art: Art): Boolean = !art.kind.isFactor
 
-    fun istSchein(art: Art): Boolean = art.kind.isOption
+    fun isWarrantKind(art: Art): Boolean = art.kind.isOption
 }

@@ -21,8 +21,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import app.tryfolio.AppState
-import app.tryfolio.analystenDaten
-import app.tryfolio.analystenGemerkt
+import app.tryfolio.analystData
+import app.tryfolio.cachedAnalysts
 import app.tryfolio.data.AssetType
 import app.tryfolio.engine.Analystenbilanz
 import app.tryfolio.engine.ChartEreignisse
@@ -45,7 +45,7 @@ import java.time.Instant
 import java.time.LocalDate
 
 // Events in the price chart (can be switched on): collecting the events from what the app already loads, and the sheet at the marker.
-// The calculation is in engine/ChartEreignisse.kt, the drawing of the markers in ProfiChart.kt (KursFlaeche).
+// The calculation is in engine/ChartEreignisse.kt, the drawing of the markers in ProfiChart.kt (PriceArea).
 
 // What is in the sheet when tapping a marker or a jump day.
 internal class EreignisAuswahl(
@@ -58,7 +58,7 @@ internal class EreignisAuswahl(
 )
 
 // Text of the row „Wahrscheinlicher Anlass“ (likely trigger): the first n kinds, the rest as „und n weitere“.
-internal fun anlassText(anlass: List<Ereignis>, n: Int = 2): String {
+internal fun occasionText(anlass: List<Ereignis>, n: Int = 2): String {
     val titel = anlass.map { it.titel }.distinct()
     val kopf = titel.take(n).joinToString(", ") + if (titel.size > n) " " + ChartEreignisTexte.t("mehr", (titel.size - n).toString()) else ""
     return ChartEreignisTexte.t("anlass", kopf)
@@ -66,7 +66,7 @@ internal fun anlassText(anlass: List<Ereignis>, n: Int = 2): String {
 
 // Selection for the candles indizes: events of these days, plus jumps of these days with their trigger. A jump day without
 // a marker shows the events that match it (day before or after).
-internal fun ereignisAuswahl(
+internal fun selectEvents(
     indizes: List<Int>, kerzenZeiten: List<Long>, proIndex: Map<Int, List<Ereignis>>,
     anlaesse: Map<Int, Pair<ChartEreignisse.Sprung, List<Ereignis>>>,
 ): EreignisAuswahl? {
@@ -86,73 +86,73 @@ internal fun ereignisAuswahl(
 // Events of a security when the switch is on. Uses the page's existing loading paths (insider backfill of the
 // markers, 8-K, 13D/13G, analysts, dividends, splits), which cache their responses; without the switch nothing happens.
 @Composable
-internal fun rememberChartEreignisse(state: AppState, symbol: String, waehrung: String?, an: Boolean): List<Ereignis> {
+internal fun rememberChartEvents(state: AppState, symbol: String, waehrung: String?, an: Boolean): List<Ereignis> {
     val isin = remember(symbol) { state.isinFor(symbol) }
-    val aktie = remember(symbol) { Symbols.typeOf(symbol) == AssetType.STOCK && !app.tryfolio.market.KursQuellen.istExtern(symbol) }
-    val usWert = istUsAktie(symbol, waehrung)
-    val euInsider = aktie && (app.tryfolio.market.InsiderWelt.ort(symbol, isin) != null ||
-        app.tryfolio.market.InsiderWelt.nurBrowser(symbol, isin) != null ||
+    val aktie = remember(symbol) { Symbols.typeOf(symbol) == AssetType.STOCK && !app.tryfolio.market.KursQuellen.isExternalSymbol(symbol) }
+    val usWert = isUsStock(symbol, waehrung)
+    val euInsider = aktie && (app.tryfolio.market.InsiderWelt.placeOffset(symbol, isin) != null ||
+        app.tryfolio.market.InsiderWelt.browserOnlyLink(symbol, isin) != null ||
         (!usWert && isin.length == 12 && !isin.startsWith("DE")))
     // As on the security page: fetch the security's insider filings, once per security
-    val laedt = markerNachladen(state, symbol, isin, usWert, euInsider, an, an && aktie)
+    val laedt = reloadMarkers(state, symbol, isin, usWert, euInsider, an, an && aktie)
     var liste by remember(symbol) { mutableStateOf<List<Ereignis>>(emptyList()) }
     LaunchedEffect(symbol, an, laedt) {
         if (!an || laedt) return@LaunchedEffect
-        val neu = withTimeoutOrNull(60_000L) { withContext(Dispatchers.Default) { ereignisseSammeln(state, symbol, isin, usWert, aktie, erweitert = true) } }
+        val neu = withTimeoutOrNull(60_000L) { withContext(Dispatchers.Default) { collectEvents(state, symbol, isin, usWert, aktie, erweitert = true) } }
         if (neu != null) liste = neu
     }
     return if (an) liste else emptyList()
 }
 
-private fun tagIso(s: String?): Long? = s?.takeIf { it.length >= 10 }?.let { runCatching { LocalDate.parse(it.substring(0, 10)).toEpochDay() }.getOrNull() }
+private fun toIsoDate(s: String?): Long? = s?.takeIf { it.length >= 10 }?.let { runCatching { LocalDate.parse(it.substring(0, 10)).toEpochDay() }.getOrNull() }
 
-private fun tagMs(ms: Long): Long = Instant.ofEpochMilli(ms).atZone(MarketHours.zone).toLocalDate().toEpochDay()
+private fun dayMillis(ms: Long): Long = Instant.ofEpochMilli(ms).atZone(MarketHours.zone).toLocalDate().toEpochDay()
 
-private fun sekIndex(cik: String, accession: String): String =
+private fun secIndexUrl(cik: String, accession: String): String =
     "https://www.sec.gov/Archives/edgar/data/${cik.trimStart('0')}/${accession.replace("-", "")}/$accession-index.htm"
 
 // erweitert: also headlines, the president's posts and events (only the chart, not the page's jump explainer)
-internal suspend fun ereignisseSammeln(state: AppState, symbol: String, isin: String, usWert: Boolean, aktie: Boolean, erweitert: Boolean = false): List<Ereignis> {
+internal suspend fun collectEvents(state: AppState, symbol: String, isin: String, usWert: Boolean, aktie: Boolean, erweitert: Boolean = false): List<Ereignis> {
     val aus = ArrayList<Ereignis>()
     val profile = runCatching { state.profileFor(symbol) }.getOrNull()
-    val kennung = SecInsider.kennung(state.settingsFlow.value.secKontakt)
-    val usK = runCatching { state.usKuerzel(symbol, isin) }.getOrNull()
+    val kennung = SecInsider.identifierOf(state.settingsFlow.value.secKontakt)
+    val usK = runCatching { state.usTicker(symbol, isin) }.getOrNull()
 
     if (aktie) {
         // Quarterly results: publication days from the earnings calendar (US), the memoized events and the profile's confirmed date
-        val ueberraschung = runCatching { state.nasdaqUeberraschung(symbol) }.getOrNull().orEmpty()
+        val ueberraschung = runCatching { state.nasdaqSurprise(symbol) }.getOrNull().orEmpty()
         val gesehen = HashSet<Long>()
         ueberraschung.forEach { u ->
             if (gesehen.add(u.tag)) aus += Ereignis(u.tag, Art.ZAHLEN, S.eventEarnings, u.prozent?.let { "EPS " + Fmt.signedPct(it, 1) }.orEmpty(), "Nasdaq")
         }
-        state.zahlentageGemerkt(symbol).forEach { t -> if (gesehen.add(t)) aus += Ereignis(t, Art.ZAHLEN, S.eventEarnings) }
+        state.cachedEarningsDays(symbol).forEach { t -> if (gesehen.add(t)) aus += Ereignis(t, Art.ZAHLEN, S.eventEarnings) }
         profile?.takeIf { it.earningsDate in 1..System.currentTimeMillis() && it.quartal?.geschaetzt != true }?.let { p ->
-            val t = nyTagVon(p.earningsDate)
+            val t = newYorkEpochDay(p.earningsDate)
             if (gesehen.add(t)) aus += Ereignis(t, Art.ZAHLEN, S.eventEarnings, "", "Yahoo Finance")
         }
 
         // 8-K: warning signs and acquisitions
         val cikHinweis = state.sec.value?.geschaefte?.firstOrNull { it.k.equals(symbol, true) || (usK != null && it.k.equals(usK, true)) }?.c?.ifBlank { null }
-        val achtk = AchtKAbruf.gemerkt(symbol) ?: if (usWert && kennung != null) {
+        val achtk = AchtKAbruf.remembered(symbol) ?: if (usWert && kennung != null) {
             val datei = runCatching { SichereDatei(java.io.File(state.store.ordner, "achtk_gelesen.json")) }.getOrNull()
-            runCatching { AchtKAbruf.laden(symbol, kennung, cikHinweis, LocalDate.now(java.time.ZoneOffset.UTC), datei) }.getOrNull()
+            runCatching { AchtKAbruf.loadFrom(symbol, kennung, cikHinweis, LocalDate.now(java.time.ZoneOffset.UTC), datei) }.getOrNull()
         } else null
         achtk?.let { erg ->
             fun link(accession: String, datei: String) = if (erg.cik.isBlank() || accession.isBlank()) null
-                else if (datei.isBlank()) sekIndex(erg.cik, accession) else SecInsider.archivAdresse(erg.cik, accession, datei)
-            erg.warnzeichen.filter { AchtK.zaehlt(it) }.forEach { w ->
-                val t = tagIso(w.tag) ?: return@forEach
+                else if (datei.isBlank()) secIndexUrl(erg.cik, accession) else SecInsider.filingArchiveUrl(erg.cik, accession, datei)
+            erg.warnzeichen.filter { AchtK.countsMetric(it) }.forEach { w ->
+                val t = toIsoDate(w.tag) ?: return@forEach
                 val unter = w.detail?.unterart
                 val titel = when {
-                    unter != null -> S.achtArt(unter.name)
-                    w.art == AchtK.Art.FUEHRUNG -> S.achtRolle(w.rolle.name)
-                    else -> S.achtArt(w.art.name)
+                    unter != null -> S.achtKind(unter.name)
+                    w.art == AchtK.Art.FUEHRUNG -> S.achtRole(w.rolle.name)
+                    else -> S.achtKind(w.art.name)
                 }
                 aus += Ereignis(t, Art.WARNZEICHEN, titel, "", "SEC", link(w.accession, w.datei))
             }
             erg.vorgaenge.forEach { v ->
-                val t = tagIso(v.tag) ?: return@forEach
-                aus += Ereignis(t, Art.UEBERNAHME, S.achtArt(v.art.name), v.gegenseite.orEmpty(), "SEC", link(v.accession, v.datei))
+                val t = toIsoDate(v.tag) ?: return@forEach
+                aus += Ereignis(t, Art.UEBERNAHME, S.achtKind(v.art.name), v.gegenseite.orEmpty(), "SEC", link(v.accession, v.datei))
             }
         }
 
@@ -162,61 +162,61 @@ internal suspend fun ereignisseSammeln(state: AppState, symbol: String, isin: St
         val welt = state.weltInsider.value[symbol]?.second ?: state.euInsider.value.values.map { d -> d.geschaefte.filter { isin.isNotBlank() && it.isin == isin } }.maxByOrNull { it.size }.orEmpty()
         if (sec.isNotEmpty()) {
             sec.filter { it.wert >= ChartEreignisseQuellen.MIN_WERT_SEC }.groupBy { Triple(it.d, it.kauf, it.p) }.forEach { (k, l) ->
-                val t = tagIso(k.first) ?: return@forEach
-                val gemeldet = l.mapNotNull { tagIso(it.f) }.maxOrNull() ?: t
+                val t = toIsoDate(k.first) ?: return@forEach
+                val gemeldet = l.mapNotNull { toIsoDate(it.f) }.maxOrNull() ?: t
                 val erste = l.first()
                 aus += Ereignis(
                     t, if (k.second) Art.INSIDER_KAUF else Art.INSIDER_VERKAUF,
                     ChartEreignisTexte.t(if (k.second) "insKauf" else "insVerkauf"),
-                    k.third + "  " + Fmt.dollarKompakt(l.sumOf { it.wert }), "SEC",
-                    erste.c.takeIf { it.isNotBlank() && erste.a.isNotBlank() }?.let { sekIndex(it, erste.a) }, bekannt = maxOf(t, gemeldet),
+                    k.third + "  " + Fmt.compactDollar(l.sumOf { it.wert }), "SEC",
+                    erste.c.takeIf { it.isNotBlank() && erste.a.isNotBlank() }?.let { secIndexUrl(it, erste.a) }, bekannt = maxOf(t, gemeldet),
                 )
             }
         } else if (bafin.isNotEmpty()) {
             bafin.filter { (it.kauf || it.verkauf) && it.i.equals("Aktie", true) && (it.vol ?: 0.0) > 0 }.groupBy { Triple(it.d, it.kauf, it.p) }.forEach { (k, _) ->
-                val t = tagIso(k.first) ?: return@forEach
+                val t = toIsoDate(k.first) ?: return@forEach
                 aus += Ereignis(t, if (k.second) Art.INSIDER_KAUF else Art.INSIDER_VERKAUF, ChartEreignisTexte.t(if (k.second) "insKauf" else "insVerkauf"), k.third, "BaFin")
             }
         } else if (welt.isNotEmpty()) {
             welt.filter { (it.kauf || it.verkauf) && it.i.equals("Aktie", true) && it.wert > 0 && it.n >= 10 }.groupBy { Triple(it.d, it.kauf, it.p) }.forEach { (k, _) ->
-                val t = tagIso(k.first) ?: return@forEach
+                val t = toIsoDate(k.first) ?: return@forEach
                 aus += Ereignis(t, if (k.second) Art.INSIDER_KAUF else Art.INSIDER_VERKAUF, ChartEreignisTexte.t(if (k.second) "insKauf" else "insVerkauf"), k.third, ChartEreignisTexte.t("quelleInsider"))
             }
         }
 
         // 13D and 13G: filings of major shareholders on the security (only filings that concern the security itself)
-        if (usWert && kennung != null) runCatching { state.secFormenLaden(symbol) }
-        val eigeneCik = (AchtKAbruf.gemerkt(symbol)?.cik ?: cikHinweis)?.trimStart('0')
+        if (usWert && kennung != null) runCatching { state.loadSecForms(symbol) }
+        val eigeneCik = (AchtKAbruf.remembered(symbol)?.cik ?: cikHinweis)?.trimStart('0')
         state.secFormen.value[symbol]?.halter.orEmpty().filter { eigeneCik == null || it.emittentCik.isBlank() || it.emittentCik.trimStart('0') == eigeneCik }.forEach { h ->
-            val t = tagIso(h.tag) ?: tagIso(h.gemeldet) ?: return@forEach
+            val t = toIsoDate(h.tag) ?: toIsoDate(h.gemeldet) ?: return@forEach
             val zusatz = h.name + if (h.anteil > 0) "  " + Fmt.num(h.anteil, 1) + " %" else ""
             aus += Ereignis(t, Art.GROSSHALTER, ChartEreignisTexte.t(if (h.aktiv) "g13d" else "g13g"), zusatz, "SEC",
-                (eigeneCik ?: h.emittentCik).takeIf { it.isNotBlank() && h.a.isNotBlank() }?.let { sekIndex(it, h.a) }, bekannt = maxOf(t, tagIso(h.gemeldet) ?: t))
+                (eigeneCik ?: h.emittentCik).takeIf { it.isNotBlank() && h.a.isNotBlank() }?.let { secIndexUrl(it, h.a) }, bekannt = maxOf(t, toIsoDate(h.gemeldet) ?: t))
         }
 
         // Analysts: upgrades and downgrades (confirmations and neutral initiations do not count)
-        val analysten = analystenGemerkt(symbol) ?: runCatching { state.analystenDaten(symbol, profile?.country) }.getOrNull()
+        val analysten = cachedAnalysts(symbol) ?: runCatching { state.analystData(symbol, profile?.country) }.getOrNull()
         val ny = java.time.ZoneId.of("America/New_York")
         analysten?.verlauf?.urteile.orEmpty().forEach { u ->
-            val r = Analystenbilanz.richtung(u) ?: return@forEach
+            val r = Analystenbilanz.directionOf(u) ?: return@forEach
             val t = Instant.ofEpochMilli(u.zeit).atZone(ny).toLocalDate().toEpochDay()
-            val stufe = Analystenbilanz.stufe(u.nach)?.let { S.anStufe(it) } ?: u.nach
+            val stufe = Analystenbilanz.levelOf(u.nach)?.let { S.anLevel(it) } ?: u.nach
             aus += Ereignis(t, if (r > 0) Art.ANALYST_HOCH else Art.ANALYST_RUNTER, if (r > 0) S.anHochgestuft else S.anAbgestuft,
                 listOf(u.haus, stufe).filter { it.isNotBlank() }.joinToString("  "), "Yahoo Finance")
         }
 
         // Headlines, the president's posts and events (results, dividend, annual general meeting)
-        if (erweitert) aus += zusatzEreignisse(state, symbol, usWert, profile, AchtKAbruf.gemerkt(symbol)?.cik ?: cikHinweis, kennung)
+        if (erweitert) aus += extraEvents(state, symbol, usWert, profile, AchtKAbruf.remembered(symbol)?.cik ?: cikHinweis, kennung)
     }
 
     // Dividends and splits
     if (Symbols.typeOf(symbol).let { it == AssetType.STOCK || it == AssetType.ETF }) {
-        runCatching { state.dividendenVerlauf(symbol) }.getOrNull().orEmpty().forEach { d ->
-            aus += Ereignis(tagMs(d.exDate), Art.DIVIDENDE, S.eventExDividend, "", "Yahoo Finance")
+        runCatching { state.dividendPastPayments(symbol) }.getOrNull().orEmpty().forEach { d ->
+            aus += Ereignis(dayMillis(d.exDate), Art.DIVIDENDE, S.eventExDividend, "", "Yahoo Finance")
         }
-        runCatching { state.splitsHolen(listOf(symbol)) }
-        state.splitsGemerkt(symbol).orEmpty().forEach { s ->
-            aus += Ereignis(tagMs(s.t), Art.SPLIT, ChartEreignisTexte.t("split"), s.text, "Yahoo Finance")
+        runCatching { state.fetchSplits(listOf(symbol)) }
+        state.cachedSplits(symbol).orEmpty().forEach { s ->
+            aus += Ereignis(dayMillis(s.t), Art.SPLIT, ChartEreignisTexte.t("split"), s.text, "Yahoo Finance")
         }
     }
     return aus.distinctBy { listOf(it.tag, it.art, it.titel, it.zusatz, it.link) }
@@ -230,11 +230,11 @@ internal object ChartEreignisseQuellen {
 // Sheet with the events of a marker or jump day: title, per jump a row with trigger, then the events with source and link.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun EreignisBlatt(auswahl: EreignisAuswahl, onDismiss: () -> Unit) {
+internal fun EventSheet(auswahl: EreignisAuswahl, onDismiss: () -> Unit) {
     val uri = LocalUriHandler.current
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     val link = LocalSignal.current.link
-    val teile = remember(auswahl) { auswahl.ereignisse.partition { !ChartEreignisseZusatz.kommend(it, auswahl.kerzenTag) } }
+    val teile = remember(auswahl) { auswahl.ereignisse.partition { !ChartEreignisseZusatz.isComingUp(it, auswahl.kerzenTag) } }
     val sortiert = remember(auswahl) { teile.first.sortedWith(compareByDescending<Ereignis> { it.tag }.thenBy { it.art.ordinal }) }
     val gezeigt = sortiert.take(12)
     val kommende = remember(auswahl) { teile.second.sortedWith(compareBy<Ereignis> { it.tag }.thenBy { it.art.ordinal }) }
@@ -260,12 +260,12 @@ internal fun EreignisBlatt(auswahl: EreignisAuswahl, onDismiss: () -> Unit) {
                             style = MaterialTheme.typography.titleSmall,
                             color = if (s.aenderung >= 0) LocalSignal.current.up else LocalSignal.current.down,
                         )
-                        Text(anlassText(anlass), style = MaterialTheme.typography.bodyMedium)
+                        Text(occasionText(anlass), style = MaterialTheme.typography.bodyMedium)
                     }
                 }
             }
             itemsIndexed(gezeigt, key = { i, e -> "e-$i-${e.tag}-${e.art}" }, contentType = { _, _ -> "ereignis" }) { i, e ->
-                MitTrenner(i > 0) { EreignisZeile(e, uri, grau, link) }
+                WithDivider(i > 0) { EreignisZeile(e, uri, grau, link) }
             }
             if (sortiert.size > gezeigt.size) item(key = "mehr") {
                 Text(
@@ -281,7 +281,7 @@ internal fun EreignisBlatt(auswahl: EreignisAuswahl, onDismiss: () -> Unit) {
                     )
                 }
                 itemsIndexed(kommende, key = { i, e -> "k-$i-${e.tag}-${e.titel}" }, contentType = { _, _ -> "ereignis" }) { i, e ->
-                    MitTrenner(i > 0) { EreignisZeile(e, uri, grau, link) }
+                    WithDivider(i > 0) { EreignisZeile(e, uri, grau, link) }
                 }
             }
             item(key = "ende") { Spacer(Modifier.height(40.dp)) }

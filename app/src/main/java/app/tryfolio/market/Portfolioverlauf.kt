@@ -50,7 +50,7 @@ object Portfolioverlauf {
 
     // Time
 
-    fun tag(t: Long): Long = Math.floorDiv(t, 86_400_000L)
+    fun dayOf(t: Long): Long = Math.floorDiv(t, 86_400_000L)
     fun ms(tag: Long): Long = tag * 86_400_000L
     fun iso(s: String): Long = runCatching { LocalDate.parse(s).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli() }.getOrDefault(0L)
 
@@ -71,7 +71,7 @@ object Portfolioverlauf {
     )
 
     data class Investor(val quartale: List<Quartal>, val usd: Reihe, val eur: Reihe) {
-        fun reihe(w: Waehrung): Reihe = if (w == Waehrung.USD) usd else eur
+        fun seriesOf(w: Waehrung): Reihe = if (w == Waehrung.USD) usd else eur
     }
 
     data class Datei(val stand: Long, val investoren: Map<String, Investor>)
@@ -79,7 +79,7 @@ object Portfolioverlauf {
     private val json = Json { ignoreUnknownKeys = true }
 
     // Read verlauf.json; errors yield an empty file.
-    fun lesen(text: String): Datei = runCatching {
+    fun readFrom(text: String): Datei = runCatching {
         val o = json.parseToJsonElement(text) as JsonObject
         val stand = iso((o["stand"] as? JsonPrimitive)?.content.orEmpty())
         val inv = (o["investoren"] as JsonObject).mapValues { (_, v) ->
@@ -103,14 +103,14 @@ object Portfolioverlauf {
             }.sortedBy { it.stichtag }
             val w = v["woche"] as JsonObject
             val t = (w["t"] as JsonArray).map { iso((it as JsonPrimitive).content) }
-            fun reihe(n: String) = (w[n] as JsonArray).mapIndexedNotNull { i, x -> (x as JsonPrimitive).doubleOrNull?.let { t.getOrNull(i)?.let { tt -> tt to it } } }
-            Investor(quartale, reihe("usd"), reihe("eur"))
+            fun seriesOf(n: String) = (w[n] as JsonArray).mapIndexedNotNull { i, x -> (x as JsonPrimitive).doubleOrNull?.let { t.getOrNull(i)?.let { tt -> tt to it } } }
+            Investor(quartale, seriesOf("usd"), seriesOf("eur"))
         }
         Datei(stand, inv)
     }.getOrDefault(Datei(0L, emptyMap()))
 
     // Markers of purchases and sales per quarter (at the reference date), with the largest movements in the text.
-    fun quartalsMarken(inv: Investor, text: (Quartal, List<Bewegung>, Boolean) -> String): List<Triple<Long, String, Boolean>> =
+    fun quarterMarks(inv: Investor, text: (Quartal, List<Bewegung>, Boolean) -> String): List<Triple<Long, String, Boolean>> =
         inv.quartale.drop(1).flatMap { q ->
             listOf(true, false).mapNotNull { kauf ->
                 val b = q.bewegungen.filter { it.kauf == kauf }.sortedByDescending { kotlin.math.abs(it.usd) }
@@ -121,17 +121,17 @@ object Portfolioverlauf {
     // Continue the series after its last point: gewichte (symbol, share at the reference date stichtag) drift with
     // the daily closing prices; from the last point of the series its value is carried on with the change of these
     // holdings. Prices in trading currency (US dollars), result in the same currency as reihe in USD.
-    fun fortschreiben(reihe: Reihe, stichtag: Long, gewichte: List<Pair<String, Double>>, kurse: Map<String, List<Candle>>): Reihe {
+    fun rollForward(reihe: Reihe, stichtag: Long, gewichte: List<Pair<String, Double>>, kurse: Map<String, List<Candle>>): Reihe {
         if (reihe.isEmpty()) return reihe
-        val ende = tag(reihe.last().first)
+        val ende = dayOf(reihe.last().first)
         val nutzbar = gewichte.mapNotNull { (k, w) ->
-            val m = karte(kurse[k] ?: return@mapNotNull null)
-            val p0 = kursAm(m, tag(stichtag)) ?: return@mapNotNull null
+            val m = cardOf(kurse[k] ?: return@mapNotNull null)
+            val p0 = priceOnDay(m, dayOf(stichtag)) ?: return@mapNotNull null
             Triple(m, w / p0, k)
         }
         if (nutzbar.isEmpty()) return reihe
-        fun wert(d: Long) = nutzbar.sumOf { (m, f, _) -> (kursAm(m, d) ?: 0.0) * f }
-        val basis = wert(ende).takeIf { it > 0 } ?: return reihe
+        fun valueFor(d: Long) = nutzbar.sumOf { (m, f, _) -> (priceOnDay(m, d) ?: 0.0) * f }
+        val basis = valueFor(ende).takeIf { it > 0 } ?: return reihe
         val tage = nutzbar.flatMap { it.first.keys.filter { d -> d > ende } }.toSortedSet()
         if (tage.isEmpty()) return reihe
         val letzter = reihe.last().second
@@ -140,7 +140,7 @@ object Portfolioverlauf {
         var zuletzt = ende
         for (d in tage) {
             if (d - zuletzt >= 7 || d == tage.last()) {
-                aus += ms(d) to letzter * wert(d) / basis
+                aus += ms(d) to letzter * valueFor(d) / basis
                 zuletzt = d
             }
         }
@@ -196,16 +196,16 @@ object Portfolioverlauf {
 
     // Gap in percentage points from the returns rounded to one decimal, as the card shows them: that way the
     // difference of the two numbers stated is always correct.
-    fun abstandGezeigt(a: MeldeAbstand): Double = Math.round(a.handelstag * 1000) / 10.0 - Math.round(a.meldetag * 1000) / 10.0
+    fun shownGap(a: MeldeAbstand): Double = Math.round(a.handelstag * 1000) / 10.0 - Math.round(a.meldetag * 1000) / 10.0
 
     // Total returns of both series in the common period (from the later start); null without two points per series.
     // Gap in percentage points: trading day minus filing day. Small means the portfolio can be replicated well after the filing.
-    fun meldeAbstand(handelstag: Reihe, meldetag: Reihe): MeldeAbstand? {
+    fun disclosureGap(handelstag: Reihe, meldetag: Reihe): MeldeAbstand? {
         if (handelstag.size < 2 || meldetag.size < 2) return null
         val ab = maxOf(handelstag.first().first, meldetag.first().first)
-        fun gesamt(r: Reihe): Double? = fenster(r, ab).takeIf { it.size >= 2 }?.let { it.last().second / it.first().second - 1.0 }
-        val a = gesamt(handelstag) ?: return null
-        val b = gesamt(meldetag) ?: return null
+        fun overallOf(r: Reihe): Double? = windowOf(r, ab).takeIf { it.size >= 2 }?.let { it.last().second / it.first().second - 1.0 }
+        val a = overallOf(handelstag) ?: return null
+        val b = overallOf(meldetag) ?: return null
         return MeldeAbstand(ab, a, b, (a - b) * 100.0)
     }
 
@@ -224,7 +224,7 @@ object Portfolioverlauf {
     // after each sale: whoever sells shares that were already in the portfolio before the data does not push later purchases
     // into the negative (like CopyUebersicht.bestaende). Serves as the total amount for precomputed holdings (President), whose file
     // carries only percentage shares of the stocks and ETFs.
-    fun aktienNettoUsd(geschaefte: List<Kongress.Geschaeft>): Double {
+    fun stockNetUsd(geschaefte: List<Kongress.Geschaeft>): Double {
         val arten = setOf("ST", "EF", "OP", "OT")
         val netto = HashMap<String, Double>()
         val sortiert = geschaefte.sortedWith(compareBy<Kongress.Geschaeft> { it.datum }.thenByDescending { it.kauf })
@@ -239,14 +239,14 @@ object Portfolioverlauf {
 
     // Estimated positions in US dollars from percentage shares and a total amount (e.g. the President's precomputed
     // holdings). einstand stays 0, so that no illusory gains are shown without a cost price.
-    fun werteAusBestand(bestand: List<Pair<String, Double>>, gesamtUsd: Double, namen: Map<String, String> = emptyMap()): List<Wert> {
+    fun valuesFromHoldings(bestand: List<Pair<String, Double>>, gesamtUsd: Double, namen: Map<String, String> = emptyMap()): List<Wert> {
         if (gesamtUsd <= 0.0 || bestand.isEmpty()) return emptyList()
         return bestand.filter { it.second > 0.0 }
             .map { (kuerzel, anteil) -> Wert(kuerzel, namen[kuerzel] ?: kuerzel, anteil * gesamtUsd, 0.0) }
             .sortedByDescending { it.usd }
     }
 
-    fun handelAus(g: Kongress.Geschaeft): Handel? {
+    fun toPortfolioTrade(g: Kongress.Geschaeft): Handel? {
         val d = Derivate.aus(g)
         // Structured products have no price; options from paper filings name the underlying only in the name
         if (d?.art == Derivate.Art.STRUKTUR) return null
@@ -258,7 +258,7 @@ object Portfolioverlauf {
 
     // Transactions of several filings without duplicates: the same row from a second filing (re-submission) counts once,
     // identical rows within one filing are separate transactions (several lots on the same day) and all remain.
-    fun ohneDoppelte(meldungen: List<List<Handel>>): List<Handel> {
+    fun deduplicateHeatmap(meldungen: List<List<Handel>>): List<Handel> {
         val gesehen = HashSet<String>()
         val aus = ArrayList<Handel>()
         for (m in meldungen) {
@@ -274,9 +274,9 @@ object Portfolioverlauf {
     }
 
     // Transactions for the history; a stock purchase by exercise additionally closes the option.
-    fun handelAlle(g: Kongress.Geschaeft): List<Handel> {
-        val h = handelAus(g) ?: return emptyList()
-        val o = Derivate.ausuebung(g) ?: return listOf(h)
+    fun toPortfolioTrades(g: Kongress.Geschaeft): List<Handel> {
+        val h = toPortfolioTrade(g) ?: return emptyList()
+        val o = Derivate.exerciseProbability(g) ?: return listOf(h)
         return listOf(Handel(g.datum, h.kuerzel, g.wert, kauf = false, betrag = g.mitte, ganz = true, option = true, derivat = o, gemeldet = g.oeffentlich, ausuebung = true), h)
     }
 
@@ -288,19 +288,19 @@ object Portfolioverlauf {
     // a partial sale gives up amount / price units (at most the holding), a sale everything. Without holdings the
     // index stands still. kurse per symbol in trading currency. Options with strike and expiry get their own
     // price series from the underlying (Derivate.reihe).
-    fun kongress(handel: List<Handel>, kurse: Map<String, List<Candle>>, bis: Long): KongressVerlauf? {
+    fun congressOf(handel: List<Handel>, kurse: Map<String, List<Candle>>, bis: Long): KongressVerlauf? {
         val karten = HashMap<String, TreeMap<Long, Double>>()
-        for (h in handel.map { it.kuerzel }.distinct()) kurse[h]?.takeIf { it.isNotEmpty() }?.let { karten[h] = karte(it) }
+        for (h in handel.map { it.kuerzel }.distinct()) kurse[h]?.takeIf { it.isNotEmpty() }?.let { karten[h] = cardOf(it) }
         for (h in handel) {
             val d = h.derivat ?: continue
-            if (h.position !in karten) karten[h.kuerzel]?.let { basis -> Derivate.reihe(d, basis).takeIf { it.isNotEmpty() }?.let { karten[h.position] = it } }
+            if (h.position !in karten) karten[h.kuerzel]?.let { basis -> Derivate.seriesOf(d, basis).takeIf { it.isNotEmpty() }?.let { karten[h.position] = it } }
         }
-        val mitKurs = handel.filter { h -> karten[h.position]?.let { kursAm(it, tag(h.t)) ?: it.ceilingEntry(tag(h.t))?.value } != null }
+        val mitKurs = handel.filter { h -> karten[h.position]?.let { priceOnDay(it, dayOf(h.t)) ?: it.ceilingEntry(dayOf(h.t))?.value } != null }
             .sortedBy { it.t }
         val ohneKurs = handel.count { !it.ausuebung } - mitKurs.count { !it.ausuebung }
         val ersterKauf = mitKurs.firstOrNull { it.kauf } ?: return KongressVerlauf(emptyList(), mitKurs, ohneKurs, 0, emptyList())
-        val start = tag(ersterKauf.t)
-        val ende = tag(bis)
+        val start = dayOf(ersterKauf.t)
+        val ende = dayOf(bis)
         val tage = karten.values.flatMap { m -> m.subMap(start, true, ende, true).keys }.toSortedSet().toList()
         if (tage.isEmpty()) return null
         val stueck = HashMap<String, Double>()
@@ -312,16 +312,16 @@ object Portfolioverlauf {
         var unstimmig = 0
         var i = mitKurs.indexOf(ersterKauf)
         val reihe = ArrayList<Pair<Long, Double>>()
-        fun wert() = stueck.entries.sumOf { (k, n) -> n * (letzter[k] ?: 0.0) }
+        fun valueFor() = stueck.entries.sumOf { (k, n) -> n * (letzter[k] ?: 0.0) }
         for (d in tage) {
             for ((k, m) in karten) m[d]?.let { letzter[k] = it }
-            val vor = wert()
+            val vor = valueFor()
             if (vorher > 0) index *= vor / vorher
-            while (i < mitKurs.size && tag(mitKurs[i].t) <= d) {
+            while (i < mitKurs.size && dayOf(mitKurs[i].t) <= d) {
                 val h = mitKurs[i++]
                 val p = h.position
                 val m = karten.getValue(p)
-                val kurs = kursAm(m, tag(h.t)) ?: m.ceilingEntry(tag(h.t))!!.value
+                val kurs = priceOnDay(m, dayOf(h.t)) ?: m.ceilingEntry(dayOf(h.t))!!.value
                 if (letzter[p] == null) letzter[p] = kurs
                 val hat = stueck[p] ?: 0.0
                 if (h.kauf) { stueck[p] = hat + h.betrag / kurs; kosten[p] = (kosten[p] ?: 0.0) + h.betrag }
@@ -336,10 +336,10 @@ object Portfolioverlauf {
                     kosten[p] = (kosten[p] ?: 0.0) * (rest / hat)
                 }
             }
-            vorher = wert()
+            vorher = valueFor()
             reihe += ms(d) to index
         }
-        val summe = wert()
+        val summe = valueFor()
         // Options count in the holdings under their underlying
         val basisVon = mitKurs.associate { it.position to it.kuerzel }
         val bestand = if (summe <= 0) emptyList() else stueck.filterValues { it > 1e-9 }
@@ -363,36 +363,36 @@ object Portfolioverlauf {
     // Convert and compare series
 
     // Prices as a map day -> closing price.
-    fun karte(kerzen: List<Candle>): TreeMap<Long, Double> = TreeMap<Long, Double>().apply {
-        kerzen.forEach { if (it.close.isFinite() && it.close > 0) put(tag(it.t), it.close) }
+    fun cardOf(kerzen: List<Candle>): TreeMap<Long, Double> = TreeMap<Long, Double>().apply {
+        kerzen.forEach { if (it.close.isFinite() && it.close > 0) put(dayOf(it.t), it.close) }
     }
 
     // Closing price on day d or on the last trading day before it.
-    fun kursAm(m: TreeMap<Long, Double>, d: Long): Double? = m.floorEntry(d)?.value
+    fun priceOnDay(m: TreeMap<Long, Double>, d: Long): Double? = m.floorEntry(d)?.value
 
     // Series of daily closing prices, one point per trading day, e.g. for comparison indices.
-    fun ausKursen(kerzen: List<Candle>): Reihe = karte(kerzen).map { (d, v) -> ms(d) to v }
+    fun seriesFromPrices(kerzen: List<Candle>): Reihe = cardOf(kerzen).map { (d, v) -> ms(d) to v }
 
     // Series with all candles at their resolution (minutes, hours) without combining them per day. For a
     // portfolio that is only one or two days old, otherwise only one point per comparison value and no line would remain.
-    fun ausKerzen(kerzen: List<Candle>): Reihe =
+    fun seriesFromCandles(kerzen: List<Candle>): Reihe =
         kerzen.filter { it.close.isFinite() && it.close > 0 }.sortedBy { it.t }.map { it.t to it.close }
 
     // Convert a series from von to nach with the rate fx (US dollars per euro) of each day; before the
     // first known rate the first one applies. Without rates the series stays as it is.
-    fun umrechnen(reihe: Reihe, von: Waehrung, nach: Waehrung, fx: List<Candle>): Reihe {
+    fun convertAmount(reihe: Reihe, von: Waehrung, nach: Waehrung, fx: List<Candle>): Reihe {
         if (von == nach || reihe.isEmpty()) return reihe
         // [0.90] Currency candles by trading day (summer 23:00 UTC of the previous day), as for the purchase value in KaufTagKurs
-        val m = app.tryfolio.engine.KaufTagKurs.handelstagKarte(fx)
+        val m = app.tryfolio.engine.KaufTagKurs.tradingDayMap(fx)
         if (m.isEmpty()) return reihe
         return reihe.map { (t, v) ->
-            val k = kursAm(m, tag(t)) ?: m.firstEntry().value
+            val k = priceOnDay(m, dayOf(t)) ?: m.firstEntry().value
             t to if (nach == Waehrung.EUR) v / k else v * k
         }
     }
 
     // Section from von (ms), set to 100 at the first point; if von is before the series, from its start.
-    fun fenster(reihe: Reihe, von: Long): Reihe {
+    fun windowOf(reihe: Reihe, von: Long): Reihe {
         val ab = reihe.dropWhile { it.first < von }
         // Value at the start of the period: last point before it, so that all lines start at 100 on the same day
         val vorher = reihe.lastOrNull { it.first <= von }
@@ -404,7 +404,7 @@ object Portfolioverlauf {
     data class Kennzahlen(val gesamt: Double, val proJahr: Double?, val maxVerlust: Double, val schwankung: Double?)
 
     // Total return, return per year (from about one year), largest drawdown from the high and volatility per year.
-    fun kennzahlen(reihe: Reihe): Kennzahlen? {
+    fun metricsFor(reihe: Reihe): Kennzahlen? {
         if (reihe.size < 2) return null
         val a = reihe.first().second
         val e = reihe.last().second

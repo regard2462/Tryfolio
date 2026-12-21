@@ -47,13 +47,13 @@ object Kernaussagen {
     // From this many critical commodities of the sector the number is shown as a statement
     const val MIND_KRITISCH = 2
 
-    fun stufe(punkte: Double): Stufe = when {
+    fun levelOf(punkte: Double): Stufe = when {
         punkte >= 70.0 -> Stufe.NIEDRIG
         punkte >= 50.0 -> Stufe.MITTEL
         else -> Stufe.HOCH
     }
 
-    fun ableiten(i: Einflussverzeichnis.Index, zeilen: List<Zeile>, gliederung: SecBericht.Auswertung?): List<Aussage> {
+    fun deriveFrom(i: Einflussverzeichnis.Index, zeilen: List<Zeile>, gliederung: SecBericht.Auswertung?): List<Aussage> {
         val aus = ArrayList<Aussage>()
 
         // The company's own data: largest item of the breakdown
@@ -99,7 +99,7 @@ object Kernaussagen {
         val risiko = zeilen.firstOrNull { it.typ == Zeilentyp.LANDRISIKO }
         if (risiko != null) {
             val sitz = zeilen.firstOrNull { it.typ == Zeilentyp.SITZ }?.schluessel.orEmpty()
-            aus += Aussage(Typ.LAND, land = risiko.schluessel, sitz = sitz, stufe = stufe(risiko.zahl ?: 0.0), zahl = risiko.zahl ?: 0.0)
+            aus += Aussage(Typ.LAND, land = risiko.schluessel, sitz = sitz, stufe = levelOf(risiko.zahl ?: 0.0), zahl = risiko.zahl ?: 0.0)
         }
 
         // Influences: conspicuous levels, otherwise the first variables of the sector

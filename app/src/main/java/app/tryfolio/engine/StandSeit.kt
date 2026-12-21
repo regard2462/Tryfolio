@@ -14,7 +14,7 @@ object StandSeit {
     data class Ergebnis(val art: Art, val seit: Long, val rekord: Boolean = false)
 
     // punkte: (time in ms, value), oldest first; the last point is today's value.
-    fun pruefen(punkte: List<Pair<Long, Double>>, vollstaendig: Boolean = false, minAbstand: Long = JAHR_MS): Ergebnis? {
+    fun verify(punkte: List<Pair<Long, Double>>, vollstaendig: Boolean = false, minAbstand: Long = JAHR_MS): Ergebnis? {
         if (punkte.size < 2) return null
         val (t, v) = punkte.last()
         if (!v.isFinite()) return null
@@ -38,11 +38,11 @@ object StandSeit {
     }
 
     // Like pruefen, for an own current value beyond the series (such as the current price against a daily series up to yesterday)
-    fun mitWert(reihe: List<Pair<Long, Double>>, jetzt: Long, wert: Double, vollstaendig: Boolean = false): Ergebnis? =
-        pruefen(reihe.filter { it.first < jetzt } + (jetzt to wert), vollstaendig)
+    fun asOfWithValue(reihe: List<Pair<Long, Double>>, jetzt: Long, wert: Double, vollstaendig: Boolean = false): Ergebnis? =
+        verify(reihe.filter { it.first < jetzt } + (jetzt to wert), vollstaendig)
 
     // Rank of today's value in the whole series: share of points (in percent, rounded) that were at most as high
-    fun rang(punkte: List<Pair<Long, Double>>): Int? {
+    fun rankOf(punkte: List<Pair<Long, Double>>): Int? {
         if (punkte.size < 2) return null
         val v = punkte.last().second
         return Math.round(punkte.count { it.second <= v } * 100.0 / punkte.size).toInt()

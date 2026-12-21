@@ -23,7 +23,7 @@ object Zielvolatilitaet {
 
     // Volatility of the last n daily returns up to each day's close, annualized (0.2 = 20 %); null as long as
     // there are fewer than n returns.
-    fun schwankung(schluss: List<Double>, n: Int): List<Double?> {
+    fun fluctuationOf(schluss: List<Double>, n: Int): List<Double?> {
         val aus = ArrayList<Double?>(schluss.size)
         if (n < 2) return schluss.map { null }
         val r = DoubleArray(schluss.size)
@@ -42,28 +42,28 @@ object Zielvolatilitaet {
 
     // Target for the share of the portfolio value (0 to deckel) from target volatility and measured volatility; 0 without a measurement,
     // the cap without volatility.
-    fun anteil(ziel: Double, gemessen: Double?, deckel: Double): Double = when {
+    fun shareOf(ziel: Double, gemessen: Double?, deckel: Double): Double = when {
         gemessen == null || !gemessen.isFinite() || ziel <= 0 || deckel <= 0 -> 0.0
         gemessen <= 0 -> deckel
         else -> (ziel / gemessen).coerceIn(0.0, deckel)
     }
 
     // Target after the close of each day
-    fun anteile(schluss: List<Double>, r: StrategieLabor.Regel): DoubleArray {
-        val s = schwankung(schluss, r.n)
-        return DoubleArray(schluss.size) { anteil(r.a / 100.0, s[it], r.b / 100.0) }
+    fun sharesOf(schluss: List<Double>, r: StrategieLabor.Regel): DoubleArray {
+        val s = fluctuationOf(schluss, r.n)
+        return DoubleArray(schluss.size) { shareOf(r.a / 100.0, s[it], r.b / 100.0) }
     }
 
     // Plays the rule through in the range von (inclusive) to bis (exclusive) with fresh starting capital. On
     // day i the target from the previous day's close applies. trades counts the orders (purchases and sales), imMarkt is the
     // mean share of the portfolio value at the daily close. There are no hits and trades: the position is never fully
     // closed. With leicht=true verlauf and renditen stay empty.
-    fun simulieren(
+    fun simulate(
         d: StrategieLabor.Daten, r: StrategieLabor.Regel, von: Int, bis: Int, kosten: StrategieLabor.Kosten,
         start: Double = StrategieLabor.START, leicht: Boolean = false, band: Double = BAND,
     ): StrategieLabor.Ergebnis? {
         if (von < 0 || bis > d.schluss.size || bis - von < 2) return null
-        val vorgabe = anteile(d.schluss, r)
+        val vorgabe = sharesOf(d.schluss, r)
         var bar = start
         var stueck = 0.0
         var orders = 0
@@ -79,7 +79,7 @@ object Zielvolatilitaet {
         var summeQuadrate = 0.0
         for (i in von until bis) {
             val soll = if (i == 0) vorgabe[0] else vorgabe[i - 1]
-            val p = d.eroeffnung(i)
+            val p = d.openingPrice(i)
             val gesamt = bar + stueck * p
             if (p > 0 && gesamt > 0) {
                 val ist = stueck * p / gesamt

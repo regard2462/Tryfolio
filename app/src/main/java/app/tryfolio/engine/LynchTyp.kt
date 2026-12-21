@@ -59,27 +59,27 @@ object LynchTyp {
 
     // [0.90] Only the first half of the base effect: the first earnings year is below BASIS_ANTEIL of the median of the others (Salesforce 0.2 bn against 4 to 8 bn).
     // For the note on past growth; the Lynch type additionally requires that the other years do not grow strongly themselves (basiseffekt).
-    fun startjahrSchwach(gewinne: List<Double>): Boolean {
+    fun isStartYearWeak(gewinne: List<Double>): Boolean {
         if (gewinne.size < 3) return false
         val rest = gewinne.drop(1).sorted()
         val med = if (rest.size % 2 == 1) rest[rest.size / 2] else (rest[rest.size / 2 - 1] + rest[rest.size / 2]) / 2
         return gewinne.first() > 0 && med > 0 && gewinne.first() < BASIS_ANTEIL * med
     }
 
-    fun basiseffekt(gewinne: List<Double>): Boolean {
+    fun hasBaseEffect(gewinne: List<Double>): Boolean {
         if (gewinne.size < 3) return false
         val erster = gewinne.first()
         val rest = gewinne.drop(1).sorted()
         val med = if (rest.size % 2 == 1) rest[rest.size / 2] else (rest[rest.size / 2 - 1] + rest[rest.size / 2]) / 2
         if (!(erster > 0 && med > 0 && erster < BASIS_ANTEIL * med)) return false
         // If earnings grow strongly even without the first year (evenly high growth), it is not a base effect
-        val ohne = ReverseDcf.bisher(gewinne.drop(1))
+        val ohne = ReverseDcf.pastGrowth(gewinne.drop(1))
         return ohne == null || ohne < SCHNELL_AB
     }
 
-    fun berechne(e: Eingabe): Ergebnis? {
-        val gw = ReverseDcf.bisher(e.gewinne)
-        val uw = ReverseDcf.bisher(e.umsaetze)
+    fun computeFrom(e: Eingabe): Ergebnis? {
+        val gw = ReverseDcf.pastGrowth(e.gewinne)
+        val uw = ReverseDcf.pastGrowth(e.umsaetze)
         val kbv = e.kbv.takeIf { it > 0 && it.isFinite() }
         val letzter = e.gewinne.lastOrNull()
         val vorher = e.gewinne.dropLast(1).lastOrNull()
@@ -90,7 +90,7 @@ object LynchTyp {
         if (kbv != null && kbv < KBV_SUBSTANZ) return aus(Typ.SUBSTANZ, Grund.KBV)
         // Base effect: earnings growth from SCHNELL_AB with weak revenue, whose starting year is far below the other years, says
         // nothing about the company's pace. Then revenue growth counts.
-        val basis = gw != null && uw != null && gw >= SCHNELL_AB && uw < UMSATZ_MIN && basiseffekt(e.gewinne)
+        val basis = gw != null && uw != null && gw >= SCHNELL_AB && uw < UMSATZ_MIN && hasBaseEffect(e.gewinne)
         val w = if (basis && uw != null) uw else gw ?: uw ?: return null
         val grund = if (gw != null && !basis) Grund.GEWINNWACHSTUM else Grund.UMSATZWACHSTUM
         val typ = when {

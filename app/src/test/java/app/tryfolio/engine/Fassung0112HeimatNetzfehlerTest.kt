@@ -30,17 +30,17 @@ class Fassung0112HeimatNetzfehlerTest {
     private val aufgeraeumt = mutableListOf<() -> Unit>()
     private var alteWartezeit = 0L
 
-    @Before fun davor() {
-        Quellenwahl.zustimmungSetzen(Quellenwahl.zustimmungsQuellen().map { it.schluessel }.toSet())
+    @Before fun previousQuarter() {
+        Quellenwahl.setConsents(Quellenwahl.consentSources().map { it.schluessel }.toSet())
         alteWartezeit = MarketRepository.vorlaeufigMs
         MarketRepository.vorlaeufigMs = 400L
     }
 
-    @After fun danach() {
+    @After fun returnAfter() {
         MarketRepository.vorlaeufigMs = alteWartezeit
         aufgeraeumt.forEach { runCatching { it() } }
         aufgeraeumt.clear()
-        AbrufAblage.zuruecksetzen()
+        AbrufAblage.resetState()
     }
 
     // Home venue ZQB: the first fehler fetches fail (art "netz" or "429"), then it answers with ten prices; the secondary listing ZQB.F
@@ -60,7 +60,8 @@ class Fassung0112HeimatNetzfehlerTest {
             fun ok(text: String) = Response.Builder().request(r).protocol(Protocol.HTTP_1_1).code(200).message("OK")
                 .body(text.toResponseBody("application/json".toMediaType())).build()
             fun chart(symbol: String, n: Int): String {
-                val ts = (0 until n).map { jetzt - (n - it) * 120L }
+                // Prices five seconds apart: with two minutes they fell into the previous day shortly after midnight
+                val ts = (0 until n).map { jetzt - (n - it) * 5L }
                 val z = ts.indices.joinToString(",") { (100 + it).toString() }
                 return """{"chart":{"result":[{"meta":{"symbol":"$symbol","currency":"EUR","regularMarketPrice":100.0,"previousClose":99.0,"chartPreviousClose":99.0,"regularMarketTime":$jetzt,"gmtoffset":0,"exchangeName":"X"},""" +
                     """"timestamp":[${ts.joinToString(",")}],"indicators":{"quote":[{"open":[$z],"high":[$z],"low":[$z],"close":[$z],"volume":[${ts.indices.joinToString(",") { "10" }}]}]}}]}}"""
@@ -93,48 +94,48 @@ class Fassung0112HeimatNetzfehlerTest {
         }
     }
 
-    private fun repo(netz: Netz): MarketRepository {
+    private fun homeVenueTestRepository(netz: Netz): MarketRepository {
         val datei = File.createTempFile("zweit", ".json").also { it.writeText("""{"ZQB":{"z":"ZQB.F","t":${System.currentTimeMillis()}}}""") }
         val job = Job()
         aufgeraeumt += { job.cancel(); datei.delete() }
         return MarketRepository(MarketApi(netz), CoroutineScope(job + Dispatchers.Default), datei, null)
     }
 
-    private fun warteBis(sekunden: Long = 10, bedingung: () -> Boolean): Boolean = runBlocking {
+    private fun waitForCondition(sekunden: Long = 10, bedingung: () -> Boolean): Boolean = runBlocking {
         withTimeoutOrNull(sekunden * 1000) { while (!bedingung()) kotlinx.coroutines.delay(50); true } ?: false
     }
 
-    @Test fun netzfehlerDesHeimatplatzesWirdNachgeholt() {
+    @Test fun homeVenueNetworkErrorIsRetried() {
         val netz = Netz(fehler = 1000, art = "netz")
-        val rep = repo(netz)
+        val rep = homeVenueTestRepository(netz)
         val erst = runBlocking { rep.series("ZQB", Range.D1) }
         // Provisional: only the prices of the secondary venues
         assertEquals(3, erst.candles.size)
         val davor = rep.serieNeu.value.first
         // The network is back: the next attempt gets the home venue, the repository reports the value
         netz.fehler = 0
-        assertTrue("Heimatplatz wurde nicht nachgeholt", warteBis { rep.serieNeu.value.first > davor })
+        assertTrue("Heimatplatz wurde nicht nachgeholt", waitForCondition { rep.serieNeu.value.first > davor })
         assertEquals("ZQB", rep.serieNeu.value.second)
         val danach = runBlocking { rep.series("ZQB", Range.D1) }
         assertTrue(danach.candles.size >= 10)
     }
 
-    @Test fun nachholenIstBegrenzt() {
+    @Test fun retryingIsLimited() {
         val netz = Netz(fehler = 0, art = "netz")
-        val rep = repo(netz)
+        val rep = homeVenueTestRepository(netz)
         runBlocking { withTimeoutOrNull(20_000) { rep.refreshOne("ZQB") } }
         netz.fehler = 1000
         runBlocking { rep.series("ZQB", Range.D1) }
         // At most three attempts per security and session after the first build, then the fetches rest
-        warteBis(6) { netz.aufbauten.get() > 4 }
+        waitForCondition(6) { netz.aufbauten.get() > 4 }
         Thread.sleep(2500)
         assertEquals("erster Aufbau und drei Versuche", 4, netz.aufbauten.get())
         assertEquals(0, rep.serieNeu.value.first)
     }
 
-    @Test fun beiHttp429WirdNichtWiederholt() {
+    @Test fun http429IsNotRetried() {
         val netz = Netz(fehler = 0, art = "429")
-        val rep = repo(netz)
+        val rep = homeVenueTestRepository(netz)
         runBlocking { withTimeoutOrNull(20_000) { rep.refreshOne("ZQB") } }
         netz.fehler = 1000
         runBlocking { rep.series("ZQB", Range.D1) }
@@ -145,9 +146,9 @@ class Fassung0112HeimatNetzfehlerTest {
     }
 
     // A Xetra security with a Frankfurt alias: the day chart takes Xetra as home venue (dense), Frankfurt (thin) only to supplement
-    @Test fun xetraWertMitFrankfurterAliasNimmtXetraAlsHeimatplatz() {
+    @Test fun xetraStockWithFrankfurtAliasUsesXetraAsHome() {
         val netz = Netz(fehler = 0, art = "netz")
-        val rep = repo(netz)
+        val rep = homeVenueTestRepository(netz)
         rep.track(listOf("ZQD.DE"))
         runBlocking { withTimeoutOrNull(20_000) { rep.refresh() } }
         val serie = runBlocking { rep.series("ZQD.DE", Range.D1) }
@@ -156,9 +157,9 @@ class Fassung0112HeimatNetzfehlerTest {
     }
 
     // 1W (and every period except 1T): Xetra is the main venue, Frankfurt is only asked when Xetra is empty, never additionally
-    @Test fun woechentlicherVerlaufNimmtXetraOhneFrankfurtAbruf() {
+    @Test fun weeklyHistoryUsesXetraWithoutFrankfurtFetch() {
         val netz = Netz(fehler = 0, art = "netz")
-        val rep = repo(netz)
+        val rep = homeVenueTestRepository(netz)
         rep.track(listOf("ZQD.DE"))
         runBlocking { withTimeoutOrNull(20_000) { rep.refresh() } }
         netz.urls.clear()
@@ -167,9 +168,9 @@ class Fassung0112HeimatNetzfehlerTest {
         assertTrue("Frankfurt wurde zusaetzlich abgerufen", netz.urls.none { it.contains("/chart/ZQD.F?") && it.contains("interval=15m") })
     }
 
-    @Test fun frankfurtNurAlsRueckfallWennXetraLeerIst() {
+    @Test fun frankfurtOnlyAsFallbackWhenXetraIsEmpty() {
         val netz = Netz(fehler = 0, art = "netz")
-        val rep = repo(netz)
+        val rep = homeVenueTestRepository(netz)
         rep.track(listOf("ZQD.DE"))
         runBlocking { withTimeoutOrNull(20_000) { rep.refresh() } }
         netz.xetraLeer = true

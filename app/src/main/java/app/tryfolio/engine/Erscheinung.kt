@@ -7,13 +7,13 @@ import kotlin.math.pow
 // theme (ui/Theme.kt) reads the numbers from here, the test recomputes the contrasts.
 object Erscheinung {
     // Dark applies for Dark and, with System, when the device is dark. Light and sepia are light designs.
-    fun dunkel(a: Appearance, systemDunkel: Boolean): Boolean = when (a) {
+    fun isDark(a: Appearance, systemDunkel: Boolean): Boolean = when (a) {
         Appearance.DARK -> true
         Appearance.LIGHT, Appearance.SEPIA -> false
         Appearance.SYSTEM -> systemDunkel
     }
 
-    fun sepia(a: Appearance): Boolean = a == Appearance.SEPIA
+    fun isSepia(a: Appearance): Boolean = a == Appearance.SEPIA
 
     // Light design: pure white, surfaces in light grey tones
     const val HELL_GRUND = 0xFFFFFFFF.toInt()
@@ -41,18 +41,18 @@ object Erscheinung {
     const val SEPIA_WARN = 0xFF7A5200.toInt()
     const val SEPIA_RAND = 0xFF85734F.toInt()
 
-    private fun linear(k: Int): Double {
+    private fun linearChannel(k: Int): Double {
         val c = k / 255.0
         return if (c <= 0.03928) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
     }
 
     // Relative luminance per WCAG
-    fun leuchtdichte(argb: Int): Double =
-        0.2126 * linear((argb shr 16) and 0xFF) + 0.7152 * linear((argb shr 8) and 0xFF) + 0.0722 * linear(argb and 0xFF)
+    fun relativeLuminance(argb: Int): Double =
+        0.2126 * linearChannel((argb shr 16) and 0xFF) + 0.7152 * linearChannel((argb shr 8) and 0xFF) + 0.0722 * linearChannel(argb and 0xFF)
 
     // Contrast ratio per WCAG, 1 to 21
-    fun kontrast(a: Int, b: Int): Double {
-        val x = leuchtdichte(a); val y = leuchtdichte(b)
+    fun contrastRatio(a: Int, b: Int): Double {
+        val x = relativeLuminance(a); val y = relativeLuminance(b)
         return (maxOf(x, y) + 0.05) / (minOf(x, y) + 0.05)
     }
 }

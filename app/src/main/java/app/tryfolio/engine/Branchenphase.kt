@@ -91,14 +91,14 @@ object Branchenphase {
 
     // Phases for a list: the key is the ETF symbol. Sorted: bear first, then correction, then bull,
     // within the groups by distance from the high ascending (deepest first).
-    fun phasen(liste: List<Eintrag>, kurse: Map<String, List<Pair<Long, Double>>>): List<Marktphase.Phase> =
-        sortiert(liste.mapNotNull { e -> kurse[e.symbol]?.let { Marktphase.phase(e.symbol, bereinigt(it)) } })
+    fun phasesOf(liste: List<Eintrag>, kurse: Map<String, List<Pair<Long, Double>>>): List<Marktphase.Phase> =
+        sortiert(liste.mapNotNull { e -> kurse[e.symbol]?.let { Marktphase.phase(e.symbol, cleaned(it)) } })
 
     // Bad prices out: a price that jumps by more than 2.5 times against the last kept one (or falls below 40 %)
     // and at the same time is less than a fifth or more than five times the median of the 21 neighboring prices
     // is a data error (at 1629.T at the end of March 2026 Yahoo delivered 0.57 instead of 288 for two days) and
     // would otherwise show a false bear market and a false low. Real crashes (-20 %) remain.
-    fun bereinigt(kurse: List<Pair<Long, Double>>): List<Pair<Long, Double>> {
+    fun cleaned(kurse: List<Pair<Long, Double>>): List<Pair<Long, Double>> {
         if (kurse.size < 3) return kurse
         val aus = ArrayList<Pair<Long, Double>>(kurse.size)
         for ((i, k) in kurse.withIndex()) {
@@ -114,9 +114,9 @@ object Branchenphase {
     }
 
     fun sortiert(phasen: List<Marktphase.Phase>): List<Marktphase.Phase> =
-        phasen.sortedWith(compareBy<Marktphase.Phase> { gruppe(it) }.thenBy { it.vomHoch })
+        phasen.sortedWith(compareBy<Marktphase.Phase> { groupFor(it) }.thenBy { it.vomHoch })
 
-    private fun gruppe(p: Marktphase.Phase) = when {
+    private fun groupFor(p: Marktphase.Phase) = when {
         p.art == Marktphase.Art.BAER -> 0
         p.korrektur -> 1
         else -> 2

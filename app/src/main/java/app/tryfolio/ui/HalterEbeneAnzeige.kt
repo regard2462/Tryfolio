@@ -25,7 +25,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.tryfolio.AppState
-import app.tryfolio.halterEbene
+import app.tryfolio.levelOfHolders
 import app.tryfolio.i18n.S
 import app.tryfolio.i18n.StrukturTexte
 import app.tryfolio.market.EbeneEintrag
@@ -39,20 +39,20 @@ private const val MAX_TIEFE = 3
 private fun t(key: String): String = StrukturTexte.t(key)
 
 @Composable
-internal fun HalterEbeneAnzeige(state: AppState, name: String, qid: String, tiefe: Int, merker: SeitenMerker?, oeffne: (String) -> Unit) {
+internal fun HolderLevelView(state: AppState, name: String, qid: String, tiefe: Int, merker: SeitenMerker?, oeffne: (String) -> Unit) {
     val schluessel = "struktur/ebene/" + qid.ifBlank { name }
-    var ebene by gemerkt<HalterEbene?>(merker, schluessel) { null }
-    var geladen by gemerkt<Boolean>(merker, "$schluessel/geladen") { false }
+    var ebene by remembered<HalterEbene?>(merker, schluessel) { null }
+    var geladen by remembered<Boolean>(merker, "$schluessel/geladen") { false }
     // Without a result (no network, Wikidata throttled) it asks again on the next expansion
     LaunchedEffect(schluessel) {
         if (ebene != null) return@LaunchedEffect
         geladen = false
-        ebene = runCatching { state.halterEbene(name, qid) }.getOrNull()
+        ebene = runCatching { state.levelOfHolders(name, qid) }.getOrNull()
         geladen = true
     }
     val offene = merker?.zustand<List<String>>("$schluessel/offen") { emptyList() } ?: androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(emptyList<String>()) }
     val e = ebene
-    if (e != null && !e.leer) QuellenMelden(QuelleLink(t("org.ebene.quelle"), "https://www.wikidata.org"))
+    if (e != null && !e.leer) ReportSources(QuelleLink(t("org.ebene.quelle"), "https://www.wikidata.org"))
     val linie = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
     Column(
         Modifier.fillMaxWidth().padding(start = (46 + 14 * (tiefe - 1)).dp, end = 20.dp, top = 2.dp, bottom = 4.dp)
@@ -65,13 +65,13 @@ internal fun HalterEbeneAnzeige(state: AppState, name: String, qid: String, tief
             else -> {
                 val abschnitte = listOf(t("org.ebene.eigner") to e.eigner, t("org.ebene.haelt") to e.haelt, t("org.ebene.toechter") to e.toechter)
                 abschnitte.filter { it.second.isNotEmpty() }.forEach { (titel, liste) ->
-                    ZeilenTitel(titel, Modifier.padding(top = 6.dp, bottom = 2.dp))
+                    RowTitle(titel, Modifier.padding(top = 6.dp, bottom = 2.dp))
                     liste.forEach { eintrag ->
                         val offen = eintrag.qid in offene.value
-                        EbeneZeile(eintrag, if (tiefe < MAX_TIEFE) offen else null, { oeffne(eintrag.name) }) {
+                        LevelRow(eintrag, if (tiefe < MAX_TIEFE) offen else null, { oeffne(eintrag.name) }) {
                             offene.value = if (offen) offene.value - eintrag.qid else offene.value + eintrag.qid
                         }
-                        if (offen && tiefe < MAX_TIEFE) HalterEbeneAnzeige(state, eintrag.name, eintrag.qid, tiefe + 1, merker, oeffne)
+                        if (offen && tiefe < MAX_TIEFE) HolderLevelView(state, eintrag.name, eintrag.qid, tiefe + 1, merker, oeffne)
                     }
                 }
             }
@@ -81,7 +81,7 @@ internal fun HalterEbeneAnzeige(state: AppState, name: String, qid: String, tief
 
 // One line: name (wraps, is never truncated), share on the right on one line, then the arrow to expand
 @Composable
-private fun EbeneZeile(e: EbeneEintrag, pfeil: Boolean?, onName: () -> Unit, onPfeil: () -> Unit) {
+private fun LevelRow(e: EbeneEintrag, pfeil: Boolean?, onName: () -> Unit, onPfeil: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
             e.name, style = MaterialTheme.typography.bodyMedium,
@@ -96,7 +96,7 @@ private fun EbeneZeile(e: EbeneEintrag, pfeil: Boolean?, onName: () -> Unit, onP
                 Modifier.padding(start = 4.dp).size(28.dp).clip(RoundedCornerShape(14.dp))
                     .clickable(role = Role.Button, onClickLabel = if (pfeil) S.less else S.more, onClick = onPfeil),
                 contentAlignment = Alignment.Center,
-            ) { AufklappPfeil(pfeil) }
+            ) { ExpandArrow(pfeil) }
         } else Spacer(Modifier.width(32.dp))
     }
 }

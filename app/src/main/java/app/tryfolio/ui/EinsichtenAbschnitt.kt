@@ -36,12 +36,12 @@ import kotlinx.coroutines.withContext
 internal class EinsichtenFormatierer(private val preisWie: (Double) -> String) : Einsichten.Format {
     // Number and unit stay on one line (non-breaking space)
     override fun pct(v: Double, stellen: Int): String = Fmt.pct(v, stellen).replace(' ', ' ')
-    override fun zahl(v: Double, stellen: Int): String = Fmt.num(v, stellen)
-    override fun preis(v: Double): String = preisWie(v).replace(' ', ' ')
-    override fun kompakt(v: Double): String = Fmt.compact(v).replace(' ', ' ')
+    override fun numberFrom(v: Double, stellen: Int): String = Fmt.num(v, stellen)
+    override fun priceFor(v: Double): String = preisWie(v).replace(' ', ' ')
+    override fun compacted(v: Double): String = Fmt.compact(v).replace(' ', ' ')
 }
 
-private fun schluessel(a: Einsichten.Art): String = when (a) {
+private fun keyOf(a: Einsichten.Art): String = when (a) {
     Einsichten.Art.LAGE_52 -> "lage"
     Einsichten.Art.KGV_EIGEN -> "kgv"
     Einsichten.Art.HEBEL -> "hebel"
@@ -49,14 +49,14 @@ private fun schluessel(a: Einsichten.Art): String = when (a) {
     Einsichten.Art.SEGMENT -> "segment"
 }
 
-internal fun einsichtSatz(e: Einsichten.Einsicht): String = Einsichten0812Texte.t(schluessel(e.art) + "." + e.fall, *e.args.toTypedArray())
+internal fun insightSentence(e: Einsichten.Einsicht): String = Einsichten0812Texte.t(keyOf(e.art) + "." + e.fall, *e.args.toTypedArray())
 
-internal fun einsichtRechnung(e: Einsichten.Einsicht): String = Einsichten0812Texte.t(schluessel(e.art) + ".rechnung", *e.rechnung.toTypedArray())
+internal fun insightCalculation(e: Einsichten.Einsicht): String = Einsichten0812Texte.t(keyOf(e.art) + ".rechnung", *e.rechnung.toTypedArray())
 
-internal fun einsichtTitel(e: Einsichten.Einsicht): String = Einsichten0812Texte.t(schluessel(e.art) + ".titel")
+internal fun insightTitle(e: Einsichten.Einsicht): String = Einsichten0812Texte.t(keyOf(e.art) + ".titel")
 
 // Two consecutive fiscal years with revenue and operating profit from the profile's annual statements
-internal fun einsichtJahre(p: MarketApi.Profile): Einsichten.JahrePaar? {
+internal fun insightYearPair(p: MarketApi.Profile): Einsichten.JahrePaar? {
     val z = p.yearly.takeLast(2)
     if (z.size < 2) return null
     val alt = z[0]
@@ -68,19 +68,19 @@ internal fun einsichtJahre(p: MarketApi.Profile): Einsichten.JahrePaar? {
 }
 
 // Two consecutive fiscal years from the app's annual statements (revenue and operating income, source SEC or Yahoo)
-internal fun einsichtJahreAusAbschluss(jahre: List<app.tryfolio.engine.Qualitaet.Jahr>): Einsichten.JahrePaar? {
+internal fun insightYearsFromStatements(jahre: List<app.tryfolio.engine.Qualitaet.Jahr>): Einsichten.JahrePaar? {
     // Operating income takes precedence over EBIT (the latter contains interest and ancillary income); the sentence speaks of operating profit
-    fun erg(j: app.tryfolio.engine.Qualitaet.Jahr) = j.betriebsergebnis ?: j.ebit
-    val z = jahre.filter { it.umsatz != null && erg(it) != null }.sortedBy { it.ende }.takeLast(2)
+    fun resultFor(j: app.tryfolio.engine.Qualitaet.Jahr) = j.betriebsergebnis ?: j.ebit
+    val z = jahre.filter { it.umsatz != null && resultFor(it) != null }.sortedBy { it.ende }.takeLast(2)
     if (z.size < 2) return null
     val ja = z[0].ende.take(4).toIntOrNull() ?: return null
     val jn = z[1].ende.take(4).toIntOrNull() ?: return null
     if (jn - ja != 1) return null
-    return Einsichten.JahrePaar(jn.toString(), ja.toString(), z[1].umsatz!!, z[0].umsatz!!, erg(z[1])!!, erg(z[0])!!)
+    return Einsichten.JahrePaar(jn.toString(), ja.toString(), z[1].umsatz!!, z[0].umsatz!!, resultFor(z[1])!!, resultFor(z[0])!!)
 }
 
 @Composable
-internal fun EinsichtenAbschnitt(state: AppState, symbol: String, quote: Quote?, profile: MarketApi.Profile?, kontakt: String, preis: (Double) -> String) {
+internal fun InsightsSection(state: AppState, symbol: String, quote: Quote?, profile: MarketApi.Profile?, kontakt: String, preis: (Double) -> String) {
     val p = profile ?: return
     val q = quote ?: return
     if (q.price <= 0.0) return
@@ -89,8 +89,8 @@ internal fun EinsichtenAbschnitt(state: AppState, symbol: String, quote: Quote?,
     var abschlussJahre by remember(symbol) { mutableStateOf<Einsichten.JahrePaar?>(null) }
     val mitKgv = p.trailingPe > 0.0 || q.peRatio > 0.0
     LaunchedEffect(symbol, kontakt, mitKgv) {
-        val jahre = withContext(Dispatchers.Default) { runCatching { state.jahresabschluesse(symbol) }.getOrNull().orEmpty() }
-        abschlussJahre = einsichtJahreAusAbschluss(jahre)
+        val jahre = withContext(Dispatchers.Default) { runCatching { state.annualStatements(symbol) }.getOrNull().orEmpty() }
+        abschlussJahre = insightYearsFromStatements(jahre)
         if (!mitKgv) return@LaunchedEffect
         val ergebnis = withContext(Dispatchers.Default) {
             runCatching {
@@ -102,10 +102,10 @@ internal fun EinsichtenAbschnitt(state: AppState, symbol: String, quote: Quote?,
     LaunchedEffect(symbol) {
         // The annual report arrives once its card has loaded it; at most four follow-up checks at intervals of ten seconds
         for (versuch in 0 until 4) {
-            val b = runCatching { state.firmenberichte.gespeichert(symbol) }.getOrNull()
+            val b = runCatching { state.firmenberichte.storedValue(symbol) }.getOrNull()
                 ?.takeIf { it.status == SecBericht.Status.OK }?.bericht?.takeIf { it.segmenteStatus == 0 }
             if (b != null) {
-                segmente = Einsichten.Segmente(b.segmente.filter { it.k == 0 }.map { app.tryfolio.engine.QuartalsNamen.segment(it.n, I18n.lang == app.tryfolio.data.Lang.DE) to it.w }, b.jahr)
+                segmente = Einsichten.Segmente(b.segmente.filter { it.k == 0 }.map { app.tryfolio.engine.QuartalsNamen.segmentInsight(it.n, I18n.lang == app.tryfolio.data.Lang.DE) to it.w }, b.jahr)
                 return@LaunchedEffect
             }
             delay(10_000L)
@@ -113,24 +113,24 @@ internal fun EinsichtenAbschnitt(state: AppState, symbol: String, quote: Quote?,
     }
     val sprache = I18n.lang
     val liste = remember(q.price, q.weekHigh52, q.weekLow52, p.yearly, p.epsHistory, kgv, segmente, abschlussJahre, sprache) {
-        Einsichten.alle(
-            Einsichten.Lage(q.price, q.weekHigh52, q.weekLow52), kgv, abschlussJahre ?: einsichtJahre(p),
+        Einsichten.allOf(
+            Einsichten.Lage(q.price, q.weekHigh52, q.weekLow52), kgv, abschlussJahre ?: insightYearPair(p),
             Einsichten.Quartale(p.epsHistory.map { it.actual to it.estimate }), segmente, EinsichtenFormatierer(preis),
-        ).map { Triple(einsichtSatz(it), einsichtTitel(it), einsichtRechnung(it)) }
+        ).map { Triple(insightSentence(it), insightTitle(it), insightCalculation(it)) }
     }
     if (liste.size < 2) return
     var offen by rememberSaveable(symbol) { mutableStateOf(-1) }
     SectionHeader(Einsichten0812Texte.t("kopf"))
     liste.forEachIndexed { i, (satz, _, _) ->
-        MitTrenner(i > 0) {
+        WithDivider(i > 0) {
             Column(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp).zeilenKlick(role = Role.Button) { offen = i }.padding(horizontal = 20.dp, vertical = 10.dp),
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).rowClick(role = Role.Button) { offen = i }.padding(horizontal = 20.dp, vertical = 10.dp),
             ) {
                 Text(satz, style = MaterialTheme.typography.bodyMedium)
             }
         }
     }
     // If the SEC is pausing and the sentence on the segments is therefore missing, the reason is below the sentences
-    if (segmente == null) secHinweisLaufend(symbol)?.let { SecHinweisZeile(it) }
-    liste.getOrNull(offen)?.let { (_, titel, rechnung) -> MarktInfoBlatt(titel, rechnung) { offen = -1 } }
+    if (segmente == null) activeSecNotice(symbol)?.let { SecNoticeRow(it) }
+    liste.getOrNull(offen)?.let { (_, titel, rechnung) -> MarketInfoSheet(titel, rechnung) { offen = -1 } }
 }

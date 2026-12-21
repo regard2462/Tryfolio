@@ -23,56 +23,56 @@ class VersionsSpeicher(private val ordnerDatei: File?, private val scope: Corout
     private var schmutzig = false
     private var auftrag: Job? = null
 
-    private fun geladen(): MutableMap<String, List<Stand>> {
+    private fun isStageLoaded(): MutableMap<String, List<Stand>> {
         daten?.let { return it }
         val gelesen = runCatching {
             val d = ordnerDatei ?: return@runCatching emptyMap()
-            val bytes = SichereDatei(d).lesen()
+            val bytes = SichereDatei(d).readFrom()
             if (bytes.isEmpty()) return@runCatching emptyMap()
             val text = GZIPInputStream(ByteArrayInputStream(bytes)).use { it.readBytes() }.toString(Charsets.UTF_8)
-            Versionsstaende.dekodieren(text)
+            Versionsstaende.decodeText(text)
         }.getOrDefault(emptyMap())
         return LinkedHashMap(gelesen).also { daten = it }
     }
 
     // Record today's state; false if there was nothing to do
-    fun aufnehmen(schluessel: String, tag: Long, wert: Double): Boolean = synchronized(sperre) {
+    fun capture(schluessel: String, tag: Long, wert: Double): Boolean = synchronized(sperre) {
         if (schluessel.isBlank()) return false
-        val m = geladen()
+        val m = isStageLoaded()
         val alt = m[schluessel].orEmpty()
-        if (!Versionsstaende.geaendert(alt, tag, wert)) return false
-        m[schluessel] = Versionsstaende.aufnehmen(alt, tag, wert)
+        if (!Versionsstaende.hasChanged(alt, tag, wert)) return false
+        m[schluessel] = Versionsstaende.capture(alt, tag, wert)
         if (m.size > Versionsstaende.MAX_SCHLUESSEL) {
-            val begrenzt = Versionsstaende.begrenzen(m, tag)
+            val begrenzt = Versionsstaende.clampValue(m, tag)
             m.clear(); m.putAll(begrenzt)
         }
         schmutzig = true
-        vormerken()
+        markForDownload()
         true
     }
 
-    fun staende(schluessel: String): List<Stand> = synchronized(sperre) { geladen()[schluessel].orEmpty() }
+    fun cumulativeLevels(schluessel: String): List<Stand> = synchronized(sperre) { isStageLoaded()[schluessel].orEmpty() }
 
-    private fun vormerken() {
+    private fun markForDownload() {
         val s = scope
-        if (s == null) { speichern(); return }
+        if (s == null) { persist(); return }
         if (auftrag?.isActive == true) return
-        auftrag = s.launch { delay(2_000); speichern() }
+        auftrag = s.launch { delay(2_000); persist() }
     }
 
     // Writes if something has changed (for tests too)
-    fun speichern() {
+    fun persist() {
         val d = ordnerDatei ?: return
         val text: String
         synchronized(sperre) {
             if (!schmutzig) return
             schmutzig = false
-            text = Versionsstaende.kodieren(daten.orEmpty())
+            text = Versionsstaende.encodeText(daten.orEmpty())
         }
         runCatching {
             val roh = ByteArrayOutputStream()
             GZIPOutputStream(roh).use { it.write(text.toByteArray(Charsets.UTF_8)) }
-            SichereDatei(d).schreiben(roh.toByteArray())
+            SichereDatei(d).writeOut(roh.toByteArray())
         }
     }
 }

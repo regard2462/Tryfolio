@@ -10,7 +10,7 @@ object Diversifizieren {
     // unknown) and industry (null if unknown).
     class Wert(val key: String, val wert: Double, val land: Map<String, Double> = emptyMap(), val branche: String? = null)
 
-    private fun gueltig(werte: List<Wert>) = werte.filter { it.wert > 0 && it.wert.isFinite() }
+    private fun validated(werte: List<Wert>) = werte.filter { it.wert > 0 && it.wert.isFinite() }
 
     private fun heute(werte: List<Wert>): Map<String, Double> {
         val summe = werte.sumOf { it.wert }
@@ -18,16 +18,16 @@ object Diversifizieren {
     }
 
     // Every position the same amount.
-    fun gleich(werte: List<Wert>): Map<String, Double> {
-        val w = gueltig(werte)
+    fun isSameAs(werte: List<Wert>): Map<String, Double> {
+        val w = validated(werte)
         if (w.isEmpty()) return emptyMap()
         return w.associate { it.key to 1.0 / w.size }
     }
 
     // Every existing industry the same amount, within the industry in the current proportion. Positions without industry
     // together form their own group.
-    fun branchen(werte: List<Wert>): Map<String, Double> {
-        val w = gueltig(werte)
+    fun sectorsOf(werte: List<Wert>): Map<String, Double> {
+        val w = validated(werte)
         if (w.isEmpty()) return emptyMap()
         val gruppen = w.groupBy { it.branche ?: "" }
         val aus = HashMap<String, Double>()
@@ -41,10 +41,10 @@ object Diversifizieren {
     // At most grenze (share, 0,10 = 10 %) per position: what lies above is capped and the rest distributed in the current
     // proportion to the others until none is above it any more. If the limit is not enough for 100 %
     // (positions times limit below 1), only equal distribution remains.
-    fun hoechstens(werte: List<Wert>, grenze: Double): Map<String, Double> {
-        val w = gueltig(werte)
+    fun cappedWeights(werte: List<Wert>, grenze: Double): Map<String, Double> {
+        val w = validated(werte)
         if (w.isEmpty()) return emptyMap()
-        if (!(grenze > 0) || grenze * w.size < 1.0 - 1e-9) return gleich(w)
+        if (!(grenze > 0) || grenze * w.size < 1.0 - 1e-9) return isSameAs(w)
         val a = DoubleArray(w.size) { w[it].wert }.let { v -> val s = v.sum(); DoubleArray(v.size) { v[it] / s } }
         val gekappt = BooleanArray(w.size)
         repeat(w.size + 1) {
@@ -64,8 +64,8 @@ object Diversifizieren {
     // count; their GDP shares are scaled to 100 %. Positions with several countries (funds) are weighted iteratively
     // so that the country shares of the portfolio approach the target shares. Positions without a country or only in
     // countries without a GDP value keep their current share. Null if no position can be assigned.
-    fun laenderBip(werte: List<Wert>, bip: Map<String, Double>): Map<String, Double>? {
-        val w = gueltig(werte)
+    fun countryGdpWeights(werte: List<Wert>, bip: Map<String, Double>): Map<String, Double>? {
+        val w = validated(werte)
         if (w.isEmpty()) return null
         val heute = heute(w)
         // Country shares per position, restricted to countries with a GDP value and normalized to 1
@@ -101,7 +101,7 @@ object Diversifizieren {
 
     // How far the country shares of the weights are from the target shares (half the sum of the absolute values, 0 to 1);
     // for tests and checking.
-    fun laenderAbstand(werte: List<Wert>, gewichte: Map<String, Double>, bip: Map<String, Double>): Double {
+    fun countryDistance(werte: List<Wert>, gewichte: Map<String, Double>, bip: Map<String, Double>): Double {
         val land = HashMap<String, Double>()
         for (p in werte) {
             val g = gewichte[p.key] ?: continue

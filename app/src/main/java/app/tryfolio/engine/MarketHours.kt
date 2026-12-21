@@ -31,23 +31,23 @@ object MarketHours {
         val land: String? = null,
     )
 
-    private fun fenster(von: LocalTime, bis: LocalTime) = Window(von, bis, "${von.hour}:${"%02d".format(von.minute)} bis ${bis.hour}:${"%02d".format(bis.minute)}")
+    private fun windowOf(von: LocalTime, bis: LocalTime) = Window(von, bis, "${von.hour}:${"%02d".format(von.minute)} bis ${bis.hour}:${"%02d".format(bis.minute)}")
 
     val DEUTSCHLAND = Zeiten(
         ZoneId.of("Europe/Berlin"),
-        fenster(LocalTime.of(7, 30), LocalTime.of(23, 0)),
-        fenster(LocalTime.of(8, 0), LocalTime.of(22, 0)),
+        windowOf(LocalTime.of(7, 30), LocalTime.of(23, 0)),
+        windowOf(LocalTime.of(8, 0), LocalTime.of(22, 0)),
         // Window of the portfolio curve: weekdays 8 to 22 o'clock. The pre- and after-market trading of the US venues
         // (10 to 15:30 and 22 to 2 o'clock) and the weekends of the cryptocurrencies are left out; the curve starts
         // every day at 8 o'clock with the German quotes.
-        fenster(LocalTime.of(8, 0), LocalTime.of(22, 0)),
-        feiertag = ::lsFeiertag,
+        windowOf(LocalTime.of(8, 0), LocalTime.of(22, 0)),
+        feiertag = ::isLsHoliday,
     )
 
     // No trading at LS Exchange: New Year, Good Friday, Easter Monday, 1 May, 24 to 26 and 31 December
     // (ls-x.de, trading hours). The shortened trading on the last trading day of the year is not modelled.
-    fun lsFeiertag(d: java.time.LocalDate): Boolean {
-        val ostern = WeitereQuellen.ostern(d.year)
+    fun isLsHoliday(d: java.time.LocalDate): Boolean {
+        val ostern = WeitereQuellen.easterSunday(d.year)
         return (d.monthValue == 1 && d.dayOfMonth == 1) || d == ostern.minusDays(2) || d == ostern.plusDays(1) ||
             (d.monthValue == 5 && d.dayOfMonth == 1) || (d.monthValue == 12 && d.dayOfMonth in setOf(24, 25, 26, 31))
     }
@@ -62,23 +62,23 @@ object MarketHours {
     // Set the trading hours for land: modus LAND (times of the home exchange), EIGENE (weekdays vonMin to
     // bisMin minutes after midnight local time) or IMMER (around the clock, also on weekends).
     fun einstellen(land: String, modus: String, vonMin: Int, bisMin: Int) {
-        zeiten = zeitenFuer(land, modus, vonMin, bisMin)
+        zeiten = tradingTimesFor(land, modus, vonMin, bisMin)
     }
 
-    fun zeitenFuer(land: String, modus: String, vonMin: Int, bisMin: Int): Zeiten {
-        val l = Regionen.land(land)
+    fun tradingTimesFor(land: String, modus: String, vonMin: Int, bisMin: Int): Zeiten {
+        val l = Regionen.countryOf(land)
         val zone = l.zoneId
         return when (modus) {
-            IMMER -> Zeiten(zone, null, null, fenster(LocalTime.MIN, LocalTime.MAX).copy(label = "0:00 bis 24:00"), wochenende = true)
+            IMMER -> Zeiten(zone, null, null, windowOf(LocalTime.MIN, LocalTime.MAX).copy(label = "0:00 bis 24:00"), wochenende = true)
             EIGENE -> {
                 val von = LocalTime.of((vonMin / 60).coerceIn(0, 23), (vonMin % 60).coerceIn(0, 59))
                 val bis = if (bisMin >= 24 * 60) LocalTime.MAX else LocalTime.of((bisMin / 60).coerceIn(0, 23), (bisMin % 60).coerceIn(0, 59))
-                val w = if (bis.isAfter(von)) fenster(von, bis) else fenster(von, LocalTime.MAX)
+                val w = if (bis.isAfter(von)) windowOf(von, bis) else windowOf(von, LocalTime.MAX)
                 Zeiten(zone, w, w, w)
             }
             else -> if (l.code == Regionen.DE.code) DEUTSCHLAND
-            else Regionen.sitzung(l).let { (von, bis) -> fenster(von, bis) }.let { w ->
-                if (l.code == "US") Zeiten(zone, w, w, w, feiertag = WeitereQuellen::usFeiertag, schluss = { if (Boersenzeiten.verkuerztUs(it)) Boersenzeiten.US_KURZ_SCHLUSS else null }, land = l.code)
+            else Regionen.sessionOf(l).let { (von, bis) -> windowOf(von, bis) }.let { w ->
+                if (l.code == "US") Zeiten(zone, w, w, w, feiertag = WeitereQuellen::usHoliday, schluss = { if (Boersenzeiten.isUsHalfDay(it)) Boersenzeiten.US_KURZ_SCHLUSS else null }, land = l.code)
                 else Zeiten(zone, w, w, w, land = l.code)
             }
         }
@@ -93,16 +93,16 @@ object MarketHours {
 
     val DEPOT: Window get() = zeiten.depot
 
-    fun imDepotFenster(ts: Long): Boolean = isOpen(DEPOT, ts)
+    fun isInPortfolioWindow(ts: Long): Boolean = isOpen(DEPOT, ts)
 
     // Start and end of the portfolio window on the calendar day (local time) into which ts falls.
-    fun depotFenster(ts: Long): Pair<Long, Long> {
+    fun portfolioWindow(ts: Long): Pair<Long, Long> {
         val tag = java.time.Instant.ofEpochMilli(ts).atZone(zone).toLocalDate()
-        return tag.atTime(DEPOT.open).atZone(zone).toInstant().toEpochMilli() to tag.atTime(schlussAm(DEPOT, tag)).atZone(zone).toInstant().toEpochMilli()
+        return tag.atTime(DEPOT.open).atZone(zone).toInstant().toEpochMilli() to tag.atTime(closingTimeOn(DEPOT, tag)).atZone(zone).toInstant().toEpochMilli()
     }
 
     // Close of the window on this day: on a shortened trading day the early one, otherwise the usual one.
-    fun schlussAm(w: Window, tag: java.time.LocalDate): LocalTime =
+    fun closingTimeOn(w: Window, tag: java.time.LocalDate): LocalTime =
         zeiten.schluss(tag)?.takeIf { it.isBefore(w.close) && it.isAfter(w.open) } ?: w.close
 
     fun windowFor(type: AssetType?, derivative: Boolean): Window? = when {
@@ -113,7 +113,7 @@ object MarketHours {
 
     fun isOpen(type: AssetType?, derivative: Boolean, now: Long = System.currentTimeMillis()): Boolean {
         // Currencies trade from Sunday evening to Friday evening (0.80)
-        if (!derivative && type == AssetType.CURRENCY) return Devisen.offen(now)
+        if (!derivative && type == AssetType.CURRENCY) return Devisen.openOnes(now)
         val w = windowFor(type, derivative) ?: return true
         return isOpen(w, now)
     }
@@ -123,7 +123,7 @@ object MarketHours {
         if (!zeiten.wochenende && (t.dayOfWeek == DayOfWeek.SATURDAY || t.dayOfWeek == DayOfWeek.SUNDAY)) return false
         if (zeiten.feiertag(t.toLocalDate())) return false
         val lt = t.toLocalTime()
-        return !lt.isBefore(w.open) && lt.isBefore(schlussAm(w, t.toLocalDate()))
+        return !lt.isBefore(w.open) && lt.isBefore(closingTimeOn(w, t.toLocalDate()))
     }
 
     fun nextOpen(w: Window, now: Long): Long {
@@ -140,12 +140,12 @@ object MarketHours {
     // End of the current trading day for day orders.
     fun endOfTradingDay(w: Window, now: Long): Long {
         val t = ZonedDateTime.ofInstant(java.time.Instant.ofEpochMilli(now), zone)
-        return t.with(schlussAm(w, t.toLocalDate())).toInstant().toEpochMilli()
+        return t.with(closingTimeOn(w, t.toLocalDate())).toInstant().toEpochMilli()
     }
 
     // Close of the trading day on which a day order placed at ts applies: the current one, with the exchange closed
     // the next trading day (before the opening still today's).
-    fun schlussDesHandelstags(w: Window, ts: Long): Long =
+    fun tradingDayClose(w: Window, ts: Long): Long =
         if (isOpen(w, ts)) endOfTradingDay(w, ts) else endOfTradingDay(w, nextOpen(w, ts))
 
     // Trading status for the UI; the label is generated there in the chosen language.
@@ -166,7 +166,7 @@ object MarketHours {
         val w = windowFor(type, derivative) ?: return Status(null, true, 0L, false, null)
         if (isOpen(w, now)) {
             val tag = ZonedDateTime.ofInstant(java.time.Instant.ofEpochMilli(now), zone).toLocalDate()
-            return Status(w, true, 0L, false, null, schlussAm(w, tag).takeIf { it != w.close })
+            return Status(w, true, 0L, false, null, closingTimeOn(w, tag).takeIf { it != w.close })
         }
         val next = nextOpen(w, now)
         val nextZ = ZonedDateTime.ofInstant(java.time.Instant.ofEpochMilli(next), zone)

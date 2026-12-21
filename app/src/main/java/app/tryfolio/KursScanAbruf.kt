@@ -48,28 +48,28 @@ object KursScanLauf {
     private val sperre = Mutex()
     @Volatile private var staende: Map<String, KursScan.Stand>? = null
 
-    private fun datei(state: AppState) = SichereDatei(File(state.store.ordner, "kursmuster-scan.json"))
+    private fun fileOf(state: AppState) = SichereDatei(File(state.store.ordner, "kursmuster-scan.json"))
 
-    private suspend fun gespeichert(state: AppState): Map<String, KursScan.Stand> {
+    private suspend fun storedValue(state: AppState): Map<String, KursScan.Stand> {
         staende?.let { return it }
         return sperre.withLock {
             staende ?: withContext(Dispatchers.IO) {
-                runCatching { KursScan.lesen(datei(state).lesen().toString(Charsets.UTF_8)) }.getOrDefault(emptyMap())
+                runCatching { KursScan.readFrom(fileOf(state).readFrom().toString(Charsets.UTF_8)) }.getOrDefault(emptyMap())
             }.also { staende = it }
         }
     }
 
     // Show the stored result of the market; a running scan keeps going.
-    suspend fun lesen(state: AppState, universum: String) {
-        val alle = gespeichert(state)
+    suspend fun readFrom(state: AppState, universum: String) {
+        val alle = storedValue(state)
         zustand.update { if (it.laeuft || (it.universum == universum && it.stand != null)) it else Zustand(universum, alle[universum]) }
     }
 
-    fun starten(state: AppState, universum: String, daten: List<Aktienfinder.Daten>, minKurs: Double, minVolumen: Double) {
+    fun startUp(state: AppState, universum: String, daten: List<Aktienfinder.Daten>, minKurs: Double, minVolumen: Double) {
         if (lauf?.isActive == true || daten.isEmpty()) return
         lauf = state.hintergrundScope.launch {
             try {
-                kern(state, universum, daten, minKurs, minVolumen)
+                coreOf(state, universum, daten, minKurs, minVolumen)
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
             } finally {
@@ -78,7 +78,7 @@ object KursScanLauf {
         }
     }
 
-    private suspend fun kern(state: AppState, universum: String, daten: List<Aktienfinder.Daten>, minKurs: Double, minVolumen: Double) {
+    private suspend fun coreOf(state: AppState, universum: String, daten: List<Aktienfinder.Daten>, minKurs: Double, minVolumen: Double) {
         // Own securities with names: positions without leveraged products, then the watchlist
         val konto = state.account.value
         val katalog = Catalog.loaded()?.aktien?.associateBy { it.s }.orEmpty()
@@ -86,7 +86,7 @@ object KursScanLauf {
         konto.positions.filter { !it.isDerivative }.forEach { eigene[it.symbol] = it.name }
         konto.watchlist.forEach { s -> if (s !in eigene) eigene[s] = katalog[s]?.n ?: state.quotes.value[s]?.name?.ifBlank { null } ?: s }
         val nachSymbol = daten.associateBy { it.symbol }
-        val werte = KursScan.auswahl(
+        val werte = KursScan.selectionOf(
             daten.map { KursScan.Kandidat(it.symbol, it.werte[Feld.KURS], it.werte[Feld.VOLUMEN_SCHNITT], it.boersenwert) },
             eigene.keys.toList(), minKurs, minVolumen,
         )
@@ -97,7 +97,7 @@ object KursScanLauf {
         var leer = 0
         var erhalten = 0
         for (teil in offen.chunked(JE_ABRUF)) {
-            val antwort = state.schlusskurse(teil, "1y")
+            val antwort = state.closingPrices(teil, "1y")
             val jetzt = System.currentTimeMillis()
             for ((s, kerzen) in antwort) {
                 val sauber = kerzen.filter { it.close.isFinite() && it.close > 0 }
@@ -120,19 +120,19 @@ object KursScanLauf {
             val da = werte.mapNotNull { s -> reihen[s]?.takeIf { jetzt - it.first < REIHEN_MS }?.second?.takeIf { it.second.size >= KursScan.MIN_KURSE }?.let { s to it } }
             val kurse = state.quotes.value
             val treffer = da.flatMap { (s, r) ->
-                KursScan.trefferVon(
+                KursScan.patternHitsFor(
                     s, nachSymbol[s]?.name ?: eigene[s] ?: s, r.second,
                     nachSymbol[s]?.werte?.get(Feld.KURS) ?: kurse[s]?.price?.takeIf { it > 0 },
                 )
             }
             KursScan.Stand(
                 universum, jetzt, minKurs, minVolumen, geprueft = da.size, ohneKurse = werte.size - da.size, treffer = treffer,
-                bilanz = KursScan.rueckblick(da.map { it.second }).mapKeys { it.key.name },
+                bilanz = KursScan.lookBack(da.map { it.second }).mapKeys { it.key.name },
             )
         }
-        val alle = gespeichert(state) + (universum to stand)
+        val alle = storedValue(state) + (universum to stand)
         staende = alle
-        withContext(Dispatchers.IO) { runCatching { datei(state).schreiben(KursScan.schreiben(alle, jetzt).toByteArray(Charsets.UTF_8)) } }
+        withContext(Dispatchers.IO) { runCatching { fileOf(state).writeOut(KursScan.writeOut(alle, jetzt).toByteArray(Charsets.UTF_8)) } }
         zustand.value = Zustand(universum, stand)
     }
 }

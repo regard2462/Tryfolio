@@ -16,8 +16,8 @@ object ExportHilfen {
 
     // The SEC writes "Last First Middle" ("Cook Timothy D"); this becomes "Timothy D. Cook". Companies and already
     // readable names (comma, period) stay unchanged.
-    fun sekName(roh: String): String {
-        if (app.tryfolio.market.Nahestehend.ist(roh)) return app.tryfolio.market.Nahestehend.anzeige(roh)
+    fun cleanSecName(roh: String): String {
+        if (app.tryfolio.market.Nahestehend.isWarHeadline(roh)) return app.tryfolio.market.Nahestehend.displayOf(roh)
         val t = roh.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
         if (t.size < 2 || roh.contains(',')) return roh.trim()
         if (t.any { it.lowercase().trim('.') in FIRMENWORTE }) return roh.trim()
@@ -26,12 +26,12 @@ object ExportHilfen {
         if (rest.size < 2) return roh.trim()
         val nach = rest.first()
         val vor = rest.drop(1).joinToString(" ") { if (it.length == 1) "$it." else it }
-        fun gross(w: String) = if (w.length > 1 && w == w.uppercase()) w.lowercase().replaceFirstChar { it.uppercase() } else w
-        return gross(vor) + " " + gross(nach) + (if (zusatz != null) " " + zusatz.trimEnd('.').replaceFirstChar { it.uppercase() } + "." else "")
+        fun largeForm(w: String) = if (w.length > 1 && w == w.uppercase()) w.lowercase().replaceFirstChar { it.uppercase() } else w
+        return largeForm(vor) + " " + largeForm(nach) + (if (zusatz != null) " " + zusatz.trimEnd('.').replaceFirstChar { it.uppercase() } + "." else "")
     }
 
     // uniform spelling of a name: all-caps words (JEN) with an initial capital, initials with a period (F. instead of F), Jr and Sr with a period
-    fun nameEinheitlich(roh: String): String {
+    fun unifyName(roh: String): String {
         val roemisch = setOf("II", "III", "IV", "V")
         val teile = roh.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
         return teile.joinToString(" ") { w ->
@@ -54,12 +54,12 @@ object ExportHilfen {
         if (worte.size < 2) return t
         if (worte.any { it.lowercase().trim('.') in FIRMENWORTE }) return t
         if (worte.all { w -> w.length > 1 && w.filter { it.isLetter() }.let { l -> l.isNotEmpty() && l == l.uppercase() } }) return t
-        return nameEinheitlich(t)
+        return unifyName(t)
     }
 
     // BaFin and registers of other countries write "Last, First": this becomes "First Last" as with the SEC names; companies
     // (legal form in the name) and names without exactly one comma are kept
-    fun nameNormal(roh: String): String {
+    fun normalizedName(roh: String): String {
         val t = roh.trim()
         val teile = t.split(',')
         if (teile.size != 2) return t
@@ -71,7 +71,7 @@ object ExportHilfen {
     }
 
     // addition after the name of a source so that a layperson knows what it stands for (only if the name stands alone)
-    fun quelleKlartext(name: String, de: Boolean): String {
+    fun plainSourceName(name: String, de: Boolean): String {
         if (name.contains('(')) return ""
         val k = name.lowercase()
         return when {
@@ -83,7 +83,7 @@ object ExportHilfen {
     }
 
     // license abbreviations with their meaning
-    fun lizenzKlartext(lizenz: String, de: Boolean): String {
+    fun plainLicenseName(lizenz: String, de: Boolean): String {
         val regeln = listOf(
             "CC BY-NC 4.0" to (if (de) "nicht kommerziell, mit Namensnennung" else "non-commercial, with attribution"),
             "CC BY-SA 4.0" to (if (de) "mit Namensnennung, Weitergabe unter gleichen Bedingungen" else "with attribution, share alike"),
@@ -117,7 +117,7 @@ object ExportHilfen {
     // [0.84] if the source cut the title off mid-sentence (ends on "und", "and", "of", comma), the dangling final words are dropped
     private val TITEL_VERBINDER = setOf("und", "and", "&", "of", "for", "the", "der", "die", "das", "für", "fuer", "von", "to", "at", "in", "de", "des", "du", "la", "le", "für", "sowie", "or", "oder")
 
-    fun titelOhneAbbruch(roh: String): String {
+    fun titleWithoutCutoff(roh: String): String {
         var s = roh.trim().trimEnd(',', ';', '-', '/', ' ')
         while (true) {
             val i = s.lastIndexOf(' ')
@@ -128,17 +128,17 @@ object ExportHilfen {
         return s
     }
 
-    fun titel(rohText: String, de: Boolean): String {
-        val roh = titelOhneAbbruch(rohText)
+    fun titleOf(rohText: String, de: Boolean): String {
+        val roh = titleWithoutCutoff(rohText)
         // German as in the org charts (RollenTitel): Vorstandsvorsitzender, Finanzvorstand, Mitglied des Board
-        if (de) return RollenTitel.deutsch(roh)
+        if (de) return RollenTitel.inGerman(roh)
         var s = roh.trim()
         for (r in if (de) TITEL_DE else TITEL_EN) s = r.muster.replace(s, r.text)
         return s.replace(Regex("\\s+"), " ").trim().trim(',').trim()
     }
 
     // names without duplicates (same name, same function)
-    fun ohneDoppelte(leute: List<Pair<String, String>>): List<Pair<String, String>> =
+    fun deduplicateHeatmap(leute: List<Pair<String, String>>): List<Pair<String, String>> =
         leute.distinctBy { it.first.lowercase().filter { c -> c.isLetter() } + "|" + it.second.lowercase() }
 
     // ------------------------------------------------------------ News
@@ -174,12 +174,12 @@ object ExportHilfen {
     // industries in which the other meaning would be the right one
     private val GASTRO = listOf("restaurant", "hotel", "food", "beverage", "lodging", "leisure")
 
-    private fun worte(t: String): List<String> = t.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
+    private fun wordTokens(t: String): List<String> = t.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
 
     // core word(s) of the company name without legal forms ("Hallador Energy Company" gives "hallador energy")
-    internal fun kernWorte(name: String): List<String> = worte(name).filter { it !in FIRMENENDEN }
+    internal fun coreWords(name: String): List<String> = wordTokens(name).filter { it !in FIRMENENDEN }
 
-    private fun bereinigt(t: String): String {
+    private fun cleaned(t: String): String {
         var s = t.trim()
         for (z in ZUSATZ_ENDE) if (s.lowercase().endsWith(z)) s = s.substring(0, s.length - z.length).trim().trimEnd('.', '-', '|', ',').trim()
         return s
@@ -194,14 +194,14 @@ object ExportHilfen {
         RegexOption.IGNORE_CASE,
     )
 
-    fun eigenResearchUeberFremde(titel: String, firma: String, branche: String): Boolean {
+    fun isOwnResearchOnOthers(titel: String, firma: String, branche: String): Boolean {
         val b = branche.lowercase()
-        if (!(Bewertungsblick.bilanzgeschaeft(branche) || b.contains("capital markets") || b.contains("brokerage"))) return false
-        val kern = kernWorte(firma).joinToString(" ")
+        if (!(Bewertungsblick.isBalanceSheetBusiness(branche) || b.contains("capital markets") || b.contains("brokerage"))) return false
+        val kern = coreWords(firma).joinToString(" ")
         if (kern.isBlank() || !RESEARCH_SIGNAL.containsMatchIn(titel)) return false
         // The company is the author only if the research word or verb follows right after its name ("Deutsche Bank Research stuft ...", "Deutsche Bank hebt Kursziel
         // fuer ...", also "Sanofi: Deutsche Bank hebt Kursziel"). "Deutsche Bank: JPMorgan hebt Kursziel" or "Analysten stufen Deutsche Bank hoch" stay.
-        val t = worte(titel).joinToString(" ")
+        val t = wordTokens(titel).joinToString(" ")
         return Regex("(^| )" + Regex.escape(kern) + " (research|analysts?|stuft|belässt|belaesst|hebt|senkt|upgrades|downgrades|initiates|maintains|reiterates|raises|cuts|lowers)( |$)").containsMatchIn(t)
     }
 
@@ -212,74 +212,74 @@ object ExportHilfen {
         "UCG.MI", "JPM", "BAC", "C", "GS", "MS", "WFC", "BK", "STT",
     )
 
-    fun branche(symbol: String, roh: String): String =
+    fun sectorOf(symbol: String, roh: String): String =
         if (symbol.uppercase() in GSIB && roh.equals("Banks - Regional", ignoreCase = true)) "Banks - Diversified" else roh
 
     // Keep: items related to the company (name or ticker in title or text), no quote pages, no duplicates (similar
     // title), not older than 180 days (if the date is known), newest first, at most maxAnzahl.
-    fun nachrichten(liste: List<Meldung>, name: String, symbol: String, jetztMs: Long, maxAnzahl: Int = 8, branche: String = ""): Auswahl {
-        val kern = kernWorte(name)
+    fun messagesFor(liste: List<Meldung>, name: String, symbol: String, jetztMs: Long, maxAnzahl: Int = 8, branche: String = ""): Auswahl {
+        val kern = coreWords(name)
         val andere = if (GASTRO.any { branche.lowercase().contains(it) }) emptyList() else kern.firstNotNullOfOrNull { ANDERE_BEDEUTUNG[it] }.orEmpty()
         val ticker = symbol.substringBefore('.').lowercase().filter { it.isLetterOrDigit() }.takeIf { it.length >= 3 && it.any { c -> c.isLetter() } }
         val erstes = kern.firstOrNull()
-        fun bezug(m: Meldung): Boolean {
-            val w = (worte(m.titel) + worte(m.text)).toSet()
+        fun relationOf(m: Meldung): Boolean {
+            val w = (wordTokens(m.titel) + wordTokens(m.text)).toSet()
             // an item about something else under the same name (restaurant guide, fruit) does not count
-            if (andere.isNotEmpty() && worte(m.titel).any { it in andere }) return false
+            if (andere.isNotEmpty() && wordTokens(m.titel).any { it in andere }) return false
             if (kern.isNotEmpty() && kern.all { it in w }) return true
             if (kern.size >= 2 && erstes != null && erstes.length >= 5 && erstes in w) return true
             if (kern.size == 1 && kern[0] in w) return true
             if (erstes != null && ALIAS[erstes]?.any { it in w } == true) return true
             return ticker != null && ticker in w
         }
-        fun kursseite(m: Meldung): Boolean {
+        fun isQuotePage(m: Meldung): Boolean {
             val l = m.titel.lowercase()
             if (KURSSEITE.any { l.contains(it) }) return true
             // title is only the name with "Aktie" or the ticker
-            val rest = worte(m.titel).filter { it !in kern && it !in FIRMENENDEN && it != ticker }
+            val rest = wordTokens(m.titel).filter { it !in kern && it !in FIRMENENDEN && it != ticker }
             return rest.isEmpty()
         }
         val sortiert = liste.sortedByDescending { it.ms }
         val aus = ArrayList<Meldung>()
         val gesehen = ArrayList<Set<String>>()
         for (m0 in sortiert) {
-            val m = Meldung(bereinigt(m0.titel), m0.quelle, m0.ms, m0.text)
+            val m = Meldung(cleaned(m0.titel), m0.quelle, m0.ms, m0.text)
             // [0.82] ads, memes and titles truncated by the source do not go into the report (NachrichtenRegeln)
-            if (m.titel.isBlank() || kursseite(m) || !bezug(m) || !NachrichtenRegeln.brauchbar(m.titel) || eigenResearchUeberFremde(m.titel, name, branche)) continue
+            if (m.titel.isBlank() || isQuotePage(m) || !relationOf(m) || !NachrichtenRegeln.usableUrl(m.titel) || isOwnResearchOnOthers(m.titel, name, branche)) continue
             if (m.ms > 0L && jetztMs - m.ms > 180L * 86_400_000L) continue
-            val w = worte(m.titel).toSet()
+            val w = wordTokens(m.titel).toSet()
             if (gesehen.any { a -> a.isNotEmpty() && w.isNotEmpty() && a.intersect(w).size.toDouble() / a.union(w).size >= 0.55 }) continue
             gesehen += w
             aus += m
             if (aus.size >= maxOf(maxAnzahl, 40)) break
         }
         // figure reports (quarter, results, outlook) get up to three slots, the newest fill the rest
-        return Auswahl(NachrichtenRegeln.auswaehlen(aus, maxAnzahl, jetztMs), liste.size)
+        return Auswahl(NachrichtenRegeln.selectItems(aus, maxAnzahl, jetztMs), liste.size)
     }
 
     // ------------------------------------------------------------ Calculation of the earnings value
 
     // Sentence on the earnings value without growth: EPS divided by cost of capital (percent) gives a base, the rest up to the value per share is cash minus
     // financial debt per share (negative: debt exceeds cash). null without valid cost of capital.
-    fun ertragswertRechnung(gewinnJeAktie: Double, kapitalkosten: Double, wert: Double, waehrung: String, de: Boolean): String? {
+    fun earningsValueCalculation(gewinnJeAktie: Double, kapitalkosten: Double, wert: Double, waehrung: String, de: Boolean): String? {
         if (!(kapitalkosten > 0.0) || !gewinnJeAktie.isFinite() || !wert.isFinite()) return null
         val basis = gewinnJeAktie / (kapitalkosten / 100.0)
         val rest = wert - basis
-        fun geld(x: Double) = ExportFormat.preis(x, de) + " " + waehrung
+        fun moneyText(x: Double) = ExportFormat.priceFor(x, de) + " " + waehrung
         return ExportTexte.text(
             de, if (rest >= 0.0) "modelle.epvPlus" else "modelle.epvMinus",
-            listOf(geld(gewinnJeAktie), ExportFormat.prozent(kapitalkosten, 0, de), geld(basis), geld(kotlin.math.abs(rest)), geld(wert)),
+            listOf(moneyText(gewinnJeAktie), ExportFormat.percentOf(kapitalkosten, 0, de), moneyText(basis), moneyText(kotlin.math.abs(rest)), moneyText(wert)),
         )
     }
 
     // Time reference of book value and P/B: the Graham number uses the book value per share of the last fiscal year, the provider's P/B
     // belongs to a different date. If the two differ by more than 10 %, the report states that; otherwise null.
-    internal fun buchwertHinweis(buchwert: Double?, kurs: Double?, kbv: Double?, jahr: String?, waehrung: String, de: Boolean): String? {
+    internal fun bookValueNote(buchwert: Double?, kurs: Double?, kbv: Double?, jahr: String?, waehrung: String, de: Boolean): String? {
         if (buchwert == null || kurs == null || kbv == null || !(buchwert > 0.0) || !(kurs > 0.0) || !(kbv > 0.0)) return null
         val impl = kurs / kbv
         if (!impl.isFinite() || kotlin.math.abs(impl / buchwert - 1.0) < 0.10) return null
-        fun geld(x: Double) = ExportFormat.preis(x, de) + " " + waehrung
-        return ExportTexte.text(de, "modelle.buchwertZeit", listOf(geld(buchwert), jahr.orEmpty(), ExportFormat.zahl(kbv, 1, de) + "\u00D7", geld(impl)))
+        fun moneyText(x: Double) = ExportFormat.priceFor(x, de) + " " + waehrung
+        return ExportTexte.text(de, "modelle.buchwertZeit", listOf(moneyText(buchwert), jahr.orEmpty(), ExportFormat.numberFrom(kbv, 1, de) + "\u00D7", moneyText(impl)))
     }
 
     // ------------------------------------------------------------ Leadership changes in headlines
@@ -302,21 +302,21 @@ object ExportHilfen {
 
     // Whether a headline reports a change at the top (resignation, departure, ex-boss, new boss). Extends the patterns of the leadership topics of the
     // scale (BullBear.Thema.PERSONAL) by ex-boss and new boss; job cuts count there separately as BullBear.Thema.STELLENABBAU.
-    fun fuehrungswechsel(titel: String): Boolean =
+    fun isLeadershipChange(titel: String): Boolean =
         WECHSEL_DIREKT.any { it.containsMatchIn(titel) } || (WECHSEL_AMT.containsMatchIn(titel) && WECHSEL_WORT.containsMatchIn(titel))
 
     // ------------------------------------------------------------ SEC ticker of a foreign listing
 
-    private fun firmenKern(name: String): String = kernWorte(name).joinToString(" ")
+    private fun companyCore(name: String): String = coreWords(name).joinToString(" ")
 
     // Ticker under which the SEC filings list the company: its own if there are filings for it, otherwise, for a US ISIN and
     // a listing with suffix (H7H.F, UBER.WA), the ticker of the issuer with the same name. Otherwise its own.
-    fun sekKuerzel(symbol: String, isin: String, name: String, emittenten: List<Pair<String, String>>): String {
+    fun secTicker(symbol: String, isin: String, name: String, emittenten: List<Pair<String, String>>): String {
         if (emittenten.any { it.first.equals(symbol, true) }) return symbol
         if (!isin.startsWith("US") || !symbol.contains('.')) return symbol
-        val kern = firmenKern(name)
+        val kern = companyCore(name)
         if (kern.isBlank()) return symbol
-        return emittenten.firstOrNull { firmenKern(it.second) == kern }?.first ?: symbol
+        return emittenten.firstOrNull { companyCore(it.second) == kern }?.first ?: symbol
     }
 
     // ------------------------------------------------------------ Time

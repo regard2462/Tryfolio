@@ -27,7 +27,7 @@ object HkexOptionen {
 
     // Turnover of the day as a pair (calls, puts) from the summary at the start of the file; null if the underlying
     // is missing there or the text is not a summary. The line reads "TCH,TENCENT HOLDINGS LTD,(00700),106948,70399,36549,...".
-    fun lesen(csv: String, code: String): Pair<Long, Long>? {
+    fun readFrom(csv: String, code: String): Pair<Long, Long>? {
         val m = Regex("\\(" + code + "\\),([0-9]+),([0-9]+),([0-9]+)").find(csv) ?: return null
         val calls = m.groupValues[2].toLongOrNull() ?: return null
         val puts = m.groupValues[3].toLongOrNull() ?: return null

@@ -29,56 +29,56 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 
 // 450 -> "7:30", 1440 -> "24:00"
-internal fun uhrzeit(minuten: Int): String = "${minuten / 60}:${"%02d".format(minuten % 60)}"
+internal fun formatMinuteOfDay(minuten: Int): String = "${minuten / 60}:${"%02d".format(minuten % 60)}"
 
 // The suggestion by time zone first, then all others by name.
 @Composable
-internal fun LandAuswahl(gewaehlt: String, onWahl: (String) -> Unit) {
+internal fun CountryPicker(gewaehlt: String, onWahl: (String) -> Unit) {
     val deutsch = I18n.lang == Lang.DE
-    val vorschlag = remember { Regionen.vorschlag() }
+    val vorschlag = remember { Regionen.suggestionFor() }
     val uebrige = remember(deutsch) { Regionen.LAENDER.filter { it.code != vorschlag }.sortedBy { it.name(deutsch) } }
     Column(Modifier.fillMaxWidth()) {
-        Hinweiszeile(S.regVorschlag)
-        LandZeile(Regionen.land(vorschlag), gewaehlt, deutsch, onWahl)
-        Hinweiszeile(S.regAndere)
+        NoteLine(S.regVorschlag)
+        LandZeile(Regionen.countryOf(vorschlag), gewaehlt, deutsch, onWahl)
+        NoteLine(S.regAndere)
         uebrige.forEach { LandZeile(it, gewaehlt, deutsch, onWahl) }
     }
 }
 
 @Composable
 private fun LandZeile(l: Regionen.Land, gewaehlt: String, deutsch: Boolean, onWahl: (String) -> Unit) =
-    OptionRow(l.name(deutsch), S.waehrungName(l.waehrung) + "  " + l.boerse, l.code == gewaehlt) { onWahl(l.code) }
+    OptionRow(l.name(deutsch), S.currencyDisplayName(l.waehrung) + "  " + l.boerse, l.code == gewaehlt) { onWahl(l.code) }
 
 @Composable
-private fun Hinweiszeile(text: String) {
+private fun NoteLine(text: String) {
     Text(text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = 12.dp).padding(top = 14.dp, bottom = 4.dp))
 }
 
 // The country's currency first.
 @Composable
-internal fun WaehrungAuswahl(gewaehlt: String, land: String, onWahl: (String) -> Unit) {
-    val eigene = Regionen.land(land).waehrung
+internal fun CurrencySelection(gewaehlt: String, land: String, onWahl: (String) -> Unit) {
+    val eigene = Regionen.countryOf(land).waehrung
     Column(Modifier.fillMaxWidth()) {
         (listOf(eigene) + Regionen.WAEHRUNGEN.filter { it != eigene }).forEach { w ->
-            OptionRow("${S.waehrungName(w)} ($w)", "", w == gewaehlt) { onWahl(w) }
+            OptionRow("${S.currencyDisplayName(w)} ($w)", "", w == gewaehlt) { onWahl(w) }
         }
     }
 }
 
 // As on the country's home exchange, own times or around the clock.
 @Composable
-internal fun ZeitenAuswahl(land: String, modus: String, von: Int, bis: Int, onAendern: (modus: String, von: Int, bis: Int) -> Unit) {
-    val l = Regionen.land(land)
+internal fun HoursSelection(land: String, modus: String, von: Int, bis: Int, onAendern: (modus: String, von: Int, bis: Int) -> Unit) {
+    val l = Regionen.countryOf(land)
     val deutsch = I18n.lang == Lang.DE
-    val heimat = MarketHours.zeitenFuer(land, MarketHours.LAND, von, bis).aktien?.label.orEmpty()
+    val heimat = MarketHours.tradingTimesFor(land, MarketHours.LAND, von, bis).aktien?.label.orEmpty()
     Column(Modifier.fillMaxWidth()) {
-        OptionRow(S.regZeitenLand(l.name(deutsch)), S.regZeitenLandHint(l.boerse, heimat, l.code == Regionen.DE.code), modus == MarketHours.LAND) {
+        OptionRow(S.regHoursCountry(l.name(deutsch)), S.regHoursCountryHint(l.boerse, heimat, l.code == Regionen.DE.code), modus == MarketHours.LAND) {
             onAendern(MarketHours.LAND, von, bis)
         }
         OptionRow(S.regZeitenEigene, "", modus == MarketHours.EIGENE) { onAendern(MarketHours.EIGENE, von, bis) }
         if (modus == MarketHours.EIGENE) {
-            Text(S.regVonBis(uhrzeit(von), uhrzeit(bis)), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+            Text(S.regFromTo(formatMinuteOfDay(von), formatMinuteOfDay(bis)), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
             // Quarter hours from 0:00 to 24:00, open for at least one hour.
             RangeSlider(
                 value = von.toFloat()..bis.toFloat(),
@@ -97,7 +97,7 @@ internal fun ZeitenAuswahl(land: String, modus: String, von: Int, bis: Int, onAe
 }
 
 // Source: data/regional.json, 0 without a file.
-internal fun angepassteLektionen(land: String): Int = runCatching {
+internal fun adaptedLessonCount(land: String): Int = runCatching {
     val text = Plattform.asset("finanzwissen/data/regional.json").decodeToString()
     Json.parseToJsonElement(text).jsonObject[land.lowercase()]?.jsonObject?.get("lektionen")?.jsonObject?.size ?: 0
 }.getOrDefault(0)
@@ -106,34 +106,34 @@ internal fun angepassteLektionen(land: String): Int = runCatching {
 // law) and what it adjusts in the financial knowledge section.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun RegionAbschnitt(state: AppState) {
+internal fun RegionSection(state: AppState) {
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
     val deutsch = I18n.lang == Lang.DE
-    val land = Regionen.land(settings.land.ifBlank { Regionen.DE.code })
+    val land = Regionen.countryOf(settings.land.ifBlank { Regionen.DE.code })
     var blatt by remember { mutableStateOf<String?>(null) }
     // Computed from the settings, not from the global state, which only catches up after the change
-    val z = MarketHours.zeitenFuer(land.code, settings.handelszeiten, settings.handelVon, settings.handelBis)
+    val z = MarketHours.tradingTimesFor(land.code, settings.handelszeiten, settings.handelVon, settings.handelBis)
     SectionHeader(S.regionTitel)
     // The country sets exchange hours, currency and tax; the tax values are under Steuerübersicht (tax overview)
     NavRow(S.country, land.name(deutsch)) { blatt = "land" }
-    NavRow(S.currency, "${S.waehrungName(settings.waehrung)} (${settings.waehrung})  ${Korrektur081Texte.t("w.haupt")}") { blatt = "waehrung" }
+    NavRow(S.currency, "${S.currencyDisplayName(settings.waehrung)} (${settings.waehrung})  ${Korrektur081Texte.t("w.haupt")}") { blatt = "waehrung" }
     NavRow(S.regZeitenTitel, S.tradingHoursFor(z.aktien?.label, z.derivate?.label, z.wochenende, land.code != Regionen.DE.code).substringBefore("\n")) { blatt = "zeiten" }
     // 5.92: between which currencies a tap on an amount switches
-    NavRow(S.wfTitel, Korrektur081Texte.t("w.tippen") + "  " + waehrungsFolgeText(Fmt.folge, settings.waehrung)) { blatt = "folge" }
+    NavRow(S.wfTitel, Korrektur081Texte.t("w.tippen") + "  " + currencySequenceText(Fmt.folge, settings.waehrung)) { blatt = "folge" }
     if (Fmt.stufen.size > 1) {
-        InfoZeile(S.regAnzeige, S.regAnzeige, S.regAnzeigeHint, Modifier.padding(top = 4.dp))
-        PunktText(Korrektur081Texte.t("w.jetzt"), Modifier.padding(horizontal = 20.dp))
+        InfoRow(S.regAnzeige, S.regAnzeige, S.regAnzeigeHint, Modifier.padding(top = 4.dp))
+        DotSeparatedText(Korrektur081Texte.t("w.jetzt"), Modifier.padding(horizontal = 20.dp))
         Column(Modifier.padding(horizontal = 8.dp)) {
             Fmt.stufen.forEachIndexed { i, w ->
-                val kurs = Fmt.jeEuro(w)
-                OptionRow("${S.waehrungName(w)} ($w)", if (w != "EUR" && kurs > 0) S.fxRate("EUR", w, Fmt.num(kurs, 4)) else "", Fmt.anzeigeWaehrung == w) {
-                    state.waehrungStufe(i)
+                val kurs = Fmt.perEuro(w)
+                OptionRow("${S.currencyDisplayName(w)} ($w)", if (w != "EUR" && kurs > 0) S.fxRate("EUR", w, Fmt.num(kurs, 4)) else "", Fmt.anzeigeWaehrung == w) {
+                    state.stepCurrency(i)
                 }
             }
         }
     }
-    val angepasst = remember(land.code) { angepassteLektionen(land.code) }
-    if (angepasst > 0) InfoZeile(app.tryfolio.i18n.Runde8aTexte.t("rg.wissen", land.name(deutsch), angepasst.toString()), S.country, S.regWissenUs(angepasst))
+    val angepasst = remember(land.code) { adaptedLessonCount(land.code) }
+    if (angepasst > 0) InfoRow(app.tryfolio.i18n.Runde8aTexte.t("rg.wissen", land.name(deutsch), angepasst.toString()), S.country, S.regKnowledgeUs(angepasst))
 
     blatt?.let { art ->
         ModalBottomSheet(
@@ -147,23 +147,23 @@ internal fun RegionAbschnitt(state: AppState) {
                 when (art) {
                     "land" -> {
                         Text(S.regLandTitel, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(horizontal = 12.dp))
-                        LandAuswahl(land.code) { neu -> state.landWechseln(neu); blatt = null }
+                        CountryPicker(land.code) { neu -> state.changeCountry(neu); blatt = null }
                     }
                     "waehrung" -> {
                         Text(S.regWaehrungTitel, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(horizontal = 12.dp))
                         Text(S.regWaehrungText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
-                        WaehrungAuswahl(s.waehrung, land.code) { neu ->
-                            state.hauptwaehrungSetzen(neu)
+                        CurrencySelection(s.waehrung, land.code) { neu ->
+                            state.setMainCurrency(neu)
                             blatt = null
                         }
                     }
-                    "folge" -> WaehrungsFolgeAuswahl(state)
+                    "folge" -> CurrencySequenceSelection(state)
                     else -> {
                         Text(S.regZeitenTitel, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(horizontal = 12.dp))
                         Text(S.regZeitenText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
-                        ZeitenAuswahl(land.code, s.handelszeiten, s.handelVon, s.handelBis) { m, v, b -> state.regionSetzen(land.code, s.waehrung, m, v, b) }
+                        HoursSelection(land.code, s.handelszeiten, s.handelVon, s.handelBis) { m, v, b -> state.setRegion(land.code, s.waehrung, m, v, b) }
                     }
                 }
             }

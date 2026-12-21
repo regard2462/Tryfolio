@@ -5,7 +5,7 @@ import app.tryfolio.i18n.I18n
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import app.tryfolio.plattform.horizontalScrollMaus
+import app.tryfolio.plattform.horizontalMouseScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -77,7 +77,7 @@ fun SearchScreen(state: AppState, onOpen: (String) -> Unit, onBack: () -> Unit, 
     @Suppress("NAME_SHADOWING")
     val onOpen: (String) -> Unit = { s -> fokus.clearFocus(); tastatur?.hide(); oeffnen(s) }
     // Securities opened from the suggestions also go into the history
-    val oeffnenMerken: (String) -> Unit = { s -> state.suchverlaufMerken(s, verlaufName(s)); onOpen(s) }
+    val oeffnenMerken: (String) -> Unit = { s -> state.rememberSearch(s, historyEntryName(s)); onOpen(s) }
     // Likewise when switching to markets and lists, otherwise the keyboard stays open over the next page (0.69)
     val entdecken = onDiscover
     @Suppress("NAME_SHADOWING")
@@ -86,16 +86,16 @@ fun SearchScreen(state: AppState, onOpen: (String) -> Unit, onBack: () -> Unit, 
     var query by rememberSaveable { mutableStateOf("") }
     // Search history (0.68): the display mixes recently and often searched securities, see Suchverlauf.rangfolge
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
-    val verlaufAlle = remember(settings.suchverlauf) { Suchverlauf.lesen(settings.suchverlauf) }
+    val verlaufAlle = remember(settings.suchverlauf) { Suchverlauf.readFrom(settings.suchverlauf) }
     var verlaufOffen by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     var loeschFrage by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     val verlauf = remember(verlaufAlle, verlaufOffen, settings.suchverlaufAus) {
         if (settings.suchverlaufAus) emptyList()
-        else Suchverlauf.rangfolge(verlaufAlle, System.currentTimeMillis(), if (verlaufOffen) Suchverlauf.MAX_AUFGEKLAPPT else Suchverlauf.MAX_ANGEZEIGT)
+        else Suchverlauf.sourcePriority(verlaufAlle, System.currentTimeMillis(), if (verlaufOffen) Suchverlauf.MAX_AUFGEKLAPPT else Suchverlauf.MAX_ANGEZEIGT)
     }
     val konto by state.account.collectAsStateWithLifecycle()
     // Read the input: ISIN, WKN or free text, see Wertsuche.auswerten
-    val eingabe = remember(query) { Wertsuche.auswerten(query) }
+    val eingabe = remember(query) { Wertsuche.evaluate(query) }
     // The search field has focus on opening, the keyboard is there immediately
     val fokusAnfrage = remember { androidx.compose.ui.focus.FocusRequester() }
     LaunchedEffect(Unit) {
@@ -122,34 +122,34 @@ fun SearchScreen(state: AppState, onOpen: (String) -> Unit, onBack: () -> Unit, 
             konto.watchlist.map { it to (Symbols.find(it)?.name ?: quotes[it]?.name ?: it) },
         )
         // Exact ticker of a known US ETF comes before everything else („SPY“, „QQQ“)
-        val etf = if (eingabe.art == Wertsuche.Art.TEXT) Runde2Logik.bekannterEtf(eingabe.begriff)?.let { (s, n) ->
+        val etf = if (eingabe.art == Wertsuche.Art.TEXT) Runde2Logik.knownEtf(eingabe.begriff)?.let { (s, n) ->
             listOf(Wertsuche.Vorschlag(s, n, Wertsuche.Herkunft.KATALOG, 0, typeLabel(AssetType.ETF) + "  " + s))
         }.orEmpty() else emptyList()
         // Government bonds by name, issuer and term („Treasury“, „Bundesanleihe“, „US 10Y“)
-        val anleihen = if (eingabe.art == Wertsuche.Art.TEXT) Runde2Logik.anleiheFrage(eingabe.begriff)?.let { f ->
-            anleihenItems(anleihenZins, System.currentTimeMillis(), I18n.lang == Lang.DE).filter { item ->
+        val anleihen = if (eingabe.art == Wertsuche.Art.TEXT) Runde2Logik.bondQuery(eingabe.begriff)?.let { f ->
+            bondItems(anleihenZins, System.currentTimeMillis(), I18n.lang == Lang.DE).filter { item ->
                 val a = app.tryfolio.engine.Anleihen.parse(item.symbol)
                 a != null && (f.aussteller.isEmpty() || a.aussteller.code in f.aussteller) && (f.laufzeit == null || a.laufzeit == f.laufzeit)
             }.map { Wertsuche.Vorschlag(it.symbol, it.name, Wertsuche.Herkunft.KATALOG, 0, it.subtitle) }
         }.orEmpty() else emptyList()
-        val katalog = Runde2Logik.ordneWaehrungen(eingabe.begriff, Wertsuche.katalog(eingabe, Symbols.alle())) { it.symbol }.map {
+        val katalog = Runde2Logik.sortCurrencies(eingabe.begriff, Wertsuche.searchCatalog(eingabe, Symbols.allOf())) { it.symbol }.map {
             // Ticker instead of ISIN; the ISIN is only added if it was searched for
             val mitIsin = it.isin.isNotBlank() && (eingabe.art == Wertsuche.Art.ISIN || eingabe.art == Wertsuche.Art.ISIN_TEIL || eingabe.art == Wertsuche.Art.ISIN_PRUEFZIFFER)
-            Wertsuche.Vorschlag(it.symbol, it.name, Wertsuche.Herkunft.KATALOG, 0, typeLabel(it.type) + "  " + app.tryfolio.engine.Rest081Logik.anzeigeKuerzel(it.symbol, it.type == AssetType.CRYPTO) + if (mitIsin) "  ${it.isin}" else "")
+            Wertsuche.Vorschlag(it.symbol, it.name, Wertsuche.Herkunft.KATALOG, 0, typeLabel(it.type) + "  " + app.tryfolio.engine.Rest081Logik.displayTicker(it.symbol, it.type == AssetType.CRYPTO) + if (mitIsin) "  ${it.isin}" else "")
         }
         // Own corporate bonds from imports by name or ISIN
-        val eigeneAnleihen = if (eingabe.begriff.length >= 3) eigeneAnleihenItems(System.currentTimeMillis(), I18n.lang == Lang.DE).filter {
+        val eigeneAnleihen = if (eingabe.begriff.length >= 3) ownBondItems(System.currentTimeMillis(), I18n.lang == Lang.DE).filter {
             it.name.contains(eingabe.begriff, ignoreCase = true) || it.isin.contains(eingabe.begriff, ignoreCase = true)
         }.map { Wertsuche.Vorschlag(it.symbol, it.name, Wertsuche.Herkunft.KATALOG, 0, it.subtitle) } else emptyList()
         // [0.90] An exact ticker comes before own hits and catalog
-        Wertsuche.genauZuerst(eingabe.begriff, Wertsuche.mischen(eigene, etf + anleihen + eigeneAnleihen + katalog, emptyList())) { it.symbol }
+        Wertsuche.exactFirst(eingabe.begriff, Wertsuche.blendColors(eigene, etf + anleihen + eigeneAnleihen + katalog, emptyList())) { it.symbol }
         }
     }
     // Without hits: similar names in the built-in catalog („Teslla“ yields „Tesla“)
     val aehnlich by androidx.compose.runtime.produceState(emptyList<Pair<String, String>>(), eingabe.begriff, lokal.isEmpty()) {
         value = if (lokal.isEmpty() && eingabe.art == Wertsuche.Art.TEXT) {
             kotlinx.coroutines.delay(150)
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { Runde2Logik.unscharf(eingabe.begriff, Symbols.alle().map { it.symbol to it.name }) }
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { Runde2Logik.fuzzyMatches(eingabe.begriff, Symbols.allOf().map { it.symbol to it.name }) }
         } else emptyList()
     }
     val lokalSymbole = remember(lokal) { lokal.map { it.symbol }.toSet() }
@@ -167,46 +167,46 @@ fun SearchScreen(state: AppState, onOpen: (String) -> Unit, onBack: () -> Unit, 
     LaunchedEffect(remote, quotes) {
         if (remote.isEmpty()) return@LaunchedEffect
         val treffer = lokal.map { it.symbol to it.name } + remote.map { it.symbol to it.name }
-        app.tryfolio.market.Gleichwerte.gruppen(treffer) { quotes[it]?.price }
-            .forEach { app.tryfolio.market.Gleichwerte.verbinden(it) }
+        app.tryfolio.market.Gleichwerte.groupsOf(treffer) { quotes[it]?.price }
+            .forEach { app.tryfolio.market.Gleichwerte.connectStream(it) }
     }
 
     // [0.84] ISIN of the app (ZZTRY...): a leveraged product of the app, never a security of the exchange. It does not go to the network; found are
-    // products the app knows (portfolio, orders, watchlists, generated since start), see AppState.derivatNachIsin.
+    // products the app knows (portfolio, orders, watchlists, generated since start), see AppState.derivativeByIsin.
     // [0.88] Also the ISIN of a self-entered leveraged product, if the app knows it
-    val appIsin = eingabe.art == Wertsuche.Art.ISIN && (app.tryfolio.engine.Derivatives.istAppIsin(eingabe.kennung) || state.derivatNachIsin(eingabe.kennung) != null)
+    val appIsin = eingabe.art == Wertsuche.Art.ISIN && (app.tryfolio.engine.Derivatives.isAppIsin(eingabe.kennung) || state.derivativeByIsin(eingabe.kennung) != null)
     val hebelTreffer = remember(eingabe.kennung, appIsin, konto.positions, konto.orders, konto.hebelAlle) {
-        if (appIsin) state.derivatNachIsin(eingabe.kennung) else null
+        if (appIsin) state.derivativeByIsin(eingabe.kennung) else null
     }
     LaunchedEffect(hebelTreffer?.underlying) { hebelTreffer?.let { runCatching { state.market.track(listOf(it.underlying)) } } }
 
     // Network search with debouncing. Each run has a number; a late response writes nothing more if
     // a newer run has started in the meantime.
     LaunchedEffect(eingabe.begriff) {
-        val nr = abrufe.neu()
+        val nr = abrufe.createNew()
         remote = emptyList(); searchError = false
         val art = eingabe.art
         // Beginning or wrong check digit of an ISIN do not go to the network (catalog and hint are enough)
-        val netz = (art == Wertsuche.Art.ISIN && !appIsin) || art == Wertsuche.Art.WKN || (art == Wertsuche.Art.TEXT && Wertsuche.netzAb(eingabe.begriff))
+        val netz = (art == Wertsuche.Art.ISIN && !appIsin) || art == Wertsuche.Art.WKN || (art == Wertsuche.Art.TEXT && Wertsuche.shouldSearchOnline(eingabe.begriff))
         searching = netz
         listState.scrollToItem(0)
         if (!netz) { fertigFuer = eingabe.begriff; return@LaunchedEffect }
         try {
             delay(if (art == Wertsuche.Art.TEXT) 350 else 120)
             val hits = when (art) {
-                Wertsuche.Art.ISIN -> state.market.kennungSuche(eingabe.kennung, false, settings.land)
-                Wertsuche.Art.WKN -> state.market.kennungSuche(eingabe.kennung, true, settings.land)
+                Wertsuche.Art.ISIN -> state.market.identifierSearch(eingabe.kennung, false, settings.land)
+                Wertsuche.Art.WKN -> state.market.identifierSearch(eingabe.kennung, true, settings.land)
                 else -> {
                     // Ticker variant and main query at the same time
                     kotlinx.coroutines.coroutineScope {
-                        val k = async { Wertsuche.kuerzelVariante(eingabe.begriff)?.let { k -> runCatching { state.market.search(k) }.getOrDefault(emptyList()) }.orEmpty() }
-                        val h = async { state.market.search(Wertsuche.netzBegriff(eingabe.begriff)) }
+                        val k = async { Wertsuche.tickerVariant(eingabe.begriff)?.let { k -> runCatching { state.market.search(k) }.getOrDefault(emptyList()) }.orEmpty() }
+                        val h = async { state.market.search(Wertsuche.networkTerm(eingabe.begriff)) }
                         k.await() + h.await()
                     }
                 }
             }
-            if (!abrufe.aktuell(nr)) return@LaunchedEffect
-            remote = Wertsuche.genauZuerst(eingabe.begriff, ((if (art == Wertsuche.Art.TEXT) state.firmenListeSuche(query) else emptyList()) + hits).distinctBy { it.symbol }) { it.symbol }.take(12)
+            if (!abrufe.currentOne(nr)) return@LaunchedEffect
+            remote = Wertsuche.exactFirst(eingabe.begriff, ((if (art == Wertsuche.Art.TEXT) state.searchCompanyList(query) else emptyList()) + hits).distinctBy { it.symbol }) { it.symbol }.take(12)
             if (remote.isNotEmpty()) state.market.track(remote.map { it.symbol })
             // One name everywhere: the full name from catalog, price or profile replaces a shortened or differently
             // written name of the search source (only if it spells out the same name)
@@ -215,17 +215,17 @@ fun SearchScreen(state: AppState, onOpen: (String) -> Unit, onBack: () -> Unit, 
                 val namen = kotlinx.coroutines.coroutineScope {
                     aktuell.take(8).map { h ->
                         async {
-                            h.symbol to (kotlinx.coroutines.withTimeoutOrNull(4_000) { vollerName(state, h) } ?: h.name)
+                            h.symbol to (kotlinx.coroutines.withTimeoutOrNull(4_000) { fullName(state, h) } ?: h.name)
                         }
                     }.map { it.await() }
                 }.toMap()
-                if (abrufe.aktuell(nr)) remote = remote.map { h -> namen[h.symbol]?.let { h.copy(name = it) } ?: h }
+                if (abrufe.currentOne(nr)) remote = remote.map { h -> namen[h.symbol]?.let { h.copy(name = it) } ?: h }
             }
         } catch (e: CancellationException) { throw e }
-        catch (_: Exception) { if (abrufe.aktuell(nr)) searchError = true }
-        finally { if (abrufe.aktuell(nr)) { searching = false; fertigFuer = eingabe.begriff } }
+        catch (_: Exception) { if (abrufe.currentOne(nr)) searchError = true }
+        finally { if (abrufe.currentOne(nr)) { searching = false; fertigFuer = eingabe.begriff } }
     }
-    val netzGeplant = (eingabe.art == Wertsuche.Art.ISIN && !appIsin) || eingabe.art == Wertsuche.Art.WKN || (eingabe.art == Wertsuche.Art.TEXT && Wertsuche.netzAb(eingabe.begriff))
+    val netzGeplant = (eingabe.art == Wertsuche.Art.ISIN && !appIsin) || eingabe.art == Wertsuche.Art.WKN || (eingabe.art == Wertsuche.Art.TEXT && Wertsuche.shouldSearchOnline(eingabe.begriff))
     val suchtAnzeige = searching || (netzGeplant && fertigFuer != eingabe.begriff)
 
     // Discover: prices for the whole catalog collected once, from them „Beliebt“ (popular)
@@ -250,17 +250,17 @@ fun SearchScreen(state: AppState, onOpen: (String) -> Unit, onBack: () -> Unit, 
             Triple(klasse, kind, catalog?.basiswerte.orEmpty().filter { it.k == klasse }.take(3))
         }
     }
-    LaunchedEffect(Unit) { runCatching { state.zinskurven() } }
+    LaunchedEffect(Unit) { runCatching { state.yieldCurves() } }
     val anleihenVorschau = remember(anleihenZins) {
-        anleihenItems(anleihenZins, System.currentTimeMillis(), I18n.lang == Lang.DE).filter { it.name.contains(" 10 ") && it.group in ANLEIHEN_VORSCHAU }
+        bondItems(anleihenZins, System.currentTimeMillis(), I18n.lang == Lang.DE).filter { it.name.contains(" 10 ") && it.group in ANLEIHEN_VORSCHAU }
     }
     // Biggest movers of the day (same data path as the „Maerkte“ page): the five with the largest swing
-    val bewegungenAlle = rememberBewegungen(state)
+    val bewegungenAlle = rememberMovements(state)
     var bewegungenFertig by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { kotlinx.coroutines.delay(5_000L); bewegungenFertig = true }
     val bewegungen = remember(bewegungenAlle) { bewegungenAlle.sortedByDescending { abs(it.third.sitzungPct) }.take(5) }
     // As-of date of the percentages if it is not today's trading day (pre-market, last session)
-    val bewegungenStand = remember(bewegungen) { app.tryfolio.i18n.BewegungenTexte.beschriftung(app.tryfolio.engine.BewegungenStand.stand(bewegungen.map { it.third }, System.currentTimeMillis())) }
+    val bewegungenStand = remember(bewegungen) { app.tryfolio.i18n.BewegungenTexte.captionFor(app.tryfolio.engine.BewegungenStand.stateOf(bewegungen.map { it.third }, System.currentTimeMillis())) }
 
     // Swiping down closes the search, like the security page
     val dismiss = rememberSwipeDownDismiss(onBack)
@@ -278,27 +278,27 @@ fun SearchScreen(state: AppState, onOpen: (String) -> Unit, onBack: () -> Unit, 
 
                 // Recently searched (0.68): recently and often opened hits, see Suchverlauf.rangfolge
                 if (verlauf.isNotEmpty()) {
-                    item { AufklappKopf(S.svVerlauf, "", verlaufOffen) { verlaufOffen = !verlaufOffen } }
+                    item { ExpandHeader(S.svVerlauf, "", verlaufOffen) { verlaufOffen = !verlaufOffen } }
                     itemsIndexed(verlauf, key = { _, e -> "verlauf-" + e.symbol }, contentType = { _, _ -> "verlauf" }) { zi, e ->
                         val q = quotes[e.symbol]
                         // [7b] An entry that only has the ticker as its name (remembered earlier) shows the name from list or catalog
-                        val anzeige = e.name.takeIf { it.isNotBlank() && it != e.symbol } ?: verlaufName(e.symbol)
+                        val anzeige = e.name.takeIf { it.isNotBlank() && it != e.symbol } ?: historyEntryName(e.symbol)
                         // Bonds carry an internal ID and no daily change (860): subline and percent are omitted
-                        val anleihe = Symbols.istAnleihe(e.symbol)
-                        MitTrenner(zi > 0) { Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        val anleihe = Symbols.isBondSymbol(e.symbol)
+                        WithDivider(zi > 0) { Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.weight(1f)) {
                                 AssetRow(
                                     state = state,
                                     symbol = e.symbol,
                                     name = anzeige,
-                                    subtitle = if (anleihe) null else app.tryfolio.engine.Rest081Logik.anzeigeKuerzel(e.symbol, Symbols.typeOf(e.symbol) == AssetType.CRYPTO),
+                                    subtitle = if (anleihe) null else app.tryfolio.engine.Rest081Logik.displayTicker(e.symbol, Symbols.typeOf(e.symbol) == AssetType.CRYPTO),
                                     change = if (anleihe) null else q?.changePct,
                                     changeText = if (anleihe) null else q?.let { Fmt.pct(abs(it.changePct)) },
-                                    onClick = { state.suchverlaufMerken(e.symbol, e.name); onOpen(e.symbol) },
+                                    onClick = { state.rememberSearch(e.symbol, e.name); onOpen(e.symbol) },
                                 )
                             }
-                            IconButton(onClick = { state.suchverlaufEntfernen(e.symbol) }, modifier = Modifier.padding(end = 8.dp)) {
-                                Icon(Icons.Filled.Close, S.svEntfernen(anzeige), modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            IconButton(onClick = { state.removeSearchEntry(e.symbol) }, modifier = Modifier.padding(end = 8.dp)) {
+                                Icon(Icons.Filled.Close, S.svRemove(anzeige), modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         } }
                     }
@@ -308,14 +308,14 @@ fun SearchScreen(state: AppState, onOpen: (String) -> Unit, onBack: () -> Unit, 
                             Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 4.dp, bottom = 4.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            VerlaufKnopf(S.svLoeschen, Modifier.weight(1f)) { loeschFrage = true }
-                            VerlaufKnopf(S.svAus, Modifier.weight(1f)) { state.suchverlaufAusSetzen(true); verlaufOffen = false }
+                            HistoryButton(S.svLoeschen, Modifier.weight(1f)) { loeschFrage = true }
+                            HistoryButton(S.svAus, Modifier.weight(1f)) { state.setSearchHistoryOff(true); verlaufOffen = false }
                         }
                         if (loeschFrage) androidx.compose.material3.AlertDialog(
                             onDismissRequest = { loeschFrage = false },
                             title = { Text(Runde8aTexte.t("sv.frage")) },
                             text = { Text(Runde8aTexte.t("sv.text", verlaufAlle.size.toString())) },
-                            confirmButton = { androidx.compose.material3.TextButton(onClick = { state.suchverlaufLeeren(); verlaufOffen = false; loeschFrage = false }) { Text(S.delete) } },
+                            confirmButton = { androidx.compose.material3.TextButton(onClick = { state.clearSearchHistory(); verlaufOffen = false; loeschFrage = false }) { Text(S.delete) } },
                             dismissButton = { androidx.compose.material3.TextButton(onClick = { loeschFrage = false }) { Text(S.cancel) } },
                         )
                     }
@@ -324,19 +324,19 @@ fun SearchScreen(state: AppState, onOpen: (String) -> Unit, onBack: () -> Unit, 
                 // Biggest movers, IPOs, sentiment and heatmap on their own page
                 item { NavRow(S.maerkteTitel) { onDiscover(MAERKTE_ROUTE) } }
                 // [0812] Discovery groups from the catalog
-                item(key = "entdecken") { EntdeckenBlock(state, oeffnenMerken) }
+                item(key = "entdecken") { DiscoverBlock(state, oeffnenMerken) }
 
                 // Biggest movers with percent, the whole list on the page behind
                 // Heading and five placeholder rows are there at once; only if nothing comes after the loading deadline is the section dropped
                 if (bewegungen.isNotEmpty() || !bewegungenFertig) {
                     item(key = "bewegungen-kopf") { SectionHeader(S.topMovers, chevron = true, unten = if (bewegungenStand != null) 2.dp else 12.dp, onClick = { onDiscover("discover/movers") }) }
-                    bewegungenStand?.let { text -> item(key = "bewegungen-stand") { BewegungenStandZeile(text) } }
-                    if (bewegungen.isEmpty()) repeat(5) { i -> item(key = "bew-platz-$i") { PlatzhalterZeile(trenner = i > 0, mitUnterzeile = false) } }
+                    bewegungenStand?.let { text -> item(key = "bewegungen-stand") { MoversAsOfRow(text) } }
+                    if (bewegungen.isEmpty()) repeat(5) { i -> item(key = "bew-platz-$i") { PlaceholderRow(trenner = i > 0, mitUnterzeile = false) } }
                     bewegungen.forEachIndexed { i, (symbol, name, q) ->
                         item(key = "bew-$symbol") {
                             Column {
-                                if (i > 0) Trennlinie()
-                                AssetRow(state = state, symbol = symbol, name = name, change = q.sitzungPct, changeText = Fmt.pct(abs(q.sitzungPct)), onClick = { state.suchverlaufMerken(symbol, name.ifBlank { verlaufName(symbol) }); onOpen(symbol) })
+                                if (i > 0) SeparatorLine()
+                                AssetRow(state = state, symbol = symbol, name = name, change = q.sitzungPct, changeText = Fmt.pct(abs(q.sitzungPct)), onClick = { state.rememberSearch(symbol, name.ifBlank { historyEntryName(symbol) }); onOpen(symbol) })
                             }
                         }
                     }
@@ -345,7 +345,7 @@ fun SearchScreen(state: AppState, onOpen: (String) -> Unit, onBack: () -> Unit, 
                 // Popular, see popularStocks
                 item(key = "beliebt") {
                     SectionHeader(S.popular)
-                    BeliebtBlock(state, popular, snapshot, oeffnenMerken)
+                    PopularBlock(state, popular, snapshot, oeffnenMerken)
                 }
 
                 if (catalog != null) {
@@ -402,12 +402,12 @@ fun SearchScreen(state: AppState, onOpen: (String) -> Unit, onBack: () -> Unit, 
             } else {
 
                 // [0.90] Exact ticker first: if it is only in the network results, on top above the catalog; otherwise the source's order unchanged
-                val ansicht = Wertsuche.trefferAnsicht(eingabe.begriff, lokal, remote)
+                val ansicht = Wertsuche.resultView(eingabe.begriff, lokal, remote)
                 val genauNetz = ansicht.genau
                 val fern = ansicht.genau + ansicht.fern
                 // Typos: similar names from the catalog with suggestion, but only without an exact hit and only once the network search is done
                 val aehnlichZeigen = aehnlich.isNotEmpty() &&
-                    app.tryfolio.engine.Runde7Logik.vorschlagZeigen(eingabe.begriff, lokal.isEmpty(), fern.map { it.symbol to it.name }, suchtAnzeige)
+                    app.tryfolio.engine.Runde7Logik.shouldShowSuggestion(eingabe.begriff, lokal.isEmpty(), fern.map { it.symbol to it.name }, suchtAnzeige)
                 if (aehnlichZeigen) {
                     item(key = "kopf-aehnlich") { SectionHeader(Runde2Texte.t("su.meintest")) }
                     itemsIndexed(aehnlich, key = { _, v -> "aehnlich-" + v.first }, contentType = { _, _ -> "asset" }) { zi, v ->
@@ -415,7 +415,7 @@ fun SearchScreen(state: AppState, onOpen: (String) -> Unit, onBack: () -> Unit, 
                         AssetRow(
                             state = state, trenner = zi > 0, symbol = v.first, name = v.second, subtitle = v.first,
                             change = q?.changePct, changeText = q?.let { Fmt.pct(abs(it.changePct)) },
-                            onClick = { state.suchverlaufMerken(v.first, v.second); onOpen(v.first) },
+                            onClick = { state.rememberSearch(v.first, v.second); onOpen(v.first) },
                         )
                     }
                 }
@@ -424,8 +424,8 @@ fun SearchScreen(state: AppState, onOpen: (String) -> Unit, onBack: () -> Unit, 
                     item(key = "treffer-hebel") {
                         val jetzt = System.currentTimeMillis()
                         val d = hebelTreffer
-                        val name = kurzName(d.underlying, d.underlyingName) + " " + app.tryfolio.engine.Derivatives.label(d, I18n.locale)
-                        val q = app.tryfolio.engine.Watchlisten.hebelQuote(d, quotes, jetzt, state.riskFree, name)
+                        val name = abbreviatedName(d.underlying, d.underlyingName) + " " + app.tryfolio.engine.Derivatives.label(d, I18n.locale)
+                        val q = app.tryfolio.engine.Watchlisten.leverageQuote(d, quotes, jetzt, state.riskFree, name)
                         AssetRow(
                             symbol = d.underlying, name = name,
                             subtitle = app.tryfolio.i18n.Hebel084Texte.t("hb.kopf") + "  " + app.tryfolio.engine.Derivatives.isinFor(d),
@@ -436,7 +436,7 @@ fun SearchScreen(state: AppState, onOpen: (String) -> Unit, onBack: () -> Unit, 
                         )
                     }
                 }
-                if (lokal.isEmpty() && fern.isEmpty() && !aehnlichZeigen && hebelTreffer == null && suchtAnzeige) item(key = "laedt") { SuchLadezeile(Modifier.padding(horizontal = 20.dp, vertical = 24.dp)) }
+                if (lokal.isEmpty() && fern.isEmpty() && !aehnlichZeigen && hebelTreffer == null && suchtAnzeige) item(key = "laedt") { SearchLoadingRow(Modifier.padding(horizontal = 20.dp, vertical = 24.dp)) }
                 if (lokal.isEmpty() && fern.isEmpty() && !aehnlichZeigen && hebelTreffer == null && !suchtAnzeige) {
                     item(key = "leer") {
                         EmptyHint(
@@ -447,19 +447,19 @@ fun SearchScreen(state: AppState, onOpen: (String) -> Unit, onBack: () -> Unit, 
                                 eingabe.art == Wertsuche.Art.ISIN_TEIL -> S.isinUnvollstaendig
                                 searchError -> S.searchUnavailable
                                 // Without network or with Yahoo disabled "nichts gefunden" is not the truth: only the catalog was searched
-                                state.market.ohneVerbindung() -> app.tryfolio.i18n.Runde12Texte.t("su.netz")
-                                app.tryfolio.engine.Quellenwahl.hauptquelleAus() -> app.tryfolio.i18n.Runde12Texte.t("su.aus", app.tryfolio.i18n.Runde12Texte.quelleName(app.tryfolio.engine.Quellenrang.Q.YAHOO))
+                                state.market.isOffline() -> app.tryfolio.i18n.Runde12Texte.t("su.netz")
+                                app.tryfolio.engine.Quellenwahl.isMainSourceOff() -> app.tryfolio.i18n.Runde12Texte.t("su.aus", app.tryfolio.i18n.Runde12Texte.sourceNameOf(app.tryfolio.engine.Quellenrang.Q.YAHOO))
                                 else -> S.noResults
                             },
                         )
                     }
-                    if (!appIsin) item(key = "leer-quelle-aus") { QuellenAusHinweis(listOf(app.tryfolio.engine.Quellenrang.Q.YAHOO), onDiscover) }
+                    if (!appIsin) item(key = "leer-quelle-aus") { DisabledSourcesNote(listOf(app.tryfolio.engine.Quellenrang.Q.YAHOO), onDiscover) }
                 }
                 // Hits only from the catalog: without network or with Yahoo disabled it is stated that nothing further was searched (3310)
-                if (lokal.isNotEmpty() && fern.isEmpty() && !suchtAnzeige && (state.market.ohneVerbindung() || app.tryfolio.engine.Quellenwahl.hauptquelleAus())) item(key = "nur-katalog") {
+                if (lokal.isNotEmpty() && fern.isEmpty() && !suchtAnzeige && (state.market.isOffline() || app.tryfolio.engine.Quellenwahl.isMainSourceOff())) item(key = "nur-katalog") {
                     Text(
-                        if (state.market.ohneVerbindung()) app.tryfolio.i18n.Runde12Texte.t("su.netz")
-                        else app.tryfolio.i18n.Runde12Texte.t("su.aus", app.tryfolio.i18n.Runde12Texte.quelleName(app.tryfolio.engine.Quellenrang.Q.YAHOO)),
+                        if (state.market.isOffline()) app.tryfolio.i18n.Runde12Texte.t("su.netz")
+                        else app.tryfolio.i18n.Runde12Texte.t("su.aus", app.tryfolio.i18n.Runde12Texte.sourceNameOf(app.tryfolio.engine.Quellenrang.Q.YAHOO)),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
                     )
@@ -473,11 +473,11 @@ fun SearchScreen(state: AppState, onOpen: (String) -> Unit, onBack: () -> Unit, 
                             state = state, trenner = zi > 0,
                             symbol = hit.symbol,
                             name = hit.name,
-                            subtitle = "${app.tryfolio.engine.Rest081Logik.anzeigeKuerzel(hit.symbol, Symbols.typeOf(hit.symbol) == AssetType.CRYPTO)}  ${hit.exchange}",
+                            subtitle = "${app.tryfolio.engine.Rest081Logik.displayTicker(hit.symbol, Symbols.typeOf(hit.symbol) == AssetType.CRYPTO)}  ${hit.exchange}",
                             change = q?.changePct,
                             changeText = q?.let { Fmt.pct(abs(it.changePct)) },
-                            rightCaption = q?.takeIf { it.price.isFinite() && it.price > 0 }?.let { Fmt.quotePreis(it) },
-                            onClick = { state.suchverlaufMerken(hit.symbol, hit.name); onOpen(hit.symbol) },
+                            rightCaption = q?.takeIf { it.price.isFinite() && it.price > 0 }?.let { Fmt.quotePriceText(it) },
+                            onClick = { state.rememberSearch(hit.symbol, hit.name); onOpen(hit.symbol) },
                         )
                     }
                 }
@@ -489,11 +489,11 @@ fun SearchScreen(state: AppState, onOpen: (String) -> Unit, onBack: () -> Unit, 
                             state = state, trenner = zi > 0 || genauNetz.isNotEmpty(),
                             symbol = v.symbol,
                             name = v.name.ifBlank { Symbols.name(v.symbol) },
-                            subtitle = v.unterzeile.ifBlank { app.tryfolio.engine.Rest081Logik.anzeigeKuerzel(v.symbol, Symbols.typeOf(v.symbol) == AssetType.CRYPTO) },
+                            subtitle = v.unterzeile.ifBlank { app.tryfolio.engine.Rest081Logik.displayTicker(v.symbol, Symbols.typeOf(v.symbol) == AssetType.CRYPTO) },
                             change = q?.changePct,
                             changeText = q?.let { Fmt.pct(abs(it.changePct)) },
-                            rightCaption = q?.takeIf { it.price.isFinite() && it.price > 0 }?.let { Fmt.quotePreis(it) },
-                            onClick = { state.suchverlaufMerken(v.symbol, v.name); onOpen(v.symbol) },
+                            rightCaption = q?.takeIf { it.price.isFinite() && it.price > 0 }?.let { Fmt.quotePriceText(it) },
+                            onClick = { state.rememberSearch(v.symbol, v.name); onOpen(v.symbol) },
                         )
                     }
                 }
@@ -505,20 +505,20 @@ fun SearchScreen(state: AppState, onOpen: (String) -> Unit, onBack: () -> Unit, 
                             state = state, trenner = zi > 0,
                             symbol = hit.symbol,
                             name = hit.name,
-                            subtitle = "${app.tryfolio.engine.Rest081Logik.anzeigeKuerzel(hit.symbol, Symbols.typeOf(hit.symbol) == AssetType.CRYPTO)}  ${hit.exchange}",
+                            subtitle = "${app.tryfolio.engine.Rest081Logik.displayTicker(hit.symbol, Symbols.typeOf(hit.symbol) == AssetType.CRYPTO)}  ${hit.exchange}",
                             change = q?.changePct,
                             changeText = q?.let { Fmt.pct(abs(it.changePct)) },
-                            rightCaption = q?.takeIf { it.price.isFinite() && it.price > 0 }?.let { Fmt.quotePreis(it) },
-                            onClick = { state.suchverlaufMerken(hit.symbol, hit.name); onOpen(hit.symbol) },
+                            rightCaption = q?.takeIf { it.price.isFinite() && it.price > 0 }?.let { Fmt.quotePriceText(it) },
+                            onClick = { state.rememberSearch(hit.symbol, hit.name); onOpen(hit.symbol) },
                         )
                     }
-                    if (app.tryfolio.market.SecRueckfall.ausCoinGecko(fern)) item(key = "coingecko") { CoinGeckoNennung() }
+                    if (app.tryfolio.market.SecRueckfall.isFromCoinGecko(fern)) item(key = "coingecko") { CoinGeckoAttribution() }
                 }
             }
 
             // Catalog hits appear at once; the network hits come below, without anything jumping
             if (query.isNotBlank() && searching && lokal.isNotEmpty()) item(key = "laedt-netz") {
-                SuchLadezeile(Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
+                SearchLoadingRow(Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
             }
             item { Spacer(Modifier.height(120.dp)) }
         }
@@ -581,7 +581,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.groupSection(
 }
 
 // Name for the search history: list of instruments, otherwise catalog, otherwise the ticker
-private fun verlaufName(symbol: String): String {
+private fun historyEntryName(symbol: String): String {
     Symbols.name(symbol).takeIf { it != symbol }?.let { return it }
     val c = Catalog.loaded() ?: return symbol
     return c.aktien.firstOrNull { it.s == symbol }?.n ?: c.etfs.firstOrNull { it.s == symbol }?.n ?: symbol
@@ -589,7 +589,7 @@ private fun verlaufName(symbol: String): String {
 
 // Small button with border for the history actions
 @Composable
-private fun VerlaufKnopf(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun HistoryButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(
         modifier
             .heightIn(min = 40.dp)
@@ -605,7 +605,7 @@ private fun VerlaufKnopf(text: String, modifier: Modifier = Modifier, onClick: (
 
 // Network search running: small loading indicator with text, even if there is no hit yet
 @Composable
-private fun SuchLadezeile(modifier: Modifier = Modifier) {
+private fun SearchLoadingRow(modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
         Spacer(Modifier.width(12.dp))
@@ -615,12 +615,12 @@ private fun SuchLadezeile(modifier: Modifier = Modifier) {
 
 // Full name of a search hit: catalog, price of the source, for a shortened name the profile. A candidate counts only
 // if it writes the same name (equal except for case) or extends it (the hit name is its beginning).
-internal suspend fun vollerName(state: AppState, h: MarketApi.SearchHit): String {
-    fun passt(k: String?): Boolean = k != null && k.isNotBlank() && (k.equals(h.name, true) || (k.length > h.name.length && k.startsWith(h.name, true)))
-    Symbols.find(h.symbol)?.name?.takeIf { passt(it) }?.let { return it }
+internal suspend fun fullName(state: AppState, h: MarketApi.SearchHit): String {
+    fun fitsTo(k: String?): Boolean = k != null && k.isNotBlank() && (k.equals(h.name, true) || (k.length > h.name.length && k.startsWith(h.name, true)))
+    Symbols.find(h.symbol)?.name?.takeIf { fitsTo(it) }?.let { return it }
     val q = state.quotes.value[h.symbol] ?: runCatching { state.market.refreshOne(h.symbol, 30_000L) }.getOrNull()
-    q?.name?.takeIf { passt(it) }?.let { return it }
+    q?.name?.takeIf { fitsTo(it) }?.let { return it }
     val gekuerzt = h.name.length >= 28 || h.name.none { it.isLowerCase() }
-    if (gekuerzt) runCatching { state.profileFor(h.symbol) }.getOrNull()?.longName?.takeIf { passt(it) }?.let { return it }
+    if (gekuerzt) runCatching { state.profileFor(h.symbol) }.getOrNull()?.longName?.takeIf { fitsTo(it) }?.let { return it }
     return h.name
 }

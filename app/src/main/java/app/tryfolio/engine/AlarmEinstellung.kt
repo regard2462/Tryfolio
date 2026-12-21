@@ -27,7 +27,7 @@ data class AlarmEinstellung(
     // Identifiers of the bookings of alerts that came in silently during quiet hours and are reported together after it ends
     val aufgeschoben: List<String> = emptyList(),
 ) {
-    fun kodieren(): String = listOf(
+    fun encodeText(): String = listOf(
         "radar=" + (if (radarAn) 1 else 0), "stufe=" + radarStufe.ordinal, "buendel=" + (if (radarBuendel) 1 else 0),
         "ruhe=" + (if (ruheAn) 1 else 0), "von=$ruheVon", "bis=$ruheBis", "uhr=$erinnerungMin",
         "ipo=" + (if (ipoErinnerung) 1 else 0), "makro=" + (if (makroErinnerung) 1 else 0),
@@ -38,32 +38,32 @@ data class AlarmEinstellung(
     ).joinToString(";")
 
     // Whether the local time (minutes since midnight) is within the quiet hours; allowed across midnight.
-    fun inRuhe(minute: Int): Boolean = when {
+    fun isInQuietHours(minute: Int): Boolean = when {
         !ruheAn || ruheVon == ruheBis -> false
         ruheVon < ruheBis -> minute in ruheVon until ruheBis
         else -> minute >= ruheVon || minute < ruheBis
     }
 
     // Whether the security is currently snoozed or muted
-    fun ruht(symbol: String, jetzt: Long): Boolean = (ruhend[symbol] ?: return false) > jetzt
+    fun isResting(symbol: String, jetzt: Long): Boolean = (ruhend[symbol] ?: return false) > jetzt
 
-    fun stumm(symbol: String): Boolean = ruhend[symbol] == STUMM
+    fun isSilent(symbol: String): Boolean = ruhend[symbol] == STUMM
 
-    fun zurueckgestellt(symbol: String, jetzt: Long, minuten: Int = ZURUECK_MIN): AlarmEinstellung =
-        copy(ruhend = bereinigt(jetzt, ruhend + (symbol to jetzt + minuten * 60_000L)))
+    fun snoozed(symbol: String, jetzt: Long, minuten: Int = ZURUECK_MIN): AlarmEinstellung =
+        copy(ruhend = cleaned(jetzt, ruhend + (symbol to jetzt + minuten * 60_000L)))
 
-    fun stummGestellt(symbol: String, jetzt: Long): AlarmEinstellung = copy(ruhend = bereinigt(jetzt, ruhend + (symbol to STUMM)))
+    fun silenced(symbol: String, jetzt: Long): AlarmEinstellung = copy(ruhend = cleaned(jetzt, ruhend + (symbol to STUMM)))
 
-    fun wiederAn(symbol: String): AlarmEinstellung = copy(ruhend = ruhend - symbol)
+    fun unmuted(symbol: String): AlarmEinstellung = copy(ruhend = ruhend - symbol)
 
-    fun gemeldet(schluessel: String): AlarmEinstellung = copy(erinnert = (erinnert + schluessel).distinct().takeLast(MAX_ERINNERT))
+    fun markReminded(schluessel: String): AlarmEinstellung = copy(erinnert = (erinnert + schluessel).distinct().takeLast(MAX_ERINNERT))
 
     // Note a booking that came in silently during quiet hours; nachgemeldet removes the reported ones after the joint notification
-    fun aufgeschoben(id: String): AlarmEinstellung = if (id.isBlank() || id.any { it == ',' || it == ';' || it == '=' }) this else copy(aufgeschoben = (aufgeschoben + id).distinct().takeLast(MAX_AUFGESCHOBEN))
+    fun deferred(id: String): AlarmEinstellung = if (id.isBlank() || id.any { it == ',' || it == ';' || it == '=' }) this else copy(aufgeschoben = (aufgeschoben + id).distinct().takeLast(MAX_AUFGESCHOBEN))
 
-    fun nachgemeldet(ids: Collection<String>): AlarmEinstellung = copy(aufgeschoben = aufgeschoben - ids.toSet())
+    fun deliveredLater(ids: Collection<String>): AlarmEinstellung = copy(aufgeschoben = aufgeschoben - ids.toSet())
 
-    private fun bereinigt(jetzt: Long, m: Map<String, Long>): Map<String, Long> = m.filterValues { it > jetzt }
+    private fun cleaned(jetzt: Long, m: Map<String, Long>): Map<String, Long> = m.filterValues { it > jetzt }
 
     companion object {
         const val STUMM = Long.MAX_VALUE
@@ -71,7 +71,7 @@ data class AlarmEinstellung(
         const val MAX_ERINNERT = 60
         const val MAX_AUFGESCHOBEN = 60
 
-        fun lesen(text: String): AlarmEinstellung {
+        fun readFrom(text: String): AlarmEinstellung {
             if (text.isBlank()) return AlarmEinstellung()
             val w = text.split(';').mapNotNull { z -> z.indexOf('=').takeIf { it > 0 }?.let { z.substring(0, it) to z.substring(it + 1) } }.toMap()
             val d = AlarmEinstellung()

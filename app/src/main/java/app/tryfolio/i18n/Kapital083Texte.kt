@@ -15,11 +15,11 @@ internal object Kapital083Texte {
 
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, *w)
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     // The sentence on capital allocation, for example "Aktienzahl in 5 Jahren −8 %, Rückkäufe 12 Mrd. $ je Jahr". Only facts of the computation, no judgment.
     // pct receives the change in percent and returns the text with sign, geld an amount in dollars.
-    fun satz(deutsch: Boolean, s: Kapitalverwendung.Satz, pct: (Double) -> String, geld: (Double) -> String): String? {
+    fun sentenceOrRate(deutsch: Boolean, s: Kapitalverwendung.Satz, pct: (Double) -> String, geld: (Double) -> String): String? {
         val a = s.aktienPct
         val r = s.rueckkaufSchnitt
         return when {

@@ -28,7 +28,7 @@ object KriegStichwoerter {
     val STARK: Regex = Regex("($EN|$DE)", I)
 
     // Report is about war or armed conflict: title, otherwise the first characters of the teaser
-    fun ist(titel: String, anriss: String = ""): Boolean =
+    fun isWarHeadline(titel: String, anriss: String = ""): Boolean =
         STARK.containsMatchIn(titel) || (!SENDUNG.containsMatchIn(titel) && anriss.isNotEmpty() && STARK.containsMatchIn(anriss.take(300)))
 
     // Whole broadcasts („Sendung vom 9. Dezember“, „heute journal vom 9.12.2026“) count only via the title: their teaser

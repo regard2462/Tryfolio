@@ -30,19 +30,19 @@ class Fassung086NewsBranchenTest {
         ),
     )
 
-    private fun themen(titel: String, text: String = "") = NewsBranchen.themen(titel, text, werte)
+    private fun topicsOf(titel: String, text: String = "") = NewsBranchen.topicsOf(titel, text, werte)
 
-    private fun eintrag(titel: String, link: String, zeit: Long = 1_000_000L, text: String = "") =
+    private fun entryFor(titel: String, link: String, zeit: Long = 1_000_000L, text: String = "") =
         Rss.Eintrag(titel = titel, link = link, zeit = zeit, zusammenfassung = text, quelle = "Test", kategorien = setOf(Rss.Kategorie.UNTERNEHMEN))
 
     // ---- structure of the list
 
-    @Test fun kennungenSindEindeutigUndPassenZuDenTrends() {
+    @Test fun idsAreUniqueAndMatchTrends() {
         val ids = NewsBranchen.THEMEN.map { it.id }
         assertEquals(ids.size, ids.toSet().size)
         // every row of the trends has a topic, every topic with a row points to it
-        for (e in TrendListe.EINTRAEGE) assertNotNull("Thema fuer Zeile ${e.id}", NewsBranchen.thema(e.id))
-        for (t in NewsBranchen.THEMEN) if (t.trend != null) assertNotNull(t.id, TrendListe.eintrag(t.trend))
+        for (e in TrendListe.EINTRAEGE) assertNotNull("Thema fuer Zeile ${e.id}", NewsBranchen.topicOf(e.id))
+        for (t in NewsBranchen.THEMEN) if (t.trend != null) assertNotNull(t.id, TrendListe.entryFor(t.trend))
         for (t in NewsBranchen.THEMEN) if (t.trend == null) assertTrue("Name ${t.id}", t.de.isNotBlank() && t.en.isNotBlank())
         // baskets and search terms are there
         val koerbe = Themenkoerbe.KOERBE.map { it.schluessel }.toSet()
@@ -52,227 +52,227 @@ class Fassung086NewsBranchenTest {
         }
     }
 
-    @Test fun jederKorbHatEinThema() {
+    @Test fun everyBasketHasATopic() {
         for (k in Themenkoerbe.KOERBE) assertTrue("Korb ${k.schluessel}", NewsBranchen.THEMEN.any { it.korb == k.schluessel })
     }
 
     // ---- assignment via stocks
 
-    @Test fun zuordnungUeberWerteDerBranche() {
-        assertTrue("oel" in themen("Nordlichtwerke hebt die Prognose an"))
-        assertTrue("banken" in themen("Seewind Kreditbank streicht Stellen"))
-        assertTrue("metalle" in themen("Kupferberg Metalle erweitert die Mine"))
-        assertTrue("reisen" in themen("Talfahrt Reisen meldet volle Buchungen"))
+    @Test fun assignmentViaIndustryStocks() {
+        assertTrue("oel" in topicsOf("Nordlichtwerke hebt die Prognose an"))
+        assertTrue("banken" in topicsOf("Seewind Kreditbank streicht Stellen"))
+        assertTrue("metalle" in topicsOf("Kupferberg Metalle erweitert die Mine"))
+        assertTrue("reisen" in topicsOf("Talfahrt Reisen meldet volle Buchungen"))
     }
 
-    @Test fun zuordnungUeberDenAktienkorb() {
-        assertTrue("solar" in themen("Lichtstrom Systems meldet Rekordauftrag"))
+    @Test fun assignmentViaStockBasket() {
+        assertTrue("solar" in topicsOf("Lichtstrom Systems meldet Rekordauftrag"))
     }
 
-    @Test fun einWertOhneThemaGibtNichts() {
-        assertTrue(themen("Eine Meldung ohne bekannten Namen und ohne Stichwort").isEmpty())
+    @Test fun stockWithoutTopicGivesNothing() {
+        assertTrue(topicsOf("Eine Meldung ohne bekannten Namen und ohne Stichwort").isEmpty())
     }
 
-    @Test fun werteKommenAusKorbOderBranche() {
-        assertEquals(listOf("oel"), NewsBranchen.themenVon(Wert("NRDL", "Nordlichtwerke", "OEL_GAS")))
-        assertTrue("solar" in NewsBranchen.themenVon(Wert("FSLR", "Lichtstrom Systems")))
-        assertTrue(NewsBranchen.themenVon(Wert("XXXX", "Unbekannt", "")).isEmpty())
+    @Test fun stocksComeFromBasketOrIndustry() {
+        assertEquals(listOf("oel"), NewsBranchen.topicsFrom(Wert("NRDL", "Nordlichtwerke", "OEL_GAS")))
+        assertTrue("solar" in NewsBranchen.topicsFrom(Wert("FSLR", "Lichtstrom Systems")))
+        assertTrue(NewsBranchen.topicsFrom(Wert("XXXX", "Unbekannt", "")).isEmpty())
     }
 
     // ---- assignment via keywords
 
-    private fun hat(titel: String, id: String) = assertTrue("$id in: $titel", id in themen(titel))
+    private fun hasEntry(titel: String, id: String) = assertTrue("$id in: $titel", id in topicsOf(titel))
 
-    @Test fun stichwoerterDeutsch() {
-        hat("Ölpreis steigt nach Entscheidung der Opec", "oel")
-        hat("Rohöl und Erdgas werden teurer", "oel")
-        hat("Ölkonzerne melden Rekordgewinne", "oel")
-        hat("Banken zahlen höhere Dividenden", "banken")
-        hat("Rüstungskonzerne profitieren vom neuen Etat", "ruestung")
-        hat("Neue Halbleiter-Fabrik geplant", "halbleiter")
-        hat("Solarmodule werden billiger", "solar")
-        hat("Goldpreis erreicht neues Hoch", "goldminen")
-        hat("Bitcoin fällt unter eine wichtige Marke", "krypto")
-        hat("KI-Firmen bauen neue Rechenzentren", "ki")
-        hat("Kupferpreis legt kräftig zu", "metalle")
-        hat("Versicherer erwarten hohe Schäden", "versicherungen")
-        hat("Immobilienmarkt bleibt schwach", "immobilien")
-        hat("Neuer Impfstoff erhält die Zulassung", "pharma")
-        hat("Wasserstoff soll die Industrie dekarbonisieren", "wasserstoff")
-        hat("Autobauer senken die Preise für Elektroautos", "autos")
-        hat("Fluggesellschaften stocken das Angebot auf", "reisen")
-        hat("Reedereien melden volle Containerschiffe", "verkehr")
-        hat("Hackerangriff legt den Konzern lahm", "cyber")
-        hat("Raumfahrt: Neue Satelliten gestartet", "raumfahrt")
-        hat("Quantencomputer erreicht neuen Rekord", "quanten")
-        hat("Abnehmspritze treibt den Absatz", "abnehmen")
-        hat("Windkraft wächst schneller als geplant", "energie")
-        hat("Uran wird knapp, Kernkraftwerke werden gebaut", "kernenergie")
-        hat("Neue Batteriezellen senken die Kosten", "batterie")
+    @Test fun keywordsGerman() {
+        hasEntry("Ölpreis steigt nach Entscheidung der Opec", "oel")
+        hasEntry("Rohöl und Erdgas werden teurer", "oel")
+        hasEntry("Ölkonzerne melden Rekordgewinne", "oel")
+        hasEntry("Banken zahlen höhere Dividenden", "banken")
+        hasEntry("Rüstungskonzerne profitieren vom neuen Etat", "ruestung")
+        hasEntry("Neue Halbleiter-Fabrik geplant", "halbleiter")
+        hasEntry("Solarmodule werden billiger", "solar")
+        hasEntry("Goldpreis erreicht neues Hoch", "goldminen")
+        hasEntry("Bitcoin fällt unter eine wichtige Marke", "krypto")
+        hasEntry("KI-Firmen bauen neue Rechenzentren", "ki")
+        hasEntry("Kupferpreis legt kräftig zu", "metalle")
+        hasEntry("Versicherer erwarten hohe Schäden", "versicherungen")
+        hasEntry("Immobilienmarkt bleibt schwach", "immobilien")
+        hasEntry("Neuer Impfstoff erhält die Zulassung", "pharma")
+        hasEntry("Wasserstoff soll die Industrie dekarbonisieren", "wasserstoff")
+        hasEntry("Autobauer senken die Preise für Elektroautos", "autos")
+        hasEntry("Fluggesellschaften stocken das Angebot auf", "reisen")
+        hasEntry("Reedereien melden volle Containerschiffe", "verkehr")
+        hasEntry("Hackerangriff legt den Konzern lahm", "cyber")
+        hasEntry("Raumfahrt: Neue Satelliten gestartet", "raumfahrt")
+        hasEntry("Quantencomputer erreicht neuen Rekord", "quanten")
+        hasEntry("Abnehmspritze treibt den Absatz", "abnehmen")
+        hasEntry("Windkraft wächst schneller als geplant", "energie")
+        hasEntry("Uran wird knapp, Kernkraftwerke werden gebaut", "kernenergie")
+        hasEntry("Neue Batteriezellen senken die Kosten", "batterie")
     }
 
-    @Test fun stichwoerterEnglisch() {
-        hat("Oil prices jump as OPEC cuts output", "oel")
-        hat("Crude slides on demand worries", "oel")
-        hat("Banks report higher lending profits", "banken")
-        hat("Defense stocks rally on new budget", "ruestung")
-        hat("Chipmakers warn of weaker demand", "halbleiter")
-        hat("Solar installations hit a record", "solar")
-        hat("Gold hits a record as the dollar slips", "goldminen")
-        hat("Ethereum upgrade lifts crypto markets", "krypto")
-        hat("AI spending lifts cloud providers", "ki")
-        hat("Copper climbs as mines cut output", "metalle")
-        hat("Insurers brace for storm claims", "versicherungen")
-        hat("Housing market cools as mortgage rates rise", "immobilien")
-        hat("FDA approves new cancer drug", "pharma")
-        hat("Hydrogen projects get new funding", "wasserstoff")
-        hat("Carmakers cut prices on electric vehicles", "autos")
-        hat("Airlines add flights for the summer", "reisen")
-        hat("Container rates jump as shipping routes change", "verkehr")
-        hat("Ransomware attack hits a hospital group", "cyber")
-        hat("Rocket launch puts new satellites in orbit", "raumfahrt")
-        hat("Quantum computing start-up raises funds", "quanten")
-        hat("Retailers report weak holiday sales", "einzelhandel")
-        hat("Nuclear power plants get new reactors", "kernenergie")
+    @Test fun keywordsEnglish() {
+        hasEntry("Oil prices jump as OPEC cuts output", "oel")
+        hasEntry("Crude slides on demand worries", "oel")
+        hasEntry("Banks report higher lending profits", "banken")
+        hasEntry("Defense stocks rally on new budget", "ruestung")
+        hasEntry("Chipmakers warn of weaker demand", "halbleiter")
+        hasEntry("Solar installations hit a record", "solar")
+        hasEntry("Gold hits a record as the dollar slips", "goldminen")
+        hasEntry("Ethereum upgrade lifts crypto markets", "krypto")
+        hasEntry("AI spending lifts cloud providers", "ki")
+        hasEntry("Copper climbs as mines cut output", "metalle")
+        hasEntry("Insurers brace for storm claims", "versicherungen")
+        hasEntry("Housing market cools as mortgage rates rise", "immobilien")
+        hasEntry("FDA approves new cancer drug", "pharma")
+        hasEntry("Hydrogen projects get new funding", "wasserstoff")
+        hasEntry("Carmakers cut prices on electric vehicles", "autos")
+        hasEntry("Airlines add flights for the summer", "reisen")
+        hasEntry("Container rates jump as shipping routes change", "verkehr")
+        hasEntry("Ransomware attack hits a hospital group", "cyber")
+        hasEntry("Rocket launch puts new satellites in orbit", "raumfahrt")
+        hasEntry("Quantum computing start-up raises funds", "quanten")
+        hasEntry("Retailers report weak holiday sales", "einzelhandel")
+        hasEntry("Nuclear power plants get new reactors", "kernenergie")
     }
 
     // ---- false hits
 
-    private fun hatNicht(titel: String, vararg ids: String) {
-        val t = themen(titel)
+    private fun lacksKeyword(titel: String, vararg ids: String) {
+        val t = topicsOf(titel)
         for (id in ids) assertFalse("$id nicht in: $titel (war $t)", id in t)
     }
 
-    @Test fun keineFalschtreffer() {
-        hatNicht("Ölgemälde des Malers erzielt hohen Preis bei der Versteigerung", "oel")
-        hatNicht("Oil painting of the harbor sells for a record sum", "oel")
-        hatNicht("Olive oil prices drop after a good harvest", "oel")
-        hatNicht("Cooking oil recall in three states", "oel")
-        hatNicht("Coconut oil sales soar", "oel")
-        hatNicht("Parkbank wird saniert", "banken")
-        hatNicht("The river bank collapsed after heavy rain", "banken")
-        hatNicht("Potato chips maker raises prices", "halbleiter")
-        hatNicht("Solaris liefert neue Busse aus", "solar")
-        hatNicht("The solar system gets a new probe name", "solar")
-        hatNicht("Olympic gold for the relay team", "goldminen")
-        hatNicht("Goldman Sachs raises its forecast", "goldminen")
-        hatNicht("Der Hafenmeister wird ausgezeichnet, die Mieten steigen weiter im Umland", "immobilien")
-        hatNicht("Said sagt zu, Dubai kommt am Samstag", "ki")
-        hatNicht("Retail investors buy the dip", "einzelhandel")
-        hatNicht("Bitcoin mining rigs sold out", "metalle")
-        hatNicht("Kryptographie in der Schule", "krypto")
-        hatNicht("Ein Roman über Pharaonen und Pharmakologie-Studenten", "banken")
+    @Test fun noFalseHits() {
+        lacksKeyword("Ölgemälde des Malers erzielt hohen Preis bei der Versteigerung", "oel")
+        lacksKeyword("Oil painting of the harbor sells for a record sum", "oel")
+        lacksKeyword("Olive oil prices drop after a good harvest", "oel")
+        lacksKeyword("Cooking oil recall in three states", "oel")
+        lacksKeyword("Coconut oil sales soar", "oel")
+        lacksKeyword("Parkbank wird saniert", "banken")
+        lacksKeyword("The river bank collapsed after heavy rain", "banken")
+        lacksKeyword("Potato chips maker raises prices", "halbleiter")
+        lacksKeyword("Solaris liefert neue Busse aus", "solar")
+        lacksKeyword("The solar system gets a new probe name", "solar")
+        lacksKeyword("Olympic gold for the relay team", "goldminen")
+        lacksKeyword("Goldman Sachs raises its forecast", "goldminen")
+        lacksKeyword("Der Hafenmeister wird ausgezeichnet, die Mieten steigen weiter im Umland", "immobilien")
+        lacksKeyword("Said sagt zu, Dubai kommt am Samstag", "ki")
+        lacksKeyword("Retail investors buy the dip", "einzelhandel")
+        lacksKeyword("Bitcoin mining rigs sold out", "metalle")
+        lacksKeyword("Kryptographie in der Schule", "krypto")
+        lacksKeyword("Ein Roman über Pharaonen und Pharmakologie-Studenten", "banken")
     }
 
-    @Test fun wortgrenzen() {
+    @Test fun wordBoundaries() {
         // "oil" in "boil", "AI" in "RAIN", "bank" in "embankment" do not count
-        hatNicht("Boil water notice for the whole town", "oel")
-        hatNicht("Heavy RAIN expected on Friday", "ki")
-        hatNicht("Embankment repairs finish early", "banken")
-        hatNicht("Said Ali traveled to Paris", "ki")
+        lacksKeyword("Boil water notice for the whole town", "oel")
+        lacksKeyword("Heavy RAIN expected on Friday", "ki")
+        lacksKeyword("Embankment repairs finish early", "banken")
+        lacksKeyword("Said Ali traveled to Paris", "ki")
     }
 
     // ---- upper and lower case, ordinary words as company names
 
-    @Test fun kuerzelBleibenGrossgeschrieben() {
-        hatNicht("Ban Ki-moon besucht die Hauptstadt", "ki")
-        hatNicht("Der ev. Kirchenkreis lädt ein", "autos")
-        hatNicht("Ai Weiwei zeigt neue Arbeiten", "ki")
-        hat("Neue KI-Chips für Rechenzentren", "ki")
-        hat("Why AI stocks keep rising", "ki")
-        hat("EVs gain share in Europe", "autos")
-        hat("BTC steigt über 100.000 Dollar", "krypto")
+    @Test fun tickersStayUppercase() {
+        lacksKeyword("Ban Ki-moon besucht die Hauptstadt", "ki")
+        lacksKeyword("Der ev. Kirchenkreis lädt ein", "autos")
+        lacksKeyword("Ai Weiwei zeigt neue Arbeiten", "ki")
+        hasEntry("Neue KI-Chips für Rechenzentren", "ki")
+        hasEntry("Why AI stocks keep rising", "ki")
+        hasEntry("EVs gain share in Europe", "autos")
+        hasEntry("BTC steigt über 100.000 Dollar", "krypto")
     }
 
-    @Test fun gewoehnlicheWoerterAlsFirmennamen() {
-        hatNicht("The price target was raised for the whole sector", "einzelhandel")
-        hat("Target opens new stores, shares rise", "einzelhandel")
-        hat("Target Corp raises guidance for the year", "einzelhandel")
+    @Test fun ordinaryWordsAsCompanyNames() {
+        lacksKeyword("The price target was raised for the whole sector", "einzelhandel")
+        hasEntry("Target opens new stores, shares rise", "einzelhandel")
+        hasEntry("Target Corp raises guidance for the year", "einzelhandel")
         // without company reference and without topic word the name does not count
-        hatNicht("Target als Ziel der Gespräche genannt", "einzelhandel")
+        lacksKeyword("Target als Ziel der Gespräche genannt", "einzelhandel")
     }
 
-    @Test fun trennzeichenInNamenGeltenGleich() {
-        hat("Nordwind-Reederei meldet volle Schiffe", "verkehr")
-        hat("Nordwind Reederei meldet volle Schiffe", "verkehr")
-        hat("Seehafen.com steigert den Umsatz", "verkehr")
-        hat("Seehafen com steigert den Umsatz", "verkehr")
-        hat("Brand'sche Kreditbank zahlt Dividende", "banken")
-        hat("Brand’sche Kreditbank zahlt Dividende", "banken")
+    @Test fun separatorsInNamesCountAsEqual() {
+        hasEntry("Nordwind-Reederei meldet volle Schiffe", "verkehr")
+        hasEntry("Nordwind Reederei meldet volle Schiffe", "verkehr")
+        hasEntry("Seehafen.com steigert den Umsatz", "verkehr")
+        hasEntry("Seehafen com steigert den Umsatz", "verkehr")
+        hasEntry("Brand'sche Kreditbank zahlt Dividende", "banken")
+        hasEntry("Brand’sche Kreditbank zahlt Dividende", "banken")
         // word boundaries: a part of the name inside another word does not count
-        hatNicht("Die Nordwindreederei-Fans feiern", "verkehr")
-        hatNicht("Seehafenmeister com", "verkehr")
+        lacksKeyword("Die Nordwindreederei-Fans feiern", "verkehr")
+        lacksKeyword("Seehafenmeister com", "verkehr")
     }
 
-    @Test fun branchenphaseVerweistAufEinThema() {
+    @Test fun industryPhaseRefersToATopic() {
         for (r in Branchenphase.REGIONEN) for (e in r.liste) {
-            val id = NewsBranchen.themaFuerBranche(e.symbol)
-            if (id != null) assertNotNull(e.symbol, NewsBranchen.thema(id))
+            val id = NewsBranchen.topicForSector(e.symbol)
+            if (id != null) assertNotNull(e.symbol, NewsBranchen.topicOf(id))
         }
         // all US industries have a topic, the oil ETFs of all regions point to oil
-        for (e in Branchenphase.USA) assertNotNull(e.symbol, NewsBranchen.themaFuerBranche(e.symbol))
-        for (s in listOf("XLE", "EXH1.DE", "IXC", "XEG.TO", "1618.T")) assertEquals(s, "oel", NewsBranchen.themaFuerBranche(s))
-        assertNull(NewsBranchen.themaFuerBranche("GIBTESNICHT"))
+        for (e in Branchenphase.USA) assertNotNull(e.symbol, NewsBranchen.topicForSector(e.symbol))
+        for (s in listOf("XLE", "EXH1.DE", "IXC", "XEG.TO", "1618.T")) assertEquals(s, "oel", NewsBranchen.topicForSector(s))
+        assertNull(NewsBranchen.topicForSector("GIBTESNICHT"))
     }
 
-    @Test fun kleinGeschriebeneKatalogNamen() {
-        hat("Thyssenkrupp baut Stellen ab", "industrie")
-        hat("thyssenkrupp meldet Auftragseingang", "industrie")
+    @Test fun lowercaseCatalogNames() {
+        hasEntry("Thyssenkrupp baut Stellen ab", "industrie")
+        hasEntry("thyssenkrupp meldet Auftragseingang", "industrie")
     }
 
-    @Test fun schuerferIstNichtGleichFalsch() {
-        hat("Bitcoin miners expand their farms", "krypto")
-        hatNicht("Bitcoin miners expand their farms", "metalle")
-        hatNicht("Kryptographie und Zahlentheorie für Anfänger", "krypto")
-        hatNicht("Olive oil prices drop after a good harvest", "oel")
-        hat("Gold miners rally as copper climbs", "metalle")
+    @Test fun minerIsNotAutomaticallyWrong() {
+        hasEntry("Bitcoin miners expand their farms", "krypto")
+        lacksKeyword("Bitcoin miners expand their farms", "metalle")
+        lacksKeyword("Kryptographie und Zahlentheorie für Anfänger", "krypto")
+        lacksKeyword("Olive oil prices drop after a good harvest", "oel")
+        hasEntry("Gold miners rally as copper climbs", "metalle")
     }
 
-    @Test fun gemeinsamerAnfangDerNamenMachtKeinThema() {
+    @Test fun sharedNamePrefixMakesNoTopic() {
         // Nordlichtwerke belongs to oil, a title with "Nordlicht" alone (different word stem) does not
-        hatNicht("Das Nordlicht ist in dieser Nacht gut zu sehen", "oel")
+        lacksKeyword("Das Nordlicht ist in dieser Nacht gut zu sehen", "oel")
     }
 
     // ---- teaser
 
-    @Test fun anrissZaehltErstAbZweiVerschiedenenWoertern() {
-        assertFalse("oel" in themen("Markt aktuell", "Ein Händler sprach über den Ölpreis."))
-        assertTrue("oel" in themen("Markt aktuell", "Der Ölpreis und das Erdgas bestimmen die Stimmung."))
+    @Test fun teaserCountsOnlyFromTwoDifferentWords() {
+        assertFalse("oel" in topicsOf("Markt aktuell", "Ein Händler sprach über den Ölpreis."))
+        assertTrue("oel" in topicsOf("Markt aktuell", "Der Ölpreis und das Erdgas bestimmen die Stimmung."))
         // the same word twice is one word
-        assertFalse("oel" in themen("Markt aktuell", "Ölpreis hier, Ölpreis dort."))
+        assertFalse("oel" in topicsOf("Markt aktuell", "Ölpreis hier, Ölpreis dort."))
     }
 
     // ---- list, counting, duplicates
 
-    @Test fun zaehlungMitDuplikaten() {
+    @Test fun countingWithDuplicates() {
         val jetzt = 10_000_000_000L
         val liste = listOf(
-            eintrag("Ölpreis steigt kräftig nach Opec-Beschluss", "https://a.example/1", jetzt),
+            entryFor("Ölpreis steigt kräftig nach Opec-Beschluss", "https://a.example/1", jetzt),
             // same news from a second feed
-            eintrag("Ölpreis steigt kräftig nach Opec-Beschluss", "https://b.example/9", jetzt - 1000).copy(quelle = "Zweiter Feed"),
-            eintrag("Banken streichen die Dividende nicht", "https://a.example/2", jetzt),
-            eintrag("Wetter am Wochenende wechselhaft", "https://a.example/3", jetzt),
+            entryFor("Ölpreis steigt kräftig nach Opec-Beschluss", "https://b.example/9", jetzt - 1000).copy(quelle = "Zweiter Feed"),
+            entryFor("Banken streichen die Dividende nicht", "https://a.example/2", jetzt),
+            entryFor("Wetter am Wochenende wechselhaft", "https://a.example/3", jetzt),
         )
-        val z = NewsBranchenListe.zaehlen(liste, werte)
+        val z = NewsBranchenListe.countThem(liste, werte)
         assertEquals(1, z["oel"])
         assertEquals(1, z["banken"])
         assertNull(z["quanten"])
     }
 
-    @Test fun briefeUndBlogsZaehlenNichtWieUnterAlle() {
+    @Test fun lettersAndBlogsDoNotCountLikeUnderAll() {
         val brief = Rss.Eintrag(titel = "Ölpreis im Rückblick", link = "https://c.example/1", zeit = 5L, kategorien = setOf(Rss.Kategorie.BRIEFE))
-        assertEquals(0, NewsBranchenListe.zaehlen(listOf(brief), werte)["oel"] ?: 0)
+        assertEquals(0, NewsBranchenListe.countThem(listOf(brief), werte)["oel"] ?: 0)
     }
 
-    @Test fun leeresThemaGibtKeineMeldungen() {
-        val liste = listOf(eintrag("Ölpreis steigt", "https://a.example/1"), eintrag("Banken im Plus", "https://a.example/2"))
-        assertTrue(NewsBranchenListe.eintraege(liste, "quanten", werte).isEmpty())
-        assertEquals(1, NewsBranchenListe.eintraege(liste, "oel", werte).size)
+    @Test fun emptyTopicGivesNoNews() {
+        val liste = listOf(entryFor("Ölpreis steigt", "https://a.example/1"), entryFor("Banken im Plus", "https://a.example/2"))
+        assertTrue(NewsBranchenListe.listEntries(liste, "quanten", werte).isEmpty())
+        assertEquals(1, NewsBranchenListe.listEntries(liste, "oel", werte).size)
         assertEquals("Keine Nachrichten zu Quanten", NewsBranchenTexte.t(true, "bn.leer", "Quanten"))
         assertEquals("No news about Quantum", NewsBranchenTexte.t(false, "bn.leer", "Quantum"))
     }
 
-    @Test fun deutscheUndEnglischeTexteHabenDieselbenSchluessel() {
+    @Test fun germanAndEnglishTextsHaveSameKeys() {
         for (k in listOf("bn.pille", "bn.titel", "bn.alle", "bn.zeile", "bn.leer")) {
             assertTrue(k, NewsBranchenTexte.t(true, k, "x") != k)
             assertTrue(k, NewsBranchenTexte.t(false, k, "x") != k)
@@ -281,19 +281,19 @@ class Fassung086NewsBranchenTest {
 
     // ---- fetch
 
-    @Test fun abrufRegeln() {
+    @Test fun fetchRules() {
         val jetzt = 100_000_000L
-        assertTrue(BrancheNachrichten.darfHolen(jetzt, null, 0L))
-        assertFalse("nach Fehler Pause", BrancheNachrichten.darfHolen(jetzt, jetzt - 1_000L, 0L))
-        assertTrue(BrancheNachrichten.darfHolen(jetzt, jetzt - BrancheNachrichten.FEHLER_PAUSE_MS - 1, 0L))
-        assertFalse("nach 403 oder 429 gesperrt", BrancheNachrichten.darfHolen(jetzt, null, jetzt + BrancheNachrichten.SPERRE_MS))
+        assertTrue(BrancheNachrichten.mayFetch(jetzt, null, 0L))
+        assertFalse("nach Fehler Pause", BrancheNachrichten.mayFetch(jetzt, jetzt - 1_000L, 0L))
+        assertTrue(BrancheNachrichten.mayFetch(jetzt, jetzt - BrancheNachrichten.FEHLER_PAUSE_MS - 1, 0L))
+        assertFalse("nach 403 oder 429 gesperrt", BrancheNachrichten.mayFetch(jetzt, null, jetzt + BrancheNachrichten.SPERRE_MS))
     }
 
-    @Test fun abrufAdresseTraegtNurDieSuchbegriffe() {
-        val a = BrancheNachrichten.adresse("oel", true)!!
+    @Test fun fetchUrlCarriesOnlySearchTerms() {
+        val a = BrancheNachrichten.addressFrom("oel", true)!!
         assertTrue(a.startsWith("https://news.google.com/rss/search?q="))
         assertTrue(a.contains("when%3A30d") || a.contains("when:30d"))
         assertFalse(a.contains("@"))
-        assertNull(BrancheNachrichten.adresse("gibtesnicht", true))
+        assertNull(BrancheNachrichten.addressFrom("gibtesnicht", true))
     }
 }

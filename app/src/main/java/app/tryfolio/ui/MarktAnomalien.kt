@@ -28,61 +28,61 @@ import app.tryfolio.engine.MarktSchlagen
 // dashed line: weaker afterwards) and the means as bars. A finger on the scatter plot shows the
 // nearest pattern with its values. Calculation in engine/Anomalien.kt; without a readable file the building block is dropped.
 @Composable
-internal fun MarktAnomalien() {
+internal fun MarketAnomalies() {
     val datei = remember { Anomalien.datei } ?: return
-    val a = remember(datei) { Anomalien.auswerten(datei.signale) } ?: return
+    val a = remember(datei) { Anomalien.evaluate(datei.signale) } ?: return
     val signal = LocalSignal.current
     val bezug = Kategorie.blau
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     var gewaehlt by remember(datei) { mutableStateOf<Anomalien.Signal?>(null) }
-    MarktBaustein(
+    MarketBlock(
         MarktSchlagen.Baustein.ANOMALIEN, Fmt.pct(a.rueckgang, 0), signal.down,
         satzWerte = listOf(Fmt.num(a.anzahl.toDouble(), 0), Fmt.num(a.schwaecher.toDouble(), 0)),
         infoWerte = listOf(Fmt.num(MarktSchlagen.MUSTER_ANZAHL.wert, 0), Fmt.pct(MarktSchlagen.MUSTER_DANACH.wert, 0), Fmt.pct(MarktSchlagen.MUSTER_DAVOR.wert, 0)),
     ) {
-        AnomalienStreubild(datei.signale, gewaehlt) { gewaehlt = it }
+        AnomalyScatterPlot(datei.signale, gewaehlt) { gewaehlt = it }
         Spacer(Modifier.height(8.dp))
         val g = gewaehlt
         Text(
-            if (g == null) marktText("anomalien.alle") else marktText("anomalien.signal", g.name, g.autoren, g.jahr.toString()),
+            if (g == null) beatMarketText("anomalien.alle") else beatMarketText("anomalien.signal", g.name, g.autoren, g.jahr.toString()),
             style = MaterialTheme.typography.labelMedium, color = grau,
         )
         val studie = g?.studie ?: a.studie
         val zwischen = if (g != null) g.zwischen else a.zwischen
         val danach = g?.danach ?: a.danach
         val max = maxOf(studie, zwischen ?: 0.0, danach, 1e-9)
-        LageBalkenZeile(marktText("anomalien.studie"), Fmt.pct(studie, 2), studie / max, bezug, null)
-        zwischen?.let { LageBalkenZeile(marktText("anomalien.zwischen"), Fmt.pct(it, 2), it / max, MaterialTheme.colorScheme.onSurface, null) }
-        LageBalkenZeile(marktText("anomalien.danach"), Fmt.pct(danach, 2), danach / max, if (danach < studie) signal.down else signal.up, null)
+        SituationBarRow(beatMarketText("anomalien.studie"), Fmt.pct(studie, 2), studie / max, bezug, null)
+        zwischen?.let { SituationBarRow(beatMarketText("anomalien.zwischen"), Fmt.pct(it, 2), it / max, MaterialTheme.colorScheme.onSurface, null) }
+        SituationBarRow(beatMarketText("anomalien.danach"), Fmt.pct(danach, 2), danach / max, if (danach < studie) signal.down else signal.up, null)
         val stil = MaterialTheme.typography.bodySmall
-        Text(marktText("anomalien.grundlage", datei.bis.take(4)), style = stil, color = grau, modifier = Modifier.padding(top = 6.dp))
+        Text(beatMarketText("anomalien.grundlage", datei.bis.take(4)), style = stil, color = grau, modifier = Modifier.padding(top = 6.dp))
     }
-    Trennlinie()
+    SeparatorLine()
 }
 
 // Scatter plot: to the right the monthly return in the study, upwards that after publication, both on the same
 // scale. On the dashed line the return would have stayed the same. The axis names are outside the area.
 @Composable
-private fun AnomalienStreubild(signale: List<Anomalien.Signal>, gewaehlt: Anomalien.Signal?, onWahl: (Anomalien.Signal?) -> Unit) {
+private fun AnomalyScatterPlot(signale: List<Anomalien.Signal>, gewaehlt: Anomalien.Signal?, onWahl: (Anomalien.Signal?) -> Unit) {
     val signal = LocalSignal.current
     val linie = MaterialTheme.colorScheme.outlineVariant
     val schrift = MaterialTheme.colorScheme.onSurfaceVariant
     val klein = MaterialTheme.typography.labelSmall.copy(color = schrift)
     val messer = rememberTextMeasurer()
-    val (lo, hi) = remember(signale) { Anomalien.spanne(signale) }
-    val achseX = marktText("anomalien.studie")
-    val achseY = marktText("anomalien.danach")
-    val gleich = marktText("anomalien.gleich")
+    val (lo, hi) = remember(signale) { Anomalien.spreadOf(signale) }
+    val achseX = beatMarketText("anomalien.studie")
+    val achseY = beatMarketText("anomalien.danach")
+    val gleich = beatMarketText("anomalien.gleich")
     val randDp = 18.dp
     val rand = with(androidx.compose.ui.platform.LocalDensity.current) { randDp.toPx() }
     Canvas(
-        Modifier.fillMaxWidth().aspectRatio(1.5f).fingerLesen(signale) { p, groesse ->
+        Modifier.fillMaxWidth().aspectRatio(1.5f).fingerScrub(signale) { p, groesse ->
             val hoehe = groesse.height - 2 * rand
             onWahl(
                 if (p != null && hoehe > 0 && groesse.width > 0) {
                     val x = lo + (hi - lo) * (p.x / groesse.width)
                     val y = hi - (hi - lo) * ((p.y - rand) / hoehe)
-                    Anomalien.naechstes(signale, x, y, groesse.width.toDouble() / hoehe)
+                    Anomalien.nearestSignal(signale, x, y, groesse.width.toDouble() / hoehe)
                 } else null,
             )
         },
@@ -108,7 +108,7 @@ private fun AnomalienStreubild(signale: List<Anomalien.Signal>, gewaehlt: Anomal
         drawText(tX, topLeft = Offset((size.width - tX.size.width).coerceAtLeast(0f), size.height - tX.size.height))
     }
     // Legend instead of floating text: colours of the dots and the dashed line
-    LegendeLeiste(
+    LegendBar(
         listOf(
             LegendeEintrag(app.tryfolio.i18n.DiagrammTexte.t("an.staerker"), signal.up),
             LegendeEintrag(app.tryfolio.i18n.DiagrammTexte.t("an.schwaecher"), signal.down),

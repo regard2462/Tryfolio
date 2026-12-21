@@ -63,14 +63,14 @@ object NamenDe {
     )
 
     // A name of the government or seat distribution in German; null if no exact hit
-    fun partei(en: String, a3: String): String? {
+    fun germanPartyName(en: String, a3: String): String? {
         PARTEIEN["$a3|$en"]?.let { return it }
         // Federal and party alliance of India: "NDA (BJP, ...)"
         if (a3 == "IND" && en.startsWith("NDA")) {
             val inhalt = en.substringAfter('(', "").substringBeforeLast(')', "")
             return "Nationale Demokratische Allianz (NDA)" + if (inhalt.isNotBlank()) ": $inhalt" else ""
         }
-        return parteiMuster(en)
+        return partyPattern(en)
     }
 
     // General rule for names of the form "<adjective> Party" with optional abbreviation: "Social Democratic Party (SPD)" becomes
@@ -85,7 +85,7 @@ object NamenDe {
     )
     private val PARTEI_MUSTER = Regex("^(.+?) Party(?: \\((.*)\\))?$")
 
-    private fun parteiMuster(en: String): String? {
+    private fun partyPattern(en: String): String? {
         val m = PARTEI_MUSTER.matchEntire(en) ?: return null
         val de = PARTEI_ADJEKTIV[m.groupValues[1]] ?: return null
         val kern = when (de) {
@@ -114,18 +114,18 @@ object NamenDe {
         "Supreme Court of the Union" to "Oberster Gerichtshof der Union",
     )
 
-    fun gericht(en: String, a3: String, landEn: String, landDe: String): String? {
+    fun germanCourtName(en: String, a3: String, landEn: String, landDe: String): String? {
         if (a3 == "CHE" && en == "Federal Supreme Court") return "Bundesgericht"
         GERICHTE[en]?.let { return it }
-        landMuster(en, "Supreme Court of ", landEn, landDe, "Oberster Gerichtshof von ")?.let { return it }
-        landMuster(en, "Court of Appeal of ", landEn, landDe, "Berufungsgericht von ")?.let { return it }
-        landMuster(en, "High Court of ", landEn, landDe, "Hoher Gerichtshof von ")?.let { return it }
-        landMuster(en, "Constitutional Court of ", landEn, landDe, "Verfassungsgericht von ")?.let { return it }
+        countryPattern(en, "Supreme Court of ", landEn, landDe, "Oberster Gerichtshof von ")?.let { return it }
+        countryPattern(en, "Court of Appeal of ", landEn, landDe, "Berufungsgericht von ")?.let { return it }
+        countryPattern(en, "High Court of ", landEn, landDe, "Hoher Gerichtshof von ")?.let { return it }
+        countryPattern(en, "Constitutional Court of ", landEn, landDe, "Verfassungsgericht von ")?.let { return it }
         return null
     }
 
     // "<prefix><country in English>" becomes "<German prefix><country in German>"; only for the country of the sheet
-    private fun landMuster(en: String, praefix: String, landEn: String, landDe: String, deutsch: String): String? {
+    private fun countryPattern(en: String, praefix: String, landEn: String, landDe: String, deutsch: String): String? {
         if (!en.startsWith(praefix) || landEn.isBlank() || landDe.isBlank()) return null
         val rest = en.removePrefix(praefix).removePrefix("the ")
         return if (rest.equals(landEn, ignoreCase = true)) deutsch + landDe else null
@@ -194,19 +194,19 @@ object NamenDe {
     private val BOERSE = Regex("""^([A-Z][A-Za-zäöüé]+) (Stock|Securities) Exchange( Ltd\.?| Limited)?$""")
 
     // Name of an authority in German. landessprache: name in the national language from the file (German in the German-speaking area)
-    fun behoerde(en: String, a3: String, a2: String, landessprache: String?, landEn: String, landDe: String): String? {
+    fun authorityOf(en: String, a3: String, a2: String, landessprache: String?, landEn: String, landDe: String): String? {
         if (a3 in DEUTSCHSPRACHIG && !landessprache.isNullOrBlank()) return landessprache
         // The translation "US-Boersenaufsicht" applies only to the American SEC, not to regulators of the same name in other countries
         if (en == "Securities and Exchange Commission" && a3 != "USA") return "Wertpapier- und Börsenaufsicht"
         BEHOERDEN[en]?.let { return it }
-        for ((e, d) in LAND_PRAEFIXE) landMuster(en, e, landEn, landDe, d)?.let { return it }
+        for ((e, d) in LAND_PRAEFIXE) countryPattern(en, e, landEn, landDe, d)?.let { return it }
         MINISTERIUM.matchEntire(en)?.let { m ->
             val fach = MINISTERIEN[m.groupValues[2]]
             if (fach != null) return fach
         }
         BOERSE.matchEntire(en)?.let { m ->
             val ort = m.groupValues[1]
-            val land = landDe.takeIf { it.isNotBlank() && a2.isNotBlank() && LaenderAdjektive.passt(ort.lowercase(), a2) }
+            val land = landDe.takeIf { it.isNotBlank() && a2.isNotBlank() && LaenderAdjektive.fitsTo(ort.lowercase(), a2) }
             return "Börse " + (land ?: ort)
         }
         return null
@@ -236,16 +236,16 @@ object NamenDe {
     )
 
     // The country with German names and, where the file names none, with the finance ministry
-    fun land(l: LaenderPolitik.Land, a3: String, a2: String, landEn: String, landDe: String): LaenderPolitik.Land {
+    fun countryOf(l: LaenderPolitik.Land, a3: String, a2: String, landEn: String, landDe: String): LaenderPolitik.Land {
         fun t(x: LaenderPolitik.Text, de: String?): LaenderPolitik.Text = if (de == null || x.de != x.en) x else LaenderPolitik.Text(de, x.en)
         val parlament = l.parlament?.let { p ->
-            val parteien = p.parteien.map { x -> LaenderPolitik.Partei(t(x.name, partei(x.name.en, a3)), x.sitze, x.regierung) }
+            val parteien = p.parteien.map { x -> LaenderPolitik.Partei(t(x.name, germanPartyName(x.name.en, a3)), x.sitze, x.regierung) }
             LaenderPolitik.Parlament(p.name, p.kammern, p.parteiKammer, parteien, p.parteiStand)
         }
-        val gerichtDe = l.gericht?.let { g -> t(g, gericht(g.en, a3, landEn, landDe)) }
+        val gerichtDe = l.gericht?.let { g -> t(g, germanCourtName(g.en, a3, landEn, landDe)) }
         val behoerden = ArrayList<LaenderPolitik.Behoerde>()
         for (b in l.behoerden) {
-            val de = behoerde(b.name.en, a3, a2, b.landessprache, landEn, landDe)
+            val de = authorityOf(b.name.en, a3, a2, b.landessprache, landEn, landDe)
             behoerden += LaenderPolitik.Behoerde(b.art, t(b.name, de), b.landessprache, b.kuerzel, b.url, b.leitung, b.unabhaengig)
         }
         if (behoerden.none { it.art == LaenderPolitik.Art.FINANZMINISTERIUM }) {
@@ -262,7 +262,7 @@ object NamenDe {
     private fun norm(s: String): String = buildString { for (c in s.lowercase()) if (c in 'a'..'z' || c in '0'..'9') append(c) }
 
     // Names under which a government may appear in the seat distribution: the name without parentheses and the abbreviations in the parentheses
-    private fun kandidaten(regierung: String): Set<String> {
+    private fun candidatesFor(regierung: String): Set<String> {
         val aus = HashSet<String>()
         aus += norm(regierung.replace(Regex("""\(.*?\)"""), ""))
         Regex("""\(([^)]*)\)""").findAll(regierung).forEach { m -> m.groupValues[1].split(',', '/').forEach { aus += norm(it) } }
@@ -270,10 +270,10 @@ object NamenDe {
     }
 
     // Does the party of the seat distribution belong to the government (same name, same abbreviation or the government's name is in the name)?
-    fun regiert(partei: String, regierung: String): Boolean {
+    fun isInGovernment(partei: String, regierung: String): Boolean {
         val n = norm(partei)
         val kuerzel = Regex("""\(([^)]*)\)""").findAll(partei).map { norm(it.groupValues[1]) }.toSet()
-        for (c in kandidaten(regierung)) {
+        for (c in candidatesFor(regierung)) {
             if (n == c || c in kuerzel) return true
             if (c.length >= 4 && n.contains(c)) return true
         }
@@ -283,7 +283,7 @@ object NamenDe {
     // ------------------------------------------------------------ Election dates
 
     // Last possible day of a date (day, month or year); null for unreadable text
-    fun spaetestens(tag: String): LocalDate? = runCatching {
+    fun latestElectionDate(tag: String): LocalDate? = runCatching {
         when (tag.length) {
             4 -> LocalDate.of(tag.toInt(), 12, 31)
             7 -> YearMonth.parse(tag).atEndOfMonth()
@@ -292,29 +292,29 @@ object NamenDe {
     }.getOrNull()
 
     // US midterm and presidential election: Tuesday after the first Monday in November (2 U.S.C. 7, 3 U.S.C. 1)
-    fun usWahltag(jahr: Int): LocalDate {
+    fun usElectionDay(jahr: Int): LocalDate {
         var d = LocalDate.of(jahr, 11, 1)
         while (d.dayOfWeek != DayOfWeek.MONDAY) d = d.plusDays(1)
         return d.plusDays(1)
     }
 
     // Date as of today: a past date is called "Letzte Wahl"; for the US (fixed rule) the next one follows.
-    fun wahl(w: LaenderPolitik.Wahl, a3: String, heute: LocalDate): LaenderPolitik.Wahl {
+    fun choiceOf(w: LaenderPolitik.Wahl, a3: String, heute: LocalDate): LaenderPolitik.Wahl {
         var tag = w.tag
-        if (a3 == "USA" && tag.length == 7 && tag.endsWith("-11")) tag = usWahltag(tag.take(4).toInt()).toString()
-        val ende = spaetestens(tag) ?: return w
+        if (a3 == "USA" && tag.length == 7 && tag.endsWith("-11")) tag = usElectionDay(tag.take(4).toInt()).toString()
+        val ende = latestElectionDate(tag) ?: return w
         if (!ende.isBefore(heute)) return LaenderPolitik.Wahl(w.name, tag)
         if (a3 == "USA") {
             var j = tag.take(4).toInt()
-            var n = usWahltag(j)
-            while (n.isBefore(heute)) { j += 2; n = usWahltag(j) }
+            var n = usElectionDay(j)
+            while (n.isBefore(heute)) { j += 2; n = usElectionDay(j) }
             return LaenderPolitik.Wahl(w.name, n.toString(), vorbei = false, vorher = tag)
         }
         return LaenderPolitik.Wahl(w.name, tag, vorbei = true)
     }
 
     // Day of an election according to the seat distribution (ISO strings), otherwise null: then the seat distribution is no longer correct
-    fun neuereWahl(w: LaenderPolitik.Wahl?, parteiStand: String?): String? {
+    fun newerElection(w: LaenderPolitik.Wahl?, parteiStand: String?): String? {
         if (w == null) return null
         val t = w.vorher ?: w.tag.takeIf { w.vorbei } ?: return null
         return if (parteiStand == null || t > parteiStand) t else null

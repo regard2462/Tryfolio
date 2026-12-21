@@ -10,7 +10,7 @@ import app.tryfolio.data.Range
 import app.tryfolio.engine.TagesAchse
 import app.tryfolio.ui.Fmt
 import app.tryfolio.ui.PriceChart
-import app.tryfolio.ui.PriceChartRand
+import app.tryfolio.ui.PriceChartMargin
 import app.tryfolio.ui.TAGES_MINDEST_ANTEIL
 import app.tryfolio.ui.dayAxis
 import org.junit.Test
@@ -21,18 +21,18 @@ import kotlin.math.sin
 
 /*
  * Intraday chart 1T of an exchange with a lunch break (made-up prices at two-minute intervals, sessions 9:00 to 11:30 and 12:30 to 15:30
- * Tokyo local time). ohnePause shows the axis with the break as free space (line interrupted), mitPause the compressed axis with a
+ * Tokyo local time). ohnePause shows the axis with the break as free space (line interrupted), withHalt the compressed axis with a
  * continuous line.
  */
 class HandelspauseBildTest : BildTestBasis() {
     private val zone = ZoneId.of("Asia/Tokyo")
     private val tag = LocalDate.of(2026, 11, 4)
-    private fun zeit(h: Int, m: Int): Long = tag.atTime(LocalTime.of(h, m)).atZone(zone).toInstant().toEpochMilli()
+    private fun timeOf(h: Int, m: Int): Long = tag.atTime(LocalTime.of(h, m)).atZone(zone).toInstant().toEpochMilli()
 
-    private fun reihe(): List<Candle> {
+    private fun seriesOf(): List<Candle> {
         val l = ArrayList<Candle>()
         var i = 0
-        for ((von, bis) in listOf(zeit(9, 0) to zeit(11, 30), zeit(12, 30) to zeit(15, 30))) {
+        for ((von, bis) in listOf(timeOf(9, 0) to timeOf(11, 30), timeOf(12, 30) to timeOf(15, 30))) {
             var t = von
             while (t <= bis) {
                 val p = 1500.0 + 0.2 * i + 14 * sin(i / 14.0) + 5 * sin(i / 3.3)
@@ -43,27 +43,27 @@ class HandelspauseBildTest : BildTestBasis() {
     }
 
     @Composable
-    private fun Chart(achse: TagesAchse?, kerzen: List<Candle>) {
+    private fun ChartScene(achse: TagesAchse?, kerzen: List<Candle>) {
         androidx.compose.foundation.layout.Column {
             PriceChart(
                 candles = kerzen, modifier = Modifier.fillMaxWidth().height(210.dp), baseline = kerzen.first().close, domain = achse,
                 preisText = { Fmt.num(it, 2) }, padOben = 8.dp, mindestAnteil = TAGES_MINDEST_ANTEIL,
             )
-            PriceChartRand(kerzen, domain = achse)
+            PriceChartMargin(kerzen, domain = achse)
         }
     }
 
     @Test
-    fun ohnePause() {
-        val k = reihe()
-        val a = dayAxis(Range.D1, zeit(9, 0), zeit(15, 30), k, zeit(18, 0), null)
-        aufnehmen("chart_1t_pause_ohne", Varianten.ohneSchrift) { Chart(a, k) }
+    fun withoutHalt() {
+        val k = seriesOf()
+        val a = dayAxis(Range.D1, timeOf(9, 0), timeOf(15, 30), k, timeOf(18, 0), null)
+        capture("chart_1t_pause_ohne", Varianten.ohneSchrift) { ChartScene(a, k) }
     }
 
     @Test
-    fun mitPause() {
-        val k = reihe()
-        val a = dayAxis(Range.D1, zeit(9, 0), zeit(15, 30), k, zeit(18, 0), "9064.T")
-        aufnehmen("chart_1t_pause_mit", Varianten.ohneSchrift) { Chart(a, k) }
+    fun withHalt() {
+        val k = seriesOf()
+        val a = dayAxis(Range.D1, timeOf(9, 0), timeOf(15, 30), k, timeOf(18, 0), "9064.T")
+        capture("chart_1t_pause_mit", Varianten.ohneSchrift) { ChartScene(a, k) }
     }
 }

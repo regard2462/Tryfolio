@@ -10,7 +10,7 @@ object PopulaerKurzname {
 
     // Versions of a name, longest first: the passed versions (full name, without legal form) and then
     // the last one without general end words. A one-word name stays as it is.
-    fun kandidaten(fassungen: List<String>): List<String> {
+    fun candidatesFor(fassungen: List<String>): List<String> {
         val aus = LinkedHashSet<String>()
         fassungen.map { it.trim() }.filter { it.isNotEmpty() }.forEach { aus += it }
         var n = aus.lastOrNull().orEmpty()
@@ -25,9 +25,9 @@ object PopulaerKurzname {
     }
 
     // The longest version that fits; null if none fits.
-    fun waehlen(kandidaten: List<String>, passt: (String) -> Boolean): String? = kandidaten.firstOrNull(passt)
+    fun pickFrom(kandidaten: List<String>, passt: (String) -> Boolean): String? = kandidaten.firstOrNull(passt)
 
     // Grid only if every security has a fitting version; otherwise „Beliebt“ is shown as a list with one row per security.
-    fun alsRaster(namen: List<List<String>>, passt: (String) -> Boolean): Boolean =
-        namen.isNotEmpty() && namen.all { waehlen(it, passt) != null }
+    fun showAsGrid(namen: List<List<String>>, passt: (String) -> Boolean): Boolean =
+        namen.isNotEmpty() && namen.all { pickFrom(it, passt) != null }
 }

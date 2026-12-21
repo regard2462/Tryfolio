@@ -60,17 +60,17 @@ import kotlin.math.min
 // Targets of the cards and tables; karte provides the country names
 internal class LageZiele(val tippen: (LageTipp) -> Unit, val karte: GlobusKarte?, val state: app.tryfolio.AppState? = null) {
     // Country sheet of the country (alpha-3) over the situation
-    fun land(a3: String): () -> Unit = { tippen(LageTipp.Land(a3)) }
-    fun engpass(id: String) = tippen(LageTipp.Engpass(id))
-    fun spannung(id: String) = tippen(LageTipp.Spannung(id))
-    fun durchbruch(id: String) = tippen(LageTipp.Durchbruch(id))
+    fun countryOf(a3: String): () -> Unit = { tippen(LageTipp.Land(a3)) }
+    fun bottleneckColor(id: String) = tippen(LageTipp.Engpass(id))
+    fun openTension(id: String) = tippen(LageTipp.Spannung(id))
+    fun isBreakthrough(id: String) = tippen(LageTipp.Durchbruch(id))
     // Expand or collapse a subsection of a topic's table
-    fun abschnitt(t: Lagebild.Thema, tabelle: String): () -> Unit = { tippen(LageTipp.Abschnitt(LageWege.abschnitt(t, tabelle))) }
-    fun landName(a3: String): String = karte?.nachA3(a3)?.let { landKurz(if (I18n.lang == Lang.DE) it.de else it.en) } ?: a3
+    fun sectionOf(t: Lagebild.Thema, tabelle: String): () -> Unit = { tippen(LageTipp.Abschnitt(LageWege.sectionOf(t, tabelle))) }
+    fun countryNameOf(a3: String): String = karte?.landByA3(a3)?.let { shortCountryName(if (I18n.lang == Lang.DE) it.de else it.en) } ?: a3
 }
 
 // Scrolls the list to the entry with this key, even if it is not yet built (entry by entry downwards).
-internal suspend fun LazyListState.zuSchluessel(schluessel: Any) {
+internal suspend fun LazyListState.scrollToKey(schluessel: Any) {
     val n = layoutInfo.totalItemsCount
     for (i in 0 until n) {
         scrollToItem(i)
@@ -79,26 +79,26 @@ internal suspend fun LazyListState.zuSchluessel(schluessel: Any) {
     }
 }
 
-private fun tagText(tag: Long): String = Fmt.date(tag * 86_400_000L)
+private fun dayText(tag: Long): String = Fmt.date(tag * 86_400_000L)
 
 @Composable
-internal fun stufeFarbe(stufe: Int): Color = when (stufe) {
+internal fun marketPowerColor(stufe: Int): Color = when (stufe) {
     0 -> MaterialTheme.colorScheme.primary
     1 -> LocalSignal.current.warn
     else -> LocalSignal.current.down
 }
 
 // Header of a card: dot in the colour of the level, title, as-of date, below it the core statement. unten: the card ends here;
-// otherwise the table follows as its own entries of the list (KartenStueck).
+// otherwise the table follows as its own entries of the list (CardSegment).
 @Composable
-internal fun LageKarte(titel: String, stufe: Int, stand: Long?, unten: Boolean = true, inhalt: @Composable ColumnScope.() -> Unit) {
+internal fun SituationCard(titel: String, stufe: Int, stand: Long?, unten: Boolean = true, inhalt: @Composable ColumnScope.() -> Unit) {
     val sv = MaterialTheme.colorScheme.onSurfaceVariant
-    KartenStueck(oben = true, unten = unten) {
+    CardSegment(oben = true, unten = unten) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(10.dp).clip(CircleShape).background(stufeFarbe(stufe)))
+            Box(Modifier.size(10.dp).clip(CircleShape).background(marketPowerColor(stufe)))
             Spacer(Modifier.width(10.dp))
             Text(titel, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-            if (stand != null) Text(tagText(stand), style = MaterialTheme.typography.labelSmall, color = sv, maxLines = 1, softWrap = false)
+            if (stand != null) Text(dayText(stand), style = MaterialTheme.typography.labelSmall, color = sv, maxLines = 1, softWrap = false)
         }
         Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = if (unten) 14.dp else 10.dp), content = inhalt)
     }
@@ -106,9 +106,9 @@ internal fun LageKarte(titel: String, stufe: Int, stand: Long?, unten: Boolean =
 
 // Number row of a card: label on the left, value on the right (never wraps)
 @Composable
-internal fun LageWert(label: String, wert: String, farbe: Color = MaterialTheme.colorScheme.onSurface, onClick: (() -> Unit)? = null) {
+internal fun SituationValue(label: String, wert: String, farbe: Color = MaterialTheme.colorScheme.onSurface, onClick: (() -> Unit)? = null) {
     Row(
-        Modifier.fillMaxWidth().then(if (onClick != null) Modifier.zeilenKlick(onClick = onClick) else Modifier).padding(vertical = 4.dp),
+        Modifier.fillMaxWidth().then(if (onClick != null) Modifier.rowClick(onClick = onClick) else Modifier).padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
@@ -118,7 +118,7 @@ internal fun LageWert(label: String, wert: String, farbe: Color = MaterialTheme.
 
 // Scale from min to max: fill from basis to wert, dot at the value, ring at the previous year's value, line at the mark (threshold)
 @Composable
-internal fun LageSkala(
+internal fun SituationScale(
     wert: Double, vorher: Double?, min: Double, max: Double, basis: Double, marke: Double?, farbe: Color, onClick: (() -> Unit)? = null,
 ) {
     val bahn = MaterialTheme.colorScheme.surfaceContainerHighest
@@ -126,7 +126,7 @@ internal fun LageSkala(
     val markeFarbe = LocalSignal.current.warn.takeIf { marke != null && marke != basis } ?: grau
     val messer = rememberTextMeasurer()
     val zahlStil = MaterialTheme.typography.labelSmall.copy(color = grau)
-    Canvas(Modifier.fillMaxWidth().height(38.dp).then(if (onClick != null) Modifier.zeilenKlick(onClick = onClick) else Modifier)) {
+    Canvas(Modifier.fillMaxWidth().height(38.dp).then(if (onClick != null) Modifier.rowClick(onClick = onClick) else Modifier)) {
         val rand = 8.dp.toPx()
         val breit = size.width - 2 * rand
         fun x(v: Double) = rand + breit * ((v.coerceIn(min, max) - min) / (max - min)).toFloat()
@@ -135,14 +135,14 @@ internal fun LageSkala(
         run {
             // [0.84] Numbers slightly lower, so the mark's line does not cut through the zero
             val ty = mitte + 11.dp.toPx()
-            val a = messer.measure(vorzeichenZahl(min, 0).let { if (min == 0.0) "0" else it }, zahlStil)
+            val a = messer.measure(signedNumber(min, 0).let { if (min == 0.0) "0" else it }, zahlStil)
             val b = messer.measure(Fmt.num(max, 0), zahlStil)
-            drawText(a, topLeft = Offset(markenLinks(x(min), a.size.width.toFloat(), size.width), ty))
-            drawText(b, topLeft = Offset(markenLinks(x(max), b.size.width.toFloat(), size.width), ty))
+            drawText(a, topLeft = Offset(markerLeftEdge(x(min), a.size.width.toFloat(), size.width), ty))
+            drawText(b, topLeft = Offset(markerLeftEdge(x(max), b.size.width.toFloat(), size.width), ty))
             if (min < basis && basis < max) {
                 val n = messer.measure(Fmt.num(basis, 0), zahlStil)
-                val l = markenLinks(x(basis), n.size.width.toFloat(), size.width)
-                if (l > a.size.width + 6.dp.toPx() + markenLinks(x(min), a.size.width.toFloat(), size.width) && l + n.size.width < size.width - b.size.width - 6.dp.toPx()) drawText(n, topLeft = Offset(l, ty))
+                val l = markerLeftEdge(x(basis), n.size.width.toFloat(), size.width)
+                if (l > a.size.width + 6.dp.toPx() + markerLeftEdge(x(min), a.size.width.toFloat(), size.width) && l + n.size.width < size.width - b.size.width - 6.dp.toPx()) drawText(n, topLeft = Offset(l, ty))
             }
         }
         val dick = 6.dp.toPx()
@@ -158,7 +158,7 @@ internal fun LageSkala(
 
 // Ring with text: explains the scale's ring (comparison value)
 @Composable
-internal fun LageRingText(text: String?, strich: String? = null, strichFarbe: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
+internal fun SituationRingText(text: String?, strich: String? = null, strichFarbe: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
         if (text != null) {
@@ -176,7 +176,7 @@ internal fun LageRingText(text: String?, strich: String? = null, strichFarbe: Co
 
 // One cell per single value (chokepoint, area): the first `hoch` filled in the warning colour, the rest calm
 @Composable
-internal fun LageSegmente(gesamt: Int, hoch: Int, farbe: Color, modifier: Modifier = Modifier) {
+internal fun SituationSegments(gesamt: Int, hoch: Int, farbe: Color, modifier: Modifier = Modifier) {
     if (gesamt <= 0) return
     val ruhig = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
     Canvas(modifier.fillMaxWidth().height(10.dp)) {
@@ -189,7 +189,7 @@ internal fun LageSegmente(gesamt: Int, hoch: Int, farbe: Color, modifier: Modifi
 
 // Bar from the left; anteil 0 to 1, optionally a second share (red) in front and a mark
 @Composable
-internal fun LageBalken(anteil: Double, farbe: Color, modifier: Modifier = Modifier, vorn: Double = 0.0, vornFarbe: Color = farbe, marke: Double? = null) {
+internal fun SituationBar(anteil: Double, farbe: Color, modifier: Modifier = Modifier, vorn: Double = 0.0, vornFarbe: Color = farbe, marke: Double? = null) {
     val bahn = MaterialTheme.colorScheme.surfaceContainerHighest
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     Canvas(modifier.fillMaxWidth().height(8.dp)) {
@@ -205,28 +205,28 @@ internal fun LageBalken(anteil: Double, farbe: Color, modifier: Modifier = Modif
 
 // Row with name, value and bar; a tap opens what is meant
 @Composable
-internal fun LageBalkenZeile(
+internal fun SituationBarRow(
     name: String, wert: String, anteil: Double, farbe: Color, onClick: (() -> Unit)?, vorn: Double = 0.0, vornFarbe: Color = farbe, marke: Double? = null,
     prozent: String? = null,
     // White icon before the name (topics of the breakthroughs)
     symbol: androidx.compose.ui.graphics.vector.ImageVector? = null,
     balken: @Composable (() -> Unit)? = null,
 ) {
-    Column(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.zeilenKlick(onClick = onClick) else Modifier).padding(vertical = 5.dp)) {
+    Column(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.rowClick(onClick = onClick) else Modifier).padding(vertical = 5.dp)) {
         Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (symbol != null) androidx.compose.material3.Icon(symbol, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(18.dp))
             Text(name, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
             Text(wert, style = MaterialTheme.typography.labelLarge, color = farbe, softWrap = false, maxLines = 1)
-            if (prozent != null) ProzentSpalte(prozent, farbe)
+            if (prozent != null) PercentColumn(prozent, farbe)
         }
         Spacer(Modifier.height(4.dp))
-        if (balken != null) balken() else LageBalken(anteil, farbe, Modifier, vorn, vornFarbe, marke)
+        if (balken != null) balken() else SituationBar(anteil, farbe, Modifier, vorn, vornFarbe, marke)
     }
 }
 
 // Share in its own column, as wide as "100 %": the numbers before it line up even if the share has one digit
 @Composable
-internal fun ProzentSpalte(text: String, farbe: Color = Color.Unspecified) {
+internal fun PercentColumn(text: String, farbe: Color = Color.Unspecified) {
     val stil = MaterialTheme.typography.labelLarge
     val messer = rememberTextMeasurer()
     val breite = with(androidx.compose.ui.platform.LocalDensity.current) { messer.measure(app.tryfolio.ui.Fmt.pct(100.0, 0), stil).size.width.toDp() }
@@ -241,7 +241,7 @@ internal class LageHilfslinie(val y: Double, val farbe: Color, val text: String)
 internal class LageBand(val von: Double, val bis: Double, val farbe: Color, val name: String = "")
 
 @Composable
-internal fun LageVerlauf(
+internal fun SituationHistory(
     xs: List<Double>, ys: List<Double>, oben: List<String>, unten: List<String>, farbe: Color,
     hilfslinien: List<LageHilfslinie> = emptyList(), baender: List<LageBand> = emptyList(), onClick: (() -> Unit)? = null,
 ) {
@@ -250,7 +250,7 @@ internal fun LageVerlauf(
     val messer = rememberTextMeasurer()
     val klein = MaterialTheme.typography.labelSmall
     val hoehe = 112.dp
-    Canvas(Modifier.fillMaxWidth().height(hoehe).then(if (onClick != null) Modifier.zeilenKlick(onClick = onClick) else Modifier)) {
+    Canvas(Modifier.fillMaxWidth().height(hoehe).then(if (onClick != null) Modifier.rowClick(onClick = onClick) else Modifier)) {
         val kopf = 6.dp.toPx()
         val fuss = 32.dp.toPx()
         val rand = 4.dp.toPx()
@@ -289,28 +289,28 @@ internal fun LageVerlauf(
         drawPath(weg, farbe, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
         xs.indices.forEach { i -> drawCircle(farbe, if (i == xs.lastIndex) 5.dp.toPx() else 3.dp.toPx(), Offset(px(xs[i]), py(ys[i]))) }
         // Labels never overlap: the last and the first point first, then the others from the right
-        fun beschriften(texte: List<String>, oben: Float, f: Color) {
+        fun drawRangeLabel(texte: List<String>, oben: Float, f: Color) {
             val gemessen = texte.map { if (it.isEmpty()) null else messer.measure(it, klein.copy(color = f)) }
             val da = gemessen.indices.filter { gemessen[it] != null }
             val vorrang = da.sortedBy { if (it == xs.lastIndex) -2 else if (it == 0) -1 else xs.lastIndex - it }
-            val wahl = markenAuswahl(
+            val wahl = selectMarkers(
                 da.map { px(xs[it]) }, da.map { gemessen[it]!!.size.width.toFloat() }, size.width, emptyList(), 4.dp.toPx(),
                 vorrang.map { da.indexOf(it) },
             )
             for (k in wahl) {
                 val i = da[k]
                 val g = gemessen[i]!!
-                drawText(g, topLeft = Offset(markenLinks(px(xs[i]), g.size.width.toFloat(), size.width), oben))
+                drawText(g, topLeft = Offset(markerLeftEdge(px(xs[i]), g.size.width.toFloat(), size.width), oben))
             }
         }
-        beschriften(oben, size.height - fuss + 17.dp.toPx(), farbe)
-        beschriften(unten, size.height - fuss + 2.dp.toPx(), grau)
+        drawRangeLabel(oben, size.height - fuss + 17.dp.toPx(), farbe)
+        drawRangeLabel(unten, size.height - fuss + 2.dp.toPx(), grau)
     }
 }
 
 // Horizontal bar around the middle (growth with sign), max = absolute value at the edge
 @Composable
-private fun LageMitteBalken(wert: Double?, max: Double, hoch: Color, tief: Color, modifier: Modifier = Modifier) {
+private fun SituationCenterBar(wert: Double?, max: Double, hoch: Color, tief: Color, modifier: Modifier = Modifier) {
     val bahn = MaterialTheme.colorScheme.surfaceContainerHighest
     val strich = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
     Canvas(modifier.height(8.dp)) {
@@ -326,31 +326,31 @@ private fun LageMitteBalken(wert: Double?, max: Double, hoch: Color, tief: Color
 
 private typealias T = Lagebild.Thema
 
-private fun kennzahl(a: Lagebild.Aussage, schluessel: String) = a.kennzahlen.firstOrNull { it.schluessel == schluessel }
+private fun metricOf(a: Lagebild.Aussage, schluessel: String) = a.kennzahlen.firstOrNull { it.schluessel == schluessel }
 
-private fun anteil(wert: Double, groesst: Double) = if (groesst > 0) abs(wert) / groesst else 0.0
+private fun shareOf(wert: Double, groesst: Double) = if (groesst > 0) abs(wert) / groesst else 0.0
 
 // Business cycle and inflation: two scales with previous-year ring, below them the largest economies with growth and inflation
 @Composable
-internal fun KonjunkturInhalt(a: Lagebild.Aussage, z: LageZiele) {
+internal fun EconomyContent(a: Lagebild.Aussage, z: LageZiele) {
     val signal = LocalSignal.current
     val primary = MaterialTheme.colorScheme.primary
     val sv = MaterialTheme.colorScheme.onSurfaceVariant
-    val w = kennzahl(a, "WACHSTUM")
-    val inf = kennzahl(a, "INFLATION")
+    val w = metricOf(a, "WACHSTUM")
+    val inf = metricOf(a, "INFLATION")
     w?.let {
         val farbe = if (it.wert < 0) signal.down else signal.up
-        LageWert(S.lbName("WACHSTUM", it.zusatz.orEmpty()).trim(), lbWertText(it), farbe, onClick = z.abschnitt(T.KONJUNKTUR, "WACHSTUM_LAND"))
-        LageSkala(it.wert, it.vorher, -4.0, 8.0, 0.0, 0.0, farbe, onClick = z.abschnitt(T.KONJUNKTUR, "WACHSTUM_LAND"))
-        LageRingText(it.vorher?.let { v -> S.lbVorjahr(Fmt.pct(v, 1)) })
+        SituationValue(S.lbName("WACHSTUM", it.zusatz.orEmpty()).trim(), lbValueText(it), farbe, onClick = z.sectionOf(T.KONJUNKTUR, "WACHSTUM_LAND"))
+        SituationScale(it.wert, it.vorher, -4.0, 8.0, 0.0, 0.0, farbe, onClick = z.sectionOf(T.KONJUNKTUR, "WACHSTUM_LAND"))
+        SituationRingText(it.vorher?.let { v -> S.lbPriorYear(Fmt.pct(v, 1)) })
         Spacer(Modifier.height(10.dp))
     }
     inf?.let {
         val hoch = it.wert >= Imf.SCHWELLE_INFLATION_ERHOEHT
         val farbe = if (hoch) signal.warn else primary
-        LageWert(S.lbName("INFLATION", it.zusatz.orEmpty()).trim(), lbWertText(it), farbe, onClick = z.abschnitt(T.KONJUNKTUR, "INFLATION_LAND"))
-        LageSkala(it.wert, it.vorher, 0.0, 10.0, 0.0, Imf.SCHWELLE_INFLATION_ERHOEHT, farbe, onClick = z.abschnitt(T.KONJUNKTUR, "INFLATION_LAND"))
-        LageRingText(it.vorher?.let { v -> S.lbVorjahr(Fmt.pct(v, 1)) }, S.lbErhoehtAb(Fmt.pct(Imf.SCHWELLE_INFLATION_ERHOEHT, 0)), signal.warn)
+        SituationValue(S.lbName("INFLATION", it.zusatz.orEmpty()).trim(), lbValueText(it), farbe, onClick = z.sectionOf(T.KONJUNKTUR, "INFLATION_LAND"))
+        SituationScale(it.wert, it.vorher, 0.0, 10.0, 0.0, Imf.SCHWELLE_INFLATION_ERHOEHT, farbe, onClick = z.sectionOf(T.KONJUNKTUR, "INFLATION_LAND"))
+        SituationRingText(it.vorher?.let { v -> S.lbPriorYear(Fmt.pct(v, 1)) }, S.lbElevatedFrom(Fmt.pct(Imf.SCHWELLE_INFLATION_ERHOEHT, 0)), signal.warn)
     }
     val laender = (w?.posten.orEmpty().map { it.name } + inf?.posten.orEmpty().map { it.name }).distinct()
     if (laender.isNotEmpty()) {
@@ -368,11 +368,11 @@ internal fun KonjunkturInhalt(a: Lagebild.Aussage, z: LageZiele) {
             // A country without both values would only get dashes: the row is dropped
             if (g == null && i == null) continue
             Row(
-                Modifier.fillMaxWidth().zeilenKlick(onClick = z.land(c)).padding(vertical = 6.dp),
+                Modifier.fillMaxWidth().rowClick(onClick = z.countryOf(c)).padding(vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(z.landName(c), style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                LageMitteBalken(g, 8.0, signal.up, signal.down, Modifier.width(44.dp))
+                Text(z.countryNameOf(c), style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                SituationCenterBar(g, 8.0, signal.up, signal.down, Modifier.width(44.dp))
                 Text(
                     g?.let { Fmt.pct(it, 1) } ?: "–", style = MaterialTheme.typography.labelLarge, color = if (g != null && g < 0) signal.down else MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.End, softWrap = false, maxLines = 1, modifier = Modifier.width(64.dp),
@@ -390,12 +390,12 @@ internal fun KonjunkturInhalt(a: Lagebild.Aussage, z: LageZiele) {
 
 // Interest rates: policy rate today, below it the expected rate per month as a history, then the expected step
 @Composable
-internal fun ZinsenInhalt(a: Lagebild.Aussage, z: LageZiele) {
+internal fun RatesContent(a: Lagebild.Aussage, z: LageZiele) {
     val primary = MaterialTheme.colorScheme.primary
-    val ziel: () -> Unit = { z.tippen(LageWege.weg(T.ZINSEN)) }
-    val heute = kennzahl(a, "ZINS_HEUTE")
-    val schritte = kennzahl(a, "ZINS_SCHRITTE")
-    heute?.let { LageWert(S.lbName("ZINS_HEUTE", "").trim(), lbWertText(it), onClick = ziel) }
+    val ziel: () -> Unit = { z.tippen(LageWege.pathOf(T.ZINSEN)) }
+    val heute = metricOf(a, "ZINS_HEUTE")
+    val schritte = metricOf(a, "ZINS_SCHRITTE")
+    heute?.let { SituationValue(S.lbName("ZINS_HEUTE", "").trim(), lbValueText(it), onClick = ziel) }
     val pfad = schritte?.posten.orEmpty()
     if (pfad.size >= 2) {
         val monate = pfad.map { it.name.toIntOrNull() ?: 0 }
@@ -403,81 +403,81 @@ internal fun ZinsenInhalt(a: Lagebild.Aussage, z: LageZiele) {
             DiagrammTexte.t("zins.verlauf"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 6.dp),
         )
-        LageVerlauf(
+        SituationHistory(
             monate.map { it.toDouble() }, pfad.map { it.wert }, pfad.map { Fmt.pct(it.wert, 2) },
             monate.map { if (it == 0) S.zeHeute else S.zeIn(it) }, primary, onClick = ziel,
         )
-    } else heute?.let { LageSkala(it.wert, null, 0.0, 8.0, 0.0, null, primary, onClick = ziel) }
-    schritte?.let { LageWert(S.lbName("ZINS_SCHRITTE", "").trim(), lbWertText(it), if (it.auffaellig) LocalSignal.current.warn else MaterialTheme.colorScheme.onSurface, onClick = ziel) }
+    } else heute?.let { SituationScale(it.wert, null, 0.0, 8.0, 0.0, null, primary, onClick = ziel) }
+    schritte?.let { SituationValue(S.lbName("ZINS_SCHRITTE", "").trim(), lbValueText(it), if (it.auffaellig) LocalSignal.current.warn else MaterialTheme.colorScheme.onSurface, onClick = ziel) }
 }
 
 // Geopolitics: wars per country as bars, tension areas with segment bar and threshold
 @Composable
-internal fun GeopolitikInhalt(a: Lagebild.Aussage, z: LageZiele) {
+internal fun GeopoliticsContent(a: Lagebild.Aussage, z: LageZiele) {
     val signal = LocalSignal.current
     val primary = MaterialTheme.colorScheme.primary
-    kennzahl(a, "KRIEGE")?.let { k ->
-        LageWert(S.lbName("KRIEGE", k.zusatz.orEmpty()).trim(), lbWertText(k), if (k.wert > 0) signal.down else primary, onClick = z.abschnitt(T.GEOPOLITIK, "KRIEGE"))
+    metricOf(a, "KRIEGE")?.let { k ->
+        SituationValue(S.lbName("KRIEGE", k.zusatz.orEmpty()).trim(), lbValueText(k), if (k.wert > 0) signal.down else primary, onClick = z.sectionOf(T.GEOPOLITIK, "KRIEGE"))
         val groesst = k.posten.maxOfOrNull { it.wert } ?: 1.0
-        for (p in k.posten) LageBalkenZeile(z.landName(p.name), p.wert.toInt().toString(), anteil(p.wert, groesst), signal.down, z.land(p.name))
+        for (p in k.posten) SituationBarRow(z.countryNameOf(p.name), p.wert.toInt().toString(), shareOf(p.wert, groesst), signal.down, z.countryOf(p.name))
     }
-    kennzahl(a, "SPANNUNG")?.let { k ->
+    metricOf(a, "SPANNUNG")?.let { k ->
         Spacer(Modifier.height(8.dp))
-        LageWert(S.lbName("SPANNUNG", "").trim(), lbWertText(k), if (k.auffaellig) signal.warn else primary, onClick = z.abschnitt(T.GEOPOLITIK, "SPANNUNG"))
-        LageSegmente(k.zusatz?.toIntOrNull() ?: 0, k.wert.toInt(), signal.warn)
+        SituationValue(S.lbName("SPANNUNG", "").trim(), lbValueText(k), if (k.auffaellig) signal.warn else primary, onClick = z.sectionOf(T.GEOPOLITIK, "SPANNUNG"))
+        SituationSegments(k.zusatz?.toIntOrNull() ?: 0, k.wert.toInt(), signal.warn)
         val skala = max(2.0 * Lagebild.SPANNUNG_HOCH, k.posten.maxOfOrNull { it.wert } ?: 0.0)
         for (p in k.posten) {
             val hoch = p.wert >= Lagebild.SPANNUNG_HOCH
-            LageBalkenZeile(
-                S.spName(p.name), Fmt.num(p.wert, 1) + "×", anteil(p.wert, skala), if (hoch) signal.warn else primary,
-                { z.spannung(p.name) }, marke = Lagebild.SPANNUNG_HOCH / skala,
+            SituationBarRow(
+                S.spName(p.name), Fmt.num(p.wert, 1) + "×", shareOf(p.wert, skala), if (hoch) signal.warn else primary,
+                { z.openTension(p.name) }, marke = Lagebild.SPANNUNG_HOCH / skala,
             )
         }
         // The line in the bars is the threshold for elevated tension
-        LageRingText(null, S.lbErhoehtAb(Fmt.num(Lagebild.SPANNUNG_HOCH, 1) + "×"), signal.warn)
+        SituationRingText(null, S.lbElevatedFrom(Fmt.num(Lagebild.SPANNUNG_HOCH, 1) + "×"), signal.warn)
     }
 }
 
 // Commodities and energy: segment bar of the disrupted chokepoints, the sharpest decline, bars of the largest declines
 @Composable
-internal fun RohstoffeInhalt(a: Lagebild.Aussage, z: LageZiele) {
+internal fun CommoditiesContent(a: Lagebild.Aussage, z: LageZiele) {
     val signal = LocalSignal.current
-    val g = kennzahl(a, "ENGPASS_GESTOERT")
-    val s = kennzahl(a, "ENGPASS_SCHLECHTESTER")
+    val g = metricOf(a, "ENGPASS_GESTOERT")
+    val s = metricOf(a, "ENGPASS_SCHLECHTESTER")
     val posten = s?.posten?.takeIf { it.isNotEmpty() } ?: g?.posten.orEmpty()
-    val tabelle = z.abschnitt(T.ROHSTOFFE, "ENGPAESSE")
+    val tabelle = z.sectionOf(T.ROHSTOFFE, "ENGPAESSE")
     g?.let {
-        LageWert(S.lbName("ENGPASS_GESTOERT", "").trim(), lbWertText(it), if (it.auffaellig) signal.down else MaterialTheme.colorScheme.onSurface, onClick = tabelle)
-        LageSegmente(it.zusatz?.toIntOrNull() ?: 0, it.wert.toInt(), signal.down)
+        SituationValue(S.lbName("ENGPASS_GESTOERT", "").trim(), lbValueText(it), if (it.auffaellig) signal.down else MaterialTheme.colorScheme.onSurface, onClick = tabelle)
+        SituationSegments(it.zusatz?.toIntOrNull() ?: 0, it.wert.toInt(), signal.down)
         Spacer(Modifier.height(6.dp))
     }
     s?.let {
-        val farbe = Color(GlobusFarbe.engpass(it.wert, signal.up.toArgb(), signal.down.toArgb()))
-        LageBalkenZeile(S.engName(it.zusatz.orEmpty()), lbWertText(it), 0.0, farbe, { z.engpass(it.zusatz.orEmpty()) }) { EngpassBalken(it.wert, farbe) }
+        val farbe = Color(GlobusFarbe.bottleneckColor(it.wert, signal.up.toArgb(), signal.down.toArgb()))
+        SituationBarRow(S.engName(it.zusatz.orEmpty()), lbValueText(it), 0.0, farbe, { z.bottleneckColor(it.zusatz.orEmpty()) }) { BottleneckBar(it.wert, farbe) }
     }
     // The worst chokepoint is already at the top as the first bar row, do not show it twice
     for (p in posten.filter { p -> s == null || p.name != s.zusatz }) {
-        val farbe = Color(GlobusFarbe.engpass(p.wert, signal.up.toArgb(), signal.down.toArgb()))
-        LageBalkenZeile(S.engName(p.name), Fmt.signedPct(p.wert, 0), 0.0, farbe, { z.engpass(p.name) }) { EngpassBalken(p.wert, farbe) }
+        val farbe = Color(GlobusFarbe.bottleneckColor(p.wert, signal.up.toArgb(), signal.down.toArgb()))
+        SituationBarRow(S.engName(p.name), Fmt.signedPct(p.wert, 0), 0.0, farbe, { z.bottleneckColor(p.name) }) { BottleneckBar(p.wert, farbe) }
     }
 }
 
 // Climate: ENSO state with history of the index (thresholds dashed, bands for El Nino and La Nina), weather disasters per country
 @Composable
-internal fun KlimaInhalt(a: Lagebild.Aussage, z: LageZiele) {
+internal fun ClimateContent(a: Lagebild.Aussage, z: LageZiele) {
     val signal = LocalSignal.current
     val primary = MaterialTheme.colorScheme.primary
-    val enso = z.abschnitt(T.KLIMA, "ENSO")
-    kennzahl(a, "ENSO_ZUSTAND")?.let { LageWert(S.lbName("ENSO_ZUSTAND", "").trim(), lbWertText(it), if (it.auffaellig) signal.warn else MaterialTheme.colorScheme.onSurface, onClick = enso) }
-    kennzahl(a, "ENSO_INDEX")?.let { k ->
+    val enso = z.sectionOf(T.KLIMA, "ENSO")
+    metricOf(a, "ENSO_ZUSTAND")?.let { SituationValue(S.lbName("ENSO_ZUSTAND", "").trim(), lbValueText(it), if (it.auffaellig) signal.warn else MaterialTheme.colorScheme.onSurface, onClick = enso) }
+    metricOf(a, "ENSO_INDEX")?.let { k ->
         val p = k.posten
         if (p.size >= 2) {
             val s = Enso.SCHWELLE
             val unten = p.indices.map { i -> if (i == 0 || i == p.lastIndex) p[i].name else "" }
-            val oben = p.indices.map { i -> if (i == p.lastIndex) lbWertText(k) else "" }
-            LageVerlauf(
+            val oben = p.indices.map { i -> if (i == p.lastIndex) lbValueText(k) else "" }
+            SituationHistory(
                 p.indices.map { it.toDouble() }, p.map { it.wert }, oben, unten, primary,
-                hilfslinien = listOf(LageHilfslinie(s, primary, vorzeichenZahl(s, 1)), LageHilfslinie(-s, primary, vorzeichenZahl(-s, 1))),
+                hilfslinien = listOf(LageHilfslinie(s, primary, signedNumber(s, 1)), LageHilfslinie(-s, primary, signedNumber(-s, 1))),
                 baender = listOf(
                     LageBand(s, 99.0, signal.warn.copy(alpha = 0.16f), DiagrammTexte.t("enso.nino")),
                     LageBand(-99.0, -s, signal.link.copy(alpha = 0.16f), DiagrammTexte.t("enso.nina")),
@@ -485,20 +485,20 @@ internal fun KlimaInhalt(a: Lagebild.Aussage, z: LageZiele) {
                 onClick = enso,
             )
         } else {
-            LageWert(S.lbName("ENSO_INDEX", "").trim(), lbWertText(k), onClick = enso)
-            LageSkala(k.wert, k.vorher, -3.0, 3.0, 0.0, 0.0, primary, onClick = enso)
+            SituationValue(S.lbName("ENSO_INDEX", "").trim(), lbValueText(k), onClick = enso)
+            SituationScale(k.wert, k.vorher, -3.0, 3.0, 0.0, 0.0, primary, onClick = enso)
         }
     }
-    kennzahl(a, "KATASTROPHEN")?.let { k ->
+    metricOf(a, "KATASTROPHEN")?.let { k ->
         Spacer(Modifier.height(8.dp))
         val rot = k.zusatz?.toIntOrNull() ?: 0
-        LageWert(S.lbName("KATASTROPHEN", "").trim(), lbWertText(k), if (rot > 0) signal.down else primary, onClick = z.abschnitt(T.KLIMA, "KATASTROPHEN_LAND"))
+        SituationValue(S.lbName("KATASTROPHEN", "").trim(), lbValueText(k), if (rot > 0) signal.down else primary, onClick = z.sectionOf(T.KLIMA, "KATASTROPHEN_LAND"))
         val groesst = k.posten.maxOfOrNull { it.wert } ?: 1.0
         for (p in k.posten) {
             val r = p.zusatz?.toIntOrNull() ?: 0
-            LageBalkenZeile(
-                z.landName(p.name), if (r > 0) S.lbRot(p.wert.toInt().toString(), r.toString()) else p.wert.toInt().toString(),
-                anteil(p.wert, groesst), signal.warn, z.land(p.name), vorn = anteil(r.toDouble(), groesst), vornFarbe = signal.down,
+            SituationBarRow(
+                z.countryNameOf(p.name), if (r > 0) S.lbRed(p.wert.toInt().toString(), r.toString()) else p.wert.toInt().toString(),
+                shareOf(p.wert, groesst), signal.warn, z.countryOf(p.name), vorn = shareOf(r.toDouble(), groesst), vornFarbe = signal.down,
             )
         }
         // One event can hit several countries: then the sum over the countries is higher than the number of events
@@ -508,23 +508,23 @@ internal fun KlimaInhalt(a: Lagebild.Aussage, z: LageZiele) {
         )
     }
     // [0.84] further indicators and the effect on markets
-    KlimaNeuInhalt(a, z)
+    ClimateNewContent(a, z)
 }
 
 // Technology: new breakthrough reports of the week, bar per topic
 @Composable
-internal fun TechnikInhalt(a: Lagebild.Aussage, z: LageZiele) {
+internal fun TechnologyContent(a: Lagebild.Aussage, z: LageZiele) {
     val primary = MaterialTheme.colorScheme.primary
-    val ziel = z.abschnitt(T.TECHNIK, "DURCHBRUCH_THEMA")
-    kennzahl(a, "DURCHBRUCH_NEU")?.let { LageWert(S.lbName("DURCHBRUCH_NEU", "").trim(), lbWertText(it), onClick = ziel) }
-    kennzahl(a, "DURCHBRUCH_THEMEN")?.let { k ->
-        LageWert(S.lbName("DURCHBRUCH_THEMEN", "").trim(), lbWertText(k), onClick = ziel)
+    val ziel = z.sectionOf(T.TECHNIK, "DURCHBRUCH_THEMA")
+    metricOf(a, "DURCHBRUCH_NEU")?.let { SituationValue(S.lbName("DURCHBRUCH_NEU", "").trim(), lbValueText(it), onClick = ziel) }
+    metricOf(a, "DURCHBRUCH_THEMEN")?.let { k ->
+        SituationValue(S.lbName("DURCHBRUCH_THEMEN", "").trim(), lbValueText(k), onClick = ziel)
         val groesst = k.posten.maxOfOrNull { it.wert } ?: 1.0
         // Each topic with a white icon and its own muted colour
         for ((i, p) in k.posten.withIndex()) {
-            val name = Durchbrueche.thema(p.name)?.let { if (I18n.lang == Lang.DE) it.de else it.en } ?: p.name
+            val name = Durchbrueche.topicOf(p.name)?.let { if (I18n.lang == Lang.DE) it.de else it.en } ?: p.name
             val farbe = DURCHBRUCH_FARBEN[i % DURCHBRUCH_FARBEN.size]
-            LageBalkenZeile(name, p.wert.toInt().toString(), anteil(p.wert, groesst), farbe, { z.durchbruch(p.name) }, symbol = durchbruchSymbol(p.name))
+            SituationBarRow(name, p.wert.toInt().toString(), shareOf(p.wert, groesst), farbe, { z.isBreakthrough(p.name) }, symbol = breakthroughIcon(p.name))
         }
     }
 }

@@ -5,16 +5,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class Fassung085MarkenTest {
-    @Test fun alphabetWirdAuchUnterGoogleGesucht() {
-        val namen = FirmaName.namenDerSeite("ZZZTEST", "Alphabet", "Alphabet Inc.")
+    @Test fun alphabetAlsoSearchedUnderGoogle() {
+        val namen = FirmaName.pageCompanyNames("ZZZTEST", "Alphabet", "Alphabet Inc.")
         assertTrue("Google" in namen)
-        val schluessel = FirmaName.schluessel(namen)
-        assertTrue(FirmaName.passt("GOOGLE PUBLIC SECTOR LLC", schluessel))
-        assertTrue(FirmaName.passt("GOOGLE LLC", schluessel))
-        assertFalse(FirmaName.passt("ALPHABET LANDSCAPING AND MAINTENANCE, LLC", schluessel))
+        val schluessel = FirmaName.keyOf(namen)
+        assertTrue(FirmaName.fitsTo("GOOGLE PUBLIC SECTOR LLC", schluessel))
+        assertTrue(FirmaName.fitsTo("GOOGLE LLC", schluessel))
+        assertFalse(FirmaName.fitsTo("ALPHABET LANDSCAPING AND MAINTENANCE, LLC", schluessel))
     }
 
-    @Test fun andereFirmenBekommenKeineMarke() {
-        assertTrue(FirmaName.namenDerSeite("ZZZTEST", "Apple", "Apple Inc.").none { it == "Google" || it == "Facebook" })
+    @Test fun otherCompaniesGetNoBrand() {
+        assertTrue(FirmaName.pageCompanyNames("ZZZTEST", "Apple", "Apple Inc.").none { it == "Google" || it == "Facebook" })
     }
 }

@@ -52,45 +52,45 @@ object BackupHuelle {
     val verfuegbar: Boolean get() = Krypto.verfuegbar
 
     // Light test before parsing: does the text look like a wrapper (JSON with identifier)?
-    fun istVerschluesselt(text: String): Boolean {
+    fun isEncryptedText(text: String): Boolean {
         val t = text.trimStart(Char(0xFEFF)).trimStart()
         if (!t.startsWith("{") || !t.contains(KENNUNG)) return false
-        return lesen(t) != null
+        return readFrom(t) != null
     }
 
-    private fun lesen(text: String): Umschlag? =
+    private fun readFrom(text: String): Umschlag? =
         runCatching { json.decodeFromString(Umschlag.serializer(), text.trimStart(Char(0xFEFF))) }.getOrNull()?.takeIf { it.huelle == KENNUNG }
 
     // Key of the last derivation, only for sync (fixed salt per run): writing computes PBKDF2 only once per start.
     // The password itself never stays in memory; for recognizing it a fast derivation with a salt of this run is used.
     private class Abgeleitet(val erkennung: ByteArray, val salz: List<Byte>, val runden: Int, val schluessel: ByteArray)
     @Volatile private var zuletzt: Abgeleitet? = null
-    private val erkennungsSalz: ByteArray by lazy { Krypto.zufall(SALZ_BYTES) }
+    private val erkennungsSalz: ByteArray by lazy { Krypto.randomValue(SALZ_BYTES) }
     private const val ERKENNUNG_RUNDEN = 1_000
 
-    private fun erkennung(passwort: String): ByteArray = Krypto.ableiten(passwort, erkennungsSalz, ERKENNUNG_RUNDEN)
+    private fun passwordFingerprint(passwort: String): ByteArray = Krypto.deriveFrom(passwort, erkennungsSalz, ERKENNUNG_RUNDEN)
 
     // Forget the key (sync ended or password changed)
-    fun vergessen() { zuletzt = null }
+    fun forgetAll() { zuletzt = null }
 
-    private fun schluessel(passwort: String, salz: ByteArray, runden: Int, merken: Boolean): ByteArray {
+    private fun keyOf(passwort: String, salz: ByteArray, runden: Int, merken: Boolean): ByteArray {
         val z = zuletzt
-        if (z != null && z.runden == runden && z.salz == salz.toList() && z.erkennung.contentEquals(erkennung(passwort))) return z.schluessel
-        val k = Krypto.ableiten(passwort, salz, runden)
-        if (merken) zuletzt = Abgeleitet(erkennung(passwort), salz.toList(), runden, k)
+        if (z != null && z.runden == runden && z.salz == salz.toList() && z.erkennung.contentEquals(passwordFingerprint(passwort))) return z.schluessel
+        val k = Krypto.deriveFrom(passwort, salz, runden)
+        if (merken) zuletzt = Abgeleitet(passwordFingerprint(passwort), salz.toList(), runden, k)
         return k
     }
 
     // Salt that one run of the app reuses (the new nonce per file stays random); this way writing in sync computes PBKDF2
     // only once per start
-    private val sitzungsSalz: ByteArray by lazy { Krypto.zufall(SALZ_BYTES) }
+    private val sitzungsSalz: ByteArray by lazy { Krypto.randomValue(SALZ_BYTES) }
 
     // Encrypts klartext with passwort. null if the platform cannot encrypt. festesSalz: use the salt of the run
     // (sync), otherwise a new one per file.
-    fun verschluesseln(klartext: String, passwort: String, runden: Int = RUNDEN, festesSalz: Boolean = false): String? {
+    fun encrypt(klartext: String, passwort: String, runden: Int = RUNDEN, festesSalz: Boolean = false): String? {
         if (!Krypto.verfuegbar) return null
-        val salz = if (festesSalz) sitzungsSalz else Krypto.zufall(SALZ_BYTES)
-        val roh = Krypto.verschluesseln(schluessel(passwort, salz, runden, merken = festesSalz), klartext.encodeToByteArray())
+        val salz = if (festesSalz) sitzungsSalz else Krypto.randomValue(SALZ_BYTES)
+        val roh = Krypto.encrypt(keyOf(passwort, salz, runden, merken = festesSalz), klartext.encodeToByteArray())
         val u = Umschlag(
             runden = runden,
             salz = b64.encode(salz),
@@ -100,15 +100,15 @@ object BackupHuelle {
         return json.encodeToString(Umschlag.serializer(), u)
     }
 
-    fun oeffnen(text: String, passwort: String): Ergebnis {
-        val u = lesen(text) ?: return Ergebnis.Beschaedigt
+    fun openResource(text: String, passwort: String): Ergebnis {
+        val u = readFrom(text) ?: return Ergebnis.Beschaedigt
         if (u.version > VERSION || u.kdf != "PBKDF2-HMAC-SHA256" || u.verfahren != "AES-256-GCM") return Ergebnis.Beschaedigt
         if (u.runden !in RUNDEN_MIN..RUNDEN_MAX) return Ergebnis.Beschaedigt
         if (!Krypto.verfuegbar) return Ergebnis.NichtVerfuegbar
         val salz = runCatching { b64.decode(u.salz) }.getOrNull()?.takeIf { it.size in 8..64 } ?: return Ergebnis.Beschaedigt
         val nonce = runCatching { b64.decode(u.nonce) }.getOrNull()?.takeIf { it.size == NONCE_BYTES } ?: return Ergebnis.Beschaedigt
         val chiffrat = runCatching { b64.decode(u.chiffrat) }.getOrNull()?.takeIf { it.size >= 16 } ?: return Ergebnis.Beschaedigt
-        val klar = Krypto.entschluesseln(schluessel(passwort, salz, u.runden, merken = false), nonce + chiffrat) ?: return Ergebnis.FalschesPasswort
+        val klar = Krypto.decrypt(keyOf(passwort, salz, u.runden, merken = false), nonce + chiffrat) ?: return Ergebnis.FalschesPasswort
         return Ergebnis.Klartext(klar.decodeToString())
     }
 }

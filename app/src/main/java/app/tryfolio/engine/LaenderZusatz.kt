@@ -65,7 +65,7 @@ object LaenderZusatz {
     class Zeile(val kennzahl: Kennzahl, val wert: Double, val jahr: Int, val mitJahr: Boolean)
 
     // Tourism revenue in % of exports; only if all three series have the same year.
-    fun tourismus(a3: String, reihen: Map<String, Weltbank.Reihe?>): Weltbank.Wert? {
+    fun tourism(a3: String, reihen: Map<String, Weltbank.Reihe?>): Weltbank.Wert? {
         val r = reihen[REISE_ANTEIL]?.werte?.get(a3) ?: return null
         val d = reihen[DIENST_EXPORT]?.werte?.get(a3)?.takeIf { it.jahr == r.jahr } ?: return null
         val g = reihen[GESAMT_EXPORT]?.werte?.get(a3)?.takeIf { it.jahr == r.jahr && it.wert > 0 } ?: return null
@@ -75,11 +75,11 @@ object LaenderZusatz {
 
     // Rows of a group in a fixed order; metrics without a value are dropped.
     // The year is shown if the value is older than the most recent of the series (across all countries) or jahrImmer applies.
-    fun zeilen(gruppe: Gruppe, a3: String, reihen: Map<String, Weltbank.Reihe?>, medianalter: Double?, jetztJahr: Int): List<Zeile> =
+    fun linesFor(gruppe: Gruppe, a3: String, reihen: Map<String, Weltbank.Reihe?>, medianalter: Double?, jetztJahr: Int): List<Zeile> =
         Kennzahl.entries.filter { it.gruppe == gruppe }.mapNotNull { k ->
             val w: Weltbank.Wert? = when (k) {
                 Kennzahl.MEDIANALTER -> medianalter?.let { Weltbank.Wert(MEDIAN_JAHR, it) }
-                Kennzahl.TOURISMUS -> tourismus(a3, reihen)
+                Kennzahl.TOURISMUS -> tourism(a3, reihen)
                 else -> reihen[k.kennung]?.werte?.get(a3)
             }
             if (w == null || !w.wert.isFinite()) return@mapNotNull null
@@ -111,7 +111,7 @@ object LaenderZusatz {
 
     // Stored trade (market/HandelAbruf.kt): {"l":{"DEU":{"j":2024,"w":1.6e12,"g":[["mas",150],...],"p":[["USA",100],...]}}}
     // (key ISO alpha-3); "m":1 marks mirrored values.
-    fun handelLesen(text: String): Map<String, Handel> = runCatching {
+    fun parseTrade(text: String): Map<String, Handel> = runCatching {
         val l = Json.parseToJsonElement(text).jsonObject["l"]?.jsonObject ?: return emptyMap()
         val aus = HashMap<String, Handel>()
         for ((k, v) in l) {
@@ -138,7 +138,7 @@ object LaenderZusatz {
     class Steckbrief(val flaeche: Double?, val sprachen: List<Pair<String, String>>, val weitere: Int, val zonen: List<String>, val medianalter: Double?)
 
     // steckbrief.json: {"l":{"CH":{"f":41291,"s":[["German","Deutsch"],...,11],"z":["Europe/Zurich"],"m":42.9}}} (key ISO alpha-2).
-    fun steckbriefLesen(text: String): Map<String, Steckbrief> = runCatching {
+    fun parseCountryFacts(text: String): Map<String, Steckbrief> = runCatching {
         val l = Json.parseToJsonElement(text).jsonObject["l"]?.jsonObject ?: return emptyMap()
         val aus = HashMap<String, Steckbrief>()
         for ((k, v) in l) {
@@ -154,7 +154,7 @@ object LaenderZusatz {
             val mitEnglisch = if (k == "US" && sprachen.none { it.first == "English" }) listOf("English" to "Englisch") + sprachen else sprachen
             // Main languages first: the source orders arbitrarily and truncates to five, which dropped Dari in Afghanistan
             val gesamt = mitEnglisch.size + weitere
-            val sortiert = hauptsprachenZuerst(k, mitEnglisch)
+            val sortiert = mainLanguagesFirst(k, mitEnglisch)
             val gezeigt = sortiert.take(MAX_SPRACHEN)
             aus[k] = Steckbrief(o["f"]?.jsonPrimitive?.doubleOrNull, gezeigt, (gesamt - gezeigt.size).coerceAtLeast(0), z, o["m"]?.jsonPrimitive?.doubleOrNull)
         }
@@ -169,13 +169,13 @@ object LaenderZusatz {
         "AF" to listOf("Pashto" to "Paschtu", "Dari" to "Dari"),
     )
 
-    fun hauptsprachenZuerst(land: String, liste: List<Pair<String, String>>): List<Pair<String, String>> {
+    fun mainLanguagesFirst(land: String, liste: List<Pair<String, String>>): List<Pair<String, String>> {
         val vorn = HAUPTSPRACHEN[land] ?: return liste
         return vorn + liste.filter { l -> vorn.none { it.first == l.first } }
     }
 
     // Current UTC offsets of the zones (in seconds, ascending, without duplicates); unknown IDs are dropped.
-    fun versaetze(zonen: List<String>, jetzt: Long): List<Int> {
+    fun zoneOffsets(zonen: List<String>, jetzt: Long): List<Int> {
         val t = Instant.ofEpochMilli(jetzt)
         return zonen.mapNotNull { z -> runCatching { ZoneId.of(z).rules.getOffset(t).totalSeconds }.getOrNull() }.distinct().sorted()
     }
@@ -194,7 +194,7 @@ object LaenderZusatz {
     class Feiertag(val datum: LocalDate, val name: String, val lokal: String, val fest: Boolean = false, val amtlich: Boolean = false)
 
     // Response from NextPublicHolidays: only nationwide public holidays from today, the next n.
-    fun feiertage(text: String, heute: LocalDate, n: Int = 3): List<Feiertag> = runCatching {
+    fun holidayList(text: String, heute: LocalDate, n: Int = 3): List<Feiertag> = runCatching {
         Json.parseToJsonElement(text).jsonArray.mapNotNull { e ->
             val o = e as? JsonObject ?: return@mapNotNull null
             if (o["global"]?.jsonPrimitive?.booleanOrNull == false) return@mapNotNull null
@@ -210,8 +210,8 @@ object LaenderZusatz {
     // National languages in which the local holiday name corresponds to the German name.
     private val DEUTSCH = setOf("DE", "AT", "CH", "LI")
     // [0.90] In German also for the other countries with a German name where one is known; otherwise the English name stays
-    fun feiertagName(f: Feiertag, a2: String, deutsch: Boolean): String =
-        if (!deutsch) f.name else if (a2 in DEUTSCH || f.amtlich) f.lokal else FeiertagNamen.deutsch(f.name) ?: f.name
+    fun holidayName(f: Feiertag, a2: String, deutsch: Boolean): String =
+        if (!deutsch) f.name else if (a2 in DEUTSCH || f.amtlich) f.lokal else FeiertagNamen.inGerman(f.name) ?: f.name
 
     // ---- Cache and headlines ----
 
@@ -229,27 +229,27 @@ object LaenderZusatz {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    fun meldungenLesen(text: String): Meldungen? = runCatching { json.decodeFromString(Meldungen.serializer(), text) }.getOrNull()
-    fun meldungenSchreiben(m: Meldungen): String = json.encodeToString(Meldungen.serializer(), m)
-    fun rohLesen(text: String): Roh? = runCatching { json.decodeFromString(Roh.serializer(), text) }.getOrNull()
-    fun rohSchreiben(r: Roh): String = json.encodeToString(Roh.serializer(), r)
+    fun parseCountryNews(text: String): Meldungen? = runCatching { json.decodeFromString(Meldungen.serializer(), text) }.getOrNull()
+    fun serializeCountryNews(m: Meldungen): String = json.encodeToString(Meldungen.serializer(), m)
+    fun parseRawSnapshot(text: String): Roh? = runCatching { json.decodeFromString(Roh.serializer(), text) }.getOrNull()
+    fun serializeRawSnapshot(r: Roh): String = json.encodeToString(Roh.serializer(), r)
 
-    fun gueltig(abgerufen: Long, jetzt: Long, dauer: Long): Boolean = jetzt >= abgerufen && jetzt - abgerufen < dauer
+    fun validated(abgerufen: Long, jetzt: Long, dauer: Long): Boolean = jetzt >= abgerufen && jetzt - abgerufen < dauer
 
     // Search term of the headlines: country name in the app language plus Wirtschaft or economy.
-    fun suchbegriff(landName: String, deutsch: Boolean): String = "\"$landName\" " + if (deutsch) "Wirtschaft" else "economy"
+    fun searchTerm(landName: String, deutsch: Boolean): String = "\"$landName\" " + if (deutsch) "Wirtschaft" else "economy"
 
-    private fun ohneAkzente(s: String): String = buildString {
+    private fun stripAccents(s: String): String = buildString {
         for (c in s.lowercase()) append(when (c) { 'ä' -> 'a'; 'ö' -> 'o'; 'ü' -> 'u'; 'é', 'è', 'ê' -> 'e'; 'á', 'à' -> 'a'; 'í' -> 'i'; 'ó' -> 'o'; 'ú' -> 'u'; 'ç' -> 'c'; 'ñ' -> 'n'; else -> c })
     }
 
     // Only headlines whose title names the country (name or adjective): the search also returns articles about other
     // countries that mention the country only in passing.
-    fun passend(liste: List<Meldung>, landName: String, a2: String): List<Meldung> {
-        val name = ohneAkzente(landName).trim()
-        val adj = LaenderAdjektive.woerter(a2)
+    fun fittingOnes(liste: List<Meldung>, landName: String, a2: String): List<Meldung> {
+        val name = stripAccents(landName).trim()
+        val adj = LaenderAdjektive.wordList(a2)
         return liste.filter { m ->
-            val titel = ohneAkzente(m.titel)
+            val titel = stripAccents(m.titel)
             val woerter = titel.split(' ', ',', ':', ';', '-', '–', '"', '»', '«', '„', '“', '.', '(', ')').filter { it.isNotEmpty() }
             (name.isNotEmpty() && titel.contains(name)) ||
                 woerter.any { w -> adj.any { a -> if (a.length <= 3) w == a else w.startsWith(a) } }
@@ -257,6 +257,6 @@ object LaenderZusatz {
     }
 
     // Newest first, without identical titles, only with a link.
-    fun neueste(liste: List<Meldung>, n: Int = 5): List<Meldung> =
+    fun latestNews(liste: List<Meldung>, n: Int = 5): List<Meldung> =
         liste.filter { it.titel.isNotBlank() && it.link.startsWith("http") }.distinctBy { it.titel.trim().lowercase() }.sortedByDescending { it.zeit }.take(n)
 }

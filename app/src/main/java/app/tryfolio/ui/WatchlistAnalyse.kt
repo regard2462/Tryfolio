@@ -30,9 +30,9 @@ val LocalWatchlistAnalyse = compositionLocalOf<((Int) -> Unit)?> { null }
 private const val BETRAG_JE_WERT = 1000.0
 
 @Composable
-internal fun rememberWatchlistDepot(state: AppState, name: String, symbole: List<String>, gewichte: Map<String, Double> = emptyMap()): FremdesDepot? {
+internal fun rememberWatchlistPortfolio(state: AppState, name: String, symbole: List<String>, gewichte: Map<String, Double> = emptyMap()): FremdesDepot? {
     val liste = remember(symbole) { symbole.distinct() }
-    val betraege = remember(liste, gewichte) { app.tryfolio.engine.Watchlisten.betraege(liste, gewichte, BETRAG_JE_WERT) }
+    val betraege = remember(liste, gewichte) { app.tryfolio.engine.Watchlisten.amountsOf(liste, gewichte, BETRAG_JE_WERT) }
     LaunchedEffect(liste) { if (liste.isNotEmpty()) runCatching { state.market.track(liste) } }
     val quotes by state.quotes.collectAsStateWithLifecycle()
     // Like the valuation of one's own portfolio: until the fresh price is there (or without network) the price remembered from the last start counts
@@ -46,22 +46,22 @@ internal fun rememberWatchlistDepot(state: AppState, name: String, symbole: List
         )
     }
     if (positionen.isEmpty()) return null
-    return watchlistDepot(name, positionen)
+    return watchlistPortfolio(name, positionen)
 }
 
 // The imagined portfolio: valuation and account carry the same positions so that every tool sees the same thing
-internal fun watchlistDepot(name: String, positionen: List<ValuedPosition>): FremdesDepot {
+internal fun watchlistPortfolio(name: String, positionen: List<ValuedPosition>): FremdesDepot {
     val v = Valuation(positions = positionen, cash = 0.0, deposited = positionen.sumOf { it.invested })
     return FremdesDepot(name, v, Account(positions = positionen.map { it.position }), emptyMap(), "EUR")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun WatchlistAnalyseBlatt(state: AppState, index: Int, onDismiss: () -> Unit, onOpen: (String) -> Unit) {
+internal fun WatchlistAnalysisSheet(state: AppState, index: Int, onDismiss: () -> Unit, onOpen: (String) -> Unit) {
     val konto by state.account.collectAsStateWithLifecycle()
     val liste = konto.watchlisten.getOrNull(index)
     val name = liste?.name?.ifBlank { null } ?: S.watchlist
-    val depot = rememberWatchlistDepot(state, name, liste?.symbole.orEmpty(), liste?.gewichte.orEmpty())
+    val depot = rememberWatchlistPortfolio(state, name, liste?.symbole.orEmpty(), liste?.gewichte.orEmpty())
     // This sheet remembers tab and open tool, otherwise the tap on a tool has no effect
     var seite by rememberSaveable { mutableIntStateOf(0) }
     var werkzeug by rememberSaveable { mutableStateOf<String?>(null) }

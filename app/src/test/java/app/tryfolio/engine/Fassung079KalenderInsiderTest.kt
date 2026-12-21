@@ -28,7 +28,7 @@ class Fassung079KalenderInsiderTest {
 
     @Test
     fun onlyHeldStocksAppear() {
-        val liste = TradeCalendar.insiderFuerDepot(
+        val liste = TradeCalendar.insiderForPortfolio(
             listOf(us), listOf(sec("AAPL", "2026-11-02", true), sec("MSFT", "2026-11-02", true)), emptyMap(), emptyList(),
         )
         assertEquals(listOf("AAPL"), liste.map { it.symbol })
@@ -36,15 +36,15 @@ class Fassung079KalenderInsiderTest {
 
     @Test
     fun noInsiderWithoutHoldings() {
-        assertTrue(TradeCalendar.insiderFuerDepot(emptyList(), listOf(sec("AAPL", "2026-11-02", true)), emptyMap(), emptyList()).isEmpty())
+        assertTrue(TradeCalendar.insiderForPortfolio(emptyList(), listOf(sec("AAPL", "2026-11-02", true)), emptyMap(), emptyList()).isEmpty())
     }
 
     @Test
     fun buyAndSaleOnSameDayGiveBothDirections() {
-        val liste = TradeCalendar.insiderFuerDepot(
+        val liste = TradeCalendar.insiderForPortfolio(
             listOf(us), listOf(sec("AAPL", "2026-11-02", true), sec("AAPL", "2026-11-02", false), sec("AAPL", "2026-11-03", false)), emptyMap(), emptyList(),
         )
-        val tage = TradeCalendar.tage(emptyList(), emptyList(), ZoneId.of("Pacific/Auckland"), liste)
+        val tage = TradeCalendar.daysOf(emptyList(), emptyList(), ZoneId.of("Pacific/Auckland"), liste)
         val montag = tage.getValue(LocalDate.of(2026, 11, 2))
         assertTrue(montag.insiderKauf)
         assertTrue(montag.insiderVerkauf)
@@ -56,16 +56,16 @@ class Fassung079KalenderInsiderTest {
 
     @Test
     fun dayIsTheCalendarDateOfTheFilingInEveryZone() {
-        val liste = TradeCalendar.insiderFuerDepot(listOf(us), listOf(sec("AAPL", "2026-11-02", true)), emptyMap(), emptyList())
+        val liste = TradeCalendar.insiderForPortfolio(listOf(us), listOf(sec("AAPL", "2026-11-02", true)), emptyMap(), emptyList())
         for (zone in listOf("UTC", "Pacific/Honolulu", "Asia/Tokyo", "Europe/Berlin")) {
-            val tage = TradeCalendar.tage(emptyList(), emptyList(), ZoneId.of(zone), liste)
+            val tage = TradeCalendar.daysOf(emptyList(), emptyList(), ZoneId.of(zone), liste)
             assertEquals(setOf(LocalDate.of(2026, 11, 2)), tage.keys)
         }
     }
 
     @Test
     fun onlyRealBuysAndSalesFromRegisters() {
-        val liste = TradeCalendar.insiderFuerDepot(
+        val liste = TradeCalendar.insiderForPortfolio(
             listOf(de),
             emptyList(),
             emptyMap(),
@@ -79,7 +79,7 @@ class Fassung079KalenderInsiderTest {
     @Test
     fun registerOfOtherCountriesMatchByIsinAndSkipOthers() {
         val se = Aktie("VOLV-B.ST", "Volvo", "SE0000115446", us = false)
-        val liste = TradeCalendar.insiderFuerDepot(
+        val liste = TradeCalendar.insiderForPortfolio(
             listOf(se), emptyList(),
             mapOf(
                 "SE" to listOf(eu("SE0000115446", "2026-10-30", "K"), eu("SE0000115446", "2026-10-31", "S"), eu("SE0000108656", "2026-10-30", "K")),
@@ -94,14 +94,14 @@ class Fassung079KalenderInsiderTest {
     @Test
     fun usSecFilingsOnlyForUsStocks() {
         val kein = Aktie("AAPL", "Apple", "", us = false)
-        assertTrue(TradeCalendar.insiderFuerDepot(listOf(kein), listOf(sec("AAPL", "2026-11-02", true)), emptyMap(), emptyList()).isEmpty())
+        assertTrue(TradeCalendar.insiderForPortfolio(listOf(kein), listOf(sec("AAPL", "2026-11-02", true)), emptyMap(), emptyList()).isEmpty())
     }
 
     @Test
     fun insiderOnlyDaysDoNotChangeMonthTotals() {
-        val liste = TradeCalendar.insiderFuerDepot(listOf(us), listOf(sec("AAPL", "2026-11-02", true)), emptyMap(), emptyList())
-        val tage = TradeCalendar.tage(emptyList(), emptyList(), ZoneId.of("UTC"), liste)
-        val monat = TradeCalendar.monat(tage, java.time.YearMonth.of(2026, 11))
+        val liste = TradeCalendar.insiderForPortfolio(listOf(us), listOf(sec("AAPL", "2026-11-02", true)), emptyMap(), emptyList())
+        val tage = TradeCalendar.daysOf(emptyList(), emptyList(), ZoneId.of("UTC"), liste)
+        val monat = TradeCalendar.monthOf(tage, java.time.YearMonth.of(2026, 11))
         assertEquals(0, monat.trades)
         assertEquals(0.0, monat.realisiert, 0.0)
         assertFalse(tage.getValue(LocalDate.of(2026, 11, 2)).hatTrades)
@@ -109,7 +109,7 @@ class Fassung079KalenderInsiderTest {
 
     @Test
     fun invalidDatesAreSkipped() {
-        val liste = TradeCalendar.insiderFuerDepot(listOf(us), listOf(sec("AAPL", "kaputt", true)), emptyMap(), emptyList())
+        val liste = TradeCalendar.insiderForPortfolio(listOf(us), listOf(sec("AAPL", "kaputt", true)), emptyMap(), emptyList())
         assertTrue(liste.isEmpty())
     }
 }

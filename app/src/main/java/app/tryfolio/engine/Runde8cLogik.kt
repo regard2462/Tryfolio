@@ -12,7 +12,7 @@ object Runde8cLogik {
 
     // Dividend yield in percent for the stock finder: preferably the source's ready-made yield (percent, as on the
     // security page), otherwise that of the last twelve months (fraction). Implausibly high values are dropped (null).
-    fun dividendeProzent(trailingAnteil: Double?, renditeProzent: Double?): Double? {
+    fun dividendPercent(trailingAnteil: Double?, renditeProzent: Double?): Double? {
         val fertig = renditeProzent?.takeIf { it.isFinite() && it >= 0.0 }
         val letzte = trailingAnteil?.takeIf { it.isFinite() && it >= 0.0 }?.times(100.0)
         val wert = fertig ?: letzte ?: return null
@@ -21,7 +21,7 @@ object Runde8cLogik {
 
     // Return on equity in percent from earnings and book value per share as long as the profile is missing. For securities outside the USA
     // (depositary receipts: earnings and book value in a different currency than the price) a value above 40 % counts as unusable.
-    fun ekRenditeAusKennzahlen(gewinn: Double?, buchwert: Double?, land: String): Double? {
+    fun roeFromMetrics(gewinn: Double?, buchwert: Double?, land: String): Double? {
         if (gewinn == null || buchwert == null || !(buchwert > 0.0)) return null
         val r = gewinn / buchwert * 100.0
         if (!r.isFinite()) return null
@@ -31,9 +31,9 @@ object Runde8cLogik {
 
     // A company with a home ticker (exchange suffix) and a US ticker enters the list only once: the home listing,
     // or the other one if only it has data. Otherwise SK hynix for instance counts twice in hits and suggested portfolio.
-    fun einzelneFirmen(aktien: List<Catalog.Stock>, hatDaten: (String) -> Boolean): List<Catalog.Stock> {
+    fun distinctCompanies(aktien: List<Catalog.Stock>, hatDaten: (String) -> Boolean): List<Catalog.Stock> {
         if (aktien.size < 2) return aktien
-        val firmen = GleicheFirma.zusammenfuehren(aktien.map { GleicheFirma.Notierung(it.s, it.n, it.c.ifBlank { null }) })
+        val firmen = GleicheFirma.mergeEntries(aktien.map { GleicheFirma.Notierung(it.s, it.n, it.c.ifBlank { null }) })
         val weg = HashSet<String>()
         for (f in firmen) {
             if (f.mitglieder.size < 2) continue
@@ -49,7 +49,7 @@ object Runde8cLogik {
 
     // Values of a series at anzahl evenly spaced times between von and bis; per interval the lowest value
     // counts (for drawdown series: the lowest level is not lost in rasterization).
-    fun rasterMin(reihe: List<Pair<Long, Double>>, von: Long, bis: Long, anzahl: Int): List<Double> {
+    fun gridValues(reihe: List<Pair<Long, Double>>, von: Long, bis: Long, anzahl: Int): List<Double> {
         if (reihe.isEmpty() || anzahl < 2) return emptyList()
         var j = 0
         return (0 until anzahl).map { i ->
@@ -62,15 +62,15 @@ object Runde8cLogik {
 
     // Replace fixed euro amounts in the text of the strategy test (start 10.000 Euro, 1 Euro per order) with amounts in the display
     // currency; German and English notation. Daily prices stay in euros, the display converts.
-    fun euroBetraege(t: String, start: String, order: String): String =
+    fun fillEuroAmounts(t: String, start: String, order: String): String =
         t.replace("10.000 €", start).replace("€10,000", start)
             .replace("1 € je Order", "$order je Order").replace("€1 per order", "$order per order")
             .replace("Tageskurse in Euro,", "Tageskurse in Euro, angezeigt in deiner Währung,")
             .replace("Daily prices in euros,", "Daily prices in euros, shown in your currency,")
 
     // Number of places so that an amount in display currency is not rounded to "3 $" (3,29 $).
-    fun stellenFuerBetrag(angezeigt: Double): Int = if (abs(angezeigt - Math.round(angezeigt)) < 0.005) 0 else 2
+    fun amountDecimals(angezeigt: Double): Int = if (abs(angezeigt - Math.round(angezeigt)) < 0.005) 0 else 2
 
     // Display rounding of a score by which the minimum score also filters (a displayed 70 counts as 70).
-    fun punkteAngezeigt(punkte: Double): Double = Math.round(punkte).toDouble()
+    fun displayedPoints(punkte: Double): Double = Math.round(punkte).toDouble()
 }

@@ -5,7 +5,7 @@ internal object DatenschutzTexte {
 
     fun text(deutsch: Boolean, key: String): String = (if (deutsch) DE else EN)[key] ?: ""
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     // Sections in the order of the page
     val ABSCHNITTE = listOf("geraet", "abrufe", "personen", "recht")

@@ -27,8 +27,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import app.tryfolio.i18n.I18n
 import app.tryfolio.i18n.S
-import app.tryfolio.plattform.rememberOeffnen
-import app.tryfolio.plattform.rememberOeffnenMehrere
+import app.tryfolio.plattform.rememberTextOpener
+import app.tryfolio.plattform.rememberMultiFileOpener
 import kotlinx.coroutines.launch
 
 // Reads a portfolio file (JSON from „Portfolio exportieren“ (export portfolio)) or CSV exports of brokers, see BrokerExport.
@@ -46,10 +46,10 @@ fun rememberPortfolioImport(state: AppState): () -> Unit {
     val verarbeiten: (String?) -> Unit = verarbeiten@{ text ->
         if (text == null) { fehler = S.importNotReadable; return@verarbeiten }
         // Export of a broker: assign securities, then preview
-        if (BrokerExport.erkennen(text) != null) {
+        if (BrokerExport.recognize(text) != null) {
             trLaeuft = true
             scope.launch {
-                val e = runCatching { state.brokerExportLesen(text) }.getOrNull()
+                val e = runCatching { state.readBrokerExport(text) }.getOrNull()
                 trLaeuft = false
                 if (e == null) fehler = S.importNotReadable else trVorschau = e
             }
@@ -58,25 +58,25 @@ fun rememberPortfolioImport(state: AppState): () -> Unit {
         when (val parsed = Backup.parse(text)) {
             // Neither a backup nor a known export: say which exports the app reads
             is Backup.Outcome.Error -> fehler = if (text.trimStart('\uFEFF').trimStart().startsWith("{")) S.importError(parsed.code, parsed.extra)
-                else S.importUnbekannt(BrokerExport.namen.joinToString(", "))
+                else S.importUnknown(BrokerExport.namen.joinToString(", "))
             is Backup.Outcome.Ok -> vorschau = text to parsed.payload
         }
     }
-    val oeffnen = rememberOeffnen { text ->
+    val oeffnen = rememberTextOpener { text ->
         // Encrypted backup: continue only after the password (not yet available on iOS)
-        if (text != null && app.tryfolio.data.BackupHuelle.istVerschluesselt(text)) {
+        if (text != null && app.tryfolio.data.BackupHuelle.isEncryptedText(text)) {
             if (app.tryfolio.data.BackupHuelle.verfuegbar) verschluesselt = text else fehler = app.tryfolio.i18n.Abgleich0912Texte.t("imp.ios")
         } else verarbeiten(text)
     }
-    verschluesselt?.let { roh -> ImportPasswortDialog(roh, onKlar = { klar -> verschluesselt = null; verarbeiten(klar) }, onZu = { verschluesselt = null }) }
+    verschluesselt?.let { roh -> ImportPasswordDialog(roh, onKlar = { klar -> verschluesselt = null; verarbeiten(klar) }, onZu = { verschluesselt = null }) }
 
     // Several PDFs on Android and desktop, on iOS one
-    val pdfOeffnen = rememberOeffnenMehrere { dateien ->
+    val pdfOeffnen = rememberMultiFileOpener { dateien ->
         val lesbar = dateien.mapNotNull { it.second?.takeIf { d -> d.isNotEmpty() } }
-        if (lesbar.isEmpty()) { fehler = S.importNotReadable; return@rememberOeffnenMehrere }
+        if (lesbar.isEmpty()) { fehler = S.importNotReadable; return@rememberMultiFileOpener }
         trLaeuft = true
         scope.launch {
-            val e = runCatching { state.brokerPdfLesen(lesbar, unlesbar = dateien.size - lesbar.size) }.getOrNull()
+            val e = runCatching { state.readBrokerPdf(lesbar, unlesbar = dateien.size - lesbar.size) }.getOrNull()
             trLaeuft = false
             if (e == null) {
                 fehler = if (I18n.lang == app.tryfolio.data.Lang.DE) {
@@ -121,74 +121,74 @@ fun rememberPortfolioImport(state: AppState): () -> Unit {
         val k = e.konto
         // Do not book a negative balance: if deposits are missing, the respective takeover stays blocked
         val guthabenNachErsetzen = k.cash
-        val guthabenNachZusammen = (e.ergaenzung ?: app.tryfolio.engine.Zusammenfuehren.konten(state.account.value, k)).cash
+        val guthabenNachZusammen = (e.ergaenzung ?: app.tryfolio.engine.Zusammenfuehren.mergedAccounts(state.account.value, k)).cash
         AlertDialog(
             onDismissRequest = { trVorschau = null },
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
             shape = RoundedCornerShape(Radius.card),
-            title = { Text(S.trImportTitel(e.quelle)) },
+            title = { Text(S.trImportTitle(e.quelle)) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Text(S.trImportZeitraum(Fmt.date(e.von), Fmt.date(e.bis), e.zeilen), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(S.trImportPeriod(Fmt.date(e.von), Fmt.date(e.bis), e.zeilen), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(8.dp))
-                    ImportZahlen(k.cash, k.positions.size, 0, k.transactions.size)
+                    ImportCounts(k.cash, k.positions.size, 0, k.transactions.size)
                     if (k.positions.isNotEmpty()) {
                         var positionenAuf by remember { mutableStateOf(false) }
                         androidx.compose.foundation.layout.Row(
                             Modifier.fillMaxWidth().clickable { positionenAuf = !positionenAuf }.padding(top = 6.dp, bottom = 2.dp),
                             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                         ) {
-                            Text(S.kernPositionen(k.positions.size), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                            AufklappPfeil(positionenAuf)
+                            Text(S.corePositions(k.positions.size), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                            ExpandArrow(positionenAuf)
                         }
                         if (positionenAuf) Text(k.positions.joinToString("\n") { "${it.name}: ${Fmt.qty(it.qty)}" }, style = MaterialTheme.typography.bodySmall)
                     }
                     if (e.ohneKurs.isNotEmpty()) {
                         Spacer(Modifier.height(8.dp))
-                        Text(S.trImportOhneKurs(e.ohneKurs.joinToString(", ") { "${it.first} (${Fmt.qty(it.second)})" }), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        Text(S.trImportWithoutPrice(e.ohneKurs.joinToString(", ") { "${it.first} (${Fmt.qty(it.second)})" }), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     }
                     if (e.ungelesen > 0) {
                         Spacer(Modifier.height(8.dp))
-                        Text(if (e.quelle.endsWith(" PDF")) S.trImportPdfOffen(e.ungelesen) else S.trImportUngelesen(e.ungelesen, e.ungelesenBeispiele.joinToString(", ")), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        Text(if (e.quelle.endsWith(" PDF")) S.trImportPdfPending(e.ungelesen) else S.trImportUnparsed(e.ungelesen, e.ungelesenBeispiele.joinToString(", ")), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     }
                     if (e.ohneWechselkurs > 0) {
                         Spacer(Modifier.height(8.dp))
-                        Text(S.trImportWechselkurs(e.ohneWechselkurs), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        Text(S.trImportExchangeRate(e.ohneWechselkurs), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     }
                     if (e.ungeprueft) {
                         Spacer(Modifier.height(8.dp))
-                        Text(S.trImportUngeprueft(e.quelle), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        Text(S.trImportUnchecked(e.quelle), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     }
                     if (e.ueberGrenze > 0) {
                         Spacer(Modifier.height(8.dp))
-                        Text(S.trImportUeberGrenze(e.ueberGrenze, app.tryfolio.engine.Trading.MAX_BUCHUNGEN), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        Text(S.trImportOverLimit(e.ueberGrenze, app.tryfolio.engine.Trading.MAX_BUCHUNGEN), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     }
                     if (guthabenNachZusammen < -0.005) {
                         Spacer(Modifier.height(8.dp))
-                        Text(S.trImportGuthabenNegativ(Fmt.euro(minOf(guthabenNachZusammen, guthabenNachErsetzen)), e.quelle == BrokerExport.Format.DEGIRO.anzeige), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        Text(S.trImportNegativeBalance(Fmt.parseEuroAmount(minOf(guthabenNachZusammen, guthabenNachErsetzen)), e.quelle == BrokerExport.Format.DEGIRO.anzeige), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     } else if (guthabenNachErsetzen < -0.005) {
                         // Only Replace is blocked: merging works, the portfolio's balance covers the booking
                         Spacer(Modifier.height(8.dp))
-                        Text(S.trImportErsetzenGesperrt(Fmt.euro(guthabenNachErsetzen)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(S.trImportReplaceBlocked(Fmt.parseEuroAmount(guthabenNachErsetzen)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if (e.bekannt > 0) {
                         Spacer(Modifier.height(8.dp))
-                        Text(S.trImportBekannt(e.bekannt, e.zeilen), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(S.trImportKnown(e.bekannt, e.zeilen), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if (e.ohneKauf.isNotEmpty()) {
                         Spacer(Modifier.height(8.dp))
-                        Text(S.trImportOhneKauf(e.ohneKauf.joinToString(", ")), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        Text(S.trImportWithoutBuy(e.ohneKauf.joinToString(", ")), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     }
                     Spacer(Modifier.height(8.dp))
-                    AufklappText(if (e.quelle == BrokerExport.Format.TRADE_REPUBLIC.anzeige) S.trImportHinweis else S.brokerImportHinweis, flaeche = MaterialTheme.colorScheme.surfaceContainer)
+                    ExpandableText(if (e.quelle == BrokerExport.Format.TRADE_REPUBLIC.anzeige) S.trImportHinweis else S.brokerImportHinweis, flaeche = MaterialTheme.colorScheme.surfaceContainer)
                     Spacer(Modifier.height(8.dp))
                     Text(S.importChoice, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             },
             confirmButton = {
                 androidx.compose.foundation.layout.Row {
-                    TextButton(enabled = guthabenNachZusammen >= -0.005, onClick = { state.brokerExportUebernehmen(e, zusammenfuehren = true); trVorschau = null }) { Text(S.importMerge) }
-                    TextButton(enabled = guthabenNachErsetzen >= -0.005, onClick = { state.brokerExportUebernehmen(e, zusammenfuehren = false); trVorschau = null }) { Text(S.importReplace, color = MaterialTheme.colorScheme.error) }
+                    TextButton(enabled = guthabenNachZusammen >= -0.005, onClick = { state.applyBrokerImport(e, zusammenfuehren = true); trVorschau = null }) { Text(S.importMerge) }
+                    TextButton(enabled = guthabenNachErsetzen >= -0.005, onClick = { state.applyBrokerImport(e, zusammenfuehren = false); trVorschau = null }) { Text(S.importReplace, color = MaterialTheme.colorScheme.error) }
                 }
             },
             dismissButton = { TextButton(onClick = { trVorschau = null }) { Text(S.cancel) } },
@@ -205,7 +205,7 @@ fun rememberPortfolioImport(state: AppState): () -> Unit {
                 Column {
                     Text(S.exportedAt(Fmt.dateTime(payload.exportedAt)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(8.dp))
-                    ImportZahlen(payload.account.cash, payload.account.positions.size, payload.account.plans.size, payload.account.transactions.size)
+                    ImportCounts(payload.account.cash, payload.account.positions.size, payload.account.plans.size, payload.account.transactions.size)
                     Spacer(Modifier.height(8.dp))
                     Text(S.importChoice, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -228,17 +228,17 @@ fun rememberPortfolioImport(state: AppState): () -> Unit {
             title = { Text(S.importPortfolio) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    ImportWahlZeile(S.importWahlSicherung, S.importWahlSicherungText) { wahl = false; oeffnen() }
-                    ImportWahlZeile(S.importWahlBroker, S.importWahlBrokerText(BrokerExport.namen.joinToString(", "))) { wahl = false; oeffnen() }
+                    ImportChoiceRow(S.importWahlSicherung, S.importWahlSicherungText) { wahl = false; oeffnen() }
+                    ImportChoiceRow(S.importWahlBroker, S.importChoiceBrokerText(BrokerExport.namen.joinToString(", "))) { wahl = false; oeffnen() }
                     val deutsch = I18n.lang == app.tryfolio.data.Lang.DE
-                    ImportWahlZeile(
+                    ImportChoiceRow(
                         if (deutsch) "Broker-PDF (Abrechnung)" else "Broker PDF (statement)",
                         app.tryfolio.engine.BrokerPdfImport.unterstuetzteBroker + if (deutsch) " (Datei lokal gelesen, unbekannte ISIN online zugeordnet)" else " (file read locally, unknown ISINs matched online)",
                     ) { wahl = false; pdfOeffnen() }
                     // [0.78] Reconciliation with the Flex report; flow and preview in ui/FlexAbgleich.kt
-                    if (app.tryfolio.plattform.Plattform.kursabruf) ImportWahlZeile(S.flex("zeile"), S.flex("zeile.unter")) { wahl = false; state.flex.starten() }
+                    if (app.tryfolio.plattform.Plattform.kursabruf) ImportChoiceRow(S.flex("zeile"), S.flex("zeile.unter")) { wahl = false; state.flex.startUp() }
                     Spacer(Modifier.height(8.dp))
-                    AufklappText(S.importWahlAnleitung, nachZeile = true, flaeche = MaterialTheme.colorScheme.surfaceContainer)
+                    ExpandableText(S.importWahlAnleitung, nachZeile = true, flaeche = MaterialTheme.colorScheme.surfaceContainer)
                 }
             },
             confirmButton = {},
@@ -250,9 +250,9 @@ fun rememberPortfolioImport(state: AppState): () -> Unit {
 
 // Numbers of a file as rows with the value on the right instead of one line with dot separators.
 @Composable
-private fun ImportZahlen(guthaben: Double, positionen: Int, plaene: Int, buchungen: Int) {
+private fun ImportCounts(guthaben: Double, positionen: Int, plaene: Int, buchungen: Int) {
     val zeilen = listOfNotNull(
-        S.cash to Fmt.euro(guthaben),
+        S.cash to Fmt.parseEuroAmount(guthaben),
         S.positions to Fmt.num(positionen.toDouble(), 0),
         if (plaene > 0) S.savingsPlans to Fmt.num(plaene.toDouble(), 0) else null,
         S.transactions to Fmt.num(buchungen.toDouble(), 0),
@@ -269,7 +269,7 @@ private fun ImportZahlen(guthaben: Double, positionen: Int, plaene: Int, buchung
 }
 
 @Composable
-private fun ImportWahlZeile(titel: String, text: String, onClick: () -> Unit) {
+private fun ImportChoiceRow(titel: String, text: String, onClick: () -> Unit) {
     androidx.compose.foundation.layout.Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.field)).clickable(onClick = onClick).padding(vertical = 10.dp),
         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,

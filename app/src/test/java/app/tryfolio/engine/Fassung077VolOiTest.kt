@@ -17,9 +17,9 @@ class Fassung077VolOiTest {
     private fun k(strike: Double, umsatz: Long, offen: Long) =
         Kontrakt(true, strike, jetzt + 20 * tag, 2.0, 1.95, 2.05, umsatz, offen, 0.3)
 
-    @Test fun neuerKontraktOhneFaktor() {
+    @Test fun newContractWithoutFactor() {
         val kette = listOf(k(105.0, 550, 0), k(110.0, 900, 100), k(100.0, 50, 500), k(95.0, 50, 500))
-        val w = AuffaelligeKontrakte.auswerten(100.0, kette, 100, AuffaelligeKontrakte.Art.ALLE, jetzt)
+        val w = AuffaelligeKontrakte.evaluate(100.0, kette, 100, AuffaelligeKontrakte.Art.ALLE, jetzt)
         assertNotNull(w)
         val z = w!!.zeilen
         assertEquals(listOf(110.0, 105.0), z.map { it.kontrakt.strike })
@@ -29,20 +29,20 @@ class Fassung077VolOiTest {
         assertEquals(0.0, z[1].verhaeltnis, 1e-9)
     }
 
-    @Test fun neueKontrakteNachVolumen() {
+    @Test fun newContractsByVolume() {
         val kette = listOf(k(105.0, 300, 0), k(106.0, 800, 0), k(107.0, 400, 100), k(100.0, 50, 500))
-        val z = AuffaelligeKontrakte.auswerten(100.0, kette, 100, AuffaelligeKontrakte.Art.ALLE, jetzt)!!.zeilen
+        val z = AuffaelligeKontrakte.evaluate(100.0, kette, 100, AuffaelligeKontrakte.Art.ALLE, jetzt)!!.zeilen
         assertEquals(listOf(107.0, 106.0, 105.0), z.map { it.kontrakt.strike })
     }
 
-    @Test fun beschriftungNeu() {
+    @Test fun newLabel() {
         assertEquals("neu", De.copyNew)
         assertEquals("new", En.copyNew)
     }
 
-    @Test fun gamma() {
-        assertEquals("Gamma: 28 von Nasdaq, 31 eigene Rechnung", De.opGexMischung(28, 31))
-        assertEquals("Gamma: 28 from Nasdaq, 31 own calculation", En.opGexMischung(28, 31))
+    @Test fun autocovariance() {
+        assertEquals("Gamma: 28 von Nasdaq, 31 eigene Rechnung", De.opGexMix(28, 31))
+        assertEquals("Gamma: 28 from Nasdaq, 31 own calculation", En.opGexMix(28, 31))
         assertFalse(De.opNaeherung.contains("Näherung"))
         assertFalse(En.opNaeherung.contains("Approximation"))
     }

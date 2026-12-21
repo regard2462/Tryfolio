@@ -76,14 +76,14 @@ object Abhaengigkeiten {
     const val AUFFAELLIG_ENGPASS = Engpaesse.STOERUNG_PROZENT
     const val AUFFAELLIG_SPANNUNG = 1.5
 
-    private fun auffaellig(g: Einflussverzeichnis.Groesse, e: Eingabe): Boolean = when (g.typ) {
+    private fun isNotable(g: Einflussverzeichnis.Groesse, e: Eingabe): Boolean = when (g.typ) {
         Typ.ENGPASS -> e.engpaesse[g.kurz]?.let { (it.abw ?: 0.0) <= AUFFAELLIG_ENGPASS && (it.vn ?: 0.0) >= Engpaesse.MIND_VORJAHR } ?: false
         Typ.SPANNUNG -> (e.spannungen[g.kurz]?.faktor ?: 0.0) >= AUFFAELLIG_SPANNUNG
         else -> false
     }
 
     // [0.76] Which price series of the sensitivity matches an influence quantity (null: none)
-    private fun faktorFuer(groesseId: String): Empfindlichkeit.Faktor? = when (groesseId) {
+    private fun factorFor(groesseId: String): Empfindlichkeit.Faktor? = when (groesseId) {
         "zins" -> Empfindlichkeit.Faktor.ZINS10J
         "oel" -> Empfindlichkeit.Faktor.OEL
         "dollar" -> Empfindlichkeit.Faktor.DOLLAR
@@ -92,27 +92,27 @@ object Abhaengigkeiten {
         else -> null
     }
 
-    private fun messung(e: Eingabe, f: Empfindlichkeit.Faktor?): Messung? {
+    private fun measurementOf(e: Eingabe, f: Empfindlichkeit.Faktor?): Messung? {
         if (f == null) return null
         val k = e.empfindlichkeit?.koeffizienten?.firstOrNull { it.faktor == f } ?: return null
-        return Messung(f, Empfindlichkeit.aussage(k), k.wert)
+        return Messung(f, Empfindlichkeit.statementOf(k), k.wert)
     }
 
-    private fun abschnitt(t: Typ) = if (t == Typ.PROGRAMM) Abschnitt.POLITIK else Abschnitt.EINFLUESSE
+    private fun sectionOf(t: Typ) = if (t == Typ.PROGRAMM) Abschnitt.POLITIK else Abschnitt.EINFLUESSE
 
     // Direction of the effect on the security, if it is evidenced: measured on the price (+1 moves with it, -1 moves against it), otherwise that of the
     // connection; 0 = none
-    internal fun richtungVon(messung: Messung?, kante: Einflussverzeichnis.Kante?, weg: Einflussverzeichnis.Kante?): Int = when (messung?.aussage) {
+    internal fun edgeDirection(messung: Messung?, kante: Einflussverzeichnis.Kante?, weg: Einflussverzeichnis.Kante?): Int = when (messung?.aussage) {
         Empfindlichkeit.Aussage.LAEUFT_MIT -> 1
         Empfindlichkeit.Aussage.LAEUFT_GEGEN -> -1
         else -> weg?.richtung?.takeIf { it != 0 } ?: kante?.richtung ?: 0
     }
 
     // Row of a quantity with live reading (zahl: deviation from the previous year in percent or factor against the previous week)
-    private fun groessenZeile(i: Einflussverzeichnis.Index, v: Einflussverzeichnis.Verweis, e: Eingabe, heute: Long): Zeile {
+    private fun driverRow(i: Einflussverzeichnis.Index, v: Einflussverzeichnis.Verweis, e: Eingabe, heute: Long): Zeile {
         val g = v.groesse
-        val weg = Einflussverzeichnis.wegKante(i, e.wert, g.id, heute)
-        val messung = messung(e, faktorFuer(g.id))
+        val weg = Einflussverzeichnis.pathEdge(i, e.wert, g.id, heute)
+        val messung = measurementOf(e, factorFor(g.id))
         val live = when (g.typ) {
             Typ.ENGPASS -> e.engpaesse[g.kurz]?.abw
             Typ.SPANNUNG -> e.spannungen[g.kurz]?.faktor
@@ -123,15 +123,15 @@ object Abhaengigkeiten {
             else -> "wirkung/" + g.id
         }
         return Zeile(
-            abschnitt(g.typ), Zeilentyp.GROESSE, v.kante.art, v.kante.stand, g.id, zahl = live, ziel = ziel,
-            grau = Einflussverzeichnis.alterMonate(v.kante.stand, heute) >= Einflussverzeichnis.GRAU_AB_MONATE,
-            richtung = richtungVon(messung, v.kante, weg), auffaellig = auffaellig(g, e), messung = messung, weg = weg,
+            sectionOf(g.typ), Zeilentyp.GROESSE, v.kante.art, v.kante.stand, g.id, zahl = live, ziel = ziel,
+            grau = Einflussverzeichnis.ageMonthsSince(v.kante.stand, heute) >= Einflussverzeichnis.GRAU_AB_MONATE,
+            richtung = edgeDirection(messung, v.kante, weg), auffaellig = isNotable(g, e), messung = messung, weg = weg,
         )
     }
 
     // The card of a security (stock). Order of the sections: origin, commodities, influences, politics, price sensitivity,
     // gaps.
-    fun karte(i: Einflussverzeichnis.Index, e: Eingabe, heute: Long): List<Zeile> {
+    fun cardOf(i: Einflussverzeichnis.Index, e: Eingabe, heute: Long): List<Zeile> {
         val aus = ArrayList<Zeile>()
         val w = e.wert
         val land = w.land
@@ -149,8 +149,8 @@ object Abhaengigkeiten {
 
         // [0.76] Commodities of the company (otherwise of the industry or sector) with producing countries and concentration (USGS), the
         // strongest concentration first
-        val roh = Rohstoffprofil.fuer(i, w, e.sec).treffer.mapNotNull { t -> i.rohstoffe[t.id]?.let { it to t } }
-        val alter = Einflussverzeichnis.alterMonate(i.rohstoffStand, heute)
+        val roh = Rohstoffprofil.forItem(i, w, e.sec).treffer.mapNotNull { t -> i.rohstoffe[t.id]?.let { it to t } }
+        val alter = Einflussverzeichnis.ageMonthsSince(i.rohstoffStand, heute)
         if (alter < Einflussverzeichnis.AUSBLENDEN_AB_MONATE) {
             roh.sortedWith(compareByDescending<Pair<Einflussverzeichnis.Rohstoff, Rohstoffprofil.Treffer>> { it.first.konzentration ?: -1 }.thenBy { it.first.id }).forEach { (r, t) ->
                 aus += Zeile(
@@ -159,17 +159,17 @@ object Abhaengigkeiten {
                     zahl = r.konzentration?.toDouble(), ganz = if (r.kritisch) 1 else 0,
                     liste = r.laender.take(3).map { it.land + ":" + it.prozent },
                     ziel = r.kurs?.let { k -> "instrument/$k" }, grau = alter >= Einflussverzeichnis.GRAU_AB_MONATE,
-                    messung = messung(e, Empfindlichkeit.Faktor.entries.firstOrNull { it.symbol == r.kurs }),
+                    messung = measurementOf(e, Empfindlichkeit.Faktor.entries.firstOrNull { it.symbol == r.kurs }),
                 )
             }
         }
 
         // Influences and politics: quantities that affect the security; notable readings first
-        val verweise = Einflussverzeichnis.fuerWert(i, w, heute).filter { it.groesse.typ != Typ.ROHSTOFF }
-            .filter { Einflussverzeichnis.alterMonate(it.kante.stand, heute) < Einflussverzeichnis.AUSBLENDEN_AB_MONATE }
-        val sortiert = verweise.sortedWith(compareBy({ !auffaellig(it.groesse, e) }, { it.groesse.typ.ordinal }, { it.groesse.id }))
+        val verweise = Einflussverzeichnis.referencesFor(i, w, heute).filter { it.groesse.typ != Typ.ROHSTOFF }
+            .filter { Einflussverzeichnis.ageMonthsSince(it.kante.stand, heute) < Einflussverzeichnis.AUSBLENDEN_AB_MONATE }
+        val sortiert = verweise.sortedWith(compareBy({ !isNotable(it.groesse, e) }, { it.groesse.typ.ordinal }, { it.groesse.id }))
         // [0.77] A row that has neither a path nor a direction, a reading or a measurement says nothing about this company
-        for (v in sortiert) aus += groessenZeile(i, v, e, heute).takeIf { it.weg != null || it.richtung != 0 || it.zahl != null || it.messung != null } ?: continue
+        for (v in sortiert) aus += driverRow(i, v, e, heute).takeIf { it.weg != null || it.richtung != 0 || it.zahl != null || it.messung != null } ?: continue
 
         // Price sensitivity: evidenced and changing quantities one row each (evidenced first), all without evidence together in one
         // row. R^2 and time span are in zahl2 and ganz of every row; the display names them once.
@@ -181,7 +181,7 @@ object Abhaengigkeiten {
                 .sortedWith(compareBy({ if (it.urteil == Empfindlichkeit.Urteil.BELEGT) 0 else 1 }, { if (it.faktor == Empfindlichkeit.Faktor.MARKT) 0 else 1 }))
             for (k in mitAussage) {
                 val typ = if (k.faktor == Empfindlichkeit.Faktor.MARKT) Zeilentyp.EMPF_MARKT else Zeilentyp.EMPF_FAKTOR
-                aus += Zeile(Abschnitt.EMPFINDLICHKEIT, typ, Art.GEMESSEN, stand, k.faktor.name, zahl = k.wert, zahl2 = emp.r2, ganz = jahre, aussage = Empfindlichkeit.aussage(k), haelften = k.haelften)
+                aus += Zeile(Abschnitt.EMPFINDLICHKEIT, typ, Art.GEMESSEN, stand, k.faktor.name, zahl = k.wert, zahl2 = emp.r2, ganz = jahre, aussage = Empfindlichkeit.statementOf(k), haelften = k.haelften)
             }
             val ohne = emp.koeffizienten.filter { it.urteil == Empfindlichkeit.Urteil.NICHT_BELEGT }.map { it.faktor } + emp.ohneBeleg
             if (ohne.isNotEmpty()) aus += Zeile(Abschnitt.EMPFINDLICHKEIT, Zeilentyp.EMPF_OHNE, Art.GEMESSEN, stand, liste = ohne.map { it.name }.distinct(), zahl2 = emp.r2, ganz = jahre)
@@ -189,45 +189,45 @@ object Abhaengigkeiten {
             aus += Zeile(Abschnitt.EMPFINDLICHKEIT, Zeilentyp.EMPF_ZU_KURZ, null, null)
         }
 
-        abgelaufenZeile(i, listOf(w), heute)?.let { aus += it }
+        expiredRow(i, listOf(w), heute)?.let { aus += it }
         return aus
     }
 
     // [0.75] Expired assessments as a gap (see Einflussverzeichnis.abgelaufen)
-    private fun abgelaufenZeile(i: Einflussverzeichnis.Index, werte: List<Wertbild>, heute: Long): Zeile? =
-        Einflussverzeichnis.abgelaufen(i, werte, heute)?.let { (n, bis) ->
+    private fun expiredRow(i: Einflussverzeichnis.Index, werte: List<Wertbild>, heute: Long): Zeile? =
+        Einflussverzeichnis.isExpired(i, werte, heute)?.let { (n, bis) ->
             Zeile(Abschnitt.LUECKEN, Zeilentyp.LUECKE_ABGELAUFEN, null, null, ganz = n, zahl = bis.toDouble())
         }
 
     // Short form for commodities on the futures market (copper, gold, oil ...): producing countries and the quantities that affect
     // the contract (chokepoints, areas of tension, ENSO)
-    fun rohstoffKarte(i: Einflussverzeichnis.Index, e: Eingabe, heute: Long): List<Zeile> {
+    fun commodityDependencyCard(i: Einflussverzeichnis.Index, e: Eingabe, heute: Long): List<Zeile> {
         val aus = ArrayList<Zeile>()
-        val r = Einflussverzeichnis.rohstoffFuerKurs(i, e.wert.symbol)
-        if (r != null && Einflussverzeichnis.alterMonate(i.rohstoffStand, heute) < Einflussverzeichnis.AUSBLENDEN_AB_MONATE) {
+        val r = Einflussverzeichnis.commodityForPrice(i, e.wert.symbol)
+        if (r != null && Einflussverzeichnis.ageMonthsSince(i.rohstoffStand, heute) < Einflussverzeichnis.AUSBLENDEN_AB_MONATE) {
             aus += Zeile(
                 Abschnitt.ROHSTOFFE, Zeilentyp.ROHSTOFF, Art.ABGELEITET, i.rohstoffStand, r.id,
                 zahl = r.konzentration?.toDouble(), ganz = if (r.kritisch) 1 else 0,
                 liste = r.laender.take(5).map { it.land + ":" + it.prozent },
-                grau = Einflussverzeichnis.alterMonate(i.rohstoffStand, heute) >= Einflussverzeichnis.GRAU_AB_MONATE,
+                grau = Einflussverzeichnis.ageMonthsSince(i.rohstoffStand, heute) >= Einflussverzeichnis.GRAU_AB_MONATE,
             )
         }
-        val verweise = Einflussverzeichnis.fuerWert(i, e.wert, heute).filter { it.groesse.typ != Typ.ROHSTOFF }
-        for (v in verweise.sortedWith(compareBy({ !auffaellig(it.groesse, e) }, { it.groesse.typ.ordinal }, { it.groesse.id }))) aus += groessenZeile(i, v, e, heute)
-        abgelaufenZeile(i, listOf(e.wert), heute)?.let { aus += it }
+        val verweise = Einflussverzeichnis.referencesFor(i, e.wert, heute).filter { it.groesse.typ != Typ.ROHSTOFF }
+        for (v in verweise.sortedWith(compareBy({ !isNotable(it.groesse, e) }, { it.groesse.typ.ordinal }, { it.groesse.id }))) aus += driverRow(i, v, e, heute)
+        expiredRow(i, listOf(e.wert), heute)?.let { aus += it }
         return aus
     }
 
     // Card of an ETF via its largest positions: quantities that affect at least two positions, by the share
     // of the affected positions in the ETF. positionen: security picture and share (0.05 = 5 %) of the captured positions.
     // Only the captured positions count; the gap is named as a row.
-    fun etfKarte(i: Einflussverzeichnis.Index, positionen: List<Pair<Wertbild, Double>>, erfasst: Double, heute: Long): List<Zeile> {
+    fun etfDependencyCard(i: Einflussverzeichnis.Index, positionen: List<Pair<Wertbild, Double>>, erfasst: Double, heute: Long): List<Zeile> {
         val je = LinkedHashMap<String, Pair<Einflussverzeichnis.Verweis, Double>>()
         val zahl = HashMap<String, Int>()
         for ((w, anteil) in positionen) {
-            for (v in Einflussverzeichnis.fuerWert(i, w, heute)) {
+            for (v in Einflussverzeichnis.referencesFor(i, w, heute)) {
                 if (v.groesse.typ == Typ.ROHSTOFF) continue
-                if (Einflussverzeichnis.alterMonate(v.kante.stand, heute) >= Einflussverzeichnis.AUSBLENDEN_AB_MONATE) continue
+                if (Einflussverzeichnis.ageMonthsSince(v.kante.stand, heute) >= Einflussverzeichnis.AUSBLENDEN_AB_MONATE) continue
                 val alt = je[v.groesse.id]
                 je[v.groesse.id] = (alt?.first ?: v) to ((alt?.second ?: 0.0) + anteil)
                 zahl[v.groesse.id] = (zahl[v.groesse.id] ?: 0) + 1
@@ -237,17 +237,17 @@ object Abhaengigkeiten {
         for ((id, p) in je.entries.filter { (zahl[it.key] ?: 0) >= 2 }.sortedByDescending { it.value.second }.take(8)) {
             val g = p.first.groesse
             aus += Zeile(
-                abschnitt(g.typ), Zeilentyp.GROESSE, p.first.kante.art, p.first.kante.stand, id,
+                sectionOf(g.typ), Zeilentyp.GROESSE, p.first.kante.art, p.first.kante.stand, id,
                 zahl = null, zahl2 = p.second, ganz = zahl[id],
                 ziel = if (g.typ == Typ.ENGPASS || g.typ == Typ.SPANNUNG) "globus/engpaesse" else "wirkung/$id",
-                grau = Einflussverzeichnis.alterMonate(p.first.kante.stand, heute) >= Einflussverzeichnis.GRAU_AB_MONATE,
+                grau = Einflussverzeichnis.ageMonthsSince(p.first.kante.stand, heute) >= Einflussverzeichnis.GRAU_AB_MONATE,
             )
         }
         aus += Zeile(Abschnitt.LUECKEN, Zeilentyp.LUECKE_SEGMENTE, null, null, zahl = erfasst, ganz = 2)
-        abgelaufenZeile(i, positionen.map { it.first }, heute)?.let { aus += it }
+        expiredRow(i, positionen.map { it.first }, heute)?.let { aus += it }
         return aus
     }
 
     // How many rows per section and type, for the summary below the heading
-    fun zaehlen(z: List<Zeile>, a: Abschnitt): Int = z.count { it.abschnitt == a }
+    fun countThem(z: List<Zeile>, a: Abschnitt): Int = z.count { it.abschnitt == a }
 }

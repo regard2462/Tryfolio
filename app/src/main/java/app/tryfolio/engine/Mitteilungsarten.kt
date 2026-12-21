@@ -10,7 +10,7 @@ object Mitteilungsarten {
     enum class Art { DEPOT, ALARME, RUECKBLICK, NEWS, COPY, WELT, UPDATES }
 
     // All types in fixed order; updates only if the app can update itself.
-    fun arten(aktualisierbar: Boolean): List<Art> =
+    fun kindsOf(aktualisierbar: Boolean): List<Art> =
         Art.values().filter { it != Art.UPDATES || aktualisierbar }
 
     fun an(s: Settings, art: Art): Boolean = when (art) {
@@ -24,7 +24,7 @@ object Mitteilungsarten {
     }
 
     // Toggle the switch. Turning off the review leaves the reviews themselves on, News remember the level.
-    fun setzen(s: Settings, art: Art, an: Boolean): Settings = when (art) {
+    fun setTo(s: Settings, art: Art, an: Boolean): Settings = when (art) {
         Art.DEPOT -> s.copy(mitteilungDepot = an)
         Art.ALARME -> s.copy(mitteilungAlarme = an)
         Art.COPY -> s.copy(mitteilungCopy = an)
@@ -44,13 +44,13 @@ object Mitteilungsarten {
 
     // Position of the heading „Glocken“ in the list of the Mitteilungen page: before it are header, main switch and
     // one row per type.
-    fun glockenStelle(arten: Int): Int = 2 + arten
+    fun bellSlot(arten: Int): Int = 2 + arten
 
     // How many of the types are on.
-    fun aktiv(s: Settings, aktualisierbar: Boolean): Int = arten(aktualisierbar).count { an(s, it) }
+    fun activeOnes(s: Settings, aktualisierbar: Boolean): Int = kindsOf(aktualisierbar).count { an(s, it) }
 
     // Channels that the notifier suppresses (AppState checks review, News and updates itself).
-    fun gesperrteKanaele(s: Settings): Set<String> = buildSet {
+    fun blockedChannels(s: Settings): Set<String> = buildSet {
         if (!s.mitteilungDepot) {
             add(Notifier.CHANNEL_TRADES)
             add(Notifier.CHANNEL_CASH)

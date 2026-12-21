@@ -21,7 +21,7 @@ object IndexStand {
     const val MAX_HANDELSTAGE = 4
 
     // Weekdays (Monday to Friday) after the price date up to and including today; holidays count
-    fun handelstageSeit(kurs: LocalDate, heute: LocalDate): Int {
+    fun tradingDaysSince(kurs: LocalDate, heute: LocalDate): Int {
         var n = 0
         var d = kurs.plusDays(1)
         while (!d.isAfter(heute)) {
@@ -31,37 +31,37 @@ object IndexStand {
         return n
     }
 
-    fun frisch(w: Wert, heute: LocalDate): Boolean = handelstageSeit(w.kursDatum, heute) <= MAX_HANDELSTAGE
+    fun freshOne(w: Wert, heute: LocalDate): Boolean = tradingDaysSince(w.kursDatum, heute) <= MAX_HANDELSTAGE
 
     // The valid one of a country's values: the fresh one with the best origin (Yahoo before direct fetch before self fetch before country ETF),
     // for equal origin the newer one; if none is fresh, the newest (it is shown in gray).
-    fun beste(kandidaten: Collection<Wert>, heute: LocalDate): Wert? {
-        val frische = kandidaten.filter { frisch(it, heute) }
-        if (frische.isNotEmpty()) return frische.sortedWith(compareBy<Wert>({ it.rang }, { reihenfolge(it) }, { -it.kursDatum.toEpochDay() }, { -it.abruf })).first()
+    fun bestOnes(kandidaten: Collection<Wert>, heute: LocalDate): Wert? {
+        val frische = kandidaten.filter { freshOne(it, heute) }
+        if (frische.isNotEmpty()) return frische.sortedWith(compareBy<Wert>({ it.rang }, { sourceRank(it) }, { -it.kursDatum.toEpochDay() }, { -it.abruf })).first()
         return kandidaten.sortedWith(compareBy<Wert>({ -it.kursDatum.toEpochDay() }, { it.rang })).firstOrNull()
     }
 
     // With several direct sources for a country, the one entered earlier in BoersenDirekt.QUELLEN wins
-    private fun reihenfolge(w: Wert): Int =
+    private fun sourceRank(w: Wert): Int =
         if (w.quelle.startsWith("direkt:")) BoersenDirekt.QUELLEN.indexOfFirst { "direkt:" + it.id == w.quelle } else 0
 
-    fun zusammenfuehren(alle: Map<String, Map<String, Wert>>, heute: LocalDate): Map<String, Wert> {
+    fun mergeEntries(alle: Map<String, Map<String, Wert>>, heute: LocalDate): Map<String, Wert> {
         val aus = LinkedHashMap<String, Wert>()
-        for ((land, werte) in alle) beste(werte.values, heute)?.let { aus[land] = it }
+        for ((land, werte) in alle) bestOnes(werte.values, heute)?.let { aus[land] = it }
         return aus
     }
 
     // Only the fresh ones, as daily change per country (coloring of the layer and widget)
-    fun frischeProzente(staende: Map<String, Wert>, heute: LocalDate): Map<String, Double> =
-        staende.filterValues { frisch(it, heute) }.mapValues { it.value.prozent }
+    fun freshPercentChanges(staende: Map<String, Wert>, heute: LocalDate): Map<String, Double> =
+        staende.filterValues { freshOne(it, heute) }.mapValues { it.value.prozent }
 
     // Cache: per line land;quelle;abruf;kursDatum;prozent;wert
-    fun schreiben(alle: Map<String, Map<String, Wert>>): String =
+    fun writeOut(alle: Map<String, Map<String, Wert>>): String =
         alle.values.flatMap { it.values }.joinToString("\n") { w ->
             listOf(w.land, w.quelle, w.abruf, w.kursDatum, w.prozent, w.wert ?: "").joinToString(";")
         }
 
-    fun lesen(text: String): Map<String, Map<String, Wert>> {
+    fun readFrom(text: String): Map<String, Map<String, Wert>> {
         val aus = LinkedHashMap<String, MutableMap<String, Wert>>()
         for (z in text.lines()) {
             val f = z.split(';')

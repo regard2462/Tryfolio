@@ -63,32 +63,32 @@ object Marktmacht {
 
     data class Ergebnis(val punkte: Double?, val stufe: Stufe?, val teile: Map<Teil, Double>, val angaben: Angaben)
 
-    private fun begrenzen(v: Double) = v.coerceIn(0.0, 100.0)
+    private fun clampValue(v: Double) = v.coerceIn(0.0, 100.0)
 
     // Market position: 10 % revenue share gives 50 points, each doubling 22 more; as oligopoly (among the three largest,
     // the three together with at least 60 %) eight points extra.
-    fun stellungPunkte(anteil: Double, rang: Int, spitze3: Double): Double {
+    fun positionPoints(anteil: Double, rang: Int, spitze3: Double): Double {
         if (!(anteil > 0)) return 0.0
         val oligopol = if (rang <= 3 && spitze3 >= 60.0) 8.0 else 0.0
-        return begrenzen(50.0 + 22.0 * ln(anteil / 10.0) / ln(2.0) + oligopol)
+        return clampValue(50.0 + 22.0 * ln(anteil / 10.0) / ln(2.0) + oligopol)
     }
 
     // Pricing power: equal to the median 50 points, two more per percentage point above.
-    fun preisPunkte(marge: Double, median: Double): Double = begrenzen(50.0 + (marge - median) * 2.0)
+    fun pricingPowerPoints(marge: Double, median: Double): Double = clampValue(50.0 + (marge - median) * 2.0)
 
     // Return on capital: lowest annual return of 20 % and more gives 100 points, 0 or less gives zero.
-    fun renditePunkte(niedrigste: Double): Double = begrenzen(niedrigste * 5.0)
+    fun yieldPoints(niedrigste: Double): Double = clampValue(niedrigste * 5.0)
 
     // Fluctuation of the operating margin: coefficient of variation 0 gives 100 points, 0.5 and more zero; without profit zero.
-    fun ruhePunkte(marge: List<Double>): Double {
+    fun stabilityPoints(marge: List<Double>): Double {
         val m = marge.average()
         if (!(m > 0)) return 0.0
         val streu = sqrt(marge.sumOf { (it - m) * (it - m) } / marge.size)
-        return begrenzen(100.0 - streu / m * 200.0)
+        return clampValue(100.0 - streu / m * 200.0)
     }
 
     // Series from the annual statements. euroJe: units of the reporting currency per euro (null: revenue unknown).
-    fun eingabe(symbol: String, branche: String, jahre: List<Qualitaet.Jahr>, euroJe: Double?): Eingabe {
+    fun inputFor(symbol: String, branche: String, jahre: List<Qualitaet.Jahr>, euroJe: Double?): Eingabe {
         val mitUmsatz = jahre.filter { (it.umsatz ?: 0.0) > 0 }
         val brutto = mitUmsatz.mapNotNull { j -> j.bruttogewinn?.let { it / j.umsatz!! * 100.0 } }.filter { it.isFinite() && it <= 100.0 }
         val betrieb = mitUmsatz.mapNotNull { j -> j.ebit?.let { it / j.umsatz!! * 100.0 } }.filter { it.isFinite() }
@@ -113,7 +113,7 @@ object Marktmacht {
     // Rates all securities. mitglieder: number of catalog securities per industry (for the coverage of the revenue share); if an
     // industry is missing, the securities with revenue count themselves. The comparison is per industry across all passed securities,
     // so pass the whole known universe, not just the selected market.
-    fun auswerten(eingaben: Collection<Eingabe>, mitglieder: Map<String, Int> = emptyMap()): Map<String, Ergebnis> {
+    fun evaluate(eingaben: Collection<Eingabe>, mitglieder: Map<String, Int> = emptyMap()): Map<String, Ergebnis> {
         val branchen = eingaben.filter { it.branche.isNotBlank() }.groupBy { it.branche }.mapValues { (b, l) ->
             val umsaetze = l.filter { (it.umsatz ?: 0.0) > 0 }.sortedByDescending { it.umsatz }
             val alle = mitglieder[b] ?: umsaetze.size
@@ -132,7 +132,7 @@ object Marktmacht {
             val teile = LinkedHashMap<Teil, Double>()
             var angaben = Angaben()
             b.stellung[e.symbol]?.let { s ->
-                teile[Teil.STELLUNG] = stellungPunkte(s.anteil, s.rang, b.spitze3)
+                teile[Teil.STELLUNG] = positionPoints(s.anteil, s.rang, b.spitze3)
                 angaben = angaben.copy(stellung = s)
             }
             // Gross margin where security and industry report it, otherwise the operating margin
@@ -144,31 +144,31 @@ object Marktmacht {
             val (reihe, median, brutto) = vergleich
             if (median != null && reihe.isNotEmpty()) {
                 val mittel = reihe.average()
-                teile[Teil.PREISMACHT] = preisPunkte(mittel, median)
+                teile[Teil.PREISMACHT] = pricingPowerPoints(mittel, median)
                 angaben = angaben.copy(brutto = brutto, marge = mittel, branchenMarge = median, jahreUeber = reihe.count { it > median }, jahre = reihe.size)
             }
             // [RM-21] For banks and insurers the return on capital from EBIT and total assets says nothing (deposits are not debt in the
             // sense of the formula): there only the calmness of the margin counts
-            val ohneKapitalrendite = !Aktienfinder.mitBilanz(e.branche)
+            val ohneKapitalrendite = !Aktienfinder.withFinancials(e.branche)
             if (e.betrieb.size >= MIN_JAHRE && (ohneKapitalrendite || e.rendite.size >= MIN_JAHRE)) {
-                val ruhe = ruhePunkte(e.betrieb)
+                val ruhe = stabilityPoints(e.betrieb)
                 if (ohneKapitalrendite) {
                     teile[Teil.BESTAENDIGKEIT] = ruhe
                     angaben = angaben.copy(margeRuhig = ruhe >= 50.0)
                 } else {
                     val tief = e.rendite.min()
-                    teile[Teil.BESTAENDIGKEIT] = (renditePunkte(tief) + ruhe) / 2
+                    teile[Teil.BESTAENDIGKEIT] = (yieldPoints(tief) + ruhe) / 2
                     angaben = angaben.copy(renditeMin = tief, renditeJahre = e.rendite.size, margeRuhig = ruhe >= 50.0)
                 }
             }
             if (teile.isEmpty()) return@mapNotNull null
             val punkte = teile.values.average()
-            e.symbol to Ergebnis(punkte, stufe(punkte, teile.size), teile, angaben)
+            e.symbol to Ergebnis(punkte, levelOf(punkte, teile.size), teile, angaben)
         }.toMap()
     }
 
     // Level from the average; none with only one building block.
-    fun stufe(punkte: Double, bausteine: Int): Stufe? = when {
+    fun levelOf(punkte: Double, bausteine: Int): Stufe? = when {
         bausteine < 2 -> null
         punkte >= HOCH_AB -> Stufe.HOCH
         punkte >= MITTEL_AB -> Stufe.MITTEL

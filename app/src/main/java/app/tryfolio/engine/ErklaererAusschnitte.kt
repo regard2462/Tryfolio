@@ -18,7 +18,7 @@ object ErklaererAusschnitte {
     class Stelle(val marke: String, val text: String)
 
     // All passages in reading order: report (business, segments, competition, risks), then the transcript
-    fun stellen(firma: BerichtText.Firmentext?, protokoll: Transkripte.Protokoll?): List<Stelle> {
+    fun placesOf(firma: BerichtText.Firmentext?, protokoll: Transkripte.Protokoll?): List<Stelle> {
         val aus = ArrayList<Stelle>()
         if (firma != null) {
             val kopf = firma.form + (if (firma.eingang.isNotBlank()) " ${firma.eingang}" else "")
@@ -41,17 +41,17 @@ object ErklaererAusschnitte {
 
     // The passages best matching the question as text, per line "[Marke] Wortlaut", at most grenze characters. Empty without a hit;
     // for an empty question (first round) the start of the description.
-    fun waehlen(frage: String, stellen: List<Stelle>, grenze: Int = MAX_AUSSCHNITTE): String {
+    fun pickFrom(frage: String, stellen: List<Stelle>, grenze: Int = MAX_AUSSCHNITTE): String {
         if (stellen.isEmpty() || grenze <= 0) return ""
-        val suche = suchStaemme(frage)
+        val suche = searchStems(frage)
         if (suche.isEmpty()) {
             if (frage.isNotBlank()) return ""
-            return zeilen(stellen.take(3), minOf(grenze, MAX_UEBERBLICK))
+            return linesFor(stellen.take(3), minOf(grenze, MAX_UEBERBLICK))
         }
         // A hit in the wording counts double, one only in the mark (source and part) single
         val bewertet = stellen.mapIndexedNotNull { i, s ->
-            val imText = staemme(s.text)
-            val inMarke = staemme(s.marke)
+            val imText = wordStems(s.text)
+            val inMarke = wordStems(s.marke)
             val punkte = suche.sumOf { w -> (if (w in imText) 2 else if (w in inMarke) 1 else 0).toInt() }
             if (punkte == 0) null else Triple(i, punkte, s)
         }
@@ -66,12 +66,12 @@ object ErklaererAusschnitte {
             gewaehlt += b
             rest -= laenge
         }
-        return zeilen(gewaehlt.sortedBy { it.first }.map { it.third }, grenze)
+        return linesFor(gewaehlt.sortedBy { it.first }.map { it.third }, grenze)
     }
 
     private fun zeile(s: Stelle): String = "[${s.marke}] " + s.text.take(MAX_JE_STELLE)
 
-    private fun zeilen(l: List<Stelle>, grenze: Int): String = l.joinToString("\n") { zeile(it) }.take(grenze)
+    private fun linesFor(l: List<Stelle>, grenze: Int): String = l.joinToString("\n") { zeile(it) }.take(grenze)
 
     // ------------------------------------------------------------ Words
 
@@ -105,19 +105,19 @@ object ErklaererAusschnitte {
 
     private fun normal(t: String): String = t.lowercase().replace("ä", "ae").replace("ö", "oe").replace("ü", "ue").replace("ß", "ss")
 
-    private fun woerter(t: String): List<String> =
+    private fun wordList(t: String): List<String> =
         Regex("[a-z0-9]{3,}").findAll(normal(t)).map { it.value }.filter { it !in FUELL }.toList()
 
     // Word stem: plural s removed and shortened to six characters so that risk, risks and competitor, competition find each other
-    private fun stamm(w: String): String = (if (w.length > 3 && w.endsWith("s")) w.dropLast(1) else w).take(6)
+    private fun stemOf(w: String): String = (if (w.length > 3 && w.endsWith("s")) w.dropLast(1) else w).take(6)
 
-    private fun staemme(t: String): Set<String> = woerter(t).map(::stamm).toSet()
+    private fun wordStems(t: String): Set<String> = wordList(t).map(::stemOf).toSet()
 
-    private fun suchStaemme(frage: String): Set<String> {
+    private fun searchStems(frage: String): Set<String> {
         val aus = LinkedHashSet<String>()
-        for (w in woerter(frage)) {
-            aus += stamm(w)
-            UEBERSETZUNG.firstOrNull { w.startsWith(it.first) }?.second?.forEach { e -> woerter(e).forEach { aus += stamm(it) } }
+        for (w in wordList(frage)) {
+            aus += stemOf(w)
+            UEBERSETZUNG.firstOrNull { w.startsWith(it.first) }?.second?.forEach { e -> wordList(e).forEach { aus += stemOf(it) } }
         }
         return aus
     }

@@ -2,7 +2,7 @@ package app.tryfolio.engine
 
 import app.tryfolio.i18n.DepotTexte
 import app.tryfolio.i18n.StrategieTexte
-import app.tryfolio.ui.hinweisTeilen
+import app.tryfolio.ui.splitNote
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -13,7 +13,7 @@ import org.junit.Test
 class Fassung079DurchsichtTexteTest {
 
     @Test
-    fun neueDepotTexteInBeidenSprachen() {
+    fun newPortfolioTextsInBothLanguages() {
         for (k in listOf("st.etfEuro", "wl.prozentStart")) {
             val de = DepotTexte.text(true, k, emptyList())
             val en = DepotTexte.text(false, k, emptyList())
@@ -23,16 +23,16 @@ class Fassung079DurchsichtTexteTest {
     }
 
     @Test
-    fun verkaufsbilanzHinweisTeiltInKernzeileUndErklaerung() {
+    fun saleRecordNoteSplitsIntoHeadlineAndExplanation() {
         val text = StrategieTexte.text(true, "vk.hint", listOf("5", "8")) + "\n" + StrategieTexte.text(true, "vk.steuer", emptyList())
-        val teile = hinweisTeilen(text, null)!!
+        val teile = splitNote(text, null)!!
         assertEquals("5 von 8 mit Gewinn", teile.first)
         assertEquals("Ergebnisse vor Gebühren und Steuern.", teile.second)
     }
 
     @Test
-    fun kurzerHinweisMitKernzeileStehtHinterInfo() {
-        val teile = hinweisTeilen("Wechselkurse, Dividenden und Käufe in der Krise sind nicht eingerechnet.", "Modellrechnung")!!
+    fun shortNoteWithHeadlineSitsBehindInfo() {
+        val teile = splitNote("Wechselkurse, Dividenden und Käufe in der Krise sind nicht eingerechnet.", "Modellrechnung")!!
         assertEquals("Modellrechnung", teile.first)
         assertTrue(teile.second.startsWith("Wechselkurse"))
     }

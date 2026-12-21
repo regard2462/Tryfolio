@@ -6,16 +6,16 @@ package app.tryfolio.engine
 interface ParquetQuelle {
     val name: String
     val laenge: Long
-    fun lesen(pos: Long, n: Int): ByteArray
-    fun schliessen()
+    fun readFrom(pos: Long, n: Int): ByteArray
+    fun closeIt()
 }
 
 // Source over a byte array (small files, tests, iOS)
 class ByteQuelle(override val name: String, private val daten: ByteArray) : ParquetQuelle {
     override val laenge: Long get() = daten.size.toLong()
-    override fun lesen(pos: Long, n: Int): ByteArray {
+    override fun readFrom(pos: Long, n: Int): ByteArray {
         require(pos >= 0 && n >= 0 && pos + n <= daten.size) { "ausserhalb der Datei" }
         return daten.copyOfRange(pos.toInt(), pos.toInt() + n)
     }
-    override fun schliessen() {}
+    override fun closeIt() {}
 }

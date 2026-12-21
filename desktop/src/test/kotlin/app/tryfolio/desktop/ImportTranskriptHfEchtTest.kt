@@ -19,20 +19,20 @@ import java.util.zip.GZIPInputStream
 // tools/transkripte/hf_bauen.py, same data and same day in TRYFOLIO_HF_HEUTE) for the file-by-file comparison,
 // TRYFOLIO_HF_BERICHT (file for duration and memory usage). With -Ptryfolio.testheap=384m the test JVM runs with a small heap.
 class ImportTranskriptHfEchtTest {
-    @After fun nachher() {
+    @After fun afterState() {
         ParquetKompression.zstd = null
     }
 
     private fun gunzip(f: File) = GZIPInputStream(f.inputStream()).use { it.readBytes() }.decodeToString()
 
-    @Test fun echteDateiGibtDieAusgabeDesBezugswerkzeugs() {
+    @Test fun realFileGivesReferenceToolOutput() {
         val pfad = System.getenv("TRYFOLIO_HF_PARQUET")
         assumeTrue("TRYFOLIO_HF_PARQUET nicht gesetzt", !pfad.isNullOrBlank())
-        ImportDesktop.zstdInstallieren()
+        ImportDesktop.installZstd()
         val heute = System.getenv("TRYFOLIO_HF_HEUTE") ?: "2026-11-27"
         val ziel = File.createTempFile("hfecht", "").also { it.delete() }
         val assets = listOf("src/main/assets", "../app/src/main/assets").map { File(it) }.first { File(it, "katalog.json").isFile }
-        val universum = ImportTranskriptHf.universum { File(assets, it).readBytes() }
+        val universum = ImportTranskriptHf.universeReturn { File(assets, it).readBytes() }
         val rt = Runtime.getRuntime()
         val ende = java.util.concurrent.atomic.AtomicBoolean(false)
         val spitzeRef = java.util.concurrent.atomic.AtomicLong(0)
@@ -44,12 +44,12 @@ class ImportTranskriptHfEchtTest {
         val letzter = LongArray(1)
         val erg = try {
             runBlocking {
-                val d = ImportTranskriptHf.erkennen(quelle)!!
+                val d = ImportTranskriptHf.recognize(quelle)!!
                 ImportTranskriptHf.importieren(d, ziel, heute, universum) { g, _ -> letzter[0] = g }
             }
         } finally {
             ende.set(true)
-            quelle.schliessen()
+            quelle.closeIt()
         }
         val dauer = (System.nanoTime() - t0) / 1_000_000_000.0
         val dateien = ziel.listFiles { f -> f.name.endsWith(".json.gz") }!!.sortedBy { it.name }

@@ -15,7 +15,7 @@ class Fassung38Test {
 
     private val tag = 86_400_000L
 
-    private fun kerzen(vararg werte: Pair<Long, Double>) = werte.map { (d, c) -> Candle(d * tag + 14 * 3_600_000L, c, c, c, c) }
+    private fun candlesFor(vararg werte: Pair<Long, Double>) = werte.map { (d, c) -> Candle(d * tag + 14 * 3_600_000L, c, c, c, c) }
 
     private val datei = """
         {"format":1,"stand":"2026-10-17","stichtag":"2026-07-31","tage":[20664,20665,20666],"werte":[100.0,101.5,110.0],
@@ -26,49 +26,49 @@ class Fassung38Test {
     """.trimIndent()
 
     @Test
-    fun praesidentLesen() {
-        val d = Praesident.lesen(datei)
+    fun parsesPresident() {
+        val d = Praesident.readFrom(datei)
         assertNotNull(d)
         d!!
         assertEquals(3, d.tage.size)
         assertEquals(0.6, d.anleihen, 1e-9)
         assertEquals(7, d.zahlen.eingerechnet)
         assertEquals(0, d.zahlen.ohneKurs)
-        assertEquals(20666L * tag, Praesident.reihe(d).last().first)
+        assertEquals(20666L * tag, Praesident.seriesOf(d).last().first)
         // Markers as transactions for the buy and sell markers of the page
-        val h = Praesident.handel(d)
+        val h = Praesident.tradeOf(d)
         assertEquals(listOf("AAA", "BBB"), h.map { it.kuerzel })
         assertTrue(h.all { it.kauf && it.t == 20664L * tag })
         // wrong format or unequal lengths: no file
-        assertNull(Praesident.lesen(datei.replace("\"format\":1", "\"format\":2")))
-        assertNull(Praesident.lesen(datei.replace("[100.0,101.5,110.0]", "[100.0,101.5]")))
-        assertNull(Praesident.lesen("kein json"))
+        assertNull(Praesident.readFrom(datei.replace("\"format\":1", "\"format\":2")))
+        assertNull(Praesident.readFrom(datei.replace("[100.0,101.5,110.0]", "[100.0,101.5]")))
+        assertNull(Praesident.readFrom("kein json"))
     }
 
     @Test
-    fun praesidentFortschreiben() {
-        val d = Praesident.lesen(datei)!!
+    fun updatesPresidentData() {
+        val d = Praesident.readFrom(datei)!!
         val stich = 20666L
         // AAA doubles on the day after, BBB stays, CCC has no prices: index = 110 * (0.5*2 + 0.3*1) / 0.8
         val kurse = mapOf(
-            "AAA" to kerzen(stich - 1 to 9.0, stich to 10.0, stich + 1 to 20.0, stich + 3 to 15.0),
-            "BBB" to kerzen(stich to 50.0, stich + 1 to 50.0),
+            "AAA" to candlesFor(stich - 1 to 9.0, stich to 10.0, stich + 1 to 20.0, stich + 3 to 15.0),
+            "BBB" to candlesFor(stich to 50.0, stich + 1 to 50.0),
         )
-        val r = Praesident.fortschreiben(d, kurse)
+        val r = Praesident.rollForward(d, kurse)
         assertEquals(listOf((stich + 1) * tag, (stich + 3) * tag), r.map { it.first })
         assertEquals(110.0 * 1.3 / 0.8, r[0].second, 1e-9)
         // on the third day without a price for BBB its last price applies
         assertEquals(110.0 * (0.5 * 1.5 + 0.3) / 0.8, r[1].second, 1e-9)
         // without prices no carrying forward
-        assertTrue(Praesident.fortschreiben(d, emptyMap()).isEmpty())
+        assertTrue(Praesident.rollForward(d, emptyMap()).isEmpty())
         // Securities for the fetch: the largest, up to 95 percent of the holdings (here all three)
-        assertEquals(listOf("AAA", "BBB", "CCC"), Praesident.fortschreibWerte(d))
-        assertEquals(listOf("AAA"), Praesident.fortschreibWerte(d, deckung = 0.4))
+        assertEquals(listOf("AAA", "BBB", "CCC"), Praesident.rollForwardSymbols(d))
+        assertEquals(listOf("AAA"), Praesident.rollForwardSymbols(d, deckung = 0.4))
         // Fetch period contains the reference date
-        assertEquals("3mo", Praesident.zeitraum(stich, stich + 60))
-        assertEquals("6mo", Praesident.zeitraum(stich, stich + 120))
-        assertEquals("1y", Praesident.zeitraum(stich, stich + 300))
-        assertEquals("2y", Praesident.zeitraum(stich, stich + 500))
+        assertEquals("3mo", Praesident.periodFor(stich, stich + 60))
+        assertEquals("6mo", Praesident.periodFor(stich, stich + 120))
+        assertEquals("1y", Praesident.periodFor(stich, stich + 300))
+        assertEquals("2y", Praesident.periodFor(stich, stich + 500))
     }
 
     private val feed = """<?xml version="1.0" encoding="UTF-8"?>
@@ -110,8 +110,8 @@ class Fassung38Test {
 </channel></rss>"""
 
     @Test
-    fun truthArchivLesen() {
-        val l = TruthArchiv.lesen(feed)
+    fun parsesTruthArchive() {
+        val l = TruthArchiv.readFrom(feed)
         // the entry with a link to truthsocial.com drops out: only archive pages count
         assertEquals(3, l.size)
         val a = l[0]
@@ -132,10 +132,10 @@ class Fassung38Test {
         assertTrue(z.text.contains("Quoted Donald J. Trump"))
         assertEquals(TruthArchiv.Art.WEITERGETEILT, l[2].art)
         // Address of the feed: number limited, day as end
-        assertEquals("https://www.trumpstruth.org/feed?limit=500", TruthArchiv.adresse(900))
-        assertEquals("https://www.trumpstruth.org/feed?limit=100&end_date=2026-10-01", TruthArchiv.adresse(100, "2026-10-01"))
+        assertEquals("https://www.trumpstruth.org/feed?limit=500", TruthArchiv.addressFrom(900))
+        assertEquals("https://www.trumpstruth.org/feed?limit=100&end_date=2026-10-01", TruthArchiv.addressFrom(100, "2026-10-01"))
         // Merge without duplicates, newest first
-        val zusammen = TruthArchiv.zusammen(l.drop(1), l)
+        val zusammen = TruthArchiv.joinTogether(l.drop(1), l)
         assertEquals(3, zusammen.size)
         assertEquals(l[0].link, zusammen[0].link)
     }

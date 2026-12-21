@@ -41,7 +41,7 @@ object Szenarien {
     }
 
     // Own value within the limits of the scenario
-    fun begrenzen(s: Szenario, wert: Double): Double = if (wert.isFinite()) wert.coerceIn(s.min, s.max) else s.standard
+    fun clampValue(s: Szenario, wert: Double): Double = if (wert.isFinite()) wert.coerceIn(s.min, s.max) else s.standard
 
     // Factors measured against (apart from the market)
     val GROESSEN: List<Faktor> = Szenario.entries.map { it.faktor }
@@ -72,9 +72,9 @@ object Szenarien {
     // Substantiated slopes of a security per factor; without an entry the relationship counts as not substantiated
     class Messung(val steigungen: Map<Faktor, Steigung>)
 
-    private fun block(t: Long): Long = Math.floorDiv(Math.floorDiv(Tagesrueckblick.kerzenTag(t) + 3, 7L), BLOCK_WOCHEN)
+    private fun block(t: Long): Long = Math.floorDiv(Math.floorDiv(Tagesrueckblick.candleDay(t) + 3, 7L), BLOCK_WOCHEN)
 
-    private fun blockKurse(k: List<Candle>): Map<Long, Double> {
+    private fun blockPrices(k: List<Candle>): Map<Long, Double> {
         val m = HashMap<Long, Double>()
         for (c in k.sortedBy { it.t }) if (c.close > 0 && c.close.isFinite()) m[block(c.t)] = c.close
         return m
@@ -82,7 +82,7 @@ object Szenarien {
 
     // Least squares on intercept and the series xs in the rows from bis to bis; returns: slope and
     // standard error of the last series, null with too few rows or a singular matrix
-    private fun schaetzen(y: DoubleArray, xs: List<DoubleArray>, von: Int, bis: Int): Pair<Double, Double>? {
+    private fun estimateFromPoints(y: DoubleArray, xs: List<DoubleArray>, von: Int, bis: Int): Pair<Double, Double>? {
         val n = bis - von
         val p = xs.size + 1
         if (n <= p + 10) return null
@@ -92,7 +92,7 @@ object Szenarien {
         for (i in von until bis) {
             for (j in 0 until p) { b[j] += x(j, i) * y[i]; for (k in 0 until p) a[j][k] += x(j, i) * x(k, i) }
         }
-        val inv = invertieren(a) ?: return null
+        val inv = invertMatrix(a) ?: return null
         val beta = DoubleArray(p) { j -> (0 until p).sumOf { k -> inv[j][k] * b[k] } }
         var sse = 0.0
         for (i in von until bis) {
@@ -104,7 +104,7 @@ object Szenarien {
         return beta[p - 1] to se
     }
 
-    private fun invertieren(m: Array<DoubleArray>): Array<DoubleArray>? {
+    private fun invertMatrix(m: Array<DoubleArray>): Array<DoubleArray>? {
         val n = m.size
         val a = Array(n) { i -> DoubleArray(2 * n) { j -> if (j < n) m[i][j] else if (j - n == i) 1.0 else 0.0 } }
         for (c in 0 until n) {
@@ -126,26 +126,26 @@ object Szenarien {
     // blocks or without substantiation are missing in the result
     // wechselkurs: dollars per unit of the trading currency for securities not quoted in dollars. Market and factors
     // are quoted in dollars; without the exchange rate as a further series such a security would move with gold or oil just because of it.
-    fun messen(wert: List<Candle>, markt: List<Candle>, groessen: Map<Faktor, List<Candle>>, wechselkurs: List<Candle>? = null): Messung {
-        val w = blockKurse(wert)
-        val m = blockKurse(markt)
-        val fx = wechselkurs?.let { blockKurse(it) }
+    fun measureUp(wert: List<Candle>, markt: List<Candle>, groessen: Map<Faktor, List<Candle>>, wechselkurs: List<Candle>? = null): Messung {
+        val w = blockPrices(wert)
+        val m = blockPrices(markt)
+        val fx = wechselkurs?.let { blockPrices(it) }
         val aus = LinkedHashMap<Faktor, Steigung>()
         for ((f, kerzen) in groessen) {
-            val g = blockKurse(kerzen)
+            val g = blockPrices(kerzen)
             val gemeinsam = w.keys.intersect(m.keys).intersect(g.keys).let { k -> if (fx != null) k.intersect(fx.keys) else k }.sorted()
             val zeilen = gemeinsam.zipWithNext().filter { it.second - it.first == 1L }
             if (zeilen.size < MIN_BLOECKE) continue
-            fun rendite(r: Map<Long, Double>, diff: Boolean) = DoubleArray(zeilen.size) { i ->
+            fun yieldOf(r: Map<Long, Double>, diff: Boolean) = DoubleArray(zeilen.size) { i ->
                 val a = r.getValue(zeilen[i].first); val b = r.getValue(zeilen[i].second)
                 if (diff) b - a else ln(b / a)
             }
-            val y = rendite(w, false)
-            val xs = listOfNotNull(rendite(m, false), fx?.let { rendite(it, false) }, rendite(g, f.differenz))
+            val y = yieldOf(w, false)
+            val xs = listOfNotNull(yieldOf(m, false), fx?.let { yieldOf(it, false) }, yieldOf(g, f.differenz))
             val n = zeilen.size
-            val voll = schaetzen(y, xs, 0, n) ?: continue
-            val h1 = schaetzen(y, xs, 0, n / 2) ?: continue
-            val h2 = schaetzen(y, xs, n / 2, n) ?: continue
+            val voll = estimateFromPoints(y, xs, 0, n) ?: continue
+            val h1 = estimateFromPoints(y, xs, 0, n / 2) ?: continue
+            val h2 = estimateFromPoints(y, xs, n / 2, n) ?: continue
             if (voll.second <= 0.0 || abs(voll.first / voll.second) < SCHWELLE_T) continue
             val vz = if (voll.first > 0) 1 else -1
             if ((if (h1.first > 0) 1 else -1) != vz || (if (h2.first > 0) 1 else -1) != vz) continue
@@ -173,15 +173,15 @@ object Szenarien {
     private const val MIN_FAKTOR = 0.05
 
     // Change of the factor as input to the calculation: log return for percent, points for rates
-    fun eingang(s: Szenario, schock: Double): Double =
+    fun shockInput(s: Szenario, schock: Double): Double =
         if (s.punkte) schock else ln((1.0 + schock / 100.0).coerceAtLeast(MIN_FAKTOR))
 
     // Share of a position in dollars; if the dollar is the home currency, the share in other currencies
-    fun dollarAnteil(verteilung: Map<String, Double>, heim: String): Double {
+    fun dollarShare(verteilung: Map<String, Double>, heim: String): Double {
         val summe = verteilung.values.sum()
         if (summe <= 0.0) return 0.0
         val h = Waehrungsschock.code(heim)
-        return if (h == "USD") Waehrungsschock.fremdanteil(verteilung, h) else (verteilung["USD"] ?: 0.0) / summe
+        return if (h == "USD") Waehrungsschock.foreignShare(verteilung, h) else (verteilung["USD"] ?: 0.0) / summe
     }
 
     // Dollar scenario without a measured relationship (0.78): the pure conversion as in the currency shock in the crash test.
@@ -189,25 +189,25 @@ object Szenarien {
     // of each position changes by the shock; if the dollar is the home currency, the shares in other currencies change
     // by the opposite movement (Waehrungsschock.umrechnung). Result as a fraction of the portfolio, prices otherwise unchanged;
     // null without a position with an affected share.
-    fun dollarUmrechnung(posten: List<Posten>, heim: String, schockProzent: Double): Double? {
+    fun dollarConversionEffect(posten: List<Posten>, heim: String, schockProzent: Double): Double? {
         val summe = posten.sumOf { it.wert.coerceAtLeast(0.0) }
         if (summe <= 0.0) return null
         val f = schockProzent / 100.0
-        val wirkung = if (Waehrungsschock.code(heim) == "USD") Waehrungsschock.umrechnung(f) else f
+        val wirkung = if (Waehrungsschock.code(heim) == "USD") Waehrungsschock.conversionFactor(f) else f
         var anteil = 0.0
         for (p in posten) {
             if (!p.messbar) continue
-            anteil += p.wert.coerceAtLeast(0.0) / summe * dollarAnteil(p.waehrung, heim)
+            anteil += p.wert.coerceAtLeast(0.0) / summe * dollarShare(p.waehrung, heim)
         }
         return if (anteil < 0.0005) null else anteil * wirkung
     }
 
     // One row of the list: scenario with the chosen shock for the positions of the portfolio. Non-computable
     // scenarios yield an empty row (see betroffene).
-    fun rechnen(s: Szenario, schock: Double, posten: List<Posten>, messungen: Map<String, Messung>): Zeile {
+    fun calculateIt(s: Szenario, schock: Double, posten: List<Posten>, messungen: Map<String, Messung>): Zeile {
         val summe = posten.sumOf { it.wert.coerceAtLeast(0.0) }
         if (summe <= 0.0 || !s.berechenbar) return Zeile(s, schock, 0.0, 0.0, 0.0, emptyList())
-        val x = eingang(s, schock)
+        val x = shockInput(s, schock)
         var von = 0.0
         var bis = 0.0
         var belegt = 0.0
@@ -231,7 +231,7 @@ object Szenarien {
 
     // Positions of a non-computable scenario: for rates those with a substantiated past relationship (direction), for the
     // dollar those with a dollar share (and, where measured, direction); largest portfolio share first
-    fun betroffene(s: Szenario, posten: List<Posten>, messungen: Map<String, Messung>, heim: String): EreignisZeile? {
+    fun affectedHoldings(s: Szenario, posten: List<Posten>, messungen: Map<String, Messung>, heim: String): EreignisZeile? {
         val summe = posten.sumOf { it.wert.coerceAtLeast(0.0) }
         if (s.berechenbar || summe <= 0.0) return null
         val aus = ArrayList<Betroffen>()
@@ -240,7 +240,7 @@ object Szenarien {
             if (gewicht <= 0.0 || !p.messbar) continue
             val st = messungen[p.symbol]?.steigungen?.get(s.faktor)
             val richtung = if (st == null) 0 else if (st.gesamt > 0) 1 else -1
-            val dollar = if (s == Szenario.DOLLAR) dollarAnteil(p.waehrung, heim) else 0.0
+            val dollar = if (s == Szenario.DOLLAR) dollarShare(p.waehrung, heim) else 0.0
             if (st == null && dollar < 0.005) continue
             aus += Betroffen(p.symbol, p.name, gewicht, Einflussverzeichnis.Art.GEMESSEN, "", richtung = richtung, dollar = dollar)
         }
@@ -248,7 +248,7 @@ object Szenarien {
     }
 
     // From-to pair for the display in the order of the examples (closer to zero first): -2 to -5, +2 to +5, -1 to +3
-    fun anzeigeReihenfolge(von: Double, bis: Double): Pair<Double, Double> =
+    fun displayOrder(von: Double, bis: Double): Pair<Double, Double> =
         if (bis <= 0.0) bis to von else von to bis
 
     // Affected position of an event; rohstoffe only for the embargo (commodities of the sector with high concentration)
@@ -268,28 +268,28 @@ object Szenarien {
     }
 
     // Positions that an event hits; largest portfolio share first. Per position the strongest connection counts.
-    fun ereignis(e: Ereignis, index: Einflussverzeichnis.Index, bestand: List<Bestand>, heute: Long): EreignisZeile {
-        if (e == Ereignis.EMBARGO) return EreignisZeile(e.name, embargo(index, bestand))
+    fun eventOf(e: Ereignis, index: Einflussverzeichnis.Index, bestand: List<Bestand>, heute: Long): EreignisZeile {
+        if (e == Ereignis.EMBARGO) return EreignisZeile(e.name, embargoAffected(index, bestand))
         val je = LinkedHashMap<String, Betroffen>()
         val rang = HashMap<String, Int>()
-        for (id in e.groessen) for (t in Einflussverzeichnis.imDepot(index, id, bestand, heute)) {
+        for (id in e.groessen) for (t in Einflussverzeichnis.affectsPortfolio(index, id, bestand, heute)) {
             val s = t.bestand.wert.symbol
             val r = (if (t.kante.ziel.art == Einflussverzeichnis.ZielArt.WERT) 0 else 3) + t.kante.art.ordinal
             if (s in je && (rang[s] ?: 99) <= r) continue
             rang[s] = r
             je[s] = Betroffen(s, t.bestand.name, t.bestand.gewicht, t.kante.art, t.kante.beleg, belegEn = t.kante.belegEn)
         }
-        val alt = Einflussverzeichnis.abgelaufen(index, bestand.map { it.wert }, heute) { it.groesse in e.groessen }
+        val alt = Einflussverzeichnis.isExpired(index, bestand.map { it.wert }, heute) { it.groesse in e.groessen }
         return EreignisZeile(e.name, je.values.sortedByDescending { it.gewicht }, alt)
     }
 
     // Embargo on commodities: positions whose company needs commodities (commodity profile, otherwise the sector) for which the
     // three largest producing countries supply at least HOHE_KONZENTRATION percent (derived from USGS) or which are marked as
     // embargo-sensitive (uranium)
-    private fun embargo(index: Einflussverzeichnis.Index, bestand: List<Bestand>): List<Betroffen> {
+    private fun embargoAffected(index: Einflussverzeichnis.Index, bestand: List<Bestand>): List<Betroffen> {
         val aus = ArrayList<Betroffen>()
         for (b in bestand) {
-            val knapp = Einflussverzeichnis.rohstoffeFuerWert(index, b.wert).filter { (it.konzentration ?: 0) >= Einflussverzeichnis.HOHE_KONZENTRATION || it.embargo }
+            val knapp = Einflussverzeichnis.commoditiesForStock(index, b.wert).filter { (it.konzentration ?: 0) >= Einflussverzeichnis.HOHE_KONZENTRATION || it.embargo }
             if (knapp.isEmpty()) continue
             aus += Betroffen(b.wert.symbol, b.name, b.gewicht, Einflussverzeichnis.Art.ABGELEITET, (listOf(index.rohstoffQuelle) + knapp.mapNotNull { it.quelle }).distinct().joinToString(", "), knapp)
         }

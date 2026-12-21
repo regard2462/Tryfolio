@@ -83,7 +83,7 @@ import app.tryfolio.engine.HeatmapBeschriftung
 import app.tryfolio.engine.OptionsrechnerPlan
 import app.tryfolio.engine.Optionszeile
 import app.tryfolio.market.Symbols
-import app.tryfolio.plattform.horizontalScrollMaus
+import app.tryfolio.plattform.horizontalMouseScroll
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.max
@@ -105,8 +105,8 @@ internal object OptionsrechnerMerk {
     // Expiry, expectation, strategy and legs of the last calculated security: after the buy page and going back everything is there again
     class Stand(val verfall: Long, val erwartung: OptionsrechnerPlan.Erwartung, val vorlage: Vorlage, val legs: List<Leg>)
     private var letzter: Pair<String, Stand>? = null
-    fun fuer(symbol: String): Stand? = letzter?.takeIf { it.first == symbol }?.second
-    fun merken(symbol: String, stand: Stand) { letzter = symbol to stand }
+    fun forItem(symbol: String): Stand? = letzter?.takeIf { it.first == symbol }?.second
+    fun rememberIt(symbol: String, stand: Stand) { letzter = symbol to stand }
 }
 
 private sealed interface OrLadung {
@@ -119,28 +119,28 @@ private sealed interface OrLadung {
 // is to be opened; the sheet waits below the page and is there again after going back.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun OptionsrechnerBlatt(
+internal fun OptionsCalculatorSheet(
     state: AppState, symbol: String, onDismiss: () -> Unit, onDerivat: ((String) -> Unit)? = null,
     // Prefill with a sold option from „Optionen verkaufen“
     start: OptionsrechnerPlan.Start? = null,
 ) {
-    WiederkehrBlatt("optionsrechner-" + symbol) { w ->
+    ReturnableSheet("optionsrechner-" + symbol) { w ->
         ModalBottomSheet(
             onDismissRequest = onDismiss,
-            sheetState = blattZustandHier(),
+            sheetState = localSheetState(),
             containerColor = MaterialTheme.colorScheme.background,
             shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet),
         ) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
                 Text(S.orKarte, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(horizontal = 20.dp).padding(top = 4.dp))
-                OptionsrechnerTool(state, symbol, waehlbar = false, onDerivat = onDerivat?.let { f -> { id: String -> w.verlassen(); f(id) } }, start = start)
+                OptionsCalculatorTool(state, symbol, waehlbar = false, onDerivat = onDerivat?.let { f -> { id: String -> w.leave(); f(id) } }, start = start)
             }
         }
     }
 }
 
 @Composable
-internal fun OptionsrechnerTool(
+internal fun OptionsCalculatorTool(
     state: AppState, vorgabe: String? = null, waehlbar: Boolean = true, onDerivat: ((String) -> Unit)? = null,
     start: OptionsrechnerPlan.Start? = null,
 ) {
@@ -175,30 +175,30 @@ internal fun OptionsrechnerTool(
     if (symbol.isBlank()) return
     val ladung by produceState<OrLadung>(OrLadung.Laden, symbol) {
         value = OrLadung.Laden
-        value = runCatching { state.market.optionskette(symbol) }.getOrNull()?.let { OrLadung.Daten(it.first, it.second) } ?: OrLadung.Leer
+        value = runCatching { state.market.optionChain(symbol) }.getOrNull()?.let { OrLadung.Daten(it.first, it.second) } ?: OrLadung.Leer
     }
     // All listed expiry dates; later dates are loaded on tap
-    val termine by produceState<List<Long>>(emptyList(), symbol) { value = runCatching { state.market.optionsTermine(symbol) }.getOrNull().orEmpty() }
+    val termine by produceState<List<Long>>(emptyList(), symbol) { value = runCatching { state.market.optionExpiries(symbol) }.getOrNull().orEmpty() }
     // Provide the price of the underlying for the purchase
-    LaunchedEffect(symbol) { if (quotes[symbol] == null) runCatching { state.kursFuer(symbol) } }
+    LaunchedEffect(symbol) { if (quotes[symbol] == null) runCatching { state.quoteFor(symbol) } }
     when (val l = ladung) {
         OrLadung.Laden -> ToolNote(S.toolLoading)
         OrLadung.Leer -> ToolNote(S.orKeine)
-        is OrLadung.Daten -> OrRechner(state, symbol, quotes[symbol], l.kurs, l.kontrakte, termine, onDerivat, start.takeIf { symbol == vorgabe }, merken = waehlbar)
+        is OrLadung.Daten -> OrCalculator(state, symbol, quotes[symbol], l.kurs, l.kontrakte, termine, onDerivat, start.takeIf { symbol == vorgabe }, merken = waehlbar)
     }
 }
 
-private fun guvText(v: Double): String = (if (v > 0.5) "+" else "") + Fmt.moneyIn(v, USD_Z, 0)
+private fun profitLossText(v: Double): String = (if (v > 0.5) "+" else "") + Fmt.moneyIn(v, USD_Z, 0)
 
 // Legs of the calculator as text per leg (type, quantity, strike).
 private val BEINE_SAVER = androidx.compose.runtime.saveable.listSaver<List<Leg>, String>(
-    save = { beine -> beine.map { app.tryfolio.engine.Blattzustand.beinText(it.art.name, it.menge, it.strike) } },
-    restore = { zeilen -> zeilen.mapNotNull { z -> app.tryfolio.engine.Blattzustand.beinLesen(z)?.let { (art, menge, strike) -> runCatching { Leg(Art.valueOf(art), menge, strike) }.getOrNull() } } },
+    save = { beine -> beine.map { app.tryfolio.engine.Blattzustand.legText(it.art.name, it.menge, it.strike) } },
+    restore = { zeilen -> zeilen.mapNotNull { z -> app.tryfolio.engine.Blattzustand.parseLeg(z)?.let { (art, menge, strike) -> runCatching { Leg(Art.valueOf(art), menge, strike) }.getOrNull() } } },
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun OrRechner(
+private fun OrCalculator(
     state: AppState, symbol: String, quote: Quote?, kurs: Double, basis: List<Kontrakt>, gelistet: List<Long>,
     onDerivat: ((String) -> Unit)?,
     start: OptionsrechnerPlan.Start? = null,
@@ -211,81 +211,81 @@ private fun OrRechner(
     // Contracts of later dates, loaded once per date
     var extra by remember(basis) { mutableStateOf<Map<Long, List<Kontrakt>>>(emptyMap()) }
     val geladen = remember(basis, extra) { basis + extra.values.flatten() }
-    val termine = remember(geladen, gelistet) { OptionsrechnerPlan.termine(geladen, gelistet, jetzt) }
+    val termine = remember(geladen, gelistet) { OptionsrechnerPlan.eventsOf(geladen, gelistet, jetzt) }
     if (termine.isEmpty()) { ToolNote(S.orKeine); return }
     // Start with a sold option if the chain carries its contract
-    val beginn = remember(basis, start) { start?.takeIf { OptionsrechnerPlan.startPasst(it, basis) } }
+    val beginn = remember(basis, start) { start?.takeIf { OptionsrechnerPlan.isStartValid(it, basis) } }
     val startVerfall = remember(basis, beginn) {
-        val eigene = Optionsrechner.verfaelle(basis, jetzt)
-        beginn?.verfall ?: eigene.firstOrNull { Optionsrechner.tage(it, jetzt) >= 14 } ?: eigene.firstOrNull() ?: termine.first()
+        val eigene = Optionsrechner.expiryDates(basis, jetzt)
+        beginn?.verfall ?: eigene.firstOrNull { Optionsrechner.daysOf(it, jetzt) >= 14 } ?: eigene.firstOrNull() ?: termine.first()
     }
     // Date, expectation, strategy and legs stay when the sheet comes back after an opened page
     // Remembered state of this security (only in the tool, never when prefilled with a sold option)
-    val gemerkt = remember(symbol, merken, beginn) { if (merken && beginn == null) OptionsrechnerMerk.fuer(symbol)?.takeIf { it.verfall > jetzt } else null }
+    val gemerkt = remember(symbol, merken, beginn) { if (merken && beginn == null) OptionsrechnerMerk.forItem(symbol)?.takeIf { it.verfall > jetzt } else null }
     var verfall by rememberSaveable(basis) { mutableStateOf(gemerkt?.verfall ?: startVerfall) }
     // A date without an exchange expiry: contracts from the neighboring dates
     val istFrei = verfall !in termine
-    val kontrakte = remember(geladen, verfall, istFrei) { if (istFrei) geladen + OptionsrechnerPlan.frei(kurs, geladen, verfall, jetzt) else geladen }
-    val startVorlage = beginn?.let { OptionsrechnerPlan.startVorlage(it) } ?: Vorlage.LONG_CALL
-    var erwartung by rememberSaveable(basis) { mutableStateOf(gemerkt?.erwartung ?: OptionsrechnerPlan.erwartung(startVorlage) ?: OptionsrechnerPlan.Erwartung.STEIGT) }
+    val kontrakte = remember(geladen, verfall, istFrei) { if (istFrei) geladen + OptionsrechnerPlan.freeOnes(kurs, geladen, verfall, jetzt) else geladen }
+    val startVorlage = beginn?.let { OptionsrechnerPlan.initialTemplate(it) } ?: Vorlage.LONG_CALL
+    var erwartung by rememberSaveable(basis) { mutableStateOf(gemerkt?.erwartung ?: OptionsrechnerPlan.expectationOf(startVorlage) ?: OptionsrechnerPlan.Erwartung.STEIGT) }
     var vorlage by rememberSaveable(basis) { mutableStateOf(gemerkt?.vorlage ?: startVorlage) }
     var legs by rememberSaveable(basis, stateSaver = BEINE_SAVER) {
-        mutableStateOf(gemerkt?.legs ?: beginn?.let { OptionsrechnerPlan.startBeine(it) } ?: Optionsrechner.vorlage(Vorlage.LONG_CALL, kurs, basis, startVerfall).orEmpty())
+        mutableStateOf(gemerkt?.legs ?: beginn?.let { OptionsrechnerPlan.initialLegs(it) } ?: Optionsrechner.templateOf(Vorlage.LONG_CALL, kurs, basis, startVerfall).orEmpty())
     }
-    if (merken) androidx.compose.runtime.SideEffect { OptionsrechnerMerk.merken(symbol, OptionsrechnerMerk.Stand(verfall, erwartung, vorlage, legs)) }
+    if (merken) androidx.compose.runtime.SideEffect { OptionsrechnerMerk.rememberIt(symbol, OptionsrechnerMerk.Stand(verfall, erwartung, vorlage, legs)) }
     var tageWahl by remember(basis, verfall) { mutableFloatStateOf(0f) }
     var sel by remember(basis, verfall, legs) { mutableStateOf<Int?>(null) }
     var anpassenWahl by remember(basis) { mutableStateOf<Boolean?>(null) }
     var datumDialog by remember { mutableStateOf(false) }
-    var kaufBlatt by rememberBlattOffen("OptionsrechnerTool:kaufBlatt#1")
+    var kaufBlatt by rememberSheetOpen("OptionsrechnerTool:kaufBlatt#1")
     var erkl by remember { mutableStateOf<String?>(null) }
 
-    fun strikesFuer(art: Art) = Optionsrechner.strikes(kontrakte, verfall, art == Art.CALL)
-    fun einrasten(l: Leg, f: Long, liste: List<Kontrakt>): Leg {
+    fun strikesFor(art: Art) = Optionsrechner.strikes(kontrakte, verfall, art == Art.CALL)
+    fun snapPrice(l: Leg, f: Long, liste: List<Kontrakt>): Leg {
         if (l.art == Art.AKTIE) return l
         val strikes = Optionsrechner.strikes(liste, f, l.art == Art.CALL)
-        return Optionsrechner.naechster(strikes, l.strike)?.let { l.copy(strike = it) } ?: l
+        return Optionsrechner.nextOne(strikes, l.strike)?.let { l.copy(strike = it) } ?: l
     }
     fun eigene(neu: List<Leg>) { vorlage = Vorlage.EIGENE; legs = neu }
     // Change expiry: set up the template anew, set own options to the strikes of the date
-    fun anwenden(f: Long, liste: List<Kontrakt>) {
+    fun applyTo(f: Long, liste: List<Kontrakt>) {
         verfall = f
-        legs = if (vorlage != Vorlage.EIGENE) Optionsrechner.vorlage(vorlage, kurs, liste, f).orEmpty() else legs.map { einrasten(it, f, liste) }
+        legs = if (vorlage != Vorlage.EIGENE) Optionsrechner.templateOf(vorlage, kurs, liste, f).orEmpty() else legs.map { snapPrice(it, f, liste) }
     }
     // Tap on a date: if its contracts are missing, load once; without a response the selection stays as it is
-    suspend fun nachladen(t: Long): List<Kontrakt>? {
+    suspend fun loadNightQuotes(t: Long): List<Kontrakt>? {
         if (geladen.any { it.verfall == t }) return geladen
-        val k = runCatching { state.market.optionsTermin(symbol, t) }.getOrNull() ?: return null
+        val k = runCatching { state.market.optionsAtExpiry(symbol, t) }.getOrNull() ?: return null
         extra = extra + (t to k)
         return geladen + k
     }
-    fun waehleTermin(t: Long) {
-        scope.launch { nachladen(t)?.let { anwenden(t, it) } }
+    fun chooseExpiry(t: Long) {
+        scope.launch { loadNightQuotes(t)?.let { applyTo(t, it) } }
     }
     // A remembered date has no contracts yet after reloading: load once
-    LaunchedEffect(verfall, basis) { if (verfall in termine && geladen.none { it.verfall == verfall }) nachladen(verfall) }
+    LaunchedEffect(verfall, basis) { if (verfall in termine && geladen.none { it.verfall == verfall }) loadNightQuotes(verfall) }
     // Custom date: strikes and volatilities from the nearest listed date
-    fun waehleDatum(t: Long) {
-        if (t in termine) { waehleTermin(t); return }
+    fun chooseDate(t: Long) {
+        if (t in termine) { chooseExpiry(t); return }
         scope.launch {
             val nah = termine.minByOrNull { kotlin.math.abs(it - t) } ?: return@launch
-            val liste = nachladen(nah) ?: return@launch
-            anwenden(t, liste + OptionsrechnerPlan.frei(kurs, liste, t, jetzt))
+            val liste = loadNightQuotes(nah) ?: return@launch
+            applyTo(t, liste + OptionsrechnerPlan.freeOnes(kurs, liste, t, jetzt))
         }
     }
 
     // Expectation and strategy
-    ToolChoice(S.orErwartung, OptionsrechnerPlan.Erwartung.entries.map { S.orErw(it.name) to it }, erwartung) { e ->
+    ToolChoice(S.orErwartung, OptionsrechnerPlan.Erwartung.entries.map { S.orExpectation(it.name) to it }, erwartung) { e ->
         erwartung = e
-        vorlage = OptionsrechnerPlan.vorlagen(e).first()
-        legs = Optionsrechner.vorlage(vorlage, kurs, kontrakte, verfall).orEmpty()
-        Optionsrechner.verfallFuer(vorlage, termine, verfall, jetzt).let { if (it != verfall) waehleTermin(it) }
+        vorlage = OptionsrechnerPlan.matchingTemplates(e).first()
+        legs = Optionsrechner.templateOf(vorlage, kurs, kontrakte, verfall).orEmpty()
+        Optionsrechner.expiryForTemplate(vorlage, termine, verfall, jetzt).let { if (it != verfall) chooseExpiry(it) }
     }
-    ToolChoice(null, (OptionsrechnerPlan.vorlagen(erwartung) + Vorlage.EIGENE).map { S.orVorlage(it.name) to it }, vorlage) { v ->
+    ToolChoice(null, (OptionsrechnerPlan.matchingTemplates(erwartung) + Vorlage.EIGENE).map { S.orTemplate(it.name) to it }, vorlage) { v ->
         vorlage = v
-        if (v != Vorlage.EIGENE) legs = Optionsrechner.vorlage(v, kurs, kontrakte, verfall).orEmpty()
+        if (v != Vorlage.EIGENE) legs = Optionsrechner.templateOf(v, kurs, kontrakte, verfall).orEmpty()
         // Template with a minimum term: jump to the first date that runs long enough
-        Optionsrechner.verfallFuer(v, termine, verfall, jetzt).let { if (it != verfall) waehleTermin(it) }
+        Optionsrechner.expiryForTemplate(v, termine, verfall, jetzt).let { if (it != verfall) chooseExpiry(it) }
     }
 
     // [Gemini-Pruefung] Dividend yield of the underlying (share): price without a market price, value at a date and Greeks use it
@@ -294,15 +294,15 @@ private fun OrRechner(
     }
     // Interest rate from the settings, as on the page of a warrant
     val zins = state.riskFree
-    val beine = remember(legs, verfall, kontrakte, divRendite, zins) { Optionsrechner.beine(kurs, kontrakte, verfall, legs, jetzt, divRendite, zins) }
-    val e = remember(beine, zins) { beine?.let { Optionsrechner.auswerten(it, kurs, kontrakte, verfall, jetzt, zins) } }
+    val beine = remember(legs, verfall, kontrakte, divRendite, zins) { Optionsrechner.strategyLegs(kurs, kontrakte, verfall, legs, jetzt, divRendite, zins) }
+    val e = remember(beine, zins) { beine?.let { Optionsrechner.evaluate(it, kurs, kontrakte, verfall, jetzt, zins) } }
     val name = remember(symbol, quote?.name) {
-        HeatmapBeschriftung.bezeichnung(symbol, quote?.name?.ifBlank { null } ?: Symbols.find(symbol)?.name) ?: symbol
+        HeatmapBeschriftung.displayLabel(symbol, quote?.name?.ifBlank { null } ?: Symbols.find(symbol)?.name) ?: symbol
     }
     if (beine != null && e != null) {
-        klarText(vorlage, e, beine)?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = grau, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) }
+        plainStrategyText(vorlage, e, beine)?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = grau, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) }
         Text(
-            kernSatz(name, terminText(verfall), kurs, e, beine), style = MaterialTheme.typography.bodyLarge,
+            strategySummarySentence(name, expiryDateText(verfall), kurs, e, beine), style = MaterialTheme.typography.bodyLarge,
             modifier = Modifier.padding(horizontal = 20.dp).padding(top = 4.dp, bottom = 4.dp),
         )
     }
@@ -314,30 +314,30 @@ private fun OrRechner(
     var gewaehltX by remember { mutableIntStateOf(-1) }
     LaunchedEffect(gewaehltX, verfall) { if (gewaehltX >= 0) terminReihe.animateScrollTo((gewaehltX - 60).coerceAtLeast(0)) }
     Row(
-        Modifier.fillMaxWidth().horizontalScrollMaus(terminReihe).padding(horizontal = 20.dp),
+        Modifier.fillMaxWidth().horizontalMouseScroll(terminReihe).padding(horizontal = 20.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         termine.forEach { t ->
             Box(if (t == verfall) Modifier.onGloballyPositioned { gewaehltX = it.positionInParent().x.toInt() } else Modifier) {
-                Chip(terminText(t), t == verfall) { waehleTermin(t) }
+                Chip(expiryDateText(t), t == verfall) { chooseExpiry(t) }
             }
         }
         Box(if (istFrei) Modifier.onGloballyPositioned { gewaehltX = it.positionInParent().x.toInt() } else Modifier) {
-            Chip(if (istFrei) terminText(verfall) else S.orDatumWahl, istFrei) { datumDialog = true }
+            Chip(if (istFrei) expiryDateText(verfall) else S.orDatumWahl, istFrei) { datumDialog = true }
         }
     }
 
     // Customize: cards per option and the button for another option
     val offen = anpassenWahl ?: (vorlage == Vorlage.EIGENE)
-    KernKopf(S.orAnpassen, null, offen, gross = false) { anpassenWahl = !offen }
+    KeySectionHeader(S.orAnpassen, null, offen, gross = false) { anpassenWahl = !offen }
     if (offen) {
         legs.forEachIndexed { i, l ->
-            BeinZeile(
-                leg = l, bein = beine?.getOrNull(i), strikes = if (l.art == Art.AKTIE) emptyList() else strikesFuer(l.art), berechnet = istFrei,
+            LegRow(
+                leg = l, bein = beine?.getOrNull(i), strikes = if (l.art == Art.AKTIE) emptyList() else strikesFor(l.art), berechnet = istFrei,
                 onChange = { neu -> eigene(legs.mapIndexed { j, x -> if (j == i) neu else x }) },
                 onArt = { a ->
                     val neu = if (a == Art.AKTIE) Leg(a, l.menge, 0.0)
-                    else einrasten(Leg(a, l.menge, if (l.strike > 0) l.strike else kurs), verfall, kontrakte)
+                    else snapPrice(Leg(a, l.menge, if (l.strike > 0) l.strike else kurs), verfall, kontrakte)
                     eigene(legs.mapIndexed { j, x -> if (j == i) neu else x })
                 },
                 onRemove = { eigene(legs.filterIndexed { j, _ -> j != i }) },
@@ -347,7 +347,7 @@ private fun OrRechner(
         if (legs.size < Optionsrechner.MAX_BEINE) {
             Row(Modifier.padding(horizontal = 20.dp).padding(top = 8.dp)) {
                 Chip("+ " + S.orBeinNeu, false) {
-                    val s = Optionsrechner.naechster(strikesFuer(Art.CALL), kurs)
+                    val s = Optionsrechner.nextOne(strikesFor(Art.CALL), kurs)
                     if (s != null) eigene(legs + Leg(Art.CALL, 1, s))
                 }
             }
@@ -359,38 +359,38 @@ private fun OrRechner(
     }
 
     // Chart first: the payoff is the key statement, the numbers below
-    val tg = Optionsrechner.tage(verfall, jetzt)
+    val tg = Optionsrechner.daysOf(verfall, jetzt)
     val tageAuf = tageWahl.roundToInt().coerceIn(0, tg)
     val rest = (tg - tageAuf) / 365.0
-    val (lo, hi) = Optionsrechner.bereich(beine, kurs, e.band)
+    val (lo, hi) = Optionsrechner.rangeOf(beine, kurs, e.band)
     val xs = remember(beine, lo, hi) {
-        (Optionsrechner.punkte(lo, hi, 121) + beine.filter { it.art != Art.AKTIE }.map { it.strike } + kurs).filter { it in lo..hi }.distinct().sorted()
+        (Optionsrechner.pointsOf(lo, hi, 121) + beine.filter { it.art != Art.AKTIE }.map { it.strike } + kurs).filter { it in lo..hi }.distinct().sorted()
     }
-    val verfallKurve = remember(beine, xs) { xs.map { Optionsrechner.guvVerfall(beine, it) } }
-    val datumKurve = if (tageAuf < tg) xs.map { Optionsrechner.guvDatum(beine, it, rest, zins, divRendite) } else null
+    val verfallKurve = remember(beine, xs) { xs.map { Optionsrechner.profitAtExpiry(beine, it) } }
+    val datumKurve = if (tageAuf < tg) xs.map { Optionsrechner.profitOnDate(beine, it, rest, zins, divRendite) } else null
     val tagText = if (tageAuf == 0) S.orHeute else Fmt.dayMonth(jetzt * 1000 + tageAuf * 86_400_000L)
     if (tg >= 1) {
         SliderRow(S.orWertAm, tagText, tageWahl, 0f..tg.toFloat(), 1f) { tageWahl = it }
     }
     // A remembered position beyond the end of the points (price shifts the points, one option fewer) does not count
     if (xs.isEmpty()) { ToolNote(S.orNichtMoeglich); return }
-    val idx = Runde14z.stelle(sel, xs.size) { abs(xs[it] - kurs) }
+    val idx = Runde14z.placeOf(sel, xs.size) { abs(xs[it] - kurs) }
     val ocker = Kategorie.ocker
-    val lesen = S.orLesen(
-        Fmt.price(xs[idx], USD_Z), guvText(verfallKurve[idx]), tagText,
-        datumKurve?.let { guvText(it[idx]) } ?: guvText(verfallKurve[idx]),
+    val lesen = S.orReading(
+        Fmt.price(xs[idx], USD_Z), profitLossText(verfallKurve[idx]), tagText,
+        datumKurve?.let { profitLossText(it[idx]) } ?: profitLossText(verfallKurve[idx]),
     )
     Text(lesen, style = MaterialTheme.typography.bodySmall, color = grau,
         modifier = Modifier.padding(horizontal = 20.dp).padding(top = 12.dp))
-    GuvDiagramm(
+    ProfitLossChart(
         xs = xs, verfall = verfallKurve, datum = datumKurve, kurs = kurs, band = e.band, breakEven = e.breakEven,
-        sel = idx, onSel = { sel = it }, datumText = datumKurve?.let { S.orAmDatum(tagText) }, datumFarbe = ocker,
+        sel = idx, onSel = { sel = it }, datumText = datumKurve?.let { S.orOnDate(tagText) }, datumFarbe = ocker,
         modifier = Modifier.fillMaxWidth().height(240.dp).padding(horizontal = 20.dp, vertical = 10.dp),
     )
-    LegendeLeiste(
+    LegendBar(
         listOfNotNull(
             LegendeEintrag(app.tryfolio.i18n.DiagrammTexte.t("gv.verfall"), MaterialTheme.colorScheme.onSurface, LegendeForm.LINIE),
-            datumKurve?.let { LegendeEintrag(S.orAmDatum(tagText), ocker, LegendeForm.LINIE) },
+            datumKurve?.let { LegendeEintrag(S.orOnDate(tagText), ocker, LegendeForm.LINIE) },
             if (e.band != null) LegendeEintrag(app.tryfolio.i18n.DiagrammTexte.t("gv.band"), grau.copy(alpha = 0.3f), LegendeForm.FLAECHE) else null,
         ),
         Modifier.padding(horizontal = 20.dp), MaterialTheme.typography.labelSmall,
@@ -403,16 +403,16 @@ private fun OrRechner(
     Spacer(Modifier.height(12.dp))
     // The calculator uses the mid price of the chain; the buy page takes the warrant's ask price (spread from the settings)
     KeyValueRow(if (e.einsatz >= 0) S.orKosten else S.orErloes, Fmt.moneyIn(abs(e.einsatz), USD_Z, 0), hint = app.tryfolio.i18n.Runde13bTexte.t("or.mittelkurs"))
-    KeyValueRow(S.orMaxGewinn, e.maxGewinn.wert?.let { guvText(it) } ?: S.orUnbegrenzt, valueColor = signal.up)
-    KeyValueRow(S.orMaxVerlust, e.maxVerlust.wert?.let { guvText(it) } ?: S.orUnbegrenzt, valueColor = signal.down)
+    KeyValueRow(S.orMaxGewinn, e.maxGewinn.wert?.let { profitLossText(it) } ?: S.orUnbegrenzt, valueColor = signal.up)
+    KeyValueRow(S.orMaxVerlust, e.maxVerlust.wert?.let { profitLossText(it) } ?: S.orUnbegrenzt, valueColor = signal.down)
     e.breakEven.forEach { b ->
         KeyValueRow(S.orBreakEven, Fmt.price(b, USD_Z) + " (" + Fmt.signedPct((b / kurs - 1) * 100, 1) + ")", onClick = { erkl = "gewinnschwelle" })
     }
     e.chance?.let { KeyValueRow(S.orChance, Fmt.pct(it * 100, 0), onClick = { erkl = "chance" }) }
 
     // Into the portfolio: bought options as warrants, sold ones as a short position, plus the stock leg
-    val waehrungPasst = quote != null && quote.price > 0 && quote.nativeCurrency.equals(USD, ignoreCase = true) && state.market.optionsNotierung(symbol) == null
-    val plan = remember(beine, verfall, waehrungPasst) { OptionsrechnerPlan.plan(beine, verfall, System.currentTimeMillis(), waehrungPasst) }
+    val waehrungPasst = quote != null && quote.price > 0 && quote.nativeCurrency.equals(USD, ignoreCase = true) && state.market.optionsListing(symbol) == null
+    val plan = remember(beine, verfall, waehrungPasst) { OptionsrechnerPlan.planOf(beine, verfall, System.currentTimeMillis(), waehrungPasst) }
     when (plan) {
         is OptionsrechnerPlan.Plan.Kaufbar -> {
             val einzeln = plan.teile.singleOrNull()?.takeIf { it.art != Art.AKTIE && !it.verkauft }
@@ -423,14 +423,14 @@ private fun OrRechner(
                 if (einzeln != null && onDerivat != null) {
                     // One bought option: buy page of the warrant, quantity prefilled
                     scope.launch {
-                        val d = OptionsrechnerPlan.optionsschein(symbol, quote?.name?.ifBlank { null } ?: name, USD, einzeln, System.currentTimeMillis(), kurs)
+                        val d = OptionsrechnerPlan.warrantFrom(symbol, quote?.name?.ifBlank { null } ?: name, USD, einzeln, System.currentTimeMillis(), kurs)
                         state.registerDerivatives(listOf(d))
-                        state.kaufMengeMerken(d.id, einzeln.stueck)
+                        state.rememberBuyQuantity(d.id, einzeln.stueck)
                         onDerivat(d.id)
                     }
                 } else kaufBlatt = true
             }
-            if (kaufBlatt) OptionsKaufBlatt(state, symbol, quote?.name?.ifBlank { null } ?: name, USD, plan.teile, kurs) { kaufBlatt = false }
+            if (kaufBlatt) OptionsBuySheet(state, symbol, quote?.name?.ifBlank { null } ?: name, USD, plan.teile, kurs) { kaufBlatt = false }
         }
         OptionsrechnerPlan.Plan.Leerverkauf ->
             Text(S.error(app.tryfolio.engine.Err.LEERVERKAUF, ""), style = MaterialTheme.typography.bodySmall, color = grau,
@@ -443,13 +443,13 @@ private fun OrRechner(
     }
 
     // Greeks of the total position at the selected date, at the current price
-    val g = remember(beine, rest, kurs, zins, divRendite) { Optionsrechner.griechen(beine, kurs, rest, zins, divRendite) }
+    val g = remember(beine, rest, kurs, zins, divRendite) { Optionsrechner.positionGreeks(beine, kurs, rest, zins, divRendite) }
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf("Delta" to Fmt.num(g.delta, 1), "Gamma" to Fmt.num(g.gamma, 2), "Theta" to Fmt.num(g.theta, 2), "Vega" to Fmt.num(g.vega, 2)).forEach { (n, w) ->
             Column(Modifier.weight(1f).clickable { erkl = n.lowercase() }) {
                 // Tapping the name opens the explanation
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(S.orGriechName(n), style = MaterialTheme.typography.labelSmall, color = grau, maxLines = 1, softWrap = false)
+                    Text(S.orGreekName(n), style = MaterialTheme.typography.labelSmall, color = grau, maxLines = 1, softWrap = false)
                 }
                 Text(w.replace('-', '−'), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
             }
@@ -457,11 +457,11 @@ private fun OrRechner(
     }
 
     SectionHeader(S.orBewegungTitel, unten = 4.dp)
-    BewegungTabelle(Optionsrechner.bewegungen(kurs, kontrakte, jetzt), USD_Z)
+    MoveTable(Optionsrechner.moversCard(kurs, kontrakte, jetzt), USD_Z)
     ToolNote(S.opStand)
 
     if (datumDialog) {
-        val (von, bis) = OptionsrechnerPlan.datumsgrenzen(termine, jetzt)
+        val (von, bis) = OptionsrechnerPlan.dateBounds(termine, jetzt)
         val st = rememberDatePickerState(
             initialSelectedDateMillis = (if (istFrei) verfall else von) * 1000,
             selectableDates = object : SelectableDates {
@@ -472,7 +472,7 @@ private fun OrRechner(
             onDismissRequest = { datumDialog = false },
             confirmButton = {
                 TextButton(onClick = {
-                    st.selectedDateMillis?.let { ms -> if (ms / 1000 in von..bis) waehleDatum(ms / 1000) }
+                    st.selectedDateMillis?.let { ms -> if (ms / 1000 in von..bis) chooseDate(ms / 1000) }
                     datumDialog = false
                 }) { Text(S.apply) }
             },
@@ -482,8 +482,8 @@ private fun OrRechner(
     erkl?.let { key ->
         AlertDialog(
             onDismissRequest = { erkl = null },
-            title = { Text(when (key) { "basispreis" -> S.orBasispreis; "gewinnschwelle" -> S.orBreakEven; "chance" -> S.orChance; "delta", "gamma", "theta", "vega" -> S.orGriechName(key.replaceFirstChar { it.uppercase() }); else -> S.impliedVol }) },
-            text = { Text(S.orErkl(key), style = MaterialTheme.typography.bodyMedium) },
+            title = { Text(when (key) { "basispreis" -> S.orBasispreis; "gewinnschwelle" -> S.orBreakEven; "chance" -> S.orChance; "delta", "gamma", "theta", "vega" -> S.orGreekName(key.replaceFirstChar { it.uppercase() }); else -> S.impliedVol }) },
+            text = { Text(S.orExplanationText(key), style = MaterialTheme.typography.bodyMedium) },
             confirmButton = { TextButton(onClick = { erkl = null }) { Text(S.ok) } },
         )
     }
@@ -491,7 +491,7 @@ private fun OrRechner(
 
 // One card per option: buy or sell, type, strike and quantity adjustable, price and volatility below.
 @Composable
-private fun BeinZeile(
+private fun LegRow(
     leg: Leg, bein: Optionsrechner.Bein?, strikes: List<Double>, berechnet: Boolean,
     onChange: (Leg) -> Unit, onArt: (Art) -> Unit, onRemove: () -> Unit, onInfo: (String) -> Unit,
 ) {
@@ -504,11 +504,11 @@ private fun BeinZeile(
             // Buy green, sell red as a switch; the type is an unselected chip so that the two do not look the same
             val signal = LocalSignal.current
             Chip(if (leg.menge > 0) S.orKauf else S.orVerkauf, true, accent = if (leg.menge > 0) signal.up else signal.down) { onChange(leg.copy(menge = -leg.menge)) }
-            Chip(S.orArt(leg.art.name), false) {
+            Chip(S.orKind(leg.art.name), false) {
                 onArt(when (leg.art) { Art.CALL -> Art.PUT; Art.PUT -> Art.AKTIE; Art.AKTIE -> Art.CALL })
             }
             Spacer(Modifier.weight(1f))
-            Icon(Icons.Filled.Close, S.delete, tint = grau, modifier = Modifier.textKlick(8.dp) { onRemove() }.padding(horizontal = 8.dp, vertical = 8.dp).size(20.dp))
+            Icon(Icons.Filled.Close, S.delete, tint = grau, modifier = Modifier.textClick(8.dp) { onRemove() }.padding(horizontal = 8.dp, vertical = 8.dp).size(20.dp))
         }
         if (leg.art != Art.AKTIE) {
             val i = strikes.indexOf(leg.strike)
@@ -527,11 +527,11 @@ private fun BeinZeile(
         )
         bein?.let {
             if (it.art == Art.AKTIE) {
-                Text(S.orBeinAktie(n, Fmt.price(it.preis, USD_Z)), style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(top = 4.dp))
+                Text(S.orLegStock(n, Fmt.price(it.preis, USD_Z)), style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(top = 4.dp))
             } else {
                 Text(
-                    S.orBeinOption(Fmt.price(it.preis, USD_Z), Fmt.pct(it.iv * 100, 0), berechnet), style = MaterialTheme.typography.bodySmall, color = grau,
-                    modifier = Modifier.textKlick(0.dp) { onInfo("iv") }.padding(top = 4.dp),
+                    S.orLegOption(Fmt.price(it.preis, USD_Z), Fmt.pct(it.iv * 100, 0), berechnet), style = MaterialTheme.typography.bodySmall, color = grau,
+                    modifier = Modifier.textClick(0.dp) { onInfo("iv") }.padding(top = 4.dp),
                 )
             }
         }
@@ -546,32 +546,32 @@ private fun OrStepper(label: String, wert: String, onMinus: () -> Unit, onPlus: 
             label, style = MaterialTheme.typography.bodyMedium, color = grau,
             modifier = Modifier.weight(1f).then(if (onLabel != null) Modifier.clickable { onLabel() } else Modifier),
         )
-        Icon(Icons.Filled.Remove, null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.textKlick(14.dp) { onMinus() }.padding(horizontal = 14.dp, vertical = 6.dp).size(20.dp))
+        Icon(Icons.Filled.Remove, null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.textClick(14.dp) { onMinus() }.padding(horizontal = 14.dp, vertical = 6.dp).size(20.dp))
         Text(wert, style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center, maxLines = 1, softWrap = false, modifier = Modifier.widthIn(min = 80.dp))
-        Icon(Icons.Filled.Add, null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.textKlick(14.dp) { onPlus() }.padding(horizontal = 14.dp, vertical = 6.dp).size(20.dp))
+        Icon(Icons.Filled.Add, null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.textClick(14.dp) { onPlus() }.padding(horizontal = 14.dp, vertical = 6.dp).size(20.dp))
     }
 }
 
 // Expected move per expiry: at-the-money straddle as amount and percent, bar relative to the largest, the range below.
 @Composable
-internal fun BewegungTabelle(liste: List<Optionsrechner.Bewegung>, waehrung: String) {
+internal fun MoveTable(liste: List<Optionsrechner.Bewegung>, waehrung: String) {
     if (liste.isEmpty()) return
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     val maxProzent = liste.maxOf { it.prozent }.coerceAtLeast(0.01)
     liste.forEach { b ->
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(Fmt.dayMonth(b.verfall * 1000) + "  " + S.opTage(b.tage), style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))
+                Text(Fmt.dayMonth(b.verfall * 1000) + "  " + S.opDays(b.tage), style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))
                 Text(
                     "±" + Fmt.price(b.betrag, waehrung) + "  ±" + Fmt.pct(b.prozent, 1),
                     style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
                 )
             }
             Box(Modifier.padding(top = 4.dp).fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp))) {
-                Box(Modifier.fillMaxWidth((b.prozent / maxProzent).toFloat().coerceIn(0.03f, 1f)).fillMaxHeight().balken(Kategorie.blau))
+                Box(Modifier.fillMaxWidth((b.prozent / maxProzent).toFloat().coerceIn(0.03f, 1f)).fillMaxHeight().barFor(Kategorie.blau))
             }
             Text(
-                S.szSpanne(Fmt.price(b.von, waehrung), Fmt.price(b.bis, waehrung)),
+                S.szRange(Fmt.price(b.von, waehrung), Fmt.price(b.bis, waehrung)),
                 style = MaterialTheme.typography.labelSmall, color = grau, maxLines = 1, softWrap = false, modifier = Modifier.padding(top = 2.dp),
             )
         }
@@ -582,7 +582,7 @@ internal fun BewegungTabelle(liste: List<Optionsrechner.Bewegung>, waehrung: Str
 // standard deviation, the current price dashed with a label at the top and the break-evens on the zero line with
 // a label at the bottom, each in the color of the mark. Labels are in strips above and below the data.
 @Composable
-private fun GuvDiagramm(
+private fun ProfitLossChart(
     xs: List<Double>, verfall: List<Double>, datum: List<Double>?, kurs: Double, band: Pair<Double, Double>?,
     breakEven: List<Double>, sel: Int?, onSel: (Int?) -> Unit, datumText: String?, datumFarbe: Color, modifier: Modifier = Modifier,
 ) {
@@ -632,13 +632,13 @@ private fun GuvDiagramm(
         clipRect(top = 0f, bottom = y0) { drawPath(flaeche, signal.up.copy(alpha = 0.22f)) }
         clipRect(top = y0, bottom = size.height) { drawPath(flaeche, signal.down.copy(alpha = 0.22f)) }
         drawLine(grau.copy(alpha = 0.5f), Offset(0f, y0), Offset(size.width, y0), strokeWidth = 1.dp.toPx())
-        fun zeichne(werte: List<Double>, farbe: Color) {
+        fun drawIt(werte: List<Double>, farbe: Color) {
             val pfad = Path()
             werte.forEachIndexed { i, v -> if (i == 0) pfad.moveTo(px(xs[i]), py(v)) else pfad.lineTo(px(xs[i]), py(v)) }
             drawPath(pfad, farbe, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
-        datum?.let { zeichne(it, ocker) }
-        zeichne(verfall, linie)
+        datum?.let { drawIt(it, ocker) }
+        drawIt(verfall, linie)
 
         // Price today: dashed mark, label in the strip at the top
         var rechtsKante = size.width

@@ -23,10 +23,10 @@ object ZusatzKurven {
     // Series of the Riksbank with their term in years
     val RIKSBANK_REIHEN = mapOf("SEGVB2YC" to 2, "SEGVB5YC" to 5, "SEGVB7YC" to 7, "SEGVB10YC" to 10)
 
-    fun riksbankAdresse(reihe: String, von: java.time.LocalDate, bis: java.time.LocalDate) = "$RIKSBANK_API/$reihe/$von/$bis"
+    fun riksbankUrl(reihe: String, von: java.time.LocalDate, bis: java.time.LocalDate) = "$RIKSBANK_API/$reihe/$von/$bis"
 
     // Response of a series: [{"date":"2026-11-30","value":2.974}, ...]; day (since 1970) and yield in percent
-    fun riksbankLesen(text: String): Map<Long, Double> = runCatching {
+    fun parseRiksbank(text: String): Map<Long, Double> = runCatching {
         (Json.parseToJsonElement(text) as? JsonArray).orEmpty().mapNotNull { e ->
             val o = e as? JsonObject ?: return@mapNotNull null
             val d = Regex("""^(\d{4})-(\d{2})-(\d{2})$""").matchEntire(o["date"]?.jsonPrimitive?.contentOrNull.orEmpty()) ?: return@mapNotNull null
@@ -38,10 +38,10 @@ object ZusatzKurven {
     }.getOrDefault(emptyMap())
 
     // Curves per day from the series (series to day and yield), oldest first; only days with at least two terms
-    fun riksbankKurven(reihen: Map<String, Map<Long, Double>>): List<Marktkurven.Kurve> {
+    fun riksbankCurves(reihen: Map<String, Map<Long, Double>>): List<Marktkurven.Kurve> {
         val tage = reihen.values.flatMap { it.keys }.toSortedSet()
         return tage.mapNotNull { t ->
-            val p = RIKSBANK_REIHEN.mapNotNull { (id, j) -> reihen[id]?.get(t)?.let { Marktkurven.Punkt(Marktkurven.jahre(j), it) } }.sortedBy { it.tage }
+            val p = RIKSBANK_REIHEN.mapNotNull { (id, j) -> reihen[id]?.get(t)?.let { Marktkurven.Punkt(Marktkurven.yearsOf(j), it) } }.sortedBy { it.tage }
             if (p.size >= 2) Marktkurven.Kurve(t, p) else null
         }
     }
@@ -57,18 +57,18 @@ object ZusatzKurven {
 
     private val NOMINAL = setOf("Tesouro Prefixado", "Tesouro Prefixado com Juros Semestrais")
 
-    private fun tag(d: String): Long? {
+    private fun dayOf(d: String): Long? {
         val m = Regex("""^(\d{2})/(\d{2})/(\d{4})$""").matchEntire(d) ?: return null
         return runCatching { java.time.LocalDate.of(m.groupValues[3].toInt(), m.groupValues[2].toInt(), m.groupValues[1].toInt()).toEpochDay() }.getOrNull()
     }
 
     // A curve from the securities of one day: term in days and buy rate; computed linearly onto full years, only within the
     // available maturities; null with fewer than two points.
-    fun brasilienKurve(tag: Long, titel: Map<Int, Double>): Marktkurven.Kurve? {
+    fun brazilCurve(tag: Long, titel: Map<Int, Double>): Marktkurven.Kurve? {
         val p = titel.entries.sortedBy { it.key }
         if (p.size < 2) return null
         val punkte = BRASILIEN_JAHRE.mapNotNull { j ->
-            val t = Marktkurven.jahre(j)
+            val t = Marktkurven.yearsOf(j)
             if (t < p.first().key || t > p.last().key) return@mapNotNull null
             val hi = p.indexOfFirst { it.key >= t }
             val b = p[hi]
@@ -81,24 +81,24 @@ object ZusatzKurven {
 
     // Curves per day from the rows of the CSV (header "Tipo Titulo;Data Vencimento;Data Base;Taxa Compra Manha;...", decimal comma). The file
     // is sorted by date descending; it is read until a day before ab (day since 1970) comes. Oldest curve first.
-    fun brasilienKurven(zeilen: Sequence<String>, ab: Long): List<Marktkurven.Kurve> {
+    fun brazilCurves(zeilen: Sequence<String>, ab: Long): List<Marktkurven.Kurve> {
         val aus = ArrayList<Marktkurven.Kurve>()
         var aktuell = -1L
         var titel = HashMap<Int, Double>()
-        fun schliessen() { if (aktuell >= 0) brasilienKurve(aktuell, titel)?.let { aus += it }; titel = HashMap() }
+        fun closeIt() { if (aktuell >= 0) brazilCurve(aktuell, titel)?.let { aus += it }; titel = HashMap() }
         for (z in zeilen) {
             val f = z.split(';')
             if (f.size < 5 || f[0] !in NOMINAL) continue
-            val basis = tag(f[2].trim()) ?: continue
+            val basis = dayOf(f[2].trim()) ?: continue
             if (basis < ab) break
-            val faellig = tag(f[1].trim()) ?: continue
+            val faellig = dayOf(f[1].trim()) ?: continue
             val satz = f[3].trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() } ?: continue
-            if (basis != aktuell) { schliessen(); aktuell = basis }
+            if (basis != aktuell) { closeIt(); aktuell = basis }
             val rest = (faellig - basis).toInt()
             // Securities without interest payments (Prefixado) take precedence, they come before the securities with interest payments only by chance
             if (rest > 0 && (f[0] == "Tesouro Prefixado" || rest !in titel)) titel[rest] = satz
         }
-        schliessen()
+        closeIt()
         return aus.sortedBy { it.tag }
     }
 }

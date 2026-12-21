@@ -17,31 +17,31 @@ class Fassung084W25WatchNewsTest {
     )
 
     @Test
-    fun jede_liste_zeigt_nur_ihre_werte() {
-        val a = NachrichtenListe.listeFuerWerte(alle, emptyList(), listOf("AAPL", "MSFT"), listOf("Apple Inc.", "Microsoft Corporation"), jetzt)
+    fun every_list_shows_only_its_stocks() {
+        val a = NachrichtenListe.listForSymbols(alle, emptyList(), listOf("AAPL", "MSFT"), listOf("Apple Inc.", "Microsoft Corporation"), jetzt)
         assertEquals(listOf("Apple stellt neues iPhone vor", "Microsoft meldet Rekordumsatz", "Nvidia und Microsoft kooperieren"), a.map { it.titel })
-        val b = NachrichtenListe.listeFuerWerte(alle, emptyList(), listOf("TSLA"), listOf("Tesla, Inc."), jetzt)
+        val b = NachrichtenListe.listForSymbols(alle, emptyList(), listOf("TSLA"), listOf("Tesla, Inc."), jetzt)
         assertEquals(listOf("Tesla ruft Fahrzeuge zurueck"), b.map { it.titel })
-        assertTrue(NachrichtenListe.listeFuerWerte(alle, emptyList(), emptyList(), emptyList(), jetzt).isEmpty())
+        assertTrue(NachrichtenListe.listForSymbols(alle, emptyList(), emptyList(), emptyList(), jetzt).isEmpty())
     }
 
     @Test
-    fun nachrichten_je_wert_kommen_dazu_ohne_doppelte() {
+    fun news_per_stock_are_added_without_duplicates() {
         val je = listOf(e("Apple stellt neues iPhone vor"), e("Apple Aktie fällt nach Zahlen", 3))
-        val l = NachrichtenListe.listeFuerWerte(alle, je, listOf("AAPL"), listOf("Apple Inc."), jetzt)
+        val l = NachrichtenListe.listForSymbols(alle, je, listOf("AAPL"), listOf("Apple Inc."), jetzt)
         assertEquals(listOf("Apple Aktie fällt nach Zahlen", "Apple stellt neues iPhone vor"), l.map { it.titel })
     }
 
     @Test
-    fun genannte_werte_in_reihenfolge_der_liste() {
-        val g = NachrichtenListe.genannteWerte("Nvidia und Microsoft kooperieren", listOf("AAPL", "MSFT", "NVDA"), listOf("Apple Inc.", "Microsoft Corporation", "NVIDIA Corporation"))
+    fun mentioned_stocks_in_list_order() {
+        val g = NachrichtenListe.mentionedHoldings("Nvidia und Microsoft kooperieren", listOf("AAPL", "MSFT", "NVDA"), listOf("Apple Inc.", "Microsoft Corporation", "NVIDIA Corporation"))
         assertEquals(listOf("MSFT", "NVDA"), g)
     }
 
     @Test
-    fun texte_in_beiden_sprachen_ohne_gedankenstrich() {
-        assertEquals(W25Texte.schluessel(true), W25Texte.schluessel(false))
-        for (de in listOf(true, false)) for (k in W25Texte.schluessel(de)) {
+    fun texts_in_both_languages_without_dash() {
+        assertEquals(W25Texte.keyOf(true), W25Texte.keyOf(false))
+        for (de in listOf(true, false)) for (k in W25Texte.keyOf(de)) {
             val t = W25Texte.text(de, k)
             assertTrue(t.isNotBlank())
             assertTrue(k, !t.contains('\u2013') && !t.contains('\u2014') && !t.contains(';'))

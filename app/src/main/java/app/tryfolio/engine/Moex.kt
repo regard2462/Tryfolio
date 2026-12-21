@@ -24,11 +24,11 @@ object Moex {
     const val KERZEN_GUELTIG_MS = 3_600_000L
 
     // von in the format YYYY-MM-DD; interval=24 are daily candles
-    fun kerzenAdresse(kennung: String, von: String): String =
+    fun candleUrl(kennung: String, von: String): String =
         "https://iss.moex.com/iss/engines/stock/markets/shares/boards/TQBR/securities/$kennung/candles.json?iss.meta=off&interval=24&from=$von"
 
     // Response: {"candles":{"columns":["open","close","high","low","value","volume","begin","end"],"data":[[..,"2025-11-10 00:00:00",..]]}}
-    fun kerzen(text: String): List<Kerze> = runCatching {
+    fun candlesFor(text: String): List<Kerze> = runCatching {
         val k = json.parseToJsonElement(text).jsonObject["candles"]!!.jsonObject
         val spalten = k["columns"]!!.jsonArray.map { it.jsonPrimitive.content }
         val iSchluss = spalten.indexOf("close")
@@ -44,7 +44,7 @@ object Moex {
     }.getOrDefault(emptyList())
 
     // Response: {"marketdata":{"columns":["SECID","ISSUECAPITALIZATION"],"data":[["GAZP",3.1E12], ...]}}; securities without a number are missing.
-    fun lesen(text: String): Map<String, Double> = runCatching {
+    fun readFrom(text: String): Map<String, Double> = runCatching {
         val daten = json.parseToJsonElement(text).jsonObject["marketdata"]!!.jsonObject["data"]!!.jsonArray
         val aus = HashMap<String, Double>()
         for (z in daten) {

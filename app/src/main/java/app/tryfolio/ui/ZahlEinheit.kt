@@ -9,6 +9,6 @@ internal object ZahlEinheit {
             "Jahr(?:e|en|es)?|Tag(?:e|en)?|Monat(?:e|en)?|Woche(?:n)?|years?|days?|months?|weeks?)(?![\\p{L}\\p{N}]))",
     )
 
-    fun fest(text: String): String =
+    fun asFixed(text: String): String =
         if (text.indexOf(' ') < 0) text else text.replace(EINHEIT, " ")
 }

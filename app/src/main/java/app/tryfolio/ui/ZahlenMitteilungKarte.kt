@@ -25,13 +25,13 @@ import app.tryfolio.AppState
 import app.tryfolio.engine.Zahlenmitteilung
 import app.tryfolio.i18n.S
 import app.tryfolio.market.Politik
-import app.tryfolio.market.ohneAbbruch
+import app.tryfolio.market.rethrowCancellation
 
 // Press release on the figures (0.78) in the quarter card: expandable, fetched only on expanding. First the
 // recognized metrics with the previous quarter, then the text of the release. Without a contact address under access there is only a
 // note.
 @Composable
-internal fun ZahlenMitteilungKarte(state: AppState, symbol: String) {
+internal fun EarningsNotificationCard(state: AppState, symbol: String) {
     val einstellungen by state.settingsFlow.collectAsState()
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     if (einstellungen.secKontakt.isBlank()) {
@@ -42,7 +42,7 @@ internal fun ZahlenMitteilungKarte(state: AppState, symbol: String) {
     var auf by remember(symbol) { mutableStateOf(false) }
     var daten by remember(symbol) { mutableStateOf<AppState.ZahlenMitteilung?>(null) }
     LaunchedEffect(symbol, auf) {
-        if (auf && daten == null) daten = ohneAbbruch { state.zahlenMitteilung(symbol) }.getOrNull() ?: AppState.ZahlenMitteilung(AppState.ZahlenMitteilung.Status.KEINE)
+        if (auf && daten == null) daten = rethrowCancellation { state.resultsAnnouncement(symbol) }.getOrNull() ?: AppState.ZahlenMitteilung(AppState.ZahlenMitteilung.Status.KEINE)
     }
     val d = daten
     SectionHeader(S.zmTitel)
@@ -50,10 +50,10 @@ internal fun ZahlenMitteilungKarte(state: AppState, symbol: String) {
         Modifier.fillMaxWidth().clickable { auf = !auf }.padding(horizontal = 20.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val vom = d?.takeIf { it.status == AppState.ZahlenMitteilung.Status.OK }?.let { m -> Politik.tag(m.tag).takeIf { it > 0 }?.let { Fmt.date(it) } ?: m.tag }
-        Text(vom?.let { S.zmVom(it) } ?: S.zmInhalt, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        val vom = d?.takeIf { it.status == AppState.ZahlenMitteilung.Status.OK }?.let { m -> Politik.dayOf(m.tag).takeIf { it > 0 }?.let { Fmt.date(it) } ?: m.tag }
+        Text(vom?.let { S.zmFrom(it) } ?: S.zmInhalt, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
         Spacer(Modifier.width(6.dp))
-        AufklappPfeil(auf)
+        ExpandArrow(auf)
     }
     if (!auf) return
     if (d == null) {
@@ -66,15 +66,15 @@ internal fun ZahlenMitteilungKarte(state: AppState, symbol: String) {
         return
     }
     val signal = LocalSignal.current
-    Zahlenmitteilung.vergleichen(m.kennzahlen, d.vorher?.kennzahlen).forEach { v ->
+    Zahlenmitteilung.compareWith(m.kennzahlen, d.vorher?.kennzahlen).forEach { v ->
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(S.zmArt(v.kennzahl.art.name), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                Text(S.zmKind(v.kennzahl.art.name), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                 Text(v.kennzahl.wert, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
             }
             if (v.vorher != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(S.zmVorquartal(v.vorher.wert), style = MaterialTheme.typography.labelSmall, color = grau, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))
+                    Text(S.zmPriorQuarter(v.vorher.wert), style = MaterialTheme.typography.labelSmall, color = grau, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))
                     v.aenderung?.let {
                         Text(
                             Fmt.signedPct(it, 1), style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false,
@@ -87,14 +87,14 @@ internal fun ZahlenMitteilungKarte(state: AppState, symbol: String) {
     }
     m.ausblick.forEach { a ->
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
-            PunktText(S.zmAusblick + "  " + a.label, style = MaterialTheme.typography.bodySmall, color = grau)
+            DotSeparatedText(S.zmAusblick + "  " + a.label, style = MaterialTheme.typography.bodySmall, color = grau)
             Text(a.werte, style = MaterialTheme.typography.bodyMedium)
         }
     }
     m.absaetze.forEach { a ->
         Text(a, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
     }
-    ErklaerKnopf(state, { app.tryfolio.engine.Erklaerer.kontextMitteilung(symbol, d.tag, m, d.vorher) }, symbol = symbol)
+    ExplainButton(state, { app.tryfolio.engine.Erklaerer.releaseContext(symbol, d.tag, m, d.vorher) }, symbol = symbol)
     val uri = appLinks()
-    QuellenZeile(S.zmOriginal, onClick = { runCatching { uri.openUri(d.link) } })
+    SourceLine(S.zmOriginal, onClick = { runCatching { uri.openUri(d.link) } })
 }

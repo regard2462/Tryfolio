@@ -39,7 +39,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 
 // White line icon per breakthrough topic (identifier from Durchbrueche.THEMEN); unknown topics get the light bulb
-internal fun durchbruchSymbol(id: String): ImageVector = when (id) {
+internal fun breakthroughIcon(id: String): ImageVector = when (id) {
     "krebs" -> Icons.Outlined.Biotech
     "genetik" -> Icons.Outlined.Science
     "medizin" -> Icons.Outlined.MedicalServices

@@ -20,20 +20,20 @@ import app.tryfolio.engine.SeitenFehler
 import app.tryfolio.i18n.S
 
 // Short line on the page's error: status 400 and up, or 0 for a load error.
-internal fun seitenFehlerZeile(status: Int): String = when (SeitenFehler.art(status)) {
-    SeitenFehler.Art.WEG -> S.newsSeiteWeg(status)
-    SeitenFehler.Art.ZU_OFT -> S.newsSeiteZuOft(status)
-    SeitenFehler.Art.NICHT_ERREICHBAR -> S.newsSeiteNichtErreichbar(status)
+internal fun pageErrorLine(status: Int): String = when (SeitenFehler.kindFor(status)) {
+    SeitenFehler.Art.WEG -> S.newsSiteGone(status)
+    SeitenFehler.Art.ZU_OFT -> S.newsSiteTooOften(status)
+    SeitenFehler.Art.NICHT_ERREICHBAR -> S.newsSiteUnreachable(status)
     SeitenFehler.Art.LADEFEHLER, null -> S.ohneVerbindung
-    SeitenFehler.Art.ABGELEHNT -> S.newsSeiteAbgelehnt(status)
+    SeitenFehler.Art.ABGELEHNT -> S.newsSiteRejected(status)
 }
 
 // The lines on the error, without button.
 @Composable
-internal fun SeitenFehlerZeilen(status: Int) {
+internal fun PageErrorLines(status: Int) {
     Column {
-        Text(seitenFehlerZeile(status), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (SeitenFehler.mitVpnZeile(status)) {
+        Text(pageErrorLine(status), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (SeitenFehler.showsVpnLine(status)) {
             Text(S.newsSeiteVpn, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -41,9 +41,9 @@ internal fun SeitenFehlerZeilen(status: Int) {
 
 // Calm state in place of a rejected page: lines, teaser of the news item (if present) and main button.
 @Composable
-internal fun SeiteAbgewiesen(status: Int, anriss: String, onBrowser: (() -> Unit)?, modifier: Modifier = Modifier) {
+internal fun PageRejected(status: Int, anriss: String, onBrowser: (() -> Unit)?, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(horizontal = 20.dp, vertical = 16.dp)) {
-        SeitenFehlerZeilen(status)
+        PageErrorLines(status)
         if (anriss.isNotBlank()) {
             Spacer(Modifier.height(14.dp))
             Text(anriss, style = MaterialTheme.typography.bodyLarge, lineHeight = 26.sp, color = MaterialTheme.colorScheme.onSurface)

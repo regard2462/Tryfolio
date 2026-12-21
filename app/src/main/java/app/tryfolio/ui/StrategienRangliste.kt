@@ -62,9 +62,9 @@ private object RanglisteZustand {
 }
 
 @Composable
-internal fun StrategienRangliste(state: AppState, oeffnen: (String) -> Unit) {
+internal fun StrategyRanking(state: AppState, oeffnen: (String) -> Unit) {
     val z = RanglisteZustand
-    AufklappZeile(btText("rang.titel"), btText("rang.unter", Strategien.alle.size.toString()), z.offen) { z.offen = !z.offen }
+    ExpandRow(btText("rang.titel"), btText("rang.unter", Strategien.alle.size.toString()), z.offen) { z.offen = !z.offen }
     if (!z.offen) return
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
     val signal = LocalSignal.current
@@ -74,24 +74,24 @@ internal fun StrategienRangliste(state: AppState, oeffnen: (String) -> Unit) {
         val symbole = Strategien.alle.flatMap { s -> s.anteile.map { it.first } }.distinct()
         val aus = HashMap<String, List<Candle>>()
         for (gruppe in symbole.chunked(6)) {
-            coroutineScope { gruppe.map { sym -> async { sym to state.dailyGesamt(sym) } }.awaitAll() }.forEach { (sym, k) -> aus[sym] = k }
+            coroutineScope { gruppe.map { sym -> async { sym to state.dailyTotalReturn(sym) } }.awaitAll() }.forEach { (sym, k) -> aus[sym] = k }
         }
         value = aus
     }
     val r = reihen
-    if (r == null) { CopyLade(); return }
+    if (r == null) { CopyLoading(); return }
     val jetzt = remember { System.currentTimeMillis() }
     val zins = settings.interestPct / 100.0
     val listen by produceState<Map<Int, List<Strategien.Rang>>?>(null, r, zins) {
-        value = withContext(Dispatchers.Default) { Strategien.RANG_JAHRE.associateWith { j -> Strategien.rangliste(r, jetzt, j, zins) } }
+        value = withContext(Dispatchers.Default) { Strategien.RANG_JAHRE.associateWith { j -> Strategien.rankingOf(r, jetzt, j, zins) } }
     }
     val alle = listen
-    if (alle == null) { CopyLade(); return }
+    if (alle == null) { CopyLoading(); return }
     // Only periods covered by at least one model
     val zeiten = Strategien.RANG_JAHRE.filter { j -> alle[j].orEmpty().any { it.rendite != null } }
     if (zeiten.isEmpty()) { EmptyHint(S.copyNoHistory); return }
     val jahre = if (z.jahre in zeiten) z.jahre else zeiten.last()
-    ToolZeit(S.widgetZeitraum, zeiten.map { S.toolYearsKurz(it) to it }, jahre) { z.jahre = it }
+    ToolPeriodChoice(S.widgetZeitraum, zeiten.map { S.toolYearsShort(it) to it }, jahre) { z.jahre = it }
     val liste = remember(alle, jahre, z.spalte, z.besteZuerst) { Strategien.sortiert(alle[jahre].orEmpty(), z.spalte, z.besteZuerst) }
 
     // Column headers: the sort column bold with an arrow
@@ -122,31 +122,31 @@ internal fun StrategienRangliste(state: AppState, oeffnen: (String) -> Unit) {
     // Return bars on a shared scale so that the distance between the models is visible at a glance
     val skala = liste.maxOfOrNull { abs(it.rendite ?: 0.0) }?.takeIf { it > 0.0 } ?: 1.0
     liste.forEachIndexed { i, rang ->
-        val s = Strategien.finde(rang.id) ?: return@forEachIndexed
-        if (i > 0) Trennlinie()
-        Column(Modifier.fillMaxWidth().clickable { oeffnen(CopyRouten.strategie(s.id)) }.padding(horizontal = 20.dp, vertical = 9.dp)) {
+        val s = Strategien.findMatch(rang.id) ?: return@forEachIndexed
+        if (i > 0) SeparatorLine()
+        Column(Modifier.fillMaxWidth().clickable { oeffnen(CopyRouten.strategyOf(s.id)) }.padding(horizontal = 20.dp, vertical = 9.dp)) {
             Text(if (de) s.nameDe else s.nameEn, style = MaterialTheme.typography.titleSmall)
-            if (rang.rendite != null) RenditeBalken(abs(rang.rendite) / skala, signal.forChange(rang.rendite))
+            if (rang.rendite != null) ReturnBars(abs(rang.rendite) / skala, signal.forChange(rang.rendite))
             if (rang.rendite == null) {
                 Text(btText("rang.ohne"), style = MaterialTheme.typography.bodySmall, color = grau)
             } else {
                 Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val schrift = MaterialTheme.colorScheme.onSurface
-                    RangWert(Fmt.signedPct(rang.rendite * 100, 1), signal.forChange(rang.rendite))
-                    RangWert(rang.schwankung?.let { Fmt.pct(it * 100, 1) } ?: "–", schrift)
-                    RangWert(rang.rueckgang?.let { Fmt.signedPct(it * 100, 1) } ?: "–", if ((rang.rueckgang ?: 0.0) < 0) signal.down else schrift)
-                    RangWert(rang.sharpe?.let { Fmt.num(it, 2) } ?: "–", schrift)
+                    RankValue(Fmt.signedPct(rang.rendite * 100, 1), signal.forChange(rang.rendite))
+                    RankValue(rang.schwankung?.let { Fmt.pct(it * 100, 1) } ?: "–", schrift)
+                    RankValue(rang.rueckgang?.let { Fmt.signedPct(it * 100, 1) } ?: "–", if ((rang.rueckgang ?: 0.0) < 0) signal.down else schrift)
+                    RankValue(rang.sharpe?.let { Fmt.num(it, 2) } ?: "–", schrift)
                 }
             }
         }
     }
-    HinweisInfo(btText("rang.hinweis"), kurz = hinweisText("hist"))
-    Trennlinie()
+    NoteInfo(btText("rang.hinweis"), kurz = infoNoteText("hist"))
+    SeparatorLine()
 }
 
 // One value of the ranking: right-aligned in its column, single line.
 @Composable
-private fun RowScope.RangWert(text: String, farbe: Color) {
+private fun RowScope.RankValue(text: String, farbe: Color) {
     Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
         Text(text, style = MaterialTheme.typography.bodyMedium, color = farbe, textAlign = TextAlign.End, maxLines = 1, softWrap = false)
     }
@@ -154,7 +154,7 @@ private fun RowScope.RangWert(text: String, farbe: Color) {
 
 // Narrow bar below the name: length by return, color by sign.
 @Composable
-private fun RenditeBalken(anteil: Double, farbe: Color) {
+private fun ReturnBars(anteil: Double, farbe: Color) {
     val spur = MaterialTheme.colorScheme.surfaceContainerHigh
     Canvas(Modifier.fillMaxWidth().padding(top = 4.dp).height(5.dp)) {
         val r = CornerRadius(size.height / 2, size.height / 2)

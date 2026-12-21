@@ -14,20 +14,20 @@ class NetzAusschnitt private constructor(val start: String, val sichtbar: Set<St
         val ALLE: Set<Netz.Gruppe> = Netz.Gruppe.entries.toSet()
 
         fun start(g: Netz.Graph, id: String, filter: Set<Netz.Gruppe> = ALLE, heute: String, maxNeu: Int = MAX_NEU): NetzAusschnitt {
-            val nachbarn = nachbarn(g, id, filter, heute).take(maxNeu)
+            val nachbarn = neighborsOf(g, id, filter, heute).take(maxNeu)
             return NetzAusschnitt(id, linkedSetOf(id).also { it.addAll(nachbarn) }, emptyList())
         }
 
         // Section from several nodes (such as the entry "KI-Kreislaeufe"); start stays the node in the center
-        fun ausListe(start: String, ids: Collection<String>): NetzAusschnitt = NetzAusschnitt(start, LinkedHashSet(listOf(start) + ids), emptyList())
+        fun eventFromList(start: String, ids: Collection<String>): NetzAusschnitt = NetzAusschnitt(start, LinkedHashSet(listOf(start) + ids), emptyList())
 
         // Neighbors of a node via active edges in the filter, most important first (amount in USD, quality, name)
-        fun nachbarn(g: Netz.Graph, id: String, filter: Set<Netz.Gruppe>, heute: String): List<String> {
+        fun neighborsOf(g: Netz.Graph, id: String, filter: Set<Netz.Gruppe>, heute: String): List<String> {
             val gewicht = HashMap<String, Double>()
-            for (k in g.kanten(id)) {
-                if (k.art.gruppe !in filter || !k.aktiv(heute)) continue
-                val a = k.andere(id)
-                gewicht[a] = maxOf(gewicht[a] ?: 0.0, g.gewicht(k))
+            for (k in g.edgesOf(id)) {
+                if (k.art.gruppe !in filter || !k.activeOnes(heute)) continue
+                val a = k.oppositeEnd(id)
+                gewicht[a] = maxOf(gewicht[a] ?: 0.0, g.weightOf(k))
             }
             return gewicht.keys.sortedWith(compareBy({ -(gewicht[it] ?: 0.0) }, { g.knoten[it]?.name ?: it }))
         }
@@ -35,10 +35,10 @@ class NetzAusschnitt private constructor(val start: String, val sichtbar: Set<St
 
     // Neighbors of a node not yet visible
     fun rest(g: Netz.Graph, id: String, filter: Set<Netz.Gruppe>, heute: String): List<String> =
-        nachbarn(g, id, filter, heute).filter { it !in sichtbar }
+        neighborsOf(g, id, filter, heute).filter { it !in sichtbar }
 
     // Expands by the most important not yet visible neighbors; without new neighbors the section stays the same (this).
-    fun erweitern(g: Netz.Graph, id: String, filter: Set<Netz.Gruppe>, heute: String, maxNeu: Int = MAX_NEU): NetzAusschnitt {
+    fun expandGraph(g: Netz.Graph, id: String, filter: Set<Netz.Gruppe>, heute: String, maxNeu: Int = MAX_NEU): NetzAusschnitt {
         if (id !in sichtbar) return this
         val neu = rest(g, id, filter, heute).take(maxNeu)
         if (neu.isEmpty()) return this
@@ -46,16 +46,16 @@ class NetzAusschnitt private constructor(val start: String, val sichtbar: Set<St
     }
 
     // Undoes the last expansion; null if there is nothing to undo (start)
-    fun zurueck(): NetzAusschnitt? {
+    fun navigateBack(): NetzAusschnitt? {
         val letzter = schritte.lastOrNull() ?: return null
         return NetzAusschnitt(start, LinkedHashSet(sichtbar).also { it.removeAll(letzter.neu.toSet()) }, schritte.dropLast(1))
     }
 
-    fun enthaelt(id: String): Boolean = id in sichtbar
+    fun containsAny(id: String): Boolean = id in sichtbar
 
     // Without nodes the network no longer knows (such as aggregate nodes of the base network after real edges have arrived);
     // steps without remaining new nodes are dropped. Same section (this) if nothing is missing.
-    fun ohneFehlende(g: Netz.Graph): NetzAusschnitt {
+    fun withoutMissingNodes(g: Netz.Graph): NetzAusschnitt {
         if (sichtbar.all { it in g.knoten }) return this
         val ids = LinkedHashSet(sichtbar.filter { it in g.knoten })
         val st = schritte.map { Schritt(it.knoten, it.neu.filter { n -> n in g.knoten }) }.filter { it.neu.isNotEmpty() }

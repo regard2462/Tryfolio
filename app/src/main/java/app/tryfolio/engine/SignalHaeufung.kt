@@ -41,7 +41,7 @@ object SignalHaeufung {
     private val STAND = setOf(Gruppe.ANALYSTEN, Gruppe.LEERVERKAUF, Gruppe.RUECKKAUF)
 
     // Per source the majority direction in the window (today and the 29 days before)
-    fun teile(signale: List<Signal>, heute: Long, tage: Int = FENSTER_TAGE): List<Teil> {
+    fun partsOf(signale: List<Signal>, heute: Long, tage: Int = FENSTER_TAGE): List<Teil> {
         val ab = heute - tage + 1
         return signale.filter { it.tag in ab..heute && it.richtung != 0 && it.anzahl > 0 }.groupBy { it.gruppe }.mapNotNull { (g, l) ->
             val netto = l.sumOf { it.richtung.coerceIn(-1, 1) * it.anzahl }
@@ -52,8 +52,8 @@ object SignalHaeufung {
         }.sortedWith(compareByDescending<Teil> { it.juengster }.thenBy { it.gruppe.ordinal })
     }
 
-    fun rechnen(signale: List<Signal>, heute: Long, tage: Int = FENSTER_TAGE): Ergebnis? {
-        val alle = teile(signale, heute, tage)
+    fun calculateIt(signale: List<Signal>, heute: Long, tage: Int = FENSTER_TAGE): Ergebnis? {
+        val alle = partsOf(signale, heute, tage)
         val dafuer = alle.filter { it.richtung > 0 }
         val dagegen = alle.filter { it.richtung < 0 }
         val r = when {
@@ -67,7 +67,7 @@ object SignalHaeufung {
 
     // Day from which a case "house against own holdings" was public: not before the classification and not before the filing deadline
     // of the quarter has passed (quarter end plus 45 days). Without a readable reference date the day of the classification counts.
-    fun gegenlaufTag(zeitMs: Long, stichtag: String): Long {
+    fun counterMoveDay(zeitMs: Long, stichtag: String): Long {
         val einstufung = Math.floorDiv(zeitMs, 86_400_000L)
         val ende = runCatching { LocalDate.parse(stichtag).toEpochDay() }.getOrNull() ?: return einstufung
         return maxOf(einstufung, ende + MELDEFRIST_13F_TAGE)
@@ -75,7 +75,7 @@ object SignalHaeufung {
 
     // Short sales: level as Bewertungsblick.leerStufe (0 to 3), trend as Bewertungsblick.leerTrend. If they fall with at least
     // some bets, that counts in favor. Otherwise many bets (from level 2) count against. State, hence today's day.
-    fun leerSignal(stufe: Int, fallend: Boolean, heute: Long): Signal? = when {
+    fun shortInterestSignal(stufe: Int, fallend: Boolean, heute: Long): Signal? = when {
         stufe >= 1 && fallend -> Signal(Gruppe.LEERVERKAUF, 1, heute)
         stufe >= 2 -> Signal(Gruppe.LEERVERKAUF, -1, heute)
         else -> null
@@ -84,24 +84,24 @@ object SignalHaeufung {
     // Buybacks of the last twelve months at least as large as this share of market cap (0,01 = 1 %): in favor. State, hence today.
     const val RUECKKAUF_MIN = 0.01
 
-    fun rueckkaufSignal(rendite: Double, heute: Long): Signal? =
+    fun buybackSignal(rendite: Double, heute: Long): Signal? =
         if (rendite.isFinite() && rendite >= RUECKKAUF_MIN) Signal(Gruppe.RUECKKAUF, 1, heute) else null
 
     private val KAPITAL = setOf(AchtK.Art.SHELF, AchtK.Art.AKTIENANGEBOT, AchtK.Art.PRIVATPLATZIERUNG)
 
     // 8-K and related filings of a company: serious warning signs and late reports against (source WARNZEICHEN), new shares against
     // (source KAPITAL). Day of the filing; filings without a readable day are missing. Exchange changes and all-clear do not count (AchtK.zaehlt).
-    fun achtkSignale(w: List<AchtK.Warnzeichen>): List<Signal> = w.filter { AchtK.zaehlt(it) }.mapNotNull { z ->
+    fun eightKSignals(w: List<AchtK.Warnzeichen>): List<Signal> = w.filter { AchtK.countsMetric(it) }.mapNotNull { z ->
         val t = runCatching { LocalDate.parse(z.tag.take(10)).toEpochDay() }.getOrNull() ?: return@mapNotNull null
         when {
             z.art in KAPITAL -> Signal(Gruppe.KAPITAL, -1, t)
-            AchtK.schwer(z) || z.art == AchtK.Art.VERSPAETET -> Signal(Gruppe.WARNZEICHEN, -1, t)
+            AchtK.isSevere(z) || z.art == AchtK.Art.VERSPAETET -> Signal(Gruppe.WARNZEICHEN, -1, t)
             else -> null
         }
     }
 
     // Analyst changes of the last 30 days (Signale.Stufen): more upgrades than downgrades in favor, the reverse against, equally many nothing
-    fun stufenSignal(hoch: Int, ab: Int, heute: Long): Signal? = when {
+    fun ratingChangeSignal(hoch: Int, ab: Int, heute: Long): Signal? = when {
         hoch > ab -> Signal(Gruppe.ANALYSTEN, 1, heute, hoch - ab)
         ab > hoch -> Signal(Gruppe.ANALYSTEN, -1, heute, ab - hoch)
         else -> null

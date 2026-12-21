@@ -22,26 +22,26 @@ class StrukturAbrufWiederholungTest {
                 else -> null
             }
         }
-        override suspend fun secBis(url: String, max: Long, genug: (String) -> Boolean): String? = null
-        override suspend fun wiki(url: String): String? = null
+        override suspend fun fetchSecUntil(url: String, max: Long, genug: (String) -> Boolean): String? = null
+        override suspend fun fetchWikiPage(url: String): String? = null
     }
 
     private class Speicher : FirmenSpeicher {
         private val dateien = HashMap<String, String>()
-        init { dateien[StrukturAbruf.DATEI] = Struktur.dateiSchreiben(Struktur.Datei(mapOf("XYZ" to Struktur.Eintrag(0L, "1234", null)))) }
-        override fun lesen(name: String): String? = dateien[name]
-        override fun schreiben(name: String, text: String) { dateien[name] = text }
+        init { dateien[StrukturAbruf.DATEI] = Struktur.serializeStructureFile(Struktur.Datei(mapOf("XYZ" to Struktur.Eintrag(0L, "1234", null)))) }
+        override fun readFrom(name: String): String? = dateien[name]
+        override fun writeOut(name: String, text: String) { dateien[name] = text }
     }
 
-    private fun lauf(netz: Netz, pausen: MutableList<Long>) = runBlocking {
-        StrukturAbruf(netz, Speicher(), { 1_800_000_000_000L }, { pausen += it }).laden("XYZ", "Beispiel AG", "", true, "de")
+    private fun runOnce(netz: Netz, pausen: MutableList<Long>) = runBlocking {
+        StrukturAbruf(netz, Speicher(), { 1_800_000_000_000L }, { pausen += it }).loadFrom("XYZ", "Beispiel AG", "", true, "de")
     }
 
     @Test
-    fun einFehlerBeiDerSucheWirdWiederholt() {
+    fun searchErrorIsRetried() {
         val netz = Netz(mapOf("13G" to 1, "13D" to 1))
         val pausen = ArrayList<Long>()
-        val e = lauf(netz, pausen)!!
+        val e = runOnce(netz, pausen)!!
         val suchen = netz.aufrufe.filter { it.contains("search-index") }
         // Two requests per search: the error and the retry
         assertEquals(4, suchen.size)
@@ -53,10 +53,10 @@ class StrukturAbrufWiederholungTest {
     }
 
     @Test
-    fun nurEineWiederholung() {
+    fun onlyOneRetry() {
         val netz = Netz(mapOf("search-index" to 5))
         val pausen = ArrayList<Long>()
-        val e = lauf(netz, pausen)
+        val e = runOnce(netz, pausen)
         // The second response is missing too: exactly two requests per search, nothing reported as checked
         assertEquals(4, netz.aufrufe.count { it.contains("search-index") })
         assertFalse(e != null && "13G" in e.geprueft)
@@ -64,9 +64,9 @@ class StrukturAbrufWiederholungTest {
     }
 
     @Test
-    fun ohneFehlerEineAnfrageJeSuche() {
+    fun oneRequestPerSearchWithoutError() {
         val netz = Netz(emptyMap())
-        lauf(netz, ArrayList())
+        runOnce(netz, ArrayList())
         assertEquals(2, netz.aufrufe.count { it.contains("search-index") })
     }
 }

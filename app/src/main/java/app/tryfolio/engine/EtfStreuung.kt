@@ -31,14 +31,14 @@ object EtfStreuung {
         val anzahl: Int?, val wirksam: Double?, val stufe: Stufe,
     )
 
-    fun stufe(top: Double): Stufe = when {
+    fun levelOf(top: Double): Stufe = when {
         top >= STARK_AB -> Stufe.STARK
         top >= KONZENTRIERT_AB -> Stufe.KONZENTRIERT
         else -> Stufe.BREIT
     }
 
     // Effective number of positions: 1 divided by the sum of the squared weights (brought to sum 1)
-    fun wirksameZahl(gewichte: List<Double>): Double? {
+    fun effectiveNumber(gewichte: List<Double>): Double? {
         val g = gewichte.filter { it.isFinite() && it > 0 }
         val s = g.sum()
         if (g.isEmpty() || s <= 0) return null
@@ -46,7 +46,7 @@ object EtfStreuung {
     }
 
     // null without positions and for sums that are not a share of a whole
-    fun kennzahlen(positionen: List<Durchschau.Position>): Kennzahlen? {
+    fun metricsFor(positionen: List<Durchschau.Position>): Kennzahlen? {
         val p = positionen.filter { it.anteil.isFinite() && it.anteil > 0 }.sortedByDescending { it.anteil }
         if (p.isEmpty()) return null
         val top = p.sumOf { it.anteil }
@@ -54,19 +54,19 @@ object EtfStreuung {
         val voll = top >= VOLLSTAENDIG_AB
         return Kennzahlen(
             genannt = p.size, top = top.coerceAtMost(1.0), rest = if (voll) 0.0 else 1.0 - top, groesste = p.first(),
-            anzahl = if (voll) p.size else null, wirksam = if (voll) wirksameZahl(p.map { it.anteil }) else null, stufe = stufe(top),
+            anzahl = if (voll) p.size else null, wirksam = if (voll) effectiveNumber(p.map { it.anteil }) else null, stufe = levelOf(top),
         )
     }
 
     // Rest in percent, computed with one decimal place so that the shown sum of the named positions and the rest gives 100.0
-    fun restProzent(k: Kennzahlen): Double {
+    fun remainderPercent(k: Kennzahlen): Double {
         val top = Math.round(k.top * 1000.0) / 10.0
         val rest = Math.round((100.0 - top) * 10.0) / 10.0
         return if (k.rest > 0.0005 && k.top + k.rest <= 1.0001) rest.coerceAtLeast(0.0) else k.rest * 100.0
     }
 
     // Sections of a stacked bar: per position its share, largest first, the rest at the end. Sum 1.
-    fun leiste(k: Kennzahlen, positionen: List<Durchschau.Position>): List<Double> {
+    fun concentrationBar(k: Kennzahlen, positionen: List<Durchschau.Position>): List<Double> {
         val p = positionen.map { it.anteil }.filter { it.isFinite() && it > 0 }.sortedDescending()
         val summe = p.sum() + k.rest
         if (summe <= 0) return emptyList()
@@ -74,7 +74,7 @@ object EtfStreuung {
     }
 
     // How many rows of a list are visible first
-    fun zuerst(n: Int): Int = if (n <= LISTE_GANZ_BIS) n else LISTE_ZUERST
+    fun initialCount(n: Int): Int = if (n <= LISTE_GANZ_BIS) n else LISTE_ZUERST
 
     // ------------------------------------------------------------ Countries
 
@@ -84,7 +84,7 @@ object EtfStreuung {
     // of the fund; abgedeckt is then the share of the fund that was assigned a country.
     data class Laender(val liste: List<Land>, val ausIndex: Boolean, val abgedeckt: Double)
 
-    fun laenderAusIndex(verteilung: Map<String, Double>?): Laender? {
+    fun countriesFromIndex(verteilung: Map<String, Double>?): Laender? {
         val l = verteilung.orEmpty().filter { it.value.isFinite() && it.value > 0 }
         val s = l.values.sum()
         if (l.isEmpty() || s <= 0) return null
@@ -93,10 +93,10 @@ object EtfStreuung {
 
     // Headquarters of a position: country from the catalog, otherwise the country of the exchange if the ticker carries an exchange suffix.
     // Tickers without suffix outside the catalog stay without a country (foreign companies are also on US exchanges).
-    fun sitz(symbol: String, katalogLand: String?): String? =
-        katalogLand?.takeIf { it.isNotBlank() } ?: if (symbol.contains('.')) Taetigkeit.boerse(symbol) else null
+    fun domicile(symbol: String, katalogLand: String?): String? =
+        katalogLand?.takeIf { it.isNotBlank() } ?: if (symbol.contains('.')) Taetigkeit.exchangeOf(symbol) else null
 
-    fun laenderAusPositionen(positionen: List<Durchschau.Position>, land: (String) -> String?): Laender? {
+    fun countriesFromPositions(positionen: List<Durchschau.Position>, land: (String) -> String?): Laender? {
         val je = HashMap<String, Double>()
         for (p in positionen) {
             if (!p.anteil.isFinite() || p.anteil <= 0) continue
@@ -114,7 +114,7 @@ object EtfStreuung {
     data class Risiko(val anteil: Double, val laender: List<Land>, val bewertet: Double)
 
     // punkte: country risk points per country (0 to 100, more is better); null without points for any country
-    fun risiko(laender: Laender, punkte: (String) -> Double?): Risiko? {
+    fun riskOf(laender: Laender, punkte: (String) -> Double?): Risiko? {
         var bewertet = 0.0
         val hoch = ArrayList<Land>()
         for (l in laender.liste) {
@@ -129,7 +129,7 @@ object EtfStreuung {
     // ------------------------------------------------------------ Currencies
 
     // Shares per currency from the countries (country to currency code), largest first; countries without mapping are missing
-    fun waehrungen(laender: Laender, waehrung: (String) -> String?): List<Pair<String, Double>> {
+    fun currencyShares(laender: Laender, waehrung: (String) -> String?): List<Pair<String, Double>> {
         val je = HashMap<String, Double>()
         for (l in laender.liste) {
             val w = waehrung(l.a2) ?: continue

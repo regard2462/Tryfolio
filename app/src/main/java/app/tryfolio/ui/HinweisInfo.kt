@@ -7,7 +7,7 @@ import app.tryfolio.data.Lang
 import app.tryfolio.i18n.HinweisTexte
 import app.tryfolio.i18n.I18n
 
-internal fun hinweisText(key: String): String = HinweisTexte.text(I18n.lang == Lang.DE, key)
+internal fun infoNoteText(key: String): String = HinweisTexte.text(I18n.lang == Lang.DE, key)
 
 private const val KURZ_MAX = 120
 
@@ -15,13 +15,13 @@ private const val KURZ_MAX = 120
 // Without `kurz` the core line is the first line (mandatory notice) or the first sentence, the sheet shows the rest.
 // Short texts (one line, no paragraph) are shown in full.
 @Composable
-fun HinweisInfo(text: String, kurz: String? = null, modifier: Modifier = Modifier) {
-    val teile = remember(text, kurz) { hinweisTeilen(text, kurz) }
+fun NoteInfo(text: String, kurz: String? = null, modifier: Modifier = Modifier) {
+    val teile = remember(text, kurz) { splitNote(text, kurz) }
     if (teile == null) ToolNote(text)
-    else InfoZeile(teile.first, hinweisText("titel"), teile.second, modifier)
+    else InfoRow(teile.first, infoNoteText("titel"), teile.second, modifier)
 }
 
-internal fun hinweisTeilen(text: String, kurz: String?): Pair<String?, String>? {
+internal fun splitNote(text: String, kurz: String?): Pair<String?, String>? {
     val t = text.trim()
     if (kurz != null) return kurz to t
     val zeile = t.indexOf('\n').let { if (it < 0) t.length else it }

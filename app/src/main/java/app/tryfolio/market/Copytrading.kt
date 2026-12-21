@@ -52,7 +52,7 @@ object Investoren {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    fun lesen(text: String): List<Investor> = runCatching { json.decodeFromString<Datei>(text).investoren }.getOrDefault(emptyList())
+    fun readFrom(text: String): List<Investor> = runCatching { json.decodeFromString<Datei>(text).investoren }.getOrDefault(emptyList())
 
     enum class Wandel { NEU, ERHOEHT, VERRINGERT, GLEICH, VERKAUFT }
 
@@ -64,30 +64,30 @@ object Investoren {
     const val KAPPUNG = 300
 
     // The list is cut off at the limit: the card says „the 300 largest“.
-    fun gekappt(q: Quartal): Boolean = q.positionen.size >= KAPPUNG
+    fun isTruncated(q: Quartal): Boolean = q.positionen.size >= KAPPUNG
 
     // Date of the last filing (ISO) if it is more than 150 days old (one quarter plus filing deadline); otherwise null.
-    fun veraltetSeit(inv: Investor, jetzt: Long): String? {
+    fun outdatedSince(inv: Investor, jetzt: Long): String? {
         val q = inv.aktuell ?: return null
-        val t = stichtagTag(q.eingereicht)
+        val t = referenceEpochDay(q.eingereicht)
         return if (t > 0 && jetzt - t > 150L * 86_400_000L) q.eingereicht else null
     }
 
     // Options are included in the total value only if the sum of all positions does not exceed it.
-    private fun optionenImGesamtwert(q: Quartal, summe: Double): Boolean = q.positionen.sumOf { it.wert } <= summe * 1.001
+    private fun includesOptionsInTotal(q: Quartal, summe: Double): Boolean = q.positionen.sumOf { it.wert } <= summe * 1.001
 
     // Positions of the current quarter with share of the total value and the change compared with the previous quarter
     // (by number of shares, same CUSIP and type); after them, what was still there in the previous quarter and is now missing.
     // faktor (ticker, after, up to): ratio of the splits between the reference dates; the share count of the previous quarter is stated
     // in the denomination of the current one.
-    fun zeilen(inv: Investor, faktor: (String, Long, Long) -> Double = app.tryfolio.engine.SplitFaktoren::zwischen): List<Zeile> {
+    fun linesFor(inv: Investor, faktor: (String, Long, Long) -> Double = app.tryfolio.engine.SplitFaktoren::factorBetween): List<Zeile> {
         val q = inv.aktuell ?: return emptyList()
-        val von = stichtagTag(inv.vorher?.stichtag)
-        val bis = stichtagTag(q.stichtag)
+        val von = referenceEpochDay(inv.vorher?.stichtag)
+        val bis = referenceEpochDay(q.stichtag)
         fun f(p: Position) = if (p.art == "aktie" && !p.kuerzel.isNullOrBlank()) faktor(p.kuerzel, von, bis).takeIf { it > 0 && it.isFinite() } ?: 1.0 else 1.0
         val alt = inv.vorher?.positionen?.associateBy { it.cusip + it.art }.orEmpty()
         val summe = q.summe.takeIf { it > 0 } ?: q.positionen.sumOf { it.wert }
-        val optionenDrin = optionenImGesamtwert(q, summe)
+        val optionenDrin = includesOptionsInTotal(q, summe)
         val jetzt = q.positionen.map { p ->
             val a = alt[p.cusip + p.art]
             val vorher = (a?.stueck ?: 0.0) * f(p)
@@ -107,30 +107,30 @@ object Investoren {
         return jetzt + weg
     }
 
-    private fun stichtagTag(iso: String?): Long = runCatching { java.time.LocalDate.parse(iso!!.trim()).toEpochDay() * 86_400_000L }.getOrDefault(0L)
+    private fun referenceEpochDay(iso: String?): Long = runCatching { java.time.LocalDate.parse(iso!!.trim()).toEpochDay() * 86_400_000L }.getOrDefault(0L)
 
     // Weights for replicating: stocks with a ticker, largest first, at most anzahl; sum 1.
     // A second share class of the same company counts with the first one when replicating (Alphabet C with Alphabet A): one buy, one ticker.
     private val ERSTE_GATTUNG = mapOf("GOOG" to "GOOGL", "BRK-A" to "BRK-B", "BRK.A" to "BRK-B", "BRK.B" to "BRK-B", "NWS" to "NWSA", "FOX" to "FOXA", "UA" to "UAA")
 
-    fun gewichte(inv: Investor, anzahl: Int): List<Pair<String, Double>> {
+    fun weightsOf(inv: Investor, anzahl: Int): List<Pair<String, Double>> {
         val q = inv.aktuell ?: return emptyList()
-        val aktien = handelbareAktien(q).take(anzahl)
+        val aktien = tradableStocks(q).take(anzahl)
         val s = aktien.sumOf { it.second }
         return if (s <= 0) emptyList() else aktien.map { it.first to it.second / s }
     }
 
     // Stocks with a ticker (one row per company), largest first, with value in dollars.
-    private fun handelbareAktien(q: Quartal): List<Pair<String, Double>> =
+    private fun tradableStocks(q: Quartal): List<Pair<String, Double>> =
         q.positionen.filter { it.art == "aktie" && !it.kuerzel.isNullOrBlank() }
             .groupBy { ERSTE_GATTUNG[it.kuerzel!!] ?: it.kuerzel!! }.map { (k, l) -> k to l.sumOf { it.wert } }
             .sortedByDescending { it.second }
 
     // Stocks without a ticker (mostly funds such as iShares Trust) that would be among the largest anzahl securities when
     // replicating but are not tradable: position and share of the total value, largest first.
-    fun nichtHandelbar(inv: Investor, anzahl: Int): List<Pair<Position, Double>> {
+    fun untradablePositions(inv: Investor, anzahl: Int): List<Pair<Position, Double>> {
         val q = inv.aktuell ?: return emptyList()
-        val ein = handelbareAktien(q).take(anzahl)
+        val ein = tradableStocks(q).take(anzahl)
         val grenze = if (ein.size >= anzahl) ein.last().second else 0.0
         val summe = q.summe.takeIf { it > 0 } ?: q.positionen.sumOf { it.wert }
         if (summe <= 0) return emptyList()
@@ -139,17 +139,17 @@ object Investoren {
     }
 
     // Latest 13F-HR in the SEC's list of filings (data.sec.gov/submissions): reference date and filing date.
-    fun neuesteMeldung(submissionsJson: String): Pair<String, String>? = runCatching {
+    fun latestNportFiling(submissionsJson: String): Pair<String, String>? = runCatching {
         val o = json.parseToJsonElement(submissionsJson) as kotlinx.serialization.json.JsonObject
         val r = (o["filings"] as kotlinx.serialization.json.JsonObject)["recent"] as kotlinx.serialization.json.JsonObject
-        fun liste(n: String) = (r[n] as kotlinx.serialization.json.JsonArray).map { (it as kotlinx.serialization.json.JsonPrimitive).content }
-        val form = liste("form")
-        val stichtag = liste("reportDate")
-        val tag = liste("filingDate")
+        fun listOfItems(n: String) = (r[n] as kotlinx.serialization.json.JsonArray).map { (it as kotlinx.serialization.json.JsonPrimitive).content }
+        val form = listOfItems("form")
+        val stichtag = listOfItems("reportDate")
+        val tag = listOfItems("filingDate")
         form.indices.filter { form[it] == "13F-HR" }.maxByOrNull { stichtag[it] }?.let { stichtag[it] to tag[it] }
     }.getOrNull()
 
-    fun secAdresse(cik: String) = "https://data.sec.gov/submissions/CIK${cik.padStart(10, '0')}.json"
+    fun secUrl(cik: String) = "https://data.sec.gov/submissions/CIK${cik.padStart(10, '0')}.json"
 }
 
 // Investment strategies as model portfolios of ETFs from the catalog (Xetra, euro). The app computes the metrics from the
@@ -170,7 +170,7 @@ object Strategien {
     )
 
     // Smallest monthly amount at which every share gets at least one euro (the app does not set up smaller savings plans).
-    fun mindestBetrag(anteile: List<Pair<String, Double>>): Double {
+    fun minimumAmount(anteile: List<Pair<String, Double>>): Double {
         val klein = anteile.minOfOrNull { it.second }?.takeIf { it > 0 } ?: return 0.0
         var cent = 1L
         while (Math.round(cent / 100.0 * klein * 100) / 100.0 < 1.0) cent++
@@ -252,7 +252,7 @@ object Strategien {
         ),
     )
 
-    fun finde(id: String): Strategie? = alle.firstOrNull { it.id == id }
+    fun findMatch(id: String): Strategie? = alle.firstOrNull { it.id == id }
 
     // Metrics of a model portfolio over the common price history of all ETFs (at most jahre years).
     data class Kennzahlen(
@@ -270,9 +270,9 @@ object Strategien {
 
     // Value development with annual rebalancing to the weights (engine/PortfolioBacktest), without costs; on days without
     // a price of an ETF its last price applies. Starts on the first day on which all ETFs have prices.
-    fun kennzahlen(reihen: Map<String, List<Candle>>, anteile: List<Pair<String, Double>>, jetzt: Long, jahre: Int = 10): Kennzahlen? {
+    fun metricsFor(reihen: Map<String, List<Candle>>, anteile: List<Pair<String, Double>>, jetzt: Long, jahre: Int = 10): Kennzahlen? {
         if (anteile.any { reihen[it.first].isNullOrEmpty() }) return null
-        val index = pb.rechnen(
+        val index = pb.calculateIt(
             pb.Eingabe(
                 kurse = anteile.map { (s, _) -> reihen.getValue(s).map { it.t to it.close } },
                 gewichte = anteile.map { it.second },
@@ -293,7 +293,7 @@ object Strategien {
             if (n > 0) renditen += wert / davor - 1
             hoch = maxOf(hoch, wert)
             maxVerlust = minOf(maxVerlust, wert / hoch - 1)
-            val jahr = pb.datum(t / pb.TAG).first
+            val jahr = pb.dateOf(t / pb.TAG).first
             jahresStart.putIfAbsent(jahr, davor)
             jahresEnde[jahr] = wert
             if (n % 5 == 0 || n == index.lastIndex) verlauf += t to wert
@@ -326,7 +326,7 @@ object Strategien {
 
     // All values as a fraction (0.05 = 5 %), rueckgang negative; null without a metric.
     data class Rang(val id: String, val rendite: Double?, val schwankung: Double?, val rueckgang: Double?, val sharpe: Double?) {
-        fun wert(s: Spalte): Double? = when (s) {
+        fun valueFor(s: Spalte): Double? = when (s) {
             Spalte.RENDITE -> rendite
             Spalte.SCHWANKUNG -> schwankung
             Spalte.RUECKGANG -> rueckgang
@@ -336,27 +336,27 @@ object Strategien {
 
     // Metrics of a model portfolio over the last jahre years; null if prices are missing or the common
     // price history does not cover the period. zins: risk-free rate per year as a fraction for the Sharpe ratio.
-    fun rang(s: Strategie, reihen: Map<String, List<Candle>>, jetzt: Long, jahre: Int, zins: Double): Rang? {
+    fun rankOf(s: Strategie, reihen: Map<String, List<Candle>>, jetzt: Long, jahre: Int, zins: Double): Rang? {
         if (s.anteile.any { reihen[it.first].isNullOrEmpty() }) return null
         val kurse = s.anteile.map { (sym, _) -> reihen.getValue(sym).map { it.t to it.close } }
         val von = jetzt - (jahre * 365.25 * pb.TAG).toLong()
-        val beginn = pb.zeitraum(kurse)?.first ?: return null
+        val beginn = pb.periodFor(kurse)?.first ?: return null
         if (beginn > von + RANG_TOLERANZ_TAGE * pb.TAG) return null
-        val e = pb.rechnen(pb.Eingabe(kurse, s.anteile.map { it.second }, pb.Regel(pb.Takt.JAEHRLICH), von = von)) ?: return null
-        val k = pb.kennzahlen(e, zins)
+        val e = pb.calculateIt(pb.Eingabe(kurse, s.anteile.map { it.second }, pb.Regel(pb.Takt.JAEHRLICH), von = von)) ?: return null
+        val k = pb.metricsFor(e, zins)
         return Rang(s.id, k.zeitgewichtet ?: k.gesamt, k.schwankung, k.rueckgang?.tiefe, k.sharpe)
     }
 
     // All model portfolios of a period; without metrics the portfolio appears with empty values.
-    fun rangliste(reihen: Map<String, List<Candle>>, jetzt: Long, jahre: Int, zins: Double): List<Rang> =
-        alle.map { rang(it, reihen, jetzt, jahre, zins) ?: Rang(it.id, null, null, null, null) }
+    fun rankingOf(reihen: Map<String, List<Candle>>, jetzt: Long, jahre: Int, zins: Double): List<Rang> =
+        alle.map { rankOf(it, reihen, jetzt, jahre, zins) ?: Rang(it.id, null, null, null, null) }
 
     // Sorted by one column. besteZuerst: highest return and Sharpe, smallest volatility, smallest drawdown
     // on top; otherwise reversed. Portfolios without a value are always at the end.
     fun sortiert(liste: List<Rang>, spalte: Spalte, besteZuerst: Boolean = true): List<Rang> {
-        val (mit, ohne) = liste.partition { it.wert(spalte) != null }
+        val (mit, ohne) = liste.partition { it.valueFor(spalte) != null }
         val aufsteigendIstBesser = spalte == Spalte.SCHWANKUNG
-        val auf = mit.sortedBy { it.wert(spalte)!! }
+        val auf = mit.sortedBy { it.valueFor(spalte)!! }
         return (if (aufsteigendIstBesser == besteZuerst) auf else auf.reversed()) + ohne
     }
 }

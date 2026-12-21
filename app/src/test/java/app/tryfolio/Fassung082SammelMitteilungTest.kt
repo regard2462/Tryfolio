@@ -10,29 +10,29 @@ class Fassung082SammelMitteilungTest {
     private val ids = (1..6).map { "https://beispiel.test/artikel/$it" }
 
     @Test
-    fun zielMitSechsKennungenWirdAngenommen() {
-        val ziel = WidgetZiel.nachrichten(ids)
-        assertEquals(ziel, WidgetZiel.pruefen(ziel))
+    fun targetWithSixIdsIsAccepted() {
+        val ziel = WidgetZiel.messagesFor(ids)
+        assertEquals(ziel, WidgetZiel.verify(ziel))
         assertEquals(6, ziel.substringAfter("nachricht/").split(',').size)
     }
 
     @Test
-    fun einzelnesZielBleibtGleich() {
-        assertEquals("nachricht/" + WidgetZiel.nachrichtKennung(ids[0]), WidgetZiel.nachricht(ids[0]))
-        assertEquals(WidgetZiel.nachricht(ids[0]), WidgetZiel.pruefen(WidgetZiel.nachricht(ids[0])))
+    fun singleTargetStaysSame() {
+        assertEquals("nachricht/" + WidgetZiel.newsItemId(ids[0]), WidgetZiel.messageFor(ids[0]))
+        assertEquals(WidgetZiel.messageFor(ids[0]), WidgetZiel.verify(WidgetZiel.messageFor(ids[0])))
     }
 
     @Test
-    fun hoechstensZwanzigKennungen() {
+    fun atMostTwentyIds() {
         val viele = (1..40).map { "https://beispiel.test/a/$it" }
-        assertEquals(20, WidgetZiel.nachrichten(viele).substringAfter("nachricht/").split(',').size)
-        assertEquals(WidgetZiel.nachrichten(viele), WidgetZiel.pruefen(WidgetZiel.nachrichten(viele)))
+        assertEquals(20, WidgetZiel.messagesFor(viele).substringAfter("nachricht/").split(',').size)
+        assertEquals(WidgetZiel.messagesFor(viele), WidgetZiel.verify(WidgetZiel.messagesFor(viele)))
     }
 
     @Test
-    fun ungueltigeKennungenWerdenVerworfen() {
-        assertNull(WidgetZiel.pruefen("nachricht/abc,,def"))
-        assertNull(WidgetZiel.pruefen("nachricht/ABC,def"))
-        assertNull(WidgetZiel.pruefen("nachricht/"))
+    fun invalidIdsAreDiscarded() {
+        assertNull(WidgetZiel.verify("nachricht/abc,,def"))
+        assertNull(WidgetZiel.verify("nachricht/ABC,def"))
+        assertNull(WidgetZiel.verify("nachricht/"))
     }
 }

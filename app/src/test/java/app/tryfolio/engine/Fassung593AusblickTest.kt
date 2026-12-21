@@ -13,54 +13,54 @@ import org.junit.Test
 class Fassung593AusblickTest {
 
     @Test
-    fun zinsRichtung() {
-        assertNull(Ausblickdeutung.zinsRichtung(null))
-        assertEquals(-1, Ausblickdeutung.zinsRichtung(-2.0))
-        assertEquals(-1, Ausblickdeutung.zinsRichtung(-0.75))
-        assertEquals(0, Ausblickdeutung.zinsRichtung(-0.5))
-        assertEquals(0, Ausblickdeutung.zinsRichtung(0.0))
-        assertEquals(0, Ausblickdeutung.zinsRichtung(0.74))
-        assertEquals(1, Ausblickdeutung.zinsRichtung(0.75))
+    fun rateDirection() {
+        assertNull(Ausblickdeutung.rateDirection(null))
+        assertEquals(-1, Ausblickdeutung.rateDirection(-2.0))
+        assertEquals(-1, Ausblickdeutung.rateDirection(-0.75))
+        assertEquals(0, Ausblickdeutung.rateDirection(-0.5))
+        assertEquals(0, Ausblickdeutung.rateDirection(0.0))
+        assertEquals(0, Ausblickdeutung.rateDirection(0.74))
+        assertEquals(1, Ausblickdeutung.rateDirection(0.75))
     }
 
     @Test
-    fun rezessionStufe() {
-        assertNull(Ausblickdeutung.rezessionStufe(null))
-        assertNull(Ausblickdeutung.rezessionStufe(Double.NaN))
-        assertEquals(0, Ausblickdeutung.rezessionStufe(0.1))
-        assertEquals(1, Ausblickdeutung.rezessionStufe(0.25))
-        assertEquals(1, Ausblickdeutung.rezessionStufe(0.49))
-        assertEquals(2, Ausblickdeutung.rezessionStufe(0.5))
+    fun recessionLevel() {
+        assertNull(Ausblickdeutung.recessionLevel(null))
+        assertNull(Ausblickdeutung.recessionLevel(Double.NaN))
+        assertEquals(0, Ausblickdeutung.recessionLevel(0.1))
+        assertEquals(1, Ausblickdeutung.recessionLevel(0.25))
+        assertEquals(1, Ausblickdeutung.recessionLevel(0.49))
+        assertEquals(2, Ausblickdeutung.recessionLevel(0.5))
     }
 
     @Test
-    fun meFallsZuAllenThemen() {
+    fun meCasesForAllTopics() {
         for (t in Markterwartung.THEMEN) {
-            assertTrue(t.schluessel, De.meFalls(t.schluessel).isNotEmpty())
-            assertTrue(t.schluessel, En.meFalls(t.schluessel).isNotEmpty())
+            assertTrue(t.schluessel, De.meIf(t.schluessel).isNotEmpty())
+            assertTrue(t.schluessel, En.meIf(t.schluessel).isNotEmpty())
         }
-        assertEquals("", De.meFalls("xyz"))
-        assertEquals("", En.meFalls("xyz"))
+        assertEquals("", De.meIf("xyz"))
+        assertEquals("", En.meIf("xyz"))
     }
 
     @Test
-    fun fiDeutungZuAllenSchluesseln() {
+    fun fiInterpretationForAllKeys() {
         for (k in listOf(
             Fruehindikatoren.ROHOEL, Fruehindikatoren.CUSHING, Fruehindikatoren.BENZIN, Fruehindikatoren.DESTILLAT,
             Fruehindikatoren.SPR, Fruehindikatoren.GAS_US, Fruehindikatoren.GAS_EU, Fruehindikatoren.ERSTANTRAEGE,
             Fruehindikatoren.FLUGGAESTE, Fruehindikatoren.DUERRE,
         )) {
-            assertTrue(k, De.fiDeutung(k).isNotEmpty())
-            assertTrue(k, En.fiDeutung(k).isNotEmpty())
+            assertTrue(k, De.fiInterpretation(k).isNotEmpty())
+            assertTrue(k, En.fiInterpretation(k).isNotEmpty())
         }
-        assertEquals("", De.fiDeutung("xyz"))
-        assertEquals("", En.fiDeutung("xyz"))
+        assertEquals("", De.fiInterpretation("xyz"))
+        assertEquals("", En.fiInterpretation("xyz"))
     }
 
     @Test
-    fun meKernSaetze() {
-        assertEquals("", De.meKern(null, null))
-        assertTrue(De.meKern(-1, 0).contains("senkungen", ignoreCase = true))
-        assertTrue(De.meKern(-1, 0).contains("unwahrscheinlich"))
+    fun meKeySentences() {
+        assertEquals("", De.meCore(null, null))
+        assertTrue(De.meCore(-1, 0).contains("senkungen", ignoreCase = true))
+        assertTrue(De.meCore(-1, 0).contains("unwahrscheinlich"))
     }
 }

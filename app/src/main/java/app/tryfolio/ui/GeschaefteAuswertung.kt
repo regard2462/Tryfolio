@@ -26,18 +26,18 @@ private const val LETZTE = 8
 // the line names mean holding period and longest losing streak, expanded the classes are bars (sum in euros,
 // color by gain or loss) and the latest sales.
 @Composable
-internal fun GeschaefteAuswertung(konto: Account) {
-    val a = remember(konto.transactions.size, konto.orders.size, Fmt.anzeigeWaehrung, Fmt.anzeigeJeEuro, Fmt.kaufkursStand) { Geschaeftsauswertung.auswerten(konto.transactions, konto.orders) } ?: return
+internal fun TradesAnalysis(konto: Account) {
+    val a = remember(konto.transactions.size, konto.orders.size, Fmt.anzeigeWaehrung, Fmt.anzeigeJeEuro, Fmt.kaufkursStand) { Geschaeftsauswertung.evaluate(konto.transactions, konto.orders) } ?: return
     var offen by rememberSaveable { mutableStateOf(false) }
     var alle by rememberSaveable { mutableStateOf(false) }
     val signal = LocalSignal.current
     // Below half a day it says „unter 1 Tag“ (under 1 day), not „0 Tage“ (0 days)
-    fun tage(t: Double) = if (app.tryfolio.engine.Runde9bLogik.unterEinemTag(t)) app.tryfolio.i18n.Runde9bTexte.t("tage.unter") else S.days(t.roundToLong().coerceAtLeast(0))
-    fun anzahl(n: Int) = if (n == 1) S.st("ga.verkauf1") else S.st("ga.verkaeufe", listOf(Fmt.num(n.toDouble(), 0)))
-    val serie = anzahl(a.verlustserie)
-    AufklappZeile(
+    fun daysOf(t: Double) = if (app.tryfolio.engine.Runde9bLogik.isUnderOneDay(t)) app.tryfolio.i18n.Runde9bTexte.t("tage.unter") else S.days(t.roundToLong().coerceAtLeast(0))
+    fun countOf(n: Int) = if (n == 1) S.st("ga.verkauf1") else S.st("ga.verkaeufe", listOf(Fmt.num(n.toDouble(), 0)))
+    val serie = countOf(a.verlustserie)
+    ExpandRow(
         S.st("ga.titel"),
-        a.mittelTage?.let { S.st("ga.unter", listOf(tage(it), serie)) } ?: S.st("ga.unterOhne", listOf(serie)),
+        a.mittelTage?.let { S.st("ga.unter", listOf(daysOf(it), serie)) } ?: S.st("ga.unterOhne", listOf(serie)),
         offen,
     ) { offen = !offen }
     if (!offen) return
@@ -57,19 +57,19 @@ internal fun GeschaefteAuswertung(konto: Account) {
         }
     }
     if (a.dauer.isNotEmpty()) {
-        Zwischenkopf(S.st("ga.dauer"))
+        IntermediateHeading(S.st("ga.dauer"))
         a.dauer.forEach { (d, g) -> zeile(S.st("ga." + d.name), g) }
     }
-    Zwischenkopf(S.st("ga.ausloeser"))
+    IntermediateHeading(S.st("ga.ausloeser"))
     a.ausloeser.forEach { (k, g) -> zeile(S.st("ga." + k.name), g) }
-    Zwischenkopf(S.st("ga.letzte"))
+    IntermediateHeading(S.st("ga.letzte"))
     val neueste = a.geschaefte.asReversed()
     (if (alle) neueste else neueste.take(LETZTE)).forEach { g ->
         val wie = S.st("ga." + g.ausloeser.name)
         KeyValueRow(
             g.name, Fmt.signedEuro(g.euro), valueColor = signal.forChange(g.euro),
-            hint = g.tage?.let { S.st("ga.gehalten", listOf(tage(it), wie)) } ?: wie,
+            hint = g.tage?.let { S.st("ga.gehalten", listOf(daysOf(it), wie)) } ?: wie,
         )
     }
-    if (neueste.size > LETZTE) ListenPfeil(alle, label = if (alle) S.less else S.bbAlle(neueste.size)) { alle = !alle }
+    if (neueste.size > LETZTE) ListArrow(alle, label = if (alle) S.less else S.bbAll(neueste.size)) { alle = !alle }
 }

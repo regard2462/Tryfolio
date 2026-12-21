@@ -13,16 +13,16 @@ class Fassung076AusblickLageTest {
 
     // ---- Bubble counting ----
 
-    private fun ind(k: String, a: Ampel) = Blasen.Indikator(k, 1.0, a)
+    private fun indicatorFixture(k: String, a: Ampel) = Blasen.Indikator(k, 1.0, a)
 
-    private fun zwoelf(): List<Blasen.Indikator> = listOf(
-        ind(Blasen.PRAEMIE, Ampel.ROT), ind(Blasen.CAPE, Ampel.GRUEN), ind(Blasen.KGV, Ampel.ROT), ind(Blasen.BUFFETT, Ampel.GELB),
-        ind(Blasen.MARGIN, Ampel.ROT), ind(Blasen.TREND, Ampel.GRUEN), ind(Blasen.KONZENTRATION, Ampel.ROT), ind(Blasen.IPO, Ampel.GELB),
-        ind(Blasen.STIMMUNG, Ampel.GRUEN), ind(Blasen.ERWAEHNUNG, Ampel.ROT), ind(Blasen.GEWINN, Ampel.GELB), ind(Blasen.BREITE, Ampel.GRUEN),
+    private fun twelveIndicators(): List<Blasen.Indikator> = listOf(
+        indicatorFixture(Blasen.PRAEMIE, Ampel.ROT), indicatorFixture(Blasen.CAPE, Ampel.GRUEN), indicatorFixture(Blasen.KGV, Ampel.ROT), indicatorFixture(Blasen.BUFFETT, Ampel.GELB),
+        indicatorFixture(Blasen.MARGIN, Ampel.ROT), indicatorFixture(Blasen.TREND, Ampel.GRUEN), indicatorFixture(Blasen.KONZENTRATION, Ampel.ROT), indicatorFixture(Blasen.IPO, Ampel.GELB),
+        indicatorFixture(Blasen.STIMMUNG, Ampel.GRUEN), indicatorFixture(Blasen.ERWAEHNUNG, Ampel.ROT), indicatorFixture(Blasen.GEWINN, Ampel.GELB), indicatorFixture(Blasen.BREITE, Ampel.GRUEN),
     )
 
-    @Test fun zaehlungTeiltNachFarbeUndGruppe() {
-        val z = Blasen.zaehlung(zwoelf())
+    @Test fun countSplitsByColorAndGroup() {
+        val z = Blasen.tallyOf(twelveIndicators())
         assertEquals(5, z.rot)
         assertEquals(3, z.gelb)
         assertEquals(4, z.gruen)
@@ -34,14 +34,14 @@ class Fassung076AusblickLageTest {
         assertEquals(3, z.dagegenGesamt)
     }
 
-    @Test fun zaehlungIgnoriertUnbekannteSchluessel() {
-        val z = Blasen.zaehlung(zwoelf() + ind("unbekannt", Ampel.ROT))
+    @Test fun countIgnoresUnknownKeys() {
+        val z = Blasen.tallyOf(twelveIndicators() + indicatorFixture("unbekannt", Ampel.ROT))
         assertEquals(5, z.rot)
         assertEquals(12, z.gesamt)
     }
 
-    @Test fun uebersichtRotZuerstDannInDerReihenfolgeDerAnzeige() {
-        val u = Blasen.uebersicht(zwoelf())
+    @Test fun overviewRedFirstThenDisplayOrder() {
+        val u = Blasen.overviewOf(twelveIndicators())
         assertEquals(12, u.size)
         assertEquals(listOf(Blasen.KGV, Blasen.MARGIN, Blasen.KONZENTRATION, Blasen.ERWAEHNUNG, Blasen.PRAEMIE), u.take(5).map { it.schluessel })
         assertTrue(u.take(5).all { it.ampel == Ampel.ROT })
@@ -52,43 +52,43 @@ class Fassung076AusblickLageTest {
     // ---- conspicuous chokepoints ----
 
     // n today, previous year 100: abw = n - 100 percent
-    private fun lage(abw: Double, vorjahr: Double = 100.0) = Engpaesse.Lage(vorjahr * (1 + abw / 100), 0.0, 0.0, vorjahr, 0.0, 0.0)
+    private fun situationOf(abw: Double, vorjahr: Double = 100.0) = Engpaesse.Lage(vorjahr * (1 + abw / 100), 0.0, 0.0, vorjahr, 0.0, 0.0)
 
-    private fun uebersicht(vararg x: Pair<String, Engpaesse.Lage>) = Engpaesse.Uebersicht(0L, 20_000, x.toMap())
+    private fun overviewOf(vararg x: Pair<String, Engpaesse.Lage>) = Engpaesse.Uebersicht(0L, 20_000, x.toMap())
 
-    @Test fun auffaelligeNachBetragDerAbweichung() {
-        val u = uebersicht(
-            "chokepoint6" to lage(-50.0), "chokepoint4" to lage(30.0), "chokepoint1" to lage(-12.0),
-            "chokepoint2" to lage(5.0), "chokepoint5" to lage(-2.0), "chokepoint11" to lage(-1.0),
+    @Test fun notableByMagnitudeOfDeviation() {
+        val u = overviewOf(
+            "chokepoint6" to situationOf(-50.0), "chokepoint4" to situationOf(30.0), "chokepoint1" to situationOf(-12.0),
+            "chokepoint2" to situationOf(5.0), "chokepoint5" to situationOf(-2.0), "chokepoint11" to situationOf(-1.0),
         )
-        val ids = Engpaesse.auffaellige(u).map { it.first.id }
+        val ids = Engpaesse.notableChokepoints(u).map { it.first.id }
         assertEquals(listOf("chokepoint6", "chokepoint4", "chokepoint1"), ids)
     }
 
-    @Test fun wenigeAuffaelligeWerdenAufDreiAufgefuellt() {
-        val u = uebersicht("chokepoint6" to lage(-40.0), "chokepoint4" to lage(4.0), "chokepoint1" to lage(-6.0), "chokepoint2" to lage(1.0))
-        assertEquals(listOf("chokepoint6", "chokepoint1", "chokepoint4"), Engpaesse.auffaellige(u).map { it.first.id })
+    @Test fun fewNotableAreFilledUpToThree() {
+        val u = overviewOf("chokepoint6" to situationOf(-40.0), "chokepoint4" to situationOf(4.0), "chokepoint1" to situationOf(-6.0), "chokepoint2" to situationOf(1.0))
+        assertEquals(listOf("chokepoint6", "chokepoint1", "chokepoint4"), Engpaesse.notableChokepoints(u).map { it.first.id })
     }
 
-    @Test fun hoechstensFuenfBeiVielenAuffaelligen() {
-        val u = uebersicht(
-            "chokepoint6" to lage(-60.0), "chokepoint4" to lage(-50.0), "chokepoint1" to lage(-40.0), "chokepoint2" to lage(-30.0),
-            "chokepoint5" to lage(-25.0), "chokepoint11" to lage(-20.0), "chokepoint3" to lage(-15.0), "chokepoint8" to lage(-11.0),
+    @Test fun atMostFiveWithManyNotable() {
+        val u = overviewOf(
+            "chokepoint6" to situationOf(-60.0), "chokepoint4" to situationOf(-50.0), "chokepoint1" to situationOf(-40.0), "chokepoint2" to situationOf(-30.0),
+            "chokepoint5" to situationOf(-25.0), "chokepoint11" to situationOf(-20.0), "chokepoint3" to situationOf(-15.0), "chokepoint8" to situationOf(-11.0),
         )
-        val ids = Engpaesse.auffaellige(u).map { it.first.id }
+        val ids = Engpaesse.notableChokepoints(u).map { it.first.id }
         assertEquals(listOf("chokepoint6", "chokepoint4", "chokepoint1", "chokepoint2", "chokepoint5"), ids)
     }
 
-    @Test fun engpaesseMitWenigVerkehrOderOhneVorjahrFehlen() {
+    @Test fun chokepointsWithLowTrafficOrNoPriorYearAreMissing() {
         val ohne = Engpaesse.Lage(10.0, 0.0, 0.0, null, null, null)
-        val u = uebersicht("chokepoint6" to lage(-90.0, vorjahr = 5.0), "chokepoint4" to ohne, "chokepoint1" to lage(-15.0))
-        assertEquals(listOf("chokepoint1"), Engpaesse.auffaellige(u).map { it.first.id })
-        assertTrue(Engpaesse.auffaellige(uebersicht()).isEmpty())
+        val u = overviewOf("chokepoint6" to situationOf(-90.0, vorjahr = 5.0), "chokepoint4" to ohne, "chokepoint1" to situationOf(-15.0))
+        assertEquals(listOf("chokepoint1"), Engpaesse.notableChokepoints(u).map { it.first.id })
+        assertTrue(Engpaesse.notableChokepoints(overviewOf()).isEmpty())
     }
 
     // ---- Individual values ----
 
-    private fun imf(): Imf.Datensatz {
+    private fun imfFixture(): Imf.Datensatz {
         val wachstum = mapOf(Imf.WELT to mapOf(2026 to 3.1), "USA" to mapOf(2026 to 2.0), "CHN" to mapOf(2026 to 4.5), "DEU" to mapOf(2026 to -0.2),
             "JPN" to mapOf(2026 to 0.8), "IND" to mapOf(2026 to 6.5), "GBR" to mapOf(2026 to 1.1), "MLT" to mapOf(2026 to 4.0))
         val bip = mapOf("USA" to mapOf(2026 to 30_000.0), "CHN" to mapOf(2026 to 19_000.0), "DEU" to mapOf(2026 to 4_900.0),
@@ -96,18 +96,18 @@ class Fassung076AusblickLageTest {
         return Imf.Datensatz(abgerufen = 1L, werte = mapOf(Imf.WACHSTUM to wachstum, Imf.BIP to bip))
     }
 
-    @Test fun groessteWirtschaftenNachBip() {
-        val p = Lagebild.groessteWirtschaften(imf(), Imf.WACHSTUM, 2026)
+    @Test fun largestEconomiesByGdp() {
+        val p = Lagebild.largestEconomies(imfFixture(), Imf.WACHSTUM, 2026)
         assertEquals(listOf("USA", "CHN", "DEU", "JPN", "IND"), p.map { it.name })
         assertEquals(-0.2, p[2].wert, 1e-9)
     }
 
-    @Test fun groessteWirtschaftenOhneWertFehlen() {
-        val p = Lagebild.groessteWirtschaften(imf(), Imf.WACHSTUM, 2027)
+    @Test fun largestEconomiesWithoutValueAreMissing() {
+        val p = Lagebild.largestEconomies(imfFixture(), Imf.WACHSTUM, 2027)
         assertTrue(p.isEmpty())
     }
 
-    @Test fun kriegsLaenderZaehltNurSchwereKonflikteEinmal() {
+    @Test fun warCountriesCountOnlySevereConflictsOnce() {
         val k = Konflikte.Stand(
             2025, "x", mapOf(
                 "MMR" to listOf(Konflikte.Konflikt("A", "B", 2), Konflikte.Konflikt("A", "B", 2), Konflikte.Konflikt("A", "C", 2)),
@@ -115,28 +115,28 @@ class Fassung076AusblickLageTest {
                 "COL" to listOf(Konflikte.Konflikt("F", "G", 1)),
             ),
         )
-        val p = Lagebild.kriegsLaender(k)
+        val p = Lagebild.warCountries(k)
         assertEquals(listOf("MMR", "SDN"), p.map { it.name })
         assertEquals(2.0, p[0].wert, 1e-9)
     }
 
-    @Test fun spannungsGebieteNachFaktor() {
+    @Test fun tensionAreasByFactor() {
         fun w(id: String, f: Double) = Spannungen.Wert(0L, id, 100, f, 20_000)
-        val p = Lagebild.spannungsGebiete(mapOf("UKR" to w("UKR", 1.2), "TWN" to w("TWN", 3.4), "NAO" to w("NAO", 2.0), "KOR" to w("KOR", Double.NaN)), 2)
+        val p = Lagebild.tensionAreas(mapOf("UKR" to w("UKR", 1.2), "TWN" to w("TWN", 3.4), "NAO" to w("NAO", 2.0), "KOR" to w("KOR", Double.NaN)), 2)
         assertEquals(listOf("TWN", "NAO"), p.map { it.name })
     }
 
-    @Test fun katastrophenLaenderRotZuerst() {
+    @Test fun disasterCountriesRedFirst() {
         fun e(rot: Boolean, vararg l: String) = Katastrophen.Ereignis("FL", rot, "2026-10-01", "2026-10-05", l.toList())
-        val p = Lagebild.katastrophenLaender(listOf(e(false, "USA", "MEX"), e(false, "USA"), e(true, "PHL"), e(false, "USA")))
+        val p = Lagebild.disasterCountries(listOf(e(false, "USA", "MEX"), e(false, "USA"), e(true, "PHL"), e(false, "USA")))
         assertEquals(listOf("PHL", "USA", "MEX"), p.map { it.name })
         assertEquals("1", p[0].zusatz)
         assertEquals(3.0, p[1].wert, 1e-9)
     }
 
-    @Test fun aussagenTragenDieEinzelwerte() {
+    @Test fun statementsCarryIndividualValues() {
         fun w(id: String, f: Double) = Spannungen.Wert(0L, id, 100, f, 20_000)
-        val a = Lagebild.aussagen(Lagebild.Eingabe(jetzt = 1_000_000_000_000L, spannungen = mapOf("UKR" to w("UKR", 1.8), "TWN" to w("TWN", 2.6))))
+        val a = Lagebild.statementsOf(Lagebild.Eingabe(jetzt = 1_000_000_000_000L, spannungen = mapOf("UKR" to w("UKR", 1.8), "TWN" to w("TWN", 2.6))))
         val k = a.first { it.thema == Lagebild.Thema.GEOPOLITIK }.kennzahlen.first { it.schluessel == "SPANNUNG" }
         assertEquals(listOf("TWN", "UKR"), k.posten.map { it.name })
         assertEquals(2.0, k.wert, 1e-9)
@@ -146,13 +146,13 @@ class Fassung076AusblickLageTest {
 
     private fun kz(s: String, v: Double, posten: List<Lagebild.Posten> = emptyList()) = Lagebild.Kennzahl(s, Lagebild.Einheit.ANZAHL, v, posten = posten)
 
-    @Test fun zusammenfuehrenBehaeltWasFehlt() {
+    @Test fun mergingKeepsWhatIsMissing() {
         val alt = listOf(
             Lagebild.Aussage(Lagebild.Thema.KLIMA, listOf(kz("ENSO_ZUSTAND", 1.0), kz("KATASTROPHEN", 4.0)), "globus"),
             Lagebild.Aussage(Lagebild.Thema.TECHNIK, listOf(kz("DURCHBRUCH_NEU", 9.0)), "maerkte/trends"),
         )
         val neu = listOf(Lagebild.Aussage(Lagebild.Thema.KLIMA, listOf(kz("KATASTROPHEN", 6.0)), "globus"))
-        val m = Lagebild.zusammenfuehren(alt, neu)
+        val m = Lagebild.mergeEntries(alt, neu)
         assertEquals(listOf(Lagebild.Thema.KLIMA, Lagebild.Thema.TECHNIK), m.map { it.thema })
         val klima = m[0].kennzahlen
         assertEquals(listOf("ENSO_ZUSTAND", "KATASTROPHEN"), klima.map { it.schluessel })
@@ -161,24 +161,24 @@ class Fassung076AusblickLageTest {
         assertEquals(9.0, m[1].kennzahlen[0].wert, 1e-9)
     }
 
-    @Test fun zusammenfuehrenOhneAltenStandGiltDasNeue() {
+    @Test fun mergingWithoutOldStateTakesNew() {
         val neu = listOf(Lagebild.Aussage(Lagebild.Thema.ZINSEN, listOf(kz("ZINS_HEUTE", 4.0)), "maerkte/ausblick"))
-        assertEquals(neu, Lagebild.zusammenfuehren(null, neu))
-        assertEquals(neu, Lagebild.zusammenfuehren(emptyList(), neu))
+        assertEquals(neu, Lagebild.mergeEntries(null, neu))
+        assertEquals(neu, Lagebild.mergeEntries(emptyList(), neu))
     }
 
-    @Test fun zusammenfuehrenMitLeeremAbrufLaesstAllesStehen() {
+    @Test fun mergingWithEmptyFetchKeepsEverything() {
         val alt = listOf(Lagebild.Aussage(Lagebild.Thema.ZINSEN, listOf(kz("ZINS_HEUTE", 4.0)), "maerkte/ausblick"))
-        val m = Lagebild.zusammenfuehren(alt, emptyList())
+        val m = Lagebild.mergeEntries(alt, emptyList())
         assertEquals(1, m.size)
         assertEquals(4.0, m[0].kennzahlen[0].wert, 1e-9)
     }
 
-    @Test fun standUeberstehtSpeichernUndLesen() {
+    @Test fun stateSurvivesSaveAndRead() {
         val s = Lagebild.Stand(
             123L, listOf(Lagebild.Aussage(Lagebild.Thema.GEOPOLITIK, listOf(kz("SPANNUNG", 2.0, listOf(Lagebild.Posten("TWN", 2.6, "x")))), "globus/engpaesse")),
         )
-        val z = Lagebild.lesenStand(Lagebild.schreibenStand(s))
+        val z = Lagebild.parseSituation(Lagebild.serializeSituation(s))
         assertNotNull(z)
         assertEquals(123L, z!!.zeit)
         val k = z.aussagen[0].kennzahlen[0]
@@ -188,9 +188,9 @@ class Fassung076AusblickLageTest {
         assertEquals("x", k.posten[0].zusatz)
     }
 
-    @Test fun kaputterOderLeererStandGiltAlsKeiner() {
-        assertNull(Lagebild.lesenStand("{kaputt"))
-        assertNull(Lagebild.lesenStand(""))
-        assertNull(Lagebild.lesenStand(Lagebild.schreibenStand(Lagebild.Stand(5L, emptyList()))))
+    @Test fun brokenOrEmptyStateCountsAsNone() {
+        assertNull(Lagebild.parseSituation("{kaputt"))
+        assertNull(Lagebild.parseSituation(""))
+        assertNull(Lagebild.parseSituation(Lagebild.serializeSituation(Lagebild.Stand(5L, emptyList()))))
     }
 }

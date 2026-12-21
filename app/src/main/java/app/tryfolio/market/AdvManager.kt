@@ -38,10 +38,10 @@ object AdvManager {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    fun iapdAdresse(crd: String) = "https://adviserinfo.sec.gov/firm/summary/" + crd.trim()
+    fun iapdUrl(crd: String) = "https://adviserinfo.sec.gov/firm/summary/" + crd.trim()
 
     // Address of the file of registered advisers: the first link on the page to an ia*.zip without "exempt".
-    fun dateiAdresse(html: String): String? {
+    fun fileUrlFromPage(html: String): String? {
         val href = Regex("href=\"([^\"]*?/ia\\d+(?:-registered)?\\.zip)\"", RegexOption.IGNORE_CASE).find(html)?.groupValues?.get(1) ?: return null
         return when {
             href.startsWith("http") -> href
@@ -54,7 +54,7 @@ object AdvManager {
 
     // One record of the CSV (fields in quotation marks may contain commas, line breaks and doubled quotation marks);
     // null at the end of the file.
-    internal fun satz(r: Reader): List<String>? {
+    internal fun sentenceOrRate(r: Reader): List<String>? {
         val felder = ArrayList<String>()
         val b = StringBuilder()
         var inAnf = false
@@ -92,9 +92,9 @@ object AdvManager {
         return t
     }
 
-    private fun zahl(s: String): Double = s.replace(",", "").trim().toDoubleOrNull() ?: 0.0
+    private fun numberFrom(s: String): Double = s.replace(",", "").trim().toDoubleOrNull() ?: 0.0
 
-    private fun tagVon(s: String): String =
+    private fun dayFrom(s: String): String =
         Regex("(\\d{1,2})/(\\d{1,2})/(\\d{4})").find(s)?.destructured?.let { (m, d, j) -> "$j-${m.padStart(2, '0')}-${d.padStart(2, '0')}" }.orEmpty()
 
     private val KUNDEN_SPALTEN = ('a'..'n').map { "5D($it)(1)" }
@@ -102,9 +102,9 @@ object AdvManager {
     // Reads the CSV and returns for each target the row that belongs to it: first the one with the same CIK, otherwise the one with the same name
     // (equal after removing legal form and punctuation, or one name starts with the other, at least ten characters and only
     // one such row in the whole register).
-    fun lesen(csv: Reader, ziele: List<Ziel>): Map<String, Eintrag> {
+    fun readFrom(csv: Reader, ziele: List<Ziel>): Map<String, Eintrag> {
         val r = if (csv.markSupported()) csv else BufferedReader(csv)
-        val kopf = satz(r)?.mapIndexed { i, n -> n.trim().removePrefix("\uFEFF") to i }?.toMap() ?: return emptyMap()
+        val kopf = sentenceOrRate(r)?.mapIndexed { i, n -> n.trim().removePrefix("\uFEFF") to i }?.toMap() ?: return emptyMap()
         fun i(n: String) = kopf[n] ?: -1
         val iCik = i("CIK#"); val iCrd = i("Organization CRD#"); val iSec = i("SEC#"); val iPrim = i("Primary Business Name"); val iLegal = i("Legal Name")
         val iOrt = i("Main Office City"); val iStaat = i("Main Office State"); val iLand = i("Main Office Country"); val iTag = i("Latest ADV Filing Date")
@@ -117,21 +117,21 @@ object AdvManager {
         val cikTreffer = HashMap<String, Eintrag>()
         val nameTreffer = HashMap<String, MutableList<Eintrag>>()
         while (true) {
-            val f = satz(r) ?: break
+            val f = sentenceOrRate(r) ?: break
             if (f.size < kopf.size - 2) continue
-            fun feld(k: Int) = if (k in f.indices) f[k].trim() else ""
-            val cik = feld(iCik).trimStart('0')
-            val prim = feld(iPrim)
-            val legal = feld(iLegal)
+            fun fieldOf(k: Int) = if (k in f.indices) f[k].trim() else ""
+            val cik = fieldOf(iCik).trimStart('0')
+            val prim = fieldOf(iPrim)
+            val legal = fieldOf(iLegal)
             val z0 = if (cik.isNotEmpty()) nachCik[cik] else null
             val np = normal(prim); val nl = normal(legal)
             val zName = if (z0 != null) null else (nachName[np] ?: nachName[nl])?.firstOrNull()
                 ?: nachName.entries.firstOrNull { (n, _) -> n.length >= 10 && (np.startsWith(n) || n.startsWith(np) && np.length >= 10) }?.value?.firstOrNull()
             val z = z0 ?: zName ?: continue
             val e = Eintrag(
-                z.cik.trimStart('0'), feld(iCrd), feld(iSec), prim.ifBlank { legal },
-                raum = zahl(feld(iRaum)), kunden = iKunden.sumOf { zahl(feld(it)).toInt() }, mitarbeiter = zahl(feld(iMit)).toInt(),
-                ort = feld(iOrt) + feld(iStaat).takeIf { it.isNotBlank() }?.let { ", $it" }.orEmpty(), land = feld(iLand), tag = tagVon(feld(iTag)),
+                z.cik.trimStart('0'), fieldOf(iCrd), fieldOf(iSec), prim.ifBlank { legal },
+                raum = numberFrom(fieldOf(iRaum)), kunden = iKunden.sumOf { numberFrom(fieldOf(it)).toInt() }, mitarbeiter = numberFrom(fieldOf(iMit)).toInt(),
+                ort = fieldOf(iOrt) + fieldOf(iStaat).takeIf { it.isNotBlank() }?.let { ", $it" }.orEmpty(), land = fieldOf(iLand), tag = dayFrom(fieldOf(iTag)),
                 treffer = if (z0 != null) "cik" else "name",
             )
             if (z0 != null) cikTreffer[z.cik.trimStart('0')] = e else nameTreffer.getOrPut(z.cik.trimStart('0')) { ArrayList() } += e
@@ -143,11 +143,11 @@ object AdvManager {
     }
 
     // Rows from the zip file as a stream (first CSV of the file).
-    fun lesenZip(ins: InputStream, ziele: List<Ziel>): Map<String, Eintrag>? {
+    fun parseAdvZip(ins: InputStream, ziele: List<Ziel>): Map<String, Eintrag>? {
         val zip = ZipInputStream(ins)
         while (true) {
             val e = zip.nextEntry ?: return null
-            if (e.name.lowercase().endsWith(".csv")) return lesen(BufferedReader(InputStreamReader(zip, Charsets.ISO_8859_1), 1 shl 16), ziele)
+            if (e.name.lowercase().endsWith(".csv")) return readFrom(BufferedReader(InputStreamReader(zip, Charsets.ISO_8859_1), 1 shl 16), ziele)
         }
     }
 
@@ -161,26 +161,26 @@ object AdvManager {
     private const val MONAT_MS = 32L * 24 * 3_600_000L
     private const val PAUSE_NACH_FEHLER_MS = 6L * 3_600_000L
 
-    fun gemerkt(): Stand? = speicher
+    fun remembered(): Stand? = speicher
 
     // State for the targets: from memory or the file, after a month or with new targets anew from the SEC's file.
     // Without an identifier (contact details) or when blocked, the old state remains.
-    suspend fun laden(ziele: List<Ziel>, kennung: String?, datei: SichereDatei?, jetzt: Long = System.currentTimeMillis()): Stand? = sperre.withLock {
+    suspend fun loadFrom(ziele: List<Ziel>, kennung: String?, datei: SichereDatei?, jetzt: Long = System.currentTimeMillis()): Stand? = sperre.withLock {
         val schluessel = ziele.map { it.cik.trimStart('0') }.sorted()
         if (speicher == null && datei != null) {
-            speicher = runCatching { json.decodeFromString(Stand.serializer(), datei.lesen().decodeToString()) }.getOrNull()
+            speicher = runCatching { json.decodeFromString(Stand.serializer(), datei.readFrom().decodeToString()) }.getOrNull()
         }
         val alt = speicher
         val aktuell = alt != null && jetzt - alt.abgerufen < MONAT_MS && alt.ziele.containsAll(schluessel)
-        if (aktuell || kennung == null || jetzt - versuch < PAUSE_NACH_FEHLER_MS || AbrufAblage.gesperrt("q:sec")) return@withLock alt
+        if (aktuell || kennung == null || jetzt - versuch < PAUSE_NACH_FEHLER_MS || AbrufAblage.isBlocked("q:sec")) return@withLock alt
         versuch = jetzt
         val kopf = mapOf("User-Agent" to kennung, "Accept" to "*/*")
-        val seite = runCatching { api.anfrage(SEITE, kopf).takeIf { it.ok }?.text }.getOrNull() ?: return@withLock alt
-        val adresse = dateiAdresse(seite) ?: return@withLock alt
-        val gefunden = runCatching { api.strom(adresse, kopf) { lesenZip(it, ziele) } }.getOrNull() ?: return@withLock alt
+        val seite = runCatching { api.buildRequest(SEITE, kopf).takeIf { it.ok }?.text }.getOrNull() ?: return@withLock alt
+        val adresse = fileUrlFromPage(seite) ?: return@withLock alt
+        val gefunden = runCatching { api.streamOf(adresse, kopf) { parseAdvZip(it, ziele) } }.getOrNull() ?: return@withLock alt
         val neu = Stand(adresse.substringAfterLast('/'), jetzt, (schluessel + alt?.ziele.orEmpty()).distinct().sorted(), (alt?.eintraege.orEmpty() + gefunden))
         speicher = neu
-        if (datei != null) runCatching { datei.schreiben(json.encodeToString(Stand.serializer(), neu).encodeToByteArray()) }
+        if (datei != null) runCatching { datei.writeOut(json.encodeToString(Stand.serializer(), neu).encodeToByteArray()) }
         neu
     }
 }

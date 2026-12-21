@@ -12,19 +12,19 @@ import kotlinx.coroutines.flow.map
 // progress is at the caller (AppNav); lint does not see it because of the pass-through.
 @Suppress("NoCollectCallFound")
 @Composable
-fun ZurueckGeste(enabled: Boolean, onBack: suspend (Flow<Float>) -> Unit) {
+fun BackGesture(enabled: Boolean, onBack: suspend (Flow<Float>) -> Unit) {
     PredictiveBackHandler(enabled = enabled) { fortschritt -> onBack(fortschritt.map { it.progress }) }
 }
 
 // Back without preview (button or gesture).
 @Composable
-fun ZurueckTaste(enabled: Boolean = true, onBack: () -> Unit) {
+fun BackButtonHandler(enabled: Boolean = true, onBack: () -> Unit) {
     BackHandler(enabled = enabled, onBack = onBack)
 }
 
 // Triggers back like the system button, for an arrow on pages without their own way back (profile).
 @Composable
-fun rememberZurueckAusloesen(): () -> Unit {
+fun rememberBackTrigger(): () -> Unit {
     val besitzer = LocalOnBackPressedDispatcherOwner.current
     return remember(besitzer) { { besitzer?.onBackPressedDispatcher?.onBackPressed() } }
 }

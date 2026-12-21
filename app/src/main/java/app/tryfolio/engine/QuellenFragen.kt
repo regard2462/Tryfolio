@@ -6,7 +6,7 @@ package app.tryfolio.engine
 object QuellenFragen {
     enum class Frage { KEINE, YAHOO, LOGOS }
 
-    fun naechste(eingerichtet: Boolean, yahooFrageGesehen: Boolean, logosFrageGesehen: Boolean, logosErlaubt: Boolean): Frage = when {
+    fun nextAfter(eingerichtet: Boolean, yahooFrageGesehen: Boolean, logosFrageGesehen: Boolean, logosErlaubt: Boolean): Frage = when {
         !eingerichtet -> Frage.KEINE
         !yahooFrageGesehen -> Frage.YAHOO
         !logosFrageGesehen && !logosErlaubt -> Frage.LOGOS

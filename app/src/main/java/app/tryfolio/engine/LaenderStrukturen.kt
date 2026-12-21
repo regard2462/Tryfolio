@@ -26,20 +26,20 @@ object LaenderStrukturen {
     @Serializable
     class Stand(val v: Int = 1, val l: Map<String, List<Problem>> = emptyMap())
 
-    fun lesen(text: String): Stand? = Laenderrisiken.lesen(Stand.serializer(), text)
+    fun readFrom(text: String): Stand? = Laenderrisiken.readFrom(Stand.serializer(), text)
 
-    fun fuer(s: Stand, land: GlobusLand): List<Problem> = s.l[land.a3].orEmpty()
+    fun forItem(s: Stand, land: GlobusLand): List<Problem> = s.l[land.a3].orEmpty()
 
     // Ageing of the texts by the state of the file (data bundle): from twelve months with the state at the end, from 36 months clearly marked as
     // outdated; the statements remain as background. Without a readable state unchanged.
-    fun gealtert(s: Stand, stand: String, jetzt: Long): Stand {
-        val marke = Alter.marke(stand)
+    fun agedContent(s: Stand, stand: String, jetzt: Long): Stand {
+        val marke = Alter.markOf(stand)
         if (marke.isEmpty()) return s
         val z = Alter.zustand(stand, Alter.STRUKTUREN, jetzt)
         if (z == Alter.Zustand.FRISCH) return s
-        fun neu(t: Text): Text =
+        fun createNew(t: Text): Text =
             if (z == Alter.Zustand.VERALTET) Text("Veraltet (Stand $marke): " + t.de, "Outdated (as of $marke): " + t.en)
             else Text(t.de + " (Stand $marke)", t.en + " (as of $marke)")
-        return Stand(s.v, s.l.mapValues { (_, l) -> l.map { p -> Problem(p.t, neu(p.d), p.p, p.q) } })
+        return Stand(s.v, s.l.mapValues { (_, l) -> l.map { p -> Problem(p.t, createNew(p.d), p.p, p.q) } })
     }
 }

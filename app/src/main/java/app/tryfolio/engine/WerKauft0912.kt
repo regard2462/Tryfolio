@@ -25,17 +25,17 @@ object WerKauft0912 {
     }
 
     // Day on which the transaction counts: filing day, otherwise the day of the transaction (like Konvergenz)
-    private fun tagDesKaufs(g: app.tryfolio.market.Kongress.Geschaeft): Long = g.gemeldet.takeIf { it > 0 } ?: g.datum
+    private fun purchaseDay(g: app.tryfolio.market.Kongress.Geschaeft): Long = g.gemeldet.takeIf { it > 0 } ?: g.datum
 
-    fun zusammenfassen(eintraege: List<Handelnde.Eintrag>, jetzt: Long, tage: Int = TAGE): Zusatz {
+    fun summarize(eintraege: List<Handelnde.Eintrag>, jetzt: Long, tage: Int = TAGE): Zusatz {
         val grenze = jetzt - tage * TAG_MS
         val fonds = eintraege.filter {
             it.gruppe == Handelnde.Gruppe.INVESTOR && (it.wandel == Investoren.Wandel.NEU || it.wandel == Investoren.Wandel.ERHOEHT)
         }.map { Fonds(it.name, it.firma, it.wandel == Investoren.Wandel.NEU, it.stichtag, it.anteil, it.wert) }
             .sortedWith(compareByDescending<Fonds> { it.neu }.thenByDescending { it.wert })
         val politiker = eintraege.filter { it.gruppe != Handelnde.Gruppe.INVESTOR }.mapNotNull { e ->
-            val k = e.geschaefte.filter { it.kauf && tagDesKaufs(it) >= grenze }
-            if (k.isEmpty()) null else Politiker(e.name, e.gruppe, k.size, k.sumOf { it.mitte }, k.maxOf { tagDesKaufs(it) })
+            val k = e.geschaefte.filter { it.kauf && purchaseDay(it) >= grenze }
+            if (k.isEmpty()) null else Politiker(e.name, e.gruppe, k.size, k.sumOf { it.mitte }, k.maxOf { purchaseDay(it) })
         }.sortedWith(compareByDescending<Politiker> { it.summe }.thenByDescending { it.letzte })
         return Zusatz(fonds, politiker)
     }

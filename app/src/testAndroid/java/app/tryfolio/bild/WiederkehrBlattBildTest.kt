@@ -18,7 +18,7 @@ import app.tryfolio.ui.Ebene
 import app.tryfolio.ui.LocalEbene
 import app.tryfolio.ui.ModalBottomSheet
 import app.tryfolio.ui.TryfolioTheme
-import app.tryfolio.ui.WiederkehrBlatt
+import app.tryfolio.ui.ReturnableSheet
 import org.junit.Test
 
 /*
@@ -29,40 +29,40 @@ import org.junit.Test
 @OptIn(ExperimentalMaterial3Api::class)
 class WiederkehrBlattBildTest : BildTestBasis() {
 
-    private fun weiter() {
+    private fun advance() {
         compose.waitForIdle()
         compose.mainClock.advanceTimeBy(1_500)
         compose.waitForIdle()
     }
 
-    @Test fun blattKommtNachDerSeiteWieder() {
+    @Test fun sheetReturnsAfterPage() {
         var frei by mutableStateOf(true)
         var offen by mutableStateOf(true)
         compose.setContent {
             TryfolioTheme(dark = false) {
                 val ebene = remember { Ebene(frei = { frei }, aufgedeckt = { false }, bilder = mutableStateMapOf()) }
                 CompositionLocalProvider(LocalEbene provides ebene) {
-                    if (offen) WiederkehrBlatt("test") { w ->
-                        ModalBottomSheet(onDismissRequest = { w.vergessen(); offen = false }) {
+                    if (offen) ReturnableSheet("test") { w ->
+                        ModalBottomSheet(onDismissRequest = { w.forgetAll(); offen = false }) {
                             Text("Blattinhalt")
-                            Text("Aktie oeffnen", Modifier.clickable { w.verlassen(); frei = false })
+                            Text("Aktie oeffnen", Modifier.clickable { w.leave(); frei = false })
                         }
                     }
                 }
             }
         }
-        weiter()
+        advance()
         compose.onNodeWithText("Blattinhalt").assertIsDisplayed()
         compose.onNodeWithText("Aktie oeffnen").performClick()
-        weiter()
+        advance()
         compose.onNodeWithText("Blattinhalt").assertDoesNotExist()
         // The page is free again: the sheet is there
         frei = true
-        weiter()
+        advance()
         compose.onNodeWithText("Blattinhalt").assertIsDisplayed()
     }
 
-    @Test fun zweitesBlattLiegtUeberDemErstenUndLaesstEsStehen() {
+    @Test fun secondSheetStacksAndKeepsFirst() {
         var oben by mutableStateOf(false)
         compose.setContent {
             TryfolioTheme(dark = false) {
@@ -75,12 +75,12 @@ class WiederkehrBlattBildTest : BildTestBasis() {
                 if (oben) ModalBottomSheet(onDismissRequest = { oben = false }) { Text("Oberes Blatt") }
             }
         }
-        weiter()
+        advance()
         compose.onNodeWithText("Weiteres oeffnen").performClick()
-        weiter()
+        advance()
         compose.onNodeWithText("Oberes Blatt").assertIsDisplayed()
         oben = false
-        weiter()
+        advance()
         compose.onNodeWithText("Unteres Blatt").assertIsDisplayed()
     }
 }

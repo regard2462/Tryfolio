@@ -9,8 +9,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import app.tryfolio.plattform.horizontalScrollMaus
-import app.tryfolio.plattform.mausWischen
+import app.tryfolio.plattform.horizontalMouseScroll
+import app.tryfolio.plattform.mouseSwipe
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -75,29 +75,29 @@ fun InstrumentAvatar(
     bild: androidx.compose.ui.graphics.vector.ImageVector? = null,
 ) {
     // Bonds carry their country's flag instead of the initials
-    val flaggenLand = remember(symbol) { if (Symbols.istAnleihe(symbol)) app.tryfolio.engine.Anleihen.parse(symbol)?.aussteller?.land?.takeIf { flaggenCode(it) != null } else app.tryfolio.engine.IndexLogos.land(symbol)?.takeIf { flaggenCode(it) != null } }
+    val flaggenLand = remember(symbol) { if (Symbols.isBondSymbol(symbol)) app.tryfolio.engine.Anleihen.parse(symbol)?.aussteller?.land?.takeIf { flagCode(it) != null } else app.tryfolio.engine.IndexLogos.countryOf(symbol)?.takeIf { flagCode(it) != null } }
     // Drawn flag instead of emoji: calm, the same in all Android versions and in the app's style
     if (flaggenLand != null && beschriftung == null) {
-        LandFlaggeRund(flaggenLand, size.dp)
+        RoundCountryFlag(flaggenLand, size.dp)
         return
     }
     val flagge: String? = null
     // Worldwide indices (MSCI World) have no country: globe symbol instead of the letters
-    val welt = remember(symbol) { app.tryfolio.engine.IndexLogos.weltweit(symbol) }
+    val welt = remember(symbol) { app.tryfolio.engine.IndexLogos.isWorldwide(symbol) }
     // Commodities (futures contracts, commodity ETCs without a loaded logo): drawn symbol, ingot with element symbol (0.89)
-    val rohstoff = remember(symbol, bild, beschriftung) { if (bild == null && beschriftung == null) app.tryfolio.engine.RohstoffSymbol.art(symbol) else null }
-    val bildWahl = bild ?: rohstoff?.let { RohstoffBilder.bild(it) } ?: if (beschriftung == null && welt) Icons.Filled.Public else null
-    val element = rohstoff?.let { app.tryfolio.engine.RohstoffSymbol.element(it) }
+    val rohstoff = remember(symbol, bild, beschriftung) { if (bild == null && beschriftung == null) app.tryfolio.engine.RohstoffSymbol.kindFor(symbol) else null }
+    val bildWahl = bild ?: rohstoff?.let { RohstoffBilder.pictureOf(it) } ?: if (beschriftung == null && welt) Icons.Filled.Public else null
+    val element = rohstoff?.let { app.tryfolio.engine.RohstoffSymbol.elementSymbol(it) }
     val label = beschriftung ?: flagge ?: remember(symbol, name) { initials(symbol, name) }
     // Black and white: area in text color (black, white in dark mode), letters in page color
     // The palette depends on the design: with the design in the key the circle does not stay in the old tone after a change (919)
     val dunkel = MaterialTheme.colorScheme.background.let { it.red + it.green + it.blue < 1.5f }
-    val bg = if (farbig) remember(symbol, Kategorie.sepia, rohstoff, dunkel) { rohstoff?.let { Color(app.tryfolio.engine.RohstoffSymbol.farbe(it, dunkel)) } ?: colorFor(symbol) } else MaterialTheme.colorScheme.onSurface
-    val schrift = if (farbig) aufFarbe(bg) else MaterialTheme.colorScheme.surface
+    val bg = if (farbig) remember(symbol, Kategorie.sepia, rohstoff, dunkel) { rohstoff?.let { Color(app.tryfolio.engine.RohstoffSymbol.colorFor(it, dunkel)) } ?: colorFor(symbol) } else MaterialTheme.colorScheme.onSurface
+    val schrift = if (farbig) contentColorOn(bg) else MaterialTheme.colorScheme.surface
     Box(
         Modifier
             .size(size.dp)
-            .clip(RoundedCornerShape((size * app.tryfolio.engine.LogoDarstellung.eckenAnteil(rund)).dp))
+            .clip(RoundedCornerShape((size * app.tryfolio.engine.LogoDarstellung.cornerFraction(rund)).dp))
             .background(bg),
         contentAlignment = Alignment.Center,
     ) {
@@ -124,13 +124,13 @@ fun InstrumentAvatar(
 internal fun initials(symbol: String, name: String): String = app.tryfolio.engine.Initialen.von(symbol, name)
 
 // Initials of a list of names without duplicates (see Initialen.eindeutig). The key is the name.
-internal fun eindeutigeInitialen(namen: List<String>): Map<String, String> = app.tryfolio.engine.Initialen.eindeutig(namen)
+internal fun uniqueInitials(namen: List<String>): Map<String, String> = app.tryfolio.engine.Initialen.makeUnique(namen)
 
 // Color from the common category palette, without green and red.
 internal fun colorFor(symbol: String): Color {
     var h = 0
     for (c in symbol) h = h * 31 + c.code
-    return Kategorie.farbe(h)
+    return Kategorie.colorFor(h)
 }
 
 // Metric with a drawn direction triangle in front.
@@ -146,28 +146,28 @@ fun MetricValue(
 }
 
 // Top spacing of the section titles. A page sets it smaller for the section that begins directly below a
-// button row (AbschnittNah); otherwise the same applies everywhere.
+// button row (CloseSection); otherwise the same applies everywhere.
 val LocalAbschnittOben = androidx.compose.runtime.compositionLocalOf { 28.dp }
 
 // Heading level (0.81): under an expanded top category (Unternehmen, Hintergrund on the
 // security page) the subcategories (Standorte, Geschichte, Insider ...) are in a smaller font so that the level
-// is recognizable. It is set via UnterkategorieScope (KernAbschnitt.kt); SectionHeader and KernKopf read it.
+// is recognizable. It is set via UnterkategorieScope (KernAbschnitt.kt); SectionHeader and KeySectionHeader read it.
 val LocalUnterkategorie = androidx.compose.runtime.compositionLocalOf { false }
 
 // Sets the subcategory level for normal Compose blocks (sheets, columns under top categories).
 @Composable
-fun UnterkategorieInhalt(inhalt: @Composable () -> Unit) {
+fun SubcategoryContent(inhalt: @Composable () -> Unit) {
     androidx.compose.runtime.CompositionLocalProvider(LocalUnterkategorie provides true, content = inhalt)
 }
 
 // Large heading: title of a top category or a section of the top level; one step smaller below that.
 @Composable
-fun grosseUeberschrift(): androidx.compose.ui.text.TextStyle =
+fun largeHeadingStyle(): androidx.compose.ui.text.TextStyle =
     if (LocalUnterkategorie.current) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge
 
-// Small heading (intermediate header, KernKopf with gross = false): one step smaller still within a subcategory.
+// Small heading (intermediate header, KeySectionHeader with gross = false): one step smaller still within a subcategory.
 @Composable
-fun kleineUeberschrift(): androidx.compose.ui.text.TextStyle =
+fun smallHeadingStyle(): androidx.compose.ui.text.TextStyle =
     if (LocalUnterkategorie.current) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleSmall
 
 // Distance between a button row and the title of the section directly below.
@@ -180,18 +180,18 @@ val TITEL_VOR_ZWISCHENKOPF = 8.dp
 // Content whose section titles move closer to the element above when nah is set. The content stays
 // the same on switching, only the spacing changes.
 @Composable
-fun AbschnittNah(nah: Boolean, inhalt: @Composable () -> Unit) {
+fun CloseSection(nah: Boolean, inhalt: @Composable () -> Unit) {
     androidx.compose.runtime.CompositionLocalProvider(LocalAbschnittOben provides if (nah) ABSCHNITT_OBEN_NAH else 28.dp, content = inhalt)
 }
 
 // Section header; tapping the heading opens the explanation in the sheet behind it.
 @Composable
-fun SectionHeaderMitInfo(title: String, infoTitel: String, info: String) {
+fun SectionHeaderWithInfo(title: String, infoTitel: String, info: String) {
     var offen by remember { mutableStateOf(false) }
     androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().clickable(role = androidx.compose.ui.semantics.Role.Button) { offen = true }) {
         SectionHeader(title)
     }
-    if (offen) MarktInfoBlatt(infoTitel, info) { offen = false }
+    if (offen) MarketInfoSheet(infoTitel, info) { offen = false }
 }
 
 @Composable
@@ -213,7 +213,7 @@ fun SectionHeader(
             .padding(top = LocalAbschnittOben.current, bottom = unten),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, style = grosseUeberschrift())
+        Text(title, style = largeHeadingStyle())
         if (chevron) {
             Spacer(Modifier.width(7.dp))
             ChevronRight(height = PfeilGroesse.KOPF)
@@ -223,7 +223,7 @@ fun SectionHeader(
             Row(
                 Modifier
                     .heightIn(min = 48.dp)
-                    .then(if (onTrailingClick != null) Modifier.textKlick(8.dp, onClick = onTrailingClick) else Modifier)
+                    .then(if (onTrailingClick != null) Modifier.textClick(8.dp, onClick = onTrailingClick) else Modifier)
                     .padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -275,7 +275,7 @@ fun AssetRow(
     val wertStil = if (eingerueckt) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleSmall
     val haptik = androidx.compose.ui.platform.LocalHapticFeedback.current
     Column {
-    if (trenner) Trennlinie()
+    if (trenner) SeparatorLine()
     Row(
         Modifier
             .fillMaxWidth()
@@ -295,22 +295,22 @@ fun AssetRow(
         }
         Column(Modifier.weight(1f)) {
             // Name on one line, at full size and without ellipsis, overlong names sensibly shortened
-            NamenText(name, style = nameStil)
+            NameText(name, style = nameStil)
             if (!subtitle.isNullOrBlank()) {
                 if (subtitleRang != 0) Row(verticalAlignment = Alignment.CenterVertically) {
                     ChangeValue(subtitleRang.toDouble(), kotlin.math.abs(subtitleRang).toString(), style = MaterialTheme.typography.bodySmall, triangleWidth = 8.dp, nullAusText = false)
                     Spacer(Modifier.width(8.dp))
-                    PunktText(subtitle, color = subtitleColor ?: MaterialTheme.colorScheme.onSurfaceVariant)
-                } else PunktText(subtitle, color = subtitleColor ?: MaterialTheme.colorScheme.onSurfaceVariant)
+                    DotSeparatedText(subtitle, color = subtitleColor ?: MaterialTheme.colorScheme.onSurfaceVariant)
+                } else DotSeparatedText(subtitle, color = subtitleColor ?: MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        if (menue && state != null) AktieMenue(state, symbol, true) { menue = false }
+        if (menue && state != null) StockMenu(state, symbol, true) { menue = false }
         Spacer(Modifier.width(10.dp))
         // With a subline the tap area belongs around both lines so that value and date are level with name and price.
         // It then gets no padding above and below, otherwise the row becomes taller than without a date (5.98).
         val mitUnterzeile = rightCaption != null
         val valueModifier = if (onValueClick != null)
-            Modifier.textKlick(10.dp, voll = mitUnterzeile, onClick = onValueClick)
+            Modifier.textClick(10.dp, voll = mitUnterzeile, onClick = onValueClick)
                 .padding(horizontal = 10.dp, vertical = if (mitUnterzeile) 0.dp else 8.dp)
         else Modifier
         Column(if (mitUnterzeile) valueModifier else Modifier, horizontalAlignment = Alignment.End) {
@@ -330,7 +330,7 @@ fun AssetRow(
             }
         }
     }
-    if (zusatz != null) PunktText(
+    if (zusatz != null) DotSeparatedText(
         zusatz,
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -344,25 +344,25 @@ fun AssetRow(
 
 // Menu after long press on a security: toggle watchlist, create single-security widget (only where widgets exist).
 @Composable
-fun AktieMenue(state: AppState, symbol: String, offen: Boolean, zu: () -> Unit) {
+fun StockMenu(state: AppState, symbol: String, offen: Boolean, zu: () -> Unit) {
     androidx.compose.material3.DropdownMenu(
         expanded = offen, onDismissRequest = zu, containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         DropdownMenuItem(
             text = { Text(if (state.mehrereWatchlisten) S.wllWaehlen else if (state.isWatched(symbol)) S.removeFromWatchlist else S.addToWatchlist) },
-            onClick = { zu(); state.watchTippen(symbol) },
+            onClick = { zu(); state.tapWatch(symbol) },
         )
         if (state.widgetAnheftbar) DropdownMenuItem(
             text = { Text(S.alsWidget) },
-            onClick = { zu(); state.alsWidget(symbol) },
+            onClick = { zu(); state.pinAsWidget(symbol) },
         )
     }
 }
 
 // Menu after long press on a category (tile on the home page, tab in Maerkte): create a widget for it. Same
-// operation as for a security (AktieMenue); art from WidgetKarten.ANLEGBAR.
+// operation as for a security (StockMenu); art from WidgetKarten.ANLEGBAR.
 @Composable
-fun KategorieMenue(
+fun CategoryMenu(
     state: AppState, art: String, offen: Boolean, einstellung: Map<String, String> = emptyMap(),
     versatz: androidx.compose.ui.unit.DpOffset = androidx.compose.ui.unit.DpOffset(0.dp, 0.dp), zu: () -> Unit,
 ) {
@@ -371,22 +371,22 @@ fun KategorieMenue(
     ) {
         DropdownMenuItem(
             text = { Text(S.alsWidget) },
-            onClick = { zu(); state.alsKategorieWidget(art, einstellung) },
+            onClick = { zu(); state.pinAsCategoryWidget(art, einstellung) },
         )
     }
 }
 
 // Menu for a widget preset (WidgetVorgabe): kind together with the preset of the place that was pressed.
 @Composable
-fun KategorieMenue(
+fun CategoryMenu(
     state: AppState, vorgabe: app.tryfolio.data.WidgetVorgabe.Vorgabe, offen: Boolean,
     versatz: androidx.compose.ui.unit.DpOffset = androidx.compose.ui.unit.DpOffset(0.dp, 0.dp), zu: () -> Unit,
-) = KategorieMenue(state, vorgabe.art, offen, vorgabe.einstellung, versatz, zu)
+) = CategoryMenu(state, vorgabe.art, offen, vorgabe.einstellung, versatz, zu)
 
 // Long press on an area (heading, section, row without its own tap) creates the matching widget (Android only).
 // Without widget support or without a preset the area stays as it is.
 @Composable
-fun WidgetLangDruck(
+fun WidgetLongPress(
     state: AppState, vorgabe: app.tryfolio.data.WidgetVorgabe.Vorgabe?, modifier: Modifier = Modifier, inhalt: @Composable () -> Unit,
 ) {
     // Column: content made of several parts (header with arrow and title) is stacked vertically instead of overlapping
@@ -398,14 +398,14 @@ fun WidgetLangDruck(
     var hoehe by remember { mutableStateOf(0) }
     val dichte = androidx.compose.ui.platform.LocalDensity.current
     Box(
-        modifier.onSizeChanged { hoehe = it.height }.langDrueckenWidget { p ->
+        modifier.onSizeChanged { hoehe = it.height }.longPressForWidget { p ->
             haptik.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
             druck = p
             menue = true
         },
     ) {
         Column { inhalt() }
-        KategorieMenue(
+        CategoryMenu(
             state, vorgabe, menue,
             with(dichte) { androidx.compose.ui.unit.DpOffset(druck.x.toDp(), (druck.y - hoehe).toDp()) },
         ) { menue = false }
@@ -415,7 +415,7 @@ fun WidgetLangDruck(
 // Detects a long press already in the first pass of the pointer events, so also over children with their own tap (pills,
 // rows). Short taps and swipes pass to the child untouched; only after the long press are the remaining events
 // of the gesture consumed so that the child does not additionally register a tap.
-fun Modifier.langDrueckenWidget(onLong: (androidx.compose.ui.geometry.Offset) -> Unit): Modifier = pointerInput(Unit) {
+fun Modifier.longPressForWidget(onLong: (androidx.compose.ui.geometry.Offset) -> Unit): Modifier = pointerInput(Unit) {
     while (true) {
         awaitPointerEventScope {
             val down = awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
@@ -440,29 +440,29 @@ fun Modifier.langDrueckenWidget(onLong: (androidx.compose.ui.geometry.Offset) ->
 }
 
 // Long press on tabs of a bar: one state for haptics and the menu of the pressed tab. langDruecken and
-// menue go to MitlaufendeReiter; vorgabe delivers the preset per tab (null: no widget).
+// menue go to TrackingTabs; vorgabe delivers the preset per tab (null: no widget).
 class ReiterWidgetMenue(
     val state: AppState, private val haptik: androidx.compose.ui.hapticfeedback.HapticFeedback,
     private val vorgabe: (Int) -> app.tryfolio.data.WidgetVorgabe.Vorgabe?,
 ) {
     var offen by mutableStateOf<Int?>(null)
 
-    // For MitlaufendeReiter.langDruecken: only on Android and only for tabs with a preset.
+    // For TrackingTabs.langDruecken: only on Android and only for tabs with a preset.
     val langDruecken: ((Int) -> Unit)?
         get() = if (!state.widgetAnheftbar) null else { i ->
             if (vorgabe(i) != null) { haptik.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); offen = i }
         }
 
-    // For MitlaufendeReiter.menue.
+    // For TrackingTabs.menue.
     @Composable
-    fun menue(i: Int) {
+    fun openTabMenu(i: Int) {
         val v = vorgabe(i) ?: return
-        KategorieMenue(state, v, offen == i) { offen = null }
+        CategoryMenu(state, v, offen == i) { offen = null }
     }
 }
 
 @Composable
-fun rememberReiterWidgetMenue(state: AppState, vorgabe: (Int) -> app.tryfolio.data.WidgetVorgabe.Vorgabe?): ReiterWidgetMenue {
+fun rememberTabWidgetMenu(state: AppState, vorgabe: (Int) -> app.tryfolio.data.WidgetVorgabe.Vorgabe?): ReiterWidgetMenue {
     val haptik = androidx.compose.ui.platform.LocalHapticFeedback.current
     val aktuell = androidx.compose.runtime.rememberUpdatedState(vorgabe)
     return remember(state, haptik) { ReiterWidgetMenue(state, haptik) { aktuell.value(it) } }
@@ -475,7 +475,7 @@ fun rememberReiterWidgetMenue(state: AppState, vorgabe: (Int) -> app.tryfolio.da
 @Composable
 fun KeyValueRow(label: String, value: String, valueColor: Color? = null, onClick: (() -> Unit)? = null, hint: String? = null, titel: Boolean = false) {
     val rohLabel = label
-    @Suppress("NAME_SHADOWING") val label = remember(label) { KlammerUmbruch.fuerAnzeige(label) }
+    @Suppress("NAME_SHADOWING") val label = remember(label) { KlammerUmbruch.rowsForDisplay(label) }
     val stil = MaterialTheme.typography.bodyMedium
     // [R26] titel: the label is the title of the row (white, semibold), the note the secondary detail (grey, at most two lines)
     val labelStil = if (titel) stil.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold) else stil
@@ -492,15 +492,15 @@ fun KeyValueRow(label: String, value: String, valueColor: Color? = null, onClick
         val breite = constraints.maxWidth
         val (art, wertPasst, labelText) = remember(label, value, breite, stil, labelStil) {
             // [scrolling] Widths memoized per text and font (TextBreiten in Einzeilig.kt): when the row comes back into view while scrolling, it is not measured again
-            fun w(t: String, s: androidx.compose.ui.text.TextStyle = stil) = TextBreiten.breite(messer, t, s, dichte)
+            fun w(t: String, s: androidx.compose.ui.text.TextStyle = stil) = TextBreiten.breadthOf(messer, t, s, dichte)
             val wert = w(value)
             // Longest indivisible word (non-breaking spaces and parenthesized groups count as one word). If it is wider than the
             // whole row, the parenthesized group stays unbound so that wrapping between words is possible.
-            fun wort(t: String) = t.split(' ').maxOf { w(it, labelStil) }
+            fun wordFor(t: String) = t.split(' ').maxOf { w(it, labelStil) }
             var text = label
-            var laengstes = wort(label)
-            if (laengstes > breite && rohLabel != label) { text = rohLabel; laengstes = wort(rohLabel) }
-            Triple(app.tryfolio.engine.ZeilenLayout.art(w(text, labelStil), wert, breite, abstand, laengstes), wert <= breite, text)
+            var laengstes = wordFor(label)
+            if (laengstes > breite && rohLabel != label) { text = rohLabel; laengstes = wordFor(rohLabel) }
+            Triple(app.tryfolio.engine.ZeilenLayout.kindFor(w(text, labelStil), wert, breite, abstand, laengstes), wert <= breite, text)
         }
         // If the label wraps, the value is on the right level with its first line
         val nebeneinander = art != app.tryfolio.engine.ZeilenLayout.Art.WERT_DARUNTER
@@ -523,7 +523,7 @@ fun KeyValueRow(label: String, value: String, valueColor: Color? = null, onClick
             Row(verticalAlignment = if (art == app.tryfolio.engine.ZeilenLayout.Art.NEBEN) Alignment.CenterVertically else Alignment.Top) {
                 Column(Modifier.weight(1f)) {
                     Text(labelText, style = labelStil, color = labelFarbe)
-                    if (hint != null) PunktText(hint, maxZeilen = if (titel) 2 else Int.MAX_VALUE)
+                    if (hint != null) DotSeparatedText(hint, maxZeilen = if (titel) 2 else Int.MAX_VALUE)
                 }
                 Spacer(Modifier.width(12.dp))
                 wertText(Modifier)
@@ -531,7 +531,7 @@ fun KeyValueRow(label: String, value: String, valueColor: Color? = null, onClick
         } else {
             Column(Modifier.fillMaxWidth()) {
                 Text(labelText, style = labelStil, color = labelFarbe)
-                if (hint != null) PunktText(hint, maxZeilen = if (titel) 2 else Int.MAX_VALUE)
+                if (hint != null) DotSeparatedText(hint, maxZeilen = if (titel) 2 else Int.MAX_VALUE)
                 wertText(Modifier.fillMaxWidth().padding(top = 2.dp))
             }
         }
@@ -581,7 +581,7 @@ fun QuickTile(title: String, value: String?, plus: Boolean = false, onClick: () 
 // With state and widget (kind from WidgetKarten.ANLEGBAR) a long press offers the widget for the tile (Android only).
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun KachelKompakt(
+fun CompactTile(
     title: String, value: String?, plus: Boolean = false, modifier: Modifier = Modifier,
     state: AppState? = null, widget: String? = null, onClick: () -> Unit,
 ) {
@@ -600,7 +600,7 @@ fun KachelKompakt(
             .heightIn(min = 40.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (mitWidget && state != null && widget != null) KategorieMenue(state, widget, menue) { menue = false }
+        if (mitWidget && state != null && widget != null) CategoryMenu(state, widget, menue) { menue = false }
         Beschriftung(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
         when {
             plus -> Box(Modifier.padding(start = 6.dp)) { PlusGlyph(size = 14.dp, color = MaterialTheme.colorScheme.onSurfaceVariant, stroke = 2.dp) }
@@ -612,7 +612,7 @@ fun KachelKompakt(
 // The position is read only at the first composition and not observed. Otherwise updating it while scrolling
 // would trigger a recomposition of the whole page per frame.
 @Composable
-fun rememberListeAb(index: () -> Int, versatz: () -> Int): androidx.compose.foundation.lazy.LazyListState =
+fun rememberListScrolledPast(index: () -> Int, versatz: () -> Int): androidx.compose.foundation.lazy.LazyListState =
     androidx.compose.runtime.saveable.rememberSaveable(saver = androidx.compose.foundation.lazy.LazyListState.Saver) {
         androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { androidx.compose.foundation.lazy.LazyListState(index(), versatz()) }
     }
@@ -633,7 +633,7 @@ fun displayName(symbol: String, fallback: String = ""): String =
 
 // Metrics page by page, horizontally swipeable: every swipe snaps to the next column, dots
 // below show the page. Empty entries are dropped so that no gaps arise. A tap on a metric
-// explains it in simple words (S.kennzahlErklaerung); aktion provides an additional
+// explains it in simple words (S.metricExplanation); aktion provides an additional
 // button in the window for individual rows (such as „ISIN kopieren“). Rows without an explanation call onRowClick directly.
 @Composable
 fun StatPages(
@@ -647,15 +647,15 @@ fun StatPages(
     if (filled.isEmpty()) return
     var offen by remember { mutableStateOf<Pair<String, String>?>(null) }
     // Explanation of the row: the fixed explanation of the metric, plus the addition for exactly this value (calculation path of an estimate)
-    fun erklaerung(label: String, wert: String): String? {
-        val basis = KennzahlHinweise.ersatz(label, wert) ?: S.kennzahlErklaerung(label)
-        val zusatz = KennzahlHinweise.zusatz(label, wert)
+    fun explanationOf(label: String, wert: String): String? {
+        val basis = KennzahlHinweise.fallbackFor(label, wert) ?: S.metricExplanation(label)
+        val zusatz = KennzahlHinweise.extrasOf(label, wert)
         return if (basis != null && zusatz != null) basis + "\n\n" + zusatz else basis ?: zusatz
     }
-    fun tipp(label: String, wert: String) {
-        if (erklaerung(label, wert) != null) offen = label to wert else onRowClick?.invoke(label)
+    fun onMetricTap(label: String, wert: String) {
+        if (explanationOf(label, wert) != null) offen = label to wert else onRowClick?.invoke(label)
     }
-    val klickbar = onRowClick != null || filled.flatten().any { erklaerung(it.first, it.second) != null }
+    val klickbar = onRowClick != null || filled.flatten().any { explanationOf(it.first, it.second) != null }
     val pager = androidx.compose.foundation.pager.rememberPagerState { filled.size }
     Column(Modifier.fillMaxWidth()) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -665,13 +665,13 @@ fun StatPages(
                 state = pager,
                 pageSize = androidx.compose.foundation.pager.PageSize.Fixed(pageWidth),
                 verticalAlignment = Alignment.Top,
-                modifier = Modifier.fillMaxWidth().mausWischen(pager),
+                modifier = Modifier.fillMaxWidth().mouseSwipe(pager),
             ) { i ->
                 Column(Modifier.width(pageWidth)) {
                     filled[i].forEach { (label, value) ->
                         val unter = KennzahlHinweise.unter(label, value)
-                        if (infoSymbol && erklaerung(label, value) != null) InfoKennzahlZeile(label, value, unter) { tipp(label, value) }
-                        else KeyValueRow(label, value, onClick = if (klickbar) ({ tipp(label, value) }) else null, hint = unter)
+                        if (infoSymbol && explanationOf(label, value) != null) InfoMetricRow(label, value, unter) { onMetricTap(label, value) }
+                        else KeyValueRow(label, value, onClick = if (klickbar) ({ onMetricTap(label, value) }) else null, hint = unter)
                     }
                 }
             }
@@ -693,7 +693,7 @@ fun StatPages(
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { offen = null },
             title = { Text(label) },
-            text = { StichpunktText(erklaerung(label, wert).orEmpty(), style = MaterialTheme.typography.bodyMedium) },
+            text = { BulletText(explanationOf(label, wert).orEmpty(), style = MaterialTheme.typography.bodyMedium) },
             confirmButton = { TextButton(onClick = { offen = null }) { Text(S.ok) } },
             dismissButton = extra?.let { (text, tun) -> { TextButton(onClick = { tun(); offen = null }) { Text(text) } } },
         )
@@ -702,7 +702,7 @@ fun StatPages(
 
 // Metric row with info icon after the label: the label wraps, the value stays on one line on the right.
 @Composable
-private fun InfoKennzahlZeile(label: String, value: String, unter: String? = null, onClick: () -> Unit) {
+private fun InfoMetricRow(label: String, value: String, unter: String? = null, onClick: () -> Unit) {
     val stil = MaterialTheme.typography.bodyMedium
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 10.dp),
@@ -723,19 +723,19 @@ fun statPages(rows: List<Pair<String, String>?>, perPage: Int = 4): List<List<Pa
 // Uniform style of the selection chips (Chip, BpsRow, SegmentRow, FilterPill, filters in Entdecken, periods of
 // the statistics): active filled, otherwise on surfaceContainerHigh, at least 48 dp high so that they are easy to tap.
 @Composable
-fun auswahlChipFlaeche(active: Boolean, fill: Color = MaterialTheme.colorScheme.onSurface): Color =
+fun selectionChipBackground(active: Boolean, fill: Color = MaterialTheme.colorScheme.onSurface): Color =
     if (active) fill else MaterialTheme.colorScheme.surfaceContainerHigh
 
 // Text matching the area: on the filled base color the page color, on own colors black or white.
 @Composable
-fun auswahlChipSchrift(active: Boolean, fill: Color = MaterialTheme.colorScheme.onSurface): Color = when {
+fun selectionChipTextColor(active: Boolean, fill: Color = MaterialTheme.colorScheme.onSurface): Color = when {
     !active -> MaterialTheme.colorScheme.onSurface
     fill == MaterialTheme.colorScheme.onSurface -> MaterialTheme.colorScheme.surface
-    else -> aufFarbe(fill)
+    else -> contentColorOn(fill)
 }
 
 @Composable
-fun Modifier.auswahlChip(
+fun Modifier.selectionChip(
     active: Boolean,
     fill: Color = MaterialTheme.colorScheme.onSurface,
     horizontal: androidx.compose.ui.unit.Dp = 16.dp,
@@ -744,15 +744,15 @@ fun Modifier.auswahlChip(
 ): Modifier = this
     .heightIn(min = 48.dp)
     .clip(RoundedCornerShape(Radius.chip))
-    .background(auswahlChipFlaeche(active, fill))
+    .background(selectionChipBackground(active, fill))
     .clickable(role = role, onClick = onClick)
     .padding(horizontal = horizontal, vertical = 10.dp)
 
 @Composable
 fun Chip(label: String, active: Boolean, accent: Color = MaterialTheme.colorScheme.onSurface, onClick: () -> Unit) {
-    Box(Modifier.auswahlChip(active, accent, onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(Modifier.selectionChip(active, accent, onClick = onClick), contentAlignment = Alignment.Center) {
         // Selection pill stays on one line, a line break would look wrong
-        Text(label, style = MaterialTheme.typography.labelLarge, color = auswahlChipSchrift(active, accent), maxLines = 1, softWrap = false)
+        Text(label, style = MaterialTheme.typography.labelLarge, color = selectionChipTextColor(active, accent), maxLines = 1, softWrap = false)
     }
 }
 
@@ -764,7 +764,7 @@ fun NavRow(title: String, subtitle: String = "", onClick: () -> Unit) {
     ) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleSmall)
-            if (subtitle.isNotBlank()) PunktText(subtitle, modifier = Modifier.padding(end = 56.dp))
+            if (subtitle.isNotBlank()) DotSeparatedText(subtitle, modifier = Modifier.padding(end = 56.dp))
         }
         ChevronRight()
     }
@@ -806,7 +806,7 @@ fun ToggleRow(label: String, checked: Boolean, hint: String? = null, onChange: (
 // Row of selection pills: each pill slides into the next line as a whole, none is cut off at the edge (round 10a)
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun ChipFluss(modifier: Modifier = Modifier, vertical: androidx.compose.ui.unit.Dp = 4.dp, content: @Composable () -> Unit) {
+fun ChipFlow(modifier: Modifier = Modifier, vertical: androidx.compose.ui.unit.Dp = 4.dp, content: @Composable () -> Unit) {
     androidx.compose.foundation.layout.FlowRow(
         modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = vertical),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -819,8 +819,8 @@ fun BpsRow(options: List<Int>, current: Int, suffix: String = "", labels: List<S
     androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEachIndexed { i, v ->
             val active = current == v
-            Box(Modifier.auswahlChip(active) { onPick(v) }, contentAlignment = Alignment.Center) {
-                Text(labels?.getOrNull(i) ?: "$v$suffix", style = MaterialTheme.typography.labelLarge, color = auswahlChipSchrift(active))
+            Box(Modifier.selectionChip(active) { onPick(v) }, contentAlignment = Alignment.Center) {
+                Text(labels?.getOrNull(i) ?: "$v$suffix", style = MaterialTheme.typography.labelLarge, color = selectionChipTextColor(active))
             }
         }
     }
@@ -829,15 +829,15 @@ fun BpsRow(options: List<Int>, current: Int, suffix: String = "", labels: List<S
 @Composable
 fun SegmentRow(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     // With a large system font the parts slide into fewer columns, a word never breaks in the middle
-    AdaptivRaster(options.size, Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), abstandX = 8.dp, abstandY = 8.dp) {
+    AdaptiveGrid(options.size, Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), abstandX = 8.dp, abstandY = 8.dp) {
         options.forEachIndexed { i, label ->
             val active = i == selected
             // Narrow padding so that three or four parts fit side by side
             Box(
-                Modifier.auswahlChip(active, horizontal = 8.dp) { onSelect(i) },
+                Modifier.selectionChip(active, horizontal = 8.dp) { onSelect(i) },
                 contentAlignment = Alignment.Center,
             ) {
-                Text(label, style = MaterialTheme.typography.labelLarge, color = auswahlChipSchrift(active), textAlign = TextAlign.Center)
+                Text(label, style = MaterialTheme.typography.labelLarge, color = selectionChipTextColor(active), textAlign = TextAlign.Center)
             }
         }
     }
@@ -846,14 +846,14 @@ fun SegmentRow(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
 // Source attribution below cards and lists, uniform for the whole app (0.68): small grey line „Quelle · Nasdaq“,
 // tappable with a small arrow at the end; the link opens via LocalUriHandler, i.e. in the app's viewer (AppLinks).
 @Composable
-fun QuellenZeile(text: String, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
+fun SourceLine(text: String, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
-        modifier.then(if (onClick != null) Modifier.textKlick(20.dp, role = Role.Button, onClick = onClick) else Modifier)
+        modifier.then(if (onClick != null) Modifier.textClick(20.dp, role = Role.Button, onClick = onClick) else Modifier)
             .padding(horizontal = 20.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(quellenText(text), style = MaterialTheme.typography.labelSmall, color = grau, modifier = Modifier.weight(1f, fill = false))
+        Text(sourcesText(text), style = MaterialTheme.typography.labelSmall, color = grau, modifier = Modifier.weight(1f, fill = false))
         if (onClick != null) {
             Spacer(Modifier.width(4.dp))
             ChevronRight(color = grau.copy(alpha = 0.7f))
@@ -863,7 +863,7 @@ fun QuellenZeile(text: String, modifier: Modifier = Modifier, onClick: (() -> Un
 
 // „Quelle: Nasdaq“ becomes „Quelle · Nasdaq“: a single word before the first colon (up to 12 characters) counts as a
 // label. Other text stays as it is.
-fun quellenText(text: String): String {
+fun sourcesText(text: String): String {
     val i = text.indexOf(": ")
     if (i <= 0 || i > 12) return text
     val wort = text.substring(0, i)
@@ -879,15 +879,15 @@ const val PUNKT = "  "
 // the line wraps within itself. maxZeilen limits the lines, what no longer fits is dropped. The parts come as a list, nothing
 // is split here: free text such as names is its own part and may contain double spaces.
 @Composable
-fun PunktZeile(
+fun DotSeparatedRow(
     teile: List<String>,
     modifier: Modifier = Modifier,
     style: TextStyle = MaterialTheme.typography.bodySmall,
     color: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     maxZeilen: Int = Int.MAX_VALUE,
-    flaeche: Color = flaeche(),
+    flaeche: Color = areaOf(),
 ) {
-    val liste = teile.filter { it.isNotBlank() }.map { KlammerUmbruch.fuerAnzeige(it) }
+    val liste = teile.filter { it.isNotBlank() }.map { KlammerUmbruch.rowsForDisplay(it) }
     if (liste.isEmpty()) return
     if (liste.size == 1) {
         Text(liste[0], modifier = modifier, style = style, color = color)
@@ -933,45 +933,45 @@ fun PunktZeile(
     }
 }
 
-// A subtitle whose parts are joined with PUNKT (two spaces), as PunktZeile. It is split at every
-// double space: clean names and other free text beforehand with KlammerUmbruch.einLeerzeichen or pass the parts as a list
-// to PunktZeile.
+// A subtitle whose parts are joined with PUNKT (two spaces), as DotSeparatedRow. It is split at every
+// double space: clean names and other free text beforehand with KlammerUmbruch.singleSpaced or pass the parts as a list
+// to DotSeparatedRow.
 @Composable
-fun PunktText(
+fun DotSeparatedText(
     text: String,
     modifier: Modifier = Modifier,
     style: TextStyle = MaterialTheme.typography.bodySmall,
     color: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     maxZeilen: Int = Int.MAX_VALUE,
-    flaeche: Color = flaeche(),
-) = PunktZeile(remember(text) { text.split(PUNKT) }, modifier, style, color, maxZeilen, flaeche)
+    flaeche: Color = areaOf(),
+) = DotSeparatedRow(remember(text) { text.split(PUNKT) }, modifier, style, color, maxZeilen, flaeche)
 
 // Click area of a text button: 10 dp wider on each side than the text, the confirmation is the rounded field
 // from Tippflaeche.kt. In the layout the button occupies only the width of the text, the area protrudes sideways.
-internal fun Modifier.textKnopf(vertikal: Dp = 6.dp, onClick: () -> Unit): Modifier = this
+internal fun Modifier.textButton(vertikal: Dp = 6.dp, onClick: () -> Unit): Modifier = this
     .layout { messbar, grenzen ->
         val rand = TEXTKNOPF_RAND.roundToPx()
         val weit = if (grenzen.hasBoundedWidth) grenzen.copy(maxWidth = grenzen.maxWidth + 2 * rand) else grenzen
         val p = messbar.measure(weit)
         layout((p.width - 2 * rand).coerceAtLeast(0), p.height) { p.place(-rand, 0) }
     }
-    .textKlick(TEXTKNOPF_RAND, role = Role.Button, onClick = onClick).padding(horizontal = TEXTKNOPF_RAND, vertical = vertikal)
+    .textClick(TEXTKNOPF_RAND, role = Role.Button, onClick = onClick).padding(horizontal = TEXTKNOPF_RAND, vertical = vertikal)
 
 private val TEXTKNOPF_RAND = 10.dp
 
 // Subheading within a section (below SectionHeader), one step smaller within subcategories.
 @Composable
-fun Zwischenkopf(text: String, modifier: Modifier = Modifier, oben: Dp = 12.dp) {
-    Text(text, style = kleineUeberschrift(), modifier = modifier.padding(start = 20.dp, end = 20.dp, top = oben, bottom = 4.dp))
+fun IntermediateHeading(text: String, modifier: Modifier = Modifier, oben: Dp = 12.dp) {
+    Text(text, style = smallHeadingStyle(), modifier = modifier.padding(start = 20.dp, end = 20.dp, top = oben, bottom = 4.dp))
 }
 
 // Traffic light sign as its own shape (5.94) so that the level is recognizable without color and without looking it up: green circle with
 // check mark (good), yellow warning triangle with exclamation mark (caution), red circle with cross (critical), grey circle with i
 // (note). Drawn instead of as a text character so that it stays sharp even when small.
 @Composable
-fun AmpelPunkt(zeichen: String, farbe: Color, modifier: Modifier = Modifier) {
+fun TrafficLightDot(zeichen: String, farbe: Color, modifier: Modifier = Modifier) {
     val groesse = AMPEL_GROESSE
-    val strich = aufFarbe(farbe)
+    val strich = contentColorOn(farbe)
     val beschreibung = when (zeichen) {
         AmpelZeichen.GUT -> S.ampelGut; AmpelZeichen.ACHTUNG -> S.ampelAchtung; AmpelZeichen.KRITISCH -> S.ampelKritisch; else -> S.ampelHinweis
     }
@@ -1007,7 +1007,7 @@ fun AmpelPunkt(zeichen: String, farbe: Color, modifier: Modifier = Modifier) {
     }
 }
 
-// Keys of the traffic light levels; AmpelPunkt draws check mark, warning triangle, cross and line for them. There is no text character for it.
+// Keys of the traffic light levels; TrafficLightDot draws check mark, warning triangle, cross and line for them. There is no text character for it.
 object AmpelZeichen {
     const val GUT = "gut"
     const val ACHTUNG = "achtung"
@@ -1034,7 +1034,7 @@ fun OptionRow(title: String, subtitle: String, selected: Boolean, modifier: Modi
     ) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleSmall)
-            if (subtitle.isNotBlank()) PunktText(subtitle)
+            if (subtitle.isNotBlank()) DotSeparatedText(subtitle)
         }
         if (selected) CheckMark(size = 17.dp)
     }
@@ -1092,16 +1092,16 @@ fun ScreenHeader(
     }
     Text(title, modifier = Modifier.padding(horizontal = 20.dp).padding(top = 4.dp), style = MaterialTheme.typography.headlineLarge)
     if (subtitle != null) {
-        PunktText(subtitle, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+        DotSeparatedText(subtitle, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
     }
 }
 
 // Tapping the amount switches the display between euros and US dollars.
-fun Modifier.waehrungWechsel(state: AppState): Modifier = this
-    .clickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = S.switchCurrency) { state.waehrungUmschalten() }
+fun Modifier.currencySwitch(state: AppState): Modifier = this
+    .clickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = S.switchCurrency) { state.toggleCurrency() }
 
 // Tapping the amount with its own action, on the security page euro, dollar and home currency.
-fun Modifier.waehrungWechsel(onClick: () -> Unit): Modifier = this
+fun Modifier.currencySwitch(onClick: () -> Unit): Modifier = this
     .clickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = S.switchCurrency, onClick = onClick)
 
 // Catches horizontal swipes that an inner area leaves over at the edge so that a swipe page above does not
@@ -1134,38 +1134,38 @@ class ZeileBehaelt(private val state: androidx.compose.foundation.ScrollState) :
 internal object KennzahlHinweise {
     private val texte = java.util.concurrent.ConcurrentHashMap<String, String>()
 
-    private fun schluessel(label: String, wert: String) = label + "|" + wert
+    private fun keyOf(label: String, wert: String) = label + "|" + wert
 
-    fun setzen(label: String, wert: String, text: String) {
+    fun setTo(label: String, wert: String, text: String) {
         if (texte.size > 40) texte.clear()
-        texte[schluessel(label, wert)] = text
+        texte[keyOf(label, wert)] = text
     }
 
-    fun zusatz(label: String, wert: String): String? = texte[schluessel(label, wert)]
+    fun extrasOf(label: String, wert: String): String? = texte[keyOf(label, wert)]
 
     // Explanation that replaces the metric's fixed one (ETF: dividend yield, crypto: market capitalization, volume, venue)
     private val ersatz = java.util.concurrent.ConcurrentHashMap<String, String>()
 
-    fun ersetzen(label: String, wert: String, text: String) {
+    fun replaceInfoRow(label: String, wert: String, text: String) {
         if (ersatz.size > 40) ersatz.clear()
-        ersatz[schluessel(label, wert)] = text
+        ersatz[keyOf(label, wert)] = text
     }
 
-    fun ersatz(label: String, wert: String): String? = ersatz[schluessel(label, wert)]
+    fun fallbackFor(label: String, wert: String): String? = ersatz[keyOf(label, wert)]
 
     // Short note below the label of a metric row (share count: only one share class counted); applies to exactly this label and this value
     private val unterText = java.util.concurrent.ConcurrentHashMap<String, String>()
 
-    fun unterSetzen(label: String, wert: String, text: String) {
+    fun setRowSubtitle(label: String, wert: String, text: String) {
         if (unterText.size > 40) unterText.clear()
-        unterText[schluessel(label, wert)] = text
+        unterText[keyOf(label, wert)] = text
     }
 
-    fun unter(label: String, wert: String): String? = unterText[schluessel(label, wert)]
+    fun unter(label: String, wert: String): String? = unterText[keyOf(label, wert)]
 }
 
 // Horizontal swiping changes the month of a calendar: to the left the next, to the right the previous one (round 10a)
-fun Modifier.monatWischen(vor: (() -> Unit)?, zurueck: (() -> Unit)?): Modifier =
+fun Modifier.swipeMonths(vor: (() -> Unit)?, zurueck: (() -> Unit)?): Modifier =
     this.pointerInput(vor == null, zurueck == null) {
         var summe = 0f
         detectHorizontalDragGestures(

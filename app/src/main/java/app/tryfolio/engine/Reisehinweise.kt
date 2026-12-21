@@ -24,7 +24,7 @@ object Reisehinweise {
     private val STUFE = Regex("""Level\s+(\d)""")
 
     // Title: "Iran - Level 4: Do Not Travel", "Mexico Travel Advisory - Level 2: ..."
-    fun usLesen(text: String, jetzt: Long): UsStand? = runCatching {
+    fun parseUsAdvisory(text: String, jetzt: Long): UsStand? = runCatching {
         val liste = Laenderrisiken.json.parseToJsonElement(text) as? JsonArray ?: return null
         val aus = HashMap<String, Int>()
         for (e in liste) {
@@ -39,14 +39,14 @@ object Reisehinweise {
     }.getOrNull()
 
     // Highest level across all spellings of the country (Palestine: Gaza and West Bank).
-    fun usStufe(s: UsStand, land: GlobusLand): Int? = Laenderrisiken.schluessel(land).mapNotNull { s.stufen[it] }.maxOrNull()
+    fun usAdvisoryLevel(s: UsStand, land: GlobusLand): Int? = Laenderrisiken.keyOf(land).mapNotNull { s.stufen[it] }.maxOrNull()
 
     @Serializable
     class AaStand(val abgerufen: Long, val warnung: Set<String>, val teilwarnung: Set<String>)
 
     // Response of the OpenData API: {"response": {"contentList": [...], "<id>": {"countryCode": "AF", "warning": true,
     // "partialWarning": false, ...}}}. A check page (HTML) gives null.
-    fun aaLesen(text: String, jetzt: Long): AaStand? = runCatching {
+    fun parseAaAdvisory(text: String, jetzt: Long): AaStand? = runCatching {
         val antwort = (Laenderrisiken.json.parseToJsonElement(text) as? JsonObject)?.get("response") as? JsonObject ?: return null
         val voll = HashSet<String>()
         val teil = HashSet<String>()

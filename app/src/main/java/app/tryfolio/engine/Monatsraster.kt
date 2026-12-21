@@ -42,24 +42,24 @@ object Monatsraster {
             if (bezug == null) { if (k != erster) luecken += jahr; continue }
             monate[jahr to k - jahr * 12 + 1] = m.schluss / bezug - 1.0
         }
-        return ausMonaten(monate, null, luecken)
+        return gridFromMonths(monate, null, luecken)
     }
 
     // Grid from ready monthly values (year to month 1 to 12 to fraction); jahre: ready annual returns, otherwise chained
     // (not for years in ohneJahr, in which a month of the series had no reference).
-    fun ausMonaten(monate: Map<Pair<Int, Int>, Double>, jahre: Map<Int, Double>? = null, ohneJahr: Set<Int> = emptySet()): Raster? {
+    fun gridFromMonths(monate: Map<Pair<Int, Int>, Double>, jahre: Map<Int, Double>? = null, ohneJahr: Set<Int> = emptySet()): Raster? {
         val werte = monate.filter { it.key.second in 1..12 && it.value.isFinite() }
         val alleJahre = (werte.keys.map { it.first } + (jahre?.keys ?: emptySet())).distinct().sorted()
         if (alleJahre.isEmpty() || werte.isEmpty()) return null
         val zeilen = alleJahre.map { j ->
             val m = List(12) { werte[j to it + 1] }
-            Zeile(j, m, jahre?.get(j) ?: if (j in ohneJahr) null else verkettet(m))
+            Zeile(j, m, jahre?.get(j) ?: if (j in ohneJahr) null else chainedReturn(m))
         }
         return Raster(zeilen.sortedByDescending { it.jahr })
     }
 
     // Chained from January without a gap up to the last month with a value; without January or with a gap null
-    internal fun verkettet(m: List<Double?>): Double? {
+    internal fun chainedReturn(m: List<Double?>): Double? {
         val letzter = m.indexOfLast { it != null }
         if (letzter < 0 || m[0] == null) return null
         var stand = 1.0

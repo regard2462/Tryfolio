@@ -24,11 +24,11 @@ object WeltMeldung {
     class Gemerkt(@SerialName("tag") val tag: Long = 0L, @SerialName("ids") val ids: Map<String, Long> = emptyMap())
 
     private val json = Json { ignoreUnknownKeys = true }
-    fun schreiben(g: Gemerkt): String = json.encodeToString(Gemerkt.serializer(), g)
-    fun lesen(text: String): Gemerkt? = runCatching { json.decodeFromString(Gemerkt.serializer(), text) }.getOrNull()
+    fun writeOut(g: Gemerkt): String = json.encodeToString(Gemerkt.serializer(), g)
+    fun readFrom(text: String): Gemerkt? = runCatching { json.decodeFromString(Gemerkt.serializer(), text) }.getOrNull()
 
     // Notable events, strongest first
-    fun ereignisse(u: Engpaesse.Uebersicht?, spannungen: Map<String, Spannungen.Wert>): List<Ereignis> {
+    fun eventList(u: Engpaesse.Uebersicht?, spannungen: Map<String, Spannungen.Wert>): List<Ereignis> {
         val aus = ArrayList<Ereignis>()
         if (u != null) for ((stelle, lage) in Engpaesse.sortiert(u)) {
             val abw = lage.abw ?: continue
@@ -43,12 +43,12 @@ object WeltMeldung {
     }
 
     // The alert of the day or null (already notified today, event notified too recently, no named security in the portfolio)
-    fun waehlen(i: Einflussverzeichnis.Index, ereignisse: List<Ereignis>, depot: List<Bestand>, gemerkt: Gemerkt, heute: Long): Meldung? {
+    fun pickFrom(i: Einflussverzeichnis.Index, ereignisse: List<Ereignis>, depot: List<Bestand>, gemerkt: Gemerkt, heute: Long): Meldung? {
         if (gemerkt.tag == heute) return null
         for (e in ereignisse) {
             val zuletzt = gemerkt.ids[e.groesse]
             if (zuletzt != null && heute - zuletzt < SPERRE_TAGE) continue
-            val treffer = Einflussverzeichnis.imDepot(i, e.groesse, depot.filter { it.gewicht > 0 }, heute)
+            val treffer = Einflussverzeichnis.affectsPortfolio(i, e.groesse, depot.filter { it.gewicht > 0 }, heute)
                 .filter { it.kante.ziel.art == Einflussverzeichnis.ZielArt.WERT }
             if (treffer.isEmpty()) continue
             return Meldung(e, treffer.take(MAX_NAMEN).map { it.bestand.name }, (treffer.size - MAX_NAMEN).coerceAtLeast(0))
@@ -58,13 +58,13 @@ object WeltMeldung {
 
     // [0.75] Assessments through which bottlenecks and areas of tension now reach named securities in the portfolio only as expired
     // (count, latest expiry in days since 1970). No notification comes for them anymore; the settings say so.
-    fun ausgeblendet(i: Einflussverzeichnis.Index, depot: List<Bestand>, heute: Long): Pair<Int, Long>? =
-        Einflussverzeichnis.abgelaufen(i, depot.filter { it.gewicht > 0 }.map { it.wert }, heute) { k ->
+    fun isHiddenByAge(i: Einflussverzeichnis.Index, depot: List<Bestand>, heute: Long): Pair<Int, Long>? =
+        Einflussverzeichnis.isExpired(i, depot.filter { it.gewicht > 0 }.map { it.wert }, heute) { k ->
             k.ziel.art == Einflussverzeichnis.ZielArt.WERT &&
                 i.groessen[k.groesse]?.typ.let { it == Einflussverzeichnis.Typ.ENGPASS || it == Einflussverzeichnis.Typ.SPANNUNG }
         }
 
     // State after an alert; old entries (older than the lock) drop out
-    fun merken(g: Gemerkt, m: Meldung, heute: Long): Gemerkt =
+    fun rememberIt(g: Gemerkt, m: Meldung, heute: Long): Gemerkt =
         Gemerkt(heute, g.ids.filterValues { heute - it < SPERRE_TAGE } + (m.ereignis.groesse to heute))
 }

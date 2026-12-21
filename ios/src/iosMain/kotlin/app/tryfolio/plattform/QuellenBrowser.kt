@@ -10,10 +10,10 @@ import androidx.compose.ui.platform.LocalUriHandler
 // Page of a source on iPhone and iPad: no built-in browser with download detection. The page opens
 // in the default browser, the downloaded file gets into the app via the import.
 
-fun quellenImBrowser(): Boolean = false
+fun sourcesInBrowser(): Boolean = false
 
 @Composable
-fun QuellenBrowser(
+fun SourcesBrowser(
     adresse: String,
     endungen: List<String>,
     muster: String,

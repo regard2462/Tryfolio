@@ -25,17 +25,17 @@ object FirmaFakten {
     private val speicher = ConcurrentHashMap<String, Pair<Long, String?>>()
     private val sperren = ConcurrentHashMap<String, Mutex>()
 
-    private fun schluessel(cik: String) = cik.trim().trimStart('0')
+    private fun keyOf(cik: String) = cik.trim().trimStart('0')
 
     // Memory only (null: nothing or something expired remembered)
-    fun gemerkt(cik: String, jetzt: Long = System.currentTimeMillis()): Auszug? =
-        speicher[schluessel(cik)]?.takeIf { jetzt - it.first < GUELTIG_MS }?.let { Auszug(it.second) }
+    fun remembered(cik: String, jetzt: Long = System.currentTimeMillis()): Auszug? =
+        speicher[keyOf(cik)]?.takeIf { jetzt - it.first < GUELTIG_MS }?.let { Auszug(it.second) }
 
     // lade: one fetch of the file (the SEC's answer); null on a network error. Throws the block if the SEC has refused (then an excerpt with fehler).
-    suspend fun holen(cik: String, jetzt: Long = System.currentTimeMillis(), lade: suspend () -> MarketApi.Antwort?): Auszug {
-        val k = schluessel(cik)
+    suspend fun fetchOrGet(cik: String, jetzt: Long = System.currentTimeMillis(), lade: suspend () -> MarketApi.Antwort?): Auszug {
+        val k = keyOf(cik)
         return sperren.getOrPut(k) { Mutex() }.withLock {
-            gemerkt(cik, jetzt)?.let { return@withLock it }
+            remembered(cik, jetzt)?.let { return@withLock it }
             val a = try {
                 lade()
             } catch (e: FirmaSec.Gesperrt) {
@@ -43,21 +43,21 @@ object FirmaFakten {
             } ?: return@withLock Auszug(null, fehler = true)
             when {
                 a.ok -> {
-                    val auszug = FaktenFilter.filtern(a.text.orEmpty(), BEGRIFFE)
-                    merken(k, jetzt, auszug)
+                    val auszug = FaktenFilter.filterItems(a.text.orEmpty(), BEGRIFFE)
+                    rememberIt(k, jetzt, auszug)
                     Auszug(auszug)
                 }
-                a.code == 404 -> { merken(k, jetzt, null); Auszug(null) }
+                a.code == 404 -> { rememberIt(k, jetzt, null); Auszug(null) }
                 else -> Auszug(null, fehler = true)
             }
         }
     }
 
-    private fun merken(k: String, jetzt: Long, auszug: String?) {
+    private fun rememberIt(k: String, jetzt: Long, auszug: String?) {
         speicher[k] = jetzt to auszug
         if (speicher.size > HOECHSTENS) speicher.entries.minByOrNull { it.value.first }?.let { speicher.remove(it.key) }
     }
 
     // Only for tests
-    internal fun zuruecksetzen() { speicher.clear() }
+    internal fun resetState() { speicher.clear() }
 }

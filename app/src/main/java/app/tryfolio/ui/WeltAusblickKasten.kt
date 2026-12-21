@@ -55,44 +55,44 @@ import kotlin.math.min
 private const val WEO_ADRESSE = "https://www.imf.org/en/Publications/WEO"
 
 // Source for the appendix at the end of the globe tab
-internal fun weltAusblickQuelle() = QuelleLink(S.wwQuelle, WEO_ADRESSE)
+internal fun worldOutlookSource() = QuelleLink(S.wwQuelle, WEO_ADRESSE)
 
 @Composable
-internal fun WeltAusblickKasten(d: Imf.Datensatz, karte: GlobusKarte, jahr: Int, onLand: (GlobusLand) -> Unit) {
-    val balken = remember(d, jahr) { WeltAusblick.balken(d, jahr) }
-    val letzt = remember(d) { WeltAusblick.letztesJahr(d) }
+internal fun WorldOutlookBox(d: Imf.Datensatz, karte: GlobusKarte, jahr: Int, onLand: (GlobusLand) -> Unit) {
+    val balken = remember(d, jahr) { WeltAusblick.barFor(d, jahr) }
+    val letzt = remember(d) { WeltAusblick.latestCommonYear(d) }
     if (balken.size < 2 || letzt == null) return
     val signal = LocalSignal.current
     var info by remember { mutableStateOf<Pair<String, String>?>(null) }
     val deutsch = I18n.locale.language == "de"
-    fun name(code: String) = if (code == WeltAusblick.EURO) S.wwEuroraum else S.wwRaum(code, karte.nachA3(code)?.name(deutsch) ?: code)
+    fun name(code: String) = if (code == WeltAusblick.EURO) S.wwEuroraum else S.wwAreaName(code, karte.landByA3(code)?.name(deutsch) ?: code)
 
-    Zwischenkopf(S.wwBalkenTitel)
-    WachstumsBalken(balken, signal.up, signal.down, Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(170.dp))
+    IntermediateHeading(S.wwBalkenTitel)
+    GrowthBars(balken, signal.up, signal.down, Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(170.dp))
     // [0912] Revision of the IMF forecast for the current and the next year against the state seen earlier (local store)
     app.tryfolio.market.VersionsHalter.aktuell?.let { sp ->
         for (j in listOf(jahr, jahr + 1)) {
-            val w = Imf.wert(d, Imf.WACHSTUM, Imf.WELT, j) ?: continue
-            versionsRevision(sp, app.tryfolio.engine.Versionsstaende.makro("imf", Imf.WACHSTUM, "${Imf.WELT}:$j"), w) { Fmt.pct(it, 1) }?.let { r ->
+            val w = Imf.valueFor(d, Imf.WACHSTUM, Imf.WELT, j) ?: continue
+            versionRevision(sp, app.tryfolio.engine.Versionsstaende.macroOf("imf", Imf.WACHSTUM, "${Imf.WELT}:$j"), w) { Fmt.pct(it, 1) }?.let { r ->
                 val vt = app.tryfolio.i18n.Versionen0912Texte
-                VersionsText(vt.t("weltJahr", j.toString(), vt.t("revidiert", r.von, r.auf)))
+                VersionNoteText(vt.t("weltJahr", j.toString(), vt.t("revidiert", r.von, r.auf)))
             }
         }
     }
-    val z = remember(d, jahr, letzt) { WeltAusblick.zuwachs(d, jahr, letzt) }
+    val z = remember(d, jahr, letzt) { WeltAusblick.growthIncrease(d, jahr, letzt) }
     if (z != null) {
-        KeyValueRow(S.wwSchnittLabel(z.bis), Fmt.pct(z.proJahr, 1), onClick = { info = S.wwSchnittLabel(z.bis) to S.wwSchnittInfo(z.von, z.bis) })
-        KeyValueRow(S.wwGesamtLabel(z.bis), Fmt.signedPct(z.gesamt, 0), onClick = { info = S.wwGesamtLabel(z.bis) to S.wwGesamtInfo(z.von, z.bis) })
+        KeyValueRow(S.wwAverageLabel(z.bis), Fmt.pct(z.proJahr, 1), onClick = { info = S.wwAverageLabel(z.bis) to S.wwAverageInfo(z.von, z.bis) })
+        KeyValueRow(S.wwTotalLabel(z.bis), Fmt.signedPct(z.gesamt, 0), onClick = { info = S.wwTotalLabel(z.bis) to S.wwTotalInfo(z.von, z.bis) })
     }
 
     // Who carries the growth: contribution of the largest areas to world growth, plus where it is accelerating or slowing
-    val tragen = remember(d, jahr, letzt) { WeltAusblick.beitraege(d, jahr, letzt) }
+    val tragen = remember(d, jahr, letzt) { WeltAusblick.growthContributions(d, jahr, letzt) }
     if (tragen != null && z != null) {
         val (liste, rest) = tragen
-        KopfMitInfo(S.wwTragenTitel) { info = S.wwTragenTitel to S.wwTragenInfo(jahr, letzt, Fmt.pct(z.proJahr, 1)) }
+        HeaderWithInfo(S.wwTragenTitel) { info = S.wwTragenTitel to S.wwCarryInfo(jahr, letzt, Fmt.pct(z.proJahr, 1)) }
         val hoechst = maxOf(liste.maxOf { it.punkte }, rest, 0.01)
         val zeilen = liste.mapIndexed { i, b ->
-            BalkenZeile(name(b.raum), (b.punkte / hoechst).toFloat(), Fmt.num(b.punkte, 1) + " " + S.fwPunkte, Kategorie.farbe(weltRaumFarbIndex(b.raum, i)), antippen(b.raum, karte, onLand))
+            BalkenZeile(name(b.raum), (b.punkte / hoechst).toFloat(), Fmt.num(b.punkte, 1) + " " + S.fwPunkte, Kategorie.colorFor(worldRegionColorIndex(b.raum, i)), handleGlobeTap(b.raum, karte, onLand))
         } + BalkenZeile(S.wwUebrige, (rest.coerceAtLeast(0.0) / hoechst).toFloat(), Fmt.num(rest, 1) + " " + S.fwPunkte, MaterialTheme.colorScheme.outlineVariant)
         BalkenListe(zeilen)
         Column(Modifier.fillMaxWidth().padding(top = 4.dp)) {
@@ -100,70 +100,70 @@ internal fun WeltAusblickKasten(d: Imf.Datensatz, karte: GlobusKarte, jahr: Int,
                 val delta = b.aenderung ?: continue
                 if (abs(delta) < TEMPO_SCHWELLE) continue
                 val nun = Fmt.pct(b.schnitt, 1); val frueher = Fmt.pct(b.frueher ?: continue, 1)
-                LbStichpunkt(if (delta > 0) S.wwBeschleunigt(name(b.raum), nun, frueher) else S.wwSchwaecht(name(b.raum), nun, frueher))
+                LbBullet(if (delta > 0) S.wwAccelerating(name(b.raum), nun, frueher) else S.wwWeakening(name(b.raum), nun, frueher))
             }
         }
     }
 
     val jahre = remember(jahr, letzt) { listOf(Imf.ERSTES_JAHR, jahr, letzt).distinct() }
-    val raeume = remember(d, jahre) { WeltAusblick.verschiebung(d, jahre) }
+    val raeume = remember(d, jahre) { WeltAusblick.dayShift(d, jahre) }
     if (raeume.isNotEmpty() && jahre.size >= 2) {
-        KopfMitInfo(S.wwAnteileTitel) { info = S.wwAnteileTitel to S.wwAnteileInfo }
+        HeaderWithInfo(S.wwAnteileTitel) { info = S.wwAnteileTitel to S.wwAnteileInfo }
         val hoechst = raeume.maxOf { r -> r.anteile.maxOf { it.second } }
         raeume.forEachIndexed { i, r ->
-            val land = if (r.raum == WeltAusblick.EURO) null else karte.nachA3(r.raum)
-            AnteilZeile(
-                name(r.raum), r.anteile, hoechst, Kategorie.farbe(weltRaumFarbIndex(r.raum, i)), land?.let { { onLand(it) } },
+            val land = if (r.raum == WeltAusblick.EURO) null else karte.landByA3(r.raum)
+            ShareRow(
+                name(r.raum), r.anteile, hoechst, Kategorie.colorFor(worldRegionColorIndex(r.raum, i)), land?.let { { onLand(it) } },
                 Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 3.dp),
             )
         }
         val gewinner = raeume.maxByOrNull { it.aenderung }
         val verlierer = raeume.minByOrNull { it.aenderung }?.takeIf { it.aenderung < 0 && it.raum != gewinner?.raum }
-        fun punkte(v: Double) = (if (v > 0) "+" else if (v < 0) "−" else "") + Fmt.num(abs(v), 1)
+        fun pointsOf(v: Double) = (if (v > 0) "+" else if (v < 0) "−" else "") + Fmt.num(abs(v), 1)
         if (gewinner != null && gewinner.aenderung > 0) Text(
-            S.wwVerschiebung(name(gewinner.raum), punkte(gewinner.aenderung), verlierer?.let { name(it.raum) }, verlierer?.let { punkte(it.aenderung) }, letzt),
+            S.wwShift(name(gewinner.raum), pointsOf(gewinner.aenderung), verlierer?.let { name(it.raum) }, verlierer?.let { pointsOf(it.aenderung) }, letzt),
             style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
         )
     }
 
     // Risers: fastest growth and places gained in the ranking by economic output
-    val schnell = remember(d, jahr, letzt) { WeltAusblick.schnellste(d, jahr, letzt) }
-    val plaetze = remember(d, jahr, letzt) { WeltAusblick.platzgewinner(d, jahr, letzt) }
-    if (schnell.isNotEmpty() || plaetze.isNotEmpty()) Zwischenkopf(S.wwAufsteigerTitel)
+    val schnell = remember(d, jahr, letzt) { WeltAusblick.fastestGrowing(d, jahr, letzt) }
+    val plaetze = remember(d, jahr, letzt) { WeltAusblick.rankClimbers(d, jahr, letzt) }
+    if (schnell.isNotEmpty() || plaetze.isNotEmpty()) IntermediateHeading(S.wwAufsteigerTitel)
     if (schnell.isNotEmpty()) {
-        LbUnterkopf(S.wwSchnellsteTitel(letzt))
-        for (sc in schnell) LbZeile(name(sc.code), Fmt.pct(sc.wert, 1), signal.up, antippen(sc.code, karte, onLand))
+        LbSubHeader(S.wwFastestTitle(letzt))
+        for (sc in schnell) LbRow(name(sc.code), Fmt.pct(sc.wert, 1), signal.up, handleGlobeTap(sc.code, karte, onLand))
     }
     if (plaetze.isNotEmpty()) {
-        LbUnterkopf(S.wwPlaetzeTitel(letzt))
-        for (p in plaetze) LbZeile(name(p.code), S.wwPlatz(p.von, p.bis), signal.up, antippen(p.code, karte, onLand))
+        LbSubHeader(S.wwRanksTitle(letzt))
+        for (p in plaetze) LbRow(name(p.code), S.wwRankChange(p.von, p.bis), signal.up, handleGlobeTap(p.code, karte, onLand))
     }
 
     // Fixed reasoning text of the IMF: only with a visible date and as long as the outlook is current
-    if (WeltAusblick.begruendungGilt(java.time.LocalDate.now(), letzt)) {
-        Zwischenkopf(S.wwTreiberTitel)
+    if (WeltAusblick.doesRationaleApply(java.time.LocalDate.now(), letzt)) {
+        IntermediateHeading(S.wwTreiberTitel)
         Text(S.wwStand, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp))
         Column(Modifier.fillMaxWidth().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            for (t in S.wwTreiber) LbStichpunkt(t)
+            for (t in S.wwTreiber) LbBullet(t)
         }
     }
-    info?.let { (titel, text) -> MarktInfoBlatt(titel, text) { info = null } }
+    info?.let { (titel, text) -> MarketInfoSheet(titel, text) { info = null } }
 }
 
 // From this difference (percentage points) compared with the last five years a line on acceleration or slowdown appears
 private const val TEMPO_SCHWELLE = 0.3
 
 // Fixed color assignment per economic area, independent of the sorting of the respective graphic
-internal fun weltRaumFarbIndex(raum: String, fallback: Int = 0): Int =
+internal fun worldRegionColorIndex(raum: String, fallback: Int = 0): Int =
     WeltAusblick.RAEUME.indexOf(raum).takeIf { it >= 0 } ?: fallback
 
 // Tapping an area: the country sheet, except for the euro area
-private fun antippen(code: String, karte: GlobusKarte, onLand: (GlobusLand) -> Unit): (() -> Unit)? =
-    if (code == WeltAusblick.EURO) null else karte.nachA3(code)?.let { l -> { onLand(l) } }
+private fun handleGlobeTap(code: String, karte: GlobusKarte, onLand: (GlobusLand) -> Unit): (() -> Unit)? =
+    if (code == WeltAusblick.EURO) null else karte.landByA3(code)?.let { l -> { onLand(l) } }
 
 // Subheading that shows its info text on tapping
 @Composable
-private fun KopfMitInfo(text: String, onInfo: () -> Unit) {
+private fun HeaderWithInfo(text: String, onInfo: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onInfo).padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 4.dp),
         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
@@ -175,7 +175,7 @@ private fun KopfMitInfo(text: String, onInfo: () -> Unit) {
 // Bar per year with value and year centered above the bar; past years colored by sign, forecast years as an
 // outline with a light fill, separated by a dashed line and with a caption.
 @Composable
-private fun WachstumsBalken(balken: List<WeltAusblick.Balken>, auf: Color, ab: Color, modifier: Modifier) {
+private fun GrowthBars(balken: List<WeltAusblick.Balken>, auf: Color, ab: Color, modifier: Modifier) {
     val messer = rememberTextMeasurer()
     val grau = MaterialTheme.colorScheme.outline
     val schrift = MaterialTheme.colorScheme.onSurface
@@ -233,7 +233,7 @@ private fun DrawScope.text(messer: TextMeasurer, t: String, pos: Offset, stil: T
 // One row per area: name, then bars for the years with the year number before and the share after. Countries are
 // tappable and open the country sheet; the euro area has no sheet.
 @Composable
-private fun AnteilZeile(name: String, anteile: List<Pair<Int, Double>>, hoechst: Double, farbe: Color, onClick: (() -> Unit)?, modifier: Modifier) {
+private fun ShareRow(name: String, anteile: List<Pair<Int, Double>>, hoechst: Double, farbe: Color, onClick: (() -> Unit)?, modifier: Modifier) {
     val messer = rememberTextMeasurer()
     val schrift = MaterialTheme.colorScheme.onSurface
     val stil = TextStyle(fontSize = 10.sp, color = schrift)

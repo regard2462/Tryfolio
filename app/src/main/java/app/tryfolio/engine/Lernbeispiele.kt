@@ -22,28 +22,28 @@ object Lernbeispiele {
 
     @Volatile private var stand: ByteArray? = null
 
-    fun setzen(b: ByteArray?) { stand = b }
+    fun setTo(b: ByteArray?) { stand = b }
 
     // Response for the web view; without values an empty object
-    fun fuerWebansicht(): ByteArray = stand ?: "{}".encodeToByteArray()
+    fun bytesForWebView(): ByteArray = stand ?: "{}".encodeToByteArray()
 
-    private fun rund(v: Double, stellen: Int): Double {
+    private fun rounded(v: Double, stellen: Int): Double {
         var f = 1.0
         repeat(stellen) { f *= 10.0 }
         return (v * f).roundToLong() / f
     }
 
-    private fun gut(v: Double?, auchNegativ: Boolean = false): Double? =
+    private fun plausibleValue(v: Double?, auchNegativ: Boolean = false): Double? =
         v?.takeIf { it.isFinite() && (auchNegativ || it > 0.0) && abs(it) < 1e6 }
 
     // JSON with per metric {name, wert} from the first stock of the order that has the value; null if no metric is available
-    fun zusammenstellen(aktien: List<Aktie>): ByteArray? {
+    fun assembleExamples(aktien: List<Aktie>): ByteArray? {
         val felder = listOf(
-            Triple("pe", 1) { a: Aktie -> gut(a.kgv) },
-            Triple("div", 2) { a: Aktie -> gut(a.dividende) },
-            Triple("vol", 1) { a: Aktie -> gut(a.schwankung) },
-            Triple("beta", 2) { a: Aktie -> gut(a.beta, auchNegativ = true) },
-            Triple("marge", 1) { a: Aktie -> gut(a.marge, auchNegativ = true) },
+            Triple("pe", 1) { a: Aktie -> plausibleValue(a.kgv) },
+            Triple("div", 2) { a: Aktie -> plausibleValue(a.dividende) },
+            Triple("vol", 1) { a: Aktie -> plausibleValue(a.schwankung) },
+            Triple("beta", 2) { a: Aktie -> plausibleValue(a.beta, auchNegativ = true) },
+            Triple("marge", 1) { a: Aktie -> plausibleValue(a.marge, auchNegativ = true) },
         )
         var treffer = 0
         val o = buildJsonObject {
@@ -52,7 +52,7 @@ object Lernbeispiele {
                 treffer++
                 put(schluessel, buildJsonObject {
                     put("name", a.name)
-                    put("wert", rund(wert(a)!!, stellen))
+                    put("wert", rounded(wert(a)!!, stellen))
                 })
             }
         }

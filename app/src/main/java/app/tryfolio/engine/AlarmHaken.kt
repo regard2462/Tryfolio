@@ -12,7 +12,7 @@ object AlarmHaken {
     @Volatile var kanalOeffnen: () -> Unit = {}
 }
 
-// What an alert notification belongs to and what its actions should do. art: kind in the sense of the bell (AlarmAktionen.artZuTag),
+// What an alert notification belongs to and what its actions should do. art: kind in the sense of the bell (AlarmAktionen.kindForTag),
 // marke and ueber: the reported price alert for „wieder scharf“.
 data class AlarmBezug(
     val symbol: String,

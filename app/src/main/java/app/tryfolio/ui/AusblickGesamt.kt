@@ -55,91 +55,91 @@ import app.tryfolio.market.Markterwartung
 // is in engine/Ausblickgesamt.kt, here only the collecting of the entries and the presentation.
 
 // All entries of the tab with their tendency. Elections have no market direction and are missing. alter: days since the date.
-internal fun ausblickBeitraege(
+internal fun outlookContributions(
     zins: Zinserwartung.Erwartung?,
     erwartet: List<AppState.Erwartet>?,
     fruehe: Map<String, Fruehindikatoren.Signal>?,
     ersatz: Map<String, Ersatzquellen.Signal>?,
     weitere: AppState.WeitereSignale?,
     heute: Long,
-    nyFed: app.tryfolio.engine.RezessionNyFed.Reihe? = app.tryfolio.nyFedRezessionBekannt(),
+    nyFed: app.tryfolio.engine.RezessionNyFed.Reihe? = app.tryfolio.knownNyFedRecession(),
 ): List<Beitrag> {
     val l = ArrayList<Beitrag>()
     // wert: measured value for display in the strongest reasons; the state in words comes from the direction.
     fun add(k: String, name: String, t: Tendenz.Lage, stand: Long? = null, wert: String = "") {
-        val zustand = if (t.richtung == Tendenz.Richtung.NEUTRAL) "" else S.agZustand(k, t.richtung == Tendenz.Richtung.BULLISH)
+        val zustand = if (t.richtung == Tendenz.Richtung.NEUTRAL) "" else S.agState(k, t.richtung == Tendenz.Richtung.BULLISH)
         l += Beitrag(k, name, t.ziel, t.richtung, if (stand == null) 0L else heute - stand, zustand, wert)
     }
-    zins?.let { add("zins", S.zeTitel, Tendenz.ausZins(app.tryfolio.engine.Ausblickdeutung.zinsRichtung(it.schritte)), wert = Fmt.num((it.in12 ?: it.heute).zins, 2) + " %") }
+    zins?.let { add("zins", S.zeTitel, Tendenz.stanceFromRates(app.tryfolio.engine.Ausblickdeutung.rateDirection(it.schritte)), wert = Fmt.num((it.in12 ?: it.heute).zins, 2) + " %") }
     erwartet?.forEach { x ->
         val k = x.thema.schluessel
         if (k == "wahlen") return@forEach
-        val ausgaenge = Markterwartung.ausgaenge(x.ereignis, 50)
+        val ausgaenge = Markterwartung.topOutcomes(x.ereignis, 50)
         val ja = ausgaenge.singleOrNull()?.second ?: ausgaenge.maxByOrNull { it.second }?.second
-        add(k, S.meThema(k), Tendenz.erwartung(k, ausgaenge, zins?.schritte), wert = ja?.let { Fmt.num(it * 100, 0) + " %" }.orEmpty())
+        add(k, S.meTopic(k), Tendenz.expectationOf(k, ausgaenge, zins?.schritte), wert = ja?.let { Fmt.num(it * 100, 0) + " %" }.orEmpty())
     }
     // Recession probability of the New York Fed; the date is the end of the month of the last yield curve
     nyFed?.let { r ->
-        app.tryfolio.engine.RezessionNyFed.aktuell(r)?.let { (_, p) ->
+        app.tryfolio.engine.RezessionNyFed.currentOne(r)?.let { (_, p) ->
             val k = app.tryfolio.engine.NyFedMessung.SCHLUESSEL
-            add(k, S.nyName, app.tryfolio.engine.NyFedMessung.lage(p), app.tryfolio.engine.RezessionNyFed.ms(r.stand + 1) / 86_400_000L, Fmt.num(p, 0) + " %")
+            add(k, S.nyName, app.tryfolio.engine.NyFedMessung.situationOf(p), app.tryfolio.engine.RezessionNyFed.ms(r.stand + 1) / 86_400_000L, Fmt.num(p, 0) + " %")
         }
     }
-    fruehe?.values?.forEach { x -> if (x.schluessel in Fruehindikatoren.AUSBLICK) add(x.schluessel, S.fiName(x.schluessel), Tendenz.fruehsignal(x), x.stand, fiWert(x)) }
+    fruehe?.values?.forEach { x -> if (x.schluessel in Fruehindikatoren.AUSBLICK) add(x.schluessel, S.fiName(x.schluessel), Tendenz.earlySignalStance(x), x.stand, indicatorValueText(x)) }
     ersatz?.values?.forEach { x ->
-        val wert = if (x.schluessel == Ersatzquellen.LIEFERKETTEN) ersVorzeichen(x.wert, 2) else x.jahr?.let { Fmt.signedPct(it, 1) }.orEmpty()
-        add(x.schluessel, S.ersName(x.schluessel), Tendenz.ersatz(x.schluessel, x.ampel), x.stand, wert)
+        val wert = if (x.schluessel == Ersatzquellen.LIEFERKETTEN) fallbackSignedNumber(x.wert, 2) else x.jahr?.let { Fmt.signedPct(it, 1) }.orEmpty()
+        add(x.schluessel, S.ersName(x.schluessel), Tendenz.fallbackFor(x.schluessel, x.ampel), x.stand, wert)
     }
-    weitere?.wci?.let { add("wci", S.wqName("wci"), Tendenz.containerfracht(it.woche), it.tag, Fmt.signedPct(it.woche, 1)) }
-    weitere?.bahn?.let { add("aar", S.wqName("aar"), Tendenz.ersatz("aar", WeitereQuellen.vorjahrAmpel(it.gesamt)), it.ende, Fmt.signedPct(it.gesamt, 1)) }
-    weitere?.halbleiter?.let { add("wsts", S.wqName("wsts"), Tendenz.ersatz("wsts", WeitereQuellen.vorjahrAmpel(it.vorjahr)), it.stand, Fmt.signedPct(it.vorjahr, 1)) }
+    weitere?.wci?.let { add("wci", S.wqName("wci"), Tendenz.containerFreightStance(it.woche), it.tag, Fmt.signedPct(it.woche, 1)) }
+    weitere?.bahn?.let { add("aar", S.wqName("aar"), Tendenz.fallbackFor("aar", WeitereQuellen.yearOverYearLight(it.gesamt)), it.ende, Fmt.signedPct(it.gesamt, 1)) }
+    weitere?.halbleiter?.let { add("wsts", S.wqName("wsts"), Tendenz.fallbackFor("wsts", WeitereQuellen.yearOverYearLight(it.vorjahr)), it.stand, Fmt.signedPct(it.vorjahr, 1)) }
     return l
 }
 
 @Composable
-private fun urteilFarbe(u: Urteil): Color = when (u) {
+private fun verdictColor(u: Urteil): Color = when (u) {
     Urteil.AUFWAERTS -> LocalSignal.current.up
     Urteil.ABWAERTS -> LocalSignal.current.down
     else -> MaterialTheme.colorScheme.onSurface
 }
 
 // Sources with weight and frequency as rows for the info text (the weights are set by us, see S.agInfo).
-internal fun ausblickInfoText(): String {
+internal fun outlookInfoText(): String {
     fun name(k: String): String = when {
         k == "zins" -> S.zeTitel
         k == app.tryfolio.engine.NyFedMessung.SCHLUESSEL -> S.nyName
         k in Fruehindikatoren.AUSBLICK -> S.fiName(k)
         k == "wci" || k == "aar" || k == "wsts" -> S.wqName(k)
         k in setOf(Ersatzquellen.LIEFERKETTEN, Ersatzquellen.FRACHT, Ersatzquellen.BAHN, Ersatzquellen.HALBLEITER) -> S.ersName(k)
-        else -> S.meThema(k)
+        else -> S.meTopic(k)
     }
-    val zeilen = Ausblickgesamt.tabelle().joinToString("\n") { (k, q) -> S.agQuelleZeile(name(k), Fmt.num(q.basis, 1), q.takt <= 7) }
+    val zeilen = Ausblickgesamt.tableOf().joinToString("\n") { (k, q) -> S.agSourceLine(name(k), Fmt.num(q.basis, 1), q.takt <= 7) }
     return S.agInfo + "\n" + zeilen + "\n" + S.agInfoRest(Fmt.num(Ausblickgesamt.quelle("").basis, 1)) + "\n\n" + S.agStaerkeInfo
 }
 
 // Card with the statement: stocks over weeks and months, below it the further markets in a table.
 // blasenLage: bubble signs as their own risk note, without influence on the direction. zumDetektor: jump to the bubble detector.
 @Composable
-internal fun GesamtKarte(beitraege: List<Beitrag>, blasenLage: AppState.BlasenLage?, zumDetektor: () -> Unit) {
+internal fun OverallOutlookCard(beitraege: List<Beitrag>, blasenLage: AppState.BlasenLage?, zumDetektor: () -> Unit) {
     val blasen = blasenLage?.indikatoren.orEmpty()
     val blasenRot = blasen.count { it.ampel == Fruehwarnung.Ampel.ROT }
-    val einheiten = remember(beitraege) { Ausblickgesamt.einheiten(beitraege) }
+    val einheiten = remember(beitraege) { Ausblickgesamt.groupUnits(beitraege) }
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
-    fun erg(m: Markt, h: Horizont?) = Ausblickgesamt.auswerten(einheiten, m, h)
-    val monate = erg(Markt.AKTIEN, Horizont.MITTEL)
-    val wochen = erg(Markt.AKTIEN, Horizont.KURZ)
+    fun resultFor(m: Markt, h: Horizont?) = Ausblickgesamt.evaluate(einheiten, m, h)
+    val monate = resultFor(Markt.AKTIEN, Horizont.MITTEL)
+    val wochen = resultFor(Markt.AKTIEN, Horizont.KURZ)
     val weitere = listOf(Markt.OEL, Markt.GAS, Markt.ANLEIHEN, Markt.GOLD, Markt.GETREIDE).filter { m -> einheiten.any { it.markt == m } }
     // Markets without a verdict in both periods do not get a row full of dashes: their names are in a grey line below
-    val mitUrteil = weitere.filter { m -> erg(m, Horizont.KURZ).urteil != Urteil.ZU_WENIG || erg(m, Horizont.MITTEL).urteil != Urteil.ZU_WENIG }
+    val mitUrteil = weitere.filter { m -> resultFor(m, Horizont.KURZ).urteil != Urteil.ZU_WENIG || resultFor(m, Horizont.MITTEL).urteil != Urteil.ZU_WENIG }
     val ohneUrteil = weitere - mitUrteil.toSet()
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(RoundedCornerShape(Radius.card))
             .background(MaterialTheme.colorScheme.surfaceContainer).padding(16.dp),
     ) {
-        Text(S.agMarkt(Markt.AKTIEN.ordinal), style = MaterialTheme.typography.titleSmall)
-        ZeitBlock(false, wochen, Modifier.padding(top = 4.dp))
-        ZeitBlock(true, monate, Modifier)
-        if (blasenLage != null && blasen.isNotEmpty()) BlasenHinweis(blasenRot, blasen.size, zumDetektor)
+        Text(S.agMarket(Markt.AKTIEN.ordinal), style = MaterialTheme.typography.titleSmall)
+        HorizonBlock(false, wochen, Modifier.padding(top = 4.dp))
+        HorizonBlock(true, monate, Modifier)
+        if (blasenLage != null && blasen.isNotEmpty()) BubbleNote(blasenRot, blasen.size, zumDetektor)
         if (weitere.isNotEmpty()) {
             Text(S.agWeitere, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 18.dp))
             if (mitUrteil.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -147,13 +147,13 @@ internal fun GesamtKarte(beitraege: List<Beitrag>, blasenLage: AppState.BlasenLa
                 Text(S.agWochen, style = MaterialTheme.typography.labelSmall, color = grau, modifier = Modifier.width(WORT_BREITE), textAlign = TextAlign.End)
                 Text(S.agMonate, style = MaterialTheme.typography.labelSmall, color = grau, modifier = Modifier.width(WORT_BREITE), textAlign = TextAlign.End)
             }
-            for (m in mitUrteil) MarktZeile(m, erg(m, Horizont.KURZ), erg(m, Horizont.MITTEL))
+            for (m in mitUrteil) OutlookMarketRow(m, resultFor(m, Horizont.KURZ), resultFor(m, Horizont.MITTEL))
             if (ohneUrteil.isNotEmpty()) {
                 Text(
-                    Verstaendnis081Texte.t("ag.ohne", ohneUrteil.joinToString(", ") { S.agMarkt(it.ordinal) }),
+                    Verstaendnis081Texte.t("ag.ohne", ohneUrteil.joinToString(", ") { S.agMarket(it.ordinal) }),
                     style = MaterialTheme.typography.labelSmall, color = grau, modifier = Modifier.padding(top = 6.dp),
                 )
-            } else if (weitere.any { m -> erg(m, Horizont.KURZ).urteil == Urteil.ZU_WENIG || erg(m, Horizont.MITTEL).urteil == Urteil.ZU_WENIG }) {
+            } else if (weitere.any { m -> resultFor(m, Horizont.KURZ).urteil == Urteil.ZU_WENIG || resultFor(m, Horizont.MITTEL).urteil == Urteil.ZU_WENIG }) {
                 Text(S.agZuWenig, style = MaterialTheme.typography.labelSmall, color = grau, modifier = Modifier.padding(top = 6.dp))
             }
         }
@@ -166,13 +166,13 @@ private val WORT_BREITE = 84.dp
 // Risk note on the bubble signs: only the number of red signs. A tap jumps on to the bubble detector further down,
 // which shows the signs individually.
 @Composable
-private fun BlasenHinweis(rot: Int, gesamt: Int, zumDetektor: () -> Unit) {
+private fun BubbleNote(rot: Int, gesamt: Int, zumDetektor: () -> Unit) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = zumDetektor).heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(S.agBlasenTitel, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
         Spacer(Modifier.width(8.dp))
         Text(
-            S.agBlasenZahl(rot, gesamt), style = MaterialTheme.typography.labelLarge,
+            S.agBubbleCount(rot, gesamt), style = MaterialTheme.typography.labelLarge,
             color = if (rot > 0) LocalSignal.current.warn else grau, maxLines = 1, softWrap = false,
         )
         Spacer(Modifier.width(8.dp))
@@ -183,28 +183,28 @@ private fun BlasenHinweis(rot: Int, gesamt: Int, zumDetektor: () -> Unit) {
 // One period: label on the left (strength small below), direction on the right in the colour of the verdict. The shares
 // are in the balance below.
 @Composable
-private fun ZeitBlock(monate: Boolean, e: Ausblickgesamt.Ergebnis, modifier: Modifier) {
+private fun HorizonBlock(monate: Boolean, e: Ausblickgesamt.Ergebnis, modifier: Modifier) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     val staerke = if (e.urteil == Urteil.AUFWAERTS || e.urteil == Urteil.ABWAERTS) e.staerke.ordinal else null
     Row(modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(S.agZeile(monate), style = MaterialTheme.typography.bodyMedium, maxLines = 1)
-            if (staerke != null) Text(S.agStaerke(staerke), style = MaterialTheme.typography.labelSmall, color = grau, maxLines = 1)
+            Text(S.agLine(monate), style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+            if (staerke != null) Text(S.agStrength(staerke), style = MaterialTheme.typography.labelSmall, color = grau, maxLines = 1)
         }
         Spacer(Modifier.width(8.dp))
-        Text(S.agRichtung(e.urteil.ordinal), style = MaterialTheme.typography.titleMedium, color = urteilFarbe(e.urteil), maxLines = 1, softWrap = false)
+        Text(S.agDirection(e.urteil.ordinal), style = MaterialTheme.typography.titleMedium, color = verdictColor(e.urteil), maxLines = 1, softWrap = false)
     }
 }
 
 // One market: name on the left, word for weeks and months on the right, one line each.
 @Composable
-private fun MarktZeile(m: Markt, kurz: Ausblickgesamt.Ergebnis, mittel: Ausblickgesamt.Ergebnis) {
+private fun OutlookMarketRow(m: Markt, kurz: Ausblickgesamt.Ergebnis, mittel: Ausblickgesamt.Ergebnis) {
     Row(Modifier.fillMaxWidth().heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(S.agMarkt(m.ordinal), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1)
+        Text(S.agMarket(m.ordinal), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1)
         // Without enough signals there is a grey dash, the line below the table states the reason
         for (e in listOf(kurz, mittel)) Text(
-            if (e.urteil == Urteil.ZU_WENIG) "–" else S.agWort(e.urteil.ordinal), style = MaterialTheme.typography.labelLarge,
-            color = if (e.urteil == Urteil.ZU_WENIG) MaterialTheme.colorScheme.onSurfaceVariant else urteilFarbe(e.urteil),
+            if (e.urteil == Urteil.ZU_WENIG) "–" else S.agWord(e.urteil.ordinal), style = MaterialTheme.typography.labelLarge,
+            color = if (e.urteil == Urteil.ZU_WENIG) MaterialTheme.colorScheme.onSurfaceVariant else verdictColor(e.urteil),
             modifier = Modifier.width(WORT_BREITE), textAlign = TextAlign.End, maxLines = 1, softWrap = false,
         )
     }
@@ -213,10 +213,10 @@ private fun MarktZeile(m: Markt, kurz: Ausblickgesamt.Ergebnis, mittel: Ausblick
 // Balance: bar of the weights of positive, neutral and negative with the shares below and the strongest reasons
 // per side, for weeks or months like the statement above. A tap on a reason jumps to its entry.
 @Composable
-internal fun WaageKarte(beitraege: List<Beitrag>, zumEintrag: (String) -> Unit) {
+internal fun BalanceScaleCard(beitraege: List<Beitrag>, zumEintrag: (String) -> Unit) {
     var monate by remember { mutableStateOf(true) }
-    val e = remember(beitraege, monate) { Ausblickgesamt.berechnen(beitraege, Markt.AKTIEN, if (monate) Horizont.MITTEL else Horizont.KURZ) }
-    val sonstige = remember(beitraege) { Ausblickgesamt.berechnen(beitraege, Markt.AKTIEN).anzahl }
+    val e = remember(beitraege, monate) { Ausblickgesamt.calculate(beitraege, Markt.AKTIEN, if (monate) Horizont.MITTEL else Horizont.KURZ) }
+    val sonstige = remember(beitraege) { Ausblickgesamt.calculate(beitraege, Markt.AKTIEN).anzahl }
     if (sonstige == 0) return
     val signal = LocalSignal.current
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -244,26 +244,26 @@ internal fun WaageKarte(beitraege: List<Beitrag>, zumEintrag: (String) -> Unit) 
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(S.agPositiv(e.prozentPositiv), style = MaterialTheme.typography.labelMedium, color = signal.up, maxLines = 1, softWrap = false)
+            Text(S.agPositive(e.prozentPositiv), style = MaterialTheme.typography.labelMedium, color = signal.up, maxLines = 1, softWrap = false)
             Text(S.agNeutral(e.prozentNeutral), style = MaterialTheme.typography.labelMedium, color = grau, maxLines = 1, softWrap = false)
-            Text(S.agNegativ(e.prozentNegativ), style = MaterialTheme.typography.labelMedium, color = signal.down, maxLines = 1, softWrap = false)
+            Text(S.agNegative(e.prozentNegativ), style = MaterialTheme.typography.labelMedium, color = signal.down, maxLines = 1, softWrap = false)
         }
-        if (e.treiberPositiv.isNotEmpty()) TreiberListe(S.agDafuer, e.treiberPositiv, zumEintrag)
-        if (e.treiberNegativ.isNotEmpty()) TreiberListe(S.agDagegen, e.treiberNegativ, zumEintrag)
+        if (e.treiberPositiv.isNotEmpty()) DriverList(S.agDafuer, e.treiberPositiv, zumEintrag)
+        if (e.treiberNegativ.isNotEmpty()) DriverList(S.agDagegen, e.treiberNegativ, zumEintrag)
     }
 }
 
 @Composable
-private fun TreiberListe(titel: String, liste: List<Ausblickgesamt.Einheit>, zumEintrag: (String) -> Unit) {
+private fun DriverList(titel: String, liste: List<Ausblickgesamt.Einheit>, zumEintrag: (String) -> Unit) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
-    ZeilenTitel(titel, Modifier.padding(top = 14.dp))
+    RowTitle(titel, Modifier.padding(top = 14.dp))
     for (x in liste) Row(
         Modifier.fillMaxWidth().clickable(role = Role.Button) { zumEintrag(x.abschnitt) }.heightIn(min = 40.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
             Text(x.zustand.ifEmpty { x.name }, style = MaterialTheme.typography.bodyMedium)
-            StaerkeBalken(ausblickStaerke(x.schluessel), Modifier.padding(top = 3.dp))
+            StrengthBar(outlookStrength(x.schluessel), Modifier.padding(top = 3.dp))
         }
         if (x.wertText.isNotEmpty()) {
             Spacer(Modifier.width(8.dp))

@@ -12,7 +12,7 @@ internal object Laender083Texte {
 
     fun t(key: String): String = text(I18n.lang == Lang.DE, key)
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     fun label(k: Laender083.Kennzahl): String = t("lb." + k.name)
 

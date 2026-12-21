@@ -40,7 +40,7 @@ object ChartEreignisse {
 
     // First candle whose trading day is not before tag: an event on a weekend or holiday stands on the next trading day.
     // -1 if the day is before the first or after the last candle. kerzenTage ascending (with repetition for minute candles).
-    fun handelsIndex(tag: Long, kerzenTage: LongArray): Int {
+    fun tradingIndex(tag: Long, kerzenTage: LongArray): Int {
         if (kerzenTage.isEmpty() || tag < kerzenTage.first() || tag > kerzenTage.last()) return -1
         var lo = 0
         var hi = kerzenTage.size - 1
@@ -52,13 +52,13 @@ object ChartEreignisse {
     }
 
     // Events per candle index; events outside the shown range are dropped, same days stand together.
-    fun nachIndex(ereignisse: List<Ereignis>, kerzenTage: LongArray): Map<Int, List<Ereignis>> =
+    fun groupByIndex(ereignisse: List<Ereignis>, kerzenTage: LongArray): Map<Int, List<Ereignis>> =
         ereignisse.mapNotNull { e -> markerIndex(e, kerzenTage).takeIf { it >= 0 }?.let { it to e } }
             .groupBy({ it.first }, { it.second }).toList().sortedBy { it.first }.toMap()
 
     // Place of an event: its trading day; a future date stands at the last candle
     fun markerIndex(e: Ereignis, kerzenTage: LongArray): Int {
-        val i = handelsIndex(e.tag, kerzenTage)
+        val i = tradingIndex(e.tag, kerzenTage)
         if (i >= 0 || e.art != Art.TERMIN || kerzenTage.isEmpty()) return i
         val letzte = kerzenTage.last()
         return if (e.tag > letzte && e.tag - letzte <= TERMIN_VORAUS_TAGE) kerzenTage.size - 1 else -1
@@ -66,27 +66,27 @@ object ChartEreignisse {
 
     // Combine markers: if two days are less than minAbstand (pixels) apart, they belong to one symbol. This way
     // over long ranges at most breite / minAbstand markers remain, over short ones each day stands alone.
-    fun buendeln(proIndex: Map<Int, List<Ereignis>>, xVon: (Int) -> Float, minAbstand: Float): List<Gruppe> {
+    fun bundle(proIndex: Map<Int, List<Ereignis>>, xVon: (Int) -> Float, minAbstand: Float): List<Gruppe> {
         val aus = ArrayList<Gruppe>()
         var indizes = ArrayList<Int>()
         var start = 0f
-        fun abschliessen() {
+        fun finishUp() {
             if (indizes.isEmpty()) return
             aus += Gruppe(indizes.map(xVon).average().toFloat(), indizes.toList(), indizes.flatMap { proIndex[it].orEmpty() })
             indizes = ArrayList()
         }
         for (i in proIndex.keys.sorted()) {
             val x = xVon(i)
-            if (indizes.isNotEmpty() && x - start >= minAbstand) abschliessen()
+            if (indizes.isNotEmpty() && x - start >= minAbstand) finishUp()
             if (indizes.isEmpty()) start = x
             indizes += i
         }
-        abschliessen()
+        finishUp()
         return aus
     }
 
     // Symbol of the track closest to a tap at x, at most reichweite (pixels) away; otherwise null (the tap applies to the chart).
-    fun naechsteGruppe(gruppen: List<Gruppe>, x: Float, reichweite: Float): Gruppe? =
+    fun nearestGroup(gruppen: List<Gruppe>, x: Float, reichweite: Float): Gruppe? =
         gruppen.minByOrNull { abs(it.x - x) }?.takeIf { abs(it.x - x) <= reichweite }
 
     // Unusual daily move: candle index with change against the previous day (fraction, 0,05 = 5 %) and multiple of the usual
@@ -100,7 +100,7 @@ object ChartEreignisse {
 
     // Usual daily volatility: standard deviation (over all values, not sample) of the daily changes as a fraction.
     // Same computation for the jump explainer and the alert on unusual movement (SigmaAlarm).
-    fun streuung(veraenderungen: List<Double>): Double {
+    fun dispersionOf(veraenderungen: List<Double>): Double {
         if (veraenderungen.isEmpty()) return 0.0
         val mittel = veraenderungen.average()
         return sqrt(veraenderungen.sumOf { (it - mittel) * (it - mittel) } / veraenderungen.size)
@@ -109,7 +109,7 @@ object ChartEreignisse {
     // Daily candles only (each day once, spacing on average at most five days): for minute and weekly candles there is no
     // daily volatility. Without at least minHistorie daily changes before the day, nothing is reported. The move must
     // also be at least mindest (fraction) so that a calm security does not already stand out at half a percent.
-    fun sprunge(
+    fun detectJumps(
         kerzenTage: LongArray, schluss: DoubleArray, faktor: Double = SPRUNG_FAKTOR, fenster: Int = FENSTER,
         minHistorie: Int = MIN_HISTORIE, mindest: Double = MIN_BEWEGUNG,
     ): List<Sprung> {
@@ -124,7 +124,7 @@ object ChartEreignisse {
             val von = maxOf(1, i - fenster)
             val davor = (von until i).map { r[it] }.filter { !it.isNaN() }
             if (davor.size < minHistorie) continue
-            val streuung = streuung(davor)
+            val streuung = dispersionOf(davor)
             if (streuung <= 0.0) continue
             val v = abs(r[i]) / streuung
             if (v > faktor) aus += Sprung(i, r[i], v)
@@ -135,16 +135,16 @@ object ChartEreignisse {
     // Events that fit a jump: filing day on the jump day or one trading day before or after (a weekend
     // does not count, an event on Saturday stands on Monday). Order: same day, then the previous day (reported after
     // hours), then the following day; within a day by rank of the type. Empty if nothing fits: then nothing is claimed.
-    fun anlass(sprung: Sprung, kerzenTage: LongArray, ereignisse: List<Ereignis>): List<Ereignis> =
+    fun jumpTrigger(sprung: Sprung, kerzenTage: LongArray, ereignisse: List<Ereignis>): List<Ereignis> =
         ereignisse.filter { it.art.anlass }.mapNotNull { e ->
-            val h = handelsIndex(e.wirksam, kerzenTage)
+            val h = tradingIndex(e.wirksam, kerzenTage)
             if (h < 0) null else (h - sprung.index).takeIf { abs(it) <= 1 }?.let { it to e }
-        }.sortedWith(compareBy({ rang(it.first) }, { it.second.art.ordinal }, { it.second.tag })).map { it.second }.distinctBy { it.art to it.titel }
+        }.sortedWith(compareBy({ rankOf(it.first) }, { it.second.art.ordinal }, { it.second.tag })).map { it.second }.distinctBy { it.art to it.titel }
 
-    private fun rang(abstand: Int) = when (abstand) { 0 -> 0; -1 -> 1; else -> 2 }
+    private fun rankOf(abstand: Int) = when (abstand) { 0 -> 0; -1 -> 1; else -> 2 }
 
     // Occasion per candle index for all jumps of the range; jumps without a fitting event are missing.
-    fun anlaesse(kerzenTage: LongArray, schluss: DoubleArray, ereignisse: List<Ereignis>): Map<Int, Pair<Sprung, List<Ereignis>>> =
+    fun jumpTriggers(kerzenTage: LongArray, schluss: DoubleArray, ereignisse: List<Ereignis>): Map<Int, Pair<Sprung, List<Ereignis>>> =
         if (ereignisse.none { it.art.anlass }) emptyMap()
-        else sprunge(kerzenTage, schluss).mapNotNull { s -> anlass(s, kerzenTage, ereignisse).takeIf { it.isNotEmpty() }?.let { s.index to (s to it) } }.toMap()
+        else detectJumps(kerzenTage, schluss).mapNotNull { s -> jumpTrigger(s, kerzenTage, ereignisse).takeIf { it.isNotEmpty() }?.let { s.index to (s to it) } }.toMap()
 }

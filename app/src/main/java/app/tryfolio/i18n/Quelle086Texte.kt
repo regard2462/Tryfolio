@@ -17,21 +17,21 @@ internal object Quelle086Texte {
 
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, *w)
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
-    fun standard(deutsch: Boolean, s: Rechnungslegung.Standard): String = text(deutsch, "rl." + s.name)
+    fun standardSelection(deutsch: Boolean, s: Rechnungslegung.Standard): String = text(deutsch, "rl." + s.name)
 
     // "Quartal bis 30.09.2026", "Jahr bis 31.12.2025", "Stand 31.12.2025"
-    fun periode(deutsch: Boolean, q: FaktQuelle, datum: (Long) -> String): String = text(deutsch, "q.p." + q.periode.name, datum(q.ende))
+    fun periodLabel(deutsch: Boolean, q: FaktQuelle, datum: (Long) -> String): String = text(deutsch, "q.p." + q.periode.name, datum(q.ende))
 
     // "Formular 10-Q, Quartal bis 30.09.2026, eingereicht 31.10.2026"
-    fun einreichung(deutsch: Boolean, q: FaktQuelle, datum: (Long) -> String): String =
-        text(deutsch, "q.einreichung", q.form.ifBlank { "–" }, periode(deutsch, q, datum), datum(q.eingereicht))
+    fun filingSourceText(deutsch: Boolean, q: FaktQuelle, datum: (Long) -> String): String =
+        text(deutsch, "q.einreichung", q.form.ifBlank { "–" }, periodLabel(deutsch, q, datum), datum(q.eingereicht))
 
     // "Gewinn je Aktie, verwässert, US-GAAP" without type: only the label and the accounting standard
-    fun kopf(deutsch: Boolean, rolle: String, art: String?, s: Rechnungslegung.Standard): String {
+    fun headerOf(deutsch: Boolean, rolle: String, art: String?, s: Rechnungslegung.Standard): String {
         val r = text(deutsch, "q.rolle.$rolle")
-        val st = if (s == Rechnungslegung.Standard.UNBEKANNT) null else standard(deutsch, s)
+        val st = if (s == Rechnungslegung.Standard.UNBEKANNT) null else standardSelection(deutsch, s)
         return listOfNotNull(r, art?.let { text(deutsch, "q.art.$it") }, st).joinToString(", ")
     }
 

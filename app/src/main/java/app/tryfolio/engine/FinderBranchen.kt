@@ -15,7 +15,7 @@ object FinderBranchen {
         val staerke: Double = werte.take(3).map { it.gesamt }.average()
     }
 
-    fun gruppen(liste: List<Aktienfinder.Ergebnis>): List<Gruppe> {
+    fun groupsOf(liste: List<Aktienfinder.Ergebnis>): List<Gruppe> {
         val je = liste.filter { it.daten.branche.isNotBlank() }.groupBy { it.daten.branche }
         val (gross, klein) = je.entries.partition { it.value.size >= MIN_WERTE }
         val rest = klein.flatMap { it.value }
@@ -25,5 +25,5 @@ object FinderBranchen {
     }
 
     // the strongest good reason of a security; without a good reason the first one.
-    fun grund(e: Aktienfinder.Ergebnis): Aktienfinder.Grund? = e.gruende.firstOrNull { it.gut } ?: e.gruende.firstOrNull()
+    fun groundFor(e: Aktienfinder.Ergebnis): Aktienfinder.Grund? = e.gruende.firstOrNull { it.gut } ?: e.gruende.firstOrNull()
 }

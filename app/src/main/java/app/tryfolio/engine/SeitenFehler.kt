@@ -5,7 +5,7 @@ package app.tryfolio.engine
 object SeitenFehler {
     enum class Art { ABGELEHNT, WEG, ZU_OFT, NICHT_ERREICHBAR, LADEFEHLER }
 
-    fun art(status: Int): Art? = when (status) {
+    fun kindFor(status: Int): Art? = when (status) {
         0 -> Art.LADEFEHLER
         404, 410 -> Art.WEG
         429 -> Art.ZU_OFT
@@ -15,11 +15,11 @@ object SeitenFehler {
     }
 
     // An error of Google News's intermediate pages does not count as the newspaper's answer: only a load error reports there.
-    fun melden(status: Int, adresse: String?): Boolean {
-        if (art(status) == null) return false
-        return status == 0 || !Lesemodus.zwischenseite(adresse)
+    fun reportIt(status: Int, adresse: String?): Boolean {
+        if (kindFor(status) == null) return false
+        return status == 0 || !Lesemodus.isInterstitial(adresse)
     }
 
     // Second line only for 403.
-    fun mitVpnZeile(status: Int): Boolean = status == 403
+    fun showsVpnLine(status: Int): Boolean = status == 403
 }

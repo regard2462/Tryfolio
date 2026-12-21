@@ -61,10 +61,10 @@ class LocalDateTime private constructor(private val datum: LocalDate, private va
     fun plusMonths(months: Long): LocalDateTime = mit(datum.plusMonths(months), zeit)
     fun plusWeeks(weeks: Long): LocalDateTime = mit(datum.plusWeeks(weeks), zeit)
     fun plusDays(days: Long): LocalDateTime = mit(datum.plusDays(days), zeit)
-    fun plusHours(hours: Long): LocalDateTime = plusNanosGesamt(multiplyExact(hours, 3600L * NANOS_JE_SEKUNDE))
-    fun plusMinutes(minutes: Long): LocalDateTime = plusNanosGesamt(multiplyExact(minutes, 60L * NANOS_JE_SEKUNDE))
-    fun plusSeconds(seconds: Long): LocalDateTime = plusSekunden(seconds, 0)
-    fun plusNanos(nanos: Long): LocalDateTime = plusNanosGesamt(nanos)
+    fun plusHours(hours: Long): LocalDateTime = plusTotalNanos(multiplyExact(hours, 3600L * NANOS_JE_SEKUNDE))
+    fun plusMinutes(minutes: Long): LocalDateTime = plusTotalNanos(multiplyExact(minutes, 60L * NANOS_JE_SEKUNDE))
+    fun plusSeconds(seconds: Long): LocalDateTime = plusSecondsAndNanos(seconds, 0)
+    fun plusNanos(nanos: Long): LocalDateTime = plusTotalNanos(nanos)
 
     fun minusYears(years: Long): LocalDateTime = plusYears(-years)
     fun minusMonths(months: Long): LocalDateTime = plusMonths(-months)
@@ -75,12 +75,12 @@ class LocalDateTime private constructor(private val datum: LocalDate, private va
     fun minusSeconds(seconds: Long): LocalDateTime = plusSeconds(-seconds)
     fun minusNanos(nanos: Long): LocalDateTime = plusNanos(-nanos)
 
-    private fun plusNanosGesamt(nanos: Long): LocalDateTime {
+    private fun plusTotalNanos(nanos: Long): LocalDateTime {
         if (nanos == 0L) return this
-        return plusSekunden(floorDiv(nanos, NANOS_JE_SEKUNDE), floorMod(nanos, NANOS_JE_SEKUNDE))
+        return plusSecondsAndNanos(floorDiv(nanos, NANOS_JE_SEKUNDE), floorMod(nanos, NANOS_JE_SEKUNDE))
     }
 
-    private fun plusSekunden(sekunden: Long, nanos: Long): LocalDateTime {
+    private fun plusSecondsAndNanos(sekunden: Long, nanos: Long): LocalDateTime {
         if (sekunden == 0L && nanos == 0L) return this
         val tage = floorDiv(sekunden, SEKUNDEN_JE_TAG)
         val restSek = floorMod(sekunden, SEKUNDEN_JE_TAG)
@@ -109,7 +109,7 @@ class LocalDateTime private constructor(private val datum: LocalDate, private va
     override fun isSupported(field: TemporalField): Boolean = field is ChronoField && (field.isDateBased() || field.isTimeBased())
 
     override fun getLong(field: TemporalField): Long = when {
-        field is ChronoField && field.isTimeBased() -> zeitFeld(zeit, field) ?: nichtUnterstuetzt(field)
+        field is ChronoField && field.isTimeBased() -> timeFieldValue(zeit, field) ?: nichtUnterstuetzt(field)
         field is ChronoField && field.isDateBased() -> datum.getLong(field)
         else -> nichtUnterstuetzt(field)
     }
@@ -156,6 +156,6 @@ class LocalDateTime private constructor(private val datum: LocalDate, private va
         }
 
         fun parse(text: CharSequence?): LocalDateTime = parse(text, DateTimeFormatter.ISO_LOCAL_DATE_TIME)
-        fun parse(text: CharSequence?, formatter: DateTimeFormatter): LocalDateTime = formatter.parseZu(text, "LocalDateTime") { from(it) }
+        fun parse(text: CharSequence?, formatter: DateTimeFormatter): LocalDateTime = formatter.parseAs(text, "LocalDateTime") { from(it) }
     }
 }

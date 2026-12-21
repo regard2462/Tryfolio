@@ -31,20 +31,20 @@ object Schuldenlast {
 
     class Datei(val stand: String, val laender: Map<String, Land>)
 
-    private fun wert(e: Any?): Wert? {
+    private fun valueFor(e: Any?): Wert? {
         val a = e as? JsonArray ?: return null
         val j = (a.getOrNull(0) as? JsonPrimitive)?.intOrNull ?: return null
         val v = (a.getOrNull(1) as? JsonPrimitive)?.doubleOrNull?.takeIf { it.isFinite() } ?: return null
         return Wert(j, v)
     }
 
-    fun lesen(text: String): Datei? = runCatching {
+    fun readFrom(text: String): Datei? = runCatching {
         val w = Json.parseToJsonElement(text).jsonObject
-        val stand = (w["stand"] as? JsonPrimitive)?.content?.takeIf { Alter.tag(it) != null } ?: return null
+        val stand = (w["stand"] as? JsonPrimitive)?.content?.takeIf { Alter.dayOf(it) != null } ?: return null
         val aus = LinkedHashMap<String, Land>()
         for ((k, v) in w["l"] as? JsonObject ?: return null) {
             val o = v as? JsonObject ?: return null
-            aus[k] = Land(wert(o["e"])?.takeIf { it.wert > 0 }, wert(o["z"])?.takeIf { it.wert >= 0 }, wert(o["w"]), wert(o["r"])?.takeIf { it.wert >= 0 }, wert(o["k"])?.takeIf { it.wert >= 0 })
+            aus[k] = Land(valueFor(o["e"])?.takeIf { it.wert > 0 }, valueFor(o["z"])?.takeIf { it.wert >= 0 }, valueFor(o["w"]), valueFor(o["r"])?.takeIf { it.wert >= 0 }, valueFor(o["k"])?.takeIf { it.wert >= 0 })
         }
         if (aus.isEmpty()) null else Datei(stand, aus)
     }.getOrNull()
@@ -61,7 +61,7 @@ object Schuldenlast {
     const val MINDEST_VERGLEICH = 30
 
     // Metrics of a country without comparison. schulden: debt ratio in % of GDP for a year, null without a value.
-    fun rechnen(l: Land, schulden: (Int) -> Double?): List<Kennzahl> {
+    fun calculateIt(l: Land, schulden: (Int) -> Double?): List<Kennzahl> {
         val aus = ArrayList<Kennzahl>()
         val e = l.einnahmen
         val s = e?.let { schulden(it.jahr) }?.takeIf { it > 0 }
@@ -89,10 +89,10 @@ object Schuldenlast {
     }
 
     // For these metrics a high value is the greater burden; for reserves the smaller one.
-    private fun hochIstLast(a: Art) = a != Art.RESERVEN
+    private fun isHighBurden(a: Art) = a != Art.RESERVEN
 
     // Traffic light by thirds: the third of countries with the smallest burden green, the middle one yellow, the one with the largest red.
-    fun drittel(wert: Double, alle: List<Double>, hochIstLast: Boolean): Fruehwarnung.Ampel? {
+    fun tercileLight(wert: Double, alle: List<Double>, hochIstLast: Boolean): Fruehwarnung.Ampel? {
         if (alle.size < MINDEST_VERGLEICH) return null
         val leichter = alle.count { if (hochIstLast) it < wert else it > wert }
         val rang = leichter.toDouble() / alle.size
@@ -105,11 +105,11 @@ object Schuldenlast {
 
     // Metrics of all countries, the metrics without a fixed threshold with the traffic light from the comparison.
     // schulden: debt ratio of a country (alpha-3) in a year.
-    fun tabelle(d: Datei, schulden: (String, Int) -> Double?): Map<String, List<Kennzahl>> {
-        val roh = d.laender.mapValues { (a3, l) -> rechnen(l) { j -> schulden(a3, j) } }.filterValues { it.isNotEmpty() }
+    fun tableOf(d: Datei, schulden: (String, Int) -> Double?): Map<String, List<Kennzahl>> {
+        val roh = d.laender.mapValues { (a3, l) -> calculateIt(l) { j -> schulden(a3, j) } }.filterValues { it.isNotEmpty() }
         val je = Art.entries.associateWith { a -> roh.values.mapNotNull { k -> k.firstOrNull { it.art == a }?.wert } }
         return roh.mapValues { (_, liste) ->
-            liste.map { k -> if (k.ampel != null) k else Kennzahl(k.art, k.wert, k.jahr, k.a, k.b, drittel(k.wert, je[k.art].orEmpty(), hochIstLast(k.art))) }
+            liste.map { k -> if (k.ampel != null) k else Kennzahl(k.art, k.wert, k.jahr, k.a, k.b, tercileLight(k.wert, je[k.art].orEmpty(), isHighBurden(k.art))) }
         }
     }
 }

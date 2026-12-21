@@ -19,31 +19,31 @@ object FinderExport {
     // from what share of filled rows a column stays if no limit requires it
     const val MIN_ABDECKUNG = 0.10
 
-    fun felder(grenzen: List<FinderVorlagen.Grenze>): List<Feld> = (GRUNDFELDER + grenzen.map { it.feld }).distinct()
+    fun fieldsOf(grenzen: List<FinderVorlagen.Grenze>): List<Feld> = (GRUNDFELDER + grenzen.map { it.feld }).distinct()
 
     // only securities that certainly meet all limits; without limits all.
-    fun treffer(liste: List<Aktienfinder.Ergebnis>, grenzen: List<FinderVorlagen.Grenze>, jetzt: Long): List<Aktienfinder.Ergebnis> =
-        if (grenzen.isEmpty()) liste else liste.filter { FinderVorlagen.pruefen(it.daten, grenzen, jetzt) == FinderVorlagen.Pruefung.JA }
+    fun matchFor(liste: List<Aktienfinder.Ergebnis>, grenzen: List<FinderVorlagen.Grenze>, jetzt: Long): List<Aktienfinder.Ergebnis> =
+        if (grenzen.isEmpty()) liste else liste.filter { FinderVorlagen.verify(it.daten, grenzen, jetzt) == FinderVorlagen.Pruefung.JA }
 
     // [0.78] as above with the check result of the selection: rules over the whole market (FinderRaster) cannot be
     // rechecked on a single security. Without a check result all.
-    fun treffer(liste: List<Aktienfinder.Ergebnis>, pruefung: Map<String, FinderVorlagen.Pruefung>): List<Aktienfinder.Ergebnis> =
+    fun matchFor(liste: List<Aktienfinder.Ergebnis>, pruefung: Map<String, FinderVorlagen.Pruefung>): List<Aktienfinder.Ergebnis> =
         if (pruefung.isEmpty()) liste else liste.filter { pruefung[it.symbol] == FinderVorlagen.Pruefung.JA }
 
-    private fun zelle(t: String, trenner: Char): String =
+    private fun cellOf(t: String, trenner: Char): String =
         if (t.any { it == trenner || it == '"' || it == '\n' || it == '\r' }) "\"" + t.replace("\"", "\"\"") + "\"" else t
 
-    private fun zahl(v: Double?, deutsch: Boolean): String {
+    private fun numberFrom(v: Double?, deutsch: Boolean): String {
         if (v == null || !v.isFinite()) return ""
         val t = if (kotlin.math.abs(v) >= 1000) kotlin.math.round(v).toLong().toString() else (kotlin.math.round(v * 100) / 100.0).toString()
         return t.removeSuffix(".0").let { if (deutsch) it.replace('.', ',') else it }
     }
 
     // value of a field for the file: multiples outside 0 to the upper limit stay empty
-    internal fun wert(d: Aktienfinder.Daten, f: Feld, jetzt: Long): Double? {
+    internal fun valueFor(d: Aktienfinder.Daten, f: Feld, jetzt: Long): Double? {
         // if the dividend is missing in the source, the cell stays empty (the search counts it as 0, the file must not)
         if (f == Feld.DIVIDENDE) return d.dividende?.takeIf { it.isFinite() && it >= 0.0 }
-        val v = FinderVorlagen.wert(d, f, jetzt)?.takeIf { it.isFinite() } ?: return null
+        val v = FinderVorlagen.valueFor(d, f, jetzt)?.takeIf { it.isFinite() } ?: return null
         if (f == Feld.BOERSENWERT) return v.takeIf { it > 0.0 }
         val grenze = OBERGRENZE[f] ?: return v
         if (!(v > 0.0 && v <= grenze)) return null
@@ -64,10 +64,10 @@ object FinderExport {
     const val MIN_ANTEIL_ERWARTET = 0.15
 
     // fields that stay: the mandatory fields (fields of the limits) always, the others only with enough filled rows
-    internal fun behalteneFelder(liste: List<Aktienfinder.Ergebnis>, felder: List<Feld>, pflicht: Set<Feld>, jetzt: Long): List<Feld> {
+    internal fun retainedFields(liste: List<Aktienfinder.Ergebnis>, felder: List<Feld>, pflicht: Set<Feld>, jetzt: Long): List<Feld> {
         if (liste.isEmpty()) return felder
         return felder.filter { f ->
-            f in pflicht || liste.count { wert(it.daten, f, jetzt) != null }.toDouble() / liste.size >= MIN_ABDECKUNG
+            f in pflicht || liste.count { valueFor(it.daten, f, jetzt) != null }.toDouble() / liste.size >= MIN_ABDECKUNG
         }
     }
 
@@ -81,16 +81,16 @@ object FinderExport {
         pflicht: Set<Feld>? = null, stand: String = "", standKopf: String = "", bom: Boolean = false, feldName: (Feld) -> String,
     ): String {
         val t = if (deutsch) ';' else ','
-        val bleiben = if (pflicht == null) felder else behalteneFelder(liste, felder, pflicht, jetzt)
+        val bleiben = if (pflicht == null) felder else retainedFields(liste, felder, pflicht, jetzt)
         val b = StringBuilder()
         if (bom) b.append('\uFEFF')
         val kopfzeile = kopf + bleiben.map { f -> feldName(f) + einheit(f).let { if (it.isBlank()) "" else " ($it)" } } + (if (standKopf.isBlank()) emptyList() else listOf(standKopf))
-        b.append(kopfzeile.joinToString(t.toString()) { zelle(it, t) }).append("\r\n")
+        b.append(kopfzeile.joinToString(t.toString()) { cellOf(it, t) }).append("\r\n")
         for (e in liste) {
             val d = e.daten
-            val zeile = listOf(d.symbol, d.name, d.land, branche(d.branche), zahl(e.gesamt, deutsch)) + bleiben.map { zahl(wert(d, it, jetzt), deutsch) } +
+            val zeile = listOf(d.symbol, d.name, d.land, branche(d.branche), numberFrom(e.gesamt, deutsch)) + bleiben.map { numberFrom(valueFor(d, it, jetzt), deutsch) } +
                 (if (standKopf.isBlank()) emptyList() else listOf(stand))
-            b.append(zeile.joinToString(t.toString()) { zelle(it, t) }).append("\r\n")
+            b.append(zeile.joinToString(t.toString()) { cellOf(it, t) }).append("\r\n")
         }
         return b.toString()
     }

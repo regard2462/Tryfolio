@@ -9,7 +9,7 @@ import org.junit.Test
 // Preview of dividend dates and quarterly figures in the Bewegungen (movements) tab (0.68)
 class Fassung068KalenderTest {
     @Test
-    fun dividendenVorschau() {
+    fun dividendPreview() {
         // seven securities without an entry in the directory, only ZZQD is owned
         val liste = ('A'..'G').map { c ->
             NasdaqKalender.Dividende(
@@ -18,28 +18,28 @@ class Fassung068KalenderTest {
             )
         }
         // without all, only the own ones remain
-        assertEquals(listOf("ZZQD"), NasdaqKalender.dividendenVorschau(liste, alle = false).map { it.symbol })
+        assertEquals(listOf("ZZQD"), NasdaqKalender.dividendPreview(liste, alle = false).map { it.symbol })
         // with all, five entries: own first, then by name
-        val fuenf = NasdaqKalender.dividendenVorschau(liste, alle = true)
+        val fuenf = NasdaqKalender.dividendPreview(liste, alle = true)
         assertTrue(fuenf.size == 5)
         assertEquals(listOf("ZZQD", "ZZQA", "ZZQB", "ZZQC", "ZZQE"), fuenf.map { it.symbol })
         // with a larger preview all seven
-        assertEquals(7, NasdaqKalender.dividendenVorschau(liste, alle = true, anzahl = 10).size)
+        assertEquals(7, NasdaqKalender.dividendPreview(liste, alle = true, anzahl = 10).size)
     }
 
     @Test
-    fun quartalszahlenVorschau() {
+    fun earningsPreview() {
         // seven securities without an entry in the directory, wert small for each, only ZZQA is owned
         val liste = ('A'..'G').mapIndexed { i, c ->
             val s = "ZZQ$c"
             Quartalszahlen.Termin(s, s, 1L, Quartalszahlen.Zeit.NACH, wert = (i + 1).toDouble(), eigen = c == 'A')
         }
         // without all, only the own ones remain
-        assertEquals(listOf("ZZQA"), Quartalszahlen.vorschau(liste, alle = false).map { it.symbol })
+        assertEquals(listOf("ZZQA"), Quartalszahlen.previewOf(liste, alle = false).map { it.symbol })
         // with all, five entries: own first, then by wert
         assertEquals(
             listOf("ZZQA", "ZZQG", "ZZQF", "ZZQE", "ZZQD"),
-            Quartalszahlen.vorschau(liste, alle = true).map { it.symbol },
+            Quartalszahlen.previewOf(liste, alle = true).map { it.symbol },
         )
     }
 }

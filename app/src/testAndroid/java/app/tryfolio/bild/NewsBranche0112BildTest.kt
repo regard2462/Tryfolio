@@ -6,11 +6,11 @@ import androidx.compose.ui.graphics.Color
 import app.tryfolio.i18n.NewsBranchenTexte
 import app.tryfolio.market.Rss
 import app.tryfolio.ui.EmptyHint
-import app.tryfolio.ui.NewsArtenLeiste
-import app.tryfolio.ui.NewsBranchenInhalt
-import app.tryfolio.ui.NewsZeile
-import app.tryfolio.ui.TeilZeile
-import app.tryfolio.ui.Trennlinie
+import app.tryfolio.ui.NewsKindBar
+import app.tryfolio.ui.NewsIndustryContent
+import app.tryfolio.ui.NewsRow
+import app.tryfolio.ui.PartRow
+import app.tryfolio.ui.SeparatorLine
 import org.junit.Test
 
 /*
@@ -33,16 +33,16 @@ class NewsBranche0112BildTest : BildTestBasis() {
     )
 
     @Test
-    fun newsMitBranche() {
-        aufnehmen("news_branche_oel", Varianten.barrierefrei) {
+    fun newsWithIndustry() {
+        capture("news_branche_oel", Varianten.barrierefrei) {
             Column {
-                NewsArtenLeiste(
+                NewsKindBar(
                     null, 0, onArt = {}, onKurs = {}, thema = null, onThema = {},
                     branche = "oel", brancheEintraege = liste, onBranche = {},
                 )
                 liste.forEachIndexed { i, x ->
-                    if (i > 0) Trennlinie()
-                    NewsZeile(
+                    if (i > 0) SeparatorLine()
+                    NewsRow(
                         x, art = null, artSymbol = null, artAenderung = null, themen = emptyList(), themaGewaehlt = null, onThema = {},
                         wichtig = false, gemerkt = false, linkFarbe = Color(0xFF3B82F6), onMerken = {}, zeitZeigen = true, onClick = {},
                     )
@@ -52,49 +52,49 @@ class NewsBranche0112BildTest : BildTestBasis() {
     }
 
     @Test
-    fun leeresThema() {
-        aufnehmen("news_branche_leer", Varianten.barrierefrei) {
+    fun emptyTopic() {
+        capture("news_branche_leer", Varianten.barrierefrei) {
             Column {
-                NewsArtenLeiste(
+                NewsKindBar(
                     null, 0, onArt = {}, onKurs = {}, thema = null, onThema = {},
                     branche = "quanten", brancheEintraege = emptyList(), onBranche = {},
                 )
-                EmptyHint(NewsBranchenTexte.t("bn.leer", app.tryfolio.ui.brancheName("quanten", app.tryfolio.i18n.I18n.lang == app.tryfolio.data.Lang.DE)))
+                EmptyHint(NewsBranchenTexte.t("bn.leer", app.tryfolio.ui.peerIndustryName("quanten", app.tryfolio.i18n.I18n.lang == app.tryfolio.data.Lang.DE)))
             }
         }
     }
 
     @Test
-    fun zeileNachrichtenInDenTrends() {
-        aufnehmen("trends_zeile_nachrichten", Varianten.barrierefrei) {
+    fun newsRowInTrends() {
+        capture("trends_zeile_nachrichten", Varianten.barrierefrei) {
             val grau = MaterialTheme.colorScheme.onSurfaceVariant
             Column {
-                TeilZeile(app.tryfolio.i18n.S.stocks, null, "13", grau, false) {}
-                TeilZeile(app.tryfolio.i18n.S.dbTitel, null, app.tryfolio.i18n.S.dbNeuAnzahl(5), MaterialTheme.colorScheme.primary, false) {}
-                TeilZeile(NewsBranchenTexte.t("bn.zeile"), null, "12", grau, false) {}
+                PartRow(app.tryfolio.i18n.S.stocks, null, "13", grau, false) {}
+                PartRow(app.tryfolio.i18n.S.dbTitel, null, app.tryfolio.i18n.S.dbNewCount(5), MaterialTheme.colorScheme.primary, false) {}
+                PartRow(NewsBranchenTexte.t("bn.zeile"), null, "12", grau, false) {}
             }
         }
     }
 
     @Test
-    fun zeileNachrichtenInDerBranchenphase() {
+    fun newsRowInIndustryPhase() {
         val tag = 86_400_000L
         val verlauf = (0 until 60).map { i -> (1_700_000_000_000L + i * tag) to (100.0 + i * 0.4 + (i % 7)) }
         val phase = app.tryfolio.engine.Marktphase.Phase(
             "XLE", app.tryfolio.engine.Marktphase.Art.BULLE, 1_700_000_000_000L + 10 * tag, -4.2, 38.0, false, 6.5, true, 1_700_000_000_000L + 20 * tag, 90.0, verlauf,
         )
-        aufnehmen("branchenphase_zeile_nachrichten", Varianten.barrierefrei) {
+        capture("branchenphase_zeile_nachrichten", Varianten.barrierefrei) {
             val grau = MaterialTheme.colorScheme.onSurfaceVariant
-            app.tryfolio.ui.MarktphaseZeile(phase, "Öl und Gas", true, {
-                TeilZeile(NewsBranchenTexte.t("bn.zeile"), null, "17", grau, false) {}
+            app.tryfolio.ui.MarketPhaseRow(phase, "Öl und Gas", true, {
+                PartRow(NewsBranchenTexte.t("bn.zeile"), null, "17", grau, false) {}
             }) {}
         }
     }
 
     @Test
-    fun auswahlBlatt() {
-        aufnehmen("news_branche_auswahl", Varianten.barrierefrei) {
-            NewsBranchenInhalt("oel", mapOf("oel" to 14, "banken" to 9, "halbleiter" to 21, "goldminen" to 3), {}, {})
+    fun selectionSheetScene() {
+        capture("news_branche_auswahl", Varianten.barrierefrei) {
+            NewsIndustryContent("oel", mapOf("oel" to 14, "banken" to 9, "halbleiter" to 21, "goldminen" to 3), {}, {})
         }
     }
 }

@@ -21,53 +21,53 @@ import java.io.File
 class GespeicherteNamenTest {
     private val schreiben = System.getenv("TRYFOLIO_NAMEN_SCHREIBEN") == "1"
 
-    private fun quellen(): File = listOf("app/src", "src", "../app/src").map(::File).first { File(it, "main/java/app/tryfolio").isDirectory }
+    private fun sourcesOf(): File = listOf("app/src", "src", "../app/src").map(::File).first { File(it, "main/java/app/tryfolio").isDirectory }
 
     // All class files of the app itself (directory or jar the Account class was loaded from)
-    private fun klassen(): List<String> {
+    private fun storedClassNames(): List<String> {
         val ort = File(Account::class.java.protectionDomain.codeSource.location.toURI())
         val namen = if (ort.isDirectory) ort.walkTopDown().filter { it.extension == "class" }.map { it.relativeTo(ort).invariantSeparatorsPath }.toList()
         else java.util.jar.JarFile(ort).use { j -> j.entries().asSequence().map { it.name }.filter { it.endsWith(".class") }.toList() }
         return namen.filter { it.startsWith("app/tryfolio/") }.map { it.removeSuffix(".class").replace('/', '.') }.sorted()
     }
 
-    private fun beschreibung(d: SerialDescriptor): String = when {
+    private fun tradeDescription(d: SerialDescriptor): String = when {
         d.kind == SerialKind.ENUM -> "enum[" + (0 until d.elementsCount).joinToString("|") { d.getElementName(it) } + "]"
         d.kind is PolymorphicKind -> "polymorph"
-        d.elementsCount > 0 && (d.serialName.startsWith("kotlin.collections")) -> d.serialName.substringAfterLast('.') + "<" + (0 until d.elementsCount).joinToString(",") { beschreibung(d.getElementDescriptor(it)) } + ">"
+        d.elementsCount > 0 && (d.serialName.startsWith("kotlin.collections")) -> d.serialName.substringAfterLast('.') + "<" + (0 until d.elementsCount).joinToString(",") { tradeDescription(d.getElementDescriptor(it)) } + ">"
         else -> d.serialName.removePrefix("kotlin.").removePrefix("app.tryfolio.").removeSuffix("?") + if (d.isNullable) "?" else ""
     }
 
     // One line per field: number of the class within its file name, field name, type, optional or not
-    private fun felder(): List<String> = klassen().filter { it.endsWith("\$\$serializer") }.flatMap { name ->
+    private fun fieldsOf(): List<String> = storedClassNames().filter { it.endsWith("\$\$serializer") }.flatMap { name ->
         val typ = Class.forName(name)
         val d = (typ.getField("INSTANCE").get(null) as KSerializer<*>).descriptor
         val klasse = name.removeSuffix("\$\$serializer").removePrefix("app.tryfolio.")
-        (0 until d.elementsCount).map { i -> "$klasse ${d.getElementName(i)}: ${beschreibung(d.getElementDescriptor(i))}${if (d.isElementOptional(i)) " optional" else ""}" }
+        (0 until d.elementsCount).map { i -> "$klasse ${d.getElementName(i)}: ${tradeDescription(d.getElementDescriptor(i))}${if (d.isElementOptional(i)) " optional" else ""}" }
     }
 
     // Constants of the enums that the code reads back by name (valueOf), for example in the settings
-    private fun aufzaehlungen(): List<String> {
+    private fun enumerations(): List<String> {
         val gelesen = HashSet<String>()
         val muster = Regex("([A-Z]\\w+)(?:\\.valueOf\\(|\\.entries\\.(?:firstOrNull|find|first) \\{ it\\.name)")
-        for (ordner in listOf("main/java", "android/java").map { File(quellen(), it) }) if (ordner.isDirectory)
+        for (ordner in listOf("main/java", "android/java").map { File(sourcesOf(), it) }) if (ordner.isDirectory)
             ordner.walkTopDown().filter { it.extension == "kt" }.forEach { f -> muster.findAll(f.readText()).forEach { gelesen += it.groupValues[1] } }
-        return klassen().filter { it.substringAfterLast('.').substringAfterLast('$') in gelesen }.mapNotNull { name ->
+        return storedClassNames().filter { it.substringAfterLast('.').substringAfterLast('$') in gelesen }.mapNotNull { name ->
             val c = Class.forName(name, false, javaClass.classLoader)
             if (!c.isEnum) null else name.removePrefix("app.tryfolio.") + ": " + c.enumConstants.joinToString("|") { (it as Enum<*>).name }
         }
     }
 
     // Keys of the preferences files
-    private fun schluessel(): List<String> {
+    private fun keyOf(): List<String> {
         val muster = Regex("PreferencesKey\\(\\s*\"([^\"]+)\"")
-        return File(quellen(), "main/java").walkTopDown().filter { it.extension == "kt" }
+        return File(sourcesOf(), "main/java").walkTopDown().filter { it.extension == "kt" }
             .flatMap { f -> muster.findAll(f.readText()).map { it.groupValues[1] } }.distinct().sorted().toList()
     }
 
-    private fun pruefen(datei: String, jetzt: List<String>) {
+    private fun verify(datei: String, jetzt: List<String>) {
         assertTrue("nothing found for $datei", jetzt.size > 20)
-        val f = File(quellen(), "test/resources/namen/$datei")
+        val f = File(sourcesOf(), "test/resources/namen/$datei")
         if (schreiben) { f.parentFile.mkdirs(); f.writeText(jetzt.joinToString("\n", postfix = "\n")); return }
         val bekannt = f.readLines().filter { it.isNotBlank() }
         val fehlt = bekannt.toSet() - jetzt.toSet()
@@ -75,9 +75,9 @@ class GespeicherteNamenTest {
         assertEquals("$datei: new entries, please record them", emptyList<String>(), jetzt - bekannt.toSet())
     }
 
-    @Test fun felderDerGespeichertenTypen() = pruefen("felder.txt", felder())
+    @Test fun fieldsOfStoredTypes() = verify("felder.txt", fieldsOf())
 
-    @Test fun werteDerAufzaehlungen() = pruefen("aufzaehlungen.txt", aufzaehlungen())
+    @Test fun valuesOfEnumerations() = verify("aufzaehlungen.txt", enumerations())
 
-    @Test fun schluesselDerEinstellungen() = pruefen("einstellungen.txt", schluessel())
+    @Test fun settingsKeys() = verify("einstellungen.txt", keyOf())
 }

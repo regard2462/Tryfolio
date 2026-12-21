@@ -19,14 +19,14 @@ import kotlin.math.sqrt
 //    Minus Junk", Review of Accounting Studies 24 (2019), https://papers.ssrn.com/abstract=2312432); simplified version.
 object Scores090 {
 
-    private fun teil(a: Double?, b: Double?): Double? = if (a != null && b != null && b > 0.0 && a.isFinite() && b.isFinite()) a / b else null
-    private fun pos(x: Double?): Double? = x?.takeIf { it.isFinite() && it > 0.0 }
+    private fun partOf(a: Double?, b: Double?): Double? = if (a != null && b != null && b > 0.0 && a.isFinite() && b.isFinite()) a / b else null
+    private fun positionOrValue(x: Double?): Double? = x?.takeIf { it.isFinite() && it > 0.0 }
 
     // ------------------------------------------------------------ Gross Profitability
 
     // Gross profit divided by total assets of the year as a ratio (0,2 = 20 %); null without gross profit (financials carry none)
     // or without positive total assets. Novy-Marx divides by the assets at year end.
-    fun grossProfitability(j: Qualitaet.Jahr): Double? = teil(j.bruttogewinn, j.bilanzsumme)
+    fun grossProfitability(j: Qualitaet.Jahr): Double? = partOf(j.bruttogewinn, j.bilanzsumme)
 
     // ------------------------------------------------------------ Altman EM score
 
@@ -38,7 +38,7 @@ object Scores090 {
 
     data class AltmanEm(val z: Double, val zone: Qualitaet.Zone)
 
-    fun zoneEm(z: Double): Qualitaet.Zone = when {
+    fun emZone(z: Double): Qualitaet.Zone = when {
         z > EM_SICHER -> Qualitaet.Zone.SICHER
         z >= EM_GEFAEHRDET -> Qualitaet.Zone.GRAU
         else -> Qualitaet.Zone.GEFAEHRDET
@@ -49,9 +49,9 @@ object Scores090 {
     fun altmanEm(jRoh: Qualitaet.Jahr): AltmanEm? {
         val a = Qualitaet.altman(jRoh, null, Qualitaet.Fassung.ANDERE) ?: return null
         val z = a.z + EM_KONSTANTE
-        val zone = zoneEm(z)
-        val j = Qualitaet.einheitBereinigt(listOf(jRoh)).first()
-        return AltmanEm(z, if (zone == Qualitaet.Zone.GEFAEHRDET && Qualitaet.istBuybackBluechip(j)) Qualitaet.Zone.GRAU else zone)
+        val zone = emZone(z)
+        val j = Qualitaet.unitCorrected(listOf(jRoh)).first()
+        return AltmanEm(z, if (zone == Qualitaet.Zone.GEFAEHRDET && Qualitaet.isBuybackBluechip(j)) Qualitaet.Zone.GRAU else zone)
     }
 
     // ------------------------------------------------------------ Montier C score
@@ -75,34 +75,34 @@ object Scores090 {
             val auffaellig: Boolean get() = punkte >= AUFFAELLIG_AB
         }
 
-        private fun mehr(a: Double?, b: Double?): Boolean? = if (a != null && b != null) a > b else null
+        private fun isMoreThan(a: Double?, b: Double?): Boolean? = if (a != null && b != null) a > b else null
 
         // Latest year against the previous year (oldest first); null with fewer than two years or fewer than MIN_GEPRUEFT signals.
-        fun berechne(jahreRoh: List<Qualitaet.Jahr>): Ergebnis? {
-            val jahre = Qualitaet.einheitBereinigt(jahreRoh)
+        fun computeFrom(jahreRoh: List<Qualitaet.Jahr>): Ergebnis? {
+            val jahre = Qualitaet.unitCorrected(jahreRoh)
             if (jahre.size < 2) return null
             val j = jahre[jahre.size - 1]
             val v = jahre[jahre.size - 2]
             // 1. Gap between earnings and operating cash flow, per total assets, grows
-            fun luecke(x: Qualitaet.Jahr): Double? = if (x.nettogewinn != null && x.cashflow != null) teil(x.nettogewinn - x.cashflow, x.bilanzsumme) else null
+            fun gapIn(x: Qualitaet.Jahr): Double? = if (x.nettogewinn != null && x.cashflow != null) partOf(x.nettogewinn - x.cashflow, x.bilanzsumme) else null
             // 2. Days sales outstanding (receivables divided by revenue times 365)
-            fun dso(x: Qualitaet.Jahr): Double? = teil(x.forderungen, x.umsatz)?.times(365.0)
+            fun dso(x: Qualitaet.Jahr): Double? = partOf(x.forderungen, x.umsatz)?.times(365.0)
             // 3. Inventory days (inventories divided by cost of goods sold times 365; without gross profit revenue applies)
             fun dsi(x: Qualitaet.Jahr): Double? {
                 val kosten = if (x.umsatz != null && x.bruttogewinn != null) x.umsatz - x.bruttogewinn else x.umsatz
-                return teil(x.vorraete, kosten)?.times(365.0)
+                return partOf(x.vorraete, kosten)?.times(365.0)
             }
             // 4. Other current assets per revenue
-            fun sonst(x: Qualitaet.Jahr): Double? = teil(x.sonstigesUmlauf, x.umsatz)
+            fun sonst(x: Qualitaet.Jahr): Double? = partOf(x.sonstigesUmlauf, x.umsatz)
             // 5. Depreciation per property, plant and equipment before depreciation: a decline is the signal
-            fun abschr(x: Qualitaet.Jahr): Double? = teil(x.abschreibungen?.takeIf { it >= 0.0 }, x.sachanlagenBrutto)
-            val wachstum = teil(j.bilanzsumme, v.bilanzsumme)?.minus(1.0)
+            fun depreciationRate(x: Qualitaet.Jahr): Double? = partOf(x.abschreibungen?.takeIf { it >= 0.0 }, x.sachanlagenBrutto)
+            val wachstum = partOf(j.bilanzsumme, v.bilanzsumme)?.minus(1.0)
             val signale = linkedMapOf(
-                Signal.ERTRAG_CASHFLOW to mehr(luecke(j), luecke(v)),
-                Signal.FORDERUNGSTAGE to mehr(dso(j), dso(v)),
-                Signal.VORRATSTAGE to mehr(dsi(j), dsi(v)),
-                Signal.SONSTIGES_UMLAUF to mehr(sonst(j), sonst(v)),
-                Signal.ABSCHREIBUNG to mehr(abschr(v), abschr(j)),
+                Signal.ERTRAG_CASHFLOW to isMoreThan(gapIn(j), gapIn(v)),
+                Signal.FORDERUNGSTAGE to isMoreThan(dso(j), dso(v)),
+                Signal.VORRATSTAGE to isMoreThan(dsi(j), dsi(v)),
+                Signal.SONSTIGES_UMLAUF to isMoreThan(sonst(j), sonst(v)),
+                Signal.ABSCHREIBUNG to isMoreThan(depreciationRate(v), depreciationRate(j)),
                 Signal.VERMOEGENSWACHSTUM to wachstum?.let { it > VERMOEGENSWACHSTUM_HOCH + 1e-9 },
             )
             val e = Ergebnis(j.ende, v.ende, signale)
@@ -134,33 +134,33 @@ object Scores090 {
     // Minimum number of years for the dispersion of return (Mohanram: five, Yahoo delivers four) and of growth (three changes).
     const val STREUUNG_MIN_JAHRE = 4
 
-    private fun streuung(w: List<Double>): Double? {
+    private fun dispersionOf(w: List<Double>): Double? {
         if (w.size < 2) return null
         val m = w.average()
         return sqrt(w.sumOf { (it - m) * (it - m) } / (w.size - 1))
     }
 
-    fun roh(jahreRoh: List<Qualitaet.Jahr>): Roh? {
-        val jahre = Qualitaet.einheitBereinigt(jahreRoh)
+    fun rawForm(jahreRoh: List<Qualitaet.Jahr>): Roh? {
+        val jahre = Qualitaet.unitCorrected(jahreRoh)
         val j = jahre.lastOrNull() ?: return null
-        val roaReihe = jahre.mapNotNull { teil(it.nettogewinn, it.bilanzsumme) }
-        val wachstum = jahre.zipWithNext().mapNotNull { (a, b) -> if (pos(a.umsatz) != null && pos(b.umsatz) != null) b.umsatz!! / a.umsatz!! - 1.0 else null }
+        val roaReihe = jahre.mapNotNull { partOf(it.nettogewinn, it.bilanzsumme) }
+        val wachstum = jahre.zipWithNext().mapNotNull { (a, b) -> if (positionOrValue(a.umsatz) != null && positionOrValue(b.umsatz) != null) b.umsatz!! / a.umsatz!! - 1.0 else null }
         val gpReihe = jahre.mapNotNull { grossProfitability(it) }
         val ersterGp = jahre.firstOrNull()?.let { grossProfitability(it) }
         val letzterGp = grossProfitability(j)
-        val ausschuettung = if (j.dividenden == null && j.rueckkauf == null) null else teil((j.dividenden ?: 0.0) + (j.rueckkauf ?: 0.0), j.bilanzsumme)
+        val ausschuettung = if (j.dividenden == null && j.rueckkauf == null) null else partOf((j.dividenden ?: 0.0) + (j.rueckkauf ?: 0.0), j.bilanzsumme)
         return Roh(
-            roa = teil(j.nettogewinn, j.bilanzsumme),
-            cashflowRoa = teil(j.cashflow, j.bilanzsumme),
+            roa = partOf(j.nettogewinn, j.bilanzsumme),
+            cashflowRoa = partOf(j.cashflow, j.bilanzsumme),
             cashflowUeberGewinn = if (j.cashflow != null && j.nettogewinn != null) j.cashflow > j.nettogewinn else null,
-            roaStreuung = if (jahre.size >= STREUUNG_MIN_JAHRE && roaReihe.size >= STREUUNG_MIN_JAHRE) streuung(roaReihe) else null,
-            umsatzStreuung = if (jahre.size >= STREUUNG_MIN_JAHRE && wachstum.size >= STREUUNG_MIN_JAHRE - 1) streuung(wachstum) else null,
-            forschung = teil(j.forschung, j.bilanzsumme),
-            capex = teil(j.capex?.let { abs(it) }, j.bilanzsumme),
-            werbung = teil(j.werbung, j.bilanzsumme),
+            roaStreuung = if (jahre.size >= STREUUNG_MIN_JAHRE && roaReihe.size >= STREUUNG_MIN_JAHRE) dispersionOf(roaReihe) else null,
+            umsatzStreuung = if (jahre.size >= STREUUNG_MIN_JAHRE && wachstum.size >= STREUUNG_MIN_JAHRE - 1) dispersionOf(wachstum) else null,
+            forschung = partOf(j.forschung, j.bilanzsumme),
+            capex = partOf(j.capex?.let { abs(it) }, j.bilanzsumme),
+            werbung = partOf(j.werbung, j.bilanzsumme),
             grossProfit = letzterGp,
             grossProfitWandel = if (gpReihe.size >= 2 && ersterGp != null && letzterGp != null && jahre.size >= 2) letzterGp - ersterGp else null,
-            schuldenQuote = teil(j.verbindlichkeiten, j.bilanzsumme),
+            schuldenQuote = partOf(j.verbindlichkeiten, j.bilanzsumme),
             ausschuettung = ausschuettung,
         )
     }
@@ -168,22 +168,22 @@ object Scores090 {
     // ------------------------------------------------------------ Fields for the finder templates
 
     // Only annual statements that are not older than FinderRaster.FRISCH_TAGE. mitFeldern: the fetch requested debt and
-    // cash (as FinderRaster.bilanzWerte). boersenwert in the reporting currency.
+    // cash (as FinderRaster.balanceSheetValues). boersenwert in the reporting currency.
     //  - EV_EBITDA: enterprise value (market cap plus debt minus cash) divided by EBIT plus depreciation and amortization, only with positive EBITDA.
     //  - SHAREHOLDER_YIELD: dividends paid plus buybacks of the year in percent of market cap (O'Shaughnessy: dividend
     //    and buyback yield). If one of the two items is missing, it counts as zero; if both are missing, the value is missing.
     //  - BAZIN_RENDITE: average dividend paid of the available years (Bazin takes five, Yahoo delivers four; at least three)
     //    in percent of today's market cap (approximation of dividend per share divided by price).
     //  - UMSATZ_WACHSTUM: revenue growth per year over the span (past growth of the Lakonishok template).
-    fun bilanzWerte(jahreRoh: List<Qualitaet.Jahr>, boersenwert: Double?, mitFeldern: Boolean, jetzt: Long = System.currentTimeMillis()): Map<FinderVorlagen.Feld, Double> {
-        val jahre = Qualitaet.einheitBereinigt(jahreRoh, boersenwert)
+    fun balanceSheetValues(jahreRoh: List<Qualitaet.Jahr>, boersenwert: Double?, mitFeldern: Boolean, jetzt: Long = System.currentTimeMillis()): Map<FinderVorlagen.Feld, Double> {
+        val jahre = Qualitaet.unitCorrected(jahreRoh, boersenwert)
         val j = jahre.lastOrNull() ?: return emptyMap()
-        val ende = Historie078.datum(j.ende) ?: return emptyMap()
+        val ende = Historie078.dateOf(j.ende) ?: return emptyMap()
         if (jetzt / 86_400_000L - ende > FinderRaster.FRISCH_TAGE) return emptyMap()
         val aus = HashMap<FinderVorlagen.Feld, Double>()
-        fun setze(f: FinderVorlagen.Feld, v: Double?) { if (v != null && v.isFinite()) aus[f] = v }
-        val mv = pos(boersenwert)
-        setze(FinderVorlagen.Feld.GP_BILANZ, grossProfitability(j)?.times(100.0))
+        fun setValueOf(f: FinderVorlagen.Feld, v: Double?) { if (v != null && v.isFinite()) aus[f] = v }
+        val mv = positionOrValue(boersenwert)
+        setValueOf(FinderVorlagen.Feld.GP_BILANZ, grossProfitability(j)?.times(100.0))
         if (mv != null && mitFeldern) {
             val kasse = j.kasse
             val ebit = j.ebit
@@ -191,18 +191,18 @@ object Scores090 {
             if (kasse != null && ebit != null && abschr != null) {
                 val ev = mv + (j.gesamtschulden ?: 0.0) - kasse
                 val ebitda = ebit + abschr
-                if (ev > 0.0 && ebitda > 0.0) setze(FinderVorlagen.Feld.EV_EBITDA, ev / ebitda)
+                if (ev > 0.0 && ebitda > 0.0) setValueOf(FinderVorlagen.Feld.EV_EBITDA, ev / ebitda)
             }
         }
         if (mv != null && (j.dividenden != null || j.rueckkauf != null)) {
-            setze(FinderVorlagen.Feld.SHAREHOLDER_YIELD, ((j.dividenden ?: 0.0) + (j.rueckkauf ?: 0.0)) / mv * 100.0)
+            setValueOf(FinderVorlagen.Feld.SHAREHOLDER_YIELD, ((j.dividenden ?: 0.0) + (j.rueckkauf ?: 0.0)) / mv * 100.0)
         }
         val div = jahre.mapNotNull { it.dividenden }
-        if (mv != null && div.size >= BAZIN_MIN_JAHRE) setze(FinderVorlagen.Feld.BAZIN_RENDITE, div.average() / mv * 100.0)
+        if (mv != null && div.size >= BAZIN_MIN_JAHRE) setValueOf(FinderVorlagen.Feld.BAZIN_RENDITE, div.average() / mv * 100.0)
         val erster = jahre.first()
         val spanne = jahre.size - 1
-        if (spanne >= 1 && pos(erster.umsatz) != null && pos(j.umsatz) != null) {
-            setze(FinderVorlagen.Feld.UMSATZ_WACHSTUM, (Math.pow(j.umsatz!! / erster.umsatz!!, 1.0 / spanne) - 1.0) * 100.0)
+        if (spanne >= 1 && positionOrValue(erster.umsatz) != null && positionOrValue(j.umsatz) != null) {
+            setValueOf(FinderVorlagen.Feld.UMSATZ_WACHSTUM, (Math.pow(j.umsatz!! / erster.umsatz!!, 1.0 / spanne) - 1.0) * 100.0)
         }
         return aus
     }
@@ -233,7 +233,7 @@ object Scores090 {
         }
 
         // Lower limit of P/B for applicability in this list
-        fun kbvGrenze(kbvListe: List<Double>): Double {
+        fun pbLimit(kbvListe: List<Double>): Double {
             val s = kbvListe.filter { it.isFinite() && it > 0.0 }.sorted()
             if (s.size < KBV_LISTE_MIN) return KBV_FEST
             val n = Math.ceil(s.size * KBV_ANTEIL - 1e-9).toInt().coerceIn(1, s.size)
@@ -241,13 +241,13 @@ object Scores090 {
         }
 
         // Points of a stock against the medians of its group. median(feld) returns the median of the group or null.
-        fun bewerten(r: Roh, median: (Feld) -> Double?): Ergebnis? {
-            fun ueber(x: Double?, f: Feld): Boolean? { val m = median(f); return if (x != null && m != null) x > m else null }
+        fun assess(r: Roh, median: (Feld) -> Double?): Ergebnis? {
+            fun isAboveLimit(x: Double?, f: Feld): Boolean? { val m = median(f); return if (x != null && m != null) x > m else null }
             fun unter(x: Double?, f: Feld): Boolean? { val m = median(f); return if (x != null && m != null) x < m else null }
             val s = listOf(
-                ueber(r.roa, Feld.ROA), ueber(r.cashflowRoa, Feld.CASHFLOW_ROA), r.cashflowUeberGewinn,
+                isAboveLimit(r.roa, Feld.ROA), isAboveLimit(r.cashflowRoa, Feld.CASHFLOW_ROA), r.cashflowUeberGewinn,
                 unter(r.roaStreuung, Feld.ROA_STREUUNG), unter(r.umsatzStreuung, Feld.UMSATZ_STREUUNG),
-                ueber(r.forschung, Feld.FORSCHUNG), ueber(r.capex, Feld.CAPEX), ueber(r.werbung, Feld.WERBUNG),
+                isAboveLimit(r.forschung, Feld.FORSCHUNG), isAboveLimit(r.capex, Feld.CAPEX), isAboveLimit(r.werbung, Feld.WERBUNG),
             )
             val geprueft = s.count { it != null }
             if (geprueft < MIN_GEPRUEFT) return null
@@ -256,7 +256,7 @@ object Scores090 {
 
         enum class Feld { ROA, CASHFLOW_ROA, ROA_STREUUNG, UMSATZ_STREUUNG, FORSCHUNG, CAPEX, WERBUNG }
 
-        fun wert(r: Roh, f: Feld): Double? = when (f) {
+        fun valueFor(r: Roh, f: Feld): Double? = when (f) {
             Feld.ROA -> r.roa
             Feld.CASHFLOW_ROA -> r.cashflowRoa
             Feld.ROA_STREUUNG -> r.roaStreuung
@@ -278,7 +278,7 @@ object Scores090 {
             GROSS_PROFIT(true), ROA(true), CASHFLOW_ROA(true), WANDEL(true), SCHULDEN(false), STREUUNG(false), AUSSCHUETTUNG(true)
         }
 
-        fun wert(r: Roh, b: Baustein): Double? = when (b) {
+        fun valueFor(r: Roh, b: Baustein): Double? = when (b) {
             Baustein.GROSS_PROFIT -> r.grossProfit
             Baustein.ROA -> r.roa
             Baustein.CASHFLOW_ROA -> r.cashflowRoa
@@ -289,8 +289,8 @@ object Scores090 {
         }
 
         // Mean of the percentiles (0 to 100, higher is better); perzentil(baustein, wert) returns the percentile in the stock's group.
-        fun mittel(r: Roh, perzentil: (Baustein, Double) -> Double?): Double? {
-            val ps = Baustein.entries.mapNotNull { b -> wert(r, b)?.let { perzentil(b, it) } }
+        fun meanOf(r: Roh, perzentil: (Baustein, Double) -> Double?): Double? {
+            val ps = Baustein.entries.mapNotNull { b -> valueFor(r, b)?.let { perzentil(b, it) } }
             return if (ps.size >= MIN_BAUSTEINE) ps.average() else null
         }
     }
@@ -302,37 +302,37 @@ object Scores090 {
 
     // Sets Mohanram G score and QMJ light in the scores of every stock of the list, measured against industry, sector and market of the list.
     // Stocks without raw values remain unchanged.
-    fun listenScores(liste: List<Aktienfinder.Daten>): List<Aktienfinder.Daten> {
+    fun scoreList(liste: List<Aktienfinder.Daten>): List<Aktienfinder.Daten> {
         if (liste.none { it.scores.roh090 != null }) return liste
         val mitRoh = liste.filter { it.scores.roh090 != null }
-        fun gruppeVon(d: Aktienfinder.Daten, ebene: Int): String = when (ebene) {
+        fun moodGroupOf(d: Aktienfinder.Daten, ebene: Int): String = when (ebene) {
             0 -> d.branche
-            1 -> Faktornoten.sektorVon(d.branche, d.sektor)
+            1 -> Faktornoten.sectorFor(d.branche, d.sektor)
             else -> ""
         }
         // Sorted values per (metric, level, group)
         val cache = HashMap<Triple<String, Int, String>, DoubleArray>()
         fun sortiert(name: String, wert: (Roh) -> Double?, ebene: Int, gruppe: String): DoubleArray = cache.getOrPut(Triple(name, ebene, gruppe)) {
-            mitRoh.filter { ebene == 2 || gruppeVon(it, ebene) == gruppe }.mapNotNull { wert(it.scores.roh090!!)?.takeIf { v -> v.isFinite() } }.toDoubleArray().also { it.sort() }
+            mitRoh.filter { ebene == 2 || moodGroupOf(it, ebene) == gruppe }.mapNotNull { wert(it.scores.roh090!!)?.takeIf { v -> v.isFinite() } }.toDoubleArray().also { it.sort() }
         }
         // First level with enough values
-        fun gruppe(d: Aktienfinder.Daten, name: String, wert: (Roh) -> Double?): DoubleArray {
+        fun groupFor(d: Aktienfinder.Daten, name: String, wert: (Roh) -> Double?): DoubleArray {
             for (e in 0..1) {
-                val g = gruppeVon(d, e)
+                val g = moodGroupOf(d, e)
                 if (g.isBlank()) continue
                 val s = sortiert(name, wert, e, g)
                 if (s.size >= MohanramG.MIN_GRUPPE) return s
             }
             return sortiert(name, wert, 2, "")
         }
-        val kbvGrenze = MohanramG.kbvGrenze(liste.mapNotNull { it.kbv })
+        val kbvGrenze = MohanramG.pbLimit(liste.mapNotNull { it.kbv })
         return liste.map { d ->
             val r = d.scores.roh090 ?: return@map d
             val anwendbar = d.kbv != null && d.kbv > 0.0 && d.kbv >= kbvGrenze
-            val g = if (!anwendbar) null else MohanramG.bewerten(r) { f -> median(gruppe(d, "g." + f.name) { x -> MohanramG.wert(x, f) }) }
-            val q = Qmj.mittel(r) { b, w ->
-                val s = gruppe(d, "q." + b.name) { x -> Qmj.wert(x, b) }
-                if (s.size < MohanramG.MIN_GRUPPE) null else Faktornoten.perzentil(w, s, b.hoeherBesser)
+            val g = if (!anwendbar) null else MohanramG.assess(r) { f -> median(groupFor(d, "g." + f.name) { x -> MohanramG.valueFor(x, f) }) }
+            val q = Qmj.meanOf(r) { b, w ->
+                val s = groupFor(d, "q." + b.name) { x -> Qmj.valueFor(x, b) }
+                if (s.size < MohanramG.MIN_GRUPPE) null else Faktornoten.percentileOf(w, s, b.hoeherBesser)
             }
             d.copy(scores = d.scores.copy(gScore = g, gAnwendbar = anwendbar, qmj = q))
         }

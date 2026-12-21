@@ -28,50 +28,50 @@ private const val ERSTE_SEITE_FRIST_MS = 30_000L
 // In stages (0.88): first the posts of the first archive page with the stored revenue, then the further pages, finally the
 // reports that have to be fetched first. Each stage goes to zwischen, so that the factor „Beiträge des Präsidenten“ is there after a few
 // seconds and not only after fetching the reports.
-internal suspend fun politikLaden(
+internal suspend fun loadPolitics(
     state: AppState, bestand: List<Bestand>, namen: Map<String, Pair<String, String>>, zwischen: (PolitikStand) -> Unit = {},
 ): PolitikStand? = withContext(Dispatchers.Default) {
     val heute = LocalDate.now().toEpochDay()
-    val namenZuA2 = UmsatzLaender0912.namenZuA2(namen)
-    val kennung = SecInsider.kennung(state.settingsFlow.value.secKontakt)
+    val namenZuA2 = UmsatzLaender0912.namesToA2(namen)
+    val kennung = SecInsider.identifierOf(state.settingsFlow.value.secKontakt)
     val umsatz = LinkedHashMap<String, Pair<Int, Map<String, Double>>>()
     val gross = bestand.sortedByDescending { it.gewicht }.take(MAX_WERTE)
     // Companies a post can mention: name as in TruthNews.firmen or the ticker (dollar sign in the post)
-    val firmenListe = TruthNews.firmen()
+    val firmenListe = TruthNews.companiesOf()
     val firmen = HashMap<String, MutableList<String>>()
     for (b in bestand) {
         val s = b.wert.symbol
         Symbols.find(s)?.name?.trim()?.takeIf { it in firmenListe }?.let { firmen.getOrPut(it) { ArrayList() } += s }
-        app.tryfolio.engine.ChartEreignisseZusatz.kuerzelFuerBeitraege(s)?.let { firmen.getOrPut(it) { ArrayList() } += s }
+        app.tryfolio.engine.ChartEreignisseZusatz.tickerForPosts(s)?.let { firmen.getOrPut(it) { ArrayList() } += s }
     }
-    fun baue(beitraege: List<app.tryfolio.market.TruthArchiv.Beitrag>): PolitikStand? {
+    fun buildBackup(beitraege: List<app.tryfolio.market.TruthArchiv.Beitrag>): PolitikStand? {
         val eingabe = PolitikWirkung0912.Eingabe(
-            posts = beitraege.map { PolitikWirkung0912.Post(nyTagVon(it.zeit), it.text, it.link) }, heute = heute, laenderNamen = namenZuA2,
+            posts = beitraege.map { PolitikWirkung0912.Post(newYorkEpochDay(it.zeit), it.text, it.link) }, heute = heute, laenderNamen = namenZuA2,
             landName = { a2, de -> namen[a2]?.let { if (de) it.first else it.second } ?: a2 },
             firmen = firmen, umsatz = umsatz.toMap(),
             datum = { tag, _ -> Fmt.date(LocalDate.ofEpochDay(tag).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()) },
             firmenListe = firmenListe,
         )
-        val erg = PolitikWirkung0912.aufbauen(eingabe)
+        val erg = PolitikWirkung0912.buildIndex(eingabe)
         return if (erg.leer && umsatz.isEmpty()) null else PolitikStand(erg, umsatz.toMap())
     }
-    fun aufnehmen(b: Bestand, e: app.tryfolio.market.Firmenberichte.Ergebnis?) {
+    fun capture(b: Bestand, e: app.tryfolio.market.Firmenberichte.Ergebnis?) {
         val bericht = e?.takeIf { it.status == SecBericht.Status.OK }?.bericht ?: return
-        val a = UmsatzLaender0912.anteile(bericht.regionen, bericht.regionenStatus, b.wert.sitz, namenZuA2)
+        val a = UmsatzLaender0912.sharesOf(bericht.regionen, bericht.regionenStatus, b.wert.sitz, namenZuA2)
         if (a.isNotEmpty()) umsatz[b.wert.symbol] = bericht.jahr to a
     }
     // Stage 1: stored reports and the first archive page
     val fehlen = ArrayList<Bestand>()
     for (b in gross) {
-        val e = runCatching { state.firmenberichte.gespeichert(b.wert.symbol) }.getOrNull()
-        if (e == null) fehlen += b else aufnehmen(b, e)
+        val e = runCatching { state.firmenberichte.storedValue(b.wert.symbol) }.getOrNull()
+        if (e == null) fehlen += b else capture(b, e)
     }
     val erste = withTimeoutOrNull(ERSTE_SEITE_FRIST_MS) { runCatching { state.copy?.truth() }.getOrNull() }.orEmpty().filter { !it.geloescht }
-    var stand = baue(erste)
+    var stand = buildBackup(erste)
     stand?.let(zwischen)
     // Stage 2: further archive pages (the first is in the archive's cache)
-    val posts = truthBeitraege(state).ifEmpty { erste }
-    if (posts.size != erste.size) { stand = baue(posts); stand?.let(zwischen) }
+    val posts = truthPosts(state).ifEmpty { erste }
+    if (posts.size != erste.size) { stand = buildBackup(posts); stand?.let(zwischen) }
     // Stage 3: missing reports, at most BERICHTE_NEU, one notification per report
     if (kennung != null) {
         var neu = 0
@@ -79,10 +79,10 @@ internal suspend fun politikLaden(
             if (neu >= BERICHTE_NEU) break
             if (!SecRueckfall.US_KUERZEL.matches(b.wert.symbol)) continue
             neu++
-            val e = withTimeoutOrNull(BERICHT_FRIST_MS) { runCatching { state.firmenberichte.laden(b.wert.symbol, b.name, true, state.isinFor(b.wert.symbol)) }.getOrNull() }
+            val e = withTimeoutOrNull(BERICHT_FRIST_MS) { runCatching { state.firmenberichte.loadFrom(b.wert.symbol, b.name, true, state.isinFor(b.wert.symbol)) }.getOrNull() }
             val vorher = umsatz.size
-            aufnehmen(b, e)
-            if (umsatz.size != vorher) { stand = baue(posts); stand?.let(zwischen) }
+            capture(b, e)
+            if (umsatz.size != vorher) { stand = buildBackup(posts); stand?.let(zwischen) }
         }
     }
     stand

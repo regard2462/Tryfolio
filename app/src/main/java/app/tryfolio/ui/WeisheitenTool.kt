@@ -53,10 +53,10 @@ import kotlinx.coroutines.withContext
 // expanded origin, test with numbers and graphic. Numbers from engine/Weisheiten.kt (bundled evaluation of the
 // daily series of the S&P 500); the app computes the diversification from the annual series of the market history.
 
-internal fun weisheitText(key: String, vararg w: String): String = WeisheitenTexte.text(I18n.lang == Lang.DE, key, w.toList())
+internal fun wisdomText(key: String, vararg w: String): String = WeisheitenTexte.text(I18n.lang == Lang.DE, key, w.toList())
 
 // Value of a metric according to the file's format code (n0 n1 number, p0 p1 p2 percent, s0 s1 s2 percent with sign, y year)
-internal fun weisheitWert(v: Double, code: String): String = when (code) {
+internal fun wisdomValue(v: Double, code: String): String = when (code) {
     "n0" -> Fmt.num(v, 0)
     "n1" -> Fmt.num(v, 1)
     "p0" -> Fmt.pct(v, 0)
@@ -70,28 +70,28 @@ internal fun weisheitWert(v: Double, code: String): String = when (code) {
 }
 
 // Metrics of a card as texts in the order of the placeholders
-internal fun weisheitZahlen(k: Karte): Array<String> {
+internal fun wisdomNumbers(k: Karte): Array<String> {
     val codes = k.f.split(",")
-    return Array(k.z.size) { i -> weisheitWert(k.z[i], codes.getOrElse(i) { "n1" }) }
+    return Array(k.z.size) { i -> wisdomValue(k.z[i], codes.getOrElse(i) { "n1" }) }
 }
 
 // start: card that is expanded and scrolled into view (link from the outlook); onBack: as its own page with back arrow
 // and swipe down to dismiss (route weisheit/<Karte>)
 @Composable
-internal fun WeisheitenSeite(state: AppState, mitTitel: Boolean = true, start: String? = null, onBack: (() -> Unit)? = null) {
+internal fun WisdomPage(state: AppState, mitTitel: Boolean = true, start: String? = null, onBack: (() -> Unit)? = null) {
     val datei = remember { Weisheiten.datei }
     // Cards from the series of the market history (diversification, 100 minus age, 4 % rule, 60/40, rebalancing) appear after loading
     val laufzeit by produceState<List<Karte>>(emptyList()) {
         value = withContext(Dispatchers.Default) {
-            runCatching { LangeSichtLader.laden()?.let { Weisheiten.laufzeit(it.anlagen, it.jst) } }.getOrNull().orEmpty()
+            runCatching { LangeSichtLader.loadFrom()?.let { Weisheiten.durationOf(it.anlagen, it.jst) } }.getOrNull().orEmpty()
         }
     }
     // One-way street computes from the price series of the S&P 500 (from 1928); without network the card does not appear
     val einbahn by produceState<Karte?>(null) {
         value = withContext(Dispatchers.Default) {
             runCatching {
-                state.market.langeIndexHistorie("^GSPC").takeIf { it.size > 1000 }?.let { k ->
-                    Weisheiten.einbahnLaufzeit(LongArray(k.size) { Math.floorDiv(k[it].t, 86_400_000L) }, DoubleArray(k.size) { k[it].close })
+                state.market.longIndexHistory("^GSPC").takeIf { it.size > 1000 }?.let { k ->
+                    Weisheiten.oneWayHorizonCard(LongArray(k.size) { Math.floorDiv(k[it].t, 86_400_000L) }, DoubleArray(k.size) { k[it].close })
                 }
             }.getOrNull()
         }
@@ -101,7 +101,7 @@ internal fun WeisheitenSeite(state: AppState, mitTitel: Boolean = true, start: S
         Weisheiten.GRUPPEN.map { (g, ids) -> g to ids.mapNotNull { id -> alle.firstOrNull { it.id == id } } }.filter { it.second.isNotEmpty() }
     }
     var offen by rememberSaveable { mutableStateOf(listOfNotNull(start).toSet()) }
-    var info by rememberBlattOffen("WeisheitenTool:info#1")
+    var info by rememberSheetOpen("WeisheitenTool:info#1")
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     val rollzustand = rememberLazyListState()
     val dismiss = rememberSwipeDownDismiss(onBack ?: {})
@@ -128,39 +128,39 @@ internal fun WeisheitenSeite(state: AppState, mitTitel: Boolean = true, start: S
                     Modifier.clickable { info = true }.padding(horizontal = 20.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(weisheitText("urteil.titel"), style = MaterialTheme.typography.labelLarge, color = grau)
+                    Text(wisdomText("urteil.titel"), style = MaterialTheme.typography.labelLarge, color = grau)
                 }
-                if (info) MarktInfoBlatt(weisheitText("urteil.titel"), weisheitText("urteil.info")) { info = false }
+                if (info) MarketInfoSheet(wisdomText("urteil.titel"), wisdomText("urteil.info")) { info = false }
             }
         }
         if (karten.isEmpty()) {
             item(key = "leer", contentType = "leer") {
-                Text(weisheitText("leer"), style = MaterialTheme.typography.bodyMedium, color = grau, modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp))
+                Text(wisdomText("leer"), style = MaterialTheme.typography.bodyMedium, color = grau, modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp))
             }
         }
         karten.forEach { (gruppe, liste) ->
-            item(key = "g-" + gruppe.name, contentType = "gruppe") { Zwischenkopf(weisheitText("gruppe." + gruppe.name)) }
+            item(key = "g-" + gruppe.name, contentType = "gruppe") { IntermediateHeading(wisdomText("gruppe." + gruppe.name)) }
             liste.forEachIndexed { i, k ->
                 item(key = "k-" + k.id, contentType = "karte") {
                     Column {
-                        if (i > 0) Trennlinie()
-                        WeisheitZeile(k, k.id in offen) { offen = if (k.id in offen) offen - k.id else offen + k.id }
+                        if (i > 0) SeparatorLine()
+                        WisdomRow(k, k.id in offen) { offen = if (k.id in offen) offen - k.id else offen + k.id }
                     }
                 }
             }
         }
         if (laufzeit.isEmpty()) {
             item(key = "laedt", contentType = "laedt") {
-                Text(weisheitText("laedt"), style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
+                Text(wisdomText("laedt"), style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
             }
         }
         item(key = "quellen", contentType = "quellen") {
             val ids = karten.flatMap { it.second }.map { it.id }.toSet()
-            QuellenAnhang(
+            SourcesAppendix(
                 listOfNotNull(
                     QuelleLink("Yahoo Finance, S&P 500 (^GSPC)", "https://finance.yahoo.com/quote/%5EGSPC/"),
                     QuelleLink(MarktSchlagen.BARBER_ODEAN_2000.name, MarktSchlagen.BARBER_ODEAN_2000.url),
-                    histQuelle(),
+                    histSource(),
                     QuelleLink("Robert Shiller", app.tryfolio.engine.Ersatzquellen.SHILLER_SEITE).takeIf { ids.any { it in SHILLER_KARTEN } },
                     QuelleLink("Kenneth R. French Data Library", app.tryfolio.market.FaktorAbruf.FRENCH_SEITE).takeIf { ids.any { it in FRENCH_KARTEN } },
                     QuelleLink("National Bureau of Economic Research, US Business Cycle Expansions and Contractions", "https://www.nber.org/research/data/us-business-cycle-expansions-and-contractions")
@@ -176,12 +176,12 @@ internal const val WEISHEIT_ROUTE = "weisheit/"
 
 // Own page for a card with back arrow, opened via the route weisheit/<Karte>
 @Composable
-internal fun WeisheitenScreen(state: AppState, start: String?, onBack: () -> Unit) {
-    WeisheitenSeite(state, mitTitel = false, start = start, onBack = onBack)
+internal fun WisdomScreen(state: AppState, start: String?, onBack: () -> Unit) {
+    WisdomPage(state, mitTitel = false, start = start, onBack = onBack)
 }
 
 @Composable
-private fun urteilFarbe(u: Urteil): Color {
+private fun verdictColor(u: Urteil): Color {
     val signal = LocalSignal.current
     return when (u) {
         Urteil.STIMMT -> signal.up
@@ -196,37 +196,37 @@ private val FRENCH_KARTEN = setOf("KLEIN", "WERT", "MOMENTUM")
 
 // Saying and verdict on one line, below it the core number; expanded origin, sentence, graphic and limits of the test
 @Composable
-private fun WeisheitZeile(k: Karte, auf: Boolean, onClick: () -> Unit) {
+private fun WisdomRow(k: Karte, auf: Boolean, onClick: () -> Unit) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
-    val w = weisheitZahlen(k)
-    fun t(key: String) = weisheitText(k.id + "." + key, *w)
+    val w = wisdomNumbers(k)
+    fun t(key: String) = wisdomText(k.id + "." + key, *w)
     Column(Modifier.fillMaxWidth().clickable(onClick = onClick).animateContentSize().padding(horizontal = 20.dp, vertical = 10.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                     Text(t("spruch"), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                     Spacer(Modifier.width(12.dp))
-                    Text(weisheitText("urteil." + k.urteil.name), style = MaterialTheme.typography.titleSmall, color = urteilFarbe(k.urteil), maxLines = 1, softWrap = false)
+                    Text(wisdomText("urteil." + k.urteil.name), style = MaterialTheme.typography.titleSmall, color = verdictColor(k.urteil), maxLines = 1, softWrap = false)
                 }
-                Text(if (k.urteil == Urteil.OFFEN) weisheitText("offen.kern") else t("kern"), style = MaterialTheme.typography.bodySmall, color = grau)
+                Text(if (k.urteil == Urteil.OFFEN) wisdomText("offen.kern") else t("kern"), style = MaterialTheme.typography.bodySmall, color = grau)
             }
             Spacer(Modifier.width(8.dp))
-            AufklappPfeil(auf)
+            ExpandArrow(auf)
         }
         if (auf) {
             // [0.83] Rule of 40: profile of the rule, the origin line is there
-            if (k.id == "RULE40") AnalyseSteckbrief("rule40", Modifier.padding(top = 6.dp), mitName = false, rand = 0.dp)
+            if (k.id == "RULE40") AnalysisProfileSheet("rule40", Modifier.padding(top = 6.dp), mitName = false, rand = 0.dp)
             Spacer(Modifier.height(6.dp))
             if (k.id != "RULE40") Text(t("herkunft"), style = MaterialTheme.typography.labelSmall, color = grau)
             Spacer(Modifier.height(6.dp))
             Text(t("satz"), style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.height(8.dp))
-            WeisheitGrafik(k)
+            WisdomGraphic(k)
             t("satz2").takeIf { it.isNotEmpty() }?.let { Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp)) }
             t("grenze").takeIf { it.isNotEmpty() }?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = grau, modifier = Modifier.padding(top = 6.dp)) }
             // Own basis of the card (other series than the S&P 500), otherwise that of the index; calculator cards without a series have none
-            val eigene = weisheitText(k.id + ".grundlage", k.von.toString(), k.bis.toString())
-            val grund = eigene.ifEmpty { if (k.von > 0 && k.id !in Weisheiten.LAUFZEIT_IDS) weisheitText("grundlage", k.von.toString(), k.bis.toString()) else "" }
+            val eigene = wisdomText(k.id + ".grundlage", k.von.toString(), k.bis.toString())
+            val grund = eigene.ifEmpty { if (k.von > 0 && k.id !in Weisheiten.LAUFZEIT_IDS) wisdomText("grundlage", k.von.toString(), k.bis.toString()) else "" }
             if (grund.isNotEmpty()) {
                 Text(grund, style = MaterialTheme.typography.labelSmall, color = grau, modifier = Modifier.padding(top = 4.dp))
             }
@@ -235,14 +235,14 @@ private fun WeisheitZeile(k: Karte, auf: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun WeisheitGrafik(k: Karte) {
+private fun WisdomGraphic(k: Karte) {
     when (k.art) {
         Art.RENDITE -> {
             val werte = remember(k) { k.balken.map { Kursmuster.Wert(it.w, 0, 0) } }
             // Few bars: value above each bar so that both sides are comparable without tapping
-            val wert: ((Int) -> String)? = if (k.balken.size <= 6) { i -> weisheitWert(k.balken[i].w, k.balken[i].f) } else null
-            MusterBalken(werte, 0, name = { weisheitText(k.id + "." + k.balken[it].k) }, wert = wert) { i ->
-                weisheitText(k.id + "." + k.balken[i].k) + " " + weisheitWert(k.balken[i].w, k.balken[i].f)
+            val wert: ((Int) -> String)? = if (k.balken.size <= 6) { i -> wisdomValue(k.balken[i].w, k.balken[i].f) } else null
+            PatternBars(werte, 0, name = { wisdomText(k.id + "." + k.balken[it].k) }, wert = wert) { i ->
+                wisdomText(k.id + "." + k.balken[i].k) + " " + wisdomValue(k.balken[i].w, k.balken[i].f)
             }
         }
         Art.ANTEIL -> {
@@ -255,17 +255,17 @@ private fun WeisheitGrafik(k: Karte) {
                     "bezug" -> Kategorie.blau
                     else -> MaterialTheme.colorScheme.onSurface
                 }
-                LageBalkenZeile(weisheitText(k.id + "." + b.k), weisheitWert(b.w, b.f), b.w / max, farbe, null)
+                SituationBarRow(wisdomText(k.id + "." + b.k), wisdomValue(b.w, b.f), b.w / max, farbe, null)
             }
         }
-        Art.PUNKTE -> JahrePunkte(k.reihe)
+        Art.PUNKTE -> YearDots(k.reihe)
         Art.KEINE -> {}
     }
 }
 
 // One dot per year in the order of the years, green from zero, otherwise red
 @Composable
-private fun JahrePunkte(werte: List<Double>) {
+private fun YearDots(werte: List<Double>) {
     if (werte.isEmpty()) return
     val signal = LocalSignal.current
     val spalten = minOf(25, werte.size)

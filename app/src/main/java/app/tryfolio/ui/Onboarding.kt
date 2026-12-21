@@ -56,7 +56,7 @@ data class Einrichtung(
 )
 
 // Amount rounded to one digit so that starting balances look even in every currency (58.000 -> 60.000).
-internal fun glatt(v: Double): Double {
+internal fun smoothed(v: Double): Double {
     if (v <= 0) return v
     val stelle = Math.pow(10.0, Math.floor(Math.log10(v)))
     return Math.round(v / stelle) * stelle
@@ -78,8 +78,8 @@ fun Onboarding(
     var step by rememberSaveable { mutableStateOf(0) }
     var name by rememberSaveable { mutableStateOf("") }
     var capital by rememberSaveable { mutableStateOf(50_000.0) }
-    var land by rememberSaveable { mutableStateOf(Regionen.vorschlag()) }
-    var waehrung by rememberSaveable { mutableStateOf(Regionen.land(land).waehrung) }
+    var land by rememberSaveable { mutableStateOf(Regionen.suggestionFor()) }
+    var waehrung by rememberSaveable { mutableStateOf(Regionen.countryOf(land).waehrung) }
     var zeiten by rememberSaveable { mutableStateOf(MarketHours.LAND) }
     var von by rememberSaveable { mutableStateOf(8 * 60) }
     var bis by rememberSaveable { mutableStateOf(22 * 60) }
@@ -131,7 +131,7 @@ fun Onboarding(
                 1 -> {
                     Text(S.regLandTitel, style = MaterialTheme.typography.headlineLarge)
                     Text(S.regLandText, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 12.dp, bottom = 12.dp))
-                    LandAuswahl(land) { neu -> land = neu; waehrung = Regionen.land(neu).waehrung }
+                    CountryPicker(land) { neu -> land = neu; waehrung = Regionen.countryOf(neu).waehrung }
                 }
                 2 -> {
                     Text(S.startCapital, style = MaterialTheme.typography.headlineLarge)
@@ -147,7 +147,7 @@ fun Onboarding(
                                     .clickable { capital = v }.padding(horizontal = 20.dp, vertical = 18.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(if (kurs == null) Fmt.euro(v, 0) else Fmt.moneyIn(glatt(v * kurs), Derivatives.currencySymbol(waehrung), 0), style = MaterialTheme.typography.titleMedium,
+                                Text(if (kurs == null) Fmt.parseEuroAmount(v, 0) else Fmt.moneyIn(smoothed(v * kurs), Derivatives.currencySymbol(waehrung), 0), style = MaterialTheme.typography.titleMedium,
                                     color = if (active) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
                                 if (active) CheckMark(size = 18.dp, color = MaterialTheme.colorScheme.surface)
                             }
@@ -155,7 +155,7 @@ fun Onboarding(
                     }
                 }
                 3 -> {
-                    DarstellungWahl(
+                    AppearanceChoice(
                         beispielWerte = beispielWerte,
                         farbig = logosFarbig, rund = logoRund, linien = trennlinien, entfernen = hintergrundEntfernen,
                         onFarbig = { logosFarbig = it; onLogos(it) },
@@ -167,7 +167,7 @@ fun Onboarding(
             }
         }
         // Back and Next are at the same place at the bottom edge in every step. If Next is gray, the reason is shown above it.
-        Weiter(
+        ContinueButton(
             Modifier.align(Alignment.BottomCenter).imePadding(),
             onBack = if (step > 0) ({ step -= 1 }) else null,
             weiter = if (step == schritte - 1) S.letsGo else S.next,
@@ -177,7 +177,7 @@ fun Onboarding(
             if (step < schritte - 1) step += 1
             else {
                 val kurs = if (waehrung == "EUR") 1.0 else kurse[waehrung]?.takeIf { it > 0 }
-                val euro = if (kurs == null) capital else glatt(capital * kurs) / kurs
+                val euro = if (kurs == null) capital else smoothed(capital * kurs) / kurs
                 onDone(Einrichtung(name.trim(), euro, land, waehrung, zeiten, von, bis))
             }
         }
@@ -186,29 +186,29 @@ fun Onboarding(
 
 // Choice of logo color, logo shape and dividers, two cards each with a small preview; the selection applies immediately.
 @Composable
-internal fun DarstellungWahl(
+internal fun AppearanceChoice(
     beispielWerte: List<Pair<String, String>>,
     farbig: Boolean, rund: Boolean, linien: Boolean, entfernen: Boolean,
     onFarbig: (Boolean) -> Unit, onRund: (Boolean) -> Unit, onLinien: (Boolean) -> Unit, onEntfernen: (Boolean) -> Unit,
 ) {
-    val beispiele = darstellungListe(beispielWerte)
+    val beispiele = toAppearanceExamples(beispielWerte)
     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        WahlGruppe(S.logos, listOf(S.logosFarbig, S.logosSchwarzWeiss), if (farbig) 0 else 1, { onFarbig(it == 0) }) { i ->
+        ChoiceGroup(S.logos, listOf(S.logosFarbig, S.logosSchwarzWeiss), if (farbig) 0 else 1, { onFarbig(it == 0) }) { i ->
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                beispiele.forEach { b -> DarstellungLogo(b, size = 28, farbig = i == 0, rund = rund, ohneHintergrund = entfernen) }
+                beispiele.forEach { b -> AppearanceLogo(b, size = 28, farbig = i == 0, rund = rund, ohneHintergrund = entfernen) }
             }
         }
-        WahlGruppe(S.logoForm, listOf(S.logoRund, S.logoEckig), if (rund) 0 else 1, { onRund(it == 0) }) { i ->
+        ChoiceGroup(S.logoForm, listOf(S.logoRund, S.logoEckig), if (rund) 0 else 1, { onRund(it == 0) }) { i ->
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                beispiele.take(2).forEach { b -> DarstellungLogo(b, size = 36, farbig = farbig, rund = i == 0, ohneHintergrund = entfernen) }
+                beispiele.take(2).forEach { b -> AppearanceLogo(b, size = 36, farbig = farbig, rund = i == 0, ohneHintergrund = entfernen) }
             }
         }
-        WahlGruppe(S.logoHintergrund, listOf(S.hintergrundBehalten, S.hintergrundEntfernen), if (entfernen) 1 else 0, { onEntfernen(it == 1) }) { i ->
+        ChoiceGroup(S.logoHintergrund, listOf(S.hintergrundBehalten, S.hintergrundEntfernen), if (entfernen) 1 else 0, { onEntfernen(it == 1) }) { i ->
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                beispiele.take(2).forEach { b -> DarstellungLogo(b, size = 36, farbig = farbig, rund = rund, ohneHintergrund = i == 1) }
+                beispiele.take(2).forEach { b -> AppearanceLogo(b, size = 36, farbig = farbig, rund = rund, ohneHintergrund = i == 1) }
             }
         }
-        WahlGruppe(S.trennlinien, listOf(S.trennAn, S.trennAus), if (linien) 0 else 1, { onLinien(it == 0) }) { i ->
+        ChoiceGroup(S.trennlinien, listOf(S.trennAn, S.trennAus), if (linien) 0 else 1, { onLinien(it == 0) }) { i ->
             Column(Modifier.fillMaxWidth()) {
                 beispiele.take(2).forEachIndexed { k, b ->
                     if (k > 0) androidx.compose.material3.HorizontalDivider(
@@ -217,7 +217,7 @@ internal fun DarstellungWahl(
                     )
                     // Two lines fit fully into the 44 dp high preview
                     Row(Modifier.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        DarstellungLogo(b, size = 16, farbig = farbig, rund = rund, ohneHintergrund = entfernen)
+                        AppearanceLogo(b, size = 16, farbig = farbig, rund = rund, ohneHintergrund = entfernen)
                         Text(b.name, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
                     }
                 }
@@ -229,7 +229,7 @@ internal fun DarstellungWahl(
 // Title and two choice cards side by side; the selected card has a frame in the text color.
 // More than two options are placed in rows of two cards each.
 @Composable
-internal fun WahlGruppe(titel: String, optionen: List<String>, gewaehlt: Int, onWahl: (Int) -> Unit, vorschau: @Composable (Int) -> Unit) {
+internal fun ChoiceGroup(titel: String, optionen: List<String>, gewaehlt: Int, onWahl: (Int) -> Unit, vorschau: @Composable (Int) -> Unit) {
     Column {
         Text(titel, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 8.dp))
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -257,7 +257,7 @@ internal fun WahlGruppe(titel: String, optionen: List<String>, gewaehlt: Int, on
 
 // Back and Next at the bottom edge of the setup.
 @Composable
-private fun Weiter(modifier: Modifier, onBack: (() -> Unit)?, weiter: String, aktiv: Boolean, grund: String?, onNext: () -> Unit) {
+private fun ContinueButton(modifier: Modifier, onBack: (() -> Unit)?, weiter: String, aktiv: Boolean, grund: String?, onNext: () -> Unit) {
     Column(
         modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).navigationBarsPadding()
             .padding(horizontal = 24.dp).padding(top = 12.dp, bottom = 28.dp),
@@ -272,13 +272,13 @@ private fun Weiter(modifier: Modifier, onBack: (() -> Unit)?, weiter: String, ak
 
 // Setup with the app's exchange rates; at the end AppState.einrichten books starting balance and settings.
 @Composable
-fun EinrichtungSeite(state: AppState, onLanguage: (Lang) -> Unit) {
+fun SetupPage(state: AppState, onLanguage: (Lang) -> Unit) {
     val kurse by state.market.fxKurse.collectAsStateWithLifecycle()
-    LaunchedEffect(Unit) { runCatching { state.market.dollarKurs() } }
+    LaunchedEffect(Unit) { runCatching { state.market.dollarRate() } }
     val konto by state.account.collectAsStateWithLifecycle()
-    val beispielWerte = remember(konto.positions, konto.watchlist) { darstellungBeispiele(konto) }
+    val beispielWerte = remember(konto.positions, konto.watchlist) { appearanceExamples(konto) }
     Onboarding(
         kurse, onLanguage, beispielWerte = beispielWerte,
-        onLogos = { state.setLogosFarbig(it) }, onLogoRund = { state.setLogoRund(it) }, onHintergrund = { state.setLogoHintergrundEntfernen(it) }, onTrennlinien = { state.setTrennlinien(it) },
-    ) { state.einrichten(it) }
+        onLogos = { state.setLogosColored(it) }, onLogoRund = { state.setLogoRound(it) }, onHintergrund = { state.setRemoveLogoBackground(it) }, onTrennlinien = { state.setDividers(it) },
+    ) { state.setUp(it) }
 }

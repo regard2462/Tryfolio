@@ -12,17 +12,17 @@ import kotlin.coroutines.resume
 // Network interface of the live stream. Android and desktop implement it with OkHttp (plattform/LiveStromPlattform.kt), iOS
 // and other targets deliver no binding (no stream, the HTTP queries remain).
 interface StromAnbindung {
-    fun oeffnen(adresse: String, hoerer: StromHoerer): StromVerbindung
+    fun openResource(adresse: String, hoerer: StromHoerer): StromVerbindung
 }
 
 interface StromVerbindung {
     // false if the connection did not accept the text
-    fun senden(text: String): Boolean
-    fun schliessen()
+    fun sendOut(text: String): Boolean
+    fun closeIt()
 }
 
 interface StromHoerer {
-    fun offen()
+    fun openOnes()
     fun text(text: String)
 
     // Connection closed: status = HTTP status of the rejected connection (otherwise null), fehler = text of the error (may
@@ -64,47 +64,47 @@ class FinnhubStromLauf(
 
     // New request: key, foreground, visible symbols. Syncs a running connection, starts or ends it.
     @Synchronized
-    fun setzen(neuerSchluessel: String, neuerVordergrund: Boolean, neueAbos: FinnhubStrom.Abos) {
+    fun setTo(neuerSchluessel: String, neuerVordergrund: Boolean, neueAbos: FinnhubStrom.Abos) {
         val s = neuerSchluessel.trim()
         val wechsel = s != schluessel
         schluessel = s
         vordergrund = neuerVordergrund
         abos = neueAbos
-        if (wechsel) { aufgegebenFuer = null; meldung = null; zuMachen() }
-        if (!FinnhubStrom.soll(s, neuerVordergrund, neueAbos) || aufgegebenFuer == s) { zuMachen(); return }
-        if (lauf?.isActive != true) { starten(s); return }
-        abgleichen()
+        if (wechsel) { aufgegebenFuer = null; meldung = null; closeSocket() }
+        if (!FinnhubStrom.isWanted(s, neuerVordergrund, neueAbos) || aufgegebenFuer == s) { closeSocket(); return }
+        if (lauf?.isActive != true) { startUp(s); return }
+        reconcile()
     }
 
     @Synchronized
-    private fun zuMachen() {
+    private fun closeSocket() {
         lauf?.cancel(); lauf = null
-        runCatching { verbindung?.schliessen() }
+        runCatching { verbindung?.closeIt() }
         verbindung = null; steht = false; gesendet = emptySet(); nummer++
-        drossel.leeren()
+        drossel.clearAll()
     }
 
-    private fun starten(s: String) {
-        val adresse = FinnhubStrom.adresse(s) ?: return
+    private fun startUp(s: String) {
+        val adresse = FinnhubStrom.addressFrom(s) ?: return
         lauf = scope.launch {
             var versuch = 0
             val ticker = launch {
-                while (isActive) { delay(FinnhubStrom.DROSSEL_MS); abgeben() }
+                while (isActive) { delay(FinnhubStrom.DROSSEL_MS); relinquishStream() }
             }
             try {
                 while (isActive) {
                     val an = anbindung() ?: return@launch
                     val begonnen = uhr()
-                    val status = verbinden(an, adresse, s)
+                    val status = connectStream(an, adresse, s)
                     if (!isActive) return@launch
-                    if (FinnhubStrom.aufgeben(status)) {
+                    if (FinnhubStrom.shouldGiveUp(status)) {
                         synchronized(this@FinnhubStromLauf) {
-                            aufgegebenFuer = s; meldung = FinnhubStrom.meldung(status); steht = false; verbindung = null
+                            aufgegebenFuer = s; meldung = FinnhubStrom.messageOf(status); steht = false; verbindung = null
                         }
                         return@launch
                     }
                     if (uhr() - begonnen > FinnhubStrom.STABIL_MS) versuch = 0
-                    delay(FinnhubStrom.pauseMs(versuch++))
+                    delay(FinnhubStrom.pauseMillisFor(versuch++))
                 }
             } finally {
                 ticker.cancel()
@@ -113,59 +113,59 @@ class FinnhubStromLauf(
     }
 
     // One connection until its end; return value: HTTP status of the rejection or null
-    private suspend fun verbinden(an: StromAnbindung, adresse: String, s: String): Int? = suspendCancellableCoroutine { k ->
+    private suspend fun connectStream(an: StromAnbindung, adresse: String, s: String): Int? = suspendCancellableCoroutine { k ->
         val nr = synchronized(this) { ++nummer }
         val hoerer = object : StromHoerer {
-            override fun offen() {
+            override fun openOnes() {
                 synchronized(this@FinnhubStromLauf) {
                     if (nr != nummer) return
-                    steht = true; gesendet = emptySet(); abgleichen()
+                    steht = true; gesendet = emptySet(); reconcile()
                 }
             }
 
             override fun text(text: String) {
-                if (nr == synchronized(this@FinnhubStromLauf) { nummer }) nachricht(text)
+                if (nr == synchronized(this@FinnhubStromLauf) { nummer }) messageFor(text)
             }
 
             override fun zu(status: Int?, fehler: String?) {
                 synchronized(this@FinnhubStromLauf) {
                     if (nr == nummer) { steht = false; verbindung = null; gesendet = emptySet() }
                 }
-                if (fehler != null) letzterFehler = FinnhubStrom.maskieren(fehler, s).take(200)
+                if (fehler != null) letzterFehler = FinnhubStrom.maskSeparators(fehler, s).take(200)
                 if (k.isActive) k.resume(status)
             }
         }
-        val v = try { an.oeffnen(adresse, hoerer) } catch (e: CancellationException) { throw e } catch (e: Exception) {
-            letzterFehler = FinnhubStrom.maskieren(e.message, s).take(200)
+        val v = try { an.openResource(adresse, hoerer) } catch (e: CancellationException) { throw e } catch (e: Exception) {
+            letzterFehler = FinnhubStrom.maskSeparators(e.message, s).take(200)
             k.resume(null)
             return@suspendCancellableCoroutine
         }
         synchronized(this) { if (nr == nummer) verbindung = v }
-        k.invokeOnCancellation { runCatching { v.schliessen() } }
+        k.invokeOnCancellation { runCatching { v.closeIt() } }
     }
 
     // Under the lock: adjust the subscriptions of the open connection to the request
-    private fun abgleichen() {
+    private fun reconcile() {
         val v = verbindung ?: return
         if (!steht) return
-        val (neu, weg) = FinnhubStrom.abgleich(gesendet, abos.anbieter)
-        weg.forEach { v.senden(FinnhubStrom.abbestellen(it)) }
-        neu.forEach { v.senden(FinnhubStrom.abonnieren(it)) }
+        val (neu, weg) = FinnhubStrom.matchUp(gesendet, abos.anbieter)
+        weg.forEach { v.sendOut(FinnhubStrom.unsubscribeMessage(it)) }
+        neu.forEach { v.sendOut(FinnhubStrom.subscribeMessage(it)) }
         gesendet = abos.anbieter.toSet()
     }
 
-    private fun nachricht(text: String) {
-        val n = FinnhubStrom.lesen(text)
+    private fun messageFor(text: String) {
+        val n = FinnhubStrom.readFrom(text)
         if (n.art != "trade") return
         val zuordnung = synchronized(this) { abos.zuordnung }
         // Per app symbol the latest trade
         for (h in n.handel) {
             val apps = zuordnung[h.symbol] ?: continue
-            for (a in apps) drossel.ein(FinnhubStrom.Handel(a, h.preis, h.zeit, h.menge))
+            for (a in apps) drossel.turnOn(FinnhubStrom.Handel(a, h.preis, h.zeit, h.menge))
         }
     }
 
-    private fun abgeben() {
+    private fun relinquishStream() {
         val fertig = drossel.ab(uhr())
         if (fertig.isNotEmpty()) runCatching { beiHandel(fertig) }
     }

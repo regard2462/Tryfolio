@@ -22,202 +22,202 @@ class Fassung0112KursspurTest {
     private val heute = 20_800L
     private val jetzt = heute * TAG + 12 * 3_600_000L
 
-    private fun kerze(tag: Long, c: Double) = Candle(tag * TAG + 14 * 3_600_000L, c, c + 1, c - 1, c)
-    private fun reihe(von: Long, bis: Long, start: Double = 100.0) = (von..bis).map { kerze(it, start + (it - von)) }
+    private fun candleAt(tag: Long, c: Double) = Candle(tag * TAG + 14 * 3_600_000L, c, c + 1, c - 1, c)
+    private fun seriesOf(von: Long, bis: Long, start: Double = 100.0) = (von..bis).map { candleAt(it, start + (it - von)) }
 
-    @Before fun vorher() {
+    @Before fun beforeState() {
         dir = Files.createTempDirectory("kursspur").toFile()
-        Kursspur.einrichten(dir)
+        Kursspur.setUp(dir)
         Kursspur.erlaubt = { it in setOf("ABC", "XYZ.DE", "OHL", "CL=F") }
         Kursspur.maxSymbole = Kursspur.MAX_SYMBOLE
         Kursspur.schreibungen = 0
     }
 
-    @After fun nachher() {
+    @After fun afterState() {
         Kursspur.erlaubt = { false }
-        Kursspur.einrichten(null)
+        Kursspur.setUp(null)
         dir.deleteRecursively()
     }
 
     // ------------------------------------------------------------ Pure rules
 
-    @Test fun nurAbgeschlosseneTageMitPositivemKurs() {
-        val neu = listOf(kerze(heute - 3, 10.0), kerze(heute - 2, 0.0), kerze(heute - 1, Double.NaN), kerze(heute - 1, 12.0), kerze(heute, 13.0), kerze(heute + 1, 14.0))
-        val r = Kursspur.zusammen(emptyList(), neu, heute)
+    @Test fun onlyFinishedDaysWithPositivePrice() {
+        val neu = listOf(candleAt(heute - 3, 10.0), candleAt(heute - 2, 0.0), candleAt(heute - 1, Double.NaN), candleAt(heute - 1, 12.0), candleAt(heute, 13.0), candleAt(heute + 1, 14.0))
+        val r = Kursspur.joinTogether(emptyList(), neu, heute)
         assertEquals(listOf(heute - 3, heute - 1), r.map { it.t / TAG })
         assertEquals(listOf(10.0, 12.0), r.map { it.close })
         assertTrue(r.all { it.open == it.close && it.high == it.close && it.low == it.close })
     }
 
-    @Test fun neuerKursUeberschreibtJeTagUndLueckenBleiben() {
-        val alt = Kursspur.zusammen(emptyList(), listOf(kerze(100, 10.0), kerze(103, 13.0)), heute)
-        val r = Kursspur.zusammen(alt, listOf(kerze(103, 13.04), kerze(105, 15.0)), heute)
+    @Test fun newPriceOverwritesPerDayAndGapsRemain() {
+        val alt = Kursspur.joinTogether(emptyList(), listOf(candleAt(100, 10.0), candleAt(103, 13.0)), heute)
+        val r = Kursspur.joinTogether(alt, listOf(candleAt(103, 13.04), candleAt(105, 15.0)), heute)
         // No interpolation: 101, 102 and 104 are still missing
         assertEquals(listOf(100L, 103L, 105L), r.map { it.t / TAG })
         assertEquals(13.04, r[1].close, 1e-9)
     }
 
-    @Test fun hoechstensMaxTageDieAeltestenFallenWeg() {
-        val r = Kursspur.zusammen(emptyList(), reihe(1, 50), heute, maxTage = 10)
+    @Test fun atMostMaxDaysOldestDropOut() {
+        val r = Kursspur.joinTogether(emptyList(), seriesOf(1, 50), heute, maxTage = 10)
         assertEquals(10, r.size)
         assertEquals(41L, r.first().t / TAG)
         assertEquals(50L, r.last().t / TAG)
         // Also when merging with an old series
-        val r2 = Kursspur.zusammen(r, reihe(51, 60, 150.0), heute, maxTage = 10)
+        val r2 = Kursspur.joinTogether(r, seriesOf(51, 60, 150.0), heute, maxTage = 10)
         assertEquals((51L..60L).toList(), r2.map { it.t / TAG })
     }
 
-    @Test fun splitRechnetAelterTageUm() {
+    @Test fun splitConvertsOlderDays() {
         // Old: before the split 200 to 209, then 2 for 1: the source now delivers 100 to 104.5 for the same days
-        val alt = Kursspur.zusammen(emptyList(), (1L..10L).map { kerze(it, 200.0 + it) }, heute)
-        val neu = (6L..10L).map { kerze(it, (200.0 + it) / 2) } + kerze(11, 106.0)
-        val r = Kursspur.zusammen(alt, neu, heute)
+        val alt = Kursspur.joinTogether(emptyList(), (1L..10L).map { candleAt(it, 200.0 + it) }, heute)
+        val neu = (6L..10L).map { candleAt(it, (200.0 + it) / 2) } + candleAt(11, 106.0)
+        val r = Kursspur.joinTogether(alt, neu, heute)
         assertEquals((1L..11L).toList(), r.map { it.t / TAG })
         assertEquals(100.5, r[0].close, 1e-9)
         assertEquals(103.0, r[5].close, 1e-9)
         assertEquals(106.0, r.last().close, 1e-9)
     }
 
-    @Test fun uneinheitlicheVerhaeltnisseBehaltenNurDieNeueReihe() {
-        val alt = Kursspur.zusammen(emptyList(), (1L..6L).map { kerze(it, 100.0) }, heute)
-        val neu = listOf(kerze(4, 50.0), kerze(5, 80.0), kerze(6, 120.0))
-        val r = Kursspur.zusammen(alt, neu, heute)
+    @Test fun inconsistentRatiosKeepOnlyNewSeries() {
+        val alt = Kursspur.joinTogether(emptyList(), (1L..6L).map { candleAt(it, 100.0) }, heute)
+        val neu = listOf(candleAt(4, 50.0), candleAt(5, 80.0), candleAt(6, 120.0))
+        val r = Kursspur.joinTogether(alt, neu, heute)
         assertEquals(listOf(4L, 5L, 6L), r.map { it.t / TAG })
         assertEquals(listOf(50.0, 80.0, 120.0), r.map { it.close })
     }
 
-    @Test fun ohneGemeinsameTageBleibtDieAlteReihe() {
-        val alt = Kursspur.zusammen(emptyList(), reihe(1, 5), heute)
-        val r = Kursspur.zusammen(alt, reihe(10, 12, 500.0), heute)
+    @Test fun oldSeriesStaysWithoutCommonDays() {
+        val alt = Kursspur.joinTogether(emptyList(), seriesOf(1, 5), heute)
+        val r = Kursspur.joinTogether(alt, seriesOf(10, 12, 500.0), heute)
         assertEquals(8, r.size)
         assertEquals(alt.first().close, r.first().close, 1e-9)
     }
 
     // ------------------------------------------------------------ Recording
 
-    @Test fun nurWerteInDepotUndMerkliste() {
-        assertEquals(0, Kursspur.aufzeichnen("FREMD", reihe(1, 5), "1d", "yahoo", jetzt))
-        assertFalse(Kursspur.hat("FREMD"))
-        assertTrue(Kursspur.aufzeichnen("ABC", reihe(1, 5), "1d", "yahoo", jetzt) > 0)
-        assertTrue(Kursspur.hat("ABC"))
-        assertEquals(5, Kursspur.reihe("ABC").size)
+    @Test fun onlyStocksInPortfolioAndWatchlist() {
+        assertEquals(0, Kursspur.recordIntraday("FREMD", seriesOf(1, 5), "1d", "yahoo", jetzt))
+        assertFalse(Kursspur.hasEntry("FREMD"))
+        assertTrue(Kursspur.recordIntraday("ABC", seriesOf(1, 5), "1d", "yahoo", jetzt) > 0)
+        assertTrue(Kursspur.hasEntry("ABC"))
+        assertEquals(5, Kursspur.seriesOf("ABC").size)
     }
 
-    @Test fun nurTagesverlaufUndNurEchteQuellen() {
-        assertEquals(0, Kursspur.aufzeichnen("ABC", reihe(1, 5), "1wk", "yahoo", jetzt))
-        assertEquals(0, Kursspur.aufzeichnen("ABC", reihe(1, 5), "5m", "yahoo", jetzt))
-        assertEquals(0, Kursspur.aufzeichnen("ABC", emptyList(), "1d", "yahoo", jetzt))
+    @Test fun onlyIntradayAndOnlyRealSources() {
+        assertEquals(0, Kursspur.recordIntraday("ABC", seriesOf(1, 5), "1wk", "yahoo", jetzt))
+        assertEquals(0, Kursspur.recordIntraday("ABC", seriesOf(1, 5), "5m", "yahoo", jetzt))
+        assertEquals(0, Kursspur.recordIntraday("ABC", emptyList(), "1d", "yahoo", jetzt))
         // Own price file and EIA deliver nothing to write back
-        assertEquals(0, Kursspur.aufzeichnen("ABC", reihe(1, 5), "1d", "eigene", jetzt))
-        assertEquals(0, Kursspur.aufzeichnen("ABC", reihe(1, 5), "1d", "eia", jetzt))
+        assertEquals(0, Kursspur.recordIntraday("ABC", seriesOf(1, 5), "1d", "eigene", jetzt))
+        assertEquals(0, Kursspur.recordIntraday("ABC", seriesOf(1, 5), "1d", "eia", jetzt))
         // Candles from the futures ticker CL=F count only from the main source
-        assertEquals(0, Kursspur.aufzeichnen("CL=F", reihe(1, 5), "1d", null, jetzt))
-        assertEquals(0, Kursspur.aufzeichnen("CL=F", reihe(1, 5), "1d", "tiingo", jetzt))
-        assertTrue(Kursspur.aufzeichnen("CL=F", reihe(1, 5), "1d", "yahoo", jetzt) > 0)
-        assertFalse(Kursspur.hat("ABC"))
+        assertEquals(0, Kursspur.recordIntraday("CL=F", seriesOf(1, 5), "1d", null, jetzt))
+        assertEquals(0, Kursspur.recordIntraday("CL=F", seriesOf(1, 5), "1d", "tiingo", jetzt))
+        assertTrue(Kursspur.recordIntraday("CL=F", seriesOf(1, 5), "1d", "yahoo", jetzt) > 0)
+        assertFalse(Kursspur.hasEntry("ABC"))
         // Further exchanges with prefix stay outside
         Kursspur.erlaubt = { true }
-        assertEquals(0, Kursspur.aufzeichnen("MOEX:GAZP", reihe(1, 5), "1d", "moex", jetzt))
+        assertEquals(0, Kursspur.recordIntraday("MOEX:GAZP", seriesOf(1, 5), "1d", "moex", jetzt))
     }
 
-    @Test fun laufenderTagWirdNieAufgezeichnet() {
-        Kursspur.aufzeichnen("ABC", reihe(heute - 3, heute), "1d", "yahoo", jetzt)
-        assertEquals(listOf(heute - 3, heute - 2, heute - 1), Kursspur.reihe("ABC").map { it.t / TAG })
+    @Test fun currentDayIsNeverRecorded() {
+        Kursspur.recordIntraday("ABC", seriesOf(heute - 3, heute), "1d", "yahoo", jetzt)
+        assertEquals(listOf(heute - 3, heute - 2, heute - 1), Kursspur.seriesOf("ABC").map { it.t / TAG })
     }
 
-    @Test fun ohneNeueTageKeineSchreibung() {
-        Kursspur.aufzeichnen("ABC", reihe(1, 5), "1d", "yahoo", jetzt)
+    @Test fun noWriteWithoutNewDays() {
+        Kursspur.recordIntraday("ABC", seriesOf(1, 5), "1d", "yahoo", jetzt)
         val n = Kursspur.schreibungen
-        Kursspur.aufzeichnen("ABC", reihe(1, 5), "1d", "yahoo", jetzt)
+        Kursspur.recordIntraday("ABC", seriesOf(1, 5), "1d", "yahoo", jetzt)
         // An excerpt with the same prices changes nothing
-        Kursspur.aufzeichnen("ABC", (2L..4L).map { kerze(it, 99.0 + it) }, "1d", "yahoo", jetzt)
+        Kursspur.recordIntraday("ABC", (2L..4L).map { candleAt(it, 99.0 + it) }, "1d", "yahoo", jetzt)
         assertEquals(n, Kursspur.schreibungen)
-        Kursspur.aufzeichnen("ABC", reihe(1, 6), "1d", "yahoo", jetzt)
+        Kursspur.recordIntraday("ABC", seriesOf(1, 6), "1d", "yahoo", jetzt)
         assertEquals(n + 1, Kursspur.schreibungen)
     }
 
-    @Test fun ueberlebtNeustart() {
-        Kursspur.aufzeichnen("XYZ.DE", reihe(1, 5), "1d", "yahoo", jetzt)
-        Kursspur.einrichten(dir)
-        assertEquals(listOf(100.0, 101.0, 102.0, 103.0, 104.0), Kursspur.reihe("XYZ.DE").map { it.close })
+    @Test fun survivesRestart() {
+        Kursspur.recordIntraday("XYZ.DE", seriesOf(1, 5), "1d", "yahoo", jetzt)
+        Kursspur.setUp(dir)
+        assertEquals(listOf(100.0, 101.0, 102.0, 103.0, 104.0), Kursspur.seriesOf("XYZ.DE").map { it.close })
     }
 
-    @Test fun hoechstensMaxSymboleDerAelteste_faellt_weg() {
+    @Test fun atMostMaxSymbolsThe_oldest_is_dropped() {
         Kursspur.maxSymbole = 2
         Kursspur.erlaubt = { true }
-        Kursspur.aufzeichnen("A1", reihe(1, 3), "1d", "yahoo", jetzt)
+        Kursspur.recordIntraday("A1", seriesOf(1, 3), "1d", "yahoo", jetzt)
         File(dir, dir.list()!!.first()).setLastModified(1_000L)
-        Kursspur.aufzeichnen("A2", reihe(1, 3), "1d", "yahoo", jetzt)
-        Kursspur.aufzeichnen("A3", reihe(1, 3), "1d", "yahoo", jetzt)
-        assertFalse(Kursspur.hat("A1"))
-        assertTrue(Kursspur.hat("A2") && Kursspur.hat("A3"))
+        Kursspur.recordIntraday("A2", seriesOf(1, 3), "1d", "yahoo", jetzt)
+        Kursspur.recordIntraday("A3", seriesOf(1, 3), "1d", "yahoo", jetzt)
+        assertFalse(Kursspur.hasEntry("A1"))
+        assertTrue(Kursspur.hasEntry("A2") && Kursspur.hasEntry("A3"))
         assertEquals(2, dir.list()!!.count { it.startsWith("spur-") })
     }
 
     // ------------------------------------------------------------ Supplementing on outage
 
-    @Test fun ausfallDerQuellenFuelltDenVerlaufMitEchtenKursen() {
-        Kursspur.aufzeichnen("ABC", (1L..20L).filter { it % 7 != 0L }.map { kerze(it, 100.0 + it) }, "1d", "yahoo", jetzt)
+    @Test fun sourceOutageFillsHistoryWithRealPrices() {
+        Kursspur.recordIntraday("ABC", (1L..20L).filter { it % 7 != 0L }.map { candleAt(it, 100.0 + it) }, "1d", "yahoo", jetzt)
         val leer = Series(emptyList())
-        val s = Kursspur.ergaenzt("ABC", leer, 0L, heute * TAG, "1d")
+        val s = Kursspur.supplemented("ABC", leer, 0L, heute * TAG, "1d")
         // Only the recorded days, nothing invented in between
         assertEquals(18, s.candles.size)
         assertFalse(s.candles.any { it.t / TAG == 7L })
         // Source only delivers the last days: the recording connects before them, on the same scale
-        val kurz = Series((15L..20L).map { kerze(it, 100.0 + it) })
-        val voll = Kursspur.ergaenzt("ABC", kurz, 0L, heute * TAG, "1d")
+        val kurz = Series((15L..20L).map { candleAt(it, 100.0 + it) })
+        val voll = Kursspur.supplemented("ABC", kurz, 0L, heute * TAG, "1d")
         assertEquals(18, voll.candles.size)
         assertEquals(101.0, voll.candles.first().close, 1e-9)
     }
 
-    @Test fun passtDerMassstabNichtKommtNichtsDazu() {
-        Kursspur.aufzeichnen("ABC", (1L..10L).map { kerze(it, 400.0) }, "1d", "yahoo", jetzt)
+    @Test fun mismatchedScaleAddsNothing() {
+        Kursspur.recordIntraday("ABC", (1L..10L).map { candleAt(it, 400.0) }, "1d", "yahoo", jetzt)
         // Source reports 100 after a split (without common days, connection outside 30 percent)
-        val s = Kursspur.ergaenzt("ABC", Series((20L..22L).map { kerze(it, 100.0) }), 0L, heute * TAG, "1d")
+        val s = Kursspur.supplemented("ABC", Series((20L..22L).map { candleAt(it, 100.0) }), 0L, heute * TAG, "1d")
         assertEquals(3, s.candles.size)
     }
 
-    @Test fun fremdeWerteOhneAufzeichnungBleibenUnveraendert() {
-        val s = Series(listOf(kerze(5, 10.0)))
-        assertTrue(Kursspur.ergaenzt("OHL", s, 0L, heute * TAG, "1d") === s)
-        assertTrue(Kursspur.ergaenzt("ABC", s, 0L, heute * TAG, "5m") === s)
+    @Test fun otherStocksWithoutRecordingStayUnchanged() {
+        val s = Series(listOf(candleAt(5, 10.0)))
+        assertTrue(Kursspur.supplemented("OHL", s, 0L, heute * TAG, "1d") === s)
+        assertTrue(Kursspur.supplemented("ABC", s, 0L, heute * TAG, "5m") === s)
         Kursspur.erlaubt = { false }
-        assertTrue(Kursspur.ergaenzt("ABC", s, 0L, heute * TAG, "1d") === s)
+        assertTrue(Kursspur.supplemented("ABC", s, 0L, heute * TAG, "1d") === s)
     }
 
     // ------------------------------------------------------------ Cleanup and storage management
 
-    @Test fun aufraeumenLoeschtNurVergesseneWerteNachNeunzigTagen() {
+    @Test fun cleanupDeletesOnlyForgottenStocksAfterNinetyDays() {
         Kursspur.erlaubt = { true }
-        for (s in listOf("BEHALTEN", "ALT", "NEU")) Kursspur.aufzeichnen(s, reihe(1, 3), "1d", "yahoo", jetzt)
+        for (s in listOf("BEHALTEN", "ALT", "NEU")) Kursspur.recordIntraday(s, seriesOf(1, 3), "1d", "yahoo", jetzt)
         val dateien = dir.listFiles()!!.filter { it.name.startsWith("spur-") }
         // Two files are 100 days old, one fresh
         val alt = jetzt - 100 * TAG
         for (f in dateien) if (!f.name.contains("4e4555")) f.setLastModified(alt)
-        assertEquals(1, Kursspur.aufraeumen(setOf("BEHALTEN"), jetzt))
-        assertTrue(Kursspur.hat("BEHALTEN"))
-        assertFalse(Kursspur.hat("ALT"))
-        assertTrue(Kursspur.hat("NEU"))
+        assertEquals(1, Kursspur.cleanUp(setOf("BEHALTEN"), jetzt))
+        assertTrue(Kursspur.hasEntry("BEHALTEN"))
+        assertFalse(Kursspur.hasEntry("ALT"))
+        assertTrue(Kursspur.hasEntry("NEU"))
     }
 
-    @Test fun speicherverwaltungZaehltDieAufzeichnungUndLeertSieNurAufWunsch() {
+    @Test fun storageManagerCountsRecordingClearsOnRequest() {
         val daten = Files.createTempDirectory("daten").toFile()
         try {
-            Kursspur.einrichten(File(daten, Kursspur.ORDNER))
-            Kursspur.aufzeichnen("ABC", reihe(1, 30), "1d", "yahoo", jetzt)
+            Kursspur.setUp(File(daten, Kursspur.ORDNER))
+            Kursspur.recordIntraday("ABC", seriesOf(1, 30), "1d", "yahoo", jetzt)
             File(daten, "logos").mkdirs(); File(daten, "logos/a.png").writeBytes(ByteArray(300))
-            val stand = SpeicherVerwaltung085.messen(daten)
+            val stand = SpeicherVerwaltung085.measureUp(daten)
             val spur = stand.first { it.kategorie == SpeicherVerwaltung085.Kategorie.AUFZEICHNUNG }
             assertEquals(1, spur.dateien)
             assertTrue(spur.bytes > 100)
             // Emptying all caches leaves the recording in place
-            SpeicherVerwaltung085.leeren(daten, null)
-            assertEquals(0L, SpeicherVerwaltung085.messen(daten).first { it.kategorie == SpeicherVerwaltung085.Kategorie.LOGOS }.bytes)
-            assertEquals(1, SpeicherVerwaltung085.messen(daten).first { it.kategorie == SpeicherVerwaltung085.Kategorie.AUFZEICHNUNG }.dateien)
+            SpeicherVerwaltung085.clearAll(daten, null)
+            assertEquals(0L, SpeicherVerwaltung085.measureUp(daten).first { it.kategorie == SpeicherVerwaltung085.Kategorie.LOGOS }.bytes)
+            assertEquals(1, SpeicherVerwaltung085.measureUp(daten).first { it.kategorie == SpeicherVerwaltung085.Kategorie.AUFZEICHNUNG }.dateien)
             // Only explicitly
-            assertTrue(SpeicherVerwaltung085.leeren(daten, SpeicherVerwaltung085.Kategorie.AUFZEICHNUNG) > 0)
-            Kursspur.neuLaden()
-            assertFalse(Kursspur.hat("ABC"))
+            assertTrue(SpeicherVerwaltung085.clearAll(daten, SpeicherVerwaltung085.Kategorie.AUFZEICHNUNG) > 0)
+            Kursspur.reloadIntent()
+            assertFalse(Kursspur.hasEntry("ABC"))
         } finally {
             daten.deleteRecursively()
         }

@@ -78,28 +78,28 @@ object Performanceanalyse {
     private const val JAHR = PortfolioTools.JAHR_MS.toDouble()
 
     // External cash flow: deposits and withdrawals, bets, CFD results, positions taken over without money at cost basis.
-    fun vonAussen(t: Transaction): Double = when (t.type) {
+    fun externalFlow(t: Transaction): Double = when (t.type) {
         TxType.DEPOSIT, TxType.WITHDRAWAL, TxType.BET, TxType.CFD -> t.amount
         TxType.BUY -> if (t.qty > 0 && t.tag != "EXCHANGE_IN" && (t.tag == "TRANSFER_IN" || t.amount == 0.0)) t.qty * t.price else 0.0
         else -> 0.0
     }
 
     // Position taken over without money (import, opening): shares come into the portfolio without money flowing.
-    fun istUebernahme(t: Transaction): Boolean =
+    fun isTransferredHolding(t: Transaction): Boolean =
         t.type == TxType.BUY && t.qty > 0 && t.tag != "EXCHANGE_IN" && (t.tag == "TRANSFER_IN" || t.amount == 0.0)
 
-    // Cash flow for the time-weighted chain: like vonAussen, but a takeover counts at market value on the takeover day
+    // Cash flow for the time-weighted chain: like externalFlow, but a takeover counts at market value on the takeover day
     // (shares times market price) instead of at cost basis. Otherwise the difference between cost basis and market would appear as return of the
-    // period in the chain. Capital statement and IRR stay with cost basis (vonAussen).
-    fun kettenFluss(t: Transaction, marktkurs: ((Transaction) -> Double?)?): Double {
-        if (marktkurs != null && istUebernahme(t)) marktkurs(t)?.takeIf { it.isFinite() && it > 0 }?.let { return t.qty * it }
-        return vonAussen(t)
+    // period in the chain. Capital statement and IRR stay with cost basis (externalFlow).
+    fun chainFlow(t: Transaction, marktkurs: ((Transaction) -> Double?)?): Double {
+        if (marktkurs != null && isTransferredHolding(t)) marktkurs(t)?.takeIf { it.isFinite() && it > 0 }?.let { return t.qty * it }
+        return externalFlow(t)
     }
 
     // Securities flow for the chain of securities, with the same market value for takeovers.
-    private fun wertpapierFluss(t: Transaction, marktkurs: ((Transaction) -> Double?)?): Double {
-        if (marktkurs != null && istUebernahme(t)) marktkurs(t)?.takeIf { it.isFinite() && it > 0 }?.let { return t.qty * it }
-        return Depotzerlegung.fluss(t)
+    private fun securityFlow(t: Transaction, marktkurs: ((Transaction) -> Double?)?): Double {
+        if (marktkurs != null && isTransferredHolding(t)) marktkurs(t)?.takeIf { it.isFinite() && it > 0 }?.let { return t.qty * it }
+        return Depotzerlegung.flowOf(t)
     }
 
     // Smallest denominator of a period: 1 euro or 0.5 percent of the largest denominator so far. Below that every
@@ -119,7 +119,7 @@ object Performanceanalyse {
         var unsicher = false
 
         // Return of period i = gewinn / nenner; 0 if the denominator is too small. fluss: inflows or outflows occurred in the period.
-        fun rendite(i: Int, nenner: Double, gewinn: Double, fluss: Boolean): Double {
+        fun yieldOf(i: Int, nenner: Double, gewinn: Double, fluss: Boolean): Double {
             val schwelle = maxOf(MIN_NENNER_EURO, MIN_NENNER_ANTEIL * maxNenner)
             if (!(nenner >= schwelle)) {
                 // Before the start of the chain only the sound beginning is missing, after that the chain is distorted
@@ -137,7 +137,7 @@ object Performanceanalyse {
     }
 
     // Free window from from-day and to-day (days since 1970, as in the period dialog); the holding on the from-day is the start value.
-    fun berechnenTage(
+    fun computeDays(
         wertpapiere: List<Pair<Long, Double>>,
         buchungen: List<Transaction>,
         cashJetzt: Double,
@@ -147,14 +147,14 @@ object Performanceanalyse {
         zone: ZoneId = ZoneId.systemDefault(),
         marktkurs: ((Transaction) -> Double?)? = null,
     ): Ergebnis? {
-        val (von, bis) = Zeitraum.grenzen(vonTag, bisTag, jetzt)
-        return berechnen(wertpapiere, buchungen, cashJetzt, von, bis, zone, marktkurs)
+        val (von, bis) = Zeitraum.boundsOf(vonTag, bisTag, jetzt)
+        return calculate(wertpapiere, buchungen, cashJetzt, von, bis, zone, marktkurs)
     }
 
     // wertpapiere: value of the securities per point in time, ascending, in euros, the last point preferably now.
     // cashJetzt is the cash today, older states follow from the bookings after them.
     // null with fewer than two points in the period.
-    fun berechnen(
+    fun calculate(
         wertpapiere: List<Pair<Long, Double>>,
         buchungen: List<Transaction>,
         cashJetzt: Double,
@@ -182,7 +182,7 @@ object Performanceanalyse {
         val zeiten = LongArray(txs.size) { txs[it].ts }
         val summe = DoubleArray(txs.size + 1).also { s -> txs.forEachIndexed { i, t -> s[i + 1] = s[i] + t.amount } }
         // Cash at time t: today minus all amounts after it.
-        fun cash(t: Long): Double = cashJetzt - (summe[txs.size] - summe[bisEinschliesslich(zeiten, t)])
+        fun cashAt(t: Long): Double = cashJetzt - (summe[txs.size] - summe[countThrough(zeiten, t)])
         fun wp(t: Long): Double {
             var lo = 0
             var hi = reihe.size - 1
@@ -194,16 +194,16 @@ object Performanceanalyse {
             return reihe[lo].second
         }
 
-        val werte = raster.map { wp(it) + cash(it) }
+        val werte = raster.map { wp(it) + cashAt(it) }
         // Equity for the chain: securities plus positive cash. A negative cash balance (purchase before the deposit) is a
         // shortfall, not negative wealth; its change counts as a flow, the absolute gain stays the same.
-        fun fehl(t: Long): Double = maxOf(0.0, -cash(t))
-        val werteKette = raster.map { wp(it) + maxOf(0.0, cash(it)) }
+        fun cashShortfall(t: Long): Double = maxOf(0.0, -cashAt(t))
+        val werteKette = raster.map { wp(it) + maxOf(0.0, cashAt(it)) }
         val renditen = DoubleArray(raster.size - 1)
         val nurWp = DoubleArray(raster.size - 1)
         val kette = Kette()
         val ketteWp = Kette()
-        var j = bisEinschliesslich(zeiten, start)
+        var j = countThrough(zeiten, start)
         for (i in 1 until raster.size) {
             val t0 = raster[i - 1]
             val t1 = raster[i]
@@ -214,15 +214,15 @@ object Performanceanalyse {
             var wpAb = 0.0
             while (j < txs.size && txs[j].ts <= t1) {
                 val t = txs[j]
-                val f = kettenFluss(t, marktkurs)
+                val f = chainFlow(t, marktkurs)
                 if (f != 0.0) fl += t.ts to f
-                val g = wertpapierFluss(t, marktkurs)
+                val g = securityFlow(t, marktkurs)
                 if (g > 0) wpZu += g else wpAb -= g
                 j++
             }
             // Change of the shortfall: if it grows, that is an inflow at the start (purchase on cash credit); if it shrinks,
             // the deposit is first offset against it (it is then a repayment, not an inflow).
-            val delta = fehl(t1) - fehl(t0)
+            val delta = cashShortfall(t1) - cashShortfall(t0)
             val eff = ArrayList<Pair<Long, Double>>(fl)
             if (delta > 0) eff += t0 to delta
             else if (delta < 0) {
@@ -251,9 +251,9 @@ object Performanceanalyse {
                 }
             }
             val nenner = werteKette[i - 1] + gewichtet
-            renditen[i - 1] = kette.rendite(i - 1, nenner, werteKette[i] - werteKette[i - 1] - summeFluss, eff.isNotEmpty())
+            renditen[i - 1] = kette.yieldOf(i - 1, nenner, werteKette[i] - werteKette[i - 1] - summeFluss, eff.isNotEmpty())
             val wpNenner = wp(t0) + wpZu
-            nurWp[i - 1] = ketteWp.rendite(i - 1, wpNenner, wp(t1) + wpAb - wpNenner, wpZu != 0.0 || wpAb != 0.0)
+            nurWp[i - 1] = ketteWp.yieldOf(i - 1, wpNenner, wp(t1) + wpAb - wpNenner, wpZu != 0.0 || wpAb != 0.0)
         }
 
         val kurve = ArrayList<Pair<Long, Double>>(raster.size)
@@ -307,7 +307,7 @@ object Performanceanalyse {
         val fluesse = buildList {
             if (werte.first() != 0.0) add(PortfolioTools.Flow(raster.first(), werte.first(), ""))
             txs.filter { it.ts > raster.first() && it.ts <= raster.last() }.forEach { t ->
-                vonAussen(t).takeIf { it != 0.0 }?.let { add(PortfolioTools.Flow(t.ts, it, "")) }
+                externalFlow(t).takeIf { it != 0.0 }?.let { add(PortfolioTools.Flow(t.ts, it, "")) }
             }
         }
         val izfProJahr = jahre >= 1.0 - 1e-3
@@ -328,7 +328,7 @@ object Performanceanalyse {
             von = raster.first(), bis = raster.last(), ttwror = ttwror, ttwrorJahr = ttwrorJahr, izf = izf, izfProJahr = izfProJahr,
             maxRueckgang = rueckgang, rueckgangTage = dauer / TAG, hoch = hochPunkt, letzterTag = renditen.lastOrNull(),
             volatilitaet = volatilitaet, semivolatilitaet = semivolatilitaet, nurWertpapiere = nurWertpapiere,
-            bilanz = bilanz(txs, raster.first(), raster.last(), werte.first(), werte.last()),
+            bilanz = balanceOf(txs, raster.first(), raster.last(), werte.first(), werte.last()),
             monate = monate, jahre = jahresIndex, kurve = kurve,
             kettenStart = if (kette.gestartet && kette.start > 0) raster[kette.start] else null,
             unsicher = kette.unsicher,
@@ -338,7 +338,7 @@ object Performanceanalyse {
     // Largest drawdown of the total assets in percent (negative, 0 without a drawdown), time-weighted: deposits and
     // withdrawals (fluesse: time, amount, deposit positive) do not shift the curve, an early loss stays
     // related to the capital of that time. verlauf: total assets per point in time, ascending.
-    fun maxRueckgangProzent(verlauf: List<Pair<Long, Double>>, fluesse: List<Pair<Long, Double>>): Double {
+    fun maxDrawdownPercent(verlauf: List<Pair<Long, Double>>, fluesse: List<Pair<Long, Double>>): Double {
         val kurve = PortfolioTools.timeWeighted(verlauf.sortedBy { it.first }, fluesse)
         var hoch = Double.NEGATIVE_INFINITY
         var schlimmster = 0.0
@@ -357,7 +357,7 @@ object Performanceanalyse {
 
     // index: time and level of the curve (about 1.0 at the start), ascending. Each period counts with its duration and the
     // level at its end. null with fewer than two points or without duration.
-    fun rueckgaenge(index: List<Pair<Long, Double>>): Rueckgaenge? {
+    fun drawdowns(index: List<Pair<Long, Double>>): Rueckgaenge? {
         val punkte = index.filter { it.second.isFinite() && it.second > 0 }
         if (punkte.size < 2) return null
         val gesamt = (punkte.last().first - punkte.first().first).toDouble()
@@ -379,7 +379,7 @@ object Performanceanalyse {
     }
 
     // Number of bookings up to and including t, i.e. index of the first one after.
-    private fun bisEinschliesslich(zeiten: LongArray, t: Long): Int {
+    private fun countThrough(zeiten: LongArray, t: Long): Int {
         var lo = 0
         var hi = zeiten.size
         while (lo < hi) {
@@ -390,12 +390,12 @@ object Performanceanalyse {
     }
 
     // Bookings after von up to and including bis. The price gains result as the remainder.
-    // [0.90] faktor(ts): rate on day ts divided by today's rate (VerkaufTagKurs.faktorAm), 1 in the euro display. In a foreign currency
+    // [0.90] factorOf(ts): rate on day ts divided by today's rate (VerkaufTagKurs.factorOn), 1 in the euro display. In a foreign currency
     // each booking counts at the rate of its day, the start value at the rate of the start day, the end value at that of the end day; the
     // price gains as remainder then also contain the currency effect on the assets. The statement stays consistent in itself.
-    fun bilanz(
+    fun balanceOf(
         txs: List<Transaction>, von: Long, bis: Long, anfang: Double, ende: Double,
-        faktor: (Long) -> Double = VerkaufTagKurs::faktorAm,
+        faktor: (Long) -> Double = VerkaufTagKurs::factorOn,
     ): Bilanz {
         var einlagen = 0.0
         var entnahmen = 0.0
@@ -407,14 +407,14 @@ object Performanceanalyse {
         for (t in txs) {
             if (t.ts <= von || t.ts > bis) continue
             val k = faktor(t.ts)
-            val f = vonAussen(t) * k
+            val f = externalFlow(t) * k
             if (f > 0) einlagen += f else entnahmen -= f
             when (t.type) {
                 TxType.DIVIDEND -> { dividenden += (t.amount + t.tax) * k; steuern += t.tax * k }
                 TxType.INTEREST -> { zinsen += (t.amount + t.tax) * k; steuern += t.tax * k }
-                TxType.SELL, TxType.KNOCKOUT, TxType.EXPIRY -> { realisiert += VerkaufTagKurs.realisiert(t); steuern += t.tax * k }
+                TxType.SELL, TxType.KNOCKOUT, TxType.EXPIRY -> { realisiert += VerkaufTagKurs.realizedVolatility(t); steuern += t.tax * k }
                 // Buyback of a sold option: result and tax as with a sale
-                TxType.BUY -> { realisiert += VerkaufTagKurs.realisiert(t); steuern += t.tax * k }
+                TxType.BUY -> { realisiert += VerkaufTagKurs.realizedVolatility(t); steuern += t.tax * k }
                 TxType.TAX -> steuern -= t.amount * k
                 TxType.FEE -> gebuehren -= t.amount * k
                 else -> Unit

@@ -131,28 +131,28 @@ internal object ZusatzVertrauen {
     // Host suffix and the intermediate certificate for it
     internal val ZWISCHEN: Map<String, String> = mapOf("mcd.om" to DIGICERT_G2_TLS_2020_CA1, "dsebd.org" to SECTIGO_DV_R36, "fsma.be" to GLOBALSIGN_R46_OV_2025)
 
-    internal fun zertifikat(pem: String): X509Certificate =
+    internal fun parseCertificate(pem: String): X509Certificate =
         CertificateFactory.getInstance("X.509").generateCertificate(ByteArrayInputStream(pem.toByteArray(Charsets.US_ASCII))) as X509Certificate
 
-    private val geparst: Map<String, X509Certificate> by lazy { ZWISCHEN.mapValues { zertifikat(it.value) } }
+    private val geparst: Map<String, X509Certificate> by lazy { ZWISCHEN.mapValues { parseCertificate(it.value) } }
 
     // Intermediate certificate for the host, if it gets one
-    internal fun zwischenFuer(host: String?): X509Certificate? {
+    internal fun intermediateFor(host: String?): X509Certificate? {
         val h = host?.lowercase()?.trimEnd('.') ?: return null
         return geparst.entries.firstOrNull { (e, _) -> h == e || h.endsWith(".$e") }?.value
     }
 
     // Chain with the intermediate certificate inserted behind the certificate that it issued; null if the host gets none,
     // the chain already contains it or no certificate of the chain was issued by it
-    internal fun ergaenzt(kette: Array<X509Certificate>, host: String?): Array<X509Certificate>? {
-        val z = zwischenFuer(host) ?: return null
+    internal fun supplemented(kette: Array<X509Certificate>, host: String?): Array<X509Certificate>? {
+        val z = intermediateFor(host) ?: return null
         if (kette.isEmpty() || kette.any { it.subjectX500Principal == z.subjectX500Principal }) return null
         val i = kette.indexOfFirst { it.issuerX500Principal == z.subjectX500Principal }
         if (i < 0) return null
         return kette.take(i + 1).toTypedArray() + z + kette.drop(i + 1).toTypedArray()
     }
 
-    fun anwenden(b: OkHttpClient.Builder): OkHttpClient.Builder = runCatching {
+    fun applyTo(b: OkHttpClient.Builder): OkHttpClient.Builder = runCatching {
         val fabrik = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm()).also { it.init(null as KeyStore?) }
         val standard = fabrik.trustManagers.filterIsInstance<X509ExtendedTrustManager>().firstOrNull() ?: return b
         val manager = Ergaenzend(standard)
@@ -176,7 +176,7 @@ internal object ZusatzVertrauen {
                 standard.checkServerTrusted(chain, authType, socket)
             } catch (e: CertificateException) {
                 val host = (socket as? SSLSocket)?.let { s -> runCatching { s.handshakeSession?.peerHost }.getOrNull() }
-                val neu = ergaenzt(chain, host) ?: throw e
+                val neu = supplemented(chain, host) ?: throw e
                 standard.checkServerTrusted(neu, authType, socket)
             }
         }
@@ -186,7 +186,7 @@ internal object ZusatzVertrauen {
                 standard.checkServerTrusted(chain, authType, engine)
             } catch (e: CertificateException) {
                 val host = runCatching { engine?.handshakeSession?.peerHost }.getOrNull()
-                val neu = ergaenzt(chain, host) ?: throw e
+                val neu = supplemented(chain, host) ?: throw e
                 standard.checkServerTrusted(neu, authType, engine)
             }
         }

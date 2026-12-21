@@ -9,7 +9,7 @@ import org.junit.Test
 class Fassung080RegelnKernaussageTest {
 
     @Test
-    fun fassung080ZaehltAktiveRegeln() {
+    fun version080CountsActiveRules() {
         assertEquals(0, DepotRegeln().anzahlAktiv)
         assertEquals(1, DepotRegeln(keineHebel = true).anzahlAktiv)
         assertEquals(3, DepotRegeln(maxPosition = 20.0, minBargeld = 5.0, maxGeschaefteTag = 3).anzahlAktiv)
@@ -17,12 +17,12 @@ class Fassung080RegelnKernaussageTest {
     }
 
     @Test
-    fun fassung080KernaussageText() {
-        assertEquals("Keine Regel aktiv", RisikoTexte.regelnAktiv(true, 0))
-        assertEquals("1 Regel aktiv", RisikoTexte.regelnAktiv(true, 1))
-        assertEquals("3 Regeln aktiv", RisikoTexte.regelnAktiv(true, 3))
-        assertEquals("No rule active", RisikoTexte.regelnAktiv(false, 0))
-        assertEquals("1 rule active", RisikoTexte.regelnAktiv(false, 1))
-        assertEquals("3 rules active", RisikoTexte.regelnAktiv(false, 3))
+    fun version080HeadlineText() {
+        assertEquals("Keine Regel aktiv", RisikoTexte.rulesActive(true, 0))
+        assertEquals("1 Regel aktiv", RisikoTexte.rulesActive(true, 1))
+        assertEquals("3 Regeln aktiv", RisikoTexte.rulesActive(true, 3))
+        assertEquals("No rule active", RisikoTexte.rulesActive(false, 0))
+        assertEquals("1 rule active", RisikoTexte.rulesActive(false, 1))
+        assertEquals("3 rules active", RisikoTexte.rulesActive(false, 3))
     }
 }

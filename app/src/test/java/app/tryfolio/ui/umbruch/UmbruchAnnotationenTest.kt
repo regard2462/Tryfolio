@@ -12,7 +12,7 @@ import org.junit.Test
 class UmbruchAnnotationenTest {
 
     // Legend row as in the comparison table: dot as inline content, then the name with parenthesis
-    private fun legende() = buildAnnotatedString {
+    private fun drawExportLegend() = buildAnnotatedString {
         appendInlineContent("punkt", "●")
         append(" ")
         pushStyle(SpanStyle(fontWeight = FontWeight.Bold))
@@ -22,15 +22,15 @@ class UmbruchAnnotationenTest {
         addLink(LinkAnnotation.Url("https://example.org"), 2, 7)
     }
 
-    @Test fun ohneStellenBleibtDerTextUnveraendert() {
-        val t = legende()
-        assertSame(t, umbrochen(t, emptyList()))
+    @Test fun textUnchangedWithoutPositions() {
+        val t = drawExportLegend()
+        assertSame(t, withLineBreaks(t, emptyList()))
     }
 
-    @Test fun umbruchBehaeltInlineInhaltSpansUndLinks() {
-        val t = legende()
+    @Test fun wrappingKeepsInlineContentSpansAndLinks() {
+        val t = drawExportLegend()
         val stelle = t.text.indexOf("(") - 1
-        val u = umbrochen(t, listOf(stelle))
+        val u = withLineBreaks(t, listOf(stelle))
         assertEquals(t.text.length, u.text.length)
         assertEquals('\n', u.text[stelle])
         val inline = u.getStringAnnotations(0, u.length)

@@ -45,8 +45,8 @@ object KonfliktWiki {
 
     private class WikiPaar(val de: String?, val en: String)
 
-    private fun deUrl(slug: String) = "https://de.wikipedia.org/wiki/$slug"
-    private fun enUrl(slug: String) = "https://en.wikipedia.org/wiki/$slug"
+    private fun deWikiUrl(slug: String) = "https://de.wikipedia.org/wiki/$slug"
+    private fun enWikiUrl(slug: String) = "https://en.wikipedia.org/wiki/$slug"
 
     // Curated mapping of all UCDP conflict keys ("SideA|SideB") to German (preferred) and English Wikipedia articles.
     private val KONFLIKT_LINKS: Map<String, WikiPaar> = mapOf(
@@ -118,23 +118,23 @@ object KonfliktWiki {
     )
 
     // Address the parser builds from the name for a row of the list without an article link (red link or text without a link)
-    internal fun gebauteAdresse(name: String, sprache: String): String =
+    internal fun constructedWikiUrl(name: String, sprache: String): String =
         "https://$sprache.wikipedia.org/wiki/" + URLEncoder.encode(name.replace(' ', '_'), "UTF-8")
 
     // [0.88] Row of the German list without a confirmed article: the address is built from the name, the article may be missing.
     // English rows and real links stay as they are.
-    fun ohneArtikelLink(e: Eintrag): Boolean = e.sprache == "de" && (e.url.isBlank() || e.url == gebauteAdresse(e.name, "de"))
+    fun hasNoArticleLink(e: Eintrag): Boolean = e.sprache == "de" && (e.url.isBlank() || e.url == constructedWikiUrl(e.name, "de"))
 
     // Search in the English Wikipedia for the name of a row if no article was found (never a dead link)
-    fun englischeSuche(name: String): String =
-        "https://en.wikipedia.org/w/index.php?search=" + URLEncoder.encode(KonfliktArtikel.listenSuchbegriff(name), "UTF-8")
+    fun englishSearchUrl(name: String): String =
+        "https://en.wikipedia.org/w/index.php?search=" + URLEncoder.encode(KonfliktArtikel.listSearchTerm(name), "UTF-8")
 
     // Matching Wikipedia link for a UCDP conflict key ("SideA|SideB"): German preferred, otherwise English.
     // For unknown future conflicts a clean fallback to the Wikipedia search or the conflict list.
     fun wikiLink(schluessel: String, deutsch: Boolean): String {
         val paar = KONFLIKT_LINKS[schluessel]
         if (paar != null) {
-            return if (deutsch && !paar.de.isNullOrBlank()) deUrl(paar.de) else enUrl(paar.en)
+            return if (deutsch && !paar.de.isNullOrBlank()) deWikiUrl(paar.de) else enWikiUrl(paar.en)
         }
         val teile = schluessel.split("|")
         val a = teile.getOrElse(0) { "" }.removePrefix("Government of ").substringBefore('(').trim()
@@ -147,17 +147,17 @@ object KonfliktWiki {
 
     fun wikiLink(k: Konflikte.Konflikt, deutsch: Boolean): String = wikiLink(k.seiteA + "|" + k.seiteB, deutsch)
 
-    fun hatKuratiertenLink(schluessel: String): Boolean = schluessel in KONFLIKT_LINKS
+    fun hasCuratedLink(schluessel: String): Boolean = schluessel in KONFLIKT_LINKS
 
     // Titles of the curated articles (decoded, with spaces) for the check at runtime; de null without a German article
-    internal fun kuratiertDe(schluessel: String): String? =
-        KONFLIKT_LINKS[schluessel]?.de?.takeIf { it.isNotBlank() }?.let { KonfliktArtikel.titelAusSlug(it) }
+    internal fun curatedDe(schluessel: String): String? =
+        KONFLIKT_LINKS[schluessel]?.de?.takeIf { it.isNotBlank() }?.let { KonfliktArtikel.titleFromSlug(it) }
 
-    internal fun kuratiertEn(schluessel: String): String? =
-        KONFLIKT_LINKS[schluessel]?.en?.takeIf { it.isNotBlank() }?.let { KonfliktArtikel.titelAusSlug(it) }
+    internal fun curatedEn(schluessel: String): String? =
+        KONFLIKT_LINKS[schluessel]?.en?.takeIf { it.isNotBlank() }?.let { KonfliktArtikel.titleFromSlug(it) }
 
     // Wikipedia link for a country's conflict series (since 1946): German or English conflict list
-    fun wikiLinkFuerLand(land: GlobusLand, deutsch: Boolean): String {
+    fun wikiLinkForCountry(land: GlobusLand, deutsch: Boolean): String {
         val name = land.name(deutsch).trim()
         if (name.isBlank()) return if (deutsch) DE_LISTE_URL else EN_LISTE_URL
         return if (deutsch) {
@@ -167,12 +167,12 @@ object KonfliktWiki {
         }
     }
 
-    fun listeUrl(deutsch: Boolean): String = if (deutsch) DE_LISTE_URL else EN_LISTE_URL
+    fun conflictListUrl(deutsch: Boolean): String = if (deutsch) DE_LISTE_URL else EN_LISTE_URL
 
     // ------------------------------------------------------------ Parsing the Wikipedia HTML pages (/wiki/...)
 
     // Reads the page HTML of the Wikipedia conflict list directly into a state.
-    fun parseSeite(html: String, sprache: String, jetzt: Long): Stand? = runCatching {
+    fun parseConflictPage(html: String, sprache: String, jetzt: Long): Stand? = runCatching {
         if (html.isBlank()) return null
         val eintraege = parseHtml(html, sprache)
         if (eintraege.isEmpty()) null
@@ -199,29 +199,29 @@ object KonfliktWiki {
         var aktuelleIntensitaet = INT_UNBEKANNT
         var aktuelleRegion = ""
 
-        for (m in BLOCK.findAllSparsam(html)) {
+        for (m in BLOCK.findAllSparingly(html)) {
             val ueberschrift = m.groupValues[2]
             val tabelle = m.groupValues[3]
             if (ueberschrift.isNotBlank()) {
-                val kopf = klartext(ueberschrift)
-                erkenneIntensitaet(kopf)?.let { aktuelleIntensitaet = it }
-                erkenneRegion(kopf)?.let { aktuelleRegion = it }
+                val kopf = toPlainText(ueberschrift)
+                detectIntensity(kopf)?.let { aktuelleIntensitaet = it }
+                detectRegion(kopf)?.let { aktuelleRegion = it }
                 continue
             }
             if (tabelle.isBlank()) continue
 
             var spalten: Map<String, Int> = emptyMap()
-            for (tr in ZEILE.findAllSparsam(tabelle)) {
+            for (tr in ZEILE.findAllSparingly(tabelle)) {
                 val zellen = ZELLE.findAll(tr.groupValues[1]).toList()
                 if (zellen.isEmpty()) continue
                 val istKopf = zellen.all { it.groupValues[1].equals("h", ignoreCase = true) }
                 if (istKopf) {
-                    spalten = erkenneSpalten(zellen.map { klartext(it.groupValues[2]) })
+                    spalten = detectColumns(zellen.map { toPlainText(it.groupValues[2]) })
                     continue
                 }
                 if (spalten.isEmpty()) continue
                 val inhalte = zellen.map { it.groupValues[2] }
-                val eintrag = baueHtmlEintrag(inhalte, spalten, sprache, aktuelleIntensitaet, aktuelleRegion) ?: continue
+                val eintrag = buildHtmlEntry(inhalte, spalten, sprache, aktuelleIntensitaet, aktuelleRegion) ?: continue
                 val schluessel = norm(eintrag.name)
                 if (schluessel.isNotEmpty() && gesehen.add(schluessel)) aus += eintrag
             }
@@ -229,7 +229,7 @@ object KonfliktWiki {
         return aus
     }
 
-    private fun erkenneSpalten(koepfe: List<String>): Map<String, Int> {
+    private fun detectColumns(koepfe: List<String>): Map<String, Int> {
         val m = HashMap<String, Int>()
         koepfe.forEachIndexed { idx, roh ->
             val k = roh.lowercase()
@@ -246,28 +246,28 @@ object KonfliktWiki {
         return if ("name" in m && ("beginn" in m || ("region" in m && "laender" in m))) m else emptyMap()
     }
 
-    private fun baueHtmlEintrag(
+    private fun buildHtmlEntry(
         zellen: List<String>, spalten: Map<String, Int>, sprache: String,
         abschnittsIntensitaet: String, abschnittsRegion: String,
     ): Eintrag? {
         val nameHtml = spalten["name"]?.let { zellen.getOrNull(it) } ?: return null
-        val kopfHtml = konfliktKopf(nameHtml)
-        val nameLink = ersteArtikelLink(kopfHtml, sprache) ?: ersteArtikelLink(nameHtml, sprache)
-        val name = saubererTitel(kopfHtml).ifBlank { nameLink?.second.orEmpty() }.trim()
+        val kopfHtml = conflictHeading(nameHtml)
+        val nameLink = firstArticleLink(kopfHtml, sprache) ?: firstArticleLink(nameHtml, sprache)
+        val name = cleanConflictTitle(kopfHtml).ifBlank { nameLink?.second.orEmpty() }.trim()
         if (name.length < 3 || name.length > 140) return null
-        val url = nameLink?.first ?: gebauteAdresse(name, sprache)
+        val url = nameLink?.first ?: constructedWikiUrl(name, sprache)
 
-        val beginnRoh = spalten["beginn"]?.let { zellen.getOrNull(it) }?.let(::klartext).orEmpty()
+        val beginnRoh = spalten["beginn"]?.let { zellen.getOrNull(it) }?.let(::toPlainText).orEmpty()
         val beginn = JAHR.find(beginnRoh)?.groupValues?.get(1).orEmpty()
 
-        val region = spalten["region"]?.let { zellen.getOrNull(it) }?.let(::klartext)?.ifBlank { null } ?: abschnittsRegion
+        val region = spalten["region"]?.let { zellen.getOrNull(it) }?.let(::toPlainText)?.ifBlank { null } ?: abschnittsRegion
 
         val laenderHtml = spalten["laender"]?.let { zellen.getOrNull(it) }.orEmpty()
-        val laender = extrahiereLaenderHtml(laenderHtml)
+        val laender = extractCountriesHtml(laenderHtml)
 
-        val intText = spalten["intensitaet"]?.let { zellen.getOrNull(it) }?.let(::klartext).orEmpty()
+        val intText = spalten["intensitaet"]?.let { zellen.getOrNull(it) }?.let(::toPlainText).orEmpty()
         val intensitaet = if (abschnittsIntensitaet != INT_UNBEKANNT) abschnittsIntensitaet
-        else erkenneIntensitaet(intText) ?: INT_UNBEKANNT
+        else detectIntensity(intText) ?: INT_UNBEKANNT
 
         return Eintrag(
             name = name,
@@ -281,7 +281,7 @@ object KonfliktWiki {
     }
 
     // Turns an href (relative, absolute or /wiki/...) into the full article address; namespaces (File:, Category:) are null.
-    private fun artikelUrl(href: String, sprache: String): String? {
+    private fun wikiArticleUrl(href: String, sprache: String): String? {
         val titel = when {
             "/wiki/" in href -> href.substringAfter("/wiki/")
             href.startsWith("./") -> href.removePrefix("./")
@@ -291,10 +291,10 @@ object KonfliktWiki {
         return "https://$sprache.wikipedia.org/wiki/$titel"
     }
 
-    private fun ersteArtikelLink(html: String, sprache: String): Pair<String, String>? {
-        for (m in LINK.findAllSparsam(html)) {
-            val url = artikelUrl(m.groupValues[1], sprache) ?: continue
-            val text = klartext(m.groupValues[2])
+    private fun firstArticleLink(html: String, sprache: String): Pair<String, String>? {
+        for (m in LINK.findAllSparingly(html)) {
+            val url = wikiArticleUrl(m.groupValues[1], sprache) ?: continue
+            val text = toPlainText(m.groupValues[2])
             if (text.length < 2) continue
             return url to text
         }
@@ -303,7 +303,7 @@ object KonfliktWiki {
 
     // The name cell of the Wikipedia list is a tree (parent conflict, sub-conflicts below). For the map only
     // the top level counts: the text of the first list item up to the first sublist.
-    internal fun konfliktKopf(zelleHtml: String): String {
+    internal fun conflictHeading(zelleHtml: String): String {
         val html = zelleHtml.replace(KOMMENTAR, "").replace(DATA_MW, "")
         val start = LISTEN_ANFANG.find(html)
         val ab = if (start != null) html.substring(start.range.last + 1) else html
@@ -312,8 +312,8 @@ object KonfliktWiki {
     }
 
     // Plain text without parenthetical additions like "( since 2022 )": one title per conflict
-    internal fun saubererTitel(html: String): String =
-        klartext(html).replace(KLAMMER_ZUSATZ, "").replace(Regex("\\s+"), " ").trim().trimEnd('/', ',', ' ').trim()
+    internal fun cleanConflictTitle(html: String): String =
+        toPlainText(html).replace(KLAMMER_ZUSATZ, "").replace(Regex("\\s+"), " ").trim().trimEnd('/', ',', ' ').trim()
 
     private val REGIONEN: List<Triple<String, String, String>> = listOf(
         // English, German, detection (lowercase)
@@ -340,26 +340,26 @@ object KonfliktWiki {
     )
 
     // Region in the app's language (the list delivers it in the language of the Wikipedia page)
-    fun regionLokal(region: String, deutsch: Boolean): String {
+    fun localizedRegion(region: String, deutsch: Boolean): String {
         val k = region.trim().lowercase()
         if (k.isEmpty()) return ""
         val t = REGIONEN.firstOrNull { it.third == k } ?: return region.trim()
         return if (deutsch) t.second else t.first
     }
 
-    private fun extrahiereLaenderHtml(html: String): List<String> {
+    private fun extractCountriesHtml(html: String): List<String> {
         if (html.isBlank()) return emptyList()
-        val links = LINK.findAllSparsam(html)
-            .filter { artikelUrl(it.groupValues[1], "en") != null }
-            .map { klartext(it.groupValues[2]) }
+        val links = LINK.findAllSparingly(html)
+            .filter { wikiArticleUrl(it.groupValues[1], "en") != null }
+            .map { toPlainText(it.groupValues[2]) }
             .filter { it.length >= 2 && !it.all { c -> c.isDigit() } }
             .distinct()
             .toList()
         if (links.isNotEmpty()) return links.take(8)
-        return klartext(html).split(',', '/', '\n').map { it.trim() }.filter { it.length >= 2 }.distinct().take(8)
+        return toPlainText(html).split(',', '/', '\n').map { it.trim() }.filter { it.length >= 2 }.distinct().take(8)
     }
 
-    private fun erkenneIntensitaet(text: String): String? {
+    private fun detectIntensity(text: String): String? {
         val k = text.lowercase()
         return when {
             "major war" in k || "10,000" in k || "10.000" in k || "großer krieg" in k || "grosser krieg" in k -> INT_SCHWER
@@ -372,16 +372,16 @@ object KonfliktWiki {
     }
 
     // Recognises a region in a heading and returns it in the language of the page
-    private fun erkenneRegion(text: String): String? {
+    private fun detectRegion(text: String): String? {
         val k = text.trim().lowercase()
         val t = REGIONEN.firstOrNull { it.third in k } ?: return null
         val deutsch = t.third == t.second.lowercase() || t.third == "suedamerika" || t.third == "mittlerer osten"
         return if (deutsch) t.second else t.first
     }
 
-    internal fun klartext(html: String): String {
+    internal fun toPlainText(html: String): String {
         var t = html.replace(KOMMENTAR, "").replace(DATA_MW, "").replace(TAGS, " ").replace(KLAMMER_REF, "")
-        t = t.replaceSparsam(Regex("&#([xX]?)([0-9a-fA-F]+);")) { m ->
+        t = t.replaceSparingly(Regex("&#([xX]?)([0-9a-fA-F]+);")) { m ->
             val z = m.groupValues[2].toIntOrNull(if (m.groupValues[1].isEmpty()) 10 else 16)
             if (z != null && z in 1..0xFFFF) z.toChar().toString() else " "
         }
@@ -415,14 +415,14 @@ object KonfliktWiki {
             .trim()
     }
 
-    internal fun kernwoerter(text: String): Set<String> =
+    internal fun coreKeywords(text: String): Set<String> =
         norm(text).split(' ')
             .filter { it.length >= 3 && it !in STOPPWOERTER && !it.all(Char::isDigit) }
-            .map { stamm(it) }
+            .map { stemOf(it) }
             .toSet()
 
     // Simple stem form for adjectives/country names (e.g. "sudanese" -> "sudan", "ukrainian" -> "ukrain", "russian" -> "russi")
-    private fun stamm(w: String): String = when {
+    private fun stemOf(w: String): String = when {
         w.endsWith("ian") && w.length >= 6 -> w.dropLast(3)
         w.endsWith("ese") && w.length >= 6 -> w.dropLast(3)
         w.endsWith("isch") && w.length >= 7 -> w.dropLast(4)
@@ -433,11 +433,11 @@ object KonfliktWiki {
         else -> w
     }
 
-    private fun slugAusUrl(url: String): String =
+    private fun slugFromUrl(url: String): String =
         url.substringAfter("/wiki/", "").substringBefore('#').substringBefore('?').lowercase()
 
     // Reconciles Wikipedia conflicts against existing UCDP conflicts and returns only additional/new conflicts.
-    fun abgleichen(
+    fun reconcile(
         wiki: List<Eintrag>,
         ucdp: Konflikte.Stand?,
         karte: GlobusKarte? = null,
@@ -456,20 +456,20 @@ object KonfliktWiki {
                 bekannteSlugs += p.en.lowercase()
             }
             val token = HashSet<String>()
-            token += kernwoerter(s.replace("|", " "))
+            token += coreKeywords(s.replace("|", " "))
             erklaerungen?.konflikte?.get(s)?.let { t ->
-                token += kernwoerter(t.tde)
-                token += kernwoerter(t.ten)
+                token += coreKeywords(t.tde)
+                token += coreKeywords(t.ten)
             }
             if (token.isNotEmpty()) ucdpTokenSaetze += token
         }
 
         for (a3 in ucdp.nachLand.keys) {
             ucdpLaenderNorm += a3.lowercase()
-            karte?.nachA3(a3)?.let { land ->
+            karte?.landByA3(a3)?.let { land ->
                 ucdpLaenderNorm += norm(land.de)
                 ucdpLaenderNorm += norm(land.en)
-                ucdpLaenderNorm += Laenderrisiken.schluessel(land)
+                ucdpLaenderNorm += Laenderrisiken.keyOf(land)
             }
             // Also derive from the UCDP government names in case no map was passed (e.g. in tests)
             for (k in ucdp.nachLand[a3].orEmpty()) {
@@ -483,23 +483,23 @@ object KonfliktWiki {
         }
 
         return wiki.filterNot { eintrag ->
-            istInUcdp(eintrag, bekannteSlugs, ucdpTokenSaetze, ucdpLaenderNorm)
+            isInUcdp(eintrag, bekannteSlugs, ucdpTokenSaetze, ucdpLaenderNorm)
         }
     }
 
-    private fun istInUcdp(
+    private fun isInUcdp(
         eintrag: Eintrag,
         bekannteSlugs: Set<String>,
         ucdpTokenSaetze: List<Set<String>>,
         ucdpLaenderNorm: Set<String>,
     ): Boolean {
         // 1. Direct Wikipedia article matching
-        val slug = slugAusUrl(eintrag.url)
+        val slug = slugFromUrl(eintrag.url)
         if (slug.isNotEmpty() && slug in bekannteSlugs) return true
 
         // 2. Check core words from conflict name and countries against UCDP conflicts
-        val nameWoerter = kernwoerter(eintrag.name)
-        val alleWoerter = nameWoerter + eintrag.laender.flatMap { kernwoerter(it) }
+        val nameWoerter = coreKeywords(eintrag.name)
+        val alleWoerter = nameWoerter + eintrag.laender.flatMap { coreKeywords(it) }
         if (alleWoerter.isEmpty()) return false
 
         for (ucdpWoerter in ucdpTokenSaetze) {
@@ -512,8 +512,8 @@ object KonfliktWiki {
     }
 
     // Filters additional Wikipedia conflicts that concern a particular country (for country pages).
-    fun fuerLand(eintraege: List<Eintrag>, land: GlobusLand): List<Eintrag> {
-        val namen = (Laenderrisiken.schluessel(land) + listOf(norm(land.de), norm(land.en))).filter { it.length >= 3 }.toSet()
+    fun conflictsForCountry(eintraege: List<Eintrag>, land: GlobusLand): List<Eintrag> {
+        val namen = (Laenderrisiken.keyOf(land) + listOf(norm(land.de), norm(land.en))).filter { it.length >= 3 }.toSet()
         return eintraege.filter { e ->
             e.laender.any { norm(it) in namen } || namen.any { n -> n in norm(e.name) }
         }

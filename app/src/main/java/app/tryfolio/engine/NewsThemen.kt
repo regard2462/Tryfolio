@@ -111,7 +111,7 @@ object NewsThemen {
 
     // Tags of the report: by points descending, on a tie in the order of the topics; empty if nothing surely fits.
     // trump: post of the President on Truth Social (narrower regulation).
-    fun themen(titel: String, anriss: String = "", trump: Boolean = false): List<Thema> {
+    fun topicsOf(titel: String, anriss: String = "", trump: Boolean = false): List<Thema> {
         val kurz = anriss.take(ANRISS_ZEICHEN)
         val minAnrissAllein = if (MAKRO_TITEL.containsMatchIn(titel)) ANRISS_ALLEIN_MAKRO else SCHWELLE
         val regeln = if (trump) REGELN.map { (t, m) -> if (t == Thema.REGULIERUNG) t to REGULIERUNG_TRUMP else t to m } else REGELN

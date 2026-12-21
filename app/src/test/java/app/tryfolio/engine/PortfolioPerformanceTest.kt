@@ -27,16 +27,16 @@ class PortfolioPerformanceTest {
         Transaction("w1", at(10), TxType.WITHDRAWAL, "", amount = -200.0, tag = "WITHDRAWAL"),
     ))
 
-    private fun zeilen(deutsch: Boolean) =
+    private fun linesFor(deutsch: Boolean) =
         PortfolioPerformance.csv(konto, { if (it == "MUS.DE") "DE000MUS0001" else "" }, deutsch, zone).trimEnd().split("\r\n")
 
-    @Test fun kopfzeileWieInPortfolioPerformance() {
-        assertEquals("\uFEFFDatum;Uhrzeit;Typ;Wert;Buchungswährung;Stück;ISIN;Ticker-Symbol;Wertpapiername;Gebühren;Steuern;Notiz", zeilen(true)[0])
-        assertEquals("Date,Time,Type,Value,Transaction Currency,Shares,ISIN,Ticker Symbol,Security Name,Fees,Taxes,Note", zeilen(false)[0])
+    @Test fun headerLikeInPortfolioPerformance() {
+        assertEquals("\uFEFFDatum;Uhrzeit;Typ;Wert;Buchungswährung;Stück;ISIN;Ticker-Symbol;Wertpapiername;Gebühren;Steuern;Notiz", linesFor(true)[0])
+        assertEquals("Date,Time,Type,Value,Transaction Currency,Shares,ISIN,Ticker Symbol,Security Name,Fees,Taxes,Note", linesFor(false)[0])
     }
 
-    @Test fun buchungenMitGebuehrenUndSteuern() {
-        val z = zeilen(true).drop(1)
+    @Test fun bookingsWithFeesAndTaxes() {
+        val z = linesFor(true).drop(1)
         assertEquals("2026-03-02;10:15;Einlage;5000;EUR;;;;;;;", z[0])
         // Fee is included in the value of the buy and is on the order
         assertEquals("2026-03-03;10:15;Kauf;1001;EUR;10;DE000MUS0001;MUS.DE;Muster AG;1;;", z[1])
@@ -51,11 +51,11 @@ class PortfolioPerformanceTest {
         assertEquals("2026-03-10;10:15;Entnahme;200;EUR;;;;;;;", z[7])
         // Alerts and assigned fees do not appear
         assertEquals(8, z.size)
-        assertEquals(8, PortfolioPerformance.anzahl(konto))
+        assertEquals(8, PortfolioPerformance.countOf(konto))
     }
 
-    @Test fun englischMitKommaUndDezimalpunkt() {
-        val z = zeilen(false).drop(1)
+    @Test fun englishWithCommaAndDecimalPoint() {
+        val z = linesFor(false).drop(1)
         assertEquals("2026-03-06,10:15,Dividend,7.5,EUR,5,DE000MUS0001,MUS.DE,Muster AG,,2.5,", z[3])
         assertTrue(z.any { it.contains(",Withdrawal,200,") })
     }

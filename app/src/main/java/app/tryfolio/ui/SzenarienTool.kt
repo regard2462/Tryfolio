@@ -36,9 +36,9 @@ import app.tryfolio.engine.Einflussverzeichnis.Bestand
 import app.tryfolio.engine.Szenarien
 import app.tryfolio.engine.Waehrungsschock
 import app.tryfolio.i18n.S
-import app.tryfolio.katalogWertbild
+import app.tryfolio.catalogStockPicture
 import app.tryfolio.market.Symbols
-import app.tryfolio.szenarienMessungen
+import app.tryfolio.scenarioMeasurements
 import java.time.LocalDate
 import kotlin.math.abs
 import kotlin.math.max
@@ -52,31 +52,31 @@ private const val SKALA_MIN = 0.05
 private const val BEITRAEGE = 5
 
 // Selected levels per scenario as "OEL=60.0;ZINS=2.0" (survives rotating the device)
-private fun stufenLesen(t: String): Map<String, Double> =
+private fun parseSteps(t: String): Map<String, Double> =
     t.split(';').mapNotNull { p -> p.split('=').takeIf { it.size == 2 }?.let { v -> v[1].toDoubleOrNull()?.let { v[0] to it } } }.toMap()
 
-private fun stufenSchreiben(m: Map<String, Double>): String = m.entries.joinToString(";") { it.key + "=" + it.value }
+private fun writeShockLevels(m: Map<String, Double>): String = m.entries.joinToString(";") { it.key + "=" + it.value }
 
-private fun schockText(s: Szenarien.Szenario, v: Double): String = if (s.punkte) S.szPunkte(v.roundToInt()) else Fmt.signedPct(v, 0)
+private fun shockText(s: Szenarien.Szenario, v: Double): String = if (s.punkte) S.szPoints(v.roundToInt()) else Fmt.signedPct(v, 0)
 
 // "-2 % bis -5 %": whole percentages; if both ends round to the same, decimals are added
-private fun spanneText(von: Double, bis: Double, stellen: Int = 0): String {
-    val (a, b) = Szenarien.anzeigeReihenfolge(von, bis)
+private fun rangeSpanText(von: Double, bis: Double, stellen: Int = 0): String {
+    val (a, b) = Szenarien.displayOrder(von, bis)
     // Under one percent with one decimal: from 0.07 to 0.31 it otherwise became „0 % bis +1 %“
     var d = if (stellen == 0 && kotlin.math.abs(a) < 0.01 && kotlin.math.abs(b) < 0.01) 1 else stellen
     while (d < 2 && Fmt.signedPct(a * 100, d) == Fmt.signedPct(b * 100, d)) d++
-    return S.szSpanne(Fmt.signedPct(a * 100, d), Fmt.signedPct(b * 100, d))
+    return S.szRange(Fmt.signedPct(a * 100, d), Fmt.signedPct(b * 100, d))
 }
 
 @Composable
-internal fun SzenarienTool(state: AppState, onOpen: (String) -> Unit, zumWaehrungsschock: (() -> Unit)? = null) {
-    val valuation = depotBewertung(state)
+internal fun ScenarioTool(state: AppState, onOpen: (String) -> Unit, zumWaehrungsschock: (() -> Unit)? = null) {
+    val valuation = portfolioValuation(state)
     val signal = LocalSignal.current
     val items = valuation.positions.filter { it.value > 0 }
-    MarktInfoKopf(S.szTitel, S.szInfo)
+    MarketInfoHeader(S.szTitel, S.szInfo)
     if (items.isEmpty()) { ToolNote(S.ptNoPositions); return }
     val quotes by state.quotes.collectAsStateWithLifecycle()
-    val heim = Waehrungsschock.code(LocalFremdesDepot.current?.heim ?: app.tryfolio.engine.Regionen.heimWaehrung())
+    val heim = Waehrungsschock.code(LocalFremdesDepot.current?.heim ?: app.tryfolio.engine.Regionen.homeCurrency())
     val direkt = items.filter { !it.position.isDerivative }
     val symbole = remember(direkt.map { it.position.symbol to it.value }) {
         direkt.groupBy { it.position.symbol }.mapValues { (_, l) -> l.sumOf { it.value } }.entries.sortedByDescending { it.value }.map { it.key }
@@ -86,57 +86,57 @@ internal fun SzenarienTool(state: AppState, onOpen: (String) -> Unit, zumWaehrun
     var messungen by remember { mutableStateOf<Map<String, Szenarien.Messung>?>(null) }
     LaunchedEffect(schluessel) {
         messungen = null
-        messungen = state.szenarienMessungen(symbole) { a, b -> fortschritt = a to b }
+        messungen = state.scenarioMeasurements(symbole) { a, b -> fortschritt = a to b }
     }
     val etf by produceState<Map<String, Map<String, Double>>?>(null, schluessel) {
-        value = app.tryfolio.market.ohneAbbruch { state.etfLaender(items) }.getOrNull()?.first ?: emptyMap()
+        value = app.tryfolio.market.rethrowCancellation { state.etfCountries(items) }.getOrNull()?.first ?: emptyMap()
     }
     val gemessen = messungen
     val verteilung = etf
     if (gemessen == null || verteilung == null) {
-        LeerZustand(if (fortschritt.second > 0) S.szFortschritt(fortschritt.first, fortschritt.second) else S.toolLoading)
+        EmptyState(if (fortschritt.second > 0) S.szProgress(fortschritt.first, fortschritt.second) else S.toolLoading)
         return
     }
     val posten = remember(items, quotes, verteilung, heim) {
         items.map { vp ->
             val s = vp.position.symbol
-            val waehrung = app.tryfolio.engine.Runde9bLogik.waehrungVerteilung(s, quotes[s]?.nativeCurrency?.takeIf { it.isNotBlank() } ?: Symbols.find(s)?.currency ?: "EUR", heim) { k -> verteilung[k] }
+            val waehrung = app.tryfolio.engine.Runde9bLogik.currencyDistribution(s, quotes[s]?.nativeCurrency?.takeIf { it.isNotBlank() } ?: Symbols.find(s)?.currency ?: "EUR", heim) { k -> verteilung[k] }
             Szenarien.Posten(s, vp.position.name, vp.value, messbar = !vp.position.isDerivative, waehrung = waehrung)
         }
     }
     var wahlText by rememberSaveable { mutableStateOf("") }
-    val wahl = remember(wahlText) { stufenLesen(wahlText) }
-    fun wert(s: Szenarien.Szenario) = Szenarien.begrenzen(s, wahl[s.name] ?: s.standard)
+    val wahl = remember(wahlText) { parseSteps(wahlText) }
+    fun valueFor(s: Szenarien.Szenario) = Szenarien.clampValue(s, wahl[s.name] ?: s.standard)
     val zeilen = remember(posten, gemessen, wahl) {
-        Szenarien.Szenario.entries.map { s -> Szenarien.rechnen(s, Szenarien.begrenzen(s, wahl[s.name] ?: s.standard), posten, gemessen) }
+        Szenarien.Szenario.entries.map { s -> Szenarien.calculateIt(s, Szenarien.clampValue(s, wahl[s.name] ?: s.standard), posten, gemessen) }
     }
     val skala = max(SKALA_MIN, zeilen.filter { it.belegt > 0.0 }.maxOfOrNull { max(abs(it.von), abs(it.bis)) } ?: 0.0)
     zeilen.forEach { z ->
         if (z.szenario.berechenbar) {
             SzenarioZeile(
                 z, skala, signal.up, signal.down, onOpen,
-                onStufe = { v -> wahlText = stufenSchreiben(wahl + (z.szenario.name to v)) },
+                onStufe = { v -> wahlText = writeShockLevels(wahl + (z.szenario.name to v)) },
             )
         } else {
-            val b = remember(posten, gemessen, heim, z.szenario) { Szenarien.betroffene(z.szenario, posten, gemessen, heim) }
+            val b = remember(posten, gemessen, heim, z.szenario) { Szenarien.affectedHoldings(z.szenario, posten, gemessen, heim) }
             // For the dollar the pure conversion is shown, as the currency shock in the crash test computes it
-            val gewaehlt = wert(z.szenario)
-            val umrechnung = if (z.szenario == Szenarien.Szenario.DOLLAR) remember(posten, heim, gewaehlt) { Szenarien.dollarUmrechnung(posten, heim, gewaehlt) } else null
-            if (b != null) OhneZahlZeile(
-                S.szName(z.szenario.name, schockText(z.szenario, gewaehlt)), b, onOpen,
+            val gewaehlt = valueFor(z.szenario)
+            val umrechnung = if (z.szenario == Szenarien.Szenario.DOLLAR) remember(posten, heim, gewaehlt) { Szenarien.dollarConversionEffect(posten, heim, gewaehlt) } else null
+            if (b != null) NoNumberRow(
+                S.szName(z.szenario.name, shockText(z.szenario, gewaehlt)), b, onOpen,
                 // The selected shock also goes into the crash test's currency shock (with home currency dollar)
                 wert = umrechnung,
                 verweis = if (umrechnung != null && zumWaehrungsschock != null) ({
                     if (Waehrungsschock.code(heim) == "USD" && gewaehlt != 0.0) waehrungWunsch = (gewaehlt > 0) to abs(gewaehlt).toFloat().coerceIn(5f, 30f)
                     zumWaehrungsschock.invoke()
                 }) else null,
-                steuerung = { WertWahl(z.szenario, gewaehlt) { v -> wahlText = stufenSchreiben(wahl + (z.szenario.name to v)) } },
+                steuerung = { ValuePicker(z.szenario, gewaehlt) { v -> wahlText = writeShockLevels(wahl + (z.szenario.name to v)) } },
             ) { x ->
                 listOfNotNull(
                     // With the factor: „lief bisher gegen den Dollar“ instead of „lief bisher gegen“
-                    app.tryfolio.i18n.Runde9bTexte.t("rich." + z.szenario.name + "." + x.richtung).ifBlank { S.szRichtung(x.richtung) }.takeIf { it.isNotBlank() },
+                    app.tryfolio.i18n.Runde9bTexte.t("rich." + z.szenario.name + "." + x.richtung).ifBlank { S.szDirection(x.richtung) }.takeIf { it.isNotBlank() },
                     // If the dollar is home, the share is the one in foreign currency: the same word as in the crash test
-                    (if (Waehrungsschock.code(heim) == "USD") S.ptFxZeile(Fmt.pct(x.dollar * 100, 0)) else S.szDollarAnteil(Fmt.pct(x.dollar * 100, 0))).takeIf { x.dollar >= 0.005 },
+                    (if (Waehrungsschock.code(heim) == "USD") S.ptFxLine(Fmt.pct(x.dollar * 100, 0)) else S.szDollarShare(Fmt.pct(x.dollar * 100, 0))).takeIf { x.dollar >= 0.005 },
                 )
             }
         }
@@ -151,22 +151,22 @@ internal fun SzenarienTool(state: AppState, onOpen: (String) -> Unit, zumWaehrun
     val bestandErgebnis by produceState<List<Bestand>?>(null, bestandSchluessel) {
         val roh = direkt.groupBy { it.position.symbol }.map { (s, l) -> Triple(s, l.first().position.name, l.sumOf { it.value }) }
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-            roh.map { (s, n, v) -> Bestand(katalogWertbild(s, n), n, if (total > 0) v / total else 0.0) }
+            roh.map { (s, n, v) -> Bestand(catalogStockPicture(s, n), n, if (total > 0) v / total else 0.0) }
         }
     }
     val bestand = bestandErgebnis
-    Zwischenkopf(S.szEreignisse, Modifier.padding(top = 12.dp))
+    IntermediateHeading(S.szEreignisse, Modifier.padding(top = 12.dp))
     val index = remember { Einflussverzeichnis.geladen }
     val heute = remember { LocalDate.now().toEpochDay() }
-    if (bestand == null) LeerZustand(S.toolLoading) else Szenarien.Ereignis.entries.forEach { e ->
-        OhneZahlZeile(S.szEreignis(e.name), remember(bestand, e) { Szenarien.ereignis(e, index, bestand, heute) }, onOpen) { b ->
-            listOf(if (b.rohstoffe.isNotEmpty()) S.szBraucht(b.rohstoffe.joinToString(", ") { it.name(istDeutsch()) }) else app.tryfolio.engine.Runde14z.listenBeleg(b.beleg, istDeutsch()) ?: b.beleg)
+    if (bestand == null) EmptyState(S.toolLoading) else Szenarien.Ereignis.entries.forEach { e ->
+        NoNumberRow(S.szEvent(e.name), remember(bestand, e) { Szenarien.eventOf(e, index, bestand, heute) }, onOpen) { b ->
+            listOf(if (b.rohstoffe.isNotEmpty()) S.szNeeds(b.rohstoffe.joinToString(", ") { it.name(isGermanUi()) }) else app.tryfolio.engine.Runde14z.listProofLabel(b.beleg, isGermanUi()) ?: b.beleg)
         }
     }
     // Sold options count with their amount towards the derivatives not computed
     val alle = valuation.positions.sumOf { abs(it.value) }
     val derivate = if (alle > 0) valuation.positions.filter { it.position.isDerivative }.sumOf { abs(it.value) } / alle else 0.0
-    if (derivate > 0.0005) LeerZustand(S.szDerivate(Fmt.pct(derivate * 100, 0)))
+    if (derivate > 0.0005) EmptyState(S.szDerivatives(Fmt.pct(derivate * 100, 0)))
 }
 
 @Composable
@@ -185,38 +185,38 @@ private fun SzenarioZeile(
     Column(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().clickable(role = Role.Button) { offen = !offen }.padding(horizontal = 20.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(S.szName(z.szenario.name, schockText(z.szenario, z.schock)), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                Text(S.szName(z.szenario.name, shockText(z.szenario, z.schock)), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                 Spacer(Modifier.width(12.dp))
                 Text(
-                    if (belegt) spanneText(z.von, z.bis, 1) else S.szKeinBeleg, style = MaterialTheme.typography.bodyMedium, color = farbe,
+                    if (belegt) rangeSpanText(z.von, z.bis, 1) else S.szKeinBeleg, style = MaterialTheme.typography.bodyMedium, color = farbe,
                     textAlign = TextAlign.End, maxLines = 1, softWrap = false,
                 )
-                AufklappPfeil(offen, Modifier.padding(start = 10.dp))
+                ExpandArrow(offen, Modifier.padding(start = 10.dp))
             }
             Spacer(Modifier.height(6.dp))
-            SpannenBalken(if (belegt) z.von else null, z.bis, skala, farbe)
+            ValuationRangeBar(if (belegt) z.von else null, z.bis, skala, farbe)
             Text(
-                S.szBelegt(Fmt.pct(z.belegt * 100, 0)), style = MaterialTheme.typography.labelSmall, color = sv,
+                S.szEvidenced(Fmt.pct(z.belegt * 100, 0)), style = MaterialTheme.typography.labelSmall, color = sv,
                 modifier = Modifier.padding(top = 4.dp),
             )
         }
         if (offen) {
-            WertWahl(z.szenario, z.schock, onStufe)
+            ValuePicker(z.szenario, z.schock, onStufe)
             if (z.beitraege.isEmpty()) {
-                LeerZustand(S.szKeineBelegten)
+                EmptyState(S.szKeineBelegten)
             } else {
-                Zwischenkopf(S.szGroessteBeitraege)
+                IntermediateHeading(S.szGroessteBeitraege)
                 var alleBeitraege by rememberSaveable("szb-" + z.szenario.name) { mutableStateOf(false) }
                 (if (alleBeitraege) z.beitraege else z.beitraege.take(BEITRAEGE)).forEach { b ->
                     // On the right is the effect on the position, below it the weighted contribution to the portfolio (the row above
                     // names the sum of the contributions)
-                    WeltZeile(
-                        b.posten.name, if (b.gewicht > 0.0) spanneText(b.von / b.gewicht, b.bis / b.gewicht, 1) else spanneText(b.von, b.bis, 1),
-                        listOf(S.szAnteil(Fmt.pct(b.gewicht * 100, 1)) + "  " + app.tryfolio.i18n.Runde9bTexte.t("sz.beitrag", spanneText(b.von, b.bis, 1))),
+                    WorldRow(
+                        b.posten.name, if (b.gewicht > 0.0) rangeSpanText(b.von / b.gewicht, b.bis / b.gewicht, 1) else rangeSpanText(b.von, b.bis, 1),
+                        listOf(S.szShare(Fmt.pct(b.gewicht * 100, 1)) + "  " + app.tryfolio.i18n.Runde9bTexte.t("sz.beitrag", rangeSpanText(b.von, b.bis, 1))),
                         onClick = { onOpen(b.posten.symbol) },
                     )
                 }
-                if (z.beitraege.size > BEITRAEGE) ListenPfeil(alleBeitraege, label = if (alleBeitraege) null else S.bbAlle(z.beitraege.size)) { alleBeitraege = !alleBeitraege }
+                if (z.beitraege.size > BEITRAEGE) ListArrow(alleBeitraege, label = if (alleBeitraege) null else S.bbAll(z.beitraege.size)) { alleBeitraege = !alleBeitraege }
             }
         }
     }
@@ -224,14 +224,14 @@ private fun SzenarioZeile(
 
 // Presets as a selection and a slider for an own value within the limits of the scenario
 @Composable
-private fun WertWahl(s: Szenarien.Szenario, wert: Double, onWert: (Double) -> Unit) {
-    if (s.stufen.size > 1) ToolChoice(null, s.stufen.map { schockText(s, it) to it }, wert, onWert)
-    SliderRow(S.szEigenerWert, schockText(s, wert), wert.toFloat(), s.min.toFloat()..s.max.toFloat(), s.schritt.toFloat()) { onWert(Szenarien.begrenzen(s, it.toDouble())) }
+private fun ValuePicker(s: Szenarien.Szenario, wert: Double, onWert: (Double) -> Unit) {
+    if (s.stufen.size > 1) ToolChoice(null, s.stufen.map { shockText(s, it) to it }, wert, onWert)
+    SliderRow(S.szEigenerWert, shockText(s, wert), wert.toFloat(), s.min.toFloat()..s.max.toFloat(), s.schritt.toFloat()) { onWert(Szenarien.clampValue(s, it.toDouble())) }
 }
 
 // Narrow bar around the zero line: von to bis (share of the portfolio) on a shared scale; without von only the track
 @Composable
-private fun SpannenBalken(von: Double?, bis: Double, skala: Double, farbe: Color) {
+private fun ValuationRangeBar(von: Double?, bis: Double, skala: Double, farbe: Color) {
     val spur = MaterialTheme.colorScheme.surfaceContainerHigh
     val null_ = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
     Canvas(Modifier.fillMaxWidth().height(6.dp)) {
@@ -254,7 +254,7 @@ private fun SpannenBalken(von: Double?, bis: Double, skala: Double, farbe: Color
 // affected positions; expanded the positions with their details. wert: for the dollar the pure conversion
 // (share of the portfolio) instead of "nicht berechenbar", verweis leads, expanded, to the currency shock in the crash test.
 @Composable
-private fun OhneZahlZeile(
+private fun NoNumberRow(
     titel: String, z: Szenarien.EreignisZeile, onOpen: (String) -> Unit, wert: Double? = null, verweis: (() -> Unit)? = null,
     steuerung: (@Composable () -> Unit)? = null,
     einzelheiten: (Szenarien.Betroffen) -> List<String>,
@@ -273,23 +273,23 @@ private fun OhneZahlZeile(
                     if (wert != null) Fmt.signedPct(wert * 100, 1) + " " + S.dp("sz.umrechnung") else S.szNichtBerechenbar, style = MaterialTheme.typography.bodyMedium,
                     color = if (wert != null) LocalSignal.current.forChange(wert) else sv, maxLines = 1, softWrap = false,
                 )
-                if (aufklappbar) AufklappPfeil(offen, Modifier.padding(start = 10.dp))
+                if (aufklappbar) ExpandArrow(offen, Modifier.padding(start = 10.dp))
             }
             Text(
-                if (treffer) S.szBetrifft(Fmt.pct(z.anteil * 100, 0)) else S.szKeinTreffer,
+                if (treffer) S.szAffects(Fmt.pct(z.anteil * 100, 0)) else S.szKeinTreffer,
                 style = MaterialTheme.typography.labelSmall, color = sv, modifier = Modifier.padding(top = 4.dp),
             )
         }
         if (offen && steuerung != null) steuerung()
         if (offen && verweis != null) NavRow(S.dp("sz.crash"), S.dp("sz.crashUnter"), verweis)
         // [0.75] Expired assessments (einfluss.json without a new version) are shown instead of the list silently getting shorter
-        z.abgelaufen?.let { (n, bis) -> WeltZeile(S.abhAbgelaufen, n.toString(), listOf(S.abhAbgelaufenHinweis(Fmt.date(bis * 86_400_000L)))) }
+        z.abgelaufen?.let { (n, bis) -> WorldRow(S.abhAbgelaufen, n.toString(), listOf(S.abhExpiredNote(Fmt.date(bis * 86_400_000L)))) }
         if (offen && treffer) {
-            Zwischenkopf(S.szBetroffenePositionen)
+            IntermediateHeading(S.szBetroffenePositionen)
             z.betroffen.forEach { b ->
-                WeltZeile(
+                WorldRow(
                     b.name, Fmt.pct(b.gewicht * 100, 1), einzelheiten(b).filter { it.isNotBlank() },
-                    b.beleg.takeIf { it.isNotBlank() }?.let { artStand(b.art, null) }, onClick = { onOpen(b.symbol) },
+                    b.beleg.takeIf { it.isNotBlank() }?.let { kindAsOfText(b.art, null) }, onClick = { onOpen(b.symbol) },
                 )
             }
         }

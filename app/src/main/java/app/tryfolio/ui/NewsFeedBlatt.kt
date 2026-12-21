@@ -46,7 +46,7 @@ import kotlinx.coroutines.launch
 
 // Row with a checkmark to select and deselect a source (5.96): title and note below each other, the whole row toggles.
 @Composable
-internal fun HakenZeile(titel: String, hint: String?, an: Boolean, onChange: (Boolean) -> Unit) {
+internal fun CheckboxRow(titel: String, hint: String?, an: Boolean, onChange: (Boolean) -> Unit) {
     Row(
         Modifier.fillMaxWidth().toggleable(value = an, role = Role.Checkbox, onValueChange = onChange)
             .padding(horizontal = 12.dp, vertical = 2.dp),
@@ -65,11 +65,11 @@ internal fun HakenZeile(titel: String, hint: String?, an: Boolean, onChange: (Bo
 // app address is taken over as a chosen source, an own feed only after a successful fetch.
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-internal fun NewsFeedBlatt(state: AppState, feed: EigenerFeed.Feed?, onGespeichert: (String) -> Unit, onDismiss: () -> Unit, alsBlatt: Boolean = true) {
+internal fun NewsFeedSheet(state: AppState, feed: EigenerFeed.Feed?, onGespeichert: (String) -> Unit, onDismiss: () -> Unit, alsBlatt: Boolean = true) {
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
     val deutsch = settings.sprache == app.tryfolio.data.Lang.DE
-    val quellen = remember(settings) { state.newsQuellen(settings) }
-    val feeds = remember(settings.newsFeedKategorien) { state.newsFeeds(settings) }
+    val quellen = remember(settings) { state.activeNewsSources(settings) }
+    val feeds = remember(settings.newsFeedKategorien) { state.customNewsFeeds(settings) }
     val scope = rememberCoroutineScope()
 
     // State of the sheet: name, chosen sources, feeds, notify flag and the check of an address.
@@ -85,26 +85,26 @@ internal fun NewsFeedBlatt(state: AppState, feed: EigenerFeed.Feed?, onGespeiche
     var neuerName by remember(feed?.kennung) { mutableStateOf("") }
 
     // App sources to choose from; switched-off chosen sources are added from the fixed stock.
-    val app = quellen.filterNot { EigenerFeed.istZugang(it) }
+    val app = quellen.filterNot { EigenerFeed.isCustomAccess(it) }
     val appSchluessel = app.mapTo(HashSet()) { it.schluessel }
     val gruppen = (app + gewaehlt.filter { it !in appSchluessel }
-        .mapNotNull { s -> Rss.eingebaut(deutsch).firstOrNull { it.schluessel == s } })
+        .mapNotNull { s -> Rss.builtInSources(deutsch).firstOrNull { it.schluessel == s } })
         .groupBy { it.anbieter }
 
     // Check input: take over a fixed app source or add an own feed after fetching.
-    fun pruefen() {
-        val a = EigenerFeed.adresse(eingabe)
+    fun verify() {
+        val a = EigenerFeed.addressFrom(eingabe)
         val fehler = a.fehler
         if (fehler != null) {
-            meldung = S.feedFehler(fehler) to true
+            meldung = S.feedError(fehler) to true
             return
         }
         val adr = a.adresse ?: return
         // Hidden sources of other languages do not count as fixed sources: the address becomes an own feed
-        val fest = EigenerFeed.eingebautZu(adr, Rss.nurEnglisch(Rss.eingebaut(deutsch), settings.nurEnglischeQuellen) + app)
+        val fest = EigenerFeed.builtInFor(adr, Rss.onlyEnglishSources(Rss.builtInSources(deutsch), settings.nurEnglischeQuellen) + app)
         if (fest != null) {
             if (fest.schluessel !in gewaehlt) gewaehlt.add(fest.schluessel)
-            meldung = S.feedSchonInApp(fest.name) to false
+            meldung = S.feedAlreadyInApp(fest.name) to false
             eingabe = "https://"
         } else if (zugaenge.any { it.adresse == adr }) {
             meldung = S.feedSchonDrin to true
@@ -112,25 +112,25 @@ internal fun NewsFeedBlatt(state: AppState, feed: EigenerFeed.Feed?, onGespeiche
             prueft = true
             meldung = S.newsFeedChecking to false
             scope.launch {
-                val p = state.newsZugangPruefen(adr)
+                val p = state.checkNewsAccess(adr)
                 prueft = false
                 when {
                     !p.erreichbar -> meldung = S.feedNichtErreichbar to true
-                    !p.feed -> meldung = (if (EigenerFeed.abgewiesen(p.status)) Nachrichten0812Texte.t("feed.abgewiesen") else S.feedKeinFeed) to true
+                    !p.feed -> meldung = (if (EigenerFeed.isAccessDenied(p.status)) Nachrichten0812Texte.t("feed.abgewiesen") else S.feedKeinFeed) to true
                     else -> {
                         // If the app only found the feed on the page, its address applies (checked again, not twice)
-                        val gefunden = p.adresse?.let { EigenerFeed.adresse(it).adresse }
+                        val gefunden = p.adresse?.let { EigenerFeed.addressFrom(it).adresse }
                         val ziel = gefunden ?: adr
                         val titel = p.titel.ifBlank { Rss.domain(ziel) }
-                        val feste = if (gefunden != null) EigenerFeed.eingebautZu(ziel, Rss.nurEnglisch(Rss.eingebaut(deutsch), settings.nurEnglischeQuellen) + app) else null
+                        val feste = if (gefunden != null) EigenerFeed.builtInFor(ziel, Rss.onlyEnglishSources(Rss.builtInSources(deutsch), settings.nurEnglischeQuellen) + app) else null
                         if (feste != null) {
                             if (feste.schluessel !in gewaehlt) gewaehlt.add(feste.schluessel)
-                            meldung = S.feedSchonInApp(feste.name) to false
+                            meldung = S.feedAlreadyInApp(feste.name) to false
                         } else if (zugaenge.any { it.adresse == ziel }) {
                             meldung = S.feedSchonDrin to true
                         } else {
                             zugaenge.add(EigenerFeed.Zugang(titel, ziel))
-                            meldung = (if (gefunden != null) Nachrichten0812Texte.t("feed.gefunden", Rss.domain(ziel), p.anzahl.toString()) else S.feedZugangOk(titel, p.anzahl)) to false
+                            meldung = (if (gefunden != null) Nachrichten0812Texte.t("feed.gefunden", Rss.domain(ziel), p.anzahl.toString()) else S.feedAccessOk(titel, p.anzahl)) to false
                         }
                         eingabe = "https://"
                     }
@@ -139,23 +139,23 @@ internal fun NewsFeedBlatt(state: AppState, feed: EigenerFeed.Feed?, onGespeiche
         }
     }
 
-    FeedBlattHuelle(alsBlatt, onDismiss) {
+    FeedSheetShell(alsBlatt, onDismiss) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 28.dp)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(if (feed == null) S.feedErstellen else S.feedBearbeiten, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
                 TextButton(
-                    enabled = EigenerFeed.gueltig(EigenerFeed.Feed(feed?.kennung ?: "", name, gewaehlt, zugaenge, melden)) &&
+                    enabled = EigenerFeed.validated(EigenerFeed.Feed(feed?.kennung ?: "", name, gewaehlt, zugaenge, melden)) &&
                         !prueft && (feed != null || feeds.size < EigenerFeed.MAX_FEEDS),
                     onClick = {
-                        val k = feed?.kennung ?: EigenerFeed.neueKennung(feeds, System.currentTimeMillis())
-                        state.newsFeedSpeichern(EigenerFeed.Feed(k, name.trim(), gewaehlt.toList(), zugaenge.toList(), melden))
+                        val k = feed?.kennung ?: EigenerFeed.newDeviceId(feeds, System.currentTimeMillis())
+                        state.saveNewsFeed(EigenerFeed.Feed(k, name.trim(), gewaehlt.toList(), zugaenge.toList(), melden))
                         onGespeichert(k)
                         onDismiss()
                     },
                 ) { Text(S.save) }
             }
             if (feed == null && feeds.size >= EigenerFeed.MAX_FEEDS) {
-                Text(S.feedZuViele(EigenerFeed.MAX_FEEDS), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 20.dp))
+                Text(S.feedTooMany(EigenerFeed.MAX_FEEDS), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 20.dp))
             }
             OutlinedTextField(
                 value = name,
@@ -191,7 +191,7 @@ internal fun NewsFeedBlatt(state: AppState, feed: EigenerFeed.Feed?, onGespeiche
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
             )
             Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(enabled = !prueft && zugaenge.size < EigenerFeed.MAX_ZUGAENGE, onClick = { pruefen() }) { Text(S.feedPruefen) }
+                TextButton(enabled = !prueft && zugaenge.size < EigenerFeed.MAX_ZUGAENGE, onClick = { verify() }) { Text(S.feedPruefen) }
                 if (prueft) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
             }
             meldung?.let { (text, fehler) ->
@@ -203,10 +203,10 @@ internal fun NewsFeedBlatt(state: AppState, feed: EigenerFeed.Feed?, onGespeiche
             }
             SectionHeader(S.feedQuellenApp, unten = TITEL_VOR_ZWISCHENKOPF)
             gruppen.entries.forEachIndexed { i, (anbieter, liste) ->
-                Zwischenkopf(S.newsAnbieter(anbieter), oben = if (i == 0) 0.dp else 12.dp)
+                IntermediateHeading(S.newsProvider(anbieter), oben = if (i == 0) 0.dp else 12.dp)
                 liste.forEach { q ->
-                    HakenZeile(
-                        Runde10a.ohneAnbieter(q.name, S.newsAnbieter(anbieter)),
+                    CheckboxRow(
+                        Runde10a.withoutProviderName(q.name, S.newsProvider(anbieter)),
                         if (q.schluessel !in appSchluessel) S.feedQuelleAus
                         else if (q.anbieter == Rss.Anbieter.EIGENE) Rss.domain(q.adresse)
                         else S.newsCategory(q.kategorie),
@@ -239,7 +239,7 @@ internal fun NewsFeedBlatt(state: AppState, feed: EigenerFeed.Feed?, onGespeiche
             confirmButton = {
                 TextButton(onClick = {
                     val i = zugaenge.indexOfFirst { it.adresse == z.adresse }
-                    if (i >= 0) zugaenge[i] = EigenerFeed.umbenannt(zugaenge[i], neuerName)
+                    if (i >= 0) zugaenge[i] = EigenerFeed.renamedAccess(zugaenge[i], neuerName)
                     umbenennen = null
                 }) { Text(S.save) }
             },
@@ -252,10 +252,10 @@ internal fun NewsFeedBlatt(state: AppState, feed: EigenerFeed.Feed?, onGespeiche
             onDismissRequest = { loeschenFrage = false },
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
             shape = RoundedCornerShape(Radius.card),
-            title = { Text(S.feedLoeschenFrage(feed.name)) },
+            title = { Text(S.feedDeleteQuestion(feed.name)) },
             text = { Text(S.feedLoeschenText) },
             confirmButton = {
-                TextButton(onClick = { loeschenFrage = false; state.newsFeedLoeschen(feed.kennung); onDismiss() }) {
+                TextButton(onClick = { loeschenFrage = false; state.deleteNewsFeed(feed.kennung); onDismiss() }) {
                     Text(S.delete, color = MaterialTheme.colorScheme.error)
                 }
             },
@@ -267,7 +267,7 @@ internal fun NewsFeedBlatt(state: AppState, feed: EigenerFeed.Feed?, onGespeiche
 // Wrapper of the feed sheet: the sheet itself or, for the image tests, its form without its own window.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun FeedBlattHuelle(alsBlatt: Boolean, onDismiss: () -> Unit, inhalt: @Composable ColumnScope.() -> Unit) {
+private fun FeedSheetShell(alsBlatt: Boolean, onDismiss: () -> Unit, inhalt: @Composable ColumnScope.() -> Unit) {
     if (alsBlatt) {
         ModalBottomSheet(
             onDismissRequest = onDismiss,
@@ -277,19 +277,19 @@ private fun FeedBlattHuelle(alsBlatt: Boolean, onDismiss: () -> Unit, inhalt: @C
             content = inhalt,
         )
     } else {
-        BlattBildRahmen(inhalt)
+        SheetSnapshotFrame(inhalt)
     }
 }
 
 // Header of an own feed tab (5.96): source names, switched-off ones in the warning colour and the pencil to edit.
 @Composable
-internal fun FeedKopf(feed: EigenerFeed.Feed, quellen: List<Rss.Quelle>, deutsch: Boolean, onBearbeiten: () -> Unit) {
+internal fun FeedHeader(feed: EigenerFeed.Feed, quellen: List<Rss.Quelle>, deutsch: Boolean, onBearbeiten: () -> Unit) {
     val (namen, fehlendNamen) = remember(feed, quellen) {
-        val fest = Rss.eingebaut(deutsch)
+        val fest = Rss.builtInSources(deutsch)
         val namen = feed.quellen.map { s ->
             quellen.firstOrNull { it.schluessel == s }?.name ?: fest.firstOrNull { it.schluessel == s }?.name ?: s
         }.distinct() + feed.zugaenge.map { it.titel.ifBlank { Rss.domain(it.adresse) } }
-        val fehlendNamen = EigenerFeed.fehlend(feed, quellen).map { s -> fest.firstOrNull { it.schluessel == s }?.name ?: s }
+        val fehlendNamen = EigenerFeed.missingSources(feed, quellen).map { s -> fest.firstOrNull { it.schluessel == s }?.name ?: s }
         namen to fehlendNamen
     }
     Row(
@@ -297,10 +297,10 @@ internal fun FeedKopf(feed: EigenerFeed.Feed, quellen: List<Rss.Quelle>, deutsch
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            PunktText(namen.joinToString(PUNKT))
+            DotSeparatedText(namen.joinToString(PUNKT))
             if (fehlendNamen.isNotEmpty()) {
                 Text(
-                    S.feedAusgeschaltet(fehlendNamen.joinToString(", ")),
+                    S.feedDisabled(fehlendNamen.joinToString(", ")),
                     style = MaterialTheme.typography.bodySmall,
                     color = LocalSignal.current.warn,
                     modifier = Modifier.padding(top = 2.dp),

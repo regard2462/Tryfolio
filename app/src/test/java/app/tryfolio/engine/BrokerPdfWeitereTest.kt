@@ -14,15 +14,15 @@ class BrokerPdfWeitereTest {
 
     private fun lies(vararg zeilen: String) = BrokerPdfImport.parseText(zeilen.joinToString("\n"))
 
-    private fun postbank(art: String, isin: String, stueck: String, kurs: String, tag: String, kurswert: String, endbetrag: String) = arrayOf(
+    private fun postbankReceiptFixture(art: String, isin: String, stueck: String, kurs: String, tag: String, kurswert: String, endbetrag: String) = arrayOf(
         "Postbank Köln  51222 Köln", "Wertpapier Abrechnung $art", "Nominale Wertpapierbezeichnung ISIN (WKN)",
         "Stück $stueck BEISPIEL ETF $isin (A1XB5U)", "Schlusstag/-Zeit $tag 08:00:04 Auftragserteilung/ -ort Online-Banking",
         "Ausführungskurs $kurs EUR", "Kurswert $kurswert EUR", "Provision 9,95- EUR", "Ausmachender Betrag $endbetrag EUR",
     )
 
     @Test
-    fun postbankNutztDasLayoutDerDkb() {
-        val a = lies(*postbank("Kauf", "IE0000000001", "10", "50,00", "04.02.2020", "500,00-", "509,95-"))!!
+    fun postbankUsesDkbLayout() {
+        val a = lies(*postbankReceiptFixture("Kauf", "IE0000000001", "10", "50,00", "04.02.2020", "500,00-", "509,95-"))!!
         assertEquals(Broker.POSTBANK, a.broker)
         assertEquals(Richtung.KAUF, a.richtung)
         assertEquals(10.0, a.stueck, 1e-9)
@@ -32,10 +32,10 @@ class BrokerPdfWeitereTest {
     }
 
     @Test
-    fun postbankZweiBelegeInEinerDatei() {
-        val r = BrokerPdfImport.lesenAlle(
-            (postbank("Kauf", "IE0000000001", "10", "50,00", "04.02.2020", "500,00-", "509,95-") +
-                postbank("Verkauf", "IE0000000002", "4", "25,00", "05.02.2020", "100,00", "90,05")).joinToString("\n"),
+    fun postbankTwoReceiptsInOneFile() {
+        val r = BrokerPdfImport.parseAllStatements(
+            (postbankReceiptFixture("Kauf", "IE0000000001", "10", "50,00", "04.02.2020", "500,00-", "509,95-") +
+                postbankReceiptFixture("Verkauf", "IE0000000002", "4", "25,00", "05.02.2020", "100,00", "90,05")).joinToString("\n"),
         )
         assertEquals(0, r.nichtErkannt)
         assertEquals(listOf(Richtung.KAUF, Richtung.VERKAUF), r.abrechnungen.map { it.richtung })
@@ -51,7 +51,7 @@ class BrokerPdfWeitereTest {
     )
 
     @Test
-    fun deutscheBankKaufMitBoersenkosten() {
+    fun deutscheBankBuyWithExchangeCosts() {
         val a = lies(*db("Kauf", "19", "35,00", "665,00", listOf("Provision EUR 7,90", "Weitere Provision der Bank bei der börslichen Orderausführung EUR 2,00", "Börsenkosten EUR 0,60"), "Belastung", "675,50"))!!
         assertEquals(Broker.DEUTSCHE_BANK, a.broker)
         assertEquals(Richtung.KAUF, a.richtung)
@@ -62,7 +62,7 @@ class BrokerPdfWeitereTest {
     }
 
     @Test
-    fun deutscheBankVerkaufMitSteuern() {
+    fun deutscheBankSaleWithTaxes() {
         val a = lies(
             *db(
                 "Verkauf", "61", "36,31", "2.214,91",
@@ -76,7 +76,7 @@ class BrokerPdfWeitereTest {
     }
 
     @Test
-    fun deutscheBankMitFalscherSummeWirdNichtGelesen() {
+    fun deutscheBankWithWrongTotalIsNotParsed() {
         // The booking amount does not match market value and items: rather nothing than wrong values
         assertNull(lies(*db("Kauf", "19", "35,00", "665,00", listOf("Provision EUR 7,90"), "Belastung", "700,00")))
         // unknown item with foreign currency
@@ -84,10 +84,10 @@ class BrokerPdfWeitereTest {
     }
 
     @Test
-    fun deutscheBankZweiBelegeInEinerDatei() {
+    fun deutscheBankTwoReceiptsInOneFile() {
         val ein = db("Kauf", "19", "35,00", "665,00", listOf("Provision EUR 7,90"), "Belastung", "672,90")
         val zwei = db("Verkauf", "5", "40,00", "200,00", listOf("Provision EUR -7,90"), "Gutschrift", "192,10")
-        val r = BrokerPdfImport.lesenAlle((ein + zwei).joinToString("\n"))
+        val r = BrokerPdfImport.parseAllStatements((ein + zwei).joinToString("\n"))
         assertEquals(0, r.nichtErkannt)
         assertEquals(listOf(Richtung.KAUF, Richtung.VERKAUF), r.abrechnungen.map { it.richtung })
         assertNotNull(r.abrechnungen[1].brutto)
@@ -99,15 +99,15 @@ class BrokerPdfWeitereTest {
     private val krakenKopf = "\"txid\",\"ordertxid\",\"pair\",\"time\",\"type\",\"ordertype\",\"price\",\"cost\",\"fee\",\"vol\",\"margin\",\"misc\",\"ledgers\""
 
     @Test
-    fun krakenHandelsverlaufKaufUndVerkaufGegenEuro() {
+    fun krakenTradeHistoryBuyAndSaleAgainstEuro() {
         val text = listOf(
             krakenKopf,
             "\"T1\",\"O1\",\"XXBTZEUR\",\"2021-03-01 12:00:00.1234\",\"buy\",\"limit\",\"40000.0\",\"400.0\",\"1.04\",\"0.01\",\"0.0\",\"\",\"L1\"",
             "\"T2\",\"O2\",\"ETHEUR\",\"2021-03-02 10:00:00.0000\",\"sell\",\"market\",\"1500.0\",\"150.0\",\"0.39\",\"0.1\",\"0.0\",\"\",\"L2\"",
             "\"T3\",\"O3\",\"XBTUSD\",\"2021-03-03 10:00:00.0000\",\"buy\",\"market\",\"50000.0\",\"500.0\",\"1.3\",\"0.01\",\"0.0\",\"\",\"L3\"",
         ).joinToString("\n")
-        assertEquals(Format.KRAKEN, BrokerExport.erkennen(text))
-        val (z, b) = BrokerExport.lesenMitBericht(Format.KRAKEN, text)
+        assertEquals(Format.KRAKEN, BrokerExport.recognize(text))
+        val (z, b) = BrokerExport.parseWithReport(Format.KRAKEN, text)
         val trades = z.filter { it.typ == "BUY" || it.typ == "SELL" }
         assertEquals(listOf("BTC", "ETH"), trades.map { it.symbol })
         assertEquals(0.01, trades[0].stueck!!, 1e-12)
@@ -120,12 +120,12 @@ class BrokerPdfWeitereTest {
     }
 
     @Test
-    fun krakenBasisAusPaar() {
-        assertEquals("BTC", BrokerExport.krakenBasis("XXBTZEUR"))
-        assertEquals("ETH", BrokerExport.krakenBasis("XETHZEUR"))
-        assertEquals("DOGE", BrokerExport.krakenBasis("XDGEUR"))
-        assertEquals("ADA", BrokerExport.krakenBasis("ADAEUR"))
-        assertNull(BrokerExport.krakenBasis("XXBTZUSD"))
-        assertNull(BrokerExport.krakenBasis("EUR"))
+    fun krakenBaseFromPair() {
+        assertEquals("BTC", BrokerExport.krakenBase("XXBTZEUR"))
+        assertEquals("ETH", BrokerExport.krakenBase("XETHZEUR"))
+        assertEquals("DOGE", BrokerExport.krakenBase("XDGEUR"))
+        assertEquals("ADA", BrokerExport.krakenBase("ADAEUR"))
+        assertNull(BrokerExport.krakenBase("XXBTZUSD"))
+        assertNull(BrokerExport.krakenBase("EUR"))
     }
 }

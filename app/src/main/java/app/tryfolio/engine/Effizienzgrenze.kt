@@ -45,11 +45,11 @@ object Effizienzgrenze {
     )
 
     // Annual return per series from the weekly returns (logarithmic), like an annual return from start and end.
-    fun erwartung(r: List<DoubleArray>): DoubleArray =
+    fun expectationOf(r: List<DoubleArray>): DoubleArray =
         DoubleArray(r.size) { i -> if (r[i].isEmpty()) 0.0 else exp(r[i].average() * PERIODEN_JE_JAHR) - 1.0 }
 
     // Nearest point with weights from 0 to 1 and sum 1.
-    fun aufSimplex(v: DoubleArray): DoubleArray {
+    fun projectToSimplex(v: DoubleArray): DoubleArray {
         val u = v.sortedArrayDescending()
         var summe = 0.0
         var theta = 0.0
@@ -61,12 +61,12 @@ object Effizienzgrenze {
         return DoubleArray(v.size) { maxOf(v[it] - theta, 0.0) }
     }
 
-    private fun mal(cov: Array<DoubleArray>, w: DoubleArray): DoubleArray = DoubleArray(w.size) { i -> var s = 0.0; for (j in w.indices) s += cov[i][j] * w[j]; s }
+    private fun multiplyBy(cov: Array<DoubleArray>, w: DoubleArray): DoubleArray = DoubleArray(w.size) { i -> var s = 0.0; for (j in w.indices) s += cov[i][j] * w[j]; s }
 
-    private fun skalar(a: DoubleArray, b: DoubleArray): Double { var s = 0.0; for (i in a.indices) s += a[i] * b[i]; return s }
+    private fun scalarMultiply(a: DoubleArray, b: DoubleArray): Double { var s = 0.0; for (i in a.indices) s += a[i] * b[i]; return s }
 
     // Minimizes 1/2 w'Sw - lambda * mu'w on the simplex, starting at start.
-    internal fun loesen(mu: DoubleArray, cov: Array<DoubleArray>, lambda: Double, start: DoubleArray): DoubleArray {
+    internal fun solveWeights(mu: DoubleArray, cov: Array<DoubleArray>, lambda: Double, start: DoubleArray): DoubleArray {
         val n = mu.size
         // Upper bound for the largest eigenvalue: largest row sum of absolute values
         val schranke = (0 until n).maxOf { i -> (0 until n).sumOf { j -> abs(cov[i][j]) } }
@@ -75,8 +75,8 @@ object Effizienzgrenze {
         var y = x.copyOf()
         var t = 1.0
         repeat(SCHRITTE) {
-            val g = mal(cov, y)
-            val neu = aufSimplex(DoubleArray(n) { y[it] - (g[it] - lambda * mu[it]) / schranke })
+            val g = multiplyBy(cov, y)
+            val neu = projectToSimplex(DoubleArray(n) { y[it] - (g[it] - lambda * mu[it]) / schranke })
             var aenderung = 0.0
             var rueck = 0.0
             for (i in 0 until n) {
@@ -94,12 +94,12 @@ object Effizienzgrenze {
         return x
     }
 
-    private fun punkt(w: DoubleArray, mu: DoubleArray, cov: Array<DoubleArray>): Punkt =
-        Punkt(sqrt(maxOf(Risikobeitrag.varianz(w, cov), 0.0)), skalar(w, mu), w)
+    private fun pointOf(w: DoubleArray, mu: DoubleArray, cov: Array<DoubleArray>): Punkt =
+        Punkt(sqrt(maxOf(Risikobeitrag.portfolioVariance(w, cov), 0.0)), scalarMultiply(w, mu), w)
 
     // gewichte: current weights (sum 1), mu: annual return per security, cov: annual covariance. Null with fewer
     // than two securities, mismatched sizes or without volatility.
-    fun rechnen(gewichte: DoubleArray, mu: DoubleArray, cov: Array<DoubleArray>): Ergebnis? {
+    fun calculateIt(gewichte: DoubleArray, mu: DoubleArray, cov: Array<DoubleArray>): Ergebnis? {
         val n = mu.size
         if (n < MIN_WERTE || gewichte.size != n || cov.size != n || cov.any { it.size != n }) return null
         if (mu.any { !it.isFinite() } || cov.any { z -> z.any { !it.isFinite() } }) return null
@@ -111,7 +111,7 @@ object Effizienzgrenze {
         val best = (0 until n).maxByOrNull { mu[it] }!!
         val spanne = mu.max() - mu.min()
 
-        val minimalW = loesen(mu, s, 0.0, gleichGewichte)
+        val minimalW = solveWeights(mu, s, 0.0, gleichGewichte)
         val pfad = ArrayList<Pair<Double, DoubleArray>>()
         pfad += 0.0 to minimalW
         if (spanne > 1e-9) {
@@ -120,7 +120,7 @@ object Effizienzgrenze {
             var w = minimalW
             for (k in 0 until STUFEN) {
                 val lambda = mitte * exp(ln(1e-3) + (ln(1e3) - ln(1e-3)) * k / (STUFEN - 1))
-                w = loesen(mu, s, lambda, w)
+                w = solveWeights(mu, s, lambda, w)
                 pfad += lambda to w
                 if (w[best] > 1.0 - 1e-7) break
             }
@@ -128,20 +128,20 @@ object Effizienzgrenze {
         // Frontier: volatility and return rise, duplicate points are dropped, at the end the security with the highest return
         val grenze = ArrayList<Punkt>()
         for ((_, w) in pfad) {
-            val p = punkt(w, mu, cov)
+            val p = pointOf(w, mu, cov)
             val l = grenze.lastOrNull()
             if (l == null || (p.rendite > l.rendite + 1e-9 && p.schwankung > l.schwankung - 1e-12)) grenze += p
         }
-        val spitze = punkt(DoubleArray(n) { if (it == best) 1.0 else 0.0 }, mu, cov)
+        val spitze = pointOf(DoubleArray(n) { if (it == best) 1.0 else 0.0 }, mu, cov)
         if (spitze.rendite > grenze.last().rendite + 1e-9 && spitze.schwankung >= grenze.last().schwankung) grenze += spitze
         val minimal = grenze.first()
 
-        fun zuLambda(lambda: Double, start: DoubleArray) = punkt(loesen(mu, s, lambda, start), mu, cov)
+        fun pointForLambda(lambda: Double, start: DoubleArray) = pointOf(solveWeights(mu, s, lambda, start), mu, cov)
         fun quote(p: Punkt) = if (p.schwankung > 1e-12) p.rendite / p.schwankung else Double.NEGATIVE_INFINITY
 
         // Highest return per volatility: best point of the path, refined between its neighbors
-        var sharpe = pfad.map { punkt(it.second, mu, cov) }.plus(spitze).maxByOrNull { quote(it) }!!
-        val iBest = pfad.indexOfFirst { quote(punkt(it.second, mu, cov)) >= quote(sharpe) - 1e-15 }
+        var sharpe = pfad.map { pointOf(it.second, mu, cov) }.plus(spitze).maxByOrNull { quote(it) }!!
+        val iBest = pfad.indexOfFirst { quote(pointOf(it.second, mu, cov)) >= quote(sharpe) - 1e-15 }
         if (iBest >= 0 && pfad.size > 1) {
             var lo = pfad[maxOf(iBest - 1, 0)].first
             var hi = pfad[minOf(iBest + 1, pfad.lastIndex)].first
@@ -149,8 +149,8 @@ object Effizienzgrenze {
             repeat(30) {
                 val a = lo + (hi - lo) / 3.0
                 val b = hi - (hi - lo) / 3.0
-                val pa = zuLambda(a, start)
-                val pb = zuLambda(b, start)
+                val pa = pointForLambda(a, start)
+                val pb = pointForLambda(b, start)
                 if (quote(pa) < quote(pb)) lo = a else hi = b
                 val besser = if (quote(pa) >= quote(pb)) pa else pb
                 if (quote(besser) > quote(sharpe)) sharpe = besser
@@ -159,35 +159,35 @@ object Effizienzgrenze {
 
         val summe = gewichte.sum()
         if (!(summe > 0.0) || gewichte.any { !it.isFinite() || it < 0.0 }) return null
-        val depot = punkt(DoubleArray(n) { gewichte[it] / summe }, mu, cov)
+        val depot = pointOf(DoubleArray(n) { gewichte[it] / summe }, mu, cov)
 
         // Point of the frontier with the portfolio's return: the return rises with the risk price, so bisection
         var gleiche: Punkt? = null
         if (depot.rendite > minimal.rendite + 1e-9 && pfad.size > 1) {
-            val renditen = pfad.map { skalar(it.second, mu) }
+            val renditen = pfad.map { scalarMultiply(it.second, mu) }
             val i = renditen.indexOfFirst { it >= depot.rendite }
             if (i < 0) {
                 // Above the last path point: mix with the security of highest return
                 val letzter = pfad.last().second
                 val rl = renditen.last()
                 val anteil = if (spitze.rendite - rl > 1e-12) ((depot.rendite - rl) / (spitze.rendite - rl)).coerceIn(0.0, 1.0) else 1.0
-                gleiche = punkt(DoubleArray(n) { letzter[it] * (1 - anteil) + (if (it == best) anteil else 0.0) }, mu, cov)
+                gleiche = pointOf(DoubleArray(n) { letzter[it] * (1 - anteil) + (if (it == best) anteil else 0.0) }, mu, cov)
             } else if (i > 0) {
                 var lo = pfad[i - 1].first
                 var hi = pfad[i].first
                 var w = pfad[i - 1].second
-                var treffer = punkt(pfad[i].second, mu, cov)
+                var treffer = pointOf(pfad[i].second, mu, cov)
                 repeat(40) {
                     val m = (lo + hi) / 2.0
-                    w = loesen(mu, s, m, w)
-                    val p = punkt(w, mu, cov)
+                    w = solveWeights(mu, s, m, w)
+                    val p = pointOf(w, mu, cov)
                     if (p.rendite >= depot.rendite) { hi = m; treffer = p } else lo = m
                 }
                 // At a kink the return jumps: the rest via the mix of both sides
-                val unten = zuLambda(lo, w)
+                val unten = pointForLambda(lo, w)
                 gleiche = if (treffer.rendite - depot.rendite > 1e-7 && treffer.rendite - unten.rendite > 1e-12) {
                     val anteil = ((depot.rendite - unten.rendite) / (treffer.rendite - unten.rendite)).coerceIn(0.0, 1.0)
-                    punkt(DoubleArray(n) { unten.gewichte[it] * (1 - anteil) + treffer.gewichte[it] * anteil }, mu, cov)
+                    pointOf(DoubleArray(n) { unten.gewichte[it] * (1 - anteil) + treffer.gewichte[it] * anteil }, mu, cov)
                 } else treffer
             }
             // The portfolio itself is admissible; the frontier cannot be worse than the portfolio
@@ -196,16 +196,16 @@ object Effizienzgrenze {
 
         return Ergebnis(
             grenze = grenze, depot = depot, minimal = minimal, sharpe = sharpe.takeIf { quote(it) > 0.0 },
-            gleich = punkt(gleichGewichte, mu, cov), gleicheRendite = gleiche,
-            einzeln = (0 until n).map { i -> punkt(DoubleArray(n) { if (it == i) 1.0 else 0.0 }, mu, cov) }, wochen = 0,
+            gleich = pointOf(gleichGewichte, mu, cov), gleicheRendite = gleiche,
+            einzeln = (0 until n).map { i -> pointOf(DoubleArray(n) { if (it == i) 1.0 else 0.0 }, mu, cov) }, wochen = 0,
         )
     }
 
     // Securities with price series reihen and amounts werte (same order), prices since since.
-    fun berechnen(werte: List<Double>, reihen: List<List<Candle>>, since: Long): Ergebnis? {
+    fun calculate(werte: List<Double>, reihen: List<List<Candle>>, since: Long): Ergebnis? {
         if (werte.size != reihen.size || werte.size < MIN_WERTE || werte.size > MAX_WERTE) return null
-        val r = Risikobeitrag.renditen(reihen, since) ?: return null
-        val e = rechnen(werte.toDoubleArray(), erwartung(r), Risikobeitrag.kovarianz(r)) ?: return null
+        val r = Risikobeitrag.returnsOf(reihen, since) ?: return null
+        val e = calculateIt(werte.toDoubleArray(), expectationOf(r), Risikobeitrag.covarianceMatrix(r)) ?: return null
         return Ergebnis(e.grenze, e.depot, e.minimal, e.sharpe, e.gleich, e.gleicheRendite, e.einzeln, r.first().size)
     }
 }

@@ -2,8 +2,8 @@ package app.tryfolio.market
 
 import kotlinx.serialization.Serializable
 import java.io.InputStream
-import app.tryfolio.engine.findAllSparsam
-import app.tryfolio.engine.replaceSparsam
+import app.tryfolio.engine.findAllSparingly
+import app.tryfolio.engine.replaceSparingly
 
 // Details from the main document of an annual report (10-K, 20-F, 40-F), read as a stream: while reading, the HTML becomes text
 // with lines per paragraph, the cover page details on the auditor (dei:AuditorName, AuditorFirmId, AuditorLocation, since 2021)
@@ -55,18 +55,18 @@ object Jahresbericht {
         private var ent: StringBuilder? = null
         private var zeichen = 0
 
-        fun fuettern(buf: CharArray, n: Int) {
+        fun feedChars(buf: CharArray, n: Int) {
             zeichen += n
             if (zeichen > max) throw ZuGross()
-            for (i in 0 until n) schritt(buf[i])
+            for (i in 0 until n) stepThrough(buf[i])
         }
 
-        fun ende() {
+        fun endOf() {
             ent?.let { text('&'); it.forEach { c -> text(c) } }
             ent = null
         }
 
-        private fun schritt(c: Char) {
+        private fun stepThrough(c: Char) {
             if (imTag) {
                 if (inAnf) {
                     tag.append(c)
@@ -75,13 +75,13 @@ object Jahresbericht {
                     inAnf = true; anf = c; tag.append(c)
                 } else if (c == '>') {
                     imTag = false
-                    tagFertig()
+                    finishTag()
                 } else tag.append(c)
                 if (tag.length > 20_000) { imTag = false; tag.setLength(0) }
                 return
             }
             if (c == '<') {
-                ende()
+                endOf()
                 imTag = true; inAnf = false; tag.setLength(0)
                 return
             }
@@ -90,12 +90,12 @@ object Jahresbericht {
             if (e != null) {
                 if (c == ';') {
                     ent = null
-                    val z = entitaet(e.toString())
+                    val z = decodeEntity(e.toString())
                     if (z != null) text(z) else { text('&'); e.forEach { text(it) }; text(';') }
                 } else if (e.length > 10 || !(c.isLetterOrDigit() || c == '#')) {
                     ent = null
                     text('&'); e.forEach { text(it) }
-                    schritt(c)
+                    stepThrough(c)
                 } else e.append(c)
                 return
             }
@@ -103,7 +103,7 @@ object Jahresbericht {
             text(c)
         }
 
-        private fun entitaet(s: String): Char? {
+        private fun decodeEntity(s: String): Char? {
             when (s) {
                 "amp" -> return '&'; "lt" -> return '<'; "gt" -> return '>'; "quot" -> return '"'; "apos" -> return '\''
                 "nbsp" -> return ' '; "ndash", "mdash" -> return '-'; "rsquo", "lsquo" -> return '\''; "ldquo", "rdquo" -> return '"'
@@ -115,7 +115,7 @@ object Jahresbericht {
             return null
         }
 
-        private fun tagFertig() {
+        private fun finishTag() {
             val s = tag.toString()
             if (s.isEmpty() || s[0] == '!' || s[0] == '?') return
             val zu = s[0] == '/'
@@ -140,10 +140,10 @@ object Jahresbericht {
                 return
             }
             if (name in BLOCK) zeile()
-            else if (zu && (name == "td" || name == "th")) leer()
+            else if (zu && (name == "td" || name == "th")) emptyOne()
         }
 
-        private fun leer() {
+        private fun emptyOne() {
             if (aus.isNotEmpty()) { val l = aus[aus.length - 1]; if (l != ' ' && l != '\n') aus.append(' ') }
         }
 
@@ -162,13 +162,13 @@ object Jahresbericht {
                 else -> c0
             }
             if (c == '\n' || c == '\r') zeile()
-            else if (c.isWhitespace()) leer()
+            else if (c.isWhitespace()) emptyOne()
             else aus.append(c)
         }
     }
 
     // Plain text of the report; throws ZuGross if more than max characters arrive.
-    fun klartext(ein: InputStream, max: Int = MAX_ZEICHEN): String {
+    fun toPlainText(ein: InputStream, max: Int = MAX_ZEICHEN): String {
         val s = Streifer(max)
         val u = Utf8Strom(ein)
         val buf = CharArray(32_768)
@@ -180,10 +180,10 @@ object Jahresbericht {
                 buf[n++] = c.toChar()
             }
             if (n == 0) break
-            s.fuettern(buf, n)
+            s.feedChars(buf, n)
             if (n < buf.size) break
         }
-        s.ende()
+        s.endOf()
         return s.aus.toString()
     }
 
@@ -196,9 +196,9 @@ object Jahresbericht {
 
     // Text between the longest section that starts with start and ends before ende (table of contents and references
     // yield short hits, the real section is the longest).
-    private fun laengster(text: String, start: Regex, ende: Regex, max: Int = 200_000): String {
+    private fun longestSection(text: String, start: Regex, ende: Regex, max: Int = 200_000): String {
         var beste = ""
-        for (m in start.findAllSparsam(text)) {
+        for (m in start.findAllSparingly(text)) {
             val e = ende.find(text, m.range.last + 1)?.range?.first ?: minOf(text.length, m.range.first + 20_000)
             val s = text.substring(m.range.first, minOf(e, m.range.first + max))
             if (s.length > beste.length) beste = s
@@ -219,25 +219,25 @@ object Jahresbericht {
     private val SCHWAECHE_GENANNT = re("identified (?:a |the following |certain |several |two |three |four |multiple |\\w+ )?material weakness|material weakness(?:es)? (?:was|were) identified|following material weakness")
     private val SCHWAECHE_BEHOBEN = re("(?:was|were|has been|have been) (?:fully )?remediated|completed (?:the |our )?remediation|remediation (?:of|was|is) (?:the )?(?:previously )?(?:identified |reported )?material weakness[^.\\n]{0,40}(?:completed|complete)")
 
-    internal fun pruefer(text: String): Befund {
+    internal fun parseAuditorChange(text: String): Befund {
         val dei = HashMap<String, String>()
-        MARKEN.findAllSparsam(text).forEach { m -> dei.putIfAbsent(m.groupValues[1], m.groupValues[2].replace(Regex("\\s+"), " ").trim()) }
-        val klar = MARKEN.replaceSparsam(text) { it.groupValues[2] }
+        MARKEN.findAllSparingly(text).forEach { m -> dei.putIfAbsent(m.groupValues[1], m.groupValues[2].replace(Regex("\\s+"), " ").trim()) }
+        val klar = MARKEN.replaceSparingly(text) { it.groupValues[2] }
         val seit = SEIT.find(klar)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it in 1900..2100 } ?: 0
         val name = dei["AuditorName"]?.takeIf { it.isNotBlank() } ?: UNTERSCHRIFT.find(klar)?.groupValues?.get(1)?.trim().orEmpty()
-        val zweifel = berichte(klar).any { b ->
-            ZWEIFEL.findAllSparsam(b).any { m -> !ZWEIFEL_NEIN.containsMatchIn(b.substring(maxOf(0, m.range.first - 90), m.range.first)) }
+        val zweifel = parseReports(klar).any { b ->
+            ZWEIFEL.findAllSparingly(b).any { m -> !ZWEIFEL_NEIN.containsMatchIn(b.substring(maxOf(0, m.range.first - 90), m.range.first)) }
         }
-        val i9 = laengster(klar, re("^item\\s*9a\\.?"), re("^item\\s*9b\\.?"))
+        val i9 = longestSection(klar, re("^item\\s*9a\\.?"), re("^item\\s*9b\\.?"))
         val schwaeche = ICFR_NEIN_WIRKSAM.containsMatchIn(i9) || (SCHWAECHE_GENANNT.containsMatchIn(i9) && !SCHWAECHE_BEHOBEN.containsMatchIn(i9))
         return Befund(
             pruefer = name, pruefernr = dei["AuditorFirmId"].orEmpty(), ort = dei["AuditorLocation"].orEmpty(),
-            seit = seit, zweifel = zweifel, schwaeche = schwaeche, cams = cams(klar),
+            seit = seit, zweifel = zweifel, schwaeche = schwaeche, cams = auditMatters(klar),
         )
     }
 
     // Audit texts: from the heading of the report to the signature (/s/), at most 80 000 characters
-    private fun berichte(text: String): List<String> = BERICHT_KOPF.findAllSparsam(text).map { m ->
+    private fun parseReports(text: String): List<String> = BERICHT_KOPF.findAllSparingly(text).map { m ->
         val rest = text.substring(m.range.last + 1, minOf(text.length, m.range.last + 80_001))
         val e = UNTERSCHRIFT.find(rest)?.range?.first ?: rest.length
         rest.substring(0, e)
@@ -257,14 +257,14 @@ object Jahresbericht {
 
     // Remembered findings of older states may contain subheadings of the audit report as titles ("How We Addressed"): they
     // are filtered out on display (round 13, 2051).
-    internal fun camTitel(liste: List<String>): List<String> = liste.filter { t ->
+    internal fun camTitles(liste: List<String>): List<String> = liste.filter { t ->
         val k = t.trim()
         k.isNotEmpty() && !CAM_MARKE.matches(k) && !k.lowercase().startsWith("how we addressed") && !k.lowercase().startsWith("how the critical audit")
     }
 
     // Titles of the Critical Audit Matters: the line (at most 16 words, without a final period) before a long paragraph
-    internal fun cams(text: String): List<String> {
-        for (m in CAM_KOPF.findAllSparsam(text)) {
+    internal fun auditMatters(text: String): List<String> {
+        for (m in CAM_KOPF.findAllSparingly(text)) {
             var reg = text.substring(m.range.last + 1, minOf(text.length, m.range.last + 60_001))
             UNTERSCHRIFT.find(reg)?.let { reg = reg.substring(0, it.range.first) }
             val zeilen = reg.split('\n').filter { it.isNotBlank() }
@@ -325,7 +325,7 @@ object Jahresbericht {
     )
     private val JAHR = Regex("\\b(19[89]\\d|20[0-4]\\d)\\b")
 
-    private fun stelle(block: String): String {
+    private fun placeOf(block: String): String {
         val b = block.take(800)
         GERICHT_US.find(b)?.let { m ->
             val bezirk = m.groupValues[2]
@@ -336,9 +336,9 @@ object Jahresbericht {
         return ""
     }
 
-    private fun jahr(block: String, bis: Int): Int = JAHR.find(block.take(700))?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it <= bis } ?: 0
+    private fun yearFor(block: String, bis: Int): Int = JAHR.find(block.take(700))?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it <= bis } ?: 0
 
-    private fun zeilenTitel(region: String): List<Pair<Int, String>> {
+    private fun lineTitles(region: String): List<Pair<Int, String>> {
         val zeilen = region.split('\n')
         val aus = ArrayList<Pair<Int, String>>()
         var pos = zeilen.firstOrNull()?.length?.plus(1) ?: 0
@@ -357,13 +357,13 @@ object Jahresbericht {
 
     // Proceedings from Item 3 (only if the section is more than a reference to the notes) and from the note
     // „Commitments and Contingencies“ or „Legal Proceedings“ (subheadings). heute: current year.
-    internal fun verfahren(text: String, heute: Int): List<Verfahren> {
+    internal fun parseProceedings(text: String, heute: Int): List<Verfahren> {
         val regionen = ArrayList<String>()
-        val i3 = laengster(text, ITEM3_KOPF, ITEM4)
+        val i3 = longestSection(text, ITEM3_KOPF, ITEM4)
         if (i3.length > 700) regionen.add(i3)
-        val item3Ende = ITEM3.findAllSparsam(text).lastOrNull()?.range?.first ?: 0
+        val item3Ende = ITEM3.findAllSparingly(text).lastOrNull()?.range?.first ?: 0
         var bis = 0
-        for (m in KOPF_ANHANG.findAllSparsam(text).plus(UNTERKOPF_OHNE_NR.findAllSparsam(text)).sortedBy { it.range.first }) {
+        for (m in KOPF_ANHANG.findAllSparingly(text).plus(UNTERKOPF_OHNE_NR.findAllSparingly(text)).sortedBy { it.range.first }) {
             if (m.range.first < item3Ende + 200 || m.range.first < bis) continue
             var reg = text.substring(m.range.first, minOf(text.length, m.range.first + 120_000))
             NAECHSTER_KOPF.find(reg, m.value.length)?.let { reg = reg.substring(0, it.range.first) }
@@ -376,18 +376,18 @@ object Jahresbericht {
         }
         val aus = ArrayList<Verfahren>()
         for (reg in regionen) {
-            val titel = zeilenTitel(reg)
+            val titel = lineTitles(reg)
             titel.forEachIndexed { i, (start, t) ->
                 val ende = titel.getOrNull(i + 1)?.first ?: minOf(reg.length, start + 4_000)
                 val block = reg.substring(start + t.length, minOf(reg.length, maxOf(start + t.length, ende)))
-                if (aus.none { it.titel.equals(t, true) }) aus.add(Verfahren(t, stelle(block), jahr(block, heute)))
+                if (aus.none { it.titel.equals(t, true) }) aus.add(Verfahren(t, placeOf(block), yearFor(block, heute)))
             }
         }
         return aus.take(12)
     }
 
     // Everything from the text
-    fun auswerten(text: String, heute: Int): Befund = pruefer(text).copy(verfahren = verfahren(MARKEN.replaceSparsam(text) { it.groupValues[2] }, heute))
+    fun evaluate(text: String, heute: Int): Befund = parseAuditorChange(text).copy(verfahren = parseProceedings(MARKEN.replaceSparingly(text) { it.groupValues[2] }, heute))
 }
 
 // UTF-8 from a byte stream, character by character (without java.io.Reader, which does not exist on iOS). Invalid sequences and

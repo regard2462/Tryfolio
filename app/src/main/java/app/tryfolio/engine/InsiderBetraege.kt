@@ -7,12 +7,12 @@ import java.time.LocalDate
 object InsiderBetraege {
 
     // First day of the period (default one year) as ISO date, comparable with the field d of the transactions.
-    fun abTag(heute: LocalDate, tage: Int = 365): String = heute.minusDays(tage.toLong()).toString()
+    fun fromDay(heute: LocalDate, tage: Int = 365): String = heute.minusDays(tage.toLong()).toString()
 
     // Sum of the already converted amounts in exactly one currency; what stays in its own currency
     // without a rate drops out of the sum.
-    fun summe(betraege: List<Pair<Double, String>>, ziel: String): Double = betraege.filter { it.second == ziel }.sumOf { it.first }
+    fun totalOf(betraege: List<Pair<Double, String>>, ziel: String): Double = betraege.filter { it.second == ziel }.sumOf { it.first }
 
     // Number of amounts that stayed in their own currency without a rate and are therefore missing in summe.
-    fun ohneKurs(betraege: List<Pair<Double, String>>, ziel: String): Int = betraege.count { it.second != ziel }
+    fun countWithoutRate(betraege: List<Pair<Double, String>>, ziel: String): Int = betraege.count { it.second != ziel }
 }

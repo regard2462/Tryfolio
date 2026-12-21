@@ -54,34 +54,34 @@ object NachrichtenRegeln {
         "\\bumsatz\\w*", "\\bgewinn\\w*", "\\bearnings\\b", "\\bresults\\b", "\\bguidance\\b", "\\boutlook\\b", "\\brevenue\\b", "\\bprofit\\w*", "\\beps\\b", "\\bbilanz\\b", "jahreszahlen",
     ).map { Regex(it, O) }
 
-    fun istWerbung(titel: String): Boolean {
+    fun isAdvertisement(titel: String): Boolean {
         if (WERBUNG_STRIKT.any { it.containsMatchIn(titel) }) return true
         return DEAL.containsMatchIn(titel) && EINKAUF.containsMatchIn(titel)
     }
 
-    fun istUnterhaltung(titel: String): Boolean = UNTERHALTUNG.containsMatchIn(titel) || SPEKULATION.containsMatchIn(titel)
+    fun isEntertainment(titel: String): Boolean = UNTERHALTUNG.containsMatchIn(titel) || SPEKULATION.containsMatchIn(titel)
 
     // [0.84] guide, tabloid or profile title
-    fun istRatgeberOderProfil(titel: String): Boolean = RATGEBER.any { it.containsMatchIn(titel) } || BOULEVARD.any { it.containsMatchIn(titel) } || PROFIL.any { it.containsMatchIn(titel) }
+    fun isAdviceOrProfile(titel: String): Boolean = RATGEBER.any { it.containsMatchIn(titel) } || BOULEVARD.any { it.containsMatchIn(titel) } || PROFIL.any { it.containsMatchIn(titel) }
 
     // the source truncated the title itself
-    fun istAbgeschnitten(titel: String): Boolean {
+    fun isCutOff(titel: String): Boolean {
         val t = titel.trimEnd()
         return t.endsWith("...") || t.endsWith("…") || t.endsWith("..")
     }
 
     // goes into the report (ads, memes and truncated titles do not)
-    fun brauchbar(titel: String): Boolean = !istWerbung(titel) && !istUnterhaltung(titel) && !istRatgeberOderProfil(titel) && !istAbgeschnitten(titel)
+    fun usableUrl(titel: String): Boolean = !isAdvertisement(titel) && !isEntertainment(titel) && !isAdviceOrProfile(titel) && !isCutOff(titel)
 
     // item on quarterly figures, results or outlook
-    fun istZahlenMeldung(titel: String): Boolean = ZAHLEN.any { it.containsMatchIn(titel) }
+    fun isEarningsReport(titel: String): Boolean = ZAHLEN.any { it.containsMatchIn(titel) }
 
     // Picks at most max from the usable items (newest first): first up to ZAHLEN_PLAETZE figure reports of the last ZAHLEN_TAGE days,
     // then the newest; the display is again newest first. Without a figure report it is the selection of the newest.
-    fun auswaehlen(kandidaten: List<ExportHilfen.Meldung>, max: Int, jetztMs: Long): List<ExportHilfen.Meldung> {
+    fun selectItems(kandidaten: List<ExportHilfen.Meldung>, max: Int, jetztMs: Long): List<ExportHilfen.Meldung> {
         val neu = kandidaten.sortedByDescending { it.ms }
         if (neu.size <= max) return neu
-        val zahlen = neu.filter { it.ms <= 0L || jetztMs - it.ms <= ZAHLEN_TAGE * TAG_MS }.filter { istZahlenMeldung(it.titel) }.take(minOf(ZAHLEN_PLAETZE, max))
+        val zahlen = neu.filter { it.ms <= 0L || jetztMs - it.ms <= ZAHLEN_TAGE * TAG_MS }.filter { isEarningsReport(it.titel) }.take(minOf(ZAHLEN_PLAETZE, max))
         val rest = neu.filter { m -> zahlen.none { it === m } }.take(max - zahlen.size)
         return (zahlen + rest).sortedByDescending { it.ms }
     }

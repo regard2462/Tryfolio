@@ -29,18 +29,18 @@ object NewsBezug {
             "neukunden\\w*[^|]{0,60}(?:depot|broker|bank|prämie|bonus|gratis|geschenk)|(?:depot|broker|bank|prämie|bonus|gratis|geschenk)[^|]{0,60}neukunden",
     )
 
-    private fun begriffRegex(b: String) = Regex("(?<![\\p{L}\\d])" + b.trim().split(Regex("\\s+")).joinToString("[\\s-]+") { Regex.escape(it) } + "(?![\\p{L}\\d])", RegexOption.IGNORE_CASE)
+    private fun termRegex(b: String) = Regex("(?<![\\p{L}\\d])" + b.trim().split(Regex("\\s+")).joinToString("[\\s-]+") { Regex.escape(it) } + "(?![\\p{L}\\d])", RegexOption.IGNORE_CASE)
 
-    private fun eigeneNamen(eigene: List<String>) = eigene.filter { !it.startsWith("$") && it.length >= 3 }
+    private fun ownNames(eigene: List<String>) = eigene.filter { !it.startsWith("$") && it.length >= 3 }
 
     // Names of other companies that begin with one of the own names and are longer (catalog plus additional list)
-    fun erweiterungen(eigene: List<String>, bekannt: Iterable<String>): List<String> {
-        val namen = eigeneNamen(eigene)
+    fun nameExtensions(eigene: List<String>, bekannt: Iterable<String>): List<String> {
+        val namen = ownNames(eigene)
         if (namen.isEmpty()) return emptyList()
         val eigeneKlein = namen.map { it.lowercase() }.toSet()
         val aus = LinkedHashSet<String>()
         for (roh in bekannt.asSequence() + BEKANNT_ZUSATZ.asSequence()) {
-            val e = Firmenname.bereinigt(roh).trim()
+            val e = Firmenname.cleaned(roh).trim()
             val el = e.lowercase()
             if (el in eigeneKlein) continue
             for (n in namen) {
@@ -52,43 +52,43 @@ object NewsBezug {
     }
 
     // Whether the text names the company only as part of a sister company or place name, never alone
-    internal fun nurFremdeVorkommen(text: String, eigene: List<String>, erweiterungen: List<String>): Boolean {
-        val namen = eigeneNamen(eigene)
+    internal fun hasOnlyForeignMentions(text: String, eigene: List<String>, erweiterungen: List<String>): Boolean {
+        val namen = ownNames(eigene)
         if (namen.isEmpty()) return false
         var rest = text
-        for (e in erweiterungen) rest = begriffRegex(e).replace(rest, " ")
+        for (e in erweiterungen) rest = termRegex(e).replace(rest, " ")
         var gesamt = 0
         var allein = 0
         for (n in namen) {
-            for (m in begriffRegex(n).findAll(text)) gesamt++
-            for (m in begriffRegex(n).findAll(rest)) {
+            for (m in termRegex(n).findAll(text)) gesamt++
+            for (m in termRegex(n).findAll(rest)) {
                 if (!ORT.containsMatchIn(rest.substring(m.range.last + 1))) allein++
             }
         }
         return gesamt > 0 && allein == 0
     }
 
-    fun kursseite(titel: String): Boolean = KURSSEITE.any { it.containsMatchIn(titel.trim()) }
+    fun isQuotePage(titel: String): Boolean = KURSSEITE.any { it.containsMatchIn(titel.trim()) }
 
-    fun werbung(titel: String): Boolean = WERBUNG.containsMatchIn(titel)
+    fun advertisingDisclaimer(titel: String): Boolean = WERBUNG.containsMatchIn(titel)
 
     // Exclude a report: quote page, advertising, only sister company or place name. erw: erweiterungen(...) computed once per security.
-    fun ausschliessen(titel: String, text: String, eigene: List<String>, erw: List<String>): Boolean {
-        if (kursseite(titel) || werbung(titel)) return true
-        val namen = eigeneNamen(eigene)
+    fun shouldExclude(titel: String, text: String, eigene: List<String>, erw: List<String>): Boolean {
+        if (isQuotePage(titel) || advertisingDisclaimer(titel)) return true
+        val namen = ownNames(eigene)
         if (namen.isEmpty()) return false
-        val imTitel = namen.any { begriffRegex(it).containsMatchIn(titel) }
-        return nurFremdeVorkommen(if (imTitel) titel else text, eigene, erw)
+        val imTitel = namen.any { termRegex(it).containsMatchIn(titel) }
+        return hasOnlyForeignMentions(if (imTitel) titel else text, eigene, erw)
     }
 
     // "Nordlicht | Sternwerk | Quellgut: ..." names several companies in one report
-    fun sammelmeldung(titel: String): Boolean = Regex("\\s\\|\\s").findAll(titel).count() >= 2
+    fun isRoundupHeadline(titel: String): Boolean = Regex("\\s\\|\\s").findAll(titel).count() >= 2
 
     // 0 = report is about the company, 1 = company appears only marginally (title without name, roundup report)
-    fun rang(titel: String, eigene: List<String>): Int {
-        if (sammelmeldung(titel)) return 1
+    fun rankOf(titel: String, eigene: List<String>): Int {
+        if (isRoundupHeadline(titel)) return 1
         val namen = eigene.filter { it.length >= 3 }
         if (namen.isEmpty()) return 0
-        return if (namen.any { Wichtig.trifft(titel, it) }) 0 else 1
+        return if (namen.any { Wichtig.isWordMatch(titel, it) }) 0 else 1
     }
 }

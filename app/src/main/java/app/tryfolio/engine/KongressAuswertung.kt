@@ -37,8 +37,8 @@ object KongressAuswertung {
     class Kurse(private val tage: IntArray, private val werte: FloatArray) {
         val leer: Boolean get() = tage.isEmpty()
         val anzahl: Int get() = tage.size
-        fun tagBei(i: Int): Int = tage[i]
-        fun wertBei(i: Int): Float = werte[i]
+        fun dayAt(i: Int): Int = tage[i]
+        fun valueAt(i: Int): Float = werte[i]
 
         // Price on the day or on the last day before; null before the first price.
         fun am(ms: Long): Double? {
@@ -97,7 +97,7 @@ object KongressAuswertung {
 
     // Weights as of bis: per person and stock the purchases whose filing falls in (bis - tage, bis], minus
     // the sales of the same person reported up to then (never below zero); only stocks with a price.
-    fun gewichte(handel: List<Handel>, bis: Long, tage: Int = FENSTER_TAGE, hatKurs: (String) -> Boolean): List<Pair<String, Double>> {
+    fun weightsOf(handel: List<Handel>, bis: Long, tage: Int = FENSTER_TAGE, hatKurs: (String) -> Boolean): List<Pair<String, Double>> {
         val ab = bis - tage.toLong() * TAG
         val sortiert = if ((1 until handel.size).all { handel[it - 1].gemeldet <= handel[it].gemeldet }) handel else handel.sortedBy { it.gemeldet }
         val bestand = HashMap<Pair<String, String>, Double>()
@@ -109,11 +109,11 @@ object KongressAuswertung {
         }
         val summen = HashMap<String, Double>()
         for ((k, b) in bestand) if (b > 0 && hatKurs(k.second)) summen.merge(k.second, b, Double::plus)
-        return deckeln(summen)
+        return capGrowth(summen)
     }
 
     // Shares with an upper limit: whatever exceeds 10 % is distributed over the others.
-    fun deckeln(summen: Map<String, Double>, grenze: Double = HOECHSTENS): List<Pair<String, Double>> {
+    fun capGrowth(summen: Map<String, Double>, grenze: Double = HOECHSTENS): List<Pair<String, Double>> {
         val gesamt = summen.values.sum()
         if (gesamt <= 0) return emptyList()
         val w = summen.mapValues { it.value / gesamt }.toMutableMap()
@@ -132,7 +132,7 @@ object KongressAuswertung {
     }
 
     // Weekly history from the first day with a full filing window, starting at 100.
-    fun strategie(handel: List<Handel>, kurse: Map<String, Kurse>, index: Kurse?, jetzt: Long, tage: Int = FENSTER_TAGE): Strategie? {
+    fun strategyOf(handel: List<Handel>, kurse: Map<String, Kurse>, index: Kurse?, jetzt: Long, tage: Int = FENSTER_TAGE): Strategie? {
         // Purchases and sales, sorted by filing
         val kaeufe = handel.filter { it.symbol in kurse }.sortedBy { it.gemeldet }
         val erste = kaeufe.filter { it.kauf }.minOfOrNull { it.gemeldet } ?: return null
@@ -149,7 +149,7 @@ object KongressAuswertung {
             val n = t + 7 * TAG
             // Entry on the first trading day after the reference date, exit on the first after the next one (before the first
             // price after that: the last known one)
-            val w = gewichte(kaeufe, t, tage) { s -> kurse[s]?.nach(t) != null }
+            val w = weightsOf(kaeufe, t, tage) { s -> kurse[s]?.nach(t) != null }
             val r = if (w.isEmpty()) 0.0 else w.sumOf { (s, g) ->
                 val k = kurse.getValue(s)
                 val a = k.nach(t)!!
@@ -174,7 +174,7 @@ object KongressAuswertung {
         for ((_, v) in verlauf) { hoch = max(hoch, v); tief = minOf(tief, v / hoch - 1) }
         val m = wochen.average()
         val sd = if (wochen.size > 2) sqrt(wochen.sumOf { (it - m) * (it - m) } / (wochen.size - 1)) * sqrt(52.0) else null
-        val heute = gewichte(kaeufe, jetzt, tage) { s -> kurse[s]?.letzter != null }
+        val heute = weightsOf(kaeufe, jetzt, tage) { s -> kurse[s]?.letzter != null }
         return Strategie(verlauf, vergleich, heute, pa(verlauf), pa(vergleich), sd, tief)
     }
 
@@ -198,7 +198,7 @@ object KongressAuswertung {
 
     const val MINDEST_KAEUFE = 3
 
-    fun rangliste(handel: List<Handel>, kurse: Map<String, Kurse>, index: Kurse, jetzt: Long, tage: Int = 365): List<Rang> {
+    fun rankingOf(handel: List<Handel>, kurse: Map<String, Kurse>, index: Kurse, jetzt: Long, tage: Int = 365): List<Rang> {
         val ab = jetzt - tage * TAG
         val alle = handel.filter { it.datum >= ab }.groupBy { it.person }
         return handel.filter { it.kauf && it.datum >= ab }.groupBy { it.person }.mapNotNull { (p, l) ->
@@ -214,7 +214,7 @@ object KongressAuswertung {
             if (werte.size < MINDEST_KAEUFE) return@mapNotNull null
             val summe = werte.sumOf { it.first }
             if (summe <= 0) return@mapNotNull null
-            val vz = KongressKennzahlen.verzug(alle[p].orEmpty().map { KongressKennzahlen.Eintrag(it.datum, it.gemeldet, it.betrag) }, jetzt)
+            val vz = KongressKennzahlen.disclosureDelay(alle[p].orEmpty().map { KongressKennzahlen.Eintrag(it.datum, it.gemeldet, it.betrag) }, jetzt)
             Rang(
                 p, l.first().name, l.first().gruppe, werte.size,
                 werte.sumOf { it.first * it.second } / summe,

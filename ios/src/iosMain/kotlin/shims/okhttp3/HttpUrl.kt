@@ -42,7 +42,7 @@ class HttpUrl private constructor(
             append('@')
         }
         append(if (':' in host) "[$host]" else host)
-        if (port != standardTor(scheme)) append(':').append(port)
+        if (port != standardPortFor(scheme)) append(':').append(port)
         append(encodedPath)
         if (encodedQuery != null) append('?').append(encodedQuery)
         if (encodedFragment != null) append('#').append(encodedFragment)
@@ -78,7 +78,7 @@ class HttpUrl private constructor(
 
         fun build(): HttpUrl {
             val h = rechner ?: throw IllegalStateException("host == null")
-            return HttpUrl(schema, nutzer, passwort, h, if (tor > 0) tor else standardTor(schema), pfad, abfrage, anker)
+            return HttpUrl(schema, nutzer, passwort, h, if (tor > 0) tor else standardPortFor(schema), pfad, abfrage, anker)
         }
     }
 
@@ -89,9 +89,9 @@ class HttpUrl private constructor(
             "com.cn", "com.hk", "co.in", "co.kr", "com.sg", "com.tw", "co.za", "com.mx", "com.tr", "gv.at", "co.at", "or.at",
         )
 
-        fun defaultPort(scheme: String): Int = standardTor(scheme)
+        fun defaultPort(scheme: String): Int = standardPortFor(scheme)
 
-        private fun standardTor(scheme: String): Int = when (scheme) {
+        private fun standardPortFor(scheme: String): Int = when (scheme) {
             "http" -> 80
             "https" -> 443
             else -> -1
@@ -123,7 +123,7 @@ class HttpUrl private constructor(
                 autoritaet = autoritaet.substring(it + 1)
             }
             val host: String
-            var tor = standardTor(schema)
+            var tor = standardPortFor(schema)
             if (autoritaet.startsWith("[")) {
                 val zu = autoritaet.indexOf(']')
                 if (zu < 0) return null
@@ -136,13 +136,13 @@ class HttpUrl private constructor(
             if (host.isEmpty() || tor !in 1..65535) return null
             if (host.any { it.isWhitespace() || it == '%' || it == '/' || it == '\\' }) return null
             // Encode spaces and other disallowed characters in path and query like OkHttp
-            return HttpUrl(schema, nutzer, passwort, host.lowercase(), tor, kodieren(weg), abfrage?.let { kodieren(it) }, anker)
+            return HttpUrl(schema, nutzer, passwort, host.lowercase(), tor, encodeText(weg), abfrage?.let { encodeText(it) }, anker)
         }
 
         fun parse(url: String): HttpUrl? = url.toHttpUrlOrNull()
         fun get(url: String): HttpUrl = url.toHttpUrl()
 
-        private fun kodieren(s: String): String {
+        private fun encodeText(s: String): String {
             if (s.all { it.code in 0x21..0x7E && it != '"' && it != '<' && it != '>' && it != '`' && it != '{' && it != '}' && it != '|' && it != '^' }) return s
             val sb = StringBuilder()
             for (ch in s) {
@@ -202,7 +202,7 @@ class Cookie private constructor(
                 val k = t.substringBefore('=').trim().lowercase()
                 val v = t.substringAfter('=', "").trim()
                 when (k) {
-                    "expires" -> datum(v)?.let { ablauf = it; dauerhaft = true }
+                    "expires" -> dateOf(v)?.let { ablauf = it; dauerhaft = true }
                     "max-age" -> v.toLongOrNull()?.let { maxAlter = it; dauerhaft = true }
                     "domain" -> domain = v.removePrefix(".").lowercase().takeIf { it.isNotEmpty() }
                     "path" -> pfad = v.takeIf { it.startsWith("/") }
@@ -211,7 +211,7 @@ class Cookie private constructor(
                 }
             }
             maxAlter?.let { s ->
-                val jetzt = app.tryfolio.ios.jetztMs()
+                val jetzt = app.tryfolio.ios.nowMillis()
                 ablauf = if (s <= 0) Long.MIN_VALUE else if (s > (MAX_DATUM - jetzt) / 1000) MAX_DATUM else jetzt + s * 1000
             }
             val d = domain
@@ -225,7 +225,7 @@ class Cookie private constructor(
         private val MONATE = listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
 
         // Dates in Set-Cookie: "Wed, 21 Oct 2026 07:28:00 GMT" and variants with hyphens; always UTC
-        private fun datum(s: String): Long? {
+        private fun dateOf(s: String): Long? {
             var tag = -1; var monat = -1; var jahr = -1; var h = -1; var m = 0; var sek = 0
             for (t in s.split(' ', '-', ',').filter { it.isNotBlank() }) {
                 when {

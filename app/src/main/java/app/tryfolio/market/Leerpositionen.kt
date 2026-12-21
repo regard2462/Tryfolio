@@ -6,7 +6,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
-import app.tryfolio.engine.findAllSparsam
+import app.tryfolio.engine.findAllSparingly
 
 // Net short positions (since 5.8). France: the list of the Autorite des marches financiers (AMF) on
 // data.gouv.fr (Licence Ouverte 2.0); under the EU Short Selling Regulation every position from 0.5 % of the share capital
@@ -28,7 +28,7 @@ object Leerpositionen {
     val LAENDER = listOf("FR", "SE", "GB", "IT", "DE", "NO")
 
     // Countries whose list could carry a stock with this ISIN (for loading before it is known).
-    fun landFuerIsin(isin: String): String? = when (isin.take(2)) {
+    fun countryForIsin(isin: String): String? = when (isin.take(2)) {
         "FR" -> "FR"
         "SE" -> "SE"
         "GB", "JE", "GG", "IM" -> "GB"
@@ -57,12 +57,12 @@ object Leerpositionen {
 
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
 
-    fun lesen(text: String): Datei? = runCatching { json.decodeFromString(Datei.serializer(), text) }.getOrNull()
+    fun readFrom(text: String): Datei? = runCatching { json.decodeFromString(Datei.serializer(), text) }.getOrNull()
 
-    fun schreiben(d: Datei): String = json.encodeToString(Datei.serializer(), d)
+    fun writeOut(d: Datei): String = json.encodeToString(Datei.serializer(), d)
 
     // Open positions per stock and the weekly totals of the last year up to heute (YYYY-MM-DD).
-    fun auswerten(text: String, heute: java.time.LocalDate): Map<String, Titel> {
+    fun evaluate(text: String, heute: java.time.LocalDate): Map<String, Titel> {
         val zeilen = app.tryfolio.engine.TradeRepublicImport.csv(text.trimStart('\uFEFF'), ';')
         val kopf = zeilen.firstOrNull()?.map { it.trim() } ?: return emptyMap()
         val iH = kopf.indexOf("Detenteur de la position courte nette")
@@ -107,9 +107,9 @@ object Leerpositionen {
         }.toMap()
     }
 
-    private fun wochentage(heute: java.time.LocalDate) = (WOCHEN downTo 0).map { heute.minusDays(7L * it).toString() }
+    private fun weekdaysFrom(heute: java.time.LocalDate) = (WOCHEN downTo 0).map { heute.minusDays(7L * it).toString() }
 
-    private fun runde(v: Double) = Math.round(v * 100) / 100.0
+    private fun roundToCents(v: Double) = Math.round(v * 100) / 100.0
 
     // ------------------------------------------------------------ Norway (Finanstilsynet, Short Sale Register)
 
@@ -120,9 +120,9 @@ object Leerpositionen {
 
     // Positions are those of the latest event. The total per week of the last year is that of the last event up to
     // that day (before it and after the last position is closed 0). Stocks without a position in the whole year are missing.
-    fun norwegen(text: String, heute: java.time.LocalDate): Map<String, Titel> {
+    fun parseNorwayShorts(text: String, heute: java.time.LocalDate): Map<String, Titel> {
         val liste = runCatching { json.parseToJsonElement(text) as? JsonArray }.getOrNull() ?: return emptyMap()
-        val tage = wochentage(heute)
+        val tage = weekdaysFrom(heute)
         val ergebnis = HashMap<String, Titel>()
         for (el in liste) {
             val o = el as? JsonObject ?: continue
@@ -142,7 +142,7 @@ object Leerpositionen {
             }.sortedBy { it.tag }
             val letztes = ereignisse.lastOrNull() ?: continue
             val offen = letztes.positionen.sortedByDescending { it.r }
-            val verlauf = tage.map { t -> Punkt(t, runde(ereignisse.lastOrNull { it.tag <= t }?.summe ?: 0.0)) }
+            val verlauf = tage.map { t -> Punkt(t, roundToCents(ereignisse.lastOrNull { it.tag <= t }?.summe ?: 0.0)) }
             if (offen.isEmpty() && verlauf.all { it.s == 0.0 }) continue
             ergebnis[isin] = Titel((o["issuerName"] as? JsonPrimitive)?.content?.trim().orEmpty(), offen, verlauf)
         }
@@ -151,10 +151,10 @@ object Leerpositionen {
 
     // ------------------------------------------------------------ United Kingdom (FCA)
 
-    private fun fcaTag(s: String): String = s.trim().split('/').takeIf { it.size == 3 }?.let { (t, m, j) -> "$j-${m.padStart(2, '0')}-${t.padStart(2, '0')}" }.orEmpty()
+    private fun fcaDate(s: String): String = s.trim().split('/').takeIf { it.size == 3 }?.let { (t, m, j) -> "$j-${m.padStart(2, '0')}-${t.padStart(2, '0')}" }.orEmpty()
 
     // Total per stock from the current and the former list of the FCA: current value and weekly values of the last year.
-    fun fcaAuswerten(aktuell: String, historisch: String?, heute: java.time.LocalDate): Map<String, Titel> {
+    fun evaluateFca(aktuell: String, historisch: String?, heute: java.time.LocalDate): Map<String, Titel> {
         data class Stand(val von: String, val bis: String, val r: Double)
         val reihen = HashMap<String, MutableList<Stand>>()
         val namen = HashMap<String, String>()
@@ -163,7 +163,7 @@ object Leerpositionen {
             if (z.size < 4) continue
             val isin = z[1].trim()
             val r = z[2].trim().toDoubleOrNull() ?: continue
-            val von = fcaTag(z[3])
+            val von = fcaDate(z[3])
             if (von.isEmpty()) continue
             namen[isin] = z[0].trim()
             jetzt[isin] = r
@@ -174,27 +174,27 @@ object Leerpositionen {
                 if (z.size < 5) continue
                 val isin = z[1].trim()
                 val r = z[2].trim().toDoubleOrNull() ?: continue
-                val von = fcaTag(z[3])
+                val von = fcaDate(z[3])
                 if (von.isEmpty()) continue
-                val bis = fcaTag(z[4])
+                val bis = fcaDate(z[4])
                 if (bis.isEmpty()) continue
                 namen.putIfAbsent(isin, z[0].trim())
                 reihen.getOrPut(isin) { mutableListOf() }.add(Stand(von, bis, r))
             }
         }
-        val tage = wochentage(heute)
+        val tage = weekdaysFrom(heute)
         return reihen.mapNotNull { (isin, liste) ->
             val werte = tage.map { tag -> liste.filter { it.von <= tag && it.bis > tag }.maxByOrNull { it.von }?.r ?: 0.0 }
             val g = jetzt[isin]
             if (g == null && werte.all { it == 0.0 }) return@mapNotNull null
-            isin to Titel(namen[isin].orEmpty(), verlauf = tage.mapIndexed { j, t -> Punkt(t, runde(if (j == tage.lastIndex) g ?: 0.0 else werte[j])) }, gesamt = g ?: 0.0)
+            isin to Titel(namen[isin].orEmpty(), verlauf = tage.mapIndexed { j, t -> Punkt(t, roundToCents(if (j == tage.lastIndex) g ?: 0.0 else werte[j])) }, gesamt = g ?: 0.0)
         }.toMap()
     }
 
     // ------------------------------------------------------------ Sweden (FI)
 
     // Rows of the first table of an OpenDocument spreadsheet as texts; number cells with their numeric value.
-    fun odsZeilen(ods: ByteArray): List<List<String>> {
+    fun odsRows(ods: ByteArray): List<List<String>> {
         val xml = java.util.zip.ZipInputStream(ods.inputStream()).use { zip ->
             generateSequence { zip.nextEntry }.firstOrNull { it.name == "content.xml" } ?: return emptyList()
             zip.readBytes().decodeToString().trimStart(Char(0xFEFF))
@@ -204,37 +204,37 @@ object Leerpositionen {
         val absatz = Regex("<text:p[^>]*>(.*?)</text:p>", RegexOption.DOT_MATCHES_ALL)
         val marke = Regex("<[^>]+>")
         fun attr(a: String, name: String) = Regex("$name=\"([^\"]*)\"").find(a)?.groupValues?.get(1)
-        return zeile.findAllSparsam(xml).map { z ->
+        return zeile.findAllSparingly(xml).map { z ->
             val aus = mutableListOf<String>()
             for (c in zelle.findAll(z.groupValues[1])) {
                 val a = c.groupValues[1]
                 val n = (attr(a, "table:number-columns-repeated")?.toIntOrNull() ?: 1).coerceAtMost(20)
                 val wert = attr(a, "office:value") ?: attr(a, "office:date-value")
-                    ?: absatz.findAll(c.groupValues[2]).joinToString(" ") { textXml(it.groupValues[1].replace(marke, "")) }
+                    ?: absatz.findAll(c.groupValues[2]).joinToString(" ") { unescapeOdsText(it.groupValues[1].replace(marke, "")) }
                 repeat(n) { aus.add(wert) }
             }
             aus
         }.toList()
     }
 
-    private fun textXml(s: String) = s.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&amp;", "&")
+    private fun unescapeOdsText(s: String) = s.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&amp;", "&")
 
-    private fun fiProzent(s: String): Double? {
+    private fun parseFinnishPercent(s: String): Double? {
         val t = s.replace(Char(0xA0), ' ').trim()
         if (t.startsWith("<")) return 0.0
         return t.replace(',', '.').toDoubleOrNull()
     }
 
     // Open positions from 0.5 % from the FI's current file, per ISIN.
-    fun fiAktuell(ods: ByteArray): Map<String, Pair<String, List<Position>>> {
-        val zeilen = odsZeilen(ods)
+    fun currentFinnishShorts(ods: ByteArray): Map<String, Pair<String, List<Position>>> {
+        val zeilen = odsRows(ods)
         val k = zeilen.indexOfFirst { z -> z.any { it.trim() == "ISIN" } }
         if (k < 0) return emptyMap()
         val aus = LinkedHashMap<String, Pair<String, MutableList<Position>>>()
         for (z in zeilen.drop(k + 1)) {
             if (z.size < 5) continue
             val isin = z[2].trim()
-            val r = fiProzent(z[3]) ?: continue
+            val r = parseFinnishPercent(z[3]) ?: continue
             if (isin.isEmpty() || r <= 0) continue
             val e = z[1].replace(Char(0xA0), ' ').trim()
             aus.getOrPut(isin) { e to mutableListOf() }.second.add(Position(z[0].replace(Char(0xA0), ' ').trim(), r, z[4].trim().take(10)))
@@ -247,7 +247,7 @@ object Leerpositionen {
     // „historische Daten“ earlier reports are added, a report below 0.5 % closes the position. Per pair of
     // stock and holder the latest report applies. Returns the snapshot with weekly totals and, if the file only contains current
     // positions, these separately for updating an already existing history; null without rows.
-    fun bundesanzeiger(text: String, heute: java.time.LocalDate): Pair<Datei, Map<String, Pair<String, List<Position>>>?>? {
+    fun parseBundesanzeiger(text: String, heute: java.time.LocalDate): Pair<Datei, Map<String, Pair<String, List<Position>>>?>? {
         val zeilen = app.tryfolio.engine.TradeRepublicImport.csv(text.trimStart('\uFEFF'), ',')
         val kopf = zeilen.firstOrNull()?.map { it.trim() } ?: return null
         val iH = kopf.indexOf("Positionsinhaber")
@@ -287,7 +287,7 @@ object Leerpositionen {
             val pos = offen[isin].orEmpty().sortedByDescending { it.r }
             s[s.lastIndex] = pos.sumOf { it.r }
             if (pos.isEmpty() && s.all { it == 0.0 }) null
-            else isin to Titel(namen[isin].orEmpty(), pos, tage.indices.map { Punkt(tage[it], runde(s[it])) })
+            else isin to Titel(namen[isin].orEmpty(), pos, tage.indices.map { Punkt(tage[it], roundToCents(s[it])) })
         }.toMap()
         val stand = alle.maxOf { it.d }
         val aktuell = if (nurAktuelle) offen.mapValues { (isin, l) -> namen[isin].orEmpty() to l.sortedByDescending { it.r } } else null
@@ -295,14 +295,14 @@ object Leerpositionen {
     }
 
     // Merge new open positions into a snapshot: replace positions, append the day's total to the history.
-    fun fortschreiben(alt: Map<String, Titel>, neu: Map<String, Pair<String, List<Position>>>, heute: java.time.LocalDate): Map<String, Titel> {
+    fun rollForward(alt: Map<String, Titel>, neu: Map<String, Pair<String, List<Position>>>, heute: java.time.LocalDate): Map<String, Titel> {
         val tag = heute.toString()
         val ab = heute.minusDays(7L * WOCHEN).toString()
         return (alt.keys + neu.keys).mapNotNull { isin ->
             val a = alt[isin]
             val n = neu[isin]
             val pos = n?.second.orEmpty()
-            val verlauf = a?.verlauf.orEmpty().filter { it.t >= ab && it.t < tag } + Punkt(tag, runde(pos.sumOf { it.r }))
+            val verlauf = a?.verlauf.orEmpty().filter { it.t >= ab && it.t < tag } + Punkt(tag, roundToCents(pos.sumOf { it.r }))
             if (pos.isEmpty() && verlauf.all { it.s == 0.0 }) return@mapNotNull null
             isin to Titel(n?.first ?: a?.e.orEmpty(), pos, verlauf)
         }.toMap()

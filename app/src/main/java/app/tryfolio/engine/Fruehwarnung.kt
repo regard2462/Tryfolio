@@ -43,22 +43,22 @@ object Fruehwarnung {
     val ALLE = listOf(ZINSKURVE, SAHM, VIX, VIX_STRUKTUR, VIX_ABSTAND, STRESS, HOCHZINS, TREND_SP500, TREND_DAX)
 
     // weekly values of the STLFSI4 at FRED (CSV without key), source attribution mandatory
-    fun stressAdresse(von: java.time.LocalDate) = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=STLFSI4&cosd=$von"
+    fun stressUrl(von: java.time.LocalDate) = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=STLFSI4&cosd=$von"
     const val STRESS_SEITE = "https://fred.stlouisfed.org/series/STLFSI4"
 
     // financial stress: from 1 red (clearly more stress than average), from 0 yellow, below that green. History two years.
-    fun stress(reihe: List<Pair<Long, Double>>): Zeichen? {
+    fun financialStressSignal(reihe: List<Pair<Long, Double>>): Zeichen? {
         val (t, w) = reihe.lastOrNull() ?: return null
         val ampel = if (w >= 1.0) Ampel.ROT else if (w >= 0.0) Ampel.GELB else Ampel.GRUEN
         return Zeichen(STRESS, ampel, w, reihe.filter { it.first >= t - 730 * TAG })
     }
 
     // daily values of the high-yield spread in percentage points (CSV without key), source attribution mandatory
-    fun hochzinsAdresse(von: java.time.LocalDate) = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=BAMLH0A0HYM2&cosd=$von"
+    fun highYieldUrl(von: java.time.LocalDate) = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=BAMLH0A0HYM2&cosd=$von"
 
     // high-yield spread: red from 6 points or 2 points above the low of the last 52 weeks (lenders are pulling back
     // quickly), yellow from 4.5 or 1 point above the low, otherwise green. History two years.
-    fun hochzins(reihe: List<Pair<Long, Double>>): Zeichen? {
+    fun highYieldSignal(reihe: List<Pair<Long, Double>>): Zeichen? {
         val (t, w) = reihe.lastOrNull() ?: return null
         val tief = reihe.filter { it.first >= t - 364 * TAG }.minOf { it.second }
         val ampel = when {
@@ -69,7 +69,7 @@ object Fruehwarnung {
         return Zeichen(HOCHZINS, ampel, w, reihe.filter { it.first >= t - 730 * TAG })
     }
 
-    fun treasuryAdresse(jahr: Int) =
+    fun treasuryUrl(jahr: Int) =
         "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/$jahr/all" +
             "?type=daily_treasury_yield_curve&field_tdr_date_value=$jahr&page&_format=csv"
 
@@ -78,7 +78,7 @@ object Fruehwarnung {
     private const val TAG = 86_400_000L
 
     // yield gap 10 years minus 3 months from the US Treasury CSV (date MM/DD/YYYY), oldest first.
-    fun treasuryLesen(csv: String): List<Pair<Long, Double>> {
+    fun parseTreasuryCsv(csv: String): List<Pair<Long, Double>> {
         val zeilen = csv.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
         if (zeilen.isEmpty()) return emptyList()
         val kopf = zeilen[0].split(',').map { it.trim().trim('"').lowercase() }
@@ -86,15 +86,15 @@ object Fruehwarnung {
         if (i3 < 0 || i10 < 0) return emptyList()
         // [memory] cut out only the three needed fields per line (instead of splitting all fourteen) and read the date without a pattern
         return zeilen.drop(1).mapNotNull { z ->
-            val t = treasuryZeit(feld(z, 0)?.trim()?.trim('"').orEmpty()) ?: return@mapNotNull null
-            val a = feld(z, i3)?.trim()?.toDoubleOrNull() ?: return@mapNotNull null
-            val b = feld(z, i10)?.trim()?.toDoubleOrNull() ?: return@mapNotNull null
+            val t = treasuryTimestamp(fieldOf(z, 0)?.trim()?.trim('"').orEmpty()) ?: return@mapNotNull null
+            val a = fieldOf(z, i3)?.trim()?.toDoubleOrNull() ?: return@mapNotNull null
+            val b = fieldOf(z, i10)?.trim()?.toDoubleOrNull() ?: return@mapNotNull null
             t to (b - a)
         }.sortedBy { it.first }
     }
 
     // field number spalte of a line (like split(',')[spalte]); null if the line is shorter
-    private fun feld(z: String, spalte: Int): String? {
+    private fun fieldOf(z: String, spalte: Int): String? {
         var von = 0
         for (k in 0 until spalte) {
             val c = z.indexOf(',', von)
@@ -106,7 +106,7 @@ object Fruehwarnung {
     }
 
     // MM/DD/YYYY as a point in time (12:00 UTC) like BrokerExport.zeit; null if the spelling does not match
-    private fun treasuryZeit(s: String): Long? {
+    private fun treasuryTimestamp(s: String): Long? {
         if (s.length != 10 || s[2] != '/' || s[5] != '/') return null
         for (k in 0 until 10) if (k != 2 && k != 5 && s[k] !in '0'..'9') return null
         val mo = (s[0] - '0') * 10 + (s[1] - '0')
@@ -116,13 +116,13 @@ object Fruehwarnung {
         return try {
             java.time.LocalDate.of(ja, mo, ta).toEpochDay() * TAG + 12 * 3_600_000L
         } catch (_: java.time.DateTimeException) {
-            BrokerExport.zeit(s.substring(6, 10) + "-" + s.substring(0, 2) + "-" + s.substring(3, 5))
+            BrokerExport.timeOf(s.substring(6, 10) + "-" + s.substring(0, 2) + "-" + s.substring(3, 5))
         }
     }
 
     // yield curve: yellow while it is inverted (below zero); red if after an inversion in the last
     // 18 months it is above zero again; otherwise green.
-    fun zinskurve(reihe: List<Pair<Long, Double>>): Zeichen? {
+    fun yieldCurveSignal(reihe: List<Pair<Long, Double>>): Zeichen? {
         val (t, w) = reihe.lastOrNull() ?: return null
         val invertiertKuerzlich = reihe.any { it.first >= t - 548 * TAG && it.second < 0 }
         val ampel = when {
@@ -134,7 +134,7 @@ object Fruehwarnung {
     }
 
     // monthly unemployment rate from the BLS response (month as mid-month), oldest first.
-    fun blsLesen(text: String): List<Pair<Long, Double>> = runCatching {
+    fun parseBls(text: String): List<Pair<Long, Double>> = runCatching {
         val w = Json.parseToJsonElement(text) as? JsonObject ?: return emptyList()
         val serie = ((w["Results"] as? JsonObject)?.get("series") as? JsonArray)?.firstOrNull() as? JsonObject ?: return emptyList()
         (serie["data"] as? JsonArray).orEmpty().mapNotNull { e ->
@@ -142,7 +142,7 @@ object Fruehwarnung {
             val jahr = (o["year"] as? JsonPrimitive)?.content?.toIntOrNull() ?: return@mapNotNull null
             val monat = (o["period"] as? JsonPrimitive)?.content?.removePrefix("M")?.toIntOrNull()?.takeIf { it in 1..12 } ?: return@mapNotNull null
             val wert = (o["value"] as? JsonPrimitive)?.content?.toDoubleOrNull() ?: return@mapNotNull null
-            BrokerExport.zeit("$jahr-${monat.toString().padStart(2, '0')}-15") to wert
+            BrokerExport.timeOf("$jahr-${monat.toString().padStart(2, '0')}-15") to wert
         }.sortedBy { it.first }
     }.getOrDefault(emptyList())
 
@@ -150,8 +150,8 @@ object Fruehwarnung {
     // red, from 0.3 yellow. Needs at least 15 months.
     // By calendar months: if a month is missing (October 2025, government shutdown), the average counts the existing
     // two months, and the window of the preceding twelve months stays twelve calendar months long.
-    fun sahm(quote: List<Pair<Long, Double>>): Zeichen? {
-        val jeMonat = quote.associate { (t, q) -> jahrMonat(t).let { (j, m) -> j * 12 + m - 1 } to (t to q) }
+    fun sahmSignal(quote: List<Pair<Long, Double>>): Zeichen? {
+        val jeMonat = quote.associate { (t, q) -> yearAndMonth(t).let { (j, m) -> j * 12 + m - 1 } to (t to q) }
         if (jeMonat.size < 15) return null
         val schnitt = jeMonat.keys.sorted().mapNotNull { k ->
             val drei = (k - 2..k).mapNotNull { jeMonat[it]?.second }
@@ -162,24 +162,24 @@ object Fruehwarnung {
             if (vorher.size < 10) null else schnitt.getValue(k).let { (t, s) -> t to s - vorher.min() }
         }
         val w = reihe.lastOrNull()?.second ?: return null
-        return Zeichen(SAHM, sahmAmpel(w), w, reihe)
+        return Zeichen(SAHM, sahmTrafficLight(w), w, reihe)
     }
 
     // traffic light of the Sahm rule: from 0.5 red, from 0.3 yellow
-    fun sahmAmpel(w: Double): Ampel = when {
+    fun sahmTrafficLight(w: Double): Ampel = when {
         w >= 0.5 - 1e-9 -> Ampel.ROT
         w >= 0.3 - 1e-9 -> Ampel.GELB
         else -> Ampel.GRUEN
     }
 
     // VIX: from 30 red, from 20 yellow.
-    fun vix(kurse: List<Pair<Long, Double>>): Zeichen? {
+    fun vixSignal(kurse: List<Pair<Long, Double>>): Zeichen? {
         val w = kurse.lastOrNull()?.second ?: return null
         return Zeichen(VIX, if (w >= 30) Ampel.ROT else if (w >= 20) Ampel.GELB else Ampel.GRUEN, w, kurse.takeLast(260))
     }
 
     // VIX to VIX3M on common days: above 1 red (more fear in the short term than over three months), from 0.95 yellow.
-    fun vixStruktur(vix: List<Pair<Long, Double>>, vix3m: List<Pair<Long, Double>>): Zeichen? {
+    fun vixStructureSignal(vix: List<Pair<Long, Double>>, vix3m: List<Pair<Long, Double>>): Zeichen? {
         val drei = vix3m.associate { it.first / TAG to it.second }
         val reihe = vix.mapNotNull { (t, v) -> drei[t / TAG]?.takeIf { it > 0 }?.let { t to v / it } }
         val w = reihe.lastOrNull()?.second ?: return null
@@ -192,7 +192,7 @@ object Fruehwarnung {
     const val ABSTAND_TAGE = 12
     const val ABSTAND_SCHWELLE = 10.0
 
-    fun vixAbstand(vix: List<Pair<Long, Double>>, index: List<Pair<Long, Double>>): Zeichen? {
+    fun vixGapSignal(vix: List<Pair<Long, Double>>, index: List<Pair<Long, Double>>): Zeichen? {
         if (vix.size < ABSTAND_TAGE || index.size < 200) return null
         val reihe = (ABSTAND_TAGE - 1 until vix.size).mapNotNull { i ->
             val schnitt = vix.subList(i - ABSTAND_TAGE + 1, i + 1).sumOf { it.second } / ABSTAND_TAGE
@@ -229,7 +229,7 @@ object Fruehwarnung {
     private val MONATE = listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
 
     // year and month (1 to 12) of a point in time in UTC.
-    fun jahrMonat(ms: Long): Pair<Int, Int> {
+    fun yearAndMonth(ms: Long): Pair<Int, Int> {
         val z = Math.floorDiv(ms, TAG) + 719_468L
         val era = Math.floorDiv(z, 146_097L)
         val doe = z - era * 146_097L
@@ -243,10 +243,10 @@ object Fruehwarnung {
 
     // weeks of the AAII survey from the results page (table with date without year, Bullish, Neutral, Bearish), newest
     // first. The year is derived backwards from now.
-    fun aaiiLesen(html: String, jetzt: Long): List<Umfrage> {
+    fun parseAaiiSurvey(html: String, jetzt: Long): List<Umfrage> {
         val zelle = Regex("""<td[^>]*class="tableTxt"[^>]*>\s*([^<]*?)\s*</td>""", RegexOption.IGNORE_CASE)
-        val werte = zelle.findAllSparsam(html).map { it.groupValues[1].trim() }.toList()
-        val (heuteJahr, heuteMonat) = jahrMonat(jetzt)
+        val werte = zelle.findAllSparingly(html).map { it.groupValues[1].trim() }.toList()
+        val (heuteJahr, heuteMonat) = yearAndMonth(jetzt)
         var jahr = heuteJahr
         var letzterMonat = 13
         val aus = ArrayList<Umfrage>()
@@ -263,7 +263,7 @@ object Fruehwarnung {
             if (monat > letzterMonat || (aus.isEmpty() && monat > heuteMonat)) jahr--
             letzterMonat = monat
             val tag = m.groupValues[2].padStart(2, '0')
-            aus += Umfrage(BrokerExport.zeit("$jahr-${monat.toString().padStart(2, '0')}-$tag"), b, n, s)
+            aus += Umfrage(BrokerExport.timeOf("$jahr-${monat.toString().padStart(2, '0')}-$tag"), b, n, s)
             i += 4
         }
         return aus

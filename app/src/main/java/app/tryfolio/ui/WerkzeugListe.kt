@@ -46,22 +46,22 @@ internal class WerkzeugBuendel(val schluessel: String, val symbol: String, val w
     val tools: List<PortfolioTool> = werkzeuge.filter { it != WZ_VERLAUF }.map { PortfolioTool.valueOf(it) }
 
     // Title of the row and of the sheet; seiten are the offered tools (fewer for persons than in one's own portfolio).
-    fun titel(seiten: List<PortfolioTool> = tools): String = when {
+    fun titleOf(seiten: List<PortfolioTool> = tools): String = when {
         verlauf -> S.pvTitle
         seiten.size == 1 -> S.ptTitle(seiten[0].name)
         else -> S.dp("wb.$schluessel")
     }
 
     // Subline: the names of the tools, for a single tool its short description.
-    fun unterzeile(seiten: List<PortfolioTool> = tools): String = when {
+    fun toolListSubtitle(seiten: List<PortfolioTool> = tools): String = when {
         verlauf -> S.dvSubtitle
-        seiten.size == 1 -> werkzeugUnterzeile(seiten[0].name)
-        else -> seiten.joinToString("  ") { seitenTitel(it) }
+        seiten.size == 1 -> toolRowSubtitle(seiten[0].name)
+        else -> seiten.joinToString("  ") { toolPageTitle(it) }
     }
 }
 
 // Name of a page in the pill row; the first page of the portfolio check is called Faustregeln (rules of thumb).
-internal fun seitenTitel(tool: PortfolioTool): String = if (tool == PortfolioTool.CHECK) S.ptCheckRules else S.ptTitle(tool.name)
+internal fun toolPageTitle(tool: PortfolioTool): String = if (tool == PortfolioTool.CHECK) S.ptCheckRules else S.ptTitle(tool.name)
 
 // Groups and order: the simplest and most used first. Ten rows for 24 tools.
 internal val WERKZEUG_GRUPPEN: List<Pair<() -> String, List<WerkzeugBuendel>>> = listOf(
@@ -87,35 +87,35 @@ internal val WERKZEUG_GRUPPEN: List<Pair<() -> String, List<WerkzeugBuendel>>> =
 internal val WERKZEUG_SCHLUESSEL: List<String> = WERKZEUG_GRUPPEN.flatMap { g -> g.second.flatMap { it.werkzeuge } }
 
 // The bundle in which a tool sits.
-internal fun buendelVon(tool: PortfolioTool): WerkzeugBuendel? =
+internal fun bundleOf(tool: PortfolioTool): WerkzeugBuendel? =
     WERKZEUG_GRUPPEN.firstNotNullOfOrNull { g -> g.second.firstOrNull { tool.name in it.werkzeuge } }
 
 // Last selected page per bundle, so that a sheet is on the same page again after an opened security.
 internal val letzteBuendelSeite = HashMap<String, Int>()
 
 // A newly opened tool (list, tile, widget) starts on its own page instead of the last remembered one.
-internal fun buendelNeuOeffnen(werkzeug: String?) {
+internal fun reopenBundle(werkzeug: String?) {
     val t = PortfolioTool.entries.firstOrNull { it.name == werkzeug } ?: return
-    buendelVon(t)?.let { letzteBuendelSeite.remove(it.schluessel) }
+    bundleOf(t)?.let { letzteBuendelSeite.remove(it.schluessel) }
 }
 
 // Rows for the tools of a person: bundles with the pages that can compute for persons (title, subline, first page).
-internal fun personenZeilen(): List<Triple<String, String, PortfolioTool>> =
+internal fun personToolRows(): List<Triple<String, String, PortfolioTool>> =
     WERKZEUG_GRUPPEN.flatMap { it.second }.mapNotNull { b ->
         val seiten = b.tools.filter { it in PERSONEN_ERLAUBT }
-        if (seiten.isEmpty() || b.tools.none { it in PERSONEN_WERKZEUGE }) null else Triple(b.titel(seiten), b.unterzeile(seiten), seiten.first())
+        if (seiten.isEmpty() || b.tools.none { it in PERSONEN_WERKZEUGE }) null else Triple(b.titleOf(seiten), b.toolListSubtitle(seiten), seiten.first())
     }
 
 // Subline of a single tool in the list.
-internal fun werkzeugUnterzeile(key: String): String = S.ptSubtitle(key)
+internal fun toolRowSubtitle(key: String): String = S.ptSubtitle(key)
 
 // Long press on a bundle with several tools: small menu with the tools that have a widget (Android only).
 // Single tools behave as before.
 @Composable
-internal fun BuendelWidgetLangDruck(state: AppState?, buendel: WerkzeugBuendel, inhalt: @Composable () -> Unit) {
-    val vorgaben = remember(buendel) { buendel.tools.mapNotNull { t -> WidgetVorgabe.werkzeug(t.name)?.let { t to it } } }
+internal fun BundleWidgetLongPress(state: AppState?, buendel: WerkzeugBuendel, inhalt: @Composable () -> Unit) {
+    val vorgaben = remember(buendel) { buendel.tools.mapNotNull { t -> WidgetVorgabe.toolDefault(t.name)?.let { t to it } } }
     if (state == null) { inhalt(); return }
-    if (buendel.tools.size == 1) { WidgetLangDruck(state, vorgaben.firstOrNull()?.second) { inhalt() }; return }
+    if (buendel.tools.size == 1) { WidgetLongPress(state, vorgaben.firstOrNull()?.second) { inhalt() }; return }
     if (vorgaben.isEmpty() || !state.widgetAnheftbar) { Column { inhalt() }; return }
     var menue by remember { mutableStateOf(false) }
     val haptik = androidx.compose.ui.platform.LocalHapticFeedback.current
@@ -124,7 +124,7 @@ internal fun BuendelWidgetLangDruck(state: AppState?, buendel: WerkzeugBuendel, 
     var hoehe by remember { mutableStateOf(0) }
     val dichte = androidx.compose.ui.platform.LocalDensity.current
     Box(
-        Modifier.onSizeChanged { hoehe = it.height }.langDrueckenWidget { p ->
+        Modifier.onSizeChanged { hoehe = it.height }.longPressForWidget { p ->
             haptik.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
             druck = p
             menue = true
@@ -140,7 +140,7 @@ internal fun BuendelWidgetLangDruck(state: AppState?, buendel: WerkzeugBuendel, 
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
             )
             vorgaben.forEach { (t, v) ->
-                DropdownMenuItem(text = { Text(seitenTitel(t)) }, onClick = { menue = false; state.alsKategorieWidget(v.art, v.einstellung) })
+                DropdownMenuItem(text = { Text(toolPageTitle(t)) }, onClick = { menue = false; state.pinAsCategoryWidget(v.art, v.einstellung) })
             }
         }
     }
@@ -148,12 +148,12 @@ internal fun BuendelWidgetLangDruck(state: AppState?, buendel: WerkzeugBuendel, 
 
 // Row without an icon field: icon in a fixed place, next to it name and subline (both wrap), on the right the arrow.
 @Composable
-internal fun WerkzeugZeile(schluessel: String, titel: String, unterzeile: String, onClick: () -> Unit) {
+internal fun ToolRow(schluessel: String, titel: String, unterzeile: String, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.width(44.dp), contentAlignment = Alignment.Center) { WerkzeugSymbol(schluessel) }
+        Box(Modifier.width(44.dp), contentAlignment = Alignment.Center) { ToolIcon(schluessel) }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(titel, style = MaterialTheme.typography.titleSmall)
@@ -166,7 +166,7 @@ internal fun WerkzeugZeile(schluessel: String, titel: String, unterzeile: String
 
 // Small group heading.
 @Composable
-internal fun WerkzeugGruppe(titel: String) {
+internal fun ToolGroupHeading(titel: String) {
     Text(
         titel, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 4.dp),

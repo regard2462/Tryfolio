@@ -17,8 +17,8 @@ class Fassung080GruppenSeitenTest {
         Json { ignoreUnknownKeys = true }.decodeFromString(Catalog.Data.serializer(), datei.readText())
     }
 
-    private fun pruefen(kind: DiscoverKind) {
-        val pillen = pillenFilter(kind)
+    private fun verify(kind: DiscoverKind) {
+        val pillen = pillFilter(kind)
         assertNotNull(kind.name, pillen)
         val (dim, optionen) = pillen!!
         val alle = discoverItems(kind, katalog, Lang.DE)
@@ -29,7 +29,7 @@ class Fassung080GruppenSeitenTest {
         for (i in alle) assertEquals(i.symbol, 1, gruppen.count { g -> g in i.values(dim) })
     }
 
-    @Test fun rohstoffeNachKategorie() = pruefen(DiscoverKind.COMMODITIES)
+    @Test fun commoditiesByCategory() = verify(DiscoverKind.COMMODITIES)
 
-    @Test fun waehrungenNachArt() = pruefen(DiscoverKind.CURRENCIES)
+    @Test fun currenciesByType() = verify(DiscoverKind.CURRENCIES)
 }

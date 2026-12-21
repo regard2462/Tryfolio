@@ -7,7 +7,7 @@ internal object HinweisTexte {
 
     // Inserts the central short texts into other texts: {Hk} and {hk} (capitalized or lower-case start) for
     // „historisch und hypothetisch“, {hist}, {histPrognose}, {modell} for the whole disclaimer sentences.
-    fun einsetzen(deutsch: Boolean, t: String): String {
+    fun insertSecrets(deutsch: Boolean, t: String): String {
         if (t.indexOf('{') < 0) return t
         val k = text(deutsch, "kurz")
         return t.replace("{Hk}", k).replace("{hk}", k.replaceFirstChar { it.lowercaseChar() })
@@ -15,7 +15,7 @@ internal object HinweisTexte {
     }
 
     // All keys of one language (the test compares both languages)
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
         "titel" to "Methode",

@@ -7,7 +7,7 @@ import kotlin.math.max
 
 // Learning pages „Wirkt das?“ [0.76]: review of insider cluster purchases (bundled computation), log of the
 // cash-secured puts with the highest return (nominal against realized, from installation on the device), figure for
-// „Kongress kopieren“ and the IPO statistics of Jay R. Ritter. Pure computation and reading, display in WirktDasScreen.
+// „Kongress kopieren“ and the IPO statistics of Jay R. Ritter. Pure computation and reading, display in DoesItWorkScreen.
 object WirktDas {
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -32,7 +32,7 @@ object WirktDas {
         val jahre: List<ClusterJahr>, val kurve: List<List<Double>>,
     )
 
-    fun clusterLesen(text: String): Cluster? = runCatching {
+    fun parseCluster(text: String): Cluster? = runCatching {
         json.decodeFromString(Cluster.serializer(), text).takeIf { it.ausgewertet > 0 && it.jahre.isNotEmpty() && it.kurve.size >= 2 && it.kurve.all { p -> p.size == 3 } }
     }.getOrNull()
 
@@ -60,17 +60,17 @@ object WirktDas {
     const val HOECHSTENS = 3000
     const val JE_LAUF = 5
 
-    fun protokollLesen(text: String): List<Put>? = runCatching {
+    fun parsePutLog(text: String): List<Put>? = runCatching {
         json.decodeFromString(Datei.serializer(), text).takeIf { it.format == 1 }?.eintraege
     }.getOrNull()
 
-    fun protokollSchreiben(liste: List<Put>): String =
+    fun serializePutLog(liste: List<Put>): String =
         json.encodeToString(Datei.serializer(), Datei(1, liste.sortedBy { it.am }.takeLast(HOECHSTENS)))
 
     // The put with the highest annualized return from a stock's chain (selection and computation as in the
     // cash-secured put calculator of the option card); null without a chain or a put with a bid price.
-    fun besterPut(symbol: String, kurs: Double, kontrakte: List<Optionsanalyse.Kontrakt>, jetztMs: Long): Put? {
-        val st = Optionsanalyse.stillhalter(kurs, kontrakte, jetztMs / 1000) ?: return null
+    fun bestPut(symbol: String, kurs: Double, kontrakte: List<Optionsanalyse.Kontrakt>, jetztMs: Long): Put? {
+        val st = Optionsanalyse.optionWritersCard(kurs, kontrakte, jetztMs / 1000) ?: return null
         val z = st.puts.maxByOrNull { it.jahr } ?: return null
         if (!(z.strike > 0 && z.praemie > 0)) return null
         return Put(symbol, jetztMs, st.verfall, z.strike, z.praemie, kurs, z.jahr)
@@ -78,12 +78,12 @@ object WirktDas {
 
     // The JE_LAUF puts with the highest annual return from the hits per stock, without already logged ones
     // (same stock, expiry and strike price).
-    fun auswaehlen(kandidaten: List<Put>, vorhanden: List<Put>): List<Put> =
+    fun selectItems(kandidaten: List<Put>, vorhanden: List<Put>): List<Put> =
         kandidaten.filter { k -> vorhanden.none { it.s == k.s && it.verfall == k.verfall && it.strike == k.strike } }
             .sortedByDescending { it.jahr }.take(JE_LAUF)
 
     // Due at expiry and still without a closing price: only one and a half days after the expiry day.
-    fun faellig(p: Put, jetztMs: Long): Boolean = p.schluss == null && jetztMs >= p.verfall * 1000 + 36 * 3_600_000L
+    fun dueOnes(p: Put, jetztMs: Long): Boolean = p.schluss == null && jetztMs >= p.verfall * 1000 + 36 * 3_600_000L
 
     data class Bilanz(
         val gesamt: Int, val offen: Int, val fertig: Int,
@@ -95,14 +95,14 @@ object WirktDas {
         val verlustAnteil: Double?, val schlechtester: Double?,
     )
 
-    fun bilanz(liste: List<Put>): Bilanz {
+    fun balanceOf(liste: List<Put>): Bilanz {
         val fertig = liste.filter { it.realisiert != null }
         if (fertig.isEmpty()) return Bilanz(liste.size, liste.size, 0, null, null, null, null, null, null)
-        fun jahr(r: Double, p: Put) = r * 365.0 / p.tage
+        fun yearFor(r: Double, p: Put) = r * 365.0 / p.tage
         val real = fertig.map { it.realisiert!! }
         return Bilanz(
             liste.size, liste.size - fertig.size, fertig.size,
-            fertig.map { jahr(it.nominal, it) }.average(), fertig.map { jahr(it.realisiert!!, it) }.average(),
+            fertig.map { yearFor(it.nominal, it) }.average(), fertig.map { yearFor(it.realisiert!!, it) }.average(),
             fertig.map { it.nominal }.average(), real.average(),
             real.count { it < 0 }.toDouble() / real.size, real.min(),
         )
@@ -117,7 +117,7 @@ object WirktDas {
     // After this many hours the page may record new puts again.
     const val ABSTAND_STUNDEN = 20
 
-    fun neuAufnehmen(liste: List<Put>, jetztMs: Long): Boolean {
+    fun shouldRecordAgain(liste: List<Put>, jetztMs: Long): Boolean {
         val letzte = liste.maxOfOrNull { it.am } ?: return true
         return jetztMs - letzte >= ABSTAND_STUNDEN * 3_600_000L || letzte > jetztMs + 60_000L
     }
@@ -126,7 +126,7 @@ object WirktDas {
 
     // Difference between the annual return of the strategy „Kongress kauft“ and the S&P 500 in percentage points; null if one
     // of the two returns is missing.
-    fun kongressAbstand(s: KongressAuswertung.Strategie): Double? {
+    fun congressGap(s: KongressAuswertung.Strategie): Double? {
         val a = s.renditePa ?: return null
         val b = s.vergleichPa ?: return null
         return (a - b) * 100.0
@@ -143,13 +143,13 @@ object WirktDas {
     @Serializable
     data class Ipo(val quelle: String = "", val jahre: List<IpoJahr>)
 
-    fun ipoLesen(text: String): Ipo? = runCatching { json.decodeFromString(Ipo.serializer(), text).takeIf { it.jahre.isNotEmpty() } }.getOrNull()
+    fun parseIpoStudy(text: String): Ipo? = runCatching { json.decodeFromString(Ipo.serializer(), text).takeIf { it.jahre.isNotEmpty() } }.getOrNull()
 
     // Overall values over all years, weighted by number of IPOs; m3 only over years with a value, m3Anteil is the
     // share of these years with a negative value.
     data class IpoGesamt(val von: Int, val bis: Int, val n: Int, val t1: Double, val neg: Double, val m3: Double?, val m3Anteil: Double?)
 
-    fun ipoGesamt(i: Ipo): IpoGesamt {
+    fun ipoTotals(i: Ipo): IpoGesamt {
         val n = i.jahre.sumOf { it.n }
         val mit = i.jahre.filter { it.m3 != null }
         val nm = mit.sumOf { it.n }
@@ -162,5 +162,5 @@ object WirktDas {
     }
 
     // Largest amount of a series, for the length of the bars.
-    fun spanne(werte: List<Double>): Double = max(1e-9, werte.maxOfOrNull { abs(it) } ?: 0.0)
+    fun spreadOf(werte: List<Double>): Double = max(1e-9, werte.maxOfOrNull { abs(it) } ?: 0.0)
 }

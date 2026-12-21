@@ -40,24 +40,24 @@ object Positionierung {
     private const val TAG_MS = 86_400_000L
 
     // All weeks after the day seit (YYYY-MM-DD) for several markets in one query, oldest first
-    fun adresseSeit(codes: List<String>, seit: java.time.LocalDate): String =
+    fun urlSince(codes: List<String>, seit: java.time.LocalDate): String =
         "https://publicreporting.cftc.gov/resource/6dca-aqww.json?%24where=cftc_contract_market_code%20in(" +
             codes.joinToString(",") { "%27$it%27" } + ")%20AND%20report_date_as_yyyy_mm_dd%20%3E%20%27$seit%27" +
             "&%24order=report_date_as_yyyy_mm_dd%20ASC&%24limit=5000" +
             "&%24select=cftc_contract_market_code,report_date_as_yyyy_mm_dd,open_interest_all,noncomm_positions_long_all,noncomm_positions_short_all"
 
-    // Response of adresseSeit per CFTC code, oldest first
-    fun lesenMehrere(text: String): Map<String, List<Woche>> = runCatching {
+    // Response of urlSince per CFTC code, oldest first
+    fun parseMultiplePdfs(text: String): Map<String, List<Woche>> = runCatching {
         Json.parseToJsonElement(text).jsonArray.mapNotNull { e ->
             val code = e.jsonObject["cftc_contract_market_code"]?.jsonPrimitive?.contentOrNull?.trim() ?: return@mapNotNull null
-            val w = lesen("[$e]").singleOrNull() ?: return@mapNotNull null
+            val w = readFrom("[$e]").singleOrNull() ?: return@mapNotNull null
             code to w
         }.groupBy({ it.first }, { it.second }).mapValues { (_, l) -> l.distinctBy { it.tag }.sortedBy { it.tag } }
     }.getOrDefault(emptyMap())
 
     // Archive: per key (time in ms, net in percent of open interest), oldest first. The file holds per market
     // the first day (ab), exceptions from the weekly interval ([position, days since the previous value], otherwise 7 days) and the share in per mille.
-    fun archivLesen(text: String): Map<String, List<Pair<Long, Double>>> = runCatching {
+    fun parseArchive(text: String): Map<String, List<Pair<Long, Double>>> = runCatching {
         val m = (Json.parseToJsonElement(text).jsonObject["maerkte"] ?: return emptyMap()).jsonObject
         m.mapNotNull { (k, v) ->
             val o = v.jsonObject
@@ -80,11 +80,11 @@ object Positionierung {
 
     // Shipped archive, read once
     val archiv: Map<String, List<Pair<Long, Double>>> by lazy {
-        runCatching { archivLesen(app.tryfolio.market.Daten.text(ARCHIV)) }.getOrDefault(emptyMap())
+        runCatching { parseArchive(app.tryfolio.market.Daten.text(ARCHIV)) }.getOrDefault(emptyMap())
     }
 
     // Archive and new weeks together; null if there is too little or the archive without new weeks is too old.
-    fun lageLang(schluessel: String, alt: List<Pair<Long, Double>>, neu: List<Woche>, jetzt: Long): Lage? {
+    fun longPositioning(schluessel: String, alt: List<Pair<Long, Double>>, neu: List<Woche>, jetzt: Long): Lage? {
         val ende = alt.lastOrNull()?.first ?: Long.MIN_VALUE
         val reihe = alt + neu.filter { it.tag > ende && it.offen > 0 }.map { it.tag to it.anteil }
         if (reihe.size < 10) return null
@@ -99,12 +99,12 @@ object Positionierung {
         val voll = alt.isNotEmpty()
         return Lage(
             schluessel, jetztWert, werte[werte.size - 2], index, drei, reihe.last().first,
-            rang = if (voll) StandSeit.rang(reihe) else null, ab = reihe.first().first,
-            seit = StandSeit.pruefen(reihe, vollstaendig = voll), lang = if (voll) reihe else emptyList(),
+            rang = if (voll) StandSeit.rankOf(reihe) else null, ab = reihe.first().first,
+            seit = StandSeit.verify(reihe, vollstaendig = voll), lang = if (voll) reihe else emptyList(),
         )
     }
 
-    fun adresse(code: String): String =
+    fun addressFrom(code: String): String =
         "https://publicreporting.cftc.gov/resource/6dca-aqww.json?cftc_contract_market_code=$code" +
             "&%24order=report_date_as_yyyy_mm_dd%20DESC&%24limit=160" +
             "&%24select=report_date_as_yyyy_mm_dd,open_interest_all,noncomm_positions_long_all,noncomm_positions_short_all"
@@ -115,7 +115,7 @@ object Positionierung {
     }
 
     // Weeks from the response, oldest first.
-    fun lesen(text: String): List<Woche> = runCatching {
+    fun readFrom(text: String): List<Woche> = runCatching {
         Json.parseToJsonElement(text).jsonArray.mapNotNull { e ->
             val o = e.jsonObject
             fun z(k: String) = o[k]?.jsonPrimitive?.contentOrNull?.toDoubleOrNull()
@@ -142,7 +142,7 @@ object Positionierung {
         val lang: List<Pair<Long, Double>> = emptyList(),
     )
 
-    fun lage(schluessel: String, wochen: List<Woche>): Lage? {
+    fun situationOf(schluessel: String, wochen: List<Woche>): Lage? {
         if (wochen.size < 10) return null
         val werte = wochen.map { it.anteil }
         val jetzt = werte.last()

@@ -17,7 +17,7 @@ object Komponenten {
 
     // Identical names of different securities (share classes A and C of one company) get the symbol appended so they can be
     // told apart; unique names stay as they are.
-    fun eindeutig(liste: List<Komponente>): List<Komponente> {
+    fun makeUnique(liste: List<Komponente>): List<Komponente> {
         val doppelt = liste.groupBy { it.name.trim().lowercase() }.filter { (n, l) -> n.isNotEmpty() && l.map { it.symbol.ifBlank { it.isin } }.distinct().size > 1 }.keys
         if (doppelt.isEmpty()) return liste
         return liste.map { k ->
@@ -32,17 +32,17 @@ object Komponenten {
 
     // Share of the fund missing from the listed positions: only known if the sum is a part of the whole
     // (not already full and not above 100 %, as with positions listed twice).
-    fun restAnteil(summe: Double): Double =
+    fun remainingShare(summe: Double): Double =
         if (!summe.isFinite() || summe <= 0 || summe >= EtfStreuung.VOLLSTAENDIG_AB) 0.0 else 1.0 - summe
 
     // Tiles of the heatmap: the largest hoechstens stocks, plus for ETFs the unknown rest and for both the
     // cut-off small stocks as one remainder tile with their weight. The remainder tile is at the end.
-    fun kacheln(liste: List<Komponente>, etf: Boolean, uebrigeName: String, hoechstens: Int = KACHELN_HOECHSTENS): List<Kachel> {
+    fun tilesOf(liste: List<Komponente>, etf: Boolean, uebrigeName: String, hoechstens: Int = KACHELN_HOECHSTENS): List<Kachel> {
         val alle = sortiert(liste)
         if (alle.isEmpty()) return emptyList()
         val gezeigt = alle.take(hoechstens)
         val abgeschnitten = alle.drop(hoechstens).sumOf { it.anteil }
-        val unbekannt = if (etf) restAnteil(alle.sumOf { it.anteil }) else 0.0
+        val unbekannt = if (etf) remainingShare(alle.sumOf { it.anteil }) else 0.0
         val rest = abgeschnitten + unbekannt
         val kacheln = gezeigt.map { Kachel(it.symbol, it.name, it.anteil, it.aenderung, false, it.isin) }
         return if (rest >= REST_AB) kacheln + Kachel(null, uebrigeName, rest, null, rest = true) else kacheln

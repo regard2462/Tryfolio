@@ -9,22 +9,22 @@ import app.tryfolio.engine.Liveblog
 internal object LiveblogFassung {
     const val ANRISS = false
 
-    fun quellen(t: Liveblog.Thema): List<Liveblog.Quelle> = if (t == Liveblog.Thema.BOERSE || t == Liveblog.Thema.ZINSTAG) listOf(
-        Liveblog.guardianBoerse(t),
-        Liveblog.ntvBoerse(),
+    fun sourcesOf(t: Liveblog.Thema): List<Liveblog.Quelle> = if (t == Liveblog.Thema.BOERSE || t == Liveblog.Thema.ZINSTAG) listOf(
+        Liveblog.guardianMarketSource(t),
+        Liveblog.ntvMarketSource(),
         Liveblog.cnbcLink(),
     ) else listOfNotNull(
-        Liveblog.zdf(t),
-        Liveblog.guardian(t),
-        if (t == Liveblog.Thema.UKRAINE) Liveblog.nzz() else null,
+        Liveblog.zdfSource(t),
+        Liveblog.guardianSource(t),
+        if (t == Liveblog.Thema.UKRAINE) Liveblog.nzzSource() else null,
         Liveblog.aljazeeraLink(t),
     )
 
-    suspend fun laden(q: Liveblog.Quelle): List<Liveblog.Eintrag>? = when (q.art) {
-        Liveblog.ART_ZDF -> LiveblogAbruf.zdf(q)
-        Liveblog.ART_LINK -> Liveblog.verweis(q)
-        Liveblog.ART_GUARDIAN -> LiveblogAbruf.guardian(q)
-        Liveblog.ART_NTV_BOERSE -> LiveblogAbruf.text(q.adresse, 600_000, LiveblogAbruf.RSS)?.let { Liveblog.ntvBoerseLesen(it) }
+    suspend fun loadFrom(q: Liveblog.Quelle): List<Liveblog.Eintrag>? = when (q.art) {
+        Liveblog.ART_ZDF -> LiveblogAbruf.zdfSource(q)
+        Liveblog.ART_LINK -> Liveblog.linkEntries(q)
+        Liveblog.ART_GUARDIAN -> LiveblogAbruf.guardianSource(q)
+        Liveblog.ART_NTV_BOERSE -> LiveblogAbruf.text(q.adresse, 600_000, LiveblogAbruf.RSS)?.let { Liveblog.parseNtvMarkets(it) }
         else -> null
     }
 }

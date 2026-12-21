@@ -4,6 +4,6 @@ package app.tryfolio.market
 object AusblickBlatt {
     const val MAX_SAETZE = 4
 
-    fun sichtbar(saetze: List<String>, max: Int = MAX_SAETZE): List<String> =
+    fun isShown(saetze: List<String>, max: Int = MAX_SAETZE): List<String> =
         saetze.map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(max)
 }

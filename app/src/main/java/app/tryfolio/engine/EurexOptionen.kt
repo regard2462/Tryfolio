@@ -15,30 +15,30 @@ object EurexOptionen {
     const val BERICHT_MAX = 220_000
 
     // Product page for the stock's ISIN; only the start with the description is read.
-    fun produktUrl(isin: String): String = "https://www.eurex.com/ex-en/markets/productSearch/product!" + isin.filter { it.isLetterOrDigit() }
+    fun productUrl(isin: String): String = "https://www.eurex.com/ex-en/markets/productSearch/product!" + isin.filter { it.isLetterOrDigit() }
     const val PRODUKT_MAX = 8_000
 
     // Code of the standard stock option from the description of the product page ("Trade Nestle (NESN) on Eurex. ... ISIN CH0038863350.").
     // null if the page belongs to another ISIN or names no code.
-    fun produktCode(seite: String, isin: String): String? {
+    fun codeOfProduct(seite: String, isin: String): String? {
         val m = Regex("\\(([A-Z0-9]{2,6})\\) on Eurex[^\"]*?ISIN\\s+([A-Z0-9]{12})").find(seite) ?: return null
         return m.groupValues[1].takeIf { m.groupValues[2] == isin.uppercase() }
     }
 
     // Address of the most recent report from the reports page; null if none is linked.
-    fun berichtUrl(seite: String): String? =
-        Regex("https://www\\.eurex\\.com/resource/blob/\\d+/[0-9a-f]+/data/sr(\\d{8})\\.txt").findAllSparsam(seite)
+    fun reportUrl(seite: String): String? =
+        Regex("https://www\\.eurex\\.com/resource/blob/\\d+/[0-9a-f]+/data/sr(\\d{8})\\.txt").findAllSparingly(seite)
             .maxByOrNull { it.groupValues[1] }?.value
 
     private val ZEILE = Regex("^(\\S+)\\s+\\d+\\s+(\\d+)\\s+(\\d+)\\s+(\\d+)\\s+(\\d+)\\s+\\d+\\s+\\d+\\s*$", RegexOption.MULTILINE)
 
     // All products of the options part: code to figures. Empty if the text is not a report.
-    fun lesen(bericht: String): Map<String, OptionsZahlen> {
+    fun readFrom(bericht: String): Map<String, OptionsZahlen> {
         val start = bericht.indexOf("per Product (Options)")
         if (start < 0) return emptyMap()
         val ende = bericht.indexOf("SUM OF OPTIONS PRODUCTS", start).let { if (it < 0) bericht.length else it }
         val aus = HashMap<String, OptionsZahlen>()
-        for (m in ZEILE.findAllSparsam(bericht.substring(start, ende))) {
+        for (m in ZEILE.findAllSparingly(bericht.substring(start, ende))) {
             val g = m.groupValues
             aus[g[1]] = OptionsZahlen(g[2].toLong(), g[3].toLong(), g[4].toLong(), g[5].toLong())
         }

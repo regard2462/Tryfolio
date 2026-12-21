@@ -1,7 +1,7 @@
 package app.tryfolio.market
 
 import java.time.LocalDate
-import app.tryfolio.engine.findAllSparsam
+import app.tryfolio.engine.findAllSparingly
 
 // [Globus Boersen 0.73] Leading indices from exchanges and services behind a bot check: the user opens the page visibly in the app's
 // browser, solves any check themselves and takes over the loaded page; the app only reads what is displayed. Nothing
@@ -20,24 +20,24 @@ object IndexSelbst {
         Quelle("ilboursa", "TN", "ilBoursa (Börse Tunis)", "TUNINDEX", "https://www.ilboursa.com/", Regex("TUNINDEX", RegexOption.IGNORE_CASE)),
     )
 
-    fun fuer(land: String): Quelle? = QUELLEN.firstOrNull { it.land == land }
+    fun forItem(land: String): Quelle? = QUELLEN.firstOrNull { it.land == land }
 
     // Number, then percent within 160 characters after the name; the first pair with percent wins
     fun zeile(html: String, namen: Regex): BoersenDirekt.Stand? {
-        val t = BoersenDirekt.klartext(html)
-        for (m in namen.findAllSparsam(t)) {
+        val t = BoersenDirekt.toPlainText(html)
+        for (m in namen.findAllSparingly(t)) {
             val rest = t.substring(m.range.last + 1, minOf(t.length, m.range.last + 1 + 160))
             val z = Regex("(\\d{1,3}(?:[ ,.]\\d{3})+(?:[.,]\\d+)?|\\d+[.,]\\d+)").find(rest) ?: continue
             val p = Regex("([+\\-\\u2212]?\\d+(?:[.,]\\d+)?)\\s*%").find(rest.substring(z.range.last + 1)) ?: continue
-            val wert = zahlSchrift(z.value)
-            val prozent = zahlSchrift(p.groupValues[1]) ?: continue
-            return BoersenDirekt.Stand(prozent, wert, datumIn(t))
+            val wert = parseLocalizedNumber(z.value)
+            val prozent = parseLocalizedNumber(p.groupValues[1]) ?: continue
+            return BoersenDirekt.Stand(prozent, wert, dateWithin(t))
         }
         return null
     }
 
     // The last dot or comma is the decimal separator if it is not followed by exactly three digits or the other separator came before it
-    internal fun zahlSchrift(s: String): Double? {
+    internal fun parseLocalizedNumber(s: String): Double? {
         val t = s.replace('−', '-').replace(" ", "").replace(" ", "").trimStart('+')
         val punkt = t.lastIndexOf('.'); val komma = t.lastIndexOf(',')
         val n = when {
@@ -50,7 +50,7 @@ object IndexSelbst {
     }
 
     // First date in the text (yyyy-mm-dd or dd.mm.yyyy), otherwise null
-    private fun datumIn(t: String): LocalDate? {
+    private fun dateWithin(t: String): LocalDate? {
         Regex("(\\d{4})-(\\d{2})-(\\d{2})").find(t)?.destructured?.let { (j, m, d) -> runCatching { LocalDate.of(j.toInt(), m.toInt(), d.toInt()) }.getOrNull()?.let { return it } }
         Regex("(\\d{1,2})\\.(\\d{1,2})\\.(\\d{4})").find(t)?.destructured?.let { (d, m, j) -> runCatching { LocalDate.of(j.toInt(), m.toInt(), d.toInt()) }.getOrNull()?.let { return it } }
         return null
@@ -58,27 +58,27 @@ object IndexSelbst {
 
     private val MON = listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
 
-    private fun tabellenDatum(s: String): LocalDate? {
-        datumIn(s)?.let { return it }
+    private fun parseTableDate(s: String): LocalDate? {
+        dateWithin(s)?.let { return it }
         val m = Regex("(\\d{1,2})\\s+([A-Za-z]{3})[a-z]*\\.?\\s+(\\d{4})").find(s) ?: return null
         val mo = MON.indexOf(m.groupValues[2].lowercase()) + 1
         return if (mo > 0) runCatching { LocalDate.of(m.groupValues[3].toInt(), mo, m.groupValues[1].toInt()) }.getOrNull() else null
     }
 
     // History table (date, open, high, low, close ...): the change from the two most recent closing prices
-    fun verlauf(html: String): BoersenDirekt.Stand? {
+    fun historyOf(html: String): BoersenDirekt.Stand? {
         val seite = html.replace(Regex("(?is)<(script|style|noscript)\\b.*?</\\1>"), " ")
-        for (tab in Regex("(?is)<table\\b[^>]*>(.*?)</table>").findAllSparsam(seite)) {
-            val zeilen = Regex("(?is)<tr\\b[^>]*>(.*?)</tr>").findAllSparsam(tab.groupValues[1]).map { r ->
-                Regex("(?is)<t[dh]\\b[^>]*>(.*?)</t[dh]>").findAll(r.groupValues[1]).map { BoersenDirekt.klartext(it.groupValues[1]) }.toList()
+        for (tab in Regex("(?is)<table\\b[^>]*>(.*?)</table>").findAllSparingly(seite)) {
+            val zeilen = Regex("(?is)<tr\\b[^>]*>(.*?)</tr>").findAllSparingly(tab.groupValues[1]).map { r ->
+                Regex("(?is)<t[dh]\\b[^>]*>(.*?)</t[dh]>").findAll(r.groupValues[1]).map { BoersenDirekt.toPlainText(it.groupValues[1]) }.toList()
             }.toList()
             val kopf = zeilen.indexOfFirst { z -> z.any { it.equals("Close", true) } && z.any { it.equals("Date", true) } }
             if (kopf < 0) continue
             val iD = zeilen[kopf].indexOfFirst { it.equals("Date", true) }
             val iC = zeilen[kopf].indexOfFirst { it.equals("Close", true) }
             val reihe = zeilen.drop(kopf + 1).mapNotNull { z ->
-                val d = z.getOrNull(iD)?.let { tabellenDatum(it) } ?: return@mapNotNull null
-                val c = z.getOrNull(iC)?.let { zahlSchrift(it) }?.takeIf { it > 0 } ?: return@mapNotNull null
+                val d = z.getOrNull(iD)?.let { parseTableDate(it) } ?: return@mapNotNull null
+                val c = z.getOrNull(iC)?.let { parseLocalizedNumber(it) }?.takeIf { it > 0 } ?: return@mapNotNull null
                 d to c
             }.sortedByDescending { it.first }
             if (reihe.size < 2) continue
@@ -87,8 +87,8 @@ object IndexSelbst {
         return null
     }
 
-    fun lesen(q: Quelle, html: String, jetzt: Long, heute: LocalDate): IndexStand.Wert? {
-        val s = (if (q.stooq) verlauf(html) else q.namen?.let { zeile(html, it) }) ?: return null
+    fun readFrom(q: Quelle, html: String, jetzt: Long, heute: LocalDate): IndexStand.Wert? {
+        val s = (if (q.stooq) historyOf(html) else q.namen?.let { zeile(html, it) }) ?: return null
         if (!s.prozent.isFinite() || kotlin.math.abs(s.prozent) > IndexLader.MAX_PROZENT) return null
         val d = s.datum?.takeIf { !it.isAfter(heute) } ?: heute
         return IndexStand.Wert(q.land, "selbst:" + q.id, s.prozent, s.wert, d, jetzt)

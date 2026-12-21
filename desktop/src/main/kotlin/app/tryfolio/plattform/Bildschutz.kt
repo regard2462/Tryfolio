@@ -6,8 +6,8 @@ import androidx.compose.runtime.Composable
 val bildschutzMoeglich: Boolean = false
 
 @Composable
-fun Bildschutz(aktiv: Boolean) {}
+fun ScreenshotProtection(aktiv: Boolean) {}
 
 // On Android: no image in the app overview while active. No effect here.
 @Composable
-fun VorschauSchutz(aktiv: Boolean) {}
+fun PreviewProtection(aktiv: Boolean) {}

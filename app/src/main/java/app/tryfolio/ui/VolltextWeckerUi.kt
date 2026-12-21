@@ -21,10 +21,10 @@ import app.tryfolio.ui.umbruch.Text
 // Input for the full-text alert in the bell of a US security (market/Volltextwecker.kt): a keyword becomes an alert
 // that the bell's list shows as a switch like every other kind (switching off happens there too). anzahl: keywords the security already has.
 @Composable
-internal fun VolltextEingabe(state: AppState, symbol: String, name: String, anzahl: Int) {
+internal fun FullTextInput(state: AppState, symbol: String, name: String, anzahl: Int) {
     var eingabe by remember { mutableStateOf("") }
-    val art = Volltextwecker.art(eingabe)
-    Zwischenkopf(Sec0712Texte.t("ft.kopf"))
+    val art = Volltextwecker.kindFor(eingabe)
+    IntermediateHeading(Sec0712Texte.t("ft.kopf"))
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(
             value = eingabe,
@@ -39,7 +39,7 @@ internal fun VolltextEingabe(state: AppState, symbol: String, name: String, anza
             modifier = Modifier.fillMaxWidth(),
         ) {
             if (art != null) {
-                state.wertArtenSetzen(symbol, name, listOf(art), true)
+                state.setStockAlertKinds(symbol, name, listOf(art), true)
                 eingabe = ""
             }
         }

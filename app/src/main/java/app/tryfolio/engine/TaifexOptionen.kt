@@ -25,7 +25,7 @@ object TaifexOptionen {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
     // Contract symbol per stock code from the list of stock options; empty for an unreadable response.
-    fun vertraege(liste: String): Map<String, String> {
+    fun contractMap(liste: String): Map<String, String> {
         val a = runCatching { json.parseToJsonElement(liste) as JsonArray }.getOrNull() ?: return emptyMap()
         val aus = HashMap<String, String>()
         for (e in a) {
@@ -44,9 +44,9 @@ object TaifexOptionen {
 
     // Totals per contract from the report (also truncated); only the requested contracts. Open interest
     // counts only in regular trading, so that the night session does not bring it twice.
-    fun lesen(bericht: String, vertraege: Set<String>): Map<String, OptionsZahlen> {
+    fun readFrom(bericht: String, vertraege: Set<String>): Map<String, OptionsZahlen> {
         val summen = HashMap<String, LongArray>()
-        for (m in ZEILE.findAllSparsam(bericht)) {
+        for (m in ZEILE.findAllSparingly(bericht)) {
             val v = m.groupValues[1]
             if (v !in vertraege) continue
             val s = summen.getOrPut(v) { LongArray(4) }

@@ -8,11 +8,11 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.text.style.TextAlign
 import app.tryfolio.data.Candle
 import kotlinx.coroutines.launch
-import app.tryfolio.plattform.mausWischen
+import app.tryfolio.plattform.mouseSwipe
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import app.tryfolio.plattform.horizontalScrollMaus
+import app.tryfolio.plattform.horizontalMouseScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -116,11 +116,11 @@ import app.tryfolio.market.Catalog
 import app.tryfolio.market.Region
 import app.tryfolio.market.Rss
 import app.tryfolio.market.SecInsider
-import app.tryfolio.ipoSperrfristen
+import app.tryfolio.ipoLockups
 import app.tryfolio.market.SecIpo
 import app.tryfolio.market.IpoKalender
 import app.tryfolio.market.NasdaqKalender
-import app.tryfolio.market.ohneAbbruch
+import app.tryfolio.market.rethrowCancellation
 import app.tryfolio.engine.GleicheFirma
 import app.tryfolio.engine.IpoBewertung
 import app.tryfolio.engine.IpoBlatt
@@ -143,14 +143,14 @@ import androidx.compose.runtime.setValue
 
 // Discover pages of the search: top movers, IPOs and the filter pages for stocks, ETFs and derivatives.
 @Composable
-fun DiscoverSeite(route: String, state: AppState, onBack: () -> Unit, onOpen: (String) -> Unit, oeffnen: (String) -> Unit = {}) {
+fun DiscoverPage(route: String, state: AppState, onBack: () -> Unit, onOpen: (String) -> Unit, oeffnen: (String) -> Unit = {}) {
     when {
         route == "discover/movers" -> MoversPage(state, onBack = onBack, onOpen = onOpen, oeffnen = oeffnen)
         route == "discover/ipos" -> IposPage(state, onBack = onBack, onOpen = onOpen)
-        route == "discover/earnings" -> QuartalszahlenPage(state, onBack = onBack, onOpen = onOpen, oeffnen = oeffnen)
-        route == "discover/dividends" -> DividendenPage(state, onBack = onBack, onOpen = onOpen, oeffnen = oeffnen)
-        route == "discover/economy" -> WirtschaftPage(state, onBack = onBack, oeffnen = oeffnen)
-        route == KRYPTO_ROUTE -> KryptoEntdeckenPage(state, onBack = onBack, onOpen = onOpen, oeffnen = oeffnen)
+        route == "discover/earnings" -> EarningsCalendarPage(state, onBack = onBack, onOpen = onOpen, oeffnen = oeffnen)
+        route == "discover/dividends" -> DividendsPage(state, onBack = onBack, onOpen = onOpen, oeffnen = oeffnen)
+        route == "discover/economy" -> EconomyPage(state, onBack = onBack, oeffnen = oeffnen)
+        route == KRYPTO_ROUTE -> CryptoDiscoverPage(state, onBack = onBack, onOpen = onOpen, oeffnen = oeffnen)
         route.startsWith("discover/filter/") -> {
             val kind = runCatching { DiscoverKind.valueOf(route.removePrefix("discover/filter/")) }.getOrDefault(DiscoverKind.STOCKS)
             FilterPage(state, kind, onBack = onBack, onOpen = onOpen)
@@ -213,14 +213,14 @@ private fun Catalog.Stock.popularCandidate(): Boolean = c == "US" || c == "DE"
 // no price from yesterday or a single trade in a small cap determines the list.
 // An outdated price from the cache does not count (0.86).
 fun movers(quotes: Map<String, Quote>, stocks: List<Catalog.Stock>, jetzt: Long = System.currentTimeMillis()): List<Pair<Catalog.Stock, Quote>> =
-    stocks.mapNotNull { s -> quotes[s.s]?.takeIf { it.prevClose > 0 && it.price > 0 && it.turnover() >= 2_000_000.0 && app.tryfolio.engine.BewegungenStand.frisch(it, jetzt) }?.let { s to it } }
+    stocks.mapNotNull { s -> quotes[s.s]?.takeIf { it.prevClose > 0 && it.price > 0 && it.turnover() >= 2_000_000.0 && app.tryfolio.engine.BewegungenStand.freshOne(it, jetzt) }?.let { s to it } }
 
 // „Beliebt“: the US and German securities with the highest average trading volume of the
 // last ten days, plus at least two German ones. Without prices the fixed selection remains.
 fun popularStocks(quotes: Map<String, Quote>, stocks: List<Catalog.Stock>, heimat: String = app.tryfolio.engine.Regionen.aktuell): List<Pair<String, String>> {
     val ranked = stocks.filter { it.popularCandidate() }
         .mapNotNull { s -> quotes[s.s]?.popularity()?.takeIf { it > 0 }?.let { s to it } }.sortedByDescending { it.second }
-    if (ranked.size < 20) return Symbols.popular.filter { app.tryfolio.engine.Runde8aLogik.beliebtFuerLand(it.symbol, heimat) }.map { it.symbol to it.name }
+    if (ranked.size < 20) return Symbols.popular.filter { app.tryfolio.engine.Runde8aLogik.isPopularForCountry(it.symbol, heimat) }.map { it.symbol to it.name }
     val out = mutableListOf<Catalog.Stock>()
     val seen = mutableSetOf<String>()
     for ((s, _) in ranked) {
@@ -263,29 +263,29 @@ fun discoverItems(kind: DiscoverKind, d: Catalog.Data, lang: Lang, anzeigeWaehru
     } + d.aktien.map { it.toItem() }
     DiscoverKind.INDICES -> (d.basiswerte.filter { it.k == "INDEX" }.map { u ->
         val region = Suchgruppen.indexRegion(u.c, u.r)
-        DiscoverItem(u.s, if (lang == Lang.DE) u.nameDe else u.nameEn, subtitle = indexUnterzeile(u.c, region), country = u.c, region = region, assetClass = "INDEX")
+        DiscoverItem(u.s, if (lang == Lang.DE) u.nameDe else u.nameEn, subtitle = indexSubtitle(u.c, region), country = u.c, region = region, assetClass = "INDEX")
     } + Suchgruppen.INDIZES.map { w ->
         val region = Suchgruppen.indexRegion(w.land)
-        DiscoverItem(w.symbol, if (lang == Lang.DE) w.de else w.en, subtitle = indexUnterzeile(w.land, region), country = w.land, region = region, assetClass = "INDEX")
+        DiscoverItem(w.symbol, if (lang == Lang.DE) w.de else w.en, subtitle = indexSubtitle(w.land, region), country = w.land, region = region, assetClass = "INDEX")
     }).distinctBy { it.symbol }
     DiscoverKind.COMMODITIES -> (d.basiswerte.filter { it.k == "ROHSTOFF" }.map { it.s to (if (lang == Lang.DE) it.nameDe else it.nameEn) } +
         Suchgruppen.ROHSTOFFE.map { it.symbol to (if (lang == Lang.DE) it.de else it.en) }).distinctBy { it.first }.map { (s, n) ->
-        val g = Suchgruppen.rohstoffGruppe(s)
-        DiscoverItem(s, n, subtitle = if (g.isEmpty()) "" else S.suGruppe(g), assetClass = "ROHSTOFF", group = g)
+        val g = Suchgruppen.commodityGroup(s)
+        DiscoverItem(s, n, subtitle = if (g.isEmpty()) "" else S.suGroup(g), assetClass = "ROHSTOFF", group = g)
     }
     // Pairs against the euro first, in the order of the groups
     DiscoverKind.CURRENCIES -> (d.basiswerte.filter { it.k == "WAEHRUNG" }.map { it.s to (if (lang == Lang.DE) it.nameDe else it.nameEn) } +
         Suchgruppen.WAEHRUNGEN.map { it.symbol to it.de }).distinctBy { it.first }.map { (s, n) ->
-        val g = Suchgruppen.listenGruppe(s)
-        DiscoverItem(s, n, subtitle = if (g.isEmpty()) "" else S.suGruppe(g), assetClass = "WAEHRUNG", group = g)
-    }.sortedWith(compareBy<DiscoverItem> { if (Suchgruppen.paarMitWaehrung(it.symbol, anzeigeWaehrung)) 0 else 1 }
+        val g = Suchgruppen.listGroup(s)
+        DiscoverItem(s, n, subtitle = if (g.isEmpty()) "" else S.suGroup(g), assetClass = "WAEHRUNG", group = g)
+    }.sortedWith(compareBy<DiscoverItem> { if (Suchgruppen.isPairWithCurrency(it.symbol, anzeigeWaehrung)) 0 else 1 }
         .thenBy { Suchgruppen.WAEHRUNGS_GRUPPEN.indexOf(it.group).let { i -> if (i < 0) Int.MAX_VALUE else i } })
-    // Bonds come from the yield curves, not from the catalogue (anleihenItems)
+    // Bonds come from the yield curves, not from the catalogue (bondItems)
     DiscoverKind.BONDS -> emptyList()
 }
 
 // Subline of an index: its country, for indices spanning several countries the region.
-private fun indexUnterzeile(land: String, region: String): String =
+private fun indexSubtitle(land: String, region: String): String =
     if (land.length == 2 && land != "EU") S.countryLabel(land) else S.regionName(region)
 
 private fun Catalog.Stock.toItem() = DiscoverItem(s, n, industry = i, country = c, region = Region.ofCountry(c), indices = x, assetClass = "AKTIE")
@@ -317,16 +317,16 @@ fun dimsFor(kind: DiscoverKind): List<FilterDim> = when (kind) {
     DiscoverKind.STOCKS -> listOf(FilterDim.INDEX, FilterDim.INDUSTRY, FilterDim.COUNTRY)
     DiscoverKind.ETFS -> listOf(FilterDim.INDUSTRY, FilterDim.REGION, FilterDim.INDEX)
     DiscoverKind.DERIVATIVES -> listOf(FilterDim.CLASS, FilterDim.INDUSTRY, FilterDim.COUNTRY, FilterDim.REGION)
-    // Few fixed groups: are directly in the row as pills (pillenFilter)
+    // Few fixed groups: are directly in the row as pills (pillFilter)
     DiscoverKind.INDICES, DiscoverKind.COMMODITIES, DiscoverKind.CURRENCIES, DiscoverKind.BONDS -> emptyList()
 }
 
 // Sub-filter whose options are in the row as pills without a selection sheet, with the options in a fixed order.
-fun pillenFilter(kind: DiscoverKind): Pair<FilterDim, List<String>>? = when (kind) {
+fun pillFilter(kind: DiscoverKind): Pair<FilterDim, List<String>>? = when (kind) {
     DiscoverKind.INDICES -> FilterDim.REGION to Suchgruppen.REGIONEN
     DiscoverKind.COMMODITIES -> FilterDim.GROUP to Suchgruppen.ROHSTOFF_GRUPPEN
     DiscoverKind.CURRENCIES -> FilterDim.GROUP to Suchgruppen.WAEHRUNGS_GRUPPEN
-    DiscoverKind.BONDS -> FilterDim.GROUP to anleihenGruppen()
+    DiscoverKind.BONDS -> FilterDim.GROUP to bondGroups()
     else -> null
 }
 
@@ -358,7 +358,7 @@ private fun dimTitle(dim: FilterDim): String = when (dim) {
 
 private fun optionLabel(dim: FilterDim, key: String): String = when (dim) {
     FilterDim.CLASS -> S.assetClassName(key); FilterDim.INDUSTRY -> S.industryName(key); FilterDim.COUNTRY -> S.countryLabel(key)
-    FilterDim.REGION -> S.regionName(key); FilterDim.INDEX -> Catalog.indexName(key); FilterDim.GROUP -> if (key.startsWith("BOND_")) app.tryfolio.i18n.AnleihenTexte.gruppe(I18n.lang == Lang.DE, key) else S.suGruppe(key)
+    FilterDim.REGION -> S.regionName(key); FilterDim.INDEX -> Catalog.indexName(key); FilterDim.GROUP -> if (key.startsWith("BOND_")) app.tryfolio.i18n.AnleihenTexte.groupFor(I18n.lang == Lang.DE, key) else S.suGroup(key)
 }
 
 // Top movers
@@ -366,7 +366,7 @@ private fun optionLabel(dim: FilterDim, key: String): String = when (dim) {
 @Composable
 fun MoversPage(state: AppState, onBack: () -> Unit, onOpen: (String) -> Unit, oeffnen: (String) -> Unit = {}) {
     // All catalogue stocks and the largest moves of the US market according to Yahoo (since 5.92), 20 winners and losers each
-    val list = rememberBewegungen(state)
+    val list = rememberMovements(state)
     // Period from one day to five years and the filter RVOL from 2. Longer periods apply to the 200
     // largest securities of the list so that the price query stays small.
     var zeit by rememberSaveable { mutableIntStateOf(0) }
@@ -374,7 +374,7 @@ fun MoversPage(state: AppState, onBack: () -> Unit, onOpen: (String) -> Unit, oe
     val tage = MOVER_TAGE.getOrElse(zeit) { 1 }
     val gross = remember(list) { list.sortedByDescending { it.third.marketCap }.take(200) }
     var lang by remember(tage, gross) { mutableStateOf<Map<String, Double>?>(null) }
-    LaunchedEffect(tage, gross) { if (tage > 1 && gross.isNotEmpty()) lang = runCatching { ZeitraumKurse.aenderungen(state, gross.map { it.first }, tage) }.getOrDefault(emptyMap()) }
+    LaunchedEffect(tage, gross) { if (tage > 1 && gross.isNotEmpty()) lang = runCatching { ZeitraumKurse.changesOf(state, gross.map { it.first }, tage) }.getOrDefault(emptyMap()) }
     val eintraege = remember(list, gross, lang, tage, nurRvol) {
         val basis = if (tage <= 1) list.map { MoverEintrag(it.first, it.second, it.third, it.third.sitzungPct) }
         else gross.mapNotNull { (s, n, q) -> lang?.get(s)?.let { MoverEintrag(s, n, q, it) } }
@@ -382,29 +382,29 @@ fun MoversPage(state: AppState, onBack: () -> Unit, onOpen: (String) -> Unit, oe
     }
     val best = remember(eintraege) { eintraege.filter { it.aenderung > 0 }.sortedByDescending { it.aenderung }.take(20) }
     val worst = remember(eintraege) { eintraege.filter { it.aenderung < 0 }.sortedBy { it.aenderung }.take(20) }
-    val hinweise = rememberMoverHinweise(state, remember(best, worst) { (best + worst).map { it.symbol to it.name } })
+    val hinweise = rememberMoverHints(state, remember(best, worst) { (best + worst).map { it.symbol to it.name } })
     val laedt = list.isEmpty() || (tage > 1 && lang == null)
     // Date of the daily percentages if it is not today's trading day (pre-market, last session)
-    val standText = remember(best, worst) { app.tryfolio.i18n.BewegungenTexte.beschriftung(app.tryfolio.engine.BewegungenStand.stand((best + worst).map { it.q }, System.currentTimeMillis())) }
+    val standText = remember(best, worst) { app.tryfolio.i18n.BewegungenTexte.captionFor(app.tryfolio.engine.BewegungenStand.stateOf((best + worst).map { it.q }, System.currentTimeMillis())) }
     val liste = rememberLazyListState()
     val dismiss = rememberSwipeDownDismiss(onBack)
 
     LazyColumn(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).sheetDismiss(dismiss) { !liste.canScrollBackward }, state = liste) {
         item { DiscoverTitle(S.topMovers, null, onBack) }
         item {
-            ZeitLeiste(MOVER_TAGE.indices.map { S.moverZeit(it) }, selected = zeit, onSelect = { zeit = it }, modifier = Modifier.padding(horizontal = 12.dp))
+            TimeBar(MOVER_TAGE.indices.map { S.moverTime(it) }, selected = zeit, onSelect = { zeit = it }, modifier = Modifier.padding(horizontal = 12.dp))
             Row(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) { Chip(S.moverRvolFilter, active = nurRvol) { nurRvol = !nurRvol } }
             // Longer periods only calculate the 200 largest securities; without a note the day's small caps are missing (861)
             if (tage > 1) Text(app.tryfolio.i18n.Runde8aTexte.t("mv.gross"), Modifier.padding(horizontal = 20.dp, vertical = 2.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            else standText?.let { BewegungenStandZeile(it) }
+            else standText?.let { MoversAsOfRow(it) }
         }
         item { SectionHeader(S.bestPerformers) }
-        item(key = "yahoo-aus") { QuellenAusHinweis(listOf(app.tryfolio.engine.Quellenrang.Q.YAHOO), oeffnen) }
-        if (best.isEmpty()) item { MoverLeer(state, laedt, oeffnen) }
-        itemsIndexed(best, key = { _, it -> "b-" + it.symbol }, contentType = { _, _ -> "mover" }) { zi, it -> MitTrenner(zi > 0) { MoverZeile(state, it, hinweise, onOpen) } }
+        item(key = "yahoo-aus") { DisabledSourcesNote(listOf(app.tryfolio.engine.Quellenrang.Q.YAHOO), oeffnen) }
+        if (best.isEmpty()) item { EmptyMovers(state, laedt, oeffnen) }
+        itemsIndexed(best, key = { _, it -> "b-" + it.symbol }, contentType = { _, _ -> "mover" }) { zi, it -> WithDivider(zi > 0) { MoverRow(state, it, hinweise, onOpen) } }
         item { SectionHeader(S.worstPerformers) }
-        if (worst.isEmpty()) item { MoverLeer(state, laedt, oeffnen) }
-        itemsIndexed(worst, key = { _, it -> "w-" + it.symbol }, contentType = { _, _ -> "mover" }) { zi, it -> MitTrenner(zi > 0) { MoverZeile(state, it, hinweise, onOpen) } }
+        if (worst.isEmpty()) item { EmptyMovers(state, laedt, oeffnen) }
+        itemsIndexed(worst, key = { _, it -> "w-" + it.symbol }, contentType = { _, _ -> "mover" }) { zi, it -> WithDivider(zi > 0) { MoverRow(state, it, hinweise, onOpen) } }
         item { Spacer(Modifier.height(60.dp)) }
     }
 }
@@ -422,32 +422,32 @@ private const val IPO_TAGE = 75
 internal const val IPO_TAG_MS = 86_400_000L
 
 // Same company in the calendar and in the catalogue: same name stem or the catalogue name as the beginning („Acme, Inc.“).
-private fun ipoGleich(kalender: String, katalog: String): Boolean {
-    val a = GleicheFirma.stamm(kalender)
-    val b = GleicheFirma.stamm(katalog)
+private fun isSameIpo(kalender: String, katalog: String): Boolean {
+    val a = GleicheFirma.stemOf(kalender)
+    val b = GleicheFirma.stemOf(katalog)
     return b.length >= 3 && (a == b || a.startsWith("$b "))
 }
 
-internal fun ipoDollar(v: Double): String =
+internal fun ipoDollarText(v: Double): String =
     if (I18n.lang == Lang.DE) Fmt.compact(v).replace(' ', '\u00A0') + " $" else "$" + Fmt.compact(v).replace(' ', '\u00A0')
 
 // Price or range of the source („14.00-16.00“) in the language's notation.
-internal fun ipoPreisText(preis: String): String? =
-    preis.split('-', '–').mapNotNull { IpoKalender.zahl(it) }.takeIf { it.isNotEmpty() }
+internal fun ipoPriceText(preis: String): String? =
+    preis.split('-', '–').mapNotNull { IpoKalender.numberFrom(it) }.takeIf { it.isNotEmpty() }
         ?.joinToString(" " + r2("bis") + " ") { Fmt.num(it, 2) }?.let { if (I18n.lang == Lang.DE) "$it $" else "$$it" }
 
 // A single price in the language's notation.
-internal fun ipoPreisEinzeln(v: Double): String =
+internal fun ipoSinglePrice(v: Double): String =
     Fmt.num(v, 2).let { if (I18n.lang == Lang.DE) "$it $" else "$$it" }
 
-internal fun boerseKurz(b: String): String = when {
+internal fun exchangeShortName(b: String): String = when {
     b.contains("nasdaq", true) -> "Nasdaq"
     b.contains("american", true) -> "NYSE American"
     b.contains("nyse", true) || b.contains("new york", true) -> "NYSE"
     else -> b
 }
 
-private fun ipoDatum(tag: Long): String = Fmt.date(tag * IPO_TAG_MS + 12 * 3_600_000L)
+private fun ipoDateText(tag: Long): String = Fmt.date(tag * IPO_TAG_MS + 12 * 3_600_000L)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -456,7 +456,7 @@ fun IposPage(state: AppState, onBack: () -> Unit, onOpen: (String) -> Unit) {
     val ipos = catalog?.ipos ?: Catalog.Ipos()
     var angebote by remember { mutableStateOf<List<IpoKalender.Angebot>?>(null) }
     var geladen by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { angebote = ohneAbbruch { state.ipoKalender() }.getOrNull(); geladen = true }
+    LaunchedEffect(Unit) { angebote = rethrowCancellation { state.ipoCalendar() }.getOrNull(); geladen = true }
     val heute = remember { java.time.LocalDate.now().toEpochDay() }
     val aktuell = remember(angebote) {
         angebote.orEmpty().filter { it.status == IpoKalender.Status.ANGEKUENDIGT || (it.tag ?: 0L) >= heute - IPO_TAGE }
@@ -465,19 +465,19 @@ fun IposPage(state: AppState, onBack: () -> Unit, onOpen: (String) -> Unit) {
         mapOf(
             IpoReiter.DEMNAECHST to aktuell.filter { it.status == IpoKalender.Status.ANGEKUENDIGT }.sortedBy { it.tag ?: Long.MAX_VALUE },
             // Large offerings first, shell companies last so that well-known names do not get lost among them
-            IpoReiter.EINGEREICHT to IpoUebersicht.grossZuerst(aktuell.filter { it.status == IpoKalender.Status.EINGEREICHT }),
+            IpoReiter.EINGEREICHT to IpoUebersicht.largestFirst(aktuell.filter { it.status == IpoKalender.Status.EINGEREICHT }),
             IpoReiter.NEU to aktuell.filter { it.status == IpoKalender.Status.PREIS }.sortedByDescending { it.tag ?: 0L },
             IpoReiter.ZURUECK to aktuell.filter { it.status == IpoKalender.Status.ZURUECK }.sortedByDescending { it.tag ?: 0L },
         )
     }
     // Catalogue texts on offerings in the calendar; planned ones without an entry there are under „Bekannte“ (well-known), without an old date
     val katalogText = remember(angebote, ipos) {
-        buildMap { for (k in ipos.bevorstehend) angebote.orEmpty().firstOrNull { ipoGleich(it.name, k.name) }?.let { put(it.deal, k) } }
+        buildMap { for (k in ipos.bevorstehend) angebote.orEmpty().firstOrNull { isSameIpo(it.name, k.name) }?.let { put(it.deal, k) } }
     }
-    val geplant = remember(angebote, ipos) { ipos.bevorstehend.filter { k -> angebote.orEmpty().none { ipoGleich(it.name, k.name) } } }
+    val geplant = remember(angebote, ipos) { ipos.bevorstehend.filter { k -> angebote.orEmpty().none { isSameIpo(it.name, k.name) } } }
     // Headline numbers and large offerings of the overview
-    val kopf = remember(aktuell, heute) { IpoUebersicht.kopf(aktuell, heute) }
-    val grosse = remember(aktuell) { IpoUebersicht.grosse(aktuell) }
+    val kopf = remember(aktuell, heute) { IpoUebersicht.headerOf(aktuell, heute) }
+    val grosse = remember(aktuell) { IpoUebersicht.largestOfferings(aktuell) }
     val symbols = remember(gruppen, ipos) {
         (gruppen[IpoReiter.NEU].orEmpty().mapNotNull { it.symbol } + ipos.abgeschlossen.map { it.s }).distinct()
     }
@@ -487,8 +487,8 @@ fun IposPage(state: AppState, onBack: () -> Unit, onOpen: (String) -> Unit) {
     LaunchedEffect(gruppen) {
         val neu = gruppen[IpoReiter.NEU].orEmpty().filter { it.symbol != null && it.tag != null && it.tag < heute && it.preisZahl != null }
         if (neu.isEmpty()) return@LaunchedEffect
-        val kerzen = neu.mapNotNull { it.symbol }.chunked(20).fold(emptyMap<String, List<app.tryfolio.data.Candle>>()) { acc, c -> acc + runCatching { state.schlusskurse(c, "6mo") }.getOrDefault(emptyMap()) }
-        ersterTag = neu.mapNotNull { a -> app.tryfolio.engine.ErsterTag.ergebnis(kerzen[a.symbol].orEmpty(), a.tag!!, a.preisZahl)?.let { a.deal to it } }.toMap()
+        val kerzen = neu.mapNotNull { it.symbol }.chunked(20).fold(emptyMap<String, List<app.tryfolio.data.Candle>>()) { acc, c -> acc + runCatching { state.closingPrices(c, "6mo") }.getOrDefault(emptyMap()) }
+        ersterTag = neu.mapNotNull { a -> app.tryfolio.engine.ErsterTag.resultOf(kerzen[a.symbol].orEmpty(), a.tag!!, a.preisZahl)?.let { a.deal to it } }.toMap()
     }
     val dismiss = rememberSwipeDownDismiss(onBack)
     var auswahl by remember { mutableStateOf<IpoKalender.Angebot?>(null) }
@@ -498,7 +498,7 @@ fun IposPage(state: AppState, onBack: () -> Unit, onOpen: (String) -> Unit) {
     val start = if (geladen && angebote == null) IpoReiter.BEKANNT else IpoReiter.UEBERSICHT
     val de = I18n.lang == Lang.DE
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
-    val mitKontakt = SecInsider.kennung(settings.secKontakt) != null
+    val mitKontakt = SecInsider.identifierOf(settings.secKontakt) != null
     val ohneKalender = geladen && angebote == null
     // Without a calendar (no response from Nasdaq, no Finnhub key): the prospectuses from the SEC's daily index
     var secListe by remember { mutableStateOf<List<SecIpo.Eintrag>?>(null) }
@@ -511,7 +511,7 @@ fun IposPage(state: AppState, onBack: () -> Unit, onOpen: (String) -> Unit) {
     val sperrOffen = pager.settledPage == IpoReiter.SPERRFRISTEN.ordinal
     LaunchedEffect(sperrOffen, mitKontakt) {
         if (sperrOffen && mitKontakt && !sperrGeladen) {
-            ohneAbbruch { state.ipoSperrfristen { sperrfristen = it } }.getOrNull()?.let { sperrfristen = it }
+            rethrowCancellation { state.ipoLockups { sperrfristen = it } }.getOrNull()?.let { sperrfristen = it }
             sperrGeladen = true
         }
     }
@@ -543,28 +543,28 @@ fun IposPage(state: AppState, onBack: () -> Unit, onOpen: (String) -> Unit) {
             .sheetDismiss(dismiss) { listen.getOrNull(pager.currentPage)?.canScrollBackward != true },
     ) {
         DiscoverTitle(S.ipos, null, onBack)
-        val wm = rememberReiterWidgetMenue(state) { WidgetVorgabe.termine(WidgetVorgabe.TERMIN_IPO) }
-        MitlaufendeReiter(
+        val wm = rememberTabWidgetMenu(state) { WidgetVorgabe.eventsOf(WidgetVorgabe.TERMIN_IPO) }
+        TrackingTabs(
             anzahl = IpoReiter.entries.size,
             pager = pager,
             langDruecken = wm.langDruecken,
-            menue = { i -> wm.menue(i) },
+            menue = { i -> wm.openTabMenu(i) },
             titel = { i ->
                 val r = IpoReiter.entries[i]
                 val n = if (r == IpoReiter.BEKANNT) geplant.size + ipos.abgeschlossen.size else gruppen[r].orEmpty().size
                 // Without a calendar no number: „0“ would mean there are no IPOs
                 val zahl = if (r == IpoReiter.SPERRFRISTEN) (if (sperrGeladen) "  " + sperrfristen.orEmpty().size else "")
                 else if (r == IpoReiter.UEBERSICHT || (r != IpoReiter.BEKANNT && (!geladen || ohneKalender))) "" else "  $n"
-                S.ipoReiter(i) + zahl
+                S.ipoTab(i) + zahl
             },
             modifier = Modifier.padding(vertical = 12.dp),
         ) { i ->
             if (!geladen) nutzerVorLaden = true
             scope.launch { pager.animateScrollToPage(i) }
         }
-        HorizontalPager(state = pager, modifier = Modifier.fillMaxSize().mausWischen(pager)) { seite ->
-            if (IpoReiter.entries[seite] == IpoReiter.SPERRFRISTEN) IpoSperrfristSeite(listen[seite], sperrfristen, sperrGeladen, mitKontakt, if (sperrGeladen) app.tryfolio.IpoSperrfristSpeicher.ohneFrist else emptyList()) { auswahl = it }
-            else IpoReiterSeite(
+        HorizontalPager(state = pager, modifier = Modifier.fillMaxSize().mouseSwipe(pager)) { seite ->
+            if (IpoReiter.entries[seite] == IpoReiter.SPERRFRISTEN) IpoLockupPage(listen[seite], sperrfristen, sperrGeladen, mitKontakt, if (sperrGeladen) app.tryfolio.IpoSperrfristSpeicher.ohneFrist else emptyList()) { auswahl = it }
+            else IpoTabPage(
                 r = IpoReiter.entries[seite], liste = listen[seite], geladen = geladen, ohneKalender = ohneKalender,
                 gruppe = gruppen[IpoReiter.entries[seite]].orEmpty(), geplant = geplant, ipos = ipos, quotes = quotes, ersterTag = ersterTag,
                 secListe = secListe, mitKontakt = mitKontakt, mitFinnhub = settings.keyFinnhub.isNotBlank(),
@@ -578,7 +578,7 @@ fun IposPage(state: AppState, onBack: () -> Unit, onOpen: (String) -> Unit) {
     auswahl?.let { a ->
         val kurs = a.symbol?.let { quotes[it] }?.takeIf { it.nativeCurrency.equals("USD", true) }
         // After the opened security the sheet is there again
-        WiederkehrBlatt("ipo-" + a.deal) { w -> IpoDetail(state, a, katalogText[a.deal], mitKontakt, kurs, aktuell, ersterTag, onOpen = { w.verlassen(); onOpen(it) }) { auswahl = null } }
+        ReturnableSheet("ipo-" + a.deal) { w -> IpoDetail(state, a, katalogText[a.deal], mitKontakt, kurs, aktuell, ersterTag, onOpen = { w.leave(); onOpen(it) }) { auswahl = null } }
     }
 
     katalogAuswahl?.let { ipo ->
@@ -590,7 +590,7 @@ fun IposPage(state: AppState, onBack: () -> Unit, onOpen: (String) -> Unit) {
         ) {
             Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 32.dp).verticalScroll(rememberScrollState())) {
                 Text(S.ipoCardTitle(ipo.name), style = MaterialTheme.typography.headlineSmall)
-                Text(S.ipoKatalogGeplant(isoDate(ipos.stand) ?: ipos.stand), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+                Text(S.ipoCatalogPlanned(isoDate(ipos.stand) ?: ipos.stand), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
                 Text(if (de) ipo.textDe else ipo.textEn, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 16.dp))
             }
         }
@@ -599,7 +599,7 @@ fun IposPage(state: AppState, onBack: () -> Unit, onOpen: (String) -> Unit) {
 
 // A page of the IPOs: introduction, then the tab's content with its own list.
 @Composable
-private fun IpoReiterSeite(
+private fun IpoTabPage(
     r: IpoReiter, liste: LazyListState, geladen: Boolean, ohneKalender: Boolean,
     gruppe: List<IpoKalender.Angebot>, geplant: List<Catalog.IpoUpcoming>, ipos: Catalog.Ipos, quotes: Map<String, Quote>, ersterTag: Map<String, Double>,
     secListe: List<SecIpo.Eintrag>?, mitKontakt: Boolean, mitFinnhub: Boolean,
@@ -612,26 +612,26 @@ private fun IpoReiterSeite(
     // [0812] Filter by deal size and type; the rest after eight rows applies to the filtered list
     var ipoGroesse by rememberSaveable { mutableStateOf(app.tryfolio.engine.ListenAuswahl.Groesse.ALLE) }
     var ipoTyp by rememberSaveable { mutableStateOf(app.tryfolio.engine.ListenAuswahl.Typ.ALLE) }
-    val gefiltert = remember(gruppe, ipoGroesse, ipoTyp) { app.tryfolio.engine.ListenAuswahl.ipos(gruppe, ipoGroesse, ipoTyp) }
+    val gefiltert = remember(gruppe, ipoGroesse, ipoTyp) { app.tryfolio.engine.ListenAuswahl.upcomingIpos(gruppe, ipoGroesse, ipoTyp) }
     val sichtbar = remember(gefiltert) { gefiltert.take(IpoUebersicht.ZEILEN_OFFEN) }
     val rest = remember(gefiltert) { gefiltert.drop(IpoUebersicht.ZEILEN_OFFEN) }
     val restKern = remember(rest, I18n.lang) {
         val spacs = rest.count { it.spac }
-        val summe = IpoUebersicht.volumenSumme(rest)
+        val summe = IpoUebersicht.totalVolume(rest)
         val teile = listOfNotNull(
-            if (spacs > 0) KernTeil(S.ipoDavonSpac(spacs)) else null,
-            if (summe > 0) KernTeil(S.ipoVolumen + " " + ipoDollar(summe)) else null,
+            if (spacs > 0) KernTeil(S.ipoOfWhichSpac(spacs)) else null,
+            if (summe > 0) KernTeil(S.ipoVolumen + " " + ipoDollarText(summe)) else null,
         )
         if (teile.isEmpty()) null else KernZeile(teile)
     }
     val seitFuer = { a: IpoKalender.Angebot ->
         val q = a.symbol?.let { quotes[it] }
-        if (a.status == IpoKalender.Status.PREIS && q != null && q.nativeCurrency.equals("USD", true)) IpoBewertung.seitAusgabe(a.preisZahl, q.nativePrice) else null
+        if (a.status == IpoKalender.Status.PREIS && q != null && q.nativeCurrency.equals("USD", true)) IpoBewertung.changeSinceIssue(a.preisZahl, q.nativePrice) else null
     }
     LazyColumn(Modifier.fillMaxSize(), state = liste) {
         if (r == IpoReiter.BEKANNT) {
             if (geplant.isNotEmpty()) {
-                item { SectionHeader(S.ipoKatalogGeplant(isoDate(ipos.stand) ?: ipos.stand)) }
+                item { SectionHeader(S.ipoCatalogPlanned(isoDate(ipos.stand) ?: ipos.stand)) }
                 itemsIndexed(geplant, key = { _, it -> "plan:" + it.name }, contentType = { _, _ -> "asset" }) { zi, k ->
                     AssetRow(symbol = k.name, name = k.name, subtitle = null, trenner = zi > 0, onClick = { onKatalog(k) })
                 }
@@ -640,7 +640,7 @@ private fun IpoReiterSeite(
                 item { SectionHeader(S.completed) }
                 itemsIndexed(ipos.abgeschlossen, key = { _, it -> it.s }, contentType = { _, _ -> "asset" }) { zi, ipo ->
                     val q = quotes[ipo.s]
-                    val since = if (q != null && q.nativeCurrency.equals(ipo.waehrung, true)) IpoBewertung.seitAusgabe(ipo.preis, q.nativePrice) else null
+                    val since = if (q != null && q.nativeCurrency.equals(ipo.waehrung, true)) IpoBewertung.changeSinceIssue(ipo.preis, q.nativePrice) else null
                     val sub = listOfNotNull(
                         isoDate(ipo.datum)?.let { S.ipoListed(it) },
                         since?.let { S.ipoSinceIssue(Fmt.signedPct(it, 1)) },
@@ -674,7 +674,7 @@ private fun IpoReiterSeite(
                         SecIpo.Art.AENDERUNG -> S.secIpoAenderung
                         SecIpo.Art.PREIS -> S.secIpoPreis
                     }) + " (" + e.formular + ")"
-                    MitTrenner(zi > 0) {
+                    WithDivider(zi > 0) {
                     Column(Modifier.fillMaxWidth().clickable { runCatching { uri.openUri(e.link) } }.padding(horizontal = 20.dp, vertical = 12.dp)) {
                         Text(e.name, style = MaterialTheme.typography.titleMedium)
                         Text(listOf(formText, isoDate(e.tag) ?: e.tag).joinToString("  "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -683,31 +683,31 @@ private fun IpoReiterSeite(
                 }
             }
         } else if (r == IpoReiter.UEBERSICHT) {
-            item(key = "kopf", contentType = "ipo-kopf") { IpoKopf(kopf, onReiter) }
+            item(key = "kopf", contentType = "ipo-kopf") { IpoHeader(kopf, onReiter) }
             if (grosse.isEmpty()) item(key = "grosse-leer") { EmptyHint(S.ipoReiterLeer) }
             else {
                 item(key = "grosse-titel", contentType = "ipo-titel") { SectionHeader(S.ipoGrosse) }
-                itemsIndexed(grosse, key = { _, it -> "g-" + it.deal }, contentType = { _, _ -> "ipo" }) { zi, a -> MitTrenner(zi > 0) { IpoZeile(a, null, null) { onAngebot(a) } } }
+                itemsIndexed(grosse, key = { _, it -> "g-" + it.deal }, contentType = { _, _ -> "ipo" }) { zi, a -> WithDivider(zi > 0) { IpoRow(a, null, null) { onAngebot(a) } } }
             }
         } else {
             if (gruppe.isEmpty()) item { EmptyHint(S.ipoReiterLeer) }
             else {
-                item(key = "ipo-filter", contentType = "ipo-filter") { IpoFilterLeiste(ipoGroesse, ipoTyp, { ipoGroesse = it }, { ipoTyp = it }) }
+                item(key = "ipo-filter", contentType = "ipo-filter") { IpoFilterBar(ipoGroesse, ipoTyp, { ipoGroesse = it }, { ipoTyp = it }) }
                 if (gefiltert.isEmpty()) item(key = "ipo-filter-leer") { EmptyHint(app.tryfolio.i18n.MarktDaten0812Texte.t("ipo.leer")) }
             }
             itemsIndexed(sichtbar, key = { _, it -> it.deal }, contentType = { _, _ -> "ipo" }) { zi, a ->
-                MitTrenner(zi > 0) { IpoZeile(a, seitFuer(a), ersterTag[a.deal]) { onAngebot(a) } }
+                WithDivider(zi > 0) { IpoRow(a, seitFuer(a), ersterTag[a.deal]) { onAngebot(a) } }
             }
             if (rest.isNotEmpty()) {
                 item(key = "rest-kopf", contentType = "kern-kopf") {
-                    KernKopf(S.ipoWeitere(rest.size), restKern, restOffen, gross = false) { restOffen = !restOffen }
+                    KeySectionHeader(S.ipoMore(rest.size), restKern, restOffen, gross = false) { restOffen = !restOffen }
                 }
                 if (restOffen) itemsIndexed(rest, key = { _, it -> it.deal }, contentType = { _, _ -> "ipo" }) { zi, a ->
-                    MitTrenner(zi > 0) { IpoZeile(a, seitFuer(a), ersterTag[a.deal]) { onAngebot(a) } }
+                    WithDivider(zi > 0) { IpoRow(a, seitFuer(a), ersterTag[a.deal]) { onAngebot(a) } }
                 }
             }
         }
-        if (r != IpoReiter.BEKANNT && !ohneKalender && mitFinnhub) item { QuellenAnhang(listOf(FINNHUB_QUELLE)) }
+        if (r != IpoReiter.BEKANNT && !ohneKalender && mitFinnhub) item { SourcesAppendix(listOf(FINNHUB_QUELLE)) }
         item { Spacer(Modifier.height(40.dp)) }
     }
 }
@@ -716,7 +716,7 @@ private fun IpoReiterSeite(
 // step it belongs to, below it the distance to today. Withdrawn: the second step in red, the third
 // stays open.
 @Composable
-private fun IpoZeitleiste(zl: IpoBewertung.Zeitleiste, tag: Long?, heute: Long, modifier: Modifier = Modifier) {
+private fun IpoTimeline(zl: IpoBewertung.Zeitleiste, tag: Long?, heute: Long, modifier: Modifier = Modifier) {
     val voll = MaterialTheme.colorScheme.onSurface
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     val blass = MaterialTheme.colorScheme.outlineVariant
@@ -735,18 +735,18 @@ private fun IpoZeitleiste(zl: IpoBewertung.Zeitleiste, tag: Long?, heute: Long, 
                     Box(Modifier.weight(1f).height(2.dp).background(if (i == 2) Color.Transparent else if (i + 1 <= zl.erreicht) voll else blass))
                 }
                 Text(
-                    if (zl.zurueck && i == 1) S.ipoSchrittZurueck else S.ipoSchritt(i),
+                    if (zl.zurueck && i == 1) S.ipoSchrittZurueck else S.ipoStep(i),
                     style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false,
                     textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                 )
                 if (tag != null && i == zl.datumBei) {
                     Text(
-                        ipoDatum(tag), style = MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false,
+                        ipoDateText(tag), style = MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false,
                         textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
                     )
-                    IpoBlatt.tageBis(tag, heute)?.let {
+                    IpoBlatt.daysUntil(tag, heute)?.let {
                         Text(
-                            ipoTageText(it), style = MaterialTheme.typography.bodySmall, color = grau, maxLines = 1, softWrap = false,
+                            ipoDaysText(it), style = MaterialTheme.typography.bodySmall, color = grau, maxLines = 1, softWrap = false,
                             textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
                         )
                     }
@@ -775,38 +775,38 @@ private fun IpoDetail(
     var cik by remember(a.deal) { mutableStateOf<String?>(null) }
     LaunchedEffect(a.deal, mitKontakt) {
         if (mitKontakt) cik = runCatching {
-            state.ipoCik(a.symbol) ?: state.secIpos().firstOrNull { ipoGleich(a.name, it.name) }?.cik
-                ?: GleicheFirma.stamm(a.name).takeIf { it.length >= 3 }?.let { stamm -> state.ipoCikNachName(a.name) { GleicheFirma.stamm(it) == stamm } }
+            state.ipoCik(a.symbol) ?: state.secIpos().firstOrNull { isSameIpo(a.name, it.name) }?.cik
+                ?: GleicheFirma.stemOf(a.name).takeIf { it.length >= 3 }?.let { stamm -> state.ipoCikByName(a.name) { GleicheFirma.stemOf(it) == stamm } }
         }.getOrNull()
     }
     var doks by remember(a.deal) { mutableStateOf<List<IpoKalender.Dokument>?>(null) }
-    LaunchedEffect(cik, mitKontakt) { val c = cik; if (c != null && mitKontakt) doks = runCatching { state.ipoDokumente(c) }.getOrNull() }
+    LaunchedEffect(cik, mitKontakt) { val c = cik; if (c != null && mitKontakt) doks = runCatching { state.ipoDocuments(c) }.getOrNull() }
     // Latest press report on an upcoming or filed offering
     var bericht by remember(a.deal) { mutableStateOf<LaenderZusatz.Meldung?>(null) }
     // The report comes from Google News: without consent there is the notice with a switch, with it the report loads right after (0.89)
     val berichtArt = a.status == IpoKalender.Status.ANGEKUENDIGT || a.status == IpoKalender.Status.EINGEREICHT
     val ausWahl by app.tryfolio.engine.Quellenwahl.ausFlow.collectAsStateWithLifecycle()
-    val googleAus = app.tryfolio.engine.QuelleLeer.googleNewsAus().also { ausWahl.size }
+    val googleAus = app.tryfolio.engine.QuelleLeer.isGoogleNewsOff().also { ausWahl.size }
     LaunchedEffect(a.deal, a.status, googleAus) {
-        if (berichtArt && !googleAus) bericht = ohneAbbruch { state.ipoBericht(a.name) }.getOrNull()
+        if (berichtArt && !googleAus) bericht = rethrowCancellation { state.ipoReportItem(a.name) }.getOrNull()
     }
     var netz by remember(a.deal) { mutableStateOf<app.tryfolio.market.Ersatzabrufe.Netz?>(null) }
-    LaunchedEffect(a.deal) { netz = state.netzErwaehnungen(a.name) }
+    LaunchedEffect(a.deal) { netz = state.webMentions(a.name) }
     // Daily prices since the first listing
     var verlauf by remember(a.deal) { mutableStateOf<List<Candle>>(emptyList()) }
     LaunchedEffect(a.symbol) {
         val s = a.symbol
-        if (s != null && a.status == IpoKalender.Status.PREIS) verlauf = runCatching { state.kurseNativ(s) }.getOrDefault(emptyList())
+        if (s != null && a.status == IpoKalender.Status.PREIS) verlauf = runCatching { state.nativePrices(s) }.getOrDefault(emptyList())
     }
-    val kerzen = remember(verlauf, a.tag) { IpoBlatt.kerzenAb(verlauf, a.tag) }
+    val kerzen = remember(verlauf, a.tag) { IpoBlatt.candlesFrom(verlauf, a.tag) }
     var scrub by remember(a.deal) { mutableStateOf<Candle?>(null) }
     val newsStand by state.news.stand.collectAsStateWithLifecycle()
     // The app's headlines with the first word of the name (at least four letters, otherwise too many chance hits)
-    val wort = remember(a.name) { GleicheFirma.stamm(a.name).split(' ').firstOrNull()?.takeIf { it.length >= 4 } }
+    val wort = remember(a.name) { GleicheFirma.stemOf(a.name).split(' ').firstOrNull()?.takeIf { it.length >= 4 } }
     val schlagzeilen = remember(newsStand.eintraege, wort) {
         if (wort == null) emptyList() else {
             val m = Regex("\\b" + Regex.escape(wort) + "\\b", RegexOption.IGNORE_CASE)
-            Rss.drittel(newsStand.eintraege.filter { m.containsMatchIn(it.titel) }.distinctBy { it.titel }.take(5))
+            Rss.tercileLight(newsStand.eintraege.filter { m.containsMatchIn(it.titel) }.distinctBy { it.titel }.take(5))
         }
     }
     // The report is the first headline, not below the header
@@ -817,30 +817,30 @@ private fun IpoDetail(
     var offeneNachricht by remember { mutableStateOf<Rss.Eintrag?>(null) }
     val heute = remember { java.time.LocalDate.now().toEpochDay() }
     val de = I18n.lang == Lang.DE
-    val punkte = remember(a) { IpoBewertung.punkte(a) }
-    val branche = remember(a) { IpoBewertung.branche(a.name, null) }
-    val zeitleiste = remember(a, heute) { IpoBewertung.zeitleiste(a.status, a.tag, heute) }
-    val spanne = remember(a) { IpoBewertung.spanne(a.preis)?.takeIf { it.first < it.second } }
+    val punkte = remember(a) { IpoBewertung.pointsOf(a) }
+    val branche = remember(a) { IpoBewertung.sectorOf(a.name, null) }
+    val zeitleiste = remember(a, heute) { IpoBewertung.timelineOf(a.status, a.tag, heute) }
+    val spanne = remember(a) { IpoBewertung.spreadOf(a.preis)?.takeIf { it.first < it.second } }
     val gestartet = a.status == IpoKalender.Status.PREIS
-    val kopfwert = remember(a, kurs?.nativePrice) { IpoBlatt.kopfwert(a, kurs?.nativePrice) }
+    val kopfwert = remember(a, kurs?.nativePrice) { IpoBlatt.headlineValue(a, kurs?.nativePrice) }
     val ausgabe = a.preisZahl?.takeIf { gestartet && it > 0 }
     val eigenerTag = if (gestartet) ersterTag[a.deal] else null
     val mitVergleich = a.status != IpoKalender.Status.ZURUECK
-    val groesse = remember(a, alle) { if (mitVergleich) IpoBlatt.groesse(a, alle) else null }
-    val ersteTage = remember(a, alle, ersterTag) { if (mitVergleich) IpoBlatt.ersteTage(a, alle, ersterTag) else null }
+    val groesse = remember(a, alle) { if (mitVergleich) IpoBlatt.sizeFor(a, alle) else null }
+    val ersteTage = remember(a, alle, ersterTag) { if (mitVergleich) IpoBlatt.firstDayStats(a, alle, ersterTag) else null }
     // Price of other IPOs of the same type after the start
     var fristen by remember(a.deal) { mutableStateOf<List<IpoBlatt.Frist>>(emptyList()) }
-    LaunchedEffect(a.deal, mitVergleich) { if (mitVergleich) fristen = ohneAbbruch { state.ipoVerlauf(a.spac) }.getOrDefault(emptyList()) }
+    LaunchedEffect(a.deal, mitVergleich) { if (mitVergleich) fristen = rethrowCancellation { state.ipoTimeline(a.spac) }.getOrDefault(emptyList()) }
     val forschung = mitVergleich && !a.spac
     // Shareholders, banks and lock-up from the prospectus
     var prospekt by remember(a.deal) { mutableStateOf<IpoProspekt.Auszug?>(null) }
-    LaunchedEffect(doks, mitKontakt) { val d = doks; if (d != null && mitKontakt) prospekt = ohneAbbruch { state.ipoProspekt(d) }.getOrNull() }
+    LaunchedEffect(doks, mitKontakt) { val d = doks; if (d != null && mitKontakt) prospekt = rethrowCancellation { state.ipoProspectus(d) }.getOrNull() }
     var halterOffen by rememberSaveable(a.deal) { mutableStateOf(false) }
     var bankenOffen by rememberSaveable(a.deal) { mutableStateOf(false) }
     val sperrfrist = prospekt?.sperrfristTage
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = blattZustandHier(),
+        sheetState = localSheetState(),
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
         shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet),
     ) {
@@ -854,8 +854,8 @@ private fun IpoDetail(
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(a.name, style = MaterialTheme.typography.headlineSmall)
-                            PunktZeile(
-                                listOfNotNull(a.symbol, a.boerse?.let(::boerseKurz), if (a.spac) "SPAC" else null),
+                            DotSeparatedRow(
+                                listOfNotNull(a.symbol, a.boerse?.let(::exchangeShortName), if (a.spac) "SPAC" else null),
                                 Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodyMedium,
                             )
                         }
@@ -863,9 +863,9 @@ private fun IpoDetail(
                     if (kopfwert != null) {
                         val alsKurs = kopfwert.art == IpoBlatt.WertArt.KURS
                         val wert = if (alsKurs && gewaehlt != null) gewaehlt.close else kopfwert.wert
-                        val seit = if (alsKurs) IpoBewertung.seitAusgabe(ausgabe, wert) else null
+                        val seit = if (alsKurs) IpoBewertung.changeSinceIssue(ausgabe, wert) else null
                         Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.Bottom) {
-                            Text(ipoPreisEinzeln(wert), style = MaterialTheme.typography.displayMedium, maxLines = 1, softWrap = false)
+                            Text(ipoSinglePrice(wert), style = MaterialTheme.typography.displayMedium, maxLines = 1, softWrap = false)
                             if (seit != null) {
                                 Spacer(Modifier.width(12.dp))
                                 ChangeValue(
@@ -876,7 +876,7 @@ private fun IpoDetail(
                         }
                         val unter = when {
                             alsKurs && gewaehlt != null -> Fmt.date(gewaehlt.t)
-                            alsKurs -> ausgabe?.let { ipoText("wert.KURS", ipoPreisEinzeln(it)) }
+                            alsKurs -> ausgabe?.let { ipoText("wert.KURS", ipoSinglePrice(it)) }
                             else -> ipoText("wert." + kopfwert.art.name)
                         }
                         if (unter != null) Text(unter, style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(top = 2.dp))
@@ -894,25 +894,25 @@ private fun IpoDetail(
                 Box(Modifier.fillMaxWidth().padding(top = 10.dp).height(210.dp)) {
                     PriceChart(
                         candles = kerzen, modifier = Modifier.fillMaxWidth().height(210.dp),
-                        baseline = ausgabe, onScrub = { scrub = it }, linien = linien, preisText = { ipoPreisEinzeln(it) },
+                        baseline = ausgabe, onScrub = { scrub = it }, linien = linien, preisText = { ipoSinglePrice(it) },
                     )
                     ChartCrosshair(
                         candles = kerzen, selected = scrub, color = signal.line, baseline = ausgabe,
                         modifier = Modifier.fillMaxWidth().height(210.dp), linien = linien,
                     )
                 }
-                PriceChartRand(kerzen)
+                PriceChartMargin(kerzen)
             }
-            item(key = "zeitleiste") { IpoZeitleiste(zeitleiste, a.tag, heute, Modifier.padding(horizontal = 20.dp).padding(top = 20.dp, bottom = 4.dp)) }
+            item(key = "zeitleiste") { IpoTimeline(zeitleiste, a.tag, heute, Modifier.padding(horizontal = 20.dp).padding(top = 20.dp, bottom = 4.dp)) }
             if (spanne != null || a.aktien != null || a.volumen != null || eigenerTag != null || sperrfrist != null) {
                 item { SectionHeader(S.ipoEckdaten) }
-                if (spanne != null) item(key = "spanne") { IpoSpanne(spanne.first, spanne.second) }
+                if (spanne != null) item(key = "spanne") { IpoRange(spanne.first, spanne.second) }
                 eigenerTag?.let { item { KeyValueRow(ipoText("ersterTag"), Fmt.signedPct(it, 1), valueColor = signal.forChange(it)) } }
                 a.aktien?.let { item { KeyValueRow(S.ipoAktien, Fmt.compact(it.toDouble()).replace(' ', ' ')) } }
-                a.volumen?.let { item { KeyValueRow(if (IpoUebersicht.platzhalter(a)) S.ipoVolumenProspekt else S.ipoVolumen, ipoDollar(it)) } }
+                a.volumen?.let { item { KeyValueRow(if (IpoUebersicht.placeholderFiling(a)) S.ipoVolumenProspekt else S.ipoVolumen, ipoDollarText(it)) } }
                 sperrfrist?.let { tage ->
                     // The period runs from the prospectus, i.e. from the pricing
-                    val bis = a.tag?.takeIf { gestartet }?.let { ipoText("sperrfrist.bis", ipoDatum(it + tage)) }
+                    val bis = a.tag?.takeIf { gestartet }?.let { ipoText("sperrfrist.bis", ipoDateText(it + tage)) }
                     item { KeyValueRow(ipoText("sperrfrist"), ipoText("sperrfrist.tage", Fmt.num(tage.toDouble(), 0)), hint = bis) }
                 }
             } else if (kopfwert == null) {
@@ -920,9 +920,9 @@ private fun IpoDetail(
                 item { EmptyHint(S.ipoKeineEckdaten) }
             }
             prospekt?.let { p ->
-                val ende = { t: Int -> a.tag?.takeIf { gestartet }?.let { ipoDatum(it + t) } }
-                ipoAngebot(p, ende)
-                ipoStufen(p, ende)
+                val ende = { t: Int -> a.tag?.takeIf { gestartet }?.let { ipoDateText(it + t) } }
+                ipoOffering(p, ende)
+                ipoStages(p, ende)
             }
             prospekt?.eigner?.let { e ->
                 val groesster = e.halter.first().anteil
@@ -933,12 +933,12 @@ private fun IpoDetail(
                 if (e.stimmrechte) item {
                     Text(ipoText("eigner.stimmrechte"), style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 2.dp))
                 }
-                items(sichtbar, key = { "h-" + it.name }, contentType = { "halter" }) { IpoHalterZeile(it, groesster) }
+                items(sichtbar, key = { "h-" + it.name }, contentType = { "halter" }) { IpoHolderRow(it, groesster) }
                 if (rest.isNotEmpty()) {
                     item(key = "halter-rest") {
-                        KernKopf(S.ipoWeitere(rest.size), KernZeile(listOf(KernTeil(ipoText("eigner.bis", Fmt.pct(rest.first().anteil, 1))))), halterOffen, gross = false) { halterOffen = !halterOffen }
+                        KeySectionHeader(S.ipoMore(rest.size), KernZeile(listOf(KernTeil(ipoText("eigner.bis", Fmt.pct(rest.first().anteil, 1))))), halterOffen, gross = false) { halterOffen = !halterOffen }
                     }
-                    if (halterOffen) items(rest, key = { "h-" + it.name }, contentType = { "halter" }) { IpoHalterZeile(it, groesster) }
+                    if (halterOffen) items(rest, key = { "h-" + it.name }, contentType = { "halter" }) { IpoHolderRow(it, groesster) }
                 }
                 e.gruppe?.let { g -> item { KeyValueRow(ipoText("eigner.gruppe"), Fmt.pct(g, 1)) } }
             }
@@ -952,20 +952,20 @@ private fun IpoDetail(
                 if (mitZahl) item {
                     Text(ipoText("banken.anteil"), style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 2.dp))
                 }
-                items(sichtbar, key = { "b-" + it.name }, contentType = { "bank" }) { IpoBankZeile(it, summe, groesste) }
+                items(sichtbar, key = { "b-" + it.name }, contentType = { "bank" }) { IpoBankRow(it, summe, groesste) }
                 if (rest.isNotEmpty()) {
-                    item(key = "banken-rest") { KernKopf(S.ipoWeitere(rest.size), null, bankenOffen, gross = false) { bankenOffen = !bankenOffen } }
-                    if (bankenOffen) items(rest, key = { "b-" + it.name }, contentType = { "bank" }) { IpoBankZeile(it, summe, groesste) }
+                    item(key = "banken-rest") { KeySectionHeader(S.ipoMore(rest.size), null, bankenOffen, gross = false) { bankenOffen = !bankenOffen } }
+                    if (bankenOffen) items(rest, key = { "b-" + it.name }, contentType = { "bank" }) { IpoBankRow(it, summe, groesste) }
                 }
             }
             if (groesse != null) {
                 item { SectionHeader(ipoText("groesse.titel")) }
-                item(key = "groesse") { IpoGroesseBalken(groesse) }
+                item(key = "groesse") { IpoSizeBars(groesse) }
                 item { KeyValueRow(ipoText("groesse.rang"), ipoText("von", Fmt.num(groesse.rang.toDouble(), 0), Fmt.num(groesse.anzahl.toDouble(), 0))) }
             }
             if (ersteTage != null) {
                 item { SectionHeader(ipoText("erste.titel")) }
-                item(key = "erste") { IpoErsteTageBalken(ersteTage) }
+                item(key = "erste") { IpoFirstDaysBars(ersteTage) }
                 item {
                     KeyValueRow(
                         ipoText("erste.plus"), ipoText("von", Fmt.num(ersteTage.imPlus.toDouble(), 0), Fmt.num(ersteTage.werte.size.toDouble(), 0)),
@@ -979,7 +979,7 @@ private fun IpoDetail(
                 item {
                     Text(ipoText("verlauf.spalte"), style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 2.dp))
                 }
-                items(fristen, key = { "frist-" + it.tage }, contentType = { "frist" }) { IpoFristZeile(it, ipoFristZusatz(it)) }
+                items(fristen, key = { "frist-" + it.tage }, contentType = { "frist" }) { IpoDeadlineRow(it, ipoDeadlineSuffix(it)) }
                 if (fristen.isNotEmpty()) item(key = "frist-grundlage") {
                     Text(
                         ipoText(if (a.spac) "verlauf.grundlageSpac" else "verlauf.grundlage", Fmt.num(IpoBlatt.RUECKBLICK_MONATE.toDouble(), 0)),
@@ -991,14 +991,14 @@ private fun IpoDetail(
                     item(key = "frist-forschung", contentType = "frist") {
                         val f = IpoForschung.dreiJahre
                         val jahre = ipoText("verlauf.jahre", IpoForschung.DREI_VON.toString(), IpoForschung.DREI_BIS.toString())
-                        IpoFristZeile(f, ipoText("verlauf.dividenden", ipoFristZusatz(f, jahre)))
+                        IpoDeadlineRow(f, ipoText("verlauf.dividenden", ipoDeadlineSuffix(f, jahre)))
                     }
                     item(key = "frist-jahr") {
                         val jahre = ipoText("verlauf.jahre", IpoForschung.JAHR_VON.toString(), IpoForschung.JAHR_BIS.toString())
                         KeyValueRow(
-                            ipoText("verlauf.jahr"), Fmt.signedPunkte(IpoForschung.JAHR_IPO - IpoForschung.JAHR_VERGLEICH, 1), valueColor = signal.down,
+                            ipoText("verlauf.jahr"), Fmt.signedPoints(IpoForschung.JAHR_IPO - IpoForschung.JAHR_VERGLEICH, 1), valueColor = signal.down,
                             hint = ipoText("verlauf.gegen", Fmt.pct(IpoForschung.JAHR_IPO, 1), Fmt.pct(IpoForschung.JAHR_VERGLEICH, 1)) + ", " +
-                                ipoText("verlauf.anzahlJahre", ipoAnzahl(IpoForschung.JAHR_ANZAHL), jahre),
+                                ipoText("verlauf.anzahlJahre", ipoCountText(IpoForschung.JAHR_ANZAHL), jahre),
                         )
                     }
                 }
@@ -1006,61 +1006,61 @@ private fun IpoDetail(
             if (punkte.isNotEmpty()) item { SectionHeader(S.ipoEinschaetzung) }
             items(punkte, key = { "p" + it.merkmal.name }, contentType = { "punkt" }) { p ->
                 val wert = when (p.merkmal) {
-                    IpoBewertung.Merkmal.GROESSE -> p.wert?.let(::ipoDollar)
+                    IpoBewertung.Merkmal.GROESSE -> p.wert?.let(::ipoDollarText)
                     IpoBewertung.Merkmal.SPAC -> null
                 }
                 // Traffic light with a short label, the explanation is behind the info icon
-                var erklaerung by rememberBlattOffen("Discover:erklaerung#1")
+                var erklaerung by rememberSheetOpen("Discover:erklaerung#1")
                 Row(
                     Modifier.fillMaxWidth().clickable { erklaerung = true }.padding(horizontal = 20.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    AmpelPunkt(fwAmpelZeichen(p.ampel), fwAmpelFarbe(p.ampel))
+                    TrafficLightDot(earlyWarningLightSymbol(p.ampel), earlyWarningLightColor(p.ampel))
                     Spacer(Modifier.width(10.dp))
-                    Text(S.ipoPunktKurz(p.merkmal.ordinal), style = MaterialTheme.typography.bodyMedium)
+                    Text(S.ipoPointShort(p.merkmal.ordinal), style = MaterialTheme.typography.bodyMedium)
                     Spacer(Modifier.weight(1f))
                     if (wert != null) Text(wert, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false)
                 }
-                if (erklaerung) MarktInfoBlatt(S.ipoPunktKurz(p.merkmal.ordinal), S.ipoPunktErklaerung(p.merkmal.ordinal)) { erklaerung = false }
+                if (erklaerung) MarketInfoSheet(S.ipoPointShort(p.merkmal.ordinal), S.ipoPointExplanation(p.merkmal.ordinal)) { erklaerung = false }
             }
             branche?.let { b ->
                 item { SectionHeader(S.ipoBrancheTitel) }
-                item { Text(S.ipoBranche(b.ordinal), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = 20.dp)) }
-                item { Box(Modifier.padding(top = 4.dp)) { Text(S.ipoBrancheText(b.ordinal), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 20.dp)) } }
+                item { Text(S.ipoSector(b.ordinal), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = 20.dp)) }
+                item { Box(Modifier.padding(top = 4.dp)) { Text(S.ipoSectorText(b.ordinal), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 20.dp)) } }
             }
             // If the calendar already knows a date, the catalogue's phrase on the planned period is dropped (874)
             val eigen = katalog?.let { if (de) it.textDe else it.textEn }?.takeIf { it.isNotBlank() }
-                ?.let { t -> if (a.tag != null && a.status == IpoKalender.Status.ANGEKUENDIGT) app.tryfolio.engine.Runde8aLogik.ohneTerminsatz(t) else t }
+                ?.let { t -> if (a.tag != null && a.status == IpoKalender.Status.ANGEKUENDIGT) app.tryfolio.engine.Runde8aLogik.withoutDateSentence(t) else t }
             if (eigen != null) {
                 item { SectionHeader(S.ipoUeber) }
                 item { Text(eigen, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 20.dp)) }
             }
             item { SectionHeader(S.ipoDiskussion) }
             // Hacker News only for AI and software companies (5.97)
-            netz?.hn?.takeIf { TrendsErklaerung.hackerNewsBeiIpo(branche) }?.let { hn ->
-                item { KeyValueRow("Hacker News", S.ersMastodonKurz(hn.woche)) }
+            netz?.hn?.takeIf { TrendsErklaerung.showsHackerNewsForIpo(branche) }?.let { hn ->
+                item { KeyValueRow("Hacker News", S.ersMastodonShort(hn.woche)) }
             }
             netz?.mastodon?.takeIf { it.isNotEmpty() }?.let { m ->
-                item { KeyValueRow("Mastodon", S.ersMastodonKurz(m.sumOf { it.beitraege })) }
+                item { KeyValueRow("Mastodon", S.ersMastodonShort(m.sumOf { it.beitraege })) }
             }
-            item { Zwischenkopf(S.ipoSchlagzeilen) }
+            item { IntermediateHeading(S.ipoSchlagzeilen) }
             if (nachrichten.isEmpty()) {
                 item {
-                    if (berichtArt && googleAus) GoogleNewsAusHinweis(null, Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+                    if (berichtArt && googleAus) GoogleNewsOffNote(null, Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
                     else Text(S.ipoKeineSchlagzeilen, style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(horizontal = 20.dp))
                 }
             } else nachrichten.forEachIndexed { i, n ->
                 item(key = "n" + n.link + n.titel) {
                     Column {
-                        if (i > 0) Trennlinie()
+                        if (i > 0) SeparatorLine()
                         Column(Modifier.fillMaxWidth().clickable { offeneNachricht = n }.padding(horizontal = 20.dp, vertical = 10.dp)) {
                             Text(n.titel, style = MaterialTheme.typography.bodyMedium)
-                            PunktZeile(listOf(n.herausgeber.ifBlank { n.quelle }, Fmt.date(n.zeit)).filter { it.isNotBlank() })
+                            DotSeparatedRow(listOf(n.herausgeber.ifBlank { n.quelle }, Fmt.date(n.zeit)).filter { it.isNotBlank() })
                         }
                     }
                 }
             }
-            if (berichtArt && googleAus && nachrichten.isNotEmpty()) item { GoogleNewsAusHinweis(null, Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) }
+            if (berichtArt && googleAus && nachrichten.isNotEmpty()) item { GoogleNewsOffNote(null, Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) }
             val c = cik
             if (c != null) {
                 item { SectionHeader(S.ipoDokumente) }
@@ -1071,12 +1071,12 @@ private fun IpoDetail(
                     else -> d.forEachIndexed { i, dok ->
                         item(key = "d" + dok.link) {
                             Column {
-                                if (i > 0) Trennlinie()
+                                if (i > 0) SeparatorLine()
                                 Row(
                                     Modifier.fillMaxWidth().clickable { runCatching { uri.openUri(dok.link) } }.padding(horizontal = 20.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Text(S.ipoFormular(dok.formular), style = MaterialTheme.typography.bodyMedium, color = LocalSignal.current.link, modifier = Modifier.weight(1f))
+                                    Text(S.ipoForm(dok.formular), style = MaterialTheme.typography.bodyMedium, color = LocalSignal.current.link, modifier = Modifier.weight(1f))
                                     Text(
                                         isoDate(dok.tag) ?: dok.tag, style = MaterialTheme.typography.bodySmall, color = grau,
                                         maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 12.dp),
@@ -1086,19 +1086,19 @@ private fun IpoDetail(
                         }
                     }
                 }
-                item { QuellenZeile(S.ipoEdgarLink, Modifier.padding(top = 4.dp), onClick = { runCatching { uri.openUri(IpoKalender.edgarSeite(c)) } }) }
+                item { SourceLine(S.ipoEdgarLink, Modifier.padding(top = 4.dp), onClick = { runCatching { uri.openUri(IpoKalender.edgarPageUrl(c)) } }) }
             } else {
-                item { QuellenZeile(S.ipoEdgarSuche, Modifier.padding(top = 4.dp), onClick = { runCatching { uri.openUri(IpoKalender.edgarSuche(a.name)) } }) }
+                item { SourceLine(S.ipoEdgarSuche, Modifier.padding(top = 4.dp), onClick = { runCatching { uri.openUri(IpoKalender.edgarSearchUrl(a.name)) } }) }
             }
             val quellen = listOfNotNull(
                 FINNHUB_QUELLE.takeIf { state.settingsFlow.value.keyFinnhub.isNotBlank() },
                 if (forschung) QuelleLink(ipoText("quelle.ritter", isoDate(IpoForschung.STAND) ?: IpoForschung.STAND), IpoForschung.LINK) else null,
             )
-            if (quellen.isNotEmpty()) item { QuellenAnhang(quellen) }
+            if (quellen.isNotEmpty()) item { SourcesAppendix(quellen) }
             item { Spacer(Modifier.height(32.dp)) }
         }
     }
-    offeneNachricht?.let { NachrichtBlatt(state, it, onDismiss = { offeneNachricht = null }, onOpen = onOpen) }
+    offeneNachricht?.let { ArticleSheet(state, it, onDismiss = { offeneNachricht = null }, onOpen = onOpen) }
 }
 
 // "2026-06-12" in the language's notation.
@@ -1115,12 +1115,12 @@ fun FilterPage(state: AppState, kind: DiscoverKind, onBack: () -> Unit, onOpen: 
     val lang = I18n.lang
     // Bonds: today's offer from the yield curves, without catalogue and without exchange prices
     val zins by state.anleihenZinsen.collectAsStateWithLifecycle()
-    if (kind == DiscoverKind.BONDS) LaunchedEffect(Unit) { runCatching { state.zinskurven() } }
+    if (kind == DiscoverKind.BONDS) LaunchedEffect(Unit) { runCatching { state.yieldCurves() } }
     // Pairs with the display's base currency are in front (866)
     val basisWaehrung = Fmt.basis
     val importStand by app.tryfolio.market.EigeneImporte.stand.collectAsStateWithLifecycle()
     val all = remember(catalog, kind, lang, zins, basisWaehrung, importStand) {
-        if (kind == DiscoverKind.BONDS) anleihenItems(zins, System.currentTimeMillis(), lang == Lang.DE) else catalog?.let { discoverItems(kind, it, lang, basisWaehrung) }.orEmpty()
+        if (kind == DiscoverKind.BONDS) bondItems(zins, System.currentTimeMillis(), lang == Lang.DE) else catalog?.let { discoverItems(kind, it, lang, basisWaehrung) }.orEmpty()
     }
     val quotes = if (kind == DiscoverKind.BONDS) emptyMap<String, Quote>() else rememberSnapshot(state, remember(all) { all.map { it.symbol } })
     var filters by remember { mutableStateOf(DiscoverFilters()) }
@@ -1131,7 +1131,7 @@ fun FilterPage(state: AppState, kind: DiscoverKind, onBack: () -> Unit, onOpen: 
 
     // Indices, commodities, currencies: groups as pills, only those with securities
     val pillen = remember(kind, all) {
-        pillenFilter(kind)?.let { (dim, optionen) -> dim to optionen.filter { o -> all.any { o in it.values(dim) } } }
+        pillFilter(kind)?.let { (dim, optionen) -> dim to optionen.filter { o -> all.any { o in it.values(dim) } } }
     }
     // Order: most traded first; without prices the order of the catalogue (well-known securities in front). The lists of
     // indices, commodities and currencies are already ordered by prominence and group.
@@ -1148,7 +1148,7 @@ fun FilterPage(state: AppState, kind: DiscoverKind, onBack: () -> Unit, onOpen: 
 
     // Indices, commodities, currencies: swipeable pills per group (0.80)
     if (pillen != null) {
-        GruppenFilterSeite(state, kind, all, quotes, catalog != null || kind == DiscoverKind.BONDS, pillen.first, pillen.second, query, { query = it }, onBack, onOpen)
+        GroupedFilterPage(state, kind, all, quotes, catalog != null || kind == DiscoverKind.BONDS, pillen.first, pillen.second, query, { query = it }, onBack, onOpen)
         return
     }
 
@@ -1161,7 +1161,7 @@ fun FilterPage(state: AppState, kind: DiscoverKind, onBack: () -> Unit, onOpen: 
             }
             item {
                 Row(
-                    Modifier.fillMaxWidth().horizontalScrollMaus(rememberScrollState()).padding(horizontal = 20.dp, vertical = 10.dp),
+                    Modifier.fillMaxWidth().horizontalMouseScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -1200,7 +1200,7 @@ fun FilterPage(state: AppState, kind: DiscoverKind, onBack: () -> Unit, onOpen: 
         }
 
         // Search field at the bottom, within thumb reach: searches within the selected filters
-        FilterSuchfeld(query, { query = it }, Modifier.align(Alignment.BottomCenter))
+        FilterSearchField(query, { query = it }, Modifier.align(Alignment.BottomCenter))
     }
 
     sheet?.let { dim ->
@@ -1216,7 +1216,7 @@ fun FilterPage(state: AppState, kind: DiscoverKind, onBack: () -> Unit, onOpen: 
 
 // Search field of the filter pages, at the bottom within thumb reach.
 @Composable
-private fun FilterSuchfeld(query: String, onQuery: (String) -> Unit, modifier: Modifier = Modifier) {
+private fun FilterSearchField(query: String, onQuery: (String) -> Unit, modifier: Modifier = Modifier) {
     Row(
         modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 20.dp)
             .height(58.dp).clip(RoundedCornerShape(Radius.chip)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
@@ -1247,7 +1247,7 @@ private fun FilterSuchfeld(query: String, onQuery: (String) -> Unit, modifier: M
 // Indices, commodities and currencies (0.80): swipeable pills at the top with a pill moving along as in copytrading, first „Alle“ (all),
 // then per group (region, commodity group, pair type) a page with its own list. The search at the bottom applies to every page.
 @Composable
-private fun GruppenFilterSeite(
+private fun GroupedFilterPage(
     state: AppState, kind: DiscoverKind, alle: List<DiscoverItem>, quotes: Map<String, Quote>, geladen: Boolean,
     dim: FilterDim, gruppen: List<String>, query: String, onQuery: (String) -> Unit, onBack: () -> Unit, onOpen: (String) -> Unit,
 ) {
@@ -1266,7 +1266,7 @@ private fun GruppenFilterSeite(
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).imePadding()) {
         Column(Modifier.fillMaxSize().sheetDismiss(dismiss) { listen.getOrNull(pager.currentPage)?.canScrollBackward != true }) {
             DiscoverTitle(kindTitle(kind), null, onBack)
-            MitlaufendeReiter(
+            TrackingTabs(
                 anzahl = seiten.size,
                 pager = pager,
                 titel = { i -> if (i == 0) S.all else optionLabel(dim, seiten[i]) },
@@ -1274,7 +1274,7 @@ private fun GruppenFilterSeite(
             ) { i -> scope.launch { pager.animateScrollToPage(i) } }
             HorizontalPager(
                 state = pager, beyondViewportPageCount = 1, verticalAlignment = Alignment.Top,
-                modifier = Modifier.fillMaxWidth().weight(1f).mausWischen(pager),
+                modifier = Modifier.fillMaxWidth().weight(1f).mouseSwipe(pager),
             ) { seite ->
                 val g = seiten[seite]
                 val zeilen = remember(treffer, g, dim) { if (g.isEmpty()) treffer else treffer.filter { g in it.values(dim) } }
@@ -1303,16 +1303,16 @@ private fun GruppenFilterSeite(
                 }
             }
         }
-        FilterSuchfeld(query, onQuery, Modifier.align(Alignment.BottomCenter))
+        FilterSearchField(query, onQuery, Modifier.align(Alignment.BottomCenter))
     }
 }
 
 // Filter pill: selected light with dark text, otherwise dark; with an arrow if it opens a selection sheet.
 @Composable
 internal fun FilterChipPill(label: String, selected: Boolean, dropdown: Boolean, onClick: () -> Unit) {
-    val fg = auswahlChipSchrift(selected)
+    val fg = selectionChipTextColor(selected)
     Row(
-        Modifier.auswahlChip(selected, onClick = onClick),
+        Modifier.selectionChip(selected, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, style = MaterialTheme.typography.labelLarge, color = fg, maxLines = 1)
@@ -1404,8 +1404,8 @@ private fun OptionIcon(dim: FilterDim, key: String) {
         else -> {
             // Flag only for a country; regions and indices without a country get the drawn globe symbol
             val flag: String? = when (dim) {
-                FilterDim.COUNTRY -> key.takeIf { flaggenCode(it) != null }
-                FilterDim.INDEX -> Catalog.indexCountry(key).let { if (it.isEmpty() || flaggenCode(it) == null) null else it }
+                FilterDim.COUNTRY -> key.takeIf { flagCode(it) != null }
+                FilterDim.INDEX -> Catalog.indexCountry(key).let { if (it.isEmpty() || flagCode(it) == null) null else it }
                 else -> when (key) {
                     "DEUTSCHLAND" -> "DE"; "NORDAMERIKA" -> "US"; "EUROPA" -> "EU"
                     else -> null
@@ -1418,7 +1418,7 @@ private fun OptionIcon(dim: FilterDim, key: String) {
                 Icon(Icons.Filled.Public, null, tint = MaterialTheme.colorScheme.surface, modifier = Modifier.size(22.dp))
             } else
             // The flag character is larger than the circle that cuts a round flag from the middle
-            LandFlaggeRund(flag, 40.dp)
+            RoundCountryFlag(flag, 40.dp)
         }
     }
 }
@@ -1476,8 +1476,8 @@ private val FINNHUB_QUELLE = QuelleLink("Finnhub", "https://finnhub.io")
 
 // Empty list of movers: loading indicator only until the deadline, after that the reason (no network, Yahoo switched off)
 @Composable
-private fun MoverLeer(state: AppState, laedt: Boolean, oeffnen: (String) -> Unit) {
-    val frist = rememberLadeFrist(laedt)
+private fun EmptyMovers(state: AppState, laedt: Boolean, oeffnen: (String) -> Unit) {
+    val frist = rememberLoadDeadline(laedt)
     if (laedt && !frist) EmptyHint(S.loading)
-    else KeineKurseHinweis(state, oeffnen, S.heatmapLeer, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+    else NoPricesNote(state, oeffnen, S.heatmapLeer, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
 }

@@ -113,7 +113,7 @@ object Steuerland {
         // Effective rate of long-term gains (after the period), e.g. for withdrawal planning
         val kursSatzLang: Double get() = kursSatz * (if (e.frist != null) e.nachFrist / 100.0 else 1.0)
         val eigenerSatzMoeglich: Boolean get() = e.variabel.isNotEmpty() && !istDe
-        fun hinweis(deutsch: Boolean): String = (if (deutsch) e.de else e.en)
+        fun noteFor(deutsch: Boolean): String = (if (deutsch) e.de else e.en)
         val begriff: String get() = e.begriff
     }
 
@@ -121,16 +121,16 @@ object Steuerland {
 
     // Government bonds: coupon or price gain tax-free? aussteller is the country code of the issuer (DE, US, EU).
     // Germany is calculated by Tax, there both are taxable.
-    fun anleiheKuponFrei(r: Regel, aussteller: String): Boolean = !r.istDe && (r.e.anleiheKupon == "FREI" || aussteller in r.e.anleiheKuponFrei)
-    fun anleiheKursFrei(r: Regel, aussteller: String): Boolean = !r.istDe && (r.e.anleiheKurs == "FREI" || aussteller in r.e.anleiheKursFrei)
-    fun anleiheStueckzinsenAbzug(r: Regel): Boolean = r.istDe || r.e.anleiheStueckzinsenAbzug
+    fun isBondCouponExempt(r: Regel, aussteller: String): Boolean = !r.istDe && (r.e.anleiheKupon == "FREI" || aussteller in r.e.anleiheKuponFrei)
+    fun isBondPriceGainExempt(r: Regel, aussteller: String): Boolean = !r.istDe && (r.e.anleiheKurs == "FREI" || aussteller in r.e.anleiheKursFrei)
+    fun deductsAccruedInterest(r: Regel): Boolean = r.istDe || r.e.anleiheStueckzinsenAbzug
 
     // Rule with a class's own rate instead of the price rate (without period, full share); Germany and null unchanged.
-    fun mitSatz(r: Regel, satz: Double?): Regel =
+    fun withTaxRate(r: Regel, satz: Double?): Regel =
         if (satz == null || r.istDe) r else Regel(r.code, r.e.copy(kurs = satz, kursKurz = null, frist = null, kursAnteil = 100.0, variabel = ""), r.generisch, null)
 
     // The same for income (interest)
-    fun mitErtragSatz(r: Regel, satz: Double?): Regel =
+    fun withIncomeRate(r: Regel, satz: Double?): Regel =
         if (satz == null || r.istDe) r else Regel(r.code, r.e.copy(ertrag = satz, ertragAnteil = 100.0, variabel = ""), r.generisch, null)
 
     // Germany as a rule: Tax calculates it itself, the values here are meaningless.
@@ -138,12 +138,12 @@ object Steuerland {
 
     // File and selection
 
-    fun lesen(text: String): Datei? = runCatching { json.decodeFromString(Datei.serializer(), text) }.getOrNull()
-        ?.takeIf { d -> d.jahre.isNotEmpty() && d.jahre.all { (j, m) -> j.toIntOrNull() != null && m.all { (c, e) -> c.length == 2 && gueltig(e) } } }
+    fun readFrom(text: String): Datei? = runCatching { json.decodeFromString(Datei.serializer(), text) }.getOrNull()
+        ?.takeIf { d -> d.jahre.isNotEmpty() && d.jahre.all { (j, m) -> j.toIntOrNull() != null && m.all { (c, e) -> c.length == 2 && validated(e) } } }
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    private fun gueltig(e: Eintrag): Boolean {
+    private fun validated(e: Eintrag): Boolean {
         fun r(v: Double?, bis: Double) = v == null || (v.isFinite() && v in 0.0..bis)
         return r(e.kurs, 100.0) && r(e.kursKurz, 100.0) && r(e.nachFrist, 100.0) && r(e.kursAnteil, 300.0) && r(e.ertrag, 100.0) &&
             r(e.ertragAnteil, 300.0) && r(e.fbKurs, 1e9) && r(e.fbErtrag, 1e9) && r(e.verlustAnteil, 100.0) && r(e.kryptoSatz, 100.0) &&
@@ -158,25 +158,25 @@ object Steuerland {
 
     @Volatile private var datei: Datei? = null
     private val geladen: Datei by lazy {
-        runCatching { lesen(app.tryfolio.market.Daten.text(DATEI)) }.getOrNull() ?: Datei()
+        runCatching { readFrom(app.tryfolio.market.Daten.text(DATEI)) }.getOrNull() ?: Datei()
     }
     val daten: Datei get() = datei ?: geladen
 
     // For tests only: set the file (null: the bundled one)
-    internal fun setzen(d: Datei?) { datei = d; zwischen = null }
+    internal fun setTo(d: Datei?) { datei = d; zwischen = null }
 
     // Entry of a country: the year itself, otherwise the latest before it, otherwise the oldest with the country; null without an entry.
-    fun eintrag(code: String, jahr: Int, d: Datei = daten): Pair<Int, Eintrag>? {
+    fun entryFor(code: String, jahr: Int, d: Datei = daten): Pair<Int, Eintrag>? {
         val mit = d.jahre.mapNotNull { (k, v) -> k.toIntOrNull()?.let { j -> v[code]?.let { j to it } } }.sortedBy { it.first }
         return mit.lastOrNull { it.first <= jahr } ?: mit.firstOrNull()
     }
 
     // Year from which the country's entry for the current year is only estimated (no entry for exactly this year)
-    fun geschaetzt(code: String, jahr: Int, d: Datei = daten): Boolean = eintrag(code, jahr, d)?.first != jahr
+    fun isEstimated(code: String, jahr: Int, d: Datei = daten): Boolean = entryFor(code, jahr, d)?.first != jahr
 
-    fun regel(code: String, eigen: Double? = null, jahr: Int = Uhr.heute().year, d: Datei = daten): Regel {
+    fun ruleOf(code: String, eigen: Double? = null, jahr: Int = Uhr.heute().year, d: Datei = daten): Regel {
         if (code == "DE") return DE
-        val e = eintrag(code, jahr, d)?.second
+        val e = entryFor(code, jahr, d)?.second
         return Regel(code, e ?: GENERISCH, e == null, eigen?.takeIf { it.isFinite() && it in 0.0..100.0 })
     }
 
@@ -193,51 +193,51 @@ object Steuerland {
     }
 
     // The user's rule; cached within the same calendar year.
-    fun aktiv(): Regel {
+    fun activeOnes(): Regel {
         val jahr = Uhr.heute().year
         val z = zwischen
         if (z != null && zwischenJahr == jahr) return z
-        return regel(land, eigenerSatz, jahr).also { zwischenJahr = jahr; zwischen = it }
+        return ruleOf(land, eigenerSatz, jahr).also { zwischenJahr = jahr; zwischen = it }
     }
 
     // Units of the currency per euro, 0 = unknown. The app plugs in the exchange rates here.
     @Volatile var fx: (String) -> Double = { if (it == "EUR") 1.0 else 0.0 }
 
     // Allowance in euros; without an exchange rate 0 (no allowance instead of an invented rate).
-    fun inEuro(betrag: Double, waehrung: String): Double {
+    fun amountInEuro(betrag: Double, waehrung: String): Double {
         if (betrag <= 0.0) return 0.0
         if (waehrung == "EUR") return betrag
         val k = fx(waehrung)
         return if (k.isFinite() && k > 0.0) betrag / k else 0.0
     }
 
-    fun freibetrag(r: Regel, art: Art): Double = inEuro(if (art == Art.KURS) r.e.fbKurs else r.e.fbErtrag, r.e.fbW)
+    fun taxAllowanceFor(r: Regel, art: Art): Double = amountInEuro(if (art == Art.KURS) r.e.fbKurs else r.e.fbErtrag, r.e.fbW)
 
     // Currency of the foreign exchange limits (devFreigrenze, devAusnahme): fbW where the data names it, otherwise the currency of the
     // country. Without this rule "200" of the USA, "2.000" of Denmark and "50.000" of Czechia counted as euros.
-    fun devWaehrung(r: Regel): String = if (r.e.fbW != "EUR") r.e.fbW else Regionen.land(r.code).waehrung
+    fun allowanceCurrency(r: Regel): String = if (r.e.fbW != "EUR") r.e.fbW else Regionen.countryOf(r.code).waehrung
 
     // Tax year: if it starts after January 1, the calendar year of the start counts (United Kingdom: 2026 from April 6, 2026).
-    fun jahrVon(ts: Long, r: Regel = aktiv()): Int {
+    fun yearOfMonthIndex(ts: Long, r: Regel = activeOnes()): Int {
         val z = java.time.Instant.ofEpochMilli(ts).atZone(java.time.ZoneId.of("Europe/Berlin"))
         val vorBeginn = z.monthValue < r.e.beginnM || (z.monthValue == r.e.beginnM && z.dayOfMonth < r.e.beginnT)
         return if (vorBeginn) z.year - 1 else z.year
     }
 
     // At the turn of the year allowance and sums are zeroed, without carryforward also the loss pots.
-    fun neuesJahr(state: TaxState, jahr: Int, r: Regel): TaxState = TaxState(
+    fun rollTaxYear(state: TaxState, jahr: Int, r: Regel): TaxState = TaxState(
         year = jahr,
         lossPotStocks = if (r.e.vortrag) state.lossPotStocks else 0.0,
         lossPotGeneral = if (r.e.vortrag) state.lossPotGeneral else 0.0,
     )
 
-    private fun cent(v: Double) = kotlin.math.round(v * 100.0) / 100.0
+    private fun roundCents(v: Double) = kotlin.math.round(v * 100.0) / 100.0
 
     // Books an income or loss. anteil weights a gain by holding period (1 = full rate).
     fun apply(state: TaxState, amount: Double, art: Art, now: Long, r: Regel, anteil: Double = 1.0): Tax.Result {
         var s = Tax.forYear(state, now, r)
         if (!amount.isFinite() || amount == 0.0) return Tax.Result(s, 0.0, amount)
-        if (amount < 0) return verlust(s, -amount, r)
+        if (amount < 0) return bookLoss(s, -amount, r)
         var basis = amount * (if (anteil.isFinite()) max(0.0, anteil) else 1.0)
         if (art == Art.KURS || r.e.verlustErtrag) {
             val a = min(s.lossPotStocks, basis)
@@ -245,14 +245,14 @@ object Steuerland {
             val b = min(s.lossPotGeneral, basis)
             s = s.copy(lossPotGeneral = s.lossPotGeneral - b); basis -= b
         }
-        val frei = max(0.0, freibetrag(r, art) - if (art == Art.KURS) s.allowanceStocks else s.allowanceGeneral)
+        val frei = max(0.0, taxAllowanceFor(r, art) - if (art == Art.KURS) s.allowanceStocks else s.allowanceGeneral)
         val fb = min(frei, basis)
         if (fb > 0.0) {
             s = if (art == Art.KURS) s.copy(allowanceUsed = s.allowanceUsed + fb, allowanceStocks = s.allowanceStocks + fb)
             else s.copy(allowanceUsed = s.allowanceUsed + fb, allowanceGeneral = s.allowanceGeneral + fb)
             basis -= fb
         }
-        val tax = cent(basis * if (art == Art.KURS) r.kursSatz else r.ertragSatz)
+        val tax = roundCents(basis * if (art == Art.KURS) r.kursSatz else r.ertragSatz)
         s = if (art == Art.KURS) s.copy(gainsStocks = s.gainsStocks + amount, taxedStocks = s.taxedStocks + basis, taxPaid = s.taxPaid + tax)
         else s.copy(gainsGeneral = s.gainsGeneral + amount, taxedGeneral = s.taxedGeneral + basis, taxPaid = s.taxPaid + tax)
         return Tax.Result(s, tax, amount - tax)
@@ -260,7 +260,7 @@ object Steuerland {
 
     // A loss first reduces the year's taxed gains (tax comes back), with offsetting against income
     // those too, the rest goes into the pot.
-    private fun verlust(start: TaxState, loss: Double, r: Regel): Tax.Result {
+    private fun bookLoss(start: TaxState, loss: Double, r: Regel): Tax.Result {
         var s = start
         var rest = loss * r.e.verlustAnteil / 100.0
         val u = min(rest, s.taxedStocks)
@@ -270,14 +270,14 @@ object Steuerland {
             ue = min(rest, s.taxedGeneral)
             s = s.copy(taxedGeneral = s.taxedGeneral - ue); rest -= ue
         }
-        val erstattung = min(max(0.0, s.taxPaid), cent(u * r.kursSatz + ue * r.ertragSatz))
+        val erstattung = min(max(0.0, s.taxPaid), roundCents(u * r.kursSatz + ue * r.ertragSatz))
         s = s.copy(taxPaid = s.taxPaid - erstattung)
         if (rest > 0.0) s = s.copy(lossPotStocks = s.lossPotStocks + rest)
         return Tax.Result(s, -erstattung, -loss + erstattung)
     }
 
     // Held longer than monate months: sold after the anniversary of the purchase.
-    internal fun haeltLaenger(kauf: Long, verkauf: Long, monate: Int): Boolean {
+    internal fun isHeldLonger(kauf: Long, verkauf: Long, monate: Int): Boolean {
         val zone = java.time.ZoneId.of("Europe/Berlin")
         val ende = java.time.Instant.ofEpochMilli(kauf).atZone(zone).toLocalDate().plusMonths(monate.toLong())
         return java.time.Instant.ofEpochMilli(verkauf).atZone(zone).toLocalDate().isAfter(ende)
@@ -286,7 +286,7 @@ object Steuerland {
     // Weight of a sale by holding period: tax base divided by the gain. Every used lot counts with its
     // rate in proportion to the country's main rate (kurs): US gains up to 12 months at 37 to 20, Australian ones after
     // 12 months at half, crypto with its own rate or tax-free after the period.
-    fun verkaufsanteil(teile: List<Lot>, preis: Double, gebuehr: Double, gewinn: Double, krypto: Boolean, now: Long, r: Regel): Double {
+    fun saleShare(teile: List<Lot>, preis: Double, gebuehr: Double, gewinn: Double, krypto: Boolean, now: Long, r: Regel): Double {
         val haupt = r.kursSatz
         if (haupt <= 0.0 || gewinn <= 0.0 || teile.isEmpty()) return 1.0
         val menge = teile.sumOf { it.qty }
@@ -298,9 +298,9 @@ object Steuerland {
             val g = l.qty * (preis - l.price) - l.fee - gebuehr * l.qty / menge
             val satz = if (eigenKrypto) {
                 val b = r.e.kryptoSatz?.let { it * r.e.kursAnteil / 10_000.0 } ?: haupt
-                if (r.e.kryptoFrist != null && haeltLaenger(l.ts, now, r.e.kryptoFrist)) 0.0 else b
+                if (r.e.kryptoFrist != null && isHeldLonger(l.ts, now, r.e.kryptoFrist)) 0.0 else b
             } else if (r.e.frist != null) {
-                if (haeltLaenger(l.ts, now, r.e.frist)) haupt * r.e.nachFrist / 100.0
+                if (isHeldLonger(l.ts, now, r.e.frist)) haupt * r.e.nachFrist / 100.0
                 else (r.kursKurz?.let { it * r.e.kursAnteil / 10_000.0 } ?: haupt)
             } else haupt
             summe += g
@@ -310,7 +310,7 @@ object Steuerland {
     }
 
     // Annual flat tax on wealth (Box 3) in euros, for display only; 0 without flat taxation.
-    fun pauschalsteuer(r: Regel, vermoegen: Double): Double {
+    fun flatWealthTax(r: Regel, vermoegen: Double): Double {
         val p = r.e.pauschal ?: return 0.0
         if (!vermoegen.isFinite()) return 0.0
         return max(0.0, vermoegen - p.freibetrag) * p.rendite / 100.0 * p.satz / 100.0

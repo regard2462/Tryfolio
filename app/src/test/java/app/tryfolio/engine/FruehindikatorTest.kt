@@ -13,7 +13,7 @@ import java.time.YearMonth
 class FruehindikatorTest {
 
     @Test
-    fun phasenNachNiveauUndRichtung() {
+    fun phasesByLevelAndDirection() {
         assertEquals(P.AUFSCHWUNG, Fruehindikator.phase(101.0, 100.8))
         assertEquals(P.ABSCHWAECHUNG, Fruehindikator.phase(100.2, 100.5))
         assertEquals(P.ABSCHWUNG, Fruehindikator.phase(99.5, 99.8))
@@ -28,14 +28,14 @@ class FruehindikatorTest {
       "limit":1000,"num_found":3,"offset":0}}"""
 
     @Test
-    fun dbnomicsLesen() {
-        val r = Fruehindikator.lesenDbnomics(dbnomics, setOf("DEU", "CHN", "USA"))!!
+    fun parsesDbnomics() {
+        val r = Fruehindikator.parseDbnomics(dbnomics, setOf("DEU", "CHN", "USA"))!!
         assertEquals(setOf("DEU", "CHN"), r.keys)
         // "NA" is missing, series ascending
         assertEquals(listOf("2026-02", "2026-03", "2026-05"), r["DEU"]!!.map { it.monat })
         assertEquals(100.8381, r["DEU"]!!.last().wert, 1e-9)
         assertEquals(P.ABSCHWUNG, Fruehindikator.phase(r["CHN"]))
-        assertNull(Fruehindikator.lesenDbnomics("{kaputt", setOf("DEU")))
+        assertNull(Fruehindikator.parseDbnomics("{kaputt", setOf("DEU")))
     }
 
     private val fred = "observation_date,DEULOLITOAASTSAM,CHNLOLITOAASTSAM,XYZ\n" +
@@ -43,8 +43,8 @@ class FruehindikatorTest {
         "2026-09-01,101.0065743822700,97.4103470143474,1\n"
 
     @Test
-    fun fredLesen() {
-        val r = Fruehindikator.lesenFred(fred)!!
+    fun parseFredSeries() {
+        val r = Fruehindikator.parseFredByCountry(fred)!!
         assertEquals(setOf("DEU", "CHN"), r.keys)
         assertEquals(3, r["DEU"]!!.size)
         assertEquals("2026-09", r["CHN"]!!.last().monat)
@@ -53,26 +53,26 @@ class FruehindikatorTest {
     }
 
     @Test
-    fun zusammenNimmtDenNeuerenMonat() {
-        val db = Fruehindikator.lesenDbnomics(dbnomics, setOf("DEU", "CHN"))!!
-        val fr = Fruehindikator.lesenFred(fred)!!
-        val z = Fruehindikator.zusammen(db, fr)
+    fun mergeTakesNewerMonth() {
+        val db = Fruehindikator.parseDbnomics(dbnomics, setOf("DEU", "CHN"))!!
+        val fr = Fruehindikator.parseFredByCountry(fred)!!
+        val z = Fruehindikator.joinTogether(db, fr)
         assertEquals("2026-09", z["DEU"]!!.last().monat)
-        assertEquals(YearMonth.of(2026, 9), Fruehindikator.neuesterMonat(z))
-        assertFalse(Fruehindikator.frisch(db, YearMonth.of(2026, 11)))
-        assertTrue(Fruehindikator.frisch(z, YearMonth.of(2026, 11)))
+        assertEquals(YearMonth.of(2026, 9), Fruehindikator.mostRecentMonth(z))
+        assertFalse(Fruehindikator.freshOne(db, YearMonth.of(2026, 11)))
+        assertTrue(Fruehindikator.freshOne(z, YearMonth.of(2026, 11)))
         // Country in only one source is kept
-        assertNotNull(Fruehindikator.zusammen(mapOf("JPN" to listOf(Fruehindikator.Punkt("2026-05", 100.0))), fr)["JPN"])
+        assertNotNull(Fruehindikator.joinTogether(mapOf("JPN" to listOf(Fruehindikator.Punkt("2026-05", 100.0))), fr)["JPN"])
     }
 
     @Test
-    fun anteilImAbschwungZaehltNurAktuelles() {
+    fun downturnShareCountsOnlyCurrent() {
         val d = Fruehindikator.Datensatz(0, mapOf(
             "CHN" to listOf(Fruehindikator.Punkt("2026-08", 97.6), Fruehindikator.Punkt("2026-09", 97.4)),
             "DEU" to listOf(Fruehindikator.Punkt("2026-08", 100.9), Fruehindikator.Punkt("2026-09", 101.0)),
             "RUS" to listOf(Fruehindikator.Punkt("2021-12", 101.0), Fruehindikator.Punkt("2022-01", 103.0)),
         ))
-        val a = Fruehindikator.anteilAbschwung(d, YearMonth.of(2026, 10))
+        val a = Fruehindikator.downturnShare(d, YearMonth.of(2026, 10))
         assertEquals(1, a.abschwung)
         assertEquals(2, a.mitDaten)
     }
@@ -83,20 +83,20 @@ class FruehindikatorTest {
       "dimension":{"geo":{"category":{"index":{"EA20":0,"DE":1,"EL":2}}},"time":{"category":{"index":{"2026-08":0,"2026-09":1,"2026-10":2}}}}}"""
 
     @Test
-    fun esiLesen() {
-        val r = Fruehindikator.lesenEsi(esi)!!
+    fun parsesEsi() {
+        val r = Fruehindikator.parseEsi(esi)!!
         assertEquals(setOf("DE", "GR"), r.keys)
         assertEquals(listOf(91.7, 92.9, 94.2), r["DE"]!!.map { it.wert })
         assertEquals("2026-10", r["GR"]!!.last().monat)
         assertEquals(106.8, r["GR"]!!.last().wert, 1e-9)
-        assertNull(Fruehindikator.lesenEsi("[]"))
+        assertNull(Fruehindikator.parseEsi("[]"))
     }
 
     @Test
-    fun speichernUndLesen() {
+    fun saveAndReadBack() {
         val d = Fruehindikator.Datensatz(5L, mapOf("DEU" to listOf(Fruehindikator.Punkt("2026-09", 101.0))))
-        assertEquals(d, Fruehindikator.lesenGespeichert(Fruehindikator.schreiben(d)))
-        assertTrue(Fruehindikator.veraltet(d, 5L + Fruehindikator.GUELTIG_MS))
-        assertFalse(Fruehindikator.veraltet(d, 6L))
+        assertEquals(d, Fruehindikator.parseStoredState(Fruehindikator.writeOut(d)))
+        assertTrue(Fruehindikator.isOutdated(d, 5L + Fruehindikator.GUELTIG_MS))
+        assertFalse(Fruehindikator.isOutdated(d, 6L))
     }
 }

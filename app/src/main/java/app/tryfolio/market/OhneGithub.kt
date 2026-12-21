@@ -16,27 +16,27 @@ object OhneGithub {
     )
 
     // At most one dot at the end, case does not matter.
-    private fun sauber(host: String): String = host.lowercase().trimEnd('.')
+    private fun sanitized(host: String): String = host.lowercase().trimEnd('.')
 
-    fun gesperrtHost(host: String): Boolean {
-        val h = sauber(host)
+    fun isBlockedHost(host: String): Boolean {
+        val h = sanitized(host)
         return HOSTS.any { h == it || h.endsWith(".$it") }
     }
 
     // The one permitted request: GET on the address of the version check, same spelling as the constant.
-    fun erlaubt(url: HttpUrl, methode: String): Boolean {
+    fun allowed(url: HttpUrl, methode: String): Boolean {
         if (!methode.equals("GET", ignoreCase = true)) return false
         val e = Aktualisierung.QUELLE.toHttpUrlOrNull() ?: return false
-        return url.scheme == e.scheme && sauber(url.host) == sauber(e.host) && url.port == e.port &&
+        return url.scheme == e.scheme && sanitized(url.host) == sanitized(e.host) && url.port == e.port &&
             url.encodedPath == e.encodedPath && url.encodedQuery == null && url.encodedUsername.isEmpty()
     }
 
     // Is the request discarded?
-    fun verworfen(url: HttpUrl, methode: String): Boolean = gesperrtHost(url.host) && !erlaubt(url, methode)
+    fun isDiscarded(url: HttpUrl, methode: String): Boolean = isBlockedHost(url.host) && !allowed(url, methode)
 
     val sperre = Interceptor { chain ->
         val r = chain.request()
-        if (verworfen(r.url, r.method)) throw IOException("request to github host blocked")
+        if (isDiscarded(r.url, r.method)) throw IOException("request to github host blocked")
         chain.proceed(r)
     }
 }

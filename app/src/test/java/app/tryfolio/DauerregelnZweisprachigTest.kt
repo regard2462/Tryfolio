@@ -13,7 +13,7 @@ class DauerregelnZweisprachigTest {
     private val schluessel = Regex(""""([^"\\]+)"\s+to\s""")
 
     // Keys per map (DE or EN) of a file
-    private fun karten(zeilen: List<String>): Map<String, Set<String>> {
+    private fun exportCards(zeilen: List<String>): Map<String, Set<String>> {
         val m = HashMap<String, Set<String>>()
         for (i in zeilen.indices) {
             val k = kopf.find(zeilen[i]) ?: continue
@@ -30,13 +30,13 @@ class DauerregelnZweisprachigTest {
     }
 
     @Test
-    fun deUndEnHabenDieselbenSchluessel() {
-        val dateien = DauerregelnHilfe.alleDateien().filter { it.startsWith("i18n/") }
-        DauerregelnHilfe.pruefeAnzahl("i18n-Dateien", dateien.size, 100)
+    fun germanAndEnglishHaveSameKeys() {
+        val dateien = DauerregelnHilfe.allSourceFiles().filter { it.startsWith("i18n/") }
+        DauerregelnHilfe.checkFindingCount("i18n-Dateien", dateien.size, 100)
         var geprueft = 0
         val fehler = ArrayList<String>()
         for (d in dateien) {
-            val k = karten(DauerregelnHilfe.quelle(d).inhalt.lines())
+            val k = exportCards(DauerregelnHilfe.quelle(d).inhalt.lines())
             val de = k["DE"] ?: continue
             val en = k["EN"] ?: continue
             geprueft++
@@ -46,14 +46,14 @@ class DauerregelnZweisprachigTest {
                 fehler += "$d: nur deutsch ${nurDe.sorted().take(8)}, nur englisch ${nurEn.sorted().take(8)}"
             }
         }
-        DauerregelnHilfe.pruefeAnzahl("Dateien mit DE und EN", geprueft, 80)
+        DauerregelnHilfe.checkFindingCount("Dateien mit DE und EN", geprueft, 80)
         assertTrue("Dauerregel verletzt [zweisprachig]: Jede deutsche Aenderung auch englisch. Schluessel ohne Gegenstueck: $fehler", fehler.isEmpty())
     }
 
     @Test
-    fun suchtestErkenntFehlendenSchluessel() {
+    fun scannerDetectsMissingKey() {
         val q = "private val DE = mapOf(\n    \"a\" to \"x\",\n    \"b\" to \"y\",\n)\nprivate val EN = mapOf(\n    \"a\" to \"x\",\n)\nfun f() = 1\n"
-        val k = karten(q.lines())
+        val k = exportCards(q.lines())
         assertEquals(setOf("a", "b"), k["DE"])
         assertEquals(setOf("a"), k["EN"])
     }

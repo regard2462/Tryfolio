@@ -16,14 +16,14 @@ object Waehrungsschock {
 
     // Shares of a lot per currency (sum 1). Funds with country breakdown etf are resolved by the currency of their countries
     // (DepotStreuung.waehrungen), everything else counts in its trading currency.
-    fun verteilung(symbol: String, handel: String, etf: (String) -> Map<String, Double>?): Map<String, Double> {
-        val roh = DepotStreuung.waehrungen(listOf(Triple(symbol, 1.0, code(handel))), etf)
+    fun distributionOf(symbol: String, handel: String, etf: (String) -> Map<String, Double>?): Map<String, Double> {
+        val roh = DepotStreuung.currencyShares(listOf(Triple(symbol, 1.0, code(handel))), etf)
         val summe = roh.values.sum()
         return if (summe > 0.0) roh.mapValues { it.value / summe } else mapOf(code(handel) to 1.0)
     }
 
     // Share of a breakdown outside the home currency.
-    fun fremdanteil(verteilung: Map<String, Double>, heim: String): Double {
+    fun foreignShare(verteilung: Map<String, Double>, heim: String): Double {
         val summe = verteilung.values.sum()
         if (summe <= 0.0) return 0.0
         val h = code(heim)
@@ -32,16 +32,16 @@ object Waehrungsschock {
 
     // Change of the value of a foreign currency share in home currency (fraction): if the home currency rises by 10 %
     // (schock 0.1), a value in foreign currency is worth 9.09 % less; with schock -0.1 it is worth 11.11 % more.
-    fun umrechnung(schock: Double): Double = 1.0 / (1.0 + schock.coerceAtLeast(-0.95)) - 1.0
+    fun conversionFactor(schock: Double): Double = 1.0 / (1.0 + schock.coerceAtLeast(-0.95)) - 1.0
 
     // Result per lot (movement, share) and the share of foreign currency in the total value.
     class Ergebnis(val bewegung: List<Double>, val fremdanteil: Double)
 
     // werte: value per lot; verteilungen: currency shares per lot (as verteilung).
-    fun rechnen(werte: List<Double>, verteilungen: List<Map<String, Double>>, heim: String, schock: Double): Ergebnis {
+    fun calculateIt(werte: List<Double>, verteilungen: List<Map<String, Double>>, heim: String, schock: Double): Ergebnis {
         require(werte.size == verteilungen.size)
-        val u = umrechnung(schock)
-        val anteile = verteilungen.map { fremdanteil(it, heim) }
+        val u = conversionFactor(schock)
+        val anteile = verteilungen.map { foreignShare(it, heim) }
         val summe = werte.sumOf { it.coerceAtLeast(0.0) }
         val fremd = if (summe > 0.0) werte.indices.sumOf { werte[it].coerceAtLeast(0.0) * anteile[it] } / summe else 0.0
         return Ergebnis(anteile.map { it * u }, fremd)

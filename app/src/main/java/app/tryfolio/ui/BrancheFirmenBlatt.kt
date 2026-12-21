@@ -31,7 +31,7 @@ import app.tryfolio.engine.DamodaranFirmen
 // If the card's number and the list's length differ, a note states both dates.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun BrancheFirmenBlatt(
+internal fun IndustryCompaniesSheet(
     branche: String,
     firmen: List<DamodaranFirmen.Firma>,
     aktuell: Int,
@@ -41,17 +41,17 @@ internal fun BrancheFirmenBlatt(
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = blattZustandHier(),
+        sheetState = localSheetState(),
         containerColor = MaterialTheme.colorScheme.background,
         shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet),
     ) {
-        BrancheFirmenInhalt(branche, firmen, aktuell, abgleich, onOpen, onDismiss)
+        IndustryCompaniesContent(branche, firmen, aktuell, abgleich, onOpen, onDismiss)
     }
 }
 
 // Content of the sheet, separated from the window so that screenshot tests can show it without a sheet
 @Composable
-internal fun BrancheFirmenInhalt(
+internal fun IndustryCompaniesContent(
     branche: String,
     firmen: List<DamodaranFirmen.Firma>,
     aktuell: Int,
@@ -63,13 +63,13 @@ internal fun BrancheFirmenInhalt(
     // With some room above so that the highlighted row does not stick to the top edge. The header with number and date
     // is above the list and does not scroll with it.
     val liste = rememberLazyListState(initialFirstVisibleItemIndex = if (aktuell >= 0) (aktuell - 2).coerceAtLeast(0) else 0)
-    RollstandHalten(liste)
+    KeepScrollPosition(liste)
     Column(modifier.fillMaxWidth()) {
         Kopf(branche, abgleich)
         LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), state = liste, contentPadding = PaddingValues(bottom = 24.dp)) {
             itemsIndexed(firmen, key = { i, _ -> i }, contentType = { _, _ -> "firma" }) { i, f ->
                 val ziel = f.symbol
-                FirmaZeile(
+                CompanyRow(
                     f, i == aktuell,
                     if (ziel == null) null else if (i == aktuell) onDismiss else ({ onOpen(ziel) }),
                 )
@@ -81,15 +81,15 @@ internal fun BrancheFirmenInhalt(
 @Composable
 private fun Kopf(branche: String, a: DamodaranFirmen.Abgleich) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)) {
-        Text(langeText("b.firmen"), style = MaterialTheme.typography.headlineSmall)
+        Text(longViewText("b.firmen"), style = MaterialTheme.typography.headlineSmall)
         Text(branche, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp))
         Text(
-            langeText("b.firmen.zahl", Fmt.num(a.listeZahl.toDouble(), 0), a.listeJahr.toString()),
+            longViewText("b.firmen.zahl", Fmt.num(a.listeZahl.toDouble(), 0), a.listeJahr.toString()),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (!a.gleich) {
             Text(
-                langeText("b.firmen.abw", Fmt.num(a.karteZahl.toDouble(), 0), a.karteJahr.toString(), Fmt.num(a.listeZahl.toDouble(), 0), a.listeJahr.toString()),
+                longViewText("b.firmen.abw", Fmt.num(a.karteZahl.toDouble(), 0), a.karteJahr.toString(), Fmt.num(a.listeZahl.toDouble(), 0), a.listeJahr.toString()),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 2.dp),
             )
@@ -100,7 +100,7 @@ private fun Kopf(branche: String, a: DamodaranFirmen.Abgleich) {
 // Name on the left (wraps, is never cut off), ticker on the right in one line, arrow only for an openable company.
 // The displayed stock has a highlight in the color of its line in the chart and semibold text.
 @Composable
-private fun FirmaZeile(f: DamodaranFirmen.Firma, aktuell: Boolean, onClick: (() -> Unit)?) {
+private fun CompanyRow(f: DamodaranFirmen.Firma, aktuell: Boolean, onClick: (() -> Unit)?) {
     Row(
         Modifier
             .fillMaxWidth()

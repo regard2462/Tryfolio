@@ -40,7 +40,7 @@ import app.tryfolio.AppState
 import app.tryfolio.engine.Eingabegeld
 import app.tryfolio.engine.Einzahlplaene
 import app.tryfolio.i18n.S
-import app.tryfolio.plattform.horizontalScrollMaus
+import app.tryfolio.plattform.horizontalMouseScroll
 
 private enum class TransferStep { CHOOSE, AMOUNT, REVIEW, DONE, PLAN }
 private enum class TransferKind { DEPOSIT, WITHDRAW }
@@ -61,7 +61,7 @@ fun TransferSheet(state: AppState, onDismiss: () -> Unit, initial: String? = nul
     var ezBearbeiten by rememberSaveable { mutableStateOf(false) }
 
     // The amount is typed in the display currency; amount is the euro amount of the booking
-    val amount = Fmt.ausEingabe(parseAmount(input))
+    val amount = Fmt.eurosFromInput(parseAmount(input))
     val withdrawable = state.withdrawable()
     val valid = amount > 0 && amount.isFinite() && (kind == TransferKind.DEPOSIT || amount <= withdrawable + 1e-9)
     fun title(k: TransferKind) = if (k == TransferKind.DEPOSIT) S.deposit else S.withdraw
@@ -77,7 +77,7 @@ fun TransferSheet(state: AppState, onDismiss: () -> Unit, initial: String? = nul
                 TransferStep.CHOOSE -> {
                     Text(S.transfer, style = MaterialTheme.typography.headlineLarge)
                     Text(
-                        S.availableAmount(Fmt.euro(account.cash)),
+                        S.availableAmount(Fmt.parseEuroAmount(account.cash)),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 4.dp, bottom = 20.dp),
@@ -96,11 +96,11 @@ fun TransferSheet(state: AppState, onDismiss: () -> Unit, initial: String? = nul
                         subtitle = when {
                             plan == null -> ""
                             plan.pausiert -> S.paused
-                            else -> S.ezAktiv(Fmt.euro(plan.betrag), S.ezTagWert(plan.tag))
+                            else -> S.ezActive(Fmt.parseEuroAmount(plan.betrag), S.ezDayValue(plan.tag))
                         },
                         icon = Icons.Filled.Autorenew,
                     ) {
-                        input = plan?.betrag?.let { Eingabegeld.alsText(Fmt.zurEingabe(it)) } ?: ""
+                        input = plan?.betrag?.let { Eingabegeld.payloadToText(Fmt.eurosToInput(it)) } ?: ""
                         ezTag = plan?.tag ?: 1
                         ezBearbeiten = plan == null
                         step = TransferStep.PLAN
@@ -109,39 +109,39 @@ fun TransferSheet(state: AppState, onDismiss: () -> Unit, initial: String? = nul
 
                 TransferStep.PLAN -> {
                     val plan = account.einzahlplan
-                    var ezInfo by rememberBlattOffen("TransferSheet:ezInfo#1")
+                    var ezInfo by rememberSheetOpen("TransferSheet:ezInfo#1")
                     Row(Modifier.fillMaxWidth().clickable(role = androidx.compose.ui.semantics.Role.Button) { ezInfo = true }, verticalAlignment = Alignment.CenterVertically) {
                         Text(S.ezTitel, style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
                     }
-                    if (ezInfo) MarktInfoBlatt(S.ezTitel, S.ezText) { ezInfo = false }
+                    if (ezInfo) MarketInfoSheet(S.ezTitel, S.ezText) { ezInfo = false }
                     Spacer(Modifier.height(8.dp))
                     if (plan != null && !ezBearbeiten) {
                         val jetzt = System.currentTimeMillis()
-                        KeyValueRow(S.amount, Fmt.euro(plan.betrag))
-                        KeyValueRow(S.ezTag, S.ezTagWert(plan.tag))
-                        KeyValueRow(S.status, if (plan.pausiert) S.paused else S.ezNaechste(Fmt.date(Einzahlplaene.naechste(plan, jetzt))))
-                        KeyValueRow(S.ezBisher, Fmt.euro(plan.summe))
+                        KeyValueRow(S.amount, Fmt.parseEuroAmount(plan.betrag))
+                        KeyValueRow(S.ezTag, S.ezDayValue(plan.tag))
+                        KeyValueRow(S.status, if (plan.pausiert) S.paused else S.ezNext(Fmt.date(Einzahlplaene.nextAfter(plan, jetzt))))
+                        KeyValueRow(S.ezBisher, Fmt.parseEuroAmount(plan.summe))
                         KeyValueRow(S.ezAnzahl, plan.ausfuehrungen.toString())
                         Spacer(Modifier.height(18.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             FloatingPill(label = if (plan.pausiert) S.resume else S.pause, filled = false, modifier = Modifier.weight(1f)) {
-                                state.einzahlplanPausieren(!plan.pausiert)
+                                state.pauseDepositPlan(!plan.pausiert)
                             }
                             FloatingPill(label = S.change, modifier = Modifier.weight(1f)) { ezBearbeiten = true }
                         }
                         Text(
                             S.ezLoeschen, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.padding(top = 14.dp).textKlick(6.dp) { state.einzahlplanLoeschen(); onDismiss() }.padding(6.dp),
+                            modifier = Modifier.padding(top = 14.dp).textClick(6.dp) { state.deleteDepositPlan(); onDismiss() }.padding(6.dp),
                         )
                     } else {
-                        BetragText(
-                            Fmt.eingabeText(displayAmount(input)), style = MaterialTheme.typography.displayLarge,
+                        AmountText(
+                            Fmt.inputCurrencyText(displayAmount(input)), style = MaterialTheme.typography.displayLarge,
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Text(S.ezTag, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
-                        Row(Modifier.horizontalScrollMaus(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(1, 5, 10, 15, 20, 25, 31).forEach { t -> Chip(S.ezTagWert(t), ezTag == t) { ezTag = t } }
+                        Row(Modifier.horizontalMouseScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(1, 5, 10, 15, 20, 25, 31).forEach { t -> Chip(S.ezDayValue(t), ezTag == t) { ezTag = t } }
                         }
                         Spacer(Modifier.height(12.dp))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -151,14 +151,14 @@ fun TransferSheet(state: AppState, onDismiss: () -> Unit, initial: String? = nul
                                         .clickable { input = java.math.BigDecimal.valueOf(v).stripTrailingZeros().toPlainString() }
                                         .padding(vertical = 10.dp),
                                     contentAlignment = Alignment.Center,
-                                ) { Text(Fmt.rund(v, 0), style = MaterialTheme.typography.labelSmall) }
+                                ) { Text(Fmt.rounded(v, 0), style = MaterialTheme.typography.labelSmall) }
                             }
                         }
                         Spacer(Modifier.height(16.dp))
                         Keypad(allowDecimal = true, onDigit = { input = appendDigit(input, it) }, onBackspace = { input = input.dropLast(1) })
                         Spacer(Modifier.height(18.dp))
                         FloatingPill(label = S.save, enabled = amount > 0 && amount.isFinite(), modifier = Modifier.fillMaxWidth()) {
-                            if (state.einzahlplanSetzen(amount, ezTag)) ezBearbeiten = false
+                            if (state.setDepositPlan(amount, ezTag)) ezBearbeiten = false
                         }
                     }
                 }
@@ -167,14 +167,14 @@ fun TransferSheet(state: AppState, onDismiss: () -> Unit, initial: String? = nul
                     val k = kind ?: TransferKind.DEPOSIT
                     Text(title(k), style = MaterialTheme.typography.headlineLarge)
                     Text(
-                        if (k == TransferKind.DEPOSIT) S.enterAmount else S.availableForWithdrawal(Fmt.euro(withdrawable)),
+                        if (k == TransferKind.DEPOSIT) S.enterAmount else S.availableForWithdrawal(Fmt.parseEuroAmount(withdrawable)),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 4.dp),
                     )
                     Spacer(Modifier.height(28.dp))
-                    BetragText(
-                        Fmt.eingabeText(displayAmount(input)),
+                    AmountText(
+                        Fmt.inputCurrencyText(displayAmount(input)),
                         style = MaterialTheme.typography.displayLarge,
                         modifier = Modifier.fillMaxWidth(),
                         color = if (amount > 0 && !valid) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
@@ -188,18 +188,18 @@ fun TransferSheet(state: AppState, onDismiss: () -> Unit, initial: String? = nul
                     Spacer(Modifier.height(18.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         // Quick selection in round numbers of the display currency; „Alles“ is the whole balance, rounded down
-                        val alles = Fmt.zurEingabe(withdrawable)
+                        val alles = Fmt.eurosToInput(withdrawable)
                         val presets = if (k == TransferKind.DEPOSIT) listOf(100.0, 500.0, 1_000.0, 5_000.0)
                         else listOf(50.0, 100.0, 500.0, alles)
                         presets.filter { it > 0 }.distinct().forEach { v ->
                             val istAlles = k == TransferKind.WITHDRAW && v == alles
                             Box(
                                 Modifier.weight(1f).clip(RoundedCornerShape(Radius.chip)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                                    .clickable { input = Eingabegeld.alsText(v, abrunden = true) }
+                                    .clickable { input = Eingabegeld.payloadToText(v, abrunden = true) }
                                     .padding(vertical = 10.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text(if (istAlles) S.everything else Fmt.rund(v, 0), style = MaterialTheme.typography.labelSmall)
+                                Text(if (istAlles) S.everything else Fmt.rounded(v, 0), style = MaterialTheme.typography.labelSmall)
                             }
                         }
                     }
@@ -212,7 +212,7 @@ fun TransferSheet(state: AppState, onDismiss: () -> Unit, initial: String? = nul
                         Text(
                             S.ezTitel, style = MaterialTheme.typography.titleSmall, color = LocalSignal.current.link,
                             textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth().padding(top = 12.dp).textKlick(8.dp) {
+                            modifier = Modifier.fillMaxWidth().padding(top = 12.dp).textClick(8.dp) {
                                 ezTag = account.einzahlplan?.tag ?: 1
                                 ezBearbeiten = account.einzahlplan == null
                                 step = TransferStep.PLAN
@@ -225,17 +225,17 @@ fun TransferSheet(state: AppState, onDismiss: () -> Unit, initial: String? = nul
                     val k = kind ?: TransferKind.DEPOSIT
                     Text(S.overview, style = MaterialTheme.typography.headlineLarge)
                     Spacer(Modifier.height(18.dp))
-                    Text(Fmt.euro(amount), style = MaterialTheme.typography.displayMedium)
+                    Text(Fmt.parseEuroAmount(amount), style = MaterialTheme.typography.displayMedium)
                     Spacer(Modifier.height(18.dp))
                     KeyValueRow(S.process, title(k))
                     if (k == TransferKind.DEPOSIT) {
                         KeyValueRow(S.from, S.virtualFunds)
                         KeyValueRow(S.to, S.cashAccount)
-                        KeyValueRow(S.availableAfter, Fmt.euro(account.cash + amount))
+                        KeyValueRow(S.availableAfter, Fmt.parseEuroAmount(account.cash + amount))
                     } else {
                         KeyValueRow(S.from, S.cashAccount)
                         KeyValueRow(S.arrival, S.bankDays)
-                        KeyValueRow(S.availableAfter, Fmt.euro(account.cash - amount))
+                        KeyValueRow(S.availableAfter, Fmt.parseEuroAmount(account.cash - amount))
                     }
                     KeyValueRow(S.feeLabel, S.free)
                     error?.let {
@@ -267,7 +267,7 @@ fun TransferSheet(state: AppState, onDismiss: () -> Unit, initial: String? = nul
                         style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
                     )
                     Text(
-                        if (k == TransferKind.DEPOSIT) S.depositAvailableNow(Fmt.euro(amount)) else S.withdrawalArrives(Fmt.euro(amount)),
+                        if (k == TransferKind.DEPOSIT) S.depositAvailableNow(Fmt.parseEuroAmount(amount)) else S.withdrawalArrives(Fmt.parseEuroAmount(amount)),
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                     )

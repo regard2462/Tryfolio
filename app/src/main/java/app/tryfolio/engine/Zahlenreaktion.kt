@@ -38,7 +38,7 @@ object Zahlenreaktion {
     private const val SPRUNG = 2.0
     private val NEW_YORK: ZoneId = ZoneId.of("America/New_York")
 
-    private fun tagVon(t: Long, zone: ZoneId): Long = Instant.ofEpochMilli(t).atZone(zone).toLocalDate().toEpochDay()
+    private fun dayFrom(t: Long, zone: ZoneId): Long = Instant.ofEpochMilli(t).atZone(zone).toLocalDate().toEpochDay()
 
     private fun median(w: List<Double>): Double? {
         if (w.isEmpty()) return null
@@ -46,40 +46,40 @@ object Zahlenreaktion {
         return if (s.size % 2 == 1) s[s.size / 2] else (s[s.size / 2 - 1] + s[s.size / 2]) / 2.0
     }
 
-    private fun schritt(von: Candle, nach: Candle): Double? =
+    private fun stepThrough(von: Candle, nach: Candle): Double? =
         if (von.close > 0 && nach.close > 0) (nach.close / von.close - 1.0) * 100.0 else null
 
     // Volume of the following day more than 10 percent above or below that of the event day decides alone. If both are close to each other
     // (high volume already before the results), what counts is on which day the price opens with the larger gap to the previous close:
     // whoever reports after the market close opens with the gap on the following day.
-    internal fun nachSchluss(davor: Candle, termin: Candle, folge: Candle): Boolean {
+    internal fun reportedAfterClose(davor: Candle, termin: Candle, folge: Candle): Boolean {
         if (folge.volume > termin.volume * 1.1) return true
         if (folge.volume < termin.volume / 1.1) return false
-        fun luecke(vortag: Candle, tag: Candle) = if (vortag.close > 0 && tag.open > 0) abs(tag.open / vortag.close - 1.0) else 0.0
-        val l = luecke(termin, folge)
-        val t = luecke(davor, termin)
+        fun gapIn(vortag: Candle, tag: Candle) = if (vortag.close > 0 && tag.open > 0) abs(tag.open / vortag.close - 1.0) else 0.0
+        val l = gapIn(termin, folge)
+        val t = gapIn(davor, termin)
         return if (l == t) folge.volume > termin.volume else l > t
     }
 
     // Reaction to a results date with a known day. Before the open or during trading the price reacts on the day
     // itself, after the close on the following day; the larger volume of the two days shows this.
-    fun reaktion(kerzen: List<Candle>, tag: Long, zone: ZoneId = NEW_YORK): Reaktion? {
+    fun marketReaction(kerzen: List<Candle>, tag: Long, zone: ZoneId = NEW_YORK): Reaktion? {
         if (kerzen.size < 2) return null
-        val i = kerzen.indexOfFirst { tagVon(it.t, zone) >= tag }
+        val i = kerzen.indexOfFirst { dayFrom(it.t, zone) >= tag }
         if (i < 1) return null
-        if (tagVon(kerzen[i].t, zone) - tag > 3) return null
-        val nach = i + 1 < kerzen.size && kerzen[i].volume > 0 && nachSchluss(kerzen[i - 1], kerzen[i], kerzen[i + 1])
+        if (dayFrom(kerzen[i].t, zone) - tag > 3) return null
+        val nach = i + 1 < kerzen.size && kerzen[i].volume > 0 && reportedAfterClose(kerzen[i - 1], kerzen[i], kerzen[i + 1])
         val a = if (nach) i else i - 1
         val b = if (nach) i + 1 else i
-        val s = schritt(kerzen[a], kerzen[b]) ?: return null
-        return Reaktion(tagVon(kerzen[b].t, zone), s, true)
+        val s = stepThrough(kerzen[a], kerzen[b]) ?: return null
+        return Reaktion(dayFrom(kerzen[b].t, zone), s, true)
     }
 
     // Reaction around an expected day without a known date: the day with the largest volume in the window, if
     // it reaches at least twice the mean volume of the 60 days before.
-    fun sprung(kerzen: List<Candle>, mitte: Long, zone: ZoneId = NEW_YORK, halbe: Int = 20): Reaktion? {
+    fun earningsJump(kerzen: List<Candle>, mitte: Long, zone: ZoneId = NEW_YORK, halbe: Int = 20): Reaktion? {
         if (kerzen.size < 20) return null
-        val tage = kerzen.map { tagVon(it.t, zone) }
+        val tage = kerzen.map { dayFrom(it.t, zone) }
         val idx = tage.indices.filter { tage[it] in (mitte - halbe)..(mitte + halbe) }
         if (idx.isEmpty()) return null
         val i = idx.maxByOrNull { kerzen[it].volume } ?: return null
@@ -87,25 +87,25 @@ object Zahlenreaktion {
         val davor = kerzen.subList(max(0, idx.first() - 60), idx.first()).map { it.volume }.filter { it > 0 }
         val ueblich = median(davor) ?: return null
         if (kerzen[i].volume < SPRUNG * ueblich) return null
-        val s = schritt(kerzen[i - 1], kerzen[i]) ?: return null
+        val s = stepThrough(kerzen[i - 1], kerzen[i]) ?: return null
         return Reaktion(tage[i], s, false)
     }
 
     // The last reactions, newest first. exakt: days since 1970 of the known dates, quartalsenden: days
     // since 1970 of the quarter ends (the results come about five weeks later). Older dates are searched backwards at
     // quarterly intervals.
-    fun reaktionen(
+    fun earningsReactions(
         kerzen: List<Candle>, exakt: List<Long>, quartalsenden: List<Long> = emptyList(), zone: ZoneId = NEW_YORK, anzahl: Int = ANZAHL,
     ): List<Reaktion> {
         if (kerzen.size < 20) return emptyList()
         val aus = ArrayList<Reaktion>()
-        fun nah(tag: Long) = aus.any { abs(it.tag - tag) <= 40 }
-        exakt.sortedDescending().forEach { t -> reaktion(kerzen, t, zone)?.let { r -> if (!nah(r.tag)) aus += r } }
+        fun nearestValue(tag: Long) = aus.any { abs(it.tag - tag) <= 40 }
+        exakt.sortedDescending().forEach { t -> marketReaction(kerzen, t, zone)?.let { r -> if (!nearestValue(r.tag)) aus += r } }
         val erwartet = ArrayList<Long>()
         quartalsenden.sortedDescending().forEach { e -> erwartet += e + 35 }
         // Backwards at quarterly intervals from the oldest known date
         var aeltester = (exakt + erwartet).minOrNull()
-        val ersterTag = tagVon(kerzen.first().t, zone)
+        val ersterTag = dayFrom(kerzen.first().t, zone)
         while (aeltester != null && erwartet.size + exakt.size < anzahl + 2) {
             aeltester -= 91
             if (aeltester < ersterTag + 30) break
@@ -113,28 +113,28 @@ object Zahlenreaktion {
         }
         erwartet.sortedDescending().forEach { c ->
             if (aus.size >= anzahl) return@forEach
-            if (!nah(c)) sprung(kerzen, c, zone)?.let { r -> if (!nah(r.tag)) aus += r }
+            if (!nearestValue(c)) earningsJump(kerzen, c, zone)?.let { r -> if (!nearestValue(r.tag)) aus += r }
         }
         return aus.sortedByDescending { it.tag }.take(anzahl)
     }
 
     // Usual move: median of the amounts of the last reactions; ohneTag leaves out the reaction of this date
     // (days since 1970 of the date, three days of leeway). Below MIN_TERMINE dates no figure.
-    fun ueblich(r: List<Reaktion>, ohneTag: Long? = null, anzahl: Int = ANZAHL): Double? {
+    fun typicalReaction(r: List<Reaktion>, ohneTag: Long? = null, anzahl: Int = ANZAHL): Double? {
         val w = r.filter { ohneTag == null || abs(it.tag - ohneTag) > 3 }.sortedByDescending { it.tag }.take(anzahl)
         if (w.size < MIN_TERMINE) return null
         return median(w.map { abs(it.schritt) })
     }
 
     // Actual move for a date: the reaction on the event day or the day after (up to three days).
-    fun tatsaechlich(r: List<Reaktion>, termin: Long): Double? =
+    fun actualReaction(r: List<Reaktion>, termin: Long): Double? =
         r.filter { it.tag - termin in 0..3 }.minByOrNull { it.tag }?.schritt
 
     // Expected move: straddle (call plus put at the strike at the price, each the mid of bid and ask, otherwise
     // last price) of the first expiry that still contains the reaction, divided by the price. Without usable
     // prices from implied volatility: 0.8 times IV times square root of the term in years.
     // ab: first permissible expiry day (days since 1970), for results after the close the day after the date.
-    fun erwartet(kurs: Double, kontrakte: List<Kontrakt>, ab: Long, jetztS: Long): Erwartet? {
+    fun expectedOnes(kurs: Double, kontrakte: List<Kontrakt>, ab: Long, jetztS: Long): Erwartet? {
         if (kurs <= 0 || kontrakte.isEmpty()) return null
         val verfall = kontrakte.map { it.verfall }.distinct().sorted().firstOrNull { it / TAG_S >= ab } ?: return null
         if (verfall / TAG_S - ab > MAX_ABSTAND_TAGE) return null
@@ -152,18 +152,18 @@ object Zahlenreaktion {
     }
 
     // Surprise in percent of the expected; null if the expectation is zero.
-    fun ueberraschung(ist: Double?, erwartet: Double?): Double? = Gewinnueberraschung.abweichung(ist, erwartet)
+    fun surpriseOf(ist: Double?, erwartet: Double?): Double? = Gewinnueberraschung.deviationFromEstimate(ist, erwartet)
 
     // Factor of actual to expected; null without both.
-    fun verhaeltnis(tatsaechlich: Double?, erwartet: Double?): Double? =
+    fun ratioOf(tatsaechlich: Double?, erwartet: Double?): Double? =
         if (tatsaechlich == null || erwartet == null || erwartet <= 0.0) null else abs(tatsaechlich) / erwartet
 
-    fun einordnen(
+    fun classify(
         termin: Long, erwartet: Erwartet?, reaktionen: List<Reaktion>, vergangen: Boolean,
     ): Einordnung = Einordnung(
         erwartet = erwartet,
-        ueblich = ueblich(reaktionen, ohneTag = if (vergangen) termin else null),
-        tatsaechlich = if (vergangen) tatsaechlich(reaktionen, termin) else null,
+        ueblich = typicalReaction(reaktionen, ohneTag = if (vergangen) termin else null),
+        tatsaechlich = if (vergangen) actualReaction(reaktionen, termin) else null,
         reaktionen = reaktionen,
     )
 }

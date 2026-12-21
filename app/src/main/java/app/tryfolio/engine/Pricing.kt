@@ -102,7 +102,7 @@ object Pricing {
         if (spot <= 0.0) return 0.0
         return when {
             d.kind.isKnockout -> {
-                if (isKnockedOut(d, spot, fx)) restwert(d, spot, fx)
+                if (isKnockedOut(d, spot, fx)) residualValue(d, spot, fx)
                 else {
                     val k = strikeEur(d, fx)
                     val inner = if (d.kind == DerivativeKind.KO_LONG) spot - k else k - spot
@@ -132,7 +132,7 @@ object Pricing {
     }
 
     // Whether the day low (long) or day high (short) touched the barrier, even if the last price is above it again.
-    fun tagesKnockout(d: Derivative, dayLow: Double, dayHigh: Double, fx: Double = 1.0): Boolean = when (d.kind) {
+    fun knockedOutToday(d: Derivative, dayLow: Double, dayHigh: Double, fx: Double = 1.0): Boolean = when (d.kind) {
         DerivativeKind.KO_LONG -> dayLow > 0 && dayLow <= barrierEur(d, fx)
         DerivativeKind.KO_SHORT -> dayHigh > 0 && dayHigh >= barrierEur(d, fx)
         else -> false
@@ -140,7 +140,7 @@ object Pricing {
 
     // Residual value of a mini future after the stop-loss: intrinsic value at the stop-loss price, at most at the barrier.
     // On a price gap through the strike only the minimum value remains.
-    fun restwert(d: Derivative, spot: Double, fx: Double = 1.0): Double {
+    fun residualValue(d: Derivative, spot: Double, fx: Double = 1.0): Double {
         val b = barrierEur(d, fx)
         val kurs = when (d.kind) {
             DerivativeKind.KO_LONG -> kotlin.math.min(spot, b)
@@ -156,7 +156,7 @@ object Pricing {
         val ref = if (d.factorRef > 0) d.factorRef else spot
         val base = if (d.factorPrice > 0) d.factorPrice else 1.0
         val ret = spot / ref - 1.0
-        return max(MIN_PRICE, base * hebel(d.factor, ret))
+        return max(MIN_PRICE, base * leverageOf(d.factor, ret))
     }
 
     // Residual value after a reset: if the level falls by 85 % or more in one day, 15 % remain.
@@ -166,11 +166,11 @@ object Pricing {
     const val FAKTOR_GEBUEHR = 0.005
 
     // Leverage on the return since the reference price, with reset. Applies equally to live price and history.
-    fun hebel(factor: Double, ret: Double): Double = max(RESET_REST, 1.0 + factor * ret)
+    fun leverageOf(factor: Double, ret: Double): Double = max(RESET_REST, 1.0 + factor * ret)
 
     // Carry-forward per day: long pays interest on the borrowed part (factor - 1), short receives interest on the stake
     // and short sale proceeds (factor + 1). Both pay the fee.
-    fun finanzierungJeTag(factor: Double, rate: Double): Double {
+    fun dailyFinancing(factor: Double, rate: Double): Double {
         val zins = if (factor > 0) -(factor - 1.0) * rate else (abs(factor) + 1.0) * rate
         return 1.0 + (zins - FAKTOR_GEBUEHR) / 365.0
     }
@@ -185,8 +185,8 @@ object Pricing {
         val levered = d.factor * ret
         val resetNeeded = levered <= -0.85
         if (!resetNeeded && !dayChanged) return d
-        var p = max(MIN_PRICE, base * hebel(d.factor, ret))
-        if (dayChanged) p = max(MIN_PRICE, p * finanzierungJeTag(d.factor, rate))
+        var p = max(MIN_PRICE, base * leverageOf(d.factor, ret))
+        if (dayChanged) p = max(MIN_PRICE, p * dailyFinancing(d.factor, rate))
         return d.copy(factorPrice = p, factorRef = spot)
     }
 

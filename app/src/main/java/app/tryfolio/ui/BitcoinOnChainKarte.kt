@@ -17,7 +17,7 @@ internal val MEMPOOL_QUELLE = QuelleLink(MempoolSpaceApi.QUELLE_NAME, MempoolSpa
 
 private fun btcText(de: String, en: String): String = if (I18n.lang == Lang.DE) de else en
 
-private fun bitcoinOnChainModell(d: MempoolSpaceApi.BitcoinOnChain, gross: Boolean): ListenModell? {
+private fun bitcoinOnChainModel(d: MempoolSpaceApi.BitcoinOnChain, gross: Boolean): ListenModell? {
     if (!d.vorhanden) return null
     val kernTeile = buildList {
         d.gebuehren?.let { g ->
@@ -128,24 +128,24 @@ private fun bitcoinOnChainModell(d: MempoolSpaceApi.BitcoinOnChain, gross: Boole
 
 // On the Bitcoin security page in the background section.
 @Composable
-internal fun BitcoinOnChainKarte(symbol: String, merker: SeitenMerker?) {
-    if (!MempoolSpaceApi.istBitcoin(symbol)) return
-    var daten by gemerkt<MempoolSpaceApi.BitcoinOnChain?>(merker, "kybtc/$symbol/daten") { null }
-    var geladen by gemerkt(merker, "kybtc/$symbol/geladen") { false }
+internal fun BitcoinOnChainCard(symbol: String, merker: SeitenMerker?) {
+    if (!MempoolSpaceApi.isBitcoin(symbol)) return
+    var daten by remembered<MempoolSpaceApi.BitcoinOnChain?>(merker, "kybtc/$symbol/daten") { null }
+    var geladen by remembered(merker, "kybtc/$symbol/geladen") { false }
     LaunchedEffect(symbol) {
         if (geladen) return@LaunchedEffect
-        daten = withContext(Dispatchers.IO) { MempoolSpaceApi.laden() }
+        daten = withContext(Dispatchers.IO) { MempoolSpaceApi.loadFrom() }
         geladen = true
     }
     val d = daten
-    if (d != null && d.vorhanden) QuellenMelden(MEMPOOL_QUELLE)
-    val modell = remember(d, I18n.lang) { d?.let { bitcoinOnChainModell(it, gross = true) } }
-    ModellAusgabe(merker, "kybtc", modell)
+    if (d != null && d.vorhanden) ReportSources(MEMPOOL_QUELLE)
+    val modell = remember(d, I18n.lang) { d?.let { bitcoinOnChainModel(it, gross = true) } }
+    ModelOutput(merker, "kybtc", modell)
 }
 
 // In the discover crypto area next to stablecoins and TVL.
 @Composable
-internal fun BitcoinOnChainMarktKarte(daten: MempoolSpaceApi.BitcoinOnChain) {
-    val modell = remember(daten, I18n.lang) { bitcoinOnChainModell(daten, gross = false) }
-    ModellSpalte(modell, "kybtc")
+internal fun BitcoinOnChainMarketCard(daten: MempoolSpaceApi.BitcoinOnChain) {
+    val modell = remember(daten, I18n.lang) { bitcoinOnChainModel(daten, gross = false) }
+    ModelColumn(modell, "kybtc")
 }

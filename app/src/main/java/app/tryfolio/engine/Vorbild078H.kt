@@ -16,15 +16,15 @@ object Beitraege {
     }
 
     // Bring shares to a sum of 1 (index weight by market value); securities without weight stay 0.
-    fun normiert(gewichte: List<Double>): List<Double> {
+    fun normalizedWeights(gewichte: List<Double>): List<Double> {
         val s = gewichte.filter { it > 0 && it.isFinite() }.sum()
         return if (s <= 0) gewichte.map { 0.0 } else gewichte.map { if (it > 0 && it.isFinite()) it / s else 0.0 }
     }
 
-    fun summe(l: List<Eintrag>): Double = l.sumOf { it.beitrag }
+    fun totalOf(l: List<Eintrag>): Double = l.sumOf { it.beitrag }
 
     // The entries with the largest amount of the contribution, of which at most n per direction, sorted by contribution.
-    fun groesste(l: List<Eintrag>, n: Int): List<Eintrag> {
+    fun largestSegments(l: List<Eintrag>, n: Int): List<Eintrag> {
         val plus = l.filter { it.beitrag > 0 }.sortedByDescending { it.beitrag }.take(n)
         val minus = l.filter { it.beitrag < 0 }.sortedBy { it.beitrag }.take(n)
         return (plus + minus).sortedByDescending { it.beitrag }
@@ -38,7 +38,7 @@ object Beitraege {
         "^OMXH25" to "OMXH25", "OBX.OL" to "OBX", "^N225" to "NIKKEI225",
     )
 
-    fun indexSchluessel(symbol: String): String? = INDEX[symbol.uppercase()]
+    fun indexKey(symbol: String): String? = INDEX[symbol.uppercase()]
 }
 
 object Risikokennzahlen {
@@ -47,7 +47,7 @@ object Risikokennzahlen {
     // From daily closing prices (oldest first) of the last up to 252 trading days: volatility as standard deviation of the
     // logarithmic daily returns times square root of 252, in percent; largest drawdown from the high to the following low in
     // percent (negative). Null with fewer than 30 prices.
-    fun berechne(schluss: List<Double>): Ergebnis? {
+    fun computeFrom(schluss: List<Double>): Ergebnis? {
         val k = schluss.filter { it > 0 && it.isFinite() }.takeLast(253)
         if (k.size < 30) return null
         val r = (1 until k.size).map { ln(k[it] / k[it - 1]) }
@@ -77,7 +77,7 @@ object KurszielLage {
     }
 
     // Null without a valid range or price.
-    fun lage(kurs: Double, tief: Double, hoch: Double, median: Double?): Lage? {
+    fun situationOf(kurs: Double, tief: Double, hoch: Double, median: Double?): Lage? {
         if (kurs <= 0 || tief <= 0 || hoch < tief || !kurs.isFinite()) return null
         val alle = listOfNotNull(kurs, tief, hoch, median?.takeIf { it > 0 })
         val von = alle.min()
@@ -87,7 +87,7 @@ object KurszielLage {
     }
 
     // Upgrades and downgrades within the last tage days.
-    fun stufen(urteile: List<Analystenbilanz.Urteil>, jetzt: Long, tage: Int): Pair<Int, Int> {
+    fun levelsOf(urteile: List<Analystenbilanz.Urteil>, jetzt: Long, tage: Int): Pair<Int, Int> {
         val ab = jetzt - tage * 86_400_000L
         val l = urteile.filter { it.zeit >= ab }
         return l.count { it.aktion == "up" } to l.count { it.aktion == "down" }
@@ -98,7 +98,7 @@ object Abweichung {
     // Number and suffix from a figure such as „3.2%“, „$1.2B“, „-0.5%“, „250K“, „(0.3)%“; thousands separator comma.
     private val ZAHL = Regex("^\\(?([-+]?)\\$?([-+]?[0-9][0-9,]*\\.?[0-9]*)\\)?\\s*(.*)$")
 
-    private fun lesen(s: String): Pair<Double, String>? {
+    private fun readFrom(s: String): Pair<Double, String>? {
         val m = ZAHL.find(s.trim()) ?: return null
         val z = (m.groupValues[1] + m.groupValues[2]).replace(",", "").toDoubleOrNull() ?: return null
         return z to m.groupValues[3].trim()
@@ -110,15 +110,15 @@ object Abweichung {
 
     fun diff(ist: String?, erwartet: String?): Diff? {
         if (ist == null || erwartet == null) return null
-        val a = lesen(ist) ?: return null
-        val b = lesen(erwartet) ?: return null
+        val a = readFrom(ist) ?: return null
+        val b = readFrom(erwartet) ?: return null
         if (a.second != b.second) return null
-        val stellen = maxOf(stellen(ist), stellen(erwartet))
+        val stellen = maxOf(placesOf(ist), placesOf(erwartet))
         val d = a.first - b.first
         return Diff(if (abs(d) < 10.0.pow(-stellen) / 2) 0.0 else d, a.second, stellen)
     }
 
-    private fun stellen(s: String): Int {
+    private fun placesOf(s: String): Int {
         val z = ZAHL.find(s.trim())?.groupValues?.get(2) ?: return 0
         return if ('.' in z) z.substringAfter('.').length else 0
     }
@@ -128,7 +128,7 @@ object WatchBreite {
     data class Ergebnis(val steigen: Int, val fallen: Int, val gleich: Int, val mittel: Double?)
 
     // From the daily changes in percent (null = no price): how many rise, fall, stay, and the simple mean.
-    fun berechne(aenderungen: List<Double?>): Ergebnis {
+    fun computeFrom(aenderungen: List<Double?>): Ergebnis {
         val w = aenderungen.filterNotNull().filter { it.isFinite() }
         return Ergebnis(w.count { it > 0.005 }, w.count { it < -0.005 }, w.count { it in -0.005..0.005 }, w.takeIf { it.isNotEmpty() }?.average())
     }
@@ -137,7 +137,7 @@ object WatchBreite {
 object Paare {
     // Pairs from the first four candidates (sorted by market value), two neighbouring ones each and the two largest:
     // for four candidates a,b,c,d the pairs a-b, c-d, a-c. At most three pairs.
-    fun bilden(kandidaten: List<String>): List<Pair<String, String>> {
+    fun buildPairs(kandidaten: List<String>): List<Pair<String, String>> {
         val k = kandidaten.distinct().take(4)
         return buildList {
             if (k.size >= 2) add(k[0] to k[1])
@@ -151,5 +151,5 @@ object InsiderFuehrung {
     // Management roles: executive board and other managers, without supervisory board and major shareholders.
     val ROLLEN: Set<InsiderTrend.Rolle> = setOf(InsiderTrend.Rolle.SPITZE, InsiderTrend.Rolle.FUEHRUNG)
 
-    fun aktiv(rollen: Set<InsiderTrend.Rolle>): Boolean = rollen == ROLLEN
+    fun activeOnes(rollen: Set<InsiderTrend.Rolle>): Boolean = rollen == ROLLEN
 }

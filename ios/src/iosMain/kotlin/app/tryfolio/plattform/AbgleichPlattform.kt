@@ -8,8 +8,8 @@ import app.tryfolio.engine.AbgleichOrdner
 object AbgleichPlattform {
     val verfuegbar: Boolean = false
 
-    fun oeffnen(verweis: String): AbgleichOrdner? = null
+    fun openResource(verweis: String): AbgleichOrdner? = null
 }
 
 @Composable
-fun rememberAbgleichOrdnerWahl(fertig: (verweis: String, anzeige: String) -> Unit): () -> Unit = {}
+fun rememberSyncFolderPicker(fertig: (verweis: String, anzeige: String) -> Unit): () -> Unit = {}

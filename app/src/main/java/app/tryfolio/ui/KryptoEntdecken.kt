@@ -44,19 +44,19 @@ import app.tryfolio.engine.Suchgruppen.KryptoListe
 import app.tryfolio.engine.Suchgruppen.KryptoZeile
 import app.tryfolio.i18n.S
 import app.tryfolio.market.Catalog
-import app.tryfolio.plattform.horizontalScrollMaus
-import app.tryfolio.plattform.mausWischen
+import app.tryfolio.plattform.horizontalMouseScroll
+import app.tryfolio.plattform.mouseSwipe
 import kotlin.math.abs
 
 const val KRYPTO_ROUTE = "discover/krypto"
 
 // Cryptocurrencies of the search: those of the catalogue, then the maintained extra list (ticker, name).
-fun kryptoWerte(d: Catalog.Data?): List<Pair<String, String>> =
+fun cryptoAssets(d: Catalog.Data?): List<Pair<String, String>> =
     (d?.basiswerte.orEmpty().filter { it.k == "KRYPTO" }.map { it.s to it.nameDe } + Suchgruppen.KRYPTO.map { it.symbol to it.de }).distinctBy { it.first }
 
 // Row for the lists from the price; for crypto the price source already reports the volume of the last 24 hours in the
 // trading currency, here euros.
-internal fun kryptoZeile(symbol: String, name: String, q: Quote?, woche: Double?): KryptoZeile =
+internal fun cryptoRowFor(symbol: String, name: String, q: Quote?, woche: Double?): KryptoZeile =
     if (q == null || q.price <= 0) KryptoZeile(symbol, name, woche = woche)
     else KryptoZeile(
         symbol, name, kurs = q.price, tag = q.changePct.takeIf { q.prevClose > 0 }, woche = woche,
@@ -67,9 +67,9 @@ internal fun kryptoZeile(symbol: String, name: String, q: Quote?, woche: Double?
 // 52-week high), each page with sentiment and Bitcoin share as header and the list, narrowable to a category. All figures come from the securities' prices
 // and the sentiment barometer, which the app loads anyway.
 @Composable
-fun KryptoEntdeckenPage(state: AppState, onBack: () -> Unit, onOpen: (String) -> Unit, oeffnen: (String) -> Unit = {}) {
+fun CryptoDiscoverPage(state: AppState, onBack: () -> Unit, onOpen: (String) -> Unit, oeffnen: (String) -> Unit = {}) {
     val catalog = rememberCatalog()
-    val werte = remember(catalog) { kryptoWerte(catalog) }
+    val werte = remember(catalog) { cryptoAssets(catalog) }
     val symbole = remember(werte) { werte.map { it.first } }
     val quotes = rememberSnapshot(state, symbole)
     // The lists are pages with a swipeable pill as for commodities and currencies (0.80)
@@ -85,36 +85,36 @@ fun KryptoEntdeckenPage(state: AppState, onBack: () -> Unit, onOpen: (String) ->
     // Weekly values only once the week is selected
     var woche by remember { mutableStateOf<Map<String, Double>?>(null) }
     LaunchedEffect(wochenweise, symbole) {
-        if (wochenweise && woche == null && symbole.isNotEmpty()) woche = runCatching { ZeitraumKurse.aenderungen(state, symbole, 7) }.getOrDefault(emptyMap())
+        if (wochenweise && woche == null && symbole.isNotEmpty()) woche = runCatching { ZeitraumKurse.changesOf(state, symbole, 7) }.getOrDefault(emptyMap())
     }
     var stimmung by remember { mutableStateOf<Stimmungsbarometer.Barometer?>(null) }
-    LaunchedEffect(Unit) { stimmung = runCatching { state.stimmungen().krypto }.getOrNull() }
+    LaunchedEffect(Unit) { stimmung = runCatching { state.marketMoods().krypto }.getOrNull() }
     // Stablecoin circulating supply and capital locked in DeFi (0.78)
     var markt by remember { mutableStateOf<KryptoMarkt?>(null) }
-    LaunchedEffect(Unit) { markt = kryptoMarktLaden(state) }
+    LaunchedEffect(Unit) { markt = loadCryptoMarket(state) }
     // Bitcoin on-chain data via mempool.space
     var btcOnChain by remember { mutableStateOf<app.tryfolio.market.MempoolSpaceApi.BitcoinOnChain?>(null) }
-    LaunchedEffect(Unit) { btcOnChain = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.tryfolio.market.MempoolSpaceApi.laden() } }
+    LaunchedEffect(Unit) { btcOnChain = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.tryfolio.market.MempoolSpaceApi.loadFrom() } }
 
-    val zeilen = remember(werte, quotes, woche) { werte.map { (s, n) -> kryptoZeile(s, n, quotes[s], woche?.get(s)) } }
+    val zeilen = remember(werte, quotes, woche) { werte.map { (s, n) -> cryptoRowFor(s, n, quotes[s], woche?.get(s)) } }
     val kategorien = remember(zeilen) { Suchgruppen.KRYPTO_KATEGORIEN.filter { k -> zeilen.any { it.kategorie == k } } }
-    val anteil = remember(zeilen) { Suchgruppen.bitcoinAnteil(zeilen) }
+    val anteil = remember(zeilen) { Suchgruppen.bitcoinDominance(zeilen) }
 
     val dismiss = rememberSwipeDownDismiss(onBack)
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
         .sheetDismiss(dismiss) { listen.getOrNull(pager.currentPage)?.canScrollBackward != true }) {
         DiscoverTitle(S.crypto, null, onBack)
-        MitlaufendeReiter(
-            anzahl = arten.size, pager = pager, titel = { i -> S.kyListe(arten[i].name) },
+        TrackingTabs(
+            anzahl = arten.size, pager = pager, titel = { i -> S.kyList(arten[i].name) },
             modifier = Modifier.padding(vertical = 12.dp),
         ) { i -> scope.launch { pager.animateScrollToPage(i) } }
         HorizontalPager(
             state = pager, beyondViewportPageCount = 1, verticalAlignment = Alignment.Top,
-            modifier = Modifier.fillMaxWidth().weight(1f).mausWischen(pager),
+            modifier = Modifier.fillMaxWidth().weight(1f).mouseSwipe(pager),
         ) { seite ->
         val art = arten[seite]
         val mitZeitraum = art == KryptoListe.GEWINNER || art == KryptoListe.VERLIERER
-        val gezeigt = remember(zeilen, art, wochenweise, kategorie) { Suchgruppen.kryptoListe(zeilen, art, wochenweise && mitZeitraum, kategorie) }
+        val gezeigt = remember(zeilen, art, wochenweise, kategorie) { Suchgruppen.cryptoList(zeilen, art, wochenweise && mitZeitraum, kategorie) }
         val laedt = quotes.isEmpty() || (mitZeitraum && wochenweise && woche == null)
         LazyColumn(Modifier.fillMaxSize(), state = listen[seite]) {
             stimmung?.let { b ->
@@ -127,32 +127,32 @@ fun KryptoEntdeckenPage(state: AppState, onBack: () -> Unit, onOpen: (String) ->
                         Stimmungsbarometer.Stufe.GIER, Stimmungsbarometer.Stufe.EXTREME_GIER -> sig.up
                     }
                     Column {
-                        KeyValueRow(S.sbKrypto, S.sbStufe(b.stufe.ordinal) + "\u00A0" + Fmt.num(b.wert, 0), valueColor = farbe, onClick = { oeffnen("$MAERKTE_ROUTE/stimmung") })
-                        StimmungsLeiste(b.wert)
+                        KeyValueRow(S.sbKrypto, S.sbLevel(b.stufe.ordinal) + "\u00A0" + Fmt.num(b.wert, 0), valueColor = farbe, onClick = { oeffnen("$MAERKTE_ROUTE/stimmung") })
+                        SentimentBar(b.wert)
                     }
                 }
             }
             anteil?.let { (prozent, anzahl) ->
-                item(key = "anteil") { KeyValueRow(S.kyBitcoinAnteil, Fmt.pct(prozent, 1), hint = S.kyBitcoinAnteilHinweis(anzahl)) }
+                item(key = "anteil") { KeyValueRow(S.kyBitcoinAnteil, Fmt.pct(prozent, 1), hint = S.kyBitcoinShareNote(anzahl)) }
             }
-            markt?.takeIf { it.vorhanden }?.let { m -> item(key = "markt") { KryptoMarktKarten(m) } }
-            btcOnChain?.takeIf { it.vorhanden }?.let { b -> item(key = "btc-onchain") { BitcoinOnChainMarktKarte(b) } }
+            markt?.takeIf { it.vorhanden }?.let { m -> item(key = "markt") { CryptoMarketCards(m) } }
+            btcOnChain?.takeIf { it.vorhanden }?.let { b -> item(key = "btc-onchain") { BitcoinOnChainMarketCard(b) } }
             if (mitZeitraum) item(key = "zeitraum") {
-                PillenZeile {
+                PillRow {
                     FilterChipPill(S.kyTag, selected = !wochenweise, dropdown = false) { wochenweise = false }
                     FilterChipPill(S.kyWoche, selected = wochenweise, dropdown = false) { wochenweise = true }
                 }
             }
             if (kategorien.size > 1) item(key = "kategorien") {
-                PillenZeile {
+                PillRow {
                     kategorien.forEach { k ->
-                        FilterChipPill(S.suGruppe(k), selected = k == kategorie, dropdown = false) { kategorie = if (k == kategorie) "" else k }
+                        FilterChipPill(S.suGroup(k), selected = k == kategorie, dropdown = false) { kategorie = if (k == kategorie) "" else k }
                     }
                 }
             }
             item(key = "titel") {
                 Text(
-                    S.kyListeTitel(art.name, wochenweise && mitZeitraum), style = MaterialTheme.typography.titleMedium,
+                    S.kyListTitle(art.name, wochenweise && mitZeitraum), style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.padding(horizontal = 20.dp).padding(top = 14.dp, bottom = 6.dp),
                 )
             }
@@ -175,7 +175,7 @@ fun KryptoEntdeckenPage(state: AppState, onBack: () -> Unit, onOpen: (String) ->
                 val unterzeile = when (art) {
                     KryptoListe.MARKTWERT -> Fmt.compactMoney(z.marktwert)
                     KryptoListe.UMSATZ -> Fmt.compactMoney(z.umsatz)
-                    else -> z.kategorie.takeIf { it.isNotEmpty() }?.let { S.suGruppe(it) }
+                    else -> z.kategorie.takeIf { it.isNotEmpty() }?.let { S.suGroup(it) }
                 }
                 val hoch = z.unterHoch
                 if (art == KryptoListe.HOCH && hoch != null) AssetRow(
@@ -187,7 +187,7 @@ fun KryptoEntdeckenPage(state: AppState, onBack: () -> Unit, onOpen: (String) ->
                 )
             }
             item(key = "quellen") {
-                QuellenAnhang(listOfNotNull(
+                SourcesAppendix(listOfNotNull(
                     stimmung?.let { QuelleLink("alternative.me", Stimmungsbarometer.KRYPTO_SEITE) },
                     LLAMA_QUELLE.takeIf { markt?.vorhanden == true },
                     MEMPOOL_QUELLE.takeIf { btcOnChain?.vorhanden == true },
@@ -201,9 +201,9 @@ fun KryptoEntdeckenPage(state: AppState, onBack: () -> Unit, onOpen: (String) ->
 
 // Horizontally scrolling row with selection pills, as on the filter page.
 @Composable
-private fun PillenZeile(inhalt: @Composable () -> Unit) {
+private fun PillRow(inhalt: @Composable () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().horizontalScrollMaus(rememberScrollState()).padding(horizontal = 20.dp, vertical = 6.dp),
+        Modifier.fillMaxWidth().horizontalMouseScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) { inhalt() }
@@ -211,7 +211,7 @@ private fun PillenZeile(inhalt: @Composable () -> Unit) {
 
 // Scale from 0 (fear) to 100 (greed) in five steps as for the markets' sentiment barometer, the dot shows the value.
 @Composable
-private fun StimmungsLeiste(wert: Double) {
+private fun SentimentBar(wert: Double) {
     val sig = LocalSignal.current
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     val punkt = MaterialTheme.colorScheme.onSurface

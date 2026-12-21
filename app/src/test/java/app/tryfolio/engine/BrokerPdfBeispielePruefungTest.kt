@@ -13,7 +13,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
 
-// Local only: checks BrokerPdfImport.lesenAlle (and parseText) against sample texts and expected values that lie outside the repo
+// Local only: checks BrokerPdfImport.parseAllStatements (and parseText) against sample texts and expected values that lie outside the repo
 // (folder importpruef in the build directory). If the folder is missing, the test is skipped. The repo contains no third-party content.
 // The expectation file erwartung.json contains per example: id, quelle, broker, datei, erwartung (trades, keine, trade_unbekannt,
 // unbekannt) and for trades the expected transactions. The result per broker is printed and written to ergebnis.txt.
@@ -69,7 +69,7 @@ class BrokerPdfBeispielePruefungTest {
         return if (strich >= 0) z.drop(strich + 1).joinToString("\n") else roh
     }
 
-    private fun erwartungen(o: JsonObject): List<Erw> {
+    private fun expectedReceiptResults(o: JsonObject): List<Erw> {
         val quelle = o.s("quelle")
         val isins = (o["isins"] as? JsonArray)?.map { it.jsonPrimitive.content } ?: emptyList()
         return (o["trades"] as? JsonArray).orEmpty().map { t0 ->
@@ -92,10 +92,10 @@ class BrokerPdfBeispielePruefungTest {
         }
     }
 
-    private fun nahe(a: Double, b: Double, tol: Double) = kotlin.math.abs(a - b) <= tol
+    private fun closeTo(a: Double, b: Double, tol: Double) = kotlin.math.abs(a - b) <= tol
 
     // null = fits, otherwise the reason
-    private fun vergleiche(a: BrokerPdfImport.Abrechnung, erw: List<Erw>, erwarteterBroker: Set<String>?, stueckzinsen: Boolean): String? {
+    private fun comparisonPoints(a: BrokerPdfImport.Abrechnung, erw: List<Erw>, erwarteterBroker: Set<String>?, stueckzinsen: Boolean): String? {
         if (erwarteterBroker != null && a.broker.name !in erwarteterBroker) return "broker ${a.broker.name} statt $erwarteterBroker"
         val isins = erw.mapNotNull { it.isin }.toSet()
         val typen = erw.map { it.typ }.toSet()
@@ -105,7 +105,7 @@ class BrokerPdfBeispielePruefungTest {
         val daten = erw.mapNotNull { it.datum }
         if (daten.isNotEmpty() && a.datum.toString() !in daten) return "datum ${a.datum} statt $daten"
         val st = erw.mapNotNull { it.stueck }.takeIf { it.size == erw.size }?.sumOf { kotlin.math.abs(it) }
-        if (st != null && !nahe(a.stueck, st, 1e-4 * maxOf(1.0, st)) && !nahe(a.stueck, st * 100.0, 1e-4 * maxOf(1.0, st * 100.0))) return "stueck ${a.stueck} statt $st"
+        if (st != null && !closeTo(a.stueck, st, 1e-4 * maxOf(1.0, st)) && !closeTo(a.stueck, st * 100.0, 1e-4 * maxOf(1.0, st * 100.0))) return "stueck ${a.stueck} statt $st"
         // Gross amount
         val brutto = erw.map { it.brutto }.takeIf { l -> l.all { it != null } }?.sumOf { it!! }
         val bw = erw.first().bruttoW
@@ -116,21 +116,21 @@ class BrokerPdfBeispielePruefungTest {
         if (a.waehrung == "EUR") {
             // Portfolio Performance includes accrued interest in the market value, we do not
             val zinsOk = stueckzinsen && brutto != null && brutto >= mein && brutto - mein <= 0.1 * brutto
-            if (brutto != null && bw == "EUR" && !nahe(mein, brutto, tol) && !zinsOk) return "brutto $mein statt $brutto"
+            if (brutto != null && bw == "EUR" && !closeTo(mein, brutto, tol) && !zinsOk) return "brutto $mein statt $brutto"
         } else {
             if (fremd != null && fw == a.waehrung) {
-                if (!nahe(mein, fremd, tol)) return "brutto ${a.waehrung} $mein statt $fremd"
-            } else if (brutto != null && bw == a.waehrung && !nahe(mein, brutto, tol)) {
+                if (!closeTo(mein, fremd, tol)) return "brutto ${a.waehrung} $mein statt $fremd"
+            } else if (brutto != null && bw == a.waehrung && !closeTo(mein, brutto, tol)) {
                 return "brutto ${a.waehrung} $mein statt $brutto"
             }
         }
         val gb = erw.map { it.gebuehr }.takeIf { l -> l.all { it != null } }?.sumOf { it!! }
-        if (gb != null && erw.first().gebuehrW == "EUR" && a.gebuehrFremd.isEmpty() && a.waehrung == "EUR" && !nahe(a.gebuehr, gb, 0.015)) {
+        if (gb != null && erw.first().gebuehrW == "EUR" && a.gebuehrFremd.isEmpty() && a.waehrung == "EUR" && !closeTo(a.gebuehr, gb, 0.015)) {
             return "gebuehr ${a.gebuehr} statt $gb"
         }
         // Taxes: only check if we report some (null means the layout does not read them)
         val stx = erw.map { it.steuer }.takeIf { l -> l.all { it != null } }?.sumOf { it!! }
-        if (stx != null && erw.first().steuerW == "EUR" && a.steuer != 0.0 && !nahe(a.steuer, stx, 0.015)) {
+        if (stx != null && erw.first().steuerW == "EUR" && a.steuer != 0.0 && !closeTo(a.steuer, stx, 0.015)) {
             return "steuer ${a.steuer} statt $stx"
         }
         return null
@@ -139,7 +139,7 @@ class BrokerPdfBeispielePruefungTest {
     // Several statements expected or delivered: per (ISIN, direction) compare the sum of units and market value.
     // Returns: "ok" (everything found, nothing wrong), "teil" (partial: only correct, but not everything), "falsch" (wrong: at least one deviation),
     // "nichts" (nothing: no result); then the reason.
-    private fun vergleicheMehrere(res: BrokerPdfImport.Gelesen, erw: List<Erw>, erwarteterBroker: Set<String>?): Pair<String, String> {
+    private fun compareSeveralReceipts(res: BrokerPdfImport.Gelesen, erw: List<Erw>, erwarteterBroker: Set<String>?): Pair<String, String> {
         if (res.abrechnungen.isEmpty()) return "nichts" to ""
         if (erwarteterBroker != null) res.abrechnungen.firstOrNull { it.broker.name !in erwarteterBroker }?.let { return "falsch" to "broker ${it.broker.name}" }
         // Without ISIN per transaction (Portfolio Performance, several securities): group by direction only
@@ -151,13 +151,13 @@ class BrokerPdfBeispielePruefungTest {
             val e = erwG[k] ?: return "falsch" to "unerwartetes Papier ${k.first} ${k.second}"
             val st = e.mapNotNull { it.stueck }.takeIf { it.size == e.size }?.sumOf { kotlin.math.abs(it) }
             val mein = l.sumOf { it.stueck }
-            if (st != null && !nahe(mein, st, 1e-4 * maxOf(1.0, st))) return "falsch" to "stueck ${k.first} $mein statt $st"
+            if (st != null && !closeTo(mein, st, 1e-4 * maxOf(1.0, st))) return "falsch" to "stueck ${k.first} $mein statt $st"
             val brutto = e.map { it.brutto }.takeIf { b -> b.all { it != null } }?.sumOf { it!! }
             val waehr = l.map { it.waehrung }.toSet()
             if (brutto != null && waehr == setOf("EUR") && e.first().bruttoW == "EUR") {
                 val m = l.sumOf { it.brutto ?: (it.stueck * it.kurs) }
                 // Accrued interest and rounding per receipt
-                if (!nahe(m, brutto, 0.02 * l.size + 0.0006 * mein) && !(brutto >= m && brutto - m <= 0.1 * brutto)) return "falsch" to "brutto ${k.first} $m statt $brutto"
+                if (!closeTo(m, brutto, 0.02 * l.size + 0.0006 * mein) && !(brutto >= m && brutto - m <= 0.1 * brutto)) return "falsch" to "brutto ${k.first} $m statt $brutto"
             }
             if (l.size < e.size && l.size > 0 && (e.size == res.abrechnungen.size || res.nichtErkannt == 0)) { /* same securities in several parts: the sum counts */ }
         }
@@ -167,7 +167,7 @@ class BrokerPdfBeispielePruefungTest {
     }
 
     @Test
-    fun beispielePruefen() {
+    fun checkSampleReceipts() {
         val erwDatei = File(ordner, "erwartung.json")
         assumeTrue("Beispielordner fehlt, Test uebersprungen", erwDatei.isFile)
         val eintraege = Json.parseToJsonElement(erwDatei.readText(Charsets.UTF_8)).jsonArray.map { it.jsonObject }
@@ -186,7 +186,7 @@ class BrokerPdfBeispielePruefungTest {
             val z = zaehler.getOrPut(schluessel) { Zaehler() }
             val text = try { lies(o.s("datei")!!) } catch (e: Exception) { continue }
             val res = try {
-                BrokerPdfImport.lesenAlle(text)
+                BrokerPdfImport.parseAllStatements(text)
             } catch (e: Throwable) {
                 abstuerze++
                 protokoll.appendLine("ABSTURZ $id ${e::class.simpleName} ${e.message}")
@@ -198,11 +198,11 @@ class BrokerPdfBeispielePruefungTest {
             val erwarteterBroker = brokerName[brokerDir]
             when (o.s("erwartung")) {
                 "trades" -> {
-                    val erw = erwartungen(o)
+                    val erw = expectedReceiptResults(o)
                     if (erw.isEmpty()) continue
                     val mehrere = erw.mapNotNull { it.isin }.toSet().size > 1 || erw.map { it.typ }.toSet().size > 1
                     if (mehrfachErgebnis) {
-                        val (st, grund) = vergleicheMehrere(res, erw, erwarteterBroker)
+                        val (st, grund) = compareSeveralReceipts(res, erw, erwarteterBroker)
                         when (st) {
                             "ok" -> z.mehrOk++
                             "teil" -> { z.mehrTeil++; protokoll.appendLine("TEIL $id ${res.abrechnungen.size} gelesen, ${res.nichtErkannt} nicht erkannt, ${erw.size} erwartet") }
@@ -212,7 +212,7 @@ class BrokerPdfBeispielePruefungTest {
                     } else if (a == null) {
                         if (mehrere) z.mehrfachNull++ else { z.nicht++; protokoll.appendLine("NICHT $id") }
                     } else {
-                        val grund = vergleiche(a, erw, erwarteterBroker, Regex("St(?:ü|ue)ckzins|Zinsbetrag|Zinsen f", RegexOption.IGNORE_CASE).containsMatchIn(text))
+                        val grund = comparisonPoints(a, erw, erwarteterBroker, Regex("St(?:ü|ue)ckzins|Zinsbetrag|Zinsen f", RegexOption.IGNORE_CASE).containsMatchIn(text))
                         if (grund == null) z.ok++ else { z.falsch++; protokoll.appendLine("FALSCH $id $grund") }
                     }
                 }

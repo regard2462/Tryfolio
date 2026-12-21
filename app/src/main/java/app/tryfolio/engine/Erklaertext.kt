@@ -26,18 +26,18 @@ object Erklaertext {
     data class Zahl(val absaetze: Int, val punkte: Int, val koepfe: Int, val skalen: Int, val luecken: Int)
 
     // Whether a text carries any markup at all; without it, it stays a plain text.
-    fun ausgezeichnet(text: String): Boolean = text.contains('\n') || text.startsWith(PUNKT) || text.startsWith(SKALA)
+    fun isMarkedUp(text: String): Boolean = text.contains('\n') || text.startsWith(PUNKT) || text.startsWith(SKALA)
 
-    fun zerlegen(text: String): List<Block> {
+    fun splitApart(text: String): List<Block> {
         val zeilen = text.split('\n')
         val aus = ArrayList<Block>(zeilen.size)
         for ((i, roh) in zeilen.withIndex()) {
             val zeile = roh.trimEnd()
             when {
                 zeile.isBlank() -> if (aus.isNotEmpty() && aus.last() !is Luecke) aus.add(Luecke)
-                zeile.startsWith(SKALA) -> aus.add(skala(zeile) ?: Absatz(zeile))
-                zeile.startsWith(PUNKT) -> aus.add(punkt(zeile.substring(PUNKT.length)))
-                istKopf(zeile) && zeilen.drop(i + 1).any { it.isNotBlank() } -> aus.add(Kopf(zeile))
+                zeile.startsWith(SKALA) -> aus.add(scaleFor(zeile) ?: Absatz(zeile))
+                zeile.startsWith(PUNKT) -> aus.add(pointOf(zeile.substring(PUNKT.length)))
+                isHeadingLine(zeile) && zeilen.drop(i + 1).any { it.isNotBlank() } -> aus.add(Kopf(zeile))
                 else -> aus.add(Absatz(zeile))
             }
         }
@@ -45,18 +45,18 @@ object Erklaertext {
         return aus
     }
 
-    fun zaehlen(text: String): Zahl {
-        val b = zerlegen(text)
+    fun countThem(text: String): Zahl {
+        val b = splitApart(text)
         return Zahl(
             absaetze = b.count { it is Absatz }, punkte = b.count { it is Punkt }, koepfe = b.count { it is Kopf },
             skalen = b.count { it is Skala }, luecken = b.count { it is Luecke },
         )
     }
 
-    private fun istKopf(zeile: String): Boolean =
+    private fun isHeadingLine(zeile: String): Boolean =
         zeile.length in 2..KOPF_MAX && zeile.endsWith(":") && zeile.indexOf(". ") < 0
 
-    private fun punkt(inhalt: String): Punkt {
+    private fun pointOf(inhalt: String): Punkt {
         val p = inhalt.indexOf(": ")
         if (p in 1..BEGRIFF_MAX && p + 2 < inhalt.length) {
             val begriff = inhalt.substring(0, p)
@@ -66,7 +66,7 @@ object Erklaertext {
         return Punkt(null, inhalt)
     }
 
-    private fun skala(zeile: String): Skala? {
+    private fun scaleFor(zeile: String): Skala? {
         val teile = zeile.substring(SKALA.length).split(';').map { it.trim() }
         val stufen = teile.first().split('|').map { it.trim() }.filter { it.isNotEmpty() }
         if (stufen.size < 2) return null

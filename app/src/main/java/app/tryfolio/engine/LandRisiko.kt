@@ -21,7 +21,7 @@ object LandRisiko {
         // Hits in the OpenSanctions register with seat in the country
         val openSanctions: Int? = null,
         // Most severe armed conflict that takes place in the country or attacks the country (UCDP: 1 armed, 2 and more
-        // war); see konfliktStufe
+        // war); see conflictLevel
         val konflikt: Int? = null,
         // Travel advisory of the US State Department 1 to 4 (4 = do not travel)
         val reise: Int? = null,
@@ -33,12 +33,12 @@ object LandRisiko {
     // If the country's government is only one of several in a coalition on one side (the USA and the
     // United Kingdom against Yemen), that is participation in a foreign conflict and does not count.
     // namen: the spellings of the country in Laenderrisiken.norm (Laenderrisiken.schluessel); null without conflicts.
-    fun konfliktStufe(konflikte: List<Konflikte.Konflikt>, namen: List<String>): Int? {
-        fun regierungen(seite: String): List<String> = seite.split("Government of ").map { it.trim(' ', ',') }.filter { it.isNotEmpty() }
-        fun gemeint(r: String) = Laenderrisiken.norm(r) in namen || Laenderrisiken.norm(r.substringBefore('(').trim()) in namen
+    fun conflictLevel(konflikte: List<Konflikte.Konflikt>, namen: List<String>): Int? {
+        fun governmentSides(seite: String): List<String> = seite.split("Government of ").map { it.trim(' ', ',') }.filter { it.isNotEmpty() }
+        fun isMeantCountry(r: String) = Laenderrisiken.norm(r) in namen || Laenderrisiken.norm(r.substringBefore('(').trim()) in namen
         return konflikte.filter { k ->
-            val seiten = listOf(regierungen(k.seiteA), regierungen(k.seiteB))
-            val eigene = seiten.firstOrNull { s -> s.any { gemeint(it) } }
+            val seiten = listOf(governmentSides(k.seiteA), governmentSides(k.seiteB))
+            val eigene = seiten.firstOrNull { s -> s.any { isMeantCountry(it) } }
             eigene == null || eigene.size == 1
         }.maxOfOrNull { it.stufe }
     }
@@ -46,7 +46,7 @@ object LandRisiko {
     // [RM-25] Deduction for hits in the OpenSanctions register with seat in the country: only for countries against which an EU sanctions
     // regime or a US programme is running. Without a regime, intermediaries and subsidiaries are located there (Switzerland, United Kingdom, Cyprus,
     // USA), which says nothing about the country's risk. 5 from 50 hits, 3 from 5 hits.
-    fun registerAbzug(f: Fakten): Double {
+    fun registerDeduction(f: Fakten): Double {
         if (f.sanktionenEu + f.sanktionenUs == 0) return 0.0
         val os = f.openSanctions ?: 0
         return if (os >= 50) 5.0 else if (os >= 5) 3.0 else 0.0
@@ -61,12 +61,12 @@ object LandRisiko {
     // 8 for armed conflicts and 15 for war, 8 for the travel advisory of the highest level and 4 for the one below.
     // When the cap is reached, the travel advisory is dropped first, then register and sanctions, the conflict last;
     // the building block that hits the cap counts only partially.
-    fun politischeAbzuege(f: Fakten): List<Pair<String, Double>> {
+    fun politicalDeductions(f: Fakten): List<Pair<String, Double>> {
         val konfliktKey = if ((f.konflikt ?: 0) >= 2) "KRIEG" else "KONFLIKT"
         val roh = linkedMapOf(
             "SANKTIONEN_EU" to (if (f.sanktionenEu > 0) 6.0 else 0.0),
             "SANKTIONEN_US" to (if (f.sanktionenUs > 0) 6.0 else 0.0),
-            "REGISTER" to registerAbzug(f),
+            "REGISTER" to registerDeduction(f),
             konfliktKey to when (f.konflikt ?: 0) { 0 -> 0.0; 1 -> 8.0; else -> 15.0 },
             "REISE" to when (f.reise) { 4 -> 8.0; 3 -> 4.0; else -> 0.0 },
         )
@@ -80,15 +80,15 @@ object LandRisiko {
         return roh.keys.mapNotNull { k -> erlaubt.getValue(k).takeIf { it > 0.0 }?.let { k to it } }
     }
 
-    // Points from the facts; null if nothing is known about anything. The deductions: political ones (politischeAbzuege, together at most 30)
+    // Points from the facts; null if nothing is known about anything. The deductions: political ones (politicalDeductions, together at most 30)
     // and 3 per structural problem up to three.
-    fun punkte(f: Fakten): Double? {
+    fun pointsOf(f: Fakten): Double? {
         if (f.wgi == null && f.sanktionenEu == 0 && f.sanktionenUs == 0 && f.openSanctions == null &&
             f.konflikt == null && f.reise == null && f.strukturen == 0
         ) return null
         var p = f.wgi ?: 50.0
         if ((f.konflikt ?: 0) > 0 && f.wgi != null && f.stabilitaet != null) p = (f.wgi * 6.0 - f.stabilitaet) / 5.0
-        p -= politischeAbzuege(f).sumOf { it.second }
+        p -= politicalDeductions(f).sumOf { it.second }
         p -= 3.0 * f.strukturen.coerceIn(0, 3)
         return p.coerceIn(0.0, 100.0)
     }
@@ -105,8 +105,8 @@ object LandRisiko {
     const val HOCH_KRIEG_WGI_UNTER = 50.0
     const val HOCH_SANKTIONEN_AB = 3
 
-    fun hoch(f: Fakten): Boolean? {
-        if (punkte(f) == null) return null
+    fun highOf(f: Fakten): Boolean? {
+        if (pointsOf(f) == null) return null
         val w = f.wgi
         return (w != null && w < HOCH_WGI_UNTER) ||
             ((f.konflikt ?: 0) >= 2 && (w == null || w < HOCH_KRIEG_WGI_UNTER)) ||

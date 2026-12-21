@@ -35,20 +35,20 @@ object HausListe {
     )
 
     // Firm for a name (analyst firm or filer); null if the name belongs to no entry.
-    fun finde(name: String): Haus? {
-        val k = AnalystenHalter.kern(name)
+    fun findMatch(name: String): Haus? {
+        val k = AnalystenHalter.coreOf(name)
         if (k.isBlank()) return null
         return LISTE.firstOrNull { k in it.namen }
     }
 
-    fun nachCik(cik: String): Haus? = LISTE.firstOrNull { it.cik == cik.trimStart('0') }
+    fun firmByCik(cik: String): Haus? = LISTE.firstOrNull { it.cik == cik.trimStart('0') }
 
     // Do the analyst firm and the holder or filer belong together? Either the same entry of the list or the same name core.
-    fun gleich(haus: String, halter: String): Boolean {
-        val a = finde(haus)
-        val b = finde(halter)
+    fun isSameAs(haus: String, halter: String): Boolean {
+        val a = findMatch(haus)
+        val b = findMatch(halter)
         if (a != null || b != null) return a != null && a == b
-        val ka = AnalystenHalter.kern(haus)
-        return ka.length >= 3 && ka == AnalystenHalter.kern(halter)
+        val ka = AnalystenHalter.coreOf(haus)
+        return ka.length >= 3 && ka == AnalystenHalter.coreOf(halter)
     }
 }

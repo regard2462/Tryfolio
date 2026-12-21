@@ -61,32 +61,32 @@ class Wiederkehr(wartet: Boolean) {
     var sofort by mutableStateOf(false)
         internal set
 
-    // true after verlassen() until the page is on the stack. A restored sheet (rotating the device,
+    // true after leave() until the page is on the stack. A restored sheet (rotating the device,
     // sheet inside a sheet) has no page to expect any more and comes back as soon as nothing lies above.
     var seiteKommt = false
         private set
 
     // Before opening a page from the sheet: the sheet closes and comes back afterwards.
-    fun verlassen() {
+    fun leave() {
         wartet = true
         sofort = false
         seiteKommt = true
     }
 
     // The sheet was closed (swipe, back): at the next opening it slides in again.
-    fun vergessen() {
+    fun forgetAll() {
         wartet = false
         sofort = false
         seiteKommt = false
     }
 
     // The page is on the stack.
-    fun seiteLiegt() {
+    fun pageSettled() {
         seiteKommt = false
     }
 
     // The page above the sheet is gone: the sheet is there again at once.
-    fun zurueck() {
+    fun navigateBack() {
         if (!wartet) return
         sofort = true
         wartet = false
@@ -95,7 +95,7 @@ class Wiederkehr(wartet: Boolean) {
 }
 
 @Composable
-fun rememberWiederkehr(): Wiederkehr {
+fun rememberReturnState(): Wiederkehr {
     val w = rememberSaveable(saver = Saver<Wiederkehr, Boolean>(save = { it.wartet }, restore = { Wiederkehr(it) })) { Wiederkehr(false) }
     val ebene = LocalEbene.current
     LaunchedEffect(w, w.wartet) {
@@ -103,13 +103,13 @@ fun rememberWiederkehr(): Wiederkehr {
         // First the page must lie above (two seconds at most), then the sheet waits until it is gone again
         if (w.seiteKommt) {
             if (withTimeoutOrNull(2_000) { snapshotFlow { ebene.frei() }.first { !it } } == null) {
-                w.vergessen()
+                w.forgetAll()
                 return@LaunchedEffect
             }
-            w.seiteLiegt()
+            w.pageSettled()
         }
         snapshotFlow { ebene.frei() }.first { it }
-        w.zurueck()
+        w.navigateBack()
     }
     return w
 }
@@ -117,7 +117,7 @@ fun rememberWiederkehr(): Wiederkehr {
 // State of a sheet: slides in or, with sofort, stands fully open right away (applies for the whole lifetime).
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun blattZustand(sofort: Boolean): SheetState {
+fun sheetStateFor(sofort: Boolean): SheetState {
     val anfang = remember { sofort }
     val dichte = LocalDensity.current
     val gleitend = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -137,14 +137,14 @@ fun blattZustand(sofort: Boolean): SheetState {
 // and drawn as soon as it is swiped away. The real sheet is its own window and cannot be put beneath the
 // stack.
 @Composable
-fun BlattBild(w: Wiederkehr, schluessel: Any, inhalt: @Composable ColumnScope.() -> Unit) {
+fun SheetSnapshot(w: Wiederkehr, schluessel: Any, inhalt: @Composable ColumnScope.() -> Unit) {
     val ebene = LocalEbene.current
     val aktuell by rememberUpdatedState(inhalt)
     LaunchedEffect(w.wartet, schluessel, ebene) {
         if (w.wartet) {
             // Build only once the page stands above, otherwise building disturbs its sliding in
             delay(Seitenstapel.SHEET_IN_MS + 80L)
-            ebene.bilder[schluessel] = { BlattBildRahmen { aktuell() } }
+            ebene.bilder[schluessel] = { SheetSnapshotFrame { aktuell() } }
         } else if (schluessel in ebene.bilder) {
             // When the sheet comes back, the image stays a little longer: the real sheet is its own window and
             // only stands after one or two frames. Without this lag the page without the sheet flashes up in between.
@@ -161,9 +161,9 @@ private const val BILD_NACHLAUF_MS = 300L
 // Shape of an open sheet without inputs: dimmed background, rounded at the top, handle, content below.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BlattBildRahmen(inhalt: @Composable ColumnScope.() -> Unit) {
+fun SheetSnapshotFrame(inhalt: @Composable ColumnScope.() -> Unit) {
     val spur = remember { BlattSpur() }
-    val unten = BlattRahmen.navigationsleiste()
+    val unten = BlattRahmen.navigationBarHeight()
     Box(
         Modifier
             .fillMaxSize()
@@ -177,11 +177,11 @@ fun BlattBildRahmen(inhalt: @Composable ColumnScope.() -> Unit) {
                 .align(Alignment.BottomCenter)
                 .clip(RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet))
                 .background(MaterialTheme.colorScheme.background)
-                .windowInsetsPadding(if (spur.rollt) BlattRahmen.einsaetzeRollend() else BlattRahmen.einsaetze(unten)),
+                .windowInsetsPadding(if (spur.rollt) BlattRahmen.scrollingSheetInsets() else BlattRahmen.sheetWindowInsets(unten)),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             BottomSheetDefaults.DragHandle()
-            BlattInhaltRahmen(spur) { inhalt() }
+            SheetContentFrame(spur) { inhalt() }
         }
     }
 }
@@ -191,4 +191,4 @@ fun BlattBildRahmen(inhalt: @Composable ColumnScope.() -> Unit) {
 // cuts off the rest at the bottom. Full height means up to the top of the screen: the frame (BlattRahmen) keeps the content
 // below the status bar, the sheet's background reaches beyond it. A fixed share below 1 would let the page
 // show through at the top (0.92 showed half the header of the security page).
-fun Modifier.ladeBlatt(): Modifier = this.then(Modifier.fillMaxHeight(1f))
+fun Modifier.loadingSheetHeight(): Modifier = this.then(Modifier.fillMaxHeight(1f))

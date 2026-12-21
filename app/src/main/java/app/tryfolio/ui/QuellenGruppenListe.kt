@@ -40,13 +40,13 @@ import kotlinx.coroutines.delay
 
 // All data sources on one page, by group: name, purpose, status, switch or approval, key where one is
 // needed. Services with an access that are in no ranking carry their entry on the Zugaenge (accesses) page; here
-// the row shows the state and leads there. The sources come from Quellenrang.alleQuellen() (per app edition).
+// the row shows the state and leads there. The sources come from Quellenrang.allSources() (per app edition).
 
 // How many switchable sources are running (without those lacking key or contact) and how many there are
-internal fun quellenAktivZahl(s: Settings, aus: Set<String>, gesundheit: Map<String, app.tryfolio.engine.Quellenbuendel.Gesundheit>, jetzt: Long): Pair<Int, Int> {
-    val alle = Quellenrang.alleQuellen().filter { it.schaltbar }
+internal fun activeSourceCount(s: Settings, aus: Set<String>, gesundheit: Map<String, app.tryfolio.engine.Quellenbuendel.Gesundheit>, jetzt: Long): Pair<Int, Int> {
+    val alle = Quellenrang.allSources().filter { it.schaltbar }
     val an = alle.count { q ->
-        q.schluessel !in aus && !Quellenwahl.vomBuendelGesperrt(q.schluessel) && quellenZustand(q, null, s, gesundheit, jetzt).let {
+        q.schluessel !in aus && !Quellenwahl.isBlockedByBundle(q.schluessel) && sourceState(q, null, s, gesundheit, jetzt).let {
             it !is Quellenrang.Zustand.KeinSchluessel && it !is Quellenrang.Zustand.KeinKontakt
         }
     }
@@ -54,7 +54,7 @@ internal fun quellenAktivZahl(s: Settings, aus: Set<String>, gesundheit: Map<Str
 }
 
 // Whether a service with its own access has an entry (key, address or credentials)
-internal fun dienstGesetzt(id: String, s: Settings): Boolean = when (id) {
+internal fun isServiceConfigured(id: String, s: Settings): Boolean = when (id) {
     "guardian" -> s.keyGuardian
     "deepl" -> s.keyDeepl
     "eodhd" -> s.keyEodhd
@@ -76,44 +76,44 @@ internal fun dienstGesetzt(id: String, s: Settings): Boolean = when (id) {
 }.isNotBlank()
 
 @Composable
-internal fun QuellenGruppenListe(state: AppState, s: Settings, aus: Set<String>, jetzt: Long, oeffnen: (String) -> Unit) {
+internal fun SourceGroupList(state: AppState, s: Settings, aus: Set<String>, jetzt: Long, oeffnen: (String) -> Unit) {
     val deutsch = I18n.lang == Lang.DE
     val gesundheit by Quellen.gesundheit.collectAsStateWithLifecycle()
     val zugestimmt by Quellenwahl.zugestimmtFlow.collectAsStateWithLifecycle()
     zugestimmt.size
-    val quellen = remember { Quellenrang.alleQuellen() }
+    val quellen = remember { Quellenrang.allSources() }
     var zustimmen by remember { mutableStateOf<Quellenrang.Quelle?>(null) }
-    val schalten = { q: Quellenrang.Quelle, an: Boolean -> if (an && q.zustimmung) zustimmen = q else state.datenquelleSchalten(q.schluessel, an) }
-    zustimmen?.let { q -> ZustimmungsDialog(q) { zustimmen = null } }
+    val schalten = { q: Quellenrang.Quelle, an: Boolean -> if (an && q.zustimmung) zustimmen = q else state.toggleDataSource(q.schluessel, an) }
+    zustimmen?.let { q -> ConsentDialog(q) { zustimmen = null } }
 
-    val (anZahl, gesamt) = quellenAktivZahl(s, aus, gesundheit, jetzt)
+    val (anZahl, gesamt) = activeSourceCount(s, aus, gesundheit, jetzt)
     Text(
         T.t("anzahl", anZahl.toString(), gesamt.toString()), style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
     )
 
     for (g in QuellenGruppen.Gruppe.values()) {
-        val qs = quellen.filter { QuellenGruppen.gruppe(it.schluessel) == g }
+        val qs = quellen.filter { QuellenGruppen.groupFor(it.schluessel) == g }
         val ds = QuellenGruppen.DIENSTE.filter { it.gruppe == g }
         if (qs.isEmpty() && ds.isEmpty()) continue
         SectionHeader(T.t("gruppe." + g.name.lowercase()))
         qs.forEachIndexed { i, q ->
-            MitTrenner(i > 0) { QuelleZeile(state, q, s, aus, gesundheit, jetzt, deutsch, schalten) }
+            WithDivider(i > 0) { SourceTextRow(state, q, s, aus, gesundheit, jetzt, deutsch, schalten) }
         }
         ds.forEachIndexed { i, d ->
-            MitTrenner(qs.isNotEmpty() || i > 0) { DienstZeile(d.id, s, oeffnen) }
+            WithDivider(qs.isNotEmpty() || i > 0) { ServiceRow(d.id, s, oeffnen) }
         }
     }
 }
 
 @Composable
-private fun QuelleZeile(
+private fun SourceTextRow(
     state: AppState, q: Quellenrang.Quelle, s: Settings, aus: Set<String>,
     gesundheit: Map<String, app.tryfolio.engine.Quellenbuendel.Gesundheit>, jetzt: Long, deutsch: Boolean,
     schalten: (Quellenrang.Quelle, Boolean) -> Unit,
 ) {
-    val gesperrt = Quellenwahl.vomBuendelGesperrt(q.schluessel)
-    val zustand = quellenZustand(q, null, s, gesundheit, jetzt)
+    val gesperrt = Quellenwahl.isBlockedByBundle(q.schluessel)
+    val zustand = sourceState(q, null, s, gesundheit, jetzt)
     val ohneZugang = zustand is Quellenrang.Zustand.KeinSchluessel || zustand is Quellenrang.Zustand.KeinKontakt
     val an = q.schluessel !in aus && !gesperrt && !ohneZugang
     val eingabe = q.zugang != Quellenrang.Zugang.OFFEN
@@ -126,59 +126,59 @@ private fun QuelleZeile(
         else -> "" to signal.rand
     }
     // SEC with the generated random address and 403: the hint is in the status line of the source
-    val sec403 = q.schluessel == Quellenrang.Q.SEC && app.tryfolio.market.SecInsider.istZufallsKontakt(s.secKontakt) &&
+    val sec403 = q.schluessel == Quellenrang.Q.SEC && app.tryfolio.market.SecInsider.isRandomContact(s.secKontakt) &&
         gesundheit["sec"]?.let { it.inFolge > 0 && it.art == app.tryfolio.engine.Quellenbuendel.Fehler.GESPERRT && it.code == 403 } == true
-    val status = (if (Quellenwahl.ohneZustimmung(q.schluessel)) T.t("freigabe") else zustandText(zustand, jetzt)) + if (sec403) "  " + T.t("sec403") else ""
+    val status = (if (Quellenwahl.lacksConsent(q.schluessel)) T.t("freigabe") else sourceStateText(zustand, jetzt)) + if (sec403) "  " + T.t("sec403") else ""
     val zweck = T.t("q." + q.schluessel).ifEmpty { T.t("q.weitere") }
     val klick: () -> Unit = {
         if (eingabe) offen = !offen else if (q.schaltbar && !gesperrt) schalten(q, !an)
     }
-    QuellenZeileAnsicht(
-        name = q.anzeige(deutsch), zweck = zweck, status = status, zeichen = zeichen, farbe = farbe,
+    SourceRowView(
+        name = q.displayOf(deutsch), zweck = zweck, status = status, zeichen = zeichen, farbe = farbe,
         statusWarnt = zustand is Quellenrang.Zustand.Ruht || gesperrt,
         schalter = if (q.schaltbar) an else null, schalterAktiv = !gesperrt && !ohneZugang,
         pfeil = if (eingabe) offen else null, onKlick = klick, onSchalter = { schalten(q, it) },
     )
-    if (offen && eingabe) ZugangsFeld(state, q, s)
+    if (offen && eingabe) AccessField(state, q, s)
 }
 
 // Input below the row: the provider's key or contact address for the SEC, stored shortly after typing
 @Composable
-private fun ZugangsFeld(state: AppState, q: Quellenrang.Quelle, s: Settings) {
+private fun AccessField(state: AppState, q: Quellenrang.Quelle, s: Settings) {
     // No screenshots while a field that takes a key is open
-    app.tryfolio.plattform.Bildschutz(s.screenshots != app.tryfolio.data.Bildschirmfotos.ERLAUBT)
-    val uri = externeLinks()
+    app.tryfolio.plattform.ScreenshotProtection(s.screenshots != app.tryfolio.data.Bildschirmfotos.ERLAUBT)
+    val uri = externalLinks()
     val name = q.name
     when (q.schluessel) {
-        Quellenrang.Q.SEC -> KontaktFeld(state, s.secKontakt)
-        Quellenrang.Q.FINNHUB -> SchluesselZeile(state, Abrufkontingent.FINNHUB, s.keyFinnhub, name, "https://finnhub.io/register", uri)
-        Quellenrang.Q.ALPHAVANTAGE -> SchluesselZeile(state, Abrufkontingent.ALPHAVANTAGE, s.keyAlphaVantage, name, "https://www.alphavantage.co/support/#api-key", uri)
-        Quellenrang.Q.MASSIVE -> SchluesselZeile(state, Abrufkontingent.MASSIVE, s.keyMassive, name, app.tryfolio.market.MassiveKurse.SEITE, uri)
-        Quellenrang.Q.TIINGO -> SchluesselZeile(state, Abrufkontingent.TIINGO, s.keyTiingo, name, app.tryfolio.market.TiingoKurse.ANMELDUNG, uri)
-        Quellenrang.Q.TWELVE -> SchluesselZeile(state, Abrufkontingent.TWELVEDATA, s.keyTwelveData, name, app.tryfolio.market.TwelveDataKurse.ANMELDUNG, uri)
+        Quellenrang.Q.SEC -> ContactField(state, s.secKontakt)
+        Quellenrang.Q.FINNHUB -> ApiKeyRow(state, Abrufkontingent.FINNHUB, s.keyFinnhub, name, "https://finnhub.io/register", uri)
+        Quellenrang.Q.ALPHAVANTAGE -> ApiKeyRow(state, Abrufkontingent.ALPHAVANTAGE, s.keyAlphaVantage, name, "https://www.alphavantage.co/support/#api-key", uri)
+        Quellenrang.Q.MASSIVE -> ApiKeyRow(state, Abrufkontingent.MASSIVE, s.keyMassive, name, app.tryfolio.market.MassiveKurse.SEITE, uri)
+        Quellenrang.Q.TIINGO -> ApiKeyRow(state, Abrufkontingent.TIINGO, s.keyTiingo, name, app.tryfolio.market.TiingoKurse.ANMELDUNG, uri)
+        Quellenrang.Q.TWELVE -> ApiKeyRow(state, Abrufkontingent.TWELVEDATA, s.keyTwelveData, name, app.tryfolio.market.TwelveDataKurse.ANMELDUNG, uri)
     }
 }
 
 @Composable
-private fun SchluesselZeile(state: AppState, dienst: String, gespeichert: String, name: String, holen: String, uri: androidx.compose.ui.platform.UriHandler) {
+private fun ApiKeyRow(state: AppState, dienst: String, gespeichert: String, name: String, holen: String, uri: androidx.compose.ui.platform.UriHandler) {
     Column(Modifier.fillMaxWidth().padding(start = 12.dp, bottom = 8.dp)) {
-        SchluesselFeld(gespeichert, S.zgKey) { state.schluesselSetzen(dienst, it) }
+        KeyField(gespeichert, S.zgKey) { state.setApiKey(dienst, it) }
         Text(
             S.zgGetKey(name), style = MaterialTheme.typography.labelMedium, color = LocalSignal.current.link,
-            modifier = Modifier.padding(horizontal = 12.dp).textKlick(8.dp) { runCatching { uri.openUri(holen) } }.padding(8.dp),
+            modifier = Modifier.padding(horizontal = 12.dp).textClick(8.dp) { runCatching { uri.openUri(holen) } }.padding(8.dp),
         )
     }
 }
 
 @Composable
-private fun KontaktFeld(state: AppState, gespeichert: String) {
+private fun ContactField(state: AppState, gespeichert: String) {
     var eingabe by remember(gespeichert) { mutableStateOf(gespeichert) }
     val t = eingabe.trim()
-    val gueltig = t.isEmpty() || app.tryfolio.market.SecInsider.kennung(t) != null
+    val gueltig = t.isEmpty() || app.tryfolio.market.SecInsider.identifierOf(t) != null
     LaunchedEffect(t) {
         if (t == gespeichert || !gueltig) return@LaunchedEffect
         delay(700)
-        state.schluesselSetzen(SEC_KONTAKT, t)
+        state.setApiKey(SEC_KONTAKT, t)
     }
     Column(Modifier.fillMaxWidth().padding(start = 12.dp, bottom = 8.dp)) {
         OutlinedTextField(
@@ -195,22 +195,22 @@ private fun KontaktFeld(state: AppState, gespeichert: String) {
 
 // Service with access on the Zugaenge page: state here, entry there
 @Composable
-private fun DienstZeile(id: String, s: Settings, oeffnen: (String) -> Unit) {
-    val gesetzt = dienstGesetzt(id, s)
+private fun ServiceRow(id: String, s: Settings, oeffnen: (String) -> Unit) {
+    val gesetzt = isServiceConfigured(id, s)
     val adresse = id == "polymarket" || id == "flex" || id == "erklaerer"
-    DienstZeileAnsicht(
+    ServiceRowView(
         T.t("d.$id.name"), T.t("d.$id.zweck"), T.t(if (gesetzt) "dienst.ja" else if (adresse) "dienst.nein.adresse" else "dienst.nein"), gesetzt,
     ) { oeffnen("zugaenge") }
 }
 
 @Composable
-internal fun DienstZeileAnsicht(name: String, zweck: String, status: String, gesetzt: Boolean, onKlick: () -> Unit) {
+internal fun ServiceRowView(name: String, zweck: String, status: String, gesetzt: Boolean, onKlick: () -> Unit) {
     val signal = LocalSignal.current
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onKlick).padding(horizontal = 20.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AmpelPunkt(if (gesetzt) AmpelZeichen.GUT else "", if (gesetzt) signal.up else signal.rand, Modifier.padding(end = 12.dp))
+        TrafficLightDot(if (gesetzt) AmpelZeichen.GUT else "", if (gesetzt) signal.up else signal.rand, Modifier.padding(end = 12.dp))
         Column(Modifier.weight(1f)) {
             Text(name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
             Text(zweck, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -221,7 +221,7 @@ internal fun DienstZeileAnsicht(name: String, zweck: String, status: String, ges
 
 // A row of the page without state: dot, name, purpose, status, arrow (if expandable) and switch (if switchable)
 @Composable
-internal fun QuellenZeileAnsicht(
+internal fun SourceRowView(
     name: String, zweck: String, status: String, zeichen: String, farbe: androidx.compose.ui.graphics.Color, statusWarnt: Boolean,
     schalter: Boolean?, schalterAktiv: Boolean, pfeil: Boolean?, onKlick: () -> Unit, onSchalter: (Boolean) -> Unit,
 ) {
@@ -229,16 +229,16 @@ internal fun QuellenZeileAnsicht(
         Modifier.fillMaxWidth().clickable(onClick = onKlick).padding(horizontal = 20.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AmpelPunkt(zeichen, farbe, Modifier.padding(end = 12.dp))
+        TrafficLightDot(zeichen, farbe, Modifier.padding(end = 12.dp))
         Column(Modifier.weight(1f)) {
             Text(name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
             Text(zweck, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(status, style = MaterialTheme.typography.bodySmall, color = if (statusWarnt) LocalSignal.current.warn else MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (pfeil != null) AufklappPfeil(pfeil, Modifier.padding(start = 12.dp))
+        if (pfeil != null) ExpandArrow(pfeil, Modifier.padding(start = 12.dp))
         if (schalter != null) {
             Spacer(Modifier.width(12.dp))
-            QuellenSwitch(schalter, onSchalter, enabled = schalterAktiv, beschreibung = name)
+            SourceSwitch(schalter, onSchalter, enabled = schalterAktiv, beschreibung = name)
         }
     }
 }

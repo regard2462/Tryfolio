@@ -57,14 +57,14 @@ object FinderVorlagen {
         INSIDER(Stufe.SAMMEL, Einheit.PUNKTE),
         // [0.88 wave 2] change in shares sold short against the previous month in percent (Yahoo, US securities only), negative: falling
         LEER_TREND(Stufe.EINZEL, Einheit.PROZENT),
-        // [0.78] from the annual financial statements (FinderRaster.bilanzWerte): revenue of the last fiscal year in euros, P/E on
+        // [0.78] from the annual financial statements (FinderRaster.balanceSheetValues): revenue of the last fiscal year in euros, P/E on
         // the mean earnings of three years and its product with the P/B, current assets minus all liabilities in
         // percent of market value, EBIT divided by enterprise value and by net working capital plus property, plant and equipment,
         // market value divided by revenue, by operating and by free cash flow, net income divided by revenue
         UMSATZ(Stufe.BILANZ, Einheit.EURO), KGV_SCHNITT3(Stufe.BILANZ, Einheit.FAKTOR), GRAHAM_PRODUKT(Stufe.BILANZ, Einheit.FAKTOR),
         NETTO_UMLAUF(Stufe.BILANZ, Einheit.PROZENT), GEWINNRENDITE(Stufe.BILANZ, Einheit.PROZENT), KAPITALRENDITE(Stufe.BILANZ, Einheit.PROZENT),
         KUV(Stufe.BILANZ, Einheit.FAKTOR), KCF(Stufe.BILANZ, Einheit.FAKTOR), KFCF(Stufe.BILANZ, Einheit.FAKTOR), MARGE(Stufe.BILANZ, Einheit.PROZENT),
-        // [0.90] from the annual financial statements (Scores090.bilanzWerte): gross profit divided by total assets, enterprise value divided by EBITDA,
+        // [0.90] from the annual financial statements (Scores090.balanceSheetValues): gross profit divided by total assets, enterprise value divided by EBITDA,
         // dividends plus buybacks in percent of market value, mean dividend in percent of market value (Bazin),
         // revenue growth per year over the available years
         GP_BILANZ(Stufe.BILANZ, Einheit.PROZENT), EV_EBITDA(Stufe.BILANZ, Einheit.FAKTOR), SHAREHOLDER_YIELD(Stufe.BILANZ, Einheit.PROZENT),
@@ -78,13 +78,13 @@ object FinderVorlagen {
         val feld: Feld, val min: Double? = null, val max: Double? = null,
         val anteil: Double? = null, val spitze: Int = 0, val oben: Boolean = false, val wahl: Boolean = false,
     ) {
-        fun passt(v: Double): Boolean = (min == null || v >= min) && (max == null || v <= max)
+        fun fitsTo(v: Double): Boolean = (min == null || v >= min) && (max == null || v <= max)
     }
 
     private const val TAG_MS = 86_400_000L
 
     // value of a field; null if it is missing.
-    fun wert(d: Aktienfinder.Daten, f: Feld, jetzt: Long = System.currentTimeMillis()): Double? = when (f) {
+    fun valueFor(d: Aktienfinder.Daten, f: Feld, jetzt: Long = System.currentTimeMillis()): Double? = when (f) {
         Feld.BOERSENWERT -> d.boersenwert
         Feld.KGV -> d.kgv
         Feld.KGV_ERWARTET -> d.kgvErwartet
@@ -94,10 +94,10 @@ object FinderVorlagen {
         Feld.JAHR -> d.jahr
         Feld.LINIE200 -> d.linie200
         Feld.ZAHLEN_TAGE -> d.zahlenTermin?.let { (it - jetzt).toDouble() / TAG_MS }
-        Feld.WAAGE -> BullBear.ausFinderDaten(d, jetzt)?.wert?.toDouble()
-        Feld.NETTOKASSE -> prozentVomWert(d, ((d.kasse ?: 0.0) - (d.schulden ?: 0.0)).takeIf { d.kasse != null || d.schulden != null })
-        Feld.FCF_RENDITE -> prozentVomWert(d, d.freierCashflow)
-        Feld.RUECKKAUF_RENDITE -> prozentVomWert(d, d.werte[Feld.RUECKKAUF_BETRAG])
+        Feld.WAAGE -> BullBear.scaleFromFinderData(d, jetzt)?.wert?.toDouble()
+        Feld.NETTOKASSE -> percentOfMarketCap(d, ((d.kasse ?: 0.0) - (d.schulden ?: 0.0)).takeIf { d.kasse != null || d.schulden != null })
+        Feld.FCF_RENDITE -> percentOfMarketCap(d, d.freierCashflow)
+        Feld.RUECKKAUF_RENDITE -> percentOfMarketCap(d, d.werte[Feld.RUECKKAUF_BETRAG])
         Feld.INSIDER -> d.insider?.toDouble()
         Feld.GRAHAM_PRODUKT -> {
             val k = d.werte[Feld.KGV_SCHNITT3]
@@ -121,7 +121,7 @@ object FinderVorlagen {
 
     // buyback of own shares in the reporting currency, positive: the latest value of the last twelve months, otherwise the
     // latest fiscal year. null if Yahoo lists no buyback or the value is not positive.
-    fun rueckkaufLesen(text: String): Double? {
+    fun parseBuybackAmount(text: String): Double? {
         val wurzel = runCatching { kotlinx.serialization.json.Json.parseToJsonElement(text) as? kotlinx.serialization.json.JsonObject }.getOrNull() ?: return null
         val ergebnis = ((wurzel["timeseries"] as? kotlinx.serialization.json.JsonObject)?.get("result") as? kotlinx.serialization.json.JsonArray).orEmpty()
         var laufend: Pair<String, Double>? = null
@@ -145,44 +145,44 @@ object FinderVorlagen {
     }
 
     // amount in euros in percent of market value; null without amount or market value.
-    private fun prozentVomWert(d: Aktienfinder.Daten, betrag: Double?): Double? {
+    private fun percentOfMarketCap(d: Aktienfinder.Daten, betrag: Double?): Double? {
         val b = d.boersenwert ?: return null
         return if (betrag != null && b > 0 && betrag.isFinite()) betrag / b * 100.0 else null
     }
 
     // whether the stage of a field is already loaded for this stock.
-    fun geladen(d: Aktienfinder.Daten, s: Stufe): Boolean = when (s) {
+    fun isStageLoaded(d: Aktienfinder.Daten, s: Stufe): Boolean = when (s) {
         Stufe.SAMMEL -> d.mitSammel
         Stufe.EINZEL -> d.mitDetails
         Stufe.KERZEN -> d.mitKerzen
         // banks and insurers have no annual financial statements in the finder: there is nothing to load there
-        Stufe.BILANZ -> d.mitAbschluss || !Aktienfinder.mitBilanz(d.branche)
+        Stufe.BILANZ -> d.mitAbschluss || !Aktienfinder.withFinancials(d.branche)
     }
 
     enum class Pruefung { JA, NEIN, OFFEN }
 
     // JA if all limits are met; NEIN as soon as one is not met or a value is missing although its stage is loaded; otherwise OFFEN.
-    fun pruefen(d: Aktienfinder.Daten, grenzen: List<Grenze>, jetzt: Long = System.currentTimeMillis()): Pruefung {
+    fun verify(d: Aktienfinder.Daten, grenzen: List<Grenze>, jetzt: Long = System.currentTimeMillis()): Pruefung {
         var offen = false
         for (g in grenzen) {
-            val v = wert(d, g.feld, jetzt)
+            val v = valueFor(d, g.feld, jetzt)
             if (v == null) {
                 // without a reported short position a pure upper limit counts as met: outside the US the
                 // registers report only positions from 0.5 %, no report means little short selling
-                if (g.feld == Feld.LEER && g.min == null && geladen(d, g.feld.stufe)) continue
-                if (geladen(d, g.feld.stufe)) return Pruefung.NEIN
+                if (g.feld == Feld.LEER && g.min == null && isStageLoaded(d, g.feld.stufe)) continue
+                if (isStageLoaded(d, g.feld.stufe)) return Pruefung.NEIN
                 offen = true
-            } else if (!g.passt(v)) return Pruefung.NEIN
+            } else if (!g.fitsTo(v)) return Pruefung.NEIN
         }
         return if (offen) Pruefung.OFFEN else Pruefung.JA
     }
 
     // which later stages a selection needs (limits and sort field).
-    fun stufen(grenzen: List<Grenze>, sortierfeld: Feld? = null): Set<Stufe> =
+    fun levelsOf(grenzen: List<Grenze>, sortierfeld: Feld? = null): Set<Stufe> =
         (grenzen.map { it.feld.stufe } + listOfNotNull(sortierfeld?.stufe)).toSet() - Stufe.SAMMEL
 
     // fields of the third stage from daily closing prices (time in ms, ascending); empty with fewer than 60 prices.
-    fun kerzenWerte(zeiten: List<Long>, schluss: List<Double>): Map<Feld, Double> {
+    fun candleMetrics(zeiten: List<Long>, schluss: List<Double>): Map<Feld, Double> {
         val n = minOf(zeiten.size, schluss.size)
         if (n < 60) return emptyMap()
         val c = schluss.take(n)
@@ -392,5 +392,5 @@ object FinderVorlagen {
         ), Feld.INSIDER, aufsteigend = true, nurUs = true, unvollstaendig = true),
     )
 
-    fun vorlage(id: String?): Vorlage? = VORLAGEN.firstOrNull { it.id == id }
+    fun templateOf(id: String?): Vorlage? = VORLAGEN.firstOrNull { it.id == id }
 }

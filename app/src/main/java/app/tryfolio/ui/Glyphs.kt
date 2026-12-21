@@ -42,7 +42,7 @@ fun DirectionTriangle(
 }
 
 // The same triangle on the canvas: top left corner and width in pixels, height follows from the aspect ratio.
-fun DrawScope.richtungsDreieck(links: Float, oben: Float, breite: Float, hoch: Boolean, farbe: Color) {
+fun DrawScope.drawDirectionTriangle(links: Float, oben: Float, breite: Float, hoch: Boolean, farbe: Color) {
     val hoehe = breite * TRIANGLE_ASPECT
     translate(links, oben) { drawPath(trianglePath(breite, hoehe, hoch), farbe) }
 }

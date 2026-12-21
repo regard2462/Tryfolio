@@ -17,12 +17,12 @@ object ZeichenGeometrie {
     val FIB_STUFEN: List<Double> = listOf(0.0, 0.236, 0.382, 0.5, 0.618, 0.786, 1.0)
 
     // Price of a level: from p2 (level 0) back to p1 (level 1).
-    fun fibKurs(p1: Double, p2: Double, stufe: Double): Double = p2 - (p2 - p1) * stufe
+    fun fibPrice(p1: Double, p2: Double, stufe: Double): Double = p2 - (p2 - p1) * stufe
 
-    fun fibKurse(p1: Double, p2: Double): List<Pair<Double, Double>> = FIB_STUFEN.map { it to fibKurs(p1, p2, it) }
+    fun fibPrices(p1: Double, p2: Double): List<Pair<Double, Double>> = FIB_STUFEN.map { it to fibPrice(p1, p2, it) }
 
     // Level in percent as a number for display: whole percents without, otherwise one decimal place.
-    fun stufeProzent(stufe: Double): Double = stufe * 100.0
+    fun fibLevelPercent(stufe: Double): Double = stufe * 100.0
 
     // Fraction of the candle sequence at time t: integer = candle, decimals = way to the next one. Negative before the first
     // candle, above n - 1 after the last. n and zeit describe the candle times in ascending order.
@@ -42,7 +42,7 @@ object ZeichenGeometrie {
     }
 
     // Inverse of position: time at a point of the candle sequence.
-    fun zeitAn(n: Int, zeit: (Int) -> Long, pos: Double): Long {
+    fun timeAtPosition(n: Int, zeit: (Int) -> Long, pos: Double): Long {
         if (n <= 0) return 0L
         if (n == 1) return zeit(0)
         if (pos <= 0.0) return zeit(0) + (pos * max(zeit(1) - zeit(0), 1L)).roundToLong()
@@ -52,14 +52,14 @@ object ZeichenGeometrie {
     }
 
     // Price from a pixel height and back, given the scale (hi top, lo bottom) and its height in pixels.
-    fun yVon(kurs: Double, lo: Double, hi: Double, oben: Float, hoehe: Float): Float =
+    fun yOfPrice(kurs: Double, lo: Double, hi: Double, oben: Float, hoehe: Float): Float =
         oben + ((hi - kurs) / (hi - lo)).toFloat() * hoehe
 
-    fun kursVon(y: Float, lo: Double, hi: Double, oben: Float, hoehe: Float): Double =
+    fun priceAtY(y: Float, lo: Double, hi: Double, oben: Float, hoehe: Float): Double =
         hi - (y - oben) / hoehe * (hi - lo)
 
     // Distance of a point from a line segment in pixels.
-    fun abstandStrecke(px: Float, py: Float, ax: Float, ay: Float, bx: Float, by: Float): Float {
+    fun distanceToSegment(px: Float, py: Float, ax: Float, ay: Float, bx: Float, by: Float): Float {
         val dx = bx - ax
         val dy = by - ay
         val l2 = dx * dx + dy * dy
@@ -70,29 +70,29 @@ object ZeichenGeometrie {
 
     // Distance of a tap (px, py) from a drawing in pixels. xVon and yVon map time and price onto the
     // image. The level lines of the Fibonacci retracement run from the left anchor to the right up to the edge.
-    fun abstand(z: Zeichnung, xVon: (Long) -> Float, yVon: (Double) -> Float, px: Float, py: Float): Float = when (z.art) {
+    fun gapOf(z: Zeichnung, xVon: (Long) -> Float, yVon: (Double) -> Float, px: Float, py: Float): Float = when (z.art) {
         ChartZeichnungen.WAAGERECHT -> abs(py - yVon(z.p1))
-        ChartZeichnungen.LINIE -> abstandStrecke(px, py, xVon(z.t1), yVon(z.p1), xVon(z.t2), yVon(z.p2))
+        ChartZeichnungen.LINIE -> distanceToSegment(px, py, xVon(z.t1), yVon(z.p1), xVon(z.t2), yVon(z.p2))
         ChartZeichnungen.FIBONACCI -> {
             val links = min(xVon(z.t1), xVon(z.t2))
             val dx = max(links - px, 0f)
-            FIB_STUFEN.minOf { hypot(dx, py - yVon(fibKurs(z.p1, z.p2, it))) }
+            FIB_STUFEN.minOf { hypot(dx, py - yVon(fibPrice(z.p1, z.p2, it))) }
         }
-        ChartZeichnungen.ELLIOTT -> ElliottWellen.abstand(z, xVon, yVon, px, py)
+        ChartZeichnungen.ELLIOTT -> ElliottWellen.gapOf(z, xVon, yVon, px, py)
         else -> hypot(px - xVon(z.t1), py - yVon(z.p1))
     }
 
     // Index of the nearest drawing within the limit (pixels), otherwise -1.
-    fun treffer(liste: List<Zeichnung>, xVon: (Long) -> Float, yVon: (Double) -> Float, px: Float, py: Float, grenze: Float): Int {
+    fun matchFor(liste: List<Zeichnung>, xVon: (Long) -> Float, yVon: (Double) -> Float, px: Float, py: Float, grenze: Float): Int {
         var beste = -1
         var kleinste = Float.MAX_VALUE
         liste.forEachIndexed { i, z ->
-            val d = abstand(z, xVon, yVon, px, py)
+            val d = gapOf(z, xVon, yVon, px, py)
             if (d < kleinste) { kleinste = d; beste = i }
         }
         return if (beste >= 0 && kleinste <= grenze) beste else -1
     }
 
     // Is a price outside the visible scale? Then the line is cut off at the edge, the scale is never extended.
-    fun sichtbar(kurs: Double, lo: Double, hi: Double): Boolean = kurs.isFinite() && kurs >= lo && kurs <= hi
+    fun isShown(kurs: Double, lo: Double, hi: Double): Boolean = kurs.isFinite() && kurs >= lo && kurs <= hi
 }

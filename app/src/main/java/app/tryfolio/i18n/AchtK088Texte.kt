@@ -15,27 +15,27 @@ internal object AchtK088Texte {
 
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, *w).orEmpty()
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
-    fun art(deutsch: Boolean, key: String): String? = text(deutsch, "art.$key") ?: Welle1SecTexte.text(deutsch, "art.$key")
+    fun kindFor(deutsch: Boolean, key: String): String? = text(deutsch, "art.$key") ?: Welle1SecTexte.text(deutsch, "art.$key")
 
-    fun erkl(deutsch: Boolean, key: String): String? = text(deutsch, "erkl.$key") ?: Welle1SecTexte.text(deutsch, "erkl.$key")
+    fun eightKExplanation(deutsch: Boolean, key: String): String? = text(deutsch, "erkl.$key") ?: Welle1SecTexte.text(deutsch, "erkl.$key")
 
     // Scale of the security page: text and explanation of the point on dilution (w: increase of the share count, number of filings)
-    fun kennzahl(deutsch: Boolean, key: String, w: List<String>): String? = when (key) {
+    fun metricOf(deutsch: Boolean, key: String, w: List<String>): String? = when (key) {
         "VERWAESSERUNG" -> text(deutsch, when (w.getOrNull(1)) { null, "0" -> "kz.VERWAESSERUNG"; "1" -> "kz.VERWAESSERUNG.mit1"; else -> "kz.VERWAESSERUNG.mit" }, w.getOrElse(0) { "" }, w.getOrElse(1) { "" })
         // [0912] Points 23 to 27 and dilution through contracts
-        else -> BullBear0912Texte.kennzahl(deutsch, key, w)
+        else -> BullBear0912Texte.metricOf(deutsch, key, w)
     }
 
-    fun warum(deutsch: Boolean, key: String): String? = if (key == "VERWAESSERUNG") text(deutsch, "warum.VERWAESSERUNG") else BullBear0912Texte.warum(deutsch, key)
+    fun reasonText(deutsch: Boolean, key: String): String? = if (key == "VERWAESSERUNG") text(deutsch, "warum.VERWAESSERUNG") else BullBear0912Texte.reasonText(deutsch, key)
 
-    private fun bericht(deutsch: Boolean, form: String): String =
+    private fun reportOf(deutsch: Boolean, form: String): String =
         text(deutsch, "det.bericht." + form.removePrefix("NT ").uppercase()) ?: text(deutsch, "det.bericht.10-K").orEmpty()
 
     // Second line of a warning sign from the forms; null without a value
-    fun detail(deutsch: Boolean, art: String, form: String, anzahl: Int, nachgereicht: Boolean, ernst: Boolean, umkehr: Int): String? = when (art) {
-        "VERSPAETET" -> bericht(deutsch, form) + ": " + text(deutsch, if (nachgereicht) "det.status.nach" else if (ernst) "det.status.offen" else "det.status.frist")
+    fun eightKDetail(deutsch: Boolean, art: String, form: String, anzahl: Int, nachgereicht: Boolean, ernst: Boolean, umkehr: Int): String? = when (art) {
+        "VERSPAETET" -> reportOf(deutsch, form) + ": " + text(deutsch, if (nachgereicht) "det.status.nach" else if (ernst) "det.status.offen" else "det.status.frist")
         "ABMELDUNG" -> text(deutsch, if (form.startsWith("15")) "det.abm.15" else "det.abm.25")
         "SHELF" -> text(deutsch, if (form.uppercase().endsWith("ASR")) "det.shelf.asr" else "det.shelf", form.uppercase())
         "AKTIENANGEBOT" -> text(deutsch, if (anzahl == 1) "det.angebot.1" else "det.angebot.n", anzahl.toString())

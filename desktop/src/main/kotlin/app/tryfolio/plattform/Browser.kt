@@ -10,7 +10,7 @@ object Browser : UriHandler {
     private val aus = System.getProperty("tryfolio.browser") == "aus"
     val zuletzt = mutableListOf<String>()
 
-    fun oeffnen(adresse: String): Boolean {
+    fun openResource(adresse: String): Boolean {
         val uri = runCatching { URI(adresse) }.getOrNull() ?: return false
         if (uri.scheme != "http" && uri.scheme != "https") return false
         zuletzt += adresse
@@ -27,6 +27,6 @@ object Browser : UriHandler {
     }
 
     override fun openUri(uri: String) {
-        if (!oeffnen(uri)) throw IllegalStateException("Browser nicht verfuegbar")
+        if (!openResource(uri)) throw IllegalStateException("Browser nicht verfuegbar")
     }
 }

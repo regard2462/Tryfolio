@@ -6,11 +6,11 @@ package app.tryfolio.engine
 object QuelleLeer {
     enum class Grund { ABGESCHALTET, NICHT_GELADEN }
 
-    fun grund(quellen: List<String>): Grund =
-        if (quellen.any { !Quellenwahl.erlaubt(it) }) Grund.ABGESCHALTET else Grund.NICHT_GELADEN
+    fun groundFor(quellen: List<String>): Grund =
+        if (quellen.any { !Quellenwahl.allowed(it) }) Grund.ABGESCHALTET else Grund.NICHT_GELADEN
 
     // Headlines of the Google News search: breakthroughs, bottlenecks, tensions, countries, conflicts, IPOs, archive
-    fun googleNews(): Grund = grund(listOf(Quellenrang.Q.GOOGLENEWS))
+    fun googleNewsReason(): Grund = groundFor(listOf(Quellenrang.Q.GOOGLENEWS))
 
-    fun googleNewsAus(): Boolean = googleNews() == Grund.ABGESCHALTET
+    fun isGoogleNewsOff(): Boolean = googleNewsReason() == Grund.ABGESCHALTET
 }

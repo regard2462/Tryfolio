@@ -15,15 +15,15 @@ class Fassung077TextTest {
     private val gesperrtEn = Regex("(?i)greeks")
 
     // Texts from before 0.77 with a dash as a range indicator (1 to 3 days, times of day).
-    private val aelter = setOf("getBankDays", "withdrawalArrives", "getWithdrawalOptionSub", "regVonBis", "sectorName", "marketHours", "getZgPolyUngueltig", "regZeitenLandHint")
+    private val aelter = setOf("getBankDays", "withdrawalArrives", "getWithdrawalOptionSub", "regFromTo", "sectorName", "marketHours", "getZgPolyUngueltig", "regHoursCountryHint")
 
-    private fun texte(obj: Any = De): List<Pair<String, String>> {
+    private fun textsOf(obj: Any = De): List<Pair<String, String>> {
         val aus = ArrayList<Pair<String, String>>()
-        fun sammeln(name: String, wert: Any?) {
+        fun collectAll(name: String, wert: Any?) {
             when (wert) {
                 is String -> aus.add(name to wert)
-                is Iterable<*> -> wert.forEach { sammeln(name, it) }
-                is Pair<*, *> -> { sammeln(name, wert.first); sammeln(name, wert.second) }
+                is Iterable<*> -> wert.forEach { collectAll(name, it) }
+                is Pair<*, *> -> { collectAll(name, wert.first); collectAll(name, wert.second) }
             }
         }
         for (m in obj.javaClass.methods) {
@@ -39,13 +39,13 @@ class Fassung077TextTest {
                 }
             }
             if (m.parameterTypes.indices.any { args[it] == null }) continue
-            try { sammeln(m.name, m.invoke(obj, *args.toTypedArray())) } catch (_: Throwable) { }
+            try { collectAll(m.name, m.invoke(obj, *args.toTypedArray())) } catch (_: Throwable) { }
         }
         return aus
     }
 
-    @Test fun keineGedankenstricheUndKeineGesperrtenWoerter() {
-        val alle = texte()
+    @Test fun noDashesAndNoBannedWords() {
+        val alle = textsOf()
         assertTrue("zu wenige Texte gelesen: ${alle.size}", alle.size > 2000)
         val fehler = alle.filter { (name, t) ->
             gesperrt.any { t.contains(it) } || (name !in aelter && strich.any { t.contains(it) })
@@ -53,13 +53,13 @@ class Fassung077TextTest {
         assertTrue(fehler.joinToString("\n") { (n, t) -> n + ": " + t.take(80) }, fehler.isEmpty())
     }
 
-    @Test fun keineGesperrtenWoerterInEnglisch() {
-        val fehler = texte(En).filter { (_, t) -> gesperrtEn.containsMatchIn(t) }
+    @Test fun noBannedWordsInEnglish() {
+        val fehler = textsOf(En).filter { (_, t) -> gesperrtEn.containsMatchIn(t) }
         assertTrue(fehler.joinToString("\n") { (n, t) -> n + ": " + t.take(80) }, fehler.isEmpty())
     }
 
     // Finance knowledge data (German and English, lessons, glossary, search index).
-    @Test fun finanzwissenOhneGesperrteWoerter() {
+    @Test fun financeKnowledgeWithoutBannedWords() {
         val wurzel = listOf(java.io.File("src/main/assets/finanzwissen/data"), java.io.File("../app/src/main/assets/finanzwissen/data")).first { it.exists() }
         assertTrue("Ordner fehlt: ${wurzel.absolutePath}", wurzel.isDirectory)
         val dateien = wurzel.walkTopDown().filter { it.isFile && it.extension == "json" }.toList()

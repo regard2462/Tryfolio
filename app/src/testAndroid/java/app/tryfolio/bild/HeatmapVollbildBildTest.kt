@@ -4,7 +4,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.performClick
-import app.tryfolio.ui.HeatmapReiter
+import app.tryfolio.ui.HeatmapTab
 import app.tryfolio.ui.TryfolioTheme
 import org.junit.After
 import org.junit.Assert.assertTrue
@@ -19,16 +19,16 @@ class HeatmapVollbildBildTest : BildTestBasis() {
 
     private lateinit var app: TestApp
 
-    @Before fun anlegen() { app = AppSzenen.erzeugen() }
-    @After fun weg() { app.schliessen() }
+    @Before fun createEntry() { app = AppSzenen.createExport() }
+    @After fun pathOf() { app.closeIt() }
 
-    private fun zeigen() {
-        compose.setContent { TryfolioTheme(dark = false) { HeatmapReiter(app.state, onOpen = {}) } }
+    private fun showIt() {
+        compose.setContent { TryfolioTheme(dark = false) { HeatmapTab(app.state, onOpen = {}) } }
         compose.waitForIdle()
     }
 
-    @Test fun vollbildKnopfOeffnetUndZurueckFuehrtZumReiter() {
-        zeigen()
+    @Test fun fullscreenButtonOpensAndBackReturnsToTab() {
+        showIt()
         compose.onNodeWithContentDescription("Vollbild").assertIsDisplayed()
         compose.onNodeWithContentDescription("Vollbild").performClick()
         compose.waitForIdle()

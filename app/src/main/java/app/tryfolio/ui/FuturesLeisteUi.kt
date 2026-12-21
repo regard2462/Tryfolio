@@ -37,7 +37,7 @@ import kotlinx.coroutines.delay
 // a tap opens the security. Without prices the strip is missing.
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun FuturesLeisteBlock(state: AppState, onOpen: (String) -> Unit) {
+internal fun FuturesBarBlock(state: AppState, onOpen: (String) -> Unit) {
     var kurse by remember { mutableStateOf(emptyMap<String, Quote>()) }
     var jetzt by remember { mutableStateOf(System.currentTimeMillis()) }
     // [0812] Last success and delayed error display: the note appears only after several missed fetches
@@ -47,7 +47,7 @@ internal fun FuturesLeisteBlock(state: AppState, onOpen: (String) -> Unit) {
         while (true) {
             val neu = runCatching { state.market.snapshot(FuturesLeiste.SYMBOLE, 90_000L) }.getOrDefault(emptyMap())
             jetzt = System.currentTimeMillis()
-            if (neu.isNotEmpty()) { kurse = neu; stand = jetzt; verzoegerung.erfolg(jetzt) }
+            if (neu.isNotEmpty()) { kurse = neu; stand = jetzt; verzoegerung.markSuccess(jetzt) }
             // Without prices (batch query delivered nothing, individual fetches run in the background) ask again soon
             delay(if (kurse.isEmpty()) 6_000L else 60_000L)
         }
@@ -55,7 +55,7 @@ internal fun FuturesLeisteBlock(state: AppState, onOpen: (String) -> Unit) {
     val zeilen = FuturesLeiste.WERTE.mapNotNull { w -> kurse[w.symbol]?.takeIf { it.prevClose > 0 && it.price > 0 }?.let { w to it } }
     // Minimum height so that the list does not push the empty item out of view before the prices are there (otherwise it never loads)
     if (zeilen.isEmpty()) { Spacer(Modifier.height(1.dp)); return }
-    val vor = FuturesLeiste.vorboerse(jetzt)
+    val vor = FuturesLeiste.isPreMarket(jetzt)
     val akzent = MaterialTheme.colorScheme.primary
     val rahmen = if (vor) Modifier.clip(RoundedCornerShape(Radius.tile)).background(akzent.copy(alpha = 0.10f)) else Modifier
     androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
@@ -85,8 +85,8 @@ internal fun FuturesLeisteBlock(state: AppState, onOpen: (String) -> Unit) {
                     }
                 }
             }
-            if (stand > 0L && verzoegerung.sichtbar(jetzt)) Text(
-                app.tryfolio.i18n.MarktDaten0812Texte.t("rel.zwischen", relativText(jetzt - stand)),
+            if (stand > 0L && verzoegerung.isShown(jetzt)) Text(
+                app.tryfolio.i18n.MarktDaten0812Texte.t("rel.zwischen", relativeAgeLabel(jetzt - stand)),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp),
             )
         }

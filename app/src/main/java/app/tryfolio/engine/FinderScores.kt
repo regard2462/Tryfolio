@@ -22,7 +22,7 @@ object FinderScores {
     data class Bewertung(val levermann: Int?, val levermannBewertet: Int, val levermannMoeglich: Int, val marge: Double?, val modelle: Int, val vereinfacht: Boolean = false)
 
     // altmanZ: value of the Altman calculation (manufacturers or Z''), beneish: M-score of the last year against the previous one.
-    // [0.90] cScore, gScore, qmj, altmanEm and roh090 come from Scores090 (gScore and qmj only with the whole list, Scores090.listenScores).
+    // [0.90] cScore, gScore, qmj, altmanEm and roh090 come from Scores090 (gScore and qmj only with the whole list, Scores090.scoreList).
     data class Scores(
         val altmanZ: Double? = null, val beneish: Double? = null, val bewertung: Bewertung? = null,
         val cScore: Scores090.MontierC.Ergebnis? = null, val gScore: Scores090.MohanramG.Ergebnis? = null, val gAnwendbar: Boolean = false,
@@ -31,11 +31,11 @@ object FinderScores {
 
     // warning signs count only if the company's category is known and balance sheet metrics apply to it: without industry and
     // sector a bank would be computed with the manufacturers' version, financials are excluded from Altman and Beneish.
-    fun warnbar(d: Aktienfinder.Daten): Boolean =
-        Aktienfinder.mitBilanz(d.branche) && (d.branche.isNotBlank() || d.sektor.isNotBlank()) && !Qualitaet.ausgenommen(d.sektor, d.industrie)
+    fun canWarn(d: Aktienfinder.Daten): Boolean =
+        Aktienfinder.withFinancials(d.branche) && (d.branche.isNotBlank() || d.sektor.isNotBlank()) && !Qualitaet.isExcludedByTemplate(d.sektor, d.industrie)
 
-    fun warnungen(d: Aktienfinder.Daten): List<Warnung> {
-        if (!warnbar(d)) return emptyList()
+    fun contagionWarnings(d: Aktienfinder.Daten): List<Warnung> {
+        if (!canWarn(d)) return emptyList()
         return buildList {
             if (d.zone == Qualitaet.Zone.GEFAEHRDET) add(Warnung.ALTMAN)
             if (d.scores.beneish?.let { it.isFinite() && it > Beneish.SCHWELLE } == true) add(Warnung.BENEISH)
@@ -43,54 +43,54 @@ object FinderScores {
         }
     }
 
-    fun abzug(w: List<Warnung>): Double = w.sumOf { it.abzug }.coerceAtMost(ABZUG_MAX)
+    fun sbcDeduction(w: List<Warnung>): Double = w.sumOf { it.abzug }.coerceAtMost(ABZUG_MAX)
 
     // score after the deduction, never below zero.
-    fun nachAbzug(roh: Double, w: List<Warnung>): Double = (roh - abzug(w)).coerceAtLeast(0.0)
+    fun scoreAfterDeduction(roh: Double, w: List<Warnung>): Double = (roh - sbcDeduction(w)).coerceAtLeast(0.0)
 
-    private fun zonenRang(z: Qualitaet.Zone): Int = when (z) { Qualitaet.Zone.SICHER -> 2; Qualitaet.Zone.GRAU -> 1; Qualitaet.Zone.GEFAEHRDET -> 0 }
+    private fun zoneRank(z: Qualitaet.Zone): Int = when (z) { Qualitaet.Zone.SICHER -> 2; Qualitaet.Zone.GRAU -> 1; Qualitaet.Zone.GEFAEHRDET -> 0 }
 
     // sort value, higher is better; null: missing, the row goes to the end. Altman first by zone, then by value: the two
     // versions (manufacturers, Z'') have different scales, and for buyback blue chips the zone deviates from the value.
-    fun sortWert(d: Aktienfinder.Daten, art: Art, jetzt: Long = System.currentTimeMillis()): Double? = when (art) {
+    fun sortValue(d: Aktienfinder.Daten, art: Art, jetzt: Long = System.currentTimeMillis()): Double? = when (art) {
         Art.PIOTROSKI -> d.fScore?.takeIf { it in 0.0..9.0 }
         Art.ALTMAN -> {
             val z = d.zone
             val w = d.scores.altmanZ?.takeIf { it.isFinite() }
-            if (z == null || w == null || !warnbarOderLeer(d)) null else zonenRang(z) * 1000.0 + w.coerceIn(-100.0, 100.0)
+            if (z == null || w == null || !canWarnOrEmpty(d)) null else zoneRank(z) * 1000.0 + w.coerceIn(-100.0, 100.0)
         }
-        Art.BENEISH -> d.scores.beneish?.takeIf { it.isFinite() && warnbar(d) }?.let { -it }
+        Art.BENEISH -> d.scores.beneish?.takeIf { it.isFinite() && canWarn(d) }?.let { -it }
         Art.LEVERMANN -> d.scores.bewertung?.levermann?.toDouble()
         Art.MODELLE -> d.scores.bewertung?.marge?.takeIf { it.isFinite() }
-        // scale from the finder data (BullBear.ausFinderDaten, without headlines, Congress, ratings changes, 8-K and FDA); null without profile
-        Art.WAAGE -> BullBear.ausFinderDaten(d, jetzt)?.wert?.toDouble()
+        // scale from the finder data (BullBear.scaleFromFinderData, without headlines, Congress, ratings changes, 8-K and FDA); null without profile
+        Art.WAAGE -> BullBear.scaleFromFinderData(d, jetzt)?.wert?.toDouble()
         // fewer points are better: negative so that the highest number comes first; extrapolated to six signals
-        Art.C_SCORE -> d.scores.cScore?.takeIf { warnbar(d) }?.let { -(it.punkte * 6.0 / it.geprueft) }
-        Art.G_SCORE -> d.scores.gScore?.takeIf { d.scores.gAnwendbar && warnbar(d) }?.hochgerechnet
-        Art.QMJ -> d.scores.qmj?.takeIf { warnbar(d) }
-        Art.GROSS_PROFIT -> d.werte[FinderVorlagen.Feld.GP_BILANZ]?.takeIf { it.isFinite() && warnbar(d) }
+        Art.C_SCORE -> d.scores.cScore?.takeIf { canWarn(d) }?.let { -(it.punkte * 6.0 / it.geprueft) }
+        Art.G_SCORE -> d.scores.gScore?.takeIf { d.scores.gAnwendbar && canWarn(d) }?.hochgerechnet
+        Art.QMJ -> d.scores.qmj?.takeIf { canWarn(d) }
+        Art.GROSS_PROFIT -> d.werte[FinderVorlagen.Feld.GP_BILANZ]?.takeIf { it.isFinite() && canWarn(d) }
     }
 
     // without a known category (ETF titles outside the catalog before the individual fetch) only the value applies, no warning sign.
-    private fun warnbarOderLeer(d: Aktienfinder.Daten): Boolean = Aktienfinder.mitBilanz(d.branche) && !Qualitaet.ausgenommen(d.sektor, d.industrie)
+    private fun canWarnOrEmpty(d: Aktienfinder.Daten): Boolean = Aktienfinder.withFinancials(d.branche) && !Qualitaet.isExcludedByTemplate(d.sektor, d.industrie)
 
     // which stage sorting needs: Levermann and models need the valuation fetch, the others the statements.
-    fun brauchtBewertung(art: Art): Boolean = art == Art.LEVERMANN || art == Art.MODELLE
+    fun needsValuation(art: Art): Boolean = art == Art.LEVERMANN || art == Art.MODELLE
 
     // Result of a searched stock, measured against the list of the chosen market: industry averages and ranks apply within the list, therefore
     // the stock is put into the list. If it is already in it, the loaded data replace its entry; with identical data the
     // result is that of the list.
-    fun einzeln(
+    fun singleOf(
         liste: List<Aktienfinder.Daten>, einzel: Aktienfinder.Daten,
         gewichte: Map<Aktienfinder.Bereich, Double> = Aktienfinder.Bereich.entries.associateWith { it.gewicht.toDouble() },
     ): Aktienfinder.Ergebnis? {
         val dabei = liste.any { it.symbol == einzel.symbol }
         val gemischt = if (dabei) liste.map { if (it.symbol == einzel.symbol) einzel else it } else liste + einzel
-        return Aktienfinder.bewerten(gemischt, gewichte).firstOrNull { it.symbol == einzel.symbol }
+        return Aktienfinder.assess(gemischt, gewichte).firstOrNull { it.symbol == einzel.symbol }
     }
 
     // combine Levermann and model median from the finished results of the page.
-    fun bewertung(lev: Levermann.Ergebnis?, gesamt: Bewertungsmodelle.Gesamt?, vereinfacht: Boolean = false): Bewertung? {
+    fun valuationOf(lev: Levermann.Ergebnis?, gesamt: Bewertungsmodelle.Gesamt?, vereinfacht: Boolean = false): Bewertung? {
         if (lev == null && gesamt == null) return null
         return Bewertung(
             levermann = lev?.takeIf { it.bewertet > 0 }?.punkte,

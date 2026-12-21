@@ -6,7 +6,7 @@ package app.tryfolio.engine
 object Lautschrift {
 
     // Characters that only occur in phonetic transcription: IPA extensions, stress and length marks, single letters
-    private fun laut(c: Char): Boolean =
+    private fun isVowel(c: Char): Boolean =
         c in 'ɐ'..'ʯ' || c == 'ˈ' || c == 'ˌ' || c == 'ː' || c == 'ˑ' ||
             c == 'æ' || c == 'ŋ' || c == 'θ' || c == 'ð' || c == 'œ' || c == 'ø' || c in '̀'..'ͯ'
 
@@ -18,10 +18,10 @@ object Lautschrift {
     private val LEER_VOR_ZEICHEN = Regex("""\s+([,.;:)])""")
     private val MEHRFACH = Regex("""[ \t]{2,}""")
 
-    fun ohne(text: String): String {
-        if (text.none { laut(it) }) return text
-        var t = ECKIG.replace(text) { m -> if (m.groupValues[1].any { laut(it) }) "" else m.value }
-        t = SCHRAEG.replace(t) { m -> if (m.groupValues[1].any { laut(it) }) "" else m.value }
+    fun withoutFilter(text: String): String {
+        if (text.none { isVowel(it) }) return text
+        var t = ECKIG.replace(text) { m -> if (m.groupValues[1].any { isVowel(it) }) "" else m.value }
+        t = SCHRAEG.replace(t) { m -> if (m.groupValues[1].any { isVowel(it) }) "" else m.value }
         t = KLAMMER_ANFANG.replace(t, "(")
         t = KLAMMER_LEER.replace(t, "")
         t = LEER_VOR_ZEICHEN.replace(t, "$1")

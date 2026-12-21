@@ -29,15 +29,15 @@ object Ueberfuellung13f {
         val aenderungPunkte: Double? get() = vorher?.let { (belegung - it) * 100.0 }
     }
 
-    private fun vergleichbar(w: Gesamt13f.Wert) = !w.sonder && w.halter >= MIN_HALTER
+    private fun isComparable(w: Gesamt13f.Wert) = !w.sonder && w.halter >= MIN_HALTER
 
-    fun rechnen(d: Gesamt13f.Datei?, w: Gesamt13f.Wert?): Ergebnis? {
+    fun calculateIt(d: Gesamt13f.Datei?, w: Gesamt13f.Wert?): Ergebnis? {
         if (d == null || w == null || d.melder <= 0 || w.sonder || w.halter <= 0) return null
         val b = w.halter.toDouble() / d.melder
         val vor = if (d.melderVorher > 0 && w.halterVorher > 0) w.halterVorher.toDouble() / d.melderVorher else null
         val konz = if (w.wert > 0.0 && w.top.size >= 3) (w.top.sumOf { it.wert } / w.wert).coerceIn(0.0, 1.0) else null
-        if (!vergleichbar(w)) return Ergebnis(w.halter, d.melder, b, vor, null, 0, konz, Stufe.NORMAL)
-        val alle = d.werte.values.filter(::vergleichbar)
+        if (!isComparable(w)) return Ergebnis(w.halter, d.melder, b, vor, null, 0, konz, Stufe.NORMAL)
+        val alle = d.werte.values.filter(::isComparable)
         val rang = 1 + alle.count { it.halter > w.halter }
         val anteil = rang.toDouble() / alle.size
         val stufe = when {

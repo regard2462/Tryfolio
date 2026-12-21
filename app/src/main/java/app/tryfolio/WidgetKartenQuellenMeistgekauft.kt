@@ -20,27 +20,27 @@ import kotlinx.coroutines.withContext
 private const val NAME_MAX = 9
 
 // Name of the security if it is short and one word, otherwise the symbol; the name always replaces a purely numeric symbol.
-internal fun widgetBezeichnung(name: String, kuerzel: String): String {
+internal fun widgetStockLabel(name: String, kuerzel: String): String {
     val n = name.trim()
-    if (n.isNotEmpty() && HeatmapBeschriftung.nurZiffern(kuerzel)) return n
+    if (n.isNotEmpty() && HeatmapBeschriftung.isDigitsOnly(kuerzel)) return n
     return if (n.isNotEmpty() && n.length <= NAME_MAX && n.none { it.isWhitespace() }) n else kuerzel.trim().ifBlank { n }
 }
 
 // The five most bought securities of the file (net buyers with inflow, like the list Meistgekauft in the app).
-internal fun widgetGekaufte(d: Gesamt13f.Datei?): List<WidgetKartenBau.Gekauft> =
-    d?.let { Gesamt13f.meistgekauft(it, 8) }.orEmpty().map { w ->
-        WidgetKartenBau.Gekauft(widgetBezeichnung(CopyRouten.name(w.kuerzel, w.name), w.kuerzel), w.netto, w.fluss)
+internal fun widgetMostBoughtItems(d: Gesamt13f.Datei?): List<WidgetKartenBau.Gekauft> =
+    d?.let { Gesamt13f.mostBoughtCard(it, 8) }.orEmpty().map { w ->
+        WidgetKartenBau.Gekauft(widgetStockLabel(CopyRouten.name(w.kuerzel, w.name), w.kuerzel), w.netto, w.fluss)
     }
 
-internal fun widgetMeistgekauft(d: Gesamt13f.Datei?, jetzt: Long): WidgetKarte =
-    WidgetKartenBau.meistgekauft(widgetGekaufte(d), d?.stichtag?.let { Fmt.date(Politik.tag(it)) }.orEmpty(), jetzt)
+internal fun widgetMostBought(d: Gesamt13f.Datei?, jetzt: Long): WidgetKarte =
+    WidgetKartenBau.mostBoughtCard(widgetMostBoughtItems(d), d?.stichtag?.let { Fmt.date(Politik.dayOf(it)) }.orEmpty(), jetzt)
 
 // The three houses with the highest hit rate (the list is already ordered by it).
-internal fun widgetHaeuser(l: Haeuserliste.Liste?): List<WidgetKartenBau.Haus> =
+internal fun widgetFirms(l: Haeuserliste.Liste?): List<WidgetKartenBau.Haus> =
     l?.haeuser.orEmpty().take(6).map { WidgetKartenBau.Haus(it.name, it.quote, it.urteile) }
 
-internal suspend fun quelleMeistgekauft(jetzt: Long): WidgetKarte =
-    withContext(Dispatchers.Default) { widgetMeistgekauft(runCatching { Gesamt13f.aktuell }.getOrNull(), jetzt) }
+internal suspend fun mostBoughtCardSource(jetzt: Long): WidgetKarte =
+    withContext(Dispatchers.Default) { widgetMostBought(runCatching { Gesamt13f.aktuell }.getOrNull(), jetzt) }
 
-internal suspend fun quelleHaeuser(jetzt: Long): WidgetKarte =
-    withContext(Dispatchers.Default) { WidgetKartenBau.haeuser(widgetHaeuser(runCatching { HaeuserBestand.holen() }.getOrNull()), jetzt) }
+internal suspend fun firmsCardSource(jetzt: Long): WidgetKarte =
+    withContext(Dispatchers.Default) { WidgetKartenBau.firmsCard(widgetFirms(runCatching { HaeuserBestand.fetchOrGet() }.getOrNull()), jetzt) }

@@ -41,38 +41,38 @@ object Widerspruch {
         val verlust: Boolean get() = Art.VERLUSTJAHR in arten
     }
 
-    private fun zahl(v: Double?): Double? = v?.takeIf { it.isFinite() }
+    private fun numberFrom(v: Double?): Double? = v?.takeIf { it.isFinite() }
 
     private fun median(l: List<Double>): Double {
         val s = l.sorted()
         return if (s.size % 2 == 1) s[s.size / 2] else (s[s.size / 2 - 1] + s[s.size / 2]) / 2
     }
 
-    fun jahrVon(j: Qualitaet.Jahr): Int = j.ende.take(4).toIntOrNull() ?: 0
+    fun yearOfMonthIndex(j: Qualitaet.Jahr): Int = j.ende.take(4).toIntOrNull() ?: 0
 
     // Special situation of the last year; null without profit years before or for a normal year.
-    fun sondersituation(jahre: List<Qualitaet.Jahr>): Sonder? {
-        val mit = jahre.sortedBy { it.ende }.filter { zahl(it.nettogewinn) != null }.takeLast(MAX_VORJAHRE + 1)
+    fun specialSituation(jahre: List<Qualitaet.Jahr>): Sonder? {
+        val mit = jahre.sortedBy { it.ende }.filter { numberFrom(it.nettogewinn) != null }.takeLast(MAX_VORJAHRE + 1)
         if (mit.size < MIN_GEWINNJAHRE + 1) return null
         val letztes = mit.last()
         val vor = mit.dropLast(1)
-        val gewinne = vor.mapNotNull { zahl(it.nettogewinn) }.filter { it > 0 }
+        val gewinne = vor.mapNotNull { numberFrom(it.nettogewinn) }.filter { it > 0 }
         if (gewinne.size < MIN_GEWINNJAHRE || gewinne.size * 2 <= vor.size) return null
         val med = median(gewinne)
-        val l = zahl(letztes.nettogewinn) ?: return null
+        val l = numberFrom(letztes.nettogewinn) ?: return null
         val arten = LinkedHashSet<Art>()
         if (l < 0) arten.add(Art.VERLUSTJAHR)
         else if (l < EINBRUCH_ANTEIL * med) arten.add(Art.EINBRUCH)
         // Large one-off item: write-downs jump, or the operating result is positive and the year is still in the red
-        val schnittAbschr = vor.mapNotNull { zahl(it.abschreibungen)?.takeIf { a -> a > 0 } }.let { if (it.isEmpty()) null else it.average() }
-        val abschr = zahl(letztes.abschreibungen)
-        val bilanz = zahl(letztes.bilanzsumme)?.takeIf { it > 0 }
+        val schnittAbschr = vor.mapNotNull { numberFrom(it.abschreibungen)?.takeIf { a -> a > 0 } }.let { if (it.isEmpty()) null else it.average() }
+        val abschr = numberFrom(letztes.abschreibungen)
+        val bilanz = numberFrom(letztes.bilanzsumme)?.takeIf { it > 0 }
         val sprung = schnittAbschr != null && abschr != null && abschr >= ABSCHREIBUNG_FAKTOR * schnittAbschr &&
             (bilanz == null || abschr >= ABSCHREIBUNG_BILANZ * bilanz)
-        val betrieb = l < 0 && (zahl(letztes.ebit) ?: 0.0) > 0
+        val betrieb = l < 0 && (numberFrom(letztes.ebit) ?: 0.0) > 0
         if ((sprung && l < med) || betrieb) arten.add(Art.EINMALPOSTEN)
         if (arten.isEmpty()) return null
-        return Sonder(arten, jahrVon(letztes), l, med, (1.0 - l / med), sprung && l < med, betrieb, vor.size)
+        return Sonder(arten, yearOfMonthIndex(letztes), l, med, (1.0 - l / med), sprung && l < med, betrieb, vor.size)
     }
 
     // ------------------------------------------------------------------ Growth in two readings
@@ -91,7 +91,7 @@ object Widerspruch {
         val gleich: Boolean get() = mit != null && ohne != null && abs(mit - ohne) < 0.05
     }
 
-    private fun jahresRate(punkte: List<Pair<Int, Double>>): Double? {
+    private fun annualRate(punkte: List<Pair<Int, Double>>): Double? {
         if (punkte.size < 2) return null
         val (j0, a) = punkte.first()
         val (j1, b) = punkte.last()
@@ -101,15 +101,15 @@ object Widerspruch {
     }
 
     // Both readings if exactly one year of the last years is an outlier; otherwise null (then the usual growth counts).
-    fun lesarten(jahre: List<Qualitaet.Jahr>): Lesarten? {
-        val reihe = jahre.sortedBy { it.ende }.mapNotNull { j -> zahl(j.nettogewinn)?.let { jahrVon(j) to it } }.takeLast(LESART_MAX_JAHRE)
+    fun earningsReadings(jahre: List<Qualitaet.Jahr>): Lesarten? {
+        val reihe = jahre.sortedBy { it.ende }.mapNotNull { j -> numberFrom(j.nettogewinn)?.let { yearOfMonthIndex(j) to it } }.takeLast(LESART_MAX_JAHRE)
         if (reihe.size < LESART_MIN_JAHRE) return null
         val med = median(reihe.map { it.second })
         if (!(med > 0)) return null
         val aus = reihe.filter { abs(it.second - med) > AUSREISSER_ABWEICHUNG * med }
         if (aus.size != 1) return null
         val ohne = reihe.filter { it !== aus[0] }
-        return Lesarten(aus[0].first, median(ohne.map { it.second }), jahresRate(reihe), jahresRate(ohne))
+        return Lesarten(aus[0].first, median(ohne.map { it.second }), annualRate(reihe), annualRate(ohne))
     }
 
     // ------------------------------------------------------------------ Sentences in the overview of the assessments
@@ -120,12 +120,12 @@ object Widerspruch {
     const val MIN_ANALYSTEN = 3
 
     // Recovery (turnaround): the year before last was a loss, the last one a profit. Returns the loss year.
-    fun erholung(jahre: List<Qualitaet.Jahr>): Int? {
-        val mit = jahre.sortedBy { it.ende }.filter { zahl(it.nettogewinn) != null }
+    fun recoveryYears(jahre: List<Qualitaet.Jahr>): Int? {
+        val mit = jahre.sortedBy { it.ende }.filter { numberFrom(it.nettogewinn) != null }
         if (mit.size < 2) return null
-        val letzt = zahl(mit.last().nettogewinn) ?: return null
-        val davor = zahl(mit[mit.size - 2].nettogewinn) ?: return null
-        return if (davor < 0 && letzt > 0) jahrVon(mit[mit.size - 2]) else null
+        val letzt = numberFrom(mit.last().nettogewinn) ?: return null
+        val davor = numberFrom(mit[mit.size - 2].nettogewinn) ?: return null
+        return if (davor < 0 && letzt > 0) yearOfMonthIndex(mit[mit.size - 2]) else null
     }
 
     enum class Zusatz { ERHOLUNG, AUSREISSER }
@@ -141,11 +141,11 @@ object Widerspruch {
     // Which sentences the block „Einschaetzungen im Ueberblick“ shows besides the special sentence, so that it says something and only where there is
     // something to say: without special situation, outlier, loss without models and thin basis nothing is shown.
     // modelle: number of models with a value, null without a model line; analysten: number of analysts of the line (0 without a line).
-    fun hinweise(sonder: Sonder?, lesarten: Lesarten?, jahre: List<Qualitaet.Jahr>?, modelle: Int?, analysten: Int, verlust: Boolean): Hinweise {
+    fun structureClues(sonder: Sonder?, lesarten: Lesarten?, jahre: List<Qualitaet.Jahr>?, modelle: Int?, analysten: Int, verlust: Boolean): Hinweise {
         var zusatz: Zusatz? = null
         var jahr = 0
         if (sonder == null && jahre != null) {
-            val e = erholung(jahre)
+            val e = recoveryYears(jahre)
             if (e != null) { zusatz = Zusatz.ERHOLUNG; jahr = e }
             else if (lesarten != null) { zusatz = Zusatz.AUSREISSER; jahr = lesarten.jahr }
         }
@@ -156,19 +156,19 @@ object Widerspruch {
     }
 
     // The standard sentence on models and analysts is shown only where there is a special situation, an outlier or a recovery
-    fun modAnSatz(sonder: Sonder?, hinweise: Hinweise): Boolean = sonder != null || hinweise.zusatz != null
+    fun isModelFootnoted(sonder: Sonder?, hinweise: Hinweise): Boolean = sonder != null || hinweise.zusatz != null
 
     // ------------------------------------------------------------------ Verdict of the finances line with reason
 
     // An annual value that is missing in the data arrives as 0.0 (never as null). Net profit and revenue are in practice
     // never exactly 0: 0.0 means missing, then there is no change and no statement about the profit.
-    fun jahreswert(v: Double?): Double? = v?.takeIf { it.isFinite() && it != 0.0 }
+    fun positiveAnnualValue(v: Double?): Double? = v?.takeIf { it.isFinite() && it != 0.0 }
 
     // Both years at a loss: a loss that became smaller or larger. The percentage refers to the amount of the
     // previous year (from -4.75 to -3.65 bn is +23 %), read as profit growth it would mislead.
     enum class VerlustLage { KEINE, KLEINER, GROESSER }
 
-    fun verlustLage(jetzt: Double?, vorher: Double?): VerlustLage = when {
+    fun lossSituation(jetzt: Double?, vorher: Double?): VerlustLage = when {
         jetzt == null || vorher == null || jetzt >= 0.0 || vorher >= 0.0 -> VerlustLage.KEINE
         jetzt > vorher -> VerlustLage.KLEINER
         jetzt < vorher -> VerlustLage.GROESSER
@@ -182,8 +182,8 @@ object Widerspruch {
     // Revenue and profit in percent against the previous year; gewinnLetzt and gewinnVorjahr as amounts (for loss). sonder: the
     // last year is a special situation (Sondersituation). If the profit is the only reason for red and it is an
     // outlier year, yellow with the reason AUSREISSER is shown instead of the red cross. Every traffic light except green names its reason.
-    fun urteil(umsatz: Double?, gewinn: Double?, gewinnLetzt: Double?, gewinnVorjahr: Double?, sonder: Boolean): Urteil? {
-        val basis = Bewertungsblick.wachstum(umsatz, gewinn) ?: return null
+    fun verdictOf(umsatz: Double?, gewinn: Double?, gewinnLetzt: Double?, gewinnVorjahr: Double?, sonder: Boolean): Urteil? {
+        val basis = Bewertungsblick.growthOf(umsatz, gewinn) ?: return null
         val verlust = gewinnLetzt != null && gewinnLetzt < 0 && gewinnVorjahr != null && gewinnVorjahr > 0
         val umsatzFaellt = umsatz != null && umsatz < -3.0
         val gewinnFaellt = (gewinn != null && gewinn < -15.0) || verlust
@@ -214,13 +214,13 @@ object Widerspruch {
 
     class BilanzLage(val ampel: Ampel, val treiber: List<Treiber>)
 
-    // The same logic as Bewertungsblick.bilanz (Piotroski and Altman) and Stabilitaet.seitenAmpel (debt), plus the
+    // The same logic as Bewertungsblick.bilanz (Piotroski and Altman) and Stabilitaet.sectionLight (debt), plus the
     // measurements that appear in the line. A red traffic light has at least one bad driver, a green one none.
-    fun bilanzLage(f: Qualitaet.Piotroski?, z: Qualitaet.Altman?, schuldenKritisch: Boolean): BilanzLage? {
-        val b = Bewertungsblick.bilanz(f, z) ?: return null
+    fun balanceSituation(f: Qualitaet.Piotroski?, z: Qualitaet.Altman?, schuldenKritisch: Boolean): BilanzLage? {
+        val b = Bewertungsblick.balanceOf(f, z) ?: return null
         val ampel = if (b.ampel == Ampel.GRUEN && schuldenKritisch) Ampel.GELB else b.ampel
         val t = ArrayList<Treiber>()
-        f?.let { Qualitaet.stufe(it) }?.let {
+        f?.let { Qualitaet.levelOf(it) }?.let {
             t.add(when (it) { Qualitaet.Stufe.STARK -> Treiber.PIOTROSKI_STARK; Qualitaet.Stufe.MITTEL -> Treiber.PIOTROSKI_MITTEL; Qualitaet.Stufe.SCHWACH -> Treiber.PIOTROSKI_SCHWACH })
         }
         z?.let {
@@ -237,7 +237,7 @@ object Widerspruch {
     // real estate likewise not.
     enum class AltmanGeltung { INDUSTRIE, NICHT_INDUSTRIE, NICHT_ANWENDBAR }
 
-    fun altmanGeltung(sektor: String, branche: String): AltmanGeltung = when (Qualitaet.fassung(sektor, branche)) {
+    fun altmanApplicability(sektor: String, branche: String): AltmanGeltung = when (Qualitaet.modelVariant(sektor, branche)) {
         Qualitaet.Fassung.HERSTELLER -> AltmanGeltung.INDUSTRIE
         Qualitaet.Fassung.ANDERE -> AltmanGeltung.NICHT_INDUSTRIE
         null -> AltmanGeltung.NICHT_ANWENDBAR

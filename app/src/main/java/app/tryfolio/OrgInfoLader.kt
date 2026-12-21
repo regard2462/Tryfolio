@@ -33,25 +33,25 @@ private val orgInfoStand = java.util.concurrent.ConcurrentHashMap<String, OrgInf
 private const val ORG_INFO_TAGE_MS = 7L * 86_400_000L
 private const val ORG_INFO_MAX = 300
 
-private fun AppState.orgInfoDatei(): SichereDatei = SichereDatei(File(File(store.ordner, "globus").apply { mkdirs() }, "org_info.json"))
+private fun AppState.orgInfoFile(): SichereDatei = SichereDatei(File(File(store.ordner, "globus").apply { mkdirs() }, "org_info.json"))
 
 suspend fun AppState.orgInfo(a: OrgInfo.Anfrage): OrgInfoAntwort {
     val sprache = if (settingsFlow.value.sprache == Lang.DE) "de" else "en"
-    val schluessel = a.schluessel(sprache)
+    val schluessel = a.keyOf(sprache)
     val jetzt = System.currentTimeMillis()
     return orgInfoSperre.withLock {
         if (orgInfoStand.isEmpty()) {
-            val g = withContext(Dispatchers.IO) { runCatching { orgInfoDatei().lesen().toString(Charsets.UTF_8) }.getOrNull() }
+            val g = withContext(Dispatchers.IO) { runCatching { orgInfoFile().readFrom().toString(Charsets.UTF_8) }.getOrNull() }
             g?.let { runCatching { orgInfoJson.decodeFromString(orgInfoListe, it) }.getOrNull() }?.let { orgInfoStand.putAll(it) }
         }
         // A stored image without a checked license (Commons not reachable) does not count: load anew
-        orgInfoStand[schluessel]?.takeIf { jetzt - it.z < ORG_INFO_TAGE_MS && it.p?.bildOffen() != true }?.let { return@withLock OrgInfoAntwort(it.p, false) }
-        if (AbrufAblage.gesperrt(MarketApi.WIKI_SPERRE)) return@withLock OrgInfoAntwort(null, true)
+        orgInfoStand[schluessel]?.takeIf { jetzt - it.z < ORG_INFO_TAGE_MS && it.p?.isImagePending() != true }?.let { return@withLock OrgInfoAntwort(it.p, false) }
+        if (AbrufAblage.isBlocked(MarketApi.WIKI_SPERRE)) return@withLock OrgInfoAntwort(null, true)
         val api = MarketApi()
         var gedrosselt = false
         val ergebnis = runCatching {
-            OrgInfo.laden(a, sprache, { java.net.URLEncoder.encode(it, "UTF-8") }, { gedrosselt || AbrufAblage.gesperrt(MarketApi.WIKI_SPERRE) }) { url ->
-                api.wikiHolen(url) { gedrosselt = true }
+            OrgInfo.loadFrom(a, sprache, { java.net.URLEncoder.encode(it, "UTF-8") }, { gedrosselt || AbrufAblage.isBlocked(MarketApi.WIKI_SPERRE) }) { url ->
+                api.fetchWiki(url) { gedrosselt = true }
             }
         }
         if (ergebnis.isFailure) {
@@ -60,7 +60,7 @@ suspend fun AppState.orgInfo(a: OrgInfo.Anfrage): OrgInfoAntwort {
         }
         orgInfoStand[schluessel] = OrgInfoEintrag(jetzt, ergebnis.getOrNull())
         if (orgInfoStand.size > ORG_INFO_MAX) orgInfoStand.entries.sortedBy { it.value.z }.take(orgInfoStand.size - ORG_INFO_MAX).forEach { orgInfoStand.remove(it.key) }
-        withContext(Dispatchers.IO) { runCatching { orgInfoDatei().schreiben(orgInfoJson.encodeToString(orgInfoListe, orgInfoStand.toMap()).toByteArray()) } }
+        withContext(Dispatchers.IO) { runCatching { orgInfoFile().writeOut(orgInfoJson.encodeToString(orgInfoListe, orgInfoStand.toMap()).toByteArray()) } }
         OrgInfoAntwort(ergebnis.getOrNull(), false)
     }
 }

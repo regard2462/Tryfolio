@@ -26,44 +26,44 @@ class EinzeiligBildTest : BildTestBasis() {
         "Kacheln de_130: Volumen, 90 Tage",
     )
 
-    private fun sammeln(inhalt: @androidx.compose.runtime.Composable () -> Unit, texte: () -> List<String>, wo: String): List<String> {
+    private fun collectAll(inhalt: @androidx.compose.runtime.Composable () -> Unit, texte: () -> List<String>, wo: String): List<String> {
         val gefunden = ArrayList<String>()
-        pruefen(inhalt = { inhalt() }, pruefung = { v -> gefunden += einzeilig(texte(), wo, v) })
+        verify(inhalt = { inhalt() }, pruefung = { v -> gefunden += fitsOneLine(texte(), wo, v) })
         return gefunden
     }
 
     @Test
-    fun kachelWerteBleibenEinzeilig() {
-        befundeAbgleichen(sammeln({ Szenen.Politik() }, { Szenen.kachelWerte() }, "Kacheln"))
+    fun tileValuesStaySingleLine() {
+        reconcileFindings(collectAll({ Szenen.Politik() }, { Szenen.tileSceneValues() }, "Kacheln"))
     }
 
     @Test
-    fun kachelBeschriftungenBleibenEinzeilig() {
-        befundeAbgleichen(sammeln({ Szenen.Politik() }, { Szenen.kachelBeschriftungen() }, "Kacheln"), kachelBeschriftungenBekannt)
+    fun tileLabelsStaySingleLine() {
+        reconcileFindings(collectAll({ Szenen.Politik() }, { Szenen.tileSceneLabels() }, "Kacheln"), kachelBeschriftungenBekannt)
     }
 
     @Test
-    fun vermoegenWerteBleibenEinzeilig() {
-        befundeAbgleichen(sammeln({ Szenen.Politik() }, { Szenen.vermoegenWerte() }, "Vermoegen"))
+    fun netWorthValuesStaySingleLine() {
+        reconcileFindings(collectAll({ Szenen.Politik() }, { Szenen.netWorthSceneValues() }, "Vermoegen"))
     }
 
     @Test
-    fun vermoegenBeschriftungenBleibenEinzeilig() {
-        befundeAbgleichen(sammeln({ Szenen.Politik() }, { Szenen.vermoegenBeschriftungen() }, "Vermoegen"))
+    fun netWorthLabelsStaySingleLine() {
+        reconcileFindings(collectAll({ Szenen.Politik() }, { Szenen.netWorthSceneLabels() }, "Vermoegen"))
     }
 
     @Test
-    fun einschaetzungenWerteBleibenEinzeilig() {
-        befundeAbgleichen(sammeln({ Szenen.Signale() }, { Szenen.signalePillen() }, "Einschaetzungen"))
+    fun assessmentValuesStaySingleLine() {
+        reconcileFindings(collectAll({ Szenen.Signale() }, { Szenen.signalScenePills() }, "Einschaetzungen"))
     }
 
     @Test
-    fun einschaetzungenTitelBleibenEinzeilig() {
-        befundeAbgleichen(sammeln({ Szenen.Signale() }, { Szenen.signaleTitel() }, "Einschaetzungen"))
+    fun assessmentTitlesStaySingleLine() {
+        reconcileFindings(collectAll({ Szenen.Signale() }, { Szenen.signalSceneTitles() }, "Einschaetzungen"))
     }
 
     @Test
-    fun leisteBleibtEinzeilig() {
-        befundeAbgleichen(sammeln({ Szenen.LeisteAlle() }, { Szenen.leisteTexte }, "Leiste"))
+    fun barStaysSingleLine() {
+        reconcileFindings(collectAll({ Szenen.AllTradeBarScenes() }, { Szenen.leisteTexte }, "Leiste"))
     }
 }

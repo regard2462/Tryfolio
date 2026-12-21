@@ -22,9 +22,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 // before) and set the fixed details about the device. Only model and system version are named, never a device name.
 private val installiert = AtomicBoolean(false)
 
-fun fehlerprotokollInstallieren(app: Application) {
+fun installErrorLog(app: Application) {
     if (!installiert.compareAndSet(false, true)) return
-    runCatching { Fehlerprotokoll.starten(app.filesDir) }
+    runCatching { Fehlerprotokoll.startUp(app.filesDir) }
     Fehlerbericht.umgebung = {
         val code = runCatching {
             val p = app.packageManager.getPackageInfo(app.packageName, 0)
@@ -40,12 +40,12 @@ fun fehlerprotokollInstallieren(app: Application) {
     }
     val vorher = Thread.getDefaultUncaughtExceptionHandler()
     Thread.setDefaultUncaughtExceptionHandler { thread, fehler ->
-        runCatching { Fehlerprotokoll.absturz(thread.name, ursachen(fehler)) }
+        runCatching { Fehlerprotokoll.logCrash(thread.name, crashCauses(fehler)) }
         vorher?.uncaughtException(thread, fehler)
     }
 }
 
-private fun ursachen(e: Throwable): List<Fehlerprotokoll.Ursache> {
+private fun crashCauses(e: Throwable): List<Fehlerprotokoll.Ursache> {
     val liste = ArrayList<Fehlerprotokoll.Ursache>()
     var t: Throwable? = e
     while (t != null && liste.size < 4) {
@@ -62,7 +62,7 @@ private fun ursachen(e: Throwable): List<Fehlerprotokoll.Ursache> {
 // via the app's FileProvider (authority applicationId + ".bilder"), without a permission window. Old copies are deleted
 // first. null means: this platform has no sharing (then the page offers saving and copying).
 @Composable
-fun rememberBerichtTeilen(fertig: (ok: Boolean) -> Unit): ((dateiname: String, text: String) -> Unit)? {
+fun rememberReportSharer(fertig: (ok: Boolean) -> Unit): ((dateiname: String, text: String) -> Unit)? {
     val context = LocalContext.current
     val ende by rememberUpdatedState(fertig)
     return remember(context) {
@@ -83,7 +83,7 @@ fun rememberBerichtTeilen(fertig: (ok: Boolean) -> Unit): ((dateiname: String, t
                 val wahl = Intent.createChooser(senden, null)
                 if (context !is Activity) wahl.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 context.startActivity(wahl)
-            }.onFailure { Fehlerprotokoll.ausnahme("share", "report share failed", it) }.let { ende(it.isSuccess) }
+            }.onFailure { Fehlerprotokoll.logException("share", "report share failed", it) }.let { ende(it.isSuccess) }
         }
     }
 }

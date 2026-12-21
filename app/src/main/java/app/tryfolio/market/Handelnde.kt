@@ -53,7 +53,7 @@ object Handelnde {
     private val ARTEN = setOf("ST", "EF", "OT")
 
     // Transactions of the last tage days with a matching ticker, per person.
-    fun geschaefte(personen: List<Person>, passt: (String) -> Boolean, jetzt: Long, tage: Int = 365): List<Eintrag> {
+    fun tradesOf(personen: List<Person>, passt: (String) -> Boolean, jetzt: Long, tage: Int = 365): List<Eintrag> {
         val grenze = jetzt - tage * 86_400_000L
         return personen.mapNotNull { p ->
             val l = p.geschaefte.filter { g ->
@@ -72,21 +72,21 @@ object Handelnde {
     // Investors who held the security in the last or second-to-last quarter, with the change.
     // faktor (ticker, after, up to): splits between the reference dates; the share count of the previous quarter is then stated in the denomination
     // of the current quarter.
-    fun investoren(liste: List<Investoren.Investor>, passt: (String) -> Boolean): List<Eintrag> =
-        investoren(liste, app.tryfolio.engine.SplitFaktoren::zwischen, passt)
+    fun investorEntries(liste: List<Investoren.Investor>, passt: (String) -> Boolean): List<Eintrag> =
+        investorEntries(liste, app.tryfolio.engine.SplitFaktoren::factorBetween, passt)
 
-    fun investoren(
+    fun investorEntries(
         liste: List<Investoren.Investor>, faktor: (String, Long, Long) -> Double, passt: (String) -> Boolean,
     ): List<Eintrag> = liste.mapNotNull { inv ->
         val q = inv.aktuell ?: return@mapNotNull null
-        fun stueck(qu: Investoren.Quartal?) = qu?.positionen.orEmpty().filter { it.art == "aktie" && it.kuerzel?.let(passt) == true }
-        val jetzt = stueck(q)
-        val vorher = stueck(inv.vorher)
+        fun piecesOf(qu: Investoren.Quartal?) = qu?.positionen.orEmpty().filter { it.art == "aktie" && it.kuerzel?.let(passt) == true }
+        val jetzt = piecesOf(q)
+        val vorher = piecesOf(inv.vorher)
         if (jetzt.isEmpty() && vorher.isEmpty()) return@mapNotNull null
         val n = jetzt.sumOf { it.stueck }
-        fun tag(iso: String?) = runCatching { java.time.LocalDate.parse(iso!!.trim()).toEpochDay() * 86_400_000L }.getOrDefault(0L)
-        val von = tag(inv.vorher?.stichtag)
-        val bis = tag(q.stichtag)
+        fun dayOf(iso: String?) = runCatching { java.time.LocalDate.parse(iso!!.trim()).toEpochDay() * 86_400_000L }.getOrDefault(0L)
+        val von = dayOf(inv.vorher?.stichtag)
+        val bis = dayOf(q.stichtag)
         val a = if (jetzt.isEmpty()) vorher.sumOf { it.stueck }
         else vorher.sumOf { it.stueck * (faktor(it.kuerzel.orEmpty(), von, bis).takeIf { f -> f > 0 && f.isFinite() } ?: 1.0) }
         val wandel = when {
@@ -106,8 +106,8 @@ object Handelnde {
     }
 
     // Holding according to the financial disclosure (for instance of the Vice President): holds the security at the reference date.
-    fun bestand(gruppe: Gruppe, schluessel: String, name: String, b: Politik.Bestand?, passt: (String) -> Boolean, kennung: String = ""): Eintrag? {
-        if (b == null || b.positionen.none { p -> Politik.kuerzel(p.k)?.let(passt) == true }) return null
+    fun holdingOf(gruppe: Gruppe, schluessel: String, name: String, b: Politik.Bestand?, passt: (String) -> Boolean, kennung: String = ""): Eintrag? {
+        if (b == null || b.positionen.none { p -> Politik.tickerOf(p.k)?.let(passt) == true }) return null
         return Eintrag(gruppe, schluessel, name, wandel = Investoren.Wandel.GLEICH, stichtag = b.stichtag, kennung = kennung)
     }
 
@@ -121,7 +121,7 @@ object Handelnde {
         }
     }
 
-    fun bild(e: List<Eintrag>) = Bild(
+    fun pictureOf(e: List<Eintrag>) = Bild(
         e.count { it.richtung == Richtung.KAUF },
         e.count { it.richtung == Richtung.VERKAUF },
         e.count { it.richtung == Richtung.HALTEN },

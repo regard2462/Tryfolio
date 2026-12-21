@@ -28,7 +28,7 @@ import app.tryfolio.engine.EntdeckenGruppen
 import app.tryfolio.engine.HeatmapSortierung
 import app.tryfolio.i18n.MarktDaten0812Texte as T
 import app.tryfolio.market.Catalog
-import app.tryfolio.plattform.horizontalScrollMaus
+import app.tryfolio.plattform.horizontalMouseScroll
 import app.tryfolio.ui.umbruch.Text
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -41,14 +41,14 @@ import kotlinx.coroutines.delay
 // Sorting of the securities of a tapped sector in the heatmap: market capitalisation, winners, losers, contribution (the first three).
 // Compact, so the heatmap area above keeps its space; the explanation of the contribution is behind a tap.
 @Composable
-internal fun SektorSortierung(werte: List<HeatmapSortierung.Wert>, onOpen: (String) -> Unit) {
+internal fun SectorSorting(werte: List<HeatmapSortierung.Wert>, onOpen: (String) -> Unit) {
     if (werte.isEmpty()) return
     var art by rememberSaveable { mutableStateOf(HeatmapSortierung.Art.BOERSENWERT) }
-    val liste = remember(werte, art) { HeatmapSortierung.sortieren(werte, art, 3) }
+    val liste = remember(werte, art) { HeatmapSortierung.sortHeatmapValues(werte, art, 3) }
     val summe = remember(werte) { werte.sumOf { it.gewicht } }
     Column(Modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().horizontalScrollMaus(rememberScrollState()).padding(horizontal = 20.dp, vertical = 4.dp),
+            Modifier.fillMaxWidth().horizontalMouseScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             HeatmapSortierung.Art.entries.forEach { a ->
@@ -58,11 +58,11 @@ internal fun SektorSortierung(werte: List<HeatmapSortierung.Wert>, onOpen: (Stri
         if (liste.isEmpty()) Text(T.t("hm.leer"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
         liste.forEach { w ->
             val beitrag = art == HeatmapSortierung.Art.BEITRAG
-            val wert = if (beitrag) HeatmapSortierung.beitrag(w, summe) else w.aenderung
+            val wert = if (beitrag) HeatmapSortierung.contributionOf(w, summe) else w.aenderung
             val farbe = wert?.let { if (it > 0) LocalSignal.current.up else if (it < 0) LocalSignal.current.down else null }
-            val text = wert?.let { if (beitrag) Fmt.signedPunkte(it, 2) else Fmt.signedPct(it, 1) } ?: "–"
-            if (beitrag) ErklaerWert(kurzName(w.symbol, w.name), text, farbe, T.t("hm.info"))
-            else KeyValueRow(kurzName(w.symbol, w.name), text, valueColor = farbe, onClick = { onOpen(w.symbol) })
+            val text = wert?.let { if (beitrag) Fmt.signedPoints(it, 2) else Fmt.signedPct(it, 1) } ?: "–"
+            if (beitrag) ExplainableValue(abbreviatedName(w.symbol, w.name), text, farbe, T.t("hm.info"))
+            else KeyValueRow(abbreviatedName(w.symbol, w.name), text, valueColor = farbe, onClick = { onOpen(w.symbol) })
         }
     }
 }
@@ -70,7 +70,7 @@ internal fun SektorSortierung(werte: List<HeatmapSortierung.Wert>, onOpen: (Stri
 // Discovery groups in the empty search: a tap on a group expands its securities with price
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun EntdeckenBlock(state: AppState, onOpen: (String) -> Unit) {
+internal fun DiscoverBlock(state: AppState, onOpen: (String) -> Unit) {
     var offen by rememberSaveable { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxWidth()) {
         SectionHeader(T.t("ent.titel"))

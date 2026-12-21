@@ -12,14 +12,14 @@ object Runde18 {
     const val AKTIEN_FAKTOR = 1.25
 
     // angegeben in percent; betrag and umsatz from the same period. Without revenue or amount the margin counts as usable.
-    fun margeOk(angegeben: Double, betrag: Double?, umsatz: Double?): Boolean {
+    fun isMarginPlausible(angegeben: Double, betrag: Double?, umsatz: Double?): Boolean {
         if (betrag == null || umsatz == null || !(umsatz > 0.0) || !betrag.isFinite()) return true
         return abs(angegeben - betrag / umsatz * 100.0) <= MARGE_TOLERANZ
     }
 
     // EBITDA is never above gross profit (operating profit plus depreciation and amortization, operating costs are larger than the latter)
     // and never above revenue. Without revenue it counts as usable.
-    fun ebitdaOk(ebitda: Double, umsatz: Double?, bruttogewinn: Double?): Boolean {
+    fun isEbitdaPlausible(ebitda: Double, umsatz: Double?, bruttogewinn: Double?): Boolean {
         if (!ebitda.isFinite()) return false
         if (umsatz != null && umsatz > 0.0 && ebitda > umsatz) return false
         if (bruttogewinn != null && bruttogewinn > 0.0 && ebitda > bruttogewinn * 1.02) return false
@@ -27,13 +27,13 @@ object Runde18 {
     }
 
     // boersenwert and kurs in the same currency; if one item is missing, the share count counts as usable
-    fun aktienOk(aktien: Double, boersenwert: Double?, kurs: Double?): Boolean {
+    fun isShareCountPlausible(aktien: Double, boersenwert: Double?, kurs: Double?): Boolean {
         if (boersenwert == null || kurs == null || !(boersenwert > 0.0) || !(kurs > 0.0) || !(aktien > 0.0)) return true
         val q = aktien / (boersenwert / kurs)
         return q in (1.0 / AKTIEN_FAKTOR)..AKTIEN_FAKTOR
     }
 
     // Free cash flow of a year: the source's value, otherwise operating cash flow minus capital expenditure. One calculation for block and annual table (3702).
-    fun freierCashflow(freier: Double?, operativ: Double?, investitionen: Double?): Double? =
+    fun unleveredCashFlow(freier: Double?, operativ: Double?, investitionen: Double?): Double? =
         freier?.takeIf { it.isFinite() } ?: operativ?.let { c -> investitionen?.let { k -> c - abs(k) } }?.takeIf { it.isFinite() }
 }

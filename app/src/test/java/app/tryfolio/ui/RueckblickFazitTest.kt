@@ -16,38 +16,38 @@ class RueckblickFazitTest {
     private val branchen = listOf(Markt("SMH", 2.1), Markt("KBE", 0.3), Markt("XLU", -1.0))
 
     @Test
-    fun mitDepot() {
+    fun withPortfolio() {
         I18n.lang = Lang.DE
         val r = Rueckblick(
             0L, 0L, markt, depotWert = 10_000.0, depotAenderung = 130.0, depotProzent = 1.3,
             bewegungen = listOf(Bewegung("NVDA", "Nvidia", 4.1, 80.0)), branchen = branchen,
         )
-        val f = rueckblickFazit(r)
+        val f = reviewConclusion(r)
         assertEquals(
             "Ein starker Tag: Dein Depot stieg um 1,3 % (+130,00 €) und lag damit 0,9 Prozentpunkte vor dem MSCI World. " +
                 "Am stärksten bewegte sich Nvidia (+4,1 %). Stärkste Branche: Halbleiter (+2,1 %), schwächste: Versorger (−1,0 %).",
             f.replace(' ', ' '),
         )
         // For the notification without sectors
-        assertFalse(rueckblickFazit(r, branchen = false).contains("Branche"))
+        assertFalse(reviewConclusion(r, branchen = false).contains("Branche"))
         // Behind the market and roughly level
         assertEquals(
             "Ein ruhiger Tag: Dein Depot fiel um 0,2 % (−20,00 €) und lag damit 0,6 Prozentpunkte hinter dem MSCI World.",
-            rueckblickFazit(r.copy(depotProzent = -0.2, depotAenderung = -20.0, bewegungen = emptyList()), branchen = false).replace(' ', ' '),
+            reviewConclusion(r.copy(depotProzent = -0.2, depotAenderung = -20.0, bewegungen = emptyList()), branchen = false).replace(' ', ' '),
         )
         assertEquals(
             "Ein ruhiger Tag: Dein Depot stieg um 0,5 % (+50,00 €) und lief etwa wie der MSCI World.",
-            rueckblickFazit(r.copy(depotProzent = 0.5, depotAenderung = 50.0, bewegungen = emptyList()), branchen = false).replace(' ', ' '),
+            reviewConclusion(r.copy(depotProzent = 0.5, depotAenderung = 50.0, bewegungen = emptyList()), branchen = false).replace(' ', ' '),
         )
     }
 
     @Test
-    fun ohneDepotUndEnglisch() {
+    fun withoutPortfolioAndEnglish() {
         I18n.lang = Lang.DE
         val r = Rueckblick(0L, 0L, markt)
-        assertEquals("Der MSCI World schloss 0,4 % höher.", rueckblickFazit(r).replace(' ', ' '))
+        assertEquals("Der MSCI World schloss 0,4 % höher.", reviewConclusion(r).replace(' ', ' '))
         I18n.lang = Lang.EN
-        assertEquals("The MSCI World closed 0.4% higher.", rueckblickFazit(r).replace(' ', ' '))
+        assertEquals("The MSCI World closed 0.4% higher.", reviewConclusion(r).replace(' ', ' '))
         I18n.lang = Lang.DE
     }
 }

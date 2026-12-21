@@ -13,7 +13,7 @@ object Zahlenzeit {
 
     // Time of day of a date: an exact point in time beats everything, OFFEN stays without a time, without a venue only the type.
     // Open and close apply at the home venue on exactly this day, daylight saving time is thus taken into account.
-    fun berechnen(tag: java.time.LocalDate, zeit: Quartalszahlen.Zeit, genau: Long?, platz: Quartalszahlen.Platz?): Uhrzeit {
+    fun calculate(tag: java.time.LocalDate, zeit: Quartalszahlen.Zeit, genau: Long?, platz: Quartalszahlen.Platz?): Uhrzeit {
         if (genau != null) return Uhrzeit(Art.GENAU, von = genau)
         if (zeit == Quartalszahlen.Zeit.OFFEN) return Uhrzeit(Art.OFFEN)
         if (platz == null) {
@@ -38,7 +38,7 @@ object Zahlenzeit {
     // Local time at the user's location: hour, minute and day offset from tag (-1 previous day, 0 same day, +1 following day)
     data class Ort(val stunde: Int, val minute: Int, val tagVersatz: Int)
 
-    fun ort(ms: Long, tag: java.time.LocalDate, zone: java.time.ZoneId): Ort {
+    fun placeOffset(ms: Long, tag: java.time.LocalDate, zone: java.time.ZoneId): Ort {
         val z = java.time.Instant.ofEpochMilli(ms).atZone(zone)
         return Ort(z.hour, z.minute, (z.toLocalDate().toEpochDay() - tag.toEpochDay()).toInt())
     }
@@ -47,11 +47,11 @@ object Zahlenzeit {
     fun hhmm(o: Ort): String = o.stunde.toString().padStart(2, '0') + ":" + o.minute.toString().padStart(2, '0')
 
     // Common time of day of all entries if they are equal; otherwise null
-    fun gemeinsam(liste: List<Uhrzeit>): Uhrzeit? = liste.firstOrNull()?.takeIf { e -> liste.all { it == e } }
+    fun sharedPart(liste: List<Uhrzeit>): Uhrzeit? = liste.firstOrNull()?.takeIf { e -> liste.all { it == e } }
 
     // Is there a known time of day or a time window (that is, not „Uhrzeit noch nicht bekannt“)?
-    fun bekannt(u: Uhrzeit): Boolean = u.art != Art.OFFEN && (u.art != Art.GENAU || u.von != null)
+    fun knownFor(u: Uhrzeit): Boolean = u.art != Art.OFFEN && (u.art != Art.GENAU || u.von != null)
 
     // For quarters already reported, show no line „Uhrzeit noch nicht bekannt“.
-    fun zeigeUhrzeitZeile(gemeldetSchon: Boolean, u: Uhrzeit): Boolean = !gemeldetSchon || bekannt(u)
+    fun showsTimeRow(gemeldetSchon: Boolean, u: Uhrzeit): Boolean = !gemeldetSchon || knownFor(u)
 }

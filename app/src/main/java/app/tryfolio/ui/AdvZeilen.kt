@@ -21,44 +21,44 @@ import kotlinx.coroutines.withContext
 // employees, headquarters and the link to the entry in the investment adviser directory (IAPD). Without an entry in the directory (Berkshire
 // Hathaway, foundations, sovereign wealth funds) the spot stays empty.
 @Composable
-internal fun AdvZeilen(state: AppState, inv: Investoren.Investor) {
+internal fun AdvRows(state: AppState, inv: Investoren.Investor) {
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
-    var stand by remember { mutableStateOf(AdvManager.gemerkt()) }
+    var stand by remember { mutableStateOf(AdvManager.remembered()) }
     LaunchedEffect(inv.id, settings.secKontakt) {
         val ziele = state.investoren.map { AdvManager.Ziel(it.cik, listOf(it.firma, it.name)) }
-        val kennung = SecInsider.kennung(settings.secKontakt)
+        val kennung = SecInsider.identifierOf(settings.secKontakt)
         stand = withContext(Dispatchers.Default) {
             val datei = runCatching { SichereDatei(java.io.File(state.store.ordner, "adv_manager.json")) }.getOrNull()
-            runCatching { AdvManager.laden(ziele, kennung, datei) }.getOrNull()
+            runCatching { AdvManager.loadFrom(ziele, kennung, datei) }.getOrNull()
         } ?: stand
     }
     val e = stand?.eintraege?.get(inv.cik.trimStart('0')) ?: return
     val s = Sec0712Texte
-    val info = s.t("adv.info") + " " + s.t("adv.quelle", e.tag.ifBlank { stand?.datei.orEmpty() }.let { iso -> app.tryfolio.market.Politik.tag(iso).takeIf { it > 0 }?.let { Fmt.date(it) } ?: iso })
+    val info = s.t("adv.info") + " " + s.t("adv.quelle", e.tag.ifBlank { stand?.datei.orEmpty() }.let { iso -> app.tryfolio.market.Politik.dayOf(iso).takeIf { it > 0 }?.let { Fmt.date(it) } ?: iso })
     val werte = listOfNotNull(
-        if (e.treffer == "name") s.t("adv.eintrag") to e.name.titelForm() else null,
-        if (e.raum > 0) s.t("adv.raum") to Fmt.dollarKompakt(e.raum) else null,
+        if (e.treffer == "name") s.t("adv.eintrag") to e.name.toCompanyTitleCase() else null,
+        if (e.raum > 0) s.t("adv.raum") to Fmt.compactDollar(e.raum) else null,
         if (e.kunden > 0) s.t("adv.kunden") to Fmt.num(e.kunden.toDouble(), 0) else null,
         if (e.mitarbeiter > 0) s.t("adv.mitarbeiter") to Fmt.num(e.mitarbeiter.toDouble(), 0) else null,
-        if (e.ort.isNotBlank()) s.t("adv.sitz") to ortText(e.ort, e.land) else null,
+        if (e.ort.isNotBlank()) s.t("adv.sitz") to placeText(e.ort, e.land) else null,
     )
     if (werte.isEmpty()) return
     Kennzahlen(werte, werte.associate { it.first to info })
     val uri = LocalUriHandler.current
-    if (e.crd.isNotBlank()) ActionLineWide(s.t("adv.link")) { runCatching { uri.openUri(AdvManager.iapdAdresse(e.crd)) } }
+    if (e.crd.isNotBlank()) ActionLineWide(s.t("adv.link")) { runCatching { uri.openUri(AdvManager.iapdUrl(e.crd)) } }
 }
 
 // "WESTPORT, CT" becomes "Westport, CT"; countries other than the USA come after it.
-internal fun ortText(ort: String, land: String): String {
+internal fun placeText(ort: String, land: String): String {
     val teile = ort.split(", ").map { it.trim() }.filter { it.isNotEmpty() }
-    val stadt = teile.firstOrNull().orEmpty().titelForm()
+    val stadt = teile.firstOrNull().orEmpty().toCompanyTitleCase()
     val rest = teile.drop(1).joinToString(", ")
-    val ausland = land.trim().takeIf { it.isNotEmpty() && !it.equals("United States", true) }?.titelForm()
+    val ausland = land.trim().takeIf { it.isNotEmpty() && !it.equals("United States", true) }?.toCompanyTitleCase()
     return listOfNotNull(stadt.takeIf { it.isNotEmpty() }, rest.takeIf { it.isNotEmpty() }, ausland).joinToString(", ")
 }
 
 // Capitalised names of the directory in the usual spelling ("BRIDGEWATER ASSOCIATES, LP" becomes "Bridgewater Associates, LP").
-internal fun String.titelForm(): String {
+internal fun String.toCompanyTitleCase(): String {
     if (this != uppercase()) return this
     return split(' ').joinToString(" ") { w ->
         val kurz = w.trimEnd(',', '.')

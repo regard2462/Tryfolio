@@ -11,7 +11,7 @@ import kotlinx.coroutines.launch
 
 // Switch for the Yahoo live stream (off by default), located in the data sources below the sources. Note fully readable in the row.
 @Composable
-internal fun YahooStromSchalter(state: AppState) {
+internal fun YahooStreamToggle(state: AppState) {
     val einstellungen by state.settingsFlow.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     ToggleRow(

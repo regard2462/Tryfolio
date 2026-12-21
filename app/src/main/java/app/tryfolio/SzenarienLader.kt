@@ -23,26 +23,26 @@ object SzenarienMerk {
     private val sperre = Mutex()
     private val speicher = HashMap<String, Pair<Long, Szenarien.Messung>>()
 
-    suspend fun gemerkt(symbol: String, jetzt: Long): Szenarien.Messung? = sperre.withLock {
+    suspend fun remembered(symbol: String, jetzt: Long): Szenarien.Messung? = sperre.withLock {
         speicher[symbol]?.takeIf { jetzt - it.first < GUELTIG_MS }?.second
     }
 
-    suspend fun merken(symbol: String, jetzt: Long, m: Szenarien.Messung) = sperre.withLock { speicher[symbol] = jetzt to m }
+    suspend fun rememberIt(symbol: String, jetzt: Long, m: Szenarien.Messung) = sperre.withLock { speicher[symbol] = jetzt to m }
 }
 
 // Measurements of the given positions (symbols by market value descending). fortschritt(erledigt, gesamt) is called after every
 // position. Positions with a series that is too short are missing from the result.
-suspend fun AppState.szenarienMessungen(symbols: List<String>, fortschritt: (Int, Int) -> Unit): Map<String, Szenarien.Messung> = coroutineScope {
+suspend fun AppState.scenarioMeasurements(symbols: List<String>, fortschritt: (Int, Int) -> Unit): Map<String, Szenarien.Messung> = coroutineScope {
     val wahl = symbols.distinct().take(SzenarienMerk.MAX_POSITIONEN)
     val jetzt = System.currentTimeMillis()
     val aus = HashMap<String, Szenarien.Messung>()
     val offen = ArrayList<String>()
-    for (s in wahl) SzenarienMerk.gemerkt(s, jetzt)?.let { aus[s] = it } ?: run { offen += s }
+    for (s in wahl) SzenarienMerk.remembered(s, jetzt)?.let { aus[s] = it } ?: run { offen += s }
     fortschritt(aus.size, wahl.size)
     if (offen.isEmpty()) return@coroutineScope aus
 
-    val markt = async { kurseNativ(Faktor.MARKT.symbol) }
-    val groessen = Szenarien.GROESSEN.map { f -> f to async { kurseNativ(f.symbol) } }
+    val markt = async { nativePrices(Faktor.MARKT.symbol) }
+    val groessen = Szenarien.GROESSEN.map { f -> f to async { nativePrices(f.symbol) } }
     val m = markt.await()
     val reihen = groessen.mapNotNull { (f, a) -> a.await().takeIf { it.size >= 200 }?.let { f to it } }.toMap()
     // Trading currency per position and once per currency the history of the exchange rate to the dollar
@@ -50,8 +50,8 @@ suspend fun AppState.szenarienMessungen(symbols: List<String>, fortschritt: (Int
         .getOrDefault(emptyMap()).mapValues { it.value.nativeCurrency }
     val fxSperre = Mutex()
     val fxReihen = HashMap<String, List<app.tryfolio.data.Candle>>()
-    suspend fun wechselkurs(haupt: String): List<app.tryfolio.data.Candle> = fxSperre.withLock {
-        fxReihen.getOrPut(haupt) { kurseNativ(haupt + "USD=X") }
+    suspend fun exchangeRateHistory(haupt: String): List<app.tryfolio.data.Candle> = fxSperre.withLock {
+        fxReihen.getOrPut(haupt) { nativePrices(haupt + "USD=X") }
     }
     var erledigt = aus.size
     val gleichzeitig = Semaphore(3)
@@ -59,13 +59,13 @@ suspend fun AppState.szenarienMessungen(symbols: List<String>, fortschritt: (Int
     offen.map { s ->
         async {
             val messung = gleichzeitig.withPermit {
-                val w = kurseNativ(s)
+                val w = nativePrices(s)
                 // Securities in another currency: the exchange rate to the dollar goes into the estimate as a further series; without it
                 // there is no measurement. The dollar itself does not count as a quantity there (it would move in step with the exchange rate).
-                val haupt = waehrungen[s]?.takeIf { it.isNotBlank() }?.let { ExchangeRates.hauptwaehrung(it) }
-                val fx = if (haupt == null || haupt == "USD") null else wechselkurs(haupt).takeIf { it.size >= 200 }
+                val haupt = waehrungen[s]?.takeIf { it.isNotBlank() }?.let { ExchangeRates.majorCurrency(it) }
+                val fx = if (haupt == null || haupt == "USD") null else exchangeRateHistory(haupt).takeIf { it.size >= 200 }
                 if (haupt == null || (haupt != "USD" && fx == null) || w.size < 200 || m.size < 200) null else withContext(Dispatchers.Default) {
-                    Szenarien.messen(w, m, if (fx == null) reihen else reihen - Faktor.DOLLAR, fx)
+                    Szenarien.measureUp(w, m, if (fx == null) reihen else reihen - Faktor.DOLLAR, fx)
                 }
             }
             mess.withLock {
@@ -73,7 +73,7 @@ suspend fun AppState.szenarienMessungen(symbols: List<String>, fortschritt: (Int
                 erledigt++
                 fortschritt(erledigt, wahl.size)
             }
-            if (messung != null) SzenarienMerk.merken(s, jetzt, messung)
+            if (messung != null) SzenarienMerk.rememberIt(s, jetzt, messung)
         }
     }.awaitAll()
     aus

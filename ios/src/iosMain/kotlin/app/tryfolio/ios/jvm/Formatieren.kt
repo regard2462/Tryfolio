@@ -4,22 +4,22 @@ import kotlin.math.abs
 import kotlin.math.pow
 
 // Fixed decimal part like Java: shortest digit sequence of the value, then rounded half up
-private fun fest(v: Double, p: Int): String = java.math.BigDecimal.valueOf(v).setScale(p, java.math.RoundingMode.HALF_UP).toPlainString()
+private fun asFixed(v: Double, p: Int): String = java.math.BigDecimal.valueOf(v).setScale(p, java.math.RoundingMode.HALF_UP).toPlainString()
 
-// Scientific notation with p decimal places, such as 1.50e+3 (formatieren sets separator and exponent)
+// Scientific notation with p decimal places, such as 1.50e+3 (formatJavaStyle sets separator and exponent)
 private fun exponent(v: Double, p: Int): String {
     if (v == 0.0) return "0" + (if (p > 0) "." + "0".repeat(p) else "") + "e+0"
     var e = kotlin.math.floor(kotlin.math.log10(v)).toInt()
-    var m = fest(v / 10.0.pow(e), p)
-    if (m.startsWith("10")) { e++; m = fest(v / 10.0.pow(e), p) }
+    var m = asFixed(v / 10.0.pow(e), p)
+    if (m.startsWith("10")) { e++; m = asFixed(v / 10.0.pow(e), p) }
     return m + "e" + (if (e < 0) "-" else "+") + kotlin.math.abs(e)
 }
 
 /** German writes 1.234,56, English 1,234.56. */
-private fun deutsch(locale: java.util.Locale?): Boolean =
+private fun inGerman(locale: java.util.Locale?): Boolean =
     (locale ?: java.util.Locale.getDefault()).language.lowercase().startsWith("de")
 
-private fun gruppieren(ziffern: String, trenner: Char): String {
+private fun groupByTopic(ziffern: String, trenner: Char): String {
     val sb = StringBuilder()
     val n = ziffern.length
     for (i in 0 until n) {
@@ -29,7 +29,7 @@ private fun gruppieren(ziffern: String, trenner: Char): String {
     return sb.toString()
 }
 
-private fun zahlDouble(a: Any?): Double = when (a) {
+private fun formatArgumentToDouble(a: Any?): Double = when (a) {
     is Double -> a
     is Float -> a.toDouble()
     is Number -> a.toDouble()
@@ -49,11 +49,11 @@ private fun hex(a: Any?): String = when (a) {
  * String.format as in Java for the patterns the app uses: %d, %s, %f, %x, %e, %c, %b, %n, %% with the flags
  * - + 0 , ( and space, width and decimal places. Decimal and thousands separators according to [locale].
  */
-fun formatieren(locale: java.util.Locale?, muster: String, args: Array<out Any?>): String {
+fun formatJavaStyle(locale: java.util.Locale?, muster: String, args: Array<out Any?>): String {
     val sb = StringBuilder()
     var i = 0
     var naechstes = 0
-    val de = deutsch(locale)
+    val de = inGerman(locale)
     val komma = if (de) ',' else '.'
     val tausend = if (de) '.' else ','
     while (i < muster.length) {
@@ -90,28 +90,28 @@ fun formatieren(locale: java.util.Locale?, muster: String, args: Array<out Any?>
                     else -> throw IllegalArgumentException("Ganzzahl erwartet: $arg")
                 }
                 val ziffern = abs(v).toString().let { if (v == Long.MIN_VALUE) it.removePrefix("-") else it }
-                val g = if (gruppe) gruppieren(ziffern, tausend) else ziffern
-                vorzeichen(v < 0, g, schalter)
+                val g = if (gruppe) groupByTopic(ziffern, tausend) else ziffern
+                signOf(v < 0, g, schalter)
             }
             'x', 'X' -> hex(arg).let { if (art == 'X') it.uppercase() else it }
             'f' -> {
-                val v = zahlDouble(arg)
+                val v = formatArgumentToDouble(arg)
                 if (v.isNaN()) "NaN" else if (v.isInfinite()) (if (v > 0) "Infinity" else "-Infinity") else {
-                    val roh = fest(abs(v), if (stellen < 0) 6 else stellen)
+                    val roh = asFixed(abs(v), if (stellen < 0) 6 else stellen)
                     val ganz = roh.substringBefore('.')
                     val bruch = roh.substringAfter('.', "")
-                    val g = if (gruppe) gruppieren(ganz, tausend) else ganz
+                    val g = if (gruppe) groupByTopic(ganz, tausend) else ganz
                     val zahl = if (bruch.isEmpty()) g else g + komma + bruch
-                    vorzeichen(v < 0 || (v == 0.0 && 1.0 / v < 0 && roh.any { it in '1'..'9' }), zahl, schalter)
+                    signOf(v < 0 || (v == 0.0 && 1.0 / v < 0 && roh.any { it in '1'..'9' }), zahl, schalter)
                 }
             }
             'e', 'E' -> {
-                val v = zahlDouble(arg)
+                val v = formatArgumentToDouble(arg)
                 val roh = exponent(abs(v), if (stellen < 0) 6 else stellen).replace('.', komma)
                 val mant = roh.substringBefore('e')
                 val exp = roh.substringAfter('e').toInt()
                 val t = mant + "e" + (if (exp < 0) "-" else "+") + abs(exp).toString().padStart(2, '0')
-                vorzeichen(v < 0, if (art == 'E') t.uppercase() else t, schalter)
+                signOf(v < 0, if (art == 'E') t.uppercase() else t, schalter)
             }
             's', 'S' -> (arg?.toString() ?: "null").let { if (stellen >= 0) it.take(stellen) else it }.let { if (art == 'S') it.uppercase() else it }
             'c' -> when (arg) { is Char -> arg.toString(); is Int -> arg.toChar().toString(); else -> arg.toString() }
@@ -133,7 +133,7 @@ fun formatieren(locale: java.util.Locale?, muster: String, args: Array<out Any?>
     return sb.toString()
 }
 
-private fun vorzeichen(negativ: Boolean, zahl: String, schalter: CharSequence): String = when {
+private fun signOf(negativ: Boolean, zahl: String, schalter: CharSequence): String = when {
     negativ && '(' in schalter -> "($zahl)"
     negativ -> "-$zahl"
     '+' in schalter -> "+$zahl"

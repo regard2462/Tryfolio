@@ -186,113 +186,113 @@ object Widgets {
     // Widgets with a scrollable list (ListView via WidgetListenDienst).
     private val LISTEN = setOf(ART_WERTE, ART_MAERKTE, ART_NEWS)
 
-    private fun ablage(c: Context) = c.getSharedPreferences(ABLAGE, Context.MODE_PRIVATE)
+    private fun widgetPrefs(c: Context) = c.getSharedPreferences(ABLAGE, Context.MODE_PRIVATE)
 
     // Unchanged content redraws nothing.
-    fun aktualisieren(daten: WidgetDaten) {
+    fun refreshIt(daten: WidgetDaten) {
         val c = Plattform.kontext
-        if (!vorhanden(c)) return
+        if (!isAvailableNow(c)) return
         val text = json.encodeToString(WidgetDaten.serializer(), daten)
-        if (ablage(c).getString(SCHLUESSEL, null) == text) return
-        ablage(c).edit().putString(SCHLUESSEL, text).apply()
-        zeichnen(c)
+        if (widgetPrefs(c).getString(SCHLUESSEL, null) == text) return
+        widgetPrefs(c).edit().putString(SCHLUESSEL, text).apply()
+        drawAll(c)
     }
 
-    fun laden(c: Context): WidgetDaten? =
-        ablage(c).getString(SCHLUESSEL, null)?.let { runCatching { json.decodeFromString(WidgetDaten.serializer(), it) }.getOrNull() }
+    fun loadFrom(c: Context): WidgetDaten? =
+        widgetPrefs(c).getString(SCHLUESSEL, null)?.let { runCatching { json.decodeFromString(WidgetDaten.serializer(), it) }.getOrNull() }
 
     private fun ids(c: Context, klasse: Class<*>): IntArray =
-        if (vorschau) intArrayOf(vorschauId(klasse)) else runCatching { AppWidgetManager.getInstance(c).getAppWidgetIds(ComponentName(c, klasse)) }.getOrNull() ?: IntArray(0)
+        if (vorschau) intArrayOf(previewId(klasse)) else runCatching { AppWidgetManager.getInstance(c).getAppWidgetIds(ComponentName(c, klasse)) }.getOrNull() ?: IntArray(0)
 
     private fun ids(c: Context, art: String): List<Int> = KLASSEN.filterValues { it == art }.keys.flatMap { ids(c, it).toList() }
 
-    fun vorhanden(c: Context): Boolean = KLASSEN.keys.any { ids(c, it).isNotEmpty() }
+    fun isAvailableNow(c: Context): Boolean = KLASSEN.keys.any { ids(c, it).isNotEmpty() }
 
-    fun vorhanden(): Boolean = vorhanden(Plattform.kontext)
+    fun isAvailableNow(): Boolean = isAvailableNow(Plattform.kontext)
 
     // Kinds on the home screen, so that the app loads only what is needed.
-    fun arten(): Set<String> {
+    fun kindsOf(): Set<String> {
         val c = Plattform.kontext
         return KLASSEN.filter { (klasse, _) -> ids(c, klasse).isNotEmpty() }.values.toSet()
     }
 
     // Kind of a widget from its id; null if the home screen does not know it.
-    fun art(c: Context, id: Int): String? {
-        vorschauArt(id)?.let { return it }
+    fun kindFor(c: Context, id: Int): String? {
+        previewKind(id)?.let { return it }
         val name = runCatching { AppWidgetManager.getInstance(c).getAppWidgetInfo(id)?.provider?.className }.getOrNull() ?: return null
         return KLASSEN.entries.firstOrNull { it.key.name == name }?.value
     }
 
-    private fun klasse(art: String): Class<*>? = KLASSEN.entries.firstOrNull { it.value == art }?.key
+    private fun classFor(art: String): Class<*>? = KLASSEN.entries.firstOrNull { it.value == art }?.key
 
     // ------------------------------------------------------------ Settings per widget
 
     private val EINSTELLUNGEN = listOf("quelle", "einzel", "grund", "schrift", "zeitraum", "nurProzent", "betrag", "liste", "name", "sortiert", "barometer", "news", "schnell", "heatmapQuelle", "heatmapZeit", "globusModus", "globusMitte", "globusDreh", "untertitel", "variante")
 
-    private fun lesen(c: Context, id: Int, name: String): String? {
-        if (vorschauArt(id) != null) return vorschauVorgabe(id, name)
-        uebernehmen(c, id)
-        return ablage(c).getString("${name}_$id", null)
+    private fun readFrom(c: Context, id: Int, name: String): String? {
+        if (previewKind(id) != null) return previewDefault(id, name)
+        takeOver(c, id)
+        return widgetPrefs(c).getString("${name}_$id", null)
     }
 
-    private fun schreiben(c: Context, id: Int, name: String, wert: String?) {
-        val e = ablage(c).edit()
+    private fun writeOut(c: Context, id: Int, name: String, wert: String?) {
+        val e = widgetPrefs(c).edit()
         if (wert.isNullOrEmpty()) e.remove("${name}_$id") else e.putString("${name}_$id", wert)
         e.apply()
     }
 
-    fun quelle(c: Context, id: Int): String = lesen(c, id, "quelle") ?: QUELLE_WATCHLIST
+    fun quelle(c: Context, id: Int): String = readFrom(c, id, "quelle") ?: QUELLE_WATCHLIST
 
     // Subtitle (footer with name and status) off by default since 0.76
-    fun untertitel(c: Context, id: Int): Boolean = lesen(c, id, "untertitel") == "1"
-    fun untertitelSetzen(c: Context, id: Int, an: Boolean) = schreiben(c, id, "untertitel", if (an) "1" else null)
+    fun showsSubtitle(c: Context, id: Int): Boolean = readFrom(c, id, "untertitel") == "1"
+    fun setSubtitle(c: Context, id: Int, an: Boolean) = writeOut(c, id, "untertitel", if (an) "1" else null)
 
     // Without a subtitle only the source remains whose terms require it (alternative.me for the crypto barometer)
-    private fun pflichtQuelle(c: Context, id: Int, art: String): String? {
+    private fun requiredSource(c: Context, id: Int, art: String): String? {
         if (art != ART_STIMMUNG) return null
-        val wahl = barometer(c, id)
-        return if (wahl == WidgetDaten.STIMMUNG_KRYPTO || wahl == WidgetDaten.STIMMUNG_ALLE) app.tryfolio.i18n.S.sbAnbieter(WidgetDaten.STIMMUNG_KRYPTO) else null
+        val wahl = widgetBarometerKey(c, id)
+        return if (wahl == WidgetDaten.STIMMUNG_KRYPTO || wahl == WidgetDaten.STIMMUNG_ALLE) app.tryfolio.i18n.S.sbProvider(WidgetDaten.STIMMUNG_KRYPTO) else null
     }
-    fun quelleSetzen(c: Context, id: Int, quelle: String) = schreiben(c, id, "quelle", quelle)
+    fun setWidgetSource(c: Context, id: Int, quelle: String) = writeOut(c, id, "quelle", quelle)
 
-    fun einzel(c: Context, id: Int): String? = lesen(c, id, "einzel")
+    fun singleSymbol(c: Context, id: Int): String? = readFrom(c, id, "einzel")
 
     // Subpage of a widget (tab, market, type of date; WidgetVorgabe.VARIANTE), only if the kind knows it.
-    fun variante(c: Context, id: Int): String? = WidgetVorgabe.gueltig(art(c, id).orEmpty(), lesen(c, id, "variante"))
-    fun varianteSetzen(c: Context, id: Int, variante: String?) = schreiben(c, id, "variante", variante)
+    fun widgetVariant(c: Context, id: Int): String? = WidgetVorgabe.validated(kindFor(c, id).orEmpty(), readFrom(c, id, "variante"))
+    fun setVariant(c: Context, id: Int, variante: String?) = writeOut(c, id, "variante", variante)
 
     // Keys of the cards of all widgets on the home screen (kind, for a variant with it), so that the app only computes
     // what is needed.
-    fun kartenSchluessel(): Set<String> {
+    fun cardKeys(): Set<String> {
         val c = Plattform.kontext
         val aus = HashSet<String>()
-        for ((klasse, art) in KLASSEN) if (art in WidgetKarten.ARTEN) for (id in ids(c, klasse)) aus += WidgetVorgabe.kartenSchluessel(art, variante(c, id))
+        for ((klasse, art) in KLASSEN) if (art in WidgetKarten.ARTEN) for (id in ids(c, klasse)) aus += WidgetVorgabe.cardKeys(art, widgetVariant(c, id))
         return aus
     }
 
     // Create a widget from the app (long press on a security or a category): the home screen asks for confirmation, the
     // new widget takes over the settings on first access (uebernehmen). Only widgets that did not exist yet at the time of
     // the request take them over. Without support from the home screen, false.
-    private fun anheften(klasse: Class<*>, einstellung: Map<String, String>): Boolean {
+    private fun pinWidget(klasse: Class<*>, einstellung: Map<String, String>): Boolean {
         val c = Plattform.kontext
         val m = AppWidgetManager.getInstance(c) ?: return false
         if (!m.isRequestPinAppWidgetSupported) return false
-        ablage(c).edit()
+        widgetPrefs(c).edit()
             .putString("anheften_klasse", klasse.name)
             .putString("anheften_einst", einstellung.entries.joinToString("\n") { it.key + "=" + it.value })
             .putLong("anheften_zeit", System.currentTimeMillis())
             .putString("anheften_bekannt", ids(c, klasse).joinToString(","))
             .apply()
         val ok = runCatching { m.requestPinAppWidget(ComponentName(c, klasse), null, null) }.getOrDefault(false)
-        if (!ok) ablage(c).edit().remove("anheften_klasse").remove("anheften_einst").apply()
+        if (!ok) widgetPrefs(c).edit().remove("anheften_klasse").remove("anheften_einst").apply()
         return ok
     }
 
-    fun einzelAnheften(symbol: String): Boolean = anheften(EinzelwertWidget::class.java, mapOf("einzel" to symbol))
+    fun pinSingleStock(symbol: String): Boolean = pinWidget(EinzelwertWidget::class.java, mapOf("einzel" to symbol))
 
     // Create a widget for a category of the app (WidgetKarten.ANLEGBAR); existing widgets with the matching choice.
     // einstellung overrides the preset of the kind (keys as in EINSTELLUNGEN, e.g. the variant).
-    fun anheften(art: String, einstellung: Map<String, String> = emptyMap()): Boolean {
+    fun pinWidget(art: String, einstellung: Map<String, String> = emptyMap()): Boolean {
         val vorgabe: Pair<Class<*>, Map<String, String>> = when (art) {
             WidgetKarten.WERTE -> WerteWidget::class.java to mapOf("quelle" to QUELLE_WATCHLIST)
             WidgetKarten.NEWS -> NewsWidget::class.java to mapOf("news" to WidgetDaten.NEWS_WICHTIG)
@@ -300,15 +300,15 @@ object Widgets {
             WidgetKarten.HEATMAP -> HeatmapWidget::class.java to mapOf("heatmapQuelle" to HeatmapQuelle.MARKT)
             WidgetKarten.GLOBUS -> GlobusWidget::class.java to emptyMap()
             WidgetKarten.STIMMUNG -> StimmungWidget::class.java to emptyMap()
-            else -> (klasse(art) ?: return false) to emptyMap()
+            else -> (classFor(art) ?: return false) to emptyMap()
         }
         val erlaubt = einstellung.filter { (k, _) -> k in EINSTELLUNGEN }
-        return anheften(vorgabe.first, vorgabe.second + erlaubt)
+        return pinWidget(vorgabe.first, vorgabe.second + erlaubt)
     }
 
     // Take over the settings of a just created widget from the app's request (at most three minutes after the request).
-    private fun uebernehmen(c: Context, id: Int) {
-        val a = ablage(c)
+    private fun takeOver(c: Context, id: Int) {
+        val a = widgetPrefs(c)
         val klasse = a.getString("anheften_klasse", null) ?: return
         if (System.currentTimeMillis() - a.getLong("anheften_zeit", 0L) > 180_000L) {
             a.edit().remove("anheften_klasse").remove("anheften_einst").apply()
@@ -319,181 +319,181 @@ object Widgets {
         if (name != klasse) return
         val einst = a.getString("anheften_einst", "").orEmpty()
         a.edit().remove("anheften_klasse").remove("anheften_einst").apply()
-        einst.lines().filter { '=' in it }.forEach { z -> schreiben(c, id, z.substringBefore('='), z.substringAfter('=')) }
-        jetztLaden(c)
+        einst.lines().filter { '=' in it }.forEach { z -> writeOut(c, id, z.substringBefore('='), z.substringAfter('=')) }
+        loadNow(c)
     }
-    fun einzelSetzen(c: Context, id: Int, symbol: String) = schreiben(c, id, "einzel", symbol)
+    fun setSingleSymbol(c: Context, id: Int, symbol: String) = writeOut(c, id, "einzel", symbol)
 
-    fun grund(c: Context, id: Int): String = lesen(c, id, "grund") ?: GRUND_VOLL
-    fun grundSetzen(c: Context, id: Int, grund: String) = schreiben(c, id, "grund", grund)
+    fun groundFor(c: Context, id: Int): String = readFrom(c, id, "grund") ?: GRUND_VOLL
+    fun setWidgetBackground(c: Context, id: Int, grund: String) = writeOut(c, id, "grund", grund)
 
     // Dark font (on a light background) instead of light.
-    fun dunkleSchrift(c: Context, id: Int): Boolean = lesen(c, id, "schrift") == "dunkel"
-    fun dunkleSchriftSetzen(c: Context, id: Int, an: Boolean) = schreiben(c, id, "schrift", if (an) "dunkel" else null)
+    fun usesDarkText(c: Context, id: Int): Boolean = readFrom(c, id, "schrift") == "dunkel"
+    fun setDarkText(c: Context, id: Int, an: Boolean) = writeOut(c, id, "schrift", if (an) "dunkel" else null)
 
     // Period of the portfolio widget (WidgetDaten.ZEIT_*).
-    fun zeitraum(c: Context, id: Int): String = lesen(c, id, "zeitraum") ?: WidgetDaten.ZEIT_HEUTE
-    fun zeitraumSetzen(c: Context, id: Int, zeit: String) = schreiben(c, id, "zeitraum", zeit)
+    fun periodFor(c: Context, id: Int): String = readFrom(c, id, "zeitraum") ?: WidgetDaten.ZEIT_HEUTE
+    fun setWidgetPeriod(c: Context, id: Int, zeit: String) = writeOut(c, id, "zeitraum", zeit)
 
     // Portfolio and Top & Flop without amounts, only percent.
-    fun nurProzent(c: Context, id: Int): Boolean = lesen(c, id, "nurProzent") == "1"
-    fun nurProzentSetzen(c: Context, id: Int, an: Boolean) = schreiben(c, id, "nurProzent", if (an) "1" else null)
+    fun showsPercentOnly(c: Context, id: Int): Boolean = readFrom(c, id, "nurProzent") == "1"
+    fun setPercentOnly(c: Context, id: Int, an: Boolean) = writeOut(c, id, "nurProzent", if (an) "1" else null)
 
     // Lists and single security: daily change as amount instead of percent.
-    fun betrag(c: Context, id: Int): Boolean = lesen(c, id, "betrag") == "1"
-    fun betragSetzen(c: Context, id: Int, an: Boolean) = schreiben(c, id, "betrag", if (an) "1" else null)
+    fun amountFor(c: Context, id: Int): Boolean = readFrom(c, id, "betrag") == "1"
+    fun setShowsAmount(c: Context, id: Int, an: Boolean) = writeOut(c, id, "betrag", if (an) "1" else null)
 
     // Since 0.88 (fine-tuning of the values widget): badge of the change (text, capsule, solid fill), metric of the row,
     // sparkline per row and marker of the session (pre-market, after-hours) behind the name.
     const val ABZEICHEN_KAPSEL = "kapsel"
     const val ABZEICHEN_VOLL = "voll"
-    fun abzeichen(c: Context, id: Int): String = lesen(c, id, "abzeichen").orEmpty()
-    fun abzeichenSetzen(c: Context, id: Int, wahl: String) = schreiben(c, id, "abzeichen", wahl)
+    fun widgetBadge(c: Context, id: Int): String = readFrom(c, id, "abzeichen").orEmpty()
+    fun setWidgetBadge(c: Context, id: Int, wahl: String) = writeOut(c, id, "abzeichen", wahl)
 
     const val KENNZAHL_PROZENT = "prozent"
     const val KENNZAHL_KURS = "kurs"
     const val KENNZAHL_BEIDE = "beide"
     const val KENNZAHL_WERT = "wert"
-    fun kennzahl(c: Context, id: Int): String = lesen(c, id, "kennzahl").orEmpty()
-    fun kennzahlSetzen(c: Context, id: Int, wahl: String) = schreiben(c, id, "kennzahl", wahl)
+    fun metricOf(c: Context, id: Int): String = readFrom(c, id, "kennzahl").orEmpty()
+    fun setWidgetMetric(c: Context, id: Int, wahl: String) = writeOut(c, id, "kennzahl", wahl)
 
-    fun sparlinie(c: Context, id: Int): Boolean = lesen(c, id, "sparlinie") == "1"
-    fun sparlinieSetzen(c: Context, id: Int, an: Boolean) = schreiben(c, id, "sparlinie", if (an) "1" else null)
-    fun erweitert(c: Context, id: Int): Boolean = lesen(c, id, "erweitert") == "1"
-    fun erweitertSetzen(c: Context, id: Int, an: Boolean) = schreiben(c, id, "erweitert", if (an) "1" else null)
+    fun showsSparkline(c: Context, id: Int): Boolean = readFrom(c, id, "sparlinie") == "1"
+    fun setSparkline(c: Context, id: Int, an: Boolean) = writeOut(c, id, "sparlinie", if (an) "1" else null)
+    fun showsExtendedHours(c: Context, id: Int): Boolean = readFrom(c, id, "erweitert") == "1"
+    fun setExtendedHours(c: Context, id: Int, an: Boolean) = writeOut(c, id, "erweitert", if (an) "1" else null)
 
     // Whether a values widget shows sparklines (then the app loads the intraday histories of the securities)
-    fun sparlinieAn(): Boolean {
+    fun isSparklineOn(): Boolean {
         val c = Plattform.kontext
-        return ids(c, WerteWidget::class.java).any { sparlinie(c, it) }
+        return ids(c, WerteWidget::class.java).any { showsSparkline(c, it) }
     }
 
     // Own list of the „Werte“ widget (symbols in order) and its name.
-    fun liste(c: Context, id: Int): List<String> = lesen(c, id, "liste")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
-    fun listeSetzen(c: Context, id: Int, symbole: List<String>) = schreiben(c, id, "liste", symbole.distinct().joinToString(","))
-    fun name(c: Context, id: Int): String = lesen(c, id, "name").orEmpty()
-    fun nameSetzen(c: Context, id: Int, name: String) = schreiben(c, id, "name", name.trim().take(40))
+    fun listOfItems(c: Context, id: Int): List<String> = readFrom(c, id, "liste")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
+    fun setWidgetSymbolList(c: Context, id: Int, symbole: List<String>) = writeOut(c, id, "liste", symbole.distinct().joinToString(","))
+    fun name(c: Context, id: Int): String = readFrom(c, id, "name").orEmpty()
+    fun setWidgetName(c: Context, id: Int, name: String) = writeOut(c, id, "name", name.trim().take(40))
 
     // Order list by daily change.
-    fun sortiert(c: Context, id: Int): Boolean = lesen(c, id, "sortiert") == "1"
-    fun sortiertSetzen(c: Context, id: Int, an: Boolean) = schreiben(c, id, "sortiert", if (an) "1" else null)
+    fun sortiert(c: Context, id: Int): Boolean = readFrom(c, id, "sortiert") == "1"
+    fun setSorted(c: Context, id: Int, an: Boolean) = writeOut(c, id, "sortiert", if (an) "1" else null)
 
     // Sentiment barometer of the widget (WidgetDaten.STIMMUNG_*).
     // A new widget shows the overall sentiment (0.76).
-    fun barometer(c: Context, id: Int): String = WidgetWahl.stimmung(lesen(c, id, "barometer"))
+    fun widgetBarometerKey(c: Context, id: Int): String = WidgetWahl.moodOf(readFrom(c, id, "barometer"))
 
     // Runs once at the first process start of the new version (TryfolioApp.onCreate), that is before a newly created
     // widget is drawn. 0.77 resets widgets that 0.76 hard-set to US stocks to the overall sentiment.
-    fun barometerAltbestand(c: Context) {
-        val a = ablage(c)
+    fun migrateLegacyBarometer(c: Context) {
+        val a = widgetPrefs(c)
         if (a.getBoolean("barometer077", false)) return
         val e = a.edit().putBoolean("barometer077", true).putBoolean("barometer076", true)
-        for (id in ids(c, StimmungWidget::class.java)) WidgetWahl.uebernahme077(a.getString("barometer_$id", null))?.let { e.putString("barometer_$id", it) }
+        for (id in ids(c, StimmungWidget::class.java)) WidgetWahl.migration077(a.getString("barometer_$id", null))?.let { e.putString("barometer_$id", it) }
         e.apply()
     }
-    fun barometerSetzen(c: Context, id: Int, schluessel: String) = schreiben(c, id, "barometer", schluessel)
+    fun setBarometer(c: Context, id: Int, schluessel: String) = writeOut(c, id, "barometer", schluessel)
 
     // Coloring (GlobusModus.name) and view center (MITTEN) of the „Globus“ widget (0.69).
-    fun globusModus(c: Context, id: Int): GlobusModus =
-        lesen(c, id, "globusModus")?.let { n -> GlobusModus.entries.firstOrNull { it.name == n } } ?: GlobusModus.BOERSE
-    fun globusModusSetzen(c: Context, id: Int, modus: GlobusModus) = schreiben(c, id, "globusModus", modus.name)
+    fun globeMode(c: Context, id: Int): GlobusModus =
+        readFrom(c, id, "globusModus")?.let { n -> GlobusModus.entries.firstOrNull { it.name == n } } ?: GlobusModus.BOERSE
+    fun setGlobeMode(c: Context, id: Int, modus: GlobusModus) = writeOut(c, id, "globusModus", modus.name)
     val MITTEN = listOf("europa" to (12.0 to 42.0), "amerika" to (-80.0 to 15.0), "asien" to (95.0 to 30.0))
-    fun globusMitte(c: Context, id: Int): String = lesen(c, id, "globusMitte")?.takeIf { k -> MITTEN.any { it.first == k } } ?: "europa"
-    fun globusMitteSetzen(c: Context, id: Int, mitte: String) {
-        schreiben(c, id, "globusMitte", mitte)
-        schreiben(c, id, "globusDreh", null)
+    fun globeCenter(c: Context, id: Int): String = readFrom(c, id, "globusMitte")?.takeIf { k -> MITTEN.any { it.first == k } } ?: "europa"
+    fun setGlobeCenter(c: Context, id: Int, mitte: String) {
+        writeOut(c, id, "globusMitte", mitte)
+        writeOut(c, id, "globusDreh", null)
     }
 
     // Rotation of the globe in degrees after taps on the left and right side (0.76), added to the view center of the choice.
-    fun globusDreh(c: Context, id: Int): Int = WidgetWahl.dreh(lesen(c, id, "globusDreh"))
-    fun globusDrehSetzen(c: Context, id: Int, grad: Int) = schreiben(c, id, "globusDreh", grad.takeIf { it != 0 }?.toString())
-    fun globusDrehen(c: Context, id: Int, richtung: Int) {
-        if (art(c, id) != ART_GLOBUS) return
-        globusDrehSetzen(c, id, WidgetWahl.weiterdrehen(globusDreh(c, id), richtung))
-        zeichnen(c, id)
+    fun globeRotation(c: Context, id: Int): Int = WidgetWahl.rotationFrom(readFrom(c, id, "globusDreh"))
+    fun setGlobeRotation(c: Context, id: Int, grad: Int) = writeOut(c, id, "globusDreh", grad.takeIf { it != 0 }?.toString())
+    fun rotateGlobe(c: Context, id: Int, richtung: Int) {
+        if (kindFor(c, id) != ART_GLOBUS) return
+        setGlobeRotation(c, id, WidgetWahl.rotateFurther(globeRotation(c, id), richtung))
+        drawAll(c, id)
     }
 
     // Colorings of all globe widgets, so that the app only loads these values.
-    fun globusModi(): Set<String> {
+    fun globeModes(): Set<String> {
         val c = Plattform.kontext
-        return ids(c, GlobusWidget::class.java).mapTo(HashSet()) { globusModus(c, it).name }
+        return ids(c, GlobusWidget::class.java).mapTo(HashSet()) { globeMode(c, it).name }
     }
 
     // Content of the news widget (WidgetDaten.NEWS_*), since 5.94.
-    fun newsArt(c: Context, id: Int): String = lesen(c, id, "news") ?: WidgetDaten.NEWS_DEPOT
-    fun newsArtSetzen(c: Context, id: Int, art: String) = schreiben(c, id, "news", art)
+    fun widgetNewsKind(c: Context, id: Int): String = readFrom(c, id, "news") ?: WidgetDaten.NEWS_DEPOT
+    fun setWidgetNewsKind(c: Context, id: Int, art: String) = writeOut(c, id, "news", art)
 
     // Source and period of the heatmap widget (0.68): HeatmapQuelle or index key, period as index into HEATMAP_ZEITRAEUME.
-    fun heatmapQuelle(c: Context, id: Int): String = lesen(c, id, "heatmapQuelle") ?: HeatmapQuelle.MARKT
-    fun heatmapQuelleSetzen(c: Context, id: Int, quelle: String) = schreiben(c, id, "heatmapQuelle", quelle)
-    fun heatmapZeitraum(c: Context, id: Int): Int = lesen(c, id, "heatmapZeit")?.toIntOrNull()?.coerceIn(0, 5) ?: 0
-    fun heatmapZeitraumSetzen(c: Context, id: Int, zeitraum: Int) = schreiben(c, id, "heatmapZeit", zeitraum.coerceIn(0, 5).toString())
+    fun heatmapSource(c: Context, id: Int): String = readFrom(c, id, "heatmapQuelle") ?: HeatmapQuelle.MARKT
+    fun setHeatmapSource(c: Context, id: Int, quelle: String) = writeOut(c, id, "heatmapQuelle", quelle)
+    fun heatmapPeriod(c: Context, id: Int): Int = readFrom(c, id, "heatmapZeit")?.toIntOrNull()?.coerceIn(0, 5) ?: 0
+    fun setHeatmapPeriod(c: Context, id: Int, zeitraum: Int) = writeOut(c, id, "heatmapZeit", zeitraum.coerceIn(0, 5).toString())
 
     // Source and period of all heatmap widgets, so that the app only loads these heatmaps.
-    fun heatmapAuswahl(): List<Pair<String, Int>> {
+    fun heatmapSelection(): List<Pair<String, Int>> {
         val c = Plattform.kontext
-        return ids(c, HeatmapWidget::class.java).map { heatmapQuelle(c, it) to heatmapZeitraum(c, it) }.distinct()
+        return ids(c, HeatmapWidget::class.java).map { heatmapSource(c, it) to heatmapPeriod(c, it) }.distinct()
     }
 
     // Chosen contents of all news widgets; except for NEWS_DEPOT the app loads the feeds for them (0.68).
-    fun newsArten(): Set<String> {
+    fun newsKinds(): Set<String> {
         val c = Plattform.kontext
-        return ids(c, NewsWidget::class.java).mapTo(HashSet()) { newsArt(c, it) }
+        return ids(c, NewsWidget::class.java).mapTo(HashSet()) { widgetNewsKind(c, it) }
     }
 
     // Title, note for an empty list and headlines of a news widget per content (0.68)
-    private fun newsTitel(d: WidgetDaten?, art: String): String? = when (art) {
+    private fun newsWidgetTitle(d: WidgetDaten?, art: String): String? = when (art) {
         WidgetDaten.NEWS_DEPOT -> d?.titelNews
         WidgetDaten.NEWS_WICHTIG -> d?.titelNewsWichtig
         else -> d?.newsListenTitel?.get(art)
     }?.ifBlank { null }
 
-    private fun newsHinweis(d: WidgetDaten, art: String): String = when (art) {
+    private fun newsWidgetNote(d: WidgetDaten, art: String): String = when (art) {
         WidgetDaten.NEWS_DEPOT -> d.newsHinweis
         WidgetDaten.NEWS_WICHTIG -> d.newsWichtigHinweis
         else -> if (art in d.newsListen) d.newsListenKeine else d.newsListenLaedt
     }
 
-    private fun newsListe(d: WidgetDaten, art: String): List<WidgetNachricht> = when (art) {
+    private fun newsWidgetItems(d: WidgetDaten, art: String): List<WidgetNachricht> = when (art) {
         WidgetDaten.NEWS_DEPOT -> d.news
         WidgetDaten.NEWS_WICHTIG -> d.newsWichtig
         else -> d.newsListen[art].orEmpty()
     }
 
     // Whether a sentiment widget shows this barometer (5.95).
-    fun barometerGewaehlt(schluessel: String): Boolean {
+    fun isBarometerChosen(schluessel: String): Boolean {
         val c = Plattform.kontext
-        return ids(c, StimmungWidget::class.java).any { barometer(c, it).let { b -> b == schluessel || b == WidgetDaten.STIMMUNG_ALLE } }
+        return ids(c, StimmungWidget::class.java).any { widgetBarometerKey(c, it).let { b -> b == schluessel || b == WidgetDaten.STIMMUNG_ALLE } }
     }
 
     // Four targets of the quick access (from WidgetDaten.SCHNELL_AUSWAHL); otherwise four fixed targets.
-    fun schnellZiele(c: Context, id: Int): List<String> {
-        val l = lesen(c, id, "schnell")?.split(',')?.map { it.trim() }?.filter { it in WidgetDaten.SCHNELL_AUSWAHL }?.distinct().orEmpty()
+    fun quickTargets(c: Context, id: Int): List<String> {
+        val l = readFrom(c, id, "schnell")?.split(',')?.map { it.trim() }?.filter { it in WidgetDaten.SCHNELL_AUSWAHL }?.distinct().orEmpty()
         return (l + WidgetDaten.SCHNELL_ZIELE.filter { it !in l }).take(4)
     }
-    fun schnellZieleSetzen(c: Context, id: Int, ziele: List<String>) = schreiben(c, id, "schnell", ziele.distinct().take(4).joinToString(","))
+    fun setQuickTargets(c: Context, id: Int, ziele: List<String>) = writeOut(c, id, "schnell", ziele.distinct().take(4).joinToString(","))
 
     // The symbols chosen in single-security widgets (for prices and intraday histories).
-    fun einzelSymbole(): List<String> {
+    fun singleWidgetSymbols(): List<String> {
         val c = Plattform.kontext
-        return ids(c, EinzelwertWidget::class.java).toList().mapNotNull { einzel(c, it) }.distinct()
+        return ids(c, EinzelwertWidget::class.java).toList().mapNotNull { singleSymbol(c, it) }.distinct()
     }
 
     // Symbols of all own lists (for prices).
-    fun listenSymbole(): List<String> {
+    fun listWidgetSymbols(): List<String> {
         val c = Plattform.kontext
-        return ids(c, WerteWidget::class.java).filter { quelle(c, it) == QUELLE_LISTE }.flatMap { liste(c, it) }.distinct()
+        return ids(c, WerteWidget::class.java).filter { quelle(c, it) == QUELLE_LISTE }.flatMap { listOfItems(c, it) }.distinct()
     }
 
     // Periods that portfolio widgets show (for histories).
-    fun depotZeitraeume(): Set<String> {
+    fun portfolioPeriods(): Set<String> {
         val c = Plattform.kontext
-        return ids(c, DepotWidget::class.java).map { zeitraum(c, it) }.toSet()
+        return ids(c, DepotWidget::class.java).map { periodFor(c, it) }.toSet()
     }
 
     // Delete settings of removed widgets.
-    fun vergessen(c: Context, ids: IntArray) {
-        val e = ablage(c).edit()
+    fun forgetAll(c: Context, ids: IntArray) {
+        val e = widgetPrefs(c).edit()
         ids.forEach { id -> EINSTELLUNGEN.forEach { e.remove("${it}_$id") } }
         e.apply()
     }
@@ -505,45 +505,45 @@ object Widgets {
     @Volatile private var vorschau = false
     private const val VORSCHAU_BASIS = -7000
 
-    fun vorschauModus(an: Boolean) { vorschau = an }
+    fun setPreviewMode(an: Boolean) { vorschau = an }
 
     // Width (dp) of the preview image currently being created; the rows of the lists align their columns to it.
     @Volatile private var vorschauBreite = 0
 
-    private fun vorschauId(klasse: Class<*>): Int = VORSCHAU_BASIS - KLASSEN.keys.indexOf(klasse)
+    private fun previewId(klasse: Class<*>): Int = VORSCHAU_BASIS - KLASSEN.keys.indexOf(klasse)
 
-    private fun vorschauArt(id: Int): String? = if (vorschau && id <= VORSCHAU_BASIS) KLASSEN.values.elementAtOrNull(VORSCHAU_BASIS - id) else null
+    private fun previewKind(id: Int): String? = if (vorschau && id <= VORSCHAU_BASIS) KLASSEN.values.elementAtOrNull(VORSCHAU_BASIS - id) else null
 
     // Defaults of the imaginary widget: news “important” as when creating from the app, for signals, volatility and warning signs one security.
-    private fun vorschauVorgabe(id: Int, name: String): String? = when (name) {
-        "variante" -> "AAPL".takeIf { vorschauArt(id) in setOf(ART_SIGNALE, ART_VOLATILITAET, ART_WARNZEICHEN) }
+    private fun previewDefault(id: Int, name: String): String? = when (name) {
+        "variante" -> "AAPL".takeIf { previewKind(id) in setOf(ART_SIGNALE, ART_VOLATILITAET, ART_WARNZEICHEN) }
         "news" -> WidgetDaten.NEWS_WICHTIG
         else -> null
     }
 
-    fun vorschauKlassen(): List<Class<*>> = KLASSEN.keys.toList()
+    fun previewClasses(): List<Class<*>> = KLASSEN.keys.toList()
 
-    // View of the kind at size breite x hoehe (dp) with the defaults; first vorschauModus(true).
-    fun vorschauAnsicht(c: Context, klasse: Class<*>, d: WidgetDaten?, breite: Int, hoehe: Int): RemoteViews? {
+    // View of the kind at size breite x hoehe (dp) with the defaults; first setPreviewMode(true).
+    fun previewView(c: Context, klasse: Class<*>, d: WidgetDaten?, breite: Int, hoehe: Int): RemoteViews? {
         val art = KLASSEN[klasse] ?: return null
         vorschauBreite = breite
-        return ansicht(c, art, vorschauId(klasse), d, breite, hoehe)
+        return viewFor(c, art, previewId(klasse), d, breite, hoehe)
     }
 
     // Rows of the scrollable lists (securities, markets, news) for the preview image.
-    fun vorschauZeilen(c: Context, klasse: Class<*>, d: WidgetDaten?): List<RemoteViews> {
+    fun previewRows(c: Context, klasse: Class<*>, d: WidgetDaten?): List<RemoteViews> {
         val art = KLASSEN[klasse] ?: return emptyList()
-        val id = vorschauId(klasse)
-        return listenInhalt(c, id, art, d).map { zeilenAnsicht(c, id, it) }
+        val id = previewId(klasse)
+        return listContent(c, id, art, d).map { rowViews(c, id, it) }
     }
 
     // ------------------------------------------------------------ Background and font
 
     private class Stil(val grund: Int, val schrift: Int, val schrift2: Int, val schrift3: Int, val kurs: Int, val trenner: Int, val hoch: Int, val runter: Int)
 
-    private fun stil(c: Context, id: Int): Stil {
-        val dunkel = dunkleSchrift(c, id)
-        val grund = when (grund(c, id)) {
+    private fun widgetStyle(c: Context, id: Int): Stil {
+        val dunkel = usesDarkText(c, id)
+        val grund = when (groundFor(c, id)) {
             GRUND_LEER -> R.drawable.widget_grund_leer
             GRUND_HALB -> if (dunkel) R.drawable.widget_grund_hell_halb else R.drawable.widget_grund_dunkel_halb
             else -> if (dunkel) R.drawable.widget_grund_hell else R.drawable.widget_hintergrund
@@ -555,50 +555,50 @@ object Widgets {
         }
     }
 
-    private fun grundSetzen(v: RemoteViews, s: Stil) = v.setInt(R.id.widget_wurzel, "setBackgroundResource", s.grund)
+    private fun setWidgetBackground(v: RemoteViews, s: Stil) = v.setInt(R.id.widget_wurzel, "setBackgroundResource", s.grund)
 
-    private fun farbe(v: RemoteViews, farbe: Int, vararg ids: Int) = ids.forEach { v.setTextColor(it, farbe) }
+    private fun colorFor(v: RemoteViews, farbe: Int, vararg ids: Int) = ids.forEach { v.setTextColor(it, farbe) }
 
     // ------------------------------------------------------------ Drawing
 
     internal val hintergrund = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    fun zeichnen(c: Context) {
+    fun drawAll(c: Context) {
         if (vorschau) return
         val m = AppWidgetManager.getInstance(c) ?: return
-        val d = laden(c)
+        val d = loadFrom(c)
         for ((klasse, art) in KLASSEN) for (id in ids(c, klasse)) {
-            runCatching { m.updateAppWidget(id, ansicht(c, m, art, id, d)) }
-            if (art in LISTEN) runCatching { listeNeu(m, id) }
+            runCatching { m.updateAppWidget(id, viewFor(c, m, art, id, d)) }
+            if (art in LISTEN) runCatching { refreshList(m, id) }
         }
     }
 
     // [0.84 B12 Nr. 7] Draw only the requested widgets of this class (for AppWidgetProvider.onUpdate).
-    fun zeichnen(c: Context, klasse: Class<*>, appWidgetIds: IntArray) {
+    fun drawAll(c: Context, klasse: Class<*>, appWidgetIds: IntArray) {
         if (vorschau || appWidgetIds.isEmpty()) return
         val art = KLASSEN[klasse] ?: return
         val m = AppWidgetManager.getInstance(c) ?: return
-        val d = laden(c)
+        val d = loadFrom(c)
         for (id in appWidgetIds) {
-            runCatching { m.updateAppWidget(id, ansicht(c, m, art, id, d)) }
-            if (art in LISTEN) runCatching { listeNeu(m, id) }
+            runCatching { m.updateAppWidget(id, viewFor(c, m, art, id, d)) }
+            if (art in LISTEN) runCatching { refreshList(m, id) }
         }
     }
 
     // After a changed size or setting.
-    fun zeichnen(c: Context, id: Int) {
+    fun drawAll(c: Context, id: Int) {
         if (vorschau) return
         val m = AppWidgetManager.getInstance(c) ?: return
-        val art = art(c, id) ?: return
-        runCatching { m.updateAppWidget(id, ansicht(c, m, art, id, laden(c))) }
-        if (art in LISTEN) runCatching { listeNeu(m, id) }
+        val art = kindFor(c, id) ?: return
+        runCatching { m.updateAppWidget(id, viewFor(c, m, art, id, loadFrom(c))) }
+        if (art in LISTEN) runCatching { refreshList(m, id) }
     }
 
     @Suppress("DEPRECATION")
-    private fun listeNeu(m: AppWidgetManager, id: Int) = m.notifyAppWidgetViewDataChanged(id, R.id.widget_liste)
+    private fun refreshList(m: AppWidgetManager, id: Int) = m.notifyAppWidgetViewDataChanged(id, R.id.widget_liste)
 
     // Size in dp (portrait: smallest width, largest height); 0 if the home screen reports nothing.
-    private fun groesse(m: AppWidgetManager, id: Int): Pair<Int, Int> {
+    private fun sizeFor(m: AppWidgetManager, id: Int): Pair<Int, Int> {
         val o: Bundle = runCatching { m.getAppWidgetOptions(id) }.getOrNull() ?: return 0 to 0
         // From Android 12 the home screen reports the real sizes per orientation; otherwise fitXY distorts images like the globe
         if (android.os.Build.VERSION.SDK_INT >= 31) {
@@ -613,49 +613,49 @@ object Widgets {
         return o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH) to o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
     }
 
-    private fun ansicht(c: Context, m: AppWidgetManager, art: String, id: Int, d: WidgetDaten?): RemoteViews {
-        val (b, h) = groesse(m, id)
-        return ansicht(c, art, id, d, if (b > 0) b else 180, if (h > 0) h else 110)
+    private fun viewFor(c: Context, m: AppWidgetManager, art: String, id: Int, d: WidgetDaten?): RemoteViews {
+        val (b, h) = sizeFor(m, id)
+        return viewFor(c, art, id, d, if (b > 0) b else 180, if (h > 0) h else 110)
     }
 
-    private fun ansicht(c: Context, art: String, id: Int, d: WidgetDaten?, breite: Int, hoehe: Int): RemoteViews {
-        val s = stil(c, id)
+    private fun viewFor(c: Context, art: String, id: Int, d: WidgetDaten?, breite: Int, hoehe: Int): RemoteViews {
+        val s = widgetStyle(c, id)
         return when (art) {
-            ART_DEPOT -> depot(c, d, id, s, breite, hoehe)
-            ART_WERTE, ART_MAERKTE, ART_NEWS -> liste(c, d, art, id, s)
-            ART_EINZEL -> einzelwert(c, d, id, s, breite, hoehe)
-            ART_MOVER -> mover(c, d, id, s, breite, hoehe)
-            ART_DIVIDENDEN -> dividenden(c, d, s, hoehe)
-            ART_STIMMUNG -> stimmung(c, d, id, s, breite, hoehe)
-            ART_HEATMAP -> heatmap(c, d, id, s, breite, hoehe)
-            ART_GLOBUS -> globus(c, d, id, s, breite, hoehe)
-            in WidgetKarten.ARTEN -> karte(c, d, art, id, s, breite, hoehe)
-            else -> schnell(c, d, id, s, breite, hoehe)
+            ART_DEPOT -> portfolioOf(c, d, id, s, breite, hoehe)
+            ART_WERTE, ART_MAERKTE, ART_NEWS -> listOfItems(c, d, art, id, s)
+            ART_EINZEL -> singleStockViews(c, d, id, s, breite, hoehe)
+            ART_MOVER -> moverViews(c, d, id, s, breite, hoehe)
+            ART_DIVIDENDEN -> dividendsOf(c, d, s, hoehe)
+            ART_STIMMUNG -> moodOf(c, d, id, s, breite, hoehe)
+            ART_HEATMAP -> heatmapFor(c, d, id, s, breite, hoehe)
+            ART_GLOBUS -> globeViews(c, d, id, s, breite, hoehe)
+            in WidgetKarten.ARTEN -> cardOf(c, d, art, id, s, breite, hoehe)
+            else -> quickLinkViews(c, d, id, s, breite, hoehe)
         }.also { v ->
-            if (art != ART_SCHNELL) runCatching { v.setOnClickPendingIntent(R.id.widget_stand, neuLaden(c)) }
-            if (art != ART_SCHNELL && !untertitel(c, id)) {
-                val pflicht = pflichtQuelle(c, id, art)
+            if (art != ART_SCHNELL) runCatching { v.setOnClickPendingIntent(R.id.widget_stand, reloadIntent(c)) }
+            if (art != ART_SCHNELL && !showsSubtitle(c, id)) {
+                val pflicht = requiredSource(c, id, art)
                 if (pflicht != null) v.setTextViewText(R.id.widget_stand, pflicht) else v.setViewVisibility(R.id.widget_stand, View.GONE)
             }
         }
     }
 
     // Tap on the status line: fetch prices immediately in the background without opening the app.
-    private fun neuLaden(c: Context): PendingIntent {
+    private fun reloadIntent(c: Context): PendingIntent {
         val i = Intent(c, DepotWidget::class.java).setAction(NEU_LADEN)
         return PendingIntent.getBroadcast(c, 1, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 
     // Tap on title or value: swap amount and percent, only for this widget.
-    private fun umschalten(c: Context, art: String, id: Int): PendingIntent {
-        val i = Intent(c, klasse(art) ?: DepotWidget::class.java).setAction(UMSCHALTEN)
+    private fun toggleIt(c: Context, art: String, id: Int): PendingIntent {
+        val i = Intent(c, classFor(art) ?: DepotWidget::class.java).setAction(UMSCHALTEN)
             .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
             .setData(Uri.parse("tryfolio-widget://umschalten/$id"))
         return PendingIntent.getBroadcast(c, id, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 
     // Tap on the left (-1, to the west) or right side (+1, to the east) of the globe: rotate this widget by 30 degrees.
-    private fun globusDrehung(c: Context, id: Int, richtung: Int): PendingIntent {
+    private fun globeRotateIntent(c: Context, id: Int, richtung: Int): PendingIntent {
         val i = Intent(c, GlobusWidget::class.java).setAction(GLOBUS_DREHEN)
             .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
             .putExtra(EXTRA_RICHTUNG, richtung)
@@ -664,18 +664,18 @@ object Widgets {
     }
 
     // Carry out the toggle and redraw the widget.
-    fun umschalten(c: Context, id: Int) {
-        when (art(c, id)) {
-            ART_DEPOT, ART_MOVER -> nurProzentSetzen(c, id, !nurProzent(c, id))
-            ART_WERTE, ART_MAERKTE, ART_EINZEL -> betragSetzen(c, id, !betrag(c, id))
+    fun toggleIt(c: Context, id: Int) {
+        when (kindFor(c, id)) {
+            ART_DEPOT, ART_MOVER -> setPercentOnly(c, id, !showsPercentOnly(c, id))
+            ART_WERTE, ART_MAERKTE, ART_EINZEL -> setShowsAmount(c, id, !amountFor(c, id))
             else -> return
         }
-        zeichnen(c, id)
+        drawAll(c, id)
     }
 
     // One-off check immediately, in addition to the regular one.
-    fun jetztLaden(c: Context) {
-        if (!vorhanden(c)) return
+    fun loadNow(c: Context) {
+        if (!isAvailableNow(c)) return
         val auftrag = androidx.work.OneTimeWorkRequestBuilder<WidgetPruefung>()
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .build()
@@ -683,7 +683,7 @@ object Widgets {
     }
 
     // Opens the app, with ziel directly the matching page. Own address per target, so that Android keeps the intents apart.
-    private fun oeffnen(c: Context, ziel: String?): PendingIntent {
+    private fun openResource(c: Context, ziel: String?): PendingIntent {
         val i = Intent(c, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         if (!ziel.isNullOrBlank()) {
@@ -695,7 +695,7 @@ object Widgets {
 
     // Template for taps on list rows: the row adds target and address. Must be mutable, otherwise
     // Android does not take over the row's details; the target is fixed to the app.
-    private fun listenVorlage(c: Context): PendingIntent {
+    private fun listPendingTemplate(c: Context): PendingIntent {
         val i = Intent(c, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val veraenderbar = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
@@ -703,7 +703,7 @@ object Widgets {
     }
 
     // Details of a list row for the template.
-    fun zeilenZiel(ziel: String): Intent =
+    fun rowTargetIntent(ziel: String): Intent =
         Intent().putExtra(ZIEL, ziel).setData(Uri.parse("tryfolio-widget://ziel/" + Uri.encode(ziel)))
 
     private val ZEILEN = intArrayOf(R.id.zeile1, R.id.zeile2, R.id.zeile3, R.id.zeile4, R.id.zeile5, R.id.zeile6)
@@ -712,7 +712,7 @@ object Widgets {
     private val PROZENT = intArrayOf(R.id.proz1, R.id.proz2, R.id.proz3, R.id.proz4, R.id.proz5, R.id.proz6)
 
     // Fill rows from ab with liste, at most anzahl. The rest stays hidden.
-    private fun zeilen(
+    private fun linesFor(
         c: Context, v: RemoteViews, s: Stil, liste: List<WidgetWert>, ab: Int, bis: Int, anzahl: Int,
         mitProzent: Boolean = true, ohneKurs: Boolean = false,
     ) {
@@ -721,29 +721,29 @@ object Widgets {
             if (w == null) { v.setViewVisibility(ZEILEN[i], View.GONE); continue }
             v.setViewVisibility(ZEILEN[i], View.VISIBLE)
             v.setTextViewText(NAMEN[i], w.name)
-            v.setTextViewText(KURSE[i], if (ohneKurs) "" else WidgetSpalten.fest(w.kurs))
+            v.setTextViewText(KURSE[i], if (ohneKurs) "" else WidgetSpalten.asFixed(w.kurs))
             v.setTextColor(NAMEN[i], s.schrift)
             v.setTextColor(KURSE[i], s.kurs)
             if (mitProzent) {
-                v.setTextViewText(PROZENT[i], WidgetSpalten.fest(w.aenderung))
+                v.setTextViewText(PROZENT[i], WidgetSpalten.asFixed(w.aenderung))
                 v.setTextColor(PROZENT[i], if (w.hoch) s.hoch else s.runter)
             }
-            v.setOnClickPendingIntent(ZEILEN[i], oeffnen(c, w.ziel))
+            v.setOnClickPendingIntent(ZEILEN[i], openResource(c, w.ziel))
         }
     }
 
-    private fun hinweis(v: RemoteViews, s: Stil, text: String) {
+    private fun noteFor(v: RemoteViews, s: Stil, text: String) {
         v.setViewVisibility(R.id.widget_hinweis, if (text.isBlank()) View.GONE else View.VISIBLE)
         v.setTextViewText(R.id.widget_hinweis, text)
         v.setTextColor(R.id.widget_hinweis, s.schrift2)
     }
 
     // Rows that fit into hoehe dp: about 22 dp per row after title, status and margin (rest).
-    private fun zeilenFuer(hoehe: Int, rest: Int, max: Int): Int = ((hoehe - rest) / 22).coerceIn(1, max)
+    private fun rowsFor(hoehe: Int, rest: Int, max: Int): Int = ((hoehe - rest) / 22).coerceIn(1, max)
 
     // At most about 500 x 160 pixels (around 300 KB), because Android passes the image through a connection of about 1 MB.
     // The widget stretches it to its size.
-    private fun kurve(c: Context, werte: List<Double>, farbe: Int, breiteDp: Int, hoeheDp: Int): Bitmap? {
+    private fun curveFor(c: Context, werte: List<Double>, farbe: Int, breiteDp: Int, hoeheDp: Int): Bitmap? {
         val v = werte.filter { it.isFinite() }
         if (v.size < 2) return null
         val dichte = c.resources.displayMetrics.density.coerceAtMost(2f)
@@ -776,31 +776,31 @@ object Widgets {
     }
 
     // Show the price line if the widget is tall enough (from about two rows) and a history is there.
-    private fun kurveSetzen(c: Context, v: RemoteViews, werte: List<Double>, farbe: Int, breite: Int, hoehe: Int) {
-        val bild = if (hoehe >= 100) kurve(c, werte, farbe, breite - 28, (hoehe - 96).coerceIn(24, 120)) else null
+    private fun setSparklineImage(c: Context, v: RemoteViews, werte: List<Double>, farbe: Int, breite: Int, hoehe: Int) {
+        val bild = if (hoehe >= 100) curveFor(c, werte, farbe, breite - 28, (hoehe - 96).coerceIn(24, 120)) else null
         if (bild == null) { v.setViewVisibility(R.id.widget_kurve, View.GONE); return }
         v.setImageViewBitmap(R.id.widget_kurve, bild)
         v.setViewVisibility(R.id.widget_kurve, View.VISIBLE)
     }
 
     // With app lock: lock and note instead of amounts (applies to all widgets with values).
-    private fun gesperrt(d: WidgetDaten?): Boolean = d?.gesperrt == true
+    private fun isBlocked(d: WidgetDaten?): Boolean = d?.gesperrt == true
 
-    private fun depot(c: Context, d: WidgetDaten?, id: Int, s: Stil, breite: Int, hoehe: Int): RemoteViews {
+    private fun portfolioOf(c: Context, d: WidgetDaten?, id: Int, s: Stil, breite: Int, hoehe: Int): RemoteViews {
         val v = RemoteViews(c.packageName, R.layout.widget_depot)
-        grundSetzen(v, s)
-        farbe(v, s.schrift, R.id.widget_wert)
-        farbe(v, s.schrift3, R.id.widget_stand)
-        v.setOnClickPendingIntent(R.id.widget_wurzel, oeffnen(c, null))
-        v.setOnClickPendingIntent(R.id.widget_wert, umschalten(c, ART_DEPOT, id))
+        setWidgetBackground(v, s)
+        colorFor(v, s.schrift, R.id.widget_wert)
+        colorFor(v, s.schrift3, R.id.widget_stand)
+        v.setOnClickPendingIntent(R.id.widget_wurzel, openResource(c, null))
+        v.setOnClickPendingIntent(R.id.widget_wert, toggleIt(c, ART_DEPOT, id))
         // If the chosen period is missing (history not yet loaded), the widget shows today's instead of only the value
-        val gewaehlt = zeitraum(c, id)
+        val gewaehlt = periodFor(c, id)
         val zeit = if (d?.depotZeitraeume?.containsKey(gewaehlt) == false && d.depotZeitraeume.containsKey(WidgetDaten.ZEIT_HEUTE)) WidgetDaten.ZEIT_HEUTE else gewaehlt
         val z = d?.depotZeitraeume?.get(zeit)
-        val nurProzent = nurProzent(c, id)
+        val nurProzent = showsPercentOnly(c, id)
         val skala = c.resources.configuration.fontScale
         // The large amount always has a currency sign and never wraps; if it does not fit, it comes without decimals
-        val betrag = if (d == null) "" else WidgetSpalten.betragWahl(listOf(d.depotWert, d.depotWertKurz), breite, 22f, skala)
+        val betrag = if (d == null) "" else WidgetSpalten.chooseAmountLabel(listOf(d.depotWert, d.depotWertKurz), breite, 22f, skala)
         v.setViewVisibility(R.id.widget_aenderung2, View.GONE)
         when {
             d == null -> {
@@ -808,7 +808,7 @@ object Widgets {
                 v.setTextViewText(R.id.widget_aenderung, c.getString(R.string.widget_oeffnen))
                 v.setTextColor(R.id.widget_aenderung, s.schrift2)
             }
-            gesperrt(d) -> {
+            isBlocked(d) -> {
                 v.setTextViewText(R.id.widget_wert, "🔒")
                 v.setTextViewText(R.id.widget_aenderung, d.hinweis)
                 v.setTextColor(R.id.widget_aenderung, s.schrift2)
@@ -819,7 +819,7 @@ object Widgets {
             }
             nurProzent -> {
                 // Percent only: no amounts, the large number is the change
-                v.setTextViewText(R.id.widget_wert, WidgetSpalten.fest(z.prozent))
+                v.setTextViewText(R.id.widget_wert, WidgetSpalten.asFixed(z.prozent))
                 v.setTextColor(R.id.widget_wert, if (z.hoch) s.hoch else s.runter)
                 v.setTextViewText(R.id.widget_aenderung, z.titel)
                 v.setTextColor(R.id.widget_aenderung, s.schrift2)
@@ -827,7 +827,7 @@ object Widgets {
             else -> {
                 v.setTextViewText(R.id.widget_wert, betrag)
                 // Amount and percent with separator in one line if both fit, otherwise below each other; never a loose separator
-                val a = WidgetSpalten.aenderung(z.betrag, z.prozent, breite, skala)
+                val a = WidgetSpalten.changeOf(z.betrag, z.prozent, breite, skala)
                 val farbe = if (z.hoch) s.hoch else s.runter
                 v.setTextViewText(R.id.widget_aenderung, a.erste)
                 v.setTextColor(R.id.widget_aenderung, farbe)
@@ -838,22 +838,22 @@ object Widgets {
                 }
             }
         }
-        val offen = d != null && !gesperrt(d) && z != null
-        kurveSetzen(c, v, if (offen) z!!.kurve else emptyList(), if (z?.hoch != false) s.hoch else s.runter, breite, hoehe)
+        val offen = d != null && !isBlocked(d) && z != null
+        setSparklineImage(c, v, if (offen) z!!.kurve else emptyList(), if (z?.hoch != false) s.hoch else s.runter, breite, hoehe)
         // The period is in front of the status as long as it is not “today”
         v.setTextViewText(R.id.widget_stand, listOfNotNull(z?.titel?.takeIf { gewaehlt != WidgetDaten.ZEIT_HEUTE }, d?.stand?.ifBlank { null }).joinToString("  "))
         return v
     }
 
     // Securities, markets and news: title, scrollable list (WidgetListenDienst), note for an empty list, status.
-    private fun liste(c: Context, d: WidgetDaten?, art: String, id: Int, s: Stil): RemoteViews {
+    private fun listOfItems(c: Context, d: WidgetDaten?, art: String, id: Int, s: Stil): RemoteViews {
         val v = RemoteViews(c.packageName, R.layout.widget_liste)
-        grundSetzen(v, s)
-        farbe(v, s.schrift3, R.id.widget_stand)
-        v.setOnClickPendingIntent(R.id.widget_wurzel, oeffnen(c, if (art == ART_NEWS) "news" else null))
+        setWidgetBackground(v, s)
+        colorFor(v, s.schrift3, R.id.widget_stand)
+        v.setOnClickPendingIntent(R.id.widget_wurzel, openResource(c, if (art == ART_NEWS) "news" else null))
         val titel = when (art) {
             ART_MAERKTE -> d?.titelMaerkte?.ifBlank { null } ?: c.getString(R.string.widget_maerkte_name)
-            ART_NEWS -> newsTitel(d, newsArt(c, id)) ?: c.getString(R.string.widget_news_name)
+            ART_NEWS -> newsWidgetTitle(d, widgetNewsKind(c, id)) ?: c.getString(R.string.widget_news_name)
             else -> when (quelle(c, id)) {
                 QUELLE_LISTE -> name(c, id).ifBlank { null } ?: d?.titelWerte?.ifBlank { null } ?: c.getString(R.string.widget_werte_name)
                 QUELLE_DEPOT -> d?.titelBestand?.ifBlank { null } ?: c.getString(R.string.widget_werte_name)
@@ -862,22 +862,22 @@ object Widgets {
         }
         val dienst = Intent(c, WidgetListenDienst::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
         dienst.data = Uri.parse(dienst.toUri(Intent.URI_INTENT_SCHEME))
-        // Preview images fill the list themselves (vorschauZeilen); without a home screen there is no list service
+        // Preview images fill the list themselves (previewRows); without a home screen there is no list service
         if (!vorschau) {
             @Suppress("DEPRECATION")
             v.setRemoteAdapter(R.id.widget_liste, dienst)
-            v.setPendingIntentTemplate(R.id.widget_liste, listenVorlage(c))
+            v.setPendingIntentTemplate(R.id.widget_liste, listPendingTemplate(c))
         }
         v.setEmptyView(R.id.widget_liste, R.id.widget_hinweis)
-        val leer = listenInhalt(c, id, art, d).isEmpty()
+        val leer = listContent(c, id, art, d).isEmpty()
         v.setTextViewText(R.id.widget_hinweis, when {
             d == null -> c.getString(R.string.widget_oeffnen)
-            gesperrt(d) -> d.hinweis
+            isBlocked(d) -> d.hinweis
             !leer -> ""
-            art == ART_NEWS -> newsHinweis(d, newsArt(c, id))
+            art == ART_NEWS -> newsWidgetNote(d, widgetNewsKind(c, id))
             art == ART_MAERKTE -> c.getString(R.string.widget_oeffnen)
             quelle(c, id) == QUELLE_DEPOT -> d.bestandHinweis
-            quelle(c, id) == QUELLE_LISTE && liste(c, id).isEmpty() -> c.getString(R.string.widget_liste_leer)
+            quelle(c, id) == QUELLE_LISTE && listOfItems(c, id).isEmpty() -> c.getString(R.string.widget_liste_leer)
             else -> d.hinweis
         })
         v.setTextColor(R.id.widget_hinweis, s.schrift2)
@@ -887,7 +887,7 @@ object Widgets {
             art != ART_MAERKTE && quelle(c, id) == QUELLE_LISTE -> name(c, id).ifBlank { null }
             else -> null
         }
-        v.setTextViewText(R.id.widget_stand, if (d != null && !gesperrt(d) && !leer) listOfNotNull(kopf, d.stand.ifBlank { null }).joinToString("  ") else "")
+        v.setTextViewText(R.id.widget_stand, if (d != null && !isBlocked(d) && !leer) listOfNotNull(kopf, d.stand.ifBlank { null }).joinToString("  ") else "")
         return v
     }
 
@@ -900,44 +900,44 @@ object Widgets {
     }
 
     // Content of a widget's list, ordered as set.
-    fun listenInhalt(c: Context, id: Int, art: String?, d: WidgetDaten?): List<Listenzeile> {
-        if (d == null || gesperrt(d)) return emptyList()
+    fun listContent(c: Context, id: Int, art: String?, d: WidgetDaten?): List<Listenzeile> {
+        if (d == null || isBlocked(d)) return emptyList()
         if (art == ART_NEWS) {
             // Only items that fit completely into the height including their source line; a half one at the edge is left out
-            val alle = newsListe(d, newsArt(c, id))
+            val alle = newsWidgetItems(d, widgetNewsKind(c, id))
             val m = AppWidgetManager.getInstance(c)
-            val (b, h) = if (m == null) 0 to 0 else groesse(m, id)
-            val n = if (b > 0 && h > 0) WidgetKarten.nachrichtenAnzahl(alle.map { it.titel }, b, h, c.resources.configuration.fontScale) else alle.size
+            val (b, h) = if (m == null) 0 to 0 else sizeFor(m, id)
+            val n = if (b > 0 && h > 0) WidgetKarten.newsRowCount(alle.map { it.titel }, b, h, c.resources.configuration.fontScale) else alle.size
             return alle.take(n).map { Listenzeile.Nachricht(it) }
         }
         val werte = when {
             art == ART_MAERKTE -> d.maerkte
             quelle(c, id) == QUELLE_DEPOT -> d.bestand
-            quelle(c, id) == QUELLE_LISTE -> liste(c, id).mapNotNull { d.listenWerte[it] }
+            quelle(c, id) == QUELLE_LISTE -> listOfItems(c, id).mapNotNull { d.listenWerte[it] }
             else -> d.werte
         }
-        val geordnet = WidgetDaten.ordnen(werte, art != ART_MAERKTE && sortiert(c, id))
-        val breite = if (vorschau && id <= VORSCHAU_BASIS) vorschauBreite else AppWidgetManager.getInstance(c)?.let { groesse(it, id).first } ?: 0
-        val betraege = betrag(c, id)
+        val geordnet = WidgetDaten.putInOrder(werte, art != ART_MAERKTE && sortiert(c, id))
+        val breite = if (vorschau && id <= VORSCHAU_BASIS) vorschauBreite else AppWidgetManager.getInstance(c)?.let { sizeFor(it, id).first } ?: 0
+        val betraege = amountFor(c, id)
         val namen = geordnet.map { it.name }
         // The column next to the change: the market cap for the metric „Boersenwert“, otherwise the price
-        val kurse = geordnet.map { if (kennzahl(c, id) == KENNZAHL_WERT) it.boersenwert.ifBlank { "–" } else it.kurs }
+        val kurse = geordnet.map { if (metricOf(c, id) == KENNZAHL_WERT) it.boersenwert.ifBlank { "–" } else it.kurs }
         val aenderungen = geordnet.map { if (betraege && it.betrag.isNotBlank()) it.betrag else it.aenderung }
         val skala = c.resources.configuration.fontScale
-        val spar = sparlinie(c, id)
-        val mitKurs = WidgetSpalten.kursSichtbar(namen, kurse, aenderungen, breite, skala, if (spar) WidgetSpalten.KURVE else 0f)
-        val mitKurve = !spar || WidgetSpalten.kurveSichtbar(namen, kurse, aenderungen, breite, skala, mitKurs)
+        val spar = showsSparkline(c, id)
+        val mitKurs = WidgetSpalten.isPriceVisible(namen, kurse, aenderungen, breite, skala, if (spar) WidgetSpalten.KURVE else 0f)
+        val mitKurve = !spar || WidgetSpalten.isCurveVisible(namen, kurse, aenderungen, breite, skala, mitKurs)
         return geordnet.map { Listenzeile.Wert(it, mitKurs, mitKurve) }
     }
 
     // One list row as a view (for WidgetListenDienst).
-    fun zeilenAnsicht(c: Context, id: Int, z: Listenzeile): RemoteViews {
-        val s = stil(c, id)
+    fun rowViews(c: Context, id: Int, z: Listenzeile): RemoteViews {
+        val s = widgetStyle(c, id)
         return when (z) {
             is Listenzeile.Wert -> RemoteViews(c.packageName, R.layout.widget_listenzeile).apply {
                 val w = z.w
-                val kz = kennzahl(c, id)
-                setTextViewText(R.id.zeile_name, if (erweitert(c, id) && w.marke.isNotBlank()) w.name + "  " + w.marke else w.name)
+                val kz = metricOf(c, id)
+                setTextViewText(R.id.zeile_name, if (showsExtendedHours(c, id) && w.marke.isNotBlank()) w.name + "  " + w.marke else w.name)
                 // Metric of the row: without a choice as before (price, if it fits, and change)
                 val kursSpalte = when (kz) {
                     KENNZAHL_PROZENT, KENNZAHL_KURS -> ""
@@ -947,15 +947,15 @@ object Widgets {
                     else -> if (z.mitKurs) w.kurs else ""
                 }
                 val nurKurs = kz == KENNZAHL_KURS
-                val rechts = if (nurKurs) w.kurs else if (betrag(c, id) && w.betrag.isNotBlank()) w.betrag else w.aenderung
-                setTextViewText(R.id.zeile_kurs, WidgetSpalten.fest(kursSpalte))
+                val rechts = if (nurKurs) w.kurs else if (amountFor(c, id) && w.betrag.isNotBlank()) w.betrag else w.aenderung
+                setTextViewText(R.id.zeile_kurs, WidgetSpalten.asFixed(kursSpalte))
                 setViewVisibility(R.id.zeile_kurs, if (kursSpalte.isNotBlank()) View.VISIBLE else View.GONE)
-                setTextViewText(R.id.zeile_proz, WidgetSpalten.fest(rechts))
+                setTextViewText(R.id.zeile_proz, WidgetSpalten.asFixed(rechts))
                 setTextColor(R.id.zeile_name, s.schrift)
                 setTextColor(R.id.zeile_kurs, s.kurs)
                 // Badge: change as text, tinted capsule or solid area (not for the pure price)
-                val abz = if (nurKurs) "" else abzeichen(c, id)
-                val hell = dunkleSchrift(c, id)
+                val abz = if (nurKurs) "" else widgetBadge(c, id)
+                val hell = usesDarkText(c, id)
                 when {
                     nurKurs -> { setTextColor(R.id.zeile_proz, s.schrift); setInt(R.id.zeile_proz, "setBackgroundResource", 0) }
                     abz == ABZEICHEN_VOLL -> {
@@ -969,87 +969,87 @@ object Widgets {
                     else -> { setTextColor(R.id.zeile_proz, if (w.hoch) s.hoch else s.runter); setInt(R.id.zeile_proz, "setBackgroundResource", 0) }
                 }
                 // Sparkline before the numbers, if the history of the day is there
-                val bild = if (z.mitKurve && sparlinie(c, id) && w.kurve.size >= 2) kurve(c, w.kurve, if (w.hoch) s.hoch else s.runter, 132, 42) else null
+                val bild = if (z.mitKurve && showsSparkline(c, id) && w.kurve.size >= 2) curveFor(c, w.kurve, if (w.hoch) s.hoch else s.runter, 132, 42) else null
                 if (bild != null) { setImageViewBitmap(R.id.zeile_kurve, bild); setViewVisibility(R.id.zeile_kurve, View.VISIBLE) } else setViewVisibility(R.id.zeile_kurve, View.GONE)
-                if (w.ziel.isNotBlank()) setOnClickFillInIntent(R.id.zeile, zeilenZiel(w.ziel))
+                if (w.ziel.isNotBlank()) setOnClickFillInIntent(R.id.zeile, rowTargetIntent(w.ziel))
             }
             is Listenzeile.Nachricht -> RemoteViews(c.packageName, R.layout.widget_nachricht).apply {
                 setTextViewText(R.id.nachricht_titel, z.n.titel)
                 setTextViewText(R.id.nachricht_zeile, z.n.zeile)
                 setTextColor(R.id.nachricht_titel, s.schrift)
                 setTextColor(R.id.nachricht_zeile, s.schrift3)
-                if (z.n.ziel.isNotBlank()) setOnClickFillInIntent(R.id.zeile, zeilenZiel(z.n.ziel))
+                if (z.n.ziel.isNotBlank()) setOnClickFillInIntent(R.id.zeile, rowTargetIntent(z.n.ziel))
             }
         }
     }
 
-    private fun einzelwert(c: Context, d: WidgetDaten?, id: Int, s: Stil, breite: Int, hoehe: Int): RemoteViews {
+    private fun singleStockViews(c: Context, d: WidgetDaten?, id: Int, s: Stil, breite: Int, hoehe: Int): RemoteViews {
         val v = RemoteViews(c.packageName, R.layout.widget_einzel)
-        grundSetzen(v, s)
-        farbe(v, s.schrift2, R.id.widget_titel)
-        farbe(v, s.schrift, R.id.widget_wert)
-        farbe(v, s.schrift3, R.id.widget_stand)
-        val symbol = einzel(c, id) ?: d?.einzelStandard.orEmpty()
-        val w = d?.einzel?.get(symbol)?.takeIf { !gesperrt(d) }
-        v.setOnClickPendingIntent(R.id.widget_wurzel, oeffnen(c, w?.ziel))
-        v.setOnClickPendingIntent(R.id.widget_wert, umschalten(c, ART_EINZEL, id))
+        setWidgetBackground(v, s)
+        colorFor(v, s.schrift2, R.id.widget_titel)
+        colorFor(v, s.schrift, R.id.widget_wert)
+        colorFor(v, s.schrift3, R.id.widget_stand)
+        val symbol = singleSymbol(c, id) ?: d?.einzelStandard.orEmpty()
+        val w = d?.einzel?.get(symbol)?.takeIf { !isBlocked(d) }
+        v.setOnClickPendingIntent(R.id.widget_wurzel, openResource(c, w?.ziel))
+        v.setOnClickPendingIntent(R.id.widget_wert, toggleIt(c, ART_EINZEL, id))
         when {
             d == null || w == null -> {
                 v.setTextViewText(R.id.widget_titel, c.getString(R.string.widget_einzel_name))
-                v.setTextViewText(R.id.widget_wert, if (d != null && gesperrt(d)) "🔒" else "–")
-                v.setTextViewText(R.id.widget_aenderung, if (d != null && gesperrt(d)) d.hinweis else c.getString(R.string.widget_oeffnen))
+                v.setTextViewText(R.id.widget_wert, if (d != null && isBlocked(d)) "🔒" else "–")
+                v.setTextViewText(R.id.widget_aenderung, if (d != null && isBlocked(d)) d.hinweis else c.getString(R.string.widget_oeffnen))
                 v.setTextColor(R.id.widget_aenderung, s.schrift2)
             }
             else -> {
                 v.setTextViewText(R.id.widget_titel, w.name)
                 v.setTextViewText(R.id.widget_wert, w.kurs)
-                v.setTextViewText(R.id.widget_aenderung, if (betrag(c, id) && w.betrag.isNotBlank()) w.betrag else w.aenderung)
+                v.setTextViewText(R.id.widget_aenderung, if (amountFor(c, id) && w.betrag.isNotBlank()) w.betrag else w.aenderung)
                 v.setTextColor(R.id.widget_aenderung, if (w.hoch) s.hoch else s.runter)
             }
         }
-        kurveSetzen(c, v, w?.kurve.orEmpty(), if (w?.hoch != false) s.hoch else s.runter, breite, hoehe)
+        setSparklineImage(c, v, w?.kurve.orEmpty(), if (w?.hoch != false) s.hoch else s.runter, breite, hoehe)
         v.setTextViewText(R.id.widget_stand, if (w != null) d?.stand.orEmpty() else "")
         return v
     }
 
-    private fun mover(c: Context, d: WidgetDaten?, id: Int, s: Stil, breite: Int, hoehe: Int): RemoteViews {
+    private fun moverViews(c: Context, d: WidgetDaten?, id: Int, s: Stil, breite: Int, hoehe: Int): RemoteViews {
         val v = RemoteViews(c.packageName, R.layout.widget_mover)
-        grundSetzen(v, s)
-        farbe(v, s.schrift3, R.id.widget_stand)
+        setWidgetBackground(v, s)
+        colorFor(v, s.schrift3, R.id.widget_stand)
         v.setInt(R.id.widget_trenner, "setBackgroundColor", s.trenner)
-        v.setOnClickPendingIntent(R.id.widget_wurzel, oeffnen(c, null))
-        val offen = d != null && !gesperrt(d)
+        v.setOnClickPendingIntent(R.id.widget_wurzel, openResource(c, null))
+        val offen = d != null && !isBlocked(d)
         val gewinner = if (offen) d!!.gewinner else emptyList()
         val verlierer = if (offen) d!!.verlierer else emptyList()
         // per side as many rows as fit into the height (one to three)
-        val jeSeite = (zeilenFuer(hoehe, 70, 6) / 2).coerceIn(1, 3)
+        val jeSeite = (rowsFor(hoehe, 70, 6) / 2).coerceIn(1, 3)
         // If the width is not enough for price and whole names, the price column is dropped
         val sichtbar = (gewinner + verlierer).let { l ->
-            WidgetSpalten.kursSichtbar(l.map { it.name }, l.map { it.kurs }, l.map { it.aenderung }, breite, c.resources.configuration.fontScale)
+            WidgetSpalten.isPriceVisible(l.map { it.name }, l.map { it.kurs }, l.map { it.aenderung }, breite, c.resources.configuration.fontScale)
         }
-        val ohneBetrag = nurProzent(c, id) || !sichtbar
-        zeilen(c, v, s, gewinner, 0, 3, jeSeite, ohneKurs = ohneBetrag)
-        zeilen(c, v, s, verlierer, 3, 6, jeSeite, ohneKurs = ohneBetrag)
+        val ohneBetrag = showsPercentOnly(c, id) || !sichtbar
+        linesFor(c, v, s, gewinner, 0, 3, jeSeite, ohneKurs = ohneBetrag)
+        linesFor(c, v, s, verlierer, 3, 6, jeSeite, ohneKurs = ohneBetrag)
         v.setViewVisibility(R.id.widget_trenner, if (gewinner.isNotEmpty() && verlierer.isNotEmpty()) View.VISIBLE else View.GONE)
-        hinweis(v, s, when {
+        noteFor(v, s, when {
             d == null -> c.getString(R.string.widget_oeffnen)
-            gesperrt(d) -> d.hinweis
+            isBlocked(d) -> d.hinweis
             else -> d.moverHinweis
         })
         v.setTextViewText(R.id.widget_stand, if (offen) d!!.stand else "")
         return v
     }
 
-    private fun dividenden(c: Context, d: WidgetDaten?, s: Stil, hoehe: Int): RemoteViews {
+    private fun dividendsOf(c: Context, d: WidgetDaten?, s: Stil, hoehe: Int): RemoteViews {
         val v = RemoteViews(c.packageName, R.layout.widget_dividenden)
-        grundSetzen(v, s)
-        farbe(v, s.schrift2, R.id.widget_titel, R.id.div_erhalten_text, R.id.div_erwartet_text)
+        setWidgetBackground(v, s)
+        colorFor(v, s.schrift2, R.id.widget_titel, R.id.div_erhalten_text, R.id.div_erwartet_text)
         v.setTextViewText(R.id.widget_titel, d?.titelDividenden?.ifBlank { null } ?: c.getString(R.string.widget_dividenden_name))
-        farbe(v, s.schrift, R.id.div_erhalten, R.id.div_erwartet)
-        farbe(v, s.schrift3, R.id.widget_stand)
+        colorFor(v, s.schrift, R.id.div_erhalten, R.id.div_erwartet)
+        colorFor(v, s.schrift3, R.id.widget_stand)
         v.setInt(R.id.widget_trenner, "setBackgroundColor", s.trenner)
-        v.setOnClickPendingIntent(R.id.widget_wurzel, oeffnen(c, null))
-        val offen = d != null && !gesperrt(d)
+        v.setOnClickPendingIntent(R.id.widget_wurzel, openResource(c, null))
+        val offen = d != null && !isBlocked(d)
         v.setTextViewText(R.id.div_erhalten_text, if (offen) d!!.divErhaltenText else "")
         v.setTextViewText(R.id.div_erhalten, if (offen) d!!.divErhalten else "🔒".takeIf { d != null } ?: "–")
         v.setTextViewText(R.id.div_erwartet_text, if (offen) d!!.divErwartetText else "")
@@ -1057,11 +1057,11 @@ object Widgets {
         // next payments, as many as fit below the two amounts
         val naechste = if (offen) d!!.divNaechste else emptyList()
         val platz = ((hoehe - 140) / 22).coerceIn(0, 4)
-        zeilen(c, v, s, naechste, 0, 4, platz, mitProzent = false)
+        linesFor(c, v, s, naechste, 0, 4, platz, mitProzent = false)
         v.setViewVisibility(R.id.widget_trenner, if (naechste.isNotEmpty() && platz > 0) View.VISIBLE else View.GONE)
-        hinweis(v, s, when {
+        noteFor(v, s, when {
             d == null -> c.getString(R.string.widget_oeffnen)
-            gesperrt(d) -> d.hinweis
+            isBlocked(d) -> d.hinweis
             else -> d.divHinweis.takeIf { naechste.isEmpty() }.orEmpty()
         })
         v.setTextViewText(R.id.widget_stand, if (offen) d!!.stand else "")
@@ -1070,17 +1070,17 @@ object Widgets {
 
     // Sentiment: name of the barometer, gauge from extreme fear to extreme greed, below it value and level. With the choice
     // “Alle” (0.69) the available barometers are compactly below each other: name, level and value, colored by level;
-    // as many rows as fit into the height (WidgetWahl.alleZeilen).
-    private fun stimmung(c: Context, d: WidgetDaten?, id: Int, s: Stil, breite: Int, hoehe: Int): RemoteViews {
+    // as many rows as fit into the height (WidgetWahl.allMoodRows).
+    private fun moodOf(c: Context, d: WidgetDaten?, id: Int, s: Stil, breite: Int, hoehe: Int): RemoteViews {
         val v = RemoteViews(c.packageName, R.layout.widget_stimmung)
-        grundSetzen(v, s)
-        farbe(v, s.schrift, R.id.widget_wert)
-        farbe(v, s.schrift2, R.id.widget_name)
-        farbe(v, s.schrift3, R.id.widget_stand)
-        v.setOnClickPendingIntent(R.id.widget_wurzel, oeffnen(c, WidgetZiel.STIMMUNG))
-        val wahl = barometer(c, id)
-        val mitStand = untertitel(c, id)
-        val alle = if (wahl == WidgetDaten.STIMMUNG_ALLE) d?.stimmung?.let { WidgetWahl.alleZeilen(it, hoehe, mitStand) }.orEmpty() else emptyList()
+        setWidgetBackground(v, s)
+        colorFor(v, s.schrift, R.id.widget_wert)
+        colorFor(v, s.schrift2, R.id.widget_name)
+        colorFor(v, s.schrift3, R.id.widget_stand)
+        v.setOnClickPendingIntent(R.id.widget_wurzel, openResource(c, WidgetZiel.STIMMUNG))
+        val wahl = widgetBarometerKey(c, id)
+        val mitStand = showsSubtitle(c, id)
+        val alle = if (wahl == WidgetDaten.STIMMUNG_ALLE) d?.stimmung?.let { WidgetWahl.allMoodRows(it, hoehe, mitStand) }.orEmpty() else emptyList()
         val b = if (wahl == WidgetDaten.STIMMUNG_ALLE) null else d?.stimmung?.get(wahl)
         v.setViewVisibility(R.id.widget_alle, if (alle.isNotEmpty()) View.VISIBLE else View.GONE)
         v.removeAllViews(R.id.widget_alle)
@@ -1089,7 +1089,7 @@ object Widgets {
             v.setViewVisibility(R.id.widget_wert, View.GONE)
             v.setViewVisibility(R.id.widget_aenderung, View.GONE)
             v.setViewVisibility(R.id.widget_tacho, View.GONE)
-            val mitStufe = WidgetWahl.alleMitStufe(breite)
+            val mitStufe = WidgetWahl.showsLevelColumn(breite)
             for (e in alle) {
                 val farbe = STUFEN[e.stufeNr.coerceIn(0, 4)]
                 val z = RemoteViews(c.packageName, R.layout.widget_stimmung_zeile)
@@ -1107,7 +1107,7 @@ object Widgets {
         }
         // The name is always there, also without subtitle and without data
         v.setViewVisibility(R.id.widget_name, View.VISIBLE)
-        v.setTextViewText(R.id.widget_name, b?.titel ?: app.tryfolio.i18n.S.sbKachel(wahl).ifBlank { app.tryfolio.i18n.S.widgetStimmung })
+        v.setTextViewText(R.id.widget_name, b?.titel ?: app.tryfolio.i18n.S.sbTile(wahl).ifBlank { app.tryfolio.i18n.S.widgetStimmung })
         v.setViewVisibility(R.id.widget_wert, View.VISIBLE)
         v.setViewVisibility(R.id.widget_aenderung, View.VISIBLE)
         if (b == null) {
@@ -1120,7 +1120,7 @@ object Widgets {
             v.setTextViewText(R.id.widget_aenderung, b.stufe)
             v.setTextColor(R.id.widget_aenderung, STUFEN[b.stufeNr.coerceIn(0, 4)])
             // A row for the name costs height: the gauge gets lower, the font stays
-            tacho(c, b.wert, s, breite - 28, (hoehe - 86).coerceIn(24, 120))?.let {
+            gaugeBitmap(c, b.wert, s, breite - 28, (hoehe - 86).coerceIn(24, 120))?.let {
                 v.setImageViewBitmap(R.id.widget_tacho, it)
                 v.setViewVisibility(R.id.widget_tacho, View.VISIBLE)
             } ?: v.setViewVisibility(R.id.widget_tacho, View.GONE)
@@ -1137,7 +1137,7 @@ object Widgets {
     private val STUFEN = intArrayOf(0xFFFF3D47.toInt(), 0xFFF5A524.toInt(), 0xFF9BA1A6.toInt(), 0xFF7FD17A.toInt(), 0xFF30A46C.toInt())
 
     // Semicircle in five sections with a pointer at wert (0 to 100).
-    private fun tacho(c: Context, wert: Int, s: Stil, breiteDp: Int, hoeheDp: Int): Bitmap? {
+    private fun gaugeBitmap(c: Context, wert: Int, s: Stil, breiteDp: Int, hoeheDp: Int): Bitmap? {
         if (breiteDp <= 0 || hoeheDp <= 0) return null
         val dichte = c.resources.displayMetrics.density.coerceAtMost(2f)
         val hMax = (hoeheDp * dichte).toInt().coerceIn(30, 220)
@@ -1169,24 +1169,24 @@ object Widgets {
     }
 
     // Heatmap: title, tiles as an image, note without data, status. A tap opens the heatmap with the same selection.
-    private fun heatmap(c: Context, d: WidgetDaten?, id: Int, s: Stil, breite: Int, hoehe: Int): RemoteViews {
+    private fun heatmapFor(c: Context, d: WidgetDaten?, id: Int, s: Stil, breite: Int, hoehe: Int): RemoteViews {
         val v = RemoteViews(c.packageName, R.layout.widget_heatmap)
-        grundSetzen(v, s)
-        farbe(v, s.schrift3, R.id.widget_stand)
-        val quelle = heatmapQuelle(c, id)
-        val zeit = heatmapZeitraum(c, id)
-        v.setOnClickPendingIntent(R.id.widget_wurzel, oeffnen(c, WidgetZiel.heatmap(quelle, zeit)))
-        val h = d?.heatmaps?.get(WidgetDaten.heatmapSchluessel(quelle, zeit))?.takeIf { !gesperrt(d) }
-        val bild = if (h != null && h.kacheln.isNotEmpty()) heatmapBild(c, h, id, breite - 28, hoehe - 56) else null
+        setWidgetBackground(v, s)
+        colorFor(v, s.schrift3, R.id.widget_stand)
+        val quelle = heatmapSource(c, id)
+        val zeit = heatmapPeriod(c, id)
+        v.setOnClickPendingIntent(R.id.widget_wurzel, openResource(c, WidgetZiel.heatmapFor(quelle, zeit)))
+        val h = d?.heatmaps?.get(WidgetDaten.heatmapKey(quelle, zeit))?.takeIf { !isBlocked(d) }
+        val bild = if (h != null && h.kacheln.isNotEmpty()) heatmapBitmap(c, h, id, breite - 28, hoehe - 56) else null
         if (bild != null) {
             v.setImageViewBitmap(R.id.widget_bild, bild)
             v.setViewVisibility(R.id.widget_bild, View.VISIBLE)
         } else {
             v.setViewVisibility(R.id.widget_bild, View.GONE)
         }
-        hinweis(v, s, when {
+        noteFor(v, s, when {
             d == null -> c.getString(R.string.widget_oeffnen)
-            gesperrt(d) -> d.hinweis
+            isBlocked(d) -> d.hinweis
             h == null -> d.heatmapHinweis
             bild == null -> h.hinweis
             else -> ""
@@ -1208,20 +1208,20 @@ object Widgets {
     // percent according to HeatmapBeschriftung. Since 0.69 in full pixel size of the widget (size in dp times density); before that
     // at most 130,000 pixels, the widget stretched the image and it looked pixelated. Capped at the screen area
     // (RemoteViews accept at most one and a half times that); the font is set in sp.
-    private fun heatmapBild(c: Context, h: WidgetHeatmap, id: Int, breiteDp: Int, hoeheDp: Int): Bitmap? {
+    private fun heatmapBitmap(c: Context, h: WidgetHeatmap, id: Int, breiteDp: Int, hoeheDp: Int): Bitmap? {
         if (breiteDp < 40 || hoeheDp < 30) return null
-        val dichte = bildDichte(c, breiteDp, hoeheDp)
+        val dichte = imageDensity(c, breiteDp, hoeheDp)
         val b = (breiteDp * dichte).toInt()
         val hp = (hoeheDp * dichte).toInt()
         if (b < 10 || hp < 10) return null
         val sp = dichte * c.resources.configuration.fontScale
         val bild = Bitmap.createBitmap(b, hp, Bitmap.Config.ARGB_8888)
         val leinwand = Canvas(bild)
-        val rechtecke = Treemap.anordnen(h.kacheln.map { it.gewicht }, b.toFloat(), hp.toFloat())
+        val rechtecke = Treemap.arrange(h.kacheln.map { it.gewicht }, b.toFloat(), hp.toFloat())
         val luecke = 1f * dichte
         val radius = 3f * dichte
         val innen = 8f * dichte
-        val dunkel = dunkleSchrift(c, id)
+        val dunkel = usesDarkText(c, id)
         val hoch = if (dunkel) HEAT_DUNKEL_HOCH else HEAT_HELL_HOCH
         val runter = if (dunkel) HEAT_DUNKEL_RUNTER else HEAT_HELL_RUNTER
         val neutral = if (dunkel) HEAT_DUNKEL_NEUTRAL else HEAT_HELL_NEUTRAL
@@ -1229,28 +1229,28 @@ object Widgets {
         val klein = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 10f * sp; typeface = Typeface.DEFAULT_BOLD }
         val proz = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 11f * sp }
         val fuellung = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-        fun masz(p: Paint, t: String) = HeatmapBeschriftung.Text(p.measureText(t), p.fontMetrics.let { it.descent - it.ascent })
+        fun measureLabel(p: Paint, t: String) = HeatmapBeschriftung.Text(p.measureText(t), p.fontMetrics.let { it.descent - it.ascent })
         val bezugGross = gross.measureText(HeatmapBeschriftung.BEZUG_KUERZEL)
         val bezugKlein = klein.measureText(HeatmapBeschriftung.BEZUG_KUERZEL)
         val bezugProzent = proz.measureText(app.tryfolio.ui.Fmt.signedPct(1.0, 2))
         h.kacheln.forEachIndexed { i, k ->
             val r = rechtecke.getOrNull(i) ?: return@forEachIndexed
             if (r.w <= 2 * luecke || r.h <= 2 * luecke) return@forEachIndexed
-            val farbe = HeatmapBeschriftung.farbe(k.aenderung, h.voll, hoch, runter, neutral)
+            val farbe = HeatmapBeschriftung.colorFor(k.aenderung, h.voll, hoch, runter, neutral)
             fuellung.color = farbe
             leinwand.drawRoundRect(RectF(r.x + luecke, r.y + luecke, r.x + r.w - luecke, r.y + r.h - luecke), radius, radius, fuellung)
             // Without a label (number symbols without names) the tile stays empty
             if (k.kuerzel.isBlank()) return@forEachIndexed
             val prozente = listOf(k.prozent, k.prozentKurz).filter { it.isNotBlank() }
-            val wahl = HeatmapBeschriftung.waehlen(
+            val wahl = HeatmapBeschriftung.pickFrom(
                 r.w, r.h, innen,
                 HeatmapBeschriftung.Masse(
-                    masz(gross, k.kuerzel), masz(klein, k.kuerzel), prozente.map { masz(proz, it) },
+                    measureLabel(gross, k.kuerzel), measureLabel(klein, k.kuerzel), prozente.map { measureLabel(proz, it) },
                     bezugGross = bezugGross, bezugKlein = bezugKlein, bezugProzent = bezugProzent,
                 ),
                 gezoomt = false,
             )
-            val schrift = if (HeatmapBeschriftung.dunkleSchrift(farbe)) 0xFF000000.toInt() else 0xFFFFFFFF.toInt()
+            val schrift = if (HeatmapBeschriftung.usesDarkText(farbe)) 0xFF000000.toInt() else 0xFFFFFFFF.toInt()
             val schriftProzent = (schrift and 0x00FFFFFF) or 0xE6000000.toInt()
             when (wahl.stufe) {
                 HeatmapBeschriftung.Stufe.KUERZEL_PROZENT -> {
@@ -1277,41 +1277,41 @@ object Widgets {
     @Volatile private var globusKarte: GlobusKarte? = null
 
     // Outlines from the app's asset, read once.
-    private fun karte(): GlobusKarte? = globusKarte ?: runCatching {
-        GlobusLesen.lesen(Plattform.asset("globus/laender.json").decodeToString())
+    private fun cardOf(): GlobusKarte? = globusKarte ?: runCatching {
+        GlobusLesen.readFrom(Plattform.asset("globus/laender.json").decodeToString())
     }.getOrNull()?.also { globusKarte = it }
 
     private val GLOBUS_NEUTRAL = 0xFFB7791F.toInt()
 
     // Globe (0.69): sphere in full pixel size of the widget, black background (with a translucent or empty background
     // transparent), gray borders, countries according to the chosen coloring as in the Globus tab. A tap opens the tab.
-    private fun globus(c: Context, d: WidgetDaten?, id: Int, s: Stil, breite: Int, hoehe: Int): RemoteViews {
+    private fun globeViews(c: Context, d: WidgetDaten?, id: Int, s: Stil, breite: Int, hoehe: Int): RemoteViews {
         val v = RemoteViews(c.packageName, R.layout.widget_globus)
-        val voll = grund(c, id) == GRUND_VOLL
+        val voll = groundFor(c, id) == GRUND_VOLL
         // Light background (dark font): light ocean and background, dark labels; otherwise as before
-        val pal = if (dunkleSchrift(c, id)) GlobusPalette.HELL else GlobusPalette.DUNKEL
-        if (!voll) grundSetzen(v, s) else v.setInt(R.id.widget_wurzel, "setBackgroundColor", pal.hintergrund)
-        farbe(v, s.schrift2, R.id.widget_hinweis)
-        farbe(v, s.schrift2, R.id.widget_stand)
-        v.setOnClickPendingIntent(R.id.widget_wurzel, oeffnen(c, WidgetZiel.GLOBUS))
-        val modus = globusModus(c, id)
-        val werte = d?.globus?.get(modus.name)?.takeIf { !gesperrt(d) }
-        val karte = karte()
-        val mitte = MITTEN.firstOrNull { it.first == globusMitte(c, id) }?.second ?: MITTEN.first().second
-        val laenge = WidgetWahl.laenge(mitte.first, globusDreh(c, id))
-        v.setOnClickPendingIntent(R.id.globus_links, globusDrehung(c, id, -1))
-        v.setOnClickPendingIntent(R.id.globus_rechts, globusDrehung(c, id, 1))
-        val landFarbe = { l: GlobusLand -> GlobusFarbe.farbe(modus, werte?.get(l.a3), s.hoch, s.runter, GLOBUS_NEUTRAL, pal) }
+        val pal = if (usesDarkText(c, id)) GlobusPalette.HELL else GlobusPalette.DUNKEL
+        if (!voll) setWidgetBackground(v, s) else v.setInt(R.id.widget_wurzel, "setBackgroundColor", pal.hintergrund)
+        colorFor(v, s.schrift2, R.id.widget_hinweis)
+        colorFor(v, s.schrift2, R.id.widget_stand)
+        v.setOnClickPendingIntent(R.id.widget_wurzel, openResource(c, WidgetZiel.GLOBUS))
+        val modus = globeMode(c, id)
+        val werte = d?.globus?.get(modus.name)?.takeIf { !isBlocked(d) }
+        val karte = cardOf()
+        val mitte = MITTEN.firstOrNull { it.first == globeCenter(c, id) }?.second ?: MITTEN.first().second
+        val laenge = WidgetWahl.patternLength(mitte.first, globeRotation(c, id))
+        v.setOnClickPendingIntent(R.id.globus_links, globeRotateIntent(c, id, -1))
+        v.setOnClickPendingIntent(R.id.globus_rechts, globeRotateIntent(c, id, 1))
+        val landFarbe = { l: GlobusLand -> GlobusFarbe.colorFor(modus, werte?.get(l.a3), s.hoch, s.runter, GLOBUS_NEUTRAL, pal) }
         // From Android 12 with a full background: swipeable stack instead of a fixed image
         val stapel = !vorschau && Build.VERSION.SDK_INT >= 31 && voll && karte != null && breite > 20 && hoehe > 20
         // The stack lies below the tap grid: in the stack the cells on the sphere stay free, so that swipes and taps
         // arrive there; the margins and the cells next to the sphere rotate in both cases
-        globusZellen(c, v, id, karte, laenge, mitte.second, breite, hoehe, nurDrehen = stapel)
-        if (stapel) globusStapel(c, v, karte!!, laenge, mitte.second, breite, hoehe, landFarbe, pal)
+        globeCells(c, v, id, karte, laenge, mitte.second, breite, hoehe, nurDrehen = stapel)
+        if (stapel) stackGlobeLayers(c, v, karte!!, laenge, mitte.second, breite, hoehe, landFarbe, pal)
         v.setViewVisibility(R.id.globus_stapel, if (stapel) View.VISIBLE else View.GONE)
-        val dichte = bildDichte(c, breite.coerceAtLeast(1), hoehe.coerceAtLeast(1))
+        val dichte = imageDensity(c, breite.coerceAtLeast(1), hoehe.coerceAtLeast(1))
         val bild = if (!stapel && karte != null && breite > 20 && hoehe > 20) {
-            GlobusBild.zeichne(
+            GlobusBild.drawIt(
                 karte, (breite * dichte).toInt(), (hoehe * dichte).toInt(), laenge, mitte.second,
                 landFarbe,
                 if (voll) pal.hintergrund else 0,
@@ -1324,7 +1324,7 @@ object Widgets {
         } else v.setViewVisibility(R.id.widget_bild, View.GONE)
         val hinweis = when {
             d == null -> c.getString(R.string.widget_oeffnen)
-            gesperrt(d) -> d.hinweis
+            isBlocked(d) -> d.hinweis
             werte == null -> d.heatmapHinweis
             else -> ""
         }
@@ -1344,36 +1344,36 @@ object Widgets {
     // The stack shows its views behind each other offset by a tenth: it is one ninth larger than the
     // widget and pushed out to the top right, so the front view fills the widget and hides the others.
     @androidx.annotation.RequiresApi(31)
-    private fun globusStapel(c: Context, v: RemoteViews, karte: GlobusKarte, laenge: Double, breiteGrad: Double, breite: Int, hoehe: Int, farbe: (GlobusLand) -> Int?, pal: GlobusPalette) {
+    private fun stackGlobeLayers(c: Context, v: RemoteViews, karte: GlobusKarte, laenge: Double, breiteGrad: Double, breite: Int, hoehe: Int, farbe: (GlobusLand) -> Int?, pal: GlobusPalette) {
         val m = c.resources.displayMetrics
         // Image memory: Android allows one and a half times the screen per widget (6 bytes per screen pixel); the
         // views share two thirds of it, with 2 bytes per pixel (RGB_565, the background is opaque)
         val wunsch = minOf(breite, hoehe) * m.density
-        fun seiteMax(n: Int) = kotlin.math.sqrt(m.widthPixels.toFloat() * m.heightPixels * 4f / n / 2f)
+        fun maxBitmapSide(n: Int) = kotlin.math.sqrt(m.widthPixels.toFloat() * m.heightPixels * 4f / n / 2f)
         // Large widgets: fewer views (45 or 60 degrees per step), but each in full resolution
-        val ansichten = intArrayOf(GLOBUS_ANSICHTEN, 8, 6).firstOrNull { seiteMax(it) >= wunsch } ?: 6
+        val ansichten = intArrayOf(GLOBUS_ANSICHTEN, 8, 6).firstOrNull { maxBitmapSide(it) >= wunsch } ?: 6
         val schritt = 360 / ansichten
-        val seite = minOf(wunsch, seiteMax(ansichten)).toInt().coerceAtLeast(64)
-        val offen = zeilenZiel(WidgetZiel.GLOBUS)
+        val seite = minOf(wunsch, maxBitmapSide(ansichten)).toInt().coerceAtLeast(64)
+        val offen = rowTargetIntent(WidgetZiel.GLOBUS)
         val liste = RemoteViews.RemoteCollectionItems.Builder().setHasStableIds(true).setViewTypeCount(1)
         for (k in 0 until ansichten) {
-            val lon = WidgetWahl.laenge(laenge, k * schritt)
+            val lon = WidgetWahl.patternLength(laenge, k * schritt)
             val blatt = RemoteViews(c.packageName, R.layout.widget_globus_blatt)
             blatt.setInt(R.id.widget_wurzel, "setBackgroundColor", pal.hintergrund)
-            val gross = GlobusBild.zeichne(karte, seite, seite, lon, breiteGrad, farbe, pal.hintergrund, palette = pal)
+            val gross = GlobusBild.drawIt(karte, seite, seite, lon, breiteGrad, farbe, pal.hintergrund, palette = pal)
             val bild = gross.copy(Bitmap.Config.RGB_565, false) ?: gross
             if (bild !== gross) gross.recycle()
             blatt.setImageViewBitmap(R.id.widget_bild, bild)
             blatt.setOnClickFillInIntent(R.id.widget_wurzel, offen)
             blatt.setOnClickFillInIntent(R.id.globus_links, offen)
             blatt.setOnClickFillInIntent(R.id.globus_rechts, offen)
-            globusLaender(karte, lon, breiteGrad, breite, hoehe) { zelle, a2, _, _ ->
-                blatt.setOnClickFillInIntent(zelle, if (a2 != null) zeilenZiel(WidgetZiel.land(a2)) else offen)
+            globeCountries(karte, lon, breiteGrad, breite, hoehe) { zelle, a2, _, _ ->
+                blatt.setOnClickFillInIntent(zelle, if (a2 != null) rowTargetIntent(WidgetZiel.countryOf(a2)) else offen)
             }
             liste.addItem(k.toLong(), blatt)
         }
         v.setRemoteAdapter(R.id.globus_stapel, liste.build())
-        v.setPendingIntentTemplate(R.id.globus_stapel, listenVorlage(c))
+        v.setPendingIntentTemplate(R.id.globus_stapel, listPendingTemplate(c))
         // Each view sits in a frame with 4 dp margin (StackView.FRAME_PADDING): that is also outside the widget
         val rand = 4f
         v.setViewLayoutMargin(R.id.globus_stapel, RemoteViews.MARGIN_LEFT, -rand, TypedValue.COMPLEX_UNIT_DIP)
@@ -1383,37 +1383,37 @@ object Widgets {
     }
 
     // Country below the center of each cell of the tap grid: (cell, country code or null, on the sphere, x share).
-    private fun globusLaender(karte: GlobusKarte?, laenge: Double, breiteGrad: Double, breite: Int, hoehe: Int, je: (Int, String?, Boolean, Double) -> Unit) {
+    private fun globeCountries(karte: GlobusKarte?, laenge: Double, breiteGrad: Double, breite: Int, hoehe: Int, je: (Int, String?, Boolean, Double) -> Unit) {
         val b = breite.coerceAtLeast(1); val h = hoehe.coerceAtLeast(1)
         val a = GlobusAnsicht()
-        a.setze(laenge, breiteGrad, b / 2f, h / 2f, minOf(b, h) / 2f * 0.96f)
+        a.setValueOf(laenge, breiteGrad, b / 2f, h / 2f, minOf(b, h) / 2f * 0.96f)
         val aus = DoubleArray(2)
         val tol = Math.toDegrees(10.0 / (minOf(b, h) / 2.0 * 0.96)).coerceAtMost(4.0)
         for (z in 0 until WidgetWahl.GLOBUS_ZEILEN) for (s in 0 until WidgetWahl.GLOBUS_SPALTEN) {
-            val (fx, fy) = WidgetWahl.zellenMitte(s, z)
-            val aufKugel = a.rueck((fx * b).toFloat(), (fy * h).toFloat(), aus)
-            val land = if (karte != null && aufKugel) karte.landBei(aus[0], aus[1], tol) else null
+            val (fx, fy) = WidgetWahl.cellCenter(s, z)
+            val aufKugel = a.unprojectFromScreen((fx * b).toFloat(), (fy * h).toFloat(), aus)
+            val land = if (karte != null && aufKugel) karte.landAt(aus[0], aus[1], tol) else null
             je(GLOBUS_ZELLEN[z][s], land?.a2?.takeIf { it.length == 2 }, aufKugel, fx)
         }
     }
 
     // Tap grid over the sphere: every cell opens the country below its center (country view of the app), without a country the Globus tab.
     // The grid fills the middle between the margins that rotate the sphere. The sphere is in the same position as in the image.
-    private fun globusZellen(c: Context, v: RemoteViews, id: Int, karte: GlobusKarte?, laenge: Double, breiteGrad: Double, breite: Int, hoehe: Int, nurDrehen: Boolean = false) {
-        val offen = oeffnen(c, WidgetZiel.GLOBUS)
-        globusLaender(karte, laenge, breiteGrad, breite, hoehe) { zelle, a2, aufKugel, fx ->
+    private fun globeCells(c: Context, v: RemoteViews, id: Int, karte: GlobusKarte?, laenge: Double, breiteGrad: Double, breite: Int, hoehe: Int, nurDrehen: Boolean = false) {
+        val offen = openResource(c, WidgetZiel.GLOBUS)
+        globeCountries(karte, laenge, breiteGrad, breite, hoehe) { zelle, a2, aufKugel, fx ->
             // Next to the sphere the tap rotates as at the margins (0.77, without arrows)
-            if (nurDrehen && aufKugel) return@globusLaender
+            if (nurDrehen && aufKugel) return@globeCountries
             v.setOnClickPendingIntent(zelle, when {
-                a2 != null -> oeffnen(c, WidgetZiel.land(a2))
-                !aufKugel -> globusDrehung(c, id, if (fx < 0.5) -1 else 1)
+                a2 != null -> openResource(c, WidgetZiel.countryOf(a2))
+                !aufKugel -> globeRotateIntent(c, id, if (fx < 0.5) -1 else 1)
                 else -> offen
             })
         }
     }
 
     // Pixels per dp for an image in full resolution: the density of the device, reduced if it would have more pixels than the screen.
-    private fun bildDichte(c: Context, breiteDp: Int, hoeheDp: Int): Float {
+    private fun imageDensity(c: Context, breiteDp: Int, hoeheDp: Int): Float {
         val m = c.resources.displayMetrics
         val flaeche = maxOf(m.widthPixels.toFloat() * m.heightPixels, 1f)
         return minOf(m.density, kotlin.math.sqrt(flaeche / (breiteDp.toFloat() * hoeheDp).coerceAtLeast(1f)))
@@ -1429,26 +1429,26 @@ object Widgets {
 
     // Card of a category: title, as many rows as fit into the size (WidgetKarten.zuschneiden), note without data,
     // status. A tap on a row opens its page, otherwise the category.
-    private fun karte(c: Context, d: WidgetDaten?, art: String, id: Int, s: Stil, breite: Int, hoehe: Int): RemoteViews {
+    private fun cardOf(c: Context, d: WidgetDaten?, art: String, id: Int, s: Stil, breite: Int, hoehe: Int): RemoteViews {
         val v = RemoteViews(c.packageName, R.layout.widget_karte)
-        grundSetzen(v, s)
-        farbe(v, s.schrift2, R.id.karte_titel)
-        farbe(v, s.schrift3, R.id.widget_stand, R.id.karte_haupt_unter)
-        val offen = d != null && !gesperrt(d)
-        val schluessel = WidgetVorgabe.kartenSchluessel(art, variante(c, id))
-        val roh = if (!offen) null else if (art == ART_WISSEN) wissenKarte(c) else d?.karten?.get(schluessel)
+        setWidgetBackground(v, s)
+        colorFor(v, s.schrift2, R.id.karte_titel)
+        colorFor(v, s.schrift3, R.id.widget_stand, R.id.karte_haupt_unter)
+        val offen = d != null && !isBlocked(d)
+        val schluessel = WidgetVorgabe.cardKeys(art, widgetVariant(c, id))
+        val roh = if (!offen) null else if (art == ART_WISSEN) knowledgeCard(c) else d?.karten?.get(schluessel)
         // Cards without their own status (computed from the account) show the status of the widgets
         val karte = roh?.let { if (it.stand.isBlank()) it.copy(stand = d?.stand.orEmpty()) else it }
-        val ziel = karte?.ziel?.ifBlank { null } ?: WidgetKarten.ziel(art).ifBlank { null }
-        v.setOnClickPendingIntent(R.id.widget_wurzel, oeffnen(c, ziel))
+        val ziel = karte?.ziel?.ifBlank { null } ?: WidgetKarten.targetOf(art).ifBlank { null }
+        v.setOnClickPendingIntent(R.id.widget_wurzel, openResource(c, ziel))
         val leer = when {
             d == null -> c.getString(R.string.widget_oeffnen)
-            gesperrt(d) -> d.hinweis
+            isBlocked(d) -> d.hinweis
             // Signals and volatility need a security; without a chosen and without a default security there is no card
-            karte == null && (art == ART_SIGNALE || art == ART_VOLATILITAET || art == ART_WARNZEICHEN) && variante(c, id) == null -> app.tryfolio.i18n.S.widgetWertWaehlen
+            karte == null && (art == ART_SIGNALE || art == ART_VOLATILITAET || art == ART_WARNZEICHEN) && widgetVariant(c, id) == null -> app.tryfolio.i18n.S.widgetWertWaehlen
             else -> d.kartenHinweis
         }
-        val z = WidgetKarten.zuschneiden(karte, breite, hoehe, c.resources.configuration.fontScale, leer)
+        val z = WidgetKarten.trimCard(karte, breite, hoehe, c.resources.configuration.fontScale, leer)
         v.setViewVisibility(R.id.karte_titel, if (z.titel) View.VISIBLE else View.GONE)
         if (z.titel) v.setTextViewText(R.id.karte_titel, karte?.titel.orEmpty())
         // Main statement large, with a small line below
@@ -1456,11 +1456,11 @@ object Widgets {
         v.setViewVisibility(R.id.karte_haupt_unter, if (z.haupt && karte?.hauptUnter?.isNotBlank() == true) View.VISIBLE else View.GONE)
         if (z.haupt && karte != null) {
             v.setTextViewText(R.id.karte_haupt, karte.haupt)
-            v.setTextColor(R.id.karte_haupt, tonFarbe(karte.hauptTon, s))
+            v.setTextColor(R.id.karte_haupt, toneColor(karte.hauptTon, s))
             v.setTextViewText(R.id.karte_haupt_unter, karte.hauptUnter)
         }
-        val grafik = if (z.grafikHoehe > 0) karte?.grafik?.let { app.tryfolio.engine.Runde8bLogik.ampelnZuZeilen(it, karte.zeilen.size, z.zeilen.size) } else null
-        val bild = grafik?.let { grafikBild(c, it, s, breite - 28, z.grafikHoehe) }
+        val grafik = if (z.grafikHoehe > 0) karte?.grafik?.let { app.tryfolio.engine.Runde8bLogik.lightsForRows(it, karte.zeilen.size, z.zeilen.size) } else null
+        val bild = grafik?.let { graphicBitmap(c, it, s, breite - 28, z.grafikHoehe) }
         if (bild != null) {
             v.setImageViewBitmap(R.id.karte_grafik, bild)
             v.setViewVisibility(R.id.karte_grafik, View.VISIBLE)
@@ -1481,25 +1481,25 @@ object Widgets {
                 v.setTextViewText(KARTE_UNTER[i], e.unter)
                 v.setTextColor(KARTE_UNTER[i], when (e.unterHoch) { true -> s.hoch; false -> s.runter; null -> s.schrift3 })
             }
-            val zeilenZiel = WidgetZiel.pruefen(e.ziel.ifBlank { null })
-            v.setOnClickPendingIntent(KARTE_ZEILEN[i], oeffnen(c, zeilenZiel ?: ziel))
+            val zeilenZiel = WidgetZiel.verify(e.ziel.ifBlank { null })
+            v.setOnClickPendingIntent(KARTE_ZEILEN[i], openResource(c, zeilenZiel ?: ziel))
             // Bar below the row (0.78)
-            val bar = if (e.balken.isEmpty()) null else balkenBild(c, e.balken, e.hoch, s, breite - 28)
+            val bar = if (e.balken.isEmpty()) null else barsBitmap(c, e.balken, e.hoch, s, breite - 28)
             if (bar != null) {
                 v.setImageViewBitmap(KARTE_BALKEN[i], bar)
                 v.setViewVisibility(KARTE_BALKEN[i], View.VISIBLE)
             } else v.setViewVisibility(KARTE_BALKEN[i], View.GONE)
         }
-        hinweis(v, s, z.hinweis)
+        noteFor(v, s, z.hinweis)
         v.setTextViewText(R.id.widget_stand, if (z.stand) karte?.stand.orEmpty() else "")
         return v
     }
 
     // Narrow bar below a row (5 dp high). One value: from the left, in the color of the value (hoch). Two values: from the
     // center, left red, right green. Behind it a pale track that shows the full length.
-    private fun balkenBild(c: Context, werte: List<Double>, hoch: Boolean?, s: Stil, breiteDp: Int): Bitmap? {
+    private fun barsBitmap(c: Context, werte: List<Double>, hoch: Boolean?, s: Stil, breiteDp: Int): Bitmap? {
         if (breiteDp < 40 || werte.isEmpty()) return null
-        val dichte = bildDichte(c, breiteDp, 5).coerceAtMost(2f)
+        val dichte = imageDensity(c, breiteDp, 5).coerceAtMost(2f)
         val b = (breiteDp * dichte).toInt().coerceIn(40, 500)
         val h = (5f * dichte).toInt().coerceAtLeast(4)
         val bild = Bitmap.createBitmap(b, h, Bitmap.Config.ARGB_8888)
@@ -1509,7 +1509,7 @@ object Widgets {
         pinsel.color = (s.schrift and 0x00FFFFFF) or 0x26000000
         leinwand.drawRoundRect(RectF(0f, 0f, b.toFloat(), h.toFloat()), r, r, pinsel)
         val mindest = 2f * dichte
-        fun streifen(von: Float, bis: Float, farbe: Int) {
+        fun drawStripe(von: Float, bis: Float, farbe: Int) {
             if (bis - von <= 0f) return
             pinsel.color = farbe
             leinwand.drawRoundRect(RectF(von, 0f, maxOf(bis, von + mindest), h.toFloat()), r, r, pinsel)
@@ -1517,14 +1517,14 @@ object Widgets {
         if (werte.size == 1) {
             val farbe = when (hoch) { true -> s.hoch; false -> s.runter; null -> (s.schrift and 0x00FFFFFF) or 0xB3000000.toInt() }
             val w = (werte[0].coerceIn(0.0, 1.0) * b).toFloat()
-            streifen(0f, if (werte[0] > 0.0) w else 0f, farbe)
+            drawStripe(0f, if (werte[0] > 0.0) w else 0f, farbe)
         } else {
             val mitte = b / 2f
             val luecke = dichte
             val links = (werte[0].coerceIn(0.0, 1.0) * (mitte - luecke)).toFloat()
             val rechts = (werte[1].coerceIn(0.0, 1.0) * (mitte - luecke)).toFloat()
-            if (werte[0] > 0.0) streifen(mitte - luecke - links, mitte - luecke, s.runter)
-            if (werte[1] > 0.0) streifen(mitte + luecke, mitte + luecke + rechts, s.hoch)
+            if (werte[0] > 0.0) drawStripe(mitte - luecke - links, mitte - luecke, s.runter)
+            if (werte[1] > 0.0) drawStripe(mitte + luecke, mitte + luecke + rechts, s.hoch)
             pinsel.color = (s.schrift and 0x00FFFFFF) or 0x80000000.toInt()
             leinwand.drawRect(mitte - dichte / 2, 0f, mitte + dichte / 2, h.toFloat(), pinsel)
         }
@@ -1535,7 +1535,7 @@ object Widgets {
 
     // Color of a tone of the graphic (WidgetGrafik): neutral in font color, green and red like profit and loss, yellow as warning,
     // the values from 4 as graded tones of the font color.
-    private fun tonFarbe(ton: Int, s: Stil): Int = when (ton) {
+    private fun toneColor(ton: Int, s: Stil): Int = when (ton) {
         WidgetGrafik.GRUEN -> s.hoch
         WidgetGrafik.GELB -> TON_GELB
         WidgetGrafik.ROT -> s.runter
@@ -1547,9 +1547,9 @@ object Widgets {
     }
 
     // Graphic of the card (gauge, traffic-light row, bar, curve) in hoeheDp; in pixel size of the device, capped.
-    private fun grafikBild(c: Context, g: WidgetGrafik, s: Stil, breiteDp: Int, hoeheDp: Int): Bitmap? {
+    private fun graphicBitmap(c: Context, g: WidgetGrafik, s: Stil, breiteDp: Int, hoeheDp: Int): Bitmap? {
         if (breiteDp < 40 || hoeheDp < 8) return null
-        val dichte = bildDichte(c, breiteDp, hoeheDp).coerceAtMost(2f)
+        val dichte = imageDensity(c, breiteDp, hoeheDp).coerceAtMost(2f)
         val h = (hoeheDp * dichte).toInt().coerceAtLeast(8)
         return when (g.art) {
             WidgetGrafik.TACHO -> {
@@ -1565,7 +1565,7 @@ object Widgets {
                 val summe = g.werte.sum().takeIf { it > 0 } ?: 1.0
                 var von = 0.0
                 g.werte.forEachIndexed { i, w ->
-                    pinsel.color = tonFarbe(g.ton.getOrElse(i) { WidgetGrafik.NEUTRAL }, s)
+                    pinsel.color = toneColor(g.ton.getOrElse(i) { WidgetGrafik.NEUTRAL }, s)
                     val start = 180f + (von / summe * 180).toFloat()
                     val breiteGrad = (w / summe * 180).toFloat()
                     leinwand.drawArc(bogen, start + 0.8f, breiteGrad - 1.6f, false, pinsel)
@@ -1588,7 +1588,7 @@ object Widgets {
                 val leinwand = Canvas(bild)
                 val farbe = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
                 g.ton.forEachIndexed { i, t ->
-                    farbe.color = tonFarbe(t, s)
+                    farbe.color = toneColor(t, s)
                     leinwand.drawCircle(i * (punkt + abstand) + punkt / 2, h / 2f, punkt / 2, farbe)
                 }
                 bild
@@ -1603,20 +1603,20 @@ object Widgets {
                 var x = 0f
                 g.werte.forEachIndexed { i, w ->
                     val breite = (w / summe * b).toFloat()
-                    farbe.color = tonFarbe(g.ton.getOrElse(i) { 4 + i }, s)
+                    farbe.color = toneColor(g.ton.getOrElse(i) { 4 + i }, s)
                     leinwand.drawRoundRect(RectF(x, 0f, (x + breite - luecke).coerceAtLeast(x + 1f), h.toFloat()), h / 2f, h / 2f, farbe)
                     x += breite
                 }
                 bild
             }
-            else -> kurve(c, g.werte, tonFarbe(g.ton.firstOrNull() ?: WidgetGrafik.NEUTRAL, s), breiteDp, hoeheDp)
+            else -> curveFor(c, g.werte, toneColor(g.ton.firstOrNull() ?: WidgetGrafik.NEUTRAL, s), breiteDp, hoeheDp)
         }
     }
 
     // Finance knowledge course per language, read once: modules with their lessons.
     @Volatile private var wissenKurs: Pair<String, List<WidgetKartenBau.WissenModul>>? = null
 
-    private fun wissenModule(): List<WidgetKartenBau.WissenModul> {
+    private fun knowledgeModules(): List<WidgetKartenBau.WissenModul> {
         val sprache = app.tryfolio.i18n.I18n.lang.code
         wissenKurs?.takeIf { it.first == sprache }?.let { return it.second }
         val pfad = if (sprache == "de") "finanzwissen/data/kurs.json" else "finanzwissen/data/en/kurs.json"
@@ -1637,20 +1637,20 @@ object Widgets {
         return module
     }
 
-    // Card „Finanzwissen“ from the progress the learning page reports (wissenFortschritt) and the course.
-    private fun wissenKarte(c: Context): WidgetKarte? {
-        val module = wissenModule().takeIf { it.isNotEmpty() } ?: return null
-        val a = ablage(c)
+    // Card „Finanzwissen“ from the progress the learning page reports (recordKnowledgeProgress) and the course.
+    private fun knowledgeCard(c: Context): WidgetKarte? {
+        val module = knowledgeModules().takeIf { it.isNotEmpty() } ?: return null
+        val a = widgetPrefs(c)
         val fertig = a.getString("wissen_fertig", "").orEmpty().split(',').filter { it.isNotBlank() }.toSet()
-        return WidgetKartenBau.wissen(module, fertig, a.getString("wissen_zuletzt", null)?.ifBlank { null }, 0L)
+        return WidgetKartenBau.knowledgeProgressCard(module, fertig, a.getString("wissen_zuletzt", null)?.ifBlank { null }, 0L)
     }
 
     // The learning page reports progress: last completed lesson and all completed ones (separated by commas).
-    fun wissenFortschritt(c: Context, zuletzt: String, fertig: String) {
+    fun recordKnowledgeProgress(c: Context, zuletzt: String, fertig: String) {
         val ok = Regex("[A-Za-z0-9,_-]{0,6000}")
         if (!ok.matches(zuletzt) || !ok.matches(fertig)) return
-        ablage(c).edit().putString("wissen_zuletzt", zuletzt).putString("wissen_fertig", fertig).apply()
-        if (ids(c, WissenWidget::class.java).isNotEmpty()) zeichnen(c)
+        widgetPrefs(c).edit().putString("wissen_zuletzt", zuletzt).putString("wissen_fertig", fertig).apply()
+        if (ids(c, WissenWidget::class.java).isNotEmpty()) drawAll(c)
     }
 
     private val KACHELN = intArrayOf(R.id.schnell1, R.id.schnell2, R.id.schnell3, R.id.schnell4, R.id.schnell5, R.id.schnell6, R.id.schnell7, R.id.schnell8)
@@ -1666,13 +1666,13 @@ object Widgets {
 
     // Quick access: the four chosen targets as tiles with a single-color symbol; one to four tiles per row depending on width,
     // with room in height two rows (WidgetWahl.kacheln). With app lock the page opens only after unlocking.
-    private fun schnell(c: Context, d: WidgetDaten?, id: Int, s: Stil, breite: Int, hoehe: Int): RemoteViews {
+    private fun quickLinkViews(c: Context, d: WidgetDaten?, id: Int, s: Stil, breite: Int, hoehe: Int): RemoteViews {
         val v = RemoteViews(c.packageName, R.layout.widget_schnell)
-        grundSetzen(v, s)
+        setWidgetBackground(v, s)
         val texte = d?.schnell.orEmpty()
-        val ziele = schnellZiele(c, id)
-        val spalten = WidgetWahl.spalten(breite)
-        val anzahl = WidgetWahl.kacheln(breite, hoehe)
+        val ziele = quickTargets(c, id)
+        val spalten = WidgetWahl.columnsOf(breite)
+        val anzahl = WidgetWahl.tilesOf(breite, hoehe)
         for (zeile in 0 until 2) {
             var belegt = false
             for (k in 0 until 4) {
@@ -1687,7 +1687,7 @@ object Widgets {
                 v.setInt(KACHEL_BILDER[platz], "setColorFilter", s.schrift)
                 v.setTextViewText(KACHEL_TEXTE[platz], d?.schnellNamen?.get(ziel) ?: texte.getOrNull(WidgetDaten.SCHNELL_ZIELE.indexOf(ziel)) ?: "")
                 v.setTextColor(KACHEL_TEXTE[platz], s.schrift)
-                v.setOnClickPendingIntent(KACHELN[platz], oeffnen(c, ziel))
+                v.setOnClickPendingIntent(KACHELN[platz], openResource(c, ziel))
             }
             v.setViewVisibility(KACHEL_ZEILEN[zeile], if (belegt) View.VISIBLE else View.GONE)
         }
@@ -1695,9 +1695,9 @@ object Widgets {
     }
 
     // Schedule the background check as long as there are widgets; otherwise end it.
-    fun planen(c: Context) {
+    fun scheduleRun(c: Context) {
         val wm = WorkManager.getInstance(c)
-        if (!vorhanden(c)) { wm.cancelUniqueWork("widgets"); return }
+        if (!isAvailableNow(c)) { wm.cancelUniqueWork("widgets"); return }
         val auftrag = PeriodicWorkRequestBuilder<WidgetPruefung>(30, TimeUnit.MINUTES)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .build()
@@ -1708,15 +1708,15 @@ object Widgets {
 abstract class TryfolioWidget : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
-            Widgets.NEU_LADEN -> { Widgets.jetztLaden(context); return }
+            Widgets.NEU_LADEN -> { Widgets.loadNow(context); return }
             Widgets.GLOBUS_DREHEN -> {
                 val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
-                if (id != AppWidgetManager.INVALID_APPWIDGET_ID) Widgets.globusDrehen(context, id, intent.getIntExtra(Widgets.EXTRA_RICHTUNG, 0))
+                if (id != AppWidgetManager.INVALID_APPWIDGET_ID) Widgets.rotateGlobe(context, id, intent.getIntExtra(Widgets.EXTRA_RICHTUNG, 0))
                 return
             }
             Widgets.UMSCHALTEN -> {
                 val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
-                if (id != AppWidgetManager.INVALID_APPWIDGET_ID) Widgets.umschalten(context, id)
+                if (id != AppWidgetManager.INVALID_APPWIDGET_ID) Widgets.toggleIt(context, id)
                 return
             }
         }
@@ -1724,7 +1724,7 @@ abstract class TryfolioWidget : AppWidgetProvider() {
     }
 
     // [0.84 B12 Nr. 7] Move widget rendering from the main thread of the BroadcastReceiver to Dispatchers.Default.
-    private fun imHintergrund(block: () -> Unit) {
+    private fun inBackground(block: () -> Unit) {
         val pending = goAsync()
         if (pending == null) {
             runCatching(block)
@@ -1744,23 +1744,23 @@ abstract class TryfolioWidget : AppWidgetProvider() {
         val klasse = this::class.java
         val ids = appWidgetIds.copyOf()
         // Reload the current status from the app, otherwise the last stored one remains.
-        runCatching { (appContext as? TryfolioApp)?.container?.state?.widgetsNachladen() }
-        imHintergrund {
-            Widgets.zeichnen(appContext, klasse, ids)
-            Widgets.planen(appContext)
+        runCatching { (appContext as? TryfolioApp)?.container?.state?.reloadWidgets() }
+        inBackground {
+            Widgets.drawAll(appContext, klasse, ids)
+            Widgets.scheduleRun(appContext)
         }
     }
 
     override fun onAppWidgetOptionsChanged(context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int, newOptions: Bundle) {
         val appContext = context.applicationContext ?: context
-        imHintergrund {
-            Widgets.zeichnen(appContext, appWidgetId)
+        inBackground {
+            Widgets.drawAll(appContext, appWidgetId)
         }
     }
 
-    override fun onDeleted(context: Context, appWidgetIds: IntArray) = Widgets.vergessen(context, appWidgetIds)
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) = Widgets.forgetAll(context, appWidgetIds)
 
-    override fun onDisabled(context: Context) = Widgets.planen(context)
+    override fun onDisabled(context: Context) = Widgets.scheduleRun(context)
 }
 
 // Widget „Depot“: value of the securities, change in the chosen period and (from two rows of height) the history.
@@ -1893,7 +1893,7 @@ class WidgetListenDienst : RemoteViewsService() {
         override fun onCreate() {}
 
         override fun onDataSetChanged() {
-            zeilen = runCatching { Widgets.listenInhalt(c, id, Widgets.art(c, id), Widgets.laden(c)) }.getOrDefault(emptyList())
+            zeilen = runCatching { Widgets.listContent(c, id, Widgets.kindFor(c, id), Widgets.loadFrom(c)) }.getOrDefault(emptyList())
         }
 
         override fun onDestroy() { zeilen = emptyList() }
@@ -1901,7 +1901,7 @@ class WidgetListenDienst : RemoteViewsService() {
         override fun getCount(): Int = zeilen.size
 
         override fun getViewAt(position: Int): RemoteViews =
-            zeilen.getOrNull(position)?.let { Widgets.zeilenAnsicht(c, id, it) } ?: RemoteViews(c.packageName, R.layout.widget_listenzeile)
+            zeilen.getOrNull(position)?.let { Widgets.rowViews(c, id, it) } ?: RemoteViews(c.packageName, R.layout.widget_listenzeile)
 
         override fun getLoadingView(): RemoteViews? = null
 
@@ -1918,9 +1918,9 @@ class WidgetListenDienst : RemoteViewsService() {
 class WidgetsNachUpdate : android.content.BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
-        Widgets.zeichnen(context)
-        Widgets.planen(context)
-        Widgets.jetztLaden(context)
+        Widgets.drawAll(context)
+        Widgets.scheduleRun(context)
+        Widgets.loadNow(context)
     }
 }
 
@@ -1928,8 +1928,8 @@ class WidgetsNachUpdate : android.content.BroadcastReceiver() {
 class WidgetPruefung(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val app = applicationContext as? TryfolioApp ?: return Result.success()
-        if (!Widgets.vorhanden(app)) return Result.success()
-        runCatching { app.container.state.widgetsAuffrischen() }
+        if (!Widgets.isAvailableNow(app)) return Result.success()
+        runCatching { app.container.state.refreshWidgets() }
         return Result.success()
     }
 }

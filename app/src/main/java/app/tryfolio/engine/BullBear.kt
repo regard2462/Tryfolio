@@ -104,7 +104,7 @@ object BullBear {
     )
 
     // Points with the caps of the clusters; the order stays, only the factor drops where a cluster is above its cap.
-    fun gedeckelt(punkte: List<Punkt>): List<Punkt> {
+    fun cappedPoints(punkte: List<Punkt>): List<Punkt> {
         var aus = punkte
         for ((grenze, mitglieder) in CLUSTER) {
             val summe = aus.filter { it.kennzahl in mitglieder }.sumOf { it.gewicht }
@@ -116,8 +116,8 @@ object BullBear {
         return aus
     }
 
-    fun waage(roh: List<Punkt>, eingeschraenkt: Boolean = false): Waage? {
-        val punkte = gedeckelt(roh)
+    fun balanceScale(roh: List<Punkt>, eingeschraenkt: Boolean = false): Waage? {
+        val punkte = cappedPoints(roh)
         val plus = punkte.filter { it.seite == Seite.BULL }.sumOf { it.gewicht }
         val minus = punkte.filter { it.seite == Seite.BEAR }.sumOf { it.gewicht }
         if (plus + minus <= 0.0) return null
@@ -136,7 +136,7 @@ object BullBear {
     // security page (net margin, cash, debt, free cash flow, sector, number of analysts, quarterly results),
     // but without headlines, insider trend from the finder and FDA data. Only for values with a loaded profile: without a
     // profile, margin, growth and balance sheet are missing, the balance would be a different one.
-    fun ausFinderDaten(d: Aktienfinder.Daten, jetzt: Long): Waage? {
+    fun scaleFromFinderData(d: Aktienfinder.Daten, jetzt: Long): Waage? {
         if (!d.mitDetails) return null
         fun w(f: FinderVorlagen.Feld) = d.werte[f]
         val hatZahlen = d.kgv != null || d.kgvErwartet != null || d.kursziel != null || d.dividende != null || w(FinderVorlagen.Feld.UMSATZ_QUARTAL) != null
@@ -175,7 +175,7 @@ object BullBear {
             piotroski = d.fScore?.takeIf { it in 0.0..9.0 }?.let { Math.round(it).toInt() },
             altman = if (d.zone == Qualitaet.Zone.GEFAEHRDET) Double.NaN else null,
         )
-        return waage(auswerten(f, emptyList(), jetzt), eingeschraenkt = true)
+        return balanceScale(evaluate(f, emptyList(), jetzt), eingeschraenkt = true)
     }
 
     data class Fakten(
@@ -217,7 +217,7 @@ object BullBear {
         val ergebnisse: List<Pair<Double, Double>> = emptyList(),
         // Insider trend -100 to +100, null without data.
         val insider: Int? = null,
-        // Sum of insider purchases in the window (USD or EUR); null without a figure. Small sums count less (insiderKaufFaktor)
+        // Sum of insider purchases in the window (USD or EUR); null without a figure. Small sums count less (insiderBuyFactor)
         val insiderKauf: Double? = null,
         // Short sales in percent, null without data. leerUs: share of the free float (US values); otherwise sum of the
         // published short positions relative to share capital.
@@ -250,7 +250,7 @@ object BullBear {
 
     // Topics whose occasion a serious warning sign from the 8-K already reports: restatement of financial statements covers the
     // accounting headlines, delisting notice and insolvency the bankruptcy headlines. arten: names of the types (AchtK.Art).
-    fun warnThemen(arten: Collection<String>): Set<Thema> = buildSet {
+    fun warningTopics(arten: Collection<String>): Set<Thema> = buildSet {
         if ("KORREKTUR" in arten || "VERSPAETET" in arten) add(Thema.BILANZ)
         if ("DELISTING" in arten || "INSOLVENZ" in arten || "ABMELDUNG" in arten) add(Thema.PLEITE)
     }
@@ -757,13 +757,13 @@ object BullBear {
         RegexOption.IGNORE_CASE,
     )
 
-    private fun fragetitel(titel: String): Boolean {
+    private fun isQuestionTitle(titel: String): Boolean {
         val t = titel.trim()
         return t.endsWith("?") && FRAGEWORT_ANFANG.containsMatchIn(t)
     }
 
     // Collective news ("Disney's Beat Expectations, Home Depot's New CEO, ..." and price roundups with several percentage values) say nothing about a single company
-    private fun sammelmeldung(titel: String): Boolean =
+    private fun isRoundupHeadline(titel: String): Boolean =
         (Regex("[’']s\\b").findAll(titel).count() >= 2 && titel.count { it == ',' } >= 2) || (titel.contains(';') && Regex("\\d\\s?%").findAll(titel).count() >= 2)
 
     // Forecasts or estimates on commodities and the economy ("UBS cuts gold price forecasts") are not a company forecast
@@ -773,7 +773,7 @@ object BullBear {
     )
 
     // Company appears only as the source at the end ("... : Deutsche Bank", "... - Reuters")
-    private fun nurQuelleAmEnde(ft: String, firma: List<Regex>): Boolean {
+    private fun isOnlySourceAtEnd(ft: String, firma: List<Regex>): Boolean {
         val treffer = firma.flatMap { it.findAll(ft).toList() }
         if (treffer.isEmpty()) return false
         return treffer.all { m -> Regex("[:|\\-–]\\s*$").containsMatchIn(ft.substring(0, m.range.first)) && ft.substring(m.range.last + 1).trim().isEmpty() }
@@ -878,7 +878,7 @@ object BullBear {
     const val MAX_BELEGE = 2
 
     // Strength of a news item for a topic: 1 normal, weakened by rumors, conditional and "barely". For takeovers, rumors are the topic itself.
-    fun staerke(titel: String, t: Thema): Double {
+    fun strengthOf(titel: String, t: Thema): Double {
         var s = 1.0
         if (SCHWACH_STARK.containsMatchIn(titel) && (t != Thema.UEBERNAHME || KAUM.containsMatchIn(titel))) s *= 0.4
         if (t != Thema.UEBERNAHME && SCHWACH_UNSICHER.containsMatchIn(titel)) s *= 0.7
@@ -893,14 +893,14 @@ object BullBear {
     )
 
     // Title for display without prefixes such as "ROUNDUP:", "dpa-AFX:" or "UPDATE 2-"
-    fun anzeigeTitel(titel: String): String = titel.replace(TITEL_PRAEFIX, "").trim().ifEmpty { titel }
+    fun displayHeadline(titel: String): String = titel.replace(TITEL_PRAEFIX, "").trim().ifEmpty { titel }
 
     // Old and new price value in price target news ("to $108 from $107", "von 470 auf 475", "auf 150 Kronen (145)"): below 3 % change is meaningless
     private val ZIEL_EN = Regex("\\b(?:to|at)\\s+[$€£]?\\s?(\\d[\\d.,]*)\\s*(?:\\w+\\s+)?(?:from|vs\\.?)\\s+[$€£]?\\s?(\\d[\\d.,]*)", RegexOption.IGNORE_CASE)
     private val ZIEL_DE_VON = Regex("\\bvon\\s+(\\d[\\d.,]*)\\s*(?:\\p{L}+\\s+)?auf\\s+(\\d[\\d.,]*)", RegexOption.IGNORE_CASE)
     private val ZIEL_DE_KLAMMER = Regex("\\bauf\\s+(\\d[\\d.,]*)\\s*(?:\\p{L}+\\s+)?\\(\\s*(\\d[\\d.,]*)\\s*\\)", RegexOption.IGNORE_CASE)
 
-    private fun kurswert(s: String): Double? {
+    private fun parsePriceValue(s: String): Double? {
         val t = s.trimEnd('.', ',')
         val p = t.lastIndexOf('.')
         val k = t.lastIndexOf(',')
@@ -913,23 +913,23 @@ object BullBear {
         return z.toDoubleOrNull()
     }
 
-    internal fun kurszielTrivial(titel: String): Boolean {
-        fun klein(alt: String, neu: String): Boolean {
-            val a = kurswert(alt) ?: return false
-            val n = kurswert(neu) ?: return false
+    internal fun isTrivialPriceTarget(titel: String): Boolean {
+        fun smallForm(alt: String, neu: String): Boolean {
+            val a = parsePriceValue(alt) ?: return false
+            val n = parsePriceValue(neu) ?: return false
             return a > 0.0 && kotlin.math.abs(n - a) / a < 0.03
         }
-        ZIEL_EN.find(titel)?.let { m -> return klein(m.groupValues[2], m.groupValues[1]) }
-        ZIEL_DE_VON.find(titel)?.let { m -> return klein(m.groupValues[1], m.groupValues[2]) }
-        ZIEL_DE_KLAMMER.find(titel)?.let { m -> return klein(m.groupValues[2], m.groupValues[1]) }
+        ZIEL_EN.find(titel)?.let { m -> return smallForm(m.groupValues[2], m.groupValues[1]) }
+        ZIEL_DE_VON.find(titel)?.let { m -> return smallForm(m.groupValues[1], m.groupValues[2]) }
+        ZIEL_DE_KLAMMER.find(titel)?.let { m -> return smallForm(m.groupValues[2], m.groupValues[1]) }
         return false
     }
 
     // Set of words of a title without prefixes such as "ROUNDUP:" or "dpa-AFX:" for the comparison
-    internal fun titelWoerter(titel: String): Set<String> =
+    internal fun titleWords(titel: String): Set<String> =
         titel.replace(TITEL_PRAEFIX, "").lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }.toSet()
 
-    internal fun aehnlich(a: Set<String>, b: Set<String>): Boolean {
+    internal fun isSimilar(a: Set<String>, b: Set<String>): Boolean {
         val klein = minOf(a.size, b.size)
         if (klein == 0) return false
         val gemeinsam = a.count { it in b }
@@ -945,11 +945,11 @@ object BullBear {
     }
 
     // Same or almost same news items (title with prefix or addition): only the first in the list remains (list: newest first)
-    internal fun ohneDoppelte(liste: List<Schlagzeile>): List<Schlagzeile> {
+    internal fun deduplicateHeatmap(liste: List<Schlagzeile>): List<Schlagzeile> {
         val behalten = ArrayList<Pair<Schlagzeile, Set<String>>>()
         for (s in liste) {
-            val w = titelWoerter(s.titel)
-            if (behalten.none { aehnlich(it.second, w) }) behalten += s to w
+            val w = titleWords(s.titel)
+            if (behalten.none { isSimilar(it.second, w) }) behalten += s to w
         }
         return behalten.map { it.first }
     }
@@ -958,20 +958,20 @@ object BullBear {
     private val THEMEN_EXAKT: Map<Thema, List<Regex>> = THEMEN_GENAU.mapValues { (_, l) -> l.map { Regex(it) } }
 
     // Topics of a headline (without looking at the company).
-    fun themen(titel: String): List<Thema> = themen(titel, null)
+    fun topicsOf(titel: String): List<Thema> = topicsOf(titel, null)
 
     // Topics of a headline with a view of the company (name stem, Gleichwerte.stamm): plaintiff, analyst, buyer or target of a
     // takeover and bankruptcies of other companies then do not count against or for it.
-    fun themen(titel: String, stamm: List<String>): List<Thema> = themen(titel, firmaNamen(stamm).takeIf { it.isNotEmpty() }, kollisionen(stamm))
+    fun topicsOf(titel: String, stamm: List<String>): List<Thema> = topicsOf(titel, companyNamePatterns(stamm).takeIf { it.isNotEmpty() }, nameCollisions(stamm))
 
-    internal fun themen(titel: String, firma: List<Regex>?, koll: List<Kollision> = emptyList()): List<Thema> {
+    internal fun topicsOf(titel: String, firma: List<Regex>?, koll: List<Kollision> = emptyList()): List<Thema> {
         // [0.86] Guides and explainer articles ("So finden Sie", "How to") report no event of the company
-        if (RATGEBER.containsMatchIn(titel) || BEWERTUNGSTEXT.containsMatchIn(titel) || fragetitel(titel) || sammelmeldung(titel)) return emptyList()
+        if (RATGEBER.containsMatchIn(titel) || BEWERTUNGSTEXT.containsMatchIn(titel) || isQuestionTitle(titel) || isRoundupHeadline(titel)) return emptyList()
         // Symbols in parentheses ("Volkswagen (XTRA:VOW3) Sues ...") do not disturb the role check
         val ft = if (firma == null) "" else fold(titel.replace(Regex("\\s*\\([A-Za-z]+:[A-Za-z0-9.]+\\)"), ""))
-        if (firma != null && nurQuelleAmEnde(ft, firma)) return emptyList()
+        if (firma != null && isOnlySourceAtEnd(ft, firma)) return emptyList()
         // [0.84 borderline cases] If the title names the company only as a collision ("Visa Filings", "RTX 5090") or as a gas station/dealer, it does not belong to it
-        if (firma != null && nurFremd(ft, firma, koll)) return emptyList()
+        if (firma != null && isOnlyForeign(ft, firma, koll)) return emptyList()
         val fa = firma?.joinToString("|") { "(?:" + it.pattern + ")" }.orEmpty()
         val roh0 = Thema.entries.filter { t ->
             // [0.84 borderline cases] Mixed news (new jobs and cuts) and defense ("Abkommen gegen Werksschliessungen", agreement against plant closures) are not pure job cuts
@@ -995,12 +995,12 @@ object BullBear {
                 // [0.86] Third-party forecasts (commodity price, economy) and takeover questions are not events of the company
                 !((t == Thema.WARNUNG || t == Thema.PROGNOSE) && FREMDE_PROGNOSE.containsMatchIn(titel)) &&
                 // [0.86] A price target change below 3 % is meaningless
-                !((t == Thema.ABSTUFUNG || t == Thema.AUFSTUFUNG) && kurszielTrivial(titel)) &&
+                !((t == Thema.ABSTUFUNG || t == Thema.AUFSTUFUNG) && isTrivialPriceTarget(titel)) &&
                 !(t == Thema.UEBERNAHME && titel.contains('?')) &&
                 // A won or dismissed lawsuit ("Verbraucherzentralen scheitern mit Klage gegen ...") does not burden the company
-                !(t == Thema.KLAGE && klageEntlastend(titel)) &&
+                !(t == Thema.KLAGE && isFavorableLawsuit(titel)) &&
                 // [0.84 precision] A won dispute also exonerates in the case of recall and investigation ("Philips gewinnt Rechtsstreit um Rueckruf")
-                !((t == Thema.RUECKRUF || t == Thema.ERMITTLUNG) && klageEntlastend(titel)) &&
+                !((t == Thema.RUECKRUF || t == Thema.ERMITTLUNG) && isFavorableLawsuit(titel)) &&
                 // Settlement without payment by the company ("American Tower bestaetigt Vergleich ueber 525 Mio.", the company receives the money) is not a burden
                 !(t == Thema.KLAGE && VERGLEICH.containsMatchIn(titel) && !ZAHLT.containsMatchIn(titel)) &&
                 // Closed investigations ("DOJ closes probe") no longer burden
@@ -1021,7 +1021,7 @@ object BullBear {
         val roh = if (Thema.WARNUNG in roh0 && Thema.ZAHLEN in roh0) roh0 - Thema.WARNUNG - Thema.ZAHLEN else roh0
         if (firma == null) return roh
         // If the company is the target of an investment ("ANTA erwirbt 29 % an PUMA", "Grand City kauft 20 Prozent an LEG"), that counts as a takeover, even without a keyword
-        val mitZiel = if (Thema.UEBERNAHME !in roh && !UEBERNAHME_GESCHEITERT.containsMatchIn(titel) && !titel.contains('?') && istZielStreng(ft, fa)) roh + Thema.UEBERNAHME else roh
+        val mitZiel = if (Thema.UEBERNAHME !in roh && !UEBERNAHME_GESCHEITERT.containsMatchIn(titel) && !titel.contains('?') && isTargetStrict(ft, fa)) roh + Thema.UEBERNAHME else roh
         return mitZiel.filter { t ->
             when (t) {
                 // The company is the plaintiff ("UnitedHealth sues CMS"): no burden
@@ -1030,11 +1030,11 @@ object BullBear {
                 Thema.ABSTUFUNG, Thema.AUFSTUFUNG ->
                     !Regex("^\\W*(?:[^:]{0,25}:\\s*)?(?:$fa)\\s+(?:(?:also|just|now|again|further|erneut|jetzt)\\s+)?(upgrades?|downgrades?|raises?|cuts?|lowers?|hebt|senkt|stuft|belasst|rat|initiates|reiterates|maintains|sees|streicht)\\b").containsMatchIn(ft) &&
                         // [0.84 borderline cases] Collective news ("Micron downgraded, GameStop initiated"): the rating change belongs to the company in the same clause
-                        !stufungGehoertAnderen(titel, firma, t)
+                        !isRatingAboutOthers(titel, firma, t)
                 // Takeover counts only if the company is the target; as the buyer it says nothing about a premium
-                Thema.UEBERNAHME -> istZiel(ft, fa)
+                Thema.UEBERNAHME -> isTarget(ft, fa)
                 // "Bankrupt Dish Wireless strikes deal with American Tower": the bankruptcy concerns another company
-                Thema.PLEITE -> !fremdePleite(titel, firma)
+                Thema.PLEITE -> !isForeignBankruptcy(titel, firma)
                 else -> true
             }
         }
@@ -1047,29 +1047,29 @@ object BullBear {
 
     // Collective news with several companies in clauses: if the company is in a clause with its own analyst action without this topic and
     // the topic hits another clause without the company, the rating change belongs to the other company.
-    private fun stufungGehoertAnderen(titel: String, firma: List<Regex>, t: Thema): Boolean {
+    private fun isRatingAboutOthers(titel: String, firma: List<Regex>, t: Thema): Boolean {
         val teile = titel.split(Regex("\\s*[,;]\\s*|\\s+(?:and|&|und)\\s+")).filter { it.isNotBlank() }
         if (teile.size < 2) return false
         val eigene = teile.filter { teil -> fold(teil).let { ft -> firma.any { it.containsMatchIn(ft) } } }
         if (eigene.isEmpty()) return false
-        if (eigene.any { t in themen(it, null) }) return false
+        if (eigene.any { t in topicsOf(it, null) }) return false
         if (eigene.none { ANALYSTEN_AKTION.containsMatchIn(it) }) return false
-        return teile.any { it !in eigene && t in themen(it, null) }
+        return teile.any { it !in eigene && t in topicsOf(it, null) }
     }
 
-    private fun istZiel(ft: String, fa: String): Boolean =
+    private fun isTarget(ft: String, fa: String): Boolean =
         Regex("(ubernahme\\w*|takeover|buyout|bid|offer|angebot\\w*) (der|des|von|bei|um|fur|an|for|of|on|at) (\\S+ ){0,2}(?:$fa)").containsMatchIn(ft) ||
             Regex("(kauft|kaufen|erwirbt|ubernimmt|schluckt|acquires?|to acquire|buys|bought|to buy|takes over|to take over) (\\S+ ){0,4}(?:$fa)").containsMatchIn(ft) ||
             Regex("(erwerb|einstieg|beteiligung\\w*|anteil\\w*|stake)( \\S+){0,6} (an|bei|in) (\\S+ ){0,2}(?:$fa)").containsMatchIn(ft) ||
             Regex("(?:$fa)(?:'s)? (wird|soll|steht vor|is to be|to be|agrees to be|receives|gets|accepts|rejects) (\\S+ ){0,3}(ubernommen|acquired|taken over|ubernahme|takeover|buyout|bid|offer|angebot)").containsMatchIn(ft)
 
     // Only unambiguous phrasings: stake or takeover "der/von/an <Firma>" and "<Firma> wird uebernommen"
-    private fun istZielStreng(ft: String, fa: String): Boolean =
+    private fun isTargetStrict(ft: String, fa: String): Boolean =
         Regex("(ubernahme\\w*|erwerb|einstieg) (der|des|von|bei|um|fur|an) (\\S+ ){0,2}(?:$fa)").containsMatchIn(ft) ||
             Regex("(kauft|erwirbt|ubernimmt|schluckt|acquires?|buys) (\\S+ ){0,3}(\\d+[.,]?\\d* ?(%|prozent)|stake|anteil\\w*|beteiligung\\w*|funftel|drittel|halfte|mehrheit)( \\S+){0,3} (an|in|of) (\\S+ ){0,2}(?:$fa)").containsMatchIn(ft) ||
             Regex("(beteiligung|anteil\\w*|stake)( \\S+){0,5} (an|bei|in|of) (\\S+ ){0,2}(?:$fa)").containsMatchIn(ft) && Regex("(erwerb|erwirbt|kauft|ubernimmt|acquires?|buys|acquisition|ubernahme)").containsMatchIn(ft)
 
-    private fun fremdePleite(titel: String, firma: List<Regex>): Boolean {
+    private fun isForeignBankruptcy(titel: String, firma: List<Regex>): Boolean {
         val m = PLEITE_FREMD.find(titel) ?: return false
         val name = fold(m.groupValues[1])
         return firma.none { it.containsMatchIn(name) }
@@ -1098,7 +1098,7 @@ object BullBear {
 
     // Pattern for the company name (on fold text): both first words, also with "of"/"and" between them, plus the first word alone for
     // names such as "Hyundai Motor" and the second for names such as "Eli Lilly"
-    internal fun firmaNamen(stamm: List<String>): List<Regex> {
+    internal fun companyNamePatterns(stamm: List<String>): List<Regex> {
         // Titles and initials at the start of a name ("Dr. Ing. h.c. F. Porsche") do not count as a name word
         val w = stamm.map { fold(it) }.filter { it.isNotBlank() && it !in FUELLWORT }.let { l -> l.dropWhile { it in TITELWOERTER }.ifEmpty { l } }
         if (w.isEmpty()) return emptyList()
@@ -1160,7 +1160,7 @@ object BullBear {
         ),
     )
 
-    internal fun kollisionen(stamm: List<String>, symbol: String = ""): List<Kollision> {
+    internal fun nameCollisions(stamm: List<String>, symbol: String = ""): List<Kollision> {
         val w = stamm.map { fold(it) }.filter { it.isNotBlank() && it !in FUELLWORT }
         val schluessel = listOfNotNull(w.firstOrNull(), symbol.substringBefore('.').lowercase().takeIf { it.isNotBlank() })
         return schluessel.flatMap { KOLLISIONEN[it].orEmpty() }
@@ -1172,17 +1172,17 @@ object BullBear {
     )
 
     // The company occurs in the (folded) title, but only as a collision or as a location/dealer: then the news item does not concern it
-    private fun nurFremd(ft: String, firma: List<Regex>, koll: List<Kollision>): Boolean {
+    private fun isOnlyForeign(ft: String, firma: List<Regex>, koll: List<Kollision>): Boolean {
         val treffer = firma.flatMap { it.findAll(ft).toList() }
         if (treffer.isEmpty()) return false
-        val sperren = sperrbereiche(ft, koll)
-        return treffer.all { m -> ungueltig(ft, m.range, sperren) }
+        val sperren = excludedRanges(ft, koll)
+        return treffer.all { m -> isInvalidHit(ft, m.range, sperren) }
     }
 
-    private fun sperrbereiche(ft: String, koll: List<Kollision>): List<IntRange> =
+    private fun excludedRanges(ft: String, koll: List<Kollision>): List<IntRange> =
         koll.filter { it.kontext == null || it.kontext.containsMatchIn(ft) }.flatMap { k -> k.phrase.findAll(ft).map { it.range }.toList() }
 
-    private fun ungueltig(ft: String, treffer: IntRange, sperren: List<IntRange>): Boolean =
+    private fun isInvalidHit(ft: String, treffer: IntRange, sperren: List<IntRange>): Boolean =
         sperren.any { r -> treffer.first <= r.last && r.first <= treffer.last } || STANDORT_NACH.containsMatchIn(ft.substring(treffer.last + 1)) ||
             BEZUG_NACH.containsMatchIn(ft.substring(treffer.last + 1))
 
@@ -1224,22 +1224,22 @@ object BullBear {
         RegexOption.IGNORE_CASE,
     )
 
-    internal fun klageEntlastend(titel: String): Boolean = KLAGE_ENTLASTUNG.containsMatchIn(titel) && !KLAGE_WEITER.containsMatchIn(titel)
+    internal fun isFavorableLawsuit(titel: String): Boolean = KLAGE_ENTLASTUNG.containsMatchIn(titel) && !KLAGE_WEITER.containsMatchIn(titel)
 
     // Headlines that name the company: symbol as a word or the first two words of the name stem (with or without
     // space, „Super Micro“ and „Supermicro“). Yahoo also assigns news about other companies to a security.
     // If nothing remains, all headlines count.
-    fun zurFirma(schlagzeilen: List<Schlagzeile>, symbol: String, stamm: List<String>): List<Schlagzeile> {
+    fun aboutCompany(schlagzeilen: List<Schlagzeile>, symbol: String, stamm: List<String>): List<Schlagzeile> {
         val kuerzel = symbol.substringBefore('.').lowercase()
-        val muster = listOfNotNull(Regex("\\b" + Regex.escape(kuerzel) + "\\b").takeIf { kuerzel.length >= 2 }) + firmaNamen(stamm)
-        val koll = kollisionen(stamm, symbol)
+        val muster = listOfNotNull(Regex("\\b" + Regex.escape(kuerzel) + "\\b").takeIf { kuerzel.length >= 2 }) + companyNamePatterns(stamm)
+        val koll = nameCollisions(stamm, symbol)
         val passend = schlagzeilen.filter { s ->
             val t = fold(s.titel)
             val treffer = muster.flatMap { m -> m.findAll(t).toList() }
-            val sperren = sperrbereiche(t, koll)
+            val sperren = excludedRanges(t, koll)
             // If the news item names the company only as a reference ("ASML-Zulieferer Jenoptik", "Walmart-owned Flipkart"), as a collision ("Visa Filings")
             // or as a gas station and dealer ("BP station"), it concerns another one
-            treffer.isNotEmpty() && treffer.any { m -> !BEZUG_NACH.containsMatchIn(t.substring(m.range.last + 1)) && !ungueltig(t, m.range, sperren) }
+            treffer.isNotEmpty() && treffer.any { m -> !BEZUG_NACH.containsMatchIn(t.substring(m.range.last + 1)) && !isInvalidHit(t, m.range, sperren) }
         }
         return passend.ifEmpty { schlagzeilen }
     }
@@ -1253,7 +1253,7 @@ object BullBear {
         "real estate - development", "reit - hotel", "reit - office",
     )
 
-    fun zyklisch(branche: String, industrie: String): Boolean =
+    fun isCyclical(branche: String, industrie: String): Boolean =
         branche.lowercase() in ZYKLISCHE || ZYKLISCHE_INDUSTRIE.any { industrie.lowercase().contains(it) }
 
     // Piotroski up to this point score counts as weak
@@ -1271,36 +1271,36 @@ object BullBear {
     const val INSIDER_KLEIN_GEWICHT = 0.5
 
     // Factor on the weight of INSIDER_KAUFEN: small sums (mostly shares from compensation) count half as much as a large purchase
-    fun insiderKaufFaktor(summe: Double?): Double =
+    fun insiderBuyFactor(summe: Double?): Double =
         if (summe != null && summe.isFinite() && summe > 0.0 && summe < INSIDER_KAUF_MIN) INSIDER_KLEIN_GEWICHT / Kennzahl.INSIDER_KAUFEN.gewicht else 1.0
 
     // Payout ratio as a fraction: dividend per share divided by EPS (both in the same currency), otherwise the provider's
     // number. This way balance and report stand on the same number (ASR: 3,53 divided by 2,72 = 130 % instead of 66 % of the provider).
-    fun ausschuettungsquote(anbieter: Double, dividendeJeAktie: Double, gewinnJeAktie: Double): Double =
+    fun payoutQuote(anbieter: Double, dividendeJeAktie: Double, gewinnJeAktie: Double): Double =
         if (dividendeJeAktie > 0.0 && gewinnJeAktie > 0.0 && dividendeJeAktie.isFinite() && gewinnJeAktie.isFinite()) dividendeJeAktie / gewinnJeAktie else anbieter
 
     // All statements: headline topics of the last tage days (per topic up to three pieces of evidence), then metrics.
-    fun auswerten(f: Fakten, schlagzeilen: List<Schlagzeile>, jetzt: Long, tage: Int = 60): List<Punkt> {
+    fun evaluate(f: Fakten, schlagzeilen: List<Schlagzeile>, jetzt: Long, tage: Int = 60): List<Punkt> {
         val ab = jetzt - tage * 86_400_000L
         val aus = ArrayList<Punkt>()
         val jeThema = LinkedHashMap<Thema, MutableList<Schlagzeile>>()
-        val firma = firmaNamen(f.stamm).takeIf { it.isNotEmpty() }
-        val koll = kollisionen(f.stamm)
+        val firma = companyNamePatterns(f.stamm).takeIf { it.isNotEmpty() }
+        val koll = nameCollisions(f.stamm)
         // [0.86] Duplicates (also with prefix such as ROUNDUP) are dropped, the newest remains; evidence by strength and age, at most MAX_BELEGE,
         // and a point only if at least one news item reaches the minimum strength
-        val einmalig = ohneDoppelte(schlagzeilen.filter { it.zeit == 0L || it.zeit >= ab }.filter { f.zuordnung == null || NewsZuordnung.passt(it.titel, "", f.zuordnung) }.sortedByDescending { it.zeit })
+        val einmalig = deduplicateHeatmap(schlagzeilen.filter { it.zeit == 0L || it.zeit >= ab }.filter { f.zuordnung == null || NewsZuordnung.fitsTo(it.titel, "", f.zuordnung) }.sortedByDescending { it.zeit })
         einmalig.forEach { s ->
-            themen(s.titel, firma, koll).forEach { t -> jeThema.getOrPut(t) { mutableListOf() }.add(s) }
+            topicsOf(s.titel, firma, koll).forEach { t -> jeThema.getOrPut(t) { mutableListOf() }.add(s) }
         }
         Thema.entries.forEach { t ->
-            val stark = jeThema[t].orEmpty().map { it to staerke(it.titel, t) }.filter { it.second >= STAERKE_MIN }
+            val stark = jeThema[t].orEmpty().map { it to strengthOf(it.titel, t) }.filter { it.second >= STAERKE_MIN }
             if (stark.isEmpty()) return@forEach
             val beste = stark.sortedWith(compareByDescending<Pair<Schlagzeile, Double>> { it.second }.thenByDescending { it.first.zeit }).take(MAX_BELEGE)
-            aus += Punkt(t.seite, thema = t, belege = beste.map { it.first.copy(titel = anzeigeTitel(it.first.titel)) }, staerke = beste.maxOf { it.second })
+            aus += Punkt(t.seite, thema = t, belege = beste.map { it.first.copy(titel = displayHeadline(it.first.titel)) }, staerke = beste.maxOf { it.second })
         }
 
         // Banks, insurers and financials: cash versus debt, cash flow and the balance sheet values of industry say nothing there
-        val bilanzgeschaeft = Qualitaet.ausgenommen(f.branche, f.industrie)
+        val bilanzgeschaeft = Qualitaet.isExcludedByTemplate(f.branche, f.industrie)
         fun k(kz: Kennzahl, vararg w: Double) { aus += Punkt(kz.seite, kennzahl = kz, werte = w.toList()) }
         if (f.kurs > 0 && f.kursziel > 0 && f.analysten >= 3) {
             val potenzial = (f.kursziel / f.kurs - 1) * 100
@@ -1334,7 +1334,7 @@ object BullBear {
             else if (f.freierCashflow < 0 && f.kasse < 3 * -f.freierCashflow && !versorger && !(autobauer && f.gewinnMarge > 0)) k(Kennzahl.CASHFLOW_NEGATIV, f.freierCashflow)
         }
         // Beaten and missed only beyond the threshold that the traffic light of the business figures also uses
-        val letzte = Gewinnueberraschung.bilanz(f.ergebnisse)
+        val letzte = Gewinnueberraschung.balanceOf(f.ergebnisse)
         if (letzte.gezaehlt >= 3) {
             if (letzte.uebertroffen >= 3) k(Kennzahl.UEBERTROFFEN, letzte.uebertroffen.toDouble(), letzte.gezaehlt.toDouble())
             else if (letzte.verfehlt >= 2) k(Kennzahl.VERFEHLT, letzte.verfehlt.toDouble(), letzte.gezaehlt.toDouble())
@@ -1353,16 +1353,16 @@ object BullBear {
         if (f.beta >= 1.5) k(Kennzahl.SCHWANKUNG, f.beta)
         // [RM-17] The penalty applies only if revenue or earnings are currently falling; semiconductors (secular growth) are excepted
         // Value: 1 = only revenue falls, 2 = only earnings fall, 3 = both (the text names what fell)
-        if (zyklisch(f.branche, f.industrie) && !ind.contains("semiconductor") && (f.gewinnWachstum < 0.0 || f.umsatzWachstum < 0.0))
+        if (isCyclical(f.branche, f.industrie) && !ind.contains("semiconductor") && (f.gewinnWachstum < 0.0 || f.umsatzWachstum < 0.0))
             k(Kennzahl.ZYKLISCH, if (f.gewinnWachstum < 0.0 && f.umsatzWachstum < 0.0) 3.0 else if (f.gewinnWachstum < 0.0) 2.0 else 1.0)
         // REITs pay from operating cash flow (FFO), the ratio to EPS says nothing there
         if (f.ausschuettung > 1.0 && !reit) k(Kennzahl.DIVIDENDE_UNGEDECKT, f.ausschuettung * 100)
         f.insider?.let {
-            if (it >= 50) aus += Punkt(Seite.BULL, kennzahl = Kennzahl.INSIDER_KAUFEN, werte = listOf(it.toDouble()), faktor = insiderKaufFaktor(f.insiderKauf))
+            if (it >= 50) aus += Punkt(Seite.BULL, kennzahl = Kennzahl.INSIDER_KAUFEN, werte = listOf(it.toDouble()), faktor = insiderBuyFactor(f.insiderKauf))
             else if (it <= -50) k(Kennzahl.INSIDER_VERKAUFEN, it.toDouble())
         }
         // From the level „viele“ (many) of the short sale row: US values from 10 % of the free float, otherwise from 3 % of share capital
-        f.leerverkauf?.let { if (Bewertungsblick.leerStufe(it, f.leerUs) >= 2) k(Kennzahl.LEERVERKAUF_HOCH, it, if (f.leerUs) 1.0 else 0.0) }
+        f.leerverkauf?.let { if (Bewertungsblick.shortInterestLevel(it, f.leerUs) >= 2) k(Kennzahl.LEERVERKAUF_HOCH, it, if (f.leerUs) 1.0 else 0.0) }
         f.fdaZulassungen?.let { if (it >= 1) k(Kennzahl.FDA_ZULASSUNG, it.toDouble()) }
         f.fdaRueckrufe?.let { if (it >= 1) k(Kennzahl.FDA_RUECKRUF, it.toDouble()) }
         // As in the signals box, the larger side counts; a tie says nothing about the direction
@@ -1376,10 +1376,10 @@ object BullBear {
         }
         // [0.88] One point per side with the most important case; the weight grows with the number of firms
         f.hausGegenlauf.filter { it.kauft }.takeIf { it.isNotEmpty() }?.let { l ->
-            aus += Punkt(Seite.BEAR, kennzahl = Kennzahl.HAUS_GEGENLAUF_KAUFEN, werte = listOf(l.size.toDouble()), faktor = HausGegenlauf.faktor(l.size), faelle = l)
+            aus += Punkt(Seite.BEAR, kennzahl = Kennzahl.HAUS_GEGENLAUF_KAUFEN, werte = listOf(l.size.toDouble()), faktor = HausGegenlauf.factorOf(l.size), faelle = l)
         }
         f.hausGegenlauf.filter { !it.kauft }.takeIf { it.isNotEmpty() }?.let { l ->
-            aus += Punkt(Seite.BULL, kennzahl = Kennzahl.HAUS_GEGENLAUF_VERKAUFEN, werte = listOf(l.size.toDouble()), faktor = HausGegenlauf.faktor(l.size), faelle = l)
+            aus += Punkt(Seite.BULL, kennzahl = Kennzahl.HAUS_GEGENLAUF_VERKAUFEN, werte = listOf(l.size.toDouble()), faktor = HausGegenlauf.factorOf(l.size), faelle = l)
         }
         f.warnzeichen?.let { if (it >= 1) k(Kennzahl.WARNZEICHEN, it.toDouble()) }
         // [0.88] Share count rose considerably year on year (diluted), not for banks (building capital is part of their business there)
@@ -1407,16 +1407,16 @@ object BullBear {
         val niedrigGrenze = if (bankVersicherer || autobauer || ind.contains("oil & gas") || ind.contains("steel")) 8.0 else 12.0
         if (!gewinneSteigen && f.kgvErwartet in 1.0..niedrigGrenze && f.gewinnMarge > 0) k(Kennzahl.BEWERTUNG_NIEDRIG, f.kgvErwartet)
         // [0912] Gaps of the balance: own volatility, valuation and balance sheet light, trend, thin margin with falling earnings
-        aus += BullBearLuecken.punkte(f, aus.mapNotNull { it.kennzahl }.toSet(), bilanzgeschaeft)
+        aus += BullBearLuecken.pointsOf(f, aus.mapNotNull { it.kennzahl }.toSet(), bilanzgeschaeft)
         val kennzahlen = aus.mapNotNull { it.kennzahl }.toSet()
-        val doppelt = doppelteThemen(kennzahlen, f)
+        val doppelt = duplicateTopics(kennzahlen, f)
         val hatFdaRueckruf = Kennzahl.FDA_RUECKRUF in kennzahlen
         return aus.mapNotNull { p ->
             when {
                 p.thema != null && p.thema in doppelt -> null
                 // FDA recalls remove only FDA/drug recall headlines, not other recalls, cyberattacks or IT outages
                 hatFdaRueckruf && p.thema == Thema.RUECKRUF -> {
-                    val rest = p.belege.filterNot { istFdaRueckrufSchlagzeile(it.titel) }
+                    val rest = p.belege.filterNot { isFdaRecallHeadline(it.titel) }
                     if (rest.isEmpty()) null else p.copy(belege = rest)
                 }
                 else -> p
@@ -1430,14 +1430,14 @@ object BullBear {
         RegexOption.IGNORE_CASE,
     )
 
-    internal fun istFdaRueckrufSchlagzeile(titel: String): Boolean =
+    internal fun isFdaRecallHeadline(titel: String): Boolean =
         RUECKRUF_WORT.containsMatchIn(titel) && FDA_KONTEXT.containsMatchIn(titel)
 
     // One occasion counts once in the balance: if the metric for it is in the list, the headline topic is dropped.
     // Upgrades and downgrades (counted, 30 days) replace the headlines on rating changes, FDA approvals the approval headlines,
     // serious warning signs the headlines on accounting and bankruptcy (depending on type), beaten quarters good figures and missed
     // quarters the topic WARNUNG. FDA recalls filter only matching recall headlines (not cyberattacks/IT outages).
-    fun doppelteThemen(kennzahlen: Set<Kennzahl>, f: Fakten): Set<Thema> = buildSet {
+    fun duplicateTopics(kennzahlen: Set<Kennzahl>, f: Fakten): Set<Thema> = buildSet {
         if (f.stufen != null) { add(Thema.AUFSTUFUNG); add(Thema.ABSTUFUNG) }
         if (Kennzahl.FDA_ZULASSUNG in kennzahlen) add(Thema.ZULASSUNG)
         if (Kennzahl.WARNZEICHEN in kennzahlen) addAll(f.warnThemen)

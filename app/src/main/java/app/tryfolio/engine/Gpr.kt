@@ -28,19 +28,19 @@ object Gpr {
         val lm: Map<String, Monatsreihe>, val lj: Map<String, Jahre>,
     )
 
-    fun lesen(text: String): Datei? = runCatching {
+    fun readFrom(text: String): Datei? = runCatching {
         val w = Json.parseToJsonElement(text).jsonObject
-        val stand = (w["stand"] as? JsonPrimitive)?.content?.takeIf { Alter.tag(it) != null } ?: return null
+        val stand = (w["stand"] as? JsonPrimitive)?.content?.takeIf { Alter.dayOf(it) != null } ?: return null
         val zitat = ((w["quelle"] as? JsonObject)?.get("zitat") as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() } ?: return null
-        val h = Monatsreihe.lesen(w["h"] as? JsonObject) ?: return null
-        val g = Monatsreihe.lesen(w["g"] as? JsonObject) ?: return null
-        val t = Monatsreihe.lesen(w["t"] as? JsonObject) ?: return null
-        val d = Monatsreihe.lesen(w["d"] as? JsonObject) ?: return null
+        val h = Monatsreihe.readFrom(w["h"] as? JsonObject) ?: return null
+        val g = Monatsreihe.readFrom(w["g"] as? JsonObject) ?: return null
+        val t = Monatsreihe.readFrom(w["t"] as? JsonObject) ?: return null
+        val d = Monatsreihe.readFrom(w["d"] as? JsonObject) ?: return null
         val lm = LinkedHashMap<String, Monatsreihe>()
-        (w["lm"] as? JsonObject)?.forEach { (k, v) -> lm[k] = Monatsreihe.lesen(v as? JsonObject) ?: return null }
+        (w["lm"] as? JsonObject)?.forEach { (k, v) -> lm[k] = Monatsreihe.readFrom(v as? JsonObject) ?: return null }
         val lj = LinkedHashMap<String, Jahre>()
         (w["lj"] as? JsonObject)?.forEach { (k, v) ->
-            val (a, ws) = Monatsreihe.lesenJahre(v as? JsonObject) ?: return null
+            val (a, ws) = Monatsreihe.parseYears(v as? JsonObject) ?: return null
             lj[k] = Jahre(a, ws)
         }
         if (h.werte.size < 120 || g.werte.size < 120) null else Datei(stand, zitat, h, g, t, d, lm, lj)
@@ -50,13 +50,13 @@ object Gpr {
     class Lage(val monat: Int, val wert: Double, val perzentil: Double, val stufe: MonatsreiheRechnung.Stufe, val hoechsterSeit: Int?)
 
     // Classification of a series by the rank of its last value against all months of the series
-    fun lage(r: Monatsreihe): Lage? {
-        val (m, v) = r.letzter() ?: return null
-        val p = MonatsreiheRechnung.perzentil(r, v) ?: return null
-        return Lage(m, v, p, MonatsreiheRechnung.stufe(p), MonatsreiheRechnung.hoechsterSeit(r, m))
+    fun situationOf(r: Monatsreihe): Lage? {
+        val (m, v) = r.lastValueOf() ?: return null
+        val p = MonatsreiheRechnung.percentileOf(r, v) ?: return null
+        return Lage(m, v, p, MonatsreiheRechnung.levelOf(p), MonatsreiheRechnung.highestSince(r, m))
     }
 
     // The countries of the source that belong to an area, those with the most intense situation (highest rank) first
-    fun laenderLage(d: Datei, iso: List<String>, maximal: Int = 2): List<Pair<String, Lage>> =
-        iso.mapNotNull { k -> d.lm[k]?.let { r -> lage(r)?.let { k to it } } }.sortedByDescending { it.second.perzentil }.take(maximal)
+    fun countrySituations(d: Datei, iso: List<String>, maximal: Int = 2): List<Pair<String, Lage>> =
+        iso.mapNotNull { k -> d.lm[k]?.let { r -> situationOf(r)?.let { k to it } } }.sortedByDescending { it.second.perzentil }.take(maximal)
 }

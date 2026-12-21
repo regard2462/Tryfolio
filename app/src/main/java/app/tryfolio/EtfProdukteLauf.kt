@@ -53,59 +53,59 @@ object EtfProdukteLauf {
     private var zusatz: List<EtfProdukte.Produkt> = emptyList()
     private var basisGeladen = false
 
-    private fun datei(state: AppState): SichereDatei =
+    private fun fileOf(state: AppState): SichereDatei =
         SichereDatei(File(File(state.store.ordner, "etf-produkte").apply { mkdirs() }, "yahoo.txt"))
 
-    private fun veroeffentlichen(laeuft: Boolean, geladen: Int, gesamt: Int, gesperrt: Boolean) {
+    private fun publishProgress(laeuft: Boolean, geladen: Int, gesamt: Int, gesperrt: Boolean) {
         val map = profile.mapValues { it.value.profil }
         zustand.value = Stand(
-            EtfProdukte.zusammen(sec, katalog, zusatz, map), secStand, geladen, gesamt, laeuft, gesperrt, !Quellenwahl.erlaubt(Quellenrang.Q.YAHOO), EtfListeZusatz.quelle,
+            EtfProdukte.joinTogether(sec, katalog, zusatz, map), secStand, geladen, gesamt, laeuft, gesperrt, !Quellenwahl.allowed(Quellenrang.Q.YAHOO), EtfListeZusatz.quelle,
         )
     }
 
     // Read shipped details, catalog and stored profiles; after that the run fetches what is missing or too old.
-    fun starten(state: AppState) {
+    fun startUp(state: AppState) {
         if (job?.isActive == true) return
         job = state.hintergrundScope.launch {
-            try { lauf(state) } catch (e: CancellationException) { throw e } catch (_: Exception) {
-                veroeffentlichen(false, zustand.value.geladen, zustand.value.gesamt, zustand.value.gesperrt)
+            try { runOnce(state) } catch (e: CancellationException) { throw e } catch (_: Exception) {
+                publishProgress(false, zustand.value.geladen, zustand.value.gesamt, zustand.value.gesperrt)
             }
         }
     }
 
-    fun abbrechen() { job?.cancel(); job = null }
+    fun cancelIt() { job?.cancel(); job = null }
 
-    private suspend fun lauf(state: AppState) {
+    private suspend fun runOnce(state: AppState) {
         if (!basisGeladen) {
             withContext(Dispatchers.IO) {
-                val d = runCatching { EtfProdukte.lesen(Daten.text(EtfProdukte.DATEI)) }.getOrNull()
+                val d = runCatching { EtfProdukte.readFrom(Daten.text(EtfProdukte.DATEI)) }.getOrNull()
                 sec = d?.produkte.orEmpty()
                 secStand = d?.stand.orEmpty()
-                katalog = EtfProdukte.ausKatalog(runCatching { Catalog.get().etfs }.getOrDefault(emptyList()).map {
+                katalog = EtfProdukte.fromCatalog(runCatching { Catalog.get().etfs }.getOrDefault(emptyList()).map {
                     EtfProdukte.KatalogEtf(
                         it.s, it.n, it.a, it.ter, it.x?.let { x -> Catalog.indexName(x) }, when (it.d) { "acc" -> true; "dist" -> false; else -> null },
                     )
                 })
-                val gespeichert = runCatching { SichereDatei(File(File(state.store.ordner, "etf-produkte"), "yahoo.txt")).lesen().toString(Charsets.UTF_8) }.getOrNull()
-                if (gespeichert != null) EtfProdukte.laden(gespeichert).forEach { profile[it.symbol] = it }
+                val gespeichert = runCatching { SichereDatei(File(File(state.store.ordner, "etf-produkte"), "yahoo.txt")).readFrom().toString(Charsets.UTF_8) }.getOrNull()
+                if (gespeichert != null) EtfProdukte.loadFrom(gespeichert).forEach { profile[it.symbol] = it }
             }
             basisGeladen = true
         }
-        veroeffentlichen(true, 0, 0, false)
+        publishProgress(true, 0, 0, false)
         // Additional source (only in the edition that has one)
         if (zusatz.isEmpty()) {
-            zusatz = runCatching { EtfListeZusatz.laden(state) }.onFailure { if (it is CancellationException) throw it }.getOrDefault(emptyList())
-            veroeffentlichen(true, 0, 0, false)
+            zusatz = runCatching { EtfListeZusatz.loadFrom(state) }.onFailure { if (it is CancellationException) throw it }.getOrDefault(emptyList())
+            publishProgress(true, 0, 0, false)
         }
-        if (!Quellenwahl.erlaubt(Quellenrang.Q.YAHOO)) { veroeffentlichen(false, 0, 0, false); return }
+        if (!Quellenwahl.allowed(Quellenrang.Q.YAHOO)) { publishProgress(false, 0, 0, false); return }
         val jetzt = System.currentTimeMillis()
         // Order: catalog ETFs, then by volume; without profile before old profile.
         val katalogSymbole = katalog.map { it.symbol }.toSet()
-        val alle = (katalog + EtfProdukte.zusammen(sec, emptyList(), zusatz, emptyMap()))
+        val alle = (katalog + EtfProdukte.joinTogether(sec, emptyList(), zusatz, emptyMap()))
             .distinctBy { it.symbol }
             .sortedWith(compareBy<EtfProdukte.Produkt> { it.symbol !in katalogSymbole }.thenByDescending { it.volumenMio ?: 0.0 })
         val offen = alle.filter { p -> profile[p.symbol]?.let { jetzt - it.zeit >= FRISCH_MS } ?: true }.take(HOECHSTENS)
-        if (offen.isEmpty()) { veroeffentlichen(false, 0, 0, false); return }
+        if (offen.isEmpty()) { publishProgress(false, 0, 0, false); return }
         val platz = Semaphore(3)
         var geladen = 0
         var gesperrt = false
@@ -121,10 +121,10 @@ object EtfProdukteLauf {
                 if (a.code in 200..299) profile[s] = EtfProdukte.Gespeichert(s, jetzt, a.profil ?: EtfProdukte.Profil(null, null, null, null, null, null, null))
             }
             geladen += teil.size
-            withContext(Dispatchers.IO) { runCatching { datei(state).schreiben(EtfProdukte.speichern(profile.values).toByteArray(Charsets.UTF_8)) } }
-            veroeffentlichen(true, geladen, offen.size, gesperrt)
+            withContext(Dispatchers.IO) { runCatching { fileOf(state).writeOut(EtfProdukte.persist(profile.values).toByteArray(Charsets.UTF_8)) } }
+            publishProgress(true, geladen, offen.size, gesperrt)
             if (gesperrt) break
         }
-        veroeffentlichen(false, geladen, offen.size, gesperrt)
+        publishProgress(false, geladen, offen.size, gesperrt)
     }
 }

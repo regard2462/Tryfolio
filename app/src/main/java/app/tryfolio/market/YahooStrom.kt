@@ -38,14 +38,14 @@ object YahooStrom {
 
     // Symbols of a subscription: provider symbol (as it is called at Yahoo) and the app's symbols for it
     // (secondary listing and alias can point to the same provider symbol)
-    fun auswaehlen(
+    fun selectItems(
         offen: List<String>, depot: List<String>, merkliste: List<String>,
         abbilden: (String) -> String? = { it }, max: Int = MAX_SYMBOLE,
     ): FinnhubStrom.Abos {
         val anbieter = LinkedHashSet<String>()
         val zuordnung = LinkedHashMap<String, MutableList<String>>()
         for (k in offen.asReversed() + depot + merkliste) {
-            if (k.isBlank() || Symbols.istAnleihe(k) || KursQuellen.istExtern(k)) continue
+            if (k.isBlank() || Symbols.isBondSymbol(k) || KursQuellen.isExternalSymbol(k)) continue
             if (Symbols.typeOf(k) == AssetType.BOND) continue
             val a = abbilden(k)?.takeIf { it.isNotBlank() } ?: continue
             if (a !in anbieter) {
@@ -59,14 +59,14 @@ object YahooStrom {
     }
 
     // What to subscribe and unsubscribe when the state changes from alt to neu
-    fun abgleich(alt: Collection<String>, neu: Collection<String>): Pair<List<String>, List<String>> =
+    fun matchUp(alt: Collection<String>, neu: Collection<String>): Pair<List<String>, List<String>> =
         neu.filter { it !in alt } to alt.filter { it !in neu }
 
-    private fun listeText(art: String, symbole: Collection<String>): String =
+    private fun subscriptionListText(art: String, symbole: Collection<String>): String =
         "{\"$art\":" + JsonArray(symbole.map { JsonPrimitive(it) }).toString() + "}"
 
-    fun abonnieren(symbole: Collection<String>): String = listeText("subscribe", symbole)
-    fun abbestellen(symbole: Collection<String>): String = listeText("unsubscribe", symbole)
+    fun subscribeMessage(symbole: Collection<String>): String = subscriptionListText("subscribe", symbole)
+    fun unsubscribeMessage(symbole: Collection<String>): String = subscriptionListText("unsubscribe", symbole)
 
     // ------------------------------------------------------------ Reading
 
@@ -78,17 +78,17 @@ object YahooStrom {
 
     // Envelope: {"type":"pricing","message":"<Base64 of a Protobuf record>"}; null if there is nothing readable in it
     @OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
-    fun lesen(text: String?): Preis? {
+    fun readFrom(text: String?): Preis? {
         val o = text?.let { runCatching { json.parseToJsonElement(it) as? JsonObject }.getOrNull() } ?: return null
         val m = (o["message"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
         val roh = runCatching { kotlin.io.encoding.Base64.Mime.decode(m) }.getOrNull() ?: return null
-        return satz(roh)
+        return sentenceOrRate(roh)
     }
 
     // Protobuf wire format: per field a key (field number * 8 + type), type 0 varint, 1 fixed 8 bytes, 2 length and content,
     // 5 fixed 4 bytes (little endian). Read are: 1 symbol, 2 price (float), 3 time (sint64), 4 currency, 5 exchange,
     // 7 session, 9 daily volume (sint64). Everything else is skipped. Without symbol, price > 0 and time the result is null.
-    fun satz(b: ByteArray): Preis? {
+    fun sentenceOrRate(b: ByteArray): Preis? {
         var p = 0
         var symbol = ""; var preis = Double.NaN; var zeit = 0L; var waehrung = ""; var boerse = ""; var sitzung = -1; var volumen = 0L
         fun varint(): Long? {
@@ -101,13 +101,13 @@ object YahooStrom {
             }
             return null
         }
-        fun zickzack(v: Long): Long = (v ushr 1) xor -(v and 1L)
+        fun decodeZigzag(v: Long): Long = (v ushr 1) xor -(v and 1L)
         while (p < b.size) {
             val schluessel = varint() ?: return null
             val feld = (schluessel ushr 3).toInt()
             when ((schluessel and 7L).toInt()) {
                 0 -> { val v = varint() ?: return null
-                    when (feld) { 3 -> zeit = zickzack(v); 7 -> sitzung = v.toInt(); 9 -> volumen = zickzack(v) } }
+                    when (feld) { 3 -> zeit = decodeZigzag(v); 7 -> sitzung = v.toInt(); 9 -> volumen = decodeZigzag(v) } }
                 1 -> { if (p + 8 > b.size) return null; p += 8 }
                 2 -> {
                     val n = varint()?.toInt() ?: return null
@@ -135,23 +135,23 @@ object YahooStrom {
     }
 
     // Price as a trade of the shared throttle; null if not the regular session
-    fun alsHandel(p: Preis, appSymbol: String): FinnhubStrom.Handel? =
+    fun toTrade(p: Preis, appSymbol: String): FinnhubStrom.Handel? =
         if (p.sitzung != REGULAER) null else FinnhubStrom.Handel(appSymbol, p.preis, p.zeit, p.volumen.toDouble())
 
     // Pause before attempt number versuch (0 = first retry): 2, 5, 15, 60 seconds, then it stays at 60
-    fun pauseMs(versuch: Int): Long = PAUSEN_MS[versuch.coerceIn(0, PAUSEN_MS.size - 1)]
+    fun pauseMillisFor(versuch: Int): Long = PAUSEN_MS[versuch.coerceIn(0, PAUSEN_MS.size - 1)]
 
     // Status after which there is no retry: rejection (401, 403) or limit (429); the switch stays until it is switched off and
     // on again or the app restarts
-    fun aufgeben(status: Int?): Boolean = status == 401 || status == 403 || status == 429
+    fun shouldGiveUp(status: Int?): Boolean = status == 401 || status == 403 || status == 429
 
     // Should the connection be up? Switch on, app in the foreground, at least one symbol visible
-    fun soll(an: Boolean, vordergrund: Boolean, abos: FinnhubStrom.Abos): Boolean = an && vordergrund && !abos.leer
+    fun isWanted(an: Boolean, vordergrund: Boolean, abos: FinnhubStrom.Abos): Boolean = an && vordergrund && !abos.leer
 
     // Quote with the price of the stream (in the quote's trading currency) and its time; daily values stay. The
     // conversion factor to euros comes from the quote itself (trading currency per euro = nativePrice / price). null if the price does not apply:
     // not newer than the quote, quote without a price, different currency or outlier.
-    fun anwenden(q: Quote, preis: Double, zeitMs: Long, jetzt: Long, waehrung: String = ""): Quote? {
+    fun applyTo(q: Quote, preis: Double, zeitMs: Long, jetzt: Long, waehrung: String = ""): Quote? {
         if (!preis.isFinite() || preis <= 0 || zeitMs <= 0 || zeitMs <= q.marketTime) return null
         if (q.price <= 0 || q.nativePrice <= 0) return null
         if (waehrung.isNotBlank() && !waehrung.equals(q.nativeCurrency, true)) return null

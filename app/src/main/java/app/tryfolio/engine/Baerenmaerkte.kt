@@ -27,5 +27,5 @@ object Baerenmaerkte {
     }
 
     // Days as full months (commercially rounded, at least 1)
-    fun monate(tage: Int): Int = Math.round(tage / 30.4375).toInt().coerceAtLeast(1)
+    fun monthsOf(tage: Int): Int = Math.round(tage / 30.4375).toInt().coerceAtLeast(1)
 }

@@ -10,12 +10,12 @@ object ZeilenLayout {
 
     // laengstesWort: width of the longest indivisible word of the label. If the label wraps, it must fit next to the
     // value, otherwise it would be split mid-word; then the value is placed below the label.
-    fun art(bezeichnung: Int, wert: Int, breite: Int, abstand: Int, laengstesWort: Int = 0): Art = when {
+    fun kindFor(bezeichnung: Int, wert: Int, breite: Int, abstand: Int, laengstesWort: Int = 0): Art = when {
         bezeichnung + abstand + wert <= breite -> Art.NEBEN
         wert + abstand + maxOf(laengstesWort, minOf(bezeichnung, (breite * BEZEICHNUNG_MIN).toInt())) <= breite -> Art.BEZEICHNUNG_BRICHT
         else -> Art.WERT_DARUNTER
     }
 
     // The value is on the right next to the label
-    fun wertRechts(bezeichnung: Int, wert: Int, breite: Int, abstand: Int): Boolean = art(bezeichnung, wert, breite, abstand) != Art.WERT_DARUNTER
+    fun isValueOnRight(bezeichnung: Int, wert: Int, breite: Int, abstand: Int): Boolean = kindFor(bezeichnung, wert, breite, abstand) != Art.WERT_DARUNTER
 }

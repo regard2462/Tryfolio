@@ -16,10 +16,10 @@ internal object Widerspruch081Texte {
 
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, *w)
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     // Sentence on the special situation at the top of the assessments block; unterMedian as a fully formatted percentage.
-    fun sondersatz(deutsch: Boolean, s: Widerspruch.Sonder, unterMedian: String): String {
+    fun specialSentence(deutsch: Boolean, s: Widerspruch.Sonder, unterMedian: String): String {
         val grund = when {
             s.abschreibungen -> text(deutsch, "s.abschr")
             s.betriebsgewinn -> text(deutsch, "s.betrieb")

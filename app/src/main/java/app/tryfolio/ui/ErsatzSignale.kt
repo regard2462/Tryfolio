@@ -35,93 +35,93 @@ import kotlin.math.abs
 
 @Composable
 // onEngpass: tap on a bottleneck of the overview (id); without effect for now, the caller connects the bottleneck sheet.
-internal fun ErsatzSignaleAbschnitt(state: AppState, oeffnen: (String) -> Unit = {}, onEngpass: (String) -> Unit = {}) {
+internal fun FallbackSignalsSection(state: AppState, oeffnen: (String) -> Unit = {}, onEngpass: (String) -> Unit = {}) {
     var signale by remember { mutableStateOf<Map<String, Ersatzquellen.Signal>?>(null) }
-    LaunchedEffect(Unit) { signale = state.ersatzSignale() }
+    LaunchedEffect(Unit) { signale = state.fallbackSignals() }
     // Container freight, US railroads and semiconductor revenues from the further sources (5.92, ui/WeitereQuellen.kt)
     var weitere by remember { mutableStateOf<AppState.WeitereSignale?>(null) }
-    LaunchedEffect(Unit) { weitere = runCatching { state.weitereSignale() }.getOrNull() }
+    LaunchedEffect(Unit) { weitere = runCatching { state.moreSignals() }.getOrNull() }
     // Priced in? (5.94) only after the signals, the estimate loads long series
     var preis by remember { mutableStateOf<Map<String, app.tryfolio.engine.Fruehindikatoren.ImPreis>>(emptyMap()) }
     LaunchedEffect(signale != null) {
-        if (signale != null) preis = runCatching { state.fruehImPreis(app.tryfolio.engine.Fruehindikatoren.ERSATZ_MARKT.keys) }.getOrNull().orEmpty()
+        if (signale != null) preis = runCatching { state.earlyPricedIn(app.tryfolio.engine.Fruehindikatoren.ERSATZ_MARKT.keys) }.getOrNull().orEmpty()
     }
     val s = signale.orEmpty()
     val w = weitere?.takeIf { it.wci != null || it.bahn != null || it.halbleiter != null }
     // Without data the section is omitted, the early signals above already show „wird geladen“ (loading)
     if (s.isEmpty() && w == null) return
     Column(Modifier.fillMaxWidth()) {
-        MarktInfoKopf(S.ersTitel, S.ersInfo)
+        MarketInfoHeader(S.ersTitel, S.ersInfo)
         var offen by remember { mutableStateOf<String?>(null) }
         for (k in Ersatzquellen.SIGNALE) {
             val x = s[k] ?: continue
-            ErsatzZeile(x, offen == k) { offen = if (offen == k) null else k }
-            preis[k]?.let { ImPreisZeile(it, null, state = state) }
+            FallbackSignalRow(x, offen == k) { offen = if (offen == k) null else k }
+            preis[k]?.let { PricedInRow(it, null, state = state) }
         }
-        if (w != null) WeitereSignalZeilen(w)
-        EngpassUebersicht(state, oeffnen, onEngpass)
-        FrachtBrowserLinks()
+        if (w != null) MoreSignalRows(w)
+        BottleneckOverview(state, oeffnen, onEngpass)
+        FreightBrowserLinks()
     }
 }
 
 // One line: traffic light, name with value in the title line (GSCPI or change versus the same month last year), sentence. Expanded:
 // as-of date, previous month and explanation.
 @Composable
-private fun ErsatzZeile(x: Ersatzquellen.Signal, auf: Boolean, onClick: () -> Unit) {
+private fun FallbackSignalRow(x: Ersatzquellen.Signal, auf: Boolean, onClick: () -> Unit) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     val gscpi = x.schluessel == Ersatzquellen.LIEFERKETTEN
     Column(Modifier.fillMaxWidth().clickable(onClick = onClick).animateContentSize().padding(horizontal = 20.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.Top) {
-            AmpelPunkt(fwAmpelZeichen(x.ampel), fwAmpelFarbe(x.ampel))
+            TrafficLightDot(earlyWarningLightSymbol(x.ampel), earlyWarningLightColor(x.ampel))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                NameUndWert(S.ersName(x.schluessel), if (gscpi) ersVorzeichen(x.wert, 2) else x.jahr?.let { Fmt.signedPct(it, 1) } ?: "")
-                Text(S.ersSatz(x.schluessel, x.ampel.ordinal), style = MaterialTheme.typography.bodySmall, color = grau)
-                TendenzZeile(app.tryfolio.engine.Tendenz.ersatz(x.schluessel, x.ampel), Modifier.padding(top = 2.dp), ausblickStaerke(x.schluessel))
+                NameAndValue(S.ersName(x.schluessel), if (gscpi) fallbackSignedNumber(x.wert, 2) else x.jahr?.let { Fmt.signedPct(it, 1) } ?: "")
+                Text(S.ersSentence(x.schluessel, x.ampel.ordinal), style = MaterialTheme.typography.bodySmall, color = grau)
+                TendencyRow(app.tryfolio.engine.Tendenz.fallbackFor(x.schluessel, x.ampel), Modifier.padding(top = 2.dp), outlookStrength(x.schluessel))
             }
         }
         if (auf) {
             val zeile = listOfNotNull(
-                if (gscpi) x.jahr?.let { S.ersVorjahr(ersVorzeichen(it, 2)) } else null,
-                S.ersStand(ersMonat(x.stand)),
+                if (gscpi) x.jahr?.let { S.ersPriorYear(fallbackSignedNumber(it, 2)) } else null,
+                S.ersAsOf(fallbackMonthText(x.stand)),
             )
-            PunktText(zeile.joinToString("  "), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 28.dp, top = 6.dp), color = androidx.compose.ui.graphics.Color.Unspecified)
-            StichpunktText(S.ersErklaerung(x.schluessel), style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(start = 28.dp, top = 4.dp))
+            DotSeparatedText(zeile.joinToString("  "), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 28.dp, top = 6.dp), color = androidx.compose.ui.graphics.Color.Unspecified)
+            BulletText(S.ersExplanation(x.schluessel), style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(start = 28.dp, top = 4.dp))
         }
     }
 }
 
 // Signed number (true minus sign).
-internal fun ersVorzeichen(v: Double, stellen: Int): String =
+internal fun fallbackSignedNumber(v: Double, stellen: Int): String =
     (if (v > 0) "+" else if (v < 0) "−" else "±") + Fmt.num(abs(v), stellen)
 
 // Month and year of a day since 1970, such as „September 2026“.
-internal fun ersMonat(tag: Long): String =
+internal fun fallbackMonthText(tag: Long): String =
     LocalDate.ofEpochDay(tag).format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", I18n.locale))
 
 // Texts of the measures in the bubble detector: CAPE and margin debt from ersBl*, the others from bl*.
-internal fun blNameAlle(k: String): String = S.ersBlName(k) ?: S.blName(k)
+internal fun bubbleNameAll(k: String): String = S.ersBlName(k) ?: S.blName(k)
 
-internal fun blLageAlle(k: String, ampel: Int): String = S.ersBlLage(k, ampel) ?: S.blLage(k, ampel)
+internal fun bubbleSituationAll(k: String, ampel: Int): String = S.ersBlSituation(k, ampel) ?: S.blSituation(k, ampel)
 
 // [Engpaesse] Small overview in the outlook: the disrupted bottlenecks of maritime trade (same rule as in the situation view) with the
 // change in transits versus the previous year, each as a bar from the center outwards in the colors of the globe scale. If
 // none is disrupted, that is stated in one line. A tap on a line reports the id to onEngpass. Without data (never
 // loaded yet and no network) the section is missing.
 @Composable
-private fun EngpassUebersicht(state: AppState, oeffnen: (String) -> Unit, onEngpass: (String) -> Unit) {
+private fun BottleneckOverview(state: AppState, oeffnen: (String) -> Unit, onEngpass: (String) -> Unit) {
     var stand by remember { mutableStateOf<app.tryfolio.engine.Engpaesse.Uebersicht?>(null) }
     LaunchedEffect(Unit) {
-        stand = state.engpassGespeichert()
-        stand = runCatching { state.engpassUebersicht() }.getOrNull() ?: stand
+        stand = state.storedChokepoints()
+        stand = runCatching { state.chokepointOverview() }.getOrNull() ?: stand
     }
     val u = stand ?: return
-    val liste = remember(u) { app.tryfolio.engine.Engpaesse.gestoerte(u) }
+    val liste = remember(u) { app.tryfolio.engine.Engpaesse.disruptedChokepoints(u) }
     val signal = LocalSignal.current
     Column(Modifier.fillMaxWidth()) {
-        Zwischenkopf(S.engUebersichtTitel)
+        IntermediateHeading(S.engUebersichtTitel)
         Text(
-            S.engUebersichtUnter(Fmt.date(u.tag * 86_400_000L + 43_200_000L)), style = MaterialTheme.typography.labelSmall,
+            S.engOverviewSubtitle(Fmt.date(u.tag * 86_400_000L + 43_200_000L)), style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp),
         )
         if (liste.isEmpty()) Text(
@@ -131,8 +131,8 @@ private fun EngpassUebersicht(state: AppState, oeffnen: (String) -> Unit, onEngp
         for ((s, lage) in liste) {
             val abw = lage.abw ?: continue
             Column(Modifier.fillMaxWidth().clickable { onEngpass(s.id) }.padding(horizontal = 20.dp, vertical = 8.dp)) {
-                NameUndWert(S.engName(s.id), Fmt.signedPct(abw, 0))
-                EngpassBalken(abw, androidx.compose.ui.graphics.Color(app.tryfolio.engine.GlobusFarbe.engpass(abw, signal.up.toArgb(), signal.down.toArgb())), Modifier.padding(top = 6.dp))
+                NameAndValue(S.engName(s.id), Fmt.signedPct(abw, 0))
+                BottleneckBar(abw, androidx.compose.ui.graphics.Color(app.tryfolio.engine.GlobusFarbe.bottleneckColor(abw, signal.up.toArgb(), signal.down.toArgb())), Modifier.padding(top = 6.dp))
             }
         }
         Text(
@@ -145,7 +145,7 @@ private fun EngpassUebersicht(state: AppState, oeffnen: (String) -> Unit, onEngp
 // Change as a bar from the center outwards, full at -100 % or +100 %, so that -54 % and -100 % have different lengths.
 // Rounded only at the outer end, straight at the center.
 @Composable
-internal fun EngpassBalken(abw: Double, farbe: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier) {
+internal fun BottleneckBar(abw: Double, farbe: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier) {
     val bahn = MaterialTheme.colorScheme.surfaceContainerHighest
     val mitteStrich = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
     androidx.compose.foundation.Canvas(modifier.fillMaxWidth().height(6.dp)) {

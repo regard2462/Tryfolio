@@ -19,43 +19,43 @@ class Fassung084TiKorruptionTest {
     private fun asset(name: String): File =
         listOf("src/main/assets/$name", "../app/src/main/assets/$name").map { File(it) }.first { it.exists() }
 
-    private fun repoDatei(name: String): File = listOf(File(name), File("../$name")).first { it.exists() }
+    private fun repoFile(name: String): File = listOf(File(name), File("../$name")).first { it.exists() }
 
-    private fun laenderCodes(): Set<String> =
+    private fun countryCodes(): Set<String> =
         Json.parseToJsonElement(asset("globus/laender.json").readText(Charsets.UTF_8)).jsonObject.getValue("c").jsonArray
             .map { ((it as JsonArray)[1] as JsonPrimitive).content }.toSet()
 
     private val hauptRang = """{"stand":"2026-11-12","i":{"hdi":{"AAA":[2023,0.9]}},"hdiAb":2021,"hdi":{}}"""
 
-    @Test fun rangKommtAusDerDateiUndWirdNichtGezaehlt() {
+    @Test fun rankComesFromFileAndIsNotCounted() {
         // deliberately a rank that own counting would never have produced: it must appear unchanged
         val ti = """{"stand":"2026-02-10","i":{"korr":{"AAA":[2025,89,1],"BBB":[2025,40,7],"CCC":[2025,40,7],"DDD":[2025,8,181]}}}"""
-        val d = Ranglisten.lesen(hauptRang, null, ti)!!
+        val d = Ranglisten.readFrom(hauptRang, null, ti)!!
         val k = Ranglisten.Index.KORRUPTION
-        assertEquals(1, Ranglisten.platz(d, k, "AAA")!!.rang)
-        assertEquals(7, Ranglisten.platz(d, k, "BBB")!!.rang)
-        assertEquals(7, Ranglisten.platz(d, k, "CCC")!!.rang)
-        assertEquals(181, Ranglisten.platz(d, k, "DDD")!!.rang)
-        assertEquals(4, Ranglisten.platz(d, k, "DDD")!!.von)
-        assertEquals(40.0, Ranglisten.platz(d, k, "BBB")!!.wert.wert, 0.0)
+        assertEquals(1, Ranglisten.placeFor(d, k, "AAA")!!.rang)
+        assertEquals(7, Ranglisten.placeFor(d, k, "BBB")!!.rang)
+        assertEquals(7, Ranglisten.placeFor(d, k, "CCC")!!.rang)
+        assertEquals(181, Ranglisten.placeFor(d, k, "DDD")!!.rang)
+        assertEquals(4, Ranglisten.placeFor(d, k, "DDD")!!.von)
+        assertEquals(40.0, Ranglisten.placeFor(d, k, "BBB")!!.wert.wert, 0.0)
         assertEquals(0, k.stellen)
         assertEquals(k, Ranglisten.Index.entries.last())
     }
 
-    @Test fun ohneRangInDerDateiBleibtDieZaehlungDerAnderenIndizes() {
+    @Test fun countingOfOtherIndicesStaysWithoutRankInFile() {
         val wipo = """{"i":{"innov":{"AAA":[2025,60.0],"BBB":[2025,45.5],"CCC":[2025,45.5]}}}"""
-        val d = Ranglisten.lesen(hauptRang, wipo)!!
+        val d = Ranglisten.readFrom(hauptRang, wipo)!!
         assertNull(d.indizes.getValue(Ranglisten.Index.INNOVATION).getValue("AAA").rang)
-        assertEquals(2, Ranglisten.platz(d, Ranglisten.Index.INNOVATION, "CCC")!!.rang)
+        assertEquals(2, Ranglisten.placeFor(d, Ranglisten.Index.INNOVATION, "CCC")!!.rang)
     }
 
-    @Test fun kaputterRangVerwirftNurDieZusatzdatei() {
+    @Test fun brokenRankDiscardsOnlyExtraFile() {
         for (r in listOf("0", "-3", "\"x\"", "1.5", "null")) {
             val ti = """{"i":{"korr":{"AAA":[2025,89,$r]}}}"""
-            val d = Ranglisten.lesen(hauptRang, ti)
+            val d = Ranglisten.readFrom(hauptRang, ti)
             assertNotNull(r, d)
-            assertNull(r, Ranglisten.platz(d!!, Ranglisten.Index.KORRUPTION, "AAA"))
-            assertEquals(1, Ranglisten.platz(d, Ranglisten.Index.HDI, "AAA")!!.rang)
+            assertNull(r, Ranglisten.placeFor(d!!, Ranglisten.Index.KORRUPTION, "AAA"))
+            assertEquals(1, Ranglisten.placeFor(d, Ranglisten.Index.HDI, "AAA")!!.rang)
         }
     }
 
@@ -89,54 +89,54 @@ class Fassung084TiKorruptionTest {
 
     private val kopf = listOf("Country / Territory", "ISO3", "Region", "CPI 2025 score", "Rank")
 
-    @Test fun laufzeitDateiUebernimmtPunkteUndRangUnveraendert() {
+    @Test fun runtimeFileTakesPointsAndRankUnchanged() {
         val x = xlsx(
             listOf("Corruption Perceptions Index 2025: Global results"), listOf(), kopf,
             listOf("Denmark", "DNK", "WE/EU", "89", "1"), listOf("Finland", "FIN", "WE/EU", "88", "2"),
             listOf("Norway", "NOR", "WE/EU", "81", "4"), listOf("New Zealand", "NZL", "AP", "81", "4"),
             listOf("Somalia", "SOM", "SSA", "9", "181"), listOf("South Sudan", "SSD", "SSA", "9", "181"),
         )
-        val text = app.tryfolio.market.TiKorruptionAbruf.ausXlsx(x, 2025, "2026-12-01", minLaender = 5)!!
-        val d = Ranglisten.lesen(asset(Ranglisten.DATEI).readText(Charsets.UTF_8), null, text)!!
+        val text = app.tryfolio.market.TiKorruptionAbruf.convertXlsx(x, 2025, "2026-12-01", minLaender = 5)!!
+        val d = Ranglisten.readFrom(asset(Ranglisten.DATEI).readText(Charsets.UTF_8), null, text)!!
         val alle = d.indizes.getValue(Ranglisten.Index.KORRUPTION)
         assertEquals(6, alle.size)
         assertEquals(89.0, alle.getValue("DNK").wert, 0.0)
-        assertEquals(1, Ranglisten.platz(d, Ranglisten.Index.KORRUPTION, "DNK")!!.rang)
+        assertEquals(1, Ranglisten.placeFor(d, Ranglisten.Index.KORRUPTION, "DNK")!!.rang)
         // same score, same rank as stated by the source (no own counting)
-        assertEquals(4, Ranglisten.platz(d, Ranglisten.Index.KORRUPTION, "NOR")!!.rang)
-        assertEquals(4, Ranglisten.platz(d, Ranglisten.Index.KORRUPTION, "NZL")!!.rang)
-        assertEquals(181, Ranglisten.platz(d, Ranglisten.Index.KORRUPTION, "SSD")!!.rang)
+        assertEquals(4, Ranglisten.placeFor(d, Ranglisten.Index.KORRUPTION, "NOR")!!.rang)
+        assertEquals(4, Ranglisten.placeFor(d, Ranglisten.Index.KORRUPTION, "NZL")!!.rang)
+        assertEquals(181, Ranglisten.placeFor(d, Ranglisten.Index.KORRUPTION, "SSD")!!.rang)
         assertTrue(alle.values.all { it.jahr == 2025 })
         assertTrue(text.contains("CC BY-ND 4.0"))
     }
 
-    @Test fun laufzeitDateiVerwirftFalscheDateien() {
+    @Test fun runtimeFileRejectsWrongFiles() {
         val zuWenig = xlsx(kopf, listOf("Denmark", "DNK", "WE/EU", "89", "1"))
-        assertNull(app.tryfolio.market.TiKorruptionAbruf.ausXlsx(zuWenig, 2025, "2026-12-01"))
+        assertNull(app.tryfolio.market.TiKorruptionAbruf.convertXlsx(zuWenig, 2025, "2026-12-01"))
         // different year: sheet CPI2026 is missing
-        assertNull(app.tryfolio.market.TiKorruptionAbruf.ausXlsx(zuWenig, 2026, "2026-12-01", minLaender = 1))
+        assertNull(app.tryfolio.market.TiKorruptionAbruf.convertXlsx(zuWenig, 2026, "2026-12-01", minLaender = 1))
         // scores outside 0 to 100 or fractional and rank 0 do not count
         val schlecht = xlsx(kopf, listOf("A", "AAA", "X", "101", "1"), listOf("B", "BBB", "X", "50.5", "2"), listOf("C", "CCC", "X", "50", "0"))
-        assertNull(app.tryfolio.market.TiKorruptionAbruf.ausXlsx(schlecht, 2025, "2026-12-01", minLaender = 1))
-        assertNull(app.tryfolio.market.TiKorruptionAbruf.ausXlsx(byteArrayOf(1, 2, 3), 2025, "2026-12-01", minLaender = 1))
+        assertNull(app.tryfolio.market.TiKorruptionAbruf.convertXlsx(schlecht, 2025, "2026-12-01", minLaender = 1))
+        assertNull(app.tryfolio.market.TiKorruptionAbruf.convertXlsx(byteArrayOf(1, 2, 3), 2025, "2026-12-01", minLaender = 1))
     }
 
-    @Test fun adresseStehtAufDerSeiteDerAusgabe() {
+    @Test fun urlIsOnTheEditionPage() {
         val html = """<a href="https://images.transparencycdn.org/images/CPI2025_Results.xlsx">XLSX</a> <a href="https://images.transparencycdn.org/images/CPI2024_Results.xlsx">alt</a>"""
-        assertEquals("https://images.transparencycdn.org/images/CPI2025_Results.xlsx", app.tryfolio.market.TiKorruptionAbruf.adresse(html, 2025))
-        assertNull(app.tryfolio.market.TiKorruptionAbruf.adresse(html, 2026))
+        assertEquals("https://images.transparencycdn.org/images/CPI2025_Results.xlsx", app.tryfolio.market.TiKorruptionAbruf.addressFrom(html, 2025))
+        assertNull(app.tryfolio.market.TiKorruptionAbruf.addressFrom(html, 2026))
     }
 
-    @Test fun dateiWirdNichtMehrMitgeliefert() {
+    @Test fun fileIsNoLongerBundled() {
         val n = "globus/ranglisten-ti.json"
-        assertFalse(n in Alter.dateien())
+        assertFalse(n in Alter.listedFiles())
         assertFalse(Datenbuendel.SCHEMA.containsKey(n))
         assertFalse(File(asset("globus/laender.json").parentFile, "ranglisten-ti.json").exists())
-        assertFalse(repoDatei("tools/daten/dateien.json").readText(Charsets.UTF_8).contains(n))
+        assertFalse(repoFile("tools/daten/dateien.json").readText(Charsets.UTF_8).contains(n))
         assertEquals(listOf("globus/ranglisten-wipo.json"), Ranglisten.ZUSATZ)
     }
 
-    @Test fun texteNennenQuelleUndLizenz() {
+    @Test fun textsNameSourceAndLicense() {
         for (deutsch in listOf(true, false)) {
             for (k in listOf("korr.name", "korr.kurz", "korr.info", "quelle.ti", "quelle.tiLizenz")) {
                 val t = LaenderIndizes084Texte.text(deutsch, k, "2025")
@@ -150,8 +150,8 @@ class Fassung084TiKorruptionTest {
         }
     }
 
-    @Test fun nennungInDerQuellenlisteUndImQuellenAnhang() {
-        val notice = repoDatei("NOTICE").readText(Charsets.UTF_8).replace(Regex("\\s+"), " ")
+    @Test fun mentionInTheSourceListAndAppendix() {
+        val notice = repoFile("NOTICE").readText(Charsets.UTF_8).replace(Regex("\\s+"), " ")
         assertTrue(notice.contains("Transparency International, Corruption Perceptions Index (https://www.transparency.org/en/cpi/), licensed"))
         assertTrue(notice.contains("Creative Commons Attribution-NoDerivatives 4.0 International license (https://creativecommons.org/licenses/by-nd/4.0/)"))
         assertTrue(notice.contains("fetches at runtime"))

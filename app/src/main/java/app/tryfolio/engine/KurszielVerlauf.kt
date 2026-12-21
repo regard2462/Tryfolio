@@ -18,23 +18,23 @@ object KurszielVerlauf {
     private const val TAG_MS = 86_400_000L
 
     // Key of a house: entry of the list, otherwise the cleaned name
-    fun hausSchluessel(name: String): String = HausListe.finde(name)?.name ?: AnalystenHalter.kern(name).ifBlank { name.trim().lowercase() }
+    fun houseKeys(name: String): String = HausListe.findMatch(name)?.name ?: AnalystenHalter.coreOf(name).ifBlank { name.trim().lowercase() }
 
     // Display name of a house: entry of the list, otherwise the source's name
-    fun hausName(name: String): String = HausListe.finde(name)?.name ?: name.trim()
+    fun researchHouseName(name: String): String = HausListe.findMatch(name)?.name ?: name.trim()
 
-    private fun endeMs(tag: LocalDate): Long = tag.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+    private fun periodEndMs(tag: LocalDate): Long = tag.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
 
     // Reference date: today at 0, otherwise the end of the month that lies this many months back.
-    private fun stichtag(heute: LocalDate, m: Int): LocalDate =
+    private fun referenceDay(heute: LocalDate, m: Int): LocalDate =
         if (m == 0) heute else heute.minusMonths(m.toLong()).let { it.withDayOfMonth(it.lengthOfMonth()) }
 
-    fun staende(urteile: List<Urteil>, heute: LocalDate, versatz: List<Int> = VERSATZ): List<Stand> {
+    fun cumulativeLevels(urteile: List<Urteil>, heute: LocalDate, versatz: List<Int> = VERSATZ): List<Stand> {
         val mitZiel = urteile.filter { it.ziel > 0 && it.zeit > 0 }
         if (mitZiel.isEmpty()) return emptyList()
-        val jeHaus = mitZiel.groupBy { hausSchluessel(it.haus) }
+        val jeHaus = mitZiel.groupBy { houseKeys(it.haus) }
         return versatz.mapNotNull { m ->
-            val ende = endeMs(stichtag(heute, m))
+            val ende = periodEndMs(referenceDay(heute, m))
             val ziele = jeHaus.values.mapNotNull { l ->
                 l.filter { it.zeit < ende && it.zeit >= ende - ALTER_TAGE * TAG_MS }.maxByOrNull { it.zeit }?.ziel
             }
@@ -43,8 +43,8 @@ object KurszielVerlauf {
     }
 
     // Ratings per house, the house with the most recent rating first, per house the newest first.
-    fun nachHaus(urteile: List<Urteil>): List<Pair<String, List<Urteil>>> =
-        urteile.filter { it.haus.isNotBlank() }.groupBy { hausSchluessel(it.haus) }.values
-            .map { l -> hausName(l.first().haus) to l.sortedByDescending { it.zeit } }
+    fun ratingsByFirm(urteile: List<Urteil>): List<Pair<String, List<Urteil>>> =
+        urteile.filter { it.haus.isNotBlank() }.groupBy { houseKeys(it.haus) }.values
+            .map { l -> researchHouseName(l.first().haus) to l.sortedByDescending { it.zeit } }
             .sortedByDescending { it.second.first().zeit }
 }

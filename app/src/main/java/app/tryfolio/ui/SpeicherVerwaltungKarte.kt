@@ -28,14 +28,14 @@ import app.tryfolio.engine.SpeicherVerwaltung085
 import app.tryfolio.i18n.Ausbau085Texte
 import app.tryfolio.i18n.I18n
 import app.tryfolio.i18n.S
-import app.tryfolio.speicherLeeren085
-import app.tryfolio.speicherStand085
+import app.tryfolio.clearStorage085
+import app.tryfolio.storageUsage085
 import kotlinx.coroutines.launch
 
 // Section in Profil -> Erweitert: storage and cache management, Wi-Fi-only option for large fetches
 // as well as percent mode (portfolio shares instead of money amounts) and multiple portfolios.
 @Composable
-internal fun SpeicherUndOptionenAbschnitt(
+internal fun StorageAndOptionsSection(
     state: AppState,
     onDepotsOeffnen: () -> Unit,
 ) {
@@ -48,7 +48,7 @@ internal fun SpeicherUndOptionenAbschnitt(
     var frage by remember { mutableStateOf<Pair<SpeicherVerwaltung085.Kategorie?, Long>?>(null) }
 
     LaunchedEffect(Unit) {
-        staende = state.speicherStand085()
+        staende = state.storageUsage085()
     }
 
     // Multiple portfolios + percent mode
@@ -57,7 +57,7 @@ internal fun SpeicherUndOptionenAbschnitt(
         ?: Ausbau085Texte.t("depot.haupt")
     NavRow(Ausbau085Texte.t("depot.wechseln"), "$aktivesName (${verzeichnis.eintraege.size})") { onDepotsOeffnen() }
 
-    SchalterZeile085(
+    ToggleRow085(
         titel = Ausbau085Texte.t("prozent.titel"),
         untertitel = Ausbau085Texte.t("prozent.untertitel"),
         an = settings.prozentModus,
@@ -65,14 +65,14 @@ internal fun SpeicherUndOptionenAbschnitt(
 
     // Storage and fetches
     SectionHeader(Ausbau085Texte.t("speicher.titel"))
-    SchalterZeile085(
+    ToggleRow085(
         titel = Ausbau085Texte.t("speicher.wlanTitel"),
         untertitel = Ausbau085Texte.t("speicher.wlanUnter"),
         an = settings.nurWlan,
     ) { an -> scope.launch { state.settings.update { it.copy(nurWlan = an) } } }
 
     val gesamtBytes = staende.sumOf { it.bytes }
-    KeyValueRow(Ausbau085Texte.t("speicher.gesamt"), SpeicherVerwaltung085.formatGroesse(gesamtBytes, deutsch))
+    KeyValueRow(Ausbau085Texte.t("speicher.gesamt"), SpeicherVerwaltung085.formatFileSize(gesamtBytes, deutsch))
 
     for (s in staende) {
         if (s.dateien == 0 && s.bytes == 0L) continue
@@ -83,7 +83,7 @@ internal fun SpeicherUndOptionenAbschnitt(
             Column(Modifier.weight(1f)) {
                 Text(Ausbau085Texte.t("speicher.kat.${s.kategorie.schluessel}"), style = MaterialTheme.typography.bodyMedium)
                 Text(
-                    "${SpeicherVerwaltung085.formatGroesse(s.bytes, deutsch)}  ${Ausbau085Texte.t("speicher.dateien", s.dateien)}",
+                    "${SpeicherVerwaltung085.formatFileSize(s.bytes, deutsch)}  ${Ausbau085Texte.t("speicher.dateien", s.dateien)}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -105,14 +105,14 @@ internal fun SpeicherUndOptionenAbschnitt(
             onDismissRequest = { frage = null },
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
             title = { Text(Ausbau085Texte.t("speicher.frageTitel")) },
-            text = { Text(Ausbau085Texte.t(if (kat == SpeicherVerwaltung085.Kategorie.AUFZEICHNUNG) "speicher.frageTextSpur" else "speicher.frageText", was, SpeicherVerwaltung085.formatGroesse(bytes, deutsch))) },
+            text = { Text(Ausbau085Texte.t(if (kat == SpeicherVerwaltung085.Kategorie.AUFZEICHNUNG) "speicher.frageTextSpur" else "speicher.frageText", was, SpeicherVerwaltung085.formatFileSize(bytes, deutsch))) },
             confirmButton = {
                 TextButton(onClick = {
                     frage = null
                     scope.launch {
-                        val frei = state.speicherLeeren085(kat)
-                        staende = state.speicherStand085()
-                        state.showToast(Ausbau085Texte.t("speicher.geleert", SpeicherVerwaltung085.formatGroesse(frei, deutsch)))
+                        val frei = state.clearStorage085(kat)
+                        staende = state.storageUsage085()
+                        state.showToast(Ausbau085Texte.t("speicher.geleert", SpeicherVerwaltung085.formatFileSize(frei, deutsch)))
                     }
                 }) { Text(Ausbau085Texte.t("speicher.leeren")) }
             },
@@ -129,7 +129,7 @@ internal fun SpeicherUndOptionenAbschnitt(
 }
 
 @Composable
-private fun SchalterZeile085(
+private fun ToggleRow085(
     titel: String,
     untertitel: String,
     an: Boolean,
@@ -143,6 +143,6 @@ private fun SchalterZeile085(
             Text(titel, style = MaterialTheme.typography.bodyMedium)
             Text(untertitel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Switch(checked = an, onCheckedChange = onWechsel, modifier = Modifier.beschreibung(titel))
+        Switch(checked = an, onCheckedChange = onWechsel, modifier = Modifier.tradeDescription(titel))
     }
 }

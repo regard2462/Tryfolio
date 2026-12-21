@@ -24,29 +24,29 @@ object BrancheNachrichten {
 
     private val netz by lazy { MarketApi() }
 
-    internal fun adresse(id: String, deutsch: Boolean): String? {
-        val t = NewsBranchen.thema(id) ?: return null
-        return Rss.googleSuche("(" + t.suche(deutsch) + ") when:30d", deutsch)
+    internal fun addressFrom(id: String, deutsch: Boolean): String? {
+        val t = NewsBranchen.topicOf(id) ?: return null
+        return Rss.googleNewsSearchUrl("(" + t.suche(deutsch) + ") when:30d", deutsch)
     }
 
     // Whether a new fetch is allowed (pure, for the test)
-    internal fun darfHolen(jetzt: Long, letzterFehler: Long?, gesperrtBis: Long): Boolean =
+    internal fun mayFetch(jetzt: Long, letzterFehler: Long?, gesperrtBis: Long): Boolean =
         jetzt >= gesperrtBis && (letzterFehler == null || jetzt - letzterFehler >= FEHLER_PAUSE_MS)
 
-    suspend fun holen(id: String, deutsch: Boolean, jetzt: Long = System.currentTimeMillis()): List<Rss.Eintrag> {
+    suspend fun fetchOrGet(id: String, deutsch: Boolean, jetzt: Long = System.currentTimeMillis()): List<Rss.Eintrag> {
         val schluessel = id + "_" + (if (deutsch) "de" else "en")
         val alt = gemerkt[schluessel]
         if (alt != null && jetzt - alt.am < HALTBAR_MS) return alt.liste
-        if (!darfHolen(jetzt, fehlerAm[schluessel], gesperrtBis)) return alt?.liste.orEmpty()
-        val url = adresse(id, deutsch) ?: return emptyList()
-        val a = try { netz.anfrage(url, max = 2_000_000) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+        if (!mayFetch(jetzt, fehlerAm[schluessel], gesperrtBis)) return alt?.liste.orEmpty()
+        val url = addressFrom(id, deutsch) ?: return emptyList()
+        val a = try { netz.buildRequest(url, max = 2_000_000) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
         if (a == null || !a.ok) {
             fehlerAm[schluessel] = jetzt
             if (a != null && (a.code == 403 || a.code == 429)) gesperrtBis = jetzt + SPERRE_MS
             return alt?.liste.orEmpty()
         }
         val liste = withContext(Dispatchers.Default) {
-            Rss.zusammen(listOf(Rss.lesen(a.text.orEmpty(), "Google News", Rss.Kategorie.UNTERNEHMEN, google = true)), jetzt, 30).take(MAX)
+            Rss.joinTogether(listOf(Rss.readFrom(a.text.orEmpty(), "Google News", Rss.Kategorie.UNTERNEHMEN, google = true)), jetzt, 30).take(MAX)
         }
         if (liste.isEmpty()) { fehlerAm[schluessel] = jetzt; return alt?.liste.orEmpty() }
         gemerkt[schluessel] = Stand(jetzt, liste)

@@ -20,34 +20,34 @@ class SecTagesFueller(
     private var idxTag = ""
     private var idxEintraege: List<Pair<String, String>> = emptyList()
 
-    private fun gesperrt(code: Int) = code == 403 || code == 429
+    private fun isBlocked(code: Int) = code == 403 || code == 429
 
     // Day without a response from the SEC (no connection, server error)
-    private fun ausgefallen(code: Int) = code == 0 || code >= 500
+    private fun failedSources(code: Int) = code == 0 || code >= 500
 
     // Next trading day after tag.
-    internal fun naechster(tag: LocalDate): LocalDate = generateSequence(tag.plusDays(1)) { it.plusDays(1) }.first { WeitereQuellen.usHandelstag(it) }
+    internal fun nextOne(tag: LocalDate): LocalDate = generateSequence(tag.plusDays(1)) { it.plusDays(1) }.first { WeitereQuellen.isUsTradingDay(it) }
 
     // First trading day after the stored state (JJJJ-MM-TT).
-    fun beginnNach(stand: String): String? = runCatching { naechster(LocalDate.parse(stand)).toString() }.getOrNull()
+    fun startDayAfter(stand: String): String? = runCatching { nextOne(LocalDate.parse(stand)).toString() }.getOrNull()
 
-    suspend fun etappe(tag: String, pos: Int, gestern: LocalDate, bekannt: Set<String>, maxMeldungen: Int): Ergebnis {
+    suspend fun fillStage(tag: String, pos: Int, gestern: LocalDate, bekannt: Set<String>, maxMeldungen: Int): Ergebnis {
         var tagNr = runCatching { LocalDate.parse(tag) }.getOrNull() ?: return Ergebnis(emptyList(), null, tag, pos, Lage.FEHLER)
         var p = pos
         var gelesen = 0
         var fertigBis: String? = null
         val aus = ArrayList<SecInsider.Geschaeft>()
-        fun ende(lage: Lage) = Ergebnis(aus, fertigBis, tagNr.toString(), p, lage)
+        fun endOf(lage: Lage) = Ergebnis(aus, fertigBis, tagNr.toString(), p, lage)
         while (!tagNr.isAfter(gestern)) {
-            if (!weiter()) return ende(Lage.WEITER)
+            if (!weiter()) return endOf(Lage.WEITER)
             if (idxTag != tagNr.toString()) {
-                val a = holen(SecInsider.tagesIndex(tagNr))
+                val a = holen(SecInsider.dailyIndexUrl(tagNr))
                 when {
-                    a.ok -> { idxEintraege = SecInsider.tagesIndexLesen(a.text.orEmpty()); idxTag = tagNr.toString() }
-                    gesperrt(a.code) -> return ende(Lage.GESPERRT)
-                    ausgefallen(a.code) -> return ende(Lage.FEHLER)
+                    a.ok -> { idxEintraege = SecInsider.parseDailyIndex(a.text.orEmpty()); idxTag = tagNr.toString() }
+                    isBlocked(a.code) -> return endOf(Lage.GESPERRT)
+                    failedSources(a.code) -> return endOf(Lage.FEHLER)
                     // If the index of the latest day is still missing, the app waits; an older day without a file had no filings
-                    tagNr == gestern -> return ende(Lage.FERTIG)
+                    tagNr == gestern -> return endOf(Lage.FERTIG)
                     else -> { idxEintraege = emptyList(); idxTag = tagNr.toString() }
                 }
             }
@@ -55,27 +55,27 @@ class SecTagesFueller(
             while (p < eintraege.size) {
                 val (acc, cik) = eintraege[p]
                 if (acc in bekannt) { p++; continue }
-                if (gelesen >= maxMeldungen) return ende(Lage.WEITER)
-                if (!weiter()) return ende(Lage.WEITER)
-                val index = holen(SecInsider.verzeichnisAdresse(cik, acc))
-                if (gesperrt(index.code)) return ende(Lage.GESPERRT)
-                if (ausgefallen(index.code)) return ende(Lage.FEHLER)
-                val datei = if (index.ok) SecInsider.xmlDatei(index.text.orEmpty()) else null
+                if (gelesen >= maxMeldungen) return endOf(Lage.WEITER)
+                if (!weiter()) return endOf(Lage.WEITER)
+                val index = holen(SecInsider.filingDirectoryUrl(cik, acc))
+                if (isBlocked(index.code)) return endOf(Lage.GESPERRT)
+                if (failedSources(index.code)) return endOf(Lage.FEHLER)
+                val datei = if (index.ok) SecInsider.xmlFileName(index.text.orEmpty()) else null
                 if (datei != null) {
-                    val xml = holen(SecInsider.archivAdresse(cik, acc, datei))
-                    if (gesperrt(xml.code)) return ende(Lage.GESPERRT)
-                    if (ausgefallen(xml.code)) return ende(Lage.FEHLER)
-                    if (xml.ok) aus += SecInsider.form4(xml.text.orEmpty(), acc, tagNr.toString())
+                    val xml = holen(SecInsider.filingArchiveUrl(cik, acc, datei))
+                    if (isBlocked(xml.code)) return endOf(Lage.GESPERRT)
+                    if (failedSources(xml.code)) return endOf(Lage.FEHLER)
+                    if (xml.ok) aus += SecInsider.parseForm4(xml.text.orEmpty(), acc, tagNr.toString())
                 }
                 gelesen++
                 p++
             }
             fertigBis = tagNr.toString()
-            tagNr = naechster(tagNr)
+            tagNr = nextOne(tagNr)
             p = 0
             idxTag = ""
             idxEintraege = emptyList()
         }
-        return ende(Lage.FERTIG)
+        return endOf(Lage.FERTIG)
     }
 }

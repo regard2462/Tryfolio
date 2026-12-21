@@ -29,12 +29,12 @@ import app.tryfolio.engine.MitarbeiterReihe
 // year numbers as fit without touching; first and last value on the bar, the latest bar in the accent colour.
 // A tap or drag shows year and value of the bar under the finger, as in the histories of the neighbouring cards.
 @Composable
-internal fun MitarbeiterBalken(alle: List<MitarbeiterReihe.Punkt>) {
-    val reihe = remember(alle) { MitarbeiterAnsicht.letzte(alle) }
+internal fun EmployeeBars(alle: List<MitarbeiterReihe.Punkt>) {
+    val reihe = remember(alle) { MitarbeiterAnsicht.lastOne(alle) }
     val n = reihe.size
     if (n < 2) return
-    val plaetze = remember(reihe) { MitarbeiterAnsicht.plaetze(reihe) }
-    val plaetzeJe = remember(reihe) { reihe.map { MitarbeiterAnsicht.platz(reihe, it.jahr) } }
+    val plaetze = remember(reihe) { MitarbeiterAnsicht.indexPlacements(reihe) }
+    val plaetzeJe = remember(reihe) { reihe.map { MitarbeiterAnsicht.placeFor(reihe, it.jahr) } }
     val akzent = MaterialTheme.colorScheme.primary
     val blass = akzent.copy(alpha = 0.35f)
     val grund = MaterialTheme.colorScheme.outlineVariant
@@ -45,7 +45,7 @@ internal fun MitarbeiterBalken(alle: List<MitarbeiterReihe.Punkt>) {
     var gewaehlt by remember(reihe) { mutableStateOf<Int?>(null) }
     val hoechster = remember(reihe) { reihe.maxOf { it.anzahl }.toDouble().coerceAtLeast(1.0) }
     Canvas(
-        Modifier.fillMaxWidth().height(132.dp).padding(vertical = 4.dp).fingerLesen(reihe) { p, groesse ->
+        Modifier.fillMaxWidth().height(132.dp).padding(vertical = 4.dp).fingerScrub(reihe) { p, groesse ->
             gewaehlt = p?.let { plaetzeJe.indexOf((it.x / (groesse.width.toFloat() / plaetze)).toInt().coerceIn(0, plaetze - 1)).takeIf { i -> i >= 0 } }
         },
     ) {
@@ -55,7 +55,7 @@ internal fun MitarbeiterBalken(alle: List<MitarbeiterReihe.Punkt>) {
         val spalte = size.width / plaetze
         val breite = (spalte * 0.62f).coerceAtMost(30.dp.toPx())
         fun y(v: Long) = boden - (boden - oben) * (v / hoechster).toFloat()
-        fun mitte(i: Int) = spalte * plaetzeJe[i] + spalte / 2
+        fun middleOf(i: Int) = spalte * plaetzeJe[i] + spalte / 2
         reihe.forEachIndexed { i, pt ->
             val yv = minOf(y(pt.anzahl), boden - 2.dp.toPx())
             val farbe = when {
@@ -63,30 +63,30 @@ internal fun MitarbeiterBalken(alle: List<MitarbeiterReihe.Punkt>) {
                 i == n - 1 -> akzent
                 else -> blass
             }
-            drawRoundRect(farbe, Offset(mitte(i) - breite / 2, yv), Size(breite, boden - yv), CornerRadius(2.dp.toPx(), 2.dp.toPx()))
+            drawRoundRect(farbe, Offset(middleOf(i) - breite / 2, yv), Size(breite, boden - yv), CornerRadius(2.dp.toPx(), 2.dp.toPx()))
         }
         drawLine(grund, Offset(0f, boden), Offset(size.width, boden), strokeWidth = 1.dp.toPx())
         val markeBreite = messer.measure("0000", klein).size.width.toFloat()
-        MitarbeiterAnsicht.marken(plaetze, spalte, markeBreite).forEach { platz ->
+        MitarbeiterAnsicht.marksOf(plaetze, spalte, markeBreite).forEach { platz ->
             val jahr = reihe.first().jahr + platz
-            beschriften(messer, jahr.toString(), klein.copy(color = if (platz == plaetze - 1) text else schrift), spalte * platz + spalte / 2, boden + 3.dp.toPx())
+            drawRangeLabel(messer, jahr.toString(), klein.copy(color = if (platz == plaetze - 1) text else schrift), spalte * platz + spalte / 2, boden + 3.dp.toPx())
         }
         val g = gewaehlt
         if (g == null) {
             for (i in listOf(0, n - 1)) {
                 val pt = reihe[i]
-                beschriften(messer, Fmt.num(pt.anzahl.toDouble(), 0), klein.copy(color = text), mitte(i), y(pt.anzahl) - 17.dp.toPx())
+                drawRangeLabel(messer, Fmt.num(pt.anzahl.toDouble(), 0), klein.copy(color = text), middleOf(i), y(pt.anzahl) - 17.dp.toPx())
             }
         } else {
             val pt = reihe[g]
-            drawLine(schrift, Offset(mitte(g), oben), Offset(mitte(g), boden), strokeWidth = 1f)
-            beschriften(messer, pt.jahr.toString() + "  " + Fmt.num(pt.anzahl.toDouble(), 0), klein.copy(color = schrift), mitte(g), 0f)
+            drawLine(schrift, Offset(middleOf(g), oben), Offset(middleOf(g), boden), strokeWidth = 1f)
+            drawRangeLabel(messer, pt.jahr.toString() + "  " + Fmt.num(pt.anzahl.toDouble(), 0), klein.copy(color = schrift), middleOf(g), 0f)
         }
     }
 }
 
 // Text around the center, never beyond the edge of the drawing area
-private fun DrawScope.beschriften(messer: TextMeasurer, text: String, stil: TextStyle, mitteX: Float, oben: Float) {
+private fun DrawScope.drawRangeLabel(messer: TextMeasurer, text: String, stil: TextStyle, mitteX: Float, oben: Float) {
     val m = messer.measure(text, stil)
     drawText(m, topLeft = Offset((mitteX - m.size.width / 2).coerceIn(0f, (size.width - m.size.width).coerceAtLeast(0f)), oben))
 }

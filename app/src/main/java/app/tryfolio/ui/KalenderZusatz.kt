@@ -47,7 +47,7 @@ import app.tryfolio.i18n.KalenderTexte
 import app.tryfolio.i18n.S
 import app.tryfolio.market.NasdaqKalender
 import app.tryfolio.market.Quartalszahlen
-import app.tryfolio.market.ohneAbbruch
+import app.tryfolio.market.rethrowCancellation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -63,37 +63,37 @@ internal class ExQuelle(val historie: Map<String, List<Long>>, val erwartet: Lis
 // Additional markers of the held securities; everything in the background, the calendar is there immediately. If a source is missing
 // or blocked, the marker is silently omitted.
 @Composable
-internal fun rememberKalenderZusatz(state: AppState, account: Account, aktien: List<Position>, exQuelle: ExQuelle?): TradeCalendar.Zusatz {
+internal fun rememberCalendarExtras(state: AppState, account: Account, aktien: List<Position>, exQuelle: ExQuelle?): TradeCalendar.Zusatz {
     val zone = remember { ZoneId.systemDefault() }
     val gehalten = aktien.associate { it.symbol to (Symbols.find(it.symbol)?.name ?: it.name) }
     val schluessel = aktien.joinToString("|") { it.symbol }
     val kurse by state.quotes.collectAsState()
-    val us = aktien.map { it.symbol }.filter { istUsAktie(it, kurse[it]?.nativeCurrency) }
+    val us = aktien.map { it.symbol }.filter { isUsStock(it, kurse[it]?.nativeCurrency) }
 
     var zahlen by remember { mutableStateOf<List<TradeCalendar.Zahlen>>(emptyList()) }
-    LaunchedEffect(schluessel) { zahlen = runCatching { zahlenLaden(state, gehalten) }.getOrDefault(emptyList()) }
+    LaunchedEffect(schluessel) { zahlen = runCatching { loadEarningsDates(state, gehalten) }.getOrDefault(emptyList()) }
 
     var kongress by remember { mutableStateOf<List<TradeCalendar.Kongress>>(emptyList()) }
     LaunchedEffect(schluessel) {
         kongress = if (us.isEmpty()) emptyList()
-        else runCatching { TradeCalendar.kongress(state.kongressHandel(), gehalten.filterKeys { it in us }) }.getOrDefault(emptyList())
+        else runCatching { TradeCalendar.congressOf(state.tradesOfCongress(), gehalten.filterKeys { it in us }) }.getOrDefault(emptyList())
     }
 
     var stufungen by remember { mutableStateOf<List<TradeCalendar.Stufung>>(emptyList()) }
-    LaunchedEffect(schluessel) { stufungen = runCatching { analystenLaden(state, gehalten.filterKeys { it in us }, zone) }.getOrDefault(emptyList()) }
+    LaunchedEffect(schluessel) { stufungen = runCatching { loadAnalystDates(state, gehalten.filterKeys { it in us }, zone) }.getOrDefault(emptyList()) }
 
     val buchungen = account.transactions
     val anleihen = remember(account.positions, account.watchlist) {
-        TradeCalendar.anleihen(
-            account.positions.map { it.key }.filter { Symbols.istAnleihe(it) }, account.watchlist.filter { Symbols.istAnleihe(it) },
+        TradeCalendar.bondSeries(
+            account.positions.map { it.key }.filter { Symbols.isBondSymbol(it) }, account.watchlist.filter { Symbols.isBondSymbol(it) },
             LocalDate.now(zone),
         )
     }
-    val kaeufe = remember(buchungen) { buchungen.filter { TradeCalendar.istKauf(it) } }
-    val verfaelle = remember(account.positions) { TradeCalendar.verfaelle(account.positions, zone) }
+    val kaeufe = remember(buchungen) { buchungen.filter { TradeCalendar.isPurchase(it) } }
+    val verfaelle = remember(account.positions) { TradeCalendar.expiryDates(account.positions, zone) }
     val exDiv = remember(buchungen, exQuelle) {
         exQuelle?.let { q ->
-            TradeCalendar.exTage(buchungen.filter { it.type == TxType.DIVIDEND }.map { TradeCalendar.dividende(it) }, q.historie, q.erwartet)
+            TradeCalendar.exDividendDays(buchungen.filter { it.type == TxType.DIVIDEND }.map { TradeCalendar.dividendOf(it) }, q.historie, q.erwartet)
         }.orEmpty()
     }
     return remember(zahlen, kongress, stufungen, kaeufe, verfaelle, exDiv, anleihen) {
@@ -104,27 +104,27 @@ internal fun rememberKalenderZusatz(state: AppState, account: Account, aktien: L
 // Earnings dates: earlier results per security (Nasdaq, cached), the coming 21 days from the earnings calendar
 // (cached per day), beyond that and for all other securities the date from the price fetch. Without Nasdaq (pause after
 // errors) the dates from the price fetch remain.
-private suspend fun zahlenLaden(state: AppState, gehalten: Map<String, String>): List<TradeCalendar.Zahlen> = withContext(Dispatchers.Default) {
+private suspend fun loadEarningsDates(state: AppState, gehalten: Map<String, String>): List<TradeCalendar.Zahlen> = withContext(Dispatchers.Default) {
     if (gehalten.isEmpty()) return@withContext emptyList()
     val heute = LocalDate.now(ZoneId.of("America/New_York"))
     val ueber = HashMap<String, List<NasdaqKalender.Ueberraschung>>()
     for (s in gehalten.keys) {
-        if (state.nasdaqPausiert()) break
-        ohneAbbruch { state.nasdaqUeberraschung(s) }.getOrNull()?.let { ueber[s] = it }
+        if (state.isNasdaqPaused()) break
+        rethrowCancellation { state.nasdaqSurprise(s) }.getOrNull()?.let { ueber[s] = it }
     }
     val termine = ArrayList<Quartalszahlen.Termin>()
-    if (!state.nasdaqPausiert()) {
-        ohneAbbruch { state.quartalszahlen((0L..20L).map { heute.plusDays(it) }) }.getOrNull()
+    if (!state.isNasdaqPaused()) {
+        rethrowCancellation { state.quarterlyDates((0L..20L).map { heute.plusDays(it) }) }.getOrNull()
             ?.values?.forEach { l -> l?.let { termine += it.filter { t -> t.symbol in gehalten } } }
     }
     val bekannt = termine.map { it.symbol }.toSet()
-    termine += ohneAbbruch { state.eigeneZahlentermine((0L..180L).map { heute.plusDays(it) }, bekannt) }.getOrNull().orEmpty()
-    TradeCalendar.zahlen(termine, ueber, gehalten)
+    termine += rethrowCancellation { state.ownEarningsDates((0L..180L).map { heute.plusDays(it) }, bekannt) }.getOrNull().orEmpty()
+    TradeCalendar.numbersIn(termine, ueber, gehalten)
 }
 
 // Analyst ratings per US security from the cache of the ratings page, otherwise fetched one after another with a pause; after
 // two errors in a row it stops.
-private suspend fun analystenLaden(state: AppState, gehalten: Map<String, String>, zone: ZoneId): List<TradeCalendar.Stufung> = withContext(Dispatchers.Default) {
+private suspend fun loadAnalystDates(state: AppState, gehalten: Map<String, String>, zone: ZoneId): List<TradeCalendar.Stufung> = withContext(Dispatchers.Default) {
     val aus = ArrayList<TradeCalendar.Stufung>()
     var fehler = 0
     for ((s, name) in gehalten) {
@@ -133,17 +133,17 @@ private suspend fun analystenLaden(state: AppState, gehalten: Map<String, String
         if (urteile == null) {
             if (fehler >= 2) continue
             delay(StufenUrteile.PAUSE_MS)
-            val neu = ohneAbbruch { state.market.analysten(s)?.urteile }.getOrNull()
+            val neu = rethrowCancellation { state.market.analystSituation(s)?.urteile }.getOrNull()
             if (neu != null) { StufenUrteile.karte[s] = System.currentTimeMillis() to neu; fehler = 0 } else fehler++
             urteile = neu ?: alt?.second
         }
-        if (urteile != null) aus += TradeCalendar.stufungen(s, name, urteile, zone)
+        if (urteile != null) aus += TradeCalendar.recentRatingChanges(s, name, urteile, zone)
     }
     aus
 }
 
 // Exchange countries of the held securities for the holidays.
-internal fun feiertagLaender(symbole: List<String>): Set<String> = symbole.map { Alarmarten.land(it) }.filter { it.isNotEmpty() }.toSet()
+internal fun holidayCountries(symbole: List<String>): Set<String> = symbole.map { Alarmarten.countryOf(it) }.filter { it.isNotEmpty() }.toSet()
 
 // ------------------------------------------------------------ Signs
 
@@ -157,7 +157,7 @@ private val MAKRO_FARBE = Color(0xFF7F8BA0)
 // bar (ex-dividend), plus (purchase), frame (macro), triangles for insiders, Congress and analysts (up green or in
 // own colour, down red or in own colour). hoch and runter say which directions occur.
 @Composable
-internal fun MarkenGlyph(art: Art, hoch: Boolean = false, runter: Boolean = false, groesse: Dp = 5.dp) {
+internal fun MarkerGlyph(art: Art, hoch: Boolean = false, runter: Boolean = false, groesse: Dp = 5.dp) {
     val signal = LocalSignal.current
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     when (art) {
@@ -182,13 +182,13 @@ internal fun MarkenGlyph(art: Art, hoch: Boolean = false, runter: Boolean = fals
         // Two lines like a coupon, in the colour from the category sequence
         Art.ANLEIHE -> Canvas(Modifier.size(groesse)) {
             val h = size.height * 0.34f
-            drawRoundRect(Kategorie.farbe(4), Offset(0f, 0f), Size(size.width, h), CornerRadius(h / 2f))
-            drawRoundRect(Kategorie.farbe(4), Offset(0f, size.height - h), Size(size.width, h), CornerRadius(h / 2f))
+            drawRoundRect(Kategorie.colorFor(4), Offset(0f, 0f), Size(size.width, h), CornerRadius(h / 2f))
+            drawRoundRect(Kategorie.colorFor(4), Offset(0f, size.height - h), Size(size.width, h), CornerRadius(h / 2f))
         }
         // A single coupon: one line in the same colour
         Art.KUPON -> Canvas(Modifier.size(groesse)) {
             val h = size.height * 0.34f
-            drawRoundRect(Kategorie.farbe(4), Offset(0f, (size.height - h) / 2f), Size(size.width, h), CornerRadius(h / 2f))
+            drawRoundRect(Kategorie.colorFor(4), Offset(0f, (size.height - h) / 2f), Size(size.width, h), CornerRadius(h / 2f))
         }
         Art.INSIDER, Art.KONGRESS, Art.ANALYSTEN -> Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
             val b = groesse + 1.dp
@@ -204,20 +204,20 @@ internal fun MarkenGlyph(art: Art, hoch: Boolean = false, runter: Boolean = fals
 
 // Row of markers below a tile's number: at most three, in order of importance.
 @Composable
-internal fun MarkenZeile(arten: List<Art>, tag: TradeCalendar.Tag?, modifier: Modifier = Modifier, boerse: Boolean = false) {
+internal fun PriceLevelRow(arten: List<Art>, tag: TradeCalendar.Tag?, modifier: Modifier = Modifier, boerse: Boolean = false) {
     if (arten.isEmpty() && !boerse) return
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (boerse) MarkenGlyph(Art.FEIERTAG, groesse = 7.dp)
+        if (boerse) MarkerGlyph(Art.FEIERTAG, groesse = 7.dp)
         arten.forEach { a ->
-            val (hoch, runter) = tag?.richtung(a) ?: (false to false)
-            MarkenGlyph(a, hoch, runter, 7.dp)
+            val (hoch, runter) = tag?.directionOf(a) ?: (false to false)
+            MarkerGlyph(a, hoch, runter, 7.dp)
         }
     }
 }
 
 // ------------------------------------------------------------ Legend
 
-internal fun legendenText(art: Art): String = when (art) {
+internal fun legendText(art: Art): String = when (art) {
     Art.RUECKBLICK -> S.calLegendReview
     Art.ZAHLEN -> KalenderTexte.t("zahlen")
     Art.INSIDER -> KalenderTexte.t("insider")
@@ -237,9 +237,9 @@ internal fun legendenText(art: Art): String = when (art) {
 // Legend in two columns of equal width, all signs exactly below one another. Each entry hides and shows its kind in the calendar
 // (hidden: muted). An entry wraps at word boundaries at most.
 @Composable
-internal fun KalenderLegende(aus: Set<Art>, onSchalten: (Art, Boolean) -> Unit) {
+internal fun CalendarLegend(aus: Set<Art>, onSchalten: (Art, Boolean) -> Unit) {
     // With a large system font one column, so no entry breaks in the middle of a word
-    AdaptivRaster(2, Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 4.dp), abstandX = 12.dp) {
+    AdaptiveGrid(2, Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 4.dp), abstandX = 12.dp) {
         Art.entries.forEach { art ->
             val an = art !in aus
             Row(
@@ -247,8 +247,8 @@ internal fun KalenderLegende(aus: Set<Art>, onSchalten: (Art, Boolean) -> Unit) 
                     .padding(vertical = 7.dp).alpha(if (an) 1f else 0.4f),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.width(22.dp), contentAlignment = Alignment.CenterStart) { MarkenGlyph(art, hoch = true, runter = true, groesse = 8.dp) }
-                Text(legendenText(art), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
+                Box(Modifier.width(22.dp), contentAlignment = Alignment.CenterStart) { MarkerGlyph(art, hoch = true, runter = true, groesse = 8.dp) }
+                Text(legendText(art), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
             }
         }
     }
@@ -258,26 +258,26 @@ internal fun KalenderLegende(aus: Set<Art>, onSchalten: (Art, Boolean) -> Unit) 
 
 private const val KURZ_BIS = 5
 
-private fun offenerWert(symbol: String): Boolean = symbol.isNotBlank() && !symbol.startsWith(app.tryfolio.engine.TradeRepublicImport.OHNE_KURS)
+private fun isOpenSecurity(symbol: String): Boolean = symbol.isNotBlank() && !symbol.startsWith(app.tryfolio.engine.TradeRepublicImport.OHNE_KURS)
 
 // Section with a title; from six rows on collapsed with „Alle n“ (all n).
 @Composable
-private fun <T> KurzAbschnitt(titel: String, daten: List<T>, schluessel: Any, zeile: @Composable (T) -> Unit) {
+private fun <T> ShortSection(titel: String, daten: List<T>, schluessel: Any, zeile: @Composable (T) -> Unit) {
     if (daten.isEmpty()) return
     var alle by remember(schluessel) { mutableStateOf(false) }
     SectionHeader(titel)
-    (if (alle || daten.size <= KURZ_BIS) daten else daten.take(KURZ_BIS)).forEachIndexed { i, d -> MitTrenner(i > 0) { zeile(d) } }
+    (if (alle || daten.size <= KURZ_BIS) daten else daten.take(KURZ_BIS)).forEachIndexed { i, d -> WithDivider(i > 0) { zeile(d) } }
     if (daten.size > KURZ_BIS) {
         Text(
-            if (alle) S.less else S.bbAlle(daten.size), style = MaterialTheme.typography.bodySmall, color = LocalSignal.current.link,
-            modifier = Modifier.textKlick(20.dp) { alle = !alle }.padding(horizontal = 20.dp, vertical = 12.dp),
+            if (alle) S.less else S.bbAll(daten.size), style = MaterialTheme.typography.bodySmall, color = LocalSignal.current.link,
+            modifier = Modifier.textClick(20.dp) { alle = !alle }.padding(horizontal = 20.dp, vertical = 12.dp),
         )
     }
 }
 
 @Composable
-internal fun ZahlenAbschnitt(tag: TradeCalendar.Tag, state: AppState, onOpen: (String) -> Unit) {
-    KurzAbschnitt(KalenderTexte.t("zahlen"), tag.zusatz.zahlen, tag.datum) { z ->
+internal fun EarningsSection(tag: TradeCalendar.Tag, state: AppState, onOpen: (String) -> Unit) {
+    ShortSection(KalenderTexte.t("zahlen"), tag.zusatz.zahlen, tag.datum) { z ->
         val erw = z.epsErwartet?.let { Fmt.price(it, "$") }
         val unter = when {
             z.eps != null -> if (erw != null) KalenderTexte.t("zahlen.ergebnis", erw) else KalenderTexte.t("zahlen.ergebnis.ohne")
@@ -285,94 +285,94 @@ internal fun ZahlenAbschnitt(tag: TradeCalendar.Tag, state: AppState, onOpen: (S
             else -> if (erw != null) KalenderTexte.t("zahlen.erwartet", erw) else KalenderTexte.t("zahlen.erwartet.ohne")
         }
         val signal = LocalSignal.current
-        TradeZeile(
-            state, z.symbol, kurzName(z.symbol, z.name), unter, z.eps?.let { Fmt.price(it, "$") }.orEmpty(),
-            z.abweichung?.takeIf { z.eps == null || z.epsErwartet == null || app.tryfolio.engine.Gewinnueberraschung.prozentSinnvoll(z.eps, z.epsErwartet) }?.let { Fmt.signedPct(it, 1) }, if (z.abweichung != null) signal.forChange(z.abweichung) else MaterialTheme.colorScheme.onSurface,
-        ) { if (offenerWert(z.symbol)) onOpen(z.symbol) }
+        TradeRow(
+            state, z.symbol, abbreviatedName(z.symbol, z.name), unter, z.eps?.let { Fmt.price(it, "$") }.orEmpty(),
+            z.abweichung?.takeIf { z.eps == null || z.epsErwartet == null || app.tryfolio.engine.Gewinnueberraschung.isPercentMeaningful(z.eps, z.epsErwartet) }?.let { Fmt.signedPct(it, 1) }, if (z.abweichung != null) signal.forChange(z.abweichung) else MaterialTheme.colorScheme.onSurface,
+        ) { if (isOpenSecurity(z.symbol)) onOpen(z.symbol) }
     }
 }
 
 @Composable
-internal fun KongressAbschnitt(tag: TradeCalendar.Tag, state: AppState, onOpen: (String) -> Unit) {
-    val geld = rememberInsiderGeld(state)
-    KurzAbschnitt(KalenderTexte.t("kongress"), tag.zusatz.kongress.sortedByDescending { it.betrag }, tag.datum) { g ->
+internal fun CongressDaySection(tag: TradeCalendar.Tag, state: AppState, onOpen: (String) -> Unit) {
+    val geld = rememberInsiderMoney(state)
+    ShortSection(KalenderTexte.t("kongress"), tag.zusatz.kongress.sortedByDescending { it.betrag }, tag.datum) { g ->
         InsiderZeile(
-            name = kurzName(g.symbol, g.name),
+            name = abbreviatedName(g.symbol, g.name),
             angaben = listOf(g.person, KalenderTexte.t(if (g.kauf) "insider.kauf" else "insider.verkauf") + "  " + KalenderTexte.t(if (g.haus) "kongress.haus" else "kongress.senat")),
             kauf = g.kauf, verkauf = !g.kauf, betrag = if (g.betrag > 0) geld.text(g.betrag, "USD").first else "–", datum = "",
-            onClick = { if (offenerWert(g.symbol)) onOpen(g.symbol) },
+            onClick = { if (isOpenSecurity(g.symbol)) onOpen(g.symbol) },
         )
     }
 }
 
 @Composable
-internal fun VerfallAbschnitt(tag: TradeCalendar.Tag, state: AppState, onOpen: (String) -> Unit) {
-    KurzAbschnitt(KalenderTexte.t("verfall"), tag.zusatz.verfaelle, tag.datum) { v ->
-        TradeZeile(
+internal fun ExpirySection(tag: TradeCalendar.Tag, state: AppState, onOpen: (String) -> Unit) {
+    ShortSection(KalenderTexte.t("verfall"), tag.zusatz.verfaelle, tag.datum) { v ->
+        TradeRow(
             state, v.basis, v.produkt,
             if (v.verkauft) KalenderTexte.t("verfall.verkauft") else KalenderTexte.t("verfall"),
-            S.usStueck(Fmt.qty(v.stueck)), null, MaterialTheme.colorScheme.onSurface,
+            S.usShares(Fmt.qty(v.stueck)), null, MaterialTheme.colorScheme.onSurface,
         ) { onOpen(if (v.kennung.isNotBlank()) DERIVAT_ROUTE + v.kennung else v.basis) }
     }
 }
 
 @Composable
-internal fun ExDivAbschnitt(tag: TradeCalendar.Tag, state: AppState, onOpen: (String) -> Unit) {
-    KurzAbschnitt(KalenderTexte.t("exdiv"), tag.zusatz.exDiv, tag.datum) { e ->
-        TradeZeile(
-            state, e.symbol, kurzName(e.symbol, e.name), KalenderTexte.t(if (e.erwartet) "exdiv.erwartet" else "exdiv.erhalten"), "", null,
+internal fun ExDivSection(tag: TradeCalendar.Tag, state: AppState, onOpen: (String) -> Unit) {
+    ShortSection(KalenderTexte.t("exdiv"), tag.zusatz.exDiv, tag.datum) { e ->
+        TradeRow(
+            state, e.symbol, abbreviatedName(e.symbol, e.name), KalenderTexte.t(if (e.erwartet) "exdiv.erwartet" else "exdiv.erhalten"), "", null,
             MaterialTheme.colorScheme.onSurface,
-        ) { if (offenerWert(e.symbol)) onOpen(e.symbol) }
+        ) { if (isOpenSecurity(e.symbol)) onOpen(e.symbol) }
     }
 }
 
 @Composable
-internal fun StufungAbschnitt(tag: TradeCalendar.Tag, state: AppState, onOpen: (String) -> Unit) {
-    KurzAbschnitt(KalenderTexte.t("analysten"), tag.zusatz.stufungen, tag.datum) { s ->
+internal fun RatingChangeSection(tag: TradeCalendar.Tag, state: AppState, onOpen: (String) -> Unit) {
+    ShortSection(KalenderTexte.t("analysten"), tag.zusatz.stufungen, tag.datum) { s ->
         InsiderZeile(
-            name = kurzName(s.symbol, s.name),
+            name = abbreviatedName(s.symbol, s.name),
             angaben = listOf(KalenderTexte.t(if (s.hoch) "analysten.hoch" else "analysten.runter") + "  " + s.haus),
-            kauf = s.hoch, verkauf = !s.hoch, betrag = app.tryfolio.engine.Analystenbilanz.stufe(s.nach)?.let { n -> S.anStufe(n) } ?: s.nach.ifBlank { "–" }, datum = "",
-            onClick = { if (offenerWert(s.symbol)) onOpen(s.symbol) },
+            kauf = s.hoch, verkauf = !s.hoch, betrag = app.tryfolio.engine.Analystenbilanz.levelOf(s.nach)?.let { n -> S.anLevel(n) } ?: s.nach.ifBlank { "–" }, datum = "",
+            onClick = { if (isOpenSecurity(s.symbol)) onOpen(s.symbol) },
         )
     }
 }
 
 @Composable
-internal fun KaufAbschnitt(tag: TradeCalendar.Tag, state: AppState, hideBalances: Boolean, onOpen: (String) -> Unit) {
-    KurzAbschnitt(KalenderTexte.t("kauf"), tag.zusatz.kaeufe, tag.datum) { tx ->
-        val art = KalenderTexte.t(if (tx.via == "PLAN") "sparplan.stueck" else "kauf.stueck", Fmt.qty(tx.qty), Fmt.kursJe(tx.symbol, tx.price, tx.derivative != null, tx.ts))
-        TradeZeile(
-            state, tx.symbol, tx.title, art, if (hideBalances) "•••• " + Fmt.symbol else Fmt.euroAm(tx.qty * tx.price, tx.ts), null,
+internal fun PurchaseSection(tag: TradeCalendar.Tag, state: AppState, hideBalances: Boolean, onOpen: (String) -> Unit) {
+    ShortSection(KalenderTexte.t("kauf"), tag.zusatz.kaeufe, tag.datum) { tx ->
+        val art = KalenderTexte.t(if (tx.via == "PLAN") "sparplan.stueck" else "kauf.stueck", Fmt.qty(tx.qty), Fmt.exchangeRateText(tx.symbol, tx.price, tx.derivative != null, tx.ts))
+        TradeRow(
+            state, tx.symbol, tx.title, art, if (hideBalances) "•••• " + Fmt.symbol else Fmt.moneyAtTradeDay(tx.qty * tx.price, tx.ts), null,
             MaterialTheme.colorScheme.onSurface,
-        ) { if (offenerWert(tx.symbol)) onOpen(tx.symbol) }
+        ) { if (isOpenSecurity(tx.symbol)) onOpen(tx.symbol) }
     }
 }
 
 @Composable
-internal fun AnleiheAbschnitt(tag: TradeCalendar.Tag, state: AppState, onOpen: (String) -> Unit) {
+internal fun BondSection(tag: TradeCalendar.Tag, state: AppState, onOpen: (String) -> Unit) {
     val deutsch = app.tryfolio.i18n.I18n.lang == app.tryfolio.data.Lang.DE
-    KurzAbschnitt(KalenderTexte.t("anleihe"), tag.zusatz.anleihen, tag.datum) { t ->
-        val name = app.tryfolio.engine.Anleihen.anzeigeName(t.symbol, deutsch) ?: t.symbol
+    ShortSection(KalenderTexte.t("anleihe"), tag.zusatz.anleihen, tag.datum) { t ->
+        val name = app.tryfolio.engine.Anleihen.displayNameOf(t.symbol, deutsch) ?: t.symbol
         val unter = KalenderTexte.t(
             if (t.art == TradeCalendar.AnleiheArt.FAELLIG) (if (t.gehalten) "anleihe.faellig.depot" else "anleihe.faellig.watch")
             else (if (t.gehalten) "anleihe.kupon.depot" else "anleihe.kupon.watch"),
         )
-        TradeZeile(state, t.symbol, name, unter, "", null, MaterialTheme.colorScheme.onSurface) { onOpen(t.symbol) }
+        TradeRow(state, t.symbol, name, unter, "", null, MaterialTheme.colorScheme.onSurface) { onOpen(t.symbol) }
     }
 }
 
 @Composable
-internal fun MakroAbschnitt(tag: TradeCalendar.Tag, onOpen: (String) -> Unit) {
-    KurzAbschnitt(KalenderTexte.t("makro"), tag.zusatz.makro, tag.datum) { m ->
-        Box(Modifier.fillMaxWidth().clickable { onOpen(SEITEN_PRAEFIX + "discover/economy") }) { WirtschaftZeile(m.termin) }
+internal fun MacroSection(tag: TradeCalendar.Tag, onOpen: (String) -> Unit) {
+    ShortSection(KalenderTexte.t("makro"), tag.zusatz.makro, tag.datum) { m ->
+        Box(Modifier.fillMaxWidth().clickable { onOpen(SEITEN_PRAEFIX + "discover/economy") }) { EconomyRow(m.termin) }
     }
     // Exchange live blog (0.89) only on the day of a rate decision by the Fed or ECB
-    if (zinstagHeute(tag.zusatz.makro, tag.datum, LocalDate.now(ZoneId.of("America/New_York")))) {
-        Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) { LiveblogZeile("boerse-kalender") }
+    if (isRateDecisionToday(tag.zusatz.makro, tag.datum, LocalDate.now(ZoneId.of("America/New_York")))) {
+        Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) { LiveblogRow("boerse-kalender") }
     }
 }
 
 // Rate decision by Fed or ECB on this day, and the day is today (New York time as in the calendar)
-internal fun zinstagHeute(makro: List<TradeCalendar.Makro>, datum: LocalDate, heute: LocalDate): Boolean =
+internal fun isRateDecisionToday(makro: List<TradeCalendar.Makro>, datum: LocalDate, heute: LocalDate): Boolean =
     datum == heute && makro.any { it.art == TradeCalendar.MakroArt.FED || it.art == TradeCalendar.MakroArt.EZB }

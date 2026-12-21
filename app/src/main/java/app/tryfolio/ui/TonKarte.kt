@@ -40,57 +40,57 @@ import kotlin.math.min
 // three months). Collapsed the key statement (direction relative to the months before, with triangle), expanded the history of the
 // weekly means with a zero line. The fetch runs in the page's scope, is stored for six hours and keeps the interval
 // of five seconds that GDELT requires. Without data the building block draws nothing.
-private fun tonText(key: String, vararg w: String): String = TonTexte.t(key, *w)
+private fun marketToneText(key: String, vararg w: String): String = TonTexte.t(key, *w)
 
 @Composable
-internal fun TonKarte(state: AppState, symbol: String, name: String, langerName: String?, merker: SeitenMerker?) {
-    var wert by gemerkt<Ton.Wert?>(merker, "ton/$symbol") { null }
-    var geladen by gemerkt(merker, "ton/$symbol/geladen") { false }
-    val suche = remember(symbol, name, langerName) { Ton.suche(FirmaName.namenDerSeite(symbol, name, langerName)) }
+internal fun ToneCard(state: AppState, symbol: String, name: String, langerName: String?, merker: SeitenMerker?) {
+    var wert by remembered<Ton.Wert?>(merker, "ton/$symbol") { null }
+    var geladen by remembered(merker, "ton/$symbol/geladen") { false }
+    val suche = remember(symbol, name, langerName) { Ton.suche(FirmaName.pageCompanyNames(symbol, name, langerName)) }
     LaunchedEffect(symbol, suche) {
         if (suche == null || geladen) return@LaunchedEffect
         val lade: suspend CoroutineScope.() -> Unit = {
-            wert = runCatching { state.firmaTon(symbol, suche) }.onFailure { if (it is CancellationException) throw it }.getOrNull()
+            wert = runCatching { state.companyTone(symbol, suche) }.onFailure { if (it is CancellationException) throw it }.getOrNull()
             geladen = wert != null
         }
-        if (merker != null) merker.abrufBisFertig("ton/$symbol", { geladen }, lade) else lade()
+        if (merker != null) merker.fetchUntilDone("ton/$symbol", { geladen }, lade) else lade()
     }
     val w = wert ?: return
-    val erg = remember(w) { Ton.bewerten(Ton.tage(w)) } ?: return
-    val offen = firmaOffen(merker, "ton")
+    val erg = remember(w) { Ton.assess(Ton.daysOf(w)) } ?: return
+    val offen = companySectionOpenState(merker, "ton")
     val richtung = when (erg.richtung) {
         Ton.Richtung.DEUTLICH_NEGATIVER, Ton.Richtung.NEGATIVER -> -1.0
         Ton.Richtung.UNVERAENDERT -> 0.0
         else -> 1.0
     }
     val kern = KernZeile(
-        listOf(KernTeil(tonText("kern." + erg.richtung.name), richtung)),
-        KernTeil(tonText("unten", Fmt.num(erg.neu, 1), Fmt.num(erg.davor, 1))),
+        listOf(KernTeil(marketToneText("kern." + erg.richtung.name), richtung)),
+        KernTeil(marketToneText("unten", Fmt.num(erg.neu, 1), Fmt.num(erg.davor, 1))),
     )
-    QuellenMelden(QuelleLink(tonText("quelle"), "https://www.gdeltproject.org/"))
-    FirmaAbschnitt(
-        tonText("titel"), kern,
-        tonText("info", Fmt.num(Ton.SCHWELLE, 1), Fmt.num(Ton.DEUTLICH, 1), Fmt.date(w.abgerufen)), offen,
+    ReportSources(QuelleLink(marketToneText("quelle"), "https://www.gdeltproject.org/"))
+    CompanySection(
+        marketToneText("titel"), kern,
+        marketToneText("info", Fmt.num(Ton.SCHWELLE, 1), Fmt.num(Ton.DEUTLICH, 1), Fmt.date(w.abgerufen)), offen,
     ) {
-        val wochen = remember(w) { Ton.wochen(Ton.tage(w)) }
+        val wochen = remember(w) { Ton.groupByWeek(Ton.daysOf(w)) }
         if (wochen.size >= 3) {
-            Zwischenkopf(tonText("verlauf"), oben = 4.dp)
-            TonLinie(wochen, erg.bis - Ton.NEU_TAGE, tonText("titel"))
+            IntermediateHeading(marketToneText("verlauf"), oben = 4.dp)
+            ToneLine(wochen, erg.bis - Ton.NEU_TAGE, marketToneText("titel"))
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                val tage = Ton.tage(w)
-                Text(tagKurz(tage.minOf { it.t }), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
-                Text(tagKurz(erg.bis), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
+                val tage = Ton.daysOf(w)
+                Text(shortDayLabel(tage.minOf { it.t }), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
+                Text(shortDayLabel(erg.bis), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
             }
         }
     }
 }
 
-private fun tagKurz(tag: Int): String = Fmt.date(tag * 86_400_000L + 43_200_000L)
+private fun shortDayLabel(tag: Int): String = Fmt.date(tag * 86_400_000L + 43_200_000L)
 
 // Weekly means of the tone as a line with a zero line; the days after `neuAb` are highlighted (the compared last 30 days).
 // On the left are zero and the limits of the axis, on the right next to the end of the line the last value.
 @Composable
-private fun TonLinie(wochen: List<Pair<Int, Double>>, neuAb: Int, beschreibung: String) {
+private fun ToneLine(wochen: List<Pair<Int, Double>>, neuAb: Int, beschreibung: String) {
     val messer = rememberTextMeasurer()
     val farbe = MaterialTheme.colorScheme.primary
     val grau = MaterialTheme.colorScheme.onSurfaceVariant

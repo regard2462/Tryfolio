@@ -44,8 +44,8 @@ internal object NewsThemenCache {
         bekannt[k]?.let { return it }
         // Posts of the president: tags only with market relevance (TruthNews.themen), regulation defined more narrowly
         val t = if (Rss.Kategorie.TRUMP in e.kategorien) {
-            if (e.themen.isEmpty()) emptyList() else NewsThemen.themen(e.titel, e.zusammenfassung, trump = true)
-        } else NewsThemen.themen(e.titel, e.zusammenfassung)
+            if (e.themen.isEmpty()) emptyList() else NewsThemen.topicsOf(e.titel, e.zusammenfassung, trump = true)
+        } else NewsThemen.topicsOf(e.titel, e.zusammenfassung)
         // Blogs and letters additionally carry the Analyses tag (source, not text)
         val aus = if (Rss.Kategorie.BLOGS in e.kategorien || Rss.Kategorie.BRIEFE in e.kategorien) t.take(1) + Thema.ANALYSEN else t
         if (bekannt.size > 5000) bekannt.clear()
@@ -55,16 +55,16 @@ internal object NewsThemenCache {
 }
 
 // Only items with the selected topic; null = all.
-internal fun newsThemaFilter(liste: List<Rss.Eintrag>, thema: Thema?): List<Rss.Eintrag> =
+internal fun newsTopicFilter(liste: List<Rss.Eintrag>, thema: Thema?): List<Rss.Eintrag> =
     if (thema == null) liste else liste.filter { thema in NewsThemenCache.von(it) }
 
-internal fun themaVon(name: String?): Thema? = name?.let { n -> Thema.entries.firstOrNull { it.name == n } }
+internal fun topicFrom(name: String?): Thema? = name?.let { n -> Thema.entries.firstOrNull { it.name == n } }
 
-private fun deutsch() = I18n.lang == Lang.DE
+private fun inGerman() = I18n.lang == Lang.DE
 
 // Small tags below the headline; a tap selects the topic as a filter (or removes it).
 @Composable
-internal fun NewsThemenMarken(themen: List<Thema>, gewaehlt: Thema?, onTipp: (Thema) -> Unit, modifier: Modifier = Modifier) {
+internal fun NewsTopicTags(themen: List<Thema>, gewaehlt: Thema?, onTipp: (Thema) -> Unit, modifier: Modifier = Modifier) {
     if (themen.isEmpty()) return
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         themen.forEach { t ->
@@ -72,7 +72,7 @@ internal fun NewsThemenMarken(themen: List<Thema>, gewaehlt: Thema?, onTipp: (Th
             val grau = MaterialTheme.colorScheme.onSurfaceVariant
             val farbe = if (an) MaterialTheme.colorScheme.onSurface else grau
             Text(
-                NewsThemenTexte.marke(deutsch(), t), style = MaterialTheme.typography.labelSmall, color = farbe, maxLines = 1, softWrap = false,
+                NewsThemenTexte.markOf(inGerman(), t), style = MaterialTheme.typography.labelSmall, color = farbe, maxLines = 1, softWrap = false,
                 modifier = Modifier.clip(RoundedCornerShape(4.dp)).clickable { onTipp(t) }
                     .background(farbe.copy(alpha = if (an) 0.20f else 0.12f)).padding(horizontal = 6.dp, vertical = 1.dp),
             )
@@ -82,14 +82,14 @@ internal fun NewsThemenMarken(themen: List<Thema>, gewaehlt: Thema?, onTipp: (Th
 
 // Pills of the pill row (0.88): one pill per topic of the list, most frequent first; a tap filters, a second removes.
 @Composable
-internal fun NewsThemenPillen(themen: List<Thema>, wahl: Thema?, onWahl: (Thema?) -> Unit) {
-    themen.forEach { t -> Chip(NewsThemenTexte.marke(deutsch(), t), active = wahl == t) { onWahl(if (wahl == t) null else t) } }
+internal fun NewsTopicPills(themen: List<Thema>, wahl: Thema?, onWahl: (Thema?) -> Unit) {
+    themen.forEach { t -> Chip(NewsThemenTexte.markOf(inGerman(), t), active = wahl == t) { onWahl(if (wahl == t) null else t) } }
 }
 
 // Switch row with explanation in the sheet: tapping the text explains, the switch toggles.
 @Composable
-internal fun ToggleRowMitInfo(label: String, checked: Boolean, info: String, hint: String? = null, onChange: (Boolean) -> Unit) {
-    var offen by rememberBlattOffen("NewsThemenUi:offen#2")
+internal fun ToggleRowWithInfo(label: String, checked: Boolean, info: String, hint: String? = null, onChange: (Boolean) -> Unit) {
+    var offen by rememberSheetOpen("NewsThemenUi:offen#2")
     Row(
         Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -104,7 +104,7 @@ internal fun ToggleRowMitInfo(label: String, checked: Boolean, info: String, hin
         }
         androidx.compose.material3.Switch(
             checked = checked,
-            modifier = Modifier.beschreibung(label),
+            modifier = Modifier.tradeDescription(label),
             onCheckedChange = onChange,
             colors = androidx.compose.material3.SwitchDefaults.colors(
                 checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
@@ -116,5 +116,5 @@ internal fun ToggleRowMitInfo(label: String, checked: Boolean, info: String, hin
             ),
         )
     }
-    if (offen) MarktInfoBlatt(label, info) { offen = false }
+    if (offen) MarketInfoSheet(label, info) { offen = false }
 }

@@ -15,7 +15,7 @@ object Konflikte {
     class Konflikt(val seiteA: String, val seiteB: String, val stufe: Int)
     class Stand(val jahr: Int, val version: String, val nachLand: Map<String, List<Konflikt>>)
 
-    fun lesen(text: String): Stand? = runCatching {
+    fun readFrom(text: String): Stand? = runCatching {
         val w = Laenderrisiken.json.parseToJsonElement(text).jsonObject
         val k = w["k"]!!.jsonObject.mapValues { (_, v) ->
             v.jsonArray.map { e ->
@@ -36,41 +36,41 @@ object Konflikte {
     )
 
     // Heavier ones first
-    fun fuer(s: Stand, land: GlobusLand): List<Konflikt> = s.nachLand[land.a3].orEmpty().sortedByDescending { it.stufe }
+    fun forItem(s: Stand, land: GlobusLand): List<Konflikt> = s.nachLand[land.a3].orEmpty().sortedByDescending { it.stufe }
 
     // [Globe overview 0.73] Conflicts that take place in the country or in which the country is attacked. If a country is only
     // one of several governments on the attacking side (operation in a foreign country, e.g. USA and United Kingdom in
     // Yemen), the conflict is not attributed to it; the data list it under every participating country.
-    fun imLand(s: Stand, land: GlobusLand): List<Konflikt> {
-        val eigene = Laenderrisiken.schluessel(land).toSet()
-        return fuer(s, land).filterNot { k ->
-            val regierungen = regierungen(k.seiteA)
+    fun conflictsInCountry(s: Stand, land: GlobusLand): List<Konflikt> {
+        val eigene = Laenderrisiken.keyOf(land).toSet()
+        return forItem(s, land).filterNot { k ->
+            val regierungen = governmentSides(k.seiteA)
             regierungen.size >= 2 && regierungen.any { Laenderrisiken.norm(it) in eigene || Laenderrisiken.norm(it.substringBefore('(')) in eigene }
         }
     }
 
     // "Government of A, Government of B" yields [A, B]; sides without a government (groups) yield an empty list.
-    private fun regierungen(seite: String): List<String> =
+    private fun governmentSides(seite: String): List<String> =
         if (!seite.startsWith("Government of ")) emptyList()
         else seite.removePrefix("Government of ").split(", Government of ").map { it.trim() }
 
     // "Government of X" becomes "Regierung X" (de) or stays (en); short forms of the groups stay as they are.
-    fun seite(text: String, deutsch: Boolean): String =
+    fun pageFor(text: String, deutsch: Boolean): String =
         if (deutsch) text.replace("Government of ", "Regierung ") else text
 
     // [Country sheet 0.70] Side of a conflict in the app language and short: "Government of Russia (Soviet Union)" becomes
     // "Russland" (country name of the map), unknown governments "Regierung X"; groups stay as they are.
-    fun seiteAnzeige(text: String, karte: GlobusKarte?, deutsch: Boolean): String {
+    fun displayConflictSide(text: String, karte: GlobusKarte?, deutsch: Boolean): String {
         JEMEN_SEITEN[text]?.let { return if (deutsch) it.first else it.second }
         // Several governments on one side ("Government of A, Government of B"): each individually, joined with "und"
         if (text.contains(", Government of ")) {
-            return text.split(", ").map { seiteAnzeige(it.trim(), karte, deutsch) }.joinToString(if (deutsch) " und " else " and ")
+            return text.split(", ").map { displayConflictSide(it.trim(), karte, deutsch) }.joinToString(if (deutsch) " und " else " and ")
         }
         val rest = text.removePrefix("Government of ").trim()
         if (rest == text) return text
         val ohneKlammer = rest.substringBefore('(').trim()
         val gesucht = setOf(Laenderrisiken.norm(rest), Laenderrisiken.norm(ohneKlammer))
-        val land = karte?.laender?.firstOrNull { l -> Laenderrisiken.schluessel(l).any { it in gesucht } }
+        val land = karte?.laender?.firstOrNull { l -> Laenderrisiken.keyOf(l).any { it in gesucht } }
         if (land != null) return land.name(deutsch)
         return (if (deutsch) "Regierung " else "") + ohneKlammer.let { n -> if (deutsch) n.replace("United States of America", "USA").replace("United Kingdom", "Vereinigtes Königreich") else n }
     }

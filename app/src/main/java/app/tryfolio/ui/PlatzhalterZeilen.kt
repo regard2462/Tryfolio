@@ -25,10 +25,10 @@ import androidx.compose.ui.unit.dp
 // Placeholder for a security row (logo, name, price) while the list loads: same height and same layout as AssetRow,
 // so that the page does not jump when the data arrives.
 @Composable
-fun PlatzhalterZeile(trenner: Boolean = false, mitUnterzeile: Boolean = true) {
+fun PlaceholderRow(trenner: Boolean = false, mitUnterzeile: Boolean = true) {
     val farbe = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.7f)
     Column {
-        if (trenner) Trennlinie()
+        if (trenner) SeparatorLine()
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(36.dp).clip(CircleShape).background(farbe))
             Spacer(Modifier.width(14.dp))
@@ -52,7 +52,7 @@ private val FRIST_ZEITEN = java.util.concurrent.ConcurrentHashMap<Any, LongArray
 private const val FRIST_VERGESSEN = 60_000L
 
 @Composable
-internal fun rememberFristAbgelaufen(schluessel: Any, frist: Long): Boolean {
+internal fun rememberDeadlineExpired(schluessel: Any, frist: Long): Boolean {
     val jetzt = System.currentTimeMillis()
     val start = androidx.compose.runtime.remember(schluessel) {
         FRIST_ZEITEN.compute(schluessel) { _, alt ->
@@ -73,8 +73,8 @@ internal fun rememberFristAbgelaufen(schluessel: Any, frist: Long): Boolean {
 // Skeleton of a data-dependent section: as long as the content draws nothing, the heading stands with a surface of
 // typical height. If the content draws, it replaces the skeleton; if nothing comes after the loading deadline, it is dropped.
 @Composable
-fun LadeGeruest(schluessel: Any, titel: String, hoehe: androidx.compose.ui.unit.Dp, frist: Long = 6_000L, leer: String? = null, inhalt: @Composable () -> Unit) {
-    val fertig = rememberFristAbgelaufen(schluessel to titel, frist)
+fun LoadingSkeleton(schluessel: Any, titel: String, hoehe: androidx.compose.ui.unit.Dp, frist: Long = 6_000L, leer: String? = null, inhalt: @Composable () -> Unit) {
+    val fertig = rememberDeadlineExpired(schluessel to titel, frist)
     val farbe = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f)
     androidx.compose.ui.layout.Layout(
         content = {
@@ -116,7 +116,7 @@ fun LadeGeruest(schluessel: Any, titel: String, hoehe: androidx.compose.ui.unit.
 // Skeleton of the result list of the stock finder while the market loads: view tabs, field for an individual search, filter row and
 // placeholder rows occupy the place the finished list takes, so that weights and methodology below do not jump.
 @Composable
-fun FinderGeruest(fortschritt: Float? = null) {
+fun FinderSkeleton(fortschritt: Float? = null) {
     val farbe = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f)
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 16.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
         Chip(app.tryfolio.i18n.S.afAnsichtListe, active = true) { }
@@ -134,5 +134,5 @@ fun FinderGeruest(fortschritt: Float? = null) {
             androidx.compose.material3.Text(app.tryfolio.i18n.S.afLaedt, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
         }
     }
-    repeat(5) { PlatzhalterZeile(trenner = it > 0, mitUnterzeile = true); Spacer(Modifier.height(26.dp)) }
+    repeat(5) { PlaceholderRow(trenner = it > 0, mitUnterzeile = true); Spacer(Modifier.height(26.dp)) }
 }

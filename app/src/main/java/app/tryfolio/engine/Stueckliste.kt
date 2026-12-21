@@ -24,7 +24,7 @@ object Stueckliste {
 
     private const val EPS = 1e-9
 
-    fun rechnen(posten: List<Posten>, bruchstuecke: Boolean): Ergebnis {
+    fun calculateIt(posten: List<Posten>, bruchstuecke: Boolean): Ergebnis {
         val gueltig = posten.filter { it.preis.isFinite() && it.preis > 0 && it.betrag.isFinite() }
         val stuecke = HashMap<String, Double>()
         // Sales
@@ -50,17 +50,17 @@ object Stueckliste {
             for (p in kaeufe) { stuecke[p.key] = p.betrag * faktor / p.preis; rest -= p.betrag * faktor }
         } else {
             for (p in kaeufe) { val n = floor(p.betrag / p.preis + EPS); stuecke[p.key] = n; rest -= n * p.preis }
-            fun luecke(p: Posten) = p.betrag - (stuecke[p.key] ?: 0.0) * p.preis
+            fun gapIn(p: Posten) = p.betrag - (stuecke[p.key] ?: 0.0) * p.preis
             // If the budget is not enough after rounded-down sales: one unit less where the least is missing
             while (rest < -EPS) {
-                val p = kaeufe.filter { (stuecke[it.key] ?: 0.0) >= 1.0 }.minWithOrNull(compareBy<Posten> { luecke(it) }.thenBy { it.key }) ?: break
+                val p = kaeufe.filter { (stuecke[it.key] ?: 0.0) >= 1.0 }.minWithOrNull(compareBy<Posten> { gapIn(it) }.thenBy { it.key }) ?: break
                 stuecke[p.key] = stuecke.getValue(p.key) - 1.0
                 rest += p.preis
             }
             // Leftover money: one more unit where the most is missing, if it is affordable and gets closer to the target
             while (true) {
-                val p = kaeufe.filter { it.preis <= rest + EPS && luecke(it) > it.preis / 2 }
-                    .maxWithOrNull(compareBy<Posten> { luecke(it) }.thenByDescending { it.key }) ?: break
+                val p = kaeufe.filter { it.preis <= rest + EPS && gapIn(it) > it.preis / 2 }
+                    .maxWithOrNull(compareBy<Posten> { gapIn(it) }.thenByDescending { it.key }) ?: break
                 stuecke[p.key] = stuecke.getValue(p.key) + 1.0
                 rest -= p.preis
             }
@@ -73,9 +73,9 @@ object Stueckliste {
     }
 
     // From weights (any non-negative numbers) and an amount: target amount per security, then as above.
-    fun ausGewichten(werte: List<Triple<String, Double, Double>>, betrag: Double, bruchstuecke: Boolean): Ergebnis {
+    fun basketFromWeights(werte: List<Triple<String, Double, Double>>, betrag: Double, bruchstuecke: Boolean): Ergebnis {
         val summe = werte.sumOf { max(0.0, it.third) }
         if (summe <= 0 || betrag <= 0) return Ergebnis(emptyList(), 0.0, 0.0)
-        return rechnen(werte.map { (k, preis, g) -> Posten(k, preis, betrag * max(0.0, g) / summe) }, bruchstuecke)
+        return calculateIt(werte.map { (k, preis, g) -> Posten(k, preis, betrag * max(0.0, g) / summe) }, bruchstuecke)
     }
 }

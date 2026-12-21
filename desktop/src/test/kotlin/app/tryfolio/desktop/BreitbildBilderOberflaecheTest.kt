@@ -16,23 +16,23 @@ import kotlin.time.Duration.Companion.minutes
 @OptIn(ExperimentalTestApi::class)
 class BreitbildBilderOberflaecheTest : RundgangBasis("breitbild.txt") {
 
-    private fun androidx.compose.ui.test.DesktopComposeUiTest.rundgang(name: String) {
-        val c = starteMitDepot(name)
-        assertTrue("Seitenleiste", warteText(Ausbau085Texte.t("desktop.navMaerkte"), ms = 20_000))
-        foto("$name-01-depot")
+    private fun androidx.compose.ui.test.DesktopComposeUiTest.tourThroughScreens(name: String) {
+        val c = launchWithPortfolio(name)
+        assertTrue("Seitenleiste", awaitText(Ausbau085Texte.t("desktop.navMaerkte"), ms = 20_000))
+        takeShot("$name-01-depot")
         for ((i, route) in listOf(MAERKTE_ROUTE, AKTIENFINDER_ROUTE, "news", "copytrading", "analytics", "knowledge", PROFIL_ERWEITERT).withIndex()) {
-            c.state.springeDirekt(route)
-            zeit(4_000)
-            foto("$name-0${i + 2}-${route.replace('-', '_')}")
+            c.state.jumpToRoute(route)
+            timeOf(4_000)
+            takeShot("$name-0${i + 2}-${route.replace('-', '_')}")
         }
-        c.state.springeZu(app.tryfolio.data.WidgetZiel.instrument("AAPL"))
-        zeit(8_000)
-        foto("$name-10-wertpapier")
+        c.state.jumpTo(app.tryfolio.data.WidgetZiel.instrumentLink("AAPL"))
+        timeOf(8_000)
+        takeShot("$name-10-wertpapier")
     }
 
     @Test
-    fun breit1280() = runDesktopComposeUiTest(width = 2560, height = 1600, testTimeout = 30.minutes) { rundgang("breit1280") }
+    fun wide1280() = runDesktopComposeUiTest(width = 2560, height = 1600, testTimeout = 30.minutes) { tourThroughScreens("breit1280") }
 
     @Test
-    fun breit1920() = runDesktopComposeUiTest(width = 3840, height = 2160, testTimeout = 30.minutes) { rundgang("breit1920") }
+    fun wide1920() = runDesktopComposeUiTest(width = 3840, height = 2160, testTimeout = 30.minutes) { tourThroughScreens("breit1920") }
 }

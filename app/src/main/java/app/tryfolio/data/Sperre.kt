@@ -37,15 +37,15 @@ class Sperre(dir: File) {
     private val kopiePfad = File(dir, "sperre.kopie.json")
     private val kopie = SichereDatei(kopiePfad)
 
-    @Volatile private var inhalt: Inhalt? = lesen(pfad, datei) ?: lesen(kopiePfad, kopie)
+    @Volatile private var inhalt: Inhalt? = readFrom(pfad, datei) ?: readFrom(kopiePfad, kopie)
 
-    private fun lesen(pfad: File, datei: SichereDatei): Inhalt? =
-        if (!pfad.exists()) null else runCatching { json.decodeFromString<Inhalt>(datei.lesen().toString(Charsets.UTF_8)) }.getOrNull()
+    private fun readFrom(pfad: File, datei: SichereDatei): Inhalt? =
+        if (!pfad.exists()) null else runCatching { json.decodeFromString<Inhalt>(datei.readFrom().toString(Charsets.UTF_8)) }.getOrNull()
 
     // A copy with an old secret must not stay lying around: if writing fails, it is deleted
-    private fun kopieSchreiben(i: Inhalt) {
+    private fun writeLockCopy(i: Inhalt) {
         val bytes = json.encodeToString(Inhalt.serializer(), i).toByteArray(Charsets.UTF_8)
-        runCatching { kopie.schreiben(bytes) }.onFailure { runCatching { kopiePfad.delete() } }
+        runCatching { kopie.writeOut(bytes) }.onFailure { runCatching { kopiePfad.delete() } }
     }
 
     val aktiv: Boolean get() = inhalt != null
@@ -54,38 +54,38 @@ class Sperre(dir: File) {
     val art: String? get() = inhalt?.art
 
     // null on a wrong secret. Computes noticeably, do not call on the UI thread.
-    fun oeffnen(geheimnis: String): ByteArray? {
+    fun openResource(geheimnis: String): ByteArray? {
         val i = inhalt ?: return null
-        val kek = Krypto.ableiten(geheimnis, Base64.decode(i.salz), i.runden)
-        val k = Krypto.entschluesseln(kek, Base64.decode(i.schluessel))?.takeIf { it.size == 32 }
+        val kek = Krypto.deriveFrom(geheimnis, Base64.decode(i.salz), i.runden)
+        val k = Krypto.decrypt(kek, Base64.decode(i.schluessel))?.takeIf { it.size == 32 }
         // Locks from earlier do not have a copy yet
-        if (k != null && !kopiePfad.exists()) kopieSchreiben(i)
+        if (k != null && !kopiePfad.exists()) writeLockCopy(i)
         return k
     }
 
     // Set up or change: wraps the data key anew.
-    fun setzen(geheimnis: String, art: String, datenschluessel: ByteArray) {
-        val salz = Krypto.zufall(16)
-        val kek = Krypto.ableiten(geheimnis, salz, RUNDEN)
-        val neu = Inhalt(1, art, Base64.encode(salz), RUNDEN, Base64.encode(Krypto.verschluesseln(kek, datenschluessel)))
-        datei.schreiben(json.encodeToString(Inhalt.serializer(), neu).toByteArray(Charsets.UTF_8))
+    fun setTo(geheimnis: String, art: String, datenschluessel: ByteArray) {
+        val salz = Krypto.randomValue(16)
+        val kek = Krypto.deriveFrom(geheimnis, salz, RUNDEN)
+        val neu = Inhalt(1, art, Base64.encode(salz), RUNDEN, Base64.encode(Krypto.encrypt(kek, datenschluessel)))
+        datei.writeOut(json.encodeToString(Inhalt.serializer(), neu).toByteArray(Charsets.UTF_8))
         inhalt = neu
-        kopieSchreiben(neu)
+        writeLockCopy(neu)
     }
 
     val fehlversuche: Int get() = inhalt?.fehlversuche ?: 0
     val wartenBis: Long get() = inhalt?.wartenBis ?: 0L
 
     // Record failed attempts and waiting time, so that they survive a restart.
-    fun fehlversucheMerken(anzahl: Int, wartenBis: Long) {
+    fun recordFailedAttempts(anzahl: Int, wartenBis: Long) {
         val i = inhalt ?: return
         if (i.fehlversuche == anzahl && i.wartenBis == wartenBis) return
         val neu = i.copy(fehlversuche = anzahl, wartenBis = wartenBis)
-        runCatching { datei.schreiben(json.encodeToString(Inhalt.serializer(), neu).toByteArray(Charsets.UTF_8)) }
+        runCatching { datei.writeOut(json.encodeToString(Inhalt.serializer(), neu).toByteArray(Charsets.UTF_8)) }
         inhalt = neu
     }
 
-    fun entfernen() {
+    fun removeEntry() {
         runCatching { pfad.delete() }
         runCatching { kopiePfad.delete() }
         inhalt = null

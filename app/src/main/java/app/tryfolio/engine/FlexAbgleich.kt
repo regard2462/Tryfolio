@@ -47,36 +47,36 @@ object FlexAbgleich {
     // keys under which the app searches tickers: ISIN or exchange ticker with currency, for crypto the ticker.
     data class Gesucht(val schluessel: String, val klasse: String, val waehrung: String)
 
-    fun gesucht(b: FlexBericht.Bericht): List<Gesucht> {
+    fun wantedInstruments(b: FlexBericht.Bericht): List<Gesucht> {
         val papiere = b.positionen.orEmpty().map { it.papier } + b.geschaefte.orEmpty().map { it.papier } + b.geld.orEmpty().mapNotNull { it.papier }
         return papiere.filter { it.abbildbar && it.zeilenSymbol.isNotBlank() }.map { Gesucht(it.zeilenSymbol, it.zeilenKlasse, it.waehrung) }.distinctBy { it.schluessel to it.klasse }
     }
 
     // kuerzel: key of the security (Papier.zeilenSymbol) to the app's ticker; what is missing counts as not assigned.
-    fun plan(b: FlexBericht.Bericht, kuerzel: Map<String, String>, depot: Account, jetzt: Long): Plan {
+    fun planOf(b: FlexBericht.Bericht, kuerzel: Map<String, String>, depot: Account, jetzt: Long): Plan {
         val lese = BrokerExport.Bericht()
         val offen = ArrayList<FlexBericht.Offen>()
-        val alle = FlexBericht.zeilen(b, lese, offen)
+        val alle = FlexBericht.linesFor(b, lese, offen)
         val ids = depot.transactions.mapTo(HashSet()) { it.id }
-        fun bekannt(z: Zeile) = "$PRAEFIX-${z.id}" in ids || "$PRAEFIX-${z.id}-g" in ids
-        val neu = alle.filterNot { bekannt(it) }
+        fun knownFor(z: Zeile) = "$PRAEFIX-${z.id}" in ids || "$PRAEFIX-${z.id}-g" in ids
+        val neu = alle.filterNot { knownFor(it) }
         val stichzeit = (if (b.erzeugt > 0) b.erzeugt else if (b.bis > 0) b.bis + 43_199_000L else jetzt).coerceAtMost(jetzt)
 
         var karte = kuerzel
         var zeilen = neu
         // without new rows the portfolio stays untouched
-        fun lauf() = if (zeilen.isEmpty()) TradeRepublicImport.Ergebnis(depot, QUELLE, emptyList(), emptySet(), 0, 0L, 0L)
-            else TradeRepublicImport.konto(zeilen, karte, depot, jetzt, QUELLE, PRAEFIX, vorhanden = depot)
-        fun kuerzelVon(symbol: String, klasse: String) = kuerzel[if (klasse == "CRYPTO") TradeRepublicImport.kryptoKuerzel(symbol) else symbol]
-        var erg = lauf()
+        fun runOnce() = if (zeilen.isEmpty()) TradeRepublicImport.Ergebnis(depot, QUELLE, emptyList(), emptySet(), 0, 0L, 0L)
+            else TradeRepublicImport.accountOf(zeilen, karte, depot, jetzt, QUELLE, PRAEFIX, vorhanden = depot)
+        fun flexTicker(symbol: String, klasse: String) = kuerzel[if (klasse == "CRYPTO") TradeRepublicImport.cryptoTicker(symbol) else symbol]
+        var erg = runOnce()
 
         // target per app ticker from the open positions
         class Soll(var stueck: Double = 0.0, var kosten: Double? = 0.0, var name: String = "", var seit: Long = 0L, var kurs: Double? = null)
         val soll = LinkedHashMap<String, Soll>()
         for (p in b.positionen.orEmpty()) {
-            val app = if (p.papier.abbildbar && p.stueck > 0) kuerzelVon(p.papier.zeilenSymbol, p.papier.zeilenKlasse) else null
+            val app = if (p.papier.abbildbar && p.stueck > 0) flexTicker(p.papier.zeilenSymbol, p.papier.zeilenKlasse) else null
             if (app == null) { offen += FlexBericht.Offen(p.papier.anzeige, p.stueck); continue }
-            val k = b.inEuro(p.papier.waehrung, p.fx)
+            val k = b.amountInEuro(p.papier.waehrung, p.fx)
             val s = soll.getOrPut(app) { Soll() }
             s.stueck += p.stueck
             val kosten = (p.einstand ?: p.einstandJeStueck?.let { it * p.stueck })?.let { e -> k?.let { e * it } }
@@ -86,14 +86,14 @@ object FlexAbgleich {
             if (s.kurs == null) s.kurs = p.kurs?.let { m -> k?.let { m * it } }
         }
 
-        fun bestand(a: Account, key: String) = a.positions.firstOrNull { it.key == key && it.derivative == null }?.qty ?: 0.0
+        fun holdingOf(a: Account, key: String) = a.positions.firstOrNull { it.key == key && it.derivative == null }?.qty ?: 0.0
         val zu = ArrayList<Pair<String, Double>>()
         if (b.positionen != null) {
             // Zeile.symbol under which a ticker already occurs in the rows, so that the holding is not kept twice
             val schluesselJe = HashMap<String, Zeile>()
-            for (z in neu) if (z.symbol.isNotBlank() && (z.klasse == "STOCK" || z.klasse == "FUND" || z.klasse == "CRYPTO")) kuerzelVon(z.symbol, z.klasse)?.let { schluesselJe.getOrPut(it) { z } }
+            for (z in neu) if (z.symbol.isNotBlank() && (z.klasse == "STOCK" || z.klasse == "FUND" || z.klasse == "CRYPTO")) flexTicker(z.symbol, z.klasse)?.let { schluesselJe.getOrPut(it) { z } }
             val ab = ArrayList<Zeile>()
-            fun raus(key: String, name: String, menge: Double) {
+            fun removePosition(key: String, name: String, menge: Double) {
                 val vorlage = schluesselJe[key]
                 val symbol = vorlage?.symbol ?: key
                 if (vorlage == null) karte = karte + (key to key)
@@ -103,11 +103,11 @@ object FlexAbgleich {
             for (p in erg.konto.positions) {
                 if (p.derivative != null) continue
                 val s = soll[p.key]
-                if (s != null) { if (p.qty - s.stueck > EPS) raus(p.key, p.name, p.qty - s.stueck) }
-                else if (p.key in vonHier) raus(p.key, p.name, p.qty)
+                if (s != null) { if (p.qty - s.stueck > EPS) removePosition(p.key, p.name, p.qty - s.stueck) }
+                else if (p.key in vonHier) removePosition(p.key, p.name, p.qty)
             }
-            if (ab.isNotEmpty()) { zeilen = neu + ab; erg = lauf() }
-            for ((key, s) in soll) { val d = s.stueck - bestand(erg.konto, key); if (d > EPS) zu += key to d }
+            if (ab.isNotEmpty()) { zeilen = neu + ab; erg = runOnce() }
+            for ((key, s) in soll) { val d = s.stueck - holdingOf(erg.konto, key); if (d > EPS) zu += key to d }
         }
 
         // no negative balance: if earlier deposits are missing from the report, a computed one is added
@@ -116,7 +116,7 @@ object FlexAbgleich {
             einzahlung = kotlin.math.ceil(-erg.konto.cash * 100.0 - 1e-6) / 100.0
             val erst = (zeilen.minOfOrNull { it.zeit } ?: stichzeit) - 1000L
             zeilen = zeilen + Zeile(erst, "CASH", "DEPOSIT", "", "", "", null, null, einzahlung, 0.0, 0.0, "", "e$jetzt")
-            erg = lauf()
+            erg = runOnce()
         }
 
         // missing units as a transfer without cash flow, so that the report's cost basis results
@@ -133,7 +133,7 @@ object FlexAbgleich {
             konto = r.account.copy(transactions = r.account.transactions.map { if (it.id !in vorher) it.copy(via = VIA) else it })
         }
 
-        val unterschiede = unterschiede(depot, konto)
+        val unterschiede = accountDifferences(depot, konto)
         return Plan(
             basis = depot, konto = konto, unterschiede = unterschiede,
             buchungen = (konto.transactions.size - depot.transactions.size).coerceAtLeast(0), bekannt = alle.size - neu.size,
@@ -144,7 +144,7 @@ object FlexAbgleich {
     }
 
     // stocks, funds and crypto before and after: new, with a different share count, gone.
-    fun unterschiede(vorher: Account, nachher: Account): List<Unterschied> {
+    fun accountDifferences(vorher: Account, nachher: Account): List<Unterschied> {
         val alt = vorher.positions.filter { it.derivative == null }.associateBy { it.key }
         val neu = nachher.positions.filter { it.derivative == null }.associateBy { it.key }
         val aus = ArrayList<Unterschied>()

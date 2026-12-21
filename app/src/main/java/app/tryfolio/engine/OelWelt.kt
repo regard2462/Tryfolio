@@ -51,14 +51,14 @@ object OelWelt {
         val verbrauch: Verbrauch, val lager: Lager, val prognose: Prognose? = null, val quoten: Quoten? = null,
     ) {
         // First month of the series and last month with actual or estimate
-        val abMonat: Int get() = monat(ab) ?: 0
-        val istMonat: Int get() = monat(ist) ?: 0
+        val abMonat: Int get() = monthOf(ab) ?: 0
+        val istMonat: Int get() = monthOf(ist) ?: 0
         val monate: Int get() = foerderung.welt.size
     }
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    fun monat(text: String): Int? {
+    fun monthOf(text: String): Int? {
         val t = text.trim()
         if (t.length < 7 || t[4] != '-') return null
         val j = t.substring(0, 4).toIntOrNull() ?: return null
@@ -70,11 +70,11 @@ object OelWelt {
     fun ms(m: Int): Long = java.time.LocalDate.of(m.floorDiv(12), m.mod(12) + 1, 1).toEpochDay() * 86_400_000L
 
     // Read the file; null if it does not fit (months missing, series of different length, no region).
-    fun lesen(text: String): Datei? = runCatching {
+    fun readFrom(text: String): Datei? = runCatching {
         val d = json.decodeFromString(Datei.serializer(), text)
         val n = d.foerderung.welt.size
-        val ab = monat(d.ab) ?: return null
-        val ist = monat(d.ist) ?: return null
+        val ab = monthOf(d.ab) ?: return null
+        val ist = monthOf(d.ist) ?: return null
         if (n < 13 || ist - ab + 1 != n || d.foerderung.gruppen.isEmpty()) return null
         val alle = d.foerderung.gruppen.flatMap { g -> listOf(g.w) + g.laender.map { it.w } } + d.verbrauch.gruppen.flatMap { g -> listOf(g.w) + g.laender.map { it.w } } +
             d.rohoel.laender.map { it.w } + listOf(d.rohoel.opecplus, d.verbrauch.welt, d.lager.oecd)
@@ -82,21 +82,21 @@ object OelWelt {
         d
     }.getOrNull()
 
-    val datei: Datei? by lazy { runCatching { lesen(app.tryfolio.market.Daten.text(DATEI)) }.getOrNull() }
+    val datei: Datei? by lazy { runCatching { readFrom(app.tryfolio.market.Daten.text(DATEI)) }.getOrNull() }
 
     // Last value of a series, the value twelve months before and the change in percent; platz: position of the value.
     class Wert(val jetzt: Double, val vorjahr: Double?, val platz: Int) {
         val aenderung: Double? get() = vorjahr?.takeIf { it > 0 }?.let { (jetzt / it - 1) * 100 }
     }
 
-    fun wert(reihe: List<Double?>): Wert? {
+    fun valueFor(reihe: List<Double?>): Wert? {
         val i = reihe.indexOfLast { it != null }
         if (i < 0) return null
         return Wert(reihe[i] ?: return null, reihe.getOrNull(i - 12), i)
     }
 
     // Share of a value in a sum in percent; null without a sum
-    fun anteil(teil: Double, summe: Double?): Double? = summe?.takeIf { it > 0 }?.let { teil / it * 100 }
+    fun shareOf(teil: Double, summe: Double?): Double? = summe?.takeIf { it > 0 }?.let { teil / it * 100 }
 
     // Remainder of a region: sum minus listed countries, never negative; null if a value is missing
     fun rest(g: Gruppe, platz: Int): Double? {
@@ -106,10 +106,10 @@ object OelWelt {
     }
 
     // Series without gaps for a small history line
-    fun verlauf(reihe: List<Double?>): List<Double> = reihe.filterNotNull()
+    fun historyOf(reihe: List<Double?>): List<Double> = reihe.filterNotNull()
 
     // Mean of the full calendar years of a monthly series: (year, mean)
-    fun jahresmittel(reihe: List<Double?>, abMonat: Int): List<Pair<Int, Double>> =
+    fun annualMeans(reihe: List<Double?>, abMonat: Int): List<Pair<Int, Double>> =
         reihe.withIndex().groupBy { (abMonat + it.index).floorDiv(12) }.mapNotNull { (jahr, l) ->
             val w = l.mapNotNull { it.value }
             if (w.size == 12) jahr to w.average() else null
@@ -117,28 +117,28 @@ object OelWelt {
 
     // Production of a country against its quota: deviation in thousand barrels per day (positive: above the quota).
     // foerderung in million barrels per day, vorgabe in thousand barrels per day.
-    fun gegenVorgabe(foerderung: Double, vorgabe: Double): Double = foerderung * 1000 - vorgabe
+    fun versusQuota(foerderung: Double, vorgabe: Double): Double = foerderung * 1000 - vorgabe
 
     // OPEC+ crude oil per country in the month of the quotas against the quota: (country, production, quota, deviation); empty without
     // quotas or if their month is not in the series.
     class Erfuellung(val land: Land, val foerderung: Double, val vorgabe: Double, val abweichung: Double)
 
-    fun erfuellung(d: Datei): List<Erfuellung> {
+    fun quotaCompliance(d: Datei): List<Erfuellung> {
         val q = d.quoten ?: return emptyList()
-        val platz = (monat(q.monat) ?: return emptyList()) - d.abMonat
+        val platz = (monthOf(q.monat) ?: return emptyList()) - d.abMonat
         // Quotas for a month by the data: the last month with a value applies
         val p = if (platz >= d.monate) d.monate - 1 else platz
         if (p < 0) return emptyList()
         return d.rohoel.laender.mapNotNull { l ->
             val v = q.laender[l.a2] ?: return@mapNotNull null
             val f = l.w.getOrNull(p) ?: return@mapNotNull null
-            Erfuellung(l, f, v, gegenVorgabe(f, v))
+            Erfuellung(l, f, v, versusQuota(f, v))
         }
     }
 
     // Level of the exchange inventories of a metal against the value about one month before (25 to 45 days): change in percent;
     // null without a matching comparison day. verlauf: (day since 1970, inventory), oldest first.
-    fun gegenVormonat(verlauf: List<Pair<Long, Double>>): Double? {
+    fun versusPreviousMonth(verlauf: List<Pair<Long, Double>>): Double? {
         val letzter = verlauf.lastOrNull() ?: return null
         val vor = verlauf.lastOrNull { letzter.first - it.first in 25..45 }?.second?.takeIf { it > 0 } ?: return null
         return (letzter.second / vor - 1) * 100

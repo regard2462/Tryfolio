@@ -18,37 +18,37 @@ import java.time.ZonedDateTime
 class Fassung597QuartalszahlenTest {
 
     private val berlin = ZoneId.of("Europe/Berlin")
-    private val usPlatz = Quartalszahlen.platz("AAPL")!!
+    private val usPlatz = Quartalszahlen.placeFor("AAPL")!!
 
     @Test
-    fun usTerminVorBoersenbeginn() {
+    fun usDateBeforeOpen() {
         val tag = LocalDate.of(2026, 11, 3)
-        val u = Zahlenzeit.berechnen(tag, Quartalszahlen.Zeit.VOR, null, usPlatz)
+        val u = Zahlenzeit.calculate(tag, Quartalszahlen.Zeit.VOR, null, usPlatz)
         assertEquals(Zahlenzeit.Art.VOR, u.art)
         assertNull(u.von)
-        val o = Zahlenzeit.ort(u.bis!!, tag, berlin)
+        val o = Zahlenzeit.placeOffset(u.bis!!, tag, berlin)
         assertEquals(15, o.stunde)
         assertEquals(30, o.minute)
         assertEquals(0, o.tagVersatz)
     }
 
     @Test
-    fun usTerminNachBoersenschluss() {
+    fun usDateAfterClose() {
         val tag = LocalDate.of(2026, 11, 3)
-        val u = Zahlenzeit.berechnen(tag, Quartalszahlen.Zeit.NACH, null, usPlatz)
-        val o = Zahlenzeit.ort(u.von!!, tag, berlin)
+        val u = Zahlenzeit.calculate(tag, Quartalszahlen.Zeit.NACH, null, usPlatz)
+        val o = Zahlenzeit.placeOffset(u.von!!, tag, berlin)
         assertEquals(22, o.stunde)
         assertEquals(0, o.minute)
         assertEquals(0, o.tagVersatz)
     }
 
     @Test
-    fun usTerminWaehrendDesHandels() {
+    fun usDateDuringTrading() {
         val tag = LocalDate.of(2026, 11, 3)
-        val u = Zahlenzeit.berechnen(tag, Quartalszahlen.Zeit.HANDEL, null, usPlatz)
+        val u = Zahlenzeit.calculate(tag, Quartalszahlen.Zeit.HANDEL, null, usPlatz)
         assertEquals(Zahlenzeit.Art.HANDEL, u.art)
-        val von = Zahlenzeit.ort(u.von!!, tag, berlin)
-        val bis = Zahlenzeit.ort(u.bis!!, tag, berlin)
+        val von = Zahlenzeit.placeOffset(u.von!!, tag, berlin)
+        val bis = Zahlenzeit.placeOffset(u.bis!!, tag, berlin)
         assertEquals(15, von.stunde)
         assertEquals(30, von.minute)
         assertEquals(22, bis.stunde)
@@ -56,97 +56,97 @@ class Fassung597QuartalszahlenTest {
     }
 
     @Test
-    fun herbstZeitumstellung() {
+    fun autumnClockChange() {
         // Europe has winter time, the USA still daylight saving time
         val tag = LocalDate.of(2026, 10, 27)
-        val vor = Zahlenzeit.ort(Zahlenzeit.berechnen(tag, Quartalszahlen.Zeit.VOR, null, usPlatz).bis!!, tag, berlin)
+        val vor = Zahlenzeit.placeOffset(Zahlenzeit.calculate(tag, Quartalszahlen.Zeit.VOR, null, usPlatz).bis!!, tag, berlin)
         assertEquals(14, vor.stunde)
         assertEquals(30, vor.minute)
-        val nach = Zahlenzeit.ort(Zahlenzeit.berechnen(tag, Quartalszahlen.Zeit.NACH, null, usPlatz).von!!, tag, berlin)
+        val nach = Zahlenzeit.placeOffset(Zahlenzeit.calculate(tag, Quartalszahlen.Zeit.NACH, null, usPlatz).von!!, tag, berlin)
         assertEquals(21, nach.stunde)
         assertEquals(0, nach.minute)
     }
 
     @Test
-    fun fruehjahrZeitumstellung() {
+    fun springClockChange() {
         // the USA have daylight saving time, Europe only from 28.03.
         val mitten = LocalDate.of(2027, 3, 16)
-        val a = Zahlenzeit.ort(Zahlenzeit.berechnen(mitten, Quartalszahlen.Zeit.VOR, null, usPlatz).bis!!, mitten, berlin)
+        val a = Zahlenzeit.placeOffset(Zahlenzeit.calculate(mitten, Quartalszahlen.Zeit.VOR, null, usPlatz).bis!!, mitten, berlin)
         assertEquals(14, a.stunde)
         assertEquals(30, a.minute)
         val ende = LocalDate.of(2027, 3, 30)
-        val b = Zahlenzeit.ort(Zahlenzeit.berechnen(ende, Quartalszahlen.Zeit.VOR, null, usPlatz).bis!!, ende, berlin)
+        val b = Zahlenzeit.placeOffset(Zahlenzeit.calculate(ende, Quartalszahlen.Zeit.VOR, null, usPlatz).bis!!, ende, berlin)
         assertEquals(15, b.stunde)
         assertEquals(30, b.minute)
     }
 
     @Test
-    fun nutzerInLosAngeles() {
+    fun userInLosAngeles() {
         val tag = LocalDate.of(2026, 11, 3)
-        val o = Zahlenzeit.ort(Zahlenzeit.berechnen(tag, Quartalszahlen.Zeit.VOR, null, usPlatz).bis!!, tag, ZoneId.of("America/Los_Angeles"))
+        val o = Zahlenzeit.placeOffset(Zahlenzeit.calculate(tag, Quartalszahlen.Zeit.VOR, null, usPlatz).bis!!, tag, ZoneId.of("America/Los_Angeles"))
         assertEquals(6, o.stunde)
         assertEquals(30, o.minute)
         assertEquals(0, o.tagVersatz)
     }
 
     @Test
-    fun nutzerInTokio() {
+    fun userInTokyo() {
         // 16:00 New York on 05.11. is 06:00 Tokyo on 06.11.
         val tag = LocalDate.of(2026, 11, 5)
-        val o = Zahlenzeit.ort(Zahlenzeit.berechnen(tag, Quartalszahlen.Zeit.NACH, null, usPlatz).von!!, tag, ZoneId.of("Asia/Tokyo"))
+        val o = Zahlenzeit.placeOffset(Zahlenzeit.calculate(tag, Quartalszahlen.Zeit.NACH, null, usPlatz).von!!, tag, ZoneId.of("Asia/Tokyo"))
         assertEquals(6, o.stunde)
         assertEquals(0, o.minute)
         assertEquals(1, o.tagVersatz)
     }
 
     @Test
-    fun xetraWert() {
+    fun xetraStock() {
         val tag = LocalDate.of(2026, 11, 3)
-        val platz = Quartalszahlen.platz("SAP.DE")!!
-        val bis = Zahlenzeit.berechnen(tag, Quartalszahlen.Zeit.VOR, null, platz).bis!!
-        val inBerlin = Zahlenzeit.ort(bis, tag, berlin)
+        val platz = Quartalszahlen.placeFor("SAP.DE")!!
+        val bis = Zahlenzeit.calculate(tag, Quartalszahlen.Zeit.VOR, null, platz).bis!!
+        val inBerlin = Zahlenzeit.placeOffset(bis, tag, berlin)
         assertEquals(9, inBerlin.stunde)
         assertEquals(0, inBerlin.minute)
-        val inNewYork = Zahlenzeit.ort(bis, tag, ZoneId.of("America/New_York"))
+        val inNewYork = Zahlenzeit.placeOffset(bis, tag, ZoneId.of("America/New_York"))
         assertEquals(3, inNewYork.stunde)
         assertEquals(0, inNewYork.minute)
     }
 
     @Test
-    fun genauerZeitpunkt() {
+    fun exactTimestamp() {
         val tag = LocalDate.of(2026, 11, 5)
         val ms = ZonedDateTime.of(tag, LocalTime.of(7, 0), berlin).toInstant().toEpochMilli()
-        val u = Zahlenzeit.berechnen(tag, Quartalszahlen.Zeit.OFFEN, ms, usPlatz)
+        val u = Zahlenzeit.calculate(tag, Quartalszahlen.Zeit.OFFEN, ms, usPlatz)
         assertEquals(Zahlenzeit.Art.GENAU, u.art)
         assertEquals(ms, u.von)
         assertNull(u.bis)
-        assertEquals("07:00", Zahlenzeit.hhmm(Zahlenzeit.ort(ms, tag, berlin)))
-        assertEquals("01:00", Zahlenzeit.hhmm(Zahlenzeit.ort(ms, tag, ZoneId.of("America/New_York"))))
+        assertEquals("07:00", Zahlenzeit.hhmm(Zahlenzeit.placeOffset(ms, tag, berlin)))
+        assertEquals("01:00", Zahlenzeit.hhmm(Zahlenzeit.placeOffset(ms, tag, ZoneId.of("America/New_York"))))
     }
 
     @Test
-    fun offenUndOhnePlatz() {
+    fun openAndWithoutVenue() {
         val tag = LocalDate.of(2026, 11, 3)
-        val offen = Zahlenzeit.berechnen(tag, Quartalszahlen.Zeit.OFFEN, null, usPlatz)
+        val offen = Zahlenzeit.calculate(tag, Quartalszahlen.Zeit.OFFEN, null, usPlatz)
         assertEquals(Zahlenzeit.Art.OFFEN, offen.art)
         assertNull(offen.von)
         assertNull(offen.bis)
-        val ohne = Zahlenzeit.berechnen(tag, Quartalszahlen.Zeit.VOR, null, null)
+        val ohne = Zahlenzeit.calculate(tag, Quartalszahlen.Zeit.VOR, null, null)
         assertEquals(Zahlenzeit.Art.VOR, ohne.art)
         assertNull(ohne.von)
         assertNull(ohne.bis)
     }
 
     @Test
-    fun gemeinsameUhrzeit() {
+    fun sharedTimeOfDay() {
         val a = Zahlenzeit.Uhrzeit(Zahlenzeit.Art.VOR, bis = 100L)
-        assertEquals(a, Zahlenzeit.gemeinsam(listOf(a, Zahlenzeit.Uhrzeit(Zahlenzeit.Art.VOR, null, 100L))))
-        assertNull(Zahlenzeit.gemeinsam(listOf(a, Zahlenzeit.Uhrzeit(Zahlenzeit.Art.NACH, von = 100L))))
-        assertNull(Zahlenzeit.gemeinsam(emptyList()))
+        assertEquals(a, Zahlenzeit.sharedPart(listOf(a, Zahlenzeit.Uhrzeit(Zahlenzeit.Art.VOR, null, 100L))))
+        assertNull(Zahlenzeit.sharedPart(listOf(a, Zahlenzeit.Uhrzeit(Zahlenzeit.Art.NACH, von = 100L))))
+        assertNull(Zahlenzeit.sharedPart(emptyList()))
     }
 
     @Test
-    fun uhrzeitText() {
+    fun planTimeText() {
         assertEquals("07:05", Zahlenzeit.hhmm(Zahlenzeit.Ort(7, 5, 0)))
     }
 
@@ -174,8 +174,8 @@ class Fassung597QuartalszahlenTest {
     """.trimIndent()
 
     @Test
-    fun yahooErwartungenLesen() {
-        val d = Quartalsblick.lesenText(yahoo)!!
+    fun parsesYahooExpectations() {
+        val d = Quartalsblick.parseQuarterOverviewText(yahoo)!!
         assertEquals("2026-12-31", d.quartalsende)
         assertEquals(2.5, d.gewinn!!.mittel!!, 1e-9)
         assertEquals(10, d.gewinn!!.analysten!!)
@@ -193,12 +193,12 @@ class Fassung597QuartalszahlenTest {
     }
 
     @Test
-    fun yahooMuellLesen() {
-        assertNull(Quartalsblick.lesenText("<html>"))
-        assertNull(Quartalsblick.lesenText("""{"quoteSummary":{"result":[{}]}}"""))
+    fun parsesYahooGarbage() {
+        assertNull(Quartalsblick.parseQuarterOverviewText("<html>"))
+        assertNull(Quartalsblick.parseQuarterOverviewText("""{"quoteSummary":{"result":[{}]}}"""))
     }
 
-    private fun termin(
+    private fun dateOfEvent(
         eps: Double? = null,
         epsErwartet: Double? = null,
         epsVorjahr: Double? = null,
@@ -210,8 +210,8 @@ class Fassung597QuartalszahlenTest {
     )
 
     @Test
-    fun kalenderErwartungOhneYahoo() {
-        val u = Quartalsueberblick.erstellen(termin(epsErwartet = 3.36, epsVorjahr = 3.22, schaetzungen = 11), null)
+    fun calendarExpectationWithoutYahoo() {
+        val u = Quartalsueberblick.buildOverview(dateOfEvent(epsErwartet = 3.36, epsVorjahr = 3.22, schaetzungen = 11), null)
         assertEquals(1, u.gewinn.size)
         assertEquals(Quartalsueberblick.Quelle.KALENDER, u.gewinn[0].quelle)
         assertEquals(3.36, u.gewinn[0].mittel!!, 1e-9)
@@ -221,31 +221,31 @@ class Fassung597QuartalszahlenTest {
     }
 
     @Test
-    fun gewinnAusVerlust() {
-        val u = Quartalsueberblick.erstellen(termin(epsErwartet = 0.20, epsVorjahr = -0.50), null)
+    fun profitFromLoss() {
+        val u = Quartalsueberblick.buildOverview(dateOfEvent(epsErwartet = 0.20, epsVorjahr = -0.50), null)
         assertTrue(u.punkte.any { it.art == Quartalsueberblick.PunktArt.GEWINN_AUS_VERLUST })
     }
 
     @Test
-    fun verlustErwartet() {
-        val u = Quartalsueberblick.erstellen(termin(epsErwartet = -0.10, epsVorjahr = -0.50), null)
+    fun lossExpected() {
+        val u = Quartalsueberblick.buildOverview(dateOfEvent(epsErwartet = -0.10, epsVorjahr = -0.50), null)
         assertTrue(u.punkte.any { it.art == Quartalsueberblick.PunktArt.VERLUST_ERWARTET })
     }
 
     @Test
-    fun gemeldetUnterErwartung() {
-        val u = Quartalsueberblick.erstellen(termin(eps = 1.89, epsErwartet = 2.01, abweichung = -5.97), null)
+    fun reportedBelowExpectation() {
+        val u = Quartalsueberblick.buildOverview(dateOfEvent(eps = 1.89, epsErwartet = 2.01, abweichung = -5.97), null)
         assertEquals(Quartalsueberblick.PunktArt.GEMELDET_UNTER, u.punkte[0].art)
         assertEquals(-5.97, u.punkte[0].p!!, 0.01)
     }
 
     @Test
-    fun gemeldetWieErwartet() {
-        val u = Quartalsueberblick.erstellen(termin(eps = 2.02, epsErwartet = 2.01), null)
+    fun reportedAsExpected() {
+        val u = Quartalsueberblick.buildOverview(dateOfEvent(eps = 2.02, epsErwartet = 2.01), null)
         assertEquals(Quartalsueberblick.PunktArt.GEMELDET_WIE_ERWARTET, u.punkte[0].art)
     }
 
-    private fun yahooDaten(tief: Double, hoch: Double): Quartalsblick.Daten =
+    private fun yahooDataStub(tief: Double, hoch: Double): Quartalsblick.Daten =
         Quartalsblick.Daten(
             quartalsende = "2026-10-31",
             gewinn = Quartalsblick.Spanne(2.5, tief, hoch, 10, 2.2, 13.6),
@@ -279,10 +279,10 @@ class Fassung597QuartalszahlenTest {
         )
 
     @Test
-    fun yahooSpanneRevisionTreffer() {
-        val u = Quartalsueberblick.erstellen(termin(), yahooDaten(2.0, 3.0))
+    fun yahooRangeRevisionHits() {
+        val u = Quartalsueberblick.buildOverview(dateOfEvent(), yahooDataStub(2.0, 3.0))
         assertTrue(u.punkte.any { it.art == Quartalsueberblick.PunktArt.SPANNE_WEIT })
-        val eng = Quartalsueberblick.erstellen(termin(), yahooDaten(2.45, 2.55))
+        val eng = Quartalsueberblick.buildOverview(dateOfEvent(), yahooDataStub(2.45, 2.55))
         assertFalse(eng.punkte.any { it.art == Quartalsueberblick.PunktArt.SPANNE_WEIT })
         assertTrue(eng.punkte.any { it.art == Quartalsueberblick.PunktArt.SPANNE_ENG })
         assertTrue(u.punkte.any { it.art == Quartalsueberblick.PunktArt.SCHAETZUNG_HOCH })
@@ -293,19 +293,19 @@ class Fassung597QuartalszahlenTest {
     }
 
     @Test
-    fun yahooNurZumPassendenTermin() {
+    fun yahooOnlyForMatchingDate() {
         // Event on 08.12.2026; Yahoo already names the next event in March: expectations do not belong to it
-        val spaeter = yahooDaten(2.0, 3.0).copy(termin = java.time.ZonedDateTime.of(2027, 3, 9, 21, 0, 0, 0, ZoneId.of("UTC")).toInstant().toEpochMilli())
-        assertFalse(Quartalsueberblick.passt(termin(), spaeter))
-        val u = Quartalsueberblick.erstellen(termin(), spaeter)
+        val spaeter = yahooDataStub(2.0, 3.0).copy(termin = java.time.ZonedDateTime.of(2027, 3, 9, 21, 0, 0, 0, ZoneId.of("UTC")).toInstant().toEpochMilli())
+        assertFalse(Quartalsueberblick.fitsTo(dateOfEvent(), spaeter))
+        val u = Quartalsueberblick.buildOverview(dateOfEvent(), spaeter)
         assertTrue(u.gewinn.isEmpty())
         assertNull(u.revision)
         assertEquals(4, u.verlauf.size)
         // Yahoo event on the same day fits, likewise without event a quarter end shortly before
-        val gleich = yahooDaten(2.0, 3.0).copy(termin = java.time.ZonedDateTime.of(2026, 12, 8, 21, 0, 0, 0, ZoneId.of("UTC")).toInstant().toEpochMilli())
-        assertTrue(Quartalsueberblick.passt(termin(), gleich))
-        assertTrue(Quartalsueberblick.passt(termin(), yahooDaten(2.0, 3.0)))
-        assertFalse(Quartalsueberblick.passt(termin(), yahooDaten(2.0, 3.0).copy(quartalsende = "2026-12-31")))
+        val gleich = yahooDataStub(2.0, 3.0).copy(termin = java.time.ZonedDateTime.of(2026, 12, 8, 21, 0, 0, 0, ZoneId.of("UTC")).toInstant().toEpochMilli())
+        assertTrue(Quartalsueberblick.fitsTo(dateOfEvent(), gleich))
+        assertTrue(Quartalsueberblick.fitsTo(dateOfEvent(), yahooDataStub(2.0, 3.0)))
+        assertFalse(Quartalsueberblick.fitsTo(dateOfEvent(), yahooDataStub(2.0, 3.0).copy(quartalsende = "2026-12-31")))
     }
 
     private val katalog = listOf(
@@ -317,13 +317,13 @@ class Fassung597QuartalszahlenTest {
     )
 
     @Test
-    fun notierungFinden() {
-        assertEquals("SAP.DE", Quartalsueberblick.notierung("SAP", "SAP", emptySet(), emptySet(), katalog))
-        assertEquals("AAPL", Quartalsueberblick.notierung("AAPL", "Apple", emptySet(), emptySet(), katalog))
-        assertEquals("TSM", Quartalsueberblick.notierung("TSM", "Taiwan Semiconductor", emptySet(), emptySet(), katalog))
-        assertEquals("NOVO-B.CO", Quartalsueberblick.notierung("NVO", "Novo Nordisk", emptySet(), emptySet(), katalog))
-        assertEquals("SAP", Quartalsueberblick.notierung("SAP", "SAP", setOf("SAP"), emptySet(), katalog))
-        assertEquals("SAP.F", Quartalsueberblick.notierung("SAP", "SAP", setOf("SAP.F"), setOf("SAP", "SAP.F", "SAP.DE"), katalog))
-        assertEquals("ZZZZ", Quartalsueberblick.notierung("ZZZZ", "Zeta Widgets", emptySet(), emptySet(), katalog))
+    fun findListing() {
+        assertEquals("SAP.DE", Quartalsueberblick.listing("SAP", "SAP", emptySet(), emptySet(), katalog))
+        assertEquals("AAPL", Quartalsueberblick.listing("AAPL", "Apple", emptySet(), emptySet(), katalog))
+        assertEquals("TSM", Quartalsueberblick.listing("TSM", "Taiwan Semiconductor", emptySet(), emptySet(), katalog))
+        assertEquals("NOVO-B.CO", Quartalsueberblick.listing("NVO", "Novo Nordisk", emptySet(), emptySet(), katalog))
+        assertEquals("SAP", Quartalsueberblick.listing("SAP", "SAP", setOf("SAP"), emptySet(), katalog))
+        assertEquals("SAP.F", Quartalsueberblick.listing("SAP", "SAP", setOf("SAP.F"), setOf("SAP", "SAP.F", "SAP.DE"), katalog))
+        assertEquals("ZZZZ", Quartalsueberblick.listing("ZZZZ", "Zeta Widgets", emptySet(), emptySet(), katalog))
     }
 }

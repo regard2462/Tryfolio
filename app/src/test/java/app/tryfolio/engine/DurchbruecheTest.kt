@@ -11,8 +11,8 @@ import java.io.File
 
 class DurchbruecheTest {
 
-    private val jetzt = Rss.zeit("Sat, 07 Nov 2026 00:00:00 GMT")
-    private val gestern = Rss.zeit("Fri, 06 Nov 2026 12:00:00 GMT")
+    private val jetzt = Rss.timeOf("Sat, 07 Nov 2026 00:00:00 GMT")
+    private val gestern = Rss.timeOf("Fri, 06 Nov 2026 12:00:00 GMT")
 
     // Sample: realistic headlines as Google News delivers them per topic (titles without publisher, publisher
     // separate). thema = topic of the search that would deliver the hit; null = feed. bericht = example from the
@@ -215,13 +215,13 @@ class DurchbruecheTest {
         K("fusion", "Wie realistisch ist ein Durchbruch bei der Kernfusion bis 2035?", "Spiegel"),
     )
 
-    private fun roh(liste: List<K>, zeit: Long = gestern) =
+    private fun rawForm(liste: List<K>, zeit: Long = gestern) =
         liste.mapIndexed { i, k -> Durchbrueche.Roh(k.thema, k.titel, "https://example.org/a$i", zeit - i * 60_000L, k.quelle) }
 
-    // Share of correctly classified titles; the flow is that of the app (durchbruch() and then filtern())
-    private fun trefferquote(echt: List<K>, unecht: List<K>): Triple<Int, Int, List<String>> {
+    // Share of correctly classified titles; the flow is that of the app (isBreakthrough() and then filterItems())
+    private fun breakEvenHitRate(echt: List<K>, unecht: List<K>): Triple<Int, Int, List<String>> {
         val fehler = ArrayList<String>()
-        val durch = Durchbrueche.filtern(roh(echt + unecht), jetzt).map { it.titel }.toSet()
+        val durch = Durchbrueche.filterItems(rawForm(echt + unecht), jetzt).map { it.titel }.toSet()
         var richtig = 0
         for (k in echt) if (k.titel in durch) richtig++ else fehler += "FEHLT: ${k.titel} [${k.quelle}]"
         for (k in unecht) if (k.titel !in durch) richtig++ else fehler += "ZUVIEL: ${k.titel} [${k.quelle}]"
@@ -229,16 +229,16 @@ class DurchbruecheTest {
     }
 
     @Test
-    fun stichprobeIstBreitGenug() {
+    fun sampleIsBroadEnough() {
         assertTrue(echtEn.size + unechtEn.size >= 60 && echtDe.size + unechtDe.size >= 60)
         assertTrue(echtEn.size >= 30 && unechtEn.size >= 30 && echtDe.size >= 30 && unechtDe.size >= 30)
         assertTrue((echtEn + unechtEn + echtDe + unechtDe).count { it.bericht } >= 20)
     }
 
     @Test
-    fun trefferquoteAufDerStichprobe() {
+    fun hitRateOnSample() {
         for ((name, echt, unecht) in listOf(Triple("EN", echtEn, unechtEn), Triple("DE", echtDe, unechtDe))) {
-            val (richtig, alle, fehler) = trefferquote(echt, unecht)
+            val (richtig, alle, fehler) = breakEvenHitRate(echt, unecht)
             println("Trefferquote $name: $richtig von $alle (${100 * richtig / alle} %)")
             fehler.forEach { println("  $name $it") }
             assertTrue("Quote $name: $richtig von $alle\n" + fehler.joinToString("\n"), richtig.toDouble() / alle >= 0.9)
@@ -246,11 +246,11 @@ class DurchbruecheTest {
     }
 
     @Test
-    fun trefferquoteAufDerZweitenStichprobe() {
+    fun hitRateOnSecondSample() {
         var richtig = 0
         var alle = 0
         for ((name, echt, unecht) in listOf(Triple("EN", echtEnNeu, unechtEnNeu), Triple("DE", echtDeNeu, unechtDeNeu))) {
-            val (r, a, fehler) = trefferquote(echt, unecht)
+            val (r, a, fehler) = breakEvenHitRate(echt, unecht)
             println("Trefferquote neue Stichprobe $name: $r von $a (${100 * r / a} %)")
             fehler.forEach { println("  $name $it") }
             richtig += r; alle += a
@@ -259,21 +259,21 @@ class DurchbruecheTest {
     }
 
     @Test
-    fun beispieleAusDemPruefberichtSindAlleRichtig() {
+    fun examplesFromAuditReportAreAllCorrect() {
         val bericht = (echtEn + unechtEn + echtDe + unechtDe).filter { it.bericht }
         val echt = (echtEn + echtDe).filter { it.bericht }
-        val durch = Durchbrueche.filtern(roh(bericht), jetzt).map { it.titel }.toSet()
+        val durch = Durchbrueche.filterItems(rawForm(bericht), jetzt).map { it.titel }.toSet()
         for (k in bericht) assertEquals(k.titel, k in echt, k.titel in durch)
     }
 
     @Test
-    fun keineEchtenSindNurWegenEinesZeichensDrin() {
+    fun noGenuineOnesAreInJustBecauseOfOneCharacter() {
         // Subset of the counter-cases individually without the search topic: the function alone already decides
-        for (k in unechtEn + unechtDe) assertFalse(k.titel, Durchbrueche.durchbruch(k.titel, k.quelle))
+        for (k in unechtEn + unechtDe) assertFalse(k.titel, Durchbrueche.isBreakthrough(k.titel, k.quelle))
     }
 
     // Whole path: Google News raw text (publisher in the title and in <source>) up to the filter
-    private fun googleXml(liste: List<K>, zeit: String): String = buildString {
+    private fun googleNewsXml(liste: List<K>, zeit: String): String = buildString {
         append("<?xml version=\"1.0\" encoding=\"UTF-8\"?><rss version=\"2.0\"><channel><title>Google News</title>")
         liste.forEachIndexed { i, k ->
             val titel = k.titel.replace("&", "&amp;")
@@ -288,80 +288,80 @@ class DurchbruecheTest {
     }
 
     @Test
-    fun vomRssRohtextBisZumFilter() {
+    fun fromRawRssTextToFilter() {
         for ((echt, unecht) in listOf(echtEn to unechtEn, echtDe to unechtDe)) {
             val alle = echt + unecht
-            val eintraege = Rss.lesen(googleXml(alle, "Fri, 06 Nov 2026 12:00:00 GMT"), "Google News", Rss.Kategorie.UNTERNEHMEN, google = true)
+            val eintraege = Rss.readFrom(googleNewsXml(alle, "Fri, 06 Nov 2026 12:00:00 GMT"), "Google News", Rss.Kategorie.UNTERNEHMEN, google = true)
             assertEquals(alle.size, eintraege.size)
             // Publisher from <source>, title without suffix
             assertEquals(alle[0].titel, eintraege[0].titel)
             assertEquals(alle[0].quelle, eintraege[0].herausgeber)
             val rohe = eintraege.mapIndexed { i, e -> Durchbrueche.Roh(alle[i].thema, e.titel, e.link, e.zeit, e.herausgeber) }
-            val durch = Durchbrueche.filtern(rohe, jetzt).map { it.titel }.toSet()
+            val durch = Durchbrueche.filterItems(rohe, jetzt).map { it.titel }.toSet()
             val richtig = echt.count { it.titel in durch } + unecht.count { it.titel !in durch }
             assertTrue("$richtig von ${alle.size}", richtig.toDouble() / alle.size >= 0.9)
             // the same decision as without the detour via the raw text
-            val direkt = Durchbrueche.filtern(roh(alle), jetzt).map { it.titel }.toSet()
+            val direkt = Durchbrueche.filterItems(rawForm(alle), jetzt).map { it.titel }.toSet()
             assertEquals(direkt, durch)
         }
     }
 
     @Test
-    fun pressemitteilungsquelleSperrtZulassungenNicht() {
+    fun pressReleaseSourceDoesNotBlockApprovals() {
         val z = K("medizin", "Pharma Inc. announces FDA approval of first treatment for rare muscle disease", "Business Wire")
-        assertTrue(Durchbrueche.filtern(roh(listOf(z)), jetzt).isNotEmpty())
+        assertTrue(Durchbrueche.filterItems(rawForm(listOf(z)), jetzt).isNotEmpty())
         val k = K("medizin", "Pharma Inc. announces new CEO and board changes after FDA meeting", "Business Wire")
-        assertTrue(Durchbrueche.filtern(roh(listOf(k)), jetzt).isEmpty())
+        assertTrue(Durchbrueche.filterItems(rawForm(listOf(k)), jetzt).isEmpty())
     }
 
     @Test
-    fun suchtreffernMussDasThemaPassen() {
+    fun searchHitsMustMatchTopic() {
         // Marker present, but the title does not name the topic
         val k = listOf(K("quanten", "Company opens world's first flagship store in Paris", "Le Monde"))
-        assertTrue(Durchbrueche.filtern(roh(k), jetzt).isEmpty())
+        assertTrue(Durchbrueche.filterItems(rawForm(k), jetzt).isEmpty())
     }
 
     @Test
-    fun dublettenBleibenEinmalUndDieNeuesteGewinnt() {
+    fun duplicatesStayOnceAndNewestWins() {
         val titel = echtEn.first { it.titel.startsWith("NVision") }.titel
         val a = Durchbrueche.Roh("quanten", titel, "https://example.org/x1", gestern, "EurekAlert!")
         val b = Durchbrueche.Roh("quanten", titel.replace("unveils", "presents"), "https://example.org/x2", gestern + 3_600_000L, "The Quantum Insider")
-        val q = Durchbrueche.filtern(listOf(a, b), jetzt)
+        val q = Durchbrueche.filterItems(listOf(a, b), jetzt)
         assertEquals(1, q.size)
         assertEquals("https://example.org/x2", q[0].link)
     }
 
     @Test
-    fun feedmeldungenBekommenEinThemaNachStichwoertern() {
+    fun feedNewsGetTopicByKeywords() {
         val feed = listOf(
             K(null, "NASA's Perseverance Mars rover breaks historic record after traveling 28 miles", "ScienceDaily"),
             K(null, "Scientists overcome a hidden obstacle to more powerful quantum computers", "Science Daily"),
         )
-        val liste = Durchbrueche.filtern(roh(feed), jetzt)
+        val liste = Durchbrueche.filterItems(rawForm(feed), jetzt)
         assertEquals(2, liste.size)
         assertEquals("raumfahrt", liste.first { it.titel.startsWith("NASA's Perseverance") }.thema)
-        assertEquals("raumfahrt", Durchbrueche.zuordnen("Starship reaches orbit again")?.id)
-        assertEquals("fusion", Durchbrueche.zuordnen("Tokamak reaches new plasma record")?.id)
-        assertEquals("krebs", Durchbrueche.zuordnen("New CAR-T therapy clears leukemia")?.id)
-        assertNotNull(Durchbrueche.zuordnen("Scientists build a new quantum sensor"))
-        assertNull(Durchbrueche.zuordnen("Don't miss: Meteor showers light up the night sky"))
+        assertEquals("raumfahrt", Durchbrueche.assignSymbols("Starship reaches orbit again")?.id)
+        assertEquals("fusion", Durchbrueche.assignSymbols("Tokamak reaches new plasma record")?.id)
+        assertEquals("krebs", Durchbrueche.assignSymbols("New CAR-T therapy clears leukemia")?.id)
+        assertNotNull(Durchbrueche.assignSymbols("Scientists build a new quantum sensor"))
+        assertNull(Durchbrueche.assignSymbols("Don't miss: Meteor showers light up the night sky"))
     }
 
     @Test
-    fun themenOhneNeuesStehenMitInhaltTrotzdemDa() {
-        val inhalt = Durchbrueche.lesenInhalt(
+    fun topicsWithoutNewsStillShowContent() {
+        val inhalt = Durchbrueche.parseContent(
             """{"v":1,"themen":[{"id":"krebs","e":[{"j":"2027","je":"2027","bis":"2027-12","de":"a","en":"a","u":"https://x.org","q":"X"}]},{"id":"klima","r":[{"j":"2022","de":"b","en":"b"}]}]}""",
         )
         assertNotNull(inhalt)
-        val meldungen = Durchbrueche.filtern(roh(echtEn), jetzt)
-        val blocks = Durchbrueche.ansicht(inhalt, meldungen, jetzt)
+        val meldungen = Durchbrueche.filterItems(rawForm(echtEn), jetzt)
+        val blocks = Durchbrueche.viewFor(inhalt, meldungen, jetzt)
         val ids = blocks.map { it.thema.id }
         // Topics with new items first
         assertTrue(ids.indexOf("quanten") < ids.indexOf("klima"))
         assertTrue("klima" in ids)
-        assertEquals("2027", blocks.first { it.thema.id == "krebs" }.inhalt!!.e[0].marke(true))
+        assertEquals("2027", blocks.first { it.thema.id == "krebs" }.inhalt!!.e[0].markOf(true))
         // After 20 days everything new is too old, only content remains
-        val spaet = Durchbrueche.ansicht(inhalt, meldungen, jetzt + 20 * 86_400_000L)
+        val spaet = Durchbrueche.viewFor(inhalt, meldungen, jetzt + 20 * 86_400_000L)
         assertTrue(spaet.all { it.neu.isEmpty() })
         // Since 0.79 (u68) topics with older items stay under „Zuletzt“ (recently); the others only with content
         assertTrue(spaet.map { it.thema.id }.containsAll(setOf("krebs", "klima")))
@@ -369,40 +369,40 @@ class DurchbruecheTest {
     }
 
     @Test
-    fun abgelaufeneErwarteteEintraegeVerschwinden() {
-        val inhalt = Durchbrueche.lesenInhalt(
+    fun expiredExpectedEntriesDisappear() {
+        val inhalt = Durchbrueche.parseContent(
             """{"v":2,"stand":"2026-11","themen":[{"id":"krebs","e":[
                 {"j":"Mär 2027","bis":"2027-03","de":"spaet","en":"late","u":"https://x.org/2"},
                 {"j":"Jan 2027","bis":"2027-01","de":"frueh","en":"early","u":"https://x.org/1"},
                 {"j":"Dez 2026","bis":"2026-12","de":"bald","en":"soon","u":"https://x.org/0"}]}]}""",
         )!!
-        val ende2026 = Rss.zeit("Wed, 02 Dec 2026 00:00:00 GMT")
-        val b = Durchbrueche.ansicht(inhalt, emptyList(), ende2026).first()
-        assertEquals(listOf("bald", "frueh", "spaet"), b.erwartet(ende2026).map { it.de })
-        val februar = Rss.zeit("Mon, 01 Feb 2027 00:00:00 GMT")
-        assertEquals(listOf("spaet"), b.erwartet(februar).map { it.de })
-        assertTrue(b.erwartet(Rss.zeit("Sat, 03 Apr 2027 00:00:00 GMT")).isEmpty())
+        val ende2026 = Rss.timeOf("Wed, 02 Dec 2026 00:00:00 GMT")
+        val b = Durchbrueche.viewFor(inhalt, emptyList(), ende2026).first()
+        assertEquals(listOf("bald", "frueh", "spaet"), b.expectedOnes(ende2026).map { it.de })
+        val februar = Rss.timeOf("Mon, 01 Feb 2027 00:00:00 GMT")
+        assertEquals(listOf("spaet"), b.expectedOnes(februar).map { it.de })
+        assertTrue(b.expectedOnes(Rss.timeOf("Sat, 03 Apr 2027 00:00:00 GMT")).isEmpty())
         // An entry without a date does not count as not expired: it is dropped so that nothing old remains
         val ohne = Durchbrueche.Eintrag(j = "2027", de = "x", en = "x")
-        assertFalse(Durchbrueche.erwartetNoch(ohne, jetzt))
+        assertFalse(Durchbrueche.isStillExpected(ohne, jetzt))
     }
 
     @Test
-    fun angekuendigteStehenVorDenPlaenen() {
-        val inhalt = Durchbrueche.lesenInhalt(
+    fun announcedComeBeforePlans() {
+        val inhalt = Durchbrueche.parseContent(
             """{"v":3,"stand":"2026-11","themen":[{"id":"krebs","e":[
                 {"j":"Jan 2027","bis":"2027-01","art":"hersteller","de":"plan","en":"plan","u":"https://x.org/1"},
                 {"j":"Mär 2027","bis":"2027-03","art":"angekuendigt","de":"termin","en":"date","u":"https://x.org/2"},
                 {"j":"Dez 2026","bis":"2026-12","art":"register","de":"studie","en":"study","u":"https://x.org/0"}]}]}""",
         )!!
-        val b = Durchbrueche.ansicht(inhalt, emptyList(), jetzt).first()
-        assertEquals(listOf("termin", "studie", "plan"), b.erwartet(jetzt).map { it.de })
+        val b = Durchbrueche.viewFor(inhalt, emptyList(), jetzt).first()
+        assertEquals(listOf("termin", "studie", "plan"), b.expectedOnes(jetzt).map { it.de })
     }
 
     @Test
-    fun gebuendelterInhaltIstGueltigUndVollstaendig() {
+    fun bundledContentIsValidAndComplete() {
         val text = File(listOf(File("src/main/assets"), File("../app/src/main/assets")).first { it.exists() }, Durchbrueche.INHALT_DATEI).readText(Charsets.UTF_8)
-        val inhalt = Durchbrueche.lesenInhalt(text)
+        val inhalt = Durchbrueche.parseContent(text)
         assertNotNull(inhalt)
         inhalt!!
         assertTrue(inhalt.stand.matches(Regex("\\d{4}-\\d{2}(-\\d{2})?")))
@@ -448,70 +448,70 @@ class DurchbruecheTest {
         assertTrue(reihen.size >= 6)
         for (r in reihen) {
             assertTrue(r.id, r.p.size >= 6 && r.p.all { it.size == 2 && it[1] > 0 })
-            assertEquals("${r.id} Endjahr", r.p.last()[0].toInt(), r.endjahr())
+            assertEquals("${r.id} Endjahr", r.p.last()[0].toInt(), r.endYear())
             assertTrue("${r.id} Endjahr fehlt", r.ende > 0)
             assertEquals(r.id, r.p.map { it[0] }.sorted(), r.p.map { it[0] })
             assertTrue(r.id, r.u.startsWith("https://") && r.q.isNotBlank() && r.lz.isNotBlank())
             assertTrue(r.id, r.wd.isNotBlank() && r.we.isNotBlank() && r.de.isNotBlank() && r.en.isNotBlank())
             assertFalse(r.id, strich(r.de + r.en + r.wd + r.we + r.hd + r.he))
-            assertNotNull(r.id, r.verdopplung())
+            assertNotNull(r.id, r.doublingTime())
         }
         assertEquals(inhalt.beschleunigung.reihen.map { it.id }.size, inhalt.beschleunigung.reihen.map { it.id }.toSet().size)
         assertTrue(inhalt.beschleunigung.eintraege.size >= 4)
     }
 
     @Test
-    fun verdopplungszeitWirdAusDenDatenGerechnet() {
+    fun doublingTimeIsComputedFromData() {
         // Halved every two years
         val fall = Durchbrueche.Reihe("a", "a", "a", p = (0..8).map { listOf(2000.0 + it * 2, 1024.0 / Math.pow(2.0, it.toDouble())) })
-        val f = fall.verdopplung()!!
+        val f = fall.doublingTime()!!
         assertTrue(f.faellt)
         assertEquals(2.0, f.jahre, 0.01)
         // Doubled every six months
         val steigt = Durchbrueche.Reihe("b", "b", "b", p = (0..9).map { listOf(2020.0 + it * 0.5, Math.pow(2.0, it.toDouble())) })
-        val s = steigt.verdopplung()!!
+        val s = steigt.doublingTime()!!
         assertFalse(s.faellt)
         assertEquals(0.5, s.jahre, 0.01)
         assertEquals(6, s.monate)
-        assertNull(Durchbrueche.Reihe("c", "c", "c", p = listOf(listOf(2020.0, 5.0), listOf(2021.0, 5.0), listOf(2022.0, 5.0))).verdopplung())
-        assertNull(Durchbrueche.Reihe("d", "d", "d", p = listOf(listOf(2020.0, 5.0))).verdopplung())
+        assertNull(Durchbrueche.Reihe("c", "c", "c", p = listOf(listOf(2020.0, 5.0), listOf(2021.0, 5.0), listOf(2022.0, 5.0))).doublingTime())
+        assertNull(Durchbrueche.Reihe("d", "d", "d", p = listOf(listOf(2020.0, 5.0))).doublingTime())
     }
 
     @Test
-    fun alterInMinutenStundenTagen() {
-        assertEquals(Durchbrueche.Einheit.MINUTEN, Durchbrueche.alter(jetzt - 5 * 60_000L, jetzt).einheit)
-        val h = Durchbrueche.alter(jetzt - 3 * 3_600_000L - 100, jetzt)
+    fun ageInMinutesHoursDays() {
+        assertEquals(Durchbrueche.Einheit.MINUTEN, Durchbrueche.relativeAge(jetzt - 5 * 60_000L, jetzt).einheit)
+        val h = Durchbrueche.relativeAge(jetzt - 3 * 3_600_000L - 100, jetzt)
         assertEquals(3L, h.wert)
         assertEquals(Durchbrueche.Einheit.STUNDEN, h.einheit)
-        assertEquals(Durchbrueche.Einheit.TAGE, Durchbrueche.alter(jetzt - 2 * 86_400_000L, jetzt).einheit)
+        assertEquals(Durchbrueche.Einheit.TAGE, Durchbrueche.relativeAge(jetzt - 2 * 86_400_000L, jetzt).einheit)
     }
 
     @Test
-    fun speicherKreislauf() {
-        val liste = Durchbrueche.filtern(roh(echtEn), jetzt)
-        val text = Durchbrueche.schreiben(Durchbrueche.Stand(jetzt, liste))
-        val zurueck = Durchbrueche.lesenGespeichert(text)
+    fun storageCycle() {
+        val liste = Durchbrueche.filterItems(rawForm(echtEn), jetzt)
+        val text = Durchbrueche.writeOut(Durchbrueche.Stand(jetzt, liste))
+        val zurueck = Durchbrueche.parseStoredState(text)
         assertNotNull(zurueck)
         assertEquals(liste.size, zurueck!!.liste.size)
-        assertTrue(Durchbrueche.gueltig(zurueck.abgerufen, jetzt + 1000))
-        assertFalse(Durchbrueche.gueltig(zurueck.abgerufen, jetzt + Durchbrueche.GUELTIG_MS))
+        assertTrue(Durchbrueche.validated(zurueck.abgerufen, jetzt + 1000))
+        assertFalse(Durchbrueche.validated(zurueck.abgerufen, jetzt + Durchbrueche.GUELTIG_MS))
     }
 
     @Test
-    fun teilausfallVerdraengtVorhandeneMeldungenNicht() {
-        val alt = Durchbrueche.filtern(roh(echtEn.filter { it.thema == "krebs" }), jetzt)
-        val neu = Durchbrueche.filtern(roh(echtEn.filter { it.thema == "krebs" }.take(1), gestern + 3_600_000L), jetzt)
+    fun partialOutageDoesNotDisplaceExistingNews() {
+        val alt = Durchbrueche.filterItems(rawForm(echtEn.filter { it.thema == "krebs" }), jetzt)
+        val neu = Durchbrueche.filterItems(rawForm(echtEn.filter { it.thema == "krebs" }.take(1), gestern + 3_600_000L), jetzt)
         assertTrue(alt.size > neu.size)
         // One search of the topic failed: the old items stay, new ones are added, none twice
-        val vereint = Durchbrueche.zusammenfuehren(neu, alt, setOf("krebs"), jetzt)
+        val vereint = Durchbrueche.mergeEntries(neu, alt, setOf("krebs"), jetzt)
         assertEquals(alt.map { it.titel }.toSet(), vereint.map { it.titel }.toSet())
         // Without an outage only the new query counts
-        assertEquals(neu.map { it.titel }, Durchbrueche.zusammenfuehren(neu, alt, emptySet(), jetzt).map { it.titel })
+        assertEquals(neu.map { it.titel }, Durchbrueche.mergeEntries(neu, alt, emptySet(), jetzt).map { it.titel })
     }
 
     @Test
-    fun suchadresseHatZeitfensterUndKeineBoersenwoerter() {
-        val s = Durchbrueche.suchbegriff(Durchbrueche.THEMEN[0], true)
+    fun searchUrlHasTimeWindowAndNoStockMarketWords() {
+        val s = Durchbrueche.searchTerm(Durchbrueche.THEMEN[0], true)
         assertTrue(s.endsWith("when:14d"))
         assertTrue(s.contains("-stock"))
     }

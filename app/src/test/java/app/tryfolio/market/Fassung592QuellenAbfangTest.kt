@@ -90,7 +90,7 @@ class Fassung592QuellenAbfangTest {
         override val cookieJar: okhttp3.CookieJar get() = okhttp3.CookieJar.NO_COOKIES
         override val cache: okhttp3.Cache? get() = null
         override val proxy: java.net.Proxy? get() = null
-        override val proxySelector: java.net.ProxySelector get() = ohneProxy()
+        override val proxySelector: java.net.ProxySelector get() = withoutProxy()
         override val proxyAuthenticator: Authenticator get() = Authenticator.NONE
         override val sslSocketFactoryOrNull: javax.net.ssl.SSLSocketFactory? get() = null
         override val x509TrustManagerOrNull: javax.net.ssl.X509TrustManager? get() = null
@@ -102,24 +102,24 @@ class Fassung592QuellenAbfangTest {
 
     private fun get(url: String) = Request.Builder().url(url).build()
 
-    private fun lauf(r: Request, antwort: (Request) -> Pair<Int, String>?): Pair<Kette, Response?> {
+    private fun runOnce(r: Request, antwort: (Request) -> Pair<Int, String>?): Pair<Kette, Response?> {
         val k = Kette(r, antwort)
         val a = try { Quellen.abfang.intercept(k) } catch (_: IOException) { null }
         return k to a
     }
 
     // All sources requiring consent are agreed to here, otherwise the interception blocks before the tests of this class even start
-    @Before fun vorher() {
-        Quellen.fuerTest(null)
-        app.tryfolio.engine.Quellenwahl.zustimmungSetzen(app.tryfolio.engine.Quellenwahl.zustimmungsQuellen().map { it.schluessel }.toSet())
+    @Before fun beforeState() {
+        Quellen.resetForTest(null)
+        app.tryfolio.engine.Quellenwahl.setConsents(app.tryfolio.engine.Quellenwahl.consentSources().map { it.schluessel }.toSet())
     }
-    @After fun nachher() {
-        Quellen.fuerTest(null)
-        app.tryfolio.engine.Quellenwahl.zustimmungSetzen(emptySet())
+    @After fun afterState() {
+        Quellen.resetForTest(null)
+        app.tryfolio.engine.Quellenwahl.setConsents(emptySet())
     }
 
-    @Test fun ersatzhostNachServerfehlerUndDanachZuerst() {
-        val (k, a) = lauf(get("https://query1.finance.yahoo.com/v8/finance/chart/AAPL?range=5d")) { r ->
+    @Test fun fallbackHostAfterServerErrorAndFirstAfterwards() {
+        val (k, a) = runOnce(get("https://query1.finance.yahoo.com/v8/finance/chart/AAPL?range=5d")) { r ->
             if (r.url.host == "query1.finance.yahoo.com") 503 to "" else 200 to "{}"
         }
         assertEquals(200, a!!.code)
@@ -133,12 +133,12 @@ class Fassung592QuellenAbfangTest {
         assertEquals(0, g.inFolge)
         assertEquals("query2.finance.yahoo.com", g.umweg)
         // The working fallback is asked first next time
-        val (k2, _) = lauf(get("https://query1.finance.yahoo.com/v7/finance/quote?symbols=X")) { 200 to "{}" }
+        val (k2, _) = runOnce(get("https://query1.finance.yahoo.com/v7/finance/quote?symbols=X")) { 200 to "{}" }
         assertEquals(listOf("query2.finance.yahoo.com"), k2.gesehen.map { it.url.host })
     }
 
-    @Test fun ohneVerbindungErsatzUndZeitfehler() {
-        val (k, a) = lauf(get("https://query2.finance.yahoo.com/v1/x")) { null }
+    @Test fun fallbackWithoutConnectionAndTimeError() {
+        val (k, a) = runOnce(get("https://query2.finance.yahoo.com/v1/x")) { null }
         assertNull(a)
         assertEquals(2, k.gesehen.size)
         val g = Quellen.gesundheit.value["yahoo"]!!
@@ -146,115 +146,115 @@ class Fassung592QuellenAbfangTest {
         assertEquals(Fehler.NETZ, g.art)
     }
 
-    @Test fun sperreWirdGeachtet() {
-        val (k, a) = lauf(get("https://www.sec.gov/cgi-bin/browse-edgar")) { 429 to "" }
+    @Test fun blockIsRespected() {
+        val (k, a) = runOnce(get("https://www.sec.gov/cgi-bin/browse-edgar")) { 429 to "" }
         assertEquals(429, a!!.code)
         assertEquals(1, k.gesehen.size)
         assertEquals(Fehler.GESPERRT, Quellen.gesundheit.value["sec"]!!.art)
         assertEquals(429, Quellen.gesundheit.value["sec"]!!.code)
         // During the pause no request goes out
-        val (k2, a2) = lauf(get("https://www.sec.gov/cgi-bin/browse-edgar")) { 200 to "ok" }
+        val (k2, a2) = runOnce(get("https://www.sec.gov/cgi-bin/browse-edgar")) { 200 to "ok" }
         assertNull(a2)
         assertTrue(k2.gesehen.isEmpty())
         // Other sources keep running
-        val (_, a3) = lauf(get("https://data-api.ecb.europa.eu/service/data")) { 200 to "ok" }
+        val (_, a3) = runOnce(get("https://data-api.ecb.europa.eu/service/data")) { 200 to "ok" }
         assertEquals(200, a3!!.code)
     }
 
     // 0.86: pause and counter per host. If one host of a group with several operators rejects, the others keep running.
-    @Test fun sperreGiltNurFuerDenHostDerAblehnt() {
-        val (k, a) = lauf(get("https://www.aar.org/data/weekly-railroad-traffic")) { 403 to "" }
+    @Test fun blockAppliesOnlyToRejectingHost() {
+        val (k, a) = runOnce(get("https://www.aar.org/data/weekly-railroad-traffic")) { 403 to "" }
         assertEquals(403, a!!.code)
         assertEquals(1, k.gesehen.size)
         // The same host rests
-        val (k2, a2) = lauf(get("https://www.aar.org/data/weekly-railroad-traffic")) { 200 to "ok" }
+        val (k2, a2) = runOnce(get("https://www.aar.org/data/weekly-railroad-traffic")) { 200 to "ok" }
         assertNull(a2)
         assertTrue(k2.gesehen.isEmpty())
         // Other hosts of the same group keep asking
-        val (k3, a3) = lauf(get("https://api.eia.gov/v2/petroleum/stoc/wstk/data")) { 200 to "{\"x\":1}" }
+        val (k3, a3) = runOnce(get("https://api.eia.gov/v2/petroleum/stoc/wstk/data")) { 200 to "{\"x\":1}" }
         assertEquals(200, a3!!.code)
         assertEquals(1, k3.gesehen.size)
-        val (_, a4) = lauf(get("https://www.drewry.co.uk/supply-chain-advisors/supply-chain-expertise/world-container-index-assessed-by-drewry")) { 200 to "ok" }
+        val (_, a4) = runOnce(get("https://www.drewry.co.uk/supply-chain-advisors/supply-chain-expertise/world-container-index-assessed-by-drewry")) { 200 to "ok" }
         assertEquals(200, a4!!.code)
         // Counter and pause are on the host, the group counts the success
         val g = Quellen.gesundheit.value
         assertEquals(403, g["fruehsignale@aar.org"]!!.code)
         assertEquals(Fehler.GESPERRT, g["fruehsignale@aar.org"]!!.art)
         assertEquals(0, g["fruehsignale@eia.gov"]!!.inFolge)
-        assertTrue(app.tryfolio.market.AbrufAblage.gesperrtBis("q:fruehsignale@aar.org") > System.currentTimeMillis())
-        assertEquals(0L, app.tryfolio.market.AbrufAblage.gesperrtBis("q:fruehsignale@eia.gov"))
-        assertEquals(0L, app.tryfolio.market.AbrufAblage.gesperrtBis("q:fruehsignale"))
+        assertTrue(app.tryfolio.market.AbrufAblage.blockedUntil("q:fruehsignale@aar.org") > System.currentTimeMillis())
+        assertEquals(0L, app.tryfolio.market.AbrufAblage.blockedUntil("q:fruehsignale@eia.gov"))
+        assertEquals(0L, app.tryfolio.market.AbrufAblage.blockedUntil("q:fruehsignale"))
     }
 
-    @Test fun gruppeMitEinemBetreiberBleibtGanz() {
+    @Test fun groupWithOneOperatorStaysWhole() {
         // Wikipedia, Wikidata and Wikimedia are one operator: the block applies to all
-        assertEquals("q:wikipedia", Quellenbuendel.sperrSchluessel("wikipedia", "de.wikipedia.org"))
-        assertEquals("q:wikipedia", Quellenbuendel.sperrSchluessel("wikipedia", "www.wikidata.org"))
-        assertEquals("q:yahoo", Quellenbuendel.sperrSchluessel("yahoo", "query2.finance.yahoo.com"))
-        assertEquals("q:sec", Quellenbuendel.sperrSchluessel("sec", "data.sec.gov"))
+        assertEquals("q:wikipedia", Quellenbuendel.blockKey("wikipedia", "de.wikipedia.org"))
+        assertEquals("q:wikipedia", Quellenbuendel.blockKey("wikipedia", "www.wikidata.org"))
+        assertEquals("q:yahoo", Quellenbuendel.blockKey("yahoo", "query2.finance.yahoo.com"))
+        assertEquals("q:sec", Quellenbuendel.blockKey("sec", "data.sec.gov"))
         // Several operators: per host, subdomains share the block
-        assertEquals("q:fruehsignale@aar.org", Quellenbuendel.sperrSchluessel("fruehsignale", "www.aar.org"))
-        assertEquals("q:welt@twse.com.tw", Quellenbuendel.sperrSchluessel("welt", "openapi.twse.com.tw"))
-        assertEquals("q:kursfrei@kraken.com", Quellenbuendel.sperrSchluessel("kursfrei", "api.kraken.com"))
+        assertEquals("q:fruehsignale@aar.org", Quellenbuendel.blockKey("fruehsignale", "www.aar.org"))
+        assertEquals("q:welt@twse.com.tw", Quellenbuendel.blockKey("welt", "openapi.twse.com.tw"))
+        assertEquals("q:kursfrei@kraken.com", Quellenbuendel.blockKey("kursfrei", "api.kraken.com"))
         // Source of the ranking: only its hosts count
-        assertEquals(listOf("q:kursfrei@kraken.com"), Quellenbuendel.sperrSchluesselFuer("kursfrei", listOf("api.kraken.com", "futures.kraken.com")))
-        assertEquals(listOf("q:ezb"), Quellenbuendel.sperrSchluesselFuer("ezb", emptyList()))
+        assertEquals(listOf("q:kursfrei@kraken.com"), Quellenbuendel.blockKeysFor("kursfrei", listOf("api.kraken.com", "futures.kraken.com")))
+        assertEquals(listOf("q:ezb"), Quellenbuendel.blockKeysFor("ezb", emptyList()))
     }
 
-    @Test fun ampelDerGruppeFolgtDemSchlechtestenHost() {
+    @Test fun groupTrafficLightFollowsWorstHost() {
         val jetzt = System.currentTimeMillis()
-        val ok = Quellenbuendel.erfolg(Quellenbuendel.Gesundheit(), jetzt)
+        val ok = Quellenbuendel.markSuccess(Quellenbuendel.Gesundheit(), jetzt)
         val schlecht = Quellenbuendel.fehler(Quellenbuendel.Gesundheit(), jetzt, Fehler.GESPERRT, 403)
         val m = mapOf("fruehsignale" to ok, "fruehsignale@eia.gov" to ok, "fruehsignale@aar.org" to schlecht)
-        assertEquals(Quellenbuendel.Ampel.GELB, Quellenbuendel.gruppenAmpel("fruehsignale", m, false, jetzt))
-        assertEquals(Quellenbuendel.Ampel.GRUEN, Quellenbuendel.gruppenAmpel("fruehsignale", m - "fruehsignale@aar.org", false, jetzt))
-        assertEquals(Quellenbuendel.Ampel.GRAU, Quellenbuendel.gruppenAmpel("fruehsignale", m, true, jetzt))
+        assertEquals(Quellenbuendel.Ampel.GELB, Quellenbuendel.groupStatusLight("fruehsignale", m, false, jetzt))
+        assertEquals(Quellenbuendel.Ampel.GRUEN, Quellenbuendel.groupStatusLight("fruehsignale", m - "fruehsignale@aar.org", false, jetzt))
+        assertEquals(Quellenbuendel.Ampel.GRAU, Quellenbuendel.groupStatusLight("fruehsignale", m, true, jetzt))
     }
 
-    @Test fun nichtGefundenZaehltNicht() {
-        val (_, a) = lauf(get("https://query1.finance.yahoo.com/v10/finance/quoteSummary/UNBEKANNT")) { 404 to "" }
+    @Test fun notFoundDoesNotCount() {
+        val (_, a) = runOnce(get("https://query1.finance.yahoo.com/v10/finance/quoteSummary/UNBEKANNT")) { 404 to "" }
         assertEquals(404, a!!.code)
         assertNull(Quellen.gesundheit.value["yahoo"])
     }
 
-    @Test fun leereAntwortZaehltAlsFehler() {
-        val (k, a) = lauf(get("https://data-api.ecb.europa.eu/service/data")) { 200 to "" }
+    @Test fun emptyResponseCountsAsError() {
+        val (k, a) = runOnce(get("https://data-api.ecb.europa.eu/service/data")) { 200 to "" }
         assertEquals(200, a!!.code)
         assertEquals(1, k.gesehen.size)
         assertEquals(Fehler.LEER, Quellen.gesundheit.value["ezb"]!!.art)
     }
 
-    @Test fun fremdeHostsUnveraendert() {
+    @Test fun otherHostsUnchanged() {
         val r = Request.Builder().url("https://api.bitstamp.net/api/v2/balance/").header("API-Key", "k").post("a=b".toRequestBody()).build()
-        val (k, a) = lauf(r) { 503 to "" }
+        val (k, a) = runOnce(r) { 503 to "" }
         assertEquals(503, a!!.code)
         assertEquals(1, k.gesehen.size)
         assertTrue(k.gesehen.single() === r)
         assertTrue(Quellen.gesundheit.value.isEmpty())
     }
 
-    @Test fun postOhneErsatz() {
+    @Test fun postWithoutFallback() {
         val r = Request.Builder().url("https://query1.finance.yahoo.com/v1/x").post("a=b".toRequestBody()).build()
-        val (k, a) = lauf(r) { 503 to "" }
+        val (k, a) = runOnce(r) { 503 to "" }
         assertEquals(503, a!!.code)
         assertEquals(1, k.gesehen.size)
     }
 
-    @Test fun abschalterUmzugUndKopfzeilen() {
-        val b = Quellenbuendel.lesen(
+    @Test fun killSwitchRedirectAndHeaders() {
+        val b = Quellenbuendel.readFrom(
             "{\"version\":2,\"sources\":{" +
                 "\"sec\":{\"off\":true}," +
                 "\"yahoo\":{\"moves\":{\"query1.finance.yahoo.com\":\"query3.finance.yahoo.com\"},\"paths\":{\"/v7/finance/quote\":\"/v8/finance/quote\"}," +
                 "\"fallbacks\":{},\"headers\":{\"User-Agent\":\"Mozilla/5.0 Neu\",\"X-Test\":\"1\"}}}}",
         )!!
-        Quellen.fuerTest(b)
-        val (k, a) = lauf(get("https://www.sec.gov/x")) { 200 to "ok" }
+        Quellen.resetForTest(b)
+        val (k, a) = runOnce(get("https://www.sec.gov/x")) { 200 to "ok" }
         assertNull(a)
         assertTrue(k.gesehen.isEmpty())
         assertEquals(Fehler.AUS, Quellen.gesundheit.value["sec"]!!.art)
 
         val r = Request.Builder().url("https://query1.finance.yahoo.com/v7/finance/quote?symbols=A").header("X-Test", "eigen").build()
-        val (k2, a2) = lauf(r) { 200 to "{}" }
+        val (k2, a2) = runOnce(r) { 200 to "{}" }
         assertEquals(200, a2!!.code)
         val raus = k2.gesehen.single()
         assertEquals("query3.finance.yahoo.com", raus.url.host)
@@ -264,13 +264,13 @@ class Fassung592QuellenAbfangTest {
         // What the fetch itself sets wins
         assertEquals("eigen", raus.header("X-Test"))
         // Fields for readers: from the bundle or default
-        assertEquals(listOf("a"), Quellen.felder("yahoo", "unbekannt", listOf("a")))
-        assertTrue("trailingPE" in Quellen.felder("yahoo", "kennzahlen", emptyList()))
+        assertEquals(listOf("a"), Quellen.fieldsOf("yahoo", "unbekannt", listOf("a")))
+        assertTrue("trailingPE" in Quellen.fieldsOf("yahoo", "kennzahlen", emptyList()))
     }
 
-    @Test fun unerwarteteAntwortWirftUndZaehlt() {
+    @Test fun unexpectedResponseThrowsAndCounts() {
         try {
-            Quellen.unerwartet("yahoo", "quoteResponse fehlt")
+            Quellen.failUnexpected("yahoo", "quoteResponse fehlt")
             fail()
         } catch (e: UnerwarteteAntwort) {
             assertEquals("yahoo", e.quelle)
@@ -280,7 +280,7 @@ class Fassung592QuellenAbfangTest {
 }
 
 // ProxySelector without proxy (getDefault is null on some runtimes)
-private fun ohneProxy(): ProxySelector = object : ProxySelector() {
+private fun withoutProxy(): ProxySelector = object : ProxySelector() {
     override fun select(uri: java.net.URI?) = listOf(Proxy.NO_PROXY)
     override fun connectFailed(uri: java.net.URI?, sa: SocketAddress?, ioe: IOException?) = Unit
 }

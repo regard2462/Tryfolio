@@ -16,8 +16,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.tryfolio.AppState
-import app.tryfolio.strategieAnlegen
-import app.tryfolio.strategieVorschau
+import app.tryfolio.createStrategy
+import app.tryfolio.previewStrategy
 import app.tryfolio.engine.Derivatives
 import app.tryfolio.engine.MarketHours
 import app.tryfolio.engine.StillhalterDepot
@@ -33,12 +33,12 @@ import app.tryfolio.i18n.S
 // call are already in the portfolio, they are only reserved.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun OptionsKaufBlatt(state: AppState, symbol: String, name: String, ccy: String, teile: List<Teil>, spot: Double = 0.0, onDismiss: () -> Unit) {
+internal fun OptionsBuySheet(state: AppState, symbol: String, name: String, ccy: String, teile: List<Teil>, spot: Double = 0.0, onDismiss: () -> Unit) {
     val quotes by state.quotes.collectAsStateWithLifecycle()
     val konto by state.account.collectAsStateWithLifecycle()
     val jetzt = remember(teile) { System.currentTimeMillis() }
-    val gruppe = remember(teile) { if (OptionsrechnerPlan.gruppiert(teile)) OptionsrechnerPlan.gruppe(jetzt) else "" }
-    val scheine = remember(teile) { teile.map { if (it.art == Art.AKTIE) null else OptionsrechnerPlan.optionsschein(symbol, name, ccy, it, jetzt, spot, gruppe) } }
+    val gruppe = remember(teile) { if (OptionsrechnerPlan.isGrouped(teile)) OptionsrechnerPlan.groupFor(jetzt) else "" }
+    val scheine = remember(teile) { teile.map { if (it.art == Art.AKTIE) null else OptionsrechnerPlan.warrantFrom(symbol, name, ccy, it, jetzt, spot, gruppe) } }
     LaunchedEffect(scheine) { state.registerDerivatives(scheine.filterNotNull()) }
     // Re-read prices when they move: sold at the bid, bought at the ask
     val preise = remember(teile, quotes) { scheine.mapIndexed { i, d -> state.bidAsk(symbol, d).let { if (teile[i].verkauft) it.first else it.second } } }
@@ -49,16 +49,16 @@ internal fun OptionsKaufBlatt(state: AppState, symbol: String, name: String, ccy
         }
     }
     // Preview with the current portfolio: shares bought, collateral, missing cover or missing funds
-    val vorschau = remember(liste, quotes, konto) { state.strategieVorschau(liste, gruppe) }
+    val vorschau = remember(liste, quotes, konto) { state.previewStrategy(liste, gruppe) }
     val aktienVorher = konto.positions.firstOrNull { it.key == symbol && it.derivative == null }?.qty ?: 0.0
     val aktienGekauft = if (vorschau.ok) (vorschau.account.positions.firstOrNull { it.key == symbol && it.derivative == null }?.qty ?: 0.0) - aktienVorher else null
-    val bindung = if (vorschau.ok && gruppe.isNotBlank()) StillhalterDepot.bindung(vorschau.account, gruppe) else null
+    val bindung = if (vorschau.ok && gruppe.isNotBlank()) StillhalterDepot.averageLink(vorschau.account, gruppe) else null
     // Outside trading hours: hint as in the buy sheet, the button is inactive
     val offen = remember(teile, quotes) { scheine.all { state.marketOpen(symbol, it) } }
     val mitVerkauf = teile.any { it.verkauft }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = blattZustand(false),
+        sheetState = sheetStateFor(false),
         containerColor = MaterialTheme.colorScheme.background,
         shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet),
     ) {
@@ -71,26 +71,26 @@ internal fun OptionsKaufBlatt(state: AppState, symbol: String, name: String, ccy
                 val stueck = if (d == null) aktienGekauft ?: t.stueck.toDouble() else kotlin.math.abs(t.stueck.toDouble())
                 val betrag = preise[i] * stueck
                 netto += if (t.verkauft) -betrag else betrag
-                val kauf = S.orKaufHint(Fmt.num(stueck, 0), Fmt.priceEuro(preise[i]), d?.let { Fmt.dayMonth(it.expiry) }.orEmpty())
+                val kauf = S.orBuyHint(Fmt.num(stueck, 0), Fmt.priceEuro(preise[i]), d?.let { Fmt.dayMonth(it.expiry) }.orEmpty())
                 val hint = when {
                     d != null || stueck >= t.stueck - 1e-9 -> kauf
-                    stueck <= 1e-9 -> S.shNurGebunden(Fmt.num(t.stueck.toDouble(), 0))
-                    else -> kauf + "  " + S.shNurGebunden(Fmt.num(t.stueck - stueck, 0))
+                    stueck <= 1e-9 -> S.shOnlyTiedUp(Fmt.num(t.stueck.toDouble(), 0))
+                    else -> kauf + "  " + S.shOnlyTiedUp(Fmt.num(t.stueck - stueck, 0))
                 }
                 KeyValueRow(
                     label = d?.let { (if (t.verkauft) S.orVerkauf + "  " else "") + Derivatives.label(it, I18n.locale) } ?: name,
-                    value = if (t.verkauft) "+" + Fmt.euro(betrag) else Fmt.euro(betrag),
+                    value = if (t.verkauft) "+" + Fmt.parseEuroAmount(betrag) else Fmt.parseEuroAmount(betrag),
                     hint = hint,
                 )
             }
-            KeyValueRow(if (netto >= 0) S.orKosten else S.orErloes, Fmt.euro(kotlin.math.abs(netto)))
+            KeyValueRow(if (netto >= 0) S.orKosten else S.orErloes, Fmt.parseEuroAmount(kotlin.math.abs(netto)))
             bindung?.let { b ->
-                if (b.cash > 0.005) KeyValueRow(S.shBindung, Fmt.euro(b.cash))
+                if (b.cash > 0.005) KeyValueRow(S.shBindung, Fmt.parseEuroAmount(b.cash))
                 if (b.stueck > 1e-9) KeyValueRow(S.shGebundeneAktien, "${Fmt.num(b.stueck, 0)} ${S.pieces}")
             }
             val meldung = when {
                 !offen -> hoursLabel(MarketHours.status(null, true)).ifBlank { S.closed }
-                !vorschau.ok -> S.error(vorschau.error.orEmpty(), if (vorschau.extra != 0.0) Fmt.euro(vorschau.extra) else "")
+                !vorschau.ok -> S.error(vorschau.error.orEmpty(), if (vorschau.extra != 0.0) Fmt.parseEuroAmount(vorschau.extra) else "")
                 else -> null
             }
             meldung?.let {
@@ -103,7 +103,7 @@ internal fun OptionsKaufBlatt(state: AppState, symbol: String, name: String, ccy
                 label = if (mitVerkauf) S.orAusfuehren else S.buy, plus = true, enabled = offen && vorschau.ok && preise.all { it > 0 },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
             ) {
-                if (state.strategieAnlegen(liste, gruppe)) onDismiss()
+                if (state.createStrategy(liste, gruppe)) onDismiss()
             }
         }
     }

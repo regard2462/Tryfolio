@@ -25,7 +25,7 @@ class OhneGithubTest {
         }
         .build()
 
-    private fun durch(url: String, methode: String = "GET"): Boolean {
+    private fun withHostPriority(url: String, methode: String = "GET"): Boolean {
         val k = Request.Builder().url(url).method(methode, if (methode == "GET") null else "".toRequestBody()).build()
         return try {
             klient.newCall(k).execute().use { it.code == 200 }
@@ -34,26 +34,26 @@ class OhneGithubTest {
         }
     }
 
-    @Test fun dieFassungspruefungGehtDurch() {
-        assertTrue(durch(Aktualisierung.QUELLE))
+    @Test fun versionCheckPasses() {
+        assertTrue(withHostPriority(Aktualisierung.QUELLE))
         // Spelling of the host does not matter
-        assertTrue(durch(Aktualisierung.QUELLE.replace("api.github.com", "API.GitHub.com")))
-        assertTrue(durch("https://api.github.com:443/repositories/1481010267/releases/latest"))
+        assertTrue(withHostPriority(Aktualisierung.QUELLE.replace("api.github.com", "API.GitHub.com")))
+        assertTrue(withHostPriority("https://api.github.com:443/repositories/1481010267/releases/latest"))
     }
 
-    @Test fun nurDieseEineAnfrageGehtDurch() {
-        assertFalse(durch(Aktualisierung.QUELLE, "POST"))
-        assertFalse(durch(Aktualisierung.QUELLE, "PUT"))
-        assertFalse(durch(Aktualisierung.QUELLE + "?x=1"))
-        assertFalse(durch(Aktualisierung.QUELLE.replace("https://", "http://")))
-        assertFalse(durch(Aktualisierung.QUELLE.replace("api.github.com", "api.github.com:8443")))
-        assertFalse(durch("https://api.github.com/repositories/1481010267/releases"))
-        assertFalse(durch("https://api.github.com/repositories/1481010267/releases/latest/assets"))
-        assertFalse(durch("https://api.github.com/repos/regard2462/Tryfolio/releases/latest"))
-        assertFalse(durch("https://user:pw@api.github.com/repositories/1481010267/releases/latest"))
+    @Test fun onlyThisOneRequestPasses() {
+        assertFalse(withHostPriority(Aktualisierung.QUELLE, "POST"))
+        assertFalse(withHostPriority(Aktualisierung.QUELLE, "PUT"))
+        assertFalse(withHostPriority(Aktualisierung.QUELLE + "?x=1"))
+        assertFalse(withHostPriority(Aktualisierung.QUELLE.replace("https://", "http://")))
+        assertFalse(withHostPriority(Aktualisierung.QUELLE.replace("api.github.com", "api.github.com:8443")))
+        assertFalse(withHostPriority("https://api.github.com/repositories/1481010267/releases"))
+        assertFalse(withHostPriority("https://api.github.com/repositories/1481010267/releases/latest/assets"))
+        assertFalse(withHostPriority("https://api.github.com/repos/regard2462/Tryfolio/releases/latest"))
+        assertFalse(withHostPriority("https://user:pw@api.github.com/repositories/1481010267/releases/latest"))
     }
 
-    @Test fun jederAndereGithubHostWirdVerworfen() {
+    @Test fun everyOtherGithubHostIsDropped() {
         val hosts = listOf(
             "github.com", "www.github.com", "gist.github.com", "api.github.com", "raw.githubusercontent.com", "objects.githubusercontent.com",
             "avatars.githubusercontent.com", "githubusercontent.com", "unitedstates.github.io", "regard2462.github.io", "github.io",
@@ -62,32 +62,32 @@ class OhneGithubTest {
         for (h in hosts) for (variante in listOf(h, h.uppercase(), h.replaceFirstChar { it.uppercase() }, "$h.")) {
             for (schema in listOf("https", "http")) for (port in listOf("", ":8443", ":80")) {
                 val url = "$schema://$variante$port/a/b.json"
-                assertFalse("sollte gesperrt sein: $url", durch(url))
-                assertTrue("gesperrter Host: $url", OhneGithub.gesperrtHost(variante))
+                assertFalse("sollte gesperrt sein: $url", withHostPriority(url))
+                assertTrue("gesperrter Host: $url", OhneGithub.isBlockedHost(variante))
             }
         }
-        assertFalse(durch("https://raw.githubusercontent.com/regard2462/Tryfolio/main/daten/manifest.json"))
-        assertFalse(durch("https://cdn.jsdelivr.net/gh/regard2462/Tryfolio@main/quellen.json"))
-        assertFalse(durch("https://regard2462.github.io/Tryfolio/quellen.json"))
-        assertFalse(durch("https://unitedstates.github.io/congress-legislators/legislators-current.json"))
-        assertFalse(durch("https://raw.githubusercontent.com/kadoa-org/congress-trading-monitor/main/public/data/trades.json"))
-        assertFalse(durch("https://github.com/regard2462/Tryfolio/releases"))
+        assertFalse(withHostPriority("https://raw.githubusercontent.com/regard2462/Tryfolio/main/daten/manifest.json"))
+        assertFalse(withHostPriority("https://cdn.jsdelivr.net/gh/regard2462/Tryfolio@main/quellen.json"))
+        assertFalse(withHostPriority("https://regard2462.github.io/Tryfolio/quellen.json"))
+        assertFalse(withHostPriority("https://unitedstates.github.io/congress-legislators/legislators-current.json"))
+        assertFalse(withHostPriority("https://raw.githubusercontent.com/kadoa-org/congress-trading-monitor/main/public/data/trades.json"))
+        assertFalse(withHostPriority("https://github.com/regard2462/Tryfolio/releases"))
     }
 
-    @Test fun andereHostsBleibenFrei() {
+    @Test fun otherHostsStayFree() {
         for (h in listOf("query1.finance.yahoo.com", "bioguide.congress.gov", "notgithub.com", "githubx.com", "github.com.example.org", "xgithub.io", "mygithubusercontent.com", "jsdelivr.net", "example.org")) {
-            assertFalse(h, OhneGithub.gesperrtHost(h))
-            assertTrue(h, durch("https://$h/x"))
+            assertFalse(h, OhneGithub.isBlockedHost(h))
+            assertTrue(h, withHostPriority("https://$h/x"))
         }
     }
 
-    @Test fun eineWeiterleitungAufGithubWirdVomNetzTeilGefangen() {
+    @Test fun redirectToGithubIsCaughtByNetworkPart() {
         // The block also sits as a network interceptor and so sees every request after a redirect
         val url = "https://raw.githubusercontent.com/x/y".toHttpUrl()
-        assertTrue(OhneGithub.verworfen(url, "GET"))
-        assertFalse(OhneGithub.verworfen("https://example.org/".toHttpUrl(), "GET"))
-        assertFalse(OhneGithub.verworfen(Aktualisierung.QUELLE.toHttpUrl(), "GET"))
-        assertTrue(OhneGithub.verworfen(Aktualisierung.QUELLE.toHttpUrl(), "POST"))
+        assertTrue(OhneGithub.isDiscarded(url, "GET"))
+        assertFalse(OhneGithub.isDiscarded("https://example.org/".toHttpUrl(), "GET"))
+        assertFalse(OhneGithub.isDiscarded(Aktualisierung.QUELLE.toHttpUrl(), "GET"))
+        assertTrue(OhneGithub.isDiscarded(Aktualisierung.QUELLE.toHttpUrl(), "POST"))
         try {
             klient.newCall(Request.Builder().url(url).build()).execute().close()
             fail("haette gesperrt werden muessen")

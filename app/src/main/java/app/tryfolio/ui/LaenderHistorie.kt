@@ -67,34 +67,34 @@ internal object HistorieLader {
 
     @Volatile private var stand: Stand? = null
 
-    fun gespeichert(): Stand? = stand
+    fun storedValue(): Stand? = stand
 
     // netz = false: only the stored state of the country returns. With netz = true the loader fetches them fresh if they are missing
     // or older than a year. Without data jst stays null (the display shows a loading line).
-    suspend fun laden(netz: Boolean = true): Stand {
+    suspend fun loadFrom(netz: Boolean = true): Stand {
         val haus = stand?.haus ?: withContext(Dispatchers.Default) {
-            runCatching { Hauspreise.lesen(app.tryfolio.market.Daten.text(Hauspreise.DATEI)) }.getOrNull()
+            runCatching { Hauspreise.readFrom(app.tryfolio.market.Daten.text(Hauspreise.DATEI)) }.getOrNull()
         }
-        val jst = runCatching { app.tryfolio.market.HistorieJstAbruf.lader?.laden(netz) }.getOrNull() ?: stand?.jst
+        val jst = runCatching { app.tryfolio.market.HistorieJstAbruf.lader?.loadFrom(netz) }.getOrNull() ?: stand?.jst
         return Stand(jst, haus).also { stand = it }
     }
 
     // First the stored state, then the freshly fetched one; auf reports every state
-    suspend fun stufen(auf: (Stand) -> Unit) {
-        auf(laden(false))
-        auf(laden(true))
+    suspend fun levelsOf(auf: (Stand) -> Unit) {
+        auf(loadFrom(false))
+        auf(loadFrom(true))
     }
 }
 
 // Date of the file (YYYY-MM-DD) as a date in the display language
-private fun datumText(tag: String): String {
+private fun historyDateText(tag: String): String {
     val t = tag.split("-")
     return if (t.size == 3 && I18n.locale.language == "de") t[2] + "." + t[1] + "." + t[0] else tag
 }
 
 // Header of a section with expand arrow; the core line below it stays when the section is collapsed.
 @Composable
-internal fun HistorieKopf(titel: String, offen: Boolean, onGrafik: (() -> Unit)? = null, onClick: () -> Unit) {
+internal fun CountryHistoryHeader(titel: String, offen: Boolean, onGrafik: (() -> Unit)? = null, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp).padding(top = 22.dp, bottom = 4.dp)
             .defaultMinSize(minHeight = 40.dp),
@@ -106,7 +106,7 @@ internal fun HistorieKopf(titel: String, offen: Boolean, onGrafik: (() -> Unit)?
             Icons.Outlined.AccountTree, app.tryfolio.i18n.OrgGrafikTexte.t("icon"), tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.clickable(interactionSource = null, indication = Tippflaeche(TippForm.KREIS), role = Role.Button, onClick = onGrafik).padding(6.dp).size(18.dp),
         )
-        AufklappPfeil(offen)
+        ExpandArrow(offen)
     }
 }
 
@@ -115,14 +115,14 @@ internal fun HistorieKopf(titel: String, offen: Boolean, onGrafik: (() -> Unit)?
 // ten-year periods of stocks. Applies to all 18 countries of the source.
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun LaenderHistorie(land: GlobusLand) {
-    var st by remember { mutableStateOf(HistorieLader.gespeichert()) }
-    LaunchedEffect(Unit) { HistorieLader.stufen { st = it } }
+internal fun CountryHistory(land: GlobusLand) {
+    var st by remember { mutableStateOf(HistorieLader.storedValue()) }
+    LaunchedEffect(Unit) { HistorieLader.levelsOf { st = it } }
     val d = st?.jst
     if (d == null) {
         if (land.a3 in HistorieJst.LAENDER) {
-            LbUnterkopf(S.histTitel)
-            LbHinweis(S.histLaedt)
+            LbSubHeader(S.histTitel)
+            LbNote(S.histLaedt)
         }
         return
     }
@@ -136,29 +136,29 @@ internal fun LaenderHistorie(land: GlobusLand) {
         Art.IMMOBILIEN to Kategorie.ocker, Art.ZINS to grau,
     )
     val namen = mapOf(Art.AKTIEN to S.histAktien, Art.ANLEIHEN to S.histAnleihen, Art.IMMOBILIEN to S.histImmobilien, Art.ZINS to S.histZins)
-    val quelle = remember(d, I18n.locale) { quellenText(d) + (l.leer?.let { "\n\n" + S.histLueckeInfo(it.first, it.second) }.orEmpty()) }
-    QuellenLeiste(listOf(LaenderQuellen.jst()))
+    val quelle = remember(d, I18n.locale) { sourcesText(d) + (l.leer?.let { "\n\n" + S.histGapInfo(it.first, it.second) }.orEmpty()) }
+    SourceBar(listOf(LaenderQuellen.jst()))
 
-    HistorieKopf(S.histTitel, offen) { offen = !offen }
+    CountryHistoryHeader(S.histTitel, offen) { offen = !offen }
     val kacheln = listOf(Art.AKTIEN, Art.ANLEIHEN, Art.IMMOBILIEN).mapNotNull { a ->
-        val sp = HistorieJst.spanne(l, a) ?: return@mapNotNull null
+        val sp = HistorieJst.spreadOf(l, a) ?: return@mapNotNull null
         val titel = namen.getValue(a)
         val prozent = sp.rendite * 100.0
         KachelDaten(
-            S.histReal(titel), Fmt.signedPct(prozent, 1), S.histJeJahrAb(sp.erstes), if (prozent >= 0) signal.up else signal.down,
+            S.histReal(titel), Fmt.signedPct(prozent, 1), S.histPerYearFrom(sp.erstes), if (prozent >= 0) signal.up else signal.down,
         ) { info = S.histReal(titel) to S.histKernInfo + "\n\n" + quelle }
     }
-    if (kacheln.isEmpty()) LbHinweis(S.histOhneRenditen) else KachelRaster(kacheln, 3)
+    if (kacheln.isEmpty()) LbNote(S.histOhneRenditen) else TileGrid(kacheln, 3)
     if (offen) {
         val linien = remember(l, farben, namen) {
             listOf(Art.AKTIEN, Art.ANLEIHEN, Art.IMMOBILIEN, Art.ZINS).mapNotNull { a ->
-                val v = HistorieJst.vermoegen(l, a)
+                val v = HistorieJst.wealthSeries(l, a)
                 if (v.size < 3) null else HistLinie(namen.getValue(a), v.map { it.first.toDouble() to it.second }, farben.getValue(a))
             }
         }
         if (linien.isNotEmpty()) {
-            LbUnterkopf(S.histVermoegen)
-            HistDiagramm(
+            LbSubHeader(S.histVermoegen)
+            HistChart(
                 linien, 1870.0, (d.ende).toDouble(), log = true,
                 marken = l.krisen.filter { it > 1870 }.map { it.toDouble() },
                 achsenText = { "×" + Fmt.num(it, if (it < 1.0) 1 else 0) }, endeText = { "×" + Fmt.num(it, 0) },
@@ -166,35 +166,35 @@ internal fun LaenderHistorie(land: GlobusLand) {
             )
         }
         if (l.krisen.isNotEmpty()) {
-            LbUnterkopf(S.histKrisen(l.krisen.size))
+            LbSubHeader(S.histCrises(l.krisen.size))
             FlowRow(
                 Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 for (j in l.krisen) Text(j.toString(), style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false)
             }
-            LbHinweis(S.histKrisenInfo)
+            LbNote(S.histKrisenInfo)
         }
         val schlecht = remember(l) { HistorieJst.schlechteste(l, Art.AKTIEN, 3) }
         if (schlecht.isNotEmpty()) {
-            LbUnterkopf(S.histSchlecht)
-            for (z in schlecht) LbZeile(
-                S.histZeitraum(z.von, z.bis), S.histJe(Fmt.signedPct(z.rendite * 100.0, 1)),
+            LbSubHeader(S.histSchlecht)
+            for (z in schlecht) LbRow(
+                S.histPeriod(z.von, z.bis), S.histPer(Fmt.signedPct(z.rendite * 100.0, 1)),
                 if (z.rendite >= 0) signal.up else signal.down,
             ) { info = S.histSchlecht to S.histSchlechtInfo }
         }
-        HistorieJst.spanne(l, Art.INFLATION)?.let { sp ->
-            LbZeile(S.histInflation, Fmt.pct(sp.rendite * 100.0, 1)) { info = S.histInflation to S.histInflationInfo(sp.erstes) }
+        HistorieJst.spreadOf(l, Art.INFLATION)?.let { sp ->
+            LbRow(S.histInflation, Fmt.pct(sp.rendite * 100.0, 1)) { info = S.histInflation to S.histInflationExplain(sp.erstes) }
         }
-        HistorieJst.letzterKredit(l)?.let { (jahr, v) ->
-            LbZeile(S.histKredit(jahr), Fmt.pct(v, 0)) { info = S.histKredit(jahr) to S.histKreditInfo }
+        HistorieJst.latestCredit(l)?.let { (jahr, v) ->
+            LbRow(S.histCredit(jahr), Fmt.pct(v, 0)) { info = S.histCredit(jahr) to S.histKreditInfo }
             // Change over five years; the info text states how often a financial crisis followed strong rises
-            val anstieg = remember(l, jahr) { KreditMessung.anstieg(l, jahr) }
-            val bilanz = remember(d) { KreditMessung.bilanz(d) }
+            val anstieg = remember(l, jahr) { KreditMessung.creditRise(l, jahr) }
+            val bilanz = remember(d) { KreditMessung.balanceOf(d) }
             if (anstieg != null && bilanz != null && bilanz.faelle > 0) {
-                val titel = S.hrKreditAnstieg(KreditMessung.JAHRE)
-                LbZeile(titel, S.hrPunkte((if (anstieg >= 0) "+" else "−") + Fmt.num(abs(anstieg), 0))) {
-                    info = titel to S.hrKreditInfo(
+                val titel = S.hrCreditRise(KreditMessung.JAHRE)
+                LbRow(titel, S.hrPointsText((if (anstieg >= 0) "+" else "−") + Fmt.num(abs(anstieg), 0))) {
+                    info = titel to S.hrCreditInfo(
                         Fmt.num(KreditMessung.ANSTIEG, 0), KreditMessung.JAHRE, bilanz.mitKrise, bilanz.faelle,
                         Fmt.num(bilanz.quote * 100, 0), Fmt.num(bilanz.grund * 100, 0), bilanz.laender, bilanz.von, bilanz.bis,
                     )
@@ -202,63 +202,63 @@ internal fun LaenderHistorie(land: GlobusLand) {
             }
         }
     }
-    info?.let { (titel, text) -> MarktInfoBlatt(titel, text) { info = null } }
+    info?.let { (titel, text) -> MarketInfoSheet(titel, text) { info = null } }
 }
 
 // Citation and licence of the JST data as prescribed by the source
-internal fun quellenText(d: HistorieJst.Datei): String =
-    S.histZitatKopf + "\n" + d.zitat.joinToString("\n\n") + "\n\n" + S.histLizenzJst + "\n" + S.histAbruf(datumText(d.stand))
+internal fun sourcesText(d: HistorieJst.Datei): String =
+    S.histZitatKopf + "\n" + d.zitat.joinToString("\n\n") + "\n\n" + S.histLizenzJst + "\n" + S.histFetched(historyDateText(d.stand))
 
 // Section "Hauspreise real seit 1975" (real house prices since 1975): core line with the real change and the price-to-income ratio against its
 // own average, expanded both histories. Only numbers, no judgment.
 @Composable
-internal fun LaenderHauspreise(land: GlobusLand) {
-    var st by remember { mutableStateOf(HistorieLader.gespeichert()) }
-    LaunchedEffect(Unit) { if (st?.haus == null) st = HistorieLader.laden(false) }
+internal fun CountryHousePrices(land: GlobusLand) {
+    var st by remember { mutableStateOf(HistorieLader.storedValue()) }
+    LaunchedEffect(Unit) { if (st?.haus == null) st = HistorieLader.loadFrom(false) }
     val d = st?.haus ?: return
     val l = d.laender[land.a3] ?: return
     var offen by rememberSaveable("hist-haus") { mutableStateOf(false) }
     var info by remember { mutableStateOf<Pair<String, String>?>(null) }
-    val kern = remember(d, l) { Hauspreise.kern(d, l) }
-    QuellenLeiste(listOf(LaenderQuellen.dallas()))
+    val kern = remember(d, l) { Hauspreise.coreOf(d, l) }
+    SourceBar(listOf(LaenderQuellen.dallas()))
     val ab = kern.ab.first
     val abweichung = kern.abweichung.roundToInt()
-    val infoText = S.hpInfo(S.hpQuartal(kern.bis.first, kern.bis.second)) + "\n\n" + hauspreiseQuelle(d)
+    val infoText = S.hpInfo(S.hpQuarter(kern.bis.first, kern.bis.second)) + "\n\n" + housePriceSource(d)
 
-    HistorieKopf(S.hpTitel(ab), offen) { offen = !offen }
-    KachelRaster(
+    CountryHistoryHeader(S.hpTitle(ab), offen) { offen = !offen }
+    TileGrid(
         listOf(
-            KachelDaten(S.hpPreise, Fmt.signedPct(kern.aenderung, 0), S.hpSeit(ab)) { info = S.hpTitel(ab) to infoText },
-            KachelDaten(S.hpVerhaeltnis, Fmt.pct(abs(kern.abweichung), 0), S.hpSchnitt(abweichung, ab)) { info = S.hpVerhaeltnis to infoText },
+            KachelDaten(S.hpPreise, Fmt.signedPct(kern.aenderung, 0), S.hpSince(ab)) { info = S.hpTitle(ab) to infoText },
+            KachelDaten(S.hpVerhaeltnis, Fmt.pct(abs(kern.abweichung), 0), S.hpAverage(abweichung, ab)) { info = S.hpVerhaeltnis to infoText },
         ),
         2,
     )
     if (offen) {
-        val preis = remember(l) { Hauspreise.auf100(l.preis) }
-        val einkommen = remember(l) { Hauspreise.auf100(l.einkommen) }
-        val x0 = Hauspreise.quartalAn(d, 0).let { it.first + (it.second - 1) / 4.0 }
+        val preis = remember(l) { Hauspreise.rebaseTo100(l.preis) }
+        val einkommen = remember(l) { Hauspreise.rebaseTo100(l.einkommen) }
+        val x0 = Hauspreise.quarterAt(d, 0).let { it.first + (it.second - 1) / 4.0 }
         fun xs(reihe: List<Double>) = reihe.mapIndexed { i, v -> (x0 + i / 4.0) to v }
-        LbUnterkopf(S.hpVerlauf(ab))
-        HistDiagramm(
+        LbSubHeader(S.hpHistory(ab))
+        HistChart(
             listOf(
                 HistLinie(S.hpPreisLinie, xs(preis), MaterialTheme.colorScheme.primary),
                 HistLinie(S.hpEinkommenLinie, xs(einkommen), MaterialTheme.colorScheme.tertiary),
             ),
             x0, x0 + (preis.size - 1) / 4.0, log = false, marken = emptyList(),
-            achsenText = { Fmt.num(it, 0) }, endeText = { Fmt.num(it, 0) }, beschreibung = S.hpVerlauf(ab),
+            achsenText = { Fmt.num(it, 0) }, endeText = { Fmt.num(it, 0) }, beschreibung = S.hpHistory(ab),
         )
     }
-    info?.let { (titel, text) -> MarktInfoBlatt(titel, text) { info = null } }
+    info?.let { (titel, text) -> MarketInfoSheet(titel, text) { info = null } }
 }
 
-internal fun hauspreiseQuelle(d: Hauspreise.Datei): String =
-    S.hpZitatKopf + "\n" + d.hinweis.substringBefore(" Quelle:") + "\n\n" + d.zitat.joinToString("\n\n") + "\n\n" + S.hpNutzung + "\n" + S.histAbruf(datumText(d.stand))
+internal fun housePriceSource(d: Hauspreise.Datei): String =
+    S.hpZitatKopf + "\n" + d.hinweis.substringBefore(" Quelle:") + "\n\n" + d.zitat.joinToString("\n\n") + "\n\n" + S.hpNutzung + "\n" + S.histFetched(historyDateText(d.stand))
 
 // One line of the chart: name at the end of the line, points as (x, y)
 internal class HistLinie(val name: String, val punkte: List<Pair<Double, Double>>, val farbe: Color)
 
 // Nice step size (1, 2, 5 times a power of ten) for about `n` ticks
-private fun schritt(spanne: Double, n: Int): Double {
+private fun stepThrough(spanne: Double, n: Int): Double {
     val roh = spanne / n
     val zehner = 10.0.pow(floor(log10(roh)))
     val f = roh / zehner
@@ -269,7 +269,7 @@ private fun schritt(spanne: Double, n: Int): Double {
 // Labelled on the element: name and end value are at the end of each line (pushed apart when close), no legend.
 // marken: vertical lines (crisis years).
 @Composable
-internal fun HistDiagramm(
+internal fun HistChart(
     linien: List<HistLinie>, xVon: Double, xBis: Double, log: Boolean, marken: List<Double>,
     achsenText: (Double) -> String, endeText: (Double) -> String, beschreibung: String, hoehe: Dp = 190.dp,
 ) {
@@ -291,13 +291,13 @@ internal fun HistDiagramm(
             var e = lo
             while (e <= hi + 1e-9) { striche += e; e += 1.0 }
         } else {
-            val s = schritt(hi - lo, 4)
+            val s = stepThrough(hi - lo, 4)
             lo = floor(lo / s) * s; hi = ceil(hi / s) * s
             var v = lo
             while (v <= hi + 1e-9) { striche += v; v += s }
         }
-        fun wertVon(tv: Double) = if (log) 10.0.pow(tv) else tv
-        val achse = striche.map { messer.measure(achsenText(wertVon(it)), klein, maxLines = 1, softWrap = false) }
+        fun claimValue(tv: Double) = if (log) 10.0.pow(tv) else tv
+        val achse = striche.map { messer.measure(achsenText(claimValue(it)), klein, maxLines = 1, softWrap = false) }
         val links = (achse.maxOf { it.size.width } + 6f * d)
         val enden = linien.map { messer.measure(it.name + " " + endeText(it.punkte.last().second), klein.copy(color = it.farbe), maxLines = 1, softWrap = false) }
         val rechts = enden.maxOf { it.size.width } + 6f * d
@@ -315,7 +315,7 @@ internal fun HistDiagramm(
             drawText(achse[i], topLeft = Offset(links - 6f * d - achse[i].size.width, y - achse[i].size.height / 2f))
         }
         // Year numbers at the bottom
-        val sx = schritt(xBis - xVon, 5).coerceAtLeast(1.0)
+        val sx = stepThrough(xBis - xVon, 5).coerceAtLeast(1.0)
         var x = ceil(xVon / sx) * sx
         while (x <= xBis + 1e-9) {
             val z = messer.measure(x.roundToInt().toString(), klein, maxLines = 1, softWrap = false)

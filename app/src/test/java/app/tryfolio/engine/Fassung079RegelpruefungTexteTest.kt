@@ -10,9 +10,9 @@ import org.junit.Test
 class Fassung079RegelpruefungTexteTest {
 
     @Test
-    fun texteInBeidenSprachen() {
-        assertEquals(Regel079R2Texte.schluessel(true), Regel079R2Texte.schluessel(false))
-        for (k in Regel079R2Texte.schluessel(true)) for (d in listOf(true, false)) {
+    fun textsInBothLanguages() {
+        assertEquals(Regel079R2Texte.keyOf(true), Regel079R2Texte.keyOf(false))
+        for (k in Regel079R2Texte.keyOf(true)) for (d in listOf(true, false)) {
             val t = Regel079R2Texte.text(d, k, listOf("1", "2"))
             assertTrue(k, t.isNotBlank())
             assertFalse(k, t.contains('{'))

@@ -26,19 +26,19 @@ object KursDatei {
 
     private val LEER = Ergebnis(emptyList(), 0)
 
-    fun einlesen(name: String, daten: ByteArray): Ergebnis {
+    fun readIn(name: String, daten: ByteArray): Ergebnis {
         if (daten.size > MAX_BYTES) return Ergebnis(emptyList(), 0, zuGross = true)
-        return if (istZip(daten)) zipLesen(daten) else einzeln(dateiname(name), daten)
+        return if (isZipFile(daten)) parseZip(daten) else singleOf(fileNameFor(name), daten)
     }
 
-    private fun istZip(b: ByteArray) = b.size > 4 && b[0] == 'P'.code.toByte() && b[1] == 'K'.code.toByte() && b[2].toInt() == 3 && b[3].toInt() == 4
+    private fun isZipFile(b: ByteArray) = b.size > 4 && b[0] == 'P'.code.toByte() && b[1] == 'K'.code.toByte() && b[2].toInt() == 3 && b[3].toInt() == 4
 
     // Only the last part of a path; paths from the ZIP are never adopted
-    internal fun dateiname(name: String): String = name.substringAfterLast('/').substringAfterLast('\\')
+    internal fun fileNameFor(name: String): String = name.substringAfterLast('/').substringAfterLast('\\')
 
     private val ENDUNGEN = setOf("txt", "csv", "tsv")
 
-    private fun zipLesen(daten: ByteArray): Ergebnis {
+    private fun parseZip(daten: ByteArray): Ergebnis {
         val reihen = LinkedHashMap<String, Reihe>()
         var uebersprungen = 0
         var zuViel = 0
@@ -48,7 +48,7 @@ object KursDatei {
             ZipInputStream(ByteArrayInputStream(daten)).use { z ->
                 while (true) {
                     val e = z.nextEntry ?: break
-                    val n = dateiname(e.name)
+                    val n = fileNameFor(e.name)
                     if (e.isDirectory || n.substringAfterLast('.', "").lowercase() !in ENDUNGEN) continue
                     val aus = java.io.ByteArrayOutputStream()
                     val puffer = ByteArray(65_536)
@@ -60,11 +60,11 @@ object KursDatei {
                         aus.write(puffer, 0, k)
                     }
                     if (zuGross) break
-                    val r = einzeln(n, aus.toByteArray())
+                    val r = singleOf(n, aus.toByteArray())
                     uebersprungen += r.uebersprungen
                     for (re in r.reihen) {
                         val alt = reihen[re.symbol]
-                        if (alt != null) reihen[re.symbol] = Reihe(re.symbol, zusammen(alt.kerzen, re.kerzen), re.waehrung)
+                        if (alt != null) reihen[re.symbol] = Reihe(re.symbol, joinTogether(alt.kerzen, re.kerzen), re.waehrung)
                         else if (reihen.size < MAX_REIHEN) reihen[re.symbol] = re
                         else zuViel++
                     }
@@ -75,7 +75,7 @@ object KursDatei {
     }
 
     // Two series of the same symbol: the second applies per day
-    fun zusammen(alt: List<Candle>, neu: List<Candle>): List<Candle> {
+    fun joinTogether(alt: List<Candle>, neu: List<Candle>): List<Candle> {
         if (alt.isEmpty()) return neu
         val m = LinkedHashMap<Long, Candle>()
         for (c in alt) m[Math.floorDiv(c.t, TAG_MS)] = c
@@ -84,14 +84,14 @@ object KursDatei {
     }
 
     // UTF-8, otherwise single-byte charset (exports of German programs); byte order mark removed
-    internal fun dekodieren(b: ByteArray): String {
+    internal fun decodeText(b: ByteArray): String {
         var s = b.decodeToString()
         if ('�' in s) s = CharArray(b.size) { (b[it].toInt() and 0xFF).toChar() }.concatToString()
         return s.removePrefix("\uFEFF")
     }
 
-    private fun einzeln(name: String, daten: ByteArray): Ergebnis {
-        val r = textLesen(name, dekodieren(daten)) ?: return LEER
+    private fun singleOf(name: String, daten: ByteArray): Ergebnis {
+        val r = parsePriceText(name, decodeText(daten)) ?: return LEER
         return Ergebnis(listOf(r.first), r.second)
     }
 
@@ -123,18 +123,18 @@ object KursDatei {
         val ticker: Int, val periode: Int, val zeit: Int,
     )
 
-    private fun spalten(kopf: List<String>): Spalten? {
+    private fun columnsOf(kopf: List<String>): Spalten? {
         val n = kopf.map { normal(it) }
-        fun finde(namen: Set<String>) = n.indexOfFirst { it in namen }
-        val datum = finde(DATUM)
-        var schluss = finde(SCHLUSS)
-        if (schluss < 0) schluss = finde(SCHLUSS_ANGEP)
+        fun findMatch(namen: Set<String>) = n.indexOfFirst { it in namen }
+        val datum = findMatch(DATUM)
+        var schluss = findMatch(SCHLUSS)
+        if (schluss < 0) schluss = findMatch(SCHLUSS_ANGEP)
         if (datum < 0 || schluss < 0) return null
-        return Spalten(datum, schluss, finde(ERSTER), finde(HOCH), finde(TIEF), finde(UMSATZ), finde(TICKER), finde(PERIODE), finde(ZEIT))
+        return Spalten(datum, schluss, findMatch(ERSTER), findMatch(HOCH), findMatch(TIEF), findMatch(UMSATZ), findMatch(TICKER), findMatch(PERIODE), findMatch(ZEIT))
     }
 
     // Fields of a line, quotation marks keep separators together
-    internal fun felder(zeile: String, trenner: Char): List<String> {
+    internal fun fieldsOf(zeile: String, trenner: Char): List<String> {
         val aus = ArrayList<String>()
         val b = StringBuilder()
         var innen = false
@@ -147,7 +147,7 @@ object KursDatei {
         return aus
     }
 
-    private fun trennerWaehlen(zeile: String): Char {
+    private fun chooseSeparator(zeile: String): Char {
         var innen = false
         var semikolon = 0; var tab = 0; var komma = 0
         for (ch in zeile) when {
@@ -168,24 +168,24 @@ object KursDatei {
 
     // One file: series and number of skipped lines; null if no header with date and close is recognised
     // and the first line is not a price either.
-    internal fun textLesen(name: String, text: String): Pair<Reihe, Int>? {
+    internal fun parsePriceText(name: String, text: String): Pair<Reihe, Int>? {
         val zeilen = text.split('\n').map { it.trimEnd('\r') }.filter { it.isNotBlank() }
         if (zeilen.isEmpty()) return null
-        val trenner = trennerWaehlen(zeilen[0])
-        val kopf = spalten(felder(zeilen[0], trenner).map { it.trim('<', '>') })
+        val trenner = chooseSeparator(zeilen[0])
+        val kopf = columnsOf(fieldsOf(zeilen[0], trenner).map { it.trim('<', '>') })
         val sp: Spalten
         val ab: Int
         if (kopf != null) {
             sp = kopf; ab = 1
         } else {
             // Without a header: date, open, high, low, close, volume or only date and close
-            val f = felder(zeilen[0], trenner)
-            if (f.size < 2 || datumTage(f[0], false) == null) return null
+            val f = fieldsOf(zeilen[0], trenner)
+            if (f.size < 2 || epochDaysFromText(f[0], false) == null) return null
             sp = if (f.size >= 5) Spalten(0, 4, 1, 2, 3, if (f.size > 5) 5 else -1, -1, -1, -1) else Spalten(0, 1, -1, -1, -1, -1, -1, -1, -1)
             ab = 0
         }
-        val daten = zeilen.subList(ab, zeilen.size).map { felder(it, trenner) }
-        val tagZuerst = tagZuerstErkennen(daten.mapNotNull { it.getOrNull(sp.datum) })
+        val daten = zeilen.subList(ab, zeilen.size).map { fieldsOf(it, trenner) }
+        val tagZuerst = detectDayFirst(daten.mapNotNull { it.getOrNull(sp.datum) })
         val dezimalKomma = trenner != ',' && daten.take(60).any { z ->
             listOf(sp.schluss, sp.erster, sp.hoch, sp.tief).any { i -> z.getOrNull(i)?.contains(',') == true }
         }
@@ -194,14 +194,14 @@ object KursDatei {
         var ticker = ""
         val intraday = sp.periode >= 0 || sp.zeit >= 0
         for (f in daten) {
-            val tag = f.getOrNull(sp.datum)?.let { datumTage(it, tagZuerst) }
-            val c = f.getOrNull(sp.schluss)?.let { zahl(it, dezimalKomma) }?.takeIf { it > 0 }
+            val tag = f.getOrNull(sp.datum)?.let { epochDaysFromText(it, tagZuerst) }
+            val c = f.getOrNull(sp.schluss)?.let { numberFrom(it, dezimalKomma) }?.takeIf { it > 0 }
             if (tag == null || c == null) { uebersprungen++; continue }
-            fun preis(i: Int) = (if (i >= 0) f.getOrNull(i)?.let { zahl(it, dezimalKomma) } else null)?.takeIf { it > 0 }
-            val o = preis(sp.erster) ?: c
-            val h = maxOf(preis(sp.hoch) ?: c, o, c)
-            val l = minOf(preis(sp.tief) ?: c, o, c)
-            val v = (if (sp.umsatz >= 0) f.getOrNull(sp.umsatz)?.let { zahl(it, dezimalKomma) } else null)?.takeIf { it > 0 } ?: 0.0
+            fun priceFor(i: Int) = (if (i >= 0) f.getOrNull(i)?.let { numberFrom(it, dezimalKomma) } else null)?.takeIf { it > 0 }
+            val o = priceFor(sp.erster) ?: c
+            val h = maxOf(priceFor(sp.hoch) ?: c, o, c)
+            val l = minOf(priceFor(sp.tief) ?: c, o, c)
+            val v = (if (sp.umsatz >= 0) f.getOrNull(sp.umsatz)?.let { numberFrom(it, dezimalKomma) } else null)?.takeIf { it > 0 } ?: 0.0
             if (ticker.isEmpty() && sp.ticker >= 0) ticker = f.getOrNull(sp.ticker).orEmpty()
             rohe.add(Zeile(tag, if (sp.zeit >= 0) f.getOrNull(sp.zeit).orEmpty() else "", o, h, l, c, v))
         }
@@ -214,8 +214,8 @@ object KursDatei {
             else Candle(alt.t, alt.open, maxOf(alt.high, z.h), minOf(alt.low, z.l), z.c, alt.volume + z.v)
         }
         val kerzen = tage.entries.sortedBy { it.key }.map { it.value }
-        val symbol = symbolNormal(ticker).ifEmpty { symbolAusName(name) }
-        return Reihe(symbol, kerzen, waehrung(symbol, ticker)) to uebersprungen
+        val symbol = normalizeSymbol(ticker).ifEmpty { symbolFromName(name) }
+        return Reihe(symbol, kerzen, currencyOf(symbol, ticker)) to uebersprungen
     }
 
     // ------------------------------------------------------------ Symbol and currency
@@ -223,18 +223,18 @@ object KursDatei {
     // Stooq names assets with a country suffix: aapl.us becomes AAPL, sap.de stays SAP.DE, vod.uk becomes VOD.L
     private val ENDUNG = mapOf("UK" to ".L", "JP" to ".T", "PL" to ".WA", "HU" to ".BD", "CZ" to ".PR", "DE" to ".DE", "HK" to ".HK")
 
-    fun symbolNormal(roh: String): String {
+    fun normalizeSymbol(roh: String): String {
         var s = roh.trim().uppercase().filter { it in 'A'..'Z' || it in '0'..'9' || it == '.' || it == '^' || it == '=' || it == '-' }
         if (s.endsWith(".US")) s = s.removeSuffix(".US")
         else ENDUNG[s.substringAfterLast('.', "")]?.takeIf { '.' in s }?.let { s = s.substringBeforeLast('.') + it }
         return s.take(24)
     }
 
-    fun symbolAusName(name: String): String {
-        var n = dateiname(name).trim()
+    fun symbolFromName(name: String): String {
+        var n = fileNameFor(name).trim()
         val ende = n.substringAfterLast('.', "").lowercase()
         if (ende in ENDUNGEN || ende == "zip" || ende == "dat") n = n.substringBeforeLast('.')
-        return symbolNormal(n.substringBefore(' '))
+        return normalizeSymbol(n.substringBefore(' '))
     }
 
     private val EURO = setOf("DE", "F", "BE", "HM", "HA", "MU", "SG", "DU", "PA", "MI", "AS", "MC", "BR", "VI", "HE", "LS", "IR", "AT")
@@ -242,7 +242,7 @@ object KursDatei {
 
     // Trading currency by the suffix of the symbol (Yahoo notation); without a suffix US dollar. For Stooq suffixes .uk, .jp
     // and others the suffix of the file counts.
-    fun waehrung(symbol: String, roh: String = ""): String {
+    fun currencyOf(symbol: String, roh: String = ""): String {
         val rohEnde = roh.trim().uppercase().substringAfterLast('.', "")
         when (rohEnde) { "US" -> return "USD"; "UK" -> return "GBp"; "JP" -> return "JPY"; "PL" -> return "PLN"; "HU" -> return "HUF"; "CZ" -> return "CZK" }
         val e = symbol.substringAfterLast('.', "")
@@ -257,7 +257,7 @@ object KursDatei {
         "jul" to 7, "aug" to 8, "sep" to 9, "okt" to 10, "oct" to 10, "nov" to 11, "dec" to 12, "dez" to 12,
     )
 
-    private fun teile(s: String): List<String> {
+    private fun partsOf(s: String): List<String> {
         val aus = ArrayList<String>()
         val b = StringBuilder()
         for (ch in s.trim()) {
@@ -267,13 +267,13 @@ object KursDatei {
         return aus
     }
 
-    private fun alsMonat(t: String): Int? = t.toIntOrNull()?.takeIf { it in 1..12 } ?: if (t.length >= 3 && t.all { it.isLetter() }) MONATE[t.take(3).lowercase()] else null
+    private fun asMonthNumber(t: String): Int? = t.toIntOrNull()?.takeIf { it in 1..12 } ?: if (t.length >= 3 && t.all { it.isLetter() }) MONATE[t.take(3).lowercase()] else null
 
     // For numbers like 03/04/2026 the file decides: a day above 12 in front means day first, at the back month first;
     // otherwise month first applies, with dots as separators always day first.
-    internal fun tagZuerstErkennen(daten: List<String>): Boolean {
+    internal fun detectDayFirst(daten: List<String>): Boolean {
         for (s in daten.take(400)) {
-            val t = teile(s)
+            val t = partsOf(s)
             if (t.size < 3 || t[0].length == 4 || t.any { !it.all { c -> c.isDigit() } }) continue
             val a = t[0].toIntOrNull() ?: continue
             val b = t[1].toIntOrNull() ?: continue
@@ -284,50 +284,50 @@ object KursDatei {
     }
 
     // Days since 1970 from a date in the usual notations (JJJJMMTT, JJJJ-MM-TT, TT.MM.JJJJ, MM/TT/JJJJ, Nov 12, 2026)
-    internal fun datumTage(s: String, tagZuerst: Boolean): Long? {
-        val t = teile(s)
+    internal fun epochDaysFromText(s: String, tagZuerst: Boolean): Long? {
+        val t = partsOf(s)
         if (t.isEmpty()) return null
         if (t.size == 1) {
             val x = t[0]
             if (x.length != 8 || !x.all { it.isDigit() }) return null
-            return tageSeit1970(x.substring(0, 4).toInt(), x.substring(4, 6).toInt(), x.substring(6, 8).toInt())
+            return daysSince1970(x.substring(0, 4).toInt(), x.substring(4, 6).toInt(), x.substring(6, 8).toInt())
         }
         if (t.size < 3) return null
         val punkt = '.' in s
         val j: Int; val m: Int; val d: Int
         when {
             t[0].length == 4 && t[0].all { it.isDigit() } -> {
-                j = t[0].toInt(); m = alsMonat(t[1]) ?: return null; d = t[2].toIntOrNull() ?: return null
+                j = t[0].toInt(); m = asMonthNumber(t[1]) ?: return null; d = t[2].toIntOrNull() ?: return null
             }
-            alsMonat(t[0]) != null && t[0].any { it.isLetter() } -> {
-                m = alsMonat(t[0])!!; d = t[1].toIntOrNull() ?: return null; j = jahr(t[2]) ?: return null
+            asMonthNumber(t[0]) != null && t[0].any { it.isLetter() } -> {
+                m = asMonthNumber(t[0])!!; d = t[1].toIntOrNull() ?: return null; j = yearFor(t[2]) ?: return null
             }
-            alsMonat(t[1]) != null && t[1].any { it.isLetter() } -> {
-                d = t[0].toIntOrNull() ?: return null; m = alsMonat(t[1])!!; j = jahr(t[2]) ?: return null
+            asMonthNumber(t[1]) != null && t[1].any { it.isLetter() } -> {
+                d = t[0].toIntOrNull() ?: return null; m = asMonthNumber(t[1])!!; j = yearFor(t[2]) ?: return null
             }
             else -> {
                 val a = t[0].toIntOrNull() ?: return null
                 val b = t[1].toIntOrNull() ?: return null
-                j = jahr(t[2]) ?: return null
+                j = yearFor(t[2]) ?: return null
                 if (punkt || tagZuerst) { d = a; m = b } else { m = a; d = b }
             }
         }
-        return tageSeit1970(j, m, d)
+        return daysSince1970(j, m, d)
     }
 
-    private fun jahr(t: String): Int? {
+    private fun yearFor(t: String): Int? {
         val n = t.toIntOrNull() ?: return null
         return when (t.length) { 4 -> n; 2 -> if (n < 70) 2000 + n else 1900 + n; else -> null }
     }
 
-    private fun tageImMonat(j: Int, m: Int): Int = when (m) {
+    private fun daysInMonth(j: Int, m: Int): Int = when (m) {
         2 -> if (j % 4 == 0 && (j % 100 != 0 || j % 400 == 0)) 29 else 28
         4, 6, 9, 11 -> 30
         else -> 31
     }
 
-    fun tageSeit1970(j: Int, m: Int, t: Int): Long? {
-        if (j !in 1900..2100 || m !in 1..12 || t < 1 || t > tageImMonat(j, m)) return null
+    fun daysSince1970(j: Int, m: Int, t: Int): Long? {
+        if (j !in 1900..2100 || m !in 1..12 || t < 1 || t > daysInMonth(j, m)) return null
         val y = if (m <= 2) j - 1 else j
         val era = y.floorDiv(400)
         val yoe = y - era * 400
@@ -337,7 +337,7 @@ object KursDatei {
     }
 
     // Year, month, day from days since 1970
-    fun datumAusTagen(tage: Long): Triple<Int, Int, Int> {
+    fun dateFromDays(tage: Long): Triple<Int, Int, Int> {
         val z = tage + 719_468L
         val era = z.floorDiv(146_097L)
         val doe = z - era * 146_097L
@@ -352,7 +352,7 @@ object KursDatei {
 
     // Number in German or English notation; K, M, B after quantities (1,2M). With a comma as the file's separator
     // the comma only appears as a thousands separator inside quotation marks.
-    internal fun zahl(roh: String, dezimalKomma: Boolean): Double? {
+    internal fun numberFrom(roh: String, dezimalKomma: Boolean): Double? {
         var s = roh.trim().replace(" ", "").replace(" ", "").replace("'", "").replace("%", "")
         if (s.isEmpty() || s == "-" || s == "null" || s.equals("nan", true)) return null
         var faktor = 1.0
@@ -372,10 +372,10 @@ object KursDatei {
 
     // Own daily candles close gaps of another series: days missing there (also before the first and after the
     // last day), in the window from abMs to bisMs. If the scale does not fit (splits, different currency), nothing is added.
-    fun ergaenzen(basis: List<Candle>, eigen: List<Candle>, abMs: Long, bisMs: Long = Long.MAX_VALUE): List<Candle> {
+    fun supplement(basis: List<Candle>, eigen: List<Candle>, abMs: Long, bisMs: Long = Long.MAX_VALUE): List<Candle> {
         if (eigen.isEmpty()) return basis
         // Exchanges in the Pacific enter the trading day one day earlier in the provider's series
-        val v = verschiebung(basis, eigen)
+        val v = dayShift(basis, eigen)
         val passend = if (v == 0) eigen else eigen.map { it.copy(t = it.t + v * TAG_MS) }
         val kand = passend.filter { it.t in abMs..bisMs }
         if (kand.isEmpty()) return basis
@@ -384,14 +384,14 @@ object KursDatei {
         for (c in basis) tage.add(Math.floorDiv(c.t, TAG_MS))
         val neu = kand.filter { Math.floorDiv(it.t, TAG_MS) !in tage }
         if (neu.isEmpty()) return basis
-        val f = massstab(basis, passend, neu.first()) ?: return basis
+        val f = scaleRatio(basis, passend, neu.first()) ?: return basis
         val skaliert = if (f == 1.0) neu else neu.map { Candle(it.t, it.open * f, it.high * f, it.low * f, it.close * f, it.volume) }
         return (basis + skaliert).sortedBy { it.t }
     }
 
     // By how many days the day of an own candle is shifted relative to the base (-1, 0, 1): where the closing prices
     // of both series are in the same ratio to each other. Without a clear finding 0.
-    internal fun verschiebung(basis: List<Candle>, eigen: List<Candle>): Int {
+    internal fun dayShift(basis: List<Candle>, eigen: List<Candle>): Int {
         val b = HashMap<Long, Double>(basis.size * 2)
         for (c in basis) b[Math.floorDiv(c.t, TAG_MS)] = c.close
         var beste = 0
@@ -412,7 +412,7 @@ object KursDatei {
     // Factor with which own prices fit the base: from the common days (mean must be within 2 percent, otherwise
     // conversion only if all ratios are close together); without common days the connection to the
     // next base price must be within 30 percent. null: do not merge.
-    internal fun massstab(basis: List<Candle>, eigen: List<Candle>, naechste: Candle): Double? {
+    internal fun scaleRatio(basis: List<Candle>, eigen: List<Candle>, naechste: Candle): Double? {
         val b = HashMap<Long, Double>()
         for (c in basis) b[Math.floorDiv(c.t, TAG_MS)] = c.close
         val r = ArrayList<Double>()
@@ -431,10 +431,10 @@ object KursDatei {
     }
 
     // Daily candles condensed into weeks (Monday to Sunday) or months; any other interval stays with days.
-    fun verdichten(kerzen: List<Candle>, interval: String): List<Candle> {
+    fun densify(kerzen: List<Candle>, interval: String): List<Candle> {
         val schluessel: (Candle) -> Long = when (interval) {
             "1wk" -> { c -> Math.floorDiv(Math.floorDiv(c.t, TAG_MS) + 3, 7L) }
-            "1mo" -> { c -> datumAusTagen(Math.floorDiv(c.t, TAG_MS)).let { it.first * 12L + it.second } }
+            "1mo" -> { c -> dateFromDays(Math.floorDiv(c.t, TAG_MS)).let { it.first * 12L + it.second } }
             else -> return kerzen
         }
         return kerzen.groupBy(schluessel).values.map { g ->
@@ -444,16 +444,16 @@ object KursDatei {
 
     // Supplementing a series with interval "1d", "1wk" or "1mo" (weeks and months only before the first candle, without the
     // week or month of the first candle)
-    fun ergaenzenMitAbstand(basis: List<Candle>, eigenTage: List<Candle>, abMs: Long, bisMs: Long, interval: String): List<Candle> {
+    fun supplementWithGap(basis: List<Candle>, eigenTage: List<Candle>, abMs: Long, bisMs: Long, interval: String): List<Candle> {
         if (eigenTage.isEmpty()) return basis
-        if (interval == "1d") return ergaenzen(basis, eigenTage, abMs, bisMs)
-        if (basis.isEmpty()) return verdichten(eigenTage.filter { it.t in abMs..bisMs }, interval)
+        if (interval == "1d") return supplement(basis, eigenTage, abMs, bisMs)
+        if (basis.isEmpty()) return densify(eigenTage.filter { it.t in abMs..bisMs }, interval)
         val erste = basis.first()
         val fruehere = eigenTage.filter { it.t in abMs..bisMs && it.t < erste.t }
         if (fruehere.isEmpty()) return basis
-        val f = massstab(basis, fruehere, fruehere.last()) ?: return basis
+        val f = scaleRatio(basis, fruehere, fruehere.last()) ?: return basis
         val skaliert = if (f == 1.0) fruehere else fruehere.map { Candle(it.t, it.open * f, it.high * f, it.low * f, it.close * f, it.volume) }
-        val vorn = verdichten(skaliert + erste, interval).dropLast(1)
+        val vorn = densify(skaliert + erste, interval).dropLast(1)
         return vorn + basis
     }
 }

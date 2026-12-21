@@ -37,26 +37,26 @@ object MarginBacktest {
     const val MIN_PUNKTE = 21
 
     // Coverage at the start without interest: 1 / L. If the minimum coverage is above it, the account is undercovered from the first day.
-    fun startDeckung(hebel: Double): Double = 1.0 / hebel
+    fun initialCoverage(hebel: Double): Double = 1.0 / hebel
 
-    fun startUnterdeckt(hebel: Double, deckung: Double): Boolean = hebel > 1.0 && deckung * hebel > 1.0 + EPS
+    fun isUndercoveredAtStart(hebel: Double, deckung: Double): Boolean = hebel > 1.0 && deckung * hebel > 1.0 + EPS
 
     // Drawdown of the basket from entry to the margin call, before interest, as a fraction (0.3333 = 33.3 percent). Null without a loan (leverage 1
     // and below) and for an account that is below the minimum coverage already at the start.
-    fun rueckgangBisCall(hebel: Double, deckung: Double): Double? {
+    fun declineUntilCall(hebel: Double, deckung: Double): Double? {
         if (!(hebel > 1.0) || !(deckung > 0.0) || deckung >= 1.0) return null
-        if (startUnterdeckt(hebel, deckung)) return null
+        if (isUndercoveredAtStart(hebel, deckung)) return null
         return 1.0 - (hebel - 1.0) / (hebel * (1.0 - deckung))
     }
 
     // Basket level (1 at the start) below which the call comes with loan d (in units of the starting capital): D / (L x (1 - m))
-    fun callSchwelle(hebel: Double, deckung: Double, kredit: Double): Double = kredit / (hebel * (1.0 - deckung))
+    fun marginCallThreshold(hebel: Double, deckung: Double, kredit: Double): Double = kredit / (hebel * (1.0 - deckung))
 
     // Top-up with which the coverage reaches m again (deposit repays the loan)
-    fun ausgleich(vermoegen: Double, eigen: Double, deckung: Double): Double = maxOf(0.0, deckung * vermoegen - eigen)
+    fun marginShortfall(vermoegen: Double, eigen: Double, deckung: Double): Double = maxOf(0.0, deckung * vermoegen - eigen)
 
     // Sale after which the coverage reaches m again (proceeds repay the loan)
-    fun zwangsverkauf(vermoegen: Double, eigen: Double, deckung: Double): Double = maxOf(0.0, vermoegen - eigen / deckung)
+    fun forcedSaleAmount(vermoegen: Double, eigen: Double, deckung: Double): Double = maxOf(0.0, vermoegen - eigen / deckung)
 
     // reihe: time (ms) and level of the basket (only the ratio counts, such as the time-weighted index), ascending.
     // zinsreihe: day since 1970 and rate in percent per year, ascending; empty = zinsFest applies throughout.
@@ -101,24 +101,24 @@ object MarginBacktest {
         val endwert: Double get() = eigenkapital.last()
     }
 
-    private fun tag(t: Long): Long = Math.floorDiv(t, TAG)
+    private fun dayOf(t: Long): Long = Math.floorDiv(t, TAG)
 
-    private fun zinsAm(reihe: List<Pair<Long, Double>>, fest: Double, tag: Long): Double {
+    private fun interestRateOn(reihe: List<Pair<Long, Double>>, fest: Double, tag: Long): Double {
         if (reihe.isEmpty()) return fest
         val i = reihe.binarySearchBy(tag) { it.first }.let { if (it >= 0) it else -it - 2 }
         return reihe[i.coerceAtLeast(0)].second
     }
 
     // One price per calendar day, positive prices only
-    private fun bereinigt(reihe: List<Pair<Long, Double>>): List<Pair<Long, Double>> =
-        Risiko.taeglich(reihe.filter { it.second.isFinite() && it.second > 0.0 })
+    private fun cleaned(reihe: List<Pair<Long, Double>>): List<Pair<Long, Double>> =
+        Risiko.dailyOnly(reihe.filter { it.second.isFinite() && it.second > 0.0 })
 
     // Null for too short a series, invalid leverage (below 1) or invalid coverage (not between 0 and 1) or an account
     // that is below the minimum coverage already at the start.
-    fun rechnen(e: Eingabe): Ergebnis? {
-        val p = bereinigt(e.reihe)
+    fun calculateIt(e: Eingabe): Ergebnis? {
+        val p = cleaned(e.reihe)
         if (p.size < MIN_PUNKTE || !e.hebel.isFinite() || e.hebel < 1.0) return null
-        if (!(e.deckung > 0.0) || e.deckung >= 1.0 || !(e.start > 0.0) || startUnterdeckt(e.hebel, e.deckung)) return null
+        if (!(e.deckung > 0.0) || e.deckung >= 1.0 || !(e.start > 0.0) || isUndercoveredAtStart(e.hebel, e.deckung)) return null
         val jahre = (p.last().first - p.first().first) / (JAHR_TAGE * TAG)
         if (!(jahre > 0.0)) return null
         val n = p.size
@@ -135,8 +135,8 @@ object MarginBacktest {
         val calls = ArrayList<Call>()
         for (i in 1 until n) {
             if (verloren != null) { eigenReihe[i] = 0.0; continue }
-            val g = (tag(p[i].first) - tag(p[i - 1].first)).coerceAtLeast(1L).toDouble()
-            val basis = zinsAm(e.zinsreihe, e.zinsFest, tag(p[i - 1].first))
+            val g = (dayOf(p[i].first) - dayOf(p[i - 1].first)).coerceAtLeast(1L).toDouble()
+            val basis = interestRateOn(e.zinsreihe, e.zinsFest, dayOf(p[i - 1].first))
             zinsSumme += basis
             val faktor = p[i].second / p[i - 1].second
             korb *= faktor
@@ -149,7 +149,7 @@ object MarginBacktest {
             val eigen = vermoegen - kredit
             if (kredit > 0.0 && eigen <= 0.0) {
                 // The assets no longer cover the loan: total loss, the equity is gone
-                calls += Call(p[i].first, 0.0, korb - 1.0, vermoegen, kredit, eigen, ausgleich(vermoegen, eigen, e.deckung), vermoegen, true, kredit - vermoegen)
+                calls += Call(p[i].first, 0.0, korb - 1.0, vermoegen, kredit, eigen, marginShortfall(vermoegen, eigen, e.deckung), vermoegen, true, kredit - vermoegen)
                 verkauft += vermoegen
                 verloren = p[i].first
                 tiefste = 0.0
@@ -161,8 +161,8 @@ object MarginBacktest {
             val q = if (vermoegen > 0.0) eigen / vermoegen else 1.0
             if (kredit > 0.0) tiefste = minOf(tiefste, q)
             if (kredit > 0.0 && q < e.deckung - EPS) {
-                val x = ausgleich(vermoegen, eigen, e.deckung)
-                val s = zwangsverkauf(vermoegen, eigen, e.deckung)
+                val x = marginShortfall(vermoegen, eigen, e.deckung)
+                val s = forcedSaleAmount(vermoegen, eigen, e.deckung)
                 calls += Call(p[i].first, q, korb - 1.0, vermoegen, kredit, eigen, x, s, false, 0.0)
                 // The proceeds repay the loan, the equity stays
                 vermoegen -= s
@@ -178,12 +178,12 @@ object MarginBacktest {
         val zinsMittel = zinsSumme / (n - 1)
         // Sharpe: return of equity above the interest on cash (interest series without surcharge)
         val reiheEigen = List(n) { zeiten[it] to eigenReihe[it] }
-        val sharpe = Risiko.kennzahlen(reiheEigen, zinsMittel / 100.0)?.sharpe
+        val sharpe = Risiko.metricsFor(reiheEigen, zinsMittel / 100.0)?.sharpe
         return Ergebnis(
             hebel = e.hebel, deckung = e.deckung, zeiten = zeiten, eigenkapital = eigenReihe, calls = calls, totalverlustAm = verloren,
             verkauftGesamt = verkauft, zinsenGesamt = zinsen, tiefsteDeckung = tiefste, rendite = gesamt, jahre = jahre, cagr = cagr,
-            sharpe = sharpe, rueckgang = PortfolioBacktest.rueckgang(reiheEigen)?.tiefe ?: 0.0,
-            schwelle = rueckgangBisCall(e.hebel, e.deckung), zinsMittel = zinsMittel,
+            sharpe = sharpe, rueckgang = PortfolioBacktest.declineOf(reiheEigen)?.tiefe ?: 0.0,
+            schwelle = declineUntilCall(e.hebel, e.deckung), zinsMittel = zinsMittel,
         )
     }
 }

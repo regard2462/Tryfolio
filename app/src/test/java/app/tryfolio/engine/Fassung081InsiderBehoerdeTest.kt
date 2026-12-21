@@ -21,98 +21,98 @@ class Fassung081InsiderBehoerdeTest {
 
     // ------------------------------------------------------------ home state
 
-    @Test fun sitzlandAusIsinGleifKatalog() {
-        assertEquals("DK", InsiderBehoerde.sitzland("NOVC.F", "DK0062498333"))
-        assertEquals("GB", InsiderBehoerde.sitzland("X", "JE00B4T3BW64"))
+    @Test fun domicileFromIsinGleifCatalog() {
+        assertEquals("DK", InsiderBehoerde.domicileCountry("NOVC.F", "DK0062498333"))
+        assertEquals("GB", InsiderBehoerde.domicileCountry("X", "JE00B4T3BW64"))
         // registry locations count only after GLEIF and catalog
-        assertEquals("CN", InsiderBehoerde.sitzland("X", "KYG0000000A1", gleifLand = "CN"))
-        assertEquals("CY", InsiderBehoerde.sitzland("FRO.OL", "BMG3682E1921", katalogLand = "CY"))
-        assertEquals("BM", InsiderBehoerde.sitzland("X", "BMG3682E1921"))
+        assertEquals("CN", InsiderBehoerde.domicileCountry("X", "KYG0000000A1", gleifLand = "CN"))
+        assertEquals("CY", InsiderBehoerde.domicileCountry("FRO.OL", "BMG3682E1921", katalogLand = "CY"))
+        assertEquals("BM", InsiderBehoerde.domicileCountry("X", "BMG3682E1921"))
         // depositary receipt with US ISIN: the country of the catalog applies
-        assertEquals("CN", InsiderBehoerde.sitzland("BABA", "US01609W1027", katalogLand = "CN"))
-        assertEquals("US", InsiderBehoerde.sitzland("AAPL.DE", "US0378331005", katalogLand = "US"))
+        assertEquals("CN", InsiderBehoerde.domicileCountry("BABA", "US01609W1027", katalogLand = "CN"))
+        assertEquals("US", InsiderBehoerde.domicileCountry("AAPL.DE", "US0378331005", katalogLand = "US"))
         // GLEIF before catalog
-        assertEquals("IE", InsiderBehoerde.sitzland("X", "", katalogLand = "US", gleifLand = "ie"))
-        assertNull(InsiderBehoerde.sitzland("X", "XS1234567890"))
-        assertNull(InsiderBehoerde.sitzland("X", ""))
+        assertEquals("IE", InsiderBehoerde.domicileCountry("X", "", katalogLand = "US", gleifLand = "ie"))
+        assertNull(InsiderBehoerde.domicileCountry("X", "XS1234567890"))
+        assertNull(InsiderBehoerde.domicileCountry("X", ""))
     }
 
-    @Test fun zweitnotierungenBekommenDieHeimatbehoerde() {
+    @Test fun secondaryListingsGetHomeAuthority() {
         // Danish company in Frankfurt and Dutch one in Paris
-        assertEquals("DK", InsiderWelt.ort("NOVC.F", "DK0062498333", "", "")?.first)
-        assertNull(InsiderWelt.ort("ASML.PA", "NL0010273215", "", ""))
+        assertEquals("DK", InsiderWelt.placeOffset("NOVC.F", "DK0062498333", "", "")?.first)
+        assertNull(InsiderWelt.placeOffset("ASML.PA", "NL0010273215", "", ""))
         // Swedish company in Helsinki: Swedish register, no Finnish card
-        assertNull(InsiderWelt.ort("ABC.HE", "SE0000108656", "", ""))
+        assertNull(InsiderWelt.placeOffset("ABC.HE", "SE0000108656", "", ""))
         // Finnish company in Stockholm (Nordea): Finnish authority
-        assertEquals("FI", InsiderWelt.ort("NDA-SE.ST", "FI4000297767", "", "")?.first)
+        assertEquals("FI", InsiderWelt.placeOffset("NDA-SE.ST", "FI4000297767", "", "")?.first)
         // US stocks with .DE belong to the SEC, not to a European card
-        assertNull(InsiderWelt.ort("AAPL.DE", "US0378331005", "US", ""))
-        assertNull(InsiderWelt.ort("SAP.DE", "DE0007164600", "DE", ""))
+        assertNull(InsiderWelt.placeOffset("AAPL.DE", "US0378331005", "US", ""))
+        assertNull(InsiderWelt.placeOffset("SAP.DE", "DE0007164600", "DE", ""))
         // Luxembourg ISIN in Amsterdam
-        assertEquals("LU", InsiderWelt.ort("MT.AS", "LU1598757687", "", "")?.first)
+        assertEquals("LU", InsiderWelt.placeOffset("MT.AS", "LU1598757687", "", "")?.first)
         // catalog country without ISIN
-        assertEquals("DK", InsiderWelt.ort("NOVO-B.CO", "", "DK", "")?.first)
+        assertEquals("DK", InsiderWelt.placeOffset("NOVO-B.CO", "", "DK", "")?.first)
         // the identifier comes from the exchange suffix if it belongs to the home state
-        assertEquals("DK" to "NOVO-B", InsiderWelt.ort("NOVO-B.CO", "DK0062498333", "", ""))
-        assertEquals("DK" to "NVO", InsiderWelt.ort("NVO.F", "DK0062498333", "", ""))
+        assertEquals("DK" to "NOVO-B", InsiderWelt.placeOffset("NOVO-B.CO", "DK0062498333", "", ""))
+        assertEquals("DK" to "NVO", InsiderWelt.placeOffset("NVO.F", "DK0062498333", "", ""))
     }
 
-    @Test fun hinterlegungsscheineBehaltenDieHeimatboerse() {
-        assertEquals("HK" to "9988", InsiderWelt.ort("BABA", "US01609W1027", "CN", ""))
-        assertEquals("IN" to "INFY", InsiderWelt.ort("INFY", "US4567881085", "", ""))
-        assertEquals("BR", InsiderWelt.ort("ITUB", "US4655621062", "BR", "")?.first)
+    @Test fun depositaryReceiptsKeepHomeExchange() {
+        assertEquals("HK" to "9988", InsiderWelt.placeOffset("BABA", "US01609W1027", "CN", ""))
+        assertEquals("IN" to "INFY", InsiderWelt.placeOffset("INFY", "US4567881085", "", ""))
+        assertEquals("BR", InsiderWelt.placeOffset("ITUB", "US4655621062", "BR", "")?.first)
         // without home state the exchange suffix stays
-        assertEquals("IN" to "RELIANCE", InsiderWelt.ort("RELIANCE.NS", "", "", ""))
+        assertEquals("IN" to "RELIANCE", InsiderWelt.placeOffset("RELIANCE.NS", "", "", ""))
     }
 
-    @Test fun neueLaender() {
-        assertEquals("NO" to "KOG", InsiderWelt.ort("KOG.OL", "NO0003043309", "", ""))
-        assertEquals("BE" to "ABI", InsiderWelt.ort("ABI.BR", "BE0974293251", "", ""))
-        assertEquals("BR" to "PETR4", InsiderWelt.ort("PETR4.SA", "", "", ""))
+    @Test fun newCountries() {
+        assertEquals("NO" to "KOG", InsiderWelt.placeOffset("KOG.OL", "NO0003043309", "", ""))
+        assertEquals("BE" to "ABI", InsiderWelt.placeOffset("ABI.BR", "BE0974293251", "", ""))
+        assertEquals("BR" to "PETR4", InsiderWelt.placeOffset("PETR4.SA", "", "", ""))
         assertTrue("NO" in InsiderEuropa.LAENDER && "BE" in InsiderEuropa.LAENDER)
-        assertEquals("NO", InsiderEuropa.boerse("KOG.OL")?.first)
+        assertEquals("NO", InsiderEuropa.exchangeOf("KOG.OL")?.first)
         // an Oslo stock based in Cyprus gets the authority of the home state
-        assertEquals("CY", InsiderWelt.ort("FRO.OL", "BMG3682E1921", "CY", "")?.first)
+        assertEquals("CY", InsiderWelt.placeOffset("FRO.OL", "BMG3682E1921", "CY", "")?.first)
     }
 
     // chain of authorities: home state first, then the exchange suffix
-    @Test fun kettederBehoerden() {
+    @Test fun authorityChain() {
         // Frontline: based in Cyprus, listed in Oslo
-        assertEquals(listOf("CY", "NO"), InsiderWelt.kandidaten("FRO.OL", "BMG3682E1921", "CY", "").map { it.first })
+        assertEquals(listOf("CY", "NO"), InsiderWelt.candidatesFor("FRO.OL", "BMG3682E1921", "CY", "").map { it.first })
         // home and exchange identical: one entry
-        assertEquals(listOf("NO" to "KOG"), InsiderWelt.kandidaten("KOG.OL", "NO0003043309", "", ""))
+        assertEquals(listOf("NO" to "KOG"), InsiderWelt.candidatesFor("KOG.OL", "NO0003043309", "", ""))
         // home state without source: only the exchange
-        assertEquals(listOf("NO"), InsiderWelt.kandidaten("XYZ.OL", "", "CN", "").map { it.first })
+        assertEquals(listOf("NO"), InsiderWelt.candidatesFor("XYZ.OL", "", "CN", "").map { it.first })
         // national register and SEC: no chain
-        assertEquals(emptyList<Pair<String, String>>(), InsiderWelt.kandidaten("ASML.AS", "NL0010273215", "", ""))
-        assertEquals(emptyList<Pair<String, String>>(), InsiderWelt.kandidaten("AAPL", "US0378331005", "US", ""))
+        assertEquals(emptyList<Pair<String, String>>(), InsiderWelt.candidatesFor("ASML.AS", "NL0010273215", "", ""))
+        assertEquals(emptyList<Pair<String, String>>(), InsiderWelt.candidatesFor("AAPL", "US0378331005", "US", ""))
     }
 
     // SEC for US stocks with foreign suffix
-    @Test fun usKuerzelBeiAuslandsendung() {
-        assertEquals("AAPL", InsiderBehoerde.usKuerzel("AAPL.DE", "US0378331005"))
-        assertEquals("MSFT", InsiderBehoerde.usKuerzel("MSF.F", "US5949181045", notierung = "msft"))
-        assertEquals("AAPL", InsiderBehoerde.usKuerzel("AAPL.MI", "", katalogLand = "US"))
+    @Test fun usTickerWithForeignSuffix() {
+        assertEquals("AAPL", InsiderBehoerde.usTicker("AAPL.DE", "US0378331005"))
+        assertEquals("MSFT", InsiderBehoerde.usTicker("MSF.F", "US5949181045", notierung = "msft"))
+        assertEquals("AAPL", InsiderBehoerde.usTicker("AAPL.MI", "", katalogLand = "US"))
         // without suffix, other domicile, depositary receipt, class share and unknown domicile
-        assertNull(InsiderBehoerde.usKuerzel("AAPL", "US0378331005"))
-        assertNull(InsiderBehoerde.usKuerzel("ENI.MI", "IT0003132476"))
-        assertNull(InsiderBehoerde.usKuerzel("BABA.DE", "US01609W1027", katalogLand = "CN"))
-        assertNull(InsiderBehoerde.usKuerzel("BRK-B.DE", "US0846707026"))
-        assertNull(InsiderBehoerde.usKuerzel("ZAL.DE", ""))
+        assertNull(InsiderBehoerde.usTicker("AAPL", "US0378331005"))
+        assertNull(InsiderBehoerde.usTicker("ENI.MI", "IT0003132476"))
+        assertNull(InsiderBehoerde.usTicker("BABA.DE", "US01609W1027", katalogLand = "CN"))
+        assertNull(InsiderBehoerde.usTicker("BRK-B.DE", "US0846707026"))
+        assertNull(InsiderBehoerde.usTicker("ZAL.DE", ""))
     }
 
     // countries without an open interface: link to the filing page
-    @Test fun linksFuerWeitereLaender() {
-        assertEquals("AT", InsiderWelt.nurBrowser("ANDR.VI", "AT0000730007"))
-        assertEquals("TW", InsiderWelt.nurBrowser("2330.TW", ""))
-        assertEquals("SG", InsiderWelt.nurBrowser("D05.SI", "SG1L01001701"))
-        assertEquals("ZA", InsiderWelt.nurBrowser("NPN.JO", ""))
-        assertEquals("PL", InsiderWelt.nurBrowser("PKO.WA", "PLPKO0000016"))
-        assertEquals("PT", InsiderWelt.nurBrowser("EDP.LS", ""))
-        assertEquals("GR", InsiderWelt.nurBrowser("OPAP.AT", ""))
+    @Test fun linksForMoreCountries() {
+        assertEquals("AT", InsiderWelt.browserOnlyLink("ANDR.VI", "AT0000730007"))
+        assertEquals("TW", InsiderWelt.browserOnlyLink("2330.TW", ""))
+        assertEquals("SG", InsiderWelt.browserOnlyLink("D05.SI", "SG1L01001701"))
+        assertEquals("ZA", InsiderWelt.browserOnlyLink("NPN.JO", ""))
+        assertEquals("PL", InsiderWelt.browserOnlyLink("PKO.WA", "PLPKO0000016"))
+        assertEquals("PT", InsiderWelt.browserOnlyLink("EDP.LS", ""))
+        assertEquals("GR", InsiderWelt.browserOnlyLink("OPAP.AT", ""))
         // Ireland only for stocks in Dublin; Irish ISIN of a US stock stays without link
-        assertEquals("IE", InsiderWelt.nurBrowser("RYA.IR", "IE00BYTBXV33"))
-        assertNull(InsiderWelt.nurBrowser("ACN", "IE00B4BNMY34"))
+        assertEquals("IE", InsiderWelt.browserOnlyLink("RYA.IR", "IE00BYTBXV33"))
+        assertNull(InsiderWelt.browserOnlyLink("ACN", "IE00B4BNMY34"))
         assertTrue(InsiderWelt.NUR_BROWSER.values.all { it.startsWith("https://") })
     }
 
@@ -132,22 +132,22 @@ class Fassung081InsiderBehoerdeTest {
         "issuerId":2331,"issuerSign":"KOG","issuerName":"Kongsberg Gruppen ASA","publishedTime":"2026-11-13T16:00:00.000Z","numbAttachments":1,
         "attachments":[{"id":336496,"name":"stock exchange announcement.pdf"},{"id":336497,"name":"bild.png"}]}}}"""
 
-    @Test fun norwegenLesen() {
-        val firmen = InsiderEuropa.obEmittentenLesen(obEmittenten)
+    @Test fun parsesNorway() {
+        val firmen = InsiderEuropa.parseObIssuers(obEmittenten)
         assertEquals(listOf("12720", "2331"), firmen.map { it.first })
         assertEquals("KOG", firmen.last().second)
-        val liste = InsiderEuropa.obListeLesen(obListe)
+        val liste = InsiderEuropa.parseObList(obListe)
         assertEquals(1, liste.size)
         assertEquals("686515", liste[0].id)
         assertEquals("2026-11-13", liste[0].tag)
         assertEquals("Kongsberg Gruppen ASA", liste[0].firma)
-        assertEquals(listOf("336496"), InsiderEuropa.obAnhaengeLesen(obMeldung))
-        assertEquals("https://api3.oslo.oslobors.no/v1/newsreader/list?category=1102&issuer=2331&fromDate=2026-01-01&toDate=2026-11-14", InsiderEuropa.obListe("2331", "2026-01-01", "2026-11-14"))
-        assertEquals("https://api3.oslo.oslobors.no/v1/newsreader/attachment?messageId=686515&attachmentId=336496", InsiderEuropa.obPdf("686515", "336496"))
+        assertEquals(listOf("336496"), InsiderEuropa.parseObAttachments(obMeldung))
+        assertEquals("https://api3.oslo.oslobors.no/v1/newsreader/list?category=1102&issuer=2331&fromDate=2026-01-01&toDate=2026-11-14", InsiderEuropa.obListUrl("2331", "2026-01-01", "2026-11-14"))
+        assertEquals("https://api3.oslo.oslobors.no/v1/newsreader/attachment?messageId=686515&attachmentId=336496", InsiderEuropa.obPdfUrl("686515", "336496"))
     }
 
     // fetch: ticker found, filing without readable PDF is noted as read
-    @Test fun norwegenAbruf() = runBlocking {
+    @Test fun norwayFetch() = runBlocking {
         val netz = object : InsiderQuellen.Netz {
             override suspend fun text(url: String, kopf: Map<String, String>, json: String?): String? = when {
                 url.endsWith("/issuers") -> obEmittenten
@@ -157,12 +157,12 @@ class Fassung081InsiderBehoerdeTest {
             }
             override suspend fun bytes(url: String): ByteArray? = "kein pdf".toByteArray()
         }
-        val e = InsiderEuropa.holen(netz, "NO", "KOG", "NO0003043309", "Kongsberg Gruppen ASA", java.time.LocalDate.of(2026, 11, 14), java.time.LocalDate.of(2026, 1, 1), emptySet())
+        val e = InsiderEuropa.fetchOrGet(netz, "NO", "KOG", "NO0003043309", "Kongsberg Gruppen ASA", java.time.LocalDate.of(2026, 11, 14), java.time.LocalDate.of(2026, 1, 1), emptySet())
         assertNotNull(e)
         assertTrue(e!!.all { it.id.startsWith("OB-") })
         assertTrue(e.any { it.id == "OB-686515" })
         // unknown issuer: empty list, no error
-        val leer = InsiderEuropa.holen(netz, "NO", "XXX", "NO0000000000", "Voellig Unbekannt ASA", java.time.LocalDate.of(2026, 11, 14), null, emptySet())
+        val leer = InsiderEuropa.fetchOrGet(netz, "NO", "XXX", "NO0000000000", "Voellig Unbekannt ASA", java.time.LocalDate.of(2026, 11, 14), null, emptySet())
         assertEquals(emptyList<EuInsider.Geschaeft>(), leer)
     }
 
@@ -194,19 +194,19 @@ class Fassung081InsiderBehoerdeTest {
         <div class="field"><div class="field__label">Body</div><div class="field__item"><p>$body</p>
 </div></div></div></article>"""
 
-    @Test fun belgienLesen() {
-        val firmen = InsiderEuropa.fsmaEmittentenLesen(fsmaAuswahl)
+    @Test fun parsesBelgium() {
+        val firmen = InsiderEuropa.parseFsmaIssuers(fsmaAuswahl)
         assertEquals(listOf("159025", "158928", "158916", "159034"), firmen.map { it.first })
         assertEquals("AB INBEV", firmen[2].second)
-        val liste = InsiderEuropa.fsmaListeLesen(fsmaListe)
+        val liste = InsiderEuropa.parseFsmaList(fsmaListe)
         assertEquals(listOf("/en/manager-transaction/ab-inbev-323", "/en/manager-transaction/ab-inbev-324"), liste.map { it.pfad })
         assertEquals(listOf("2026-11-11", "2026-11-06"), liste.map { it.tag })
-        assertEquals("https://www.fsma.be/en/transaction-search?issuer=158916&date%5Bmin%5D=2026-01-01&date%5Bmax%5D=2026-11-14", InsiderEuropa.fsmaListe("158916", "2026-01-01", "2026-11-14"))
+        assertEquals("https://www.fsma.be/en/transaction-search?issuer=158916&date%5Bmin%5D=2026-01-01&date%5Bmax%5D=2026-11-14", InsiderEuropa.fsmaListUrl("158916", "2026-01-01", "2026-11-14"))
     }
 
-    @Test fun belgienDetail() {
+    @Test fun belgiumDetail() {
         // option exercised: compensation, other without amount
-        val s = InsiderEuropa.fsmaDetailLesen(
+        val s = InsiderEuropa.parseFsmaDetail(
             fsmaDetail("Purchase / Acquisition", "Transaction linked to remuneration package: acceptance and exercise of options/warrants", "Exercise of options"),
             "/en/manager-transaction/ab-inbev-324", "ABI",
         )!!
@@ -220,17 +220,17 @@ class Fassung081InsiderBehoerdeTest {
         assertEquals("BE-ab-inbev-324", s.id)
         assertEquals("https://www.fsma.be/en/manager-transaction/ab-inbev-324", s.q)
         // purchase on the exchange
-        val k = InsiderEuropa.fsmaDetailLesen(fsmaDetail("Purchase / Acquisition", "", ""), "/en/manager-transaction/x-1", "ABI")!!
+        val k = InsiderEuropa.parseFsmaDetail(fsmaDetail("Purchase / Acquisition", "", ""), "/en/manager-transaction/x-1", "ABI")!!
         assertEquals("K", k.art)
         assertEquals(40.4, k.preis, 1e-9)
         assertEquals(20_200_000.0, k.wert, 1e-6)
-        val v = InsiderEuropa.fsmaDetailLesen(fsmaDetail("Sale / Disposal", "", ""), "/en/manager-transaction/x-2", "ABI")!!
+        val v = InsiderEuropa.parseFsmaDetail(fsmaDetail("Sale / Disposal", "", ""), "/en/manager-transaction/x-2", "ABI")!!
         assertEquals("V", v.art)
-        assertNull(InsiderEuropa.fsmaDetailLesen("<html></html>", "/en/manager-transaction/x-3", "ABI"))
+        assertNull(InsiderEuropa.parseFsmaDetail("<html></html>", "/en/manager-transaction/x-3", "ABI"))
     }
 
     // fetch: „AB INBEV“ belongs to „Anheuser-Busch InBev“
-    @Test fun belgienAbruf() = runBlocking {
+    @Test fun belgiumFetch() = runBlocking {
         val netz = object : InsiderQuellen.Netz {
             override suspend fun text(url: String, kopf: Map<String, String>, json: String?): String? = when {
                 url.endsWith("/en/transaction-search") -> fsmaAuswahl
@@ -241,7 +241,7 @@ class Fassung081InsiderBehoerdeTest {
             }
             override suspend fun bytes(url: String): ByteArray? = null
         }
-        val e = InsiderEuropa.holen(netz, "BE", "ABI", "BE0974293251", "Anheuser-Busch InBev SA/NV", java.time.LocalDate.of(2026, 11, 14), java.time.LocalDate.of(2026, 1, 1), emptySet())!!
+        val e = InsiderEuropa.fetchOrGet(netz, "BE", "ABI", "BE0974293251", "Anheuser-Busch InBev SA/NV", java.time.LocalDate.of(2026, 11, 14), java.time.LocalDate.of(2026, 1, 1), emptySet())!!
         assertEquals(listOf("BE-ab-inbev-323", "BE-ab-inbev-324"), e.map { it.id })
         assertEquals(listOf("K", "V"), e.map { it.art })
         assertTrue(e.all { it.c == "ABI" })
@@ -261,13 +261,13 @@ class Fassung081InsiderBehoerdeTest {
         <list><corp_code>00126380</corp_code><corp_name>삼성전자</corp_name><corp_eng_name>SAMSUNG ELECTRONICS CO,.LTD</corp_eng_name><stock_code>005930</stock_code><modify_date>20240101</modify_date></list>
         <list><corp_code>00999999</corp_code><corp_name>Ohne Notierung</corp_name><corp_eng_name>X</corp_eng_name><stock_code> </stock_code><modify_date>20240101</modify_date></list></result>"""
 
-    @Test fun suedkoreaLesen() {
-        assertTrue(InsiderWelt.dartSchluesselGueltig("0123456789abcdef0123456789ABCDEF01234567"))
-        assertTrue(!InsiderWelt.dartSchluesselGueltig("zu kurz"))
-        assertEquals(mapOf("005930" to "00126380"), InsiderWelt.dartFirmenLesen(dartFirmen))
-        assertEquals("000", InsiderWelt.dartStatus(dartListe))
-        assertEquals("013", InsiderWelt.dartStatus("""{"status":"013","message":"조회된 데이타가 없습니다."}"""))
-        val g = InsiderWelt.dartLesen(dartListe, "005930", "2026-01-02")
+    @Test fun parsesSouthKorea() {
+        assertTrue(InsiderWelt.isValidDartKey("0123456789abcdef0123456789ABCDEF01234567"))
+        assertTrue(!InsiderWelt.isValidDartKey("zu kurz"))
+        assertEquals(mapOf("005930" to "00126380"), InsiderWelt.parseDartCompanies(dartFirmen))
+        assertEquals("000", InsiderWelt.parseDartStatus(dartListe))
+        assertEquals("013", InsiderWelt.parseDartStatus("""{"status":"013","message":"조회된 데이타가 없습니다."}"""))
+        val g = InsiderWelt.parseDartTrades(dartListe, "005930", "2026-01-02")
         // row without change and row before the reference date are dropped
         assertEquals(3, g.size)
         assertEquals(listOf("V", "K", "K"), g.map { it.art })
@@ -279,12 +279,12 @@ class Fassung081InsiderBehoerdeTest {
         assertEquals("005930", g[0].c)
         assertEquals("https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261110000123", g[0].q)
         assertEquals(3, g.map { it.id }.distinct().size)
-        assertEquals("KR" to "005930", InsiderWelt.ort("005930.KS", "KR7005930003", "KR", ""))
-        assertEquals("KR", InsiderWelt.nurBrowser("005930.KS", "KR7005930003"))
-        assertEquals("JP", InsiderWelt.nurBrowser("7203.T", "JP3633400001"))
+        assertEquals("KR" to "005930", InsiderWelt.placeOffset("005930.KS", "KR7005930003", "KR", ""))
+        assertEquals("KR", InsiderWelt.browserOnlyLink("005930.KS", "KR7005930003"))
+        assertEquals("JP", InsiderWelt.browserOnlyLink("7203.T", "JP3633400001"))
     }
 
-    @Test fun suedkoreaAbruf() = runBlocking {
+    @Test fun southKoreaFetch() = runBlocking {
         val buf = ByteArrayOutputStream()
         ZipOutputStream(buf).use { zip -> zip.putNextEntry(ZipEntry("CORPCODE.xml")); zip.write(dartFirmen.toByteArray(Charsets.UTF_8)); zip.closeEntry() }
         val schluessel = "0123456789abcdef0123456789abcdef01234567"
@@ -293,12 +293,12 @@ class Fassung081InsiderBehoerdeTest {
             override suspend fun text(url: String, kopf: Map<String, String>, json: String?): String? { aufrufe += url; return if ("elestock" in url && "corp_code=00126380" in url) dartListe else null }
             override suspend fun bytes(url: String): ByteArray? { aufrufe += url; return if ("corpCode.xml" in url) buf.toByteArray() else null }
         }
-        val e = InsiderWelt.holenLand(netz, "KR", "005930", "KR7005930003", "Samsung Electronics", java.time.LocalDate.of(2026, 11, 14), null, schluessel)!!
+        val e = InsiderWelt.fetchCountryTrades(netz, "KR", "005930", "KR7005930003", "Samsung Electronics", java.time.LocalDate.of(2026, 11, 14), null, schluessel)!!
         assertEquals("KR", e.first)
         assertEquals(3, e.second.size)
         // without key: no fetch, empty
         aufrufe.clear()
-        val ohne = InsiderWelt.holenLand(netz, "KR", "005930", "KR7005930003", "Samsung Electronics", java.time.LocalDate.of(2026, 11, 14), null, "")!!
+        val ohne = InsiderWelt.fetchCountryTrades(netz, "KR", "005930", "KR7005930003", "Samsung Electronics", java.time.LocalDate.of(2026, 11, 14), null, "")!!
         assertTrue(ohne.second.isEmpty())
         assertTrue(aufrufe.isEmpty())
         // service response with error status: no result
@@ -306,11 +306,11 @@ class Fassung081InsiderBehoerdeTest {
             override suspend fun text(url: String, kopf: Map<String, String>, json: String?): String? = """{"status":"020","message":"limit"}"""
             override suspend fun bytes(url: String): ByteArray? = buf.toByteArray()
         }
-        assertNull(InsiderWelt.holenLand(fehler, "KR", "005930", "KR7005930003", "Samsung Electronics", java.time.LocalDate.of(2026, 11, 14), null, schluessel))
+        assertNull(InsiderWelt.fetchCountryTrades(fehler, "KR", "005930", "KR7005930003", "Samsung Electronics", java.time.LocalDate.of(2026, 11, 14), null, schluessel))
     }
 
-    @Test fun schluesselTexteBeideSprachen() {
-        assertEquals(app.tryfolio.i18n.InsiderSchluesselTexte.schluessel(true), app.tryfolio.i18n.InsiderSchluesselTexte.schluessel(false))
+    @Test fun keyTextsBothLanguages() {
+        assertEquals(app.tryfolio.i18n.InsiderSchluesselTexte.keyOf(true), app.tryfolio.i18n.InsiderSchluesselTexte.keyOf(false))
         assertTrue(app.tryfolio.i18n.InsiderSchluesselTexte.text(true, "dart.punkte").lines().size == 3)
     }
 
@@ -333,14 +333,14 @@ class Fassung081InsiderBehoerdeTest {
         "01.896.779/0001-38;CSU DIGITAL S.A.;2026-02-01;1;Companhia;CSU DIGITAL S.A.;Diretor ou Vinculado;Contratação de empréstimo (locador);;Débito;Ações;ON;;2026-02-21;50;0.0000000000;0.0000000000",
     ).joinToString("\r\n")
 
-    @Test fun brasilienLesen() {
-        val z = InsiderWelt.cvmLesen(cvmCsv)
+    @Test fun parsesBrazil() {
+        val z = InsiderWelt.parseCvmRows(cvmCsv)
         // without day (holding), without body (company buyback) and options are dropped; of row version 1 and 2, version 2 remains
         assertEquals(6, z.size)
         assertTrue(z.none { it.firma.startsWith("BANCO") })
         assertTrue(z.none { it.menge == 10.0 })
         assertTrue(z.any { it.menge == 20.0 && it.fassung == 2 })
-        val g = InsiderWelt.cvmGeschaefte(z, "CSU Digital S.A.", "2026-01-01")
+        val g = InsiderWelt.cvmTrades(z, "CSU Digital S.A.", "2026-01-01")
         // purchases of the same day added up: 300 shares for 5,800 reais
         val kauf = g.single { it.art == "K" }
         assertEquals(300.0, kauf.n, 1e-9)
@@ -359,25 +359,25 @@ class Fassung081InsiderBehoerdeTest {
         assertEquals(2, sonst.size)
         assertTrue(sonst.all { it.wert == 0.0 })
         // reference date: only transactions from von
-        assertEquals(1, InsiderWelt.cvmGeschaefte(z, "CSU Digital S.A.", "2026-04-01").size)
-        assertEquals(emptyList<EuInsider.Geschaeft>(), InsiderWelt.cvmGeschaefte(z, "Voellig Unbekannt S.A.", "2026-01-01"))
-        assertEquals("https://dados.cvm.gov.br/dados/CIA_ABERTA/DOC/VLMO/DADOS/vlmo_cia_aberta_2026.zip", InsiderWelt.cvmAdresse(2026))
+        assertEquals(1, InsiderWelt.cvmTrades(z, "CSU Digital S.A.", "2026-04-01").size)
+        assertEquals(emptyList<EuInsider.Geschaeft>(), InsiderWelt.cvmTrades(z, "Voellig Unbekannt S.A.", "2026-01-01"))
+        assertEquals("https://dados.cvm.gov.br/dados/CIA_ABERTA/DOC/VLMO/DADOS/vlmo_cia_aberta_2026.zip", InsiderWelt.cvmUrl(2026))
     }
 
-    @Test fun brasilienZipUndAbruf() = runBlocking {
+    @Test fun brazilZipAndFetch() = runBlocking {
         val buf = ByteArrayOutputStream()
         ZipOutputStream(buf).use { zip ->
             zip.putNextEntry(ZipEntry("vlmo_cia_aberta_2026.csv")); zip.write("x".toByteArray()); zip.closeEntry()
             zip.putNextEntry(ZipEntry("vlmo_cia_aberta_con_2026.csv")); zip.write(cvmCsv.toByteArray(Charsets.ISO_8859_1)); zip.closeEntry()
         }
-        val text = InsiderWelt.cvmEntpacken(buf.toByteArray())!!
+        val text = InsiderWelt.unzipCvm(buf.toByteArray())!!
         assertTrue(text.contains("Ações"))
-        assertNull(InsiderWelt.cvmEntpacken("kein zip".toByteArray()))
+        assertNull(InsiderWelt.unzipCvm("kein zip".toByteArray()))
         val netz = object : InsiderQuellen.Netz {
             override suspend fun text(url: String, kopf: Map<String, String>, json: String?): String? = null
             override suspend fun bytes(url: String): ByteArray? = if (url.endsWith("vlmo_cia_aberta_2026.zip")) buf.toByteArray() else null
         }
-        val e = InsiderWelt.holen(netz, "CSUD3.SA", "", "CSU Digital S.A.", java.time.LocalDate.of(2026, 11, 14), java.time.LocalDate.of(2026, 1, 1))!!
+        val e = InsiderWelt.fetchOrGet(netz, "CSUD3.SA", "", "CSU Digital S.A.", java.time.LocalDate.of(2026, 11, 14), java.time.LocalDate.of(2026, 1, 1))!!
         assertEquals("BR", e.first)
         assertEquals(5, e.second.size)
         assertTrue(e.second.all { it.c == "CSUD3" })
@@ -386,6 +386,6 @@ class Fassung081InsiderBehoerdeTest {
             override suspend fun text(url: String, kopf: Map<String, String>, json: String?): String? = null
             override suspend fun bytes(url: String): ByteArray? = null
         }
-        assertNull(InsiderWelt.holen(ohne, "ITUB4.SA", "", "Itaú Unibanco Holding S.A.", java.time.LocalDate.of(2025, 11, 14), null))
+        assertNull(InsiderWelt.fetchOrGet(ohne, "ITUB4.SA", "", "Itaú Unibanco Holding S.A.", java.time.LocalDate.of(2025, 11, 14), null))
     }
 }

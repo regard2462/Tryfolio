@@ -15,7 +15,7 @@ object Gesamtrendite {
     // is reinvested on the ex-date, daily return = (price + dividend) / previous day's price. The history begins at the first price, so the
     // series is an index and not a price (high, low and open coincide with the close). Without dividends
     // the candles stay unchanged (only without invalid prices, sorted).
-    fun reihe(kerzen: List<Candle>, dividenden: List<Pair<Long, Double>>): List<Candle> {
+    fun seriesOf(kerzen: List<Candle>, dividenden: List<Pair<Long, Double>>): List<Candle> {
         val k = kerzen.filter { it.close.isFinite() && it.close > 0.0 }.sortedBy { it.t }
         if (k.size < 2 || dividenden.isEmpty()) return k
         val je = DoubleArray(k.size)
@@ -40,8 +40,8 @@ object Gesamtrendite {
     // inflation-adjusted series (real, in purchasing power of the first day): every value divided by the price increase since the first
     // day with a price index. Days before the start of the index are dropped; null if fewer than two points remain. Like the series itself
     // an index, high, low and open coincide with the close.
-    fun real(reihe: List<Candle>, preise: Kaufkraft.Index): List<Candle>? {
-        val mit = reihe.mapNotNull { c -> preise.wert(c.t)?.takeIf { it > 0.0 }?.let { c to it } }
+    fun realValue(reihe: List<Candle>, preise: Kaufkraft.Index): List<Candle>? {
+        val mit = reihe.mapNotNull { c -> preise.valueFor(c.t)?.takeIf { it > 0.0 }?.let { c to it } }
         if (mit.size < 2) return null
         val basis = mit.first().second
         return mit.map { (c, p) -> (c.close * basis / p).let { v -> Candle(c.t, v, v, v, v, c.volume) } }
@@ -54,27 +54,27 @@ object Gesamtrendite {
     const val MIN_FENSTER_10J = 120
 
     // price index for the series' currency: dollars with US consumer prices, euros with those of the euro area, otherwise none
-    fun preisindex(waehrung: String?, usa: Kaufkraft.Index?, euro: Kaufkraft.Index?): Kaufkraft.Index? = when (waehrung?.trim()?.uppercase()) {
+    fun priceIndexFor(waehrung: String?, usa: Kaufkraft.Index?, euro: Kaufkraft.Index?): Kaufkraft.Index? = when (waehrung?.trim()?.uppercase()) {
         "USD" -> usa
         "EUR" -> euro
         else -> null
     }?.takeIf { !it.leer }
 
     // metrics nominal or real; real without a price index for the currency or without overlap is null
-    fun kennwerte(reihe: List<Candle>, real: Boolean, waehrung: String?, usa: Kaufkraft.Index?, euro: Kaufkraft.Index?): Kennwerte? {
-        if (!real) return kennwerte(reihe)
-        val index = preisindex(waehrung, usa, euro) ?: return null
-        return real(reihe, index)?.let { kennwerte(it) }
+    fun returnKeyFigures(reihe: List<Candle>, real: Boolean, waehrung: String?, usa: Kaufkraft.Index?, euro: Kaufkraft.Index?): Kennwerte? {
+        if (!real) return returnKeyFigures(reihe)
+        val index = priceIndexFor(waehrung, usa, euro) ?: return null
+        return realValue(reihe, index)?.let { returnKeyFigures(it) }
     }
 
-    fun kennwerte(reihe: List<Candle>): Kennwerte {
+    fun returnKeyFigures(reihe: List<Candle>): Kennwerte {
         val p = reihe.map { it.t to it.close }
-        val r = PortfolioBacktest.rueckgang(p)?.tiefe?.times(100.0)
-        val h = PortfolioBacktest.haltedauer(p, 10, MIN_FENSTER_10J)
+        val r = PortfolioBacktest.declineOf(p)?.tiefe?.times(100.0)
+        val h = PortfolioBacktest.holdingPeriodStats(p, 10, MIN_FENSTER_10J)
         return Kennwerte(r, h?.median?.times(100.0), h?.min?.times(100.0))
     }
 
     // yields something only where there can be dividends: stocks and ETFs. Crypto, FX, indices, commodities and bonds
     // stay with their prices, without a dividend fetch being needed.
-    fun traegtDividenden(art: AssetType): Boolean = art == AssetType.STOCK || art == AssetType.ETF
+    fun paysDividends(art: AssetType): Boolean = art == AssetType.STOCK || art == AssetType.ETF
 }

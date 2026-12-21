@@ -8,7 +8,7 @@ import java.util.zip.ZipOutputStream
 // shared strings, numbers as numbers. Only for tests; replaces the earlier excerpt of the original file.
 internal object JstXlsxBau {
 
-    private fun spaltenName(i: Int): String {
+    private fun columnName(i: Int): String {
         var n = i + 1
         val sb = StringBuilder()
         while (n > 0) { val r = (n - 1) % 26; sb.insert(0, ('A' + r)); n = (n - 1) / 26 }
@@ -17,14 +17,14 @@ internal object JstXlsxBau {
 
     private fun xml(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
-    fun bauen(zeilen: List<Map<Int, String>>): ByteArray {
+    fun buildFrom(zeilen: List<Map<Int, String>>): ByteArray {
         val texte = ArrayList<String>()
         val index = HashMap<String, Int>()
         val blatt = StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>")
         zeilen.forEachIndexed { r, z ->
             blatt.append("<row r=\"").append(r + 1).append("\">")
             for ((sp, wert) in z.toSortedMap()) {
-                val bezug = spaltenName(sp) + (r + 1)
+                val bezug = columnName(sp) + (r + 1)
                 if (wert.toDoubleOrNull() != null) blatt.append("<c r=\"").append(bezug).append("\"><v>").append(wert).append("</v></c>")
                 else {
                     val i = index.getOrPut(wert) { texte += wert; texte.size - 1 }

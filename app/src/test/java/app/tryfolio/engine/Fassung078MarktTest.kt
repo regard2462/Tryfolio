@@ -5,7 +5,7 @@ import app.tryfolio.i18n.En
 import app.tryfolio.i18n.MarktTexte
 import app.tryfolio.ui.PortfolioTool
 import app.tryfolio.ui.WERKZEUG_GRUPPEN
-import app.tryfolio.ui.werkzeugFormen
+import app.tryfolio.ui.toolShapes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -16,7 +16,7 @@ class Fassung078MarktTest {
     private val m = MarktSchlagen
 
     @Test
-    fun jedeZahlHatQuelleUndAdresse() {
+    fun everyFigureHasSourceAndUrl() {
         assertEquals(22, m.ZAHLEN.size)
         assertEquals(m.ZAHLEN.size, m.ZAHLEN.map { it.schluessel }.toSet().size)
         m.ZAHLEN.forEach { z ->
@@ -37,17 +37,17 @@ class Fassung078MarktTest {
     }
 
     @Test
-    fun jederBausteinHatQuellen() {
+    fun everyBuildingBlockHasSources() {
         assertEquals(8, MarktSchlagen.Baustein.entries.size)
         MarktSchlagen.Baustein.entries.forEach { b ->
-            val q = m.quellen(b)
+            val q = m.sourcesOf(b)
             assertTrue(b.name, q.isNotEmpty() && q.all { it in m.QUELLEN })
         }
-        assertEquals(m.QUELLEN.toSet(), MarktSchlagen.Baustein.entries.flatMap { m.quellen(it) }.toSet())
+        assertEquals(m.QUELLEN.toSet(), MarktSchlagen.Baustein.entries.flatMap { m.sourcesOf(it) }.toSet())
     }
 
     @Test
-    fun hinterlegteWerte() {
+    fun storedReferenceValues() {
         assertEquals(7.6, m.FONDS_AKTIV.wert, 0.0)
         assertEquals(9.3, m.FONDS_ETF.wert, 0.0)
         assertEquals(9.3, m.FONDS_PASSIV.wert, 0.0)
@@ -64,52 +64,52 @@ class Fassung078MarktTest {
     }
 
     @Test
-    fun abstaende() {
-        assertEquals(1.7, m.fondsAbstand(), 1e-9)
-        assertEquals(6.5, m.haushalteAbstand(), 1e-9)
+    fun intervalDistances() {
+        assertEquals(1.7, m.fundGap(), 1e-9)
+        assertEquals(6.5, m.householdGap(), 1e-9)
     }
 
     @Test
-    fun kostenRechnung() {
-        val ohne = m.kostenVerlauf(0.0)
+    fun costCalculation() {
+        val ohne = m.costCurve(0.0)
         assertEquals(m.RECHNUNG_JAHRE + 1, ohne.size)
         assertEquals(m.RECHNUNG_START, ohne.first(), 0.0)
         assertEquals(10_000 * Math.pow(1.06, 30.0), ohne.last(), 1e-6)
         // One year: growth, then costs on the year-end value
-        assertEquals(1000 * 1.10 * 0.99, m.kostenVerlauf(1.0, start = 1000.0, bruttoProzent = 10.0, jahre = 1).last(), 1e-9)
-        assertEquals(listOf(500.0), m.kostenVerlauf(1.0, start = 500.0, jahre = 0))
-        val etf = m.kostenVerlauf(m.KOSTEN_ETF.wert)
-        val aktiv = m.kostenVerlauf(m.KOSTEN_AKTIV.wert)
+        assertEquals(1000 * 1.10 * 0.99, m.costCurve(1.0, start = 1000.0, bruttoProzent = 10.0, jahre = 1).last(), 1e-9)
+        assertEquals(listOf(500.0), m.costCurve(1.0, start = 500.0, jahre = 0))
+        val etf = m.costCurve(m.KOSTEN_ETF.wert)
+        val aktiv = m.costCurve(m.KOSTEN_AKTIV.wert)
         assertEquals(10_000 * Math.pow(1.06 * 0.9974, 30.0), etf.last(), 1e-6)
         assertEquals(10_000 * Math.pow(1.06 * 0.9861, 30.0), aktiv.last(), 1e-6)
         // Every year the gap grows
         for (i in 1 until etf.size) assertTrue(etf[i] - aktiv[i] > etf[i - 1] - aktiv[i - 1])
-        assertEquals(etf.last() - aktiv.last(), m.kostenLuecke(), 1e-9)
-        assertEquals(m.kostenEndwert(m.KOSTEN_ETF.wert), etf.last(), 0.0)
-        assertTrue(m.kostenLuecke() > 15_000 && m.kostenLuecke() < 16_000)
+        assertEquals(etf.last() - aktiv.last(), m.costGap(), 1e-9)
+        assertEquals(m.finalValueAfterCosts(m.KOSTEN_ETF.wert), etf.last(), 0.0)
+        assertTrue(m.costGap() > 15_000 && m.costGap() < 16_000)
     }
 
     @Test
-    fun punkteDesRasters() {
-        assertEquals(4, m.punkte(m.WENIGE_USA.wert))
-        assertEquals(1, m.punkte(m.TAIWAN_GRENZE.wert))
-        assertEquals(97, m.punkte(m.BRASILIEN_VERLUST.wert))
-        assertEquals(0, m.punkte(-3.0))
-        assertEquals(100, m.punkte(140.0))
-        assertEquals(57, m.punkte(57.4))
+    fun gridPoints() {
+        assertEquals(4, m.pointsOf(m.WENIGE_USA.wert))
+        assertEquals(1, m.pointsOf(m.TAIWAN_GRENZE.wert))
+        assertEquals(97, m.pointsOf(m.BRASILIEN_VERLUST.wert))
+        assertEquals(0, m.pointsOf(-3.0))
+        assertEquals(100, m.pointsOf(140.0))
+        assertEquals(57, m.pointsOf(57.4))
     }
 
     @Test
-    fun texteInBeidenSprachen() {
-        assertEquals(MarktTexte.schluessel(true), MarktTexte.schluessel(false))
-        for (k in MarktTexte.schluessel(true)) for (d in listOf(true, false)) {
+    fun textsInBothLanguages() {
+        assertEquals(MarktTexte.keyOf(true), MarktTexte.keyOf(false))
+        for (k in MarktTexte.keyOf(true)) for (d in listOf(true, false)) {
             val t = MarktTexte.text(d, k, listOf("1", "2", "3", "4"))
             assertTrue(k, t.isNotBlank())
             assertFalse(k, t.contains('{'))
             assertFalse(k, t.contains('–') || t.contains('—') || t.contains('…') || t.contains('?'))
         }
         for (b in MarktSchlagen.Baustein.entries) for (teil in listOf(".titel", ".satz")) {
-            assertTrue(b.name + teil, b.name + teil in MarktTexte.schluessel(true))
+            assertTrue(b.name + teil, b.name + teil in MarktTexte.keyOf(true))
         }
         assertEquals("1,7 Prozentpunkte", MarktTexte.text(true, "punkte", listOf("1,7")))
         assertEquals("74 to 89%", MarktTexte.text(false, "spanne", listOf("74", "89%")))
@@ -117,10 +117,10 @@ class Fassung078MarktTest {
     }
 
     @Test
-    fun werkzeugInDerListe() {
+    fun factorToolIsListed() {
         val name = PortfolioTool.MARKT.name
         assertEquals(1, WERKZEUG_GRUPPEN.count { g -> g.second.any { name in it.werkzeuge } })
-        assertTrue(werkzeugFormen(name).isNotEmpty())
+        assertTrue(toolShapes(name).isNotEmpty())
         assertEquals("Markt schlagen", De.ptTitle(name))
         assertEquals("Beating the market", En.ptTitle(name))
         for (s in listOf(De, En)) {

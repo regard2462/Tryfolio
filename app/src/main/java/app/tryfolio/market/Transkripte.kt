@@ -30,7 +30,7 @@ object Transkripte {
     private val json = Json { ignoreUnknownKeys = true }
 
     // File name of the exhibit with prepared remarks from the filing's index; null without one. The press release (99.1) does not count.
-    internal fun anlage(verzeichnis: String): String? = runCatching {
+    internal fun findExhibitFile(verzeichnis: String): String? = runCatching {
         val namen = json.parseToJsonElement(verzeichnis).jsonObject["directory"]?.jsonObject?.get("item")?.jsonArray
             ?.mapNotNull { it.jsonObject["name"]?.jsonPrimitive?.contentOrNull }.orEmpty()
             .filter { it.endsWith(".htm", true) || it.endsWith(".html", true) }
@@ -52,48 +52,48 @@ object Transkripte {
     )
     private val TRENNER = Regex("\\s+(?:--|\u2014|\u2013|-)\\s+")
 
-    private fun grossWort(w: String) = w.firstOrNull()?.isUpperCase() == true
+    private fun isCapitalizedWord(w: String) = w.firstOrNull()?.isUpperCase() == true
     private val TEILCHEN = setOf("de", "van", "von", "da", "del", "la", "le", "der", "den", "di", "bin", "al", "el")
 
     // Proper name: one to five words, capitalised (particles such as van allowed), without digits and punctuation except period, hyphen, apostrophe
-    private fun istName(s: String): Boolean {
+    private fun looksLikeName(s: String): Boolean {
         val w = s.trim().split(Regex("\\s+"))
         if (w.size !in 1..5 || s.length > 45) return false
         if (!Regex("^[\\p{L}.'\u2019\\-]+( [\\p{L}.'\u2019\\-]+)*$").matches(s.trim())) return false
-        return w.all { grossWort(it) || it in TEILCHEN } && grossWort(w.first()) && grossWort(w.last()) && w.none { it.lowercase().trim('.') in KEIN_NAME }
+        return w.all { isCapitalizedWord(it) || it in TEILCHEN } && isCapitalizedWord(w.first()) && isCapitalizedWord(w.last()) && w.none { it.lowercase().trim('.') in KEIN_NAME }
     }
 
     // Header line of a speaker: "Name - Rolle", "Name, Rolle", "Name (Rolle)" or just the name; pair of name and role, otherwise null
-    private fun kopf(zeile: String, bekannt: Set<String>, fragen: Boolean): Pair<String, String>? {
+    private fun headerOf(zeile: String, bekannt: Set<String>, fragen: Boolean): Pair<String, String>? {
         val s = zeile.trim().trimEnd(':').trim()
         if (s.isEmpty() || s.length > 110 || s.endsWith(".") || s.endsWith("?") || s.endsWith("!")) return null
         if (s.equals("Operator", true)) return "Operator" to ""
         TRENNER.find(s)?.let { m ->
             val n = s.substring(0, m.range.first).trim(); val r = s.substring(m.range.last + 1).trim()
-            if (istName(n) && r.length in 2..90 && !r.endsWith(".") && (ROLLE.containsMatchIn(r) || (fragen && n.contains(' ') && r.none { it.isDigit() }))) return n to r
+            if (looksLikeName(n) && r.length in 2..90 && !r.endsWith(".") && (ROLLE.containsMatchIn(r) || (fragen && n.contains(' ') && r.none { it.isDigit() }))) return n to r
         }
         Regex("^(.+?),\\s+(.+)$").find(s)?.let { m ->
             val n = m.groupValues[1].trim(); val r = m.groupValues[2].trim()
-            if (istName(n) && n.contains(' ') && ROLLE.containsMatchIn(r) && r.length <= 90) return n to r
+            if (looksLikeName(n) && n.contains(' ') && ROLLE.containsMatchIn(r) && r.length <= 90) return n to r
         }
         Regex("^(.+?)\\s*\\((.+)\\)$").find(s)?.let { m ->
             val n = m.groupValues[1].trim(); val r = m.groupValues[2].trim()
-            if (istName(n) && n.contains(' ') && ROLLE.containsMatchIn(r)) return n to r
+            if (looksLikeName(n) && n.contains(' ') && ROLLE.containsMatchIn(r)) return n to r
         }
-        if (s.lowercase() in bekannt && istName(s)) return s to ""
+        if (s.lowercase() in bekannt && looksLikeName(s)) return s to ""
         return null
     }
 
     // Paragraphs from the plain text (one line per block): one paragraph per change of speaker, section headings split into prepared
     // remarks and Q&A. Lines before the first recognisable speaker stay one paragraph per line without a speaker.
-    internal fun absaetze(text: String): List<Absatz> {
+    internal fun paragraphsOf(text: String): List<Absatz> {
         val aus = ArrayList<Absatz>()
         var teil = Teil.VORBEREITET
         var sprecher = ""; var rolle = ""
         val puffer = ArrayList<String>()
         val bekannt = HashMap<String, Pair<String, String>>()
-        fun merken(n: String, r: String) { if (r.isNotEmpty()) bekannt[n.lowercase()] = n to r else if (bekannt[n.lowercase()] == null) bekannt[n.lowercase()] = n to "" }
-        fun ende() {
+        fun rememberIt(n: String, r: String) { if (r.isNotEmpty()) bekannt[n.lowercase()] = n to r else if (bekannt[n.lowercase()] == null) bekannt[n.lowercase()] = n to "" }
+        fun endOf() {
             if (puffer.isEmpty()) return
             val t = puffer.joinToString("\n")
             aus += Absatz(sprecher, rolle, t, teil)
@@ -103,45 +103,45 @@ object Transkripte {
         for (roh in text.lines()) {
             val z = roh.trim()
             if (z.isEmpty() || SEITE.matches(z)) continue
-            if (z.length <= 60 && SEKTION_FRAGEN.matches(z)) { ende(); teil = Teil.FRAGEN; sprecher = ""; rolle = ""; continue }
-            if (z.length <= 60 && SEKTION_VORBEREITET.matches(z)) { ende(); teil = Teil.VORBEREITET; sprecher = ""; rolle = ""; continue }
+            if (z.length <= 60 && SEKTION_FRAGEN.matches(z)) { endOf(); teil = Teil.FRAGEN; sprecher = ""; rolle = ""; continue }
+            if (z.length <= 60 && SEKTION_VORBEREITET.matches(z)) { endOf(); teil = Teil.VORBEREITET; sprecher = ""; rolle = ""; continue }
             val namen = bekannt.keys
             // Header line alone
-            val allein = kopf(z, namen, teil == Teil.FRAGEN)
+            val allein = headerOf(z, namen, teil == Teil.FRAGEN)
             if (allein != null) {
-                ende()
+                endOf()
                 val b = bekannt[allein.first.lowercase()]
                 sprecher = allein.first; rolle = allein.second.ifEmpty { b?.second.orEmpty() }
-                merken(sprecher, rolle)
+                rememberIt(sprecher, rolle)
                 continue
             }
             // Name: text in one line
             val dp = z.indexOf(": ")
             if (dp in 3..70) {
-                val k = kopf(z.substring(0, dp), namen, teil == Teil.FRAGEN) ?: z.substring(0, dp).takeIf { istName(it) && it.contains(' ') && it.split(' ').size <= 3 }?.let { it to "" }
+                val k = headerOf(z.substring(0, dp), namen, teil == Teil.FRAGEN) ?: z.substring(0, dp).takeIf { looksLikeName(it) && it.contains(' ') && it.split(' ').size <= 3 }?.let { it to "" }
                 if (k != null) {
-                    ende()
+                    endOf()
                     val b = bekannt[k.first.lowercase()]
                     sprecher = k.first; rolle = k.second.ifEmpty { b?.second.orEmpty() }
-                    merken(sprecher, rolle)
+                    rememberIt(sprecher, rolle)
                     puffer += z.substring(dp + 2).trim()
                     continue
                 }
             }
-            if (sprecher.isEmpty()) { puffer += z; ende() } else puffer += z
+            if (sprecher.isEmpty()) { puffer += z; endOf() } else puffer += z
         }
-        ende()
+        endOf()
         return aus.filter { it.text.isNotBlank() }
     }
 
     // Transcript from the exhibit (HTML); null if it is not a transcript: too short, without a reference to a conference or remarks,
     // or neither speakers nor explicit prepared remarks recognisable
-    fun lesen(html: String, datum: String): Protokoll? {
-        val text = Investorenbriefe.htmlText(html).take(MAX_TEXT)
+    fun readFrom(html: String, datum: String): Protokoll? {
+        val text = Investorenbriefe.textFromHtml(html).take(MAX_TEXT)
         if (text.length < 1500) return null
         val kopf = text.take(6000)
         if (!KONFERENZ.containsMatchIn(kopf)) return null
-        val a = absaetze(text)
+        val a = paragraphsOf(text)
         if (a.size < 3) return null
         val sprecherZahl = a.map { it.sprecher }.filter { it.isNotEmpty() }.distinct().size
         if (sprecherZahl < 1 && !VORBEREITET_HINWEIS.containsMatchIn(kopf)) return null
@@ -149,21 +149,21 @@ object Transkripte {
     }
 
     // Further sources before the SEC (e.g. a dataset with transcripts), registered by the respective version. The first with a hit applies.
-    fun interface TranskriptQuelle { suspend fun lesen(symbol: String): Protokoll? }
+    fun interface TranskriptQuelle { suspend fun readFrom(symbol: String): Protokoll? }
 
     val weitereQuellen: MutableList<TranskriptQuelle> = java.util.concurrent.CopyOnWriteArrayList()
 
     // Selection: the first transcript with paragraphs from the preferred sources, unless the SEC's is more than seven days newer
     // (the quarter is then missing in the dataset). The SEC reports the day of filing, the dataset that of the conference, hence the tolerance.
-    fun waehlen(vorrang: List<Protokoll?>, sec: Protokoll?): Protokoll? {
+    fun pickFrom(vorrang: List<Protokoll?>, sec: Protokoll?): Protokoll? {
         val erstes = vorrang.firstOrNull { it != null && it.absaetze.isNotEmpty() }
         val s = sec?.takeIf { it.absaetze.isNotEmpty() }
         if (erstes == null) return s
         if (s == null) return erstes
-        val ts = Politik.tag(s.datum); val te = Politik.tag(erstes.datum)
+        val ts = Politik.dayOf(s.datum); val te = Politik.dayOf(erstes.datum)
         return if (ts > 0 && te > 0 && ts - te > 7L * 24 * 3600 * 1000) s else erstes
     }
 
     // First paragraphs up to the limit; further only with "Mehr" (one more page per click)
-    fun sichtbar(absaetze: List<Absatz>, bis: Int = MAX_SICHTBAR): List<Absatz> = absaetze.take(bis.coerceAtLeast(0))
+    fun isShown(absaetze: List<Absatz>, bis: Int = MAX_SICHTBAR): List<Absatz> = absaetze.take(bis.coerceAtLeast(0))
 }

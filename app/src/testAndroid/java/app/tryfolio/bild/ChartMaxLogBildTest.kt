@@ -26,7 +26,7 @@ class ChartMaxLogBildTest : BildTestBasis() {
     private val woche = 7L * 86_400_000L
     private val start = 0L
 
-    private fun reihe(jahre: Int): List<Candle> {
+    private fun seriesOf(jahre: Int): List<Candle> {
         val n = jahre * 52
         return (0..n).map { i ->
             val y = i / 52.0
@@ -36,7 +36,7 @@ class ChartMaxLogBildTest : BildTestBasis() {
     }
 
     @Composable
-    private fun Chart(kerzen: List<Candle>, log: Boolean, fadenkreuz: Boolean) {
+    private fun ChartScene(kerzen: List<Candle>, log: Boolean, fadenkreuz: Boolean) {
         val signal = LocalSignal.current
         Box(Modifier.fillMaxWidth().height(210.dp)) {
             PriceChart(
@@ -59,22 +59,22 @@ class ChartMaxLogBildTest : BildTestBasis() {
     }
 
     @Test
-    fun maxVierzigJahreLogarithmisch() {
-        val k = reihe(40)
-        check(PreisSkala.logAktiv(Range.MAX, k))
-        aufnehmen("chart_max_log", Varianten.ohneSchrift) { Chart(k, log = true, fadenkreuz = true) }
+    fun maxFortyYearsLogarithmic() {
+        val k = seriesOf(40)
+        check(PreisSkala.isLogScaleActive(Range.MAX, k))
+        capture("chart_max_log", Varianten.ohneSchrift) { ChartScene(k, log = true, fadenkreuz = true) }
     }
 
     @Test
-    fun maxVierzigJahreLinearZumVergleich() {
-        val k = reihe(40)
-        aufnehmen("chart_max_log_linear", Varianten.ohneSchrift) { Chart(k, log = false, fadenkreuz = false) }
+    fun maxFortyYearsLinearForComparison() {
+        val k = seriesOf(40)
+        capture("chart_max_log_linear", Varianten.ohneSchrift) { ChartScene(k, log = false, fadenkreuz = false) }
     }
 
     @Test
-    fun maxSechsJahreBleibtLinear() {
-        val k = reihe(6)
-        check(!PreisSkala.logAktiv(Range.MAX, k))
-        aufnehmen("chart_max_kurz", Varianten.ohneSchrift) { Chart(k, log = PreisSkala.logAktiv(Range.MAX, k), fadenkreuz = false) }
+    fun maxSixYearsStaysLinear() {
+        val k = seriesOf(6)
+        check(!PreisSkala.isLogScaleActive(Range.MAX, k))
+        capture("chart_max_kurz", Varianten.ohneSchrift) { ChartScene(k, log = PreisSkala.isLogScaleActive(Range.MAX, k), fadenkreuz = false) }
     }
 }
